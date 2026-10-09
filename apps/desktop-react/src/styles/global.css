@@ -164,8 +164,9 @@ button:disabled {
  * │ 活动位│ `data-focus-ring="active"`│ `[data-active='true']`│ aria-activedescendant  │
  * │       │                           │                      │ 那一族:会话行、节头    │
  * │ 文本  │ `data-focus-ring="text"`  │ `:has(<能打字的>:focus)`│ ui/Input 的 .field、  │
- * │       │                           │ 边线升 --focus-ring-edge│ Composer 三处外框、  │
- * │       │                           │ 里层赢                │ 命令面板的头一行        │
+ * │       │                           │ 且非 data-focus-quiet │ Composer 三处外框、  │
+ * │       │                           │ 边线升 --focus-ring-edge│ 命令面板的头一行     │
+ * │       │                           │ 里层赢                │                        │
  * │ 不画  │ `data-focus-ring="none"`  │ `outline: none`      │ 拿焦点只为让键盘落进来  │
  * │       │                           │                      │ 的**面的根**            │
  * └───────┴───────────────────────────┴──────────────────────┴─────────────────────────┘
@@ -174,9 +175,13 @@ button:disabled {
  *  「活动位」那一格是施工时长出来的第五种:会话行 / 节头从前各写一遍同一条配方,
  *  而它们既不是 `:focus-visible` 也不是 `:has(:focus)`,删掉就没有环了 —— 详见正本施工账。)
  *
- * **文本那一格为什么用 `:focus` 而不是 `:focus-visible`**:鼠标点一下按钮不该亮环
- * (那是「我知道我点了谁」),但鼠标点进输入框**必须**亮 —— 光标在哪、我打的字进哪,
- * 靠的就是那圈边。这是缺省那条规矩唯一的例外,所以它自己一格,不靠各面各写一遍。
+ * **文本那一格为什么用 `:focus` 加一格 `data-focus-quiet`,而不是 `:focus-visible`**:
+ * 原生 input / textarea / contenteditable 的 `:focus-visible` 恒等于 `:focus`(Chromium 对
+ * 会弹键盘的控件永远答「可见」),所以靠它分不出键盘与鼠标;「什么时候亮」只好由
+ * `src/focus/quiet.ts` 写在载体上。09-13 这里原写的判词是「鼠标点进输入框必须亮」,
+ * 10-09 用户推翻(「窗口聚焦不要样式」→「点击输入框」也不要):文本载体与别的控件
+ * **同一条规矩,环只给键盘** —— 树送进去、鼠标点进去、页面失焦前就停在那里都不画,
+ * 插入符就是指示;键盘走进来(Tab)才画,打字也不画。
  *
  * ── 为什么画 outline 而不是 box-shadow(与立项稿的一处偏离,理由记档)──────
  * 立项稿写的是「box-shadow 形 + outline: none」。真按那个写会踩两个坑,都不是洁癖:
@@ -259,8 +264,13 @@ button:disabled {
  *  ② `:not(:has(<嵌套的 text 载体>里的文本控件))` —— **里层赢**。模型抽屉的搜索行
  *    是一格 text 载体,而它长在 composer 面板(也是 text 载体)里面;不写这一格,
  *    在搜索框里打字会同时点亮抽屉行与整块面板。
+ *  ③ `:not([data-focus-quiet])` —— **环只给键盘**(10-09,用户:「窗口聚焦不要样式」、
+ *    「点击输入框」也不要)。输入面板是缺省第一响应者,`:focus` 又只在页面有焦点时匹配,
+ *    于是窗口一活跃它就亮边亮环、切走就灭;鼠标点进去也亮。那格属性由
+ *    `src/focus/quiet.ts` 写:焦点经响应链送上来 / 指针落进来 / 页面失焦前就停在那里 → 标上;
+ *    键盘从别的元素走进来 → 摘掉。插入符仍在,焦点没丢。
  */
-[data-focus-ring='text']:has(:is(input, textarea, [contenteditable]):focus):not(
+[data-focus-ring='text']:not([data-focus-quiet]):has(:is(input, textarea, [contenteditable]):focus):not(
     :has([data-focus-ring='text'] :is(input, textarea, [contenteditable]):focus)
   ) {
   outline: var(--focus-ring-w) solid var(--focus-ring-color);

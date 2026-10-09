@@ -1,3 +1,5 @@
+import { quietFocus, withProgrammaticFocus } from './quiet'
+
 /** Programmatic focus may also need to cross a native view boundary. DOM focus
  * events alone cannot distinguish that request from window focus restoration. */
 const nativeTargets = new WeakMap<HTMLElement, () => void>()
@@ -18,7 +20,9 @@ export function focusElement(element: HTMLElement | null | undefined): void {
   const native = nativeTargets.get(element)
   if (native) native()
   else {
-    element.focus({ preventScroll: true })
+    // 树送的焦点:里面发的 focusin 不算「人走进来」,落到文本载体上还要标 quiet(判词在 quiet.ts)。
+    withProgrammaticFocus(() => element.focus({ preventScroll: true }))
+    quietFocus(element)
     if (!element.ownerDocument.hasFocus()) hosts.get(element.ownerDocument)?.()
   }
 }

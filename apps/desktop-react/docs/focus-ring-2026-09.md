@@ -233,3 +233,32 @@
 - `proxy` 载体仍然零消费方、仍然不写(留口不留码)。
 - 第 6 节那张「其他值得统一的状态」表一格没动:禁用 / 行态三色 / 幽灵现身 / 拖入态 / 截断
   五单照旧排在后面。
+
+## 8. 文本载体的环只给键盘(2026-10-09)
+
+用户报:「窗口聚焦不要样式」,再报「点击输入框」也不要。输入面板是缺省第一响应者(响应链规则 1 + I1),
+`text` 载体的环按 `:focus` 亮,而 Chromium 只在**页面有焦点**时让 `:focus` 匹配 —— 于是窗口一活跃输入面板
+就亮边亮环、切走就灭,用户一个字没打;鼠标点进去也亮。
+
+**判词**:文本载体与别的控件**同一条规矩,环只给键盘**(08-28 判例「焦点环只在键盘会话亮」)。焦点在哪由
+插入符说(WCAG 2.4.7 认 caret)。第 1 节那行「`:has(:focus)`(鼠标点进去也亮)」的判词由此作废:原生文本
+控件的 `:focus-visible` 恒等于 `:focus`,分不出键盘与鼠标,所以「什么时候亮」写在载体上。
+载体多一格自述 `data-focus-quiet`(唯一写者 `src/focus/quiet.ts`,挂点各归各):
+
+| 事 | 谁写 | 结果 |
+| --- | --- | --- |
+| 树送焦点落到文本控件上(启动落点 / 归还 / 孤儿收回 / `activateScope` —— 全走 `target.ts` 的 `focusElement`) | `target.ts` | 标上 |
+| 指针落进载体:紧跟着的那一发 `focusin`(100ms 内,`isPointerArrival`)是鼠标到达;控件已经聚焦的当场标 | `registry.ts` 的 pointerdown / focusin | 标上 |
+| 页面失焦(`window` 的 `blur`:切去别的应用、焦点交给原生视图)时焦点就在载体里 | `registry.ts` | 标上 |
+| 键盘从别的元素走进来(`focusin` 带 `relatedTarget`,不在 `focusElement` 的计数里,不紧跟指针) | `registry.ts` 的 focusin | 摘掉 |
+| 打字 | — | 不动(打字的人盯着插入符) |
+| 页面重新拿到焦点时 Chromium 补发的 `focusin`(`relatedTarget` 为 null) | — | 不动 |
+
+`global.css` 那条 `text` 规则多一格 `:not([data-focus-quiet])`;控件自己 `outline: none` 那条**不**带
+(quiet 时也不能露出浏览器默认环)。配方四格一个字没动,别的四种载体不认这格属性。
+
+副作用说清楚:Esc 关掉浮层、焦点结构性回到输入面板时不亮;⑤那条「命令面板头一行常驻一圈环」消失
+(它开着时焦点是树送进去的)。`gate:a11y` 的 Tab 走查不受影响:每一站都是键盘走到的。
+
+门:`src/focus/__tests__/quiet.test.tsx`(12 例,反证逐条做过:删 `quietFocus` 红、删 pointerdown 那两句红、
+不挂 `blur` 红、focusin 不判到达红、CSS 少 `:not` 红)。

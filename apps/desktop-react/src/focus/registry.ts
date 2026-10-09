@@ -1,4 +1,5 @@
 import { FOCUS_SCOPES } from './scopes'
+import { isPointerArrival, isProgrammaticFocus, quietFocus, textCarrierOf, touchFocus } from './quiet'
 import { focusElement } from './target'
 import {
   activePathOf,
@@ -766,6 +767,13 @@ export class FocusTree {
 
   private readonly onFocusIn = (e: FocusEvent): void => {
     const target = e.target as Node | null
+    /*
+     * 文本载体的环只给键盘(判词在 quiet.ts):紧跟着指针按下的这一发 = 鼠标到达 → 标 quiet;
+     * 带 `relatedTarget`、不在树送的计数里 = 键盘走进来 → 摘;`relatedTarget` 为 null 的
+     * 那一种是页面重新拿到焦点时 Chromium 补发的,不动。
+     */
+    if (isPointerArrival(this.lastPointerDownAt, performance.now())) quietFocus(target)
+    else if (e.relatedTarget !== null && !isProgrammaticFocus()) touchFocus(target)
     const node = scopeAtElement(this.map, target)
     if (!node) {
       /*
@@ -808,6 +816,11 @@ export class FocusTree {
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
+    // 指针落进一格文本载体 = 鼠标到达,环不给鼠标(判词在 quiet.ts);与下面的抢根无关,闸前就判。
+    // 焦点随后才搬(mousedown 的缺省动作),所以记时刻给 focusin 判;控件已经聚焦的话当场标。
+    this.lastPointerDownAt = performance.now()
+    const activeCarrier = textCarrierOf(document.activeElement)
+    if (activeCarrier && e.target instanceof Node && activeCarrier.contains(e.target)) quietFocus(document.activeElement)
     if (!this.policy.moveFocus) return
     const target = e.target
     if (!(target instanceof HTMLElement)) return
@@ -821,11 +834,26 @@ export class FocusTree {
     if (root) this.withoutReturnSeat(() => focusElement(root))
   }
 
+  /**
+   * **页面失去焦点**(切去别的应用、焦点交给原生视图):当下那格文本载体标回 quiet。
+   * 回来时 Chromium 会把 `:focus` 原样还给它,那一下不是人碰的 —— 窗口聚焦本身不画环
+   * (判词在 quiet.ts)。这里听的是 DOM 的 `blur`,不是 `window-focus.ts` 那格「这扇窗
+   * 真失焦了」:环跟着 `:focus` 走,而 `:focus` 跟着页面焦点走,焦点换给原生视图时
+   * 窗口没失焦、环却已经灭了。
+   */
+  private readonly onPageBlur = (): void => {
+    quietFocus(document.activeElement)
+  }
+
+  /** 最近一次指针按下的时刻(`performance.now()`):紧跟着的那一发 focusin 是鼠标到达。 */
+  private lastPointerDownAt = Number.NEGATIVE_INFINITY
+
   private attach(): void {
     if (this.attached || typeof document === 'undefined') return
     document.addEventListener('focusin', this.onFocusIn)
     document.addEventListener('focusout', this.onFocusOut)
     document.addEventListener('pointerdown', this.onPointerDown, true)
+    window.addEventListener('blur', this.onPageBlur)
     this.attached = true
   }
 
@@ -838,7 +866,9 @@ export class FocusTree {
       document.removeEventListener('focusin', this.onFocusIn)
       document.removeEventListener('focusout', this.onFocusOut)
       document.removeEventListener('pointerdown', this.onPointerDown, true)
+      window.removeEventListener('blur', this.onPageBlur)
     }
+    this.lastPointerDownAt = Number.NEGATIVE_INFINITY
     this.attached = false
     this.map.clear()
     // 挂着的那几格「等一个微任务再结算」一并作废:它们的微任务醒来时会发现自己
