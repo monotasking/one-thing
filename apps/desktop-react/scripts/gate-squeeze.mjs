@@ -1618,27 +1618,23 @@ async function checkLeafChrome(page) {
     const actions = trailing?.getBoundingClientRect() ?? null
     const bar = document.querySelector('[data-testid="topbar"]')?.getBoundingClientRect() ?? null
     /*
-     * **肩**(W3-b `joined` 档):活动 tab 底部两侧那两块反向圆角,长在它盒子之外
-     * 各 `--tab-shoulder`。它们是伪元素,量不到矩形 —— 所以量的是那句撑着它们的
-     * 等式:**条的左右内边距 ≥ 肩的边长**。肩因此在任何一格上都落在条里,
-     * 「肩不许撑出组的跨度」这句话由几何保证,不靠算。
+     * **`soft` 档**(2026-10-09):每格固定 `--tab-w`、在顶栏里垂直居中。量的是
+     * 档位、声明的那一格宽、条与它外面那一层(`LeafStrip` 的 `.tabs`)的左呼吸 ——
+     * 第一格离带子左缘就隔这一截(`--tab-soft-inset`),多出来就是有人在前面塞了一格。
      */
-    const listStyle = listEl ? getComputedStyle(listEl) : null
-    const shoulder = listEl
+    const wrap = listEl?.parentElement ?? null
+    const look = listEl
       ? {
           look: listEl.getAttribute('data-look'),
-          padLeft: Math.round(parseFloat(listStyle.paddingLeft) || 0),
-          padRight: Math.round(parseFloat(listStyle.paddingRight) || 0),
-          size: Math.round(
-            parseFloat(getComputedStyle(listEl).getPropertyValue('--tab-shoulder')) || 0,
-          ),
+          tabW: Math.round(parseFloat(getComputedStyle(listEl).getPropertyValue('--tab-w')) || 0),
+          inset: Math.round(parseFloat(wrap ? getComputedStyle(wrap).paddingLeft : '0') || 0),
           scrollWidth: Math.round(listEl.scrollWidth),
           clientWidth: Math.round(listEl.clientWidth),
         }
       : null
     return {
       tabs,
-      shoulder,
+      look,
       // 「檐的盒」在 D 稿里就是**整条顶栏**:动作组坐在它的尾格里,不在带子里。
       chrome: bar
         ? { left: Math.round(bar.left), right: Math.round(bar.right), height: Math.round(bar.height) }
@@ -1731,35 +1727,32 @@ async function checkLeafChrome(page) {
       )
     }
     /*
-     * 第一格 tab 与带子左缘之间**只许隔一个肩**(`--tab-shoulder`:`joined` 档活动
-     * 标签底部两侧那两块反向圆角要落在条里,所以条有那么宽的内边距)。这一条挡的是
-     * 「又有人在前面塞了一格」——那正是从前那套几何偏移回来的样子。
+     * 第一格 tab 与带子左缘之间**只许隔条的左呼吸**(`--tab-soft-inset`:选中格的
+     * 浅底不贴死檐边)。这一条挡的是「又有人在前面塞了一格」——那正是从前那套
+     * 几何偏移回来的样子。
      */
-    const shoulder = shot.shoulder?.padLeft ?? 0
-    if (shot.firstTabLeft - shot.band.left > shoulder + 2) {
+    const inset = shot.look?.inset ?? 0
+    if (shot.firstTabLeft - shot.band.left > inset + 2) {
       problems.push(
-        `第一格标签与带子左缘之间多出一段(${shot.firstTabLeft - shot.band.left} > 肩 ${shoulder})`,
+        `第一格标签与带子左缘之间多出一段(${shot.firstTabLeft - shot.band.left} > 左呼吸 ${inset})`,
       )
     }
   }
 
-  /* ── W3-b:`joined` 档的两条 ─────────────────────────────────────────── */
-  if (!shot.shoulder) {
+  /* ── 2026-10-09:`soft` 档的两条(档位 + 每格固定宽)──────────────────── */
+  if (!shot.look) {
     problems.push('顶栏那条 tablist 不在场')
   } else {
-    seen.push(
-      `look=${shot.shoulder.look} 肩 ${shot.shoulder.size} 内边距 ${shot.shoulder.padLeft}/${shot.shoulder.padRight}`,
-    )
-    if (shot.shoulder.look !== 'joined') {
-      problems.push(`顶栏那条条不是 joined 档(读数 ${shot.shoulder.look})`)
+    seen.push(`look=${shot.look.look} 每格 ${shot.look.tabW} 左呼吸 ${shot.look.inset}`)
+    if (shot.look.look !== 'soft') {
+      problems.push(`顶栏那条条不是 soft 档(读数 ${shot.look.look})`)
     }
-    if (shot.shoulder.size <= 0) problems.push('--tab-shoulder 没解析出来(joined 档的肩塌了)')
-    if (
-      shot.shoulder.padLeft < shot.shoulder.size
-      || shot.shoulder.padRight < shot.shoulder.size
-    ) {
+    if (shot.look.tabW <= 0) problems.push('--tab-w 没解析出来(soft 档的定宽塌了)')
+    const off = shot.tabs.filter((t) => Math.abs(t.width - shot.look.tabW) > 1)
+    if (off.length > 0) {
       problems.push(
-        `条的内边距小于肩(${shot.shoulder.padLeft}/${shot.shoulder.padRight} < ${shot.shoulder.size})—— 首末格是活动态时肩会被裁掉`,
+        `有 ${off.length} 格不是固定宽 ${shot.look.tabW}(${off.map((t) => t.width).join(' / ')})`
+          + ' —— 拍板:tab 的宽度不随名字与个数变化',
       )
     }
   }
@@ -1803,25 +1796,35 @@ async function checkLeafChrome(page) {
     await delay(120)
   }
   await delay(300)
+  /*
+   * **2026-10-09 起这一档的答案换了**(`soft` 档,正本 `docs/session-strip-2026-10.md`):
+   * 放不下的**整格让出去**(`data-tab-out`,名单交给 ⋯),条不横滚、不露半截。问的仍是
+   * 「还是一条线、动作组没被顶出去」,第三件从「条自己横滚了」换成「有格让出去了,
+   * 留下的每一格都整颗落在条里、都是固定宽」。
+   */
   const many = await page.evaluate(() => {
     const band = document.querySelector('[data-testid="topbar-tabs"]')
     const list = band?.querySelector('[role="tablist"]')
     if (!list) return null
-    const tabs = Array.from(list.querySelectorAll('[role="tab"]')).map((el) => {
+    const lb = list.getBoundingClientRect()
+    const all = Array.from(list.querySelectorAll('[role="tab"]'))
+    const shown = all.filter((el) => !el.hasAttribute('data-tab-out'))
+    const tabs = shown.map((el) => {
       const r = el.getBoundingClientRect()
-      return { top: Math.round(r.top), width: Math.round(r.width) }
+      return { top: Math.round(r.top), width: Math.round(r.width), inside: r.left >= lb.left - 1 && r.right <= lb.right + 1 }
     })
     const style = getComputedStyle(list)
     const trailing = document.querySelector('[data-testid="topbar-trailing"]')?.getBoundingClientRect()
     const bar = document.querySelector('[data-testid="topbar"]')?.getBoundingClientRect()
     return {
-      count: tabs.length,
+      count: all.length,
+      shown: shown.length,
+      out: all.length - shown.length,
       tops: [...new Set(tabs.map((t) => t.top))],
-      minWidth: tabs.length ? Math.min(...tabs.map((t) => t.width)) : 0,
-      overflowX: style.overflowX,
+      widths: [...new Set(tabs.map((t) => t.width))],
+      allInside: tabs.every((t) => t.inside),
       flexWrap: style.flexWrap,
-      scrollWidth: Math.round(list.scrollWidth),
-      clientWidth: Math.round(list.clientWidth),
+      tabW: Math.round(parseFloat(style.getPropertyValue('--tab-w')) || 0),
       actionsRight: trailing ? Math.round(trailing.right) : null,
       barRight: bar ? Math.round(bar.right) : null,
     }
@@ -1830,7 +1833,7 @@ async function checkLeafChrome(page) {
     problems.push('超量档:顶栏那条条不在场')
   } else {
     seen.push(
-      `超量 ${many.count} 格:top ${many.tops.length} 种 · 滚 ${many.scrollWidth}/${many.clientWidth} · 最窄 ${many.minWidth}`,
+      `超量 ${many.count} 格:条上 ${many.shown} · 让出 ${many.out} · top ${many.tops.length} 种 · 宽 ${many.widths.join('/')}`,
     )
     if (many.count < 12) {
       problems.push(`超量档只攒出 ${many.count} 格 tab(夹具里的文件不够)`)
@@ -1839,15 +1842,13 @@ async function checkLeafChrome(page) {
       problems.push(`超量档 tab 条换行了(top 有 ${many.tops.length} 种:${many.tops.join(' / ')})`)
     }
     if (many.flexWrap === 'wrap') problems.push('超量档:条声明了 flex-wrap: wrap')
-    if (!/auto|scroll/.test(many.overflowX)) {
-      problems.push(`超量档:条不横滚(overflow-x=${many.overflowX})`)
+    if (many.out <= 0) {
+      problems.push(`超量档:${many.count} 格一格都没让出去 —— 该把放不下的收进 ⋯`)
     }
-    if (many.scrollWidth <= many.clientWidth) {
-      problems.push(
-        `超量档:${many.count} 格都塞进了一条 ${many.clientWidth}px 的条(该溢出并横滚,读数 ${many.scrollWidth})`,
-      )
+    if (!many.allInside) problems.push('超量档:有格露了半截(放不下的该整格让出去,不该被裁)')
+    if (many.widths.length !== 1 || Math.abs(many.widths[0] - many.tabW) > 1) {
+      problems.push(`超量档:留在条上的格不是固定宽 ${many.tabW}(${many.widths.join(' / ')})`)
     }
-    if (many.minWidth <= 0) problems.push('超量档:有 tab 被压成 0 宽')
     if (many.actionsRight !== null && many.barRight !== null && many.actionsRight > many.barRight + 1) {
       problems.push(`超量档:动作组被顶出顶栏(${many.actionsRight} > ${many.barRight})`)
     }
@@ -1902,36 +1903,20 @@ async function checkLeafChrome(page) {
     if (first instanceof HTMLElement) first.click()
   })
   await delay(450)
+  /*
+   * ① 那一条(竖滚轮映射成横滚)在 `soft` 档里没有对象了:条不横滚,让出去的格只走 ⋯
+   * (2026-10-09)。滚轮映射本身还在 `ui/Tabs` 里,给 `line` 档那些分段条用。
+   */
   const reach = await page.evaluate(() => {
     const list = document.querySelector('[data-testid="topbar-tabs"] [role="tablist"]')
     if (!list) return null
-    const r = list.getBoundingClientRect()
-    return {
-      x: Math.round(r.left + r.width / 2),
-      y: Math.round(r.top + r.height / 2),
-      scrollLeft: Math.round(list.scrollLeft),
-      room: Math.round(list.scrollWidth - list.clientWidth),
-    }
+    return { out: list.querySelectorAll('[role="tab"][data-tab-out]').length }
   })
   if (!reach) {
     problems.push('B1:顶栏那条 tablist 不在场')
-  } else if (reach.room <= 0) {
-    problems.push('B1:条没有可滚的余量 —— 上一档说它溢出了,这一档却滚不动')
+  } else if (reach.out <= 0) {
+    problems.push('B1:条上一格都没让出去 —— 上一档说它超量了,这一档却全放得下')
   } else {
-    await page.mouse.move(reach.x, reach.y)
-    await page.mouse.wheel(0, 120)
-    await delay(350)
-    const rolled = await page.evaluate(() => {
-      const list = document.querySelector('[data-testid="topbar-tabs"] [role="tablist"]')
-      return list ? Math.round(list.scrollLeft) : -1
-    })
-    seen.push(`B1 竖滚轮 120:scrollLeft ${reach.scrollLeft} → ${rolled}(余量 ${reach.room})`)
-    if (!(rolled > reach.scrollLeft)) {
-      problems.push(
-        `B1:条上竖滚轮 120 之后 scrollLeft 没动(${reach.scrollLeft} → ${rolled})—— 鼠标够不着滚出去的那几格`,
-      )
-    }
-
     // ② 右端那颗 ⋯(「够不着的标签」:看不见的 ∪ 隐藏的,一颗钮一张表两节)。
     const dots = await page.evaluate(() => {
       const btn = document.querySelector('[data-testid^="pane-hidden:"]')
@@ -2047,7 +2032,7 @@ async function checkLeafChrome(page) {
    * W6-a 之前这里量的是「分屏之后中央区那条分隔杆」。中央区收成一条标签条之后
    * 那一形在那里不存在了(单叶政策,§2.1),而它要守的挤压纪律**原样搬到了两格
    * 标签上**,而且多了两件只有两格标签才有的:
-   *  · 标签上那个 `A ⫽ B` 最大宽 260(`--tab-wide-max`),长了**只截断不换行**;
+   *  · 标签上那个 `A ⫽ B` 与常规格同宽(`--tab-w`,2026-10-09 soft 档),长了**只截断不换行**;
    *  · 每格顶上那条 28px 的格头:一行,名字截断,那颗钮不被挤出去。
    *
    * ── W7-t / B6:先挑一格**长名字的**标签,再与它右边那一格并 ────────────
@@ -2125,8 +2110,10 @@ async function checkLeafChrome(page) {
      * 变量会静默落进 `: 260` 那个兜底,门于是拿一个**猜来的数**判绿。
      */
     const rootStyle = getComputedStyle(document.documentElement)
-    const max = Number.parseFloat(rootStyle.getPropertyValue('--tab-wide-max'))
-    const normal = Number.parseFloat(rootStyle.getPropertyValue('--tab-max-w'))
+    /* 2026-10-09 起顶栏是 `soft` 档:**每格固定 `--tab-w`**,宽档那一格也不例外
+     * (拍板「tab 的宽度不要随个数而变化」「固定宽度,过长时省略」)。所以两档读同一格。 */
+    const max = Number.parseFloat(rootStyle.getPropertyValue('--tab-w'))
+    const normal = max
     // 条上一格**没有** `data-tab-wide` 的标签(常规那一档的对照面)。
     const plain = Array.from(
       document.querySelectorAll('[data-testid="topbar-tabs"] [role="tablist"] [role="tab"]'),
@@ -2151,7 +2138,7 @@ async function checkLeafChrome(page) {
         : null,
       // 标签上那个 `A ⫽ B`:**只截断不换行**(一行高 + 不超过那格最大宽)。
       tabW: tab ? Math.round(tab.getBoundingClientRect().width) : 0,
-      tabMax: Number.isFinite(max) ? max : 260,
+      tabMax: Number.isFinite(max) ? max : 0,
       labelOneLine: label
         ? label.getBoundingClientRect().height < 1.6 * Number.parseFloat(getComputedStyle(label).fontSize)
         : false,
@@ -2203,36 +2190,23 @@ async function checkLeafChrome(page) {
     if (!Number.isFinite(bar.now)) problems.push('杆报不出 aria-valuenow')
   }
   seen.push(
-    `两格标签 ${pair.tabW}px(宽档上限 ${pair.tabMax} / 常规 ${pair.tabMaxNormal};`
+    `两格标签 ${pair.tabW}px(--tab-w ${pair.tabMax};`
       + `对照的常规格 ${pair.plainW}px)| 格头 ${pair.heads.map((h) => h.h).join('/')}`,
   )
   /*
-   * ── W7-t / B6:**更宽的那一档真的落到了这一格上** ────────────────────────
-   * 四句话围成一个圈,少一句都能被「其实还是 160」蒙混过去:
-   *  · 这一格带着 `data-tab-wide`(那是种类自述 `ContentKind.tabWide` 走完
-   *    `TabSpec.wide` 之后在 DOM 上的样子);
-   *  · 它**不超过** 260;
-   *  · 它**超过**常规那一档 160 —— 这一句才是「宽档生效了」的证据;
-   *  · 同一条条上**没戴这一格属性**的标签仍旧不超过 160(档是**这一格**的,
-   *    不是整条条的)。
-   * **反证**:把 `pairContentKind.tabWide` 删掉 → 第三句当场红(标签缩回 160)。
+   * ── 2026-10-09:两格标签与常规格**同宽**(`soft` 档每格固定 `--tab-w`)────────
+   * W7-t / B6 那一档「两个名字的标签更宽」在 `soft` 档里不生效:宽度不随内容变是
+   * 拍板,省略号照样说得清它是谁(全名在 Tooltip 里)。`data-tab-wide` 这一格事实
+   * 照旧走到 DOM 上(种类自述没删,`line` 档的宿主还读得到),所以第一句留着。
    */
   if (!pair.wideFlag) {
     problems.push('两格标签没戴 `data-tab-wide` —— 种类自述的那一档没走到 DOM 上')
   }
-  if (pair.tabW > pair.tabMax + 1) {
-    problems.push(`两格标签超过宽档上限:${pair.tabW} > ${pair.tabMax}`)
+  if (Math.abs(pair.tabW - pair.tabMax) > 1) {
+    problems.push(`两格标签不是固定宽:${pair.tabW} ≠ --tab-w ${pair.tabMax}`)
   }
-  if (pair.tabW <= pair.tabMaxNormal + 1) {
-    problems.push(
-      `两格标签只有 ${pair.tabW}px,没超过常规上限 ${pair.tabMaxNormal} ——`
-        + ' 要么宽档没生效,要么这一格的名字短到量不出这一档(夹具的事)',
-    )
-  }
-  if (pair.plainW > pair.tabMaxNormal + 1) {
-    problems.push(
-      `常规那一格标签也被放宽到了 ${pair.plainW} > ${pair.tabMaxNormal} —— 宽档该只落在自述过的那一格上`,
-    )
+  if (pair.plainW && Math.abs(pair.plainW - pair.tabMax) > 1) {
+    problems.push(`常规那一格标签不是固定宽:${pair.plainW} ≠ --tab-w ${pair.tabMax}`)
   }
   if (!pair.labelOneLine) problems.push('两格标签的标题换行了(挤压纪律:结构行只截断不换行)')
   // 「长了各自截断」:撑破上限的那一格必须是**省略号**收场,不是换行、不是溢出。

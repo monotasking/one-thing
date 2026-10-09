@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { resolveIcon, X } from '../components/icons'
+import { ChevronDown, resolveIcon, X } from '../components/icons'
 import { FrameCoalescer } from './frame-coalescer'
 import { StatusDot } from './StatusDot'
 import { Tooltip } from './Tooltip'
@@ -68,8 +68,12 @@ export interface TabSpec {
   closable?: boolean
   /**
    * **这一组的「家」**(W1-b,设计 §2.2:「会话标签的图标用主题色,它是这一组的家」)。
-   * 只换**图标**的颜色 —— 底与字色是「活动 / 悬停」那两件事的语汇,与「谁是家」正交
-   * (一条 tab 可以同时是家、是活动的、是被悬停的)。
+   * `line` 档只换**图标**的颜色 —— 底与字色是「活动 / 悬停」那两件事的语汇,与「谁是家」
+   * 正交(一条 tab 可以同时是家、是活动的、是被悬停的)。
+   *
+   * `soft` 档(2026-10-09,正本 `docs/session-strip-2026-10.md`)里家就是**这条标签条的
+   * 身份**:不画图标、字重提一档;宿主给了 `onTabMenu` 时右侧多一颗常显的 ▾,
+   * 点它 = 开这一格的菜单(与右键 / Shift+F10 同一口)。
    *
    * 它与 `dirty` / `closable` 同族:**数据表驱动的一格事实**。判据由宿主
    * 从内容种类的自述里取(`ContentKind.resident`),`ui/Tabs` 不认识任何一种内容。
@@ -170,21 +174,60 @@ function clippedTabIds(bar: HTMLElement): string[] {
 }
 
 /**
- * **这条 tab 条长什么样**(W3-b 裁定 1;09-05 用户看真机后选甲「浏览器式」)。
+ * **`soft` 档的超量:放不下的整格让出去,不横滚**(2026-10-09,正本
+ * `docs/session-strip-2026-10.md` §1 第 6 条「放不下的收进⋯;选中格永远在条上」)。
+ *
+ * 每格固定宽(`--tab-w`),所以「放得下几格」是一道算术,不必逐格量:
+ * `k = ⌊(条宽 + 间距) / (格宽 + 间距)⌋`。前 k 格留在条上;选中格若排在 k 之后,
+ * 它顶掉第 k 格。让出去的那几格挂 `data-tab-out`(CSS 收成 `display: none`),
+ * 名单原样交给宿主那颗 ⋯(`onOverflow`,与 `line` 档的「没露全」同一口)。
+ *
+ * 属性直接写在 DOM 上、不进 React 状态:那是一格纯排版事实,进状态就是「量 →
+ * 重渲 → 再量」的一圈;React 不认识这一格属性,重渲也不会把它抹掉。
+ * **条还没排出盒**(jsdom、隐藏的宿主)时一格都不让 —— 拿 0 宽算会把整条清空。
+ */
+function fitSoftTabs(bar: HTMLElement, activeId: string | null): string[] {
+  const tabs = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]'))
+  const avail = bar.clientWidth
+  const style = getComputedStyle(bar)
+  const tabW = parseFloat(style.getPropertyValue('--tab-w'))
+  const gap = parseFloat(style.columnGap) || 0
+  if (avail <= 0 || !(tabW > 0)) {
+    for (const el of tabs) el.removeAttribute('data-tab-out')
+    return []
+  }
+  const k = Math.max(1, Math.floor((avail + gap) / (tabW + gap)))
+  const keep = new Set(tabs.slice(0, k))
+  const active = tabs.find((el) => el.dataset.tabId === activeId)
+  if (active && !keep.has(active) && tabs.length > k) {
+    keep.delete(tabs[k - 1])
+    keep.add(active)
+  }
+  const out: string[] = []
+  for (const el of tabs) {
+    const gone = !keep.has(el)
+    el.toggleAttribute('data-tab-out', gone)
+    if (gone && el.dataset.tabId) out.push(el.dataset.tabId)
+  }
+  return out
+}
+
+/**
+ * **这条 tab 条长什么样**(W3-b 裁定 1 立两档;2026-10-09 第二档换成 `soft`)。
  *
  *   `line`    规范画布那一档:扁平,活动态只换字色 + 底缘 2px accent 指示条。
  *             **缺省** —— 别处的分段条(设置页、面板内的小 tab)一个像素都不变。
- *   `joined`  浏览器式:活动 tab 顶两角圆、无描边、底色 = 那片叶的脸,底部两侧
- *             各长一只反向圆角的「肩」把它和条底接成一整块;非活动透明底,
- *             相邻两条非活动之间一根细线。**拼贴台四个区域一律这一档**
- *             (顶栏组 / 架子叶 / 浮窗叶 / 分屏叶),用户报的「两套标签语言」
- *             就是这一句话治的。
+ *   `soft`    标签是字,不是卡片:每格固定宽 `--tab-w`、在条里垂直居中;未选中
+ *             只有淡墨,悬停一层浅底,选中再深一档的浅底 + 最深的墨;没有肩、
+ *             不与叶连体、没有分隔线。**拼贴台四个区域一律这一档**(顶栏组 /
+ *             架子叶 / 浮窗叶 / 分屏叶)。它接替 W3-b 的 `joined`(浏览器式连体),
+ *             理由与样子写在 `Tabs.module.css` 那一段的头上。
  *
  * 它是**外观**,不是第二个组件:同一份数据表、同一套键盘行为、同一个 DOM 形状,
  * 换的只是一格 `data-look`。两个组件会在「预览斜体」「未保存丸」「✕ 什么时候浮出」
  * 这些地方各自漂一遍 —— 那正是这台壳里 tab 曾经有两套画法的病根。
  */
-export type TabsLook = 'line' | 'joined'
+export type TabsLook = 'line' | 'soft'
 
 interface TabsProps {
   items: TabSpec[]
@@ -279,15 +322,19 @@ export function Tabs({
    * 而那会让它重渲、回调换身份、这条 effect 重跑:不挡就是一条自激的环。
    */
   const seen = useRef('')
+  /* 让位要读选中格,但不该为它重建观察器:放进一格 ref,量的时候现读。 */
+  const activeRef = useRef(activeId)
+  activeRef.current = activeId
   useEffect(() => {
     const el = bar.current
-    if (!el || !onOverflow) return
+    // `soft` 档没人接名单也得量:让位(不横滚)是这一档自己的排版,不是宿主的功能。
+    if (!el || (!onOverflow && look !== 'soft')) return
     const measure = () => {
-      const ids = clippedTabIds(el)
+      const ids = look === 'soft' ? fitSoftTabs(el, activeRef.current) : clippedTabIds(el)
       const key = ids.join('\u0000')
       if (key === seen.current) return
       seen.current = key
-      onOverflow({ ids, reveal })
+      onOverflow?.({ ids, reveal })
     }
     /*
      * **观察器回调只读不写;量到的东西在下一帧交出去**(09-10 立法,见
@@ -312,7 +359,17 @@ export function Tabs({
       el.removeEventListener('scroll', schedule)
       ro?.disconnect()
     }
-  }, [items, onOverflow, reveal])
+  }, [items, onOverflow, reveal, look])
+  /* 选中格换人:`soft` 档要重新让位(被顶出去的那一格可能正是新选中的)。 */
+  useEffect(() => {
+    const el = bar.current
+    if (!el || look !== 'soft') return
+    const ids = fitSoftTabs(el, activeId)
+    const key = ids.join('\u0000')
+    if (key === seen.current) return
+    seen.current = key
+    onOverflow?.({ ids, reveal })
+  }, [activeId, look, onOverflow, reveal])
   /*
    * **活动的那一格必须在视野里**(W3-b 真机读数:顶栏非焦点组被尾格夹到 216px,
    * 三格 tab 总宽 337,活动格排第三 —— `scrollLeft` 停在 0,活动格整颗裁在视野外,
@@ -447,6 +504,27 @@ export function Tabs({
               */}
               {tab.preview && <span className="visually-hidden">{tab.preview}</span>}
             </span>
+            {/*
+              **身份格的 ▾**(`soft` 档的家,见 `TabSpec.home`)。与下面那颗 ✕ 同一条
+              无障碍出口:它是**鼠标的顺手路**,`aria-hidden` 且不是控件 —— 键盘那一路
+              是这一格自己的 `Shift+F10` / 菜单键(上面 onKeyDown 里那一支),读屏软件
+              念到的是 tab 本身。点在哪 = 菜单开在这颗 ▾ 的左下角。
+            */}
+            {tab.home && onTabMenu && look === 'soft' && (
+              <span
+                className={s.menu}
+                aria-hidden="true"
+                data-tab-menu=""
+                onClick={(e) => {
+                  e.stopPropagation()
+                  const box = e.currentTarget.getBoundingClientRect()
+                  onTabMenu(tab.id, { x: Math.round(box.left), y: Math.round(box.bottom) })
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <ChevronDown className={s.menuIcon} strokeWidth={2} aria-hidden="true" />
+              </span>
+            )}
             {closable && (
               /*
                * × 是**鼠标的顺手路**,不是键盘的路 —— 所以它 `aria-hidden` 且不进

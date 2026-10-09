@@ -239,15 +239,14 @@ const TOPBAR_SHOT = `() => {
 const topbarShot = (page) => page.evaluate(`(${TOPBAR_SHOT})()`)
 
 /**
- * 一组标签**该**落在哪儿:那片叶的跨度,夹到带子的两端。
- * 夹紧本身是设计要的(§2.2:左右架子上方不放标签;红绿灯那一段只有让位与拖拽区),
- * 所以门量的是**夹过之后**的期望值,不是叶的原始矩形。
+ * 一组标签**该**落在哪儿:**带子自己的跨度**(W7-c 裁定 1:组从带子的左缘起排,
+ * 吃满让位与尾格之间的全部宽度;v3 把中央区收成一条标签条之后「坐在那片叶正上方」
+ * 没有对象了,`TopBarTabs.module.css` 的 `.group { flex: 1 }` 就是这句话)。
+ * 这一格从前还按叶的跨度判,与 W7-c 之后的代码对不上 —— 有左架子时恒红(10-09 修)。
  */
 function expectedBox(group, band) {
   if (!group.leaf) return null
-  const left = Math.max(group.leaf.left, band.left)
-  const right = Math.min(group.leaf.right, band.right)
-  return { left, right: Math.max(left, right) }
+  return { left: band.left, right: band.right }
 }
 
 function checkAlignment(shot, where) {
@@ -265,7 +264,7 @@ function checkAlignment(shot, where) {
     const dRight = Math.abs(group.box.right - want.right)
     assert(
       dLeft <= 1 && dRight <= 1,
-      `${where}:组 ${group.id} 精确坐在那片叶正上方(±1px)`,
+      `${where}:组 ${group.id} 吃满标签带(±1px)`,
       `(组 ${group.box.left}–${group.box.right} / 期望 ${want.left}–${want.right};叶 ${group.leaf.left}–${group.leaf.right},带 ${shot.band.left}–${shot.band.right})`,
     )
   }
@@ -414,46 +413,43 @@ async function main() {
       }
     }
     /*
-     * **肩不改变盒**(W3-b:`joined` 档的活动 tab 底部两侧那两只反向圆角)。
+     * **标签与红绿灯同一条中线、每格固定宽**(2026-10-09 `soft` 档,正本
+     * `docs/session-strip-2026-10.md` §1 第 1 / 4 条)。
      *
-     * 它们是伪元素,长在 tab 盒子**之外**各 `--tab-shoulder` —— 而 Chromium 算
-     * 拖拽区读的是**边框盒**(判例 ①:`app-region` 只算 content box)。所以这一格
-     * 量两件事:肩**真的在**(`::before` 有 content),而 tab 之间**依然严丝合缝**
-     * (相邻两格 right ≡ next.left,±1)。后者是「肩没占布局」的唯一诚实读法 ——
-     * 肩一旦真的占了宽,no-drag 的覆盖面就会与屏幕上看到的对不上。
+     * 三件事在这里量:①顶栏那条 tablist 是 `soft` 档;②每格 tab 的垂直中心 = 顶栏的
+     * 垂直中心(±1)—— 红绿灯由 `trafficLightPosition` 摆在同一个中心上(算式在
+     * `electron/main.ts`),这一格量的是网页那一半;③每格宽度相同(固定 `--tab-w`)。
+     * 这三件都是「一条线」那句拍板的读法,换回贴底的 `joined` 档当场红。
      */
-    const shoulders = await page.evaluate(() => {
+    const line = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="topbar"]')
       const list = document.querySelector('[data-testid="topbar-tabs"] [role="tablist"]')
-      if (!list) return null
-      const on = list.querySelector('[role="tab"][aria-selected="true"]')
+      if (!bar || !list) return null
+      const b = bar.getBoundingClientRect()
       const tabs = Array.from(list.querySelectorAll('[role="tab"]')).map((el) => {
         const r = el.getBoundingClientRect()
-        return { left: Math.round(r.left), right: Math.round(r.right) }
+        return { mid: r.top + r.height / 2, width: Math.round(r.width) }
       })
-      let gaps = 0
-      for (let i = 1; i < tabs.length; i += 1) {
-        if (Math.abs(tabs[i].left - tabs[i - 1].right) > 1) gaps += 1
-      }
       return {
         look: list.getAttribute('data-look'),
-        before: on ? getComputedStyle(on, '::before').content : 'none',
-        after: on ? getComputedStyle(on, '::after').content : 'none',
-        count: tabs.length,
-        gaps,
+        barMid: b.top + b.height / 2,
+        mids: tabs.map((t) => Math.round(t.mid * 10) / 10),
+        widths: tabs.map((t) => t.width),
       }
     })
-    if (!shoulders) {
-      skip('肩不改变盒', '顶栏那条 tablist 不在场')
+    if (!line || line.mids.length === 0) {
+      skip('一条线', '顶栏那条 tablist 不在场')
     } else {
+      assert(line.look === 'soft', '顶栏那条条是 soft 档', `(look ${line.look})`)
       assert(
-        shoulders.look === 'joined' && shoulders.before !== 'none' && shoulders.after !== 'none',
-        '活动 tab 的两只肩真的在(joined 档的伪元素)',
-        `(look ${shoulders.look} / ::before ${shoulders.before} / ::after ${shoulders.after})`,
+        line.mids.every((m) => Math.abs(m - line.barMid) <= 1),
+        '每格 tab 的垂直中心 = 顶栏中心(红绿灯的中线)',
+        `(顶栏中心 ${line.barMid} / 各格 ${line.mids.join(', ')})`,
       )
       assert(
-        shoulders.gaps === 0,
-        '肩不占布局:相邻两格依然严丝合缝(拖拽区读的是边框盒)',
-        `(${shoulders.count} 格,缝 ${shoulders.gaps} 处)`,
+        line.widths.every((w) => w === line.widths[0]),
+        '每格 tab 同宽(固定 --tab-w,不随名字长短变)',
+        `(${line.widths.join(', ')})`,
       )
     }
 
@@ -533,9 +529,9 @@ async function main() {
     }
 
     /* ── 场景 4:单叶的几何 ─────────────────────────────────────────────── */
-    scenario('单叶:那一组精确坐在那片叶正上方(夹到带子两端)')
+    scenario('单叶:那一组吃满标签带(从红绿灯让位右边起)')
     checkAlignment(shot, '单叶')
-    // 留一张**连体**的相片:活动标签与它下面那片叶同一底色、无下边、盖住顶栏底线。
+    // 留一张相片:标签与红绿灯同一条中线。
     await page.screenshot({ path: path.join(shotDir, 'topbar-tabs-single.png') })
 
     /* ── 场景 5:分屏成两片 ─────────────────────────────────────────────── */

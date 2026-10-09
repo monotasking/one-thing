@@ -30,11 +30,10 @@
    * 这条架子的檐上第一枚图标(「Sessions」那格 tab)要和它下面每一行的图标列
    * 站在同一条竖线上 —— 那条线由左侧红灯的中心定(`--content-lead-left`)。
    *
-   * 数从线推,零字面量:**线 − 一只肩 − 半枚 tab 图标**(22 − 9 − 6 = 7)。
-   * 减的是「肩」而不是「条的左内边距」,因为那两件在 `joined` 档里是同一个数
-   * (`--tab-shoulder` 既是肩的边长、也是条的左右内边距,判词在 `ui/Tabs.module.css`)
-   * —— 第一格 tab 的左缘就落在一只肩之后。消费它的是 `LeafStrip.module.css` 的
-   * `.tabs > * > [role='tab']:first-child`,缺省是 tab 自己那一档 `--tab-pad-x`
+   * 数从线推,零字面量:**线 − 条的左呼吸 − 半枚 tab 图标**(22 − 6 − 6 = 10)。
+   * 条的左呼吸(`--tab-soft-inset`)让第一格的浅底从 6 起,与它下面每一行的悬停底
+   * 同一个盒左;剩下的由第一格的内衬吃掉。消费它的是 `LeafStrip.module.css` 的
+   * `.tabs > * > [role='tab']:first-child`,缺省是 `soft` 档自己的 `--tab-soft-pad-start`
    * —— **只有左架子声明它**:右架子 / 浮窗 / 中央顶栏 / 面板内分栏左边都没有灯,
    * 给它们让位就是凭空歪一格(与 `--content-lead-left` 只在这块面被消费同一条判据)。
    *
@@ -43,7 +42,7 @@
    * 总览那一块面,横切是边角中的边角;真出现时的治法是把这一格从
    * `.sideLeft` 挪到「贴左缘那片叶」的取件口上,不是加第二个变量。
    */
-  --strip-lead: calc(var(--content-lead-left) - var(--tab-shoulder) - var(--tab-icon) / 2);
+  --strip-lead: calc(var(--content-lead-left) - var(--tab-soft-inset) - var(--tab-icon) / 2);
 }
 
 .sideRight {
@@ -174,7 +173,7 @@
      ——那格 token 的全局值是**中央区**那片叶的脸(surface-0,与顶栏活动标签连体)。
      架子这块地的脸是 surface-2,所以在这儿就地声明,而不是让叶去判自己在哪儿。 */
   --pane-face: var(--surface-2);
-  --strip-face: var(--strip-face-2);
+  --strip-face: var(--pane-face);
   /* 身子是一棵拼贴树(W4):`PaneTree` 那层 `.panes` 是 `flex:1` 的定位参考系,
      所以这一格要是一条定高的 flex 列 —— 与 `CenterRegion.module.css` 的 `.panes`
      逐字同一条,两个区域的叶因此量到同一种高度。 */

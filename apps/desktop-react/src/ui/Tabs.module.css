@@ -158,126 +158,101 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
- * `joined` 档 —— 浏览器式(W3-b 裁定 1/2/3;09-05 用户看真机后选甲)
+ * `soft` 档 —— 标签是字,不是卡片(2026-10-09 拍板,正本
+ * `apps/desktop-react/docs/session-strip-2026-10.md` §1 第 3–5 条)
  *
- * 拼贴台四个区域(顶栏组 / 架子叶 / 浮窗叶 / 分屏叶)读的是**这一段**,不是四份
- * 各自的皮肤。W3-b 之前顶栏那一组在 `TopBarTabs.module.css` 里自绘了一套三面描边
- * 的 tab,而架子与浮窗用的是上面那套扁平下划线 —— 用户的原话是「像塞进来的一段
- * 浏览器」。皮肤归件、几何归宿主:这一句是「基础件先行」在 tab 上的兑现。
+ * 拼贴台四个宿主(顶栏组 / 架子叶 / 浮窗叶 / 分屏叶)读的是**这一段**。它接替
+ * W3-b 的 `joined` 档(浏览器式:活动格与叶连体、两只反向圆角的肩、非活动格之间
+ * 一根细线)。那一档的活动格要贴着条底才连得上叶,于是文字永远比红绿灯低 4–5px
+ * —— 用户那句「看起来唐突」的头一条。这一档把三件事一起拿掉:
+ *  · 不贴底:格在条里**垂直居中**(`--tab-soft-h` 26),中心落在顶带中线上;
+ *  · 不连体:没有肩、没有 `margin-bottom: -1px`,底色不再借叶的脸;
+ *  · 不画线:非活动格之间没有分隔线,活动态也没有强调色下划线。
+ * 状态差别只靠墨的深浅,底色只作辅助,所以切换时一个像素都不位移。
+ *
+ * **固定宽**(拍板第 4 条:「tab 的宽度不要随个数而变化」):每格恰 `--tab-w`,
+ * 名字长了末尾省略(全名在 Tooltip 里,`TabSpec.tip`)。`data-tab-wide` 那一档
+ * 在这里不生效 —— 两个名字的那一种也是 140,省略号照样说得清它是谁。
  * ══════════════════════════════════════════════════════════════════════════ */
 
-/*
- * 条:tab 贴底、**左右各留一只肩的宽度**。
- *
- * 那句 `padding-inline` 不是留白,是**挤压纪律的结构保证**:活动 tab 的两只肩
- * 长在它盒子之外各 `--tab-shoulder`,首格与末格是活动态时肩会探出条外 —— 而条是
- * `overflow-x: auto` 的滚动容器,探出去就是被裁掉半只肩(屏幕上是一个缺角)。
- * 留出一只肩的内边距之后,肩在任何一格上都落在条里,**不靠算**。
- *
- * `margin-bottom: -1px` 是**连体**那一句(裁定 3):活动 tab 的底色因此盖住宿主
- * 那条底线,像浏览器的 tab 长在页面上。W1-b 时这一句写在顶栏的 `.group{bottom:-1px}`
- * 上 —— 那意味着「连体」这条契约由**宿主**兑现,四个宿主就有四次机会写错;
- * 现在它归这一档自己,谁用 joined 谁自动连体。
- */
-.bar[data-look='joined'] {
-  height: var(--tab-joined-h);
-  align-items: flex-end;
-  padding-inline: var(--tab-shoulder);
+.bar[data-look='soft'] {
+  height: var(--tab-soft-bar-h);
+  align-items: center;
+  gap: var(--tab-soft-gap);
   border-bottom: none;
-  margin-bottom: calc(var(--bw-1) * -1);
 }
 
-.bar[data-look='joined'] .tab {
-  height: var(--tab-joined-h);
-  border-radius: var(--tab-joined-r) var(--tab-joined-r) 0 0;
+.bar[data-look='soft'] .tab,
+.bar[data-look='soft'] .tab[data-tab-wide] {
+  width: var(--tab-w);
+  max-width: none;
+  height: var(--tab-soft-h);
+  padding: 0 var(--tab-soft-pad-end) 0 var(--tab-soft-pad-start);
+  border-radius: var(--tab-soft-r);
 }
 
-/*
- * 活动 tab:**无描边**,底色 = 那片叶的脸(`--pane-face`,宿主就地声明 ——
- * 中央区读外壳底色、浮窗与架子各自改写成 surface-2,于是每一组标签都与
- * **自己那片叶**同色,一格转发变量都不需要)。
- * 字色读 `--tab-joined-ink`:焦点组是 `--text-1`(缺省),非焦点组由顶栏那一层
- * 改写成 `--text-2` —— 裁定 2:**非焦点组不再降底色**。
- * 底缘那条 accent 指示条在这一档里没有消费者:活动态已经由「连成一块」说清楚了。
- */
-.bar[data-look='joined'] .tabOn {
-  background: var(--pane-face);
-  color: var(--tab-joined-ink);
+/* 放不下的整格让出去(`fitSoftTabs`,名单交给宿主那颗 ⋯);条不横滚,不露半截。 */
+.bar[data-look='soft'] {
+  overflow-x: hidden;
+}
+
+.bar[data-look='soft'] .tab[data-tab-out] {
+  display: none;
+}
+
+.bar[data-look='soft'] .tab:hover {
+  background: var(--tab-soft-hover-face);
+  color: var(--text-2);
+}
+
+.bar[data-look='soft'] .tabOn,
+.bar[data-look='soft'] .tabOn:hover {
+  background: var(--tab-soft-on-face);
+  color: var(--text-1);
   box-shadow: none;
 }
 
-/*
- * 两只**肩**(Chrome 那种反向圆角):活动 tab 底部两侧各一块 `--tab-shoulder`
- * 见方的面,用一发径向渐变把「圆角之外」填成叶的脸、圆角之内留空 —— 于是 tab 的
- * 圆顶与条底之间没有缺口,两者是一整块。
- *
- * 半像素那一手(`calc(… + 0.5px)`)是抗锯齿:渐变的两个 stop 落在同一个半径上时
- * 边缘会出现一圈硬台阶,错开半像素让浏览器自己去补那一档灰。
- */
-.bar[data-look='joined'] .tabOn::before,
-.bar[data-look='joined'] .tabOn::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: var(--tab-shoulder);
-  height: var(--tab-shoulder);
-  pointer-events: none;
-  background: radial-gradient(
-    circle at 0 0,
-    transparent var(--tab-shoulder),
-    var(--pane-face) calc(var(--tab-shoulder) + 0.5px)
-  );
-}
-
-.bar[data-look='joined'] .tabOn::before {
-  left: calc(var(--tab-shoulder) * -1);
-}
-
-.bar[data-look='joined'] .tabOn::after {
-  right: calc(var(--tab-shoulder) * -1);
-  transform: scaleX(-1);
+/* 选中格的 ✕ 常显(拍板第 5 条:「只在悬停 / 选中时显形」)。 */
+.bar[data-look='soft'] .tabOn .close {
+  opacity: 1;
 }
 
 /*
- * 相邻两条**非活动**之间那根细线。画在后一条的左缘,所以「挨着活动 tab 的那一侧
- * 不画」这句话由选择器自己保证(`:not(.tabOn) + :not(.tabOn)`),不必再判一次。
+ * **这一组的家 = 这条标签条的身份**(拍板第 6 条:「第一格就是会话本身」)。
+ * `soft` 档里它不画图标(名字就是身份,再配一枚图标是同一件事说两遍),字重提
+ * 一档;右侧那颗 ▾(`.menu`)是它的菜单入口。`line` 档里 `home` 照旧只给图标
+ * 染主题色(上面那条 `.tabHome .icon`),两档各说各的。
  */
-.bar[data-look='joined'] .tab:not(.tabOn) + .tab:not(.tabOn)::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: var(--tab-sep-inset);
-  bottom: var(--tab-sep-inset);
-  width: var(--bw-1);
-  background: var(--line-2);
-  pointer-events: none;
+.bar[data-look='soft'] .tabHome .icon {
+  display: none;
 }
 
-/*
- * hover 一条非活动的:顶两角圆的一块浅底(圆角已在 `.tab` 上)+ 字色提一档。
- *
- * ── 为什么不是 `--st-hover`(U2,2026-09-08 用户报「悬停看不见」)──────────
- * `--st-hover` 是 6% 的墨,它是**画在纸上**那一族(列表行、菜单项)的悬停底 ——
- * 那些地方底下是 `--surface-*`,6% 与它有足够的落差。这一档不是:顶栏那一组的
- * 檐**底色透明**(`TopBarTabs.module.css` 的 `[data-pane-chrome] { background:
- * transparent }`,它要让顶栏自己的底透出来),而活动标签的底是**内容区的纸色**
- * (`--pane-face`)。于是三样东西 —— 顶栏底 / 6% 的悬停膜 / 内容区纸 —— 挤在一个
- * 很窄的明度区间里,悬上去几乎看不出发生过什么。
- *
- * 10% 是这一档自己的数,所以它有自己一格 token(`--tab-joined-hover-face`)而不是
- * 去改 `--st-hover`:后者有几十个读者,为了标签条把全壳的悬停加深两档是拿一处的
- * 病去改所有人的脸。字色同时从 `--text-3`(非活动标签的常态)提到 `--text-1`——
- * 底与字一起动,才是一句「这一格在你手底下」而不是「这一格好像脏了一点」。
- */
-.bar[data-look='joined'] .tab:not(.tabOn):hover {
-  background: var(--tab-joined-hover-face);
+.bar[data-look='soft'] .tabHome .main {
+  font-weight: 600;
+}
+
+/* ▾:与 ✕ 同一个热区、同一套悬停,但**常显** —— 它是这一格的入口,不是顺手路。 */
+.menu {
+  flex: none;
+  cursor: pointer;
+  width: var(--tab-close-hit);
+  height: var(--tab-close-hit);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-1);
+  color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.menu:hover {
+  background: var(--st-active);
   color: var(--text-1);
 }
 
-/* hover 那一块有了底色,左右两根细线就没有了理由 —— 底色自己已经把这一格分开了。 */
-.bar[data-look='joined'] .tab:not(.tabOn):hover + .tab:not(.tabOn)::before,
-.bar[data-look='joined'] .tab:not(.tabOn):hover::before {
-  opacity: 0;
+.menuIcon {
+  width: var(--tab-close);
+  height: var(--tab-close);
 }
 
 /* ── 条内换序:抬起、让位、折起、滑入、落定(W3-b 裁定 4/5;W6-b 按设计 v3 §4 重做)
@@ -285,82 +260,59 @@
  * `ui/Splitter` 的 liveVar 同一条纪律),这里只给它们各自的样子。 */
 
 /*
- * `data-lift` = 这一格被拎起来了。**只做三件事**:浮到邻居上面、加一层很轻的
- * 投影、**关掉过渡**。不放大、不改形、不换底色 —— 设计 v3 §4.5 第 2 条的字面
- * 兑现,也是用户那句「不知道为什么 tab 背景颜色变了」的解药。
- *
- * 关过渡不是省事:横向位移由每帧写 `transform` 给,留着过渡等于让它追着指针跑
- * 一段固定的滞后 —— 手感上就是「tab 粘在后面」(§4.5 第 1 条:1:1 跟手)。
- * `will-change` 提前声明,让合成层在抬起那一刻就备好,而不是第一帧现建。
- * 让位的邻居**要**过渡(它们一帧只跳一次,一步到位反而看不出发生了什么),
- * 两者因此不能共用一句 transition。
+ * `data-lift` = 这一格被拎起来了:浮到邻居上面、纸色底、一层很轻的投影、**关掉
+ * 过渡**(横向位移由每帧写 `transform` 给,留着过渡就是「粘在后面」,§4.5 第 1 条)。
+ * 纸色底是这一档新添的一句:`soft` 的活动格底是半透明的墨,抬起来盖在邻居上时
+ * 会透出邻居的字 —— 拎起来的东西必须是实的。
  */
-.bar[data-look='joined'] .tab[data-lift] {
+.bar[data-look='soft'] .tab[data-lift] {
   z-index: 2;
   transition: none;
   will-change: transform;
+  background: var(--surface-0);
+  color: var(--text-1);
   box-shadow: var(--drag-lift-shadow);
 }
 
 /* 让位的邻居:只动 transform,过渡吃 `--dur-neighbor`(120ms,§4.1)。 */
-.bar[data-look='joined'] .tab[data-shift] {
+.bar[data-look='soft'] .tab[data-shift] {
   transition: transform var(--dur-neighbor) var(--ease);
 }
 
 /*
- * **换序全程,条上一律不变色**(§4.5 第 2 条:「标签条、内容区、其它标签的颜色
- * 一律不变……浏览器换序时屏幕上只有那一格标签在动」)。
- *
- * 这一句是**结构保证**,不是靠「指针恰好压在被拖那一格上所以邻居没有 hover」——
- * 抬起那一格跟着指针横扫时,指针会一格一格地经过邻居的上方,而 pointer capture
- * 并不冻结 `:hover` 的命中测试。所以换序期间由 `tab-reorder` 在条上挂
- * `data-reorder`,这里把**非活动格的 hover 底**关掉。
- *
- * ── 它只许写 `:not(.tabOn)`(W6-b 真机门当场量出来的一条自伤)────────────
- * 第一版写的是两条,其中一条是光秃秃的 `.bar[data-reorder] .tab:hover`。它与
- * `.bar[data-look='joined'] .tabOn` **特异性相等**、位置靠后 —— 于是被拖那一格
- * (它按下即激活,而且指针正压在它身上)的底色当场被抹成透明:门读到的漂移是
- * `rgb(40,39,38) → rgba(0,0,0,0)`。**一条防止变色的规则自己造了一次变色**。
- * 所以这里只留一条,而且只管非活动格:活动格的脸是它的身份,不是一格 hover 态。
+ * **换序全程,条上一律不变色**(§4.5 第 2 条)。指针横扫时会经过邻居上方,
+ * pointer capture 不冻结 `:hover` 的命中测试,所以换序期间 `tab-reorder` 在条上挂
+ * `data-reorder`,这里关掉**非活动格**的悬停底。只许写 `:not(.tabOn)` —— 活动格的
+ * 底是它的身份,不是一格悬停态(W6-b 真机门量出过一次自伤,判例在 git 历史里)。
  */
 .bar[data-reorder] .tab:not(.tabOn):hover {
   background: none;
 }
 
 /*
- * `data-torn` = 已经拖出这条条了:原位折成 0 宽,邻居合拢。
- * **元素不卸载**(树 / 面常驻铁律的拖拽版,也是零重挂断言盯的那一格)——
- * 它只是宽度归零、内容裁掉;Esc 一按,属性摘掉就原样展回来。
+ * `data-torn` = 已经拖出这条条了:原位折成 0 宽,邻居合拢。**元素不卸载**
+ * (零重挂断言盯的那一格);Esc 一按,属性摘掉就原样展回来。
+ * 固定宽那一档要把 `width` 一起收:只收 `max-width` 的话 `width: 140` 照样撑着。
  */
-.bar[data-look='joined'] .tab[data-torn] {
+.bar[data-look='soft'] .tab[data-torn] {
+  width: 0;
   max-width: 0;
   padding: 0;
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  transition: max-width var(--dur-neighbor) var(--ease), padding var(--dur-neighbor) var(--ease),
-    opacity var(--dur-neighbor) var(--ease);
+  transition: width var(--dur-neighbor) var(--ease), max-width var(--dur-neighbor) var(--ease),
+    padding var(--dur-neighbor) var(--ease), opacity var(--dur-neighbor) var(--ease);
 }
 
-/*
- * `data-settle` = 松手了,正从手上那个位置滑进新槽(FLIP,`--dur-settle` 150ms,
- * §4.2 末句)。位移的两端由 `tab-reorder.settle()` 写:先用 `transition: none`
- * 把它按回抬起时的位置,强制一次回流,再挂上这一格让过渡把它送回 0。
- *
- * 它与 `data-lift` **互斥**(一个是跟手期、一个是收笔),所以两句 transition
- * 不会打架 —— 抬起那一格在 settle 之前已经被 `reset()` 摘干净。
- */
-.bar[data-look='joined'] .tab[data-settle] {
+/* `data-settle` = 松手了,正从手上那个位置滑进新槽(FLIP,`--dur-settle`)。 */
+.bar[data-look='soft'] .tab[data-settle] {
   z-index: 2;
   transition: transform var(--dur-settle) var(--ease);
 }
 
-/*
- * `data-land` = 落定了,闪一圈(§4.2「落定闪一圈」)。走 outline 不占布局 ——
- * 换底或加边会在收笔那一刻把条重排一次,而这一格属性存在的全部意义就是
- * 「它到位了」这一眼。关键帧的产地照旧是 `styles/motion.css`。
- */
-.bar[data-look='joined'] .tab[data-land] {
+/* `data-land` = 落定了,闪一圈。走 outline 不占布局;关键帧产地照旧是 `styles/motion.css`。 */
+.bar[data-look='soft'] .tab[data-land] {
   outline: var(--bw-3) solid var(--accent);
   outline-offset: calc(var(--bw-1) * -1);
   animation: var(--kf-tab-land) var(--dur-flash) var(--ease) forwards;
@@ -368,18 +320,13 @@
 
 /*
  * 空位:任何一种来源落到这条条上时,条腾出来的那一格(`ui/tab-reorder.ts` 造,
- * 类名从这份样式表里取 —— 「占位由 Tabs 自己画」)。宽度由 JS 每次写,
- * 过渡让它「撑开 / 收拢」而不是瞬间跳出来。
- *
- * **同一个节点在挪**(§4.5 第 3 条):落点变了只是把它 `insertBefore` 到别处,
- * 宽度这一句因此只在第一次写,过渡也就只从 0 撑开那一次 —— W6-a 之前那个
- * 「宽度动画永远从 0 起」的病根是每帧重建,不是这条过渡。
+ * 类名从这份样式表里取 —— 「占位由 Tabs 自己画」)。宽度由 JS 每次写,过渡让它
+ * 撑开 / 收拢;同一个节点在挪(§4.5 第 3 条)。形状与 `soft` 格同高同圆角。
  */
 .ph {
   flex: none;
-  align-self: flex-end;
-  height: var(--tab-joined-h);
-  border-radius: var(--tab-joined-r) var(--tab-joined-r) 0 0;
+  height: var(--tab-soft-h);
+  border-radius: var(--tab-soft-r);
   background: var(--st-hover);
   transition: width var(--dur-neighbor) var(--ease);
   pointer-events: none;

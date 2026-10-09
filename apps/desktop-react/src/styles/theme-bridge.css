@@ -35,18 +35,9 @@
   --surface-1: var(--role-inset, var(--ui-surface-sidebar-bg)); /* 侧栏 / 次级面 */
   --surface-2: var(--role-card, var(--ui-surface-panel-bg)); /* 内容面(不投影) */
   --surface-3: var(--role-raised, var(--ui-surface-floating-bg)); /* 浮层(投影) */
-  /* 标签条:角色表给了就用它(NvChad 的 `TbFill` = black2);没给才走
-   * tokens.css 里「底纸往黑里兑」那条旧配方。顶栏与架子的檐共用这一格 ——
-   * NvChad 只有一条标签栏色。悬停底同理:取活动标签的脸,不再叠墨。 */
-  --strip-face-0: var(--role-strip, light-dark(
-    color-mix(in srgb, var(--surface-0) 93%, black),
-    color-mix(in srgb, var(--surface-0) 70%, black)
-  ));
-  --strip-face-2: var(--role-strip, light-dark(
-    color-mix(in srgb, var(--surface-2) 93%, black),
-    color-mix(in srgb, var(--surface-2) 70%, black)
-  ));
-  --tab-joined-hover-face: var(--role-tab-hover, color-mix(in srgb, var(--text-1) 10%, transparent));
+  /* 标签条那一格(`--role-strip` / `--role-tab-hover`)2026-10-09 起不再映射:顶栏与
+   * 叶檐与叶同一张纸(tokens.css `--strip-face` 的判词),标签的悬停 / 选中底是墨的两档
+   * 浓度(`--tab-soft-*-face`),不借主题的整色。 */
 
   /* ── 墨四档 ────────────────────────────────────────────────────────────── */
   /* 角色表带了墨就原样用(base46:正文 base05 / 次级 white / 弱 light_grey,

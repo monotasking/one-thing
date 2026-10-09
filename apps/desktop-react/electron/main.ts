@@ -185,7 +185,9 @@ let quitting = false
  * macOS 唯一的原生全屏入口,`hidden` 连它一起收掉,用户就再没有「真全屏」这条路。
  * `trafficLightPosition` 把那三颗灯摆进**顶栏那一行**(09-01 用户看真机后的裁定:
  * 「header 与红绿灯放同一行,红绿灯稍往下来点」—— 第一版给灯单开了一条 28px 空带):
- *   y = (--topbar-h 44 − 灯高 12) / 2 = 16   ← 「稍往下来点」就是这一记居中
+ *   y = (--topbar-h 40 − 灯高 12) / 2 = 14   ← 「稍往下来点」就是这一记居中
+ *                                              (10-09 顶带 44 → 40,「一条线」:顶带里
+ *                                               所有东西的中心都对齐灯的中心 y=20)
  *   x = 16                                    ← 让位宽 80 的起点
  * **这两个数与 `--topbar-h` / `--titlebar-traffic-w` 是同一件事的两半**(算式写在
  * tokens.css 的「红绿灯让位」节),改一处必须改另一处 —— 而且歪了没有任何报错,
@@ -204,7 +206,7 @@ const HOST_FULLSCREEN_CHANNEL = 'host:fullscreen'
 
 const FRAMELESS_ON_MAC =
   process.platform === 'darwin'
-    ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 16 } }
+    ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 14 } }
     : {}
 
 /**

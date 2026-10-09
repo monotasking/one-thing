@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顶带与标签样例</title>
+<style>
+/* ── 色板:取自壳当前主题的真机读数(纸 255 / 条 239 / 线 230),只多一档侧栏纸 ── */
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --side: #f7f7f6;
+  --pane: #fbfbfa;           /* 工作台的纸:与聊天同一张,只退后一丝 */
+  --ink-1: #1d1d1c;
+  --ink-2: #55534f;
+  --ink-3: #8a8782;
+  --line: #e6e6e6;
+  --accent: #2f6fde;
+  --warn: #d9822b;
+  --add: #2f8a4c;
+  --del: #c4473a;
+  --fill-hover: color-mix(in srgb, var(--ink-1) 4.5%, transparent);
+  --fill-on: color-mix(in srgb, var(--ink-1) 8%, transparent);
+  --ring: color-mix(in srgb, var(--accent) 45%, transparent);
+  --page: #ecebe8;
+
+  --bar-h: 40px;             /* 顶带 44 → 40 */
+  --mid: 20px;               /* 中线 = 红绿灯中心 */
+  --head-h: 36px;            /* 工作台头 */
+  --tab-h: 26px;
+  --tab-w: 140px;            /* 工作台里的标签:固定宽,长了省略 */
+  --tab-icon-w: 28px;        /* 跟着你走的那组,挤的时候退成只有图标 */
+  --lead: 80px;
+  --side-w: 248px;
+  --r-tab: 7px;
+  --dur: 120ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --font: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #1f1f1e; --side: #262624; --pane: #232322; --ink-1: #ecebe8; --ink-2: #b4b1ab; --ink-3: #85827c;
+    --line: #353432; --page: #141413; --accent: #6b9cf0;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1f1f1e; --side: #262624; --pane: #232322; --ink-1: #ecebe8; --ink-2: #b4b1ab; --ink-3: #85827c;
+  --line: #353432; --page: #141413; --accent: #6b9cf0;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink-1); font: 14px/1.6 var(--font); }
+.doc { max-width: 1320px; margin: 0 auto; padding: 32px 16px 80px; }
+h1 { font-size: 22px; margin: 0 0 6px; font-weight: 600; }
+h2 { font-size: 16px; margin: 48px 0 8px; font-weight: 600; }
+.doc > p { color: var(--ink-2); max-width: 820px; margin: 0 0 12px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0; font-size: 13px; color: var(--ink-2); }
+.controls label { display: inline-flex; gap: 6px; align-items: center; }
+.controls button { font: inherit; border: 1px solid var(--line); background: var(--paper); color: var(--ink-1); border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+
+/* ── 窗 ── */
+.win {
+  position: relative; height: 680px; border-radius: 12px; overflow: hidden;
+  background: var(--paper); box-shadow: 0 0 0 0.5px rgba(0,0,0,.25), 0 18px 50px rgba(0,0,0,.18);
+  display: grid; grid-template-columns: var(--side-w) 1fr;
+}
+.lights { position: absolute; left: 16px; top: calc(var(--mid) - 6px); display: flex; gap: 8px; z-index: 5; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.15); }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.guide { position: absolute; left: 0; right: 0; top: var(--mid); border-top: 1px dashed #e0457b; z-index: 9; pointer-events: none; display: none; }
+.show-guide .guide { display: block; }
+
+/* 侧栏 */
+.side { background: var(--side); border-right: 1px solid var(--line); overflow: hidden; min-width: 0; }
+.side-head { height: var(--bar-h); display: flex; align-items: center; padding: 0 8px 0 var(--lead); gap: 2px; white-space: nowrap; }
+.side-body { padding: 6px 8px 6px 6px; }   /* 侧栏对齐律:图标列 14..30,中心 22 */
+.row, .sess { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 7px; color: var(--ink-2); font-size: 13.5px; white-space: nowrap; overflow: hidden; cursor: default; }
+.row:hover, .sess:hover { background: var(--fill-hover); }
+.row svg, .sess svg { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
+.sess span { overflow: hidden; text-overflow: ellipsis; }
+.sess.on { background: var(--fill-on); color: var(--ink-1); }
+.sess.on svg { color: var(--ink-2); }
+.group { margin-top: 10px; font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 0 8px; height: 26px; display: flex; align-items: center; }
+
+/* 主区 */
+.main { display: flex; flex-direction: column; min-width: 0; }
+.bar { height: var(--bar-h); flex: none; display: flex; align-items: center; padding: 0 8px 0 0; gap: 4px; border-bottom: 1px solid var(--line); }
+/* 会话名一段一段坐在各自那一栏的正上方:宽度跟栏走,左缘对齐栏的内容起笔 */
+.titles { flex: none; display: flex; height: 100%; min-width: 0; transition: width 200ms var(--ease); }
+.seg { flex: none; display: flex; align-items: center; min-width: 0; padding: 0 8px 0 16px; transition: width 200ms var(--ease); }
+.seg .title { color: var(--ink-3); }
+.seg.focus .title { color: var(--ink-1); }
+.seg.focus .title .proj { color: var(--ink-3); }
+.title { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; margin-left: -8px; min-width: 0; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--ink-1); max-width: 420px; cursor: default; }
+.title:hover { background: var(--fill-hover); }
+.title .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.title .proj { color: var(--ink-3); font-weight: 450; white-space: nowrap; }
+.title svg { width: 10px; height: 10px; color: var(--ink-3); flex: none; }
+.spacer { flex: 1; }
+.ib { width: 26px; height: 26px; display: inline-grid; place-items: center; border: 0; background: none; border-radius: 7px; color: var(--ink-3); padding: 0; cursor: default; }
+.ib:hover { background: var(--fill-hover); color: var(--ink-1); }
+.ib.pressed { background: var(--fill-on); color: var(--ink-1); }
+.ib svg { width: 15px; height: 15px; }
+
+.work { flex: 1; min-height: 0; display: flex; }
+.chats { flex: 1; min-width: 0; display: flex; }
+.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.chat + .chat { border-left: 1px solid var(--line); }
+.content { flex: 1; overflow: auto; padding: 16px 0 0; }
+.col { max-width: 680px; margin: 0 auto; padding: 0 28px; font-size: 14px; line-height: 1.75; }
+.col code { font: 12.5px var(--mono); background: var(--fill-hover); padding: 1px 5px; border-radius: 5px; }
+.col .you { margin: 0 0 14px auto; width: fit-content; max-width: 80%; background: var(--fill-on); padding: 8px 12px; border-radius: 12px; }
+.composer-wrap { padding: 10px 24px 18px; }
+.composer { max-width: 680px; margin: 0 auto; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 12px 12px 10px 16px; }
+.composer .ph { color: var(--ink-3); font-size: 14px; height: 22px; }
+.cbar { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.chip { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 999px; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; }
+.chip svg { width: 14px; height: 14px; color: var(--ink-3); }
+.pair { display: inline-flex; align-items: center; height: 28px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.pair > span { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; }
+.pair > span:hover { background: var(--fill-hover); color: var(--ink-1); }
+.pair .sep { width: 1px; height: 14px; background: var(--line); padding: 0; }
+.av { width: 18px; height: 18px; border-radius: 50%; background: #5b6bd6; color: #fff; font-size: 10.5px; font-weight: 600; display: grid; place-items: center; }
+.pair .chev { width: 10px; height: 10px; color: var(--ink-3); }
+.send { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+.send svg { width: 14px; height: 14px; }
+.narrow .composer .chip:nth-child(2) { display: none; }
+.narrow .pair { min-width: 0; overflow: hidden; }
+.narrow .pair > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 28px; }
+
+/* ── 工作台 ── */
+.chats { transition: none; }
+.pane { width: 0; flex: none; background: var(--pane); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; overflow: hidden; position: relative; transition: width 200ms var(--ease); }
+.pane.closed { border-left-color: transparent; }
+.grip { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+.grip:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.pane-head { height: var(--head-h); flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); }
+.tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+.divider { width: 1px; height: 16px; background: var(--line); margin: 0 6px; flex: none; }
+.pane-body { flex: 1; overflow: auto; }
+
+/* 标签:与第一版同一种画法,固定宽 */
+.tab { position: relative; flex: none; width: var(--tab-w); height: var(--tab-h); display: flex; align-items: center; gap: 6px; padding: 0 4px 0 9px; border-radius: var(--r-tab); color: var(--ink-3); font-size: 12.5px; user-select: none; outline: none; cursor: default; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+.tab:hover { background: var(--fill-hover); color: var(--ink-2); }
+.tab.on { background: var(--fill-on); color: var(--ink-1); font-weight: 500; }
+.tab:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+.tab .ic { width: 14px; height: 14px; flex: none; display: grid; place-items: center; }
+.tab .ic svg { width: 13px; height: 13px; }
+.tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tab .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tab .x { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 5px; color: var(--ink-3); opacity: 0; transition: opacity var(--dur) var(--ease); }
+.tab:hover .x, .tab.on .x { opacity: 1; }
+.tab .x:hover { background: var(--fill-on); color: var(--ink-1); }
+.tab .x svg { width: 10px; height: 10px; }
+.tab.icononly { width: var(--tab-icon-w); padding: 0; justify-content: center; }
+.tab.icononly .label, .tab.icononly .x { display: none; }
+.tab.sm { --tab-h: 24px; width: auto; max-width: 120px; font-size: 12px; padding: 0 8px; }
+.tab.sm.icononly { width: 26px; padding: 0; }
+/* 跟着你走的那组:同一画法,字淡一档,说「这不是这条会话的」 */
+.tab.carried:not(.on) { color: color-mix(in srgb, var(--ink-3) 85%, transparent); }
+
+/* 工作台里的内容(示意) */
+.code { font: 12.5px/1.75 var(--mono); padding: 10px 0; color: var(--ink-2); }
+.code div { padding: 0 16px; white-space: pre; }
+.code .n { display: inline-block; width: 28px; color: var(--ink-3); opacity: .7; }
+.code .a { background: color-mix(in srgb, var(--add) 10%, transparent); }
+.code .d { background: color-mix(in srgb, var(--del) 10%, transparent); }
+.term { font: 12.5px/1.7 var(--mono); padding: 12px 16px; color: var(--ink-2); white-space: pre; }
+.page { padding: 0; }
+.page .url { margin: 10px 12px; height: 28px; border-radius: 8px; background: var(--fill-hover); display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--ink-3); }
+.page .doc-h { padding: 8px 20px 0; font-size: 18px; font-weight: 600; }
+.page p { padding: 0 20px; color: var(--ink-2); font-size: 13px; }
+.tree { padding: 8px 6px; font-size: 13px; }
+.tree div { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; color: var(--ink-2); }
+.tree div:hover { background: var(--fill-hover); }
+.tree svg { width: 14px; height: 14px; color: var(--ink-3); }
+.empty-note { padding: 28px 20px; color: var(--ink-3); font-size: 13px; }
+
+.menu { position: absolute; z-index: 20; background: var(--paper); border-radius: 10px; padding: 4px; min-width: 200px; box-shadow: 0 0 0 .5px var(--line), 0 10px 30px rgba(0,0,0,.16); font-size: 13px; display: none; }
+.menu.open { display: block; }
+.menu .mi { height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; color: var(--ink-2); white-space: nowrap; }
+.menu .mi:hover { background: var(--fill-hover); color: var(--ink-1); }
+.menu .mi svg { width: 14px; height: 14px; color: var(--ink-3); }
+.menu .mh { font-size: 11.5px; color: var(--ink-3); padding: 6px 8px 2px; font-weight: 600; }
+.menu .msep { height: 1px; background: var(--line); margin: 4px 6px; }
+
+/* 方案切换 */
+.plans { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--fill-hover); gap: 2px; margin: 8px 0 4px; }
+.plans button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--ink-2); padding: 5px 14px; border-radius: 8px; cursor: pointer; }
+.plans button.on { background: var(--paper); color: var(--ink-1); font-weight: 600; box-shadow: 0 0 0 .5px var(--line), 0 1px 2px rgba(0,0,0,.06); }
+[hidden] { display: none !important; }
+
+/* ── 方案 B:顶带里是会话名 + 这条会话的标签条,每片叶一段 ── */
+.bbar { height: var(--bar-h); flex: none; display: flex; border-bottom: 1px solid var(--line); }
+.bcol { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; padding: 0 8px; }
+.bcol:first-child { padding-left: 16px; }
+.bcol + .bcol { border-left: 1px solid var(--line); }
+.bcol .title { flex: none; max-width: 220px; margin-right: 6px; }
+.bcol .tabs { flex: 1; }
+.bcol.dim .tab.on { background: var(--fill-hover); }
+/* 第一格就是会话本身:与其他标签同宽(固定 140,长了省略),钉住、不能关;▾ 单独可点,开这条会话的菜单 */
+.tab.pinned { width: var(--tab-w); padding: 0 2px 0 9px; color: var(--ink-2); font-weight: 600; }
+.tab.pinned.on { color: var(--ink-1); }
+.tab.pinned .ic, .tab.pinned .x { display: none; }
+.tab .menu-btn { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 5px; color: var(--ink-3); }
+.tab .menu-btn:hover { background: var(--fill-on); color: var(--ink-1); }
+.tab .menu-btn svg { width: 10px; height: 10px; }
+.bleaves { flex: 1; min-height: 0; display: flex; }
+.bleaf { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--paper); }
+.bleaf + .bleaf { border-left: 1px solid var(--line); }
+.bleaf .body { flex: 1; overflow: auto; }
+.bleaf .chatwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+ul.rules { color: var(--ink-2); padding-left: 20px; max-width: 860px; }
+ul.rules li { margin: 5px 0; }
+ul.rules b { color: var(--ink-1); font-weight: 600; }
+.metrics { font: 12px/1.7 var(--mono); color: var(--ink-2); background: var(--paper); border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); padding: 14px 18px; white-space: pre-wrap; }
+.board { background: var(--paper); border-radius: 12px; box-shadow: 0 0 0 .5px var(--line); }
+.srow { display: grid; grid-template-columns: 170px 170px 1fr; align-items: center; gap: 16px; padding: 10px 20px; border-top: 1px solid var(--line); font-size: 13px; }
+.srow:first-child { border-top: 0; }
+.srow .k { font-weight: 500; }
+.srow .v { color: var(--ink-2); }
+.srow .stage { height: 36px; display: flex; align-items: center; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-chat" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M2.5 3.5h11v7.5h-6l-3 2.5v-2.5h-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M4 2h5l3 3v9H4z M9 2v3h3"/></symbol>
+  <symbol id="i-term" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3h11v10h-11z M5 6.5l2 1.5-2 1.5 M8.5 10h2.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path fill="none" stroke="currentColor" stroke-width="1.2" d="M2.5 8h11 M8 2.5c2 2 2 9 0 11 M8 2.5c-2 2-2 9 0 11"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M5 3v6 M2 6h6 M9 12h5 M4 13.5h-.01"/><path fill="none" stroke="currentColor" stroke-width="1.4" d="M10 3.5h4"/></symbol>
+  <symbol id="i-dir" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M2.5 4.5h4l1.5 1.5h5.5v6.5h-11z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 16 16"><circle cx="5" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="5" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="11" cy="6" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path fill="none" stroke="currentColor" stroke-width="1.3" d="M5 5.6v4.8 M11 7.6c0 2-6 1.5-6 2.8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 10 10"><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2 2l6 6M8 2l-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-split" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path stroke="currentColor" stroke-width="1.4" d="M8 3v10"/></symbol>
+  <symbol id="i-pane" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path stroke="currentColor" stroke-width="1.4" d="M9.5 3v10"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M9.5 2.5h4v4 M13.5 2.5L9 7 M6.5 13.5h-4v-4 M2.5 13.5L7 9"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path stroke="currentColor" stroke-width="1.4" d="M6.5 3v10"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="1.4"/><path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M10 10l3 3"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M11 7.5l-4.2 4.2a2.3 2.3 0 0 1-3.3-3.3L8 4a1.6 1.6 0 0 1 2.3 2.3L6 10.6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 10 10"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2.5 4l2.5 2.5L7.5 4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 13V3 M4 7l4-4 4 4"/></symbol>
+</svg>
+
+<div class="doc">
+  <h1>顶带与标签 · 两个方案对照</h1>
+  <div class="plans" id="plans">
+    <button data-plan="B" class="on">方案 B · 会话的标签条</button>
+    <button data-plan="A">方案 A · 工作台</button>
+  </div>
+
+<div id="planA" hidden>
+  <h2>方案 A · 工作台(第三版)</h2>
+  <p>会话是唯一的一级对象:切会话只走侧栏,顶带不再有标签,只写「现在是哪条会话」。会话之外的东西住在聊天右侧的<b>工作台</b>里,头部分两组 —— 竖线左边是<b>这条会话自己的</b>(目录、文件、改动),竖线右边是<b>跟着你走的</b>(终端、浏览器)。</p>
+  <p>试试:在侧栏点别的会话,看工作台左组整组换掉、右组不动;切回来,停在你上次看的那一格。点顶带的 ◧ 收起 / 展开工作台,⊞ 分屏看两条会话(名字各自坐在自己那一栏正上方,不多一行);工作台头部的 ⤢ 把它展开占满主区,聊天缩成左侧一条窄栏 —— 也可以直接把工作台左缘往左拖过一大半,松手就吸附过去,拖回来就还原。</p>
+
+  <div class="controls">
+    <label><input type="checkbox" id="opt-guide"> 中线</label>
+    <label>窗宽 <input type="range" id="opt-width" min="900" max="1300" value="1280"> <span id="width-v">1280</span></label>
+    <button id="opt-theme">切换深浅色</button>
+  </div>
+
+  <div class="win" id="win" style="width:1280px;max-width:100%">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="guide"></div>
+
+    <aside class="side">
+      <div class="side-head">
+        <div class="tab sm on" tabindex="0"><span class="ic"><svg><use href="#i-chat"/></svg></span><span class="label">会话</span></div>
+        <div class="tab sm icononly" tabindex="0"><span class="ic"><svg><use href="#i-branch"/></svg></span><span class="label">lenovo-scripts</span></div>
+        <div class="spacer"></div>
+        <button class="ib"><svg><use href="#i-sidebar"/></svg></button>
+      </div>
+      <div class="side-body" id="side-body"></div>
+    </aside>
+
+    <section class="main">
+      <div class="bar">
+        <div class="titles" id="titles"></div>
+        <span class="spacer"></span>
+        <button class="ib" id="btn-split" title="分屏"><svg><use href="#i-split"/></svg></button>
+        <button class="ib" id="btn-pane" title="工作台"><svg><use href="#i-pane"/></svg></button>
+      </div>
+      <div class="work">
+        <div class="chats" id="chats"></div>
+        <aside class="pane" id="pane">
+          <div class="grip" id="grip"></div>
+          <div class="pane-head">
+            <div class="tabs" id="tabs"></div>
+            <button class="ib" id="btn-add" title="打开"><svg><use href="#i-plus"/></svg></button>
+            <button class="ib" id="btn-expand" title="展开工作台"><svg><use href="#i-expand"/></svg></button>
+          </div>
+          <div class="pane-body" id="pane-body"></div>
+        </aside>
+      </div>
+    </section>
+
+    <div class="menu" id="menu-more"></div>
+    <div class="menu" id="menu-add">
+      <div class="mh">放进这条会话</div>
+      <div class="mi" data-add="dir"><svg><use href="#i-dir"/></svg>目录</div>
+      <div class="mi" data-add="file"><svg><use href="#i-file"/></svg>文件…</div>
+      <div class="mi" data-add="diff"><svg><use href="#i-diff"/></svg>改动</div>
+      <div class="msep"></div>
+      <div class="mh">跟着你走</div>
+      <div class="mi" data-add="term"><svg><use href="#i-term"/></svg>新终端</div>
+      <div class="mi" data-add="globe"><svg><use href="#i-globe"/></svg>新浏览器标签</div>
+    </div>
+  </div>
+
+  <h2>规则</h2>
+  <ul class="rules">
+    <li><b>顶带只放身份和窗口动作。</b>左边是会话名(项目名淡一档在前),点它是这条会话的菜单(改名、归档、复制链接…);右边两颗钮:⊞ 分屏、◧ 工作台。没有标签。</li>
+    <li><b>切会话只有一个入口:侧栏会话列表。</b>同一片区域里不再能用标签在两条会话之间切;要同时看两条,就分屏。</li>
+    <li><b>工作台头部按归属分两组。</b>左组跟着会话走:切到别的会话整组换成那条的,切回来回到你上次看的那一格、那一行(现有 <code>companions.ts</code> 的收 / 放)。右组跟着你走:切会话不动,字比左组淡一档,表示「这不是这条会话的东西」。</li>
+    <li><b>新开的东西落在哪一组由种类自述决定,不由你拖到哪决定。</b>「+」菜单也按两组列,说清楚开出来归谁。设置、检索、通知、音乐这些照旧是浮窗 / Dock,不进工作台。</li>
+    <li><b>标签固定宽 140,名字长了省略。</b>工作台变窄时先让右组退成只剩图标的小方块,再不够才把左组放不下的收进「⋯」,选中的那格永远在条上。</li>
+    <li><b>工作台两组都空 = 自动收起</b>,顶带只剩会话名;一开东西就自己出来。◧ 按下态 = 工作台开着,不挂数字。</li>
+    <li><b>分屏时不多任何一行。</b>顶带里的会话名拆成两段,各自坐在自己那一栏正上方、左缘对齐栏的内容;正在操作的那段深色,另一段淡色,栏本身不变灰。工作台只显示焦点那条会话的左组,点到哪边换成哪边的。</li>
+    <li><b>中间永远只放会话,文件不进中间。</b>要专心看文件,就把工作台展开:它占满主区,聊天缩成左侧 360 宽的窄栏,最近的消息和输入框都还在。再点 ⤢,或把边缘拖回来,恢复原来的比例。分屏时展开,只留焦点那条会话的窄栏。</li>
+  </ul>
+
+  <h2>工作台标签的状态</h2>
+  <div class="board" id="board"></div>
+
+  <h2>读数</h2>
+  <div class="metrics" id="metrics"></div>
+</div>
+
+<div id="planB">
+  <h2>方案 B · 标签属于会话,会话本身不是标签</h2>
+  <p>顶带左边是会话名,后面跟着<b>这条会话的标签条</b>:第一格就是会话本身(写着会话名,点它回到对话,▾ 是这条会话的菜单;钉住、不能关),后面是它开过的文件 / 目录 / 改动,细竖线之后是跟着你走的终端和浏览器。标签条里永远只有一条会话,所以不和侧栏的会话列表冲突。</p>
+  <p>试试:在侧栏切会话,整条标签条(连会话那一格)一起换,切回来停在你上次选中的那一格;点 ⊞ 把当前的文件分到右半边,左边回到对话 —— 两边都属于同一条会话,标签条各自坐在自己那片叶的正上方;再点 ⊞ 合回来。「+」开新东西,开到你正在操作的那一边。</p>
+  <div class="controls">
+    <label><input type="checkbox" id="b-guide"> 中线</label>
+    <label>窗宽 <input type="range" id="b-width" min="900" max="1300" value="1280"> <span id="b-width-v">1280</span></label>
+    <button id="b-theme">切换深浅色</button>
+  </div>
+
+  <div class="win" id="bwin" style="width:1280px;max-width:100%">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="guide"></div>
+    <aside class="side">
+      <div class="side-head">
+        <div class="tab sm on" tabindex="0"><span class="ic"><svg><use href="#i-chat"/></svg></span><span class="label">会话</span></div>
+        <div class="tab sm icononly" tabindex="0"><span class="ic"><svg><use href="#i-branch"/></svg></span><span class="label">lenovo-scripts</span></div>
+        <div class="spacer"></div>
+        <button class="ib"><svg><use href="#i-sidebar"/></svg></button>
+      </div>
+      <div class="side-body" id="b-side"></div>
+    </aside>
+    <section class="main" id="b-main">
+      <div class="bbar" id="b-bar"></div>
+      <div class="bleaves" id="b-leaves"></div>
+    </section>
+    <div class="menu" id="b-more"></div>
+    <div class="menu" id="b-session">
+      <div class="mi">改名</div>
+      <div class="mi">换助手…</div>
+      <div class="mi">复制会话链接</div>
+      <div class="msep"></div>
+      <div class="mi">归档</div>
+    </div>
+    <div class="menu" id="b-add">
+      <div class="mh">放进这条会话</div>
+      <div class="mi" data-add="dir"><svg><use href="#i-dir"/></svg>目录</div>
+      <div class="mi" data-add="file"><svg><use href="#i-file"/></svg>文件…</div>
+      <div class="mi" data-add="diff"><svg><use href="#i-diff"/></svg>改动</div>
+      <div class="msep"></div>
+      <div class="mh">跟着你走</div>
+      <div class="mi" data-add="term"><svg><use href="#i-term"/></svg>新终端</div>
+      <div class="mi" data-add="globe"><svg><use href="#i-globe"/></svg>新浏览器标签</div>
+    </div>
+  </div>
+
+  <h2>规则</h2>
+  <ul class="rules">
+    <li><b>第一格就是会话本身,一条会话在顶带上只出现一次。</b>它写着会话名(字重 600,与其他标签一样固定 140 宽,长了省略、悬停给全名),点它回到对话;右侧的 ▾ 与右键都是这条会话的菜单(改名、换助手、归档…)。钉在最前面,不能关、不能拖走、不进「⋯」。输入框只在这一格里出现(它属于会话叶)。</li>
+    <li><b>一条标签条只属于一条会话。</b>切会话只走侧栏;切过去整条换掉,切回来停在上次选中的那一格。想同时看两条会话,开第二扇窗。</li>
+    <li><b>两组照旧:</b>会话自己的(文件 / 目录 / 改动)在前,细竖线之后是跟着你走的(终端 / 浏览器),切会话时后一组不动、字淡一档。</li>
+    <li><b>标签固定宽 140,名字长了省略。</b>挤的时候先让跟着你走的那组退成图标,再把会话自己的放不下的收进「⋯」;会话那一格与选中的那格永远在条上。</li>
+    <li><b>分屏 = 同一条会话的两片叶。</b>⊞ 把当前文件分到右边、左边回到对话;每片叶的标签条坐在它自己正上方,中间那条分界线从顶带一直通到底。没在操作的那一边,选中格的底色淡一档。</li>
+    <li><b>不再有右侧工作台这个独立区域</b>:「边聊边看文件」就是一次分屏。</li>
+  </ul>
+</div>
+</div>
+
+<script>
+/* ── 数据:每条会话自己的伴随面 + 一份跟着你走的 ── */
+const SESSIONS = [
+  { id: 's1', group: '今天', title: '项目文档整理与部署流程', proj: 'lenovo-scripts',
+    own: [ { k: 'dir', name: 'lenovo-scripts' }, { k: 'file', name: '00 总览与红线.md' }, { k: 'file', name: 'AIKefuBridge/pom.xml' }, { k: 'diff', name: '改动 · 3 个文件' } ], act: 'own:1',
+    chat: ['发布流程里要不要加 rename.sh?', '所以产物是 <code>AIKefuBridge-1.1.0-RELEASE.jar</code>。<code>rename.sh</code> 我按「服务器上的脚本、不在仓库」记的,运行名以现场 <code>systemctl cat</code> 为准。'] },
+  { id: 's2', group: '今天', title: 'rename.sh 发布节补充', proj: 'lenovo-scripts',
+    own: [ { k: 'file', name: 'deploy/rename.sh' } ], act: 'own:0',
+    chat: ['顺手删 N 天前的 .bk', '可以,在 rename.sh 末尾加一段 <code>find -mtime +7 -delete</code>,先在测试机跑一次。'] },
+  { id: 's3', group: '今天', title: '顶带 layout 怎么下手', proj: 'start-electron',
+    own: [], act: null,
+    chat: ['我想要调整下 ui 的 layout', '先定一条线:顶带里所有东西的中心都对齐红绿灯中心。'] },
+  { id: 's4', group: '昨天', title: 'IVA DNIS 上线文件', proj: 'IVA',
+    own: [ { k: 'dir', name: 'IVA' }, { k: 'file', name: 'ivaDnisSimpleMap.lua' }, { k: 'file', name: 'IVARouter 配置说明与回滚步骤.md' }, { k: 'file', name: 'MapGenesysDnis.json' }, { k: 'diff', name: '改动 · 2 个文件' } ], act: 'own:2',
+    chat: ['给新号码出上线文件', '已生成 Lua 片段和 curl;回滚命令放在说明文档最后一节。'] },
+  { id: 's5', group: '本周', title: 'gateway 微信渠道联调', proj: 'start-electron',
+    own: [ { k: 'file', name: 'gateway-host.ts' } ], act: 'own:0',
+    chat: ['设置关掉后还会连吗?', '不会:设置一改网关跟着起停,只认设置不认环境变量。'] },
+]
+let carried = [ { k: 'term', name: '终端 · lenovo-scripts', running: true }, { k: 'globe', name: 'developer.mozilla.org' } ]
+const ICON = { dir: 'dir', file: 'file', diff: 'diff', term: 'term', globe: 'globe' }
+const st = { cur: 's1', split: false, other: 's2', focus: 's1', paneW: 460, paneOpen: true, carriedAct: null, expanded: false }
+const NARROW = 360
+const mainW = () => document.querySelector('.work').clientWidth
+const paneOpenNow = () => { const s = focusS(); return st.paneOpen && (s.own.length || carried.length) }
+/* 工作台此刻的目标宽:收起 0 / 展开 = 主区 − 窄栏 / 平时 = 用户拖的宽 */
+const paneTarget = () => !paneOpenNow() ? 0 : st.expanded ? mainW() - NARROW : Math.min(st.paneW, mainW() - NARROW)
+/* 此刻在屏上的聊天栏 */
+const shownChats = () => st.split && !st.expanded ? [st.cur, st.other] : [st.split ? st.focus : st.cur]
+const S = id => SESSIONS.find(s => s.id === id)
+const focusS = () => S(st.split ? st.focus : st.cur)
+
+/* ── 侧栏 ── */
+function renderSide() {
+  let h = `<div class="row"><svg><use href="#i-plus"/></svg>新会话</div><div class="row"><svg><use href="#i-search"/></svg>筛选</div>`
+  let g = null
+  for (const s of SESSIONS) {
+    if (s.group !== g) { g = s.group; h += `<div class="group">${g}</div>` }
+    const on = s.id === st.cur || (st.split && s.id === st.other)
+    h += `<div class="sess${on ? ' on' : ''}" data-s="${s.id}"><svg><use href="#i-chat"/></svg><span>${s.title}</span></div>`
+  }
+  const box = document.getElementById('side-body'); box.innerHTML = h
+  box.querySelectorAll('.sess').forEach(el => el.onclick = () => {
+    const id = el.dataset.s
+    if (st.split) { if (st.focus === st.cur) st.cur = id; else st.other = id; st.focus = id }
+    else st.cur = id
+    render()
+  })
+}
+
+/* ── 顶带 ── */
+function renderTitle() {
+  const ids = shownChats(), chatsW = mainW() - paneTarget(), focusId = focusS().id
+  /* 工作台收起时栏铺满整条,顶带右端两颗钮要留位:最后一段让出来 */
+  const room = Math.min(chatsW, mainW() - 64)
+  const box = document.getElementById('titles'); box.style.width = room + 'px'
+  const segW = ids.length === 2 ? [Math.floor(chatsW / 2), room - Math.floor(chatsW / 2)] : [room]
+  box.innerHTML = ids.map((id, i) => {
+    const s = S(id), proj = ids.length === 1 && chatsW > 520 ? `<span class="proj">${s.proj} /</span>` : ''
+    return `<div class="seg${id === focusId ? ' focus' : ''}" data-s="${id}" style="width:${segW[i]}px"><span class="title">${proj}<span class="t">${s.title}</span><svg><use href="#i-chev"/></svg></span></div>`
+  }).join('')
+  box.querySelectorAll('.seg').forEach(el => el.onmousedown = () => { if (st.split && st.focus !== el.dataset.s) { st.focus = el.dataset.s; render() } })
+}
+
+/* ── 聊天 ── */
+function chatHtml(s, focus) {
+  return `<div class="chat${focus ? ' focus' : ''}" data-s="${s.id}">
+    <div class="content"><div class="col"><div class="you">${s.chat[0]}</div><p>${s.chat[1]}</p></div></div>
+    <div class="composer-wrap"><div class="composer"><div class="ph">说点什么…(@ 文件 · / 命令)</div>
+      <div class="cbar"><span class="chip"><svg><use href="#i-clip"/></svg></span><span class="chip"><svg><use href="#i-dir"/></svg>${s.proj}</span>
+      <span class="pair"><span><span class="av">D</span>默认助手</span><span class="sep"></span><span>deepseek-flash · 高<svg class="chev"><use href="#i-chev"/></svg></span></span>
+      <span class="spacer"></span><span class="send"><svg><use href="#i-up"/></svg></span></div></div></div>
+  </div>`
+}
+function renderChats() {
+  const box = document.getElementById('chats')
+  box.classList.toggle('split', st.split)
+  const ids = shownChats(), focusId = focusS().id
+  box.innerHTML = ids.map(id => chatHtml(S(id), id === focusId)).join('')
+  const each = (mainW() - paneTarget()) / ids.length
+  box.querySelectorAll('.chat').forEach(el => {
+    el.classList.toggle('narrow', each < 520)
+    el.onmousedown = () => { if (st.split && st.focus !== el.dataset.s) { st.focus = el.dataset.s; render() } }
+  })
+}
+
+/* ── 工作台 ── */
+function tabEl(item, key, on, opts = {}) {
+  const t = document.createElement('div')
+  t.className = 'tab' + (on ? ' on' : '') + (opts.carried ? ' carried' : '') + (opts.iconOnly ? ' icononly' : '')
+  t.tabIndex = 0; t.dataset.key = key
+  const ic = item.running ? '<span class="dot"></span>' : `<svg><use href="#i-${ICON[item.k]}"/></svg>`
+  t.innerHTML = `<span class="ic">${ic}</span><span class="label">${item.name}</span><span class="x"><svg><use href="#i-x"/></svg></span>`
+  return t
+}
+function activeKey(s) { return st.carriedAct ?? s.act }
+function renderPane() {
+  const s = focusS(), pane = document.getElementById('pane')
+  const open = !!paneOpenNow()
+  pane.classList.toggle('closed', !open)
+  pane.style.width = paneTarget() + 'px'
+  document.getElementById('btn-pane').classList.toggle('pressed', open)
+  const ex = document.getElementById('btn-expand')
+  ex.classList.toggle('pressed', st.expanded); ex.title = st.expanded ? '还原' : '展开工作台'
+  const tabs = document.getElementById('tabs'); tabs.innerHTML = ''
+  if (!open) return
+  let act = activeKey(s)
+  if (!act || (act.startsWith('own:') && !s.own[+act.slice(4)]) || (act.startsWith('car:') && !carried[+act.slice(4)])) act = s.own.length ? 'own:0' : 'car:0'
+
+  /* 退让:先把右组退成图标,再把左组放不下的收进 ⋯(选中那格保留) */
+  /* 按目标宽算,不读 clientWidth —— 展开那一下宽度还在过渡里 */
+  const W = paneTarget() - 1 - 8 - 6 - 26 * 2 - 4, TW = 140, IW = 28, G = 2, MORE = 28, DIV = 13
+  const ownW = n => n * (TW + G), carW = icon => carried.length ? DIV + carried.length * ((icon ? IW : TW) + G) : 0
+  let carIcon = ownW(s.own.length) + carW(false) > W
+  let room = W - carW(carIcon)
+  let ownVis = s.own.map((x, i) => i), hidden = []
+  if (ownW(s.own.length) > room) {
+    const k = Math.max(1, Math.floor((room - MORE) / (TW + G)))
+    ownVis = ownVis.slice(0, k)
+    const ai = act.startsWith('own:') ? +act.slice(4) : -1
+    if (ai >= 0 && !ownVis.includes(ai)) ownVis[k - 1] = ai
+    hidden = s.own.map((x, i) => i).filter(i => !ownVis.includes(i))
+  }
+  for (const i of ownVis) tabs.appendChild(tabEl(s.own[i], 'own:' + i, act === 'own:' + i))
+  if (hidden.length) {
+    const b = document.createElement('button'); b.className = 'ib'; b.innerHTML = '<svg><use href="#i-dots"/></svg>'; b.dataset.more = '1'
+    tabs.appendChild(b)
+    b.onclick = e => {
+      e.stopPropagation()
+      const m = document.getElementById('menu-more')
+      m.innerHTML = hidden.map(i => `<div class="mi" data-k="own:${i}"><svg><use href="#i-${ICON[s.own[i].k]}"/></svg>${s.own[i].name}</div>`).join('')
+      place(m, b); m.querySelectorAll('.mi').forEach(x => x.onclick = () => { pick(x.dataset.k); m.classList.remove('open') })
+    }
+  }
+  if (carried.length) {
+    if (s.own.length) { const d = document.createElement('span'); d.className = 'divider'; tabs.appendChild(d) }
+    carried.forEach((c, i) => tabs.appendChild(tabEl(c, 'car:' + i, act === 'car:' + i, { carried: true, iconOnly: carIcon })))
+  }
+  tabs.querySelectorAll('.tab').forEach(t => {
+    t.onmousedown = e => { if (!e.target.closest('.x')) pick(t.dataset.key) }
+    t.querySelector('.x').onclick = e => { e.stopPropagation(); closeTab(t.dataset.key) }
+  })
+  renderBody(s, act)
+}
+function pick(key) {
+  const s = focusS()
+  if (key.startsWith('own:')) { s.act = key; st.carriedAct = null } else st.carriedAct = key
+  renderPane()
+}
+function closeTab(key) {
+  const s = focusS(), i = +key.slice(4)
+  if (key.startsWith('own:')) { s.own.splice(i, 1); s.act = s.own.length ? 'own:' + Math.min(i, s.own.length - 1) : null }
+  else { carried.splice(i, 1); st.carriedAct = null }
+  render()
+}
+function renderBody(s, act) {
+  const item = act.startsWith('own:') ? s.own[+act.slice(4)] : carried[+act.slice(4)]
+  const body = document.getElementById('pane-body')
+  if (!item) { body.innerHTML = '<div class="empty-note">这条会话还没打开任何东西。</div>'; return }
+  const lines = (arr, cls = []) => '<div class="code">' + arr.map((l, i) => `<div class="${cls[i] || ''}"><span class="n">${i + 1}</span>${l.replace(/</g, '&lt;')}</div>`).join('') + '</div>'
+  if (item.k === 'file') body.innerHTML = lines([`# ${item.name}`, '', '## 9.4 公共约定', '- 构建产物名:<artifactId>-<revision>-<ts>.jar', '- 上传后改名:webapp / report 走 rename.sh', '- 发布与重启是两个动作', '', '## 9.5 回滚', 'sudo sh rename.sh --rollback'])
+  else if (item.k === 'diff') body.innerHTML = lines(['docs/00 总览与红线.md', '@@ -88,6 +88,9 @@', '  ## 9.4 公共约定', '+ - 构建产物名规则', '+ - 上传后改名(rename.sh)', '+ - 发布与重启是两个动作', '- (空行)', '- (空行)'], ['', '', '', 'a', 'a', 'a', 'd', 'd'])
+  else if (item.k === 'dir') body.innerHTML = '<div class="tree">' + ['AIKefuBridge', 'deploy', 'docs', '00 总览与红线.md', 'pom.xml', 'README.md'].map((n, i) => `<div><svg><use href="#i-${i < 3 ? 'dir' : 'file'}"/></svg>${n}</div>`).join('') + '</div>'
+  else if (item.k === 'term') body.innerHTML = '<div class="term">~/lenovo-scripts $ mvn clean package\n[INFO] Building AIKefuBridge 1.1.0-RELEASE\n[INFO] --- maven-jar-plugin ---\n[INFO] BUILD SUCCESS\n~/lenovo-scripts $ ▍</div>'
+  else body.innerHTML = '<div class="page"><div class="url">' + item.name + '</div><div class="doc-h">Array.prototype.flatMap()</div><p>The flatMap() method returns a new array formed by applying a given callback function to each element of the array, and then flattening the result by one level.</p></div>'
+}
+function place(m, anchor) {
+  const r = anchor.getBoundingClientRect(), wr = document.getElementById('win').getBoundingClientRect()
+  m.style.left = Math.min(r.left - wr.left, wr.width - 220) + 'px'; m.style.top = (r.bottom - wr.top + 4) + 'px'; m.classList.add('open')
+}
+
+/* ── 状态板 ── */
+function renderBoard() {
+  const rows = [
+    ['会话的 · 未选中', { k: 'file', name: '00 总览与红线.md' }, {}, '淡墨文字 + 图标。'],
+    ['会话的 · 选中', { k: 'file', name: 'IVARouter 配置说明与回滚步骤.md' }, { on: true }, '8% 浅底、最深的墨;名字过长在末尾省略,悬停给全名。'],
+    ['跟着你走 · 未选中', { k: 'globe', name: 'developer.mozilla.org' }, { carried: true }, '比会话的那组再淡一档。'],
+    ['跟着你走 · 运行中', { k: 'term', name: '终端 · lenovo-scripts', running: true }, { carried: true }, '图标换成强调色小点。'],
+    ['跟着你走 · 挤的时候', { k: 'term', name: '终端 · lenovo-scripts' }, { carried: true, iconOnly: true }, '先退成只剩图标的 28 宽小方块,悬停给名字。'],
+  ]
+  document.getElementById('board').innerHTML = ''
+  for (const [k, item, o, v] of rows) {
+    const r = document.createElement('div'); r.className = 'srow'
+    r.innerHTML = `<div class="k">${k}</div><div class="stage"></div><div class="v">${v}</div>`
+    r.querySelector('.stage').appendChild(tabEl(item, 'x', o.on, o)); document.getElementById('board').appendChild(r)
+  }
+}
+
+function measure() {
+  const win = document.getElementById('win').getBoundingClientRect()
+  const mid = el => { const r = el.getBoundingClientRect(); return (r.top + r.height / 2 - win.top).toFixed(1) }
+  document.getElementById('metrics').textContent =
+`红绿灯中心 y = ${mid(document.querySelector('.lights i'))}
+会话名     y = ${mid(document.querySelector('#titles .t'))}
+顶带按钮   y = ${mid(document.getElementById('btn-pane'))}
+侧栏标签   y = ${mid(document.querySelector('.side-head .tab.on .label'))}
+工作台标签宽 = ${[...document.querySelectorAll('#tabs .tab')].map(t => Math.round(t.getBoundingClientRect().width)).join(' / ') || '(收起)'}`
+}
+
+function render() { renderSide(); renderTitle(); renderChats(); renderPane(); measure() }
+
+/* ── 控件 ── */
+const win = document.getElementById('win')
+document.getElementById('btn-pane').onclick = () => { st.paneOpen = !st.paneOpen; render() }
+document.getElementById('btn-split').onclick = () => {
+  st.split = !st.split
+  if (st.split) { st.other = SESSIONS.find(s => s.id !== st.cur && s.own.length).id; st.focus = st.cur }
+  document.getElementById('btn-split').classList.toggle('pressed', st.split); render()
+}
+document.getElementById('btn-expand').onclick = () => { if (!st.expanded) st.paneRestore = st.paneW; else st.paneW = st.paneRestore ?? st.paneW; st.expanded = !st.expanded; render() }
+document.getElementById('btn-add').onclick = e => { e.stopPropagation(); place(document.getElementById('menu-add'), e.currentTarget) }
+document.querySelectorAll('#menu-add .mi').forEach(mi => mi.onclick = () => {
+  const k = mi.dataset.add, s = focusS()
+  if (k === 'term' || k === 'globe') { carried.push({ k, name: k === 'term' ? '终端 · ' + s.proj : '新标签页' }); st.carriedAct = 'car:' + (carried.length - 1) }
+  else { s.own.push({ k, name: k === 'dir' ? s.proj : k === 'diff' ? '改动 · 1 个文件' : '新文件.md' }); s.act = 'own:' + (s.own.length - 1); st.carriedAct = null }
+  st.paneOpen = true; document.getElementById('menu-add').classList.remove('open'); render()
+})
+document.addEventListener('click', () => document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')))
+/* 拖边:拖过主区一大半(60%)松手 = 吸附到展开;展开时往回拖过这条线 = 还原 */
+document.getElementById('grip').onpointerdown = e => {
+  e.preventDefault(); const x0 = e.clientX, w0 = paneTarget(), M = mainW(), was = st.expanded, keep = was ? (st.paneRestore ?? 460) : w0
+  const pane = document.getElementById('pane'); pane.style.transition = 'none'
+  let w = w0
+  const mv = ev => { w = Math.max(240, Math.min(M - NARROW, w0 - (ev.clientX - x0))); st.expanded = false; st.paneW = w; render() }
+  const up = () => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); pane.style.transition = ''
+    /* 吸附到展开时记住拖之前的宽,还原回到那里 */
+    if (w >= M * 0.6) { st.expanded = true; st.paneW = st.paneRestore = keep } else st.paneRestore = w
+    render()
+  }
+  addEventListener('pointermove', mv); addEventListener('pointerup', up)
+}
+document.getElementById('opt-guide').onchange = e => win.classList.toggle('show-guide', e.target.checked)
+document.getElementById('opt-width').oninput = e => { win.style.width = e.target.value + 'px'; document.getElementById('width-v').textContent = e.target.value; render() }
+document.getElementById('opt-theme').onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+  r.dataset.theme = dark ? 'light' : 'dark'
+}
+addEventListener('resize', render)
+renderBoard(); render()
+</script>
+
+<script>
+/* ── 方案切换 ── */
+document.querySelectorAll('#plans button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#plans button').forEach(x => x.classList.toggle('on', x === b))
+  document.getElementById('planA').hidden = b.dataset.plan !== 'A'
+  document.getElementById('planB').hidden = b.dataset.plan !== 'B'
+  dispatchEvent(new Event('resize'))
+})
+</script>
+
+<script>
+/* ── 方案 B ── */
+(() => {
+  const ICON = { dir: 'dir', file: 'file', diff: 'diff', term: 'term', globe: 'globe' }
+  let uid = 0; const mk = (k, name, extra = {}) => ({ id: 'o' + (++uid), k, name, ...extra })
+  const SES = [
+    { id: 's1', group: '今天', title: '项目文档整理与部署流程', proj: 'lenovo-scripts',
+      own: [mk('dir', 'lenovo-scripts'), mk('file', '00 总览与红线.md'), mk('file', 'AIKefuBridge/pom.xml'), mk('diff', '改动 · 3 个文件')],
+      chat: ['发布流程里要不要加 rename.sh?', '所以产物是 <code>AIKefuBridge-1.1.0-RELEASE.jar</code>。<code>rename.sh</code> 我按「服务器上的脚本、不在仓库」记的,运行名以现场 <code>systemctl cat</code> 为准。'] },
+    { id: 's2', group: '今天', title: 'rename.sh 发布节补充', proj: 'lenovo-scripts', own: [mk('file', 'deploy/rename.sh')],
+      chat: ['顺手删 N 天前的 .bk', '可以,在 rename.sh 末尾加一段 <code>find -mtime +7 -delete</code>,先在测试机跑一次。'] },
+    { id: 's3', group: '今天', title: '顶带 layout 怎么下手', proj: 'start-electron', own: [],
+      chat: ['我想要调整下 ui 的 layout', '先定一条线:顶带里所有东西的中心都对齐红绿灯中心。'] },
+    { id: 's4', group: '昨天', title: 'IVA DNIS 上线文件', proj: 'IVA',
+      own: [mk('dir', 'IVA'), mk('file', 'ivaDnisSimpleMap.lua'), mk('file', 'IVARouter 配置说明与回滚步骤.md'), mk('file', 'MapGenesysDnis.json'), mk('diff', '改动 · 2 个文件')],
+      chat: ['给新号码出上线文件', '已生成 Lua 片段和 curl;回滚命令放在说明文档最后一节。'] },
+    { id: 's5', group: '本周', title: 'gateway 微信渠道联调', proj: 'start-electron', own: [mk('file', 'gateway-host.ts')],
+      chat: ['设置关掉后还会连吗?', '不会:设置一改网关跟着起停,只认设置不认环境变量。'] },
+  ]
+  /* 每条会话:叶的列表。叶 = 它的标签(会话自己的 id)+ 选中的那格;'chat' 是钉住的对话 */
+  for (const s of SES) { s.leaves = [{ tabs: s.own.map(o => o.id), act: s.id === 's1' ? s.own[1].id : s.id === 's4' ? s.own[2].id : 'chat' }]; s.focus = 0 }
+  const carried = [{ id: 'c1', k: 'term', name: '终端 · lenovo-scripts', running: true }, { id: 'c2', k: 'globe', name: 'developer.mozilla.org' }]
+  let cur = 's1'
+  const $ = id => document.getElementById(id)
+  const win = $('bwin'), S = () => SES.find(x => x.id === cur)
+  const item = (s, id) => s.own.find(o => o.id === id) || carried.find(c => c.id === id)
+
+  function side() {
+    let h = `<div class="row"><svg><use href="#i-plus"/></svg>新会话</div><div class="row"><svg><use href="#i-search"/></svg>筛选</div>`, g
+    for (const s of SES) {
+      if (s.group !== g) { g = s.group; h += `<div class="group">${g}</div>` }
+      h += `<div class="sess${s.id === cur ? ' on' : ''}" data-s="${s.id}"><svg><use href="#i-chat"/></svg><span>${s.title}</span></div>`
+    }
+    $('b-side').innerHTML = h
+    $('b-side').querySelectorAll('.sess').forEach(el => el.onclick = () => { cur = el.dataset.s; render() })
+  }
+
+  function tab(it, key, on, o = {}) {
+    const t = document.createElement('div')
+    t.className = 'tab' + (on ? ' on' : '') + (o.pinned ? ' pinned' : '') + (o.carried ? ' carried' : '') + (o.icon ? ' icononly' : '')
+    t.tabIndex = 0; t.dataset.key = key
+    const ic = it.running ? '<span class="dot"></span>' : `<svg><use href="#i-${o.pinned ? 'chat' : ICON[it.k]}"/></svg>`
+    t.innerHTML = `<span class="ic">${ic}</span><span class="label">${it.name}</span><span class="x"><svg><use href="#i-x"/></svg></span>`
+    if (o.pinned) { t.title = it.name; t.insertAdjacentHTML('beforeend', '<span class="menu-btn" title="这条会话的菜单"><svg><use href="#i-chev"/></svg></span>') }
+    return t
+  }
+
+  function bar() {
+    const s = S(), M = $('b-main').clientWidth, n = s.leaves.length
+    const box = $('b-bar'); box.innerHTML = ''
+    s.leaves.forEach((lf, li) => {
+      const col = document.createElement('div')
+      col.className = 'bcol' + (n > 1 && li !== s.focus ? ' dim' : '')
+      col.style.width = (n === 1 ? M : li === 0 ? Math.floor(M / 2) : M - Math.floor(M / 2)) + 'px'
+      const tabs = document.createElement('div'); tabs.className = 'tabs'; col.appendChild(tabs)
+      if (li === n - 1) col.insertAdjacentHTML('beforeend', `<button class="ib" data-act="add" title="打开"><svg><use href="#i-plus"/></svg></button><button class="ib${n > 1 ? ' pressed' : ''}" data-act="split" title="分屏"><svg><use href="#i-split"/></svg></button>`)
+      box.appendChild(col)
+      fill(tabs, s, lf, li)
+      col.onmousedown = () => { if (s.focus !== li) { s.focus = li; render() } }
+    })
+    box.querySelector('[data-act=add]').onclick = e => { e.stopPropagation(); place($('b-add'), e.currentTarget) }
+    box.querySelector('[data-act=split]').onclick = () => toggleSplit()
+  }
+
+  /* 退让:会话那一格与选中格永远在;先把跟着你走的退成图标,再把会话自己的放不下的收进 ⋯ */
+  function fill(box, s, lf, li) {
+    /* 会话那一格先放上去(固定宽,这里量一下只是为了不写第二个数) */
+    let pinEl = null
+    if (li === 0) { pinEl = tab({ name: s.title }, 'chat', lf.act === 'chat', { pinned: true }); box.appendChild(pinEl) }
+    const W = box.clientWidth, TW = 142, IW = 30, PIN = pinEl ? pinEl.getBoundingClientRect().width + 2 : 0, MORE = 28, DIV = 13
+    const car = li === 0 ? carried : []
+    const ownW = n => n * TW, carW = icon => car.length ? DIV + car.length * (icon ? IW : TW) : 0
+    const pin = PIN
+    const carIcon = pin + ownW(lf.tabs.length) + carW(false) > W
+    const room = W - pin - carW(carIcon)
+    let vis = lf.tabs.slice(), hidden = []
+    if (ownW(vis.length) > room) {
+      const k = Math.max(1, Math.floor((room - MORE) / TW))
+      vis = vis.slice(0, k)
+      if (lf.tabs.includes(lf.act) && !vis.includes(lf.act)) vis[k - 1] = lf.act
+      hidden = lf.tabs.filter(id => !vis.includes(id))
+    }
+    for (const id of vis) box.appendChild(tab(item(s, id), id, lf.act === id))
+    if (hidden.length) {
+      const b = document.createElement('button'); b.className = 'ib'; b.innerHTML = '<svg><use href="#i-dots"/></svg>'; box.appendChild(b)
+      b.onclick = e => {
+        e.stopPropagation(); const m = $('b-more')
+        m.innerHTML = hidden.map(id => { const it = item(s, id); return `<div class="mi" data-k="${id}"><svg><use href="#i-${ICON[it.k]}"/></svg>${it.name}</div>` }).join('')
+        place(m, b); m.querySelectorAll('.mi').forEach(x => x.onclick = () => { lf.act = x.dataset.k; s.focus = li; m.classList.remove('open'); render() })
+      }
+    }
+    if (car.length) {
+      const d = document.createElement('span'); d.className = 'divider'; box.appendChild(d)
+      for (const c of car) box.appendChild(tab(c, c.id, lf.act === c.id, { carried: true, icon: carIcon }))
+    }
+    if (pinEl) pinEl.querySelector('.menu-btn').onclick = e => { e.stopPropagation(); place($('b-session'), e.currentTarget) }
+    box.querySelectorAll('.tab').forEach(t => {
+      t.onmousedown = e => { if (e.target.closest('.x, .menu-btn')) return; lf.act = t.dataset.key; s.focus = li; render() }
+      t.oncontextmenu = e => { if (t.dataset.key !== 'chat') return; e.preventDefault(); place($('b-session'), t) }
+      const x = t.querySelector('.x'); if (x) x.onclick = e => { e.stopPropagation(); close(s, li, t.dataset.key) }
+    })
+  }
+
+  function close(s, li, key) {
+    const lf = s.leaves[li]
+    if (carried.some(c => c.id === key)) { carried.splice(carried.findIndex(c => c.id === key), 1); for (const x of SES) for (const l of x.leaves) if (l.act === key) l.act = 'chat' }
+    else {
+      const i = lf.tabs.indexOf(key); lf.tabs.splice(i, 1); s.own = s.own.filter(o => o.id !== key)
+      if (lf.act === key) lf.act = lf.tabs[Math.min(i, lf.tabs.length - 1)] || (li === 0 ? 'chat' : null)
+      if (li === 1 && !lf.tabs.length) { s.leaves.pop(); s.focus = 0 }
+    }
+    render()
+  }
+
+  function toggleSplit() {
+    const s = S()
+    if (s.leaves.length > 1) { const r = s.leaves.pop(); s.leaves[0].tabs.push(...r.tabs); s.leaves[0].act = r.act || s.leaves[0].act; s.focus = 0 }
+    else {
+      const l0 = s.leaves[0]
+      const pick = l0.tabs.includes(l0.act) ? l0.act : l0.tabs[l0.tabs.length - 1]
+      if (!pick) return
+      l0.tabs = l0.tabs.filter(id => id !== pick); l0.act = 'chat'
+      s.leaves.push({ tabs: [pick], act: pick }); s.focus = 1
+    }
+    render()
+  }
+
+  function chatHtml(s) {
+    return `<div class="chatwrap"><div class="content"><div class="col"><div class="you">${s.chat[0]}</div><p>${s.chat[1]}</p></div></div>
+      <div class="composer-wrap"><div class="composer"><div class="ph">说点什么…(@ 文件 · / 命令)</div>
+      <div class="cbar"><span class="chip"><svg><use href="#i-clip"/></svg></span><span class="chip"><svg><use href="#i-dir"/></svg>${s.proj}</span>
+      <span class="pair"><span><span class="av">D</span>默认助手</span><span class="sep"></span><span>deepseek-flash · 高<svg class="chev"><use href="#i-chev"/></svg></span></span>
+      <span class="spacer"></span><span class="send"><svg><use href="#i-up"/></svg></span></div></div></div></div>`
+  }
+  function bodyHtml(it) {
+    const lines = (arr, cls = []) => '<div class="code">' + arr.map((l, i) => `<div class="${cls[i] || ''}"><span class="n">${i + 1}</span>${l.replace(/</g, '&lt;')}</div>`).join('') + '</div>'
+    if (it.k === 'file') return lines([`# ${it.name}`, '', '## 9.4 公共约定', '- 构建产物名:<artifactId>-<revision>-<ts>.jar', '- 上传后改名:webapp / report 走 rename.sh', '- 发布与重启是两个动作', '', '## 9.5 回滚', 'sudo sh rename.sh --rollback'])
+    if (it.k === 'diff') return lines(['docs/00 总览与红线.md', '@@ -88,6 +88,9 @@', '  ## 9.4 公共约定', '+ - 构建产物名规则', '+ - 上传后改名(rename.sh)', '+ - 发布与重启是两个动作', '- (空行)'], ['', '', '', 'a', 'a', 'a', 'd'])
+    if (it.k === 'dir') return '<div class="tree">' + ['AIKefuBridge', 'deploy', 'docs', '00 总览与红线.md', 'pom.xml', 'README.md'].map((n, i) => `<div><svg><use href="#i-${i < 3 ? 'dir' : 'file'}"/></svg>${n}</div>`).join('') + '</div>'
+    if (it.k === 'term') return '<div class="term">~/lenovo-scripts $ mvn clean package\n[INFO] Building AIKefuBridge 1.1.0-RELEASE\n[INFO] BUILD SUCCESS\n~/lenovo-scripts $ ▍</div>'
+    return '<div class="page"><div class="url">' + it.name + '</div><div class="doc-h">Array.prototype.flatMap()</div><p>The flatMap() method returns a new array formed by applying a given callback function to each element of the array, and then flattening the result by one level.</p></div>'
+  }
+  function leaves() {
+    const s = S(), box = $('b-leaves'); box.innerHTML = ''
+    s.leaves.forEach((lf, li) => {
+      const el = document.createElement('div'); el.className = 'bleaf'
+      if (lf.act === 'chat') el.innerHTML = chatHtml(s)
+      else el.innerHTML = `<div class="body">${bodyHtml(item(s, lf.act))}</div>`
+      el.classList.toggle('narrow', box.clientWidth / s.leaves.length < 520)
+      el.onmousedown = () => { if (s.focus !== li) { s.focus = li; render() } }
+      box.appendChild(el)
+    })
+  }
+  function place(m, a) {
+    const r = a.getBoundingClientRect(), wr = win.getBoundingClientRect()
+    m.style.left = Math.min(r.left - wr.left, wr.width - 220) + 'px'; m.style.top = (r.bottom - wr.top + 4) + 'px'; m.classList.add('open')
+  }
+  $('b-add').querySelectorAll('.mi').forEach(mi => mi.onclick = () => {
+    const k = mi.dataset.add, s = S(), lf = s.leaves[s.focus]
+    if (k === 'term' || k === 'globe') { const c = { id: 'c' + (++uid), k, name: k === 'term' ? '终端 · ' + s.proj : '新标签页' }; carried.push(c); s.leaves[0].act = c.id; s.focus = 0 }
+    else { const o = mk(k, k === 'dir' ? s.proj : k === 'diff' ? '改动 · 1 个文件' : '新文件.md'); s.own.push(o); lf.tabs.push(o.id); lf.act = o.id }
+    $('b-add').classList.remove('open'); render()
+  })
+  document.addEventListener('click', () => win.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')))
+  $('b-guide').onchange = e => win.classList.toggle('show-guide', e.target.checked)
+  $('b-width').oninput = e => { win.style.width = e.target.value + 'px'; $('b-width-v').textContent = e.target.value; render() }
+  $('b-theme').onclick = () => {
+    const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+    r.dataset.theme = dark ? 'light' : 'dark'
+  }
+  function render() { if (document.getElementById('planB').hidden) return; side(); bar(); leaves() }
+  addEventListener('resize', render)
+  render()
+  window.__planB = { SES, carried, get cur() { return cur } }
+})()
+</script>
+</body>
+</html>

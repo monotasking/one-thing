@@ -5,12 +5,12 @@ import { tabStripChoreo } from '../tab-reorder'
 import type { TabSpec } from '../Tabs'
 
 /**
- * **`joined` 档与条内换序的编舞**(W3-b 裁定 1/4/5)。
+ * **`soft` 档与条内换序的编舞**(W3-b 裁定 1/4/5)。
  *
  * jsdom 不排版,所以这里**不量像素** —— 量像素那一半是 `gate:squeeze` 与
  * `gate:drag` 的活(08-30 判例:交互时序类改动必须真机对照)。这只文件守的是
  * 三件在 jsdom 里就是事实的东西:
- *   ① 三态:`look` 缺省是 `line`、`joined` 只改一格 data 属性、两档的 DOM 一样;
+ *   ① 三态:`look` 缺省是 `line`、`soft` 只改一格 data 属性、两档的 DOM 一样;
  *   ② 编舞的**纯判据**:抬起 → 每一帧的落点下标,一张表逐行走;
  *   ③ Esc / 结束那一下的**复原**:属性、transform、空位全清干净。
  */
@@ -21,26 +21,26 @@ const ITEMS: TabSpec[] = [
   { id: 'c', label: 'gamma' },
 ]
 
-function renderTabs(look?: 'line' | 'joined') {
+function renderTabs(look?: 'line' | 'soft') {
   return render(
     <Tabs items={ITEMS} activeId="b" look={look} onSelect={() => {}} label="tabs" />,
   )
 }
 
-describe('joined 档:三态', () => {
+describe('soft 档:三态', () => {
   it('缺省是 line —— 别处的分段条一个字都不变', () => {
     renderTabs()
     expect(screen.getByRole('tablist').getAttribute('data-look')).toBe('line')
   })
 
-  it('joined 只换一格属性,DOM 形状与 line 逐字相同', () => {
+  it('soft 只换一格属性,DOM 形状与 line 逐字相同', () => {
     const line = renderTabs().container.querySelector('[role="tablist"]')!.innerHTML
-    const joined = renderTabs('joined').container.querySelector('[role="tablist"]')!.innerHTML
-    expect(joined).toBe(line)
+    const soft = renderTabs('soft').container.querySelector('[role="tablist"]')!.innerHTML
+    expect(soft).toBe(line)
   })
 
   it('每一格都带得出自己的 id(编舞与门的取件口)', () => {
-    renderTabs('joined')
+    renderTabs('soft')
     expect(
       screen.getAllByRole('tab').map((el) => el.getAttribute('data-tab-id')),
     ).toEqual(['a', 'b', 'c'])
@@ -93,7 +93,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
     [310, 3, '往右出界被夹回条内,仍旧到得了末位'],
     [30, 0, '往左出界也还是第一格'],
   ])('抓 a 拖到 x=%i → at=%i(%s)', (x, expected) => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -110,7 +110,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 一格 transform 都不写。
    */
   it('抬起后横向只走 6px:邻居的 transform 一个都不非空', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -131,7 +131,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 边越过中心那一版:右缘钳位后到 360 > 320,到得了。
    */
   it('宽标签也拖得到末位(窄邻居不再拦路)', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
     const geom = [
@@ -154,7 +154,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
   })
 
   it('抬起那一格挂 data-lift,邻居让位挂 data-shift', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -184,7 +184,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 答案必须与没让位时**逐字相同**,因为落点问的是「起手时那张表」。
    */
   it('track 只读抬起时的基准矩形 —— 邻居正在过渡中也不改答案', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -211,7 +211,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 首位与末位都到得了,而中间那一段照旧原地不动。
    */
   it('两端都到得了:中间那一格拖到最左 = 第一位,拖到最右 = 末位', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -236,7 +236,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
    * 退役段)。删的是**被测的东西**,不是一条碍事的断言。
    */
   it('lifted:抬起答那一格的 id,撕下 / reset 之后答 null', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -252,7 +252,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 那条带删掉之后,`[data-pair-hot]` 谁都写不动了 —— 编舞上没有那一口。 */
   it('编舞上没有 hover / markPair 那两口(U2 退役)', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list) as unknown as Record<string, unknown>
@@ -262,7 +262,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 没抬起过就没有基准矩形 —— 答 null,而不是拿零矩形算一个假答案。 */
   it('没 lift 过时 track 答 null', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -271,7 +271,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 让位落定后必须**清零** —— 留着的话下一次渲染那几格会长在错位上。 */
   it('reset:抬起 / 让位 / 折起 / 空位全部清干净(Esc 那条路)', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -294,7 +294,7 @@ describe('条内换序:纯判据(下标表驱动)', () => {
 
   /** 撕下:那一格**不卸载**,只是折起来(零重挂断言的那一格)。 */
   it('tear 之后那一格还是同一个 DOM 节点', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const before = list.querySelector('[data-tab-id="a"]')
@@ -315,7 +315,7 @@ describe('跨条落点:空位插在第几格', () => {
     [2, 'c'],
     [3, null],
   ])('gapAt(%i) 插在 %s 之前', (index, nextId) => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)
@@ -326,7 +326,7 @@ describe('跨条落点:空位插在第几格', () => {
   })
 
   it('同一个下标重复叫不会重插(过渡不会从头再放一遍)', () => {
-    const { container } = renderTabs('joined')
+    const { container } = renderTabs('soft')
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     stubLayout(list)
     const choreo = tabStripChoreo(list)

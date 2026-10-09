@@ -105,12 +105,12 @@ const GLYPH_W = token('expose-glyph-w')
 /** 图标列与标题之间那一格(`--expose-row-gap-inline`):文字线 = 图标列右缘 + 它。 */
 const ROW_GAP = token('expose-row-gap-inline')
 /**
- * 檐上一格 tab 的图标宽,与 `joined` 档那只「肩」—— ⑥「檐上标签也进格子」的两个减数。
- * 减的是**肩**而不是 tab 的内衬:`--tab-shoulder` 同时是条的左右内边距(判词在
- * `ui/Tabs.module.css`),所以第一格 tab 的左缘落在一只肩之后,让位加在它的内衬上。
+ * 檐上一格 tab 的图标宽,与 `soft` 档条的左呼吸 —— ⑥「檐上标签也进格子」的两个减数。
+ * 第一格 tab 的左缘落在左呼吸(`--tab-soft-inset`)之后,让位加在它的内衬上
+ * (判词在 `EdgeShelf.module.css` 的 `--strip-lead`)。
  */
 const TAB_ICON = token('tab-icon')
-const TAB_SHOULDER = token('tab-shoulder')
+const TAB_INSET = token('tab-soft-inset')
 const TRAFFIC_X = trafficLightX()
 const TRAFFIC_LIGHT_RADIUS = 6
 const COLD_OPEN_MS = budget('coldOpenMs')
@@ -736,8 +736,8 @@ async function sceneLead(page) {
     '檐上第一格 tab 的图标,中心也落在那条线上(容差 1px)',
     m.stripIcon !== null && Math.abs(m.stripIcon - want) <= 1,
     `檐上图标中心 ${m.stripIcon} vs 线 ${want}`
-      + `(第一格 tab 的左内衬应为 ${CONTENT_LEAD_LEFT} − ${TAB_SHOULDER} − ${TAB_ICON / 2}`
-      + ` = ${CONTENT_LEAD_LEFT - TAB_SHOULDER - TAB_ICON / 2})`,
+      + `(第一格 tab 的左内衬应为 ${CONTENT_LEAD_LEFT} − ${TAB_INSET} − ${TAB_ICON / 2}`
+      + ` = ${CONTENT_LEAD_LEFT - TAB_INSET - TAB_ICON / 2})`,
   )
   /*
    * §8 第 5 条「盒子对称探出」:悬停 / 选中那块底色左右各探出同样的距离。

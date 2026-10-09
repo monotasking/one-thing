@@ -166,7 +166,7 @@ describe('接线:撕出中央区当场变拒绝态(U3)', () => {
       <Tabs
         items={leaf.tabs.map((ref) => ({ id: refId(ref), label: refId(ref) }))}
         activeId={refId(leaf.tabs[0])}
-        look="joined"
+        look="soft"
         label="tabs"
         onSelect={() => {}}
         onTabPointerDown={onTabPointerDown}

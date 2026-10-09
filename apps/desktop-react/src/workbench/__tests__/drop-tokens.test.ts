@@ -58,7 +58,7 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
    * `ui/Tabs.module.css` 的 `[data-pair-hot]`,那一格与它一起删干净。真机量到的是
    * **那一圈被抬起的标签盖住 92%**(抬起那格 `z-index: 2`、底不透明、还在跟手),
    * 所以留一格没人读的落区色在册上,下一个人照着它把那圈种回来只要一行。
-   * 编舞那一头的 `hover()` / `markPair()` 一并没了(`tabs-joined.test.tsx` 守着)。
+   * 编舞那一头的 `hover()` / `markPair()` 一并没了(`tabs-soft.test.tsx` 守着)。
    */
   it('--drop-ring-line 与 [data-pair-hot] 一起删干净', () => {
     expect(tokens).not.toMatch(/--drop-ring-line\s*:/)
@@ -71,22 +71,25 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
   })
 
   /**
-   * **非活动标签的悬停有自己一格底**(U2;用户报「顶栏标签悬停看不见」)。
+   * **悬停与选中各有自己一格底**(U2 立「悬停看不见」那一格;2026-10-09 换成 `soft` 档)。
    *
-   * 它不许再读 `--st-hover`:那一族 6% 的墨画在 `--surface-*` 的纸上,而这一档
-   * 底下是**透明的檐**、隔壁是内容区的纸色,三样挤在一个很窄的明度区间里。
-   * 这条断言守的是两头 —— 册上真有这一格,而那条规则真的读它(不是又退回 6%)。
+   * 两格都是同一种墨的浓度(`--tab-soft-hover-face` / `--tab-soft-on-face`),不许退回
+   * `--st-hover`:那一族是画在 `--surface-*` 纸上的列表行悬停,与标签的两档不是一件事。
+   * 这条断言守两头 —— 册上真有这两格,而那两条规则真的读它们。
    */
-  it('joined 档非活动标签的悬停底读自己那一格 token', () => {
-    expect(tokens).toMatch(/--tab-joined-hover-face\s*:/)
+  it('soft 档的悬停 / 选中底读自己那两格 token', () => {
+    expect(tokens).toMatch(/--tab-soft-hover-face\s*:/)
+    expect(tokens).toMatch(/--tab-soft-on-face\s*:/)
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
-    const rule = /\.bar\[data-look='joined'\] \.tab:not\(\.tabOn\):hover \{[^}]*\}/.exec(css)
-    expect(rule, 'joined 档有那条悬停规则').toBeTruthy()
-    expect(rule?.[0]).toMatch(/background:\s*var\(--tab-joined-hover-face\)/)
-    expect(rule?.[0]).toMatch(/color:\s*var\(--text-1\)/)
+    const hover = /\.bar\[data-look='soft'\] \.tab:hover \{[^}]*\}/.exec(css)
+    expect(hover, 'soft 档有那条悬停规则').toBeTruthy()
+    expect(hover?.[0]).toMatch(/background:\s*var\(--tab-soft-hover-face\)/)
+    const on = /\.bar\[data-look='soft'\] \.tabOn,[^{]*\{[^}]*\}/.exec(css)
+    expect(on, 'soft 档有那条选中规则').toBeTruthy()
+    expect(on?.[0]).toMatch(/background:\s*var\(--tab-soft-on-face\)/)
   })
 
   /**
@@ -104,30 +107,36 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
     expect(drop.ZONE_SPLIT).toBeUndefined()
   })
 
-  /** `joined` 档那几格也在册上(缺一格 = 那一档在真机上塌成 line 档)。 */
-  it('joined 档的几何全部登记在 tokens.css', () => {
-    expect(pxOf('tab-joined-h')).toBeGreaterThan(0)
-    expect(pxOf('tab-joined-r')).toBeGreaterThan(0)
-    expect(pxOf('tab-shoulder')).toBeGreaterThan(0)
-    expect(pxOf('tab-sep-inset')).toBeGreaterThan(0)
+  /** `soft` 档那几格也在册上(缺一格 = 那一档在真机上塌成 line 档)。 */
+  it('soft 档的几何全部登记在 tokens.css', () => {
+    expect(pxOf('tab-w')).toBeGreaterThan(0)
+    expect(pxOf('tab-soft-h')).toBeGreaterThan(0)
+    expect(pxOf('tab-soft-r')).toBeGreaterThan(0)
+    expect(pxOf('tab-soft-inset')).toBeGreaterThan(0)
   })
 
-  /*
-   * **肩的边长 = 条的左右内边距**(`Tabs.module.css` 的 `padding-inline`)。
-   * 「肩永远在组内」这句话是这一条等式撑着的,而它今天由同一格 token 保证 ——
-   * 这只用例守的是「有人给条改了内边距却忘了肩」那一天。
+  /** `joined` 档(连体、肩、细分隔线)退役:那一族 token 不许长回来。 */
+  it('joined 档的 token 全部退役', () => {
+    expect(tokens.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--tab-joined-|--tab-shoulder|--tab-sep-inset|--strip-face-[02]/)
+  })
+
+  /**
+   * **每格固定宽**(2026-10-09:「tab 的宽度不要随个数而变化」)。宽两档(`data-tab-wide`)
+   * 在 `soft` 档里也读同一格 `--tab-w` —— 这一条守着有人把「随内容」悄悄加回来。
    */
-  it('条的左右内边距读的就是肩那一格(肩因此永远在条里)', () => {
+  it('soft 档每格读 --tab-w,宽档也不例外', () => {
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).toMatch(/\.bar\[data-look='joined'\][\s\S]*?padding-inline:\s*var\(--tab-shoulder\)/)
+    const rule = /\.bar\[data-look='soft'\] \.tab,\s*\.bar\[data-look='soft'\] \.tab\[data-tab-wide\] \{[^}]*\}/.exec(css)
+    expect(rule, 'soft 档有那条定宽规则').toBeTruthy()
+    expect(rule?.[0]).toMatch(/width:\s*var\(--tab-w\)/)
   })
 
   /**
    * **顶栏不许再自绘 tab 皮肤**(裁定 2:皮肤归 `ui/Tabs`,顶栏只留几何)。
-   * 反证之一钉的就是这一条:把 joined 的皮肤抄回 `TopBarTabs.module.css` 当场红。
+   * 反证之一钉的就是这一条:把 soft 的皮肤抄回 `TopBarTabs.module.css` 当场红。
    */
   it('TopBarTabs 里没有一句 tab 皮肤', () => {
     const css = readFileSync(
@@ -135,8 +144,7 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
     /*
-     * 画皮肤 = 对着 tab 写底色 / 描边 / 圆角。改字色那一格走的是 `--tab-joined-ink`
-     * 变量,不在这条规则的射程里。
+     * 画皮肤 = 对着 tab 写底色 / 描边 / 圆角。
      *
      * **两种引号都认**(反证当场量出来的):CSS 里 `[role='tab']` 与 `[role="tab"]`
      * 是同一个选择器,而抄一份皮肤回来的人不会特意挑我们用的那一种 —— 只认单引号

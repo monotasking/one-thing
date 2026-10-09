@@ -63,11 +63,10 @@ import s from './TopBarTabs.module.css'
  *    **窄档溢出**(组内先按 `--tab-max-w` 收窄,再由 `ui/Tabs` 自己横滚;
  *    **永不换行、永不挤掉右端两件** —— 后者靠「带子是 flex 项、止于尾格左缘」
  *    在结构上保证,不靠算)。
- * ③ UI 交互状态:**焦点组**亮(活动标签吃满 `--pane-face`,与下面那片叶连成一块)/
- *    **非焦点组只降活动标签的字色、不降底色**(W3-b 裁定 2:`--tab-joined-ink`
- *    改成 `--text-2`;「哪一组是活的」由叶自己的焦点圈与这一档字色说)/
- *    **hover 一组** → 对应那片叶亮一圈(`--accent-soft` 内描边);tab 自身的
- *    rest/hover/focus/selected 随 `ui/Tabs` 的 `joined` 档。
+ * ③ UI 交互状态:**hover 一组** → 对应那片叶亮一圈(`--accent-soft` 内描边);tab 自身的
+ *    rest/hover/focus/selected 随 `ui/Tabs` 的 `soft` 档(2026-10-09:标签是字不是卡片,
+ *    格在顶栏里垂直居中、中线 = 红绿灯中心)。会话那一格是这一组的身份:不画图标、
+ *    右侧 ▾ 开这片叶的动作表(与右键同一口 `onTabMenu`)。
  */
 export function TopBarLeafTabs() {
   const t = useT()

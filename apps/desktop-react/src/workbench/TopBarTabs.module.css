@@ -27,14 +27,13 @@
  * 「永不挤掉右端那两件」这句话没有变弱:带子止于尾格的左缘,组关在带子里。
  *
  * **这一层只剩几何**(W3-b 裁定 2)。W1-b 时它还兼着画皮肤:三面描边的活动标签、
- * 非焦点组降底色、`bottom: -1px` 的连体。那一套整段退役 —— 皮肤归 `ui/Tabs` 的
- * `joined` 档(四个区域读同一份),连体归那一档自己的 `margin-bottom: -1px`
- * (谁用 joined 谁自动连体,宿主不必记得兑现这条契约)。留在这里的只有
+ * 非焦点组降底色、`bottom: -1px` 的连体。那一套整段退役 —— 皮肤归 `ui/Tabs`
+ * (四个区域读同一份;2026-10-09 起是 `soft` 档,不再连体)。留在这里的只有
  * **宽度分配**与 `no-drag` —— 也就是只有顶栏答得出来的那几件。 */
 .group {
   flex: 1;
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   min-width: 0;
   /*
    * **这一层刻意不声明 `-webkit-app-region`**(施工时先写错过一次,真机门当场
@@ -53,32 +52,23 @@
  * 拖拽区是按祖先声明来的(声明 drag 的把边框盒加进去,声明 no-drag 的减出去),
  * 所以写在这一层就够 —— tab 里面的名字、未保存丸、✕ 全在它的盒子里。
  *
- * 肩是活动 tab 的两只**伪元素**,它们不改变那个盒子(伪元素不进拖拽区的计算,
- * 也不参与布局)—— `gate:drag-region` 量的正是这一条。 */
+ * 身份格的 ▾ 与 ✕ 一样长在 tab 的盒子里,不必再声明。 */
 .group [data-pane-chrome] [role='tab'] {
   -webkit-app-region: no-drag;
 }
 
-/* 檐本身(`LeafStrip` 的 `.chrome`)在这一档里贴底、吃满组宽、底色透出顶栏。
- * 它在 A 稿里是 `flex: none` 的一条带 —— 那时它上面还有内容;这里它就是全部。 */
+/* 檐本身(`LeafStrip` 的 `.chrome`)在这一档里吃满组高与组宽、底色透出顶栏、**不画
+ * 自己那条底线**(顶栏的底线已经画过了,两条叠着就是一条粗线)。格在檐里垂直居中,
+ * 中线 = 顶栏中线 = 红绿灯中心(2026-10-09「一条线」)。 */
 .group [data-pane-chrome] {
   flex: 1;
   min-width: 0;
-  align-self: flex-end;
-  align-items: flex-end;
+  align-self: stretch;
+  align-items: stretch;
   background: transparent;
+  border-bottom: none;
 }
 
-/* **非焦点组:只换活动标签的字色,不换底色**(W3-b 裁定 2)。
- *
- * W1-b 那一版把非焦点组的活动标签底色降一档(`--topbar-tab-face-dim`),用户
- * 09-05 的原话是「非焦点组还降底色,像塞进来的一段浏览器」—— 降底色把「这一组
- * 不是活的」说成了「这一组是另一种东西」,而屏幕上同时有两三种底色的 tab 时,
- * 「哪一块是当前的叶」反而更难读。今天这件事由两样说:叶自己的焦点圈
- * (`data-pane-focus`,那是响应链的正本)与活动标签的字色降一档。
- *
- * 改的是一格**变量**而不是一条规则:`--tab-joined-ink` 是 `ui/Tabs` 的 `joined`
- * 档留给宿主的那一口,所以这里没有一句「tab 长什么样」——皮肤仍旧只有一个产地。 */
-.band .group:not([data-pane-focus]) {
-  --tab-joined-ink: var(--text-2);
-}
+/* 非焦点组那一格字色改写(W3-b 裁定 2 的 `--tab-joined-ink`)随 `joined` 档一起退役:
+ * `soft` 档里选中格的身份是那层浅底,不是字色;「哪一片是焦点叶」由叶自己的焦点圈说。
+ * 顶栏上今天恒只有一组(分屏时每片叶自己画檐),这一句本来也没有对象。 */

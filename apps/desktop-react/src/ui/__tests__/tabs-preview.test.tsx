@@ -30,7 +30,7 @@ const ITEMS: TabSpec[] = [
 ]
 
 function renderTabs(items: TabSpec[] = ITEMS) {
-  return render(<Tabs items={items} activeId="a" look="joined" onSelect={() => {}} label="tabs" />)
+  return render(<Tabs items={items} activeId="a" look="soft" onSelect={() => {}} label="tabs" />)
 }
 
 describe('预览格', () => {

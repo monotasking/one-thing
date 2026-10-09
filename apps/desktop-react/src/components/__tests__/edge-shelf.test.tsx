@@ -392,10 +392,10 @@ describe('檐上标签的图标也以那条线为中心(§8 第 6 条)', () => {
 
   it('左架子声明 --strip-lead,数从 --content-lead-left 推(零字面量)', () => {
     const shelf = read('../EdgeShelf.module.css')
-    /* 线 − 一只肩 − 半枚 tab 图标。减「肩」而不是「条的左内边距」:那两件在
-       joined 档里是同一个数,第一格 tab 的左缘就落在一只肩之后。 */
+    /* 线 − 条的左呼吸 − 半枚 tab 图标(22 − 6 − 6 = 10):第一格的浅底从 6 起,
+       与它下面每一行的悬停底同一个盒左。 */
     expect(block(shelf, '.sideLeft {')).toMatch(
-      /--strip-lead:\s*calc\(var\(--content-lead-left\) - var\(--tab-shoulder\) - var\(--tab-icon\) \/ 2\)/,
+      /--strip-lead:\s*calc\(var\(--content-lead-left\) - var\(--tab-soft-inset\) - var\(--tab-icon\) \/ 2\)/,
     )
   })
 
@@ -408,18 +408,16 @@ describe('檐上标签的图标也以那条线为中心(§8 第 6 条)', () => {
     expect(shelf.match(/--strip-lead:/g)?.length).toBe(1)
   })
 
-  it('落地的是**第一格 tab 的左内衬**,缺省 --tab-pad-x —— 别的宿主一个像素不变', () => {
+  it('落地的是**第一格 tab 的左内衬**,缺省 --tab-soft-pad-start —— 别的宿主一个像素不变', () => {
     const stripCss = read('../../workbench/LeafStrip.module.css')
     expect(block(stripCss, ".tabs > * > [role='tab']:first-child {")).toMatch(
-      /padding-inline-start:\s*var\(--strip-lead,\s*var\(--tab-pad-x\)\)/,
+      /padding-inline-start:\s*var\(--strip-lead,\s*var\(--tab-soft-pad-start\)\)/,
     )
     /*
-     * **不许落在条的左内边距上**(真机量出来的,gate:sessions ① 第一趟就红了):
-     * `.bar[data-look='joined']` 的 `padding-inline: var(--tab-shoulder)` 不是留白,
-     * 是「活动 tab 的肩永远在条里」的结构保证 —— 压到 6 会裁掉 3px 的肩。
-     * 也不许落在 `.chrome` 上(它是檐的底,让位会在左边留一段别的颜色)。
+     * 条的左呼吸是**所有宿主同一格**(`--tab-soft-inset`,选中格的浅底从哪儿起);
+     * 让位不许改它,也不许落在 `.chrome` 上(檐的底,让位会在左边留一段空)。
      */
-    expect(block(stripCss, '.tabs > * {')).not.toMatch(/padding-inline/)
+    expect(block(stripCss, '.tabs {')).toMatch(/padding-inline:\s*var\(--tab-soft-inset\)/)
     expect(block(stripCss, '.chrome {')).not.toMatch(/padding-inline/)
   })
 })

@@ -282,7 +282,7 @@
 
   /* 外壳几何 */
   --pin-min: 320px; /* Quick Look 列宽用(expose/ListView);架子的下界见 --shelf-min */
-  --topbar-h: 44px;
+  --topbar-h: 40px;
 
   /* ── 浮层安全区(09-12,起因:左架子最上排 tab 的 tooltip 落进顶栏带)──────
    * 顶上那 44px 是**窗口的 chrome**:一条 `-webkit-app-region: drag` 的拖拽带,
@@ -807,34 +807,33 @@
    * 谁配得上这一档由内容种类自述(`ContentKind.tabWide`),不由样式表点名。 */
   --tab-wide-max: 260px;
 
-  /* ── `joined` 档(W3-b:09-05 用户看真机后选甲「浏览器式」)──────────────
-   * 一套标签语言,四个区域(顶栏组 / 架子叶 / 浮窗叶 / 分屏叶)读同一份:
-   * 活动 tab 顶两角圆、**无描边**、底色 = 那片叶的脸,底部两侧各长一只反向圆角的
-   * 「肩」把它和条底接成一整块;非活动 tab 透明底,相邻两条非活动之间一根细线。
+  /* ── `soft` 档(2026-10-09 拍板,正本 `apps/desktop-react/docs/session-strip-2026-10.md`)──
+   * 一套标签语言,四个区域(顶栏组 / 架子叶 / 浮窗叶 / 分屏叶)读同一份:标签是字,
+   * 不是卡片。它接替 W3-b 的 `joined` 档(连体、肩、细分隔线那一族 token 同批删掉)。
    *
-   *   --tab-joined-h    条与 tab 的高。44 的顶栏里贴底 —— 上面那 10 是窗口拖拽区。
-   *   --tab-joined-r    顶两角。比 `--r-1` 大一档:圆顶是这一档的身份。
-   *   --tab-shoulder    肩的边长。它同时是条的左右内边距,所以**肩永远在组内**
-   *                     (挤压纪律:肩不许撑出组的跨度)——这一句由几何保证,不靠算。
-   *   --tab-sep-inset   非活动之间那根细线上下各内缩多少。
-   *   --tab-joined-ink  活动 tab 的字色。**宿主就地声明**:焦点组 `--text-1`
-   *                     (缺省),非焦点组由顶栏那一层改写成 `--text-2` ——
-   *                     「哪一组是活的」从此只由字色与叶的焦点圈说,不再降底色。 */
-  --tab-joined-h: 34px;
-  --tab-joined-r: 9px;
-  --tab-shoulder: 9px;
-  --tab-sep-inset: 10px;
-  --tab-joined-ink: var(--text-1);
-  /*
-   * **非活动标签悬停时的底**(U2,2026-09-08 用户报「顶栏标签悬停看不见」)。
-   *
-   * 它不读 `--st-hover`(6% 的墨):那一族画在 `--surface-*` 的纸上,而这一档的
-   * 底下是**透明的檐**(顶栏组要让顶栏自己的底透出来),隔壁又是内容区的纸色 ——
-   * 三样挤在一个很窄的明度区间里,6% 悬上去看不出来。10% 是这一档自己的数,
-   * 所以它自己一格:改 `--st-hover` 等于为了标签条把全壳几十处的悬停一起加深。
-   * 字色那一半由规则就地读 `--text-1`(非活动标签的常态是 `--text-3`)。
-   */
-  --tab-joined-hover-face: color-mix(in srgb, var(--text-1) 10%, transparent);
+   *   --tab-w              每格的宽。**固定**(「tab 的宽度不要随个数而变化」),名字长了
+   *                        末尾省略;会话那一格(身份格)也是这个数(「这个 title 也不要任意长」)。
+   *   --tab-soft-h         格的高。在条里垂直居中;顶栏 40 的中线 = 红绿灯中心 = 20,
+   *                        26 高的格上下各留 7。
+   *   --tab-soft-bar-h     条的高。与顶栏同高:条在顶栏里就是一整条带,在架子 / 浮窗里
+   *                        它就是叶檐,檐的中线因此与顶栏同一条线。
+   *   --tab-soft-r         圆角。与列表行的悬停底同一档(`--r-1` 之上一点),是「轻轻按了一下」。
+   *   --tab-soft-gap       格与格之间。
+   *   --tab-soft-pad-*     格的左右内边距。右边窄:那里是 ✕ / ▾ 自带热区。
+   *   --tab-soft-hover-face / --tab-soft-on-face
+   *                        悬停与选中的底:同一种墨的两档浓度。样例实测 4.5% / 8%;
+   *                        这里取 `--text-1` 混入透明,深浅色两套主题自动跟着翻。 */
+  --tab-w: 140px;
+  --tab-soft-h: 26px;
+  --tab-soft-bar-h: var(--topbar-h);
+  --tab-soft-r: 7px;
+  --tab-soft-gap: 2px;
+  /* 条两头的呼吸:选中格的浅底不贴死檐边。6 = 侧栏对齐律里行盒的左缘(线 22 − 16)。 */
+  --tab-soft-inset: 6px;
+  --tab-soft-pad-start: 9px;
+  --tab-soft-pad-end: 4px;
+  --tab-soft-hover-face: color-mix(in srgb, var(--text-1) 4.5%, transparent);
+  --tab-soft-on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
 
   /* ── 两格标签(W6-a,设计 `workbench-tabs-2026-09.md` §6)──────────────────
    * 一个标签最多装两格,每格顶上一条小檐(**格头**):这格的名字 + 一颗「拆开」。
@@ -867,33 +866,20 @@
    * 档直接读源头)与 `--topbar-tab-face-dim`(裁定 2:**非焦点组不再降底色** ——
    * 「哪一组是活的」改由叶的焦点圈与活动标签的字色说)。 */
   --pane-face: var(--surface-0);
-  --strip-face: var(--strip-face-0);
+  --strip-face: var(--pane-face);
   /*
-   *   --strip-face  标签**后面**那块面:窗口顶栏与架子 / 浮窗叶檐的底。joined 档的
-   *                 活动标签读 `--pane-face`,它要从这块面上「长出来」,所以这块面
-   *                 必须在**两种主题下都比叶的脸退后一档**(Chrome / VS Code 都是
-   *                 条比页暗)。真机读数(W3-b 交卷截图):暗色主题里 surface-0 与
-   *                 surface-1 逐字相同 (40,39,38),连体标签整颗看不见 —— 所以不能
-   *                 拿现成的 surface 台阶,要从叶的脸往黑里兑;明暗各兑一个量,
-   *                 `light-dark()` 由主题桥写的 `color-scheme` 选边。
+   *   --strip-face  标签**后面**那块面:窗口顶栏与架子 / 浮窗叶檐的底。
    *
-   * ── 它与 `--pane-face` 是**一对**,谁改写脸谁就得改写檐(2026-09-14)────────
-   * 从前这里直接从 `--surface-0` 兑,而架子 / 浮窗把脸改写成了 `--surface-2`:
-   * 自定义属性在**声明处**求值,根上兑出来的檐跟不进架子。用户主题真机读数:
-   * surface-0 #FAFAFA → 檐 #E9E9E9,架子里的脸却是 surface-2 #ECECED —— 檐与
-   * 活动 tab 差 3 个灰阶,「架子里 tab 和 tab header 无法区分」。所以檐按脸的
-   * **档位**各兑一格(`-0` / `-2`),根读 `-0`;四个改写 `--pane-face: var(--surface-2)`
-   * 的宿主(架子 / 浮窗 / 舞台 / 全屏)在同一条规则里配 `--strip-face:
-   * var(--strip-face-2)`。配方只写在这里;`face-pair.test.ts` 守着「改写了脸的规则
-   * 必须同时改写檐」。 */
-  --strip-face-0: light-dark(
-    color-mix(in srgb, var(--surface-0) 93%, black),
-    color-mix(in srgb, var(--surface-0) 70%, black)
-  );
-  --strip-face-2: light-dark(
-    color-mix(in srgb, var(--surface-2) 93%, black),
-    color-mix(in srgb, var(--surface-2) 70%, black)
-  );
+   * ── 2026-10-09 起它**就是叶的脸**(拍板「一张纸」,正本
+   * `apps/desktop-react/docs/session-strip-2026-10.md` §1 第 2 条)────────────────
+   * 从前它从叶的脸往黑里兑一档(`--strip-face-0` / `-2`,Chrome / VS Code 那种「条比页暗」),
+   * 因为 `joined` 档的活动标签要从这块面上「长出来」。`soft` 档的标签是字、不是卡片,
+   * 没有东西要长出来,于是灰条就只剩「多出来的一层」—— 那两格兑色与主题桥里的同名映射
+   * 一起删掉。
+   *
+   * 「谁改写脸谁就得改写檐」那条照旧成立(自定义属性在**声明处**求值:根上这一句读的是
+   * 根上的 `--pane-face`,跟不进架子)。所以四个改写 `--pane-face` 的宿主(架子 / 浮窗 /
+   * 舞台 / 全屏)在同一条规则里配 `--strip-face: var(--pane-face)`;`face-pair.test.ts` 守着。 */
 
   /* ── 拼贴树的跨度读数 `--leaf-x-*` / `--leaf-w-*` **W7-c 整族退役** ─────────
    * 它们是「顶栏标签组坐在它那片叶的正上方」那条规则的读数(W1-b)。v3 单叶之后

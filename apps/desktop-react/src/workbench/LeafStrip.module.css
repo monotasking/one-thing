@@ -4,29 +4,30 @@
  * 而「同一条」在样式上只有一种兑现方式:同一份样式表、同一组类名。留在 PaneLeaf
  * 里再抄一份 = 两条会分叉,而分叉的第一处必然是高度或底线(合檐那条判例的同型)。
  *
- * 高度由 `ui/Tabs` 自己的 --tab-h 决定,这一层只排版:tab 条吃掉剩余宽度,
- * 型工具条与动作组贴右。底线归 `ui/Tabs` 自己那条 border-bottom —— 这里再画一条
- * 就是两条叠着。 */
+ * 高度由 `ui/Tabs` 的 `soft` 档决定(`--tab-soft-bar-h`,与顶栏同高),这一层只排版:
+ * tab 条吃掉剩余宽度,动作组贴右。
+ *
+ * **底线归这一层**(2026-10-09):`joined` 档没有底线 —— 活动标签与叶连成一块,那就是
+ * 分界。`soft` 档的标签是字、不与叶连体,檐与叶之间要一条细线才分得开;画在檐上而不是
+ * `ui/Tabs` 的条上,是因为条只占檐的左边一截,线要贯穿整条檐(动作组底下也要有)。
+ * 顶栏那一档(`TopBarTabs.module.css`)把它摘掉:顶栏自己那条底线已经画过了。 */
 .chrome {
   flex: none;
   display: flex;
   align-items: stretch;
   min-width: 0;
   background: var(--strip-face);
+  border-bottom: var(--bw-1) solid var(--line-1);
 }
 
 .tabs {
   flex: 1;
   min-width: 0;
   display: flex;
-  /*
-   * **tab 贴底**(2026-09-14 真机读数:架子檐 37 高、joined 条 34 高、条顶着檐顶排,
-   * 于是活动 tab 的底与叶之间空出 3px 的檐色 —— 「像浏览器 tab 长在页面上」那句话
-   * 在架子里从来没成立过,只有顶栏那一组因为 `TopBarTabs` 自己写了 `align-items:
-   * flex-end` 才连着)。joined 档的连体靠条自己那句 `margin-bottom: -1px` 盖住宿主
-   * 的底线,前提是条**坐在檐的底沿上**;这一句就是那个前提,四个宿主一起兑现。
-   */
-  align-items: flex-end;
+  /* `soft` 档的格在条里垂直居中(中线 = 顶栏中线),不再贴底(`joined` 那句连体前提退役)。 */
+  align-items: center;
+  /* 条两头各让一小截:选中格的浅底不贴死檐的边(与列表行的悬停底同一档呼吸)。 */
+  padding-inline: var(--tab-soft-inset);
 }
 
 .header {
@@ -34,9 +35,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  /* 与标签条同高、同底线:这条檐换画法不许改几何(几何契约在 `ui/Tabs` 的 --tab-h)。 */
-  min-height: var(--tab-h);
-  border-bottom: var(--bw-1) solid var(--line-1);
+  /* 与标签条同高:这条檐换画法不许改几何(底线归 `.chrome`)。 */
+  min-height: var(--tab-soft-bar-h);
 }
 
 .tabs > * {
@@ -53,39 +53,24 @@
  * (`EdgeShelf.module.css` 的 `.sideLeft`),与 `--topbar-lead` 逐字同一族:
  * **量在宿主上、由那块真元素落地**。
  *
- * ── 为什么让位落在 tab 的内衬上,而不是条的左内边距上(真机量出来的)────────
- * 第一版把它加在 `.bar` 的 `padding-inline-start` 上,`gate:sessions` ① 当场红:
- * 图标中心 25 而不是 22。原因是 `.bar[data-look='joined']` 本来就有
- * `padding-inline: var(--tab-shoulder)`(9)—— 那不是留白,是**结构保证**:
- * 活动 tab 的两只肩长在它盒子外各 9px,而条是 `overflow-x: auto`,少一格内边距
- * 首格的肩就被裁掉半只(判词在 `ui/Tabs.module.css` 那一段)。
- * 于是算术是死的:9(肩)+ 10(tab 内衬)+ 6(半枚图标)= 25,要落到 22 就得
- * 有人少 3。**少的那个只能是 tab 的内衬** —— 把条的内边距压到 6 会裁掉 3px 的肩
- * (`--strip-face` 明确比 `--pane-face` 暗一档,那只肩是看得见的),而内衬少 3px
- * 只是这一格 tab 的图标离自己的左缘近一点点,肩、圆角、连体一个字没动。
- * 只改**第一格**:后面几格的图标本来就不在线上,统一收窄等于把「一套标签语言,
- * 四个区域读同一份」那条法拿去换一个看不见的对齐。
+ * ── 为什么让位落在第一格的内衬上,而不是条的左内边距上 ─────────────────────
+ * 条的左内边距(`--tab-soft-inset`)是**所有**格的呼吸,它决定选中格的浅底从哪儿起;
+ * 那条线只关心第一枚图标的中心。两件事两个数:浅底从 线 − 16 起(与列表行的悬停底
+ * 同一个盒左,侧栏对齐律 §8 第 5 条),图标中心落在线上 —— 差出来的那一截只能由
+ * 第一格的内衬吃掉。只改**第一格**:后面几格的图标本来就不在线上。
  */
 .tabs > * > [role='tab']:first-child {
-  padding-inline-start: var(--strip-lead, var(--tab-pad-x));
+  padding-inline-start: var(--strip-lead, var(--tab-soft-pad-start));
 }
 
 /*
- * 型工具条与动作组:与 joined 条**同高**,里面的钮居中。
- *
- * 从前这里各补一条 `border-bottom`,理由是「tab 条那条线会在中途断掉一截」——
- * 那是扁平档的事。这条檐只走 joined 档,而 joined 档的条**没有底线**(它靠活动
- * tab 与叶连成一块),于是那两条补线成了檐上**唯一**的线:只在右端画一小截,
- * 2026-09-14 用户截图里收起钮底下那一道就是它。同一条线的第三个产地(架子收起钮
- * 自己那条 `border-bottom`)同批删掉。
- *
- * 高度写 `--tab-joined-h` 而不是随内容:动作组里只有 18px 的钮,不定高的话檐会被
- * 条(34 − 1)定成 33,钮居中落在半像素上。
+ * 型工具条与动作组:与标签条**同高**(`--tab-soft-bar-h`),里面的钮居中。
+ * 高度写死而不是随内容:动作组里只有 18px 的钮,不定高的话檐会被钮定矮。
  */
 .tool,
 .actions {
   flex: none;
-  height: var(--tab-joined-h);
+  height: var(--tab-soft-bar-h);
   display: flex;
   align-items: center;
   gap: var(--sp-1);
@@ -98,12 +83,7 @@
  * **不换组件** —— 换组件会在开出第二个 tab 那一刻整条重挂(零重挂断言盯的正是它)。
  * 面板内那一档恒定落在这一形:它永远只有一格。
  *
- * 从前还有一条 `:hover { background: transparent }`,是扁平档的「没有第二格可切,
- * hover 底是在骗人可以点」。joined 档里那一格是**活动 tab**,它的底色是它的脸
- * (`--pane-face`,与叶连成一块),不是 hover 反馈;而这条规则特异性(0,4,0)压过
- * 活动态那条(0,3,0),悬上去脸被抹成透明、整格沉进檐里 —— 2026-09-14 用户报
- * 「只有一个 tab 时 hover 的颜色和 tab header 一致」就是它。joined 档活动 tab 本来
- * 就不响应 hover(`.tab:hover` 输给 `.tabOn`),所以这里什么都不用写。 */
+ * 悬停照常:`soft` 档里选中格的底就是它的「选中」,不随单 / 多格变。 */
 /* `cursor` 不在这里改写(2026-09-15 用户两次点名):单 tab 照样拖得走,光标是
  * 「能不能拖」的第一句话,不因为「切不了」就收回。 */
 .chrome[data-single] [role='tab'] {

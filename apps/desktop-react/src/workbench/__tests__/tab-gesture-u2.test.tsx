@@ -24,7 +24,7 @@ import type { TabSpec } from '../../ui/Tabs'
  *     到家、连一次 `data-settle` 都没挂过。
  *
  * jsdom 里 `getBoundingClientRect` 恒答零,所以两件事自己喂:几何打桩(与
- * `ui/__tests__/tabs-joined.test.tsx` 的 `stubLayout` 同一手),编舞包一层记账
+ * `ui/__tests__/tabs-soft.test.tsx` 的 `stubLayout` 同一手),编舞包一层记账
  * (`vi.mock` + `importOriginal`,**真的那一只照跑** —— 记的是调用序,断的不是
  * 一个替身的行为)。
  */
@@ -73,7 +73,7 @@ const ids = ['u2:a', 'u2:b', 'u2:c']
 
 const TABS: TabSpec[] = ids.map((id) => ({ id, label: id }))
 
-/** 三格各 120 宽依次排开、条 34 高。与 `tabs-joined` 那只打桩逐字同形。 */
+/** 三格各 120 宽依次排开、条 34 高。与 `tabs-soft` 那只打桩逐字同形。 */
 function stubLayout(list: HTMLElement, width = 120): void {
   const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
   tabs.forEach((el, i) => {
@@ -179,7 +179,7 @@ describe('useTabDrag:取消那三条路都滑回原位', () => {
       <Tabs
         items={TABS}
         activeId={ids[0]}
-        look="joined"
+        look="soft"
         label="tabs"
         onSelect={() => {}}
         onTabPointerDown={onTabPointerDown}

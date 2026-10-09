@@ -154,7 +154,7 @@ const OFF_SWEEP_FRAMES = 60
 const EDGE_GAP_PX = 4
 const EDGE_GAP_TOL = 0.5
 /** ⑩ 顶栏高(--topbar-h):停上边时条从顶带之下起,「那条边」是顶栏下缘。 */
-const TOPBAR_H = 44
+const TOPBAR_H = 40
 /** ⑩ 要走一遍的四条边与三档大小。 */
 const ALL_EDGES = ['bottom', 'top', 'left', 'right']
 const ALL_SIZES = ['sm', 'md', 'lg']
