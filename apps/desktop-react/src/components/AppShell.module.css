@@ -21,6 +21,32 @@
    *   [data-host-traffic='none'] 这台机器上根本没有灯 = 0
    * ──────────────────────────────────────────────────────────────────── */
   --topbar-lead: var(--titlebar-traffic-w);
+  /*
+   * **顶带自己那一截让位**(2026-10-09 侧栏通顶)。`--topbar-lead` 说的是「这扇窗左上角
+   * 要给红绿灯让多宽」(全屏层那条檐带照旧读它,它盖满整扇窗);这一格说的是「**顶带**
+   * 要不要让」:左架子在场且展开时灯落在架子的檐上,顶带从架子右边起,一格都不用让。
+   * 判据只写在下面那一条 `:has`(左架子自述 `data-shelf="left"`,收起时多一格
+   * `data-shelf-collapsed`),不进 JS —— 那是一格纯排版事实。
+   */
+  --topbar-own-lead: var(--topbar-lead);
+}
+
+.shell:has(.frame > [data-shelf='left']:not([data-shelf-collapsed])) {
+  --topbar-own-lead: 0px;
+}
+
+/* 两列:左架子通顶 | 顶带 + 主区。 */
+.frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* 原生全屏:三颗灯由系统收起,让位跟着收(09-01 自查走查:灯没了那 80px 还空着)。
@@ -62,18 +88,19 @@
  * 别再给 `.main` 加任何因 Dock 而起的 padding。
  * ────────────────────────────────────────────────────────────────────────── */
 
-/* 三明治网格。三条架子(左右下;顶边 09-24 退役)各占一格(格名由 EdgeShelf 自己声明 grid-area),
+/* 主区网格。右、下两条架子各占一格(格名由 EdgeShelf 自己声明 grid-area;顶边 09-24 退役,
+ * 左边 10-09 搬到外面那一列通顶),
  * 中间那一格是主区。auto 轨道在没人占时塌成 0,所以「空架子不渲染」= 不占一丝布局;
  * 架子的厚度写在它自己的内联 width/height 上,轨道跟着它长。 */
 .main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas:
-    'shelfLeft   center   shelfRight'
-    'shelfBottom shelfBottom shelfBottom';
+    'center      shelfRight'
+    'shelfBottom shelfBottom';
 }
 
 /* position: relative:09-01 盖搬走(改盖满整扇窗 → fixed 挂壳根)之后,这一句的

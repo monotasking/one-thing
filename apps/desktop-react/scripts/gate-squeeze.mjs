@@ -1455,7 +1455,14 @@ async function checkFullStrip(page) {
       exitName: exit?.getAttribute('aria-label') ?? null,
       title: title ? rowOf(title) : null,
       leadWidth: lead ? Math.round(lead.getBoundingClientRect().width) : null,
-      trafficWidth: traffic ? Math.round(traffic.getBoundingClientRect().width) : null,
+      /*
+       * 10-09 侧栏通顶:顶带的让位块在左架子展开时按设计归 0(灯住在架子的檐上),
+       * 它的宽不再等于「这扇窗左上角给灯让多宽」。全屏层那条檐带盖满整扇窗,对的是后者 ——
+       * 所以拿壳根上那一格 `--topbar-lead` 的算出值来比,不再量顶带那块的盒。
+       */
+      trafficWidth: traffic
+        ? Math.round(parseFloat(getComputedStyle(traffic).getPropertyValue('--topbar-lead')) || 0)
+        : null,
     }
   })
   if (shot.error) return { skipped: shot.error }
@@ -1608,7 +1615,7 @@ async function checkLeafChrome(page) {
     const band = document.querySelector('[data-testid="topbar-tabs"]')
     if (!band) return { error: '顶栏标签带不在场' }
     const box = band.getBoundingClientRect()
-    const tabs = Array.from(band.querySelectorAll('[role="tab"]')).map((el) => {
+    const tabs = Array.from(band.querySelectorAll('[role="tab"]:not([data-tab-out])')).map((el) => {
       const r = el.getBoundingClientRect()
       return { top: Math.round(r.top), height: Math.round(r.height), width: Math.round(r.width) }
     })

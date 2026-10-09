@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | **1 外观** | `ui/Tabs` 换档(`joined` → `soft`:浅底、固定宽、无肩);会话那格 = 会话名 + ▾(开叶菜单),不画图标;顶带 40 / 灯 y=14 / 顶带与檐底色 = 纸;**超量改成整格让出去进 ⋯、不横滚**(从第 2 期提前:固定宽 140 在 300 宽的侧栏里横滚会露半截);门与用例跟上 | 标签换画法、顶带矮 4px、灯下移居中;窄处放不下的标签收进 ⋯ |
 | **2 一叶一会话** | 会话格钉在第一格;一片叶最多一条会话(开会话一律替换,`openMode` 三档退役);两组排序 + 竖线;挤的时候跟着你走的那组先退成图标 | 不能再在一条标签条里开两条会话;设置页「会话打开方式」那一行消失 |
-| **3 侧栏通顶** | 左架子占满整高,灯进架子檐;架子收起 / 不在左边时灯回顶带 | 左上角从两层变一层 |
+| **3 侧栏通顶**(10-09 用户看真机「not same as the example」,提前做) | 左架子从 `<main>` 网格搬到外面一列、占满整高;灯进架子檐(檐左内边距 = `--topbar-lead`、整条 drag、可点的 no-drag);顶带读 `--topbar-own-lead`(左架子展开时 0);左架子檐用小号标签(`density='compact'`:宽随内容、没选中只画图标);`--strip-lead` 删除(推翻 09-13 侧栏对齐律 ⑥) | 左上角从两层变一层 |
 | **4 助手进输入框** | `AgentChip` 搬进 composer,与模型胶囊并排成组 | 右上角助手徽消失 |
 | **5 分屏条进顶带**(可选) | 中央区分屏时,各叶的标签条坐在顶带里各自叶的正上方 | 分屏时少一行檐 |
 
@@ -60,3 +60,4 @@
 - **第 1 期**(10-09):`ui/Tabs` `soft` 档 + `fitSoftTabs`;tokens(`--topbar-h` 40、`--tab-w` 140、`--tab-soft-*`;删 `--tab-joined-*` / `--tab-shoulder` / `--tab-sep-inset` / `--strip-face-0/2`);`trafficLightPosition.y` 14;`TOP_CHROME` 40;四宿主 `--strip-face: var(--pane-face)`;主题桥不再映射 `--role-strip` / `--role-tab-hover`(后端 `theme-shell-roles.ts` 那两格角色今天没有读者,留账)。
   门:`gate:drag-region` 绿(「单叶组坐在叶正上方」那条与 W7-c 不符、有左架子时恒红,改成「吃满标签带」;肩的断言换成「一条线 + 固定宽」)、`gate:squeeze` 绿(超量档换成「整格让出去」)、`gate:sessions` 绿、`gate:dock` 绿。
   存量红(与本期无关,修前同红):单测 `stage/__tests__/summon-entries.test.ts` A9;`gate:layout` 场景 ① 崩在「Dock 菜单里没有『Right』那一行」(diff 瓦右键菜单取件,未在修前复跑核实)。
+- **第 3 期**(10-09,提前):侧栏通顶 + 小号标签;`fitSoftTabs` 改成量实宽(两号通吃)。门:`gate:drag-region`(左架子展开时量檐的让位 / drag / 同高,顶带让位块归 0)、`gate:squeeze`(全屏檐带改比壳根的 `--topbar-lead`;让出去的格不算宽)、`gate:sessions`(⑥ 换成「架子顶 0、檐上图标在灯右、同中线」;行数只数整行在视野里的,骑线那一行两头不算)、`gate:dock` 全绿。

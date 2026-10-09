@@ -32,7 +32,8 @@
  * 全屏时灯自动隐藏,这一格照旧留着:**布局不随全屏变形**是拍板要求
  * (窄一点点的收益,换不来标题左右横跳)。 */
 .traffic {
-  width: var(--topbar-lead);
+  /* 10-09:读「顶带自己那一截」—— 左架子展开时灯在架子的檐上,这里归 0(判据在 AppShell.module.css)。 */
+  width: var(--topbar-own-lead, var(--topbar-lead));
   flex: none;
   /* 进出全屏那一下滑过去,而不是标题当场横跳 80px。吃 --dur,所以动效档 none
    * (--dur: 0ms)自动变直切 —— 这里不写第二个数,也不写字面时长。 */

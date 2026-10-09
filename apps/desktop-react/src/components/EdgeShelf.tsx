@@ -295,6 +295,8 @@ export function EdgeShelf({ side }: Props) {
    */
   const host = useMemo<PaneHostChrome>(
     () => ({
+      /* 左架子的檐坐在红绿灯右边那一小截里(10-09 侧栏通顶):用小号标签。 */
+      compactTabs: side === 'left',
       actions: (
         <IconButton
           icon={COLLAPSE_ICON[side]}

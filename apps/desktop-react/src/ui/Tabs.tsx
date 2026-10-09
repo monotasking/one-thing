@@ -177,9 +177,8 @@ function clippedTabIds(bar: HTMLElement): string[] {
  * **`soft` 档的超量:放不下的整格让出去,不横滚**(2026-10-09,正本
  * `docs/session-strip-2026-10.md` §1 第 6 条「放不下的收进⋯;选中格永远在条上」)。
  *
- * 每格固定宽(`--tab-w`),所以「放得下几格」是一道算术,不必逐格量:
- * `k = ⌊(条宽 + 间距) / (格宽 + 间距)⌋`。前 k 格留在条上;选中格若排在 k 之后,
- * 它顶掉第 k 格。让出去的那几格挂 `data-tab-out`(CSS 收成 `display: none`),
+ * 选中格先占位,其余按条上次序一格一格往里放,放不下的那一格起全部让出去。
+ * 让出去的那几格挂 `data-tab-out`(CSS 收成 `display: none`),
  * 名单原样交给宿主那颗 ⋯(`onOverflow`,与 `line` 档的「没露全」同一口)。
  *
  * 属性直接写在 DOM 上、不进 React 状态:那是一格纯排版事实,进状态就是「量 →
@@ -189,23 +188,30 @@ function clippedTabIds(bar: HTMLElement): string[] {
 function fitSoftTabs(bar: HTMLElement, activeId: string | null): string[] {
   const tabs = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]'))
   const avail = bar.clientWidth
-  const style = getComputedStyle(bar)
-  const tabW = parseFloat(style.getPropertyValue('--tab-w'))
-  const gap = parseFloat(style.columnGap) || 0
-  if (avail <= 0 || !(tabW > 0)) {
-    for (const el of tabs) el.removeAttribute('data-tab-out')
-    return []
+  const gap = parseFloat(getComputedStyle(bar).columnGap) || 0
+  for (const el of tabs) el.removeAttribute('data-tab-out')
+  if (avail <= 0) return []
+  /*
+   * 量**每一格的实宽**而不是读 `--tab-w`:常规号每格恰好一样宽(算术与量出来逐字相同),
+   * 小号的宽随内容、选中格比别的宽 —— 一句算式两号通吃,不必分支。量之前先把上一轮
+   * 让出去的格放回来(`display: none` 的格量不出宽)。
+   */
+  const widths = tabs.map((el) => el.offsetWidth)
+  const active = tabs.findIndex((el) => el.dataset.tabId === activeId)
+  const keep = new Set<number>()
+  let used = active >= 0 ? widths[active] : 0
+  if (active >= 0) keep.add(active)
+  for (let i = 0; i < tabs.length; i += 1) {
+    if (i === active) continue
+    const next = used + (keep.size > 0 ? gap : 0) + widths[i]
+    if (next > avail + TAB_CLIP_EPSILON_PX) break
+    keep.add(i)
+    used = next
   }
-  const k = Math.max(1, Math.floor((avail + gap) / (tabW + gap)))
-  const keep = new Set(tabs.slice(0, k))
-  const active = tabs.find((el) => el.dataset.tabId === activeId)
-  if (active && !keep.has(active) && tabs.length > k) {
-    keep.delete(tabs[k - 1])
-    keep.add(active)
-  }
+  if (keep.size === 0 && tabs.length > 0) keep.add(0)
   const out: string[] = []
-  for (const el of tabs) {
-    const gone = !keep.has(el)
+  for (const [i, el] of tabs.entries()) {
+    const gone = !keep.has(i)
     el.toggleAttribute('data-tab-out', gone)
     if (gone && el.dataset.tabId) out.push(el.dataset.tabId)
   }
@@ -229,6 +235,14 @@ function fitSoftTabs(bar: HTMLElement, activeId: string | null): string[] {
  */
 export type TabsLook = 'line' | 'soft'
 
+/**
+ * **`soft` 档的号**(2026-10-09)。`regular` = 每格固定 `--tab-w`;`compact` = 小号:
+ * 宽随内容(上限 `--tab-w-compact`)、没选中的格只画图标(名字在 Tooltip / 读屏名里)、
+ * ✕ 只在悬停时显形。给的是**窄处的檐**(侧栏头:红绿灯右边那一小截),宿主自述,
+ * 这件库件不认识侧栏。`line` 档不读它。
+ */
+export type TabsDensity = 'regular' | 'compact'
+
 interface TabsProps {
   items: TabSpec[]
   activeId: string | null
@@ -236,6 +250,8 @@ interface TabsProps {
   onClose?: (id: string) => void
   /** 外观档。缺省 `line`(见 `TabsLook`)。 */
   look?: TabsLook
+  /** `soft` 档的号。缺省 `regular`(见 `TabsDensity`)。 */
+  density?: TabsDensity
   /**
    * 谁摆 Tabs 谁决定「按住一个 tab 意味着什么」。Tabs 自己不认识拖拽 ——
    * 它只把按下这件事连同 id 递出去,拖不拖得动、拖出去变成什么,是宿主的语法。
@@ -283,6 +299,7 @@ export function Tabs({
   onTabMenu,
   onOverflow,
   look = 'line',
+  density = 'regular',
   label,
 }: TabsProps) {
   const bar = useRef<HTMLDivElement>(null)
@@ -383,7 +400,14 @@ export function Tabs({
     tabElementIn(bar.current, activeId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [activeId])
   return (
-    <div ref={bar} className={s.bar} data-look={look} role="tablist" aria-label={label}>
+    <div
+      ref={bar}
+      className={s.bar}
+      data-look={look}
+      data-density={density === 'compact' ? 'compact' : undefined}
+      role="tablist"
+      aria-label={label}
+    >
       {items.map((tab) => {
         const Icon = tab.icon ? resolveIcon(tab.icon) : null
         const on = tab.id === activeId

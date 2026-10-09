@@ -377,47 +377,34 @@ describe('厚度把手的三条结束路径', () => {
 })
 
 /*
- * ── 檐上标签也进格子(09-13 侧栏对齐律 §8 第 6 条)─────────────────────────
- * jsdom 不排版,所以这里判的是**规则本身**(真的几何由 `gate:sessions` ① 那条
- * 「檐上第一枚 svg 的中心 = 线」量)。两条:让位的数从线推(零字面量),
- * 而且**只有左架子声明它** —— 别的三个宿主左边没有红绿灯,给它们让位就是
- * 凭空歪一格。
+ * ── 左架子的檐 = 窗口顶上那一行(10-09 侧栏通顶,推翻 09-13 §8 第 6 条)──────────
+ * jsdom 不排版,所以这里判的是**规则本身**(真的几何由 `gate:sessions` 与
+ * `gate:drag-region` 量)。三条:左架子的檐让出红绿灯那一截(读 `--topbar-lead`,零字面量)、
+ * 自己是拖窗把手而可点的件 no-drag、**只有左架子**这样 —— 右 / 下两条不贴窗顶。
+ * 那条竖线(`--strip-lead`)整格退役:檐上的标签坐在灯的右边,对不上也不该对那条线。
  */
-describe('檐上标签的图标也以那条线为中心(§8 第 6 条)', () => {
+describe('左架子的檐 = 窗口顶上那一行(10-09)', () => {
   const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '')
   const read = (rel: string) =>
     strip(readFileSync(resolve(__dirname, rel), 'utf-8'))
   const block = (src: string, selector: string) =>
     src.slice(src.indexOf(selector)).split('}')[0]
 
-  it('左架子声明 --strip-lead,数从 --content-lead-left 推(零字面量)', () => {
+  it('左架子的檐让出红绿灯那一截,自己是拖窗把手', () => {
     const shelf = read('../EdgeShelf.module.css')
-    /* 线 − 条的左呼吸 − 半枚 tab 图标(22 − 6 − 6 = 10):第一格的浅底从 6 起,
-       与它下面每一行的悬停底同一个盒左。 */
-    expect(block(shelf, '.sideLeft {')).toMatch(
-      /--strip-lead:\s*calc\(var\(--content-lead-left\) - var\(--tab-soft-inset\) - var\(--tab-icon\) \/ 2\)/,
-    )
+    const chrome = block(shelf, '.sideLeft [data-pane-chrome] {')
+    expect(chrome).toMatch(/padding-inline-start:\s*var\(--topbar-lead\)/)
+    expect(chrome).toMatch(/-webkit-app-region:\s*drag/)
+    expect(shelf).toMatch(/\.sideLeft \[data-pane-chrome\] \[role='tab'\],\s*\.sideLeft \[data-pane-chrome\] button \{\s*-webkit-app-region:\s*no-drag/)
   })
 
-  it('右 / 上 / 下三条架子**不**声明它(它们左边没有灯)', () => {
+  it('右 / 下两条架子的檐不让位、不拖窗', () => {
     const shelf = read('../EdgeShelf.module.css')
-    for (const side of ['.sideRight {', '.sideTop {', '.sideBottom {']) {
-      expect(block(shelf, side), side).not.toMatch(/--strip-lead/)
-    }
-    // 全文件只有一处产地。
-    expect(shelf.match(/--strip-lead:/g)?.length).toBe(1)
+    expect(shelf).not.toMatch(/\.side(Right|Bottom) \[data-pane-chrome\]/)
   })
 
-  it('落地的是**第一格 tab 的左内衬**,缺省 --tab-soft-pad-start —— 别的宿主一个像素不变', () => {
-    const stripCss = read('../../workbench/LeafStrip.module.css')
-    expect(block(stripCss, ".tabs > * > [role='tab']:first-child {")).toMatch(
-      /padding-inline-start:\s*var\(--strip-lead,\s*var\(--tab-soft-pad-start\)\)/,
-    )
-    /*
-     * 条的左呼吸是**所有宿主同一格**(`--tab-soft-inset`,选中格的浅底从哪儿起);
-     * 让位不许改它,也不许落在 `.chrome` 上(檐的底,让位会在左边留一段空)。
-     */
-    expect(block(stripCss, '.tabs {')).toMatch(/padding-inline:\s*var\(--tab-soft-inset\)/)
-    expect(block(stripCss, '.chrome {')).not.toMatch(/padding-inline/)
+  it('--strip-lead 整格退役(檐上的标签不再对那条竖线)', () => {
+    expect(read('../EdgeShelf.module.css')).not.toMatch(/--strip-lead/)
+    expect(read('../../workbench/LeafStrip.module.css')).not.toMatch(/--strip-lead/)
   })
 })

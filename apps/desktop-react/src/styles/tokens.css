@@ -832,6 +832,10 @@
   --tab-soft-inset: 6px;
   --tab-soft-pad-start: 9px;
   --tab-soft-pad-end: 4px;
+  /* 小号(侧栏头,`data-density='compact'`):宽随内容、上限 120,高 24,左右各 8。 */
+  --tab-w-compact: 120px;
+  --tab-compact-h: 24px;
+  --tab-compact-pad: 8px;
   --tab-soft-hover-face: color-mix(in srgb, var(--text-1) 4.5%, transparent);
   --tab-soft-on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
 

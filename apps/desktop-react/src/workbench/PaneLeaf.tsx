@@ -130,6 +130,12 @@ export interface PaneHostChrome {
   onTabPointerDown?: (id: string, e: ReactPointerEvent<HTMLElement>) => void
   /** 按在檐的空白处意味着什么(浮窗:拖窗)。**只在根叶上**。 */
   onChromePointerDown?: (e: ReactPointerEvent<HTMLElement>) => void
+  /**
+   * **这条檐用小号标签**(2026-10-09,正本 `docs/session-strip-2026-10.md` §1 第 7 条:
+   * 侧栏通顶,它的标签坐在红绿灯右边那一小截里)。宿主自述一格,檐只把它递给
+   * `ui/Tabs` 的 `density`;缺席 = 常规号,其余宿主一个像素不变。
+   */
+  compactTabs?: boolean
 }
 
 export const PaneLeaf = memo(function PaneLeaf({
@@ -489,6 +495,7 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       onOverflow={onOverflow}
       onChromePointerDown={host?.onChromePointerDown}
       onChromeContextMenu={onChromeContextMenu}
+      density={host?.compactTabs ? 'compact' : undefined}
       actions={
         <>
           <LeafActions leaf={leaf} hostMenuRows={host?.menuRows} />

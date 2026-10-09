@@ -26,23 +26,33 @@
   grid-area: shelfLeft;
   border-right-width: 1px;
   /*
-   * ── 檐上标签的图标也以那条线为中心(09-13 侧栏对齐律 §8 第 6 条)───────────
-   * 这条架子的檐上第一枚图标(「Sessions」那格 tab)要和它下面每一行的图标列
-   * 站在同一条竖线上 —— 那条线由左侧红灯的中心定(`--content-lead-left`)。
-   *
-   * 数从线推,零字面量:**线 − 条的左呼吸 − 半枚 tab 图标**(22 − 6 − 6 = 10)。
-   * 条的左呼吸(`--tab-soft-inset`)让第一格的浅底从 6 起,与它下面每一行的悬停底
-   * 同一个盒左;剩下的由第一格的内衬吃掉。消费它的是 `LeafStrip.module.css` 的
-   * `.tabs > * > [role='tab']:first-child`,缺省是 `soft` 档自己的 `--tab-soft-pad-start`
-   * —— **只有左架子声明它**:右架子 / 浮窗 / 中央顶栏 / 面板内分栏左边都没有灯,
-   * 给它们让位就是凭空歪一格(与 `--content-lead-left` 只在这块面被消费同一条判据)。
-   *
-   * 留账一格:一条左架子如果被**横向**切成两片叶,右边那片的檐也会吃到这一格
-   * (CSS 说不出「你是不是贴着架子左缘的那一片」)。今天这条架子上放的是会话
-   * 总览那一块面,横切是边角中的边角;真出现时的治法是把这一格从
-   * `.sideLeft` 挪到「贴左缘那片叶」的取件口上,不是加第二个变量。
+   * ── 檐上标签不再对那条线(10-09 推翻 09-13 侧栏对齐律 §8 第 6 条)──────────────
+   * 侧栏通顶之后,这条架子的檐**就是红绿灯那一行**:灯占着左边那 80,檐上的标签坐在
+   * 灯的右边、与灯同一条中线(拍板「侧栏自己的标签坐在灯右边同一条中线上」)。那条
+   * 竖线(`--content-lead-left` = 灯的中心 x)从此只管檐**下面**那些行 —— 檐上第一枚
+   * 图标对不上它了,也不该再对:它和灯挤在同一行里。`--strip-lead` 这一格随之删掉,
+   * 檐的让位见下面那条 `[data-pane-chrome]`。
    */
-  --strip-lead: calc(var(--content-lead-left) - var(--tab-soft-inset) - var(--tab-icon) / 2);
+}
+
+/*
+ * **左架子的檐 = 窗口顶上那一行**(10-09 侧栏通顶)。
+ *  · 左边让出红绿灯那一截(`--topbar-lead`:有灯 80 / 原生全屏 16 / 没有灯 0,三档的
+ *    判据在 `AppShell.module.css`)。写成**内边距**是有意的:`-webkit-app-region` 只算
+ *    内容盒,内边距那一截不是拖拽区 —— 灯底下本来就该是「按灯」,不是「拖窗」。
+ *  · 系统标题栏已摘,顶带又不再横跨这一列,所以这条檐**自己就是拖窗把手**:整条 drag,
+ *    可点的(标签、钮)各自 no-drag。no-drag 必须落在 drag 元素同一分支的子孙上(判例 ②),
+ *    这两句都在这条檐里,满足。
+ * 只写在左架子上:右架子与下架子不贴窗顶,檐上没有灯也不是拖窗把手。
+ */
+.sideLeft [data-pane-chrome] {
+  padding-inline-start: var(--topbar-lead);
+  -webkit-app-region: drag;
+}
+
+.sideLeft [data-pane-chrome] [role='tab'],
+.sideLeft [data-pane-chrome] button {
+  -webkit-app-region: no-drag;
 }
 
 .sideRight {

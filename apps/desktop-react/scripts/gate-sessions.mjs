@@ -104,13 +104,9 @@ const ROW_PAD = token('sp-2')
 const GLYPH_W = token('expose-glyph-w')
 /** 图标列与标题之间那一格(`--expose-row-gap-inline`):文字线 = 图标列右缘 + 它。 */
 const ROW_GAP = token('expose-row-gap-inline')
-/**
- * 檐上一格 tab 的图标宽,与 `soft` 档条的左呼吸 —— ⑥「檐上标签也进格子」的两个减数。
- * 第一格 tab 的左缘落在左呼吸(`--tab-soft-inset`)之后,让位加在它的内衬上
- * (判词在 `EdgeShelf.module.css` 的 `--strip-lead`)。
- */
-const TAB_ICON = token('tab-icon')
-const TAB_INSET = token('tab-soft-inset')
+/** 红绿灯让位(`--titlebar-traffic-w`)与顶带高(`--topbar-h`):左架子的檐就是那一行。 */
+const TRAFFIC_LEAD = token('titlebar-traffic-w')
+const TOPBAR_H = token('topbar-h')
 const TRAFFIC_X = trafficLightX()
 const TRAFFIC_LIGHT_RADIUS = 6
 const COLD_OPEN_MS = budget('coldOpenMs')
@@ -460,9 +456,16 @@ const minInkLeft = (page) =>
         ),
       ]),
     ].sort((a, b) => a - b)
-    const rowCount = [...shelf.querySelectorAll('[data-session-id]')].filter(
-      (el) => visible(el) && inClip(el.getBoundingClientRect()),
-    ).length
+    /*
+     * 行数只数**整行都在视野里**的(10-09:侧栏通顶之后架子高了 40px,最底下那一行
+     * 恰好骑在裁切线上 —— 行盒还碰得到裁切区、行首的字形已经在外面,于是「行比图标多
+     * 一枚」假红)。样本下限要的是「露出来的每一行都有字形」,骑线那一行两头都不算。
+     */
+    const rowCount = [...shelf.querySelectorAll('[data-session-id]')].filter((el) => {
+      if (!visible(el)) return false
+      const r = el.getBoundingClientRect()
+      return r.height > 0 && r.top >= clip.top && r.bottom <= clip.bottom
+    }).length
     const stripSvg = shelf.querySelector('[role="tablist"] [role="tab"] svg')
     const stripRect = stripSvg?.getBoundingClientRect() ?? null
     const scroll = shelf.querySelector('[data-testid="expose-overview-scroll"]')
@@ -479,6 +482,8 @@ const minInkLeft = (page) =>
       titleLefts,
       rowCount,
       stripIcon: stripRect ? round(stripRect.left + stripRect.width / 2) : null,
+      stripIconY: stripRect ? round(stripRect.top + stripRect.height / 2) : null,
+      shelfTop: round(shelf.getBoundingClientRect().top),
       scrollPadLeft: scrollSt ? round(parseFloat(scrollSt.paddingLeft)) : null,
       scrollPadRight: scrollSt ? round(parseFloat(scrollSt.paddingRight)) : null,
     }
@@ -729,15 +734,21 @@ async function sceneLead(page) {
     `标题左缘 ${JSON.stringify(m.titleLefts)} vs ${wantTitle}(${m.rowCount} 行)`,
   )
   /*
-   * §8 第 6 条「檐上标签也进格子」。让位由左架子声明(`--strip-lead`)、由
-   * `ui/Tabs` 的根落地,数同样从线推:线 − 半枚 tab 图标 − tab 自己的左内衬。
+   * §8 第 6 条 10-09 推翻(侧栏通顶,正本 `docs/session-strip-2026-10.md` §1 第 7 条):
+   * 左架子从窗顶起,它的檐**就是红绿灯那一行** —— 檐上的标签坐在灯的右边、与灯同一条
+   * 中线。所以这里量三件:架子顶 = 0、檐上第一枚图标在灯的右边(让位之后)、
+   * 它的垂直中心 = 灯的中心(顶带高的一半)。
    */
+  check('左架子从窗顶起(侧栏通顶)', m.shelfTop === 0, `架子顶 ${m.shelfTop}`)
   check(
-    '檐上第一格 tab 的图标,中心也落在那条线上(容差 1px)',
-    m.stripIcon !== null && Math.abs(m.stripIcon - want) <= 1,
-    `檐上图标中心 ${m.stripIcon} vs 线 ${want}`
-      + `(第一格 tab 的左内衬应为 ${CONTENT_LEAD_LEFT} − ${TAB_INSET} − ${TAB_ICON / 2}`
-      + ` = ${CONTENT_LEAD_LEFT - TAB_INSET - TAB_ICON / 2})`,
+    '檐上第一枚图标坐在红绿灯右边(让位之后)',
+    m.stripIcon !== null && m.stripIcon > TRAFFIC_LEAD,
+    `檐上图标中心 x ${m.stripIcon} vs 让位 ${TRAFFIC_LEAD}`,
+  )
+  check(
+    '檐上第一枚图标与红绿灯同一条中线(容差 1px)',
+    m.stripIconY !== null && Math.abs(m.stripIconY - TOPBAR_H / 2) <= 1,
+    `檐上图标中心 y ${m.stripIconY} vs 灯的中心 ${TOPBAR_H / 2}`,
   )
   /*
    * §8 第 5 条「盒子对称探出」:悬停 / 选中那块底色左右各探出同样的距离。

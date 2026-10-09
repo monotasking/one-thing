@@ -231,6 +231,46 @@
   font-weight: 600;
 }
 
+/*
+ * ── 小号(`data-density='compact'`,2026-10-09)────────────────────────────────
+ * 给窄处的檐(侧栏头:红绿灯右边那一小截)。宽随内容、上限 `--tab-w-compact`;
+ * **没选中的格只画图标**(名字留在读屏名里 —— `.label` 收成视觉隐藏,不是删掉);
+ * ✕ 只在悬停时显形(选中格不常显:这一号里一颗常驻的 ✕ 会吃掉名字的一半)。
+ */
+.bar[data-look='soft'][data-density='compact'] {
+  height: var(--tab-soft-bar-h);
+}
+
+.bar[data-look='soft'][data-density='compact'] .tab,
+.bar[data-look='soft'][data-density='compact'] .tab[data-tab-wide] {
+  width: auto;
+  max-width: var(--tab-w-compact);
+  height: var(--tab-compact-h);
+  padding: 0 var(--tab-compact-pad);
+}
+
+.bar[data-look='soft'][data-density='compact'] .tab:not(.tabOn) .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.bar[data-look='soft'][data-density='compact'] .tab:not(.tabOn) .close {
+  display: none;
+}
+
+.bar[data-look='soft'][data-density='compact'] .tabOn .close {
+  opacity: 0;
+}
+
+.bar[data-look='soft'][data-density='compact'] .tabOn:hover .close,
+.bar[data-look='soft'][data-density='compact'] .tabOn:focus-visible .close {
+  opacity: 1;
+}
+
 /* ▾:与 ✕ 同一个热区、同一套悬停,但**常显** —— 它是这一格的入口,不是顺手路。 */
 .menu {
   flex: none;

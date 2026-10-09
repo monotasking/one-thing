@@ -194,6 +194,13 @@ const TOPBAR_SHOT = `() => {
   const band = document.querySelector('[data-testid="topbar-tabs"]')
   const trailing = document.querySelector('[data-testid="topbar-trailing"]')
   const traffic = document.querySelector('[data-testid="topbar-traffic"]')
+  /*
+   * **左架子展开时灯住在它的檐上**(10-09 侧栏通顶):那时顶带的让位块按设计归 0,
+   * 让位改由左架子那条檐的左内边距给(内边距不进拖拽区 = 灯底下不是拖窗把手)。
+   * 两形各量各的,所以这里把左架子的檐一起读回来。
+   */
+  const leftShelf = document.querySelector('[data-shelf="left"]:not([data-shelf-collapsed])')
+  const shelfChrome = leftShelf?.querySelector('[data-pane-chrome]') ?? null
   if (!bar || !band) return { error: '顶栏或标签带不在场' }
   /* **从整份文档里找组,不是只在带子里找** —— portal 出去的那一形要报得出
      「它跑了」,而不是含糊的「0 组」(两种破法的读数必须分得开)。 */
@@ -228,6 +235,15 @@ const TOPBAR_SHOT = `() => {
     band: round(band.getBoundingClientRect()),
     bandRegion: region(band),
     traffic: traffic ? { box: round(traffic.getBoundingClientRect()), region: region(traffic) } : null,
+    shelfHead: shelfChrome
+      ? {
+          box: round(shelfChrome.getBoundingClientRect()),
+          region: region(shelfChrome),
+          padLeft: Math.round(parseFloat(getComputedStyle(shelfChrome).paddingLeft) || 0),
+          lead: Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-traffic-w')) || 0),
+          tabRegions: Array.from(shelfChrome.querySelectorAll('[role="tab"], button')).map((el) => region(el)),
+        }
+      : null,
     trailing: trailing
       ? { box: round(trailing.getBoundingClientRect()), region: region(trailing), inBar: Boolean(trailing.closest('[data-testid="topbar"]')) }
       : null,
@@ -373,7 +389,33 @@ async function main() {
     let shot = await topbarShot(page)
     if (shot.error) throw new Error(`顶栏读不到:${shot.error}`)
     console.log(`  · 顶栏 ${shot.bar.left}–${shot.bar.right} 高 ${shot.bar.height};带 ${shot.band.left}–${shot.band.right}`)
-    if (!shot.traffic) {
+    if (shot.shelfHead) {
+      /*
+       * 左架子展开:灯住在它的檐上(10-09 侧栏通顶)。顶带的让位块按设计是 0 宽;
+       * 让位改由檐的左内边距给 —— 量它 ≥ 灯的让位宽、檐本身是拖窗把手、檐上可点的件 no-drag、
+       * 檐与顶带同高(两条带子在灯那一行接成一条线)。
+       */
+      console.log(`  · 左架子展开:檐 ${shot.shelfHead.box.left}–${shot.shelfHead.box.right} 高 ${shot.shelfHead.box.height},左内边距 ${shot.shelfHead.padLeft}`)
+      assert(
+        shot.shelfHead.padLeft >= shot.shelfHead.lead && shot.shelfHead.lead > 0,
+        '左架子的檐让出红绿灯那一截(内边距 ≥ 让位宽)',
+        `(内边距 ${shot.shelfHead.padLeft} / 让位 ${shot.shelfHead.lead})`,
+      )
+      assert(shot.shelfHead.region === 'drag', '左架子的檐是拖窗把手(drag)', `(${shot.shelfHead.region || '—'})`)
+      assert(
+        shot.shelfHead.tabRegions.length > 0 && shot.shelfHead.tabRegions.every((r) => r === 'no-drag'),
+        '左架子檐上可点的件都 no-drag',
+        `(${shot.shelfHead.tabRegions.join(', ') || '—'})`,
+      )
+      assert(
+        Math.abs(shot.shelfHead.box.top) <= 1 && Math.abs(shot.shelfHead.box.height - shot.bar.height) <= 1,
+        '左架子的檐从窗顶起、与顶带同高',
+        `(檐 top ${shot.shelfHead.box.top} 高 ${shot.shelfHead.box.height} / 顶带高 ${shot.bar.height})`,
+      )
+      if (shot.traffic) {
+        assert(shot.traffic.box.width === 0, '顶带的让位块归 0(灯在左架子的檐上)', `(${shot.traffic.box.width})`)
+      }
+    } else if (!shot.traffic) {
       skip('让位块排出来的盒 w>0 且 h>0', '这台上没有让位块')
     } else {
       assert(

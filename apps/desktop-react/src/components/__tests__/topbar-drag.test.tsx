@@ -121,8 +121,13 @@ describe('顶栏兼顶带:拖拽区', () => {
      * 根本不是 `.bar` 的后代 —— 定义留在 `.bar` 上它就读不到(宽度塌成 0)。
      * 所以这一条从此**两头各问一句**:壳根定义、两条带子只消费。
      */
+    /* 10-09 侧栏通顶:顶带读「它自己那一截」(左架子展开时灯在架子的檐上,这一截归 0),
+     * 缺省落回 `--topbar-lead`;判据只写在壳根那一条 `:has` 上。 */
     expect(block(cssCode('TopBar.module.css'), '.traffic')).toMatch(
-      /width:\s*var\(--topbar-lead\)/,
+      /width:\s*var\(--topbar-own-lead,\s*var\(--topbar-lead\)\)/,
+    )
+    expect(cssCode('AppShell.module.css')).toMatch(
+      /\.shell:has\(\.frame > \[data-shelf='left'\]:not\(\[data-shelf-collapsed\]\)\)\s*\{\s*--topbar-own-lead:\s*0px;/,
     )
     expect(block(cssCode('FullLayer.module.css'), '.lead')).toMatch(
       /width:\s*var\(--topbar-lead\)/,

@@ -8,7 +8,7 @@ import { useLiveTitleStore } from '../stage/live-title'
 import { useT } from '../i18n'
 import { contentKindOf, mayCloseContent, partsOfContent, refId } from './kinds'
 import type { LiveTitle } from '../stage/live-title'
-import type { TabSpec, TabsOverflow } from '../ui/Tabs'
+import type { TabSpec, TabsDensity, TabsOverflow } from '../ui/Tabs'
 import type { ContentRef } from './kinds'
 import s from './LeafStrip.module.css'
 
@@ -125,6 +125,8 @@ interface LeafStripProps {
   onOverflow?: (state: TabsOverflow) => void
   /** 中央叶用它给自己那条檐留取件口(`data-pane-chrome`);别的宿主不给。 */
   chromeId?: string
+  /** 标签的号(`ui/Tabs` 的 `density`):宿主自述(`PaneHostChrome.compactTabs`),缺席 = 常规。 */
+  density?: TabsDensity
   /** 门与用例的取件口。 */
   testId?: string
 }
@@ -143,6 +145,7 @@ export function LeafStrip({
   onChromePointerDown,
   onChromeContextMenu,
   chromeId,
+  density,
   testId,
 }: LeafStripProps) {
   const select = useSelectIntoContent(activeId, onSelect)
@@ -245,6 +248,7 @@ export function LeafStrip({
           activeId={activeId}
           label={label}
           look="soft"
+          density={density}
           onSelect={select}
           onClose={onClose}
           onTabPointerDown={onTabDown}
