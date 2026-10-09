@@ -233,7 +233,7 @@ describe('键位组:JetBrains 的工具窗三键(K7)', () => {
 describe('冲突检查器自己不是空转', () => {
   it('往一组里塞一条真撞的绑定 → 报得出来(反证:前面三组的绿不是因为它永远答空)', () => {
     /*
-     * `toc.toggle` 与 `agent.menu` 都是 `app: true`,把它们按到同一个键上正是
+     * `toc.toggle` 与 `workspace.palette` 都是 `app: true`,把它们按到同一个键上正是
      * 规则里那条「同一个键上只能有一条全局命令」。
      */
     const bad: KeymapProfile = {
@@ -241,14 +241,14 @@ describe('冲突检查器自己不是空转', () => {
       name: 'bad',
       bindings: {
         'toc.toggle': [{ meta: true, key: 'q' }],
-        'agent.menu': [{ meta: true, key: 'q' }],
+        'workspace.palette': [{ meta: true, key: 'q' }],
       },
     }
     const found = profileConflicts(bad)
     expect(found).toHaveLength(1)
     expect(found[0]).toEqual({
-      command: 'toc.toggle',
-      conflict: { rule: 'app', with: 'agent.menu' },
+      command: 'workspace.palette',
+      conflict: { rule: 'app', with: 'toc.toggle' },
     })
   })
 })

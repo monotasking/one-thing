@@ -177,7 +177,7 @@ describe('两处登记', () => {
     expect(FOCUS_SCOPES.terminal.kind).toBe('region')
     // 一条 ⌘F(T2)+ 五个认领键(Win / Linux;jsdom 的 UA 不是 mac)。
     expect(FOCUS_SCOPES.terminal.answers?.map((a) => a.command)).toEqual(['view.find'])
-    expect(FOCUS_SCOPES.terminal.claims?.length).toBe(5)
+    expect(FOCUS_SCOPES.terminal.claims?.length).toBe(4) // 10-09 `^J` 出表(agent.menu 退役)
     expect(FOCUS_SCOPES.terminal.passThrough).toBeUndefined()
     expect(zh[FOCUS_SCOPES.terminal.labelKey]).toBeTruthy()
     expect(en[FOCUS_SCOPES.terminal.labelKey]).toBeTruthy()

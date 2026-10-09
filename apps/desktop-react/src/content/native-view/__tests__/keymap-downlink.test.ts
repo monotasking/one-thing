@@ -169,6 +169,7 @@ describe('整表', () => {
    *
    * 33 + 7 = 40。这一行算术就是这张表的审计。
    * 09-24 顶架子退役,`cmd+alt+arrowup` 随之出表:40 − 1 = 39。
+   * 10-09 `agent.menu` 退役(顶栏 agent 切换器下场),`cmd+j` 随之出表:39 − 1 = 38。
    */
   const K2_BROWSER_CHORDS_MAC = [
     'cmd+,',
@@ -188,7 +189,6 @@ describe('整表', () => {
     'cmd+alt+shift+arrowright',
     'cmd+e',
     'cmd+f',
-    'cmd+j',
     'cmd+l',
     'cmd+n',
     'cmd+shift+[',
@@ -223,10 +223,10 @@ describe('整表', () => {
   const summonChordOn = (lane: KeymapPlatform) =>
     chordOfCombo(comboForPlatform(TERMINAL_SUMMON_COMBOS, platformOf(navigator.userAgent)), lane)
 
-  it('推下去的键集逐字就是这三十九条(mac 档)', () => {
+  it('推下去的键集逐字就是这三十八条(mac 档)', () => {
     const expected = [...K2_BROWSER_CHORDS_MAC, summonChordOn('mac')].sort()
     expect(boundChordsFor(['browser', ...NATIVE_VIEW_HOST_SCOPES], { overrides: {} }, 'mac')).toEqual(expected)
-    expect(expected).toHaveLength(39)
+    expect(expected).toHaveLength(38)
   })
 
   /**

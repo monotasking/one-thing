@@ -220,7 +220,8 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
      * readline 下是「交换前后两个字符」。判据一个字没改 —— 判词在
      * `content/terminal/key-courtesy.ts` 上。
      */
-    expect(focusScopeClaimsOf('terminal').map((c) => c.key)).toEqual(['e', 'j', 'w', 't', 'n'])
+    // 10-09 `j` 出去(`agent.menu` 退役)。
+    expect(focusScopeClaimsOf('terminal').map((c) => c.key)).toEqual(['e', 'w', 't', 'n'])
     for (const claim of focusScopeClaimsOf('terminal')) {
       expect(claim.ctrl).toBe(true)
       expect(claim.key).toMatch(/^[a-z]$/)

@@ -2686,13 +2686,14 @@ async function main() {
          * 起手那一句自己也断言(焦点真在两格外面),不让它再静默退化。
          */
         /*
-         * 停焦那一颗从「叶动作组那颗分屏钮」换成**顶栏尾格里的那颗**(W7-c 裁定 2
-         * 把分屏钮删了)。要的性质一个字没变:它在顶栏里、不在 pair 里、拆开之后
-         * 还在场 —— 尾格今天只剩 ⋯ 与 AgentChip 两件,取第一颗按得动的即可。
+         * 停焦那一颗从「叶动作组那颗分屏钮」换成顶栏尾格里的那颗(W7-c 裁定 2),
+         * 10-09 再换成**顶栏上那格不是两格并排的标签**:AgentChip 下场之后尾格常常
+         * 一颗钮都没有(⋯ 只在有够不着的标签时才画)。要的性质一个字没变:它在顶栏里、
+         * 不在 pair 里、拆开之后还在场 —— 会话那一格(不带 `data-tab-slots`)恰好如此。
          */
         await page.evaluate(() => {
-          const btn = document.querySelector('[data-testid="topbar-trailing"] button')
-          if (btn instanceof HTMLElement) btn.focus()
+          const tab = document.querySelector('[data-topbar-leaf] [role="tab"]:not([data-tab-slots])')
+          if (tab instanceof HTMLElement) tab.focus()
         })
         await delay(300)
         const parked = await page.evaluate(() => {

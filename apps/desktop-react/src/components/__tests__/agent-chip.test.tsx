@@ -466,7 +466,12 @@ describe('顶栏', () => {
   it('模型章已退役:顶栏上再也没有那枚写死的 claude-opus-5', () => {
     render(<TopBar />)
     expect(screen.queryByText('claude-opus-5')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Agent 切换器' })).toBeTruthy()
+  })
+
+  /* 10-09 用户「助手从 ui 上先去掉」:顶栏上不再挂 AgentChip(组件留着,样例里它的新家是输入框)。 */
+  it('顶栏上没有 Agent 切换器', () => {
+    render(<TopBar />)
+    expect(screen.queryByRole('button', { name: 'Agent 切换器' })).toBeNull()
   })
 })
 

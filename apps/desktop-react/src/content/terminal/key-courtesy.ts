@@ -44,15 +44,15 @@ import type { Combo, KeymapPlatform } from '../../keymap/types'
  * 派发器在 `routeKey` 里问不到人就不 `preventDefault`,xterm 照常收。给它们各写
  * 一行只会让设置页的「谁答」列长出一串永远不会撞的行。
  *
- * 出厂命令表里占着「主修饰键 + 单个字母」的,一共五条(`keymap/commands.ts`
+ * 出厂命令表里占着「主修饰键 + 单个字母」的,一共四条(`keymap/commands.ts`
  * 的 `DEFAULT_COMBOS`,K0 之后 `tab.close` 也在同一张表里):
  *
- *   ⌘E `toggle:sessions` · ⌘J `agent.menu` · ⌘W `tab.close` ·
- *   ⌘T `tab.new` · ⌘N `content.new`
+ *   ⌘E `toggle:sessions` · ⌘W `tab.close` · ⌘T `tab.new` · ⌘N `content.new`
  *
- * 而这五个字母在 readline / emacs 键位下全是每天都在按的:
- * `^E` 行尾、`^J` 换行、`^W` 删一个词、`^T` 交换前后两个字符、`^N` 下一条历史。
- * 于是这张表恰好就是那五行。用户把别的命令改绑到别的 Ctrl+字母上时会撞 ——
+ * 而这四个字母在 readline / emacs 键位下全是每天都在按的:
+ * `^E` 行尾、`^W` 删一个词、`^T` 交换前后两个字符、`^N` 下一条历史。
+ * 于是这张表恰好就是那四行。(从前还有 ⌘J `agent.menu` → `^J` 换行;10-09 那条命令
+ * 随顶栏 agent 切换器一起退役,`^J` 从此**本来就到得了 PTY**,不必再认领。)用户把别的命令改绑到别的 Ctrl+字母上时会撞 ——
  * 那条撞车由设置页的「谁答」列说出来(撞车不是错误,但不许静默)。
  *
  * ── K2 换了一格:`p` 出去、`t` 进来 ──────────────────────────────────────
@@ -81,11 +81,11 @@ import type { Combo, KeymapPlatform } from '../../keymap/types'
 
 /**
  * 被认领的那几个字母。**只有字母** —— 判词见文件头「三条例外」。
- * 次序 = 出厂全局表里那五条命令的声明序(K2 之后是 `toggle:sessions` /
- * `agent.menu` / `tab.close` / `tab.new` / `content.new`),好让设置页的
+ * 次序 = 出厂全局表里那四条命令的声明序(`toggle:sessions` /
+ * `tab.close` / `tab.new` / `content.new`),好让设置页的
  * 「谁答」列读起来与键位页同序。
  */
-export const TERMINAL_COURTESY_LETTERS: readonly string[] = ['e', 'j', 'w', 't', 'n']
+export const TERMINAL_COURTESY_LETTERS: readonly string[] = ['e', 'w', 't', 'n']
 
 /**
  * 这台机器上要认领的那几个组合。**mac 是空的**,判词整段在文件头。

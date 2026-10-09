@@ -72,7 +72,6 @@ describe('命令表', () => {
       'shelf.bottom.toggle',
       'workspace.palette',
       'toc.toggle',
-      'agent.menu',
       'workbench.toggleFull',
       'workbench.moveTabLeft',
       'workbench.moveTabRight',
@@ -110,7 +109,8 @@ describe('命令表', () => {
     expect(findCommand('workbench.toggleFull')?.defaultCombos).toEqual([
       { meta: true, shift: true, key: 'enter' },
     ])
-    expect(findCommand('agent.menu')?.defaultCombos).toEqual([{ meta: true, key: 'j' }])
+    // ⌘J 出厂空着(10-09 `agent.menu` 随顶栏 agent 切换器一起退役)。
+    expect(findCommand('agent.menu' as never)).toBeUndefined()
     /*
      * ── K2 的三条出厂键改(09-12 拍板记录 1/2/3)──────────────────────────
      * `session.new` 退役、⌘N 归响应者级的 `content.new`;工作区序号出厂解绑,

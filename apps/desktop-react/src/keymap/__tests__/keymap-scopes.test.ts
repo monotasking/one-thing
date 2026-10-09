@@ -111,7 +111,8 @@ describe('比对表:旧表每一条在新表里都有唯一的落点', () => {
      * `tab.new` 占了一个字母,而 `^T` 在 readline 下是交换前后两个字符)。
      * 判据一个字没改 —— 变的是被判的那张出厂表,判词在 `key-courtesy.ts` 上。
      */
-    expect(new Set(claims)).toEqual(new Set(['mod+e', 'mod+j', 'mod+n', 'mod+w', 'mod+t']))
+    // 10-09 `mod+j` 出去:`agent.menu` 随顶栏 agent 切换器退役,`^J` 本来就到得了 PTY。
+    expect(new Set(claims)).toEqual(new Set(['mod+e', 'mod+n', 'mod+w', 'mod+t']))
     expect(new Set(claims)).not.toContain('mod+p')
     // 它们不在命令表上(认领不是命令,不进设置页的改绑表)。
     for (const claim of FOCUS_SCOPES.terminal.claims ?? []) {
@@ -121,7 +122,7 @@ describe('比对表:旧表每一条在新表里都有唯一的落点', () => {
       // 撞得上的只会是**本来就占着那个字母**的那几条全局命令,不是一条新长出来的。
       expect(
         asCommand === undefined ||
-          ['toggle:sessions', 'agent.menu', 'tab.close', 'tab.new', 'content.new'].includes(
+          ['toggle:sessions', 'tab.close', 'tab.new', 'content.new'].includes(
             asCommand.id,
           ),
       ).toBe(true)
@@ -210,12 +211,11 @@ describe('共键与认领:合法,但不许静默', () => {
    * 09-12 裁定 3,于是终端认领的 `^P` 不再与任何一条命令共键),`tab.new` 进来
    * (⌘T);⌘N 那一行还在,只是命令换了名字(`session.new` → `content.new`)。
    */
-  it('出厂档下被认领的键:终端归 PTY 五条 + 待办编辑区认领的几条,一条都不静默', () => {
+  it('出厂档下被认领的键:终端归 PTY 四条 + 待办编辑区认领的几条,一条都不静默', () => {
     const state = { overrides: {} }
     const claimed = KEYMAP_COMMANDS.filter((c) => claimantsOf(state, c.id).length > 0).map((c) => c.id)
     expect(claimed).toEqual([
       'toggle:sessions', // ^E ↔ ⌘E 会话总览;待办编辑中 ⌘E = 行内码
-      'agent.menu', // ^J ↔ ⌘J agent 切换器
       'files.detail', // 待办编辑中 ⌘I = 斜体、⌘↵ = 勾选这一项(文件树与编辑区不会同时在活动路径上)
       'tab.close', // ^W ↔ ⌘W 关当前 tab(K0 起它也是一条命令,所以也说得出口)
       'tab.new', // ^T ↔ ⌘T 同类再开一格(K2 新长出来的那一格)
@@ -224,7 +224,6 @@ describe('共键与认领:合法,但不许静默', () => {
     const claimants = Object.fromEntries(claimed.map((id) => [id, claimantsOf(state, id)]))
     expect(claimants).toEqual({
       'toggle:sessions': ['terminal', 'todo'],
-      'agent.menu': ['terminal'],
       'files.detail': ['todo'],
       'tab.close': ['terminal'],
       'tab.new': ['terminal'],

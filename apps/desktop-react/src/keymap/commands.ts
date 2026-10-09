@@ -187,7 +187,8 @@ export const TERMINAL_SUMMON_COMBOS: PlatformCombos = {
  * 「大多数命令出厂不绑键」是有意的:键位是稀缺资源,预占等于替用户做主。
  *
  * ⌘E 给会话总览那块瓦(⌘P 在 08-29 那次拍板里归了检索面板),
- * ⌘J 给顶栏那枚 agent 切换器(08-30 拍板)。
+ * ~~⌘J 给顶栏那枚 agent 切换器(08-30 拍板)~~ —— 10-09 用户「助手从 ui 上先去掉」,
+ * 那枚切换器连同 `agent.menu` 这条命令一起下场,⌘J 出厂空着。
  * ⌘N 给新建会话 —— 这一条是**跨应用惯例**(新建文档 / 新建标签页),
  * 预占它不算替用户做主,不给它才是。
  * ⌘⇧W 给工作区命令面板、⌘1/2/3 给前三个工作区的直达(08-31 切换器 v1 拍板)。
@@ -253,7 +254,6 @@ const DEFAULT_COMBOS: Partial<Record<CommandId, readonly Combo[]>> = {
   'toggle:terminal': byPlatform(TERMINAL_SUMMON_COMBOS),
   [toggleCommandId(SESSIONS_ITEM_ID)]: [{ meta: true, key: 'e' }],
   'toc.toggle': [{ meta: true, shift: true, key: 'o' }],
-  'agent.menu': [{ meta: true, key: 'j' }],
 
   /*
    * 真全屏(W2 / 拍点 ④,09-04 用户已拍 `⌘⇧↩`)。**全表零冲突**:出厂表里带 shift
@@ -456,8 +456,6 @@ export const KEYMAP_COMMANDS: KeymapCommand[] = [
   ...WORKSPACE_SLOT_COMMANDS,
   // TOC 面板不是 StageItem,但它的开关同样是命令类快捷键(08-29 全称拍板:都可设置)
   appCommand('toc.toggle', 'toc.title'),
-  // 顶栏 agent 切换器:同样不是瓦,同样是「呼出一块面」的命令(08-30)。
-  appCommand('agent.menu', 'agent.menuLabel'),
   /*
    * 真全屏(W2)。它是**应用级**而不是跟随焦点的:按下去时焦点可能在任何地方
    * (侧栏、输入框、总览),而它要的目标是「焦点叶的活动 tab」—— 那是 store 答

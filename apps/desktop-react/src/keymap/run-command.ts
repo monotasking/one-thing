@@ -1,7 +1,6 @@
 import { useTocStore } from '../toc/store'
 import { useStageStore } from '../stage/store'
 import { summonStageItem } from '../stage/open-item'
-import { useAgentMenu } from '../components/agent-menu'
 import { useExposeStore } from '../expose/store'
 import { useWorkspacePalette } from '../workspace/components/palette-hub'
 import { useWorkspaceStore } from '../workspace/store'
@@ -33,7 +32,7 @@ import type { CommandId } from './types'
  * 原来那张表里已经有五条写着「取动作而不是订阅」(`session.new` / 工作区序号 /
  * `toc.toggle` / 全屏 / 换序),另外四条(`shelf.*` / `toc.toggle` 的开关本体 /
  * `agent.menu` / `workspace.palette`)是订阅来的 —— 而它们订阅的**全都是普通
- * zustand store 上的 action**(`useStageStore` / `useTocStore` / `useAgentMenu` /
+ * zustand store 上的 action**(`useStageStore` / `useTocStore` /
  * `useWorkspacePalette`,后两只各是一个布尔的家)。`getState()` 一样拿得到,而且
  * 拿到的引用是稳的。所以**这一批一条都没有留在 hook 里**:
  *
@@ -125,11 +124,6 @@ export function runShellCommand(id: string): boolean {
      * 当前会话由投影当场读,不缓存一份 —— 缓存了就会在换会话之后开错那一条的目录。
      */
     useTocStore.getState().togglePanel(useExposeStore.getState().currentSessionId)
-    return true
-  }
-  // 只开菜单,不替用户选人 —— 理由写在 keymap/types.ts 的命令族那一段。
-  if (id === 'agent.menu') {
-    useAgentMenu.getState().toggle()
     return true
   }
   // 同上:只开面板,切到哪个工作区是面板里那一下 ↵。

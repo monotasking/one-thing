@@ -76,9 +76,9 @@ describe('出厂表自己过冲突规则', () => {
 
 describe('冲突规则:一条,两种红', () => {
   it('**`app: true` 的至多一条** —— 两条应用级命令共键必红', () => {
-    expect(comboConflictBetween('toc.toggle', 'agent.menu')).toEqual({
+    expect(comboConflictBetween('toc.toggle', 'workspace.palette')).toEqual({
       rule: 'app',
-      with: 'agent.menu',
+      with: 'workspace.palette',
     })
   })
 

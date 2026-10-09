@@ -91,14 +91,12 @@ describe('快捷键派发', () => {
     expect(findCommand('session.new' as never)).toBeUndefined()
   })
 
-  it('⌘J 开顶栏 agent 切换器的菜单,再按一下关 —— 只开菜单,不替人换人', () => {
+  /* ⌘J 那一条(开顶栏 agent 切换器的菜单)10-09 随切换器一起退役:⌘J 出厂空着。 */
+  it('⌘J 出厂不绑任何命令(agent.menu 已退役)', () => {
     render(<AppShell />)
     act(() => void fireEvent.keyDown(document.body, { key: 'j', metaKey: true }))
-    expect(useAgentMenu.getState().open).toBe(true)
-    expect(screen.getByRole('menu')).toBeTruthy()
-
-    act(() => void fireEvent.keyDown(document.body, { key: 'j', metaKey: true }))
     expect(useAgentMenu.getState().open).toBe(false)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('改绑之后老组合失效、新组合生效(派发器一行没改)', () => {

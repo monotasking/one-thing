@@ -1,4 +1,3 @@
-import { AgentChip } from './AgentChip'
 import { TopBarLeafActions, TopBarLeafTabs } from '../workbench/TopBarTabs'
 import s from './TopBar.module.css'
 
@@ -71,7 +70,8 @@ export function TopBar() {
         {/* 焦点叶的动作组(分屏 ▸ / 隐藏的标签 ⋯ / 型工具条)。设计 §2.2:
           * 「右端是焦点叶的动作组」——分屏出来的叶自己不画檐,也不画动作。 */}
         <TopBarLeafActions />
-        <AgentChip />
+        {/* AgentChip 10-09 下场(用户「助手从 ui 上先去掉」);组件文件留着,样例里它的
+          * 新家是输入框(与模型并成一颗胶囊),那一期再接回来。 */}
       </div>
     </header>
   )

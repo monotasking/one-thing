@@ -193,7 +193,7 @@ describe('设置页快捷键区:导入的报告', () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
     const text = JSON.stringify({
       name: '半份',
-      bindings: { 'toc.toggle': 'cmd+alt+y', 'no.such.command': 'cmd+z', 'agent.menu': 'hyper+q' },
+      bindings: { 'toc.toggle': 'cmd+alt+y', 'no.such.command': 'cmd+z', 'workspace.palette': 'hyper+q' },
     })
     const file = new File([text], 'half.json', { type: 'application/json' })
     /* 这一档 jsdom 的 `File` 没有 `text()`(真机上 Electron 与浏览器都有),补一格。 */

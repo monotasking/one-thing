@@ -88,9 +88,9 @@ export interface Combo {
  *    (与 agent.menu 那条纪律同源);收起来的架子按同一个键就回来了。
  *    从前这里只有 `shelf.right.toggle` 一条,而且出厂没绑键。
  *  - `toc.toggle` —— 目录面板收 / 展;
- *  - `agent.menu` —— 顶栏 agent 切换器的菜单开 / 关。**只是开菜单**,
- *    不做「按一下换下一个人」的轮换 —— 换人是有后果的写操作(改这条会话
- *    从下一条消息起归谁),不该被一个盲按的快捷键直接触发。轮换语义留账。
+ *  - ~~`agent.menu`~~ —— **10-09 退役**(用户「助手从 ui 上先去掉」):顶栏那枚 agent 切换器
+ *    下场,开它菜单的这条命令一起删;那条「只开菜单、不轮换」的纪律照旧是换人类命令的法,
+ *    哪天切换器回来(样例里它在输入框,与模型并成一颗胶囊)再加回这一行。
  *  - ~~`session.new`~~ —— **K2 退役**(09-12 用户裁定 1:「我正在看浏览器,
  *    点了 ⌘N,后面新建了一条会话,怎么个事」)。「新建」不是一件全局的事,
  *    它要一个**由焦点决定的目标** —— 换成下面那条 `content.new`(`app: false`)。
@@ -107,7 +107,6 @@ export type CommandId =
   | `toggle:${string}`
   | `shelf.${ShelfSide}.toggle`
   | 'toc.toggle'
-  | 'agent.menu'
   | 'workspace.palette'
   | `workspace.slot:${number}`
   /* 真全屏(W2)。它不呼出任何一块面,它**对焦点叶的活动 tab 做一件事** ——
