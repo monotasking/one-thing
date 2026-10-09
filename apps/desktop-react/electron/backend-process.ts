@@ -96,7 +96,10 @@ export type BackendStartResult =
   | { ok: false; error: string; tail: readonly string[] }
 
 export interface BackendProcessOptions {
-  /** 跑后端的那只二进制。生产里是 Electron 自己(`process.execPath`,配 `ELECTRON_RUN_AS_NODE=1`)。 */
+  /**
+   * 跑后端的那只二进制,配 `ELECTRON_RUN_AS_NODE=1`。生产里是 Electron 的 Helper(macOS 上它不进 Dock;别的平台就是
+   * `process.execPath`),由 `@shared/process/electron-node-helper` 换算。
+   */
   readonly execPath: string
   /** `backend.cjs` 的真路径(打包态在 `app.asar.unpacked` 下)。 */
   readonly entry: string

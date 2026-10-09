@@ -36,7 +36,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   **动态的**:谁在服务这个 store,谁写 `<store>/run/http.json`;浏览器壳的 dev `/api` 代理
   (`apps/desktop-react/vite/dev-api-proxy.ts`,做成插件是因为 vite 自带代理在创建时就钉死目标)**每个请求重读**这份
   文件并注入 Bearer token,读不到才回落 `ONETHING_API_URL` || `http://127.0.0.1:8787`。`bun run dev` 带桌面泳道时
-  **不起第二个 server 进程** —— 桌面拉起的后端子进程(Electron 二进制 + `ELECTRON_RUN_AS_NODE=1` 跑 `dist-electron/backend.cjs`,
+  **不起第二个 server 进程** —— 桌面拉起的后端子进程(Electron 二进制 + `ELECTRON_RUN_AS_NODE=1` 跑 `dist-electron/backend.cjs`;macOS 上用的是 Electron 自带的 Helper,它的 Info.plist 是 `LSUIElement`,后端不进 Dock,`@shared/process/electron-node-helper`,D352;
   `apps/desktop-react/electron/backend-process.ts`)就是这个 store 的后端。改了 `packages/backend` 要重跑 `electron:build`
   (或整条泳道)再在设置 → 通用里点「重启后端」。
 

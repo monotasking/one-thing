@@ -26,6 +26,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { readCoreDiscovery, type CoreDiscovery } from '@onething/backend-client/node'
+import { electronNodeHelperPath } from '@shared/process/electron-node-helper'
 
 export type CliBackendMode = 'attach' | 'spawn'
 
@@ -101,9 +102,11 @@ export function findBackendArtifact(env: NodeJS.ProcessEnv = process.env): Backe
       : []
   for (const appPath of appCandidates) {
     const resourcesPath = path.join(appPath, 'Contents', 'Resources')
-    const execPath = path.join(appPath, 'Contents', 'MacOS', 'onething')
+    // 用 Helper 跑:后端才不在 Dock 上多一枚图标(Helper 的 Info.plist 是 LSUIElement)。判「在不在」仍以主程序为准。
+    const appExecPath = path.join(appPath, 'Contents', 'MacOS', 'onething')
+    const execPath = electronNodeHelperPath(appExecPath, process.platform, existsSync)
     const entry = path.join(resourcesPath, 'app.asar.unpacked', 'apps', 'desktop-react', 'dist-electron', 'backend.cjs')
-    if (existsSync(execPath) && existsSync(entry)) return { kind: 'app', appPath, execPath, entry, resourcesPath }
+    if (existsSync(appExecPath) && existsSync(entry)) return { kind: 'app', appPath, execPath, entry, resourcesPath }
   }
   for (const entry of bundledServerCandidates()) {
     if (existsSync(entry)) return { kind: 'node', execPath: process.execPath, entry }

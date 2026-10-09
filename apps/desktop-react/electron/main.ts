@@ -44,6 +44,7 @@ import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { getLogger } from '@onething/backend/logging'
 import { configureLogging } from '@onething/backend/logging/logging-configure'
+import { electronNodeHelperPath } from '@shared/process/electron-node-helper'
 import { spacesRouter } from '@shared/ipc/spaces'
 import { terminalRouter } from '@shared/ipc/terminal'
 import {
@@ -154,7 +155,8 @@ function hostStateOf(snapshot: BackendProcessSnapshot): BackendHostState {
  * `ONETHING_RESOURCES_PATH` 只在打包态递(dev 下递了反而让后端去错的地方找内建 skills)。
  */
 const backendProcess: BackendProcess = new BackendProcess({
-  execPath: process.execPath,
+  // macOS 上用 Helper 跑,后端才不进 Dock(Helper 的 Info.plist 是 LSUIElement,见 electron-node-helper.ts)。
+  execPath: electronNodeHelperPath(process.execPath, process.platform, existsSync),
   entry: backendEntryPath(),
   storeRoot,
   env: process.env,
