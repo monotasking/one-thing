@@ -1526,7 +1526,12 @@ async function main() {
              * 09-10 之前这道门写的是「恰好五项」—— 那是 C2 落地时没跟的一条,
              * 不是产品多长了一项。
              */
+            /*
+             * **10-09 多一项「重命名」**:右键的这一格是顶栏的身份格(会话),而会话自述改得动
+             * (`ContentKind.rename`)—— 它与那一格上的 ⋯ 是同一个动作,这一行是它的键盘入口。
+             */
             const WANTED = [
+              /^(重命名|Rename)$/,
               /与右边的标签二合一|Join with the tab on the right/,
               /与左边的标签二合一|Join with the tab on the left/,
               /撕成浮窗|Tear off/,

@@ -4,7 +4,7 @@ import { t, useT } from '../i18n'
 import { previewIndexOf } from './tree'
 import { useLiveTitleStore } from '../stage/live-title'
 import { useHomeDir } from '../data/home-dir'
-import { contentKindOf, mayCloseContent, refId } from './kinds'
+import { contentKindOf, mayCloseContent, refId, renamerOf } from './kinds'
 import { tabSpecOf } from './LeafStrip'
 import { canDetachTab, useWorkbenchStore } from './store'
 import type { TabSpec } from '../ui/Tabs'
@@ -95,6 +95,11 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
           // 用主题色)。判据问的是种类的自述,不是种类名 —— W5 会话多开之后
           // 这一行一个字都不用改。
           home: Boolean(contentKindOf(ref.kind)?.resident),
+          /*
+           * 那颗 ⋯(10-09:「给他一个 ⋯ 可以重命名即可」)只长在**身份格**上,而且这一种
+           * 自述此刻改得动(`ContentKind.rename`)。判据问的是种类表,不是种类名。
+           */
+          more: Boolean(contentKindOf(ref.kind)?.resident) && renamerOf(ref) !== null,
           /*
            * 判据是**这片叶上的那个下标**,不是这一格装着谁(C2)—— 同一条会话
            * 可以在一片叶里是预览格、在另一片叶里是普通标签,所以它问不到种类表上。

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   Columns2,
   Ellipsis,
+  Pencil,
   PictureInPicture2,
   Pin,
   PinOff,
@@ -17,7 +18,8 @@ import { dropRef, pairIntoIndex, unpairTab } from './drop-commit'
 import { useLeafMenuAt, useLeafMenuStore } from './leaf-menu'
 import { useLeafOverflow } from './leaf-overflow'
 import { canDetachTabAt, useCloseLeafTab } from './leaf-tabs'
-import { contentKindOf, isCompanionRef, partsOfContent, refId } from './kinds'
+import { contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf } from './kinds'
+import { useTabRename } from './tab-rename'
 import { isPinnedAt, previewIndexOf } from './tree'
 import {
   SESSION_OPEN_MODE_LABELS,
@@ -335,6 +337,27 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
          * 架子叶与浮窗叶多一节「分屏 ▸」,再多宿主自己那几项。
          */
         <Menu x={menuAt.x} y={menuAt.y} onClose={closeMenu} label={t('workbench.tabActions')}>
+          {/*
+            **重命名**(10-09)。只在身份格上、而且这一种自述改得动时出现 —— 与那一格的 ⋯
+            同一个判据、同一个动作(`useTabRename.start`),这一行是它的**键盘入口**
+            (Shift+F10 / 菜单键开的就是这张表)。开框晚一帧,理由在 `tab-rename.ts`。
+          */}
+          {target && contentKindOf(target.kind)?.resident && renamerOf(target) && (
+            <>
+              <MenuItem
+                onClick={() => {
+                  closeMenu()
+                  useTabRename.getState().start(leaf.id, refId(target))
+                }}
+              >
+                <span className={s.menuLine}>
+                  <Pencil className={s.menuIcon} strokeWidth={1.75} aria-hidden="true" />
+                  <span className={s.menuMain}>{t('workbench.rename')}</span>
+                </span>
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           {/*
             **二合一 / 拆开**(W6-a,设计 §7)。三项作用在**这张表的目标格**上
             (U3:被右键的那一格,指不着才是活动格 —— 判词在上面 `at` 那一格),

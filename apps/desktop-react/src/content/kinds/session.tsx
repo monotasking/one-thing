@@ -333,6 +333,18 @@ registerContentKind(
      *
      * 建不成(后端拒 / 一次创建已经在飞)答 `null`,叶那一头什么都不做。
      */
+    /*
+     * **会话可以改名**(10-09:顶栏会话那一格的 ⋯ / 右键「重命名」)。写路与侧栏那只改名框
+     * 同一条(`expose/store.commitRename` → `sessions-source.rename`);新会话占位那一格
+     * 还没有落账,没有名字可改。
+     */
+    rename: {
+      can: (ref) => Boolean(sessionIdOfRef(ref)),
+      commit: (ref, name) => {
+        const id = sessionIdOfRef(ref)
+        return id ? useExposeStore.getState().commitRename(id, name) : undefined
+      },
+    },
     spawn: async () => {
       const id = await useExposeStore.getState().newSessionDetached()
       return id ? { kind: SESSION_KIND, key: id } : null

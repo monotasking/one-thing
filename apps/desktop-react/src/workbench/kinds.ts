@@ -151,6 +151,14 @@ export type ResidencyLevel = 'app' | 'space'
 /**
  * 一种内容的**自述**。每一种在自己的模块里 register 一次,核心层只读表。
  */
+/** 一种内容的改名能力(`ContentKind.rename`)。 */
+export interface ContentRename {
+  /** 这一格此刻改得动吗(缺席 = 改得动)。 */
+  can?(ref: ContentRef): boolean
+  /** 交新名字(已去掉首尾空白、非空、与旧名不同)。写失败由这一种自己的写路说话。 */
+  commit(ref: ContentRef, name: string): unknown
+}
+
 export interface ContentKind {
   id: string
   /**
@@ -363,6 +371,15 @@ export interface ContentKind {
    */
   tabWide?: boolean
   /**
+   * **这一种的一格可以改名**(2026-10-09,用户「顶栏的 title 不要背景色、不要下拉,给他一个
+   * ⋯ 可以重命名即可」;正本 `docs/session-strip-2026-10.md`)。
+   *
+   * 能力自述,标签条读表:`can` 答「这一格此刻改得动吗」(新会话占位那一格还没有名字可改),
+   * `commit` 把新名字交给这一种自己的写路。缺席 = 不能改名。标签条(`LeafStrip`)只认这一格,
+   * 一个种类名都不认识 —— 它在身份格上画 ⋯、在右键表里加「重命名」、原地开一只输入框。
+   */
+  rename?: ContentRename
+  /**
    * **这一种内容自带一条头**(待办 B 形 U1,2026-09-17;正本 `docs/todo-app-b-2026-09.md` §3)。
    *
    * 起因是用户看真机上的待办浮窗:「要想一个 app,而不是一堆 tab 的组装,这一个窗口太像
@@ -475,6 +492,13 @@ export async function mayCloseContent(ref: ContentRef): Promise<boolean> {
  * 这一格由哪几格组成。**不是复合的答 `null`**(「它是一格原子内容」)——
  * 与「是复合但恰好零格」在调用方那里从来不是一件事。
  */
+/** 这一格的改名能力(种类自述 + 此刻改得动)。没有 = null。 */
+export function renamerOf(ref: ContentRef): ContentRename | null {
+  const rename = contentKindOf(ref.kind)?.rename
+  if (!rename) return null
+  return rename.can && !rename.can(ref) ? null : rename
+}
+
 export function partsOfContent(ref: ContentRef): readonly ContentRef[] | null {
   const parts = REGISTRY.get(ref.kind)?.composite?.parts(ref)
   return parts ?? null

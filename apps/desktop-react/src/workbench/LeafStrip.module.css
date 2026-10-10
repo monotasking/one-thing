@@ -12,6 +12,8 @@
  * `ui/Tabs` 的条上,是因为条只占檐的左边一截,线要贯穿整条檐(动作组底下也要有)。
  * 顶栏那一档(`TopBarTabs.module.css`)把它摘掉:顶栏自己那条底线已经画过了。 */
 .chrome {
+  /* 原地改名框盖在一格标签上(`.rename`),参考系是这条檐。 */
+  position: relative;
   flex: none;
   display: flex;
   align-items: stretch;
@@ -69,4 +71,21 @@
  * 「能不能拖」的第一句话,不因为「切不了」就收回。 */
 .chrome[data-single] [role='tab'] {
   box-shadow: none;
+}
+
+/*
+ * **原地改名框**(10-09):盖在那一格标签的矩形上(左 / 上 / 宽 / 高由组件量好写在行内)。
+ * 它在顶栏 / 左架子檐那条拖拽带里,所以自己声明 no-drag —— 不然点进框里是在拖窗。
+ */
+.rename {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+
+.rename > * {
+  flex: 1;
+  min-width: 0;
 }

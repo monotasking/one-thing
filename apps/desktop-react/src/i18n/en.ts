@@ -1279,6 +1279,9 @@ export const en: Record<MessageKey, string> = {
   /* The tab action menu's accessible name (W6-c). The button that opens it still says
    * "Split"; the menu itself is named for what it is, not for its first entry. */
   'workbench.tabActions': 'Tab actions',
+  'workbench.tabMore': 'More',
+  'workbench.rename': 'Rename',
+  'workbench.renameLabel': 'New name',
   'workbench.split': 'Split',
   'workbench.splitRight': 'To the right',
   'workbench.splitLeft': 'To the left',

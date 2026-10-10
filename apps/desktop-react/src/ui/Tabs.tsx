@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { ChevronDown, resolveIcon, X } from '../components/icons'
+import { Ellipsis, resolveIcon, X } from '../components/icons'
 import { FrameCoalescer } from './frame-coalescer'
 import { StatusDot } from './StatusDot'
 import { Tooltip } from './Tooltip'
@@ -72,8 +72,8 @@ export interface TabSpec {
    * 正交(一条 tab 可以同时是家、是活动的、是被悬停的)。
    *
    * `soft` 档(2026-10-09,正本 `docs/session-strip-2026-10.md`)里家就是**这条标签条的
-   * 身份**:不画图标、字重提一档;宿主给了 `onTabMenu` 时右侧多一颗常显的 ▾,
-   * 点它 = 开这一格的菜单(与右键 / Shift+F10 同一口)。
+   * 身份**:不画图标、字重提一档、**没有底色**(选中 / 悬停都不画 —— 用户「顶栏的 title
+   * 不要有这个背景色」;它是名字,不是一格可选的标签)。
    *
    * 它与 `dirty` / `closable` 同族:**数据表驱动的一格事实**。判据由宿主
    * 从内容种类的自述里取(`ContentKind.resident`),`ui/Tabs` 不认识任何一种内容。
@@ -115,6 +115,12 @@ export interface TabSpec {
    * 照旧认不得任何一种内容。
    */
   preview?: string
+  /**
+   * **这一格右侧有一颗常显的 ⋯**(2026-10-09:「给他一个 ⋯ 可以重命名即可」)。宿主给了
+   * `onTabMore` 才画;点它 = `onTabMore(id, 点)`,开什么由宿主定。与 `tip` / `preview`
+   * 同族:数据表驱动的一格事实,`ui/Tabs` 不认识「改名」这回事。
+   */
+  more?: boolean
 }
 
 /**
@@ -278,6 +284,8 @@ interface TabsProps {
    * 是同一条判例的两半:那边让开,这边接住。
    */
   onTabMenu?: (id: string, at: { x: number; y: number }) => void
+  /** 那颗 ⋯ 被点了(见 `TabSpec.more`)。点 = 这颗 ⋯ 的左下角。 */
+  onTabMore?: (id: string, at: { x: number; y: number }) => void
   /**
    * **条上此刻有几格没露全**(W7-t / B1)。给了就在名单**真的变了**的时候叫一次
    * (滚动 / 改尺寸 / 换了几格都会重量);不接就是不接 —— 不给这个 prop 时这只
@@ -297,6 +305,7 @@ export function Tabs({
   onClose,
   onTabPointerDown,
   onTabMenu,
+  onTabMore,
   onOverflow,
   look = 'line',
   density = 'regular',
@@ -529,24 +538,23 @@ export function Tabs({
               {tab.preview && <span className="visually-hidden">{tab.preview}</span>}
             </span>
             {/*
-              **身份格的 ▾**(`soft` 档的家,见 `TabSpec.home`)。与下面那颗 ✕ 同一条
-              无障碍出口:它是**鼠标的顺手路**,`aria-hidden` 且不是控件 —— 键盘那一路
-              是这一格自己的 `Shift+F10` / 菜单键(上面 onKeyDown 里那一支),读屏软件
-              念到的是 tab 本身。点在哪 = 菜单开在这颗 ▾ 的左下角。
+              **这一格的 ⋯**(见 `TabSpec.more`)。与下面那颗 ✕ 同一条无障碍出口:它是**鼠标的
+              顺手路**,`aria-hidden` 且不是控件 —— 键盘那一路是这一格自己的 `Shift+F10` /
+              菜单键(宿主把同一件事放进那张右键表),读屏软件念到的是 tab 本身。
             */}
-            {tab.home && onTabMenu && look === 'soft' && (
+            {tab.more && onTabMore && (
               <span
                 className={s.menu}
                 aria-hidden="true"
-                data-tab-menu=""
+                data-tab-more=""
                 onClick={(e) => {
                   e.stopPropagation()
                   const box = e.currentTarget.getBoundingClientRect()
-                  onTabMenu(tab.id, { x: Math.round(box.left), y: Math.round(box.bottom) })
+                  onTabMore(tab.id, { x: Math.round(box.left), y: Math.round(box.bottom) })
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
               >
-                <ChevronDown className={s.menuIcon} strokeWidth={2} aria-hidden="true" />
+                <Ellipsis className={s.menuIcon} strokeWidth={2} aria-hidden="true" />
               </span>
             )}
             {closable && (

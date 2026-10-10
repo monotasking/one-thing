@@ -220,9 +220,19 @@
 /*
  * **这一组的家 = 这条标签条的身份**(拍板第 6 条:「第一格就是会话本身」)。
  * `soft` 档里它不画图标(名字就是身份,再配一枚图标是同一件事说两遍),字重提
- * 一档;右侧那颗 ▾(`.menu`)是它的菜单入口。`line` 档里 `home` 照旧只给图标
- * 染主题色(上面那条 `.tabHome .icon`),两档各说各的。
+ * 一档,**选中 / 悬停都不画底**(10-09:「顶栏的 title 不要有这个背景色」—— 它是名字,
+ * 不是一格可选的标签;选中与否由字色说)。`line` 档里 `home` 照旧只给图标染主题色。
  */
+.bar[data-look='soft'] .tabHome,
+.bar[data-look='soft'] .tabHome:hover,
+.bar[data-look='soft'] .tabOn.tabHome {
+  background: none;
+}
+
+.bar[data-look='soft'] .tabHome:hover {
+  color: var(--text-1);
+}
+
 .bar[data-look='soft'] .tabHome .icon {
   display: none;
 }
@@ -271,7 +281,7 @@
   opacity: 1;
 }
 
-/* ▾:与 ✕ 同一个热区、同一套悬停,但**常显** —— 它是这一格的入口,不是顺手路。 */
+/* ⋯(`TabSpec.more`):与 ✕ 同一个热区、同一套悬停,但**常显** —— 它是这一格的入口。 */
 .menu {
   flex: none;
   cursor: pointer;
