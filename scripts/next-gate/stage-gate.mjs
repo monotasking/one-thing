@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// stage:gate —— 阶段只在对应的原语文件里发(v3 §2.5 ②、§3.3「由哪个原语发」;交接 §5 第 8 条)。
+// stage:gate —— 阶段只在对应的原语文件里发(v3 §2.5 ②、§3.3「由哪个原语发」;交接 §5 第 9 条;`environment` 相位按交接 U15 由会话环境的重算发)。
 //
 // 判据(核心非测试文件;扩展目录另判执行体那一条):
 //   ① `stages.transform('<阶段>'…)` / `stages.observe('<阶段>'…)` 只许出现在下表那只文件里,别处一处就红;
@@ -16,6 +16,7 @@ import {
 
 /** 阶段 → 发它的原语文件(相对包根)。改这张表 = 改 v3 §3.3,两边一起改。 */
 export const STAGE_HOME = {
+  environment: 'session/session-environment.ts',
   plan: 'session/session-run.ts',
   settle: 'session/session-run.ts',
   view: 'session/session-model-view.ts',

@@ -23,8 +23,8 @@ export const CLI_NEXT = 'apps/cli-next'
 export const EXTENSIONS_DIR = 'extensions'
 /** 包根下不是功能的目录。其余每个目录都是一个核心功能(`session` / `toolkit` / `extension` ……)。 */
 export const NON_FEATURE_DIRS = new Set(['__tests__', 'http-server', 'node_modules', EXTENSIONS_DIR])
-/** 集合目录:每个子目录是同一类东西里的一个条目(一家服务商),条目里的文件以条目名打头。相对包根。 */
-export const ITEM_COLLECTION_DIRS = new Set(['provider/vendors'])
+/** 集合目录:每个子目录是同一类东西里的一个条目,条目里的文件以条目名打头。相对包根。新后端里服务商是扩展(`extensions/<id>/`),核心今天没有集合目录。 */
+export const ITEM_COLLECTION_DIRS = new Set()
 /** 进程入口的形状:被构建配方当作独立进程起的文件,不许被任何文件 import。 */
 export const PROCESS_ENTRY_PATTERN = /-standalone-main\.ts$/
 /** 执行体文件的形状(v3 §3.6b):函数体里零阶段调用。`session/session-local-loop.ts` 是核心自带的那只。 */

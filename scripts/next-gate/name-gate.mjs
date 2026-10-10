@@ -57,7 +57,7 @@ function selfTest() {
     [`${BACKEND_NEXT}/http-server/http-server.ts`]: '',
     [`${BACKEND_NEXT}/extensions/builtin-extensions.ts`]: '',
     [`${BACKEND_NEXT}/extensions/title/title-extension.ts`]: '',
-    [`${BACKEND_NEXT}/provider/vendors/deepseek/deepseek-provider.ts`]: '',
+    [`${BACKEND_NEXT}/extensions/deepseek/deepseek-provider.ts`]: '',
     [`${CONTRACT}/title.ts`]: '',
     [`${CONTRACT}/contract-define.ts`]: '',
   }
