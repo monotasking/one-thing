@@ -103,6 +103,37 @@ jobs:
   # 结构门禁(docs/design/structural-debt-plan-2026-08.md §2 P0.5):五道棘轮只在有人手动跑时
   # 才说话,transport 门红了两天无人理。进 CI 后任一红则 PR 红。
   # sessions:verify:gate 依赖本机 store,不在这里跑。
+  # 新后端(重写线,packages/backend-next + packages/contract;交接 docs/design/rewrite-handoff-2026-10.md):
+  # 七道结构门先自检再真判、typecheck、包内单测、陌生扩展演练。与旧后端的门互不相干(两边零 import)。
+  gates-next:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: typecheck:next
+        run: bun run typecheck:next
+
+      - name: next:gate
+        run: bun run next:gate
+
+      - name: test:next
+        run: bun run test:next
+
+      - name: next:drill
+        run: bun run next:drill
+
   gates:
     runs-on: ubuntu-latest
 
