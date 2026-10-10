@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "//": "新后端一线(packages/backend-next、packages/contract、apps/cli-next)的类型检查:bun run typecheck:next。与旧后端的 tsconfig.node.json 互不包含 —— 两边零 import(old-import:gate)。",
+  "include": [
+    "packages/backend-next/**/*",
+    "packages/contract/**/*",
+    "apps/cli-next/**/*"
+  ],
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"]
+  }
+}

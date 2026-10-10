@@ -1,0 +1,12 @@
+{
+  "name": "@onething/contract",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "新后端与它的客户端之间的契约(重写线,2026-10):一只扩展 / 一个核心域一份 defineContract(commands / queries / events / errors)、线上统一形状(Card / Detail / Ref / Inline / Page)、扩展清单类型、两边都要算得一样的纯逻辑(会话投影归约器)。只引自己,不引 node、不引任何包(old-import:gate)。",
+  "//exports": "家族式通配:`./<文件>` 落到 `./<文件>.ts`,一只扩展一份契约 `<id>.ts`,加契约不用改这里(与 @onething/backend-client 同一做法)。",
+  "exports": {
+    "./*": "./*.ts"
+  },
+  "dependencies": {}
+}

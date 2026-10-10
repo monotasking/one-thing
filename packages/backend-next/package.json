@@ -1,0 +1,11 @@
+{
+  "name": "@onething/backend-next",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "新后端(重写线,2026-10):小核心 + 扩展。设计正本 docs/design/architecture-v3-2026-10.md,交接 docs/design/rewrite-handoff-2026-10.md,排期 docs/design/rewrite-schedule-2026-10.md。S4 删掉旧 packages/backend 之后改回 @onething/backend。",
+  "//layout": "包根只放装配配方(backend.ts、backend-standalone-main.ts);其余每个目录是一个核心功能,入口 <功能>/<功能>.ts;extensions/<id>/ 是内置扩展,入口 <id>-extension.ts,名册 extensions/builtin-extensions.ts。核心零功能名(core:gate)、阶段只在原语文件里发(stage:gate)、只经入口(entry:gate)、扩展只经 api(extension:gate)、零 import 旧世界(old-import:gate)、零模块级 let(assembly:gate)—— bun run next:gate。",
+  "//exports": "只认精确键,一把键 = 一个功能入口 <功能>/<功能>.ts;扩展没有 exports 键(核心不认识它们,别的扩展经 api.extensions.use)。S0-1 起逐个加。",
+  "exports": {},
+  "dependencies": {}
+}

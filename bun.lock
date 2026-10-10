@@ -66,6 +66,14 @@
       "name": "@onething/backend-client",
       "version": "0.0.0",
     },
+    "packages/backend-next": {
+      "name": "@onething/backend-next",
+      "version": "0.0.0",
+    },
+    "packages/contract": {
+      "name": "@onething/contract",
+      "version": "0.0.0",
+    },
   },
   "trustedDependencies": [
     "electron",
@@ -262,6 +270,10 @@
     "@onething/backend": ["@onething/backend@workspace:packages/backend"],
 
     "@onething/backend-client": ["@onething/backend-client@workspace:packages/backend-client"],
+
+    "@onething/backend-next": ["@onething/backend-next@workspace:packages/backend-next"],
+
+    "@onething/contract": ["@onething/contract@workspace:packages/contract"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "", {}, ""],
 
