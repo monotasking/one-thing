@@ -79,6 +79,7 @@
 		"next:gate": "node scripts/next-gate/run-all.mjs",
 		"next:check": "node scripts/next-gate/run-all.mjs --list",
 		"next:drill": "node scripts/next-gate/extension-drill.mjs",
+		"next:ledger-smoke": "bun scripts/next-gate/ledger-smoke.ts",
 		"test:next": "vitest run packages/backend-next packages/contract",
 		"cohesion:check": "node scripts/file-cohesion-gate.mjs --list",
 		"cohesion:gate": "node scripts/file-cohesion-gate.mjs",

@@ -47,6 +47,8 @@
 
 ### S0-1 存储布局表 + 账本 + 折账(3 天)
 
+> **状态(10-10):已做,四笔提交。** 落地与排期的出入:① 折出来的助手消息 id = `runId`,`run/end` 是一轮唯一的收场记录(没有 `run/aborted`,中止是 `outcome`);② `request` 次数按 recipe / response / error 三种记录的 `requestIndex` 取最大;③ 会话账本新建时把 `ledger/opened` 也交给索引回调,否则增量索引与重扫的 `ledgerVersion` 对不上(测试抓到的);④ 金样按场景分五份(基本一轮 / 工具与权限 / 压缩分支元数据 / 拒发中止出错 / ext 与未知),另有一条测试断言每种核心记录类型至少出现在一份里;⑤ 冒烟脚本是 `bun scripts/next-gate/ledger-smoke.ts`(bun 直接跑 TS),实测两万条记录 3.0MB,读加折 255ms;⑥ 契约包的测试文件不受「只引自己」约束,zod 预先列为唯一允许的依赖。`Storage.sweepTemp`、GC、占用统计没写(没有消费者)。
+
 - `storage/storage.ts`(入口;`Storage` 类按 store 根构造,一步步传下去,没有全局 getter;根 = `--store` 或 `ONETHING_NEXT_STORE_PATH` 只在进程入口读一次,缺省 `~/.onething-next`)、`storage-layout.ts`(布局表,每行 `{ path, owner, kind, version, retention }`,五类 truth / derived / blob / temp / log 加 run)、`storage-atomic-write.ts`(临时名 → fsync → rename,建文件时 fsync 父目录)、`storage-ledger.ts`(**通用 `Ledger<R>`**:只追加、读时截掉不完整尾行并记日志、`seq`、追加前核对文件长度抓外来写者、`append(record, { durable })` 决定要不要 fsync、第一条记录 `ledger/opened { version }`;会话 / 收件 / Job 三本账共用它)、`storage-blob-store.ts`(内容寻址,`Ref { hash, bytes, mime }`,先写 blob 再写引用)。
 - `packages/contract/session-records.ts`(会话账本记录类型的联合:`ledger/opened`、`session/created | renamed | archived | deleted | workdir-changed | model-changed | compacted`、`branch/created`、`message/user | deleted`、`run/start | rejected | end | aborted | stage-changed`、`request/recipe | response | error`、`part/end`(含 `truncated`)、`toolCall/call | result`、`permission/asked | answered`、`context/turn-update`、`ext/<id>/*`;每条自足,只加不改;**没有 `part/chunk`**,块是信号)、`packages/contract/session-fold.ts`(`fold(state, record) → state` 一只归约器,全量 = `reduce`、增量 = 调一次;输出 `FoldedSession { meta, branches, messages, ext }`;`ext/` 前缀调扩展交来的 `fold`;dev 下深冻结)、`packages/contract/shapes.ts`(`Ref`)。
 - `session/session-index.ts`:会话列表的派生索引(`derived` 类,JSON,主线程单写者),每行 `(sessionId, lastSeq, byteLength, title, updatedAt)`,追加后更新;启动时与每本账的文件 stat 比对,只重扫对不上的那几本。
@@ -64,7 +66,7 @@
 
 ### S0-3 一轮(4 天)
 
-- `session/session.ts` 入口(`send / abort / steer / respondPermission`;**`send()` 在返回前跑完 Plan**,拒发当场抛具名错误)、`session-run.ts`(`execute()` 十行量级;`drive()` 包 try/finally,保证一定发 Settle、写 `run/end`;出错记 `run/error`、中止记 `run/aborted` 并把已收到的块写成 `part/end { truncated: true }`)、`session-local-loop.ts`(`local` 执行体,零阶段调用,**每次请求前都过一次 View**)、`session-model-view.ts`(发 View;分支、压缩切片、hide / replace、转协议形状、尾块渲染)、`session-steering.ts`、`session-context-update.ts`(环境块对照上次发出做差 → `context/turn-update`)。
+- `session/session.ts` 入口(`send / abort / steer / respondPermission`;**`send()` 在返回前跑完 Plan**,拒发当场抛具名错误)、`session-run.ts`(`execute()` 十行量级;`drive()` 包 try/finally,保证一定发 Settle、写 `run/end`;出错与中止都记 `run/end`(`outcome: 'failed' | 'aborted'`,一轮只有一条收场记录,S0-1 定),中止时把已收到的块写成 `part/end { truncated: true }`)、`session-local-loop.ts`(`local` 执行体,零阶段调用,**每次请求前都过一次 View**)、`session-model-view.ts`(发 View;分支、压缩切片、hide / replace、转协议形状、尾块渲染)、`session-steering.ts`、`session-context-update.ts`(环境块对照上次发出做差 → `context/turn-update`)。
 - `provider/provider.ts`(`Provider` 基类 + `OpenAIChatProvider` 协议类;模型元数据三格:单价、上下文窗口、输出上限)、`provider-call/provider-call-stream.ts`(发 Request / Part;块经 `SignalBus` 发 `part.chunk` 信号;**辅助请求 `models.complete` 只发 `request.after` 带 `purpose`,不跑 `request.before` 变换**)。
 - `extensions/deepseek/deepseek-extension.ts` + `deepseek-provider.ts`(第一只服务商扩展,`api.providers.register(DeepSeekProvider)`)。
 - `toolkit/toolkit-runner.ts`(发 ToolCall;管线固定)、`toolkit/tools/` 的 read / write / bash(效果声明)、`permission/permission-desk.ts`(按效果授权、发问记录、等待策略读 `Plan.askPolicy`)。
@@ -90,7 +92,7 @@
 - 收件账本与 Job **只定记录形状**(`packages/contract/inbox-records.ts`、`job-records.ts`)并各留一份金样,实现在 S2-a。
 - **S0 完成标志(★,全部命令)**:
   1. `node scripts/next-gate/chat-smoke.mjs`(假服务商,CI 跑):起后端 → `onething-next chat --json` 发一条 → 一次要授权的工具 → 答卡 → 收到最终回复;断言 NDJSON 帧序列与退出码 0。
-  2. 同一脚本的中止段:流中发 SIGINT → `onething-next session ledger <id> --json` 的最后一条是 `run/aborted`,且没有不带 end 的块。
+  2. 同一脚本的中止段:流中发 SIGINT → `onething-next session ledger <id> --json` 的最后一条是 `run/end` 且 `outcome` 是 `aborted`,且没有不带 end 的块。
   3. 同一脚本的退出段:`backend stop` → `pgrep -P <pid>` 数出 0 个子进程、发现文件不存在、退出码 0。
   4. 同一脚本的重启段:`kill -9` 后端 → `backend start` → 同一会话再发一条,回复里引用到上一条的内容(假服务商回显历史);`session list --json` 的那一行 `lastSeq` 正确。
   5. `bun run typecheck:next && bun run next:gate && bun run test:next && bun run next:drill` 全绿。
