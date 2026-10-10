@@ -1,4 +1,4 @@
-// 新后端(`packages/backend-next`,重写线,交接 `docs/design/rewrite-handoff-2026-10.md`)结构门的共用件。
+// 新后端(`packages/backend-next`,重写线,交接 `docs/design/rewrite-2026-10/handoff.md`)结构门的共用件。
 //
 // 这里只放几样「门都要用」的东西:扫描文件、认出一只文件归谁(功能 / 扩展 / 包根 / HTTP 服务器)、
 // 读出一只文件的 import 语句、把相对说明符解析成仓库相对路径、用 TypeScript 的扫描器把注释抹成空格

@@ -1,6 +1,6 @@
 # 架构设计 v3:小核心 + 扩展(2026-10-09,设计稿,未开工)
 
-> 起因:v1(`data-flow-2026-10.md`)是修补清单,被否决;v2(`architecture-v2-2026-10.md`)把六块各自画成了对象模型,方向被接受,但骨架仍是「六块各改各的」。用户 10-09 的裁定把重心挪到了**扩展性**,并拍定**内置功能(标题、goal、协作、压缩、记忆、音乐、笔记、宠物……)与第三方插件用同一套扩展 API**,内置只是信任等级更高、随产品发布。
+> 起因:v1(`data-flow.md`)是修补清单,被否决;v2(`architecture-v2.md`)把六块各自画成了对象模型,方向被接受,但骨架仍是「六块各改各的」。用户 10-09 的裁定把重心挪到了**扩展性**,并拍定**内置功能(标题、goal、协作、压缩、记忆、音乐、笔记、宠物……)与第三方插件用同一套扩展 API**,内置只是信任等级更高、随产品发布。
 >
 > 本篇第一稿(10-09 上午)的扩展面是「盘点今天 27 个功能,倒推出 19 个时机 + 19 种贡献」的一张大表,狗粮证明过程中补了 26 处缺口。用户否决了这个方法:「根据现有功能反推插件功能,真要做一个功能就会发现不能用插件实现,只能补一补再去做,这很荒谬」。架构顾问的判断(10-09 下午,用户「可以」):一功能一缺口的基率说明那张表是过去需求的并集,不是生成式的;Koa 式「任何一层都能包住后面一切」的中间件链虽然原语少,但审的人无法从类型上回答「它改不了什么」,与可读性目标相反。**这一稿的扩展面是从少数数据类型推出来的**:一轮对话固定走六个阶段,每个阶段是一只有类型的数据对象;功能只有两种挂法 —— 对阶段数据做纯变换(同类型进出、只改类型上允许改的字段、不改流程),或只读观察。扩展面 = 六个阶段 × 两种挂法 + 四个开放集合 + 自己的账本记录。先例:Kubernetes admission(对象先过 mutating 再过 validating 再落 etcd,控制面不认识任何策略名)、Pandoc / Babel 的 AST 变换(插件改不了遍历本身)、Vercel AI SDK 的三点 middleware、Claude Code hooks(点少、JSON 进出)。
 >
@@ -1243,7 +1243,7 @@ export const translateExtension = defineExtension({
 
 - **现有扩展点形状**(插件 API 三十来个成员(`plugin-api-types.ts:215` 起)与 18 个 scope 家族、预算表、触发器单相位、12 格运行时槽、`PromptSource` / `CorePromptFragment`、`ToolSpec` / `Tool` / `Catalog` / 拦截器形状、`ResourceProvider` / `ResourceSpec` 与 10 个 scheme、25 条出进程事件、38 种账本记录、21 个设置顶层键、`SchedulerTaskRegistration`、壳的 `ContentKind` / `RENDERERS` / `STAGE_ITEMS` / `PANEL_HEADERS` / `UI_ANCHORS`、`createQuery / createMutation` 签名、各目录行数、`shadow-battery.mjs` 29 场景与「不记请求字节」):`scratchpad/s55/a-infra.md`。
 - **每个内置功能今天怎么挂进核心**(20 个功能逐个的 TOOL / PROMPT / TRIGGER / PORT / RPC / EVENT / LEDGER / SETTINGS / STORAGE / RESOURCE / SCHEDULER / UI / GLUE 表与判决;「核心点名功能」计数:`engine/` 13 只文件点名 agent ×6、usage ×4、media ×4、skill ×4、collab / mcp / plugin ×3 …,`agent-loop/` 也不干净:二十来只非测试文件出现 goal / collab / scratchpad / radio / scheduler 字样(`agent-loop-system-prompt.ts`、`agent-loop-runner.ts`、`agent-loop-tool-orchestration.ts`、`agent-loop-message-sources.ts`、`agent-loop-turn-principal.ts:55`、`agent-loop-runtime-turn.ts:87` …)):`scratchpad/s55/b-features.md`。
-- v2 的证据附录(六块的病根 file:line)照旧有效:`docs/design/architecture-v2-2026-10.md` 附录与 `scratchpad/s53/*.md`。
+- v2 的证据附录(六块的病根 file:line)照旧有效:`docs/design/rewrite-2026-10/architecture-v2.md` 附录与 `scratchpad/s53/*.md`。
 - 外部参照:**Kubernetes admission webhook**(对象先过 mutating 再过 validating 再落 etcd;顺序声明、超时即跳过或拒绝(`failurePolicy`)、控制面不认识任何策略名 —— 本篇「阶段数据 + transform(keep / veto)」的直接来源)、**Pandoc filter / Babel / ESLint**(插件是 AST 变换或访问者,改不了遍历本身 —— 「只改数据不改流程」的来源)、**Vercel AI SDK middleware**(只有 `transformParams / wrapGenerate / wrapStream` 三点,挂在模型调用对象上 —— `Request.params` 那一格)、**Claude Code hooks**(`PreToolUse` 的 deny 与 `Stop` 的 `decision: block`;点少、JSON 进出)、VS Code 的 contribution points / activation events / extension host(内置扩展与第三方同一套 `package.json` 清单与 `activate(context)`;懒激活;宿主进程隔离)、pi coding agent 的 extensions(`agent_before_settle` 可要求一次续推 —— `Settle.continue` 的来源)。反面教材:Emacs advice(什么都能包,所以谁也不敢读)、Koa 中间件链(`next()` 让每层拥有对后续全部步骤的否决权,审的人无法从类型上回答「它改不了什么」)。
 - 第一稿(10-09 上午,38 点表 + 狗粮证明 26 缺口)的内容在 git 历史里,本篇不再保留;它的狗粮表降级后的版本是 §4.4。
 

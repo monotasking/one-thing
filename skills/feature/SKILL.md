@@ -5,7 +5,7 @@ description: 在新后端(packages/backend-next)加一个功能或扩展时用:�
 
 # 加一个功能(新后端)
 
-读完这一页再动手。规则正本在根 `CLAUDE.md`、交接 `docs/design/rewrite-handoff-2026-10.md`、设计 `docs/design/architecture-v3-2026-10.md`,这里只写顺序与判据,不复述。
+读完这一页再动手。规则正本在根 `CLAUDE.md`、交接 `docs/design/rewrite-2026-10/handoff.md`、设计 `docs/design/rewrite-2026-10/architecture-v3.md`,这里只写顺序与判据,不复述。
 
 ## 1. 先写完成标志,再写代码
 
