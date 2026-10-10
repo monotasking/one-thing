@@ -1,0 +1,6 @@
+{"seq":1,"time":5000,"type":"ledger/opened","data":{"ledger":"session","version":1,"id":"ext"}}
+{"seq":2,"time":5001,"type":"session/created","data":{"kind":"chat"}}
+{"seq":3,"time":5002,"type":"ext/goal/created","data":{"objective":"写完测试"}}
+{"seq":4,"time":5003,"type":"ext/goal/updated","data":{"status":"active"}}
+{"seq":5,"time":5004,"type":"future/thing","data":{"anything":true}}
+{"seq":6,"time":5005,"type":"ext/pet/moment","data":{"mood":"happy"}}

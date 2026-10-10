@@ -1,0 +1,13 @@
+{"seq":1,"time":2000,"type":"ledger/opened","data":{"ledger":"session","version":1,"id":"tool"}}
+{"seq":2,"time":2001,"type":"session/created","data":{"kind":"chat"}}
+{"seq":3,"time":2002,"type":"message/user","data":{"id":"m1","branchId":"main","content":"读一下 a.ts","attachments":[{"hash":"abc","bytes":12,"mime":"text/plain"}],"source":"user"}}
+{"seq":4,"time":2003,"type":"run/start","data":{"runId":"r1","branchId":"main","userMessageId":"m1","providerId":"fake","modelId":"fake-1","environmentHash":"e"}}
+{"seq":5,"time":2004,"type":"toolCall/call","data":{"runId":"r1","id":"t1","toolId":"read","args":{"path":"a.ts"}}}
+{"seq":6,"time":2005,"type":"permission/asked","data":{"runId":"r1","requestId":"p1","toolCallId":"t1","title":"读取 a.ts","effects":["fs_read"]}}
+{"seq":7,"time":2006,"type":"permission/answered","data":{"requestId":"p1","decision":"allow","by":"user"}}
+{"seq":8,"time":2007,"type":"toolCall/result","data":{"runId":"r1","id":"t1","result":{"text":"const a = 1"},"ok":true,"decision":"allow"}}
+{"seq":9,"time":2008,"type":"request/response","data":{"runId":"r1","requestIndex":0,"usage":{"inputTokens":20,"outputTokens":4,"cachedInputTokens":8},"finish":"tool_calls"}}
+{"seq":10,"time":2009,"type":"part/end","data":{"runId":"r1","requestIndex":1,"partIndex":0,"kind":"text","content":"a 等于 1","startedAt":2008,"endedAt":2009}}
+{"seq":11,"time":2010,"type":"request/response","data":{"runId":"r1","requestIndex":1,"usage":{"inputTokens":30,"outputTokens":6,"cachedInputTokens":8},"finish":"stop"}}
+{"seq":12,"time":2011,"type":"run/stage-changed","data":{"runId":"r1","stage":"toolCall.after","by":"ext:annotate","fields":["result"]}}
+{"seq":13,"time":2012,"type":"run/end","data":{"runId":"r1","outcome":"completed"}}

@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "id": "tool",
+    "kind": "chat",
+    "title": null,
+    "workdir": null,
+    "providerId": null,
+    "modelId": null,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 2001,
+    "updatedAt": 2012,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 2002,
+      "branchId": "main",
+      "content": "读一下 a.ts",
+      "attachments": [
+        {
+          "hash": "abc",
+          "bytes": 12,
+          "mime": "text/plain"
+        }
+      ],
+      "source": "user",
+      "deleted": false,
+      "turnContext": null
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 2003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "tool",
+          "id": "t1",
+          "toolId": "read",
+          "args": {
+            "path": "a.ts"
+          },
+          "status": "done",
+          "ok": true,
+          "result": {
+            "text": "const a = 1"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "text",
+          "content": "a 等于 1",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 50,
+        "outputTokens": 10,
+        "cachedInputTokens": 16
+      },
+      "requests": 2,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    }
+  ],
+  "permissions": [
+    {
+      "requestId": "p1",
+      "runId": "r1",
+      "toolCallId": "t1",
+      "title": "读取 a.ts",
+      "effects": [
+        "fs_read"
+      ],
+      "decision": "allow",
+      "by": "user"
+    }
+  ],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 13
+}

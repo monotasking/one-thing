@@ -1,0 +1,73 @@
+{
+  "meta": {
+    "id": "meta",
+    "kind": "chat",
+    "title": "新标题",
+    "workdir": "/b",
+    "providerId": "anthropic",
+    "modelId": "claude",
+    "archived": true,
+    "deleted": true,
+    "createdAt": 3001,
+    "updatedAt": 3012,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    },
+    "b1": {
+      "id": "b1",
+      "parentBranchId": "main",
+      "fromMessageId": "m1"
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 6,
+      "time": 3005,
+      "branchId": "main",
+      "content": "第一句",
+      "attachments": [],
+      "source": "user",
+      "deleted": false,
+      "turnContext": null
+    },
+    {
+      "role": "user",
+      "id": "m2",
+      "seq": 7,
+      "time": 3006,
+      "branchId": "main",
+      "content": "第二句",
+      "attachments": [],
+      "source": "user",
+      "deleted": true,
+      "turnContext": null
+    },
+    {
+      "role": "user",
+      "id": "m3",
+      "seq": 9,
+      "time": 3008,
+      "branchId": "b1",
+      "content": "第二句改",
+      "attachments": [],
+      "source": "user",
+      "deleted": false,
+      "turnContext": null
+    }
+  ],
+  "permissions": [],
+  "compacted": {
+    "throughMessageId": "m1",
+    "summary": "前文摘要",
+    "seq": 10
+  },
+  "ext": {},
+  "lastSeq": 13
+}

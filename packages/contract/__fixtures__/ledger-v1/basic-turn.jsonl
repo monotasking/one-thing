@@ -1,0 +1,9 @@
+{"seq":1,"time":1000,"type":"ledger/opened","data":{"ledger":"session","version":1,"id":"basic"}}
+{"seq":2,"time":1001,"type":"session/created","data":{"kind":"chat","title":"基本一轮","providerId":"deepseek","modelId":"deepseek-chat"}}
+{"seq":3,"time":1002,"type":"message/user","data":{"id":"m1","branchId":"main","content":"你好","attachments":[],"source":"user"}}
+{"seq":4,"time":1003,"type":"run/start","data":{"runId":"r1","branchId":"main","userMessageId":"m1","providerId":"deepseek","modelId":"deepseek-chat","environmentHash":"env1"}}
+{"seq":5,"time":1004,"type":"request/recipe","data":{"runId":"r1","requestIndex":0,"providerId":"deepseek","modelId":"deepseek-chat","systemHash":"sys1","messages":[{"seq":3,"contentHash":"h3"}],"environmentHash":"env1"}}
+{"seq":6,"time":1005,"type":"part/end","data":{"runId":"r1","requestIndex":0,"partIndex":0,"kind":"reasoning","content":"用户在打招呼","startedAt":1004,"endedAt":1005}}
+{"seq":7,"time":1006,"type":"part/end","data":{"runId":"r1","requestIndex":0,"partIndex":1,"kind":"text","content":"你好!","annotations":{"speak":"你好"},"startedAt":1005,"endedAt":1006}}
+{"seq":8,"time":1007,"type":"request/response","data":{"runId":"r1","requestIndex":0,"usage":{"inputTokens":10,"outputTokens":5},"finish":"stop"}}
+{"seq":9,"time":1008,"type":"run/end","data":{"runId":"r1","outcome":"completed"}}

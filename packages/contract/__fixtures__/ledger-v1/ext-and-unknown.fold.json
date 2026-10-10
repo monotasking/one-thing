@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "id": "ext",
+    "kind": "chat",
+    "title": null,
+    "workdir": null,
+    "providerId": null,
+    "modelId": null,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 5001,
+    "updatedAt": 5005,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [],
+  "permissions": [],
+  "compacted": null,
+  "ext": {
+    "goal": {
+      "objective": "写完测试",
+      "status": "active"
+    },
+    "pet": [
+      {
+        "seq": 6,
+        "time": 5005,
+        "type": "ext/pet/moment",
+        "data": {
+          "mood": "happy"
+        }
+      }
+    ]
+  },
+  "lastSeq": 6
+}

@@ -1,0 +1,74 @@
+{
+  "meta": {
+    "id": "basic",
+    "kind": "chat",
+    "title": "基本一轮",
+    "workdir": null,
+    "providerId": "deepseek",
+    "modelId": "deepseek-chat",
+    "archived": false,
+    "deleted": false,
+    "createdAt": 1001,
+    "updatedAt": 1008,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 1002,
+      "branchId": "main",
+      "content": "你好",
+      "attachments": [],
+      "source": "user",
+      "deleted": false,
+      "turnContext": null
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 1003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "providerId": "deepseek",
+      "modelId": "deepseek-chat",
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "reasoning",
+          "content": "用户在打招呼",
+          "truncated": false
+        },
+        {
+          "kind": "text",
+          "content": "你好!",
+          "annotations": {
+            "speak": "你好"
+          },
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 10,
+        "outputTokens": 5
+      },
+      "requests": 1,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    }
+  ],
+  "permissions": [],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 9
+}
