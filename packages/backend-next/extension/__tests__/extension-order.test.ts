@@ -18,15 +18,15 @@ describe('orderForStage', () => {
       manifest('title'),
       manifest('goal', { stages: { view: { after: ['collab'] } } }),
       manifest('collab'),
-      manifest('voice', { stages: { plan: { before: ['title'] } } }),
+      manifest('voice', { stages: { turnSetup: { before: ['title'] } } }),
     ]
     expect(orderForStage(list, 'view')).toEqual(['collab', 'goal', 'title', 'voice'])
-    expect(orderForStage(list, 'plan')).toEqual(['voice', 'title', 'goal', 'collab'])
+    expect(orderForStage(list, 'turnSetup')).toEqual(['voice', 'title', 'goal', 'collab'])
     expect(orderForStage(list, 'settle')).toEqual(['title', 'goal', 'collab', 'voice'])
   })
 
   it('先后声明成环就抛;指向没装载的扩展就忽略', () => {
-    expect(() => orderForStage([manifest('a', { stages: { plan: { before: ['b'] } } }), manifest('b', { stages: { plan: { before: ['a'] } } })], 'plan')).toThrow(/成环/)
-    expect(orderForStage([manifest('a', { stages: { plan: { after: ['ghost'] } } })], 'plan')).toEqual(['a'])
+    expect(() => orderForStage([manifest('a', { stages: { turnSetup: { before: ['b'] } } }), manifest('b', { stages: { turnSetup: { before: ['a'] } } })], 'turnSetup')).toThrow(/成环/)
+    expect(orderForStage([manifest('a', { stages: { turnSetup: { after: ['ghost'] } } })], 'turnSetup')).toEqual(['a'])
   })
 })

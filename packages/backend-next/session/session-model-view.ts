@@ -1,6 +1,6 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedAssistantMessage, FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { appendable, type ModelContentPart, type ModelMessage, type Plan, type SessionEnvironment, type TurnBlock, type View } from '@onething/contract/stages'
+import { appendable, type ModelContentPart, type ModelMessage, type TurnSetup, type SessionEnvironment, type TurnBlock, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { blocksSeenByModel, diffTurnBlocks, renderContextUpdate } from './session-context-update.js'
 import type { SessionRecorder } from './session-recorder.js'
@@ -14,7 +14,7 @@ export interface ModelViewOptions {
   readonly stages: ExtensionHost
   readonly recorder: SessionRecorder
   readonly fold: () => FoldedSession
-  readonly plan: Plan
+  readonly setup: TurnSetup
   readonly environment: SessionEnvironment
   readonly context: StageContext
 }
@@ -26,9 +26,9 @@ export class ModelView {
 
   async history(): Promise<readonly ModelMessage[]> {
     const fold = this.options.fold()
-    const visible = messagesOnBranch(fold, this.options.plan.branchId).filter((m) => !m.deleted)
+    const visible = messagesOnBranch(fold, this.options.setup.branchId).filter((m) => !m.deleted)
     const compacted = applyCompaction(visible, fold)
-    const base: View = { runId: this.options.plan.runId, messages: compacted.map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
+    const base: View = { runId: this.options.setup.runId, messages: compacted.map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
     const view = await this.options.stages.transform('view', base, this.options.context)
     if (view.compact !== null) {
       await this.options.recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: 'ext:view' } })
@@ -40,25 +40,25 @@ export class ModelView {
   }
 
   async compose(history: readonly ModelMessage[]): Promise<ComposedRequest> {
-    const { environment, plan } = this.options
-    const systemPrompt = plan.override.systemPrompt ?? environment.systemPrompt
+    const { environment, setup } = this.options
+    const systemPrompt = setup.override.systemPrompt ?? environment.systemPrompt
     const system = systemPrompt.mode === 'replace'
       ? systemPrompt.text
       : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id)).map((s) => s.text).join('\n\n')
     const tail = await this.turnUpdateTail()
-    const messages = history.map((m) => (m.id === plan.userMessage.id && tail.length > 0 ? appendText(m, tail) : m))
+    const messages = history.map((m) => (m.id === setup.userMessage.id && tail.length > 0 ? appendText(m, tail) : m))
     return { system, messages }
   }
 
   private async turnUpdateTail(): Promise<string> {
-    const { environment, plan, fold, recorder } = this.options
-    const visibleUsers = messagesOnBranch(fold(), plan.branchId).filter((m): m is FoldedUserMessage => m.role === 'user' && !m.deleted && m.id !== plan.userMessage.id)
+    const { environment, setup, fold, recorder } = this.options
+    const visibleUsers = messagesOnBranch(fold(), setup.branchId).filter((m): m is FoldedUserMessage => m.role === 'user' && !m.deleted && m.id !== setup.userMessage.id)
     const seen = blocksSeenByModel(visibleUsers)
     const diff = diffTurnBlocks(environment.promptTurn, seen)
-    const ephemeral: readonly TurnBlock[] = plan.promptEphemeral
+    const ephemeral: readonly TurnBlock[] = setup.promptEphemeral
     if (!this.turnUpdateDone) {
       this.turnUpdateDone = true
-      if (Object.keys(diff.set).length > 0 || diff.removed.length > 0) await recorder.turnUpdate(plan.userMessage.id, diff.set, diff.removed)
+      if (Object.keys(diff.set).length > 0 || diff.removed.length > 0) await recorder.turnUpdate(setup.userMessage.id, diff.set, diff.removed)
     }
     const ephemeralSet = Object.fromEntries(ephemeral.map((b) => [b.key, b.text]))
     return renderContextUpdate({ ...diff.set, ...ephemeralSet }, diff.removed)

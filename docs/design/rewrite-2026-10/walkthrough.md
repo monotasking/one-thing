@@ -8,8 +8,8 @@
 
 | 看到 | 意思 |
 | --- | --- |
-| `interface Plan { runId: string; reject: X \| null }` | 一个对象长什么样:有哪些字段、每个字段什么类型。它只在编译期存在,运行时没有这个东西。字段名后带 `?` 表示可以没有。 |
-| `type Stage = 'plan' \| 'view'` | 只能是这几个值之一。`A \| B` 读作「要么 A 要么 B」。 |
+| `interface TurnSetup { runId: string; reject: X \| null }` | 一个对象长什么样:有哪些字段、每个字段什么类型。它只在编译期存在,运行时没有这个东西。字段名后带 `?` 表示可以没有。 |
+| `type Stage = 'turnSetup' \| 'view'` | 只能是这几个值之一。`A \| B` 读作「要么 A 要么 B」。 |
 | `readonly runId: string` | 这个字段只能读不能改。在阶段类型里它就是「扩展看得见改不了」。 |
 | `class Ledger { constructor(…) {} append(…) {} }` | 带状态和方法的对象;`new Ledger(…)` 造一个。`private` 开头的字段与方法只有它自己能用。 |
 | `async`、`await`、`Promise<T>` | 要等的事(读文件、调模型)。`Promise<T>` 是「以后会给你一个 T」,`await` 是在那里等它拿到 T。函数前写了 `async` 才能在里面 `await`。 |
@@ -106,15 +106,15 @@ async send(input: SendInput): Promise<SendResult> {
   const environment = this.environment()
   const runId = randomUUID()
   const recorder = new SessionRecorder(this.ledger, runId)
-  const basePlan: Plan = { … }
-  const { plan, changes: planChanges } = await planRun({ stages: this.deps.stages, base: basePlan, log: this.deps.log })
+  const baseSetup: TurnSetup = { … }
+  const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
   await recorder.runStart({ … environmentHash: environment.inputsHash })
-  for (const change of planChanges) recorder.stageChanged(change.stage, change.by, change.fields)
-  if (plan.reject !== null) {
+  for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
+  if (setup.reject !== null) {
     await recorder.runRejected(…)
-    throw new RunRejectedError(runId, plan.reject.by, plan.reject.reason)
+    throw new RunRejectedError(runId, setup.reject.by, setup.reject.reason)
   }
-  const run = new Run({ plan, environment, recorder, … fold: () => this.state, … })
+  const run = new Run({ setup, environment, recorder, … fold: () => this.state, … })
   this.activeRun = run
   this.steering = new Steering()
   run.start().finally(() => { if (this.activeRun === run) this.activeRun = null })
@@ -122,13 +122,13 @@ async send(input: SendInput): Promise<SendResult> {
 }
 ```
 
-读法:`??` 是「左边没有就用右边」。先把用户消息落账。如果这个会话正有一轮在跑,就只是记一笔「有人插话」然后返回,那条消息会被下一次请求自然带上(见 3.3)。否则取**会话环境**(`this.environment()`,输入没变就是缓存的那份),铸一个 `runId`,造 `basePlan`,交给 `planRun` 跑 `plan` 阶段(扩展在这里改问答策略、拒发等),然后 `run/start` 落账。`reject` 不为空就记 `run/rejected` 并抛错,调用方(将来是 CLI)当场拿到。否则造一个 `Run`,`run.start()` 不等它跑完就返回。`.finally(…)` 是「不管成败,跑完把活动轮清掉」。
+读法:`??` 是「左边没有就用右边」。先把用户消息落账。如果这个会话正有一轮在跑,就只是记一笔「有人插话」然后返回,那条消息会被下一次请求自然带上(见 3.3)。否则取**会话环境**(`this.environment()`,输入没变就是缓存的那份),铸一个 `runId`,造 `baseSetup`,交给 `setupTurn` 跑 `turnSetup` 阶段(扩展在这里改问答策略、拒发等),然后 `run/start` 落账。`reject` 不为空就记 `run/rejected` 并抛错,调用方(将来是 CLI)当场拿到。否则造一个 `Run`,`run.start()` 不等它跑完就返回。`.finally(…)` 是「不管成败,跑完把活动轮清掉」。
 
 ### 3.2 `Run.execute`(`session/session-run.ts`)
 
 ```ts
 private async execute(): Promise<void> {
-  const { plan, environment, recorder, stages, executors } = this.options
+  const { setup, environment, recorder, stages, executors } = this.options
   let outcome: Settle['outcome'] = 'completed'
   let error: { name: string; message: string } | undefined
   try {
@@ -257,7 +257,7 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 
 按清单声明的顺序挨个调扩展的函数,每只有预算(`withBudget` 到点就 `abort`),抛错或超时就「保持上一只的值」继续;只有 `toolCall.before` 例外,失败等于否决。扩展返回的补丁经 `applyPatch` 合进数据:只许改类型上开放的字段,标量字段一次分发只许一只扩展写,追加字段拼接,记录字段按键合并。`Object.freeze` 让扩展改不了传进去的对象。七个阶段各能改什么、谁发、预算多少,在 `stages.md`。
 
-**会话环境**(`session/session-environment.ts`)是第七个阶段:工作目录、服务商、模型、执行体、system 段、turn 块,由账本元数据、ext 节点、设置缺省算出,输入不变不重算;扩展的变换跑完之后,用户在账本里选的服务商与模型会再盖回去。界面显示的环境与下一次 Plan 读的是同一个对象。
+**会话环境**(`session/session-environment.ts`)是第七个阶段:工作目录、服务商、模型、执行体、system 段、turn 块,由账本元数据、ext 节点、设置缺省算出,输入不变不重算;扩展的变换跑完之后,用户在账本里选的服务商与模型会再盖回去。界面显示的环境与下一次 TurnSetup 读的是同一个对象。
 
 ## 5. 怎么验证、怎么读测试
 
@@ -275,7 +275,7 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 | 会话 `Session` / `Sessions` | 一个会话的命令面 / 打开着的会话们 | `session/session-commands.ts`、`session-sessions.ts` |
 | 一轮 `Run` / 执行体 `RunExecutor` / `local` | 一条用户消息引起的全部 / 替 Run 跑的那段代码 / 缺省的那只 | `session/session-run.ts`、`session-local-loop.ts` |
 | 环境 `SessionEnvironment` | 会话级的上下文(模型、system 段、turn 块……) | `contract/stages.ts`、`session/session-environment.ts` |
-| `Plan` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |
+| `TurnSetup` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |
 | `ModelView` | 模型这次请求看到的历史 | `session/session-model-view.ts` |
 | 阶段 / `transform` / `observe` / `Patch` | 扩展碰一轮的位置 / 两种挂法 / 补丁 | `contract/stages.ts`、`extension/` |
 | `Toolkit` / `Tool` / 效果 | 工具管线 / 一个工具 / 它声明的副作用 | `toolkit/` |

@@ -76,13 +76,13 @@ describe('ExtensionHost.transform', () => {
   it('一只扩展抛错或超时:保持上一只的值,别的扩展照常', async () => {
     const clock = createManualClock()
     const h = host([
-      ext('boom', (api) => { api.stages.transform('plan', () => { throw new Error('boom') }) }),
-      ext('slow', (api) => { api.stages.transform('plan', () => new Promise(() => {})) }),
-      ext('fine', (api) => { api.stages.transform('plan', () => ({ askPolicy: { wait: 1, unanswered: 'reject' as const } })) }),
+      ext('boom', (api) => { api.stages.transform('turnSetup', () => { throw new Error('boom') }) }),
+      ext('slow', (api) => { api.stages.transform('turnSetup', () => new Promise(() => {})) }),
+      ext('fine', (api) => { api.stages.transform('turnSetup', () => ({ askPolicy: { wait: 1, unanswered: 'reject' as const } })) }),
     ], clock)
     await h.activateAll()
-    const plan = { runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() }
-    const pending = h.transform('plan', plan, ctx())
+    const setup = { runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() }
+    const pending = h.transform('turnSetup', setup, ctx())
     await Promise.resolve()
     clock.advance(2_001)
     const out = await pending

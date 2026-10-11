@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type PermissionDecision, type SealedSessionRecord } from '@onething/contract/session-records'
-import { appendable, type Plan, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -15,7 +15,7 @@ import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { SessionRecorder } from './session-recorder.js'
-import { Run, planRun, type RunResult } from './session-run.js'
+import { Run, setupTurn, type RunResult } from './session-run.js'
 import { Steering } from './session-steering.js'
 
 export const ENVIRONMENT_CHANGED_SIGNAL = 'session.environment-changed'
@@ -96,26 +96,26 @@ export class Session {
     const environment = this.environment()
     const runId = randomUUID()
     const recorder = new SessionRecorder(this.ledger, runId)
-    const basePlan: Plan = {
+    const baseSetup: TurnSetup = {
       runId, sessionId: this.id, branchId: ROOT_BRANCH_ID,
       userMessage: { id: messageId, content: input.text, source },
       environment,
       isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
       override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
     }
-    const { plan, changes: planChanges } = await planRun({ stages: this.deps.stages, base: basePlan, log: this.deps.log })
+    const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
     await recorder.runStart({
       branchId: ROOT_BRANCH_ID, userMessageId: messageId,
-      providerId: plan.override.providerId ?? environment.providerId, modelId: plan.override.modelId ?? environment.modelId,
+      providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
       environmentHash: environment.inputsHash,
     })
-    for (const change of planChanges) recorder.stageChanged(change.stage, change.by, change.fields)
-    if (plan.reject !== null) {
-      await recorder.runRejected(plan.reject.by.startsWith('ext:') ? (plan.reject.by as `ext:${string}`) : `ext:${plan.reject.by}`, plan.reject.reason)
-      throw new RunRejectedError(runId, plan.reject.by, plan.reject.reason)
+    for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
+    if (setup.reject !== null) {
+      await recorder.runRejected(setup.reject.by.startsWith('ext:') ? (setup.reject.by as `ext:${string}`) : `ext:${setup.reject.by}`, setup.reject.reason)
+      throw new RunRejectedError(runId, setup.reject.by, setup.reject.reason)
     }
     const run = new Run({
-      plan, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
+      setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, steering: this.steering, fold: () => this.state, log: this.deps.log.child('run'), clock: this.deps.clock,
     })
     this.activeRun = run

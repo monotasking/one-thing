@@ -127,11 +127,11 @@ describe('一轮对话', () => {
 })
 
 describe('v3 草图里的四个 bug 不再出现', () => {
-  it('① Plan 在 send() 里跑完:扩展拒发,send 当场抛,账本只有 run/start + run/rejected,没有请求', async () => {
+  it('① TurnSetup 在 send() 里跑完:扩展拒发,send 当场抛,账本只有 run/start + run/rejected,没有请求', async () => {
     await world.dispose()
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'budget', name: '预算', version: '0', description: '' },
-      activate: (api) => { api.stages.transform('plan', () => ({ reject: { by: 'budget', reason: '预算用尽' } })) },
+      activate: (api) => { api.stages.transform('turnSetup', () => ({ reject: { by: 'budget', reason: '预算用尽' } })) },
     })] })
     const session = await world.sessions.create({ workdir: world.workdir })
     await expect(session.send({ text: '发不出去的' })).rejects.toBeInstanceOf(RunRejectedError)

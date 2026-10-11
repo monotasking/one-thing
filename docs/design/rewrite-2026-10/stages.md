@@ -6,7 +6,7 @@
 
 ## 一句话
 
-一个会话有一份**环境**(会话级,输入变了才重算),一轮对话从环境取快照后固定走 `plan → view → request → part → toolCall → settle`。
+一个会话有一份**环境**(会话级,输入变了才重算),一轮对话从环境取快照后固定走 `setup → view → request → part → toolCall → settle`。
 每个相位是一只有类型的数据对象,`readonly` 的字段扩展看得见改不了,没有 `readonly` 的是它能改的全部;扩展对它只有两种挂法:
 `transform`(纯函数,返回只含可改字段的 `Patch`)与 `observe`(只读、不阻塞)。阶段由**原语**发,不由循环发(U6),所以换执行体不影响挂在阶段上的功能。
 
@@ -15,7 +15,7 @@
 | 相位 | 由谁发(文件) | 跑几次 | 可改字段 | 改不了 | 预算 / 出错 |
 | --- | --- | --- | --- | --- | --- |
 | `environment` | `session/session-environment.ts` 的重算 | 输入变一次算一次 | `providerId` `modelId` `thinking` `executor` `systemPrompt`(标量);`flags`(记录,按键);`promptSystem` `promptTurn`(只追加) | 会话 id、种类、工作目录、`ext` 节点、输入指纹 | 50ms,**同步纯函数**,返回 Promise 不算,超预算不算;出错保持上一只的值 |
-| `plan` | `session/session-run.ts` 的 `planRun()`,`Session.send()` 调它、跑完才返回(拒发当场抛) | 一轮一次 | `override`(本轮覆盖:providerId / modelId / systemPrompt,给协作按发言人用)`askPolicy` `reject`(标量);`promptEphemeral`(只追加,进请求不落账) | 用户消息原文、分支、环境快照 | 2s;出错保持 |
+| `turnSetup` | `session/session-run.ts` 的 `setupTurn()`,`Session.send()` 调它、跑完才返回(拒发当场抛) | 一轮一次 | `override`(本轮覆盖:providerId / modelId / systemPrompt,给协作按发言人用)`askPolicy` `reject`(标量);`promptEphemeral`(只追加,进请求不落账) | 用户消息原文、分支、环境快照 | 2s;出错保持 |
 | `view` | `session/session-model-view.ts` 的 `history()` | 每次请求前一次 | `hide`(只追加)`replace`(记录,按消息 id)`compact`(标量) | 插入、改 role、改顺序 | 30s(压缩闸要调模型);出错保持 |
 | `request.before` | `provider-call/provider-call-stream.ts` 的 `stream()` | 每次调模型 | `params` | system、messages、tools | 50ms;出错保持 |
 | `request.after` | 同上 | 每次调模型之后 | 无(只 observe) | — | 5s |
@@ -40,7 +40,7 @@
 
 输入 = 账本折出的元数据(会话种类、工作目录、用户选的服务商与模型)+ `ext` 节点 + 设置缺省 + 已激活扩展的修订号。任一输入变化
 → 重算 → 结果不同就通知(信号 `session.environment-changed`,S0-4 接上 SignalBus)。优先级:**账本里的事实 > 扩展的变换 > 设置缺省**
-—— 用户在界面选了模型,扩展改不掉它(宿主在变换之后把账本事实再盖回去)。界面显示的环境与下一次 `Plan` 读的是同一个对象,所以没有「预报」这一类(U15)。
+—— 用户在界面选了模型,扩展改不掉它(宿主在变换之后把账本事实再盖回去)。界面显示的环境与下一次 `TurnSetup` 读的是同一个对象,所以没有「预报」这一类(U15)。
 
 ## 不是阶段的东西
 

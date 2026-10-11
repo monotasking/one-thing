@@ -1,13 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { MUTABLE_FIELDS, STAGES, STAGE_NAMES, type MutableKeys, type Patch, type Plan, type RequestAfter, type Settle, type StageData, type TransformStage } from '../stages.js'
+import { MUTABLE_FIELDS, STAGES, STAGE_NAMES, type MutableKeys, type Patch, type TurnSetup, type RequestAfter, type Settle, type StageData, type TransformStage } from '../stages.js'
 
 describe('阶段类型与表', () => {
   it('只 observe 的阶段没有可改字段,transform 在类型上就挂不上', () => {
     expectTypeOf<MutableKeys<RequestAfter>>().toEqualTypeOf<never>()
     expectTypeOf<MutableKeys<Settle>>().toEqualTypeOf<never>()
-    expectTypeOf<TransformStage>().toEqualTypeOf<'environment' | 'plan' | 'view' | 'request.before' | 'part.end' | 'toolCall.before' | 'toolCall.after'>()
-    expectTypeOf<Patch<'plan'>>().not.toHaveProperty('runId')
-    expectTypeOf<Patch<'plan'>>().toHaveProperty('reject')
+    expectTypeOf<TransformStage>().toEqualTypeOf<'environment' | 'turnSetup' | 'view' | 'request.before' | 'part.end' | 'toolCall.before' | 'toolCall.after'>()
+    expectTypeOf<Patch<'turnSetup'>>().not.toHaveProperty('runId')
+    expectTypeOf<Patch<'turnSetup'>>().toHaveProperty('reject')
   })
 
   it('STAGES 表、MUTABLE_FIELDS 表与阶段名一一对应;observe-only 的阶段可改字段为空', () => {
@@ -20,8 +20,8 @@ describe('阶段类型与表', () => {
     expect(STAGES['toolCall.before'].onFail).toBe('veto')
   })
 
-  it('Plan 的本轮覆盖三格与 askPolicy、reject、promptEphemeral 是它全部的可改字段', () => {
-    expectTypeOf<MutableKeys<Plan>>().toEqualTypeOf<'override' | 'askPolicy' | 'reject' | 'promptEphemeral'>()
+  it('TurnSetup 的本轮覆盖三格与 askPolicy、reject、promptEphemeral 是它全部的可改字段', () => {
+    expectTypeOf<MutableKeys<TurnSetup>>().toEqualTypeOf<'override' | 'askPolicy' | 'reject' | 'promptEphemeral'>()
     expectTypeOf<MutableKeys<StageData['environment']>>().toEqualTypeOf<'providerId' | 'modelId' | 'thinking' | 'executor' | 'systemPrompt' | 'flags' | 'promptSystem' | 'promptTurn'>()
   })
 })

@@ -3,7 +3,7 @@ import type { PermissionDecision, SessionKind, Usage } from './session-records.j
 
 export type Stage =
   | 'environment'
-  | 'plan'
+  | 'turnSetup'
   | 'view'
   | 'request.before'
   | 'request.after'
@@ -48,7 +48,7 @@ export interface SessionEnvironment {
   promptTurn: Appendable<TurnBlock>
 }
 
-export interface PlanOverride {
+export interface TurnOverride {
   readonly providerId?: string
   readonly modelId?: string
   readonly systemPrompt?: SystemPromptMode
@@ -59,14 +59,14 @@ export interface AskPolicy {
   readonly unanswered: 'reject' | 'ask-again'
 }
 
-export interface Plan {
+export interface TurnSetup {
   readonly runId: string
   readonly sessionId: string
   readonly branchId: string
   readonly userMessage: { readonly id: string; readonly content: Inline; readonly source: string }
   readonly environment: Readonly<SessionEnvironment>
   readonly isFirstInSession: boolean
-  override: PlanOverride
+  override: TurnOverride
   askPolicy: AskPolicy
   reject: { readonly by: string; readonly reason: string } | null
   promptEphemeral: Appendable<TurnBlock>
@@ -180,7 +180,7 @@ export interface Settle {
 
 export interface StageData {
   environment: SessionEnvironment
-  plan: Plan
+  turnSetup: TurnSetup
   view: View
   'request.before': RequestBefore
   'request.after': RequestAfter
@@ -208,7 +208,7 @@ export interface StageSpec {
 
 export const STAGES: Readonly<Record<Stage, StageSpec>> = {
   environment: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
-  plan: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  turnSetup: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   view: { budgetMs: 30_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   'request.before': { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   'request.after': { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },
@@ -225,7 +225,7 @@ export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends
 
 export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
   environment: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'promptSystem', 'promptTurn'],
-  plan: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
+  turnSetup: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
   view: ['hide', 'replace', 'compact'],
   'request.before': ['params'],
   'request.after': [],
@@ -238,7 +238,7 @@ export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<Stage
 
 export const APPENDABLE_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
   environment: ['promptSystem', 'promptTurn'],
-  plan: ['promptEphemeral'],
+  turnSetup: ['promptEphemeral'],
   view: ['hide'],
 }
 

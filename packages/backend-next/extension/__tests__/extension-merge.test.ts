@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendable, type Plan, type SessionEnvironment, type View } from '@onething/contract/stages'
+import { appendable, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
 import { ExtensionConflictError, ExtensionPatchError, mergePatch } from '../extension-merge.js'
 
 const environment = (): SessionEnvironment => ({
@@ -32,8 +32,8 @@ describe('mergePatch', () => {
   })
 
   it('类型上没开放的字段、追加字段不给数组,都算补丁非法', () => {
-    const plan = { runId: 'r' } as unknown as Plan
-    expect(() => mergePatch('plan', plan, { runId: 'hack' } as never, new Map(), 'ext-a')).toThrow(ExtensionPatchError)
+    const setup = { runId: 'r' } as unknown as TurnSetup
+    expect(() => mergePatch('turnSetup', setup, { runId: 'hack' } as never, new Map(), 'ext-a')).toThrow(ExtensionPatchError)
     const view = { runId: 'r', messages: [], hide: appendable(), replace: {}, compact: null } as View
     expect(() => mergePatch('view', view, { hide: 'm1' } as never, new Map(), 'ext-a')).toThrow(ExtensionPatchError)
     expect(mergePatch('view', view, { hide: ['m1'], compact: { throughMessageId: 'm0', summary: 's' } }, new Map(), 'ext-a').data.hide).toEqual(['m1'])

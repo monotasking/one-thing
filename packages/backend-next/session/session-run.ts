@@ -1,5 +1,5 @@
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage, Plan, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
+import type { ModelMessage, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -13,7 +13,7 @@ import type { SessionRecorder } from './session-recorder.js'
 import type { Steering } from './session-steering.js'
 
 export interface RunHandle {
-  readonly plan: Plan
+  readonly setup: TurnSetup
   readonly environment: SessionEnvironment
   readonly view: ModelView
   readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams }): Promise<ModelStreamOutcome> }
@@ -32,7 +32,7 @@ export interface RunExecutor {
 }
 
 export interface RunOptions {
-  readonly plan: Plan
+  readonly setup: TurnSetup
   readonly environment: SessionEnvironment
   readonly recorder: SessionRecorder
   readonly stages: ExtensionHost
@@ -46,24 +46,24 @@ export interface RunOptions {
   readonly clock: Clock
 }
 
-export interface PlanRunInput {
+export interface SetupTurnInput {
   readonly stages: ExtensionHost
-  readonly base: Plan
+  readonly base: TurnSetup
   readonly log: Logger
 }
 
-export interface PlannedRun {
-  readonly plan: Plan
+export interface TurnSetupResult {
+  readonly setup: TurnSetup
   readonly changes: ReadonlyArray<{ readonly stage: Stage; readonly by: string; readonly fields: readonly string[] }>
 }
 
-export async function planRun(input: PlanRunInput): Promise<PlannedRun> {
+export async function setupTurn(input: SetupTurnInput): Promise<TurnSetupResult> {
   const changes: Array<{ stage: Stage; by: string; fields: readonly string[] }> = []
-  const plan = await input.stages.transform('plan', input.base, {
+  const setup = await input.stages.transform('turnSetup', input.base, {
     sessionId: input.base.sessionId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
     recordStageChange: (change) => { changes.push(change) },
   })
-  return { plan, changes }
+  return { setup, changes }
 }
 
 export interface RunResult {
@@ -82,7 +82,7 @@ export class Run {
   private resolveDone!: (result: RunResult) => void
 
   constructor(private readonly options: RunOptions) {
-    this.id = options.plan.runId
+    this.id = options.setup.runId
     this.done = new Promise((resolve) => { this.resolveDone = resolve })
   }
 
@@ -103,7 +103,7 @@ export class Run {
 
   private context(): StageContext {
     return {
-      sessionId: this.options.plan.sessionId,
+      sessionId: this.options.setup.sessionId,
       runId: this.id,
       signal: this.controller.signal,
       log: this.options.log,
@@ -134,13 +134,13 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { plan, environment, recorder, stages, models, toolkit, steering, fold, log } = this.options
+    const { setup, environment, recorder, stages, models, toolkit, steering, fold, log } = this.options
     const context = this.context()
-    const view = new ModelView({ stages, recorder, fold, plan, environment, context })
-    const providerId = plan.override.providerId ?? environment.providerId
-    const modelId = plan.override.modelId ?? environment.modelId
+    const view = new ModelView({ stages, recorder, fold, setup, environment, context })
+    const providerId = setup.override.providerId ?? environment.providerId
+    const modelId = setup.override.modelId ?? environment.modelId
     return {
-      plan,
+      setup,
       environment,
       view,
       models: {
@@ -157,7 +157,7 @@ export class Run {
       toolkit: {
         surface: () => toolkit.surface(),
         run: (call) => toolkit.run(call, {
-          sessionId: plan.sessionId, runId: this.id, workdir: environment.workdir, askPolicy: plan.askPolicy, signal: this.controller.signal, stageContext: context,
+          sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context,
         }, recorder.toolkit()),
       },
       steering,

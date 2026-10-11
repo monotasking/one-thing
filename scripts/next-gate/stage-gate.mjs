@@ -7,7 +7,7 @@ import {
 
 export const STAGE_HOME = {
   environment: 'session/session-environment.ts',
-  plan: 'session/session-run.ts',
+  turnSetup: 'session/session-run.ts',
   settle: 'session/session-run.ts',
   view: 'session/session-model-view.ts',
   'request.before': 'provider-call/provider-call-stream.ts',
@@ -49,16 +49,16 @@ export function check(root = repoRoot) {
 
 function selfTest() {
   const dirty = {
-    [`${BACKEND_NEXT}/session/session-run.ts`]: "await stages.transform('plan', p)\nawait stages.transform('view', v) // 错地方\n",
+    [`${BACKEND_NEXT}/session/session-run.ts`]: "await stages.transform('turnSetup', p)\nawait stages.transform('view', v) // 错地方\n",
     [`${BACKEND_NEXT}/session/session-local-loop.ts`]: "const x = stages.observe('settle', s) // 执行体\n",
-    [`${BACKEND_NEXT}/extensions/acp/acp-executor.ts`]: "stages.transform('plan', p)\n",
+    [`${BACKEND_NEXT}/extensions/acp/acp-executor.ts`]: "stages.transform('turnSetup', p)\n",
     [`${BACKEND_NEXT}/toolkit/toolkit-runner.ts`]: "stages.transform(stageName, data) // 非字面量\nstages.transform('toolCall.before', c)\nstages.observe('bogus', c)\n",
     [`${BACKEND_NEXT}/extension/extension-host.ts`]: 'async transform(stage, data) { return this.run(stages.transform(stage, data)) }\n',
     [`${BACKEND_NEXT}/extensions/title/title-extension.ts`]: "api.stages.observe('settle', fn)\n",
   }
   withFixture(dirty, (root) => expectHits('stage-gate', '脏夹具', check(root).violations, 5))
   const clean = {
-    [`${BACKEND_NEXT}/session/session-run.ts`]: "await stages.transform('plan', p)\nstages.observe('settle', s)\n",
+    [`${BACKEND_NEXT}/session/session-run.ts`]: "await stages.transform('turnSetup', p)\nstages.observe('settle', s)\n",
     [`${BACKEND_NEXT}/provider-call/provider-call-stream.ts`]: "stages.transform('request.before', r); stages.observe('part.chunk', c)\n",
     [`${BACKEND_NEXT}/session/session-local-loop.ts`]: 'await h.view.history(); await h.models.stream(req)\n',
   }
@@ -70,5 +70,5 @@ if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.includes('--self-test')) { selfTest(); process.exit(0) }
   const { violations, scanned } = check()
-  process.exit(report('stage-gate', violations, { list: args.includes('--list'), scanned, rule: '阶段由原语发:plan / settle 在 session-run.ts,view 在 session-model-view.ts,request / part 在 provider-call-stream.ts,toolCall 在 toolkit-runner.ts;执行体零阶段调用。' }))
+  process.exit(report('stage-gate', violations, { list: args.includes('--list'), scanned, rule: '阶段由原语发:setup / settle 在 session-run.ts,view 在 session-model-view.ts,request / part 在 provider-call-stream.ts,toolCall 在 toolkit-runner.ts;执行体零阶段调用。' }))
 }
