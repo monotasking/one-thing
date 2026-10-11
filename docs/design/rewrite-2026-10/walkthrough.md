@@ -1,0 +1,285 @@
+# 实现导读(S0-3 时点,写给不熟 TypeScript 的人)
+
+这一页讲**今天代码里真有的东西**:住在哪、长什么样、一条消息怎么走完。代码里零注释(U19),所以「为什么」在 `handoff.md` 与 `stages.md`,「是什么」在这里和 `skills/feature/feature-map.md`。摘录的代码与仓库一字不差,但只摘关键的几段。
+
+## 0. 先认十来个记号
+
+读 TypeScript 只要认得这些,剩下的是英文单词。
+
+| 看到 | 意思 |
+| --- | --- |
+| `interface Plan { runId: string; reject: X \| null }` | 一个对象长什么样:有哪些字段、每个字段什么类型。它只在编译期存在,运行时没有这个东西。字段名后带 `?` 表示可以没有。 |
+| `type Stage = 'plan' \| 'view'` | 只能是这几个值之一。`A \| B` 读作「要么 A 要么 B」。 |
+| `readonly runId: string` | 这个字段只能读不能改。在阶段类型里它就是「扩展看得见改不了」。 |
+| `class Ledger { constructor(…) {} append(…) {} }` | 带状态和方法的对象;`new Ledger(…)` 造一个。`private` 开头的字段与方法只有它自己能用。 |
+| `async`、`await`、`Promise<T>` | 要等的事(读文件、调模型)。`Promise<T>` 是「以后会给你一个 T」,`await` 是在那里等它拿到 T。函数前写了 `async` 才能在里面 `await`。 |
+| `import { Storage } from '@onething/backend-next/storage'` | 从另一个功能的**入口**拿名字。`@onething/backend-next/storage` 对应 `packages/backend-next/package.json` 里 exports 的一把键,指到 `storage/storage.ts`。 |
+| `export class …` / `export function …` | 这个名字外面能用。每个功能的入口文件只做 export,它就是那个功能的目录。 |
+| `Ledger<R>` | 泛型:同一个类,`R`(记录长什么样)由用的人填。`Ledger<SessionRecord>` 就是会话账本。 |
+| `{ ...state, lastSeq: 5 }` | 复制 `state` 再把 `lastSeq` 改成 5,原来的 `state` 不动。所有「不可变」的地方都这么写。 |
+| `Map` / `Set` | 键值表 / 不重复的集合。 |
+| `AbortController` / `AbortSignal` | 取消令牌。谁调了 `controller.abort()`,拿着它 `signal` 的人都知道该停(模型请求、工具子进程)。 |
+| `(m) => m.role === 'user'` | 匿名函数:给一个 `m`,返回它是不是用户消息。 |
+| `x as unknown as T` | 强转,「编译器你信我」。新后端只在泛型合并那几处用;审到它就问一句为什么。 |
+
+## 1. 代码住哪
+
+| 目录 | 一句话 | 层 |
+| --- | --- | --- |
+| `packages/contract/` | 后端与客户端都认的名字与形状:账本记录类型、折账归约器、七个阶段的类型、扩展清单、`Ref` / `Inline`。只引自己(将来加 zod)。 | 契约 |
+| `packages/backend-next/clock/` | 时钟接口与两只实现;预算、定时都读它,测试里手动推。 | L0 |
+| `logging/` | 日志接口与两只实现。 | L0 |
+| `signal/` | 信号总线:瞬时通知的发布订阅(流式块、环境变化)。 | L0 |
+| `storage/` | store 根目录、布局表、原子写、通用账本 `Ledger<R>`、blob 库。 | L0 |
+| `provider/` | 服务商协议类:`Provider` 基类与 `OpenAIChatProvider`。核心只有协议,具体哪几家是扩展。 | L1 |
+| `permission/` | 权限桌:按效果判要不要问人,问就落账、等答。 | L2 |
+| `toolkit/` | 工具系统:`Tool` 接口、read / write / bash、`Toolkit` 管线。 | L2 |
+| `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
+| `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
+| `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView。 | L3 |
+| `extensions/<id>/` | 内置扩展,今天两只:`fake-provider`(测试用)、`deepseek`。名册 `extensions/builtin-extensions.ts`。 | 扩展 |
+
+每个目录的入口是 `<目录>/<目录>.ts`,文件名都以目录名打头,所以 `rg session-run` 只会命中一处。全部功能的入口交出什么、哪些不变量有测试,看生成的 `skills/feature/feature-map.md`。
+
+## 2. 磁盘上只有一样东西:账本
+
+一个 store(缺省 `~/.onething-next`)里:
+
+```
+sessions/<会话 id>/ledger.jsonl     这个会话的账本,只追加
+sessions/<会话 id>/blobs/<hash>     超过 64KB 的正文,按内容哈希存
+sessions-index.json                 会话列表的索引,派生物,删了会重建
+```
+
+账本一行一条记录,长这样(`seq` 与 `time` 是账本盖的,其余是写者给的):
+
+```json
+{"seq":3,"time":1791700000000,"type":"message/user","data":{"id":"m1","branchId":"main","content":"读一下 a.txt","attachments":[],"source":"user"}}
+```
+
+**写一行**在 `storage/storage-ledger.ts`:
+
+```ts
+private async writeLine(record: R, durable: boolean): Promise<Sealed<R>> {
+  const seq = this.lastSeq + 1
+  const sealed: Sealed<R> = { seq, time: this.now(), ...record }
+  const line = `${JSON.stringify(sealed)}\n`
+  const bytes = Buffer.from(line, 'utf8')
+  await this.handle.write(bytes, 0, bytes.length, this.byteLength)
+  if (durable) await this.handle.datasync()
+  this.byteLength += bytes.length
+  this.lastSeq = seq
+  return sealed
+}
+```
+
+逐行读:序号加一;把序号和时间盖到记录上(`...record` 是把记录的字段复制进来);变成一行 JSON 文本;转成字节;写到文件当前长度的位置;要求持久就 `datasync`(逼操作系统落盘,只在轮结束、权限应答、退出时要求);记下新长度和新序号。追加前另有一步核对文件长度,别的进程写过就抛错。`Ledger` 不认识记录的含义,会话、收件、Job 三本账共用它。
+
+**会话账本壳**在 `session/session-ledger.ts`:路径、超过 64KB 的文本字段先写 blob 再把记录里的那一格换成 `{ ref: { hash, bytes } }`、按记录类型决定缺省要不要 `datasync`、追加后通知索引。
+
+**折账**在 `packages/contract/session-fold.ts`,只有一只函数:
+
+```ts
+export function fold(state: FoldedSession, record: SealedSessionRecord, options: FoldOptions = {}): FoldedSession {
+  const next = foldOne(state, record, options)
+  return { ...next, lastSeq: record.seq, meta: { ...next.meta, updatedAt: record.time } }
+}
+```
+
+给它「现状」和「一条记录」,它返回新的「现状」,旧的不动。`foldOne` 里是一个 `switch`,每种记录类型一个分支:`message/user` 往 `messages` 尾部加一条用户消息;`run/start` 加一条状态为 `streaming` 的助手消息(它的 id 就是 `runId`);`part/end` 往那条助手消息的 `parts` 里加一个内容块;`toolCall/call` 加一个 `status: 'pending'` 的工具块,`toolCall/result` 把它改成 `done`;`run/end` 把状态改成 `completed` / `failed` / `aborted`。整本账从空状态开始一条条 `fold` 过去就是 messages,后端与界面用的是同一份代码。
+
+折出来的会话 `FoldedSession` 有:`meta`(标题、工作目录、服务商、模型……)、`branches`、`messages`、`permissions`(问过的卡与答案)、`compacted`(最近一次压缩)、`ext`(扩展自己的节点,核心不看)、`lastSeq`。
+
+## 3. 一条消息的旅程
+
+### 3.1 `Session.send`(`session/session-commands.ts`)
+
+```ts
+async send(input: SendInput): Promise<SendResult> {
+  const messageId = input.messageId ?? randomUUID()
+  const source = input.source ?? 'user'
+  await this.ledger.append({ type: 'message/user', data: { id: messageId, branchId: ROOT_BRANCH_ID, content: input.text, attachments: [], source } })
+  if (this.activeRun !== null) {
+    this.steering.push()
+    return { messageId, runId: this.activeRun.id, steered: true }
+  }
+  const environment = this.environment()
+  const runId = randomUUID()
+  const recorder = new SessionRecorder(this.ledger, runId)
+  const basePlan: Plan = { … }
+  const { plan, changes: planChanges } = await planRun({ stages: this.deps.stages, base: basePlan, log: this.deps.log })
+  await recorder.runStart({ … environmentHash: environment.inputsHash })
+  for (const change of planChanges) recorder.stageChanged(change.stage, change.by, change.fields)
+  if (plan.reject !== null) {
+    await recorder.runRejected(…)
+    throw new RunRejectedError(runId, plan.reject.by, plan.reject.reason)
+  }
+  const run = new Run({ plan, environment, recorder, … fold: () => this.state, … })
+  this.activeRun = run
+  this.steering = new Steering()
+  run.start().finally(() => { if (this.activeRun === run) this.activeRun = null })
+  return { messageId, runId, steered: false }
+}
+```
+
+读法:`??` 是「左边没有就用右边」。先把用户消息落账。如果这个会话正有一轮在跑,就只是记一笔「有人插话」然后返回,那条消息会被下一次请求自然带上(见 3.3)。否则取**会话环境**(`this.environment()`,输入没变就是缓存的那份),铸一个 `runId`,造 `basePlan`,交给 `planRun` 跑 `plan` 阶段(扩展在这里改问答策略、拒发等),然后 `run/start` 落账。`reject` 不为空就记 `run/rejected` 并抛错,调用方(将来是 CLI)当场拿到。否则造一个 `Run`,`run.start()` 不等它跑完就返回。`.finally(…)` 是「不管成败,跑完把活动轮清掉」。
+
+### 3.2 `Run.execute`(`session/session-run.ts`)
+
+```ts
+private async execute(): Promise<void> {
+  const { plan, environment, recorder, stages, executors } = this.options
+  let outcome: Settle['outcome'] = 'completed'
+  let error: { name: string; message: string } | undefined
+  try {
+    const executor = executors.get(environment.executor)
+    await executor.drive(this.handle())
+    if (this.controller.signal.aborted) outcome = 'aborted'
+  } catch (err) {
+    outcome = this.controller.signal.aborted ? 'aborted' : 'failed'
+    if (outcome === 'failed') error = …
+    this.options.log.warn('run failed', { runId: this.id, outcome, err })
+  } finally {
+    const settle: Settle = { runId: this.id, outcome, lastAssistantText: …, usage: this.usage, requests: this.requests }
+    await recorder.runEnd(outcome, { …error…, …by… })
+    stages.observe('settle', settle, this.context())
+    this.resolveDone({ outcome, usage: this.usage, requests: this.requests })
+  }
+}
+```
+
+`try / catch / finally` 是这一段的全部骨架:正常跑完是 `completed`;抛错了看是不是因为被中止,是就 `aborted`,不是就 `failed`;**不管哪种**,`finally` 里一定写 `run/end`、一定发 `settle` 给观察的扩展。`executors.get(environment.executor)` 取执行体,缺省是 `local`;`this.handle()` 造一只句柄交给它,句柄上只有原语,拿不到 `Session`、`Ledger`。
+
+### 3.3 默认循环(`session/session-local-loop.ts`)
+
+```ts
+export const localExecutor: RunExecutor = {
+  id: 'local',
+  uses: ['view', 'models.stream', 'toolkit.run'],
+  drive: async (handle) => {
+    for (let index = 0; index < LOCAL_LOOP_REQUEST_LIMIT; index++) {
+      if (handle.signal.aborted) return
+      const history = await handle.view.history()
+      const composed = await handle.view.compose(history)
+      const response = await handle.models.stream({ index, system: composed.system, messages: composed.messages, tools: handle.toolkit.surface() })
+      for (const call of response.toolCalls) {
+        if (handle.signal.aborted) return
+        await handle.toolkit.run({ id: call.id, toolId: call.name, args: call.args, requestIndex: index })
+      }
+      const steered = handle.steering.drain() > 0
+      if (response.finish !== 'tool_calls' && !steered) return
+    }
+  },
+}
+```
+
+这就是整个 agent 循环,十几行,**一行阶段调用都没有**(门守着)。每一圈:从折出来的会话重算模型看到的历史,拼成请求,调一次模型,逐个跑它要的工具,然后决定要不要再来一圈:模型说还要调工具,或者中途有人插话,就再来;否则结束。它不自己存历史,所以工具结果、插话、压缩都在下一圈自然出现。
+
+### 3.4 模型看到的历史(`session/session-model-view.ts`)
+
+`history()` 四步:只留当前分支上的消息;有压缩记录就把被压掉的那段换成一条摘要;交给 `view` 阶段让扩展 `hide` / `replace`;把折出来的消息转成协议形状。转的时候一条助手消息按 `requestIndex` 切开,同一次请求里的文本和工具调用是一条 `assistant`,它们的结果紧跟一条 `tool`,这是 OpenAI 协议要求的次序。
+
+`compose(history)` 拼 system(环境里各扩展推的段落按 `order` 排好拼起来,或者本轮覆盖的整份替换),再算**上下文更新**:环境里的 turn 块对照「模型之前已经看过的块」做差,差的部分落一条 `context/turn-update` 记录,并渲染成 `<context-update>` 尾块接在这轮用户消息后面。
+
+### 3.5 调一次模型(`provider-call/provider-call-stream.ts`)
+
+`ModelCalls.stream` 做的事按顺序:发 `request.before` 阶段(扩展只能改参数)→ 记 `request/recipe`(system 的哈希、每条消息的哈希、环境指纹)→ 取服务商实例 → 调它的 `streamTurn`,给它一只 `sink`。服务商每收到一个流式块就调 `sink.chunk`,这边把块发成信号(给界面)并 `observe('part.chunk')`;一个块收完调 `sink.partEnd`,这边发 `part.end` 阶段(扩展可改内容)再记 `part/end`。流结束记 `request/response`(用量、收场原因)并 `observe('request.after')`。中途抛错(含中止):把还开着的块写成 `part/end { truncated: true }`,记 `request/error`,再把错抛回去。
+
+服务商那边,`provider/provider-openai-chat.ts` 的 `OpenAIChatProvider.streamTurn` 发 HTTP 请求、按 SSE 切帧、把 `reasoning_content` 和 `content` 分成两种块、把工具调用的参数跨多帧拼起来。DeepSeek 只是它的子类,改了基址、模型表和用量字段的映射。
+
+### 3.6 跑一个工具(`toolkit/toolkit-runner.ts`)
+
+```ts
+async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorder): Promise<ToolRunOutcome> {
+  const { stages, permissions } = this.options
+  await recorder.toolCall(call)
+  const before: ToolCallBefore = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, veto: null }
+  const reviewed = await stages.transform('toolCall.before', before, context.stageContext)
+  if (reviewed.veto !== null) {
+    return this.finish(recorder, call, { text: `工具调用被 ${reviewed.veto.by} 否决:${reviewed.veto.reason}` }, false, 'deny')
+  }
+  const tool = this.tools.get(call.toolId)
+  …
+  args = tool.validate(call.args)
+  …
+  const permission = await permissions.ask({ … effects: tool.effects }, context.askPolicy, recorder)
+  if (permission.decision === 'deny') { … }
+  result = await tool.apply(args, { … workdir: context.workdir, signal: context.signal, … })
+  …
+  const final = await stages.transform('toolCall.after', after, context.stageContext)
+  return this.finish(recorder, call, final.result, final.ok, 'allow')
+}
+```
+
+管线是固定的:落账 → 让扩展审(只能否决)→ 查工具 → 校验参数 → 按**效果**授权 → 执行 → 让扩展改结果 → 落账。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
+
+### 3.7 收场
+
+`run/end` 落账,`settle` 发给观察者(标题、翻译、花费这些将来都在这里异步做)。界面侧不在今天的范围里,但它会收到同一串记录,用同一只 `fold` 折出同一份 messages。
+
+## 4. 扩展怎么挂上来(`extension/`)
+
+一只扩展是一个对象,两样东西:**清单**和 **`activate(api)`**。看最小的真例子,`extensions/deepseek/deepseek-extension.ts`:
+
+```ts
+export const deepseekExtension = defineExtension({
+  manifest: { id: 'deepseek', name: 'DeepSeek', version: '0.0.0', description: '…' },
+  activate(api) {
+    api.providers.register(new DeepSeekProvider(process.env[DEEPSEEK_API_KEY_ENV] ?? ''))
+  },
+})
+```
+
+`api` 上今天有:`stages.transform(阶段, 函数)`、`stages.observe(阶段, 函数)`、`providers.register(服务商)`、`extensions.use(别的扩展 id)`、`onDispose(函数)`、`log`。扩展**只能** `import '@onething/backend-next/extension'`(协议类也从这里出),不能引任何核心功能,门守着。
+
+宿主分发一个阶段(`extension/extension-host.ts`):
+
+```ts
+async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: StageContext): Promise<StageData[S]> {
+  const spec = STAGES[stage]
+  let current = Object.freeze({ ...data }) as unknown as StageData[S]
+  const writtenBy: WrittenBy = new Map()
+  for (const { id, fn } of this.handlers(stage, 'transforms')) {
+    const controller = new AbortController()
+    let patch: Patch<S> | undefined
+    try {
+      patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), spec.budgetMs, controller)
+    } catch (err) {
+      if (spec.onFail === 'veto') { current = this.applyVeto(stage, current, id, err, writtenBy); … }
+      this.log.warn('extension transform failed', { ext: id, stage, … })
+      continue
+    }
+    current = this.applyPatch(stage, current, patch, writtenBy, id, ctx)
+  }
+  return current
+}
+```
+
+按清单声明的顺序挨个调扩展的函数,每只有预算(`withBudget` 到点就 `abort`),抛错或超时就「保持上一只的值」继续;只有 `toolCall.before` 例外,失败等于否决。扩展返回的补丁经 `applyPatch` 合进数据:只许改类型上开放的字段,标量字段一次分发只许一只扩展写,追加字段拼接,记录字段按键合并。`Object.freeze` 让扩展改不了传进去的对象。七个阶段各能改什么、谁发、预算多少,在 `stages.md`。
+
+**会话环境**(`session/session-environment.ts`)是第七个阶段:工作目录、服务商、模型、执行体、system 段、turn 块,由账本元数据、ext 节点、设置缺省算出,输入不变不重算;扩展的变换跑完之后,用户在账本里选的服务商与模型会再盖回去。界面显示的环境与下一次 Plan 读的是同一个对象。
+
+## 5. 怎么验证、怎么读测试
+
+- `bun run typecheck:next`:类型检查。`bun run next:gate`:七道结构门加地图检查,每道门红了会打出规矩与修法。`bun run test:next`:全部单测。`bun run next:drill`:在临时 worktree 里加一只空扩展证明只动目录与名册。`bun run next:ledger-smoke`:两万条记录、硬杀、重开。
+- 端到端测试在 `session/__tests__/session-run.test.ts`。它先用 `session-world.ts` 的 `buildWorld()` 搭一个完整的小世界(临时 store、手动时钟、宿主、假服务商、工具、权限桌、`Sessions`),然后给假服务商写**脚本**:第一次回什么块、要调哪个工具,第二次回什么。读一条测试就是读一遍「用户发了什么 → 账本里出现了哪几行 → 折出来的消息长什么样」。`waitFor` 是等条件成立;`world.clock.advance(30_001)` 是把手动时钟拨快 30 秒,让「审查扩展超时」真的发生而不用真等。
+- 契约的金样在 `packages/contract/__fixtures__/ledger-v1/`:手写的账本与期望折法,一种记录类型改了折法,diff 里一眼看见。
+
+## 6. 名字对照
+
+| 名字 | 是什么 | 在哪 |
+| --- | --- | --- |
+| 账本 `Ledger` / 账本记录 | 只追加的 JSONL 与它的一行 | `storage/storage-ledger.ts`、`contract/session-records.ts` |
+| 折账 `fold` / 折出来的会话 `FoldedSession` | 从账本算出的现状(messages 等) | `contract/session-fold.ts` |
+| `Ref` / `Inline` | 大内容的引用 / 可能很大的文本字段 | `contract/shapes.ts` |
+| 会话 `Session` / `Sessions` | 一个会话的命令面 / 打开着的会话们 | `session/session-commands.ts`、`session-sessions.ts` |
+| 一轮 `Run` / 执行体 `RunExecutor` / `local` | 一条用户消息引起的全部 / 替 Run 跑的那段代码 / 缺省的那只 | `session/session-run.ts`、`session-local-loop.ts` |
+| 环境 `SessionEnvironment` | 会话级的上下文(模型、system 段、turn 块……) | `contract/stages.ts`、`session/session-environment.ts` |
+| `Plan` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |
+| `ModelView` | 模型这次请求看到的历史 | `session/session-model-view.ts` |
+| 阶段 / `transform` / `observe` / `Patch` | 扩展碰一轮的位置 / 两种挂法 / 补丁 | `contract/stages.ts`、`extension/` |
+| `Toolkit` / `Tool` / 效果 | 工具管线 / 一个工具 / 它声明的副作用 | `toolkit/` |
+| `PermissionDesk` | 权限卡的问与答 | `permission/` |
+| `Provider` / `OpenAIChatProvider` | 协议类;一家服务商是它的子类,住扩展里 | `provider/`、`extensions/deepseek/` |
+| `ModelCalls` / `ProviderRegistry` | 调一次模型 / 扩展登记的服务商表 | `provider-call/` |
+| `SignalBus` | 瞬时通知 | `signal/` |

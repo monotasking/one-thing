@@ -112,7 +112,7 @@ export class Run {
   }
 
   private async execute(): Promise<void> {
-    const { plan, environment, recorder, stages, executors } = this.options
+    const { environment, recorder, stages, executors } = this.options
     let outcome: Settle['outcome'] = 'completed'
     let error: { name: string; message: string } | undefined
     try {
@@ -131,7 +131,6 @@ export class Run {
       stages.observe('settle', settle, this.context())
       this.resolveDone({ outcome, usage: this.usage, requests: this.requests })
     }
-    void plan
   }
 
   private handle(): RunHandle {
