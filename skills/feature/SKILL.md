@@ -7,6 +7,12 @@ description: 在新后端(packages/backend-next)加一个功能或扩展时用:�
 
 读完这一页再动手。规则正本在根 `CLAUDE.md`、交接 `docs/design/rewrite-2026-10/handoff.md`、设计 `docs/design/rewrite-2026-10/architecture-v3.md`,这里只写顺序与判据,不复述。
 
+## 0. 先看地图
+
+`feature-map.md`(同目录,生成物)列出每个核心功能是什么、入口交出哪些名字、哪些不变量有测试守着,以及扩展与契约。
+改落点先在这里找;做完跑 `bun run next:feature-map` 重生成,`next:gate` 里的 `--check` 过期就红。加一个核心功能或契约文件,
+要在 `feature-descriptions.json` 加一行「是什么」(扩展写在清单的 `description` 里),缺了门红。
+
 ## 1. 先写完成标志,再写代码
 
 完成标志必须是**命令跑得出来的**:一条 CLI 命令加对 JSON 输出与退出码的断言、一道门、一条测试。写不成命令的标志回头改成命令。没有「打开桌面看一眼」。排期里每批已有的完成标志照用;没有的先补进任务说明。
