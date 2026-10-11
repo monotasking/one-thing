@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  BACKEND_NEXT, CONTRACT, expectHits, fileNameOwners, fileNameStartsWithOwner, isMain, listSourceFiles, repoRoot, report, withFixture,
+  BACKEND_NEXT, CLIENT_NEXT, CLI_NEXT, CONTRACT, expectHits, fileNameOwners, fileNameStartsWithOwner, isMain, listSourceFiles, repoRoot, report, withFixture,
 } from './lib/next-structure.mjs'
 
 export const GENERIC_STEMS = new Set(['index', 'types', 'utils', 'helpers', 'service', 'manager', 'runtime', 'registry', 'store', 'core', 'common', 'misc'])
@@ -12,8 +12,8 @@ const stemOf = (name) => name.replace(/\.d\.ts$|\.tsx?$/, '')
 export function check(root = repoRoot) {
   const violations = []
   let scanned = 0
-  for (const pkg of [BACKEND_NEXT, CONTRACT]) {
-    if (!fs.existsSync(path.join(root, pkg))) { violations.push({ file: pkg, message: '包目录不存在' }); continue }
+  for (const pkg of [BACKEND_NEXT, CONTRACT, CLIENT_NEXT, CLI_NEXT]) {
+    if (!fs.existsSync(path.join(root, pkg))) { if (pkg === BACKEND_NEXT || pkg === CONTRACT) violations.push({ file: pkg, message: '包目录不存在' }); continue }
     const files = listSourceFiles(root, pkg, { includeDts: true })
     scanned += files.length
     const byName = new Map()

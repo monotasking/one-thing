@@ -26,7 +26,7 @@
 
 | 目录 | 一句话 | 层 |
 | --- | --- | --- |
-| `packages/contract/` | 后端与客户端都认的名字与形状:账本记录类型、折账归约器、七个阶段的类型、扩展清单、`Ref` / `Inline`。只引自己(将来加 zod)。 | 契约 |
+| `packages/contract/` | 后端与客户端都认的名字与形状:账本记录类型、折账归约器、七个阶段的类型、扩展清单、`Ref` / `Inline` / `Page`、`defineContract` 与 session / backend 两份契约、契约名册。只引自己加 zod。 | 契约 |
 | `packages/backend-next/clock/` | 时钟接口与两只实现;预算、定时都读它,测试里手动推。 | L0 |
 | `logging/` | 日志接口与两只实现。 | L0 |
 | `signal/` | 信号总线:瞬时通知的发布订阅(流式块、环境变化)。 | L0 |
@@ -36,7 +36,11 @@
 | `toolkit/` | 工具系统:`Tool` 基类 → `FileTool` / `ProcessTool` → `ReadTool` / `WriteTool` / `BashTool`(与服务商同一种层次),`Toolkit` 管线。 | L2 |
 | `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
 | `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
-| `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView。 | L3 |
+| `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView、会话契约的处理函数。 | L3 |
+| `http-server/` | 界面与 CLI 连进来的 HTTP 面:`Dispatcher`(读契约、校验入参)、`POST /api/rpc`、`GET /api/stream` 一条 SSE、发现文件 `run/http.json`。 | L4 |
+| `backend.ts`、`backend-standalone-main.ts` | 装配配方 `assembleBackend()` 与进程入口(按路径把名册交给装配)。 | 包根 |
+| `packages/client-next/` | 客户端 SDK:`Transport`(fetch + Bearer + SSE)、`Client.of(契约)`、发现文件读取。只引契约。 | 客户端 |
+| `apps/cli-next/` | CLI `onething-next`:`backend start\|stop\|status`、`chat`,其余子命令由契约名册生成;机器优先。只经 SDK。 | 客户端 |
 | `extensions/<id>/` | 内置扩展,今天两只:`fake-provider`(测试用)、`deepseek`。名册 `extensions/builtin-extensions.ts`。 | 扩展 |
 
 每个目录的入口是 `<目录>/<目录>.ts`,文件名都以目录名打头,所以 `rg session-run` 只会命中一处。全部功能的入口交出什么、哪些不变量有测试,看生成的 `skills/feature/feature-map.md`。
@@ -215,7 +219,11 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 
 ### 3.7 收场
 
-`run/end` 落账,`settle` 发给观察者(标题、翻译、花费这些将来都在这里异步做)。界面侧不在今天的范围里,但它会收到同一串记录,用同一只 `fold` 折出同一份 messages。
+`run/end` 落账,`settle` 发给观察者(标题、翻译、花费这些将来都在这里异步做)。
+
+### 3.8 进程外怎么看到这一切(`http-server/`、`packages/client-next/`、`apps/cli-next/`)
+
+客户端发 `POST /api/rpc`,信封是 `{ contract: 'session', kind: 'command', name: 'send', input: {…} }`;`Dispatcher` 查契约名册、用契约里的 zod schema 校验入参、调处理函数,答 `{ ok: true, output }` 或 `{ ok: false, error: { code, message } }`,错误码是契约里写死的。`GET /api/stream` 是唯一的事件流:每条账本记录追加时推一帧 `record`,每个信号推一帧 `signal`;带 `?session=<id>&after=<seq>` 时先回放那本账。客户端用 `client.of(sessionContract)` 得到一组有类型的函数,`commands.send({ sessionId, text })` 的入参出参类型都从契约派生。CLI 的子命令就是把这些函数接到命令行:`onething-next session send sessionId=… text=…`,输出 JSON,退出码 0 成功、1 契约错误码、2 用法、3 连不上后端;`chat` 是手写的那条,开流、发消息、逐帧打 NDJSON 直到 `run/end`。
 
 ## 4. 扩展怎么挂上来(`extension/`)
 
@@ -261,6 +269,7 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 
 ## 5. 怎么验证、怎么读测试
 
+- `bun run next:backend --store <dir>` 起一台后端;`bun run next:cli backend start --store <dir>` 后台拉起一台并等它就绪;`bun run next:cli chat "你好" --store <dir>` 聊一句(缺省服务商走环境变量 `ONETHING_NEXT_PROVIDER` / `ONETHING_NEXT_MODEL`,`fake` / `fake-1` 是回显)。
 - `bun run typecheck:next`:类型检查。`bun run next:gate`:七道结构门加地图检查,每道门红了会打出规矩与修法。`bun run test:next`:全部单测。`bun run next:drill`:在临时 worktree 里加一只空扩展证明只动目录与名册。`bun run next:ledger-smoke`:两万条记录、硬杀、重开。
 - 端到端测试在 `session/__tests__/session-run.test.ts`。它先用 `session-world.ts` 的 `buildWorld()` 搭一个完整的小世界(临时 store、手动时钟、宿主、假服务商、工具、权限桌、`Sessions`),然后给假服务商写**脚本**:第一次回什么块、要调哪个工具,第二次回什么。读一条测试就是读一遍「用户发了什么 → 账本里出现了哪几行 → 折出来的消息长什么样」。`waitFor` 是等条件成立;`world.clock.advance(30_001)` 是把手动时钟拨快 30 秒,让「审查扩展超时」真的发生而不用真等。
 - 契约的金样在 `packages/contract/__fixtures__/ledger-v1/`:手写的账本与期望折法,一种记录类型改了折法,diff 里一眼看见。
@@ -288,6 +297,6 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 
 **根规矩**:磁盘上只有账本,一切现状是算出来的,写只有 `Ledger.append` 一条路;记录类型只加不改、未知类型跳过,起名是永久决定;核心不认识任何功能,扩展只从 `@onething/backend-next/extension` 一扇门拿东西;阶段由原语发、循环零阶段调用;门红了改代码不改门,没有基线与豁免;一个会话同时一个活动轮,忙时发消息并入当前轮;一个 store 一个后端,靠文件长度抓外来写者、没有锁;进程被杀不丢已写记录,断电可能丢流式过程里最后几条(只在轮结束、权限应答、退出时 `datasync`);`request/response` 在工具调用之前落账,助手消息 id = `runId`,内容块按 `requestIndex` 分组,TurnSetup 期间的改动攒到 `run/start` 之后写;权限逐次问,`fs_read` 免问,没有「始终允许」。
 
-**今天还没有**:HTTP 与 CLI、设置与凭证(钥匙读 `ONETHING_NEXT_DEEPSEEK_KEY`)、压缩扩展、分支的创建、Job 与收件账本、第三方扩展与热重载、熔断、开发期深冻结、临时文件清扫与 GC、打开会话的淘汰、代理与受管 fetch。
+**今天还没有**:设置与凭证(钥匙读 `ONETHING_NEXT_DEEPSEEK_KEY`)、压缩扩展、分支的创建、Job 与收件账本、第三方扩展与热重载、熔断、开发期深冻结、临时文件清扫与 GC、打开会话的淘汰、代理与受管 fetch。
 
 **已知毛刺**:bash 的工作目录只是 cwd,`cd ..` 就出去了,沙箱是「问人」不是「关住」;`session/compacted` 的 `by` 写死 `ext:view`;压缩摘要塞成一条 user 消息放历史开头;宿主与合并里几处 `as unknown as` 是泛型绕编译器;`Appendable` 的品牌只在类型上;端到端测试的 `waitFor` 轮询真时间。

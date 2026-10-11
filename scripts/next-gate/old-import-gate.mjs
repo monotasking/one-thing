@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import {
-  BACKEND_NEXT, CLI_NEXT, CONTRACT, expectHits, importSpecifiers, isMain, isTestPath, listSourceFiles, readSource, repoRoot, report,
+  BACKEND_NEXT, CLIENT_NEXT, CLI_NEXT, CONTRACT, expectHits, importSpecifiers, isMain, isTestPath, listSourceFiles, readSource, repoRoot, report,
   resolveRelative, withFixture,
 } from './lib/next-structure.mjs'
 
@@ -14,7 +14,7 @@ const isOld = (spec, resolved) => spec === '@onething/backend' || spec.startsWit
 export function check(root = repoRoot) {
   const violations = []
   let scanned = 0
-  for (const pkg of [BACKEND_NEXT, CONTRACT, CLI_NEXT]) {
+  for (const pkg of [BACKEND_NEXT, CONTRACT, CLIENT_NEXT, CLI_NEXT]) {
     const files = listSourceFiles(root, pkg, { includeTests: true })
     scanned += files.length
     for (const file of files) {
@@ -29,8 +29,8 @@ export function check(root = repoRoot) {
         if (pkg === BACKEND_NEXT && (specifier === '@onething/backend-client' || specifier.startsWith('@onething/backend-client/'))) {
           violations.push({ file, line, message: `后端不引客户端 SDK:${specifier}` })
         }
-        if (pkg === CLI_NEXT && (specifier === '@onething/backend-next' || specifier.startsWith('@onething/backend-next/'))) {
-          violations.push({ file, line, message: `新 CLI 不引后端包,只经 SDK 与契约:${specifier}` })
+        if ((pkg === CLI_NEXT || pkg === CLIENT_NEXT) && (specifier === '@onething/backend-next' || specifier.startsWith('@onething/backend-next/'))) {
+          violations.push({ file, line, message: `${pkg === CLI_NEXT ? '新 CLI' : '客户端 SDK'}不引后端包,只经契约:${specifier}` })
         }
       }
     }

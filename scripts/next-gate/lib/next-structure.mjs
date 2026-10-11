@@ -8,6 +8,7 @@ export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 export const BACKEND_NEXT = 'packages/backend-next'
 export const CONTRACT = 'packages/contract'
 export const CLI_NEXT = 'apps/cli-next'
+export const CLIENT_NEXT = 'packages/client-next'
 
 export const EXTENSIONS_DIR = 'extensions'
 
