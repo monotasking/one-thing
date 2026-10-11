@@ -1,4 +1,6 @@
-export const drillNoopExtension = {
-  manifest: { id: 'drill-noop', name: '演练:空扩展', version: '0.0.0' },
+import { defineExtension } from '@onething/backend-next/extension'
+
+export const drillNoopExtension = defineExtension({
+  manifest: { id: 'drill-noop', name: '演练:空扩展', version: '0.0.0', description: '只有清单,没有行为;extension:drill 用它证明加一只扩展只动自己的目录与名册一行。' },
   activate() {},
-} as const
+})

@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto'
+import type { FoldedMeta } from '@onething/contract/session-fold'
+import { appendable, type SessionEnvironment } from '@onething/contract/stages'
+import type { ExtensionHost } from '@onething/backend-next/extension'
+import type { Logger } from '@onething/backend-next/logging'
+
+export interface EnvironmentInputs {
+  readonly meta: FoldedMeta
+  readonly ext: Readonly<Record<string, unknown>>
+  readonly defaults: { readonly providerId: string; readonly modelId: string }
+  readonly extensionsRevision: string
+}
+
+export interface SessionEnvironmentStateOptions {
+  readonly stages: ExtensionHost
+  readonly log: Logger
+  readonly onChanged?: (environment: SessionEnvironment) => void
+}
+
+export function hashInputs(inputs: EnvironmentInputs): string {
+  return createHash('sha256').update(stableJson(inputs)).digest('hex').slice(0, 16)
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
+  if (typeof value === 'object' && value !== null) {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+export class SessionEnvironmentState {
+  private last: SessionEnvironment | null = null
+  private recomputes = 0
+
+  constructor(private readonly options: SessionEnvironmentStateOptions) {}
+
+  current(inputs: EnvironmentInputs): SessionEnvironment {
+    const inputsHash = hashInputs(inputs)
+    if (this.last !== null && this.last.inputsHash === inputsHash) return this.last
+    const computed = this.compute(inputs, inputsHash)
+    this.recomputes += 1
+    const changed = this.last === null || stableJson(this.last) !== stableJson(computed)
+    this.last = computed
+    if (changed) this.options.onChanged?.(computed)
+    return computed
+  }
+
+  recomputeCount(): number {
+    return this.recomputes
+  }
+
+  private compute(inputs: EnvironmentInputs, inputsHash: string): SessionEnvironment {
+    const base: SessionEnvironment = {
+      sessionId: inputs.meta.id,
+      kind: inputs.meta.kind,
+      workdir: inputs.meta.workdir,
+      ext: inputs.ext,
+      inputsHash,
+      providerId: inputs.meta.providerId ?? inputs.defaults.providerId,
+      modelId: inputs.meta.modelId ?? inputs.defaults.modelId,
+      thinking: 'off',
+      executor: 'local',
+      systemPrompt: { mode: 'compose' },
+      flags: {},
+      promptSystem: appendable(),
+      promptTurn: appendable(),
+    }
+    const transformed = this.options.stages.transformSync('environment', base, {
+      sessionId: inputs.meta.id,
+      runId: null,
+      signal: new AbortController().signal,
+      log: this.options.log,
+    })
+    const ledgerFacts = {
+      providerId: inputs.meta.providerId ?? transformed.providerId,
+      modelId: inputs.meta.modelId ?? transformed.modelId,
+    }
+    return Object.freeze({ ...transformed, ...ledgerFacts })
+  }
+}

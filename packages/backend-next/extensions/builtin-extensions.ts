@@ -1,2 +1,4 @@
-export const BUILTIN_EXTENSIONS = [
-] as const
+import type { ExtensionDefinition } from '@onething/backend-next/extension'
+
+export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
+]

@@ -1,8 +1,12 @@
 {
   "backend-next/logging": "日志接口与两只实现(noop、stderr JSON 行);谁构造由装配定,import 不做事。",
-  "backend-next/session": "一个会话一本账:会话账本壳(大字段进 blob、按记录类型定缺省 fsync、追加后通知索引)与会话列表的派生索引。命令面、Run、ModelView、会话环境在 S0-2 / S0-3。",
+  "backend-next/session": "一个会话一本账:会话账本壳(大字段进 blob、按记录类型定缺省 fsync、追加后通知索引)、会话列表的派生索引、会话环境(输入变了才重算,账本事实 > 扩展变换 > 设置缺省)。命令面、Run、ModelView 在 S0-3。",
   "backend-next/storage": "store 根目录与它下面每个文件的唯一入口:布局表、原子写、通用账本 Ledger<R>(三本账共用)、blob 库;Storage 按根构造一步步传下去,没有全局 getter。",
   "contract/shapes": "线上统一形状:Ref(大内容引用)、Inline(64KB 以上只放引用)。Card / Detail / Page 在 S0-4。",
   "contract/session-records": "会话账本的 24 种核心记录类型 + ext/<id>/*;每条自足、只加不改;一轮只有一条收场记录 run/end;流式块不落账。",
-  "contract/session-fold": "折账:唯一的归约器 fold(state, record),全量 = reduce、增量 = 调一次;折出 meta / branches / messages / permissions / compacted / ext;不负责模型看到的历史(ModelView)。"
+  "contract/session-fold": "折账:唯一的归约器 fold(state, record),全量 = reduce、增量 = 调一次;折出 meta / branches / messages / permissions / compacted / ext;不负责模型看到的历史(ModelView)。",
+  "backend-next/clock": "时钟接口:now 与 setTimeout;systemClock 用真时间,createManualClock 给测试手动推进。装配注入,预算与定时都读它。",
+  "backend-next/extension": "扩展宿主:装载清单(id 校验、依赖与阶段先后拓扑排序)、按序激活、transform / transformSync / observe 分发(预算、出错保持、toolCall.before 失败即否决、同字段双写抛)、exports 与 onDispose。只 builtin 档。",
+  "contract/stages": "七个阶段相位的数据类型(environment / plan / view / request / part / toolCall / settle)、Patch 类型、STAGES 表(预算、出错处置、同步与否)与 MUTABLE_FIELDS 运行期对照。说明在 docs/design/rewrite-2026-10/stages.md。",
+  "contract/extension-manifest": "扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。"
 }

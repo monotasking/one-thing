@@ -11,7 +11,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
 const ID = 'drill-noop'
 const EXT_DIR = `${BACKEND_NEXT}/${EXTENSIONS_DIR}/${ID}`
-const ALLOWED_TOUCHES = new Set([BUILTIN_ROSTER])
+const FEATURE_MAP = 'skills/feature/feature-map.md'
+const ALLOWED_TOUCHES = new Set([BUILTIN_ROSTER, FEATURE_MAP])
 
 function run(cmd, args, cwd, { allowFail = false } = {}) {
   try {
@@ -66,7 +67,7 @@ function addToRoster(source) {
   return `${out.slice(0, end + 1)}  drillNoopExtension,\n${out.slice(end + 1)}`
 }
 
-const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'apps/cli-next', 'scripts/next-gate', 'tsconfig.next.json', 'package.json']
+const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'apps/cli-next', 'scripts/next-gate', 'skills/feature', 'tsconfig.next.json', 'package.json']
 function syncUncommitted(worktree) {
   const files = run('git', ['ls-files', '--others', '--modified', '--exclude-standard', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)
   if (files.length === 0) return
@@ -91,6 +92,7 @@ try {
   if (existsSync(at(EXT_DIR))) throw new Error(`${EXT_DIR} 已经存在 —— 换一个演练用的 id`)
   copyTemplates(path.join(here, 'extension-drill', ID), at(EXT_DIR))
   writeFileSync(at(BUILTIN_ROSTER), addToRoster(readFileSync(at(BUILTIN_ROSTER), 'utf8')))
+  run(process.execPath, ['scripts/next-gate/feature-map.mjs'], worktree)
 
   const changed = run('git', ['status', '--porcelain', '--untracked-files=all'], worktree).split('\n').filter(Boolean).map((l) => l.slice(3))
   const outside = changed.filter((f) => !f.startsWith(`${EXT_DIR}/`))
@@ -122,4 +124,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`)
   process.exit(1)
 }
-console.log('[extension-drill] ok —— 加一只扩展 = 它自己的目录 + 名册一行')
+console.log('[extension-drill] ok —— 加一只扩展 = 它自己的目录 + 名册一行(功能地图重生成)')

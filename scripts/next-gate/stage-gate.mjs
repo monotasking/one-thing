@@ -18,7 +18,7 @@ export const STAGE_HOME = {
   'toolCall.after': 'toolkit/toolkit-runner.ts',
 }
 
-const CALL = /\bstages\.(transform|observe)\(\s*(?:(['"`])([^'"`\n]*)\2|([^\s'"`)]))/g
+const CALL = /\bstages\.(transform|transformSync|observe)\(\s*(?:(['"`])([^'"`\n]*)\2|([^\s'"`)]))/g
 
 export function check(root = repoRoot) {
   const files = listSourceFiles(root, BACKEND_NEXT)

@@ -7,6 +7,8 @@ import {
   listSourceFiles, readSource, repoRoot, report, resolveRelative, withFixture,
 } from './lib/next-structure.mjs'
 
+const FORBIDDEN_NODE_MODULES = new Set(['node:fs', 'fs', 'node:fs/promises', 'fs/promises', 'node:child_process', 'child_process'])
+
 export function check(root = repoRoot) {
   const violations = []
   const files = listSourceFiles(root, `${BACKEND_NEXT}/${EXTENSIONS_DIR}`).filter((f) => extensionOf(f))
@@ -31,6 +33,9 @@ export function check(root = repoRoot) {
       if (specifier === '@onething/backend-next' || (specifier.startsWith('@onething/backend-next/') && specifier !== '@onething/backend-next/extension')) {
         violations.push({ file, line, message: `扩展不 import 核心功能:${specifier}(只许 @onething/backend-next/extension)` })
       }
+      if (FORBIDDEN_NODE_MODULES.has(specifier)) {
+        violations.push({ file, line, message: `扩展不直接碰文件系统与子进程:${specifier}(文件经 api.storage,子进程经 api.process)` })
+      }
     }
   }
   return { violations, scanned: files.length }
@@ -48,12 +53,14 @@ function selfTest() {
       "import { z } from '../search/search-index.js'",
       "import yaml from 'yaml'",
       "import { c } from '@onething/contract/title'",
+      "import fs from 'node:fs'",
+      "import { spawn } from 'node:child_process'",
     ].join('\n'),
     [ext('search', 'search-extension.ts')]: '',
     [ext('search', 'search-index.ts')]: '',
     [`${BACKEND_NEXT}/${EXTENSIONS_DIR}/noentry/noentry-state.ts`]: '',
   }
-  withFixture(dirty, (root) => expectHits('extension-gate', '脏夹具', check(root).violations, 5))
+  withFixture(dirty, (root) => expectHits('extension-gate', '脏夹具', check(root).violations, 7))
   const clean = {
     [ext('title', 'title-extension.ts')]: "import { defineExtension } from '@onething/backend-next/extension'\nimport { fold } from './title-fold.js'\nimport type { SearchExports } from '../search/search-extension.js'\n",
     [ext('title', 'title-fold.ts')]: '',
@@ -67,5 +74,5 @@ if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.includes('--self-test')) { selfTest(); process.exit(0) }
   const { violations, scanned } = check()
-  process.exit(report('extension-gate', violations, { list: args.includes('--list'), scanned, rule: '扩展只 import 自己的兄弟、@onething/backend-next/extension、@onething/contract/*、npm 包;别的扩展只 import type 其入口。' }))
+  process.exit(report('extension-gate', violations, { list: args.includes('--list'), scanned, rule: '扩展只 import 自己的兄弟、@onething/backend-next/extension、@onething/contract/*、npm 包;别的扩展只 import type 其入口;不碰 node:fs 与 node:child_process。' }))
 }
