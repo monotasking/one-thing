@@ -10,8 +10,13 @@
     "./clock": "./clock/clock.ts",
     "./extension": "./extension/extension.ts",
     "./logging": "./logging/logging.ts",
+    "./permission": "./permission/permission.ts",
+    "./provider": "./provider/provider.ts",
+    "./provider-call": "./provider-call/provider-call.ts",
     "./session": "./session/session.ts",
-    "./storage": "./storage/storage.ts"
+    "./signal": "./signal/signal.ts",
+    "./storage": "./storage/storage.ts",
+    "./toolkit": "./toolkit/toolkit.ts"
   },
   "dependencies": {}
 }

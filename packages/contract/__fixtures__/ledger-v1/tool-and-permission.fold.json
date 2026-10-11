@@ -51,6 +51,7 @@
       "parts": [
         {
           "kind": "tool",
+          "requestIndex": 0,
           "id": "t1",
           "toolId": "read",
           "args": {
@@ -65,6 +66,7 @@
         },
         {
           "kind": "text",
+          "requestIndex": 1,
           "content": "a 等于 1",
           "truncated": false
         }

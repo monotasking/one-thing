@@ -101,7 +101,7 @@ export type PartEnd = Rec<'part/end', {
   readonly truncated?: true
 }>
 
-export type ToolCallCall = Rec<'toolCall/call', { readonly runId: string; readonly id: string; readonly toolId: string; readonly args: unknown }>
+export type ToolCallCall = Rec<'toolCall/call', { readonly runId: string; readonly requestIndex: number; readonly id: string; readonly toolId: string; readonly args: unknown }>
 export type ToolCallResult = Rec<'toolCall/result', {
   readonly runId: string
   readonly id: string

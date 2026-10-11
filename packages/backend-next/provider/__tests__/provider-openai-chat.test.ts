@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { OpenAIChatProvider, type ModelInfo, type ProviderSink } from '../provider.js'
+
+class TestProvider extends OpenAIChatProvider {
+  readonly id = 'test-openai'
+  models(): readonly ModelInfo[] { return [] }
+}
+
+function sseResponse(events: unknown[]): Response {
+  const body = events.map((e) => `data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`).join('')
+  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+}
+
+function sinkRecorder() {
+  const events: string[] = []
+  const sink: ProviderSink = {
+    partStart: (i, kind) => events.push(`start ${i} ${kind}`),
+    chunk: (i, text) => events.push(`chunk ${i} ${text}`),
+    partEnd: (i, content) => events.push(`end ${i} ${content}`),
+  }
+  return { events, sink }
+}
+
+describe('OpenAIChatProvider', () => {
+  it('思考块与文本块分开成两个 part;工具调用的参数跨多个 delta 拼起来;用量从最后一帧读', async () => {
+    const seen: Array<{ url: string; body: Record<string, unknown> }> = []
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async (url, init) => {
+      seen.push({ url: String(url), body: JSON.parse(String(init?.body)) })
+      return sseResponse([
+        { choices: [{ delta: { reasoning_content: '想一' } }] },
+        { choices: [{ delta: { reasoning_content: '想' } }] },
+        { choices: [{ delta: { content: '答' } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'read', arguments: '{"pa' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: 'th":"a.ts"}' } }] } }] },
+        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+        { choices: [], usage: { prompt_tokens: 12, completion_tokens: 7, prompt_tokens_details: { cached_tokens: 4 } } },
+        '[DONE]',
+      ])
+    } })
+    const { events, sink } = sinkRecorder()
+    const result = await provider.streamTurn({
+      modelId: 'm', system: 'sys', params: { temperature: 0.2 }, signal: new AbortController().signal,
+      tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' } }],
+      messages: [
+        { id: 'u', role: 'user', content: [{ kind: 'text', text: '读' }] },
+        { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 'c0', name: 'read', input: { path: 'x' } }] },
+        { id: 't', role: 'tool', content: [{ kind: 'tool_result', toolUseId: 'c0', content: 'ok', isError: false }] },
+      ],
+    }, sink)
+    expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想', 'start 1 text', 'chunk 1 答', 'end 1 答'])
+    expect(result).toEqual({ finish: 'tool_calls', usage: { inputTokens: 12, outputTokens: 7, cachedInputTokens: 4 }, toolCalls: [{ id: 'call_1', name: 'read', args: { path: 'a.ts' } }] })
+    expect(seen[0].url).toBe('https://example.test/v1/chat/completions')
+    expect(seen[0].body.messages).toEqual([
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: '读' },
+      { role: 'assistant', content: null, tool_calls: [{ id: 'c0', type: 'function', function: { name: 'read', arguments: '{"path":"x"}' } }] },
+      { role: 'tool', tool_call_id: 'c0', content: 'ok' },
+    ])
+    expect(seen[0].body.temperature).toBe(0.2)
+    expect(seen[0].body.stream_options).toEqual({ include_usage: true })
+  })
+
+  it('非 2xx 抛 ProviderHttpError,带状态码', async () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async () => new Response('nope', { status: 401 }) })
+    await expect(provider.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, sinkRecorder().sink))
+      .rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
+  })
+})

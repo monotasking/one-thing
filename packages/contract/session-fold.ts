@@ -25,9 +25,9 @@ export interface FoldedBranch {
 }
 
 export type FoldedPart =
-  | { readonly kind: 'text' | 'reasoning'; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
-  | { readonly kind: 'image'; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
-  | { readonly kind: 'tool'; readonly id: string; readonly toolId: string; readonly args: unknown; readonly status: 'pending' | 'done'; readonly ok?: boolean; readonly result?: ToolResult; readonly decision?: PermissionDecision }
+  | { readonly kind: 'text' | 'reasoning'; readonly requestIndex: number; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
+  | { readonly kind: 'image'; readonly requestIndex: number; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
+  | { readonly kind: 'tool'; readonly requestIndex: number; readonly id: string; readonly toolId: string; readonly args: unknown; readonly status: 'pending' | 'done'; readonly ok?: boolean; readonly result?: ToolResult; readonly decision?: PermissionDecision }
 
 export interface FoldedUserMessage {
   readonly role: 'user'
@@ -164,9 +164,9 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'request/error':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), error: { name: record.data.error.name, message: record.data.error.message } }))
     case 'part/end':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, contentPart(record.data.kind, record.data.content, record.data.annotations, record.data.truncated === true)] }))
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, contentPart(record.data.kind, record.data.requestIndex, record.data.content, record.data.annotations, record.data.truncated === true)] }))
     case 'toolCall/call':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', id: record.data.id, toolId: record.data.toolId, args: record.data.args, status: 'pending' }] }))
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', requestIndex: record.data.requestIndex, id: record.data.id, toolId: record.data.toolId, args: record.data.args, status: 'pending' }] }))
     case 'toolCall/result':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: m.parts.map((p) => p.kind === 'tool' && p.id === record.data.id
         ? { ...p, status: 'done', ok: record.data.ok, result: record.data.result, ...(record.data.decision === undefined ? {} : { decision: record.data.decision }) }
@@ -206,8 +206,8 @@ function addUsage(a: Usage | null, b: Usage): Usage {
   return out
 }
 
-function contentPart(kind: PartKind, content: Inline | Ref, annotations: Readonly<Record<string, unknown>> | undefined, truncated: boolean): FoldedPart {
-  const base = annotations === undefined ? { content, truncated } : { content, annotations, truncated }
+function contentPart(kind: PartKind, requestIndex: number, content: Inline | Ref, annotations: Readonly<Record<string, unknown>> | undefined, truncated: boolean): FoldedPart {
+  const base = annotations === undefined ? { requestIndex, content, truncated } : { requestIndex, content, annotations, truncated }
   return kind === 'image' ? { kind: 'image', ...base } : { kind, ...base }
 }
 

@@ -1,0 +1,133 @@
+import type { Usage } from '@onething/contract/session-records'
+import type { ModelMessage, PartKind, RequestAfter, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
+import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import type { Logger } from '@onething/backend-next/logging'
+import type { ProviderStreamResult, ProviderToolCall } from '@onething/backend-next/provider'
+import type { SignalBus } from '@onething/backend-next/signal'
+import type { ProviderRegistry } from './provider-call-registry.js'
+
+export interface ModelStreamInput {
+  readonly runId: string
+  readonly index: number
+  readonly providerId: string
+  readonly modelId: string
+  readonly system: string
+  readonly messages: readonly ModelMessage[]
+  readonly tools: readonly ToolSpec[]
+  readonly params: RequestParams
+  readonly signal: AbortSignal
+}
+
+export interface ModelStreamRecorder {
+  recipe(request: RequestBefore): Promise<void>
+  partEnd(part: { requestIndex: number; partIndex: number; kind: PartKind; raw: string; content: string; annotations: Readonly<Record<string, unknown>>; startedAt: number; endedAt: number; truncated: boolean }): Promise<void>
+  response(index: number, usage: Usage, finish: RequestAfter['finish']): Promise<void>
+  error(index: number, error: { name: string; message: string; status?: number }): Promise<void>
+}
+
+export interface ModelStreamOutcome {
+  readonly finish: ProviderStreamResult['finish']
+  readonly usage: Usage
+  readonly toolCalls: readonly ProviderToolCall[]
+}
+
+export interface PartChunkSignal {
+  readonly sessionId: string
+  readonly runId: string
+  readonly requestIndex: number
+  readonly partIndex: number
+  readonly kind: PartKind
+  readonly text: string
+  readonly seq: number
+}
+
+export const PART_CHUNK_SIGNAL = 'part.chunk'
+
+export interface CompleteInput {
+  readonly providerId: string
+  readonly modelId: string
+  readonly system: string
+  readonly messages: readonly ModelMessage[]
+  readonly purpose: string
+  readonly params?: RequestParams
+  readonly signal?: AbortSignal
+}
+
+export interface ModelCallsOptions {
+  readonly providers: ProviderRegistry
+  readonly stages: ExtensionHost
+  readonly signals: SignalBus
+  readonly log: Logger
+  readonly now: () => number
+}
+
+export class ModelCalls {
+  constructor(private readonly options: ModelCallsOptions) {}
+
+  async stream(input: ModelStreamInput, recorder: ModelStreamRecorder, ctx: StageContext): Promise<ModelStreamOutcome> {
+    const { stages, providers, signals, now } = this.options
+    const before: RequestBefore = {
+      runId: input.runId, index: input.index, providerId: input.providerId, modelId: input.modelId,
+      system: input.system, messages: input.messages, tools: input.tools, params: input.params,
+    }
+    const request = await stages.transform('request.before', before, ctx)
+    await recorder.recipe(request)
+    const provider = providers.get(request.providerId)
+    const openParts = new Map<number, { kind: PartKind; startedAt: number; text: string; seq: number }>()
+    const endPart = async (partIndex: number, content: string, truncated: boolean): Promise<void> => {
+      const part = openParts.get(partIndex)
+      if (!part) return
+      openParts.delete(partIndex)
+      const base = { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, raw: content, content, annotations: {} }
+      const final = await stages.transform('part.end', base, ctx)
+      await recorder.partEnd({ requestIndex: input.index, partIndex, kind: part.kind, raw: content, content: typeof final.content === 'string' ? final.content : content, annotations: final.annotations, startedAt: part.startedAt, endedAt: now(), truncated })
+    }
+    const pendingEnds: Promise<void>[] = []
+    const sink = {
+      partStart: (partIndex: number, kind: PartKind) => { openParts.set(partIndex, { kind, startedAt: now(), text: '', seq: 0 }) },
+      chunk: (partIndex: number, text: string) => {
+        const part = openParts.get(partIndex)
+        if (!part) return
+        part.text += text
+        part.seq += 1
+        const signal: PartChunkSignal = { sessionId: ctx.sessionId, runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq }
+        signals.emit(PART_CHUNK_SIGNAL, signal)
+        stages.observe('part.chunk', { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq }, ctx)
+      },
+      partEnd: (partIndex: number, content: string) => { pendingEnds.push(endPart(partIndex, content, false)) },
+    }
+    let result: ProviderStreamResult
+    try {
+      result = await provider.streamTurn({ modelId: request.modelId, system: request.system, messages: request.messages, tools: request.tools, params: request.params, signal: input.signal }, sink)
+    } catch (err) {
+      for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, true))
+      await Promise.all(pendingEnds)
+      const error = err instanceof Error ? { name: err.name, message: err.message, ...(hasStatus(err) ? { status: err.status } : {}) } : { name: 'Error', message: String(err) }
+      await recorder.error(input.index, error)
+      stages.observe('request.after', { ...request, purpose: 'turn', usage: { inputTokens: 0, outputTokens: 0 }, finish: 'error', error: { name: error.name, message: error.message } }, ctx)
+      throw err
+    }
+    for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false))
+    await Promise.all(pendingEnds)
+    await recorder.response(input.index, result.usage, result.finish)
+    stages.observe('request.after', { ...request, purpose: 'turn', usage: result.usage, finish: result.finish, error: null }, ctx)
+    return { finish: result.finish, usage: result.usage, toolCalls: result.toolCalls }
+  }
+
+  async complete(input: CompleteInput, ctx: StageContext): Promise<{ text: string; usage: Usage; finish: ProviderStreamResult['finish'] }> {
+    const provider = this.options.providers.get(input.providerId)
+    const texts: string[] = []
+    const sink = { partStart: () => {}, chunk: () => {}, partEnd: (_index: number, content: string) => { texts.push(content) } }
+    const params = input.params ?? {}
+    const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: [], params, signal: input.signal ?? new AbortController().signal }, sink)
+    this.options.stages.observe('request.after', {
+      runId: ctx.runId ?? '', index: -1, providerId: input.providerId, modelId: input.modelId, purpose: input.purpose, params,
+      usage: result.usage, finish: result.finish, error: null,
+    }, ctx)
+    return { text: texts.join(''), usage: result.usage, finish: result.finish }
+  }
+}
+
+function hasStatus(err: unknown): err is Error & { status: number } {
+  return typeof (err as { status?: unknown }).status === 'number'
+}

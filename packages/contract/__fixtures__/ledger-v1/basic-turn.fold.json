@@ -45,11 +45,13 @@
       "parts": [
         {
           "kind": "reasoning",
+          "requestIndex": 0,
           "content": "用户在打招呼",
           "truncated": false
         },
         {
           "kind": "text",
+          "requestIndex": 0,
           "content": "你好!",
           "annotations": {
             "speak": "你好"

@@ -81,6 +81,7 @@
       "parts": [
         {
           "kind": "text",
+          "requestIndex": 1,
           "content": "写到一半",
           "truncated": true
         }

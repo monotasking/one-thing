@@ -2,7 +2,7 @@
 {"seq":2,"time":2001,"type":"session/created","data":{"kind":"chat"}}
 {"seq":3,"time":2002,"type":"message/user","data":{"id":"m1","branchId":"main","content":"读一下 a.ts","attachments":[{"hash":"abc","bytes":12,"mime":"text/plain"}],"source":"user"}}
 {"seq":4,"time":2003,"type":"run/start","data":{"runId":"r1","branchId":"main","userMessageId":"m1","providerId":"fake","modelId":"fake-1","environmentHash":"e"}}
-{"seq":5,"time":2004,"type":"toolCall/call","data":{"runId":"r1","id":"t1","toolId":"read","args":{"path":"a.ts"}}}
+{"seq":5,"time":2004,"type":"toolCall/call","data":{"runId":"r1","requestIndex":0,"id":"t1","toolId":"read","args":{"path":"a.ts"}}}
 {"seq":6,"time":2005,"type":"permission/asked","data":{"runId":"r1","requestId":"p1","toolCallId":"t1","title":"读取 a.ts","effects":["fs_read"]}}
 {"seq":7,"time":2006,"type":"permission/answered","data":{"requestId":"p1","decision":"allow","by":"user"}}
 {"seq":8,"time":2007,"type":"toolCall/result","data":{"runId":"r1","id":"t1","result":{"text":"const a = 1"},"ok":true,"decision":"allow"}}
