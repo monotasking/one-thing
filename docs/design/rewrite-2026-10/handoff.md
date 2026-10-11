@@ -173,7 +173,7 @@ v3 是在「原地迁移」前提下写的,设计部分照用、迁移部分作�
 **10-10 补三条(用户看了「提高对 agent 信任度」的视频后拍的)**:
 
 - **零注释**(U19,推翻 10-10 的「注释三类」):代码里一行注释都不写;名字与类型说「是什么」,测试说「不变量」,门的报错说「规矩」,`docs/design/rewrite-2026-10/` 说「为什么」。R3「入口即说明书」改为:入口文件只靠导出的名字说明自己,人话说明进 feature map。
-- **产品层 feature map 是派生物**:从扩展清单的 `description`、契约里每条命令的描述、壳扩展声明的视图与快捷键、CLI 子命令生成,每个功能一行「是什么 / 怎么到达 / 怎么验证(哪条 CLI 命令或门)」;自动化只有一种形态 —— 门,过期就红(与今天 `feature-map:check` 同一做法)。S1-f 成绩表时立,「怎么到达」那一列 S4 补。不做「agent 定期改写散文地图」。
+- **feature map 是派生物,住在 feature skill 里**(10-11 用户定位置):`skills/feature/feature-map.md` 由 `bun run next:feature-map` 从代码现读生成(核心功能的入口导出名、测试名,扩展清单的 `description`,契约文件与记录类型,门与命令),`next:gate` 里 `--check` 过期就红;核心功能与契约文件的「是什么」一句话在 `skills/feature/feature-descriptions.json`,缺一行门红(扩展写在清单里,不另加)。「怎么到达」那一列 S0-4 有契约生成的 CLI 子命令后长出来,壳的快捷键 S4 补。不做「agent 定期改写散文地图」。
 - **开发流程写成 skill,放仓库的 `skills/<名>/SKILL.md`**(不放 `.claude/skills/`,那是 Claude Code 私有目录且被 gitignore,别的 agent 读不到;`.claude/skills/<名>` 做软链指过去)。第一版三只:`feature`(加功能:完成标志先行、按 diff 形状判落点、门、提交切法)、`bugfix`(先复现、先红测试、根因不以报错串、行为变化先问)、`review`(v3 §8 的审查清单与输出格式);`ui` 等 S4 接壳时从 `apps/desktop-react/CLAUDE.md` 收。回路:agent 被纠正一次,改对应 skill 一行,不只改代码。
 
 **「我要做 X,挂在哪」决策表**(10-10 审阅后加;同一张表在 `skills/feature/SKILL.md`):

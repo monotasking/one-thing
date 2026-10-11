@@ -14,6 +14,8 @@
 | `old-import-gate` | 新世界(`packages/backend-next`、`packages/contract`、`apps/cli-next`)全部文件零引旧世界(`@onething/backend`、`@shared/*`、相对路径进 `packages/backend/` 或 `packages/shared/`);契约包非测试文件只引自己 + `@onething/contract/*` + `zod`;后端包不引 `@onething/backend-client`;新 CLI 不引 `@onething/backend-next`;旧世界(`packages/backend`、`packages/shared`、`apps/cli`、`apps/desktop-react`)零引 `@onething/backend-next` / `@onething/contract` | S4 之前两边互不认识;契约包是线上名字与形状的家 |
 | `assembly-gate` | 两个新包的非测试文件里零顶格 `let` / `export let` | 没有全局当前实例(v3 §7.5);状态在首次用到时经 `const` 持有器建,或挂在 `Backend` 实例上 `own()` |
 
+**功能地图** `bun run next:feature-map`(`feature-map.mjs`):从代码现读生成 `skills/feature/feature-map.md`(核心功能的入口导出名与测试名、扩展清单的 description、契约文件与记录类型、门与命令);`--check` 由 `next:gate` 跑,与代码不一致就红;`feature-descriptions.json` 缺某个核心功能或契约文件的一句话也红。
+
 **演练** `bun run next:drill`(`extension-drill.mjs`):在当前 HEAD 开临时 worktree,把主检出里新世界路径下未提交的改动镜像进去并打一个基底提交(不碰主分支),放进 `extensions/drill-noop/`(模板在 `extension-drill/drill-noop/*.txt`)并在名册加一行,断言:动到的文件恰好是扩展目录与名册、`tsc -p tsconfig.next.json` 零错、七道门全绿。worktree 的 `node_modules` 逐项软链主检出的,`@onething/backend-next` 与 `@onething/contract` 指回 worktree 自己的目录。
 
 **冒烟** `bun run next:ledger-smoke`(`ledger-smoke.ts`,bun 直接跑):子进程写两万条记录后被 `SIGKILL`,重开后 seq / 长度 / 消息数对、打出读加折耗时;子进程边写边被 `SIGKILL`,重开后 seq 连续、还能追加。
