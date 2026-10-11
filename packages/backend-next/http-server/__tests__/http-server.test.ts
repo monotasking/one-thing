@@ -1,0 +1,88 @@
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { backendContract } from '@onething/contract/backend'
+import { ContractError, type StreamFrame } from '@onething/contract/contract-define'
+import { sessionContract } from '@onething/contract/session'
+import { Client, Transport, readDiscovery } from '@onething/client-next/client-next'
+import { assembleBackend, type Backend } from '../../backend.js'
+import { fakeProviderExtension, type FakeProviderExports } from '../../extensions/fake-provider/fake-provider-extension.js'
+
+let root: string
+let backend: Backend
+let client: Client
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-http-'))
+  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension], defaults: { providerId: 'fake', modelId: 'fake-1' } })
+  const address = backend.address()
+  if (address === null) throw new Error('no http')
+  client = new Client(new Transport({ baseUrl: address.baseUrl, token: address.token }))
+})
+afterEach(async () => {
+  await backend.dispose()
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+describe('HTTP 面', () => {
+  it('发现文件写了、退出时删;status 查询答得出;错 token 401', async () => {
+    const discovery = await readDiscovery(path.join(root, 'store'))
+    expect(discovery?.pid).toBe(process.pid)
+    expect(discovery?.port).toBe(backend.address()?.port)
+    const status = await client.of(backendContract).queries.status({})
+    expect(status.contracts.sort()).toEqual(['backend', 'session'])
+    expect(status.extensions).toEqual([{ id: 'fake-provider', status: 'active' }])
+    const bad = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: 'nope' }))
+    await expect(bad.of(backendContract).queries.status({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    await backend.dispose()
+    expect(await readDiscovery(path.join(root, 'store'))).toBeNull()
+  })
+
+  it('入参不合契约是 INVALID_INPUT;没有的会话是契约里的固定错误码;未知方法是 UNKNOWN_METHOD', async () => {
+    const session = client.of(sessionContract)
+    await expect(session.commands.send({ sessionId: '', text: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    await expect(session.commands.send({ sessionId: 'ghost', text: 'x' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+    await expect(client.transport.rpc('session', 'query', 'nope', {})).rejects.toBeInstanceOf(ContractError)
+  })
+
+  it('一轮对话走 HTTP:建会话、发消息、事件流收到记录与流式块信号、列表与账本查询', async () => {
+    const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
+    fake.provider.script([{ parts: [{ kind: 'text', text: '你好,世界', chunkSize: 3 }] }])
+    const session = client.of(sessionContract)
+    const { id } = await session.commands.create({ title: '经 HTTP', workdir: root })
+    const controller = new AbortController()
+    const frames: StreamFrame[] = []
+    const streaming = (async () => {
+      for await (const frame of client.transport.stream({ signal: controller.signal, sessionId: id })) {
+        frames.push(frame)
+        if (frame.kind === 'record' && (frame.record as { type: string }).type === 'run/end') break
+      }
+    })()
+    await waitFor(() => frames.some((f) => f.kind === 'ready'))
+    const sent = await session.commands.send({ sessionId: id, text: '打个招呼' })
+    await streaming
+    controller.abort()
+    const recordTypes = frames.filter((f) => f.kind === 'record').map((f) => (f.record as { type: string }).type)
+    expect(recordTypes.slice(0, 2)).toEqual(['ledger/opened', 'session/created'])
+    expect(recordTypes).toContain('message/user')
+    expect(recordTypes[recordTypes.length - 1]).toBe('run/end')
+    const chunks = frames.filter((f) => f.kind === 'signal' && f.name === 'part.chunk').map((f) => (f as { payload: { text: string } }).payload.text)
+    expect(chunks.join('')).toBe('你好,世界')
+    const page = await session.queries.list({})
+    expect(page.items.map((c) => c.id)).toEqual([id])
+    const folded = await session.queries.get({ sessionId: id })
+    expect(folded.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    const ledger = await session.queries.ledger({ sessionId: id, after: 3 })
+    expect(ledger.records[0].seq).toBe(4)
+    expect(sent.runId).toBe(folded.messages[1].id)
+    expect(await session.queries.inFlight({ sessionId: id })).toBeNull()
+  })
+})
+
+async function waitFor(condition: () => boolean, attempts = 200): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    if (condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到条件成立')
+}

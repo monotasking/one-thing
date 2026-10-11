@@ -61,8 +61,21 @@ export interface ModelCallsOptions {
   readonly now: () => number
 }
 
+export interface InFlightPart {
+  readonly requestIndex: number
+  readonly partIndex: number
+  readonly kind: PartKind
+  readonly text: string
+}
+
 export class ModelCalls {
+  private readonly inFlightByRun = new Map<string, Map<number, InFlightPart>>()
+
   constructor(private readonly options: ModelCallsOptions) {}
+
+  inFlight(runId: string): readonly InFlightPart[] {
+    return [...(this.inFlightByRun.get(runId)?.values() ?? [])]
+  }
 
   async stream(input: ModelStreamInput, recorder: ModelStreamRecorder, ctx: StageContext): Promise<ModelStreamOutcome> {
     const { stages, providers, signals, now } = this.options
@@ -74,10 +87,13 @@ export class ModelCalls {
     await recorder.recipe(request)
     const provider = providers.get(request.providerId)
     const openParts = new Map<number, { kind: PartKind; startedAt: number; text: string; seq: number }>()
+    const inFlight = new Map<number, InFlightPart>()
+    this.inFlightByRun.set(input.runId, inFlight)
     const endPart = async (partIndex: number, content: string, truncated: boolean): Promise<void> => {
       const part = openParts.get(partIndex)
       if (!part) return
       openParts.delete(partIndex)
+      inFlight.delete(input.index * 1_000_000 + partIndex)
       const base = { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, raw: content, content, annotations: {} }
       const final = await stages.transform('part.end', base, ctx)
       await recorder.partEnd({ requestIndex: input.index, partIndex, kind: part.kind, raw: content, content: typeof final.content === 'string' ? final.content : content, annotations: final.annotations, startedAt: part.startedAt, endedAt: now(), truncated })
@@ -90,6 +106,7 @@ export class ModelCalls {
         if (!part) return
         part.text += text
         part.seq += 1
+        inFlight.set(input.index * 1_000_000 + partIndex, { requestIndex: input.index, partIndex, kind: part.kind, text: part.text })
         const signal: PartChunkSignal = { sessionId: ctx.sessionId, runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq }
         signals.emit(PART_CHUNK_SIGNAL, signal)
         stages.observe('part.chunk', { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq }, ctx)
@@ -102,6 +119,7 @@ export class ModelCalls {
     } catch (err) {
       for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, true))
       await Promise.all(pendingEnds)
+      this.inFlightByRun.delete(input.runId)
       const error = err instanceof Error ? { name: err.name, message: err.message, ...(hasStatus(err) ? { status: err.status } : {}) } : { name: 'Error', message: String(err) }
       await recorder.error(input.index, error)
       stages.observe('request.after', { ...request, purpose: 'turn', usage: { inputTokens: 0, outputTokens: 0 }, finish: 'error', error: { name: error.name, message: error.message } }, ctx)
@@ -109,6 +127,7 @@ export class ModelCalls {
     }
     for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false))
     await Promise.all(pendingEnds)
+    this.inFlightByRun.delete(input.runId)
     await recorder.response(input.index, result.usage, result.finish)
     stages.observe('request.after', { ...request, purpose: 'turn', usage: result.usage, finish: result.finish, error: null }, ctx)
     return { finish: result.finish, usage: result.usage, toolCalls: result.toolCalls }

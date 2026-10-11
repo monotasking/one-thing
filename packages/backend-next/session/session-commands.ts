@@ -7,7 +7,7 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRequest } from '@onething/backend-next/permission'
-import type { ModelCalls } from '@onething/backend-next/provider-call'
+import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
 import { SessionEnvironmentState } from './session-environment.js'
@@ -146,8 +146,13 @@ export class Session {
     return this.activeRun !== null
   }
 
-  records(): Promise<SealedSessionRecord[]> {
-    return this.ledger.read()
+  inFlight(): { runId: string; parts: readonly InFlightPart[] } | null {
+    if (this.activeRun === null) return null
+    return { runId: this.activeRun.id, parts: this.deps.models.inFlight(this.activeRun.id) }
+  }
+
+  records(options: { after?: number } = {}): Promise<SealedSessionRecord[]> {
+    return this.ledger.read(options)
   }
 
   appendMeta(record: Extract<Parameters<SessionLedger['append']>[0], { type: `session/${string}` }>): Promise<number> {

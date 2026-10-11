@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SessionDeps } from './session-commands.js'
 import { SessionIndex, type SessionIndexRow } from './session-index.js'
-import { SessionLedger } from './session-ledger.js'
+import { SessionLedger, type SessionAppended } from './session-ledger.js'
 
 export interface CreateSessionInput {
   readonly id?: string
@@ -12,8 +12,11 @@ export interface CreateSessionInput {
   readonly modelId?: string
 }
 
+export type SessionsListener = (info: SessionAppended) => void
+
 export class Sessions {
   private readonly open_ = new Map<string, Promise<Session>>()
+  private readonly listeners = new Set<SessionsListener>()
 
   private constructor(private readonly storage: Storage, private readonly index: SessionIndex, private readonly deps: Omit<SessionDeps, 'index'>) {}
 
@@ -25,6 +28,15 @@ export class Sessions {
 
   list(): readonly SessionIndexRow[] {
     return this.index.list()
+  }
+
+  exists(id: string): boolean {
+    return this.index.get(id) !== null || this.open_.has(id)
+  }
+
+  onAppended(listener: SessionsListener): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
   }
 
   async create(input: CreateSessionInput = {}): Promise<Session> {
@@ -49,6 +61,7 @@ export class Sessions {
         onAppended: async (info) => {
           session?.onAppended(info)
           await this.index.update(info)
+          for (const listener of this.listeners) listener(info)
         },
       })
       session = await Session.open(id, ledger, { ...this.deps, index: this.index })

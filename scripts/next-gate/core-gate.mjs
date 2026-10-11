@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 
 import {
-  BACKEND_NEXT, EXTENSIONS_DIR, expectHits, extensionOf, importSpecifiers, isMain, listExtensionIds, listSourceFiles,
+  BACKEND_NEXT, EXTENSIONS_DIR, PROCESS_ENTRY_PATTERN, expectHits, extensionOf, importSpecifiers, isMain, listExtensionIds, listSourceFiles,
   readSource, repoRoot, report, resolveRelative, stringLiterals, withFixture,
 } from './lib/next-structure.mjs'
 
 export function check(root = repoRoot) {
   const ids = listExtensionIds(root)
-  const files = listSourceFiles(root, BACKEND_NEXT).filter((file) => !extensionOf(file) && !file.startsWith(`${BACKEND_NEXT}/${EXTENSIONS_DIR}/`))
+  const files = listSourceFiles(root, BACKEND_NEXT).filter((file) => !extensionOf(file) && !file.startsWith(`${BACKEND_NEXT}/${EXTENSIONS_DIR}/`) && !PROCESS_ENTRY_PATTERN.test(file))
   const violations = []
   for (const file of files) {
     const source = readSource(root, file)
@@ -45,6 +45,7 @@ function selfTest() {
     [ext]: 'export const titleExtension = {}\n',
     [`${BACKEND_NEXT}/session/session-run.ts`]: "import { stages } from '../extension/extension.js'\nconst ok = 'subtitle'\n",
     [`${BACKEND_NEXT}/${EXTENSIONS_DIR}/builtin-extensions.ts`]: "import { titleExtension } from './title/title-extension.js'\nexport const BUILTIN_EXTENSIONS = [titleExtension]\n",
+    [`${BACKEND_NEXT}/backend-standalone-main.ts`]: "import { BUILTIN_EXTENSIONS } from './extensions/builtin-extensions.js'\nconst t = 'title'\n",
   }
   withFixture(clean, (root) => expectHits('core-gate', '干净夹具', check(root).violations, 0))
   console.log('[core-gate] self-test ok')
@@ -54,5 +55,5 @@ if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.includes('--self-test')) { selfTest(); process.exit(0) }
   const { violations, scanned } = check()
-  process.exit(report('core-gate', violations, { list: args.includes('--list'), scanned, rule: '核心不 import extensions/**、不写任何扩展 id 的字面量;要让核心认识一个新东西,加一个通用原语或阶段字段(交接 §8 ②),不点名。' }))
+  process.exit(report('core-gate', violations, { list: args.includes('--list'), scanned, rule: '核心不 import extensions/**、不写任何扩展 id 的字面量(进程入口 *-standalone-main.ts 除外,它按路径接线);要让核心认识一个新东西,加一个通用原语或阶段字段(交接 §8 ②),不点名。' }))
 }

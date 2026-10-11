@@ -1,6 +1,7 @@
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Provider } from '@onething/backend-next/provider'
+import type { Contract } from '@onething/contract/contract-define'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
 
 export interface ExtensionStagesApi {
@@ -12,8 +13,19 @@ export interface ProviderCollection {
   register(provider: Provider): () => void
 }
 
+export interface CallContext {
+  readonly callerId: string
+}
+
+export type ContractHandler = (input: unknown, ctx: CallContext) => Promise<unknown>
+
+export interface ContractCollection {
+  implement(contract: Contract, handlers: Readonly<Record<string, ContractHandler>>): () => void
+}
+
 export interface ExtensionCollections {
   readonly providers: ProviderCollection
+  readonly contracts: ContractCollection
 }
 
 export interface ExtensionApi {
@@ -21,6 +33,7 @@ export interface ExtensionApi {
   readonly log: Logger
   readonly stages: ExtensionStagesApi
   readonly providers: ProviderCollection
+  readonly rpc: ContractCollection
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -56,6 +69,13 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     providers: {
       register: (provider) => {
         const unregister = wiring.collections().providers.register(provider)
+        wiring.onDispose(unregister)
+        return unregister
+      },
+    },
+    rpc: {
+      implement: (contract, handlers) => {
+        const unregister = wiring.collections().contracts.implement(contract, handlers)
         wiring.onDispose(unregister)
         return unregister
       },
