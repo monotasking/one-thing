@@ -7,6 +7,8 @@
   "//layout": "包根只放装配配方(backend.ts、backend-standalone-main.ts);其余每个目录是一个核心功能,入口 <功能>/<功能>.ts;extensions/<id>/ 是内置扩展,入口 <id>-extension.ts,名册 extensions/builtin-extensions.ts。核心零功能名(core:gate)、阶段只在原语文件里发(stage:gate)、只经入口(entry:gate)、扩展只经 api(extension:gate)、零 import 旧世界(old-import:gate)、零模块级 let(assembly:gate)—— bun run next:gate。",
   "//exports": "只认精确键,一把键 = 一个功能入口 <功能>/<功能>.ts;扩展没有 exports 键(核心不认识它们,别的扩展经 api.extensions.use)。",
   "exports": {
+    "./clock": "./clock/clock.ts",
+    "./extension": "./extension/extension.ts",
     "./logging": "./logging/logging.ts",
     "./session": "./session/session.ts",
     "./storage": "./storage/storage.ts"

@@ -1,0 +1,50 @@
+import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
+import type { Logger } from '@onething/backend-next/logging'
+import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
+
+export interface ExtensionStagesApi {
+  transform<S extends TransformStage>(stage: S, fn: TransformFn<S>): () => void
+  observe<S extends Stage>(stage: S, fn: ObserveFn<S>): () => void
+}
+
+export interface ExtensionApi {
+  readonly id: string
+  readonly log: Logger
+  readonly stages: ExtensionStagesApi
+  readonly extensions: { use<T extends ExtensionExports>(id: string): T }
+  onDispose(fn: () => void | Promise<void>): void
+}
+
+export interface ExtensionApiWiring {
+  readonly id: string
+  readonly log: Logger
+  readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
+  readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
+  readonly exportsOf: (id: string) => ExtensionExports
+  readonly onDispose: (fn: () => void | Promise<void>) => void
+}
+
+export class ExtensionApiError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ExtensionApiError'
+  }
+}
+
+export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
+  return {
+    id: wiring.id,
+    log: wiring.log,
+    stages: {
+      transform: (stage, fn) => {
+        if (!STAGES[stage].modes.includes('transform')) throw new ExtensionApiError(`阶段 ${stage} 只能 observe,不能 transform`)
+        return wiring.registerTransform(stage, fn as TransformFn<Stage>)
+      },
+      observe: (stage, fn) => wiring.registerObserve(stage, fn as ObserveFn<Stage>),
+    },
+    extensions: {
+      use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,
+    },
+    onDispose: wiring.onDispose,
+  }
+}

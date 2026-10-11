@@ -1,0 +1,6 @@
+export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError } from './extension-host.js'
+export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, StageContext, TransformFn, ObserveFn } from './extension-host.js'
+export type { ExtensionApi, ExtensionStagesApi } from './extension-api.js'
+export { ExtensionApiError } from './extension-api.js'
+export { ExtensionConflictError, ExtensionPatchError } from './extension-merge.js'
+export { ExtensionOrderError } from './extension-order.js'
