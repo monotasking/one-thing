@@ -2,7 +2,7 @@ import { EXTENSION_ID_PATTERN, type ExtensionManifest } from '@onething/contract
 import { STAGES, type Patch, type Stage, type StageData, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
-import { createExtensionApi, type ExtensionApi } from './extension-api.js'
+import { createExtensionApi, type ExtensionApi, type ExtensionCollections } from './extension-api.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
 import { orderByDependencies, orderForStage } from './extension-order.js'
 
@@ -67,11 +67,16 @@ export class ExtensionHost {
   private readonly clock: Clock
   private readonly log: Logger
   private readonly activateBudgetMs: number
+  private collections: ExtensionCollections | null = null
 
   constructor(options: ExtensionHostOptions) {
     this.clock = options.clock
     this.log = options.log.child('extension')
     this.activateBudgetMs = options.activateBudgetMs ?? 10_000
+  }
+
+  bindCollections(collections: ExtensionCollections): void {
+    this.collections = collections
   }
 
   load(definitions: readonly ExtensionDefinition[]): void {
@@ -115,6 +120,10 @@ export class ExtensionHost {
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
       exportsOf: (other) => this.exportsOf(other),
       onDispose: (fn) => { extension.disposers.push(fn) },
+      collections: () => {
+        if (this.collections === null) throw new ExtensionLoadError('集合还没绑定:装配要在 activateAll 之前调 bindCollections')
+        return this.collections
+      },
     })
     const controller = new AbortController()
     const result = await this.withBudget(() => Promise.resolve(extension.definition.activate(api)), this.activateBudgetMs, controller)
