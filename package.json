@@ -19,7 +19,9 @@
 		"packages/backend",
 		"packages/backend-client",
 		"packages/backend-next",
-		"packages/contract"
+		"packages/contract",
+		"packages/client-next",
+		"apps/cli-next"
 	],
 	"scripts": {
 		"dev": "node scripts/dev-unified.mjs",
@@ -81,7 +83,9 @@
 		"next:drill": "node scripts/next-gate/extension-drill.mjs",
 		"next:ledger-smoke": "bun scripts/next-gate/ledger-smoke.ts",
 		"next:feature-map": "node scripts/next-gate/feature-map.mjs",
-		"test:next": "vitest run packages/backend-next packages/contract",
+		"next:backend": "bun packages/backend-next/backend-standalone-main.ts",
+		"next:cli": "bun apps/cli-next/bin/onething-next.mjs",
+		"test:next": "vitest run packages/backend-next packages/contract packages/client-next apps/cli-next",
 		"cohesion:check": "node scripts/file-cohesion-gate.mjs --list",
 		"cohesion:gate": "node scripts/file-cohesion-gate.mjs",
 		"cohesion:report": "node scripts/file-cohesion-gate.mjs --report",

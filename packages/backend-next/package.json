@@ -9,6 +9,7 @@
   "exports": {
     "./clock": "./clock/clock.ts",
     "./extension": "./extension/extension.ts",
+    "./http-server": "./http-server/http-server.ts",
     "./logging": "./logging/logging.ts",
     "./permission": "./permission/permission.ts",
     "./provider": "./provider/provider.ts",
@@ -18,5 +19,7 @@
     "./storage": "./storage/storage.ts",
     "./toolkit": "./toolkit/toolkit.ts"
   },
-  "dependencies": {}
+  "dependencies": {
+    "zod": "^4.2.1"
+  }
 }

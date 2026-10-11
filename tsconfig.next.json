@@ -4,6 +4,7 @@
   "include": [
     "packages/backend-next/**/*",
     "packages/contract/**/*",
+    "packages/client-next/**/*",
     "apps/cli-next/**/*"
   ],
   "compilerOptions": {
@@ -11,6 +12,8 @@
     "noEmit": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   }
 }

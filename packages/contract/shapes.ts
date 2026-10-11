@@ -15,3 +15,16 @@ export function isRef(value: unknown): value is Ref {
 export function inlineText(value: Inline): string | null {
   return typeof value === 'string' ? value : null
 }
+
+export interface Page<T> {
+  readonly items: readonly T[]
+  readonly nextCursor: string | null
+}
+
+export const PAGE_DEFAULT_LIMIT = 50
+export const PAGE_MAX_LIMIT = 200
+
+export function clampPageLimit(limit: number | undefined): number {
+  if (limit === undefined || !Number.isFinite(limit) || limit <= 0) return PAGE_DEFAULT_LIMIT
+  return Math.min(Math.floor(limit), PAGE_MAX_LIMIT)
+}

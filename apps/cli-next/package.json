@@ -1,0 +1,9 @@
+{
+  "name": "@onething/cli-next",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "新后端的 CLI(bin onething-next):子命令由契约名册生成,手写的只有 chat 与 backend start|stop|status;机器优先(--json 缺省、NDJSON、有语义的退出码)。只经 @onething/client-next 与 @onething/contract,不引后端包。",
+  "bin": { "onething-next": "./bin/onething-next.mjs" },
+  "dependencies": {}
+}

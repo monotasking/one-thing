@@ -1,0 +1,11 @@
+{
+  "name": "@onething/client-next",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "description": "新后端的客户端 SDK:Transport(fetch + Bearer + SSE)、client.of(契约) 把契约变成有类型的调用、发现文件读取(node 专用面)。CLI 与将来的壳都只经它说话。只引 @onething/contract。",
+  "exports": {
+    "./*": "./*.ts"
+  },
+  "dependencies": {}
+}

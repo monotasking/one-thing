@@ -46,6 +46,13 @@
         "fsevents": "2.3.2",
       },
     },
+    "apps/cli-next": {
+      "name": "@onething/cli-next",
+      "version": "0.0.0",
+      "bin": {
+        "onething-next": "./bin/onething-next.mjs",
+      },
+    },
     "packages/backend": {
       "name": "@onething/backend",
       "version": "0.0.0",
@@ -69,10 +76,20 @@
     "packages/backend-next": {
       "name": "@onething/backend-next",
       "version": "0.0.0",
+      "dependencies": {
+        "zod": "^4.2.1",
+      },
+    },
+    "packages/client-next": {
+      "name": "@onething/client-next",
+      "version": "0.0.0",
     },
     "packages/contract": {
       "name": "@onething/contract",
       "version": "0.0.0",
+      "dependencies": {
+        "zod": "^4.2.1",
+      },
     },
   },
   "trustedDependencies": [
@@ -272,6 +289,10 @@
     "@onething/backend-client": ["@onething/backend-client@workspace:packages/backend-client"],
 
     "@onething/backend-next": ["@onething/backend-next@workspace:packages/backend-next"],
+
+    "@onething/cli-next": ["@onething/cli-next@workspace:apps/cli-next"],
+
+    "@onething/client-next": ["@onething/client-next@workspace:packages/client-next"],
 
     "@onething/contract": ["@onething/contract@workspace:packages/contract"],
 

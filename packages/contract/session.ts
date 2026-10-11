@@ -1,0 +1,119 @@
+import { z } from 'zod'
+import { defineContract } from './contract-define.js'
+import type { FoldedSession } from './session-fold.js'
+import type { SealedSessionRecord } from './session-records.js'
+import type { SessionEnvironment } from './stages.js'
+import type { Page } from './shapes.js'
+
+export const sessionCardSchema = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  workdir: z.string().nullable(),
+  providerId: z.string().nullable(),
+  modelId: z.string().nullable(),
+  archived: z.boolean(),
+  deleted: z.boolean(),
+  createdAt: z.number().nullable(),
+  updatedAt: z.number().nullable(),
+  lastSeq: z.number(),
+})
+
+export type SessionCard = z.infer<typeof sessionCardSchema>
+
+export const permissionCardSchema = z.object({
+  sessionId: z.string(),
+  runId: z.string(),
+  requestId: z.string(),
+  toolCallId: z.string().nullable(),
+  title: z.string(),
+  effects: z.array(z.string()),
+})
+
+export type PermissionCard = z.infer<typeof permissionCardSchema>
+
+export const partChunkSignalSchema = z.object({
+  sessionId: z.string(),
+  runId: z.string(),
+  requestIndex: z.number(),
+  partIndex: z.number(),
+  kind: z.enum(['text', 'reasoning', 'image', 'tool_input']),
+  text: z.string(),
+  seq: z.number(),
+})
+
+export const inFlightSchema = z.object({
+  runId: z.string(),
+  parts: z.array(z.object({ requestIndex: z.number(), partIndex: z.number(), kind: z.enum(['text', 'reasoning', 'image', 'tool_input']), text: z.string() })),
+}).nullable()
+
+export type InFlight = z.infer<typeof inFlightSchema>
+
+const sessionIdInput = z.object({ sessionId: z.string().min(1) })
+
+export const sessionContract = defineContract('session', '会话:建、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。', {
+  commands: {
+    create: {
+      description: '建一个会话,返回它的 id',
+      input: z.object({ id: z.string().min(1).optional(), title: z.string().optional(), workdir: z.string().optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
+      output: z.object({ id: z.string() }),
+    },
+    send: {
+      description: '发一条用户消息;会话正忙就并入当前轮',
+      input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional() }),
+      output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean() }),
+    },
+    abort: {
+      description: '中止正在跑的一轮',
+      input: sessionIdInput,
+      output: z.object({ aborted: z.boolean() }),
+    },
+    respondPermission: {
+      description: '答一张权限卡',
+      input: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1), decision: z.enum(['allow', 'deny']) }),
+      output: z.object({ answered: z.boolean() }),
+    },
+  },
+  queries: {
+    list: {
+      description: '会话列表,按最近更新排,游标分页',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional() }),
+      output: z.custom<Page<SessionCard>>(),
+    },
+    get: {
+      description: '折出来的会话(消息、元数据、权限、扩展节点)',
+      input: sessionIdInput,
+      output: z.custom<FoldedSession>(),
+    },
+    ledger: {
+      description: '账本记录,从某个 seq 之后',
+      input: z.object({ sessionId: z.string().min(1), after: z.number().int().nonnegative().optional() }),
+      output: z.custom<{ records: readonly SealedSessionRecord[] }>(),
+    },
+    environment: {
+      description: '会话环境:下一次 TurnSetup 读的那一份',
+      input: sessionIdInput,
+      output: z.custom<SessionEnvironment>(),
+    },
+    pendingPermissions: {
+      description: '待答的权限卡',
+      input: sessionIdInput,
+      output: z.array(permissionCardSchema),
+    },
+    inFlight: {
+      description: '在飞那一轮已收到但还没结束的块(断线重连补半截回复)',
+      input: sessionIdInput,
+      output: inFlightSchema,
+    },
+  },
+  signals: {
+    'part.chunk': { description: '流式块', payload: partChunkSignalSchema, recover: 'inFlight' },
+    'session.environment-changed': { description: '会话环境变了', payload: z.object({ sessionId: z.string() }), recover: 'environment' },
+  },
+  errors: {
+    SESSION_NOT_FOUND: '没有这个会话',
+    RUN_REJECTED: '这一轮被扩展拒发',
+    NO_PENDING_PERMISSION: '没有这张待答的卡',
+  },
+})
+
+export type SessionContract = typeof sessionContract
