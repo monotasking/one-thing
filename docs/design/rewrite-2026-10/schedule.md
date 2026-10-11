@@ -59,6 +59,8 @@
 
 ### S0-2 七个阶段相位 + 会话环境 + 扩展宿主(3 天)
 
+> **状态(10-11):已做。** 落地与排期的出入:① 阶段类型住 `packages/contract/stages.ts`,人话说明是新文件 `stages.md`(取代 v3 §3.3);`Appendable<T>` 是带品牌的只读数组,补丁里给普通数组、宿主拼接;可改字段有运行期对照表 `MUTABLE_FIELDS`,类型测试用 `expectTypeOf` 钉住它与 `MutableKeys` 一致;② `settle` 改成只 observe(续推原语删了,它没有可改字段);③ 环境相位是同步变换,返回 Promise 或超 50ms 都不算;④ 执行体、系统提示词模式、flags 进了环境,Plan 只剩本轮覆盖三格、askPolicy、reject、promptEphemeral;⑤ 补丁里出现类型上没开放的字段 = 这只扩展的补丁整只作废(不抛,防 `as any`),同字段双写 = 整次分发抛;⑥ 时钟是单独的 L0 功能 `clock/`(systemClock + createManualClock),宿主预算与会话环境都注入它;⑦ `extension:gate` 禁的是 `node:fs` 与 `node:child_process` 的 import(比「写调用」更严、更好判),扩展要读文件走将来的 api;⑧ `stage:gate` 的受体约定叫 `stages`,也认 `transformSync`。熔断三振、`user` / `dev` 档、`trust:gate` 按 U18 推到 S3-2。
+
 - `packages/contract/stages.ts`(阶段名、九只阶段类型与 `environment` 相位,`STAGES` 表,全文件无逻辑;住契约包因为壳与 CLI 也要认阶段名)、`session/session-environment.ts`(`SessionEnvironment`:由声明的输入算出,任一输入变就重算、发信号 `session.environment-changed`;`environment` 相位只在这里发,同步纯函数、50ms 预算、禁调模型;环境指纹进 `run/start` 与 `request/recipe`)、`extension/extension.ts`(入口)、`extension-host.ts`(load / activate / deactivate / transform / observe,拓扑排序、预算 + try/catch;**VETO 合并走独立分支**;不做熔断三振、不做 `user` / `dev` 档)、`extension-api.ts`(入门层 api;只 builtin 档)、`extensions/builtin-extensions.ts`(名册,元素类型改成 `ExtensionDefinition`)。
 - Plan 的标量字段第二只扩展再写就抛;Plan 留本轮覆盖三格。
 - `extension:gate` 加两条:扩展目录零 `node:child_process`、零 `node:fs` 写调用(`writeFile / mkdir / rm / rename / appendFile`,按 TypeScript 扫描器判)。
