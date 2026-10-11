@@ -1,7 +1,3 @@
-/**
- * 演练用的空扩展:只有清单,没有行为。`extension:drill` 把它放进 `extensions/drill-noop/` 并在名册加一行,
- * 证明「加一只扩展 = 它自己的目录 + 名册一行」,别处零改动。S0-2 有了 `defineExtension` 之后这里改成调它。
- */
 export const drillNoopExtension = {
   manifest: { id: 'drill-noop', name: '演练:空扩展', version: '0.0.0' },
   activate() {},

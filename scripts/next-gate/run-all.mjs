@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-// 新后端的全部结构门,一次跑完(package.json: next:gate / next:check)。
-//
-// 每道门先跑 `--self-test`(门在脏夹具上会红、在干净夹具上会绿),再跑真判;任何一步非零就整体红。
-// 自检先于真判是因为新包起步时几乎没有代码,「门绿」在那时候什么都不证明,「门会红」才证明门是真的。
-// 用法:node scripts/next-gate/run-all.mjs [--list]   (--list 透传给每道门,打全表不判)
+
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

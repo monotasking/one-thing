@@ -19,6 +19,6 @@ describe('BlobStore', () => {
     expect(await blobs.list()).toEqual([a.hash])
     expect((await blobs.get(a.hash)).toString('utf8')).toBe('hello 世界')
     expect(await blobs.has('nope')).toBe(false)
-    expect(await fs.readdir(path.join(dir, 'blobs'))).toEqual([a.hash]) // 没有留下 .tmp
+    expect(await fs.readdir(path.join(dir, 'blobs'))).toEqual([a.hash])
   })
 })

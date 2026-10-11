@@ -1,8 +1,3 @@
-/**
- * 金样:`__fixtures__/ledger-v1/<场景>.jsonl` 是手写的账本,`<场景>.fold.json` 是它该折出来的样子。
- * 改了折账规则就得改金样,diff 里一眼看见「哪条记录折出来的东西变了」。另外断言:每种核心记录类型至少出现在
- * 一份夹具里(映射用例齐全)、未知类型跳过、ext 记录进不透明节点、输入状态不被改。
- */
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +12,6 @@ function readLedger(name: string): SealedSessionRecord[] {
   return readFileSync(path.join(dir, `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as SealedSessionRecord)
 }
 
-/** 金样生成时用的 goal 折法:把每条记录的 data 合进一个对象。 */
 const extFolds: Record<string, ExtFold> = { goal: (state, record) => ({ ...((state as object | undefined) ?? {}), ...(record.data as object) }) }
 
 describe('折账金样', () => {

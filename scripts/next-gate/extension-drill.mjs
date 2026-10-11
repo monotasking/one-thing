@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-// extension:drill —— 陌生扩展演练(v3 §4.2 ①;交接 §5 第 8 条、排期 S0-0)。
-//
-// 在当前 HEAD 上开一个临时 git worktree,放进一只虚构扩展 `extensions/drill-noop/`(模板
-// `scripts/next-gate/extension-drill/drill-noop/*.txt`),在名册 `extensions/builtin-extensions.ts` 加一行,然后断言:
-//   1. 动到的文件**恰好**是扩展目录与名册 —— 多一只就是骨架没抽到位;
-//   2. `tsc -p tsconfig.next.json` 零错;
-//   3. 七道结构门(`scripts/next-gate/run-all.mjs`)全绿。
-// 今天的 feature:drill 多断言层次表、exports 键与功能地图;新后端里扩展不进层次表、不开 exports 键、功能地图等 S1 再立,所以
-// 允许动的文件只有名册一只。
-//
-// 用法:node scripts/next-gate/extension-drill.mjs [--keep]
+
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,7 +31,6 @@ function copyTemplates(from, to) {
   }
 }
 
-/** worktree 用主检出的 node_modules;`@onething/*` 里属于新世界的两个包指回 worktree 自己的目录。 */
 function linkNodeModules(worktree) {
   const source = path.join(root, 'node_modules')
   const target = path.join(worktree, 'node_modules')
@@ -58,7 +47,6 @@ function linkNodeModules(worktree) {
   }
 }
 
-/** 名册加一行:import 放在最后一条 import 之后(没有就放文件头注释之后),条目放在数组开头。 */
 function addToRoster(source) {
   const importLine = `import { drillNoopExtension } from './${ID}/${ID}-extension.js'`
   const imports = [...source.matchAll(/^import .*$/gm)]
@@ -68,9 +56,9 @@ function addToRoster(source) {
     const end = source.indexOf('\n', last.index)
     out = `${source.slice(0, end + 1)}${importLine}\n${source.slice(end + 1)}`
   } else {
-    const anchor = source.indexOf('\nexport const BUILTIN_EXTENSIONS')
+    const anchor = source.search(/^export const BUILTIN_EXTENSIONS\b/m)
     if (anchor < 0) throw new Error('名册里找不到 BUILTIN_EXTENSIONS')
-    out = `${source.slice(0, anchor + 1)}${importLine}\n\n${source.slice(anchor + 1)}`
+    out = `${source.slice(0, anchor)}${importLine}\n\n${source.slice(anchor)}`
   }
   const arr = /^export const BUILTIN_EXTENSIONS\b[^\n]*\[\s*$/m.exec(out)
   if (!arr) throw new Error('名册的数组开头不是 `export const BUILTIN_EXTENSIONS … = [` 一行,请同步本脚本')
@@ -78,10 +66,6 @@ function addToRoster(source) {
   return `${out.slice(0, end + 1)}  drillNoopExtension,\n${out.slice(end + 1)}`
 }
 
-/**
- * 主检出里新世界路径下**未提交**的改动(新增 / 修改)镜像进 worktree,并在 worktree 里打一个基底提交(detached HEAD,
- * 不碰主分支与主索引),这样演练在「写完还没提交」时也能跑,`git status` 的差异仍只是演练自己放进去的东西。
- */
 const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'apps/cli-next', 'scripts/next-gate', 'tsconfig.next.json', 'package.json']
 function syncUncommitted(worktree) {
   const files = run('git', ['ls-files', '--others', '--modified', '--exclude-standard', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)

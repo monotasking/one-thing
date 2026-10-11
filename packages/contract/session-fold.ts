@@ -1,21 +1,8 @@
-/**
- * 折账:把会话账本的记录折成「折出来的会话」。只有这一只归约器 `fold(state, record)`,全量折 = 对整本账
- * `reduce`,增量折 = 对新来的一条调一次;后端与壳用的是同一份。状态是不可变的:每次返回新对象,旧对象不动
- * (不会很贵:流式块不落账,一轮只有十来条记录)。
- *
- * 交出:`FoldedSession` 一族类型、`emptyFold`、`fold`、`foldAll`、`foldMeta`(只折元数据,给会话列表索引用)、
- * `ExtFold`(扩展交来的自己记录的折法)。
- * 依赖:只引自己。
- *
- * 它不负责模型看到的历史:那是 `ModelView` 的事(分支、压缩切片、隐藏、替换都在那边)。
- */
 import type { Inline, Ref } from './shapes.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
   type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionKind, type ToolResult, type Usage,
 } from './session-records.js'
-
-// ── 折出来的形状 ──
 
 export interface FoldedMeta {
   readonly id: string
@@ -52,7 +39,7 @@ export interface FoldedUserMessage {
   readonly attachments: readonly Ref[]
   readonly source: string
   readonly deleted: boolean
-  /** 这条消息发出的那轮带了哪些上下文块(`context/turn-update`)。 */
+
   readonly turnContext: { readonly set: Readonly<Record<string, Inline>>; readonly removed: readonly string[] } | null
 }
 
@@ -60,7 +47,7 @@ export type AssistantStatus = 'streaming' | 'completed' | 'failed' | 'aborted' |
 
 export interface FoldedAssistantMessage {
   readonly role: 'assistant'
-  /** = runId */
+
   readonly id: string
   readonly seq: number
   readonly time: number
@@ -94,21 +81,18 @@ export interface FoldedSession {
   readonly branches: Readonly<Record<string, FoldedBranch>>
   readonly messages: readonly FoldedMessage[]
   readonly permissions: readonly FoldedPermission[]
-  /** 最近一次压缩:模型只看 `throughMessageId` 之后的历史;界面不受影响。 */
+
   readonly compacted: { readonly throughMessageId: string; readonly summary: Inline; readonly seq: number } | null
-  /** 扩展自己的节点,核心不看内容。 */
+
   readonly ext: Readonly<Record<string, unknown>>
   readonly lastSeq: number
 }
 
-/** 扩展交来的折法:`ext/<id>/*` 的记录怎么折进 `session.ext[id]`。没登记的扩展的记录原样堆成数组。 */
 export type ExtFold = (state: unknown, record: SealedSessionRecord) => unknown
 
 export interface FoldOptions {
   readonly extFolds?: Readonly<Record<string, ExtFold>>
 }
-
-// ── 空状态 ──
 
 export function emptyFold(sessionId: string): FoldedSession {
   return {
@@ -124,8 +108,6 @@ export function emptyFold(sessionId: string): FoldedSession {
     lastSeq: 0,
   }
 }
-
-// ── 归约器 ──
 
 export function foldAll(sessionId: string, records: readonly SealedSessionRecord[], options: FoldOptions = {}): FoldedSession {
   return records.reduce((state, record) => fold(state, record, options), emptyFold(sessionId))
@@ -174,7 +156,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'run/end':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: statusOf(record.data.outcome), error: record.data.error ?? null }))
     case 'run/stage-changed':
-      return state // 审计记录,折出来的会话不展示;轨迹面板直接读账本
+      return state
     case 'request/recipe':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1) }))
     case 'request/response':
@@ -197,7 +179,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return patchMessage(state, record.data.messageId, (m) => m.role === 'user' ? { ...m, turnContext: { set: record.data.set, removed: record.data.removed } } : m)
     default: {
       const extId = extIdOf(record.type)
-      if (extId === null) return state // 未知类型跳过:向前兼容的铁律
+      if (extId === null) return state
       const extFold = options.extFolds?.[extId]
       const previous = state.ext[extId]
       const nextNode = extFold ? extFold(previous, record) : [...(Array.isArray(previous) ? previous : []), record]
@@ -206,13 +188,9 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
   }
 }
 
-// ── 只要元数据(会话列表索引重扫用):就是整本折一遍取 meta,不另写规则 ──
-
 export function foldMeta(sessionId: string, records: readonly SealedSessionRecord[]): FoldedMeta {
   return foldAll(sessionId, records).meta
 }
-
-// ── 小件 ──
 
 function statusOf(outcome: RunOutcome): AssistantStatus {
   return outcome === 'completed' ? 'completed' : outcome === 'aborted' ? 'aborted' : 'failed'

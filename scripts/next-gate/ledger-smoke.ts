@@ -1,8 +1,3 @@
-// 账本冒烟(排期 S0-1 完成标志):用 bun 跑,`bun run next:ledger-smoke`。
-//
-// 两段:① 子进程写两万条记录后留着不退,父进程 kill -9 它,再重开那本账折一遍,断言 seq 与消息数对、打出读+折耗时;
-// ② 子进程边写边被 kill -9(最后一行很可能写了一半),父进程重开:截掉残尾、seq 连续、还能再追加一条。
-// 全程临时 store,结束删掉。
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
@@ -55,7 +50,7 @@ async function parent(): Promise<void> {
   const log = createStderrLogger('ledger-smoke')
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'onething-next-ledger-smoke-'))
   try {
-    // ① 写完再被硬杀
+
     const done = await new Promise<{ seq: number; length: number }>((resolve, reject) => {
       const proc = run(['--child', root, String(RECORDS), 'hold'], (line) => {
         const match = /^done (\d+) (\d+)$/.exec(line)
@@ -77,7 +72,6 @@ async function parent(): Promise<void> {
     await reopened.close()
     log.info('phase 1 ok', { records: done.seq, bytes: done.length, readAndFoldMs: Math.round(ms) })
 
-    // ② 边写边被硬杀
     const root2 = path.join(root, 'second')
     await new Promise<void>((resolve) => {
       const proc = run(['--child', root2, String(RECORDS * 10), 'hold'], () => {})

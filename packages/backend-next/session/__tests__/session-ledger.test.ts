@@ -76,7 +76,7 @@ describe('SessionIndex', () => {
     const a = await SessionLedger.open(storage, 'a', { onAppended: (info) => index.update(info) })
     await oneTurn(a)
     await a.close()
-    // 模拟:b 的账本写了,索引没来得及更新
+
     const b = await SessionLedger.open(storage, 'b')
     await oneTurn(b, 'late')
     await b.close()

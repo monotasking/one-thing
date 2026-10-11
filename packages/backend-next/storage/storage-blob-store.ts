@@ -1,7 +1,3 @@
-/**
- * blob 库:内容寻址。`put(bytes)` 算 sha256,写到 `<dir>/<hash>`,返回引用;同一内容只存一份。
- * 谁写引用谁持有:账本先写 blob、再写带 `Ref` 的记录(先写 blob 再写引用,GC 才不会误删)。
- */
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'

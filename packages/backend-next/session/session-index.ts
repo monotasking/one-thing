@@ -1,8 +1,3 @@
-/**
- * 会话列表的派生索引:`sessions-index.json`,一行一个会话的元数据与账本进度。它由账本重算得出(derived),
- * 缺了或坏了就全扫重建;每条追加后更新一行。启动时与每本账的文件 stat 比对,只重扫对不上的那几本。
- * JSON、主线程单写者;写用原子写。元数据的规则不另写,就是调契约包的 `fold`。
- */
 import { promises as fs } from 'node:fs'
 import { emptyFold, fold, foldMeta, type FoldedMeta } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
@@ -28,7 +23,6 @@ export class SessionIndex {
     this.rows = rows
   }
 
-  /** 读索引文件;没有或版本不对就从空开始(随后 `reconcile` 会重建)。 */
   static async load(storage: Storage): Promise<SessionIndex> {
     const parsed = await storage.readJson<SessionIndexFile>(storage.pathOf('sessions-index.json'))
     const rows = parsed !== null && parsed.version === 1 ? { ...parsed.rows } : {}
@@ -43,7 +37,6 @@ export class SessionIndex {
     return this.rows[sessionId] ?? null
   }
 
-  /** 与磁盘对账:目录里有、索引里没有或长度对不上的重扫;索引里有、目录里没有的删掉。返回重扫了几本。 */
   async reconcile(): Promise<number> {
     const sessionsDir = this.storage.pathOf('sessions')
     const ids = await fs.readdir(sessionsDir).then((names) => names.filter((n) => !n.startsWith('.')), () => [])
@@ -67,7 +60,6 @@ export class SessionIndex {
     return rescanned
   }
 
-  /** 一条追加后更新那一行:元数据用与折账同一只归约器算。 */
   async update(info: SessionAppended): Promise<void> {
     const previous = this.rows[info.sessionId]
     const state = { ...emptyFold(info.sessionId), meta: previous?.meta ?? emptyFold(info.sessionId).meta }

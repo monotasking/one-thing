@@ -1,15 +1,5 @@
 #!/usr/bin/env node
-// extension:gate —— 扩展只经 api 碰核心(v3 §2.5)。
-//
-// `packages/backend-next/extensions/<id>/` 里的非测试文件,每条 import 判:
-//   ① 相对路径不出自己的目录,例外只有一种:`import type` 引别的扩展的入口 `../<other>/<other>-extension.js`(拿它的 exports 类型;
-//      运行期拿对方 exports 走 `api.extensions.use('<other>')`);
-//   ② 包说明符里,`@onething/backend-next/*` 只许 `@onething/backend-next/extension`(类型与 `defineExtension`);其余子路径与裸包名都红
-//      —— 核心能力一律经 `api`,不许 import `session/`、`toolkit/` 这些功能;
-//   ③ `@onething/contract/*` 与 npm 包放行(扩展可以带自己的依赖,如 yaml 解析器)。
-// 另判:④ 每只扩展目录必须有入口 `<id>-extension.ts`。
-//
-// 用法:node scripts/next-gate/extension-gate.mjs [--list | --self-test]
+
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -50,18 +40,18 @@ function selfTest() {
   const ext = (id, name) => `${BACKEND_NEXT}/${EXTENSIONS_DIR}/${id}/${name}`
   const dirty = {
     [ext('title', 'title-extension.ts')]: [
-      "import { defineExtension } from '@onething/backend-next/extension'", // ok
-      "import { Session } from '@onething/backend-next/session'", // ②
-      "import { x } from '@onething/backend-next'", // ②
-      "import { y } from '../../session/session-run.js'", // ①
-      "import type { SearchExports } from '../search/search-extension.js'", // ok(type 引入口)
-      "import { z } from '../search/search-index.js'", // ①(别的扩展内部)
-      "import yaml from 'yaml'", // ③ ok
-      "import { c } from '@onething/contract/title'", // ③ ok
+      "import { defineExtension } from '@onething/backend-next/extension'",
+      "import { Session } from '@onething/backend-next/session'",
+      "import { x } from '@onething/backend-next'",
+      "import { y } from '../../session/session-run.js'",
+      "import type { SearchExports } from '../search/search-extension.js'",
+      "import { z } from '../search/search-index.js'",
+      "import yaml from 'yaml'",
+      "import { c } from '@onething/contract/title'",
     ].join('\n'),
     [ext('search', 'search-extension.ts')]: '',
     [ext('search', 'search-index.ts')]: '',
-    [`${BACKEND_NEXT}/${EXTENSIONS_DIR}/noentry/noentry-state.ts`]: '', // ④
+    [`${BACKEND_NEXT}/${EXTENSIONS_DIR}/noentry/noentry-state.ts`]: '',
   }
   withFixture(dirty, (root) => expectHits('extension-gate', '脏夹具', check(root).violations, 5))
   const clean = {

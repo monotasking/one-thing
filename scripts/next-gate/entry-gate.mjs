@@ -1,17 +1,5 @@
 #!/usr/bin/env node
-// entry:gate(新包)—— 只经入口(根 CLAUDE.md §4「入口规矩」搬到 `packages/backend-next` 的核心部分;扩展目录由 extension-gate 管)。
-//
-// 核心非测试文件(包根散文件、`http-server/`、各功能目录),每条 import 判一条:
-//   ① 相对路径不许出包:解析结果必须仍在 `packages/backend-next/` 里;
-//   ② 功能内只引兄弟:功能 A 里的文件,相对 import 只许落在 A 自己的目录(含子目录)里,且不许是 A 自己的入口 `A/A.ts`;
-//   ③ 功能外只引入口:包根与 `http-server/` 的文件,相对 import 进了某功能目录时只许是 `<功能>/<功能>.ts`;
-//      别的功能用包说明符 `@onething/backend-next/<功能>`,所以功能里相对 import 到别的功能一律红(落到 ②);
-//   ④ 包说明符 `@onething/backend-next[/<子路径>]` 必须是 `package.json` exports 里的精确键,且键的目标是 `<功能>/<功能>.ts`
-//      或包根文件;裸的 `@onething/backend-next` 只在 exports 有 "." 时放行;
-//   ⑤ 进程入口(`*-standalone-main.ts`)不许被任何文件 import。
-// 测试文件不扫(测试打替身要进内部文件,规矩由测试自己守)。
-//
-// 用法:node scripts/next-gate/entry-gate.mjs [--list | --self-test]
+
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -65,15 +53,15 @@ function selfTest() {
   const dirty = {
     ...pkg,
     [`${BACKEND_NEXT}/session/session-run.ts`]: [
-      "import { a } from '../toolkit/toolkit-runner.js'", // ② 出功能目录
-      "import { b } from './session.js'", // ② 自家入口
-      "import { c } from '../../shared/x.js'", // ① 出包
-      "import { d } from '@onething/backend-next/toolkit/toolkit-runner'", // ④ 键指向内部文件
-      "import { e } from '@onething/backend-next/nothing'", // ④ 无此键
-      "import { f } from '@onething/backend-next/session'", // ④ 自家入口
-      "import { g } from './session-steering.js'", // ok
+      "import { a } from '../toolkit/toolkit-runner.js'",
+      "import { b } from './session.js'",
+      "import { c } from '../../shared/x.js'",
+      "import { d } from '@onething/backend-next/toolkit/toolkit-runner'",
+      "import { e } from '@onething/backend-next/nothing'",
+      "import { f } from '@onething/backend-next/session'",
+      "import { g } from './session-steering.js'",
     ].join('\n'),
-    [`${BACKEND_NEXT}/backend.ts`]: "import { h } from './session/session-run.js'\nimport { i } from './backend-standalone-main.js'\nimport { j } from './session/session.js'\n", // ③ ⑤
+    [`${BACKEND_NEXT}/backend.ts`]: "import { h } from './session/session-run.js'\nimport { i } from './backend-standalone-main.js'\nimport { j } from './session/session.js'\n",
     [`${BACKEND_NEXT}/backend-standalone-main.ts`]: "import { k } from './backend.js'\n",
   }
   withFixture(dirty, (root) => expectHits('entry-gate', '脏夹具', check(root).violations, 8))

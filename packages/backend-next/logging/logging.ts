@@ -1,12 +1,3 @@
-/**
- * 日志。产品代码只拿 `Logger` 接口说话;谁来构造、写到哪由装配决定,import 这个文件不做任何事。
- *
- * 交出:接口 `Logger` / `LogFields`;两只实现 `noopLogger`(测试与库场景)、`createStderrLogger`(JSON 行写 stderr)。
- * 依赖:无。
- *
- * 规矩:`msg` 是固定短句,变量放 `fields`,错误放 `fields.err`。
- */
-
 export type LogFields = Record<string, unknown>
 
 export interface Logger {
@@ -14,7 +5,7 @@ export interface Logger {
   info(msg: string, fields?: LogFields): void
   warn(msg: string, fields?: LogFields): void
   error(msg: string, fields?: LogFields): void
-  /** 带命名空间前缀的子 logger:`log.child('storage')` 记出来的行 `ns` 是 `storage`。 */
+
   child(ns: string): Logger
 }
 
@@ -35,7 +26,6 @@ function serializeError(err: unknown): LogFields {
   return { value: String(err) }
 }
 
-/** 每行一个 JSON 对象:`{ time, level, ns, msg, ...fields }`;`fields.err` 展开成 name / message / stack。 */
 export function createStderrLogger(ns: string, write: (line: string) => void = (line) => process.stderr.write(line)): Logger {
   const emit = (level: Level, msg: string, fields?: LogFields): void => {
     const { err, ...rest } = fields ?? {}

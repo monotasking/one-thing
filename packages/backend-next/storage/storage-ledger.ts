@@ -1,36 +1,20 @@
-/**
- * 通用账本 `Ledger<R>`:一个只追加的 JSONL 文件,每行一条带序号的记录。会话、收件、Job 三本账共用它。
- *
- * 它负责:打开(不存在就建并写第一条 `ledger/opened`)、读时截掉不完整的尾行、编 `seq`、盖 `time`、追加前核对
- * 文件长度抓外来写者、按要求 fsync、单写者队列。它不认识记录的含义,不折账。
- *
- * 不变量(测试 `storage-ledger.test.ts` 守着):`seq` 从 1 起连续;第一条永远是 `ledger/opened`;追加成功后
- * `byteLength` 等于文件长度;尾行被截后下一次追加的 `seq` 仍然连续。
- */
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { Logger } from '@onething/backend-next/logging'
 import { fsyncDir } from './storage-atomic-write.js'
 
-/** 任何账本记录的最小形状:类型名 + 载荷。 */
 export interface LedgerRecordShape {
   readonly type: string
   readonly data: unknown
 }
 
-/** 账本盖上去的两格。 */
 export type Sealed<R> = R & { readonly seq: number; readonly time: number }
 
-/** 每本账的第一条记录:版本号与这是哪种账。 */
 export interface LedgerOpenedRecord {
   readonly type: 'ledger/opened'
   readonly data: { readonly ledger: string; readonly version: number; readonly id: string }
 }
 
-/**
- * 把账本文件的文本切成记录:只认以换行结尾且能解析的行;第一行不合法或遇到不合法的行就停。
- * `goodLength` 是最后一条完整记录结束处的字节偏移,截尾用它。不开文件、不改文件,派生索引重扫也用它。
- */
 export function parseLedgerText(text: string): { records: Sealed<LedgerRecordShape>[]; goodLength: number } {
   const records: Sealed<LedgerRecordShape>[] = []
   let cursor = 0
@@ -66,24 +50,24 @@ export class LedgerCorruptError extends Error {
 }
 
 export interface LedgerOpenOptions {
-  /** 账本种类名,写进 `ledger/opened`,如 `session`。 */
+
   readonly ledger: string
-  /** 这种账本当前的版本号。打开旧版本不报错,由折账入口升格。 */
+
   readonly version: number
-  /** 这本账的 id(会话 id、Job id)。 */
+
   readonly id: string
-  /** 时钟:测试里注入假的。 */
+
   readonly now?: () => number
   readonly log: Logger
 }
 
 export interface AppendOptions {
-  /** 要不要 fsync。流式块不要;`run/end`、权限应答、退出时要。 */
+
   readonly durable?: boolean
 }
 
 export class Ledger<R extends LedgerRecordShape> {
-  /** 打开后文件的长度,每次追加后更新;追加前与 fstat 比对。 */
+
   private byteLength = 0
   private lastSeq = 0
   private queue: Promise<unknown> = Promise.resolve()
@@ -97,7 +81,6 @@ export class Ledger<R extends LedgerRecordShape> {
     private readonly log: Logger,
   ) {}
 
-  /** 打开或新建。新建时写第一条 `ledger/opened` 并 fsync 文件与目录。 */
   static async open<R extends LedgerRecordShape>(file: string, options: LedgerOpenOptions): Promise<Ledger<R>> {
     const now = options.now ?? Date.now
     await fs.mkdir(path.dirname(file), { recursive: true })
@@ -119,7 +102,6 @@ export class Ledger<R extends LedgerRecordShape> {
     }
   }
 
-  /** 已有文件:扫一遍拿到 `lastSeq` 与长度;最后一行不完整就截掉并记一条日志。 */
   private async recover(): Promise<void> {
     const text = await this.handle.readFile({ encoding: 'utf8' })
     const { records, goodLength } = parseLedgerText(text)
@@ -145,12 +127,10 @@ export class Ledger<R extends LedgerRecordShape> {
     return this.byteLength
   }
 
-  /** 追加一条,返回它的 `seq`。同一本账的追加串行;写失败抛。 */
   async append(record: R, options: AppendOptions = {}): Promise<number> {
     return (await this.appendSealed(record, options)).seq
   }
 
-  /** 同 `append`,但返回盖了 `seq` 与 `time` 的整条记录(索引与事件流要它,免得再读一次文件)。 */
   appendSealed(record: R, options: AppendOptions = {}): Promise<Sealed<R>> {
     const task = this.queue.then(async () => {
       if (this.closed) throw new Error(`账本已关闭:${this.file}`)
@@ -174,14 +154,12 @@ export class Ledger<R extends LedgerRecordShape> {
     return sealed
   }
 
-  /** 从头(或某个 `seq` 之后)读记录。读整个文件,够 S0 用;大账本的分段读等有了真数字再做。 */
   async read(options: { after?: number } = {}): Promise<Sealed<R>[]> {
     const after = options.after ?? 0
     const { records } = parseLedgerText(await fs.readFile(this.file, 'utf8'))
     return (records as Sealed<R>[]).filter((record) => record.seq > after)
   }
 
-  /** 把已写的字节刷到磁盘(退出前调)。 */
   async flush(): Promise<void> {
     await this.queue
     await this.handle.datasync()

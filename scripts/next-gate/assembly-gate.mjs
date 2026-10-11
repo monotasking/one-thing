@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// assembly:gate(新包)—— 模块级 `let` 零基线(v3 §7.5「没有全局当前实例」;旧包的同名门是棘轮,新包从第一天就是硬闸,没有豁免)。
-//
-// 口径与旧门相同:非测试 `.ts` 文件里**顶格**的 `let ` 或 `export let `;函数体里的局部 `let` 一律缩进。
-// 模块要状态,在首次用到时经一只 `const` 持有器建,或挂在 `Backend` 实例上由 `own()` 拆。
-//
-// 用法:node scripts/next-gate/assembly-gate.mjs [--list | --self-test]
+
 import { BACKEND_NEXT, CONTRACT, blankComments, expectHits, isMain, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
 
 export function check(root = repoRoot) {

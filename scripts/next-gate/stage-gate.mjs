@@ -1,20 +1,10 @@
 #!/usr/bin/env node
-// stage:gate —— 阶段只在对应的原语文件里发(v3 §2.5 ②、§3.3「由哪个原语发」;交接 §5 第 9 条;`environment` 相位按交接 U15 由会话环境的重算发)。
-//
-// 判据(核心非测试文件;扩展目录另判执行体那一条):
-//   ① `stages.transform('<阶段>'…)` / `stages.observe('<阶段>'…)` 只许出现在下表那只文件里,别处一处就红;
-//   ② 阶段名必须是字面量:核心里 `stages.transform(` / `stages.observe(` 第一个参数不是字符串字面量就红
-//      (`extension/` 目录除外 —— 宿主自己实现这两只方法,参数是变量);
-//   ③ 执行体文件(`*-executor.ts`、`session/session-local-loop.ts`)里零出现 `stages.`:循环只串原语,阶段由原语发。
-// v3 §2.5 的另外两条(`STAGES` 表与 §3.3 markdown 一致、执行体清单 `uses` 与真调一致)等 S0-2 / S0-3 有了类型与假 handle 再加。
-//
-// 用法:node scripts/next-gate/stage-gate.mjs [--list | --self-test]
+
 import {
   BACKEND_NEXT, EXECUTOR_FILE_PATTERN, EXTENSIONS_DIR, blankComments, expectHits, extensionOf, isMain, listSourceFiles,
   readSource, repoRoot, report, withFixture,
 } from './lib/next-structure.mjs'
 
-/** 阶段 → 发它的原语文件(相对包根)。改这张表 = 改 v3 §3.3,两边一起改。 */
 export const STAGE_HOME = {
   environment: 'session/session-environment.ts',
   plan: 'session/session-run.ts',

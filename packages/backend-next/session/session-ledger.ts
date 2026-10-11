@@ -1,7 +1,3 @@
-/**
- * 会话账本:`Ledger<SessionRecord>` 外面薄薄一层 —— 定路径(`sessions/<id>/ledger.jsonl`)、把超过 64KB 的文本字段
- * 先写进 blob 再落引用、按记录类型决定缺省要不要 fsync、追加后通知索引。折账直接调契约包的 `foldAll`。
- */
 import { INLINE_LIMIT_BYTES, type Inline } from '@onething/contract/shapes'
 import { SESSION_LEDGER_VERSION, type SealedSessionRecord, type SessionRecord } from '@onething/contract/session-records'
 import { foldAll, type FoldOptions, type FoldedSession } from '@onething/contract/session-fold'
@@ -15,11 +11,10 @@ export interface SessionAppended {
 }
 
 export interface SessionLedgerOptions {
-  /** 每条追加成功后调一次(派生索引靠它);抛错不影响账本本身。 */
+
   readonly onAppended?: (info: SessionAppended) => void | Promise<void>
 }
 
-/** 这些类型缺省 fsync:它们是用户动作或一轮的收场,丢了用户会发现。流式过程里的记录不刷,退出时统一刷。 */
 const DURABLE_BY_DEFAULT = new Set<SessionRecord['type']>([
   'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/compacted',
   'branch/created', 'message/user', 'message/deleted', 'run/end', 'run/rejected', 'permission/answered',
@@ -39,7 +34,7 @@ export class SessionLedger {
     const ledger = await storage.openLedger<SessionRecord>(`${dir}/ledger.jsonl`, { ledger: 'session', version: SESSION_LEDGER_VERSION, id: sessionId })
     const session = new SessionLedger(sessionId, dir, storage.blobs(`${dir}/blobs`), ledger, options)
     if (ledger.seq === 1 && options.onAppended) {
-      // 刚新建:第一条 ledger/opened 是 Ledger 自己写的,索引也要看到它
+
       const [opened] = await ledger.read()
       await options.onAppended({ sessionId, seq: opened.seq, byteLength: ledger.length, record: opened })
     }
@@ -80,7 +75,6 @@ export class SessionLedger {
     return this.ledger.close()
   }
 
-  /** 超过 64KB 的文本字段先写 blob,记录里只留引用。逐字段写明,不做反射。 */
   private async offload(record: SessionRecord): Promise<SessionRecord> {
     switch (record.type) {
       case 'message/user':
