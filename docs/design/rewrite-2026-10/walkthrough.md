@@ -283,3 +283,11 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 | `Provider` / `OpenAIChatProvider` | 协议类;一家服务商是它的子类,住扩展里 | `provider/`、`extensions/deepseek/` |
 | `ModelCalls` / `ProviderRegistry` | 调一次模型 / 扩展登记的服务商表 | `provider-call/` |
 | `SignalBus` | 瞬时通知 | `signal/` |
+
+## 7. 必须知道的(S0-3 时点)
+
+**根规矩**:磁盘上只有账本,一切现状是算出来的,写只有 `Ledger.append` 一条路;记录类型只加不改、未知类型跳过,起名是永久决定;核心不认识任何功能,扩展只从 `@onething/backend-next/extension` 一扇门拿东西;阶段由原语发、循环零阶段调用;门红了改代码不改门,没有基线与豁免;一个会话同时一个活动轮,忙时发消息并入当前轮;一个 store 一个后端,靠文件长度抓外来写者、没有锁;进程被杀不丢已写记录,断电可能丢流式过程里最后几条(只在轮结束、权限应答、退出时 `datasync`);`request/response` 在工具调用之前落账,助手消息 id = `runId`,内容块按 `requestIndex` 分组,TurnSetup 期间的改动攒到 `run/start` 之后写;权限逐次问,`fs_read` 免问,没有「始终允许」。
+
+**今天还没有**:HTTP 与 CLI、设置与凭证(钥匙读 `ONETHING_NEXT_DEEPSEEK_KEY`)、压缩扩展、分支的创建、Job 与收件账本、第三方扩展与热重载、熔断、开发期深冻结、临时文件清扫与 GC、打开会话的淘汰、代理与受管 fetch。
+
+**已知毛刺**:bash 的工作目录只是 cwd,`cd ..` 就出去了,沙箱是「问人」不是「关住」;`session/compacted` 的 `by` 写死 `ext:view`;压缩摘要塞成一条 user 消息放历史开头;bash 工具用真 `setTimeout` 不用注入的时钟;宿主与合并里几处 `as unknown as` 是泛型绕编译器;`Appendable` 的品牌只在类型上;端到端测试的 `waitFor` 轮询真时间。
