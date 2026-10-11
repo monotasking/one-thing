@@ -1,0 +1,249 @@
+import type { Inline, Ref } from './shapes.js'
+import type { PermissionDecision, SessionKind, Usage } from './session-records.js'
+
+export type Stage =
+  | 'environment'
+  | 'plan'
+  | 'view'
+  | 'request.before'
+  | 'request.after'
+  | 'part.chunk'
+  | 'part.end'
+  | 'toolCall.before'
+  | 'toolCall.after'
+  | 'settle'
+
+declare const appendableBrand: unique symbol
+export type Appendable<T> = readonly T[] & { readonly [appendableBrand]: true }
+export const appendable = <T>(items: readonly T[] = []): Appendable<T> => items as Appendable<T>
+
+export type ThinkingLevel = 'off' | 'low' | 'medium' | 'high'
+
+export interface SystemSegment {
+  readonly id: string
+  readonly text: string
+  readonly order?: number
+}
+
+export interface TurnBlock {
+  readonly key: string
+  readonly text: Inline
+}
+
+export type SystemPromptMode = { readonly mode: 'compose' } | { readonly mode: 'replace'; readonly text: string }
+
+export interface SessionEnvironment {
+  readonly sessionId: string
+  readonly kind: SessionKind
+  readonly workdir: string | null
+  readonly ext: Readonly<Record<string, unknown>>
+  readonly inputsHash: string
+  providerId: string
+  modelId: string
+  thinking: ThinkingLevel
+  executor: string
+  systemPrompt: SystemPromptMode
+  flags: Readonly<Record<string, boolean>>
+  promptSystem: Appendable<SystemSegment>
+  promptTurn: Appendable<TurnBlock>
+}
+
+export interface PlanOverride {
+  readonly providerId?: string
+  readonly modelId?: string
+  readonly systemPrompt?: SystemPromptMode
+}
+
+export interface AskPolicy {
+  readonly wait: number | 'forever'
+  readonly unanswered: 'reject' | 'ask-again'
+}
+
+export interface Plan {
+  readonly runId: string
+  readonly sessionId: string
+  readonly branchId: string
+  readonly userMessage: { readonly id: string; readonly content: Inline; readonly source: string }
+  readonly environment: Readonly<SessionEnvironment>
+  readonly isFirstInSession: boolean
+  override: PlanOverride
+  askPolicy: AskPolicy
+  reject: { readonly by: string; readonly reason: string } | null
+  promptEphemeral: Appendable<TurnBlock>
+}
+
+export type ModelContentPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'image'; readonly ref: Ref }
+  | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
+  | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
+
+export interface ModelMessage {
+  readonly id: string
+  readonly role: 'user' | 'assistant' | 'tool'
+  readonly content: readonly ModelContentPart[]
+}
+
+export interface View {
+  readonly runId: string
+  readonly messages: readonly ModelMessage[]
+  hide: Appendable<string>
+  replace: Readonly<Record<string, readonly ModelContentPart[]>>
+  compact: { readonly throughMessageId: string; readonly summary: string } | null
+}
+
+export interface ToolSpec {
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: unknown
+}
+
+export interface RequestParams {
+  readonly temperature?: number
+  readonly maxTokens?: number
+  readonly thinking?: ThinkingLevel
+  readonly extra?: Readonly<Record<string, unknown>>
+}
+
+export interface RequestBefore {
+  readonly runId: string
+  readonly index: number
+  readonly providerId: string
+  readonly modelId: string
+  readonly system: string
+  readonly messages: readonly ModelMessage[]
+  readonly tools: readonly ToolSpec[]
+  params: RequestParams
+}
+
+export interface RequestAfter {
+  readonly runId: string
+  readonly index: number
+  readonly providerId: string
+  readonly modelId: string
+  readonly purpose: 'turn' | string
+  readonly params: RequestParams
+  readonly usage: Usage
+  readonly finish: 'stop' | 'tool_calls' | 'length' | 'error'
+  readonly error: { readonly name: string; readonly message: string } | null
+}
+
+export type PartKind = 'text' | 'reasoning' | 'image' | 'tool_input'
+
+export interface PartChunk {
+  readonly runId: string
+  readonly requestIndex: number
+  readonly partIndex: number
+  readonly kind: PartKind
+  readonly text: string
+  readonly seq: number
+}
+
+export interface PartEnd {
+  readonly runId: string
+  readonly requestIndex: number
+  readonly partIndex: number
+  readonly kind: PartKind
+  readonly raw: Inline | Ref
+  content: Inline | Ref
+  annotations: Readonly<Record<string, unknown>>
+}
+
+export interface ToolCallBefore {
+  readonly runId: string
+  readonly id: string
+  readonly toolId: string
+  readonly args: unknown
+  veto: { readonly by: string; readonly reason: string } | null
+}
+
+export type ToolResultData = { readonly text: Inline } | { readonly ref: Ref }
+
+export interface ToolCallAfter {
+  readonly runId: string
+  readonly id: string
+  readonly toolId: string
+  readonly args: unknown
+  readonly effects: readonly string[]
+  readonly decision: PermissionDecision
+  result: ToolResultData
+  ok: boolean
+}
+
+export interface Settle {
+  readonly runId: string
+  readonly outcome: 'completed' | 'failed' | 'aborted' | 'rejected'
+  readonly lastAssistantText: Inline | null
+  readonly usage: Usage
+  readonly requests: number
+}
+
+export interface StageData {
+  environment: SessionEnvironment
+  plan: Plan
+  view: View
+  'request.before': RequestBefore
+  'request.after': RequestAfter
+  'part.chunk': PartChunk
+  'part.end': PartEnd
+  'toolCall.before': ToolCallBefore
+  'toolCall.after': ToolCallAfter
+  settle: Settle
+}
+
+type IfEquals<X, Y, A, B> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? A : B
+export type MutableKeys<T> = { [K in keyof T]-?: IfEquals<{ [Q in K]: T[K] }, { -readonly [Q in K]: T[K] }, K, never> }[keyof T]
+type PatchValue<V> = V extends Appendable<infer T> ? readonly T[] : V
+export type Patch<S extends Stage> = { readonly [K in MutableKeys<StageData[S]>]?: PatchValue<StageData[S][K]> }
+
+export type StageMode = 'transform' | 'observe'
+export type StageOnFail = 'keep' | 'veto'
+
+export interface StageSpec {
+  readonly budgetMs: number
+  readonly onFail: StageOnFail
+  readonly modes: readonly StageMode[]
+  readonly sync: boolean
+}
+
+export const STAGES: Readonly<Record<Stage, StageSpec>> = {
+  environment: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
+  plan: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  view: { budgetMs: 30_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  'request.before': { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  'request.after': { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },
+  'part.chunk': { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },
+  'part.end': { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  'toolCall.before': { budgetMs: 30_000, onFail: 'veto', modes: ['transform', 'observe'], sync: false },
+  'toolCall.after': { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  settle: { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },
+}
+
+export const STAGE_NAMES = Object.keys(STAGES) as readonly Stage[]
+
+export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends [never] ? never : S }[Stage]
+
+export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
+  environment: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'promptSystem', 'promptTurn'],
+  plan: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
+  view: ['hide', 'replace', 'compact'],
+  'request.before': ['params'],
+  'request.after': [],
+  'part.chunk': [],
+  'part.end': ['content', 'annotations'],
+  'toolCall.before': ['veto'],
+  'toolCall.after': ['result', 'ok'],
+  settle: [],
+}
+
+export const APPENDABLE_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
+  environment: ['promptSystem', 'promptTurn'],
+  plan: ['promptEphemeral'],
+  view: ['hide'],
+}
+
+export const RECORD_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
+  environment: ['flags'],
+  view: ['replace'],
+  'part.end': ['annotations'],
+}
