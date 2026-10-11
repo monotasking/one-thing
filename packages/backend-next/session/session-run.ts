@@ -1,0 +1,173 @@
+import type { Usage } from '@onething/contract/session-records'
+import type { ModelMessage, Plan, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
+import type { Clock } from '@onething/backend-next/clock'
+import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import type { Logger } from '@onething/backend-next/logging'
+import type { PermissionDesk } from '@onething/backend-next/permission'
+import type { ModelCalls, ModelStreamOutcome } from '@onething/backend-next/provider-call'
+import type { ToolCallInput, ToolRunOutcome, Toolkit } from '@onething/backend-next/toolkit'
+import type { FoldedSession } from '@onething/contract/session-fold'
+import type { ExecutorRegistry } from './session-executors.js'
+import { ModelView } from './session-model-view.js'
+import type { SessionRecorder } from './session-recorder.js'
+import type { Steering } from './session-steering.js'
+
+export interface RunHandle {
+  readonly plan: Plan
+  readonly environment: SessionEnvironment
+  readonly view: ModelView
+  readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams }): Promise<ModelStreamOutcome> }
+  readonly toolkit: { surface(): readonly ToolSpec[]; run(call: ToolCallInput): Promise<ToolRunOutcome> }
+  readonly steering: Steering
+  readonly signal: AbortSignal
+  readonly log: Logger
+}
+
+export type ExecutorUse = 'view' | 'models.stream' | 'toolkit.run' | 'ask'
+
+export interface RunExecutor {
+  readonly id: string
+  readonly uses: readonly ExecutorUse[]
+  drive(handle: RunHandle): Promise<void>
+}
+
+export interface RunOptions {
+  readonly plan: Plan
+  readonly environment: SessionEnvironment
+  readonly recorder: SessionRecorder
+  readonly stages: ExtensionHost
+  readonly models: ModelCalls
+  readonly toolkit: Toolkit
+  readonly permissions: PermissionDesk
+  readonly executors: ExecutorRegistry
+  readonly steering: Steering
+  readonly fold: () => FoldedSession
+  readonly log: Logger
+  readonly clock: Clock
+}
+
+export interface PlanRunInput {
+  readonly stages: ExtensionHost
+  readonly base: Plan
+  readonly log: Logger
+}
+
+export interface PlannedRun {
+  readonly plan: Plan
+  readonly changes: ReadonlyArray<{ readonly stage: Stage; readonly by: string; readonly fields: readonly string[] }>
+}
+
+export async function planRun(input: PlanRunInput): Promise<PlannedRun> {
+  const changes: Array<{ stage: Stage; by: string; fields: readonly string[] }> = []
+  const plan = await input.stages.transform('plan', input.base, {
+    sessionId: input.base.sessionId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
+    recordStageChange: (change) => { changes.push(change) },
+  })
+  return { plan, changes }
+}
+
+export interface RunResult {
+  readonly outcome: Settle['outcome']
+  readonly usage: Usage
+  readonly requests: number
+}
+
+export class Run {
+  readonly id: string
+  private readonly controller = new AbortController()
+  private abortedBy: 'user' | `ext:${string}` | null = null
+  private usage: Usage = { inputTokens: 0, outputTokens: 0 }
+  private requests = 0
+  private readonly done: Promise<RunResult>
+  private resolveDone!: (result: RunResult) => void
+
+  constructor(private readonly options: RunOptions) {
+    this.id = options.plan.runId
+    this.done = new Promise((resolve) => { this.resolveDone = resolve })
+  }
+
+  start(): Promise<RunResult> {
+    void this.execute()
+    return this.done
+  }
+
+  finished(): Promise<RunResult> {
+    return this.done
+  }
+
+  abort(by: 'user' | `ext:${string}`): void {
+    if (this.controller.signal.aborted) return
+    this.abortedBy = by
+    this.controller.abort()
+  }
+
+  private context(): StageContext {
+    return {
+      sessionId: this.options.plan.sessionId,
+      runId: this.id,
+      signal: this.controller.signal,
+      log: this.options.log,
+      recordStageChange: (change) => this.options.recorder.stageChanged(change.stage, change.by, change.fields),
+    }
+  }
+
+  private async execute(): Promise<void> {
+    const { plan, environment, recorder, stages, executors } = this.options
+    let outcome: Settle['outcome'] = 'completed'
+    let error: { name: string; message: string } | undefined
+    try {
+      const executor = executors.get(environment.executor)
+      await executor.drive(this.handle())
+      if (this.controller.signal.aborted) outcome = 'aborted'
+    } catch (err) {
+      outcome = this.controller.signal.aborted ? 'aborted' : 'failed'
+      if (outcome === 'failed') error = err instanceof Error ? { name: err.name, message: err.message } : { name: 'Error', message: String(err) }
+      this.options.log.warn('run failed', { runId: this.id, outcome, err })
+    } finally {
+      const lastAssistant = this.options.fold().messages.find((m) => m.role === 'assistant' && m.id === this.id)
+      const lastText = lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.parts.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' && typeof p.content === 'string' ? p.content : '')).join('') : null
+      const settle: Settle = { runId: this.id, outcome, lastAssistantText: lastText, usage: this.usage, requests: this.requests }
+      await recorder.runEnd(outcome, { ...(error ? { error } : {}), ...(this.abortedBy ? { by: this.abortedBy } : {}) })
+      stages.observe('settle', settle, this.context())
+      this.resolveDone({ outcome, usage: this.usage, requests: this.requests })
+    }
+    void plan
+  }
+
+  private handle(): RunHandle {
+    const { plan, environment, recorder, stages, models, toolkit, steering, fold, log } = this.options
+    const context = this.context()
+    const view = new ModelView({ stages, recorder, fold, plan, environment, context })
+    const providerId = plan.override.providerId ?? environment.providerId
+    const modelId = plan.override.modelId ?? environment.modelId
+    return {
+      plan,
+      environment,
+      view,
+      models: {
+        stream: async (input) => {
+          const outcome = await models.stream({
+            runId: this.id, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
+            params: input.params ?? {}, signal: this.controller.signal,
+          }, recorder.models(environment.inputsHash), context)
+          this.requests += 1
+          this.usage = addUsage(this.usage, outcome.usage)
+          return outcome
+        },
+      },
+      toolkit: {
+        surface: () => toolkit.surface(),
+        run: (call) => toolkit.run(call, {
+          sessionId: plan.sessionId, runId: this.id, workdir: environment.workdir, askPolicy: plan.askPolicy, signal: this.controller.signal, stageContext: context,
+        }, recorder.toolkit()),
+      },
+      steering,
+      signal: this.controller.signal,
+      log,
+    }
+  }
+}
+
+function addUsage(a: Usage, b: Usage): Usage {
+  return { inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens }
+}

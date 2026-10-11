@@ -1,6 +1,6 @@
 {
   "backend-next/logging": "日志接口与两只实现(noop、stderr JSON 行);谁构造由装配定,import 不做事。",
-  "backend-next/session": "一个会话一本账:会话账本壳(大字段进 blob、按记录类型定缺省 fsync、追加后通知索引)、会话列表的派生索引、会话环境(输入变了才重算,账本事实 > 扩展变换 > 设置缺省)。命令面、Run、ModelView 在 S0-3。",
+  "backend-next/session": "一个会话一本账与围着它的一切:会话账本壳、派生索引、会话环境、命令面(send / abort / steer / respondPermission;send 在返回前跑完 Plan,忙时并入当前轮)、Run(drive 的 try/finally 保证 settle 与 run/end)、默认执行体 local(每次请求前都过 View)、ModelView(分支、压缩切片、hide / replace、按请求分组成协议消息、上下文更新尾块)、执行体表(封顶 2)。",
   "backend-next/storage": "store 根目录与它下面每个文件的唯一入口:布局表、原子写、通用账本 Ledger<R>(三本账共用)、blob 库;Storage 按根构造一步步传下去,没有全局 getter。",
   "contract/shapes": "线上统一形状:Ref(大内容引用)、Inline(64KB 以上只放引用)。Card / Detail / Page 在 S0-4。",
   "contract/session-records": "会话账本的 24 种核心记录类型 + ext/<id>/*;每条自足、只加不改;一轮只有一条收场记录 run/end;流式块不落账。",
@@ -8,5 +8,10 @@
   "backend-next/clock": "时钟接口:now 与 setTimeout;systemClock 用真时间,createManualClock 给测试手动推进。装配注入,预算与定时都读它。",
   "backend-next/extension": "扩展宿主:装载清单(id 校验、依赖与阶段先后拓扑排序)、按序激活、transform / transformSync / observe 分发(预算、出错保持、toolCall.before 失败即否决、同字段双写抛)、exports 与 onDispose。只 builtin 档。",
   "contract/stages": "七个阶段相位的数据类型(environment / plan / view / request / part / toolCall / settle)、Patch 类型、STAGES 表(预算、出错处置、同步与否)与 MUTABLE_FIELDS 运行期对照。说明在 docs/design/rewrite-2026-10/stages.md。",
-  "contract/extension-manifest": "扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。"
+  "contract/extension-manifest": "扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。",
+  "backend-next/signal": "信号总线:瞬时通知的发布订阅(流式块、环境变化),不带序号、不回放;S0-4 接到 SSE 上。",
+  "backend-next/provider": "服务商协议类(核心原语):Provider 基类(模型元数据三格:上下文窗口、输出上限、单价)与 OpenAIChatProvider(chat/completions 流式、SSE 解析、工具调用拼装、用量);具体哪几家来自扩展集合。",
+  "backend-next/provider-call": "用服务商干活:ProviderRegistry(扩展登记的集合)与 ModelCalls —— stream 发 request.before / part.chunk(信号)/ part.end / request.after 四个相位并记账,中止时把半截块写成 truncated;complete 是辅助请求,只发 request.after 带 purpose。",
+  "backend-next/toolkit": "工具系统:Tool 接口(效果声明、validate、apply)、三个核心工具 read / write / bash(只在工作目录里)、Toolkit 管线 toolCall.before(可否决)→ validate → 按效果授权 → apply → toolCall.after,每步记账。",
+  "backend-next/permission": "权限桌:按效果判要不要问人(fs_read 免问),问就落账、等用户或到点按拒绝处理,respond 答卡;待答询问的唯一来源。"
 }

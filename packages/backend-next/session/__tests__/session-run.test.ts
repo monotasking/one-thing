@@ -1,0 +1,218 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { defineExtension } from '@onething/backend-next/extension'
+import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/provider-call'
+import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
+import { RunRejectedError } from '../session-commands.js'
+import { buildWorld, type World } from './session-world.js'
+
+let world: World
+beforeEach(async () => { world = await buildWorld() })
+afterEach(async () => { await world.dispose() })
+
+describe('一轮对话', () => {
+  it('两次模型请求 + 一次自动放行的工具:账本、折账、环境指纹、第二次请求带工具结果', async () => {
+    await fs.writeFile(path.join(world.workdir, 'a.txt'), 'const a = 1')
+    world.fake.script([
+      { parts: [{ kind: 'text', text: '我看看' }], toolCalls: [{ id: 't1', name: 'read', args: { path: 'a.txt' } }] },
+      { parts: [{ kind: 'reasoning', text: '读到了' }, { kind: 'text', text: 'a 等于 1' }] },
+    ])
+    const session = await world.sessions.create({ title: '一轮', workdir: world.workdir })
+    const sent = await session.send({ text: '读一下 a.txt' })
+    expect(sent.steered).toBe(false)
+    const result = await session.idle()
+    expect(result?.outcome).toBe('completed')
+    expect(result?.requests).toBe(2)
+
+    const folded = session.fold()
+    const reply = folded.messages[1] as FoldedAssistantMessage
+    expect(reply.status).toBe('completed')
+    expect(reply.parts.map((p) => p.kind)).toEqual(['text', 'tool', 'reasoning', 'text'])
+    expect(reply.parts[1]).toMatchObject({ kind: 'tool', toolId: 'read', status: 'done', ok: true, result: { text: 'const a = 1' } })
+    expect(reply.usage?.inputTokens).toBeGreaterThan(0)
+
+    const types = (await session.records()).map((r) => r.type)
+    expect(types).toEqual([
+      'ledger/opened', 'session/created', 'message/user', 'run/start',
+      'request/recipe', 'part/end', 'request/response', 'toolCall/call', 'toolCall/result',
+      'request/recipe', 'part/end', 'part/end', 'request/response', 'run/end',
+    ])
+    const start = (await session.records()).find((r) => r.type === 'run/start')
+    expect((start?.data as { environmentHash: string }).environmentHash).toBe(session.environment().inputsHash)
+    expect(world.fake.requests).toHaveLength(2)
+    const second = world.fake.requests[1]
+    expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool'])
+    expect(second.messages[2].content[0]).toMatchObject({ kind: 'tool_result', toolUseId: 't1', content: 'const a = 1' })
+    expect(world.permissions.pending()).toEqual([])
+  })
+
+  it('要授权的工具:权限卡落账、用户放行后文件写出;拒绝则结果不 ok', async () => {
+    world.fake.script([
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'out.txt', content: 'hello' } }] },
+      { parts: [{ kind: 'text', text: '写好了' }] },
+      { toolCalls: [{ id: 'w2', name: 'write', args: { path: 'nope.txt', content: 'x' } }] },
+      { parts: [{ kind: 'text', text: '被拒了' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '写文件' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    const [asked] = session.pendingPermissions()
+    expect(asked.effects).toEqual(['fs_write'])
+    expect(session.respondPermission(asked.requestId, 'allow')).toBe(true)
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(await fs.readFile(path.join(world.workdir, 'out.txt'), 'utf8')).toBe('hello')
+
+    await session.send({ text: '再写一个' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    session.respondPermission(session.pendingPermissions()[0].requestId, 'deny')
+    await session.idle()
+    const reply = session.fold().messages[3] as FoldedAssistantMessage
+    expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny' })
+    await expect(fs.stat(path.join(world.workdir, 'nope.txt'))).rejects.toThrow()
+    const permissionRecords = (await session.records()).filter((r) => r.type.startsWith('permission/')).map((r) => [r.type, (r.data as { decision?: string }).decision])
+    expect(permissionRecords).toEqual([['permission/asked', undefined], ['permission/answered', 'allow'], ['permission/asked', undefined], ['permission/answered', 'deny']])
+  })
+
+  it('流中中止:块结束成 truncated、收场是 run/end aborted、账本里没有不带 end 的块', async () => {
+    world.fake.script([{ parts: [{ kind: 'text', text: '很长很长的一段回复', chunkSize: 2 }], hangUntilAbort: true }])
+    const chunks: PartChunkSignal[] = []
+    world.signals.on<PartChunkSignal>(PART_CHUNK_SIGNAL, (c) => chunks.push(c))
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '说点什么' })
+    await waitFor(() => chunks.length >= 3)
+    expect(session.abort('user')).toBe(true)
+    const result = await session.idle()
+    expect(result?.outcome).toBe('aborted')
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    expect(reply.status).toBe('aborted')
+    expect(reply.parts).toHaveLength(1)
+    expect(reply.parts[0]).toMatchObject({ kind: 'text', truncated: true, content: '很长很长的一段回复' })
+    const records = await session.records()
+    expect(records[records.length - 1]).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'user' } })
+    expect(chunks.map((c) => c.text).join('')).toBe('很长很长的一段回复')
+  })
+
+  it('发送时会话正忙:消息落账、并入当前轮(steer),模型下一次请求看到它', async () => {
+    world.fake.script([
+      { parts: [{ kind: 'text', text: '先做第一步' }], toolCalls: [{ id: 't1', name: 'read', args: { path: 'missing.txt' } }] },
+      { parts: [{ kind: 'text', text: '收到补充' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const first = await session.send({ text: '开始' })
+    const second = await session.send({ text: '补充一句' })
+    expect(second.steered).toBe(true)
+    expect(second.runId).toBe(first.runId)
+    await session.idle()
+    const lastRequest = world.fake.requests[world.fake.requests.length - 1]
+    expect(lastRequest.messages.filter((m) => m.role === 'user').map((m) => m.content[0])).toEqual([
+      { kind: 'text', text: '开始' }, { kind: 'text', text: '补充一句' },
+    ])
+    expect(session.fold().messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+  })
+
+  it('重启:同一个会话接着聊,回显带上历史', async () => {
+    const session = await world.sessions.create({ id: 'keep', workdir: world.workdir })
+    await session.send({ text: '第一句' })
+    await session.idle()
+    world = await world.reopen()
+    const again = await world.sessions.open('keep')
+    expect(again.fold().messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    await again.send({ text: '第二句' })
+    await again.idle()
+    const reply = again.fold().messages[3] as FoldedAssistantMessage
+    expect(reply.parts[0]).toMatchObject({ kind: 'text', content: 'echo(2): 第二句' })
+    expect(world.sessions.list().map((r) => [r.meta.id, r.lastSeq])).toEqual([['keep', (await again.records()).length]])
+  })
+})
+
+describe('v3 草图里的四个 bug 不再出现', () => {
+  it('① Plan 在 send() 里跑完:扩展拒发,send 当场抛,账本只有 run/start + run/rejected,没有请求', async () => {
+    await world.dispose()
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'budget', name: '预算', version: '0', description: '' },
+      activate: (api) => { api.stages.transform('plan', () => ({ reject: { by: 'budget', reason: '预算用尽' } })) },
+    })] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await expect(session.send({ text: '发不出去的' })).rejects.toBeInstanceOf(RunRejectedError)
+    const types = (await session.records()).map((r) => r.type)
+    expect(types).toEqual(['ledger/opened', 'session/created', 'message/user', 'run/start', 'run/stage-changed', 'run/rejected'])
+    expect(world.fake.requests).toHaveLength(0)
+    expect(session.busy()).toBe(false)
+  })
+
+  it('② 执行体抛错:仍然发 settle、写 run/end failed', async () => {
+    await world.dispose()
+    const settled: string[] = []
+    world = await buildWorld({
+      executors: [{ id: 'exploding', uses: [], drive: async () => { throw new Error('boom') } }],
+      extensions: [defineExtension({
+        manifest: { id: 'watch', name: '看收场', version: '0', description: '' },
+        activate: (api) => {
+          api.stages.transform('environment', () => ({ executor: 'exploding' }))
+          api.stages.observe('settle', (s) => { settled.push(s.outcome) })
+        },
+      })],
+    })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '炸' })
+    const result = await session.idle()
+    expect(result?.outcome).toBe('failed')
+    await world.host.settled()
+    expect(settled).toEqual(['failed'])
+    const end = (await session.records()).find((r) => r.type === 'run/end')
+    expect(end?.data).toMatchObject({ outcome: 'failed', error: { name: 'Error', message: 'boom' } })
+  })
+
+  it('③ 审查扩展超时 = 否决:工具没跑,结果不 ok', async () => {
+    await world.dispose()
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'reviewer', name: '审查', version: '0', description: '' },
+      activate: (api) => { api.stages.transform('toolCall.before', () => new Promise(() => {})) },
+    })] })
+    world.fake.script([
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'danger.txt', content: 'x' } }] },
+      { parts: [{ kind: 'text', text: '没写' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '写' })
+    await waitFor(() => world.clock.pendingTimers() > 0)
+    world.clock.advance(30_001)
+    await session.idle()
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny' })
+    expect((reply.parts[0] as { result: { text: string } }).result.text).toMatch(/否决/)
+    await expect(fs.stat(path.join(world.workdir, 'danger.txt'))).rejects.toThrow()
+    expect(session.pendingPermissions()).toEqual([])
+  })
+
+  it('④ 辅助请求只发 request.after 带 purpose,不过 request.before 变换', async () => {
+    await world.dispose()
+    const before: string[] = []
+    const after: Array<[string, number]> = []
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'spy', name: '看请求', version: '0', description: '' },
+      activate: (api) => {
+        api.stages.transform('request.before', (r) => { before.push(r.modelId); return undefined })
+        api.stages.observe('request.after', (r) => { after.push([r.purpose, r.index]) })
+      },
+    })] })
+    world.fake.script([{ parts: [{ kind: 'text', text: '标题:一轮' }] }])
+    const result = await world.models.complete(
+      { providerId: 'fake', modelId: 'fake-1', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起个标题' }] }], purpose: 'title' },
+      { sessionId: 's', runId: null, signal: new AbortController().signal, log: world.host as never },
+    )
+    await world.host.settled()
+    expect(result.text).toBe('标题:一轮')
+    expect(before).toEqual([])
+    expect(after).toEqual([['title', -1]])
+  })
+})
+
+async function waitFor(condition: () => boolean, attempts = 200): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    if (condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到条件成立')
+}

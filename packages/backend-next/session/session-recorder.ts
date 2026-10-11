@@ -1,0 +1,86 @@
+import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionRecord, Usage } from '@onething/contract/session-records'
+import type { RequestAfter, RequestBefore, Stage } from '@onething/contract/stages'
+import type { ToolResultData } from '@onething/contract/stages'
+import type { PermissionAnsweredBy, PermissionRequest } from '@onething/backend-next/permission'
+import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
+import type { ToolCallInput, ToolkitRecorder } from '@onething/backend-next/toolkit'
+import { createHash } from 'node:crypto'
+import type { SessionLedger } from './session-ledger.js'
+
+export class SessionRecorder {
+  constructor(private readonly ledger: SessionLedger, private readonly runId: string) {}
+
+  append(record: SessionRecord, options: { durable?: boolean } = {}): Promise<number> {
+    return this.ledger.append(record, options)
+  }
+
+  runStart(data: { branchId: string; userMessageId: string; providerId: string; modelId: string; environmentHash: string }): Promise<number> {
+    return this.append({ type: 'run/start', data: { runId: this.runId, ...data } })
+  }
+
+  runRejected(by: `ext:${string}`, reason: string): Promise<number> {
+    return this.append({ type: 'run/rejected', data: { runId: this.runId, by, reason } })
+  }
+
+  runEnd(outcome: RunOutcome, extra: { error?: { name: string; message: string }; by?: 'user' | `ext:${string}` } = {}): Promise<number> {
+    return this.append({ type: 'run/end', data: { runId: this.runId, outcome, ...extra } }, { durable: true })
+  }
+
+  stageChanged(stage: Stage, by: string, fields: readonly string[]): void {
+    void this.append({ type: 'run/stage-changed', data: { runId: this.runId, stage, by: by.startsWith('ext:') ? (by as `ext:${string}`) : `ext:${by}`, fields } })
+  }
+
+  turnUpdate(messageId: string, set: Readonly<Record<string, string>>, removed: readonly string[]): Promise<number> {
+    return this.append({ type: 'context/turn-update', data: { messageId, runId: this.runId, set, removed } })
+  }
+
+  models(environmentHash: string): ModelStreamRecorder {
+    return {
+      recipe: async (request: RequestBefore) => {
+        await this.append({ type: 'request/recipe', data: {
+          runId: this.runId, requestIndex: request.index, providerId: request.providerId, modelId: request.modelId,
+          systemHash: hashText(request.system),
+          messages: request.messages.map((m, i) => ({ seq: i, contentHash: hashText(JSON.stringify(m.content)) })),
+          environmentHash,
+        } })
+      },
+      partEnd: async (part) => {
+        await this.append({ type: 'part/end', data: {
+          runId: this.runId, requestIndex: part.requestIndex, partIndex: part.partIndex, kind: part.kind === 'tool_input' ? 'text' : part.kind,
+          content: part.content, annotations: part.annotations, startedAt: part.startedAt, endedAt: part.endedAt, ...(part.truncated ? { truncated: true as const } : {}),
+        } })
+      },
+      response: async (index: number, usage: Usage, finish: RequestAfter['finish']) => {
+        await this.append({ type: 'request/response', data: { runId: this.runId, requestIndex: index, usage, finish } })
+      },
+      error: async (index, error) => {
+        await this.append({ type: 'request/error', data: { runId: this.runId, requestIndex: index, error } })
+      },
+    }
+  }
+
+  toolkit(): ToolkitRecorder {
+    return {
+      toolCall: async (call: ToolCallInput) => {
+        await this.append({ type: 'toolCall/call', data: { runId: this.runId, requestIndex: call.requestIndex, id: call.id, toolId: call.toolId, args: call.args } })
+      },
+      toolResult: async (callId: string, result: ToolResultData, ok: boolean, decision: PermissionDecision | null) => {
+        await this.append({ type: 'toolCall/result', data: { runId: this.runId, id: callId, result, ok, ...(decision === null ? {} : { decision }) } })
+      },
+      asked: async (request: PermissionRequest) => {
+        await this.append({ type: 'permission/asked', data: { runId: this.runId, requestId: request.requestId, ...(request.toolCallId === null ? {} : { toolCallId: request.toolCallId }), title: request.title, effects: request.effects } })
+      },
+      answered: async (requestId: string, decision: PermissionDecision, by: PermissionAnsweredBy) => {
+        await this.append({ type: 'permission/answered', data: { requestId, decision, by } }, { durable: true })
+      },
+    }
+  }
+
+  async readAll(): Promise<SealedSessionRecord[]> {
+    return this.ledger.read()
+  }
+}
+
+export function hashText(text: string): string {
+  return createHash('sha256').update(text).digest('hex').slice(0, 16)
+}

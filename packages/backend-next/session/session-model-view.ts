@@ -1,0 +1,140 @@
+import type { Inline, Ref } from '@onething/contract/shapes'
+import type { FoldedAssistantMessage, FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { appendable, type ModelContentPart, type ModelMessage, type Plan, type SessionEnvironment, type TurnBlock, type View } from '@onething/contract/stages'
+import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import { blocksSeenByModel, diffTurnBlocks, renderContextUpdate } from './session-context-update.js'
+import type { SessionRecorder } from './session-recorder.js'
+
+export interface ComposedRequest {
+  readonly system: string
+  readonly messages: readonly ModelMessage[]
+}
+
+export interface ModelViewOptions {
+  readonly stages: ExtensionHost
+  readonly recorder: SessionRecorder
+  readonly fold: () => FoldedSession
+  readonly plan: Plan
+  readonly environment: SessionEnvironment
+  readonly context: StageContext
+}
+
+export class ModelView {
+  private turnUpdateDone = false
+
+  constructor(private readonly options: ModelViewOptions) {}
+
+  async history(): Promise<readonly ModelMessage[]> {
+    const fold = this.options.fold()
+    const visible = messagesOnBranch(fold, this.options.plan.branchId).filter((m) => !m.deleted)
+    const compacted = applyCompaction(visible, fold)
+    const base: View = { runId: this.options.plan.runId, messages: compacted.map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
+    const view = await this.options.stages.transform('view', base, this.options.context)
+    if (view.compact !== null) {
+      await this.options.recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: 'ext:view' } })
+    }
+    const hidden = new Set(view.hide)
+    return view.messages
+      .filter((m) => !hidden.has(m.id))
+      .map((m) => (view.replace[m.id] ? { ...m, content: view.replace[m.id] } : m))
+  }
+
+  async compose(history: readonly ModelMessage[]): Promise<ComposedRequest> {
+    const { environment, plan } = this.options
+    const systemPrompt = plan.override.systemPrompt ?? environment.systemPrompt
+    const system = systemPrompt.mode === 'replace'
+      ? systemPrompt.text
+      : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id)).map((s) => s.text).join('\n\n')
+    const tail = await this.turnUpdateTail()
+    const messages = history.map((m) => (m.id === plan.userMessage.id && tail.length > 0 ? appendText(m, tail) : m))
+    return { system, messages }
+  }
+
+  private async turnUpdateTail(): Promise<string> {
+    const { environment, plan, fold, recorder } = this.options
+    const visibleUsers = messagesOnBranch(fold(), plan.branchId).filter((m): m is FoldedUserMessage => m.role === 'user' && !m.deleted && m.id !== plan.userMessage.id)
+    const seen = blocksSeenByModel(visibleUsers)
+    const diff = diffTurnBlocks(environment.promptTurn, seen)
+    const ephemeral: readonly TurnBlock[] = plan.promptEphemeral
+    if (!this.turnUpdateDone) {
+      this.turnUpdateDone = true
+      if (Object.keys(diff.set).length > 0 || diff.removed.length > 0) await recorder.turnUpdate(plan.userMessage.id, diff.set, diff.removed)
+    }
+    const ephemeralSet = Object.fromEntries(ephemeral.map((b) => [b.key, b.text]))
+    return renderContextUpdate({ ...diff.set, ...ephemeralSet }, diff.removed)
+  }
+}
+
+export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {
+  const chain: Array<{ id: string; untilSeq: number | null }> = []
+  let current: string | null = branchId
+  let untilSeq: number | null = null
+  while (current !== null) {
+    chain.push({ id: current, untilSeq })
+    const branch: FoldedBranch | undefined = fold.branches[current]
+    if (!branch) break
+    const fork = branch.fromMessageId === null ? null : fold.messages.find((m) => m.id === branch.fromMessageId)
+    untilSeq = fork ? fork.seq : untilSeq
+    current = branch.parentBranchId
+  }
+  return fold.messages.filter((m) => chain.some((link) => link.id === m.branchId && (link.untilSeq === null || m.seq <= link.untilSeq)))
+}
+
+function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): FoldedMessage[] {
+  if (fold.compacted === null) return messages
+  const index = messages.findIndex((m) => m.id === fold.compacted?.throughMessageId)
+  if (index < 0) return messages
+  const summary: FoldedUserMessage = {
+    role: 'user', id: `compacted@${fold.compacted.seq}`, seq: fold.compacted.seq, time: 0, branchId: messages[index].branchId,
+    content: typeof fold.compacted.summary === 'string' ? `[此前对话的摘要]\n${fold.compacted.summary}` : fold.compacted.summary,
+    attachments: [], source: 'system', deleted: false, turnContext: null,
+  }
+  return [summary, ...messages.slice(index + 1)]
+}
+
+function toModelMessages(message: FoldedMessage): ModelMessage[] {
+  if (message.role === 'user') {
+    const parts: ModelContentPart[] = [{ kind: 'text', text: inlineToText(message.content) }]
+    for (const attachment of message.attachments) parts.push({ kind: 'image', ref: attachment })
+    return [{ id: message.id, role: 'user', content: parts }]
+  }
+  return assistantToModelMessages(message)
+}
+
+function assistantToModelMessages(message: FoldedAssistantMessage): ModelMessage[] {
+  const out: ModelMessage[] = []
+  const requestIndexes = [...new Set(message.parts.map((p) => p.requestIndex))].sort((a, b) => a - b)
+  for (const requestIndex of requestIndexes) {
+    const parts = message.parts.filter((p) => p.requestIndex === requestIndex)
+    const content: ModelContentPart[] = []
+    const results: ModelContentPart[] = []
+    for (const part of parts) {
+      if (part.kind === 'text') content.push({ kind: 'text', text: inlineToText(part.content) })
+      else if (part.kind === 'image') content.push(typeof part.content === 'object' && 'hash' in part.content ? { kind: 'image', ref: part.content as Ref } : { kind: 'text', text: inlineToText(part.content as Inline) })
+      else if (part.kind === 'tool') {
+        content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
+        if (part.status === 'done' && part.result) {
+          const text = 'text' in part.result ? inlineToText(part.result.text) : `[blob ${part.result.ref.hash}]`
+          results.push({ kind: 'tool_result', toolUseId: part.id, content: text, isError: part.ok === false })
+        }
+      }
+    }
+    if (content.length > 0) out.push({ id: `${message.id}#${requestIndex}`, role: 'assistant', content })
+    if (results.length > 0) out.push({ id: `${message.id}#${requestIndex}:tools`, role: 'tool', content: results })
+  }
+  return out
+}
+
+function inlineToText(value: Inline | Ref): string {
+  if (typeof value === 'string') return value
+  if ('ref' in value) return `[blob ${value.ref.hash}]`
+  return `[blob ${value.hash}]`
+}
+
+function appendText(message: ModelMessage, tail: string): ModelMessage {
+  const content = [...message.content]
+  const last = content.length - 1
+  if (last >= 0 && content[last].kind === 'text') content[last] = { kind: 'text', text: `${(content[last] as { text: string }).text}${tail}` }
+  else content.push({ kind: 'text', text: tail.trimStart() })
+  return { ...message, content }
+}

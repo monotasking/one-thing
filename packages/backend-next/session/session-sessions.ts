@@ -1,0 +1,65 @@
+import { randomUUID } from 'node:crypto'
+import type { Storage } from '@onething/backend-next/storage'
+import { Session, type SessionDeps } from './session-commands.js'
+import { SessionIndex, type SessionIndexRow } from './session-index.js'
+import { SessionLedger } from './session-ledger.js'
+
+export interface CreateSessionInput {
+  readonly id?: string
+  readonly title?: string
+  readonly workdir?: string
+  readonly providerId?: string
+  readonly modelId?: string
+}
+
+export class Sessions {
+  private readonly open_ = new Map<string, Promise<Session>>()
+
+  private constructor(private readonly storage: Storage, private readonly index: SessionIndex, private readonly deps: Omit<SessionDeps, 'index'>) {}
+
+  static async open(storage: Storage, deps: Omit<SessionDeps, 'index'>): Promise<Sessions> {
+    const index = await SessionIndex.load(storage)
+    await index.reconcile()
+    return new Sessions(storage, index, deps)
+  }
+
+  list(): readonly SessionIndexRow[] {
+    return this.index.list()
+  }
+
+  async create(input: CreateSessionInput = {}): Promise<Session> {
+    const id = input.id ?? randomUUID()
+    const session = await this.open(id)
+    await session.appendMeta({ type: 'session/created', data: {
+      kind: 'chat',
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.workdir === undefined ? {} : { workdir: input.workdir }),
+      ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
+      ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+    } })
+    return session
+  }
+
+  open(id: string): Promise<Session> {
+    const existing = this.open_.get(id)
+    if (existing) return existing
+    const opening = (async () => {
+      let session: Session | null = null
+      const ledger = await SessionLedger.open(this.storage, id, {
+        onAppended: async (info) => {
+          session?.onAppended(info)
+          await this.index.update(info)
+        },
+      })
+      session = await Session.open(id, ledger, { ...this.deps, index: this.index })
+      return session
+    })()
+    this.open_.set(id, opening)
+    return opening
+  }
+
+  async close(): Promise<void> {
+    for (const pending of this.open_.values()) await (await pending).close()
+    this.open_.clear()
+  }
+}

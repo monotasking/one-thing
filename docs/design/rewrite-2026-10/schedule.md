@@ -68,6 +68,8 @@
 
 ### S0-3 一轮(4 天)
 
+> **状态(10-11):已做。** 落地与排期的出入:① 忙时 `send` 不报忙,记一条 `message/user` 并入当前轮(U17 的并发模型推到普通聊天),默认循环在一次请求结束后若有并入就再发一次;② 每次请求前都从折出来的会话重算 ModelView,执行体不另存一份历史,所以工具结果、并入的消息、压缩都自然进下一次请求;助手消息的内容块按 `requestIndex` 分组成「assistant → tool」的协议消息(契约的 `toolCall/call` 为此加了 `requestIndex`);③ Plan 期间的 `run/stage-changed` 先攒着,`run/start` 落账后再写,账本顺序才对;④ `request/response` 在模型流结束时落账,工具调用在它之后;⑤ 权限卡的等待策略读 `Plan.askPolicy`,`fs_read` 免问;⑥ 服务商钥匙暂读环境变量 `ONETHING_NEXT_DEEPSEEK_KEY`(凭证池 S3-1);⑦ 假服务商是名册里的一只扩展 `fake-provider`,没脚本时回显最后一句并带上历史条数,`exports.provider` 给测试写脚本;⑧ 信号总线先是一只 L0 功能 `signal/`,S0-4 接到 SSE;⑨ 工具调用的参数不对、工具不存在、没有工作目录都走「结果不 ok」不抛。v3 草图四个 bug 各一条测试:拒发在 `send` 里当场抛、执行体抛错仍发 settle 与 `run/end failed`、审查超时 = 否决、辅助请求不过 `request.before`。
+
 - `session/session.ts` 入口(`send / abort / steer / respondPermission`;**`send()` 在返回前跑完 Plan**,拒发当场抛具名错误)、`session-run.ts`(`execute()` 十行量级;`drive()` 包 try/finally,保证一定发 Settle、写 `run/end`;出错与中止都记 `run/end`(`outcome: 'failed' | 'aborted'`,一轮只有一条收场记录,S0-1 定),中止时把已收到的块写成 `part/end { truncated: true }`)、`session-local-loop.ts`(`local` 执行体,零阶段调用,**每次请求前都过一次 View**)、`session-model-view.ts`(发 View;分支、压缩切片、hide / replace、转协议形状、尾块渲染)、`session-steering.ts`、`session-context-update.ts`(环境块对照上次发出做差 → `context/turn-update`)。
 - `provider/provider.ts`(`Provider` 基类 + `OpenAIChatProvider` 协议类;模型元数据三格:单价、上下文窗口、输出上限)、`provider-call/provider-call-stream.ts`(发 Request / Part;块经 `SignalBus` 发 `part.chunk` 信号;**辅助请求 `models.complete` 只发 `request.after` 带 `purpose`,不跑 `request.before` 变换**)。
 - `extensions/deepseek/deepseek-extension.ts` + `deepseek-provider.ts`(第一只服务商扩展,`api.providers.register(DeepSeekProvider)`)。
