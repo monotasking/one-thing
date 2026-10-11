@@ -6,6 +6,7 @@
 2. **`architecture-v3.md`**:设计正本(扩展模型、阶段、原语、契约、数据建模、磁盘资源、审查视角)。原文没有按 10-10 的拍定改,**读任何一节前先查 `handoff.md` §6 那张勘误表**。
 3. **`schedule.md`**:排期,每批的落点文件、完成标志(全是命令)、估时。
 4. **`architecture-v2.md` §A**:服务商类结构,v3 沿用的那一份;其余节已被 v3 取代。
-5. **`data-flow.md`**:摸底证据(附录 A–H);方案部分已被否,只有证据有效。
+5. **`gates.md`**:七道门、演练、冒烟各判什么、为什么(代码里零注释,说明都在这里)。
+6. **`data-flow.md`**:摸底证据(附录 A–H);方案部分已被否,只有证据有效。
 
 开发流程的 skill 在仓库根 `skills/`(`feature` / `bugfix` / `review`);代码在 `packages/backend-next`、`packages/contract`,门是 `bun run next:gate`。
