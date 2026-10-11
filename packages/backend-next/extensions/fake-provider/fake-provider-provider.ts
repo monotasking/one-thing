@@ -1,0 +1,79 @@
+import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from '@onething/backend-next/extension'
+
+export interface FakeScriptedPart {
+  readonly kind: 'text' | 'reasoning'
+  readonly text: string
+  readonly chunkSize?: number
+}
+
+export interface FakeScriptedResponse {
+  readonly parts?: readonly FakeScriptedPart[]
+  readonly toolCalls?: readonly ProviderToolCall[]
+  readonly finish?: ProviderStreamResult['finish']
+  readonly usage?: ProviderStreamResult['usage']
+  readonly hangUntilAbort?: boolean
+  readonly fail?: { readonly name: string; readonly message: string }
+}
+
+export class FakeProvider extends Provider {
+  readonly id = 'fake'
+  readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  readonly requests: ProviderStreamRequest[] = []
+  private readonly queue: FakeScriptedResponse[] = []
+
+  script(responses: readonly FakeScriptedResponse[]): void {
+    this.queue.push(...responses)
+  }
+
+  models(): readonly ModelInfo[] {
+    return [{ id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 } }]
+  }
+
+  async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
+    this.requests.push(request)
+    const scripted = this.queue.shift() ?? echoResponse(request)
+    if (scripted.fail) {
+      const error = new Error(scripted.fail.message)
+      error.name = scripted.fail.name
+      throw error
+    }
+    let partIndex = 0
+    for (const part of scripted.parts ?? []) {
+      sink.partStart(partIndex, part.kind)
+      const size = part.chunkSize ?? 4
+      for (let offset = 0; offset < part.text.length; offset += size) {
+        if (request.signal.aborted) throw abortError()
+        sink.chunk(partIndex, part.text.slice(offset, offset + size))
+        await Promise.resolve()
+      }
+      if (scripted.hangUntilAbort) {
+        await new Promise<void>((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
+        throw abortError()
+      }
+      sink.partEnd(partIndex, part.text)
+      partIndex += 1
+    }
+    const toolCalls = scripted.toolCalls ?? []
+    return {
+      finish: scripted.finish ?? (toolCalls.length > 0 ? 'tool_calls' : 'stop'),
+      usage: scripted.usage ?? { inputTokens: countChars(request), outputTokens: (scripted.parts ?? []).reduce((n, p) => n + p.text.length, 0) },
+      toolCalls,
+    }
+  }
+}
+
+function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
+  const users = request.messages.filter((m) => m.role === 'user')
+  const texts = users.map((m) => m.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join(''))
+  return { parts: [{ kind: 'text', text: `echo(${texts.length}): ${texts[texts.length - 1] ?? ''}` }] }
+}
+
+function countChars(request: ProviderStreamRequest): number {
+  return request.system.length + request.messages.reduce((n, m) => n + JSON.stringify(m.content).length, 0)
+}
+
+function abortError(): Error {
+  const error = new Error('aborted')
+  error.name = 'AbortError'
+  return error
+}
