@@ -1,4 +1,5 @@
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
+import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 
 export interface ToolContext {
@@ -7,15 +8,7 @@ export interface ToolContext {
   readonly workdir: string
   readonly signal: AbortSignal
   readonly log: Logger
-}
-
-export interface Tool<Args = unknown> {
-  readonly id: string
-  readonly description: string
-  readonly inputSchema: Record<string, unknown>
-  readonly effects: readonly string[]
-  validate(args: unknown): Args
-  apply(args: Args, ctx: ToolContext): Promise<ToolResultData>
+  readonly clock: Clock
 }
 
 export class ToolArgsError extends Error {
@@ -25,12 +18,31 @@ export class ToolArgsError extends Error {
   }
 }
 
-export function toolSpec(tool: Tool): ToolSpec {
-  return { name: tool.id, description: tool.description, inputSchema: tool.inputSchema }
-}
+export abstract class Tool<Args = unknown> {
+  abstract readonly id: string
+  abstract readonly description: string
+  abstract readonly inputSchema: Record<string, unknown>
+  abstract readonly effects: readonly string[]
 
-export function requireString(toolId: string, args: unknown, field: string): string {
-  const value = (args as Record<string, unknown> | null)?.[field]
-  if (typeof value !== 'string' || value.length === 0) throw new ToolArgsError(toolId, `${field} 要是非空字符串`)
-  return value
+  abstract parse(args: unknown): Args
+  abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>
+
+  spec(): ToolSpec {
+    return { name: this.id, description: this.description, inputSchema: this.inputSchema }
+  }
+
+  protected requireString(args: unknown, field: string): string {
+    const value = (args as Record<string, unknown> | null)?.[field]
+    if (typeof value !== 'string' || value.length === 0) throw new ToolArgsError(this.id, `${field} 要是非空字符串`)
+    return value
+  }
+
+  protected optionalNumber(args: unknown, field: string): number | undefined {
+    const value = (args as Record<string, unknown> | null)?.[field]
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  }
+
+  protected argsError(detail: string): ToolArgsError {
+    return new ToolArgsError(this.id, detail)
+  }
 }

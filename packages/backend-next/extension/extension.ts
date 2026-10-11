@@ -6,3 +6,5 @@ export { ExtensionConflictError, ExtensionPatchError } from './extension-merge.j
 export { ExtensionOrderError } from './extension-order.js'
 export { Provider, OpenAIChatProvider, ProviderHttpError } from '@onething/backend-next/provider'
 export type { ModelInfo, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, OpenAIChatProviderOptions } from '@onething/backend-next/provider'
+export { Tool, FileTool, ProcessTool, ToolArgsError } from '@onething/backend-next/toolkit'
+export type { ToolContext, ProcessOutcome } from '@onething/backend-next/toolkit'

@@ -4,7 +4,7 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
-import { ToolArgsError, toolSpec, type Tool } from './toolkit-tool.js'
+import { ToolArgsError, type Tool } from './toolkit-tool.js'
 
 export interface ToolCallInput {
   readonly id: string
@@ -55,7 +55,7 @@ export class Toolkit {
   }
 
   surface(): readonly ToolSpec[] {
-    return [...this.tools.values()].map(toolSpec)
+    return [...this.tools.values()].map((tool) => tool.spec())
   }
 
   async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorder): Promise<ToolRunOutcome> {
@@ -70,7 +70,7 @@ export class Toolkit {
     if (!tool) return this.finish(recorder, call, { text: `没有这个工具:${call.toolId}` }, false, null)
     let args: unknown
     try {
-      args = tool.validate(call.args)
+      args = tool.parse(call.args)
     } catch (err) {
       return this.finish(recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
     }
@@ -86,7 +86,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await tool.apply(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal, log: this.options.log.child(tool.id) })
+      result = await tool.run(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal, log: this.options.log.child(tool.id), clock: this.options.clock })
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false

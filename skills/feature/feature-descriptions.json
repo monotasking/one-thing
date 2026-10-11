@@ -12,6 +12,6 @@
   "backend-next/signal": "信号总线:瞬时通知的发布订阅(流式块、环境变化),不带序号、不回放;S0-4 接到 SSE 上。",
   "backend-next/provider": "服务商协议类(核心原语):Provider 基类(模型元数据三格:上下文窗口、输出上限、单价)与 OpenAIChatProvider(chat/completions 流式、SSE 解析、工具调用拼装、用量);具体哪几家来自扩展集合。",
   "backend-next/provider-call": "用服务商干活:ProviderRegistry(扩展登记的集合)与 ModelCalls —— stream 发 request.before / part.chunk(信号)/ part.end / request.after 四个相位并记账,中止时把半截块写成 truncated;complete 是辅助请求,只发 request.after 带 purpose。",
-  "backend-next/toolkit": "工具系统:Tool 接口(效果声明、validate、apply)、三个核心工具 read / write / bash(只在工作目录里)、Toolkit 管线 toolCall.before(可否决)→ validate → 按效果授权 → apply → toolCall.after,每步记账。",
+  "backend-next/toolkit": "工具系统:面向对象的工具层次 Tool(基类:id / description / inputSchema / effects、parse、run、spec)→ FileTool(只在工作目录里解析路径、截断输出)/ ProcessTool(子进程、注入时钟的超时、中止杀掉)→ ReadTool / WriteTool / BashTool;Toolkit 管线 toolCall.before(可否决)→ parse → 按效果授权 → run → toolCall.after,每步记账。继承最多两层,扩展登记工具交子类实例。",
   "backend-next/permission": "权限桌:按效果判要不要问人(fs_read 免问),问就落账、等用户或到点按拒绝处理,respond 答卡;待答询问的唯一来源。"
 }

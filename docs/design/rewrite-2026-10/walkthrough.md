@@ -33,7 +33,7 @@
 | `storage/` | store 根目录、布局表、原子写、通用账本 `Ledger<R>`、blob 库。 | L0 |
 | `provider/` | 服务商协议类:`Provider` 基类与 `OpenAIChatProvider`。核心只有协议,具体哪几家是扩展。 | L1 |
 | `permission/` | 权限桌:按效果判要不要问人,问就落账、等答。 | L2 |
-| `toolkit/` | 工具系统:`Tool` 接口、read / write / bash、`Toolkit` 管线。 | L2 |
+| `toolkit/` | 工具系统:`Tool` 基类 → `FileTool` / `ProcessTool` → `ReadTool` / `WriteTool` / `BashTool`(与服务商同一种层次),`Toolkit` 管线。 | L2 |
 | `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
 | `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
 | `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView。 | L3 |
@@ -211,7 +211,7 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 }
 ```
 
-管线是固定的:落账 → 让扩展审(只能否决)→ 查工具 → 校验参数 → 按**效果**授权 → 执行 → 让扩展改结果 → 落账。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
+管线是固定的:落账 → 让扩展审(只能否决)→ 查工具 → `parse` 校验参数 → 按**效果**授权 → `run` 执行 → 让扩展改结果 → 落账。工具是类:`Tool` 基类定四样自述(id、说明、参数 schema、效果)与两只方法(`parse`、`run`);`FileTool` 收着「只在工作目录里解析路径」和「截断输出」,`ProcessTool` 收着「起子进程、按注入的时钟超时、中止就杀」;`ReadTool` / `WriteTool` / `BashTool` 各二十行。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
 
 ### 3.7 收场
 
@@ -278,7 +278,7 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 | `TurnSetup` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |
 | `ModelView` | 模型这次请求看到的历史 | `session/session-model-view.ts` |
 | 阶段 / `transform` / `observe` / `Patch` | 扩展碰一轮的位置 / 两种挂法 / 补丁 | `contract/stages.ts`、`extension/` |
-| `Toolkit` / `Tool` / 效果 | 工具管线 / 一个工具 / 它声明的副作用 | `toolkit/` |
+| `Toolkit` / `Tool` → `FileTool` / `ProcessTool` / 效果 | 工具管线 / 工具的类层次 / 它声明的副作用 | `toolkit/` |
 | `PermissionDesk` | 权限卡的问与答 | `permission/` |
 | `Provider` / `OpenAIChatProvider` | 协议类;一家服务商是它的子类,住扩展里 | `provider/`、`extensions/deepseek/` |
 | `ModelCalls` / `ProviderRegistry` | 调一次模型 / 扩展登记的服务商表 | `provider-call/` |
@@ -290,4 +290,4 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 
 **今天还没有**:HTTP 与 CLI、设置与凭证(钥匙读 `ONETHING_NEXT_DEEPSEEK_KEY`)、压缩扩展、分支的创建、Job 与收件账本、第三方扩展与热重载、熔断、开发期深冻结、临时文件清扫与 GC、打开会话的淘汰、代理与受管 fetch。
 
-**已知毛刺**:bash 的工作目录只是 cwd,`cd ..` 就出去了,沙箱是「问人」不是「关住」;`session/compacted` 的 `by` 写死 `ext:view`;压缩摘要塞成一条 user 消息放历史开头;bash 工具用真 `setTimeout` 不用注入的时钟;宿主与合并里几处 `as unknown as` 是泛型绕编译器;`Appendable` 的品牌只在类型上;端到端测试的 `waitFor` 轮询真时间。
+**已知毛刺**:bash 的工作目录只是 cwd,`cd ..` 就出去了,沙箱是「问人」不是「关住」;`session/compacted` 的 `by` 写死 `ext:view`;压缩摘要塞成一条 user 消息放历史开头;宿主与合并里几处 `as unknown as` 是泛型绕编译器;`Appendable` 的品牌只在类型上;端到端测试的 `waitFor` 轮询真时间。

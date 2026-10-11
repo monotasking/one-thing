@@ -1,23 +1,27 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { Tool } from '../toolkit-tool.js'
-import { requireString, ToolArgsError } from '../toolkit-tool.js'
-import { resolveInsideWorkdir } from '../toolkit-path.js'
+import type { ToolResultData } from '@onething/contract/stages'
+import { FileTool } from '../toolkit-file-tool.js'
+import type { ToolContext } from '../toolkit-tool.js'
 
-export const writeTool: Tool<{ path: string; content: string }> = {
-  id: 'write',
-  description: '把文本整份写进工作目录里的一个文件,没有就建。',
-  inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
-  effects: ['fs_write'],
-  validate: (args) => {
+export class WriteTool extends FileTool<{ path: string; content: string }> {
+  readonly id = 'write'
+  readonly description = '把文本整份写进工作目录里的一个文件,没有就建。'
+  readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] }
+  readonly effects = ['fs_write']
+
+  parse(args: unknown): { path: string; content: string } {
     const content = (args as Record<string, unknown> | null)?.content
-    if (typeof content !== 'string') throw new ToolArgsError('write', 'content 要是字符串')
-    return { path: requireString('write', args, 'path'), content }
-  },
-  apply: async ({ path: relative, content }, ctx) => {
-    const absolute = resolveInsideWorkdir('write', ctx.workdir, relative)
+    if (typeof content !== 'string') throw this.argsError('content 要是字符串')
+    return { path: this.requireString(args, 'path'), content }
+  }
+
+  async run(args: { path: string; content: string }, ctx: ToolContext): Promise<ToolResultData> {
+    const absolute = this.resolve(ctx, args.path)
     await fs.mkdir(path.dirname(absolute), { recursive: true })
-    await fs.writeFile(absolute, content)
-    return { text: `已写 ${relative}(${Buffer.byteLength(content, 'utf8')} 字节)` }
-  },
+    await fs.writeFile(absolute, args.content)
+    return { text: `已写 ${args.path}(${Buffer.byteLength(args.content, 'utf8')} 字节)` }
+  }
 }
+
+export const writeTool = new WriteTool()
