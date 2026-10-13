@@ -38,6 +38,7 @@
 | U17 | **跨 Run 的编排只有 Job 一种**(10-10 审阅后按推荐):v3 的 `Settle.continue` 续推原语删掉(E8 随之作废),执行体封顶改为 2 只(`local` / `acp`),「先规划再执行」就是一张 `call → run` 两节点的图;协作房间也是 Job(每位发言一个 `run` 节点)。**会话并发模型**:每个(会话, 分支)同时只有一个活动 Run 槽,Job 的 `run` 节点也占这个槽;Job 跑着时用户在同一会话发话,转成 steer 塞进当前轮(不报忙);`fanout` 节点的每个分支各开一条分支(`branch/created`),所以不违反一槽 | 10-10 |
 | U18 | **排期按审阅调整**(10-10 按推荐):删 S1-d(U11 已拍,不用再证「需要 Job」);收件账本 / 事件源 / 定时器从 S0-5 挪到 S2-a 与 Job 一起做(接口有消费者再定);S0 补六件 S1 必需的通用件(设置、账本读、模型元数据三格、扩展存储两类、宿主档位、可注入时钟);S0 里砍掉提前付费的熔断三振、`user` / `dev` 档类型门、16ms 合批、YAML 装载器 | 10-10 |
 | U19 | **代码里零注释**(10-11 用户拍定,推翻 10-10 的「注释三类」):`packages/backend-next`、`packages/contract`、`apps/cli-next`、`scripts/next-gate` 里不写任何注释(JSDoc 也不写)。知识去四个地方:**名字与类型**(文件名、函数名、字段名、字面量联合说清是什么)、**测试**(不变量写成会红的测试,用例名是一句人话)、**门的报错**(规矩写在门红时打出的那一行)、**文档**(每个功能做什么、为什么这样,写在 `docs/design/rewrite-2026-10/` 与生成的 feature map 里;门的说明在 `gates.md`)。起因:注释会被下一个读者(尤其 agent)当成事实,锁死架构选择;与 U1 的冲突由测试与文档承担。`package.json` 里的 `//` 键是仓库惯例的数据,不算 | 10-11 |
+| U20 | **HTTP 与 SSE 不手写**(10-13 用户拍定):服务端是一只 Hono 应用(`hono` 的路由 + `bearerAuth` + `validator` + `streamSSE`),`@hono/node-server` 起在 node:http 上,Node 与 Bun 同一条路;SSE 切帧(客户端 SDK 的事件流、服务商的 chat/completions 流)用 `eventsource-parser`(旧世界已装的 3.x,单一副本)。手写的只剩两张小映射:契约错误码 → HTTP 状态、Hono 的 `HTTPException` → 固定错误码;RPC 信封也是 zod schema(`rpcRequestSchema`)。新世界的 `tsconfig.next.json` 不带 DOM lib,流与 fetch 的类型来自 `@types/node`(DOM lib 的 `ReadableStream` 没有异步迭代器);壳接进来时自己带 DOM | 10-13 |
 
 ## 4. 设计在哪(读 v3 的这几节就够)
 

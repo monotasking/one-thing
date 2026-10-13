@@ -20,6 +20,9 @@
     "./toolkit": "./toolkit/toolkit.ts"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.5",
+    "eventsource-parser": "^3.0.6",
+    "hono": "^4.13.13",
     "zod": "^4.2.1"
   }
 }

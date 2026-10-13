@@ -1,19 +1,3 @@
-export function* sseDataLines(buffer: { text: string }, incoming: string): Generator<string> {
-  buffer.text += incoming
-  for (;;) {
-    const boundary = buffer.text.indexOf('\n\n')
-    if (boundary < 0) return
-    const event = buffer.text.slice(0, boundary)
-    buffer.text = buffer.text.slice(boundary + 2)
-    const data = event
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart())
-      .join('\n')
-    if (data.length > 0) yield data
-  }
-}
-
 export interface OpenAIToolCallDelta {
   readonly index: number
   readonly id?: string

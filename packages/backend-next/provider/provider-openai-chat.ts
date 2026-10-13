@@ -1,7 +1,8 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelMessage } from '@onething/contract/stages'
 import { Provider, ProviderHttpError, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
-import { ToolCallAssembler, sseDataLines, type OpenAIChatChunk } from './provider-openai-sse.js'
+import { EventSourceParserStream } from 'eventsource-parser/stream'
+import { ToolCallAssembler, type OpenAIChatChunk } from './provider-openai-chunk.js'
 
 export interface OpenAIChatProviderOptions {
   readonly baseUrl: string
@@ -65,9 +66,6 @@ export abstract class OpenAIChatProvider extends Provider {
   }
 
   private async readStream(body: ReadableStream<Uint8Array>, sink: ProviderSink): Promise<ProviderStreamResult> {
-    const reader = body.getReader()
-    const decoder = new TextDecoder()
-    const buffer = { text: '' }
     const tools = new ToolCallAssembler()
     let usage: Usage = { inputTokens: 0, outputTokens: 0 }
     let finish: ProviderStreamResult['finish'] = 'stop'
@@ -88,20 +86,17 @@ export abstract class OpenAIChatProvider extends Provider {
       open.text += text
       sink.chunk(open.index, text)
     }
-    for (;;) {
-      const { value, done } = await reader.read()
-      if (done) break
-      for (const data of sseDataLines(buffer, decoder.decode(value, { stream: true }))) {
-        if (data === '[DONE]') continue
-        const chunk = JSON.parse(data) as OpenAIChatChunk
-        if (chunk.usage) usage = this.parseUsage(chunk.usage)
-        for (const choice of chunk.choices ?? []) {
-          const delta = choice.delta
-          if (delta?.reasoning_content) append('reasoning', delta.reasoning_content)
-          if (delta?.content) append('text', delta.content)
-          if (delta?.tool_calls) tools.push(delta.tool_calls)
-          if (choice.finish_reason === 'length') finish = 'length'
-        }
+    const events = body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
+    for await (const event of events) {
+      if (event.data === '[DONE]') continue
+      const chunk = JSON.parse(event.data) as OpenAIChatChunk
+      if (chunk.usage) usage = this.parseUsage(chunk.usage)
+      for (const choice of chunk.choices ?? []) {
+        const delta = choice.delta
+        if (delta?.reasoning_content) append('reasoning', delta.reasoning_content)
+        if (delta?.content) append('text', delta.content)
+        if (delta?.tool_calls) tools.push(delta.tool_calls)
+        if (choice.finish_reason === 'length') finish = 'length'
       }
     }
     closeOpen()

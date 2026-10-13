@@ -45,7 +45,7 @@ describe('HTTP 面', () => {
     await expect(client.transport.rpc('session', 'query', 'nope', {})).rejects.toBeInstanceOf(ContractError)
   })
 
-  it('一轮对话走 HTTP:建会话、发消息、事件流收到记录与流式块信号、列表与账本查询', async () => {
+  it('一轮对话走 HTTP:建会话、发消息、事件流收到记录与流式块信号、列表与账本查询;客户端断开后服务端不再持有那条流', async () => {
     const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
     fake.provider.script([{ parts: [{ kind: 'text', text: '你好,世界', chunkSize: 3 }] }])
     const session = client.of(sessionContract)
@@ -59,9 +59,11 @@ describe('HTTP 面', () => {
       }
     })()
     await waitFor(() => frames.some((f) => f.kind === 'ready'))
+    expect(backend.http?.openStreams()).toBe(1)
     const sent = await session.commands.send({ sessionId: id, text: '打个招呼' })
     await streaming
     controller.abort()
+    await waitFor(() => backend.http?.openStreams() === 0)
     const recordTypes = frames.filter((f) => f.kind === 'record').map((f) => (f.record as { type: string }).type)
     expect(recordTypes.slice(0, 2)).toEqual(['ledger/opened', 'session/created'])
     expect(recordTypes).toContain('message/user')

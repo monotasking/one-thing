@@ -1,5 +1,5 @@
 import { ContractError, RPC_PATH, STREAM_PATH, type RpcKind, type RpcRequest, type RpcResponse, type StreamFrame } from '@onething/contract/contract-define'
-import { sseEvents } from './client-next-sse.js'
+import { EventSourceParserStream } from 'eventsource-parser/stream'
 
 export interface TransportOptions {
   readonly baseUrl: string
@@ -54,19 +54,7 @@ export class Transport {
       throw new TransportError(`连不上后端的事件流:${this.options.baseUrl}`, err)
     }
     if (!response.ok || response.body === null) throw new TransportError(`事件流 HTTP ${response.status}`)
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    const buffer = { text: '' }
-    try {
-      for (;;) {
-        const { value, done } = await reader.read()
-        if (done) return
-        for (const event of sseEvents(buffer, decoder.decode(value, { stream: true }))) {
-          yield JSON.parse(event.data) as StreamFrame
-        }
-      }
-    } finally {
-      reader.releaseLock()
-    }
+    const events = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
+    for await (const event of events) yield JSON.parse(event.data) as StreamFrame
   }
 }

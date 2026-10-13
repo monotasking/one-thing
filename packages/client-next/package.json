@@ -7,5 +7,7 @@
   "exports": {
     "./*": "./*.ts"
   },
-  "dependencies": {}
+  "dependencies": {
+    "eventsource-parser": "^3.0.6"
+  }
 }

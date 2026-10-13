@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 
 export interface CommandSpec<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
   readonly description: string
@@ -61,14 +61,15 @@ export class ContractError extends Error {
   }
 }
 
-export type RpcKind = 'command' | 'query'
+export const rpcRequestSchema = z.object({
+  contract: z.string().min(1),
+  kind: z.enum(['command', 'query']),
+  name: z.string().min(1),
+  input: z.unknown(),
+})
 
-export interface RpcRequest {
-  readonly contract: string
-  readonly kind: RpcKind
-  readonly name: string
-  readonly input: unknown
-}
+export type RpcRequest = z.infer<typeof rpcRequestSchema>
+export type RpcKind = RpcRequest['kind']
 
 export type RpcResponse =
   | { readonly ok: true; readonly output: unknown }

@@ -37,9 +37,9 @@
 | `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
 | `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
 | `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView、会话契约的处理函数。 | L3 |
-| `http-server/` | 界面与 CLI 连进来的 HTTP 面:`Dispatcher`(读契约、校验入参)、`POST /api/rpc`、`GET /api/stream` 一条 SSE、发现文件 `run/http.json`。 | L4 |
+| `http-server/` | 界面与 CLI 连进来的 HTTP 面,一只 Hono 应用(`@hono/node-server` 起在 node:http 上):`Dispatcher`(读契约、校验入参)、`POST /api/rpc`、`GET /api/stream` 一条 SSE、发现文件 `run/http.json`。 | L4 |
 | `backend.ts`、`backend-standalone-main.ts` | 装配配方 `assembleBackend()` 与进程入口(按路径把名册交给装配)。 | 包根 |
-| `packages/client-next/` | 客户端 SDK:`Transport`(fetch + Bearer + SSE)、`Client.of(契约)`、发现文件读取。只引契约。 | 客户端 |
+| `packages/client-next/` | 客户端 SDK:`Transport`(fetch + Bearer,SSE 用 `eventsource-parser` 切帧)、`Client.of(契约)`、发现文件读取。只引契约。 | 客户端 |
 | `apps/cli-next/` | CLI `onething-next`:`backend start\|stop\|status`、`chat`,其余子命令由契约名册生成;机器优先。只经 SDK。 | 客户端 |
 | `extensions/<id>/` | 内置扩展,今天两只:`fake-provider`(测试用)、`deepseek`。名册 `extensions/builtin-extensions.ts`。 | 扩展 |
 
@@ -189,7 +189,7 @@ export const localExecutor: RunExecutor = {
 
 `ModelCalls.stream` 做的事按顺序:发 `request.before` 阶段(扩展只能改参数)→ 记 `request/recipe`(system 的哈希、每条消息的哈希、环境指纹)→ 取服务商实例 → 调它的 `streamTurn`,给它一只 `sink`。服务商每收到一个流式块就调 `sink.chunk`,这边把块发成信号(给界面)并 `observe('part.chunk')`;一个块收完调 `sink.partEnd`,这边发 `part.end` 阶段(扩展可改内容)再记 `part/end`。流结束记 `request/response`(用量、收场原因)并 `observe('request.after')`。中途抛错(含中止):把还开着的块写成 `part/end { truncated: true }`,记 `request/error`,再把错抛回去。
 
-服务商那边,`provider/provider-openai-chat.ts` 的 `OpenAIChatProvider.streamTurn` 发 HTTP 请求、按 SSE 切帧、把 `reasoning_content` 和 `content` 分成两种块、把工具调用的参数跨多帧拼起来。DeepSeek 只是它的子类,改了基址、模型表和用量字段的映射。
+服务商那边,`provider/provider-openai-chat.ts` 的 `OpenAIChatProvider.streamTurn` 发 HTTP 请求、用 `eventsource-parser` 把响应体切成 SSE 帧、把 `reasoning_content` 和 `content` 分成两种块、把工具调用的参数跨多帧拼起来。DeepSeek 只是它的子类,改了基址、模型表和用量字段的映射。
 
 ### 3.6 跑一个工具(`toolkit/toolkit-runner.ts`)
 
@@ -223,7 +223,7 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 
 ### 3.8 进程外怎么看到这一切(`http-server/`、`packages/client-next/`、`apps/cli-next/`)
 
-客户端发 `POST /api/rpc`,信封是 `{ contract: 'session', kind: 'command', name: 'send', input: {…} }`;`Dispatcher` 查契约名册、用契约里的 zod schema 校验入参、调处理函数,答 `{ ok: true, output }` 或 `{ ok: false, error: { code, message } }`,错误码是契约里写死的。`GET /api/stream` 是唯一的事件流:每条账本记录追加时推一帧 `record`,每个信号推一帧 `signal`;带 `?session=<id>&after=<seq>` 时先回放那本账。客户端用 `client.of(sessionContract)` 得到一组有类型的函数,`commands.send({ sessionId, text })` 的入参出参类型都从契约派生。CLI 的子命令就是把这些函数接到命令行:`onething-next session send sessionId=… text=…`,输出 JSON,退出码 0 成功、1 契约错误码、2 用法、3 连不上后端;`chat` 是手写的那条,开流、发消息、逐帧打 NDJSON 直到 `run/end`。
+客户端发 `POST /api/rpc`,信封是 `{ contract: 'session', kind: 'command', name: 'send', input: {…} }`;HTTP 面是一只 Hono 应用(U20,不手写 node:http):`bearerAuth` 中间件先挡 token,`validator` 用 `rpcRequestSchema` 校验信封,再由 `Dispatcher` 查契约名册、用契约里的 zod schema 校验入参、调处理函数,答 `{ ok: true, output }` 或 `{ ok: false, error: { code, message } }`,错误码是契约里写死的。`GET /api/stream` 是唯一的事件流(Hono 的 `streamSSE`):每条账本记录追加时推一帧 `record`,每个信号推一帧 `signal`;带 `?session=<id>&after=<seq>` 时先回放那本账。客户端用 `client.of(sessionContract)` 得到一组有类型的函数,`commands.send({ sessionId, text })` 的入参出参类型都从契约派生。CLI 的子命令就是把这些函数接到命令行:`onething-next session send sessionId=… text=…`,输出 JSON,退出码 0 成功、1 契约错误码、2 用法、3 连不上后端;`chat` 是手写的那条,开流、发消息、逐帧打 NDJSON 直到 `run/end`。
 
 ## 4. 扩展怎么挂上来(`extension/`)
 
@@ -300,3 +300,5 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 **今天还没有**:设置与凭证(钥匙读 `ONETHING_NEXT_DEEPSEEK_KEY`)、压缩扩展、分支的创建、Job 与收件账本、第三方扩展与热重载、熔断、开发期深冻结、临时文件清扫与 GC、打开会话的淘汰、代理与受管 fetch。
 
 **已知毛刺**:bash 的工作目录只是 cwd,`cd ..` 就出去了,沙箱是「问人」不是「关住」;`session/compacted` 的 `by` 写死 `ext:view`;压缩摘要塞成一条 user 消息放历史开头;宿主与合并里几处 `as unknown as` 是泛型绕编译器;`Appendable` 的品牌只在类型上;端到端测试的 `waitFor` 轮询真时间。
+
+**协议层不手写(U20,10-13)**:HTTP 面是 Hono,`@hono/node-server` 起在 node:http 上,Node 与 Bun 走同一条路;SSE 切帧三处(客户端 SDK、服务商流)都用 `eventsource-parser`。顺带一个类型上的事实:`tsconfig.next.json` 不带 DOM lib,`fetch` / `Response` / `ReadableStream` / `TextDecoderStream` 的类型都来自 `@types/node` —— DOM lib 的 `ReadableStream` 没有 `for await`,带上它反而编不过;将来壳接进来时壳自己的 tsconfig 带 DOM。
