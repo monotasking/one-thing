@@ -31,7 +31,7 @@
 | 文件 | 是什么 | 交出 |
 | --- | --- | --- |
 | `backend` | 后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。 | `BackendContract` `backendContract` |
-| `contract-define` | defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;RPC 与事件流的线上信封。 | `COMMON_ERRORS` `CommandInput` `CommandOutput` `CommandSpec` `CommonErrorCode` `Contract` `ContractError` `ContractShape` `ErrorCode` `QueryInput` `QueryOutput` `QuerySpec` `RPC_PATH` `RpcKind` `RpcRequest` `RpcResponse` `STREAM_PATH` `SignalPayload` `SignalSpec` `StreamFrame` `defineContract` `rpcRequestSchema` |
+| `contract-define` | defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体与事件流帧的线上形状。 | `COMMON_ERRORS` `CommandInput` `CommandOutput` `CommandSpec` `CommonErrorCode` `Contract` `ContractError` `ContractShape` `ErrorBody` `ErrorCode` `QueryInput` `QueryOutput` `QuerySpec` `STREAM_PATH` `SignalPayload` `SignalSpec` `StreamFrame` `callPath` `defineContract` |
 | `contract-roster` | 核心契约的名册(backend、session),CLI 由它生成子命令。 | `CORE_CONTRACTS` |
 | `extension-manifest` | 扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。 | `EXTENSION_ID_PATTERN` `ExtensionManifest` `StageOrder` |
 | `session` | 会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight 六条查询,part.chunk 与 session.environment-changed 两条信号(各带 recover 查询),三个错误码。 | `InFlight` `PermissionCard` `SessionCard` `SessionContract` `inFlightSchema` `partChunkSignalSchema` `permissionCardSchema` `sessionCardSchema` `sessionContract` |

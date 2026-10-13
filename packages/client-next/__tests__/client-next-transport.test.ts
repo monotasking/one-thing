@@ -13,8 +13,8 @@ function sseResponse(chunks: readonly string[]): Response {
   return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
 }
 
-function jsonResponse(body: unknown): Response {
-  return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
 describe('Transport', () => {
@@ -41,12 +41,27 @@ describe('Transport', () => {
     expect(seen).toEqual([{ url: 'http://backend/api/stream?session=s1&after=3', authorization: 'Bearer t0k' }])
   })
 
-  it('rpc:ok 答 output;ok: false 抛契约错误码;连不上抛 TransportError', async () => {
-    const ok = new Transport({ baseUrl: 'http://backend', token: 't', fetch: async () => jsonResponse({ ok: true, output: { n: 1 } }) })
-    expect(await ok.rpc('session', 'query', 'get', { sessionId: 'x' })).toEqual({ n: 1 })
-    const failed = new Transport({ baseUrl: 'http://backend', token: 't', fetch: async () => jsonResponse({ ok: false, error: { code: 'SESSION_NOT_FOUND', message: '没有' } }) })
-    await expect(failed.rpc('session', 'query', 'get', {})).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  it('call:一条命令一条路径,请求体就是入参、2xx 的应答体就是出参(null 也是出参);非 2xx 的 error.code 抛成契约错误;连不上抛 TransportError', async () => {
+    const seen: Array<{ url: string; body: string }> = []
+    const ok = new Transport({
+      baseUrl: 'http://backend',
+      token: 't',
+      fetch: async (url, init) => {
+        seen.push({ url: String(url), body: String(init?.body) })
+        return jsonResponse(seen.length === 1 ? { n: 1 } : null)
+      },
+    })
+    expect(await ok.call('session', 'get', { sessionId: 'x' })).toEqual({ n: 1 })
+    expect(await ok.call('session', 'inFlight', { sessionId: 'x' })).toBeNull()
+    expect(seen).toEqual([
+      { url: 'http://backend/api/session/get', body: '{"sessionId":"x"}' },
+      { url: 'http://backend/api/session/inFlight', body: '{"sessionId":"x"}' },
+    ])
+    const failed = new Transport({ baseUrl: 'http://backend', token: 't', fetch: async () => jsonResponse({ error: { code: 'SESSION_NOT_FOUND', message: '没有' } }, 400) })
+    await expect(failed.call('session', 'get', {})).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND', message: '没有' })
+    const noCode = new Transport({ baseUrl: 'http://backend', token: 't', fetch: async () => jsonResponse('oops', 502) })
+    await expect(noCode.call('session', 'get', {})).rejects.toBeInstanceOf(TransportError)
     const down = new Transport({ baseUrl: 'http://backend', token: 't', fetch: async () => { throw new Error('ECONNREFUSED') } })
-    await expect(down.rpc('session', 'query', 'get', {})).rejects.toBeInstanceOf(TransportError)
+    await expect(down.call('session', 'get', {})).rejects.toBeInstanceOf(TransportError)
   })
 })

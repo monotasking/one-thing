@@ -1,4 +1,4 @@
-import { ContractError, RPC_PATH, STREAM_PATH, type RpcKind, type RpcRequest, type RpcResponse, type StreamFrame } from '@onething/contract/contract-define'
+import { ContractError, STREAM_PATH, callPath, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 
 export interface TransportOptions {
@@ -21,22 +21,23 @@ export class Transport {
     this.doFetch = options.fetch ?? fetch
   }
 
-  async rpc(contract: string, kind: RpcKind, name: string, input: unknown): Promise<unknown> {
-    const request: RpcRequest = { contract, kind, name, input }
+  async call(contractId: string, name: string, input: unknown): Promise<unknown> {
     let response: Response
     try {
-      response = await this.doFetch(`${this.options.baseUrl}${RPC_PATH}`, {
+      response = await this.doFetch(`${this.options.baseUrl}${callPath(contractId, name)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.options.token}` },
-        body: JSON.stringify(request),
+        body: JSON.stringify(input),
       })
     } catch (err) {
       throw new TransportError(`连不上后端:${this.options.baseUrl}`, err)
     }
-    const body = (await response.json().catch(() => null)) as RpcResponse | null
-    if (body === null) throw new TransportError(`后端的应答不是 JSON(HTTP ${response.status})`)
-    if (!body.ok) throw new ContractError(body.error.code, body.error.message, body.error.details)
-    return body.output
+    const body: unknown = await response.json().catch(() => undefined)
+    if (body === undefined) throw new TransportError(`后端的应答不是 JSON(HTTP ${response.status})`)
+    if (response.ok) return body
+    const failure = (typeof body === 'object' && body !== null ? body : {}) as Partial<ErrorBody>
+    if (failure.error === undefined) throw new TransportError(`后端答了 HTTP ${response.status},但没有错误码`)
+    throw new ContractError(failure.error.code, failure.error.message, failure.error.details)
   }
 
   async *stream(options: { signal?: AbortSignal; sessionId?: string; after?: number } = {}): AsyncGenerator<StreamFrame> {

@@ -37,7 +37,7 @@
 | `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
 | `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
 | `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView、会话契约的处理函数。 | L3 |
-| `http-server/` | 界面与 CLI 连进来的 HTTP 面,一只 Hono 应用(`@hono/node-server` 起在 node:http 上):`Dispatcher`(读契约、校验入参)、`POST /api/rpc`、`GET /api/stream` 一条 SSE、发现文件 `run/http.json`。 | L4 |
+| `http-server/` | 界面与 CLI 连进来的 HTTP 面,一只 Hono 应用(`@hono/node-server` 起在 node:http 上):`ContractRoutes`(把契约的每条命令 / 查询挂成一条 `POST /api/<契约>/<名字>`,入参过 zod)、`GET /api/stream` 一条 SSE、发现文件 `run/http.json`。 | L4 |
 | `backend.ts`、`backend-standalone-main.ts` | 装配配方 `assembleBackend()` 与进程入口(按路径把名册交给装配)。 | 包根 |
 | `packages/client-next/` | 客户端 SDK:`Transport`(fetch + Bearer,SSE 用 `eventsource-parser` 切帧)、`Client.of(契约)`、发现文件读取。只引契约。 | 客户端 |
 | `apps/cli-next/` | CLI `onething-next`:`backend start\|stop\|status`、`chat`,其余子命令由契约名册生成;机器优先。只经 SDK。 | 客户端 |
@@ -223,7 +223,7 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 
 ### 3.8 进程外怎么看到这一切(`http-server/`、`packages/client-next/`、`apps/cli-next/`)
 
-客户端发 `POST /api/rpc`,信封是 `{ contract: 'session', kind: 'command', name: 'send', input: {…} }`;HTTP 面是一只 Hono 应用(U20,不手写 node:http):`bearerAuth` 中间件先挡 token,`validator` 用 `rpcRequestSchema` 校验信封,再由 `Dispatcher` 查契约名册、用契约里的 zod schema 校验入参、调处理函数,答 `{ ok: true, output }` 或 `{ ok: false, error: { code, message } }`,错误码是契约里写死的。`GET /api/stream` 是唯一的事件流(Hono 的 `streamSSE`):每条账本记录追加时推一帧 `record`,每个信号推一帧 `signal`;带 `?session=<id>&after=<seq>` 时先回放那本账。客户端用 `client.of(sessionContract)` 得到一组有类型的函数,`commands.send({ sessionId, text })` 的入参出参类型都从契约派生。CLI 的子命令就是把这些函数接到命令行:`onething-next session send sessionId=… text=…`,输出 JSON,退出码 0 成功、1 契约错误码、2 用法、3 连不上后端;`chat` 是手写的那条,开流、发消息、逐帧打 NDJSON 直到 `run/end`。
+客户端对每条命令或查询发它自己的那条路径,比如 `POST /api/session/send`,请求体就是入参 `{ sessionId, text }`,没有信封(U21)。HTTP 面是一只 Hono 应用(U20,不手写 node:http):`bearerAuth` 中间件先挡 token;装配时 `ContractRoutes.implement(契约, 处理函数表)` 把契约里每条命令 / 查询注册成一条路由,路由里用契约的 zod schema 校验入参、调处理函数,成功时应答体就是出参(`null` 也是),失败时答 `{ error: { code, message, details } }`:HTTP 层自己的三个码按 HTTP 的意思(401 / 404 / 500),其余(入参不合、契约里声明的错误码)一律 400,`code` 说明是哪一种。`GET /api/stream` 是唯一的事件流(Hono 的 `streamSSE`):每条账本记录追加时推一帧 `record`,每个信号推一帧 `signal`;带 `?session=<id>&after=<seq>` 时先回放那本账。客户端用 `client.of(sessionContract)` 得到一组有类型的函数,`commands.send({ sessionId, text })` 的入参出参类型都从契约派生。CLI 的子命令就是把这些函数接到命令行:`onething-next session send sessionId=… text=…`,输出 JSON,退出码 0 成功、1 契约错误码、2 用法、3 连不上后端;`chat` 是手写的那条,开流、发消息、逐帧打 NDJSON 直到 `run/end`。
 
 ## 4. 扩展怎么挂上来(`extension/`)
 

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { backendContract } from '@onething/contract/backend'
-import { ContractError, type StreamFrame } from '@onething/contract/contract-define'
+import type { StreamFrame } from '@onething/contract/contract-define'
 import { sessionContract } from '@onething/contract/session'
 import { Client, Transport, readDiscovery } from '@onething/client-next/client-next'
 import { assembleBackend, type Backend } from '../../backend.js'
@@ -38,11 +38,11 @@ describe('HTTP 面', () => {
     expect(await readDiscovery(path.join(root, 'store'))).toBeNull()
   })
 
-  it('入参不合契约是 INVALID_INPUT;没有的会话是契约里的固定错误码;未知方法是 UNKNOWN_METHOD', async () => {
+  it('入参不合契约是 INVALID_INPUT;没有的会话是契约里的固定错误码;没有的路径是 NOT_FOUND', async () => {
     const session = client.of(sessionContract)
     await expect(session.commands.send({ sessionId: '', text: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
     await expect(session.commands.send({ sessionId: 'ghost', text: 'x' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
-    await expect(client.transport.rpc('session', 'query', 'nope', {})).rejects.toBeInstanceOf(ContractError)
+    await expect(client.transport.call('session', 'nope', {})).rejects.toMatchObject({ code: 'NOT_FOUND' })
   })
 
   it('一轮对话走 HTTP:建会话、发消息、事件流收到记录与流式块信号、列表与账本查询;客户端断开后服务端不再持有那条流', async () => {

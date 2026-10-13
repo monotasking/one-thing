@@ -14,8 +14,8 @@
   "backend-next/provider-call": "用服务商干活:ProviderRegistry(扩展登记的集合)与 ModelCalls —— stream 发 request.before / part.chunk(信号)/ part.end / request.after 四个相位并记账,中止时把半截块写成 truncated;complete 是辅助请求,只发 request.after 带 purpose。",
   "backend-next/toolkit": "工具系统:面向对象的工具层次 Tool(基类:id / description / inputSchema / effects、parse、run、spec)→ FileTool(只在工作目录里解析路径、截断输出)/ ProcessTool(子进程、注入时钟的超时、中止杀掉)→ ReadTool / WriteTool / BashTool;Toolkit 管线 toolCall.before(可否决)→ parse → 按效果授权 → run → toolCall.after,每步记账。继承最多两层,扩展登记工具交子类实例。",
   "backend-next/permission": "权限桌:按效果判要不要问人(fs_read 免问),问就落账、等用户或到点按拒绝处理,respond 答卡;待答询问的唯一来源。",
-  "backend-next/http-server": "界面与 CLI 连进来的那台 HTTP 面,一只 Hono 应用(@hono/node-server 起在 node:http 上,Node 与 Bun 同一条路):bearerAuth 中间件、POST /api/rpc(validator 用 rpcRequestSchema 校验信封,Dispatcher 读契约名册、zod 校验入参、固定错误码)、GET /api/stream 一条 SSE(streamSSE:账本记录 + 信号,?session&after 回放一本账)、发现文件 run/http.json 的写与删。",
-  "contract/contract-define": "defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;RPC 与事件流的线上信封。",
+  "backend-next/http-server": "界面与 CLI 连进来的那台 HTTP 面,一只 Hono 应用(@hono/node-server 起在 node:http 上,Node 与 Bun 同一条路):bearerAuth 中间件;ContractRoutes 把契约里每条命令 / 查询挂成自己的一条 POST /api/<契约>/<名字>(请求体即入参、过契约的 zod、应答体即出参,失败答 { error: { code, message } } 带状态码);GET /api/stream 一条 SSE(streamSSE:账本记录 + 信号,?session&after 回放一本账);发现文件 run/http.json 的写与删。",
+  "contract/contract-define": "defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体与事件流帧的线上形状。",
   "contract/contract-roster": "核心契约的名册(backend、session),CLI 由它生成子命令。",
   "contract/session": "会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight 六条查询,part.chunk 与 session.environment-changed 两条信号(各带 recover 查询),三个错误码。",
   "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。"

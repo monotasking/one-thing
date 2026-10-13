@@ -18,7 +18,7 @@ const log = createStderrLogger('backend-next')
 const shutdownState = { started: false }
 const backend = await assembleBackend({
   storeRoot, extensions: BUILTIN_EXTENSIONS, defaults, log, http: { host, port },
-  onShutdownRequested: () => { void shutdown('rpc') },
+  onShutdownRequested: () => { void shutdown('backend.shutdown') },
 })
 
 async function shutdown(reason: string): Promise<void> {

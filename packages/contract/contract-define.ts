@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 
 export interface CommandSpec<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
   readonly description: string
@@ -47,7 +47,7 @@ export type ErrorCode<C extends Contract> = keyof C['errors'] & string
 
 export const COMMON_ERRORS = {
   INVALID_INPUT: '入参不合契约',
-  UNKNOWN_METHOD: '契约里没有这个命令或查询',
+  NOT_FOUND: '没有这个路径',
   UNAUTHORIZED: '没有或错误的 Bearer token',
   INTERNAL: '后端内部错误',
 } as const
@@ -61,24 +61,17 @@ export class ContractError extends Error {
   }
 }
 
-export const rpcRequestSchema = z.object({
-  contract: z.string().min(1),
-  kind: z.enum(['command', 'query']),
-  name: z.string().min(1),
-  input: z.unknown(),
-})
-
-export type RpcRequest = z.infer<typeof rpcRequestSchema>
-export type RpcKind = RpcRequest['kind']
-
-export type RpcResponse =
-  | { readonly ok: true; readonly output: unknown }
-  | { readonly ok: false; readonly error: { readonly code: string; readonly message: string; readonly details?: unknown } }
+export interface ErrorBody {
+  readonly error: { readonly code: string; readonly message: string; readonly details?: unknown }
+}
 
 export type StreamFrame =
   | { readonly kind: 'record'; readonly sessionId: string; readonly record: unknown }
   | { readonly kind: 'signal'; readonly name: string; readonly payload: unknown }
   | { readonly kind: 'ready'; readonly pid: number }
 
-export const RPC_PATH = '/api/rpc'
+export function callPath(contractId: string, name: string): string {
+  return `/api/${contractId}/${name}`
+}
+
 export const STREAM_PATH = '/api/stream'

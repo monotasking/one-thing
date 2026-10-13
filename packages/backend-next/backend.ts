@@ -2,7 +2,7 @@ import { backendContract } from '@onething/contract/backend'
 import type { Contract } from '@onething/contract/contract-define'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost, type ContractHandler, type ExtensionDefinition } from '@onething/backend-next/extension'
-import { Dispatcher, HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
+import { ContractRoutes, HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import { ModelCalls, ProviderRegistry } from '@onething/backend-next/provider-call'
@@ -36,7 +36,7 @@ export class Backend {
     readonly toolkit: Toolkit,
     readonly executors: ExecutorRegistry,
     readonly sessions: Sessions,
-    readonly dispatcher: Dispatcher,
+    readonly contracts: ContractRoutes,
     readonly http: HttpServer | null,
     readonly clock: Clock,
     readonly log: Logger,
@@ -73,8 +73,8 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   await storage.ensureLayout()
   const host = new ExtensionHost({ clock, log })
   const providers = new ProviderRegistry()
-  const dispatcher = new Dispatcher(log.child('rpc'))
-  host.bindCollections({ providers, contracts: dispatcher })
+  const contracts = new ContractRoutes()
+  host.bindCollections({ providers, contracts })
   host.load(options.extensions)
   const signals = new SignalBus()
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
@@ -86,12 +86,12 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
   })
   const startedAt = now()
-  const http = options.http === false ? null : new HttpServer({ storage, dispatcher, sessions, signals, log: log.child('http'), now, ...(options.http ?? {}) })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, dispatcher, http, clock, log, startedAt)
+  const http = options.http === false ? null : new HttpServer({ storage, contracts, sessions, signals, log: log.child('http'), now, ...(options.http ?? {}) })
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, contracts, http, clock, log, startedAt)
   backend.own(() => sessions.close())
   backend.own(() => host.dispose())
-  dispatcher.implement(sessionContract, sessionContractHandlers(sessions))
-  dispatcher.implement(backendContract, backendContractHandlers(backend, options))
+  contracts.implement(sessionContract, sessionContractHandlers(sessions))
+  contracts.implement(backendContract, backendContractHandlers(backend, options))
   await host.activateAll()
   if (http !== null) {
     await http.listen()
@@ -107,7 +107,7 @@ function backendContractHandlers(backend: Backend, options: AssembleOptions): Re
       startedAt: backend.startedAt,
       storeRoot: backend.storage.root,
       extensions: backend.host.list(),
-      contracts: backend.dispatcher.list().map((c: Contract) => c.id),
+      contracts: backend.contracts.list().map((c: Contract) => c.id),
     }),
     shutdown: async () => {
       options.onShutdownRequested?.()

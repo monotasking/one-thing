@@ -47,9 +47,8 @@ export async function runGenerated(args: ParsedArgs): Promise<void> {
   const [contractId, name, ...fields] = args.positional
   const contract = findContract(contractId)
   if (contract === null) throw usage(`没有这个契约:${contractId}\n\n${describeContracts()}`)
-  const kind = name in contract.commands ? 'command' : name in contract.queries ? 'query' : null
-  if (kind === null) throw usage(`契约 ${contractId} 里没有 ${name}\n\n${describeContracts()}`)
+  if (!(name in contract.commands) && !(name in contract.queries)) throw usage(`契约 ${contractId} 里没有 ${name}\n\n${describeContracts()}`)
   const { client } = await connect(args.storeRoot)
-  const output = await client.transport.rpc(contract.id, kind, name, inputFromArgs(args, fields))
+  const output = await client.transport.call(contract.id, name, inputFromArgs(args, fields))
   printJson(output)
 }

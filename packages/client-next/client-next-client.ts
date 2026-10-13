@@ -11,9 +11,9 @@ export class Client {
 
   of<C extends Contract>(contract: C): ContractClient<C> {
     const commands: Record<string, (input: unknown) => Promise<unknown>> = {}
-    for (const name of Object.keys(contract.commands)) commands[name] = (input) => this.transport.rpc(contract.id, 'command', name, input)
+    for (const name of Object.keys(contract.commands)) commands[name] = (input) => this.transport.call(contract.id, name, input)
     const queries: Record<string, (input: unknown) => Promise<unknown>> = {}
-    for (const name of Object.keys(contract.queries)) queries[name] = (input) => this.transport.rpc(contract.id, 'query', name, input)
+    for (const name of Object.keys(contract.queries)) queries[name] = (input) => this.transport.call(contract.id, name, input)
     return { commands, queries } as unknown as ContractClient<C>
   }
 }

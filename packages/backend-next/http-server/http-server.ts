@@ -5,22 +5,21 @@ import { Hono } from 'hono'
 import { bearerAuth } from 'hono/bearer-auth'
 import { HTTPException } from 'hono/http-exception'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
-import { validator } from 'hono/validator'
-import { RPC_PATH, STREAM_PATH, rpcRequestSchema, type CommonErrorCode, type StreamFrame } from '@onething/contract/contract-define'
+import { COMMON_ERRORS, ContractError, STREAM_PATH, type CommonErrorCode, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Sessions } from '@onething/backend-next/session'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
-import { Dispatcher, rpcFailure } from './http-server-dispatcher.js'
+import type { ContractRoutes } from './http-server-contract-routes.js'
 import { removeDiscoveryIfMine, writeDiscovery, type DiscoveryRecord } from './http-server-discovery.js'
 
-export { Dispatcher } from './http-server-dispatcher.js'
+export { ContractRoutes } from './http-server-contract-routes.js'
 export { writeDiscovery, removeDiscoveryIfMine, discoveryFile } from './http-server-discovery.js'
 export type { DiscoveryRecord } from './http-server-discovery.js'
 
 export interface HttpServerOptions {
   readonly storage: Storage
-  readonly dispatcher: Dispatcher
+  readonly contracts: ContractRoutes
   readonly sessions: Sessions
   readonly signals: SignalBus
   readonly log: Logger
@@ -37,7 +36,7 @@ export interface HttpServerAddress {
   readonly baseUrl: string
 }
 
-type RpcStatus = 200 | 400 | 404 | 500
+type ErrorStatus = 400 | 401 | 404 | 500
 
 export class HttpServer {
   private server: ServerType | null = null
@@ -95,23 +94,17 @@ export class HttpServer {
     const app = new Hono()
     app.use(bearerAuth({ token: this.token }))
     app.onError((err, c) => {
-      if (err instanceof HTTPException) return c.json(rpcFailure(codeOf(err), err.message), err.status)
-      this.options.log.error('http request failed', { err })
-      return c.json(rpcFailure('INTERNAL', err.message), 500)
+      if (err instanceof ContractError) return c.json(errorBody(err.code, err.message, err.details), statusOf(err.code))
+      if (err instanceof HTTPException) {
+        const code = codeOf(err)
+        return c.json(errorBody(code, err.message === '' ? COMMON_ERRORS[code] : `${COMMON_ERRORS[code]}:${err.message}`), statusOf(code))
+      }
+      this.options.log.error('http request failed', { method: c.req.method, path: c.req.path, err })
+      return c.json(errorBody('INTERNAL', `${COMMON_ERRORS.INTERNAL}:${err.message}`), 500)
     })
-    app.notFound((c) => c.json(rpcFailure('UNKNOWN_METHOD', `${c.req.method} ${c.req.path}`), 404))
-    app.post(
-      RPC_PATH,
-      validator('json', (value, c) => {
-        const parsed = rpcRequestSchema.safeParse(value)
-        return parsed.success ? parsed.data : c.json(rpcFailure('INVALID_INPUT', '请求体不是 RPC 信封', parsed.error.issues), 400)
-      }),
-      async (c) => {
-        const result = await this.options.dispatcher.dispatch(c.req.valid('json'), { callerId: 'http' })
-        return c.json(result, result.ok ? 200 : statusOf(result.error.code))
-      },
-    )
+    app.notFound((c) => c.json(errorBody('NOT_FOUND', `${COMMON_ERRORS.NOT_FOUND}:${c.req.method} ${c.req.path}`), 404))
     app.get(STREAM_PATH, (c) => streamSSE(c, (stream) => this.serveStream(stream, c.req.query('session') ?? null, Number(c.req.query('after') ?? '0'))))
+    app.route('/', this.options.contracts.app)
     return app
   }
 
@@ -137,16 +130,20 @@ function writeFrame(stream: SSEStreamingApi, frame: StreamFrame): Promise<void> 
   return stream.writeSSE({ event: frame.kind, data: JSON.stringify(frame) })
 }
 
+function errorBody(code: string, message: string, details?: unknown): ErrorBody {
+  return { error: { code, message, ...(details === undefined ? {} : { details }) } }
+}
+
 function codeOf(err: HTTPException): CommonErrorCode {
   if (err.res?.headers.has('www-authenticate')) return 'UNAUTHORIZED'
   if (err.status === 400) return 'INVALID_INPUT'
-  if (err.status === 404) return 'UNKNOWN_METHOD'
+  if (err.status === 404) return 'NOT_FOUND'
   return 'INTERNAL'
 }
 
-function statusOf(code: string): RpcStatus {
-  if (code === 'INVALID_INPUT') return 400
-  if (code === 'UNKNOWN_METHOD') return 404
+function statusOf(code: string): ErrorStatus {
+  if (code === 'UNAUTHORIZED') return 401
+  if (code === 'NOT_FOUND') return 404
   if (code === 'INTERNAL') return 500
-  return 200
+  return 400
 }

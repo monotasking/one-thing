@@ -33,7 +33,7 @@ export interface ExtensionApi {
   readonly log: Logger
   readonly stages: ExtensionStagesApi
   readonly providers: ProviderCollection
-  readonly rpc: ContractCollection
+  readonly contracts: ContractCollection
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -73,7 +73,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return unregister
       },
     },
-    rpc: {
+    contracts: {
       implement: (contract, handlers) => {
         const unregister = wiring.collections().contracts.implement(contract, handlers)
         wiring.onDispose(unregister)
