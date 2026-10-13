@@ -67,18 +67,20 @@ function addToRoster(source) {
   return `${out.slice(0, end + 1)}  drillNoopExtension,\n${out.slice(end + 1)}`
 }
 
-const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'apps/cli-next', 'scripts/next-gate', 'skills/feature', 'tsconfig.next.json', 'package.json']
+const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next', 'scripts/next-gate', 'skills/feature', 'tsconfig.next.json', 'package.json']
 function syncUncommitted(worktree) {
   const files = run('git', ['ls-files', '--others', '--modified', '--exclude-standard', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)
-  if (files.length === 0) return
+  const deleted = run('git', ['diff', '--name-only', '--diff-filter=D', 'HEAD', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)
+  if (files.length === 0 && deleted.length === 0) return
   for (const file of files) {
     if (!existsSync(path.join(root, file))) continue
     mkdirSync(path.dirname(path.join(worktree, file)), { recursive: true })
     cpSync(path.join(root, file), path.join(worktree, file))
   }
+  for (const file of deleted) rmSync(path.join(worktree, file), { force: true })
   run('git', ['add', '-A', '--', ...NEW_WORLD_PATHS.filter((p) => existsSync(path.join(worktree, p)))], worktree)
   run('git', ['-c', 'user.name=extension-drill', '-c', 'user.email=drill@local', 'commit', '-q', '--no-verify', '-m', 'extension-drill 基底:主检出里未提交的新世界改动'], worktree, { allowFail: true })
-  console.log(`[extension-drill] 镜像了 ${files.length} 只未提交的文件进 worktree 并打了基底提交`)
+  console.log(`[extension-drill] 镜像了 ${files.length} 只未提交的文件(删了 ${deleted.length} 只)进 worktree 并打了基底提交`)
 }
 
 const worktree = mkdtempSync(path.join(tmpdir(), 'onething-extension-drill-'))
