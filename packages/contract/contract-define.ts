@@ -75,3 +75,4 @@ export function callPath(contractId: string, name: string): string {
 }
 
 export const STREAM_PATH = '/api/stream'
+export const OPENAPI_PATH = '/api/openapi.json'

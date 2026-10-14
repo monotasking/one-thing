@@ -5,21 +5,21 @@ import { Hono } from 'hono'
 import { bearerAuth } from 'hono/bearer-auth'
 import { HTTPException } from 'hono/http-exception'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
-import { COMMON_ERRORS, ContractError, STREAM_PATH, type CommonErrorCode, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
+import { COMMON_ERRORS, ContractError, OPENAPI_PATH, STREAM_PATH, callPath, type CommonErrorCode, type Contract, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Sessions } from '@onething/backend-next/session'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
-import type { ContractRoutes } from './http-server-contract-routes.js'
 import { removeDiscoveryIfMine, writeDiscovery, type DiscoveryRecord } from './http-server-discovery.js'
+import { openApiDocument } from './http-server-openapi.js'
 
-export { ContractRoutes } from './http-server-contract-routes.js'
+export { invalidInput } from './http-server-invalid-input.js'
+export { openApiDocument } from './http-server-openapi.js'
 export { writeDiscovery, removeDiscoveryIfMine, discoveryFile } from './http-server-discovery.js'
 export type { DiscoveryRecord } from './http-server-discovery.js'
 
 export interface HttpServerOptions {
   readonly storage: Storage
-  readonly contracts: ContractRoutes
   readonly sessions: Sessions
   readonly signals: SignalBus
   readonly log: Logger
@@ -44,14 +44,44 @@ export class HttpServer {
   private readonly streams = new Map<SSEStreamingApi, () => void>()
   private readonly unsubscribe: Array<() => void> = []
   private address: HttpServerAddress | null = null
+  private readonly mounted: Hono[] = []
+  private readonly mountedContracts: Contract[] = []
 
   constructor(private readonly options: HttpServerOptions) {
     this.token = options.token ?? randomBytes(24).toString('hex')
   }
 
+  mount(routes: Hono, contracts: readonly Contract[] = []): void {
+    if (this.server !== null) throw new Error('HTTP 面已经在听,路由只能在 listen 之前挂')
+    const have = new Set(routes.routes.map((route) => `${route.method} ${route.path}`))
+    for (const contract of contracts) {
+      if (this.mountedContracts.some((mounted) => mounted.id === contract.id)) throw new Error(`契约 id 重复:${contract.id}`)
+      const missing = [...Object.keys(contract.commands), ...Object.keys(contract.queries)].filter((name) => !have.has(`POST ${callPath(contract.id, name)}`))
+      if (missing.length > 0) throw new Error(`契约 ${contract.id} 的这些命令或查询没有路由:${missing.join(', ')}`)
+    }
+    this.mounted.push(routes)
+    this.mountedContracts.push(...contracts)
+  }
+
+  contracts(): readonly Contract[] {
+    return this.mountedContracts
+  }
+
+  routes(): readonly string[] {
+    return this.mounted.flatMap((routes) => routes.routes.map((route) => `${route.method} ${route.path}`))
+  }
+
+  listening(): HttpServerAddress | null {
+    return this.address
+  }
+
+  openStreams(): number {
+    return this.streams.size
+  }
+
   async listen(): Promise<HttpServerAddress> {
     const host = this.options.host ?? '127.0.0.1'
-    const app = this.routes()
+    const app = this.app()
     const bound = await new Promise<AddressInfo>((resolve, reject) => {
       const server = serve({ fetch: app.fetch, hostname: host, port: this.options.port ?? 0 }, resolve)
       server.once('error', reject)
@@ -67,15 +97,6 @@ export class HttpServer {
     return this.address
   }
 
-  addressOrThrow(): HttpServerAddress {
-    if (this.address === null) throw new Error('HTTP 面还没 listen')
-    return this.address
-  }
-
-  openStreams(): number {
-    return this.streams.size
-  }
-
   async close(): Promise<void> {
     for (const off of this.unsubscribe.splice(0)) off()
     for (const release of this.streams.values()) release()
@@ -83,6 +104,7 @@ export class HttpServer {
     await removeDiscoveryIfMine(this.options.storage, process.pid)
     const server = this.server
     this.server = null
+    this.address = null
     if (server === null) return
     await new Promise<void>((resolve) => {
       server.close(() => resolve())
@@ -90,7 +112,7 @@ export class HttpServer {
     })
   }
 
-  private routes(): Hono {
+  private app(): Hono {
     const app = new Hono()
     app.use(bearerAuth({ token: this.token }))
     app.onError((err, c) => {
@@ -104,7 +126,9 @@ export class HttpServer {
     })
     app.notFound((c) => c.json(errorBody('NOT_FOUND', `${COMMON_ERRORS.NOT_FOUND}:${c.req.method} ${c.req.path}`), 404))
     app.get(STREAM_PATH, (c) => streamSSE(c, (stream) => this.serveStream(stream, c.req.query('session') ?? null, Number(c.req.query('after') ?? '0'))))
-    app.route('/', this.options.contracts.app)
+    const openapi = openApiDocument(this.mountedContracts)
+    app.get(OPENAPI_PATH, (c) => c.json(openapi))
+    for (const routes of this.mounted) app.route('/', routes)
     return app
   }
 

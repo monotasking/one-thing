@@ -1,16 +1,16 @@
 import { backendContract } from '@onething/contract/backend'
-import type { Contract } from '@onething/contract/contract-define'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
-import { ExtensionHost, type ContractHandler, type ExtensionDefinition } from '@onething/backend-next/extension'
-import { ContractRoutes, HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
+import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import { ModelCalls, ProviderRegistry } from '@onething/backend-next/provider-call'
-import { ExecutorRegistry, Sessions, localExecutor, sessionContractHandlers } from '@onething/backend-next/session'
+import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
+import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
   readonly storeRoot: string
@@ -36,8 +36,7 @@ export class Backend {
     readonly toolkit: Toolkit,
     readonly executors: ExecutorRegistry,
     readonly sessions: Sessions,
-    readonly contracts: ContractRoutes,
-    readonly http: HttpServer | null,
+    readonly http: HttpServer,
     readonly clock: Clock,
     readonly log: Logger,
     readonly startedAt: number,
@@ -49,7 +48,7 @@ export class Backend {
   }
 
   address(): HttpServerAddress | null {
-    return this.http?.addressOrThrow() ?? null
+    return this.http.listening()
   }
 
   async dispose(): Promise<void> {
@@ -72,10 +71,8 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const storage = new Storage({ root: options.storeRoot, log, now })
   await storage.ensureLayout()
   const host = new ExtensionHost({ clock, log })
-  const providers = new ProviderRegistry()
-  const contracts = new ContractRoutes()
-  host.bindCollections({ providers, contracts })
   host.load(options.extensions)
+  const providers = new ProviderRegistry()
   const signals = new SignalBus()
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const permissions = new PermissionDesk({ clock, log: log.child('permission') })
@@ -86,32 +83,17 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
   })
   const startedAt = now()
-  const http = options.http === false ? null : new HttpServer({ storage, contracts, sessions, signals, log: log.child('http'), now, ...(options.http ?? {}) })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, contracts, http, clock, log, startedAt)
+  const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
+  host.bindCollections({ providers, http })
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, http, clock, log, startedAt)
   backend.own(() => sessions.close())
   backend.own(() => host.dispose())
-  contracts.implement(sessionContract, sessionContractHandlers(sessions))
-  contracts.implement(backendContract, backendContractHandlers(backend, options))
+  http.mount(sessionRoutes(sessions), [sessionContract])
+  http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
-  if (http !== null) {
+  if (options.http !== false) {
     await http.listen()
     backend.own(() => http.close())
   }
   return backend
-}
-
-function backendContractHandlers(backend: Backend, options: AssembleOptions): Readonly<Record<string, ContractHandler>> {
-  return {
-    status: async () => ({
-      pid: process.pid,
-      startedAt: backend.startedAt,
-      storeRoot: backend.storage.root,
-      extensions: backend.host.list(),
-      contracts: backend.contracts.list().map((c: Contract) => c.id),
-    }),
-    shutdown: async () => {
-      options.onShutdownRequested?.()
-      return { ok: true as const }
-    },
-  }
 }

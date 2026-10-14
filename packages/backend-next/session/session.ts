@@ -15,4 +15,4 @@ export { localExecutor, LOCAL_LOOP_REQUEST_LIMIT } from './session-local-loop.js
 export { ModelView, messagesOnBranch } from './session-model-view.js'
 export { SessionRecorder } from './session-recorder.js'
 export { Steering } from './session-steering.js'
-export { sessionContractHandlers } from './session-contract-handlers.js'
+export { sessionRoutes } from './session-routes.js'

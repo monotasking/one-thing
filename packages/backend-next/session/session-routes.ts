@@ -1,0 +1,61 @@
+import { zValidator } from '@hono/zod-validator'
+import { Hono } from 'hono'
+import { ContractError, type QueryInput } from '@onething/contract/contract-define'
+import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
+import { clampPageLimit, type Page } from '@onething/contract/shapes'
+import { invalidInput } from '@onething/backend-next/http-server'
+import { RunRejectedError, type Session } from './session-commands.js'
+import type { Sessions } from './session-sessions.js'
+
+const { commands, queries } = sessionContract
+
+export function sessionRoutes(sessions: Sessions): Hono {
+  const open = async (sessionId: string): Promise<Session> => {
+    if (!sessions.exists(sessionId)) throw new ContractError('SESSION_NOT_FOUND', `没有这个会话:${sessionId}`)
+    return sessions.open(sessionId)
+  }
+  const app = new Hono()
+  app.post('/api/session/create', zValidator('json', commands.create.input, invalidInput), async (c) => c.json({ id: (await sessions.create(c.req.valid('json'))).id }))
+  app.post('/api/session/send', zValidator('json', commands.send.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const session = await open(input.sessionId)
+    try {
+      return c.json(await session.send({ text: input.text, ...(input.messageId === undefined ? {} : { messageId: input.messageId }) }))
+    } catch (err) {
+      if (err instanceof RunRejectedError) throw new ContractError('RUN_REJECTED', err.message, { runId: err.runId, by: err.by, reason: err.reason })
+      throw err
+    }
+  })
+  app.post('/api/session/abort', zValidator('json', commands.abort.input, invalidInput), async (c) => c.json({ aborted: (await open(c.req.valid('json').sessionId)).abort('user') }))
+  app.post('/api/session/respondPermission', zValidator('json', commands.respondPermission.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const answered = (await open(input.sessionId)).respondPermission(input.requestId, input.decision)
+    if (!answered) throw new ContractError('NO_PENDING_PERMISSION', `没有这张待答的卡:${input.requestId}`)
+    return c.json({ answered })
+  })
+  app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, c.req.valid('json'))))
+  app.post('/api/session/get', zValidator('json', queries.get.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).fold()))
+  app.post('/api/session/ledger', zValidator('json', queries.ledger.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json({ records: await (await open(input.sessionId)).records({ after: input.after ?? 0 }) })
+  })
+  app.post('/api/session/environment', zValidator('json', queries.environment.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environment()))
+  app.post('/api/session/pendingPermissions', zValidator('json', queries.pendingPermissions.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).pendingPermissions().map((p) => ({ ...p, effects: [...p.effects] }))))
+  app.post('/api/session/inFlight', zValidator('json', queries.inFlight.input, invalidInput), async (c) => {
+    const inFlight = (await open(c.req.valid('json').sessionId)).inFlight()
+    return c.json(inFlight === null ? null : { runId: inFlight.runId, parts: inFlight.parts.map((p) => ({ ...p })) })
+  })
+  return app
+}
+
+function listPage(sessions: Sessions, input: QueryInput<SessionContract, 'list'>): Page<SessionCard> {
+  const limit = clampPageLimit(input.limit)
+  const rows = sessions.list().filter((row) => !row.meta.deleted)
+  const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex((row) => row.meta.id === input.cursor) + 1)
+  const slice = rows.slice(start, start + limit)
+  const items: SessionCard[] = slice.map((row) => ({
+    id: row.meta.id, title: row.meta.title, workdir: row.meta.workdir, providerId: row.meta.providerId, modelId: row.meta.modelId,
+    archived: row.meta.archived, deleted: row.meta.deleted, createdAt: row.meta.createdAt, updatedAt: row.meta.updatedAt, lastSeq: row.lastSeq,
+  }))
+  return { items, nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }
+}

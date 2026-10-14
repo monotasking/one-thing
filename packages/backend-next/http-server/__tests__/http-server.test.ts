@@ -3,7 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { backendContract } from '@onething/contract/backend'
-import type { StreamFrame } from '@onething/contract/contract-define'
+import { Hono } from 'hono'
+import { CORE_CONTRACTS } from '@onething/contract/contract-roster'
+import { OPENAPI_PATH, callPath, type StreamFrame } from '@onething/contract/contract-define'
 import { sessionContract } from '@onething/contract/session'
 import { Client, Transport, readDiscovery } from '@onething/client-next/client-next'
 import { assembleBackend, type Backend } from '../../backend.js'
@@ -59,11 +61,11 @@ describe('HTTP 面', () => {
       }
     })()
     await waitFor(() => frames.some((f) => f.kind === 'ready'))
-    expect(backend.http?.openStreams()).toBe(1)
+    expect(backend.http.openStreams()).toBe(1)
     const sent = await session.commands.send({ sessionId: id, text: '打个招呼' })
     await streaming
     controller.abort()
-    await waitFor(() => backend.http?.openStreams() === 0)
+    await waitFor(() => backend.http.openStreams() === 0)
     const recordTypes = frames.filter((f) => f.kind === 'record').map((f) => (f.record as { type: string }).type)
     expect(recordTypes.slice(0, 2)).toEqual(['ledger/opened', 'session/created'])
     expect(recordTypes).toContain('message/user')
@@ -78,6 +80,36 @@ describe('HTTP 面', () => {
     expect(ledger.records[0].seq).toBe(4)
     expect(sent.runId).toBe(folded.messages[1].id)
     expect(await session.queries.inFlight({ sessionId: id })).toBeNull()
+  })
+})
+
+describe('路由与契约', () => {
+  it('名册里每份契约的每条命令 / 查询都有一条 POST 路由;OpenAPI 文档列出它们与事件流', async () => {
+    const routes = backend.http.routes()
+    for (const contract of CORE_CONTRACTS) {
+      for (const name of [...Object.keys(contract.commands), ...Object.keys(contract.queries)]) expect(routes).toContain(`POST ${callPath(contract.id, name)}`)
+    }
+    const address = backend.address()!
+    const response = await fetch(`${address.baseUrl}${OPENAPI_PATH}`, { headers: { authorization: `Bearer ${address.token}` } })
+    const doc = (await response.json()) as { paths: Record<string, { post?: { operationId: string; requestBody: unknown } }> }
+    expect(doc.paths[callPath('session', 'send')]?.post?.operationId).toBe('session.send')
+    expect(doc.paths['/api/stream']).toBeDefined()
+    expect(Object.keys(doc.paths).length).toBe(1 + CORE_CONTRACTS.reduce((n, c) => n + Object.keys(c.commands).length + Object.keys(c.queries).length, 0))
+  })
+
+  it('挂一只少路由的子应用,装配时就报出少了哪条;已经在听之后不能再挂', async () => {
+    const offline = await assembleBackend({ storeRoot: path.join(root, 'offline'), extensions: [], defaults: { providerId: 'fake', modelId: 'fake-1' }, http: false })
+    try {
+      const incomplete = new Hono()
+      incomplete.post('/api/session/create', (c) => c.json({}))
+      expect(() => offline.http.mount(incomplete, [sessionContract])).toThrow(/契约 id 重复/)
+      const other = { ...sessionContract, id: 'other' }
+      expect(() => offline.http.mount(incomplete, [other])).toThrow(/other 的这些命令或查询没有路由:create, send, abort/)
+      expect(offline.address()).toBeNull()
+    } finally {
+      await offline.dispose()
+    }
+    expect(() => backend.http.mount(new Hono())).toThrow(/已经在听/)
   })
 })
 
