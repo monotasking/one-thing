@@ -1,21 +1,99 @@
-import { promises as fs } from 'node:fs'
+import { createReadStream, promises as fs } from 'node:fs'
+import { createInterface } from 'node:readline'
 import type { ToolResultData } from '@onething/contract/stages'
 import { FileTool } from '../toolkit-file-tool.js'
 import type { ToolContext } from '../toolkit-tool.js'
 
-export class ReadTool extends FileTool<{ path: string }> {
+export const READ_DEFAULT_LIMIT_LINES = 400
+export const READ_MAX_LINE_CHARS = 2000
+export const READ_OUTPUT_LIMIT_BYTES = 32 * 1024
+const BINARY_SNIFF_BYTES = 8192
+
+interface ReadArgs {
+  readonly path: string
+  readonly offset: number
+  readonly limit: number
+}
+
+interface ReadPage {
+  readonly lines: readonly string[]
+  readonly reachedEnd: boolean
+  readonly totalSeen: number
+}
+
+export class ReadTool extends FileTool<ReadArgs> {
   readonly id = 'read'
-  readonly description = '读工作目录里的一个文本文件。'
-  readonly inputSchema = { type: 'object', properties: { path: { type: 'string', description: '相对工作目录的路径' } }, required: ['path'] }
+  readonly description = '读工作目录里的一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。'
+  readonly inputSchema = {
+    type: 'object',
+    properties: {
+      path: { type: 'string', description: '相对工作目录的路径' },
+      offset: { type: 'integer', description: '从第几行开始读,从 1 数,缺省 1' },
+      limit: { type: 'integer', description: `最多读几行,缺省 ${READ_DEFAULT_LIMIT_LINES}` },
+    },
+    required: ['path'],
+  }
   readonly effects = ['fs_read']
 
-  parse(args: unknown): { path: string } {
-    return { path: this.requireString(args, 'path') }
+  parse(args: unknown): ReadArgs {
+    const offset = this.optionalNumber(args, 'offset')
+    const limit = this.optionalNumber(args, 'limit')
+    return {
+      path: this.requireString(args, 'path'),
+      offset: offset !== undefined && offset >= 1 ? Math.floor(offset) : 1,
+      limit: limit !== undefined && limit >= 1 ? Math.floor(limit) : READ_DEFAULT_LIMIT_LINES,
+    }
   }
 
-  async run(args: { path: string }, ctx: ToolContext): Promise<ToolResultData> {
-    const buffer = await fs.readFile(this.resolve(ctx, args.path))
-    return { text: this.cap(buffer) }
+  async run(args: ReadArgs, ctx: ToolContext): Promise<ToolResultData> {
+    const absolute = this.resolve(ctx, args.path)
+    const stat = await fs.stat(absolute)
+    if (stat.isDirectory()) return { text: `${args.path} 是目录,用 bash 的 ls 看它` }
+    if (await looksBinary(absolute)) return { text: `${args.path} 是二进制文件(${stat.size} 字节),read 只读文本` }
+    const page = await readPage(absolute, args.offset, args.limit)
+    if (page.lines.length === 0) return { text: page.totalSeen === 0 ? `${args.path} 是空文件` : `${args.path} 只有 ${page.totalSeen} 行,offset=${args.offset} 超出了` }
+    const last = args.offset + page.lines.length - 1
+    const width = String(last).length
+    const body = page.lines.map((line, i) => `${String(args.offset + i).padStart(width)}\t${line}`).join('\n')
+    const footer = page.reachedEnd ? `[第 ${args.offset}–${last} 行,到文件末尾]` : `[第 ${args.offset}–${last} 行,后面还有;用 offset=${last + 1} 继续]`
+    return { text: `${body}\n${footer}` }
+  }
+}
+
+async function readPage(file: string, offset: number, limit: number): Promise<ReadPage> {
+  const stream = createReadStream(file, { encoding: 'utf8' })
+  const reader = createInterface({ input: stream, crlfDelay: Infinity })
+  const lines: string[] = []
+  let seen = 0
+  let bytes = 0
+  let reachedEnd = true
+  try {
+    for await (const raw of reader) {
+      seen++
+      if (seen < offset) continue
+      const line = raw.length > READ_MAX_LINE_CHARS ? `${raw.slice(0, READ_MAX_LINE_CHARS)}…[此行截断,共 ${raw.length} 字符]` : raw
+      bytes += Buffer.byteLength(line, 'utf8') + 1
+      if (lines.length >= limit || (lines.length > 0 && bytes > READ_OUTPUT_LIMIT_BYTES)) {
+        reachedEnd = false
+        break
+      }
+      lines.push(line)
+    }
+  } finally {
+    reader.close()
+    stream.destroy()
+  }
+  return { lines, reachedEnd, totalSeen: seen }
+}
+
+async function looksBinary(file: string): Promise<boolean> {
+  const handle = await fs.open(file, 'r')
+  try {
+    const buffer = Buffer.alloc(BINARY_SNIFF_BYTES)
+    const { bytesRead } = await handle.read(buffer, 0, BINARY_SNIFF_BYTES, 0)
+    return buffer.subarray(0, bytesRead).includes(0)
+  } finally {
+    await handle.close()
   }
 }
 

@@ -58,6 +58,11 @@ export class Toolkit {
     return [...this.tools.values()].map((tool) => tool.spec())
   }
 
+  readOnly(toolId: string): boolean {
+    const tool = this.tools.get(toolId)
+    return tool !== undefined && !this.options.permissions.needsAsking(tool.effects)
+  }
+
   async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorder): Promise<ToolRunOutcome> {
     const { stages, permissions } = this.options
     await recorder.toolCall(call)

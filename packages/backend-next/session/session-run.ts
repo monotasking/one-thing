@@ -17,7 +17,7 @@ export interface RunHandle {
   readonly environment: SessionEnvironment
   readonly view: ModelView
   readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams }): Promise<ModelStreamOutcome> }
-  readonly toolkit: { surface(): readonly ToolSpec[]; run(call: ToolCallInput): Promise<ToolRunOutcome> }
+  readonly toolkit: { surface(): readonly ToolSpec[]; readOnly(toolId: string): boolean; run(call: ToolCallInput): Promise<ToolRunOutcome> }
   readonly steering: Steering
   readonly signal: AbortSignal
   readonly log: Logger
@@ -156,6 +156,7 @@ export class Run {
       },
       toolkit: {
         surface: () => toolkit.surface(),
+        readOnly: (toolId) => toolkit.readOnly(toolId),
         run: (call) => toolkit.run(call, {
           sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context,
         }, recorder.toolkit()),

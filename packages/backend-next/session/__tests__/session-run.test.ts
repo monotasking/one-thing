@@ -29,7 +29,8 @@ describe('一轮对话', () => {
     const reply = folded.messages[1] as FoldedAssistantMessage
     expect(reply.status).toBe('completed')
     expect(reply.parts.map((p) => p.kind)).toEqual(['text', 'tool', 'reasoning', 'text'])
-    expect(reply.parts[1]).toMatchObject({ kind: 'tool', toolId: 'read', status: 'done', ok: true, result: { text: 'const a = 1' } })
+    expect(reply.parts[1]).toMatchObject({ kind: 'tool', toolId: 'read', status: 'done', ok: true })
+    expect(String((reply.parts[1] as { result: { text: string } }).result.text)).toBe('1\tconst a = 1\n[第 1–1 行,到文件末尾]')
     expect(reply.usage?.inputTokens).toBeGreaterThan(0)
 
     const types = (await session.records()).map((r) => r.type)
@@ -43,8 +44,38 @@ describe('一轮对话', () => {
     expect(world.fake.requests).toHaveLength(2)
     const second = world.fake.requests[1]
     expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool'])
-    expect(second.messages[2].content[0]).toMatchObject({ kind: 'tool_result', toolUseId: 't1', content: 'const a = 1' })
+    expect(second.messages[2].content[0]).toMatchObject({ kind: 'tool_result', toolUseId: 't1' })
+    expect(String((second.messages[2].content[0] as { content: string }).content)).toContain('const a = 1')
     expect(world.permissions.pending()).toEqual([])
+  })
+
+  it('同一轮里的只读调用并发跑,会改东西的调用是一道闸:两个 read 的 call 都记在它们的 result 之前,write 等它们跑完才开始,后面的 read 等 write', async () => {
+    await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
+    await fs.writeFile(path.join(world.workdir, 'b.txt'), 'B')
+    world.fake.script([
+      { toolCalls: [
+        { id: 'r1', name: 'read', args: { path: 'a.txt' } },
+        { id: 'r2', name: 'read', args: { path: 'b.txt' } },
+        { id: 'w1', name: 'write', args: { path: 'c.txt', content: 'C' } },
+        { id: 'r3', name: 'read', args: { path: 'c.txt' } },
+      ] },
+      { parts: [{ kind: 'text', text: '完事' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '读两个、写一个、再读' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    const toolRecords = async () => (await session.records()).filter((r) => r.type === 'toolCall/call' || r.type === 'toolCall/result').map((r) => `${r.type}:${(r.data as { id: string }).id}`)
+    const beforeAnswer = await toolRecords()
+    expect(beforeAnswer).toHaveLength(5)
+    expect([...beforeAnswer.slice(0, 2)].sort()).toEqual(['toolCall/call:r1', 'toolCall/call:r2'])
+    expect([...beforeAnswer.slice(2, 4)].sort()).toEqual(['toolCall/result:r1', 'toolCall/result:r2'])
+    expect(beforeAnswer[4]).toBe('toolCall/call:w1')
+    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect((await toolRecords()).slice(5)).toEqual(['toolCall/result:w1', 'toolCall/call:r3', 'toolCall/result:r3'])
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    const r3 = reply.parts.find((p) => p.kind === 'tool' && p.id === 'r3') as { result: { text: string } }
+    expect(String(r3.result.text)).toBe('1\tC\n[第 1–1 行,到文件末尾]')
   })
 
   it('要授权的工具:权限卡落账、用户放行后文件写出;拒绝则结果不 ok', async () => {
