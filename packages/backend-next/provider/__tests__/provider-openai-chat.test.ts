@@ -14,7 +14,7 @@ function sseResponse(events: unknown[]): Response {
 function sinkRecorder() {
   const events: string[] = []
   const sink: ProviderSink = {
-    partStart: (i, kind) => events.push(`start ${i} ${kind}`),
+    partStart: (i, kind, tool) => events.push(`start ${i} ${kind}${tool ? ` ${tool.name}/${tool.id}` : ''}`),
     chunk: (i, text) => events.push(`chunk ${i} ${text}`),
     partEnd: (i, content) => events.push(`end ${i} ${content}`),
   }
@@ -22,7 +22,7 @@ function sinkRecorder() {
 }
 
 describe('OpenAIChatProvider', () => {
-  it('思考块与文本块分开成两个 part;工具调用的参数跨多个 delta 拼起来;用量从最后一帧读', async () => {
+  it('思考块与文本块分开成两个 part;工具调用的参数跨多个 delta 拼起来并作为 tool_input 块边到边发;用量从最后一帧读', async () => {
     const seen: Array<{ url: string; body: Record<string, unknown> }> = []
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async (url, init) => {
       seen.push({ url: String(url), body: JSON.parse(String(init?.body)) })
@@ -47,7 +47,7 @@ describe('OpenAIChatProvider', () => {
         { id: 't', role: 'tool', content: [{ kind: 'tool_result', toolUseId: 'c0', content: 'ok', isError: false }] },
       ],
     }, sink)
-    expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想', 'start 1 text', 'chunk 1 答', 'end 1 答'])
+    expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想', 'start 1 text', 'chunk 1 答', 'end 1 答', 'start 2 tool_input read/call_1', 'chunk 2 {"pa', 'chunk 2 th":"a.ts"}', 'end 2 {"path":"a.ts"}'])
     expect(result).toEqual({ finish: 'tool_calls', usage: { inputTokens: 12, outputTokens: 7, cachedInputTokens: 4 }, toolCalls: [{ id: 'call_1', name: 'read', args: { path: 'a.ts' } }] })
     expect(seen[0].url).toBe('https://example.test/v1/chat/completions')
     expect(seen[0].body.messages).toEqual([

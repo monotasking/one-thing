@@ -160,6 +160,28 @@ describe('一轮对话', () => {
     }
   })
 
+  it('工具参数边写边看:tool_input 块经信号发出(带工具名与调用 id),拼起来就是参数 JSON;不落账、不成为消息里的块', async () => {
+    const chunks: PartChunkSignal[] = []
+    world.signals.on<PartChunkSignal>(PART_CHUNK_SIGNAL, (c) => chunks.push(c))
+    await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
+    world.fake.script([
+      { parts: [{ kind: 'text', text: '我看看' }], toolCalls: [{ id: 'r1', name: 'read', args: { path: 'a.txt', offset: 1 } }] },
+      { parts: [{ kind: 'text', text: '看完了' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '读' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    const toolInput = chunks.filter((c) => c.kind === 'tool_input')
+    expect(toolInput.length).toBeGreaterThan(1)
+    expect(toolInput.every((c) => c.tool?.name === 'read' && c.tool.id === 'r1' && c.partIndex === 1)).toBe(true)
+    expect(toolInput.map((c) => c.text).join('')).toBe(JSON.stringify({ path: 'a.txt', offset: 1 }))
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    expect(reply.parts.map((p) => p.kind)).toEqual(['text', 'tool', 'text'])
+    const partEnds = (await session.records()).filter((r) => r.type === 'part/end').map((r) => (r.data as { kind: string }).kind)
+    expect(partEnds).toEqual(['text', 'text'])
+    expect(world.models.inFlight(reply.id)).toEqual([])
+  })
+
   it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {
     world.fake.script([
       { toolCalls: [{ id: 'b1', name: 'bash', args: { command: "head -c 50000 /dev/zero | tr '\\0' x" } }] },

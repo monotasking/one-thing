@@ -41,11 +41,12 @@ export const partChunkSignalSchema = z.object({
   kind: z.enum(['text', 'reasoning', 'image', 'tool_input']),
   text: z.string(),
   seq: z.number(),
+  tool: z.object({ id: z.string(), name: z.string() }).optional(),
 })
 
 export const inFlightSchema = z.object({
   runId: z.string(),
-  parts: z.array(z.object({ requestIndex: z.number(), partIndex: z.number(), kind: z.enum(['text', 'reasoning', 'image', 'tool_input']), text: z.string() })),
+  parts: z.array(z.object({ requestIndex: z.number(), partIndex: z.number(), kind: z.enum(['text', 'reasoning', 'image', 'tool_input']), text: z.string(), tool: z.object({ id: z.string(), name: z.string() }).optional() })),
 }).nullable()
 
 export type InFlight = z.infer<typeof inFlightSchema>

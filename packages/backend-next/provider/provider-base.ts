@@ -35,8 +35,13 @@ export interface ProviderStreamResult {
   readonly toolCalls: readonly ProviderToolCall[]
 }
 
+export interface ToolInputPart {
+  readonly id: string
+  readonly name: string
+}
+
 export interface ProviderSink {
-  partStart(partIndex: number, kind: PartKind): void
+  partStart(partIndex: number, kind: PartKind, tool?: ToolInputPart): void
   chunk(partIndex: number, text: string): void
   partEnd(partIndex: number, content: string): void
 }

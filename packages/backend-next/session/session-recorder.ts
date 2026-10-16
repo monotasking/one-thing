@@ -46,7 +46,7 @@ export class SessionRecorder {
       },
       partEnd: async (part) => {
         await this.append({ type: 'part/end', data: {
-          runId: this.runId, requestIndex: part.requestIndex, partIndex: part.partIndex, kind: part.kind === 'tool_input' ? 'text' : part.kind,
+          runId: this.runId, requestIndex: part.requestIndex, partIndex: part.partIndex, kind: part.kind,
           content: part.content, annotations: part.annotations, startedAt: part.startedAt, endedAt: part.endedAt, ...(part.truncated ? { truncated: true as const } : {}),
         } })
       },

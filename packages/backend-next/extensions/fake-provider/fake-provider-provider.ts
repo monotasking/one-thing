@@ -54,6 +54,17 @@ export class FakeProvider extends Provider {
       partIndex += 1
     }
     const toolCalls = scripted.toolCalls ?? []
+    for (const call of toolCalls) {
+      sink.partStart(partIndex, 'tool_input', { id: call.id, name: call.name })
+      const text = JSON.stringify(call.args)
+      for (let offset = 0; offset < text.length; offset += 8) {
+        if (request.signal.aborted) throw abortError()
+        sink.chunk(partIndex, text.slice(offset, offset + 8))
+        await Promise.resolve()
+      }
+      sink.partEnd(partIndex, text)
+      partIndex += 1
+    }
     return {
       finish: scripted.finish ?? (toolCalls.length > 0 ? 'tool_calls' : 'stop'),
       usage: scripted.usage ?? { inputTokens: countChars(request), outputTokens: (scripted.parts ?? []).reduce((n, p) => n + p.text.length, 0) },

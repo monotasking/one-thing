@@ -187,7 +187,7 @@ export const localExecutor: RunExecutor = {
 
 ### 3.5 调一次模型(`provider-call/provider-call-stream.ts`)
 
-`ModelCalls.stream` 做的事按顺序:发 `request.before` 阶段(扩展只能改参数)→ 记 `request/recipe`(system 的哈希、每条消息的哈希、环境指纹)→ 取服务商实例 → 调它的 `streamTurn`,给它一只 `sink`。服务商每收到一个流式块就调 `sink.chunk`,这边把块发成信号(给界面)并 `observe('part.chunk')`;一个块收完调 `sink.partEnd`,这边发 `part.end` 阶段(扩展可改内容)再记 `part/end`。流结束记 `request/response`(用量、收场原因)并 `observe('request.after')`。中途抛错(含中止):把还开着的块写成 `part/end { truncated: true }`,记 `request/error`,再把错抛回去。
+`ModelCalls.stream` 做的事按顺序:发 `request.before` 阶段(扩展只能改参数)→ 记 `request/recipe`(system 的哈希、每条消息的哈希、环境指纹)→ 取服务商实例 → 调它的 `streamTurn`,给它一只 `sink`。服务商每收到一个流式块就调 `sink.chunk`,这边把块发成信号(给界面)并 `observe('part.chunk')`;一个块收完调 `sink.partEnd`,这边发 `part.end` 阶段(扩展可改内容)再记 `part/end`。工具调用的参数也是一种块(`tool_input`,`partStart` 时带工具名与调用 id):边到边发信号,界面能看到「正在写参数…」,但它不记 `part/end`、不进消息,完整参数落在 `toolCall/call` 里 —— 流的时候看信号,事后看账本。流结束记 `request/response`(用量、收场原因)并 `observe('request.after')`。中途抛错(含中止):把还开着的块写成 `part/end { truncated: true }`,记 `request/error`,再把错抛回去。
 
 服务商那边,`provider/provider-openai-chat.ts` 的 `OpenAIChatProvider.streamTurn` 发 HTTP 请求、用 `eventsource-parser` 把响应体切成 SSE 帧、把 `reasoning_content` 和 `content` 分成两种块、把工具调用的参数跨多帧拼起来。DeepSeek 只是它的子类,改了基址、模型表和用量字段的映射。
 

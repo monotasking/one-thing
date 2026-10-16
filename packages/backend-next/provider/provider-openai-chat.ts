@@ -2,7 +2,7 @@ import type { Usage } from '@onething/contract/session-records'
 import type { ModelMessage } from '@onething/contract/stages'
 import { Provider, ProviderHttpError, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
-import { ToolCallAssembler, type OpenAIChatChunk } from './provider-openai-chunk.js'
+import { ToolCallAssembler, type OpenAIChatChunk, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
 
 export interface OpenAIChatProviderOptions {
   readonly baseUrl: string
@@ -86,6 +86,22 @@ export abstract class OpenAIChatProvider extends Provider {
       open.text += text
       sink.chunk(open.index, text)
     }
+    const toolInputs = new Map<number, { partIndex: number; text: string }>()
+    const appendToolInput = (deltas: readonly OpenAIToolCallDelta[]): void => {
+      for (const delta of deltas) {
+        let part = toolInputs.get(delta.index)
+        if (part === undefined) {
+          closeOpen()
+          part = { partIndex: nextPartIndex++, text: '' }
+          toolInputs.set(delta.index, part)
+          sink.partStart(part.partIndex, 'tool_input', { id: delta.id ?? '', name: delta.function?.name ?? '' })
+        }
+        const fragment = delta.function?.arguments ?? ''
+        if (fragment.length === 0) continue
+        part.text += fragment
+        sink.chunk(part.partIndex, fragment)
+      }
+    }
     const events = body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
     for await (const event of events) {
       if (event.data === '[DONE]') continue
@@ -95,11 +111,15 @@ export abstract class OpenAIChatProvider extends Provider {
         const delta = choice.delta
         if (delta?.reasoning_content) append('reasoning', delta.reasoning_content)
         if (delta?.content) append('text', delta.content)
-        if (delta?.tool_calls) tools.push(delta.tool_calls)
+        if (delta?.tool_calls) {
+          tools.push(delta.tool_calls)
+          appendToolInput(delta.tool_calls)
+        }
         if (choice.finish_reason === 'length') finish = 'length'
       }
     }
     closeOpen()
+    for (const part of toolInputs.values()) sink.partEnd(part.partIndex, part.text)
     const toolCalls = tools.finish()
     if (toolCalls.length > 0) finish = 'tool_calls'
     return { finish, usage, toolCalls }
