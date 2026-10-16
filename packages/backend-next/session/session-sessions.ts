@@ -17,8 +17,17 @@ export type SessionsListener = (info: SessionAppended) => void
 export class Sessions {
   private readonly open_ = new Map<string, Promise<Session>>()
   private readonly listeners = new Set<SessionsListener>()
+  private readonly deps: Omit<SessionDeps, 'index'>
+  private contributionRevision = 0
 
-  private constructor(private readonly storage: Storage, private readonly index: SessionIndex, private readonly deps: Omit<SessionDeps, 'index'>) {}
+  private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: Omit<SessionDeps, 'index'>) {
+    this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
+  }
+
+  invalidate(): void {
+    this.contributionRevision += 1
+    for (const pending of this.open_.values()) void pending.then((session) => { session.environment() })
+  }
 
   static async open(storage: Storage, deps: Omit<SessionDeps, 'index'>): Promise<Sessions> {
     const index = await SessionIndex.load(storage)

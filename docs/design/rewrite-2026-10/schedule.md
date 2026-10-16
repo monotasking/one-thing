@@ -92,6 +92,8 @@
 > 10-16 并入环境与提示词的底座(讨论见 `environment.md`,它是设计正本,这里只记执行顺序与状态)。顺序:① → ② → ③ → ④,每步一笔或几笔。
 >
 > **状态:① 已做(10-16)。** 出入:记录按请求计但差分与记录只在轮开头(第 0 次请求)产生,`requestIndex` 恒 0,形状留给将来的轮中更新;更新在折账里挂在那轮的助手消息(`contextUpdates`)上而不是用户消息,因为记录带的是 `runId`;五份金样重生成(助手消息多了 `contextUpdates: []`,用户消息没了 `turnContext`)。
+>
+> **状态:②a 已做(10-16)。** 出入:三个块都由内置扩展出(`workspace` 出 `workdir` 与 `date`,`project-instructions` 出 `project`),会话功能不出任何块,这样「核心零提示词文本」能当门守;为此扩展 api 多了 `files.readText / watch` 与 `clock`(扩展仍不许碰 `node:fs`),`environment.invalidate()` 提前从 ③ 挪到这里做了;`date` 过了本地午夜由扩展自己 `invalidate`;`project` 用目录监听,文件改了下一轮就变。②b 预算表接着做。
 
 - **① 上下文更新成独立消息 + 回放**:视图层 `ModelMessage` 多一种角色 `system`,正文 `<system-reminder>` 包着 key 行(不出现 environment 字样),紧跟在那轮用户消息之后;协议类映射角色(OpenAI 一族原样 `system`,Anthropic 紧挨的 `user`);记录 `context/turn-update { messageId }` 改成 `context/update { runId, requestIndex, set, removed }`(今天 `requestIndex` 恒 0),金样跟着改;重建历史时每条 `context/update` 在原位置重现、字节与当时相同(修今天的回放洞);测试:历史字节一致、没变化没有消息、只改一个 key 只发那一个、轮级块不进历史。
 - **② 内容源与预算**:`workdir` 块(会话功能自己填:路径、平台、shell)、`date` 块(按天)、`project` 块(根目录 `AGENTS.md`,没有就 `CLAUDE.md`,封顶 16KB,文件改了块就变)—— 后两者各一只内置小扩展;`request/recipe.budget` 分段估算(system 按段、system 消息按 key、工具按条并按来源、历史按角色,字符数与估算 token)+ `request/response` 真实值校准 + 查询 `session.budget`;测试:同一 agent 两个目录的会话 system 哈希相等、换目录后只多 `workdir` / `project` 两行、预算各段之和等于总估算。

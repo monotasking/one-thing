@@ -1,6 +1,7 @@
 export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError } from './extension-host.js'
 export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, StageContext, TransformFn, ObserveFn } from './extension-host.js'
-export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCollection, HttpMountPoint } from './extension-api.js'
+export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCollection, HttpMountPoint, EnvironmentInvalidation } from './extension-api.js'
+export type { FileAccess } from './extension-files.js'
 export { ExtensionApiError } from './extension-api.js'
 export { ExtensionConflictError, ExtensionPatchError } from './extension-merge.js'
 export { ExtensionOrderError } from './extension-order.js'

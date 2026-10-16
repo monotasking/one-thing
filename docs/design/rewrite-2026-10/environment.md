@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息 + 回放已落地,② 内容源与预算、③ 原语在做,④ 以后。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息 + 回放、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语在做,④ 以后。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -12,7 +12,7 @@
 | 重建历史时把过去各轮的更新按记录渲染回去 | 有(10-16 ①) |
 | 扩展登记工具(`api.tools.register`) | 没有 |
 | 环境里「本会话工具面」一格 | 没有 |
-| 扩展通知「我的贡献变了」(`invalidate`) | 没有 |
+| 扩展通知「我的贡献变了」(`api.environment.invalidate()`) | 有(10-16 ②a):`Sessions` 把贡献版本号并进环境输入,所有打开的会话重算并各发一次信号 |
 | skills 扩展、MCP 扩展 | 没有(排期 S3-3、S3-1) |
 
 **不再有的概念**:变量、项目变量、易变性分档、别名路径、旧的 context update 通道规则;也不做「每个工具一段 system 指南」—— 工具怎么用写在它自己的 `description` 里。
@@ -164,7 +164,8 @@ mcp: github — 断开(连接被拒),工具已下线
 | 预算表 | `request/recipe` 带分段估算,`request/response` 带真实值校准(§9) |
 | `api.tools.register(tool)` | 扩展登记工具,停用自动注销 |
 | 环境 `tools` 一格 + `toolkit.surface(ids)` | 本会话工具面由环境决定 |
-| `api.environment.invalidate()` | 扩展通知贡献变了,所有打开的会话重算并发信号 |
+| `api.environment.invalidate()` | 扩展通知贡献变了,所有打开的会话重算并发信号(已有) |
+| `api.files.readText / watch`、`api.clock` | 扩展读用户文件、监听文件变化、看时钟都经 api,不碰 `node:fs`(`extension:gate` 照旧禁);`project-instructions` 与将来的 skills 扩展都靠它(10-16 ②a 加,设计稿里原先没有) |
 
 ## 7. 保证(写成测试)
 

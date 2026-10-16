@@ -1,8 +1,10 @@
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
+import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Provider } from '@onething/backend-next/provider'
 import type { Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
+import type { FileAccess } from './extension-files.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
 
 export interface ExtensionStagesApi {
@@ -18,9 +20,14 @@ export interface HttpMountPoint {
   mount(routes: Hono, contracts?: readonly Contract[]): void
 }
 
+export interface EnvironmentInvalidation {
+  invalidate(): void
+}
+
 export interface ExtensionCollections {
   readonly providers: ProviderCollection
   readonly http: HttpMountPoint
+  readonly environment: EnvironmentInvalidation
 }
 
 export interface ExtensionApi {
@@ -29,6 +36,9 @@ export interface ExtensionApi {
   readonly stages: ExtensionStagesApi
   readonly providers: ProviderCollection
   readonly http: HttpMountPoint
+  readonly environment: EnvironmentInvalidation
+  readonly clock: Clock
+  readonly files: FileAccess
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -36,6 +46,8 @@ export interface ExtensionApi {
 export interface ExtensionApiWiring {
   readonly id: string
   readonly log: Logger
+  readonly clock: Clock
+  readonly files: FileAccess
   readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
   readonly exportsOf: (id: string) => ExtensionExports
@@ -71,6 +83,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     http: {
       mount: (routes, contracts) => wiring.collections().http.mount(routes, contracts),
     },
+    environment: {
+      invalidate: () => wiring.collections().environment.invalidate(),
+    },
+    clock: wiring.clock,
+    files: wiring.files,
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,
     },

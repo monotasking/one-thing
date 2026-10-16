@@ -3,6 +3,7 @@ import { STAGES, type Patch, type Stage, type StageData, type TransformStage } f
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import { createExtensionApi, type ExtensionApi, type ExtensionCollections } from './extension-api.js'
+import { nodeFileAccess, type FileAccess } from './extension-files.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
 import { orderByDependencies, orderForStage } from './extension-order.js'
 
@@ -58,6 +59,7 @@ export interface ExtensionHostOptions {
   readonly clock: Clock
   readonly log: Logger
   readonly activateBudgetMs?: number
+  readonly files?: FileAccess
 }
 
 export class ExtensionHost {
@@ -67,12 +69,14 @@ export class ExtensionHost {
   private readonly clock: Clock
   private readonly log: Logger
   private readonly activateBudgetMs: number
+  private readonly files: FileAccess
   private collections: ExtensionCollections | null = null
 
   constructor(options: ExtensionHostOptions) {
     this.clock = options.clock
     this.log = options.log.child('extension')
     this.activateBudgetMs = options.activateBudgetMs ?? 10_000
+    this.files = options.files ?? nodeFileAccess
   }
 
   bindCollections(collections: ExtensionCollections): void {
@@ -116,6 +120,8 @@ export class ExtensionHost {
     const api = createExtensionApi({
       id,
       log: this.log.child(id),
+      clock: this.clock,
+      files: this.files,
       registerTransform: (stage, fn) => this.register(extension.transforms, stage, fn as TransformFn<Stage>),
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
       exportsOf: (other) => this.exportsOf(other),

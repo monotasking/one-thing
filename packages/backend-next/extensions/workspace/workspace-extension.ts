@@ -1,0 +1,43 @@
+import os from 'node:os'
+import path from 'node:path'
+import { defineExtension } from '@onething/backend-next/extension'
+
+const PLATFORM_NAMES: Readonly<Record<string, string>> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }
+
+export function formatLocalDate(ms: number): string {
+  const date = new Date(ms)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+export function msUntilNextLocalMidnight(ms: number): number {
+  const date = new Date(ms)
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime() - ms
+}
+
+export const workspaceExtension = defineExtension({
+  manifest: {
+    id: 'workspace',
+    name: '工作区',
+    version: '0.0.0',
+    description: '环境块 workdir(路径、平台、shell)与 date(按天,过了本地午夜让环境重算):模型每轮知道自己在哪、今天几号。',
+  },
+  activate(api) {
+    const platform = PLATFORM_NAMES[os.platform()] ?? os.platform()
+    const shell = path.basename(process.env.SHELL ?? 'sh')
+    api.stages.transform('environment', (env) => ({
+      promptTurn: [
+        ...(env.workdir === null ? [] : [{ key: 'workdir', text: `${env.workdir}(${platform},${shell})` }]),
+        { key: 'date', text: formatLocalDate(api.clock.now()) },
+      ],
+    }))
+    const midnight = { cancel: () => {} }
+    const schedule = (): void => {
+      midnight.cancel = api.clock.setTimeout(() => {
+        api.environment.invalidate()
+        schedule()
+      }, msUntilNextLocalMidnight(api.clock.now()) + 1)
+    }
+    schedule()
+    api.onDispose(() => midnight.cancel())
+  },
+})
