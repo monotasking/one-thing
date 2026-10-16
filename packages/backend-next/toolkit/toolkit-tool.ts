@@ -29,8 +29,8 @@ export abstract class Tool<Args = unknown> {
   abstract parse(args: unknown): Args
   abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>
 
-  touches(_args: Args, _workdir: string): readonly string[] {
-    return [TOUCHES_EVERYTHING]
+  touches(_args: Args, _workdir: string): Promise<readonly string[]> {
+    return Promise.resolve([TOUCHES_EVERYTHING])
   }
 
   spec(): ToolSpec {

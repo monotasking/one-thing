@@ -177,7 +177,7 @@ export const localExecutor: RunExecutor = {
 }
 ```
 
-这就是整个 agent 循环,十几行,**一行阶段调用都没有**(门守着)。每一圈:从折出来的会话重算模型看到的历史,拼成请求,调一次模型,跑它要的工具(按脚印调度:每个调用是「只读不只读 + 碰了哪些文件」,至少一个会改东西且碰到同一个文件才算冲突,冲突的按模型给的顺序排队,其余并发;`bash` 的脚印是「一切」,所以它前后都是闸),然后决定要不要再来一圈:模型说还要调工具,或者中途有人插话,就再来;否则结束。它不自己存历史,所以工具结果、插话、压缩都在下一圈自然出现。
+这就是整个 agent 循环,十几行,**一行阶段调用都没有**(门守着)。每一圈:从折出来的会话重算模型看到的历史,拼成请求,调一次模型,把它要的一批工具调用整批交给 `toolkit.runBatch`(准备 → 调度 → 执行三段,说明在 `toolkit.md`:准备段按模型顺序落账、解析参数、算脚印、整批过 `toolCall.before`;调度是纯函数,至少一个会改东西且碰到同一个文件才算冲突;执行段冲突的排队、其余并发,`bash` 的脚印是「一切」所以前后都是闸),然后决定要不要再来一圈:模型说还要调工具,或者中途有人插话,就再来;否则结束。它不自己存历史,所以工具结果、插话、压缩都在下一圈自然出现。
 
 ### 3.4 模型看到的历史(`session/session-model-view.ts`)
 
@@ -215,7 +215,7 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 }
 ```
 
-管线是固定的:落账 → 让扩展审(只能否决)→ 查工具 → `parse` 校验参数 → 按**效果**授权 → `run` 执行 → 让扩展改结果 → 送给模型的那份封顶 32KB → 落账。超过 32KB 时完整输出写进 `sessions/<id>/scratch/<callId>`,记录里只留前 32KB 加一句怎么查(查询 `session toolOutput`);`scratch/` 在会话打开时清一次、关掉时再清一次,所以它只在对话进行中存在(U22 ②)。工具是类:`Tool` 基类定四样自述(id、说明、参数 schema、效果)与两只方法(`parse`、`run`);`FileTool` 收着「只在工作目录里解析路径」,`ReadTool` 按行分页(`offset` / `limit`,缺省 400 行,32KB 封顶)、每行带行号、超长行截断、二进制与目录各有说法,所以它永远不需要 blob;`ProcessTool` 收着「起子进程、按注入的时钟超时、中止就杀」;`ReadTool` / `WriteTool` / `BashTool` 各二十行。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
+管线分三段(`toolkit.md`):准备段按模型顺序对每条调用落账 → 查工具 → `parse` 校验参数 → 算脚印,再对整批一起让扩展审(只能否决,审完才动);调度段算出谁等谁;执行段每条按**效果**授权 → `run` 执行 → 让扩展改结果 → 送给模型的那份封顶 32KB → 落账。超过 32KB 时完整输出写进 `sessions/<id>/scratch/<callId>`,记录里只留前 32KB 加一句怎么查(查询 `session toolOutput`);`scratch/` 在会话打开时清一次、关掉时再清一次,所以它只在对话进行中存在(U22 ②)。工具是类:`Tool` 基类定四样自述(id、说明、参数 schema、效果)与两只方法(`parse`、`run`);`FileTool` 收着「只在工作目录里解析路径」,`ReadTool` 按行分页(`offset` / `limit`,缺省 400 行,32KB 封顶)、每行带行号、超长行截断、二进制与目录各有说法,所以它永远不需要 blob;`ProcessTool` 收着「起子进程、按注入的时钟超时、中止就杀」;`ReadTool` / `WriteTool` / `BashTool` 各二十行。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
 
 ### 3.7 收场
 

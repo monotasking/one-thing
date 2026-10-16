@@ -1,6 +1,6 @@
 # 工具调用的架构:职责拆分与执行效率(10-16)
 
-状态:设计稿,等用户拍。拍了就按 §7 与 §7b 两笔落地。今天的代码是 U22 ① 第二版(`e5ecff11c`):脚印调度已经在,但「准备」与「执行」还混在 `Toolkit.run()` 一只方法里,参数解析两次,`toolCall/call` 的落账顺序跟着并发走。
+状态:10-16 用户拍定;§7 第一笔已落地(准备 / 调度 / 执行三段、`toolkit-schedule.ts`、`realpath` 规范路径),§7b 第二笔(参数流式块)待做。
 
 ## 1. 目标
 
@@ -38,7 +38,7 @@
 2. 查工具在不在;不在 → 这条当场记 `toolCall/result`(不 ok),出局。
 3. `parse`:规范并校验参数;不合 → 当场记结果(不 ok),出局。
 4. 没有工作目录 → 当场记结果(不 ok),出局。
-5. 算脚印:`{ readOnly: 效果全在免问表里, touches: await tool.touches(args, workdir) }`。`FileTool` 的 `touches` 答**规范化的绝对路径**:文件存在用 `realpath`,不存在用最深存在的祖先的 `realpath` 拼剩余段,所以符号链接与 macOS 不分大小写的路径都归到同一把 key;`bash` 与没声明的工具答 `*`(一切)。
+5. 算脚印:`{ readOnly: 效果全在免问表里, touches: await tool.touches(args, workdir) }`。`FileTool` 的 `touches` 答**规范化的绝对路径**:文件存在用 `realpath`,不存在用最深存在的祖先的 `realpath` 拼剩余段,所以符号链接归到同一把 key,macOS 上已存在文件的大小写差异也归到一起(两个都还不存在的新文件只按字面比);`bash` 与没声明的工具答 `*`(一切)。
 6. 把这一批**都走完上面五步之后**,对还活着的调用一起发 `toolCall.before`(`Promise.all`),谁被否决谁当场记结果(不 ok,`decision: deny`),出局。`before` 的预算 30 秒,一起发是为了四条命令各审两秒时不要等八秒;阶段边界不变:这一步结束前没有任何调用开始跑。
 
 准备段的产物:`PreparedCall[]`,每条是 `{ call, tool, args, footprint }`,出局的不在里面(它们的结果已经记完)。
@@ -71,7 +71,7 @@
 | `before` 否决、出错或超时 | `toolCall/result` | 否 | `deny` | 不影响 |
 | 权限拒绝或等待超时 | `permission/answered` + `toolCall/result` | 否 | `deny` | 不影响 |
 | `tool.run` 抛错 / 命令非零退出 | `toolCall/result`(`工具执行失败:…` 或带 `[exit N]`) | 否 / 由工具定 | `allow` | 不影响 |
-| 中止 | 没开始的不跑;在跑的子进程 SIGKILL,结果照记 | 否 | | 这一批结束,轮以 `aborted` 收场 |
+| 中止 | 没开始的记一条「这一轮已中止,没有执行」(call 已在准备段落账,不能留着永远 pending);在跑的子进程 SIGKILL,结果照记 | 否 | 无 | 这一批结束,轮以 `aborted` 收场 |
 | 写账本失败 | 抛 | | | 等它的调用不跑,整轮 `failed` |
 
 ## 6. 效率账
