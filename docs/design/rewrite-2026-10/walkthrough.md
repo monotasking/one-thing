@@ -215,7 +215,7 @@ async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorde
 }
 ```
 
-管线是固定的:落账 → 让扩展审(只能否决)→ 查工具 → `parse` 校验参数 → 按**效果**授权 → `run` 执行 → 让扩展改结果 → 落账。工具是类:`Tool` 基类定四样自述(id、说明、参数 schema、效果)与两只方法(`parse`、`run`);`FileTool` 收着「只在工作目录里解析路径」,`ReadTool` 按行分页(`offset` / `limit`,缺省 400 行,32KB 封顶)、每行带行号、超长行截断、二进制与目录各有说法,所以它永远不需要 blob;`ProcessTool` 收着「起子进程、按注入的时钟超时、中止就杀」;`ReadTool` / `WriteTool` / `BashTool` 各二十行。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
+管线是固定的:落账 → 让扩展审(只能否决)→ 查工具 → `parse` 校验参数 → 按**效果**授权 → `run` 执行 → 让扩展改结果 → 送给模型的那份封顶 32KB → 落账。超过 32KB 时完整输出写进 `sessions/<id>/scratch/<callId>`,记录里只留前 32KB 加一句怎么查(查询 `session toolOutput`);`scratch/` 在会话打开时清一次、关掉时再清一次,所以它只在对话进行中存在(U22 ②)。工具是类:`Tool` 基类定四样自述(id、说明、参数 schema、效果)与两只方法(`parse`、`run`);`FileTool` 收着「只在工作目录里解析路径」,`ReadTool` 按行分页(`offset` / `limit`,缺省 400 行,32KB 封顶)、每行带行号、超长行截断、二进制与目录各有说法,所以它永远不需要 blob;`ProcessTool` 收着「起子进程、按注入的时钟超时、中止就杀」;`ReadTool` / `WriteTool` / `BashTool` 各二十行。每个工具自报 `effects`:`read` 是 `fs_read`,`write` 是 `fs_write`,`bash` 是 `shell_exec`。继承最多两层,与服务商那一套同形。权限桌(`permission/permission-desk.ts`)对 `fs_read` 直接放行,其余记一条 `permission/asked` 然后等:用户答了就 `permission/answered`,等待有上限且没人答就按拒绝处理。所有「不该跑」的情形(否决、没这个工具、参数不对、没工作目录、被拒)都走「结果不 ok」而不是抛错,模型会在下一圈看到那句话。
 
 ### 3.7 收场
 

@@ -6,6 +6,8 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
 import { ToolArgsError, type Tool } from './toolkit-tool.js'
 
+export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
+
 export interface ToolCallInput {
   readonly id: string
   readonly toolId: string
@@ -25,6 +27,7 @@ export interface ToolRunContext {
 export interface ToolkitRecorder extends PermissionRecorder {
   toolCall(call: ToolCallInput): Promise<void>
   toolResult(callId: string, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<void>
+  toolOutput(callId: string, text: string): Promise<void>
 }
 
 export interface ToolRunOutcome {
@@ -102,8 +105,18 @@ export class Toolkit {
   }
 
   private async finish(recorder: ToolkitRecorder, call: ToolCallInput, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<ToolRunOutcome> {
-    await recorder.toolResult(call.id, result, ok, decision)
-    return { result, ok, decision }
+    const capped = await this.cap(recorder, call.id, result)
+    await recorder.toolResult(call.id, capped, ok, decision)
+    return { result: capped, ok, decision }
+  }
+
+  private async cap(recorder: ToolkitRecorder, callId: string, result: ToolResultData): Promise<ToolResultData> {
+    if (!('text' in result) || typeof result.text !== 'string') return result
+    const bytes = Buffer.byteLength(result.text, 'utf8')
+    if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return result
+    await recorder.toolOutput(callId, result.text)
+    const head = Buffer.from(result.text, 'utf8').subarray(0, TOOL_RESULT_INLINE_LIMIT_BYTES).toString('utf8').replace(/\uFFFD+$/, '')
+    return { text: `${head}\n[输出共 ${bytes} 字节,这里只有前 ${TOOL_RESULT_INLINE_LIMIT_BYTES} 字节;完整输出在对话进行中可查:session toolOutput callId=${callId}]`, fullBytes: bytes }
   }
 }
 

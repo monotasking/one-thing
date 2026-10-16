@@ -1,5 +1,5 @@
 import type { Inline, Ref } from './shapes.js'
-import type { PermissionDecision, SessionKind, Usage } from './session-records.js'
+import type { PermissionDecision, SessionKind, ToolResult, Usage } from './session-records.js'
 
 export type Stage =
   | 'environment'
@@ -157,7 +157,7 @@ export interface ToolCallBefore {
   veto: { readonly by: string; readonly reason: string } | null
 }
 
-export type ToolResultData = { readonly text: Inline } | { readonly ref: Ref }
+export type ToolResultData = ToolResult
 
 export interface ToolCallAfter {
   readonly runId: string

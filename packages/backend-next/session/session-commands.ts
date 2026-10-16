@@ -159,6 +159,10 @@ export class Session {
     return this.ledger.append(record)
   }
 
+  toolOutput(callId: string): Promise<string | null> {
+    return this.ledger.readScratch(callId)
+  }
+
   async close(): Promise<void> {
     await this.idle()
     await this.ledger.close()

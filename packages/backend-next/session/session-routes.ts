@@ -45,6 +45,11 @@ export function sessionRoutes(sessions: Sessions): Hono {
     const inFlight = (await open(c.req.valid('json').sessionId)).inFlight()
     return c.json(inFlight === null ? null : { runId: inFlight.runId, parts: inFlight.parts.map((p) => ({ ...p })) })
   })
+  app.post('/api/session/toolOutput', zValidator('json', queries.toolOutput.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const text = await (await open(input.sessionId)).toolOutput(input.callId)
+    return c.json(text === null ? { cleared: true as const } : { text })
+  })
   return app
 }
 

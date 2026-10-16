@@ -2,7 +2,7 @@ import { bashTool } from './tools/toolkit-tool-bash.js'
 import { readTool } from './tools/toolkit-tool-read.js'
 import { writeTool } from './tools/toolkit-tool-write.js'
 
-export { Toolkit } from './toolkit-runner.js'
+export { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES } from './toolkit-runner.js'
 export type { ToolCallInput, ToolRunContext, ToolkitRecorder, ToolRunOutcome, ToolkitOptions } from './toolkit-runner.js'
 export { Tool, ToolArgsError } from './toolkit-tool.js'
 export type { ToolContext } from './toolkit-tool.js'

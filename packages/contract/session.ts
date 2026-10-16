@@ -5,6 +5,8 @@ import type { SealedSessionRecord } from './session-records.js'
 import type { SessionEnvironment } from './stages.js'
 import type { Page } from './shapes.js'
 
+export type ToolOutput = { readonly text: string } | { readonly cleared: true }
+
 export const sessionCardSchema = z.object({
   id: z.string(),
   title: z.string().nullable(),
@@ -103,6 +105,11 @@ export const sessionContract = defineContract('session', '会话:建、发消息
       description: '在飞那一轮已收到但还没结束的块(断线重连补半截回复)',
       input: sessionIdInput,
       output: inFlightSchema,
+    },
+    toolOutput: {
+      description: '一次工具调用的完整输出;送给模型的那份封顶 32KB,完整的只在对话进行中保留,会话关掉就清',
+      input: z.object({ sessionId: z.string().min(1), callId: z.string().min(1) }),
+      output: z.custom<ToolOutput>(),
     },
   },
   signals: {

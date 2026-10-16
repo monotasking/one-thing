@@ -78,6 +78,29 @@ describe('一轮对话', () => {
     expect(String(r3.result.text)).toBe('1\tC\n[第 1–1 行,到文件末尾]')
   })
 
+  it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {
+    world.fake.script([
+      { toolCalls: [{ id: 'b1', name: 'bash', args: { command: "head -c 50000 /dev/zero | tr '\\0' x" } }] },
+      { parts: [{ kind: 'text', text: '看完了' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '吐五万个字' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
+    expect((await session.idle())?.outcome).toBe('completed')
+    const part = (session.fold().messages[1] as FoldedAssistantMessage).parts.find((p) => p.kind === 'tool') as { result: { text: string; fullBytes?: number } }
+    expect(part.result.fullBytes).toBeGreaterThan(50000)
+    expect(Buffer.byteLength(String(part.result.text), 'utf8')).toBeLessThan(33 * 1024)
+    expect(String(part.result.text)).toContain('完整输出在对话进行中可查:session toolOutput callId=b1')
+    const sentToModel = (world.fake.requests[1].messages[2].content[0] as { content: string }).content
+    expect(Buffer.byteLength(sentToModel, 'utf8')).toBeLessThan(33 * 1024)
+    const full = await session.toolOutput('b1')
+    expect(full?.length).toBeGreaterThan(50000)
+    expect(full).toContain('[exit 0]')
+    await session.close()
+    expect(await session.toolOutput('b1')).toBeNull()
+  })
+
   it('要授权的工具:权限卡落账、用户放行后文件写出;拒绝则结果不 ok', async () => {
     world.fake.script([
       { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'out.txt', content: 'hello' } }] },

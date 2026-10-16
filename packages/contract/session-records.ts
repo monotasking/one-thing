@@ -13,7 +13,7 @@ export interface Usage {
 
 export type PartKind = 'text' | 'reasoning' | 'image'
 
-export type ToolResult = { readonly text: Inline } | { readonly ref: Ref }
+export type ToolResult = { readonly text: Inline; readonly fullBytes?: number } | { readonly ref: Ref }
 
 export type PermissionDecision = 'allow' | 'deny'
 
