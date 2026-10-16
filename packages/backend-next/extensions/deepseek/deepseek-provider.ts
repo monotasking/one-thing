@@ -1,5 +1,5 @@
 import type { Usage } from '@onething/contract/session-records'
-import { OpenAIChatProvider, type ModelInfo, type ProviderCapabilities } from '@onething/backend-next/extension'
+import { OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type Tokenizer } from '@onething/backend-next/extension'
 
 export class DeepSeekProvider extends OpenAIChatProvider {
   readonly id = 'deepseek'
@@ -16,6 +16,10 @@ export class DeepSeekProvider extends OpenAIChatProvider {
     ]
   }
 
+  override tokenizer(): Tokenizer {
+    return DEEPSEEK_CHAR_RATIO
+  }
+
   protected override parseUsage(raw: Record<string, unknown> | null | undefined): Usage {
     const base = super.parseUsage(raw)
     const cacheHit = raw?.prompt_cache_hit_tokens
@@ -26,4 +30,19 @@ export class DeepSeekProvider extends OpenAIChatProvider {
       ...(typeof reasoning === 'number' ? { reasoningTokens: reasoning } : {}),
     }
   }
+}
+
+const HAN = /\p{Script=Han}/u
+
+const DEEPSEEK_CHAR_RATIO: Tokenizer = {
+  method: 'deepseek-char-ratio',
+  count(text: string): number {
+    let han = 0
+    let total = 0
+    for (const ch of text) {
+      total += 1
+      if (HAN.test(ch)) han += 1
+    }
+    return Math.ceil(han * 0.6 + (total - han) * 0.3)
+  },
 }

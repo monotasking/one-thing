@@ -1,8 +1,8 @@
-import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage, PartKind, RequestAfter, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
+import type { BudgetSegment, RequestBudget, Usage } from '@onething/contract/session-records'
+import type { ModelContentPart, ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { ProviderStreamResult, ProviderToolCall, ToolInputPart } from '@onething/backend-next/provider'
+import type { ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart } from '@onething/backend-next/provider'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { ProviderRegistry } from './provider-call-registry.js'
 
@@ -16,10 +16,14 @@ export interface ModelStreamInput {
   readonly tools: readonly ToolSpec[]
   readonly params: RequestParams
   readonly signal: AbortSignal
+  readonly attribution?: RequestAttribution
 }
 
+const FALLBACK_CHARS_PER_TOKEN = 4
+const FALLBACK_METHOD = 'chars/4'
+
 export interface ModelStreamRecorder {
-  recipe(request: RequestBefore): Promise<void>
+  recipe(request: RequestBefore, budget: RequestBudget): Promise<void>
   partEnd(part: { requestIndex: number; partIndex: number; kind: Exclude<PartKind, 'tool_input'>; raw: string; content: string; annotations: Readonly<Record<string, unknown>>; startedAt: number; endedAt: number; truncated: boolean }): Promise<void>
   response(index: number, usage: Usage, finish: RequestAfter['finish']): Promise<void>
   error(index: number, error: { name: string; message: string; status?: number }): Promise<void>
@@ -72,6 +76,7 @@ export interface InFlightPart {
 
 export class ModelCalls {
   private readonly inFlightByRun = new Map<string, Map<number, InFlightPart>>()
+  private readonly calibrations = new Map<string, number>()
 
   constructor(private readonly options: ModelCallsOptions) {}
 
@@ -86,8 +91,10 @@ export class ModelCalls {
       system: input.system, messages: input.messages, tools: input.tools, params: input.params,
     }
     const request = await stages.transform('request.before', before, ctx)
-    await recorder.recipe(request)
+    const modelKey = `${request.providerId}/${request.modelId}`
     const provider = providers.get(request.providerId)
+    const counted = buildBudget(request, input.attribution, provider.tokenizer(request.modelId), this.calibrations.get(modelKey) ?? 1)
+    await recorder.recipe(request, counted.budget)
     const openParts = new Map<number, { kind: PartKind; startedAt: number; text: string; seq: number; tool?: ToolInputPart }>()
     const inFlight = new Map<number, InFlightPart>()
     this.inFlightByRun.set(input.runId, inFlight)
@@ -133,6 +140,7 @@ export class ModelCalls {
     for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false))
     await Promise.all(pendingEnds)
     this.inFlightByRun.delete(input.runId)
+    if (result.usage.inputTokens > 0 && counted.rawTokens > 0) this.calibrations.set(modelKey, Math.min(5, Math.max(0.2, result.usage.inputTokens / counted.rawTokens)))
     await recorder.response(input.index, result.usage, result.finish)
     stages.observe('request.after', { ...request, purpose: 'turn', usage: result.usage, finish: result.finish, error: null }, ctx)
     return { finish: result.finish, usage: result.usage, toolCalls: result.toolCalls }
@@ -154,4 +162,40 @@ export class ModelCalls {
 
 function hasStatus(err: unknown): err is Error & { status: number } {
   return typeof (err as { status?: unknown }).status === 'number'
+}
+
+function buildBudget(request: RequestBefore, attribution: RequestAttribution | undefined, tokenizer: Tokenizer | null, calibration: number): { budget: RequestBudget; rawTokens: number } {
+  const count = tokenizer === null ? (text: string): number => Math.ceil(text.length / FALLBACK_CHARS_PER_TOKEN) : (text: string): number => tokenizer.count(text)
+  let rawTokens = 0
+  const segment = (group: BudgetSegment['group'], name: string, text: string, origin?: string): BudgetSegment => {
+    const raw = count(text)
+    rawTokens += raw
+    return { group, name, chars: text.length, tokens: Math.ceil(raw * calibration), ...(origin === undefined ? {} : { origin }) }
+  }
+  const systemParts = attribution !== undefined && attribution.system.map((s) => s.text).join('\n\n') === request.system
+    ? attribution.system
+    : [{ name: 'system', text: request.system }]
+  const segments: BudgetSegment[] = systemParts.map((part) => segment('system', part.name, part.text))
+  for (const tool of request.tools) segments.push(segment('tools', tool.name, JSON.stringify({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema }), tool.origin))
+  const history = new Map<string, string[]>()
+  for (const message of request.messages) {
+    const text = contentText(message.content)
+    if (message.role === 'system') segments.push(segment('environment', message.id, text))
+    else history.set(message.role, [...(history.get(message.role) ?? []), text])
+  }
+  for (const [role, texts] of history) segments.push(segment('history', role, texts.join('\n')))
+  return {
+    rawTokens,
+    budget: {
+      method: tokenizer?.method ?? FALLBACK_METHOD,
+      segments,
+      totalChars: segments.reduce((n, s) => n + s.chars, 0),
+      totalTokens: segments.reduce((n, s) => n + s.tokens, 0),
+      calibration,
+    },
+  }
+}
+
+function contentText(content: readonly ModelContentPart[]): string {
+  return content.map((part) => (part.kind === 'text' ? part.text : JSON.stringify(part))).join('\n')
 }

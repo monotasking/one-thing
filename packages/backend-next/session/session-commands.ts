@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { SessionBudget } from '@onething/contract/session'
 import type { Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type PermissionDecision, type SealedSessionRecord } from '@onething/contract/session-records'
@@ -161,6 +162,17 @@ export class Session {
 
   toolOutput(callId: string): Promise<string | null> {
     return this.ledger.readScratch(callId)
+  }
+
+  async budget(): Promise<SessionBudget | null> {
+    const records = await this.records()
+    for (let i = records.length - 1; i >= 0; i--) {
+      const recipe = records[i]
+      if (recipe.type !== 'request/recipe' || recipe.data.budget === undefined) continue
+      const response = records.slice(i + 1).find((r) => r.type === 'request/response' && r.data.runId === recipe.data.runId && r.data.requestIndex === recipe.data.requestIndex)
+      return { runId: recipe.data.runId, requestIndex: recipe.data.requestIndex, budget: recipe.data.budget, usage: response !== undefined && response.type === 'request/response' ? response.data.usage : null }
+    }
+    return null
   }
 
   async close(): Promise<void> {

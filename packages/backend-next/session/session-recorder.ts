@@ -1,5 +1,6 @@
 import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionRecord, Usage } from '@onething/contract/session-records'
 import type { RequestAfter, RequestBefore, Stage } from '@onething/contract/stages'
+import type { RequestBudget } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { PermissionAnsweredBy, PermissionRequest } from '@onething/backend-next/permission'
 import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
@@ -36,12 +37,13 @@ export class SessionRecorder {
 
   models(environmentHash: string): ModelStreamRecorder {
     return {
-      recipe: async (request: RequestBefore) => {
+      recipe: async (request: RequestBefore, budget: RequestBudget) => {
         await this.append({ type: 'request/recipe', data: {
           runId: this.runId, requestIndex: request.index, providerId: request.providerId, modelId: request.modelId,
           systemHash: hashText(request.system),
           messages: request.messages.map((m, i) => ({ seq: i, contentHash: hashText(JSON.stringify(m.content)) })),
           environmentHash,
+          budget,
         } })
       },
       partEnd: async (part) => {

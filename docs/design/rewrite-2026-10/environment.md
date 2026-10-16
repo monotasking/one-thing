@@ -193,12 +193,23 @@ mcp: github — 断开(连接被拒),工具已下线
 
 每段记字符数与估算 token;估算器用上一次「真实 / 估算」的比校准,所以分段数字可信、总数是真的。记录位置:`request/recipe.budget`(估算与分段)、`request/response.usage`(真实)。目的有两个:看得见谁在吃上下文(MCP 名字清单?项目文件?历史?),以及给工具面裁面、历史压缩一个按数字触发的依据。
 
+**token 怎么数是服务商的能力**(10-16 用户拍定:「至少要有这个口子,并且这个能力应该是 provider 提供的」)。`Provider.tokenizer(modelId)` 交一只 `Tokenizer { method, count(text) }` 或 `null`;预算表每段的 `tokens` 用它数,表上记 `method` 是哪种计法,这样界面能说清这个数字是数出来的还是估的。没交的回落 `chars/4`。校准(上一次真实输入 / 这次的原始计数,夹在 0.2–5 之间)两种计法都套:真分词器也数不到消息框架与工具定义序列化那几十个 token。各家能往口子里塞什么(10-16 查过):
+
+| 服务商 | 官方给的办法 | 今天 |
+| --- | --- | --- |
+| DeepSeek | 文档公布比例:1 个汉字 ≈ 0.6 token、1 个英文字符 ≈ 0.3 token;另给离线分词器包 `deepseek_tokenizer.zip`(HF `tokenizer.json`,Python 示例用 transformers 加载),并说真实数以返回的 `usage` 为准 | `deepseek-char-ratio` 按比例数;要精确可装纯 JS 的 `@huggingface/tokenizers` 加载那份 `tokenizer.json` |
+| OpenAI 系(Codex 也是) | 没有计数接口;本地 `tiktoken`,GPT-4o / 4.1 / 5 / o 系用 `o200k_base`;cookbook 的聊天计数公式(每条消息 +3)自称是估算,工具定义的计法没公开 | 还没接;接法是 `gpt-tokenizer`(纯 JS、零依赖、带 `encodeChat`,4.0.3) |
+| Anthropic | `POST /v1/messages/count_tokens`(SDK `client.messages.countTokens`),收 system / messages / tools,整请求一个数,免费、按 RPM 限;文档自称是估算、可能差一点;Claude 3 以后没有官方本地分词器 | 还没接;它是整请求计数,不是分段 —— 放进口子时按段数只能用它多次请求,或者只拿它做校准 |
+| Gemini | `models/{model}:countTokens`,免费、3000 RPM,同样是整请求一个数 | 同上 |
+
+所以口子的形状是「数一段文本」而不是「数整个请求」:分段表要的就是每段一个数;整请求的精确值我们每次请求后都从 `usage` 拿到了,校准就是它。
+
 ## 8. 落地分笔
 
 | 笔 | 内容 | 排期 |
 | --- | --- | --- |
 | 1 | 上下文更新改成独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);记录改 `context/update { runId, requestIndex }`;修回放洞;保证 2、3、4 的测试 | 现在 |
-| 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9 | 现在 |
+| 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9;计数走 `Provider.tokenizer` | 已做(10-16) |
 | 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`、`tools.load` 与 `tools/loaded`;保证 5、6 | S0-5 |
 | 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录,§3b);保证 1 | S0-5 |
 | 5 | `mcp` 扩展(三档、名字清单、询问人、采样、契约) | S3-1 |

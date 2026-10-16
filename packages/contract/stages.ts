@@ -96,6 +96,11 @@ export interface ToolSpec {
   readonly name: string
   readonly description: string
   readonly inputSchema: unknown
+  readonly origin: string
+}
+
+export interface RequestAttribution {
+  readonly system: readonly { readonly name: string; readonly text: string }[]
 }
 
 export interface RequestParams {

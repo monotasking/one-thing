@@ -5,6 +5,7 @@ import { defineExtension } from '@onething/backend-next/extension'
 import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/provider-call'
 import { writeTool } from '@onething/backend-next/toolkit'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
+import type { RequestBudget } from '@onething/contract/session-records'
 import { RunRejectedError } from '../session-commands.js'
 import { buildWorld, type World } from './session-world.js'
 
@@ -48,6 +49,32 @@ describe('一轮对话', () => {
     expect(second.messages[2].content[0]).toMatchObject({ kind: 'tool_result', toolUseId: 't1' })
     expect(String((second.messages[2].content[0] as { content: string }).content)).toContain('const a = 1')
     expect(world.permissions.pending()).toEqual([])
+    const budgets = (await session.records()).filter((r) => r.type === 'request/recipe').map((r) => (r.data as { budget: RequestBudget }).budget)
+    expect(budgets).toHaveLength(2)
+    const tools = budgets[0].segments.filter((s) => s.group === 'tools')
+    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:read', 'core:write'])
+    expect(budgets[0].segments.filter((s) => s.group === 'history').map((s) => s.name)).toEqual(['user'])
+    expect(budgets[0].totalChars).toBe(budgets[0].segments.reduce((n, s) => n + s.chars, 0))
+    expect(budgets[0].totalTokens).toBe(budgets[0].segments.reduce((n, s) => n + s.tokens, 0))
+    expect(budgets[0].method).toBe('chars/4')
+    expect(budgets[0].calibration).toBe(1)
+    expect(budgets[1].calibration).not.toBe(1)
+    expect(budgets[1].segments.filter((s) => s.group === 'history').map((s) => s.name).sort()).toEqual(['assistant', 'tool', 'user'])
+    const latest = await session.budget()
+    expect(latest).toMatchObject({ requestIndex: 1, budget: budgets[1] })
+    expect(latest?.usage?.inputTokens).toBeGreaterThan(0)
+  })
+
+  it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir, modelId: 'fake-counted' })
+    await session.send({ text: 'one two three' })
+    await session.idle()
+    const latest = await session.budget()
+    expect(latest?.budget.method).toBe('fake-words')
+    const user = latest?.budget.segments.find((s) => s.group === 'history' && s.name === 'user')
+    expect(user?.tokens).toBe(3)
+    expect(user?.chars).toBe('one two three'.length)
+    for (const s of latest?.budget.segments ?? []) expect(s.tokens).toBeLessThan(s.chars / 2)
   })
 
   it('同一轮的工具调用按脚印调度:四条 call 先按模型顺序落账;不同文件的写并发,同一文件的写排队,读等写它要读的那个文件', async () => {
@@ -212,6 +239,8 @@ describe('一轮对话', () => {
     expect(third.map((m) => m.role)).toEqual(['user', 'system', 'assistant', 'user', 'assistant', 'user', 'system'])
     expect(text(third[1])).toBe(text(second[1]))
     expect(text(third[6])).toBe(`<system-reminder>\nworkdir: ${moved}\n</system-reminder>`)
+    const lastBudget = (await session.budget())!.budget
+    expect(lastBudget.segments.filter((s) => s.group === 'environment')).toHaveLength(2)
     const updates = (await session.records()).filter((r) => r.type === 'context/update').map((r) => r.data as { requestIndex: number; set: Readonly<Record<string, string>>; removed: readonly string[] })
     expect(updates).toEqual([
       { runId: expect.any(String), requestIndex: 0, set: { workdir: world.workdir, date: '2026-10-16' }, removed: [] },

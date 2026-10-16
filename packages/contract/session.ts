@@ -1,11 +1,18 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
-import type { SealedSessionRecord } from './session-records.js'
+import type { RequestBudget, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionEnvironment } from './stages.js'
 import type { Page } from './shapes.js'
 
 export type ToolOutput = { readonly text: string } | { readonly cleared: true }
+
+export interface SessionBudget {
+  readonly runId: string
+  readonly requestIndex: number
+  readonly budget: RequestBudget
+  readonly usage: Usage | null
+}
 
 export const sessionCardSchema = z.object({
   id: z.string(),
@@ -111,6 +118,11 @@ export const sessionContract = defineContract('session', '会话:建、发消息
       description: '一次工具调用的完整输出;送给模型的那份封顶 32KB,完整的只在对话进行中保留,会话关掉就清',
       input: z.object({ sessionId: z.string().min(1), callId: z.string().min(1) }),
       output: z.custom<ToolOutput>(),
+    },
+    budget: {
+      description: '最近一次模型请求的上下文预算:system 按段、环境消息、工具按条(带来源)、历史按角色各占多少字符与估算 token,加服务商报回的真实用量',
+      input: sessionIdInput,
+      output: z.custom<SessionBudget | null>(),
     },
   },
   signals: {

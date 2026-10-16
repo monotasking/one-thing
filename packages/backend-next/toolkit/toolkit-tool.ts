@@ -33,7 +33,7 @@ export abstract class Tool<Args = unknown> {
     return Promise.resolve([TOUCHES_EVERYTHING])
   }
 
-  spec(): ToolSpec {
+  spec(): Omit<ToolSpec, 'origin'> {
     return { name: this.id, description: this.description, inputSchema: this.inputSchema }
   }
 

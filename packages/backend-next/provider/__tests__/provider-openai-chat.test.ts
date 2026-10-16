@@ -40,7 +40,7 @@ describe('OpenAIChatProvider', () => {
     const { events, sink } = sinkRecorder()
     const result = await provider.streamTurn({
       modelId: 'm', system: 'sys', params: { temperature: 0.2 }, signal: new AbortController().signal,
-      tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' } }],
+      tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }],
       messages: [
         { id: 'u', role: 'user', content: [{ kind: 'text', text: '读' }] },
         { id: 's', role: 'system', content: [{ kind: 'text', text: '<system-reminder>\nworkdir: /w\n</system-reminder>' }] },

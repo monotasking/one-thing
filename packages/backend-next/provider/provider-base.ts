@@ -40,6 +40,11 @@ export interface ToolInputPart {
   readonly name: string
 }
 
+export interface Tokenizer {
+  readonly method: string
+  count(text: string): number
+}
+
 export interface ProviderSink {
   partStart(partIndex: number, kind: PartKind, tool?: ToolInputPart): void
   chunk(partIndex: number, text: string): void
@@ -54,6 +59,10 @@ export abstract class Provider {
 
   model(modelId: string): ModelInfo | null {
     return this.models().find((m) => m.id === modelId) ?? null
+  }
+
+  tokenizer(_modelId: string): Tokenizer | null {
+    return null
   }
 }
 

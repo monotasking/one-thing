@@ -12,4 +12,13 @@ describe('DeepSeekProvider', () => {
     const result = await provider.streamTurn({ modelId: 'deepseek-chat', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
     expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 5, cachedInputTokens: 60, reasoningTokens: 2 })
   })
+
+  it('token 计数按官方公布的比例:一个汉字 0.6、其余字符 0.3', () => {
+    const tokenizer = new DeepSeekProvider('key').tokenizer()
+    expect(tokenizer.method).toBe('deepseek-char-ratio')
+    expect(tokenizer.count('')).toBe(0)
+    expect(tokenizer.count('abcdefghij')).toBe(3)
+    expect(tokenizer.count('你好世界')).toBe(3)
+    expect(tokenizer.count('你好 world')).toBe(Math.ceil(2 * 0.6 + 6 * 0.3))
+  })
 })

@@ -1,6 +1,6 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedAssistantMessage, FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { appendable, type ModelContentPart, type ModelMessage, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
+import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { blocksSeenByModel, diffTurnBlocks, renderSystemReminder } from './session-context-update.js'
 import type { SessionRecorder } from './session-recorder.js'
@@ -8,6 +8,7 @@ import type { SessionRecorder } from './session-recorder.js'
 export interface ComposedRequest {
   readonly system: string
   readonly messages: readonly ModelMessage[]
+  readonly attribution: RequestAttribution
 }
 
 export interface ModelViewOptions {
@@ -42,9 +43,11 @@ export class ModelView {
   async compose(history: readonly ModelMessage[], requestIndex: number): Promise<ComposedRequest> {
     const { environment, setup, fold, recorder } = this.options
     const systemPrompt = setup.override.systemPrompt ?? environment.systemPrompt
-    const system = systemPrompt.mode === 'replace'
-      ? systemPrompt.text
-      : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id)).map((s) => s.text).join('\n\n')
+    const segments = systemPrompt.mode === 'replace'
+      ? [{ id: 'replace', text: systemPrompt.text }]
+      : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
+    const system = segments.map((s) => s.text).join('\n\n')
+    const attribution: RequestAttribution = { system: segments.map((s) => ({ name: s.id, text: s.text })) }
     const visible = messagesOnBranch(fold(), setup.branchId).filter((m) => !m.deleted)
     const seen = blocksSeenByModel(applyCompaction(visible, fold()).filter((m): m is FoldedAssistantMessage => m.role === 'assistant'))
     const diff = diffTurnBlocks(environment.promptTurn, seen)
@@ -55,9 +58,9 @@ export class ModelView {
     }
     const ephemeral = requestIndex === 0 ? Object.fromEntries(setup.promptEphemeral.map((b) => [b.key, b.text])) : {}
     const set = { ...diff.set, ...ephemeral }
-    if (Object.keys(set).length === 0 && diff.removed.length === 0) return { system, messages: history }
+    if (Object.keys(set).length === 0 && diff.removed.length === 0) return { system, messages: history, attribution }
     const reminder = systemReminderMessage(setup.runId, requestIndex, set, diff.removed)
-    return { system, messages: insertAfter(history, reminder, requestIndex === 0 ? setup.userMessage.id : null) }
+    return { system, messages: insertAfter(history, reminder, requestIndex === 0 ? setup.userMessage.id : null), attribution }
   }
 }
 

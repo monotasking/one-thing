@@ -53,20 +53,20 @@ export interface ToolkitOptions {
 }
 
 export class Toolkit {
-  private readonly tools = new Map<string, Tool>()
+  private readonly tools = new Map<string, { readonly tool: Tool; readonly origin: string }>()
 
   constructor(private readonly options: ToolkitOptions) {
-    for (const tool of options.coreTools) this.tools.set(tool.id, tool)
+    for (const tool of options.coreTools) this.tools.set(tool.id, { tool, origin: 'core' })
   }
 
-  register(tool: Tool): () => void {
+  register(tool: Tool, origin: string): () => void {
     if (this.tools.has(tool.id)) throw new Error(`工具 id 重复:${tool.id}`)
-    this.tools.set(tool.id, tool)
+    this.tools.set(tool.id, { tool, origin })
     return () => { this.tools.delete(tool.id) }
   }
 
   surface(): readonly ToolSpec[] {
-    return [...this.tools.values()].map((tool) => tool.spec())
+    return [...this.tools.values()].map(({ tool, origin }) => ({ ...tool.spec(), origin }))
   }
 
   async runBatch(calls: readonly ToolCallInput[], context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {
@@ -83,7 +83,7 @@ export class Toolkit {
     const ready: PreparedCall[] = []
     for (const call of calls) {
       await recorder.toolCall(call)
-      const tool = this.tools.get(call.toolId)
+      const tool = this.tools.get(call.toolId)?.tool
       if (!tool) {
         await this.finish(recorder, call, { text: `没有这个工具:${call.toolId}` }, false, null)
         continue

@@ -1,5 +1,5 @@
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
+import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -17,7 +17,7 @@ export interface RunHandle {
   readonly setup: TurnSetup
   readonly environment: SessionEnvironment
   readonly view: ModelView
-  readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams }): Promise<ModelStreamOutcome> }
+  readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams; attribution?: RequestAttribution }): Promise<ModelStreamOutcome> }
   readonly toolkit: { surface(): readonly ToolSpec[]; runBatch(calls: readonly ProviderToolCall[], requestIndex: number): Promise<void> }
   readonly steering: Steering
   readonly signal: AbortSignal
@@ -148,7 +148,7 @@ export class Run {
         stream: async (input) => {
           const outcome = await models.stream({
             runId: this.id, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
-            params: input.params ?? {}, signal: this.controller.signal,
+            params: input.params ?? {}, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
           }, recorder.models(environment.inputsHash), context)
           this.requests += 1
           this.usage = addUsage(this.usage, outcome.usage)

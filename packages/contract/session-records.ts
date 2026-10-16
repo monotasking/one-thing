@@ -67,6 +67,24 @@ export type RunEnd = Rec<'run/end', {
 }>
 export type RunStageChanged = Rec<'run/stage-changed', { readonly runId: string; readonly stage: string; readonly by: `ext:${string}`; readonly fields: readonly string[] }>
 
+export type BudgetGroup = 'system' | 'environment' | 'tools' | 'history'
+
+export interface BudgetSegment {
+  readonly group: BudgetGroup
+  readonly name: string
+  readonly chars: number
+  readonly tokens: number
+  readonly origin?: string
+}
+
+export interface RequestBudget {
+  readonly method: string
+  readonly segments: readonly BudgetSegment[]
+  readonly totalChars: number
+  readonly totalTokens: number
+  readonly calibration: number
+}
+
 export type RequestRecipe = Rec<'request/recipe', {
   readonly runId: string
   readonly requestIndex: number
@@ -75,6 +93,7 @@ export type RequestRecipe = Rec<'request/recipe', {
   readonly systemHash: string
   readonly messages: readonly { readonly seq: number; readonly contentHash: string }[]
   readonly environmentHash: string
+  readonly budget?: RequestBudget
 }>
 export type RequestResponse = Rec<'request/response', {
   readonly runId: string

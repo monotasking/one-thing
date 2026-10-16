@@ -1,4 +1,4 @@
-import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from '@onething/backend-next/extension'
+import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall, type Tokenizer } from '@onething/backend-next/extension'
 
 export interface FakeScriptedPart {
   readonly kind: 'text' | 'reasoning'
@@ -26,7 +26,14 @@ export class FakeProvider extends Provider {
   }
 
   models(): readonly ModelInfo[] {
-    return [{ id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 } }]
+    return [
+      { id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 } },
+      { id: 'fake-counted', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 } },
+    ]
+  }
+
+  override tokenizer(modelId: string): Tokenizer | null {
+    return modelId === 'fake-counted' ? WORD_COUNT : null
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
@@ -77,6 +84,11 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   const users = request.messages.filter((m) => m.role === 'user')
   const texts = users.map((m) => m.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join(''))
   return { parts: [{ kind: 'text', text: `echo(${texts.length}): ${texts[texts.length - 1] ?? ''}` }] }
+}
+
+const WORD_COUNT: Tokenizer = {
+  method: 'fake-words',
+  count: (text) => text.split(/\s+/).filter((w) => w.length > 0).length,
 }
 
 function countChars(request: ProviderStreamRequest): number {
