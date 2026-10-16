@@ -43,6 +43,7 @@ describe('OpenAIChatProvider', () => {
       tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' } }],
       messages: [
         { id: 'u', role: 'user', content: [{ kind: 'text', text: '读' }] },
+        { id: 's', role: 'system', content: [{ kind: 'text', text: '<system-reminder>\nworkdir: /w\n</system-reminder>' }] },
         { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 'c0', name: 'read', input: { path: 'x' } }] },
         { id: 't', role: 'tool', content: [{ kind: 'tool_result', toolUseId: 'c0', content: 'ok', isError: false }] },
       ],
@@ -53,6 +54,7 @@ describe('OpenAIChatProvider', () => {
     expect(seen[0].body.messages).toEqual([
       { role: 'system', content: 'sys' },
       { role: 'user', content: '读' },
+      { role: 'system', content: '<system-reminder>\nworkdir: /w\n</system-reminder>' },
       { role: 'assistant', content: null, tool_calls: [{ id: 'c0', type: 'function', function: { name: 'read', arguments: '{"path":"x"}' } }] },
       { role: 'tool', tool_call_id: 'c0', content: 'ok' },
     ])

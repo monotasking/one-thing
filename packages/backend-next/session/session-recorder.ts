@@ -30,8 +30,8 @@ export class SessionRecorder {
     void this.append({ type: 'run/stage-changed', data: { runId: this.runId, stage, by: by.startsWith('ext:') ? (by as `ext:${string}`) : `ext:${by}`, fields } })
   }
 
-  turnUpdate(messageId: string, set: Readonly<Record<string, string>>, removed: readonly string[]): Promise<number> {
-    return this.append({ type: 'context/turn-update', data: { messageId, runId: this.runId, set, removed } })
+  contextUpdate(requestIndex: number, set: Readonly<Record<string, string>>, removed: readonly string[]): Promise<number> {
+    return this.append({ type: 'context/update', data: { runId: this.runId, requestIndex, set, removed } })
   }
 
   models(environmentHash: string): ModelStreamRecorder {

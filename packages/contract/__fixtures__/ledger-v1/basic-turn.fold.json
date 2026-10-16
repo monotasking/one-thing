@@ -29,8 +29,7 @@
       "content": "你好",
       "attachments": [],
       "source": "user",
-      "deleted": false,
-      "turnContext": null
+      "deleted": false
     },
     {
       "role": "assistant",
@@ -66,7 +65,8 @@
       "requests": 1,
       "error": null,
       "rejectedReason": null,
-      "deleted": false
+      "deleted": false,
+      "contextUpdates": []
     }
   ],
   "permissions": [],

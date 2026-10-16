@@ -182,6 +182,43 @@ describe('一轮对话', () => {
     expect(world.models.inFlight(reply.id)).toEqual([])
   })
 
+  it('上下文更新是跟在用户消息后的独立 system 消息:第一轮全量、没变化不发、只发变的 key、历史原样回放、轮级块不进历史', async () => {
+    await world.dispose()
+    let turns = 0
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'env-blocks', name: '环境块', version: '0', description: '' },
+      activate: (api) => {
+        api.stages.transform('environment', (env) => ({ promptTurn: [{ key: 'workdir', text: env.workdir ?? '-' }, { key: 'date', text: '2026-10-16' }] }))
+        api.stages.transform('turnSetup', () => (turns++ === 0 ? { promptEphemeral: [{ key: 'attached', text: 'a.png' }] } : {}))
+      },
+    })] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '一' })
+    await session.idle()
+    const text = (m: { content: readonly unknown[] }): string => (m.content[0] as { text: string }).text
+    const first = world.fake.requests[0].messages
+    expect(first.map((m) => m.role)).toEqual(['user', 'system'])
+    expect(text(first[1])).toBe(`<system-reminder>\nworkdir: ${world.workdir}\ndate: 2026-10-16\nattached: a.png\n</system-reminder>`)
+    await session.send({ text: '二' })
+    await session.idle()
+    const second = world.fake.requests[1].messages
+    expect(second.map((m) => m.role)).toEqual(['user', 'system', 'assistant', 'user'])
+    expect(text(second[1])).toBe(`<system-reminder>\nworkdir: ${world.workdir}\ndate: 2026-10-16\n</system-reminder>`)
+    const moved = path.join(world.workdir, 'sub')
+    await session.appendMeta({ type: 'session/workdir-changed', data: { workdir: moved } })
+    await session.send({ text: '三' })
+    await session.idle()
+    const third = world.fake.requests[2].messages
+    expect(third.map((m) => m.role)).toEqual(['user', 'system', 'assistant', 'user', 'assistant', 'user', 'system'])
+    expect(text(third[1])).toBe(text(second[1]))
+    expect(text(third[6])).toBe(`<system-reminder>\nworkdir: ${moved}\n</system-reminder>`)
+    const updates = (await session.records()).filter((r) => r.type === 'context/update').map((r) => r.data as { requestIndex: number; set: Readonly<Record<string, string>>; removed: readonly string[] })
+    expect(updates).toEqual([
+      { runId: expect.any(String), requestIndex: 0, set: { workdir: world.workdir, date: '2026-10-16' }, removed: [] },
+      { runId: expect.any(String), requestIndex: 0, set: { workdir: moved }, removed: [] },
+    ])
+  })
+
   it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {
     world.fake.script([
       { toolCalls: [{ id: 'b1', name: 'bash', args: { command: "head -c 50000 /dev/zero | tr '\\0' x" } }] },

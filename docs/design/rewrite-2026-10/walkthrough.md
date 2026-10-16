@@ -183,7 +183,7 @@ export const localExecutor: RunExecutor = {
 
 `history()` 四步:只留当前分支上的消息;有压缩记录就把被压掉的那段换成一条摘要;交给 `view` 阶段让扩展 `hide` / `replace`;把折出来的消息转成协议形状。转的时候一条助手消息按 `requestIndex` 切开,同一次请求里的文本和工具调用是一条 `assistant`,它们的结果紧跟一条 `tool`,这是 OpenAI 协议要求的次序。
 
-`compose(history)` 拼 system(环境里各扩展推的段落按 `order` 排好拼起来,或者本轮覆盖的整份替换),再算**上下文更新**:环境里的 turn 块对照「模型之前已经看过的块」做差,差的部分落一条 `context/turn-update` 记录,并渲染成 `<context-update>` 尾块接在这轮用户消息后面。
+`compose(history, requestIndex)` 拼 system(环境里各扩展推的段落按 `order` 排好拼起来,或者本轮覆盖的整份替换),再算**上下文更新**:环境里的块对照「模型之前已经看过的块」(把这条分支上所有助手消息身上的 `contextUpdates` 按序折一遍)做差,差的部分落一条 `context/update { runId, requestIndex, set, removed }`,渲染成一条独立的 `system` 角色消息(正文 `<system-reminder>` 包着一行一个 `key: 文本`,删掉的标 `(removed)`)插在这轮用户消息之后;没有变化就没有这条消息。重建历史时每条 `context/update` 在原位置用同一个渲染函数重现,字节与当时相同。协议类决定线上角色:OpenAI 一族原样 `system`,Anthropic 发成紧挨的 `user`。只属于这一轮的块(`promptEphemeral`)并进第 0 次请求的那条消息,不记账、不回放。说明在 `environment.md`。
 
 ### 3.5 调一次模型(`provider-call/provider-call-stream.ts`)
 

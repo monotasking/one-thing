@@ -1,8 +1,8 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedAssistantMessage, FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { appendable, type ModelContentPart, type ModelMessage, type TurnSetup, type SessionEnvironment, type TurnBlock, type View } from '@onething/contract/stages'
+import { appendable, type ModelContentPart, type ModelMessage, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
-import { blocksSeenByModel, diffTurnBlocks, renderContextUpdate } from './session-context-update.js'
+import { blocksSeenByModel, diffTurnBlocks, renderSystemReminder } from './session-context-update.js'
 import type { SessionRecorder } from './session-recorder.js'
 
 export interface ComposedRequest {
@@ -20,7 +20,7 @@ export interface ModelViewOptions {
 }
 
 export class ModelView {
-  private turnUpdateDone = false
+  private readonly recordedUpdates = new Set<number>()
 
   constructor(private readonly options: ModelViewOptions) {}
 
@@ -39,30 +39,36 @@ export class ModelView {
       .map((m) => (view.replace[m.id] ? { ...m, content: view.replace[m.id] } : m))
   }
 
-  async compose(history: readonly ModelMessage[]): Promise<ComposedRequest> {
-    const { environment, setup } = this.options
+  async compose(history: readonly ModelMessage[], requestIndex: number): Promise<ComposedRequest> {
+    const { environment, setup, fold, recorder } = this.options
     const systemPrompt = setup.override.systemPrompt ?? environment.systemPrompt
     const system = systemPrompt.mode === 'replace'
       ? systemPrompt.text
       : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id)).map((s) => s.text).join('\n\n')
-    const tail = await this.turnUpdateTail()
-    const messages = history.map((m) => (m.id === setup.userMessage.id && tail.length > 0 ? appendText(m, tail) : m))
-    return { system, messages }
-  }
-
-  private async turnUpdateTail(): Promise<string> {
-    const { environment, setup, fold, recorder } = this.options
-    const visibleUsers = messagesOnBranch(fold(), setup.branchId).filter((m): m is FoldedUserMessage => m.role === 'user' && !m.deleted && m.id !== setup.userMessage.id)
-    const seen = blocksSeenByModel(visibleUsers)
+    const visible = messagesOnBranch(fold(), setup.branchId).filter((m) => !m.deleted)
+    const seen = blocksSeenByModel(applyCompaction(visible, fold()).filter((m): m is FoldedAssistantMessage => m.role === 'assistant'))
     const diff = diffTurnBlocks(environment.promptTurn, seen)
-    const ephemeral: readonly TurnBlock[] = setup.promptEphemeral
-    if (!this.turnUpdateDone) {
-      this.turnUpdateDone = true
-      if (Object.keys(diff.set).length > 0 || diff.removed.length > 0) await recorder.turnUpdate(setup.userMessage.id, diff.set, diff.removed)
+    const changed = Object.keys(diff.set).length > 0 || diff.removed.length > 0
+    if (changed && !this.recordedUpdates.has(requestIndex)) {
+      this.recordedUpdates.add(requestIndex)
+      await recorder.contextUpdate(requestIndex, diff.set, diff.removed)
     }
-    const ephemeralSet = Object.fromEntries(ephemeral.map((b) => [b.key, b.text]))
-    return renderContextUpdate({ ...diff.set, ...ephemeralSet }, diff.removed)
+    const ephemeral = requestIndex === 0 ? Object.fromEntries(setup.promptEphemeral.map((b) => [b.key, b.text])) : {}
+    const set = { ...diff.set, ...ephemeral }
+    if (Object.keys(set).length === 0 && diff.removed.length === 0) return { system, messages: history }
+    const reminder = systemReminderMessage(setup.runId, requestIndex, set, diff.removed)
+    return { system, messages: insertAfter(history, reminder, requestIndex === 0 ? setup.userMessage.id : null) }
   }
+}
+
+function systemReminderMessage(runId: string, requestIndex: number, set: Readonly<Record<string, Inline>>, removed: readonly string[]): ModelMessage {
+  return { id: `${runId}#system${requestIndex}`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(set, removed) }] }
+}
+
+function insertAfter(history: readonly ModelMessage[], message: ModelMessage, afterMessageId: string | null): ModelMessage[] {
+  const index = afterMessageId === null ? -1 : history.findIndex((m) => m.id === afterMessageId)
+  if (index < 0) return [...history, message]
+  return [...history.slice(0, index + 1), message, ...history.slice(index + 1)]
 }
 
 export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {
@@ -87,7 +93,7 @@ function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): Folded
   const summary: FoldedUserMessage = {
     role: 'user', id: `compacted@${fold.compacted.seq}`, seq: fold.compacted.seq, time: 0, branchId: messages[index].branchId,
     content: typeof fold.compacted.summary === 'string' ? `[此前对话的摘要]\n${fold.compacted.summary}` : fold.compacted.summary,
-    attachments: [], source: 'system', deleted: false, turnContext: null,
+    attachments: [], source: 'system', deleted: false,
   }
   return [summary, ...messages.slice(index + 1)]
 }
@@ -103,6 +109,11 @@ function toModelMessages(message: FoldedMessage): ModelMessage[] {
 
 function assistantToModelMessages(message: FoldedAssistantMessage): ModelMessage[] {
   const out: ModelMessage[] = []
+  const reminderFor = (requestIndex: number): void => {
+    const update = message.contextUpdates.find((u) => u.requestIndex === requestIndex)
+    if (update) out.push(systemReminderMessage(message.id, requestIndex, update.set, update.removed))
+  }
+  reminderFor(0)
   const requestIndexes = [...new Set(message.parts.map((p) => p.requestIndex))].sort((a, b) => a - b)
   for (const requestIndex of requestIndexes) {
     const parts = message.parts.filter((p) => p.requestIndex === requestIndex)
@@ -121,6 +132,7 @@ function assistantToModelMessages(message: FoldedAssistantMessage): ModelMessage
     }
     if (content.length > 0) out.push({ id: `${message.id}#${requestIndex}`, role: 'assistant', content })
     if (results.length > 0) out.push({ id: `${message.id}#${requestIndex}:tools`, role: 'tool', content: results })
+    reminderFor(requestIndex + 1)
   }
   return out
 }
@@ -131,10 +143,3 @@ function inlineToText(value: Inline | Ref): string {
   return `[blob ${value.hash}]`
 }
 
-function appendText(message: ModelMessage, tail: string): ModelMessage {
-  const content = [...message.content]
-  const last = content.length - 1
-  if (last >= 0 && content[last].kind === 'text') content[last] = { kind: 'text', text: `${(content[last] as { text: string }).text}${tail}` }
-  else content.push({ kind: 'text', text: tail.trimStart() })
-  return { ...message, content }
-}

@@ -39,8 +39,12 @@ export interface FoldedUserMessage {
   readonly attachments: readonly Ref[]
   readonly source: string
   readonly deleted: boolean
+}
 
-  readonly turnContext: { readonly set: Readonly<Record<string, Inline>>; readonly removed: readonly string[] } | null
+export interface ContextUpdateEntry {
+  readonly requestIndex: number
+  readonly set: Readonly<Record<string, Inline>>
+  readonly removed: readonly string[]
 }
 
 export type AssistantStatus = 'streaming' | 'completed' | 'failed' | 'aborted' | 'rejected'
@@ -62,6 +66,7 @@ export interface FoldedAssistantMessage {
   readonly error: { readonly name: string; readonly message: string } | null
   readonly rejectedReason: string | null
   readonly deleted: boolean
+  readonly contextUpdates: readonly ContextUpdateEntry[]
 }
 
 export type FoldedMessage = FoldedUserMessage | FoldedAssistantMessage
@@ -141,7 +146,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'message/user':
       return { ...state, messages: [...state.messages, {
         role: 'user', id: record.data.id, seq: record.seq, time: record.time, branchId: record.data.branchId,
-        content: record.data.content, attachments: record.data.attachments, source: record.data.source, deleted: false, turnContext: null,
+        content: record.data.content, attachments: record.data.attachments, source: record.data.source, deleted: false,
       }] }
     case 'message/deleted':
       return patchMessage(state, record.data.messageId, (m) => ({ ...m, deleted: true }))
@@ -149,7 +154,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
         userMessageId: record.data.userMessageId, providerId: record.data.providerId, modelId: record.data.modelId,
-        status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false,
+        status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false, contextUpdates: [],
       }] }
     case 'run/rejected':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: 'rejected', rejectedReason: record.data.reason }))
@@ -175,8 +180,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
       return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by } : p) }
-    case 'context/turn-update':
-      return patchMessage(state, record.data.messageId, (m) => m.role === 'user' ? { ...m, turnContext: { set: record.data.set, removed: record.data.removed } } : m)
+    case 'context/update':
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, contextUpdates: [...m.contextUpdates, { requestIndex: record.data.requestIndex, set: record.data.set, removed: record.data.removed }] }))
     default: {
       const extId = extIdOf(record.type)
       if (extId === null) return state

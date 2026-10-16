@@ -4,8 +4,8 @@
 {"seq":4,"time":4003,"type":"run/start","data":{"runId":"r1","branchId":"main","userMessageId":"m1","providerId":"fake","modelId":"fake-1","environmentHash":"e"}}
 {"seq":5,"time":4004,"type":"run/rejected","data":{"runId":"r1","by":"ext:budget","reason":"预算用尽"}}
 {"seq":6,"time":4005,"type":"message/user","data":{"id":"m2","branchId":"main","content":"再来","attachments":[],"source":"ext:goal"}}
-{"seq":7,"time":4006,"type":"context/turn-update","data":{"messageId":"m2","runId":"r2","set":{"cwd":"/b"},"removed":["pet"]}}
-{"seq":8,"time":4007,"type":"run/start","data":{"runId":"r2","branchId":"main","userMessageId":"m2","providerId":"fake","modelId":"fake-1","environmentHash":"e"}}
+{"seq":7,"time":4006,"type":"run/start","data":{"runId":"r2","branchId":"main","userMessageId":"m2","providerId":"fake","modelId":"fake-1","environmentHash":"e"}}
+{"seq":8,"time":4007,"type":"context/update","data":{"runId":"r2","requestIndex":0,"set":{"cwd":"/b"},"removed":["pet"]}}
 {"seq":9,"time":4008,"type":"request/error","data":{"runId":"r2","requestIndex":0,"error":{"name":"HttpError","message":"429","status":429}}}
 {"seq":10,"time":4009,"type":"part/end","data":{"runId":"r2","requestIndex":1,"partIndex":0,"kind":"text","content":"写到一半","startedAt":4008,"endedAt":4009,"truncated":true}}
 {"seq":11,"time":4010,"type":"run/end","data":{"runId":"r2","outcome":"aborted","by":"user"}}

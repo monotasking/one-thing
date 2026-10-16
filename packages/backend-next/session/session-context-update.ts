@@ -1,23 +1,24 @@
 import type { Inline } from '@onething/contract/shapes'
-import type { FoldedUserMessage } from '@onething/contract/session-fold'
+import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { TurnBlock } from '@onething/contract/stages'
 
-export interface TurnUpdateDiff {
+export interface ContextUpdateDiff {
   readonly set: Readonly<Record<string, string>>
   readonly removed: readonly string[]
 }
 
-export function blocksSeenByModel(visibleUsers: readonly FoldedUserMessage[]): Record<string, Inline> {
+export function blocksSeenByModel(assistants: readonly FoldedAssistantMessage[]): Record<string, Inline> {
   const seen: Record<string, Inline> = {}
-  for (const message of visibleUsers) {
-    if (message.turnContext === null) continue
-    for (const key of message.turnContext.removed) delete seen[key]
-    Object.assign(seen, message.turnContext.set)
+  for (const message of assistants) {
+    for (const update of message.contextUpdates) {
+      for (const key of update.removed) delete seen[key]
+      Object.assign(seen, update.set)
+    }
   }
   return seen
 }
 
-export function diffTurnBlocks(current: readonly TurnBlock[], seen: Readonly<Record<string, Inline>>): TurnUpdateDiff {
+export function diffTurnBlocks(current: readonly TurnBlock[], seen: Readonly<Record<string, Inline>>): ContextUpdateDiff {
   const set: Record<string, string> = {}
   const currentKeys = new Set<string>()
   for (const block of current) {
@@ -29,8 +30,8 @@ export function diffTurnBlocks(current: readonly TurnBlock[], seen: Readonly<Rec
   return { set, removed }
 }
 
-export function renderContextUpdate(set: Readonly<Record<string, Inline>>, removed: readonly string[]): string {
+export function renderSystemReminder(set: Readonly<Record<string, Inline>>, removed: readonly string[]): string {
   const lines = Object.entries(set).map(([key, text]) => `${key}: ${typeof text === 'string' ? text : `[blob ${text.ref.hash}]`}`)
   for (const key of removed) lines.push(`${key}: (removed)`)
-  return lines.length === 0 ? '' : `\n\n<context-update>\n${lines.join('\n')}\n</context-update>`
+  return `<system-reminder>\n${lines.join('\n')}\n</system-reminder>`
 }

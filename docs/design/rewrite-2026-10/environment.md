@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:设计稿第五版(10-16:独立 system 消息;记录按请求计但今天只在轮开头产生;子目录 AGENTS.md 碰到才加载**暂不做**;MCP 名字常在定义按需;分段预算),等用户拍。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息 + 回放已落地,② 内容源与预算、③ 原语在做,④ 以后。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -8,8 +8,8 @@
 | --- | --- |
 | 环境对象 `SessionEnvironment`,两格 `promptSystem` / `promptTurn`,轮级 `promptEphemeral` | 有,**两格没人填**,模型拿到的 system 是空字符串 |
 | 环境重算(输入指纹变才算)、信号 `session.environment-changed` | 有 |
-| 差分:对照「模型已看过的块」只发变化,记 `context/turn-update` | 有 |
-| 重建历史时把过去各轮的尾部按记录渲染回去 | **没有,这是一个洞**:第二轮起模型手里没有环境信息(见 §2.4) |
+| 差分:对照「模型已看过的块」只发变化,记 `context/update`;更新是独立 `system` 消息 | 有(10-16 ①) |
+| 重建历史时把过去各轮的更新按记录渲染回去 | 有(10-16 ①) |
 | 扩展登记工具(`api.tools.register`) | 没有 |
 | 环境里「本会话工具面」一格 | 没有 |
 | 扩展通知「我的贡献变了」(`invalidate`) | 没有 |

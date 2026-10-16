@@ -46,6 +46,7 @@ export abstract class OpenAIChatProvider extends Provider {
       return message.content.flatMap((part) => (part.kind === 'tool_result' ? [{ role: 'tool', tool_call_id: part.toolUseId, content: part.content }] : []))
     }
     const text = message.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join('')
+    if (message.role === 'system') return [{ role: 'system', content: text }]
     if (message.role === 'user') return [{ role: 'user', content: text }]
     const toolCalls = message.content.flatMap((part) => (part.kind === 'tool_use' ? [{ id: part.id, type: 'function', function: { name: part.name, arguments: JSON.stringify(part.input ?? {}) } }] : []))
     const assistant: Record<string, unknown> = { role: 'assistant', content: text.length > 0 ? text : null }
