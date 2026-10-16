@@ -4,7 +4,7 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
-import { ToolArgsError, type Tool } from './toolkit-tool.js'
+import { TOUCHES_EVERYTHING, ToolArgsError, type Tool } from './toolkit-tool.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
 
@@ -13,6 +13,17 @@ export interface ToolCallInput {
   readonly toolId: string
   readonly args: unknown
   readonly requestIndex: number
+}
+
+export interface ToolFootprint {
+  readonly readOnly: boolean
+  readonly touches: readonly string[]
+}
+
+export function footprintsConflict(a: ToolFootprint, b: ToolFootprint): boolean {
+  if (a.readOnly && b.readOnly) return false
+  if (a.touches.includes(TOUCHES_EVERYTHING) || b.touches.includes(TOUCHES_EVERYTHING)) return true
+  return a.touches.some((key) => b.touches.includes(key))
 }
 
 export interface ToolRunContext {
@@ -61,9 +72,14 @@ export class Toolkit {
     return [...this.tools.values()].map((tool) => tool.spec())
   }
 
-  readOnly(toolId: string): boolean {
+  footprint(toolId: string, args: unknown, workdir: string | null): ToolFootprint {
     const tool = this.tools.get(toolId)
-    return tool !== undefined && !this.options.permissions.needsAsking(tool.effects)
+    if (tool === undefined || workdir === null) return { readOnly: true, touches: [] }
+    try {
+      return { readOnly: !this.options.permissions.needsAsking(tool.effects), touches: tool.touches(tool.parse(args), workdir) }
+    } catch {
+      return { readOnly: true, touches: [] }
+    }
   }
 
   async run(call: ToolCallInput, context: ToolRunContext, recorder: ToolkitRecorder): Promise<ToolRunOutcome> {

@@ -49,33 +49,59 @@ describe('一轮对话', () => {
     expect(world.permissions.pending()).toEqual([])
   })
 
-  it('同一轮里的只读调用并发跑,会改东西的调用是一道闸:两个 read 的 call 都记在它们的 result 之前,write 等它们跑完才开始,后面的 read 等 write', async () => {
+  it('同一轮的工具调用按脚印调度:不同文件的写并发,同一文件的写排队,读等写它要读的那个文件', async () => {
+    world.fake.script([
+      { toolCalls: [
+        { id: 'w1', name: 'write', args: { path: 'x.txt', content: 'X1' } },
+        { id: 'w2', name: 'write', args: { path: 'y.txt', content: 'Y' } },
+        { id: 'w3', name: 'write', args: { path: 'x.txt', content: 'X2' } },
+        { id: 'r4', name: 'read', args: { path: 'x.txt' } },
+      ] },
+      { parts: [{ kind: 'text', text: '完事' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '写两个文件、再改一个、再读' })
+    await waitFor(() => session.pendingPermissions().length === 2)
+    const toolRecords = async () => (await session.records()).filter((r) => r.type === 'toolCall/call' || r.type === 'toolCall/result').map((r) => `${r.type}:${(r.data as { id: string }).id}`)
+    expect([...(await toolRecords())].sort()).toEqual(['toolCall/call:w1', 'toolCall/call:w2'])
+    for (const asked of session.pendingPermissions()) session.respondPermission(asked.requestId, 'allow')
+    await waitFor(() => session.pendingPermissions().length === 1)
+    expect(session.pendingPermissions()[0].toolCallId).toBe('w3')
+    const beforeThird = await toolRecords()
+    expect(beforeThird.indexOf('toolCall/call:w3')).toBeGreaterThan(beforeThird.indexOf('toolCall/result:w1'))
+    expect(beforeThird).not.toContain('toolCall/call:r4')
+    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect((await toolRecords()).slice(-3)).toEqual(['toolCall/result:w3', 'toolCall/call:r4', 'toolCall/result:r4'])
+    expect(await fs.readFile(path.join(world.workdir, 'x.txt'), 'utf8')).toBe('X2')
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    const r4 = reply.parts.find((p) => p.kind === 'tool' && p.id === 'r4') as { result: { text: string } }
+    expect(String(r4.result.text)).toBe('1\tX2\n[第 1–1 行,到文件末尾]')
+  })
+
+  it('bash 的脚印是一切:它等前面的全部跑完,后面的等它;互不相干的读之间仍然并发', async () => {
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
     await fs.writeFile(path.join(world.workdir, 'b.txt'), 'B')
     world.fake.script([
       { toolCalls: [
         { id: 'r1', name: 'read', args: { path: 'a.txt' } },
         { id: 'r2', name: 'read', args: { path: 'b.txt' } },
-        { id: 'w1', name: 'write', args: { path: 'c.txt', content: 'C' } },
-        { id: 'r3', name: 'read', args: { path: 'c.txt' } },
+        { id: 'b3', name: 'bash', args: { command: 'echo hi' } },
+        { id: 'r4', name: 'read', args: { path: 'a.txt' } },
       ] },
       { parts: [{ kind: 'text', text: '完事' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
-    await session.send({ text: '读两个、写一个、再读' })
+    await session.send({ text: '读两个、跑一条命令、再读' })
     await waitFor(() => session.pendingPermissions().length === 1)
     const toolRecords = async () => (await session.records()).filter((r) => r.type === 'toolCall/call' || r.type === 'toolCall/result').map((r) => `${r.type}:${(r.data as { id: string }).id}`)
     const beforeAnswer = await toolRecords()
-    expect(beforeAnswer).toHaveLength(5)
     expect([...beforeAnswer.slice(0, 2)].sort()).toEqual(['toolCall/call:r1', 'toolCall/call:r2'])
     expect([...beforeAnswer.slice(2, 4)].sort()).toEqual(['toolCall/result:r1', 'toolCall/result:r2'])
-    expect(beforeAnswer[4]).toBe('toolCall/call:w1')
+    expect(beforeAnswer.slice(4)).toEqual(['toolCall/call:b3'])
     session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     expect((await session.idle())?.outcome).toBe('completed')
-    expect((await toolRecords()).slice(5)).toEqual(['toolCall/result:w1', 'toolCall/call:r3', 'toolCall/result:r3'])
-    const reply = session.fold().messages[1] as FoldedAssistantMessage
-    const r3 = reply.parts.find((p) => p.kind === 'tool' && p.id === 'r3') as { result: { text: string } }
-    expect(String(r3.result.text)).toBe('1\tC\n[第 1–1 行,到文件末尾]')
+    expect((await toolRecords()).slice(5)).toEqual(['toolCall/result:b3', 'toolCall/call:r4', 'toolCall/result:r4'])
   })
 
   it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {

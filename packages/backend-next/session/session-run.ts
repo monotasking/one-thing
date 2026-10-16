@@ -5,7 +5,7 @@ import type { ExtensionHost, StageContext } from '@onething/backend-next/extensi
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelCalls, ModelStreamOutcome } from '@onething/backend-next/provider-call'
-import type { ToolCallInput, ToolRunOutcome, Toolkit } from '@onething/backend-next/toolkit'
+import type { ToolCallInput, ToolFootprint, ToolRunOutcome, Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
@@ -17,7 +17,7 @@ export interface RunHandle {
   readonly environment: SessionEnvironment
   readonly view: ModelView
   readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams }): Promise<ModelStreamOutcome> }
-  readonly toolkit: { surface(): readonly ToolSpec[]; readOnly(toolId: string): boolean; run(call: ToolCallInput): Promise<ToolRunOutcome> }
+  readonly toolkit: { surface(): readonly ToolSpec[]; footprint(toolId: string, args: unknown): ToolFootprint; run(call: ToolCallInput): Promise<ToolRunOutcome> }
   readonly steering: Steering
   readonly signal: AbortSignal
   readonly log: Logger
@@ -156,7 +156,7 @@ export class Run {
       },
       toolkit: {
         surface: () => toolkit.surface(),
-        readOnly: (toolId) => toolkit.readOnly(toolId),
+        footprint: (toolId, args) => toolkit.footprint(toolId, args, environment.workdir),
         run: (call) => toolkit.run(call, {
           sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context,
         }, recorder.toolkit()),

@@ -18,6 +18,8 @@ export class ToolArgsError extends Error {
   }
 }
 
+export const TOUCHES_EVERYTHING = '*'
+
 export abstract class Tool<Args = unknown> {
   abstract readonly id: string
   abstract readonly description: string
@@ -26,6 +28,10 @@ export abstract class Tool<Args = unknown> {
 
   abstract parse(args: unknown): Args
   abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>
+
+  touches(_args: Args, _workdir: string): readonly string[] {
+    return [TOUCHES_EVERYTHING]
+  }
 
   spec(): ToolSpec {
     return { name: this.id, description: this.description, inputSchema: this.inputSchema }

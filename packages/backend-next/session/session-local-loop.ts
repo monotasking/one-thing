@@ -1,4 +1,5 @@
 import type { ProviderToolCall } from '@onething/backend-next/provider'
+import { footprintsConflict } from '@onething/backend-next/toolkit'
 import type { RunExecutor, RunHandle } from './session-run.js'
 
 export const LOCAL_LOOP_REQUEST_LIMIT = 50
@@ -20,16 +21,11 @@ export const localExecutor: RunExecutor = {
 }
 
 async function runToolCalls(handle: RunHandle, calls: readonly ProviderToolCall[], requestIndex: number): Promise<void> {
-  for (let next = 0; next < calls.length && !handle.signal.aborted; ) {
-    const batch = nextBatch(handle, calls, next)
-    await Promise.all(batch.map((call) => handle.toolkit.run({ id: call.id, toolId: call.name, args: call.args, requestIndex })))
-    next += batch.length
-  }
-}
-
-function nextBatch(handle: RunHandle, calls: readonly ProviderToolCall[], from: number): readonly ProviderToolCall[] {
-  if (!handle.toolkit.readOnly(calls[from].name)) return [calls[from]]
-  let end = from + 1
-  while (end < calls.length && handle.toolkit.readOnly(calls[end].name)) end++
-  return calls.slice(from, end)
+  const footprints = calls.map((call) => handle.toolkit.footprint(call.name, call.args))
+  const finished: Promise<unknown>[] = []
+  calls.forEach((call, index) => {
+    const blockers = finished.filter((_, earlier) => footprintsConflict(footprints[earlier], footprints[index]))
+    finished.push(Promise.all(blockers).then(() => (handle.signal.aborted ? undefined : handle.toolkit.run({ id: call.id, toolId: call.name, args: call.args, requestIndex }))))
+  })
+  await Promise.all(finished)
 }

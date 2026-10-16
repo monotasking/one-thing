@@ -21,6 +21,9 @@ describe('三个核心工具', () => {
     expect(() => writeTool.parse({ path: 'x' })).toThrow(ToolArgsError)
     expect(readTool.effects).toEqual(['fs_read'])
     expect(writeTool.effects).toEqual(['fs_write'])
+    expect(readTool.touches(readTool.parse({ path: 'sub/a.txt' }), workdir)).toEqual([path.join(workdir, 'sub/a.txt')])
+    expect(writeTool.touches(writeTool.parse({ path: './sub/../sub/a.txt', content: '' }), workdir)).toEqual([path.join(workdir, 'sub/a.txt')])
+    expect(bashTool.touches(bashTool.parse({ command: 'ls' }), workdir)).toEqual(['*'])
   })
 
   it('read 按行分页带行号:缺省 400 行,offset / limit 翻页,超长行截断;offset 超出、空文件、目录、二进制各有说法', async () => {

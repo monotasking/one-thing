@@ -46,7 +46,7 @@ export class ReadTool extends FileTool<ReadArgs> {
   }
 
   async run(args: ReadArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const absolute = this.resolve(ctx, args.path)
+    const absolute = this.resolve(ctx.workdir, args.path)
     const stat = await fs.stat(absolute)
     if (stat.isDirectory()) return { text: `${args.path} 是目录,用 bash 的 ls 看它` }
     if (await looksBinary(absolute)) return { text: `${args.path} 是二进制文件(${stat.size} 字节),read 只读文本` }

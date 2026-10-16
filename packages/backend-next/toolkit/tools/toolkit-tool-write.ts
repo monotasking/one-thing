@@ -17,7 +17,7 @@ export class WriteTool extends FileTool<{ path: string; content: string }> {
   }
 
   async run(args: { path: string; content: string }, ctx: ToolContext): Promise<ToolResultData> {
-    const absolute = this.resolve(ctx, args.path)
+    const absolute = this.resolve(ctx.workdir, args.path)
     await fs.mkdir(path.dirname(absolute), { recursive: true })
     await fs.writeFile(absolute, args.content)
     return { text: `已写 ${args.path}(${Buffer.byteLength(args.content, 'utf8')} 字节)` }
