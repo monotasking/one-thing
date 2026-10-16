@@ -15,7 +15,7 @@
 | | S0-2 | 七个阶段相位 + 会话环境 + 扩展宿主(只 builtin 档) | 3 | |
 | | S0-3 | 一轮:Run、原语、默认循环、协议类、DeepSeek 扩展、三工具、权限桌 | 4 | |
 | | S0-4 | 契约(zod)、HTTP / SSE、`client-next` SDK、CLI(契约生成子命令 + `chat`) | 3 | |
-| | S0-5 | 六件通用件(设置 / 账本读 / 模型元数据 / 扩展存储 / 宿主档位 / 时钟)+ S0 完成标志 | 2 | ★ S0 完成标志 |
+| | S0-5 | 环境与提示词的底座(独立 system 消息、回放、三个内容源、分段预算)+ 六件通用件(设置 / 账本读 / 模型元数据 / 扩展存储 / 宿主档位 / 时钟)+ 扩展登记工具 + S0 完成标志 | 3 | ★ S0 完成标志 |
 | S1 试车 | S1-a | 入门层三题:T3 花费、T4 标题、T1 翻译 | 2 | |
 | | S1-b | 拦截与环境三题:T2 工具前审查、T5 压缩、T7 agent 定义 | 2.5 | |
 | | S1-c | 服务商题:T12 Anthropic 协议类 + 一家 | 2 | |
@@ -87,15 +87,16 @@
 - `apps/cli-next/`(bin `onething-next`),**机器优先**:子命令由契约名册生成(`onething-next <域> <命令> --json`,每条命令 / 查询自动有一条);手写的只有 `chat`(流式 NDJSON、答权限卡、Ctrl-C 中止)与 `backend start|stop|status`;`--store <dir>`;退出码 0 成功 / 1 命令错误码 / 2 用法 / 3 连不上后端;错误输出是契约里的固定码。只经 SDK(门:`apps/cli-next` 零 import `@onething/backend-next`)。
 - `backend-standalone-main.ts` 进程入口 + `assembleBackend(host, { clock, … })` 构造式装配(无 `configure*`、无全局当前实例、无 `Scheduler`)。
 
-### S0-5 六件通用件 + S0 完成标志(2 天)
+### S0-5 环境底座 + 六件通用件 + S0 完成标志(3 天)
 
-- 设置:清单 `settings.schema`(zod)+ `api.settings.get / patch / onChange`,落 `settings.json`(truth,原子写)。
-- 账本读:`api.ledger.read(sessionId, { after })`。
-- 模型元数据:已在 S0-3 的 `Provider` 上,这里开 `queries.models`。
-- 扩展存储:清单 `storage: { kinds }` → `api.storage` 的 truth / derived 两类目录,行并进布局表。
-- 宿主档位:`assembleBackend` 的 `profile.services`,清单 `requires` 缺席不激活,`api.host.<name>` 缺席即 `undefined`。
-- 时钟:`Clock { now, setTimeout, setInterval }` 作为装配依赖;测试与门用假时钟。
-- 收件账本与 Job **只定记录形状**(`packages/contract/inbox-records.ts`、`job-records.ts`)并各留一份金样,实现在 S2-a。
+> 10-16 并入环境与提示词的底座(讨论见 `environment.md`,它是设计正本,这里只记执行顺序与状态)。顺序:① → ② → ③ → ④,每步一笔或几笔。
+
+- **① 上下文更新成独立消息 + 回放**:视图层 `ModelMessage` 多一种角色 `system`,正文 `<system-reminder>` 包着 key 行(不出现 environment 字样),紧跟在那轮用户消息之后;协议类映射角色(OpenAI 一族原样 `system`,Anthropic 紧挨的 `user`);记录 `context/turn-update { messageId }` 改成 `context/update { runId, requestIndex, set, removed }`(今天 `requestIndex` 恒 0),金样跟着改;重建历史时每条 `context/update` 在原位置重现、字节与当时相同(修今天的回放洞);测试:历史字节一致、没变化没有消息、只改一个 key 只发那一个、轮级块不进历史。
+- **② 内容源与预算**:`workdir` 块(会话功能自己填:路径、平台、shell)、`date` 块(按天)、`project` 块(根目录 `AGENTS.md`,没有就 `CLAUDE.md`,封顶 16KB,文件改了块就变)—— 后两者各一只内置小扩展;`request/recipe.budget` 分段估算(system 按段、system 消息按 key、工具按条并按来源、历史按角色,字符数与估算 token)+ `request/response` 真实值校准 + 查询 `session.budget`;测试:同一 agent 两个目录的会话 system 哈希相等、换目录后只多 `workdir` / `project` 两行、预算各段之和等于总估算。
+- **③ 六件通用件 + 扩展登记工具**:设置(清单 `settings.schema` + `api.settings.get / patch / onChange`,落 `settings.json`)、账本读(`api.ledger.read`)、模型元数据(`queries.models`)、扩展存储(清单 `storage: { kinds }` → `api.storage` truth / derived)、宿主档位(`profile`,`requires` 缺席不激活)、时钟(已有);`api.tools.register(tool)`(停用自动注销)、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.environment.invalidate()`(所有打开的会话重算并发信号)。
+- **④ 收件账本与 Job 只定记录形状**(`inbox-records.ts`、`job-records.ts`)并各留一份金样,实现在 S2-a;然后 S0 完成标志。
+- **不在这一批**:MCP(S3-1)、skills(S3-3)、`tools.load` 三档、子目录 `AGENTS.md`、agent 定义(S1-b)。
+
 - **S0 完成标志(★,全部命令)**:
   1. `node scripts/next-gate/chat-smoke.mjs`(假服务商,CI 跑):起后端 → `onething-next chat --json` 发一条 → 一次要授权的工具 → 答卡 → 收到最终回复;断言 NDJSON 帧序列与退出码 0。
   2. 同一脚本的中止段:流中发 SIGINT → `onething-next session ledger <id> --json` 的最后一条是 `run/end` 且 `outcome` 是 `aborted`,且没有不带 end 的块。
