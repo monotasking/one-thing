@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:设计稿第四版(10-16:独立消息;消息里不出现 environment 字样、只有 system;更新单位从轮改成请求;子目录 AGENTS.md 碰到才加载;MCP 名字常在定义按需;分段预算),等用户拍。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:设计稿第五版(10-16:独立 system 消息;记录按请求计但今天只在轮开头产生;子目录 AGENTS.md 碰到才加载**暂不做**;MCP 名字常在定义按需;分段预算),等用户拍。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -35,7 +35,7 @@
 
 ### 2.1 定义
 
-一条上下文更新 = **自模型上次看过以来,环境块里变了的那几行**。它是一条**独立的 `system` 消息**,不混进用户的话,也不叫 environment —— 上线的词只有 system;`SessionEnvironment` 是后端内部那个算出来的对象的名字,不出现在请求里。它紧跟在**触发它的那条消息之后**:一轮开头跟在用户消息后,一轮中间(工具跑完环境变了)跟在工具结果后。没有变化就没有这条消息。
+一条上下文更新 = **自模型上次看过以来,环境块里变了的那几行**。它是一条**独立的 `system` 消息**,不混进用户的话,也不叫 environment —— 上线的词只有 system;`SessionEnvironment` 是后端内部那个算出来的对象的名字,不出现在请求里。它紧跟在这一轮的用户消息之后。记录按请求计(`requestIndex`),但今天只在每轮第 0 次请求前产生;轮中间的更新等有真实的生产者(§3b)再开。没有变化就没有这条消息。
 
 **线上角色由服务商协议类决定**:OpenAI 这一族接受历史里的 `system` 角色消息,就原样发 `system`(DeepSeek 跑真请求验证一次);Anthropic 只有一个顶层 system、消息必须 user / assistant 交替,就发成 `user` 角色、紧挨着前一条,它的 API 会把相邻同角色合成一个 turn。不管哪种角色,**正文字节完全一样**。
 
@@ -59,17 +59,6 @@ mcp: github — 已连接,14 个工具:get_issue, list_issues, …(未加载,要
 </system-reminder>
 ```
 
-同一轮第 2 次请求(模型读了 `packages/backend-next/toolkit/x.ts`,那个目录有自己的 `AGENTS.md`):
-
-```
-[assistant]  (工具调用 read …)
-[tool]       (read 的结果)
-[system]
-<system-reminder>
-project:packages/backend-next: <那份 AGENTS.md 全文>
-</system-reminder>
-```
-
 第二轮(什么都没变):只有用户消息。
 
 第三轮(换了目录,github 掉线):
@@ -82,7 +71,6 @@ project:packages/backend-next: <那份 AGENTS.md 全文>
 <system-reminder>
 workdir: /Users/you/code/other(macOS,zsh)
 project: <other/AGENTS.md 全文>
-project:packages/backend-next: (removed)
 skills: (removed)
 mcp: github — 断开(连接被拒),工具已下线
 </system-reminder>
@@ -93,12 +81,12 @@ mcp: github — 断开(连接被拒),工具已下线
 - 块:`TurnBlock { key, text }`,环境对象的 `promptTurn` 是当前应有的全部块。
 - 「模型已看过的」= 把这条分支上此前所有 `context/update` 记录按序折一遍得到的表。
 - 差分 = 当前块对照已看过的表:文本不同的进 `set`,表里有而当前没有的进 `removed`。
-- 记录:`context/update { runId, requestIndex, set, removed }`,**每次请求前**算一次,有变化才记;一轮可以有多条(S0 未封板,把今天的 `context/turn-update { messageId }` 改成这个形状,金样跟着改)。折账给界面一个独立的「系统提示」行,挂在它跟着的那条消息下面。
+- 记录:`context/update { runId, requestIndex, set, removed }`,有变化才记;今天 `requestIndex` 恒为 0(轮开头),形状留给将来的轮中更新,S2 封板后记录只加不改所以现在就用通用形状(S0 未封板,把今天的 `context/turn-update { messageId }` 改成它,金样跟着改)。折账给界面一个独立的「系统提示」行,挂在那轮用户消息下面。
 - 轮级块 `promptEphemeral`:进本轮第一次请求的那条 system 消息,**不记账、不回放**,定义就是「不进历史」。
 
 ### 2.4 回放:历史里原位置重现
 
-重建历史时,每条 `context/update` 都在它当时的位置(所在请求的最后一条消息之后)用**同一个渲染函数**生成那条 system 消息,字节与当时发出的完全一致。这样模型在第 N 轮的上下文里仍有第 1 轮的快照和中间每次变化;差分「已看过」才真的成立;历史字节稳定,前缀缓存命中。今天没做这一步,是第一笔要修的洞。
+重建历史时,每条 `context/update` 都在它当时的位置(那轮用户消息之后)用**同一个渲染函数**生成那条 system 消息,字节与当时发出的完全一致。这样模型在第 N 轮的上下文里仍有第 1 轮的快照和中间每次变化;差分「已看过」才真的成立;历史字节稳定,前缀缓存命中。今天没做这一步,是第一笔要修的洞。
 
 ### 2.5 怎么更新:什么触发,动哪些 key
 
@@ -106,9 +94,8 @@ mcp: github — 断开(连接被拒),工具已下线
 
 | 触发 | 来源 | 会动的 key |
 | --- | --- | --- |
-| 换工作目录 | 账本 `session/workdir-changed` | `workdir`、`project`、全部 `project:<dir>`(清掉)、`skills` |
+| 换工作目录 | 账本 `session/workdir-changed` | `workdir`、`project`、`skills` |
 | 根目录说明文件改了 | project 扩展监听 / 轮开头重读 | `project` |
-| 工具碰到了带 `AGENTS.md` 的子目录 | `toolCall/call` 记下的 `touches`(§3b) | 新增 `project:<dir>` |
 | 装卸 skill | skills 扩展 `invalidate()` | system 的全局清单(下一轮 system 变)、环境块 `skills` |
 | MCP 连上 / 掉线 / `list_changed` | mcp 扩展 `invalidate()` | `mcp` |
 | `tools.load` | 账本 `tools/loaded` | 工具定义本身;`mcp` 那行的「未加载」字样 |
@@ -131,12 +118,10 @@ mcp: github — 断开(连接被拒),工具已下线
 
 **`skills` 扩展做什么**:后台发现(工作目录变、`skills.refresh` 命令、以后加目录监听)→ 缓存 → `invalidate()`;`environment` 变换读缓存填 system 段与 `skills` 块;经 `api.tools.register` 登记 `skill` 工具;契约 `skills`:`list`、`refresh`。宿主不按描述自动匹配,模型看清单自己选。
 
-## 3b. 项目说明文件:根目录常在,子目录碰到才加载
+## 3b. 项目说明文件:根目录常在;子目录的暂不做
 
-- 根目录 `<workdir>/AGENTS.md`(没有就 `CLAUDE.md`)→ 块 `project`,封顶 16KB,会话一开始就在。
-- 子目录的 `AGENTS.md` / `CLAUDE.md` → **工具碰到那个子目录下的文件时才加载**,成为块 `project:<相对目录>`,一次加载、以后不重发(差分保证),换工作目录全部清掉。不预先扫全仓:几十份子目录说明全塞进去既贵又噪;这也是 Claude Code 对嵌套 `CLAUDE.md`、Codex 对 `AGENTS.md` 链的做法。
-- 判据现成:准备段算出的脚印 `touches` 就是工具碰了哪些路径。把它记进 `toolCall/call`(界面顺带能画「这次动了哪些文件」);project 扩展观察这些路径,沿「工作目录 → 文件所在目录」的链查说明文件,有而未见过的进缓存、`invalidate()`;下一次请求的 system 消息里就有了。
-- 同一目录两个文件都在就取 `AGENTS.md`;链上最多几份,各自封顶。
+- 根目录 `<workdir>/AGENTS.md`(没有就 `CLAUDE.md`)→ 块 `project`,封顶 16KB,会话一开始就在;文件改了块就变。
+- 子目录的说明文件**暂不做**(用户 10-16:它把环境和工具调用耦合起来,今天没有真实需要)。将来要做的形状记在这里备查:工具碰到子目录下的文件时才加载成 `project:<相对目录>`,判据是准备段算出的脚印 `touches`(那时再记进 `toolCall/call`),这也会是第一个轮中更新的生产者。
 
 ## 4. MCP
 
@@ -173,8 +158,7 @@ mcp: github — 断开(连接被拒),工具已下线
 | 原语 | 是什么 |
 | --- | --- |
 | 历史回放 | 每条 `context/update` 在原位置重现为一条 system 消息,与当时同一渲染函数;**第一笔先修** |
-| `context/update { runId, requestIndex, set, removed }` | 更新单位从轮改成请求,一轮可多条;替换今天的 `context/turn-update { messageId }`(S0 未封板,金样跟着改) |
-| `toolCall/call.touches` | 准备段算出的脚印记进账本,子目录说明文件与界面都读它 |
+| `context/update { runId, requestIndex, set, removed }` | 替换今天的 `context/turn-update { messageId }`(S0 未封板,金样跟着改);今天只在轮开头产生 |
 | `system` 消息角色 | 视图层的 `ModelMessage` 多一种角色,协议类各自映射(OpenAI 一族原样 `system`,Anthropic 紧挨的 `user`);正文只有 `<system-reminder>` 包着的 key 行,不出现 environment 字样 |
 | `tools.load` 宿主级工具 + 记录 `tools/loaded` | 名字常在、定义按需;加载是会话事实 |
 | 预算表 | `request/recipe` 带分段估算,`request/response` 带真实值校准(§9) |
@@ -185,9 +169,8 @@ mcp: github — 断开(连接被拒),工具已下线
 ## 7. 保证(写成测试)
 
 1. 同一用户、同一 agent、同一工具面,两个不同目录的会话 system 哈希相等。
-2. 第 N 轮的历史里,每条 `context/update` 在原位置重现,正文字节与当时发出的相同;换服务商协议只换角色不换正文;一轮中间的更新跟在工具结果后。
+2. 第 N 轮的历史里,每条 `context/update` 在原位置(那轮用户消息之后)重现,正文字节与当时发出的相同;换服务商协议只换角色不换正文。
 3. 连续三轮没有输入变化,没有 system 消息;只改一个块,那条消息只有那一个 key;删掉的 key 标 `(removed)`;消息里不出现 environment 字样。
-3b. 工具读了带 `AGENTS.md` 的子目录下的文件,同一轮的下一次请求里出现 `project:<dir>`,之后不重发;换目录后标 `(removed)`;不碰的子目录永不出现。
 4. 轮级块只在那一轮出现,历史里没有。
 5. 核心目录零提示词文本:两格初值为空,全由登记者填(进 `core:gate`)。
 6. `invalidate()` 让所有打开的会话重算、各发一次信号。
@@ -213,10 +196,10 @@ mcp: github — 断开(连接被拒),工具已下线
 
 | 笔 | 内容 | 排期 |
 | --- | --- | --- |
-| 1 | 上下文更新改成独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);记录改 `context/update { runId, requestIndex }`,一轮可多条;`toolCall/call` 记 `touches`;修回放洞;保证 2、3、4 的测试 | 现在 |
+| 1 | 上下文更新改成独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);记录改 `context/update { runId, requestIndex }`;修回放洞;保证 2、3、4 的测试 | 现在 |
 | 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9 | 现在 |
 | 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`、`tools.load` 与 `tools/loaded`;保证 5、6 | S0-5 |
-| 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录常在,子目录碰到才加载,§3b);保证 1、3b | S0-5 |
+| 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录,§3b);保证 1 | S0-5 |
 | 5 | `mcp` 扩展(三档、名字清单、询问人、采样、契约) | S3-1 |
 | 6 | `skills` 扩展(全局进 system、项目进块、`skill` 工具) | S3-3 |
-| 7 | `@服务器` 加面、agent 点名 skill 进 system | 需要时 |
+| 7 | `@服务器` 加面、agent 点名 skill 进 system、子目录说明文件碰到才加载(轮中更新) | 需要时 |
