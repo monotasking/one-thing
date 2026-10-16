@@ -1,6 +1,6 @@
 # 工具调用的架构:职责拆分与执行效率(10-16)
 
-状态:设计稿,等用户拍。拍了就按 §7 的一笔落地。今天的代码是 U22 ① 第二版(`e5ecff11c`):脚印调度已经在,但「准备」与「执行」还混在 `Toolkit.run()` 一只方法里,参数解析两次,`toolCall/call` 的落账顺序跟着并发走。
+状态:设计稿,等用户拍。拍了就按 §7 与 §7b 两笔落地。今天的代码是 U22 ① 第二版(`e5ecff11c`):脚印调度已经在,但「准备」与「执行」还混在 `Toolkit.run()` 一只方法里,参数解析两次,`toolCall/call` 的落账顺序跟着并发走。
 
 ## 1. 目标
 
@@ -83,7 +83,7 @@
 - 真正的大头在模型请求本身和送进去的 token 数,这就是 U22 ② 的 32KB 封顶与「system 段逐字相同、历史只在尾部增长」(前缀缓存)要守的。
 - 账本每条调用两次 `write`(call、result),要问权限的再加两次;只有 `permission/answered` fsync。不是瓶颈。
 
-## 7. 与今天的差别,一笔落地
+## 7. 与今天的差别,第一笔
 
 - `toolkit-runner.ts`:`run()` 拆成 `prepare(calls)` / `execute(prepared)`,外面套 `runBatch()`;`footprint()` 删掉(脚印在准备段产出)。
 - 新文件 `toolkit-schedule.ts`:`footprintsConflict` 搬进来,加 `planExecution`;纯函数,单测。
@@ -92,6 +92,10 @@
 - `session-run.ts`:`RunHandle.toolkit` 只剩 `surface()` 与 `runBatch()`。
 - 测试:§4 的 1、2、4、5 新增,3、6 改断言(四条 call 先按序记,结果后到)。
 - `stage:gate` 不动(两个相位仍只在 `toolkit-runner.ts` 发)。
+
+## 7b. 第二笔:工具参数边写边看(10-16 用户要求)
+
+模型吐 `tool_calls` 增量时,服务商除了拼装,也往 `sink` 发块:`partStart(kind: 'tool_input')` → 每个增量一条 `chunk` → 参数齐了 `partEnd`。`ModelCalls` 对它和文本块一样处理:发 `part.chunk` 信号(`runId` / `requestIndex` / `partIndex` / kind / 文本),界面经 SSE 实时显示「正在写参数…」;`inFlight` 查询补半截时也带上。账本不记这些块(U16),完整参数落在 `toolCall/call`:**流的时候看信号,事后看账本**。改动在 `provider-openai-chat.ts`(发块)与 `provider-call-stream.ts`(放行 `tool_input`),DeepSeek 自动继承;测试:假服务商按脚本吐参数增量,信号序列里出现 `tool_input` 块且 `toolCall/call` 的参数等于拼起来的 JSON。
 
 ## 8. 以后能长什么
 
