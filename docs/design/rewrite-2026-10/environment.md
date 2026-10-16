@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:设计稿第二版,等用户拍。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:设计稿第三版(10-16 用户三条意见:独立消息、MCP 名字常在定义按需、分段预算),等用户拍。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -35,52 +35,60 @@
 
 ### 2.1 定义
 
-一条上下文更新 = **自模型上次看过以来,环境块里变了的那几行**。它不是一条消息,是**附在开启这一轮的那条用户消息上的一段文本**,正文之后、空一行、`<environment>` 包着,一行一个 `key: 文本`,删掉的 key 标 `(removed)`。没有变化就一个字都不追加。
+一条上下文更新 = **自模型上次看过以来,环境块里变了的那几行**。它是一条**独立的消息**,不混进用户的话:视图层的角色叫 `environment`,放在开启这一轮的那条用户消息**之前**(先给事实,再给请求)。没有变化就没有这条消息。
 
-为什么附在用户消息上而不是单独一条消息或 system:Anthropic 只有一个 system 参数、不接受历史里的第二条 system 消息,附在用户消息上是所有服务商都接受的唯一放法;放进 system 则每次变化让整个前缀缓存失效,而且模型只看到新状态、看不到「变了」。Claude Code 的 `<system-reminder>`、Codex 的 `<environment_context>` 都是这一种。
+**线上角色由服务商协议类决定**:OpenAI 这一族接受历史里的 `system` 角色消息,就发成 `system`(DeepSeek 跑真请求验证一次);Anthropic 只有一个顶层 system、消息必须 user / assistant 交替,就发成 `user` 角色、紧挨着真用户消息,它的 API 会把相邻同角色合成一个 turn。不管哪种角色,**正文字节完全一样**,所以差分与回放不受服务商影响。
+
+为什么不放 system 参数:每次变化让整个前缀缓存失效,模型只看到新状态、看不到「变了」,而且 system 跨会话就不再相同。
 
 ### 2.2 字节长什么样
 
-第一条用户消息(全量快照):
+第一轮(全量快照),两条消息:
 
 ```
-帮我看看 issue 12 为什么还没修
-
-<environment>
+[environment]
+<system-reminder>
+来自宿主的环境事实,不是用户说的话。
 workdir: /Users/you/code/start-electron(macOS,zsh)
 date: 2026-10-16
 project: <AGENTS.md 全文,封顶 16KB>
 skills: feature — 在新后端加一个功能时用…;review — 审一笔改动时用…
-mcp: github — 已连接,14 个工具
-</environment>
+mcp: github — 已连接,14 个工具:get_issue, list_issues, …(未加载,要用先 tools.load)
+</system-reminder>
+
+[user]
+帮我看看 issue 12 为什么还没修
 ```
 
-第二条(什么都没变):只有用户原文。
+第二轮(什么都没变):只有用户消息。
 
-第三条(换了目录,github 掉线):
+第三轮(换了目录,github 掉线):
 
 ```
-那这个目录呢
-
-<environment>
+[environment]
+<system-reminder>
+来自宿主的环境事实,不是用户说的话。
 workdir: /Users/you/code/other(macOS,zsh)
 project: <other/AGENTS.md 全文>
 skills: (removed)
 mcp: github — 断开(连接被拒),工具已下线
-</environment>
+</system-reminder>
+
+[user]
+那这个目录呢
 ```
 
 ### 2.3 数据模型
 
 - 块:`TurnBlock { key, text }`,环境对象的 `promptTurn` 是当前应有的全部块。
-- 「模型已看过的」= 把这条分支上此前每条用户消息身上记的 `context/turn-update`(`set` / `removed`)按序折一遍得到的一张表。
+- 「模型已看过的」= 把这条分支上此前每条用户消息身上记的 `context/turn-update`(`set` / `removed`)按序折一遍得到的表。
 - 差分 = 当前块对照已看过的表:文本不同的进 `set`,表里有而当前没有的进 `removed`。
-- 记录:`context/turn-update { messageId, set, removed }`,挂在开启这一轮的用户消息上,一轮最多一条(多次请求共用)。
-- 轮级块 `promptEphemeral`:也追加在这一轮,**不记账、不回放**,定义就是「不进历史」;它的信息在别处另有落点(附件本身是内容块、权限拒绝在工具结果里)。
+- 记录:`context/turn-update { messageId, set, removed }`,挂在开启这一轮的用户消息上,一轮最多一条(多次请求共用)。折账给界面一个独立的「环境」行,不当用户原文显示。
+- 轮级块 `promptEphemeral`:进这一轮的那条 environment 消息,**不记账、不回放**,定义就是「不进历史」;它的信息在别处另有落点(附件本身是内容块、权限拒绝在工具结果里)。
 
-### 2.4 回放:历史里的用户消息要带着当时的尾部
+### 2.4 回放:历史里每条用户消息前面重现当时那条
 
-重建历史时,每条过去的用户消息都按它身上的 `context/turn-update` 用**同一个渲染函数**把尾部渲染回去,字节与当时发出的完全一致。这样:模型在第 N 轮的上下文里仍然有第 1 轮的快照和中间每次变化;差分「已看过」才真的成立;历史字节稳定,服务商的前缀缓存命中。今天没做这一步,是第一笔要修的洞。界面从折账的 `turnContext` 单独画这一段(折叠的「环境」行),不当用户原文显示。
+重建历史时,每条过去的用户消息身上有 `context/turn-update` 的,就在它前面用**同一个渲染函数**生成当时那条 environment 消息,字节与当时发出的完全一致。这样模型在第 N 轮的上下文里仍然有第 1 轮的快照和中间每次变化;差分「已看过」才真的成立;历史字节稳定,前缀缓存命中。今天没做这一步,是第一笔要修的洞。
 
 ### 2.5 怎么更新:谁在什么时候改环境
 
@@ -89,11 +97,12 @@ mcp: github — 断开(连接被拒),工具已下线
 | 输入 | 来源 | 变了怎么通知 |
 | --- | --- | --- |
 | 工作目录、模型等会话元数据 | 账本事实(`session/workdir-changed` 等) | 落账即重算 |
+| 本会话加载了哪些工具 | 账本事实 `tools/loaded`(§5) | 落账即重算 |
 | 设置 | `settings.json`(S0-5) | 设置变即重算 |
 | agent 定义 | 文件(T7) | 文件变即重算 |
 | 扩展的贡献(skill 清单、MCP 状态、工具目录) | 各扩展自己的缓存 | 扩展调 `api.environment.invalidate()`,所有打开的会话重算 |
 
-环境变换(`environment` 相位)是**同步纯读,50ms**:扩展在后台扫目录、连服务器、收通知,把结果放进自己的缓存,然后 `invalidate()`;变换只读缓存。重算后结果不同就发 `session.environment-changed`,界面和下一轮的尾部读的是同一个对象 —— 没有「预报」。
+环境变换(`environment` 相位)是**同步纯读,50ms**:扩展在后台扫目录、连服务器、收通知,把结果放进自己的缓存,然后 `invalidate()`;变换只读缓存。重算后结果不同就发 `session.environment-changed`,界面和下一轮读的是同一个对象 —— 没有「预报」。
 
 ## 3. skills
 
@@ -125,16 +134,28 @@ mcp: github — 断开(连接被拒),工具已下线
 
 **「用 xxx mcp」怎么落**:系统不猜,模型选。系统保证选得到:前缀 = 服务器名、环境块有状态、没配的能告诉用户怎么配。界面里 `@github` 是确定性的路:`turnSetup` 把那台的工具加进本轮工具面(后一步)。
 
-## 5. 工具面与预算(先定形状,后做)
+## 5. 工具面三档:名字常在,定义按需
 
-一台服务器几十条定义,每轮都进请求。顺序:环境裁面(agent / 设置说本会话带哪几台)→ 描述截断 → 延迟工具(环境块只列名字,模型调宿主级 `tools.load([...])` 取完整定义)。v1 不做,环境的 `tools` 一格给它留位置。
+一台 MCP 服务器几十条定义,几台就上百条,全进请求会撑爆上下文。工具面分三档:
+
+| 档 | 什么进请求 | 谁决定 |
+| --- | --- | --- |
+| **常驻** | 完整定义:内置工具,加 agent 定义或设置钉住的服务器 | agent 定义 / 设置 |
+| **已连未加载** | 只有名字:环境块 `mcp` 每台一行 —— 服务器名、一句说明、工具名清单(超过 30 个只列前 30 加「等 N 个」) | 模型要用时调宿主级 `tools.load({ server })` 或 `tools.load({ names })`,定义进下一次请求 |
+| **未连** | 一行「可启用」 | 人点头(权限卡)才连 |
+
+**加载是会话事实**:`tools.load` 落一条 `tools/loaded { names }`,环境的 `tools` 一格从账本折出来,所以重启后同一会话的工具面不变,界面也知道。界面里 `@github` 走同一条路,不经模型。`tools.load` 是宿主级工具,对内置、MCP、将来的插件一视同仁,它管的是工具面不是 MCP。
+
+名字的代价:一个名字约 5 token,一百个工具约 500 token,进环境块一次、以后只在变化时重发。
 
 ## 6. 核心要补的原语
 
 | 原语 | 是什么 |
 | --- | --- |
 | 历史回放尾部 | `toModelMessages` 对每条用户消息按 `turnContext` 渲染尾部,与当时同一函数;**第一笔先修** |
-| `<environment>` | 尾块标签与渲染;记录 `context/turn-update` 不改名 |
+| `environment` 消息角色 | 视图层的 `ModelMessage` 多一种角色,协议类各自映射(`system` 或紧挨的 `user`);正文 `<system-reminder>` 包着 |
+| `tools.load` 宿主级工具 + 记录 `tools/loaded` | 名字常在、定义按需;加载是会话事实 |
+| 预算表 | `request/recipe` 带分段估算,`request/response` 带真实值校准(§9) |
 | `api.tools.register(tool)` | 扩展登记工具,停用自动注销 |
 | 环境 `tools` 一格 + `toolkit.surface(ids)` | 本会话工具面由环境决定 |
 | `api.environment.invalidate()` | 扩展通知贡献变了,所有打开的会话重算并发信号 |
@@ -142,21 +163,37 @@ mcp: github — 断开(连接被拒),工具已下线
 ## 7. 保证(写成测试)
 
 1. 同一用户、同一 agent、同一工具面,两个不同目录的会话 system 哈希相等。
-2. 第 N 轮的历史里,第 1 条用户消息带着当时的全量快照、中间每条带着当时的变化,字节与当时发出的相同。
-3. 连续三轮没有输入变化,尾部为空;只改一个块,尾部只有那一个 key;删掉的 key 标 `(removed)`。
+2. 第 N 轮的历史里,第 1 条用户消息前面是当时的全量快照、中间每条前面是当时的变化,正文字节与当时发出的相同;换服务商协议只换角色不换正文。
+3. 连续三轮没有输入变化,没有 environment 消息;只改一个块,那条消息只有那一个 key;删掉的 key 标 `(removed)`。
 4. 轮级块只在那一轮出现,历史里没有。
 5. 核心目录零提示词文本:两格初值为空,全由登记者填(进 `core:gate`)。
 6. `invalidate()` 让所有打开的会话重算、各发一次信号。
 7. skills:全局清单在 system、项目清单在环境块;项目盖用户;换目录后尾部只有 `skills` 与 `project`;`skill` 工具答得出正文与附件。
-8. MCP(SDK 内存运输起假服务器):两条工具带前缀出现在面上;调一次转发到位;`list_changed` 后面与块都变;断开后块写断开、工具下线;调用问人;资源从不出现在面上。
+8. MCP(SDK 内存运输起假服务器):未钉住的服务器只在环境块里列名字;`tools.load` 后定义进面、落账、重启仍在;调一次转发到位;`list_changed` 后面与块都变;断开后块写断开、工具下线;调用问人;资源从不出现在面上。
+9. 每次请求的 `request/recipe` 带分段预算,各段之和等于总估算;`request/response` 的真实值与估算的比写进校准;CLI `session budget` 答得出表。
+
+## 9. 上下文预算:每次请求占了什么,分段记
+
+每次请求都在账本里留一张表,界面画一条堆叠条,CLI `onething-next session budget` 直接答:
+
+| 段 | 怎么分 | 来源怎么知道 |
+| --- | --- | --- |
+| system | 按段 id:agent 定义、全局 skill 清单、固定约定 | `SystemSegment.id` |
+| environment | 这次请求里所有 environment 消息,按 key | `TurnBlock.key` |
+| tools | 每条工具定义一行,再按来源汇总:内置 / `mcp:<服务器>` / `skills` | 登记时记下谁登记的(`origin`),工具自己不用管 |
+| history | 用户消息、助手消息、工具结果,各自合计 | 消息角色 |
+| 合计 | 估算总数;服务商报回的真实输入 token;缓存命中数 | `request/response` |
+
+每段记字符数与估算 token;估算器用上一次「真实 / 估算」的比校准,所以分段数字可信、总数是真的。记录位置:`request/recipe.budget`(估算与分段)、`request/response.usage`(真实)。目的有两个:看得见谁在吃上下文(MCP 名字清单?项目文件?历史?),以及给工具面裁面、历史压缩一个按数字触发的依据。
 
 ## 8. 落地分笔
 
 | 笔 | 内容 | 排期 |
 | --- | --- | --- |
-| 1 | 修回放洞;`<environment>` 渲染;保证 2、3、4 的测试 | 现在 |
-| 2 | `api.environment.invalidate()`、环境 `tools` 一格、`api.tools.register`、保证 5、6 | S0-5 |
-| 3 | 内容源:`workdir`(会话功能)、`date`、`project`(`AGENTS.md`,无则 `CLAUDE.md`,封顶 16KB)两只内置小扩展;保证 1 | S0-5 |
-| 4 | `mcp` 扩展 | S3-1 |
-| 5 | `skills` 扩展(全局进 system、项目进块、`skill` 工具) | S3-3 |
-| 6 | 延迟工具、`@服务器` 加面、agent 点名 skill 进 system | 需要时 |
+| 1 | 环境更新改成独立 `environment` 消息(协议类映射角色,`<system-reminder>` 正文);修回放洞;保证 2、3、4 的测试 | 现在 |
+| 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9 | 现在 |
+| 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`、`tools.load` 与 `tools/loaded`;保证 5、6 | S0-5 |
+| 4 | 内容源:`workdir`(会话功能)、`date`、`project`(`AGENTS.md`,无则 `CLAUDE.md`,封顶 16KB);保证 1 | S0-5 |
+| 5 | `mcp` 扩展(三档、名字清单、询问人、采样、契约) | S3-1 |
+| 6 | `skills` 扩展(全局进 system、项目进块、`skill` 工具) | S3-3 |
+| 7 | `@服务器` 加面、agent 点名 skill 进 system | 需要时 |
