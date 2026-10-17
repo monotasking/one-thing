@@ -1,6 +1,7 @@
 import type { ExtensionDefinition } from '@onething/backend-next/extension'
 import { agentExtension } from './agent/agent-extension.js'
 import { autoTitleExtension } from './auto-title/auto-title-extension.js'
+import { claudeExtension } from './claude/claude-extension.js'
 import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
@@ -13,6 +14,7 @@ import { workspaceExtension } from './workspace/workspace-extension.js'
 export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   fakeProviderExtension,
   deepseekExtension,
+  claudeExtension,
   workspaceExtension,
   projectInstructionsExtension,
   costExtension,

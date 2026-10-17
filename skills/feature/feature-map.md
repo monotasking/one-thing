@@ -26,6 +26,7 @@
 | --- | --- | --- |
 | `agent` | agent 定义 | 把 agent 定义成文件:store/ext/agent/truth/<名字>.md,frontmatter 写 name / provider / model / tools(逗号分开),正文是指令。设置 agent.active 点名哪只生效;environment 变换按它填模型、在 system 最前面加一段指令、把工具面裁成它列的那些(账本里已定的模型优先)。已有文件改了自动重读,新加文件经 agent.reload。 |
 | `auto-title` | 自动标题 | 第一轮完整结束后,拿用户的话与助手的回答请辅助模型起一个短标题,经 api.sessions.rename 写成 session/renamed(by ext:auto-title);已有标题、后续轮次、设置关掉都不动。 |
+| `claude` | Claude | Anthropic 的 Claude 服务商:Messages 协议,四个模型(fable-5-1、opus-5-5、sonnet-5-5、haiku-5-5),目录数字抄 2026-10-17 的官方模型页与价格页(haiku 记的是 10 万 token 以下那一档)。钥匙读环境变量 ONETHING_NEXT_ANTHROPIC_KEY(凭证池在 S3-1)。 |
 | `cost` | 花费读数 | 看每次模型请求(含辅助请求,按 purpose 分)的用量,乘目录里的单价记一条 ext/cost/request,发 cost.updated 信号;查询 cost.session 按会话汇总。目录里没有单价的请求记 usd 为空、计进 unpriced。 |
 | `deepseek` | DeepSeek | DeepSeek 服务商:OpenAI Chat 协议,deepseek-chat 与 deepseek-reasoner 两个模型,思考块走 reasoning_content,缓存命中的输入按 prompt_cache_hit_tokens 记。钥匙读环境变量 ONETHING_NEXT_DEEPSEEK_KEY(凭证池在 S3-1)。 |
 | `fake-provider` | 假服务商 | 测试与门用的服务商:按脚本吐块与工具调用,没脚本时回显最后一句;能挂起等中止、能按指令抛错。没脚本时也认两条指令(进程外的冒烟脚本靠它):用户说「!hang」就吐两个字后挂起等中止,说「!tool <工具名> <JSON 参数>」就先调一次那个工具、下一次再回显。 |
