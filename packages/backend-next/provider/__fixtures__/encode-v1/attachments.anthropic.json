@@ -1,0 +1,52 @@
+{
+  "model": "m",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "<system-reminder>\ndate: 2026-10-17\n</system-reminder>"
+        },
+        {
+          "type": "text",
+          "text": "<attachment path=\"/fixtures/shot.png\" name=\"shot.png\" mime=\"image/png\" bytes=\"68\" />\n"
+        },
+        {
+          "type": "text",
+          "text": "<attachment path=\"/fixtures/notes.md\" name=\"notes.md\" mime=\"text/markdown\" bytes=\"120\" />\n"
+        },
+        {
+          "type": "text",
+          "text": "看看这张截图和这份笔记"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "看到了两个附件:shot.png 和 notes.md。"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "system": "sys",
+  "tools": [
+    {
+      "name": "read",
+      "description": "读文件",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

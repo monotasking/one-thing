@@ -1,0 +1,40 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\ndate: 2026-10-17\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<attachment path=\"/fixtures/shot.png\" name=\"shot.png\" mime=\"image/png\" bytes=\"68\" />\n"
+      },
+      {
+        "kind": "text",
+        "text": "<attachment path=\"/fixtures/notes.md\" name=\"notes.md\" mime=\"text/markdown\" bytes=\"120\" />\n"
+      },
+      {
+        "kind": "text",
+        "text": "看看这张截图和这份笔记"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "看到了两个附件:shot.png 和 notes.md。"
+      }
+    ]
+  }
+]

@@ -1,4 +1,4 @@
-import type { Inline, Ref } from '@onething/contract/shapes'
+import type { Attachment, Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
@@ -135,8 +135,8 @@ function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): Folded
 
 function toModelMessage(message: FoldedMessage): ModelMessage {
   if (message.role === 'user') {
-    const parts: ModelContentPart[] = [{ kind: 'text', text: inlineToText(message.content) }]
-    for (const attachment of message.attachments) parts.push({ kind: 'image', ref: attachment })
+    const parts: ModelContentPart[] = message.attachments.map((attachment): ModelContentPart => ({ kind: 'text', text: attachmentLine(attachment) }))
+    parts.push({ kind: 'text', text: inlineToText(message.content) })
     return { id: message.id, role: 'user', content: parts }
   }
   const content: ModelContentPart[] = []
@@ -155,6 +155,14 @@ function toModelMessage(message: FoldedMessage): ModelMessage {
     }
   }
   return { id: message.id, role: 'assistant', content }
+}
+
+function attachmentLine(attachment: Attachment): string {
+  return `<attachment path="${attributeValue(attachment.path)}" name="${attributeValue(attachment.name)}" mime="${attributeValue(attachment.mime)}" bytes="${attachment.bytes}" />\n`
+}
+
+function attributeValue(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 function inlineToText(value: Inline | Ref): string {

@@ -1,12 +1,14 @@
+import path from 'node:path'
 import { sessionContract } from '@onething/contract/session'
 import type { StreamFrame } from '@onething/contract/contract-define'
-import { flagString, type ParsedArgs } from './cli-next-args.js'
+import { flagString, flagStrings, type ParsedArgs } from './cli-next-args.js'
 import { connect } from './cli-next-connect.js'
 import { printJson, usage } from './cli-next-output.js'
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
-  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--answer allow|deny] "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录)')
+  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--answer allow|deny] [--attach <file>]... "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录;--attach 可给多次,相对路径按当前目录解析)')
+  const attachments = flagStrings(args.flags, 'attach').map((file) => ({ path: path.resolve(file) }))
   const { client } = await connect(args.storeRoot)
   const session = client.of(sessionContract)
   let sessionId = flagString(args.flags, 'session')
@@ -43,7 +45,7 @@ export async function runChat(args: ParsedArgs): Promise<number> {
       if (record.type === 'run/rejected' && runId !== null && record.data.runId === runId) return
     }
   })()
-  const sent = await session.commands.send({ sessionId, text })
+  const sent = await session.commands.send({ sessionId, text, ...(attachments.length === 0 ? {} : { attachments }) })
   runId = sent.runId
   printJson({ kind: 'sent', ...sent })
   await pump

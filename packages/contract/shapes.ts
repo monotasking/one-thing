@@ -6,6 +6,14 @@ export interface Ref {
 
 export type Inline = string | { readonly ref: Ref }
 
+export interface Attachment {
+  readonly path: string
+  readonly name: string
+  readonly mime: string
+  readonly bytes: number
+  readonly sha256: string
+}
+
 export const INLINE_LIMIT_BYTES = 64 * 1024
 
 export function isRef(value: unknown): value is Ref {

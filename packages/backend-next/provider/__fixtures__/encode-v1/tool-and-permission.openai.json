@@ -7,7 +7,7 @@
     },
     {
       "role": "user",
-      "content": "读一下 a.ts"
+      "content": "<attachment path=\"/fixtures/a.ts\" name=\"a.ts\" mime=\"text/x-typescript\" bytes=\"12\" />\n读一下 a.ts"
     },
     {
       "role": "assistant",

@@ -1,4 +1,4 @@
-import type { Inline, Ref } from './shapes.js'
+import type { Attachment, Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 
 export type SessionKind = 'chat' | 'coding'
@@ -46,7 +46,7 @@ export type MessageUser = Rec<'message/user', {
   readonly id: string
   readonly branchId: string
   readonly content: Inline
-  readonly attachments: readonly Ref[]
+  readonly attachments: readonly Attachment[]
   readonly source: 'user' | `ext:${string}`
 }>
 export type MessageDeleted = Rec<'message/deleted', { readonly messageId: string }>

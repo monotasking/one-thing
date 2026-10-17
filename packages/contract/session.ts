@@ -63,6 +63,11 @@ export type InFlight = z.infer<typeof inFlightSchema>
 
 const sessionIdInput = z.object({ sessionId: z.string().min(1) })
 
+const attachmentInputSchema = z.union([
+  z.object({ path: z.string().min(1) }).strict(),
+  z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
+])
+
 export const sessionContract = defineContract('session', '会话:建、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。', {
   commands: {
     create: {
@@ -71,8 +76,8 @@ export const sessionContract = defineContract('session', '会话:建、发消息
       output: z.object({ id: z.string() }),
     },
     send: {
-      description: '发一条用户消息;会话正忙就并入当前轮',
-      input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional() }),
+      description: '发一条用户消息;会话正忙就并入当前轮。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
+      input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional(), attachments: z.array(attachmentInputSchema).optional() }),
       output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean() }),
     },
     abort: {
@@ -136,6 +141,14 @@ export const sessionContract = defineContract('session', '会话:建、发消息
     SESSION_NOT_FOUND: '没有这个会话',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',
+    CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',
+    CHAT_WITH_WORKDIR: 'chat 会话不带工作目录;要工作目录就建 coding 会话',
+    ATTACHMENT_PATH_NOT_ABSOLUTE: '附件路径必须是绝对路径(相对路径与 ~ 由客户端自己解析)',
+    ATTACHMENT_NOT_FOUND: '附件不存在或读不了',
+    ATTACHMENT_IS_DIRECTORY: '附件是目录',
+    ATTACHMENT_TOO_LARGE: '附件超过 32MB',
+    ATTACHMENT_TYPE_UNSUPPORTED: '这种文件模型看不了',
+    ATTACHMENT_TEXT_TOO_LARGE: '文本附件超过 256KB:放进工作目录让模型用 read 读,或拆小',
   },
 })
 

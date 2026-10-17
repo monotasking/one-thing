@@ -29,9 +29,11 @@
       "content": "读一下 a.ts",
       "attachments": [
         {
-          "hash": "abc",
+          "path": "/fixtures/a.ts",
+          "name": "a.ts",
+          "mime": "text/x-typescript",
           "bytes": 12,
-          "mime": "text/plain"
+          "sha256": "594543e4bdf96e6168a1386805e282fd175f61a15de183a73c08c0a982566074"
         }
       ],
       "source": "user",

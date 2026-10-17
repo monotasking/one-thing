@@ -20,7 +20,11 @@ export function sessionRoutes(sessions: Sessions): Hono {
     const input = c.req.valid('json')
     const session = await open(input.sessionId)
     try {
-      return c.json(await session.send({ text: input.text, ...(input.messageId === undefined ? {} : { messageId: input.messageId }) }))
+      return c.json(await session.send({
+        text: input.text,
+        ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+        ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+      }))
     } catch (err) {
       if (err instanceof RunRejectedError) throw new ContractError('RUN_REJECTED', err.message, { runId: err.runId, by: err.by, reason: err.reason })
       throw err

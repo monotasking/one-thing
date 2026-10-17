@@ -5,15 +5,11 @@
     "content": [
       {
         "kind": "text",
-        "text": "读一下 a.ts"
+        "text": "<attachment path=\"/fixtures/a.ts\" name=\"a.ts\" mime=\"text/x-typescript\" bytes=\"12\" />\n"
       },
       {
-        "kind": "image",
-        "ref": {
-          "hash": "abc",
-          "bytes": 12,
-          "mime": "text/plain"
-        }
+        "kind": "text",
+        "text": "读一下 a.ts"
       }
     ]
   },

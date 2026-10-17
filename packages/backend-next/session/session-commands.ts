@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import type { SessionBudget } from '@onething/contract/session'
 import type { Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
@@ -11,6 +12,7 @@ import type { PermissionDesk, PermissionRequest } from '@onething/backend-next/p
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
+import { prepareAttachments, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { SessionEnvironmentState } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
@@ -44,6 +46,7 @@ export interface SessionDeps {
 
 export interface SendInput {
   readonly text: Inline
+  readonly attachments?: readonly AttachmentInput[]
   readonly messageId?: string
   readonly source?: 'user' | `ext:${string}`
 }
@@ -87,9 +90,10 @@ export class Session {
   }
 
   async send(input: SendInput): Promise<SendResult> {
+    const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
     const messageId = input.messageId ?? randomUUID()
     const source = input.source ?? 'user'
-    await this.ledger.append({ type: 'message/user', data: { id: messageId, branchId: ROOT_BRANCH_ID, content: input.text, attachments: [], source } })
+    await this.ledger.append({ type: 'message/user', data: { id: messageId, branchId: ROOT_BRANCH_ID, content: input.text, attachments, source } })
     if (this.activeRun !== null) {
       this.steering.push()
       return { messageId, runId: this.activeRun.id, steered: true }

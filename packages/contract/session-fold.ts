@@ -1,4 +1,4 @@
-import type { Inline, Ref } from './shapes.js'
+import type { Attachment, Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
@@ -37,7 +37,7 @@ export interface FoldedUserMessage {
   readonly time: number
   readonly branchId: string
   readonly content: Inline
-  readonly attachments: readonly Ref[]
+  readonly attachments: readonly Attachment[]
   readonly source: string
   readonly deleted: boolean
 }

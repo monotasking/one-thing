@@ -7,6 +7,10 @@
       "content": [
         {
           "type": "text",
+          "text": "<attachment path=\"/fixtures/a.ts\" name=\"a.ts\" mime=\"text/x-typescript\" bytes=\"12\" />\n"
+        },
+        {
+          "type": "text",
           "text": "读一下 a.ts"
         }
       ]

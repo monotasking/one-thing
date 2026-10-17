@@ -5,7 +5,7 @@ import { sessionContract, type SessionContract } from '../session.js'
 
 describe('契约', () => {
   it('类型从契约一处派生到两头', () => {
-    expectTypeOf<CommandInput<SessionContract, 'send'>>().toEqualTypeOf<{ sessionId: string; text: string; messageId?: string | undefined }>()
+    expectTypeOf<CommandInput<SessionContract, 'send'>>().toEqualTypeOf<{ sessionId: string; text: string; messageId?: string | undefined; attachments?: ({ path: string } | { name: string; mime: string; data: string })[] | undefined }>()
     expectTypeOf<CommandOutput<SessionContract, 'send'>>().toEqualTypeOf<{ messageId: string; runId: string; steered: boolean }>()
     expectTypeOf<QueryOutput<SessionContract, 'inFlight'>>().toMatchTypeOf<null | { runId: string }>()
     expectTypeOf<SignalPayload<SessionContract, 'part.chunk'>>().toHaveProperty('seq')
@@ -14,6 +14,9 @@ describe('契约', () => {
   it('入参校验在契约里:缺字段、错类型都被挡', () => {
     expect(sessionContract.commands.send.input.safeParse({ sessionId: 's', text: 'hi' }).success).toBe(true)
     expect(sessionContract.commands.send.input.safeParse({ sessionId: '', text: 'hi' }).success).toBe(false)
+    expect(sessionContract.commands.send.input.safeParse({ sessionId: 's', text: 'hi', attachments: [{ path: '/a.png' }, { name: 'b.png', mime: 'image/png', data: 'iVBORw0KGgo=' }] }).success).toBe(true)
+    expect(sessionContract.commands.send.input.safeParse({ sessionId: 's', text: 'hi', attachments: [{ path: '/a.png', data: 'iVBORw0KGgo=' }] }).success).toBe(false)
+    expect(sessionContract.commands.send.input.safeParse({ sessionId: 's', text: 'hi', attachments: [{ name: 'b.png', mime: 'image/png', data: '不是 base64' }] }).success).toBe(false)
     expect(sessionContract.commands.respondPermission.input.safeParse({ sessionId: 's', requestId: 'p', decision: 'maybe' }).success).toBe(false)
   })
 
