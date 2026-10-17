@@ -133,6 +133,16 @@
 >
 > 出入:① 契约名册分成 `CORE_CONTRACTS` / `EXTENSION_CONTRACTS` / `ALL_CONTRACTS`,带契约的扩展在名册加一行,CLI 按全表长子命令;② `rpc.implement` 在 U21 之后就是 `api.http.mount(routes, [contract])`,扩展自己写 Hono 路由;③ 标题扩展 id 叫 `auto-title` 不叫 `title`,因为 `title` 这个字面量核心里到处都是,`core:gate` 会把它们全算成点名扩展;④ `models.complete` 的 provider / model 省略时按 `sessionId` 取会话环境的,所以扩展不用自己记缺省模型;⑤ 冒烟脚本的 lastSeq 比对改成最多等 2 秒收敛,因为轮后扩展还在追加记录。
 - **S1-b**(2.5 天)T2 工具前审查(`toolCall.before` veto,调辅助模型;审查请求自己不过 `request.before`)、T5 压缩(`View.compact` 同步落点 + `maxTokens` 按窗口剩余夹,读 `Provider` 的上下文窗口;把旧后端的夹窗口算法抄过来改写)、T7 agent 定义成文件(`environment` 变换:模型、指令段、工具清单;账本事实优先于它)。
+
+> **状态:S1-b 已做(10-17,三笔)。** 成绩:
+>
+> | 题 | 提交 | 功能目录外动了 | 核心改了 | 加了什么原语 |
+> | --- | --- | --- | --- | --- |
+> | T2 审查 | f4f88bf84 | 名册一行、功能地图 | 0 行 | 无 |
+> | T5 压缩 | ae45411a4 | 名册一行、功能地图、核心一只测试 | `session-model-view.ts` +31/−5:压缩落点校验(分支上、本轮用户消息之前、比上次更晚,否则忽略并记日志)、`session/compacted.by` 记真正写 `compact` 的扩展、合法压缩本次请求当场切片 | 无新原语,是把 v3 §3.3 写明的三条规矩补进核心 |
+> | T7 agent | f80a5f349 | 契约 `agent.ts`、名册一行、功能地图 | 0 行 | 无 |
+>
+> 出入:① 压缩扩展 id 叫 `history-compact` 不叫 `compact`,`compact` 是 `View` 的字段名,核心里到处是这个字面量,`core:gate` 会全算成点名扩展(与 S1-a 的 `auto-title` 同一个坑,写进交接 §8 ②的注意事项);② 估算器照抄旧后端(中文 1.8 字一个 token、其余 4 字),T5 自己算输入估算,没用预算表(预算表记的是上一次请求,夹的是这一次);③ agent 定义文件放在扩展自己的 truth 目录 `store/ext/agent/truth/<名字>.md`,激活用设置 `agent.active` 全局一只,按会话绑 agent 等 `session/created` 有 agent 一格再做;frontmatter 自己解析 `key: value` 行,不引 YAML 库(S3-2 装载器来了再换);④ 缺的一件:`api.files` 没有目录监听,新加的定义文件要经 `agent.reload`,已有文件改了能自动重读;⑤ 冒烟脚本先经 `settings patch` 关掉工具前审查再跑带工具那一段,因为假服务商答不出 SAFE、审查会把一切否决 —— 顺手证了 settings 契约从 CLI 可用、内置扩展在真进程里跑(`ext/cost/request` 随流出来)。
 - **S1-c**(2 天)T12:`AnthropicMessagesProvider` 协议类进核心(一笔,零功能名)+ 一家子类成扩展(一笔)。
 - **S1-d**(2 天)T13 假 stdio 子进程(`api.process.spawn`,activate 起、deactivate 收,零残留 = 子进程数 0)、T14 Worker + `derived` 存储(删了自己重建)、T15 `requires: ['speechOutput']`(缺省档不激活)。
 - **S1-e**(0.5 天)`scripts/next-gate/scorecard.mjs`(`next:scorecard`):按提交标签 `[Tn]` 从 `git diff --stat` 生成 `docs/audit/extension-scorecard-2026-10.md`,过期就红。★ 用户审:看成绩表与两三只扩展的 `activate`;若有题目要改核心且不是「加原语」,回 S0 改骨架。

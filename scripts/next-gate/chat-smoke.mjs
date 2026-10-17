@@ -67,6 +67,8 @@ try {
     const end = recordsOf(chat.lines).at(-1)
     check('⑥ 真 DeepSeek 聊一轮:退出码 0、收到文本、run/end completed', chat.code === 0 && chunksOf(chat.lines).length > 0 && end?.type === 'run/end' && end.data.outcome === 'completed', `${chat.code} ${types.join(' > ')}\n${chat.raw.slice(-800)}`)
   } else {
+    const muted = cli('settings', 'patch', 'id=tool-review', 'patch={"enabled":false}')
+    check('① 经 settings 契约关掉工具前审查(假服务商答不出 SAFE,审查会把一切都否决)', muted.code === 0 && muted.lines[0]?.value?.enabled === false, muted.raw)
     const chat = cli('chat', '--workdir', workdir, '--title', '冒烟', '--answer', 'allow', '!tool write {"path":"a.txt","content":"hi"}')
     const sessionId = chat.lines.find((l) => l?.kind === 'session')?.sessionId
     const types = typesOf(chat.lines)
@@ -80,6 +82,7 @@ try {
       chat.code === 0 && inOrder && answered?.data.decision === 'allow' && result?.data.ok === true && end?.type === 'run/end' && end.data.outcome === 'completed',
       `code=${chat.code} types=${types.join(' > ')}\n${chat.raw.slice(-600)}`)
     check('① 工具真写了文件', existsSync(path.join(workdir, 'a.txt')) && readFileSync(path.join(workdir, 'a.txt'), 'utf8') === 'hi')
+    check('① 内置扩展在真进程里跑着(花费记录随流出来)', types.includes('ext/cost/request'), types.join(' > '))
     check('① 回显说明第二次请求带着工具结果', chunksOf(chat.lines).startsWith('echo(1):'), chunksOf(chat.lines))
 
     const hang = cliStreaming(['chat', '--workdir', workdir, '--title', '中止', '!hang'], (line, proc) => {
