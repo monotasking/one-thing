@@ -87,6 +87,8 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 ## 5. 历史与编码:拆掉中间层
 
+(10-18 补:历史有两型 —— `modelHistoryOf` 答的 `HistoryMessage`(含未解析的引用段)与 `resolveAttachments` 之后交给 view 变换与编码器的 `ModelMessage`,见 `attachments.md` §3;核心不给压缩结果加标签,摘要消息只靶 id 前缀常量 `COMPACTED_MESSAGE_ID_PREFIX` 识别,摘要策略自己写「[此前对话的摘要]」那一行、目录策略不写。)
+
 - 今天 ModelView 把折账消息拆成「通用模型消息」(助手按 `requestIndex` 切成 assistant / tool 交替),协议类再编码。这一层既不是界面消息也不是任何一家的消息,拆分知识放错了地方,是 S1 里错最多的一段。
 - 改成:ModelView 的输出是**视图项列表** = 折账消息原样(用户、助手带 parts)+ 两种标记项(环境块、摘要),按 §1 的顺序。不拆、不分组。
 - 协议类各自编码:OpenAI 一族把一条助手消息按 `requestIndex` 展开成 assistant / tool 交替、环境块发 `system`;Anthropic 展开成 assistant 的 content block 与 user 的 `tool_result` block、相邻同角色合并、环境块并进 user、思考块带 signature 原样回传。编码是纯函数。
