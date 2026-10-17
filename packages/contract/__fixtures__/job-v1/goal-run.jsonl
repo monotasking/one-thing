@@ -1,0 +1,13 @@
+{"seq": 1, "time": 1000, "type": "ledger/opened", "data": {"ledger": "job", "version": 1, "id": "j1"}}
+{"seq": 2, "time": 1001, "type": "job/created", "data": {"workflowId": "goal", "title": "每日总结", "sessionId": "s1", "by": "user"}}
+{"seq": 3, "time": 1002, "type": "job/node-started", "data": {"nodeId": "n1", "kind": "run", "runId": "r1"}}
+{"seq": 4, "time": 1003, "type": "job/node-ended", "data": {"nodeId": "n1", "outcome": "completed"}}
+{"seq": 5, "time": 1004, "type": "job/node-started", "data": {"nodeId": "n2", "kind": "wait", "runId": null}}
+{"seq": 6, "time": 1004, "type": "job/waiting", "data": {"nodeId": "n2", "on": {"kind": "inbox", "source": "timer", "eventKind": "tick"}}}
+{"seq": 7, "time": 1005, "type": "job/paused", "data": {"by": "user", "reason": "今天先不跑"}}
+{"seq": 8, "time": 1006, "type": "job/resumed", "data": {"by": "user"}}
+{"seq": 9, "time": 1007, "type": "job/woke", "data": {"nodeId": "n2", "inboxSeq": 2}}
+{"seq": 10, "time": 1007, "type": "job/node-ended", "data": {"nodeId": "n2", "outcome": "completed"}}
+{"seq": 11, "time": 1008, "type": "job/node-started", "data": {"nodeId": "n3", "kind": "run", "runId": "r2"}}
+{"seq": 12, "time": 1009, "type": "job/node-ended", "data": {"nodeId": "n3", "outcome": "interrupted"}}
+{"seq": 13, "time": 1009, "type": "job/ended", "data": {"outcome": "failed", "reason": "节点 n3 中断,策略是失败"}}

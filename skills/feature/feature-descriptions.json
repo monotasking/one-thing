@@ -21,5 +21,7 @@
   "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。",
   "backend-next/settings": "用户偏好:一份 settings.json 按扩展 id 分节,每节过清单里登记的 zod schema(缺省值从 schema 来、版本与迁移函数、单节 64KB 上限),patch 顶层键覆盖、原子写、onChange 按节通知并发 settings.changed 信号;文件被人手改了由目录监听重读(自己写的不重读);不合 schema 的节用缺省值并带 error、文件不动。目录类数据(模型列表、价格)不进设置。",
   "contract/settings": "设置契约:patch 一条命令,list / get(带 JSON Schema)两条查询,settings.changed 信号,三个错误码(没这一节、不合 schema、超 64KB)。",
-  "contract/models": "模型目录契约:list 一条查询,答登记着的服务商(能力位)与它们自带的模型元数据(上下文窗口、输出上限、单价、计数方法);目录是数据不是设置。"
+  "contract/models": "模型目录契约:list 一条查询,答登记着的服务商(能力位)与它们自带的模型元数据(上下文窗口、输出上限、单价、计数方法);目录是数据不是设置。",
+  "contract/inbox-records": "应用级收件账本的记录形状(S2-a 实现,这里只定形状):ledger/opened、event/received(来源、种类、载荷、去重键)、event/missed(停机期间错过的触发只记不补发)、event/archived(所有等待者都越过且超过 30 天才归档)。核心类型里不出现任何事件源的名字。",
+  "contract/job-records": "Job 账本的记录形状(S2-a 实现,这里只定形状):job/created、node-started(run 节点带预先铸好的 runId,崩溃恢复靠它查会话账本的 run/end)、node-ended、waiting(等收件 / 等账本记录 / 等人确认)、woke(带收件游标 inboxSeq,按它去重)、paused / resumed / ended;四种节点 run / call / wait / fanout。"
 }
