@@ -18,6 +18,8 @@ export const STORE_LAYOUT = [
 
   { path: 'sessions-index.json', owner: 'core:session', kind: 'derived', version: 1, dir: false },
 
+  { path: 'ext', owner: 'core:extension', kind: 'truth', version: 1, dir: true },
+
   { path: 'tmp', owner: 'core:storage', kind: 'temp', version: 1, dir: true },
   { path: 'run', owner: 'core:http-server', kind: 'run', version: 1, dir: true },
   { path: 'log', owner: 'core:logging', kind: 'log', version: 1, dir: true },

@@ -35,10 +35,31 @@ describe('ExtensionHost 装载与激活', () => {
     ])
     await h.activateAll()
     expect(events).toEqual(['a', 'b'])
-    expect(h.list()).toEqual([{ id: 'b', status: 'active' }, { id: 'a', status: 'active' }])
+    expect(h.list()).toEqual([{ id: 'b', status: 'active', reason: null }, { id: 'a', status: 'active', reason: null }])
     await h.dispose()
     expect(events).toEqual(['a', 'b', 'dispose-b', 'dispose-a2', 'dispose-a1'])
     expect(h.list().every((e) => e.status === 'inactive')).toBe(true)
+  })
+
+  it('requires 里有宿主没有的能力:不激活、状态 unmet 带原因;依赖它的也 unmet;宿主有就正常激活', async () => {
+    const events: string[] = []
+    const defs = [
+      ext('voice', () => { events.push('voice') }, { requires: ['speechOutput'] }),
+      ext('needs-voice', () => { events.push('needs-voice') }, { dependencies: ['voice'] }),
+      ext('plain', () => { events.push('plain') }),
+    ]
+    const bare = host(defs)
+    await bare.activateAll()
+    expect(events).toEqual(['plain'])
+    expect(bare.list()).toEqual([
+      { id: 'voice', status: 'unmet', reason: '缺宿主能力:speechOutput' },
+      { id: 'needs-voice', status: 'unmet', reason: '依赖没有激活:voice' },
+      { id: 'plain', status: 'active', reason: null },
+    ])
+    const full = new ExtensionHost({ clock: createManualClock(), log: noopLogger, capabilities: ['speechOutput'] })
+    full.load(defs)
+    await full.activateAll()
+    expect(full.list().map((e) => e.status)).toEqual(['active', 'active', 'active'])
   })
 
   it('observe-only 的阶段不许 transform,登记时就抛', async () => {

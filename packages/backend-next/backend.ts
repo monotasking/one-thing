@@ -16,6 +16,7 @@ export interface AssembleOptions {
   readonly storeRoot: string
   readonly extensions: readonly ExtensionDefinition[]
   readonly defaults: { readonly providerId: string; readonly modelId: string }
+  readonly profile?: readonly string[]
   readonly clock?: Clock
   readonly log?: Logger
   readonly http?: { readonly host?: string; readonly port?: number; readonly token?: string } | false
@@ -70,7 +71,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const now = () => clock.now()
   const storage = new Storage({ root: options.storeRoot, log, now })
   await storage.ensureLayout()
-  const host = new ExtensionHost({ clock, log })
+  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [] })
   host.load(options.extensions)
   const providers = new ProviderRegistry()
   const signals = new SignalBus()
@@ -84,7 +85,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
-  host.bindCollections({ providers, http, environment: sessions })
+  host.bindCollections({ providers, http, environment: sessions, storage })
   const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, http, clock, log, startedAt)
   backend.own(() => sessions.close())
   backend.own(() => host.dispose())

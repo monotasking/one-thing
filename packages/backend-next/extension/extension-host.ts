@@ -43,11 +43,18 @@ export class BudgetExceededError extends Error {
   }
 }
 
-export type ExtensionStatus = 'loaded' | 'active' | 'inactive'
+export type ExtensionStatus = 'loaded' | 'active' | 'inactive' | 'unmet'
+
+export interface ExtensionListRow {
+  readonly id: string
+  readonly status: ExtensionStatus
+  readonly reason: string | null
+}
 
 interface LoadedExtension {
   readonly definition: ExtensionDefinition
   status: ExtensionStatus
+  reason: string | null
   exports: ExtensionExports
   readonly transforms: Map<Stage, TransformFn<Stage>[]>
   readonly observes: Map<Stage, ObserveFn<Stage>[]>
@@ -60,6 +67,7 @@ export interface ExtensionHostOptions {
   readonly log: Logger
   readonly activateBudgetMs?: number
   readonly files?: FileAccess
+  readonly capabilities?: readonly string[]
 }
 
 export class ExtensionHost {
@@ -70,6 +78,7 @@ export class ExtensionHost {
   private readonly log: Logger
   private readonly activateBudgetMs: number
   private readonly files: FileAccess
+  private readonly capabilities: ReadonlySet<string>
   private collections: ExtensionCollections | null = null
 
   constructor(options: ExtensionHostOptions) {
@@ -77,6 +86,7 @@ export class ExtensionHost {
     this.log = options.log.child('extension')
     this.activateBudgetMs = options.activateBudgetMs ?? 10_000
     this.files = options.files ?? nodeFileAccess
+    this.capabilities = new Set(options.capabilities ?? [])
   }
 
   bindCollections(collections: ExtensionCollections): void {
@@ -99,7 +109,7 @@ export class ExtensionHost {
     for (const stage of Object.keys(STAGES) as Stage[]) this.stageOrder.set(stage, orderForStage(all, stage))
     for (const definition of definitions) {
       this.extensions.set(definition.manifest.id, {
-        definition, status: 'loaded', exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(),
+        definition, status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(),
       })
     }
   }
@@ -107,8 +117,25 @@ export class ExtensionHost {
   async activateAll(): Promise<void> {
     for (const id of this.activationOrder) {
       const extension = this.extensions.get(id)
-      if (extension && extension.status === 'loaded') await this.activate(id)
+      if (!extension || extension.status !== 'loaded') continue
+      const unmet = this.unmetReason(extension)
+      if (unmet !== null) {
+        extension.status = 'unmet'
+        extension.reason = unmet
+        this.log.warn('extension not activated', { ext: id, reason: unmet })
+        continue
+      }
+      await this.activate(id)
     }
+  }
+
+  private unmetReason(extension: LoadedExtension): string | null {
+    const manifest = extension.definition.manifest
+    const missing = (manifest.requires ?? []).filter((capability) => !this.capabilities.has(capability))
+    if (missing.length > 0) return `缺宿主能力:${missing.join(', ')}`
+    const blocked = (manifest.dependencies ?? []).filter((dependency) => this.extensions.get(dependency)?.status !== 'active')
+    if (blocked.length > 0) return `依赖没有激活:${blocked.join(', ')}`
+    return null
   }
 
   async activate(id: string): Promise<void> {
@@ -122,6 +149,7 @@ export class ExtensionHost {
       log: this.log.child(id),
       clock: this.clock,
       files: this.files,
+      storageKinds: extension.definition.manifest.storage?.kinds ?? [],
       registerTransform: (stage, fn) => this.register(extension.transforms, stage, fn as TransformFn<Stage>),
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
       exportsOf: (other) => this.exportsOf(other),
@@ -135,6 +163,7 @@ export class ExtensionHost {
     const result = await this.withBudget(() => Promise.resolve(extension.definition.activate(api)), this.activateBudgetMs, controller)
     extension.exports = result ?? {}
     extension.status = 'active'
+    extension.reason = null
   }
 
   async deactivate(id: string): Promise<void> {
@@ -164,8 +193,8 @@ export class ExtensionHost {
     return extension.exports
   }
 
-  list(): Array<{ readonly id: string; readonly status: ExtensionStatus }> {
-    return [...this.extensions.values()].map((e) => ({ id: e.definition.manifest.id, status: e.status }))
+  list(): ExtensionListRow[] {
+    return [...this.extensions.values()].map((e) => ({ id: e.definition.manifest.id, status: e.status, reason: e.reason }))
   }
 
   async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: StageContext): Promise<StageData[S]> {

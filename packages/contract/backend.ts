@@ -17,7 +17,7 @@ export const backendContract = defineContract('backend', '后端进程本身:状
         pid: z.number(),
         startedAt: z.number(),
         storeRoot: z.string(),
-        extensions: z.array(z.object({ id: z.string(), status: z.enum(['loaded', 'active', 'inactive']) })),
+        extensions: z.array(z.object({ id: z.string(), status: z.enum(['loaded', 'active', 'inactive', 'unmet']), reason: z.string().nullable() })),
         contracts: z.array(z.string()),
       }),
     },

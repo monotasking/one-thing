@@ -1,7 +1,9 @@
+import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Provider } from '@onething/backend-next/provider'
+import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
 import type { Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
@@ -24,10 +26,15 @@ export interface EnvironmentInvalidation {
   invalidate(): void
 }
 
+export interface StorageSpaces {
+  extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace
+}
+
 export interface ExtensionCollections {
   readonly providers: ProviderCollection
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
+  readonly storage: StorageSpaces
 }
 
 export interface ExtensionApi {
@@ -39,6 +46,7 @@ export interface ExtensionApi {
   readonly environment: EnvironmentInvalidation
   readonly clock: Clock
   readonly files: FileAccess
+  readonly storage: ExtensionStorageSpace
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -48,6 +56,7 @@ export interface ExtensionApiWiring {
   readonly log: Logger
   readonly clock: Clock
   readonly files: FileAccess
+  readonly storageKinds: readonly ExtensionStorageKind[]
   readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
   readonly exportsOf: (id: string) => ExtensionExports
@@ -88,6 +97,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     clock: wiring.clock,
     files: wiring.files,
+    get storage() { return wiring.collections().storage.extensionSpace(wiring.id, wiring.storageKinds) },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,
     },
