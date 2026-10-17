@@ -128,7 +128,7 @@ export const sessionContract = defineContract('session', '会话:建、发消息
       output: z.custom<ToolOutput>(),
     },
     budget: {
-      description: '最近一次模型请求的上下文预算:system 按段、环境消息、工具按条(带来源)、历史按角色各占多少字符与估算 token,加服务商报回的真实用量',
+      description: '最近一次模型请求的上下文预算:system 按段、环境消息、工具按条(带来源)、历史按角色、图片与 PDF 附件按个各占多少字符与估算 token,加服务商报回的真实用量',
       input: sessionIdInput,
       output: z.custom<SessionBudget | null>(),
     },
@@ -149,6 +149,7 @@ export const sessionContract = defineContract('session', '会话:建、发消息
     ATTACHMENT_TOO_LARGE: '附件超过 32MB',
     ATTACHMENT_TYPE_UNSUPPORTED: '这种文件模型看不了',
     ATTACHMENT_TEXT_TOO_LARGE: '文本附件超过 256KB:放进工作目录让模型用 read 读,或拆小',
+    ATTACHMENT_UNSUPPORTED_BY_MODEL: '会话当前的模型看不了这种附件(图片或 PDF):换一个看得了的模型再发',
   },
 })
 

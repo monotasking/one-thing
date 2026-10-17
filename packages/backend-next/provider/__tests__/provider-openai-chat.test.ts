@@ -5,8 +5,8 @@ class TestProvider extends OpenAIChatProvider {
   readonly id = 'test-openai'
   models(): readonly ModelInfo[] {
     return [
-      { id: 'thinker', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } },
-      { id: 'plain', contextWindow: 128_000, maxOutputTokens: 16_000, pricePerMillionTokens: { input: 1, output: 2 }, thinking: { levels: ['off'], default: 'off' } },
+      { id: 'thinker', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
+      { id: 'plain', contextWindow: 128_000, maxOutputTokens: 16_000, pricePerMillionTokens: { input: 1, output: 2 }, thinking: { levels: ['off'], default: 'off' }, inputs: { image: false, document: false } },
     ]
   }
 }

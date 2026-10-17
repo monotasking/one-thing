@@ -12,8 +12,8 @@ export class DeepSeekProvider extends OpenAIChatProvider {
 
   models(): readonly ModelInfo[] {
     return [
-      { id: 'deepseek-chat', contextWindow: 128_000, maxOutputTokens: 8_192, pricePerMillionTokens: { input: 0.27, output: 1.1 }, thinking: NO_THINKING },
-      { id: 'deepseek-reasoner', contextWindow: 128_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.55, output: 2.19 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } },
+      { id: 'deepseek-chat', contextWindow: 128_000, maxOutputTokens: 8_192, pricePerMillionTokens: { input: 0.27, output: 1.1 }, thinking: NO_THINKING, inputs: { image: false, document: false } },
+      { id: 'deepseek-reasoner', contextWindow: 128_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.55, output: 2.19 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: false, document: false } },
     ]
   }
 

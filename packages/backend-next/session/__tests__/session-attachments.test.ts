@@ -31,17 +31,18 @@ async function writeFile(w: World, name: string, content: Buffer | string): Prom
   return file
 }
 
-const line = (file: string, name: string, mime: string, bytes: number): string => `<attachment path="${file}" name="${name}" mime="${mime}" bytes="${bytes}" />\n`
+const SEES_ATTACHMENTS = { providerId: 'fake', modelId: 'fake-counted' } as const
+const textBody = (name: string, mime: string, content: string): string => `<attachment name="${name}" mime="${mime}">\n${content}\n</attachment>\n`
 
 describe('附件:send 收引用', () => {
-  it('路径附件 png / pdf / txt / ts:各记一条引用,mime 按文件头或扩展名,bytes 与 sha256 当场算;模型收到的用户消息是四个 <attachment /> 文本段在正文之前', async () => {
+  it('路径附件 png / pdf / txt / ts:各记一条引用,mime 按文件头或扩展名,bytes 与 sha256 当场算;模型收到的用户消息里四个附件段在正文之前(图片与 PDF 是字节段,文本是 <attachment> 正文段)', async () => {
     world = await buildWorld()
     const png = await writeFile(world, 'shot.png', PNG)
     const pdf = await writeFile(world, 'report.pdf', PDF)
     const txt = await writeFile(world, 'notes.txt', '第一行\n第二行\n')
     const ts = await writeFile(world, 'a.ts', 'export const a = 1\n')
     world.fake.script([{ parts: [{ kind: 'text', text: '看到了' }] }])
-    const session = await world.sessions.create({})
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
     await session.send({ text: '看附件', attachments: [{ path: png }, { path: pdf }, { path: txt }, { path: ts }] })
     await session.idle()
 
@@ -53,10 +54,10 @@ describe('附件:send 收引用', () => {
     ]])
     const user = world.fake.requests[0].messages.find((message) => message.role === 'user')
     expect(user?.content).toEqual([
-      { kind: 'text', text: line(png, 'shot.png', 'image/png', PNG.length) },
-      { kind: 'text', text: line(pdf, 'report.pdf', 'application/pdf', bytesOf(PDF)) },
-      { kind: 'text', text: line(txt, 'notes.txt', 'text/plain', bytesOf('第一行\n第二行\n')) },
-      { kind: 'text', text: line(ts, 'a.ts', 'text/x-typescript', bytesOf('export const a = 1\n')) },
+      { kind: 'image', mime: 'image/png', name: 'shot.png', data: base64(PNG) },
+      { kind: 'document', mime: 'application/pdf', name: 'report.pdf', data: base64(PDF) },
+      { kind: 'text', text: textBody('notes.txt', 'text/plain', '第一行\n第二行\n') },
+      { kind: 'text', text: textBody('a.ts', 'text/x-typescript', 'export const a = 1\n') },
       { kind: 'text', text: '看附件' },
     ])
   })
@@ -64,7 +65,7 @@ describe('附件:send 收引用', () => {
   it('mime:文件头嗅出来的为准(.txt 里装的是 png 记成 image/png);嗅不出按扩展名;两者都没有时客户端给的文本 mime 才作兜底', async () => {
     world = await buildWorld()
     const disguised = await writeFile(world, 'photo.txt', PNG)
-    const session = await world.sessions.create({})
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
     await session.send({ text: '看', attachments: [{ path: disguised }, { name: 'clip', mime: 'text/plain', data: base64('剪贴板里的字') }] })
     await session.idle()
     const [[sniffed, claimed]] = userAttachments(await session.records()) as { mime: string }[][]
@@ -85,7 +86,7 @@ describe('附件:send 收引用', () => {
 
   it('无路径附件:写一次进 sessions/<id>/files/<sha256 前 12 位>-<name>(name 只取 basename),记录里是路径引用、data 不进账本;同样的字节再发不重写', async () => {
     world = await buildWorld()
-    const session = await world.sessions.create({})
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
     const data = PNG.toString('base64')
     await session.send({ text: '截图', attachments: [{ name: '../../evil/shot.png', mime: 'image/png', data }] })
     await session.idle()

@@ -11,7 +11,7 @@
     },
     {
       "role": "user",
-      "content": "<attachment path=\"/fixtures/shot.png\" name=\"shot.png\" mime=\"image/png\" bytes=\"68\" />\n<attachment path=\"/fixtures/notes.md\" name=\"notes.md\" mime=\"text/markdown\" bytes=\"120\" />\n看看这张截图和这份笔记"
+      "content": "<attachment name=\"notes.md\" mime=\"text/markdown\">\n# 笔记\n\n- 附件夹具里的一份小笔记\n- 金样按路径读它\n\n</attachment>\n看看这张截图和这份笔记"
     },
     {
       "role": "assistant",

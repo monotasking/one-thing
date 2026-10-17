@@ -2,7 +2,7 @@ import type { BudgetSegment, RequestBudget, Usage } from '@onething/contract/ses
 import type { ModelContentPart, ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart } from '@onething/backend-next/provider'
+import type { ModelInfo, ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart } from '@onething/backend-next/provider'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { ProviderRegistry } from './provider-call-registry.js'
 
@@ -21,6 +21,9 @@ export interface ModelStreamInput {
 
 const FALLBACK_CHARS_PER_TOKEN = 4
 const FALLBACK_METHOD = 'chars/4'
+const IMAGE_TOKENS_EACH = 1_600
+const DOCUMENT_TOKENS_PER_UNIT = 3_000
+const DOCUMENT_UNIT_BYTES = 100 * 1024
 
 export interface ModelStreamRecorder {
   recipe(request: RequestBefore, budget: RequestBudget): Promise<void>
@@ -79,6 +82,10 @@ export class ModelCalls {
   private readonly calibrations = new Map<string, number>()
 
   constructor(private readonly options: ModelCallsOptions) {}
+
+  info(providerId: string, modelId: string): ModelInfo | null {
+    return this.options.providers.info(providerId, modelId)
+  }
 
   inFlight(runId: string): readonly InFlightPart[] {
     return [...(this.inFlightByRun.get(runId)?.values() ?? [])]
@@ -177,13 +184,23 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
     : [{ name: 'system', text: request.system }]
   const segments: BudgetSegment[] = systemParts.map((part) => segment('system', part.name, part.text))
   for (const tool of request.tools) segments.push(segment('tools', tool.name, JSON.stringify({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema }), tool.origin))
+  const estimated = (name: string, chars: number, raw: number): BudgetSegment => {
+    rawTokens += raw
+    return { group: 'attachments', name, chars, tokens: Math.ceil(raw * calibration) }
+  }
   const history = new Map<string, string[]>()
+  const attachments: BudgetSegment[] = []
   for (const message of request.messages) {
     const text = contentText(message.content)
     if (message.role === 'system') segments.push(segment('environment', message.id, text))
     else history.set(message.role, [...(history.get(message.role) ?? []), text])
+    for (const part of message.content) {
+      if (part.kind === 'image' && 'data' in part) attachments.push(estimated(part.name, part.data.length, IMAGE_TOKENS_EACH))
+      else if (part.kind === 'document') attachments.push(estimated(part.name, part.data.length, documentTokens(part.data)))
+    }
   }
   for (const [role, texts] of history) segments.push(segment('history', role, texts.join('\n')))
+  segments.push(...attachments)
   return {
     rawTokens,
     budget: {
@@ -197,5 +214,13 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
 }
 
 function contentText(content: readonly ModelContentPart[]): string {
-  return content.map((part) => (part.kind === 'text' ? part.text : JSON.stringify(part))).join('\n')
+  return content.filter((part) => !isAttachmentBytes(part)).map((part) => (part.kind === 'text' ? part.text : JSON.stringify(part))).join('\n')
+}
+
+function isAttachmentBytes(part: ModelContentPart): boolean {
+  return (part.kind === 'image' && 'data' in part) || part.kind === 'document'
+}
+
+function documentTokens(data: string): number {
+  return Math.ceil((Buffer.byteLength(data, 'base64') / DOCUMENT_UNIT_BYTES) * DOCUMENT_TOKENS_PER_UNIT)
 }

@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs'
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -6,8 +7,10 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelCalls, ModelStreamOutcome } from '@onething/backend-next/provider-call'
 import type { ProviderToolCall } from '@onething/backend-next/provider'
+import type { BlobStore } from '@onething/backend-next/storage'
 import type { Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
+import { attachmentInputsOf } from './session-attachments.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
 import type { SessionRecorder } from './session-recorder.js'
@@ -43,6 +46,7 @@ export interface RunOptions {
   readonly executors: ExecutorRegistry
   readonly steering: Steering
   readonly fold: () => FoldedSession
+  readonly blobs: BlobStore
   readonly log: Logger
   readonly clock: Clock
 }
@@ -135,11 +139,14 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, environment, recorder, stages, models, toolkit, steering, fold, log } = this.options
+    const { setup, environment, recorder, stages, models, toolkit, steering, fold, blobs, log } = this.options
     const context = this.context()
-    const view = new ModelView({ stages, recorder, fold, setup, environment, context })
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
+    const view = new ModelView({
+      stages, recorder, fold, setup, environment, context,
+      io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(providerId, modelId)) },
+    })
     return {
       setup,
       environment,

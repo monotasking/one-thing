@@ -1,0 +1,229 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ContractError } from '@onething/contract/contract-define'
+import { INLINE_LIMIT_BYTES } from '@onething/contract/shapes'
+import type { RequestBudget } from '@onething/contract/session-records'
+import type { ModelMessage } from '@onething/contract/stages'
+import { historyCompactExtension } from '../../extensions/history-compact/history-compact-extension.js'
+import { resolveAttachments } from '../session-attachment-resolve.js'
+import { buildWorld, type World } from './session-world.js'
+
+let world: World | null = null
+afterEach(async () => { await world?.dispose(); world = null })
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n%%EOF\n')
+const SEES_ATTACHMENTS = { providerId: 'fake', modelId: 'fake-counted' } as const
+const TEXT_ONLY = { providerId: 'fake', modelId: 'fake-1' } as const
+
+const textBody = (name: string, mime: string, content: string): string => `<attachment name="${name}" mime="${mime}">\n${content}\n</attachment>\n`
+
+async function writeFile(w: World, name: string, content: Buffer | string): Promise<string> {
+  const dir = path.join(w.root, 'attachments')
+  await fs.mkdir(dir, { recursive: true })
+  const file = path.join(dir, name)
+  await fs.writeFile(file, content)
+  return file
+}
+
+function sentMessage(w: World, request: number, messageId: string): ModelMessage | undefined {
+  return w.fake.requests[request]?.messages.find((message) => message.id === messageId)
+}
+
+async function outcomes(session: { records(): Promise<readonly { type: string; data: unknown }[]> }): Promise<unknown[]> {
+  return (await session.records()).filter((record) => record.type === 'run/end').map((record) => (record.data as { outcome: string }).outcome)
+}
+
+describe('附件:解析步把引用换成模型看得到的内容', () => {
+  it('图片 / PDF / 文本各一个:假服务商收到的用户消息是 [image 字节段, document 字节段, 文本附件段, 正文],字节段 base64 解码后等于文件字节', async () => {
+    world = await buildWorld()
+    const png = await writeFile(world, 'shot.png', PNG)
+    const pdf = await writeFile(world, 'report.pdf', PDF)
+    const txt = await writeFile(world, 'notes.txt', '一行字\n')
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    const { messageId } = await session.send({ text: '看附件', attachments: [{ path: png }, { path: pdf }, { path: txt }] })
+    expect((await session.idle())?.outcome).toBe('completed')
+
+    const content = sentMessage(world, 0, messageId)?.content ?? []
+    expect(content.map((part) => part.kind)).toEqual(['image', 'document', 'text', 'text'])
+    expect(content).toEqual([
+      { kind: 'image', mime: 'image/png', name: 'shot.png', data: PNG.toString('base64') },
+      { kind: 'document', mime: 'application/pdf', name: 'report.pdf', data: PDF.toString('base64') },
+      { kind: 'text', text: textBody('notes.txt', 'text/plain', '一行字\n') },
+      { kind: 'text', text: '看附件' },
+    ])
+    const [image, document] = content
+    expect(image.kind === 'image' && 'data' in image ? Buffer.from(image.data, 'base64') : null).toEqual(PNG)
+    expect(document.kind === 'document' ? Buffer.from(document.data, 'base64') : null).toEqual(PDF)
+  })
+
+  it('每次请求都按路径重读并比 sha256:两轮字节相同;改了文件第三轮带「已改过」行与新内容;删了文件第四轮是「已不存在」行;四轮都 completed', async () => {
+    world = await buildWorld()
+    const png = await writeFile(world, 'shot.png', PNG)
+    const txt = await writeFile(world, 'notes.txt', '第一版\n')
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    const { messageId } = await session.send({ text: '看', attachments: [{ path: png }, { path: txt }] })
+    await session.idle()
+    await session.send({ text: '再看' })
+    await session.idle()
+    expect(JSON.stringify(sentMessage(world, 1, messageId))).toBe(JSON.stringify(sentMessage(world, 0, messageId)))
+
+    await fs.writeFile(txt, '第二版\n')
+    await session.send({ text: '改过了' })
+    await session.idle()
+    expect(sentMessage(world, 2, messageId)?.content.slice(1)).toEqual([
+      { kind: 'text', text: '[附件 notes.txt 在发送后被改过,以下是当前内容]\n' },
+      { kind: 'text', text: textBody('notes.txt', 'text/plain', '第二版\n') },
+      { kind: 'text', text: '看' },
+    ])
+
+    await fs.rm(txt)
+    await session.send({ text: '删掉了' })
+    await session.idle()
+    expect(sentMessage(world, 3, messageId)?.content.slice(1)).toEqual([
+      { kind: 'text', text: '[附件 notes.txt 已不存在]\n' },
+      { kind: 'text', text: '看' },
+    ])
+    expect(sentMessage(world, 3, messageId)?.content[0]).toEqual({ kind: 'image', mime: 'image/png', name: 'shot.png', data: PNG.toString('base64') })
+    expect(await outcomes(session)).toEqual(['completed', 'completed', 'completed', 'completed'])
+  })
+
+  it('模型不收图 / PDF:send 当场拒 ATTACHMENT_UNSUPPORTED_BY_MODEL,不记消息、不开轮;文本照收', async () => {
+    world = await buildWorld()
+    const png = await writeFile(world, 'shot.png', PNG)
+    const pdf = await writeFile(world, 'report.pdf', PDF)
+    const txt = await writeFile(world, 'notes.txt', '字\n')
+    const session = await world.sessions.create(TEXT_ONLY)
+    for (const file of [png, pdf]) {
+      const error = await session.send({ text: '看', attachments: [{ path: txt }, { path: file }] }).then(() => null, (err: unknown) => err)
+      expect(error).toBeInstanceOf(ContractError)
+      expect((error as ContractError).code).toBe('ATTACHMENT_UNSUPPORTED_BY_MODEL')
+      expect((error as ContractError).message).toContain('fake/fake-1')
+    }
+    expect((await session.records()).filter((record) => record.type === 'message/user' || record.type === 'run/start')).toEqual([])
+    expect(world.fake.requests).toEqual([])
+
+    await session.send({ text: '文本可以', attachments: [{ path: txt }] })
+    expect((await session.idle())?.outcome).toBe('completed')
+  })
+
+  it('不认识的模型:send 当作图片与 PDF 都不收', async () => {
+    world = await buildWorld()
+    const png = await writeFile(world, 'shot.png', PNG)
+    const session = await world.sessions.create({ providerId: 'fake', modelId: 'no-such-model' })
+    await expect(session.send({ text: '看', attachments: [{ path: png }] })).rejects.toMatchObject({ code: 'ATTACHMENT_UNSUPPORTED_BY_MODEL' })
+  })
+
+  it('发了图与 PDF 之后会话换成不收的模型:下一轮那两段是「这个模型看不了」占位行,轮 completed', async () => {
+    world = await buildWorld()
+    const png = await writeFile(world, 'shot.png', PNG)
+    const pdf = await writeFile(world, 'report.pdf', PDF)
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    const { messageId } = await session.send({ text: '看', attachments: [{ path: png }, { path: pdf }] })
+    expect((await session.idle())?.outcome).toBe('completed')
+    await session.appendMeta({ type: 'session/model-changed', data: TEXT_ONLY })
+    await session.send({ text: '换了模型再看' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(world.fake.requests[1].modelId).toBe('fake-1')
+    expect(sentMessage(world, 1, messageId)?.content).toEqual([
+      { kind: 'text', text: '[图片 shot.png,这个模型看不了]\n' },
+      { kind: 'text', text: '[文件 report.pdf,这个模型看不了]\n' },
+      { kind: 'text', text: '看' },
+    ])
+  })
+
+  it('超过 64KB 的用户文本与助手文本:账本里是 { ref },下一次请求里是正文,不含 [blob', async () => {
+    world = await buildWorld()
+    const long = `开头${'长'.repeat(INLINE_LIMIT_BYTES / 3 + 10)}结尾`
+    const longReply = `回答${'答'.repeat(INLINE_LIMIT_BYTES / 3 + 10)}完`
+    world.fake.script([{ parts: [{ kind: 'text', text: longReply, chunkSize: 4_096 }] }])
+    const session = await world.sessions.create({})
+    const { messageId } = await session.send({ text: long })
+    await session.idle()
+    const records = await session.records()
+    const user = records.find((record) => record.type === 'message/user')
+    expect(typeof (user?.data as { content: unknown }).content).toBe('object')
+    const reply = records.find((record) => record.type === 'part/end')
+    expect(typeof (reply?.data as { content: unknown }).content).toBe('object')
+
+    await session.send({ text: '下一句' })
+    await session.idle()
+    const second = world.fake.requests[1]
+    expect(sentMessage(world, 0, messageId)?.content).toEqual([{ kind: 'text', text: long }])
+    expect(sentMessage(world, 1, messageId)?.content).toEqual([{ kind: 'text', text: long }])
+    expect(second.messages.find((message) => message.role === 'assistant')?.content).toEqual([{ kind: 'text', text: longReply }])
+    expect(JSON.stringify(second.messages)).not.toContain('[blob')
+  })
+
+  it('解析步单测:text_blob 与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
+    const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')]])
+    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false } }
+    const messages: ModelMessage[] = [
+      { id: 'u', role: 'user', content: [{ kind: 'text_blob', ref: { hash: 'h1', bytes: 15 } }] },
+      { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },
+    ]
+    expect(await resolveAttachments(messages, io)).toEqual([
+      { id: 'u', role: 'user', content: [{ kind: 'text', text: '外置的正文' }] },
+      { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result', toolUseId: 't', content: '外置的工具输出', isError: false }, { kind: 'text', text: '好' }] },
+    ])
+  })
+
+  it('预算:request/recipe 的 budget 里图片与 PDF 各一段 group=attachments、名字是附件名;历史段不把 base64 当字数', async () => {
+    world = await buildWorld()
+    const png = await writeFile(world, 'shot.png', PNG)
+    const pdf = await writeFile(world, 'report.pdf', PDF)
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    await session.send({ text: '看图', attachments: [{ path: png }, { path: pdf }] })
+    await session.idle()
+    const recipe = (await session.records()).find((record) => record.type === 'request/recipe')
+    const budget = (recipe?.data as { budget: RequestBudget }).budget
+    expect(budget.segments.filter((segment) => segment.group === 'attachments')).toEqual([
+      { group: 'attachments', name: 'shot.png', chars: PNG.toString('base64').length, tokens: 1_600 },
+      { group: 'attachments', name: 'report.pdf', chars: PDF.toString('base64').length, tokens: Math.ceil((PDF.length / (100 * 1024)) * 3_000) },
+    ])
+    expect(budget.segments.find((segment) => segment.group === 'history' && segment.name === 'user')?.chars).toBe('看图'.length)
+  })
+})
+
+describe('附件:压缩在解析之后,看到真正文,字节段按名字渲染', () => {
+  it('第一轮带图的会话被压缩:摘要请求的转录里有 [附件 shot.png],没有路径、没有 base64', async () => {
+    world = await buildWorld({ extensions: [historyCompactExtension] })
+    await world.settings.patch('history-compact', { threshold: 0.5 })
+    const png = await writeFile(world, 'shot.png', PNG)
+    world.fake.script(Array.from({ length: 24 }, () => ({ parts: [{ kind: 'text' as const, text: 'ok' }] })))
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    await session.send({ text: '先看这张图', attachments: [{ path: png }] })
+    await session.idle()
+    const summaries = () => (world as World).fake.requests.filter((request) => request.system.startsWith('你把一段对话压成摘要'))
+    for (let n = 2; n <= 12 && summaries().length === 0; n++) {
+      await session.send({ text: `第${n}轮 ${'x'.repeat(600)}` })
+      expect((await session.idle())?.outcome).toBe('completed')
+    }
+    expect(summaries()).toHaveLength(1)
+    const transcript = JSON.stringify(summaries()[0].messages)
+    expect(transcript).toContain('[附件 shot.png]')
+    expect(transcript).toContain('先看这张图')
+    expect(transcript).not.toContain(png)
+    expect(transcript).not.toContain(PNG.toString('base64'))
+  })
+
+  it('超过 64KB 的用户文本被压缩:摘要请求的转录里是正文,不是 text_blob 的 JSON', async () => {
+    world = await buildWorld({ extensions: [historyCompactExtension] })
+    await world.settings.patch('history-compact', { threshold: 0.5 })
+    const long = `开头${'长'.repeat(INLINE_LIMIT_BYTES / 3 + 10)}结尾`
+    const reply = (text: string, inputTokens = 1) => ({ parts: [{ kind: 'text' as const, text }], usage: { inputTokens, outputTokens: 1 } })
+    world.fake.script([reply('ok1'), reply('ok2'), reply('ok3'), reply('ok4'), reply('ok5', 20_000), reply('S1'), reply('ok6')])
+    const session = await world.sessions.create({})
+    for (const text of ['先说一句', long, '三', '四', '五', '六']) {
+      await session.send({ text })
+      expect((await session.idle())?.outcome).toBe('completed')
+    }
+    expect(typeof ((await session.records()).filter((record) => record.type === 'message/user')[1]?.data as { content: unknown }).content).toBe('object')
+    const summaries = world.fake.requests.filter((request) => request.system.startsWith('你把一段对话压成摘要'))
+    expect(summaries).toHaveLength(1)
+    const transcript = summaries[0].messages[0].content.map((part) => (part.kind === 'text' ? part.text : '')).join('')
+    expect(transcript).toContain(long)
+    expect(transcript).not.toContain('text_blob')
+  })
+})

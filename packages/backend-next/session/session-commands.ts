@@ -12,7 +12,7 @@ import type { PermissionDesk, PermissionRequest } from '@onething/backend-next/p
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
-import { prepareAttachments, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
+import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { SessionEnvironmentState } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
@@ -91,6 +91,10 @@ export class Session {
 
   async send(input: SendInput): Promise<SendResult> {
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
+    if (attachments.length > 0) {
+      const { providerId, modelId } = this.environment()
+      rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(providerId, modelId)), `${providerId}/${modelId}`)
+    }
     const messageId = input.messageId ?? randomUUID()
     const source = input.source ?? 'user'
     await this.ledger.append({ type: 'message/user', data: { id: messageId, branchId: ROOT_BRANCH_ID, content: input.text, attachments, source } })
@@ -123,7 +127,7 @@ export class Session {
     this.steering = new Steering()
     const run = new Run({
       setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
-      executors: this.deps.executors, steering: this.steering, fold: () => this.state, log: this.deps.log.child('run'), clock: this.deps.clock,
+      executors: this.deps.executors, steering: this.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
     })
     this.activeRun = run
     run.start().finally(() => { if (this.activeRun === run) this.activeRun = null })

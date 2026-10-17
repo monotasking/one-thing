@@ -17,7 +17,7 @@ describe('ClaudeProvider', () => {
       return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 })
     })
     expect(provider.models().map((m) => m.id)).toEqual(['claude-fable-5-1', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
-    expect(provider.model('claude-sonnet-5-5')).toEqual({ id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 10 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'high' } })
+    expect(provider.model('claude-sonnet-5-5')).toEqual({ id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 10 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } })
     expect(provider.model('claude-fable-5-1')?.thinking).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
     expect(provider.tokenizer('claude-opus-5-5')).toBeNull()
     const result = await provider.streamTurn({ modelId: 'claude-sonnet-5-5', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: { thinking: 'medium' }, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })

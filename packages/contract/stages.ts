@@ -1,4 +1,4 @@
-import type { Inline, Ref } from './shapes.js'
+import type { Attachment, Inline, Ref } from './shapes.js'
 import type { PermissionDecision, SessionKind, ToolResult, Usage } from './session-records.js'
 
 export type Stage =
@@ -84,8 +84,13 @@ export type ModelContentPart =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'reasoning'; readonly text: string; readonly signature?: string }
   | { readonly kind: 'image'; readonly ref: Ref }
+  | { readonly kind: 'image'; readonly mime: string; readonly name: string; readonly data: string }
+  | { readonly kind: 'document'; readonly mime: string; readonly name: string; readonly data: string }
+  | { readonly kind: 'attachment'; readonly attachment: Attachment }
+  | { readonly kind: 'text_blob'; readonly ref: Ref }
   | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
   | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
+  | { readonly kind: 'tool_result_blob'; readonly toolUseId: string; readonly ref: Ref; readonly isError: boolean }
 
 export interface ModelMessage {
   readonly id: string

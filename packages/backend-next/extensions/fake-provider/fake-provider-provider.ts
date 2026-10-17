@@ -28,8 +28,8 @@ export class FakeProvider extends Provider {
 
   models(): readonly ModelInfo[] {
     return [
-      { id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING },
-      { id: 'fake-counted', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 3, output: 6 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off' } },
+      { id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING, inputs: { image: false, document: false } },
+      { id: 'fake-counted', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 3, output: 6 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off' }, inputs: { image: true, document: true } },
     ]
   }
 

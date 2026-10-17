@@ -69,7 +69,7 @@ export type RunEnd = Rec<'run/end', {
 }>
 export type RunStageChanged = Rec<'run/stage-changed', { readonly runId: string; readonly stage: string; readonly by: `ext:${string}`; readonly fields: readonly string[] }>
 
-export type BudgetGroup = 'system' | 'environment' | 'tools' | 'history'
+export type BudgetGroup = 'system' | 'environment' | 'tools' | 'history' | 'attachments'
 
 export interface BudgetSegment {
   readonly group: BudgetGroup

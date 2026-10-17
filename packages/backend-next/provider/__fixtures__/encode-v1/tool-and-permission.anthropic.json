@@ -7,7 +7,7 @@
       "content": [
         {
           "type": "text",
-          "text": "<attachment path=\"/fixtures/a.ts\" name=\"a.ts\" mime=\"text/x-typescript\" bytes=\"12\" />\n"
+          "text": "<attachment name=\"a.ts\" mime=\"text/x-typescript\">\nconst a = 1\n\n</attachment>\n"
         },
         {
           "type": "text",

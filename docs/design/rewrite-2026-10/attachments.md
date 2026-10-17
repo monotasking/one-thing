@@ -48,8 +48,8 @@ Attachment { path: string; name: string; mime: string; bytes: number; sha256: st
 
 ## 3. 解析步:读文件放在拼请求的最后一步
 
-- `modelHistoryOf` 保持纯函数:附件在 `ModelContentPart` 里是引用段 `{ kind: 'attachment', attachment, mode: 'reference' | 'inline' }`;`view` 相位的变换(压缩)看到的是名字不是字节,压缩转录里附件只出现 `[附件 name]`。
-- 新增一步 **resolve**(核心,`session-model-view.ts`):`view` 之后、`request.before` 之前,把引用段换成字节段 —— `image { mime, data }`、`document { mime, name, data }`、`text`;**同一步把 `{ ref }` 的 blob 读回正文**(修 §0 的洞)。`request.before` 的观察者(预算表、压缩的校准)从此看到真实大小。
+- `modelHistoryOf` 保持纯函数:附件在 `ModelContentPart` 里是引用段 `{ kind: 'attachment', attachment }`;超过 64KB 外置的正文也是引用段(`text_blob` / `tool_result_blob`,带 `ref`),纯函数不读盘。
+- 新增一步 **resolve**(核心,`session/session-attachment-resolve.ts`,IO 注入):`modelHistoryOf` 之后、`view` 变换之前,把引用段换成字节段 —— `image { mime, name, data }`、`document { mime, name, data }`、`text`;**同一步把 `{ ref }` 的 blob 读回正文**(修 §0 的洞)。所以 `view` 变换与压缩看到的是真正文;字节段由压缩自己渲染成 `[附件 name]`,估算也不把 base64 当字数(实现时从「view 之后」挪到「view 之前」:否则压缩转录里超长消息只剩引用段的 JSON,对写摘要没用)。`request.before` 的观察者(预算表、压缩的校准)看到真实大小。
 - 校验,每次请求都做:读文件、算 sha256 与记录比。相同 → 原样;**不同** → 内容前面加一行 `[附件 name 在发送后被改过,以下是当前内容]`;**读不到** → 整段换成一行 `[附件 name 已不存在]`。三种都**不让这一轮失败**:变的是用户的文件,不是程序;模型被告知了,就是诚实的。改了与删了都让缓存前缀从那条消息起重算一次,接受。
 - 模型能力:`ModelInfo.inputs: { image: boolean; document: boolean }`,文本永远可以。模型收不了的段换成一行 `[图片 name,这个模型看不了]`,不悄悄丢。`claude` 四个模型两格都真;`deepseek` 两格都假;`fake-counted` 两格都真(测试用),`fake-1` 都假。
 - 协议类编码字节段:OpenAI `image_url` 的 data URL、`file { filename, file_data }`;Anthropic `image` / `document` 的 base64 source。核心零服务商名,金样钉字节。

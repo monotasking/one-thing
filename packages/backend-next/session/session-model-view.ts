@@ -1,7 +1,8 @@
-import type { Attachment, Inline, Ref } from '@onething/contract/shapes'
+import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
 import { renderSystemReminder } from './session-context-update.js'
 import type { SessionRecorder } from './session-recorder.js'
 
@@ -24,6 +25,7 @@ export interface ModelViewOptions {
   readonly setup: TurnSetup
   readonly environment: SessionEnvironment
   readonly context: StageContext
+  readonly io: ResolveIO
 }
 
 export class ModelView {
@@ -33,7 +35,7 @@ export class ModelView {
     const { setup, recorder, context } = this.options
     const fold = this.options.fold()
     const visible = messagesOnBranch(fold, setup.branchId).filter((m) => !m.deleted)
-    const base: View = { runId: setup.runId, messages: modelHistoryOf(fold, setup.branchId), hide: appendable(), replace: {}, compact: null }
+    const base: View = { runId: setup.runId, messages: await resolveAttachments(modelHistoryOf(fold, setup.branchId), this.options.io), hide: appendable(), replace: {}, compact: null }
     const writers = new Map<string, string>()
     const view = await this.options.stages.transform('view', base, {
       ...context,
@@ -48,7 +50,7 @@ export class ModelView {
       const problem = compactionProblem(view.compact.throughMessageId, visible, fold, setup.userMessage.id)
       if (problem !== null) throw new Error(`扩展 ${by} 交的压缩落点不合法:${problem}`)
       await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
-      messages = modelHistoryOf(this.options.fold(), setup.branchId)
+      messages = await resolveAttachments(modelHistoryOf(this.options.fold(), setup.branchId), this.options.io)
     }
     const hidden = new Set(view.hide)
     return messages
@@ -135,34 +137,35 @@ function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): Folded
 
 function toModelMessage(message: FoldedMessage): ModelMessage {
   if (message.role === 'user') {
-    const parts: ModelContentPart[] = message.attachments.map((attachment): ModelContentPart => ({ kind: 'text', text: attachmentLine(attachment) }))
-    parts.push({ kind: 'text', text: inlineToText(message.content) })
+    const parts: ModelContentPart[] = message.attachments.map((attachment): ModelContentPart => ({ kind: 'attachment', attachment }))
+    parts.push(textPart(message.content))
     return { id: message.id, role: 'user', content: parts }
   }
   const content: ModelContentPart[] = []
   for (const part of message.parts) {
-    if (part.kind === 'text') content.push({ kind: 'text', text: inlineToText(part.content) })
+    if (part.kind === 'text') content.push(textPart(part.content))
     else if (part.kind === 'reasoning') {
       const signature = part.annotations?.signature
       if (typeof signature === 'string') content.push({ kind: 'reasoning', text: inlineToText(part.content), signature })
-    } else if (part.kind === 'image') content.push(typeof part.content === 'object' && 'hash' in part.content ? { kind: 'image', ref: part.content as Ref } : { kind: 'text', text: inlineToText(part.content as Inline) })
+    } else if (part.kind === 'image') content.push(typeof part.content === 'object' && 'hash' in part.content ? { kind: 'image', ref: part.content as Ref } : textPart(part.content))
     else if (part.kind === 'tool') {
       content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
       if (part.status === 'done' && part.result) {
-        const text = 'text' in part.result ? inlineToText(part.result.text) : `[blob ${part.result.ref.hash}]`
-        content.push({ kind: 'tool_result', toolUseId: part.id, content: text, isError: part.ok === false })
+        content.push(toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false))
       }
     }
   }
   return { id: message.id, role: 'assistant', content }
 }
 
-function attachmentLine(attachment: Attachment): string {
-  return `<attachment path="${attributeValue(attachment.path)}" name="${attributeValue(attachment.name)}" mime="${attributeValue(attachment.mime)}" bytes="${attachment.bytes}" />\n`
+function textPart(value: Inline | Ref): ModelContentPart {
+  if (typeof value === 'string') return { kind: 'text', text: value }
+  return { kind: 'text_blob', ref: 'ref' in value ? value.ref : value }
 }
 
-function attributeValue(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+function toolResultPart(toolUseId: string, value: Inline | Ref, isError: boolean): ModelContentPart {
+  if (typeof value === 'string') return { kind: 'tool_result', toolUseId, content: value, isError }
+  return { kind: 'tool_result_blob', toolUseId, ref: 'ref' in value ? value.ref : value, isError }
 }
 
 function inlineToText(value: Inline | Ref): string {

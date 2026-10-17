@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
 import type { Attachment } from '@onething/contract/shapes'
+import type { ModelInfo } from '@onething/backend-next/provider'
 
 export const ATTACHMENT_MAX_BYTES = 32 * 1024 * 1024
 export const ATTACHMENT_TEXT_INLINE_MAX_BYTES = 256 * 1024
@@ -12,7 +13,9 @@ export type AttachmentInput =
   | { readonly path: string }
   | { readonly name: string; readonly mime: string; readonly data: string }
 
-type AttachmentKind = 'image' | 'document' | 'text'
+export type AttachmentKind = 'image' | 'document' | 'text'
+
+export type AttachmentInputs = ModelInfo['inputs']
 
 interface MagicRow {
   readonly mime: string
@@ -82,6 +85,26 @@ const TEXT_MIME_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
 ])
 
 const TEXT_MIMES: ReadonlySet<string> = new Set(TEXT_MIME_BY_EXTENSION.values())
+
+export function attachmentKindOf(mime: string): AttachmentKind | null {
+  const sniffable = MIME_BY_MAGIC.find((row) => row.mime === mime)
+  if (sniffable !== undefined) return sniffable.kind
+  if (mime.startsWith('text/') || TEXT_MIMES.has(mime)) return 'text'
+  return null
+}
+
+export function attachmentInputsOf(model: ModelInfo | null): AttachmentInputs {
+  return model === null ? { image: false, document: false } : model.inputs
+}
+
+export function rejectUnsupportedByModel(attachments: readonly Attachment[], inputs: AttachmentInputs, model: string): void {
+  for (const attachment of attachments) {
+    const kind = attachmentKindOf(attachment.mime)
+    const details = { name: attachment.name, mime: attachment.mime, model }
+    if (kind === 'image' && !inputs.image) throw new ContractError('ATTACHMENT_UNSUPPORTED_BY_MODEL', `会话当前的模型 ${model} 看不了图片 ${attachment.name}:换一个看得了图片的模型再发`, details)
+    if (kind === 'document' && !inputs.document) throw new ContractError('ATTACHMENT_UNSUPPORTED_BY_MODEL', `会话当前的模型 ${model} 看不了 PDF ${attachment.name}:换一个看得了 PDF 的模型再发`, details)
+  }
+}
 
 function detectMime(bytes: Buffer, name: string, claimed: string | undefined): { readonly mime: string; readonly kind: AttachmentKind } | null {
   const sniffed = MIME_BY_MAGIC.find((row) => row.signature.every((part) => matchesAt(bytes, part.offset, part.hex)))

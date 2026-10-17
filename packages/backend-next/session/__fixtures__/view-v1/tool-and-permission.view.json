@@ -4,8 +4,14 @@
     "role": "user",
     "content": [
       {
-        "kind": "text",
-        "text": "<attachment path=\"/fixtures/a.ts\" name=\"a.ts\" mime=\"text/x-typescript\" bytes=\"12\" />\n"
+        "kind": "attachment",
+        "attachment": {
+          "path": "/fixtures/a.ts",
+          "name": "a.ts",
+          "mime": "text/x-typescript",
+          "bytes": 12,
+          "sha256": "594543e4bdf96e6168a1386805e282fd175f61a15de183a73c08c0a982566074"
+        }
       },
       {
         "kind": "text",

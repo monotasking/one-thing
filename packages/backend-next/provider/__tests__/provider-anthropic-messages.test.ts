@@ -5,8 +5,8 @@ class TestProvider extends AnthropicMessagesProvider {
   readonly id = 'test-anthropic'
   models(): readonly ModelInfo[] {
     return [
-      { id: 'm', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' } },
-      { id: 'switchable', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' } },
+      { id: 'm', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } },
+      { id: 'switchable', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
     ]
   }
 }

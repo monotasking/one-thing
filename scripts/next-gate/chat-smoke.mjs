@@ -116,16 +116,18 @@ try {
       const pngFile = path.join(attachDir, 'shot.png')
       writeFileSync(txtFile, '附件里的一行字\n')
       writeFileSync(pngFile, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'))
-      const attached = cli('chat', '--coding', '--workdir', workdir, '--attach', txtFile, '--attach', pngFile, '看附件')
+      const seesImages = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'providerId=fake', 'modelId=fake-counted').lines[0]?.id
+      const attached = cli('chat', '--session', seesImages, '--attach', txtFile, '--attach', pngFile, '看附件')
       const attachedUser = recordsOf(attached.lines).find((r) => r.type === 'message/user')
       const mimes = (attachedUser?.data.attachments ?? []).map((a) => a.mime)
-      check('⑥ chat --attach 给两次:message/user.attachments 两条、mime 是 text/plain 与 image/png、一轮 completed',
+      check('⑥ fake-counted 的 coding 会话里 chat --attach 给两次:message/user.attachments 两条、mime 是 text/plain 与 image/png、一轮 completed',
         attached.code === 0 && JSON.stringify(mimes) === JSON.stringify(['text/plain', 'image/png']) && recordsOf(attached.lines).at(-1)?.data.outcome === 'completed',
         `code=${attached.code} ${JSON.stringify(attachedUser?.data)}\n${attached.raw.slice(-600)}`)
-      const attachedId = attached.lines.find((l) => l?.kind === 'session')?.sessionId
-      const attachedRecords = cli('session', 'ledger', `sessionId=${attachedId}`).lines[0]?.records ?? []
+      const attachedRecords = cli('session', 'ledger', `sessionId=${seesImages}`).lines[0]?.records ?? []
       const attachedRecipe = attachedRecords.find((r) => r.type === 'request/recipe')
       check('⑥ 带附件那一轮的 request/recipe 带着 budget、没有 request/error', attachedRecipe?.data.budget?.totalChars > 0 && !attachedRecords.some((r) => r.type === 'request/error'), JSON.stringify(attachedRecipe?.data.budget))
+      const textOnly = cli('chat', '--attach', pngFile, '看图')
+      check('⑥ 同一张 png 在 fake-1 的会话里发:退出码 1、错误码 ATTACHMENT_UNSUPPORTED_BY_MODEL', textOnly.code === 1 && textOnly.lines.at(-1)?.error?.code === 'ATTACHMENT_UNSUPPORTED_BY_MODEL', textOnly.raw)
       const missingAttach = cli('chat', '--attach', path.join(attachDir, '不存在的文件.txt'), '看附件')
       check('⑥ --attach 不存在的文件:退出码 1、错误码 ATTACHMENT_NOT_FOUND', missingAttach.code === 1 && missingAttach.lines.at(-1)?.error?.code === 'ATTACHMENT_NOT_FOUND', missingAttach.raw)
     } finally {

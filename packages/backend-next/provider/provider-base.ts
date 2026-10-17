@@ -7,6 +7,7 @@ export interface ModelInfo {
   readonly maxOutputTokens: number
   readonly pricePerMillionTokens: { readonly input: number; readonly output: number }
   readonly thinking: ModelThinking
+  readonly inputs: { readonly image: boolean; readonly document: boolean }
 }
 
 export const NO_THINKING: ModelThinking = { levels: ['off'], default: 'off' }

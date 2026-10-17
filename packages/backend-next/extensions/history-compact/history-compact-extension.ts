@@ -29,6 +29,7 @@ export function messageText(message: ModelMessage): string {
     if (part.kind === 'tool_use') return `[调用 ${part.name} ${JSON.stringify(part.input ?? {})}]`
     if (part.kind === 'tool_result') return `[${part.isError ? '工具出错' : '工具结果'} ${part.toolUseId}]\n${part.content}`
     if (part.kind === 'reasoning') return ''
+    if (part.kind === 'document' || (part.kind === 'image' && 'data' in part)) return `[附件 ${part.name}]`
     return JSON.stringify(part)
   }).filter((s) => s.length > 0).join('\n')
 }

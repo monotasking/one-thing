@@ -1,0 +1,52 @@
+import { createHash } from 'node:crypto'
+import type { Attachment } from '@onething/contract/shapes'
+import type { ModelContentPart, ModelMessage } from '@onething/contract/stages'
+import { attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
+
+export interface ResolveIO {
+  readFile(path: string): Promise<Buffer | null>
+  readBlob(hash: string): Promise<Buffer>
+  readonly inputs: AttachmentInputs
+}
+
+export async function resolveAttachments(messages: readonly ModelMessage[], io: ResolveIO): Promise<ModelMessage[]> {
+  const resolved: ModelMessage[] = []
+  for (const message of messages) {
+    const content: ModelContentPart[] = []
+    for (const part of message.content) content.push(...(await resolvePart(part, io)))
+    resolved.push({ ...message, content })
+  }
+  return resolved
+}
+
+async function resolvePart(part: ModelContentPart, io: ResolveIO): Promise<readonly ModelContentPart[]> {
+  if (part.kind === 'attachment') return resolveAttachment(part.attachment, io)
+  if (part.kind === 'text_blob') return [{ kind: 'text', text: (await io.readBlob(part.ref.hash)).toString('utf8') }]
+  if (part.kind === 'tool_result_blob') return [{ kind: 'tool_result', toolUseId: part.toolUseId, content: (await io.readBlob(part.ref.hash)).toString('utf8'), isError: part.isError }]
+  return [part]
+}
+
+async function resolveAttachment(attachment: Attachment, io: ResolveIO): Promise<readonly ModelContentPart[]> {
+  const kind = attachmentKindOf(attachment.mime)
+  if (kind === 'image' && !io.inputs.image) return [textPart(`[图片 ${attachment.name},这个模型看不了]\n`)]
+  if (kind === null || (kind === 'document' && !io.inputs.document)) return [textPart(`[文件 ${attachment.name},这个模型看不了]\n`)]
+  const bytes = await io.readFile(attachment.path)
+  if (bytes === null) return [textPart(`[附件 ${attachment.name} 已不存在]\n`)]
+  const body = bodyOf(kind, attachment, bytes)
+  if (createHash('sha256').update(bytes).digest('hex') === attachment.sha256) return [body]
+  return [textPart(`[附件 ${attachment.name} 在发送后被改过,以下是当前内容]\n`), body]
+}
+
+function bodyOf(kind: AttachmentKind, attachment: Attachment, bytes: Buffer): ModelContentPart {
+  if (kind === 'image') return { kind: 'image', mime: attachment.mime, name: attachment.name, data: bytes.toString('base64') }
+  if (kind === 'document') return { kind: 'document', mime: attachment.mime, name: attachment.name, data: bytes.toString('base64') }
+  return textPart(`<attachment name="${attributeValue(attachment.name)}" mime="${attributeValue(attachment.mime)}">\n${bytes.toString('utf8')}\n</attachment>\n`)
+}
+
+function textPart(text: string): ModelContentPart {
+  return { kind: 'text', text }
+}
+
+function attributeValue(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}

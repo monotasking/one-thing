@@ -14,13 +14,14 @@ export const modelCardSchema = z.object({
   pricePerMillionTokens: z.object({ input: z.number(), output: z.number() }),
   tokenizer: z.string().nullable(),
   thinking: z.object({ levels: z.array(z.enum(['off', 'low', 'medium', 'high'])), default: z.enum(['off', 'low', 'medium', 'high']) }),
+  inputs: z.object({ image: z.boolean(), document: z.boolean() }),
   source: z.literal('builtin'),
 })
 
 export type ProviderCard = z.infer<typeof providerCardSchema>
 export type ModelCard = z.infer<typeof modelCardSchema>
 
-export const modelsContract = defineContract('models', '模型目录:登记着的服务商与它们自带的模型元数据(上下文窗口、输出上限、单价、token 计数方法)。目录是数据不是设置;用户对模型的决定(开关、缺省、自定义模型)将来是设置里的稀疏表,与目录的合并只在这一条查询里做。', {
+export const modelsContract = defineContract('models', '模型目录:登记着的服务商与它们自带的模型元数据(上下文窗口、输出上限、单价、token 计数方法、收不收图片与 PDF)。目录是数据不是设置;用户对模型的决定(开关、缺省、自定义模型)将来是设置里的稀疏表,与目录的合并只在这一条查询里做。', {
   commands: {},
   queries: {
     list: {

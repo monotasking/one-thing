@@ -10,13 +10,30 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelInfo, ProviderStreamRequest } from '@onething/backend-next/provider'
 import { AnthropicMessagesProvider, OpenAIChatProvider } from '@onething/backend-next/provider'
-import { composeSystem, modelHistoryOf, type ComposedSystem } from '@onething/backend-next/session'
+import { composeSystem, modelHistoryOf, resolveAttachments, type ComposedSystem, type ResolveIO } from '@onething/backend-next/session'
 import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const LEDGER_FIXTURES = path.join(root, 'packages/contract/__fixtures__/ledger-v1')
 export const VIEW_FIXTURES = path.join(root, 'packages/backend-next/session/__fixtures__/view-v1')
 export const ENCODE_FIXTURES = path.join(root, 'packages/backend-next/provider/__fixtures__/encode-v1')
+const ATTACHMENT_FIXTURES = path.join(root, 'packages/backend-next/session/__fixtures__/attachments-v1')
+const ATTACHMENT_FIXTURE_FILES: Readonly<Record<string, string>> = {
+  '/fixtures/shot.png': 'shot.png',
+  '/fixtures/notes.md': 'notes.md',
+  '/fixtures/a.ts': 'a.ts.txt',
+}
+
+async function readFixtureFile(file: string): Promise<Buffer | null> {
+  const local = ATTACHMENT_FIXTURE_FILES[file]
+  return local === undefined ? null : readFileSync(path.join(ATTACHMENT_FIXTURES, local))
+}
+
+const FIXTURE_IO: ResolveIO = {
+  readFile: readFixtureFile,
+  readBlob: async (hash) => { throw new Error(`账本夹具里不该有外置的 blob:${hash}`) },
+  inputs: { image: true, document: true },
+}
 
 export const COMPOSED_CASES: Readonly<Record<string, readonly SystemSegment[]>> = {
   'coding-tools': [
@@ -33,7 +50,7 @@ class GoldenOpenAI extends OpenAIChatProvider {
 }
 class GoldenAnthropic extends AnthropicMessagesProvider {
   readonly id = 'golden-anthropic'
-  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 200_000, maxOutputTokens: 4_096, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' } }] }
+  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 200_000, maxOutputTokens: 4_096, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
 }
 
 export function ledgerNames(): string[] {
@@ -65,22 +82,22 @@ export function systemOf(name: string): ComposedSystem {
   return composeSystem({ mode: 'compose' }, COMPOSED_CASES[name], toolkit.usage(toolkit.residentIds()))
 }
 
-export function encodeRequest(name: string): { openai: Record<string, unknown>; anthropic: Record<string, unknown> } {
+export async function encodeRequest(name: string): Promise<{ openai: Record<string, unknown>; anthropic: Record<string, unknown> }> {
   const composed = name in COMPOSED_CASES
   const toolkit = coreToolkit()
   const request: ProviderStreamRequest = {
-    modelId: 'm', system: composed ? systemOf(name).system : 'sys', messages: viewOf(name), params: {}, signal: new AbortController().signal,
+    modelId: 'm', system: composed ? systemOf(name).system : 'sys', messages: await resolveAttachments(viewOf(name), FIXTURE_IO), params: {}, signal: new AbortController().signal,
     tools: composed ? toolkit.surface(toolkit.residentIds()) : PLAIN_TOOLS,
   }
   return { openai: new GoldenOpenAI({ baseUrl: 'https://x', apiKey: 'k' }).encode(request), anthropic: new GoldenAnthropic({ baseUrl: 'https://x', apiKey: 'k' }).encode(request) }
 }
 
-export function goldenFiles(): Map<string, string> {
+export async function goldenFiles(): Promise<Map<string, string>> {
   const files = new Map<string, string>()
   const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
   for (const name of ledgerNames()) {
     files.set(path.join(VIEW_FIXTURES, `${name}.view.json`), json(viewOf(name)))
-    const encoded = encodeRequest(name)
+    const encoded = await encodeRequest(name)
     files.set(path.join(ENCODE_FIXTURES, `${name}.openai.json`), json(encoded.openai))
     files.set(path.join(ENCODE_FIXTURES, `${name}.anthropic.json`), json(encoded.anthropic))
   }
@@ -109,7 +126,7 @@ function check(files: Map<string, string>): number {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = goldenFiles()
+  const files = await goldenFiles()
   if (process.argv.includes('--check')) process.exit(check(files))
   mkdirSync(VIEW_FIXTURES, { recursive: true })
   mkdirSync(ENCODE_FIXTURES, { recursive: true })
