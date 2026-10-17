@@ -56,6 +56,8 @@ export class SessionEnvironmentState {
       sessionId: inputs.meta.id,
       kind: inputs.meta.kind,
       workdir: inputs.meta.workdir,
+      parentSessionId: inputs.meta.parentSessionId ?? null,
+      ordinal: inputs.meta.ordinal ?? null,
       ext: inputs.ext,
       inputsHash,
       providerId: inputs.meta.providerId ?? inputs.defaults.providerId,

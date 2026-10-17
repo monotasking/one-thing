@@ -5,7 +5,7 @@ import { ContractError } from '@onething/contract/contract-define'
 import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
 import { BUILTIN_AGENTS } from './agent-builtin-definitions.js'
 import { AGENT_FILE_PATTERN, cardOf, parseAgentFile, type AgentDefinition } from './agent-definition.js'
-import { selectAgent } from './agent-selection.js'
+import { agentKindOf, selectAgent } from './agent-selection.js'
 import { AGENT_SETTINGS_VERSION, agentSettingsSchema, migrateAgentSettings, type AgentSettings } from './agent-settings.js'
 
 export const AGENT_SYSTEM_SEGMENT = 'agent'
@@ -61,7 +61,7 @@ export const agentExtension = defineExtension({
     id: 'agent',
     name: 'agent 定义',
     version: '0.0.0',
-    description: '决定每种会话用哪只 agent。扩展内置两只缺省:chat(聊天规矩,工具挑选为空)与 coding(编码规矩,工具挑 local 集合)。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding,逗号分开,不写 = 两种会话都能用;不认识的词记进卡片的 problems)/ provider / model / tools,正文是指令;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;不写 tools = 沿用这种会话内置那只的挑选。设置 agent.active 按会话种类两格 { chat, coding },null = 用内置那只(旧的一个名字迁成两格相同);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。environment 变换按会话的 kind 取那一格:填模型、在 system 最前面加一段指令、工具面换成挑选展开的结果(账本里已定的模型优先);激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列两只内置(带指令原文)再列目录里的。已有文件改了自动重读,新加文件经 agent.reload。',
+    description: '决定每种会话用哪只 agent。扩展内置两只缺省:chat(聊天规矩,工具挑选为空)与 coding(编码规矩,工具挑 local 集合)。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding,逗号分开,不写 = 两种会话都能用;不认识的词记进卡片的 problems)/ provider / model / tools,正文是指令;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;不写 tools = 沿用这种会话内置那只的挑选。设置 agent.active 按会话种类两格 { chat, coding },null = 用内置那只(旧的一个名字迁成两格相同);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。environment 变换按会话的 kind 取那一格:填模型、在 system 最前面加一段指令、工具面换成挑选展开的结果(账本里已定的模型优先);激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列两只内置(带指令原文)再列目录里的。project 会话没有内置那只,也不在两格里,环境原样不动。已有文件改了自动重读,新加文件经 agent.reload。',
     storage: { kinds: ['truth'] },
     settings: { version: AGENT_SETTINGS_VERSION, schema: agentSettingsSchema, migrate: migrateAgentSettings },
   },
@@ -72,11 +72,13 @@ export const agentExtension = defineExtension({
     api.settings.onChange(() => api.environment.invalidate())
     const unknownOf = (definition: AgentDefinition): readonly string[] => (definition.tools === null ? [] : api.tools.resolve(definition.tools).unknown)
     api.stages.transform('environment', (environment) => {
-      const pick = selectAgent({ kind: environment.kind, active: api.settings.get<AgentSettings>().active, files: library.table(), builtins: BUILTIN_AGENTS })
-      if (pick.fallback !== null) api.log.warn('active agent is not usable, using the builtin one', { kind: environment.kind, agent: pick.fallback.name, reason: pick.fallback.reason })
+      const kind = agentKindOf(environment.kind)
+      if (kind === null) return {}
+      const pick = selectAgent({ kind, active: api.settings.get<AgentSettings>().active, files: library.table(), builtins: BUILTIN_AGENTS })
+      if (pick.fallback !== null) api.log.warn('active agent is not usable, using the builtin one', { kind, agent: pick.fallback.name, reason: pick.fallback.reason })
       const { definition } = pick
       const resolved = api.tools.resolve(pick.tools)
-      if (resolved.unknown.length > 0) api.log.warn('agent picks tools that are not registered', { agent: definition.name, kind: environment.kind, unknown: resolved.unknown })
+      if (resolved.unknown.length > 0) api.log.warn('agent picks tools that are not registered', { agent: definition.name, kind, unknown: resolved.unknown })
       return {
         ...(definition.providerId === null ? {} : { providerId: definition.providerId }),
         ...(definition.modelId === null ? {} : { modelId: definition.modelId }),

@@ -5,6 +5,7 @@ import { sessionContract, type SessionCard, type SessionContract } from '@onethi
 import { clampPageLimit, type Page } from '@onething/contract/shapes'
 import { invalidInput } from '@onething/backend-next/http-server'
 import { RunRejectedError, type Session } from './session-commands.js'
+import { cardOf } from './session-index.js'
 import type { Sessions } from './session-sessions.js'
 
 const { commands, queries } = sessionContract
@@ -60,12 +61,8 @@ export function sessionRoutes(sessions: Sessions): Hono {
 
 function listPage(sessions: Sessions, input: QueryInput<SessionContract, 'list'>): Page<SessionCard> {
   const limit = clampPageLimit(input.limit)
-  const rows = sessions.list().filter((row) => !row.meta.deleted)
+  const rows = sessions.list({ parent: input.parent }).filter((row) => !row.meta.deleted)
   const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex((row) => row.meta.id === input.cursor) + 1)
   const slice = rows.slice(start, start + limit)
-  const items: SessionCard[] = slice.map((row) => ({
-    id: row.meta.id, title: row.meta.title, workdir: row.meta.workdir, providerId: row.meta.providerId, modelId: row.meta.modelId,
-    kind: row.meta.kind, archived: row.meta.archived, deleted: row.meta.deleted, createdAt: row.meta.createdAt, updatedAt: row.meta.updatedAt, lastSeq: row.lastSeq,
-  }))
-  return { items, nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }
+  return { items: slice.map(cardOf), nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }
 }

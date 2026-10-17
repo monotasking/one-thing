@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import type { SessionKind } from '@onething/contract/session-records'
+import type { AgentKind } from '@onething/contract/agent'
 
-export type AgentActive = Readonly<Record<SessionKind, string | null>>
+export type AgentActive = Readonly<Record<AgentKind, string | null>>
 
 export interface AgentSettings extends Record<string, unknown> {
   readonly active: AgentActive

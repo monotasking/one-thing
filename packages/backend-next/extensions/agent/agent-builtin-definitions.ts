@@ -1,4 +1,4 @@
-import type { SessionKind } from '@onething/contract/session-records'
+import type { AgentKind } from '@onething/contract/agent'
 import type { AgentDefinition } from './agent-definition.js'
 
 export interface BuiltinAgent extends AgentDefinition {
@@ -25,7 +25,7 @@ export const CODING_INSTRUCTIONS = [
   '- 用户消息里带 path 没有正文的附件(<attachment path="…" />)是工作目录里的文件,要看内容就用 read 读。',
 ].join('\n')
 
-export const BUILTIN_AGENTS: Readonly<Record<SessionKind, BuiltinAgent>> = {
+export const BUILTIN_AGENTS: Readonly<Record<AgentKind, BuiltinAgent>> = {
   chat: { name: 'chat', file: null, kinds: ['chat'], providerId: null, modelId: null, tools: [], instructions: CHAT_INSTRUCTIONS, problems: [] },
   coding: { name: 'coding', file: null, kinds: ['coding'], providerId: null, modelId: null, tools: ['local'], instructions: CODING_INSTRUCTIONS, problems: [] },
 }

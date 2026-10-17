@@ -43,6 +43,8 @@ export interface SessionEnvironment {
   readonly sessionId: string
   readonly kind: SessionKind
   readonly workdir: string | null
+  readonly parentSessionId: string | null
+  readonly ordinal: number | null
   readonly ext: Readonly<Record<string, unknown>>
   readonly inputsHash: string
   providerId: string

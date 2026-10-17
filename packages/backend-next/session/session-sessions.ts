@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import type { SessionCard, SessionStatus } from '@onething/contract/session'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, SealedSessionRecord, SessionKind } from '@onething/contract/session-records'
 import type { SessionEnvironment } from '@onething/contract/stages'
 import type { Storage } from '@onething/backend-next/storage'
-import { Session, type SessionDeps } from './session-commands.js'
-import { SessionIndex, type SessionIndexRow } from './session-index.js'
+import { Session, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
+import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 
 export interface CreateSessionInput {
@@ -13,8 +14,15 @@ export interface CreateSessionInput {
   readonly kind?: SessionKind
   readonly title?: string
   readonly workdir?: string
+  readonly parentSessionId?: string
   readonly providerId?: string
   readonly modelId?: string
+}
+
+interface ThreadPlace {
+  readonly parentSessionId: string
+  readonly ordinal: number
+  readonly workdir: string | undefined
 }
 
 export type SessionsListener = (info: SessionAppended) => void
@@ -24,6 +32,7 @@ export class Sessions {
   private readonly listeners = new Set<SessionsListener>()
   private readonly deps: Omit<SessionDeps, 'index'>
   private contributionRevision = 0
+  private creating: Promise<unknown> = Promise.resolve()
 
   private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: Omit<SessionDeps, 'index'>) {
     this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
@@ -40,8 +49,16 @@ export class Sessions {
     return new Sessions(storage, index, deps)
   }
 
-  list(): readonly SessionIndexRow[] {
+  list(options: { readonly parent?: string } = {}): readonly SessionIndexRow[] {
+    if (options.parent === undefined) return this.index.list()
     return this.index.list()
+      .filter((row) => row.meta.parentSessionId === options.parent)
+      .sort((a, b) => (a.meta.ordinal ?? 0) - (b.meta.ordinal ?? 0))
+  }
+
+  async children(id: string): Promise<SessionCard[]> {
+    if (!this.exists(id)) throw new Error(`没有这个会话:${id}`)
+    return this.list({ parent: id }).filter((row) => !row.meta.deleted).map(cardOf)
   }
 
   exists(id: string): boolean {
@@ -68,6 +85,14 @@ export class Sessions {
     await (await this.require(id)).appendMeta({ type: 'session/renamed', data: { title, by } })
   }
 
+  async send(id: string, input: SendInput): Promise<SendResult> {
+    return (await this.require(id)).send(input)
+  }
+
+  async status(id: string): Promise<SessionStatus> {
+    return (await this.require(id)).status()
+  }
+
   private require(id: string): Promise<Session> {
     if (!this.exists(id)) throw new Error(`没有这个会话:${id}`)
     return this.open(id)
@@ -78,20 +103,42 @@ export class Sessions {
     return () => { this.listeners.delete(listener) }
   }
 
-  async create(input: CreateSessionInput = {}): Promise<Session> {
-    const kind = input.kind ?? (input.workdir === undefined ? 'chat' : 'coding')
-    if (kind === 'coding' && input.workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
-    if (kind === 'chat' && input.workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
+  create(input: CreateSessionInput = {}): Promise<Session> {
+    const created = this.creating.then(() => this.createNow(input))
+    this.creating = created.catch(() => null)
+    return created
+  }
+
+  private async createNow(input: CreateSessionInput): Promise<Session> {
+    const kind = input.kind ?? (input.workdir === undefined && input.parentSessionId === undefined ? 'chat' : 'coding')
+    if (kind === 'project' && input.parentSessionId !== undefined) throw new ContractError('PROJECT_WITH_PARENT', `project 会话不能有父会话(给了 parentSessionId ${input.parentSessionId})`)
+    if (kind === 'project' && input.workdir === undefined) throw new ContractError('PROJECT_WITHOUT_WORKDIR', 'project 会话必须带工作目录')
+    const thread = input.parentSessionId === undefined ? null : this.threadPlace(kind, input.parentSessionId, input.workdir)
+    const workdir = thread === null ? input.workdir : thread.workdir
+    if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
+    if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     const id = input.id ?? randomUUID()
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
       ...(input.title === undefined ? {} : { title: input.title }),
-      ...(input.workdir === undefined ? {} : { workdir: input.workdir }),
+      ...(workdir === undefined ? {} : { workdir }),
+      ...(thread === null ? {} : { parentSessionId: thread.parentSessionId, ordinal: thread.ordinal }),
       ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
       ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
     } })
     return session
+  }
+
+  private threadPlace(kind: SessionKind, parentSessionId: string, workdir: string | undefined): ThreadPlace {
+    if (kind !== 'coding') throw new ContractError('PARENT_NOT_ALLOWED', `${kind} 会话不能带 parentSessionId:只有 coding 会话能做项目里的线程`)
+    const parent = this.index.get(parentSessionId)
+    if (parent === null || parent.meta.deleted) throw new ContractError('PARENT_NOT_FOUND', `父会话不存在或已删除:${parentSessionId}`)
+    if (parent.meta.kind !== 'project') throw new ContractError('PARENT_NOT_PROJECT', `父会话 ${parentSessionId} 是 ${parent.meta.kind} 会话,不是 project;线程只能开在项目下`)
+    const projectWorkdir = parent.meta.workdir ?? undefined
+    if (workdir !== undefined && workdir !== projectWorkdir) throw new ContractError('THREAD_WORKDIR_MISMATCH', `线程的工作目录 ${workdir} 与项目的 ${projectWorkdir ?? '(无)'} 不同;不写就继承项目的`)
+    const ordinal = this.index.list().filter((row) => row.meta.parentSessionId === parentSessionId).length + 1
+    return { parentSessionId, ordinal, workdir: projectWorkdir }
   }
 
   open(id: string): Promise<Session> {

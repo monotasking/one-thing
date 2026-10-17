@@ -1,0 +1,7 @@
+{"seq": 1, "time": 7000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "thread"}}
+{"seq": 2, "time": 7001, "type": "session/created", "data": {"kind": "coding", "title": "查登录超时", "workdir": "/repo", "parentSessionId": "project", "ordinal": 1}}
+{"seq": 3, "time": 7002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "查一下登录为什么偶发超时", "attachments": [], "source": "user"}}
+{"seq": 4, "time": 7003, "type": "run/start", "data": {"runId": "r1", "branchId": "main", "userMessageId": "m1", "providerId": "deepseek", "modelId": "deepseek-chat", "environmentHash": "env-thread", "environment": {"blocks": [{"key": "workdir", "text": "/repo"}]}}}
+{"seq": 5, "time": 7004, "type": "part/end", "data": {"runId": "r1", "requestIndex": 0, "partIndex": 0, "kind": "text", "content": "连接池上限是 5,高峰时排队超时。", "startedAt": 7003, "endedAt": 7004}}
+{"seq": 6, "time": 7005, "type": "request/response", "data": {"runId": "r1", "requestIndex": 0, "usage": {"inputTokens": 40, "outputTokens": 12}, "finish": "stop"}}
+{"seq": 7, "time": 7006, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}

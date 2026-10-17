@@ -1,0 +1,32 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\nworkdir: /repo\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "登录偶发超时,开个线程查一下"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "开了线程 T1 去查。"
+      }
+    ]
+  }
+]

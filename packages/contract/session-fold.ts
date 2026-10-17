@@ -10,6 +10,8 @@ export interface FoldedMeta {
   readonly kind: SessionKind
   readonly title: string | null
   readonly workdir: string | null
+  readonly parentSessionId?: string
+  readonly ordinal?: number
   readonly providerId: string | null
   readonly modelId: string | null
   readonly archived: boolean
@@ -123,7 +125,12 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'ledger/opened':
       return { ...state, meta: { ...state.meta, ledgerVersion: record.data.version } }
     case 'session/created':
-      return { ...state, meta: { ...state.meta, kind: record.data.kind, title: record.data.title ?? null, workdir: record.data.workdir ?? null, providerId: record.data.providerId ?? null, modelId: record.data.modelId ?? null, createdAt: record.time } }
+      return { ...state, meta: {
+        ...state.meta, kind: record.data.kind, title: record.data.title ?? null, workdir: record.data.workdir ?? null,
+        ...(record.data.parentSessionId === undefined ? {} : { parentSessionId: record.data.parentSessionId }),
+        ...(record.data.ordinal === undefined ? {} : { ordinal: record.data.ordinal }),
+        providerId: record.data.providerId ?? null, modelId: record.data.modelId ?? null, createdAt: record.time,
+      } }
     case 'session/renamed':
       return { ...state, meta: { ...state.meta, title: record.data.title } }
     case 'session/archived':

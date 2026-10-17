@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { defineExtension, type ExtensionApi, type ExtensionDefinition } from '@onething/backend-next/extension'
 import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
@@ -23,6 +23,14 @@ const ext = (id: string, activate: ExtensionDefinition['activate'], manifest: Pa
 async function assemble(extensions: ExtensionDefinition[], profile: string[] = []): Promise<Backend> {
   backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions, defaults: { providerId: 'fake', modelId: 'fake-1' }, http: false, profile })
   return backend
+}
+
+async function waitFor(condition: () => Promise<boolean>, attempts = 200): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    if (await condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到条件成立')
 }
 
 describe('扩展经 api 用到的通用件', () => {
@@ -139,5 +147,46 @@ describe('扩展经 api 用到的通用件', () => {
     backend = null
     const full = await assemble([ext('voice', () => {}, { requires: ['speechOutput'] })], ['speechOutput'])
     expect(full.host.list()).toEqual([{ id: 'voice', status: 'active', reason: null }])
+  })
+
+  it('api.sessions.create 建线程(同一套校验)、send 发一句记 source ext:<id>、status 答在飞事实、children 按序号列子会话', async () => {
+    let sessions: ExtensionApi['sessions'] | null = null
+    const b = await assemble([fakeProviderExtension, ext('lead', (api) => { sessions = api.sessions })])
+    const project = await b.sessions.create({ kind: 'project', workdir: root })
+    const t1 = await sessions!.create({ title: 'T1', parentSessionId: project.id })
+    const t2 = await sessions!.create({ title: 'T2', parentSessionId: project.id })
+    await expect(sessions!.create({ parentSessionId: t1.id })).rejects.toMatchObject({ code: 'PARENT_NOT_PROJECT' })
+    const sent = await sessions!.send(t1.id, '!hang')
+    expect(sent.steered).toBe(false)
+    expect(await sessions!.status(t1.id)).toEqual({ running: true, pendingPermissions: 0, lastRunOutcome: null })
+    const user = (await b.sessions.readLedger(t1.id)).find((record) => record.type === 'message/user')
+    expect(user?.data).toMatchObject({ id: sent.messageId, content: '!hang', source: 'ext:lead' })
+    const thread = await b.sessions.open(t1.id)
+    expect(thread.abort('user')).toBe(true)
+    await thread.idle()
+    expect(await sessions!.status(t1.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    expect((await sessions!.children(project.id)).map((card) => [card.id, card.title, card.ordinal, card.parentSessionId, card.kind, card.workdir])).toEqual([
+      [t1.id, 'T1', 1, project.id, 'coding', root],
+      [t2.id, 'T2', 2, project.id, 'coding', root],
+    ])
+    expect(await sessions!.children(t2.id)).toEqual([])
+    await expect(sessions!.status('ghost')).rejects.toThrow(/没有这个会话/)
+    await expect(sessions!.children('ghost')).rejects.toThrow(/没有这个会话/)
+  })
+
+  it('api.sessions.status 的 pendingPermissions 数权限桌上这个会话没答的卡:写文件的卡挂着是 1,答了回 0、收场 completed', async () => {
+    let sessions: ExtensionApi['sessions'] | null = null
+    const b = await assemble([fakeProviderExtension, ext('lead', (api) => { sessions = api.sessions })])
+    const project = await b.sessions.create({ kind: 'project', workdir: root })
+    const thread = await sessions!.create({ parentSessionId: project.id })
+    await sessions!.send(thread.id, '!tool write {"path":"a.txt","content":"A"}')
+    await waitFor(async () => (await sessions!.status(thread.id)).pendingPermissions === 1)
+    expect(await sessions!.status(thread.id)).toEqual({ running: true, pendingPermissions: 1, lastRunOutcome: null })
+    expect(await sessions!.status(project.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: null })
+    const opened = await b.sessions.open(thread.id)
+    expect(opened.respondPermission(opened.pendingPermissions()[0].requestId, 'allow')).toBe(true)
+    await opened.idle()
+    expect(await sessions!.status(thread.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+    expect(await fs.readFile(path.join(root, 'a.txt'), 'utf8')).toBe('A')
   })
 })

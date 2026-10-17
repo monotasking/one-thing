@@ -1,11 +1,9 @@
-import type { AgentCard } from '@onething/contract/agent'
-import { sessionKindSchema } from '@onething/contract/session'
-import type { SessionKind } from '@onething/contract/session-records'
+import { agentKindSchema, type AgentCard, type AgentKind } from '@onething/contract/agent'
 
 export interface AgentDefinition {
   readonly name: string
   readonly file: string | null
-  readonly kinds: readonly SessionKind[]
+  readonly kinds: readonly AgentKind[]
   readonly providerId: string | null
   readonly modelId: string | null
   readonly tools: readonly string[] | null
@@ -15,7 +13,7 @@ export interface AgentDefinition {
 
 export const AGENT_FILE_PATTERN = /^[a-z0-9][a-z0-9._-]*\.md$/i
 
-const ALL_SESSION_KINDS: readonly SessionKind[] = sessionKindSchema.options
+const AGENT_KINDS: readonly AgentKind[] = agentKindSchema.options
 
 export function parseAgentFile(file: string, text: string): AgentDefinition {
   const fallbackName = file.replace(/^.*\//, '').replace(/\.md$/i, '')
@@ -59,12 +57,12 @@ export function cardOf(definition: AgentDefinition, unknown: readonly string[]):
   }
 }
 
-function kindsOf(line: string | undefined): { kinds: readonly SessionKind[]; problems: readonly string[] } {
+function kindsOf(line: string | undefined): { kinds: readonly AgentKind[]; problems: readonly string[] } {
   const written = line === undefined ? [] : listOf(line.toLowerCase())
-  if (written.length === 0) return { kinds: ALL_SESSION_KINDS, problems: [] }
+  if (written.length === 0) return { kinds: AGENT_KINDS, problems: [] }
   return {
-    kinds: ALL_SESSION_KINDS.filter((kind) => written.includes(kind)),
-    problems: written.filter((word) => !sessionKindSchema.safeParse(word).success).map((word) => `kind 不认识:${word}`),
+    kinds: AGENT_KINDS.filter((kind) => written.includes(kind)),
+    problems: written.filter((word) => !agentKindSchema.safeParse(word).success).map((word) => `kind 不认识:${word}`),
   }
 }
 

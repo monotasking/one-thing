@@ -1,0 +1,32 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\nworkdir: /repo\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "查一下登录为什么偶发超时"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "连接池上限是 5,高峰时排队超时。"
+      }
+    ]
+  }
+]

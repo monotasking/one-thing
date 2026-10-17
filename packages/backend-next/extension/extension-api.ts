@@ -1,4 +1,5 @@
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
+import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
 import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
@@ -10,7 +11,7 @@ import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
 import type { Tool, ToolSelection, ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
-import type { Contract } from '@onething/contract/contract-define'
+import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
@@ -48,10 +49,20 @@ export interface ModelCompletions {
   complete(input: CompletionRequest, ctx: { readonly sessionId: string; readonly runId: null; readonly signal: AbortSignal; readonly log: Logger }): Promise<Completion>
 }
 
+type SessionCreateInput = CommandInput<SessionContract, 'create'>
+
+type SessionSendAttachments = CommandInput<SessionContract, 'send'>['attachments']
+
+type SessionSendResult = CommandOutput<SessionContract, 'send'>
+
 export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
+  create(input: SessionCreateInput): Promise<{ readonly id: string }>
+  send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` }): Promise<SessionSendResult>
+  status(sessionId: string): Promise<SessionStatus>
+  children(sessionId: string): Promise<readonly SessionCard[]>
 }
 
 export interface ProcessSupervision {
@@ -99,6 +110,10 @@ export interface ExtensionSessionsApi {
   get(sessionId: string): Promise<FoldedSession>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string): Promise<void>
+  create(input: SessionCreateInput): Promise<{ readonly id: string }>
+  send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
+  status(sessionId: string): Promise<SessionStatus>
+  children(sessionId: string): Promise<readonly SessionCard[]>
 }
 
 export interface SettingsSections {
@@ -241,6 +256,14 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       get: (sessionId) => wiring.collections().sessions.fold(sessionId),
       environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
+      create: async (input) => ({ id: (await wiring.collections().sessions.create(input)).id }),
+      send: (sessionId, text, options) => wiring.collections().sessions.send(sessionId, {
+        text,
+        ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
+        source: `ext:${wiring.id}`,
+      }),
+      status: (sessionId) => wiring.collections().sessions.status(sessionId),
+      children: (sessionId) => wiring.collections().sessions.children(sessionId),
     },
     process: {
       spawn: (command, args, options) => {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
-import type { RequestBudget, SealedSessionRecord, Usage } from './session-records.js'
+import type { RequestBudget, RunOutcome, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionEnvironment } from './stages.js'
 import type { Page } from './shapes.js'
 
@@ -14,13 +14,21 @@ export interface SessionBudget {
   readonly usage: Usage | null
 }
 
-export const sessionKindSchema = z.enum(['chat', 'coding'])
+export interface SessionStatus {
+  readonly running: boolean
+  readonly pendingPermissions: number
+  readonly lastRunOutcome: RunOutcome | null
+}
+
+export const sessionKindSchema = z.enum(['chat', 'coding', 'project'])
 
 export const sessionCardSchema = z.object({
   id: z.string(),
   kind: sessionKindSchema,
   title: z.string().nullable(),
   workdir: z.string().nullable(),
+  parentSessionId: z.string().nullable(),
+  ordinal: z.number().nullable(),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
   archived: z.boolean(),
@@ -71,8 +79,8 @@ const attachmentInputSchema = z.union([
 export const sessionContract = defineContract('session', '会话:建、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 定:coding 必须带 workdir,chat 不许带',
-      input: z.object({ id: z.string().min(1).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
+      description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)',
+      input: z.object({ id: z.string().min(1).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
       output: z.object({ id: z.string() }),
     },
     send: {
@@ -93,8 +101,8 @@ export const sessionContract = defineContract('session', '会话:建、发消息
   },
   queries: {
     list: {
-      description: '会话列表,按最近更新排,游标分页',
-      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional() }),
+      description: '会话列表,按最近更新排,游标分页;给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), parent: z.string().min(1).optional() }),
       output: z.custom<Page<SessionCard>>(),
     },
     get: {
@@ -143,6 +151,12 @@ export const sessionContract = defineContract('session', '会话:建、发消息
     NO_PENDING_PERMISSION: '没有这张待答的卡',
     CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',
     CHAT_WITH_WORKDIR: 'chat 会话不带工作目录;要工作目录就建 coding 会话',
+    PROJECT_WITHOUT_WORKDIR: 'project 会话必须带工作目录',
+    PROJECT_WITH_PARENT: 'project 会话不能有父会话',
+    PARENT_NOT_ALLOWED: '只有 coding 会话能带 parentSessionId(项目里的线程是 coding 会话)',
+    PARENT_NOT_FOUND: '父会话不存在或已删除',
+    PARENT_NOT_PROJECT: '父会话必须是 project 会话;线程不能再开线程',
+    THREAD_WORKDIR_MISMATCH: '线程的工作目录必须与项目的相同;不写就继承项目的',
     ATTACHMENT_PATH_NOT_ABSOLUTE: '附件路径必须是绝对路径(相对路径与 ~ 由客户端自己解析)',
     ATTACHMENT_NOT_FOUND: '附件不存在或读不了',
     ATTACHMENT_IS_DIRECTORY: '附件是目录',

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import type { SessionBudget } from '@onething/contract/session'
+import type { SessionBudget, SessionStatus } from '@onething/contract/session'
 import type { Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type RunOutcome, type SealedSessionRecord } from '@onething/contract/session-records'
 import { appendable, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
@@ -156,6 +156,10 @@ export class Session {
     return this.activeRun !== null
   }
 
+  status(): SessionStatus {
+    return { running: this.activeRun !== null, pendingPermissions: this.pendingPermissions().length, lastRunOutcome: lastRunOutcomeOf(this.state) }
+  }
+
   inFlight(): { runId: string; parts: readonly InFlightPart[] } | null {
     if (this.activeRun === null) return null
     return { runId: this.activeRun.id, parts: this.deps.models.inFlight(this.activeRun.id) }
@@ -192,4 +196,13 @@ export class Session {
     await this.idle()
     await this.ledger.close()
   }
+}
+
+function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {
+  for (let i = state.messages.length - 1; i >= 0; i--) {
+    const message = state.messages[i]
+    if (message.role !== 'assistant') continue
+    if (message.status === 'completed' || message.status === 'failed' || message.status === 'aborted') return message.status
+  }
+  return null
 }

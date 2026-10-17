@@ -1,7 +1,7 @@
 import type { Attachment, Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 
-export type SessionKind = 'chat' | 'coding'
+export type SessionKind = 'chat' | 'coding' | 'project'
 
 export type RunOutcome = 'completed' | 'failed' | 'aborted'
 
@@ -29,6 +29,8 @@ export type SessionCreated = Rec<'session/created', {
   readonly kind: SessionKind
   readonly title?: string
   readonly workdir?: string
+  readonly parentSessionId?: string
+  readonly ordinal?: number
   readonly providerId?: string
   readonly modelId?: string
 }>

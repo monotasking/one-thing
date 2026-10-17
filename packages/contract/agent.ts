@@ -1,12 +1,15 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
-import { sessionKindSchema } from './session.js'
+
+export const agentKindSchema = z.enum(['chat', 'coding'])
+
+export type AgentKind = z.infer<typeof agentKindSchema>
 
 export const agentCardSchema = z.object({
   name: z.string(),
   builtin: z.boolean(),
   file: z.string().nullable(),
-  kinds: z.array(sessionKindSchema),
+  kinds: z.array(agentKindSchema),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
   tools: z.array(z.string()).nullable(),
@@ -23,7 +26,7 @@ export const agentContract = defineContract('agent', 'agent 定义:扩展内置 
   commands: {
     activate: {
       description: '把目录里的一只 agent(名字)激活到 chat 或 coding 那一格,或传 null 让那一格回到内置那只;落在设置 agent.active 上,所有打开的会话重算环境;定义有问题(卡片的 problems 不空)或 kind 不含这一格就拒',
-      input: z.object({ kind: sessionKindSchema, name: z.string().min(1).nullable() }),
+      input: z.object({ kind: agentKindSchema, name: z.string().min(1).nullable() }),
       output: z.object({ active: agentActiveSchema }),
     },
     reload: {

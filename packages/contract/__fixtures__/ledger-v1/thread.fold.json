@@ -1,0 +1,74 @@
+{
+  "meta": {
+    "id": "thread",
+    "kind": "coding",
+    "title": "查登录超时",
+    "workdir": "/repo",
+    "providerId": null,
+    "modelId": null,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 7001,
+    "updatedAt": 7006,
+    "ledgerVersion": 1,
+    "parentSessionId": "project",
+    "ordinal": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 7002,
+      "branchId": "main",
+      "content": "查一下登录为什么偶发超时",
+      "attachments": [],
+      "source": "user",
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 7003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "providerId": "deepseek",
+      "modelId": "deepseek-chat",
+      "environmentBlocks": [
+        {
+          "key": "workdir",
+          "text": "/repo"
+        }
+      ],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "连接池上限是 5,高峰时排队超时。",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 40,
+        "outputTokens": 12
+      },
+      "requests": 1,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    }
+  ],
+  "permissions": [],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 7
+}

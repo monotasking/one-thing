@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs'
+import type { SessionCard } from '@onething/contract/session'
 import { emptyFold, fold, foldMeta, type FoldedMeta } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
@@ -8,6 +9,14 @@ export interface SessionIndexRow {
   readonly meta: FoldedMeta
   readonly lastSeq: number
   readonly byteLength: number
+}
+
+export function cardOf(row: SessionIndexRow): SessionCard {
+  const { meta } = row
+  return {
+    id: meta.id, kind: meta.kind, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null,
+    providerId: meta.providerId, modelId: meta.modelId, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastSeq: row.lastSeq,
+  }
 }
 
 interface SessionIndexFile {

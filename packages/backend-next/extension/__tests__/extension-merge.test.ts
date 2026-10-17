@@ -3,7 +3,7 @@ import { appendable, type TurnSetup, type SessionEnvironment, type View } from '
 import { ExtensionConflictError, ExtensionPatchError, mergePatch } from '../extension-merge.js'
 
 const environment = (): SessionEnvironment => ({
-  sessionId: 's', kind: 'chat', workdir: null, ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
+  sessionId: 's', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
   systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
 })
 
