@@ -1,6 +1,6 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
+import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
 import { renderSystemReminder } from './session-context-update.js'
@@ -81,20 +81,20 @@ function toolUsageSegment(usage: readonly { id: string; usage: string }[]): Syst
   return { id: TOOL_USAGE_SEGMENT_ID, text: `<tool-usage>\n${sections.join('\n\n')}\n</tool-usage>`, order: TOOL_USAGE_SEGMENT_ORDER }
 }
 
-export function modelHistoryOf(fold: FoldedSession, branchId: string): ModelMessage[] {
+export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMessage[] {
   const visible = messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
   const messages = applyCompaction(visible, fold)
   const blocksByUser = new Map<string, { runId: string; blocks: readonly TurnBlock[] }>()
   for (const message of messages) {
     if (message.role === 'assistant' && message.environmentBlocks.length > 0 && !blocksByUser.has(message.userMessageId)) blocksByUser.set(message.userMessageId, { runId: message.id, blocks: message.environmentBlocks })
   }
-  const out: ModelMessage[] = []
+  const out: HistoryMessage[] = []
   for (const message of messages) {
     const snapshot = message.role === 'user' ? blocksByUser.get(message.id) : undefined
     if (snapshot !== undefined) out.push({ id: `${snapshot.runId}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(snapshot.blocks) }] })
-    const model = toModelMessage(message)
-    if (model.role === 'assistant' && model.content.length === 0) continue
-    out.push(model)
+    const history = toHistoryMessage(message)
+    if (history.role === 'assistant' && history.content.length === 0) continue
+    out.push(history)
   }
   return out
 }
@@ -128,26 +128,26 @@ function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): Folded
   const index = messages.findIndex((m) => m.id === fold.compacted?.throughMessageId)
   if (index < 0) return messages
   const summary: FoldedUserMessage = {
-    role: 'user', id: `compacted@${fold.compacted.seq}`, seq: fold.compacted.seq, time: 0, branchId: messages[index].branchId,
-    content: typeof fold.compacted.summary === 'string' ? `[此前对话的摘要]\n${fold.compacted.summary}` : fold.compacted.summary,
+    role: 'user', id: `${COMPACTED_MESSAGE_ID_PREFIX}${fold.compacted.seq}`, seq: fold.compacted.seq, time: 0, branchId: messages[index].branchId,
+    content: fold.compacted.summary,
     attachments: [], source: 'system', deleted: false,
   }
   return [summary, ...messages.slice(index + 1)]
 }
 
-function toModelMessage(message: FoldedMessage): ModelMessage {
+function toHistoryMessage(message: FoldedMessage): HistoryMessage {
   if (message.role === 'user') {
-    const parts: ModelContentPart[] = message.attachments.map((attachment): ModelContentPart => ({ kind: 'attachment', attachment }))
+    const parts: HistoryPart[] = message.attachments.map((attachment): HistoryPart => ({ kind: 'attachment', attachment }))
     parts.push(textPart(message.content))
     return { id: message.id, role: 'user', content: parts }
   }
-  const content: ModelContentPart[] = []
+  const content: HistoryPart[] = []
   for (const part of message.parts) {
     if (part.kind === 'text') content.push(textPart(part.content))
     else if (part.kind === 'reasoning') {
       const signature = part.annotations?.signature
       if (typeof signature === 'string') content.push({ kind: 'reasoning', text: inlineToText(part.content), signature })
-    } else if (part.kind === 'image') content.push(typeof part.content === 'object' && 'hash' in part.content ? { kind: 'image', ref: part.content as Ref } : textPart(part.content))
+    } else if (part.kind === 'image') content.push(typeof part.content === 'string' ? textPart(part.content) : { kind: 'image_ref', ref: refOf(part.content) })
     else if (part.kind === 'tool') {
       content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
       if (part.status === 'done' && part.result) {
@@ -158,14 +158,18 @@ function toModelMessage(message: FoldedMessage): ModelMessage {
   return { id: message.id, role: 'assistant', content }
 }
 
-function textPart(value: Inline | Ref): ModelContentPart {
+function textPart(value: Inline | Ref): HistoryPart {
   if (typeof value === 'string') return { kind: 'text', text: value }
-  return { kind: 'text_blob', ref: 'ref' in value ? value.ref : value }
+  return { kind: 'text_blob', ref: refOf(value) }
 }
 
-function toolResultPart(toolUseId: string, value: Inline | Ref, isError: boolean): ModelContentPart {
+function toolResultPart(toolUseId: string, value: Inline | Ref, isError: boolean): HistoryPart {
   if (typeof value === 'string') return { kind: 'tool_result', toolUseId, content: value, isError }
-  return { kind: 'tool_result_blob', toolUseId, ref: 'ref' in value ? value.ref : value, isError }
+  return { kind: 'tool_result_blob', toolUseId, ref: refOf(value), isError }
+}
+
+function refOf(value: Exclude<Inline | Ref, string>): Ref {
+  return 'ref' in value ? value.ref : value
 }
 
 function inlineToText(value: Inline | Ref): string {

@@ -1,23 +1,27 @@
-import type { ModelMessage } from '@onething/contract/stages'
+import { COMPACTED_MESSAGE_ID_PREFIX, type ModelContentPart, type ModelMessage } from '@onething/contract/stages'
 
 export const KEEP_LAST_TURNS = 4
 
 export const attachmentLabel = (name: string): string => `[附件 ${name}]`
 
 export function messageText(message: ModelMessage): string {
-  return message.content.map((part) => {
-    if (part.kind === 'text') return part.text
-    if (part.kind === 'tool_use') return `[调用 ${part.name} ${JSON.stringify(part.input ?? {})}]`
-    if (part.kind === 'tool_result') return `[${part.isError ? '工具出错' : '工具结果'} ${part.toolUseId}]\n${part.content}`
-    if (part.kind === 'reasoning') return ''
-    if (part.kind === 'document' || (part.kind === 'image' && 'data' in part)) return attachmentLabel(part.name)
-    return JSON.stringify(part)
-  }).filter((s) => s.length > 0).join('\n')
+  return message.content.map(partText).filter((s) => s.length > 0).join('\n')
 }
 
-export const isSummary = (message: ModelMessage): boolean => message.role === 'user' && message.id.startsWith('compacted@')
+function partText(part: ModelContentPart): string {
+  switch (part.kind) {
+    case 'text': return part.text
+    case 'reasoning': return ''
+    case 'image':
+    case 'document': return attachmentLabel(part.name)
+    case 'tool_use': return `[调用 ${part.name} ${JSON.stringify(part.input ?? {})}]`
+    case 'tool_result': return `[${part.isError ? '工具出错' : '工具结果'} ${part.toolUseId}]\n${part.content}`
+  }
+}
 
-export const compactedMessage = (summary: string): ModelMessage => ({ id: 'compacted@next', role: 'user', content: [{ kind: 'text', text: `[此前对话的摘要]\n${summary}` }] })
+export const isSummary = (message: ModelMessage): boolean => message.role === 'user' && message.id.startsWith(COMPACTED_MESSAGE_ID_PREFIX)
+
+export const compactedMessage = (summary: string): ModelMessage => ({ id: `${COMPACTED_MESSAGE_ID_PREFIX}next`, role: 'user', content: [{ kind: 'text', text: summary }] })
 
 export interface Turn {
   readonly messages: readonly ModelMessage[]

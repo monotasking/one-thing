@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { VIEW_FIXTURES, composedNames, ledgerNames, systemOf, viewOf } from '../../../../scripts/next-gate/view-goldens.js'
+import { COMPACTED_MESSAGE_ID_PREFIX } from '@onething/contract/stages'
+import { VIEW_FIXTURES, composedNames, ledgerNames, readLedger, systemOf, viewOf } from '../../../../scripts/next-gate/view-goldens.js'
 
 describe('模型视图金样(账本 → 模型看到的消息列表)', () => {
   for (const name of ledgerNames()) {
@@ -10,6 +11,11 @@ describe('模型视图金样(账本 → 模型看到的消息列表)', () => {
       expect(viewOf(name)).toEqual(expected)
     })
   }
+
+  it('compact-branch-meta:压缩那条消息的 id 是 COMPACTED_MESSAGE_ID_PREFIX + 记录的 seq,正文原样是账本里的 summary,核心不加标签', () => {
+    const summary = readLedger('compact-branch-meta').flatMap((record) => (record.type === 'session/compacted' ? [record] : []))[0]
+    expect(viewOf('compact-branch-meta')[0]).toEqual({ id: `${COMPACTED_MESSAGE_ID_PREFIX}${summary.seq}`, role: 'user', content: [{ kind: 'text', text: summary.data.summary }] })
+  })
 
   it('每本账本夹具都有一份视图金样,反过来也是', () => {
     const views = readdirSync(VIEW_FIXTURES).filter((n) => n.endsWith('.view.json')).map((n) => n.replace(/\.view\.json$/, '')).sort()

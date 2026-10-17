@@ -1,10 +1,11 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { COMPACTED_MESSAGE_ID_PREFIX } from '@onething/contract/stages'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { clampMaxTokens, historyCompactExtension } from '../history-compact-extension.js'
 import { estimateTokens } from '../history-compact-gauge.js'
-import { splitTurns } from '../history-compact-turns.js'
+import { isSummary, splitTurns } from '../history-compact-turns.js'
 
 const SCENARIO_TIMEOUT_MS = 20_000
 
@@ -51,7 +52,7 @@ describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(first[0].params.maxTokens).toBe(1_000)
     const compacted = (await session.records()).filter((r) => r.type === 'session/compacted').map((r) => r.data as { throughMessageId: string; summary: string; by: string })
     const turn2 = session.fold().messages.filter((m) => m.role === 'assistant')[1]
-    expect(compacted).toEqual([{ throughMessageId: turn2?.id, summary: 'S1', by: 'ext:history-compact' }])
+    expect(compacted).toEqual([{ throughMessageId: turn2?.id, summary: '[此前对话的摘要]\nS1', by: 'ext:history-compact' }])
     const turnRequest = world.fake.requests.at(-1)!
     const users = turnRequest.messages.filter((m) => m.role === 'user').map(text)
     expect(users[0]).toBe('[此前对话的摘要]\nS1')
@@ -131,8 +132,16 @@ describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 6_500 })).toBe(476)
     expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 7_500 })).toBeNull()
     const t = (id: string, role: 'system' | 'user' | 'assistant') => ({ id, role, content: [{ kind: 'text' as const, text: id }] })
-    const split = splitTurns([t('compacted@3', 'user'), t('r1#environment', 'system'), t('u1', 'user'), t('r1', 'assistant'), t('r2#environment', 'system'), t('u2', 'user')])
-    expect(split.lead.map((m) => m.id)).toEqual(['compacted@3'])
+    const split = splitTurns([t(`${COMPACTED_MESSAGE_ID_PREFIX}3`, 'user'), t('r1#environment', 'system'), t('u1', 'user'), t('r1', 'assistant'), t('r2#environment', 'system'), t('u2', 'user')])
+    expect(split.lead.map((m) => m.id)).toEqual([`${COMPACTED_MESSAGE_ID_PREFIX}3`])
     expect(split.turns.map((turn) => [turn.messages.map((m) => m.id), turn.throughMessageId])).toEqual([[['r1#environment', 'u1', 'r1'], 'r1'], [['r2#environment', 'u2'], 'u2']])
+  })
+
+  it('isSummary 只认 id 前缀 COMPACTED_MESSAGE_ID_PREFIX 的用户消息,不看正文', () => {
+    const user = (id: string, text: string) => ({ id, role: 'user' as const, content: [{ kind: 'text' as const, text }] })
+    expect(isSummary(user(`${COMPACTED_MESSAGE_ID_PREFIX}7`, '此前 3 轮已滚出上下文。'))).toBe(true)
+    expect(isSummary(user(`${COMPACTED_MESSAGE_ID_PREFIX}7`, ''))).toBe(true)
+    expect(isSummary(user('m1', '[此前对话的摘要]\nS1'))).toBe(false)
+    expect(isSummary({ id: `${COMPACTED_MESSAGE_ID_PREFIX}7`, role: 'system', content: [] })).toBe(false)
   })
 })

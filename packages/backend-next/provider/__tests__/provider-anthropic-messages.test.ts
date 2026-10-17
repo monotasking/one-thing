@@ -142,13 +142,12 @@ describe('AnthropicMessagesProvider', () => {
     expect(body.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: '[图片 shot.png,这个模型看不了]\n' }, { type: 'text', text: '看看' }] }])
   })
 
-  it('编码:助手消息里的图(助手产的 image { ref } 段与字节段)不发,也不抛;system 角色消息里的字节段也不发', () => {
+  it('编码:助手消息里的 image 字节段(助手产的图解析后就是它)不发,也不抛;system 角色消息里的字节段也不发', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
     const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
       { id: 's', role: 'system', content: [{ kind: 'text', text: '环境' }, { kind: 'image', mime: 'image/png', name: 'env.png', data: PNG_BASE64 }] },
       { id: 'a', role: 'assistant', content: [
         { kind: 'text', text: '画好了' },
-        { kind: 'image', ref: { hash: 'h', bytes: 3, mime: 'image/png' } },
         { kind: 'image', mime: 'image/png', name: 'out.png', data: PNG_BASE64 },
       ] },
     ] })

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
 import { INLINE_LIMIT_BYTES } from '@onething/contract/shapes'
 import type { RequestBudget } from '@onething/contract/session-records'
-import type { ModelMessage } from '@onething/contract/stages'
+import type { HistoryMessage, ModelMessage } from '@onething/contract/stages'
 import { historyCompactExtension } from '../../extensions/history-compact/history-compact-extension.js'
 import { resolveAttachments } from '../session-attachment-resolve.js'
 import { buildWorld, type World } from './session-world.js'
@@ -54,7 +54,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
       { kind: 'text', text: '看附件' },
     ])
     const [image, document] = content
-    expect(image.kind === 'image' && 'data' in image ? Buffer.from(image.data, 'base64') : null).toEqual(PNG)
+    expect(image.kind === 'image' ? Buffer.from(image.data, 'base64') : null).toEqual(PNG)
     expect(document.kind === 'document' ? Buffer.from(document.data, 'base64') : null).toEqual(PDF)
   })
 
@@ -159,13 +159,27 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
   it('解析步单测:text_blob 与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
     const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')]])
     const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, reference: null }
-    const messages: ModelMessage[] = [
+    const messages: HistoryMessage[] = [
       { id: 'u', role: 'user', content: [{ kind: 'text_blob', ref: { hash: 'h1', bytes: 15 } }] },
       { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },
     ]
     expect(await resolveAttachments(messages, io)).toEqual([
       { id: 'u', role: 'user', content: [{ kind: 'text', text: '外置的正文' }] },
       { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result', toolUseId: 't', content: '外置的工具输出', isError: false }, { kind: 'text', text: '好' }] },
+    ])
+  })
+
+  it('解析步单测:助手产的 image_ref 按 hash 读回 blob,变成 image 字节段(mime 取 ref 的,名字是 hash);ref 没写 mime 时是 application/octet-stream', async () => {
+    const io = { readFile: async () => null, readBlob: async (hash: string) => (hash === 'png' ? PNG : Buffer.from('raw')), inputs: { image: false, document: false }, reference: null }
+    const messages: HistoryMessage[] = [
+      { id: 'a', role: 'assistant', content: [{ kind: 'text', text: '画好了' }, { kind: 'image_ref', ref: { hash: 'png', bytes: PNG.length, mime: 'image/png' } }, { kind: 'image_ref', ref: { hash: 'raw', bytes: 3 } }] },
+    ]
+    expect(await resolveAttachments(messages, io)).toEqual([
+      { id: 'a', role: 'assistant', content: [
+        { kind: 'text', text: '画好了' },
+        { kind: 'image', mime: 'image/png', name: 'png', data: PNG.toString('base64') },
+        { kind: 'image', mime: 'application/octet-stream', name: 'raw', data: Buffer.from('raw').toString('base64') },
+      ] },
     ])
   })
 

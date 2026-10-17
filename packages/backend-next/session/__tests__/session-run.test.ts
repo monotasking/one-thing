@@ -107,7 +107,7 @@ describe('一轮对话', () => {
     }
   })
 
-  it('view.compact 的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,不合法这一轮就失败;合法的当场切片、记下是哪只扩展压的、view 相位不跑第二遍', async () => {
+  it('view.compact 的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,不合法这一轮就失败;合法的当场切片、记下是哪只扩展压的、view 相位不跑第二遍;核心原样放扩展交的摘要,不加标签', async () => {
     await world.dispose()
     const plan = { through: (messages: readonly { id: string; role: string }[]) => messages[0]?.id ?? '', views: 0 }
     world = await buildWorld({ extensions: [defineExtension({
@@ -135,7 +135,7 @@ describe('一轮对话', () => {
     const compacted = (await session.records()).filter((r) => r.type === 'session/compacted')
     expect(compacted.map((r) => r.data)).toEqual([{ throughMessageId: session.fold().messages[0]?.id, summary: '摘要', by: 'ext:squeezer' }])
     const request = world.fake.requests.at(-1)
-    expect(request?.messages.filter((m) => m.role !== 'system').map((m) => (m.content[0]?.kind === 'text' ? m.content[0].text : ''))).toEqual(['[此前对话的摘要]\n摘要', 'echo(1): 一', '二', '三', '四'])
+    expect(request?.messages.filter((m) => m.role !== 'system').map((m) => (m.content[0]?.kind === 'text' ? m.content[0].text : ''))).toEqual(['摘要', 'echo(1): 一', '二', '三', '四'])
   })
 
   it('view 变换抛错:这一轮 failed、错误写明哪只扩展、主模型零请求;view 变换等中止:session.abort() 后这一轮 aborted、零请求', async () => {

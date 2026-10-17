@@ -7,7 +7,7 @@
     },
     {
       "role": "user",
-      "content": "[此前对话的摘要]\n前文摘要"
+      "content": "前文摘要"
     }
   ],
   "stream": true,

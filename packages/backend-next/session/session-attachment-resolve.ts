@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { Attachment } from '@onething/contract/shapes'
-import type { ModelContentPart, ModelMessage } from '@onething/contract/stages'
+import type { Attachment, Ref } from '@onething/contract/shapes'
+import type { HistoryMessage, HistoryPart, ModelContentPart, ModelMessage } from '@onething/contract/stages'
 import { insideWorkdir } from '@onething/backend-next/toolkit'
 import { attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
+
+const UNKNOWN_MIME = 'application/octet-stream'
 
 export interface ResolveIO {
   readFile(path: string): Promise<Buffer | null>
@@ -17,7 +19,7 @@ export interface AttachmentReference {
   readonly canRead: boolean
 }
 
-export async function resolveAttachments(messages: readonly ModelMessage[], io: ResolveIO): Promise<ModelMessage[]> {
+export async function resolveAttachments(messages: readonly HistoryMessage[], io: ResolveIO): Promise<ModelMessage[]> {
   const resolved: ModelMessage[] = []
   for (const message of messages) {
     const content: ModelContentPart[] = []
@@ -27,11 +29,16 @@ export async function resolveAttachments(messages: readonly ModelMessage[], io: 
   return resolved
 }
 
-async function resolvePart(part: ModelContentPart, io: ResolveIO): Promise<readonly ModelContentPart[]> {
+async function resolvePart(part: HistoryPart, io: ResolveIO): Promise<readonly ModelContentPart[]> {
   if (part.kind === 'attachment') return resolveAttachment(part.attachment, io)
+  if (part.kind === 'image_ref') return [await imageOf(part.ref, io)]
   if (part.kind === 'text_blob') return [{ kind: 'text', text: (await io.readBlob(part.ref.hash)).toString('utf8') }]
   if (part.kind === 'tool_result_blob') return [{ kind: 'tool_result', toolUseId: part.toolUseId, content: (await io.readBlob(part.ref.hash)).toString('utf8'), isError: part.isError }]
   return [part]
+}
+
+async function imageOf(ref: Ref, io: ResolveIO): Promise<ModelContentPart> {
+  return { kind: 'image', mime: ref.mime ?? UNKNOWN_MIME, name: ref.hash, data: (await io.readBlob(ref.hash)).toString('base64') }
 }
 
 async function resolveAttachment(attachment: Attachment, io: ResolveIO): Promise<readonly ModelContentPart[]> {

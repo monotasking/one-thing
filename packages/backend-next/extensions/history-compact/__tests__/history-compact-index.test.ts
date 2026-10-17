@@ -80,7 +80,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
 
     const afterCompact = world.fake.requests.at(-1)!
     const users = afterCompact.messages.filter((m) => m.role === 'user').map(text)
-    expect(users[0]).toBe(`[此前对话的摘要]\n${summary}`)
+    expect(users[0]).toBe(summary)
     expect(users.slice(1).map((u) => u.split('\n')[0])).toEqual(['第6轮', '第7轮', '第8轮', '第9轮'])
     const usage = (await session.records()).filter((r) => r.type === 'request/response').at(-1)?.data as { usage: { inputTokens: number } }
     expect(usage.usage.inputTokens).toBeLessThanOrEqual(8_000 * 0.4)
@@ -154,7 +154,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(summary).toMatch(/^此前 2 轮已滚出上下文。\n.+\n- \[[^\]]+\] 用户: 第1轮 → 助手: ok1 #\S+\n- \[[^\]]+\] 用户: 第2轮 → 助手: ok2 #\S+$/)
     expect(await ownRecords(session)).toEqual([])
     const sent = world.fake.requests.at(-1)!
-    expect(sent.messages.filter((m) => m.role === 'user').map((m) => text(m).split('\n')[0])).toEqual([`[此前对话的摘要]`, '第3轮', '第4轮', '第5轮', '第6轮'])
+    expect(sent.messages.filter((m) => m.role === 'user').map((m) => text(m).split('\n')[0])).toEqual(['此前 2 轮已滚出上下文。', '第3轮', '第4轮', '第5轮', '第6轮'])
     const usage = (await session.records()).filter((r) => r.type === 'request/response').at(-1)?.data as { usage: { inputTokens: number } }
     expect(usage.usage.inputTokens).toBeGreaterThan(8_000 * 0.4)
     expect(auxPurposes()).toEqual([])
@@ -185,7 +185,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
       expect((await coding.idle())?.outcome).toBe('completed')
     }
     expect(auxPurposes()).toEqual(['history-compact'])
-    expect(await summaries(coding)).toEqual(['S1'])
+    expect(await summaries(coding)).toEqual(['[此前对话的摘要]\nS1'])
     expect(await ownRecords(coding)).toEqual([])
 
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
@@ -269,7 +269,7 @@ describe('设置与日志', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     }
     const compacted = await compactions()
     expect(compacted).toHaveLength(3)
-    expect(compacted[0]).toBe('S1')
+    expect(compacted[0]).toBe('[此前对话的摘要]\nS1')
     const [second, third] = [compacted[1].split('\n'), compacted[2].split('\n')]
     const rows = second.length - 3
     expect(second[0]).toBe(`此前 ${2 + rows} 轮已滚出上下文。`)

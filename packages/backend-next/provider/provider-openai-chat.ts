@@ -160,13 +160,13 @@ function joinedText(parts: readonly ModelContentPart[]): string {
 }
 
 function userContent(parts: readonly ModelContentPart[]): string | unknown[] {
-  const carriesBytes = parts.some((part) => (part.kind === 'image' && 'data' in part) || part.kind === 'document')
+  const carriesBytes = parts.some((part) => part.kind === 'image' || part.kind === 'document')
   return carriesBytes ? parts.flatMap(userBlock) : joinedText(parts)
 }
 
 function userBlock(part: ModelContentPart): unknown[] {
   if (part.kind === 'text') return part.text.length > 0 ? [{ type: 'text', text: part.text }] : []
-  if (part.kind === 'image' && 'data' in part) return [{ type: 'image_url', image_url: { url: dataUrl(part.mime, part.data) } }]
+  if (part.kind === 'image') return [{ type: 'image_url', image_url: { url: dataUrl(part.mime, part.data) } }]
   if (part.kind === 'document') return [{ type: 'file', file: { filename: part.name, file_data: dataUrl(part.mime, part.data) } }]
   return []
 }

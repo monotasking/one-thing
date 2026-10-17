@@ -11,7 +11,10 @@ export const INDEX_LINE_MAX_CHARS = 80
 export const NO_TEXT = '(无文字)'
 export const INDEX_LEDGER_NOTE = '这些轮仍在账本里,可按消息 id 读(每行末尾的 #<id>)。'
 
-const INDEX_HEADER_PATTERN = /^此前 \d+ 轮已滚出上下文。$/
+const INDEX_HEADER_HEAD = '此前 '
+const INDEX_HEADER_TAIL = ' 轮已滚出上下文。'
+
+const indexHeader = (total: number): string => `${INDEX_HEADER_HEAD}${total}${INDEX_HEADER_TAIL}`
 
 export interface IndexEntry {
   readonly time: number | null
@@ -77,7 +80,7 @@ export function buildIndex(turns: readonly SessionTurn[], rolled: number, summar
 }
 
 export function renderIndex(index: HistoryIndex): string {
-  const lines = [`此前 ${index.total} 轮已滚出上下文。`, INDEX_LEDGER_NOTE, ...index.items.map(renderItem)]
+  const lines = [indexHeader(index.total), INDEX_LEDGER_NOTE, ...index.items.map(renderItem)]
   if (index.earlier > 0) lines.push(`更早的 ${index.earlier} 轮没有列出。`)
   return lines.join('\n')
 }
@@ -85,7 +88,7 @@ export function renderIndex(index: HistoryIndex): string {
 export function isIndexText(summary: Inline): boolean {
   if (typeof summary !== 'string') return false
   const [header, note] = summary.split('\n', 2)
-  return INDEX_HEADER_PATTERN.test(header) && note === INDEX_LEDGER_NOTE
+  return note === INDEX_LEDGER_NOTE && header.startsWith(INDEX_HEADER_HEAD) && header.endsWith(INDEX_HEADER_TAIL)
 }
 
 async function priorSummary(api: ExtensionApi, sessionId: string, turns: readonly SessionTurn[]): Promise<PriorSummary | null> {

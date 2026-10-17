@@ -195,7 +195,7 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
     if (message.role === 'system') segments.push(segment('environment', message.id, text))
     else history.set(message.role, [...(history.get(message.role) ?? []), text])
     for (const part of message.content) {
-      if (part.kind === 'image' && 'data' in part) attachments.push(estimated(part.name, part.data.length, IMAGE_TOKENS_EACH))
+      if (part.kind === 'image') attachments.push(estimated(part.name, part.data.length, IMAGE_TOKENS_EACH))
       else if (part.kind === 'document') attachments.push(estimated(part.name, part.data.length, documentTokens(part.data)))
     }
   }
@@ -218,7 +218,7 @@ function contentText(content: readonly ModelContentPart[]): string {
 }
 
 function isAttachmentBytes(part: ModelContentPart): boolean {
-  return (part.kind === 'image' && 'data' in part) || part.kind === 'document'
+  return part.kind === 'image' || part.kind === 'document'
 }
 
 function documentTokens(data: string): number {

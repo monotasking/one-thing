@@ -152,7 +152,7 @@ function textBlock(part: ModelContentPart): unknown[] {
 }
 
 function userBlock(part: ModelContentPart): unknown[] {
-  if (part.kind === 'image' && 'data' in part) return [{ type: 'image', source: { type: 'base64', media_type: part.mime, data: part.data } }]
+  if (part.kind === 'image') return [{ type: 'image', source: { type: 'base64', media_type: part.mime, data: part.data } }]
   if (part.kind === 'document') return [{ type: 'document', source: { type: 'base64', media_type: part.mime, data: part.data }, title: part.name }]
   return textBlock(part)
 }

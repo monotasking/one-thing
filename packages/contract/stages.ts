@@ -82,17 +82,31 @@ export interface TurnSetup {
   promptEphemeral: Appendable<TurnBlock>
 }
 
-export type ModelContentPart =
+export type HistoryPart =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'reasoning'; readonly text: string; readonly signature?: string }
-  | { readonly kind: 'image'; readonly ref: Ref }
-  | { readonly kind: 'image'; readonly mime: string; readonly name: string; readonly data: string }
-  | { readonly kind: 'document'; readonly mime: string; readonly name: string; readonly data: string }
+  | { readonly kind: 'image_ref'; readonly ref: Ref }
   | { readonly kind: 'attachment'; readonly attachment: Attachment }
   | { readonly kind: 'text_blob'; readonly ref: Ref }
   | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
   | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
   | { readonly kind: 'tool_result_blob'; readonly toolUseId: string; readonly ref: Ref; readonly isError: boolean }
+
+export interface HistoryMessage {
+  readonly id: string
+  readonly role: 'system' | 'user' | 'assistant'
+  readonly content: readonly HistoryPart[]
+}
+
+export const COMPACTED_MESSAGE_ID_PREFIX = 'compacted@'
+
+export type ModelContentPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'reasoning'; readonly text: string; readonly signature?: string }
+  | { readonly kind: 'image'; readonly mime: string; readonly name: string; readonly data: string }
+  | { readonly kind: 'document'; readonly mime: string; readonly name: string; readonly data: string }
+  | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
+  | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
 
 export interface ModelMessage {
   readonly id: string
