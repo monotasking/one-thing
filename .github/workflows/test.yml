@@ -134,6 +134,9 @@ jobs:
       - name: next:drill
         run: bun run next:drill
 
+      - name: next:smoke
+        run: bun run next:smoke
+
   gates:
     runs-on: ubuntu-latest
 

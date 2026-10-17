@@ -82,6 +82,7 @@
 		"next:check": "node scripts/next-gate/run-all.mjs --list",
 		"next:drill": "node scripts/next-gate/extension-drill.mjs",
 		"next:ledger-smoke": "bun scripts/next-gate/ledger-smoke.ts",
+		"next:smoke": "node scripts/next-gate/chat-smoke.mjs",
 		"next:feature-map": "node scripts/next-gate/feature-map.mjs",
 		"next:backend": "bun packages/backend-next/backend-standalone-main.ts",
 		"next:cli": "bun apps/cli-next/bin/onething-next.mjs",

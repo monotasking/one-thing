@@ -104,7 +104,9 @@
 - **③ 六件通用件 + 扩展登记工具**:设置(清单 `settings.schema` + `api.settings.get / patch / onChange`,落 `settings.json`)、账本读(`api.ledger.read`)、模型元数据(`queries.models`)、扩展存储(清单 `storage: { kinds }` → `api.storage` truth / derived)、宿主档位(`profile`,`requires` 缺席不激活)、时钟(已有);`api.tools.register(tool)`(停用自动注销)、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.environment.invalidate()`(所有打开的会话重算并发信号)。
 - **④ 收件账本与 Job 只定记录形状**(`inbox-records.ts`、`job-records.ts`)并各留一份金样,实现在 S2-a;然后 S0 完成标志。
 
-> **状态:④ 记录形状已做(10-17)。** 出入:交接 §12.3 第 4 条的 `event/timer/missed` 落成通用的 `event/missed { source, kind, dueAt, noticedAt }`,定时器是 `source: 'timer'` —— 核心记录类型里不出现任何事件源的名字(core:gate 的精神)。Job 的 `wait` 条件有三种形状:等收件(按来源 / 种类)、等某会话账本的某类记录、等人确认。金样只验形状(seq 连续、首条 ledger/opened、每种类型都出现、run 节点带预铸 runId、woke 带游标),折账等 S2-a 有了解释器再写。S0 完成标志的冒烟脚本接着做。
+> **状态:④ 记录形状已做(10-17)。** 出入:交接 §12.3 第 4 条的 `event/timer/missed` 落成通用的 `event/missed { source, kind, dueAt, noticedAt }`,定时器是 `source: 'timer'` —— 核心记录类型里不出现任何事件源的名字(core:gate 的精神)。Job 的 `wait` 条件有三种形状:等收件(按来源 / 种类)、等某会话账本的某类记录、等人确认。金样只验形状(seq 连续、首条 ledger/opened、每种类型都出现、run 节点带预铸 runId、woke 带游标),折账等 S2-a 有了解释器再写。
+>
+> **状态:④ S0 完成标志已做(10-17)。** `scripts/next-gate/chat-smoke.mjs`(`bun run next:smoke`,进 CI 的 gates-next):只用 node 起 CLI(bun 跑 `onething-next`),临时 store 与工作目录,假服务商 —— ① `backend start` → `chat --answer allow` 发一条「`!tool write {…}`」→ 帧序列按序(message/user → run/start → toolCall/call → permission/asked → permission/answered → toolCall/result → run/end completed)、退出码 0、文件真写了、第二次请求的回显说明历史里带着工具结果;② 发「`!hang`」,流中给 CLI 发 SIGINT → 退出码 130、账本最后一条 run/end aborted、半截块都有 part/end 且标 truncated、inFlight 为空;④ `kill -9` 后端 → `backend start` 认出陈旧发现文件拉起新的 → 同一会话再发一条,回显计数 2 证明历史回放、`session list` 的 lastSeq 等于账本末条 seq;③ 停机前 `pgrep -P` 零子进程 → `backend stop` 退出码 0、进程退了、发现文件删了、status 答 running false。⑥ `--real` 档(手跑,要 `ONETHING_NEXT_DEEPSEEK_KEY`)只跑「起后端 → 真 DeepSeek 聊一轮 → 停机」。出入:假服务商为此认两条文本指令(`!hang`、`!tool <名> <JSON>`),进程外才驱动得了它;⑤ 的四条命令本来就在 CI 里,不重复进脚本。
 - **不在这一批**:MCP(S3-1)、skills(S3-3)、`tools.load` 三档、子目录 `AGENTS.md`、agent 定义(S1-b)。
 
 - **S0 完成标志(★,全部命令)**:

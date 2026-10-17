@@ -83,7 +83,24 @@ export class FakeProvider extends Provider {
 function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   const users = request.messages.filter((m) => m.role === 'user')
   const texts = users.map((m) => m.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join(''))
-  return { parts: [{ kind: 'text', text: `echo(${texts.length}): ${texts[texts.length - 1] ?? ''}` }] }
+  const last = texts[texts.length - 1] ?? ''
+  const directive = parseDirective(last)
+  if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
+  const calledAlready = request.messages.some((m) => m.role === 'assistant' && m.content.some((p) => p.kind === 'tool_use'))
+  if (directive?.kind === 'tool' && !calledAlready) return { toolCalls: [{ id: `fake-call-${texts.length}`, name: directive.name, args: directive.args }] }
+  return { parts: [{ kind: 'text', text: `echo(${texts.length}): ${last}` }] }
+}
+
+function parseDirective(text: string): { kind: 'hang' } | { kind: 'tool'; name: string; args: unknown } | null {
+  const trimmed = text.trim()
+  if (trimmed === '!hang') return { kind: 'hang' }
+  const match = /^!tool\s+(\S+)\s+(\{.*\})$/s.exec(trimmed)
+  if (match === null) return null
+  try {
+    return { kind: 'tool', name: match[1], args: JSON.parse(match[2]) }
+  } catch {
+    return null
+  }
 }
 
 const WORD_COUNT: Tokenizer = {

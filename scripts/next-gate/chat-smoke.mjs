@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const bin = path.join(root, 'apps/cli-next/bin/onething-next.mjs')
+const real = process.argv.includes('--real')
+const store = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-store-'))
+const workdir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-workdir-'))
+const discoveryFile = path.join(store, 'run', 'http.json')
+const env = real ? { ...process.env } : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1' }
+if (real && !process.env.ONETHING_NEXT_DEEPSEEK_KEY) {
+  console.error('[chat-smoke] --real 要设 ONETHING_NEXT_DEEPSEEK_KEY')
+  process.exit(2)
+}
+
+const failures = []
+function check(name, ok, detail = '') {
+  if (ok) console.log(`[chat-smoke] ok: ${name}`)
+  else { failures.push(`${name}${detail ? ` —— ${detail}` : ''}`); console.error(`[chat-smoke] FAIL: ${name}${detail ? ` —— ${detail}` : ''}`) }
+}
+function parseLines(text) {
+  return text.split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return line } })
+}
+function cli(...args) {
+  const result = spawnSync('bun', [bin, ...args, '--store', store], { encoding: 'utf8', env, timeout: 120_000 })
+  return { code: result.status ?? -1, lines: parseLines(result.stdout), raw: `${result.stdout}\n${result.stderr}` }
+}
+function cliStreaming(args, onLine) {
+  const proc = spawn('bun', [bin, ...args, '--store', store], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const lines = []
+  let buffer = ''
+  let stderr = ''
+  proc.stdout.on('data', (chunk) => {
+    buffer += chunk.toString('utf8')
+    let newline = buffer.indexOf('\n')
+    while (newline >= 0) {
+      const line = buffer.slice(0, newline)
+      buffer = buffer.slice(newline + 1)
+      if (line) { const parsed = (() => { try { return JSON.parse(line) } catch { return line } })(); lines.push(parsed); onLine(parsed, proc) }
+      newline = buffer.indexOf('\n')
+    }
+  })
+  proc.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8') })
+  const done = new Promise((resolve) => proc.on('exit', (code, signal) => resolve({ code, signal, lines, stderr })))
+  return { proc, done }
+}
+const recordsOf = (lines) => lines.filter((l) => l?.kind === 'record').map((l) => l.record)
+const typesOf = (lines) => recordsOf(lines).map((r) => r.type)
+const chunksOf = (lines) => lines.filter((l) => l?.kind === 'signal' && l.payload?.kind === 'text' && typeof l.payload.text === 'string').map((l) => l.payload.text).join('')
+const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const children = (pid) => { const r = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }); return r.stdout.split('\n').filter(Boolean) }
+
+try {
+  const started = cli('backend', 'start')
+  check('① 起后端', started.code === 0 && started.lines[0]?.started === true, started.raw)
+  const pid = started.lines[0]?.pid
+
+  if (real) {
+    const chat = cli('chat', '--workdir', workdir, '--title', '真机冒烟', '用一句话介绍你自己')
+    const types = typesOf(chat.lines)
+    const end = recordsOf(chat.lines).at(-1)
+    check('⑥ 真 DeepSeek 聊一轮:退出码 0、收到文本、run/end completed', chat.code === 0 && chunksOf(chat.lines).length > 0 && end?.type === 'run/end' && end.data.outcome === 'completed', `${chat.code} ${types.join(' > ')}\n${chat.raw.slice(-800)}`)
+  } else {
+    const chat = cli('chat', '--workdir', workdir, '--title', '冒烟', '--answer', 'allow', '!tool write {"path":"a.txt","content":"hi"}')
+    const sessionId = chat.lines.find((l) => l?.kind === 'session')?.sessionId
+    const types = typesOf(chat.lines)
+    const expected = ['message/user', 'run/start', 'toolCall/call', 'permission/asked', 'permission/answered', 'toolCall/result', 'run/end']
+    const cursor = { at: 0 }
+    const inOrder = expected.every((type) => { const i = types.indexOf(type, cursor.at); if (i < 0) return false; cursor.at = i + 1; return true })
+    const end = recordsOf(chat.lines).at(-1)
+    const answered = recordsOf(chat.lines).find((r) => r.type === 'permission/answered')
+    const result = recordsOf(chat.lines).find((r) => r.type === 'toolCall/result')
+    check('① 一轮带授权的工具:帧序列按序、卡答 allow、工具 ok、最后一条 run/end completed、退出码 0',
+      chat.code === 0 && inOrder && answered?.data.decision === 'allow' && result?.data.ok === true && end?.type === 'run/end' && end.data.outcome === 'completed',
+      `code=${chat.code} types=${types.join(' > ')}\n${chat.raw.slice(-600)}`)
+    check('① 工具真写了文件', existsSync(path.join(workdir, 'a.txt')) && readFileSync(path.join(workdir, 'a.txt'), 'utf8') === 'hi')
+    check('① 回显说明第二次请求带着工具结果', chunksOf(chat.lines).startsWith('echo(1):'), chunksOf(chat.lines))
+
+    const hang = cliStreaming(['chat', '--workdir', workdir, '--title', '中止', '!hang'], (line, proc) => {
+      if (line?.kind === 'signal' && typeof line.payload?.text === 'string') proc.kill('SIGINT')
+    })
+    const hung = await hang.done
+    const hangSession = hung.lines.find((l) => l?.kind === 'session')?.sessionId
+    check('② 流中 SIGINT:CLI 退出码 130', hung.code === 130, `code=${hung.code} signal=${hung.signal}\n${hung.stderr.slice(-400)}`)
+    const ledger = cli('session', 'ledger', `sessionId=${hangSession}`)
+    const last = ledger.lines[0]?.records?.at(-1)
+    check('② 账本最后一条是 run/end 且 outcome aborted', last?.type === 'run/end' && last.data.outcome === 'aborted', JSON.stringify(last))
+    const parts = (ledger.lines[0]?.records ?? []).filter((r) => r.type === 'part/end')
+    check('② 半截块都带着 end(part/end 标 truncated)', parts.length > 0 && parts.every((p) => p.data.truncated === true), JSON.stringify(parts.map((p) => p.data)))
+    const inFlight = cli('session', 'inFlight', `sessionId=${hangSession}`)
+    check('② 中止后没有在飞的块', inFlight.lines[0] === null, JSON.stringify(inFlight.lines[0]))
+
+    process.kill(pid, 'SIGKILL')
+    for (let i = 0; i < 50 && alive(pid); i++) await sleep(100)
+    check('④ kill -9 后旧后端死了、发现文件还留着(陈旧)', !alive(pid) && existsSync(discoveryFile))
+    const restarted = cli('backend', 'start')
+    check('④ backend start 认出陈旧发现文件、拉起新后端', restarted.code === 0 && restarted.lines[0]?.started === true && restarted.lines[0]?.pid !== pid, restarted.raw)
+    const again = cli('chat', '--session', sessionId, '第二句')
+    const againEnd = recordsOf(again.lines).at(-1)
+    check('④ 同一会话再发一条:回复引用到历史(回显计数 2)、run/end completed', again.code === 0 && chunksOf(again.lines) === 'echo(2): 第二句' && againEnd?.type === 'run/end' && againEnd.data.outcome === 'completed', `${chunksOf(again.lines)}\n${again.raw.slice(-400)}`)
+    const list = cli('session', 'list')
+    const row = list.lines[0]?.items?.find((item) => item.id === sessionId)
+    const full = cli('session', 'ledger', `sessionId=${sessionId}`)
+    const lastSeq = full.lines[0]?.records?.at(-1)?.seq
+    check('④ session list 的 lastSeq 等于账本最后一条的 seq', row !== undefined && row.lastSeq === lastSeq, `${row?.lastSeq} vs ${lastSeq}`)
+  }
+
+  const status = cli('backend', 'status')
+  const livePid = status.lines[0]?.pid
+  check('③ 停机前后端没有子进程', typeof livePid === 'number' && children(livePid).length === 0, JSON.stringify(children(livePid ?? -1)))
+  const stopped = cli('backend', 'stop')
+  check('③ backend stop:退出码 0、stopped true、进程退了、发现文件删了', stopped.code === 0 && stopped.lines[0]?.stopped === true && !alive(livePid) && !existsSync(discoveryFile), stopped.raw)
+  check('③ 停机后 status 答 running false', cli('backend', 'status').lines[0]?.running === false)
+} finally {
+  cli('backend', 'stop')
+  rmSync(store, { recursive: true, force: true })
+  rmSync(workdir, { recursive: true, force: true })
+}
+
+if (failures.length > 0) {
+  console.error(`[chat-smoke] failed: ${failures.length} 条`)
+  for (const f of failures) console.error(`  ✗ ${f}`)
+  process.exit(1)
+}
+console.log(`[chat-smoke] ok —— S0 完成标志${real ? '(真 DeepSeek)' : '(假服务商)'}全部命中`)
