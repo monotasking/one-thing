@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  BACKEND_NEXT, EXTENSIONS_DIR, expectHits, extensionEntryOf, extensionOf, importSpecifiers, isMain, listExtensionIds,
+  BACKEND_NEXT, EXTENSIONS_DIR, PROCESS_ENTRY_PATTERN, expectHits, extensionEntryOf, extensionOf, importSpecifiers, isMain, listExtensionIds,
   listSourceFiles, readSource, repoRoot, report, resolveRelative, withFixture,
 } from './lib/next-structure.mjs'
 
@@ -33,7 +33,7 @@ export function check(root = repoRoot) {
       if (specifier === '@onething/backend-next' || (specifier.startsWith('@onething/backend-next/') && specifier !== '@onething/backend-next/extension')) {
         violations.push({ file, line, message: `扩展不 import 核心功能:${specifier}(只许 @onething/backend-next/extension)` })
       }
-      if (FORBIDDEN_NODE_MODULES.has(specifier)) {
+      if (FORBIDDEN_NODE_MODULES.has(specifier) && !(PROCESS_ENTRY_PATTERN.test(file) && specifier.endsWith('worker_threads'))) {
         violations.push({ file, line, message: `扩展不直接碰文件系统、子进程与 Worker:${specifier}(文件经 api.storage / api.files,子进程经 api.process.spawn,Worker 经 api.process.worker)` })
       }
     }

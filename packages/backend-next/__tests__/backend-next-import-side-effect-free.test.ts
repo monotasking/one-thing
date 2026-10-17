@@ -12,7 +12,7 @@ function listModules(dir: string, out: string[] = []): string[] {
     const absolute = path.join(dir, entry.name)
     if (entry.isDirectory()) { listModules(absolute, out); continue }
     if (!entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts') || entry.name.endsWith('.test.ts')) continue
-    if (/-standalone-main\.ts$/.test(entry.name)) continue
+    if (/-(standalone-main|worker)\.ts$/.test(entry.name)) continue
     out.push(absolute)
   }
   return out.sort()

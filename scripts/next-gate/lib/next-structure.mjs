@@ -16,7 +16,7 @@ export const NON_FEATURE_DIRS = new Set(['__tests__', 'http-server', 'node_modul
 
 export const ITEM_COLLECTION_DIRS = new Set()
 
-export const PROCESS_ENTRY_PATTERN = /-standalone-main\.ts$/
+export const PROCESS_ENTRY_PATTERN = /-(standalone-main|worker)\.ts$/
 
 export const EXECUTOR_FILE_PATTERN = /(-executor\.ts|\/session\/session-local-loop\.ts)$/
 
