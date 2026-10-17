@@ -26,6 +26,7 @@
   "contract/job-records": "Job 账本的记录形状(S2-a 实现,这里只定形状):job/created、node-started(run 节点带预先铸好的 runId,崩溃恢复靠它查会话账本的 run/end)、node-ended、waiting(等收件 / 等账本记录 / 等人确认)、woke(带收件游标 inboxSeq,按它去重)、paused / resumed / ended;四种节点 run / call / wait / fanout。",
   "contract/cost": "花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。",
   "contract/translate": "自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。",
+  "contract/threads": "项目线程契约(扩展 threads 的):board 查询(项目 id 与标题、全部没删的线程按短号排,每行带状态 running / waiting-approval / blocked / completed / failed / idle、原因或摘要、声明的时刻 since、上一轮收场),setStatus 命令(用户标 completed 或 reopened,记 ext/threads/status by user),threads.status 信号,错误码 SESSION_NOT_FOUND、NOT_A_PROJECT、NOT_A_THREAD。",
   "contract/agent": "agent 定义契约(扩展 agent 的):list 查询(目录、两格 active { chat, coding }(null = 那种会话的内置那只)、各 agent 的卡 —— 先是内置 chat / coding 两只(builtin 为真、file 为空),再是目录里的;卡带 kinds、工具挑选与其中没登记的 unknown、模型拿到的指令原文、解析出的 problems),activate { kind, name } / reload 两条命令;错误码 AGENT_NOT_FOUND、AGENT_INVALID(定义有问题)、AGENT_KIND_MISMATCH(kind 不含那一格)。",
   "backend-next/process": "子进程与 Worker 的记账处:Processes.spawn(按行读 stdout、写 stdin)、worker(worker_threads)、list、按主人收尾(SIGTERM → 宽限 → SIGKILL;Worker terminate)。扩展经 api.process 用,主人是 ext:<id>,停用时宿主自动收干净。"
 }

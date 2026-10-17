@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -54,7 +54,31 @@ const typesOf = (lines) => recordsOf(lines).map((r) => r.type)
 const chunksOf = (lines) => lines.filter((l) => l?.kind === 'signal' && l.payload?.kind === 'text' && typeof l.payload.text === 'string').map((l) => l.payload.text).join('')
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const waitUntil = async (test, ms = 2000) => { for (let waited = 0; waited < ms && !test(); waited += 50) await sleep(50) }
 const children = (pid) => { const r = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }); return r.stdout.split('\n').filter(Boolean) }
+function watchStream(discovery) {
+  const controller = new AbortController()
+  const signals = []
+  let markReady = () => {}
+  const ready = new Promise((resolve) => { markReady = resolve })
+  const pump = (async () => {
+    const response = await fetch(`http://${discovery.host}:${discovery.port}/api/stream`, { headers: { authorization: `Bearer ${discovery.token}` }, signal: controller.signal })
+    const decoder = new TextDecoder()
+    let buffer = ''
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true })
+      for (let end = buffer.indexOf('\n\n'); end >= 0; end = buffer.indexOf('\n\n')) {
+        const data = buffer.slice(0, end).split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n')
+        buffer = buffer.slice(end + 2)
+        if (data.length === 0) continue
+        const frame = JSON.parse(data)
+        if (frame.kind === 'ready') markReady()
+        if (frame.kind === 'signal' && frame.name === 'threads.status') signals.push(frame.payload)
+      }
+    }
+  })().catch(() => { markReady() })
+  return { ready, signals, stop: () => { controller.abort(); return pump } }
+}
 
 try {
   const started = cli('backend', 'start')
@@ -132,6 +156,45 @@ try {
       check('⑥ --attach 不存在的文件:退出码 1、错误码 ATTACHMENT_NOT_FOUND', missingAttach.code === 1 && missingAttach.lines.at(-1)?.error?.code === 'ATTACHMENT_NOT_FOUND', missingAttach.raw)
     } finally {
       rmSync(attachDir, { recursive: true, force: true })
+    }
+
+    const stream = watchStream(JSON.parse(readFileSync(discoveryFile, 'utf8')))
+    try {
+      await stream.ready
+      mkdirSync(path.join(store, 'ext', 'agent', 'truth'), { recursive: true })
+      writeFileSync(path.join(store, 'ext', 'agent', 'truth', 'worker.md'), '---\nname: worker\nkind: coding\ntools: local, thread\n---\n你是项目里的一个线程:做完调 thread_done,做不下去调 thread_blocked。\n')
+      const reloaded = cli('agent', 'reload')
+      const activated = cli('agent', 'activate', 'kind=coding', 'name=worker')
+      check('⑦ 线程用的 agent:目录里放一只 tools 挑 local + thread 的 coding agent 并激活(内置 thread 缺省 agent 是笔 5)', reloaded.code === 0 && activated.code === 0 && activated.lines[0]?.active?.coding === 'worker', `${reloaded.raw}\n${activated.raw}`)
+      const projectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=冒烟项目').lines[0]?.id
+      const opened = cli('chat', '--session', projectId, '!tool thread_open {"title":"修登录","instructions":"看附件"}')
+      const openResult = recordsOf(opened.lines).find((r) => r.type === 'toolCall/result')
+      const boardOf = () => cli('threads', 'board', `sessionId=${projectId}`).lines[0]
+      const t1 = boardOf()?.threads?.find((row) => row.ordinal === 1)
+      check('⑦ project 会话里 thread_open:工具 ok、结果带短号 T1 与会话 id、提醒不用等;看板里有 T1', opened.code === 0 && openResult?.data.ok === true && t1 !== undefined && openResult.data.result.text.includes('T1') && openResult.data.result.text.includes(t1.id) && openResult.data.result.text.includes('不用等'), `${JSON.stringify(openResult?.data)}\n${opened.raw.slice(-400)}`)
+      const t1Signals = () => stream.signals.filter((s) => s.threadId === t1?.id).map((s) => s.status)
+      await waitUntil(() => t1Signals().lastIndexOf('idle') > t1Signals().indexOf('running') && t1Signals().includes('running'))
+      const row = boardOf()?.threads?.find((r) => r.ordinal === 1)
+      check('⑦ T1 先 running 后 idle:SSE 上的 threads.status 依次有 running、idle,看板最后是 idle', row?.status === 'idle' && t1Signals().indexOf('running') >= 0 && t1Signals().lastIndexOf('idle') > t1Signals().indexOf('running'), `${JSON.stringify(row)} ${JSON.stringify(t1Signals())}`)
+      const blocked = cli('chat', '--session', t1?.id, '!tool thread_blocked {"reason":"要你定用哪个库"}')
+      const blockedRow = boardOf()?.threads?.find((r) => r.ordinal === 1)
+      await waitUntil(() => stream.signals.some((s) => s.threadId === t1?.id && s.status === 'blocked'))
+      check('⑦ 在 T1 里 thread_blocked:看板 T1 为 blocked 带原因、SSE 上有 blocked 信号', blocked.code === 0 && blockedRow?.status === 'blocked' && blockedRow.reason === '要你定用哪个库' && stream.signals.some((s) => s.threadId === t1?.id && s.status === 'blocked' && s.reason === '要你定用哪个库'), `${JSON.stringify(blockedRow)} ${JSON.stringify(stream.signals)}\n${blocked.raw.slice(-400)}`)
+      const t2Id = cli('session', 'create', 'kind=coding', `parentSessionId=${projectId}`, 'title=补测试').lines[0]?.id
+      const done = cli('chat', '--session', t2Id, '!tool thread_done {"summary":"补好了。三条都过。"}')
+      const doneRow = boardOf()?.threads?.find((r) => r.id === t2Id)
+      check('⑦ 在 T2 里 thread_done:看板 T2 为 completed 带摘要', done.code === 0 && doneRow?.ordinal === 2 && doneRow.status === 'completed' && doneRow.summary === '补好了。三条都过。', `${JSON.stringify(doneRow)}\n${done.raw.slice(-400)}`)
+      const reopened = cli('threads', 'setStatus', `threadId=${t2Id}`, 'state=reopened')
+      check('⑦ threads setStatus reopened:T2 回到 idle', reopened.code === 0 && reopened.lines[0]?.thread?.status === 'idle', reopened.raw)
+      const strayChat = cli('chat', '!tool thread_open {"title":"x","instructions":"y"}')
+      const strayResult = recordsOf(strayChat.lines).find((r) => r.type === 'toolCall/result')
+      check('⑦ chat 会话里 thread_open:工具结果 ok=false、轮照常收场', strayChat.code === 0 && strayResult?.data.ok === false && recordsOf(strayChat.lines).at(-1)?.data.outcome === 'completed', `${JSON.stringify(strayResult?.data)}\n${strayChat.raw.slice(-400)}`)
+      const notProject = cli('threads', 'board', `sessionId=${t2Id}`)
+      check('⑦ 对线程查看板:退出码 1、错误码 NOT_A_PROJECT', notProject.code === 1 && notProject.lines[0]?.error?.code === 'NOT_A_PROJECT', notProject.raw)
+      const restored = cli('agent', 'activate', 'kind=coding', 'name=null')
+      check('⑦ coding 那一格回到内置 agent', restored.code === 0 && restored.lines[0]?.active?.coding === null, restored.raw)
+    } finally {
+      stream.stop()
     }
 
     const hang = cliStreaming(['chat', '--workdir', workdir, '--title', '中止', '!hang'], (line, proc) => {

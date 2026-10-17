@@ -1,0 +1,65 @@
+import { zValidator } from '@hono/zod-validator'
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { ContractError } from '@onething/contract/contract-define'
+import type { FoldedSession } from '@onething/contract/session-fold'
+import { threadsContract } from '@onething/contract/threads'
+import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
+import { THREAD_STATUS_RECORD, threadRowOf, type ThreadDeclarationData } from './threads-status.js'
+import { PROJECT_TOOL_SET, THREAD_TOOL_SET, ThreadBlockedTool, ThreadDoneTool, ThreadOpenTool, ThreadReadTool, ThreadSendTool } from './threads-tools.js'
+import { ThreadsTracker } from './threads-tracker.js'
+
+const THREADS_BOARD_BLOCK = 'threads'
+
+export interface ThreadsSettings extends Record<string, unknown> {
+  readonly wakeLeadOnBlocked: boolean
+}
+
+const threadsSettingsSchema = z.object({ wakeLeadOnBlocked: z.boolean().default(false) })
+
+async function sessionOrNotFound(api: ExtensionApi, sessionId: string): Promise<FoldedSession> {
+  try {
+    return await api.sessions.get(sessionId)
+  } catch {
+    throw new ContractError('SESSION_NOT_FOUND', `没有这个会话:${sessionId}`)
+  }
+}
+
+export const threadsExtension = defineExtension({
+  manifest: {
+    id: 'threads',
+    name: '项目线程',
+    version: '0.0.0',
+    description: '项目(project 会话)里的线程(带父的 coding 子会话)与看板。状态只从两处来:核心事实(api.sessions.status 的在跑、待答的卡、上一轮收场)与线程自己的声明(记录 ext/threads/status);判定顺序是 waiting-approval > running > 最近一条用户消息之后的声明(blocked / completed,reopened 作废之前的)> failed > idle。经 api.sessions.observe 看所有会话的账本追加,线程的状态一变发 threads.status 并让环境重算;project 会话的环境块多一块 threads,一行一个线程(未完成的全列,completed 只列最近 3 条带摘要第一句,blocked / completed 带按桶写的时长)。工具集合 project(thread_open / thread_send / thread_read,给主聊天)与 thread(thread_done / thread_blocked,给线程),全部免问。设置 threads.wakeLeadOnBlocked(缺省关)开着时,线程进 blocked 往项目会话发一句「线程 T<n>(标题)卡住:原因」。契约 threads:board 查询、setStatus 命令(用户标完成或重开)。',
+    settings: { version: 1, schema: threadsSettingsSchema },
+  },
+  activate(api) {
+    const tracker = new ThreadsTracker(api, { wakeLeadOnBlocked: () => api.settings.get<ThreadsSettings>().wakeLeadOnBlocked })
+    api.sessions.observe(({ sessionId, record }) => tracker.observe(sessionId, record))
+    api.stages.transform('environment', (environment) => {
+      if (environment.kind !== 'project') return {}
+      const text = tracker.boardText(environment.sessionId)
+      return text === null ? {} : { promptTurn: [{ key: THREADS_BOARD_BLOCK, text }] }
+    })
+    for (const tool of [new ThreadOpenTool(api), new ThreadSendTool(api), new ThreadReadTool(api), new ThreadDoneTool(api), new ThreadBlockedTool(api)]) api.tools.register(tool)
+    api.tools.registerSet({ id: PROJECT_TOOL_SET, tools: ['thread_open', 'thread_send', 'thread_read'] })
+    api.tools.registerSet({ id: THREAD_TOOL_SET, tools: ['thread_done', 'thread_blocked'] })
+    const routes = new Hono()
+    routes.post('/api/threads/board', zValidator('json', threadsContract.queries.board.input, invalidInput), async (c) => {
+      const { sessionId } = c.req.valid('json')
+      const project = await sessionOrNotFound(api, sessionId)
+      if (project.meta.kind !== 'project') throw new ContractError('NOT_A_PROJECT', `会话 ${sessionId} 是 ${project.meta.kind} 会话,不是 project,没有看板`)
+      return c.json({ project: { id: sessionId, title: project.meta.title }, threads: await tracker.rows(sessionId) })
+    })
+    routes.post('/api/threads/setStatus', zValidator('json', threadsContract.commands.setStatus.input, invalidInput), async (c) => {
+      const { threadId, state, summary } = c.req.valid('json')
+      const thread = await sessionOrNotFound(api, threadId)
+      if (thread.meta.parentSessionId === undefined) throw new ContractError('NOT_A_THREAD', `会话 ${threadId} 不是项目里的线程(没有父会话)`)
+      const data: ThreadDeclarationData = state === 'completed' ? { state, by: 'user', ...(summary === undefined ? {} : { summary }) } : { state, by: 'user' }
+      await api.ledger.append(threadId, { type: THREAD_STATUS_RECORD, data })
+      await tracker.settled()
+      return c.json({ thread: threadRowOf(threadId, await api.sessions.get(threadId), await api.sessions.status(threadId)) })
+    })
+    api.http.mount(routes, [threadsContract])
+  },
+})

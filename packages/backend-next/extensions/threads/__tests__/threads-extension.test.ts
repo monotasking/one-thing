@@ -1,0 +1,236 @@
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { threadsContract, type ThreadRow } from '@onething/contract/threads'
+import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
+import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
+import type { Session } from '@onething/backend-next/session'
+import { assembleBackend, type Backend } from '../../../backend.js'
+import { fakeProviderExtension, type FakeProviderExports } from '../../fake-provider/fake-provider-extension.js'
+import { threadsExtension } from '../threads-extension.js'
+
+let root: string
+let workdir: string
+let backend: Backend
+let clock: ManualClock
+let fake: FakeProviderExports['provider']
+let threads: ContractClient<typeof threadsContract>
+let signals: Array<{ projectId: string; threadId: string; status: string; reason?: string }>
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-threads-'))
+  workdir = path.join(root, 'workdir')
+  await fs.mkdir(workdir)
+  clock = createManualClock(1_000_000)
+  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, threadsExtension], defaults: { providerId: 'fake', modelId: 'fake-1' }, clock })
+  fake = (backend.host.exportsOf('fake-provider') as FakeProviderExports).provider
+  const address = backend.address()!
+  threads = new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(threadsContract)
+  signals = []
+  backend.signals.on('threads.status', (payload) => { signals.push(payload as (typeof signals)[number]) })
+})
+afterEach(async () => {
+  await backend.dispose()
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+const newProject = (title = '项目') => backend.sessions.create({ kind: 'project', workdir, title })
+const newThread = (project: Session, title: string) => backend.sessions.create({ parentSessionId: project.id, title })
+const board = async (project: Session): Promise<readonly ThreadRow[]> => (await threads.queries.board({ sessionId: project.id })).threads
+const rowOf = async (project: Session, ordinal: number): Promise<ThreadRow | undefined> => (await board(project)).find((row) => row.ordinal === ordinal)
+const say = async (session: Session, text: string): Promise<void> => {
+  await session.send({ text })
+  await session.idle()
+}
+const toolResults = async (session: Session) => (await session.records())
+  .flatMap((record) => (record.type === 'toolCall/result' ? [record.data as { ok: boolean; result: { text: string } }] : []))
+const threadsBlock = (session: Session): string | undefined => session.environment().promptTurn.find((block) => block.key === 'threads')?.text as string | undefined
+const lastReminder = (): string => (fake.requests.at(-1)!.messages.filter((m) => m.role === 'system').at(-1)!.content[0] as { text: string }).text
+const waitFor = async (condition: () => Promise<boolean>): Promise<void> => {
+  for (let i = 0; i < 200; i++) {
+    if (await condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到条件成立')
+}
+const userMessages = (records: readonly SealedSessionRecord[]) => records.flatMap((record) => (record.type === 'message/user' ? [record.data] : []))
+
+describe('threads 扩展', () => {
+  it('thread_open 立刻返回短号与 id、提醒不用等;主会话账本里只有那次工具调用与结果,线程的消息在线程账本;主 Run 收场时线程还在跑', async () => {
+    const project = await newProject()
+    await say(project, '!tool thread_open {"title":"修登录","instructions":"!hang"}')
+    const [thread] = await backend.sessions.children(project.id)
+    expect(thread).toMatchObject({ ordinal: 1, title: '修登录', kind: 'coding', workdir, parentSessionId: project.id })
+    expect(await toolResults(project)).toEqual([{ id: expect.any(String), runId: expect.any(String), ok: true, decision: 'allow', result: { text: `线程 T1 已开,会话 id ${thread.id};指令已发过去,它在后台自己跑。结果从看板(环境块 threads)与 thread_read 来,不用等。` } }])
+    const projectRecords = await project.records()
+    expect(projectRecords.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
+    expect(userMessages(projectRecords).map((m) => m.content)).toEqual(['!tool thread_open {"title":"修登录","instructions":"!hang"}'])
+    expect(await backend.sessions.status(thread.id)).toMatchObject({ running: true })
+    expect(userMessages(await backend.sessions.readLedger(thread.id))).toEqual([expect.objectContaining({ content: '!hang', source: 'ext:threads' })])
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'running', since: null })
+    const opened = await backend.sessions.open(thread.id)
+    opened.abort('user')
+    await opened.idle()
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'idle', lastRunOutcome: 'aborted' })
+  })
+
+  it('thread_open 在 coding / chat 会话里报错、thread_done / thread_blocked 在 project / 没父的会话里报错,轮照常收场、不多出线程', async () => {
+    const lone = await backend.sessions.create({ workdir })
+    const chat = await backend.sessions.create()
+    const project = await newProject()
+    const lone2 = await backend.sessions.create({ workdir })
+    await Promise.all([
+      say(lone, '!tool thread_open {"title":"x","instructions":"y"}'),
+      say(chat, '!tool thread_open {"title":"x","instructions":"y"}'),
+      say(project, '!tool thread_done {"summary":"做完了"}'),
+      say(lone2, '!tool thread_blocked {"reason":"卡了"}'),
+    ])
+    const results = await Promise.all([lone, chat, project, lone2].map(toolResults))
+    expect(results.map((list) => list.map((r) => r.ok))).toEqual([[false], [false], [false], [false]])
+    expect(results[0][0].result.text).toMatch(/thread_open 只能在 project 会话里用,这个会话是 coding 会话/)
+    expect(results[2][0].result.text).toMatch(/thread_done 只能在项目的线程里用/)
+    expect(results[3][0].result.text).toMatch(/thread_blocked 只能在项目的线程里用/)
+    for (const session of [lone, chat, project, lone2]) expect((await session.records()).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
+    expect(await backend.sessions.children(project.id)).toEqual([])
+  })
+
+  it('thread_send 找不到短号、thread_read 读别的项目的线程:工具结果报错并列出本项目现有的线程', async () => {
+    const other = await newProject('别的项目')
+    const otherThread = await newThread(other, '别人的')
+    const project = await newProject()
+    await newThread(project, '自己的')
+    const project2 = await newProject()
+    await Promise.all([
+      say(project, '!tool thread_send {"thread":"T9","text":"在吗"}'),
+      say(project2, `!tool thread_read {"thread":"${otherThread.id}"}`),
+    ])
+    const [sent, read] = await Promise.all([project, project2].map(toolResults))
+    expect(sent).toEqual([expect.objectContaining({ ok: false, result: { text: '工具执行失败:本项目没有线程 T9;现有的线程:T1' } })])
+    expect(read).toEqual([expect.objectContaining({ ok: false, result: { text: `工具执行失败:本项目没有线程 ${otherThread.id};现有的线程:(还没有)` } })])
+  })
+
+  it('状态表的 idle / running / failed / waiting-approval 四行经看板各一例', async () => {
+    const project = await newProject()
+    const t1 = await newThread(project, '跑与失败')
+    const t2 = await newThread(project, '要授权')
+    expect((await board(project)).map((row) => [row.ordinal, row.status])).toEqual([[1, 'idle'], [2, 'idle']])
+
+    await t1.send({ text: '!hang' })
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'running' })
+    t1.abort('user')
+    await t1.idle()
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'idle', lastRunOutcome: 'aborted' })
+    fake.script([{ fail: { name: 'NetworkError', message: '连不上服务商' } }])
+    await say(t1, '再试')
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'failed', reason: '连不上服务商', lastRunOutcome: 'failed' })
+
+    await t2.send({ text: '!tool write {"path":"a.txt","content":"A"}' })
+    await waitFor(async () => (await rowOf(project, 2))?.status === 'waiting-approval')
+    expect(t2.respondPermission(t2.pendingPermissions()[0].requestId, 'allow')).toBe(true)
+    await t2.idle()
+    expect(await rowOf(project, 2)).toMatchObject({ status: 'idle', lastRunOutcome: 'completed' })
+  })
+
+  it('状态表的 blocked 与 completed 两行;线程再收到一句话旧声明作废;setStatus 完成与重开;错的会话答具名错误', async () => {
+    const project = await newProject()
+    const bystander = await newThread(project, '旁观')
+    const stuck = await newThread(project, '卡住')
+    const finisher = await newThread(project, '做完')
+
+    await say(stuck, '!tool thread_blocked {"reason":"要你定用哪个库"}')
+    const declaredAt = (await stuck.records()).find((record) => record.type === 'ext/threads/status')!.time
+    expect(await rowOf(project, 2)).toMatchObject({ status: 'blocked', reason: '要你定用哪个库', since: declaredAt })
+    await say(stuck, '用 redis')
+    expect(await rowOf(project, 2)).toMatchObject({ status: 'idle' })
+
+    await say(finisher, '!tool thread_done {"summary":"拆成三个文件。测试都过了。"}')
+    expect(await rowOf(project, 3)).toMatchObject({ status: 'completed', summary: '拆成三个文件。测试都过了。' })
+
+    expect((await threads.commands.setStatus({ threadId: stuck.id, state: 'completed', summary: '用户说好了' })).thread).toMatchObject({ id: stuck.id, status: 'completed', summary: '用户说好了' })
+    expect((await stuck.records()).at(-1)).toMatchObject({ type: 'ext/threads/status', data: { state: 'completed', summary: '用户说好了', by: 'user' } })
+    expect((await threads.commands.setStatus({ threadId: stuck.id, state: 'reopened' })).thread).toMatchObject({ status: 'idle' })
+    expect(await rowOf(project, 2)).toMatchObject({ status: 'idle' })
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'idle' })
+
+    await expect(threads.commands.setStatus({ threadId: project.id, state: 'completed' })).rejects.toMatchObject({ code: 'NOT_A_THREAD' })
+    await expect(threads.queries.board({ sessionId: bystander.id })).rejects.toMatchObject({ code: 'NOT_A_PROJECT' })
+    await expect(threads.queries.board({ sessionId: 'ghost' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  })
+
+  it('看板块只在 project 会话:一行一个线程、completed 只留最近 3 条、blocked 带按桶的时长;同样的输入同样的字节;没有线程没有块;线程与别的会话没有块', async () => {
+    const project = await newProject()
+    const chat = await backend.sessions.create()
+    await board(project)
+    expect(threadsBlock(project)).toBeUndefined()
+    const runner = await newThread(project, '跑着')
+    const stuck = await newThread(project, '卡住')
+    const done = await Promise.all(['一', '二', '三', '四'].map((title) => newThread(project, title)))
+    await say(stuck, '!tool thread_blocked {"reason":"要你定用哪个库"}')
+    for (const [index, thread] of done.entries()) {
+      await threads.commands.setStatus({ threadId: thread.id, state: 'completed', summary: `第 ${index + 1} 个做完了。细节略。` })
+      clock.advance(60_000)
+    }
+    await board(project)
+    expect(threadsBlock(project)).toBe('\n  T1 跑着 — idle\n  T2 卡住 — blocked <5 分钟:要你定用哪个库\n  T4 二 — completed <5 分钟(摘要:第 2 个做完了。)\n  T5 三 — completed <5 分钟(摘要:第 3 个做完了。)\n  T6 四 — completed <5 分钟(摘要:第 4 个做完了。)')
+    expect(threadsBlock(runner)).toBeUndefined()
+    expect(threadsBlock(chat)).toBeUndefined()
+
+    clock.advance(15 * 60_000)
+    await say(project, '看看')
+    const first = lastReminder()
+    expect(first).toBe('<system-reminder>\nthreads: \n  T1 跑着 — idle\n  T2 卡住 — blocked 15 分钟:要你定用哪个库\n  T4 二 — completed 15 分钟(摘要:第 2 个做完了。)\n  T5 三 — completed 15 分钟(摘要:第 3 个做完了。)\n  T6 四 — completed 15 分钟(摘要:第 4 个做完了。)\n</system-reminder>')
+    clock.advance(30_000)
+    await say(project, '再看看')
+    expect(lastReminder()).toBe(first)
+    clock.advance(60 * 60_000)
+    await say(project, '一小时后')
+    expect(lastReminder()).toContain('T2 卡住 — blocked 1 小时:要你定用哪个库')
+  })
+
+  it('信号:进 blocked 发一次、不重复;叫醒关着不往项目发话', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '修登录')
+    await say(thread, '!tool thread_blocked {"reason":"要你定用哪个库"}')
+    await backend.sessions.rename(thread.id, '修登录超时', 'user')
+    await board(project)
+    const mine = signals.filter((signal) => signal.threadId === thread.id)
+    expect(mine.filter((signal) => signal.status === 'blocked')).toEqual([{ projectId: project.id, threadId: thread.id, status: 'blocked', reason: '要你定用哪个库' }])
+    expect(mine[0]?.status).toBe('idle')
+    expect(mine.at(-1)?.status).toBe('blocked')
+    expect(userMessages(await project.records())).toEqual([])
+  })
+
+  it('叫醒开着:线程进 blocked 往项目发一条 source ext:threads 的话;项目正在跑时并入当前轮、不另开轮', async () => {
+    await backend.settings.patch('threads', { wakeLeadOnBlocked: true })
+    const project = await newProject()
+    const thread = await newThread(project, '修登录')
+    await project.send({ text: '!hang' })
+    await say(thread, '!tool thread_blocked {"reason":"要你定用哪个库"}')
+    await board(project)
+    const records = await project.records()
+    expect(userMessages(records).map((m) => [m.content, m.source])).toEqual([['!hang', 'user'], ['线程 T1(修登录)卡住:要你定用哪个库', 'ext:threads']])
+    expect(records.filter((record) => record.type === 'run/start')).toHaveLength(1)
+    expect(await backend.sessions.status(project.id)).toMatchObject({ running: true })
+    project.abort('user')
+    await project.idle()
+  })
+
+  it('thread_read 读线程最近几轮(用户的话与助手文字,第一行是看板那一行);thread_send 按短号发、线程开新的一轮', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '读我')
+    await say(thread, '第一句')
+    await say(thread, '第二句')
+    await say(project, '!tool thread_read {"thread":"T1","lastTurns":1}')
+    expect((await toolResults(project)).map((r) => [r.ok, r.result.text])).toEqual([[true, 'T1 读我 — idle\n\n用户:第二句\n助手:echo(2): 第二句']])
+    fake.script([{ toolCalls: [{ id: 'call-read-all', name: 'thread_read', args: { thread: thread.id } }] }, { parts: [{ kind: 'text', text: '读完' }] }])
+    await say(project, '全读')
+    expect((await toolResults(project)).at(-1)?.result.text).toBe('T1 读我 — idle\n\n用户:第一句\n助手:echo(1): 第一句\n用户:第二句\n助手:echo(2): 第二句')
+    fake.script([{ toolCalls: [{ id: 'call-send', name: 'thread_send', args: { thread: 't1', text: '补一句' } }] }])
+    await say(project, '发')
+    expect((await toolResults(project)).at(-1)).toMatchObject({ ok: true, result: { text: '已发给 T1 读我,它开始新的一轮。' } })
+    await (await backend.sessions.open(thread.id)).idle()
+    expect(userMessages(await thread.records()).at(-1)).toMatchObject({ content: '补一句', source: 'ext:threads' })
+  })
+})
