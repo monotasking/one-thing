@@ -42,7 +42,7 @@
 
 - **判定顺序**:`running` > `waiting-approval` > 最近一条声明(`blocked` / `completed`,且它在最近一条用户消息之后)> `failed` > `idle`。线程被人或主 agent 再发一句话,之前的声明就作废(线程被重新推动了),重新从头判。
 - **只认声明,不猜**:不从「最后一句话是不是问号」推 `blocked`。线程的缺省 agent(`tool-surface.md` §5 多一只内置定义 `thread`:编码规矩 + `tools: local, thread`)带一句规矩:做完要 `thread_done`,做不下去要 `thread_blocked` 并说清要谁决定什么。
-- **提醒**:状态一变,扩展发信号 `project.thread-status { projectId, threadId, status }`;进 `blocked` / `waiting-approval` / `failed` 时界面在项目上亮点、看板那一行带原因与时长。要不要**叫醒主 agent**(往项目会话发一条 `source: 'ext:threads'` 的消息「线程 T3 卡住:…」,让它跑一轮)是一格设置 `threads.wakeLeadOnBlocked`,缺省关:每次卡住都烧一轮主模型,而且会在用户没说话时自己说话。
+- **提醒**:状态一变,扩展发信号 `threads.status { projectId, threadId, status }`;进 `blocked` / `waiting-approval` / `failed` 时界面在项目上亮点、看板那一行带原因与时长。要不要**叫醒主 agent**(往项目会话发一条 `source: 'ext:threads'` 的消息「线程 T3 卡住:…」,让它跑一轮)是一格设置 `threads.wakeLeadOnBlocked`,缺省关:每次卡住都烧一轮主模型,而且会在用户没说话时自己说话。
 
 ## 3. 看板进环境块
 
@@ -83,7 +83,7 @@ threads:
 
 | 工具 | 做什么 | 效果 |
 | --- | --- | --- |
-| `thread_open { title, instructions, agent? }` | `api.sessions.create({ kind: 'coding', workdir: 项目的, parentSessionId })` + `api.sessions.send(threadId, instructions, { source: 'ext:project' })`,**立刻返回**线程 id 与短号,不等它跑 | `session_create`,缺省免问(看板当场可见、随时能停) |
+| `thread_open { title, instructions, agent? }` | `api.sessions.create({ kind: 'coding', workdir: 项目的, parentSessionId })` + `api.sessions.send(threadId, instructions, { source: 'ext:threads' })`,**立刻返回**线程 id 与短号,不等它跑 | `session_create`,缺省免问(看板当场可见、随时能停) |
 | `thread_send { thread, text }` | 往线程发一句(线程在跑就是插话,核心已有) | 免问 |
 | `thread_read { thread, lastTurns? }` | 读线程最近几轮的文字(折账 → 文本,封顶 32KB) | 只读 |
 | `history_search` / `history_read` | §4 | 只读 |
