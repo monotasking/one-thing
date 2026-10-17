@@ -62,7 +62,7 @@ export class Toolkit {
 
   constructor(private readonly options: ToolkitOptions) {
     for (const tool of options.coreTools) this.register(tool, 'core')
-    this.registerSet({ id: 'local', tools: options.coreTools.map((tool) => tool.id) }, 'core')
+    this.registerSet({ id: 'local', members: options.coreTools.map((tool) => tool.id) }, 'core')
   }
 
   register(tool: Tool, origin: string): () => void {
@@ -128,19 +128,21 @@ export class Toolkit {
         await this.finish(recorder, call, { text: `工具 ${call.toolId} 不在本会话的工具面上` }, false, null)
         continue
       }
+      const refusal = tool.refusal(context.workdir)
+      if (refusal !== null) {
+        await this.finish(recorder, call, { text: refusal }, false, null)
+        continue
+      }
       let args: unknown
+      let touches: readonly string[]
       try {
         args = tool.parse(call.args)
+        touches = await tool.touches(args, context.workdir)
       } catch (err) {
         await this.finish(recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
-      if (context.workdir === null) {
-        await this.finish(recorder, call, { text: '这个会话没有工作目录,工具不能跑' }, false, null)
-        continue
-      }
-      const footprint: ToolFootprint = { readOnly: !this.options.permissions.needsAsking(tool.effects), touches: await tool.touches(args, context.workdir) }
-      ready.push({ call, tool, args, footprint })
+      ready.push({ call, tool, args, footprint: { readOnly: !this.options.permissions.needsAsking(tool.effects), touches } })
     }
     const reviewed = await Promise.all(ready.map(async (item) => {
       const before: ToolCallBefore = { runId: context.runId, id: item.call.id, toolId: item.call.toolId, args: item.call.args, veto: null }
@@ -175,7 +177,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await tool.run(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir ?? '', signal: context.signal, log: this.options.log.child(tool.id), clock: this.options.clock })
+      result = await tool.run(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal, log: this.options.log.child(tool.id), clock: this.options.clock })
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false

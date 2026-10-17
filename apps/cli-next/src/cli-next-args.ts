@@ -10,6 +10,8 @@ export interface ParsedArgs {
   readonly storeRoot: string
 }
 
+const SWITCH_FLAGS: ReadonlySet<string> = new Set(['coding', 'foreground', 'help'])
+
 export function parseArgs(argv: readonly string[]): ParsedArgs {
   const positional: string[] = []
   const flags: Record<string, FlagValue> = {}
@@ -18,7 +20,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) flags[key] = repeated(flags[key], inline)
-      else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) flags[key] = repeated(flags[key], argv[++i])
+      else if (!SWITCH_FLAGS.has(key) && i + 1 < argv.length && !argv[i + 1].startsWith('--')) flags[key] = repeated(flags[key], argv[++i])
       else flags[key] = repeated(flags[key], true)
     } else positional.push(arg)
   }

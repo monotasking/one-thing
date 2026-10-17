@@ -44,8 +44,8 @@ export const threadsExtension = defineExtension({
     })
     const tools = [new ThreadOpenTool(api), new ThreadSendTool(api), new ThreadReadTool(api), new HistorySearchTool(api), new HistoryReadTool(api), new ThreadDoneTool(api), new ThreadBlockedTool(api)]
     for (const tool of tools) api.tools.register(tool)
-    api.tools.registerSet({ id: PROJECT_TOOL_SET, tools: ['thread_open', 'thread_send', 'thread_read', 'history_search', 'history_read'] })
-    api.tools.registerSet({ id: THREAD_TOOL_SET, tools: ['thread_done', 'thread_blocked'] })
+    api.tools.registerSet({ id: PROJECT_TOOL_SET, members: ['thread_open', 'thread_send', 'thread_read', 'history_search', 'history_read'] })
+    api.tools.registerSet({ id: THREAD_TOOL_SET, members: ['thread_done', 'thread_blocked'] })
     const routes = new Hono()
     routes.post('/api/threads/board', zValidator('json', threadsContract.queries.board.input, invalidInput), async (c) => {
       const { sessionId } = c.req.valid('json')

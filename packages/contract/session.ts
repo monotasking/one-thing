@@ -158,6 +158,8 @@ export const sessionContract = defineContract('session', '会话:建、发消息
     PARENT_NOT_FOUND: '父会话不存在或已删除',
     PARENT_NOT_PROJECT: '父会话必须是 project 会话;线程不能再开线程',
     THREAD_WORKDIR_MISMATCH: '线程的工作目录必须与项目的相同;不写就继承项目的',
+    WORKDIR_NOT_ABSOLUTE: '工作目录必须是绝对路径(相对路径与 ~ 由客户端自己解析)',
+    WORKDIR_NOT_FOUND: '工作目录不存在或不是目录',
     ATTACHMENT_PATH_NOT_ABSOLUTE: '附件路径必须是绝对路径(相对路径与 ~ 由客户端自己解析)',
     ATTACHMENT_NOT_FOUND: '附件不存在或读不了',
     ATTACHMENT_IS_DIRECTORY: '附件是目录',

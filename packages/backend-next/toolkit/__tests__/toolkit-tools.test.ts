@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createManualClock, systemClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import type { ToolResultData } from '@onething/contract/stages'
-import { bashTool, readTool, writeTool, ToolArgsError } from '../toolkit.js'
+import { bashTool, insideWorkdir, readTool, writeTool, ToolArgsError } from '../toolkit.js'
 
 let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
@@ -27,6 +27,16 @@ describe('三个核心工具', () => {
     await fs.symlink(path.join(workdir, 'sub/a.txt'), path.join(workdir, 'link.txt'))
     expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), workdir)).toEqual([path.join(realWorkdir, 'sub/a.txt')])
     expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), workdir)).toEqual(['*'])
+  })
+
+  it('insideWorkdir:在工作目录之内答相对路径(根本身答空串),出界答 null;名字前缀相同的兄弟目录不算在内', () => {
+    expect(insideWorkdir('/w/proj', 'src/a.ts')).toBe(path.join('src', 'a.ts'))
+    expect(insideWorkdir('/w/proj', '/w/proj/src/a.ts')).toBe(path.join('src', 'a.ts'))
+    expect(insideWorkdir('/w/proj/', './src/../b.md')).toBe('b.md')
+    expect(insideWorkdir('/w/proj', '/w/proj')).toBe('')
+    expect(insideWorkdir('/w/proj', '../x')).toBeNull()
+    expect(insideWorkdir('/w/proj', '/w/proj-b/x')).toBeNull()
+    expect(insideWorkdir('/w/proj', '/etc/passwd')).toBeNull()
   })
 
   it('read 按行分页带行号:缺省 400 行,offset / limit 翻页,超长行截断;offset 超出、空文件、目录、二进制各有说法', async () => {

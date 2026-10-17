@@ -18,21 +18,23 @@ import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { SessionRecorder } from './session-recorder.js'
-import { Run, setupTurn, type RunResult } from './session-run.js'
+import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
 import { Steering } from './session-steering.js'
 
 export const ENVIRONMENT_CHANGED_SIGNAL = 'session.environment-changed'
 
 const INTERRUPTED_RUN_ERROR = { name: 'Interrupted', message: '后端重启时这一轮没有收场' } as const
 
-type SessionActor = 'user' | `ext:${string}`
+const INTERRUPTED_TOOL_CALL_TEXT = '后端重启时这次调用没有收场'
+
+type MessageSource = 'user' | `ext:${string}`
 
 type TurnMessage = TurnSetup['userMessage']
 
 interface UserMessageDraft {
   readonly id: string
   readonly content: Inline
-  readonly source: SessionActor
+  readonly source: MessageSource
 }
 
 class RunPlace {
@@ -40,7 +42,7 @@ class RunPlace {
   readonly steering = new Steering()
   readonly released: Promise<RunResult | null>
   run: Run | null = null
-  abortedBy: SessionActor | null = null
+  abortedBy: RunAbortedBy | null = null
   private resolveReleased!: (result: RunResult | null) => void
 
   constructor(readonly userMessageId: string) {
@@ -77,7 +79,7 @@ export interface SendInput {
   readonly text: Inline
   readonly attachments?: readonly AttachmentInput[]
   readonly messageId?: string
-  readonly source?: SessionActor
+  readonly source?: MessageSource
 }
 
 export interface SendResult {
@@ -89,6 +91,7 @@ export interface SendResult {
 export class Session {
   private state: FoldedSession
   private place: RunPlace | null = null
+  private revision = 0
   private readonly environmentState: SessionEnvironmentState
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
@@ -118,6 +121,10 @@ export class Session {
       if (permission.runId !== last.id || permission.decision !== null) continue
       await this.ledger.append({ type: 'permission/answered', data: { requestId: permission.requestId, decision: 'deny', by: 'interrupted' } })
     }
+    for (const part of last.parts) {
+      if (part.kind !== 'tool' || part.status !== 'pending') continue
+      await this.ledger.append({ type: 'toolCall/result', data: { runId: last.id, id: part.id, result: { text: INTERRUPTED_TOOL_CALL_TEXT }, ok: false } })
+    }
     await this.ledger.append({ type: 'run/end', data: { runId: last.id, outcome: 'failed', error: INTERRUPTED_RUN_ERROR } })
   }
 
@@ -126,7 +133,12 @@ export class Session {
   }
 
   environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), tools: this.deps.toolkit.residentIds() })
+    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds() })
+  }
+
+  invalidate(): void {
+    this.revision += 1
+    this.environment()
   }
 
   async send(input: SendInput): Promise<SendResult> {
@@ -210,7 +222,7 @@ export class Session {
     place.release(result)
   }
 
-  abort(by: SessionActor = 'user'): boolean {
+  abort(by: RunAbortedBy = 'user'): boolean {
     const place = this.place
     if (place === null) return false
     place.abortedBy = by
@@ -274,6 +286,7 @@ export class Session {
   }
 
   async close(): Promise<void> {
+    this.abort('system')
     await this.idle()
     await this.ledger.close()
   }

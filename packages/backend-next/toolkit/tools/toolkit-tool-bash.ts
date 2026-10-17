@@ -25,6 +25,7 @@ export class BashTool extends ProcessTool<{ command: string; timeoutMs: number }
 
   async run(args: { command: string; timeoutMs: number }, ctx: ToolContext): Promise<ToolResultData> {
     const outcome = await this.spawnShell(ctx, args.command, args.timeoutMs)
+    if (outcome.spawnError !== null) throw new Error(this.render(outcome, args.timeoutMs))
     return { text: this.render(outcome, args.timeoutMs) }
   }
 }

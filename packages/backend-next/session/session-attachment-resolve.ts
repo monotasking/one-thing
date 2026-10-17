@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { Attachment } from '@onething/contract/shapes'
 import type { ModelContentPart, ModelMessage } from '@onething/contract/stages'
+import { insideWorkdir } from '@onething/backend-next/toolkit'
 import { attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
 
 export interface ResolveIO {
@@ -54,10 +55,8 @@ function bodyOf(kind: AttachmentKind, attachment: Attachment, bytes: Buffer): Mo
 
 function referencePathOf(file: string, reference: AttachmentReference | null): string | null {
   if (reference === null || !reference.canRead || reference.workdir === null) return null
-  const root = path.resolve(reference.workdir)
-  const resolved = path.resolve(root, file)
-  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) return null
-  return path.relative(root, resolved).split(path.sep).join('/')
+  const relative = insideWorkdir(reference.workdir, file)
+  return relative === null ? null : relative.split(path.sep).join('/')
 }
 
 function textPart(text: string): ModelContentPart {

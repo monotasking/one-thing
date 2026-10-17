@@ -133,6 +133,13 @@ try {
     check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 集合、按 id 排序:bash, read, write', JSON.stringify(codingTools) === JSON.stringify(['bash', 'read', 'write']), JSON.stringify(codingTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
+    const switched = cli('chat', '--coding', '修一下登录', '--workdir', path.relative(process.cwd(), workdir))
+    const switchedId = switched.lines.find((l) => l?.kind === 'session')?.sessionId
+    const switchedCard = cli('session', 'get', `sessionId=${switchedId}`).lines[0]
+    const switchedUser = recordsOf(switched.lines).find((r) => r.type === 'message/user')
+    check('⑤ --coding 后面直接跟正文:正文不被吃掉、建的是 coding 会话、相对的 --workdir 解析成绝对路径、一轮 completed',
+      switched.code === 0 && switchedCard?.meta?.kind === 'coding' && switchedCard?.meta?.workdir === workdir && switchedUser?.data.content === '修一下登录' && recordsOf(switched.lines).at(-1)?.data.outcome === 'completed',
+      `code=${switched.code} meta=${JSON.stringify(switchedCard?.meta)}\n${switched.raw.slice(-400)}`)
 
     const attachDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-attach-'))
     try {

@@ -48,7 +48,7 @@ const toolkitOf = (tools: readonly Tool[]) => new Toolkit({
   permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock,
 })
 
-const contextWith = (tools: readonly string[], workdir = '/workdir'): ToolRunContext => {
+const contextWith = (tools: readonly string[], workdir: string | null = '/workdir'): ToolRunContext => {
   const signal = new AbortController().signal
   return {
     sessionId: 's', runId: 'r', workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
@@ -60,6 +60,7 @@ const recording = () => {
   const results = new Map<string, { readonly text: string; readonly ok: boolean }>()
   const fullBytes = new Map<string, number | undefined>()
   const outputs = new Map<string, string>()
+  const asked: string[] = []
   const recorder: ToolkitRecorder = {
     toolCall: () => Promise.resolve(),
     toolResult: (callId, result, ok) => {
@@ -71,10 +72,13 @@ const recording = () => {
       outputs.set(callId, text)
       return Promise.resolve()
     },
-    asked: () => Promise.resolve(),
+    asked: (request) => {
+      asked.push(request.requestId)
+      return Promise.resolve()
+    },
     answered: () => Promise.resolve(),
   }
-  return { recorder, results, fullBytes, outputs }
+  return { recorder, results, fullBytes, outputs, asked }
 }
 
 const call = (id: string, toolId: string, args: unknown = {}): ToolCallInput => ({ id, toolId, args, requestIndex: 0 })
@@ -98,6 +102,34 @@ describe('Toolkit.runBatch 只跑本轮工具面上的工具', () => {
     await toolkitOf([read]).runBatch([call('c1', 'read')], contextWith(['read']), recorder)
     expect(results.get('c1')).toEqual({ text: 'read 跑了', ok: true })
     expect(read.runs).toBe(1)
+  })
+})
+
+describe('Toolkit.runBatch 与工作目录', () => {
+  it('会话没有工作目录:不需要工作目录的工具照常跑;read / write / bash 自己拒,答「这个会话没有工作目录,工具不能跑」、不问权限', async () => {
+    const stub = new CountingTool('stub')
+    const { recorder, results, asked } = recording()
+    await toolkitOf([stub, ...CORE_TOOLS]).runBatch(
+      [call('c1', 'stub'), call('c2', 'read', { path: 'a.txt' }), call('c3', 'write', { path: 'a.txt', content: 'x' }), call('c4', 'bash', { command: 'ls' })],
+      contextWith(['bash', 'read', 'stub', 'write'], null), recorder,
+    )
+    expect(results.get('c1')).toEqual({ text: 'stub 跑了', ok: true })
+    expect(stub.runs).toBe(1)
+    for (const id of ['c2', 'c3', 'c4']) expect(results.get(id), id).toEqual({ text: '这个会话没有工作目录,工具不能跑', ok: false })
+    expect(asked).toEqual([])
+  })
+
+  it('路径出界:那一条调用记失败「在工作目录之外」,同一批里别的调用照常跑,runBatch 不抛', async () => {
+    const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-outside-'))
+    try {
+      const stub = new CountingTool('stub')
+      const { recorder, results } = recording()
+      await toolkitOf([stub, ...CORE_TOOLS]).runBatch([call('c1', 'read', { path: '../outside.txt' }), call('c2', 'stub')], contextWith(['read', 'stub'], workdir), recorder)
+      expect(results.get('c1')).toEqual({ text: '工具 read 的参数不对:路径 ../outside.txt 在工作目录之外', ok: false })
+      expect(results.get('c2')).toEqual({ text: 'stub 跑了', ok: true })
+    } finally {
+      await fs.rm(workdir, { recursive: true, force: true })
+    }
   })
 })
 

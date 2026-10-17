@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs'
-import type { Usage } from '@onething/contract/session-records'
+import type { RunEnd, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
@@ -15,6 +15,8 @@ import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
 import type { SessionRecorder } from './session-recorder.js'
 import type { Steering } from './session-steering.js'
+
+export type RunAbortedBy = NonNullable<RunEnd['data']['by']>
 
 export interface RunHandle {
   readonly setup: TurnSetup
@@ -80,7 +82,7 @@ export interface RunResult {
 export class Run {
   readonly id: string
   private readonly controller = new AbortController()
-  private abortedBy: 'user' | `ext:${string}` | null = null
+  private abortedBy: RunAbortedBy | null = null
   private usage: Usage = { inputTokens: 0, outputTokens: 0 }
   private requests = 0
   private readonly done: Promise<RunResult>
@@ -100,7 +102,7 @@ export class Run {
     return this.done
   }
 
-  abort(by: 'user' | `ext:${string}`): void {
+  abort(by: RunAbortedBy): void {
     if (this.controller.signal.aborted) return
     this.abortedBy = by
     this.controller.abort()

@@ -601,6 +601,22 @@ describe('一个会话同时只有一个 Run', () => {
     expect((await slow.records()).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'user' } })
   })
 
+  it('工作目录被删了:bash 一次调用 1 秒内答失败(结果带 ENOENT),这一轮照常收场', async () => {
+    const doomed = path.join(world.root, 'doomed')
+    await fs.mkdir(doomed)
+    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'echo hi' } }] }, { parts: [{ kind: 'text', text: '跑不了' }] }])
+    const session = await world.sessions.create({ workdir: doomed })
+    await fs.rm(doomed, { recursive: true })
+    await session.send({ text: '跑一下' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
+    const settled = await Promise.race([session.idle(), new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 1000))])
+    expect(settled).toMatchObject({ outcome: 'completed' })
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false })
+    expect(String((reply.parts[0] as { result: { text: string } }).result.text)).toMatch(/\[exit error ENOENT\]/)
+  })
+
   it('权限卡挂着时中止:1 秒内收场 aborted、卡撤掉;账本记 permission/answered by aborted、工具结果是「已中止」、run/end aborted', async () => {
     world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: 'stop.txt', content: 'x' } }] }])
     const session = await world.sessions.create({ workdir: world.workdir })

@@ -67,7 +67,7 @@ export type RunEnd = Rec<'run/end', {
   readonly runId: string
   readonly outcome: RunOutcome
   readonly error?: { readonly name: string; readonly message: string }
-  readonly by?: 'user' | `ext:${string}`
+  readonly by?: 'user' | 'system' | `ext:${string}`
 }>
 export type RunStageChanged = Rec<'run/stage-changed', { readonly runId: string; readonly stage: string; readonly by: `ext:${string}`; readonly fields: readonly string[] }>
 

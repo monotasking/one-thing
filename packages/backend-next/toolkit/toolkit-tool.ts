@@ -5,7 +5,7 @@ import type { Logger } from '@onething/backend-next/logging'
 export interface ToolContext {
   readonly sessionId: string
   readonly runId: string
-  readonly workdir: string
+  readonly workdir: string | null
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
@@ -20,6 +20,8 @@ export class ToolArgsError extends Error {
 
 export const TOUCHES_EVERYTHING = '*'
 
+export const NO_WORKDIR_REFUSAL = '这个会话没有工作目录,工具不能跑'
+
 export abstract class Tool<Args = unknown> {
   abstract readonly id: string
   abstract readonly description: string
@@ -31,7 +33,11 @@ export abstract class Tool<Args = unknown> {
   abstract parse(args: unknown): Args
   abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>
 
-  touches(_args: Args, _workdir: string): Promise<readonly string[]> {
+  refusal(_workdir: string | null): string | null {
+    return null
+  }
+
+  touches(_args: Args, _workdir: string | null): Promise<readonly string[]> {
     return Promise.resolve([TOUCHES_EVERYTHING])
   }
 

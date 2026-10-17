@@ -93,7 +93,7 @@ export interface HttpMountPoint {
 }
 
 export interface EnvironmentInvalidation {
-  invalidate(): void
+  invalidate(sessionId?: string): void
 }
 
 export interface ToolRegistrations {
@@ -217,7 +217,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       mount: (routes, contracts) => wiring.collections().http.mount(routes, contracts),
     },
     environment: {
-      invalidate: () => wiring.collections().environment.invalidate(),
+      invalidate: (sessionId) => { wiring.collections().environment.invalidate(sessionId) },
     },
     clock: wiring.clock,
     files: wiring.files,

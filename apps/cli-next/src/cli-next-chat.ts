@@ -14,7 +14,7 @@ export async function runChat(args: ParsedArgs): Promise<number> {
   let sessionId = flagString(args.flags, 'session')
   if (sessionId === undefined) {
     const coding = args.flags.coding !== undefined || args.flags.workdir !== undefined
-    const workdir = flagString(args.flags, 'workdir') ?? process.cwd()
+    const workdir = path.resolve(flagString(args.flags, 'workdir') ?? process.cwd())
     const title = flagString(args.flags, 'title')
     sessionId = (await session.commands.create({ ...(coding ? { kind: 'coding', workdir } : { kind: 'chat' }), ...(title === undefined ? {} : { title }) })).id
     printJson({ kind: 'session', sessionId })

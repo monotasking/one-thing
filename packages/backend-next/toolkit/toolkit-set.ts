@@ -1,7 +1,6 @@
 export interface ToolSet {
   readonly id: string
-  readonly tools: readonly string[]
-  readonly sets?: readonly string[]
+  readonly members: readonly string[]
 }
 
 export interface ToolSelection {
@@ -18,8 +17,7 @@ export function resolveSelection(selection: readonly string[], tools: ReadonlySe
     if (set !== undefined) {
       if (expanded.has(name)) return
       expanded.add(name)
-      for (const member of set.tools) visit(member)
-      for (const member of set.sets ?? []) visit(member)
+      for (const member of set.members) visit(member)
       return
     }
     if (tools.has(name)) picked.add(name)

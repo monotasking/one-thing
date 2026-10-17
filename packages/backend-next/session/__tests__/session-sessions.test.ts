@@ -23,6 +23,14 @@ async function rejection(run: () => Promise<unknown>): Promise<ContractError> {
   throw new Error('没有抛')
 }
 
+async function waitFor(condition: () => Promise<boolean>, attempts = 200): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    if (await condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到条件成立')
+}
+
 async function listCards(input: { parent?: string } = {}): Promise<Page<SessionCard>> {
   const response = await sessionRoutes(world.sessions).request('/api/session/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
   return (await response.json()) as Page<SessionCard>
@@ -62,25 +70,62 @@ describe('建会话的种类', () => {
     expect((await reopened.records()).filter((record) => record.type === 'session/created')).toHaveLength(1)
     expect(reopened.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
   })
+
+  it('工作目录要是绝对路径(WORKDIR_NOT_ABSOLUTE)、存在且是目录(WORKDIR_NOT_FOUND),coding 与 project 都查;被拒的会话不留目录也不进索引', async () => {
+    const file = path.join(world.root, 'plain.txt')
+    await fs.writeFile(file, 'x')
+    const cases: Array<[string, () => Promise<unknown>, string]> = [
+      ['relative-coding', () => world.sessions.create({ id: 'relative-coding', kind: 'coding', workdir: 'some/dir' }), 'WORKDIR_NOT_ABSOLUTE'],
+      ['relative-project', () => world.sessions.create({ id: 'relative-project', kind: 'project', workdir: './w' }), 'WORKDIR_NOT_ABSOLUTE'],
+      ['missing-coding', () => world.sessions.create({ id: 'missing-coding', workdir: path.join(world.root, 'nope') }), 'WORKDIR_NOT_FOUND'],
+      ['missing-project', () => world.sessions.create({ id: 'missing-project', kind: 'project', workdir: path.join(world.root, 'nope') }), 'WORKDIR_NOT_FOUND'],
+      ['file-coding', () => world.sessions.create({ id: 'file-coding', workdir: file }), 'WORKDIR_NOT_FOUND'],
+    ]
+    for (const [id, create, code] of cases) {
+      expect((await rejection(create)).code, id).toBe(code)
+      expect(world.sessions.exists(id)).toBe(false)
+      await expect(fs.stat(world.storage.pathOf('sessions', id))).rejects.toThrow()
+    }
+  })
+
+  it('找不到会话一律答契约错误 SESSION_NOT_FOUND', async () => {
+    const calls: Array<[string, () => Promise<unknown>]> = [
+      ['readLedger', () => world.sessions.readLedger('ghost')],
+      ['appendRecord', () => world.sessions.appendRecord('ghost', { type: 'ext/x/y', data: {} })],
+      ['fold', () => world.sessions.fold('ghost')],
+      ['environment', () => world.sessions.environment('ghost')],
+      ['rename', () => world.sessions.rename('ghost', '名字', 'user')],
+      ['send', () => world.sessions.send('ghost', { text: '在吗' })],
+      ['status', () => world.sessions.status('ghost')],
+      ['children', () => world.sessions.children('ghost')],
+    ]
+    for (const [name, call] of calls) expect((await rejection(call)).code, name).toBe('SESSION_NOT_FOUND')
+    expect(world.sessions.exists('ghost')).toBe(false)
+  })
 })
 
 describe('进程被强杀后悬空的一轮', () => {
-  it('重开时最后一轮还是 streaming:先给这一轮没答的卡补 permission/answered by interrupted,再补 run/end failed Interrupted;status 不再说在跑;再开不再补', async () => {
+  it('重开时最后一轮还是 streaming:先给这一轮没答的卡补 permission/answered by interrupted,再给没收场的工具调用补失败结果,最后补 run/end failed Interrupted;status 不再说在跑;再开不再补;下一轮请求里每个 tool_use 都有 tool_result', async () => {
     const ledger = await SessionLedger.open(world.storage, 'crashed')
     await ledger.append({ type: 'session/created', data: { kind: 'coding', workdir: world.workdir } })
     await ledger.append({ type: 'message/user', data: { id: 'u1', branchId: ROOT_BRANCH_ID, content: '写个文件', attachments: [], source: 'user' } })
     await ledger.append({ type: 'run/start', data: { runId: 'r1', branchId: ROOT_BRANCH_ID, userMessageId: 'u1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
-    await ledger.append({ type: 'permission/asked', data: { runId: 'r1', requestId: 'perm-done', toolCallId: 'w0', title: 'write a', effects: ['fs_write'] } })
-    await ledger.append({ type: 'permission/answered', data: { requestId: 'perm-done', decision: 'allow', by: 'user' } })
-    await ledger.append({ type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 'w1', toolId: 'write', args: { path: 'a.txt', content: 'A' } } })
+    await ledger.append({ type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 'w0', toolId: 'write', args: { path: 'a.txt', content: 'A' } } })
+    await ledger.append({ type: 'permission/asked', data: { runId: 'r1', requestId: 'perm-w0', toolCallId: 'w0', title: 'write a', effects: ['fs_write'] } })
+    await ledger.append({ type: 'permission/answered', data: { requestId: 'perm-w0', decision: 'allow', by: 'user' } })
+    await ledger.append({ type: 'toolCall/result', data: { runId: 'r1', id: 'w0', result: { text: '写好了' }, ok: true, decision: 'allow' } })
+    await ledger.append({ type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 'w1', toolId: 'write', args: { path: 'b.txt', content: 'B' } } })
     await ledger.append({ type: 'permission/asked', data: { runId: 'r1', requestId: 'perm-w1', toolCallId: 'w1', title: 'write b', effects: ['fs_write'] } })
+    await ledger.append({ type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 'r2', toolId: 'read', args: { path: 'a.txt' } } })
     await ledger.close()
     world = await world.reopen()
-    const before = 8
+    const before = 11
     const session = await world.sessions.open('crashed')
     const records = await session.records()
     expect(records.slice(before).map((r) => [r.type, r.data])).toEqual([
       ['permission/answered', { requestId: 'perm-w1', decision: 'deny', by: 'interrupted' }],
+      ['toolCall/result', { runId: 'r1', id: 'w1', result: { text: '后端重启时这次调用没有收场' }, ok: false }],
+      ['toolCall/result', { runId: 'r1', id: 'r2', result: { text: '后端重启时这次调用没有收场' }, ok: false }],
       ['run/end', { runId: 'r1', outcome: 'failed', error: { name: 'Interrupted', message: '后端重启时这一轮没有收场' } }],
     ])
     expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'failed' })
@@ -91,6 +136,30 @@ describe('进程被强杀后悬空的一轮', () => {
     const again = await world.sessions.open('crashed')
     expect(await again.records()).toHaveLength(records.length)
     expect(again.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'failed' })
+
+    await again.send({ text: '接着来' })
+    expect((await again.idle())?.outcome).toBe('completed')
+    const parts = world.fake.requests.at(-1)?.messages.flatMap((m) => m.content) ?? []
+    const uses = parts.flatMap((p) => (p.kind === 'tool_use' ? [p.id] : []))
+    const results = parts.flatMap((p) => (p.kind === 'tool_result' ? [p.toolUseId] : []))
+    expect(uses).toEqual(['w0', 'w1', 'r2'])
+    expect(results).toEqual(uses)
+  })
+})
+
+describe('后端收尾', () => {
+  it('有卡挂着时 dispose:以 system 中止活动的一轮,2 秒内返回;账本记 permission/answered by aborted、run/end aborted by system', async () => {
+    world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: 'late.txt', content: 'x' } }] }])
+    const session = await world.sessions.create({ id: 'closing', workdir: world.workdir })
+    await session.send({ text: '写' })
+    await waitFor(async () => (await session.records()).some((r) => r.type === 'permission/asked'))
+    const reopened = await Promise.race([world.reopen(), new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 2000))])
+    expect(reopened).not.toBe('timeout')
+    world = reopened as World
+    const records = await (await world.sessions.open('closing')).records()
+    expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: 'perm-w1', decision: 'deny', by: 'aborted' })
+    expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'system' } })
+    await expect(fs.stat(path.join(world.workdir, 'late.txt'))).rejects.toThrow()
   })
 })
 

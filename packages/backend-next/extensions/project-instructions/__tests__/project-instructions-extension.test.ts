@@ -39,8 +39,8 @@ describe('project-instructions 扩展', () => {
     await waitFor(() => session.environment().promptSystem.some((b) => b.id === 'project'))
     const block = session.environment().promptSystem.find((b) => b.id === 'project')!
     expect(block.text.replace(/\n<\/project-instructions>$/, '').endsWith(`\n[截断:共 ${PROJECT_INSTRUCTIONS_LIMIT_BYTES + 100} 字节,只给前 ${PROJECT_INSTRUCTIONS_LIMIT_BYTES} 字节]`)).toBe(true)
-    const bare = await world.sessions.create({ workdir: path.join(world.root, 'empty') })
     await fs.mkdir(path.join(world.root, 'empty'), { recursive: true })
+    const bare = await world.sessions.create({ workdir: path.join(world.root, 'empty') })
     await bare.send({ text: '一' })
     await bare.idle()
     expect(world.fake.requests[0].messages.map((m) => m.role)).toEqual(['user'])

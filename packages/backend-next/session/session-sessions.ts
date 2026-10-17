@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import type { SessionCard, SessionStatus } from '@onething/contract/session'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
@@ -38,7 +40,11 @@ export class Sessions {
     this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
   }
 
-  invalidate(): void {
+  invalidate(sessionId?: string): void {
+    if (sessionId !== undefined) {
+      void this.open_.get(sessionId)?.then((session) => { session.invalidate() })
+      return
+    }
     this.contributionRevision += 1
     for (const pending of this.open_.values()) void pending.then((session) => { session.environment() })
   }
@@ -57,7 +63,7 @@ export class Sessions {
   }
 
   async children(id: string): Promise<SessionCard[]> {
-    if (!this.exists(id)) throw new Error(`没有这个会话:${id}`)
+    this.requireExisting(id)
     return this.list({ parent: id }).filter((row) => !row.meta.deleted).map(cardOf)
   }
 
@@ -94,8 +100,12 @@ export class Sessions {
   }
 
   private require(id: string): Promise<Session> {
-    if (!this.exists(id)) throw new Error(`没有这个会话:${id}`)
+    this.requireExisting(id)
     return this.open(id)
+  }
+
+  private requireExisting(id: string): void {
+    if (!this.exists(id)) throw new ContractError('SESSION_NOT_FOUND', `没有这个会话:${id}`)
   }
 
   onAppended(listener: SessionsListener): () => void {
@@ -119,6 +129,7 @@ export class Sessions {
     const workdir = thread === null ? input.workdir : thread.workdir
     if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
+    if (workdir !== undefined) await requireWorkdir(workdir)
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
@@ -166,4 +177,10 @@ export class Sessions {
     for (const pending of this.open_.values()) await (await pending).close()
     this.open_.clear()
   }
+}
+
+async function requireWorkdir(workdir: string): Promise<void> {
+  if (!path.isAbsolute(workdir)) throw new ContractError('WORKDIR_NOT_ABSOLUTE', `工作目录 ${workdir} 不是绝对路径;相对路径由客户端按自己的当前目录解析后再发`)
+  const isDirectory = await fs.stat(workdir).then((stat) => stat.isDirectory(), () => false)
+  if (!isDirectory) throw new ContractError('WORKDIR_NOT_FOUND', `工作目录 ${workdir} 不存在或不是目录`)
 }

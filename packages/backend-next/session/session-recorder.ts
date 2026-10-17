@@ -7,6 +7,7 @@ import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
 import type { ToolCallInput, ToolkitRecorder } from '@onething/backend-next/toolkit'
 import { createHash } from 'node:crypto'
 import type { SessionLedger } from './session-ledger.js'
+import type { RunAbortedBy } from './session-run.js'
 
 export class SessionRecorder {
   constructor(private readonly ledger: SessionLedger, private readonly runId: string) {}
@@ -23,7 +24,7 @@ export class SessionRecorder {
     return this.append({ type: 'run/rejected', data: { runId: this.runId, by, reason } })
   }
 
-  runEnd(outcome: RunOutcome, extra: { error?: { name: string; message: string }; by?: 'user' | `ext:${string}` } = {}): Promise<number> {
+  runEnd(outcome: RunOutcome, extra: { error?: { name: string; message: string }; by?: RunAbortedBy } = {}): Promise<number> {
     return this.append({ type: 'run/end', data: { runId: this.runId, outcome, ...extra } }, { durable: true })
   }
 

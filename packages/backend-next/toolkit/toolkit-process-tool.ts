@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { Tool, type ToolContext } from './toolkit-tool.js'
+import { NO_WORKDIR_REFUSAL, Tool, type ToolContext } from './toolkit-tool.js'
 
 export const PROCESS_TOOL_OUTPUT_LIMIT_BYTES = 200 * 1024
 
@@ -9,15 +9,23 @@ export interface ProcessOutcome {
   readonly signal: NodeJS.Signals | null
   readonly truncated: boolean
   readonly timedOut: boolean
+  readonly spawnError: string | null
 }
 
 export abstract class ProcessTool<Args> extends Tool<Args> {
+  override refusal(workdir: string | null): string | null {
+    return workdir === null ? NO_WORKDIR_REFUSAL : null
+  }
+
   protected spawnShell(ctx: ToolContext, command: string, timeoutMs: number): Promise<ProcessOutcome> {
+    const cwd = ctx.workdir
+    if (cwd === null) return Promise.reject(new Error(NO_WORKDIR_REFUSAL))
     return new Promise((resolve) => {
-      const child = spawn('bash', ['-c', command], { cwd: ctx.workdir, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+      const child = spawn('bash', ['-c', command], { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
       let output = ''
       let truncated = false
       let timedOut = false
+      let settled = false
       const collect = (chunk: Buffer): void => {
         if (output.length >= PROCESS_TOOL_OUTPUT_LIMIT_BYTES) { truncated = true; return }
         output += chunk.toString('utf8')
@@ -26,12 +34,20 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
       child.stderr.on('data', collect)
       const cancelTimer = ctx.clock.setTimeout(() => { timedOut = true; killProcessGroup(child.pid) }, timeoutMs)
       const onAbort = (): void => { killProcessGroup(child.pid) }
-      ctx.signal.addEventListener('abort', onAbort, { once: true })
-      if (ctx.signal.aborted) onAbort()
-      child.on('close', (code, signal) => {
+      const finish = (outcome: ProcessOutcome): void => {
+        if (settled) return
+        settled = true
         cancelTimer()
         ctx.signal.removeEventListener('abort', onAbort)
-        resolve({ output, code, signal, truncated, timedOut })
+        resolve(outcome)
+      }
+      ctx.signal.addEventListener('abort', onAbort, { once: true })
+      if (ctx.signal.aborted) onAbort()
+      child.on('error', (err: NodeJS.ErrnoException) => {
+        finish({ output, code: null, signal: null, truncated, timedOut, spawnError: err.code ?? err.message })
+      })
+      child.on('close', (code, signal) => {
+        finish({ output, code, signal, truncated, timedOut, spawnError: null })
       })
     })
   }
@@ -40,7 +56,7 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
     const notes: string[] = []
     if (outcome.timedOut) notes.push(`[超时 ${timeoutMs}ms,已杀掉]`)
     if (outcome.truncated) notes.push(`[输出截断于 ${PROCESS_TOOL_OUTPUT_LIMIT_BYTES} 字节]`)
-    notes.push(`[exit ${outcome.code ?? `signal ${outcome.signal}`}]`)
+    notes.push(outcome.spawnError !== null ? `[exit error ${outcome.spawnError}]` : `[exit ${outcome.code ?? `signal ${outcome.signal}`}]`)
     return `${outcome.output}${outcome.output.endsWith('\n') || outcome.output === '' ? '' : '\n'}${notes.join('\n')}`
   }
 }

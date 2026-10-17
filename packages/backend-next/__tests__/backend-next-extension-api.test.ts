@@ -128,13 +128,41 @@ describe('扩展经 api 用到的通用件', () => {
   it('api.tools.registerSet 登记的集合经 api.tools.resolve 展开(可以含核心的 local);扩展停用后集合跟着注销,再挑它进 unknown', async () => {
     let hooks: { resolve(selection: readonly string[]): ToolSelection } | null = null
     const b = await assemble([
-      ext('kit', (api) => { api.tools.registerSet({ id: 'kit-files', tools: ['write', 'read'], sets: ['local'] }) }),
+      ext('kit', (api) => { api.tools.registerSet({ id: 'kit-files', members: ['write', 'read', 'local'] }) }),
       ext('picker', (api) => { hooks = { resolve: (selection) => api.tools.resolve(selection) } }),
     ])
     expect(hooks!.resolve(['kit-files'])).toEqual({ tools: ['bash', 'read', 'write'], unknown: [] })
-    expect(() => b.toolkit.registerSet({ id: 'kit-files', tools: [] }, 'ext:other')).toThrow(/kit-files/)
+    expect(() => b.toolkit.registerSet({ id: 'kit-files', members: [] }, 'ext:other')).toThrow(/kit-files/)
     await b.host.deactivate('kit')
     expect(hooks!.resolve(['kit-files', 'read'])).toEqual({ tools: ['read'], unknown: ['kit-files'] })
+  })
+
+  it('api.environment.invalidate(sessionId) 只重算那个会话:它的 inputsHash 变、发 session.environment-changed;另一个会话的 inputsHash 不变、不发信号;不给 id 照旧全部重算', async () => {
+    const notes = new Map<string, string>()
+    let invalidate: ((sessionId?: string) => void) | null = null
+    const b = await assemble([fakeProviderExtension, ext('notes', (api) => {
+      invalidate = (sessionId) => { api.environment.invalidate(sessionId) }
+      api.stages.transform('environment', (env) => ({ promptTurn: [{ key: 'note', text: notes.get(env.sessionId) ?? '无' }] }))
+    })])
+    const a = await b.sessions.create()
+    const c = await b.sessions.create()
+    const noteOf = (session: typeof a): unknown => session.environment().promptTurn.find((block) => block.key === 'note')?.text
+    const hashA = a.environment().inputsHash
+    const hashC = c.environment().inputsHash
+    const changed: string[] = []
+    b.signals.on('session.environment-changed', (payload) => { changed.push((payload as { sessionId: string }).sessionId) })
+    notes.set(a.id, 'A 改了')
+    notes.set(c.id, 'C 也改了')
+    invalidate!(a.id)
+    await waitFor(async () => changed.length > 0)
+    expect(changed).toEqual([a.id])
+    expect(a.environment().inputsHash).not.toBe(hashA)
+    expect(noteOf(a)).toBe('A 改了')
+    expect(c.environment().inputsHash).toBe(hashC)
+    expect(noteOf(c)).toBe('无')
+    invalidate!()
+    await waitFor(async () => changed.includes(c.id))
+    expect(noteOf(c)).toBe('C 也改了')
   })
 
   it('profile 决定 requires:缺能力的扩展 unmet 带原因,status 查询的扩展表里看得到', async () => {

@@ -9,6 +9,7 @@ export interface EnvironmentInputs {
   readonly ext: Readonly<Record<string, unknown>>
   readonly defaults: { readonly providerId: string; readonly modelId: string }
   readonly extensionsRevision: string
+  readonly sessionRevision: number
   readonly tools: readonly string[]
 }
 
