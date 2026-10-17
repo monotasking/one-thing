@@ -11,6 +11,10 @@
 7. **`gates.md`**:七道门、演练、冒烟各判什么、为什么(代码里零注释,说明都在这里)。
 8b. **`environment.md`**:环境、提示词与外来能力(skills / MCP)—— system 不变、环境块只随输入变、工具定义原样;两只扩展各拥有一类能力;核心只补四个小原语。
 8. **`toolkit.md`**:工具调用的架构 —— 职责拆分(工具 / Toolkit / 调度 / 权限桌 / 记账员 / 执行体)、准备 → 调度 → 执行三段流水线、失败语义与效率账。
+8c. **`request-composition.md`**:一次模型请求怎么拼 —— 系统提示、环境块、历史、压缩、编码(10-17,已落地五笔,取代 environment.md §2)。
+8d. **`tool-surface.md`**:工具怎么给模型 —— chat / coding 两种会话、工具集合(谁登记工具谁登记集合,agent 挑)、三档工具面、用法段、缺省 agent 按 kind(10-17 草案,已排 S1.5-a;落地后取代 environment.md §5)。
+8e. **`attachments.md`**:附件 —— 引用不拷贝、引用路与内联路、解析步与模型输入能力位(10-17 草案,已排 S1.5-b)。
+8f. **`project.md`**:项目模式 —— 项目 = `project` 会话、线程 = 带父的 `coding` 会话、看板进环境块、主聊天按 token 整段滚留目录、loop 不改、Job 不为它而建(10-17 草案,已排 S1.5-c)。
 8. **`data-flow.md`**:摸底证据(附录 A–H);方案部分已被否,只有证据有效。
 
 开发流程的 skill 在仓库根 `skills/`(`feature` / `bugfix` / `review`);代码在 `packages/backend-next`、`packages/contract`,门是 `bun run next:gate`。

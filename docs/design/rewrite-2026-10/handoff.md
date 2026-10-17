@@ -118,6 +118,7 @@ v3 是在「原地迁移」前提下写的,设计部分照用、迁移部分作�
 | --- | --- | --- |
 | S0 骨架 v0 | §5 的全部 | 排期 §1 末尾那六条命令形式的完成标志(假服务商的门全绿 + 带钥匙的 DeepSeek 冒烟手跑) |
 | S1 扩展性试车 | 在骨架上把 §8 的试车表里不需要 Job 的题**真的写出来**,每个功能一个扩展 | 成绩表由 `next:scorecard` 按提交标签从 diff 生成:每题「功能目录外动了哪些文件、核心改了几行、加了什么原语」 |
+| S1.5 请求面 | 10-17 用户审 S1 时追问出来的三份正本 `tool-surface.md` / `attachments.md` / `project.md` 的十三笔(会话种类与工具集合、附件引用、项目与线程);排期 §2b | 三份正本的不变量全部成测试;`next:smoke` 多四段;`next:gate` 全绿 |
 | S2 补原语 | Job + 收件账本 + 事件源(§12),以及试车里暴露的核心缺口,每个补成一个通用原语,单独一笔、单独审;T6 / T8 / T9 / T11 在这里用 Job 写 | 试车表全部「核心零功能名」;`run` 节点中途 `kill -9` 重启后 Job 显示中断、工具没再跑 |
 | S3 长功能 | 按用户的优先级把真实功能做成扩展(服务商逐家、MCP、ACP、goal、压缩、协作……) | 每个功能都是「自己的目录 + 名册一行」 |
 | S4 接界面 | 桌面壳改连新契约(壳的组件尽量不动,只换数据层) | 用户切到新后端日常使用 |
@@ -281,6 +282,7 @@ Session、Run、执行体封顶(改 2 只)不动。
 ## 14. 相关文件
 
 - 排期:`docs/design/rewrite-2026-10/schedule.md`
+- 请求面正本(10-17):`request-composition.md`(一次请求怎么拼,已落地)、`tool-surface.md`(工具怎么给模型)、`attachments.md`(附件)、`project.md`(项目模式),排期 §2b
 - 开发流程 skill:`skills/feature`、`skills/bugfix`、`skills/review`
 - 设计:`docs/design/rewrite-2026-10/architecture-v3.md`(正本)、`docs/design/rewrite-2026-10/architecture-v2.md`(§A 服务商类结构)
 - 摸底证据:`docs/design/rewrite-2026-10/data-flow.md` 附录 A–H(方案部分被否,证据有效)

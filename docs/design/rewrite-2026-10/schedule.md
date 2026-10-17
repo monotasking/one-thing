@@ -21,6 +21,9 @@
 | | S1-c | 服务商题:T12 Anthropic 协议类 + 一家(**已做,10-17**) | 2 | |
 | | S1-d | 生命周期三题:T13 子进程、T14 Worker + 派生存储、T15 宿主能力(**已做,10-17**) | 2 | |
 | | S1-e | 成绩表脚本 `next:scorecard`(**脚本已做,10-17**) | 0.5 | ★ 用户审第一次(待) |
+| S1.5 请求面 | S1.5-a | 工具面:会话种类 `chat` / `coding`、工具集合、用法段、缺省 agent 按种类(`tool-surface.md` §8,四笔) | 2.5 | |
+| | S1.5-b | 附件:引用形与 `send`、解析步与模型输入能力位、两只协议类编码、引用路(`attachments.md` §6,四笔) | 3 | |
+| | S1.5-c | 项目模式:`project` 种类与父子 + `api.sessions.*`、project 扩展、目录压缩、历史工具、两只缺省 agent(`project.md` §10,五笔) | 4 | ★ 三份正本的拍点按写的倾向执行,开工前有异议改正本 |
 | S2 过程层 | S2-a | `Job` + 收件账本 + 事件源集合 + 定时器事件源 + 崩溃恢复四条 | 5 | |
 | | S2-b | T6 goal、T11 定时、T9 固定流程(带人工确认)、T8 委派,全部用 Job 写 | 3 | |
 | | S2-c | `branch` 原语 + T10 分叉对比 | 2 | |
@@ -35,7 +38,7 @@
 | | S4-d | 权限卡、终端、内置浏览器、Job 卡片与详情 | 3 | |
 | | S4-e | 删旧包,`git mv` 改回 `backend` / `backend-client` / `shared`,合并 CLI,重写 CLAUDE.md | 2 | ★ 切换 |
 
-合计约 70 个有效天。S0 → S1 → S2 一条线,S3 的四批可按清单重排也可并行,S4 在 S3-1 之后就能开始。
+合计约 80 个有效天(10-17 插入 S1.5 后)。S0 → S1 → S2 一条线,S3 的四批可按清单重排也可并行,S4 在 S3-1 之后就能开始。
 
 ## 1. S0 骨架 v0(约 17 天)
 
@@ -156,6 +159,19 @@
 > **10-17 用户审时插入一批「请求拼装」**(正本 `request-composition.md`,交接 U27,五笔全部入库:0fb3a1870 核心规矩 / 74afe4cc0 环境 / 5120d0774 拆中间层 / 20a038b7f 压缩重写 / 仪表),T5 成绩表那一行随之重写。
 >
 > **状态:S1-e 脚本已做(10-17),★ 用户审待做。** `next:scorecard` 从提交历史生成成绩表(`[Tn]` 提交一行一题;以「(S1-x 原语)」收尾的提交单独一表),`--check` 进 `next:gate`。成绩:11 笔题目提交里核心改动只有两处 —— T5 的压缩落点校验(+31/−5,是把 v3 §3.3 写明的规矩补进核心,不是为题目开口)与 T12 的协议类(+166,协议类本来就定义在核心);其余九笔核心 0 行。两笔原语(S1-a 入门层六件、S1-d 子进程与 Worker)单独一表。请审:成绩表 `docs/audit/extension-scorecard-2026-10.md`,以及 `extensions/translate/`(入门层最小样)、`extensions/history-compact/`(唯一碰了核心的题)、`extensions/agent/`(environment 变换)三只的 `activate`。
+
+## 2b. S1.5 请求面:工具面、附件、项目模式(约 9.5 天,10-17 插入)
+
+> **来历**:10-17 用户审 S1 时连续追问「工具怎么给模型」「两种模式」「messages 里除了文本还有什么」「附件是拷贝还是引用」「loop 是谁的、有没有子状态」,聊透后写成三份正本:`tool-surface.md`、`attachments.md`、`project.md`(都在本目录,`README.md` 8d–8f)。用户看完说「开始做」并要求先进排期。三份正本各自「待拍的点」里写了我的倾向,**按倾向执行**,开工前用户有异议就改正本再开;已明确拍定的只有「工具面按集合配置」(tool-surface §9 第 3 条)。
+>
+> **顺序与依赖**:S1.5-a → S1.5-b → S1.5-c。附件笔 4(引用路)依赖工具面笔 1(种类)与笔 4(缺省 agent);项目笔 1 依赖工具面笔 1,项目笔 5 依赖工具面笔 4。每笔单独提交、单独审,标题不带 `[Tn]`(不是试车题,不进成绩表)。
+
+- **S1.5-a 工具面**(2.5 天,`tool-surface.md` §8):① `SessionKind` 两值、`session.create` 校验、CLI `chat --coding`、冒烟改 coding;② `ToolSet` 与 `registerSet` / `resolve`、核心 `local` 集合、`api.tools.registerSet / resolve`、`Tool.tier`、空面不发 `tools`;③ `Tool.usage` 与系统提示 `tools` 段、三只内置各一段、on-demand 带 usage 登记即拒;④ agent 扩展两只内置缺省定义、frontmatter `kind`、`tools:` 行经 `resolve` 展开、设置 `active` 两格 + 迁移、`activate` 校验。
+  **完成标志**:`bun run test:next` 含 tool-surface §7 的九条不变量各一测试;`bun run next:view-goldens --check` 的 `encode-v1` 含一例 coding 请求(`tools` 字段 + 用法段,两家各一份);`bun run next:smoke` 多两段 —— chat 会话的请求假服务商记录里没有 `tools` 字段、coding 会话 `!tool read` 照旧跑通;`bun run next:gate` 全绿。
+- **S1.5-b 附件**(3 天,`attachments.md` §6):① `Attachment` 形、`session.send` 收 `attachments`、嗅探 mime 与 sha256、§1 全部拒绝、没路径的写 `sessions/<id>/files/`、CLI `chat --attach`、夹具加一条带附件的用户消息;② `ModelContentPart` 的引用段与三种字节段、resolve 一步(含 blob 回读,修「>64KB 用户消息到模型是 `[blob]`」的洞)、sha256 比对与三种占位、`ModelInfo.inputs` 四家声明、`send` 时查能力、预算段;③ 两只协议类编三种字节段、`encode-v1` 金样;④ 引用路(面上有 `read` 的会话、工作目录内文本 → 一行)、coding 缺省 agent 规矩多一句。
+  **完成标志**:`bun run test:next` 含 attachments §5 的八条各一测试;`next:view-goldens --check` 的 `view-v1` / `encode-v1` 含图片、PDF、文本三种附件各一例;`bun run next:smoke` 多一段 —— `chat --coding --attach <临时 png> --attach <临时 txt>`,假服务商收到 image 字节段与 `<attachment>` 文本段,第二轮同附件字节逐字节相同,改文件后第三轮带「已改过」行且轮不失败;`next:gate` 全绿。
+- **S1.5-c 项目模式**(4 天,`project.md` §10):① 核心:`project` 种类、`parentSessionId` / `ordinal`、建与删的校验、折账 / 卡片 / 环境多两格、`session.list` 按父过滤、`api.sessions.create / send / status / children`、夹具加一个带父的会话;② `extensions/project/`:`project` / `thread` 两个集合的工具、状态推导、看板环境块、契约 `project.board` 与用户标完成、信号、叫醒设置;③ `history-compact` 多 `strategy` / `target` 两格、目录生成、按种类选策略;④ `history_search` / `history_read`(扫账本);⑤ agent 扩展内置 `project` 与 `thread` 两只、选择规则 = 种类 + 有没有父。
+  **完成标志**:`bun run test:next` 含 project §9 的九条各一测试;`bun run next:smoke` 多一段 —— 建 `project` 会话,主 agent `!tool thread_open {…}` 后 `project.board --json` 里线程先 `running` 后 `idle`,线程里 `!tool thread_blocked {…}` 后看板为 `blocked` 且 SSE 上有 `project.thread-status` 信号,删项目被拒并列出线程;目录压缩在小窗口的假模型上触发、`session/compacted` 一条、假服务商辅助请求计数为零;`next:gate` 全绿。
 
 ## 3. S2 过程层与补原语(约 10.5 天)
 
