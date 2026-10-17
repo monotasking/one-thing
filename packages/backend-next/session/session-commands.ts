@@ -116,12 +116,12 @@ export class Session {
       await recorder.runRejected(setup.reject.by.startsWith('ext:') ? (setup.reject.by as `ext:${string}`) : `ext:${setup.reject.by}`, setup.reject.reason)
       throw new RunRejectedError(runId, setup.reject.by, setup.reject.reason)
     }
+    this.steering = new Steering()
     const run = new Run({
       setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, steering: this.steering, fold: () => this.state, log: this.deps.log.child('run'), clock: this.deps.clock,
     })
     this.activeRun = run
-    this.steering = new Steering()
     run.start().finally(() => { if (this.activeRun === run) this.activeRun = null })
     return { messageId, runId, steered: false }
   }

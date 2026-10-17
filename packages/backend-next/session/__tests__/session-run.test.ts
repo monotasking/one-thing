@@ -470,6 +470,23 @@ describe('一轮对话', () => {
     expect(session.fold().messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
   })
 
+  it('发送时会话正忙且模型这一圈不调工具:插话照样让模型再答一次,也不漏进下一轮', async () => {
+    world.fake.script([
+      { parts: [{ kind: 'text', text: '第一句回复' }] },
+      { parts: [{ kind: 'text', text: '收到补充' }] },
+      { parts: [{ kind: 'text', text: '第二轮' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '开始' })
+    const second = await session.send({ text: '补充一句' })
+    expect(second.steered).toBe(true)
+    await session.idle()
+    expect(world.fake.requests).toHaveLength(2)
+    await session.send({ text: '下一轮' })
+    await session.idle()
+    expect(world.fake.requests).toHaveLength(3)
+  })
+
   it('重启:同一个会话接着聊,回显带上历史', async () => {
     const session = await world.sessions.create({ id: 'keep', workdir: world.workdir })
     await session.send({ text: '第一句' })
