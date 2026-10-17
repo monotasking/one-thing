@@ -14,7 +14,7 @@ const reminder = (requestIndex: number): string | null => {
 }
 
 describe('project-instructions 扩展', () => {
-  it('根目录 AGENTS.md 全文进第一轮;改了文件下一轮只多 project 一行;删了就标 removed', async () => {
+  it('根目录 AGENTS.md 全文进每次请求的环境块;改了文件下一轮是新内容;删了块就没了', async () => {
     await fs.writeFile(path.join(world.workdir, 'AGENTS.md'), '# 规矩\n不许加注释')
     const session = await world.sessions.create({ workdir: world.workdir })
     await waitFor(() => session.environment().promptTurn.some((b) => b.key === 'project'))
@@ -30,7 +30,7 @@ describe('project-instructions 扩展', () => {
     await waitFor(() => !session.environment().promptTurn.some((b) => b.key === 'project'))
     await session.send({ text: '三' })
     await session.idle()
-    expect(reminder(2)).toBe('<system-reminder>\nproject: (removed)\n</system-reminder>')
+    expect(reminder(2)).toBeNull()
   })
 
   it('没有 AGENTS.md 就读 CLAUDE.md;超过 16KB 截断并说明;两个都没有就没有 project 块', async () => {

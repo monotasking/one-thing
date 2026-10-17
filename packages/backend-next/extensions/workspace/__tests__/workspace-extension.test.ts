@@ -9,7 +9,7 @@ afterEach(async () => { await world.dispose() })
 const reminder = (requestIndex: number): string => (world.fake.requests[requestIndex].messages.filter((m) => m.role === 'system').at(-1)!.content[0] as { text: string }).text
 
 describe('workspace 扩展', () => {
-  it('workdir 与 date 两块进第一轮的 system 消息;过了本地午夜环境重算,下一轮只多 date 一行', async () => {
+  it('workdir 与 date 两块进每次请求的 system 消息;过了本地午夜环境重算,下一轮整块里 date 是新的一天', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '一' })
     await session.idle()
@@ -25,6 +25,9 @@ describe('workspace 扩展', () => {
     expect(after).not.toBe(before)
     await session.send({ text: '二' })
     await session.idle()
-    expect(reminder(1)).toBe(`<system-reminder>\ndate: ${after}\n</system-reminder>`)
+    const next = reminder(1).split('\n')
+    expect(next).toHaveLength(4)
+    expect(next[1]).toBe(lines[1])
+    expect(next[2]).toBe(`date: ${after}`)
   })
 })

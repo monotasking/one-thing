@@ -110,11 +110,6 @@ export class SessionLedger {
         return 'text' in record.data.result
           ? { ...record, data: { ...record.data, result: { ...record.data.result, text: await this.inline(record.data.result.text) } } }
           : record
-      case 'context/update': {
-        const set: Record<string, Inline> = {}
-        for (const [key, value] of Object.entries(record.data.set)) set[key] = await this.inline(value)
-        return { ...record, data: { ...record.data, set } }
-      }
       default:
         return record
     }

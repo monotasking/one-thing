@@ -41,12 +41,6 @@ export interface FoldedUserMessage {
   readonly deleted: boolean
 }
 
-export interface ContextUpdateEntry {
-  readonly requestIndex: number
-  readonly set: Readonly<Record<string, Inline>>
-  readonly removed: readonly string[]
-}
-
 export type AssistantStatus = 'streaming' | 'completed' | 'failed' | 'aborted' | 'rejected'
 
 export interface FoldedAssistantMessage {
@@ -66,7 +60,6 @@ export interface FoldedAssistantMessage {
   readonly error: { readonly name: string; readonly message: string } | null
   readonly rejectedReason: string | null
   readonly deleted: boolean
-  readonly contextUpdates: readonly ContextUpdateEntry[]
 }
 
 export type FoldedMessage = FoldedUserMessage | FoldedAssistantMessage
@@ -154,7 +147,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
         userMessageId: record.data.userMessageId, providerId: record.data.providerId, modelId: record.data.modelId,
-        status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false, contextUpdates: [],
+        status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false,
       }] }
     case 'run/rejected':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: 'rejected', rejectedReason: record.data.reason }))
@@ -180,8 +173,6 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
       return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by } : p) }
-    case 'context/update':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, contextUpdates: [...m.contextUpdates, { requestIndex: record.data.requestIndex, set: record.data.set, removed: record.data.removed }] }))
     default: {
       const extId = extIdOf(record.type)
       if (extId === null) return state

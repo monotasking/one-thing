@@ -9,7 +9,7 @@ export const localExecutor: RunExecutor = {
     for (let index = 0; index < LOCAL_LOOP_REQUEST_LIMIT; index++) {
       if (handle.signal.aborted) return
       const history = await handle.view.history()
-      const composed = await handle.view.compose(history, index)
+      const composed = handle.view.compose(history)
       const response = await handle.models.stream({ index, system: composed.system, messages: composed.messages, tools: handle.toolkit.surface(), attribution: composed.attribution })
       await handle.toolkit.runBatch(response.toolCalls, index)
       const steered = handle.steering.drain() > 0

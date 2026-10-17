@@ -46,8 +46,7 @@
       "requests": 0,
       "error": null,
       "rejectedReason": "预算用尽",
-      "deleted": false,
-      "contextUpdates": []
+      "deleted": false
     },
     {
       "role": "user",
@@ -82,23 +81,12 @@
       "requests": 1,
       "error": null,
       "rejectedReason": null,
-      "deleted": false,
-      "contextUpdates": [
-        {
-          "requestIndex": 0,
-          "set": {
-            "cwd": "/b"
-          },
-          "removed": [
-            "pet"
-          ]
-        }
-      ]
+      "deleted": false
     },
     {
       "role": "user",
       "id": "m3",
-      "seq": 12,
+      "seq": 11,
       "time": 4011,
       "branchId": "main",
       "content": "第三",
@@ -109,7 +97,7 @@
     {
       "role": "assistant",
       "id": "r3",
-      "seq": 13,
+      "seq": 12,
       "time": 4012,
       "branchId": "main",
       "userMessageId": "m3",
@@ -124,12 +112,11 @@
         "message": "boom"
       },
       "rejectedReason": null,
-      "deleted": false,
-      "contextUpdates": []
+      "deleted": false
     }
   ],
   "permissions": [],
   "compacted": null,
   "ext": {},
-  "lastSeq": 14
+  "lastSeq": 13
 }

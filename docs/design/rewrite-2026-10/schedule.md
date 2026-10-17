@@ -91,7 +91,7 @@
 
 > 10-16 并入环境与提示词的底座(讨论见 `environment.md`,它是设计正本,这里只记执行顺序与状态)。顺序:① → ② → ③ → ④,每步一笔或几笔。
 >
-> **状态:① 已做(10-16)。** 出入:记录按请求计但差分与记录只在轮开头(第 0 次请求)产生,`requestIndex` 恒 0,形状留给将来的轮中更新;更新在折账里挂在那轮的助手消息(`contextUpdates`)上而不是用户消息,因为记录带的是 `runId`;五份金样重生成(助手消息多了 `contextUpdates: []`,用户消息没了 `turnContext`)。
+> **状态:① 已做(10-16),10-17 按 U26 改法重做。** 10-16 的做法是差分 + 原位置回放 + `context/update` 记录;10-17 用户审时拍定「最新的直接带上」:每次请求在本轮用户消息**之前**现挂一条当前全量的环境块(含本轮一次性块),历史里不留旧的,不记录、不差分、不回放。`context/update` 记录类型、折账里的 `contextUpdates`、差分与「已看过」的计算全部删除,五份金样重生成(`rejected-aborted-error` 少一条记录,seq 重排)。
 >
 > **状态:②a 已做(10-16)。** 出入:三个块都由内置扩展出(`workspace` 出 `workdir` 与 `date`,`project-instructions` 出 `project`),会话功能不出任何块,这样「核心零提示词文本」能当门守;为此扩展 api 多了 `files.readText / watch` 与 `clock`(扩展仍不许碰 `node:fs`),`environment.invalidate()` 提前从 ③ 挪到这里做了;`date` 过了本地午夜由扩展自己 `invalidate`;`project` 用目录监听,文件改了下一轮就变。②b 预算表接着做。
 

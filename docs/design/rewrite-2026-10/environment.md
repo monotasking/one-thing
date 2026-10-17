@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息 + 回放、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools.load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息(10-17 U26 改成每次请求现挂当前全量、放在用户消息之前、不差分不回放)、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools.load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -31,66 +31,49 @@
 
 大的内容按需取:skill 正文经 `skill` 工具,MCP 资源经界面附件。
 
-## 2. 上下文更新:是什么、长什么样、怎么更新
+## 2. 环境块:是什么、长什么样、怎么更新
 
 ### 2.1 定义
 
-一条上下文更新 = **自模型上次看过以来,环境块里变了的那几行**。它是一条**独立的 `system` 消息**,不混进用户的话,也不叫 environment —— 上线的词只有 system;`SessionEnvironment` 是后端内部那个算出来的对象的名字,不出现在请求里。它紧跟在这一轮的用户消息之后。记录按请求计(`requestIndex`),但今天只在每轮第 0 次请求前产生;轮中间的更新等有真实的生产者(§3b)再开。没有变化就没有这条消息。
+环境块 = 这次请求时环境里应有的**全部**轮级块(`promptTurn`)加本轮的一次性块(`promptEphemeral`),渲染成**一条独立的 `system` 消息**,放在**本轮用户消息之前**,每次请求都现挂、都是当前全量。历史里不留旧的环境块;「模型看过什么」不记、不算、不回放。上线的词只有 system;`SessionEnvironment` 是后端内部那个算出来的对象的名字,不出现在请求里。
 
-**线上角色由服务商协议类决定**:OpenAI 这一族接受历史里的 `system` 角色消息,就原样发 `system`(DeepSeek 跑真请求验证一次);Anthropic 只有一个顶层 system、消息必须 user / assistant 交替,就发成 `user` 角色、紧挨着前一条,它的 API 会把相邻同角色合成一个 turn。不管哪种角色,**正文字节完全一样**。
+**10-17 用户拍定(U26)改掉 10-16 的差分方案**:差分要记「模型已看过的块」、只发变了的 key、在历史里原位置回放旧块。那套机器已经出过一次「第二轮起模型全盲」的 bug(旧块没回放、差分又说看过了),复杂度全花在省几千 token 上。现挂全量的代价是每轮多发一次环境块(项目说明封顶 16KB,约四千 token),它在请求尾部,服务商的前缀缓存只丢最后一轮那段;一轮里多次请求块的位置与字节不变,缓存命中。
 
-为什么不放顶层 system 参数:每次变化让整个前缀缓存失效,模型只看到新状态、看不到「变了」,而且 system 跨会话就不再相同。
+**线上角色由服务商协议类决定**:OpenAI 这一族接受历史里的 `system` 角色消息,就原样发 `system`;Anthropic 对话里只有 user / assistant,就并进紧挨的那条 user 消息成为它的第一个文本块,它的 API 会把相邻同角色合成一个 turn。不管哪种角色,**正文字节完全一样**。
+
+为什么不放顶层 system 参数:每次变化让整个前缀缓存失效,而且 system 跨会话就不再相同。
 
 ### 2.2 字节长什么样
 
-第一轮,两条消息:
+每一轮的开头都是这两条,第二条才是用户的话:
 
 ```
-[user]
-帮我看看 issue 12 为什么还没修
-
 [system]
 <system-reminder>
 workdir: /Users/you/code/start-electron(macOS,zsh)
-date: 2026-10-16
+date: 2026-10-17
 project: <AGENTS.md 全文,封顶 16KB>
-skills: feature — 在新后端加一个功能时用…;review — 审一笔改动时用…
-mcp: github — 已连接,14 个工具:get_issue, list_issues, …(未加载,要用先 tools.load)
 </system-reminder>
-```
 
-第二轮(什么都没变):只有用户消息。
-
-第三轮(换了目录,github 掉线):
-
-```
 [user]
-那这个目录呢
-
-[system]
-<system-reminder>
-workdir: /Users/you/code/other(macOS,zsh)
-project: <other/AGENTS.md 全文>
-skills: (removed)
-mcp: github — 断开(连接被拒),工具已下线
-</system-reminder>
+帮我看看 issue 12 为什么还没修
 ```
+
+第二轮(什么都没变):历史里是第一轮的 user 与 assistant(**没有**第一轮那条 system),然后又是一条内容相同的 system 加这一轮的 user。第三轮换了目录、项目文件没了:system 里 `workdir` 是新路径,`project` 这一行不在,没有「removed」字样。一轮里助手调了工具再问模型:列表末尾追加助手的工具调用与工具结果,那条 system 位置不动、字节不变。
 
 ### 2.3 数据模型
 
-- 块:`TurnBlock { key, text }`,环境对象的 `promptTurn` 是当前应有的全部块。
-- 「模型已看过的」= 把这条分支上此前所有 `context/update` 记录按序折一遍得到的表。
-- 差分 = 当前块对照已看过的表:文本不同的进 `set`,表里有而当前没有的进 `removed`。
-- 记录:`context/update { runId, requestIndex, set, removed }`,有变化才记;今天 `requestIndex` 恒为 0(轮开头),形状留给将来的轮中更新,S2 封板后记录只加不改所以现在就用通用形状(S0 未封板,把今天的 `context/turn-update { messageId }` 改成它,金样跟着改)。折账给界面一个独立的「系统提示」行,挂在那轮用户消息下面。
-- 轮级块 `promptEphemeral`:进本轮第一次请求的那条 system 消息,**不记账、不回放**,定义就是「不进历史」。
+- 块:`TurnBlock { key, text }`,环境对象的 `promptTurn` 是当前应有的全部块;`TurnSetup.promptEphemeral` 是本轮才有的块,进本轮每一次请求的那条 system 消息,下一轮就没了。
+- 渲染:`<system-reminder>` 包着一行一个 `key: 文本`;大文本是 blob 引用时写 `[blob <hash>]`。
+- **没有记录**。环境块里有什么,从 `request/recipe.environmentHash`(环境输入指纹)与 `request/recipe.budget` 的 `environment` 段(字符数与估算 token)能看出大小与是否变过;正文从环境查询现算。
 
-### 2.4 回放:历史里原位置重现
+### 2.4 压缩与环境块
 
-重建历史时,每条 `context/update` 都在它当时的位置(那轮用户消息之后)用**同一个渲染函数**生成那条 system 消息,字节与当时发出的完全一致。这样模型在第 N 轮的上下文里仍有第 1 轮的快照和中间每次变化;差分「已看过」才真的成立;历史字节稳定,前缀缓存命中。今天没做这一步,是第一笔要修的洞。
+压缩切掉的是历史里的用户与助手消息;环境块是每次请求现挂的,不在历史里,所以压缩落点切到哪儿都不影响它,摘要里也不需要带它。
 
 ### 2.5 怎么更新:什么触发,动哪些 key
 
-环境是纯函数 `环境 = f(输入)`,输入指纹变才重算;重算后只有变了的 key 进下一次请求。
+环境是纯函数 `环境 = f(输入)`,输入指纹变才重算;重算后下一次请求挂的就是新的全量块。
 
 | 触发 | 来源 | 会动的 key |
 | --- | --- | --- |
@@ -208,7 +191,7 @@ mcp: github — 断开(连接被拒),工具已下线
 
 | 笔 | 内容 | 排期 |
 | --- | --- | --- |
-| 1 | 上下文更新改成独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);记录改 `context/update { runId, requestIndex }`;修回放洞;保证 2、3、4 的测试 | 现在 |
+| 1 | 环境块是独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);10-17 起每次请求现挂当前全量、放在本轮用户消息之前,不差分、不回放、不记账(U26) | 已做(10-16 / 10-17) |
 | 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9;计数走 `Provider.tokenizer` | 已做(10-16) |
 | 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`;保证 5、6 | 已做(10-16 / 10-17);`tools.load` 与 `tools/loaded` 等 MCP(S3-1)有了成百的工具再做 |
 | 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录,§3b);保证 1 | S0-5 |

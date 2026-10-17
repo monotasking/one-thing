@@ -65,8 +65,7 @@
       "requests": 1,
       "error": null,
       "rejectedReason": null,
-      "deleted": false,
-      "contextUpdates": []
+      "deleted": false
     }
   ],
   "permissions": [],
