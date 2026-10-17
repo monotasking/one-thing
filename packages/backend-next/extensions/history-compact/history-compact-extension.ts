@@ -36,7 +36,7 @@ export function estimateMessages(messages: readonly ModelMessage[]): number {
 
 export function foldedIdOf(message: ModelMessage): string | null {
   if (message.role === 'user') return message.id.startsWith('compacted@') ? null : message.id
-  if (message.role === 'assistant') return message.id.split('#')[0] ?? null
+  if (message.role === 'assistant') return message.id
   return null
 }
 

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "被拒的"
+      }
+    ]
+  },
+  {
+    "id": "m2",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "再来"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "写到一半"
+      }
+    ]
+  },
+  {
+    "id": "m3",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "第三"
+      }
+    ]
+  }
+]

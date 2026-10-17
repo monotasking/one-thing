@@ -1,0 +1,53 @@
+{
+  "model": "m",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "被拒的"
+        },
+        {
+          "type": "text",
+          "text": "再来"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "写到一半"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "第三"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "system": "sys",
+  "tools": [
+    {
+      "name": "read",
+      "description": "读文件",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "compacted@10",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "[此前对话的摘要]\n前文摘要"
+      }
+    ]
+  }
+]

@@ -49,17 +49,35 @@ export abstract class OpenAIChatProvider extends Provider {
     return { reasoning_effort: level === 'off' ? 'none' : level }
   }
 
+  encode(request: ProviderStreamRequest): Record<string, unknown> {
+    return this.requestBody(request)
+  }
+
   protected encodeMessage(message: ModelMessage): unknown[] {
-    if (message.role === 'tool') {
-      return message.content.flatMap((part) => (part.kind === 'tool_result' ? [{ role: 'tool', tool_call_id: part.toolUseId, content: part.content }] : []))
+    const text = (parts: readonly ModelMessage['content'][number][]): string => parts.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join('')
+    if (message.role === 'system') return [{ role: 'system', content: text(message.content) }]
+    if (message.role === 'user') return [{ role: 'user', content: text(message.content) }]
+    const out: unknown[] = []
+    let pendingText = ''
+    let pendingCalls: unknown[] = []
+    const flush = (): void => {
+      if (pendingText.length === 0 && pendingCalls.length === 0) return
+      const assistant: Record<string, unknown> = { role: 'assistant', content: pendingText.length > 0 ? pendingText : null }
+      if (pendingCalls.length > 0) assistant.tool_calls = pendingCalls
+      out.push(assistant)
+      pendingText = ''
+      pendingCalls = []
     }
-    const text = message.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join('')
-    if (message.role === 'system') return [{ role: 'system', content: text }]
-    if (message.role === 'user') return [{ role: 'user', content: text }]
-    const toolCalls = message.content.flatMap((part) => (part.kind === 'tool_use' ? [{ id: part.id, type: 'function', function: { name: part.name, arguments: JSON.stringify(part.input ?? {}) } }] : []))
-    const assistant: Record<string, unknown> = { role: 'assistant', content: text.length > 0 ? text : null }
-    if (toolCalls.length > 0) assistant.tool_calls = toolCalls
-    return [assistant]
+    for (const part of message.content) {
+      if (part.kind === 'text') pendingText += part.text
+      else if (part.kind === 'tool_use') pendingCalls.push({ id: part.id, type: 'function', function: { name: part.name, arguments: JSON.stringify(part.input ?? {}) } })
+      else if (part.kind === 'tool_result') {
+        flush()
+        out.push({ role: 'tool', tool_call_id: part.toolUseId, content: part.content })
+      }
+    }
+    flush()
+    return out
   }
 
   protected parseUsage(raw: Record<string, unknown> | null | undefined): Usage {

@@ -85,6 +85,7 @@
 		"next:smoke": "node scripts/next-gate/chat-smoke.mjs",
 		"next:feature-map": "node scripts/next-gate/feature-map.mjs",
 		"next:scorecard": "node scripts/next-gate/scorecard.mjs",
+		"next:view-goldens": "bun scripts/next-gate/view-goldens.ts",
 		"next:backend": "bun packages/backend-next/backend-standalone-main.ts",
 		"next:cli": "bun apps/cli-next/bin/onething-next.mjs",
 		"test:next": "vitest run packages/backend-next packages/contract packages/client-next apps/cli-next",

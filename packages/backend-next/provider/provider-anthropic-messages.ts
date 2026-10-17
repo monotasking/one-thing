@@ -62,19 +62,33 @@ export abstract class AnthropicMessagesProvider extends Provider {
     return { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: level } }
   }
 
+  encode(request: ProviderStreamRequest): Record<string, unknown> {
+    return this.requestBody(request)
+  }
+
   protected encodeMessage(message: ModelMessage): EncodedMessage[] {
-    if (message.role === 'tool') {
-      const blocks = message.content.flatMap((part) => (part.kind === 'tool_result' ? [{ type: 'tool_result', tool_use_id: part.toolUseId, content: part.content, is_error: part.isError }] : []))
-      return blocks.length > 0 ? [{ role: 'user', content: blocks }] : []
+    if (message.role !== 'assistant') {
+      const blocks = message.content.flatMap((part): unknown[] => (part.kind === 'text' && part.text.length > 0 ? [{ type: 'text', text: part.text }] : []))
+      return blocks.length === 0 ? [] : [{ role: 'user', content: blocks }]
     }
-    const blocks = message.content.flatMap((part): unknown[] => {
-      if (part.kind === 'text') return part.text.length > 0 ? [{ type: 'text', text: part.text }] : []
-      if (part.kind === 'reasoning') return part.signature === undefined ? [] : [{ type: 'thinking', thinking: part.text, signature: part.signature }]
-      if (part.kind === 'tool_use') return [{ type: 'tool_use', id: part.id, name: part.name, input: part.input ?? {} }]
-      return []
-    })
-    if (blocks.length === 0) return []
-    return [{ role: message.role === 'assistant' ? 'assistant' : 'user', content: blocks }]
+    const out: EncodedMessage[] = []
+    let pending: unknown[] = []
+    const flush = (): void => {
+      if (pending.length === 0) return
+      out.push({ role: 'assistant', content: pending })
+      pending = []
+    }
+    for (const part of message.content) {
+      if (part.kind === 'text') { if (part.text.length > 0) pending.push({ type: 'text', text: part.text }) }
+      else if (part.kind === 'reasoning') { if (part.signature !== undefined) pending.push({ type: 'thinking', thinking: part.text, signature: part.signature }) }
+      else if (part.kind === 'tool_use') pending.push({ type: 'tool_use', id: part.id, name: part.name, input: part.input ?? {} })
+      else if (part.kind === 'tool_result') {
+        flush()
+        out.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: part.toolUseId, content: part.content, is_error: part.isError }] })
+      }
+    }
+    flush()
+    return out
   }
 
   protected parseUsage(raw: Record<string, unknown> | null | undefined, previous: Usage): Usage {

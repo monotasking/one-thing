@@ -89,7 +89,7 @@ export type ModelContentPart =
 
 export interface ModelMessage {
   readonly id: string
-  readonly role: 'system' | 'user' | 'assistant' | 'tool'
+  readonly role: 'system' | 'user' | 'assistant'
   readonly content: readonly ModelContentPart[]
 }
 

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "读一下 a.ts"
+      },
+      {
+        "kind": "image",
+        "ref": {
+          "hash": "abc",
+          "bytes": 12,
+          "mime": "text/plain"
+        }
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "tool_use",
+        "id": "t1",
+        "name": "read",
+        "input": {
+          "path": "a.ts"
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t1",
+        "content": "const a = 1",
+        "isError": false
+      },
+      {
+        "kind": "text",
+        "text": "a 等于 1"
+      }
+    ]
+  }
+]

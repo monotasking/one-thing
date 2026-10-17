@@ -45,9 +45,11 @@ describe('一轮对话', () => {
     expect((start?.data as { environmentHash: string }).environmentHash).toBe(session.environment().inputsHash)
     expect(world.fake.requests).toHaveLength(2)
     const second = world.fake.requests[1]
-    expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool'])
-    expect(second.messages[2].content[0]).toMatchObject({ kind: 'tool_result', toolUseId: 't1' })
-    expect(String((second.messages[2].content[0] as { content: string }).content)).toContain('const a = 1')
+    expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(second.messages[1].content.map((p) => p.kind)).toEqual(['text', 'tool_use', 'tool_result'])
+    const toolResult = second.messages[1].content[2]
+    expect(toolResult).toMatchObject({ kind: 'tool_result', toolUseId: 't1' })
+    expect(String((toolResult as { content: string }).content)).toContain('const a = 1')
     expect(world.permissions.pending()).toEqual([])
     const budgets = (await session.records()).filter((r) => r.type === 'request/recipe').map((r) => (r.data as { budget: RequestBudget }).budget)
     expect(budgets).toHaveLength(2)
@@ -59,7 +61,7 @@ describe('一轮对话', () => {
     expect(budgets[0].method).toBe('chars/4')
     expect(budgets[0].calibration).toBe(1)
     expect(budgets[1].calibration).not.toBe(1)
-    expect(budgets[1].segments.filter((s) => s.group === 'history').map((s) => s.name).sort()).toEqual(['assistant', 'tool', 'user'])
+    expect(budgets[1].segments.filter((s) => s.group === 'history').map((s) => s.name).sort()).toEqual(['assistant', 'user'])
     const latest = await session.budget()
     expect(latest).toMatchObject({ requestIndex: 1, budget: budgets[1] })
     expect(latest?.usage?.inputTokens).toBeGreaterThan(0)
@@ -114,11 +116,11 @@ describe('一轮对话', () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '一' })
     await session.idle()
-    plan.through = (messages) => messages.find((m) => m.role === 'assistant')?.id ?? ''
+    plan.through = () => 'nope'
     await session.send({ text: '二' })
     const bad = await session.idle()
     expect(bad?.outcome).toBe('failed')
-    expect((await session.records()).find((r) => r.type === 'run/end' && (r.data as { outcome: string }).outcome === 'failed')?.data).toMatchObject({ error: { message: expect.stringMatching(/squeezer.*落点不合法.*不带 #/) } })
+    expect((await session.records()).find((r) => r.type === 'run/end' && (r.data as { outcome: string }).outcome === 'failed')?.data).toMatchObject({ error: { message: expect.stringMatching(/squeezer.*落点不合法.*不是这条分支上的消息/) } })
     expect(world.fake.requests).toHaveLength(1)
     plan.through = (messages) => messages.filter((m) => m.role === 'user').at(-1)?.id ?? ''
     await session.send({ text: '三' })
@@ -395,7 +397,7 @@ describe('一轮对话', () => {
     expect(part.result.fullBytes).toBeGreaterThan(50000)
     expect(Buffer.byteLength(String(part.result.text), 'utf8')).toBeLessThan(33 * 1024)
     expect(String(part.result.text)).toContain('完整输出在对话进行中可查:session toolOutput callId=b1')
-    const sentToModel = (world.fake.requests[1].messages[2].content[0] as { content: string }).content
+    const sentToModel = (world.fake.requests[1].messages[1].content.find((p) => p.kind === 'tool_result') as { content: string }).content
     expect(Buffer.byteLength(sentToModel, 'utf8')).toBeLessThan(33 * 1024)
     const full = await session.toolOutput('b1')
     expect(full?.length).toBeGreaterThan(50000)

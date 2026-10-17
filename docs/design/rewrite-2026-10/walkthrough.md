@@ -181,7 +181,7 @@ export const localExecutor: RunExecutor = {
 
 ### 3.4 模型看到的历史(`session/session-model-view.ts`)
 
-`history()` 四步:只留当前分支上的消息;有压缩记录就把被压掉的那段换成一条摘要;交给 `view` 阶段让扩展 `hide` / `replace`;把折出来的消息转成协议形状。转的时候一条助手消息按 `requestIndex` 切开,同一次请求里的文本和工具调用是一条 `assistant`,它们的结果紧跟一条 `tool`,这是 OpenAI 协议要求的次序。
+`history()` 三步(`modelHistoryOf` 是纯函数):只留当前分支上的消息;有压缩记录就把被压掉的那段换成一条摘要;每轮用户消息前插那轮的环境块(来自 `run/start` 快照)。**一条折账消息就是一条模型消息**:助手消息带它全部的段(文字、带签名的思考、工具调用、紧跟的工具结果),不拆;还没有任何段的助手消息不出现。然后交 `view` 相位让扩展 `hide` / `replace`。拆成 assistant / tool 交替(OpenAI)或 content block(Anthropic)是各家协议类编码器的事,`view-v1` 与 `encode-v1` 两道金样把「账本 → 视图 → 请求体」钉死(10-17,request-composition.md §5)。
 
 `compose(history)` 拼 system(环境里各扩展推的段落按 `order` 排好拼起来,或者本轮覆盖的整份替换),再挂**环境块**:环境里全部 `promptTurn` 块加本轮 `promptEphemeral`,渲染成一条独立的 `system` 角色消息(正文 `<system-reminder>` 包着一行一个 `key: 文本`),放在本轮用户消息之前;每次请求都是当前全量,历史里不留旧的,不记账、不差分、不回放(U26)。(以下旧文标 `(removed)`)插在这轮用户消息之后;没有变化就没有这条消息。重建历史时每条 `context/update` 在原位置用同一个渲染函数重现,字节与当时相同。协议类决定线上角色:OpenAI 一族原样 `system`,Anthropic 发成紧挨的 `user`。只属于这一轮的块(`promptEphemeral`)并进第 0 次请求的那条消息,不记账、不回放。说明在 `environment.md`。
 

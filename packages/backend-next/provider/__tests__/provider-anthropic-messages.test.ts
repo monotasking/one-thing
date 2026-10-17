@@ -56,8 +56,7 @@ describe('AnthropicMessagesProvider', () => {
       messages: [
         { id: 'u', role: 'user', content: [{ kind: 'text', text: '读' }] },
         { id: 's', role: 'system', content: [{ kind: 'text', text: '<system-reminder>\nworkdir: /w\n</system-reminder>' }] },
-        { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 'c0', name: 'read', input: { path: 'x' } }] },
-        { id: 't', role: 'tool', content: [{ kind: 'tool_result', toolUseId: 'c0', content: 'ok', isError: false }] },
+        { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 'c0', name: 'read', input: { path: 'x' } }, { kind: 'tool_result', toolUseId: 'c0', content: 'ok', isError: false }] },
       ],
     }, sink)
     expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想 {"signature":"sig"}', 'start 1 text', 'chunk 1 答', 'end 1 答', 'start 2 tool_input read/toolu_1', 'chunk 2 {"pa', 'chunk 2 th":"a.ts"}', 'end 2 {"path":"a.ts"}'])
@@ -71,6 +70,26 @@ describe('AnthropicMessagesProvider', () => {
       { role: 'user', content: [{ type: 'text', text: '读' }, { type: 'text', text: '<system-reminder>\nworkdir: /w\n</system-reminder>' }] },
       { role: 'assistant', content: [{ type: 'tool_use', id: 'c0', name: 'read', input: { path: 'x' } }] },
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c0', content: 'ok', is_error: false }] },
+    ])
+  })
+
+  it('编码:一条助手消息里文字、工具调用、工具结果交替,展开成 assistant 块与 user 的 tool_result 块交替', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 'u', role: 'user', content: [{ kind: 'text', text: '读两个' }] },
+      { id: 'a', role: 'assistant', content: [
+        { kind: 'text', text: '先读 a' }, { kind: 'tool_use', id: 'c1', name: 'read', input: { path: 'a' } }, { kind: 'tool_result', toolUseId: 'c1', content: 'A', isError: false },
+        { kind: 'tool_use', id: 'c2', name: 'read', input: { path: 'b' } }, { kind: 'tool_result', toolUseId: 'c2', content: 'B', isError: true },
+        { kind: 'text', text: '都读完了' },
+      ] },
+    ] })
+    expect(body.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: '读两个' }] },
+      { role: 'assistant', content: [{ type: 'text', text: '先读 a' }, { type: 'tool_use', id: 'c1', name: 'read', input: { path: 'a' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'A', is_error: false }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'c2', name: 'read', input: { path: 'b' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c2', content: 'B', is_error: true }] },
+      { role: 'assistant', content: [{ type: 'text', text: '都读完了' }] },
     ])
   })
 
