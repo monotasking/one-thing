@@ -26,6 +26,7 @@ export abstract class Tool<Args = unknown> {
   abstract readonly inputSchema: Record<string, unknown>
   abstract readonly effects: readonly string[]
   readonly tier: 'resident' | 'on-demand' = 'resident'
+  readonly usage?: string
 
   abstract parse(args: unknown): Args
   abstract run(args: Args, ctx: ToolContext): Promise<ToolResultData>

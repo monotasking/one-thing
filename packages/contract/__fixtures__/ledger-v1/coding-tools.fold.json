@@ -1,0 +1,102 @@
+{
+  "meta": {
+    "id": "coding",
+    "kind": "coding",
+    "title": "编码一轮",
+    "workdir": "/work/repo",
+    "providerId": null,
+    "modelId": null,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 3001,
+    "updatedAt": 3010,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 3002,
+      "branchId": "main",
+      "content": "a.ts 里 a 等于几?",
+      "attachments": [],
+      "source": "user",
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 3003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "workdir",
+          "text": "/work/repo"
+        },
+        {
+          "key": "date",
+          "text": "2026-10-17"
+        }
+      ],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "tool",
+          "requestIndex": 0,
+          "id": "t1",
+          "toolId": "read",
+          "args": {
+            "path": "a.ts"
+          },
+          "status": "done",
+          "ok": true,
+          "result": {
+            "text": "1\tconst a = 1\n[第 1–1 行,到文件末尾]"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "text",
+          "requestIndex": 1,
+          "content": "a 等于 1。",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 1860,
+        "outputTokens": 13
+      },
+      "requests": 2,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m2",
+      "seq": 11,
+      "time": 3010,
+      "branchId": "main",
+      "content": "改成 2",
+      "attachments": [],
+      "source": "user",
+      "deleted": false
+    }
+  ],
+  "permissions": [],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 11
+}

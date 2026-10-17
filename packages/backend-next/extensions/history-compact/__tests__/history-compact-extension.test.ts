@@ -11,7 +11,7 @@ beforeEach(async () => {
 })
 afterEach(async () => { await world.dispose() })
 
-const say = (n: number): string => `第${n}轮 ${'x'.repeat(690)}`
+const say = (n: number): string => `第${n}轮 ${'x'.repeat(600)}`
 const text = (m: { content: readonly { kind: string; text?: string }[] } | undefined): string => m?.content.map((p) => (p.kind === 'text' ? p.text ?? '' : '')).join('') ?? ''
 const summaryRequests = () => world.fake.requests.filter((r) => r.system.startsWith('你把一段对话压成摘要'))
 

@@ -1,15 +1,21 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type TurnBlock, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
+import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { renderSystemReminder } from './session-context-update.js'
 import type { SessionRecorder } from './session-recorder.js'
 
-export interface ComposedRequest {
+export interface ComposedSystem {
   readonly system: string
-  readonly messages: readonly ModelMessage[]
   readonly attribution: RequestAttribution
 }
+
+export interface ComposedRequest extends ComposedSystem {
+  readonly messages: readonly ModelMessage[]
+}
+
+const TOOL_USAGE_SEGMENT_ID = 'tools'
+const TOOL_USAGE_SEGMENT_ORDER = 0
 
 export interface ModelViewOptions {
   readonly stages: ExtensionHost
@@ -50,16 +56,27 @@ export class ModelView {
       .map((m) => (view.replace[m.id] ? { ...m, content: view.replace[m.id] } : m))
   }
 
-  compose(history: readonly ModelMessage[]): ComposedRequest {
+  compose(history: readonly ModelMessage[], usage: readonly { id: string; usage: string }[]): ComposedRequest {
     const { environment, setup } = this.options
-    const systemPrompt = setup.override.systemPrompt ?? environment.systemPrompt
-    const segments = systemPrompt.mode === 'replace'
-      ? [{ id: 'replace', text: systemPrompt.text }]
-      : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
-    const system = segments.map((s) => s.text).join('\n\n')
-    const attribution: RequestAttribution = { system: segments.map((s) => ({ name: s.id, text: s.text })) }
-    return { system, messages: history, attribution }
+    return { ...composeSystem(setup.override.systemPrompt ?? environment.systemPrompt, environment.promptSystem, usage), messages: history }
   }
+}
+
+export function composeSystem(systemPrompt: SystemPromptMode, promptSystem: readonly SystemSegment[], usage: readonly { id: string; usage: string }[]): ComposedSystem {
+  const usageSegment = toolUsageSegment(usage)
+  const segments = systemPrompt.mode === 'replace'
+    ? [{ id: 'replace', text: systemPrompt.text }]
+    : [...promptSystem, ...(usageSegment === null ? [] : [usageSegment])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
+  return {
+    system: segments.map((s) => s.text).join('\n\n'),
+    attribution: { system: segments.map((s) => ({ name: s.id, text: s.text })) },
+  }
+}
+
+function toolUsageSegment(usage: readonly { id: string; usage: string }[]): SystemSegment | null {
+  if (usage.length === 0) return null
+  const sections = usage.map((tool) => `[${tool.id}]\n${tool.usage}`)
+  return { id: TOOL_USAGE_SEGMENT_ID, text: `<tool-usage>\n${sections.join('\n\n')}\n</tool-usage>`, order: TOOL_USAGE_SEGMENT_ORDER }
 }
 
 export function modelHistoryOf(fold: FoldedSession, branchId: string): ModelMessage[] {

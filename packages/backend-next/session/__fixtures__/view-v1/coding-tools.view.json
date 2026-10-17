@@ -1,0 +1,56 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\nworkdir: /work/repo\ndate: 2026-10-17\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "a.ts 里 a 等于几?"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "tool_use",
+        "id": "t1",
+        "name": "read",
+        "input": {
+          "path": "a.ts"
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t1",
+        "content": "1\tconst a = 1\n[第 1–1 行,到文件末尾]",
+        "isError": false
+      },
+      {
+        "kind": "text",
+        "text": "a 等于 1。"
+      }
+    ]
+  },
+  {
+    "id": "m2",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "改成 2"
+      }
+    ]
+  }
+]

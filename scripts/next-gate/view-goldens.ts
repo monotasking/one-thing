@@ -1,16 +1,31 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import { foldAll } from '@onething/contract/session-fold'
+import type { SystemSegment, ToolSpec } from '@onething/contract/stages'
+import { systemClock } from '@onething/backend-next/clock'
+import { ExtensionHost } from '@onething/backend-next/extension'
+import { noopLogger } from '@onething/backend-next/logging'
+import { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelInfo, ProviderStreamRequest } from '@onething/backend-next/provider'
 import { AnthropicMessagesProvider, OpenAIChatProvider } from '@onething/backend-next/provider'
-import { modelHistoryOf } from '@onething/backend-next/session'
+import { composeSystem, modelHistoryOf, type ComposedSystem } from '@onething/backend-next/session'
+import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const LEDGER_FIXTURES = path.join(root, 'packages/contract/__fixtures__/ledger-v1')
 export const VIEW_FIXTURES = path.join(root, 'packages/backend-next/session/__fixtures__/view-v1')
 export const ENCODE_FIXTURES = path.join(root, 'packages/backend-next/provider/__fixtures__/encode-v1')
+
+export const COMPOSED_CASES: Readonly<Record<string, readonly SystemSegment[]>> = {
+  'coding-tools': [
+    { id: 'agent', text: '你是写代码的助手:先读再改,只改要改的那几行,改完跑测试。', order: -100 },
+    { id: 'project', text: '<project-instructions>\n# 规矩\n测试用 vitest。\n</project-instructions>', order: 100 },
+  ],
+}
+
+const PLAIN_TOOLS: readonly ToolSpec[] = [{ name: 'read', description: '读文件', inputSchema: { type: 'object', properties: { path: { type: 'string' } } }, origin: 'core' }]
 
 class GoldenOpenAI extends OpenAIChatProvider {
   readonly id = 'golden-openai'
@@ -25,6 +40,10 @@ export function ledgerNames(): string[] {
   return readdirSync(LEDGER_FIXTURES).filter((n) => n.endsWith('.jsonl')).map((n) => n.replace(/\.jsonl$/, '')).sort()
 }
 
+export function composedNames(): string[] {
+  return Object.keys(COMPOSED_CASES).sort()
+}
+
 export function readLedger(name: string): SealedSessionRecord[] {
   return readFileSync(path.join(LEDGER_FIXTURES, `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as SealedSessionRecord)
 }
@@ -34,22 +53,66 @@ export function viewOf(name: string) {
   return modelHistoryOf(foldAll((records[0].data as { id: string }).id, records), ROOT_BRANCH_ID)
 }
 
+function coreToolkit(): Toolkit {
+  return new Toolkit({
+    coreTools: CORE_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+    permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock,
+  })
+}
+
+export function systemOf(name: string): ComposedSystem {
+  const toolkit = coreToolkit()
+  return composeSystem({ mode: 'compose' }, COMPOSED_CASES[name], toolkit.usage(toolkit.residentIds()))
+}
+
 export function encodeRequest(name: string): { openai: Record<string, unknown>; anthropic: Record<string, unknown> } {
+  const composed = name in COMPOSED_CASES
+  const toolkit = coreToolkit()
   const request: ProviderStreamRequest = {
-    modelId: 'm', system: 'sys', messages: viewOf(name), params: {}, signal: new AbortController().signal,
-    tools: [{ name: 'read', description: '读文件', inputSchema: { type: 'object', properties: { path: { type: 'string' } } }, origin: 'core' }],
+    modelId: 'm', system: composed ? systemOf(name).system : 'sys', messages: viewOf(name), params: {}, signal: new AbortController().signal,
+    tools: composed ? toolkit.surface(toolkit.residentIds()) : PLAIN_TOOLS,
   }
   return { openai: new GoldenOpenAI({ baseUrl: 'https://x', apiKey: 'k' }).encode(request), anthropic: new GoldenAnthropic({ baseUrl: 'https://x', apiKey: 'k' }).encode(request) }
 }
 
+export function goldenFiles(): Map<string, string> {
+  const files = new Map<string, string>()
+  const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
+  for (const name of ledgerNames()) {
+    files.set(path.join(VIEW_FIXTURES, `${name}.view.json`), json(viewOf(name)))
+    const encoded = encodeRequest(name)
+    files.set(path.join(ENCODE_FIXTURES, `${name}.openai.json`), json(encoded.openai))
+    files.set(path.join(ENCODE_FIXTURES, `${name}.anthropic.json`), json(encoded.anthropic))
+  }
+  for (const name of composedNames()) files.set(path.join(VIEW_FIXTURES, `${name}.system.json`), json(systemOf(name)))
+  return files
+}
+
+function check(files: Map<string, string>): number {
+  const stale: string[] = []
+  for (const [file, text] of files) {
+    if (!existsSync(file)) stale.push(`缺:${path.relative(root, file)}`)
+    else if (readFileSync(file, 'utf8') !== text) stale.push(`过期:${path.relative(root, file)}`)
+  }
+  for (const dir of [VIEW_FIXTURES, ENCODE_FIXTURES]) {
+    for (const name of readdirSync(dir)) {
+      if (!files.has(path.join(dir, name))) stale.push(`多余:${path.relative(root, path.join(dir, name))}`)
+    }
+  }
+  for (const line of stale) console.error(`[view-goldens] ${line}`)
+  if (stale.length > 0) {
+    console.error('[view-goldens] 规矩:金样由代码生成,改了视图、编码或系统提示就跑 bun run next:view-goldens 重生成,审过 diff 再提交。')
+    return 1
+  }
+  console.log(`[view-goldens] ok,${files.size} 份金样与代码一致`)
+  return 0
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const files = goldenFiles()
+  if (process.argv.includes('--check')) process.exit(check(files))
   mkdirSync(VIEW_FIXTURES, { recursive: true })
   mkdirSync(ENCODE_FIXTURES, { recursive: true })
-  for (const name of ledgerNames()) {
-    writeFileSync(path.join(VIEW_FIXTURES, `${name}.view.json`), `${JSON.stringify(viewOf(name), null, 2)}\n`)
-    const encoded = encodeRequest(name)
-    writeFileSync(path.join(ENCODE_FIXTURES, `${name}.openai.json`), `${JSON.stringify(encoded.openai, null, 2)}\n`)
-    writeFileSync(path.join(ENCODE_FIXTURES, `${name}.anthropic.json`), `${JSON.stringify(encoded.anthropic, null, 2)}\n`)
-    console.log(`[view-goldens] ${name}`)
-  }
+  for (const [file, text] of files) writeFileSync(file, text)
+  console.log(`[view-goldens] 写了 ${files.size} 份金样`)
 }

@@ -9,6 +9,7 @@ beforeEach(async () => { world = await buildWorld({ extensions: [projectInstruct
 afterEach(async () => { await world.dispose() })
 
 const systemOf = (requestIndex: number): string => world.fake.requests[requestIndex].system
+const withoutToolUsage = (system: string): string => system.replace(/^<tool-usage>\n[\s\S]*?\n<\/tool-usage>(\n\n|$)/, '')
 
 describe('project-instructions 扩展', () => {
   it('根目录 AGENTS.md 全文进系统提示的 project 段;改了文件下一轮系统提示是新内容;删了段就没了;环境块里没有它', async () => {
@@ -17,18 +18,19 @@ describe('project-instructions 扩展', () => {
     await waitFor(() => session.environment().promptSystem.some((b) => b.id === 'project'))
     await session.send({ text: '一' })
     await session.idle()
-    expect(systemOf(0)).toBe('<project-instructions>\n# 规矩\n不许加注释\n</project-instructions>')
+    expect(systemOf(0).startsWith('<tool-usage>\n')).toBe(true)
+    expect(withoutToolUsage(systemOf(0))).toBe('<project-instructions>\n# 规矩\n不许加注释\n</project-instructions>')
     expect(world.fake.requests[0].messages.map((m) => m.role)).toEqual(['user'])
     await fs.writeFile(path.join(world.workdir, 'AGENTS.md'), '第二版')
     await waitFor(() => session.environment().promptSystem.find((b) => b.id === 'project')?.text.includes('第二版') === true)
     await session.send({ text: '二' })
     await session.idle()
-    expect(systemOf(1)).toBe('<project-instructions>\n第二版\n</project-instructions>')
+    expect(withoutToolUsage(systemOf(1))).toBe('<project-instructions>\n第二版\n</project-instructions>')
     await fs.rm(path.join(world.workdir, 'AGENTS.md'))
     await waitFor(() => !session.environment().promptSystem.some((b) => b.id === 'project'))
     await session.send({ text: '三' })
     await session.idle()
-    expect(systemOf(2)).toBe('')
+    expect(withoutToolUsage(systemOf(2))).toBe('')
   })
 
   it('没有 AGENTS.md 就读 CLAUDE.md;超过 16KB 截断并说明;两个都没有就没有 project 块', async () => {

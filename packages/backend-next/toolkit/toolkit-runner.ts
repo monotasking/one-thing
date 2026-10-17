@@ -59,13 +59,14 @@ export class Toolkit {
   private readonly sets = new Map<string, { readonly set: ToolSet; readonly origin: string }>()
 
   constructor(private readonly options: ToolkitOptions) {
-    for (const tool of options.coreTools) this.tools.set(tool.id, { tool, origin: 'core' })
+    for (const tool of options.coreTools) this.register(tool, 'core')
     this.registerSet({ id: 'local', tools: options.coreTools.map((tool) => tool.id) }, 'core')
   }
 
   register(tool: Tool, origin: string): () => void {
     if (this.tools.has(tool.id)) throw new Error(`工具 id 重复:${tool.id}`)
     if (this.sets.has(tool.id)) throw new Error(`工具 id 与已登记的工具集合重名:${tool.id}(工具与集合共用一个名字空间)`)
+    if (tool.tier === 'on-demand' && tool.usage !== undefined) throw new Error(`按需工具不许带用法段:${tool.id}(tier: on-demand 的工具用法写进 description;用法段进系统提示,加载一次就变一次)`)
     this.tools.set(tool.id, { tool, origin })
     return () => { if (this.tools.get(tool.id)?.tool === tool) this.tools.delete(tool.id) }
   }
@@ -91,6 +92,11 @@ export class Toolkit {
     return this.sorted()
       .filter(({ tool }) => wanted === null || wanted.has(tool.id))
       .map(({ tool, origin }) => ({ ...tool.spec(), origin }))
+  }
+
+  usage(ids: readonly string[]): readonly { id: string; usage: string }[] {
+    const wanted = new Set(ids)
+    return this.sorted().flatMap(({ tool }) => (wanted.has(tool.id) && tool.usage !== undefined ? [{ id: tool.id, usage: tool.usage }] : []))
   }
 
   private sorted(): Array<{ readonly tool: Tool; readonly origin: string }> {

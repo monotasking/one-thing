@@ -34,6 +34,13 @@ export class ReadTool extends FileTool<ReadArgs> {
     required: ['path'],
   }
   readonly effects = ['fs_read']
+  readonly usage = [
+    'path 相对工作目录,出不了工作目录。',
+    `按行分页:offset 从 1 数,limit 缺省 ${READ_DEFAULT_LIMIT_LINES} 行;一页另有 ${READ_OUTPUT_LIMIT_BYTES / 1024}KB 上限,先到哪个停在哪。`,
+    '每行前面是行号加一个 tab,不是文件内容。',
+    '末尾一行说到没到文件末尾,没到就写着下一页的 offset。',
+    `超过 ${READ_MAX_LINE_CHARS} 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。`,
+  ].join('\n')
 
   parse(args: unknown): ReadArgs {
     const offset = this.optionalNumber(args, 'offset')

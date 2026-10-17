@@ -1,0 +1,126 @@
+{
+  "model": "m",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "<system-reminder>\nworkdir: /work/repo\ndate: 2026-10-17\n</system-reminder>"
+        },
+        {
+          "type": "text",
+          "text": "a.ts 里 a 等于几?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "t1",
+          "name": "read",
+          "input": {
+            "path": "a.ts"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "t1",
+          "content": "1\tconst a = 1\n[第 1–1 行,到文件末尾]",
+          "is_error": false
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "a 等于 1。"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "改成 2"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "system": "你是写代码的助手:先读再改,只改要改的那几行,改完跑测试。\n\n<tool-usage>\n[bash]\n每次调用是一个新的 bash -c,在工作目录里跑:上一次的 cd 与变量不留,没有 stdin。\n缺省超时 30 秒,长命令给大 timeoutMs。\nstdout 与 stderr 合在一起,末尾一行 [exit 码]。\n结果只给前 32KB;截断时那句「完整输出可查」是给用户看的,你取不到,要全文就重定向进文件再 read。\n没有后台模式:命令起的进程没退、输出没重定向,工具就一直等;放后台写成 cmd > 文件 2>&1 &。\n\n[read]\npath 相对工作目录,出不了工作目录。\n按行分页:offset 从 1 数,limit 缺省 400 行;一页另有 32KB 上限,先到哪个停在哪。\n每行前面是行号加一个 tab,不是文件内容。\n末尾一行说到没到文件末尾,没到就写着下一页的 offset。\n超过 2000 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。\n\n[write]\n整份覆盖:content 就是写完后文件的全部内容,没有追加,也没有局部替换。\npath 相对工作目录,出不了工作目录;文件不在就新建,缺的父目录一并建。\n改已有文件:先 read 读全,再整份写回;没改的部分照抄,read 加的行号不要抄进去。\n</tool-usage>\n\n<project-instructions>\n# 规矩\n测试用 vitest。\n</project-instructions>",
+  "tools": [
+    {
+      "name": "bash",
+      "description": "在工作目录里跑一条 bash 命令,返回 stdout 与 stderr。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "timeoutMs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "name": "read",
+      "description": "读工作目录里的一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "相对工作目录的路径"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "从第几行开始读,从 1 数,缺省 1"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "最多读几行,缺省 400"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "write",
+      "description": "把文本整份写进工作目录里的一个文件,没有就建。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ]
+      }
+    }
+  ]
+}
