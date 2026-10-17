@@ -97,10 +97,14 @@
 
 > **状态:②b 已做(10-16)。** 出入:token 计数做成服务商的能力 —— `Provider.tokenizer(modelId)` 交 `{ method, count(text) }`,预算表记 `method`,没交的回落 `chars/4`,两种都用上一次真实用量校准;DeepSeek 按官方公布的字符比例数(汉字 0.6、其余 0.3),精确分词器与 OpenAI / Anthropic / Gemini 的接法记在 `environment.md` §9 的表里,等那几家服务商扩展进来时再接。工具定义按条记并带 `origin`(`core` / 扩展 id);历史按角色合计;system 按段(`request.before` 若整个换掉了 system,退成一段)。查询 `session.budget` 答最近一次请求的表加真实用量,CLI 子命令由契约自动长出。
 
+> **状态:③ 已做(10-17,四笔:8a5c07d9b / 81e33acae / 9b652a034 / 1624ac21d)。** 出入:① 设置与目录分家(交接 U24):设置只放用户亲手拍的偏好,一份 `settings.json` 按扩展 id 分节、每节过清单登记的 zod schema(对空对象必须给得出缺省值)、单节 64KB 上限当门;模型列表这类目录数据不进设置,走 `models.list` 查询从服务商登记表现读;用户对模型的决定(开关、缺省、自定义)将来是设置里的稀疏表,与目录的合并只在那一条查询里做,今天没有消费者先不写。② 宿主档位是 `assembleBackend({ profile })` 一张能力名表,清单 `requires` 缺一项扩展就停在 `unmet` 带原因,依赖它的也 `unmet`;扩展状态多了这一档,`backend.status` 的扩展表带 `reason`。③ 扩展存储按清单 `storage.kinds` 开 `store/ext/<id>/<truth|derived>/`,`api.storage` 只给 JSON 读写、列出、删除与目录路径;布局表加 `ext` 一行。④ `api.ledger.read` 经 `Sessions` 读一本账(会话不存在就报错),写账本等 S1-a。⑤ `api.tools.register` 的工具来源记 `ext:<id>`,停用自动注销,登记即让所有打开的会话重算环境;环境多一格 `tools`(标量,缺省 = 登记表全部,扩展可改),`toolkit.surface(ids)` 按它出工具面,预算表的工具段也按它。⑥ 演练扩展改成把设置、存储、工具登记、账本读、时钟、阶段观察全用一遍,`next:drill` 仍只允许动名册与功能地图。
+
 - **① 上下文更新成独立消息 + 回放**:视图层 `ModelMessage` 多一种角色 `system`,正文 `<system-reminder>` 包着 key 行(不出现 environment 字样),紧跟在那轮用户消息之后;协议类映射角色(OpenAI 一族原样 `system`,Anthropic 紧挨的 `user`);记录 `context/turn-update { messageId }` 改成 `context/update { runId, requestIndex, set, removed }`(今天 `requestIndex` 恒 0),金样跟着改;重建历史时每条 `context/update` 在原位置重现、字节与当时相同(修今天的回放洞);测试:历史字节一致、没变化没有消息、只改一个 key 只发那一个、轮级块不进历史。
 - **② 内容源与预算**:`workdir` 块(会话功能自己填:路径、平台、shell)、`date` 块(按天)、`project` 块(根目录 `AGENTS.md`,没有就 `CLAUDE.md`,封顶 16KB,文件改了块就变)—— 后两者各一只内置小扩展;`request/recipe.budget` 分段估算(system 按段、system 消息按 key、工具按条并按来源、历史按角色,字符数与估算 token)+ `request/response` 真实值校准 + 查询 `session.budget`;测试:同一 agent 两个目录的会话 system 哈希相等、换目录后只多 `workdir` / `project` 两行、预算各段之和等于总估算。
 - **③ 六件通用件 + 扩展登记工具**:设置(清单 `settings.schema` + `api.settings.get / patch / onChange`,落 `settings.json`)、账本读(`api.ledger.read`)、模型元数据(`queries.models`)、扩展存储(清单 `storage: { kinds }` → `api.storage` truth / derived)、宿主档位(`profile`,`requires` 缺席不激活)、时钟(已有);`api.tools.register(tool)`(停用自动注销)、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.environment.invalidate()`(所有打开的会话重算并发信号)。
 - **④ 收件账本与 Job 只定记录形状**(`inbox-records.ts`、`job-records.ts`)并各留一份金样,实现在 S2-a;然后 S0 完成标志。
+
+> **状态:④ 记录形状已做(10-17)。** 出入:交接 §12.3 第 4 条的 `event/timer/missed` 落成通用的 `event/missed { source, kind, dueAt, noticedAt }`,定时器是 `source: 'timer'` —— 核心记录类型里不出现任何事件源的名字(core:gate 的精神)。Job 的 `wait` 条件有三种形状:等收件(按来源 / 种类)、等某会话账本的某类记录、等人确认。金样只验形状(seq 连续、首条 ledger/opened、每种类型都出现、run 节点带预铸 runId、woke 带游标),折账等 S2-a 有了解释器再写。S0 完成标志的冒烟脚本接着做。
 - **不在这一批**:MCP(S3-1)、skills(S3-3)、`tools.load` 三档、子目录 `AGENTS.md`、agent 定义(S1-b)。
 
 - **S0 完成标志(★,全部命令)**:

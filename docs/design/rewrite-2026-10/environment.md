@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息 + 回放、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语在做,④ 以后。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息 + 回放、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools.load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -210,7 +210,7 @@ mcp: github — 断开(连接被拒),工具已下线
 | --- | --- | --- |
 | 1 | 上下文更新改成独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);记录改 `context/update { runId, requestIndex }`;修回放洞;保证 2、3、4 的测试 | 现在 |
 | 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9;计数走 `Provider.tokenizer` | 已做(10-16) |
-| 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`、`tools.load` 与 `tools/loaded`;保证 5、6 | S0-5 |
+| 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`;保证 5、6 | 已做(10-16 / 10-17);`tools.load` 与 `tools/loaded` 等 MCP(S3-1)有了成百的工具再做 |
 | 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录,§3b);保证 1 | S0-5 |
 | 5 | `mcp` 扩展(三档、名字清单、询问人、采样、契约) | S3-1 |
 | 6 | `skills` 扩展(全局进 system、项目进块、`skill` 工具) | S3-3 |

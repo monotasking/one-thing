@@ -1,6 +1,37 @@
-import { defineExtension } from '@onething/backend-next/extension'
+import { Tool, defineExtension } from '@onething/backend-next/extension'
+import { z } from 'zod'
+
+class DrillEchoTool extends Tool<{ text: string }> {
+  readonly id = 'drill_echo'
+  readonly description = '演练用:原样返回'
+  readonly inputSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }
+  readonly effects: readonly string[] = []
+
+  parse(args: unknown): { text: string } {
+    return { text: this.requireString(args, 'text') }
+  }
+
+  run(args: { text: string }): Promise<{ text: string }> {
+    return Promise.resolve({ text: args.text })
+  }
+}
 
 export const drillNoopExtension = defineExtension({
-  manifest: { id: 'drill-noop', name: '演练:空扩展', version: '0.0.0', description: '只有清单,没有行为;extension:drill 用它证明加一只扩展只动自己的目录与名册一行。' },
-  activate() {},
+  manifest: {
+    id: 'drill-noop',
+    name: '演练:用遍通用件的扩展',
+    version: '0.0.0',
+    description: '没有真功能;extension:drill 用它证明一只扩展用上设置、存储、工具登记、账本读、时钟与阶段观察,仍然只动自己的目录与名册一行。',
+    storage: { kinds: ['derived'] },
+    settings: { version: 1, schema: z.object({ greeting: z.string().default('hi') }) },
+  },
+  async activate(api) {
+    api.tools.register(new DrillEchoTool())
+    api.settings.onChange((value, keys) => { api.log.info('settings changed', { value, keys }) })
+    await api.storage.writeJson('derived', 'activated.json', { greeting: api.settings.get<{ greeting: string }>().greeting, at: api.clock.now() })
+    api.stages.observe('settle', async (_settle, ctx) => {
+      const records = await api.ledger.read(ctx.sessionId)
+      api.log.info('turn settled', { records: records.length })
+    })
+  },
 })
