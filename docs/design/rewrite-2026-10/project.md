@@ -40,7 +40,7 @@
 | `failed` | 最近一个 Run 的收场是 `failed`(网络、压缩失败) |
 | `idle` | 以上都不是:上一轮正常结束,等人说话 |
 
-- **判定顺序**:`running` > `waiting-approval` > 最近一条声明(`blocked` / `completed`,且它在最近一条用户消息之后)> `failed` > `idle`。线程被人或主 agent 再发一句话,之前的声明就作废(线程被重新推动了),重新从头判。
+- **判定顺序**:`waiting-approval` > `running` > 最近一条声明(`blocked` / `completed`,且它在最近一条用户消息之后;`reopened` 作废之前的)> `failed` > `idle`。(10-17 实现时把 `waiting-approval` 提到 `running` 前:卡只会在跑着时挂着,反过来排它永远出不来。)线程被人或主 agent 再发一句话,之前的声明就作废(线程被重新推动了),重新从头判。
 - **只认声明,不猜**:不从「最后一句话是不是问号」推 `blocked`。线程的缺省 agent(`tool-surface.md` §5 多一只内置定义 `thread`:编码规矩 + `tools: local, thread`)带一句规矩:做完要 `thread_done`,做不下去要 `thread_blocked` 并说清要谁决定什么。
 - **提醒**:状态一变,扩展发信号 `threads.status { projectId, threadId, status }`;进 `blocked` / `waiting-approval` / `failed` 时界面在项目上亮点、看板那一行带原因与时长。要不要**叫醒主 agent**(往项目会话发一条 `source: 'ext:threads'` 的消息「线程 T3 卡住:…」,让它跑一轮)是一格设置 `threads.wakeLeadOnBlocked`,缺省关:每次卡住都烧一轮主模型,而且会在用户没说话时自己说话。
 
@@ -55,7 +55,7 @@ threads:
   T2 重命名模块 — completed(摘要:… )
 ```
 
-- 一行一个线程:短号(项目内按建立顺序 T1、T2…,写在线程的 `session/created` 里,不另存)、标题、状态、`blocked` 的原因、`completed` 最近 3 条带摘要的第一句,更早完成的不出现。
+- 一行一个线程:短号(项目内按建立顺序 T1、T2…,写在线程的 `session/created` 里,不另存)、标题、状态、时长紧跟状态,后面才是 `blocked` 的原因或 `completed` 的摘要第一句(`T2 卡住 — blocked 15 分钟:要你定用哪个库`);`completed` 只列最近 3 条,更早完成的不出现;`failed` 带上一轮的报错,不带时长;`idle` / `running` 什么都不带。
 - 时长按桶写(`<5 分钟`、5 的倍数、`N 小时`),同一桶内字节相同;环境块本来就一轮一变、留在历史里,几十到几百 token。
 - 没有线程的项目没有这一块。线程会话不出这一块(它不需要知道兄弟)。
 
