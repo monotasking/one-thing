@@ -3,6 +3,7 @@ import type { SessionStatus } from '@onething/contract/session'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { ThreadRow, ThreadStatus } from '@onething/contract/threads'
+import { ordinalOf } from './threads-board.js'
 
 export const THREAD_STATUS_RECORD = 'ext/threads/status'
 
@@ -74,7 +75,7 @@ export function threadRowOf(threadId: string, folded: FoldedSession, status: Ses
   const verdict = judgeThread(factsOf(folded, status))
   return {
     id: threadId,
-    ordinal: folded.meta.ordinal ?? 0,
+    ordinal: ordinalOf(folded.meta.ordinal),
     title: folded.meta.title,
     status: verdict.status,
     ...(verdict.reason === undefined ? {} : { reason: verdict.reason }),

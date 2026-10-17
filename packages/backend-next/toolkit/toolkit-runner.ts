@@ -142,7 +142,7 @@ export class Toolkit {
         await this.finish(recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
-      ready.push({ call, tool, args, footprint: { readOnly: !this.options.permissions.needsAsking(tool.effects), touches } })
+      ready.push({ call, tool, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
     }
     const reviewed = await Promise.all(ready.map(async (item) => {
       const before: ToolCallBefore = { runId: context.runId, id: item.call.id, toolId: item.call.toolId, args: item.call.args, veto: null }

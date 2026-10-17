@@ -1,10 +1,11 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { formatLocalTime } from '@onething/contract/session-turns'
 import type { Session } from '../../../session/session.js'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { threadsExtension } from '../threads-extension.js'
-import { HISTORY_READ_BUDGET_BYTES, formatTime } from '../threads-history.js'
+import { HISTORY_READ_BUDGET_BYTES } from '../threads-history.js'
 
 const SCENARIO_TIMEOUT_MS = 20_000
 const HOUR_MS = 3_600_000
@@ -46,7 +47,7 @@ describe('历史工具 history_search / history_read', { timeout: SCENARIO_TIMEO
     const result = (await session.records()).filter((record) => record.type === 'toolCall/result').at(-1)!.data as { ok: boolean; result: { text: string; fullBytes?: number } }
     return { ok: result.ok, text: result.result.text, ...(result.result.fullBytes === undefined ? {} : { fullBytes: result.result.fullBytes }), messageId }
   }
-  const timeOf = (session: Session, messageId: string): string => formatTime(session.fold().messages.find((message) => message.id === messageId)!.time)
+  const timeOf = (session: Session, messageId: string): string => formatLocalTime(session.fold().messages.find((message) => message.id === messageId)!.time)
   const hitHeads = (text: string): string[] => text.split('\n').filter((line) => /^\[\d\d-\d\d \d\d:\d\d\] /.test(line))
 
   async function seed(): Promise<Seeded> {
@@ -116,7 +117,7 @@ describe('历史工具 history_search / history_read', { timeout: SCENARIO_TIMEO
 
   it('history_search 的 since(相对写法与 ISO)过滤掉早的轮;thread 只搜那一个线程;不是本项目的线程报错;since 写错报参数错', async () => {
     const { project, thread, threadIds: [t1, t2] } = await seed()
-    const cutoff = formatTime(world.clock.now() - 2 * HOUR_MS)
+    const cutoff = formatLocalTime(world.clock.now() - 2 * HOUR_MS)
 
     const relative = await callTool(project, 'history_search', { query: '登录', since: '2h' })
     expect(relative.text.split('\n')[0]).toBe(`搜「登录」:2 个会话(主聊天、T1)共 4 轮(只算 ${cutoff} 之后的),命中 1 轮(按时间先后):`)

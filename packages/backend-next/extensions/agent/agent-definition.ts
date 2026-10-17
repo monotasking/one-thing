@@ -42,6 +42,11 @@ export function parseAgentFile(file: string, text: string): AgentDefinition {
   }
 }
 
+export function withBuiltinClash(definition: AgentDefinition, builtinNames: ReadonlySet<string>): AgentDefinition {
+  if (definition.file === null || !builtinNames.has(definition.name)) return definition
+  return { ...definition, name: definition.file.replace(/^.*\//, ''), problems: [...definition.problems, `与内置 agent 同名:${definition.name}`] }
+}
+
 export function cardOf(definition: AgentDefinition, unknown: readonly string[]): AgentCard {
   return {
     name: definition.name,

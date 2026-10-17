@@ -1,6 +1,6 @@
 import type { FoldedAssistantMessage, FoldedMessage, FoldedPart, FoldedUserMessage } from '@onething/contract/session-fold'
 import type { ToolResult } from '@onething/contract/session-records'
-import type { Inline, Ref } from '@onething/contract/shapes'
+import { blobPlaceholder, clipChars, contentText, firstLineOf, formatLocalTime, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 
 export const HISTORY_SEARCH_TOOL = 'history_search'
 export const HISTORY_READ_TOOL = 'history_read'
@@ -22,18 +22,11 @@ const NO_HIDDEN_TOOLS: ReadonlySet<string> = new Set()
 
 type ToolPart = Extract<FoldedPart, { readonly kind: 'tool' }>
 
-export interface HistoryTurn {
-  readonly id: string
-  readonly time: number
-  readonly user: FoldedUserMessage | null
-  readonly assistants: readonly FoldedAssistantMessage[]
-}
-
 export type Since = { readonly kind: 'ago'; readonly ms: number } | { readonly kind: 'at'; readonly time: number }
 
 export interface SearchedSession {
   readonly label: string
-  readonly turns: readonly HistoryTurn[]
+  readonly turns: readonly SessionTurn[]
 }
 
 export interface SearchInput {
@@ -46,51 +39,26 @@ export interface ReadInput {
   readonly label: string
   readonly sessionId: string
   readonly thread: string | null
-  readonly turns: readonly HistoryTurn[]
+  readonly turns: readonly SessionTurn[]
   readonly start: number
   readonly count: number
 }
 
 interface HistoryHit {
   readonly label: string
-  readonly turn: HistoryTurn
+  readonly turn: SessionTurn
   readonly lines: readonly string[]
   readonly hitLine: number
 }
 
-export function historyTurns(messages: readonly FoldedMessage[], callerRunId: string): HistoryTurn[] {
-  const turns: Array<{ user: FoldedUserMessage | null; assistants: FoldedAssistantMessage[] }> = []
-  for (const message of messages) {
-    if (message.deleted) continue
-    if (message.role === 'user') {
-      turns.push({ user: message, assistants: [] })
-      continue
-    }
-    const current = turns.at(-1)
-    if (current === undefined) turns.push({ user: null, assistants: [message] })
-    else current.assistants.push(message)
-  }
-  return turns
-    .filter((turn) => !turn.assistants.some((assistant) => assistant.id === callerRunId))
-    .map((turn) => {
-      const opener = turn.user ?? turn.assistants[0]
-      return { id: opener.id, time: opener.time, user: turn.user, assistants: turn.assistants }
-    })
+export function historyTurns(messages: readonly FoldedMessage[], callerRunId: string): SessionTurn[] {
+  return turnsOf(messages).filter((turn) => !turn.assistants.some((assistant) => assistant.id === callerRunId))
 }
 
-export function turnIndexOf(turns: readonly HistoryTurn[], messageId: string): number {
-  return turns.findIndex((turn) => turn.id === messageId || turn.assistants.some((assistant) => assistant.id === messageId))
-}
-
-export function turnLines(turn: HistoryTurn, hiddenTools: ReadonlySet<string> = NO_HIDDEN_TOOLS): string[] {
+export function turnLines(turn: SessionTurn, hiddenTools: ReadonlySet<string> = NO_HIDDEN_TOOLS): string[] {
   const lines: string[] = turn.user === null ? [] : userLines(turn.user)
   for (const assistant of turn.assistants) lines.push(...assistantLines(assistant, hiddenTools))
   return lines
-}
-
-export function formatTime(time: number): string {
-  const d = new Date(time)
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 export function parseSince(text: string): Since | null {
@@ -123,7 +91,7 @@ export function renderSearch(input: SearchInput): string {
       if (hitLine !== null) hits.push({ label: session.label, turn, lines, hitLine })
     }
   }
-  const sinceNote = input.since === null ? '' : `(只算 ${formatTime(input.since)} 之后的)`
+  const sinceNote = input.since === null ? '' : `(只算 ${formatLocalTime(input.since)} 之后的)`
   const scope = `${input.sessions.length} 个会话(${input.sessions.map((session) => session.label).join('、')})共 ${searched} 轮${sinceNote}`
   if (hits.length === 0) return `没有命中「${input.query}」:搜了 ${scope}。`
   const ordered = [...hits].sort((a, b) => a.turn.time - b.turn.time)
@@ -169,15 +137,15 @@ export function renderRead(input: ReadInput): string {
   return lines.join('\n')
 }
 
-function renderTurnBlock(turn: HistoryTurn): string {
-  return [`[${formatTime(turn.time)}] ${turn.id}`, ...turnLines(turn)].join('\n')
+function renderTurnBlock(turn: SessionTurn): string {
+  return [`[${formatLocalTime(turn.time)}] ${turn.id}`, ...turnLines(turn)].join('\n')
 }
 
 function renderHit(hit: HistoryHit, terms: readonly string[]): string {
-  const head = `[${formatTime(hit.turn.time)}] ${hit.label} ${hit.turn.id}: 用户: ${userFirstLine(hit.turn)} → 助手: ${assistantFirstLine(hit.turn)}`
+  const head = `[${formatLocalTime(hit.turn.time)}] ${hit.label} ${hit.turn.id}: 用户: ${userFirstLine(hit.turn)} → 助手: ${assistantFirstLine(hit.turn)}`
   const context = [hit.hitLine - 1, hit.hitLine, hit.hitLine + 1]
     .filter((index) => index >= 0 && index < hit.lines.length)
-    .map((index) => (index === hit.hitLine ? `  > ${snippet(hit.lines[index], terms)}` : `    ${clip(hit.lines[index], CONTEXT_LINE_CHARS)}`).trimEnd())
+    .map((index) => (index === hit.hitLine ? `  > ${snippet(hit.lines[index], terms)}` : `    ${clipChars(hit.lines[index], CONTEXT_LINE_CHARS)}`).trimEnd())
   return [head, ...context].join('\n')
 }
 
@@ -207,19 +175,19 @@ function snippet(line: string, terms: readonly string[]): string {
   return `${start > 0 ? '…' : ''}${chars.slice(start, end).join('')}${end < chars.length ? '…' : ''}`
 }
 
-function userFirstLine(turn: HistoryTurn): string {
+function userFirstLine(turn: SessionTurn): string {
   if (turn.user === null) return NO_TEXT
-  const text = firstLine(textOf(turn.user.content))
+  const text = clipChars(firstLineOf(contentText(turn.user.content)), FIRST_LINE_CHARS)
   if (text.length > 0) return text
   const attachments = turn.user.attachments.map((attachment) => attachmentLabel(attachment.name)).join(' ')
-  return attachments.length > 0 ? clip(attachments, FIRST_LINE_CHARS) : NO_TEXT
+  return attachments.length > 0 ? clipChars(attachments, FIRST_LINE_CHARS) : NO_TEXT
 }
 
-function assistantFirstLine(turn: HistoryTurn): string {
+function assistantFirstLine(turn: SessionTurn): string {
   for (const assistant of turn.assistants) {
     for (const part of assistant.parts) {
       if (part.kind !== 'text') continue
-      const text = firstLine(textOf(part.content))
+      const text = clipChars(firstLineOf(contentText(part.content)), FIRST_LINE_CHARS)
       if (text.length > 0) return text
     }
   }
@@ -228,7 +196,7 @@ function assistantFirstLine(turn: HistoryTurn): string {
 
 function userLines(user: FoldedUserMessage): string[] {
   const speaker = user.source === 'user' ? '用户' : `用户(${user.source})`
-  return [...spoken(speaker, textOf(user.content)), ...user.attachments.map((attachment) => attachmentLabel(attachment.name))]
+  return [...spoken(speaker, contentText(user.content)), ...user.attachments.map((attachment) => attachmentLabel(attachment.name))]
 }
 
 function assistantLines(message: FoldedAssistantMessage, hiddenTools: ReadonlySet<string>): string[] {
@@ -238,9 +206,9 @@ function assistantLines(message: FoldedAssistantMessage, hiddenTools: ReadonlySe
 }
 
 function partLines(part: FoldedPart, hiddenTools: ReadonlySet<string>): string[] {
-  if (part.kind === 'tool') return hiddenTools.has(part.toolId) ? [] : [`[调用 ${part.toolId} ${clip(JSON.stringify(part.args ?? {}), PREVIEW_CHARS)}]`, toolResultLine(part)]
+  if (part.kind === 'tool') return hiddenTools.has(part.toolId) ? [] : [`[调用 ${part.toolId} ${clipChars(JSON.stringify(part.args ?? {}), PREVIEW_CHARS)}]`, toolResultLine(part)]
   if (part.kind === 'image') return ['[图片]']
-  return part.kind === 'text' ? spoken('助手', textOf(part.content)) : []
+  return part.kind === 'text' ? spoken('助手', contentText(part.content)) : []
 }
 
 function toolResultLine(part: ToolPart): string {
@@ -249,8 +217,8 @@ function toolResultLine(part: ToolPart): string {
 }
 
 function resultPreview(result: ToolResult): string {
-  if ('ref' in result) return blobNote(result.ref.bytes)
-  return typeof result.text === 'string' ? clip(oneLine(result.text), PREVIEW_CHARS) : blobNote(result.text.ref.bytes)
+  if ('ref' in result) return blobPlaceholder(result.ref.bytes)
+  return typeof result.text === 'string' ? clipChars(oneLine(result.text), PREVIEW_CHARS) : blobPlaceholder(result.text.ref.bytes)
 }
 
 function endingOf(message: FoldedAssistantMessage): string | null {
@@ -266,31 +234,12 @@ function spoken(speaker: string, text: string): string[] {
   return [`${speaker}: ${first}`, ...rest]
 }
 
-function textOf(content: Inline | Ref): string {
-  if (typeof content === 'string') return content
-  return blobNote('ref' in content ? content.ref.bytes : content.bytes)
-}
-
-function blobNote(bytes: number): string {
-  return `[长文本 ${bytes} 字节,存在 blob 里,这里读不到]`
-}
-
 function attachmentLabel(name: string): string {
   return `[附件 ${name}]`
 }
 
-function firstLine(text: string): string {
-  const line = text.split('\n').map((part) => part.trim()).find((part) => part.length > 0) ?? ''
-  return clip(line, FIRST_LINE_CHARS)
-}
-
 function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
-}
-
-function clip(text: string, chars: number): string {
-  const all = Array.from(text)
-  return all.length <= chars ? text : `${all.slice(0, chars - 1).join('')}…`
 }
 
 function clipBytes(text: string, bytes: number): string {
@@ -301,8 +250,4 @@ function unitMs(unit: string): number {
   if (unit === 'm') return MINUTE_MS
   if (unit === 'h') return HOUR_MS
   return DAY_MS
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0')
 }

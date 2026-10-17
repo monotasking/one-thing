@@ -1,14 +1,22 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
-import { agentContract } from '@onething/contract/agent'
+import { agentContract, type AgentKind } from '@onething/contract/agent'
 import { ContractError } from '@onething/contract/contract-define'
 import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
 import { BUILTIN_AGENTS } from './agent-builtin-definitions.js'
-import { AGENT_FILE_PATTERN, cardOf, parseAgentFile, type AgentDefinition } from './agent-definition.js'
-import { agentKindOf, selectAgent } from './agent-selection.js'
+import { AGENT_FILE_PATTERN, cardOf, parseAgentFile, withBuiltinClash, type AgentDefinition } from './agent-definition.js'
+import { agentKindOf, selectAgent, unusableReason } from './agent-selection.js'
 import { AGENT_SETTINGS_VERSION, agentSettingsSchema, migrateAgentSettings, type AgentSettings } from './agent-settings.js'
 
 export const AGENT_SYSTEM_SEGMENT = 'agent'
+
+const BUILTIN_NAMES: ReadonlySet<string> = new Set(Object.values(BUILTIN_AGENTS).map((definition) => definition.name))
+
+function rejectUnusable(definition: AgentDefinition, kind: AgentKind): void {
+  const reason = unusableReason(definition, kind)
+  if (reason === 'invalid') throw new ContractError('AGENT_INVALID', `agent ${definition.name}(${definition.file})有问题:${definition.problems.join(';')}`)
+  if (reason === 'kind-mismatch') throw new ContractError('AGENT_KIND_MISMATCH', `agent ${definition.name} 的 kind 是 ${definition.kinds.join(', ')},不含 ${kind},不能激活到 ${kind} 那一格(改 ${definition.file} 的 frontmatter kind)`)
+}
 
 class AgentLibrary {
   private definitions = new Map<string, AgentDefinition>()
@@ -39,7 +47,7 @@ class AgentLibrary {
       const path = `${this.dir()}/${file}`
       const text = await this.api.files.readText(path)
       if (text === null) continue
-      const definition = parseAgentFile(path, text)
+      const definition = withBuiltinClash(parseAgentFile(path, text), BUILTIN_NAMES)
       next.set(definition.name, definition)
       if (!this.watching.has(path)) this.watching.set(path, this.api.files.watch(path, () => { void this.reload() }))
     }
@@ -61,7 +69,7 @@ export const agentExtension = defineExtension({
     id: 'agent',
     name: 'agent 定义',
     version: '0.0.0',
-    description: '决定每个会话用哪只 agent。agent 分四种,由会话的种类与有没有父定:chat 会话 → chat,不带父的 coding 会话 → coding,project 会话 → project,带父的 coding 会话(项目里的线程)→ thread。扩展内置四只缺省:chat(聊天规矩,工具挑选为空)、coding(编码规矩,工具挑 local 集合)、project(项目主聊天的规矩:是指挥台不是工人,动手就开线程,工具挑 project 集合与 read,不带 write / bash)、thread(编码规矩加线程规矩:做完 thread_done、做不下去或要人定就 thread_blocked,工具挑 local 与 thread 两个集合)。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding、project、thread,逗号分开,不写 = 四种都能用;不认识的词记进卡片的 problems)/ provider / model / tools,正文是指令;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;不写 tools = 沿用这一种内置那只的挑选。设置 agent.active 按 agent 种类四格 { chat, coding, project, thread },null = 用内置那只(版本 1 的一个名字迁成 chat 与 coding 两格相同,版本 2 的两格照旧,project 与 thread 补 null);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。environment 变换按会话定出的种类取那一格:填模型、在 system 最前面加一段指令、工具面换成挑选展开的结果(账本里已定的模型优先);激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列四只内置(带指令原文)再列目录里的。已有文件改了自动重读,新加文件经 agent.reload。',
+    description: '决定每个会话用哪只 agent。agent 分四种,由会话的种类与有没有父定:chat 会话 → chat,不带父的 coding 会话 → coding,project 会话 → project,带父的 coding 会话(项目里的线程)→ thread。扩展内置四只缺省:chat(聊天规矩,工具挑选为空)、coding(编码规矩,工具挑 local 集合)、project(项目主聊天的规矩:是指挥台不是工人,动手就开线程,工具挑 project 集合与 read,不带 write / bash)、thread(编码规矩加线程规矩:做完 thread_done、做不下去或要人定就 thread_blocked,工具挑 local 与 thread 两个集合)。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding、project、thread,逗号分开,不写 = 四种都能用;不认识的词记进卡片的 problems)/ provider / model / tools,正文是指令;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;不写 tools = 沿用这一种内置那只的挑选;名字与四只内置之一相同的(比如 chat.md 不写 name),卡片的名字改用文件名(chat.md)、problems 记「与内置 agent 同名」,所以 list 里没有两张同名卡,它也激活不了。设置 agent.active 按 agent 种类四格 { chat, coding, project, thread },null = 用内置那只(版本 1 的一个名字迁成 chat 与 coding 两格相同,版本 2 的两格照旧,project 与 thread 补 null);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。environment 变换按会话定出的种类取那一格:填模型、在 system 最前面加一段指令、工具面换成挑选展开的结果(账本里已定的模型优先);激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列四只内置(带指令原文)再列目录里的。已有文件改了自动重读,新加文件经 agent.reload。',
     storage: { kinds: ['truth'] },
     settings: { version: AGENT_SETTINGS_VERSION, schema: agentSettingsSchema, migrate: migrateAgentSettings },
   },
@@ -92,8 +100,7 @@ export const agentExtension = defineExtension({
       const { kind, name } = c.req.valid('json')
       const definition = name === null ? null : library.get(name)
       if (name !== null && definition === null) throw new ContractError('AGENT_NOT_FOUND', `目录里没有这个 agent:${name}(${library.dir()});要用这种会话的内置那只,name 传 null`)
-      if (definition !== null && definition.problems.length > 0) throw new ContractError('AGENT_INVALID', `agent ${definition.name}(${definition.file})有问题:${definition.problems.join(';')}`)
-      if (definition !== null && !definition.kinds.includes(kind)) throw new ContractError('AGENT_KIND_MISMATCH', `agent ${definition.name} 的 kind 是 ${definition.kinds.join(', ')},不含 ${kind},不能激活到 ${kind} 那一格(改 ${definition.file} 的 frontmatter kind)`)
+      if (definition !== null) rejectUnusable(definition, kind)
       await api.settings.patch({ active: { ...api.settings.get<AgentSettings>().active, [kind]: name } })
       return c.json({ active: api.settings.get<AgentSettings>().active })
     })

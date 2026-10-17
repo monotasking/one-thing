@@ -24,6 +24,17 @@ describe('PermissionDesk', () => {
     expect(log).toEqual(['asked p1', 'answered p1 allow user'])
   })
 
+  it('免问与只读是两件事:session_write 配进免问后不问不落账,但仍不算只读;缺省只有 fs_read 既免问又只读,没有效果的算只读', async () => {
+    const desk = new PermissionDesk({ clock: createManualClock(), log: noopLogger, autoAllowEffects: ['fs_read', 'session_write'] })
+    const { log, r } = recorder()
+    expect(await desk.ask({ ...request, effects: ['session_write'] }, { wait: 'forever', unanswered: 'reject' }, r, new AbortController().signal)).toEqual({ decision: 'allow', by: 'policy' })
+    expect(log).toEqual([])
+    expect([desk.needsAsking(['session_write']), desk.isReadOnly(['session_write'])]).toEqual([false, false])
+    expect([desk.isReadOnly(['fs_read']), desk.isReadOnly([]), desk.isReadOnly(['fs_read', 'fs_write'])]).toEqual([true, true, false])
+    const plain = new PermissionDesk({ clock: createManualClock(), log: noopLogger })
+    expect([plain.needsAsking(['session_write']), plain.needsAsking(['fs_read']), plain.isReadOnly(['fs_read'])]).toEqual([true, false, true])
+  })
+
   it('等待有限且没人答:到点按拒绝处理', async () => {
     const clock = createManualClock()
     const desk = new PermissionDesk({ clock, log: noopLogger })

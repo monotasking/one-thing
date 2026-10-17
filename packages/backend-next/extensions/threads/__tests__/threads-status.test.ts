@@ -3,8 +3,8 @@ import type { SessionStatus } from '@onething/contract/session'
 import { emptyFold, foldAll } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { ThreadRow } from '@onething/contract/threads'
-import { durationBucket, firstSentence, renderBoard, threadLine } from '../threads-board.js'
-import { factsOf, judgeThread, type ThreadDeclaration, type ThreadFacts } from '../threads-status.js'
+import { MISSING_ORDINAL, durationBucket, firstSentence, ordinalOf, renderBoard, shortName, threadLabel, threadLine } from '../threads-board.js'
+import { factsOf, judgeThread, threadRowOf, type ThreadDeclaration, type ThreadFacts } from '../threads-status.js'
 
 const idleStatus: SessionStatus = { running: false, pendingPermissions: 0, lastRunOutcome: 'completed' }
 const facts = (patch: Partial<ThreadFacts> = {}): ThreadFacts => ({ status: idleStatus, declaration: null, lastUserSeq: 5, lastRunError: null, ...patch })
@@ -59,6 +59,17 @@ describe('线程状态判定(纯函数)', () => {
 
 describe('看板文字(纯函数)', () => {
   const row = (patch: Partial<ThreadRow>): ThreadRow => ({ id: `t${patch.ordinal ?? 1}`, ordinal: 1, title: '修登录', status: 'idle', since: null, lastRunOutcome: null, ...patch })
+
+  it('缺序号只有一种兜底:看板行的 ordinal、标签与短号都落在同一个 MISSING_ORDINAL 上(T0),有序号照用', () => {
+    const row = threadRowOf('t', emptyFold('t'), idleStatus)
+    expect(row.ordinal).toBe(MISSING_ORDINAL)
+    expect([shortName(ordinalOf(undefined)), shortName(ordinalOf(null)), threadLabel(row), shortName(ordinalOf(3))]).toEqual(['T0', 'T0', 'T0', 'T3'])
+  })
+
+  it('摘要第一句与原因按码点截:emoji 不被劈成半个', () => {
+    expect(Array.from(firstSentence('😀'.repeat(100)))).toHaveLength(80)
+    expect(firstSentence('😀'.repeat(100)).endsWith('😀…')).toBe(true)
+  })
 
   it('时长按桶:<5 分钟、5 的倍数分钟、N 小时;同一桶内字节相同', () => {
     expect([0, 4 * 60_000 + 59_999, 5 * 60_000, 14 * 60_000, 15 * 60_000, 59 * 60_000, 60 * 60_000, 179 * 60_000, -5].map(durationBucket))

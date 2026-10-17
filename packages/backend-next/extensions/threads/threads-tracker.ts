@@ -1,7 +1,7 @@
 import type { SealedSessionRecord, SessionKind } from '@onething/contract/session-records'
 import type { ThreadRow } from '@onething/contract/threads'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import { renderBoard } from './threads-board.js'
+import { renderBoard, shortName } from './threads-board.js'
 import { THREAD_STATUS_RECORD, threadRowOf } from './threads-status.js'
 
 const TRACKED_RECORDS = new Set<string>([
@@ -107,7 +107,7 @@ export class ThreadsTracker {
   }
 
   private async wake(projectId: string, row: ThreadRow): Promise<void> {
-    const label = row.title === null ? `T${row.ordinal} ` : `T${row.ordinal}(${row.title})`
+    const label = row.title === null ? `${shortName(row.ordinal)} ` : `${shortName(row.ordinal)}(${row.title})`
     try {
       await this.api.sessions.send(projectId, `线程 ${label}卡住:${row.reason ?? '没写原因'}`)
     } catch (err) {
@@ -120,7 +120,7 @@ export class ThreadsTracker {
     const text = renderBoard([...this.boardOf(projectId).values()], this.api.clock.now())
     if (this.shown.has(projectId) && this.shown.get(projectId) === text) return
     this.shown.set(projectId, text)
-    this.api.environment.invalidate()
+    this.api.environment.invalidate(projectId)
   }
 
   private async placeOf(sessionId: string): Promise<SessionPlace | null> {

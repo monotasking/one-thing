@@ -3,9 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { formatLocalTime } from '@onething/contract/session-turns'
 import { threadsContract, type ThreadRow } from '@onething/contract/threads'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
+import { defineExtension } from '@onething/backend-next/extension'
 import type { Session } from '@onething/backend-next/session'
 import { assembleBackend, type Backend } from '../../../backend.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../fake-provider/fake-provider-extension.js'
@@ -19,18 +21,37 @@ let fake: FakeProviderExports['provider']
 let threads: ContractClient<typeof threadsContract>
 let signals: Array<{ projectId: string; threadId: string; status: string; reason?: string }>
 
+const turnProbe = { rejectThreads: false, holds: new Map<string, Promise<void>>() }
+const turnProbeExtension = defineExtension({
+  manifest: { id: 'turn-probe', name: '开轮探针', version: '0.0.0', description: '测试用:按开关拒掉线程的开轮;某句话登记了等待时,它的开轮停在 turnSetup 等放行。' },
+  activate(api) {
+    api.stages.transform('turnSetup', async (setup) => {
+      if (turnProbe.rejectThreads && setup.environment.parentSessionId !== null) return { reject: { by: 'turn-probe', reason: '探针拒了这一轮' } }
+      const content = setup.userMessage.content
+      if (typeof content === 'string') await turnProbe.holds.get(content)
+      return {}
+    })
+  },
+})
+
 beforeEach(async () => {
+  turnProbe.rejectThreads = false
+  turnProbe.holds.clear()
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-threads-'))
   workdir = path.join(root, 'workdir')
   await fs.mkdir(workdir)
   clock = createManualClock(1_000_000)
-  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, threadsExtension], defaults: { providerId: 'fake', modelId: 'fake-1' }, clock })
+  await assemble()
+})
+
+async function assemble(): Promise<void> {
+  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, threadsExtension, turnProbeExtension], defaults: { providerId: 'fake', modelId: 'fake-1' }, clock })
   fake = (backend.host.exportsOf('fake-provider') as FakeProviderExports).provider
   const address = backend.address()!
   threads = new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(threadsContract)
   signals = []
   backend.signals.on('threads.status', (payload) => { signals.push(payload as (typeof signals)[number]) })
-})
+}
 afterEach(async () => {
   await backend.dispose()
   await fs.rm(root, { recursive: true, force: true })
@@ -56,6 +77,11 @@ const waitFor = async (condition: () => Promise<boolean>): Promise<void> => {
   throw new Error('等不到条件成立')
 }
 const userMessages = (records: readonly SealedSessionRecord[]) => records.flatMap((record) => (record.type === 'message/user' ? [record.data] : []))
+const userTexts = async (session: Session): Promise<unknown[]> => userMessages(await session.records()).map((m) => m.content)
+const readBlock = (session: Session, messageId: string, text: string): string => {
+  const time = formatLocalTime(session.fold().messages.find((m) => m.id === messageId)!.time)
+  return `[${time}] ${messageId}\n用户: ${text}`
+}
 
 describe('threads 扩展', () => {
   it('thread_open 立刻返回短号与 id、提醒不用等;主会话账本里只有那次工具调用与结果,线程的消息在线程账本;主 Run 收场时线程还在跑', async () => {
@@ -236,20 +262,118 @@ describe('threads 扩展', () => {
     await project.idle()
   })
 
-  it('thread_read 读线程最近几轮(用户的话与助手文字,第一行是看板那一行);thread_send 按短号发、线程开新的一轮', async () => {
+  it('thread_read 读线程最近几轮:第一行是看板那一行,下面与 history_read 读线程同一种写法(每轮「[时间] 消息 id」起头);thread_send 按短号发、线程开新的一轮', async () => {
     const project = await newProject()
     const thread = await newThread(project, '读我')
-    await say(thread, '第一句')
-    await say(thread, '第二句')
+    const first = (await thread.send({ text: '第一句' })).messageId
+    await thread.idle()
+    const second = (await thread.send({ text: '第二句' })).messageId
+    await thread.idle()
     await say(project, '!tool thread_read {"thread":"T1","lastTurns":1}')
-    expect((await toolResults(project)).map((r) => [r.ok, r.result.text])).toEqual([[true, 'T1 读我 — idle\n\n用户:第二句\n助手:echo(2): 第二句']])
+    expect((await toolResults(project)).map((r) => [r.ok, r.result.text])).toEqual([[true, [
+      'T1 读我 — idle',
+      '',
+      `T1 读我(会话 ${thread.id})共 2 轮,这里是第 2 轮:`,
+      '',
+      `${readBlock(thread, second, '第二句')}\n助手: echo(2): 第二句`,
+    ].join('\n')]])
     fake.script([{ toolCalls: [{ id: 'call-read-all', name: 'thread_read', args: { thread: thread.id } }] }, { parts: [{ kind: 'text', text: '读完' }] }])
     await say(project, '全读')
-    expect((await toolResults(project)).at(-1)?.result.text).toBe('T1 读我 — idle\n\n用户:第一句\n助手:echo(1): 第一句\n用户:第二句\n助手:echo(2): 第二句')
+    expect((await toolResults(project)).at(-1)?.result.text).toBe([
+      'T1 读我 — idle',
+      '',
+      `T1 读我(会话 ${thread.id})共 2 轮,这里是第 1–2 轮:`,
+      '',
+      `${readBlock(thread, first, '第一句')}\n助手: echo(1): 第一句\n\n${readBlock(thread, second, '第二句')}\n助手: echo(2): 第二句`,
+    ].join('\n'))
     fake.script([{ toolCalls: [{ id: 'call-send', name: 'thread_send', args: { thread: 't1', text: '补一句' } }] }])
     await say(project, '发')
     expect((await toolResults(project)).at(-1)).toMatchObject({ ok: true, result: { text: '已发给 T1 读我,它开始新的一轮。' } })
     await (await backend.sessions.open(thread.id)).idle()
     expect(userMessages(await thread.records()).at(-1)).toMatchObject({ content: '补一句', source: 'ext:threads' })
+  })
+  it('thread_read 超长也不碰 runner 的 32KB 封顶:状态一行在最前,按轮截到约 24KB,末尾说从哪条消息起用 history_read {thread, fromMessageId} 接着读', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '长')
+    const ids: string[] = []
+    for (let n = 1; n <= 3; n++) {
+      ids.push((await thread.send({ text: `${n}${'x'.repeat(10_000)}` })).messageId)
+      await thread.idle()
+    }
+    await say(project, '!tool thread_read {"thread":"T1"}')
+    const result = (await project.records()).filter((record) => record.type === 'toolCall/result').at(-1)!.data as { ok: boolean; result: { text: string; fullBytes?: number } }
+    expect(result.ok).toBe(true)
+    expect(result.result.fullBytes).toBeUndefined()
+    const lines = result.result.text.split('\n')
+    expect(lines[0]).toBe('T1 长 — idle')
+    expect(lines[2]).toBe(`T1 长(会话 ${thread.id})共 3 轮,这里是第 1 轮:`)
+    expect(Buffer.byteLength(result.result.text, 'utf8')).toBeLessThanOrEqual(24 * 1024 + 512)
+    expect(lines.at(-1)).toBe(`[到这里约 24KB,后面的没给;从消息 ${ids[1]} 起用 history_read 继续:history_read {"thread":"T1","fromMessageId":"${ids[1]}"}]`)
+  })
+
+  it('thread_open 建好线程但第一句没发出去:工具结果写明 T1 已建、用 thread_send 补,不再开一个;线程留着', async () => {
+    turnProbe.rejectThreads = true
+    const project = await newProject()
+    await say(project, '!tool thread_open {"title":"修登录","instructions":"去修"}')
+    const children = await backend.sessions.children(project.id)
+    expect(children).toHaveLength(1)
+    expect(await toolResults(project)).toEqual([expect.objectContaining({
+      ok: false,
+      result: { text: `工具执行失败:线程 T1 已建(会话 id ${children[0].id}),指令没发出去:这一轮被 turn-probe 拒发:探针拒了这一轮;用 thread_send 把指令补发给 T1,不要再开一个线程` },
+    })])
+    expect((await project.records()).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
+  })
+
+  it('会写会话的工具声明 session_write:不弹卡;同一批里发给同一个线程的两条 thread_send 串行(前一条发完后一条才发),发给别的线程的不等它', async () => {
+    const project = await newProject()
+    const t1 = await newThread(project, '一')
+    const t2 = await newThread(project, '二')
+    let release = (): void => {}
+    turnProbe.holds.set('甲', new Promise<void>((resolve) => { release = resolve }))
+    fake.script([{ toolCalls: [
+      { id: 'send-1', name: 'thread_send', args: { thread: 'T1', text: '甲' } },
+      { id: 'send-2', name: 'thread_send', args: { thread: 'T1', text: '乙' } },
+      { id: 'send-3', name: 'thread_send', args: { thread: 'T2', text: '丙' } },
+    ] }])
+    await project.send({ text: '派活' })
+    try {
+      await waitFor(async () => (await userTexts(t2)).includes('丙'))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(await userTexts(t1)).toEqual(['甲'])
+    } finally {
+      release()
+    }
+    await project.idle()
+    await Promise.all([t1.idle(), t2.idle()])
+    expect(await userTexts(t1)).toEqual(['甲', '乙'])
+    expect((await toolResults(project)).map((r) => r.ok)).toEqual([true, true, true])
+    expect((await project.records()).filter((record) => record.type === 'permission/asked')).toEqual([])
+  })
+
+  it('看板变了只让那个项目的环境重算:线程跑一轮,项目收到 session.environment-changed,无关的 chat 会话收不到', async () => {
+    const project = await newProject()
+    const chat = await backend.sessions.create()
+    const thread = await newThread(project, '跑一轮')
+    await board(project)
+    chat.environment()
+    const changed: string[] = []
+    backend.signals.on('session.environment-changed', (payload) => { changed.push((payload as { sessionId: string }).sessionId) })
+    await say(thread, '干活')
+    await board(project)
+    await waitFor(async () => changed.includes(project.id))
+    expect(changed).not.toContain(chat.id)
+  })
+  it('读账本失败是真错误:board 与 setStatus 答 INTERNAL 带原因,不改写成 SESSION_NOT_FOUND', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '坏账本')
+    await backend.dispose()
+    for (const id of [project.id, thread.id]) {
+      const file = path.join(root, 'store', 'sessions', id, 'ledger.jsonl')
+      const lines = (await fs.readFile(file, 'utf8')).split('\n').filter((line) => line.length > 0)
+      await fs.writeFile(file, `${[...lines, lines.at(-1)].join('\n')}\n`)
+    }
+    await assemble()
+    await expect(threads.queries.board({ sessionId: project.id })).rejects.toMatchObject({ code: 'INTERNAL', message: expect.stringContaining('seq 不连续') })
+    await expect(threads.commands.setStatus({ threadId: thread.id, state: 'completed' })).rejects.toMatchObject({ code: 'INTERNAL', message: expect.stringContaining('seq 不连续') })
   })
 })

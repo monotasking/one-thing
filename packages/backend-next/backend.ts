@@ -86,7 +86,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
   }
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
-  const permissions = new PermissionDesk({ clock, log: log.child('permission') })
+  const permissions = new PermissionDesk({ clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'] })
   const processes = new Processes({ clock, log: log.child('process') })
   const toolkit = new Toolkit({ coreTools: CORE_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock })
   const executors = new ExecutorRegistry([localExecutor])

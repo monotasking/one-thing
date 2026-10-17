@@ -28,6 +28,7 @@ export interface PermissionDeskOptions {
   readonly clock: Clock
   readonly log: Logger
   readonly autoAllowEffects?: readonly string[]
+  readonly readOnlyEffects?: readonly string[]
 }
 
 interface Pending {
@@ -38,13 +39,19 @@ interface Pending {
 export class PermissionDesk {
   private readonly pendingByRequestId = new Map<string, Pending>()
   private readonly autoAllow: Set<string>
+  private readonly readOnly: Set<string>
 
   constructor(private readonly options: PermissionDeskOptions) {
     this.autoAllow = new Set(options.autoAllowEffects ?? ['fs_read'])
+    this.readOnly = new Set(options.readOnlyEffects ?? ['fs_read'])
   }
 
   needsAsking(effects: readonly string[]): boolean {
     return effects.some((effect) => !this.autoAllow.has(effect))
+  }
+
+  isReadOnly(effects: readonly string[]): boolean {
+    return effects.every((effect) => this.readOnly.has(effect))
   }
 
   async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionOutcome> {

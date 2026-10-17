@@ -1,4 +1,7 @@
+import { clipChars } from '@onething/contract/session-turns'
 import type { ThreadRow } from '@onething/contract/threads'
+
+export const MISSING_ORDINAL = 0
 
 const BOARD_COMPLETED_SHOWN = 3
 const BOARD_REASON_CHARS = 120
@@ -16,17 +19,25 @@ export function durationBucket(elapsedMs: number): string {
 export function firstSentence(text: string): string {
   const flat = oneLine(text)
   const end = /[。！？!?]|\.(?=\s|$)/.exec(flat)
-  return clip(end === null ? flat : flat.slice(0, end.index + 1), BOARD_SUMMARY_CHARS)
+  return clipChars(end === null ? flat : flat.slice(0, end.index + 1), BOARD_SUMMARY_CHARS)
+}
+
+export function ordinalOf(ordinal: number | null | undefined): number {
+  return ordinal ?? MISSING_ORDINAL
+}
+
+export function shortName(ordinal: number): string {
+  return `T${ordinal}`
 }
 
 export function threadLabel(row: Pick<ThreadRow, 'ordinal' | 'title'>): string {
   const title = row.title === null ? '' : oneLine(row.title)
-  return title.length === 0 ? `T${row.ordinal}` : `T${row.ordinal} ${title}`
+  return title.length === 0 ? shortName(row.ordinal) : `${shortName(row.ordinal)} ${title}`
 }
 
 export function threadLine(row: ThreadRow, now: number): string {
   const since = row.since === null ? '' : ` ${durationBucket(now - row.since)}`
-  const reason = row.reason === undefined ? '' : `:${clip(oneLine(row.reason), BOARD_REASON_CHARS)}`
+  const reason = row.reason === undefined ? '' : `:${clipChars(oneLine(row.reason), BOARD_REASON_CHARS)}`
   const summary = row.status === 'completed' && row.summary !== undefined ? `(摘要:${firstSentence(row.summary)})` : ''
   return `${threadLabel(row)} — ${row.status}${since}${reason}${summary}`
 }
@@ -45,8 +56,4 @@ export function renderBoard(rows: readonly ThreadRow[], now: number): string | n
 
 function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
-}
-
-function clip(text: string, chars: number): string {
-  return text.length <= chars ? text : `${text.slice(0, chars - 1)}…`
 }

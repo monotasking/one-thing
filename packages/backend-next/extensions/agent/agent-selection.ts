@@ -11,7 +11,9 @@ export interface AgentChoice {
   readonly builtins: Readonly<Record<AgentKind, BuiltinAgent>>
 }
 
-export type AgentFallbackReason = 'missing' | 'invalid' | 'kind-mismatch'
+export type UnusableReason = 'invalid' | 'kind-mismatch'
+
+export type AgentFallbackReason = 'missing' | UnusableReason
 
 export interface AgentPick {
   readonly definition: AgentDefinition
@@ -36,7 +38,7 @@ export function selectAgent(choice: AgentChoice): AgentPick {
   return { definition: picked, tools: picked.tools ?? builtin.tools, fallback: null }
 }
 
-function unusableReason(definition: AgentDefinition, kind: AgentKind): AgentFallbackReason | null {
+export function unusableReason(definition: AgentDefinition, kind: AgentKind): UnusableReason | null {
   if (definition.problems.length > 0) return 'invalid'
   if (!definition.kinds.includes(kind)) return 'kind-mismatch'
   return null

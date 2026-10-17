@@ -188,6 +188,22 @@ describe('agent 定义扩展', () => {
     expect((await agent.queries.list({})).active).toEqual({ chat: null, coding: null, project: null, thread: null })
   })
 
+  it('用户文件与内置同名(chat.md 不写 name、other.md 写 name: coding):卡片名字改用文件名、problems 记「与内置 agent 同名」,list 里没有两张同名卡;激活它答 AGENT_INVALID,按内置的名字找答 AGENT_NOT_FOUND', async () => {
+    await fs.writeFile(path.join(agentsDir(), 'chat.md'), '想盖掉内置 chat。\n')
+    await fs.writeFile(path.join(agentsDir(), 'other.md'), '---\nname: coding\nkind: coding\n---\n也撞名。\n')
+    const agent = client.of(agentContract)
+    await agent.commands.reload({})
+    const cards = (await agent.queries.list({})).agents
+    const names = cards.map((a) => a.name)
+    expect(new Set(names).size).toBe(names.length)
+    expect(cards.find((a) => a.file === path.join(agentsDir(), 'chat.md'))).toMatchObject({ name: 'chat.md', builtin: false, problems: ['与内置 agent 同名:chat'] })
+    expect(cards.find((a) => a.file === path.join(agentsDir(), 'other.md'))).toMatchObject({ name: 'other.md', builtin: false, problems: ['与内置 agent 同名:coding'] })
+    expect(cards.filter((a) => a.name === 'chat' || a.name === 'coding').map((a) => a.builtin)).toEqual([true, true])
+    await expect(agent.commands.activate({ kind: 'chat', name: 'chat.md' })).rejects.toMatchObject({ code: 'AGENT_INVALID', message: expect.stringContaining('与内置 agent 同名:chat') })
+    await expect(agent.commands.activate({ kind: 'chat', name: 'chat' })).rejects.toMatchObject({ code: 'AGENT_NOT_FOUND' })
+    expect((await agent.queries.list({})).active).toEqual({ chat: null, coding: null, project: null, thread: null })
+  })
+
   it('激活的那只后来 kind 不再含这一格、有了问题、文件没了:回退内置那只,每次环境重算记一行 warn 写明哪只与原因', async () => {
     const agent = client.of(agentContract)
     await agent.commands.activate({ kind: 'coding', name: 'coder' })

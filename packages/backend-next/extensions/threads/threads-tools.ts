@@ -1,15 +1,21 @@
 import type { SessionCard } from '@onething/contract/session'
-import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
-import type { Inline, Ref } from '@onething/contract/shapes'
+import type { FoldedSession } from '@onething/contract/session-fold'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Tool, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
-import { threadLabel, threadLine } from './threads-board.js'
+import { ordinalOf, shortName, threadLabel, threadLine } from './threads-board.js'
+import { HISTORY_READ_BUDGET_BYTES, HISTORY_READ_TOOL, historyTurns, renderRead } from './threads-history.js'
 import { THREAD_STATUS_RECORD, threadRowOf, type ThreadDeclarationData } from './threads-status.js'
 
 export const PROJECT_TOOL_SET = 'project'
 export const THREAD_TOOL_SET = 'thread'
+export const SESSION_WRITE_EFFECT = 'session_write'
+export const NEW_SESSION_TOUCH = 'session:new'
+export const OWN_SESSION_TOUCH = 'session:self'
 const THREAD_READ_DEFAULT_TURNS = 3
 const THREAD_READ_MAX_TURNS = 20
+const SHORT_NAME_PATTERN = /^T(\d+)$/i
+
+type ThreadRef = { readonly ordinal: number } | { readonly id: string }
 
 interface ThreadOpenArgs {
   readonly title: string
@@ -44,7 +50,7 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     },
     required: ['title', 'instructions'],
   }
-  readonly effects: readonly string[] = []
+  readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]
 
   constructor(private readonly api: ExtensionApi) {
     super()
@@ -54,12 +60,20 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
     return { title: this.requireString(args, 'title'), instructions: this.requireString(args, 'instructions') }
   }
 
+  touches(): Promise<readonly string[]> {
+    return Promise.resolve([NEW_SESSION_TOUCH])
+  }
+
   async run(args: ThreadOpenArgs, ctx: ToolContext): Promise<ToolResultData> {
     await requireProject(this.api, ctx.sessionId, this.id)
     const { id } = await this.api.sessions.create({ kind: 'coding', parentSessionId: ctx.sessionId, title: args.title })
-    const thread = await this.api.sessions.get(id)
-    await this.api.sessions.send(id, args.instructions)
-    return { text: `线程 T${thread.meta.ordinal ?? '?'} 已开,会话 id ${id};指令已发过去,它在后台自己跑。结果从看板(环境块 threads)与 thread_read 来,不用等。` }
+    const name = shortName(ordinalOf((await this.api.sessions.get(id)).meta.ordinal))
+    try {
+      await this.api.sessions.send(id, args.instructions)
+    } catch (err) {
+      throw new Error(`线程 ${name} 已建(会话 id ${id}),指令没发出去:${err instanceof Error ? err.message : String(err)};用 thread_send 把指令补发给 ${name},不要再开一个线程`)
+    }
+    return { text: `线程 ${name} 已开,会话 id ${id};指令已发过去,它在后台自己跑。结果从看板(环境块 threads)与 thread_read 来,不用等。` }
   }
 }
 
@@ -74,7 +88,7 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
     },
     required: ['thread', 'text'],
   }
-  readonly effects: readonly string[] = []
+  readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]
 
   constructor(private readonly api: ExtensionApi) {
     super()
@@ -84,18 +98,22 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
     return { thread: this.requireString(args, 'thread'), text: this.requireString(args, 'text') }
   }
 
+  touches(args: ThreadSendArgs): Promise<readonly string[]> {
+    return Promise.resolve([threadTouch(parseThreadRef(args.thread))])
+  }
+
   async run(args: ThreadSendArgs, ctx: ToolContext): Promise<ToolResultData> {
     await requireProject(this.api, ctx.sessionId, this.id)
     const card = await threadOfProject(this.api, ctx.sessionId, args.thread)
     const sent = await this.api.sessions.send(card.id, args.text)
-    const label = threadLabel({ ordinal: card.ordinal ?? 0, title: card.title })
+    const label = threadLabel({ ordinal: ordinalOf(card.ordinal), title: card.title })
     return { text: sent.steered ? `已发给 ${label};它正在跑,这句并入当前这一轮。` : `已发给 ${label},它开始新的一轮。` }
   }
 }
 
 export class ThreadReadTool extends Tool<ThreadReadArgs> {
   readonly id = 'thread_read'
-  readonly description = `读本项目一个线程最近几轮的文字(用户的话与助手的文字回复),第一行是它在看板上的那一行状态;lastTurns 缺省 ${THREAD_READ_DEFAULT_TURNS},最多 ${THREAD_READ_MAX_TURNS}。`
+  readonly description = `读本项目一个线程最近几轮的原文:第一行是它在看板上的那一行状态,下面与 ${HISTORY_READ_TOOL} 读线程是同一种写法(用户的话、助手的文字、每次工具调用一行加结果的前 200 字,每轮以「[时间] 消息 id」起头);lastTurns 缺省 ${THREAD_READ_DEFAULT_TURNS},最多 ${THREAD_READ_MAX_TURNS}。一次最多约 ${HISTORY_READ_BUDGET_BYTES / 1024}KB,读不完时末尾写着从哪条消息起用 ${HISTORY_READ_TOOL} 接着读。`
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -123,9 +141,10 @@ export class ThreadReadTool extends Tool<ThreadReadArgs> {
     const card = await threadOfProject(this.api, ctx.sessionId, args.thread)
     const folded = await this.api.sessions.get(card.id)
     const row = threadRowOf(card.id, folded, await this.api.sessions.status(card.id))
-    const turns = recentTurns(folded.messages, args.lastTurns)
-    const body = turns.length === 0 ? ['(还没有消息)'] : turns
-    return { text: [threadLine(row, this.api.clock.now()), '', ...body].join('\n') }
+    const turns = historyTurns(folded.messages, ctx.runId)
+    const ordinal = ordinalOf(card.ordinal)
+    const body = renderRead({ label: threadLabel({ ordinal, title: card.title }), sessionId: card.id, thread: shortName(ordinal), turns, start: Math.max(0, turns.length - args.lastTurns), count: args.lastTurns })
+    return { text: [threadLine(row, this.api.clock.now()), '', body].join('\n') }
   }
 }
 
@@ -137,7 +156,7 @@ export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
     properties: { summary: { type: 'string', description: '做了什么、结果怎样;第一句会出现在看板上,要能单独读懂' } },
     required: ['summary'],
   }
-  readonly effects: readonly string[] = []
+  readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]
 
   constructor(private readonly api: ExtensionApi) {
     super()
@@ -145,6 +164,10 @@ export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
 
   parse(args: unknown): { readonly summary: string } {
     return { summary: this.requireString(args, 'summary') }
+  }
+
+  touches(): Promise<readonly string[]> {
+    return Promise.resolve([OWN_SESSION_TOUCH])
   }
 
   async run(args: { readonly summary: string }, ctx: ToolContext): Promise<ToolResultData> {
@@ -161,7 +184,7 @@ export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
     properties: { reason: { type: 'string', description: '卡在哪、要谁决定什么;原样出现在看板上' } },
     required: ['reason'],
   }
-  readonly effects: readonly string[] = []
+  readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]
 
   constructor(private readonly api: ExtensionApi) {
     super()
@@ -169,6 +192,10 @@ export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
 
   parse(args: unknown): { readonly reason: string } {
     return { reason: this.requireString(args, 'reason') }
+  }
+
+  touches(): Promise<readonly string[]> {
+    return Promise.resolve([OWN_SESSION_TOUCH])
   }
 
   async run(args: { readonly reason: string }, ctx: ToolContext): Promise<ToolResultData> {
@@ -185,45 +212,25 @@ export async function requireProject(api: ExtensionApi, sessionId: string, toolI
 
 export async function threadOfProject(api: ExtensionApi, projectId: string, ref: string): Promise<SessionCard> {
   const children = await api.sessions.children(projectId)
-  const wanted = ref.trim()
-  const short = /^T(\d+)$/i.exec(wanted)
-  const card = short === null ? children.find((child) => child.id === wanted) : children.find((child) => child.ordinal === Number(short[1]))
+  const wanted = parseThreadRef(ref)
+  const card = 'id' in wanted ? children.find((child) => child.id === wanted.id) : children.find((child) => ordinalOf(child.ordinal) === wanted.ordinal)
   if (card !== undefined) return card
-  const known = children.map((child) => `T${child.ordinal}`).join('、')
-  throw new Error(`本项目没有线程 ${wanted};现有的线程:${known.length === 0 ? '(还没有)' : known}`)
+  const known = children.map((child) => shortName(ordinalOf(child.ordinal))).join('、')
+  throw new Error(`本项目没有线程 ${ref.trim()};现有的线程:${known.length === 0 ? '(还没有)' : known}`)
+}
+
+function parseThreadRef(ref: string): ThreadRef {
+  const wanted = ref.trim()
+  const short = SHORT_NAME_PATTERN.exec(wanted)
+  return short === null ? { id: wanted } : { ordinal: Number(short[1]) }
+}
+
+function threadTouch(ref: ThreadRef): string {
+  return 'id' in ref ? `session:${ref.id}` : `session:${shortName(ref.ordinal)}`
 }
 
 async function declare(api: ExtensionApi, sessionId: string, toolId: string, data: ThreadDeclarationData): Promise<void> {
   const folded = await api.sessions.get(sessionId)
   if (folded.meta.parentSessionId === undefined) throw new Error(`${toolId} 只能在项目的线程里用,这个会话不是线程(没有父会话)`)
   await api.ledger.append(sessionId, { type: THREAD_STATUS_RECORD, data })
-}
-
-function recentTurns(messages: readonly FoldedMessage[], turns: number): string[] {
-  const visible = messages.filter((message) => !message.deleted)
-  let start = visible.length
-  let users = 0
-  for (let i = visible.length - 1; i >= 0 && users < turns; i--) {
-    if (visible[i].role !== 'user') continue
-    users += 1
-    start = i
-  }
-  return visible.slice(start).map(renderMessage)
-}
-
-function renderMessage(message: FoldedMessage): string {
-  if (message.role === 'user') {
-    const from = message.source === 'user' ? '用户' : `用户(${message.source})`
-    const attachments = message.attachments.length === 0 ? '' : `(附件 ${message.attachments.length} 个)`
-    return `${from}:${inlineText(message.content)}${attachments}`
-  }
-  const text = message.parts.flatMap((part) => (part.kind === 'text' ? [inlineText(part.content)] : [])).join('\n')
-  const tools = message.parts.filter((part) => part.kind === 'tool').length
-  const toolNote = tools === 0 ? '' : `(调用了 ${tools} 次工具)`
-  const ending = message.status === 'streaming' ? '(还在跑)' : message.status === 'failed' ? `(失败:${message.error?.message ?? '没有原因'})` : message.status === 'aborted' ? '(被中止)' : ''
-  return `助手:${text.length === 0 ? '(没有文字)' : text}${toolNote}${ending}`
-}
-
-function inlineText(content: Inline | Ref): string {
-  return typeof content === 'string' ? content : '[内容太长,存在 blob 里]'
 }
