@@ -3,6 +3,7 @@ import { autoTitleExtension } from './auto-title/auto-title-extension.js'
 import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
+import { historyCompactExtension } from './history-compact/history-compact-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
 import { translateExtension } from './translate/translate-extension.js'
@@ -17,4 +18,5 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   autoTitleExtension,
   translateExtension,
   toolReviewExtension,
+  historyCompactExtension,
 ]

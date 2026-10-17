@@ -25,14 +25,31 @@ export class ModelView {
 
   constructor(private readonly options: ModelViewOptions) {}
 
-  async history(): Promise<readonly ModelMessage[]> {
+  history(): Promise<readonly ModelMessage[]> {
+    return this.historyWith(true)
+  }
+
+  private async historyWith(allowCompact: boolean): Promise<readonly ModelMessage[]> {
+    const { setup, recorder, context } = this.options
     const fold = this.options.fold()
-    const visible = messagesOnBranch(fold, this.options.setup.branchId).filter((m) => !m.deleted)
+    const visible = messagesOnBranch(fold, setup.branchId).filter((m) => !m.deleted)
     const compacted = applyCompaction(visible, fold)
-    const base: View = { runId: this.options.setup.runId, messages: compacted.map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
-    const view = await this.options.stages.transform('view', base, this.options.context)
+    const base: View = { runId: setup.runId, messages: compacted.map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
+    const writers = new Map<string, string>()
+    const view = await this.options.stages.transform('view', base, {
+      ...context,
+      recordStageChange: (change) => {
+        for (const field of change.fields) writers.set(field, change.by)
+        context.recordStageChange?.(change)
+      },
+    })
     if (view.compact !== null) {
-      await this.options.recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: 'ext:view' } })
+      const problem = allowCompact ? compactionProblem(view.compact.throughMessageId, visible, fold, setup.userMessage.id) : '这次请求已经压过一次'
+      if (problem !== null) context.log.warn('compaction ignored', { by: writers.get('compact'), throughMessageId: view.compact.throughMessageId, problem })
+      else {
+        await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${writers.get('compact') ?? 'view'}` } })
+        return this.historyWith(false)
+      }
     }
     const hidden = new Set(view.hide)
     return view.messages
@@ -87,6 +104,15 @@ export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedM
     current = branch.parentBranchId
   }
   return fold.messages.filter((m) => chain.some((link) => link.id === m.branchId && (link.untilSeq === null || m.seq <= link.untilSeq)))
+}
+
+function compactionProblem(throughMessageId: string, visible: readonly FoldedMessage[], fold: FoldedSession, currentUserMessageId: string): string | null {
+  const index = visible.findIndex((m) => m.id === throughMessageId)
+  if (index < 0) return '落点不是这条分支上的消息(助手消息用它折出来的 id,不带 #)'
+  const current = visible.findIndex((m) => m.id === currentUserMessageId)
+  if (current >= 0 && index >= current) return '落点不能是本轮用户消息或更晚'
+  if (fold.compacted !== null && visible.findIndex((m) => m.id === fold.compacted?.throughMessageId) >= index) return '落点只能比上一次压缩更晚'
+  return null
 }
 
 function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): FoldedMessage[] {

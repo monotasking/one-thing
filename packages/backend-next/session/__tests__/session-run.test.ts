@@ -104,6 +104,33 @@ describe('一轮对话', () => {
     }
   })
 
+  it('view.compact 的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,否则忽略;合法的当场切片并记下是哪只扩展压的', async () => {
+    await world.dispose()
+    const plan = { through: (messages: readonly { id: string; role: string }[]) => messages[0]?.id ?? '' }
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'squeezer', name: '压', version: '0', description: '' },
+      activate: (api) => { api.stages.transform('view', (view) => (view.messages.length >= 3 ? { compact: { throughMessageId: plan.through(view.messages), summary: '摘要' } } : undefined)) },
+    })] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '一' })
+    await session.idle()
+    plan.through = (messages) => messages.find((m) => m.role === 'assistant')?.id ?? ''
+    await session.send({ text: '二' })
+    await session.idle()
+    expect((await session.records()).some((r) => r.type === 'session/compacted')).toBe(false)
+    plan.through = (messages) => messages.filter((m) => m.role === 'user').at(-1)?.id ?? ''
+    await session.send({ text: '三' })
+    await session.idle()
+    expect((await session.records()).some((r) => r.type === 'session/compacted')).toBe(false)
+    plan.through = (messages) => messages[0]?.id ?? ''
+    await session.send({ text: '四' })
+    await session.idle()
+    const compacted = (await session.records()).filter((r) => r.type === 'session/compacted')
+    expect(compacted.map((r) => r.data)).toEqual([{ throughMessageId: session.fold().messages[0]?.id, summary: '摘要', by: 'ext:squeezer' }])
+    const request = world.fake.requests.at(-1)
+    expect(request?.messages.filter((m) => m.role !== 'system').map((m) => (m.content[0]?.kind === 'text' ? m.content[0].text : ''))).toEqual(['[此前对话的摘要]\n摘要', 'echo(1): 一', '二', 'echo(2): 二', '三', 'echo(3): 三', '四'])
+  })
+
   it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {
     const session = await world.sessions.create({ workdir: world.workdir, modelId: 'fake-counted' })
     await session.send({ text: 'one two three' })
