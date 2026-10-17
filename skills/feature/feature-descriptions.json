@@ -26,5 +26,6 @@
   "contract/job-records": "Job 账本的记录形状(S2-a 实现,这里只定形状):job/created、node-started(run 节点带预先铸好的 runId,崩溃恢复靠它查会话账本的 run/end)、node-ended、waiting(等收件 / 等账本记录 / 等人确认)、woke(带收件游标 inboxSeq,按它去重)、paused / resumed / ended;四种节点 run / call / wait / fanout。",
   "contract/cost": "花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。",
   "contract/translate": "自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。",
-  "contract/agent": "agent 定义契约(扩展 agent 的):list 查询(目录、激活的、各 agent 的卡),activate / reload 两条命令,AGENT_NOT_FOUND 错误码。"
+  "contract/agent": "agent 定义契约(扩展 agent 的):list 查询(目录、激活的、各 agent 的卡),activate / reload 两条命令,AGENT_NOT_FOUND 错误码。",
+  "backend-next/process": "子进程与 Worker 的记账处:Processes.spawn(按行读 stdout、写 stdin)、worker(worker_threads)、list、按主人收尾(SIGTERM → 宽限 → SIGKILL;Worker terminate)。扩展经 api.process 用,主人是 ext:<id>,停用时宿主自动收干净。"
 }

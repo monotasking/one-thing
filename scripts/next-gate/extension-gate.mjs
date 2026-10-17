@@ -7,7 +7,7 @@ import {
   listSourceFiles, readSource, repoRoot, report, resolveRelative, withFixture,
 } from './lib/next-structure.mjs'
 
-const FORBIDDEN_NODE_MODULES = new Set(['node:fs', 'fs', 'node:fs/promises', 'fs/promises', 'node:child_process', 'child_process'])
+const FORBIDDEN_NODE_MODULES = new Set(['node:fs', 'fs', 'node:fs/promises', 'fs/promises', 'node:child_process', 'child_process', 'node:worker_threads', 'worker_threads'])
 
 export function check(root = repoRoot) {
   const violations = []
@@ -34,7 +34,7 @@ export function check(root = repoRoot) {
         violations.push({ file, line, message: `扩展不 import 核心功能:${specifier}(只许 @onething/backend-next/extension)` })
       }
       if (FORBIDDEN_NODE_MODULES.has(specifier)) {
-        violations.push({ file, line, message: `扩展不直接碰文件系统与子进程:${specifier}(文件经 api.storage,子进程经 api.process)` })
+        violations.push({ file, line, message: `扩展不直接碰文件系统、子进程与 Worker:${specifier}(文件经 api.storage / api.files,子进程经 api.process.spawn,Worker 经 api.process.worker)` })
       }
     }
   }

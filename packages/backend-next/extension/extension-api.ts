@@ -9,6 +9,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
 import type { Tool } from '@onething/backend-next/toolkit'
+import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
 import type { Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
@@ -51,6 +52,19 @@ export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
+}
+
+export interface ProcessSupervision {
+  spawn(owner: string, command: string, args: readonly string[], options?: SpawnOptions): ChildHandle
+  worker(owner: string, file: string, data?: unknown): WorkerHandle
+  list(owner?: string): ProcessRow[]
+  disposeOwner(owner: string): Promise<void>
+}
+
+export interface ExtensionProcessApi {
+  spawn(command: string, args: readonly string[], options?: SpawnOptions): ChildHandle
+  worker(file: string, data?: unknown): WorkerHandle
+  list(): ProcessRow[]
 }
 
 export interface SignalEmitter {
@@ -112,6 +126,7 @@ export interface ExtensionCollections {
   readonly models: ModelCompletions
   readonly sessions: SessionFacts
   readonly signals: SignalEmitter
+  readonly processes: ProcessSupervision
 }
 
 export interface ExtensionApi {
@@ -130,6 +145,7 @@ export interface ExtensionApi {
   readonly models: ExtensionModelsApi
   readonly sessions: ExtensionSessionsApi
   readonly signals: SignalEmitter
+  readonly process: ExtensionProcessApi
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -224,6 +240,19 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
     },
+    process: {
+      spawn: (command, args, options) => {
+        const processes = wiring.collections().processes
+        reapOnDispose(wiring, processes)
+        return processes.spawn(`ext:${wiring.id}`, command, args, options)
+      },
+      worker: (file, data) => {
+        const processes = wiring.collections().processes
+        reapOnDispose(wiring, processes)
+        return processes.worker(`ext:${wiring.id}`, file, data)
+      },
+      list: () => wiring.collections().processes.list(`ext:${wiring.id}`),
+    },
     signals: {
       emit: (name, payload) => {
         if (!name.startsWith(`${wiring.id}.`)) throw new ExtensionApiError(`扩展 ${wiring.id} 只能发自己契约里的信号 ${wiring.id}.<名字>,不能发 ${name}`)
@@ -252,4 +281,12 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
 function requireSessionId(extensionId: string, sessionId: string | undefined): string {
   if (sessionId === undefined) throw new ExtensionApiError(`扩展 ${extensionId} 没给 providerId / modelId 时要给 sessionId`)
   return sessionId
+}
+
+const reapers = new WeakSet<ExtensionApiWiring>()
+
+function reapOnDispose(wiring: ExtensionApiWiring, processes: ProcessSupervision): void {
+  if (reapers.has(wiring)) return
+  reapers.add(wiring)
+  wiring.onDispose(() => processes.disposeOwner(`ext:${wiring.id}`))
 }

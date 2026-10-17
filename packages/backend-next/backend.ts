@@ -4,6 +4,7 @@ import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
+import { Processes } from '@onething/backend-next/process'
 import { ModelCalls, ProviderRegistry, modelsRoutes } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
@@ -41,6 +42,7 @@ export class Backend {
     readonly executors: ExecutorRegistry,
     readonly sessions: Sessions,
     readonly settings: Settings,
+    readonly processes: Processes,
     readonly http: HttpServer,
     readonly clock: Clock,
     readonly log: Logger,
@@ -85,6 +87,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   }
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const permissions = new PermissionDesk({ clock, log: log.child('permission') })
+  const processes = new Processes({ clock, log: log.child('process') })
   const toolkit = new Toolkit({ coreTools: CORE_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
@@ -94,12 +97,13 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    providers, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions,
+    providers, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes,
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, settings, http, clock, log, startedAt)
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, settings, processes, http, clock, log, startedAt)
   backend.own(() => settings.close())
   backend.own(() => sessions.close())
+  backend.own(() => processes.dispose())
   backend.own(() => host.dispose())
   http.mount(sessionRoutes(sessions), [sessionContract])
   http.mount(settingsRoutes(settings), [settingsContract])

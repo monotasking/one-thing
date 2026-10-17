@@ -12,6 +12,7 @@
     "./http-server": "./http-server/http-server.ts",
     "./logging": "./logging/logging.ts",
     "./permission": "./permission/permission.ts",
+    "./process": "./process/process.ts",
     "./provider": "./provider/provider.ts",
     "./provider-call": "./provider-call/provider-call.ts",
     "./session": "./session/session.ts",
