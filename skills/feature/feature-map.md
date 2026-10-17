@@ -24,6 +24,7 @@
 
 | id | 名字 | 是什么 |
 | --- | --- | --- |
+| `agent` | agent 定义 | 把 agent 定义成文件:store/ext/agent/truth/<名字>.md,frontmatter 写 name / provider / model / tools(逗号分开),正文是指令。设置 agent.active 点名哪只生效;environment 变换按它填模型、在 system 最前面加一段指令、把工具面裁成它列的那些(账本里已定的模型优先)。已有文件改了自动重读,新加文件经 agent.reload。 |
 | `auto-title` | 自动标题 | 第一轮完整结束后,拿用户的话与助手的回答请辅助模型起一个短标题,经 api.sessions.rename 写成 session/renamed(by ext:auto-title);已有标题、后续轮次、设置关掉都不动。 |
 | `cost` | 花费读数 | 看每次模型请求(含辅助请求,按 purpose 分)的用量,乘目录里的单价记一条 ext/cost/request,发 cost.updated 信号;查询 cost.session 按会话汇总。目录里没有单价的请求记 usd 为空、计进 unpriced。 |
 | `deepseek` | DeepSeek | DeepSeek 服务商:OpenAI Chat 协议,deepseek-chat 与 deepseek-reasoner 两个模型,思考块走 reasoning_content,缓存命中的输入按 prompt_cache_hit_tokens 记。钥匙读环境变量 ONETHING_NEXT_DEEPSEEK_KEY(凭证池在 S3-1)。 |
@@ -38,9 +39,10 @@
 
 | 文件 | 是什么 | 交出 |
 | --- | --- | --- |
+| `agent` | agent 定义契约(扩展 agent 的):list 查询(目录、激活的、各 agent 的卡),activate / reload 两条命令,AGENT_NOT_FOUND 错误码。 | `AgentCard` `AgentContract` `agentCardSchema` `agentContract` |
 | `backend` | 后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。 | `BackendContract` `backendContract` |
 | `contract-define` | defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体、事件流帧与 OpenAPI 路径的线上形状。 | `COMMON_ERRORS` `CommandInput` `CommandOutput` `CommandSpec` `CommonErrorCode` `Contract` `ContractError` `ContractShape` `ErrorBody` `ErrorCode` `OPENAPI_PATH` `QueryInput` `QueryOutput` `QuerySpec` `STREAM_PATH` `SignalPayload` `SignalSpec` `StreamFrame` `callPath` `defineContract` |
-| `contract-roster` | 契约名册:核心契约(backend、session、settings、models)与扩展契约(cost、translate …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。 | `ALL_CONTRACTS` `CORE_CONTRACTS` `EXTENSION_CONTRACTS` |
+| `contract-roster` | 契约名册:核心契约(backend、session、settings、models)与扩展契约(cost、translate、agent …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。 | `ALL_CONTRACTS` `CORE_CONTRACTS` `EXTENSION_CONTRACTS` |
 | `cost` | 花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。 | `CostContract` `CostSummary` `costBucketSchema` `costContract` `costSummarySchema` |
 | `extension-manifest` | 扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。 | `EXTENSION_ID_PATTERN` `ExtensionManifest` `ExtensionSettingsSpec` `ExtensionStorageKind` `ExtensionStorageSpec` `StageOrder` |
 | `inbox-records` | 应用级收件账本的记录形状(S2-a 实现,这里只定形状):ledger/opened、event/received(来源、种类、载荷、去重键)、event/missed(停机期间错过的触发只记不补发)、event/archived(所有等待者都越过且超过 30 天才归档)。核心类型里不出现任何事件源的名字。 | `INBOX_ARCHIVE_AFTER_DAYS` `INBOX_LEDGER_VERSION` `INBOX_RECORD_TYPES` `InboxEventArchived` `InboxEventMissed` `InboxEventReceived` `InboxLedgerOpened` `InboxRecord` `SealedInboxRecord` |
