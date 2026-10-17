@@ -1,6 +1,6 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedAssistantMessage, FoldedBranch, FoldedMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
+import { appendable, type ModelContentPart, type ModelMessage, type RequestAttribution, type TurnBlock, type TurnSetup, type SessionEnvironment, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { renderSystemReminder } from './session-context-update.js'
 import type { SessionRecorder } from './session-recorder.js'
@@ -27,7 +27,7 @@ export class ModelView {
     const { setup, recorder, context } = this.options
     const fold = this.options.fold()
     const visible = messagesOnBranch(fold, setup.branchId).filter((m) => !m.deleted)
-    const base: View = { runId: setup.runId, messages: applyCompaction(visible, fold).map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
+    const base: View = { runId: setup.runId, messages: toModelHistory(applyCompaction(visible, fold)), hide: appendable(), replace: {}, compact: null }
     const writers = new Map<string, string>()
     const view = await this.options.stages.transform('view', base, {
       ...context,
@@ -42,7 +42,7 @@ export class ModelView {
       const problem = compactionProblem(view.compact.throughMessageId, visible, fold, setup.userMessage.id)
       if (problem !== null) throw new Error(`扩展 ${by} 交的压缩落点不合法:${problem}`)
       await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
-      messages = applyCompaction(visible, this.options.fold()).map((m) => toModelMessages(m)).flat()
+      messages = toModelHistory(applyCompaction(visible, this.options.fold()))
     }
     const hidden = new Set(view.hide)
     return messages
@@ -58,17 +58,22 @@ export class ModelView {
       : [...environment.promptSystem].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id))
     const system = segments.map((s) => s.text).join('\n\n')
     const attribution: RequestAttribution = { system: segments.map((s) => ({ name: s.id, text: s.text })) }
-    const blocks = [...environment.promptTurn, ...setup.promptEphemeral]
-    if (blocks.length === 0) return { system, messages: history, attribution }
-    const reminder: ModelMessage = { id: `${setup.runId}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(blocks) }] }
-    return { system, messages: insertBefore(history, reminder, setup.userMessage.id), attribution }
+    return { system, messages: history, attribution }
   }
 }
 
-function insertBefore(history: readonly ModelMessage[], message: ModelMessage, beforeMessageId: string): ModelMessage[] {
-  const index = history.findIndex((m) => m.id === beforeMessageId)
-  if (index < 0) return [...history, message]
-  return [...history.slice(0, index), message, ...history.slice(index)]
+function toModelHistory(messages: readonly FoldedMessage[]): ModelMessage[] {
+  const blocksByUser = new Map<string, { runId: string; blocks: readonly TurnBlock[] }>()
+  for (const message of messages) {
+    if (message.role === 'assistant' && message.environmentBlocks.length > 0 && !blocksByUser.has(message.userMessageId)) blocksByUser.set(message.userMessageId, { runId: message.id, blocks: message.environmentBlocks })
+  }
+  const out: ModelMessage[] = []
+  for (const message of messages) {
+    const snapshot = message.role === 'user' ? blocksByUser.get(message.id) : undefined
+    if (snapshot !== undefined) out.push({ id: `${snapshot.runId}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(snapshot.blocks) }] })
+    out.push(...toModelMessages(message))
+  }
+  return out
 }
 
 export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {

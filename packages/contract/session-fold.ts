@@ -1,4 +1,5 @@
 import type { Inline, Ref } from './shapes.js'
+import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
   type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionKind, type ToolResult, type Usage,
@@ -53,6 +54,7 @@ export interface FoldedAssistantMessage {
   readonly userMessageId: string
   readonly providerId: string
   readonly modelId: string
+  readonly environmentBlocks: readonly TurnBlock[]
   readonly status: AssistantStatus
   readonly parts: readonly FoldedPart[]
   readonly usage: Usage | null
@@ -146,7 +148,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'run/start':
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
-        userMessageId: record.data.userMessageId, providerId: record.data.providerId, modelId: record.data.modelId,
+        userMessageId: record.data.userMessageId, providerId: record.data.providerId, modelId: record.data.modelId, environmentBlocks: record.data.environment.blocks,
         status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false,
       }] }
     case 'run/rejected':

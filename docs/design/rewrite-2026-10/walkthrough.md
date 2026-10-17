@@ -41,7 +41,7 @@
 | `backend.ts`、`backend-standalone-main.ts` | 装配配方 `assembleBackend()` 与进程入口(按路径把名册交给装配)。 | 包根 |
 | `packages/client-next/` | 客户端 SDK:`Transport`(fetch + Bearer,SSE 用 `eventsource-parser` 切帧)、`Client.of(契约)`、发现文件读取。只引契约。 | 客户端 |
 | `apps/cli-next/` | CLI `onething-next`:`backend start\|stop\|status`、`chat`,其余子命令由契约名册生成;机器优先。只经 SDK。 | 客户端 |
-| `extensions/<id>/` | 内置扩展,今天四只:`fake-provider`(测试用)、`deepseek`、`workspace`(环境块 `workdir` / `date`)、`project-instructions`(环境块 `project`)。名册 `extensions/builtin-extensions.ts`。 | 扩展 |
+| `extensions/<id>/` | 内置扩展,今天四只:`fake-provider`(测试用)、`deepseek`、`workspace`(环境块 `workdir` / `date`)、`project-instructions`(系统提示的 `project` 段)。名册 `extensions/builtin-extensions.ts`。 | 扩展 |
 
 每个目录的入口是 `<目录>/<目录>.ts`,文件名都以目录名打头,所以 `rg session-run` 只会命中一处。全部功能的入口交出什么、哪些不变量有测试,看生成的 `skills/feature/feature-map.md`。
 

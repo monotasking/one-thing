@@ -40,6 +40,16 @@
       "userMessageId": "m1",
       "providerId": "deepseek",
       "modelId": "deepseek-chat",
+      "environmentBlocks": [
+        {
+          "key": "workdir",
+          "text": "/w"
+        },
+        {
+          "key": "date",
+          "text": "2026-10-17"
+        }
+      ],
       "status": "completed",
       "parts": [
         {

@@ -109,6 +109,7 @@ export class Session {
       branchId: ROOT_BRANCH_ID, userMessageId: messageId,
       providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
       environmentHash: environment.inputsHash,
+      environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
     })
     for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
     if (setup.reject !== null) {

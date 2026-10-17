@@ -1,4 +1,5 @@
 import type { Inline, Ref } from './shapes.js'
+import type { TurnBlock } from './stages.js'
 
 export type SessionKind = 'chat'
 
@@ -57,6 +58,7 @@ export type RunStart = Rec<'run/start', {
   readonly providerId: string
   readonly modelId: string
   readonly environmentHash: string
+  readonly environment: { readonly blocks: readonly TurnBlock[] }
 }>
 export type RunRejected = Rec<'run/rejected', { readonly runId: string; readonly by: `ext:${string}`; readonly reason: string }>
 export type RunEnd = Rec<'run/end', {

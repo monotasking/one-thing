@@ -340,7 +340,7 @@ describe('一轮对话', () => {
     expect(world.models.inFlight(reply.id)).toEqual([])
   })
 
-  it('环境块:每次请求现挂一条当前全量的 system 消息,放在本轮用户消息之前;历史里不留旧的;轮级块只跟本轮;环境变了下一轮整块是新值', async () => {
+  it('环境块:每轮一条 system 消息放在那轮用户消息之前,内容是轮开始时的全部块含本轮一次性块;发过的留在历史里不改;环境变了只有新一轮的块是新值;run/start 记快照', async () => {
     await world.dispose()
     let turns = 0
     world = await buildWorld({ extensions: [defineExtension({
@@ -360,17 +360,25 @@ describe('一轮对话', () => {
     await session.send({ text: '二' })
     await session.idle()
     const second = world.fake.requests[1].messages
-    expect(second.map((m) => m.role)).toEqual(['user', 'assistant', 'system', 'user'])
-    expect(text(second[2])).toBe(`<system-reminder>\nworkdir: ${world.workdir}\ndate: 2026-10-16\n</system-reminder>`)
+    expect(second.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'system', 'user'])
+    expect(text(second[0])).toBe(text(first[0]))
+    expect(text(second[3])).toBe(`<system-reminder>\nworkdir: ${world.workdir}\ndate: 2026-10-16\n</system-reminder>`)
     const moved = path.join(world.workdir, 'sub')
     await session.appendMeta({ type: 'session/workdir-changed', data: { workdir: moved } })
     await session.send({ text: '三' })
     await session.idle()
     const third = world.fake.requests[2].messages
-    expect(third.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'system', 'user'])
-    expect(text(third[4])).toBe(`<system-reminder>\nworkdir: ${moved}\ndate: 2026-10-16\n</system-reminder>`)
+    expect(third.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'system', 'user', 'assistant', 'system', 'user'])
+    expect(third.slice(0, 5).map(text)).toEqual(second.slice(0, 5).map(text))
+    expect(text(third[6])).toBe(`<system-reminder>\nworkdir: ${moved}\ndate: 2026-10-16\n</system-reminder>`)
+    const starts = (await session.records()).filter((r) => r.type === 'run/start').map((r) => (r.data as { environment: { blocks: readonly unknown[] } }).environment.blocks)
+    expect(starts).toEqual([
+      [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }, { key: 'attached', text: 'a.png' }],
+      [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }],
+      [{ key: 'workdir', text: moved }, { key: 'date', text: '2026-10-16' }],
+    ])
     const lastBudget = (await session.budget())!.budget
-    expect(lastBudget.segments.filter((s) => s.group === 'environment')).toHaveLength(1)
+    expect(lastBudget.segments.filter((s) => s.group === 'environment')).toHaveLength(3)
   })
 
   it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {

@@ -40,6 +40,7 @@
       "userMessageId": "m1",
       "providerId": "fake",
       "modelId": "fake-1",
+      "environmentBlocks": [],
       "status": "rejected",
       "parts": [],
       "usage": null,
@@ -68,6 +69,7 @@
       "userMessageId": "m2",
       "providerId": "fake",
       "modelId": "fake-1",
+      "environmentBlocks": [],
       "status": "aborted",
       "parts": [
         {
@@ -103,6 +105,7 @@
       "userMessageId": "m3",
       "providerId": "fake",
       "modelId": "fake-1",
+      "environmentBlocks": [],
       "status": "failed",
       "parts": [],
       "usage": null,

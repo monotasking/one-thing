@@ -2,13 +2,14 @@ import { defineExtension } from '@onething/backend-next/extension'
 
 export const PROJECT_INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md'] as const
 export const PROJECT_INSTRUCTIONS_LIMIT_BYTES = 16 * 1024
+export const PROJECT_SYSTEM_SEGMENT = 'project'
 
 export const projectInstructionsExtension = defineExtension({
   manifest: {
     id: 'project-instructions',
     name: '项目说明',
     version: '0.0.0',
-    description: '环境块 project:工作目录根下 AGENTS.md(没有就 CLAUDE.md)的全文,封顶 16KB;文件改了块就变,换目录就换;子目录的说明文件不读。',
+    description: '系统提示的 project 段:工作目录根下 AGENTS.md(没有就 CLAUDE.md)的全文,封顶 16KB;文件改了段就变(整个缓存前缀重置一次),换目录就换;子目录的说明文件不读。它大而稳,所以进系统提示而不是每轮的环境块(request-composition.md §2)。',
   },
   activate(api) {
     const blocks = new Map<string, string | null>()
@@ -32,7 +33,7 @@ export const projectInstructionsExtension = defineExtension({
       if (env.workdir === null) return {}
       track(env.workdir)
       const text = blocks.get(env.workdir)
-      return text === undefined || text === null ? {} : { promptTurn: [{ key: 'project', text }] }
+      return text === undefined || text === null ? {} : { promptSystem: [{ id: PROJECT_SYSTEM_SEGMENT, text: `<project-instructions>\n${text}\n</project-instructions>`, order: 100 }] }
     })
     api.onDispose(() => { for (const stop of watching.values()) stop() })
   },

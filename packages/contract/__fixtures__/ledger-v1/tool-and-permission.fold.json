@@ -46,6 +46,7 @@
       "userMessageId": "m1",
       "providerId": "fake",
       "modelId": "fake-1",
+      "environmentBlocks": [],
       "status": "completed",
       "parts": [
         {

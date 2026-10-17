@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息(10-17 U26 改成每次请求现挂当前全量、放在用户消息之前、不差分不回放)、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools.load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息(10-17 两改,最终版见 `request-composition.md`:每轮一条小块放用户消息前、发过的留历史、`run/start` 记快照;项目说明进系统提示)、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools.load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -33,43 +33,43 @@
 
 ## 2. 环境块:是什么、长什么样、怎么更新
 
+正本是 `request-composition.md` §1–§3(10-17 拍定),这里只留结论。
+
 ### 2.1 定义
 
-环境块 = 这次请求时环境里应有的**全部**轮级块(`promptTurn`)加本轮的一次性块(`promptEphemeral`),渲染成**一条独立的 `system` 消息**,放在**本轮用户消息之前**,每次请求都现挂、都是当前全量。历史里不留旧的环境块;「模型看过什么」不记、不算、不回放。上线的词只有 system;`SessionEnvironment` 是后端内部那个算出来的对象的名字,不出现在请求里。
+环境块 = 一轮开始时环境里的轮级块(`promptTurn`)加本轮一次性块(`promptEphemeral`),渲染成**一条独立的 `system` 消息**,放在**那一轮用户消息之前**。只放小而一轮一变的东西(`workdir`、`date`、一次性块),几十 token;项目说明这类大而稳的内容在**系统提示**里(§3b),不在环境块。
 
-**10-17 用户拍定(U26)改掉 10-16 的差分方案**:差分要记「模型已看过的块」、只发变了的 key、在历史里原位置回放旧块。那套机器已经出过一次「第二轮起模型全盲」的 bug(旧块没回放、差分又说看过了),复杂度全花在省几千 token 上。现挂全量的代价是每轮多发一次环境块(项目说明封顶 16KB,约四千 token),它在请求尾部,服务商的前缀缓存只丢最后一轮那段;一轮里多次请求块的位置与字节不变,缓存命中。
+**发过的留在历史里**:每一轮的块原样留在它那一轮的位置,永不改写、不删除(压缩切掉整段除外)。这是缓存的要求:历史只追加,前缀逐字稳定。一轮里的多次请求块的位置与字节不变。不差分、不算「模型看过什么」、不回放 —— 块就在列表里。
 
-**线上角色由服务商协议类决定**:OpenAI 这一族接受历史里的 `system` 角色消息,就原样发 `system`;Anthropic 对话里只有 user / assistant,就并进紧挨的那条 user 消息成为它的第一个文本块,它的 API 会把相邻同角色合成一个 turn。不管哪种角色,**正文字节完全一样**。
+**快照记录**:`run/start.environment.blocks` 记轮开始时算出来的全部块。折账把它挂在那轮的助手消息上(`environmentBlocks`),视图在那轮用户消息前插块就读它;轨迹面板「模型这轮看到了什么环境」也读它。
 
-为什么不放顶层 system 参数:每次变化让整个前缀缓存失效,而且 system 跨会话就不再相同。
+**线上角色由服务商协议类决定**:OpenAI 这一族原样发 `system`;Anthropic 并进紧挨的那条 user 消息作为第一个文本块。正文字节相同。
+
+10-16 的差分 + 回放、10-17 上午的「现挂全量不留旧的」都被这版取代,来历见 `request-composition.md` 末尾的推理链。
 
 ### 2.2 字节长什么样
 
-每一轮的开头都是这两条,第二条才是用户的话:
-
 ```
-[system]
-<system-reminder>
-workdir: /Users/you/code/start-electron(macOS,zsh)
-date: 2026-10-17
-project: <AGENTS.md 全文,封顶 16KB>
-</system-reminder>
-
-[user]
-帮我看看 issue 12 为什么还没修
+[system]   系统提示(agent 规矩、全局 skill 清单、<project-instructions> 项目说明 </project-instructions>)
+[system]   <system-reminder>
+           workdir: /Users/you/code/start-electron(macOS,zsh)
+           date: 2026-10-17
+           </system-reminder>
+[user]     第 1 轮的话
+[assistant]
+[system]   <system-reminder> … 第 2 轮开始时的 workdir / date … </system-reminder>
+[user]     第 2 轮的话
 ```
-
-第二轮(什么都没变):历史里是第一轮的 user 与 assistant(**没有**第一轮那条 system),然后又是一条内容相同的 system 加这一轮的 user。第三轮换了目录、项目文件没了:system 里 `workdir` 是新路径,`project` 这一行不在,没有「removed」字样。一轮里助手调了工具再问模型:列表末尾追加助手的工具调用与工具结果,那条 system 位置不动、字节不变。
 
 ### 2.3 数据模型
 
-- 块:`TurnBlock { key, text }`,环境对象的 `promptTurn` 是当前应有的全部块;`TurnSetup.promptEphemeral` 是本轮才有的块,进本轮每一次请求的那条 system 消息,下一轮就没了。
-- 渲染:`<system-reminder>` 包着一行一个 `key: 文本`;大文本是 blob 引用时写 `[blob <hash>]`。
-- **没有记录**。环境块里有什么,从 `request/recipe.environmentHash`(环境输入指纹)与 `request/recipe.budget` 的 `environment` 段(字符数与估算 token)能看出大小与是否变过;正文从环境查询现算。
+- 块:`TurnBlock { key, text }`;大文本是 blob 引用时渲染成 `[blob <hash>]`。
+- 记录:`run/start.environment.blocks`(整块快照,不是差分)。
+- 预算表的 `environment` 段按块记字符与估算 token。
 
 ### 2.4 压缩与环境块
 
-压缩切掉的是历史里的用户与助手消息;环境块是每次请求现挂的,不在历史里,所以压缩落点切到哪儿都不影响它,摘要里也不需要带它。
+压缩按落点切掉一段历史,那段里的环境块随之切掉;落点之后每轮的块原样在。摘要里不需要环境信息。
 
 ### 2.5 怎么更新:什么触发,动哪些 key
 
@@ -77,8 +77,8 @@ project: <AGENTS.md 全文,封顶 16KB>
 
 | 触发 | 来源 | 会动的 key |
 | --- | --- | --- |
-| 换工作目录 | 账本 `session/workdir-changed` | `workdir`、`project`、`skills` |
-| 根目录说明文件改了 | project 扩展监听 / 轮开头重读 | `project` |
+| 换工作目录 | 账本 `session/workdir-changed` | 环境块 `workdir`、`skills`;系统提示的 `project` 段 |
+| 根目录说明文件改了 | project 扩展监听 | 系统提示的 `project` 段(缓存前缀重置一次) |
 | 装卸 skill | skills 扩展 `invalidate()` | system 的全局清单(下一轮 system 变)、环境块 `skills` |
 | MCP 连上 / 掉线 / `list_changed` | mcp 扩展 `invalidate()` | `mcp` |
 | `tools.load` | 账本 `tools/loaded` | 工具定义本身;`mcp` 那行的「未加载」字样 |
@@ -103,7 +103,7 @@ project: <AGENTS.md 全文,封顶 16KB>
 
 ## 3b. 项目说明文件:根目录常在;子目录的暂不做
 
-- 根目录 `<workdir>/AGENTS.md`(没有就 `CLAUDE.md`)→ 块 `project`,封顶 16KB,会话一开始就在;文件改了块就变。
+- 根目录 `<workdir>/AGENTS.md`(没有就 `CLAUDE.md`)→ **系统提示的 `project` 段**(`<project-instructions>` 包着全文),封顶 16KB,会话一开始就在;文件改了段就变。10-17 从环境块挪到系统提示:它大而稳,放每轮的块里会让缓存每轮丢一段(`request-composition.md` §2)。
 - 子目录的说明文件**暂不做**(用户 10-16:它把环境和工具调用耦合起来,今天没有真实需要)。将来要做的形状记在这里备查:工具碰到子目录下的文件时才加载成 `project:<相对目录>`,判据是准备段算出的脚印 `touches`(那时再记进 `toolCall/call`),这也会是第一个轮中更新的生产者。
 
 ## 4. MCP

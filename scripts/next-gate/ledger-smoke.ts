@@ -18,7 +18,7 @@ async function child(root: string, count: number, holdAfter: boolean): Promise<v
   for (let i = 0; i < count; i++) {
     const kind = i % 4
     if (kind === 0) await ledger.append({ type: 'message/user', data: { id: `m${i}`, branchId: 'main', content: `第 ${i} 句`, attachments: [], source: 'user' } })
-    else if (kind === 1) await ledger.append({ type: 'run/start', data: { runId: `r${i}`, branchId: 'main', userMessageId: `m${i - 1}`, providerId: 'fake', modelId: 'fake', environmentHash: 'e' } })
+    else if (kind === 1) await ledger.append({ type: 'run/start', data: { runId: `r${i}`, branchId: 'main', userMessageId: `m${i - 1}`, providerId: 'fake', modelId: 'fake', environmentHash: 'e', environment: { blocks: [] } } })
     else if (kind === 2) await ledger.append({ type: 'part/end', data: { runId: `r${i - 1}`, requestIndex: 0, partIndex: 0, kind: 'text', content: `回复 ${i}`, startedAt: i, endedAt: i + 1 } })
     else await ledger.append({ type: 'run/end', data: { runId: `r${i - 2}`, outcome: 'completed' } })
   }
