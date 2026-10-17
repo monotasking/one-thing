@@ -85,10 +85,10 @@ describe('一轮对话', () => {
     try {
       other.fake.script([{ toolCalls: [{ id: 't1', name: 'echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
       const session = await other.sessions.create({ workdir: other.workdir })
-      expect(session.environment().tools).toEqual(['read', 'write', 'bash', 'echo'])
+      expect(session.environment().tools).toEqual(['bash', 'echo', 'read', 'write'])
       await session.send({ text: '回声' })
       await session.idle()
-      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:read', 'core:write', 'core:bash', 'ext:echoer:echo'])
+      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:write'])
       const assistant = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
       const part = assistant?.parts.find((p) => p.kind === 'tool')
       expect(part?.kind === 'tool' && part.result && 'text' in part.result ? part.result.text : null).toBe('echo:hi')
@@ -97,10 +97,10 @@ describe('一轮对话', () => {
       const narrow = path.join(other.workdir, 'narrow')
       await fs.mkdir(narrow)
       const narrowSession = await other.sessions.create({ workdir: narrow })
-      expect(narrowSession.environment().tools).toEqual(['read', 'write', 'echo'])
+      expect(narrowSession.environment().tools).toEqual(['echo', 'read', 'write'])
       await narrowSession.send({ text: '窄' })
       await narrowSession.idle()
-      expect(other.fake.requests.at(-1)?.tools.map((t) => t.name)).toEqual(['read', 'write', 'echo'])
+      expect(other.fake.requests.at(-1)?.tools.map((t) => t.name)).toEqual(['echo', 'read', 'write'])
     } finally {
       await other.dispose()
     }

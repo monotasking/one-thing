@@ -8,7 +8,7 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
-import type { Tool } from '@onething/backend-next/toolkit'
+import type { Tool, ToolSelection, ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
 import type { Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
@@ -81,6 +81,8 @@ export interface EnvironmentInvalidation {
 
 export interface ToolRegistrations {
   register(tool: Tool, origin: string): () => void
+  registerSet(set: ToolSet, origin: string): () => void
+  resolve(selection: readonly string[]): ToolSelection
 }
 
 export interface LedgerAccess {
@@ -141,7 +143,7 @@ export interface ExtensionApi {
   readonly storage: ExtensionStorageSpace
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerAccess
-  readonly tools: { register(tool: Tool): () => void }
+  readonly tools: { register(tool: Tool): () => void; registerSet(set: ToolSet): () => void; resolve(selection: readonly string[]): ToolSelection }
   readonly models: ExtensionModelsApi
   readonly sessions: ExtensionSessionsApi
   readonly signals: SignalEmitter
@@ -270,6 +272,17 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
           collections.environment.invalidate()
         }
       },
+      registerSet: (set) => {
+        const collections = wiring.collections()
+        const unregister = collections.tools.registerSet(set, `ext:${wiring.id}`)
+        wiring.onDispose(unregister)
+        collections.environment.invalidate()
+        return () => {
+          unregister()
+          collections.environment.invalidate()
+        }
+      },
+      resolve: (selection) => wiring.collections().tools.resolve(selection),
     },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,

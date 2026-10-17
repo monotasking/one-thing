@@ -5,6 +5,7 @@ import type { ExtensionHost, StageContext } from '@onething/backend-next/extensi
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
+import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type Tool } from './toolkit-tool.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
@@ -54,26 +55,45 @@ export interface ToolkitOptions {
 
 export class Toolkit {
   private readonly tools = new Map<string, { readonly tool: Tool; readonly origin: string }>()
+  private readonly sets = new Map<string, { readonly set: ToolSet; readonly origin: string }>()
 
   constructor(private readonly options: ToolkitOptions) {
     for (const tool of options.coreTools) this.tools.set(tool.id, { tool, origin: 'core' })
+    this.registerSet({ id: 'local', tools: options.coreTools.map((tool) => tool.id) }, 'core')
   }
 
   register(tool: Tool, origin: string): () => void {
     if (this.tools.has(tool.id)) throw new Error(`工具 id 重复:${tool.id}`)
+    if (this.sets.has(tool.id)) throw new Error(`工具 id 与已登记的工具集合重名:${tool.id}(工具与集合共用一个名字空间)`)
     this.tools.set(tool.id, { tool, origin })
     return () => { if (this.tools.get(tool.id)?.tool === tool) this.tools.delete(tool.id) }
   }
 
-  ids(): readonly string[] {
-    return [...this.tools.keys()]
+  registerSet(set: ToolSet, origin: string): () => void {
+    if (this.sets.has(set.id)) throw new Error(`工具集合 id 重复:${set.id}`)
+    if (this.tools.has(set.id)) throw new Error(`工具集合 id 与已登记的工具重名:${set.id}(工具与集合共用一个名字空间)`)
+    const entry = { set, origin }
+    this.sets.set(set.id, entry)
+    return () => { if (this.sets.get(set.id) === entry) this.sets.delete(set.id) }
+  }
+
+  resolve(selection: readonly string[]): ToolSelection {
+    return resolveSelection(selection, new Set(this.tools.keys()), new Map([...this.sets].map(([id, { set }]) => [id, set])))
+  }
+
+  residentIds(): readonly string[] {
+    return this.sorted().filter(({ tool }) => tool.tier === 'resident').map(({ tool }) => tool.id)
   }
 
   surface(ids?: readonly string[]): readonly ToolSpec[] {
     const wanted = ids === undefined ? null : new Set(ids)
-    return [...this.tools.values()]
+    return this.sorted()
       .filter(({ tool }) => wanted === null || wanted.has(tool.id))
       .map(({ tool, origin }) => ({ ...tool.spec(), origin }))
+  }
+
+  private sorted(): Array<{ readonly tool: Tool; readonly origin: string }> {
+    return [...this.tools.values()].sort((a, b) => (a.tool.id < b.tool.id ? -1 : a.tool.id > b.tool.id ? 1 : 0))
   }
 
   async runBatch(calls: readonly ToolCallInput[], context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {

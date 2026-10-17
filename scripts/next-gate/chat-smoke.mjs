@@ -101,6 +101,9 @@ try {
     const plainId = plain.lines.find((l) => l?.kind === 'session')?.sessionId
     const plainCard = cli('session', 'get', `sessionId=${plainId}`).lines[0]
     check('⑤ 不带 --workdir 建的会话 kind=chat、workdir 空、一轮 completed', plain.code === 0 && plainCard?.meta?.kind === 'chat' && plainCard?.meta?.workdir === null && recordsOf(plain.lines).at(-1)?.data.outcome === 'completed', `code=${plain.code} meta=${JSON.stringify(plainCard?.meta)}`)
+    const plainRecipe = (cli('session', 'ledger', `sessionId=${plainId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
+    const plainTools = (plainRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
+    check('⑤ chat 会话那一轮的工具段仍是核心缺省面(全部常驻工具)且按 id 排序:bash, read, write', JSON.stringify(plainTools) === JSON.stringify(['bash', 'read', 'write']), JSON.stringify(plainTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
 

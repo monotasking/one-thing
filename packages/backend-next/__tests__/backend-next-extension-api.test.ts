@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
+import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
 
@@ -114,6 +115,18 @@ describe('扩展经 api 用到的通用件', () => {
     expect(() => hooks!.emit('other.changed')).toThrow(/只能发自己契约里的信号/)
     hooks!.emit('helper.changed')
     expect(signals).toEqual([['helper.changed', { ok: true }]])
+  })
+
+  it('api.tools.registerSet 登记的集合经 api.tools.resolve 展开(可以含核心的 local);扩展停用后集合跟着注销,再挑它进 unknown', async () => {
+    let hooks: { resolve(selection: readonly string[]): ToolSelection } | null = null
+    const b = await assemble([
+      ext('kit', (api) => { api.tools.registerSet({ id: 'kit-files', tools: ['write', 'read'], sets: ['local'] }) }),
+      ext('picker', (api) => { hooks = { resolve: (selection) => api.tools.resolve(selection) } }),
+    ])
+    expect(hooks!.resolve(['kit-files'])).toEqual({ tools: ['bash', 'read', 'write'], unknown: [] })
+    expect(() => b.toolkit.registerSet({ id: 'kit-files', tools: [] }, 'ext:other')).toThrow(/kit-files/)
+    await b.host.deactivate('kit')
+    expect(hooks!.resolve(['kit-files', 'read'])).toEqual({ tools: ['read'], unknown: ['kit-files'] })
   })
 
   it('profile 决定 requires:缺能力的扩展 unmet 带原因,status 查询的扩展表里看得到', async () => {

@@ -93,6 +93,13 @@ describe('AnthropicMessagesProvider', () => {
     ])
   })
 
+  it('编码:工具面为空时请求体不带 tools 字段;有工具才带', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const base = { modelId: 'm', system: '', params: {}, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }
+    expect(provider.encode({ ...base, tools: [] })).not.toHaveProperty('tools')
+    expect(provider.encode({ ...base, tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }] }).tools).toEqual([{ name: 'read', description: 'd', input_schema: { type: 'object' } }])
+  })
+
   it('思考档位:常开的模型要 off 就夹到最低档;可关的模型 off 写 disabled;不给档位就不发;带 signature 的思考块原样传回', async () => {
     const bodies: Record<string, unknown>[] = []
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async (_url, init) => {

@@ -86,6 +86,13 @@ describe('OpenAIChatProvider', () => {
     ])
   })
 
+  it('编码:工具面为空时请求体不带 tools 字段;有工具才带', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
+    const base = { modelId: 'plain', system: '', params: {}, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }
+    expect(provider.encode({ ...base, tools: [] })).not.toHaveProperty('tools')
+    expect(provider.encode({ ...base, tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }] }).tools).toEqual([{ type: 'function', function: { name: 'read', description: 'd', parameters: { type: 'object' } } }])
+  })
+
   it('思考档位:声明了档位的模型按 reasoning_effort 发,要 off 夹到最低档;只有一档的模型什么都不发;模型不认识的照用户给的发', async () => {
     const bodies: Record<string, unknown>[] = []
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async (_url, init) => {

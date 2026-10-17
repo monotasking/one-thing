@@ -53,7 +53,7 @@ describe('agent 定义扩展', () => {
     expect(await agent.commands.activate({ name: null })).toEqual({ active: null })
     const plain = await backend.sessions.create({ workdir: root })
     expect(plain.environment().modelId).toBe('fake-1')
-    expect(plain.environment().tools).toEqual(['read', 'write', 'bash'])
+    expect(plain.environment().tools).toEqual(['bash', 'read', 'write'])
     expect(plain.environment().promptSystem).toEqual([])
 
     await fs.writeFile(path.join(agentsDir(), 'writer.md'), '---\nmodel: fake-1\n---\n你是写作助手。\n')

@@ -83,7 +83,7 @@ export class Session {
   }
 
   environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), tools: this.deps.toolkit.ids() })
+    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), tools: this.deps.toolkit.residentIds() })
   }
 
   async send(input: SendInput): Promise<SendResult> {
