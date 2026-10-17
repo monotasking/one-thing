@@ -133,6 +133,25 @@ describe('threads 扩展', () => {
     expect(await rowOf(project, 2)).toMatchObject({ status: 'idle', lastRunOutcome: 'completed' })
   })
 
+  it('中止卡在 waiting-approval 的线程:线程 1 秒内收场 aborted、卡撤掉、看板回 idle;项目照跑', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '要授权')
+    await project.send({ text: '!hang' })
+    await thread.send({ text: '!tool write {"path":"a.txt","content":"A"}' })
+    await waitFor(async () => (await rowOf(project, 1))?.status === 'waiting-approval')
+    expect(thread.abort('user')).toBe(true)
+    const settled = await Promise.race([thread.idle(), new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 1000))])
+    expect(settled).toMatchObject({ outcome: 'aborted' })
+    expect(thread.pendingPermissions()).toEqual([])
+    await waitFor(async () => (await rowOf(project, 1))?.status === 'idle')
+    expect(await rowOf(project, 1)).toMatchObject({ status: 'idle', lastRunOutcome: 'aborted' })
+    expect(await backend.sessions.status(project.id)).toEqual({ running: true, pendingPermissions: 0, lastRunOutcome: null })
+    expect(project.abort('user')).toBe(true)
+    await project.idle()
+    await say(project, '还在吗')
+    expect(await backend.sessions.status(project.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+  })
+
   it('状态表的 blocked 与 completed 两行;线程再收到一句话旧声明作废;setStatus 完成与重开;错的会话答具名错误', async () => {
     const project = await newProject()
     const bystander = await newThread(project, '旁观')

@@ -10,6 +10,8 @@ import { ToolArgsError, type Tool } from './toolkit-tool.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
 
+const RUN_ABORTED_TEXT = '这一轮已中止,没有执行'
+
 export interface ToolCallInput {
   readonly id: string
   readonly toolId: string
@@ -153,14 +155,19 @@ export class Toolkit {
   private async execute(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {
     const { call, tool, args } = item
     if (context.signal.aborted) {
-      await this.finish(recorder, call, { text: '这一轮已中止,没有执行' }, false, null)
+      await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, null)
       return
     }
     const permission = await this.options.permissions.ask(
       { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${call.id}`, toolCallId: call.id, title: `${tool.id} ${summarize(call.args)}`, effects: tool.effects },
       context.askPolicy,
       recorder,
+      context.signal,
     )
+    if (permission.by === 'aborted') {
+      await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, 'deny')
+      return
+    }
     if (permission.decision === 'deny') {
       await this.finish(recorder, call, { text: `用户没有放行(${permission.by})` }, false, 'deny')
       return

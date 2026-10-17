@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
 import type { SessionCard } from '@onething/contract/session'
 import type { Page } from '@onething/contract/shapes'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import { SessionLedger } from '../session-ledger.js'
 import { sessionRoutes } from '../session-routes.js'
 import { buildWorld, type World } from './session-world.js'
 
@@ -46,6 +48,49 @@ describe('建会话的种类', () => {
       expect(world.sessions.exists(id)).toBe(false)
       await expect(fs.stat(world.storage.pathOf('sessions', id))).rejects.toThrow()
     }
+  })
+
+  it('已有的 id 再建拒 SESSION_EXISTS(含已删除的、含重启之后的);账本不多出第二条 session/created', async () => {
+    const project = await world.sessions.create({ id: 'taken', kind: 'project', workdir: world.workdir })
+    const gone = await world.sessions.create({ id: 'gone' })
+    await gone.appendMeta({ type: 'session/deleted', data: {} })
+    expect((await rejection(() => world.sessions.create({ id: 'taken' }))).code).toBe('SESSION_EXISTS')
+    expect((await rejection(() => world.sessions.create({ id: 'gone', workdir: world.workdir }))).code).toBe('SESSION_EXISTS')
+    world = await world.reopen()
+    expect((await rejection(() => world.sessions.create({ id: 'taken' }))).code).toBe('SESSION_EXISTS')
+    const reopened = await world.sessions.open(project.id)
+    expect((await reopened.records()).filter((record) => record.type === 'session/created')).toHaveLength(1)
+    expect(reopened.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
+  })
+})
+
+describe('进程被强杀后悬空的一轮', () => {
+  it('重开时最后一轮还是 streaming:先给这一轮没答的卡补 permission/answered by interrupted,再补 run/end failed Interrupted;status 不再说在跑;再开不再补', async () => {
+    const ledger = await SessionLedger.open(world.storage, 'crashed')
+    await ledger.append({ type: 'session/created', data: { kind: 'coding', workdir: world.workdir } })
+    await ledger.append({ type: 'message/user', data: { id: 'u1', branchId: ROOT_BRANCH_ID, content: '写个文件', attachments: [], source: 'user' } })
+    await ledger.append({ type: 'run/start', data: { runId: 'r1', branchId: ROOT_BRANCH_ID, userMessageId: 'u1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
+    await ledger.append({ type: 'permission/asked', data: { runId: 'r1', requestId: 'perm-done', toolCallId: 'w0', title: 'write a', effects: ['fs_write'] } })
+    await ledger.append({ type: 'permission/answered', data: { requestId: 'perm-done', decision: 'allow', by: 'user' } })
+    await ledger.append({ type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 'w1', toolId: 'write', args: { path: 'a.txt', content: 'A' } } })
+    await ledger.append({ type: 'permission/asked', data: { runId: 'r1', requestId: 'perm-w1', toolCallId: 'w1', title: 'write b', effects: ['fs_write'] } })
+    await ledger.close()
+    world = await world.reopen()
+    const before = 8
+    const session = await world.sessions.open('crashed')
+    const records = await session.records()
+    expect(records.slice(before).map((r) => [r.type, r.data])).toEqual([
+      ['permission/answered', { requestId: 'perm-w1', decision: 'deny', by: 'interrupted' }],
+      ['run/end', { runId: 'r1', outcome: 'failed', error: { name: 'Interrupted', message: '后端重启时这一轮没有收场' } }],
+    ])
+    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'failed' })
+    expect(session.pendingPermissions()).toEqual([])
+    expect(world.sessions.list().find((row) => row.meta.id === 'crashed')?.lastSeq).toBe(records.length)
+
+    world = await world.reopen()
+    const again = await world.sessions.open('crashed')
+    expect(await again.records()).toHaveLength(records.length)
+    expect(again.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'failed' })
   })
 })
 

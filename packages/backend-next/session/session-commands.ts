@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { SessionBudget, SessionStatus } from '@onething/contract/session'
-import type { Inline } from '@onething/contract/shapes'
-import { emptyFold, fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
+import type { Attachment, Inline } from '@onething/contract/shapes'
+import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type RunOutcome, type SealedSessionRecord } from '@onething/contract/session-records'
 import { appendable, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -22,6 +22,35 @@ import { Run, setupTurn, type RunResult } from './session-run.js'
 import { Steering } from './session-steering.js'
 
 export const ENVIRONMENT_CHANGED_SIGNAL = 'session.environment-changed'
+
+const INTERRUPTED_RUN_ERROR = { name: 'Interrupted', message: '后端重启时这一轮没有收场' } as const
+
+type SessionActor = 'user' | `ext:${string}`
+
+type TurnMessage = TurnSetup['userMessage']
+
+interface UserMessageDraft {
+  readonly id: string
+  readonly content: Inline
+  readonly source: SessionActor
+}
+
+class RunPlace {
+  readonly runId = randomUUID()
+  readonly steering = new Steering()
+  readonly released: Promise<RunResult | null>
+  run: Run | null = null
+  abortedBy: SessionActor | null = null
+  private resolveReleased!: (result: RunResult | null) => void
+
+  constructor(readonly userMessageId: string) {
+    this.released = new Promise((resolve) => { this.resolveReleased = resolve })
+  }
+
+  release(result: RunResult | null): void {
+    this.resolveReleased(result)
+  }
+}
 
 export class RunRejectedError extends Error {
   constructor(readonly runId: string, readonly by: string, readonly reason: string) {
@@ -48,7 +77,7 @@ export interface SendInput {
   readonly text: Inline
   readonly attachments?: readonly AttachmentInput[]
   readonly messageId?: string
-  readonly source?: 'user' | `ext:${string}`
+  readonly source?: SessionActor
 }
 
 export interface SendResult {
@@ -59,8 +88,7 @@ export interface SendResult {
 
 export class Session {
   private state: FoldedSession
-  private activeRun: Run | null = null
-  private steering = new Steering()
+  private place: RunPlace | null = null
   private readonly environmentState: SessionEnvironmentState
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
@@ -79,6 +107,18 @@ export class Session {
 
   onAppended(info: SessionAppended): void {
     this.state = foldRecord(this.state, info.record)
+    const place = this.place
+    if (info.record.type === 'message/user' && place !== null && info.record.data.id !== place.userMessageId) place.steering.push(info.record.data.id)
+  }
+
+  async endInterruptedRun(): Promise<void> {
+    const last = lastAssistantOf(this.state)
+    if (last === null || last.status !== 'streaming') return
+    for (const permission of this.state.permissions) {
+      if (permission.runId !== last.id || permission.decision !== null) continue
+      await this.ledger.append({ type: 'permission/answered', data: { requestId: permission.requestId, decision: 'deny', by: 'interrupted' } })
+    }
+    await this.ledger.append({ type: 'run/end', data: { runId: last.id, outcome: 'failed', error: INTERRUPTED_RUN_ERROR } })
   }
 
   fold(): FoldedSession {
@@ -95,48 +135,86 @@ export class Session {
       const { providerId, modelId } = this.environment()
       rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(providerId, modelId)), `${providerId}/${modelId}`)
     }
-    const messageId = input.messageId ?? randomUUID()
-    const source = input.source ?? 'user'
-    await this.ledger.append({ type: 'message/user', data: { id: messageId, branchId: ROOT_BRANCH_ID, content: input.text, attachments, source } })
-    if (this.activeRun !== null) {
-      this.steering.push()
-      return { messageId, runId: this.activeRun.id, steered: true }
+    const message: UserMessageDraft = { id: input.messageId ?? randomUUID(), content: input.text, source: input.source ?? 'user' }
+    const holder = this.place
+    if (holder !== null) {
+      await this.appendUserMessage(message, attachments)
+      const current = this.place
+      if (current !== null) return { messageId: message.id, runId: current.runId, steered: true }
+      if (holder.steering.has(message.id)) return { messageId: message.id, runId: holder.runId, steered: true }
+      return this.startTurn(this.occupy(message.id), message)
     }
-    const environment = this.environment()
-    const runId = randomUUID()
-    const recorder = new SessionRecorder(this.ledger, runId)
-    const baseSetup: TurnSetup = {
-      runId, sessionId: this.id, branchId: ROOT_BRANCH_ID,
-      userMessage: { id: messageId, content: input.text, source },
-      environment,
-      isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
-      override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
+    const place = this.occupy(message.id)
+    try {
+      await this.appendUserMessage(message, attachments)
+    } catch (err) {
+      this.release(place, null)
+      throw err
     }
-    const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
-    await recorder.runStart({
-      branchId: ROOT_BRANCH_ID, userMessageId: messageId,
-      providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
-      environmentHash: environment.inputsHash,
-      environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
-    })
-    for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
-    if (setup.reject !== null) {
-      await recorder.runRejected(setup.reject.by.startsWith('ext:') ? (setup.reject.by as `ext:${string}`) : `ext:${setup.reject.by}`, setup.reject.reason)
-      throw new RunRejectedError(runId, setup.reject.by, setup.reject.reason)
-    }
-    this.steering = new Steering()
-    const run = new Run({
-      setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
-      executors: this.deps.executors, steering: this.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-    })
-    this.activeRun = run
-    run.start().finally(() => { if (this.activeRun === run) this.activeRun = null })
-    return { messageId, runId, steered: false }
+    return this.startTurn(place, message)
   }
 
-  abort(by: 'user' | `ext:${string}` = 'user'): boolean {
-    if (this.activeRun === null) return false
-    this.activeRun.abort(by)
+  private occupy(userMessageId: string): RunPlace {
+    const place = new RunPlace(userMessageId)
+    this.place = place
+    return place
+  }
+
+  private appendUserMessage(message: UserMessageDraft, attachments: readonly Attachment[]): Promise<number> {
+    return this.ledger.append({ type: 'message/user', data: { id: message.id, branchId: ROOT_BRANCH_ID, content: message.content, attachments, source: message.source } })
+  }
+
+  private async startTurn(place: RunPlace, userMessage: TurnMessage): Promise<SendResult> {
+    try {
+      const environment = this.environment()
+      const recorder = new SessionRecorder(this.ledger, place.runId)
+      const baseSetup: TurnSetup = {
+        runId: place.runId, sessionId: this.id, branchId: ROOT_BRANCH_ID,
+        userMessage: { id: userMessage.id, content: userMessage.content, source: userMessage.source },
+        environment,
+        isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
+        override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
+      }
+      const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
+      await recorder.runStart({
+        branchId: ROOT_BRANCH_ID, userMessageId: userMessage.id,
+        providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
+        environmentHash: environment.inputsHash,
+        environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
+      })
+      for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
+      if (setup.reject !== null) {
+        await recorder.runRejected(setup.reject.by.startsWith('ext:') ? (setup.reject.by as `ext:${string}`) : `ext:${setup.reject.by}`, setup.reject.reason)
+        throw new RunRejectedError(place.runId, setup.reject.by, setup.reject.reason)
+      }
+      const run = new Run({
+        setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
+        executors: this.deps.executors, steering: place.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
+      })
+      place.run = run
+      if (place.abortedBy !== null) run.abort(place.abortedBy)
+      void run.start().then((result) => { this.release(place, result) })
+      return { messageId: userMessage.id, runId: place.runId, steered: false }
+    } catch (err) {
+      this.release(place, null)
+      throw err
+    }
+  }
+
+  private release(place: RunPlace, result: RunResult | null): void {
+    this.place = null
+    const next = place.abortedBy === null && place.steering.pending() ? latestUserMessageOf(this.state) : null
+    if (next !== null) {
+      this.startTurn(this.occupy(next.id), next).catch((err: unknown) => { this.deps.log.warn('follow-up turn did not start', { sessionId: this.id, messageId: next.id, err }) })
+    }
+    place.release(result)
+  }
+
+  abort(by: SessionActor = 'user'): boolean {
+    const place = this.place
+    if (place === null) return false
+    place.abortedBy = by
+    place.run?.abort(by)
     return true
   }
 
@@ -149,20 +227,23 @@ export class Session {
   }
 
   async idle(): Promise<RunResult | null> {
-    return this.activeRun === null ? null : this.activeRun.finished()
+    let result: RunResult | null = null
+    for (let place = this.place; place !== null; place = this.place) result = (await place.released) ?? result
+    return result
   }
 
   busy(): boolean {
-    return this.activeRun !== null
+    return this.place !== null
   }
 
   status(): SessionStatus {
-    return { running: runningOf(this.state), pendingPermissions: this.pendingPermissions().length, lastRunOutcome: lastRunOutcomeOf(this.state) }
+    return { running: runningOf(this.state), pendingPermissions: unansweredPermissionsOf(this.state), lastRunOutcome: lastRunOutcomeOf(this.state) }
   }
 
   inFlight(): { runId: string; parts: readonly InFlightPart[] } | null {
-    if (this.activeRun === null) return null
-    return { runId: this.activeRun.id, parts: this.deps.models.inFlight(this.activeRun.id) }
+    const place = this.place
+    if (place === null) return null
+    return { runId: place.runId, parts: this.deps.models.inFlight(place.runId) }
   }
 
   records(options: { after?: number } = {}): Promise<SealedSessionRecord[]> {
@@ -198,9 +279,28 @@ export class Session {
   }
 }
 
+function lastAssistantOf(state: FoldedSession): FoldedAssistantMessage | null {
+  for (let i = state.messages.length - 1; i >= 0; i--) {
+    const message = state.messages[i]
+    if (message.role === 'assistant') return message
+  }
+  return null
+}
+
+function latestUserMessageOf(state: FoldedSession): FoldedUserMessage | null {
+  for (let i = state.messages.length - 1; i >= 0; i--) {
+    const message = state.messages[i]
+    if (message.role === 'user' && !message.deleted && message.branchId === ROOT_BRANCH_ID) return message
+  }
+  return null
+}
+
+function unansweredPermissionsOf(state: FoldedSession): number {
+  return state.permissions.filter((permission) => permission.decision === null).length
+}
+
 function runningOf(state: FoldedSession): boolean {
-  const last = [...state.messages].reverse().find((message) => message.role === 'assistant')
-  return last !== undefined && last.role === 'assistant' && last.status === 'streaming'
+  return lastAssistantOf(state)?.status === 'streaming'
 }
 
 function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {

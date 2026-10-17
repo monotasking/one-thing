@@ -110,6 +110,8 @@ export class Sessions {
   }
 
   private async createNow(input: CreateSessionInput): Promise<Session> {
+    const id = input.id ?? randomUUID()
+    if (this.exists(id)) throw new ContractError('SESSION_EXISTS', `会话 ${id} 已经有了(删了的也算);不给 id 就由后端生成`)
     const kind = input.kind ?? (input.workdir === undefined && input.parentSessionId === undefined ? 'chat' : 'coding')
     if (kind === 'project' && input.parentSessionId !== undefined) throw new ContractError('PROJECT_WITH_PARENT', `project 会话不能有父会话(给了 parentSessionId ${input.parentSessionId})`)
     if (kind === 'project' && input.workdir === undefined) throw new ContractError('PROJECT_WITHOUT_WORKDIR', 'project 会话必须带工作目录')
@@ -117,7 +119,6 @@ export class Sessions {
     const workdir = thread === null ? input.workdir : thread.workdir
     if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
-    const id = input.id ?? randomUUID()
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
@@ -154,6 +155,7 @@ export class Sessions {
         },
       })
       session = await Session.open(id, ledger, { ...this.deps, index: this.index })
+      await session.endInterruptedRun()
       return session
     })()
     this.open_.set(id, opening)

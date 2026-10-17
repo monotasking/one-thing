@@ -140,7 +140,7 @@ export type PermissionAsked = Rec<'permission/asked', {
   readonly title: string
   readonly effects: readonly string[]
 }>
-export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' }>
+export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' }>
 
 export type ExtRecord = Rec<`ext/${string}`, unknown>
 

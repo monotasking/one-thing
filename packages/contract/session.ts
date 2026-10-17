@@ -147,6 +147,7 @@ export const sessionContract = defineContract('session', '会话:建、发消息
   },
   errors: {
     SESSION_NOT_FOUND: '没有这个会话',
+    SESSION_EXISTS: '这个 id 的会话已经有了(删了的也算);不给 id 就由后端生成',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',
     CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',

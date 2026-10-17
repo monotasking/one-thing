@@ -6,7 +6,8 @@ import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/
 import { Tool, writeTool } from '@onething/backend-next/toolkit'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { RequestBudget } from '@onething/contract/session-records'
-import { RunRejectedError } from '../session-commands.js'
+import { RunRejectedError, type SendResult, type Session } from '../session-commands.js'
+import { localExecutor } from '../session-local-loop.js'
 import { buildWorld, type World } from './session-world.js'
 
 let world: World
@@ -499,6 +500,125 @@ describe('一轮对话', () => {
     const reply = again.fold().messages[3] as FoldedAssistantMessage
     expect(reply.parts[0]).toMatchObject({ kind: 'text', content: 'echo(2): 第二句' })
     expect(world.sessions.list().map((r) => [r.meta.id, r.lastSeq])).toEqual([['keep', (await again.records()).length]])
+  })
+})
+
+describe('一个会话同时只有一个 Run', () => {
+  it('空闲会话同时来两条 send:只有一条开轮(steered false),另一条并入同一轮(steered true、同一个 runId);账本一条 run/start,第二条在这一轮里被回答', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const [a, b] = await Promise.all([session.send({ text: '一' }), session.send({ text: '二' })])
+    expect([a.steered, b.steered].sort()).toEqual([false, true])
+    expect(a.runId).toBe(b.runId)
+    expect((await session.idle())?.outcome).toBe('completed')
+    const records = await session.records()
+    expect(records.filter((r) => r.type === 'run/start')).toHaveLength(1)
+    expect(session.fold().messages.map((m) => m.role)).toEqual(['user', 'user', 'assistant'])
+    const reply = session.fold().messages[2] as FoldedAssistantMessage
+    expect(reply.status).toBe('completed')
+    expect(reply.parts.at(-1)).toMatchObject({ kind: 'text', content: 'echo(2): 二' })
+    expect(world.fake.requests.at(-1)?.messages.filter((m) => m.role === 'user').map((m) => m.content[0])).toEqual([{ kind: 'text', text: '一' }, { kind: 'text', text: '二' }])
+  })
+
+  it('收尾窗口里的插话:执行体最后一次看完插话之后、run/end 之前进来的一句,这一轮收场后立刻以它开下一轮并 completed', async () => {
+    await world.dispose()
+    const late: { session: Session | null; sent: SendResult | null } = { session: null, sent: null }
+    world = await buildWorld({
+      executors: [{ id: 'late-steer', uses: localExecutor.uses, drive: async (handle) => {
+        await localExecutor.drive(handle)
+        if (late.session !== null && late.sent === null) late.sent = await late.session.send({ text: '收尾时插一句' })
+      } }],
+      extensions: [defineExtension({
+        manifest: { id: 'late', name: '收尾插话', version: '0', description: '' },
+        activate: (api) => { api.stages.transform('environment', () => ({ executor: 'late-steer' })) },
+      })],
+    })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    late.session = session
+    const first = await session.send({ text: '开始' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(late.sent).toMatchObject({ steered: true, runId: first.runId })
+    const records = await session.records()
+    const lateIndex = records.findIndex((r) => r.type === 'message/user' && (r.data as { id: string }).id === late.sent?.messageId)
+    const starts = records.filter((r) => r.type === 'run/start').map((r) => r.data as { runId: string; userMessageId: string })
+    expect(starts).toHaveLength(2)
+    expect(starts[1].userMessageId).toBe(late.sent?.messageId)
+    expect(records.findIndex((r) => r.type === 'run/start' && (r.data as { runId: string }).runId === starts[1].runId)).toBeGreaterThan(lateIndex)
+    expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { runId: starts[1].runId, outcome: 'completed' } })
+    expect(session.fold().messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+    expect((session.fold().messages[3] as FoldedAssistantMessage).parts.at(-1)).toMatchObject({ kind: 'text', content: 'echo(2): 收尾时插一句' })
+    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+  })
+
+  it('收尾窗口里的插话(本地循环):request/response 落账时进来的一句,最终账本里它后面有新的 run/start 并 completed', async () => {
+    await world.dispose()
+    const late: { sent: Promise<SendResult> | null } = { sent: null }
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'late', name: '收尾插话', version: '0', description: '' },
+      activate: (api) => {
+        api.sessions.observe(({ sessionId, record }) => {
+          if (record.type === 'request/response' && late.sent === null) late.sent = api.sessions.send(sessionId, '收尾时插一句')
+        })
+      },
+    })] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '开始' })
+    await waitFor(() => late.sent !== null)
+    const sent = await late.sent!
+    await session.idle()
+    const records = await session.records()
+    const lateIndex = records.findIndex((r) => r.type === 'message/user' && (r.data as { id: string }).id === sent.messageId)
+    const startAfter = records.slice(lateIndex + 1).find((r) => r.type === 'run/start')
+    expect(startAfter).toBeDefined()
+    const runId = (startAfter?.data as { runId: string }).runId
+    expect(records.find((r) => r.type === 'run/end' && (r.data as { runId: string }).runId === runId)?.data).toMatchObject({ outcome: 'completed' })
+    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+  })
+
+  it('中止的那一轮里并进来的插话不另开轮;一轮还在 TurnSetup 时中止,它一开跑就收场 aborted、零请求', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '!hang' })
+    expect((await session.send({ text: '补一句' })).steered).toBe(true)
+    expect(session.abort('user')).toBe(true)
+    expect((await session.idle())?.outcome).toBe('aborted')
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(1)
+    expect(session.busy()).toBe(false)
+
+    await world.dispose()
+    const gate: { open: () => void } = { open: () => {} }
+    const opened = new Promise<void>((resolve) => { gate.open = resolve })
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'slow-setup', name: '慢开轮', version: '0', description: '' },
+      activate: (api) => { api.stages.transform('turnSetup', async () => { await opened; return undefined }) },
+    })] })
+    const slow = await world.sessions.create({ workdir: world.workdir })
+    const sending = slow.send({ text: '开始' })
+    await waitFor(() => slow.busy())
+    expect(slow.abort('user')).toBe(true)
+    gate.open()
+    expect((await sending).steered).toBe(false)
+    expect((await slow.idle())?.outcome).toBe('aborted')
+    expect(world.fake.requests).toHaveLength(0)
+    expect((await slow.records()).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'user' } })
+  })
+
+  it('权限卡挂着时中止:1 秒内收场 aborted、卡撤掉;账本记 permission/answered by aborted、工具结果是「已中止」、run/end aborted', async () => {
+    world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: 'stop.txt', content: 'x' } }] }])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '写' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    expect(session.abort('user')).toBe(true)
+    const settled = await Promise.race([session.idle(), new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 1000))])
+    expect(settled).toMatchObject({ outcome: 'aborted' })
+    expect(session.pendingPermissions()).toEqual([])
+    expect(world.permissions.pending()).toEqual([])
+    const records = await session.records()
+    expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: 'perm-w1', decision: 'deny', by: 'aborted' })
+    expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'user' } })
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny', result: { text: '这一轮已中止,没有执行' } })
+    expect(world.fake.requests).toHaveLength(1)
+    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    await expect(fs.stat(path.join(world.workdir, 'stop.txt'))).rejects.toThrow()
   })
 })
 

@@ -1,17 +1,20 @@
 export class Steering {
-  private count = 0
+  private readonly messageIds: string[] = []
+  private seen = 0
 
-  push(): void {
-    this.count += 1
+  push(messageId: string): void {
+    this.messageIds.push(messageId)
   }
 
   pending(): boolean {
-    return this.count > 0
+    return this.seen < this.messageIds.length
   }
 
-  drain(): number {
-    const taken = this.count
-    this.count = 0
-    return taken
+  drain(): void {
+    this.seen = this.messageIds.length
+  }
+
+  has(messageId: string): boolean {
+    return this.messageIds.includes(messageId)
   }
 }

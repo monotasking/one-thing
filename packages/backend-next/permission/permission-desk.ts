@@ -12,7 +12,7 @@ export interface PermissionRequest {
   readonly effects: readonly string[]
 }
 
-export type PermissionAnsweredBy = 'user' | 'policy' | 'timeout'
+export type PermissionAnsweredBy = 'user' | 'policy' | 'timeout' | 'aborted'
 
 export interface PermissionOutcome {
   readonly decision: PermissionDecision
@@ -32,7 +32,7 @@ export interface PermissionDeskOptions {
 
 interface Pending {
   readonly request: PermissionRequest
-  readonly resolve: (outcome: PermissionOutcome) => void
+  readonly settle: (outcome: PermissionOutcome) => void
 }
 
 export class PermissionDesk {
@@ -47,21 +47,26 @@ export class PermissionDesk {
     return effects.some((effect) => !this.autoAllow.has(effect))
   }
 
-  async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder): Promise<PermissionOutcome> {
+  async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionOutcome> {
     if (!this.needsAsking(request.effects)) return { decision: 'allow', by: 'policy' }
+    if (signal.aborted) return { decision: 'deny', by: 'aborted' }
     const outcome = await new Promise<PermissionOutcome>((resolve, reject) => {
-      const pending: Pending = { request, resolve }
+      const onAbort = (): void => { settle({ decision: 'deny', by: 'aborted' }) }
+      const withdraw = (): boolean => {
+        if (this.pendingByRequestId.get(request.requestId) !== pending) return false
+        this.pendingByRequestId.delete(request.requestId)
+        signal.removeEventListener('abort', onAbort)
+        return true
+      }
+      const settle = (answer: PermissionOutcome): void => { if (withdraw()) resolve(answer) }
+      const pending: Pending = { request, settle }
       this.pendingByRequestId.set(request.requestId, pending)
+      signal.addEventListener('abort', onAbort, { once: true })
       recorder.asked(request).then(() => {
         if (policy.wait === 'forever') return
-        this.options.clock.setTimeout(() => {
-          if (this.pendingByRequestId.get(request.requestId) !== pending) return
-          this.pendingByRequestId.delete(request.requestId)
-          resolve({ decision: 'deny', by: 'timeout' })
-        }, policy.wait)
+        this.options.clock.setTimeout(() => { settle({ decision: 'deny', by: 'timeout' }) }, policy.wait)
       }, (err: unknown) => {
-        this.pendingByRequestId.delete(request.requestId)
-        reject(err)
+        if (withdraw()) reject(err)
       })
     })
     await recorder.answered(request.requestId, outcome.decision, outcome.by)
@@ -71,8 +76,7 @@ export class PermissionDesk {
   respond(requestId: string, decision: PermissionDecision): boolean {
     const pending = this.pendingByRequestId.get(requestId)
     if (!pending) return false
-    this.pendingByRequestId.delete(requestId)
-    pending.resolve({ decision, by: 'user' })
+    pending.settle({ decision, by: 'user' })
     return true
   }
 
