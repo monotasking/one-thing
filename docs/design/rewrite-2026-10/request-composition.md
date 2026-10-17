@@ -96,7 +96,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 - `request/recipe.budget`:每段(系统提示按段、环境块、工具按条、历史按角色)的字符与估算 token,已有。
 - `request/response.usage.cachedInputTokens`:服务商报回的缓存命中数,已有。`session.budget` 查询把它一并答出,界面画「这次请求命中了多少」。
-- 真机冒烟(`--real`)加一条:同一会话聊三轮,第三轮请求的 `cachedInputTokens ≥ 上一轮 inputTokens 的 50%`(DeepSeek 按 64 token 块计命中,短对话下 90% 达不到,线放到一半;历史只追加、前缀稳定这件事靠它验收)。**已加(10-17),待用户带钥匙手跑。**
+- 真机冒烟(`--real`)加一条:同一会话聊三轮,第三轮请求的 `cachedInputTokens ≥ 上一轮 inputTokens 的 50%`(DeepSeek 按 64 token 块计命中,短对话下 90% 达不到,线放到一半;历史只追加、前缀稳定这件事靠它验收)。**10-17 用户带钥匙手跑,真 DeepSeek 三轮全绿,第三轮缓存命中 ≥ 上一轮输入的一半成立 —— 缓存推理验收通过。**
 
 ## 7. 不变量(每条一个会红的测试)
 
