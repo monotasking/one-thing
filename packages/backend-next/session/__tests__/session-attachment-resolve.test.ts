@@ -158,7 +158,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
 
   it('解析步单测:text_blob 与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
     const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')]])
-    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false } }
+    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, reference: null }
     const messages: ModelMessage[] = [
       { id: 'u', role: 'user', content: [{ kind: 'text_blob', ref: { hash: 'h1', bytes: 15 } }] },
       { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },

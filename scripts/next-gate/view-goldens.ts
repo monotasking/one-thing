@@ -33,6 +33,7 @@ const FIXTURE_IO: ResolveIO = {
   readFile: readFixtureFile,
   readBlob: async (hash) => { throw new Error(`账本夹具里不该有外置的 blob:${hash}`) },
   inputs: { image: true, document: true },
+  reference: null,
 }
 
 export const COMPOSED_CASES: Readonly<Record<string, readonly SystemSegment[]>> = {

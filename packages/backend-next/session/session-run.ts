@@ -145,7 +145,7 @@ export class Run {
     const modelId = setup.override.modelId ?? environment.modelId
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
-      io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(providerId, modelId)) },
+      io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(providerId, modelId)), reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') } },
     })
     return {
       setup,

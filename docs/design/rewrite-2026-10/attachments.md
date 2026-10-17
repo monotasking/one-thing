@@ -40,7 +40,7 @@ Attachment { path: string; name: string; mime: string; bytes: number; sha256: st
 两条路,由会话种类与路径决定,核心一个判断:
 
 - **引用路**:会话有工作目录、常驻面上有 `read`、路径在工作目录之内、且是文本(coding 会话与 `project.md` 的项目、线程都满足;chat 会话永远不满足)。用户消息里只放一行
-  `<attachment path="src/a.ts" mime="text/x-typescript" bytes="1234" />`(路径相对工作目录),正文不进请求。模型用 `read` 读,读到的永远是当下版本;内容只以工具结果的形式进账本(那是模型真看到的)。coding 缺省 agent 的规矩里有一句「带 `path` 没正文的附件用 `read` 读」(`tool-surface.md` §5)。
+  `<attachment path="src/a.ts" mime="text/x-typescript" />`(路径相对工作目录;不带 bytes,文件随时会变,发送时的大小会误导模型),正文不进请求。模型用 `read` 读,读到的永远是当下版本;内容只以工具结果的形式进账本(那是模型真看到的)。coding 缺省 agent 的规矩里有一句「带 `path` 没正文的附件用 `read` 读」(`tool-surface.md` §5)。
 - **内联路**:其余一切 —— chat 会话的全部附件、coding 会话里工作目录之外的文件、以及图片与 PDF(不管在哪)。拼请求时按路径读字节,编成这家的块:图片 → image 块(base64);PDF → Anthropic `document` / OpenAI `file`;文本 → 一个文本段 `<attachment name="报告.csv" mime="text/csv">正文</attachment>`。
 - **顺序**:附件段在前,用户的话在后,两家一样(Anthropic 建议图在文前;统一一个顺序,金样只有一种形状)。
 - **文本内联上限 256KB**(约六到十三万 token)。超了 `send` 拒,错误里说:coding 会话放进工作目录用 `read`,chat 会话拆小。不静默截断。

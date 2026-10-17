@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import path from 'node:path'
 import type { Attachment } from '@onething/contract/shapes'
 import type { ModelContentPart, ModelMessage } from '@onething/contract/stages'
 import { attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
@@ -7,6 +8,12 @@ export interface ResolveIO {
   readFile(path: string): Promise<Buffer | null>
   readBlob(hash: string): Promise<Buffer>
   readonly inputs: AttachmentInputs
+  readonly reference: AttachmentReference | null
+}
+
+export interface AttachmentReference {
+  readonly workdir: string | null
+  readonly canRead: boolean
 }
 
 export async function resolveAttachments(messages: readonly ModelMessage[], io: ResolveIO): Promise<ModelMessage[]> {
@@ -28,6 +35,8 @@ async function resolvePart(part: ModelContentPart, io: ResolveIO): Promise<reado
 
 async function resolveAttachment(attachment: Attachment, io: ResolveIO): Promise<readonly ModelContentPart[]> {
   const kind = attachmentKindOf(attachment.mime)
+  const referencedPath = kind === 'text' ? referencePathOf(attachment.path, io.reference) : null
+  if (referencedPath !== null) return [textPart(`<attachment path="${attributeValue(referencedPath)}" mime="${attributeValue(attachment.mime)}" />\n`)]
   if (kind === 'image' && !io.inputs.image) return [textPart(`[图片 ${attachment.name},这个模型看不了]\n`)]
   if (kind === null || (kind === 'document' && !io.inputs.document)) return [textPart(`[文件 ${attachment.name},这个模型看不了]\n`)]
   const bytes = await io.readFile(attachment.path)
@@ -41,6 +50,14 @@ function bodyOf(kind: AttachmentKind, attachment: Attachment, bytes: Buffer): Mo
   if (kind === 'image') return { kind: 'image', mime: attachment.mime, name: attachment.name, data: bytes.toString('base64') }
   if (kind === 'document') return { kind: 'document', mime: attachment.mime, name: attachment.name, data: bytes.toString('base64') }
   return textPart(`<attachment name="${attributeValue(attachment.name)}" mime="${attributeValue(attachment.mime)}">\n${bytes.toString('utf8')}\n</attachment>\n`)
+}
+
+function referencePathOf(file: string, reference: AttachmentReference | null): string | null {
+  if (reference === null || !reference.canRead || reference.workdir === null) return null
+  const root = path.resolve(reference.workdir)
+  const resolved = path.resolve(root, file)
+  if (resolved !== root && !resolved.startsWith(`${root}${path.sep}`)) return null
+  return path.relative(root, resolved).split(path.sep).join('/')
 }
 
 function textPart(text: string): ModelContentPart {
