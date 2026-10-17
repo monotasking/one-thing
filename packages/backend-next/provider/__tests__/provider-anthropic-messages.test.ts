@@ -1,5 +1,15 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { ModelMessage } from '@onething/contract/stages'
 import { AnthropicMessagesProvider, type ModelInfo, type ProviderSink } from '../provider.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const ENCODE_GOLDENS = path.join(here, '../__fixtures__/encode-v1')
+const VIEW_GOLDENS = path.join(here, '../../session/__fixtures__/view-v1')
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUg=='
+const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
 
 class TestProvider extends AnthropicMessagesProvider {
   readonly id = 'test-anthropic'
@@ -98,6 +108,54 @@ describe('AnthropicMessagesProvider', () => {
     const base = { modelId: 'm', system: '', params: {}, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }
     expect(provider.encode({ ...base, tools: [] })).not.toHaveProperty('tools')
     expect(provider.encode({ ...base, tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }] }).tools).toEqual([{ name: 'read', description: 'd', input_schema: { type: 'object' } }])
+  })
+
+  it('编码:只有文本段的用户消息照旧是 text 块;basic-turn 的消息列表与改前的金样逐字节相同', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const view = JSON.parse(readFileSync(path.join(VIEW_GOLDENS, 'basic-turn.view.json'), 'utf8')) as ModelMessage[]
+    const golden = JSON.parse(readFileSync(path.join(ENCODE_GOLDENS, 'basic-turn.anthropic.json'), 'utf8')) as { messages: unknown[] }
+    const body = provider.encode({ modelId: 'm', system: 'sys', tools: [], params: {}, signal: new AbortController().signal, messages: view })
+    expect(JSON.stringify(body.messages)).toBe(JSON.stringify(golden.messages))
+  })
+
+  it('编码:用户消息带图片、PDF 与文本三段时编成 image / document / text 三块,顺序照段的顺序;两种字节块都是 base64 source,document 的 title 是附件名', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 'u', role: 'user', content: [
+        { kind: 'image', mime: 'image/png', name: 'shot.png', data: PNG_BASE64 },
+        { kind: 'document', mime: 'application/pdf', name: '报告.pdf', data: PDF_BASE64 },
+        { kind: 'text', text: '看看这两个' },
+      ] },
+    ] })
+    expect(body.messages).toEqual([{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG_BASE64 } },
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: PDF_BASE64 }, title: '报告.pdf' },
+      { type: 'text', text: '看看这两个' },
+    ] }])
+  })
+
+  it('编码:占位行「这个模型看不了」是普通文本段,原样编成 text 块', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 'u', role: 'user', content: [{ kind: 'text', text: '[图片 shot.png,这个模型看不了]\n' }, { kind: 'text', text: '看看' }] },
+    ] })
+    expect(body.messages).toEqual([{ role: 'user', content: [{ type: 'text', text: '[图片 shot.png,这个模型看不了]\n' }, { type: 'text', text: '看看' }] }])
+  })
+
+  it('编码:助手消息里的图(助手产的 image { ref } 段与字节段)不发,也不抛;system 角色消息里的字节段也不发', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 's', role: 'system', content: [{ kind: 'text', text: '环境' }, { kind: 'image', mime: 'image/png', name: 'env.png', data: PNG_BASE64 }] },
+      { id: 'a', role: 'assistant', content: [
+        { kind: 'text', text: '画好了' },
+        { kind: 'image', ref: { hash: 'h', bytes: 3, mime: 'image/png' } },
+        { kind: 'image', mime: 'image/png', name: 'out.png', data: PNG_BASE64 },
+      ] },
+    ] })
+    expect(body.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: '环境' }] },
+      { role: 'assistant', content: [{ type: 'text', text: '画好了' }] },
+    ])
   })
 
   it('思考档位:常开的模型要 off 就夹到最低档;可关的模型 off 写 disabled;不给档位就不发;带 signature 的思考块原样传回', async () => {

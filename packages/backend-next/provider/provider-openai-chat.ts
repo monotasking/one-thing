@@ -1,6 +1,6 @@
 import OpenAI from 'openai'
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage, ThinkingLevel } from '@onething/contract/stages'
+import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
 import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
 import { ToolCallAssembler, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
 
@@ -54,9 +54,8 @@ export abstract class OpenAIChatProvider extends Provider {
   }
 
   protected encodeMessage(message: ModelMessage): unknown[] {
-    const text = (parts: readonly ModelMessage['content'][number][]): string => parts.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join('')
-    if (message.role === 'system') return [{ role: 'system', content: text(message.content) }]
-    if (message.role === 'user') return [{ role: 'user', content: text(message.content) }]
+    if (message.role === 'system') return [{ role: 'system', content: joinedText(message.content) }]
+    if (message.role === 'user') return [{ role: 'user', content: userContent(message.content) }]
     const out: unknown[] = []
     let pendingText = ''
     let pendingCalls: unknown[] = []
@@ -154,4 +153,24 @@ export abstract class OpenAIChatProvider extends Provider {
     if (toolCalls.length > 0) finish = 'tool_calls'
     return { finish, usage, toolCalls }
   }
+}
+
+function joinedText(parts: readonly ModelContentPart[]): string {
+  return parts.map((part) => (part.kind === 'text' ? part.text : '')).join('')
+}
+
+function userContent(parts: readonly ModelContentPart[]): string | unknown[] {
+  const carriesBytes = parts.some((part) => (part.kind === 'image' && 'data' in part) || part.kind === 'document')
+  return carriesBytes ? parts.flatMap(userBlock) : joinedText(parts)
+}
+
+function userBlock(part: ModelContentPart): unknown[] {
+  if (part.kind === 'text') return part.text.length > 0 ? [{ type: 'text', text: part.text }] : []
+  if (part.kind === 'image' && 'data' in part) return [{ type: 'image_url', image_url: { url: dataUrl(part.mime, part.data) } }]
+  if (part.kind === 'document') return [{ type: 'file', file: { filename: part.name, file_data: dataUrl(part.mime, part.data) } }]
+  return []
+}
+
+function dataUrl(mime: string, base64: string): string {
+  return `data:${mime};base64,${base64}`
 }

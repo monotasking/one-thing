@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage, ThinkingLevel } from '@onething/contract/stages'
+import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
 import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from './provider-base.js'
 
 export interface AnthropicMessagesProviderOptions {
@@ -68,7 +68,7 @@ export abstract class AnthropicMessagesProvider extends Provider {
 
   protected encodeMessage(message: ModelMessage): EncodedMessage[] {
     if (message.role !== 'assistant') {
-      const blocks = message.content.flatMap((part): unknown[] => (part.kind === 'text' && part.text.length > 0 ? [{ type: 'text', text: part.text }] : []))
+      const blocks = message.role === 'user' ? message.content.flatMap(userBlock) : message.content.flatMap(textBlock)
       return blocks.length === 0 ? [] : [{ role: 'user', content: blocks }]
     }
     const out: EncodedMessage[] = []
@@ -145,6 +145,16 @@ export abstract class AnthropicMessagesProvider extends Provider {
     if (toolCalls.length > 0) finish = 'tool_calls'
     return { finish, usage, toolCalls }
   }
+}
+
+function textBlock(part: ModelContentPart): unknown[] {
+  return part.kind === 'text' && part.text.length > 0 ? [{ type: 'text', text: part.text }] : []
+}
+
+function userBlock(part: ModelContentPart): unknown[] {
+  if (part.kind === 'image' && 'data' in part) return [{ type: 'image', source: { type: 'base64', media_type: part.mime, data: part.data } }]
+  if (part.kind === 'document') return [{ type: 'document', source: { type: 'base64', media_type: part.mime, data: part.data }, title: part.name }]
+  return textBlock(part)
 }
 
 function blockKind(type: string): OpenBlock['kind'] | null {

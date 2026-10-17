@@ -11,7 +11,22 @@
     },
     {
       "role": "user",
-      "content": "<attachment name=\"notes.md\" mime=\"text/markdown\">\n# 笔记\n\n- 附件夹具里的一份小笔记\n- 金样按路径读它\n\n</attachment>\n看看这张截图和这份笔记"
+      "content": [
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+          }
+        },
+        {
+          "type": "text",
+          "text": "<attachment name=\"notes.md\" mime=\"text/markdown\">\n# 笔记\n\n- 附件夹具里的一份小笔记\n- 金样按路径读它\n\n</attachment>\n"
+        },
+        {
+          "type": "text",
+          "text": "看看这张截图和这份笔记"
+        }
+      ]
     },
     {
       "role": "assistant",
