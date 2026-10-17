@@ -18,12 +18,14 @@ if (isMain(import.meta.url)) {
     }
   }
   if (!list) {
-    const result = spawnSync(process.execPath, [path.join(here, 'feature-map.mjs'), '--check'], { stdio: 'inherit' })
-    if (result.status !== 0) failed += 1
+    for (const script of ['feature-map.mjs', 'scorecard.mjs']) {
+      const result = spawnSync(process.execPath, [path.join(here, script), '--check'], { stdio: 'inherit' })
+      if (result.status !== 0) failed += 1
+    }
   }
   if (failed > 0) {
     console.error(`[next:gate] failed: ${failed} / ${GATES.length} 道门红`)
     process.exit(1)
   }
-  console.log(`[next:gate] ok — ${GATES.length} 道门自检通过且全绿,功能地图一致`)
+  console.log(`[next:gate] ok — ${GATES.length} 道门自检通过且全绿,功能地图与成绩表一致`)
 }

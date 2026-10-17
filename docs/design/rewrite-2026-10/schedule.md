@@ -16,11 +16,11 @@
 | | S0-3 | 一轮:Run、原语、默认循环、协议类、DeepSeek 扩展、三工具、权限桌 | 4 | |
 | | S0-4 | 契约(zod)、HTTP / SSE、`client-next` SDK、CLI(契约生成子命令 + `chat`) | 3 | |
 | | S0-5 | 环境与提示词的底座(独立 system 消息、回放、三个内容源、分段预算)+ 六件通用件(设置 / 账本读 / 模型元数据 / 扩展存储 / 宿主档位 / 时钟)+ 扩展登记工具 + S0 完成标志(**已做,10-16 至 10-17,十一笔 b88794422…cd0a8ecde;`--real` 档 10-17 用户手跑真 DeepSeek 全绿,S0 六条完成标志全部命中**) | 3 | ★ S0 完成标志 |
-| S1 试车 | S1-a | 入门层三题:T3 花费、T4 标题、T1 翻译 | 2 | |
-| | S1-b | 拦截与环境三题:T2 工具前审查、T5 压缩、T7 agent 定义 | 2.5 | |
-| | S1-c | 服务商题:T12 Anthropic 协议类 + 一家 | 2 | |
-| | S1-d | 生命周期三题:T13 子进程、T14 Worker + 派生存储、T15 宿主能力 | 2 | |
-| | S1-e | 成绩表脚本 `next:scorecard` | 0.5 | ★ 用户审第一次 |
+| S1 试车 | S1-a | 入门层三题:T3 花费、T4 标题、T1 翻译(**已做,10-17**) | 2 | |
+| | S1-b | 拦截与环境三题:T2 工具前审查、T5 压缩、T7 agent 定义(**已做,10-17**) | 2.5 | |
+| | S1-c | 服务商题:T12 Anthropic 协议类 + 一家(**已做,10-17**) | 2 | |
+| | S1-d | 生命周期三题:T13 子进程、T14 Worker + 派生存储、T15 宿主能力(**已做,10-17**) | 2 | |
+| | S1-e | 成绩表脚本 `next:scorecard`(**脚本已做,10-17**) | 0.5 | ★ 用户审第一次(待) |
 | S2 过程层 | S2-a | `Job` + 收件账本 + 事件源集合 + 定时器事件源 + 崩溃恢复四条 | 5 | |
 | | S2-b | T6 goal、T11 定时、T9 固定流程(带人工确认)、T8 委派,全部用 Job 写 | 3 | |
 | | S2-c | `branch` 原语 + T10 分叉对比 | 2 | |
@@ -144,8 +144,14 @@
 >
 > 出入:① 压缩扩展 id 叫 `history-compact` 不叫 `compact`,`compact` 是 `View` 的字段名,核心里到处是这个字面量,`core:gate` 会全算成点名扩展(与 S1-a 的 `auto-title` 同一个坑,写进交接 §8 ②的注意事项);② 估算器照抄旧后端(中文 1.8 字一个 token、其余 4 字),T5 自己算输入估算,没用预算表(预算表记的是上一次请求,夹的是这一次);③ agent 定义文件放在扩展自己的 truth 目录 `store/ext/agent/truth/<名字>.md`,激活用设置 `agent.active` 全局一只,按会话绑 agent 等 `session/created` 有 agent 一格再做;frontmatter 自己解析 `key: value` 行,不引 YAML 库(S3-2 装载器来了再换);④ 缺的一件:`api.files` 没有目录监听,新加的定义文件要经 `agent.reload`,已有文件改了能自动重读;⑤ 冒烟脚本先经 `settings patch` 关掉工具前审查再跑带工具那一段,因为假服务商答不出 SAFE、审查会把一切否决 —— 顺手证了 settings 契约从 CLI 可用、内置扩展在真进程里跑(`ext/cost/request` 随流出来)。
 - **S1-c**(2 天)T12:`AnthropicMessagesProvider` 协议类进核心(一笔,零功能名)+ 一家子类成扩展(一笔)。
+
+> **状态:S1-c 已做(10-17,两笔)。** 协议类 768e66c91:`provider/provider-anthropic-messages.ts` +162(零服务商名;流式三种块、`partial_json` 边到边、用量从 `message_start` / `message_delta` 读、`cache_read_input_tokens` 记缓存命中;请求体 `system` 顶层、`system` 角色消息并进 `user`、工具结果是 `user` 的 `tool_result` 块、相邻同角色合并、`max_tokens` 必填按模型上限,模型不认识用常数 8192),入口两行。扩展 8ff0e3246:`extensions/claude/` 只写这一家的事实(四个模型的窗口 1M、输出 128K、单价抄 10-17 官方页;haiku 记 10 万 token 以下那一档),钥匙读 `ONETHING_NEXT_ANTHROPIC_KEY`;功能目录外只有名册一行与功能地图,核心 0 行。出入:思考档位(`thinking` 参数 / `effort`)没接,S3-1 做这家的真机门时再定;没有本地分词器,`tokenizer` 答 null 走 `chars/4`。
 - **S1-d**(2 天)T13 假 stdio 子进程(`api.process.spawn`,activate 起、deactivate 收,零残留 = 子进程数 0)、T14 Worker + `derived` 存储(删了自己重建)、T15 `requires: ['speechOutput']`(缺省档不激活)。
+
+> **状态:S1-d 已做(10-17,原语一笔 + 三题三笔)。** 原语 411579277:核心功能 `process/`(`Processes`:`spawn` 按行读 stdout / 写 stdin、`worker`、`list`、按主人收尾 SIGTERM → 宽限 3 秒 → SIGKILL),`api.process.spawn / worker / list` 以 `ext:<id>` 为主人、扩展停用宿主自动收;`extension-gate` 连 `node:worker_threads` 也不许扩展直接碰。三题(都不进内置名册,只给测试与成绩表):T13 `stdio-probe` 01958e53e(node 回显子进程,停用后 pid 不活、表上零残留)、T14 `word-index` 9a28b21b1(`worker_threads` 数词频,结果落 `derived/index.json`,删了 `ensure` 自己重建;`*-worker.ts` 算进程入口:不被 import、允许直接用 `worker_threads`,门与 import 副作用测试同步)、T15 `speech-probe` 324fe0c46(`requires: ['speechOutput']`,缺省档 `unmet` 带原因,`profile` 给了才激活)。三题核心 0 行。出入:Worker 入口是 `.ts` 文件由 Node 24 直接剥类型跑(CI 的 Node 22.18+ 同样),S4 打包时构建配方要按清单读 Worker 文件;`api.host.*`(宿主独有能力的调用面)还没有,T15 只证了「缺能力不激活」这一半。
 - **S1-e**(0.5 天)`scripts/next-gate/scorecard.mjs`(`next:scorecard`):按提交标签 `[Tn]` 从 `git diff --stat` 生成 `docs/audit/extension-scorecard-2026-10.md`,过期就红。★ 用户审:看成绩表与两三只扩展的 `activate`;若有题目要改核心且不是「加原语」,回 S0 改骨架。
+
+> **状态:S1-e 脚本已做(10-17),★ 用户审待做。** `next:scorecard` 从提交历史生成成绩表(`[Tn]` 提交一行一题;以「(S1-x 原语)」收尾的提交单独一表),`--check` 进 `next:gate`。成绩:11 笔题目提交里核心改动只有两处 —— T5 的压缩落点校验(+31/−5,是把 v3 §3.3 写明的规矩补进核心,不是为题目开口)与 T12 的协议类(+166,协议类本来就定义在核心);其余九笔核心 0 行。两笔原语(S1-a 入门层六件、S1-d 子进程与 Worker)单独一表。请审:成绩表 `docs/audit/extension-scorecard-2026-10.md`,以及 `extensions/translate/`(入门层最小样)、`extensions/history-compact/`(唯一碰了核心的题)、`extensions/agent/`(environment 变换)三只的 `activate`。
 
 ## 3. S2 过程层与补原语(约 10.5 天)
 
