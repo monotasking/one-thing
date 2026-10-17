@@ -68,14 +68,16 @@ threads:
 - **滚出去的轮不扔,留一张目录**。替代它们的那条「摘要」消息不请模型写,由程序从折账生成,一轮一行:
 
   ```
-  此前 37 轮已滚出上下文,要细节用 history_read / history_search:
-  - [10-17 09:12] 用户: 登录偶发超时,查一下 → 助手: 定位到连接池… (开了线程 T3)
-  - [10-17 09:40] 用户: 顺手把 utils 拆了 → 助手: 拆成三个文件…
+  此前 37 轮已滚出上下文。
+  这些轮仍在账本里,可按消息 id 读(每行末尾的 #<id>)。
+  - [此前 2 轮的摘要]
+  - [10-17 09:12] 用户: 登录偶发超时,查一下 → 助手: 定位到连接池… (工具 2 次) #8f2c1d3e-…
+  - [10-17 09:40] 用户: 顺手把 utils 拆了 → 助手: 拆成三个文件… (工具 1 次) #0b9e4a77-…
   …
-  更早的 12 轮只能用 history_search 查。
+  更早的 12 轮没有列出。
   ```
 
-  目录最多 50 行(最近滚出的 50 轮),每行取用户与助手第一行各不超过 80 字,加这一轮开过的线程短号。目录是确定性的,**没有失败模式**;它走的还是 `View.compact` 与 `session/compacted` 那个口子,核心一行不改。
+  目录最多 50 行(最近滚出的 50 轮),每行取用户与助手第一行各不超过 80 字、工具次数、那一轮用户消息的 id(主 agent 直接 `history_read { fromMessageId }`);头两行不提工具名(目录策略可能被配给没有历史工具的会话)。目录**不另落账**,每次压缩从折账重算(滚出去的轮都还在账本里;账本里有过模型摘要的写成一行「此前 N 轮的摘要」并计数)。目录是确定性的,**没有失败模式**;它走的还是 `View.compact` 与 `session/compacted` 那个口子,核心一行不改。(10-18 审查后改:原先另记一条 `ext/history-compact/index`,是可推算、会漂的第二份事实,而且在 view 变换里落账早于核心校验落点。)
 - **策略按会话种类配**:`history-compact` 的设置多一格 `strategy: { chat: 'summary', coding: 'summary', project: 'index' }`。线程是干活的,要细节连贯,用摘要;项目主聊天是指挥台,要的是「发生过什么」加随时能查,用目录。
 - **要细节用工具**(`project` 集合里的两只):`history_search { query, since?, thread? }` 搜本项目的主聊天与全部线程(`thread` 是短号或会话 id,只搜那一个;正在跑的这一轮与两只历史工具自己的调用不进被搜的文字),答命中的轮(时间、主聊天或短号、消息 id、命中行前后各一行,最多 20 条);`history_read { thread?, fromMessageId?, lastTurns? }` 按范围读原文(缺省主聊天最近 5 轮),工具自己按轮截到约 24KB 并说从哪条消息接着读。v1 直接扫本项目的几本账(`api.ledger.read`),S3-3 的检索索引来了换成查索引,工具的形状不变。两只工具只认本项目的会话,别的会话拒。
 
@@ -83,12 +85,12 @@ threads:
 
 | 工具 | 做什么 | 效果 |
 | --- | --- | --- |
-| `thread_open { title, instructions, agent? }` | `api.sessions.create({ kind: 'coding', workdir: 项目的, parentSessionId })` + `api.sessions.send(threadId, instructions, { source: 'ext:threads' })`,**立刻返回**线程 id 与短号,不等它跑 | `session_create`,缺省免问(看板当场可见、随时能停) |
-| `thread_send { thread, text }` | 往线程发一句(线程在跑就是插话,核心已有) | 免问 |
-| `thread_read { thread, lastTurns? }` | 读线程最近几轮的文字(折账 → 文本,封顶 32KB) | 只读 |
+| `thread_open { title, instructions }` | `api.sessions.create({ kind: 'coding', workdir: 项目的, parentSessionId })` + `api.sessions.send(threadId, instructions)`(来源自动是 `ext:threads`),**立刻返回**线程 id 与短号,不等它跑;建了会话但第一句没发出去时说清「T<n> 已建,用 `thread_send` 补发,不要再开」 | `session_write`(免问但不算只读:同一批里写同一线程的调用串行),`touches` `session:new` |
+| `thread_send { thread, text }` | 往线程发一句(线程在跑就是插话,核心已有) | `session_write`,`touches` `session:<线程>` |
+| `thread_read { thread, lastTurns? }` | 看板那一行 + 线程最近几轮的原文(与 `history_read` 同一套按轮渲染,自己截到约 24KB 并说从哪条消息接着读) | 只读 |
 | `history_search` / `history_read` | §4 | 只读 |
 
-主 agent 的内置缺省定义 `project`:`tools: project, read`(能看文件、能查、能开线程,**不**带 `write` / `bash`:指挥台自己不动手,要动手就开线程;用户要让它亲自动手,自己的 agent 文件改一行 `tools:`)。
+主 agent 的内置缺省定义 `project`:`tools: project, read`(能看文件、能查、能开线程,**不**带 `write` / `bash`:指挥台自己不动手,要动手就开线程;用户要让它亲自动手,自己的 agent 文件改一行 `tools:`)。线程的内置定义 `thread`:`tools: local, thread`,`thread_done` / `thread_blocked` 同样是 `session_write`,`touches` `session:self`。原设计里 `thread_open` 的 `agent?` 参数没有做(线程一律用内置 `thread` 那只或用户激活到 `thread` 格的定义)。「免问」与「只读」是两件事:权限桌的 `autoAllowEffects` 管问不问,`readOnlyEffects` 管调度器要不要按 `touches` 串行(10-18 审查后分开,`session_write` 免问但不只读)。
 
 ## 6. loop 与 Job
 
