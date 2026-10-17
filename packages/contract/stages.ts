@@ -19,6 +19,13 @@ export const appendable = <T>(items: readonly T[] = []): Appendable<T> => items 
 
 export type ThinkingLevel = 'off' | 'low' | 'medium' | 'high'
 
+export const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high']
+
+export interface ModelThinking {
+  readonly levels: readonly ThinkingLevel[]
+  readonly default: ThinkingLevel
+}
+
 export interface SystemSegment {
   readonly id: string
   readonly text: string
@@ -40,7 +47,7 @@ export interface SessionEnvironment {
   readonly inputsHash: string
   providerId: string
   modelId: string
-  thinking: ThinkingLevel
+  thinking: ThinkingLevel | null
   executor: string
   systemPrompt: SystemPromptMode
   flags: Readonly<Record<string, boolean>>
@@ -75,6 +82,7 @@ export interface TurnSetup {
 
 export type ModelContentPart =
   | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'reasoning'; readonly text: string; readonly signature?: string }
   | { readonly kind: 'image'; readonly ref: Ref }
   | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
   | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }

@@ -22,10 +22,11 @@
     "./toolkit": "./toolkit/toolkit.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0",
     "@hono/node-server": "^2.1.5",
     "@hono/zod-validator": "^0.9.1",
-    "eventsource-parser": "^3.0.6",
     "hono": "^4.13.13",
+    "openai": "^7.36.0",
     "zod": "^4.2.1"
   }
 }

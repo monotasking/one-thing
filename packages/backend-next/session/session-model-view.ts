@@ -150,7 +150,10 @@ function assistantToModelMessages(message: FoldedAssistantMessage): ModelMessage
     const results: ModelContentPart[] = []
     for (const part of parts) {
       if (part.kind === 'text') content.push({ kind: 'text', text: inlineToText(part.content) })
-      else if (part.kind === 'image') content.push(typeof part.content === 'object' && 'hash' in part.content ? { kind: 'image', ref: part.content as Ref } : { kind: 'text', text: inlineToText(part.content as Inline) })
+      else if (part.kind === 'reasoning') {
+        const signature = part.annotations?.signature
+        if (typeof signature === 'string') content.push({ kind: 'reasoning', text: inlineToText(part.content), signature })
+      } else if (part.kind === 'image') content.push(typeof part.content === 'object' && 'hash' in part.content ? { kind: 'image', ref: part.content as Ref } : { kind: 'text', text: inlineToText(part.content as Inline) })
       else if (part.kind === 'tool') {
         content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
         if (part.status === 'done' && part.result) {

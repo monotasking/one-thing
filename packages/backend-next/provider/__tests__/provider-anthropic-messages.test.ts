@@ -3,7 +3,12 @@ import { AnthropicMessagesProvider, type ModelInfo, type ProviderSink } from '..
 
 class TestProvider extends AnthropicMessagesProvider {
   readonly id = 'test-anthropic'
-  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 } }] }
+  models(): readonly ModelInfo[] {
+    return [
+      { id: 'm', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' } },
+      { id: 'switchable', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' } },
+    ]
+  }
 }
 
 function sseResponse(events: Array<{ type: string } & Record<string, unknown>>): Response {
@@ -16,16 +21,16 @@ function sinkRecorder() {
   const sink: ProviderSink = {
     partStart: (i, kind, tool) => events.push(`start ${i} ${kind}${tool ? ` ${tool.name}/${tool.id}` : ''}`),
     chunk: (i, text) => events.push(`chunk ${i} ${text}`),
-    partEnd: (i, content) => events.push(`end ${i} ${content}`),
+    partEnd: (i, content, annotations) => events.push(`end ${i} ${content}${annotations ? ` ${JSON.stringify(annotations)}` : ''}`),
   }
   return { events, sink }
 }
 
 describe('AnthropicMessagesProvider', () => {
   it('thinking / text / tool_use 三种块各成一个 part;工具参数的 partial_json 边到边发;用量从 message_start 与 message_delta 读、缓存命中记 cachedInputTokens;请求体:system 顶层、system 角色消息并进 user、工具结果是 user 的 tool_result 块、相邻同角色合并', async () => {
-    const seen: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = []
+    const seen: Array<{ url: string; headers: Headers; body: Record<string, unknown> }> = []
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async (url, init) => {
-      seen.push({ url: String(url), headers: init?.headers as Record<string, string>, body: JSON.parse(String(init?.body)) })
+      seen.push({ url: String(url), headers: new Headers(init?.headers as ConstructorParameters<typeof Headers>[0]), body: JSON.parse(String(init?.body)) })
       return sseResponse([
         { type: 'message_start', message: { usage: { input_tokens: 25, cache_read_input_tokens: 10, output_tokens: 1 } } },
         { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
@@ -55,17 +60,43 @@ describe('AnthropicMessagesProvider', () => {
         { id: 't', role: 'tool', content: [{ kind: 'tool_result', toolUseId: 'c0', content: 'ok', isError: false }] },
       ],
     }, sink)
-    expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想', 'start 1 text', 'chunk 1 答', 'end 1 答', 'start 2 tool_input read/toolu_1', 'chunk 2 {"pa', 'chunk 2 th":"a.ts"}', 'end 2 {"path":"a.ts"}'])
+    expect(events).toEqual(['start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'end 0 想一想 {"signature":"sig"}', 'start 1 text', 'chunk 1 答', 'end 1 答', 'start 2 tool_input read/toolu_1', 'chunk 2 {"pa', 'chunk 2 th":"a.ts"}', 'end 2 {"path":"a.ts"}'])
     expect(result).toEqual({ finish: 'tool_calls', usage: { inputTokens: 25, outputTokens: 7, cachedInputTokens: 10 }, toolCalls: [{ id: 'toolu_1', name: 'read', args: { path: 'a.ts' } }] })
     expect(seen[0].url).toBe('https://example.test/v1/messages')
-    expect(seen[0].headers).toMatchObject({ 'x-api-key': 'k', 'anthropic-version': '2023-06-01' })
+    expect([seen[0].headers.get('x-api-key'), seen[0].headers.get('anthropic-version')]).toEqual(['k', '2023-06-01'])
     expect(seen[0].body).toMatchObject({ model: 'm', max_tokens: 128_000, system: 'sys', temperature: 0.2, stream: true })
+    expect(seen[0].body.thinking).toBeUndefined()
     expect(seen[0].body.tools).toEqual([{ name: 'read', description: 'd', input_schema: { type: 'object' } }])
     expect(seen[0].body.messages).toEqual([
       { role: 'user', content: [{ type: 'text', text: '读' }, { type: 'text', text: '<system-reminder>\nworkdir: /w\n</system-reminder>' }] },
       { role: 'assistant', content: [{ type: 'tool_use', id: 'c0', name: 'read', input: { path: 'x' } }] },
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c0', content: 'ok', is_error: false }] },
     ])
+  })
+
+  it('思考档位:常开的模型要 off 就夹到最低档;可关的模型 off 写 disabled;不给档位就不发;带 signature 的思考块原样传回', async () => {
+    const bodies: Record<string, unknown>[] = []
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return sseResponse([{ type: 'message_start', message: { usage: { input_tokens: 1, output_tokens: 0 } } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }, { type: 'message_stop' }])
+    } })
+    const messages = [
+      { id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: '想' }] },
+      { id: 'a', role: 'assistant' as const, content: [{ kind: 'reasoning' as const, text: '想过了', signature: 'sig' }, { kind: 'reasoning' as const, text: '没签名的不传' }, { kind: 'text' as const, text: '答' }] },
+      { id: 'u2', role: 'user' as const, content: [{ kind: 'text' as const, text: '再' }] },
+    ]
+    const base = { system: '', tools: [], signal: new AbortController().signal, messages }
+    await provider.streamTurn({ ...base, modelId: 'm', params: { thinking: 'off' } }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'switchable', params: { thinking: 'off' } }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'switchable', params: { thinking: 'high' } }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'switchable', params: {} }, sinkRecorder().sink)
+    expect(bodies.map((b) => [b.thinking, b.output_config])).toEqual([
+      [{ type: 'adaptive', display: 'summarized' }, { effort: 'low' }],
+      [{ type: 'disabled' }, undefined],
+      [{ type: 'adaptive', display: 'summarized' }, { effort: 'high' }],
+      [undefined, undefined],
+    ])
+    expect((bodies[0].messages as Array<{ role: string; content: unknown[] }>)[1]).toEqual({ role: 'assistant', content: [{ type: 'thinking', thinking: '想过了', signature: 'sig' }, { type: 'text', text: '答' }] })
   })
 
   it('max_tokens 优先用 params,模型不认识时用常数;stop_reason max_tokens 算 length;非 2xx 抛 ProviderHttpError;流里的 error 事件也抛', async () => {

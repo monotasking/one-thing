@@ -98,14 +98,14 @@ export class ModelCalls {
     const openParts = new Map<number, { kind: PartKind; startedAt: number; text: string; seq: number; tool?: ToolInputPart }>()
     const inFlight = new Map<number, InFlightPart>()
     this.inFlightByRun.set(input.runId, inFlight)
-    const endPart = async (partIndex: number, content: string, truncated: boolean): Promise<void> => {
+    const endPart = async (partIndex: number, content: string, truncated: boolean, annotations: Readonly<Record<string, unknown>> = {}): Promise<void> => {
       const part = openParts.get(partIndex)
       if (!part) return
       openParts.delete(partIndex)
       inFlight.delete(input.index * 1_000_000 + partIndex)
       const kind = part.kind
       if (kind === 'tool_input') return
-      const base = { runId: input.runId, requestIndex: input.index, partIndex, kind, raw: content, content, annotations: {} }
+      const base = { runId: input.runId, requestIndex: input.index, partIndex, kind, raw: content, content, annotations }
       const final = await stages.transform('part.end', base, ctx)
       await recorder.partEnd({ requestIndex: input.index, partIndex, kind, raw: content, content: typeof final.content === 'string' ? final.content : content, annotations: final.annotations, startedAt: part.startedAt, endedAt: now(), truncated })
     }
@@ -123,7 +123,7 @@ export class ModelCalls {
         signals.emit(PART_CHUNK_SIGNAL, signal)
         stages.observe('part.chunk', { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq }, ctx)
       },
-      partEnd: (partIndex: number, content: string) => { pendingEnds.push(endPart(partIndex, content, false)) },
+      partEnd: (partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>) => { pendingEnds.push(endPart(partIndex, content, false, annotations)) },
     }
     let result: ProviderStreamResult
     try {

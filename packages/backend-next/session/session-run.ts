@@ -148,7 +148,7 @@ export class Run {
         stream: async (input) => {
           const outcome = await models.stream({
             runId: this.id, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
-            params: input.params ?? {}, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
+            params: { ...(input.params ?? {}), ...(input.params?.thinking === undefined && environment.thinking !== null ? { thinking: environment.thinking } : {}) }, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
           }, recorder.models(environment.inputsHash), context)
           this.requests += 1
           this.usage = addUsage(this.usage, outcome.usage)

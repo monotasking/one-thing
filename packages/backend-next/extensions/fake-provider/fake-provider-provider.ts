@@ -1,9 +1,10 @@
-import { Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall, type Tokenizer } from '@onething/backend-next/extension'
+import { NO_THINKING, Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall, type Tokenizer } from '@onething/backend-next/extension'
 
 export interface FakeScriptedPart {
   readonly kind: 'text' | 'reasoning'
   readonly text: string
   readonly chunkSize?: number
+  readonly annotations?: Readonly<Record<string, unknown>>
 }
 
 export interface FakeScriptedResponse {
@@ -27,8 +28,8 @@ export class FakeProvider extends Provider {
 
   models(): readonly ModelInfo[] {
     return [
-      { id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 } },
-      { id: 'fake-counted', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 3, output: 6 } },
+      { id: 'fake-1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING },
+      { id: 'fake-counted', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 3, output: 6 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off' } },
     ]
   }
 
@@ -57,7 +58,7 @@ export class FakeProvider extends Provider {
         await new Promise<void>((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
         throw abortError()
       }
-      sink.partEnd(partIndex, part.text)
+      sink.partEnd(partIndex, part.text, part.annotations)
       partIndex += 1
     }
     const toolCalls = scripted.toolCalls ?? []

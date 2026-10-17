@@ -13,6 +13,7 @@ export const modelCardSchema = z.object({
   maxOutputTokens: z.number(),
   pricePerMillionTokens: z.object({ input: z.number(), output: z.number() }),
   tokenizer: z.string().nullable(),
+  thinking: z.object({ levels: z.array(z.enum(['off', 'low', 'medium', 'high'])), default: z.enum(['off', 'low', 'medium', 'high']) }),
   source: z.literal('builtin'),
 })
 

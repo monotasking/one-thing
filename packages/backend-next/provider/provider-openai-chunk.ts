@@ -4,17 +4,6 @@ export interface OpenAIToolCallDelta {
   readonly function?: { readonly name?: string; readonly arguments?: string }
 }
 
-export interface OpenAIChatDelta {
-  readonly content?: string | null
-  readonly reasoning_content?: string | null
-  readonly tool_calls?: readonly OpenAIToolCallDelta[]
-}
-
-export interface OpenAIChatChunk {
-  readonly choices?: readonly { readonly delta?: OpenAIChatDelta; readonly finish_reason?: string | null }[]
-  readonly usage?: Record<string, unknown> | null
-}
-
 export class ToolCallAssembler {
   private readonly calls = new Map<number, { id: string; name: string; args: string }>()
 

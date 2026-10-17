@@ -1,32 +1,35 @@
+import OpenAI from 'openai'
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage } from '@onething/contract/stages'
-import { Provider, ProviderHttpError, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
-import { EventSourceParserStream } from 'eventsource-parser/stream'
-import { ToolCallAssembler, type OpenAIChatChunk, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
+import type { ModelMessage, ThinkingLevel } from '@onething/contract/stages'
+import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
+import { ToolCallAssembler, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
 
 export interface OpenAIChatProviderOptions {
   readonly baseUrl: string
   readonly apiKey: string
   readonly fetch?: typeof fetch
+  readonly maxRetries?: number
 }
+
+type ChunkDelta = OpenAI.ChatCompletionChunk.Choice.Delta & { readonly reasoning_content?: string | null }
 
 export abstract class OpenAIChatProvider extends Provider {
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: false, imageOutput: false }
+  private readonly client: OpenAI
 
   constructor(protected readonly options: OpenAIChatProviderOptions) {
     super()
+    this.client = new OpenAI({ apiKey: options.apiKey.length > 0 ? options.apiKey : API_KEY_PLACEHOLDER, baseURL: options.baseUrl, ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }) })
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
-    const doFetch = this.options.fetch ?? fetch
-    const response = await doFetch(`${this.options.baseUrl.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.options.apiKey}` },
-      body: JSON.stringify(this.requestBody(request)),
-      signal: request.signal,
-    })
-    if (!response.ok || response.body === null) throw new ProviderHttpError(this.id, response.status, await response.text().catch(() => ''))
-    return this.readStream(response.body, sink)
+    requireApiKey(this.id, this.options.apiKey)
+    try {
+      const stream = await this.client.chat.completions.create(this.requestBody(request) as unknown as OpenAI.ChatCompletionCreateParamsStreaming, { signal: request.signal })
+      return await this.readStream(stream, sink)
+    } catch (err) {
+      throw this.translate(err)
+    }
   }
 
   protected requestBody(request: ProviderStreamRequest): Record<string, unknown> {
@@ -37,8 +40,13 @@ export abstract class OpenAIChatProvider extends Provider {
     if (request.tools.length > 0) body.tools = request.tools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }))
     if (request.params.temperature !== undefined) body.temperature = request.params.temperature
     if (request.params.maxTokens !== undefined) body.max_tokens = request.params.maxTokens
+    Object.assign(body, this.thinkingFor(request))
     Object.assign(body, request.params.extra ?? {})
     return body
+  }
+
+  protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
+    return { reasoning_effort: level === 'off' ? 'none' : level }
   }
 
   protected encodeMessage(message: ModelMessage): unknown[] {
@@ -66,7 +74,13 @@ export abstract class OpenAIChatProvider extends Provider {
     return usage
   }
 
-  private async readStream(body: ReadableStream<Uint8Array>, sink: ProviderSink): Promise<ProviderStreamResult> {
+  private translate(err: unknown): unknown {
+    if (err instanceof OpenAI.APIUserAbortError) return abortError()
+    if (err instanceof OpenAI.APIError) return new ProviderHttpError(this.id, err.status ?? 0, err.message)
+    return err
+  }
+
+  private async readStream(stream: AsyncIterable<OpenAI.ChatCompletionChunk>, sink: ProviderSink): Promise<ProviderStreamResult> {
     const tools = new ToolCallAssembler()
     let usage: Usage = { inputTokens: 0, outputTokens: 0 }
     let finish: ProviderStreamResult['finish'] = 'stop'
@@ -103,13 +117,10 @@ export abstract class OpenAIChatProvider extends Provider {
         sink.chunk(part.partIndex, fragment)
       }
     }
-    const events = body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
-    for await (const event of events) {
-      if (event.data === '[DONE]') continue
-      const chunk = JSON.parse(event.data) as OpenAIChatChunk
-      if (chunk.usage) usage = this.parseUsage(chunk.usage)
+    for await (const chunk of stream) {
+      if (chunk.usage) usage = this.parseUsage(chunk.usage as unknown as Record<string, unknown>)
       for (const choice of chunk.choices ?? []) {
-        const delta = choice.delta
+        const delta = choice.delta as ChunkDelta | undefined
         if (delta?.reasoning_content) append('reasoning', delta.reasoning_content)
         if (delta?.content) append('text', delta.content)
         if (delta?.tool_calls) {

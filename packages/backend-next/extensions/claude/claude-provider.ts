@@ -9,10 +9,10 @@ export class ClaudeProvider extends AnthropicMessagesProvider {
 
   models(): readonly ModelInfo[] {
     return [
-      { id: 'claude-fable-5-1', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 10, output: 50 } },
-      { id: 'claude-opus-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 4, output: 20 } },
-      { id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 10 } },
-      { id: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.1, output: 0.5 } },
+      { id: 'claude-fable-5-1', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 10, output: 50 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' } },
+      { id: 'claude-opus-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 4, output: 20 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } },
+      { id: 'claude-sonnet-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 10 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'high' } },
+      { id: 'claude-haiku-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.1, output: 0.5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' } },
     ]
   }
 }

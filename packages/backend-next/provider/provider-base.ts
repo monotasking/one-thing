@@ -1,11 +1,35 @@
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage, PartKind, RequestParams, ToolSpec } from '@onething/contract/stages'
+import { THINKING_LEVELS, type ModelMessage, type ModelThinking, type PartKind, type RequestParams, type ThinkingLevel, type ToolSpec } from '@onething/contract/stages'
 
 export interface ModelInfo {
   readonly id: string
   readonly contextWindow: number
   readonly maxOutputTokens: number
   readonly pricePerMillionTokens: { readonly input: number; readonly output: number }
+  readonly thinking: ModelThinking
+}
+
+export const NO_THINKING: ModelThinking = { levels: ['off'], default: 'off' }
+
+export interface ResolvedThinking {
+  readonly level: ThinkingLevel
+  readonly explicit: boolean
+}
+
+export function resolveThinkingLevel(requested: ThinkingLevel | undefined, model: ModelInfo | null): ResolvedThinking | null {
+  if (model === null) return requested === undefined ? null : { level: requested, explicit: true }
+  const { levels, default: fallback } = model.thinking
+  if (requested === undefined || levels.length <= 1) return { level: fallback, explicit: false }
+  if (levels.includes(requested)) return { level: requested, explicit: true }
+  const wanted = THINKING_LEVELS.indexOf(requested)
+  const nearest = [...levels].sort((a, b) => Math.abs(THINKING_LEVELS.indexOf(a) - wanted) - Math.abs(THINKING_LEVELS.indexOf(b) - wanted) || THINKING_LEVELS.indexOf(a) - THINKING_LEVELS.indexOf(b))[0]
+  return { level: nearest, explicit: true }
+}
+
+export function abortError(): Error {
+  const error = new Error('aborted')
+  error.name = 'AbortError'
+  return error
 }
 
 export interface ProviderCapabilities {
@@ -48,7 +72,7 @@ export interface Tokenizer {
 export interface ProviderSink {
   partStart(partIndex: number, kind: PartKind, tool?: ToolInputPart): void
   chunk(partIndex: number, text: string): void
-  partEnd(partIndex: number, content: string): void
+  partEnd(partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>): void
 }
 
 export abstract class Provider {
@@ -64,6 +88,21 @@ export abstract class Provider {
   tokenizer(_modelId: string): Tokenizer | null {
     return null
   }
+
+  protected thinkingBody(_level: ThinkingLevel, _modelId: string): Record<string, unknown> {
+    return {}
+  }
+
+  protected thinkingFor(request: ProviderStreamRequest): Record<string, unknown> {
+    const resolved = resolveThinkingLevel(request.params.thinking, this.model(request.modelId))
+    return resolved !== null && resolved.explicit ? this.thinkingBody(resolved.level, request.modelId) : {}
+  }
+}
+
+export const API_KEY_PLACEHOLDER = 'unset'
+
+export function requireApiKey(providerId: string, apiKey: string): void {
+  if (apiKey.length === 0) throw new ProviderHttpError(providerId, 401, '没有配置这家服务商的 API 钥匙')
 }
 
 export class ProviderHttpError extends Error {

@@ -17,6 +17,7 @@ export function modelsRoutes(providers: ProviderRegistry): Hono {
       maxOutputTokens: model.maxOutputTokens,
       pricePerMillionTokens: model.pricePerMillionTokens,
       tokenizer: provider.tokenizer(model.id)?.method ?? null,
+      thinking: { levels: [...model.thinking.levels], default: model.thinking.default },
       source: 'builtin' as const,
     })))
     return c.json({ providers: cards, models })

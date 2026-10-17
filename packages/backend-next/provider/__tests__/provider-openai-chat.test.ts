@@ -3,7 +3,12 @@ import { OpenAIChatProvider, type ModelInfo, type ProviderSink } from '../provid
 
 class TestProvider extends OpenAIChatProvider {
   readonly id = 'test-openai'
-  models(): readonly ModelInfo[] { return [] }
+  models(): readonly ModelInfo[] {
+    return [
+      { id: 'thinker', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } },
+      { id: 'plain', contextWindow: 128_000, maxOutputTokens: 16_000, pricePerMillionTokens: { input: 1, output: 2 }, thinking: { levels: ['off'], default: 'off' } },
+    ]
+  }
 }
 
 function sseResponse(events: unknown[]): Response {
@@ -62,7 +67,26 @@ describe('OpenAIChatProvider', () => {
     expect(seen[0].body.stream_options).toEqual({ include_usage: true })
   })
 
-  it('非 2xx 抛 ProviderHttpError,带状态码', async () => {
+  it('思考档位:声明了档位的模型按 reasoning_effort 发,要 off 夹到最低档;只有一档的模型什么都不发;模型不认识的照用户给的发', async () => {
+    const bodies: Record<string, unknown>[] = []
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return sseResponse([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }, '[DONE]'])
+    } })
+    const base = { system: '', tools: [], signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }
+    await provider.streamTurn({ ...base, modelId: 'thinker', params: { thinking: 'high' } }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'thinker', params: { thinking: 'off' } }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'thinker', params: {} }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'plain', params: { thinking: 'high' } }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'unknown', params: { thinking: 'low' } }, sinkRecorder().sink)
+    expect(bodies.map((b) => b.reasoning_effort)).toEqual(['high', 'low', undefined, undefined, 'low'])
+  })
+
+  it('非 2xx 抛 ProviderHttpError,带状态码;钥匙为空不出网直接 401,也不去读环境变量', async () => {
+    let fetched = 0
+    const keyless = new TestProvider({ baseUrl: 'https://example.test', apiKey: '', fetch: async () => { fetched += 1; return new Response('', { status: 200 }) } })
+    await expect(keyless.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, sinkRecorder().sink)).rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
+    expect(fetched).toBe(0)
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async () => new Response('nope', { status: 401 }) })
     await expect(provider.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, sinkRecorder().sink))
       .rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })

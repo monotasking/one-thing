@@ -60,7 +60,7 @@ export class SessionEnvironmentState {
       inputsHash,
       providerId: inputs.meta.providerId ?? inputs.defaults.providerId,
       modelId: inputs.meta.modelId ?? inputs.defaults.modelId,
-      thinking: 'off',
+      thinking: null,
       executor: 'local',
       systemPrompt: { mode: 'compose' },
       flags: {},

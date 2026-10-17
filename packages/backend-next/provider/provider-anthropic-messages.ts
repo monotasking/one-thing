@@ -1,35 +1,16 @@
+import Anthropic from '@anthropic-ai/sdk'
 import type { Usage } from '@onething/contract/session-records'
-import type { ModelMessage } from '@onething/contract/stages'
-import { EventSourceParserStream } from 'eventsource-parser/stream'
-import { Provider, ProviderHttpError, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from './provider-base.js'
+import type { ModelMessage, ThinkingLevel } from '@onething/contract/stages'
+import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from './provider-base.js'
 
 export interface AnthropicMessagesProviderOptions {
   readonly baseUrl: string
   readonly apiKey: string
   readonly fetch?: typeof fetch
-  readonly version?: string
+  readonly maxRetries?: number
 }
-
-export const ANTHROPIC_MESSAGES_VERSION = '2023-06-01'
 
 export const ANTHROPIC_MAX_TOKENS_WHEN_MODEL_UNKNOWN = 8_192
-
-interface AnthropicBlock {
-  readonly type: string
-  readonly text?: string
-  readonly id?: string
-  readonly name?: string
-}
-
-interface AnthropicEvent {
-  readonly type: string
-  readonly index?: number
-  readonly message?: { readonly usage?: Record<string, unknown> }
-  readonly content_block?: AnthropicBlock
-  readonly delta?: { readonly type?: string; readonly text?: string; readonly thinking?: string; readonly partial_json?: string; readonly stop_reason?: string | null }
-  readonly usage?: Record<string, unknown>
-  readonly error?: { readonly type?: string; readonly message?: string }
-}
 
 interface OpenBlock {
   readonly partIndex: number
@@ -37,25 +18,28 @@ interface OpenBlock {
   readonly id: string
   readonly name: string
   text: string
+  signature: string | null
 }
+
+type EncodedMessage = { role: 'user' | 'assistant'; content: unknown[] }
 
 export abstract class AnthropicMessagesProvider extends Provider {
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  private readonly client: Anthropic
 
   constructor(protected readonly options: AnthropicMessagesProviderOptions) {
     super()
+    this.client = new Anthropic({ apiKey: options.apiKey.length > 0 ? options.apiKey : API_KEY_PLACEHOLDER, baseURL: options.baseUrl, ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }) })
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
-    const doFetch = this.options.fetch ?? fetch
-    const response = await doFetch(`${this.options.baseUrl.replace(/\/$/, '')}/v1/messages`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': this.options.apiKey, 'anthropic-version': this.options.version ?? ANTHROPIC_MESSAGES_VERSION },
-      body: JSON.stringify(this.requestBody(request)),
-      signal: request.signal,
-    })
-    if (!response.ok || response.body === null) throw new ProviderHttpError(this.id, response.status, await response.text().catch(() => ''))
-    return this.readStream(response.body, sink)
+    requireApiKey(this.id, this.options.apiKey)
+    try {
+      const stream = await this.client.messages.create(this.requestBody(request) as unknown as Anthropic.MessageCreateParamsStreaming, { signal: request.signal })
+      return await this.readStream(stream, sink)
+    } catch (err) {
+      throw this.translate(err)
+    }
   }
 
   protected requestBody(request: ProviderStreamRequest): Record<string, unknown> {
@@ -68,17 +52,24 @@ export abstract class AnthropicMessagesProvider extends Provider {
     if (request.system.length > 0) body.system = request.system
     if (request.tools.length > 0) body.tools = request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.inputSchema }))
     if (request.params.temperature !== undefined) body.temperature = request.params.temperature
+    Object.assign(body, this.thinkingFor(request))
     Object.assign(body, request.params.extra ?? {})
     return body
   }
 
-  protected encodeMessage(message: ModelMessage): Array<{ role: 'user' | 'assistant'; content: unknown[] }> {
+  protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
+    if (level === 'off') return { thinking: { type: 'disabled' } }
+    return { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: level } }
+  }
+
+  protected encodeMessage(message: ModelMessage): EncodedMessage[] {
     if (message.role === 'tool') {
       const blocks = message.content.flatMap((part) => (part.kind === 'tool_result' ? [{ type: 'tool_result', tool_use_id: part.toolUseId, content: part.content, is_error: part.isError }] : []))
       return blocks.length > 0 ? [{ role: 'user', content: blocks }] : []
     }
     const blocks = message.content.flatMap((part): unknown[] => {
       if (part.kind === 'text') return part.text.length > 0 ? [{ type: 'text', text: part.text }] : []
+      if (part.kind === 'reasoning') return part.signature === undefined ? [] : [{ type: 'thinking', thinking: part.text, signature: part.signature }]
       if (part.kind === 'tool_use') return [{ type: 'tool_use', id: part.id, name: part.name, input: part.input ?? {} }]
       return []
     })
@@ -94,39 +85,46 @@ export abstract class AnthropicMessagesProvider extends Provider {
     return usage
   }
 
-  private async readStream(body: ReadableStream<Uint8Array>, sink: ProviderSink): Promise<ProviderStreamResult> {
+  private translate(err: unknown): unknown {
+    if (err instanceof Anthropic.APIUserAbortError) return abortError()
+    if (err instanceof Anthropic.APIError) return new ProviderHttpError(this.id, err.status ?? 0, err.message)
+    return err
+  }
+
+  private async readStream(stream: AsyncIterable<Anthropic.RawMessageStreamEvent>, sink: ProviderSink): Promise<ProviderStreamResult> {
     let usage: Usage = { inputTokens: 0, outputTokens: 0 }
     let finish: ProviderStreamResult['finish'] = 'stop'
     let nextPartIndex = 0
     const open = new Map<number, OpenBlock>()
     const toolCalls: ProviderToolCall[] = []
-    const events = body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
-    for await (const frame of events) {
-      const event = JSON.parse(frame.data) as AnthropicEvent
-      if (event.type === 'error') throw new ProviderHttpError(this.id, 0, `${event.error?.type ?? 'error'}: ${event.error?.message ?? ''}`)
-      if (event.type === 'message_start') usage = this.parseUsage(event.message?.usage, usage)
-      else if (event.type === 'content_block_start' && event.index !== undefined && event.content_block !== undefined) {
-        const kind = blockKind(event.content_block.type)
+    for await (const event of stream) {
+      if (event.type === 'message_start') usage = this.parseUsage(event.message.usage as unknown as Record<string, unknown>, usage)
+      else if (event.type === 'content_block_start') {
+        const block = event.content_block as { type: string; text?: string; id?: string; name?: string }
+        const kind = blockKind(block.type)
         if (kind === null) continue
-        const block: OpenBlock = { partIndex: nextPartIndex++, kind, id: event.content_block.id ?? '', name: event.content_block.name ?? '', text: '' }
-        open.set(event.index, block)
-        sink.partStart(block.partIndex, kind, kind === 'tool_input' ? { id: block.id, name: block.name } : undefined)
-        if (kind === 'text' && event.content_block.text) { block.text += event.content_block.text; sink.chunk(block.partIndex, event.content_block.text) }
-      } else if (event.type === 'content_block_delta' && event.index !== undefined) {
+        const opened: OpenBlock = { partIndex: nextPartIndex++, kind, id: block.id ?? '', name: block.name ?? '', text: '', signature: null }
+        open.set(event.index, opened)
+        sink.partStart(opened.partIndex, kind, kind === 'tool_input' ? { id: opened.id, name: opened.name } : undefined)
+        if (kind === 'text' && block.text) { opened.text += block.text; sink.chunk(opened.partIndex, block.text) }
+      } else if (event.type === 'content_block_delta') {
         const block = open.get(event.index)
-        const fragment = event.delta?.type === 'text_delta' ? event.delta.text : event.delta?.type === 'thinking_delta' ? event.delta.thinking : event.delta?.type === 'input_json_delta' ? event.delta.partial_json : undefined
-        if (block === undefined || fragment === undefined || fragment.length === 0) continue
+        if (block === undefined) continue
+        const delta = event.delta as { type: string; text?: string; thinking?: string; partial_json?: string; signature?: string }
+        if (delta.type === 'signature_delta') { block.signature = delta.signature ?? null; continue }
+        const fragment = delta.type === 'text_delta' ? delta.text : delta.type === 'thinking_delta' ? delta.thinking : delta.type === 'input_json_delta' ? delta.partial_json : undefined
+        if (fragment === undefined || fragment.length === 0) continue
         block.text += fragment
         sink.chunk(block.partIndex, fragment)
-      } else if (event.type === 'content_block_stop' && event.index !== undefined) {
+      } else if (event.type === 'content_block_stop') {
         const block = open.get(event.index)
         if (block === undefined) continue
         open.delete(event.index)
-        sink.partEnd(block.partIndex, block.text)
+        sink.partEnd(block.partIndex, block.text, block.kind === 'reasoning' && block.signature !== null ? { signature: block.signature } : undefined)
         if (block.kind === 'tool_input') toolCalls.push({ id: block.id, name: block.name, args: parseToolArgs(block.text) })
       } else if (event.type === 'message_delta') {
-        usage = this.parseUsage(event.usage, usage)
-        if (event.delta?.stop_reason === 'max_tokens') finish = 'length'
+        usage = this.parseUsage(event.usage as unknown as Record<string, unknown>, usage)
+        if (event.delta.stop_reason === 'max_tokens') finish = 'length'
       }
     }
     for (const block of open.values()) sink.partEnd(block.partIndex, block.text)
@@ -151,8 +149,8 @@ function parseToolArgs(text: string): unknown {
   }
 }
 
-function mergeAdjacent(messages: Array<{ role: 'user' | 'assistant'; content: unknown[] }>): Array<{ role: 'user' | 'assistant'; content: unknown[] }> {
-  const out: Array<{ role: 'user' | 'assistant'; content: unknown[] }> = []
+function mergeAdjacent(messages: EncodedMessage[]): EncodedMessage[] {
+  const out: EncodedMessage[] = []
   for (const message of messages) {
     const last = out[out.length - 1]
     if (last !== undefined && last.role === message.role) last.content.push(...message.content)

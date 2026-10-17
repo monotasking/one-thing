@@ -131,6 +131,36 @@ describe('一轮对话', () => {
     expect(request?.messages.filter((m) => m.role !== 'system').map((m) => (m.content[0]?.kind === 'text' ? m.content[0].text : ''))).toEqual(['[此前对话的摘要]\n摘要', 'echo(1): 一', '二', 'echo(2): 二', '三', 'echo(3): 三', '四'])
   })
 
+  it('思考块带 signature 时原样回放给模型(没签名的不回放);环境的 thinking 进请求参数,null 就不带', async () => {
+    await world.dispose()
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'thinker', name: '想', version: '0', description: '' },
+      activate: (api) => { api.stages.transform('environment', (env) => (env.workdir?.endsWith('deep') ? { thinking: 'high' as const } : undefined)) },
+    })] })
+    world.fake.script([
+      { parts: [{ kind: 'reasoning', text: '想过了', annotations: { signature: 'sig' } }, { kind: 'reasoning', text: '没签名' }, { kind: 'text', text: '答' }] },
+      { parts: [{ kind: 'text', text: '再答' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '一' })
+    await session.idle()
+    expect(world.fake.requests[0]?.params.thinking).toBeUndefined()
+    const reasoning = (await session.records()).filter((r) => r.type === 'part/end').map((r) => r.data as { kind: string; annotations: unknown }).filter((d) => d.kind === 'reasoning').map((d) => d.annotations)
+    expect(reasoning).toEqual([{ signature: 'sig' }, {}])
+    await session.send({ text: '二' })
+    await session.idle()
+    const assistant = world.fake.requests[1]?.messages.find((m) => m.role === 'assistant')
+    expect(assistant?.content).toEqual([{ kind: 'reasoning', text: '想过了', signature: 'sig' }, { kind: 'text', text: '答' }])
+
+    const deep = path.join(world.workdir, 'deep')
+    await fs.mkdir(deep)
+    const deepSession = await world.sessions.create({ workdir: deep })
+    expect(deepSession.environment().thinking).toBe('high')
+    await deepSession.send({ text: '三' })
+    await deepSession.idle()
+    expect(world.fake.requests.at(-1)?.params.thinking).toBe('high')
+  })
+
   it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {
     const session = await world.sessions.create({ workdir: world.workdir, modelId: 'fake-counted' })
     await session.send({ text: 'one two three' })
