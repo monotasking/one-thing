@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -161,17 +161,15 @@ try {
     const stream = watchStream(JSON.parse(readFileSync(discoveryFile, 'utf8')))
     try {
       await stream.ready
-      mkdirSync(path.join(store, 'ext', 'agent', 'truth'), { recursive: true })
-      writeFileSync(path.join(store, 'ext', 'agent', 'truth', 'worker.md'), '---\nname: worker\nkind: coding\ntools: local, thread\n---\n你是项目里的一个线程:做完调 thread_done,做不下去调 thread_blocked。\n')
-      const reloaded = cli('agent', 'reload')
-      const activated = cli('agent', 'activate', 'kind=coding', 'name=worker')
-      check('⑦ 线程用的 agent:目录里放一只 tools 挑 local + thread 的 coding agent 并激活(内置 thread 缺省 agent 是笔 5)', reloaded.code === 0 && activated.code === 0 && activated.lines[0]?.active?.coding === 'worker', `${reloaded.raw}\n${activated.raw}`)
       const projectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=冒烟项目').lines[0]?.id
       const opened = cli('chat', '--session', projectId, '!tool thread_open {"title":"修登录","instructions":"看附件"}')
       const openResult = recordsOf(opened.lines).find((r) => r.type === 'toolCall/result')
       const boardOf = () => cli('threads', 'board', `sessionId=${projectId}`).lines[0]
       const t1 = boardOf()?.threads?.find((row) => row.ordinal === 1)
       check('⑦ project 会话里 thread_open:工具 ok、结果带短号 T1 与会话 id、提醒不用等;看板里有 T1', opened.code === 0 && openResult?.data.ok === true && t1 !== undefined && openResult.data.result.text.includes('T1') && openResult.data.result.text.includes(t1.id) && openResult.data.result.text.includes('不用等'), `${JSON.stringify(openResult?.data)}\n${opened.raw.slice(-400)}`)
+      const projectRecipe = (cli('session', 'ledger', `sessionId=${projectId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
+      const projectTools = (projectRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
+      check('⑦ project 会话那一轮的工具段是内置 project agent 挑的:有 thread_open 与 read,不含 write / bash', projectTools.includes('thread_open') && projectTools.includes('read') && !projectTools.includes('write') && !projectTools.includes('bash'), JSON.stringify(projectTools))
       const t1Signals = () => stream.signals.filter((s) => s.threadId === t1?.id).map((s) => s.status)
       await waitUntil(() => t1Signals().lastIndexOf('idle') > t1Signals().indexOf('running') && t1Signals().includes('running'))
       const row = boardOf()?.threads?.find((r) => r.ordinal === 1)
@@ -191,8 +189,6 @@ try {
       check('⑦ chat 会话里 thread_open:工具结果 ok=false、轮照常收场', strayChat.code === 0 && strayResult?.data.ok === false && recordsOf(strayChat.lines).at(-1)?.data.outcome === 'completed', `${JSON.stringify(strayResult?.data)}\n${strayChat.raw.slice(-400)}`)
       const notProject = cli('threads', 'board', `sessionId=${t2Id}`)
       check('⑦ 对线程查看板:退出码 1、错误码 NOT_A_PROJECT', notProject.code === 1 && notProject.lines[0]?.error?.code === 'NOT_A_PROJECT', notProject.raw)
-      const restored = cli('agent', 'activate', 'kind=coding', 'name=null')
-      check('⑦ coding 那一格回到内置 agent', restored.code === 0 && restored.lines[0]?.active?.coding === null, restored.raw)
     } finally {
       stream.stop()
     }

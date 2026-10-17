@@ -1,5 +1,5 @@
-import { agentKindSchema, type AgentKind } from '@onething/contract/agent'
-import type { SessionKind } from '@onething/contract/session-records'
+import type { AgentKind } from '@onething/contract/agent'
+import type { SessionEnvironment } from '@onething/contract/stages'
 import type { BuiltinAgent } from './agent-builtin-definitions.js'
 import type { AgentDefinition } from './agent-definition.js'
 import type { AgentActive } from './agent-settings.js'
@@ -19,9 +19,10 @@ export interface AgentPick {
   readonly fallback: { readonly name: string; readonly reason: AgentFallbackReason } | null
 }
 
-export function agentKindOf(kind: SessionKind): AgentKind | null {
-  const parsed = agentKindSchema.safeParse(kind)
-  return parsed.success ? parsed.data : null
+export function agentKindOf(session: Pick<SessionEnvironment, 'kind' | 'parentSessionId'>): AgentKind {
+  if (session.kind === 'project') return 'project'
+  if (session.kind === 'coding' && session.parentSessionId !== null) return 'thread'
+  return session.kind
 }
 
 export function selectAgent(choice: AgentChoice): AgentPick {
