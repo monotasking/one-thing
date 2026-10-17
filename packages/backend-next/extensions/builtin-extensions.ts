@@ -1,4 +1,5 @@
 import type { ExtensionDefinition } from '@onething/backend-next/extension'
+import { autoTitleExtension } from './auto-title/auto-title-extension.js'
 import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
@@ -11,4 +12,5 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   workspaceExtension,
   projectInstructionsExtension,
   costExtension,
+  autoTitleExtension,
 ]

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { PermissionDesk } from '@onething/backend-next/permission'
+import type { Settings } from '@onething/backend-next/settings'
 import { ModelCalls } from '@onething/backend-next/provider-call'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -23,6 +24,7 @@ export interface World {
   readonly fake: FakeProviderExports['provider']
   readonly sessions: Sessions
   readonly storage: Storage
+  readonly settings: Settings
   reopen(): Promise<World>
   dispose(): Promise<void>
 }
@@ -40,7 +42,7 @@ export async function buildWorld(options: { extensions?: ExtensionDefinition[]; 
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
   return {
     root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models,
-    fake: fake.provider, sessions: backend.sessions, storage: backend.storage,
+    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings,
     reopen: async () => {
       await backend.dispose()
       return buildWorld({ ...options, root })
