@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import type { FoldedSession } from '@onething/contract/session-fold'
+import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
+import type { SessionEnvironment } from '@onething/contract/stages'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SessionDeps } from './session-commands.js'
 import { SessionIndex, type SessionIndexRow } from './session-index.js'
@@ -45,8 +47,28 @@ export class Sessions {
   }
 
   async readLedger(id: string, options: { after?: number } = {}): Promise<SealedSessionRecord[]> {
+    return (await this.require(id)).records(options)
+  }
+
+  async appendRecord(id: string, record: ExtRecord): Promise<number> {
+    return (await this.require(id)).appendExt(record)
+  }
+
+  async fold(id: string): Promise<FoldedSession> {
+    return (await this.require(id)).fold()
+  }
+
+  async environment(id: string): Promise<SessionEnvironment> {
+    return (await this.require(id)).environment()
+  }
+
+  async rename(id: string, title: string, by: 'user' | `ext:${string}`): Promise<void> {
+    await (await this.require(id)).appendMeta({ type: 'session/renamed', data: { title, by } })
+  }
+
+  private require(id: string): Promise<Session> {
     if (!this.exists(id)) throw new Error(`没有这个会话:${id}`)
-    return (await this.open(id)).records(options)
+    return this.open(id)
   }
 
   onAppended(listener: SessionsListener): () => void {

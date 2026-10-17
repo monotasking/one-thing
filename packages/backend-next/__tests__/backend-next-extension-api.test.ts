@@ -72,6 +72,50 @@ describe('扩展经 api 用到的通用件', () => {
     await expect(reader!('ghost')).rejects.toThrow(/没有这个会话/)
   })
 
+  it('api.ledger.append 只许写 ext/<自己>/ 的记录;api.sessions.rename 记 session/renamed 带 by ext:<id>;api.sessions.get / environment 读折出来的会话与环境', async () => {
+    let hooks: { append(id: string, type: string): Promise<number>; rename(id: string, t: string): Promise<void>; title(id: string): Promise<string | null>; model(id: string): Promise<string> } | null = null
+    const b = await assemble([fakeProviderExtension, ext('noter', (api) => {
+      hooks = {
+        append: (id, type) => api.ledger.append(id, { type: type as `ext/${string}`, data: { note: 1 } }),
+        rename: (id, t) => api.sessions.rename(id, t),
+        title: async (id) => (await api.sessions.get(id)).meta.title,
+        model: async (id) => (await api.sessions.environment(id)).modelId,
+      }
+    })])
+    const session = await b.sessions.create({ workdir: root })
+    await expect(hooks!.append(session.id, 'ext/other/x')).rejects.toThrow(/只能写自己的记录类型/)
+    await hooks!.append(session.id, 'ext/noter/x')
+    expect(session.fold().ext.noter).toEqual([expect.objectContaining({ type: 'ext/noter/x', data: { note: 1 } })])
+    expect(await hooks!.title(session.id)).toBeNull()
+    await hooks!.rename(session.id, '改名')
+    expect(await hooks!.title(session.id)).toBe('改名')
+    expect((await session.records()).find((r) => r.type === 'session/renamed')?.data).toEqual({ title: '改名', by: 'ext:noter' })
+    expect(await hooks!.model(session.id)).toBe('fake-1')
+  })
+
+  it('api.models.complete 不给模型就用会话环境的;发 request.after 带 purpose;api.models.info 答目录三格;api.signals.emit 只许自己前缀', async () => {
+    const after: string[] = []
+    const signals: Array<[string, unknown]> = []
+    let hooks: { complete(sessionId: string): Promise<string>; info(): unknown; emit(name: string): void } | null = null
+    const b = await assemble([fakeProviderExtension, ext('helper', (api) => {
+      api.stages.observe('request.after', (r) => { after.push(`${r.purpose}:${r.modelId}`) })
+      hooks = {
+        complete: async (sessionId) => (await api.models.complete({ sessionId, purpose: 'title', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起个标题' }] }] })).text,
+        info: () => api.models.info('fake', 'fake-1'),
+        emit: (name) => api.signals.emit(name, { ok: true }),
+      }
+    })])
+    b.signals.onAny((name, payload) => { if (name.startsWith('helper.')) signals.push([name, payload]) })
+    const session = await b.sessions.create({ workdir: root, modelId: 'fake-counted' })
+    expect(await hooks!.complete(session.id)).toBe('echo(1): 起个标题')
+    await b.host.settled()
+    expect(after).toEqual(['title:fake-counted'])
+    expect(hooks!.info()).toMatchObject({ id: 'fake-1', contextWindow: 8_000 })
+    expect(() => hooks!.emit('other.changed')).toThrow(/只能发自己契约里的信号/)
+    hooks!.emit('helper.changed')
+    expect(signals).toEqual([['helper.changed', { ok: true }]])
+  })
+
   it('profile 决定 requires:缺能力的扩展 unmet 带原因,status 查询的扩展表里看得到', async () => {
     const b = await assemble([ext('voice', () => {}, { requires: ['speechOutput'] }), ext('plain', () => {})])
     expect(b.host.list()).toEqual([

@@ -1,4 +1,4 @@
-import type { Provider } from '@onething/backend-next/provider'
+import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 
 export class UnknownProviderError extends Error {
   constructor(readonly providerId: string) {
@@ -28,5 +28,9 @@ export class ProviderRegistry {
 
   list(): readonly Provider[] {
     return [...this.providers.values()]
+  }
+
+  info(providerId: string, modelId: string): ModelInfo | null {
+    return this.providers.get(providerId)?.model(modelId) ?? null
   }
 }

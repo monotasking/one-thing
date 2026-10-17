@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SessionBudget } from '@onething/contract/session'
 import type { Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type PermissionDecision, type SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type SealedSessionRecord } from '@onething/contract/session-records'
 import { appendable, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
@@ -157,6 +157,10 @@ export class Session {
   }
 
   appendMeta(record: Extract<Parameters<SessionLedger['append']>[0], { type: `session/${string}` }>): Promise<number> {
+    return this.ledger.append(record)
+  }
+
+  appendExt(record: ExtRecord): Promise<number> {
     return this.ledger.append(record)
   }
 

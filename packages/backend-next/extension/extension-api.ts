@@ -1,9 +1,12 @@
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
+import type { FoldedSession } from '@onething/contract/session-fold'
+import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
+import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
-import type { Provider } from '@onething/backend-next/provider'
+import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
 import type { Tool } from '@onething/backend-next/toolkit'
 import type { Contract } from '@onething/contract/contract-define'
@@ -16,8 +19,42 @@ export interface ExtensionStagesApi {
   observe<S extends Stage>(stage: S, fn: ObserveFn<S>): () => void
 }
 
-export interface ProviderCollection {
+export interface ProviderRegistration {
   register(provider: Provider): () => void
+}
+
+export interface ProviderCollection extends ProviderRegistration {
+  info(providerId: string, modelId: string): ModelInfo | null
+}
+
+export interface CompletionRequest {
+  readonly providerId: string
+  readonly modelId: string
+  readonly system: string
+  readonly messages: readonly ModelMessage[]
+  readonly purpose: string
+  readonly params?: RequestParams
+  readonly signal?: AbortSignal
+}
+
+export interface Completion {
+  readonly text: string
+  readonly usage: Usage
+  readonly finish: 'stop' | 'tool_calls' | 'length' | 'error'
+}
+
+export interface ModelCompletions {
+  complete(input: CompletionRequest, ctx: { readonly sessionId: string; readonly runId: null; readonly signal: AbortSignal; readonly log: Logger }): Promise<Completion>
+}
+
+export interface SessionFacts {
+  fold(sessionId: string): Promise<FoldedSession>
+  environment(sessionId: string): Promise<SessionEnvironment>
+  rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
+}
+
+export interface SignalEmitter {
+  emit(name: string, payload: unknown): void
 }
 
 export interface HttpMountPoint {
@@ -32,8 +69,20 @@ export interface ToolRegistrations {
   register(tool: Tool, origin: string): () => void
 }
 
-export interface LedgerReads {
+export interface LedgerAccess {
   read(sessionId: string, options?: { readonly after?: number }): Promise<readonly SealedSessionRecord[]>
+  append(sessionId: string, record: ExtRecord): Promise<number>
+}
+
+export interface ExtensionModelsApi {
+  complete(input: { readonly sessionId?: string; readonly providerId?: string; readonly modelId?: string; readonly system?: string; readonly messages: readonly ModelMessage[]; readonly purpose: string; readonly params?: RequestParams; readonly signal?: AbortSignal }): Promise<Completion>
+  info(providerId: string, modelId: string): ModelInfo | null
+}
+
+export interface ExtensionSessionsApi {
+  get(sessionId: string): Promise<FoldedSession>
+  environment(sessionId: string): Promise<SessionEnvironment>
+  rename(sessionId: string, title: string): Promise<void>
 }
 
 export interface SettingsSections {
@@ -58,23 +107,29 @@ export interface ExtensionCollections {
   readonly environment: EnvironmentInvalidation
   readonly storage: StorageSpaces
   readonly settings: SettingsSections
-  readonly ledger: LedgerReads
+  readonly ledger: LedgerAccess
   readonly tools: ToolRegistrations
+  readonly models: ModelCompletions
+  readonly sessions: SessionFacts
+  readonly signals: SignalEmitter
 }
 
 export interface ExtensionApi {
   readonly id: string
   readonly log: Logger
   readonly stages: ExtensionStagesApi
-  readonly providers: ProviderCollection
+  readonly providers: ProviderRegistration
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
   readonly clock: Clock
   readonly files: FileAccess
   readonly storage: ExtensionStorageSpace
   readonly settings: ExtensionSettingsApi
-  readonly ledger: LedgerReads
+  readonly ledger: LedgerAccess
   readonly tools: { register(tool: Tool): () => void }
+  readonly models: ExtensionModelsApi
+  readonly sessions: ExtensionSessionsApi
+  readonly signals: SignalEmitter
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -142,6 +197,38 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     ledger: {
       read: (sessionId, options) => wiring.collections().ledger.read(sessionId, options),
+      append: async (sessionId, record) => {
+        if (!record.type.startsWith(`ext/${wiring.id}/`)) throw new ExtensionApiError(`扩展 ${wiring.id} 只能写自己的记录类型 ext/${wiring.id}/<名字>,不能写 ${record.type}`)
+        return wiring.collections().ledger.append(sessionId, record)
+      },
+    },
+    models: {
+      complete: async (input) => {
+        const collections = wiring.collections()
+        const environment = input.providerId === undefined || input.modelId === undefined
+          ? await collections.sessions.environment(requireSessionId(wiring.id, input.sessionId))
+          : null
+        const providerId = input.providerId ?? environment?.providerId
+        const modelId = input.modelId ?? environment?.modelId
+        if (providerId === undefined || modelId === undefined) throw new ExtensionApiError(`扩展 ${wiring.id} 调辅助模型要给 providerId 与 modelId,或给 sessionId 用那个会话的`)
+        const signal = input.signal ?? new AbortController().signal
+        return collections.models.complete(
+          { providerId, modelId, system: input.system ?? '', messages: input.messages, purpose: input.purpose, ...(input.params === undefined ? {} : { params: input.params }), signal },
+          { sessionId: input.sessionId ?? '', runId: null, signal, log: wiring.log },
+        )
+      },
+      info: (providerId, modelId) => wiring.collections().providers.info(providerId, modelId),
+    },
+    sessions: {
+      get: (sessionId) => wiring.collections().sessions.fold(sessionId),
+      environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
+      rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
+    },
+    signals: {
+      emit: (name, payload) => {
+        if (!name.startsWith(`${wiring.id}.`)) throw new ExtensionApiError(`扩展 ${wiring.id} 只能发自己契约里的信号 ${wiring.id}.<名字>,不能发 ${name}`)
+        wiring.collections().signals.emit(name, payload)
+      },
     },
     tools: {
       register: (tool) => {
@@ -160,4 +247,9 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     onDispose: wiring.onDispose,
   }
+}
+
+function requireSessionId(extensionId: string, sessionId: string | undefined): string {
+  if (sessionId === undefined) throw new ExtensionApiError(`扩展 ${extensionId} 没给 providerId / modelId 时要给 sessionId`)
+  return sessionId
 }

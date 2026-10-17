@@ -93,7 +93,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
-  host.bindCollections({ providers, http, environment: sessions, storage, settings, tools: toolkit, ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options) } })
+  host.bindCollections({
+    providers, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions,
+    ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
+  })
   const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, settings, http, clock, log, startedAt)
   backend.own(() => settings.close())
   backend.own(() => sessions.close())
