@@ -12,6 +12,8 @@
 - 压缩只有一种策略:请模型写摘要(`history-compact`,`request-composition.md` §4),策略全局一份。
 - 没有「搜历史」「读另一个会话」的工具。
 
+**扩展的名字叫 `threads` 不叫 `project`**(10-17 实现笔 1 时定):核心里有会话种类的字面量 `'project'`,`core:gate` 会把同名扩展的 id 当成核心点名扩展;这只扩展管的本来就是线程与看板,叫 `threads` 更准。契约 `threads`、信号 `threads.status`、记录 `ext/threads/status`、设置 `threads.*` 跟着。
+
 ## 1. 对象
 
 | 用户的词 | 是什么 | 多了什么 |
@@ -24,7 +26,7 @@
 规矩:
 
 - `project` 必须带 `workdir`,不能有父;线程的父必须是一个存在、未删除的 `project`;线程不能再开线程(父是线程 → `create` 拒)。
-- 删项目前先删线程:还有未删除的线程时 `session.delete` 拒,具名错误。
+- 删项目前先删线程:还有未删除的线程时 `session.delete` 拒,具名错误。(10-17:契约里今天还没有 `session.delete` 命令,只有 `session/deleted` 记录;这条等删除命令出现时一起落,`SESSION_HAS_CHILDREN`。)
 - 不另造「项目」「线程」对象,也不加第二张索引:`sessions-index.json` 的行多 `kind` 与 `parentSessionId` 两格,看板从它和各线程账本折出来。
 
 ## 2. 线程的状态
@@ -33,18 +35,18 @@
 | --- | --- |
 | `running` | 这个会话有活动 Run(核心事实,`api.sessions.status`) |
 | `waiting-approval` | 有没应答的权限请求(核心事实,同上) |
-| `blocked` | 线程的 agent 调了工具 `thread_blocked { reason }`,在线程自己的账本记 `ext/project/status { state: 'blocked', reason }` |
-| `completed` | 线程的 agent 调了 `thread_done { summary }`,记 `ext/project/status { state: 'completed', summary }`;用户在界面点「完成」也写同一条 |
+| `blocked` | 线程的 agent 调了工具 `thread_blocked { reason }`,在线程自己的账本记 `ext/threads/status { state: 'blocked', reason }` |
+| `completed` | 线程的 agent 调了 `thread_done { summary }`,记 `ext/threads/status { state: 'completed', summary }`;用户在界面点「完成」也写同一条 |
 | `failed` | 最近一个 Run 的收场是 `failed`(网络、压缩失败) |
 | `idle` | 以上都不是:上一轮正常结束,等人说话 |
 
 - **判定顺序**:`running` > `waiting-approval` > 最近一条声明(`blocked` / `completed`,且它在最近一条用户消息之后)> `failed` > `idle`。线程被人或主 agent 再发一句话,之前的声明就作废(线程被重新推动了),重新从头判。
 - **只认声明,不猜**:不从「最后一句话是不是问号」推 `blocked`。线程的缺省 agent(`tool-surface.md` §5 多一只内置定义 `thread`:编码规矩 + `tools: local, thread`)带一句规矩:做完要 `thread_done`,做不下去要 `thread_blocked` 并说清要谁决定什么。
-- **提醒**:状态一变,扩展发信号 `project.thread-status { projectId, threadId, status }`;进 `blocked` / `waiting-approval` / `failed` 时界面在项目上亮点、看板那一行带原因与时长。要不要**叫醒主 agent**(往项目会话发一条 `source: 'ext:project'` 的消息「线程 T3 卡住:…」,让它跑一轮)是一格设置 `project.wakeLeadOnBlocked`,缺省关:每次卡住都烧一轮主模型,而且会在用户没说话时自己说话。
+- **提醒**:状态一变,扩展发信号 `project.thread-status { projectId, threadId, status }`;进 `blocked` / `waiting-approval` / `failed` 时界面在项目上亮点、看板那一行带原因与时长。要不要**叫醒主 agent**(往项目会话发一条 `source: 'ext:threads'` 的消息「线程 T3 卡住:…」,让它跑一轮)是一格设置 `threads.wakeLeadOnBlocked`,缺省关:每次卡住都烧一轮主模型,而且会在用户没说话时自己说话。
 
 ## 3. 看板进环境块
 
-主聊天每一轮的环境块多一块 `threads`(`project` 扩展的 `environment` 变换只给 `kind: 'project'` 的会话加):
+主聊天每一轮的环境块多一块 `threads`(`threads` 扩展的 `environment` 变换只给 `kind: 'project'` 的会话加):
 
 ```
 threads:
@@ -91,7 +93,7 @@ threads:
 ## 6. loop 与 Job
 
 - **loop 不改**。一个会话一个 Run 槽,线程各自有槽;一个项目同时跑 1 + N 个独立循环。主循环**从不等**线程:开线程是一次工具调用,当场返回;结果从看板和 `thread_read` 来。循环之间只有两种联系 —— 账本记录(状态)与消息(`thread_send`)—— 没有嵌套、没有父等子。中止项目的 Run 不中止线程;线程各自中止。
-- **Job 不为项目模式而建,也不变形**。它管「有人要等别人」:线程 A 完成后自动开线程 B、每天九点在项目里跑一轮、goal 续推。到 S2-a 的 Job 上就是一张 `wait → run` 的图,`wait` 多认一种记录(线程的 `ext/project/status`)。项目模式 v1 不碰 Job。
+- **Job 不为项目模式而建,也不变形**。它管「有人要等别人」:线程 A 完成后自动开线程 B、每天九点在项目里跑一轮、goal 续推。到 S2-a 的 Job 上就是一张 `wait → run` 的图,`wait` 多认一种记录(线程的 `ext/threads/status`)。项目模式 v1 不碰 Job。
 - 线程完成之后主 agent **不会自己动**:它没有循环在等,用户下次说话它才在看板里看到。要「做完自动汇报」开 §2 那格叫醒设置;要「做完接着做下一件」是 Job。
 
 ## 7. 核心要补的
@@ -104,7 +106,7 @@ threads:
 | `api.sessions.create(input)` / `send(id, text, { source })` / `status(id)` / `children(id)` | 扩展建会话、往会话发消息(来源记 `ext:<id>`)、读在飞事实 `{ running, pendingPermissions, lastRunOutcome }`、列子会话 | 微信网关(收到消息建会话、发进去)、定时器(到点发一句)、委派 |
 | `session.delete` 带线程时拒 | §1 | — |
 
-不改核心的:看板、目录、工具、信号、叫醒都在 `extensions/project/`;目录压缩在 `history-compact` 里多一种策略;两只缺省 agent 在 `agent` 扩展里多两条内置定义。
+不改核心的:看板、目录、工具、信号、叫醒都在 `extensions/threads/`;目录压缩在 `history-compact` 里多一种策略;两只缺省 agent 在 `agent` 扩展里多两条内置定义。
 
 ## 8. 失败表
 
@@ -127,7 +129,7 @@ threads:
 5. 目录压缩:超高线一次滚到低线以下、至少留 4 轮;一轮一行、最多 50 行、更早的一句话;全程零辅助模型请求(假服务商计数);`session/compacted` 一条;滚过之后连续多轮前缀字节不变。
 6. `strategy` 按种类:coding 会话仍走摘要(假服务商收到摘要请求),project 会话零摘要请求。
 7. `history_search` / `history_read` 只认本项目的会话;命中带会话与短号;输出受 32KB 封顶。
-8. 信号:进 `blocked` 发一次、不重复;`wakeLeadOnBlocked` 关不发消息、开发一条 `source: 'ext:project'` 的消息且项目在跑时并入当前轮。
+8. 信号:进 `blocked` 发一次、不重复;`wakeLeadOnBlocked` 关不发消息、开发一条 `source: 'ext:threads'` 的消息且项目在跑时并入当前轮。
 9. 中止项目的 Run,线程照跑;中止线程,项目照跑。
 
 ## 10. 改动清单与分笔
@@ -137,9 +139,9 @@ threads:
 | 笔 | 改什么 | 动哪里 |
 | --- | --- | --- |
 | 1 核心:种类与父子 | `project` 种类、`parentSessionId` / `ordinal`、建会话与删会话校验、折账与卡片与环境多两格、`session.list` 按父过滤;`api.sessions.create / send / status / children` | `contract/session-records.ts`、`session-fold.ts`、`session.ts`、`session/session-sessions.ts`、`session-commands.ts`、`session-index.ts`、`extension/extension-api.ts`,夹具 `ledger-v1` 加一个带父的会话 |
-| 2 扩展 project | 两套工具(`project` / `thread` 两个集合)、状态推导、看板环境块、契约 `project.board` 与用户标完成、信号、叫醒设置 | `extensions/project/*`、`contract/project.ts`、名册一行、功能地图 |
+| 2 扩展 project | 两套工具(`project` / `thread` 两个集合)、状态推导、看板环境块、契约 `threads.board` 与用户标完成、信号、叫醒设置 | `extensions/threads/*`、`contract/threads.ts`、名册一行、功能地图 |
 | 3 目录压缩 | `history-compact` 多 `strategy` 与 `target` 两格设置、目录生成、按种类选策略 | `extensions/history-compact/*` |
-| 4 历史工具 | `history_search` / `history_read`(扫账本;S3-3 换索引) | `extensions/project/*` |
+| 4 历史工具 | `history_search` / `history_read`(扫账本;S3-3 换索引) | `extensions/threads/*` |
 | 5 两只缺省 agent | 内置 `project`(`tools: project, read`)与 `thread`(`tools: local, thread`)定义;选择规则 = 种类 + 有没有父 | `extensions/agent/*` |
 
 不在这次范围:每线程一个 git worktree、子线程、Job 串接(S2)、没有工作目录的项目、界面。
@@ -165,6 +167,6 @@ threads:
 | 五 | 开线程是工具调用,当场返回;状态是账本记录;看板是每轮环境块;目录是压缩那一步;叫醒是一条消息 —— 没有一步需要「等」 |
 | 六 | 状态推导是纯函数(账本 + 在飞事实 → 状态);目录生成是纯函数(折账 → 文本);核心只多种类、父子、四个 api;产品知识(看板文案、工具、缺省 agent)都在扩展 |
 | 七 | 九条不变量各一测试;七行失败表 |
-| 八 | 状态变化发信号界面立刻亮;`ext/project/status` 落账界面与主 agent 看到的是同一份;`session/compacted` 的目录在轨迹里能读 |
+| 八 | 状态变化发信号界面立刻亮;`ext/threads/status` 落账界面与主 agent 看到的是同一份;`session/compacted` 的目录在轨迹里能读 |
 | 九 | 否决「线程是新对象」(全是会话已有机制的重复)、「逐轮滚动」(缓存每轮全丢)、「从最后一句推 blocked」(不可信)、「主 agent 等线程」(需要编排,等 Job)、「项目用模型摘要」(有失败模式,细节不可查) |
 | 十 | 「loop 是 agent 还是 session 的?」→ 一;「有没有子状态?」→ 四与六(子状态 = 线程的会话账本 + 声明);「Job 是 message 里的?」→ 六(Job 在会话之上,引用不包含) |
