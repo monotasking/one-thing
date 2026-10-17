@@ -15,7 +15,7 @@
 | | S0-2 | 七个阶段相位 + 会话环境 + 扩展宿主(只 builtin 档) | 3 | |
 | | S0-3 | 一轮:Run、原语、默认循环、协议类、DeepSeek 扩展、三工具、权限桌 | 4 | |
 | | S0-4 | 契约(zod)、HTTP / SSE、`client-next` SDK、CLI(契约生成子命令 + `chat`) | 3 | |
-| | S0-5 | 环境与提示词的底座(独立 system 消息、回放、三个内容源、分段预算)+ 六件通用件(设置 / 账本读 / 模型元数据 / 扩展存储 / 宿主档位 / 时钟)+ 扩展登记工具 + S0 完成标志(**已做,10-16 至 10-17,十一笔 b88794422…cd0a8ecde;`--real` 档待用户手跑**) | 3 | ★ S0 完成标志 |
+| | S0-5 | 环境与提示词的底座(独立 system 消息、回放、三个内容源、分段预算)+ 六件通用件(设置 / 账本读 / 模型元数据 / 扩展存储 / 宿主档位 / 时钟)+ 扩展登记工具 + S0 完成标志(**已做,10-16 至 10-17,十一笔 b88794422…cd0a8ecde;`--real` 档 10-17 用户手跑真 DeepSeek 全绿,S0 六条完成标志全部命中**) | 3 | ★ S0 完成标志 |
 | S1 试车 | S1-a | 入门层三题:T3 花费、T4 标题、T1 翻译 | 2 | |
 | | S1-b | 拦截与环境三题:T2 工具前审查、T5 压缩、T7 agent 定义 | 2.5 | |
 | | S1-c | 服务商题:T12 Anthropic 协议类 + 一家 | 2 | |
@@ -106,7 +106,7 @@
 
 > **状态:④ 记录形状已做(10-17)。** 出入:交接 §12.3 第 4 条的 `event/timer/missed` 落成通用的 `event/missed { source, kind, dueAt, noticedAt }`,定时器是 `source: 'timer'` —— 核心记录类型里不出现任何事件源的名字(core:gate 的精神)。Job 的 `wait` 条件有三种形状:等收件(按来源 / 种类)、等某会话账本的某类记录、等人确认。金样只验形状(seq 连续、首条 ledger/opened、每种类型都出现、run 节点带预铸 runId、woke 带游标),折账等 S2-a 有了解释器再写。
 >
-> **状态:④ S0 完成标志已做(10-17)。** `scripts/next-gate/chat-smoke.mjs`(`bun run next:smoke`,进 CI 的 gates-next):只用 node 起 CLI(bun 跑 `onething-next`),临时 store 与工作目录,假服务商 —— ① `backend start` → `chat --answer allow` 发一条「`!tool write {…}`」→ 帧序列按序(message/user → run/start → toolCall/call → permission/asked → permission/answered → toolCall/result → run/end completed)、退出码 0、文件真写了、第二次请求的回显说明历史里带着工具结果;② 发「`!hang`」,流中给 CLI 发 SIGINT → 退出码 130、账本最后一条 run/end aborted、半截块都有 part/end 且标 truncated、inFlight 为空;④ `kill -9` 后端 → `backend start` 认出陈旧发现文件拉起新的 → 同一会话再发一条,回显计数 2 证明历史回放、`session list` 的 lastSeq 等于账本末条 seq;③ 停机前 `pgrep -P` 零子进程 → `backend stop` 退出码 0、进程退了、发现文件删了、status 答 running false。⑥ `--real` 档(手跑,要 `ONETHING_NEXT_DEEPSEEK_KEY`)只跑「起后端 → 真 DeepSeek 聊一轮 → 停机」。出入:假服务商为此认两条文本指令(`!hang`、`!tool <名> <JSON>`),进程外才驱动得了它;⑤ 的四条命令本来就在 CI 里,不重复进脚本。
+> **状态:④ S0 完成标志已做(10-17)。** `scripts/next-gate/chat-smoke.mjs`(`bun run next:smoke`,进 CI 的 gates-next):只用 node 起 CLI(bun 跑 `onething-next`),临时 store 与工作目录,假服务商 —— ① `backend start` → `chat --answer allow` 发一条「`!tool write {…}`」→ 帧序列按序(message/user → run/start → toolCall/call → permission/asked → permission/answered → toolCall/result → run/end completed)、退出码 0、文件真写了、第二次请求的回显说明历史里带着工具结果;② 发「`!hang`」,流中给 CLI 发 SIGINT → 退出码 130、账本最后一条 run/end aborted、半截块都有 part/end 且标 truncated、inFlight 为空;④ `kill -9` 后端 → `backend start` 认出陈旧发现文件拉起新的 → 同一会话再发一条,回显计数 2 证明历史回放、`session list` 的 lastSeq 等于账本末条 seq;③ 停机前 `pgrep -P` 零子进程 → `backend stop` 退出码 0、进程退了、发现文件删了、status 答 running false。⑥ `--real` 档(手跑,要 `ONETHING_NEXT_DEEPSEEK_KEY`)只跑「起后端 → 真 DeepSeek 聊一轮 → 停机」,10-17 用户手跑一次全绿。出入:假服务商为此认两条文本指令(`!hang`、`!tool <名> <JSON>`),进程外才驱动得了它;⑤ 的四条命令本来就在 CI 里,不重复进脚本。
 - **不在这一批**:MCP(S3-1)、skills(S3-3)、`tools.load` 三档、子目录 `AGENTS.md`、agent 定义(S1-b)。
 
 - **S0 完成标志(★,全部命令)**:
