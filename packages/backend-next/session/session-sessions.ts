@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SessionDeps } from './session-commands.js'
 import { SessionIndex, type SessionIndexRow } from './session-index.js'
@@ -41,6 +42,11 @@ export class Sessions {
 
   exists(id: string): boolean {
     return this.index.get(id) !== null || this.open_.has(id)
+  }
+
+  async readLedger(id: string, options: { after?: number } = {}): Promise<SealedSessionRecord[]> {
+    if (!this.exists(id)) throw new Error(`没有这个会话:${id}`)
+    return (await this.open(id)).records(options)
   }
 
   onAppended(listener: SessionsListener): () => void {

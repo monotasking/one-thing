@@ -11,7 +11,7 @@
   "contract/extension-manifest": "扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。",
   "backend-next/signal": "信号总线:瞬时通知的发布订阅(流式块、环境变化),不带序号、不回放;S0-4 接到 SSE 上。",
   "backend-next/provider": "服务商协议类(核心原语):Provider 基类(模型元数据三格:上下文窗口、输出上限、单价)与 OpenAIChatProvider(chat/completions 流式、SSE 帧由 eventsource-parser 切、工具调用拼装并作为 tool_input 块边到边发给 sink、用量);具体哪几家来自扩展集合。",
-  "backend-next/provider-call": "用服务商干活:ProviderRegistry(扩展登记的集合)与 ModelCalls —— stream 发 request.before / part.chunk(信号,tool_input 块带工具名与调用 id)/ part.end(tool_input 不记、不进消息)/ request.after 四个相位并记账,中止时把半截块写成 truncated;complete 是辅助请求,只发 request.after 带 purpose。",
+  "backend-next/provider-call": "用服务商干活:ProviderRegistry(扩展登记的集合)与 ModelCalls —— stream 发 request.before / part.chunk(信号,tool_input 块带工具名与调用 id)/ part.end(tool_input 不记、不进消息)/ request.after 四个相位并记账,中止时把半截块写成 truncated;complete 是辅助请求,只发 request.after 带 purpose。 模型目录的 HTTP 路由 provider-call-routes.ts(/api/models/list,从登记表现读)。",
   "backend-next/toolkit": "工具系统:面向对象的工具层次 Tool(基类:id / description / inputSchema / effects、parse、touches、run、spec)→ FileTool(只在工作目录里解析路径,touches 答 realpath 规范过的文件)/ ProcessTool(子进程、注入时钟的超时、中止杀掉)→ ReadTool(按行分页:offset / limit 缺省 400 行、32KB 封顶、行号、超长行截断、二进制与目录拒读)/ WriteTool / BashTool;Toolkit.runBatch 三段:准备(按模型顺序记 toolCall/call、查工具、parse 一次、算脚印,整批一起过 toolCall.before,审完才动)→ 调度(toolkit-schedule 纯函数:至少一方会改且资源有交集才冲突,planExecution 答谁等谁)→ 执行(按效果授权 → run → toolCall.after → 送模型的那份封顶 32KB、完整输出进会话 scratch → 记结果)。继承最多两层,扩展登记工具交子类实例。",
   "backend-next/permission": "权限桌:按效果判要不要问人(fs_read 免问),问就落账、等用户或到点按拒绝处理,respond 答卡;待答询问的唯一来源。",
   "backend-next/http-server": "界面与 CLI 连进来的那台 HTTP 面,一只 Hono 应用(@hono/node-server 起在 node:http 上,Node 与 Bun 同一条路):bearerAuth 中间件;mount(子应用, [契约]) 挂各功能自己写的 Hono 路由并当场核对契约里每条命令 / 查询都有路由;invalidInput 钩子把 zValidator 的失败变成 INVALID_INPUT;失败体 { error: { code, message } } 带状态码;GET /api/stream 一条 SSE(streamSSE:账本记录 + 信号,?session&after 回放一本账);GET /api/openapi.json 从挂上来的契约生成;发现文件 run/http.json 的写与删。",
@@ -20,5 +20,6 @@
   "contract/session": "会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight / toolOutput 七条查询,part.chunk(可带 tool,是工具参数块时)与 session.environment-changed 两条信号(各带 recover 查询),三个错误码。",
   "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。",
   "backend-next/settings": "用户偏好:一份 settings.json 按扩展 id 分节,每节过清单里登记的 zod schema(缺省值从 schema 来、版本与迁移函数、单节 64KB 上限),patch 顶层键覆盖、原子写、onChange 按节通知并发 settings.changed 信号;文件被人手改了由目录监听重读(自己写的不重读);不合 schema 的节用缺省值并带 error、文件不动。目录类数据(模型列表、价格)不进设置。",
-  "contract/settings": "设置契约:patch 一条命令,list / get(带 JSON Schema)两条查询,settings.changed 信号,三个错误码(没这一节、不合 schema、超 64KB)。"
+  "contract/settings": "设置契约:patch 一条命令,list / get(带 JSON Schema)两条查询,settings.changed 信号,三个错误码(没这一节、不合 schema、超 64KB)。",
+  "contract/models": "模型目录契约:list 一条查询,答登记着的服务商(能力位)与它们自带的模型元数据(上下文窗口、输出上限、单价、计数方法);目录是数据不是设置。"
 }

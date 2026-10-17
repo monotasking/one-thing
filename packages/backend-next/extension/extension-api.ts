@@ -1,4 +1,5 @@
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
@@ -26,6 +27,10 @@ export interface EnvironmentInvalidation {
   invalidate(): void
 }
 
+export interface LedgerReads {
+  read(sessionId: string, options?: { readonly after?: number }): Promise<readonly SealedSessionRecord[]>
+}
+
 export interface SettingsSections {
   get<T extends Record<string, unknown>>(id: string): T
   patch(id: string, patch: Record<string, unknown>): Promise<unknown>
@@ -48,6 +53,7 @@ export interface ExtensionCollections {
   readonly environment: EnvironmentInvalidation
   readonly storage: StorageSpaces
   readonly settings: SettingsSections
+  readonly ledger: LedgerReads
 }
 
 export interface ExtensionApi {
@@ -61,6 +67,7 @@ export interface ExtensionApi {
   readonly files: FileAccess
   readonly storage: ExtensionStorageSpace
   readonly settings: ExtensionSettingsApi
+  readonly ledger: LedgerReads
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -125,6 +132,9 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
           return off
         },
       }
+    },
+    ledger: {
+      read: (sessionId, options) => wiring.collections().ledger.read(sessionId, options),
     },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,

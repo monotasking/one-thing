@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { assembleBackend, type Backend } from '../backend.js'
+import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
 
 let root: string
 let backend: Backend | null = null
@@ -55,6 +56,20 @@ describe('扩展经 api 用到的通用件', () => {
     await b.settings.patch('cost', { currency: 'cny' })
     expect(changes).toEqual([['currency']])
     expect(String(undeclared)).toMatch(/没有声明 settings/)
+  })
+
+  it('api.ledger.read 读一个会话的账本记录(可从某 seq 之后起);没有的会话报错', async () => {
+    let reader: ((id: string, after?: number) => Promise<readonly { type: string; seq: number }[]>) | null = null
+    const b = await assemble([fakeProviderExtension, ext('auditor', (api) => { reader = (id, after) => api.ledger.read(id, after === undefined ? undefined : { after }) })])
+    const session = await b.sessions.create({ title: '审计', workdir: root })
+    await session.send({ text: '你好' })
+    await session.idle()
+    const all = await reader!(session.id)
+    expect(all.map((r) => r.type).slice(0, 4)).toEqual(['ledger/opened', 'session/created', 'message/user', 'run/start'])
+    expect(all.at(-1)?.type).toBe('run/end')
+    const tail = await reader!(session.id, all[2].seq)
+    expect(tail[0]?.type).toBe('run/start')
+    await expect(reader!('ghost')).rejects.toThrow(/没有这个会话/)
   })
 
   it('profile 决定 requires:缺能力的扩展 unmet 带原因,status 查询的扩展表里看得到', async () => {

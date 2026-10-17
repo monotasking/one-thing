@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { backendContract } from '@onething/contract/backend'
+import { modelsContract } from '@onething/contract/models'
 import { Hono } from 'hono'
 import { CORE_CONTRACTS } from '@onething/contract/contract-roster'
 import { OPENAPI_PATH, callPath, type StreamFrame } from '@onething/contract/contract-define'
@@ -32,7 +33,11 @@ describe('HTTP 面', () => {
     expect(discovery?.pid).toBe(process.pid)
     expect(discovery?.port).toBe(backend.address()?.port)
     const status = await client.of(backendContract).queries.status({})
-    expect(status.contracts.sort()).toEqual(['backend', 'session', 'settings'])
+    expect(status.contracts.sort()).toEqual(['backend', 'models', 'session', 'settings'])
+    const catalog = await client.of(modelsContract).queries.list({})
+    expect(catalog.providers).toEqual([{ id: 'fake', capabilities: { tools: true, reasoning: true, imageOutput: false } }])
+    expect(catalog.models.map((m) => [m.id, m.tokenizer, m.contextWindow])).toEqual([['fake-1', null, 8_000], ['fake-counted', 'fake-words', 8_000]])
+    expect((await client.of(modelsContract).queries.list({ providerId: 'nope' })).models).toEqual([])
     expect(status.extensions).toEqual([{ id: 'fake-provider', status: 'active', reason: null }])
     const bad = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: 'nope' }))
     await expect(bad.of(backendContract).queries.status({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })

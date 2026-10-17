@@ -4,10 +4,11 @@ import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
-import { ModelCalls, ProviderRegistry } from '@onething/backend-next/provider-call'
+import { ModelCalls, ProviderRegistry, modelsRoutes } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
 import { settingsContract } from '@onething/contract/settings'
+import { modelsContract } from '@onething/contract/models'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -92,13 +93,14 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
-  host.bindCollections({ providers, http, environment: sessions, storage, settings })
+  host.bindCollections({ providers, http, environment: sessions, storage, settings, ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options) } })
   const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, settings, http, clock, log, startedAt)
   backend.own(() => settings.close())
   backend.own(() => sessions.close())
   backend.own(() => host.dispose())
   http.mount(sessionRoutes(sessions), [sessionContract])
   http.mount(settingsRoutes(settings), [settingsContract])
+  http.mount(modelsRoutes(providers), [modelsContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
   if (options.http !== false) {
