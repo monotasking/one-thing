@@ -84,7 +84,7 @@ describe('看板文字(纯函数)', () => {
       row({ ordinal: 5, title: 'e', status: 'completed', summary: '五。', since: now - 45 * 60_000 }),
       row({ ordinal: 6, title: 'f', status: 'failed', reason: '断了' }),
     ]
-    const expected = '\n  T2 b — running\n  T6 f — failed:断了\n  T3 c — completed 40 分钟(摘要:三。)\n  T4 d — completed 30 分钟(摘要:四。)\n  T5 e — completed 45 分钟(摘要:五。)'
+    const expected = 'T2 b — running\nT6 f — failed:断了\nT3 c — completed 40 分钟(摘要:三。)\nT4 d — completed 30 分钟(摘要:四。)\nT5 e — completed 45 分钟(摘要:五。)'
     expect(renderBoard(rows, now)).toBe(expected)
     expect(renderBoard([...rows].reverse(), now + 60_000)).toBe(expected)
     expect(renderBoard([], now)).toBeNull()

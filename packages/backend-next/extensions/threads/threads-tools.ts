@@ -177,13 +177,13 @@ export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
   }
 }
 
-async function requireProject(api: ExtensionApi, sessionId: string, toolId: string): Promise<FoldedSession> {
+export async function requireProject(api: ExtensionApi, sessionId: string, toolId: string): Promise<FoldedSession> {
   const folded = await api.sessions.get(sessionId)
   if (folded.meta.kind !== 'project') throw new Error(`${toolId} 只能在 project 会话里用,这个会话是 ${folded.meta.kind} 会话`)
   return folded
 }
 
-async function threadOfProject(api: ExtensionApi, projectId: string, ref: string): Promise<SessionCard> {
+export async function threadOfProject(api: ExtensionApi, projectId: string, ref: string): Promise<SessionCard> {
   const children = await api.sessions.children(projectId)
   const wanted = ref.trim()
   const short = /^T(\d+)$/i.exec(wanted)

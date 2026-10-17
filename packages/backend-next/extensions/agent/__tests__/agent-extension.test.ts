@@ -22,7 +22,7 @@ let fake: FakeProviderExports['provider']
 let logLines: string[]
 const agentsDir = () => path.join(root, 'store', 'ext', 'agent', 'truth')
 const settingsFile = () => path.join(root, 'store', 'settings.json')
-const PROJECT_REQUEST_TOOLS = ['read', 'thread_open', 'thread_read', 'thread_send']
+const PROJECT_REQUEST_TOOLS = ['history_read', 'history_search', 'read', 'thread_open', 'thread_read', 'thread_send']
 const warnings = (msg: string): Record<string, unknown>[] => logLines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === msg)
 async function assemble(): Promise<void> {
   logLines = []

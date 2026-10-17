@@ -40,7 +40,7 @@ export function renderBoard(rows: readonly ThreadRow[], now: number): string | n
     .sort((a, b) => (b.since ?? 0) - (a.since ?? 0) || b.ordinal - a.ordinal)
     .slice(0, BOARD_COMPLETED_SHOWN)
     .sort(byOrdinal)
-  return [...open, ...done].map((row) => `\n  ${threadLine(row, now)}`).join('')
+  return [...open, ...done].map((row) => threadLine(row, now)).join('\n')
 }
 
 function oneLine(text: string): string {

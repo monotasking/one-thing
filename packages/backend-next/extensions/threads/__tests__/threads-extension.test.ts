@@ -173,14 +173,14 @@ describe('threads 扩展', () => {
       clock.advance(60_000)
     }
     await board(project)
-    expect(threadsBlock(project)).toBe('\n  T1 跑着 — idle\n  T2 卡住 — blocked <5 分钟:要你定用哪个库\n  T4 二 — completed <5 分钟(摘要:第 2 个做完了。)\n  T5 三 — completed <5 分钟(摘要:第 3 个做完了。)\n  T6 四 — completed <5 分钟(摘要:第 4 个做完了。)')
+    expect(threadsBlock(project)).toBe('T1 跑着 — idle\nT2 卡住 — blocked <5 分钟:要你定用哪个库\nT4 二 — completed <5 分钟(摘要:第 2 个做完了。)\nT5 三 — completed <5 分钟(摘要:第 3 个做完了。)\nT6 四 — completed <5 分钟(摘要:第 4 个做完了。)')
     expect(threadsBlock(runner)).toBeUndefined()
     expect(threadsBlock(chat)).toBeUndefined()
 
     clock.advance(15 * 60_000)
     await say(project, '看看')
     const first = lastReminder()
-    expect(first).toBe('<system-reminder>\nthreads: \n  T1 跑着 — idle\n  T2 卡住 — blocked 15 分钟:要你定用哪个库\n  T4 二 — completed 15 分钟(摘要:第 2 个做完了。)\n  T5 三 — completed 15 分钟(摘要:第 3 个做完了。)\n  T6 四 — completed 15 分钟(摘要:第 4 个做完了。)\n</system-reminder>')
+    expect(first).toBe('<system-reminder>\nthreads: T1 跑着 — idle\nT2 卡住 — blocked 15 分钟:要你定用哪个库\nT4 二 — completed 15 分钟(摘要:第 2 个做完了。)\nT5 三 — completed 15 分钟(摘要:第 3 个做完了。)\nT6 四 — completed 15 分钟(摘要:第 4 个做完了。)\n</system-reminder>')
     clock.advance(30_000)
     await say(project, '再看看')
     expect(lastReminder()).toBe(first)
