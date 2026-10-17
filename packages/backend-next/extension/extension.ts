@@ -1,4 +1,4 @@
-export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError } from './extension-host.js'
+export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError, StageTransformError, OBSERVE_BUDGET_FALLBACK_MS } from './extension-host.js'
 export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, ExtensionListRow, StageContext, TransformFn, ObserveFn } from './extension-host.js'
 export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCollection, ProviderRegistration, HttpMountPoint, EnvironmentInvalidation, StorageSpaces, SettingsSections, ExtensionSettingsApi, LedgerAccess, ToolRegistrations, ModelCompletions, CompletionRequest, Completion, ExtensionModelsApi, SessionFacts, ExtensionSessionsApi, SignalEmitter, ProcessSupervision, ExtensionProcessApi } from './extension-api.js'
 export type { ChildHandle, ChildExit, WorkerHandle, ProcessRow, SpawnOptions } from '@onething/backend-next/process'

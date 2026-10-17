@@ -104,31 +104,66 @@ describe('一轮对话', () => {
     }
   })
 
-  it('view.compact 的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,否则忽略;合法的当场切片并记下是哪只扩展压的', async () => {
+  it('view.compact 的落点要是这条分支上、本轮用户消息之前、比上次更晚的折账消息 id,不合法这一轮就失败;合法的当场切片、记下是哪只扩展压的、view 相位不跑第二遍', async () => {
     await world.dispose()
-    const plan = { through: (messages: readonly { id: string; role: string }[]) => messages[0]?.id ?? '' }
+    const plan = { through: (messages: readonly { id: string; role: string }[]) => messages[0]?.id ?? '', views: 0 }
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'squeezer', name: '压', version: '0', description: '' },
-      activate: (api) => { api.stages.transform('view', (view) => (view.messages.length >= 3 ? { compact: { throughMessageId: plan.through(view.messages), summary: '摘要' } } : undefined)) },
+      activate: (api) => { api.stages.transform('view', (view) => { plan.views += 1; return view.messages.length >= 3 ? { compact: { throughMessageId: plan.through(view.messages), summary: '摘要' } } : undefined }) },
     })] })
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '一' })
     await session.idle()
     plan.through = (messages) => messages.find((m) => m.role === 'assistant')?.id ?? ''
     await session.send({ text: '二' })
-    await session.idle()
-    expect((await session.records()).some((r) => r.type === 'session/compacted')).toBe(false)
+    const bad = await session.idle()
+    expect(bad?.outcome).toBe('failed')
+    expect((await session.records()).find((r) => r.type === 'run/end' && (r.data as { outcome: string }).outcome === 'failed')?.data).toMatchObject({ error: { message: expect.stringMatching(/squeezer.*落点不合法.*不带 #/) } })
+    expect(world.fake.requests).toHaveLength(1)
     plan.through = (messages) => messages.filter((m) => m.role === 'user').at(-1)?.id ?? ''
     await session.send({ text: '三' })
-    await session.idle()
-    expect((await session.records()).some((r) => r.type === 'session/compacted')).toBe(false)
+    expect((await session.idle())?.outcome).toBe('failed')
+    expect(world.fake.requests).toHaveLength(1)
     plan.through = (messages) => messages[0]?.id ?? ''
+    plan.views = 0
     await session.send({ text: '四' })
-    await session.idle()
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(plan.views).toBe(1)
     const compacted = (await session.records()).filter((r) => r.type === 'session/compacted')
     expect(compacted.map((r) => r.data)).toEqual([{ throughMessageId: session.fold().messages[0]?.id, summary: '摘要', by: 'ext:squeezer' }])
     const request = world.fake.requests.at(-1)
-    expect(request?.messages.filter((m) => m.role !== 'system').map((m) => (m.content[0]?.kind === 'text' ? m.content[0].text : ''))).toEqual(['[此前对话的摘要]\n摘要', 'echo(1): 一', '二', 'echo(2): 二', '三', 'echo(3): 三', '四'])
+    expect(request?.messages.filter((m) => m.role !== 'system').map((m) => (m.content[0]?.kind === 'text' ? m.content[0].text : ''))).toEqual(['[此前对话的摘要]\n摘要', 'echo(1): 一', '二', '三', '四'])
+  })
+
+  it('view 变换抛错:这一轮 failed、错误写明哪只扩展、主模型零请求;view 变换等中止:session.abort() 后这一轮 aborted、零请求', async () => {
+    await world.dispose()
+    const mode = { value: 'throw' as 'throw' | 'hang' }
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'fragile', name: '脆', version: '0', description: '' },
+      activate: (api) => {
+        api.stages.transform('view', (_view, ctx) => {
+          if (mode.value === 'throw') throw new Error('压不动')
+          return new Promise((_resolve, reject) => { ctx.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }) })
+        })
+      },
+    })] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '一' })
+    const failed = await session.idle()
+    expect(failed?.outcome).toBe('failed')
+    const end = (await session.records()).find((r) => r.type === 'run/end')
+    expect(end?.data).toMatchObject({ outcome: 'failed', error: { name: 'StageTransformError', message: expect.stringMatching(/fragile.*view.*压不动/) } })
+    expect(world.fake.requests).toHaveLength(0)
+
+    mode.value = 'hang'
+    const sent = await session.send({ text: '二' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(session.busy()).toBe(true)
+    expect(session.abort('user')).toBe(true)
+    const aborted = await session.idle()
+    expect(aborted?.outcome).toBe('aborted')
+    expect((await session.records()).filter((r) => r.type === 'run/end').at(-1)?.data).toMatchObject({ outcome: 'aborted', runId: sent.runId })
+    expect(world.fake.requests).toHaveLength(0)
   })
 
   it('思考块带 signature 时原样回放给模型(没签名的不回放);环境的 thinking 进请求参数,null 就不带', async () => {

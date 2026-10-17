@@ -23,16 +23,11 @@ export interface ModelViewOptions {
 export class ModelView {
   constructor(private readonly options: ModelViewOptions) {}
 
-  history(): Promise<readonly ModelMessage[]> {
-    return this.historyWith(true)
-  }
-
-  private async historyWith(allowCompact: boolean): Promise<readonly ModelMessage[]> {
+  async history(): Promise<readonly ModelMessage[]> {
     const { setup, recorder, context } = this.options
     const fold = this.options.fold()
     const visible = messagesOnBranch(fold, setup.branchId).filter((m) => !m.deleted)
-    const compacted = applyCompaction(visible, fold)
-    const base: View = { runId: setup.runId, messages: compacted.map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
+    const base: View = { runId: setup.runId, messages: applyCompaction(visible, fold).map((m) => toModelMessages(m)).flat(), hide: appendable(), replace: {}, compact: null }
     const writers = new Map<string, string>()
     const view = await this.options.stages.transform('view', base, {
       ...context,
@@ -41,16 +36,16 @@ export class ModelView {
         context.recordStageChange?.(change)
       },
     })
+    let messages: readonly ModelMessage[] = view.messages
     if (view.compact !== null) {
-      const problem = allowCompact ? compactionProblem(view.compact.throughMessageId, visible, fold, setup.userMessage.id) : '这次请求已经压过一次'
-      if (problem !== null) context.log.warn('compaction ignored', { by: writers.get('compact'), throughMessageId: view.compact.throughMessageId, problem })
-      else {
-        await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${writers.get('compact') ?? 'view'}` } })
-        return this.historyWith(false)
-      }
+      const by = writers.get('compact') ?? 'view'
+      const problem = compactionProblem(view.compact.throughMessageId, visible, fold, setup.userMessage.id)
+      if (problem !== null) throw new Error(`扩展 ${by} 交的压缩落点不合法:${problem}`)
+      await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
+      messages = applyCompaction(visible, this.options.fold()).map((m) => toModelMessages(m)).flat()
     }
     const hidden = new Set(view.hide)
-    return view.messages
+    return messages
       .filter((m) => !hidden.has(m.id))
       .map((m) => (view.replace[m.id] ? { ...m, content: view.replace[m.id] } : m))
   }

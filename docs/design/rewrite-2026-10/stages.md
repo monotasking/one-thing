@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `environment` | `session/session-environment.ts` 的重算 | 输入变一次算一次 | `providerId` `modelId` `thinking`(四档或空,空 = 跟模型缺省;模型自己在 `ModelInfo.thinking` 声明有哪几档,要的档没有就夹到最近的)`executor` `systemPrompt` `tools`(标量;`tools` 是本会话给模型的工具 id 表,缺省 = 登记着的全部)；`flags`(记录,按键);`promptSystem` `promptTurn`(只追加) | 会话 id、种类、工作目录、`ext` 节点、输入指纹 | 50ms,**同步纯函数**,返回 Promise 不算,超预算不算;出错保持上一只的值 |
 | `turnSetup` | `session/session-run.ts` 的 `setupTurn()`,`Session.send()` 调它、跑完才返回(拒发当场抛) | 一轮一次 | `override`(本轮覆盖:providerId / modelId / systemPrompt,给协作按发言人用)`askPolicy` `reject`(标量);`promptEphemeral`(只追加,进请求不落账) | 用户消息原文、分支、环境快照 | 2s;出错保持 |
-| `view` | `session/session-model-view.ts` 的 `history()` | 每次请求前一次 | `hide`(只追加)`replace`(记录,按消息 id)`compact`(标量) | 插入、改 role、改顺序 | 30s(压缩闸要调模型);出错保持 |
+| `view` | `session/session-model-view.ts` 的 `history()` | 每次请求前一次 | `hide`(只追加)`replace`(记录,按消息 id)`compact`(标量) | 插入、改 role、改顺序 | 无固定预算,只认这一轮的中止(压缩闸要调模型,大转录就是要等);**出错 = 这一轮失败**(改模型所见的变换做不成就不能发,10-17 request-composition.md §4.5) |
 | `request.before` | `provider-call/provider-call-stream.ts` 的 `stream()` | 每次调模型 | `params` | system、messages、tools | 50ms;出错保持 |
 | `request.after` | 同上 | 每次调模型之后 | 无(只 observe) | — | 5s |
 | `part.chunk` | 同上(信号,不落账) | 每个流式块 | 无(只 observe) | — | 5s |
@@ -33,6 +33,7 @@
 - **标量字段**:一次分发里只许一只扩展写;第二只再写,整次分发抛 `ExtensionConflictError`(整轮失败并记日志)。同一只扩展再写不算冲突。
 - **记录字段**(`flags`、`replace`、`annotations`):按键合并,同一个键两只扩展写就抛。
 - **只追加字段**(`promptSystem`、`promptTurn`、`promptEphemeral`、`hide`):补丁里给数组,宿主拼接;空数组不算改。
+- **出错处置三种**:`keep` 保持上一只的值继续(environment、turnSetup、request.before、part.end、toolCall.after);`veto` 出错即否决(toolCall.before);`fail` 出错即这一轮失败(view)。变换拿到的 `ctx.signal` 接着这一轮的中止,用户一停,正在跑的变换也停。
 - 补丁里出现类型上没开放的字段:这只扩展的补丁整只作废、记日志,不抛(防 `as any`)。
 - 改了字段的扩展记一条 `run/stage-changed { stage, by, fields }`(环境没有 runId,改用环境指纹进 `run/start` 与 `request/recipe`)。
 

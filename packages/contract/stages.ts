@@ -211,7 +211,7 @@ type PatchValue<V> = V extends Appendable<infer T> ? readonly T[] : V
 export type Patch<S extends Stage> = { readonly [K in MutableKeys<StageData[S]>]?: PatchValue<StageData[S][K]> }
 
 export type StageMode = 'transform' | 'observe'
-export type StageOnFail = 'keep' | 'veto'
+export type StageOnFail = 'keep' | 'veto' | 'fail'
 
 export interface StageSpec {
   readonly budgetMs: number
@@ -223,7 +223,7 @@ export interface StageSpec {
 export const STAGES: Readonly<Record<Stage, StageSpec>> = {
   environment: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
   turnSetup: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
-  view: { budgetMs: 30_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
+  view: { budgetMs: Number.POSITIVE_INFINITY, onFail: 'fail', modes: ['transform', 'observe'], sync: false },
   'request.before': { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   'request.after': { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },
   'part.chunk': { budgetMs: 5_000, onFail: 'keep', modes: ['observe'], sync: false },

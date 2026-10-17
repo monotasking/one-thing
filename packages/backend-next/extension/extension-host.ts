@@ -43,6 +43,15 @@ export class BudgetExceededError extends Error {
   }
 }
 
+export class StageTransformError extends Error {
+  constructor(readonly stage: Stage, readonly extensionId: string, readonly cause: unknown) {
+    super(`扩展 ${extensionId} 在 ${stage} 相位的变换失败:${cause instanceof Error ? cause.message : String(cause)}`)
+    this.name = 'StageTransformError'
+  }
+}
+
+export const OBSERVE_BUDGET_FALLBACK_MS = 30_000
+
 export type ExtensionStatus = 'loaded' | 'active' | 'inactive' | 'unmet'
 
 export interface ExtensionListRow {
@@ -203,18 +212,21 @@ export class ExtensionHost {
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
     const writtenBy: WrittenBy = new Map()
     for (const { id, fn } of this.handlers(stage, 'transforms')) {
-      const controller = new AbortController()
+      const controller = linkedController(ctx.signal)
       const started = this.clock.now()
       let patch: Patch<S> | undefined
       try {
         patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), spec.budgetMs, controller)
       } catch (err) {
+        this.log.warn('extension transform failed', { ext: id, stage, ms: this.clock.now() - started, err })
+        if (spec.onFail === 'fail') throw new StageTransformError(stage, id, err)
         if (spec.onFail === 'veto') {
           current = this.applyVeto(stage, current, id, err, writtenBy)
           ctx.recordStageChange?.({ stage, by: id, fields: ['veto'] })
         }
-        this.log.warn('extension transform failed', { ext: id, stage, ms: this.clock.now() - started, err })
         continue
+      } finally {
+        controller.unlink()
       }
       current = this.applyPatch(stage, current, patch, writtenBy, id, ctx)
     }
@@ -251,13 +263,16 @@ export class ExtensionHost {
 
   observe<S extends Stage>(stage: S, data: StageData[S], ctx: StageContext): void {
     const frozen = Object.freeze({ ...data }) as unknown as StageData[S]
+    const budgetMs = Number.isFinite(STAGES[stage].budgetMs) ? STAGES[stage].budgetMs : OBSERVE_BUDGET_FALLBACK_MS
     for (const { id, fn, extension } of this.handlers(stage, 'observes')) {
       extension.queue = extension.queue.then(async () => {
-        const controller = new AbortController()
+        const controller = linkedController(ctx.signal)
         try {
-          await this.withBudget(() => Promise.resolve(fn(frozen, { ...ctx, signal: controller.signal })), STAGES[stage].budgetMs, controller)
+          await this.withBudget(() => Promise.resolve(fn(frozen, { ...ctx, signal: controller.signal })), budgetMs, controller)
         } catch (err) {
           this.log.warn('extension observe failed', { ext: id, stage, err })
+        } finally {
+          controller.unlink()
         }
       })
     }
@@ -316,6 +331,7 @@ export class ExtensionHost {
   }
 
   private withBudget<T>(run: () => Promise<T>, budgetMs: number, controller: AbortController): Promise<T> {
+    if (!Number.isFinite(budgetMs)) return run()
     return new Promise<T>((resolve, reject) => {
       const cancel = this.clock.setTimeout(() => {
         controller.abort()
@@ -327,4 +343,13 @@ export class ExtensionHost {
       )
     })
   }
+}
+
+function linkedController(outer: AbortSignal): AbortController & { unlink(): void } {
+  const controller = new AbortController() as AbortController & { unlink(): void }
+  const onAbort = (): void => { controller.abort() }
+  if (outer.aborted) controller.abort()
+  else outer.addEventListener('abort', onAbort, { once: true })
+  controller.unlink = () => { outer.removeEventListener('abort', onAbort) }
+  return controller
 }

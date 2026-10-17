@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { appendable, type SessionEnvironment, type ToolCallBefore, type TurnBlock } from '@onething/contract/stages'
 import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
-import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
+import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransformError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
 
 const ctx = (): StageContext => ({ sessionId: 's', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const environment = (): SessionEnvironment => ({
@@ -60,6 +60,31 @@ describe('ExtensionHost 装载与激活', () => {
     full.load(defs)
     await full.activateAll()
     expect(full.list().map((e) => e.status)).toEqual(['active', 'active', 'active'])
+  })
+
+  it('view 相位:变换抛错整次分发抛 StageTransformError 带扩展名;没有固定预算;这一轮的中止传进变换的 ctx.signal', async () => {
+    const clock = createManualClock()
+    const h = host([
+      ext('boom', (api) => { api.stages.transform('view', () => { throw new Error('坏了') }) }),
+    ], clock)
+    await h.activateAll()
+    const view = { runId: 'r', messages: [], hide: appendable<string>(), replace: {}, compact: null }
+    await expect(h.transform('view', view, ctx())).rejects.toBeInstanceOf(StageTransformError)
+    await expect(h.transform('view', view, ctx())).rejects.toMatchObject({ name: 'StageTransformError', extensionId: 'boom', stage: 'view', message: expect.stringMatching(/boom.*view.*坏了/) })
+
+    const seen: string[] = []
+    const slow = host([
+      ext('slow', (api) => { api.stages.transform('view', (_view, c) => new Promise((resolve) => { c.signal.addEventListener('abort', () => { seen.push('aborted'); resolve(undefined) }, { once: true }) })) }),
+    ], clock)
+    await slow.activateAll()
+    const outer = new AbortController()
+    const pending = slow.transform('view', view, { ...ctx(), signal: outer.signal })
+    clock.advance(600_000)
+    expect(seen).toEqual([])
+    outer.abort()
+    await pending
+    expect(seen).toEqual(['aborted'])
+    expect(clock.pendingTimers()).toBe(0)
   })
 
   it('observe-only 的阶段不许 transform,登记时就抛', async () => {
