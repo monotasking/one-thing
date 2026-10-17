@@ -43,10 +43,10 @@
 **集合**:
 
 ```
-ToolSet { id: string; tools: readonly string[]; sets?: readonly string[] }
+ToolSet { id: string; members: readonly string[] }
 ```
 
-- 集合可以含集合;展开时去重,环不算错(走过的不再走)。
+- `members` 里混写工具 id 与集合 id,集合可以含集合;展开时去重,环不算错(走过的不再走)。(10-18 审查后把 `tools` / `sets` 两格合成一格:展开时两格处理完全一样,分开只是看起来存在。)
 - 集合 id 与工具 id 在**同一个名字空间**里唯一:登记重名拒(含与工具同名),这样挑选列表里混写集合名与工具 id 不会歧义。
 - **谁登记工具谁登记集合**:核心给自己的三只登记 `local`(本机文件与 shell);扩展经 `api.tools.registerSet`,停用自动注销;MCP 扩展每台服务器连上自动登记 `mcp:<服务器名>`,服务器加了工具集合自动长(S3-1)。
 - 以后:用户在设置里自己凑集合(`tools.sets`)。这次不做,今天没有消费者。
