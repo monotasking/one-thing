@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { CommandInput, CommandOutput, QueryOutput, SignalPayload } from '../contract-define.js'
-import { CORE_CONTRACTS } from '../contract-roster.js'
+import { ALL_CONTRACTS } from '../contract-roster.js'
 import { sessionContract, type SessionContract } from '../session.js'
 
 describe('契约', () => {
@@ -18,9 +18,9 @@ describe('契约', () => {
   })
 
   it('名册里契约 id 唯一;每个信号都写了 recover 查询且查询存在;每条命令与查询都有一句说明', () => {
-    const ids = CORE_CONTRACTS.map((c) => c.id)
+    const ids = ALL_CONTRACTS.map((c) => c.id)
     expect(new Set(ids).size).toBe(ids.length)
-    for (const contract of CORE_CONTRACTS) {
+    for (const contract of ALL_CONTRACTS) {
       for (const [name, signal] of Object.entries(contract.signals)) {
         expect(signal.recover === null || signal.recover in contract.queries, `${contract.id}.${name}`).toBe(true)
       }

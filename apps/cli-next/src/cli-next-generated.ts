@@ -1,16 +1,16 @@
-import { CORE_CONTRACTS } from '@onething/contract/contract-roster'
+import { ALL_CONTRACTS } from '@onething/contract/contract-roster'
 import type { Contract } from '@onething/contract/contract-define'
 import type { ParsedArgs } from './cli-next-args.js'
 import { connect } from './cli-next-connect.js'
 import { printJson, usage } from './cli-next-output.js'
 
 export function findContract(id: string): Contract | null {
-  return CORE_CONTRACTS.find((c) => c.id === id) ?? null
+  return ALL_CONTRACTS.find((c) => c.id === id) ?? null
 }
 
 export function describeContracts(): string {
   const lines: string[] = ['用法:onething-next <契约> <命令或查询> [字段=值 ...] [--input <json>] [--store <dir>]', '']
-  for (const contract of CORE_CONTRACTS) {
+  for (const contract of ALL_CONTRACTS) {
     lines.push(`${contract.id}  ${contract.description}`)
     for (const [name, spec] of Object.entries(contract.commands)) lines.push(`  ${contract.id} ${name}  (命令)${spec.description}`)
     for (const [name, spec] of Object.entries(contract.queries)) lines.push(`  ${contract.id} ${name}  (查询)${spec.description}`)

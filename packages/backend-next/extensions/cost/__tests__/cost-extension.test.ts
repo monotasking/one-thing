@@ -1,0 +1,66 @@
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { costContract } from '@onething/contract/cost'
+import { Client, Transport } from '@onething/client-next/client-next'
+import { assembleBackend, type Backend } from '../../../backend.js'
+import { fakeProviderExtension, type FakeProviderExports } from '../../fake-provider/fake-provider-extension.js'
+import { costExtension, priceOf, summarize } from '../cost-extension.js'
+
+let root: string
+let backend: Backend
+let fake: FakeProviderExports['provider']
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-cost-'))
+  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, costExtension], defaults: { providerId: 'fake', modelId: 'fake-1' } })
+  fake = (backend.host.exportsOf('fake-provider') as FakeProviderExports).provider
+})
+afterEach(async () => {
+  await backend.dispose()
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+describe('花费读数扩展', () => {
+  it('每次请求按目录单价记一条 ext/cost/request、发 cost.updated;查询按会话汇总并按用途分桶;单价为零的模型记 0', async () => {
+    const signals: unknown[] = []
+    backend.signals.on('cost.updated', (payload) => signals.push(payload))
+    fake.script([
+      { parts: [{ kind: 'text', text: '好' }], usage: { inputTokens: 1_000_000, outputTokens: 500_000 } },
+      { parts: [{ kind: 'text', text: '标题' }], usage: { inputTokens: 100_000, outputTokens: 0 } },
+    ])
+    const session = await backend.sessions.create({ workdir: root, modelId: 'fake-counted' })
+    await session.send({ text: '你好' })
+    await session.idle()
+    await backend.host.settled()
+    const [turn] = (await session.records()).filter((r) => r.type === 'ext/cost/request')
+    expect(turn.data).toMatchObject({ purpose: 'turn', providerId: 'fake', modelId: 'fake-counted', usd: 6, usage: { inputTokens: 1_000_000, outputTokens: 500_000 } })
+    expect(signals).toEqual([{ sessionId: session.id, runId: expect.any(String), purpose: 'turn', usd: 6, totalUsd: 6 }])
+
+    await backend.models.complete(
+      { providerId: 'fake', modelId: 'fake-counted', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起标题' }] }], purpose: 'title' },
+      { sessionId: session.id, runId: null, signal: new AbortController().signal, log: backend.log },
+    )
+    await backend.host.settled()
+    const address = backend.address()!
+    const client = new Client(new Transport({ baseUrl: address.baseUrl, token: address.token }))
+    const summary = await client.of(costContract).queries.session({ sessionId: session.id })
+    expect(summary).toEqual({ usd: 6.3, requests: 2, unpriced: 0, byPurpose: { turn: { usd: 6, requests: 1 }, title: { usd: 0.3, requests: 1 } } })
+    expect((signals.at(-1) as { totalUsd: number }).totalUsd).toBe(6.3)
+    await expect(client.of(costContract).queries.session({ sessionId: 'ghost' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+
+    const free = await backend.sessions.create({ workdir: root })
+    await free.send({ text: '免费' })
+    await free.idle()
+    await backend.host.settled()
+    expect(summarize(await free.records())).toEqual({ usd: 0, requests: 1, unpriced: 0, byPurpose: { turn: { usd: 0, requests: 1 } } })
+  })
+
+  it('priceOf 按百万 token 单价算;目录里没有的模型记 usd 为空、进 unpriced', () => {
+    expect(priceOf({ input: 2, output: 10 }, { inputTokens: 500_000, outputTokens: 100_000 })).toBe(2)
+    const summary = summarize([
+      { seq: 1, time: 0, type: 'ext/cost/request', data: { runId: 'r', requestIndex: 0, purpose: 'turn', providerId: 'x', modelId: 'y', usage: { inputTokens: 1, outputTokens: 1 }, usd: null } },
+    ] as never)
+    expect(summary).toEqual({ usd: 0, requests: 1, unpriced: 1, byPurpose: { turn: { usd: 0, requests: 1 } } })
+  })
+})
