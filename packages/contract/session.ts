@@ -14,8 +14,11 @@ export interface SessionBudget {
   readonly usage: Usage | null
 }
 
+export const sessionKindSchema = z.enum(['chat', 'coding'])
+
 export const sessionCardSchema = z.object({
   id: z.string(),
+  kind: sessionKindSchema,
   title: z.string().nullable(),
   workdir: z.string().nullable(),
   providerId: z.string().nullable(),
@@ -63,8 +66,8 @@ const sessionIdInput = z.object({ sessionId: z.string().min(1) })
 export const sessionContract = defineContract('session', '会话:建、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id',
-      input: z.object({ id: z.string().min(1).optional(), title: z.string().optional(), workdir: z.string().optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
+      description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 定:coding 必须带 workdir,chat 不许带',
+      input: z.object({ id: z.string().min(1).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
       output: z.object({ id: z.string() }),
     },
     send: {

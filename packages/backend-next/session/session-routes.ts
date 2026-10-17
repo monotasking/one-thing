@@ -61,7 +61,7 @@ function listPage(sessions: Sessions, input: QueryInput<SessionContract, 'list'>
   const slice = rows.slice(start, start + limit)
   const items: SessionCard[] = slice.map((row) => ({
     id: row.meta.id, title: row.meta.title, workdir: row.meta.workdir, providerId: row.meta.providerId, modelId: row.meta.modelId,
-    archived: row.meta.archived, deleted: row.meta.deleted, createdAt: row.meta.createdAt, updatedAt: row.meta.updatedAt, lastSeq: row.lastSeq,
+    kind: row.meta.kind, archived: row.meta.archived, deleted: row.meta.deleted, createdAt: row.meta.createdAt, updatedAt: row.meta.updatedAt, lastSeq: row.lastSeq,
   }))
   return { items, nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }
 }

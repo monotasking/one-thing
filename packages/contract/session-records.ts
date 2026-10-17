@@ -1,7 +1,7 @@
 import type { Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 
-export type SessionKind = 'chat'
+export type SessionKind = 'chat' | 'coding'
 
 export type RunOutcome = 'completed' | 'failed' | 'aborted'
 

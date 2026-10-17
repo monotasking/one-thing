@@ -31,7 +31,8 @@
 
 - `SessionKind = 'chat' | 'coding'`,建会话时给,记在 `session/created`,**不可变**。要换形态就新开一个会话,没有「把聊天变成编码」的命令。
 - 建会话的规矩:coding 必须带 `workdir`,chat 不许带(带了拒绝,具名错误)。chat 的 `workdir` 从头到尾是 null。
-- CLI:`chat` 缺省建 chat 会话;`chat --coding` 建 coding 会话,`workdir` 缺省当前目录,`--workdir` 可指。冒烟脚本带工具的那一段改成 coding 会话。
+- `kind` 不给时按有没有 `workdir` 定(有 = coding,没有 = chat);给了就按上一条校验。两个错误码 `CODING_WITHOUT_WORKDIR` / `CHAT_WITH_WORKDIR`,校验在开账本之前,被拒的会话不留目录。
+- CLI:`chat` 缺省建 chat 会话;`chat --coding` 或 `--workdir <dir>` 建 coding 会话,工作目录缺省当前目录。冒烟脚本带工具的那一段改成 coding 会话。
 - 会话种类只管三件事:有没有工作目录、缺省 agent 是哪只、环境块出不出 `workdir`。**工具面不看种类**,看 §2 的挑选;核心里没有「这种会话给哪些工具」的判断。
 - 第三种会话 `project`(项目主聊天)与挂在它下面的线程见 `project.md`;对本文的影响只有两处:`SessionKind` 多一个值,§5 的内置缺省定义多两只(`project`、`thread`)。
 

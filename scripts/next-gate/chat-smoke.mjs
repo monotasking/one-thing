@@ -95,6 +95,15 @@ try {
     check('① 内置扩展在真进程里跑着(花费记录随流出来)', types.includes('ext/cost/request'), types.join(' > '))
     check('① 回显说明第二次请求带着工具结果', chunksOf(chat.lines).startsWith('echo(1):'), chunksOf(chat.lines))
 
+    const codingCard = cli('session', 'get', `sessionId=${sessionId}`).lines[0]
+    check('⑤ 带 --workdir 建的会话 kind=coding', codingCard?.meta?.kind === 'coding' && codingCard?.meta?.workdir === workdir, JSON.stringify(codingCard?.meta))
+    const plain = cli('chat', '--title', '聊天', '你好')
+    const plainId = plain.lines.find((l) => l?.kind === 'session')?.sessionId
+    const plainCard = cli('session', 'get', `sessionId=${plainId}`).lines[0]
+    check('⑤ 不带 --workdir 建的会话 kind=chat、workdir 空、一轮 completed', plain.code === 0 && plainCard?.meta?.kind === 'chat' && plainCard?.meta?.workdir === null && recordsOf(plain.lines).at(-1)?.data.outcome === 'completed', `code=${plain.code} meta=${JSON.stringify(plainCard?.meta)}`)
+    const rejected = cli('session', 'create', 'kind=coding')
+    check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
+
     const hang = cliStreaming(['chat', '--workdir', workdir, '--title', '中止', '!hang'], (line, proc) => {
       if (line?.kind === 'signal' && typeof line.payload?.text === 'string') proc.kill('SIGINT')
     })

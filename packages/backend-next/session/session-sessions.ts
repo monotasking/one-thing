@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FoldedSession } from '@onething/contract/session-fold'
-import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
+import { ContractError } from '@onething/contract/contract-define'
+import type { ExtRecord, SealedSessionRecord, SessionKind } from '@onething/contract/session-records'
 import type { SessionEnvironment } from '@onething/contract/stages'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SessionDeps } from './session-commands.js'
@@ -9,6 +10,7 @@ import { SessionLedger, type SessionAppended } from './session-ledger.js'
 
 export interface CreateSessionInput {
   readonly id?: string
+  readonly kind?: SessionKind
   readonly title?: string
   readonly workdir?: string
   readonly providerId?: string
@@ -77,10 +79,13 @@ export class Sessions {
   }
 
   async create(input: CreateSessionInput = {}): Promise<Session> {
+    const kind = input.kind ?? (input.workdir === undefined ? 'chat' : 'coding')
+    if (kind === 'coding' && input.workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
+    if (kind === 'chat' && input.workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     const id = input.id ?? randomUUID()
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
-      kind: 'chat',
+      kind,
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.workdir === undefined ? {} : { workdir: input.workdir }),
       ...(input.providerId === undefined ? {} : { providerId: input.providerId }),

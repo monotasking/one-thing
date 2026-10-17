@@ -6,14 +6,15 @@ import { printJson, usage } from './cli-next-output.js'
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
-  if (text.length === 0) throw usage('chat [--session <id> | --new] [--workdir <dir>] [--answer allow|deny] "要说的话"')
+  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--answer allow|deny] "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录)')
   const { client } = await connect(args.storeRoot)
   const session = client.of(sessionContract)
   let sessionId = flagString(args.flags, 'session')
   if (sessionId === undefined) {
+    const coding = args.flags.coding !== undefined || args.flags.workdir !== undefined
     const workdir = flagString(args.flags, 'workdir') ?? process.cwd()
     const title = flagString(args.flags, 'title')
-    sessionId = (await session.commands.create({ workdir, ...(title === undefined ? {} : { title }) })).id
+    sessionId = (await session.commands.create({ ...(coding ? { kind: 'coding', workdir } : { kind: 'chat' }), ...(title === undefined ? {} : { title }) })).id
     printJson({ kind: 'session', sessionId })
   }
   const answer = flagString(args.flags, 'answer')
