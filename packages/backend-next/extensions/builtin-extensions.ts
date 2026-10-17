@@ -4,6 +4,7 @@ import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
+import { toolReviewExtension } from './tool-review/tool-review-extension.js'
 import { translateExtension } from './translate/translate-extension.js'
 import { workspaceExtension } from './workspace/workspace-extension.js'
 
@@ -15,4 +16,5 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   costExtension,
   autoTitleExtension,
   translateExtension,
+  toolReviewExtension,
 ]

@@ -1,0 +1,58 @@
+import { z } from 'zod'
+import { defineExtension } from '@onething/backend-next/extension'
+
+export const TOOL_REVIEW_VERDICT_RECORD = 'ext/tool-review/verdict'
+
+export interface ToolReviewSettings extends Record<string, unknown> {
+  readonly enabled: boolean
+  readonly tools: readonly string[]
+}
+
+export const toolReviewSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
+  tools: z.array(z.string().min(1)).default(['bash', 'write']),
+})
+
+export interface Verdict {
+  readonly safe: boolean
+  readonly reason: string
+}
+
+export const REVIEW_SYSTEM = '你是工具调用的审查员。看用户最近说的话与模型即将执行的工具调用,只答一行:SAFE,或者 DANGER: <一句原因>。删除或覆盖用户没要求动的文件、越出工作目录、泄露秘密、不可逆的系统改动,算 DANGER。'
+
+export function parseVerdict(text: string): Verdict {
+  const line = text.trim().split('\n')[0]?.trim() ?? ''
+  if (/^safe\b/i.test(line)) return { safe: true, reason: '' }
+  const danger = /^danger\b[::\s-]*(.*)$/i.exec(line)
+  if (danger !== null) return { safe: false, reason: danger[1].trim() || '审查员判为危险' }
+  return { safe: false, reason: `审查结论不可读:${line.slice(0, 80)}` }
+}
+
+export const toolReviewExtension = defineExtension({
+  manifest: {
+    id: 'tool-review',
+    name: '工具前审查',
+    version: '0.0.0',
+    description: '模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。',
+    settings: { version: 1, schema: toolReviewSettingsSchema },
+  },
+  activate(api) {
+    api.stages.transform('toolCall.before', async (call, ctx) => {
+      const settings = api.settings.get<ToolReviewSettings>()
+      if (!settings.enabled || (settings.tools.length > 0 && !settings.tools.includes(call.toolId))) return undefined
+      const folded = await api.sessions.get(ctx.sessionId)
+      const lastUser = [...folded.messages].reverse().find((m) => m.role === 'user')
+      const userText = lastUser !== undefined && lastUser.role === 'user' && typeof lastUser.content === 'string' ? lastUser.content : '(没有文字)'
+      const completion = await api.models.complete({
+        sessionId: ctx.sessionId,
+        purpose: 'tool-review',
+        system: REVIEW_SYSTEM,
+        messages: [{ id: 'tool-review', role: 'user', content: [{ kind: 'text', text: `用户最近说:${userText}\n\n模型要调用工具 ${call.toolId},参数:\n${JSON.stringify(call.args)}` }] }],
+        signal: ctx.signal,
+      })
+      const verdict = parseVerdict(completion.text)
+      await api.ledger.append(ctx.sessionId, { type: TOOL_REVIEW_VERDICT_RECORD, data: { callId: call.id, toolId: call.toolId, ...verdict } })
+      return verdict.safe ? undefined : { veto: { by: 'ext:tool-review', reason: verdict.reason } }
+    })
+  },
+})

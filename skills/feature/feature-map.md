@@ -29,6 +29,7 @@
 | `deepseek` | DeepSeek | DeepSeek 服务商:OpenAI Chat 协议,deepseek-chat 与 deepseek-reasoner 两个模型,思考块走 reasoning_content,缓存命中的输入按 prompt_cache_hit_tokens 记。钥匙读环境变量 ONETHING_NEXT_DEEPSEEK_KEY(凭证池在 S3-1)。 |
 | `fake-provider` | 假服务商 | 测试与门用的服务商:按脚本吐块与工具调用,没脚本时回显最后一句;能挂起等中止、能按指令抛错。没脚本时也认两条指令(进程外的冒烟脚本靠它):用户说「!hang」就吐两个字后挂起等中止,说「!tool <工具名> <JSON 参数>」就先调一次那个工具、下一次再回显。 |
 | `project-instructions` | 项目说明 | 环境块 project:工作目录根下 AGENTS.md(没有就 CLAUDE.md)的全文,封顶 16KB;文件改了块就变,换目录就换;子目录的说明文件不读。 |
+| `tool-review` | 工具前审查 | 模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。 |
 | `translate` | 自动翻译 | 每轮完整结束后把助手的回答交辅助模型译成设置里的目标语言,记一条 ext/translate/result(messageId = 那条助手消息),发 translate.changed;查询 translate.get 读回。原文不动,设置 enabled 关掉就不译。 |
 | `workspace` | 工作区 | 环境块 workdir(路径、平台、shell)与 date(按天,过了本地午夜让环境重算):模型每轮知道自己在哪、今天几号。 |
 
