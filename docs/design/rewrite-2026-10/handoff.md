@@ -35,7 +35,7 @@
 | U14 | **线上格式不跟旧壳**(10-10):新后端与客户端之间的契约、推送、形状按 v3 §7b 从零定在 `packages/contract`,不迁就今天 `packages/shared/ipc` 的域、`@shared/events` 的词汇与旧投影形状;旧壳在 S4 换数据层(S4-b 按「换」估)。旧形状只借不跟:折账输出的消息 `parts` 可以长得像旧 `ProjectedChatMessage`,让 S4 组件少改 | 10-10 |
 | U15 | **会话环境是核心对象**(10-10,起因:选工作目录时界面显示的「已加载 skill」与真加载不是一回事,发送前的「上下文更新」可能是估算;用户否决了把它们当「预报」的做法,指出它们是会话公用的上下文,不该每轮从头构建):每个会话有一份**环境**(`SessionEnvironment`):工作目录、agent、模型、工具面、解析出的 skill、system 段、当前该带的上下文块。它是派生状态,由声明好的输入算出(会话账本里的事实、设置、激活的扩展与其登记、skill 文件),任一输入变就重算并发信号 `session.environment-changed`,界面经 `queries.environment` 读;不落账(M2),但它就是下一次 `Plan` 读的那一份,界面与模型由同一对象保证一致,**没有预报这一类**。v3 的 `Plan` 拆两层:会话级字段(`prompt.system / turn`、`scene`、`providerId / modelId / thinking`)搬进环境,扩展的 transform 挂 `environment`、只在输入变化时跑;轮级字段(`flags / ephemeral / reject / askPolicy / executor`)留在 `Plan` 每轮跑。上下文更新 = 环境的块对照上次发出的块做差。发出之后仍以 `context/update`(10-16 从 `context/turn-update { messageId }` 改成 `{ runId, requestIndex }`,见 `environment.md`)与 `request/recipe` 为准(「那时」的事实,环境是「现在」的事实)。这是核心的一笔,S0-2 定阶段类型时一起定。**改名(10-11 用户定)**:轮级那张单子不叫 `Plan`,叫 **`TurnSetup`**(「这一轮怎么跑」的设置,与「让模型先规划」的 plan 无关),阶段名 `turnSetup`,核心里发它的函数 `setupTurn()`。**补全(10-10 审阅后)**:① `environment` 是第七个阶段相位,由 `session/session-environment.ts` 的重算发,transform 是**同步纯函数**、50ms 预算、禁调模型(`stage:gate` 的表已加这一行);② `executor`、`systemPrompt.mode`、`flags` 也进环境(ACP 会话、语音都是会话级的事);③ Plan 留**本轮覆盖**三格 `providerId / modelId / systemPrompt`,缺省从环境来,协作「每位发言一个 Run」用它按轮改;④ 优先级:账本里的事实(用户在界面选的模型、工作目录)> 扩展的 transform > 设置缺省;⑤ 环境不落账,但每个 Run 把环境指纹写进 `run/start` 与 `request/recipe`,审计不丢;⑥ `RunHandle` 加只读 `environment`,`view.compose(environment, plan, history)`。v3 §3.3 / §3.6b / §4.5 / §6.3 按 §6 勘误表改 | 10-10 |
 | U16 | **流式块走信号,不落账**(10-10 审阅后按推荐):`part.chunk` 只是信号(`SignalBus`,不带序号、不回放),块结束时 `part/end` 落账带完整内容与块级起止时间;中止时把已收到的文本写成 `part/end { truncated: true }`,所以「中止后账本收得干净」= 账本里不存在没有 end 的块;断线重连时在飞的半截回复走信号的 `recover` 查询从后端内存补。代价是轨迹面板没有逐 token 的时序条带。账本记录数、折账开销、索引重建开销随之缩小 | 10-10 |
-| U17 | **跨 Run 的编排只有 Job 一种**(10-10 审阅后按推荐):v3 的 `Settle.continue` 续推原语删掉(E8 随之作废),执行体封顶改为 2 只(`local` / `acp`),「先规划再执行」就是一张 `call → run` 两节点的图;协作房间也是 Job(每位发言一个 `run` 节点)。**会话并发模型**:每个(会话, 分支)同时只有一个活动 Run 槽,Job 的 `run` 节点也占这个槽;Job 跑着时用户在同一会话发话,转成 steer 塞进当前轮(不报忙);`fanout` 节点的每个分支各开一条分支(`branch/created`),所以不违反一槽 | 10-10 |
+| U17 | **跨 Run 的编排只有 Job 一种**(10-10 审阅后按推荐):v3 的 `Settle.continue` 续推原语删掉(E8 随之作废),执行体封顶改为 2 只(`local` / `acp`),「先规划再执行」就是一张 `call → run` 两节点的图;~~协作房间也是 Job(每位发言一个 `run` 节点)~~(协作 10-17 退役,U28)。**会话并发模型**:每个(会话, 分支)同时只有一个活动 Run 槽,Job 的 `run` 节点也占这个槽;Job 跑着时用户在同一会话发话,转成 steer 塞进当前轮(不报忙);`fanout` 节点的每个分支各开一条分支(`branch/created`),所以不违反一槽 | 10-10 |
 | U18 | **排期按审阅调整**(10-10 按推荐):删 S1-d(U11 已拍,不用再证「需要 Job」);收件账本 / 事件源 / 定时器从 S0-5 挪到 S2-a 与 Job 一起做(接口有消费者再定);S0 补六件 S1 必需的通用件(设置、账本读、模型元数据三格、扩展存储两类、宿主档位、可注入时钟);S0 里砍掉提前付费的熔断三振、`user` / `dev` 档类型门、16ms 合批、YAML 装载器 | 10-10 |
 | U19 | **代码里零注释**(10-11 用户拍定,推翻 10-10 的「注释三类」):`packages/backend-next`、`packages/contract`、`apps/cli-next`、`scripts/next-gate` 里不写任何注释(JSDoc 也不写)。知识去四个地方:**名字与类型**(文件名、函数名、字段名、字面量联合说清是什么)、**测试**(不变量写成会红的测试,用例名是一句人话)、**门的报错**(规矩写在门红时打出的那一行)、**文档**(每个功能做什么、为什么这样,写在 `docs/design/rewrite-2026-10/` 与生成的 feature map 里;门的说明在 `gates.md`)。起因:注释会被下一个读者(尤其 agent)当成事实,锁死架构选择;与 U1 的冲突由测试与文档承担。`package.json` 里的 `//` 键是仓库惯例的数据,不算 | 10-11 |
 | U20 | **HTTP 与 SSE 不手写**(10-13 用户拍定):服务端是一只 Hono 应用(`hono` 的路由 + `bearerAuth` + `streamSSE`),`@hono/node-server` 起在 node:http 上,Node 与 Bun 同一条路;SSE 切帧(客户端 SDK 的事件流、服务商的 chat/completions 流)用 `eventsource-parser`(旧世界已装的 3.x,单一副本)。手写的只剩两张小映射:契约错误码 → HTTP 状态、Hono 的 `HTTPException` → 固定错误码。新世界的 `tsconfig.next.json` 不带 DOM lib,流与 fetch 的类型来自 `@types/node`(DOM lib 的 `ReadableStream` 没有异步迭代器);壳接进来时自己带 DOM | 10-13 |
@@ -46,6 +46,7 @@
 | U25 | **服务商协议类用官方 SDK,思考档位在 base 层分层**(10-17 用户拍定「可以换」并指出 base 层缺思考分层):① 协议类 `OpenAIChatProvider` / `AnthropicMessagesProvider` 建在 `openai` 与 `@anthropic-ai/sdk` 上 —— 切帧、重试、超时、错误类型交 SDK,协议类只留我们的逻辑(消息编码、块喂 sink、用量换算、思考映射);SDK 收自定义 `fetch` 与 `baseURL`,OpenAI 兼容家继续共用一只类;钥匙为空不出网直接 401,也绝不让 SDK 去读 `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` 环境变量;`eventsource-parser` 只剩客户端 SDK 在用。② 思考档位:产品面仍是四档 `off / low / medium / high`,**每个模型在 `ModelInfo.thinking` 声明自己的分层**(`levels` 可选的档,`off` 不在里面就是常开;`default` 不发参数时的档);`resolveThinkingLevel` 按声明夹档(要的档没有就取最近的),只有一档的模型什么都不发;协议类给标准映射(OpenAI `reasoning_effort`,Anthropic `thinking: adaptive + display: summarized` 加 `output_config.effort`,`off` 写 `disabled`),各家子类可覆盖(DeepSeek 用 `reasoning.effort`,低中高 → low / high / max);`xhigh` / `max` 不进档位,走 `params.extra`。③ 环境的 `thinking` 改成可空,空 = 跟模型缺省,不再默认 `off`。④ Anthropic 的思考块 `signature` 经 part 的 `annotations` 落账,回放时原样传回(`ModelContentPart` 多了 `reasoning` 一种),没签名的思考不回放。⑤ `models.list` 的卡带 `thinking` 分层。Responses / Gemini 协议类到 S3-1 同样在 SDK 上写 | 10-17 |
 | U26 | **环境块:最新的直接带上,不差分、不回放**(10-17 用户审 S1 时拍定,推翻 10-16 ① 的差分方案):每次请求在本轮用户消息**之前**现挂一条当前全量的 `system` 消息(`<system-reminder>` 包着全部 `promptTurn` 块加本轮 `promptEphemeral`),历史里不留旧的环境块,不记录、不算「模型看过什么」、不回放。起因:差分 + 回放那套机器出过「第二轮起模型全盲」的 bug(旧块没回放、差分又说已看过),复杂度全花在省几千 token 上;现挂全量的代价是每轮一次环境块、缓存只丢最后一轮。`context/update` 记录与折账里的 `contextUpdates` 删除。顺带把「界面消息与模型消息不是一回事」这个说法纠正为:**只有一张消息列表**(折账出来的那张),模型拿到的是它的切片加几个标记,各家形状是编码器的事;下一步把 ModelView 里多出来的「通用模型消息」那层拆掉,拆分与分组进协议类 | 10-17 |
 | U27 | **一次请求怎么拼,正本 `request-composition.md`**(10-17 用户审 S1 后聊透再拍,五笔落地):① `view` 相位出错即这一轮失败、无固定预算、中止信号接进变换;② 环境块每轮一条小块放用户消息前、发过的留历史、`run/start` 记快照,项目说明进系统提示;③ 一条折账消息就是一条模型消息,拆分归协议类编码器,`view-v1` / `encode-v1` 两道金样;④ 压缩靠模型写摘要但**程序必须正确、失败即停**:真数触发、保留最近 4 轮、转录含上一份摘要与工具结果、无超时只认中止、压后核对、摘要请求失败这一轮 failed 且主模型零请求;⑤ `cachedInputTokens` 当仪表。推翻 U26 的「不留旧块」。顺带发现并修了「有变换的相位从未发 observe」 | 10-17 |
+| U28 | **协作(collab)退役,不进新后端**:用户 10-17 拍定「之前的协作调度 agent 不是一个好的方式」。旧后端的 `collab` 功能随 S4-e 删旧包一起消失,不搬、不重写;U17 里「协作房间也是 Job」那半句作废;排期 S3-4 去掉协作;v3 §4.4 / §5 / §6 里所有「房间 / 每位发言一个 Run / 房间投影」的设计一律不做。多 agent 分工的形态改走 `project.md` 的项目与线程(一个主 agent 开线程、看板、不等)与 S2-b 的委派(子 Job) | 10-17 |
 
 ## 4. 设计在哪(读 v3 的这几节就够)
 
@@ -82,7 +83,7 @@ v3 是在「原地迁移」前提下写的,**设计部分照用,迁移部分作�
 9. **门**(说明在 `gates.md`):核心零功能名(`core:gate`)、阶段只在对应原语文件里出现(`stage:gate`)、命名与入口规则、扩展只经 api 且不用 `node:fs` 写 / 不用 `node:child_process`(`extension:gate`)、类型检查、import 零副作用、金样账本(每种记录每个版本一份,折得出当前形状)。
 10. **契约包的定位**:`packages/contract` 是「所有线上可见的名字与形状」的家 —— 阶段名、账本记录类型、`Usage`、效果表、清单类型、`defineContract`、四只线上形状、`fold`;后端反过来引它。它只引自己加 **zod** 一个依赖(边界校验与 CLI 生成都要运行期 schema)。契约名册 `contract/contract-roster.ts` 一行一份,是加功能时允许动的文件之一。
 
-**不做**(v0 之后再长):界面、第二家服务商、MCP、ACP、协作、goal、Job 与收件账本(S2-a,v0 只定它们的账本记录形状并留一条金样)、语音、生图、插件市场、第三方加载(`user` / `dev` 档)、行为录像(不做兼容就不需要与旧后端比对)。
+**不做**(v0 之后再长):界面、第二家服务商、MCP、ACP、协作(10-17 退役,U28,以后也不做)、goal、Job 与收件账本(S2-a,v0 只定它们的账本记录形状并留一条金样)、语音、生图、插件市场、第三方加载(`user` / `dev` 档)、行为录像(不做兼容就不需要与旧后端比对)。
 
 ## 6. 与 v3 的出入(逐节勘误表;v3 原文不改,以本表为准)
 
@@ -120,7 +121,7 @@ v3 是在「原地迁移」前提下写的,设计部分照用、迁移部分作�
 | S1 扩展性试车 | 在骨架上把 §8 的试车表里不需要 Job 的题**真的写出来**,每个功能一个扩展 | 成绩表由 `next:scorecard` 按提交标签从 diff 生成:每题「功能目录外动了哪些文件、核心改了几行、加了什么原语」 |
 | S1.5 请求面 | 10-17 用户审 S1 时追问出来的三份正本 `tool-surface.md` / `attachments.md` / `project.md` 的十三笔(会话种类与工具集合、附件引用、项目与线程);排期 §2b | 三份正本的不变量全部成测试;`next:smoke` 多四段;`next:gate` 全绿 |
 | S2 补原语 | Job + 收件账本 + 事件源(§12),以及试车里暴露的核心缺口,每个补成一个通用原语,单独一笔、单独审;T6 / T8 / T9 / T11 在这里用 Job 写 | 试车表全部「核心零功能名」;`run` 节点中途 `kill -9` 重启后 Job 显示中断、工具没再跑 |
-| S3 长功能 | 按用户的优先级把真实功能做成扩展(服务商逐家、MCP、ACP、goal、压缩、协作……) | 每个功能都是「自己的目录 + 名册一行」 |
+| S3 长功能 | 按用户的优先级把真实功能做成扩展(服务商逐家、MCP、ACP、goal、压缩……;协作不做,U28) | 每个功能都是「自己的目录 + 名册一行」 |
 | S4 接界面 | 桌面壳改连新契约(壳的组件尽量不动,只换数据层) | 用户切到新后端日常使用 |
 
 每期都能停:S1 的成绩表如果显示「每个功能都要改核心」,说明骨架错了,回 S0 改,代价最小。
@@ -248,7 +249,7 @@ goal 今天不像 goal,是因为它是会话上的一个字段加一堆续推提
 
 ### 12.4 对 v3 核心的改动:加三个对象、删一个
 
-按 v3 自己的规矩(多只扩展都要依赖的东西才是原语),这几个过得了关:goal、workflow、定时任务、网关、协作全是 Job,不进核心就得各写一遍「可暂停可恢复的过程」。
+按 v3 自己的规矩(多只扩展都要依赖的东西才是原语),这几个过得了关:goal、workflow、定时任务、网关全是 Job(协作原本也算,10-17 退役,U28),不进核心就得各写一遍「可暂停可恢复的过程」。
 
 | 改什么 | 是什么 |
 | --- | --- |
