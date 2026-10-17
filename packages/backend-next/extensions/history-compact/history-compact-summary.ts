@@ -1,0 +1,52 @@
+import type { ModelMessage } from '@onething/contract/stages'
+import type { ExtensionApi } from '@onething/backend-next/extension'
+import type { Gauge } from './history-compact-gauge.js'
+import { KEEP_LAST_TURNS, compactedMessage, isSummary, messageText, rollOut, rollableCount, splitTurns } from './history-compact-turns.js'
+
+export const SUMMARY_MAX_TOKENS = 8_192
+export const SUMMARY_SYSTEM = '你把一段对话压成摘要,给之后继续这段对话的模型看。分四节写:用户的目标与约束;已经做过的事与结论;碰过的文件、路径、关键数字与代码片段;还没做完的事。有「此前摘要」就把它合并进来,不要丢。去掉客套与重复,用对话本身的语言,直接写正文。'
+
+export function renderTranscript(messages: readonly ModelMessage[]): string {
+  return messages.map((message) => {
+    if (isSummary(message)) return `此前摘要:\n${messageText(message).replace(/^\[此前对话的摘要\]\n/, '')}`
+    const who = message.role === 'system' ? '环境' : message.role === 'user' ? '用户' : '助手'
+    return `${who}:\n${messageText(message)}`
+  }).join('\n\n')
+}
+
+export interface SummaryInput {
+  readonly sessionId: string
+  readonly messages: readonly ModelMessage[]
+  readonly signal: AbortSignal
+  readonly contextWindow: number
+  readonly maxOutputTokens: number
+  readonly threshold: number
+  readonly fallbackFixed: number
+}
+
+export async function compactBySummary(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<{ throughMessageId: string; summary: string } | undefined> {
+  const line = input.contextWindow * input.threshold
+  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < line) return undefined
+  const { lead, turns } = splitTurns(input.messages)
+  const { rolled, kept, throughMessageId } = rollOut(turns, rollableCount(turns, input.threshold))
+  const compacted = [...lead, ...rolled.flatMap((t) => t.messages)]
+  const keptMessages = kept.flatMap((t) => t.messages)
+  let summary: string
+  try {
+    const completion = await api.models.complete({
+      sessionId: input.sessionId,
+      purpose: 'history-compact',
+      system: SUMMARY_SYSTEM,
+      messages: [{ id: 'history-compact', role: 'user', content: [{ kind: 'text', text: renderTranscript(compacted) }] }],
+      params: { maxTokens: Math.min(SUMMARY_MAX_TOKENS, input.maxOutputTokens) },
+      signal: input.signal,
+    })
+    summary = completion.text.trim()
+  } catch (err) {
+    if (input.signal.aborted) throw err
+    throw new Error(`压缩失败:摘要请求没有成功(${err instanceof Error ? err.message : String(err)})`)
+  }
+  if (summary.length === 0) throw new Error('压缩失败:摘要请求回了空内容')
+  if (gauge.project(input.sessionId, [compactedMessage(summary), ...keptMessages], input.fallbackFixed) >= line) throw new Error(`压缩失败:压缩后最近 ${KEEP_LAST_TURNS} 轮加摘要仍超出模型窗口的 ${Math.round(input.threshold * 100)}%,请新开会话`)
+  return { throughMessageId, summary }
+}

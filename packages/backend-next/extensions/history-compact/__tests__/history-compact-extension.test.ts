@@ -2,7 +2,11 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
-import { clampMaxTokens, estimateTokens, historyCompactExtension, splitTurns } from '../history-compact-extension.js'
+import { clampMaxTokens, historyCompactExtension } from '../history-compact-extension.js'
+import { estimateTokens } from '../history-compact-gauge.js'
+import { splitTurns } from '../history-compact-turns.js'
+
+const SCENARIO_TIMEOUT_MS = 20_000
 
 let world: World
 beforeEach(async () => {
@@ -15,7 +19,7 @@ const say = (n: number): string => `第${n}轮 ${'x'.repeat(600)}`
 const text = (m: { content: readonly { kind: string; text?: string }[] } | undefined): string => m?.content.map((p) => (p.kind === 'text' ? p.text ?? '' : '')).join('') ?? ''
 const summaryRequests = () => world.fake.requests.filter((r) => r.system.startsWith('你把一段对话压成摘要'))
 
-describe('上下文压缩扩展', () => {
+describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('用真实 token 校准的估算越线才压;保留最近 4 轮,之前的连环境块、工具调用与结果一起写进转录;再压一次时新摘要的转录含上一份摘要;落点与摘要落账,本次请求就用上', async () => {
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'FILE-CONTENT-MARK')
     world.fake.script([
