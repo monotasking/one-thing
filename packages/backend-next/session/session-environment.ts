@@ -9,6 +9,7 @@ export interface EnvironmentInputs {
   readonly ext: Readonly<Record<string, unknown>>
   readonly defaults: { readonly providerId: string; readonly modelId: string }
   readonly extensionsRevision: string
+  readonly tools: readonly string[]
 }
 
 export interface SessionEnvironmentStateOptions {
@@ -63,6 +64,7 @@ export class SessionEnvironmentState {
       executor: 'local',
       systemPrompt: { mode: 'compose' },
       flags: {},
+      tools: inputs.tools,
       promptSystem: appendable(),
       promptTurn: appendable(),
     }

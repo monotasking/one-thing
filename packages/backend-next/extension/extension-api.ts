@@ -5,6 +5,7 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
+import type { Tool } from '@onething/backend-next/toolkit'
 import type { Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
@@ -25,6 +26,10 @@ export interface HttpMountPoint {
 
 export interface EnvironmentInvalidation {
   invalidate(): void
+}
+
+export interface ToolRegistrations {
+  register(tool: Tool, origin: string): () => void
 }
 
 export interface LedgerReads {
@@ -54,6 +59,7 @@ export interface ExtensionCollections {
   readonly storage: StorageSpaces
   readonly settings: SettingsSections
   readonly ledger: LedgerReads
+  readonly tools: ToolRegistrations
 }
 
 export interface ExtensionApi {
@@ -68,6 +74,7 @@ export interface ExtensionApi {
   readonly storage: ExtensionStorageSpace
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerReads
+  readonly tools: { register(tool: Tool): () => void }
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -135,6 +142,18 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     ledger: {
       read: (sessionId, options) => wiring.collections().ledger.read(sessionId, options),
+    },
+    tools: {
+      register: (tool) => {
+        const collections = wiring.collections()
+        const unregister = collections.tools.register(tool, `ext:${wiring.id}`)
+        wiring.onDispose(unregister)
+        collections.environment.invalidate()
+        return () => {
+          unregister()
+          collections.environment.invalidate()
+        }
+      },
     },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,

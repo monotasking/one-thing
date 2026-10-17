@@ -4,7 +4,7 @@ import { ExtensionConflictError, ExtensionPatchError, mergePatch } from '../exte
 
 const environment = (): SessionEnvironment => ({
   sessionId: 's', kind: 'chat', workdir: null, ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: 'off', executor: 'local',
-  systemPrompt: { mode: 'compose' }, flags: {}, promptSystem: appendable(), promptTurn: appendable(),
+  systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
 })
 
 describe('mergePatch', () => {

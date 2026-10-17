@@ -62,11 +62,18 @@ export class Toolkit {
   register(tool: Tool, origin: string): () => void {
     if (this.tools.has(tool.id)) throw new Error(`工具 id 重复:${tool.id}`)
     this.tools.set(tool.id, { tool, origin })
-    return () => { this.tools.delete(tool.id) }
+    return () => { if (this.tools.get(tool.id)?.tool === tool) this.tools.delete(tool.id) }
   }
 
-  surface(): readonly ToolSpec[] {
-    return [...this.tools.values()].map(({ tool, origin }) => ({ ...tool.spec(), origin }))
+  ids(): readonly string[] {
+    return [...this.tools.keys()]
+  }
+
+  surface(ids?: readonly string[]): readonly ToolSpec[] {
+    const wanted = ids === undefined ? null : new Set(ids)
+    return [...this.tools.values()]
+      .filter(({ tool }) => wanted === null || wanted.has(tool.id))
+      .map(({ tool, origin }) => ({ ...tool.spec(), origin }))
   }
 
   async runBatch(calls: readonly ToolCallInput[], context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {

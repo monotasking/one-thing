@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineExtension } from '@onething/backend-next/extension'
 import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/provider-call'
-import { writeTool } from '@onething/backend-next/toolkit'
+import { Tool, writeTool } from '@onething/backend-next/toolkit'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { RequestBudget } from '@onething/contract/session-records'
 import { RunRejectedError } from '../session-commands.js'
@@ -63,6 +63,45 @@ describe('一轮对话', () => {
     const latest = await session.budget()
     expect(latest).toMatchObject({ requestIndex: 1, budget: budgets[1] })
     expect(latest?.usage?.inputTokens).toBeGreaterThan(0)
+  })
+
+  it('扩展登记的工具进工具面、来源记 ext:<id>、模型调得到;环境的 tools 一格决定本会话给模型的工具面', async () => {
+    class EchoTool extends Tool<{ text: string }> {
+      readonly id = 'echo'
+      readonly description = '原样返回'
+      readonly inputSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }
+      readonly effects: readonly string[] = []
+      parse(args: unknown): { text: string } { return { text: this.requireString(args, 'text') } }
+      run(args: { text: string }): Promise<{ text: string }> { return Promise.resolve({ text: `echo:${args.text}` }) }
+    }
+    const other = await buildWorld({ extensions: [
+      defineExtension({ manifest: { id: 'echoer', name: 'echoer', version: '0', description: '登记 echo 工具' }, activate(api) { api.tools.register(new EchoTool()) } }),
+      defineExtension({ manifest: { id: 'narrower', name: 'narrower', version: '0', description: '窄目录里不给 bash' }, activate(api) {
+        api.stages.transform('environment', (env) => (env.workdir?.endsWith('narrow') ? { tools: env.tools.filter((id) => id !== 'bash') } : undefined))
+      } }),
+    ] })
+    try {
+      other.fake.script([{ toolCalls: [{ id: 't1', name: 'echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
+      const session = await other.sessions.create({ workdir: other.workdir })
+      expect(session.environment().tools).toEqual(['read', 'write', 'bash', 'echo'])
+      await session.send({ text: '回声' })
+      await session.idle()
+      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:read', 'core:write', 'core:bash', 'ext:echoer:echo'])
+      const assistant = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
+      const part = assistant?.parts.find((p) => p.kind === 'tool')
+      expect(part?.kind === 'tool' && part.result && 'text' in part.result ? part.result.text : null).toBe('echo:hi')
+      expect((await session.budget())?.budget.segments.find((s) => s.group === 'tools' && s.name === 'echo')?.origin).toBe('ext:echoer')
+
+      const narrow = path.join(other.workdir, 'narrow')
+      await fs.mkdir(narrow)
+      const narrowSession = await other.sessions.create({ workdir: narrow })
+      expect(narrowSession.environment().tools).toEqual(['read', 'write', 'echo'])
+      await narrowSession.send({ text: '窄' })
+      await narrowSession.idle()
+      expect(other.fake.requests.at(-1)?.tools.map((t) => t.name)).toEqual(['read', 'write', 'echo'])
+    } finally {
+      await other.dispose()
+    }
   })
 
   it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {
