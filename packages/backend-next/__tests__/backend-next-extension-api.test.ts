@@ -174,6 +174,36 @@ describe('扩展经 api 用到的通用件', () => {
     await expect(sessions!.children('ghost')).rejects.toThrow(/没有这个会话/)
   })
 
+  it('api.sessions.observe 收到所有会话追加的每条账本记录(与账本逐条相同、sessionId 对);扩展停用后自动退订;监听者抛错不挡账本', async () => {
+    const seen: Array<{ sessionId: string; type: string; seq: number }> = []
+    const b = await assemble([
+      fakeProviderExtension,
+      ext('watcher', (api) => { api.sessions.observe(({ sessionId, record }) => { seen.push({ sessionId, type: record.type, seq: record.seq }) }) }),
+      ext('clumsy', (api) => {
+        api.sessions.observe(() => { throw new Error('同步抛') })
+        api.sessions.observe(async () => { throw new Error('异步抛') })
+      }),
+    ])
+    const quiet = await b.sessions.create()
+    const chat = await b.sessions.create()
+    await chat.send({ text: '你好' })
+    await chat.idle()
+    const ledger = await b.sessions.readLedger(chat.id)
+    const ofChat = seen.filter((entry) => entry.sessionId === chat.id)
+    expect(ofChat).toEqual(ledger.map((record) => ({ sessionId: chat.id, type: record.type, seq: record.seq })))
+    const types = ofChat.map((entry) => entry.type)
+    expect(types.slice(0, 2)).toEqual(['ledger/opened', 'session/created'])
+    expect(types.indexOf('message/user')).toBeLessThan(types.indexOf('run/start'))
+    expect(types.at(-1)).toBe('run/end')
+    expect(seen.filter((entry) => entry.sessionId === quiet.id).map((entry) => entry.type)).toEqual(['ledger/opened', 'session/created'])
+    await b.host.deactivate('watcher')
+    const before = seen.length
+    await chat.send({ text: '再来一句' })
+    await chat.idle()
+    expect(seen).toHaveLength(before)
+    expect((await b.sessions.readLedger(chat.id)).filter((record) => record.type === 'run/end')).toHaveLength(2)
+  })
+
   it('api.sessions.status 的 pendingPermissions 数权限桌上这个会话没答的卡:写文件的卡挂着是 1,答了回 0、收场 completed', async () => {
     let sessions: ExtensionApi['sessions'] | null = null
     const b = await assemble([fakeProviderExtension, ext('lead', (api) => { sessions = api.sessions })])

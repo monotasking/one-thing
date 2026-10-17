@@ -55,6 +55,11 @@ type SessionSendAttachments = CommandInput<SessionContract, 'send'>['attachments
 
 type SessionSendResult = CommandOutput<SessionContract, 'send'>
 
+export interface SessionRecordAppended {
+  readonly sessionId: string
+  readonly record: SealedSessionRecord
+}
+
 export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   environment(sessionId: string): Promise<SessionEnvironment>
@@ -63,6 +68,7 @@ export interface SessionFacts {
   send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` }): Promise<SessionSendResult>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
+  onAppended(listener: (info: SessionRecordAppended) => void): () => void
 }
 
 export interface ProcessSupervision {
@@ -114,6 +120,7 @@ export interface ExtensionSessionsApi {
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
+  observe(listener: (info: SessionRecordAppended) => void | Promise<void>): () => void
 }
 
 export interface SettingsSections {
@@ -264,6 +271,19 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       }),
       status: (sessionId) => wiring.collections().sessions.status(sessionId),
       children: (sessionId) => wiring.collections().sessions.children(sessionId),
+      observe: (listener) => {
+        const off = wiring.collections().sessions.onAppended((info) => {
+          const warn = (err: unknown): void => { wiring.log.warn('session observe failed', { sessionId: info.sessionId, type: info.record.type, err }) }
+          try {
+            const result: unknown = listener({ sessionId: info.sessionId, record: info.record })
+            if (result instanceof Promise) result.catch(warn)
+          } catch (err) {
+            warn(err)
+          }
+        })
+        wiring.onDispose(off)
+        return off
+      },
     },
     process: {
       spawn: (command, args, options) => {
