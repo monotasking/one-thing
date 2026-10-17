@@ -159,7 +159,7 @@ export class Run {
         surface: () => toolkit.surface(environment.tools),
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
-          { sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context },
+          { sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, tools: environment.tools, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context },
           recorder.toolkit(),
         ),
       },

@@ -21,6 +21,7 @@ export interface ToolRunContext {
   readonly sessionId: string
   readonly runId: string
   readonly workdir: string | null
+  readonly tools: readonly string[]
   readonly askPolicy: AskPolicy
   readonly signal: AbortSignal
   readonly stageContext: StageContext
@@ -113,6 +114,10 @@ export class Toolkit {
       const tool = this.tools.get(call.toolId)?.tool
       if (!tool) {
         await this.finish(recorder, call, { text: `没有这个工具:${call.toolId}` }, false, null)
+        continue
+      }
+      if (!context.tools.includes(call.toolId)) {
+        await this.finish(recorder, call, { text: `工具 ${call.toolId} 不在本会话的工具面上` }, false, null)
         continue
       }
       let args: unknown
