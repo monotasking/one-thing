@@ -157,7 +157,7 @@ export class Session {
   }
 
   status(): SessionStatus {
-    return { running: this.activeRun !== null, pendingPermissions: this.pendingPermissions().length, lastRunOutcome: lastRunOutcomeOf(this.state) }
+    return { running: runningOf(this.state), pendingPermissions: this.pendingPermissions().length, lastRunOutcome: lastRunOutcomeOf(this.state) }
   }
 
   inFlight(): { runId: string; parts: readonly InFlightPart[] } | null {
@@ -196,6 +196,11 @@ export class Session {
     await this.idle()
     await this.ledger.close()
   }
+}
+
+function runningOf(state: FoldedSession): boolean {
+  const last = [...state.messages].reverse().find((message) => message.role === 'assistant')
+  return last !== undefined && last.role === 'assistant' && last.status === 'streaming'
 }
 
 function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {

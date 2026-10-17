@@ -49,17 +49,20 @@ export class PermissionDesk {
 
   async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder): Promise<PermissionOutcome> {
     if (!this.needsAsking(request.effects)) return { decision: 'allow', by: 'policy' }
-    await recorder.asked(request)
-    const outcome = await new Promise<PermissionOutcome>((resolve) => {
+    const outcome = await new Promise<PermissionOutcome>((resolve, reject) => {
       const pending: Pending = { request, resolve }
       this.pendingByRequestId.set(request.requestId, pending)
-      if (policy.wait !== 'forever') {
+      recorder.asked(request).then(() => {
+        if (policy.wait === 'forever') return
         this.options.clock.setTimeout(() => {
           if (this.pendingByRequestId.get(request.requestId) !== pending) return
           this.pendingByRequestId.delete(request.requestId)
           resolve({ decision: 'deny', by: 'timeout' })
         }, policy.wait)
-      }
+      }, (err: unknown) => {
+        this.pendingByRequestId.delete(request.requestId)
+        reject(err)
+      })
     })
     await recorder.answered(request.requestId, outcome.decision, outcome.by)
     return outcome

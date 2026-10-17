@@ -204,6 +204,32 @@ describe('扩展经 api 用到的通用件', () => {
     expect((await b.sessions.readLedger(chat.id)).filter((record) => record.type === 'run/end')).toHaveLength(2)
   })
 
+  it('api.sessions.status 与账本追加同步:监听者收到 run/start 时 running 已是 true、run/end 时已是 false、permission/asked 时 pendingPermissions 已是 1、permission/answered 时已回 0', async () => {
+    let sessions: ExtensionApi['sessions'] | null = null
+    const seen: Array<{ type: string; running: boolean; pending: number }> = []
+    const b = await assemble([fakeProviderExtension, ext('lead', (api) => {
+      sessions = api.sessions
+      api.sessions.observe(async ({ sessionId, record }) => {
+        if (!['run/start', 'run/end', 'permission/asked', 'permission/answered'].includes(record.type)) return
+        const status = await api.sessions.status(sessionId)
+        seen.push({ type: record.type, running: status.running, pending: status.pendingPermissions })
+      })
+    })])
+    const session = await b.sessions.create({ workdir: root })
+    await session.send({ text: '!tool write {"path":"b.txt","content":"B"}' })
+    await waitFor(async () => seen.some((entry) => entry.type === 'permission/asked'))
+    expect((await sessions!.status(session.id)).pendingPermissions).toBe(1)
+    expect(session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')).toBe(true)
+    await session.idle()
+    await waitFor(async () => seen.length === 4)
+    expect(seen).toEqual([
+      { type: 'run/start', running: true, pending: 0 },
+      { type: 'permission/asked', running: true, pending: 1 },
+      { type: 'permission/answered', running: true, pending: 0 },
+      { type: 'run/end', running: false, pending: 0 },
+    ])
+  })
+
   it('api.sessions.status 的 pendingPermissions 数权限桌上这个会话没答的卡:写文件的卡挂着是 1,答了回 0、收场 completed', async () => {
     let sessions: ExtensionApi['sessions'] | null = null
     const b = await assemble([fakeProviderExtension, ext('lead', (api) => { sessions = api.sessions })])
