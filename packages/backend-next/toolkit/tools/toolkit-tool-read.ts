@@ -2,11 +2,14 @@ import { createReadStream, promises as fs } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type { ToolResultData } from '@onething/contract/stages'
 import { FileTool } from '../toolkit-file-tool.js'
+import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-runner.js'
 import type { ToolContext } from '../toolkit-tool.js'
 
 export const READ_DEFAULT_LIMIT_LINES = 400
 export const READ_MAX_LINE_CHARS = 2000
-export const READ_OUTPUT_LIMIT_BYTES = 32 * 1024
+export const READ_OUTPUT_LIMIT_BYTES = TOOL_RESULT_INLINE_LIMIT_BYTES
+const READ_FOOTER_RESERVE_BYTES = 256
+const READ_NUMBERED_LINES_BUDGET_BYTES = READ_OUTPUT_LIMIT_BYTES - READ_FOOTER_RESERVE_BYTES
 const BINARY_SNIFF_BYTES = 8192
 
 interface ReadArgs {
@@ -71,6 +74,7 @@ async function readPage(file: string, offset: number, limit: number): Promise<Re
   const stream = createReadStream(file, { encoding: 'utf8' })
   const reader = createInterface({ input: stream, crlfDelay: Infinity })
   const lines: string[] = []
+  const lineNumberWidthAtMost = String(offset + limit - 1).length
   let seen = 0
   let bytes = 0
   let reachedEnd = true
@@ -79,8 +83,8 @@ async function readPage(file: string, offset: number, limit: number): Promise<Re
       seen++
       if (seen < offset) continue
       const line = raw.length > READ_MAX_LINE_CHARS ? `${raw.slice(0, READ_MAX_LINE_CHARS)}…[此行截断,共 ${raw.length} 字符]` : raw
-      bytes += Buffer.byteLength(line, 'utf8') + 1
-      if (lines.length >= limit || (lines.length > 0 && bytes > READ_OUTPUT_LIMIT_BYTES)) {
+      bytes += lineNumberWidthAtMost + 1 + Buffer.byteLength(line, 'utf8') + 1
+      if (lines.length >= limit || (lines.length > 0 && bytes > READ_NUMBERED_LINES_BUDGET_BYTES)) {
         reachedEnd = false
         break
       }

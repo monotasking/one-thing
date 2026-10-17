@@ -14,7 +14,7 @@ export interface ProcessOutcome {
 export abstract class ProcessTool<Args> extends Tool<Args> {
   protected spawnShell(ctx: ToolContext, command: string, timeoutMs: number): Promise<ProcessOutcome> {
     return new Promise((resolve) => {
-      const child = spawn('bash', ['-c', command], { cwd: ctx.workdir, stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawn('bash', ['-c', command], { cwd: ctx.workdir, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
       let output = ''
       let truncated = false
       let timedOut = false
@@ -24,9 +24,10 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
       }
       child.stdout.on('data', collect)
       child.stderr.on('data', collect)
-      const cancelTimer = ctx.clock.setTimeout(() => { timedOut = true; child.kill('SIGKILL') }, timeoutMs)
-      const onAbort = (): void => { child.kill('SIGKILL') }
+      const cancelTimer = ctx.clock.setTimeout(() => { timedOut = true; killProcessGroup(child.pid) }, timeoutMs)
+      const onAbort = (): void => { killProcessGroup(child.pid) }
       ctx.signal.addEventListener('abort', onAbort, { once: true })
+      if (ctx.signal.aborted) onAbort()
       child.on('close', (code, signal) => {
         cancelTimer()
         ctx.signal.removeEventListener('abort', onAbort)
@@ -41,5 +42,14 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
     if (outcome.truncated) notes.push(`[输出截断于 ${PROCESS_TOOL_OUTPUT_LIMIT_BYTES} 字节]`)
     notes.push(`[exit ${outcome.code ?? `signal ${outcome.signal}`}]`)
     return `${outcome.output}${outcome.output.endsWith('\n') || outcome.output === '' ? '' : '\n'}${notes.join('\n')}`
+  }
+}
+
+function killProcessGroup(leaderPid: number | undefined): void {
+  if (leaderPid === undefined) return
+  try {
+    process.kill(-leaderPid, 'SIGKILL')
+  } catch {
+    return
   }
 }

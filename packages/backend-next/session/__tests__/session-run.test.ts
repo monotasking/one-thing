@@ -396,7 +396,7 @@ describe('一轮对话', () => {
     const part = (session.fold().messages[1] as FoldedAssistantMessage).parts.find((p) => p.kind === 'tool') as { result: { text: string; fullBytes?: number } }
     expect(part.result.fullBytes).toBeGreaterThan(50000)
     expect(Buffer.byteLength(String(part.result.text), 'utf8')).toBeLessThan(33 * 1024)
-    expect(String(part.result.text)).toContain('完整输出在对话进行中可查:session toolOutput callId=b1')
+    expect(String(part.result.text)).toContain('这里只有前 32KB;要全文把输出重定向进文件再用 read 分页读]')
     const sentToModel = (world.fake.requests[1].messages[1].content.find((p) => p.kind === 'tool_result') as { content: string }).content
     expect(Buffer.byteLength(sentToModel, 'utf8')).toBeLessThan(33 * 1024)
     const full = await session.toolOutput('b1')

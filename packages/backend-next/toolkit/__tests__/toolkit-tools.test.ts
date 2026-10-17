@@ -30,7 +30,6 @@ describe('三个核心工具', () => {
   })
 
   it('read 按行分页带行号:缺省 400 行,offset / limit 翻页,超长行截断;offset 超出、空文件、目录、二进制各有说法', async () => {
-    const text = (r: ToolResultData): string => ('text' in r ? String(r.text) : '')
     await fs.writeFile(path.join(workdir, 'big.txt'), Array.from({ length: 1000 }, (_, i) => `line ${i + 1}`).join('\n'))
     const first = text(await readTool.run(readTool.parse({ path: 'big.txt' }), ctx()))
     expect(first.split('\n')).toHaveLength(401)
@@ -69,4 +68,54 @@ describe('三个核心工具', () => {
     expect(bashTool.effects).toEqual(['shell_exec'])
     expect(bashTool.spec().name).toBe('bash')
   })
+
+  it('bash 到点杀掉整个进程组:命令起的后台子进程一起死,不等它跑完,1 秒内返回并写明超时', async () => {
+    const started = Date.now()
+    const result = text(await bashTool.run(bashTool.parse({ command: 'sleep 30 & echo $!; wait', timeoutMs: 300 }), ctx()))
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(result).toMatch(/超时 300ms/)
+    const childPid = Number(result.split('\n')[0])
+    expect(childPid).toBeGreaterThan(0)
+    expect(await goneWithin(childPid, 1_000)).toBe(true)
+  })
+
+  it('bash 被中止也杀掉整个进程组:后台子进程一起死', async () => {
+    const controller = new AbortController()
+    const pending = bashTool.run(bashTool.parse({ command: 'sleep 30 & echo $!; wait' }), { ...ctx(), signal: controller.signal })
+    setTimeout(() => controller.abort(), 200)
+    const result = text(await pending)
+    const childPid = Number(result.split('\n')[0])
+    expect(childPid).toBeGreaterThan(0)
+    expect(await goneWithin(childPid, 1_000)).toBe(true)
+  })
+
+  it('bash 正常结束不杀任何人:放后台且重定向了输出的进程立即返回、返回后还活着', async () => {
+    const started = Date.now()
+    const result = text(await bashTool.run(bashTool.parse({ command: 'sleep 30 > /dev/null 2>&1 & echo $!' }), ctx()))
+    const childPid = Number(result.split('\n')[0])
+    try {
+      expect(Date.now() - started).toBeLessThan(1_000)
+      expect(result).toContain('[exit 0]')
+      expect(result).not.toMatch(/超时/)
+      expect(childPid).toBeGreaterThan(0)
+      expect(() => process.kill(childPid, 0)).not.toThrow()
+    } finally {
+      if (childPid > 0) process.kill(childPid, 'SIGKILL')
+    }
+  })
 })
+
+const text = (r: ToolResultData): string => ('text' in r ? String(r.text) : '')
+
+async function goneWithin(pid: number, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return false
+}

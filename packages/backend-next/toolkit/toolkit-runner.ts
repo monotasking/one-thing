@@ -190,7 +190,7 @@ export class Toolkit {
     if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return result
     await recorder.toolOutput(callId, result.text)
     const head = Buffer.from(result.text, 'utf8').subarray(0, TOOL_RESULT_INLINE_LIMIT_BYTES).toString('utf8').replace(/\uFFFD+$/, '')
-    return { text: `${head}\n[输出共 ${bytes} 字节,这里只有前 ${TOOL_RESULT_INLINE_LIMIT_BYTES} 字节;完整输出在对话进行中可查:session toolOutput callId=${callId}]`, fullBytes: bytes }
+    return { text: `${head}\n[输出共 ${bytes} 字节,这里只有前 ${TOOL_RESULT_INLINE_LIMIT_BYTES / 1024}KB;要全文把输出重定向进文件再用 read 分页读]`, fullBytes: bytes }
   }
 }
 
