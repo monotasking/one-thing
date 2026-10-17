@@ -87,7 +87,7 @@ ToolSet { id: string; tools: readonly string[]; sets?: readonly string[] }
 ## 5. 缺省 agent 按 kind 选
 
 - `agent` 扩展内置两只缺省定义,写在扩展源码里(不是用户目录里的文件):`chat`(助手人格与聊天规矩,`tools:` 空,工具面为空)与 `coding`(编码规矩:先读再改、不猜、改动最小、跑测试、带 `path` 没正文的附件用 `read` 读;`tools: local`)。项目模式再加两只 `project` 与 `thread`,选择规则 = 种类 + 有没有父会话,见 `project.md` §5 与笔 5。「编码规矩」这类提示词文本与「哪种会话给哪些工具」这类产品知识都住在扩展里,核心还是零提示词、零种类判断。
-- 用户的定义文件 frontmatter 多一格 `kind: chat | coding`;不写 = 两种会话都能用。`tools:` 一行按 §2 写集合名或工具 id;不写 = 不动核心的缺省面。
+- 用户的定义文件 frontmatter 多一格 `kind: chat | coding`;不写 = 两种会话都能用;写了不认识的词进定义的 `problems`,带 problems 的定义不许激活(`AGENT_INVALID`)。`tools:` 一行按 §2 写集合名或工具 id;**不写 = 沿用这种会话内置那只的挑选**(chat 空面、coding `local`;10-17 实现时改的:原先写「不动核心缺省面」,会让没有工作目录的 chat 会话拿到三只跑不了的工具)。`agent.list` 把两只内置也列出来(卡片 `builtin: true`,带指令原文),界面才知道两格为 null 时生效的是哪只。
 - 设置 `agent.active` 从一个名字改成按 kind 两格 `{ chat: string | null, coding: string | null }`,null = 用内置缺省那只。设置声明带版本与迁移(旧的一个名字迁成两格相同的名字),正好走一遍 S0-5 立的设置迁移。
 - `agent.activate` 给的 agent 的 `kind` 不含要激活的那一格,拒(具名错误),不悄悄不生效。
 - 环境变换:按 `environment.kind` 取那一格的 active,没有就取内置缺省;`tools` 一格 = `api.tools.resolve(定义的挑选).tools`;账本里会话自己定过的模型照旧优先于 agent。

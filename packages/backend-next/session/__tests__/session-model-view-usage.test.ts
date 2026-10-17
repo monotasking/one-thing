@@ -33,7 +33,7 @@ describe('系统提示里的工具用法段', () => {
     expect(await systemBudget(session.records())).toEqual(['tools'])
   })
 
-  it('chat 会话今天也带(核心缺省面不认会话种类,是全部常驻工具;按种类给空面是 agent 扩展笔 4 的事,到时这条改成不带)', async () => {
+  it('没装 agent 扩展的 chat 会话也带:核心缺省面不认会话种类,是全部常驻工具;按种类给空面是 agent 扩展的事(见 agent-extension.test.ts)', async () => {
     world = await buildWorld()
     world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
     const session = await world.sessions.create({})
@@ -49,7 +49,7 @@ describe('系统提示里的工具用法段', () => {
     await fs.mkdir(agents, { recursive: true })
     await fs.writeFile(path.join(agents, 'reader.md'), '---\nname: reader\ntools: read\n---\n你只读不写。\n')
     world = await buildWorld({ root, extensions: [agentExtension] })
-    await world.settings.patch('agent', { active: 'reader' })
+    await world.settings.patch('agent', { active: { chat: null, coding: 'reader' } })
     world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
     expect(session.environment().tools).toEqual(['read'])

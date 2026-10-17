@@ -1,6 +1,6 @@
 {
   "backend-next/logging": "日志接口与两只实现(noop、stderr JSON 行);谁构造由装配定,import 不做事。",
-  "backend-next/session": "一个会话一本账与围着它的一切:会话账本壳(含 scratch/ 临时目录:工具的完整输出,会话打开与关掉时清)、派生索引、会话环境、命令面(send / abort / steer / respondPermission;send 在返回前跑完 TurnSetup,忙时并入当前轮)、Run(drive 的 try/finally 保证 settle 与 run/end)、默认执行体 local(每次请求前都过 View;一轮的工具调用整批交给 toolkit.runBatch)、ModelView(分支、压缩切片、hide / replace、按请求分组成协议消息、环境块 = 每轮一条 system 消息放在那轮用户消息之前、内容来自 run/start 快照、发过的留在历史里;系统提示 = 环境的段加本轮工具面合成的 tools 段(<tool-usage>,order 0)按 order 排)、执行体表(封顶 2);会话的 HTTP 路由 session-routes.ts(一个接口一行,照 Hono 原生写法)。",
+  "backend-next/session": "一个会话一本账与围着它的一切:会话账本壳(含 scratch/ 临时目录:工具的完整输出,会话打开与关掉时清)、派生索引、会话环境、命令面(send / abort / steer / respondPermission;send 在返回前跑完 TurnSetup,忙时并入当前轮;send 收的附件在落账前由 session-attachments.ts 判成引用 Attachment —— mime 按文件头表、再按扩展名文本表,32MB 与文本 256KB 上限,不合格整条拒;没路径的数据写一次进 sessions/<id>/files/)、Run(drive 的 try/finally 保证 settle 与 run/end)、默认执行体 local(每次请求前都过 View;一轮的工具调用整批交给 toolkit.runBatch)、ModelView(分支、压缩切片、hide / replace、按请求分组成协议消息、环境块 = 每轮一条 system 消息放在那轮用户消息之前、内容来自 run/start 快照、发过的留在历史里;系统提示 = 环境的段加本轮工具面合成的 tools 段(<tool-usage>,order 0)按 order 排)、执行体表(封顶 2);会话的 HTTP 路由 session-routes.ts(一个接口一行,照 Hono 原生写法)。",
   "backend-next/storage": "store 根目录与它下面每个文件的唯一入口:布局表、原子写、通用账本 Ledger<R>(三本账共用)、blob 库;Storage 按根构造一步步传下去,没有全局 getter。",
   "contract/shapes": "线上统一形状:Ref(大内容引用)、Inline(64KB 以上只放引用)。Card / Detail / Page 在 S0-4。",
   "contract/session-records": "会话账本的 23 种核心记录类型 + ext/<id>/*;每条自足、只加不改;一轮只有一条收场记录 run/end;run/start 带那轮的环境快照(environment.blocks);流式块不落账。",
@@ -17,7 +17,7 @@
   "backend-next/http-server": "界面与 CLI 连进来的那台 HTTP 面,一只 Hono 应用(@hono/node-server 起在 node:http 上,Node 与 Bun 同一条路):bearerAuth 中间件;mount(子应用, [契约]) 挂各功能自己写的 Hono 路由并当场核对契约里每条命令 / 查询都有路由;invalidInput 钩子把 zValidator 的失败变成 INVALID_INPUT;失败体 { error: { code, message } } 带状态码;GET /api/stream 一条 SSE(streamSSE:账本记录 + 信号,?session&after 回放一本账);GET /api/openapi.json 从挂上来的契约生成;发现文件 run/http.json 的写与删。",
   "contract/contract-define": "defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体、事件流帧与 OpenAPI 路径的线上形状。",
   "contract/contract-roster": "契约名册:核心契约(backend、session、settings、models)与扩展契约(cost、translate、agent …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。",
-  "contract/session": "会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight / toolOutput 七条查询,part.chunk(可带 tool,是工具参数块时)与 session.environment-changed 两条信号(各带 recover 查询),三个错误码。",
+  "contract/session": "会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight / toolOutput 七条查询,part.chunk(可带 tool,是工具参数块时)与 session.environment-changed 两条信号(各带 recover 查询),九个错误码(其中六个是 send 拒附件的)。",
   "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。",
   "backend-next/settings": "用户偏好:一份 settings.json 按扩展 id 分节,每节过清单里登记的 zod schema(缺省值从 schema 来、版本与迁移函数、单节 64KB 上限),patch 顶层键覆盖、原子写、onChange 按节通知并发 settings.changed 信号;文件被人手改了由目录监听重读(自己写的不重读);不合 schema 的节用缺省值并带 error、文件不动。目录类数据(模型列表、价格)不进设置。",
   "contract/settings": "设置契约:patch 一条命令,list / get(带 JSON Schema)两条查询,settings.changed 信号,三个错误码(没这一节、不合 schema、超 64KB)。",
@@ -26,6 +26,6 @@
   "contract/job-records": "Job 账本的记录形状(S2-a 实现,这里只定形状):job/created、node-started(run 节点带预先铸好的 runId,崩溃恢复靠它查会话账本的 run/end)、node-ended、waiting(等收件 / 等账本记录 / 等人确认)、woke(带收件游标 inboxSeq,按它去重)、paused / resumed / ended;四种节点 run / call / wait / fanout。",
   "contract/cost": "花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。",
   "contract/translate": "自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。",
-  "contract/agent": "agent 定义契约(扩展 agent 的):list 查询(目录、激活的、各 agent 的卡),activate / reload 两条命令,AGENT_NOT_FOUND 错误码。",
+  "contract/agent": "agent 定义契约(扩展 agent 的):list 查询(目录、两格 active { chat, coding }(null = 那种会话的内置那只)、各 agent 的卡 —— 先是内置 chat / coding 两只(builtin 为真、file 为空),再是目录里的;卡带 kinds、工具挑选与其中没登记的 unknown、模型拿到的指令原文、解析出的 problems),activate { kind, name } / reload 两条命令;错误码 AGENT_NOT_FOUND、AGENT_INVALID(定义有问题)、AGENT_KIND_MISMATCH(kind 不含那一格)。",
   "backend-next/process": "子进程与 Worker 的记账处:Processes.spawn(按行读 stdout、写 stdin)、worker(worker_threads)、list、按主人收尾(SIGTERM → 宽限 → SIGKILL;Worker terminate)。扩展经 api.process 用,主人是 ext:<id>,停用时宿主自动收干净。"
 }

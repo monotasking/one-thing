@@ -1,18 +1,12 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
-import { z } from 'zod'
 import { agentContract } from '@onething/contract/agent'
 import { ContractError } from '@onething/contract/contract-define'
 import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
+import { BUILTIN_AGENTS } from './agent-builtin-definitions.js'
 import { AGENT_FILE_PATTERN, cardOf, parseAgentFile, type AgentDefinition } from './agent-definition.js'
-
-export interface AgentSettings extends Record<string, unknown> {
-  readonly active: string | null
-}
-
-export const agentSettingsSchema = z.object({
-  active: z.string().min(1).nullable().default(null),
-})
+import { selectAgent } from './agent-selection.js'
+import { AGENT_SETTINGS_VERSION, agentSettingsSchema, migrateAgentSettings, type AgentSettings } from './agent-settings.js'
 
 export const AGENT_SYSTEM_SEGMENT = 'agent'
 
@@ -24,6 +18,10 @@ class AgentLibrary {
 
   dir(): string {
     return this.api.storage.dir('truth')
+  }
+
+  table(): ReadonlyMap<string, AgentDefinition> {
+    return this.definitions
   }
 
   list(): AgentDefinition[] {
@@ -63,37 +61,44 @@ export const agentExtension = defineExtension({
     id: 'agent',
     name: 'agent 定义',
     version: '0.0.0',
-    description: '把 agent 定义成文件:store/ext/agent/truth/<名字>.md,frontmatter 写 name / provider / model / tools(逗号分开),正文是指令。设置 agent.active 点名哪只生效;environment 变换按它填模型、在 system 最前面加一段指令、把工具面裁成它列的那些(账本里已定的模型优先)。已有文件改了自动重读,新加文件经 agent.reload。',
+    description: '决定每种会话用哪只 agent。扩展内置两只缺省:chat(聊天规矩,工具挑选为空)与 coding(编码规矩,工具挑 local 集合)。用户的 agent 写成文件 store/ext/agent/truth/<名字>.md:frontmatter 写 name / kind(chat、coding,逗号分开,不写 = 两种会话都能用;不认识的词记进卡片的 problems)/ provider / model / tools,正文是指令;tools 一行是挑选,集合名与工具 id 混写都行(经 api.tools.resolve 展开、去重、按 id 排序),挑了登记表里没有的不进面、卡片的 unknown 里列出来、日志一行;不写 tools = 沿用这种会话内置那只的挑选。设置 agent.active 按会话种类两格 { chat, coding },null = 用内置那只(旧的一个名字迁成两格相同);agent.activate 拒有问题的定义(AGENT_INVALID)与 kind 不含那一格的(AGENT_KIND_MISMATCH)。environment 变换按会话的 kind 取那一格:填模型、在 system 最前面加一段指令、工具面换成挑选展开的结果(账本里已定的模型优先);激活的那只后来文件没了、有了问题或 kind 不再含这一格,回退内置那只并记一行日志。agent.list 先列两只内置(带指令原文)再列目录里的。已有文件改了自动重读,新加文件经 agent.reload。',
     storage: { kinds: ['truth'] },
-    settings: { version: 1, schema: agentSettingsSchema },
+    settings: { version: AGENT_SETTINGS_VERSION, schema: agentSettingsSchema, migrate: migrateAgentSettings },
   },
   async activate(api) {
     const library = new AgentLibrary(api)
     await library.reload()
     api.onDispose(() => library.dispose())
     api.settings.onChange(() => api.environment.invalidate())
+    const unknownOf = (definition: AgentDefinition): readonly string[] => (definition.tools === null ? [] : api.tools.resolve(definition.tools).unknown)
     api.stages.transform('environment', (environment) => {
-      const active = api.settings.get<AgentSettings>().active
-      const definition = active === null ? null : library.get(active)
-      if (definition === null) return undefined
+      const pick = selectAgent({ kind: environment.kind, active: api.settings.get<AgentSettings>().active, files: library.table(), builtins: BUILTIN_AGENTS })
+      if (pick.fallback !== null) api.log.warn('active agent is not usable, using the builtin one', { kind: environment.kind, agent: pick.fallback.name, reason: pick.fallback.reason })
+      const { definition } = pick
+      const resolved = api.tools.resolve(pick.tools)
+      if (resolved.unknown.length > 0) api.log.warn('agent picks tools that are not registered', { agent: definition.name, kind: environment.kind, unknown: resolved.unknown })
       return {
         ...(definition.providerId === null ? {} : { providerId: definition.providerId }),
         ...(definition.modelId === null ? {} : { modelId: definition.modelId }),
         ...(definition.instructions.length === 0 ? {} : { promptSystem: [{ id: AGENT_SYSTEM_SEGMENT, text: definition.instructions, order: -100 }] }),
-        ...(definition.tools === null ? {} : { tools: environment.tools.filter((id) => definition.tools?.includes(id)) }),
+        tools: resolved.tools,
       }
     })
+    const cards = () => [BUILTIN_AGENTS.chat, BUILTIN_AGENTS.coding, ...library.list()].map((definition) => cardOf(definition, unknownOf(definition)))
     const routes = new Hono()
-    routes.post('/api/agent/list', zValidator('json', agentContract.queries.list.input, invalidInput), (c) => c.json({ dir: library.dir(), active: api.settings.get<AgentSettings>().active, agents: library.list().map(cardOf) }))
+    routes.post('/api/agent/list', zValidator('json', agentContract.queries.list.input, invalidInput), (c) => c.json({ dir: library.dir(), active: api.settings.get<AgentSettings>().active, agents: cards() }))
     routes.post('/api/agent/activate', zValidator('json', agentContract.commands.activate.input, invalidInput), async (c) => {
-      const { name } = c.req.valid('json')
-      if (name !== null && library.get(name) === null) throw new ContractError('AGENT_NOT_FOUND', `目录里没有这个 agent:${name}(${library.dir()})`)
-      await api.settings.patch({ active: name })
-      return c.json({ active: name })
+      const { kind, name } = c.req.valid('json')
+      const definition = name === null ? null : library.get(name)
+      if (name !== null && definition === null) throw new ContractError('AGENT_NOT_FOUND', `目录里没有这个 agent:${name}(${library.dir()});要用这种会话的内置那只,name 传 null`)
+      if (definition !== null && definition.problems.length > 0) throw new ContractError('AGENT_INVALID', `agent ${definition.name}(${definition.file})有问题:${definition.problems.join(';')}`)
+      if (definition !== null && !definition.kinds.includes(kind)) throw new ContractError('AGENT_KIND_MISMATCH', `agent ${definition.name} 的 kind 是 ${definition.kinds.join(', ')},不含 ${kind},不能激活到 ${kind} 那一格(改 ${definition.file} 的 frontmatter kind)`)
+      await api.settings.patch({ active: { ...api.settings.get<AgentSettings>().active, [kind]: name } })
+      return c.json({ active: api.settings.get<AgentSettings>().active })
     })
     routes.post('/api/agent/reload', zValidator('json', agentContract.commands.reload.input, invalidInput), async (c) => {
       await library.reload()
-      return c.json({ agents: library.list().map(cardOf) })
+      return c.json({ agents: cards() })
     })
     api.http.mount(routes, [agentContract])
   },

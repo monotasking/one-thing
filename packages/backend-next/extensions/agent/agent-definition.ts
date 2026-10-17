@@ -1,15 +1,21 @@
 import type { AgentCard } from '@onething/contract/agent'
+import { sessionKindSchema } from '@onething/contract/session'
+import type { SessionKind } from '@onething/contract/session-records'
 
 export interface AgentDefinition {
   readonly name: string
-  readonly file: string
+  readonly file: string | null
+  readonly kinds: readonly SessionKind[]
   readonly providerId: string | null
   readonly modelId: string | null
   readonly tools: readonly string[] | null
   readonly instructions: string
+  readonly problems: readonly string[]
 }
 
 export const AGENT_FILE_PATTERN = /^[a-z0-9][a-z0-9._-]*\.md$/i
+
+const ALL_SESSION_KINDS: readonly SessionKind[] = sessionKindSchema.options
 
 export function parseAgentFile(file: string, text: string): AgentDefinition {
   const fallbackName = file.replace(/^.*\//, '').replace(/\.md$/i, '')
@@ -25,23 +31,43 @@ export function parseAgentFile(file: string, text: string): AgentDefinition {
     }
   }
   const tools = header.get('tools')
+  const kind = kindsOf(header.get('kind'))
   return {
     name: header.get('name') || fallbackName,
     file,
+    kinds: kind.kinds,
     providerId: header.get('provider') || null,
     modelId: header.get('model') || null,
-    tools: tools === undefined ? null : tools.split(',').map((t) => t.trim()).filter((t) => t.length > 0),
+    tools: tools === undefined ? null : listOf(tools),
     instructions: body.trim(),
+    problems: kind.problems,
   }
 }
 
-export function cardOf(definition: AgentDefinition): AgentCard {
+export function cardOf(definition: AgentDefinition, unknown: readonly string[]): AgentCard {
   return {
     name: definition.name,
+    builtin: definition.file === null,
     file: definition.file,
+    kinds: [...definition.kinds],
     providerId: definition.providerId,
     modelId: definition.modelId,
     tools: definition.tools === null ? null : [...definition.tools],
-    instructionChars: definition.instructions.length,
+    unknown: [...unknown],
+    instructions: definition.instructions,
+    problems: [...definition.problems],
   }
+}
+
+function kindsOf(line: string | undefined): { kinds: readonly SessionKind[]; problems: readonly string[] } {
+  const written = line === undefined ? [] : listOf(line.toLowerCase())
+  if (written.length === 0) return { kinds: ALL_SESSION_KINDS, problems: [] }
+  return {
+    kinds: ALL_SESSION_KINDS.filter((kind) => written.includes(kind)),
+    problems: written.filter((word) => !sessionKindSchema.safeParse(word).success).map((word) => `kind 不认识:${word}`),
+  }
+}
+
+function listOf(line: string): string[] {
+  return line.split(',').map((t) => t.trim()).filter((t) => t.length > 0)
 }

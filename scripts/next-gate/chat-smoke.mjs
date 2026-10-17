@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -103,9 +103,34 @@ try {
     check('⑤ 不带 --workdir 建的会话 kind=chat、workdir 空、一轮 completed', plain.code === 0 && plainCard?.meta?.kind === 'chat' && plainCard?.meta?.workdir === null && recordsOf(plain.lines).at(-1)?.data.outcome === 'completed', `code=${plain.code} meta=${JSON.stringify(plainCard?.meta)}`)
     const plainRecipe = (cli('session', 'ledger', `sessionId=${plainId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const plainTools = (plainRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-    check('⑤ chat 会话那一轮的工具段仍是核心缺省面(全部常驻工具)且按 id 排序:bash, read, write', JSON.stringify(plainTools) === JSON.stringify(['bash', 'read', 'write']), JSON.stringify(plainTools))
+    check('⑤ chat 会话那一轮的工具段为空(agent 扩展的内置 chat 缺省 agent 不挑工具)', JSON.stringify(plainTools) === JSON.stringify([]), JSON.stringify(plainTools))
+    const codingRecipe = (cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
+    const codingTools = (codingRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
+    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 集合、按 id 排序:bash, read, write', JSON.stringify(codingTools) === JSON.stringify(['bash', 'read', 'write']), JSON.stringify(codingTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
+
+    const attachDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-attach-'))
+    try {
+      const txtFile = path.join(attachDir, 'notes.txt')
+      const pngFile = path.join(attachDir, 'shot.png')
+      writeFileSync(txtFile, '附件里的一行字\n')
+      writeFileSync(pngFile, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'))
+      const attached = cli('chat', '--coding', '--workdir', workdir, '--attach', txtFile, '--attach', pngFile, '看附件')
+      const attachedUser = recordsOf(attached.lines).find((r) => r.type === 'message/user')
+      const mimes = (attachedUser?.data.attachments ?? []).map((a) => a.mime)
+      check('⑥ chat --attach 给两次:message/user.attachments 两条、mime 是 text/plain 与 image/png、一轮 completed',
+        attached.code === 0 && JSON.stringify(mimes) === JSON.stringify(['text/plain', 'image/png']) && recordsOf(attached.lines).at(-1)?.data.outcome === 'completed',
+        `code=${attached.code} ${JSON.stringify(attachedUser?.data)}\n${attached.raw.slice(-600)}`)
+      const attachedId = attached.lines.find((l) => l?.kind === 'session')?.sessionId
+      const attachedRecords = cli('session', 'ledger', `sessionId=${attachedId}`).lines[0]?.records ?? []
+      const attachedRecipe = attachedRecords.find((r) => r.type === 'request/recipe')
+      check('⑥ 带附件那一轮的 request/recipe 带着 budget、没有 request/error', attachedRecipe?.data.budget?.totalChars > 0 && !attachedRecords.some((r) => r.type === 'request/error'), JSON.stringify(attachedRecipe?.data.budget))
+      const missingAttach = cli('chat', '--attach', path.join(attachDir, '不存在的文件.txt'), '看附件')
+      check('⑥ --attach 不存在的文件:退出码 1、错误码 ATTACHMENT_NOT_FOUND', missingAttach.code === 1 && missingAttach.lines.at(-1)?.error?.code === 'ATTACHMENT_NOT_FOUND', missingAttach.raw)
+    } finally {
+      rmSync(attachDir, { recursive: true, force: true })
+    }
 
     const hang = cliStreaming(['chat', '--workdir', workdir, '--title', '中止', '!hang'], (line, proc) => {
       if (line?.kind === 'signal' && typeof line.payload?.text === 'string') proc.kill('SIGINT')
