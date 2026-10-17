@@ -96,7 +96,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 - `request/recipe.budget`:每段(系统提示按段、环境块、工具按条、历史按角色)的字符与估算 token,已有。
 - `request/response.usage.cachedInputTokens`:服务商报回的缓存命中数,已有。`session.budget` 查询把它一并答出,界面画「这次请求命中了多少」。
-- 真机冒烟(`--real`)加一条:第三轮请求的 `cachedInputTokens ≥ 上一轮 inputTokens 的 90%`。这是本文全部缓存推理的验收。
+- 真机冒烟(`--real`)加一条:同一会话聊三轮,第三轮请求的 `cachedInputTokens ≥ 上一轮 inputTokens 的 50%`(DeepSeek 按 64 token 块计命中,短对话下 90% 达不到,线放到一半;历史只追加、前缀稳定这件事靠它验收)。**已加(10-17),待用户带钥匙手跑。**
 
 ## 7. 不变量(每条一个会红的测试)
 
@@ -118,7 +118,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 | 2 环境 | 项目说明从环境块挪到系统提示段;`run/start.environment.blocks` 快照;折账挂到助手消息;视图在每轮用户消息前插块;预算表的环境段按块记 | `project-instructions` 扩展、`session-records.ts`、`session-fold.ts`(金样重生成)、`session-recorder.ts`、`session-model-view.ts`、两只扩展测试 |
 | 3 拆中间层 | 视图项类型;ModelView 不再拆分;两只协议类按 §5 编码;`view-v1` 与 `encode-v1` 两道金样 | `contract/stages.ts`、`session-model-view.ts`、`provider-openai-chat.ts`、`provider-anthropic-messages.ts`、新夹具与测试。**已做(10-17)**:没有另立「视图项」类型,`ModelMessage` 直接一条对一条(角色只剩 system / user / assistant,工具结果是助手消息里的一段),金样生成器 `bun run next:view-goldens` |
 | 4 压缩重写 | 按 §4 重写 `history-compact`:真数触发、按轮落点、完整转录含上一份摘要、无超时、压后核对;`maxTokens` 夹法保留 | `extensions/history-compact/`,测试覆盖 §4.5 全表。**已做(10-17)**。出入:真数靠观察 `request.before` / `request.after` 校准(估算 × 上次真实 ÷ 上次估算),重启后第一次请求退回纯估算;顺带修了核心一个洞 —— 有变换的相位从来没发过 observe,观察者永远收不到,现在每个变换相位在全部变换之后把最终数据发给观察者。失败的错误名是 `StageTransformError`,正文带「压缩失败:…」,不另立 `CompactionFailed` |
-| 5 仪表 | `session.budget` 带缓存命中;`--real` 冒烟加缓存断言 | `contract/session.ts`、`session-commands.ts`、`chat-smoke.mjs` |
+| 5 仪表 | `session.budget` 带缓存命中;`--real` 冒烟加缓存断言 | `chat-smoke.mjs`。**已做(10-17)**:`session.budget` 的 `usage` 本来就带 `cachedInputTokens`,不另加字段;冒烟 `--real` 档改成同一会话三轮并断言第三轮命中 |
 
 不在这次范围:手动压缩命令与界面、工具结果折叠(用户 10-17 未要,不加)、兜底分词器(S3-1)、DeepSeek 思考内容回传。
 

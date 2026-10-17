@@ -153,6 +153,8 @@
 > **状态:S1-d 已做(10-17,原语一笔 + 三题三笔)。** 原语 411579277:核心功能 `process/`(`Processes`:`spawn` 按行读 stdout / 写 stdin、`worker`、`list`、按主人收尾 SIGTERM → 宽限 3 秒 → SIGKILL),`api.process.spawn / worker / list` 以 `ext:<id>` 为主人、扩展停用宿主自动收;`extension-gate` 连 `node:worker_threads` 也不许扩展直接碰。三题(都不进内置名册,只给测试与成绩表):T13 `stdio-probe` 01958e53e(node 回显子进程,停用后 pid 不活、表上零残留)、T14 `word-index` 9a28b21b1(`worker_threads` 数词频,结果落 `derived/index.json`,删了 `ensure` 自己重建;`*-worker.ts` 算进程入口:不被 import、允许直接用 `worker_threads`,门与 import 副作用测试同步)、T15 `speech-probe` 324fe0c46(`requires: ['speechOutput']`,缺省档 `unmet` 带原因,`profile` 给了才激活)。三题核心 0 行。出入:Worker 入口是 `.ts` 文件由 Node 24 直接剥类型跑(CI 的 Node 22.18+ 同样),S4 打包时构建配方要按清单读 Worker 文件;`api.host.*`(宿主独有能力的调用面)还没有,T15 只证了「缺能力不激活」这一半。
 - **S1-e**(0.5 天)`scripts/next-gate/scorecard.mjs`(`next:scorecard`):按提交标签 `[Tn]` 从 `git diff --stat` 生成 `docs/audit/extension-scorecard-2026-10.md`,过期就红。★ 用户审:看成绩表与两三只扩展的 `activate`;若有题目要改核心且不是「加原语」,回 S0 改骨架。
 
+> **10-17 用户审时插入一批「请求拼装」**(正本 `request-composition.md`,交接 U27,五笔全部入库:0fb3a1870 核心规矩 / 74afe4cc0 环境 / 5120d0774 拆中间层 / 20a038b7f 压缩重写 / 仪表),T5 成绩表那一行随之重写。
+>
 > **状态:S1-e 脚本已做(10-17),★ 用户审待做。** `next:scorecard` 从提交历史生成成绩表(`[Tn]` 提交一行一题;以「(S1-x 原语)」收尾的提交单独一表),`--check` 进 `next:gate`。成绩:11 笔题目提交里核心改动只有两处 —— T5 的压缩落点校验(+31/−5,是把 v3 §3.3 写明的规矩补进核心,不是为题目开口)与 T12 的协议类(+166,协议类本来就定义在核心);其余九笔核心 0 行。两笔原语(S1-a 入门层六件、S1-d 子进程与 Worker)单独一表。请审:成绩表 `docs/audit/extension-scorecard-2026-10.md`,以及 `extensions/translate/`(入门层最小样)、`extensions/history-compact/`(唯一碰了核心的题)、`extensions/agent/`(environment 变换)三只的 `activate`。
 
 ## 3. S2 过程层与补原语(约 10.5 天)

@@ -17,8 +17,9 @@
 | T13 | `01958e53e` stdio 子进程演练扩展 stdio-probe | `stdio-probe` +58/−0 | `skills/feature/feature-map.md` +3/−0 | 0 行 |
 | T14 | `9a28b21b1` Worker + derived 存储演练扩展 word-index | `word-index` +93/−0 | `__tests__/backend-next-import-side-effect-free.test.ts` +1/−1<br>`scripts/next-gate/extension-gate.mjs` +2/−2<br>`scripts/next-gate/lib/next-structure.mjs` +1/−1 | 0 行 |
 | T15 | `324fe0c46` requires 宿主能力演练扩展 speech-probe | `speech-probe` +41/−0 | 无 | 0 行 |
+| T5 | `20a038b7f` 请求拼装第 4 笔 压缩重写 | `history-compact` +227/−75 | `docs/design/rewrite-2026-10/handoff.md` +1/−0<br>`docs/design/rewrite-2026-10/request-composition.md` +2/−2<br>`docs/design/rewrite-2026-10/schedule.md` +1/−1<br>`extension/__tests__/extension-host.test.ts` +17/−0<br>`extension/extension-host.ts` +2/−0<br>`skills/feature/feature-map.md` +2/−2 | +2/−0:`extension/extension-host.ts` |
 
-题目提交 11 笔,核心改动合计 +197/−7。
+题目提交 12 笔,核心改动合计 +199/−7。
 
 ## 为试车补的原语(核心改动,单独审)
 

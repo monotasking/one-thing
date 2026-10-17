@@ -66,6 +66,16 @@ try {
     const types = typesOf(chat.lines)
     const end = recordsOf(chat.lines).at(-1)
     check('⑥ 真 DeepSeek 聊一轮:退出码 0、收到文本、run/end completed', chat.code === 0 && chunksOf(chat.lines).length > 0 && end?.type === 'run/end' && end.data.outcome === 'completed', `${chat.code} ${types.join(' > ')}\n${chat.raw.slice(-800)}`)
+    const sessionId = chat.lines.find((l) => l?.kind === 'session')?.sessionId
+    for (const text of ['再用一句话说说你能做什么', '把前两句合成一句']) {
+      const more = cli('chat', '--session', sessionId, text)
+      check(`⑥ 同一会话再聊一轮:${text}`, more.code === 0 && recordsOf(more.lines).at(-1)?.data.outcome === 'completed', more.raw.slice(-400))
+    }
+    const responses = (cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records ?? []).filter((r) => r.type === 'request/response').map((r) => r.data.usage)
+    const previous = responses.at(-2)
+    const latest = responses.at(-1)
+    const cached = latest?.cachedInputTokens ?? 0
+    check('⑥ 第三轮的缓存命中 ≥ 上一轮输入的一半(历史只追加、前缀稳定的仪表)', responses.length === 3 && previous !== undefined && cached >= previous.inputTokens * 0.5, JSON.stringify({ previous, latest }))
   } else {
     const muted = cli('settings', 'patch', 'id=tool-review', 'patch={"enabled":false}')
     check('① 经 settings 契约关掉工具前审查(假服务商答不出 SAFE,审查会把一切都否决)', muted.code === 0 && muted.lines[0]?.value?.enabled === false, muted.raw)
