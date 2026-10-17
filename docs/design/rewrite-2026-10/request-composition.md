@@ -77,7 +77,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 | 情形 | 结果 |
 | --- | --- |
-| 摘要请求网络错、5xx、4xx | 这一轮 `run/end failed`,`error.name = 'CompactionFailed'`,正文带服务商原话;**什么都没发给主模型**;用户重发即重试 |
+| 摘要请求网络错、5xx、4xx | 这一轮 `run/end failed`,`error.name = 'StageTransformError'`,正文「扩展 history-compact 在 view 相位的变换失败:压缩失败:…」带服务商原话;**什么都没发给主模型**;用户重发即重试 |
 | 摘要期间用户中止 | `run/end aborted` |
 | 压缩后估算仍超线(最近 K 轮本身就太大) | 这一轮 failed,错误说明「最近几轮本身超出模型窗口,请新开会话」;不发 |
 | 落点不合法 | 程序 bug,failed 并记日志;这是断言不是兜底 |
@@ -117,7 +117,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 | 1 核心规矩 | `view` 失败即停;`view` 无固定预算;中止信号接进变换的 `ctx.signal`;压缩落点校验改断言;压缩当场应用、不跑第二遍 | `contract/stages.ts`(`STAGES.view`)、`extension-host.ts`、`session-model-view.ts`,测试 |
 | 2 环境 | 项目说明从环境块挪到系统提示段;`run/start.environment.blocks` 快照;折账挂到助手消息;视图在每轮用户消息前插块;预算表的环境段按块记 | `project-instructions` 扩展、`session-records.ts`、`session-fold.ts`(金样重生成)、`session-recorder.ts`、`session-model-view.ts`、两只扩展测试 |
 | 3 拆中间层 | 视图项类型;ModelView 不再拆分;两只协议类按 §5 编码;`view-v1` 与 `encode-v1` 两道金样 | `contract/stages.ts`、`session-model-view.ts`、`provider-openai-chat.ts`、`provider-anthropic-messages.ts`、新夹具与测试。**已做(10-17)**:没有另立「视图项」类型,`ModelMessage` 直接一条对一条(角色只剩 system / user / assistant,工具结果是助手消息里的一段),金样生成器 `bun run next:view-goldens` |
-| 4 压缩重写 | 按 §4 重写 `history-compact`:真数触发、按轮落点、完整转录含上一份摘要、无超时、压后核对;`maxTokens` 夹法保留 | `extensions/history-compact/`,测试覆盖 §4.5 全表 |
+| 4 压缩重写 | 按 §4 重写 `history-compact`:真数触发、按轮落点、完整转录含上一份摘要、无超时、压后核对;`maxTokens` 夹法保留 | `extensions/history-compact/`,测试覆盖 §4.5 全表。**已做(10-17)**。出入:真数靠观察 `request.before` / `request.after` 校准(估算 × 上次真实 ÷ 上次估算),重启后第一次请求退回纯估算;顺带修了核心一个洞 —— 有变换的相位从来没发过 observe,观察者永远收不到,现在每个变换相位在全部变换之后把最终数据发给观察者。失败的错误名是 `StageTransformError`,正文带「压缩失败:…」,不另立 `CompactionFailed` |
 | 5 仪表 | `session.budget` 带缓存命中;`--real` 冒烟加缓存断言 | `contract/session.ts`、`session-commands.ts`、`chat-smoke.mjs` |
 
 不在这次范围:手动压缩命令与界面、工具结果折叠(用户 10-17 未要,不加)、兜底分词器(S3-1)、DeepSeek 思考内容回传。

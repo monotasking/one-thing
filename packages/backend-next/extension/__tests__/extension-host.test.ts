@@ -87,6 +87,23 @@ describe('ExtensionHost 装载与激活', () => {
     expect(clock.pendingTimers()).toBe(0)
   })
 
+  it('有变换的相位也能观察:观察者在全部变换之后收到最终数据', async () => {
+    const seen: string[] = []
+    const h = host([
+      ext('changer', (api) => { api.stages.transform('environment', () => ({ modelId: 'changed' })) }),
+      ext('watcher', (api) => {
+        api.stages.observe('environment', (env) => { seen.push(`env:${env.modelId}`) })
+        api.stages.observe('request.before', (r) => { seen.push(`before:${r.modelId}:${r.params.maxTokens ?? '-'}`) })
+      }),
+      ext('clamper', (api) => { api.stages.transform('request.before', () => ({ params: { maxTokens: 7 } })) }),
+    ])
+    await h.activateAll()
+    h.transformSync('environment', environment(), ctx())
+    await h.transform('request.before', { runId: 'r', index: 0, providerId: 'p', modelId: 'm', system: '', messages: [], tools: [], params: {} }, ctx())
+    await h.settled()
+    expect(seen).toEqual(['env:changed', 'before:m:7'])
+  })
+
   it('observe-only 的阶段不许 transform,登记时就抛', async () => {
     const h = host([ext('a', (api) => { (api.stages.transform as (s: string, f: unknown) => void)('request.after', () => undefined) })])
     await expect(h.activateAll()).rejects.toThrow(/只能 observe/)

@@ -139,7 +139,7 @@
 > | 题 | 提交 | 功能目录外动了 | 核心改了 | 加了什么原语 |
 > | --- | --- | --- | --- | --- |
 > | T2 审查 | f4f88bf84 | 名册一行、功能地图 | 0 行 | 无 |
-> | T5 压缩 | ae45411a4 | 名册一行、功能地图、核心一只测试 | `session-model-view.ts` +31/−5:压缩落点校验(分支上、本轮用户消息之前、比上次更晚,否则忽略并记日志)、`session/compacted.by` 记真正写 `compact` 的扩展、合法压缩本次请求当场切片 | 无新原语,是把 v3 §3.3 写明的三条规矩补进核心 |
+> | T5 压缩 | ae45411a4;**10-17 用户审后按 `request-composition.md` §4 重写**(真数触发、保留最近 4 轮、转录含上一份摘要与工具结果、无超时、失败即停、压后核对) | 名册一行、功能地图、核心一只测试 | `session-model-view.ts` +31/−5:压缩落点校验(改成断言)、`session/compacted.by` 记真正写 `compact` 的扩展、合法压缩本次请求当场切片 | 无新原语,是把 v3 §3.3 写明的三条规矩补进核心 |
 > | T7 agent | f80a5f349 | 契约 `agent.ts`、名册一行、功能地图 | 0 行 | 无 |
 >
 > 出入:① 压缩扩展 id 叫 `history-compact` 不叫 `compact`,`compact` 是 `View` 的字段名,核心里到处是这个字面量,`core:gate` 会全算成点名扩展(与 S1-a 的 `auto-title` 同一个坑,写进交接 §8 ②的注意事项);② 估算器照抄旧后端(中文 1.8 字一个 token、其余 4 字),T5 自己算输入估算,没用预算表(预算表记的是上一次请求,夹的是这一次);③ agent 定义文件放在扩展自己的 truth 目录 `store/ext/agent/truth/<名字>.md`,激活用设置 `agent.active` 全局一只,按会话绑 agent 等 `session/created` 有 agent 一格再做;frontmatter 自己解析 `key: value` 行,不引 YAML 库(S3-2 装载器来了再换);④ 缺的一件:`api.files` 没有目录监听,新加的定义文件要经 `agent.reload`,已有文件改了能自动重读;⑤ 冒烟脚本先经 `settings patch` 关掉工具前审查再跑带工具那一段,因为假服务商答不出 SAFE、审查会把一切否决 —— 顺手证了 settings 契约从 CLI 可用、内置扩展在真进程里跑(`ext/cost/request` 随流出来)。

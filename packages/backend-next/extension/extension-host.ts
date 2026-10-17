@@ -230,6 +230,7 @@ export class ExtensionHost {
       }
       current = this.applyPatch(stage, current, patch, writtenBy, id, ctx)
     }
+    if (spec.modes.includes('observe')) this.observe(stage, current, ctx)
     return current
   }
 
@@ -258,6 +259,7 @@ export class ExtensionHost {
       }
       current = this.applyPatch(stage, current, patch, writtenBy, id, ctx)
     }
+    if (spec.modes.includes('observe')) this.observe(stage, current, ctx)
     return current
   }
 
