@@ -16,7 +16,7 @@
   "backend-next/permission": "权限桌:按效果判要不要问人(fs_read 免问),问就落账、等用户或到点按拒绝处理,respond 答卡;待答询问的唯一来源。",
   "backend-next/http-server": "界面与 CLI 连进来的那台 HTTP 面,一只 Hono 应用(@hono/node-server 起在 node:http 上,Node 与 Bun 同一条路):bearerAuth 中间件;mount(子应用, [契约]) 挂各功能自己写的 Hono 路由并当场核对契约里每条命令 / 查询都有路由;invalidInput 钩子把 zValidator 的失败变成 INVALID_INPUT;失败体 { error: { code, message } } 带状态码;GET /api/stream 一条 SSE(streamSSE:账本记录 + 信号,?session&after 回放一本账);GET /api/openapi.json 从挂上来的契约生成;发现文件 run/http.json 的写与删。",
   "contract/contract-define": "defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体、事件流帧与 OpenAPI 路径的线上形状。",
-  "contract/contract-roster": "契约名册:核心契约(backend、session、settings、models)与扩展契约(cost …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。",
+  "contract/contract-roster": "契约名册:核心契约(backend、session、settings、models)与扩展契约(cost、translate …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。",
   "contract/session": "会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight / toolOutput 七条查询,part.chunk(可带 tool,是工具参数块时)与 session.environment-changed 两条信号(各带 recover 查询),三个错误码。",
   "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。",
   "backend-next/settings": "用户偏好:一份 settings.json 按扩展 id 分节,每节过清单里登记的 zod schema(缺省值从 schema 来、版本与迁移函数、单节 64KB 上限),patch 顶层键覆盖、原子写、onChange 按节通知并发 settings.changed 信号;文件被人手改了由目录监听重读(自己写的不重读);不合 schema 的节用缺省值并带 error、文件不动。目录类数据(模型列表、价格)不进设置。",
@@ -24,5 +24,6 @@
   "contract/models": "模型目录契约:list 一条查询,答登记着的服务商(能力位)与它们自带的模型元数据(上下文窗口、输出上限、单价、计数方法);目录是数据不是设置。",
   "contract/inbox-records": "应用级收件账本的记录形状(S2-a 实现,这里只定形状):ledger/opened、event/received(来源、种类、载荷、去重键)、event/missed(停机期间错过的触发只记不补发)、event/archived(所有等待者都越过且超过 30 天才归档)。核心类型里不出现任何事件源的名字。",
   "contract/job-records": "Job 账本的记录形状(S2-a 实现,这里只定形状):job/created、node-started(run 节点带预先铸好的 runId,崩溃恢复靠它查会话账本的 run/end)、node-ended、waiting(等收件 / 等账本记录 / 等人确认)、woke(带收件游标 inboxSeq,按它去重)、paused / resumed / ended;四种节点 run / call / wait / fanout。",
-  "contract/cost": "花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。"
+  "contract/cost": "花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。",
+  "contract/translate": "自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。"
 }

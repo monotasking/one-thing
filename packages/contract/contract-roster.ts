@@ -4,9 +4,10 @@ import type { Contract } from './contract-define.js'
 import { modelsContract } from './models.js'
 import { sessionContract } from './session.js'
 import { settingsContract } from './settings.js'
+import { translateContract } from './translate.js'
 
 export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract]
 
-export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract]
+export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract]
 
 export const ALL_CONTRACTS: readonly Contract[] = [...CORE_CONTRACTS, ...EXTENSION_CONTRACTS]

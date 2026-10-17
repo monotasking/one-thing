@@ -29,6 +29,7 @@
 | `deepseek` | DeepSeek | DeepSeek 服务商:OpenAI Chat 协议,deepseek-chat 与 deepseek-reasoner 两个模型,思考块走 reasoning_content,缓存命中的输入按 prompt_cache_hit_tokens 记。钥匙读环境变量 ONETHING_NEXT_DEEPSEEK_KEY(凭证池在 S3-1)。 |
 | `fake-provider` | 假服务商 | 测试与门用的服务商:按脚本吐块与工具调用,没脚本时回显最后一句;能挂起等中止、能按指令抛错。没脚本时也认两条指令(进程外的冒烟脚本靠它):用户说「!hang」就吐两个字后挂起等中止,说「!tool <工具名> <JSON 参数>」就先调一次那个工具、下一次再回显。 |
 | `project-instructions` | 项目说明 | 环境块 project:工作目录根下 AGENTS.md(没有就 CLAUDE.md)的全文,封顶 16KB;文件改了块就变,换目录就换;子目录的说明文件不读。 |
+| `translate` | 自动翻译 | 每轮完整结束后把助手的回答交辅助模型译成设置里的目标语言,记一条 ext/translate/result(messageId = 那条助手消息),发 translate.changed;查询 translate.get 读回。原文不动,设置 enabled 关掉就不译。 |
 | `workspace` | 工作区 | 环境块 workdir(路径、平台、shell)与 date(按天,过了本地午夜让环境重算):模型每轮知道自己在哪、今天几号。 |
 
 ## 契约(`packages/contract/<文件>.ts`)
@@ -37,7 +38,7 @@
 | --- | --- | --- |
 | `backend` | 后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。 | `BackendContract` `backendContract` |
 | `contract-define` | defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体、事件流帧与 OpenAPI 路径的线上形状。 | `COMMON_ERRORS` `CommandInput` `CommandOutput` `CommandSpec` `CommonErrorCode` `Contract` `ContractError` `ContractShape` `ErrorBody` `ErrorCode` `OPENAPI_PATH` `QueryInput` `QueryOutput` `QuerySpec` `STREAM_PATH` `SignalPayload` `SignalSpec` `StreamFrame` `callPath` `defineContract` |
-| `contract-roster` | 契约名册:核心契约(backend、session、settings、models)与扩展契约(cost …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。 | `ALL_CONTRACTS` `CORE_CONTRACTS` `EXTENSION_CONTRACTS` |
+| `contract-roster` | 契约名册:核心契约(backend、session、settings、models)与扩展契约(cost、translate …)两张表,CLI 由全表生成子命令;加一只带契约的扩展在这里加一行。 | `ALL_CONTRACTS` `CORE_CONTRACTS` `EXTENSION_CONTRACTS` |
 | `cost` | 花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。 | `CostContract` `CostSummary` `costBucketSchema` `costContract` `costSummarySchema` |
 | `extension-manifest` | 扩展清单的形状:id、名字、版本、一句话说明、依赖、各阶段的先后声明、要求的宿主能力。 | `EXTENSION_ID_PATTERN` `ExtensionManifest` `ExtensionSettingsSpec` `ExtensionStorageKind` `ExtensionStorageSpec` `StageOrder` |
 | `inbox-records` | 应用级收件账本的记录形状(S2-a 实现,这里只定形状):ledger/opened、event/received(来源、种类、载荷、去重键)、event/missed(停机期间错过的触发只记不补发)、event/archived(所有等待者都越过且超过 30 天才归档)。核心类型里不出现任何事件源的名字。 | `INBOX_ARCHIVE_AFTER_DAYS` `INBOX_LEDGER_VERSION` `INBOX_RECORD_TYPES` `InboxEventArchived` `InboxEventMissed` `InboxEventReceived` `InboxLedgerOpened` `InboxRecord` `SealedInboxRecord` |
@@ -49,6 +50,7 @@
 | `settings` | 设置契约:patch 一条命令,list / get(带 JSON Schema)两条查询,settings.changed 信号,三个错误码(没这一节、不合 schema、超 64KB)。 | `SettingsContract` `SettingsSection` `settingsContract` `settingsSectionSchema` |
 | `shapes` | 线上统一形状:Ref(大内容引用)、Inline(64KB 以上只放引用)。Card / Detail / Page 在 S0-4。 | `INLINE_LIMIT_BYTES` `Inline` `PAGE_DEFAULT_LIMIT` `PAGE_MAX_LIMIT` `Page` `Ref` `clampPageLimit` `inlineText` `isRef` |
 | `stages` | 七个阶段相位的数据类型(environment 带 tools 一格:本会话给模型的工具 id 表)(environment / setup / view / request / part / toolCall / settle)、Patch 类型、STAGES 表(预算、出错处置、同步与否)与 MUTABLE_FIELDS 运行期对照。说明在 docs/design/rewrite-2026-10/stages.md。 | `APPENDABLE_FIELDS` `Appendable` `AskPolicy` `MUTABLE_FIELDS` `ModelContentPart` `ModelMessage` `MutableKeys` `PartChunk` `PartEnd` `PartKind` `Patch` `RECORD_FIELDS` `RequestAfter` `RequestAttribution` `RequestBefore` `RequestParams` `STAGES` `STAGE_NAMES` `SessionEnvironment` `Settle` `Stage` `StageData` `StageMode` `StageOnFail` `StageSpec` `SystemPromptMode` `SystemSegment` `ThinkingLevel` `ToolCallAfter` `ToolCallBefore` `ToolResultData` `ToolSpec` `TransformStage` `TurnBlock` `TurnOverride` `TurnSetup` `View` `appendable` |
+| `translate` | 自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。 | `TranslateContract` `Translation` `translateContract` `translationSchema` |
 
 会话账本记录类型:`ledger/opened` `session/created` `session/renamed` `session/archived` `session/deleted` `session/workdir-changed` `session/model-changed` `session/compacted` `branch/created` `message/user` `message/deleted` `run/start` `run/rejected` `run/end` `run/stage-changed` `request/recipe` `request/response` `request/error` `part/end` `toolCall/call` `toolCall/result` `permission/asked` `permission/answered` `context/update`
 
