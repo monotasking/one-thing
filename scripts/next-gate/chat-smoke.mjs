@@ -104,11 +104,15 @@ try {
     const again = cli('chat', '--session', sessionId, '第二句')
     const againEnd = recordsOf(again.lines).at(-1)
     check('④ 同一会话再发一条:回复引用到历史(回显计数 2)、run/end completed', again.code === 0 && chunksOf(again.lines) === 'echo(2): 第二句' && againEnd?.type === 'run/end' && againEnd.data.outcome === 'completed', `${chunksOf(again.lines)}\n${again.raw.slice(-400)}`)
-    const list = cli('session', 'list')
-    const row = list.lines[0]?.items?.find((item) => item.id === sessionId)
-    const full = cli('session', 'ledger', `sessionId=${sessionId}`)
-    const lastSeq = full.lines[0]?.records?.at(-1)?.seq
-    check('④ session list 的 lastSeq 等于账本最后一条的 seq', row !== undefined && row.lastSeq === lastSeq, `${row?.lastSeq} vs ${lastSeq}`)
+    let row
+    let lastSeq
+    for (let i = 0; i < 20; i++) {
+      row = cli('session', 'list').lines[0]?.items?.find((item) => item.id === sessionId)
+      lastSeq = cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records?.at(-1)?.seq
+      if (row !== undefined && row.lastSeq === lastSeq) break
+      await sleep(100)
+    }
+    check('④ session list 的 lastSeq 等于账本最后一条的 seq(轮后扩展还在追加记录,最多等 2 秒收敛)', row !== undefined && row.lastSeq === lastSeq, `${row?.lastSeq} vs ${lastSeq}`)
   }
 
   const status = cli('backend', 'status')
