@@ -179,6 +179,8 @@
 - **S1.5-c 项目模式**(4 天,`project.md` §10):① 核心:`project` 种类、`parentSessionId` / `ordinal`、建与删的校验、折账 / 卡片 / 环境多两格、`session.list` 按父过滤、`api.sessions.create / send / status / children`、夹具加一个带父的会话;② `extensions/project/`:`project` / `thread` 两个集合的工具、状态推导、看板环境块、契约 `project.board` 与用户标完成、信号、叫醒设置;③ `history-compact` 多 `strategy` / `target` 两格、目录生成、按种类选策略;④ `history_search` / `history_read`(扫账本);⑤ agent 扩展内置 `project` 与 `thread` 两只、选择规则 = 种类 + 有没有父。
   **完成标志**:`bun run test:next` 含 project §9 的九条各一测试;`bun run next:smoke` 多一段 —— 建 `project` 会话,主 agent `!tool thread_open {…}` 后 `project.board --json` 里线程先 `running` 后 `idle`,线程里 `!tool thread_blocked {…}` 后看板为 `blocked` 且 SSE 上有 `project.thread-status` 信号,删项目被拒并列出线程;目录压缩在小窗口的假模型上触发、`session/compacted` 一条、假服务商辅助请求计数为零;`next:gate` 全绿。
 
+> **S1.5 总审与修复(10-18)**:十五笔入库后派一只 opus 只读总审(读过代码、多数写脚本真跑过),交回 23 条(高 6 / 中 12 / 低 5)。按三批修:**R1 核心**(418b23841 / 790d8fee3):一个会话一个 Run 用同步占位真正成立、收尾窗口的插话不丢、已有 id 拒建、强杀后悬空的一轮补收场(待答卡与工具调用也补)且 running / pendingPermissions 同从折账推、权限卡挂着时能中止、工作目录校验、`api.environment.invalidate(sessionId?)`、没工作目录只由文件 / shell 工具自己拒、核心抛具名错、`insideWorkdir` 共用、CLI 开关表、`ToolSet { id, members }`、dispose 以 system 中止活动的一轮;**R2 扩展**(0fcffecbb):目录不再另落账而是从折账重算、目录行带消息 id、`thread_read` 复用历史渲染与封顶、线程工具声明 `session_write`(「免问」与「只读」分成两件事:`autoAllowEffects` / `readOnlyEffects`)、去掉吞错的 catch、分轮等五件搬进 `contract/session-turns.ts`、`thread_open` 发失败的提示、agent 同名、序号兜底、看板只重算本项目;**R3 核心类型**(在做):内容段拆成解析前后两型、核心不给压缩结果加标签、摘要 id 前缀成契约常量。正本随之改:tool-surface §2 / §5、project §2 / §3 / §4 / §5、attachments §3。
+
 ## 3. S2 过程层与补原语(约 10.5 天)
 
 每个原语单独一笔,diff 零功能名,附一句「还有哪两个功能会用它」。
