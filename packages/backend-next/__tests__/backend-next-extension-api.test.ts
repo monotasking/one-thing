@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { assembleBackend, type Backend } from '../backend.js'
 
@@ -35,6 +36,25 @@ describe('扩展经 api 用到的通用件', () => {
     ])
     expect(await b.storage.readJson(path.join(root, 'store', 'ext', 'cache-user', 'derived', 'models.json'))).toEqual({ fetchedAt: 1 })
     expect(String(undeclared)).toMatch(/没有声明 truth/)
+  })
+
+  it('api.settings 读的是自己那一节,经命令改了 onChange 收到;清单没声明 settings 的扩展一碰就抛', async () => {
+    const changes: Array<readonly string[]> = []
+    let seenValue: unknown = null
+    let undeclared: unknown = null
+    const b = await assemble([
+      ext('cost', (api) => {
+        seenValue = api.settings.get()
+        api.settings.onChange((_value, keys) => changes.push(keys))
+      }, { settings: { version: 1, schema: z.object({ currency: z.enum(['usd', 'cny']).default('usd') }) } }),
+      ext('mute', (api) => {
+        try { api.settings.get() } catch (err) { undeclared = err }
+      }),
+    ])
+    expect(seenValue).toEqual({ currency: 'usd' })
+    await b.settings.patch('cost', { currency: 'cny' })
+    expect(changes).toEqual([['currency']])
+    expect(String(undeclared)).toMatch(/没有声明 settings/)
   })
 
   it('profile 决定 requires:缺能力的扩展 unmet 带原因,status 查询的扩展表里看得到', async () => {

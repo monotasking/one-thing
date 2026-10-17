@@ -26,6 +26,18 @@ export interface EnvironmentInvalidation {
   invalidate(): void
 }
 
+export interface SettingsSections {
+  get<T extends Record<string, unknown>>(id: string): T
+  patch(id: string, patch: Record<string, unknown>): Promise<unknown>
+  onChange(id: string, listener: (value: Record<string, unknown>, keys: readonly string[]) => void): () => void
+}
+
+export interface ExtensionSettingsApi {
+  get<T extends Record<string, unknown>>(): T
+  patch(patch: Record<string, unknown>): Promise<void>
+  onChange(listener: (value: Record<string, unknown>, keys: readonly string[]) => void): () => void
+}
+
 export interface StorageSpaces {
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace
 }
@@ -35,6 +47,7 @@ export interface ExtensionCollections {
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
   readonly storage: StorageSpaces
+  readonly settings: SettingsSections
 }
 
 export interface ExtensionApi {
@@ -47,6 +60,7 @@ export interface ExtensionApi {
   readonly clock: Clock
   readonly files: FileAccess
   readonly storage: ExtensionStorageSpace
+  readonly settings: ExtensionSettingsApi
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -57,6 +71,7 @@ export interface ExtensionApiWiring {
   readonly clock: Clock
   readonly files: FileAccess
   readonly storageKinds: readonly ExtensionStorageKind[]
+  readonly settingsDeclared: boolean
   readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
   readonly exportsOf: (id: string) => ExtensionExports
@@ -98,6 +113,19 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     clock: wiring.clock,
     files: wiring.files,
     get storage() { return wiring.collections().storage.extensionSpace(wiring.id, wiring.storageKinds) },
+    get settings() {
+      if (!wiring.settingsDeclared) throw new ExtensionApiError(`扩展 ${wiring.id} 的清单没有声明 settings,不能读写设置`)
+      const sections = wiring.collections().settings
+      return {
+        get: <T extends Record<string, unknown>>() => sections.get<T>(wiring.id),
+        patch: async (patch: Record<string, unknown>) => { await sections.patch(wiring.id, patch) },
+        onChange: (listener: (value: Record<string, unknown>, keys: readonly string[]) => void) => {
+          const off = sections.onChange(wiring.id, listener)
+          wiring.onDispose(off)
+          return off
+        },
+      }
+    },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,
     },

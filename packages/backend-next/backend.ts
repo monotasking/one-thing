@@ -7,6 +7,8 @@ import { PermissionDesk } from '@onething/backend-next/permission'
 import { ModelCalls, ProviderRegistry } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
+import { settingsContract } from '@onething/contract/settings'
+import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
@@ -37,6 +39,7 @@ export class Backend {
     readonly toolkit: Toolkit,
     readonly executors: ExecutorRegistry,
     readonly sessions: Sessions,
+    readonly settings: Settings,
     readonly http: HttpServer,
     readonly clock: Clock,
     readonly log: Logger,
@@ -75,6 +78,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   host.load(options.extensions)
   const providers = new ProviderRegistry()
   const signals = new SignalBus()
+  const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
+  for (const extension of options.extensions) {
+    if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
+  }
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const permissions = new PermissionDesk({ clock, log: log.child('permission') })
   const toolkit = new Toolkit({ coreTools: CORE_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock })
@@ -85,11 +92,13 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
-  host.bindCollections({ providers, http, environment: sessions, storage })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, http, clock, log, startedAt)
+  host.bindCollections({ providers, http, environment: sessions, storage, settings })
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, settings, http, clock, log, startedAt)
+  backend.own(() => settings.close())
   backend.own(() => sessions.close())
   backend.own(() => host.dispose())
   http.mount(sessionRoutes(sessions), [sessionContract])
+  http.mount(settingsRoutes(settings), [settingsContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
   if (options.http !== false) {

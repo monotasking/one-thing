@@ -1,5 +1,6 @@
 import { backendContract } from './backend.js'
 import type { Contract } from './contract-define.js'
 import { sessionContract } from './session.js'
+import { settingsContract } from './settings.js'
 
-export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract]
+export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract]

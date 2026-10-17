@@ -1,6 +1,6 @@
 export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError } from './extension-host.js'
 export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, ExtensionListRow, StageContext, TransformFn, ObserveFn } from './extension-host.js'
-export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCollection, HttpMountPoint, EnvironmentInvalidation, StorageSpaces } from './extension-api.js'
+export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCollection, HttpMountPoint, EnvironmentInvalidation, StorageSpaces, SettingsSections, ExtensionSettingsApi } from './extension-api.js'
 export type { ExtensionStorageSpace } from '@onething/backend-next/storage'
 export { ExtensionStorageError } from '@onething/backend-next/storage'
 export type { FileAccess } from './extension-files.js'

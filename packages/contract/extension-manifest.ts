@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import type { Stage } from './stages.js'
 
 export interface StageOrder {
@@ -11,6 +12,12 @@ export interface ExtensionStorageSpec {
   readonly kinds: readonly ExtensionStorageKind[]
 }
 
+export interface ExtensionSettingsSpec {
+  readonly version: number
+  readonly schema: z.ZodType
+  readonly migrate?: (value: Record<string, unknown>, fromVersion: number) => Record<string, unknown>
+}
+
 export interface ExtensionManifest {
   readonly id: string
   readonly name: string
@@ -20,6 +27,7 @@ export interface ExtensionManifest {
   readonly stages?: Readonly<Partial<Record<Stage, StageOrder>>>
   readonly requires?: readonly string[]
   readonly storage?: ExtensionStorageSpec
+  readonly settings?: ExtensionSettingsSpec
 }
 
 export const EXTENSION_ID_PATTERN = /^[a-z][a-z0-9-]*$/

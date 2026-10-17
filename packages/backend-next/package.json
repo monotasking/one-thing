@@ -15,6 +15,7 @@
     "./provider": "./provider/provider.ts",
     "./provider-call": "./provider-call/provider-call.ts",
     "./session": "./session/session.ts",
+    "./settings": "./settings/settings.ts",
     "./signal": "./signal/signal.ts",
     "./storage": "./storage/storage.ts",
     "./toolkit": "./toolkit/toolkit.ts"

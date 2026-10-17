@@ -32,7 +32,7 @@ describe('HTTP 面', () => {
     expect(discovery?.pid).toBe(process.pid)
     expect(discovery?.port).toBe(backend.address()?.port)
     const status = await client.of(backendContract).queries.status({})
-    expect(status.contracts.sort()).toEqual(['backend', 'session'])
+    expect(status.contracts.sort()).toEqual(['backend', 'session', 'settings'])
     expect(status.extensions).toEqual([{ id: 'fake-provider', status: 'active', reason: null }])
     const bad = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: 'nope' }))
     await expect(bad.of(backendContract).queries.status({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })

@@ -150,6 +150,7 @@ export class ExtensionHost {
       clock: this.clock,
       files: this.files,
       storageKinds: extension.definition.manifest.storage?.kinds ?? [],
+      settingsDeclared: extension.definition.manifest.settings !== undefined,
       registerTransform: (stage, fn) => this.register(extension.transforms, stage, fn as TransformFn<Stage>),
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
       exportsOf: (other) => this.exportsOf(other),

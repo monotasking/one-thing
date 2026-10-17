@@ -18,5 +18,7 @@
   "contract/contract-define": "defineContract(id, 说明, { commands, queries, signals, errors }):一个功能一份契约,入参出参是 zod schema,类型从这一份派生到两头;ContractError 带固定错误码;callPath 定每条命令 / 查询的路径,错误体、事件流帧与 OpenAPI 路径的线上形状。",
   "contract/contract-roster": "核心契约的名册(backend、session),CLI 由它生成子命令。",
   "contract/session": "会话契约:create / send / abort / respondPermission 四条命令,list / get / ledger / environment / pendingPermissions / inFlight / toolOutput 七条查询,part.chunk(可带 tool,是工具参数块时)与 session.environment-changed 两条信号(各带 recover 查询),三个错误码。",
-  "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。"
+  "contract/backend": "后端进程的契约:status 查询(pid、store、扩展、契约)与 shutdown 命令。",
+  "backend-next/settings": "用户偏好:一份 settings.json 按扩展 id 分节,每节过清单里登记的 zod schema(缺省值从 schema 来、版本与迁移函数、单节 64KB 上限),patch 顶层键覆盖、原子写、onChange 按节通知并发 settings.changed 信号;文件被人手改了由目录监听重读(自己写的不重读);不合 schema 的节用缺省值并带 error、文件不动。目录类数据(模型列表、价格)不进设置。",
+  "contract/settings": "设置契约:patch 一条命令,list / get(带 JSON Schema)两条查询,settings.changed 信号,三个错误码(没这一节、不合 schema、超 64KB)。"
 }
