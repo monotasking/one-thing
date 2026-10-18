@@ -1,0 +1,19 @@
+import { GeminiProvider, type ModelInfo } from '@onething/backend-next/extension'
+
+export class GeminiVendor extends GeminiProvider {
+  readonly id = 'gemini'
+
+  constructor(apiKey: string, fetchImpl?: typeof fetch) {
+    super({ apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  }
+
+  models(): readonly ModelInfo[] {
+    return [
+      { id: 'gemini-3.1-pro-preview', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 2, output: 12 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } },
+      { id: 'gemini-3-flash-preview', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.5, output: 3 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } },
+      { id: 'gemini-2.5-pro', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 1.25, output: 10 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
+      { id: 'gemini-2.5-flash', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.3, output: 2.5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
+      { id: 'gemini-2.5-flash-lite', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.1, output: 0.4 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off' }, inputs: { image: true, document: true } },
+    ]
+  }
+}

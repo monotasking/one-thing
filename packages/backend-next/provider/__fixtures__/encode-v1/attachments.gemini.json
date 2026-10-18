@@ -1,0 +1,57 @@
+{
+  "model": "m",
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "<system-reminder>\ndate: 2026-10-17\n</system-reminder>"
+        },
+        {
+          "inlineData": {
+            "mimeType": "image/png",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+          }
+        },
+        {
+          "text": "<attachment name=\"notes.md\" mime=\"text/markdown\">\n# 笔记\n\n- 附件夹具里的一份小笔记\n- 金样按路径读它\n\n</attachment>\n"
+        },
+        {
+          "text": "看看这张截图和这份笔记"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "看到了两个附件:shot.png 和 notes.md。"
+        }
+      ]
+    }
+  ],
+  "config": {
+    "automaticFunctionCalling": {
+      "disable": true
+    },
+    "systemInstruction": "sys",
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "read",
+            "description": "读文件",
+            "parametersJsonSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

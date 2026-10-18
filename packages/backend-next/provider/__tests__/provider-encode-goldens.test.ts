@@ -3,13 +3,14 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ENCODE_FIXTURES, encodeRequest, ledgerNames } from '../../../../scripts/next-gate/view-goldens.js'
 
-describe('编码金样(模型看到的消息列表 → 三种协议的请求体)', () => {
+describe('编码金样(模型看到的消息列表 → 四种协议的请求体)', () => {
   for (const name of ledgerNames()) {
-    it(`${name}:OpenAI Chat、Anthropic Messages 与 OpenAI Responses 的请求体逐字等于金样`, async () => {
+    it(`${name}:OpenAI Chat、Anthropic Messages、OpenAI Responses 与 Gemini 的请求体逐字等于金样`, async () => {
       const encoded = await encodeRequest(name)
       expect(encoded.openai).toEqual(JSON.parse(readFileSync(path.join(ENCODE_FIXTURES, `${name}.openai.json`), 'utf8')))
       expect(encoded.anthropic).toEqual(JSON.parse(readFileSync(path.join(ENCODE_FIXTURES, `${name}.anthropic.json`), 'utf8')))
       expect(encoded.responses).toEqual(JSON.parse(readFileSync(path.join(ENCODE_FIXTURES, `${name}.responses.json`), 'utf8')))
+      expect(encoded.gemini).toEqual(JSON.parse(readFileSync(path.join(ENCODE_FIXTURES, `${name}.gemini.json`), 'utf8')))
     })
   }
 

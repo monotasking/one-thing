@@ -24,6 +24,7 @@
         "ExtensionStorageError",
         "ExtensionStorageSpace",
         "FileTool",
+        "GeminiProvider",
         "OpenAIChatProvider",
         "OpenAIResponsesProvider",
         "ProcessTool",
@@ -69,9 +70,10 @@
       ]
     },
     "provider": {
-      "lines": 677,
+      "lines": 923,
       "classes": [
         "AnthropicMessagesProvider",
+        "GeminiProvider",
         "OpenAIChatProvider",
         "OpenAIResponsesProvider",
         "Provider",
@@ -144,5 +146,5 @@
   },
   "rootLines": 189,
   "contractLines": 1571,
-  "totalLines": 8643
+  "totalLines": 8889
 }

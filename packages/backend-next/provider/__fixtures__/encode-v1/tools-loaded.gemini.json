@@ -1,0 +1,93 @@
+{
+  "model": "m",
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "列一下 issue"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "id": "l1",
+            "name": "tools_load",
+            "args": {
+              "names": [
+                "github"
+              ]
+            }
+          }
+        },
+        {
+          "functionCall": {
+            "id": "i1",
+            "name": "github__issues_list",
+            "args": {
+              "state": "open"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "id": "l1",
+            "name": "tools_load",
+            "response": {
+              "output": "已加载:github;下一次请求起可用"
+            }
+          }
+        },
+        {
+          "functionResponse": {
+            "id": "i1",
+            "name": "github__issues_list",
+            "response": {
+              "output": "#12 登录页白屏"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "开着的只有 #12。"
+        }
+      ]
+    }
+  ],
+  "config": {
+    "automaticFunctionCalling": {
+      "disable": true
+    },
+    "systemInstruction": "sys",
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "read",
+            "description": "读文件",
+            "parametersJsonSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
