@@ -1,0 +1,36 @@
+import { z } from 'zod'
+import { defineContract } from './contract-define.js'
+import { jobStatusSchema } from './job.js'
+
+const MODEL_COMPARE_MIN_MODELS = 2
+
+const modelRefSchema = z.object({ providerId: z.string().min(1), modelId: z.string().min(1) }).strict()
+
+export const modelCompareAnswerSchema = z.object({ providerId: z.string(), modelId: z.string(), text: z.string().nullable() })
+
+export const modelCompareContract = defineContract('modelCompare', '分叉对比几个模型(扩展 model-compare 的):start 在一个会话根分支最后一条消息处,每个模型开一条分支、同一句话各跑一轮(Job 的 fanout 节点,并行),全部答完再请缺省模型对照各家回答写一段对比(call 节点)。根分支不动,每家的回答留在自己那条分支里。进度、暂停、取消都走 job 契约。', {
+  commands: {
+    start: {
+      description: '起一个对比 Job:sessionId 的根分支最后一条消息是分叉点(根分支没有消息就拒),prompt 原样发进每条分支(里面的 {{…}} 不展开),models 至少两个、每个都要是登记过的模型(同一个模型写两遍也行,看同一模型两次的差别)。每条分支的标题是「服务商/模型」。答 Job 的 id;之后用 get 看各家回答与对比',
+      input: z.object({ sessionId: z.string().min(1), prompt: z.string().min(1), models: z.array(modelRefSchema).min(MODEL_COMPARE_MIN_MODELS) }),
+      output: z.object({ jobId: z.string() }),
+    },
+  },
+  queries: {
+    get: {
+      description: '一个对比 Job 的状态(与 job 契约同一套)、各家回答 answers(按 start 时 models 的顺序,每条带服务商、模型与回答文字;分支没全部答完时为空表)与对比 verdict(缺省模型写的那一段,还没写完为 null)',
+      input: z.object({ jobId: z.string().min(1) }),
+      output: z.object({ status: jobStatusSchema, answers: z.array(modelCompareAnswerSchema), verdict: z.string().nullable() }),
+    },
+  },
+  signals: {},
+  errors: {
+    SESSION_NOT_FOUND: '没有这个会话',
+    SESSION_EMPTY: '会话的根分支还没有消息,没处分叉;先聊一句再对比',
+    MODEL_NOT_FOUND: '有一个模型没登记(服务商或模型 id 不对)',
+    JOB_NOT_FOUND: '没有这个 Job',
+    NOT_MODEL_COMPARE_JOB: '这个 Job 不是对比模型的流程起的',
+  },
+})
+
+export type ModelCompareContract = typeof modelCompareContract

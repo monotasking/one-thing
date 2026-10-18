@@ -336,6 +336,27 @@ try {
       for (const orphan of spawnSync('pgrep', ['-f', marksCommand], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)) killGroup(Number(orphan))
       rmSync(jobDir, { recursive: true, force: true })
     }
+
+    const compareSessionId = cli('session', 'create', 'title=对比冒烟').lines[0]?.id
+    const opener = cli('chat', '--session', compareSessionId, '先聊一句')
+    const compareModels = [{ providerId: 'fake', modelId: 'fake-1' }, { providerId: 'fake', modelId: 'fake-counted' }]
+    const compareStart = cli('modelCompare', 'start', '--input', JSON.stringify({ sessionId: compareSessionId, prompt: '哪个好', models: compareModels }))
+    const compareJobId = compareStart.lines[0]?.jobId
+    check('⑨ modelCompare start(会话先聊过一句,两个假模型):退出码 0、答 jobId', opener.code === 0 && compareStart.code === 0 && typeof compareJobId === 'string', `${opener.raw.slice(-200)}\n${compareStart.raw}`)
+    const compared = await pollFor(() => {
+      const detail = cli('modelCompare', 'get', `jobId=${compareJobId}`).lines[0]
+      return ['completed', 'failed', 'cancelled'].includes(detail?.status) ? detail : null
+    })
+    const expectedAnswers = compareModels.map((model) => ({ ...model, text: 'echo(2): 哪个好' }))
+    check('⑨ 轮询 modelCompare get 到 completed:answers 两条、按模型顺序、是假服务商的回显,verdict 是缺省模型对那份对比请求的回显',
+      compared?.status === 'completed' && JSON.stringify(compared.answers) === JSON.stringify(expectedAnswers) && typeof compared.verdict === 'string' && compared.verdict.startsWith('echo(1): Message:\n哪个好'),
+      JSON.stringify(compared))
+    const comparedSession = cli('session', 'get', `sessionId=${compareSessionId}`).lines[0]
+    const forks = Object.values(comparedSession?.branches ?? {}).filter((branch) => branch.id !== 'main')
+    const rootMessages = (comparedSession?.messages ?? []).filter((message) => message.branchId === 'main')
+    check('⑨ session get 的 branches 多两条(父分支 main、标题 fake/fake-1 与 fake/fake-counted、落点是根分支最后一条),根分支仍是先前那两条消息',
+      forks.length === 2 && JSON.stringify(forks.map((branch) => [branch.parentBranchId, branch.title, branch.fromMessageId])) === JSON.stringify([['main', 'fake/fake-1', rootMessages.at(-1)?.id], ['main', 'fake/fake-counted', rootMessages.at(-1)?.id]]) && rootMessages.length === 2,
+      JSON.stringify(comparedSession?.branches))
   }
 
   const status = cli('backend', 'status')
