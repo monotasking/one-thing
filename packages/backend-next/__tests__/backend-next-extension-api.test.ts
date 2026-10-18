@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { defineExtension, type ExtensionApi, type ExtensionDefinition } from '@onething/backend-next/extension'
+import type { SealedInboxRecord } from '@onething/contract/inbox-records'
+import { defineExtension, type ExtensionApi, type ExtensionDefinition, type InboxSource } from '@onething/backend-next/extension'
 import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
@@ -272,5 +273,38 @@ describe('扩展经 api 用到的通用件', () => {
     await opened.idle()
     expect(await sessions!.status(thread.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
     expect(await fs.readFile(path.join(root, 'a.txt'), 'utf8')).toBe('A')
+  })
+
+  it('api.inbox.registerSource 的来源固定 ext:<id>(去重键照收件账本的规矩);api.inbox.observe 收到别的扩展收的每条事件、监听者抛错不挡;api.inbox.read 读收件账本;停用后 observe 自动退订、留着的事件源句柄再收件就抛', async () => {
+    let mail: InboxSource | null = null
+    let read: ExtensionApi['inbox']['read'] | null = null
+    const seen: Array<[number, string, string]> = []
+    const b = await assemble([
+      ext('mail', (api) => { mail = api.inbox.registerSource() }),
+      ext('watcher', (api) => {
+        read = api.inbox.read
+        api.inbox.observe((record: SealedInboxRecord) => { if (record.type === 'event/received' || record.type === 'event/missed') seen.push([record.seq, record.type, record.data.source]) })
+      }),
+      ext('clumsy', (api) => {
+        api.inbox.observe(() => { throw new Error('同步抛') })
+        api.inbox.observe(async () => { throw new Error('异步抛') })
+      }),
+    ])
+    expect(mail!.source).toBe('ext:mail')
+    const first = await mail!.receive('message', { from: 'a' }, { dedupeKey: 'm-1' })
+    expect(first.data).toMatchObject({ source: 'ext:mail', kind: 'message', payload: { from: 'a' }, dedupeKey: 'm-1' })
+    expect((await mail!.receive('message', { from: 'a' }, { dedupeKey: 'm-1' })).seq).toBe(first.seq)
+    const missed = await mail!.missed('digest', 1234)
+    expect(missed.data).toMatchObject({ source: 'ext:mail', kind: 'digest', dueAt: 1234 })
+    expect(seen).toEqual([[first.seq, 'event/received', 'ext:mail'], [missed.seq, 'event/missed', 'ext:mail']])
+    expect((await read!()).map((record) => record.type)).toEqual(['ledger/opened', 'event/received', 'event/missed'])
+    expect(await read!({ after: first.seq })).toEqual(await b.inbox.read({ after: first.seq }))
+    await b.host.deactivate('watcher')
+    await b.inbox.receive('ext:other', 'ping', null)
+    expect(seen).toHaveLength(2)
+    await b.host.deactivate('mail')
+    await expect(mail!.receive('message', { from: 'b' })).rejects.toThrow(/已停用/)
+    await expect(mail!.missed('digest', 1)).rejects.toThrow(/已停用/)
+    expect((await b.inbox.read()).filter((record) => record.type === 'event/received')).toHaveLength(2)
   })
 })

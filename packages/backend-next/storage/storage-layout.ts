@@ -18,6 +18,8 @@ export const STORE_LAYOUT = [
 
   { path: 'sessions-index.json', owner: 'core:session', kind: 'derived', version: 1, dir: false },
 
+  { path: 'inbox', owner: 'core:inbox', kind: 'truth', version: 1, dir: true },
+
   { path: 'ext', owner: 'core:extension', kind: 'truth', version: 1, dir: true },
 
   { path: 'settings.json', owner: 'core:settings', kind: 'truth', version: 1, dir: false },

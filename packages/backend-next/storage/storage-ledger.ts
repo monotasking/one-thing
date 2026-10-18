@@ -12,7 +12,7 @@ export type Sealed<R> = R & { readonly seq: number; readonly time: number }
 
 export interface LedgerOpenedRecord {
   readonly type: 'ledger/opened'
-  readonly data: { readonly ledger: string; readonly version: number; readonly id: string }
+  readonly data: { readonly ledger: string; readonly version: number; readonly id?: string }
 }
 
 export function parseLedgerText(text: string): { records: Sealed<LedgerRecordShape>[]; goodLength: number } {
@@ -55,7 +55,7 @@ export interface LedgerOpenOptions {
 
   readonly version: number
 
-  readonly id: string
+  readonly id?: string
 
   readonly now?: () => number
   readonly log: Logger
@@ -89,7 +89,7 @@ export class Ledger<R extends LedgerRecordShape> {
     const ledger = new Ledger<R>(file, handle, options.version, now, options.log)
     try {
       if (!existed) {
-        const opened: LedgerOpenedRecord = { type: 'ledger/opened', data: { ledger: options.ledger, version: options.version, id: options.id } }
+        const opened: LedgerOpenedRecord = { type: 'ledger/opened', data: { ledger: options.ledger, version: options.version, ...(options.id === undefined ? {} : { id: options.id }) } }
         await ledger.writeLine(opened as unknown as R, true)
         await fsyncDir(path.dirname(file))
         return ledger

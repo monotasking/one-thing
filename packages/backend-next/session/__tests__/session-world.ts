@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
+import type { HttpServerAddress } from '@onething/backend-next/http-server'
+import type { Inbox } from '@onething/backend-next/inbox'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import type { Settings } from '@onething/backend-next/settings'
 import { ModelCalls } from '@onething/backend-next/provider-call'
@@ -25,27 +27,37 @@ export interface World {
   readonly sessions: Sessions
   readonly storage: Storage
   readonly settings: Settings
-  reopen(): Promise<World>
+  readonly inbox: Inbox
+  readonly address: HttpServerAddress | null
+  reopen(options?: { readonly offlineMs?: number }): Promise<World>
   dispose(): Promise<void>
 }
 
-export async function buildWorld(options: { extensions?: ExtensionDefinition[]; executors?: RunExecutor[]; root?: string } = {}): Promise<World> {
+export interface WorldOptions {
+  readonly extensions?: ExtensionDefinition[]
+  readonly executors?: RunExecutor[]
+  readonly root?: string
+  readonly clock?: ManualClock
+  readonly http?: boolean
+}
+
+export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const root = options.root ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'onething-next-world-')))
   const workdir = path.join(root, 'workdir')
   await fs.mkdir(workdir, { recursive: true })
-  const clock = createManualClock(1_000_000)
+  const clock = options.clock ?? createManualClock(1_000_000)
   const backend = await assembleBackend({
     storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, ...(options.extensions ?? [])],
-    defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: false,
+    defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: options.http === true ? {} : false,
   })
   for (const executor of options.executors ?? []) backend.executors.register(executor)
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
   return {
     root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models,
-    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings,
-    reopen: async () => {
+    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, address: backend.address(),
+    reopen: async (reopenOptions = {}) => {
       await backend.dispose()
-      return buildWorld({ ...options, root })
+      return buildWorld({ ...options, root, clock: createManualClock(clock.now() + (reopenOptions.offlineMs ?? 0)) })
     },
     dispose: async () => {
       await backend.dispose()

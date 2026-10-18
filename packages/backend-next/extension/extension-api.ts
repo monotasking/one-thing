@@ -2,13 +2,14 @@ import type { ExtensionStorageKind } from '@onething/contract/extension-manifest
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
 import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
 import type { FoldedSession } from '@onething/contract/session-fold'
+import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelInfo, Provider } from '@onething/backend-next/provider'
-import type { ExtensionStorageSpace } from '@onething/backend-next/storage'
+import type { ExtensionStorageSpace, Sealed } from '@onething/backend-next/storage'
 import type { Tool, ToolSelection, ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
@@ -135,6 +136,25 @@ export interface ExtensionSettingsApi {
   onChange(listener: (value: Record<string, unknown>, keys: readonly string[]) => void): () => void
 }
 
+export interface InboxCollection {
+  receive(source: string, kind: string, payload: unknown, options?: { readonly dedupeKey?: string }): Promise<Sealed<InboxEventReceived>>
+  missed(source: string, kind: string, dueAt: number): Promise<Sealed<InboxEventMissed>>
+  read(options?: { readonly after?: number }): Promise<readonly SealedInboxRecord[]>
+  onAppended(listener: (record: SealedInboxRecord) => void): () => void
+}
+
+export interface InboxSource {
+  readonly source: string
+  receive(kind: string, payload: unknown, options?: { readonly dedupeKey?: string }): Promise<Sealed<InboxEventReceived>>
+  missed(kind: string, dueAt: number): Promise<Sealed<InboxEventMissed>>
+}
+
+export interface ExtensionInboxApi {
+  registerSource(): InboxSource
+  observe(listener: (record: SealedInboxRecord) => void | Promise<void>): () => void
+  read(options?: { readonly after?: number }): Promise<readonly SealedInboxRecord[]>
+}
+
 export interface StorageSpaces {
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace
 }
@@ -151,6 +171,7 @@ export interface ExtensionCollections {
   readonly sessions: SessionFacts
   readonly signals: SignalEmitter
   readonly processes: ProcessSupervision
+  readonly inbox: InboxCollection
 }
 
 export interface ExtensionApi {
@@ -170,6 +191,7 @@ export interface ExtensionApi {
   readonly sessions: ExtensionSessionsApi
   readonly signals: SignalEmitter
   readonly process: ExtensionProcessApi
+  readonly inbox: ExtensionInboxApi
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -297,6 +319,36 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return processes.worker(`ext:${wiring.id}`, file, data)
       },
       list: () => wiring.collections().processes.list(`ext:${wiring.id}`),
+    },
+    inbox: {
+      registerSource: () => {
+        const source = `ext:${wiring.id}`
+        const registration = { open: true }
+        wiring.onDispose(() => { registration.open = false })
+        const inbox = (): InboxCollection => {
+          if (!registration.open) throw new ExtensionApiError(`扩展 ${wiring.id} 已停用,事件源 ${source} 不再收件`)
+          return wiring.collections().inbox
+        }
+        return {
+          source,
+          receive: async (kind, payload, options) => inbox().receive(source, kind, payload, options),
+          missed: async (kind, dueAt) => inbox().missed(source, kind, dueAt),
+        }
+      },
+      observe: (listener) => {
+        const off = wiring.collections().inbox.onAppended((record) => {
+          const warn = (err: unknown): void => { wiring.log.warn('inbox observe failed', { type: record.type, seq: record.seq, err }) }
+          try {
+            const result: unknown = listener(record)
+            if (result instanceof Promise) result.catch(warn)
+          } catch (err) {
+            warn(err)
+          }
+        })
+        wiring.onDispose(off)
+        return off
+      },
+      read: (options) => wiring.collections().inbox.read(options),
     },
     signals: {
       emit: (name, payload) => {
