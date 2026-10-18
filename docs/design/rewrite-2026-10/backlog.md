@@ -13,6 +13,7 @@ S3-1 做到一半新进的(下一批修):
 | B2 | 凭证池锁定成 `key-missing`(store 拷到别的机器、钥匙串条目被删)后没有换钥匙的路,只能手删 `credentials.json` | 导入口令包时允许 `rekey: true`:用新主密钥重封,老后端叫 `allowRekey` | `credentials/` |
 | B3 | 凭证池不监听 `credentials.json` 被外面改(settings 是监听的) | 照 settings-file 的做法监听并重读 | `credentials/` |
 | B4 | deepseek / claude 「读池子、回落环境变量、变了重建实例」各 12 行一样 | 第三家服务商扩展来时提成 `provider/` 的通用件(或 `api.providers.registerWithCredentials`) | `extensions/*`、`extension-api.ts` |
+| B5 | 用量重建(`usage.json` 删了经 `api.sessions.list()` 重折)不列删了的会话,而边走边记时删了的会话的花费留在汇总里:一删一建数字会变 | 删除命令落地时定:`list()` 加一格含删了的让重建一致,或汇总按会话删除事件减掉 | `extensions/cost/`、`session/` |
 
 
 ## 二、等对应批次
