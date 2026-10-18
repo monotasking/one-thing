@@ -8,7 +8,9 @@ import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
 import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
+import type { CredentialsStatus } from '@onething/contract/credentials'
 import type { Clock } from '@onething/backend-next/clock'
+import type { CredentialEntry } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed } from '@onething/backend-next/storage'
@@ -28,8 +30,22 @@ export interface ProviderRegistration {
   register(provider: Provider): () => void
 }
 
-export interface ProviderCollection extends ProviderRegistration {
+export interface ProviderCollection {
+  register(provider: Provider, origin: string): () => void
   info(providerId: string, modelId: string): ModelInfo | null
+  originOf(providerId: string): string | null
+}
+
+export interface CredentialsCollection {
+  forProvider(providerId: string): Promise<readonly CredentialEntry[]>
+  onChange(providerId: string, listener: () => void): () => void
+  status(): Promise<CredentialsStatus>
+}
+
+export interface ExtensionCredentialsApi {
+  forProvider(providerId: string): Promise<readonly CredentialEntry[]>
+  onChange(providerId: string, listener: () => void | Promise<void>): () => void
+  status(): Promise<CredentialsStatus>
 }
 
 export interface CompletionRequest {
@@ -182,6 +198,7 @@ export interface StorageSpaces {
 
 export interface ExtensionCollections {
   readonly providers: ProviderCollection
+  readonly credentials: CredentialsCollection
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
   readonly storage: StorageSpaces
@@ -201,6 +218,7 @@ export interface ExtensionApi {
   readonly log: Logger
   readonly stages: ExtensionStagesApi
   readonly providers: ProviderRegistration
+  readonly credentials: ExtensionCredentialsApi
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
   readonly clock: Clock
@@ -253,10 +271,33 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     providers: {
       register: (provider) => {
-        const unregister = wiring.collections().providers.register(provider)
+        const unregister = wiring.collections().providers.register(provider, `ext:${wiring.id}`)
         wiring.onDispose(unregister)
         return unregister
       },
+    },
+    credentials: {
+      forProvider: async (providerId) => {
+        const collections = wiring.collections()
+        requireProviderOwner(wiring.id, collections.providers, providerId)
+        return collections.credentials.forProvider(providerId)
+      },
+      onChange: (providerId, listener) => {
+        const collections = wiring.collections()
+        requireProviderOwner(wiring.id, collections.providers, providerId)
+        const off = collections.credentials.onChange(providerId, () => {
+          const warn = (err: unknown): void => { wiring.log.warn('credentials onChange failed', { providerId, err }) }
+          try {
+            const result: unknown = listener()
+            if (result instanceof Promise) result.catch(warn)
+          } catch (err) {
+            warn(err)
+          }
+        })
+        wiring.onDispose(off)
+        return off
+      },
+      status: () => wiring.collections().credentials.status(),
     },
     http: {
       mount: (routes, contracts) => wiring.collections().http.mount(routes, contracts),
@@ -427,6 +468,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     onDispose: wiring.onDispose,
   }
+}
+
+function requireProviderOwner(extensionId: string, providers: ProviderCollection, providerId: string): void {
+  const origin = providers.originOf(providerId)
+  if (origin !== `ext:${extensionId}`) throw new ExtensionApiError(`扩展 ${extensionId} 没有登记服务商 ${providerId}(登记者:${origin ?? '没有'}),不能读它的凭证`)
 }
 
 function requireSessionId(extensionId: string, sessionId: string | undefined): string {

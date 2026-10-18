@@ -4,8 +4,14 @@
       "lines": 40,
       "classes": []
     },
+    "credentials": {
+      "lines": 489,
+      "classes": [
+        "CredentialsPool"
+      ]
+    },
     "extension": {
-      "lines": 898,
+      "lines": 941,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -62,7 +68,7 @@
       ]
     },
     "provider": {
-      "lines": 655,
+      "lines": 662,
       "classes": [
         "AnthropicMessagesProvider",
         "OpenAIChatProvider",
@@ -73,7 +79,7 @@
       ]
     },
     "provider-call": {
-      "lines": 265,
+      "lines": 274,
       "classes": [
         "ModelCalls",
         "ProviderRegistry",
@@ -110,7 +116,7 @@
       ]
     },
     "storage": {
-      "lines": 341,
+      "lines": 343,
       "classes": [
         "BlobStore",
         "ExtensionStorageError",
@@ -135,7 +141,7 @@
       ]
     }
   },
-  "rootLines": 183,
-  "contractLines": 1480,
-  "totalLines": 7844
+  "rootLines": 189,
+  "contractLines": 1556,
+  "totalLines": 8476
 }

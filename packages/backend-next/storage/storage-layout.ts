@@ -28,6 +28,10 @@ export const STORE_LAYOUT = [
 
   { path: 'settings.json', owner: 'core:settings', kind: 'truth', version: 1, dir: false },
 
+  { path: 'credentials.json', owner: 'core:credentials', kind: 'truth', version: 1, dir: false },
+
+  { path: 'credentials-master.key', owner: 'core:credentials', kind: 'truth', version: 1, dir: false },
+
   { path: 'tmp', owner: 'core:storage', kind: 'temp', version: 1, dir: true },
   { path: 'run', owner: 'core:http-server', kind: 'run', version: 1, dir: true },
   { path: 'log', owner: 'core:logging', kind: 'log', version: 1, dir: true },

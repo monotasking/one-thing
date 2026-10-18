@@ -1,0 +1,253 @@
+import { randomUUID } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { ContractError } from '@onething/contract/contract-define'
+import type { CredentialCard, CredentialsKeyring, CredentialsLockReason, CredentialsStatus } from '@onething/contract/credentials'
+import { z } from 'zod'
+import type { Clock } from '@onething/backend-next/clock'
+import type { Logger } from '@onething/backend-next/logging'
+import type { SignalBus } from '@onething/backend-next/signal'
+import type { Storage } from '@onething/backend-next/storage'
+import { openText, sealText, type SealedText } from './credentials-cipher.js'
+import { cardOf, credentialEntrySchema, parseJsonOrNull, type CredentialEntry } from './credentials-entry.js'
+import { openExportBundle, sealExportBundle } from './credentials-export.js'
+import type { KeychainOptions } from './credentials-keychain.js'
+import { MasterKey, resolveCredentialsKeyring } from './credentials-master-key.js'
+
+export const CREDENTIALS_FILE_VERSION = 1
+export const CREDENTIALS_LOCKED_SIGNAL = 'credentials.locked'
+export const CREDENTIALS_UNLOCKED_SIGNAL = 'credentials.unlocked'
+const POOL_AAD = 'onething-next-credentials/v1'
+
+const entriesSchema = z.array(credentialEntrySchema)
+
+const poolFileSchema = z.discriminatedUnion('encryption', [
+  z.object({ version: z.literal(CREDENTIALS_FILE_VERSION), encryption: z.literal('none'), entries: entriesSchema }),
+  z.object({ version: z.literal(CREDENTIALS_FILE_VERSION), encryption: z.literal('aes-256-gcm'), entries: z.object({ iv: z.string(), tag: z.string(), data: z.string() }) }),
+])
+
+export type CredentialsPoolFile = z.infer<typeof poolFileSchema>
+
+export interface CredentialsPoolOptions {
+  readonly storage: Storage
+  readonly signals: SignalBus
+  readonly clock: Clock
+  readonly log: Logger
+  readonly keyring?: CredentialsKeyring
+  readonly keychain?: KeychainOptions
+}
+
+export interface CredentialInput {
+  readonly providerId: string
+  readonly secret: string
+  readonly label?: string
+}
+
+export type CredentialsListener = () => void
+
+interface OpenPool {
+  readonly fileExists: boolean
+  readonly key: Buffer | null
+  readonly entries: readonly CredentialEntry[]
+}
+
+type PoolRead =
+  | { readonly kind: 'open'; readonly pool: OpenPool }
+  | { readonly kind: 'locked'; readonly reason: CredentialsLockReason }
+
+interface PoolChange<T> {
+  readonly entries: readonly CredentialEntry[]
+  readonly touched: readonly string[]
+  readonly result: T
+}
+
+export class CredentialsPool {
+  readonly keyring: CredentialsKeyring
+  private readonly file: string
+  private readonly masterKey: MasterKey | null
+  private readonly listeners = new Map<string, Set<CredentialsListener>>()
+  private opened: OpenPool | null = null
+  private reading: Promise<PoolRead> | null = null
+  private lockedReason: CredentialsLockReason | null = null
+  private queue: Promise<unknown> = Promise.resolve()
+
+  constructor(private readonly options: CredentialsPoolOptions) {
+    this.keyring = options.keyring ?? resolveCredentialsKeyring(process.env, process.platform)
+    this.file = options.storage.pathOf('credentials.json')
+    this.masterKey = this.keyring === 'none'
+      ? null
+      : new MasterKey({ keyring: this.keyring, storage: options.storage, ...(options.keychain === undefined ? {} : { keychain: options.keychain }) })
+  }
+
+  async status(): Promise<CredentialsStatus> {
+    const read = await this.read()
+    if (read.kind === 'locked') return { keyring: this.keyring, state: 'locked', reason: read.reason }
+    return { keyring: this.keyring, state: read.pool.fileExists ? 'ready' : 'absent' }
+  }
+
+  async forProvider(providerId: string): Promise<readonly CredentialEntry[]> {
+    const read = await this.read()
+    if (read.kind === 'locked') return []
+    return read.pool.entries.filter((entry) => entry.providerId === providerId && entry.disabled !== true)
+  }
+
+  async list(): Promise<CredentialCard[]> {
+    const read = await this.read()
+    return read.kind === 'locked' ? [] : read.pool.entries.map(cardOf)
+  }
+
+  add(input: CredentialInput): Promise<CredentialCard> {
+    const entry: CredentialEntry = {
+      id: randomUUID(), providerId: input.providerId, kind: 'apiKey', ...(input.label === undefined ? {} : { label: input.label }), secret: input.secret, addedAt: this.options.clock.now(),
+    }
+    return this.write((entries) => ({ entries: [...entries, entry], touched: [entry.providerId], result: cardOf(entry) }))
+  }
+
+  remove(id: string): Promise<{ ok: true }> {
+    return this.write((entries) => {
+      const entry = requireEntry(entries, id)
+      return { entries: entries.filter((e) => e.id !== id), touched: [entry.providerId], result: { ok: true as const } }
+    })
+  }
+
+  setDisabled(id: string, disabled: boolean): Promise<CredentialCard> {
+    return this.write((entries) => {
+      const entry: CredentialEntry = { ...requireEntry(entries, id), disabled }
+      return { entries: entries.map((e) => (e.id === id ? entry : e)), touched: [entry.providerId], result: cardOf(entry) }
+    })
+  }
+
+  async exportWithPassphrase(passphrase: string): Promise<{ bundle: string }> {
+    const read = await this.read()
+    if (read.kind === 'locked') throw lockedError(read.reason)
+    return { bundle: await sealExportBundle(read.pool.entries, passphrase) }
+  }
+
+  async importWithPassphrase(bundle: string, passphrase: string): Promise<{ imported: number }> {
+    const incoming = await openExportBundle(bundle, passphrase)
+    return this.write((entries) => {
+      const byId = new Map(entries.map((entry) => [entry.id, entry]))
+      const replaced = incoming.flatMap((entry) => byId.get(entry.id)?.providerId ?? [])
+      for (const entry of incoming) byId.set(entry.id, entry)
+      return { entries: [...byId.values()], touched: [...replaced, ...incoming.map((entry) => entry.providerId)], result: { imported: incoming.length } }
+    })
+  }
+
+  onChange(providerId: string, listener: CredentialsListener): () => void {
+    const set = this.listeners.get(providerId) ?? new Set<CredentialsListener>()
+    set.add(listener)
+    this.listeners.set(providerId, set)
+    return () => { set.delete(listener) }
+  }
+
+  async close(): Promise<void> {
+    await this.queue
+  }
+
+  private read(): Promise<PoolRead> {
+    if (this.opened !== null) return Promise.resolve({ kind: 'open', pool: this.opened })
+    if (this.reading === null) {
+      this.reading = this.readFromDisk().then((read) => {
+        this.reading = null
+        this.settle(read)
+        return read
+      })
+    }
+    return this.reading
+  }
+
+  private async readFromDisk(): Promise<PoolRead> {
+    let text: string
+    try {
+      text = await fs.readFile(this.file, 'utf8')
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'open', pool: { fileExists: false, key: null, entries: [] } }
+      return { kind: 'locked', reason: 'pool-unreadable' }
+    }
+    const file = poolFileSchema.safeParse(parseJsonOrNull(text))
+    if (!file.success) return { kind: 'locked', reason: 'pool-unreadable' }
+    if (file.data.encryption === 'none') return { kind: 'open', pool: { fileExists: true, key: null, entries: file.data.entries } }
+    if (this.masterKey === null) return { kind: 'locked', reason: 'key-missing' }
+    const key = await this.masterKey.read()
+    if (key.kind === 'missing') return { kind: 'locked', reason: 'key-missing' }
+    if (key.kind === 'unavailable') return { kind: 'locked', reason: key.reason }
+    const entries = openEntries(key.key, file.data.entries)
+    return entries === null ? { kind: 'locked', reason: 'key-mismatch' } : { kind: 'open', pool: { fileExists: true, key: key.key, entries } }
+  }
+
+  private settle(read: PoolRead): void {
+    if (read.kind === 'open') {
+      this.opened = read.pool
+      if (this.lockedReason === null) return
+      this.lockedReason = null
+      this.options.log.info('credentials unlocked')
+      this.options.signals.emit(CREDENTIALS_UNLOCKED_SIGNAL, {})
+      this.notify(read.pool.entries.map((entry) => entry.providerId))
+      return
+    }
+    const wasLocked = this.lockedReason !== null
+    this.lockedReason = read.reason
+    if (wasLocked) return
+    this.options.log.warn('credentials locked', { reason: read.reason })
+    this.options.signals.emit(CREDENTIALS_LOCKED_SIGNAL, { reason: read.reason })
+  }
+
+  private write<T>(change: (entries: readonly CredentialEntry[]) => PoolChange<T>): Promise<T> {
+    const run = this.queue.then(async () => {
+      const read = await this.read()
+      if (read.kind === 'locked') throw lockedError(read.reason)
+      const next = change(read.pool.entries)
+      const key = await this.keyForWrite(read.pool)
+      await this.options.storage.writeAtomic(this.file, `${JSON.stringify(renderPool(next.entries, key), null, 2)}\n`)
+      this.opened = { fileExists: true, key, entries: next.entries }
+      this.notify(next.touched)
+      return next.result
+    })
+    this.queue = run.catch(() => undefined)
+    return run
+  }
+
+  private async keyForWrite(pool: OpenPool): Promise<Buffer | null> {
+    if (this.masterKey === null) return null
+    if (pool.key !== null) return pool.key
+    const existing = await this.masterKey.read()
+    const read = existing.kind === 'missing' ? await this.masterKey.create() : existing
+    if (read.kind === 'found') return read.key
+    throw lockedError(read.kind === 'unavailable' ? read.reason : 'key-missing')
+  }
+
+  private notify(providerIds: readonly string[]): void {
+    for (const providerId of new Set(providerIds)) {
+      for (const listener of this.listeners.get(providerId) ?? []) {
+        try {
+          listener()
+        } catch (err) {
+          this.options.log.warn('credentials listener failed', { providerId, err })
+        }
+      }
+    }
+  }
+}
+
+function renderPool(entries: readonly CredentialEntry[], key: Buffer | null): CredentialsPoolFile {
+  if (key === null) return { version: CREDENTIALS_FILE_VERSION, encryption: 'none', entries: [...entries] }
+  return { version: CREDENTIALS_FILE_VERSION, encryption: 'aes-256-gcm', entries: sealText(key, JSON.stringify(entries), POOL_AAD) }
+}
+
+function openEntries(key: Buffer, sealed: SealedText): CredentialEntry[] | null {
+  try {
+    const parsed = entriesSchema.safeParse(JSON.parse(openText(key, sealed, POOL_AAD)))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
+function requireEntry(entries: readonly CredentialEntry[], id: string): CredentialEntry {
+  const entry = entries.find((e) => e.id === id)
+  if (entry === undefined) throw new ContractError('CREDENTIAL_NOT_FOUND', `池子里没有这条钥匙:${id}`)
+  return entry
+}
+
+function lockedError(reason: CredentialsLockReason): ContractError {
+  return new ContractError('CREDENTIALS_LOCKED', `凭证池已锁定(${reason}):主密钥读不到或对不上,写与导出都拒绝`, { reason })
+}

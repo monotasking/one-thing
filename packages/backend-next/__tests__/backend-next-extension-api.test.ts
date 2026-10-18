@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
-import { defineExtension, type ExtensionApi, type ExtensionDefinition, type InboxSource } from '@onething/backend-next/extension'
+import { ExtensionApiError, Provider, defineExtension, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
 import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
@@ -346,4 +346,48 @@ describe('扩展经 api 用到的通用件', () => {
     expect(seen).toHaveLength(4)
     await expect(jobs!.get('ghost')).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' })
   })
+
+  it('api.credentials.forProvider 只给登记了那家服务商的扩展(别的扩展、没人登记的服务商都抛 ExtensionApiError);onChange 收到 add / remove,停用后自动退订;status 谁都能问', async () => {
+    let vendor: ExtensionApi['credentials'] | null = null
+    let snoop: ExtensionApi['credentials'] | null = null
+    const changes: string[] = []
+    const b = await assemble([
+      ext('vendor', (api) => {
+        api.providers.register(new StubProvider('acme'))
+        api.credentials.onChange('acme', () => { changes.push('acme') })
+        vendor = api.credentials
+      }),
+      ext('snoop', (api) => { snoop = api.credentials }),
+    ])
+    expect(await vendor!.forProvider('acme')).toEqual([])
+    const card = await b.credentials.add({ providerId: 'acme', secret: 'sk-acme-secret' })
+    expect((await vendor!.forProvider('acme')).map((entry) => [entry.id, entry.secret])).toEqual([[card.id, 'sk-acme-secret']])
+    await expect(snoop!.forProvider('acme')).rejects.toBeInstanceOf(ExtensionApiError)
+    await expect(snoop!.forProvider('acme')).rejects.toThrow('扩展 snoop 没有登记服务商 acme(登记者:ext:vendor)')
+    await expect(vendor!.forProvider('ghost')).rejects.toThrow('没有登记服务商 ghost(登记者:没有)')
+    expect(() => snoop!.onChange('acme', () => {})).toThrow(ExtensionApiError)
+    expect(await snoop!.status()).toEqual({ keyring: 'none', state: 'ready' })
+    await b.credentials.remove(card.id)
+    expect(changes).toEqual(['acme', 'acme'])
+    await b.host.deactivate('vendor')
+    await b.credentials.add({ providerId: 'acme', secret: 'sk-after' })
+    expect(changes).toEqual(['acme', 'acme'])
+    expect(b.providers.has('acme')).toBe(false)
+  })
 })
+
+class StubProvider extends Provider {
+  readonly capabilities: ProviderCapabilities = { tools: false, reasoning: false, imageOutput: false }
+
+  constructor(readonly id: string) {
+    super()
+  }
+
+  models(): readonly ModelInfo[] {
+    return []
+  }
+
+  async streamTurn(): Promise<ProviderStreamResult> {
+    return { finish: 'stop', usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: [] }
+  }
+}

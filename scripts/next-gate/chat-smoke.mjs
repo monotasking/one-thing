@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,9 @@ const real = process.argv.includes('--real')
 const store = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-store-'))
 const workdir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-workdir-'))
 const discoveryFile = path.join(store, 'run', 'http.json')
-const env = real ? { ...process.env } : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1' }
+const env = real
+  ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
+  : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
 if (real && !process.env.ONETHING_NEXT_DEEPSEEK_KEY) {
   console.error('[chat-smoke] --real 要设 ONETHING_NEXT_DEEPSEEK_KEY')
   process.exit(2)
@@ -26,9 +28,12 @@ function check(name, ok, detail = '') {
 function parseLines(text) {
   return text.split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return line } })
 }
-function cli(...args) {
-  const result = spawnSync('bun', [bin, ...args, '--store', store], { encoding: 'utf8', env, timeout: 120_000 })
+function cliAt(storeRoot, ...args) {
+  const result = spawnSync('bun', [bin, ...args, '--store', storeRoot], { encoding: 'utf8', env, timeout: 120_000 })
   return { code: result.status ?? -1, lines: parseLines(result.stdout), raw: `${result.stdout}\n${result.stderr}` }
+}
+function cli(...args) {
+  return cliAt(store, ...args)
 }
 function cliStreaming(args, onLine) {
   const proc = spawn('bun', [bin, ...args, '--store', store], { env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -363,6 +368,40 @@ try {
     check('⑨ session get 的 branches 多两条(父分支 main、标题 fake/fake-1 与 fake/fake-counted、落点是根分支最后一条),根分支仍是先前那两条消息',
       forks.length === 2 && JSON.stringify(forks.map((branch) => [branch.parentBranchId, branch.title, branch.fromMessageId])) === JSON.stringify([['main', 'fake/fake-1', rootMessages.at(-1)?.id], ['main', 'fake/fake-counted', rootMessages.at(-1)?.id]]) && rootMessages.length === 2,
       JSON.stringify(comparedSession?.branches))
+
+    const credentialsBefore = cli('credentials', 'status')
+    check('⑩ credentials status(file 档、还没有池子文件):{ keyring: file, state: absent }', credentialsBefore.code === 0 && JSON.stringify(credentialsBefore.lines[0]) === JSON.stringify({ keyring: 'file', state: 'absent' }), credentialsBefore.raw)
+    const addedCredential = cli('credentials', 'add', 'providerId=fake', 'secret=sk-test')
+    const credentialList = cli('credentials', 'list')
+    const credentialCards = credentialList.lines[0]
+    check('⑩ credentials add 后 list 一张卡、last4 是 test、add 与 list 的输出里都没有完整密文',
+      addedCredential.code === 0 && credentialList.code === 0 && Array.isArray(credentialCards) && credentialCards.length === 1 && credentialCards[0].last4 === 'test' && credentialCards[0].providerId === 'fake' && !addedCredential.raw.includes('sk-test') && !credentialList.raw.includes('sk-test'),
+      `${addedCredential.raw}\n${credentialList.raw}`)
+    const poolText = existsSync(path.join(store, 'credentials.json')) ? readFileSync(path.join(store, 'credentials.json'), 'utf8') : ''
+    const keyFile = path.join(store, 'credentials-master.key')
+    check('⑩ credentials.json 是 aes-256-gcm、文件里搜不到 sk-test;主密钥文件 credentials-master.key 是 0600',
+      poolText.length > 0 && JSON.parse(poolText).encryption === 'aes-256-gcm' && !poolText.includes('sk-test') && existsSync(keyFile) && (statSync(keyFile).mode & 0o777) === 0o600,
+      poolText.slice(0, 200))
+    const exported = cli('credentials', 'export', 'passphrase=smoke-pass')
+    const bundle = exported.lines[0]?.bundle
+    check('⑩ credentials export 答一段 bundle(version 1、kdf scrypt)、里面没有 sk-test', exported.code === 0 && typeof bundle === 'string' && JSON.parse(bundle).kdf === 'scrypt' && JSON.parse(bundle).version === 1 && !exported.raw.includes('sk-test'), exported.raw)
+    const otherStore = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-store-b-'))
+    try {
+      const otherStarted = cliAt(otherStore, 'backend', 'start')
+      const wrongPassphrase = cliAt(otherStore, 'credentials', 'import', '--input', JSON.stringify({ bundle, passphrase: 'not-it' }))
+      const imported = cliAt(otherStore, 'credentials', 'import', '--input', JSON.stringify({ bundle, passphrase: 'smoke-pass' }))
+      const otherList = cliAt(otherStore, 'credentials', 'list')
+      check('⑩ 换一个临时 store 的后端 import:口令错退出码 1、CREDENTIALS_BAD_PASSPHRASE;口令对 imported 1、list 与原 store 逐条相等',
+        otherStarted.code === 0 && wrongPassphrase.code === 1 && wrongPassphrase.lines[0]?.error?.code === 'CREDENTIALS_BAD_PASSPHRASE' && imported.code === 0 && imported.lines[0]?.imported === 1 && JSON.stringify(otherList.lines[0]) === JSON.stringify(credentialCards),
+        `${otherStarted.raw}\n${wrongPassphrase.raw}\n${imported.raw}\n${otherList.raw}`)
+      const otherStatus = cliAt(otherStore, 'credentials', 'status')
+      check('⑩ 导入后那台的 status 是 { keyring: file, state: ready }', JSON.stringify(otherStatus.lines[0]) === JSON.stringify({ keyring: 'file', state: 'ready' }), otherStatus.raw)
+    } finally {
+      cliAt(otherStore, 'backend', 'stop')
+      rmSync(otherStore, { recursive: true, force: true })
+    }
+    const credentialsAfter = cli('credentials', 'status')
+    check('⑩ 原 store 的 status 是 { keyring: file, state: ready }', JSON.stringify(credentialsAfter.lines[0]) === JSON.stringify({ keyring: 'file', state: 'ready' }), credentialsAfter.raw)
   }
 
   const status = cli('backend', 'status')
@@ -382,4 +421,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`)
   process.exit(1)
 }
-console.log(`[chat-smoke] ok —— ${real ? 'S0 完成标志(真 DeepSeek)' : 'S0 与 S2 完成标志(假服务商)'}全部命中`)
+console.log(`[chat-smoke] ok —— ${real ? 'S0 完成标志(真 DeepSeek)' : 'S0、S2 与凭证池完成标志(假服务商)'}全部命中`)
