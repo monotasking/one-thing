@@ -8,22 +8,28 @@ import { fakeProviderExtension } from './fake-provider/fake-provider-extension.j
 import { geminiExtension } from './gemini/gemini-extension.js'
 import { grokExtension } from './grok/grok-extension.js'
 import { historyCompactExtension } from './history-compact/history-compact-extension.js'
+import { kimiExtension } from './kimi/kimi-extension.js'
 import { mcpExtension } from './mcp/mcp-extension.js'
 import { openaiCompatibleExtension } from './openai-compatible/openai-compatible-extension.js'
 import { modelCompareExtension } from './model-compare/model-compare-extension.js'
 import { openaiExtension } from './openai/openai-extension.js'
 import { openrouterExtension } from './openrouter/openrouter-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
+import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
 import { timerExtension } from './timer/timer-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
 import { translateExtension } from './translate/translate-extension.js'
 import { translateReviewExtension } from './translate-review/translate-review-extension.js'
 import { workspaceExtension } from './workspace/workspace-extension.js'
+import { zhipuExtension } from './zhipu/zhipu-extension.js'
 
 export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   fakeProviderExtension,
   deepseekExtension,
+  kimiExtension,
+  qwenExtension,
+  zhipuExtension,
   claudeExtension,
   geminiExtension,
   openaiExtension,

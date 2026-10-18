@@ -1,0 +1,79 @@
+import type { Usage } from '@onething/contract/session-records'
+import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
+import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay } from '@onething/backend-next/extension'
+
+export type QwenEndpoint = 'cn' | 'intl' | 'coding'
+
+export const QWEN_BASE_URLS: Readonly<Record<QwenEndpoint, string>> = {
+  cn: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  intl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+  coding: 'https://coding.dashscope.aliyuncs.com/v1',
+}
+
+const QWEN_MAX_THINKING: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'high' }
+const ON_BY_DEFAULT_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'high' }
+const OFF_BY_DEFAULT_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'off' }
+const IMAGE_INPUT = { image: true, document: false } as const
+const TEXT_INPUT = { image: false, document: false } as const
+
+const QWEN_MAX_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'medium', high: 'xhigh' }
+
+const QWEN_CN_MODELS: readonly ModelInfo[] = [
+  { id: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.77744, output: 5.33231 }, thinking: QWEN_MAX_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.11875, output: 0.40073 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.7-max', contextWindow: 1_000_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 2.5, output: 7.5 }, thinking: ON_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
+  { id: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 3 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.7-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.02962, output: 0.1185 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3-max', contextWindow: 262_144, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.359, output: 1.434 }, thinking: OFF_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
+  { id: 'qwen3-coder-plus', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.574, output: 2.296 }, thinking: NO_THINKING, inputs: TEXT_INPUT },
+]
+
+const QWEN_INTL_MODELS: readonly ModelInfo[] = [
+  { id: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 2, output: 6 }, thinking: QWEN_MAX_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.15, output: 0.47 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.7-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 2.5, output: 7.5 }, thinking: ON_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
+  { id: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.4, output: 1.6 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.7-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.03, output: 0.13 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3-max', contextWindow: 262_144, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 1.2, output: 6 }, thinking: OFF_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
+  { id: 'qwen3-coder-plus', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 1, output: 5 }, thinking: NO_THINKING, inputs: TEXT_INPUT },
+]
+
+const QWEN_CODING_MODELS: readonly ModelInfo[] = [
+  { id: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0, output: 0 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.6-plus', contextWindow: 1_000_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0, output: 0 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.5-plus', contextWindow: 1_000_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0, output: 0 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3-max-2026-01-23', contextWindow: 262_144, maxOutputTokens: 32_768, pricePerMillionTokens: { input: 0, output: 0 }, thinking: OFF_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
+  { id: 'qwen3-coder-plus', contextWindow: 1_000_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING, inputs: TEXT_INPUT },
+  { id: 'qwen3-coder-next', contextWindow: 262_144, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING, inputs: TEXT_INPUT },
+]
+
+const QWEN_MODELS: Readonly<Record<QwenEndpoint, readonly ModelInfo[]>> = { cn: QWEN_CN_MODELS, intl: QWEN_INTL_MODELS, coding: QWEN_CODING_MODELS }
+
+export class QwenProvider extends OpenAIChatProvider {
+  readonly id = 'qwen'
+  readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+
+  constructor(apiKey: string, readonly endpoint: QwenEndpoint, fetchImpl?: typeof fetch) {
+    super({ baseUrl: QWEN_BASE_URLS[endpoint], apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  }
+
+  models(): readonly ModelInfo[] {
+    return QWEN_MODELS[this.endpoint]
+  }
+
+  protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
+    if (level === 'off') return { enable_thinking: false }
+    if (modelId === 'qwen3.8-max') return { enable_thinking: true, reasoning_effort: QWEN_MAX_EFFORT[level] }
+    return { enable_thinking: true }
+  }
+
+  protected override reasoningReplay(modelId: string): ReasoningReplay {
+    return modelId === 'qwen3.8-max' || modelId === 'qwen3.8-flash' ? 'all' : 'none'
+  }
+
+  protected override parseUsage(raw: Record<string, unknown> | null | undefined): Usage {
+    const base = super.parseUsage(raw)
+    const topLevelCached = raw?.cached_tokens
+    return base.cachedInputTokens === undefined && typeof topLevelCached === 'number' ? { ...base, cachedInputTokens: topLevelCached } : base
+  }
+}

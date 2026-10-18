@@ -1,0 +1,53 @@
+import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
+import { OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay } from '@onething/backend-next/extension'
+
+export type ZhipuEndpoint = 'general' | 'coding'
+
+export const ZHIPU_BASE_URLS: Readonly<Record<ZhipuEndpoint, string>> = {
+  general: 'https://open.bigmodel.cn/api/paas/v4',
+  coding: 'https://open.bigmodel.cn/api/coding/paas/v4',
+}
+
+const SWITCHABLE_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'high' }
+const ALWAYS_THINKING: ModelThinking = { levels: ['high'], default: 'high' }
+const TEXT_INPUT = { image: false, document: false } as const
+
+const ZHIPU_GENERAL_MODELS: readonly ModelInfo[] = [
+  { id: 'glm-5.3', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4 }, thinking: ALWAYS_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.3-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.15, output: 0.5 }, thinking: ALWAYS_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.2', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.1', contextWindow: 200_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.4, output: 4.4 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1, output: 3.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-4.7', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.6, output: 2.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-4.7-flash', contextWindow: 200_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0, output: 0 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-4.6', contextWindow: 204_800, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.6, output: 2.2 }, thinking: SWITCHABLE_THINKING, inputs: TEXT_INPUT },
+]
+
+const ZHIPU_CODING_MODELS: readonly ModelInfo[] = [
+  { id: 'glm-5.3', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0, output: 0 }, thinking: ALWAYS_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.3-highspeed', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0, output: 0 }, thinking: ALWAYS_THINKING, inputs: TEXT_INPUT },
+  { id: 'glm-5.3-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0, output: 0 }, thinking: ALWAYS_THINKING, inputs: TEXT_INPUT },
+]
+
+const ZHIPU_MODELS: Readonly<Record<ZhipuEndpoint, readonly ModelInfo[]>> = { general: ZHIPU_GENERAL_MODELS, coding: ZHIPU_CODING_MODELS }
+
+export class ZhipuProvider extends OpenAIChatProvider {
+  readonly id = 'zhipu'
+  readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+
+  constructor(apiKey: string, readonly endpoint: ZhipuEndpoint, fetchImpl?: typeof fetch) {
+    super({ baseUrl: ZHIPU_BASE_URLS[endpoint], apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  }
+
+  models(): readonly ModelInfo[] {
+    return ZHIPU_MODELS[this.endpoint]
+  }
+
+  protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
+    return { thinking: { type: level === 'off' ? 'disabled' : 'enabled' } }
+  }
+
+  protected override reasoningReplay(): ReasoningReplay {
+    return this.endpoint === 'coding' ? 'all' : 'turn'
+  }
+}
