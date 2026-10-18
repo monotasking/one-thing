@@ -13,6 +13,14 @@ S3-1 做到一半新进的(下一批修):
 | B2 | 凭证池锁定成 `key-missing`(store 拷到别的机器、钥匙串条目被删)后没有换钥匙的路,只能手删 `credentials.json` | 导入口令包时允许 `rekey: true`:用新主密钥重封,老后端叫 `allowRekey` | `credentials/` |
 | B3 | 凭证池不监听 `credentials.json` 被外面改(settings 是监听的) | 照 settings-file 的做法监听并重读 | `credentials/` |
 | B5 | 用量重建(`usage.json` 删了经 `api.sessions.list()` 重折)不列删了的会话,而边走边记时删了的会话的花费留在汇总里:一删一建数字会变 | 删除命令落地时定:`list()` 加一格含删了的让重建一致,或汇总按会话删除事件减掉 | `extensions/cost/`、`session/` |
+| B6 | `ModelInfo.pricePerMillionTokens` 必填:openai-compatible 没写单价只能记 0,花费记成 0 而不是 unpriced | 改可选,cost 扩展没单价记 unpriced,models 卡片跟着改 | `provider/`、`extensions/cost/`、`contract/models.ts`、`extensions/openai-compatible/` |
+| B7 | `registerWithApiKey` 只认钥匙变;设置变了要重建得扩展自己注销再登(kimi / qwen / zhipu 各 11 行一样),且每次登记往停用清单压一条注销函数、手动注销后不移除 | 加「这些设置键变了也重建」的选项,或登记表原子替换;注销时从停用清单摘掉 | `extension/extension-api.ts` |
+| B8 | `Tool.run` 表达不了「结果不 ok 但不是异常」,MCP 的 isError 只能靠抛,结果文本带「工具执行失败:」前缀 | `ToolResultData` 加 `ok?: false` 或 run 答 `{ text, ok }` | `toolkit/` |
+| B9 | `ExtensionProcessApi` 没有「登记外来子进程」的口,MCP SDK 起的 stdio 子进程不在 `process list`、不在残留进程组表里 | 加 `api.process.adopt(pid)` | `process/`、`extension/` |
+| B10 | `backend-next/package.json` 没声明 `/client`(从根解析到的) | 加一行并更新两份锁文件 | `packages/backend-next/package.json` |
+| B11 | OpenRouter 多轮工具调用时有的上游要 `reasoning_details[]` 原样回传,`reasoningReplay` 发的是 `reasoning_content`,不是它要的 | Chat 协议类加一个读 / 回传结构化推理的钩子 | `provider/provider-openai-chat.ts`、`extensions/openrouter/` |
+| B12 | 扩展登记的服务商 id 靠装载顺序防撞:openai-compatible 排最后才抓得到与内置重名 | 清单自述占用的服务商 id、装载前保留;或 api 开 `providers.originOf` | `extension/` |
+| B13 | `session.create` 不校验服务商在不在(没有 PROVIDER_NOT_FOUND),聊一句才 UnknownProviderError | 建会话时查登记表,答 PROVIDER_NOT_FOUND | `session/` |
 
 
 ## 二、等对应批次
