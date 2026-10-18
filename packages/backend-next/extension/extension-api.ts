@@ -138,7 +138,7 @@ export interface ExtensionSettingsApi {
 
 export interface InboxCollection {
   receive(source: string, kind: string, payload: unknown, options?: { readonly dedupeKey?: string }): Promise<Sealed<InboxEventReceived>>
-  missed(source: string, kind: string, dueAt: number): Promise<Sealed<InboxEventMissed>>
+  missed(source: string, kind: string, dueAt: number, payload?: unknown): Promise<Sealed<InboxEventMissed>>
   read(options?: { readonly after?: number }): Promise<readonly SealedInboxRecord[]>
   onAppended(listener: (record: SealedInboxRecord) => void): () => void
 }
@@ -146,7 +146,7 @@ export interface InboxCollection {
 export interface InboxSource {
   readonly source: string
   receive(kind: string, payload: unknown, options?: { readonly dedupeKey?: string }): Promise<Sealed<InboxEventReceived>>
-  missed(kind: string, dueAt: number): Promise<Sealed<InboxEventMissed>>
+  missed(kind: string, dueAt: number, payload?: unknown): Promise<Sealed<InboxEventMissed>>
 }
 
 export interface ExtensionInboxApi {
@@ -332,7 +332,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return {
           source,
           receive: async (kind, payload, options) => inbox().receive(source, kind, payload, options),
-          missed: async (kind, dueAt) => inbox().missed(source, kind, dueAt),
+          missed: async (kind, dueAt, payload) => inbox().missed(source, kind, dueAt, payload),
         }
       },
       observe: (listener) => {

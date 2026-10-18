@@ -3,11 +3,9 @@ import type { SealedInboxRecord } from '@onething/contract/inbox-records'
 export type SealedInboxEvent = Extract<SealedInboxRecord, { readonly type: 'event/received' | 'event/missed' }>
 
 export interface InboxFold {
-  readonly archivedThrough: number
-  readonly dedupe: ReadonlyMap<string, number>
+  archivedThrough: number
+  readonly dedupe: Map<string, number>
 }
-
-export const EMPTY_INBOX_FOLD: InboxFold = { archivedThrough: 0, dedupe: new Map() }
 
 export function dedupeSlot(source: string, dedupeKey: string): string {
   return JSON.stringify([source, dedupeKey])
@@ -21,22 +19,24 @@ export function eventTimeOf(record: SealedInboxEvent): number {
   return record.type === 'event/received' ? record.data.receivedAt : record.data.noticedAt
 }
 
-export function foldInbox(records: readonly SealedInboxRecord[], from: InboxFold = EMPTY_INBOX_FOLD): InboxFold {
-  let archivedThrough = from.archivedThrough
-  const dedupe = new Map(from.dedupe)
-  for (const record of records) {
-    if (record.type === 'event/archived' && record.data.throughSeq > archivedThrough) {
-      archivedThrough = record.data.throughSeq
-      for (const [slot, seq] of dedupe) {
-        if (seq <= archivedThrough) dedupe.delete(slot)
-      }
-    }
-    if (record.type === 'event/received' && record.data.dedupeKey !== undefined && record.seq > archivedThrough) {
-      const slot = dedupeSlot(record.data.source, record.data.dedupeKey)
-      if (!dedupe.has(slot)) dedupe.set(slot, record.seq)
+export function foldInbox(records: readonly SealedInboxRecord[]): InboxFold {
+  const fold: InboxFold = { archivedThrough: 0, dedupe: new Map() }
+  for (const record of records) foldInboxRecord(fold, record)
+  return fold
+}
+
+export function foldInboxRecord(fold: InboxFold, record: SealedInboxRecord): void {
+  if (record.type === 'event/archived' && record.data.throughSeq > fold.archivedThrough) {
+    fold.archivedThrough = record.data.throughSeq
+    for (const [slot, seq] of fold.dedupe) {
+      if (seq > fold.archivedThrough) break
+      fold.dedupe.delete(slot)
     }
   }
-  return { archivedThrough, dedupe }
+  if (record.type === 'event/received' && record.data.dedupeKey !== undefined && record.seq > fold.archivedThrough) {
+    const slot = dedupeSlot(record.data.source, record.data.dedupeKey)
+    if (!fold.dedupe.has(slot)) fold.dedupe.set(slot, record.seq)
+  }
 }
 
 export function archivableThrough(records: readonly SealedInboxRecord[], limits: { readonly seq: number; readonly before: number }): number | null {

@@ -38,7 +38,7 @@ export class Settings {
   private readonly sections = new Map<string, RegisteredSection>()
   private stored: Record<string, StoredSection> = {}
   private lastWrittenText: string | null = null
-  private writing: Promise<void> = Promise.resolve()
+  private queue: Promise<unknown> = Promise.resolve()
   private watcher: FSWatcher | null = null
   private cancelReload: () => void = () => {}
   private readonly file: string
@@ -76,19 +76,21 @@ export class Settings {
     return { ...this.row(id, section), schema: z.toJSONSchema(section.spec.schema) as Record<string, unknown> }
   }
 
-  async patch(id: string, patch: Record<string, unknown>): Promise<SettingsSection> {
-    const section = this.require(id)
-    const parsed = section.spec.schema.safeParse({ ...section.value, ...patch })
-    if (!parsed.success || !isRecord(parsed.data)) throw new ContractError('SETTINGS_INVALID', `设置 ${id} 改完不合 schema:${parsed.success ? '不是对象' : issueText(parsed.error)}`)
-    const bytes = Buffer.byteLength(JSON.stringify(parsed.data))
-    if (bytes > SETTINGS_SECTION_LIMIT_BYTES) throw new ContractError('SETTINGS_TOO_LARGE', `设置 ${id} 有 ${bytes} 字节,超过 ${SETTINGS_SECTION_LIMIT_BYTES}:设置只放偏好,目录类数据走扩展存储`)
-    const keys = changedKeys(section.value, parsed.data)
-    section.value = parsed.data
-    section.error = null
-    this.stored = { ...this.stored, [id]: { version: section.spec.version, value: parsed.data } }
-    await this.write()
-    if (keys.length > 0) this.notify(id, section, keys)
-    return this.row(id, section)
+  patch(id: string, patch: Record<string, unknown>): Promise<SettingsSection> {
+    return this.serial(async () => {
+      const section = this.require(id)
+      const parsed = section.spec.schema.safeParse({ ...section.value, ...patch })
+      if (!parsed.success || !isRecord(parsed.data)) throw new ContractError('SETTINGS_INVALID', `设置 ${id} 改完不合 schema:${parsed.success ? '不是对象' : issueText(parsed.error)}`)
+      const bytes = Buffer.byteLength(JSON.stringify(parsed.data))
+      if (bytes > SETTINGS_SECTION_LIMIT_BYTES) throw new ContractError('SETTINGS_TOO_LARGE', `设置 ${id} 有 ${bytes} 字节,超过 ${SETTINGS_SECTION_LIMIT_BYTES}:设置只放偏好,目录类数据走扩展存储`)
+      const keys = changedKeys(section.value, parsed.data)
+      section.value = parsed.data
+      section.error = null
+      this.stored = { ...this.stored, [id]: { version: section.spec.version, value: parsed.data } }
+      await this.writeFile()
+      if (keys.length > 0) this.notify(id, section, keys)
+      return this.row(id, section)
+    })
   }
 
   onChange(id: string, listener: SettingsListener): () => void {
@@ -101,7 +103,7 @@ export class Settings {
     this.cancelReload()
     this.watcher?.close()
     this.watcher = null
-    await this.writing
+    await this.queue
   }
 
   private adopt(id: string, section: RegisteredSection): void {
@@ -120,7 +122,7 @@ export class Settings {
       }
       value = section.spec.migrate(value, stored.version)
       this.stored = { ...this.stored, [id]: { version: section.spec.version, value } }
-      void this.write()
+      void this.serial(() => this.writeFile())
     }
     const parsed = section.spec.schema.safeParse(value)
     if (!parsed.success || !isRecord(parsed.data)) {
@@ -153,13 +155,16 @@ export class Settings {
     this.options.signals.emit(SETTINGS_CHANGED_SIGNAL, { id, keys })
   }
 
-  private write(): Promise<void> {
+  private async writeFile(): Promise<void> {
     const text = `${JSON.stringify(this.stored, null, 2)}\n`
-    this.writing = this.writing.then(async () => {
-      this.lastWrittenText = text
-      await this.storage.writeAtomic(this.file, text)
-    })
-    return this.writing
+    this.lastWrittenText = text
+    await this.storage.writeAtomic(this.file, text)
+  }
+
+  private serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(task)
+    this.queue = run.catch(() => undefined)
+    return run
   }
 
   private async readFile(): Promise<Record<string, StoredSection> | null> {
@@ -195,7 +200,7 @@ export class Settings {
       this.watcher = watch(path.dirname(this.file), { persistent: false }, (_event, name) => {
         if (name !== null && name !== path.basename(this.file)) return
         this.cancelReload()
-        this.cancelReload = this.options.clock.setTimeout(() => { void this.reload() }, SETTINGS_RELOAD_DEBOUNCE_MS)
+        this.cancelReload = this.options.clock.setTimeout(() => { void this.serial(() => this.reload()) }, SETTINGS_RELOAD_DEBOUNCE_MS)
       })
       this.watcher.on('error', () => {})
     } catch {
@@ -204,7 +209,6 @@ export class Settings {
   }
 
   private async reload(): Promise<void> {
-    await this.writing
     const fresh = await this.readFile()
     if (fresh === null) return
     this.stored = fresh

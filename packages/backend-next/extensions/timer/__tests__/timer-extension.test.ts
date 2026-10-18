@@ -30,7 +30,7 @@ async function setTimers(w: World, timers: ReadonlyArray<{ id: string; cron: str
   await w.settings.patch('timer', { timers })
 }
 
-type Seen = ['fired', string, number] | ['missed', number]
+type Seen = ['fired' | 'missed', string, number]
 
 async function events(w: World): Promise<Seen[]> {
   return (await w.inbox.read()).flatMap((record: SealedInboxRecord): Seen[] => {
@@ -38,7 +38,7 @@ async function events(w: World): Promise<Seen[]> {
       const payload = record.data.payload as { timerId: string; scheduledAt: number }
       return [['fired', payload.timerId, payload.scheduledAt]]
     }
-    if (record.type === 'event/missed' && record.data.source === 'ext:timer') return [['missed', record.data.dueAt]]
+    if (record.type === 'event/missed' && record.data.source === 'ext:timer') return [['missed', (record.data.payload as { timerId: string }).timerId, record.data.dueAt]]
     return []
   })
 }
@@ -116,12 +116,22 @@ describe('定时器扩展', () => {
     expect(await events(w)).toEqual(fired)
     w = world = await w.reopen({ offlineMs: 11 * MINUTE })
     expect(w.clock.now()).toBe(at('2026-10-18T03:23:30Z'))
-    expect(await events(w)).toEqual([...fired, ['missed', at('2026-10-18T03:20:00Z')]])
+    expect(await events(w)).toEqual([...fired, ['missed', 'tick', at('2026-10-18T03:20:00Z')]])
     w = world = await w.reopen()
-    expect(await events(w)).toEqual([...fired, ['missed', at('2026-10-18T03:20:00Z')]])
+    expect(await events(w)).toEqual([...fired, ['missed', 'tick', at('2026-10-18T03:20:00Z')]])
     expect((await timerClient(w).queries.list({})).timers[0].nextAt).toBe(at('2026-10-18T03:25:00Z'))
     w.clock.advance(2 * MINUTE)
-    expect(await events(w)).toEqual([...fired, ['missed', at('2026-10-18T03:20:00Z')], ['fired', 'tick', at('2026-10-18T03:25:00Z')]])
+    expect(await events(w)).toEqual([...fired, ['missed', 'tick', at('2026-10-18T03:20:00Z')], ['fired', 'tick', at('2026-10-18T03:25:00Z')]])
+  })
+
+  it('两条定时器同一个错过的到点:各记一条 missed,载荷带各自的 timerId;再重开不重复', async () => {
+    let w = await open()
+    await setTimers(w, [{ id: 'a', cron: '*/5 * * * *', timezone: 'UTC' }, { id: 'b', cron: '*/5 * * * *', timezone: 'UTC' }])
+    w.clock.advance(5 * MINUTE)
+    w = world = await w.reopen({ offlineMs: 6 * MINUTE })
+    w = world = await w.reopen()
+    const missed = (await w.inbox.read()).filter((record) => record.type === 'event/missed')
+    expect(missed.map((record) => [record.data.payload, record.data.dueAt])).toEqual([[{ timerId: 'a' }, at('2026-10-18T03:10:00Z')], [{ timerId: 'b' }, at('2026-10-18T03:10:00Z')]])
   })
 
   it('有问题的条目:cron 解析不了、时区不认识、id 重复、一年内不会到点 —— 卡片 problems 写明、nextAt 为 null、不排;别的定时器照跑', async () => {
@@ -151,11 +161,11 @@ describe('定时器扩展', () => {
     const w = await open({ clock: late })
     await setTimers(w, [{ id: 'tick', cron: '*/5 * * * *', timezone: 'UTC' }])
     w.clock.advance(20 * MINUTE)
-    expect(await events(w)).toEqual([['fired', 'tick', at('2026-10-18T03:05:00Z')], ['missed', at('2026-10-18T03:15:00Z')]])
+    expect(await events(w)).toEqual([['fired', 'tick', at('2026-10-18T03:05:00Z')], ['missed', 'tick', at('2026-10-18T03:15:00Z')]])
     w.clock.advance(10 * MINUTE)
     expect(await events(w)).toEqual([
-      ['fired', 'tick', at('2026-10-18T03:05:00Z')], ['missed', at('2026-10-18T03:15:00Z')],
-      ['fired', 'tick', at('2026-10-18T03:20:00Z')], ['missed', at('2026-10-18T03:30:00Z')],
+      ['fired', 'tick', at('2026-10-18T03:05:00Z')], ['missed', 'tick', at('2026-10-18T03:15:00Z')],
+      ['fired', 'tick', at('2026-10-18T03:20:00Z')], ['missed', 'tick', at('2026-10-18T03:30:00Z')],
     ])
   })
 })

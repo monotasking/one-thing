@@ -19,6 +19,7 @@ export type InboxEventMissed = Rec<'event/missed', {
   readonly kind: string
   readonly dueAt: number
   readonly noticedAt: number
+  readonly payload?: unknown
 }>
 
 export type InboxEventArchived = Rec<'event/archived', {

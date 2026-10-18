@@ -7,7 +7,7 @@ import { createManualClock, systemClock, type Clock } from '@onething/backend-ne
 import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
-import { SETTINGS_CHANGED_SIGNAL, SETTINGS_SECTION_LIMIT_BYTES, Settings } from '../settings-file.js'
+import { SETTINGS_CHANGED_SIGNAL, SETTINGS_RELOAD_DEBOUNCE_MS, SETTINGS_SECTION_LIMIT_BYTES, Settings } from '../settings-file.js'
 
 let root: string
 let storage: Storage
@@ -110,5 +110,25 @@ describe('Settings', () => {
     for (let i = 0; i < 100 && seen.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 50))
     expect(seen).toEqual([['currency'], ['enabled']])
     expect(settings.get('cost')).toEqual({ enabled: false, currency: 'cny', budgetUsd: 10 })
+  })
+
+  it('重读与 patch 不交错:自己写的触发重读、重读读文件的同时又来一次 patch,最后内存与文件一致,不把读到的旧内容当人手改采纳、不多发通知', async () => {
+    const clock = createManualClock()
+    const settings = await open(clock)
+    settings.register('cost', costSpec)
+    const seen: Array<readonly string[]> = []
+    settings.onChange('cost', (_value, keys) => seen.push(keys))
+    await settings.patch('cost', { currency: 'cny' })
+    for (let i = 0; i < 100 && clock.pendingTimers() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(clock.pendingTimers()).toBe(1)
+    clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
+    const second = settings.patch('cost', { budgetUsd: 20 })
+    await second
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
+    await settings.close()
+    expect(seen).toEqual([['currency'], ['budgetUsd']])
+    expect(settings.get('cost')).toEqual({ enabled: true, currency: 'cny', budgetUsd: 20 })
+    expect(JSON.parse(await file()).cost.value).toEqual(settings.get('cost'))
   })
 })

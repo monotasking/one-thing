@@ -6,7 +6,7 @@ import {
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Ledger, Sealed, Storage } from '@onething/backend-next/storage'
-import { archivableThrough, dedupeSlot, foldInbox, isInboxEvent, type InboxFold } from './inbox-fold.js'
+import { archivableThrough, dedupeSlot, foldInbox, foldInboxRecord, isInboxEvent, type InboxFold } from './inbox-fold.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -18,13 +18,10 @@ export interface InboxOptions {
 }
 
 export class Inbox {
-  private fold: InboxFold
   private queue: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<InboxListener>()
 
-  private constructor(private readonly ledger: Ledger<InboxRecord>, fold: InboxFold, private readonly options: InboxOptions) {
-    this.fold = fold
-  }
+  private constructor(private readonly ledger: Ledger<InboxRecord>, private readonly fold: InboxFold, private readonly options: InboxOptions) {}
 
   static async open(storage: Storage, options: InboxOptions): Promise<Inbox> {
     const ledger = await storage.openLedger<InboxRecord>(storage.pathOf('inbox', 'ledger.jsonl'), { ledger: 'inbox', version: INBOX_LEDGER_VERSION })
@@ -43,9 +40,9 @@ export class Inbox {
     })
   }
 
-  missed(source: string, kind: string, dueAt: number): Promise<Sealed<InboxEventMissed>> {
+  missed(source: string, kind: string, dueAt: number, payload?: unknown): Promise<Sealed<InboxEventMissed>> {
     const noticedAt = this.options.clock.now()
-    return this.serial(() => this.append<InboxEventMissed>({ type: 'event/missed', data: { source, kind, dueAt, noticedAt } }))
+    return this.serial(() => this.append<InboxEventMissed>({ type: 'event/missed', data: { source, kind, dueAt, noticedAt, ...(payload === undefined ? {} : { payload }) } }))
   }
 
   read(options: { readonly after?: number } = {}): Promise<SealedInboxRecord[]> {
@@ -83,7 +80,7 @@ export class Inbox {
 
   private async append<R extends InboxRecord>(record: R): Promise<Sealed<R>> {
     const sealed = await this.ledger.appendSealed(record, { durable: true }) as Sealed<R>
-    this.fold = foldInbox([sealed], this.fold)
+    foldInboxRecord(this.fold, sealed)
     for (const listener of this.listeners) {
       try {
         listener(sealed)

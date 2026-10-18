@@ -6,6 +6,7 @@ import type { SealedInboxRecord } from '@onething/contract/inbox-records'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { createStderrLogger } from '@onething/backend-next/logging'
 import { Storage } from '@onething/backend-next/storage'
+import { dedupeSlot, foldInbox, foldInboxRecord } from '../inbox-fold.js'
 import { Inbox } from '../inbox-ledger.js'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -30,6 +31,10 @@ async function reopen(): Promise<void> {
 
 const ledgerLines = async (): Promise<Record<string, unknown>[]> =>
   (await fs.readFile(path.join(root, 'store', 'inbox', 'ledger.jsonl'), 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
+
+const keyedReceived = (seq: number, dedupeKey: string): SealedInboxRecord => ({
+  seq, time: seq, type: 'event/received', data: { id: `e-${seq}`, source: 'ext:mail', kind: 'message', payload: null, receivedAt: seq, dedupeKey },
+})
 
 const shape = (records: readonly SealedInboxRecord[]): Array<[number, string]> => records.map((record) => [record.seq, record.type])
 
@@ -72,11 +77,14 @@ describe('收件账本', () => {
     expect((await inbox.read()).filter((record) => record.type === 'event/received')).toHaveLength(4)
   })
 
-  it('missed 落一条 event/missed { source, kind, dueAt, noticedAt = 注入时钟的现在 }', async () => {
+  it('missed 落一条 event/missed { source, kind, dueAt, noticedAt = 注入时钟的现在 };给了载荷就带 payload,没给就没有这一格', async () => {
     clock.advance(1000)
     const missed = await inbox.missed('ext:cron', 'fired', clock.now() - 300)
     expect(missed).toMatchObject({ seq: 2, type: 'event/missed', data: { source: 'ext:cron', kind: 'fired', dueAt: clock.now() - 300, noticedAt: clock.now() } })
-    expect((await ledgerLines())[1]).toEqual(missed)
+    expect('payload' in missed.data).toBe(false)
+    const withPayload = await inbox.missed('ext:cron', 'fired', clock.now() - 60, { timerId: 'daily' })
+    expect(withPayload.data).toEqual({ source: 'ext:cron', kind: 'fired', dueAt: clock.now() - 60, noticedAt: clock.now(), payload: { timerId: 'daily' } })
+    expect((await ledgerLines()).slice(1)).toEqual([missed, withPayload])
   })
 
   it('read:after 从某个 seq 之后读;归档之后 throughSeq 及以前的 received / missed 不再读出,ledger/opened 与 event/archived 照列,文件不改写;重开后照样跳过', async () => {
@@ -130,5 +138,27 @@ describe('收件账本', () => {
     off()
     await inbox.receive('ext:mail', 'message', 'b')
     expect(seen).toHaveLength(3)
+  })
+
+  it('去重索引增量更新:追加 1000 条带键的 received 后还是同一只 Map、大小 = 未归档条数;归档到第 601 条后只剩 seq > 601 的 400 个键;与从头折一遍的结果相同', () => {
+    const records: SealedInboxRecord[] = [{ seq: 1, time: 0, type: 'ledger/opened', data: { ledger: 'inbox', version: 1 } }]
+    const fold = foldInbox(records)
+    const index = fold.dedupe
+    for (let seq = 2; seq <= 1001; seq++) {
+      const record = keyedReceived(seq, `k-${seq}`)
+      records.push(record)
+      foldInboxRecord(fold, record)
+    }
+    expect(fold.dedupe).toBe(index)
+    expect(fold.dedupe.size).toBe(1000)
+    expect(fold.dedupe.get(dedupeSlot('ext:mail', 'k-5'))).toBe(5)
+    const archived: SealedInboxRecord = { seq: 1002, time: 1002, type: 'event/archived', data: { throughSeq: 601, reason: 'all-waiters-passed' } }
+    records.push(archived)
+    foldInboxRecord(fold, archived)
+    expect(fold.dedupe).toBe(index)
+    expect(fold.archivedThrough).toBe(601)
+    expect(fold.dedupe.size).toBe(400)
+    expect(Math.min(...fold.dedupe.values())).toBe(602)
+    expect(foldInbox(records)).toEqual(fold)
   })
 })

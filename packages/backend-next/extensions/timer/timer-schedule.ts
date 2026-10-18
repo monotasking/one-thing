@@ -13,10 +13,17 @@ const MAX_WAIT_MS = 24 * 60 * 60 * 1000
 
 const firedPayloadSchema = z.object({ timerId: z.string(), scheduledAt: z.number() })
 
+const missedPayloadSchema = z.object({ timerId: z.string() })
+
 type FiredPayload = z.infer<typeof firedPayloadSchema>
 
-function firedDedupeKey(timerId: string, scheduledAt: number): string {
-  return `${timerId}@${scheduledAt}`
+export interface MissedTimer {
+  readonly timerId: string
+  readonly dueAt: number
+}
+
+function timerSlot(timerId: string, at: number): string {
+  return `${timerId}@${at}`
 }
 
 interface ScheduledTimer {
@@ -30,28 +37,32 @@ interface ArmedTimer {
   readonly cancel: () => void
 }
 
-export function missedOnStart(plans: readonly TimerPlan[], records: readonly SealedInboxRecord[], source: string, now: number): number[] {
+export function missedOnStart(plans: readonly TimerPlan[], records: readonly SealedInboxRecord[], source: string, now: number): MissedTimer[] {
   const lastFired = new Map<string, number>()
-  const noted = new Set<number>()
+  const noted = new Set<string>()
   for (const record of records) {
     if (record.type === 'event/received' && record.data.source === source && record.data.kind === TIMER_FIRED_KIND) {
       const payload = firedPayloadSchema.safeParse(record.data.payload)
       const previous = payload.success ? lastFired.get(payload.data.timerId) : undefined
       if (payload.success && (previous === undefined || payload.data.scheduledAt > previous)) lastFired.set(payload.data.timerId, payload.data.scheduledAt)
     }
-    if (record.type === 'event/missed' && record.data.source === source && record.data.kind === TIMER_FIRED_KIND) noted.add(record.data.dueAt)
+    if (record.type === 'event/missed' && record.data.source === source && record.data.kind === TIMER_FIRED_KIND) {
+      const payload = missedPayloadSchema.safeParse(record.data.payload)
+      if (payload.success) noted.add(timerSlot(payload.data.timerId, record.data.dueAt))
+    }
   }
-  const missed: number[] = []
+  const missed: MissedTimer[] = []
   for (const plan of plans) {
     const last = lastFired.get(plan.id)
     if (plan.schedule === null || last === undefined) continue
     const dueAt = latestCronAt(plan.schedule, { after: last, until: now }, plan.timezone)
-    if (dueAt === null || noted.has(dueAt)) continue
-    noted.add(dueAt)
-    missed.push(dueAt)
+    if (dueAt === null || noted.has(timerSlot(plan.id, dueAt))) continue
+    noted.add(timerSlot(plan.id, dueAt))
+    missed.push({ timerId: plan.id, dueAt })
   }
   return missed
 }
+
 
 export class TimerSchedule {
   private plans: readonly TimerPlan[] = []
@@ -109,9 +120,9 @@ export class TimerSchedule {
   private fire(timer: ScheduledTimer, at: number): void {
     const now = this.api.clock.now()
     const payload: FiredPayload = { timerId: timer.id, scheduledAt: at }
-    this.record(this.source.receive(TIMER_FIRED_KIND, payload, { dedupeKey: firedDedupeKey(timer.id, at) }), timer.id, at)
+    this.record(this.source.receive(TIMER_FIRED_KIND, payload, { dedupeKey: timerSlot(timer.id, at) }), timer.id, at)
     const skipped = latestCronAt(timer.schedule, { after: at, until: now }, timer.timezone)
-    if (skipped !== null) this.record(this.source.missed(TIMER_FIRED_KIND, skipped), timer.id, skipped)
+    if (skipped !== null) this.record(this.source.missed(TIMER_FIRED_KIND, skipped, { timerId: timer.id }), timer.id, skipped)
     this.arm(timer, Math.max(at, now))
   }
 

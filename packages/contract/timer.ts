@@ -11,7 +11,7 @@ export const timerCardSchema = z.object({
 
 export type TimerCard = z.infer<typeof timerCardSchema>
 
-export const timerContract = defineContract('timer', '定时器(扩展 timer 的):设置里每条五段 cron 到点就往收件账本记一条 fired(来源 ext:timer);停机期间错过的到点不补发,只记一条 missed。', {
+export const timerContract = defineContract('timer', '定时器(扩展 timer 的):设置里每条五段 cron 到点就往收件账本记一条 fired(来源 ext:timer);停机期间错过的到点不补发,只记一条 missed(载荷 { timerId })。', {
   commands: {},
   queries: {
     list: {
