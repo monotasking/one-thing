@@ -28,6 +28,7 @@ export interface ExtensionStagesApi {
 
 export interface ProviderRegistration {
   register(provider: Provider): () => void
+  registerWithApiKey(input: { readonly providerId: string; readonly envVar?: string; readonly create: (apiKey: string) => Provider }): Promise<() => void>
 }
 
 export interface ProviderCollection {
@@ -276,6 +277,28 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const unregister = wiring.collections().providers.register(provider, `ext:${wiring.id}`)
         wiring.onDispose(unregister)
         return unregister
+      },
+      registerWithApiKey: async (input) => {
+        const collections = wiring.collections()
+        const keyNow = async (): Promise<string> => (await collections.credentials.forProvider(input.providerId))[0]?.secret ?? (input.envVar === undefined ? '' : process.env[input.envVar] ?? '')
+        const current = { apiKey: '', unregister: () => {} }
+        const bind = (apiKey: string): void => {
+          const provider = input.create(apiKey)
+          if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithApiKey:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
+          current.apiKey = apiKey
+          current.unregister = collections.providers.register(provider, `ext:${wiring.id}`)
+        }
+        bind(await keyNow())
+        const offChange = collections.credentials.onChange(input.providerId, () => {
+          keyNow().then((apiKey) => {
+            if (apiKey === current.apiKey) return
+            current.unregister()
+            bind(apiKey)
+          }).catch((err: unknown) => { wiring.log.warn('provider api key refresh failed', { providerId: input.providerId, err }) })
+        })
+        const off = (): void => { offChange(); current.unregister() }
+        wiring.onDispose(off)
+        return off
       },
     },
     credentials: {
