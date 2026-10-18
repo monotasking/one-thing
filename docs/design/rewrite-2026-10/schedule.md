@@ -192,6 +192,8 @@
 > **状态:S2-b 已做(10-18,两笔,核心 0 行)**:T11 3f1f55b50(timer 设置每条可带 workflow,fired 落账后经派生游标起 Job,missed 不起,游标丢了从最新起并记 warn);T9 c4a27716a(扩展 translate-review:translate(call)→ confirm(wait)→ review(call),确认走核心 job.confirm)。成绩表 82c2d9fc4。留账:起 Job 与写游标之间断电会再起一次;Job 列表比单个状态慢一拍。
 
 - **S2-c**(2 天)`branch` 原语(`branch/created`、消息带 `branchId`、`ModelView` 只看当前分支)+ T10 用 `fanout` 节点跑两个模型。
+> **状态:S2-c 第一段已做(10-18,af1a0397c)**:`session.branch`、`send / inFlight / abort` 带 `branchId`、一槽按(会话, 分支)(`Session.places` 是 Map,`status.runningBranches`)、`SendInput.override` 只给 Job、强杀收尾按分支各补一条;Job 的 `fanout` 节点(并行多分支、输出按 runs 顺序、一条失败等全部收场再判、缺 run/end 判 interrupted、cancel 全停)。出入:解释器 509 行。T10(model-compare 扩展 + 冒烟 ⑨)与 S2-d 的 `core-size` 门在做。
+
 - **S2-d**(0.5 天)成绩表更新;核心封板:`scripts/next-gate/core-size.mjs` 数核心入口导出的 class 与核心行数记档,`core:gate` 零命中。★ 用户审第二次:只看核心目录与成绩表。此后 S3 每一笔都在 `extensions/<id>/`。
 - S2 完成标志加一条(CLI 可跑):`run` 节点中途 `kill -9`,重启后 `onething-next job get <id> --json` 的状态是 `interrupted`,会话账本里工具只跑了一次。
 
