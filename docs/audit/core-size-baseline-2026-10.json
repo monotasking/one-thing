@@ -1,0 +1,140 @@
+{
+  "features": {
+    "clock": {
+      "lines": 40,
+      "classes": []
+    },
+    "extension": {
+      "lines": 893,
+      "classes": [
+        "AnthropicMessagesProvider",
+        "BudgetExceededError",
+        "ExtensionApiError",
+        "ExtensionConflictError",
+        "ExtensionHost",
+        "ExtensionLoadError",
+        "ExtensionOrderError",
+        "ExtensionPatchError",
+        "ExtensionStorageError",
+        "ExtensionStorageSpace",
+        "FileTool",
+        "OpenAIChatProvider",
+        "ProcessTool",
+        "Provider",
+        "ProviderHttpError",
+        "StageTransformError",
+        "Tool",
+        "ToolArgsError"
+      ]
+    },
+    "http-server": {
+      "lines": 242,
+      "classes": [
+        "HttpServer"
+      ]
+    },
+    "inbox": {
+      "lines": 151,
+      "classes": [
+        "Inbox"
+      ]
+    },
+    "job": {
+      "lines": 938,
+      "classes": [
+        "JobRunner"
+      ]
+    },
+    "logging": {
+      "lines": 36,
+      "classes": []
+    },
+    "permission": {
+      "lines": 82,
+      "classes": [
+        "PermissionDesk"
+      ]
+    },
+    "process": {
+      "lines": 124,
+      "classes": [
+        "Processes"
+      ]
+    },
+    "provider": {
+      "lines": 458,
+      "classes": [
+        "AnthropicMessagesProvider",
+        "OpenAIChatProvider",
+        "Provider",
+        "ProviderHttpError",
+        "ToolCallAssembler"
+      ]
+    },
+    "provider-call": {
+      "lines": 265,
+      "classes": [
+        "ModelCalls",
+        "ProviderRegistry",
+        "UnknownProviderError"
+      ]
+    },
+    "session": {
+      "lines": 1535,
+      "classes": [
+        "ExecutorRegistry",
+        "ModelView",
+        "Run",
+        "RunRejectedError",
+        "Session",
+        "SessionBusyError",
+        "SessionEnvironmentState",
+        "SessionIndex",
+        "SessionLedger",
+        "SessionRecorder",
+        "Sessions",
+        "Steering"
+      ]
+    },
+    "settings": {
+      "lines": 225,
+      "classes": [
+        "Settings"
+      ]
+    },
+    "signal": {
+      "lines": 19,
+      "classes": [
+        "SignalBus"
+      ]
+    },
+    "storage": {
+      "lines": 341,
+      "classes": [
+        "BlobStore",
+        "ExtensionStorageError",
+        "ExtensionStorageSpace",
+        "Ledger",
+        "LedgerCorruptError",
+        "LedgerForeignWriteError",
+        "Storage"
+      ]
+    },
+    "toolkit": {
+      "lines": 552,
+      "classes": [
+        "BashTool",
+        "FileTool",
+        "ProcessTool",
+        "ReadTool",
+        "Tool",
+        "ToolArgsError",
+        "Toolkit",
+        "WriteTool"
+      ]
+    }
+  },
+  "rootLines": 182,
+  "contractLines": 1475,
+  "totalLines": 7558
+}

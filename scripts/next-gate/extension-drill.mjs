@@ -5,7 +5,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BASELINE as CORE_SIZE_BASELINE } from './core-size.mjs'
 import { BACKEND_NEXT, BUILTIN_ROSTER, EXTENSIONS_DIR, repoRoot as root } from './lib/next-structure.mjs'
+import { GATES } from './run-all.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const keep = process.argv.includes('--keep')
@@ -67,7 +69,7 @@ function addToRoster(source) {
   return `${out.slice(0, end + 1)}  drillNoopExtension,\n${out.slice(end + 1)}`
 }
 
-const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next', 'scripts/next-gate', 'skills/feature', 'tsconfig.next.json', 'package.json']
+const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next', 'scripts/next-gate', 'skills/feature', 'tsconfig.next.json', 'package.json', CORE_SIZE_BASELINE]
 function syncUncommitted(worktree) {
   const files = run('git', ['ls-files', '--others', '--modified', '--exclude-standard', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)
   const deleted = run('git', ['diff', '--name-only', '--diff-filter=D', 'HEAD', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)
@@ -111,7 +113,7 @@ try {
   else console.log('[extension-drill] typecheck(next)零错')
 
   const gates = run(process.execPath, ['scripts/next-gate/run-all.mjs'], worktree, { allowFail: true })
-  if (typeof gates === 'string') console.log('[extension-drill] 七道门全绿')
+  if (typeof gates === 'string') console.log(`[extension-drill] ${GATES.length} 道门全绿`)
   else failures.push(`结构门红:\n${gates.output.split('\n').filter(Boolean).slice(-15).join('\n')}`)
 } finally {
   if (keep) console.log(`[extension-drill] --keep:worktree 留在 ${worktree}(用完 git worktree remove --force ${worktree})`)

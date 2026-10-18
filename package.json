@@ -80,6 +80,7 @@
 		"name:gate": "node scripts/file-name-gate.mjs",
 		"next:gate": "node scripts/next-gate/run-all.mjs",
 		"next:check": "node scripts/next-gate/run-all.mjs --list",
+		"core:size": "node scripts/next-gate/core-size.mjs",
 		"next:drill": "node scripts/next-gate/extension-drill.mjs",
 		"next:ledger-smoke": "bun scripts/next-gate/ledger-smoke.ts",
 		"next:smoke": "node scripts/next-gate/chat-smoke.mjs",
