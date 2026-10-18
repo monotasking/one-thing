@@ -11,6 +11,7 @@
     "./extension": "./extension/extension.ts",
     "./http-server": "./http-server/http-server.ts",
     "./inbox": "./inbox/inbox.ts",
+    "./job": "./job/job.ts",
     "./logging": "./logging/logging.ts",
     "./permission": "./permission/permission.ts",
     "./process": "./process/process.ts",

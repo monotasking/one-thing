@@ -12,6 +12,48 @@ export type JobWaitCondition =
   | { readonly kind: 'ledger'; readonly sessionId: string; readonly recordType: string }
   | { readonly kind: 'confirm' }
 
+export type WorkflowEdge = string | null
+
+export interface WorkflowSessionCreate {
+  readonly kind: 'coding' | 'chat' | 'project'
+  readonly workdir?: string
+  readonly parentSessionId?: string
+  readonly title?: string
+}
+
+export type WorkflowRunSession = { readonly id: string } | { readonly create: WorkflowSessionCreate }
+
+export interface WorkflowRunNode {
+  readonly kind: 'run'
+  readonly session: WorkflowRunSession
+  readonly message: string
+  readonly next: WorkflowEdge
+}
+
+export interface WorkflowCallNode {
+  readonly kind: 'call'
+  readonly providerId?: string
+  readonly modelId?: string
+  readonly system?: string
+  readonly prompt: string
+  readonly next: WorkflowEdge
+}
+
+export interface WorkflowWaitNode {
+  readonly kind: 'wait'
+  readonly on: JobWaitCondition
+  readonly next: WorkflowEdge
+}
+
+export type WorkflowNode = WorkflowRunNode | WorkflowCallNode | WorkflowWaitNode
+
+export interface Workflow {
+  readonly id: string
+  readonly title?: string
+  readonly start: string
+  readonly nodes: Readonly<Record<string, WorkflowNode>>
+}
+
 export type JobLedgerOpened = Rec<'ledger/opened', { readonly ledger: 'job'; readonly version: number; readonly id: string }>
 
 export type JobCreated = Rec<'job/created', {
@@ -20,21 +62,24 @@ export type JobCreated = Rec<'job/created', {
   readonly sessionId: string | null
   readonly input?: unknown
   readonly by: JobActor
+  readonly workflow?: Workflow
 }>
 
 export type JobNodeStarted = Rec<'job/node-started', {
   readonly nodeId: string
   readonly kind: JobNodeKind
   readonly runId: string | null
+  readonly sessionId?: string
 }>
 
 export type JobNodeEnded = Rec<'job/node-ended', {
   readonly nodeId: string
   readonly outcome: 'completed' | 'failed' | 'interrupted'
   readonly output?: unknown
+  readonly reason?: string
 }>
 
-export type JobWaiting = Rec<'job/waiting', { readonly nodeId: string; readonly on: JobWaitCondition }>
+export type JobWaiting = Rec<'job/waiting', { readonly nodeId: string; readonly on: JobWaitCondition; readonly afterSeq?: number }>
 
 export type JobWoke = Rec<'job/woke', { readonly nodeId: string; readonly inboxSeq: number | null }>
 

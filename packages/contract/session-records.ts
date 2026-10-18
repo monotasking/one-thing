@@ -49,7 +49,7 @@ export type MessageUser = Rec<'message/user', {
   readonly branchId: string
   readonly content: Inline
   readonly attachments: readonly Attachment[]
-  readonly source: 'user' | `ext:${string}`
+  readonly source: 'user' | `ext:${string}` | `job:${string}`
 }>
 export type MessageDeleted = Rec<'message/deleted', { readonly messageId: string }>
 

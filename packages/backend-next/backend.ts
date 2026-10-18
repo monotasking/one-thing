@@ -3,6 +3,7 @@ import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
+import { JobRunner, jobRoutes } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import { Processes } from '@onething/backend-next/process'
@@ -12,6 +13,7 @@ import { sessionContract } from '@onething/contract/session'
 import { settingsContract } from '@onething/contract/settings'
 import { modelsContract } from '@onething/contract/models'
 import { inboxContract } from '@onething/contract/inbox'
+import { jobContract } from '@onething/contract/job'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -44,6 +46,7 @@ export class Backend {
     readonly executors: ExecutorRegistry,
     readonly sessions: Sessions,
     readonly inbox: Inbox,
+    readonly jobs: JobRunner,
     readonly settings: Settings,
     readonly processes: Processes,
     readonly http: HttpServer,
@@ -98,24 +101,33 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
   })
   const inbox = await Inbox.open(storage, { clock, log: log.child('inbox') })
+  const jobs = await JobRunner.open({ storage, sessions, inbox, models, defaults: options.defaults, clock, log: log.child('job') })
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
     providers, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
+    jobs: {
+      start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
+      get: async (jobId) => (await jobs.get(jobId)).job,
+      onAppended: (listener) => jobs.onAppended(listener),
+    },
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, settings, processes, http, clock, log, startedAt)
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, processes, http, clock, log, startedAt)
   backend.own(() => settings.close())
   backend.own(() => sessions.close())
   backend.own(() => inbox.close())
+  backend.own(() => jobs.dispose())
   backend.own(() => processes.dispose())
   backend.own(() => host.dispose())
   http.mount(sessionRoutes(sessions), [sessionContract])
   http.mount(settingsRoutes(settings), [settingsContract])
   http.mount(modelsRoutes(providers), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
+  http.mount(jobRoutes(jobs), [jobContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
+  await jobs.recoverAll()
   if (options.http !== false) {
     await http.listen()
     backend.own(() => http.close())

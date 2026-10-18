@@ -307,4 +307,26 @@ describe('扩展经 api 用到的通用件', () => {
     await expect(mail!.missed('digest', 1)).rejects.toThrow(/已停用/)
     expect((await b.inbox.read()).filter((record) => record.type === 'event/received')).toHaveLength(2)
   })
+
+  it('api.jobs.start 起的 Job 记 by ext:<id>、标题可给;api.jobs.get 答折出的状态;api.jobs.observe 收到每条 Job 账本追加(监听者抛错不挡),停用后自动退订', async () => {
+    let jobs: ExtensionApi['jobs'] | null = null
+    const seen: Array<[string, string]> = []
+    const b = await assemble([
+      ext('flows', (api) => { jobs = api.jobs }),
+      ext('watcher', (api) => {
+        api.jobs.observe((info) => { seen.push([info.jobId, info.record.type]) })
+        api.jobs.observe(() => { throw new Error('监听者抛了') })
+      }),
+    ])
+    const started = await jobs!.start({ id: 'ask', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, { n: 1 }, { title: '扩展起的' })
+    expect(started).toMatchObject({ by: 'ext:flows', title: '扩展起的', input: { n: 1 }, status: 'running' })
+    await waitFor(async () => seen.length === 4)
+    expect((await jobs!.get(started.id)).status).toBe('waiting')
+    expect(seen).toEqual([[started.id, 'ledger/opened'], [started.id, 'job/created'], [started.id, 'job/node-started'], [started.id, 'job/waiting']])
+    await b.host.deactivate('watcher')
+    await b.jobs.commands.confirm(started.id, undefined)
+    await waitFor(async () => (await jobs!.get(started.id)).status === 'completed')
+    expect(seen).toHaveLength(4)
+    await expect(jobs!.get('ghost')).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' })
+  })
 })

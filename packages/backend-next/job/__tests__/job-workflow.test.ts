@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import type { Workflow } from '@onething/contract/job-records'
+import { workflowSchema } from '@onething/contract/job'
+import { renderTemplate, validateWorkflow } from '../job-workflow.js'
+
+const valid: Workflow = {
+  id: 'translate-review',
+  title: '翻译后审校',
+  start: 'translate',
+  nodes: {
+    translate: { kind: 'call', prompt: '把这段译成英文:{{input.text}}', next: 'confirm' },
+    confirm: { kind: 'wait', on: { kind: 'confirm' }, next: 'review' },
+    review: { kind: 'run', session: { create: { kind: 'chat' } }, message: '审一下:{{nodes.translate.output}}', next: null },
+  },
+}
+
+describe('validateWorkflow', () => {
+  it('合法的图没有问题;契约的 zod schema 也收它', () => {
+    expect(validateWorkflow(valid)).toEqual([])
+    expect(workflowSchema.safeParse(valid).success).toBe(true)
+  })
+
+  it('start 不存在、next 指向不存在的节点、占位符指向不存在的节点各报一条;节点 id 叫 constructor 这类原型上的名字不算存在', () => {
+    expect(validateWorkflow({ ...valid, start: 'nope' })).toEqual(['start 指向的节点 nope 不存在'])
+    expect(validateWorkflow({ ...valid, start: 'constructor' })).toEqual(['start 指向的节点 constructor 不存在'])
+    expect(validateWorkflow({ ...valid, nodes: { ...valid.nodes, review: { ...valid.nodes.review, next: 'ghost' } } })).toEqual(['节点 review 的 next 指向不存在的节点 ghost'])
+    expect(validateWorkflow({ ...valid, nodes: { ...valid.nodes, review: { kind: 'run', session: { id: 's' }, message: '{{nodes.ghost.output}}', next: null } } }))
+      .toEqual(['节点 review 的占位符 {{nodes.ghost.output}} 指向不存在的节点'])
+  })
+
+  it('有环就拒:自环、两节点环、不从 start 走得到的环都报,同一个环只报一次', () => {
+    expect(validateWorkflow({ id: 'w', start: 'a', nodes: { a: { kind: 'wait', on: { kind: 'confirm' }, next: 'a' } } })).toEqual(['有环:a → a'])
+    expect(validateWorkflow({ id: 'w', start: 'a', nodes: {
+      a: { kind: 'wait', on: { kind: 'confirm' }, next: 'b' },
+      b: { kind: 'wait', on: { kind: 'confirm' }, next: 'a' },
+    } })).toEqual(['有环:a → b → a'])
+    expect(validateWorkflow({ id: 'w', start: 'a', nodes: {
+      a: { kind: 'wait', on: { kind: 'confirm' }, next: null },
+      x: { kind: 'wait', on: { kind: 'confirm' }, next: 'y' },
+      y: { kind: 'wait', on: { kind: 'confirm' }, next: 'x' },
+    } })).toEqual(['有环:x → y → x'])
+  })
+
+  it('契约 schema 拒形状不对的节点(未知种类、run 没有 message、多余字段)', () => {
+    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'fanout', next: null } } }).success).toBe(false)
+    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'run', session: { id: 's' }, next: null } } }).success).toBe(false)
+    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'call', prompt: 'p', next: null, extra: 1 } } }).success).toBe(false)
+  })
+})
+
+describe('renderTemplate', () => {
+  it('{{input.<字段>}} 与 {{nodes.<节点>.output}} 按字符串替换;非字符串值写成 JSON;缺的写成空串;替换进来的文字里的占位符不再展开', () => {
+    const values = { input: { text: '你好', n: 3, trap: '{{nodes.a.output}}' }, outputs: { a: 'A 的输出', b: { ok: true } } }
+    expect(renderTemplate('{{input.text}}/{{ input.n }}/{{nodes.a.output}}/{{nodes.b.output}}', values)).toBe('你好/3/A 的输出/{"ok":true}')
+    expect(renderTemplate('[{{input.missing}}][{{nodes.zzz.output}}]', values)).toBe('[][]')
+    expect(renderTemplate('{{input.trap}}', values)).toBe('{{nodes.a.output}}')
+    expect(renderTemplate('{{input.text}}', { input: 'not-an-object', outputs: {} })).toBe('')
+  })
+})

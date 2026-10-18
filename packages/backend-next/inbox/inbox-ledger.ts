@@ -53,6 +53,10 @@ export class Inbox {
     })
   }
 
+  get lastSeq(): number {
+    return this.ledger.seq
+  }
+
   onAppended(listener: InboxListener): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }

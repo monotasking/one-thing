@@ -3,6 +3,8 @@ import type { SessionCard, SessionContract, SessionStatus } from '@onething/cont
 import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
+import type { JobState } from '@onething/contract/job-fold'
+import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
 import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
@@ -155,6 +157,23 @@ export interface ExtensionInboxApi {
   read(options?: { readonly after?: number }): Promise<readonly SealedInboxRecord[]>
 }
 
+export interface JobRecordAppended {
+  readonly jobId: string
+  readonly record: SealedJobRecord
+}
+
+export interface JobCollection {
+  start(workflow: Workflow, input: unknown, options: { readonly by: `ext:${string}`; readonly title?: string }): Promise<JobState>
+  get(jobId: string): Promise<JobState>
+  onAppended(listener: (info: JobRecordAppended) => void): () => void
+}
+
+export interface ExtensionJobsApi {
+  start(workflow: Workflow, input?: unknown, options?: { readonly title?: string }): Promise<JobState>
+  get(jobId: string): Promise<JobState>
+  observe(listener: (info: JobRecordAppended) => void | Promise<void>): () => void
+}
+
 export interface StorageSpaces {
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace
 }
@@ -172,6 +191,7 @@ export interface ExtensionCollections {
   readonly signals: SignalEmitter
   readonly processes: ProcessSupervision
   readonly inbox: InboxCollection
+  readonly jobs: JobCollection
 }
 
 export interface ExtensionApi {
@@ -192,6 +212,7 @@ export interface ExtensionApi {
   readonly signals: SignalEmitter
   readonly process: ExtensionProcessApi
   readonly inbox: ExtensionInboxApi
+  readonly jobs: ExtensionJobsApi
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -349,6 +370,23 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return off
       },
       read: (options) => wiring.collections().inbox.read(options),
+    },
+    jobs: {
+      start: (workflow, input, options) => wiring.collections().jobs.start(workflow, input, { by: `ext:${wiring.id}`, ...(options?.title === undefined ? {} : { title: options.title }) }),
+      get: (jobId) => wiring.collections().jobs.get(jobId),
+      observe: (listener) => {
+        const off = wiring.collections().jobs.onAppended((info) => {
+          const warn = (err: unknown): void => { wiring.log.warn('job observe failed', { jobId: info.jobId, type: info.record.type, err }) }
+          try {
+            const result: unknown = listener(info)
+            if (result instanceof Promise) result.catch(warn)
+          } catch (err) {
+            warn(err)
+          }
+        })
+        wiring.onDispose(off)
+        return off
+      },
     },
     signals: {
       emit: (name, payload) => {

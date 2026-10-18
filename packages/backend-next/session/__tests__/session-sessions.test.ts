@@ -5,6 +5,7 @@ import { ContractError } from '@onething/contract/contract-define'
 import type { SessionCard } from '@onething/contract/session'
 import type { Page } from '@onething/contract/shapes'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import { SessionBusyError } from '../session-commands.js'
 import { SessionLedger } from '../session-ledger.js'
 import { sessionRoutes } from '../session-routes.js'
 import { buildWorld, type World } from './session-world.js'
@@ -144,6 +145,25 @@ describe('进程被强杀后悬空的一轮', () => {
     const results = parts.flatMap((p) => (p.kind === 'tool_result' ? [p.toolUseId] : []))
     expect(uses).toEqual(['w0', 'w1', 'r2'])
     expect(results).toEqual(uses)
+  })
+})
+
+describe('调用方给定 runId(只给 Job 用)', () => {
+  it('给了 runId:这一轮的 run/start 就用它、来源可记 job:<id>;会话正忙时不并进别人的轮,抛 SessionBusyError 且不记消息;同一个 runId 再用就拒', async () => {
+    world.fake.script([{ parts: [{ kind: 'text', text: '想……' }], hangUntilAbort: true }])
+    const session = await world.sessions.create({ id: 'given-run' })
+    const busy = await session.send({ text: '先占着' })
+    await expect(session.send({ text: 'Job 的话', source: 'job:j1', runId: 'job-run-1' })).rejects.toBeInstanceOf(SessionBusyError)
+    expect((await session.records()).filter((r) => r.type === 'message/user')).toHaveLength(1)
+    session.abort('user')
+    await session.idle()
+    const sent = await session.send({ text: 'Job 的话', source: 'job:j1', runId: 'job-run-1' })
+    expect(sent).toEqual({ messageId: expect.any(String), runId: 'job-run-1', steered: false })
+    await session.idle()
+    const records = await session.records()
+    expect(records.filter((r) => r.type === 'run/start').map((r) => r.data.runId)).toEqual([busy.runId, 'job-run-1'])
+    expect(records.filter((r) => r.type === 'message/user').map((r) => r.data.source)).toEqual(['user', 'job:j1'])
+    await expect(session.send({ text: '再来', runId: 'job-run-1' })).rejects.toThrow(/已经用过/)
   })
 })
 

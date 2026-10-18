@@ -27,7 +27,7 @@ const INTERRUPTED_RUN_ERROR = { name: 'Interrupted', message: '后端重启时�
 
 const INTERRUPTED_TOOL_CALL_TEXT = '后端重启时这次调用没有收场'
 
-type MessageSource = 'user' | `ext:${string}`
+type MessageSource = 'user' | `ext:${string}` | `job:${string}`
 
 type TurnMessage = TurnSetup['userMessage']
 
@@ -38,14 +38,13 @@ interface UserMessageDraft {
 }
 
 class RunPlace {
-  readonly runId = randomUUID()
   readonly steering = new Steering()
   readonly released: Promise<RunResult | null>
   run: Run | null = null
   abortedBy: RunAbortedBy | null = null
   private resolveReleased!: (result: RunResult | null) => void
 
-  constructor(readonly userMessageId: string) {
+  constructor(readonly userMessageId: string, readonly runId: string) {
     this.released = new Promise((resolve) => { this.resolveReleased = resolve })
   }
 
@@ -58,6 +57,13 @@ export class RunRejectedError extends Error {
   constructor(readonly runId: string, readonly by: string, readonly reason: string) {
     super(`这一轮被 ${by} 拒发:${reason}`)
     this.name = 'RunRejectedError'
+  }
+}
+
+export class SessionBusyError extends Error {
+  constructor(readonly sessionId: string, readonly runId: string) {
+    super(`会话 ${sessionId} 正有一轮在跑,给定 runId ${runId} 的消息不并入别人的轮`)
+    this.name = 'SessionBusyError'
   }
 }
 
@@ -80,6 +86,7 @@ export interface SendInput {
   readonly attachments?: readonly AttachmentInput[]
   readonly messageId?: string
   readonly source?: MessageSource
+  readonly runId?: string
 }
 
 export interface SendResult {
@@ -149,6 +156,10 @@ export class Session {
     }
     const message: UserMessageDraft = { id: input.messageId ?? randomUUID(), content: input.text, source: input.source ?? 'user' }
     const holder = this.place
+    if (input.runId !== undefined) {
+      if (holder !== null) throw new SessionBusyError(this.id, input.runId)
+      if (this.state.messages.some((m) => m.role === 'assistant' && m.id === input.runId)) throw new Error(`runId ${input.runId} 在会话 ${this.id} 里已经用过`)
+    }
     if (holder !== null) {
       await this.appendUserMessage(message, attachments)
       const current = this.place
@@ -156,7 +167,7 @@ export class Session {
       if (holder.steering.has(message.id)) return { messageId: message.id, runId: holder.runId, steered: true }
       return this.startTurn(this.occupy(message.id), message)
     }
-    const place = this.occupy(message.id)
+    const place = this.occupy(message.id, input.runId)
     try {
       await this.appendUserMessage(message, attachments)
     } catch (err) {
@@ -166,8 +177,8 @@ export class Session {
     return this.startTurn(place, message)
   }
 
-  private occupy(userMessageId: string): RunPlace {
-    const place = new RunPlace(userMessageId)
+  private occupy(userMessageId: string, runId: string = randomUUID()): RunPlace {
+    const place = new RunPlace(userMessageId, runId)
     this.place = place
     return place
   }

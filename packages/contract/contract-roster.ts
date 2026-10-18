@@ -3,6 +3,7 @@ import { backendContract } from './backend.js'
 import { costContract } from './cost.js'
 import type { Contract } from './contract-define.js'
 import { inboxContract } from './inbox.js'
+import { jobContract } from './job.js'
 import { modelsContract } from './models.js'
 import { sessionContract } from './session.js'
 import { settingsContract } from './settings.js'
@@ -10,7 +11,7 @@ import { threadsContract } from './threads.js'
 import { timerContract } from './timer.js'
 import { translateContract } from './translate.js'
 
-export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract]
+export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract]
 
 export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract]
 

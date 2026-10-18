@@ -20,6 +20,10 @@ export const STORE_LAYOUT = [
 
   { path: 'inbox', owner: 'core:inbox', kind: 'truth', version: 1, dir: true },
 
+  { path: 'jobs', owner: 'core:job', kind: 'truth', version: 1, dir: true },
+
+  { path: 'jobs-index.json', owner: 'core:job', kind: 'derived', version: 1, dir: false },
+
   { path: 'ext', owner: 'core:extension', kind: 'truth', version: 1, dir: true },
 
   { path: 'settings.json', owner: 'core:settings', kind: 'truth', version: 1, dir: false },

@@ -5,6 +5,7 @@ import { createManualClock, type ManualClock } from '@onething/backend-next/cloc
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
 import type { HttpServerAddress } from '@onething/backend-next/http-server'
 import type { Inbox } from '@onething/backend-next/inbox'
+import type { JobRunner } from '@onething/backend-next/job'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import type { Settings } from '@onething/backend-next/settings'
 import { ModelCalls } from '@onething/backend-next/provider-call'
@@ -28,8 +29,10 @@ export interface World {
   readonly storage: Storage
   readonly settings: Settings
   readonly inbox: Inbox
+  readonly jobs: JobRunner
   readonly address: HttpServerAddress | null
   reopen(options?: { readonly offlineMs?: number }): Promise<World>
+  crash(): Promise<World>
   dispose(): Promise<void>
 }
 
@@ -54,10 +57,20 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
   return {
     root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models,
-    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, address: backend.address(),
+    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, jobs: backend.jobs, address: backend.address(),
     reopen: async (reopenOptions = {}) => {
       await backend.dispose()
       return buildWorld({ ...options, root, clock: createManualClock(clock.now() + (reopenOptions.offlineMs ?? 0)) })
+    },
+    crash: async () => {
+      const store = path.join(root, 'store')
+      const snapshot = await fs.mkdtemp(path.join(os.tmpdir(), 'onething-next-crash-'))
+      await fs.cp(store, snapshot, { recursive: true })
+      await backend.dispose()
+      await fs.rm(store, { recursive: true, force: true })
+      await fs.cp(snapshot, store, { recursive: true })
+      await fs.rm(snapshot, { recursive: true, force: true })
+      return buildWorld({ ...options, root, clock: createManualClock(clock.now()) })
     },
     dispose: async () => {
       await backend.dispose()
