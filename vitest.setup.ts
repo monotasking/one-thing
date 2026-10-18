@@ -53,6 +53,8 @@ if (process.env.ONETHING_VITEST_REAL_HOME !== '1') {
 // 用例自己把它换成 `file`(主密钥落在临时 store 里),用完 `vi.unstubAllEnvs()` 回到这里。
 // 不给逃生口:没有任何一条测试该碰真钥匙串。
 process.env.ONETHING_CREDENTIALS_KEYRING = 'none'
+// 新后端(packages/backend-next/credentials)同一道闸,档位变量带 NEXT。
+process.env.ONETHING_NEXT_CREDENTIALS_KEYRING = 'none'
 
 //
 // happy-dom's default document origin is http://localhost:3000, so any
