@@ -18,8 +18,10 @@
 | T14 | `9a28b21b1` Worker + derived 存储演练扩展 word-index | `word-index` +93/−0 | `__tests__/backend-next-import-side-effect-free.test.ts` +1/−1<br>`scripts/next-gate/extension-gate.mjs` +2/−2<br>`scripts/next-gate/lib/next-structure.mjs` +1/−1 | 0 行 |
 | T15 | `324fe0c46` requires 宿主能力演练扩展 speech-probe | `speech-probe` +41/−0 | 无 | 0 行 |
 | T5 | `20a038b7f` 请求拼装第 4 笔 压缩重写 | `history-compact` +227/−75 | `docs/design/rewrite-2026-10/handoff.md` +1/−0<br>`docs/design/rewrite-2026-10/request-composition.md` +2/−2<br>`docs/design/rewrite-2026-10/schedule.md` +1/−1<br>`extension/__tests__/extension-host.test.ts` +17/−0<br>`extension/extension-host.ts` +2/−0<br>`skills/feature/feature-map.md` +2/−2 | +2/−0:`extension/extension-host.ts` |
+| T11 | `3f1f55b50` 定时任务 = 定时器事件触发的 Job(新增,核心 0 行)—— timer 设置每条可带 workflow 与 input,扩展经 api.inbox.observe 看到自己来源的 fired 落账后从派生游标往后读、对配了 workflow 的那条 api.jobs.start(输入 { ...input, timerId, scheduledAt },标题「定时 <id> @ 时间」);missed 不起 Job;游标与每条定时器最近一次 Job id 存扩展自己的 derived jobs.json,激活时先补处理一遍(停机前落账没起的 fired 重启后补起、已起过的不重起);游标丢了从收件账本最新一条之后起并记 warn(不回放,避免把以前每条 fired 都再起一个 Job;按输入查 Job 要改核心 api,没做);timer.list 卡片多 workflow 与 lastJobId。判据:timer-extension.test.ts 四条(两个 Job 各自 completed 且输入 / 标题 / prompt 对、没配的只落 fired、missed 不起、重启去重与补起、游标删了不回放)。留账:起 Job 与写游标之间断电会再起一次(先写游标则丢 Job,选了这个顺序);起 Job 失败只记 warn 不重试、卡片看不到;重启补处理用的是现在设置里的 workflow | `timer` +225/−9 | `contract/timer.ts` +4/−2<br>`skills/feature/feature-descriptions.json` +1/−1<br>`skills/feature/feature-map.md` +2/−2 | 0 行 |
+| T9 | `c4a27716a` 固定流程 翻译 → 人确认 → 审校(新增,核心 0 行)—— 扩展 translate-review:一张常量图 translate(call)→ confirm(wait confirm)→ review(call),原文与目标语言经 {{input.text}} / {{input.target}} 进去,审校 prompt 带原文、译文与确认时的备注;契约 translateReview.start { text, target? } → { jobId }、get { jobId } → { status, translation, final }(从 Job 节点输出读回),确认走核心的 job.confirm;设置 target 缺省 English;不是本扩展起的 Job 答 NOT_TRANSLATE_REVIEW_JOB。判据:translate-review-extension.test.ts 三条(停在 waiting 译文已有 → confirm 后 completed 终稿是审校输出且两次 purpose 不同不带工具;target 来自入参或设置;三个错误码) | `translate-review` +171/−0 | `extensions/builtin-extensions.ts` +2/−0<br>`contract/contract-roster.ts` +2/−1<br>`contract/translate-review.ts` +27/−0<br>`skills/feature/feature-descriptions.json` +1/−0<br>`skills/feature/feature-map.md` +2/−0 | 0 行 |
 
-题目提交 12 笔,核心改动合计 +199/−7。
+题目提交 14 笔,核心改动合计 +199/−7。
 
 ## 为试车补的原语(核心改动,单独审)
 
