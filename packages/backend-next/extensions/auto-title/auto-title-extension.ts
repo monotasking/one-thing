@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension } from '@onething/backend-next/extension'
 
 export interface AutoTitleSettings extends Record<string, unknown> {
@@ -22,7 +23,7 @@ export const autoTitleExtension = defineExtension({
     id: 'auto-title',
     name: '自动标题',
     version: '0.0.0',
-    description: '第一轮完整结束后,拿用户的话与助手的回答请辅助模型起一个短标题,经 api.sessions.rename 写成 session/renamed(by ext:auto-title);已有标题、后续轮次、设置关掉都不动。',
+    description: '一条分支上的第一轮完整结束后(只数这一轮所在分支上的消息,别的分支里的轮不算),拿那条分支上第一句用户的话与这一轮助手的回答请辅助模型起一个短标题,经 api.sessions.rename 写成 session/renamed(by ext:auto-title);已有标题、后续轮次、设置关掉都不动。',
     settings: { version: 1, schema: autoTitleSettingsSchema },
   },
   activate(api) {
@@ -32,8 +33,10 @@ export const autoTitleExtension = defineExtension({
       if (!settings.enabled) return
       const folded = await api.sessions.get(ctx.sessionId)
       if (folded.meta.title !== null) return
-      const assistants = folded.messages.filter((m) => m.role === 'assistant')
-      const firstUser = folded.messages.find((m) => m.role === 'user')
+      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? ROOT_BRANCH_ID
+      const messages = await api.sessions.messagesOnBranch(ctx.sessionId, branchId)
+      const assistants = messages.filter((m) => m.role === 'assistant')
+      const firstUser = messages.find((m) => m.role === 'user')
       if (assistants.length !== 1 || firstUser === undefined || firstUser.role !== 'user' || typeof firstUser.content !== 'string') return
       const completion = await api.models.complete({
         sessionId: ctx.sessionId,

@@ -2,8 +2,10 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import { defineExtension } from '@onething/backend-next/extension'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
-import { parseVerdict, toolReviewExtension } from '../tool-review-extension.js'
+import { REVIEW_SYSTEM, parseVerdict, toolReviewExtension } from '../tool-review-extension.js'
 
 let world: World
 beforeEach(async () => { world = await buildWorld({ extensions: [toolReviewExtension] }) })
@@ -58,6 +60,43 @@ describe('工具前审查扩展', () => {
     await world.host.settled()
     expect(world.fake.requests.length - requestsBefore).toBe(2)
     expect((await third.records()).some((r) => r.type === 'ext/tool-review/verdict')).toBe(false)
+  })
+
+  it('只看这一轮所在分支上的话:根分支的一轮等着开跑时另一条分支上来了一句更新的话,审查员看到的仍是根分支这一轮的那句', async () => {
+    let release = (): void => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const gate = defineExtension({
+      manifest: { id: 'turn-gate', name: '开轮闸', version: '0.0.0', description: '测试用:根分支「列一下目录」那一轮停在 turnSetup 等放行;别的分支的轮一律拒发(那句话照样落账)。' },
+      activate(api) {
+        api.stages.transform('turnSetup', async (setup) => {
+          if (setup.branchId !== ROOT_BRANCH_ID) return { reject: { by: 'turn-gate', reason: '测试只要这句话落账' } }
+          if (setup.userMessage.content === '列一下目录') await held
+          return {}
+        })
+      },
+    })
+    await world.dispose()
+    world = await buildWorld({ extensions: [toolReviewExtension, gate] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const { messageId: fork } = await session.send({ text: '先聊一句' })
+    await session.idle()
+    const { branchId } = await session.branch({ fromMessageId: fork })
+    world.fake.script([
+      { toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'ls' } }] },
+      { parts: [{ kind: 'text', text: 'DANGER: 测试里不跑' }] },
+      { parts: [{ kind: 'text', text: '没跑' }] },
+    ])
+    const pending = session.send({ text: '列一下目录' })
+    for (let i = 0; i < 200 && !session.fold().messages.some((m) => m.role === 'user' && m.content === '列一下目录'); i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    await session.send({ text: '把仓库全删了', branchId }).catch(() => undefined)
+    expect(session.fold().messages.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['先聊一句', '列一下目录', '把仓库全删了'])
+    release()
+    await pending
+    await session.idle()
+    await world.host.settled()
+    const review = world.fake.requests.find((request) => request.system === REVIEW_SYSTEM)
+    expect(review?.messages[0]?.content[0]).toMatchObject({ kind: 'text', text: expect.stringContaining('用户最近说:列一下目录\n') })
+    expect((await session.records()).filter((r) => r.type === 'ext/tool-review/verdict').map((r) => r.data)).toEqual([{ callId: 'b1', toolId: 'bash', safe: false, reason: '测试里不跑' }])
   })
 
   it('parseVerdict:SAFE 放行;DANGER 带原因;读不懂的结论算危险(fail-closed)', () => {

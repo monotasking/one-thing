@@ -1,3 +1,4 @@
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 import type { ModelMessage } from '@onething/contract/stages'
@@ -108,6 +109,7 @@ function turnsThrough(turns: readonly SessionTurn[], messageId: string): number 
 
 export interface IndexInput {
   readonly sessionId: string
+  readonly runId: string
   readonly messages: readonly ModelMessage[]
   readonly contextWindow: number
   readonly lines: IndexLines
@@ -125,7 +127,9 @@ export async function compactByIndex(api: ExtensionApi, gauge: Gauge, input: Ind
   if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < thresholdLine) return undefined
   const { turns } = splitTurns(input.messages)
   const rollable = rollableCount(turns, input.lines.threshold)
-  const sessionTurns = turnsOf((await api.sessions.get(input.sessionId)).messages)
+  const folded = await api.sessions.get(input.sessionId)
+  const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === input.runId)?.branchId ?? ROOT_BRANCH_ID
+  const sessionTurns = turnsOf(await api.sessions.messagesOnBranch(input.sessionId, branchId))
   const summary = await priorSummary(api, input.sessionId, sessionTurns)
   const turnEstimates = turns.map((t) => estimateMessages(t.messages))
   const candidates = Array.from({ length: rollable }, (_, i): RollCandidate => {

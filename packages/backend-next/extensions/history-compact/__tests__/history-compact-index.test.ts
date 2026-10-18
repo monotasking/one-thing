@@ -98,6 +98,25 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(auxPurposes()).toEqual([])
   })
 
+  it('目录只取这一轮所在分支上的轮:早先从第 2 轮开出去的分支里聊的两轮不进根分支的目录、不计进总数', async () => {
+    const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
+    await chat(session, 1, 2)
+    const { branchId } = await session.branch({ fromMessageId: session.fold().messages.at(-1)!.id })
+    for (const n of [1, 2]) {
+      world.fake.script([{ parts: [{ kind: 'text', text: `分支答${n}` }] }])
+      world.clock.advance(60_000)
+      await session.send({ text: `分支第${n}轮\n${'x'.repeat(300)}`, branchId })
+      expect((await session.idle())?.outcome).toBe('completed')
+    }
+    await chat(session, 3, 9)
+    const [summary, ...more] = await summaries(session)
+    expect(more).toEqual([])
+    const lines = summary.split('\n')
+    expect(lines[0]).toBe('此前 5 轮已滚出上下文。')
+    expect(lines.slice(2).map((line) => line.split(' 用户: ')[1]?.split(' → ')[0])).toEqual([`第1轮 ${'y'.repeat(75)}…`, '第2轮', '第3轮', '第4轮', '第5轮'])
+    expect(summary).not.toContain('分支')
+  })
+
   it('再次越线:目录只增 —— 上一次的行原样保留、这次滚出的轮追加在后面、行头计数累加;两次都从折账重算、零辅助请求、账本里没有 ext/history-compact/index', async () => {
     const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     let n = 1

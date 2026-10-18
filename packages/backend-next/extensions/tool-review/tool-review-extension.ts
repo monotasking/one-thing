@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension } from '@onething/backend-next/extension'
 
 export const TOOL_REVIEW_VERDICT_RECORD = 'ext/tool-review/verdict'
@@ -33,7 +34,7 @@ export const toolReviewExtension = defineExtension({
     id: 'tool-review',
     name: '工具前审查',
     version: '0.0.0',
-    description: '模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。',
+    description: '模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话(这一轮所在分支上的最后一条用户消息)与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。',
     settings: { version: 1, schema: toolReviewSettingsSchema },
   },
   activate(api) {
@@ -41,7 +42,8 @@ export const toolReviewExtension = defineExtension({
       const settings = api.settings.get<ToolReviewSettings>()
       if (!settings.enabled || (settings.tools.length > 0 && !settings.tools.includes(call.toolId))) return undefined
       const folded = await api.sessions.get(ctx.sessionId)
-      const lastUser = [...folded.messages].reverse().find((m) => m.role === 'user')
+      const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === ctx.runId)?.branchId ?? ROOT_BRANCH_ID
+      const lastUser = [...(await api.sessions.messagesOnBranch(ctx.sessionId, branchId))].reverse().find((m) => m.role === 'user')
       const userText = lastUser !== undefined && lastUser.role === 'user' && typeof lastUser.content === 'string' ? lastUser.content : '(没有文字)'
       const completion = await api.models.complete({
         sessionId: ctx.sessionId,
