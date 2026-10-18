@@ -189,6 +189,8 @@
 > **状态:S2-a 笔 1 已做(10-18,8ccbcec00)**:核心 `inbox/`(收件账本、`api.inbox.registerSource / observe / read`、契约 `inbox.list`)+ 扩展 `timer`(cron 纯函数抄老 `scheduler-cron.ts`,到点 `fired`、错过只记一条 `missed`、醒来晚了不连发)。出入:cron 与时区不进 zod schema(一条写错不让全部定时器停),有问题的条目进卡片 problems;`event/missed` 原形状没有载荷(笔 2 加可选 payload);通用 Ledger 的 id 改可选。笔 2 第 0 段 624294a78(settings 重读竞态、收件去重索引增量、`event/missed` 载荷);笔 2 Job 核心 535ff4fda(`job/`:Workflow 三种节点单出口、Job 账本每条 fsync、`JobState` 契约折账、无内存状态的解释器、崩溃恢复四条、`JobRunner`、派生索引、契约 `job` 七条、`api.jobs`;`Session.send` 允许 Job 给定 runId;测试世界 `crash()` 真模拟 kill -9)。出入:`fanout` 随 S2-c;`job/waiting.afterSeq` 新加(手动时钟下只有 seq 分得清先后);解释器 382 行(比估的多,约 90 行是纯函数与类型)。笔 3 冒烟 + cancel 收尾 + Job 帧进 SSE 2ac533955。**S2-a 全部已做**,S2 完成标志的前半(`run` 节点 kill -9 → interrupted、工具只跑一次)已在冒烟 ⑧ 里命中。
 
 - **S2-b**(2 天)T11 定时 = timer 事件触发的 Job;T9 翻译 → 审校(中间 `wait` 人工确认)。T6 goal **不做**(10-18 用户拍定不做管家,交接 U31:线程已覆盖「给一个任务一直干到做完」)。T8 委派**不做**(10-18 用户拍定不做 subagent、多 agent 分工统一用线程,交接 U30);「线程完成后接着做」走 Job 的 `wait` 等 `ext/threads/status`。
+> **状态:S2-b 已做(10-18,两笔,核心 0 行)**:T11 3f1f55b50(timer 设置每条可带 workflow,fired 落账后经派生游标起 Job,missed 不起,游标丢了从最新起并记 warn);T9 c4a27716a(扩展 translate-review:translate(call)→ confirm(wait)→ review(call),确认走核心 job.confirm)。成绩表 82c2d9fc4。留账:起 Job 与写游标之间断电会再起一次;Job 列表比单个状态慢一拍。
+
 - **S2-c**(2 天)`branch` 原语(`branch/created`、消息带 `branchId`、`ModelView` 只看当前分支)+ T10 用 `fanout` 节点跑两个模型。
 - **S2-d**(0.5 天)成绩表更新;核心封板:`scripts/next-gate/core-size.mjs` 数核心入口导出的 class 与核心行数记档,`core:gate` 零命中。★ 用户审第二次:只看核心目录与成绩表。此后 S3 每一笔都在 `extensions/<id>/`。
 - S2 完成标志加一条(CLI 可跑):`run` 节点中途 `kill -9`,重启后 `onething-next job get <id> --json` 的状态是 `interrupted`,会话账本里工具只跑了一次。
