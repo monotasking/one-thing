@@ -104,8 +104,8 @@ threads:
 
 | 补什么 | 是什么 | 还有谁用 |
 | --- | --- | --- |
-| `SessionKind` 加 `project`;`session/created` 加 `parentSessionId?` 与短号 `ordinal?` | `create` 按 §1 校验;`FoldedMeta` / `SessionEnvironment` / 会话卡片各多这两格;`session.list` 可按 `parent` 过滤 | 委派(T8 的子会话挂在父会话下)、微信网关(渠道下按联系人建的会话归到渠道会话下,S3-2) |
-| `api.sessions.create(input)` / `send(id, text, { source })` / `status(id)` / `children(id)` | 扩展建会话、往会话发消息(来源记 `ext:<id>`)、读在飞事实 `{ running, pendingPermissions, lastRunOutcome }`、列子会话 | 微信网关(收到消息建会话、发进去)、定时器(到点发一句)、委派 |
+| `SessionKind` 加 `project`;`session/created` 加 `parentSessionId?` 与短号 `ordinal?` | `create` 按 §1 校验;`FoldedMeta` / `SessionEnvironment` / 会话卡片各多这两格;`session.list` 可按 `parent` 过滤 | 微信网关(渠道下按联系人建的会话归到渠道会话下,S3-2)、以后别的「一个会话管几个会话」的形态 |
+| `api.sessions.create(input)` / `send(id, text, { source })` / `status(id)` / `children(id)` | 扩展建会话、往会话发消息(来源记 `ext:<id>`)、读在飞事实 `{ running, pendingPermissions, lastRunOutcome }`、列子会话 | 微信网关(收到消息建会话、发进去)、定时器(到点发一句)、Job 的 `run` 节点 |
 | `session.delete` 带线程时拒 | §1 | — |
 
 不改核心的:看板、目录、工具、信号、叫醒都在 `extensions/threads/`;目录压缩在 `history-compact` 里多一种策略;两只缺省 agent 在 `agent` 扩展里多两条内置定义。

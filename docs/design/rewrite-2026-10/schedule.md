@@ -25,7 +25,7 @@
 | | S1.5-b | 附件:引用形与 `send`、解析步与模型输入能力位、两只协议类编码、引用路(`attachments.md` §6,四笔) | 3 | |
 | | S1.5-c | 项目模式:`project` 种类与父子 + `api.sessions.*`、project 扩展、目录压缩、历史工具、两只缺省 agent(`project.md` §10,五笔) | 4 | ★ 三份正本的拍点按写的倾向执行,开工前有异议改正本 |
 | S2 过程层 | S2-a | `Job` + 收件账本 + 事件源集合 + 定时器事件源 + 崩溃恢复四条 | 5 | |
-| | S2-b | T6 goal、T11 定时、T9 固定流程(带人工确认)、T8 委派,全部用 Job 写 | 3 | |
+| | S2-b | T6 goal、T11 定时、T9 固定流程(带人工确认),全部用 Job 写;T8 委派不做(10-18 退役,U30) | 2.5 | |
 | | S2-c | `branch` 原语 + T10 分叉对比 | 2 | |
 | | S2-d | 成绩表更新、核心封板(核心入口导出的 class 数与行数记档) | 0.5 | ★ 用户审第二次 |
 | S3 长功能 | S3-1 | 日用必需:另两只协议类、用户常用的几家服务商、凭证池与钥匙串、MCP、用量 | 10 | |
@@ -186,7 +186,7 @@
 每个原语单独一笔,diff 零功能名,附一句「还有哪两个功能会用它」。
 
 - **S2-a**(5 天)`inbox/inbox.ts`(收件账本:`Ledger<InboxRecord>` 的一本应用级账,保留规则;事件源集合 `api.inbox.registerSource`;`api.inbox.observe / await`)、`extensions/timer/`(cron / interval / at 事件源,错过的触发只记 `event/timer/missed`)、`job/job.ts` 入口、`job-workflow.ts`(图的 TypeScript 类型:四种节点 run / call / wait / fanout、边带命名输出)、`job-ledger`(`jobs/<id>/ledger.jsonl`,布局表一行)、`job-interpreter.ts`(从账本折位置 → 执行下一节点 → 追加记录;无内存状态;**崩溃恢复四条**:`job/node-started` 预铸 runId 并 fsync、唤醒查 `run/end` 查不到算中断永不重跑、`job/woke { inboxSeq }` 游标、缺省广播)、`job-commands.ts`(pause / resume / cancel 各是一条记录)、契约 `packages/contract/job.ts`(卡片 / 详情 / 游标分页)。会话并发模型(U17)在 `Session` 上落:一槽、Job 跑着时用户发话转 steer。
-- **S2-b**(3 天)T6 goal = 单节点 Job(终止 = 模型声明 continue / complete / pause + 预算 + 失速);T11 定时 = timer 事件触发的 Job;T9 翻译 → 审校(中间 `wait` 人工确认);T8 委派(运行期生成子 Job,像调工具一样)。
+- **S2-b**(2.5 天)T6 goal = 单节点 Job(终止 = 模型声明 continue / complete / pause + 预算 + 失速);T11 定时 = timer 事件触发的 Job;T9 翻译 → 审校(中间 `wait` 人工确认)。T8 委派**不做**(10-18 用户拍定不做 subagent、多 agent 分工统一用线程,交接 U30);「线程完成后接着做」走 Job 的 `wait` 等 `ext/threads/status`。
 - **S2-c**(2 天)`branch` 原语(`branch/created`、消息带 `branchId`、`ModelView` 只看当前分支)+ T10 用 `fanout` 节点跑两个模型。
 - **S2-d**(0.5 天)成绩表更新;核心封板:`scripts/next-gate/core-size.mjs` 数核心入口导出的 class 与核心行数记档,`core:gate` 零命中。★ 用户审第二次:只看核心目录与成绩表。此后 S3 每一笔都在 `extensions/<id>/`。
 - S2 完成标志加一条(CLI 可跑):`run` 节点中途 `kill -9`,重启后 `onething-next job get <id> --json` 的状态是 `interrupted`,会话账本里工具只跑了一次。
