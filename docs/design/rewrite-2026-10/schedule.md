@@ -110,7 +110,7 @@
 > **状态:④ 记录形状已做(10-17)。** 出入:交接 §12.3 第 4 条的 `event/timer/missed` 落成通用的 `event/missed { source, kind, dueAt, noticedAt }`,定时器是 `source: 'timer'` —— 核心记录类型里不出现任何事件源的名字(core:gate 的精神)。Job 的 `wait` 条件有三种形状:等收件(按来源 / 种类)、等某会话账本的某类记录、等人确认。金样只验形状(seq 连续、首条 ledger/opened、每种类型都出现、run 节点带预铸 runId、woke 带游标),折账等 S2-a 有了解释器再写。
 >
 > **状态:④ S0 完成标志已做(10-17)。** `scripts/next-gate/chat-smoke.mjs`(`bun run next:smoke`,进 CI 的 gates-next):只用 node 起 CLI(bun 跑 `onething-next`),临时 store 与工作目录,假服务商 —— ① `backend start` → `chat --answer allow` 发一条「`!tool write {…}`」→ 帧序列按序(message/user → run/start → toolCall/call → permission/asked → permission/answered → toolCall/result → run/end completed)、退出码 0、文件真写了、第二次请求的回显说明历史里带着工具结果;② 发「`!hang`」,流中给 CLI 发 SIGINT → 退出码 130、账本最后一条 run/end aborted、半截块都有 part/end 且标 truncated、inFlight 为空;④ `kill -9` 后端 → `backend start` 认出陈旧发现文件拉起新的 → 同一会话再发一条,回显计数 2 证明历史回放、`session list` 的 lastSeq 等于账本末条 seq;③ 停机前 `pgrep -P` 零子进程 → `backend stop` 退出码 0、进程退了、发现文件删了、status 答 running false。⑥ `--real` 档(手跑,要 `ONETHING_NEXT_DEEPSEEK_KEY`)只跑「起后端 → 真 DeepSeek 聊一轮 → 停机」,10-17 用户手跑一次全绿。出入:假服务商为此认两条文本指令(`!hang`、`!tool <名> <JSON>`),进程外才驱动得了它;⑤ 的四条命令本来就在 CI 里,不重复进脚本。
-- **不在这一批**:MCP(S3-1)、skills(S3-3)、`tools.load` 三档、子目录 `AGENTS.md`、agent 定义(S1-b)。
+- **不在这一批**:MCP(S3-1)、skills(S3-3)、`tools_load` 三档、子目录 `AGENTS.md`、agent 定义(S1-b)。
 
 - **S0 完成标志(★,全部命令)**:
   1. `node scripts/next-gate/chat-smoke.mjs`(假服务商,CI 跑):起后端 → `onething-next chat --json` 发一条 → 一次要授权的工具 → 答卡 → 收到最终回复;断言 NDJSON 帧序列与退出码 0。
@@ -206,9 +206,9 @@
 顺序按「用户日常要用」猜,切换清单到了就重排。每只功能:先列旧后端里要抄的叶子文件(交接 §13 第 1 条那张表),再按 S1 的形状写。
 
 - **S3-1 日用必需**(10 天):`OpenAIResponses` / `Gemini` 协议类进核心(两笔);用户常用的几家服务商各一只扩展(claude、codex、kimi、grok、openai 兼容……,抄旧 `provider/vendors/<id>/` 的方言与配额逻辑);凭证池 `credentials/`(主密钥 + 钥匙串 3 秒超时,抄旧实现)+ 口令导出导入;MCP(动态工具登记 + `mcp:` 资源 + elicitation 走 `api.permissions.ask`);用量账本与读数。
-> **S3-1 分笔(10-18 开工)**:① `OpenAIResponsesProvider` 协议类进核心(官方 `openai` SDK 的 `responses`,流式、工具、思考档位、推理项加密内容回传、图与文件输入,`encode-v1` 金样;核心封板基线按拍定改动重写);② `GeminiProvider` 协议类(`@google/genai`);③ 服务商扩展逐家(抄老 `provider/vendors/<id>/` 的事实:codex、kimi、grok、openai、openrouter 这类 OpenAI 兼容……,具体哪几家等用户点);④ 凭证池 `credentials/`(核心:主密钥 + 钥匙串 3 秒超时 + 口令导出导入,服务商钥匙从环境变量搬进来);⑤ MCP 扩展(`tools.load` 按需加载、`mcp:` 资源、elicitation 走权限卡);⑥ 用量账本与读数。
+> **S3-1 分笔(10-18 开工)**:① `OpenAIResponsesProvider` 协议类进核心(官方 `openai` SDK 的 `responses`,流式、工具、思考档位、推理项加密内容回传、图与文件输入,`encode-v1` 金样;核心封板基线按拍定改动重写);② `GeminiProvider` 协议类(`@google/genai`);③ 服务商扩展逐家(抄老 `provider/vendors/<id>/` 的事实:codex、kimi、grok、openai、openrouter 这类 OpenAI 兼容……,具体哪几家等用户点);④ 凭证池 `credentials/`(核心:主密钥 + 钥匙串 3 秒超时 + 口令导出导入,服务商钥匙从环境变量搬进来);⑤ MCP 扩展(`tools_load` 按需加载、`mcp:` 资源、elicitation 走权限卡);⑥ 用量账本与读数。
 
-> **状态(10-18)**:S3-1 ① `OpenAIResponsesProvider` 64dc161b8 + 1b 9fa4bd057(include 按模型档位;三只协议类流中途中止一致抛 AbortError);④ 凭证池 d1d9aa23e(核心 `credentials/`,三档主密钥、加密落盘、口令导出导入、契约、`api.credentials` 只给登记了那家的扩展;deepseek / claude 读池子回落环境变量)。②(Gemini)与 ③(服务商扩展)等用户点名要哪几家;⑤a `tools.load` 核心与 ⑥ 用量在做。核心封板基线随 ① ④ 两次重写(16 个核心目录、52 只 class、8476 行)。
+> **状态(10-18)**:S3-1 ① `OpenAIResponsesProvider` 64dc161b8 + 1b 9fa4bd057(include 按模型档位;三只协议类流中途中止一致抛 AbortError);④ 凭证池 d1d9aa23e(核心 `credentials/`,三档主密钥、加密落盘、口令导出导入、契约、`api.credentials` 只给登记了那家的扩展;deepseek / claude 读池子回落环境变量)。②(Gemini)与 ③(服务商扩展)等用户点名要哪几家;⑤a `tools_load` 核心与 ⑥ 用量在做。核心封板基线随 ① ④ 两次重写(16 个核心目录、52 只 class、8476 行)。
 
 - **S3-2 外部 agent 与事件**(7 天):ACP 执行体(第二只,Claude Code 走它;`steering.take()`);微信事件源(iLink 协议抄旧 `gateway/channels/`)+ 一条内置路由 workflow(`on: wechat.message` → 找或建会话 → `run`);YAML 装载器;`user` / `dev` 档、熔断三振、`trust:gate`、第三方加载。
 - **S3-3 检索 / 笔记 / 目录 / 技能**(6 天):检索索引(Worker 唯一写者、`derived`、语义召回开关;抄旧 `search/index/`)、笔记(Obsidian CLI 驱动,抄旧 `note/`)、接入目录与沙箱根、技能根(skills 扩展:`session/workdir-changed` → 解析 → 环境)。

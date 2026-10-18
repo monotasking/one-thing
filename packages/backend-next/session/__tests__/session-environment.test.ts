@@ -8,7 +8,8 @@ import { SessionEnvironmentState, type EnvironmentInputs } from '../session-envi
 const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
   id: 's', kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
-const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], ...patch })
+const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], ...patch })
+const noOnDemandTools = { onDemandSurface: () => ({ tools: [], unknown: [] }) }
 
 async function hostWith(activate: Parameters<typeof defineExtension>[0]['activate'] | null) {
   const host = new ExtensionHost({ clock: createManualClock(), log: noopLogger })
@@ -20,7 +21,7 @@ async function hostWith(activate: Parameters<typeof defineExtension>[0]['activat
 describe('SessionEnvironmentState', () => {
   it('输入没变不重算;变了才重算并通知', async () => {
     const changes: string[] = []
-    const state = new SessionEnvironmentState({ stages: await hostWith(null), log: noopLogger, onChanged: (env) => changes.push(env.modelId) })
+    const state = new SessionEnvironmentState({ stages: await hostWith(null), toolkit: noOnDemandTools, log: noopLogger, onChanged: (env) => changes.push(env.modelId) })
     const first = state.current(inputs())
     expect(state.current(inputs())).toBe(first)
     expect(state.recomputeCount()).toBe(1)
@@ -31,7 +32,7 @@ describe('SessionEnvironmentState', () => {
 
   it('缺省来自设置;扩展能改模型;账本里用户选的模型永远赢', async () => {
     const stages = await hostWith((api) => { api.stages.transform('environment', () => ({ modelId: 'agent-model', promptSystem: [{ id: 'persona', text: '你是…' }] })) })
-    const state = new SessionEnvironmentState({ stages, log: noopLogger })
+    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, log: noopLogger })
     const byExtension = state.current(inputs())
     expect(byExtension.modelId).toBe('agent-model')
     expect(byExtension.providerId).toBe('deepseek')

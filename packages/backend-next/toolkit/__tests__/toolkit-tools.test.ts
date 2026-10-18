@@ -11,7 +11,10 @@ import { bashTool, insideWorkdir, readTool, writeTool, ToolArgsError } from '../
 let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
-const ctx = () => ({ sessionId: 's', runId: 'r', workdir, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined } })
+const ctx = () => ({
+  sessionId: 's', runId: 'r', workdir, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')),
+})
 
 describe('三个核心工具', () => {
   it('read / write 只在工作目录里;出界的路径拒绝;参数不对抛 ToolArgsError', async () => {

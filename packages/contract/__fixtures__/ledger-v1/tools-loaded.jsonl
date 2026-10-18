@@ -1,0 +1,15 @@
+{"seq": 1, "time": 4000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "loaded"}}
+{"seq": 2, "time": 4001, "type": "session/created", "data": {"kind": "coding", "title": "按需工具", "workdir": "/work/repo"}}
+{"seq": 3, "time": 4002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "列一下 issue", "attachments": [], "source": "user"}}
+{"seq": 4, "time": 4003, "type": "run/start", "data": {"runId": "r1", "branchId": "main", "userMessageId": "m1", "providerId": "fake", "modelId": "fake-1", "environmentHash": "env1", "environment": {"blocks": []}}}
+{"seq": 5, "time": 4004, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 0, "id": "l1", "toolId": "tools_load", "args": {"names": ["github"]}}}
+{"seq": 6, "time": 4005, "type": "tools/loaded", "data": {"names": ["github"], "by": "model"}}
+{"seq": 7, "time": 4006, "type": "toolCall/result", "data": {"runId": "r1", "id": "l1", "result": {"text": "已加载:github;下一次请求起可用"}, "ok": true, "decision": "allow"}}
+{"seq": 8, "time": 4007, "type": "request/response", "data": {"runId": "r1", "requestIndex": 0, "usage": {"inputTokens": 700, "outputTokens": 6}, "finish": "tool_calls"}}
+{"seq": 9, "time": 4008, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 1, "id": "i1", "toolId": "github__issues_list", "args": {"state": "open"}}}
+{"seq": 10, "time": 4009, "type": "toolCall/result", "data": {"runId": "r1", "id": "i1", "result": {"text": "#12 登录页白屏"}, "ok": true, "decision": "allow"}}
+{"seq": 11, "time": 4010, "type": "request/response", "data": {"runId": "r1", "requestIndex": 1, "usage": {"inputTokens": 900, "outputTokens": 9}, "finish": "tool_calls"}}
+{"seq": 12, "time": 4011, "type": "part/end", "data": {"runId": "r1", "requestIndex": 2, "partIndex": 0, "kind": "text", "content": "开着的只有 #12。", "startedAt": 4010, "endedAt": 4011}}
+{"seq": 13, "time": 4012, "type": "request/response", "data": {"runId": "r1", "requestIndex": 2, "usage": {"inputTokens": 950, "outputTokens": 7}, "finish": "stop"}}
+{"seq": 14, "time": 4013, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}
+{"seq": 15, "time": 4014, "type": "tools/loaded", "data": {"names": ["linear", "github"], "by": "user"}}

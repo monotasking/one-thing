@@ -7,6 +7,7 @@ import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type Tool, type ToolContext } from './toolkit-tool.js'
+import { LoadTool } from './tools/toolkit-tool-load.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
 
@@ -27,6 +28,7 @@ export interface ToolRunContext {
   readonly askPolicy: AskPolicy
   readonly signal: AbortSignal
   readonly stageContext: StageContext
+  loadTools(names: readonly string[]): Promise<void>
 }
 
 export interface ToolkitRecorder extends PermissionRecorder {
@@ -60,10 +62,13 @@ export interface ToolkitOptions {
 export class Toolkit {
   private readonly tools = new Map<string, { readonly tool: Tool; readonly origin: string }>()
   private readonly sets = new Map<string, { readonly set: ToolSet; readonly origin: string }>()
+  private readonly loader: LoadTool
 
   constructor(private readonly options: ToolkitOptions) {
     for (const tool of options.coreTools) this.register(tool, 'core')
     this.registerSet({ id: 'local', members: options.coreTools.map((tool) => tool.id) }, 'core')
+    this.loader = new LoadTool(this)
+    this.register(this.loader, 'core')
   }
 
   register(tool: Tool, origin: string): () => void {
@@ -87,7 +92,24 @@ export class Toolkit {
   }
 
   residentIds(): readonly string[] {
-    return this.sorted().filter(({ tool }) => tool.tier === 'resident').map(({ tool }) => tool.id)
+    return this.sorted().filter(({ tool }) => tool.tier === 'resident' && tool !== this.loader).map(({ tool }) => tool.id)
+  }
+
+  tierOf(name: string): Tool['tier'] | null {
+    const tool = this.tools.get(name)?.tool
+    if (tool !== undefined) return tool.tier
+    if (!this.sets.has(name)) return null
+    return this.onDemandOnly(this.resolve([name]).tools).length > 0 ? 'on-demand' : 'resident'
+  }
+
+  onDemandSurface(loaded: readonly string[]): ToolSelection {
+    const resolved = this.resolve(loaded)
+    const anyOnDemand = [...this.tools.values()].some(({ tool }) => tool.tier === 'on-demand')
+    return { tools: [...(anyOnDemand ? [this.loader.id] : []), ...this.onDemandOnly(resolved.tools)].sort(), unknown: resolved.unknown }
+  }
+
+  private onDemandOnly(ids: readonly string[]): readonly string[] {
+    return ids.filter((id) => this.tools.get(id)?.tool.tier === 'on-demand')
   }
 
   surface(ids?: readonly string[]): readonly ToolSpec[] {
@@ -178,7 +200,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await tool.run(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal, log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups })
+      result = await tool.run(args, this.toolContext(item, context, recorder))
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false
@@ -186,6 +208,26 @@ export class Toolkit {
     const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
     await this.finish(recorder, call, final.result, final.ok, 'allow')
+  }
+
+  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): ToolContext {
+    const { call, tool } = item
+    let questions = 0
+    return {
+      sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal,
+      log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
+      loadTools: (names) => context.loadTools(names),
+      askPermission: async (title, effects = tool.effects) => {
+        questions += 1
+        const outcome = await this.options.permissions.ask(
+          { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${call.id}-${questions}`, toolCallId: call.id, title, effects },
+          context.askPolicy,
+          recorder,
+          context.signal,
+        )
+        return outcome.decision
+      },
+    }
   }
 
   private async finish(recorder: ToolkitRecorder, call: ToolCallInput, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<ToolRunOutcome> {

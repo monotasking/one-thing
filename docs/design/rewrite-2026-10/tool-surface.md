@@ -1,6 +1,6 @@
 # 工具怎么给模型:两种会话、工具集合、三档工具面、用法段
 
-状态:10-17 **已落地**(S1.5-a 六笔,排期 §2b 状态行);§2 的「工具集合」是用户 10-17 提议、当天点头的;§9 的拍点按本文写的倾向执行,实现时的出入已就地写进各节。按需加载(§6)仍只定了形状。起因是审 S1 时的三个追问:「现在的工具是怎么给模型的?返回一个数组吗?」「考虑把 tools 给 agent 的方式」「同时考虑两种模式,聊天和 coding」。拍定后它取代 `environment.md` §5(工具面三档)的说法;`environment.md` §4(MCP)里与本文冲突的以本文为准。附件怎么给模型在 `attachments.md`,那里的「引用路」依赖本文的 coding 会话。
+状态:10-17 **已落地**(S1.5-a 六笔,排期 §2b 状态行);§2 的「工具集合」是用户 10-17 提议、当天点头的;§9 的拍点按本文写的倾向执行,实现时的出入已就地写进各节。按需加载(§6)10-18 随 S3-1 ⑤a 落地,实现出入写在 §6 末。起因是审 S1 时的三个追问:「现在的工具是怎么给模型的?返回一个数组吗?」「考虑把 tools 给 agent 的方式」「同时考虑两种模式,聊天和 coding」。拍定后它取代 `environment.md` §5(工具面三档)的说法;`environment.md` §4(MCP)里与本文冲突的以本文为准。附件怎么给模型在 `attachments.md`,那里的「引用路」依赖本文的 coding 会话。
 
 **判据**(与 `request-composition.md` 同一套):形状一致(两种会话各自每轮长得一样);缓存(工具面一轮内不变、轮间只在环境变化时变);token 不堆积(定义不每轮全量重发);对模型诚实(模型知道有哪些能力,没有的不假装有,拿不到的不悄悄消失)。
 
@@ -54,7 +54,7 @@ ToolSet { id: string; members: readonly string[] }
 **挑选**,只有两处:
 
 - agent 定义的 `tools:` 一行,写集合名或工具 id,混写都行(`tools: local, mcp:github, web_search`)。
-- 会话里 `tools.load`(§6),加载集合或工具,落账。
+- 会话里 `tools_load`(§6),加载集合或工具,落账。
 
 **工具面** = 挑中的东西展开、去重、**按 id 排序**(确定性顺序:进程重启、扩展激活顺序变了,字节不变)。挑了登记表里没有的(服务器没配、扩展没开):环境照算、面里没它、`agent.list` 的卡片标出来、日志一行;不静默也不报错。
 
@@ -65,12 +65,12 @@ ToolSet { id: string; members: readonly string[] }
 | 档 | 给模型什么 | 谁进这一档 | 什么时候变 |
 | --- | --- | --- | --- |
 | 常驻 | 完整定义,在 `tools` 字段里 | agent 挑中的集合与工具展开后的全部(含被挑中的 on-demand 工具,这就是「钉住」) | 轮开始时从环境快照取,整轮不变 |
-| 按需 | 只有名字和一句话,在提供者自己写的环境块里一行;模型要用先调 `tools.load`,定义才进 `tools` | `tier: 'on-demand'` 且没被挑中的:MCP 服务器的工具、以后的 skill 工具 | 名字那行随服务器连上掉线变;加载是会话事实,落账 `tools/loaded`,从那以后一直在 |
+| 按需 | 只有名字和一句话,在提供者自己写的环境块里一行;模型要用先调 `tools_load`,定义才进 `tools` | `tier: 'on-demand'` 且没被挑中的:MCP 服务器的工具、以后的 skill 工具 | 名字那行随服务器连上掉线变;加载是会话事实,落账 `tools/loaded`,从那以后一直在 |
 | 不给 | 不出现 | 没被挑中的常驻工具;设置关掉的 | 跟 agent 定义与设置走 |
 
 四条规矩:
 
-1. **一轮内不变**。工具面从轮开始的环境快照取,一轮里多次请求字节相同。唯一例外是加载:`tools.load` 之后,从本轮下一次请求起多出加载的那些,其余一个字节不动(只增)。这是加载付一次的代价:两家的缓存都把 `tools` 算进前缀,变一次重算一次。
+1. **一轮内不变**。工具面从轮开始的环境快照取,一轮里多次请求字节相同。唯一例外是加载:`tools_load` 之后,从本轮下一次请求起多出加载的那些,其余一个字节不动(只增)。这是加载付一次的代价:两家的缓存都把 `tools` 算进前缀,变一次重算一次。
 2. **轮间只在环境变化时变**。换 agent、改设置、加载了按需工具、一台 MCP 服务器的集合长了;变了接受一次缓存前缀重置,和系统提示变是一回事。不按调用频率排、不按「最近用过」挑。
 3. **加载过的不卸载**。`tools/loaded` 是账本记录,折进环境输入;服务器掉线后已加载的工具留在面上,调用时答「服务器断开」,不悄悄消失。重启后同一会话的工具面照样在,界面也知道模型加载了什么。
 4. **按需这一档不绑服务商**。Anthropic 有自家的工具搜索与延迟加载,OpenAI 没有对应物;我们的加载是账本记录,各家一样走。以后哪家的原生机制更省,在那家的协议类里作为优化接上,不改模型面。
@@ -92,13 +92,14 @@ ToolSet { id: string; members: readonly string[] }
 - `agent.activate` 给的 agent 的 `kind` 不含要激活的那一格,拒(具名错误),不悄悄不生效。
 - 环境变换:按 `environment.kind` 取那一格的 active,没有就取内置缺省;`tools` 一格 = `api.tools.resolve(定义的挑选).tools`;账本里会话自己定过的模型照旧优先于 agent。
 
-## 6. 按需加载:这次只定形状,S3-1 做
+## 6. 按需加载:形状 10-17 定,S3-1 ⑤a 10-18 落地
 
 - `Tool.tier: 'resident' | 'on-demand'`,缺省 `resident`。on-demand 的工具不在核心缺省面上;只有被 agent 挑中(钉住)或 `tools/loaded` 过的才进。
 - 名字清单由提供工具的扩展写进**自己的环境块**(MCP 扩展每台服务器一行:`mcp: github 已连接,12 个工具:issues_list, pr_create, …`,超过 30 个只列前 30 加「等 N 个」),核心不生成清单。与 `environment.md` §4 一致。
-- 核心工具 `tools.load { names }`:`names` 是集合名或工具 id;origin core、`tier` resident,**只在登记表里有 on-demand 工具时**才进面。校验名字存在 → 落账 `tools/loaded { names, by: 'model' | 'user' }` → 环境输入变 → 本轮下一次请求起 `tools` 多了它们(展开后与已有的合并、去重、排序)。界面里 `@github` 走同一条记录,`by: 'user'`。
+- 核心工具 `tools_load { names }`:`names` 是集合名或工具 id;origin core、`tier` resident,**只在登记表里有 on-demand 工具时**才进面。校验名字存在 → 落账 `tools/loaded { names, by: 'model' | 'user' }` → 环境输入变 → 本轮下一次请求起 `tools` 多了它们(展开后与已有的合并、去重、排序)。界面里 `@github` 走同一条记录,`by: 'user'`。
+- **实现(10-18,S3-1 ⑤a)**:id 是 `tools_load`,不是本节原写的 `tools.load` —— OpenAI 与 Anthropic 的函数名只收字母、数字、`_`、`-`,点号直接 400,而新后端发给服务商的工具名就是登记的 id、不做别名。进面的位置与原写法有出入:它不在 `residentIds()` 与 `local` 集合里,由环境计算在全部变换之后经 `Toolkit.onDemandSurface(loadedTools)` 并进 `tools` 一格(登记表里有按需工具时带上它,再加上加载过的名字展开出的按需工具),这样 agent 扩展整个换掉 `tools` 时它也在;一轮里加载了,同一轮下一次请求起生效(`session-run.ts` 每次请求重算这一格)。加载集合只带进其中的按需成员,常驻成员不跟进来,一轮内 system 与用法段逐字不变。`FoldedMeta.loadedTools` 可选;用户那条路(契约 `session.loadTools`)传常驻名字整条拒 `TOOL_NOT_ON_DEMAND`,不落空记录;工具里中途问人用 `ToolContext.askPermission(title, effects?)`,effects 不传就用工具自己的。
 - 折账:`FoldedMeta.loadedTools: string[]`(记的是挑选,不是展开结果;展开在算环境时做,所以服务器后来加的工具也在),进环境输入。
-- 以上只写在这里,契约与代码都不动,等 MCP(S3-1)一起落;免得先立一堆没人消费的类型。
+- 10-17 写本节时契约与代码都没动(免得先立一堆没人消费的类型);10-18 随 S3-1 ⑤a 落地:记录 `tools/loaded { names, by: model | user }`、契约 `session.loadTools`、核心工具 `tools_load`、`Toolkit.tierOf / onDemandSurface`、`ToolContext.loadTools / askPermission`,测试 `session-tools-load.test.ts` 八条。
 
 ## 7. 不变量(每条一个会红的测试)
 
@@ -129,7 +130,7 @@ ToolSet { id: string; members: readonly string[] }
 
 1. 模式是会话种类,建时定,不可变(§1)。
 2. chat 会话不许带 `workdir`,coding 必须带(§1)。候选:chat 也允许带,工具照旧不给。我倾向不许:少一种「有目录但没工具」的中间态。
-3. **已拍(10-17)**:工具面按集合配置 —— 谁登记工具谁登记集合,挑选只在 agent 定义与 `tools.load` 两处,核心缺省面不认会话种类(§2)。
+3. **已拍(10-17)**:工具面按集合配置 —— 谁登记工具谁登记集合,挑选只在 agent 定义与 `tools_load` 两处,核心缺省面不认会话种类(§2)。
 4. 三档与四条规矩(§3);加载是一轮内工具面唯一的变化,前缀重算一次。
 5. 常驻工具可带用法段进系统提示、按需工具不许(§4)。
 6. agent 扩展内置两只缺省定义按 kind 选;`agent.active` 按 kind 两格(§5)。候选:仍一格,kind 不匹配时退回内置缺省。我倾向两格:用户可以同时有自己的聊天 agent 与编码 agent。

@@ -1,3 +1,4 @@
+import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
@@ -10,6 +11,8 @@ export interface ToolContext {
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: { track(pgid: number): () => void }
+  loadTools(names: readonly string[]): Promise<void>
+  askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
 }
 
 export class ToolArgsError extends Error {

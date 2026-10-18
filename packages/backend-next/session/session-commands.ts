@@ -113,7 +113,7 @@ export class Session {
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
     this.state = state
     this.environmentState = new SessionEnvironmentState({
-      stages: deps.stages, log: deps.log.child('environment'),
+      stages: deps.stages, toolkit: deps.toolkit, log: deps.log.child('environment'),
       onChanged: (environment) => deps.signals.emit(ENVIRONMENT_CHANGED_SIGNAL, { sessionId: id, environment }),
     })
   }
@@ -152,7 +152,17 @@ export class Session {
   }
 
   environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds() })
+    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [] })
+  }
+
+  async loadTools(names: readonly string[]): Promise<{ loadedTools: readonly string[] }> {
+    const unique = [...new Set(names)]
+    const unknown = unique.filter((name) => this.deps.toolkit.tierOf(name) === null)
+    if (unknown.length > 0) throw new ContractError('TOOL_NOT_FOUND', `登记表里没有这些工具或工具集合:${unknown.join(', ')}`)
+    const resident = unique.filter((name) => this.deps.toolkit.tierOf(name) === 'resident')
+    if (resident.length > 0) throw new ContractError('TOOL_NOT_ON_DEMAND', `这些是常驻工具或只含常驻工具的集合,不用加载:${resident.join(', ')}`)
+    await this.ledger.append({ type: 'tools/loaded', data: { names: unique, by: 'user' } })
+    return { loadedTools: this.state.meta.loadedTools ?? [] }
   }
 
   invalidate(): void {

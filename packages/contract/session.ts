@@ -77,7 +77,7 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡、加载按需工具;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
       description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)',
@@ -103,6 +103,11 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       description: '答一张权限卡',
       input: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1), decision: z.enum(['allow', 'deny']) }),
       output: z.object({ answered: z.boolean() }),
+    },
+    loadTools: {
+      description: '用户点名加载按需工具(界面里 @ 一个工具集合或一只工具):names 是工具 id 或工具集合名,记 tools/loaded(by user),答这个会话加载过的全部名字(累加、去重、保序)。会话里正在跑的轮从下一次模型请求起、之后每一轮,工具面上都多出这些名字展开出的按需工具,不卸载。有名字不在登记表里整条拒(TOOL_NOT_FOUND);有名字是常驻工具或只含常驻工具的集合整条拒(TOOL_NOT_ON_DEMAND)',
+      input: z.object({ sessionId: z.string().min(1), names: z.array(z.string().min(1)).min(1) }),
+      output: z.object({ loadedTools: z.array(z.string()) }),
     },
   },
   queries: {
@@ -158,6 +163,8 @@ export const sessionContract = defineContract('session', '会话:建、开分支
     BRANCH_NOT_FOUND: '这个会话里没有这条分支',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',
+    TOOL_NOT_FOUND: '登记表里没有这个工具或工具集合',
+    TOOL_NOT_ON_DEMAND: '常驻工具与只含常驻工具的集合不用加载',
     CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',
     CHAT_WITH_WORKDIR: 'chat 会话不带工作目录;要工作目录就建 coding 会话',
     PROJECT_WITHOUT_WORKDIR: 'project 会话必须带工作目录',

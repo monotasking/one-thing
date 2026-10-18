@@ -145,6 +145,7 @@ export class Run {
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
+    const tools = (): readonly string[] => [...new Set([...environment.tools, ...toolkit.onDemandSurface(fold().meta.loadedTools ?? []).tools])].sort()
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
       io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(providerId, modelId)), reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') } },
@@ -165,11 +166,14 @@ export class Run {
         },
       },
       toolkit: {
-        surface: () => toolkit.surface(environment.tools),
-        usage: () => toolkit.usage(environment.tools),
+        surface: () => toolkit.surface(tools()),
+        usage: () => toolkit.usage(tools()),
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
-          { sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, tools: environment.tools, askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context },
+          {
+            sessionId: setup.sessionId, runId: this.id, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context,
+            loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
+          },
           recorder.toolkit(),
         ),
       },

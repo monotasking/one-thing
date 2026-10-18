@@ -1,0 +1,69 @@
+{
+  "model": "m",
+  "instructions": "sys",
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "列一下 issue"
+        }
+      ]
+    },
+    {
+      "type": "function_call",
+      "call_id": "l1",
+      "name": "tools_load",
+      "arguments": "{\"names\":[\"github\"]}"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "l1",
+      "output": "已加载:github;下一次请求起可用"
+    },
+    {
+      "type": "function_call",
+      "call_id": "i1",
+      "name": "github__issues_list",
+      "arguments": "{\"state\":\"open\"}"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "i1",
+      "output": "#12 登录页白屏"
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "开着的只有 #12。"
+        }
+      ]
+    }
+  ],
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "stream": true,
+  "tools": [
+    {
+      "type": "function",
+      "name": "read",
+      "description": "读文件",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ]
+}

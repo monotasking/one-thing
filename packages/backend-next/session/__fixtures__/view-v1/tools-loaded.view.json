@@ -1,0 +1,52 @@
+[
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "列一下 issue"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "tool_use",
+        "id": "l1",
+        "name": "tools_load",
+        "input": {
+          "names": [
+            "github"
+          ]
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "l1",
+        "content": "已加载:github;下一次请求起可用",
+        "isError": false
+      },
+      {
+        "kind": "tool_use",
+        "id": "i1",
+        "name": "github__issues_list",
+        "input": {
+          "state": "open"
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "i1",
+        "content": "#12 登录页白屏",
+        "isError": false
+      },
+      {
+        "kind": "text",
+        "text": "开着的只有 #12。"
+      }
+    ]
+  }
+]

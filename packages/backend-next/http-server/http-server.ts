@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { serve, type ServerType } from '@hono/node-server'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { bearerAuth } from 'hono/bearer-auth'
 import { HTTPException } from 'hono/http-exception'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
@@ -117,6 +117,13 @@ export class HttpServer {
 
   private app(): Hono {
     const app = new Hono()
+    app.use(async (c, next) => {
+      try {
+        await next()
+      } catch (thrown) {
+        return this.internalError(c, thrown, String(thrown))
+      }
+    })
     app.use(bearerAuth({ token: this.token }))
     app.onError((err, c) => {
       if (err instanceof ContractError) return c.json(errorBody(err.code, err.message, err.details), statusOf(err.code))
@@ -124,8 +131,7 @@ export class HttpServer {
         const code = codeOf(err)
         return c.json(errorBody(code, err.message === '' ? COMMON_ERRORS[code] : `${COMMON_ERRORS[code]}:${err.message}`), statusOf(code))
       }
-      this.options.log.error('http request failed', { method: c.req.method, path: c.req.path, err })
-      return c.json(errorBody('INTERNAL', `${COMMON_ERRORS.INTERNAL}:${err.message}`), 500)
+      return this.internalError(c, err, err.message)
     })
     app.notFound((c) => c.json(errorBody('NOT_FOUND', `${COMMON_ERRORS.NOT_FOUND}:${c.req.method} ${c.req.path}`), 404))
     app.get(STREAM_PATH, (c) => streamSSE(c, (stream) => this.serveStream(stream, c.req.query('session') ?? null, Number(c.req.query('after') ?? '0'))))
@@ -133,6 +139,11 @@ export class HttpServer {
     app.get(OPENAPI_PATH, (c) => c.json(openapi))
     for (const routes of this.mounted) app.route('/', routes)
     return app
+  }
+
+  private internalError(c: Context, err: unknown, detail: string): Response {
+    this.options.log.error('http request failed', { method: c.req.method, path: c.req.path, err })
+    return c.json(errorBody('INTERNAL', `${COMMON_ERRORS.INTERNAL}:${detail}`), 500)
   }
 
   private async serveStream(stream: SSEStreamingApi, sessionId: string | null, after: number): Promise<void> {

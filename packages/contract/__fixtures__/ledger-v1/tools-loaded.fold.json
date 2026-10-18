@@ -1,0 +1,103 @@
+{
+  "meta": {
+    "id": "loaded",
+    "kind": "coding",
+    "title": "按需工具",
+    "workdir": "/work/repo",
+    "providerId": null,
+    "modelId": null,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 4001,
+    "updatedAt": 4014,
+    "ledgerVersion": 1,
+    "loadedTools": [
+      "github",
+      "linear"
+    ]
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 4002,
+      "branchId": "main",
+      "content": "列一下 issue",
+      "attachments": [],
+      "source": "user",
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 4003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "tool",
+          "requestIndex": 0,
+          "id": "l1",
+          "toolId": "tools_load",
+          "args": {
+            "names": [
+              "github"
+            ]
+          },
+          "status": "done",
+          "ok": true,
+          "result": {
+            "text": "已加载:github;下一次请求起可用"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "tool",
+          "requestIndex": 1,
+          "id": "i1",
+          "toolId": "github__issues_list",
+          "args": {
+            "state": "open"
+          },
+          "status": "done",
+          "ok": true,
+          "result": {
+            "text": "#12 登录页白屏"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "text",
+          "requestIndex": 2,
+          "content": "开着的只有 #12。",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 2550,
+        "outputTokens": 22
+      },
+      "requests": 3,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    }
+  ],
+  "permissions": [],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 15
+}

@@ -9,6 +9,8 @@ import { CORE_CONTRACTS } from '@onething/contract/contract-roster'
 import { OPENAPI_PATH, callPath, type StreamFrame } from '@onething/contract/contract-define'
 import { sessionContract } from '@onething/contract/session'
 import { Client, Transport, readDiscovery } from '@onething/client-next/client-next'
+import { defineExtension } from '@onething/backend-next/extension'
+import { createStderrLogger } from '@onething/backend-next/logging'
 import { assembleBackend, type Backend } from '../../backend.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../extensions/fake-provider/fake-provider-extension.js'
 
@@ -50,6 +52,33 @@ describe('HTTP 面', () => {
     await expect(session.commands.send({ sessionId: '', text: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
     await expect(session.commands.send({ sessionId: 'ghost', text: 'x' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
     await expect(client.transport.call('session', 'nope', {})).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  })
+
+  it('路由抛出的不是 Error(一个字串):答 500 { code: INTERNAL, message 带着它 },日志记一行 error', async () => {
+    const lines: string[] = []
+    const thrower = defineExtension({
+      manifest: { id: 'string-thrower', name: 'string-thrower', version: '0', description: '挂一条抛字串的路由' },
+      activate(api) {
+        const routes = new Hono()
+        routes.post('/api/string-thrower/boom', () => { throw 'kaboom' })
+        api.http.mount(routes)
+      },
+    })
+    const other = await assembleBackend({
+      storeRoot: path.join(root, 'store-thrower'), extensions: [fakeProviderExtension, thrower], defaults: { providerId: 'fake', modelId: 'fake-1' },
+      log: createStderrLogger('test', (line) => { lines.push(line) }),
+    })
+    try {
+      const address = other.address()!
+      const response = await fetch(`${address.baseUrl}/api/string-thrower/boom`, { method: 'POST', headers: { authorization: `Bearer ${address.token}`, 'content-type': 'application/json' }, body: '{}' })
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({ error: { code: 'INTERNAL', message: '后端内部错误:kaboom' } })
+      const errors = lines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'error')
+      expect(errors).toHaveLength(1)
+      expect(errors[0]).toMatchObject({ msg: 'http request failed', method: 'POST', path: '/api/string-thrower/boom', err: { value: 'kaboom' } })
+    } finally {
+      await other.dispose()
+    }
   })
 
   it('一轮对话走 HTTP:建会话、发消息、事件流收到记录与流式块信号、列表与账本查询;客户端断开后服务端不再持有那条流', async () => {

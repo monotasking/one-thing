@@ -6,7 +6,8 @@ import { PermissionDesk } from '@onething/backend-next/permission'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit } from '../toolkit-runner.js'
 import { resolveSelection, type ToolSet } from '../toolkit-set.js'
-import { Tool } from '../toolkit-tool.js'
+import { Tool, ToolArgsError, type ToolContext } from '../toolkit-tool.js'
+import { LoadTool } from '../tools/toolkit-tool-load.js'
 import * as toolkitEntry from '../toolkit.js'
 import { CORE_TOOLS } from '../toolkit.js'
 
@@ -61,13 +62,49 @@ describe('工具集合', () => {
     expect(Object.keys(toolkitEntry)).not.toContain('resolveSelection')
   })
 
-  it('residentIds 是全部常驻工具(不含 on-demand)按 id 排序;surface 不论登记顺序都按 id 排序', () => {
+  it('residentIds 是全部常驻工具(不含 on-demand,也不含 tools_load)按 id 排序;surface 不论登记顺序都按 id 排序', () => {
     const kit = toolkit()
     kit.register(new StubTool('zeta'), 'ext:x')
     kit.register(new StubTool('alpha', 'on-demand'), 'ext:x')
     expect(kit.residentIds()).toEqual(['bash', 'read', 'write', 'zeta'])
-    expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'read', 'write', 'zeta'])
+    expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'read', 'tools_load', 'write', 'zeta'])
     expect(kit.surface(['zeta', 'write', 'alpha']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['ext:x:alpha', 'core:write', 'ext:x:zeta'])
     expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'read', 'write', 'zeta'])
+  })
+
+  it('tools_load 是核心登记的常驻工具,不在 residentIds、不在 local 里;onDemandSurface 只在登记表里有按需工具时带它,并把加载的名字展开成其中的按需工具(常驻成员不带),登记表里没了的进 unknown', () => {
+    const kit = toolkit()
+    expect(kit.surface(['tools_load']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['core:tools_load'])
+    expect(kit.resolve(['local']).tools).not.toContain('tools_load')
+    expect(kit.onDemandSurface(['local'])).toEqual({ tools: [], unknown: [] })
+    const unregister = kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools')
+    kit.registerSet({ id: 'probe', members: ['probe_a', 'read'] }, 'ext:probe-tools')
+    expect(kit.residentIds()).toEqual(['bash', 'read', 'write'])
+    expect(kit.onDemandSurface([])).toEqual({ tools: ['tools_load'], unknown: [] })
+    expect(kit.onDemandSurface(['probe', 'ghost'])).toEqual({ tools: ['probe_a', 'tools_load'], unknown: ['ghost'] })
+    expect(['probe', 'probe_a', 'local', 'read', 'tools_load', 'ghost'].map((name) => kit.tierOf(name))).toEqual(['on-demand', 'on-demand', 'resident', 'resident', 'resident', null])
+    unregister()
+    expect(kit.onDemandSurface(['probe'])).toEqual({ tools: [], unknown: ['probe_a'] })
+    expect(kit.tierOf('probe')).toBe('resident')
+  })
+
+  it('tools_load 的参数:不存在的名字答「没有叫 X 的工具或工具集合」,常驻的答「X 已在面上」,一个不对整条拒;合格的去重保序;run 经 ctx.loadTools 落,答已加载与何时可用', async () => {
+    const kit = toolkit()
+    kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools')
+    kit.registerSet({ id: 'probe', members: ['probe_a'] }, 'ext:probe-tools')
+    const load = new LoadTool(kit)
+    expect(load.tier).toBe('resident')
+    expect(load.effects).toEqual([])
+    expect(() => load.parse({ names: ['nope'] })).toThrow('工具 tools_load 的参数不对:没有叫 nope 的工具或工具集合;什么都没加载')
+    expect(() => load.parse({ names: ['probe', 'read', 'local'] })).toThrow('工具 tools_load 的参数不对:read 已在面上;local 已在面上;什么都没加载')
+    for (const bad of [{}, { names: [] }, { names: 'probe' }, { names: [''] }]) expect(() => load.parse(bad)).toThrow(ToolArgsError)
+    expect(load.parse({ names: ['probe', 'probe_a', 'probe'] })).toEqual({ names: ['probe', 'probe_a'] })
+    const loaded: (readonly string[])[] = []
+    const ctx: ToolContext = {
+      sessionId: 's', runId: 'r', workdir: null, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+      loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')),
+    }
+    expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })
+    expect(loaded).toEqual([['probe', 'probe_a']])
   })
 })

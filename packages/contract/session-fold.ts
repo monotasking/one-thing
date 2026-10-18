@@ -14,6 +14,7 @@ export interface FoldedMeta {
   readonly ordinal?: number
   readonly providerId: string | null
   readonly modelId: string | null
+  readonly loadedTools?: readonly string[]
   readonly archived: boolean
   readonly deleted: boolean
   readonly createdAt: number | null
@@ -186,6 +187,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
       return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by } : p) }
+    case 'tools/loaded':
+      return { ...state, meta: { ...state.meta, loadedTools: [...new Set([...(state.meta.loadedTools ?? []), ...record.data.names])] } }
     default: {
       const extId = extIdOf(record.type)
       if (extId === null) return state

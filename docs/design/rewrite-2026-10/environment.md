@@ -1,6 +1,6 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
-状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息(10-17 两改,最终版见 `request-composition.md`:每轮一条小块放用户消息前、发过的留历史、`run/start` 记快照;项目说明进系统提示)、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools.load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
+状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息(10-17 两改,最终版见 `request-composition.md`:每轮一条小块放用户消息前、发过的留历史、`run/start` 记快照;项目说明进系统提示)、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools_load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了
 
@@ -81,7 +81,7 @@
 | 根目录说明文件改了 | project 扩展监听 | 系统提示的 `project` 段(缓存前缀重置一次) |
 | 装卸 skill | skills 扩展 `invalidate()` | system 的全局清单(下一轮 system 变)、环境块 `skills` |
 | MCP 连上 / 掉线 / `list_changed` | mcp 扩展 `invalidate()` | `mcp` |
-| `tools.load` | 账本 `tools/loaded` | 工具定义本身;`mcp` 那行的「未加载」字样 |
+| `tools_load` | 账本 `tools/loaded` | 工具定义本身;`mcp` 那行的「未加载」字样 |
 | 跨天 | date 扩展 | `date` |
 | 设置、agent 定义 | 文件 | 视内容 |
 
@@ -129,10 +129,10 @@
 | 档 | 什么进请求 | 谁决定 |
 | --- | --- | --- |
 | **常驻** | 完整定义:内置工具,加 agent 定义或设置钉住的服务器 | agent 定义 / 设置 |
-| **已连未加载** | 只有名字:环境块 `mcp` 每台一行 —— 服务器名、一句说明、工具名清单(超过 30 个只列前 30 加「等 N 个」) | 模型要用时调宿主级 `tools.load({ server })` 或 `tools.load({ names })`,定义进下一次请求 |
+| **已连未加载** | 只有名字:环境块 `mcp` 每台一行 —— 服务器名、一句说明、工具名清单(超过 30 个只列前 30 加「等 N 个」) | 模型要用时调核心工具 `tools_load({ names })`(names 写集合名 `mcp:<服务器 id>` 或工具 id),定义进下一次请求 |
 | **未连** | 一行「可启用」 | 人点头(权限卡)才连 |
 
-**加载是会话事实**:`tools.load` 落一条 `tools/loaded { names }`,环境的 `tools` 一格从账本折出来,所以重启后同一会话的工具面不变,界面也知道。界面里 `@github` 走同一条路,不经模型。`tools.load` 是宿主级工具,对内置、MCP、将来的插件一视同仁,它管的是工具面不是 MCP。
+**加载是会话事实**:`tools_load` 落一条 `tools/loaded { names }`,环境的 `tools` 一格从账本折出来,所以重启后同一会话的工具面不变,界面也知道。界面里 `@github` 走同一条路,不经模型。`tools_load` 是宿主级工具,对内置、MCP、将来的插件一视同仁,它管的是工具面不是 MCP。
 
 名字的代价:一个名字约 5 token,一百个工具约 500 token,进环境块一次、以后只在变化时重发。
 
@@ -143,7 +143,7 @@
 | 历史回放 | 每条 `context/update` 在原位置重现为一条 system 消息,与当时同一渲染函数;**第一笔先修** |
 | `context/update { runId, requestIndex, set, removed }` | 替换今天的 `context/turn-update { messageId }`(S0 未封板,金样跟着改);今天只在轮开头产生 |
 | `system` 消息角色 | 视图层的 `ModelMessage` 多一种角色,协议类各自映射(OpenAI 一族原样 `system`,Anthropic 紧挨的 `user`);正文只有 `<system-reminder>` 包着的 key 行,不出现 environment 字样 |
-| `tools.load` 宿主级工具 + 记录 `tools/loaded` | 名字常在、定义按需;加载是会话事实 |
+| `tools_load` 宿主级工具 + 记录 `tools/loaded` | 名字常在、定义按需;加载是会话事实 |
 | 预算表 | `request/recipe` 带分段估算,`request/response` 带真实值校准(§9) |
 | `api.tools.register(tool)` | 扩展登记工具,停用自动注销 |
 | 环境 `tools` 一格 + `toolkit.surface(ids)` | 本会话工具面由环境决定 |
@@ -159,7 +159,7 @@
 5. 核心目录零提示词文本:两格初值为空,全由登记者填(进 `core:gate`)。
 6. `invalidate()` 让所有打开的会话重算、各发一次信号。
 7. skills:全局清单在 system、项目清单在环境块;项目盖用户;换目录后尾部只有 `skills` 与 `project`;`skill` 工具答得出正文与附件。
-8. MCP(SDK 内存运输起假服务器):未钉住的服务器只在环境块里列名字;`tools.load` 后定义进面、落账、重启仍在;调一次转发到位;`list_changed` 后面与块都变;断开后块写断开、工具下线;调用问人;资源从不出现在面上。
+8. MCP(SDK 内存运输起假服务器):未钉住的服务器只在环境块里列名字;`tools_load` 后定义进面、落账、重启仍在;调一次转发到位;`list_changed` 后面与块都变;断开后块写断开、工具下线;调用问人;资源从不出现在面上。
 9. 每次请求的 `request/recipe` 带分段预算,各段之和等于总估算;`request/response` 的真实值与估算的比写进校准;CLI `session budget` 答得出表。
 
 ## 9. 上下文预算:每次请求占了什么,分段记
@@ -193,7 +193,7 @@
 | --- | --- | --- |
 | 1 | 环境块是独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);10-17 起每次请求现挂当前全量、放在本轮用户消息之前,不差分、不回放、不记账(U26) | 已做(10-16 / 10-17) |
 | 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9;计数走 `Provider.tokenizer` | 已做(10-16) |
-| 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`;保证 5、6 | 已做(10-16 / 10-17);`tools.load` 与 `tools/loaded` 等 MCP(S3-1)有了成百的工具再做 |
+| 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`;保证 5、6 | 已做(10-16 / 10-17);`tools_load` 与 `tools/loaded` 等 MCP(S3-1)有了成百的工具再做 |
 | 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录,§3b);保证 1 | S0-5 |
 | 5 | `mcp` 扩展(三档、名字清单、询问人、采样、契约) | S3-1 |
 | 6 | `skills` 扩展(全局进 system、项目进块、`skill` 工具) | S3-3 |

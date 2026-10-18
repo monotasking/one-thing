@@ -3,6 +3,7 @@ import type { FoldedMeta } from '@onething/contract/session-fold'
 import { appendable, type SessionEnvironment } from '@onething/contract/stages'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
+import type { Toolkit } from '@onething/backend-next/toolkit'
 
 export interface EnvironmentInputs {
   readonly meta: FoldedMeta
@@ -11,10 +12,12 @@ export interface EnvironmentInputs {
   readonly extensionsRevision: string
   readonly sessionRevision: number
   readonly tools: readonly string[]
+  readonly loadedTools: readonly string[]
 }
 
 export interface SessionEnvironmentStateOptions {
   readonly stages: ExtensionHost
+  readonly toolkit: Pick<Toolkit, 'onDemandSurface'>
   readonly log: Logger
   readonly onChanged?: (environment: SessionEnvironment) => void
 }
@@ -77,9 +80,12 @@ export class SessionEnvironmentState {
       signal: new AbortController().signal,
       log: this.options.log,
     })
+    const onDemand = this.options.toolkit.onDemandSurface(inputs.loadedTools)
+    if (onDemand.unknown.length > 0) this.options.log.warn('loaded tools are no longer registered', { sessionId: inputs.meta.id, unknown: onDemand.unknown })
     const ledgerFacts = {
       providerId: inputs.meta.providerId ?? transformed.providerId,
       modelId: inputs.meta.modelId ?? transformed.modelId,
+      tools: [...new Set([...transformed.tools, ...onDemand.tools])].sort(),
     }
     return Object.freeze({ ...transformed, ...ledgerFacts })
   }

@@ -52,7 +52,7 @@ const contextWith = (tools: readonly string[], workdir: string | null = '/workdi
   const signal = new AbortController().signal
   return {
     sessionId: 's', runId: 'r', workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger },
+    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger }, loadTools: () => Promise.resolve(),
   }
 }
 
@@ -184,11 +184,11 @@ describe('用法段的登记规矩', () => {
   it('按需工具带用法段:扩展登记与核心登记都当场拒,错误里写着工具 id;不带用法段的按需工具、带用法段的常驻工具照常登记;工具定义(surface)永远不带 usage,用法另走 usage(ids)', () => {
     const kit = toolkitOf([])
     expect(() => kit.register(new DocumentedTool('issues_list', 'on-demand', '先列再建'), 'ext:x')).toThrow(/按需工具不许带用法段:issues_list/)
-    expect(kit.surface()).toEqual([])
+    expect(kit.surface().map((spec) => spec.name)).toEqual(['tools_load'])
     expect(() => toolkitOf([new DocumentedTool('lazy', 'on-demand', '说明')])).toThrow(/按需工具不许带用法段:lazy/)
     kit.register(new DocumentedTool('plain', 'on-demand', undefined), 'ext:x')
     kit.register(new DocumentedTool('guide', 'resident', '先读再写'), 'ext:x')
-    expect(kit.surface()).toEqual([
+    expect(kit.surface(['guide', 'plain'])).toEqual([
       { name: 'guide', description: '占位', inputSchema: { type: 'object' }, origin: 'ext:x' },
       { name: 'plain', description: '占位', inputSchema: { type: 'object' }, origin: 'ext:x' },
     ])

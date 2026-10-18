@@ -142,6 +142,8 @@ export type PermissionAsked = Rec<'permission/asked', {
 }>
 export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' }>
 
+export type ToolsLoaded = Rec<'tools/loaded', { readonly names: readonly string[]; readonly by: 'model' | 'user' }>
+
 export type ExtRecord = Rec<`ext/${string}`, unknown>
 
 export type SessionRecord =
@@ -154,6 +156,7 @@ export type SessionRecord =
   | PartEnd
   | ToolCallCall | ToolCallResult
   | PermissionAsked | PermissionAnswered
+  | ToolsLoaded
   | ExtRecord
 
 export type SealedSessionRecord = SessionRecord & { readonly seq: number; readonly time: number }
@@ -168,6 +171,7 @@ export const SESSION_RECORD_TYPES = [
   'part/end',
   'toolCall/call', 'toolCall/result',
   'permission/asked', 'permission/answered',
+  'tools/loaded',
 ] as const satisfies readonly Exclude<SessionRecord, ExtRecord>['type'][]
 
 export const SESSION_LEDGER_VERSION = 1
