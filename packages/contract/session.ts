@@ -16,6 +16,7 @@ export interface SessionBudget {
 
 export interface SessionStatus {
   readonly running: boolean
+  readonly runningBranches: readonly string[]
   readonly pendingPermissions: number
   readonly lastRunOutcome: RunOutcome | null
 }
@@ -76,21 +77,26 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。', {
+export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
       description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)',
       input: z.object({ id: z.string().min(1).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
       output: z.object({ id: z.string() }),
     },
+    branch: {
+      description: '从一条消息处开一条分支:记 branch/created,父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的',
+      input: z.object({ sessionId: z.string().min(1), fromMessageId: z.string().min(1), title: z.string().optional() }),
+      output: z.object({ branchId: z.string() }),
+    },
     send: {
-      description: '发一条用户消息;会话正忙就并入当前轮。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
-      input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional(), attachments: z.array(attachmentInputSchema).optional() }),
+      description: '发一条用户消息到一条分支(branchId 不给 = 根分支);这条分支正忙就并入它当前那一轮,别的分支在跑不影响。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
+      input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional(), attachments: z.array(attachmentInputSchema).optional(), branchId: z.string().min(1).optional() }),
       output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean() }),
     },
     abort: {
-      description: '中止正在跑的一轮',
-      input: sessionIdInput,
+      description: '中止正在跑的一轮:给 branchId 只停那条分支的,不给就停这个会话所有分支的',
+      input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
       output: z.object({ aborted: z.boolean() }),
     },
     respondPermission: {
@@ -126,8 +132,8 @@ export const sessionContract = defineContract('session', '会话:建、发消息
       output: z.array(permissionCardSchema),
     },
     inFlight: {
-      description: '在飞那一轮已收到但还没结束的块(断线重连补半截回复)',
-      input: sessionIdInput,
+      description: '一条分支(branchId 不给 = 根分支)在飞那一轮已收到但还没结束的块(断线重连补半截回复)',
+      input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
       output: inFlightSchema,
     },
     toolOutput: {
@@ -148,6 +154,8 @@ export const sessionContract = defineContract('session', '会话:建、发消息
   errors: {
     SESSION_NOT_FOUND: '没有这个会话',
     SESSION_EXISTS: '这个 id 的会话已经有了(删了的也算);不给 id 就由后端生成',
+    MESSAGE_NOT_FOUND: '这个会话里没有这条消息,或它已删除',
+    BRANCH_NOT_FOUND: '这个会话里没有这条分支',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',
     CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',

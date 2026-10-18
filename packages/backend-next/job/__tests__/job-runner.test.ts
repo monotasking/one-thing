@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
 import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { defineExtension, Tool, type ExtensionDefinition, type InboxSource, type ToolContext } from '@onething/backend-next/extension'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
@@ -464,6 +464,155 @@ describe('崩溃恢复', () => {
     await waitFor(async () => started(await recordsOf(w, job.id)).length === 1)
     w = world = await w.reopen()
     expect(await jobOf(w, job.id)).toMatchObject({ status: 'interrupted', currentNodeId: 'a' })
+  })
+})
+
+describe('fanout 节点', () => {
+  const GATE_DIRECTIVE = '!tool gate {"q":"{{input.q}}"}'
+  const compareFlow = (sessionId: string, runs: Extract<Workflow['nodes'][string], { readonly kind: 'fanout' }>['runs'], next: string | null = null): Workflow => ({
+    id: 'compare',
+    start: 'compare',
+    nodes: {
+      compare: { kind: 'fanout', session: { id: sessionId }, from: 'latest', runs, next },
+      ...(next === null ? {} : { [next]: { kind: 'call', prompt: '评:{{nodes.compare.output}}', next: null } as const }),
+    },
+  })
+  const twoModels = [
+    { message: GATE_DIRECTIVE, override: { modelId: 'fake-1' }, title: '甲' },
+    { message: GATE_DIRECTIVE, override: { modelId: 'fake-counted' }, title: '乙' },
+  ]
+
+  async function sessionWithOneTurn(w: World): Promise<{ id: string; latest: string }> {
+    const session = await w.sessions.create({ workdir: w.workdir })
+    await session.send({ text: '先聊一句' })
+    await session.idle()
+    return { id: session.id, latest: session.fold().messages[1].id }
+  }
+
+  function fanoutStarted(records: readonly SealedJobRecord[]): { runIds: readonly string[]; branchIds: readonly string[] } {
+    const data = started(records).find((record) => record.data.kind === 'fanout')?.data
+    return { runIds: data?.runIds ?? [], branchIds: data?.branchIds ?? [] }
+  }
+
+  it('在根分支最后一条消息处开两条分支、两个模型并行各跑一轮:node-started 记 runIds 与 branchIds(runId 为 null),两条都卡在工具里时 runningBranches 两条;输出按 runs 顺序 [{ branchId, providerId, modelId, text }],下一节点的 {{nodes.compare.output}} 拿得到;根分支一条没多', async () => {
+    const gate = new Gate()
+    const w = await open([gateExtension(gate)])
+    const session = await sessionWithOneTurn(w)
+    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels, 'judge'), { q: '天气' }, { by: 'user' })
+    await waitFor(() => gate.runs === 2)
+    const { runIds, branchIds } = fanoutStarted(await recordsOf(w, job.id))
+    expect(started(await recordsOf(w, job.id))[0].data).toEqual({ nodeId: 'compare', kind: 'fanout', runId: null, sessionId: session.id, runIds, branchIds })
+    expect(runIds).toHaveLength(2)
+    expect((await w.sessions.status(session.id)).runningBranches).toEqual(branchIds)
+    expect((await jobOf(w, job.id)).startedNode).toMatchObject({ nodeId: 'compare', kind: 'fanout', runIds, branchIds })
+    gate.open()
+    await waitStatus(w, job.id, 'completed')
+
+    const text = 'echo(2): !tool gate {"q":"天气"}'
+    const output = [
+      { branchId: branchIds[0], providerId: 'fake', modelId: 'fake-1', text },
+      { branchId: branchIds[1], providerId: 'fake', modelId: 'fake-counted', text },
+    ]
+    const records = await recordsOf(w, job.id)
+    expect(types(records)).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/node-ended', 'job/node-started', 'job/node-ended', 'job/ended'])
+    expect(records[1].data).toMatchObject({ sessionId: session.id })
+    expect(records[3].data).toEqual({ nodeId: 'compare', outcome: 'completed', output })
+    expect((await jobOf(w, job.id)).outputs.judge).toBe(`echo(1): 评:${JSON.stringify(output)}`)
+
+    const folded = await w.sessions.fold(session.id)
+    expect(branchIds.map((id) => folded.branches[id])).toEqual([
+      { id: branchIds[0], parentBranchId: ROOT_BRANCH_ID, fromMessageId: session.latest, title: '甲' },
+      { id: branchIds[1], parentBranchId: ROOT_BRANCH_ID, fromMessageId: session.latest, title: '乙' },
+    ])
+    expect(folded.messages.filter((m) => m.branchId === ROOT_BRANCH_ID)).toHaveLength(2)
+    const ledger = await w.sessions.readLedger(session.id)
+    expect(runIds.map((runId) => ledger.find((r) => r.type === 'run/start' && r.data.runId === runId)?.data)).toEqual([
+      expect.objectContaining({ branchId: branchIds[0], modelId: 'fake-1' }),
+      expect.objectContaining({ branchId: branchIds[1], modelId: 'fake-counted' }),
+    ])
+    expect(ledger.flatMap((r) => (r.type === 'message/user' && r.data.source === `job:${job.id}` ? [r.data.branchId] : []))).toEqual(branchIds)
+    expect(ledger.filter((r) => r.type === 'toolCall/call')).toHaveLength(2)
+  })
+
+  it('一条分支失败:等两条都收场,节点 failed 写明是哪条分支,Job failed,不开下一个节点', async () => {
+    const w = await open()
+    const session = await sessionWithOneTurn(w)
+    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙', override: { providerId: 'ghost' } }], 'judge'), undefined, { by: 'user' })
+    await waitStatus(w, job.id, 'failed')
+    const records = await recordsOf(w, job.id)
+    const { branchIds, runIds } = fanoutStarted(records)
+    expect(types(records)).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/node-ended', 'job/ended'])
+    expect(records[3].data).toMatchObject({ nodeId: 'compare', outcome: 'failed', reason: expect.stringContaining(`分支 ${branchIds[1]}(ghost/fake-1)失败:`) })
+    const ledger = await w.sessions.readLedger(session.id)
+    expect(runIds.map((runId) => runEndOf(ledger, runId)?.data.outcome)).toEqual(['completed', 'failed'])
+  })
+
+  it('发出去之前有一条分支被别人占了(SessionBusyError):节点当场 failed 带原因,已经开跑的另一条以 system 中止,别人那一轮不动', async () => {
+    const w = await open()
+    const session = await sessionWithOneTurn(w)
+    const opened = await w.sessions.open(session.id)
+    const intruder: { sent: Promise<unknown> | null } = { sent: null }
+    const off = w.sessions.onAppended((info) => {
+      if (info.sessionId === session.id && info.record.type === 'branch/created' && intruder.sent === null) intruder.sent = opened.send({ text: '!hang', branchId: info.record.data.branchId })
+    })
+    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user' })
+    await waitStatus(w, job.id, 'failed')
+    off()
+    const records = await recordsOf(w, job.id)
+    const { runIds, branchIds } = fanoutStarted(records)
+    expect(records[3].data).toMatchObject({ nodeId: 'compare', outcome: 'failed', reason: expect.stringContaining(`分支 ${branchIds[0]} 正有一轮在跑`) })
+    await opened.idle(branchIds[1])
+    const ledger = await w.sessions.readLedger(session.id)
+    expect(runEndOf(ledger, runIds[1])?.data).toMatchObject({ outcome: 'aborted', by: 'system' })
+    expect(runEndOf(ledger, runIds[0])).toBeUndefined()
+    expect(opened.status().runningBranches).toEqual([branchIds[0]])
+    expect(opened.abort('user', branchIds[0])).toBe(true)
+    await opened.idle()
+  })
+
+  it('根分支还没有消息:node-started 后当场 failed,写明没处分叉,不开分支', async () => {
+    const w = await open()
+    const session = await w.sessions.create()
+    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user' })
+    await waitStatus(w, job.id, 'failed')
+    const records = await recordsOf(w, job.id)
+    expect(records[3].data).toEqual({ nodeId: 'compare', outcome: 'failed', reason: `会话 ${session.id} 的根分支还没有消息,没处分叉` })
+    expect(Object.keys(session.fold().branches)).toEqual([ROOT_BRANCH_ID])
+  })
+
+  it('两条分支都跑着时进程被强杀:重开后节点 interrupted、两轮各补 run/end Interrupted,工具各只跑一次,不重跑', async () => {
+    const gate = new Gate()
+    let w = await open([gateExtension(gate)])
+    const session = await sessionWithOneTurn(w)
+    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels), { q: '天气' }, { by: 'user' })
+    await waitFor(() => gate.runs === 2)
+    const { runIds } = fanoutStarted(await recordsOf(w, job.id))
+    w = world = await w.crash()
+    expect(await jobOf(w, job.id)).toMatchObject({ status: 'interrupted', currentNodeId: 'compare', startedNode: null })
+    const afterCrash = await recordsOf(w, job.id)
+    expect(types(afterCrash)).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/node-ended'])
+    expect(afterCrash.at(-1)?.data).toEqual({ nodeId: 'compare', outcome: 'interrupted', reason: '后端重启时这个节点没有收场' })
+    const ledger = await w.sessions.readLedger(session.id)
+    expect(runIds.map((runId) => runEndOf(ledger, runId)?.data.error?.name)).toEqual(['Interrupted', 'Interrupted'])
+    expect(ledger.filter((r) => r.type === 'toolCall/call')).toHaveLength(2)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(gate.runs).toBe(2)
+    expect(started(await recordsOf(w, job.id))).toHaveLength(1)
+  })
+
+  it('cancel 跑着的 fanout:先记 node-ended cancelled 再记 Job ended cancelled,两条分支那两轮都以 system 中止', async () => {
+    const gate = new Gate()
+    const w = await open([gateExtension(gate)])
+    const session = await sessionWithOneTurn(w)
+    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels, 'judge'), { q: '天气' }, { by: 'user' })
+    await waitFor(() => gate.runs === 2)
+    const { runIds } = fanoutStarted(await recordsOf(w, job.id))
+    expect(await w.jobs.commands.cancel(job.id, 'user')).toMatchObject({ status: 'cancelled', lastEnded: { nodeId: 'compare', outcome: 'cancelled' } })
+    await (await w.sessions.open(session.id)).idle()
+    const ledger = await w.sessions.readLedger(session.id)
+    expect(runIds.map((runId) => runEndOf(ledger, runId)?.data)).toEqual(runIds.map((runId) => expect.objectContaining({ runId, outcome: 'aborted', by: 'system' })))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(types(await recordsOf(w, job.id))).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/node-ended', 'job/ended'])
   })
 })
 

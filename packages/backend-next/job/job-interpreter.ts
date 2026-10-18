@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { foldJob, type JobState, type JobStartedNode, type JobWaitingNode } from '@onething/contract/job-fold'
-import type { JobNodeEnded, JobWaitCondition, WorkflowCallNode, WorkflowRunNode, WorkflowWaitNode } from '@onething/contract/job-records'
+import type { FanoutBranchOutput, JobNodeEnded, JobWaitCondition, WorkflowCallNode, WorkflowFanoutNode, WorkflowFanoutRun, WorkflowRunNode, WorkflowWaitNode } from '@onething/contract/job-records'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
-import type { RunEnd, SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type RunEnd, type SealedSessionRecord } from '@onething/contract/session-records'
 import { contentText } from '@onething/contract/session-turns'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelCalls } from '@onething/backend-next/provider-call'
-import { RunRejectedError, SessionBusyError, type Session, type Sessions } from '@onething/backend-next/session'
+import { RunRejectedError, SessionBusyError, messagesOnBranch, type Session, type Sessions } from '@onething/backend-next/session'
 import type { JobLedgers } from './job-ledger.js'
-import { hasNode, renderTemplate } from './job-workflow.js'
+import { hasNode, renderTemplate, type TemplateValues } from './job-workflow.js'
 
 const JOB_INTERRUPTED_REASON = '后端重启时这个节点没有收场'
 
@@ -20,15 +20,28 @@ type JobNextStep =
 
 type JobWatch =
   | { readonly kind: 'run'; readonly sessionId: string; readonly runId: string }
+  | { readonly kind: 'fanout'; readonly sessionId: string; readonly runIds: readonly string[] }
   | { readonly kind: 'wait'; readonly on: Exclude<JobWaitCondition, { readonly kind: 'confirm' }> }
+
+interface FanoutBranch {
+  readonly branchId: string
+  readonly runId: string
+  readonly text: string
+  readonly run: WorkflowFanoutRun
+}
+
+type FanoutStarted = { readonly kind: 'fanout'; readonly nodeId: string; readonly sessionId: string; readonly fromMessageId: string; readonly branches: readonly FanoutBranch[] }
 
 type StartedNode =
   | { readonly kind: 'run'; readonly nodeId: string; readonly sessionId: string; readonly runId: string; readonly text: string }
   | { readonly kind: 'call'; readonly nodeId: string; readonly node: WorkflowCallNode; readonly prompt: string }
+  | FanoutStarted
   | { readonly kind: 'wait' }
   | { readonly kind: 'advanced' }
 
 type RunEnding = Extract<SealedSessionRecord, { readonly type: 'run/end' | 'run/rejected' }>
+
+type RunStartRecord = Extract<SealedSessionRecord, { readonly type: 'run/start' }>
 
 type SendOutcome = 'sent' | 'busy' | 'stale' | 'failed'
 
@@ -78,6 +91,40 @@ function runEndingOf(records: readonly SealedSessionRecord[], runId: string): Ru
   return records.find((record): record is RunEnding => (record.type === 'run/end' || record.type === 'run/rejected') && record.data.runId === runId) ?? null
 }
 
+function runStartOf(records: readonly SealedSessionRecord[], runId: string): RunStartRecord | null {
+  return records.find((record): record is RunStartRecord => record.type === 'run/start' && record.data.runId === runId) ?? null
+}
+
+function fanoutEndingOf(node: JobStartedNode, records: readonly SealedSessionRecord[]): JobNodeEnded['data'] | null {
+  const branchIds = node.branchIds ?? []
+  const branches: Array<{ readonly ended: JobNodeEnded['data']; readonly output: FanoutBranchOutput }> = []
+  for (const [index, runId] of (node.runIds ?? []).entries()) {
+    const start = runStartOf(records, runId)
+    const ending = runEndingOf(records, runId)
+    if (start === null || ending === null) return null
+    branches.push({
+      ended: nodeEndedOfRun(node.nodeId, ending, records),
+      output: { branchId: branchIds[index], providerId: start.data.providerId, modelId: start.data.modelId, text: lastAssistantText(records, runId) },
+    })
+  }
+  if (branches.some((branch) => branch.ended.outcome === 'interrupted')) return { nodeId: node.nodeId, outcome: 'interrupted', reason: JOB_INTERRUPTED_REASON }
+  const failed = branches.find((branch) => branch.ended.outcome === 'failed')
+  if (failed !== undefined) return { nodeId: node.nodeId, outcome: 'failed', reason: `分支 ${failed.output.branchId}(${failed.output.providerId}/${failed.output.modelId})失败:${failed.ended.reason ?? '没有原因'}` }
+  return { nodeId: node.nodeId, outcome: 'completed', output: branches.map((branch) => branch.output) }
+}
+
+function runsOf(node: JobStartedNode): Array<{ readonly branchId: string; readonly runId: string }> {
+  if (node.kind === 'run') return node.runId === null ? [] : [{ branchId: ROOT_BRANCH_ID, runId: node.runId }]
+  const branchIds = node.branchIds ?? []
+  return (node.runIds ?? []).map((runId, index) => ({ branchId: branchIds[index], runId }))
+}
+
+function isCurrentFanout(state: JobState, started: FanoutStarted): boolean {
+  const runIds = state.startedNode?.runIds ?? []
+  return state.endedAt === null && state.startedNode?.nodeId === started.nodeId
+    && runIds.length === started.branches.length && started.branches.every((branch, index) => runIds[index] === branch.runId)
+}
+
 function endsRun(record: SealedSessionRecord, runId: string): boolean {
   return (record.type === 'run/end' || record.type === 'run/rejected') && record.data.runId === runId
 }
@@ -108,6 +155,7 @@ export class JobInterpreter {
       if (started === null) return
       if (started.kind === 'advanced') continue
       if (started.kind === 'run') await this.sendRun(jobId, started)
+      if (started.kind === 'fanout') await this.sendFanout(jobId, started)
       if (started.kind === 'call') await this.callModel(jobId, started.nodeId, started.node, started.prompt)
       if (started.kind === 'wait') await this.checkWait(jobId)
       return
@@ -127,7 +175,7 @@ export class JobInterpreter {
         await this.endNode(jobId, { nodeId: node.nodeId, outcome: 'completed', output: null })
         return false
       }
-      const ending = await this.runEndingFor(node)
+      const ending = node.kind === 'fanout' ? await this.fanoutEndingFor(node) : await this.runEndingFor(node)
       await this.endNode(jobId, ending ?? { nodeId: node.nodeId, outcome: 'interrupted', reason: JOB_INTERRUPTED_REASON })
       return false
     })
@@ -138,6 +186,7 @@ export class JobInterpreter {
   onSessionRecord(sessionId: string, record: SealedSessionRecord): void {
     for (const [jobId, watch] of this.watches) {
       if (watch.kind === 'run' && watch.sessionId === sessionId && endsRun(record, watch.runId)) this.guard(jobId, this.finishRun(jobId, watch.runId))
+      if (watch.kind === 'fanout' && watch.sessionId === sessionId && watch.runIds.some((runId) => endsRun(record, runId))) this.guard(jobId, this.finishFanout(jobId))
       if (watch.kind === 'wait' && watch.on.kind === 'ledger' && watch.on.sessionId === sessionId && watch.on.recordType === record.type) this.guard(jobId, this.checkWait(jobId))
     }
   }
@@ -152,10 +201,13 @@ export class JobInterpreter {
     this.watches.delete(jobId)
     this.calls.get(jobId)?.abort()
     this.calls.delete(jobId)
-    if (startedNode?.kind !== 'run' || startedNode.runId === null || startedNode.sessionId === null) return
-    if (!this.options.sessions.exists(startedNode.sessionId)) return
+    if (startedNode === null || startedNode.sessionId === null || !this.options.sessions.exists(startedNode.sessionId)) return
+    const runs = runsOf(startedNode)
+    if (runs.length === 0) return
     const session = await this.options.sessions.open(startedNode.sessionId)
-    if (session.inFlight()?.runId === startedNode.runId) session.abort('system')
+    for (const { branchId, runId } of runs) {
+      if (session.inFlight(branchId)?.runId === runId) session.abort('system', branchId)
+    }
   }
 
   dispose(): void {
@@ -181,6 +233,7 @@ export class JobInterpreter {
     const node = workflow.nodes[next.nodeId]
     const values = { input: state.input, outputs: state.outputs }
     if (node.kind === 'run') return this.startRun(jobId, state, next.nodeId, node, renderTemplate(node.message, values))
+    if (node.kind === 'fanout') return this.startFanout(jobId, next.nodeId, node, values)
     if (node.kind === 'call') {
       await this.options.ledgers.append(jobId, { type: 'job/node-started', data: { nodeId: next.nodeId, kind: 'call', runId: null } })
       return { kind: 'call', nodeId: next.nodeId, node, prompt: renderTemplate(node.prompt, values) }
@@ -221,6 +274,30 @@ export class JobInterpreter {
     return session.id
   }
 
+  private async startFanout(jobId: string, nodeId: string, node: WorkflowFanoutNode, values: TemplateValues): Promise<StartedNode> {
+    const sessionId = node.session.id
+    const branches = node.runs.map((run): FanoutBranch => ({ branchId: randomUUID(), runId: randomUUID(), text: renderTemplate(run.message, values), run }))
+    let fromMessageId: string
+    try {
+      fromMessageId = await this.forkPointOf(sessionId)
+    } catch (err) {
+      await this.options.ledgers.append(jobId, { type: 'job/node-started', data: { nodeId, kind: 'fanout', runId: null, sessionId } })
+      await this.endNode(jobId, { nodeId, outcome: 'failed', reason: messageOf(err) })
+      return { kind: 'advanced' }
+    }
+    const runIds = branches.map((branch) => branch.runId)
+    await this.options.ledgers.append(jobId, { type: 'job/node-started', data: { nodeId, kind: 'fanout', runId: null, sessionId, runIds, branchIds: branches.map((branch) => branch.branchId) } })
+    this.watches.set(jobId, { kind: 'fanout', sessionId, runIds })
+    return { kind: 'fanout', nodeId, sessionId, fromMessageId, branches }
+  }
+
+  private async forkPointOf(sessionId: string): Promise<string> {
+    if (!this.options.sessions.exists(sessionId)) throw new Error(`会话 ${sessionId} 不存在`)
+    const latest = messagesOnBranch(await this.options.sessions.fold(sessionId), ROOT_BRANCH_ID).filter((message) => !message.deleted).at(-1)
+    if (latest === undefined) throw new Error(`会话 ${sessionId} 的根分支还没有消息,没处分叉`)
+    return latest.id
+  }
+
   private async startWait(jobId: string, nodeId: string, node: WorkflowWaitNode): Promise<StartedNode> {
     await this.options.ledgers.append(jobId, { type: 'job/node-started', data: { nodeId, kind: 'wait', runId: null } })
     let afterSeq: number | undefined
@@ -254,7 +331,7 @@ export class JobInterpreter {
       try {
         if (!this.options.sessions.exists(started.sessionId)) throw new Error(`会话 ${started.sessionId} 不存在`)
         session = await this.options.sessions.open(started.sessionId)
-        await session.idle()
+        await session.idle(ROOT_BRANCH_ID)
       } catch (err) {
         await this.failOpenNode(jobId, started.runId, messageOf(err))
         return
@@ -278,6 +355,55 @@ export class JobInterpreter {
       await this.endNode(jobId, { nodeId: started.nodeId, outcome: 'failed', reason: messageOf(err) })
       return 'failed'
     }
+  }
+
+  private async sendFanout(jobId: string, started: FanoutStarted): Promise<void> {
+    const outcome = await this.options.ledgers.exclusive(jobId, () => this.forkIfCurrent(jobId, started))
+    if (outcome === 'failed') await this.step(jobId)
+  }
+
+  private async forkIfCurrent(jobId: string, started: FanoutStarted): Promise<SendOutcome> {
+    if (!isCurrentFanout(await this.state(jobId), started)) return 'stale'
+    let session: Session
+    try {
+      if (!this.options.sessions.exists(started.sessionId)) throw new Error(`会话 ${started.sessionId} 不存在`)
+      session = await this.options.sessions.open(started.sessionId)
+      for (const branch of started.branches) {
+        await session.branch({ fromMessageId: started.fromMessageId, branchId: branch.branchId, ...(branch.run.title === undefined ? {} : { title: branch.run.title }) })
+      }
+    } catch (err) {
+      await this.endNode(jobId, { nodeId: started.nodeId, outcome: 'failed', reason: messageOf(err) })
+      return 'failed'
+    }
+    const sends = await Promise.allSettled(started.branches.map((branch) => session.send({
+      text: branch.text, source: `job:${jobId}`, runId: branch.runId, branchId: branch.branchId,
+      ...(branch.run.override === undefined ? {} : { override: branch.run.override }),
+    })))
+    const failure = sends.find((sent): sent is PromiseRejectedResult => sent.status === 'rejected' && !(sent.reason instanceof RunRejectedError))
+    if (failure === undefined) return 'sent'
+    for (const branch of started.branches) {
+      if (session.inFlight(branch.branchId)?.runId === branch.runId) session.abort('system', branch.branchId)
+    }
+    await this.endNode(jobId, { nodeId: started.nodeId, outcome: 'failed', reason: messageOf(failure.reason) })
+    return 'failed'
+  }
+
+  private async finishFanout(jobId: string): Promise<void> {
+    const finished = await this.options.ledgers.exclusive(jobId, async () => {
+      const state = await this.state(jobId)
+      const node = state.startedNode
+      if (state.endedAt !== null || node === null || node.kind !== 'fanout') return false
+      const ending = await this.fanoutEndingFor(node)
+      if (ending === null) return false
+      await this.endNode(jobId, ending)
+      return true
+    })
+    if (finished) await this.step(jobId)
+  }
+
+  private async fanoutEndingFor(node: JobStartedNode): Promise<JobNodeEnded['data'] | null> {
+    if (node.sessionId === null || !this.options.sessions.exists(node.sessionId)) return null
+    return fanoutEndingOf(node, await this.options.sessions.readLedger(node.sessionId))
   }
 
   private async failOpenNode(jobId: string, runId: string, reason: string): Promise<void> {

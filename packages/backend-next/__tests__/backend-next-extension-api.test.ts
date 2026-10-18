@@ -187,13 +187,13 @@ describe('扩展经 api 用到的通用件', () => {
     await expect(sessions!.create({ parentSessionId: t1.id })).rejects.toMatchObject({ code: 'PARENT_NOT_PROJECT' })
     const sent = await sessions!.send(t1.id, '!hang')
     expect(sent.steered).toBe(false)
-    expect(await sessions!.status(t1.id)).toEqual({ running: true, pendingPermissions: 0, lastRunOutcome: null })
+    expect(await sessions!.status(t1.id)).toEqual({ running: true, runningBranches: ['main'], pendingPermissions: 0, lastRunOutcome: null })
     const user = (await b.sessions.readLedger(t1.id)).find((record) => record.type === 'message/user')
     expect(user?.data).toMatchObject({ id: sent.messageId, content: '!hang', source: 'ext:lead' })
     const thread = await b.sessions.open(t1.id)
     expect(thread.abort('user')).toBe(true)
     await thread.idle()
-    expect(await sessions!.status(t1.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    expect(await sessions!.status(t1.id)).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
     expect((await sessions!.children(project.id)).map((card) => [card.id, card.title, card.ordinal, card.parentSessionId, card.kind, card.workdir])).toEqual([
       [t1.id, 'T1', 1, project.id, 'coding', root],
       [t2.id, 'T2', 2, project.id, 'coding', root],
@@ -266,12 +266,12 @@ describe('扩展经 api 用到的通用件', () => {
     const thread = await sessions!.create({ parentSessionId: project.id })
     await sessions!.send(thread.id, '!tool write {"path":"a.txt","content":"A"}')
     await waitFor(async () => (await sessions!.status(thread.id)).pendingPermissions === 1)
-    expect(await sessions!.status(thread.id)).toEqual({ running: true, pendingPermissions: 1, lastRunOutcome: null })
-    expect(await sessions!.status(project.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: null })
+    expect(await sessions!.status(thread.id)).toEqual({ running: true, runningBranches: ['main'], pendingPermissions: 1, lastRunOutcome: null })
+    expect(await sessions!.status(project.id)).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: null })
     const opened = await b.sessions.open(thread.id)
     expect(opened.respondPermission(opened.pendingPermissions()[0].requestId, 'allow')).toBe(true)
     await opened.idle()
-    expect(await sessions!.status(thread.id)).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+    expect(await sessions!.status(thread.id)).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
     expect(await fs.readFile(path.join(root, 'a.txt'), 'utf8')).toBe('A')
   })
 

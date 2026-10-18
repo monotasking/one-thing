@@ -17,6 +17,11 @@ export function sessionRoutes(sessions: Sessions): Hono {
   }
   const app = new Hono()
   app.post('/api/session/create', zValidator('json', commands.create.input, invalidInput), async (c) => c.json({ id: (await sessions.create(c.req.valid('json'))).id }))
+  app.post('/api/session/branch', zValidator('json', commands.branch.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const session = await open(input.sessionId)
+    return c.json(await session.branch({ fromMessageId: input.fromMessageId, ...(input.title === undefined ? {} : { title: input.title }) }))
+  })
   app.post('/api/session/send', zValidator('json', commands.send.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const session = await open(input.sessionId)
@@ -25,13 +30,17 @@ export function sessionRoutes(sessions: Sessions): Hono {
         text: input.text,
         ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
         ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+        ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
       }))
     } catch (err) {
       if (err instanceof RunRejectedError) throw new ContractError('RUN_REJECTED', err.message, { runId: err.runId, by: err.by, reason: err.reason })
       throw err
     }
   })
-  app.post('/api/session/abort', zValidator('json', commands.abort.input, invalidInput), async (c) => c.json({ aborted: (await open(c.req.valid('json').sessionId)).abort('user') }))
+  app.post('/api/session/abort', zValidator('json', commands.abort.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json({ aborted: (await open(input.sessionId)).abort('user', input.branchId) })
+  })
   app.post('/api/session/respondPermission', zValidator('json', commands.respondPermission.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const answered = (await open(input.sessionId)).respondPermission(input.requestId, input.decision)
@@ -47,7 +56,8 @@ export function sessionRoutes(sessions: Sessions): Hono {
   app.post('/api/session/environment', zValidator('json', queries.environment.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environment()))
   app.post('/api/session/pendingPermissions', zValidator('json', queries.pendingPermissions.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).pendingPermissions().map((p) => ({ ...p, effects: [...p.effects] }))))
   app.post('/api/session/inFlight', zValidator('json', queries.inFlight.input, invalidInput), async (c) => {
-    const inFlight = (await open(c.req.valid('json').sessionId)).inFlight()
+    const input = c.req.valid('json')
+    const inFlight = (await open(input.sessionId)).inFlight(input.branchId)
     return c.json(inFlight === null ? null : { runId: inFlight.runId, parts: inFlight.parts.map((p) => ({ ...p })) })
   })
   app.post('/api/session/toolOutput', zValidator('json', queries.toolOutput.input, invalidInput), async (c) => {

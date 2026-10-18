@@ -41,8 +41,19 @@ describe('validateWorkflow', () => {
     } })).toEqual(['有环:x → y → x'])
   })
 
+  it('fanout:runs 少于两条报一条;每条 run 的 message 里的占位符也查;契约 schema 收合法的 fanout、拒没有 runs 的与 from 不是 latest 的', () => {
+    const fanout = (runs: Array<{ message: string; override?: { modelId: string } }>): Workflow => ({ id: 'w', start: 'f', nodes: { f: { kind: 'fanout', session: { id: 's' }, from: 'latest', runs, next: null } } })
+    const two = fanout([{ message: 'a', override: { modelId: 'm1' } }, { message: 'b', override: { modelId: 'm2' } }])
+    expect(validateWorkflow(two)).toEqual([])
+    expect(workflowSchema.safeParse(two).success).toBe(true)
+    expect(validateWorkflow(fanout([{ message: 'a' }]))).toEqual(['节点 f 是 fanout,runs 至少要 2 条(现在 1 条)'])
+    expect(validateWorkflow(fanout([{ message: 'a' }, { message: '{{nodes.ghost.output}}' }]))).toEqual(['节点 f 的占位符 {{nodes.ghost.output}} 指向不存在的节点'])
+    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'fanout', session: { id: 's' }, next: null } } }).success).toBe(false)
+    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'fanout', session: { id: 's' }, from: 'first', runs: [], next: null } } }).success).toBe(false)
+  })
+
   it('契约 schema 拒形状不对的节点(未知种类、run 没有 message、多余字段)', () => {
-    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'fanout', next: null } } }).success).toBe(false)
+    expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'loop', next: null } } }).success).toBe(false)
     expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'run', session: { id: 's' }, next: null } } }).success).toBe(false)
     expect(workflowSchema.safeParse({ ...valid, nodes: { a: { kind: 'call', prompt: 'p', next: null, extra: 1 } } }).success).toBe(false)
   })

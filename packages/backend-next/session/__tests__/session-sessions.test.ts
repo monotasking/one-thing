@@ -129,14 +129,14 @@ describe('进程被强杀后悬空的一轮', () => {
       ['toolCall/result', { runId: 'r1', id: 'r2', result: { text: '后端重启时这次调用没有收场' }, ok: false }],
       ['run/end', { runId: 'r1', outcome: 'failed', error: { name: 'Interrupted', message: '后端重启时这一轮没有收场' } }],
     ])
-    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'failed' })
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' })
     expect(session.pendingPermissions()).toEqual([])
     expect(world.sessions.list().find((row) => row.meta.id === 'crashed')?.lastSeq).toBe(records.length)
 
     world = await world.reopen()
     const again = await world.sessions.open('crashed')
     expect(await again.records()).toHaveLength(records.length)
-    expect(again.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'failed' })
+    expect(again.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' })
 
     await again.send({ text: '接着来' })
     expect((await again.idle())?.outcome).toBe('completed')
@@ -259,11 +259,11 @@ describe('项目与线程', () => {
     await project.send({ text: '!hang' })
     await thread.send({ text: '你好' })
     expect((await thread.idle())?.outcome).toBe('completed')
-    expect(project.status()).toEqual({ running: true, pendingPermissions: 0, lastRunOutcome: null })
+    expect(project.status()).toEqual({ running: true, runningBranches: ['main'], pendingPermissions: 0, lastRunOutcome: null })
     expect(project.abort('user')).toBe(true)
     expect((await project.idle())?.outcome).toBe('aborted')
-    expect(project.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' })
-    expect(thread.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+    expect(project.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    expect(thread.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
 
     await thread.send({ text: '!hang' })
     await project.send({ text: '在吗' })
@@ -271,7 +271,120 @@ describe('项目与线程', () => {
     expect(thread.status().running).toBe(true)
     expect(thread.abort('user')).toBe(true)
     await thread.idle()
-    expect(thread.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' })
-    expect(project.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+    expect(thread.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    expect(project.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
+  })
+})
+
+describe('分支', () => {
+  const userTexts = (index: number): string[] => (world.fake.requests.at(index)?.messages ?? [])
+    .filter((m) => m.role === 'user')
+    .map((m) => m.content.map((p) => (p.kind === 'text' ? p.text : '')).join(''))
+
+  it('从一条消息开分支:branch/created 记父分支、落点与标题;分支里的模型历史 = 落点(含)之前的父分支链 + 分支自己的,父分支之后的看不到;分支上再开分支沿链往上找;根分支照旧', async () => {
+    const session = await world.sessions.create({ id: 'forked' })
+    await session.send({ text: '一' })
+    await session.idle()
+    const fork = session.fold().messages[1].id
+    await session.send({ text: '二' })
+    await session.idle()
+    const { branchId } = await session.branch({ fromMessageId: fork, title: '换个问法' })
+    expect(session.fold().branches[branchId]).toEqual({ id: branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: fork, title: '换个问法' })
+    expect((await session.records()).at(-1)).toMatchObject({ type: 'branch/created', data: { branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: fork, title: '换个问法' } })
+    const sent = await session.send({ text: '二撇', branchId })
+    expect(sent.steered).toBe(false)
+    await session.idle()
+    expect(userTexts(-1)).toEqual(['一', '二撇'])
+    const records = await session.records()
+    expect(records.find((r) => r.type === 'message/user' && r.data.id === sent.messageId)?.data).toMatchObject({ branchId })
+    expect(records.find((r) => r.type === 'run/start' && r.data.runId === sent.runId)?.data).toMatchObject({ branchId })
+    expect(session.fold().messages.at(-1)).toMatchObject({ role: 'assistant', branchId, status: 'completed' })
+
+    const nested = await session.branch({ fromMessageId: sent.runId })
+    expect(session.fold().branches[nested.branchId]).toEqual({ id: nested.branchId, parentBranchId: branchId, fromMessageId: sent.runId })
+    await session.send({ text: '二撇撇', branchId: nested.branchId })
+    await session.idle()
+    expect(userTexts(-1)).toEqual(['一', '二撇', '二撇撇'])
+
+    await session.send({ text: '三' })
+    await session.idle()
+    expect(userTexts(-1)).toEqual(['一', '二', '三'])
+  })
+
+  it('两条分支并行各跑一轮:两条 run/start 都在、都没收场,runningBranches 两条;同一分支再发一句转插话;abort(branchId) 只停那一条,另一条照跑;不给分支停全部', async () => {
+    const session = await world.sessions.create({ id: 'parallel' })
+    await session.send({ text: '起头' })
+    await session.idle()
+    const fork = session.fold().messages[1].id
+    const a = (await session.branch({ fromMessageId: fork })).branchId
+    const b = (await session.branch({ fromMessageId: fork })).branchId
+    const first = await session.send({ text: '!hang', branchId: a })
+    const second = await session.send({ text: '!hang', branchId: b })
+    expect(second).toMatchObject({ steered: false })
+    expect(second.runId).not.toBe(first.runId)
+    expect(session.status()).toEqual({ running: true, runningBranches: [a, b], pendingPermissions: 0, lastRunOutcome: 'completed' })
+    const open = (await session.records()).filter((r) => r.type === 'run/start' || r.type === 'run/end').slice(-2)
+    expect(open.map((r) => [r.type, r.data.runId])).toEqual([['run/start', first.runId], ['run/start', second.runId]])
+    expect(session.inFlight(a)?.runId).toBe(first.runId)
+    expect(session.inFlight()).toBeNull()
+
+    expect(await session.send({ text: '插一句', branchId: a })).toEqual({ messageId: expect.any(String), runId: first.runId, steered: true })
+    expect(session.abort('user', a)).toBe(true)
+    expect((await session.idle(a))?.outcome).toBe('aborted')
+    expect(session.status()).toMatchObject({ running: true, runningBranches: [b], lastRunOutcome: 'aborted' })
+    expect(session.inFlight(b)?.runId).toBe(second.runId)
+    expect(session.abort('user', a)).toBe(false)
+
+    expect(session.abort('user')).toBe(true)
+    expect((await session.idle())?.outcome).toBe('aborted')
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    const ends = (await session.records()).filter((r) => r.type === 'run/end').map((r) => [r.data.runId, r.data.outcome, r.data.by])
+    expect(ends.slice(-2)).toEqual([[first.runId, 'aborted', 'user'], [second.runId, 'aborted', 'user']])
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(3)
+  })
+
+  it('落点不存在或已删除答 MESSAGE_NOT_FOUND、发到不存在的分支答 BRANCH_NOT_FOUND,都不落账;经 HTTP 也一样能开分支、往分支发话、按分支查在飞与中止', async () => {
+    const ledger = await SessionLedger.open(world.storage, 'with-deleted')
+    await ledger.append({ type: 'session/created', data: { kind: 'chat' } })
+    await ledger.append({ type: 'message/user', data: { id: 'gone', branchId: ROOT_BRANCH_ID, content: '删掉的', attachments: [], source: 'user' } })
+    await ledger.append({ type: 'message/deleted', data: { messageId: 'gone' } })
+    await ledger.close()
+    world = await world.reopen()
+    const session = await world.sessions.open('with-deleted')
+    const before = (await session.records()).length
+    expect((await rejection(() => session.branch({ fromMessageId: 'gone' }))).code).toBe('MESSAGE_NOT_FOUND')
+    expect((await rejection(() => session.branch({ fromMessageId: 'ghost' }))).code).toBe('MESSAGE_NOT_FOUND')
+    expect((await rejection(() => session.send({ text: '在吗', branchId: 'ghost' }))).code).toBe('BRANCH_NOT_FOUND')
+    expect(await session.records()).toHaveLength(before)
+
+    const routes = sessionRoutes(world.sessions)
+    const post = async (route: string, body: unknown): Promise<unknown> => (await routes.request(`/api/session/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+    const sent = await session.send({ text: '留下的' })
+    await session.idle()
+    const { branchId } = await post('branch', { sessionId: 'with-deleted', fromMessageId: sent.messageId, title: '经 HTTP' }) as { branchId: string }
+    expect(session.fold().branches[branchId]).toMatchObject({ parentBranchId: ROOT_BRANCH_ID, fromMessageId: sent.messageId, title: '经 HTTP' })
+    const hung = await post('send', { sessionId: 'with-deleted', text: '!hang', branchId }) as { runId: string }
+    expect(await post('inFlight', { sessionId: 'with-deleted', branchId })).toMatchObject({ runId: hung.runId })
+    expect(await post('inFlight', { sessionId: 'with-deleted' })).toBeNull()
+    expect(await post('abort', { sessionId: 'with-deleted', branchId: ROOT_BRANCH_ID })).toEqual({ aborted: false })
+    expect(await post('abort', { sessionId: 'with-deleted', branchId })).toEqual({ aborted: true })
+    expect((await session.idle(branchId))?.outcome).toBe('aborted')
+  })
+
+  it('进程被强杀时两条分支都在跑:重开后两轮各补一条 run/end failed Interrupted,status 不再说在跑', async () => {
+    const ledger = await SessionLedger.open(world.storage, 'crashed-branches')
+    await ledger.append({ type: 'session/created', data: { kind: 'chat' } })
+    await ledger.append({ type: 'message/user', data: { id: 'u0', branchId: ROOT_BRANCH_ID, content: '起头', attachments: [], source: 'user' } })
+    for (const branch of ['b1', 'b2']) {
+      await ledger.append({ type: 'branch/created', data: { branchId: branch, parentBranchId: ROOT_BRANCH_ID, fromMessageId: 'u0' } })
+      await ledger.append({ type: 'message/user', data: { id: `u-${branch}`, branchId: branch, content: '比一比', attachments: [], source: 'user' } })
+      await ledger.append({ type: 'run/start', data: { runId: `r-${branch}`, branchId: branch, userMessageId: `u-${branch}`, providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
+    }
+    await ledger.close()
+    world = await world.reopen()
+    const session = await world.sessions.open('crashed-branches')
+    const ends = (await session.records()).filter((r) => r.type === 'run/end').map((r) => r.data)
+    expect(ends).toEqual(['r-b1', 'r-b2'].map((runId) => ({ runId, outcome: 'failed', error: { name: 'Interrupted', message: '后端重启时这一轮没有收场' } })))
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' })
   })
 })

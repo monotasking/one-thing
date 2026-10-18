@@ -6,25 +6,25 @@ import type { ThreadRow } from '@onething/contract/threads'
 import { MISSING_ORDINAL, durationBucket, firstSentence, ordinalOf, renderBoard, shortName, threadLabel, threadLine } from '../threads-board.js'
 import { factsOf, judgeThread, threadRowOf, type ThreadDeclaration, type ThreadFacts } from '../threads-status.js'
 
-const idleStatus: SessionStatus = { running: false, pendingPermissions: 0, lastRunOutcome: 'completed' }
+const idleStatus: SessionStatus = { running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' }
 const facts = (patch: Partial<ThreadFacts> = {}): ThreadFacts => ({ status: idleStatus, declaration: null, lastUserSeq: 5, lastRunError: null, ...patch })
 const declared = (patch: Partial<ThreadDeclaration>): ThreadDeclaration => ({ state: 'blocked', reason: '要你定用哪个库', by: 'agent', seq: 9, time: 1_000, ...patch })
 
 describe('线程状态判定(纯函数)', () => {
   it('状态表六行各一例', () => {
-    expect(judgeThread(facts({ status: { running: true, pendingPermissions: 0, lastRunOutcome: null } }))).toEqual({ status: 'running', since: null })
-    expect(judgeThread(facts({ status: { running: true, pendingPermissions: 1, lastRunOutcome: null } }))).toEqual({ status: 'waiting-approval', since: null })
+    expect(judgeThread(facts({ status: { running: true, runningBranches: ['main'], pendingPermissions: 0, lastRunOutcome: null } }))).toEqual({ status: 'running', since: null })
+    expect(judgeThread(facts({ status: { running: true, runningBranches: ['main'], pendingPermissions: 1, lastRunOutcome: null } }))).toEqual({ status: 'waiting-approval', since: null })
     expect(judgeThread(facts({ declaration: declared({}) }))).toEqual({ status: 'blocked', reason: '要你定用哪个库', since: 1_000 })
     expect(judgeThread(facts({ declaration: declared({ state: 'completed', reason: undefined, summary: '拆成三个文件。测试都过了。' }) }))).toEqual({ status: 'completed', summary: '拆成三个文件。测试都过了。', since: 1_000 })
-    expect(judgeThread(facts({ status: { running: false, pendingPermissions: 0, lastRunOutcome: 'failed' }, lastRunError: '连不上服务商' }))).toEqual({ status: 'failed', reason: '连不上服务商', since: null })
+    expect(judgeThread(facts({ status: { running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' }, lastRunError: '连不上服务商' }))).toEqual({ status: 'failed', reason: '连不上服务商', since: null })
     expect(judgeThread(facts())).toEqual({ status: 'idle', since: null })
   })
 
   it('判定顺序:待答的卡 > 在跑 > 声明 > failed > idle;在跑且有旧的 blocked 声明 → running', () => {
-    expect(judgeThread(facts({ status: { running: true, pendingPermissions: 0, lastRunOutcome: null }, declaration: declared({}) })).status).toBe('running')
-    expect(judgeThread(facts({ status: { running: true, pendingPermissions: 2, lastRunOutcome: null }, declaration: declared({}) })).status).toBe('waiting-approval')
-    expect(judgeThread(facts({ status: { running: false, pendingPermissions: 0, lastRunOutcome: 'failed' }, declaration: declared({}) })).status).toBe('blocked')
-    expect(judgeThread(facts({ status: { running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' } })).status).toBe('idle')
+    expect(judgeThread(facts({ status: { running: true, runningBranches: ['main'], pendingPermissions: 0, lastRunOutcome: null }, declaration: declared({}) })).status).toBe('running')
+    expect(judgeThread(facts({ status: { running: true, runningBranches: ['main'], pendingPermissions: 2, lastRunOutcome: null }, declaration: declared({}) })).status).toBe('waiting-approval')
+    expect(judgeThread(facts({ status: { running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' }, declaration: declared({}) })).status).toBe('blocked')
+    expect(judgeThread(facts({ status: { running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' } })).status).toBe('idle')
   })
 
   it('最近一条用户消息之后的声明才算:线程又收到一句话,之前的 blocked / completed 作废;reopened 让之前的声明作废', () => {
@@ -33,7 +33,7 @@ describe('线程状态判定(纯函数)', () => {
     expect(judgeThread(facts({ declaration: declared({ seq: 6 }), lastUserSeq: 5 })).status).toBe('blocked')
     expect(judgeThread(facts({ declaration: declared({ seq: 6 }), lastUserSeq: null })).status).toBe('blocked')
     expect(judgeThread(facts({ declaration: declared({ state: 'reopened', reason: undefined, by: 'user', seq: 7 }) })).status).toBe('idle')
-    expect(judgeThread(facts({ status: { running: false, pendingPermissions: 0, lastRunOutcome: 'failed' }, declaration: declared({ state: 'reopened', reason: undefined, by: 'user' }), lastRunError: 'x' })).status).toBe('failed')
+    expect(judgeThread(facts({ status: { running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' }, declaration: declared({ state: 'reopened', reason: undefined, by: 'user' }), lastRunError: 'x' })).status).toBe('failed')
   })
 
   it('factsOf 从折账里取:最近一条合法的 ext/threads/status、最近一条没删的用户消息的 seq、最近一轮的错误', () => {
@@ -46,7 +46,7 @@ describe('线程状态判定(纯函数)', () => {
       sealed(5, { type: 'ext/threads/status', data: { state: 'nonsense' } }),
       sealed(6, { type: 'run/end', data: { runId: 'r1', outcome: 'failed', error: { name: 'NetworkError', message: '断了' } } }),
     ]
-    const status: SessionStatus = { running: false, pendingPermissions: 0, lastRunOutcome: 'failed' }
+    const status: SessionStatus = { running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' }
     expect(factsOf(foldAll('t', records), status)).toEqual({
       status,
       declaration: { state: 'blocked', reason: '旧的', by: 'agent', seq: 4, time: 400 },

@@ -546,7 +546,7 @@ describe('一个会话同时只有一个 Run', () => {
     expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { runId: starts[1].runId, outcome: 'completed' } })
     expect(session.fold().messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
     expect((session.fold().messages[3] as FoldedAssistantMessage).parts.at(-1)).toMatchObject({ kind: 'text', content: 'echo(2): 收尾时插一句' })
-    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
   })
 
   it('收尾窗口里的插话(本地循环):request/response 落账时进来的一句,最终账本里它后面有新的 run/start 并 completed', async () => {
@@ -571,7 +571,7 @@ describe('一个会话同时只有一个 Run', () => {
     expect(startAfter).toBeDefined()
     const runId = (startAfter?.data as { runId: string }).runId
     expect(records.find((r) => r.type === 'run/end' && (r.data as { runId: string }).runId === runId)?.data).toMatchObject({ outcome: 'completed' })
-    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'completed' })
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
   })
 
   it('中止的那一轮里并进来的插话不另开轮;一轮还在 TurnSetup 时中止,它一开跑就收场 aborted、零请求', async () => {
@@ -633,7 +633,7 @@ describe('一个会话同时只有一个 Run', () => {
     const reply = session.fold().messages[1] as FoldedAssistantMessage
     expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny', result: { text: '这一轮已中止,没有执行' } })
     expect(world.fake.requests).toHaveLength(1)
-    expect(session.status()).toEqual({ running: false, pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
     await expect(fs.stat(path.join(world.workdir, 'stop.txt'))).rejects.toThrow()
   })
 })
@@ -728,3 +728,20 @@ async function waitFor(condition: () => boolean, attempts = 200): Promise<void> 
   }
   throw new Error('等不到条件成立')
 }
+
+describe('一轮的模型覆盖(只给 Job 用)', () => {
+  it('send 带 override:这一轮的请求发给那个模型,run/start 记实际用的 providerId / modelId;会话缺省模型不变,下一轮回到缺省', async () => {
+    const session = await world.sessions.create()
+    const sent = await session.send({ text: '换个模型', override: { modelId: 'fake-counted' } })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(world.fake.requests.at(-1)?.modelId).toBe('fake-counted')
+    const startOf = async (runId: string): Promise<unknown> => (await session.records()).find((r) => r.type === 'run/start' && r.data.runId === runId)?.data
+    expect(await startOf(sent.runId)).toMatchObject({ providerId: 'fake', modelId: 'fake-counted' })
+    expect(session.fold().messages[1]).toMatchObject({ role: 'assistant', providerId: 'fake', modelId: 'fake-counted' })
+    expect(session.environment()).toMatchObject({ providerId: 'fake', modelId: 'fake-1' })
+    const plain = await session.send({ text: '回到缺省' })
+    await session.idle()
+    expect(world.fake.requests.at(-1)?.modelId).toBe('fake-1')
+    expect(await startOf(plain.runId)).toMatchObject({ providerId: 'fake', modelId: 'fake-1' })
+  })
+})

@@ -5,7 +5,7 @@ import { sessionContract, type SessionContract } from '../session.js'
 
 describe('契约', () => {
   it('类型从契约一处派生到两头', () => {
-    expectTypeOf<CommandInput<SessionContract, 'send'>>().toEqualTypeOf<{ sessionId: string; text: string; messageId?: string | undefined; attachments?: ({ path: string } | { name: string; mime: string; data: string })[] | undefined }>()
+    expectTypeOf<CommandInput<SessionContract, 'send'>>().toEqualTypeOf<{ sessionId: string; text: string; messageId?: string | undefined; attachments?: ({ path: string } | { name: string; mime: string; data: string })[] | undefined; branchId?: string | undefined }>()
     expectTypeOf<CommandOutput<SessionContract, 'send'>>().toEqualTypeOf<{ messageId: string; runId: string; steered: boolean }>()
     expectTypeOf<QueryOutput<SessionContract, 'inFlight'>>().toMatchTypeOf<null | { runId: string }>()
     expectTypeOf<SignalPayload<SessionContract, 'part.chunk'>>().toHaveProperty('seq')

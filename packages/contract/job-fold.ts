@@ -9,6 +9,8 @@ export interface JobStartedNode {
   readonly kind: JobNodeKind
   readonly runId: string | null
   readonly sessionId: string | null
+  readonly runIds?: readonly string[]
+  readonly branchIds?: readonly string[]
 }
 
 export interface JobWaitingNode {
@@ -116,7 +118,11 @@ function applyRecord(facts: JobFacts, record: SealedJobRecord): void {
       facts.createdAt = record.time
       return
     case 'job/node-started':
-      facts.startedNode = { nodeId: record.data.nodeId, kind: record.data.kind, runId: record.data.runId, sessionId: record.data.sessionId ?? null }
+      facts.startedNode = {
+        nodeId: record.data.nodeId, kind: record.data.kind, runId: record.data.runId, sessionId: record.data.sessionId ?? null,
+        ...(record.data.runIds === undefined ? {} : { runIds: record.data.runIds }),
+        ...(record.data.branchIds === undefined ? {} : { branchIds: record.data.branchIds }),
+      }
       facts.waiting = null
       facts.interruptedNodeId = null
       facts.resumeFrom = null

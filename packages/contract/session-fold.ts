@@ -25,6 +25,7 @@ export interface FoldedBranch {
   readonly id: string
   readonly parentBranchId: string | null
   readonly fromMessageId: string | null
+  readonly title?: string
 }
 
 export type FoldedPart =
@@ -144,7 +145,10 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'session/compacted':
       return { ...state, compacted: { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq } }
     case 'branch/created':
-      return { ...state, branches: { ...state.branches, [record.data.branchId]: { id: record.data.branchId, parentBranchId: record.data.parentBranchId, fromMessageId: record.data.fromMessageId } } }
+      return { ...state, branches: { ...state.branches, [record.data.branchId]: {
+        id: record.data.branchId, parentBranchId: record.data.parentBranchId, fromMessageId: record.data.fromMessageId,
+        ...(record.data.title === undefined ? {} : { title: record.data.title }),
+      } } }
     case 'message/user':
       return { ...state, messages: [...state.messages, {
         role: 'user', id: record.data.id, seq: record.seq, time: record.time, branchId: record.data.branchId,

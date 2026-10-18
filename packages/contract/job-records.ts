@@ -45,7 +45,33 @@ export interface WorkflowWaitNode {
   readonly next: WorkflowEdge
 }
 
-export type WorkflowNode = WorkflowRunNode | WorkflowCallNode | WorkflowWaitNode
+export interface WorkflowModelOverride {
+  readonly providerId?: string
+  readonly modelId?: string
+}
+
+export interface WorkflowFanoutRun {
+  readonly message: string
+  readonly override?: WorkflowModelOverride
+  readonly title?: string
+}
+
+export interface WorkflowFanoutNode {
+  readonly kind: 'fanout'
+  readonly session: { readonly id: string }
+  readonly from?: 'latest'
+  readonly runs: readonly WorkflowFanoutRun[]
+  readonly next: WorkflowEdge
+}
+
+export interface FanoutBranchOutput {
+  readonly branchId: string
+  readonly providerId: string
+  readonly modelId: string
+  readonly text: string | null
+}
+
+export type WorkflowNode = WorkflowRunNode | WorkflowCallNode | WorkflowWaitNode | WorkflowFanoutNode
 
 export interface Workflow {
   readonly id: string
@@ -70,6 +96,8 @@ export type JobNodeStarted = Rec<'job/node-started', {
   readonly kind: JobNodeKind
   readonly runId: string | null
   readonly sessionId?: string
+  readonly runIds?: readonly string[]
+  readonly branchIds?: readonly string[]
 }>
 
 export type JobNodeEnded = Rec<'job/node-ended', {

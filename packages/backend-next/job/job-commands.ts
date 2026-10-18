@@ -105,7 +105,7 @@ export class JobCommands {
   private missingSessions(workflow: Workflow): string[] {
     const problems: string[] = []
     for (const [nodeId, node] of Object.entries(workflow.nodes)) {
-      const sessionId = node.kind === 'run' && 'id' in node.session ? node.session.id : node.kind === 'wait' && node.on.kind === 'ledger' ? node.on.sessionId : null
+      const sessionId = fixedSessionOf(node) ?? (node.kind === 'wait' && node.on.kind === 'ledger' ? node.on.sessionId : null)
       if (sessionId !== null && !this.options.sessions.exists(sessionId)) problems.push(`节点 ${nodeId} 写的会话 ${sessionId} 不存在`)
     }
     return problems
@@ -118,8 +118,15 @@ function firstFixedSessionOf(workflow: Workflow): string | null {
   while (nodeId !== null && !visited.has(nodeId) && hasNode(workflow, nodeId)) {
     visited.add(nodeId)
     const node: WorkflowNode = workflow.nodes[nodeId]
-    if (node.kind === 'run' && 'id' in node.session) return node.session.id
+    const sessionId = fixedSessionOf(node)
+    if (sessionId !== null) return sessionId
     nodeId = node.next
   }
+  return null
+}
+
+function fixedSessionOf(node: WorkflowNode): string | null {
+  if (node.kind === 'run' && 'id' in node.session) return node.session.id
+  if (node.kind === 'fanout') return node.session.id
   return null
 }

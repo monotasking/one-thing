@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
+import { ContractError } from '@onething/contract/contract-define'
 import type { SessionBudget, SessionStatus } from '@onething/contract/session'
 import type { Attachment, Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type PermissionDecision, type RunOutcome, type SealedSessionRecord } from '@onething/contract/session-records'
-import { appendable, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -44,7 +45,7 @@ class RunPlace {
   abortedBy: RunAbortedBy | null = null
   private resolveReleased!: (result: RunResult | null) => void
 
-  constructor(readonly userMessageId: string, readonly runId: string) {
+  constructor(readonly branchId: string, readonly userMessageId: string, readonly runId: string) {
     this.released = new Promise((resolve) => { this.resolveReleased = resolve })
   }
 
@@ -61,8 +62,8 @@ export class RunRejectedError extends Error {
 }
 
 export class SessionBusyError extends Error {
-  constructor(readonly sessionId: string, readonly runId: string) {
-    super(`会话 ${sessionId} 正有一轮在跑,给定 runId ${runId} 的消息不并入别人的轮`)
+  constructor(readonly sessionId: string, readonly branchId: string, readonly runId: string) {
+    super(`会话 ${sessionId} 的分支 ${branchId} 正有一轮在跑,给定 runId ${runId} 的消息不并入别人的轮`)
     this.name = 'SessionBusyError'
   }
 }
@@ -87,6 +88,14 @@ export interface SendInput {
   readonly messageId?: string
   readonly source?: MessageSource
   readonly runId?: string
+  readonly branchId?: string
+  readonly override?: Pick<TurnOverride, 'providerId' | 'modelId'>
+}
+
+export interface BranchInput {
+  readonly fromMessageId: string
+  readonly title?: string
+  readonly branchId?: string
 }
 
 export interface SendResult {
@@ -97,7 +106,7 @@ export interface SendResult {
 
 export class Session {
   private state: FoldedSession
-  private place: RunPlace | null = null
+  private readonly places = new Map<string, RunPlace>()
   private revision = 0
   private readonly environmentState: SessionEnvironmentState
 
@@ -117,22 +126,25 @@ export class Session {
 
   onAppended(info: SessionAppended): void {
     this.state = foldRecord(this.state, info.record)
-    const place = this.place
-    if (info.record.type === 'message/user' && place !== null && info.record.data.id !== place.userMessageId) place.steering.push(info.record.data.id)
+    if (info.record.type !== 'message/user') return
+    const place = this.places.get(info.record.data.branchId)
+    if (place !== undefined && info.record.data.id !== place.userMessageId) place.steering.push(info.record.data.id)
   }
 
   async endInterruptedRun(): Promise<void> {
-    const last = lastAssistantOf(this.state)
-    if (last === null || last.status !== 'streaming') return
+    for (const run of streamingAssistantsOf(this.state)) await this.endInterrupted(run)
+  }
+
+  private async endInterrupted(run: FoldedAssistantMessage): Promise<void> {
     for (const permission of this.state.permissions) {
-      if (permission.runId !== last.id || permission.decision !== null) continue
+      if (permission.runId !== run.id || permission.decision !== null) continue
       await this.ledger.append({ type: 'permission/answered', data: { requestId: permission.requestId, decision: 'deny', by: 'interrupted' } })
     }
-    for (const part of last.parts) {
+    for (const part of run.parts) {
       if (part.kind !== 'tool' || part.status !== 'pending') continue
-      await this.ledger.append({ type: 'toolCall/result', data: { runId: last.id, id: part.id, result: { text: INTERRUPTED_TOOL_CALL_TEXT }, ok: false } })
+      await this.ledger.append({ type: 'toolCall/result', data: { runId: run.id, id: part.id, result: { text: INTERRUPTED_TOOL_CALL_TEXT }, ok: false } })
     }
-    await this.ledger.append({ type: 'run/end', data: { runId: last.id, outcome: 'failed', error: INTERRUPTED_RUN_ERROR } })
+    await this.ledger.append({ type: 'run/end', data: { runId: run.id, outcome: 'failed', error: INTERRUPTED_RUN_ERROR } })
   }
 
   fold(): FoldedSession {
@@ -148,59 +160,80 @@ export class Session {
     this.environment()
   }
 
+  async branch(input: BranchInput): Promise<{ branchId: string }> {
+    const from = this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
+    if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
+    const branchId = input.branchId ?? randomUUID()
+    if (Object.hasOwn(this.state.branches, branchId)) throw new Error(`分支 ${branchId} 在会话 ${this.id} 里已经有了`)
+    await this.ledger.append({ type: 'branch/created', data: {
+      branchId, parentBranchId: from.branchId, fromMessageId: from.id,
+      ...(input.title === undefined ? {} : { title: input.title }),
+    } })
+    return { branchId }
+  }
+
   async send(input: SendInput): Promise<SendResult> {
+    const branchId = input.branchId ?? ROOT_BRANCH_ID
+    this.requireBranch(branchId)
+    const override = input.override ?? {}
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
     if (attachments.length > 0) {
-      const { providerId, modelId } = this.environment()
+      const environment = this.environment()
+      const providerId = override.providerId ?? environment.providerId
+      const modelId = override.modelId ?? environment.modelId
       rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(providerId, modelId)), `${providerId}/${modelId}`)
     }
     const message: UserMessageDraft = { id: input.messageId ?? randomUUID(), content: input.text, source: input.source ?? 'user' }
-    const holder = this.place
+    const holder = this.places.get(branchId) ?? null
     if (input.runId !== undefined) {
-      if (holder !== null) throw new SessionBusyError(this.id, input.runId)
+      if (holder !== null) throw new SessionBusyError(this.id, branchId, input.runId)
       if (this.state.messages.some((m) => m.role === 'assistant' && m.id === input.runId)) throw new Error(`runId ${input.runId} 在会话 ${this.id} 里已经用过`)
     }
     if (holder !== null) {
-      await this.appendUserMessage(message, attachments)
-      const current = this.place
-      if (current !== null) return { messageId: message.id, runId: current.runId, steered: true }
+      await this.appendUserMessage(message, branchId, attachments)
+      const current = this.places.get(branchId)
+      if (current !== undefined) return { messageId: message.id, runId: current.runId, steered: true }
       if (holder.steering.has(message.id)) return { messageId: message.id, runId: holder.runId, steered: true }
-      return this.startTurn(this.occupy(message.id), message)
+      return this.startTurn(this.occupy(branchId, message.id), message, override)
     }
-    const place = this.occupy(message.id, input.runId)
+    const place = this.occupy(branchId, message.id, input.runId)
     try {
-      await this.appendUserMessage(message, attachments)
+      await this.appendUserMessage(message, branchId, attachments)
     } catch (err) {
       this.release(place, null)
       throw err
     }
-    return this.startTurn(place, message)
+    return this.startTurn(place, message, override)
   }
 
-  private occupy(userMessageId: string, runId: string = randomUUID()): RunPlace {
-    const place = new RunPlace(userMessageId, runId)
-    this.place = place
+  private requireBranch(branchId: string): void {
+    if (!Object.hasOwn(this.state.branches, branchId)) throw new ContractError('BRANCH_NOT_FOUND', `会话 ${this.id} 里没有分支 ${branchId}`)
+  }
+
+  private occupy(branchId: string, userMessageId: string, runId: string = randomUUID()): RunPlace {
+    const place = new RunPlace(branchId, userMessageId, runId)
+    this.places.set(branchId, place)
     return place
   }
 
-  private appendUserMessage(message: UserMessageDraft, attachments: readonly Attachment[]): Promise<number> {
-    return this.ledger.append({ type: 'message/user', data: { id: message.id, branchId: ROOT_BRANCH_ID, content: message.content, attachments, source: message.source } })
+  private appendUserMessage(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[]): Promise<number> {
+    return this.ledger.append({ type: 'message/user', data: { id: message.id, branchId, content: message.content, attachments, source: message.source } })
   }
 
-  private async startTurn(place: RunPlace, userMessage: TurnMessage): Promise<SendResult> {
+  private async startTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<SendResult> {
     try {
       const environment = this.environment()
       const recorder = new SessionRecorder(this.ledger, place.runId)
       const baseSetup: TurnSetup = {
-        runId: place.runId, sessionId: this.id, branchId: ROOT_BRANCH_ID,
+        runId: place.runId, sessionId: this.id, branchId: place.branchId,
         userMessage: { id: userMessage.id, content: userMessage.content, source: userMessage.source },
         environment,
         isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
-        override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
+        override: { ...override }, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
       }
       const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
       await recorder.runStart({
-        branchId: ROOT_BRANCH_ID, userMessageId: userMessage.id,
+        branchId: place.branchId, userMessageId: userMessage.id,
         providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
         environmentHash: environment.inputsHash,
         environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
@@ -225,20 +258,27 @@ export class Session {
   }
 
   private release(place: RunPlace, result: RunResult | null): void {
-    this.place = null
-    const next = place.abortedBy === null && place.steering.pending() ? latestUserMessageOf(this.state) : null
+    this.places.delete(place.branchId)
+    const next = place.abortedBy === null && place.steering.pending() ? latestUserMessageOf(this.state, place.branchId) : null
     if (next !== null) {
-      this.startTurn(this.occupy(next.id), next).catch((err: unknown) => { this.deps.log.warn('follow-up turn did not start', { sessionId: this.id, messageId: next.id, err }) })
+      this.startTurn(this.occupy(place.branchId, next.id), next, {}).catch((err: unknown) => { this.deps.log.warn('follow-up turn did not start', { sessionId: this.id, branchId: place.branchId, messageId: next.id, err }) })
     }
     place.release(result)
   }
 
-  abort(by: RunAbortedBy = 'user'): boolean {
-    const place = this.place
-    if (place === null) return false
-    place.abortedBy = by
-    place.run?.abort(by)
-    return true
+  abort(by: RunAbortedBy = 'user', branchId?: string): boolean {
+    const places = this.placesOf(branchId)
+    for (const place of places) {
+      place.abortedBy = by
+      place.run?.abort(by)
+    }
+    return places.length > 0
+  }
+
+  private placesOf(branchId: string | undefined): RunPlace[] {
+    if (branchId === undefined) return [...this.places.values()]
+    const place = this.places.get(branchId)
+    return place === undefined ? [] : [place]
   }
 
   respondPermission(requestId: string, decision: PermissionDecision): boolean {
@@ -249,23 +289,24 @@ export class Session {
     return this.deps.permissions.pending(this.id)
   }
 
-  async idle(): Promise<RunResult | null> {
+  async idle(branchId?: string): Promise<RunResult | null> {
     let result: RunResult | null = null
-    for (let place = this.place; place !== null; place = this.place) result = (await place.released) ?? result
+    for (let places = this.placesOf(branchId); places.length > 0; places = this.placesOf(branchId)) result = (await places[0].released) ?? result
     return result
   }
 
   busy(): boolean {
-    return this.place !== null
+    return this.places.size > 0
   }
 
   status(): SessionStatus {
-    return { running: runningOf(this.state), pendingPermissions: unansweredPermissionsOf(this.state), lastRunOutcome: lastRunOutcomeOf(this.state) }
+    const runningBranches = runningBranchesOf(this.state)
+    return { running: runningBranches.length > 0, runningBranches, pendingPermissions: unansweredPermissionsOf(this.state), lastRunOutcome: lastRunOutcomeOf(this.state) }
   }
 
-  inFlight(): { runId: string; parts: readonly InFlightPart[] } | null {
-    const place = this.place
-    if (place === null) return null
+  inFlight(branchId: string = ROOT_BRANCH_ID): { runId: string; parts: readonly InFlightPart[] } | null {
+    const place = this.places.get(branchId)
+    if (place === undefined) return null
     return { runId: place.runId, parts: this.deps.models.inFlight(place.runId) }
   }
 
@@ -303,28 +344,32 @@ export class Session {
   }
 }
 
-function lastAssistantOf(state: FoldedSession): FoldedAssistantMessage | null {
-  for (let i = state.messages.length - 1; i >= 0; i--) {
-    const message = state.messages[i]
-    if (message.role === 'assistant') return message
+function lastAssistantByBranchOf(state: FoldedSession): Map<string, FoldedAssistantMessage> {
+  const last = new Map<string, FoldedAssistantMessage>()
+  for (const message of state.messages) {
+    if (message.role === 'assistant') last.set(message.branchId, message)
   }
-  return null
+  return last
 }
 
-function latestUserMessageOf(state: FoldedSession): FoldedUserMessage | null {
+function streamingAssistantsOf(state: FoldedSession): FoldedAssistantMessage[] {
+  return [...lastAssistantByBranchOf(state).values()].filter((message) => message.status === 'streaming')
+}
+
+function runningBranchesOf(state: FoldedSession): string[] {
+  return streamingAssistantsOf(state).map((message) => message.branchId)
+}
+
+function latestUserMessageOf(state: FoldedSession, branchId: string): FoldedUserMessage | null {
   for (let i = state.messages.length - 1; i >= 0; i--) {
     const message = state.messages[i]
-    if (message.role === 'user' && !message.deleted && message.branchId === ROOT_BRANCH_ID) return message
+    if (message.role === 'user' && !message.deleted && message.branchId === branchId) return message
   }
   return null
 }
 
 function unansweredPermissionsOf(state: FoldedSession): number {
   return state.permissions.filter((permission) => permission.decision === null).length
-}
-
-function runningOf(state: FoldedSession): boolean {
-  return lastAssistantOf(state)?.status === 'streaming'
 }
 
 function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {

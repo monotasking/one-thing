@@ -35,6 +35,17 @@ const workflowNodeSchema = z.discriminatedUnion('kind', [
     next: edgeSchema,
   }).strict(),
   z.object({ kind: z.literal('wait'), on: waitConditionSchema, next: edgeSchema }).strict(),
+  z.object({
+    kind: z.literal('fanout'),
+    session: z.object({ id: z.string().min(1) }).strict(),
+    from: z.literal('latest').optional(),
+    runs: z.array(z.object({
+      message: z.string(),
+      override: z.object({ providerId: z.string().min(1).optional(), modelId: z.string().min(1).optional() }).strict().optional(),
+      title: z.string().optional(),
+    }).strict()),
+    next: edgeSchema,
+  }).strict(),
 ])
 
 export const workflowSchema: z.ZodType<Workflow> = z.object({
@@ -60,10 +71,10 @@ const jobIdInput = z.object({ jobId: z.string().min(1) })
 
 const jobOutput = z.object({ job: jobCardSchema })
 
-export const jobContract = defineContract('job', 'Job:活得比一轮对话长的过程。定义是一张图 Workflow(节点 run = 在会话里跑一轮、call = 调一次模型不带工具、wait = 等收件 / 等某会话账本的某类记录 / 等人确认),跑起来是一个 Job,有自己的账本 jobs/<id>/ledger.jsonl;状态从账本折出来,暂停、恢复、取消、确认各是一条记录。进程重启时在跑的 run 节点记成 interrupted、永不自己重跑,resume 才从那个节点重来。', {
+export const jobContract = defineContract('job', 'Job:活得比一轮对话长的过程。定义是一张图 Workflow(节点 run = 在会话里跑一轮、call = 调一次模型不带工具、wait = 等收件 / 等某会话账本的某类记录 / 等人确认、fanout = 在会话根分支最后一条消息处开几条分支并行各跑一轮),跑起来是一个 Job,有自己的账本 jobs/<id>/ledger.jsonl;状态从账本折出来,暂停、恢复、取消、确认各是一条记录。进程重启时在跑的 run / fanout 节点记成 interrupted、永不自己重跑,resume 才从那个节点重来。', {
   commands: {
     start: {
-      description: '按一份 Workflow 定义起一个 Job:校验图(start 存在、每条 next 指向存在的节点、没有环、占位符指向存在的节点、run 节点与 ledger 等待里写的会话存在),定义的快照记进 job/created,然后立刻开始走第一个节点。message / prompt 里的 {{input.<字段>}} 与 {{nodes.<节点>.output}} 按字符串替换。答这个 Job 的卡片',
+      description: '按一份 Workflow 定义起一个 Job:校验图(start 存在、每条 next 指向存在的节点、没有环、占位符指向存在的节点、fanout 至少两条 runs、run / fanout 节点与 ledger 等待里写的会话存在),定义的快照记进 job/created,然后立刻开始走第一个节点。message / prompt 里的 {{input.<字段>}} 与 {{nodes.<节点>.output}} 按字符串替换(不是字符串的输出按 JSON 写进去)。fanout 节点的输出是按 runs 顺序的数组 [{ branchId, providerId, modelId, text }],全部分支跑完才收场,任一失败节点就失败。答这个 Job 的卡片',
       input: z.object({ workflow: workflowSchema, input: z.unknown().optional(), title: z.string().optional() }),
       output: jobOutput,
     },
@@ -78,7 +89,7 @@ export const jobContract = defineContract('job', 'Job:活得比一轮对话长�
       output: jobOutput,
     },
     cancel: {
-      description: '取消:有开着的节点(在跑或在等)先记它的 job/node-ended { cancelled },再记 job/ended { cancelled };正在跑的 run 节点那一轮以 system 中止,随后到的 run/end 不再改 Job。已结束的 Job 不能取消',
+      description: '取消:有开着的节点(在跑或在等)先记它的 job/node-ended { cancelled },再记 job/ended { cancelled };正在跑的 run 节点那一轮(fanout 节点的每条分支各一轮)以 system 中止,随后到的 run/end 不再改 Job。已结束的 Job 不能取消',
       input: jobIdInput,
       output: jobOutput,
     },

@@ -1,5 +1,7 @@
 import type { Workflow, WorkflowNode } from '@onething/contract/job-records'
 
+const FANOUT_MIN_RUNS = 2
+
 const PLACEHOLDER = /\{\{\s*(?:input\.([A-Za-z0-9_-]+)|nodes\.([A-Za-z0-9_-]+)\.output)\s*\}\}/g
 
 export interface TemplateValues {
@@ -12,6 +14,7 @@ export function validateWorkflow(workflow: Workflow): string[] {
   if (!hasNode(workflow, workflow.start)) problems.push(`start 指向的节点 ${workflow.start} 不存在`)
   for (const [nodeId, node] of Object.entries(workflow.nodes)) {
     if (node.next !== null && !hasNode(workflow, node.next)) problems.push(`节点 ${nodeId} 的 next 指向不存在的节点 ${node.next}`)
+    if (node.kind === 'fanout' && node.runs.length < FANOUT_MIN_RUNS) problems.push(`节点 ${nodeId} 是 fanout,runs 至少要 ${FANOUT_MIN_RUNS} 条(现在 ${node.runs.length} 条)`)
     for (const ref of nodeRefsOf(node)) {
       if (!hasNode(workflow, ref)) problems.push(`节点 ${nodeId} 的占位符 {{nodes.${ref}.output}} 指向不存在的节点`)
     }
@@ -32,8 +35,14 @@ export function hasNode(workflow: Workflow, nodeId: string): boolean {
 }
 
 function nodeRefsOf(node: WorkflowNode): string[] {
-  const text = node.kind === 'run' ? node.message : node.kind === 'call' ? node.prompt : ''
-  return [...text.matchAll(PLACEHOLDER)].flatMap((match) => (match[2] === undefined ? [] : [match[2]]))
+  return templatesOf(node).flatMap((text) => [...text.matchAll(PLACEHOLDER)].flatMap((match) => (match[2] === undefined ? [] : [match[2]])))
+}
+
+function templatesOf(node: WorkflowNode): string[] {
+  if (node.kind === 'run') return [node.message]
+  if (node.kind === 'call') return [node.prompt]
+  if (node.kind === 'fanout') return node.runs.map((run) => run.message)
+  return []
 }
 
 function cyclesOf(workflow: Workflow): string[][] {

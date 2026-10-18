@@ -42,7 +42,7 @@ export type SessionModelChanged = Rec<'session/model-changed', { readonly provid
 
 export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}` }>
 
-export type BranchCreated = Rec<'branch/created', { readonly branchId: string; readonly parentBranchId: string; readonly fromMessageId: string }>
+export type BranchCreated = Rec<'branch/created', { readonly branchId: string; readonly parentBranchId: string; readonly fromMessageId: string; readonly title?: string }>
 
 export type MessageUser = Rec<'message/user', {
   readonly id: string
