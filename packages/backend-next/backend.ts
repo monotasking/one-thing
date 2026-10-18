@@ -93,8 +93,9 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   }
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const permissions = new PermissionDesk({ clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'] })
-  const processes = new Processes({ clock, log: log.child('process') })
-  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock })
+  const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
+  processes.reapLeftoverGroups()
+  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
     stages: host, models, toolkit, permissions, executors, signals, defaults: options.defaults,

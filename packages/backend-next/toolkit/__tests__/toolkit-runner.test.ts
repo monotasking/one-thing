@@ -45,7 +45,7 @@ class LoudTool extends Tool {
 
 const toolkitOf = (tools: readonly Tool[]) => new Toolkit({
   coreTools: tools, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock,
+  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir'): ToolRunContext => {

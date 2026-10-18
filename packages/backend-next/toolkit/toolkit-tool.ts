@@ -9,6 +9,7 @@ export interface ToolContext {
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
+  readonly processGroups: { track(pgid: number): () => void }
 }
 
 export class ToolArgsError extends Error {
@@ -37,7 +38,7 @@ export abstract class Tool<Args = unknown> {
     return null
   }
 
-  touches(_args: Args, _workdir: string | null): Promise<readonly string[]> {
+  touches(_args: Args, _ctx: Pick<ToolContext, 'workdir' | 'sessionId'>): Promise<readonly string[]> {
     return Promise.resolve([TOUCHES_EVERYTHING])
   }
 

@@ -63,6 +63,8 @@ const pollFor = async (probe, ms = 10_000) => {
     await sleep(100)
   }
 }
+const groupAlive = (pgid) => { try { process.kill(-pgid, 0); return true } catch { return false } }
+const groupsOf = () => { const file = path.join(store, 'run', 'process-groups.json'); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).groups : null }
 const killGroup = (pgid) => { try { process.kill(-pgid, 'SIGKILL'); return true } catch { return false } }
 const children = (pid) => { const r = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }); return r.stdout.split('\n').filter(Boolean) }
 function watchStream(discovery) {
@@ -267,11 +269,15 @@ try {
       const running = jobOf(jobId)
       check('⑧ 10 秒内 marks.txt 出现一行、Job 仍 running 在 work 节点(工具正在 sleep 30)', markLines().length === 1 && running?.job?.status === 'running' && running.job.currentNodeId === 'work', `${JSON.stringify(markLines())} ${running?.job?.status}`)
       const firstRunId = running?.records?.find((r) => r.type === 'job/node-started')?.data.runId
+      const shellGroups = groupsOf()
+      check('⑧ 工具正在跑时进程组表 run/process-groups.json 记着 bash 那一组、它活着', Array.isArray(shellGroups) && shellGroups.length === 1 && groupAlive(shellGroups[0]), JSON.stringify(shellGroups))
       const jobPid = cli('backend', 'status').lines[0]?.pid
       process.kill(jobPid, 'SIGKILL')
       for (let i = 0; i < 50 && alive(jobPid); i++) await sleep(100)
       const respawned = cli('backend', 'start')
       check('⑧ run 节点跑到一半 kill -9:旧后端死了,backend start 拉起新后端', !alive(jobPid) && respawned.code === 0 && respawned.lines[0]?.started === true && respawned.lines[0]?.pid !== jobPid, respawned.raw)
+      const reaped = await pollFor(() => (shellGroups ?? []).every((pgid) => !groupAlive(pgid)), 2_000)
+      check('⑧ 新后端起来时把 kill -9 留下的 bash 进程组整组收掉,进程组表清空', reaped && JSON.stringify(groupsOf()) === '[]', JSON.stringify({ shellGroups, now: groupsOf() }))
       const afterCrash = jobOf(jobId)
       const lastEnded = afterCrash?.records?.filter((r) => r.type === 'job/node-ended').at(-1)
       check('⑧ 重启后 job get:status interrupted,最近一条 job/node-ended 是 work 节点、outcome interrupted', afterCrash?.job?.status === 'interrupted' && lastEnded?.data.nodeId === 'work' && lastEnded.data.outcome === 'interrupted', JSON.stringify({ status: afterCrash?.job?.status, lastEnded }))

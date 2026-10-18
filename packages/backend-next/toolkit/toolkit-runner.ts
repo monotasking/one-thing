@@ -6,7 +6,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
-import { ToolArgsError, type Tool } from './toolkit-tool.js'
+import { ToolArgsError, type Tool, type ToolContext } from './toolkit-tool.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
 
@@ -54,6 +54,7 @@ export interface ToolkitOptions {
   readonly permissions: PermissionDesk
   readonly log: Logger
   readonly clock: Clock
+  readonly processGroups: ToolContext['processGroups']
 }
 
 export class Toolkit {
@@ -137,7 +138,7 @@ export class Toolkit {
       let touches: readonly string[]
       try {
         args = tool.parse(call.args)
-        touches = await tool.touches(args, context.workdir)
+        touches = await tool.touches(args, context)
       } catch (err) {
         await this.finish(recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
@@ -177,7 +178,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await tool.run(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal, log: this.options.log.child(tool.id), clock: this.options.clock })
+      result = await tool.run(args, { sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal, log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups })
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false

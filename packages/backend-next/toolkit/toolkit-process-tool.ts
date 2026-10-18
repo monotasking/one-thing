@@ -22,6 +22,7 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
     if (cwd === null) return Promise.reject(new Error(NO_WORKDIR_REFUSAL))
     return new Promise((resolve) => {
       const child = spawn('bash', ['-c', command], { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+      const untrack = child.pid === undefined ? () => {} : ctx.processGroups.track(child.pid)
       let output = ''
       let truncated = false
       let timedOut = false
@@ -47,6 +48,7 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
         finish({ output, code: null, signal: null, truncated, timedOut, spawnError: err.code ?? err.message })
       })
       child.on('close', (code, signal) => {
+        untrack()
         finish({ output, code, signal, truncated, timedOut, spawnError: null })
       })
     })

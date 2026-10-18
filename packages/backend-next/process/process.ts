@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
@@ -42,6 +43,7 @@ export interface ProcessesOptions {
   readonly clock: Clock
   readonly log: Logger
   readonly killGraceMs?: number
+  readonly groupsFile: string
 }
 
 export const PROCESS_KILL_GRACE_MS = 3_000
@@ -53,9 +55,37 @@ interface Tracked {
 
 export class Processes {
   private readonly tracked = new Map<number, Tracked>()
+  private readonly groups = new Set<number>()
   private nextId = 1
 
   constructor(private readonly options: ProcessesOptions) {}
+
+  trackGroup(pgid: number): () => void {
+    this.groups.add(pgid)
+    this.saveGroups()
+    return () => { if (this.groups.delete(pgid)) this.saveGroups() }
+  }
+
+  reapLeftoverGroups(): void {
+    try {
+      const saved = (JSON.parse(readFileSync(this.options.groupsFile, 'utf8')) as { groups: number[] }).groups
+      const alive = saved.filter((pgid) => Number.isInteger(pgid) && pgid > 1 && signalGroup(pgid, 0))
+      for (const pgid of alive) { signalGroup(pgid, 'SIGKILL'); this.options.log.warn('killed leftover process group', { pgid }) }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') this.options.log.warn('process group table unreadable', { err })
+    }
+    this.saveGroups()
+  }
+
+  private saveGroups(): void {
+    const tmp = `${this.options.groupsFile}.${process.pid}.tmp`
+    try {
+      writeFileSync(tmp, `${JSON.stringify({ groups: [...this.groups] })}\n`, { mode: 0o600 })
+      renameSync(tmp, this.options.groupsFile)
+    } catch (err) {
+      this.options.log.warn('process group table write failed', { err })
+    }
+  }
 
   spawn(owner: string, command: string, args: readonly string[], options: SpawnOptions = {}): ChildHandle {
     const id = this.nextId++
@@ -135,5 +165,14 @@ export class Processes {
 
   async dispose(): Promise<void> {
     await Promise.all([...this.tracked.values()].map((t) => t.stop()))
+  }
+}
+
+function signalGroup(pgid: number, signal: NodeJS.Signals | 0): boolean {
+  try {
+    process.kill(-pgid, signal)
+    return true
+  } catch {
+    return false
   }
 }

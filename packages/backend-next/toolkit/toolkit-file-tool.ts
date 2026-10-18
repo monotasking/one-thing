@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { NO_WORKDIR_REFUSAL, Tool } from './toolkit-tool.js'
+import { NO_WORKDIR_REFUSAL, Tool, type ToolContext } from './toolkit-tool.js'
 
 export function insideWorkdir(workdir: string, file: string): string | null {
   const root = path.resolve(workdir)
@@ -14,8 +14,8 @@ export abstract class FileTool<Args extends { readonly path: string }> extends T
     return workdir === null ? NO_WORKDIR_REFUSAL : null
   }
 
-  override async touches(args: Args, workdir: string | null): Promise<readonly string[]> {
-    return [await canonicalPath(this.resolve(workdir, args.path))]
+  override async touches(args: Args, ctx: Pick<ToolContext, 'workdir'>): Promise<readonly string[]> {
+    return [await canonicalPath(this.resolve(ctx.workdir, args.path))]
   }
 
   protected resolve(workdir: string | null, relativeOrAbsolute: string): string {

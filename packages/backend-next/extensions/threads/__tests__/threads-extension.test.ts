@@ -350,6 +350,31 @@ describe('threads 扩展', () => {
     expect((await project.records()).filter((record) => record.type === 'permission/asked')).toEqual([])
   })
 
+  it('同一批里一条 thread_send 写短号 T1、一条写 T1 的会话 id:两条认成同一个线程,照样串行', async () => {
+    const project = await newProject()
+    const t1 = await newThread(project, '一')
+    const t2 = await newThread(project, '二')
+    let release = (): void => {}
+    turnProbe.holds.set('甲', new Promise<void>((resolve) => { release = resolve }))
+    fake.script([{ toolCalls: [
+      { id: 'send-1', name: 'thread_send', args: { thread: 'T1', text: '甲' } },
+      { id: 'send-2', name: 'thread_send', args: { thread: t1.id, text: '乙' } },
+      { id: 'send-3', name: 'thread_send', args: { thread: 'T2', text: '丙' } },
+    ] }])
+    await project.send({ text: '派活' })
+    try {
+      await waitFor(async () => (await userTexts(t2)).includes('丙'))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(await userTexts(t1)).toEqual(['甲'])
+    } finally {
+      release()
+    }
+    await project.idle()
+    await Promise.all([t1.idle(), t2.idle()])
+    expect(await userTexts(t1)).toEqual(['甲', '乙'])
+    expect((await toolResults(project)).map((r) => r.ok)).toEqual([true, true, true])
+  })
+
   it('看板变了只让那个项目的环境重算:线程跑一轮,项目收到 session.environment-changed,无关的 chat 会话收不到', async () => {
     const project = await newProject()
     const chat = await backend.sessions.create()

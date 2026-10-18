@@ -10,7 +10,6 @@ export const PROJECT_TOOL_SET = 'project'
 export const THREAD_TOOL_SET = 'thread'
 export const SESSION_WRITE_EFFECT = 'session_write'
 export const NEW_SESSION_TOUCH = 'session:new'
-export const OWN_SESSION_TOUCH = 'session:self'
 const THREAD_READ_DEFAULT_TURNS = 3
 const THREAD_READ_MAX_TURNS = 20
 const SHORT_NAME_PATTERN = /^T(\d+)$/i
@@ -98,8 +97,10 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
     return { thread: this.requireString(args, 'thread'), text: this.requireString(args, 'text') }
   }
 
-  touches(args: ThreadSendArgs): Promise<readonly string[]> {
-    return Promise.resolve([threadTouch(parseThreadRef(args.thread))])
+  async touches(args: ThreadSendArgs, ctx: Pick<ToolContext, 'sessionId'>): Promise<readonly string[]> {
+    const ref = parseThreadRef(args.thread)
+    const card = findThread(await this.api.sessions.children(ctx.sessionId), ref)
+    return [card === undefined ? threadTouch(ref) : `session:${card.id}`]
   }
 
   async run(args: ThreadSendArgs, ctx: ToolContext): Promise<ToolResultData> {
@@ -166,8 +167,8 @@ export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
     return { summary: this.requireString(args, 'summary') }
   }
 
-  touches(): Promise<readonly string[]> {
-    return Promise.resolve([OWN_SESSION_TOUCH])
+  touches(_args: { readonly summary: string }, ctx: Pick<ToolContext, 'sessionId'>): Promise<readonly string[]> {
+    return Promise.resolve([`session:${ctx.sessionId}`])
   }
 
   async run(args: { readonly summary: string }, ctx: ToolContext): Promise<ToolResultData> {
@@ -194,8 +195,8 @@ export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
     return { reason: this.requireString(args, 'reason') }
   }
 
-  touches(): Promise<readonly string[]> {
-    return Promise.resolve([OWN_SESSION_TOUCH])
+  touches(_args: { readonly reason: string }, ctx: Pick<ToolContext, 'sessionId'>): Promise<readonly string[]> {
+    return Promise.resolve([`session:${ctx.sessionId}`])
   }
 
   async run(args: { readonly reason: string }, ctx: ToolContext): Promise<ToolResultData> {
@@ -212,11 +213,14 @@ export async function requireProject(api: ExtensionApi, sessionId: string, toolI
 
 export async function threadOfProject(api: ExtensionApi, projectId: string, ref: string): Promise<SessionCard> {
   const children = await api.sessions.children(projectId)
-  const wanted = parseThreadRef(ref)
-  const card = 'id' in wanted ? children.find((child) => child.id === wanted.id) : children.find((child) => ordinalOf(child.ordinal) === wanted.ordinal)
+  const card = findThread(children, parseThreadRef(ref))
   if (card !== undefined) return card
   const known = children.map((child) => shortName(ordinalOf(child.ordinal))).join('、')
   throw new Error(`本项目没有线程 ${ref.trim()};现有的线程:${known.length === 0 ? '(还没有)' : known}`)
+}
+
+function findThread(children: readonly SessionCard[], ref: ThreadRef): SessionCard | undefined {
+  return 'id' in ref ? children.find((child) => child.id === ref.id) : children.find((child) => ordinalOf(child.ordinal) === ref.ordinal)
 }
 
 function parseThreadRef(ref: string): ThreadRef {

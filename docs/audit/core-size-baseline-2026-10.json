@@ -56,7 +56,7 @@
       ]
     },
     "process": {
-      "lines": 124,
+      "lines": 159,
       "classes": [
         "Processes"
       ]
@@ -121,7 +121,7 @@
       ]
     },
     "toolkit": {
-      "lines": 552,
+      "lines": 556,
       "classes": [
         "BashTool",
         "FileTool",
@@ -134,7 +134,7 @@
       ]
     }
   },
-  "rootLines": 182,
+  "rootLines": 183,
   "contractLines": 1475,
-  "totalLines": 7558
+  "totalLines": 7598
 }

@@ -4,13 +4,14 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createManualClock, systemClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
+import { Processes } from '@onething/backend-next/process'
 import type { ToolResultData } from '@onething/contract/stages'
 import { bashTool, insideWorkdir, readTool, writeTool, ToolArgsError } from '../toolkit.js'
 
 let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
-const ctx = () => ({ sessionId: 's', runId: 'r', workdir, signal: new AbortController().signal, log: noopLogger, clock: systemClock })
+const ctx = () => ({ sessionId: 's', runId: 'r', workdir, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined } })
 
 describe('三个核心工具', () => {
   it('read / write 只在工作目录里;出界的路径拒绝;参数不对抛 ToolArgsError', async () => {
@@ -22,11 +23,11 @@ describe('三个核心工具', () => {
     expect(readTool.effects).toEqual(['fs_read'])
     expect(writeTool.effects).toEqual(['fs_write'])
     const realWorkdir = await fs.realpath(workdir)
-    expect(await readTool.touches(readTool.parse({ path: 'sub/a.txt' }), workdir)).toEqual([path.join(realWorkdir, 'sub/a.txt')])
-    expect(await writeTool.touches(writeTool.parse({ path: './sub/../sub/new/b.txt', content: '' }), workdir)).toEqual([path.join(realWorkdir, 'sub/new/b.txt')])
+    expect(await readTool.touches(readTool.parse({ path: 'sub/a.txt' }), ctx())).toEqual([path.join(realWorkdir, 'sub/a.txt')])
+    expect(await writeTool.touches(writeTool.parse({ path: './sub/../sub/new/b.txt', content: '' }), ctx())).toEqual([path.join(realWorkdir, 'sub/new/b.txt')])
     await fs.symlink(path.join(workdir, 'sub/a.txt'), path.join(workdir, 'link.txt'))
-    expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), workdir)).toEqual([path.join(realWorkdir, 'sub/a.txt')])
-    expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), workdir)).toEqual(['*'])
+    expect(await writeTool.touches(writeTool.parse({ path: 'link.txt', content: '' }), ctx())).toEqual([path.join(realWorkdir, 'sub/a.txt')])
+    expect(await bashTool.touches(bashTool.parse({ command: 'ls' }), ctx())).toEqual(['*'])
   })
 
   it('insideWorkdir:在工作目录之内答相对路径(根本身答空串),出界答 null;名字前缀相同的兄弟目录不算在内', () => {
@@ -97,6 +98,23 @@ describe('三个核心工具', () => {
     const childPid = Number(result.split('\n')[0])
     expect(childPid).toBeGreaterThan(0)
     expect(await goneWithin(childPid, 1_000)).toBe(true)
+  })
+
+  it('bash 跑着的时候它的进程组(组号 = bash 的 pid)记在进程组表上,收场后从表上删掉', async () => {
+    const groupsFile = path.join(workdir, 'process-groups.json')
+    const processes = new Processes({ clock: systemClock, log: noopLogger, groupsFile })
+    const savedGroups = async (): Promise<unknown> => (JSON.parse(await fs.readFile(groupsFile, 'utf8')) as { groups: unknown }).groups
+    const controller = new AbortController()
+    const pending = bashTool.run(bashTool.parse({ command: 'echo $$ > bash.pid; sleep 30' }), { ...ctx(), signal: controller.signal, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
+    const running = await savedGroups() as number[]
+    expect(running).toHaveLength(1)
+    expect(() => process.kill(-running[0], 0)).not.toThrow()
+    const bashPid = path.join(workdir, 'bash.pid')
+    for (let i = 0; i < 100 && (await fs.readFile(bashPid, 'utf8').catch(() => '')).trim() === ''; i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(Number(await fs.readFile(bashPid, 'utf8'))).toBe(running[0])
+    controller.abort()
+    await pending
+    expect(await savedGroups()).toEqual([])
   })
 
   it('bash 正常结束不杀任何人:放后台且重定向了输出的进程立即返回、返回后还活着', async () => {
