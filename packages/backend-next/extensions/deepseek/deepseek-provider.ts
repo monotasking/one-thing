@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type Tokenizer } from '@onething/backend-next/extension'
+import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type Tokenizer } from '@onething/backend-next/extension'
 
 export class DeepSeekProvider extends OpenAIChatProvider {
   readonly id = 'deepseek'
@@ -25,8 +25,8 @@ export class DeepSeekProvider extends OpenAIChatProvider {
     return { reasoning: { effort: DEEPSEEK_EFFORT[level] } }
   }
 
-  protected override replaysReasoning(): boolean {
-    return true
+  protected override reasoningReplay(): ReasoningReplay {
+    return 'turn'
   }
 
   protected override parseUsage(raw: Record<string, unknown> | null | undefined): Usage {

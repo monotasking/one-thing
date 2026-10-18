@@ -10,6 +10,6 @@ export { ExtensionConflictError, ExtensionPatchError } from './extension-merge.j
 export { ExtensionOrderError } from './extension-order.js'
 export { invalidInput } from '@onething/backend-next/http-server'
 export { Provider, OpenAIChatProvider, OpenAIResponsesProvider, AnthropicMessagesProvider, ProviderHttpError, NO_THINKING } from '@onething/backend-next/provider'
-export type { ModelInfo, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart, OpenAIChatProviderOptions, OpenAIResponsesProviderOptions, AnthropicMessagesProviderOptions } from '@onething/backend-next/provider'
+export type { ModelInfo, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart, OpenAIChatProviderOptions, ReasoningReplay, OpenAIResponsesProviderOptions, AnthropicMessagesProviderOptions } from '@onething/backend-next/provider'
 export { Tool, FileTool, ProcessTool, ToolArgsError } from '@onething/backend-next/toolkit'
 export type { ToolContext, ProcessOutcome } from '@onething/backend-next/toolkit'

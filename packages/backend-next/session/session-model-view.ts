@@ -159,12 +159,13 @@ function toHistoryMessage(message: FoldedMessage): HistoryMessage {
 }
 
 function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart | null {
-  const { signature, encryptedContent } = annotations
-  if (typeof signature !== 'string' && typeof encryptedContent !== 'string') return null
+  const { signature, encryptedContent, thoughtSignature } = annotations
+  if (typeof signature !== 'string' && typeof encryptedContent !== 'string' && typeof thoughtSignature !== 'string') return null
   return {
     kind: 'reasoning', text: inlineToText(value),
     ...(typeof signature === 'string' ? { signature } : {}),
     ...(typeof encryptedContent === 'string' ? { encryptedContent } : {}),
+    ...(typeof thoughtSignature === 'string' ? { thoughtSignature } : {}),
   }
 }
 

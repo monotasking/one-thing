@@ -1,7 +1,7 @@
 export { Provider, ProviderHttpError, NO_THINKING, resolveThinkingLevel, abortError } from './provider-base.js'
 export type { ModelInfo, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, ResolvedThinking, Tokenizer, ToolInputPart } from './provider-base.js'
 export { OpenAIChatProvider } from './provider-openai-chat.js'
-export type { OpenAIChatProviderOptions } from './provider-openai-chat.js'
+export type { OpenAIChatProviderOptions, ReasoningReplay } from './provider-openai-chat.js'
 export { OpenAIResponsesProvider } from './provider-openai-responses.js'
 export type { OpenAIResponsesProviderOptions } from './provider-openai-responses.js'
 export { AnthropicMessagesProvider, ANTHROPIC_MAX_TOKENS_WHEN_MODEL_UNKNOWN } from './provider-anthropic-messages.js'

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { ModelMessage } from '@onething/contract/stages'
-import { OpenAIChatProvider, type ModelInfo, type ProviderSink } from '../provider.js'
+import { OpenAIChatProvider, type ModelInfo, type ProviderSink, type ReasoningReplay } from '../provider.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ENCODE_GOLDENS = path.join(here, '../__fixtures__/encode-v1')
@@ -192,8 +192,14 @@ describe('OpenAIChatProvider', () => {
 })
 
 class ReplayingProvider extends TestProvider {
-  protected override replaysReasoning(): boolean {
-    return true
+  protected override reasoningReplay(): ReasoningReplay {
+    return 'turn'
+  }
+}
+
+class ReplayingAllProvider extends TestProvider {
+  protected override reasoningReplay(): ReasoningReplay {
+    return 'all'
   }
 }
 
@@ -213,13 +219,15 @@ describe('OpenAIChatProvider 给服务商子类留的三个钩子', () => {
   ]
   const request = { modelId: 'm', system: '', params: {}, signal: new AbortController().signal, tools: [] as const, messages: history }
 
-  it('replaysReasoning 缺省 false:助手的思考段一律不编进历史;子类答 true 时只有最后一条用户消息之后的助手消息带 reasoning_content(本轮的工具循环要它,上一轮的不带)', () => {
+  it('reasoningReplay 缺省 none:助手的思考段一律不编进历史;turn 只给最后一条用户消息之后的助手消息带 reasoning_content(本轮的工具循环要它,上一轮的不带);all 每一轮都带(保留式思考的服务商要)', () => {
     const plain = new TestProvider({ baseUrl: 'https://x', apiKey: 'k' }).encode(request).messages as Array<Record<string, unknown>>
     expect(plain.some((message) => 'reasoning_content' in message)).toBe(false)
     const replayed = new ReplayingProvider({ baseUrl: 'https://x', apiKey: 'k' }).encode(request).messages as Array<Record<string, unknown>>
     const assistants = replayed.filter((message) => message.role === 'assistant')
     expect(assistants.map((message) => message.reasoning_content ?? null)).toEqual([null, '这一轮想的', '再想'])
     expect(assistants[1]).toMatchObject({ content: null, tool_calls: [{ id: 'c1' }] })
+    const all = new ReplayingAllProvider({ baseUrl: 'https://x', apiKey: 'k' }).encode(request).messages as Array<Record<string, unknown>>
+    expect(all.filter((message) => message.role === 'assistant').map((message) => message.reasoning_content)).toEqual(['上一轮想的', '这一轮想的', '再想'])
   })
 
   it('reasoningDelta 缺省读 delta.reasoning_content;子类换成读 delta.reasoning 后思考块照样上屏', async () => {

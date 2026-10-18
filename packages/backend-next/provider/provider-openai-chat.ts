@@ -4,6 +4,8 @@ import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/co
 import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
 import { ToolCallAssembler, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
 
+export type ReasoningReplay = 'none' | 'turn' | 'all'
+
 export interface OpenAIChatProviderOptions {
   readonly baseUrl: string
   readonly apiKey: string
@@ -37,8 +39,8 @@ export abstract class OpenAIChatProvider extends Provider {
     const messages: unknown[] = []
     if (request.system.length > 0) messages.push({ role: 'system', content: request.system })
     const lastUser = request.messages.reduce((last, message, index) => (message.role === 'user' ? index : last), -1)
-    const replay = this.replaysReasoning(request.modelId)
-    request.messages.forEach((message, index) => messages.push(...this.encodeMessage(message, { reasoning: replay && index > lastUser })))
+    const replay = this.reasoningReplay(request.modelId)
+    request.messages.forEach((message, index) => messages.push(...this.encodeMessage(message, { reasoning: replay === 'all' || (replay === 'turn' && index > lastUser) })))
     const body: Record<string, unknown> = { model: request.modelId, messages, stream: true, stream_options: { include_usage: true } }
     if (request.tools.length > 0) body.tools = request.tools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }))
     if (request.params.temperature !== undefined) body.temperature = request.params.temperature
@@ -52,8 +54,8 @@ export abstract class OpenAIChatProvider extends Provider {
     return { reasoning_effort: level === 'off' ? 'none' : level }
   }
 
-  protected replaysReasoning(_modelId: string): boolean {
-    return false
+  protected reasoningReplay(_modelId: string): ReasoningReplay {
+    return 'none'
   }
 
   protected reasoningDelta(delta: Readonly<Record<string, unknown>>): string | null {
