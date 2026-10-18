@@ -16,7 +16,7 @@ const JOB_INTERRUPTED_REASON = '后端重启时这个节点没有收场'
 type JobNextStep =
   | { readonly kind: 'idle' }
   | { readonly kind: 'start'; readonly nodeId: string }
-  | { readonly kind: 'end'; readonly outcome: 'completed' | 'failed'; readonly reason?: string }
+  | { readonly kind: 'end'; readonly outcome: 'completed' | 'failed' | 'cancelled'; readonly reason?: string }
 
 type JobWatch =
   | { readonly kind: 'run'; readonly sessionId: string; readonly runId: string }
@@ -49,6 +49,7 @@ function nextStepOf(state: JobState): JobNextStep {
   if (last === null) return { kind: 'start', nodeId: workflow.start }
   if (last.outcome === 'failed') return { kind: 'end', outcome: 'failed', reason: `节点 ${last.nodeId} 失败:${last.reason ?? '没有原因'}` }
   if (last.outcome === 'interrupted') return { kind: 'idle' }
+  if (last.outcome === 'cancelled') return { kind: 'end', outcome: 'cancelled', reason: last.reason ?? `节点 ${last.nodeId} 被取消` }
   const next = hasNode(workflow, last.nodeId) ? workflow.nodes[last.nodeId].next : null
   return next === null ? { kind: 'end', outcome: 'completed' } : { kind: 'start', nodeId: next }
 }

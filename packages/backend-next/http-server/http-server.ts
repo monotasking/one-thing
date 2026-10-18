@@ -6,6 +6,7 @@ import { bearerAuth } from 'hono/bearer-auth'
 import { HTTPException } from 'hono/http-exception'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 import { COMMON_ERRORS, ContractError, OPENAPI_PATH, STREAM_PATH, callPath, type CommonErrorCode, type Contract, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
+import type { JobRunner } from '@onething/backend-next/job'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Sessions } from '@onething/backend-next/session'
 import type { SignalBus } from '@onething/backend-next/signal'
@@ -22,6 +23,7 @@ export interface HttpServerOptions {
   readonly storage: Storage
   readonly sessions: Sessions
   readonly signals: SignalBus
+  readonly jobs: JobRunner
   readonly log: Logger
   readonly host?: string
   readonly port?: number
@@ -91,6 +93,7 @@ export class HttpServer {
     this.address = { host, port, token: this.token, baseUrl: `http://${host}:${port}` }
     this.unsubscribe.push(this.options.sessions.onAppended((info) => this.broadcast({ kind: 'record', sessionId: info.sessionId, record: info.record })))
     this.unsubscribe.push(this.options.signals.onAny((name, payload) => this.broadcast({ kind: 'signal', name, payload })))
+    this.unsubscribe.push(this.options.jobs.onAppended((info) => this.broadcast({ kind: 'job', jobId: info.jobId, record: info.record })))
     const record: DiscoveryRecord = { host, port, token: this.token, pid: process.pid, startedAt: this.options.now(), owner: 'backend-next' }
     await writeDiscovery(this.options.storage, record)
     this.options.log.info('http listening', { host, port })

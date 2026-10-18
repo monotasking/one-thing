@@ -66,8 +66,11 @@ export class JobCommands {
   async cancel(jobId: string, by: JobActor): Promise<JobState> {
     return this.change(jobId, async (state) => {
       if (state.endedAt !== null) throw new ContractError('JOB_NOT_CANCELLABLE', `Job ${jobId} 已经是 ${state.status},不能取消`)
-      await this.options.ledgers.append(jobId, { type: 'job/ended', data: { outcome: 'cancelled', reason: `被 ${by} 取消` } })
-      await this.options.interpreter.release(jobId, state.startedNode)
+      const reason = `被 ${by} 取消`
+      const open = state.startedNode
+      if (open !== null) await this.options.ledgers.append(jobId, { type: 'job/node-ended', data: { nodeId: open.nodeId, outcome: 'cancelled', reason } })
+      await this.options.ledgers.append(jobId, { type: 'job/ended', data: { outcome: 'cancelled', reason } })
+      await this.options.interpreter.release(jobId, open)
     })
   }
 

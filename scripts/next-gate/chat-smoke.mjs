@@ -55,10 +55,20 @@ const chunksOf = (lines) => lines.filter((l) => l?.kind === 'signal' && l.payloa
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const waitUntil = async (test, ms = 2000) => { for (let waited = 0; waited < ms && !test(); waited += 50) await sleep(50) }
+const pollFor = async (probe, ms = 10_000) => {
+  const deadline = Date.now() + ms
+  for (;;) {
+    const value = probe()
+    if (value || Date.now() > deadline) return value
+    await sleep(100)
+  }
+}
+const killGroup = (pgid) => { try { process.kill(-pgid, 'SIGKILL'); return true } catch { return false } }
 const children = (pid) => { const r = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }); return r.stdout.split('\n').filter(Boolean) }
 function watchStream(discovery) {
   const controller = new AbortController()
   const signals = []
+  const jobFrames = []
   let markReady = () => {}
   const ready = new Promise((resolve) => { markReady = resolve })
   const pump = (async () => {
@@ -74,10 +84,11 @@ function watchStream(discovery) {
         const frame = JSON.parse(data)
         if (frame.kind === 'ready') markReady()
         if (frame.kind === 'signal' && frame.name === 'threads.status') signals.push(frame.payload)
+        if (frame.kind === 'job') jobFrames.push(frame)
       }
     }
   })().catch(() => { markReady() })
-  return { ready, signals, stop: () => { controller.abort(); return pump } }
+  return { ready, signals, jobFrames, stop: () => { controller.abort(); return pump } }
 }
 
 try {
@@ -231,6 +242,100 @@ try {
       await sleep(100)
     }
     check('④ session list 的 lastSeq 等于账本最后一条的 seq(轮后扩展还在追加记录,最多等 2 秒收敛)', row !== undefined && row.lastSeq === lastSeq, `${row?.lastSeq} vs ${lastSeq}`)
+
+    const jobDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-job-'))
+    const marksCommand = 'echo once >> marks.txt; sleep 30'
+    const markLines = () => (existsSync(path.join(jobDir, 'marks.txt')) ? readFileSync(path.join(jobDir, 'marks.txt'), 'utf8').split('\n').filter(Boolean) : [])
+    const jobOf = (id) => cli('job', 'get', `jobId=${id}`, 'limit=200').lines[0]
+    const pollJob = async (id, statuses) => {
+      let detail
+      await pollFor(() => { detail = jobOf(id); return statuses.includes(detail?.job?.status) })
+      return detail
+    }
+    const ledgerOf = (id) => cli('session', 'ledger', `sessionId=${id}`).lines[0]?.records ?? []
+    const toolCallsOf = (records) => records.filter((r) => r.type === 'toolCall/call').length
+    try {
+      const jobSessionId = cli('session', 'create', 'kind=coding', `workdir=${jobDir}`, 'title=Job 冒烟').lines[0]?.id
+      const crashFlow = { id: 'crash', start: 'work', nodes: { work: { kind: 'run', session: { id: jobSessionId }, message: `!tool bash ${JSON.stringify({ command: marksCommand })}`, next: null } } }
+      const startedJob = cli('job', 'start', '--input', JSON.stringify({ workflow: crashFlow }))
+      const jobId = startedJob.lines[0]?.job?.id
+      check('⑧ job start 一个单 run 节点的 workflow:退出码 0、卡片 running', startedJob.code === 0 && typeof jobId === 'string' && startedJob.lines[0].job.status === 'running', startedJob.raw)
+      const asked = await pollFor(() => ledgerOf(jobSessionId).find((r) => r.type === 'permission/asked'))
+      const answered = asked === undefined ? null : cli('session', 'respondPermission', `sessionId=${jobSessionId}`, `requestId=${asked.data.requestId}`, 'decision=allow')
+      check('⑧ Job 那一轮的 bash 权限卡经 session respondPermission 答 allow', answered?.code === 0 && answered.lines[0]?.answered === true, answered?.raw ?? '10 秒内没等到 permission/asked')
+      await pollFor(() => markLines().length > 0)
+      const running = jobOf(jobId)
+      check('⑧ 10 秒内 marks.txt 出现一行、Job 仍 running 在 work 节点(工具正在 sleep 30)', markLines().length === 1 && running?.job?.status === 'running' && running.job.currentNodeId === 'work', `${JSON.stringify(markLines())} ${running?.job?.status}`)
+      const firstRunId = running?.records?.find((r) => r.type === 'job/node-started')?.data.runId
+      const jobPid = cli('backend', 'status').lines[0]?.pid
+      process.kill(jobPid, 'SIGKILL')
+      for (let i = 0; i < 50 && alive(jobPid); i++) await sleep(100)
+      const respawned = cli('backend', 'start')
+      check('⑧ run 节点跑到一半 kill -9:旧后端死了,backend start 拉起新后端', !alive(jobPid) && respawned.code === 0 && respawned.lines[0]?.started === true && respawned.lines[0]?.pid !== jobPid, respawned.raw)
+      const afterCrash = jobOf(jobId)
+      const lastEnded = afterCrash?.records?.filter((r) => r.type === 'job/node-ended').at(-1)
+      check('⑧ 重启后 job get:status interrupted,最近一条 job/node-ended 是 work 节点、outcome interrupted', afterCrash?.job?.status === 'interrupted' && lastEnded?.data.nodeId === 'work' && lastEnded.data.outcome === 'interrupted', JSON.stringify({ status: afterCrash?.job?.status, lastEnded }))
+      const crashedLedger = ledgerOf(jobSessionId)
+      const crashedEnd = crashedLedger.find((r) => r.type === 'run/end' && r.data.runId === firstRunId)
+      check('⑧ 会话账本里那一轮的 run/end 是 failed、error.name Interrupted', crashedEnd?.data.outcome === 'failed' && crashedEnd.data.error?.name === 'Interrupted', JSON.stringify(crashedEnd?.data))
+      check('⑧ 工具只跑了一次:marks.txt 一行、会话账本一条 toolCall/call', markLines().length === 1 && toolCallsOf(crashedLedger) === 1, `marks=${JSON.stringify(markLines())} calls=${toolCallsOf(crashedLedger)}`)
+      const listed = cli('job', 'list').lines[0]?.items?.find((card) => card.id === jobId)
+      check('⑧ job list 里这条是 interrupted', listed?.status === 'interrupted', JSON.stringify(listed))
+      const resumed = cli('job', 'resume', `jobId=${jobId}`)
+      const finished = await pollJob(jobId, ['completed', 'failed', 'cancelled'])
+      const runNodes = (finished?.records ?? []).filter((r) => r.type === 'job/node-started')
+      check('⑧ job resume:Job 走到 completed,第二次 node-started 换了新 runId、会话沿用', resumed.code === 0 && finished?.job?.status === 'completed' && runNodes.length === 2 && runNodes[1].data.runId !== firstRunId && runNodes[1].data.sessionId === jobSessionId, `${resumed.raw.slice(-300)} ${JSON.stringify(finished?.job?.status)} ${JSON.stringify(runNodes.map((r) => r.data))}`)
+      const resumedLedger = ledgerOf(jobSessionId)
+      const resumedEnd = resumedLedger.find((r) => r.type === 'run/end' && r.data.runId === runNodes[1]?.data.runId)
+      check('⑧ resume 那一轮 completed 且没再调工具:marks.txt 仍一行、toolCall/call 仍一条', resumedEnd?.data.outcome === 'completed' && markLines().length === 1 && toolCallsOf(resumedLedger) === 1, `${JSON.stringify(resumedEnd?.data)} marks=${JSON.stringify(markLines())} calls=${toolCallsOf(resumedLedger)}`)
+
+      const jobStream = watchStream(JSON.parse(readFileSync(discoveryFile, 'utf8')))
+      try {
+        await jobStream.ready
+        const reviewFlow = {
+          id: 'translate-review',
+          title: '翻译后审校',
+          start: 'translate',
+          nodes: {
+            translate: { kind: 'call', prompt: '把这段译成英文:{{input.text}}', next: 'confirm' },
+            confirm: { kind: 'wait', on: { kind: 'confirm' }, next: 'review' },
+            review: { kind: 'run', session: { create: { kind: 'chat' } }, message: '审一下:{{nodes.translate.output}}', next: null },
+          },
+        }
+        const reviewId = cli('job', 'start', '--input', JSON.stringify({ workflow: reviewFlow, input: { text: '你好' } })).lines[0]?.job?.id
+        const waiting = await pollJob(reviewId, ['waiting', 'completed', 'failed', 'cancelled'])
+        check('⑧ call → wait(confirm) → run:job get 停在 waiting、当前节点 confirm、call 的输出是回显', waiting?.job?.status === 'waiting' && waiting.job.currentNodeId === 'confirm' && waiting.job.outputs?.translate === 'echo(1): 把这段译成英文:你好', JSON.stringify(waiting?.job))
+        const confirmed = cli('job', 'confirm', `jobId=${reviewId}`, 'note=译得行')
+        const reviewed = await pollJob(reviewId, ['completed', 'failed', 'cancelled'])
+        const reviewTypes = (reviewed?.records ?? []).map((r) => r.type)
+        const expectedTypes = [
+          'ledger/opened', 'job/created',
+          'job/node-started', 'job/node-ended',
+          'job/node-started', 'job/waiting', 'job/woke', 'job/node-ended',
+          'job/node-started', 'job/node-ended',
+          'job/ended',
+        ]
+        const outputs = reviewed?.job?.outputs ?? {}
+        check('⑧ job confirm 后到 completed:账本序列与 job-runner 测试「翻译 → 确认 → 审校」一致,三个节点的输出对',
+          confirmed.code === 0 && reviewed?.job?.status === 'completed' && JSON.stringify(reviewTypes) === JSON.stringify(expectedTypes)
+            && outputs.translate === 'echo(1): 把这段译成英文:你好' && outputs.confirm === '译得行' && outputs.review === 'echo(1): 审一下:echo(1): 把这段译成英文:你好',
+          `${reviewTypes.join(' > ')} ${JSON.stringify(outputs)}`)
+        await waitUntil(() => jobStream.jobFrames.some((f) => f.jobId === reviewId && f.record.type === 'job/ended'))
+        const seqTypes = (records) => records.map((r) => `${r.seq}:${r.type}`).join(' > ')
+        const streamed = seqTypes(jobStream.jobFrames.filter((f) => f.jobId === reviewId).map((f) => f.record))
+        check('⑧ SSE 上这个 Job 的每条账本记录一帧 job { jobId, record },seq 与类型和 job get 的记录逐条相同', streamed === seqTypes(reviewed?.records ?? []), streamed)
+      } finally {
+        await jobStream.stop()
+      }
+
+      const inboxList = cli('inbox', 'list')
+      check('⑧ inbox list 列得出:退出码 0、items 是数组', inboxList.code === 0 && Array.isArray(inboxList.lines[0]?.items), inboxList.raw)
+      const timerList = cli('timer', 'list')
+      check('⑧ timer list 列得出:退出码 0、空设置答空表', timerList.code === 0 && Array.isArray(timerList.lines[0]?.timers) && timerList.lines[0].timers.length === 0, timerList.raw)
+    } finally {
+      for (const orphan of spawnSync('pgrep', ['-f', marksCommand], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)) killGroup(Number(orphan))
+      rmSync(jobDir, { recursive: true, force: true })
+    }
   }
 
   const status = cli('backend', 'status')
@@ -250,4 +355,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`)
   process.exit(1)
 }
-console.log(`[chat-smoke] ok —— S0 完成标志${real ? '(真 DeepSeek)' : '(假服务商)'}全部命中`)
+console.log(`[chat-smoke] ok —— ${real ? 'S0 完成标志(真 DeepSeek)' : 'S0 与 S2 完成标志(假服务商)'}全部命中`)

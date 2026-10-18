@@ -19,7 +19,7 @@ export interface JobWaitingNode {
 
 export interface JobEndedNode {
   readonly nodeId: string
-  readonly outcome: 'completed' | 'failed' | 'interrupted'
+  readonly outcome: 'completed' | 'failed' | 'interrupted' | 'cancelled'
   readonly reason: string | null
 }
 

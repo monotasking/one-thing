@@ -25,7 +25,7 @@ export function openApiDocument(contracts: readonly Contract[]): Record<string, 
   paths[STREAM_PATH] = {
     get: {
       operationId: 'stream',
-      summary: '事件流(SSE):每条账本记录一帧 record,每个信号一帧 signal,回放完一帧 ready;data 是 JSON',
+      summary: '事件流(SSE):每条会话账本记录一帧 record,每条 Job 账本记录一帧 job({ jobId, record },全推、不回放),每个信号一帧 signal,回放完一帧 ready;data 是 JSON',
       parameters: [
         { name: 'session', in: 'query', required: false, schema: { type: 'string' }, description: '先回放这个会话的账本' },
         { name: 'after', in: 'query', required: false, schema: { type: 'integer' }, description: '只回放 seq 大于它的记录' },

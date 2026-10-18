@@ -78,7 +78,7 @@ export const jobContract = defineContract('job', 'Job:活得比一轮对话长�
       output: jobOutput,
     },
     cancel: {
-      description: '取消:记一条 job/ended { cancelled };正在跑的 run 节点那一轮以 system 中止。已结束的 Job 不能取消',
+      description: '取消:有开着的节点(在跑或在等)先记它的 job/node-ended { cancelled },再记 job/ended { cancelled };正在跑的 run 节点那一轮以 system 中止,随后到的 run/end 不再改 Job。已结束的 Job 不能取消',
       input: jobIdInput,
       output: jobOutput,
     },

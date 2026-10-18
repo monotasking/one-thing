@@ -307,6 +307,36 @@ describe('wait 节点', () => {
     expect((await jobOf(w, job.id)).outputs.w).toBe('可以')
     await expect(w.jobs.commands.confirm(job.id, undefined)).rejects.toMatchObject({ code: 'JOB_NOT_WAITING_CONFIRM' })
   })
+
+  it('翻译 → 确认 → 审校(call → wait confirm → run 新建 chat 会话):确认前停在 waiting,确认后跑完;账本序列与各节点输出', async () => {
+    const w = await open()
+    const job = await w.jobs.commands.start({
+      id: 'translate-review',
+      title: '翻译后审校',
+      start: 'translate',
+      nodes: {
+        translate: { kind: 'call', prompt: '把这段译成英文:{{input.text}}', next: 'confirm' },
+        confirm: { kind: 'wait', on: { kind: 'confirm' }, next: 'review' },
+        review: { kind: 'run', session: { create: { kind: 'chat' } }, message: '审一下:{{nodes.translate.output}}', next: null },
+      },
+    }, { text: '你好' }, { by: 'user' })
+    await waitStatus(w, job.id, 'waiting')
+    expect(await jobOf(w, job.id)).toMatchObject({ currentNodeId: 'confirm', outputs: { translate: 'echo(1): 把这段译成英文:你好' } })
+    await w.jobs.commands.confirm(job.id, '译得行')
+    await waitStatus(w, job.id, 'completed')
+    const records = await recordsOf(w, job.id)
+    expect(types(records)).toEqual([
+      'ledger/opened', 'job/created',
+      'job/node-started', 'job/node-ended',
+      'job/node-started', 'job/waiting', 'job/woke', 'job/node-ended',
+      'job/node-started', 'job/node-ended',
+      'job/ended',
+    ])
+    expect(started(records).map((record) => [record.data.nodeId, record.data.kind])).toEqual([['translate', 'call'], ['confirm', 'wait'], ['review', 'run']])
+    const state = await jobOf(w, job.id)
+    expect(state.outputs).toEqual({ translate: 'echo(1): 把这段译成英文:你好', confirm: '译得行', review: 'echo(1): 审一下:echo(1): 把这段译成英文:你好' })
+    expect((await w.sessions.fold(state.sessions.review)).meta).toMatchObject({ kind: 'chat' })
+  })
 })
 
 describe('pause / resume / cancel', () => {
@@ -338,7 +368,7 @@ describe('pause / resume / cancel', () => {
     await expect(w.jobs.get('../../etc')).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' })
   })
 
-  it('cancel 正在跑的 run 节点:Job ended(cancelled),会话那一轮以 system 中止(run/end aborted),之后不再开节点', async () => {
+  it('cancel 正在跑的 run 节点:先记 node-ended(cancelled)再记 Job ended(cancelled),会话那一轮以 system 中止(run/end aborted)且不再改 Job,之后不再开节点', async () => {
     const gate = new Gate()
     const w = await open([gateExtension(gate)])
     w.fake.script([GATE_CALL])
@@ -347,13 +377,34 @@ describe('pause / resume / cancel', () => {
     await waitFor(() => gate.runs === 1)
     const runId = started(await recordsOf(w, job.id))[0].data.runId!
     const cancelled = await w.jobs.commands.cancel(job.id, 'user')
-    expect(cancelled).toMatchObject({ status: 'cancelled', endedReason: '被 user 取消' })
+    expect(cancelled).toMatchObject({ status: 'cancelled', endedReason: '被 user 取消', currentNodeId: null, startedNode: null, lastEnded: { nodeId: 'ask', outcome: 'cancelled', reason: '被 user 取消' } })
     await session.idle()
     expect(runEndOf(await session.records(), runId)?.data).toMatchObject({ outcome: 'aborted', by: 'system' })
     await new Promise((resolve) => setTimeout(resolve, 20))
     const records = await recordsOf(w, job.id)
-    expect(types(records)).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/ended'])
+    expect(types(records)).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/node-ended', 'job/ended'])
+    expect(records.at(-2)?.data).toEqual({ nodeId: 'ask', outcome: 'cancelled', reason: '被 user 取消' })
     expect(records.at(-1)?.data).toEqual({ outcome: 'cancelled', reason: '被 user 取消' })
+    expect((await jobOf(w, job.id)).status).toBe('cancelled')
+  })
+
+  it('cancel 在等的节点同样先记 node-ended(cancelled);取消记到一半就断电(node-ended 落了、job/ended 没落):重开后补记 job/ended cancelled,不开下一个节点', async () => {
+    let w = await open()
+    const job = await w.jobs.commands.start(twoConfirms, undefined, { by: 'user' })
+    await waitStatus(w, job.id, 'waiting')
+    await w.jobs.commands.cancel(job.id, 'user')
+    const full = await recordsOf(w, job.id)
+    expect(types(full).slice(-3)).toEqual(['job/waiting', 'job/node-ended', 'job/ended'])
+    expect(full.at(-2)?.data).toEqual({ nodeId: 'c1', outcome: 'cancelled', reason: '被 user 取消' })
+    const file = path.join(w.root, 'store', 'jobs', job.id, 'ledger.jsonl')
+    const lines = (await fs.readFile(file, 'utf8')).split('\n').filter((line) => line.length > 0)
+    await fs.writeFile(file, `${lines.slice(0, -1).join('\n')}\n`)
+    w = world = await w.reopen()
+    await waitStatus(w, job.id, 'cancelled')
+    const recovered = await recordsOf(w, job.id)
+    expect(types(recovered).slice(full.length - 2)).toEqual(['job/node-ended', 'job/ended'])
+    expect(recovered.at(-1)?.data).toEqual({ outcome: 'cancelled', reason: '被 user 取消' })
+    expect(started(recovered).map((record) => record.data.nodeId)).toEqual(['c1'])
   })
 })
 

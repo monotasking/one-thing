@@ -103,7 +103,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const inbox = await Inbox.open(storage, { clock, log: log.child('inbox') })
   const jobs = await JobRunner.open({ storage, sessions, inbox, models, defaults: options.defaults, clock, log: log.child('job') })
   const startedAt = now()
-  const http = new HttpServer({ storage, sessions, signals, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
+  const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
     providers, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
     jobs: {

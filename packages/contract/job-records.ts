@@ -74,7 +74,7 @@ export type JobNodeStarted = Rec<'job/node-started', {
 
 export type JobNodeEnded = Rec<'job/node-ended', {
   readonly nodeId: string
-  readonly outcome: 'completed' | 'failed' | 'interrupted'
+  readonly outcome: 'completed' | 'failed' | 'interrupted' | 'cancelled'
   readonly output?: unknown
   readonly reason?: string
 }>

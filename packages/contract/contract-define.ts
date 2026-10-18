@@ -68,6 +68,7 @@ export interface ErrorBody {
 export type StreamFrame =
   | { readonly kind: 'record'; readonly sessionId: string; readonly record: unknown }
   | { readonly kind: 'signal'; readonly name: string; readonly payload: unknown }
+  | { readonly kind: 'job'; readonly jobId: string; readonly record: unknown }
   | { readonly kind: 'ready'; readonly pid: number }
 
 export function callPath(contractId: string, name: string): string {

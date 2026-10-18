@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
-import { OPENAPI_PATH } from '@onething/contract/contract-define'
+import { OPENAPI_PATH, type StreamFrame } from '@onething/contract/contract-define'
 import { jobContract } from '@onething/contract/job'
+import type { SealedJobRecord } from '@onething/contract/job-records'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
 
 let world: World | null = null
@@ -18,10 +19,11 @@ async function waitFor(condition: () => Promise<boolean>, attempts = 400): Promi
   throw new Error('等不到条件成立')
 }
 
-async function openClient(): Promise<{ w: World; jobs: ContractClient<typeof jobContract> }> {
+async function openClient(): Promise<{ w: World; client: Client; jobs: ContractClient<typeof jobContract> }> {
   const w = world = await buildWorld({ http: true })
   const address = w.address!
-  return { w, jobs: new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(jobContract) }
+  const client = new Client(new Transport({ baseUrl: address.baseUrl, token: address.token }))
+  return { w, client, jobs: client.of(jobContract) }
 }
 
 describe('job 契约经 HTTP', () => {
@@ -56,5 +58,30 @@ describe('job 契约经 HTTP', () => {
     const response = await fetch(`${w.address!.baseUrl}${OPENAPI_PATH}`, { headers: { authorization: `Bearer ${w.address!.token}` } })
     const paths = Object.keys(((await response.json()) as { paths: Record<string, unknown> }).paths).filter((p) => p.startsWith('/api/job/'))
     expect(paths.sort()).toEqual(['/api/job/cancel', '/api/job/confirm', '/api/job/get', '/api/job/list', '/api/job/pause', '/api/job/resume', '/api/job/start'])
+  })
+
+  it('Job 账本的每条记录经 /api/stream 推一帧 job({ jobId, record }):从 ledger/opened 到 job/ended 按 seq 排,与 job.get 的记录逐条相等', async () => {
+    const { client, jobs } = await openClient()
+    const controller = new AbortController()
+    const frames: Array<Extract<StreamFrame, { readonly kind: 'job' }>> = []
+    const seen = { ready: false }
+    const streaming = (async () => {
+      for await (const frame of client.transport.stream({ signal: controller.signal })) {
+        if (frame.kind === 'ready') seen.ready = true
+        if (frame.kind !== 'job') continue
+        frames.push(frame)
+        if ((frame.record as SealedJobRecord).type === 'job/ended') break
+      }
+    })()
+    await waitFor(async () => seen.ready)
+    const { job } = await jobs.commands.start({ workflow: { id: 'streamed', start: 'ok', nodes: { ok: { kind: 'wait', on: { kind: 'confirm' }, next: null } } } })
+    await waitFor(async () => (await jobs.queries.get({ jobId: job.id })).job.status === 'waiting')
+    await jobs.commands.confirm({ jobId: job.id })
+    await streaming
+    controller.abort()
+    expect(frames.every((frame) => frame.jobId === job.id)).toBe(true)
+    const records = frames.map((frame) => frame.record as SealedJobRecord)
+    expect(records.map((record) => record.type)).toEqual(['ledger/opened', 'job/created', 'job/node-started', 'job/waiting', 'job/woke', 'job/node-ended', 'job/ended'])
+    expect(records).toEqual((await jobs.queries.get({ jobId: job.id, limit: 200 })).records)
   })
 })
