@@ -4,18 +4,8 @@ import { ContractError } from '@onething/contract/contract-define'
 import { costContract, type CostSummary } from '@onething/contract/cost'
 import type { SealedSessionRecord, Usage } from '@onething/contract/session-records'
 import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
-
-export const COST_REQUEST_RECORD = 'ext/cost/request'
-
-export interface CostRequest {
-  readonly runId: string
-  readonly requestIndex: number
-  readonly purpose: string
-  readonly providerId: string
-  readonly modelId: string
-  readonly usage: Usage
-  readonly usd: number | null
-}
+import { COST_REQUEST_RECORD, type CostRequest } from './cost-request.js'
+import { CostUsageBook } from './cost-usage-book.js'
 
 export function priceOf(perMillion: { readonly input: number; readonly output: number }, usage: Usage): number {
   return (usage.inputTokens * perMillion.input + usage.outputTokens * perMillion.output) / 1_000_000
@@ -55,9 +45,13 @@ export const costExtension = defineExtension({
     id: 'cost',
     name: '花费读数',
     version: '0.0.0',
-    description: '看每次模型请求(含辅助请求,按 purpose 分)的用量,乘目录里的单价记一条 ext/cost/request,发 cost.updated 信号;查询 cost.session 按会话汇总。目录里没有单价的请求记 usd 为空、计进 unpriced。',
+    description: '看每次模型请求(含辅助请求,按 purpose 分)的用量,乘目录里的单价记一条 ext/cost/request,发 cost.updated 信号;查询 cost.session 按会话汇总。目录里没有单价的请求记 usd 为空、计进 unpriced。跨会话的按日汇总是 derived 存储里的 usage.json(日期取记录时间在后端本机时区的日子,一天一格、格里按 providerId/modelId 分,外加每个会话折到哪条 seq 的游标),只从经 api.sessions.observe 看到的 ext/cost/request 折出来,写入原子、串行;查询 cost.usage 按 day / model / provider 读,缺省到今天为止 30 天。重开时经 api.sessions.list 列出没删的全部会话(含归档的),只补 lastSeq 比游标新的那几个(游标表里没有的从 seq 0 折起),游标相等的一个都不开;文件不在、坏了或版本不对时记一行 warn,在后台把列出的每个会话从 seq 0 折到 lastSeq、写一份完整的 usage.json,折完之前的查询等它。',
+    storage: { kinds: ['derived'] },
   },
-  activate(api) {
+  async activate(api) {
+    const book = await CostUsageBook.open(api)
+    api.onDispose(() => book.close())
+    api.sessions.observe(({ sessionId, record }) => book.observe(sessionId, record))
     api.stages.observe('request.after', async (request, ctx) => {
       if (ctx.sessionId === '' || request.error !== null) return
       const info = api.models.info(request.providerId, request.modelId)
@@ -69,6 +63,7 @@ export const costExtension = defineExtension({
     })
     const routes = new Hono()
     routes.post('/api/cost/session', zValidator('json', costContract.queries.session.input, invalidInput), async (c) => c.json(summarize(await readSession(api, c.req.valid('json').sessionId))))
+    routes.post('/api/cost/usage', zValidator('json', costContract.queries.usage.input, invalidInput), async (c) => c.json(await book.usage(c.req.valid('json'))))
     api.http.mount(routes, [costContract])
   },
 })

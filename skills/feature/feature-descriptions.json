@@ -28,7 +28,7 @@
   "contract/inbox-records": "应用级收件账本的记录形状(实现在 backend-next/inbox):ledger/opened、event/received(来源、种类、载荷、去重键)、event/missed(停机期间错过的触发只记不补发)、event/archived(所有等待者都越过且超过 30 天才归档)。核心类型里不出现任何事件源的名字。",
   "contract/inbox": "收件账本契约:list 一条查询(按 seq 升序、游标分页,after 是上一页最后一条的 seq,nextCursor 是下一页要传的 after;已归档的事件不列)。没有命令:事件只由扩展登记的事件源经 api.inbox 写进来。",
   "contract/job-records": "Job 账本的记录形状与 Workflow 定义的类型(图:start + nodes,节点 run / call / wait / fanout 各一条单出口 next,null = 到此结束;fanout 写会话 id、from latest、至少两条 runs,每条有 message、可选模型 override 与分支标题,输出形状 FanoutBranchOutput):job/created(带定义快照 workflow,解释器只认快照)、node-started(run 节点带预先铸好的 runId 与会话 id,fanout 节点带预铸的 runIds 与 branchIds,崩溃恢复靠它们查会话账本的 run/end)、node-ended(失败带 reason)、waiting(等收件 / 等账本记录 / 等人确认;afterSeq = 开始等时收件账本或那本会话账本的位置,只认它之后的)、woke(带收件游标 inboxSeq,按它去重)、paused / resumed / ended;四种节点 run / call / wait / fanout。",
-  "contract/cost": "花费读数契约(扩展 cost 的):session 一条查询(总额、请求数、无单价数、按用途分桶),cost.updated 信号,SESSION_NOT_FOUND 错误码。",
+  "contract/cost": "花费读数契约(扩展 cost 的):session 查询(一个会话的总额、请求数、无单价数、按用途分桶)与 usage 查询(跨会话按本机日期汇总 token 与花费,from / to 缺省最近 30 天,by day / model / provider;汇总是派生数据,删了从各会话账本重建),cost.updated 信号,SESSION_NOT_FOUND 错误码。",
   "contract/translate": "自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。",
   "contract/threads": "项目线程契约(扩展 threads 的):board 查询(项目 id 与标题、全部没删的线程按短号排,每行带状态 running / waiting-approval / blocked / completed / failed / idle、原因或摘要、声明的时刻 since、上一轮收场),setStatus 命令(用户标 completed 或 reopened,记 ext/threads/status by user),threads.status 信号,错误码 SESSION_NOT_FOUND、NOT_A_PROJECT、NOT_A_THREAD。",
   "contract/timer": "定时器契约(扩展 timer 的):list 一条查询,答每条定时器的卡片(id、cron、时区 null = 本机、下一次到点、问题:cron 解析不了 / 时区不认识 / id 重复 / 一年内不会到点、配没配 workflow、最近一次起的 Job 的 id)。",

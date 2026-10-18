@@ -68,6 +68,10 @@ export class Sessions {
     return this.list({ parent: id }).filter((row) => !row.meta.deleted).map(cardOf)
   }
 
+  async cards(): Promise<SessionCard[]> {
+    return this.list().filter((row) => !row.meta.deleted).map(cardOf)
+  }
+
   exists(id: string): boolean {
     return this.index.get(id) !== null || this.open_.has(id)
   }

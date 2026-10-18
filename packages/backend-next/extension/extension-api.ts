@@ -88,6 +88,7 @@ export interface SessionFacts {
   send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` }): Promise<SessionSendResult>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
+  cards(): Promise<readonly SessionCard[]>
   onAppended(listener: (info: SessionRecordAppended) => void): () => void
 }
 
@@ -141,6 +142,7 @@ export interface ExtensionSessionsApi {
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
+  list(): Promise<readonly SessionCard[]>
   observe(listener: (info: SessionRecordAppended) => void | Promise<void>): () => void
 }
 
@@ -358,6 +360,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       }),
       status: (sessionId) => wiring.collections().sessions.status(sessionId),
       children: (sessionId) => wiring.collections().sessions.children(sessionId),
+      list: () => wiring.collections().sessions.cards(),
       observe: (listener) => {
         const off = wiring.collections().sessions.onAppended((info) => {
           const warn = (err: unknown): void => { wiring.log.warn('session observe failed', { sessionId: info.sessionId, type: info.record.type, err }) }

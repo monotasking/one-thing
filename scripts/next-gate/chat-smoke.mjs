@@ -402,6 +402,37 @@ try {
     }
     const credentialsAfter = cli('credentials', 'status')
     check('⑩ 原 store 的 status 是 { keyring: file, state: ready }', JSON.stringify(credentialsAfter.lines[0]) === JSON.stringify({ keyring: 'file', state: 'ready' }), credentialsAfter.raw)
+
+    const usageSessionId = cli('session', 'create', 'title=用量冒烟').lines[0]?.id
+    const usageChats = ['用量第一句', '用量第二句'].map((text) => cli('chat', '--session', usageSessionId, text))
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const byModel = cli('cost', 'usage', 'by=model')
+    const fakeOne = byModel.lines[0]?.rows?.find((row) => row.key === 'fake/fake-1')
+    check('⑪ 聊两轮后 cost usage by=model:有 fake/fake-1 一行、requests ≥ 2、usd 是数(fake-1 的目录单价是 0,unpriced 0)',
+      usageChats.every((chat) => chat.code === 0) && byModel.code === 0 && fakeOne?.requests >= 2 && typeof fakeOne.usd === 'number' && fakeOne.unpriced === 0,
+      `${usageChats.map((chat) => chat.raw.slice(-200)).join('\n')}\n${byModel.raw}`)
+    const byDay = cli('cost', 'usage', 'by=day')
+    check('⑪ by=day 只有今天一行,合计与 by=model 相等', byDay.code === 0 && byDay.lines[0]?.rows?.length === 1 && byDay.lines[0].rows[0].key === today && JSON.stringify(byDay.lines[0].total) === JSON.stringify(byModel.lines[0]?.total), `${today}\n${byDay.raw}`)
+    const byProvider = cli('cost', 'usage', 'by=provider')
+    check('⑪ by=provider 只有 fake 一行,合计与 by=model 相等', byProvider.code === 0 && JSON.stringify(byProvider.lines[0]?.rows?.map((row) => row.key)) === JSON.stringify(['fake']) && JSON.stringify(byProvider.lines[0].total) === JSON.stringify(byModel.lines[0]?.total), byProvider.raw)
+    const usageFile = path.join(store, 'ext', 'cost', 'derived', 'usage.json')
+    const usageJson = existsSync(usageFile) ? JSON.parse(readFileSync(usageFile, 'utf8')) : null
+    check('⑪ ext/cost/derived/usage.json:version 1、今天一格里有 fake/fake-1、throughSessions 有这个会话', usageJson?.version === 1 && usageJson.days?.[today]?.['fake/fake-1']?.requests === fakeOne?.requests && typeof usageJson.throughSessions?.[usageSessionId] === 'number', JSON.stringify(usageJson))
+    const rebuildWarnings = () => readFileSync(path.join(store, 'log', 'backend.log'), 'utf8').split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return null } })
+      .filter((row) => row?.level === 'warn' && row.msg === 'cost usage rebuilding from every session ledger')
+    const warningsBefore = rebuildWarnings()
+    cli('backend', 'stop')
+    const resumed = cli('backend', 'start')
+    const afterResume = cli('cost', 'usage', 'by=model')
+    check('⑪ backend stop / start 后 by=model 逐字相等(按游标续上,不重算也不重复计)', resumed.code === 0 && afterResume.code === 0 && JSON.stringify(afterResume.lines[0]) === JSON.stringify(byModel.lines[0]), `${resumed.raw}\n${afterResume.raw}`)
+    cli('backend', 'stop')
+    rmSync(usageFile, { force: true })
+    const rebuiltStart = cli('backend', 'start')
+    const rebuilt = cli('cost', 'usage', 'by=model')
+    check('⑪ 删掉 usage.json 后 stop / start:从全部会话的账本重建,by=model 逐字相等', rebuiltStart.code === 0 && rebuilt.code === 0 && JSON.stringify(rebuilt.lines[0]) === JSON.stringify(byModel.lines[0]), `${byModel.raw}\n${rebuilt.raw}`)
+    const warningsAfter = rebuildWarnings()
+    check('⑪ 重建时 backend.log 多一行 warn(reason missing)', warningsAfter.length === warningsBefore.length + 1 && warningsAfter.at(-1)?.reason === 'missing', JSON.stringify(warningsAfter))
   }
 
   const status = cli('backend', 'status')
