@@ -24,10 +24,10 @@
 | S1.5 请求面 | S1.5-a | 工具面:会话种类 `chat` / `coding`、工具集合、用法段、缺省 agent 按种类(`tool-surface.md` §8,四笔) | 2.5 | |
 | | S1.5-b | 附件:引用形与 `send`、解析步与模型输入能力位、两只协议类编码、引用路(`attachments.md` §6,四笔) | 3 | |
 | | S1.5-c | 项目模式:`project` 种类与父子 + `api.sessions.*`、project 扩展、目录压缩、历史工具、两只缺省 agent(`project.md` §10,五笔) | 4 | ★ 三份正本的拍点按写的倾向执行,开工前有异议改正本 |
-| S2 过程层 | S2-a | `Job` + 收件账本 + 事件源集合 + 定时器事件源 + 崩溃恢复四条 | 5 | |
-| | S2-b | T11 定时、T9 固定流程(带人工确认),用 Job 写;T6 goal 与 T8 委派不做(10-18 退役,U31 / U30) | 2 | |
-| | S2-c | `branch` 原语 + T10 分叉对比 | 2 | |
-| | S2-d | 成绩表更新、核心封板(核心入口导出的 class 数与行数记档) | 0.5 | ★ 用户审第二次 |
+| S2 过程层 | S2-a | `Job` + 收件账本 + 事件源集合 + 定时器事件源 + 崩溃恢复四条(**已做,10-18**) | 5 | |
+| | S2-b | T11 定时、T9 固定流程(带人工确认),用 Job 写;T6 goal 与 T8 委派不做(10-18 退役,U31 / U30)(**已做,10-18**) | 2 | |
+| | S2-c | `branch` 原语 + T10 分叉对比(**已做,10-18**) | 2 | |
+| | S2-d | 成绩表更新、核心封板(核心入口导出的 class 数与行数记档)(**已做,10-18**) | 0.5 | ★ 用户审第二次(待) |
 | S3 长功能 | S3-1 | 日用必需:另两只协议类、用户常用的几家服务商、凭证池与钥匙串、MCP、用量 | 10 | |
 | | S3-2 | 外部 agent 与事件:ACP、微信事件源 + 路由 workflow、YAML 装载器、`user` / `dev` 档与第三方加载 | 7 | |
 | | S3-3 | 检索索引、笔记、接入目录、技能 | 6 | |
@@ -192,9 +192,11 @@
 > **状态:S2-b 已做(10-18,两笔,核心 0 行)**:T11 3f1f55b50(timer 设置每条可带 workflow,fired 落账后经派生游标起 Job,missed 不起,游标丢了从最新起并记 warn);T9 c4a27716a(扩展 translate-review:translate(call)→ confirm(wait)→ review(call),确认走核心 job.confirm)。成绩表 82c2d9fc4。留账:起 Job 与写游标之间断电会再起一次;Job 列表比单个状态慢一拍。
 
 - **S2-c**(2 天)`branch` 原语(`branch/created`、消息带 `branchId`、`ModelView` 只看当前分支)+ T10 用 `fanout` 节点跑两个模型。
-> **状态:S2-c 第一段已做(10-18,af1a0397c)**:`session.branch`、`send / inFlight / abort` 带 `branchId`、一槽按(会话, 分支)(`Session.places` 是 Map,`status.runningBranches`)、`SendInput.override` 只给 Job、强杀收尾按分支各补一条;Job 的 `fanout` 节点(并行多分支、输出按 runs 顺序、一条失败等全部收场再判、缺 run/end 判 interrupted、cancel 全停)。出入:解释器 509 行。T10(model-compare 扩展 + 冒烟 ⑨)与 S2-d 的 `core-size` 门在做。
+> **状态:S2-c 第一段已做(10-18,af1a0397c)**:`session.branch`、`send / inFlight / abort` 带 `branchId`、一槽按(会话, 分支)(`Session.places` 是 Map,`status.runningBranches`)、`SendInput.override` 只给 Job、强杀收尾按分支各补一条;Job 的 `fanout` 节点(并行多分支、输出按 runs 顺序、一条失败等全部收场再判、缺 run/end 判 interrupted、cancel 全停)。出入:解释器 509 行。T10 424dc0cbc(扩展 model-compare:fanout 每模型一条分支 + call 写对比,核心 0 行;冒烟 ⑨ 三条)。**S2-c 全部已做。**
 
 - **S2-d**(0.5 天)成绩表更新;核心封板:`scripts/next-gate/core-size.mjs` 数核心入口导出的 class 与核心行数记档,`core:gate` 零命中。★ 用户审第二次:只看核心目录与成绩表。此后 S3 每一笔都在 `extensions/<id>/`。
+
+> **状态:S2-d 已做(10-18,0295be165)**:成绩表 53dd6e4d6(15 题:T1–T5、T7、T9–T15,T6 / T8 退役);`core-size` 门进 `next:gate`(八道),基线 = S2 末:15 个核心目录、50 只 class、核心 7558 行(含核心契约 1475 行);多目录 / 多 class / 行数超 1.2 倍(总 1.1 倍)红。**S2 全部已做**,完成标志在冒烟 ⑧ 命中。★ 用户审第二次待做:看 `packages/backend-next/{job,inbox,session}/` 与 `docs/audit/extension-scorecard-2026-10.md`、`docs/audit/core-size-baseline-2026-10.json`。
 - S2 完成标志加一条(CLI 可跑):`run` 节点中途 `kill -9`,重启后 `onething-next job get <id> --json` 的状态是 `interrupted`,会话账本里工具只跑了一次。
 
 ## 4. S3 长功能(约 23 天 + 按需)
