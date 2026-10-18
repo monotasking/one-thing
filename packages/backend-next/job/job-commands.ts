@@ -4,6 +4,7 @@ import type { JobState, JobStatus } from '@onething/contract/job-fold'
 import type { JobActor, Workflow, WorkflowNode } from '@onething/contract/job-records'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Sessions } from '@onething/backend-next/session'
+import type { JobIndex } from './job-index.js'
 import type { JobInterpreter } from './job-interpreter.js'
 import type { JobLedgers } from './job-ledger.js'
 import { hasNode, validateWorkflow } from './job-workflow.js'
@@ -15,19 +16,36 @@ const RESUMABLE: ReadonlySet<JobStatus> = new Set(['paused', 'interrupted'])
 export interface JobStartOptions {
   readonly by: JobActor
   readonly title?: string
+  readonly dedupeKey?: string
 }
 
 export interface JobCommandsOptions {
   readonly ledgers: JobLedgers
+  readonly index: JobIndex
   readonly interpreter: JobInterpreter
   readonly sessions: Sessions
   readonly log: Logger
 }
 
 export class JobCommands {
+  private readonly keyedStarts = new Map<string, Promise<JobState>>()
+
   constructor(private readonly options: JobCommandsOptions) {}
 
   async start(workflow: Workflow, input: unknown, options: JobStartOptions): Promise<JobState> {
+    const { dedupeKey } = options
+    if (dedupeKey === undefined) return this.create(workflow, input, options)
+    const slot = JSON.stringify([options.by, dedupeKey])
+    const starting = this.keyedStarts.get(slot)
+    if (starting !== undefined) return this.options.interpreter.state((await starting).id)
+    const started = this.options.index.jobIdOfDedupeKey(options.by, dedupeKey)
+    if (started !== null) return this.options.interpreter.state(started)
+    const creating = this.create(workflow, input, options).finally(() => { this.keyedStarts.delete(slot) })
+    this.keyedStarts.set(slot, creating)
+    return creating
+  }
+
+  private async create(workflow: Workflow, input: unknown, options: JobStartOptions): Promise<JobState> {
     const problems = [...validateWorkflow(workflow), ...this.missingSessions(workflow)]
     if (problems.length > 0) throw new ContractError('WORKFLOW_INVALID', `Workflow ${workflow.id} 有问题:${problems.join(';')}`, { problems })
     const { ledgers } = this.options
@@ -41,6 +59,7 @@ export class JobCommands {
       ...(input === undefined ? {} : { input }),
       by: options.by,
       workflow,
+      ...(options.dedupeKey === undefined ? {} : { dedupeKey: options.dedupeKey }),
     } })
     const state = await this.options.interpreter.state(jobId)
     this.continue(jobId)

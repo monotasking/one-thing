@@ -1,13 +1,15 @@
 import { promises as fs } from 'node:fs'
 import type { JobCard } from '@onething/contract/job'
 import { foldJob, type JobState, type JobStatus } from '@onething/contract/job-fold'
-import type { SealedJobRecord } from '@onething/contract/job-records'
+import type { JobActor, SealedJobRecord } from '@onething/contract/job-records'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import type { JobLedgers } from './job-ledger.js'
 
 export interface JobIndexRow {
   readonly id: string
   readonly title: string | null
+  readonly by: JobActor | null
+  readonly dedupeKey: string | null
   readonly status: JobStatus
   readonly currentNodeId: string | null
   readonly updatedAt: number | null
@@ -33,7 +35,7 @@ export function jobCardOf(row: Pick<JobIndexRow, 'id' | 'title' | 'status' | 'cu
 
 export function jobRowOf(state: JobState, byteLength: number): JobIndexRow {
   return {
-    id: state.id, title: state.title, status: state.status, currentNodeId: state.currentNodeId, updatedAt: state.updatedAt,
+    id: state.id, title: state.title, by: state.by, dedupeKey: state.dedupeKey, status: state.status, currentNodeId: state.currentNodeId, updatedAt: state.updatedAt,
     inboxCursor: state.inboxCursor, lastSeq: state.lastSeq, byteLength,
   }
 }
@@ -58,6 +60,10 @@ export class JobIndex {
 
   get(jobId: string): JobIndexRow | null {
     return this.rows[jobId] ?? null
+  }
+
+  jobIdOfDedupeKey(by: JobActor, dedupeKey: string): string | null {
+    return Object.values(this.rows).find((row) => row.by === by && row.dedupeKey === dedupeKey)?.id ?? null
   }
 
   async reconcile(): Promise<number> {

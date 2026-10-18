@@ -677,3 +677,31 @@ describe('start 的校验', () => {
     expect(w.jobs.list().items).toEqual([])
   })
 })
+
+describe('start 的去重键', () => {
+  const confirmFlow = (id: string): Workflow => ({ id, start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } })
+
+  it('同一发起者同一个 dedupeKey 再 start:不起新的、不校验新定义,答那个 Job(结束了也一样);并发两次也只起一个;别的发起者同一个键各起各的;键记在 job/created 里', async () => {
+    let w = await open()
+    const [a, b] = await Promise.all([
+      w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', dedupeKey: 'k1' }),
+      w.jobs.commands.start(confirmFlow('second'), undefined, { by: 'user', dedupeKey: 'k1' }),
+    ])
+    expect(b.id).toBe(a.id)
+    expect(w.jobs.list().items.map((card) => card.id)).toEqual([a.id])
+    expect((await recordsOf(w, a.id)).find((record) => record.type === 'job/created')?.data).toMatchObject({ workflowId: 'first', dedupeKey: 'k1' })
+    await waitStatus(w, a.id, 'waiting')
+    await w.jobs.commands.confirm(a.id, undefined)
+    await waitStatus(w, a.id, 'completed')
+    const again = await w.jobs.commands.start({ id: 'broken', start: 'x', nodes: {} }, undefined, { by: 'user', dedupeKey: 'k1' })
+    expect([again.id, again.status, again.workflowId, again.dedupeKey]).toEqual([a.id, 'completed', 'first', 'k1'])
+    const other = await w.jobs.commands.start(confirmFlow('other'), undefined, { by: 'ext:someone', dedupeKey: 'k1' })
+    const unkeyed = await w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user' })
+    expect(new Set([a.id, other.id, unkeyed.id]).size).toBe(3)
+    w = world = await w.reopen()
+    await fs.rm(path.join(w.root, 'store', 'jobs-index.json'))
+    w = world = await w.reopen()
+    expect((await w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', dedupeKey: 'k1' })).id).toBe(a.id)
+    expect(w.jobs.list().items).toHaveLength(3)
+  })
+})

@@ -126,7 +126,10 @@ export class ThreadsTracker {
   private async placeOf(sessionId: string): Promise<SessionPlace | null> {
     const known = this.places.get(sessionId)
     if (known !== undefined) return known
-    const folded = await this.api.sessions.get(sessionId).catch(() => null)
+    const folded = await this.api.sessions.get(sessionId).catch((err: unknown) => {
+      this.api.log.warn('threads session lookup failed', { sessionId, err })
+      return null
+    })
     if (folded === null) return null
     const place: SessionPlace = { kind: folded.meta.kind, parentSessionId: folded.meta.parentSessionId ?? null }
     this.places.set(sessionId, place)

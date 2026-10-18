@@ -32,6 +32,7 @@ export interface JobState {
   readonly title: string | null
   readonly input: unknown
   readonly by: JobActor | null
+  readonly dedupeKey: string | null
   readonly status: JobStatus
   readonly currentNodeId: string | null
   readonly startedNode: JobStartedNode | null
@@ -54,6 +55,7 @@ interface JobFacts {
   title: string | null
   input: unknown
   by: JobActor | null
+  dedupeKey: string | null
   startedNode: JobStartedNode | null
   waiting: JobWaitingNode | null
   lastEnded: JobEndedNode | null
@@ -71,7 +73,7 @@ interface JobFacts {
 
 export function foldJob(jobId: string, records: readonly SealedJobRecord[]): JobState {
   const facts: JobFacts = {
-    workflowId: null, workflow: null, title: null, input: undefined, by: null,
+    workflowId: null, workflow: null, title: null, input: undefined, by: null, dedupeKey: null,
     startedNode: null, waiting: null, lastEnded: null, interruptedNodeId: null, resumeFrom: null, paused: false,
     outputs: {}, sessions: {}, inboxCursor: null, createdAt: null, updatedAt: null, ended: null, lastSeq: 0,
   }
@@ -88,6 +90,7 @@ export function foldJob(jobId: string, records: readonly SealedJobRecord[]): Job
     title: facts.title,
     input: facts.input,
     by: facts.by,
+    dedupeKey: facts.dedupeKey,
     status,
     currentNodeId: facts.startedNode?.nodeId ?? (status === 'interrupted' ? facts.interruptedNodeId : null),
     startedNode: facts.startedNode,
@@ -115,6 +118,7 @@ function applyRecord(facts: JobFacts, record: SealedJobRecord): void {
       facts.title = record.data.title ?? record.data.workflow?.title ?? null
       facts.input = record.data.input
       facts.by = record.data.by
+      facts.dedupeKey = record.data.dedupeKey ?? null
       facts.createdAt = record.time
       return
     case 'job/node-started':

@@ -49,7 +49,7 @@ export class JobRunner {
   ) {
     const { sessions, inbox, models, defaults, log } = options
     this.interpreter = new JobInterpreter({ ledgers, sessions, inbox, models, defaults, log })
-    this.commands = new JobCommands({ ledgers, interpreter: this.interpreter, sessions, log })
+    this.commands = new JobCommands({ ledgers, index, interpreter: this.interpreter, sessions, log })
     this.unsubscribe.push(
       ledgers.onAppended((info) => this.onJobAppended(info)),
       sessions.onAppended((info) => { this.interpreter.onSessionRecord(info.sessionId, info.record) }),

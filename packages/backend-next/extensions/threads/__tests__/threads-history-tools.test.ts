@@ -239,4 +239,34 @@ describe('历史工具 history_search / history_read', { timeout: SCENARIO_TIMEO
     ])
     expect((await thread.records()).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
   })
+
+  it('只看根分支:主聊天与线程各开一条分支、在分支里聊两句,history_read / thread_read 读不到、history_search 搜不到分支里的话;根分支上的照旧在', async () => {
+    const project = await newProject()
+    const mainFork = await say(project, '主线 苹果')
+    const mainBranch = (await project.branch({ fromMessageId: mainFork })).branchId
+    for (const text of ['分支 香蕉', '分支 樱桃']) {
+      await project.send({ text, branchId: mainBranch })
+      await project.idle()
+    }
+    const thread = await world.sessions.create({ parentSessionId: project.id, title: '支线' })
+    const threadFork = await say(thread, '线程主线 葡萄')
+    const threadBranch = (await thread.branch({ fromMessageId: threadFork })).branchId
+    for (const text of ['线程分支 西瓜', '线程分支 柚子']) {
+      await thread.send({ text, branchId: threadBranch })
+      await thread.idle()
+    }
+    const readMain = await callTool(project, 'history_read', { lastTurns: 20 })
+    const readThread = await callTool(project, 'history_read', { thread: 'T1', lastTurns: 20 })
+    const threadRead = await callTool(project, 'thread_read', { thread: 'T1', lastTurns: 20 })
+    expect([readMain.ok, readThread.ok, threadRead.ok]).toEqual([true, true, true])
+    expect(readMain.text).toContain('主线 苹果')
+    for (const word of ['香蕉', '樱桃']) expect(readMain.text).not.toContain(word)
+    for (const text of [readThread.text, threadRead.text]) {
+      expect(text).toContain('线程主线 葡萄')
+      for (const word of ['西瓜', '柚子']) expect(text).not.toContain(word)
+    }
+    expect((await callTool(project, 'history_search', { query: '苹果' })).text).toContain('主线 苹果')
+    expect((await callTool(project, 'history_search', { query: '葡萄' })).text).toContain('线程主线 葡萄')
+    for (const word of ['香蕉', '柚子']) expect((await callTool(project, 'history_search', { query: word })).text).toMatch(/^没有命中/)
+  })
 })

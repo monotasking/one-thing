@@ -90,7 +90,7 @@ export class TimerJobs {
     const plan = this.schedule.planOf(timerId)
     if (plan === null || plan.workflow === null) return
     try {
-      const job = await this.api.jobs.start(plan.workflow, { ...plan.input, timerId, scheduledAt }, { title: timerJobTitle(timerId, scheduledAt) })
+      const job = await this.api.jobs.start(plan.workflow, { ...plan.input, timerId, scheduledAt }, { title: timerJobTitle(timerId, scheduledAt), dedupeKey: `${timerId}@${scheduledAt}` })
       this.lastJobs.set(timerId, job.id)
     } catch (err) {
       this.api.log.warn('timer job not started', { timerId, scheduledAt, seq: record.seq, err })

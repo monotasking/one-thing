@@ -11,7 +11,7 @@ export const timerExtension = defineExtension({
     id: 'timer',
     name: '定时器',
     version: '0.0.0',
-    description: '定时器事件源:设置 timer.timers 里每条五段 cron(时区缺省本机)到点就往收件账本记一条 fired { timerId, scheduledAt }(去重键 timerId@scheduledAt,重启重算到同一个到点不重复);停机期间错过的到点不补发,激活时每条定时器只记一条 missed { timerId }(最近那个错过的到点),醒来晚了跳过的到点同样只记一条 missed;设置改了当场重排;timer.list 列每条的下一次到点与问题,有问题的条目跳过、不挡别的。试车题 T11:条目配了 workflow 的,每条 fired 落账后由账本记录触发起一个 Job(输入 = 条目的 input 加 timerId、scheduledAt),derived 存储里的 jobs.json 记处理到的收件 seq,重启从它之后补处理、同一条 fired 不重起;missed 不起 Job;jobs.json 丢了从收件账本最新一条之后起(记一行 warn),不回放以前的 fired。',
+    description: '定时器事件源:设置 timer.timers 里每条五段 cron(时区缺省本机)到点就往收件账本记一条 fired { timerId, scheduledAt }(去重键 timerId@scheduledAt,重启重算到同一个到点不重复);停机期间错过的到点不补发,激活时每条定时器只记一条 missed { timerId }(最近那个错过的到点),醒来晚了跳过的到点同样只记一条 missed;设置改了当场重排;timer.list 列每条的下一次到点与问题,有问题的条目跳过、不挡别的。试车题 T11:条目配了 workflow 的,每条 fired 落账后由账本记录触发起一个 Job(输入 = 条目的 input 加 timerId、scheduledAt),derived 存储里的 jobs.json 记处理到的收件 seq,重启从它之后补处理、同一条 fired 不重起;起 Job 带去重键 timerId@scheduledAt,所以起了 Job 但 jobs.json 没来得及写就断电,重开后同一条 fired 也只答那个 Job;missed 不起 Job;jobs.json 丢了从收件账本最新一条之后起(记一行 warn),不回放以前的 fired。',
     storage: { kinds: ['derived'] },
     settings: { version: TIMER_SETTINGS_VERSION, schema: timerSettingsSchema },
   },

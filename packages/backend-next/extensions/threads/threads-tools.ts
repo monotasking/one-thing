@@ -142,7 +142,7 @@ export class ThreadReadTool extends Tool<ThreadReadArgs> {
     const card = await threadOfProject(this.api, ctx.sessionId, args.thread)
     const folded = await this.api.sessions.get(card.id)
     const row = threadRowOf(card.id, folded, await this.api.sessions.status(card.id))
-    const turns = historyTurns(folded.messages, ctx.runId)
+    const turns = historyTurns(await this.api.sessions.messagesOnBranch(card.id), ctx.runId)
     const ordinal = ordinalOf(card.ordinal)
     const body = renderRead({ label: threadLabel({ ordinal, title: card.title }), sessionId: card.id, thread: shortName(ordinal), turns, start: Math.max(0, turns.length - args.lastTurns), count: args.lastTurns })
     return { text: [threadLine(row, this.api.clock.now()), '', body].join('\n') }

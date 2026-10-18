@@ -237,6 +237,23 @@ describe('定时器扩展', () => {
     expect(await timerJobs(w)).toHaveLength(3)
   })
 
+  it('T11 起了 Job 但游标没来得及写就断电(把 jobs.json 退回到最后一条 fired 之前):重开后同一条 fired 不再多起一个 Job,lastJobId 仍指那个 Job', async () => {
+    let w = await open()
+    await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
+    w.clock.advance(10 * MINUTE)
+    const first = await waitCompletedJobs(w, 2)
+    await w.host.deactivate('timer')
+    const fired = (await w.inbox.read()).filter((record) => record.type === 'event/received' && record.data.source === 'ext:timer')
+    const space = w.storage.extensionSpace('timer', ['derived'])
+    await space.writeJson('derived', TIMER_JOBS_FILE, { throughSeq: fired[0].seq, lastJobIds: { five: first[0].id } })
+    w = world = await w.reopen()
+    const cursor = w.storage.extensionSpace('timer', ['derived'])
+    await waitFor(async () => (await cursor.readJson<{ throughSeq: number }>('derived', TIMER_JOBS_FILE))?.throughSeq === fired[1].seq)
+    expect(await cursor.readJson('derived', TIMER_JOBS_FILE)).toEqual({ throughSeq: fired[1].seq, lastJobIds: { five: first[1].id } })
+    expect((await timerJobs(w)).map((job) => job.id)).toEqual(first.map((job) => job.id))
+    expect((await timerClient(w).queries.list({})).timers[0].lastJobId).toBe(first[1].id)
+  })
+
   it('T11 派生游标 jobs.json 删了:重开从收件账本最新一条之后起,以前的 fired 不回放;之后到点照常起 Job', async () => {
     let w = await open()
     await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])

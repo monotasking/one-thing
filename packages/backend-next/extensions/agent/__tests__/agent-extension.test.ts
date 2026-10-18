@@ -278,26 +278,6 @@ describe('agent 定义扩展', () => {
     expect(migrateAgentSettings(current, 3)).toBe(current)
   })
 
-  it('kind: thread 的用户定义只能激活到 thread 那一格(激活到 coding 是 AGENT_KIND_MISMATCH),激活后只换线程(带父的 coding 会话):不带父的 coding、project、chat 会话照旧内置那只', async () => {
-    await fs.writeFile(path.join(agentsDir(), 'worker.md'), '---\nname: worker\nkind: thread\ntools: read\n---\n你是只读的线程。\n')
-    const agent = client.of(agentContract)
-    await agent.commands.reload({})
-    expect((await agent.queries.list({})).agents.find((a) => a.name === 'worker')).toMatchObject({ kinds: ['thread'], problems: [] })
-    await expect(agent.commands.activate({ kind: 'coding', name: 'worker' })).rejects.toMatchObject({ code: 'AGENT_KIND_MISMATCH' })
-    expect(await agent.commands.activate({ kind: 'thread', name: 'worker' })).toEqual({ active: { chat: null, coding: null, project: null, thread: 'worker' } })
-
-    const project = await backend.sessions.create({ kind: 'project', workdir: root })
-    const thread = await backend.sessions.create({ parentSessionId: project.id })
-    expect(thread.environment().promptSystem.map((s) => s.text)).toEqual(['你是只读的线程。'])
-    expect(thread.environment().tools).toEqual(['read'])
-    expect((await backend.sessions.create({ workdir: root })).environment().promptSystem.map((s) => s.text)).toEqual([CODING_INSTRUCTIONS])
-    expect(project.environment().promptSystem.map((s) => s.text)).toEqual([PROJECT_INSTRUCTIONS])
-    expect((await backend.sessions.create({})).environment().promptSystem.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
-
-    expect(await agent.commands.activate({ kind: 'thread', name: null })).toEqual({ active: { chat: null, coding: null, project: null, thread: null } })
-    expect(thread.environment().promptSystem.map((s) => s.text)).toEqual([THREAD_INSTRUCTIONS])
-  })
-
   it('agentKindOf:project 会话 → project;带父的 coding 会话 → thread;不带父的 coding 与 chat 照会话种类', () => {
     expect(agentKindOf({ kind: 'project', parentSessionId: null })).toBe('project')
     expect(agentKindOf({ kind: 'coding', parentSessionId: 'p1' })).toBe('thread')
@@ -333,12 +313,53 @@ describe('agent 定义扩展', () => {
 describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线程(装上 threads 扩展)', () => {
   let world: World
   beforeEach(async () => {
-    world = await buildWorld({ extensions: [agentExtension, threadsExtension] })
+    world = await buildWorld({ extensions: [agentExtension, threadsExtension], http: true })
+    await fs.mkdir(worldAgentsDir(), { recursive: true })
   })
   afterEach(async () => {
     await world.dispose()
   })
   const toolNames = (index: number): string[] => world.fake.requests[index].tools.map((t) => t.name)
+  const worldAgentsDir = (): string => path.join(world.root, 'store', 'ext', 'agent', 'truth')
+  const agentClient = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(agentContract)
+
+  it('kind: thread 的用户定义只能激活到 thread 那一格(激活到 coding 是 AGENT_KIND_MISMATCH),激活后只换线程(带父的 coding 会话):不带父的 coding、project、chat 会话照旧内置那只', async () => {
+    await fs.writeFile(path.join(worldAgentsDir(), 'worker.md'), '---\nname: worker\nkind: thread\ntools: read, thread\n---\n你是只读的线程。\n')
+    const agent = agentClient()
+    await agent.commands.reload({})
+    expect((await agent.queries.list({})).agents.find((a) => a.name === 'worker')).toMatchObject({ kinds: ['thread'], problems: [] })
+    await expect(agent.commands.activate({ kind: 'coding', name: 'worker' })).rejects.toMatchObject({ code: 'AGENT_KIND_MISMATCH' })
+    expect(await agent.commands.activate({ kind: 'thread', name: 'worker' })).toEqual({ active: { chat: null, coding: null, project: null, thread: 'worker' } })
+
+    const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
+    const thread = await world.sessions.create({ parentSessionId: project.id })
+    expect(thread.environment().promptSystem.map((s) => s.text)).toEqual(['你是只读的线程。'])
+    expect(thread.environment().tools).toEqual(['read', 'thread_blocked', 'thread_done'])
+    expect((await world.sessions.create({ workdir: world.workdir })).environment().promptSystem.map((s) => s.text)).toEqual([CODING_INSTRUCTIONS])
+    expect(project.environment().promptSystem.map((s) => s.text)).toEqual([PROJECT_INSTRUCTIONS])
+    expect((await world.sessions.create({})).environment().promptSystem.map((s) => s.text)).toEqual([CHAT_INSTRUCTIONS])
+
+    expect(await agent.commands.activate({ kind: 'thread', name: null })).toEqual({ active: { chat: null, coding: null, project: null, thread: null } })
+    expect(thread.environment().promptSystem.map((s) => s.text)).toEqual([THREAD_INSTRUCTIONS])
+  })
+
+  it('激活到 thread 那一格:工具挑选展开后缺 thread_done 或 thread_blocked 答 AGENT_THREAD_TOOLS_MISSING(消息写明缺哪只、建议加 thread 集合),设置不动;只缺一只也拒;不写 tools 沿用内置 thread 的挑选,照常激活', async () => {
+    await fs.writeFile(path.join(worldAgentsDir(), 'reader.md'), '---\nname: reader\nkind: thread\ntools: local\n---\n只读。\n')
+    await fs.writeFile(path.join(worldAgentsDir(), 'half.md'), '---\nname: half\nkind: thread\ntools: local, thread_done\n---\n只会报完成。\n')
+    await fs.writeFile(path.join(worldAgentsDir(), 'plain.md'), '---\nname: plain\nkind: thread\n---\n照内置挑工具。\n')
+    const agent = agentClient()
+    await agent.commands.reload({})
+    const none = { chat: null, coding: null, project: null, thread: null }
+    const reader = await agent.commands.activate({ kind: 'thread', name: 'reader' }).catch((err: unknown) => err)
+    expect(reader).toMatchObject({ code: 'AGENT_THREAD_TOOLS_MISSING' })
+    expect((reader as Error).message).toContain('缺 thread_done、thread_blocked')
+    expect((reader as Error).message).toContain('加 thread 集合')
+    const half = await agent.commands.activate({ kind: 'thread', name: 'half' }).catch((err: unknown) => err)
+    expect(half).toMatchObject({ code: 'AGENT_THREAD_TOOLS_MISSING' })
+    expect((half as Error).message).toContain('缺 thread_blocked;')
+    expect((await agent.queries.list({})).active).toEqual(none)
+    expect(await agent.commands.activate({ kind: 'thread', name: 'plain' })).toEqual({ active: { ...none, thread: 'plain' } })
+  })
 
   it('project 会话:system 以项目规矩开头,请求的工具是 project 集合加 read,不带 write / bash', async () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })

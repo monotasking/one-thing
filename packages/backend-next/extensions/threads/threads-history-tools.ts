@@ -59,10 +59,9 @@ export class HistorySearchTool extends Tool<HistorySearchArgs> {
   async run(args: HistorySearchArgs, ctx: ToolContext): Promise<ToolResultData> {
     const project = await requireProject(this.api, ctx.sessionId, this.id)
     const cards = args.thread === undefined ? await this.api.sessions.children(ctx.sessionId) : [await threadOfProject(this.api, ctx.sessionId, args.thread)]
-    const sessions: SearchedSession[] = args.thread === undefined ? [{ label: MAIN_CHAT_LABEL, turns: historyTurns(project.messages, ctx.runId) }] : []
+    const sessions: SearchedSession[] = args.thread === undefined ? [{ label: MAIN_CHAT_LABEL, turns: historyTurns(await this.api.sessions.messagesOnBranch(project.meta.id), ctx.runId) }] : []
     for (const card of byOrdinal(cards)) {
-      const folded = await this.api.sessions.get(card.id)
-      sessions.push({ label: shortName(ordinalOf(card.ordinal)), turns: historyTurns(folded.messages, ctx.runId) })
+      sessions.push({ label: shortName(ordinalOf(card.ordinal)), turns: historyTurns(await this.api.sessions.messagesOnBranch(card.id), ctx.runId) })
     }
     const since = args.since === null ? null : sinceTime(args.since, this.api.clock.now())
     return { text: renderSearch({ query: args.query, sessions, since }) }
@@ -103,13 +102,13 @@ export class HistoryReadTool extends Tool<HistoryReadArgs> {
   async run(args: HistoryReadArgs, ctx: ToolContext): Promise<ToolResultData> {
     const project = await requireProject(this.api, ctx.sessionId, this.id)
     const card = args.thread === undefined ? null : await threadOfProject(this.api, ctx.sessionId, args.thread)
-    const folded = card === null ? project : await this.api.sessions.get(card.id)
+    const sessionId = card === null ? project.meta.id : card.id
     const label = card === null ? MAIN_CHAT_LABEL : threadLabel({ ordinal: ordinalOf(card.ordinal), title: card.title })
-    const turns = historyTurns(folded.messages, ctx.runId)
+    const turns = historyTurns(await this.api.sessions.messagesOnBranch(sessionId), ctx.runId)
     const start = args.fromMessageId === undefined ? Math.max(0, turns.length - args.lastTurns) : turnIndexOf(turns, args.fromMessageId)
     if (start < 0) throw new Error(`${label} 里没有消息 ${args.fromMessageId}(正在跑的这一轮不算);消息 id 要用 ${HISTORY_SEARCH_TOOL} 或 ${HISTORY_READ_TOOL} 给出的`)
     const thread = card === null ? null : shortName(ordinalOf(card.ordinal))
-    return { text: renderRead({ label, sessionId: folded.meta.id, thread, turns, start, count: args.lastTurns }) }
+    return { text: renderRead({ label, sessionId, thread, turns, start, count: args.lastTurns }) }
   }
 }
 

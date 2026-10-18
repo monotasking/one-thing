@@ -103,6 +103,23 @@ describe('扩展经 api 用到的通用件', () => {
     expect(await hooks!.model(session.id)).toBe('fake-1')
   })
 
+  it('api.sessions.messagesOnBranch 缺省读根分支、给 branchId 读那条分支(含分叉点之前的根分支消息);没有的分支答 BRANCH_NOT_FOUND', async () => {
+    let read: ((id: string, branchId?: string) => Promise<readonly { readonly content?: unknown; readonly role: string }[]>) | null = null
+    const b = await assemble([fakeProviderExtension, ext('reader', (api) => { read = (id, branchId) => api.sessions.messagesOnBranch(id, branchId) })])
+    const session = await b.sessions.create()
+    const { messageId: fork } = await session.send({ text: '根 一' })
+    await session.idle()
+    const { branchId } = await session.branch({ fromMessageId: fork })
+    await session.send({ text: '支 二', branchId })
+    await session.idle()
+    await session.send({ text: '根 三' })
+    await session.idle()
+    const users = async (branch?: string): Promise<unknown[]> => (await read!(session.id, branch)).filter((m) => m.role === 'user').map((m) => m.content)
+    expect(await users()).toEqual(['根 一', '根 三'])
+    expect(await users(branchId)).toEqual(['根 一', '支 二'])
+    await expect(read!(session.id, 'ghost')).rejects.toMatchObject({ code: 'BRANCH_NOT_FOUND' })
+  })
+
   it('api.models.complete 不给模型就用会话环境的;发 request.after 带 purpose;api.models.info 答目录三格;api.signals.emit 只许自己前缀', async () => {
     const after: string[] = []
     const signals: Array<[string, unknown]> = []

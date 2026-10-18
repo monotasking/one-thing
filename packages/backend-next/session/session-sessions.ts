@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { SessionCard, SessionStatus } from '@onething/contract/session'
-import type { FoldedSession } from '@onething/contract/session-fold'
+import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, SealedSessionRecord, SessionKind } from '@onething/contract/session-records'
 import type { SessionEnvironment } from '@onething/contract/stages'
@@ -10,6 +10,7 @@ import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
+import { messagesOnBranch } from './session-model-view.js'
 
 export interface CreateSessionInput {
   readonly id?: string
@@ -81,6 +82,12 @@ export class Sessions {
 
   async fold(id: string): Promise<FoldedSession> {
     return (await this.require(id)).fold()
+  }
+
+  async messagesOnBranch(id: string, branchId: string): Promise<FoldedMessage[]> {
+    const fold = await this.fold(id)
+    if (!Object.hasOwn(fold.branches, branchId)) throw new ContractError('BRANCH_NOT_FOUND', `会话 ${id} 里没有分支 ${branchId}`)
+    return messagesOnBranch(fold, branchId)
   }
 
   async environment(id: string): Promise<SessionEnvironment> {

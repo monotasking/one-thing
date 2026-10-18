@@ -89,6 +89,7 @@ export type JobCreated = Rec<'job/created', {
   readonly input?: unknown
   readonly by: JobActor
   readonly workflow?: Workflow
+  readonly dedupeKey?: string
 }>
 
 export type JobNodeStarted = Rec<'job/node-started', {

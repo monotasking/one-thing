@@ -1,7 +1,7 @@
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
-import type { ExtRecord, SealedSessionRecord } from '@onething/contract/session-records'
-import type { FoldedSession } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID, type ExtRecord, type SealedSessionRecord } from '@onething/contract/session-records'
+import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
@@ -65,6 +65,7 @@ export interface SessionRecordAppended {
 
 export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
+  messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   create(input: SessionCreateInput): Promise<{ readonly id: string }>
@@ -117,6 +118,7 @@ export interface ExtensionModelsApi {
 
 export interface ExtensionSessionsApi {
   get(sessionId: string): Promise<FoldedSession>
+  messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string): Promise<void>
   create(input: SessionCreateInput): Promise<{ readonly id: string }>
@@ -163,13 +165,13 @@ export interface JobRecordAppended {
 }
 
 export interface JobCollection {
-  start(workflow: Workflow, input: unknown, options: { readonly by: `ext:${string}`; readonly title?: string }): Promise<JobState>
+  start(workflow: Workflow, input: unknown, options: { readonly by: `ext:${string}`; readonly title?: string; readonly dedupeKey?: string }): Promise<JobState>
   get(jobId: string): Promise<JobState>
   onAppended(listener: (info: JobRecordAppended) => void): () => void
 }
 
 export interface ExtensionJobsApi {
-  start(workflow: Workflow, input?: unknown, options?: { readonly title?: string }): Promise<JobState>
+  start(workflow: Workflow, input?: unknown, options?: { readonly title?: string; readonly dedupeKey?: string }): Promise<JobState>
   get(jobId: string): Promise<JobState>
   observe(listener: (info: JobRecordAppended) => void | Promise<void>): () => void
 }
@@ -304,6 +306,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     sessions: {
       get: (sessionId) => wiring.collections().sessions.fold(sessionId),
+      messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
       environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
       create: async (input) => ({ id: (await wiring.collections().sessions.create(input)).id }),
@@ -372,7 +375,9 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       read: (options) => wiring.collections().inbox.read(options),
     },
     jobs: {
-      start: (workflow, input, options) => wiring.collections().jobs.start(workflow, input, { by: `ext:${wiring.id}`, ...(options?.title === undefined ? {} : { title: options.title }) }),
+      start: (workflow, input, options) => wiring.collections().jobs.start(workflow, input, {
+        by: `ext:${wiring.id}`, ...(options?.title === undefined ? {} : { title: options.title }), ...(options?.dedupeKey === undefined ? {} : { dedupeKey: options.dedupeKey }),
+      }),
       get: (jobId) => wiring.collections().jobs.get(jobId),
       observe: (listener) => {
         const off = wiring.collections().jobs.onAppended((info) => {
