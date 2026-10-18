@@ -186,6 +186,8 @@
 每个原语单独一笔,diff 零功能名,附一句「还有哪两个功能会用它」。
 
 - **S2-a**(5 天,10-18 起分三笔派工)`inbox/inbox.ts`(收件账本:`Ledger<InboxRecord>` 的一本应用级账,保留规则;事件源集合 `api.inbox.registerSource`;`api.inbox.observe / read`)、`extensions/timer/`(cron 事件源,cron 纯函数抄老 `scheduler-cron.ts`;错过的触发只记 `event/missed`)、`job/job.ts` 入口、`job-workflow.ts`(图的 TypeScript 类型:节点 run / call / wait,`fanout` 等 S2-c 的分支原语一起做;边带命名输出)、`job-ledger`(`jobs/<id>/ledger.jsonl`,布局表一行)、`job-interpreter.ts`(从账本折位置 → 执行下一节点 → 追加记录;无内存状态;**崩溃恢复四条**:`job/node-started` 预铸 runId 并 fsync、唤醒查 `run/end` 查不到算中断永不重跑、`job/woke { inboxSeq }` 游标、缺省广播)、`job-commands.ts`(pause / resume / cancel 各是一条记录)、契约 `packages/contract/job.ts`(卡片 / 详情 / 游标分页)。会话并发模型(U17)在 `Session` 上落:一槽(S1.5 已是同步占位的 `RunPlace`)、Job 跑着时用户发话转 steer。
+> **状态:S2-a 笔 1 已做(10-18,8ccbcec00)**:核心 `inbox/`(收件账本、`api.inbox.registerSource / observe / read`、契约 `inbox.list`)+ 扩展 `timer`(cron 纯函数抄老 `scheduler-cron.ts`,到点 `fired`、错过只记一条 `missed`、醒来晚了不连发)。出入:cron 与时区不进 zod schema(一条写错不让全部定时器停),有问题的条目进卡片 problems;`event/missed` 原形状没有载荷(笔 2 加可选 payload);通用 Ledger 的 id 改可选。笔 2(Job 核心,先修 settings 重读竞态)在做。
+
 - **S2-b**(2 天)T11 定时 = timer 事件触发的 Job;T9 翻译 → 审校(中间 `wait` 人工确认)。T6 goal **不做**(10-18 用户拍定不做管家,交接 U31:线程已覆盖「给一个任务一直干到做完」)。T8 委派**不做**(10-18 用户拍定不做 subagent、多 agent 分工统一用线程,交接 U30);「线程完成后接着做」走 Job 的 `wait` 等 `ext/threads/status`。
 - **S2-c**(2 天)`branch` 原语(`branch/created`、消息带 `branchId`、`ModelView` 只看当前分支)+ T10 用 `fanout` 节点跑两个模型。
 - **S2-d**(0.5 天)成绩表更新;核心封板:`scripts/next-gate/core-size.mjs` 数核心入口导出的 class 与核心行数记档,`core:gate` 零命中。★ 用户审第二次:只看核心目录与成绩表。此后 S3 每一笔都在 `extensions/<id>/`。
