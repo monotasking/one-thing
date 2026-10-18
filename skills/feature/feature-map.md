@@ -41,6 +41,7 @@
 | `timer` | 定时器 | 定时器事件源:设置 timer.timers 里每条五段 cron(时区缺省本机)到点就往收件账本记一条 fired { timerId, scheduledAt }(去重键 timerId@scheduledAt,重启重算到同一个到点不重复);停机期间错过的到点不补发,激活时每条定时器只记一条 missed { timerId }(最近那个错过的到点),醒来晚了跳过的到点同样只记一条 missed;设置改了当场重排;timer.list 列每条的下一次到点与问题,有问题的条目跳过、不挡别的。试车题 T11:条目配了 workflow 的,每条 fired 落账后由账本记录触发起一个 Job(输入 = 条目的 input 加 timerId、scheduledAt),derived 存储里的 jobs.json 记处理到的收件 seq,重启从它之后补处理、同一条 fired 不重起;missed 不起 Job;jobs.json 丢了从收件账本最新一条之后起(记一行 warn),不回放以前的 fired。 |
 | `tool-review` | 工具前审查 | 模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。 |
 | `translate` | 自动翻译 | 每轮完整结束后把助手的回答交辅助模型译成设置里的目标语言,记一条 ext/translate/result(messageId = 那条助手消息),发 translate.changed;查询 translate.get 读回。原文不动,设置 enabled 关掉就不译。 |
+| `translate-review` | 翻译审校 | 试车题 T9,固定流程 = 多节点 Job:translateReview.start 按 translate-review-workflow.ts 里那张固定的图起一个 Job —— translate(call,把原文译成目标语言)→ confirm(wait confirm,人经 job.confirm 放行,note 交给审校)→ review(call,拿原文、译文与备注审校,输出终稿);两次都是辅助调用(purpose 由解释器记成 job:<id>/<节点>),不开会话、不带工具。目标语言缺省读设置 translate-review.target(出厂 English)。translateReview.get 从 Job 的节点输出读回译文与终稿,不是本扩展起的 Job 答 NOT_TRANSLATE_REVIEW_JOB。 |
 | `word-index` | 演练:Worker + derived 存储 | 试车题 T14:扩展拥有一个 Worker(数词频)与一份 derived 存储(index.json);索引是派生物,文件删了 ensure 会自己重建。不进内置名册,只给测试与成绩表用。 |
 | `workspace` | 工作区 | 环境块 workdir(路径、平台、shell)与 date(按天,过了本地午夜让环境重算):模型每轮知道自己在哪、今天几号。 |
 
@@ -70,6 +71,7 @@
 | `threads` | 项目线程契约(扩展 threads 的):board 查询(项目 id 与标题、全部没删的线程按短号排,每行带状态 running / waiting-approval / blocked / completed / failed / idle、原因或摘要、声明的时刻 since、上一轮收场),setStatus 命令(用户标 completed 或 reopened,记 ext/threads/status by user),threads.status 信号,错误码 SESSION_NOT_FOUND、NOT_A_PROJECT、NOT_A_THREAD。 | `ThreadRow` `ThreadStatus` `ThreadsContract` `threadRowSchema` `threadStatusSchema` `threadsContract` |
 | `timer` | 定时器契约(扩展 timer 的):list 一条查询,答每条定时器的卡片(id、cron、时区 null = 本机、下一次到点、问题:cron 解析不了 / 时区不认识 / id 重复 / 一年内不会到点、配没配 workflow、最近一次起的 Job 的 id)。 | `TimerCard` `TimerContract` `timerCardSchema` `timerContract` |
 | `translate` | 自动翻译契约(扩展 translate 的):get 一条查询(按助手消息 id 对上的译文),translate.changed 信号,SESSION_NOT_FOUND 错误码。 | `TranslateContract` `Translation` `translateContract` `translationSchema` |
+| `translate-review` | 翻译审校契约(扩展 translate-review 的,固定流程 translate → 人确认 → review):start 命令(原文 text、可选目标语言 target,答 jobId)、get 查询(Job 状态、译文、终稿,没出来的为 null);确认走 job.confirm;错误码 JOB_NOT_FOUND、NOT_TRANSLATE_REVIEW_JOB。 | `TranslateReviewContract` `translateReviewContract` |
 
 会话账本记录类型:`ledger/opened` `session/created` `session/renamed` `session/archived` `session/deleted` `session/workdir-changed` `session/model-changed` `session/compacted` `branch/created` `message/user` `message/deleted` `run/start` `run/rejected` `run/end` `run/stage-changed` `request/recipe` `request/response` `request/error` `part/end` `toolCall/call` `toolCall/result` `permission/asked` `permission/answered`
 

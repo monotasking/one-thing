@@ -10,9 +10,10 @@ import { settingsContract } from './settings.js'
 import { threadsContract } from './threads.js'
 import { timerContract } from './timer.js'
 import { translateContract } from './translate.js'
+import { translateReviewContract } from './translate-review.js'
 
 export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract]
 
-export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract]
+export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract]
 
 export const ALL_CONTRACTS: readonly Contract[] = [...CORE_CONTRACTS, ...EXTENSION_CONTRACTS]
