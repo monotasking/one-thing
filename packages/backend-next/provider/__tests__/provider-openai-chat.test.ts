@@ -190,3 +190,56 @@ describe('OpenAIChatProvider', () => {
     expect(events).toEqual(['start 0 text', 'chunk 0 半'])
   })
 })
+
+class ReplayingProvider extends TestProvider {
+  protected override replaysReasoning(): boolean {
+    return true
+  }
+}
+
+class RenamedReasoningProvider extends TestProvider {
+  protected override reasoningDelta(delta: Readonly<Record<string, unknown>>): string | null {
+    return typeof delta.reasoning === 'string' ? delta.reasoning : null
+  }
+}
+
+describe('OpenAIChatProvider 给服务商子类留的三个钩子', () => {
+  const history: ModelMessage[] = [
+    { id: 'u1', role: 'user', content: [{ kind: 'text', text: '一' }] },
+    { id: 'a1', role: 'assistant', content: [{ kind: 'reasoning', text: '上一轮想的' }, { kind: 'text', text: '上一轮答的' }] },
+    { id: 'u2', role: 'user', content: [{ kind: 'text', text: '二' }] },
+    { id: 'a2', role: 'assistant', content: [{ kind: 'reasoning', text: '这一轮想的' }, { kind: 'tool_use', id: 'c1', name: 'read', input: { path: 'x' } }, { kind: 'tool_result', toolUseId: 'c1', content: 'ok', isError: false }] },
+    { id: 'a3', role: 'assistant', content: [{ kind: 'reasoning', text: '再想' }, { kind: 'text', text: '半截' }] },
+  ]
+  const request = { modelId: 'm', system: '', params: {}, signal: new AbortController().signal, tools: [] as const, messages: history }
+
+  it('replaysReasoning 缺省 false:助手的思考段一律不编进历史;子类答 true 时只有最后一条用户消息之后的助手消息带 reasoning_content(本轮的工具循环要它,上一轮的不带)', () => {
+    const plain = new TestProvider({ baseUrl: 'https://x', apiKey: 'k' }).encode(request).messages as Array<Record<string, unknown>>
+    expect(plain.some((message) => 'reasoning_content' in message)).toBe(false)
+    const replayed = new ReplayingProvider({ baseUrl: 'https://x', apiKey: 'k' }).encode(request).messages as Array<Record<string, unknown>>
+    const assistants = replayed.filter((message) => message.role === 'assistant')
+    expect(assistants.map((message) => message.reasoning_content ?? null)).toEqual([null, '这一轮想的', '再想'])
+    expect(assistants[1]).toMatchObject({ content: null, tool_calls: [{ id: 'c1' }] })
+  })
+
+  it('reasoningDelta 缺省读 delta.reasoning_content;子类换成读 delta.reasoning 后思考块照样上屏', async () => {
+    const stream = () => sseResponse([{ choices: [{ delta: { reasoning: '想' } }] }, { choices: [{ delta: { content: '答' }, finish_reason: 'stop' }] }, '[DONE]'])
+    const plain = sinkRecorder()
+    await new TestProvider({ baseUrl: 'https://x', apiKey: 'k', fetch: async () => stream() }).streamTurn({ ...request, messages: history.slice(0, 1) }, plain.sink)
+    expect(plain.events).toEqual(['start 0 text', 'chunk 0 答', 'end 0 答'])
+    const renamed = sinkRecorder()
+    await new RenamedReasoningProvider({ baseUrl: 'https://x', apiKey: 'k', fetch: async () => stream() }).streamTurn({ ...request, messages: history.slice(0, 1) }, renamed.sink)
+    expect(renamed.events).toEqual(['start 0 reasoning', 'chunk 0 想', 'end 0 想', 'start 1 text', 'chunk 1 答', 'end 1 答'])
+  })
+
+  it('defaultHeaders 原样进每个请求的请求头', async () => {
+    const seen: string[] = []
+    const provider = new TestProvider({ baseUrl: 'https://x', apiKey: 'k', defaultHeaders: { 'HTTP-Referer': 'https://onething.app', 'X-Title': 'onething' }, fetch: async (_url, init) => {
+      const headers = new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
+      seen.push(`${headers.get('http-referer')} ${headers.get('x-title')} ${headers.get('authorization')}`)
+      return sseResponse([{ choices: [{ delta: { content: '答' }, finish_reason: 'stop' }] }, '[DONE]'])
+    } })
+    await provider.streamTurn({ ...request, messages: history.slice(0, 1) }, sinkRecorder().sink)
+    expect(seen).toEqual(['https://onething.app onething Bearer k'])
+  })
+})

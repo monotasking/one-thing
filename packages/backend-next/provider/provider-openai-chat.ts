@@ -9,9 +9,10 @@ export interface OpenAIChatProviderOptions {
   readonly apiKey: string
   readonly fetch?: typeof fetch
   readonly maxRetries?: number
+  readonly defaultHeaders?: Readonly<Record<string, string>>
 }
 
-type ChunkDelta = OpenAI.ChatCompletionChunk.Choice.Delta & { readonly reasoning_content?: string | null }
+type ChunkDelta = OpenAI.ChatCompletionChunk.Choice.Delta
 
 export abstract class OpenAIChatProvider extends Provider {
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: false, imageOutput: false }
@@ -19,7 +20,7 @@ export abstract class OpenAIChatProvider extends Provider {
 
   constructor(protected readonly options: OpenAIChatProviderOptions) {
     super()
-    this.client = new OpenAI({ apiKey: options.apiKey.length > 0 ? options.apiKey : API_KEY_PLACEHOLDER, baseURL: options.baseUrl, ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }) })
+    this.client = new OpenAI({ apiKey: options.apiKey.length > 0 ? options.apiKey : API_KEY_PLACEHOLDER, baseURL: options.baseUrl, ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }), ...(options.defaultHeaders === undefined ? {} : { defaultHeaders: options.defaultHeaders }) })
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
@@ -35,7 +36,9 @@ export abstract class OpenAIChatProvider extends Provider {
   protected requestBody(request: ProviderStreamRequest): Record<string, unknown> {
     const messages: unknown[] = []
     if (request.system.length > 0) messages.push({ role: 'system', content: request.system })
-    for (const message of request.messages) messages.push(...this.encodeMessage(message))
+    const lastUser = request.messages.reduce((last, message, index) => (message.role === 'user' ? index : last), -1)
+    const replay = this.replaysReasoning(request.modelId)
+    request.messages.forEach((message, index) => messages.push(...this.encodeMessage(message, { reasoning: replay && index > lastUser })))
     const body: Record<string, unknown> = { model: request.modelId, messages, stream: true, stream_options: { include_usage: true } }
     if (request.tools.length > 0) body.tools = request.tools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }))
     if (request.params.temperature !== undefined) body.temperature = request.params.temperature
@@ -45,30 +48,42 @@ export abstract class OpenAIChatProvider extends Provider {
     return body
   }
 
-  protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
+  protected override thinkingBody(level: ThinkingLevel, _modelId?: string): Record<string, unknown> {
     return { reasoning_effort: level === 'off' ? 'none' : level }
+  }
+
+  protected replaysReasoning(_modelId: string): boolean {
+    return false
+  }
+
+  protected reasoningDelta(delta: Readonly<Record<string, unknown>>): string | null {
+    return typeof delta.reasoning_content === 'string' ? delta.reasoning_content : null
   }
 
   encode(request: ProviderStreamRequest): Record<string, unknown> {
     return this.requestBody(request)
   }
 
-  protected encodeMessage(message: ModelMessage): unknown[] {
+  protected encodeMessage(message: ModelMessage, options: { readonly reasoning: boolean } = { reasoning: false }): unknown[] {
     if (message.role === 'system') return [{ role: 'system', content: joinedText(message.content) }]
     if (message.role === 'user') return [{ role: 'user', content: userContent(message.content) }]
     const out: unknown[] = []
     let pendingText = ''
+    let pendingReasoning = ''
     let pendingCalls: unknown[] = []
     const flush = (): void => {
-      if (pendingText.length === 0 && pendingCalls.length === 0) return
+      if (pendingText.length === 0 && pendingCalls.length === 0 && pendingReasoning.length === 0) return
       const assistant: Record<string, unknown> = { role: 'assistant', content: pendingText.length > 0 ? pendingText : null }
+      if (pendingReasoning.length > 0) assistant.reasoning_content = pendingReasoning
       if (pendingCalls.length > 0) assistant.tool_calls = pendingCalls
       out.push(assistant)
       pendingText = ''
+      pendingReasoning = ''
       pendingCalls = []
     }
     for (const part of message.content) {
       if (part.kind === 'text') pendingText += part.text
+      else if (part.kind === 'reasoning' && options.reasoning) pendingReasoning += part.text
       else if (part.kind === 'tool_use') pendingCalls.push({ id: part.id, type: 'function', function: { name: part.name, arguments: JSON.stringify(part.input ?? {}) } })
       else if (part.kind === 'tool_result') {
         flush()
@@ -138,7 +153,8 @@ export abstract class OpenAIChatProvider extends Provider {
       if (chunk.usage) usage = this.parseUsage(chunk.usage as unknown as Record<string, unknown>)
       for (const choice of chunk.choices ?? []) {
         const delta = choice.delta as ChunkDelta | undefined
-        if (delta?.reasoning_content) append('reasoning', delta.reasoning_content)
+        const reasoning = delta === undefined ? null : this.reasoningDelta(delta as Readonly<Record<string, unknown>>)
+        if (reasoning !== null) append('reasoning', reasoning)
         if (delta?.content) append('text', delta.content)
         if (delta?.tool_calls) {
           tools.push(delta.tool_calls)

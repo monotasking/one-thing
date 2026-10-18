@@ -69,7 +69,7 @@
       ]
     },
     "provider": {
-      "lines": 662,
+      "lines": 676,
       "classes": [
         "AnthropicMessagesProvider",
         "OpenAIChatProvider",
@@ -143,6 +143,6 @@
     }
   },
   "rootLines": 189,
-  "contractLines": 1610,
-  "totalLines": 8666
+  "contractLines": 1570,
+  "totalLines": 8640
 }

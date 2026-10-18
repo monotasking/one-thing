@@ -19,7 +19,9 @@ export function check(root = repoRoot) {
       if (intoExtensions) violations.push({ file, line: imp.line, message: `核心 import 了扩展:${imp.specifier}` })
     }
     if (ids.length === 0) continue
+    const specifiers = new Set(importSpecifiers(source).map((imp) => imp.specifier))
     for (const literal of stringLiterals(source)) {
+      if (specifiers.has(literal.text)) continue
       const hit = ids.find((id) => literal.text === id || literal.text.includes(`ext/${id}/`) || literal.text.includes(`ext:${id}`))
       if (hit) violations.push({ file, line: literal.line, message: `核心里出现了扩展 id「${hit}」的字面量:${JSON.stringify(literal.text)}` })
     }

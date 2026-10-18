@@ -25,6 +25,10 @@ export class DeepSeekProvider extends OpenAIChatProvider {
     return { reasoning: { effort: DEEPSEEK_EFFORT[level] } }
   }
 
+  protected override replaysReasoning(): boolean {
+    return true
+  }
+
   protected override parseUsage(raw: Record<string, unknown> | null | undefined): Usage {
     const base = super.parseUsage(raw)
     const cacheHit = raw?.prompt_cache_hit_tokens
