@@ -6,6 +6,7 @@ import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
 import { historyCompactExtension } from './history-compact/history-compact-extension.js'
+import { mcpExtension } from './mcp/mcp-extension.js'
 import { modelCompareExtension } from './model-compare/model-compare-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
@@ -31,4 +32,5 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   timerExtension,
   translateReviewExtension,
   modelCompareExtension,
+  mcpExtension,
 ]

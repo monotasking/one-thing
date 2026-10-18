@@ -433,6 +433,59 @@ try {
     check('⑪ 删掉 usage.json 后 stop / start:从全部会话的账本重建,by=model 逐字相等', rebuiltStart.code === 0 && rebuilt.code === 0 && JSON.stringify(rebuilt.lines[0]) === JSON.stringify(byModel.lines[0]), `${byModel.raw}\n${rebuilt.raw}`)
     const warningsAfter = rebuildWarnings()
     check('⑪ 重建时 backend.log 多一行 warn(reason missing)', warningsAfter.length === warningsBefore.length + 1 && warningsAfter.at(-1)?.reason === 'missing', JSON.stringify(warningsAfter))
+
+    const mcpDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-mcp-'))
+    try {
+      const mcpPidFile = path.join(mcpDir, 'gate-mcp.pid')
+      const mcpScript = path.join(mcpDir, 'gate-mcp-server.mjs')
+      writeFileSync(mcpScript, [
+        "import { writeFileSync } from 'node:fs'",
+        `import { Server } from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server'))}`,
+        `import { StdioServerTransport } from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server/stdio'))}`,
+        `writeFileSync(${JSON.stringify(mcpPidFile)}, String(process.pid))`,
+        "const server = new Server({ name: 'gate', version: '1.0.0' }, { capabilities: { tools: {} } })",
+        "server.setRequestHandler('tools/list', async () => ({ tools: [{ name: 'gate_echo', description: '回显 text', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }] }))",
+        "server.setRequestHandler('tools/call', async (request) => ({ content: [{ type: 'text', text: 'echo:' + request.params.arguments.text }] }))",
+        'await server.connect(new StdioServerTransport())',
+      ].join('\n'))
+      const mcpConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'mcp', patch: { servers: [{ id: 'gate', transport: 'stdio', command: process.execPath, args: [mcpScript] }] } }))
+      const gateCard = await pollFor(() => cli('mcp', 'servers').lines[0]?.servers?.find((server) => server.id === 'gate' && server.status === 'connected'))
+      check('⑫ settings patch 把假 stdio MCP 服务器配进 mcp.servers:mcp servers 答 connected、tools 含 mcp__gate__gate_echo', mcpConfigured.code === 0 && gateCard?.tools?.includes('mcp__gate__gate_echo') === true, `${mcpConfigured.raw}\n${cli('mcp', 'servers').raw}`)
+
+      const loading = cli('chat', '!tool tools_load {"names":["mcp:gate"]}')
+      const loadingId = loading.lines.find((l) => l?.kind === 'session')?.sessionId
+      const loadingLedger = cli('session', 'ledger', `sessionId=${loadingId}`).lines[0]?.records ?? []
+      const loadingEnvironment = cli('session', 'environment', `sessionId=${loadingId}`).lines[0]
+      check('⑫ chat 会话里模型调 tools_load { names: [mcp:gate] }:工具 ok、账本 tools/loaded by model、环境的工具面多了 mcp__gate__gate_echo',
+        loading.code === 0 && loadingLedger.find((r) => r.type === 'toolCall/result')?.data.ok === true && loadingLedger.find((r) => r.type === 'tools/loaded')?.data.by === 'model' && loadingEnvironment?.tools?.includes('mcp__gate__gate_echo') === true,
+        `${loading.raw.slice(-400)}\n${JSON.stringify(loadingEnvironment?.tools)}`)
+      const mcpBlock = loadingEnvironment?.promptTurn?.find((block) => block.key === 'mcp')?.text
+      check('⑫ 环境块 mcp 一行:gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', mcpBlock === 'gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', JSON.stringify(mcpBlock))
+
+      const callerId = cli('session', 'create', 'title=MCP 冒烟').lines[0]?.id
+      const loadedByUser = cli('session', 'loadTools', `sessionId=${callerId}`, 'names=["mcp:gate"]')
+      const echoed = cli('chat', '--session', callerId, '--answer', 'allow', '!tool mcp__gate__gate_echo {"text":"hi"}')
+      const echoRecords = recordsOf(echoed.lines)
+      const echoAsked = echoRecords.find((r) => r.type === 'permission/asked')
+      const echoResult = echoRecords.find((r) => r.type === 'toolCall/result')
+      check('⑫ 另一个 chat 会话 session loadTools 后调 mcp__gate__gate_echo { text: hi }:权限卡(效果 mcp_call)答 allow、工具 ok、结果含 echo:hi、一轮 completed',
+        loadedByUser.code === 0 && echoed.code === 0 && JSON.stringify(echoAsked?.data.effects) === JSON.stringify(['mcp_call']) && echoRecords.find((r) => r.type === 'permission/answered')?.data.decision === 'allow' && echoResult?.data.ok === true && String(echoResult.data.result?.text).includes('echo:hi') && echoRecords.at(-1)?.data.outcome === 'completed',
+        `${loadedByUser.raw}\n${echoed.raw.slice(-600)}`)
+
+      const mcpPid = Number(readFileSync(mcpPidFile, 'utf8'))
+      const mcpAliveBeforeStop = alive(mcpPid)
+      const mcpStopped = cli('backend', 'stop')
+      await waitUntil(() => !alive(mcpPid), 5_000)
+      const gone = (() => { try { process.kill(mcpPid, 0); return false } catch (err) { return err.code === 'ESRCH' } })()
+      check('⑫ backend stop 后假 MCP 服务器进程不在(停机前活着,之后 kill(pid, 0) 抛 ESRCH)', mcpStopped.code === 0 && mcpAliveBeforeStop && gone, `pid=${mcpPid} before=${mcpAliveBeforeStop}`)
+      const mcpRestarted = cli('backend', 'start')
+      const mcpCleared = cli('settings', 'patch', '--input', JSON.stringify({ id: 'mcp', patch: { servers: [] } }))
+      const restartedPid = mcpRestarted.lines[0]?.pid
+      await waitUntil(() => typeof restartedPid === 'number' && children(restartedPid).length === 0, 5_000)
+      check('⑫ 重起后端、清空 mcp.servers:重连起的那个子进程也收掉了', mcpRestarted.code === 0 && mcpCleared.code === 0 && children(restartedPid).length === 0, `${mcpRestarted.raw}\n${mcpCleared.raw}\n${JSON.stringify(children(restartedPid ?? -1))}`)
+    } finally {
+      rmSync(mcpDir, { recursive: true, force: true })
+    }
   }
 
   const status = cli('backend', 'status')

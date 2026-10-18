@@ -5,6 +5,7 @@ import { credentialsContract } from './credentials.js'
 import type { Contract } from './contract-define.js'
 import { inboxContract } from './inbox.js'
 import { jobContract } from './job.js'
+import { mcpContract } from './mcp.js'
 import { modelCompareContract } from './model-compare.js'
 import { modelsContract } from './models.js'
 import { sessionContract } from './session.js'
@@ -16,6 +17,6 @@ import { translateReviewContract } from './translate-review.js'
 
 export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract, credentialsContract]
 
-export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract]
+export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract, mcpContract]
 
 export const ALL_CONTRACTS: readonly Contract[] = [...CORE_CONTRACTS, ...EXTENSION_CONTRACTS]

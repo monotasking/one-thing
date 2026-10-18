@@ -11,7 +11,7 @@
       ]
     },
     "extension": {
-      "lines": 944,
+      "lines": 967,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -25,6 +25,7 @@
         "ExtensionStorageSpace",
         "FileTool",
         "OpenAIChatProvider",
+        "OpenAIResponsesProvider",
         "ProcessTool",
         "Provider",
         "ProviderHttpError",
@@ -142,6 +143,6 @@
     }
   },
   "rootLines": 189,
-  "contractLines": 1569,
-  "totalLines": 8602
+  "contractLines": 1610,
+  "totalLines": 8666
 }
