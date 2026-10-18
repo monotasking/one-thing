@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
 import { inboxContract } from '@onething/contract/inbox'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
+import type { JobState } from '@onething/contract/job-fold'
+import type { Workflow } from '@onething/contract/job-records'
 import { timerContract } from '@onething/contract/timer'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { buildWorld, type World, type WorldOptions } from '../../../session/__tests__/session-world.js'
 import { timerExtension } from '../timer-extension.js'
+import { TIMER_JOBS_FILE } from '../timer-jobs.js'
 
 const MINUTE = 60_000
 const START = Date.parse('2026-10-18T03:02:30Z')
@@ -26,7 +29,7 @@ function timerClient(w: World): ContractClient<typeof timerContract> {
   return new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(timerContract)
 }
 
-async function setTimers(w: World, timers: ReadonlyArray<{ id: string; cron: string; timezone?: string }>): Promise<void> {
+async function setTimers(w: World, timers: ReadonlyArray<{ id: string; cron: string; timezone?: string; workflow?: Workflow; input?: Record<string, unknown> }>): Promise<void> {
   await w.settings.patch('timer', { timers })
 }
 
@@ -44,6 +47,27 @@ async function events(w: World): Promise<Seen[]> {
 }
 
 const at = (iso: string): number => Date.parse(iso)
+
+const SUMMARY: Workflow = { id: 'morning-summary', start: 'sum', nodes: { sum: { kind: 'call', prompt: '总结{{input.topic}}:{{input.timerId}} @ {{input.scheduledAt}}', next: null } } }
+
+async function waitFor(condition: () => Promise<boolean>, attempts = 400): Promise<void> {
+  for (let i = 0; i < attempts; i++) {
+    if (await condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到条件成立')
+}
+
+async function timerJobs(w: World): Promise<JobState[]> {
+  const states = await Promise.all(w.jobs.list({ limit: 200 }).items.map(async (card) => (await w.jobs.get(card.id)).job))
+  const scheduledAtOf = (job: JobState): number => (job.input as { scheduledAt: number }).scheduledAt
+  return states.filter((job) => job.by === 'ext:timer').sort((a, b) => scheduledAtOf(a) - scheduledAtOf(b))
+}
+
+async function waitCompletedJobs(w: World, count: number): Promise<JobState[]> {
+  await waitFor(async () => (await timerJobs(w)).filter((job) => job.status === 'completed').length === count)
+  return timerJobs(w)
+}
 
 describe('定时器扩展', () => {
   it('*/5 * * * *(本机时区):推进 10 分钟收到两条 fired,scheduledAt 是整五分、去重键 timerId@scheduledAt;timer.list 的 nextAt 是下一个整五分;inbox.list 分页读得到', async () => {
@@ -77,7 +101,7 @@ describe('定时器扩展', () => {
   it('显式时区:0 9 * * * 带 Asia/Shanghai 的下一次到点是上海早上 9 点', async () => {
     const w = await open()
     await setTimers(w, [{ id: 'morning', cron: '0 9 * * *', timezone: 'Asia/Shanghai' }])
-    expect((await timerClient(w).queries.list({})).timers).toEqual([{ id: 'morning', cron: '0 9 * * *', timezone: 'Asia/Shanghai', nextAt: at('2026-10-19T01:00:00Z'), problems: [] }])
+    expect((await timerClient(w).queries.list({})).timers).toEqual([{ id: 'morning', cron: '0 9 * * *', timezone: 'Asia/Shanghai', nextAt: at('2026-10-19T01:00:00Z'), problems: [], workflow: false, lastJobId: null }])
   })
 
   it('设置改了当场重排:*/5 换成 */15,旧的到点取消、照新 cron 收', async () => {
@@ -167,5 +191,65 @@ describe('定时器扩展', () => {
       ['fired', 'tick', at('2026-10-18T03:05:00Z')], ['missed', 'tick', at('2026-10-18T03:15:00Z')],
       ['fired', 'tick', at('2026-10-18T03:20:00Z')], ['missed', 'tick', at('2026-10-18T03:30:00Z')],
     ])
+  })
+
+  it('T11 配了 workflow(单 call 节点)的 */5 推进 10 分钟起两个 Job 各自 completed:输入 = 设置的 input 加 timerId、scheduledAt,标题「定时 <id> @ <ISO>」,prompt 渲染了 scheduledAt;没配 workflow 的只落 fired 不起 Job;timer.list 卡片带 workflow 与 lastJobId', async () => {
+    const w = await open()
+    await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY, input: { topic: '早报' } }, { id: 'plain', cron: '*/5 * * * *', timezone: 'UTC' }])
+    w.clock.advance(10 * MINUTE)
+    const due = [at('2026-10-18T03:05:00Z'), at('2026-10-18T03:10:00Z')]
+    const jobs = await waitCompletedJobs(w, 2)
+    expect(jobs.map((job) => [job.workflowId, job.title, job.input])).toEqual(due.map((scheduledAt) => ['morning-summary', `定时 five @ ${new Date(scheduledAt).toISOString()}`, { topic: '早报', timerId: 'five', scheduledAt }]))
+    expect(jobs.map((job) => job.outputs.sum)).toEqual(due.map((scheduledAt) => `echo(1): 总结早报:five @ ${scheduledAt}`))
+    expect((await events(w)).filter((entry) => entry[1] === 'plain')).toEqual(due.map((scheduledAt) => ['fired', 'plain', scheduledAt]))
+    expect((await timerClient(w).queries.list({})).timers.map((card) => [card.id, card.workflow, card.lastJobId])).toEqual([['five', true, jobs[1].id], ['plain', false, null]])
+    await w.host.deactivate('timer')
+    expect((await timerJobs(w)).map((job) => job.id)).toEqual(jobs.map((job) => job.id))
+  })
+
+  it('T11 missed 不起 Job:停机跳过两个到点,重开后账本多一条 missed,Job 还是停机前那一个', async () => {
+    let w = await open()
+    await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
+    w.clock.advance(5 * MINUTE)
+    const [before] = await waitCompletedJobs(w, 1)
+    w = world = await w.reopen({ offlineMs: 11 * MINUTE })
+    expect(await events(w)).toEqual([['fired', 'five', at('2026-10-18T03:05:00Z')], ['missed', 'five', at('2026-10-18T03:15:00Z')]])
+    expect((await timerJobs(w)).map((job) => job.id)).toEqual([before.id])
+  })
+
+  it('T11 重启:已起过 Job 的 fired 不重起(派生游标);停用期间落账、还没起 Job 的 fired 重开后补起一个;到点时同一条 fired 去重,不再起第二个', async () => {
+    let w = await open()
+    await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
+    w.clock.advance(10 * MINUTE)
+    const first = await waitCompletedJobs(w, 2)
+    w = world = await w.reopen()
+    expect((await timerJobs(w)).map((job) => job.id)).toEqual(first.map((job) => job.id))
+    await w.host.deactivate('timer')
+    const pending = at('2026-10-18T03:15:00Z')
+    await w.inbox.receive('ext:timer', 'fired', { timerId: 'five', scheduledAt: pending }, { dedupeKey: `five@${pending}` })
+    w = world = await w.reopen()
+    const after = await waitCompletedJobs(w, 3)
+    expect(after.slice(0, 2).map((job) => job.id)).toEqual(first.map((job) => job.id))
+    expect(after[2].input).toEqual({ timerId: 'five', scheduledAt: pending })
+    w.clock.advance(5 * MINUTE)
+    expect((await events(w)).filter((entry) => entry[2] === pending)).toEqual([['fired', 'five', pending]])
+    await w.host.deactivate('timer')
+    expect(await timerJobs(w)).toHaveLength(3)
+  })
+
+  it('T11 派生游标 jobs.json 删了:重开从收件账本最新一条之后起,以前的 fired 不回放;之后到点照常起 Job', async () => {
+    let w = await open()
+    await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
+    w.clock.advance(10 * MINUTE)
+    await waitCompletedJobs(w, 2)
+    const space = w.storage.extensionSpace('timer', ['derived'])
+    await space.remove('derived', TIMER_JOBS_FILE)
+    w = world = await w.reopen()
+    expect(await timerJobs(w)).toHaveLength(2)
+    expect(await w.storage.extensionSpace('timer', ['derived']).readJson('derived', TIMER_JOBS_FILE)).toEqual({ throughSeq: (await w.inbox.read()).at(-1)!.seq, lastJobIds: {} })
+    w.clock.advance(5 * MINUTE)
+    const jobs = await waitCompletedJobs(w, 3)
+    expect(jobs[2].input).toEqual({ timerId: 'five', scheduledAt: at('2026-10-18T03:15:00Z') })
+    expect((await timerClient(w).queries.list({})).timers[0].lastJobId).toBe(jobs[2].id)
   })
 })

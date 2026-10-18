@@ -11,7 +11,7 @@ const NEVER_DUE_PROBLEM = '一年内不会到点'
 
 const MAX_WAIT_MS = 24 * 60 * 60 * 1000
 
-const firedPayloadSchema = z.object({ timerId: z.string(), scheduledAt: z.number() })
+export const firedPayloadSchema = z.object({ timerId: z.string(), scheduledAt: z.number() })
 
 const missedPayloadSchema = z.object({ timerId: z.string() })
 
@@ -88,11 +88,15 @@ export class TimerSchedule {
     this.armed.clear()
   }
 
-  cards(): TimerCard[] {
+  planOf(timerId: string): TimerPlan | null {
+    return this.plans.find((plan) => plan.id === timerId && plan.schedule !== null) ?? null
+  }
+
+  cards(lastJobIds: ReadonlyMap<string, string>): TimerCard[] {
     return this.plans.map((plan) => {
       const nextAt = plan.schedule === null ? null : this.armed.get(plan.id)?.at ?? null
       const problems = plan.schedule !== null && nextAt === null ? [...plan.problems, NEVER_DUE_PROBLEM] : [...plan.problems]
-      return { id: plan.id, cron: plan.cron, timezone: plan.timezone, nextAt, problems }
+      return { id: plan.id, cron: plan.cron, timezone: plan.timezone, nextAt, problems, workflow: plan.workflow !== null, lastJobId: lastJobIds.get(plan.id) ?? null }
     })
   }
 

@@ -1,10 +1,18 @@
 import { z } from 'zod'
+import { workflowSchema } from '@onething/contract/job'
+import type { Workflow } from '@onething/contract/job-records'
 import { CronParseError, isValidTimezone, parseCron, type CronSchedule } from './timer-cron.js'
 
 export const TIMER_SETTINGS_VERSION = 1
 
 export const timerSettingsSchema = z.object({
-  timers: z.array(z.object({ id: z.string().min(1), cron: z.string(), timezone: z.string().min(1).optional() })).default([]),
+  timers: z.array(z.object({
+    id: z.string().min(1),
+    cron: z.string(),
+    timezone: z.string().min(1).optional(),
+    workflow: workflowSchema.optional(),
+    input: z.record(z.string(), z.unknown()).optional(),
+  })).default([]),
 })
 
 export type TimerEntry = z.infer<typeof timerSettingsSchema>['timers'][number]
@@ -19,6 +27,8 @@ export interface TimerPlan {
   readonly timezone: string | null
   readonly schedule: CronSchedule | null
   readonly problems: readonly string[]
+  readonly workflow: Workflow | null
+  readonly input: Readonly<Record<string, unknown>>
 }
 
 function parseOrProblem(cron: string): { readonly schedule: CronSchedule } | { readonly problem: string } {
@@ -40,6 +50,14 @@ export function planTimers(entries: readonly TimerEntry[]): TimerPlan[] {
     const parsed = parseOrProblem(entry.cron)
     if ('problem' in parsed) problems.push(parsed.problem)
     if (timezone !== null && !isValidTimezone(timezone)) problems.push(`时区不认识:${timezone}`)
-    return { id: entry.id, cron: entry.cron, timezone, schedule: problems.length === 0 && 'schedule' in parsed ? parsed.schedule : null, problems }
+    return {
+      id: entry.id,
+      cron: entry.cron,
+      timezone,
+      schedule: problems.length === 0 && 'schedule' in parsed ? parsed.schedule : null,
+      problems,
+      workflow: entry.workflow ?? null,
+      input: entry.input ?? {},
+    }
   })
 }
