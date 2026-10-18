@@ -206,6 +206,8 @@
 顺序按「用户日常要用」猜,切换清单到了就重排。每只功能:先列旧后端里要抄的叶子文件(交接 §13 第 1 条那张表),再按 S1 的形状写。
 
 - **S3-1 日用必需**(10 天):`OpenAIResponses` / `Gemini` 协议类进核心(两笔);用户常用的几家服务商各一只扩展(claude、codex、kimi、grok、openai 兼容……,抄旧 `provider/vendors/<id>/` 的方言与配额逻辑);凭证池 `credentials/`(主密钥 + 钥匙串 3 秒超时,抄旧实现)+ 口令导出导入;MCP(动态工具登记 + `mcp:` 资源 + elicitation 走 `api.permissions.ask`);用量账本与读数。
+> **S3-1 分笔(10-18 开工)**:① `OpenAIResponsesProvider` 协议类进核心(官方 `openai` SDK 的 `responses`,流式、工具、思考档位、推理项加密内容回传、图与文件输入,`encode-v1` 金样;核心封板基线按拍定改动重写);② `GeminiProvider` 协议类(`@google/genai`);③ 服务商扩展逐家(抄老 `provider/vendors/<id>/` 的事实:codex、kimi、grok、openai、openrouter 这类 OpenAI 兼容……,具体哪几家等用户点);④ 凭证池 `credentials/`(核心:主密钥 + 钥匙串 3 秒超时 + 口令导出导入,服务商钥匙从环境变量搬进来);⑤ MCP 扩展(`tools.load` 按需加载、`mcp:` 资源、elicitation 走权限卡);⑥ 用量账本与读数。
+
 - **S3-2 外部 agent 与事件**(7 天):ACP 执行体(第二只,Claude Code 走它;`steering.take()`);微信事件源(iLink 协议抄旧 `gateway/channels/`)+ 一条内置路由 workflow(`on: wechat.message` → 找或建会话 → `run`);YAML 装载器;`user` / `dev` 档、熔断三振、`trust:gate`、第三方加载。
 - **S3-3 检索 / 笔记 / 目录 / 技能**(6 天):检索索引(Worker 唯一写者、`derived`、语义召回开关;抄旧 `search/index/`)、笔记(Obsidian CLI 驱动,抄旧 `note/`)、接入目录与沙箱根、技能根(skills 扩展:`session/workdir-changed` → 解析 → 环境)。
 - **S3-4 其余**(按需):语音、生图能力位、音乐 / 宠物 / 练习等按切换清单决定做或退役。协作**不做**(10-17 用户拍定协作调度 agent 不是好方式,交接 U28;多 agent 分工走项目模式的线程;S2-b 的委派也在 10-18 退役,U30)。
