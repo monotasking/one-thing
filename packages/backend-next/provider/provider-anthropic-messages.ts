@@ -36,7 +36,7 @@ export abstract class AnthropicMessagesProvider extends Provider {
     requireApiKey(this.id, this.options.apiKey)
     try {
       const stream = await this.client.messages.create(this.requestBody(request) as unknown as Anthropic.MessageCreateParamsStreaming, { signal: request.signal })
-      return await this.readStream(stream, sink)
+      return await this.readStream(stream, sink, request.signal)
     } catch (err) {
       throw this.translate(err)
     }
@@ -105,7 +105,7 @@ export abstract class AnthropicMessagesProvider extends Provider {
     return err
   }
 
-  private async readStream(stream: AsyncIterable<Anthropic.RawMessageStreamEvent>, sink: ProviderSink): Promise<ProviderStreamResult> {
+  private async readStream(stream: AsyncIterable<Anthropic.RawMessageStreamEvent>, sink: ProviderSink, signal: AbortSignal): Promise<ProviderStreamResult> {
     let usage: Usage = { inputTokens: 0, outputTokens: 0 }
     let finish: ProviderStreamResult['finish'] = 'stop'
     let nextPartIndex = 0
@@ -141,6 +141,7 @@ export abstract class AnthropicMessagesProvider extends Provider {
         if (event.delta.stop_reason === 'max_tokens') finish = 'length'
       }
     }
+    if (signal.aborted) throw abortError()
     for (const block of open.values()) sink.partEnd(block.partIndex, block.text)
     if (toolCalls.length > 0) finish = 'tool_calls'
     return { finish, usage, toolCalls }

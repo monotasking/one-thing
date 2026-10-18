@@ -51,7 +51,7 @@ class GoldenOpenAI extends OpenAIChatProvider {
 }
 class GoldenResponses extends OpenAIResponsesProvider {
   readonly id = 'golden-responses'
-  models(): readonly ModelInfo[] { return [] }
+  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
 }
 class GoldenAnthropic extends AnthropicMessagesProvider {
   readonly id = 'golden-anthropic'

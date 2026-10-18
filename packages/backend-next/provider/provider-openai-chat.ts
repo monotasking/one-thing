@@ -26,7 +26,7 @@ export abstract class OpenAIChatProvider extends Provider {
     requireApiKey(this.id, this.options.apiKey)
     try {
       const stream = await this.client.chat.completions.create(this.requestBody(request) as unknown as OpenAI.ChatCompletionCreateParamsStreaming, { signal: request.signal })
-      return await this.readStream(stream, sink)
+      return await this.readStream(stream, sink, request.signal)
     } catch (err) {
       throw this.translate(err)
     }
@@ -97,7 +97,7 @@ export abstract class OpenAIChatProvider extends Provider {
     return err
   }
 
-  private async readStream(stream: AsyncIterable<OpenAI.ChatCompletionChunk>, sink: ProviderSink): Promise<ProviderStreamResult> {
+  private async readStream(stream: AsyncIterable<OpenAI.ChatCompletionChunk>, sink: ProviderSink, signal: AbortSignal): Promise<ProviderStreamResult> {
     const tools = new ToolCallAssembler()
     let usage: Usage = { inputTokens: 0, outputTokens: 0 }
     let finish: ProviderStreamResult['finish'] = 'stop'
@@ -147,6 +147,7 @@ export abstract class OpenAIChatProvider extends Provider {
         if (choice.finish_reason === 'length') finish = 'length'
       }
     }
+    if (signal.aborted) throw abortError()
     closeOpen()
     for (const part of toolInputs.values()) sink.partEnd(part.partIndex, part.text)
     const toolCalls = tools.finish()

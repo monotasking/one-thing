@@ -206,4 +206,29 @@ describe('AnthropicMessagesProvider', () => {
     const erroring = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async () => sseResponse([{ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]) })
     await expect(erroring.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, sinkRecorder().sink)).rejects.toMatchObject({ name: 'ProviderHttpError', message: expect.stringContaining('overloaded_error') })
   })
+  it('中止:流到一半中止抛 AbortError;已经 content_block_stop 的块照常收尾,半截块不收尾(由调用方记成 truncated),也不报 stop', async () => {
+    const controller = new AbortController()
+    const frames = [
+      { type: 'message_start', message: { usage: { input_tokens: 5, output_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '完整' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: '半' } },
+    ]
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async (_url, init) => {
+      const signal = init?.signal
+      const body = new ReadableStream<Uint8Array>({
+        start(stream) {
+          stream.enqueue(new TextEncoder().encode(frames.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')))
+          signal?.addEventListener('abort', () => stream.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    } })
+    const { events, sink } = sinkRecorder()
+    const abortingSink: ProviderSink = { ...sink, chunk: (i, text) => { sink.chunk(i, text); if (text === '半') controller.abort() } }
+    await expect(provider.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: controller.signal }, abortingSink)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(events).toEqual(['start 0 text', 'chunk 0 完整', 'end 0 完整', 'start 1 text', 'chunk 1 半'])
+  })
 })

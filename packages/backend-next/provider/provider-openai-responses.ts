@@ -50,7 +50,7 @@ export abstract class OpenAIResponsesProvider extends Provider {
     if (request.system.length > 0) body.instructions = request.system
     body.input = request.messages.flatMap((message) => this.encodeMessage(message))
     body.store = false
-    body.include = [ENCRYPTED_REASONING_INCLUDE]
+    if (this.declaresReasoning(request.modelId)) body.include = [ENCRYPTED_REASONING_INCLUDE]
     body.stream = true
     if (request.tools.length > 0) body.tools = request.tools.map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.inputSchema, strict: false }))
     if (request.params.temperature !== undefined) body.temperature = request.params.temperature
@@ -60,9 +60,15 @@ export abstract class OpenAIResponsesProvider extends Provider {
     return body
   }
 
-  protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
-    if (level === 'off') return {}
-    return { reasoning: { effort: level, summary: 'auto' } }
+  protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
+    if (level !== 'off') return { reasoning: { effort: level, summary: 'auto' } }
+    const model = this.model(modelId)
+    return model !== null && model.thinking.levels.includes('off') ? { reasoning: { effort: 'none' } } : {}
+  }
+
+  private declaresReasoning(modelId: string): boolean {
+    const model = this.model(modelId)
+    return model !== null && model.thinking.levels.some((level) => level !== 'off')
   }
 
   encode(request: ProviderStreamRequest): Record<string, unknown> {

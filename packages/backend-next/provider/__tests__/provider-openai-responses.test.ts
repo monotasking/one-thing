@@ -66,7 +66,7 @@ describe('OpenAIResponsesProvider', () => {
       ])
     } })
     const { events, sink } = sinkRecorder()
-    const result = await provider.streamTurn(request({ modelId: 'm', system: 'sys', tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }] }), sink)
+    const result = await provider.streamTurn(request({ modelId: 'thinker', system: 'sys', tools: [{ name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }] }), sink)
     expect(events).toEqual([
       'start 0 reasoning', 'chunk 0 想一', 'chunk 0 想', 'chunk 0 \n\n', 'chunk 0 再想', 'end 0 想一想\n\n再想 {"encryptedContent":"enc-1"}',
       'start 1 text', 'chunk 1 答', 'end 1 答',
@@ -75,7 +75,7 @@ describe('OpenAIResponsesProvider', () => {
     expect(result).toEqual({ finish: 'tool_calls', usage: { inputTokens: 12, outputTokens: 7, cachedInputTokens: 4, reasoningTokens: 3 }, toolCalls: [{ id: 'call_1', name: 'read', args: { path: 'a.ts' } }] })
     expect(seen[0].url).toBe('https://example.test/v1/responses')
     expect(seen[0].headers.get('x-probe')).toBe('yes')
-    expect(seen[0].body).toMatchObject({ model: 'm', instructions: 'sys', store: false, include: ['reasoning.encrypted_content'], stream: true })
+    expect(seen[0].body).toMatchObject({ model: 'thinker', instructions: 'sys', store: false, include: ['reasoning.encrypted_content'], stream: true })
   })
 
   it('没有摘要的推理项带着加密推理也落一个空推理块(回放靠它);既没摘要也没加密推理的推理项不出块;函数参数没有 delta 时用 done 项上的完整参数', async () => {
@@ -150,16 +150,16 @@ describe('OpenAIResponsesProvider', () => {
     expect(fetched).toBe(0)
   })
 
-  it('编码:system 进 instructions(为空就不带);store false 与 include 加密推理恒带;max_output_tokens 照 params;工具面为空不带 tools,有工具是平铺的 function 且 strict false', () => {
+  it('编码:system 进 instructions(为空就不带);store false 恒带;max_output_tokens 照 params;工具面为空不带 tools,有工具是平铺的 function 且 strict false', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
     const tool = { name: 'read', description: 'd', inputSchema: { type: 'object' }, origin: 'core' }
     const empty = provider.encode(request())
     expect(empty).not.toHaveProperty('instructions')
     expect(empty).not.toHaveProperty('tools')
     expect(empty).not.toHaveProperty('max_output_tokens')
-    expect(empty).toMatchObject({ store: false, include: ['reasoning.encrypted_content'] })
+    expect(empty).toMatchObject({ store: false })
     const full = provider.encode(request({ system: 'sys', tools: [tool], params: { maxTokens: 300, temperature: 0.2 } }))
-    expect(full).toMatchObject({ instructions: 'sys', max_output_tokens: 300, temperature: 0.2, store: false, include: ['reasoning.encrypted_content'] })
+    expect(full).toMatchObject({ instructions: 'sys', max_output_tokens: 300, temperature: 0.2, store: false })
     expect(full.tools).toEqual([{ type: 'function', name: 'read', description: 'd', parameters: { type: 'object' }, strict: false }])
   })
 
@@ -212,10 +212,30 @@ describe('OpenAIResponsesProvider', () => {
     expect(withoutEncrypted.input).toEqual([{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '答' }] }])
   })
 
-  it('思考档位:off 不带 reasoning;low / medium / high 直传并要摘要;常开的模型要 off 夹到最低档;不给档位、模型只有一档都不带;模型不认识的照用户给的发', () => {
+  it('include 加密推理:模型声明了 off 以外的档位就带,不管这一轮要不要思考、要哪一档', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
+    expect(provider.encode(request({ modelId: 'thinker' })).include).toEqual(['reasoning.encrypted_content'])
+    expect(provider.encode(request({ modelId: 'switchable' })).include).toEqual(['reasoning.encrypted_content'])
+    expect(provider.encode(request({ modelId: 'switchable', params: { thinking: 'off' } })).include).toEqual(['reasoning.encrypted_content'])
+  })
+
+  it('include 加密推理:模型只声明了 off 一档、或模型不认识,都不带(宁可丢推理连续性,也不让不会推理的模型回 400)', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
+    expect(provider.encode(request({ modelId: 'plain' }))).not.toHaveProperty('include')
+    expect(provider.encode(request({ modelId: 'plain', params: { thinking: 'high' } }))).not.toHaveProperty('include')
+    expect(provider.encode(request({ modelId: 'unknown' }))).not.toHaveProperty('include')
+    expect(provider.encode(request({ modelId: 'unknown', params: { thinking: 'high' } }))).not.toHaveProperty('include')
+  })
+
+  it('思考档位 off:模型声明里有 off 且这一轮要 off,发 reasoning effort none;模型不认识时要 off 什么都不发', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
+    expect(provider.encode(request({ modelId: 'switchable', params: { thinking: 'off' } })).reasoning).toEqual({ effort: 'none' })
+    expect(provider.encode(request({ modelId: 'unknown', params: { thinking: 'off' } }))).not.toHaveProperty('reasoning')
+  })
+
+  it('思考档位:low / medium / high 直传并要摘要;常开的模型要 off 夹到最低档;不给档位、模型只有一档都不带;模型不认识的照用户给的发', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
     const reasoningOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high') => provider.encode(request({ modelId, params: thinking === undefined ? {} : { thinking } })).reasoning
-    expect(reasoningOf('switchable', 'off')).toBeUndefined()
     expect(reasoningOf('switchable', 'low')).toEqual({ effort: 'low', summary: 'auto' })
     expect(reasoningOf('switchable', 'medium')).toEqual({ effort: 'medium', summary: 'auto' })
     expect(reasoningOf('switchable', 'high')).toEqual({ effort: 'high', summary: 'auto' })

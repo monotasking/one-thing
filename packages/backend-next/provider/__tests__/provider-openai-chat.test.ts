@@ -172,4 +172,21 @@ describe('OpenAIChatProvider', () => {
     await expect(provider.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, sinkRecorder().sink))
       .rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
   })
+  it('中止:流到一半中止抛 AbortError,不替半截块收尾(由调用方记成 truncated),也不报 stop', async () => {
+    const controller = new AbortController()
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async (_url, init) => {
+      const signal = init?.signal
+      const body = new ReadableStream<Uint8Array>({
+        start(stream) {
+          stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: '半' } }] })}\n\n`))
+          signal?.addEventListener('abort', () => stream.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    } })
+    const { events, sink } = sinkRecorder()
+    const abortingSink: ProviderSink = { ...sink, chunk: (i, text) => { sink.chunk(i, text); controller.abort() } }
+    await expect(provider.streamTurn({ modelId: 'plain', system: '', messages: [], tools: [], params: {}, signal: controller.signal }, abortingSink)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(events).toEqual(['start 0 text', 'chunk 0 半'])
+  })
 })
