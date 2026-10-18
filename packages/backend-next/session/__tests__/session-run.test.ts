@@ -199,6 +199,29 @@ describe('一轮对话', () => {
     expect(world.fake.requests.at(-1)?.params.thinking).toBe('high')
   })
 
+  it('思考块带 encryptedContent 时也原样回放给模型,与 signature 并列、各自可选;两样都没有的不回放', async () => {
+    world.fake.script([
+      { parts: [
+        { kind: 'reasoning', text: '加密的', annotations: { encryptedContent: 'enc' } },
+        { kind: 'reasoning', text: '两样都有', annotations: { signature: 'sig', encryptedContent: 'enc-2' } },
+        { kind: 'reasoning', text: '什么都没有' },
+        { kind: 'text', text: '答' },
+      ] },
+      { parts: [{ kind: 'text', text: '再答' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '一' })
+    await session.idle()
+    await session.send({ text: '二' })
+    await session.idle()
+    const assistant = world.fake.requests[1]?.messages.find((m) => m.role === 'assistant')
+    expect(assistant?.content).toEqual([
+      { kind: 'reasoning', text: '加密的', encryptedContent: 'enc' },
+      { kind: 'reasoning', text: '两样都有', signature: 'sig', encryptedContent: 'enc-2' },
+      { kind: 'text', text: '答' },
+    ])
+  })
+
   it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {
     const session = await world.sessions.create({ workdir: world.workdir, modelId: 'fake-counted' })
     await session.send({ text: 'one two three' })

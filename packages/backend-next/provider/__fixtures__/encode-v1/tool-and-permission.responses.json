@@ -1,0 +1,62 @@
+{
+  "model": "m",
+  "instructions": "sys",
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "<attachment name=\"a.ts\" mime=\"text/x-typescript\">\nconst a = 1\n\n</attachment>\n"
+        },
+        {
+          "type": "input_text",
+          "text": "读一下 a.ts"
+        }
+      ]
+    },
+    {
+      "type": "function_call",
+      "call_id": "t1",
+      "name": "read",
+      "arguments": "{\"path\":\"a.ts\"}"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "t1",
+      "output": "const a = 1"
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "a 等于 1"
+        }
+      ]
+    }
+  ],
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "stream": true,
+  "tools": [
+    {
+      "type": "function",
+      "name": "read",
+      "description": "读文件",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ]
+}

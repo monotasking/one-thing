@@ -1,0 +1,67 @@
+{
+  "model": "m",
+  "instructions": "sys",
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "被拒的"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "再来"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "写到一半"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "第三"
+        }
+      ]
+    }
+  ],
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "stream": true,
+  "tools": [
+    {
+      "type": "function",
+      "name": "read",
+      "description": "读文件",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ]
+}

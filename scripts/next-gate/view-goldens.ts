@@ -9,7 +9,7 @@ import { ExtensionHost } from '@onething/backend-next/extension'
 import { noopLogger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelInfo, ProviderStreamRequest } from '@onething/backend-next/provider'
-import { AnthropicMessagesProvider, OpenAIChatProvider } from '@onething/backend-next/provider'
+import { AnthropicMessagesProvider, OpenAIChatProvider, OpenAIResponsesProvider } from '@onething/backend-next/provider'
 import { composeSystem, modelHistoryOf, resolveAttachments, type ComposedSystem, type ResolveIO } from '@onething/backend-next/session'
 import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
 
@@ -49,6 +49,10 @@ class GoldenOpenAI extends OpenAIChatProvider {
   readonly id = 'golden-openai'
   models(): readonly ModelInfo[] { return [] }
 }
+class GoldenResponses extends OpenAIResponsesProvider {
+  readonly id = 'golden-responses'
+  models(): readonly ModelInfo[] { return [] }
+}
 class GoldenAnthropic extends AnthropicMessagesProvider {
   readonly id = 'golden-anthropic'
   models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 200_000, maxOutputTokens: 4_096, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
@@ -83,14 +87,18 @@ export function systemOf(name: string): ComposedSystem {
   return composeSystem({ mode: 'compose' }, COMPOSED_CASES[name], toolkit.usage(toolkit.residentIds()))
 }
 
-export async function encodeRequest(name: string): Promise<{ openai: Record<string, unknown>; anthropic: Record<string, unknown> }> {
+export async function encodeRequest(name: string): Promise<{ openai: Record<string, unknown>; anthropic: Record<string, unknown>; responses: Record<string, unknown> }> {
   const composed = name in COMPOSED_CASES
   const toolkit = coreToolkit()
   const request: ProviderStreamRequest = {
     modelId: 'm', system: composed ? systemOf(name).system : 'sys', messages: await resolveAttachments(viewOf(name), FIXTURE_IO), params: {}, signal: new AbortController().signal,
     tools: composed ? toolkit.surface(toolkit.residentIds()) : PLAIN_TOOLS,
   }
-  return { openai: new GoldenOpenAI({ baseUrl: 'https://x', apiKey: 'k' }).encode(request), anthropic: new GoldenAnthropic({ baseUrl: 'https://x', apiKey: 'k' }).encode(request) }
+  return {
+    openai: new GoldenOpenAI({ baseUrl: 'https://x', apiKey: 'k' }).encode(request),
+    anthropic: new GoldenAnthropic({ baseUrl: 'https://x', apiKey: 'k' }).encode(request),
+    responses: new GoldenResponses({ baseUrl: 'https://x', apiKey: 'k' }).encode(request),
+  }
 }
 
 export async function goldenFiles(): Promise<Map<string, string>> {
@@ -101,6 +109,7 @@ export async function goldenFiles(): Promise<Map<string, string>> {
     const encoded = await encodeRequest(name)
     files.set(path.join(ENCODE_FIXTURES, `${name}.openai.json`), json(encoded.openai))
     files.set(path.join(ENCODE_FIXTURES, `${name}.anthropic.json`), json(encoded.anthropic))
+    files.set(path.join(ENCODE_FIXTURES, `${name}.responses.json`), json(encoded.responses))
   }
   for (const name of composedNames()) files.set(path.join(VIEW_FIXTURES, `${name}.system.json`), json(systemOf(name)))
   return files

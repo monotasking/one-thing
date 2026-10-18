@@ -1,0 +1,66 @@
+{
+  "model": "m",
+  "instructions": "sys",
+  "input": [
+    {
+      "type": "message",
+      "role": "developer",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "<system-reminder>\ndate: 2026-10-17\n</system-reminder>"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+          "detail": "auto"
+        },
+        {
+          "type": "input_text",
+          "text": "<attachment name=\"notes.md\" mime=\"text/markdown\">\n# 笔记\n\n- 附件夹具里的一份小笔记\n- 金样按路径读它\n\n</attachment>\n"
+        },
+        {
+          "type": "input_text",
+          "text": "看看这张截图和这份笔记"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "看到了两个附件:shot.png 和 notes.md。"
+        }
+      ]
+    }
+  ],
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "stream": true,
+  "tools": [
+    {
+      "type": "function",
+      "name": "read",
+      "description": "读文件",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ]
+}

@@ -5,7 +5,7 @@
       "classes": []
     },
     "extension": {
-      "lines": 893,
+      "lines": 898,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -40,7 +40,7 @@
       ]
     },
     "job": {
-      "lines": 938,
+      "lines": 962,
       "classes": [
         "JobRunner"
       ]
@@ -62,10 +62,11 @@
       ]
     },
     "provider": {
-      "lines": 458,
+      "lines": 655,
       "classes": [
         "AnthropicMessagesProvider",
         "OpenAIChatProvider",
+        "OpenAIResponsesProvider",
         "Provider",
         "ProviderHttpError",
         "ToolCallAssembler"
@@ -80,7 +81,7 @@
       ]
     },
     "session": {
-      "lines": 1535,
+      "lines": 1550,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -135,6 +136,6 @@
     }
   },
   "rootLines": 183,
-  "contractLines": 1475,
-  "totalLines": 7598
+  "contractLines": 1480,
+  "totalLines": 7844
 }

@@ -145,8 +145,8 @@ function toHistoryMessage(message: FoldedMessage): HistoryMessage {
   for (const part of message.parts) {
     if (part.kind === 'text') content.push(textPart(part.content))
     else if (part.kind === 'reasoning') {
-      const signature = part.annotations?.signature
-      if (typeof signature === 'string') content.push({ kind: 'reasoning', text: inlineToText(part.content), signature })
+      const reasoning = reasoningPart(part.content, part.annotations ?? {})
+      if (reasoning !== null) content.push(reasoning)
     } else if (part.kind === 'image') content.push(typeof part.content === 'string' ? textPart(part.content) : { kind: 'image_ref', ref: refOf(part.content) })
     else if (part.kind === 'tool') {
       content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
@@ -156,6 +156,16 @@ function toHistoryMessage(message: FoldedMessage): HistoryMessage {
     }
   }
   return { id: message.id, role: 'assistant', content }
+}
+
+function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart | null {
+  const { signature, encryptedContent } = annotations
+  if (typeof signature !== 'string' && typeof encryptedContent !== 'string') return null
+  return {
+    kind: 'reasoning', text: inlineToText(value),
+    ...(typeof signature === 'string' ? { signature } : {}),
+    ...(typeof encryptedContent === 'string' ? { encryptedContent } : {}),
+  }
 }
 
 function textPart(value: Inline | Ref): HistoryPart {
