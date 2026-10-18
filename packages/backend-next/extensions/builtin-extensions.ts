@@ -8,6 +8,7 @@ import { fakeProviderExtension } from './fake-provider/fake-provider-extension.j
 import { grokExtension } from './grok/grok-extension.js'
 import { historyCompactExtension } from './history-compact/history-compact-extension.js'
 import { mcpExtension } from './mcp/mcp-extension.js'
+import { openaiCompatibleExtension } from './openai-compatible/openai-compatible-extension.js'
 import { modelCompareExtension } from './model-compare/model-compare-extension.js'
 import { openaiExtension } from './openai/openai-extension.js'
 import { openrouterExtension } from './openrouter/openrouter-extension.js'
@@ -39,4 +40,5 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   translateReviewExtension,
   modelCompareExtension,
   mcpExtension,
+  openaiCompatibleExtension,
 ]

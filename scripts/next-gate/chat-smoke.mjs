@@ -486,6 +486,82 @@ try {
     } finally {
       rmSync(mcpDir, { recursive: true, force: true })
     }
+
+    const compatDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-compatible-'))
+    const compatScript = path.join(compatDir, 'fake-openai-chat.mjs')
+    const compatPortFile = path.join(compatDir, 'port')
+    const compatLog = path.join(compatDir, 'requests.jsonl')
+    writeFileSync(compatScript, [
+      "import { appendFileSync, writeFileSync } from 'node:fs'",
+      "import { createServer } from 'node:http'",
+      'const [portFile, logFile] = process.argv.slice(2)',
+      'const server = createServer((req, res) => {',
+      "  let body = ''",
+      "  req.on('data', (chunk) => { body += chunk })",
+      "  req.on('end', () => {",
+      "    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404); res.end(); return }",
+      "    appendFileSync(logFile, JSON.stringify({ authorization: req.headers.authorization ?? null, model: JSON.parse(body).model }) + '\\n')",
+      "    res.writeHead(200, { 'content-type': 'text/event-stream' })",
+      "    for (const text of ['你好,', '我是假端点']) res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] }) + '\\n\\n')",
+      "    res.end('data: [DONE]\\n\\n')",
+      '  })',
+      '})',
+      "server.listen(0, '127.0.0.1', () => { writeFileSync(portFile, String(server.address().port)) })",
+    ].join('\n'))
+    const compatServer = spawn(process.execPath, [compatScript, compatPortFile, compatLog], { stdio: 'ignore' })
+    try {
+      const compatPort = await pollFor(() => (existsSync(compatPortFile) ? readFileSync(compatPortFile, 'utf8') : null))
+      const compatRequests = () => (existsSync(compatLog) ? parseLines(readFileSync(compatLog, 'utf8')) : [])
+      const compatEndpoint = (baseUrl) => ({ id: 'local-fake', name: '冒烟假端点', baseUrl, apiKeyEnv: 'ONETHING_NEXT_SMOKE_COMPATIBLE_KEY', thinkingWire: 'none', models: [{ id: 'm1', contextWindow: 8_000, maxOutputTokens: 1_000 }] })
+      env.ONETHING_NEXT_SMOKE_COMPATIBLE_KEY = 'sk-smoke-env'
+      cli('backend', 'stop')
+      const compatStarted = cli('backend', 'start')
+      const compatConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [compatEndpoint(`http://127.0.0.1:${compatPort}/v1`)] } }))
+      const compatCards = cli('openaiCompatible', 'endpoints')
+      const compatModels = cli('models', 'list', 'providerId=local-fake').lines[0]
+      check('⑬ settings patch 把 127.0.0.1 上的假 OpenAI Chat 端点配成 local-fake:openaiCompatible endpoints 一张卡 problem null,models list 有 local-fake/m1(单价 0、不会思考)',
+        compatStarted.code === 0 && compatConfigured.code === 0 && JSON.stringify(compatCards.lines[0]?.endpoints) === JSON.stringify([{ id: 'local-fake', name: '冒烟假端点', baseUrl: `http://127.0.0.1:${compatPort}/v1`, models: ['m1'], problem: null }])
+          && JSON.stringify(compatModels?.models?.map((model) => [model.providerId, model.id, model.pricePerMillionTokens, model.thinking])) === JSON.stringify([['local-fake', 'm1', { input: 0, output: 0 }, { levels: ['off'], default: 'off' }]]),
+        `${compatConfigured.raw}\n${compatCards.raw}\n${JSON.stringify(compatModels)}`)
+      const compatKey = cli('credentials', 'add', 'providerId=local-fake', 'secret=sk-local-pool')
+      const compatSessionId = cli('session', 'create', 'title=兼容端点冒烟', 'providerId=local-fake', 'modelId=m1').lines[0]?.id
+      const compatChat = cli('chat', '--session', compatSessionId, '你好')
+      const compatSeen = compatRequests()
+      check('⑬ credentials add providerId=local-fake 后在 local-fake/m1 的会话里聊一句:回复上屏、run/end completed;假端点收到的每次请求都是 Bearer <池子钥匙>(不是环境变量那把)、model m1',
+        compatKey.code === 0 && compatChat.code === 0 && chunksOf(compatChat.lines) === '你好,我是假端点' && recordsOf(compatChat.lines).at(-1)?.data.outcome === 'completed'
+          && compatSeen.length >= 1 && compatSeen.every((request) => request.authorization === 'Bearer sk-local-pool' && request.model === 'm1'),
+        `${compatChat.raw.slice(-600)}\n${JSON.stringify(compatSeen)}`)
+      const compatCost = cli('cost', 'session', `sessionId=${compatSessionId}`).lines[0]
+      check('⑬ cost session:requests ≥ 1、usd 0、unpriced 0(设置里没写单价时目录记 0,花费记 0 而不是 unpriced)', compatCost?.requests >= 1 && compatCost.usd === 0 && compatCost.unpriced === 0, JSON.stringify(compatCost))
+      const closedPort = await (async () => {
+        const { createServer } = await import('node:net')
+        const probe = createServer()
+        await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve))
+        const port = probe.address().port
+        await new Promise((resolve) => probe.close(resolve))
+        return port
+      })()
+      const compatMoved = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [compatEndpoint(`http://127.0.0.1:${closedPort}/v1`)] } }))
+      const requestsBeforeMove = compatRequests().length
+      const compatFailed = cli('chat', '--session', compatSessionId, '再说一句')
+      const compatFailedRecords = recordsOf(compatFailed.lines)
+      const compatRequestError = compatFailedRecords.find((record) => record.type === 'request/error')?.data.error
+      check('⑬ baseUrl 换成关着的端口后再聊:run/end failed;request/error 是服务商错 ProviderHttpError(连不上,status 0,不是 500);假端点没多收请求',
+        compatMoved.code === 0 && compatFailedRecords.at(-1)?.type === 'run/end' && compatFailedRecords.at(-1).data.outcome === 'failed' && compatRequestError?.name === 'ProviderHttpError' && compatRequestError.status === 0 && compatRequests().length === requestsBeforeMove,
+        `${JSON.stringify(compatRequestError)}\n${compatFailed.raw.slice(-600)}`)
+      const compatRemoved = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [] } }))
+      const compatGoneCards = cli('openaiCompatible', 'endpoints').lines[0]
+      const compatGoneModels = cli('models', 'list', 'providerId=local-fake').lines[0]
+      const orphanCreated = cli('session', 'create', 'title=端点删了', 'providerId=local-fake', 'modelId=m1')
+      const orphanChat = cli('chat', '--session', orphanCreated.lines[0]?.id, '还在吗')
+      const orphanEnd = recordsOf(orphanChat.lines).at(-1)
+      check('⑬ 删掉这个端点:endpoints 空、models list 没有 local-fake;session create 照建(契约里没有 PROVIDER_NOT_FOUND,建会话不校验服务商),在它上面聊一句 run/end failed、error UnknownProviderError',
+        compatRemoved.code === 0 && JSON.stringify(compatGoneCards?.endpoints) === '[]' && JSON.stringify(compatGoneModels?.providers) === '[]' && orphanCreated.code === 0 && orphanEnd?.type === 'run/end' && orphanEnd.data.outcome === 'failed' && orphanEnd.data.error?.name === 'UnknownProviderError',
+        `${JSON.stringify(compatGoneModels)}\n${orphanCreated.raw}\n${orphanChat.raw.slice(-600)}`)
+    } finally {
+      compatServer.kill('SIGKILL')
+      rmSync(compatDir, { recursive: true, force: true })
+    }
   }
 
   const status = cli('backend', 'status')

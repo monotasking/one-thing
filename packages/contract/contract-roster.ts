@@ -8,6 +8,7 @@ import { jobContract } from './job.js'
 import { mcpContract } from './mcp.js'
 import { modelCompareContract } from './model-compare.js'
 import { modelsContract } from './models.js'
+import { openaiCompatibleContract } from './openai-compatible.js'
 import { sessionContract } from './session.js'
 import { settingsContract } from './settings.js'
 import { threadsContract } from './threads.js'
@@ -17,6 +18,6 @@ import { translateReviewContract } from './translate-review.js'
 
 export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract, credentialsContract]
 
-export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract, mcpContract]
+export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract, mcpContract, openaiCompatibleContract]
 
 export const ALL_CONTRACTS: readonly Contract[] = [...CORE_CONTRACTS, ...EXTENSION_CONTRACTS]
