@@ -1,0 +1,38 @@
+import type { ModelThinking } from '@onething/contract/stages'
+import { NO_THINKING, OpenAIResponsesProvider, type ModelInfo, type ProviderCapabilities } from '@onething/backend-next/extension'
+
+export class OpenAIVendor extends OpenAIResponsesProvider {
+  readonly id = 'openai'
+  readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+
+  constructor(apiKey: string, fetchImpl?: typeof fetch) {
+    super({ baseUrl: 'https://api.openai.com/v1', apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  }
+
+  models(): readonly ModelInfo[] {
+    return OPENAI_MODELS
+  }
+}
+
+const EFFORT_ONLY: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'medium' }
+const EFFORT_OR_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
+const EFFORT_OR_NONE_SERVER_DEFAULT_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'off' }
+const READS_IMAGES_AND_FILES = { image: true, document: true } as const
+
+const OPENAI_MODELS: readonly ModelInfo[] = [
+  { id: 'gpt-5.6-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 4, output: 20 }, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.6-terra', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2, output: 12 }, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.6-luna', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.2, output: 1.2 }, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.5', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 5, output: 30 }, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.4', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 2.5, output: 15 }, thinking: EFFORT_OR_NONE_SERVER_DEFAULT_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.4-mini', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.75, output: 4.5 }, thinking: EFFORT_OR_NONE_SERVER_DEFAULT_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.4-nano', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.2, output: 1.25 }, thinking: EFFORT_OR_NONE_SERVER_DEFAULT_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.2', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1.75, output: 14 }, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5.1', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1.25, output: 10 }, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1.25, output: 10 }, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5-mini', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.25, output: 2 }, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-5-nano', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 0.05, output: 0.4 }, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
+  { id: 'o3', contextWindow: 200_000, maxOutputTokens: 100_000, pricePerMillionTokens: { input: 2, output: 8 }, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-4.1', contextWindow: 1_047_576, maxOutputTokens: 32_768, pricePerMillionTokens: { input: 2, output: 8 }, thinking: NO_THINKING, inputs: READS_IMAGES_AND_FILES },
+  { id: 'gpt-4o', contextWindow: 128_000, maxOutputTokens: 16_384, pricePerMillionTokens: { input: 2.5, output: 10 }, thinking: NO_THINKING, inputs: READS_IMAGES_AND_FILES },
+]
