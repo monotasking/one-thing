@@ -104,7 +104,7 @@ threads:
 
 | 补什么 | 是什么 | 还有谁用 |
 | --- | --- | --- |
-| `SessionKind` 加 `project`;`session/created` 加 `parentSessionId?` 与短号 `ordinal?` | `create` 按 §1 校验;`FoldedMeta` / `SessionEnvironment` / 会话卡片各多这两格;`session.list` 可按 `parent` 过滤 | 微信网关(渠道下按联系人建的会话归到渠道会话下,S3-2)、以后别的「一个会话管几个会话」的形态 |
+| `SessionKind` 加 `project`;`session/created` 加 `parentSessionId?` 与短号 `ordinal?` | `create` 按 §1 校验;`FoldedMeta` / `SessionEnvironment` / 会话卡片各多这两格;`session.list` 可按 `parent` 过滤 | ~~微信网关(渠道下按联系人建的会话归到渠道会话下,S3-2)~~(10-19 U37:微信不做成项目,改用会话的渠道字段)、以后别的「一个会话管几个会话」的形态 |
 | `api.sessions.create(input)` / `send(id, text, { source })` / `status(id)` / `children(id)` | 扩展建会话、往会话发消息(来源记 `ext:<id>`)、读在飞事实 `{ running, pendingPermissions, lastRunOutcome }`、列子会话 | 微信网关(收到消息建会话、发进去)、定时器(到点发一句)、Job 的 `run` 节点 |
 | `session.delete` 带线程时拒 | §1 | — |
 
