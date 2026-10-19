@@ -3,10 +3,19 @@ import path from 'node:path'
 
 export interface FileAccess {
   readText(file: string, options?: { readonly limitBytes?: number }): Promise<string | null>
+  readBytes(file: string, limitBytes: number): Promise<Buffer | null>
   watch(file: string, onChange: () => void): () => void
 }
 
 export const nodeFileAccess: FileAccess = {
+  async readBytes(file, limitBytes) {
+    const stat = await fs.stat(file).catch(() => null)
+    if (stat === null || !stat.isFile()) return null
+    const buffer = stat.size > limitBytes ? null : await fs.readFile(file).catch(() => null)
+    const bytes = buffer?.length ?? stat.size
+    if (bytes > limitBytes) throw new Error(`${path.basename(file)} 有 ${bytes} 字节,超过上限 ${limitBytes} 字节`)
+    return buffer
+  },
   async readText(file, options = {}) {
     let buffer: Buffer
     try {

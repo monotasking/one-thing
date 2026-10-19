@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { wechatContract } from '@onething/contract/wechat'
 import { defineExtension, invalidInput } from '@onething/backend-next/extension'
+import { WechatApprovals } from './wechat-approvals.js'
 import { WechatBot } from './wechat-bot.js'
 import { WECHAT_CHANNEL, WechatConversations } from './wechat-conversations.js'
 import { ILINK_BASE_ENV, ilinkBaseFrom } from './wechat-ilink.js'
@@ -15,7 +16,7 @@ export const wechatExtension = defineExtension({
     id: 'wechat',
     name: '微信',
     version: '0.0.0',
-    description: '微信渠道(iLink 机器人协议,渠道 id wechat):设置 wechat.enabled(缺省关)开着且登录了就长轮询收消息;wechat.allowlist 是认的联系人 id,缺省空 = 谁都不认。登录:CLI 跑 onething-next wechat login,打出的 qrcode 是给人扫的内容或网址(在手机微信里扫或打开),后端自己等扫码结果,onething-next wechat status 看 loggedIn;确认后拿到的机器人令牌与地址存进凭证池(secret 条目,不落明文),wechat logout 删掉。收:getupdates 带游标(游标、联系人最新的 context_token、处理到的收件 seq 存在 truth 存储),白名单外的消息丢掉、不写收件账本、日志只记条数;每人每分钟超过 10 条的多出部分丢掉;非文字、群聊、机器人自己发的不收。「新会话」(或 /new)给这位联系人另开一个会话并回「已开新会话」;别的先记进收件账本(去重键是消息 id),再进这位联系人的当前会话(渠道 wechat、对方是他的会话里最新建的、没归档没删的那个;没有就建 chat 会话,标题「微信 · <名字>」)。发:微信会话里每一轮收场(不论这一轮是微信来的还是桌面上打的)都把这一轮模型的最终回复发回对方,带对方最近一条消息给的 context_token,2000 字一段、段间至少 1 秒,ret -2 按 3 秒 × 次数退避、最多 4 次;这一轮失败、中止或被拒就发「这一轮没成:<一句原因>」;拿不到 context_token 或发送失败记进 status 的 lastError 与日志、不重放。微信会话是渠道会话,工具面由 agent 扩展的 channel 那一格定(内置那只只挑 projects 集合,没有本机工具),这只扩展不碰工具面。iLink 答 -14(登录过期)就停轮询、lastError 写明要重新登录;网络错按 3 秒 × 次数退避(封顶 30 秒)重试。环境变量 ONETHING_NEXT_WECHAT_ILINK_BASE 只在是 http://127.0.0.1:<端口> 时生效(测试与冒烟的假 iLink;这时登录、收、发全走它),别的值记一行 warn 忽略。契约 wechat:login / logout 命令、status 查询、信号 wechat.status。日志不记消息正文、令牌与 context_token。不做群聊、图片语音文件、正在输入。',
+    description: '微信渠道(iLink 机器人协议,渠道 id wechat):设置 wechat.enabled(缺省关)开着且登录了就长轮询收消息;wechat.allowlist 是认的联系人 id,缺省空 = 谁都不认,扫码登录的那个人确认后自动加进去(已在就不动),别的联系人要手动加。登录:CLI 跑 onething-next wechat login,打出的 qrcode 是给人扫的内容或网址(在手机微信里扫或打开),后端自己等扫码结果,onething-next wechat status 看 loggedIn;确认后拿到的机器人令牌与地址存进凭证池(secret 条目,不落明文),wechat logout 删掉,连同待发队列与授权记录。收:getupdates 带游标(游标、联系人最新的 context_token、处理到的收件 seq 存在 truth 存储),白名单外的消息丢掉、不写收件账本、日志只记条数;每人每分钟超过 10 条的多出部分丢掉;群聊(带 group_id)一律丢掉、日志记条数;非文字、机器人自己发的不收。「新会话」(或 /new)给这位联系人另开一个会话并回「已开新会话」;批授权的回复(见下)不进会话;别的先记进收件账本(去重键是消息 id),再进这位联系人的当前会话(渠道 wechat、对方是他的会话里最新建的、没归档没删的那个;没有就建 chat 会话,标题「微信 · <名字>」)。发:要发的每一条(一轮的最终回复、通知、授权提示、回执)先记进这位联系人自己的待发队列(truth 存储里一人一个文件 outbox-<哈希>.json,原子写,按 id 去重),一段一段发、每发成一段记一笔,整条发完才从待发里清掉并记进已发的 id;一人一条队列,一位退避不拖慢别人;后端重启后先接着发待发里没发完的(从没发的那段起),再收新消息;每个微信会话记一个「转到账本第几条」的水位(relayed.json),重启时按水位从会话账本补上停机那会儿扩展没看到的回复与通知(按 id 去重)。微信会话里每一轮收场(不论这一轮是微信来的还是桌面上打的)都把这一轮模型的最终回复发回对方,失败、中止或被拒就发「这一轮没成:<一句原因>」;微信会话里的通知 notice/posted 照原文发(不压平 Markdown),开头一行「【来源】」(通知里冻结的来源会话标题,没有就写 onething):reply 与 status 发文字;file 先发带来源的说明,再按 iLink 的 CDN 流程发附件(getuploadurl → AES-128-ECB 加密后 POST 到 CDN、回答头 x-encrypted-param 是下载参数 → sendmessage 带 image_item 或 file_item;image/* 按图片、其余按文件;最大 20MB),只发给这个会话的对方;permission 发授权提示「【来源】要<做什么>:<标题>。回 1 允许,回 2 拒绝」(<做什么> 由效果翻成人话:写文件、跑命令……,没对照的原样写;发的时候这位联系人还有别的在等,就带编号「#n …回「n 1」允许,回「n 2」拒绝」)。批授权:这位联系人只有一条在等时回 1 允许、2 拒绝;几条在等时回「n 1」/「n 2」,只回一个数字就回一句列出在等的几条问是哪一条、不猜;经 api.sessions.respondPermission 落定(记 by ext:wechat,核心只认这位联系人的渠道会话发起的那条),答成了回「已允许」/「已拒绝」,那条已在别处答了、超时了或那一轮中止了就回「这条授权已经处理过了」;编号按联系人递增、存在 truth 存储(approvals.json),过期的编号同样答「已经处理过了」。发送带对方最近一条消息给的 context_token,2000 字一段、段间至少 1 秒;ret -2 按 3 秒 × 次数退避、最多 4 次;网络错、超时、HTTP 5xx、限流用完都留在待发里按 3 秒起翻倍(封顶 5 分钟)重发;没登录、拿不到 context_token、别的 ret、HTTP 4xx、文件读不到或超限就丢掉这一条;都记进 status 的 lastError 与日志。iLink 答 -14(会话超时)照官方插件处理:不清登录、不要求重扫,收与发都暂停 1 小时后自动重试,lastError 写「微信会话超时(iLink 答 -14),<时刻> 自动重试」,暂停期间 polling 为 false;只有 wechat logout 才清登录。getupdates 的网络错按 3 秒 × 次数退避(封顶 30 秒)重试。微信会话是渠道会话,工具面由 agent 扩展的 channel 那一格定(内置那只只挑 projects 集合,没有本机工具),这只扩展不碰工具面。环境变量 ONETHING_NEXT_WECHAT_ILINK_BASE 只在是 http://127.0.0.1:<端口> 时生效(测试与冒烟的假 iLink;这时登录、收、发与 CDN 上传全走它,getuploadurl 给的完整上传地址不在它上面就不传),别的值记一行 warn 忽略。契约 wechat:login / logout 命令、status 查询、信号 wechat.status。日志不记消息正文、令牌、context_token 与文件内容。不做群聊、收图片语音文件、正在输入。',
     storage: { kinds: ['truth'] },
     settings: { version: WECHAT_SETTINGS_VERSION, schema: wechatSettingsSchema },
     channels: [WECHAT_CHANNEL],
@@ -24,20 +25,37 @@ export const wechatExtension = defineExtension({
     const ilink = ilinkBaseFrom(process.env[ILINK_BASE_ENV])
     if (ilink.ignored) api.log.warn('wechat ilink base override is not loopback, ignored', { env: ILINK_BASE_ENV })
     const state = await WechatState.open(api)
+    const approvals = await WechatApprovals.open(api)
     const source = api.inbox.registerSource()
-    const bot: WechatBot = new WechatBot({ api, ilink, state, batch: (messages): Promise<void> => inbound.accept(messages) })
+    const bot: WechatBot = new WechatBot({
+      api, ilink, state,
+      batch: (messages): Promise<void> => inbound.accept(messages),
+      forget: async (): Promise<void> => {
+        await outbox.clear()
+        await approvals.clear()
+      },
+    })
     const failed = (reason: string): void => { bot.fail(reason) }
-    const outbox = new WechatOutbox({ api, state, login: () => bot.credentials(), failed })
-    const conversations = new WechatConversations({ api, outbox, failed })
+    const outbox = await WechatOutbox.open({
+      api, state, ilink, failed,
+      login: () => bot.credentials(),
+      pausedUntil: () => bot.pausedUntil(),
+      stale: () => bot.pause(),
+      wanted: (ask) => approvals.waiting(ask.sessionId, ask.requestId),
+    })
+    const conversations = new WechatConversations({ api, outbox, approvals, state, failed })
     const inbound: WechatInbound = new WechatInbound({ api, source, state, handle: (event) => conversations.handle(event) })
     api.onDispose(async () => {
       await bot.dispose()
       await outbox.close()
+      await approvals.flushed()
       await state.flushed()
     })
     api.sessions.observe(({ sessionId, record }) => conversations.observe(sessionId, record))
+    await conversations.catchUp()
+    await approvals.refresh()
     await inbound.recover()
-    api.settings.onChange((_value, keys) => { void bot.settingsChanged(keys) })
+    api.settings.onChange(() => { void bot.settingsChanged() })
     await bot.reconcile()
     const routes = new Hono()
     routes.post('/api/wechat/login', zValidator('json', wechatContract.commands.login.input, invalidInput), async (c) => c.json(await bot.login()))

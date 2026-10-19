@@ -5,11 +5,13 @@ const ACCOUNT_FILE = 'account.json'
 const CURSOR_FILE = 'cursor.json'
 const CONTACTS_FILE = 'contacts.json'
 const HANDLED_FILE = 'handled.json'
+const RELAYED_FILE = 'relayed.json'
 
 const accountSchema = z.object({ id: z.string(), name: z.string() })
 const cursorSchema = z.object({ getUpdatesBuf: z.string() })
 const contactsSchema = z.record(z.string(), z.object({ contextToken: z.string(), name: z.string().optional() }))
 const handledSchema = z.object({ throughSeq: z.number().int().nonnegative() })
+const relayedSchema = z.record(z.string(), z.number().int().nonnegative())
 
 export type WechatAccount = z.infer<typeof accountSchema>
 
@@ -27,6 +29,7 @@ export class WechatState {
     private cursorNow: string,
     private contactsNow: Readonly<Record<string, WechatContact>>,
     private throughSeqNow: number | null,
+    private relayedNow: Readonly<Record<string, number>>,
   ) {}
 
   static async open(api: ExtensionApi): Promise<WechatState> {
@@ -40,6 +43,7 @@ export class WechatState {
       (await read(CURSOR_FILE, cursorSchema))?.getUpdatesBuf ?? '',
       (await read(CONTACTS_FILE, contactsSchema)) ?? {},
       (await read(HANDLED_FILE, handledSchema))?.throughSeq ?? null,
+      (await read(RELAYED_FILE, relayedSchema)) ?? {},
     )
   }
 
@@ -57,6 +61,10 @@ export class WechatState {
 
   throughSeq(): number | null {
     return this.throughSeqNow
+  }
+
+  relayedThrough(sessionId: string): number | null {
+    return this.relayedNow[sessionId] ?? null
   }
 
   setAccount(account: WechatAccount): Promise<void> {
@@ -97,6 +105,12 @@ export class WechatState {
   setThroughSeq(seq: number): Promise<void> {
     this.throughSeqNow = seq
     return this.persist(() => this.api.storage.writeJson('truth', HANDLED_FILE, { throughSeq: seq }))
+  }
+
+  setRelayed(sessionId: string, seq: number): Promise<void> {
+    this.relayedNow = { ...this.relayedNow, [sessionId]: seq }
+    const snapshot = this.relayedNow
+    return this.persist(() => this.api.storage.writeJson('truth', RELAYED_FILE, snapshot))
   }
 
   flushed(): Promise<void> {

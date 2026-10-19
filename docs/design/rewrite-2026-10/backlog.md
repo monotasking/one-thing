@@ -32,6 +32,8 @@ S3-1 做到一半新进的(下一批修):
 | B22 | 扩展记录整串进环境:没声明折法的 `ext/<id>/*` 记录原样累积进 `state.ext[<id>]`(契约 `foldRecord` 的 `extFolds` 选项没有任何调用方传),`Session` 又把整个 `state.ext` 当环境输入;于是花费扩展每次请求一条、工具审查每次判一条,都让环境重算、发一次带全量 `ext` 的 `session.environment-changed`(10-19 真号测试里一轮 5 次,载荷随会话变长而变大) | 环境只收扩展声明要进环境的那几格(清单声明 ext 折法或「进环境的键」),其余 ext 记录不进环境输入;花费这类只记账的扩展不进环境 | `session/session-commands.ts`、`packages/contract/session-fold.ts`、扩展清单 |
 | B23 | 微信几处边角:-14 现在是停轮询要重登,官方插件当「会话超时」暂停 1 小时后自动重试;二维码 5 分钟过期不自动换新码;机房跳转(`scaned_but_redirect`)只在生产路径走、测不到;配对码验证(`need_verifycode`)不支持;限流计数在内存里、重启清零;发送队列全局串行,一位联系人退避会拖慢别人;`handled.json` 丢了时那一刻没处理完的消息会跳过;群聊、图片 / 语音 / 文件、「正在输入」没做 | 照官方插件改 -14 的处理;按联系人分发送队列;其余按需 | `extensions/wechat/` |
 | B24 | `noTools` 会话里仍然挂着 MCP 等扩展的环境块(列着工具名),面上却没有工具,模型可能困惑 | 列工具的环境块在 `noTools` 时不挂(或由核心在 noTools 时丢掉标了「工具相关」的块) | `extensions/mcp/`、`session/session-environment.ts` |
+| B25 | 通知与排队的几处缺口:关机时会话一个个关,先关的渠道会话收不到后关的会话推来的通知(核心根本没写进账本);排队的轮只在那个会话下次打开时恢复,后端启动时不扫;通知正文内联进账本、不转 blob;发通知会刷新目标会话的 updatedAt | 关机时通知照样写进目标会话的账本(按需打开账本写一条);启动时按会话索引找有 queuedFor 未起轮的会话恢复;超过 64 KB 的通知正文进 blob | `session/session-commands.ts`、`session/session-sessions.ts`、`session/session-notices.ts` |
+| B26 | 微信真号上要先验的:扫码人的 ilink_user_id 是否就是他发消息时的 from_user_id(否则自动进白名单没用);aes_key 写成「十六进制串的 base64」、不带缩略图时手机能否打开图片与文件;真服务器给 upload_full_url 还是只给 upload_param、CDN 地址对不对;固定 client_id 会不会被去重或拒收;sendmessage 除 0 / -2 / -14 外的 ret 一律当永久失败;sendmessage 答 -14 时按会话超时暂停是假设;不压平的 Markdown 在微信里的样子 | 真号验收时逐条看 | `extensions/wechat/` |
 
 
 ## 二、等对应批次

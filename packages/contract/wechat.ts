@@ -12,22 +12,22 @@ export const wechatStatusSchema = z.object({
 
 export type WechatStatus = z.infer<typeof wechatStatusSchema>
 
-export const wechatContract = defineContract('wechat', '微信(扩展 wechat 的):扫码登录一个微信机器人(iLink),开着时长轮询收消息;白名单里的联系人每人一个当前会话(不带本机工具的 chat 会话),会话里每一轮的回复都发回给对方。机器人令牌存在凭证池里(secret 条目),不落明文。', {
+export const wechatContract = defineContract('wechat', '微信(扩展 wechat 的):扫码登录一个微信机器人(iLink),扫码的人自动进白名单,开着时长轮询收消息;白名单里的联系人每人一个当前会话(不带本机工具的 chat 会话),会话里每一轮的回复与会话收到的通知(别处替它干活的回复、状态、授权提示、文件)都发回给对方,发送先落待发、重启后补发;对方在微信里回数字批授权。机器人令牌存在凭证池里(secret 条目),不落明文。', {
   commands: {
     login: {
-      description: '开始扫码登录:向 iLink 取一张二维码,答 qrcode(给人扫的内容或网址,CLI 打出来在手机微信里打开或扫)与到期时刻 expiresAt;后端自己等扫码结果,成了把机器人令牌存进凭证池、开着就开始收消息,经信号 wechat.status 告知。再调一次会取消上一次在等的登录',
+      description: '开始扫码登录:向 iLink 取一张二维码,答 qrcode(给人扫的内容或网址,CLI 打出来在手机微信里打开或扫)与到期时刻 expiresAt;后端自己等扫码结果,成了把机器人令牌存进凭证池、把扫码那位的 iLink 用户 id 加进 wechat.allowlist(已在就不动)、开着就开始收消息,经信号 wechat.status 告知。再调一次会取消上一次在等的登录',
       input: z.object({}),
       output: z.object({ qrcode: z.string(), expiresAt: z.number() }),
     },
     logout: {
-      description: '登出:停止收消息,删掉凭证池里的机器人令牌、本机记的游标与联系人的 context_token;loggedOut 说原来有没有登录',
+      description: '登出:停止收消息,删掉凭证池里的机器人令牌、本机记的游标、联系人的 context_token、待发队列与授权记录;loggedOut 说原来有没有登录',
       input: z.object({}),
       output: z.object({ loggedOut: z.boolean() }),
     },
   },
   queries: {
     status: {
-      description: '设置开没开、登没登录、登录的机器人账号(iLink 不给昵称,name 是扫码那位的 iLink 用户 id)、在不在收消息、最近一次出错的原因(null = 没出过错)、白名单里几位',
+      description: '设置开没开、登没登录、登录的机器人账号(iLink 不给昵称,name 是扫码那位的 iLink 用户 id)、在不在收消息(iLink 答 -14 暂停的那一小时里为 false)、最近一次出错的原因(null = 没出过错;-14 时写几点自动重试)、白名单里几位',
       input: z.object({}),
       output: wechatStatusSchema,
     },

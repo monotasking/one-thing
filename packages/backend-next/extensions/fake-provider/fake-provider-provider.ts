@@ -85,11 +85,14 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   const users = request.messages.filter((m) => m.role === 'user')
   const texts = users.map((m) => m.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join(''))
   const last = texts[texts.length - 1] ?? ''
-  const directive = parseDirective(last, request.tools.map((tool) => tool.name))
+  const echo: FakeScriptedResponse = { parts: [{ kind: 'text', text: `echo(${texts.length}): ${last}` }] }
+  const lines = directiveLines(last)
+  if (lines !== null) return lineResponse(lines, request, texts.length) ?? echo
+  const directive = parseDirective(last)
   if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
   const calledAlready = request.messages.some((m) => m.role === 'assistant' && m.content.some((p) => p.kind === 'tool_use'))
   if (directive?.kind === 'tool' && !calledAlready) return { toolCalls: [{ id: `fake-call-${texts.length}`, name: directive.name, args: directive.args }] }
-  return { parts: [{ kind: 'text', text: `echo(${texts.length}): ${last}` }] }
+  return echo
 }
 
 interface ToolDirective {
@@ -98,14 +101,29 @@ interface ToolDirective {
   readonly args: unknown
 }
 
-function parseDirective(text: string, offered: readonly string[]): { kind: 'hang' } | ToolDirective | null {
+function parseDirective(text: string): { kind: 'hang' } | ToolDirective | null {
   const trimmed = text.trim()
   if (trimmed === '!hang') return { kind: 'hang' }
-  const whole = toolDirective(trimmed)
-  if (whole !== null) return whole
-  const lines = trimmed.split('\n').map(toolDirective)
+  return toolDirective(trimmed)
+}
+
+function directiveLines(text: string): ToolDirective[] | null {
+  const lines = text.trim().split('\n').map(toolDirective)
   if (lines.length < 2 || !lines.every((line): line is ToolDirective => line !== null)) return null
-  return lines.find((line) => offered.includes(line.name)) ?? lines[0]
+  return lines
+}
+
+function lineResponse(lines: readonly ToolDirective[], request: ProviderStreamRequest, turn: number): FakeScriptedResponse | null {
+  const offered = request.tools.map((tool) => tool.name)
+  const wanted = lines.filter((line) => offered.includes(line.name))
+  const queue = wanted.length > 0 ? wanted : [lines[0]]
+  const lastUser = request.messages.map((m) => m.role).lastIndexOf('user')
+  const thisTurn = request.messages.slice(lastUser + 1).flatMap((m) => m.content)
+  const called = thisTurn.filter((p) => p.kind === 'tool_use').length
+  const next = queue[called]
+  if (next !== undefined) return { toolCalls: [{ id: `fake-call-${turn}-${called}`, name: next.name, args: next.args }] }
+  const result = thisTurn.filter((p) => p.kind === 'tool_result').at(-1)
+  return result?.kind === 'tool_result' ? { parts: [{ kind: 'text', text: result.content }] } : null
 }
 
 function toolDirective(text: string): ToolDirective | null {

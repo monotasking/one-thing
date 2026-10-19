@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 
 export const ILINK_DEFAULT_BASE = 'https://ilinkai.weixin.qq.com'
 export const ILINK_BASE_ENV = 'ONETHING_NEXT_WECHAT_ILINK_BASE'
@@ -11,7 +11,14 @@ const ILINK_CHANNEL_VERSION = '2.4.6'
 const ILINK_BOT_AGENT = 'onething/0.0.0'
 const ILINK_BOT_TYPE = '3'
 const ILINK_TEXT_ITEM = 1
+const ILINK_IMAGE_ITEM = 2
+const ILINK_FILE_ITEM = 4
 const ILINK_BOT_MESSAGE = 2
+const ILINK_MESSAGE_FINISHED = 2
+const ILINK_ENCRYPT_PACKED = 1
+
+export const ILINK_UPLOAD_IMAGE = 1
+export const ILINK_UPLOAD_FILE = 3
 
 export interface IlinkBase {
   readonly base: string
@@ -70,6 +77,32 @@ export interface IlinkSent {
   readonly ret: number | null
 }
 
+export interface IlinkCdnMedia {
+  readonly encrypt_query_param: string
+  readonly aes_key: string
+  readonly encrypt_type: typeof ILINK_ENCRYPT_PACKED
+}
+
+export type IlinkItem =
+  | { readonly type: typeof ILINK_TEXT_ITEM; readonly text_item: { readonly text: string } }
+  | { readonly type: typeof ILINK_IMAGE_ITEM; readonly image_item: { readonly media: IlinkCdnMedia; readonly mid_size: number } }
+  | { readonly type: typeof ILINK_FILE_ITEM; readonly file_item: { readonly media: IlinkCdnMedia; readonly file_name: string; readonly len: string } }
+
+export interface IlinkUploadRequest {
+  readonly filekey: string
+  readonly mediaType: typeof ILINK_UPLOAD_IMAGE | typeof ILINK_UPLOAD_FILE
+  readonly toUserId: string
+  readonly rawSize: number
+  readonly rawMd5: string
+  readonly cipherSize: number
+  readonly aesKeyHex: string
+}
+
+export interface IlinkUploadTarget {
+  readonly uploadParam: string | null
+  readonly uploadFullUrl: string | null
+}
+
 export class IlinkHttpError extends Error {
   constructor(readonly label: string, readonly status: number) {
     super(`iLink ${label} 答 HTTP ${status}`)
@@ -90,6 +123,26 @@ export function isStale(updates: IlinkUpdates): boolean {
 
 export function isFailure(updates: IlinkUpdates): boolean {
   return (updates.ret !== null && updates.ret !== 0) || (updates.errcode !== null && updates.errcode !== 0)
+}
+
+export function isGroupMessage(message: IlinkMessage): boolean {
+  return typeof message.group_id === 'string' && message.group_id.length > 0
+}
+
+export function textItem(text: string): IlinkItem {
+  return { type: ILINK_TEXT_ITEM, text_item: { text } }
+}
+
+export function imageItem(media: IlinkCdnMedia, cipherSize: number): IlinkItem {
+  return { type: ILINK_IMAGE_ITEM, image_item: { media, mid_size: cipherSize } }
+}
+
+export function fileItem(media: IlinkCdnMedia, name: string, rawSize: number): IlinkItem {
+  return { type: ILINK_FILE_ITEM, file_item: { media, file_name: name, len: String(rawSize) } }
+}
+
+export function cdnMedia(downloadParam: string, aesKeyHex: string): IlinkCdnMedia {
+  return { encrypt_query_param: downloadParam, aes_key: Buffer.from(aesKeyHex, 'utf8').toString('base64'), encrypt_type: ILINK_ENCRYPT_PACKED }
 }
 
 export function isFromBot(message: IlinkMessage): boolean {
@@ -141,18 +194,34 @@ export async function fetchUpdates(base: string, botToken: string, cursor: strin
   }
 }
 
-export async function postText(base: string, botToken: string, toUserId: string, contextToken: string, text: string, signal: AbortSignal): Promise<IlinkSent> {
+export async function postItem(base: string, botToken: string, message: { readonly to: string; readonly contextToken: string; readonly clientId: string; readonly item: IlinkItem }, signal: AbortSignal): Promise<IlinkSent> {
   const response = await fetch(`${base}/ilink/bot/sendmessage`, {
     method: 'POST', headers: headers(botToken), signal,
     body: JSON.stringify({
       msg: {
-        from_user_id: '', to_user_id: toUserId, client_id: `onething-${randomUUID()}`, message_type: ILINK_BOT_MESSAGE, message_state: 2, context_token: contextToken,
-        item_list: [{ type: ILINK_TEXT_ITEM, text_item: { text } }],
+        from_user_id: '', to_user_id: message.to, client_id: message.clientId, message_type: ILINK_BOT_MESSAGE, message_state: ILINK_MESSAGE_FINISHED, context_token: message.contextToken,
+        item_list: [message.item],
       },
       base_info: baseInfo(),
     }),
   })
   return { ret: numberField(await readJson(response, 'sendmessage'), 'ret') }
+}
+
+export async function requestUploadUrl(base: string, botToken: string, request: IlinkUploadRequest, signal: AbortSignal): Promise<IlinkUploadTarget> {
+  const response = await fetch(`${base}/ilink/bot/getuploadurl`, {
+    method: 'POST', headers: headers(botToken), signal,
+    body: JSON.stringify({
+      filekey: request.filekey, media_type: request.mediaType, to_user_id: request.toUserId,
+      rawsize: request.rawSize, rawfilemd5: request.rawMd5, filesize: request.cipherSize, no_need_thumb: true, aeskey: request.aesKeyHex,
+      base_info: baseInfo(),
+    }),
+  })
+  const data = await readJson(response, 'getuploadurl')
+  const full = stringField(data, 'upload_full_url')?.trim() ?? ''
+  const target = { uploadParam: stringField(data, 'upload_param'), uploadFullUrl: full.length > 0 ? full : null }
+  if (target.uploadParam === null && target.uploadFullUrl === null) throw new IlinkShapeError('getuploadurl')
+  return target
 }
 
 function headers(botToken?: string): Record<string, string> {

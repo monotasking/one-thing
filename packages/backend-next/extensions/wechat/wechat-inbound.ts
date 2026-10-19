@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { ExtensionApi, InboxSource } from '@onething/backend-next/extension'
-import { isFromBot, textOf, type IlinkMessage } from './wechat-ilink.js'
+import { isFromBot, isGroupMessage, textOf, type IlinkMessage } from './wechat-ilink.js'
 import type { WechatSettings } from './wechat-settings.js'
 import type { WechatState } from './wechat-state.js'
 
@@ -34,8 +34,7 @@ export function isNewSessionCommand(text: string): boolean {
 
 export function inboundOf(message: IlinkMessage, now: number): Inbound | null {
   const from = typeof message.from_user_id === 'string' && message.from_user_id.length > 0 ? message.from_user_id : null
-  if (from === null || isFromBot(message)) return null
-  if (typeof message.group_id === 'string' && message.group_id.length > 0) return null
+  if (from === null || isFromBot(message) || isGroupMessage(message)) return null
   const text = textOf(message)
   if (text === null) return null
   const name = nameOf(message, from)
@@ -78,8 +77,9 @@ export class WechatInbound {
   async accept(messages: readonly IlinkMessage[]): Promise<void> {
     const { api, source, state } = this.deps
     const allowlist = new Set(api.settings.get<WechatSettings>().allowlist)
-    const dropped = { unreadable: 0, outside: 0, limited: 0 }
+    const dropped = { group: 0, unreadable: 0, outside: 0, limited: 0 }
     for (const message of messages) {
+      if (isGroupMessage(message)) { dropped.group += 1; continue }
       const inbound = inboundOf(message, api.clock.now())
       if (inbound === null) { dropped.unreadable += 1; continue }
       if (!allowlist.has(inbound.from)) { dropped.outside += 1; continue }
@@ -88,7 +88,8 @@ export class WechatInbound {
       const payload: WechatPayload = { from: inbound.from, ...(inbound.name === undefined ? {} : { name: inbound.name }), text: inbound.text, messageId: inbound.messageId }
       await source.receive(isNewSessionCommand(inbound.text) ? WECHAT_NEW_SESSION_KIND : WECHAT_MESSAGE_KIND, payload, { dedupeKey: inbound.messageId })
     }
-    if (dropped.unreadable > 0) api.log.info('wechat messages skipped', { reason: 'not-text-or-group', count: dropped.unreadable })
+    if (dropped.group > 0) api.log.info('wechat messages dropped', { reason: 'group-chat', count: dropped.group })
+    if (dropped.unreadable > 0) api.log.info('wechat messages skipped', { reason: 'not-text', count: dropped.unreadable })
     if (dropped.outside > 0) api.log.info('wechat messages dropped', { reason: 'not-allowlisted', count: dropped.outside })
     if (dropped.limited > 0) api.log.info('wechat messages dropped', { reason: 'rate-limited', count: dropped.limited })
     await this.drain()

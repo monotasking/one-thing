@@ -773,18 +773,22 @@ try {
     const wechatLogFile = path.join(wechatDir, 'requests.jsonl')
     const wechatToken = 'smoke-wechat-bot-token-7f3a'
     writeFileSync(wechatScript, [
+      "import { createDecipheriv } from 'node:crypto'",
       "import { appendFileSync, writeFileSync } from 'node:fs'",
       "import { createServer } from 'node:http'",
       'const [portFile, logFile, botToken] = process.argv.slice(2)',
-      'const state = { confirmed: false, batches: [], cursor: 0, base: "" }',
+      'const state = { confirmed: false, batches: [], cursor: 0, base: "", hold: null, uploads: new Map(), downloads: 0 }',
       "const log = (entry) => appendFileSync(logFile, JSON.stringify(entry) + '\\n')",
       "const json = (res, value) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }",
       'const server = createServer((req, res) => {',
-      "  let body = ''",
-      "  req.on('data', (chunk) => { body += chunk })",
+      '  const chunks = []',
+      "  req.on('data', (chunk) => { chunks.push(chunk) })",
       "  req.on('end', () => {",
+      '    const raw = Buffer.concat(chunks)',
+      "    const body = raw.toString('utf8')",
       "    const url = new URL(req.url, 'http://127.0.0.1')",
-      "    if (url.pathname === '/control') { const control = JSON.parse(body); if (control.confirm) state.confirmed = true; if (control.deliver) state.batches.push(control.deliver); return json(res, {}) }",
+      "    const bearer = req.headers.authorization === 'Bearer ' + botToken",
+      "    if (url.pathname === '/control') { const control = JSON.parse(body); if (control.confirm) state.confirmed = true; if (control.deliver) state.batches.push(control.deliver); if ('hold' in control) state.hold = control.hold; return json(res, {}) }",
       "    if (url.pathname === '/ilink/bot/get_bot_qrcode') { log({ kind: 'qrcode' }); return json(res, { qrcode: 'smoke-qr', qrcode_img_content: 'https://smoke.weixin.test/qr/smoke-qr' }) }",
       "    if (url.pathname === '/ilink/bot/get_qrcode_status') {",
       "      log({ kind: 'qrcode-status' })",
@@ -793,14 +797,35 @@ try {
       '    }',
       "    if (url.pathname === '/ilink/bot/getupdates') {",
       "      const parsed = JSON.parse(body)",
-      "      log({ kind: 'getupdates', cursor: parsed.get_updates_buf, bearer: req.headers.authorization === 'Bearer ' + botToken })",
+      "      log({ kind: 'getupdates', cursor: parsed.get_updates_buf, bearer })",
       '      const batch = state.batches.shift()',
       "      if (batch !== undefined) { state.cursor += 1; return json(res, { ret: 0, msgs: batch, get_updates_buf: 'smoke-buf-' + state.cursor }) }",
       "      return setTimeout(() => json(res, { ret: 0, msgs: [], get_updates_buf: 'smoke-buf-' + state.cursor }), 200)",
       '    }',
+      "    if (url.pathname === '/ilink/bot/getuploadurl') {",
+      '      const request = JSON.parse(body)',
+      "      const param = 'smoke-up-' + (state.uploads.size + 1)",
+      '      state.uploads.set(param, { filekey: request.filekey, aeskey: request.aeskey, to: request.to_user_id, mediaType: request.media_type, rawsize: request.rawsize })',
+      "      log({ kind: 'getuploadurl', to: request.to_user_id, mediaType: request.media_type, rawsize: request.rawsize, filesize: request.filesize, bearer })",
+      '      return json(res, { upload_param: param })',
+      '    }',
+      "    if (url.pathname === '/c2c/upload') {",
+      "      const upload = state.uploads.get(url.searchParams.get('encrypted_query_param'))",
+      "      if (upload === undefined || upload.filekey !== url.searchParams.get('filekey')) { res.writeHead(400); return res.end() }",
+      "      const decipher = createDecipheriv('aes-128-ecb', Buffer.from(upload.aeskey, 'hex'), null)",
+      '      const plain = Buffer.concat([decipher.update(raw), decipher.final()])',
+      '      state.downloads += 1',
+      "      const download = 'smoke-dl-' + state.downloads",
+      "      log({ kind: 'upload', to: upload.to, mediaType: upload.mediaType, download, aeskey: upload.aeskey, cipherBytes: raw.length, plain: plain.toString('base64') })",
+      "      res.writeHead(200, { 'x-encrypted-param': download })",
+      '      return res.end()',
+      '    }',
       "    if (url.pathname === '/ilink/bot/sendmessage') {",
       '      const msg = JSON.parse(body).msg',
-      "      log({ kind: 'send', to: msg.to_user_id, contextToken: msg.context_token, text: msg.item_list[0].text_item.text, bearer: req.headers.authorization === 'Bearer ' + botToken })",
+      "      if (state.hold !== null) { log({ kind: 'send-held' }); res.writeHead(state.hold); return res.end() }",
+      '      const item = msg.item_list[0]',
+      '      const media = item.image_item ?? item.file_item ?? null',
+      "      log({ kind: 'send', to: msg.to_user_id, contextToken: msg.context_token, text: item.text_item?.text ?? '', media: media === null ? null : { type: item.type, download: media.media.encrypt_query_param, aesKey: media.media.aes_key, name: media.file_name ?? null, len: media.len ?? null }, bearer })",
       '      return json(res, { ret: 0 })',
       '    }',
       '    res.writeHead(404)',
@@ -892,6 +917,88 @@ try {
       check('⑯ 后端日志记了微信的条数与阶段,但没有令牌、context_token 与消息正文',
         wechatBackendLog.includes('"wechat messages dropped"') && !wechatBackendLog.includes(wechatToken) && !/smoke-ctx-|名单外的悄悄话|新会话之后的一句|桌面上打的一句|长长长/.test(wechatBackendLog),
         wechatBackendLog.split('\n').filter((line) => /wechat/.test(line)).slice(-10).join('\n'))
+
+      const wxLedger = (id) => cli('session', 'ledger', `sessionId=${id}`).lines[0]?.records ?? []
+      const ownerMessage = (id, text) => ({ ...wechatMessage(id, text), from_user_id: 'smoke-owner', context_token: `smoke-owner-ctx-${id}`, nickname: '扫码人' })
+      const toOwner = () => sentToWechat().filter((entry) => entry.to === 'smoke-owner')
+      const ownerTexts = () => toOwner().map((entry) => entry.text)
+      const countOf = (text) => ownerTexts().filter((sent) => sent === text).length
+      const outboxFiles = () => { const dir = path.join(store, 'ext', 'wechat', 'truth'); return existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith('outbox-')).map((name) => JSON.parse(readFileSync(path.join(dir, name), 'utf8'))) : [] }
+      const wxProjectDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-wxproject-'))
+      try {
+        const relogin = cli('wechat', 'login')
+        const relogged = await pollFor(() => { const s = wechatStatus(); return s?.loggedIn === true && s.polling === true ? s : null })
+        const wechatSettings = cli('settings', 'get', 'id=wechat').lines[0]?.value
+        check('⑱ 再扫一次码登录:扫码那位(假 iLink 给的 ilink_user_id smoke-owner)自动进了 wechat.allowlist(原有的 wx-smoke 不动),status 的白名单计数含他',
+          relogin.code === 0 && relogged?.allowlist === 2 && JSON.stringify(wechatSettings?.allowlist) === '["wx-smoke","smoke-owner"]',
+          `${JSON.stringify(relogged)}\n${JSON.stringify(wechatSettings)}`)
+        const wxProject = cli('session', 'create', 'kind=project', `workdir=${wxProjectDir}`, 'title=微信项目').lines[0]?.id
+        const wxInstructions = ['!tool write {"path":"wx.txt","content":"微信里要的文件"}', '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
+        const wxOrder = ['!tool project_send {"project":"微信项目"}', `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions: wxInstructions })}`].join('\n')
+        const forwardedText = '已转给 微信项目,它的回复会自动发回这里'
+        const prompt1 = '【微信线程】要写文件:write {"path":"wx.txt","content":"微信里要的文件"}。回 1 允许,回 2 拒绝'
+        await ilinkControl({ deliver: [ownerMessage(11, wxOrder)] })
+        await pollFor(() => countOf(prompt1) === 1, 30_000)
+        const ownerChat = wechatSessions().find((card) => card.channel?.peer.id === 'smoke-owner')
+        check('⑱ 扫码人不用手动加白名单,在微信里发一句多行指令:微信会话 C 调 project_send 转给项目「微信项目」,微信先收到 C 的「已转给 微信项目,…」;P 用 thread_open 开出线程 T1,T1 要写文件,微信接着收到授权提示「【微信线程】要写文件:…。回 1 允许,回 2 拒绝」',
+          typeof wxProject === 'string' && ownerChat !== undefined && countOf(forwardedText) === 1 && ownerTexts().indexOf(forwardedText) < ownerTexts().indexOf(prompt1)
+            && toOwner().every((entry) => entry.bearer === true && entry.contextToken === 'smoke-owner-ctx-11'),
+          JSON.stringify(ownerTexts()))
+        await ilinkControl({ hold: 503 })
+        await ilinkControl({ deliver: [ownerMessage(12, '1')] })
+        const wxThread = await pollFor(() => cli('threads', 'board', `sessionId=${wxProject}`).lines[0]?.threads?.find((row) => row.title === '微信线程' && row.status === 'completed'), 30_000)
+        const threadReplyPosted = await pollFor(() => wxLedger(ownerChat?.id).some((r) => r.type === 'notice/posted' && r.data.kind === 'reply' && r.data.from.sessionId === wxThread?.id), 30_000)
+        await pollFor(() => ilinkLog().filter((entry) => entry.kind === 'send-held').length >= 2, 20_000)
+        const firstAnswers = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered')
+        const heldTexts = outboxFiles().flatMap((queue) => queue.pending.map((entry) => (entry.kind === 'text' ? entry.text : `file:${entry.file.name}:${entry.caption}`)))
+        const caption = '【微信线程】\n做好的文件'
+        const statusText = '【微信线程】\nT1 已完成:写好并发回去了。'
+        const replyText = '【微信线程】\n已记成完成,摘要进了项目的看板。'
+        check('⑱ 回 1 后 T1 接着跑完(T1 的 permission/answered 记 decision allow、by ext:wechat;「1」这句没进会话 C);此时假 iLink 的 sendmessage 卡在 HTTP 503,回执、文件、状态与 T1 的回复都还在待发队列文件里(一人一个 outbox-*.json),微信一条都没收到',
+          wxThread !== undefined && threadReplyPosted === true && JSON.stringify(firstAnswers.map((r) => [r.data.decision, r.data.by])) === '[["allow","ext:wechat"]]'
+            && !wxLedger(ownerChat?.id).some((r) => r.type === 'message/user' && r.data.content === '1')
+            && ['已允许', statusText, replyText, `file:wx.txt:${caption}`].every((text) => heldTexts.includes(text)) && !ownerTexts().includes('已允许'),
+          `${JSON.stringify(heldTexts)}\n${JSON.stringify(ownerTexts())}`)
+        const stoppedForRestart = cli('backend', 'stop')
+        const restartedWechat = cli('backend', 'start')
+        await ilinkControl({ hold: null })
+        const afterRestart = await pollFor(() => (['已允许', caption, statusText, replyText].every((text) => countOf(text) === 1) && toOwner().some((entry) => entry.media !== null) ? ownerTexts() : null), 60_000)
+        await sleep(1_500)
+        const fileSend = toOwner().find((entry) => entry.media !== null)
+        const fileUpload = ilinkLog().find((entry) => entry.kind === 'upload' && entry.download === fileSend?.media.download)
+        const fileBytes = existsSync(path.join(wxProjectDir, 'wx.txt')) ? readFileSync(path.join(wxProjectDir, 'wx.txt')) : null
+        const sentOrder = toOwner().map((entry) => (entry.media === null ? entry.text : 'media'))
+        check('⑱ 在两条通知之间重启后端(backend stop / start),放开 sendmessage:重启后待发里的回执「已允许」、文件说明、状态与 T1 的回复照发、各只一次,之前发过的「已转给」与授权提示没重发;通知开头都有来源一行【微信线程】;状态在回复之前',
+          stoppedForRestart.code === 0 && restartedWechat.code === 0 && afterRestart !== null && countOf(forwardedText) === 1 && countOf(prompt1) === 1
+            && sentOrder.indexOf(caption) + 1 === sentOrder.indexOf('media') && sentOrder.indexOf(statusText) < sentOrder.indexOf(replyText) && sentOrder.indexOf(prompt1) < sentOrder.indexOf('已允许')
+            && outboxFiles().every((queue) => queue.pending.length === 0),
+          JSON.stringify(sentOrder))
+        check('⑱ 文件消息:file_item 带 wx.txt 与明文字节数,引用的是那次上传的下载参数、aes_key 解出的是那次上传的钥匙;假 iLink 用那把钥匙解开 CDN 收到的密文,与项目目录里的 wx.txt 逐字节相同;getuploadurl 带对方 id 与机器人令牌',
+          fileSend?.media.type === 4 && fileSend.media.name === 'wx.txt' && fileSend.media.len === String(fileBytes?.length) && fileUpload !== undefined
+            && Buffer.from(fileSend.media.aesKey, 'base64').toString('ascii') === fileUpload.aeskey && fileBytes !== null && Buffer.from(fileUpload.plain, 'base64').equals(fileBytes)
+            && fileUpload.to === 'smoke-owner' && ilinkLog().filter((entry) => entry.kind === 'getuploadurl').every((entry) => entry.bearer === true && entry.to === 'smoke-owner' && entry.mediaType === 3),
+          `${JSON.stringify(fileSend)}\n${JSON.stringify(fileUpload && { ...fileUpload, plain: fileUpload.plain.length })}`)
+        const prompt2 = '【微信线程】要写文件:write {"path":"wx2.txt","content":"第二份"}。回 1 允许,回 2 拒绝'
+        const wxFollow = ['!tool project_send {"project":"微信项目"}', `!tool thread_send ${JSON.stringify({ thread: 'T1', text: ['!tool write {"path":"wx2.txt","content":"第二份"}', '!tool thread_done {"summary":"第二份也写好了。"}'].join('\n') })}`].join('\n')
+        await ilinkControl({ deliver: [ownerMessage(13, wxFollow)] })
+        await pollFor(() => countOf(prompt2) === 1, 30_000)
+        await ilinkControl({ deliver: [ownerMessage(14, '1 1')] })
+        const expiredReply = await pollFor(() => countOf('这条授权已经处理过了') === 1, 20_000)
+        const stillWaiting = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered').length === 1
+        await ilinkControl({ deliver: [ownerMessage(15, '1')] })
+        const secondDone = await pollFor(() => countOf('【微信线程】\nT1 已完成:第二份也写好了。') === 1 && countOf('已允许') === 2, 30_000)
+        const allAnswers = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered').map((r) => [r.data.decision, r.data.by])
+        check('⑱ 重启之后再经微信给 T1 派一件要授权的事(project_send → P 的 thread_send → T1):微信收到第二条授权提示(只有它在等,不带编号);回过期的编号「1 1」答「这条授权已经处理过了」、T1 照旧在等;再回 1 才放行(by ext:wechat),T1 写完推回状态',
+          expiredReply === true && stillWaiting && secondDone === true && JSON.stringify(allAnswers) === '[["allow","ext:wechat"],["allow","ext:wechat"]]' && existsSync(path.join(wxProjectDir, 'wx2.txt')),
+          `${JSON.stringify(ownerTexts())}\n${JSON.stringify(allAnswers)}`)
+        const relayBackendLog = existsSync(path.join(store, 'log', 'backend.log')) ? readFileSync(path.join(store, 'log', 'backend.log'), 'utf8') : ''
+        check('⑱ 后端日志里没有令牌、context_token、消息正文与文件内容',
+          relayBackendLog.includes('"wechat message sent"') && !relayBackendLog.includes(wechatToken) && !/smoke-owner-ctx-|微信里要的文件|做好的文件|第二份|已转给|这条授权已经处理过了/.test(relayBackendLog),
+          relayBackendLog.split('\n').filter((line) => /wechat/.test(line)).slice(-10).join('\n'))
+        cli('wechat', 'logout')
+      } finally {
+        rmSync(wxProjectDir, { recursive: true, force: true })
+      }
     } finally {
       delete env.ONETHING_NEXT_WECHAT_ILINK_BASE
       wechatServer.kill('SIGKILL')

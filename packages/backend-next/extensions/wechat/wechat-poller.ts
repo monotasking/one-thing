@@ -15,6 +15,8 @@ export interface WechatPollerDeps {
   readonly login: WechatLogin
   readonly batch: (messages: readonly IlinkMessage[]) => Promise<void>
   readonly stale: () => void
+  readonly pausedUntil: () => number | null
+  readonly healthy: () => void
   readonly failed: (reason: string) => void
 }
 
@@ -49,6 +51,11 @@ export class WechatPoller {
     let timeoutMs = WECHAT_POLL_TIMEOUT_MS
     let failures = 0
     while (!signal.aborted) {
+      const pausedUntil = this.deps.pausedUntil()
+      if (pausedUntil !== null) {
+        await pause(api.clock, Math.max(1, pausedUntil - api.clock.now()), signal)
+        continue
+      }
       const limit = deadline(api.clock, timeoutMs, signal)
       let updates: Awaited<ReturnType<typeof fetchUpdates>>
       try {
@@ -65,9 +72,9 @@ export class WechatPoller {
       if (signal.aborted) return
       if (updates.longPollMs !== null && updates.longPollMs > 0) timeoutMs = updates.longPollMs + LONG_POLL_SLACK_MS
       if (isStale(updates)) {
-        api.log.warn('wechat token stale, polling stopped')
         this.deps.stale()
-        return
+        failures = 0
+        continue
       }
       if (isFailure(updates)) {
         failures += 1
@@ -84,6 +91,7 @@ export class WechatPoller {
         }
       }
       failures = 0
+      this.deps.healthy()
       if (updates.cursor !== null && updates.cursor !== state.cursor()) await state.setCursor(updates.cursor)
     }
   }

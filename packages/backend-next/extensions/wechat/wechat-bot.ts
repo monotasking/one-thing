@@ -1,4 +1,5 @@
 import { ContractError } from '@onething/contract/contract-define'
+import { formatLocalTime } from '@onething/contract/session-turns'
 import type { WechatStatus } from '@onething/contract/wechat'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import type { IlinkBase, IlinkMessage } from './wechat-ilink.js'
@@ -11,19 +12,24 @@ import type { WechatState } from './wechat-state.js'
 export const WECHAT_STATUS_SIGNAL = 'wechat.status'
 export const BOT_TOKEN_SECRET = 'bot_token'
 export const BASE_URL_SECRET = 'base_url'
-const STALE_REASON = '微信登录过期了(iLink 答 -14),收消息已停;重新 wechat login'
+export const WECHAT_STALE_PAUSE_MS = 60 * 60_000
 
 export interface WechatBotDeps {
   readonly api: ExtensionApi
   readonly ilink: IlinkBase
   readonly state: WechatState
   readonly batch: (messages: readonly IlinkMessage[]) => Promise<void>
+  readonly forget: () => Promise<void>
+}
+
+export function staleReason(until: number): string {
+  return `微信会话超时(iLink 答 -14),${formatLocalTime(until)} 自动重试`
 }
 
 export class WechatBot {
   private poller: WechatPoller | null = null
   private lastError: string | null = null
-  private stale = false
+  private pausedAt: number | null = null
   private loggedIn = false
   private reconciling: Promise<void> = Promise.resolve()
   private readonly loginFlow: WechatLoginFlow
@@ -46,7 +52,8 @@ export class WechatBot {
     await secrets.delete(BOT_TOKEN_SECRET)
     await secrets.delete(BASE_URL_SECRET)
     await this.deps.state.clearLogin()
-    this.stale = false
+    await this.deps.forget()
+    this.pausedAt = null
     this.lastError = null
     this.deps.api.log.info('wechat logged out', { had })
     await this.reconcile()
@@ -67,9 +74,33 @@ export class WechatBot {
     return this.snapshot()
   }
 
-  settingsChanged(keys: readonly string[]): Promise<void> {
-    if (keys.includes('enabled') && this.settings().enabled) this.stale = false
+  settingsChanged(): Promise<void> {
     return this.reconcile()
+  }
+
+  pausedUntil(): number | null {
+    if (this.pausedAt === null) return null
+    const until = this.pausedAt + WECHAT_STALE_PAUSE_MS
+    return until > this.deps.api.clock.now() ? until : null
+  }
+
+  pause(): number {
+    const now = this.deps.api.clock.now()
+    const current = this.pausedUntil()
+    if (current !== null) return current
+    this.pausedAt = now
+    const until = now + WECHAT_STALE_PAUSE_MS
+    this.deps.api.log.warn('wechat session timed out, pausing', { pauseMs: WECHAT_STALE_PAUSE_MS })
+    this.fail(staleReason(until))
+    return until
+  }
+
+  healthy(): void {
+    if (this.pausedAt === null || this.pausedUntil() !== null) return
+    this.pausedAt = null
+    this.lastError = null
+    this.deps.api.log.info('wechat session resumed')
+    this.emit()
   }
 
   reconcile(): Promise<void> {
@@ -91,16 +122,14 @@ export class WechatBot {
 
   private async reconcileNow(): Promise<void> {
     const login = await this.credentials()
-    const wanted = this.settings().enabled && login !== null && !this.stale
+    const wanted = this.settings().enabled && login !== null
     if (wanted && this.poller === null && login !== null) {
-      this.lastError = null
+      if (this.pausedUntil() === null) this.lastError = null
       this.poller = WechatPoller.start({
         api: this.deps.api, state: this.deps.state, login, batch: this.deps.batch,
-        stale: () => {
-          this.stale = true
-          this.poller = null
-          this.fail(STALE_REASON)
-        },
+        stale: () => { this.pause() },
+        pausedUntil: () => this.pausedUntil(),
+        healthy: () => { this.healthy() },
         failed: (reason) => this.fail(reason),
       })
       this.deps.api.log.info('wechat polling started')
@@ -111,19 +140,30 @@ export class WechatBot {
 
   private async confirmed(grant: WechatGrant): Promise<void> {
     const { api, state } = this.deps
+    const account = { id: grant.botId ?? 'default', name: grant.userId ?? grant.botId ?? '微信机器人' }
     try {
       await this.stopPolling()
       await api.secrets.set(BOT_TOKEN_SECRET, grant.botToken)
       await api.secrets.set(BASE_URL_SECRET, grant.base)
-      await state.setAccount({ id: grant.botId ?? 'default', name: grant.userId ?? grant.botId ?? '微信机器人' })
+      if (state.account() !== null && state.account()?.id !== account.id) await this.deps.forget()
+      await state.setAccount(account)
     } catch (err) {
       api.log.warn('wechat login not saved', { err: err instanceof Error ? err.name : typeof err })
       this.fail(err instanceof ContractError && err.code === 'CREDENTIALS_LOCKED' ? '凭证池已锁定,微信的登录结果没存下来' : `登录结果没存下来:${err instanceof Error ? err.message : String(err)}`)
       return
     }
-    this.stale = false
+    this.pausedAt = null
     this.lastError = null
+    await this.allowOwner(grant.userId)
     await this.reconcile()
+  }
+
+  private async allowOwner(userId: string | null): Promise<void> {
+    if (userId === null) return
+    const { allowlist } = this.settings()
+    if (allowlist.includes(userId)) return
+    await this.deps.api.settings.patch({ allowlist: [...allowlist, userId] })
+    this.deps.api.log.info('wechat owner allowlisted', { allowlist: allowlist.length + 1 })
   }
 
   private async stopPolling(): Promise<void> {
@@ -144,7 +184,7 @@ export class WechatBot {
       enabled: settings.enabled,
       loggedIn: this.loggedIn,
       account: this.deps.state.account(),
-      polling: this.poller?.running() ?? false,
+      polling: (this.poller?.running() ?? false) && this.pausedUntil() === null,
       lastError: this.lastError,
       allowlist: settings.allowlist.length,
     }
