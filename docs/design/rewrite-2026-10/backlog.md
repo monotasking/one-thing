@@ -21,6 +21,12 @@ S3-1 做到一半新进的(下一批修):
 | B11 | OpenRouter 多轮工具调用时有的上游要 `reasoning_details[]` 原样回传,`reasoningReplay` 发的是 `reasoning_content`,不是它要的 | Chat 协议类加一个读 / 回传结构化推理的钩子 | `provider/provider-openai-chat.ts`、`extensions/openrouter/` |
 | B12 | 扩展登记的服务商 id 靠装载顺序防撞:openai-compatible 排最后才抓得到与内置重名 | 清单自述占用的服务商 id、装载前保留;或 api 开 `providers.originOf` | `extension/` |
 | B13 | `session.create` 不校验服务商在不在(没有 PROVIDER_NOT_FOUND),聊一句才 UnknownProviderError | 建会话时查登记表,答 PROVIDER_NOT_FOUND | `session/` |
+| B14 | 一家服务商登了多个 OAuth 账号时只取第一条可用的,不能挑、不轮换 | 凭证池给 oauth 条目一个「在用」标记,或会话级选凭证;与 apiKey 的多钥轮换一起设计 | `credentials/credentials-oauth-access.ts` |
+| B15 | OAuth 两处边角:没有刷新令牌又被 401 时一直用旧令牌到真过期;刷新成功但写回池子失败(已锁定)时轮换出去的新刷新令牌会丢 | 401 且刷新不了就标成要重登;刷新结果先留在内存里、池子解锁后补写 | `credentials/credentials-oauth-access.ts` |
+| B16 | Anthropic 与 Gemini 两只协议类的钥匙还只收字符串,接 OAuth 来源要补 | 照 Chat / Responses 的写法收 `string \| ApiKeySource`、每次请求带头 | `provider/provider-anthropic-messages.ts`、`provider/provider-gemini.ts` |
+| B17 | chatgpt 登录没勾订阅额度时不保留签发的 client id,下次会再登记一个新应用;撤销遇网络错不退避重试;未知 4xx 刷新错当暂时失败 | 照官方文档:留住登录、标成订阅额度关,用 prompt=consent 重新开启;撤销按退避重试;未知 4xx 刷新错按 dead 处理要先在真号上看错误体 | `extensions/chatgpt/chatgpt-sign-in.ts`、核心登录 |
+| B18 | chatgpt 模型表是静态四只,没按账号拉目录(`GET /v1/models`);openai 扩展的模型表已过时(缺 gpt-6-astra / 6-sol / 6-luna / 6.1-sol) | 按账号拉目录要核心允许服务商模型表随凭证变;openai 表照官方型号页补 | `extensions/chatgpt/`、`extensions/openai/` |
+| B19 | 测试直接用的 `jose` 没在 backend-next 显式声明(随 openid-client 与 MCP client 进来,两份锁文件里根上的版本不同) | 与 B10 一起在 `package.json` 加声明并更新两份锁文件 | `packages/backend-next/package.json` |
 
 
 ## 二、等对应批次
