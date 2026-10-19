@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
-import { ExtensionApiError, Provider, defineExtension, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
+import { ExtensionApiError, Provider, defineExtension, type ApiKeySource, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type OAuthFlow, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
 import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
@@ -347,7 +347,7 @@ describe('扩展经 api 用到的通用件', () => {
     await expect(jobs!.get('ghost')).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' })
   })
 
-  it('api.credentials.forProvider 只给登记了那家服务商的扩展(别的扩展、没人登记的服务商都抛 ExtensionApiError);onChange 收到 add / remove,停用后自动退订;status 谁都能问', async () => {
+  it('api.credentials.forProvider 只给登记了那家服务商的扩展(别的扩展、没人登记的服务商都抛 ExtensionApiError),只交 apiKey 条目(oauth 令牌不出核心);onChange 收到 add / remove,停用后自动退订;status 谁都能问', async () => {
     let vendor: ExtensionApi['credentials'] | null = null
     let snoop: ExtensionApi['credentials'] | null = null
     const changes: string[] = []
@@ -362,17 +362,55 @@ describe('扩展经 api 用到的通用件', () => {
     expect(await vendor!.forProvider('acme')).toEqual([])
     const card = await b.credentials.add({ providerId: 'acme', secret: 'sk-acme-secret' })
     expect((await vendor!.forProvider('acme')).map((entry) => [entry.id, entry.secret])).toEqual([[card.id, 'sk-acme-secret']])
+    await b.credentials.saveLogin('acme', { account: { subject: 'user-1' }, registration: {}, token: { accessToken: 'at-acme', refreshToken: 'rt-acme', expiresAt: 5_000, scopes: [] } })
+    expect((await vendor!.forProvider('acme')).map((entry) => entry.kind)).toEqual(['apiKey'])
     await expect(snoop!.forProvider('acme')).rejects.toBeInstanceOf(ExtensionApiError)
     await expect(snoop!.forProvider('acme')).rejects.toThrow('扩展 snoop 没有登记服务商 acme(登记者:ext:vendor)')
     await expect(vendor!.forProvider('ghost')).rejects.toThrow('没有登记服务商 ghost(登记者:没有)')
     expect(() => snoop!.onChange('acme', () => {})).toThrow(ExtensionApiError)
     expect(await snoop!.status()).toEqual({ keyring: 'none', state: 'ready' })
     await b.credentials.remove(card.id)
-    expect(changes).toEqual(['acme', 'acme'])
+    expect(changes).toEqual(['acme', 'acme', 'acme'])
     await b.host.deactivate('vendor')
     await b.credentials.add({ providerId: 'acme', secret: 'sk-after' })
-    expect(changes).toEqual(['acme', 'acme'])
+    expect(changes).toEqual(['acme', 'acme', 'acme'])
     expect(b.providers.has('acme')).toBe(false)
+  })
+
+  it('api.providers.registerWithOAuth:造一次就登记服务商与登录流程,create 拿到的钥匙来源没登录时答 401;造出来的 id 不对抛 ExtensionApiError 且什么都没登记;注销函数两样一起撤;停用扩展也撤', async () => {
+    const flow: OAuthFlow = {
+      callbackPath: '/cb', preferredPorts: [],
+      begin: async () => ({ url: 'https://auth.example.test/authorize', attempt: null }),
+      finish: async () => { throw new Error('不登录') },
+      refresh: async () => { throw new Error('不刷新') },
+    }
+    const sources: ApiKeySource[] = []
+    let wrongId: unknown = null
+    let off: (() => void) | null = null
+    const b = await assemble([
+      ext('vendor-a', (api) => {
+        off = api.providers.registerWithOAuth({ providerId: 'acme-oauth', flow, create: (access) => { sources.push(access); return new StubProvider('acme-oauth') } })
+        try {
+          api.providers.registerWithOAuth({ providerId: 'other-oauth', flow, create: () => new StubProvider('not-other') })
+        } catch (err) {
+          wrongId = err
+        }
+      }),
+      ext('vendor-b', (api) => { api.providers.registerWithOAuth({ providerId: 'b-oauth', flow, create: () => new StubProvider('b-oauth') }) }),
+    ])
+    expect(wrongId).toBeInstanceOf(ExtensionApiError)
+    expect(String(wrongId)).toContain('造出来的服务商 id 是 not-other')
+    expect([b.providers.has('acme-oauth'), b.providers.has('other-oauth'), b.providers.has('not-other')]).toEqual([true, false, false])
+    expect(b.logins.providers()).toEqual(['acme-oauth', 'b-oauth'])
+    expect(sources).toHaveLength(1)
+    await expect(sources[0].current()).rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
+    off!()
+    expect(b.providers.has('acme-oauth')).toBe(false)
+    expect(b.logins.providers()).toEqual(['b-oauth'])
+    await expect(b.logins.start('acme-oauth')).rejects.toMatchObject({ code: 'OAUTH_NOT_SUPPORTED' })
+    await b.host.deactivate('vendor-b')
+    expect(b.providers.has('b-oauth')).toBe(false)
+    expect(b.logins.providers()).toEqual([])
   })
 })
 

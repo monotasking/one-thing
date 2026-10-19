@@ -15,7 +15,7 @@ export function describeContracts(): string {
     for (const [name, spec] of Object.entries(contract.commands)) lines.push(`  ${contract.id} ${name}  (命令)${spec.description}`)
     for (const [name, spec] of Object.entries(contract.queries)) lines.push(`  ${contract.id} ${name}  (查询)${spec.description}`)
   }
-  lines.push('', '手写的命令:chat、backend start|stop|status。退出码:0 成功,1 契约错误码,2 用法,3 连不上后端。')
+  lines.push('', '手写的命令:chat、login <服务商> [--account <凭证 id>] [--no-browser](不带服务商时列支持 OAuth 登录的服务商)、backend start|stop|status。退出码:0 成功,1 契约错误码(login 没成也是 1),2 用法,3 连不上后端,130 Ctrl-C。')
   return lines.join('\n')
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelMessage } from '@onething/contract/stages'
-import { OpenAIResponsesProvider, type ModelInfo, type ProviderSink, type ProviderStreamRequest } from '../provider.js'
+import { OpenAIResponsesProvider, ProviderHttpError, type ModelInfo, type ProviderSink, type ProviderStreamRequest } from '../provider.js'
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUg=='
 const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
@@ -141,6 +141,25 @@ describe('OpenAIResponsesProvider', () => {
     aborted.abort()
     await expect(early.streamTurn(request({ signal: aborted.signal }), sinkRecorder().sink)).rejects.toMatchObject({ name: 'AbortError' })
     expect(fetched).toBe(0)
+  })
+
+  it('钥匙来源(ApiKeySource):发请求前先取、每次用最新那把;401 调一次 rejected() 再抛;来源抛的错原样冒出且不出网', async () => {
+    const keys = ['tok-1', 'tok-2']
+    const calls: string[] = []
+    const source = { current: async () => { calls.push('current'); return keys[calls.filter((c) => c === 'current').length - 1] }, rejected: () => { calls.push('rejected') } }
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: source, fetch: async (_url, init) => {
+      const authorization = new Headers(init?.headers as ConstructorParameters<typeof Headers>[0]).get('authorization') ?? ''
+      calls.push(`fetch ${authorization}`)
+      return authorization === 'Bearer tok-2' ? new Response(JSON.stringify({ error: { message: 'expired' } }), { status: 401, headers: { 'content-type': 'application/json' } }) : sseResponse([completed()])
+    } })
+    await provider.streamTurn(request(), sinkRecorder().sink)
+    expect(await provider.streamTurn(request(), sinkRecorder().sink).then(() => null, (err: unknown) => err)).toMatchObject({ name: 'ProviderHttpError', status: 401 })
+    expect(calls).toEqual(['current', 'fetch Bearer tok-1', 'current', 'fetch Bearer tok-2', 'rejected'])
+    const notSignedIn = new ProviderHttpError('test-responses', 401, '没有登录这家服务商')
+    const fetched: string[] = []
+    const failing = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: { current: async () => { throw notSignedIn }, rejected: () => {} }, fetch: async (url) => { fetched.push(String(url)); return sseResponse([completed()]) } })
+    expect(await failing.streamTurn(request(), sinkRecorder().sink).then(() => null, (err: unknown) => err)).toBe(notSignedIn)
+    expect(fetched).toEqual([])
   })
 
   it('钥匙为空不出网直接 401,也不去读环境变量', async () => {

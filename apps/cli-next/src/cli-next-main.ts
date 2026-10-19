@@ -4,6 +4,7 @@ import { parseArgs } from './cli-next-args.js'
 import { runBackend } from './cli-next-backend.js'
 import { runChat } from './cli-next-chat.js'
 import { describeContracts, runGenerated } from './cli-next-generated.js'
+import { runLogin } from './cli-next-login.js'
 import { CliExit, EXIT_CONTRACT_ERROR, EXIT_NO_BACKEND, EXIT_OK, EXIT_USAGE, printJson, printLine } from './cli-next-output.js'
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -15,6 +16,7 @@ async function main(argv: readonly string[]): Promise<number> {
   }
   if (head === 'backend') { await runBackend(args); return EXIT_OK }
   if (head === 'chat') return runChat(args)
+  if (head === 'login') return runLogin(args)
   if (args.positional.length < 2) {
     printLine(describeContracts())
     return EXIT_USAGE

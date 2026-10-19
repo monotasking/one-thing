@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { ModelMessage } from '@onething/contract/stages'
-import { OpenAIChatProvider, type ModelInfo, type ProviderSink, type ReasoningReplay } from '../provider.js'
+import { OpenAIChatProvider, ProviderHttpError, type ModelInfo, type ProviderSink, type ReasoningReplay } from '../provider.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ENCODE_GOLDENS = path.join(here, '../__fixtures__/encode-v1')
@@ -249,5 +249,38 @@ describe('OpenAIChatProvider 给服务商子类留的三个钩子', () => {
     } })
     await provider.streamTurn({ ...request, messages: history.slice(0, 1) }, sinkRecorder().sink)
     expect(seen).toEqual(['https://onething.app onething Bearer k'])
+  })
+})
+
+describe('OpenAIChatProvider 的钥匙来源(ApiKeySource)', () => {
+  const ask = { modelId: 'm', system: '', params: {}, signal: new AbortController().signal, tools: [] as const, messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: '问' }] }] as ModelMessage[] }
+  const okStream = () => sseResponse([{ choices: [{ delta: { content: '答' }, finish_reason: 'stop' }] }, '[DONE]'])
+
+  it('发请求前先取钥匙、每次请求用最新那把;服务端答 401 时调一次 rejected() 再照旧抛 ProviderHttpError 401,不自动重试', async () => {
+    const keys = ['tok-1', 'tok-2', 'tok-3']
+    const calls: string[] = []
+    const source = { current: async () => { calls.push('current'); return keys[calls.filter((c) => c === 'current').length - 1] }, rejected: () => { calls.push('rejected') } }
+    const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: source, fetch: async (_url, init) => {
+      const authorization = new Headers(init?.headers as ConstructorParameters<typeof Headers>[0]).get('authorization') ?? ''
+      calls.push(`fetch ${authorization}`)
+      return authorization === 'Bearer tok-3' ? new Response(JSON.stringify({ error: { message: 'token expired' } }), { status: 401, headers: { 'content-type': 'application/json' } }) : okStream()
+    } })
+    await provider.streamTurn(ask, sinkRecorder().sink)
+    await provider.streamTurn(ask, sinkRecorder().sink)
+    const failure = await provider.streamTurn(ask, sinkRecorder().sink).then(() => null, (err: unknown) => err)
+    expect(failure).toBeInstanceOf(ProviderHttpError)
+    expect(failure).toMatchObject({ status: 401, providerId: 'test-openai' })
+    expect(calls).toEqual(['current', 'fetch Bearer tok-1', 'current', 'fetch Bearer tok-2', 'current', 'fetch Bearer tok-3', 'rejected'])
+  })
+
+  it('来源抛的 ProviderHttpError 原样冒出去,一个请求都不发;别的状态码不调 rejected()', async () => {
+    const notSignedIn = new ProviderHttpError('test-openai', 401, '没有登录这家服务商')
+    const fetched: string[] = []
+    const failing = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: { current: async () => { throw notSignedIn }, rejected: () => { fetched.push('rejected') } }, fetch: async (url) => { fetched.push(String(url)); return okStream() } })
+    expect(await failing.streamTurn(ask, sinkRecorder().sink).then(() => null, (err: unknown) => err)).toBe(notSignedIn)
+    const rejected: string[] = []
+    const overloaded = new TestProvider({ baseUrl: 'https://example.test/v1', maxRetries: 0, apiKey: { current: async () => 'tok', rejected: () => { rejected.push('rejected') } }, fetch: async () => new Response('{}', { status: 500 }) })
+    expect(await overloaded.streamTurn(ask, sinkRecorder().sink).then(() => null, (err: unknown) => err)).toMatchObject({ status: 500 })
+    expect([...fetched, ...rejected]).toEqual([])
   })
 })

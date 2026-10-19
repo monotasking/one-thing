@@ -4,6 +4,7 @@ import { autoTitleExtension } from './auto-title/auto-title-extension.js'
 import { claudeExtension } from './claude/claude-extension.js'
 import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
+import { fakeOAuthExtension } from './fake-oauth/fake-oauth-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
 import { geminiExtension } from './gemini/gemini-extension.js'
 import { grokExtension } from './grok/grok-extension.js'
@@ -26,6 +27,7 @@ import { zhipuExtension } from './zhipu/zhipu-extension.js'
 
 export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   fakeProviderExtension,
+  fakeOAuthExtension,
   deepseekExtension,
   kimiExtension,
   qwenExtension,

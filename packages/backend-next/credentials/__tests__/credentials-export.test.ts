@@ -48,6 +48,34 @@ describe('口令导出 / 导入', () => {
     expect(await reopened.list()).toEqual(await source.list())
   })
 
+  it('导出包里 oauth 条目的令牌一律是 null(只带账号与登记),apiKey 条目原样;导入后那条 oauth 凭证要重新登录', async () => {
+    const source = await openStore('a')
+    const key = await source.add({ providerId: 'acme', secret: 'sk-export-key' })
+    const login = await source.saveLogin('chat', { account: { subject: 'user-1', email: 'u@example.test' }, registration: { clientId: 'app-1' }, token: { accessToken: 'at-live', refreshToken: 'rt-live', expiresAt: 5_000, scopes: ['openid'] } })
+    const { bundle } = await source.exportWithPassphrase('pass')
+    const entries = await openExportBundle(bundle, 'pass')
+    expect(entries).toEqual([
+      { id: key.id, providerId: 'acme', kind: 'apiKey', secret: 'sk-export-key', addedAt: 42 },
+      { id: login.id, providerId: 'chat', kind: 'oauth', addedAt: 42, account: { subject: 'user-1', email: 'u@example.test' }, registration: { clientId: 'app-1' }, token: null },
+    ])
+    const sourceEntry = (await source.forProvider('chat'))[0]
+    expect(sourceEntry.kind === 'oauth' ? sourceEntry.token?.refreshToken : null).toBe('rt-live')
+    const target = await openStore('b')
+    expect(await target.importWithPassphrase(bundle, 'pass')).toEqual({ imported: 2 })
+    expect((await target.list()).map((card) => (card.kind === 'oauth' ? [card.id, card.needsLogin] : [card.id, card.last4]))).toEqual([[key.id, '-key'], [login.id, true]])
+  })
+
+  it('导回本机自己的导出包:同一条 oauth 凭证(同账号同登记)保留本机在用的令牌、不被登出;账号或登记不同的那条照导入的样子(要重新登录)', async () => {
+    const pool = await openStore('a')
+    const kept = await pool.saveLogin('chat', { account: { subject: 'user-1' }, registration: { clientId: 'app-1' }, token: { accessToken: 'at-1', refreshToken: 'rt-1', expiresAt: 5_000, scopes: [] } })
+    const changed = await pool.saveLogin('chat', { account: { subject: 'user-2' }, registration: { clientId: 'app-2' }, token: { accessToken: 'at-2', refreshToken: 'rt-2', expiresAt: 5_000, scopes: [] } })
+    const { bundle } = await pool.exportWithPassphrase('pass')
+    await pool.saveLogin('chat', { account: { subject: 'user-2' }, registration: { clientId: 'app-2b' }, token: { accessToken: 'at-2b', refreshToken: 'rt-2b', expiresAt: 5_000, scopes: [] } }, changed.id)
+    expect(await pool.importWithPassphrase(bundle, 'pass')).toEqual({ imported: 2 })
+    const tokens = (await pool.forProvider('chat')).map((entry) => (entry.kind === 'oauth' ? [entry.id, entry.token?.refreshToken ?? null] : null))
+    expect(tokens).toEqual([[kept.id, 'rt-1'], [changed.id, null]])
+  })
+
   it('口令错拒 CREDENTIALS_BAD_PASSPHRASE、空口令也拒;不是导出包拒 CREDENTIALS_BAD_BUNDLE;拒了池子不动', async () => {
     const source = await openStore('a')
     await source.add({ providerId: 'acme', secret: 'sk-guarded' })

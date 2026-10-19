@@ -562,6 +562,148 @@ try {
       compatServer.kill('SIGKILL')
       rmSync(compatDir, { recursive: true, force: true })
     }
+
+    const oauthDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-oauth-'))
+    const oauthScript = path.join(oauthDir, 'fake-oauth-issuer.mjs')
+    const oauthPortFile = path.join(oauthDir, 'port')
+    const oauthLogFile = path.join(oauthDir, 'requests.jsonl')
+    writeFileSync(oauthScript, [
+      "import { appendFileSync, writeFileSync } from 'node:fs'",
+      "import { createServer } from 'node:http'",
+      'const [portFile, logFile] = process.argv.slice(2)',
+      "const state = { issued: 0, refresh: 'ok', expiresIn: 60 }",
+      "const log = (entry) => appendFileSync(logFile, JSON.stringify(entry) + '\\n')",
+      'const issue = (res, grant) => {',
+      '  state.issued += 1',
+      "  const accessToken = 'fake-at-' + state.issued",
+      "  const refreshToken = 'fake-rt-' + state.issued",
+      "  log({ kind: 'issued', grant, accessToken, refreshToken })",
+      "  res.writeHead(200, { 'content-type': 'application/json' })",
+      "  res.end(JSON.stringify({ access_token: accessToken, refresh_token: refreshToken, expires_in: state.expiresIn, sub: 'smoke-user', email: 'smoke@example.test' }))",
+      '}',
+      'const server = createServer((req, res) => {',
+      "  let body = ''",
+      "  req.on('data', (chunk) => { body += chunk })",
+      "  req.on('end', () => {",
+      "    const url = new URL(req.url, 'http://127.0.0.1')",
+      "    if (req.method === 'GET' && url.pathname === '/authorize') {",
+      "      log({ kind: 'authorize', loginHint: url.searchParams.get('login_hint') })",
+      "      const target = new URL(url.searchParams.get('redirect_uri'))",
+      "      target.searchParams.set('code', 'code-' + (state.issued + 1))",
+      "      target.searchParams.set('state', url.searchParams.get('state') ?? '')",
+      "      res.writeHead(302, { location: target.toString() })",
+      '      res.end()',
+      '      return',
+      '    }',
+      "    if (req.method !== 'POST') { res.writeHead(404); res.end(); return }",
+      "    if (url.pathname === '/control') { Object.assign(state, JSON.parse(body)); res.writeHead(200); res.end('{}'); return }",
+      '    const form = Object.fromEntries(new URLSearchParams(body))',
+      "    if (url.pathname === '/token' && form.grant_type === 'authorization_code') { log({ kind: 'token', grant: 'authorization_code', code: form.code }); issue(res, 'authorization_code'); return }",
+      "    if (url.pathname === '/token' && form.grant_type === 'refresh_token') {",
+      "      log({ kind: 'token', grant: 'refresh_token', refreshToken: form.refresh_token })",
+      "      if (state.refresh === 'invalid_grant') { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'invalid_grant' })); return }",
+      "      issue(res, 'refresh_token')",
+      '      return',
+      '    }',
+      "    if (url.pathname === '/revoke') { log({ kind: 'revoke', token: form.token, hint: form.token_type_hint }); res.writeHead(200); res.end('{}'); return }",
+      "    if (url.pathname === '/v1/chat/completions') {",
+      "      log({ kind: 'chat', authorization: req.headers.authorization ?? null, model: JSON.parse(body).model })",
+      "      res.writeHead(200, { 'content-type': 'text/event-stream' })",
+      "      for (const text of ['你好,', '我是登录后的假端点']) res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] }) + '\\n\\n')",
+      "      res.end('data: [DONE]\\n\\n')",
+      '      return',
+      '    }',
+      '    res.writeHead(404)',
+      '    res.end()',
+      '  })',
+      '})',
+      "server.listen(0, '127.0.0.1', () => { writeFileSync(portFile, String(server.address().port)) })",
+    ].join('\n'))
+    const oauthServer = spawn(process.execPath, [oauthScript, oauthPortFile, oauthLogFile], { stdio: 'ignore' })
+    try {
+      const oauthPort = await pollFor(() => (existsSync(oauthPortFile) ? readFileSync(oauthPortFile, 'utf8') : null))
+      const issuerUrl = `http://127.0.0.1:${oauthPort}`
+      const oauthLog = () => (existsSync(oauthLogFile) ? parseLines(readFileSync(oauthLogFile, 'utf8')) : [])
+      const oauthControl = (body) => fetch(`${issuerUrl}/control`, { method: 'POST', body: JSON.stringify(body) })
+      const loginRun = async (...extra) => {
+        const pages = []
+        const run = cliStreaming(['login', 'fake-oauth', ...extra, '--no-browser'], (line) => {
+          if (line?.kind === 'login') pages.push(fetch(line.url).then(async (response) => ({ status: response.status, text: await response.text() }), (err) => ({ status: 0, text: String(err) })))
+        })
+        const guard = setTimeout(() => run.proc.kill('SIGKILL'), 30_000)
+        const done = await run.done
+        clearTimeout(guard)
+        return { ...done, page: await pages[0], raw: `${done.lines.map((line) => JSON.stringify(line)).join('\n')}\n${done.stderr}` }
+      }
+      const oauthCards = () => cli('credentials', 'list')
+      const oauthOnly = (listed) => (Array.isArray(listed.lines[0]) ? listed.lines[0].filter((card) => card.kind === 'oauth') : [])
+      const tokenLike = /fake-at-|fake-rt-|accessToken|refreshToken|idToken/
+      env.ONETHING_NEXT_FAKE_OAUTH_ISSUER = issuerUrl
+      cli('backend', 'stop')
+      const oauthStarted = cli('backend', 'start')
+      const translateMuted = cli('settings', 'patch', 'id=translate', 'patch={"enabled":false}')
+      const oauthProviders = cli('login')
+      const firstLogin = await loginRun()
+      const loginLine = firstLogin.lines.find((line) => line?.kind === 'login')
+      const credentialId = firstLogin.lines.at(-1)?.credentialId
+      const listedAfterLogin = oauthCards()
+      const oauthCard = listedAfterLogin.lines[0]?.find?.((card) => card.id === credentialId)
+      check('⑭ 把假授权服务器配进 ONETHING_NEXT_FAKE_OAUTH_ISSUER 重起后端(关掉自动翻译,免得它在背后多发请求、多刷新令牌):login 不带参数列出 fake-oauth;login fake-oauth --no-browser 打出 { kind: login, flowId, url, expiresAt },url 在假授权服务器上;冒烟 GET 它(302 到 127.0.0.1 回调)页面说登录完成;CLI 打 login/completed 带 credentialId、退 0',
+        oauthStarted.code === 0 && translateMuted.code === 0 && oauthProviders.code === 0 && oauthProviders.lines[0]?.providers?.includes('fake-oauth') === true
+          && firstLogin.code === 0 && typeof loginLine?.flowId === 'string' && typeof loginLine?.expiresAt === 'number' && String(loginLine?.url).startsWith(`${issuerUrl}/authorize?`)
+          && firstLogin.page?.status === 200 && firstLogin.page.text.includes('登录完成') && firstLogin.lines.at(-1)?.kind === 'login/completed' && typeof credentialId === 'string',
+        `${oauthProviders.raw}\n${firstLogin.raw}\n${JSON.stringify(firstLogin.page)}`)
+      check('⑭ credentials list 有一张 oauth 卡:account 是假邮箱、needsLogin false、带到期时刻;list 的输出里没有任何令牌字样',
+        listedAfterLogin.code === 0 && oauthOnly(listedAfterLogin).length === 1 && oauthCard?.kind === 'oauth' && oauthCard.account === 'smoke@example.test' && oauthCard.needsLogin === false && typeof oauthCard.expiresAt === 'number' && !tokenLike.test(listedAfterLogin.raw),
+        listedAfterLogin.raw)
+      const beforeChat = oauthLog().length
+      const oauthSessionId = cli('session', 'create', 'title=OAuth 冒烟', 'providerId=fake-oauth', 'modelId=fake-oauth-m1').lines[0]?.id
+      const oauthChat = cli('chat', '--session', oauthSessionId, '你好')
+      const chatTraffic = oauthLog().slice(beforeChat)
+      const refreshedTo = chatTraffic.find((entry) => entry.kind === 'issued' && entry.grant === 'refresh_token')?.accessToken
+      check('⑭ 登录发的 expires_in 60(小于 5 分钟提前量):在 fake-oauth/fake-oauth-m1 会话里聊一句,假服务器先收到一次 refresh grant(带登录时的刷新令牌 fake-rt-1),聊天请求的 Bearer 是刷新后那把;回复上屏、run/end completed',
+        oauthChat.code === 0 && chunksOf(oauthChat.lines) === '你好,我是登录后的假端点' && recordsOf(oauthChat.lines).at(-1)?.data.outcome === 'completed'
+          && JSON.stringify(chatTraffic.map((entry) => entry.kind === 'token' ? `token ${entry.grant} ${entry.refreshToken}` : entry.kind === 'chat' ? `chat ${entry.authorization} ${entry.model}` : `issued ${entry.grant}`)) === JSON.stringify(['token refresh_token fake-rt-1', 'issued refresh_token', `chat Bearer ${refreshedTo} fake-oauth-m1`]),
+        `${JSON.stringify(chatTraffic)}\n${oauthChat.raw.slice(-600)}`)
+      await oauthControl({ refresh: 'invalid_grant' })
+      const beforeDead = oauthLog().length
+      const deadChat = cli('chat', '--session', oauthSessionId, '再说一句')
+      const deadRecords = recordsOf(deadChat.lines)
+      const deadError = deadRecords.find((record) => record.type === 'request/error')?.data.error
+      const deadTraffic = oauthLog().slice(beforeDead)
+      const deadCard = oauthCards().lines[0]?.find?.((card) => card.id === credentialId)
+      check('⑭ 下一次刷新答 400 invalid_grant 再聊:run/end failed、request/error 是 ProviderHttpError 401(登录已失效);假服务器只收到那次刷新、没收到聊天请求;卡片 needsLogin true',
+        deadRecords.at(-1)?.type === 'run/end' && deadRecords.at(-1).data.outcome === 'failed' && deadError?.name === 'ProviderHttpError' && deadError.status === 401 && String(deadError.message).includes('登录已失效')
+          && deadTraffic.length >= 1 && deadTraffic.every((entry) => entry.kind === 'token' && entry.grant === 'refresh_token') && deadCard?.needsLogin === true && deadCard.expiresAt === null,
+        `${JSON.stringify(deadError)}\n${JSON.stringify(deadTraffic)}\n${JSON.stringify(deadCard)}`)
+      await oauthControl({ refresh: 'ok' })
+      const relogin = await loginRun('--account', credentialId)
+      const listedAfterRelogin = oauthCards()
+      const reloggedCard = listedAfterRelogin.lines[0]?.find?.((card) => card.id === credentialId)
+      const hint = oauthLog().filter((entry) => entry.kind === 'authorize').at(-1)?.loginHint
+      const againChat = cli('chat', '--session', oauthSessionId, '登录回来了')
+      check('⑭ login fake-oauth --account <id> --no-browser 重新登录:授权地址带 login_hint、退 0、completed 的 credentialId 还是那一条;条目数不变、needsLogin false;再聊一句成功',
+        relogin.code === 0 && relogin.lines.at(-1)?.kind === 'login/completed' && relogin.lines.at(-1)?.credentialId === credentialId && relogin.page?.text.includes('登录完成') && hint === 'smoke@example.test'
+          && oauthOnly(listedAfterRelogin).length === 1 && reloggedCard?.needsLogin === false
+          && againChat.code === 0 && recordsOf(againChat.lines).at(-1)?.data.outcome === 'completed',
+        `${relogin.raw}\n${listedAfterRelogin.raw}\n${againChat.raw.slice(-400)}`)
+      const latestRefresh = oauthLog().filter((entry) => entry.kind === 'issued').at(-1)?.refreshToken
+      const loggedOut = cli('credentials', 'logout', `id=${credentialId}`)
+      const revoked = oauthLog().filter((entry) => entry.kind === 'revoke')
+      const outCard = oauthCards().lines[0]?.find?.((card) => card.id === credentialId)
+      check('⑭ credentials logout:假服务器收到一次 revoke,带的是当时的刷新令牌;答 remoteRevoked true、卡片 needsLogin true(条目留着);输出里没有令牌字样',
+        loggedOut.code === 0 && loggedOut.lines[0]?.remoteRevoked === true && loggedOut.lines[0]?.card?.needsLogin === true && revoked.length === 1 && revoked[0].token === latestRefresh && revoked[0].hint === 'refresh_token'
+          && outCard?.needsLogin === true && !tokenLike.test(loggedOut.raw),
+        `${loggedOut.raw}\n${JSON.stringify(revoked)} latest=${latestRefresh}`)
+      const backendLog = existsSync(path.join(store, 'log', 'backend.log')) ? readFileSync(path.join(store, 'log', 'backend.log'), 'utf8') : ''
+      check('⑭ 后端日志记了登录的阶段(login phase),但没有授权地址、回调地址、授权码与任何令牌',
+        backendLog.includes('"login phase"') && !/fake-at-|fake-rt-|\/authorize|\/callback|code-\d/.test(backendLog),
+        backendLog.split('\n').filter((line) => /login|oauth|fake-/.test(line)).slice(-10).join('\n'))
+    } finally {
+      delete env.ONETHING_NEXT_FAKE_OAUTH_ISSUER
+      oauthServer.kill('SIGKILL')
+      rmSync(oauthDir, { recursive: true, force: true })
+    }
   }
 
   const status = cli('backend', 'status')

@@ -106,6 +106,25 @@ export function requireApiKey(providerId: string, apiKey: string): void {
   if (apiKey.length === 0) throw new ProviderHttpError(providerId, 401, '没有配置这家服务商的 API 钥匙')
 }
 
+export interface ApiKeySource {
+  current(): Promise<string>
+  rejected(): void
+}
+
+export function clientApiKey(apiKey: string | ApiKeySource): string {
+  return typeof apiKey === 'string' && apiKey.length > 0 ? apiKey : API_KEY_PLACEHOLDER
+}
+
+export async function apiKeyForRequest(providerId: string, apiKey: string | ApiKeySource): Promise<string> {
+  if (typeof apiKey !== 'string') return apiKey.current()
+  requireApiKey(providerId, apiKey)
+  return apiKey
+}
+
+export function noteRejectedApiKey(apiKey: string | ApiKeySource, status: number | undefined): void {
+  if (status === 401 && typeof apiKey !== 'string') apiKey.rejected()
+}
+
 export class ProviderHttpError extends Error {
   constructor(readonly providerId: string, readonly status: number, body: string) {
     super(`${providerId} 返回 ${status}:${body.slice(0, 500)}`)

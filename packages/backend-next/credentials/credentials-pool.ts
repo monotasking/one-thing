@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { ContractError } from '@onething/contract/contract-define'
-import type { CredentialCard, CredentialsKeyring, CredentialsLockReason, CredentialsStatus } from '@onething/contract/credentials'
+import type { ApiKeyCard, CredentialCard, CredentialsKeyring, CredentialsLockReason, CredentialsStatus, OAuthCard } from '@onething/contract/credentials'
 import { z } from 'zod'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
 import { openText, sealText, type SealedText } from './credentials-cipher.js'
-import { cardOf, credentialEntrySchema, parseJsonOrNull, type CredentialEntry } from './credentials-entry.js'
+import { apiKeyCardOf, cardOf, credentialEntrySchema, oauthCardOf, parseJsonOrNull, type ApiKeyEntry, type CredentialEntry, type OAuthEntry } from './credentials-entry.js'
 import { openExportBundle, sealExportBundle } from './credentials-export.js'
 import type { KeychainOptions } from './credentials-keychain.js'
 import { MasterKey, resolveCredentialsKeyring } from './credentials-master-key.js'
+import type { OAuthAccount, OAuthGrant, OAuthTokenSet } from './credentials-oauth.js'
 
 export const CREDENTIALS_FILE_VERSION = 1
 export const CREDENTIALS_LOCKED_SIGNAL = 'credentials.locked'
@@ -95,11 +96,11 @@ export class CredentialsPool {
     return read.kind === 'locked' ? [] : read.pool.entries.map(cardOf)
   }
 
-  add(input: CredentialInput): Promise<CredentialCard> {
-    const entry: CredentialEntry = {
+  add(input: CredentialInput): Promise<ApiKeyCard> {
+    const entry: ApiKeyEntry = {
       id: randomUUID(), providerId: input.providerId, kind: 'apiKey', ...(input.label === undefined ? {} : { label: input.label }), secret: input.secret, addedAt: this.options.clock.now(),
     }
-    return this.write((entries) => ({ entries: [...entries, entry], touched: [entry.providerId], result: cardOf(entry) }))
+    return this.write((entries) => ({ entries: [...entries, entry], touched: [entry.providerId], result: apiKeyCardOf(entry) }))
   }
 
   remove(id: string): Promise<{ ok: true }> {
@@ -116,6 +117,32 @@ export class CredentialsPool {
     })
   }
 
+  async oauthEntry(id: string): Promise<OAuthEntry> {
+    const read = await this.read()
+    if (read.kind === 'locked') throw lockedError(read.reason)
+    return requireOAuthEntry(read.pool.entries, id)
+  }
+
+  saveLogin(providerId: string, grant: OAuthGrant, replaceId?: string): Promise<OAuthCard> {
+    return this.write((entries) => {
+      const target = replaceId === undefined ? sameLogin(entries, providerId, grant) : requireSameAccount(entries, replaceId, providerId, grant)
+      const login = { account: accountOf(grant.account), registration: { ...grant.registration }, token: tokenOf(grant.token) }
+      if (target === null) {
+        const added: OAuthEntry = { id: randomUUID(), providerId, kind: 'oauth', addedAt: this.options.clock.now(), ...login }
+        return { entries: [...entries, added], touched: [providerId], result: oauthCardOf(added) }
+      }
+      const saved: OAuthEntry = { ...target, ...login }
+      return { entries: entries.map((e) => (e.id === saved.id ? saved : e)), touched: [providerId], result: oauthCardOf(saved) }
+    })
+  }
+
+  setToken(id: string, token: OAuthTokenSet | null): Promise<OAuthCard> {
+    return this.write((entries) => {
+      const saved: OAuthEntry = { ...requireOAuthEntry(entries, id), token: token === null ? null : tokenOf(token) }
+      return { entries: entries.map((e) => (e.id === id ? saved : e)), touched: [saved.providerId], result: oauthCardOf(saved) }
+    })
+  }
+
   async exportWithPassphrase(passphrase: string): Promise<{ bundle: string }> {
     const read = await this.read()
     if (read.kind === 'locked') throw lockedError(read.reason)
@@ -127,7 +154,7 @@ export class CredentialsPool {
     return this.write((entries) => {
       const byId = new Map(entries.map((entry) => [entry.id, entry]))
       const replaced = incoming.flatMap((entry) => byId.get(entry.id)?.providerId ?? [])
-      for (const entry of incoming) byId.set(entry.id, entry)
+      for (const entry of incoming) byId.set(entry.id, keepLocalToken(byId.get(entry.id), entry))
       return { entries: [...byId.values()], touched: [...replaced, ...incoming.map((entry) => entry.providerId)], result: { imported: incoming.length } }
     })
   }
@@ -244,8 +271,52 @@ function openEntries(key: Buffer, sealed: SealedText): CredentialEntry[] | null 
 
 function requireEntry(entries: readonly CredentialEntry[], id: string): CredentialEntry {
   const entry = entries.find((e) => e.id === id)
-  if (entry === undefined) throw new ContractError('CREDENTIAL_NOT_FOUND', `池子里没有这条钥匙:${id}`)
+  if (entry === undefined) throw new ContractError('CREDENTIAL_NOT_FOUND', `池子里没有这条凭证:${id}`)
   return entry
+}
+
+function keepLocalToken(local: CredentialEntry | undefined, incoming: CredentialEntry): CredentialEntry {
+  if (local?.kind !== 'oauth' || incoming.kind !== 'oauth' || incoming.token !== null) return incoming
+  const sameLogin = local.providerId === incoming.providerId && local.account.subject === incoming.account.subject && sameRegistration(local.registration, incoming.registration)
+  return sameLogin ? { ...incoming, token: local.token } : incoming
+}
+
+function requireOAuthEntry(entries: readonly CredentialEntry[], id: string): OAuthEntry {
+  const entry = requireEntry(entries, id)
+  if (entry.kind !== 'oauth') throw new ContractError('CREDENTIAL_NOT_OAUTH', `这条凭证是 ${entry.kind},不是 oauth:${id}`)
+  return entry
+}
+
+function sameLogin(entries: readonly CredentialEntry[], providerId: string, grant: OAuthGrant): OAuthEntry | null {
+  const found = entries.find((entry) => entry.kind === 'oauth' && entry.providerId === providerId && entry.account.subject === grant.account.subject && sameRegistration(entry.registration, grant.registration))
+  return found?.kind === 'oauth' ? found : null
+}
+
+function requireSameAccount(entries: readonly CredentialEntry[], id: string, providerId: string, grant: OAuthGrant): OAuthEntry {
+  const entry = requireOAuthEntry(entries, id)
+  if (entry.providerId !== providerId || entry.account.subject !== grant.account.subject) {
+    throw new ContractError('LOGIN_ACCOUNT_MISMATCH', `这次登录的是 ${providerId} 的账号 ${grant.account.email ?? grant.account.subject},这条凭证是 ${entry.providerId} 的账号 ${entry.account.email ?? entry.account.subject},没有覆盖;要加这个账号就不带 credentialId 再登录一次`)
+  }
+  return entry
+}
+
+function sameRegistration(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
+}
+
+function accountOf(account: OAuthAccount): OAuthEntry['account'] {
+  return { subject: account.subject, ...(account.email === undefined ? {} : { email: account.email }) }
+}
+
+function tokenOf(token: OAuthTokenSet): NonNullable<OAuthEntry['token']> {
+  return {
+    accessToken: token.accessToken,
+    ...(token.refreshToken === undefined ? {} : { refreshToken: token.refreshToken }),
+    ...(token.idToken === undefined ? {} : { idToken: token.idToken }),
+    expiresAt: token.expiresAt,
+    scopes: [...token.scopes],
+  }
 }
 
 function lockedError(reason: CredentialsLockReason): ContractError {

@@ -7,6 +7,7 @@ import { createManualClock, type ManualClock } from '@onething/backend-next/cloc
 import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
+import type { CredentialEntry } from '../credentials-entry.js'
 import { CREDENTIALS_LOCKED_SIGNAL, CREDENTIALS_UNLOCKED_SIGNAL, CredentialsPool } from '../credentials-pool.js'
 
 let root: string
@@ -35,6 +36,7 @@ function open(keyring: CredentialsKeyring = 'file'): CredentialsPool {
 const poolFile = () => path.join(root, 'credentials.json')
 const keyFile = () => path.join(root, 'credentials-master.key')
 const exists = (file: string) => fs.access(file).then(() => true, () => false)
+const secretOf = (entry: CredentialEntry): string | null => (entry.kind === 'apiKey' ? entry.secret : null)
 const signalsOf = (name: string): unknown[] => {
   const seen: unknown[] = []
   signals.on(name, (payload) => seen.push(payload))
@@ -48,19 +50,19 @@ describe('凭证池', () => {
     clock.advance(5)
     const second = await pool.add({ providerId: 'acme', secret: 'sk-acme-0002' })
     await pool.add({ providerId: 'other', secret: 'sk-other-9999' })
-    expect(first).toEqual({ id: first.id, providerId: 'acme', label: '主钥匙', last4: '0001', addedAt: 1_000, disabled: false })
+    expect(first).toEqual({ id: first.id, providerId: 'acme', kind: 'apiKey', label: '主钥匙', last4: '0001', addedAt: 1_000, disabled: false })
     expect(second).toMatchObject({ label: null, last4: '0002', addedAt: 1_005 })
     const listed = await pool.list()
-    expect(listed.map((card) => [card.providerId, card.last4])).toEqual([['acme', '0001'], ['acme', '0002'], ['other', '9999']])
+    expect(listed.map((card) => [card.providerId, card.kind === 'apiKey' ? card.last4 : null])).toEqual([['acme', '0001'], ['acme', '0002'], ['other', '9999']])
     expect(JSON.stringify(listed)).not.toMatch(/sk-/)
-    expect((await pool.forProvider('acme')).map((entry) => entry.secret)).toEqual(['sk-acme-0001', 'sk-acme-0002'])
+    expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-acme-0001', 'sk-acme-0002'])
     expect(await pool.setDisabled(first.id, true)).toMatchObject({ id: first.id, disabled: true })
-    expect((await pool.forProvider('acme')).map((entry) => entry.secret)).toEqual(['sk-acme-0002'])
+    expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-acme-0002'])
     expect((await pool.list()).find((card) => card.id === first.id)?.disabled).toBe(true)
     await pool.setDisabled(first.id, false)
-    expect((await pool.forProvider('acme')).map((entry) => entry.secret)).toEqual(['sk-acme-0001', 'sk-acme-0002'])
+    expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-acme-0001', 'sk-acme-0002'])
     expect(await pool.remove(second.id)).toEqual({ ok: true })
-    expect((await pool.forProvider('acme')).map((entry) => entry.secret)).toEqual(['sk-acme-0001'])
+    expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-acme-0001'])
     expect(await pool.forProvider('nobody')).toEqual([])
     await expect(pool.remove('nope')).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_FOUND' })
     await expect(pool.setDisabled('nope', true)).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_FOUND' })
@@ -81,7 +83,7 @@ describe('凭证池', () => {
     expect((await fs.stat(keyFile())).mode & 0o777).toBe(0o600)
     const reopened = open()
     expect(await reopened.list()).toEqual(await pool.list())
-    expect((await reopened.forProvider('acme')).map((entry) => entry.secret)).toEqual(['sk-plain-text-secret'])
+    expect((await reopened.forProvider('acme')).map(secretOf)).toEqual(['sk-plain-text-secret'])
     expect(await reopened.status()).toEqual({ keyring: 'file', state: 'ready' })
   })
 
@@ -124,7 +126,7 @@ describe('凭证池', () => {
     expect(locked).toEqual([{ reason: 'key-missing' }])
     expect(unlocked).toEqual([])
     await fs.writeFile(keyFile(), key, { mode: 0o600 })
-    expect((await pool.forProvider('acme')).map((entry) => entry.secret)).toEqual(['sk-locked-away'])
+    expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-locked-away'])
     expect(await pool.status()).toEqual({ keyring: 'file', state: 'ready' })
     expect(unlocked).toEqual([{}])
     expect(changes).toEqual(['acme'])
@@ -165,6 +167,74 @@ describe('凭证池', () => {
     const pool = open()
     await Promise.all(Array.from({ length: 8 }, (_, i) => pool.add({ providerId: 'acme', secret: `sk-concurrent-${i}` })))
     const reopened = open()
-    expect((await reopened.forProvider('acme')).map((entry) => entry.secret).sort()).toEqual(Array.from({ length: 8 }, (_, i) => `sk-concurrent-${i}`).sort())
+    expect((await reopened.forProvider('acme')).map(secretOf).sort()).toEqual(Array.from({ length: 8 }, (_, i) => `sk-concurrent-${i}`).sort())
+  })
+})
+
+describe('凭证池里的 oauth 凭证', () => {
+  const grant = (subject: string, accessToken: string, registration: Record<string, string> = { clientId: 'app-1' }) => ({
+    account: { subject, email: `${subject}@example.test` },
+    registration,
+    token: { accessToken, refreshToken: `${accessToken}-refresh`, idToken: `${accessToken}-id`, expiresAt: 9_000, scopes: ['openid', 'offline_access'] },
+  })
+
+  it('旧的纯 apiKey 文件(每条 kind apiKey,没有 oauth 字段)照读:卡片多一格 kind apiKey,钥匙照旧交给服务商', async () => {
+    await fs.writeFile(poolFile(), `${JSON.stringify({ version: 1, encryption: 'none', entries: [{ id: 'old-1', providerId: 'acme', kind: 'apiKey', label: '旧钥匙', secret: 'sk-old-0001', addedAt: 7 }] })}\n`)
+    const pool = open('none')
+    expect(await pool.status()).toEqual({ keyring: 'none', state: 'ready' })
+    expect(await pool.list()).toEqual([{ id: 'old-1', providerId: 'acme', kind: 'apiKey', label: '旧钥匙', last4: '0001', addedAt: 7, disabled: false }])
+    expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-old-0001'])
+  })
+
+  it('saveLogin 不带 replaceId:没有同一家同账号同登记的就新加一条;有就只换令牌(id 不变、条目数不变);登记不同算另一条;卡片只带账号、到期时刻与 needsLogin,不带任何令牌', async () => {
+    const pool = open()
+    const changes: string[] = []
+    pool.onChange('acme', () => changes.push('acme'))
+    clock.advance(10)
+    const first = await pool.saveLogin('acme', grant('user-1', 'at-first'))
+    expect(first).toEqual({ id: first.id, providerId: 'acme', kind: 'oauth', label: null, account: 'user-1@example.test', expiresAt: 9_000, needsLogin: false, addedAt: 1_010, disabled: false })
+    const again = await pool.saveLogin('acme', { ...grant('user-1', 'at-second'), token: { ...grant('user-1', 'at-second').token, expiresAt: 12_000 } })
+    expect(again).toMatchObject({ id: first.id, expiresAt: 12_000, addedAt: 1_010 })
+    expect(await pool.list()).toHaveLength(1)
+    const entry = (await pool.forProvider('acme'))[0]
+    expect(entry.kind === 'oauth' ? entry.token?.accessToken : null).toBe('at-second')
+    const otherApp = await pool.saveLogin('acme', grant('user-1', 'at-other-app', { clientId: 'app-2' }))
+    const otherUser = await pool.saveLogin('acme', grant('user-2', 'at-user-2'))
+    expect(new Set([first.id, otherApp.id, otherUser.id]).size).toBe(3)
+    expect(await pool.list()).toHaveLength(3)
+    expect(JSON.stringify(await pool.list())).not.toMatch(/at-|refresh|-id"|clientId|openid/)
+    expect(changes).toEqual(['acme', 'acme', 'acme', 'acme'])
+  })
+
+  it('saveLogin 带 replaceId:同一家同 subject 就换掉登记与令牌;账号不同或别家的条目抛 LOGIN_ACCOUNT_MISMATCH 且不动池子;apiKey 条目抛 CREDENTIAL_NOT_OAUTH,没有的 id 抛 CREDENTIAL_NOT_FOUND', async () => {
+    const pool = open()
+    const card = await pool.saveLogin('acme', grant('user-1', 'at-first'))
+    const replaced = await pool.saveLogin('acme', grant('user-1', 'at-relogin', { clientId: 'app-9' }), card.id)
+    expect(replaced.id).toBe(card.id)
+    const entry = (await pool.forProvider('acme'))[0]
+    expect(entry.kind === 'oauth' ? [entry.registration, entry.token?.accessToken] : null).toEqual([{ clientId: 'app-9' }, 'at-relogin'])
+    await expect(pool.saveLogin('acme', grant('user-2', 'at-intruder', { clientId: 'app-9' }), card.id)).rejects.toMatchObject({ code: 'LOGIN_ACCOUNT_MISMATCH' })
+    await expect(pool.saveLogin('other', grant('user-1', 'at-other-vendor', { clientId: 'app-9' }), card.id)).rejects.toMatchObject({ code: 'LOGIN_ACCOUNT_MISMATCH' })
+    const key = await pool.add({ providerId: 'acme', secret: 'sk-acme-0001' })
+    await expect(pool.saveLogin('acme', grant('user-1', 'at-x'), key.id)).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_OAUTH' })
+    await expect(pool.saveLogin('acme', grant('user-1', 'at-x'), 'nope')).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_FOUND' })
+    const after = (await pool.forProvider('acme')).find((e) => e.id === card.id)
+    expect(after?.kind === 'oauth' ? after.token?.accessToken : null).toBe('at-relogin')
+    expect(await pool.list()).toHaveLength(2)
+  })
+
+  it('setToken:写回刷新结果、null 是登出或要重新登录(needsLogin true、expiresAt null,账号与登记还在);重开读回;apiKey 条目抛 CREDENTIAL_NOT_OAUTH', async () => {
+    const pool = open()
+    const card = await pool.saveLogin('acme', grant('user-1', 'at-first'))
+    expect(await pool.setToken(card.id, { accessToken: 'at-refreshed', expiresAt: 20_000, scopes: [] })).toMatchObject({ id: card.id, expiresAt: 20_000, needsLogin: false })
+    const refreshed = (await pool.forProvider('acme'))[0]
+    expect(refreshed.kind === 'oauth' ? refreshed.token : null).toEqual({ accessToken: 'at-refreshed', expiresAt: 20_000, scopes: [] })
+    expect(await pool.setToken(card.id, null)).toMatchObject({ id: card.id, account: 'user-1@example.test', expiresAt: null, needsLogin: true })
+    const reopened = (await open().forProvider('acme'))[0]
+    expect(reopened.kind === 'oauth' ? [reopened.token, reopened.registration, reopened.account.subject] : null).toEqual([null, { clientId: 'app-1' }, 'user-1'])
+    const key = await pool.add({ providerId: 'acme', secret: 'sk-acme-0001' })
+    await expect(pool.setToken(key.id, null)).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_OAUTH' })
+    await expect(pool.oauthEntry(key.id)).rejects.toMatchObject({ code: 'CREDENTIAL_NOT_OAUTH' })
+    expect((await pool.oauthEntry(card.id)).account.subject).toBe('user-1')
   })
 })

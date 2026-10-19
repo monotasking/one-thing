@@ -10,7 +10,7 @@ export interface ParsedArgs {
   readonly storeRoot: string
 }
 
-const SWITCH_FLAGS: ReadonlySet<string> = new Set(['coding', 'foreground', 'help'])
+const SWITCH_FLAGS: ReadonlySet<string> = new Set(['coding', 'foreground', 'help', 'no-browser'])
 
 export function parseArgs(argv: readonly string[]): ParsedArgs {
   const positional: string[] = []

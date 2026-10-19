@@ -52,6 +52,7 @@
 | U31 | **goal 不做**(10-18 用户拍定「开始做 S2,不做管家」):goal 在新后端里剩下的只是「没人推也自己续 + 预算与失速护栏」这一层管家,线程已经覆盖「给一个任务一直干到 thread_done」,主 agent 或用户一句话就能推一个停下的线程;所以试车题 T6 退役,S2-b 只剩 T11 定时与 T9 固定流程,老 `goal` 功能随 S4-e 删旧包一起消失。Job 的消费者是定时任务、固定流程(等人确认)、以后的微信路由与「线程完成后接着做」 | 10-18 |
 | U32 | **S3-3(检索 / 笔记 / 接入目录 / 技能)与 S3-4(语音 / 生图 / 其余)先不做**(10-18 用户拍定):S3 只做 S3-1 日用必需与 S3-2 外部 agent 与事件,然后进 S4 接界面;历史工具继续扫账本 | 10-18 |
 | U33 | **主流服务商全接**(10-18 用户「把主流的服务商都接上」):API 钥匙类全部做成扩展(openai / openrouter / grok / kimi / qwen / zhipu / gemini / openai-compatible 自定义端点,加原有 deepseek / claude),Gemini 协议类进核心;模型表静态声明、出处与日期写进 description;思考只抄服务商文档里的字段事实,不抄老后端的 wire 注册表与两旋钮(用户 10-18 质疑「抄之前的会不太好」,四档够不够 / 缺省不发 / Gemini 2.5 预算数三处待拍);订阅类 OAuth 服务商另起一笔等拍 | 10-18 |
+| U34 | **订阅类服务商只接 ChatGPT 订阅,走 OpenAI 官方第三方登录**(10-19 用户「都同意,可以开始」):Sign in with ChatGPT 自 2026-09-29 对开源与本机运行的应用开放(首次用 `dynamic_agent_client` 动态登记换专属 client id、每台机器一个固定主机标识、回调 `http://127.0.0.1:<port>/auth/callback`、推理只打 `api.openai.com/v1/responses` 且 store false + stream true);onething 按开源 / 本机应用对待,要收费或远程托管得先填 OpenAI 意向表。Claude Code 不做(Anthropic 条款禁订阅 OAuth 令牌用于第三方产品,Agent SDK 也算);GitHub Copilot 不当服务商(官方只有 Copilot SDK 这条 agent 运行时);Kimi Code 用 kimi 扩展的 coding 档位配会员 API 钥匙;Grok 订阅没有官方第三方通道不做。老后端四家都在冒充对方官方客户端,不抄。结构:凭证池加 `oauth` 一种(令牌可为空 = 要重登,导出不带令牌),登录生命周期进核心(127.0.0.1 回调监听、超时、取消、登出先撤销远端会话),每家协议归扩展(`OAuthFlow`,chatgpt 用 openid-client);协议类钥匙收字符串或每次请求现取的来源 | 10-19 |
 
 ## 4. 设计在哪(读 v3 的这几节就够)
 

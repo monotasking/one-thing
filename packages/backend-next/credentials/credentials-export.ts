@@ -24,7 +24,7 @@ export type ExportBundle = z.infer<typeof bundleSchema>
 export async function sealExportBundle(entries: readonly CredentialEntry[], passphrase: string): Promise<string> {
   requirePassphrase(passphrase)
   const salt = randomBytes(16)
-  const sealed = sealText(await deriveKey(passphrase, salt), JSON.stringify({ entries }), EXPORT_AAD)
+  const sealed = sealText(await deriveKey(passphrase, salt), JSON.stringify({ entries: entries.map(withoutToken) }), EXPORT_AAD)
   const bundle: ExportBundle = { version: EXPORT_BUNDLE_VERSION, kdf: 'scrypt', salt: salt.toString('base64'), ...sealed }
   return JSON.stringify(bundle)
 }
@@ -37,6 +37,10 @@ export async function openExportBundle(text: string, passphrase: string): Promis
   const payload = payloadSchema.safeParse(parseJsonOrNull(plaintext))
   if (!payload.success) throw new ContractError('CREDENTIALS_BAD_BUNDLE', '导出包拆开了,但里面的条目形状不对')
   return payload.data.entries
+}
+
+function withoutToken(entry: CredentialEntry): CredentialEntry {
+  return entry.kind === 'oauth' ? { ...entry, token: null } : entry
 }
 
 async function openWith(bundle: ExportBundle, passphrase: string): Promise<string> {

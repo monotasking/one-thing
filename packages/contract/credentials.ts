@@ -9,16 +9,58 @@ export type CredentialsKeyring = (typeof CREDENTIALS_KEYRINGS)[number]
 export type CredentialsState = (typeof CREDENTIALS_STATES)[number]
 export type CredentialsLockReason = (typeof CREDENTIALS_LOCK_REASONS)[number]
 
-export const credentialCardSchema = z.object({
+export const apiKeyCardSchema = z.object({
   id: z.string(),
   providerId: z.string(),
+  kind: z.literal('apiKey'),
   label: z.string().nullable(),
   last4: z.string(),
   addedAt: z.number(),
   disabled: z.boolean(),
 })
 
+export const oauthCardSchema = z.object({
+  id: z.string(),
+  providerId: z.string(),
+  kind: z.literal('oauth'),
+  label: z.string().nullable(),
+  account: z.string(),
+  expiresAt: z.number().nullable(),
+  needsLogin: z.boolean(),
+  addedAt: z.number(),
+  disabled: z.boolean(),
+})
+
+export const credentialCardSchema = z.discriminatedUnion('kind', [apiKeyCardSchema, oauthCardSchema])
+
+export type ApiKeyCard = z.infer<typeof apiKeyCardSchema>
+export type OAuthCard = z.infer<typeof oauthCardSchema>
 export type CredentialCard = z.infer<typeof credentialCardSchema>
+
+export const LOGIN_PHASES = ['pending', 'completed', 'failed', 'expired', 'cancelled'] as const
+
+export type LoginPhase = (typeof LOGIN_PHASES)[number]
+
+export const loginRowSchema = z.object({
+  flowId: z.string(),
+  providerId: z.string(),
+  phase: z.enum(LOGIN_PHASES),
+  error: z.string().nullable(),
+  credentialId: z.string().nullable(),
+  expiresAt: z.number(),
+})
+
+export type LoginRow = z.infer<typeof loginRowSchema>
+
+export const loginSignalSchema = z.object({
+  flowId: z.string(),
+  providerId: z.string(),
+  phase: z.enum(LOGIN_PHASES),
+  error: z.string().nullable(),
+  credentialId: z.string().nullable(),
+})
+
+export type LoginSignal = z.infer<typeof loginSignalSchema>
 
 export const credentialsStatusSchema = z.object({
   keyring: z.enum(CREDENTIALS_KEYRINGS),
@@ -28,10 +70,10 @@ export const credentialsStatusSchema = z.object({
 
 export type CredentialsStatus = z.infer<typeof credentialsStatusSchema>
 
-export const credentialsContract = defineContract('credentials', '服务商钥匙的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙原文,导出交出的是口令封住的密文。', {
+export const credentialsContract = defineContract('credentials', '服务商凭证的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。凭证有两种:apiKey(一把钥匙)与 oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙或令牌原文,导出交出的是口令封住的密文(oauth 条目只带账号与登记,不带令牌)。', {
   commands: {
     add: {
-      description: '往池子里加一条服务商钥匙(apiKey),答它的卡片(不含原文,只带末四位)',
+      description: '往池子里加一条服务商钥匙(apiKey),答它的卡片(kind apiKey,不含原文,只带末四位)',
       input: z.object({ providerId: z.string().min(1), secret: z.string().trim().min(1), label: z.string().trim().min(1).optional() }),
       output: credentialCardSchema,
     },
@@ -55,10 +97,30 @@ export const credentialsContract = defineContract('credentials', '服务商钥�
       input: z.object({ bundle: z.string().min(1), passphrase: z.string().min(1) }),
       output: z.object({ imported: z.number() }),
     },
+    login: {
+      description: '开始一次 OAuth 登录:在 127.0.0.1 起回调监听,答授权地址 url(在浏览器里打开)与到期时刻;给 credentialId 时是那条 oauth 凭证重新登录(必须是同一个账号)。同一家已有一次在等的登录会先被取消。结果经信号 credentials.login 到',
+      input: z.object({ providerId: z.string().min(1), credentialId: z.string().min(1).optional() }),
+      output: z.object({ flowId: z.string(), url: z.string(), expiresAt: z.number() }),
+    },
+    loginComplete: {
+      description: '浏览器回调不到本机时(在别的机器上登录),把浏览器地址栏里的回调地址整段贴进来,与回调到了同样处理;登录成了才答',
+      input: z.object({ flowId: z.string().min(1), callbackUrl: z.string().min(1) }),
+      output: z.object({ ok: z.literal(true) }),
+    },
+    loginCancel: {
+      description: '取消一次在等的登录并关掉回调监听;它已经结束或正在换令牌时答 cancelled false',
+      input: z.object({ flowId: z.string().min(1) }),
+      output: z.object({ cancelled: z.boolean() }),
+    },
+    logout: {
+      description: '登出一条 oauth 凭证:服务商支持撤销时先撤销刷新令牌(撤销失败不挡登出),再把令牌清掉;条目留着(账号与登记还在),要用时 login 带 credentialId 重新登录。remoteRevoked 说撤销成没成',
+      input: z.object({ id: z.string().min(1) }),
+      output: z.object({ card: oauthCardSchema, remoteRevoked: z.boolean() }),
+    },
   },
   queries: {
     list: {
-      description: '池子里每条钥匙的卡片(含停用的);已锁定时答空',
+      description: '池子里每条凭证的卡片(含停用的):apiKey 卡带末四位,oauth 卡带账号(邮箱或 subject)、令牌到期时刻与要不要重新登录,都不带原文;已锁定时答空',
       input: z.object({}),
       output: z.array(credentialCardSchema),
     },
@@ -67,16 +129,33 @@ export const credentialsContract = defineContract('credentials', '服务商钥�
       input: z.object({}),
       output: credentialsStatusSchema,
     },
+    logins: {
+      description: '在等的登录与最近结束的几次(各带阶段、失败原因、登录成了落在哪条凭证上与到期时刻),是信号 credentials.login 的 recover',
+      input: z.object({}),
+      output: z.array(loginRowSchema),
+    },
+    oauthProviders: {
+      description: '支持 OAuth 登录的服务商 id(登记了登录流程的),按 id 排序',
+      input: z.object({}),
+      output: z.array(z.string()),
+    },
   },
   signals: {
     'credentials.locked': { description: '池子变成已锁定(钥匙读不到、超时、对不上)', payload: z.object({ reason: z.enum(CREDENTIALS_LOCK_REASONS) }), recover: 'status' },
     'credentials.unlocked': { description: '钥匙又读得到了,池子回到可读写', payload: z.object({}), recover: 'list' },
+    'credentials.login': { description: '一次 OAuth 登录的阶段变了:pending(在等浏览器回调)、completed(带存进池子的 credentialId)、failed(带原因)、expired(10 分钟没等到回调)、cancelled', payload: loginSignalSchema, recover: 'logins' },
+    'credentials.loginRequired': { description: '一条 oauth 凭证的刷新令牌失效了,令牌已清掉,要重新登录(login 带这个 credentialId)', payload: z.object({ providerId: z.string(), credentialId: z.string() }), recover: 'list' },
   },
   errors: {
     CREDENTIALS_LOCKED: '池子已锁定(主密钥读不到或对不上),写与导出都拒绝',
-    CREDENTIAL_NOT_FOUND: '池子里没有这个 id 的钥匙',
+    CREDENTIAL_NOT_FOUND: '池子里没有这个 id 的凭证(或它不是这家服务商的)',
     CREDENTIALS_BAD_PASSPHRASE: '口令为空或拆不开这段导出文本',
     CREDENTIALS_BAD_BUNDLE: '这段文本不是凭证导出包',
+    OAUTH_NOT_SUPPORTED: '这家服务商没有登记 OAuth 登录流程',
+    CREDENTIAL_NOT_OAUTH: '这条凭证不是 oauth 凭证',
+    LOGIN_FLOW_NOT_FOUND: '没有这次登录,或它已经结束了',
+    LOGIN_ACCOUNT_MISMATCH: '重新登录用的不是这条凭证的那个账号',
+    LOGIN_FAILED: '登录没成:授权服务器拒绝、回调地址不对或换令牌失败(原因在 message)',
   },
 })
 

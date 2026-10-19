@@ -5,13 +5,16 @@
       "classes": []
     },
     "credentials": {
-      "lines": 489,
+      "lines": 963,
       "classes": [
-        "CredentialsPool"
+        "CredentialsLogin",
+        "CredentialsPool",
+        "OAuthFlowError",
+        "OAuthRefreshError"
       ]
     },
     "extension": {
-      "lines": 967,
+      "lines": 999,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -25,6 +28,8 @@
         "ExtensionStorageSpace",
         "FileTool",
         "GeminiProvider",
+        "OAuthFlowError",
+        "OAuthRefreshError",
         "OpenAIChatProvider",
         "OpenAIResponsesProvider",
         "ProcessTool",
@@ -70,7 +75,7 @@
       ]
     },
     "provider": {
-      "lines": 923,
+      "lines": 944,
       "classes": [
         "AnthropicMessagesProvider",
         "GeminiProvider",
@@ -144,7 +149,7 @@
       ]
     }
   },
-  "rootLines": 189,
-  "contractLines": 1571,
-  "totalLines": 8889
+  "rootLines": 192,
+  "contractLines": 1642,
+  "totalLines": 9490
 }

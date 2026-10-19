@@ -1,12 +1,12 @@
 import OpenAI from 'openai'
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
-import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
+import { Provider, ProviderHttpError, abortError, apiKeyForRequest, clientApiKey, noteRejectedApiKey, type ApiKeySource, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
 import { ToolCallAssembler } from './provider-openai-chunk.js'
 
 export interface OpenAIResponsesProviderOptions {
   readonly baseUrl: string
-  readonly apiKey: string
+  readonly apiKey: string | ApiKeySource
   readonly fetch?: typeof fetch
   readonly maxRetries?: number
   readonly defaultHeaders?: Readonly<Record<string, string>>
@@ -28,7 +28,7 @@ export abstract class OpenAIResponsesProvider extends Provider {
   constructor(protected readonly options: OpenAIResponsesProviderOptions) {
     super()
     this.client = new OpenAI({
-      apiKey: options.apiKey.length > 0 ? options.apiKey : API_KEY_PLACEHOLDER, baseURL: options.baseUrl,
+      apiKey: clientApiKey(options.apiKey), baseURL: options.baseUrl,
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }),
       ...(options.defaultHeaders === undefined ? {} : { defaultHeaders: options.defaultHeaders }),
@@ -36,9 +36,9 @@ export abstract class OpenAIResponsesProvider extends Provider {
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
-    requireApiKey(this.id, this.options.apiKey)
+    const apiKey = await apiKeyForRequest(this.id, this.options.apiKey)
     try {
-      const stream = await this.client.responses.create(this.requestBody(request) as unknown as OpenAI.Responses.ResponseCreateParamsStreaming, { signal: request.signal })
+      const stream = await this.client.responses.create(this.requestBody(request) as unknown as OpenAI.Responses.ResponseCreateParamsStreaming, { signal: request.signal, headers: { authorization: `Bearer ${apiKey}` } })
       return await this.readStream(stream, sink, request.signal)
     } catch (err) {
       throw this.translate(err)
@@ -119,7 +119,10 @@ export abstract class OpenAIResponsesProvider extends Provider {
 
   private translate(err: unknown): unknown {
     if (err instanceof OpenAI.APIUserAbortError) return abortError()
-    if (err instanceof OpenAI.APIError) return new ProviderHttpError(this.id, err.status ?? 0, err.message)
+    if (err instanceof OpenAI.APIError) {
+      noteRejectedApiKey(this.options.apiKey, err.status)
+      return new ProviderHttpError(this.id, err.status ?? 0, err.message)
+    }
     return err
   }
 

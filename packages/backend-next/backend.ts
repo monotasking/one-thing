@@ -1,6 +1,6 @@
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
-import { CredentialsPool, credentialsRoutes } from '@onething/backend-next/credentials'
+import { CredentialsLogin, CredentialsPool, credentialsRoutes } from '@onething/backend-next/credentials'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
@@ -51,6 +51,7 @@ export class Backend {
     readonly jobs: JobRunner,
     readonly settings: Settings,
     readonly credentials: CredentialsPool,
+    readonly logins: CredentialsLogin,
     readonly processes: Processes,
     readonly http: HttpServer,
     readonly clock: Clock,
@@ -95,6 +96,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
   }
   const credentials = new CredentialsPool({ storage, signals, clock, log: log.child('credentials') })
+  const logins = new CredentialsLogin({ pool: credentials, signals, clock, log: log.child('credentials-login') })
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const permissions = new PermissionDesk({ clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'] })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
@@ -110,7 +112,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    providers, credentials, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
+    providers, credentials, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,
@@ -118,9 +120,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     },
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, credentials, processes, http, clock, log, startedAt)
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, credentials, logins, processes, http, clock, log, startedAt)
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
+  backend.own(() => logins.dispose())
   backend.own(() => sessions.close())
   backend.own(() => inbox.close())
   backend.own(() => jobs.dispose())
@@ -131,7 +134,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(modelsRoutes(providers), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
   http.mount(jobRoutes(jobs), [jobContract])
-  http.mount(credentialsRoutes(credentials), [credentialsContract])
+  http.mount(credentialsRoutes(credentials, logins), [credentialsContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
   await jobs.recoverAll()
