@@ -1,0 +1,67 @@
+{
+  "model": "m",
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "看看 a 项目的日志"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "a 项目的日志看完了"
+        },
+        {
+          "text": "【来自 T1 查超时】\n日志里没有超时"
+        },
+        {
+          "text": "【来自 thread-t】\n报告\n附件:report.pdf"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "桌面上插一句:先别动 b"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "好,b 不动"
+        }
+      ]
+    }
+  ],
+  "config": {
+    "automaticFunctionCalling": {
+      "disable": true
+    },
+    "systemInstruction": "sys",
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "read",
+            "description": "读文件",
+            "parametersJsonSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

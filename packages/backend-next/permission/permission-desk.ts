@@ -12,7 +12,7 @@ export interface PermissionRequest {
   readonly effects: readonly string[]
 }
 
-export type PermissionAnsweredBy = 'user' | 'policy' | 'timeout' | 'aborted'
+export type PermissionAnsweredBy = 'user' | 'policy' | 'timeout' | 'aborted' | `ext:${string}`
 
 export interface PermissionOutcome {
   readonly decision: PermissionDecision
@@ -80,10 +80,10 @@ export class PermissionDesk {
     return outcome
   }
 
-  respond(requestId: string, decision: PermissionDecision): boolean {
+  respond(requestId: string, decision: PermissionDecision, by: 'user' | `ext:${string}` = 'user'): boolean {
     const pending = this.pendingByRequestId.get(requestId)
     if (!pending) return false
-    pending.settle({ decision, by: 'user' })
+    pending.settle({ decision, by })
     return true
   }
 

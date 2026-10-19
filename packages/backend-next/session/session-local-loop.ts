@@ -1,12 +1,10 @@
 import type { RunExecutor } from './session-run.js'
 
-export const LOCAL_LOOP_REQUEST_LIMIT = 50
-
 export const localExecutor: RunExecutor = {
   id: 'local',
   uses: ['view', 'models.stream', 'toolkit.run'],
   drive: async (handle) => {
-    for (let index = 0; index < LOCAL_LOOP_REQUEST_LIMIT; index++) {
+    for (let index = 0; ; index++) {
       if (handle.signal.aborted) return
       handle.steering.drain()
       const history = await handle.view.history()

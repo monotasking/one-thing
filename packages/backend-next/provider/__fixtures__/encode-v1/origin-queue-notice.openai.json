@@ -1,0 +1,54 @@
+{
+  "model": "m",
+  "messages": [
+    {
+      "role": "system",
+      "content": "sys"
+    },
+    {
+      "role": "user",
+      "content": "看看 a 项目的日志"
+    },
+    {
+      "role": "assistant",
+      "content": "a 项目的日志看完了"
+    },
+    {
+      "role": "assistant",
+      "content": "【来自 T1 查超时】\n日志里没有超时"
+    },
+    {
+      "role": "assistant",
+      "content": "【来自 thread-t】\n报告\n附件:report.pdf"
+    },
+    {
+      "role": "user",
+      "content": "桌面上插一句:先别动 b"
+    },
+    {
+      "role": "assistant",
+      "content": "好,b 不动"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "读文件",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

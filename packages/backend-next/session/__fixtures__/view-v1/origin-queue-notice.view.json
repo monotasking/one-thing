@@ -1,0 +1,62 @@
+[
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "看看 a 项目的日志"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "a 项目的日志看完了"
+      }
+    ]
+  },
+  {
+    "id": "n1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "【来自 T1 查超时】\n日志里没有超时"
+      }
+    ]
+  },
+  {
+    "id": "n2",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "【来自 thread-t】\n报告\n附件:report.pdf"
+      }
+    ]
+  },
+  {
+    "id": "m2",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "桌面上插一句:先别动 b"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "好,b 不动"
+      }
+    ]
+  }
+]

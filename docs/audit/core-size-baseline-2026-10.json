@@ -14,7 +14,7 @@
       ]
     },
     "extension": {
-      "lines": 1368,
+      "lines": 1432,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -95,7 +95,7 @@
       ]
     },
     "session": {
-      "lines": 1592,
+      "lines": 1791,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -136,7 +136,7 @@
       ]
     },
     "toolkit": {
-      "lines": 630,
+      "lines": 754,
       "classes": [
         "BashTool",
         "FileTool",
@@ -150,6 +150,6 @@
     }
   },
   "rootLines": 194,
-  "contractLines": 1725,
-  "totalLines": 10019
+  "contractLines": 1801,
+  "totalLines": 10482
 }

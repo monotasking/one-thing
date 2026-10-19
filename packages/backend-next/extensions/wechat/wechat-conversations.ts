@@ -1,13 +1,13 @@
 import type { SessionCard } from '@onething/contract/session'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { failureReply, finalTextOf } from '@onething/contract/session-turns'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import { WECHAT_NEW_SESSION_KIND, wechatPayloadSchema, type WechatEvent, type WechatPayload } from './wechat-inbound.js'
 import type { WechatOutbox } from './wechat-outbox.js'
 
 export const WECHAT_CHANNEL = 'wechat'
 export const NEW_SESSION_REPLY = '已开新会话'
-const REASON_CHARS = 60
 
 export interface WechatConversationsDeps {
   readonly api: ExtensionApi
@@ -18,18 +18,6 @@ export interface WechatConversationsDeps {
 export function currentOf(cards: readonly SessionCard[]): SessionCard | null {
   const live = cards.filter((card) => !card.archived && !card.deleted)
   return live.reduce<SessionCard | null>((best, card) => (best === null || (card.createdAt ?? 0) > (best.createdAt ?? 0) ? card : best), null)
-}
-
-export function finalTextOf(message: FoldedAssistantMessage): string {
-  const texts = message.parts.flatMap((part) => (part.kind === 'text' && typeof part.content === 'string' ? [{ requestIndex: part.requestIndex, text: part.content }] : []))
-  const last = texts.at(-1)?.requestIndex
-  return texts.filter((part) => part.requestIndex === last).map((part) => part.text).join('')
-}
-
-export function failureReply(reason: string): string {
-  const first = reason.split(/[。.!！?？\n]/).map((piece) => piece.trim()).find((piece) => piece.length > 0) ?? reason.trim()
-  const short = Array.from(first).slice(0, REASON_CHARS).join('')
-  return `这一轮没成:${short.length > 0 ? short : '原因不明'}`
 }
 
 export class WechatConversations {

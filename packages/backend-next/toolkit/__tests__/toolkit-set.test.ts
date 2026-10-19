@@ -9,7 +9,7 @@ import { resolveSelection, type ToolSet } from '../toolkit-set.js'
 import { Tool, ToolArgsError, type ToolContext } from '../toolkit-tool.js'
 import { LoadTool } from '../tools/toolkit-tool-load.js'
 import * as toolkitEntry from '../toolkit.js'
-import { CORE_TOOLS } from '../toolkit.js'
+import { CORE_TOOLS, DELIVER_TOOLS } from '../toolkit.js'
 
 class StubTool extends Tool {
   readonly description = '占位'
@@ -21,7 +21,7 @@ class StubTool extends Tool {
 }
 
 const toolkit = () => new Toolkit({
-  coreTools: CORE_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+  coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
   permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
 const setsOf = (...sets: ToolSet[]) => new Map(sets.map((set) => [set.id, set]))
@@ -57,8 +57,10 @@ describe('工具集合', () => {
     expect(() => kit.register(new StubTool('web-kit'), 'ext:y')).not.toThrow()
   })
 
-  it('核心登记了 local = 核心三只工具,经 resolve 展开按 id 排序;展开只经 Toolkit.resolve,入口不交 resolveSelection', () => {
+  it('核心登记了 local = 核心三只工具、deliver = send_file 一只(不在 local 里),经 resolve 展开按 id 排序;展开只经 Toolkit.resolve,入口不交 resolveSelection', () => {
     expect(toolkit().resolve(['local'])).toEqual({ tools: ['bash', 'read', 'write'], unknown: [] })
+    expect(toolkit().resolve(['deliver'])).toEqual({ tools: ['send_file'], unknown: [] })
+    expect(toolkit().tierOf('send_file')).toBe('resident')
     expect(Object.keys(toolkitEntry)).not.toContain('resolveSelection')
   })
 
@@ -66,10 +68,10 @@ describe('工具集合', () => {
     const kit = toolkit()
     kit.register(new StubTool('zeta'), 'ext:x')
     kit.register(new StubTool('alpha', 'on-demand'), 'ext:x')
-    expect(kit.residentIds()).toEqual(['bash', 'read', 'write', 'zeta'])
-    expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'read', 'tools_load', 'write', 'zeta'])
+    expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'write', 'zeta'])
+    expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'read', 'send_file', 'tools_load', 'write', 'zeta'])
     expect(kit.surface(['zeta', 'write', 'alpha']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['ext:x:alpha', 'core:write', 'ext:x:zeta'])
-    expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'read', 'write', 'zeta'])
+    expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'read', 'send_file', 'write', 'zeta'])
   })
 
   it('tools_load 是核心登记的常驻工具,不在 residentIds、不在 local 里;onDemandSurface 只在登记表里有按需工具时带它,并把加载的名字展开成其中的按需工具(常驻成员不带),登记表里没了的进 unknown', () => {
@@ -79,7 +81,7 @@ describe('工具集合', () => {
     expect(kit.onDemandSurface(['local'])).toEqual({ tools: [], unknown: [] })
     const unregister = kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools')
     kit.registerSet({ id: 'probe', members: ['probe_a', 'read'] }, 'ext:probe-tools')
-    expect(kit.residentIds()).toEqual(['bash', 'read', 'write'])
+    expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'write'])
     expect(kit.onDemandSurface([])).toEqual({ tools: ['tools_load'], unknown: [] })
     expect(kit.onDemandSurface(['probe', 'ghost'])).toEqual({ tools: ['probe_a', 'tools_load'], unknown: ['ghost'] })
     expect(['probe', 'probe_a', 'local', 'read', 'tools_load', 'ghost'].map((name) => kit.tierOf(name))).toEqual(['on-demand', 'on-demand', 'resident', 'resident', 'resident', null])
@@ -101,8 +103,8 @@ describe('工具集合', () => {
     expect(load.parse({ names: ['probe', 'probe_a', 'probe'] })).toEqual({ names: ['probe', 'probe_a'] })
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
-      sessionId: 's', runId: 'r', workdir: null, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-      loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')),
+      sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir: null, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+      loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })
     expect(loaded).toEqual([['probe', 'probe_a']])

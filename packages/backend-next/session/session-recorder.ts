@@ -1,4 +1,4 @@
-import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionRecord, Usage } from '@onething/contract/session-records'
+import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionOrigin, SessionRecord, Usage } from '@onething/contract/session-records'
 import type { RequestAfter, RequestBefore, Stage, TurnBlock } from '@onething/contract/stages'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
@@ -16,7 +16,7 @@ export class SessionRecorder {
     return this.ledger.append(record, options)
   }
 
-  runStart(data: { branchId: string; userMessageId: string; providerId: string; modelId: string; environmentHash: string; environment: { blocks: readonly TurnBlock[] } }): Promise<number> {
+  runStart(data: { branchId: string; userMessageId: string; origin: SessionOrigin; providerId: string; modelId: string; environmentHash: string; environment: { blocks: readonly TurnBlock[] } }): Promise<number> {
     return this.append({ type: 'run/start', data: { runId: this.runId, ...data } })
   }
 

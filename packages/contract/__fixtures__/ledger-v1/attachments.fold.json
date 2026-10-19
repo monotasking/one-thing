@@ -44,6 +44,10 @@
         }
       ],
       "source": "user",
+      "origin": {
+        "sessionId": "attachments",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -53,6 +57,10 @@
       "time": 3003,
       "branchId": "main",
       "userMessageId": "m1",
+      "origin": {
+        "sessionId": "attachments",
+        "messageId": "m1"
+      },
       "providerId": "deepseek",
       "modelId": "deepseek-chat",
       "environmentBlocks": [
@@ -80,6 +88,7 @@
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [],
   "compacted": null,
   "ext": {},

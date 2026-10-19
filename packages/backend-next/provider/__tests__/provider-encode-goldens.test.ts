@@ -14,14 +14,14 @@ describe('编码金样(模型看到的消息列表 → 四种协议的请求体)
     })
   }
 
-  it('coding-tools:两家的 tools 字段是面上三只工具、只有名字说明与 schema 不带用法段;用法段在系统提示里', () => {
+  it('coding-tools:两家的 tools 字段是面上四只常驻工具、只有名字说明与 schema 不带用法段;用法段在系统提示里', () => {
     const golden = (vendor: string) => JSON.parse(readFileSync(path.join(ENCODE_FIXTURES, `coding-tools.${vendor}.json`), 'utf8'))
     const openai = golden('openai') as { messages: { role: string; content: string }[]; tools: { type: string; function: Record<string, unknown> }[] }
     const anthropic = golden('anthropic') as { system: string; tools: Record<string, unknown>[] }
-    expect(openai.tools.map((t) => Object.keys(t.function).sort())).toEqual(Array(3).fill(['description', 'name', 'parameters']))
-    expect(openai.tools.map((t) => t.function.name)).toEqual(['bash', 'read', 'write'])
-    expect(anthropic.tools.map((t) => Object.keys(t).sort())).toEqual(Array(3).fill(['description', 'input_schema', 'name']))
-    expect(anthropic.tools.map((t) => t.name)).toEqual(['bash', 'read', 'write'])
+    expect(openai.tools.map((t) => Object.keys(t.function).sort())).toEqual(Array(4).fill(['description', 'name', 'parameters']))
+    expect(openai.tools.map((t) => t.function.name)).toEqual(['bash', 'read', 'send_file', 'write'])
+    expect(anthropic.tools.map((t) => Object.keys(t).sort())).toEqual(Array(4).fill(['description', 'input_schema', 'name']))
+    expect(anthropic.tools.map((t) => t.name)).toEqual(['bash', 'read', 'send_file', 'write'])
     expect(openai.messages[0]).toMatchObject({ role: 'system' })
     for (const system of [openai.messages[0].content, anthropic.system]) {
       expect(system).toContain('<tool-usage>\n[bash]\n')
@@ -29,10 +29,10 @@ describe('编码金样(模型看到的消息列表 → 四种协议的请求体)
     }
   })
 
-  it('coding-tools:Responses 的 tools 字段是面上三只工具,平铺 type / name / description / parameters / strict 五格且 strict 为 false;system 进 instructions,用法段在里面', () => {
+  it('coding-tools:Responses 的 tools 字段是面上四只常驻工具,平铺 type / name / description / parameters / strict 五格且 strict 为 false;system 进 instructions,用法段在里面', () => {
     const golden = JSON.parse(readFileSync(path.join(ENCODE_FIXTURES, 'coding-tools.responses.json'), 'utf8')) as { instructions: string; input: { role?: string }[]; tools: Record<string, unknown>[]; store: boolean; include: string[] }
-    expect(golden.tools.map((t) => Object.keys(t).sort())).toEqual(Array(3).fill(['description', 'name', 'parameters', 'strict', 'type']))
-    expect(golden.tools.map((t) => [t.type, t.name, t.strict])).toEqual([['function', 'bash', false], ['function', 'read', false], ['function', 'write', false]])
+    expect(golden.tools.map((t) => Object.keys(t).sort())).toEqual(Array(4).fill(['description', 'name', 'parameters', 'strict', 'type']))
+    expect(golden.tools.map((t) => [t.type, t.name, t.strict])).toEqual([['function', 'bash', false], ['function', 'read', false], ['function', 'send_file', false], ['function', 'write', false]])
     expect(golden.instructions).toContain('<tool-usage>\n[bash]\n')
     expect(golden.instructions.indexOf('<tool-usage>')).toBeLessThan(golden.instructions.indexOf('<project-instructions>'))
     expect(golden.input.some((item) => item.role === 'system')).toBe(false)

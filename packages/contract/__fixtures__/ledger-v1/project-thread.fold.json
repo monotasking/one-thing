@@ -29,6 +29,10 @@
       "content": "登录偶发超时,开个线程查一下",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "project",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -38,6 +42,10 @@
       "time": 6003,
       "branchId": "main",
       "userMessageId": "m1",
+      "origin": {
+        "sessionId": "project",
+        "messageId": "m1"
+      },
       "providerId": "deepseek",
       "modelId": "deepseek-chat",
       "environmentBlocks": [
@@ -65,6 +73,7 @@
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [],
   "compacted": null,
   "ext": {},

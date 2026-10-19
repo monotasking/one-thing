@@ -31,6 +31,10 @@
       "content": "查一下登录为什么偶发超时",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "thread",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -40,6 +44,10 @@
       "time": 7003,
       "branchId": "main",
       "userMessageId": "m1",
+      "origin": {
+        "sessionId": "thread",
+        "messageId": "m1"
+      },
       "providerId": "deepseek",
       "modelId": "deepseek-chat",
       "environmentBlocks": [
@@ -67,6 +75,7 @@
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [],
   "compacted": null,
   "ext": {},

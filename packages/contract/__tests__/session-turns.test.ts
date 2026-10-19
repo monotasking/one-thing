@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { FoldedAssistantMessage, FoldedUserMessage } from '../session-fold.js'
 import { blobPlaceholder, clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf } from '../session-turns.js'
 
-const user = (id: string, over: Partial<FoldedUserMessage> = {}): FoldedUserMessage => ({ role: 'user', id, seq: 0, time: 10, branchId: 'main', content: id, attachments: [], source: 'user', deleted: false, ...over })
+const user = (id: string, over: Partial<FoldedUserMessage> = {}): FoldedUserMessage => ({ role: 'user', id, seq: 0, time: 10, branchId: 'main', content: id, attachments: [], source: 'user', origin: { sessionId: 's', messageId: id }, deleted: false, ...over })
 const assistant = (id: string, over: Partial<FoldedAssistantMessage> = {}): FoldedAssistantMessage => ({
-  role: 'assistant', id, seq: 0, time: 20, branchId: 'main', userMessageId: '', providerId: 'p', modelId: 'm', environmentBlocks: [],
+  role: 'assistant', id, seq: 0, time: 20, branchId: 'main', userMessageId: '', origin: { sessionId: 's', messageId: '' }, providerId: 'p', modelId: 'm', environmentBlocks: [],
   status: 'completed', parts: [], usage: null, requests: 1, error: null, rejectedReason: null, deleted: false, ...over,
 })
 

@@ -29,6 +29,10 @@
       "content": "被拒的",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "fail",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -38,6 +42,10 @@
       "time": 4003,
       "branchId": "main",
       "userMessageId": "m1",
+      "origin": {
+        "sessionId": "fail",
+        "messageId": "m1"
+      },
       "providerId": "fake",
       "modelId": "fake-1",
       "environmentBlocks": [],
@@ -58,6 +66,10 @@
       "content": "再来",
       "attachments": [],
       "source": "ext:goal",
+      "origin": {
+        "sessionId": "fail",
+        "messageId": "m2"
+      },
       "deleted": false
     },
     {
@@ -67,6 +79,10 @@
       "time": 4006,
       "branchId": "main",
       "userMessageId": "m2",
+      "origin": {
+        "sessionId": "fail",
+        "messageId": "m2"
+      },
       "providerId": "fake",
       "modelId": "fake-1",
       "environmentBlocks": [],
@@ -94,6 +110,10 @@
       "content": "第三",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "fail",
+        "messageId": "m3"
+      },
       "deleted": false
     },
     {
@@ -103,6 +123,10 @@
       "time": 4012,
       "branchId": "main",
       "userMessageId": "m3",
+      "origin": {
+        "sessionId": "fail",
+        "messageId": "m3"
+      },
       "providerId": "fake",
       "modelId": "fake-1",
       "environmentBlocks": [],
@@ -118,6 +142,7 @@
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [],
   "compacted": null,
   "ext": {},

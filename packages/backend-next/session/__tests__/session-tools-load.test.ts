@@ -28,8 +28,10 @@ const probeTools = defineExtension({
   },
 })
 
-const RESIDENT_SURFACE = ['bash', 'read', 'tools_load', 'write']
-const LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'tools_load', 'write']
+const RESIDENT_SURFACE = ['bash', 'read', 'send_file', 'tools_load', 'write']
+const LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'send_file', 'tools_load', 'write']
+const LOCAL_SURFACE = ['bash', 'read', 'tools_load', 'write']
+const LOCAL_LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'tools_load', 'write']
 
 let world: World | null = null
 afterEach(async () => {
@@ -40,7 +42,7 @@ afterEach(async () => {
 describe('按需工具的加载', () => {
   it('登记表里没有按需工具时 tools_load 不进面;有了才进,按需工具本身不进', async () => {
     const plain = world = await buildWorld()
-    expect((await plain.sessions.create({ workdir: plain.workdir })).environment().tools).toEqual(['bash', 'read', 'write'])
+    expect((await plain.sessions.create({ workdir: plain.workdir })).environment().tools).toEqual(['bash', 'read', 'send_file', 'write'])
     await plain.dispose()
     const probed = world = await buildWorld({ extensions: [probeTools] })
     expect((await probed.sessions.create({ workdir: probed.workdir })).environment().tools).toEqual(RESIDENT_SURFACE)
@@ -103,9 +105,9 @@ describe('按需工具的加载', () => {
   it('装 agent 扩展、agent 把面整个换成 local 时:tools_load 照样在,加载过的照样补回来;chat 会话 agent 挑空也一样', async () => {
     const w = world = await buildWorld({ extensions: [probeTools, agentExtension] })
     const coding = await w.sessions.create({ workdir: w.workdir })
-    expect(coding.environment().tools).toEqual(RESIDENT_SURFACE)
+    expect(coding.environment().tools).toEqual(LOCAL_SURFACE)
     await coding.loadTools(['probe'])
-    expect(coding.environment().tools).toEqual(LOADED_SURFACE)
+    expect(coding.environment().tools).toEqual(LOCAL_LOADED_SURFACE)
     const chat = await w.sessions.create({})
     expect(chat.environment().tools).toEqual(['tools_load'])
     await chat.loadTools(['probe_b'])
@@ -119,7 +121,7 @@ describe('按需工具的加载', () => {
     await session.loadTools(['probe'])
     expect(session.environment().tools).toEqual(LOADED_SURFACE)
     await w.host.deactivate('probe-tools')
-    expect(session.environment().tools).toEqual(['bash', 'read', 'write'])
+    expect(session.environment().tools).toEqual(['bash', 'read', 'send_file', 'write'])
     const warnings = lines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === 'loaded tools are no longer registered')
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatchObject({ sessionId: session.id, unknown: ['probe'] })
@@ -127,7 +129,7 @@ describe('按需工具的加载', () => {
     w.fake.script([{ parts: [{ kind: 'text', text: '还能聊' }] }])
     await session.send({ text: '在吗' })
     expect((await session.idle())?.outcome).toBe('completed')
-    expect(w.fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'write'])
+    expect(w.fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'send_file', 'write'])
   })
 
   it('session.loadTools 经 HTTP:落账 by user、答累加去重保序的全部名字;名字不存在答 TOOL_NOT_FOUND、常驻的答 TOOL_NOT_ON_DEMAND,都不落账', async () => {
@@ -226,7 +228,7 @@ describe('environment 的 noTools', () => {
     await quiet.loadTools(['probe'])
     expect(quiet.environment()).toMatchObject({ noTools: true, tools: [] })
     expect(loud.environment().noTools).toBe(false)
-    expect(loud.environment().tools).toEqual(RESIDENT_SURFACE)
+    expect(loud.environment().tools).toEqual(LOCAL_SURFACE)
     await quiet.send({ text: '跑个命令' })
     expect((await quiet.idle())?.outcome).toBe('completed')
     expect(w.fake.requests.map((request) => request.tools)).toEqual([[], []])

@@ -1,0 +1,66 @@
+{
+  "model": "m",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "看看 a 项目的日志"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "a 项目的日志看完了"
+        },
+        {
+          "type": "text",
+          "text": "【来自 T1 查超时】\n日志里没有超时"
+        },
+        {
+          "type": "text",
+          "text": "【来自 thread-t】\n报告\n附件:report.pdf"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "桌面上插一句:先别动 b"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "好,b 不动"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "system": "sys",
+  "tools": [
+    {
+      "name": "read",
+      "description": "读文件",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,8 @@ import type { Attachment, Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
-  type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionKind, type ToolResult, type Usage,
+  type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionKind,
+  type SessionOrigin, type ToolResult, type Usage,
 } from './session-records.js'
 
 export interface FoldedMeta {
@@ -13,6 +14,7 @@ export interface FoldedMeta {
   readonly parentSessionId?: string
   readonly ordinal?: number
   readonly channel?: SessionChannel
+  readonly origin?: SessionOrigin
   readonly providerId: string | null
   readonly modelId: string | null
   readonly loadedTools?: readonly string[]
@@ -44,6 +46,8 @@ export interface FoldedUserMessage {
   readonly content: Inline
   readonly attachments: readonly Attachment[]
   readonly source: string
+  readonly origin: SessionOrigin
+  readonly queuedFor?: string
   readonly deleted: boolean
 }
 
@@ -57,6 +61,7 @@ export interface FoldedAssistantMessage {
   readonly time: number
   readonly branchId: string
   readonly userMessageId: string
+  readonly origin: SessionOrigin
   readonly providerId: string
   readonly modelId: string
   readonly environmentBlocks: readonly TurnBlock[]
@@ -81,10 +86,24 @@ export interface FoldedPermission {
   readonly by: string | null
 }
 
+export interface FoldedNotice {
+  readonly id: string
+  readonly seq: number
+  readonly time: number
+  readonly branchId: string
+  readonly kind: NoticeKind
+  readonly from: NoticeFrom
+  readonly text: string
+  readonly requestId?: string
+  readonly effects?: readonly string[]
+  readonly attachments: readonly NoticeAttachment[]
+}
+
 export interface FoldedSession {
   readonly meta: FoldedMeta
   readonly branches: Readonly<Record<string, FoldedBranch>>
   readonly messages: readonly FoldedMessage[]
+  readonly notices: readonly FoldedNotice[]
   readonly permissions: readonly FoldedPermission[]
 
   readonly compacted: { readonly throughMessageId: string; readonly summary: Inline; readonly seq: number } | null
@@ -107,6 +126,7 @@ export function emptyFold(sessionId: string): FoldedSession {
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
     messages: [],
+    notices: [],
     permissions: [],
     compacted: null,
     ext: {},
@@ -133,6 +153,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
         ...(record.data.parentSessionId === undefined ? {} : { parentSessionId: record.data.parentSessionId }),
         ...(record.data.ordinal === undefined ? {} : { ordinal: record.data.ordinal }),
         ...(record.data.channel === undefined ? {} : { channel: record.data.channel }),
+        ...(record.data.origin === undefined ? {} : { origin: record.data.origin }),
         providerId: record.data.providerId ?? null, modelId: record.data.modelId ?? null, createdAt: record.time,
       } }
     case 'session/renamed':
@@ -155,14 +176,17 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'message/user':
       return { ...state, messages: [...state.messages, {
         role: 'user', id: record.data.id, seq: record.seq, time: record.time, branchId: record.data.branchId,
-        content: record.data.content, attachments: record.data.attachments, source: record.data.source, deleted: false,
+        content: record.data.content, attachments: record.data.attachments, source: record.data.source,
+        origin: originOrRoot(record.data.origin, state.meta.id, record.data.id),
+        ...(record.data.queuedFor === undefined ? {} : { queuedFor: record.data.queuedFor }),
+        deleted: false,
       }] }
     case 'message/deleted':
       return patchMessage(state, record.data.messageId, (m) => ({ ...m, deleted: true }))
     case 'run/start':
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
-        userMessageId: record.data.userMessageId, providerId: record.data.providerId, modelId: record.data.modelId, environmentBlocks: record.data.environment.blocks,
+        userMessageId: record.data.userMessageId, origin: originOrRoot(record.data.origin, state.meta.id, record.data.userMessageId), providerId: record.data.providerId, modelId: record.data.modelId, environmentBlocks: record.data.environment.blocks,
         status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false,
       }] }
     case 'run/rejected':
@@ -189,6 +213,10 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
       return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by } : p) }
+    case 'notice/posted': {
+      const { attachments, ...notice } = record.data
+      return { ...state, notices: [...state.notices, { ...notice, seq: record.seq, time: record.time, attachments: attachments ?? [] }] }
+    }
     case 'tools/loaded':
       return { ...state, meta: { ...state.meta, loadedTools: [...new Set([...(state.meta.loadedTools ?? []), ...record.data.names])] } }
     default: {
@@ -204,6 +232,10 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
 
 export function foldMeta(sessionId: string, records: readonly SealedSessionRecord[]): FoldedMeta {
   return foldAll(sessionId, records).meta
+}
+
+export function originOrRoot(origin: SessionOrigin | undefined, sessionId: string, messageId: string): SessionOrigin {
+  return origin ?? { sessionId, messageId }
 }
 
 function statusOf(outcome: RunOutcome): AssistantStatus {

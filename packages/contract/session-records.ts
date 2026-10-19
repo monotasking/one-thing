@@ -29,6 +29,29 @@ export type ToolResult = { readonly text: Inline; readonly fullBytes?: number } 
 
 export type PermissionDecision = 'allow' | 'deny'
 
+export interface SessionOrigin {
+  readonly sessionId: string
+  readonly messageId: string
+}
+
+export type NoticeKind = 'reply' | 'permission' | 'status' | 'file'
+
+export interface NoticeAttachment {
+  readonly path: string
+  readonly name: string
+  readonly mime: string
+  readonly bytes: number
+}
+
+export interface NoticeFrom {
+  readonly sessionId: string
+  readonly runId: string | null
+  readonly by: 'core' | `ext:${string}`
+  readonly title?: string
+}
+
+export const NOTICE_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
+
 interface Rec<T extends string, D> {
   readonly type: T
   readonly data: D
@@ -45,6 +68,7 @@ export type SessionCreated = Rec<'session/created', {
   readonly providerId?: string
   readonly modelId?: string
   readonly channel?: SessionChannel
+  readonly origin?: SessionOrigin
 }>
 export type SessionRenamed = Rec<'session/renamed', { readonly title: string; readonly by: 'user' | `ext:${string}` }>
 export type SessionArchived = Rec<'session/archived', { readonly archived: boolean }>
@@ -62,6 +86,8 @@ export type MessageUser = Rec<'message/user', {
   readonly content: Inline
   readonly attachments: readonly Attachment[]
   readonly source: 'user' | `ext:${string}` | `job:${string}`
+  readonly origin?: SessionOrigin
+  readonly queuedFor?: string
 }>
 export type MessageDeleted = Rec<'message/deleted', { readonly messageId: string }>
 
@@ -69,6 +95,7 @@ export type RunStart = Rec<'run/start', {
   readonly runId: string
   readonly branchId: string
   readonly userMessageId: string
+  readonly origin: SessionOrigin
   readonly providerId: string
   readonly modelId: string
   readonly environmentHash: string
@@ -152,7 +179,18 @@ export type PermissionAsked = Rec<'permission/asked', {
   readonly title: string
   readonly effects: readonly string[]
 }>
-export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' }>
+export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' | `ext:${string}` }>
+
+export type NoticePosted = Rec<'notice/posted', {
+  readonly id: string
+  readonly branchId: string
+  readonly kind: NoticeKind
+  readonly from: NoticeFrom
+  readonly text: string
+  readonly requestId?: string
+  readonly effects?: readonly string[]
+  readonly attachments?: readonly NoticeAttachment[]
+}>
 
 export type ToolsLoaded = Rec<'tools/loaded', { readonly names: readonly string[]; readonly by: 'model' | 'user' }>
 
@@ -168,6 +206,7 @@ export type SessionRecord =
   | PartEnd
   | ToolCallCall | ToolCallResult
   | PermissionAsked | PermissionAnswered
+  | NoticePosted
   | ToolsLoaded
   | ExtRecord
 
@@ -183,6 +222,7 @@ export const SESSION_RECORD_TYPES = [
   'part/end',
   'toolCall/call', 'toolCall/result',
   'permission/asked', 'permission/answered',
+  'notice/posted',
   'tools/loaded',
 ] as const satisfies readonly Exclude<SessionRecord, ExtRecord>['type'][]
 

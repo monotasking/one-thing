@@ -13,8 +13,4 @@ export class Steering {
   drain(): void {
     this.seen = this.messageIds.length
   }
-
-  has(messageId: string): boolean {
-    return this.messageIds.includes(messageId)
-  }
 }

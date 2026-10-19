@@ -96,12 +96,12 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       output: z.object({ branchId: z.string() }),
     },
     send: {
-      description: '发一条用户消息到一条分支(branchId 不给 = 根分支);这条分支正忙就并入它当前那一轮,别的分支在跑不影响。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
+      description: '发一条用户消息到一条分支(branchId 不给 = 根分支)。每条消息有来源 origin(最初是谁在哪个会话说的):经这里发的来源就是这个会话自己,入参里没有 origin(带了也被丢掉);扩展在一次工具调用里替那一轮发的消息,来源照抄那一轮的。这条分支正忙时:来源与正在跑的这一轮来自同一个会话就并入它(插话,steered true);来自别的会话就排队(queued true,消息照样先落账),这一轮结束后按到达顺序单独起一轮,runId 是预先铸好的那一轮的;起那一轮时队列里与它来自同一个会话的后续消息一起并进去。别的分支在跑不影响。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
       input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional(), attachments: z.array(attachmentInputSchema).optional(), branchId: z.string().min(1).optional() }),
-      output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean() }),
+      output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean(), queued: z.boolean() }),
     },
     abort: {
-      description: '中止正在跑的一轮:给 branchId 只停那条分支的,不给就停这个会话所有分支的',
+      description: '中止正在跑的一轮:给 branchId 只停那条分支的,不给就停这个会话所有分支的。只停正在跑的这一轮;排队等着的轮照常按顺序起(它们来自别的会话,这里的中止不替它们做主)',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
       output: z.object({ aborted: z.boolean() }),
     },
@@ -123,7 +123,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       output: z.custom<Page<SessionCard>>(),
     },
     get: {
-      description: '折出来的会话(消息、元数据、权限、扩展节点)',
+      description: '折出来的会话(消息、通知、元数据、权限、扩展节点)',
       input: sessionIdInput,
       output: z.custom<FoldedSession>(),
     },
@@ -161,6 +161,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
   signals: {
     'part.chunk': { description: '流式块', payload: partChunkSignalSchema, recover: 'inFlight' },
     'session.environment-changed': { description: '会话环境变了', payload: z.object({ sessionId: z.string() }), recover: 'environment' },
+    'session.notice': { description: '会话里记了一条通知(notice/posted):别的会话替它干完的活的最终回复、要授权、状态或文件;通知不让这个会话跑一轮,下次跑时模型看得到它', payload: z.object({ sessionId: z.string(), id: z.string(), kind: z.enum(['reply', 'permission', 'status', 'file']) }), recover: 'get' },
   },
   errors: {
     SESSION_NOT_FOUND: '没有这个会话',

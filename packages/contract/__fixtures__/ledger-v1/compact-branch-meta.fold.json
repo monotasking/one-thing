@@ -34,6 +34,10 @@
       "content": "第一句",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "meta",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -45,6 +49,10 @@
       "content": "第二句",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "meta",
+        "messageId": "m2"
+      },
       "deleted": true
     },
     {
@@ -56,9 +64,14 @@
       "content": "第二句改",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "meta",
+        "messageId": "m3"
+      },
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [],
   "compacted": {
     "throughMessageId": "m1",

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionCard } from '@onething/contract/session'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
-import { currentOf, failureReply, finalTextOf } from '../wechat-conversations.js'
+import { failureReply, finalTextOf } from '@onething/contract/session-turns'
+import { currentOf } from '../wechat-conversations.js'
 
 const card = (id: string, createdAt: number, extra: Partial<SessionCard> = {}): SessionCard => ({
   id, kind: 'chat', title: id, workdir: null, parentSessionId: null, ordinal: null, channel: { id: 'wechat', peer: { kind: 'user', id: 'wx-1' } },
@@ -20,7 +21,7 @@ describe('当前会话 currentOf', () => {
 
 describe('回复的文字', () => {
   const assistant = (parts: FoldedAssistantMessage['parts']): FoldedAssistantMessage => ({
-    role: 'assistant', id: 'r', seq: 1, time: 0, branchId: 'main', userMessageId: 'u', providerId: 'p', modelId: 'm', environmentBlocks: [],
+    role: 'assistant', id: 'r', seq: 1, time: 0, branchId: 'main', userMessageId: 'u', origin: { sessionId: 's', messageId: 'u' }, providerId: 'p', modelId: 'm', environmentBlocks: [],
     status: 'completed', parts, usage: null, requests: 2, error: null, rejectedReason: null, deleted: false,
   })
 

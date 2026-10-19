@@ -11,7 +11,7 @@ import { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelInfo, ProviderStreamRequest } from '@onething/backend-next/provider'
 import { AnthropicMessagesProvider, GeminiProvider, OpenAIChatProvider, OpenAIResponsesProvider } from '@onething/backend-next/provider'
 import { composeSystem, modelHistoryOf, resolveAttachments, type ComposedSystem, type ResolveIO } from '@onething/backend-next/session'
-import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, DELIVER_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const LEDGER_FIXTURES = path.join(root, 'packages/contract/__fixtures__/ledger-v1')
@@ -81,7 +81,7 @@ export function viewOf(name: string) {
 
 function coreToolkit(): Toolkit {
   return new Toolkit({
-    coreTools: CORE_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+    coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
     permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
   })
 }

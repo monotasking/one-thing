@@ -55,7 +55,7 @@ describe('一轮对话', () => {
     const budgets = (await session.records()).filter((r) => r.type === 'request/recipe').map((r) => (r.data as { budget: RequestBudget }).budget)
     expect(budgets).toHaveLength(2)
     const tools = budgets[0].segments.filter((s) => s.group === 'tools')
-    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:read', 'core:write'])
+    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:read', 'core:send_file', 'core:write'])
     expect(budgets[0].segments.filter((s) => s.group === 'history').map((s) => s.name)).toEqual(['user'])
     expect(budgets[0].totalChars).toBe(budgets[0].segments.reduce((n, s) => n + s.chars, 0))
     expect(budgets[0].totalTokens).toBe(budgets[0].segments.reduce((n, s) => n + s.tokens, 0))
@@ -86,10 +86,10 @@ describe('一轮对话', () => {
     try {
       other.fake.script([{ toolCalls: [{ id: 't1', name: 'echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
       const session = await other.sessions.create({ workdir: other.workdir })
-      expect(session.environment().tools).toEqual(['bash', 'echo', 'read', 'write'])
+      expect(session.environment().tools).toEqual(['bash', 'echo', 'read', 'send_file', 'write'])
       await session.send({ text: '回声' })
       await session.idle()
-      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:write'])
+      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:send_file', 'core:write'])
       const assistant = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
       const part = assistant?.parts.find((p) => p.kind === 'tool')
       expect(part?.kind === 'tool' && part.result && 'text' in part.result ? part.result.text : null).toBe('echo:hi')
@@ -98,10 +98,10 @@ describe('一轮对话', () => {
       const narrow = path.join(other.workdir, 'narrow')
       await fs.mkdir(narrow)
       const narrowSession = await other.sessions.create({ workdir: narrow })
-      expect(narrowSession.environment().tools).toEqual(['echo', 'read', 'write'])
+      expect(narrowSession.environment().tools).toEqual(['echo', 'read', 'send_file', 'write'])
       await narrowSession.send({ text: '窄' })
       await narrowSession.idle()
-      expect(other.fake.requests.at(-1)?.tools.map((t) => t.name)).toEqual(['echo', 'read', 'write'])
+      expect(other.fake.requests.at(-1)?.tools.map((t) => t.name)).toEqual(['echo', 'read', 'send_file', 'write'])
     } finally {
       await other.dispose()
     }
@@ -524,6 +524,23 @@ describe('一轮对话', () => {
     expect(reply.parts[0]).toMatchObject({ kind: 'text', content: 'echo(2): 第二句' })
     expect(world.sessions.list().map((r) => [r.meta.id, r.lastSeq])).toEqual([['keep', (await again.records()).length]])
   })
+})
+
+describe('一轮不设请求次数上限', () => {
+  it('模型连着调 60 次工具再停:这一轮照样跑完,61 次请求、收场 completed,最终回复是最后一次请求的文字', async () => {
+    world.fake.script([
+      ...Array.from({ length: 60 }, (_, i) => ({ toolCalls: [{ id: `r${i}`, name: 'read', args: { path: 'missing.txt' } }] })),
+      { parts: [{ kind: 'text', text: '找了 60 次都没有' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '一直找' })
+    const result = await session.idle()
+    expect(result).toMatchObject({ outcome: 'completed', requests: 61 })
+    expect(world.fake.requests).toHaveLength(61)
+    const reply = session.fold().messages[1] as FoldedAssistantMessage
+    expect(reply.parts.filter((p) => p.kind === 'tool')).toHaveLength(60)
+    expect(reply.parts.at(-1)).toMatchObject({ kind: 'text', requestIndex: 60, content: '找了 60 次都没有' })
+  }, 30_000)
 })
 
 describe('一个会话同时只有一个 Run', () => {

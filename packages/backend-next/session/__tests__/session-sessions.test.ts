@@ -111,7 +111,7 @@ describe('进程被强杀后悬空的一轮', () => {
     const ledger = await SessionLedger.open(world.storage, 'crashed')
     await ledger.append({ type: 'session/created', data: { kind: 'coding', workdir: world.workdir } })
     await ledger.append({ type: 'message/user', data: { id: 'u1', branchId: ROOT_BRANCH_ID, content: '写个文件', attachments: [], source: 'user' } })
-    await ledger.append({ type: 'run/start', data: { runId: 'r1', branchId: ROOT_BRANCH_ID, userMessageId: 'u1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
+    await ledger.append({ type: 'run/start', data: { runId: 'r1', branchId: ROOT_BRANCH_ID, userMessageId: 'u1', origin: { sessionId: ledger.sessionId, messageId: 'u1' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
     await ledger.append({ type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 'w0', toolId: 'write', args: { path: 'a.txt', content: 'A' } } })
     await ledger.append({ type: 'permission/asked', data: { runId: 'r1', requestId: 'perm-w0', toolCallId: 'w0', title: 'write a', effects: ['fs_write'] } })
     await ledger.append({ type: 'permission/answered', data: { requestId: 'perm-w0', decision: 'allow', by: 'user' } })
@@ -159,7 +159,7 @@ describe('调用方给定 runId(只给 Job 用)', () => {
     session.abort('user')
     await session.idle()
     const sent = await session.send({ text: 'Job 的话', source: 'job:j1', runId: 'job-run-1' })
-    expect(sent).toEqual({ messageId: expect.any(String), runId: 'job-run-1', steered: false })
+    expect(sent).toEqual({ messageId: expect.any(String), runId: 'job-run-1', steered: false, queued: false })
     await session.idle()
     const records = await session.records()
     expect(records.filter((r) => r.type === 'run/start').map((r) => r.data.runId)).toEqual([busy.runId, 'job-run-1'])
@@ -384,7 +384,7 @@ describe('分支', () => {
     expect(session.inFlight(a)?.runId).toBe(first.runId)
     expect(session.inFlight()).toBeNull()
 
-    expect(await session.send({ text: '插一句', branchId: a })).toEqual({ messageId: expect.any(String), runId: first.runId, steered: true })
+    expect(await session.send({ text: '插一句', branchId: a })).toEqual({ messageId: expect.any(String), runId: first.runId, steered: true, queued: false })
     expect(session.abort('user', a)).toBe(true)
     expect((await session.idle(a))?.outcome).toBe('aborted')
     expect(session.status()).toMatchObject({ running: true, runningBranches: [b], lastRunOutcome: 'aborted' })
@@ -434,7 +434,7 @@ describe('分支', () => {
     for (const branch of ['b1', 'b2']) {
       await ledger.append({ type: 'branch/created', data: { branchId: branch, parentBranchId: ROOT_BRANCH_ID, fromMessageId: 'u0' } })
       await ledger.append({ type: 'message/user', data: { id: `u-${branch}`, branchId: branch, content: '比一比', attachments: [], source: 'user' } })
-      await ledger.append({ type: 'run/start', data: { runId: `r-${branch}`, branchId: branch, userMessageId: `u-${branch}`, providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
+      await ledger.append({ type: 'run/start', data: { runId: `r-${branch}`, branchId: branch, userMessageId: `u-${branch}`, origin: { sessionId: ledger.sessionId, messageId: `u-${branch}` }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'h', environment: { blocks: [] } } })
     }
     await ledger.close()
     world = await world.reopen()

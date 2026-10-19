@@ -28,8 +28,8 @@ describe('系统提示里的工具用法段', () => {
     expect(request.system.startsWith('<tool-usage>\n[bash]\n')).toBe(true)
     expect(request.system.endsWith('\n</tool-usage>')).toBe(true)
     expect(sectionsOf(request.system)).toEqual(['bash', 'read', 'write'])
-    expect(request.tools.map((t) => t.name)).toEqual(['bash', 'read', 'write'])
-    expect(request.tools.map((t) => Object.keys(t).sort())).toEqual(Array(3).fill(['description', 'inputSchema', 'name', 'origin']))
+    expect(request.tools.map((t) => t.name)).toEqual(['bash', 'read', 'send_file', 'write'])
+    expect(request.tools.map((t) => Object.keys(t).sort())).toEqual(Array(4).fill(['description', 'inputSchema', 'name', 'origin']))
     expect(await systemBudget(session.records())).toEqual(['tools'])
   })
 

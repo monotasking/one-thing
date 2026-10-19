@@ -1,0 +1,178 @@
+{
+  "meta": {
+    "id": "relay",
+    "kind": "chat",
+    "title": "替微信干活",
+    "workdir": null,
+    "providerId": null,
+    "modelId": null,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 2001,
+    "updatedAt": 2012,
+    "ledgerVersion": 1,
+    "origin": {
+      "sessionId": "wechat-c",
+      "messageId": "c1"
+    }
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 2002,
+      "branchId": "main",
+      "content": "看看 a 项目的日志",
+      "attachments": [],
+      "source": "ext:relay",
+      "origin": {
+        "sessionId": "wechat-c",
+        "messageId": "c1"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 2003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "origin": {
+        "sessionId": "wechat-c",
+        "messageId": "c1"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "a 项目的日志看完了",
+          "truncated": false
+        }
+      ],
+      "usage": null,
+      "requests": 0,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m2",
+      "seq": 5,
+      "time": 2004,
+      "branchId": "main",
+      "content": "桌面上插一句:先别动 b",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "relay",
+        "messageId": "m2"
+      },
+      "queuedFor": "r2",
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r2",
+      "seq": 10,
+      "time": 2009,
+      "branchId": "main",
+      "userMessageId": "m2",
+      "origin": {
+        "sessionId": "relay",
+        "messageId": "m2"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "好,b 不动",
+          "truncated": false
+        }
+      ],
+      "usage": null,
+      "requests": 0,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    }
+  ],
+  "notices": [
+    {
+      "id": "n1",
+      "branchId": "main",
+      "kind": "reply",
+      "from": {
+        "sessionId": "thread-t",
+        "runId": "rt1",
+        "by": "core",
+        "title": "T1 查超时"
+      },
+      "text": "日志里没有超时",
+      "seq": 7,
+      "time": 2006,
+      "attachments": []
+    },
+    {
+      "id": "n2",
+      "branchId": "main",
+      "kind": "file",
+      "from": {
+        "sessionId": "thread-t",
+        "runId": "rt1",
+        "by": "core"
+      },
+      "text": "报告",
+      "seq": 9,
+      "time": 2008,
+      "attachments": [
+        {
+          "path": "/w/report.pdf",
+          "name": "report.pdf",
+          "mime": "application/pdf",
+          "bytes": 2048
+        }
+      ]
+    },
+    {
+      "id": "n3",
+      "branchId": "main",
+      "kind": "permission",
+      "from": {
+        "sessionId": "thread-t",
+        "runId": "rt2",
+        "by": "core",
+        "title": "T1 查超时"
+      },
+      "text": "bash {\"command\":\"rm -rf build\"}",
+      "requestId": "perm-x",
+      "effects": [
+        "process_spawn"
+      ],
+      "seq": 13,
+      "time": 2012,
+      "attachments": []
+    }
+  ],
+  "permissions": [],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 13
+}

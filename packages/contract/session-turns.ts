@@ -30,6 +30,20 @@ export function turnIndexOf(turns: readonly SessionTurn[], messageId: string): n
   return turns.findIndex((turn) => turn.id === messageId || turn.assistants.some((assistant) => assistant.id === messageId))
 }
 
+const FAILURE_REASON_CHARS = 60
+
+export function finalTextOf(message: FoldedAssistantMessage): string {
+  const texts = message.parts.flatMap((part) => (part.kind === 'text' && typeof part.content === 'string' ? [{ requestIndex: part.requestIndex, text: part.content }] : []))
+  const last = texts.at(-1)?.requestIndex
+  return texts.filter((part) => part.requestIndex === last).map((part) => part.text).join('')
+}
+
+export function failureReply(reason: string): string {
+  const first = reason.split(/[。.!！?？\n]/).map((piece) => piece.trim()).find((piece) => piece.length > 0) ?? reason.trim()
+  const short = Array.from(first).slice(0, FAILURE_REASON_CHARS).join('')
+  return `这一轮没成:${short.length > 0 ? short : '原因不明'}`
+}
+
 export function firstLineOf(text: string): string {
   return text.split('\n').map((line) => line.trim()).find((line) => line.length > 0) ?? ''
 }

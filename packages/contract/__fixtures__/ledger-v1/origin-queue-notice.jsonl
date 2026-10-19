@@ -1,0 +1,13 @@
+{"seq": 1, "time": 2000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "relay"}}
+{"seq": 2, "time": 2001, "type": "session/created", "data": {"kind": "chat", "title": "替微信干活", "origin": {"sessionId": "wechat-c", "messageId": "c1"}}}
+{"seq": 3, "time": 2002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "看看 a 项目的日志", "attachments": [], "source": "ext:relay", "origin": {"sessionId": "wechat-c", "messageId": "c1"}}}
+{"seq": 4, "time": 2003, "type": "run/start", "data": {"runId": "r1", "branchId": "main", "userMessageId": "m1", "origin": {"sessionId": "wechat-c", "messageId": "c1"}, "providerId": "fake", "modelId": "fake-1", "environmentHash": "env1", "environment": {"blocks": []}}}
+{"seq": 5, "time": 2004, "type": "message/user", "data": {"id": "m2", "branchId": "main", "content": "桌面上插一句:先别动 b", "attachments": [], "source": "user", "queuedFor": "r2"}}
+{"seq": 6, "time": 2005, "type": "part/end", "data": {"runId": "r1", "requestIndex": 0, "partIndex": 0, "kind": "text", "content": "a 项目的日志看完了", "startedAt": 2004, "endedAt": 2005}}
+{"seq": 7, "time": 2006, "type": "notice/posted", "data": {"id": "n1", "branchId": "main", "kind": "reply", "from": {"sessionId": "thread-t", "runId": "rt1", "by": "core", "title": "T1 查超时"}, "text": "日志里没有超时"}}
+{"seq": 8, "time": 2007, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}
+{"seq": 9, "time": 2008, "type": "notice/posted", "data": {"id": "n2", "branchId": "main", "kind": "file", "from": {"sessionId": "thread-t", "runId": "rt1", "by": "core"}, "text": "报告", "attachments": [{"path": "/w/report.pdf", "name": "report.pdf", "mime": "application/pdf", "bytes": 2048}]}}
+{"seq": 10, "time": 2009, "type": "run/start", "data": {"runId": "r2", "branchId": "main", "userMessageId": "m2", "origin": {"sessionId": "relay", "messageId": "m2"}, "providerId": "fake", "modelId": "fake-1", "environmentHash": "env1", "environment": {"blocks": []}}}
+{"seq": 11, "time": 2010, "type": "part/end", "data": {"runId": "r2", "requestIndex": 0, "partIndex": 0, "kind": "text", "content": "好,b 不动", "startedAt": 2009, "endedAt": 2010}}
+{"seq": 12, "time": 2011, "type": "run/end", "data": {"runId": "r2", "outcome": "completed"}}
+{"seq": 13, "time": 2012, "type": "notice/posted", "data": {"id": "n3", "branchId": "main", "kind": "permission", "from": {"sessionId": "thread-t", "runId": "rt2", "by": "core", "title": "T1 查超时"}, "text": "bash {\"command\":\"rm -rf build\"}", "requestId": "perm-x", "effects": ["process_spawn"]}}

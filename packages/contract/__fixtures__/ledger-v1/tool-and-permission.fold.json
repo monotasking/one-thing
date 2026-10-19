@@ -37,6 +37,10 @@
         }
       ],
       "source": "user",
+      "origin": {
+        "sessionId": "tool",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -46,6 +50,10 @@
       "time": 2003,
       "branchId": "main",
       "userMessageId": "m1",
+      "origin": {
+        "sessionId": "tool",
+        "messageId": "m1"
+      },
       "providerId": "fake",
       "modelId": "fake-1",
       "environmentBlocks": [],
@@ -84,6 +92,7 @@
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [
     {
       "requestId": "p1",

@@ -29,6 +29,10 @@
       "content": "你好",
       "attachments": [],
       "source": "user",
+      "origin": {
+        "sessionId": "basic",
+        "messageId": "m1"
+      },
       "deleted": false
     },
     {
@@ -38,6 +42,10 @@
       "time": 1003,
       "branchId": "main",
       "userMessageId": "m1",
+      "origin": {
+        "sessionId": "basic",
+        "messageId": "m1"
+      },
       "providerId": "deepseek",
       "modelId": "deepseek-chat",
       "environmentBlocks": [
@@ -78,6 +86,7 @@
       "deleted": false
     }
   ],
+  "notices": [],
   "permissions": [],
   "compacted": null,
   "ext": {},

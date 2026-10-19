@@ -129,7 +129,7 @@ describe('mcp 扩展:连接与登记', () => {
     expect(card).toEqual({ id: 'srv', name: '演示', enabled: true, status: 'connected', error: null, tools: ['mcp__srv__echo', 'mcp__srv__add'] })
     expect(resolve(['mcp:srv'])).toEqual({ tools: ['mcp__srv__add', 'mcp__srv__echo'], unknown: [] })
     const coding = await w.sessions.create({ workdir: w.workdir })
-    expect(coding.environment().tools).toEqual(['bash', 'read', 'tools_load', 'write'])
+    expect(coding.environment().tools).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write'])
     expect(mcpBlock(coding)).toBe('演示 已连接,2 个工具(集合 mcp:srv):mcp__srv__echo, mcp__srv__add')
     expect(mcpBlock(before)).toBe('演示 已连接,2 个工具(集合 mcp:srv):mcp__srv__echo, mcp__srv__add')
 
@@ -139,7 +139,7 @@ describe('mcp 扩展:连接与登记', () => {
     await chat.send({ text: '在吗' })
     await chat.idle()
     const specs = w.fake.requests[0].tools
-    expect(specs.map((t) => t.name)).toEqual(['bash', 'mcp__srv__add', 'mcp__srv__echo', 'read', 'tools_load', 'write'])
+    expect(specs.map((t) => t.name)).toEqual(['bash', 'mcp__srv__add', 'mcp__srv__echo', 'read', 'send_file', 'tools_load', 'write'])
     expect(specs.find((t) => t.name === 'mcp__srv__echo')).toMatchObject({ description: '回显 text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } })
     expect(specs.find((t) => t.name === 'mcp__srv__add')?.description).toBe('演示 的 add')
   })

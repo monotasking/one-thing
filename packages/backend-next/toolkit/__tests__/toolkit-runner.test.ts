@@ -44,15 +44,15 @@ class LoudTool extends Tool {
 }
 
 const toolkitOf = (tools: readonly Tool[]) => new Toolkit({
-  coreTools: tools, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+  coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
   permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir'): ToolRunContext => {
   const signal = new AbortController().signal
   return {
-    sessionId: 's', runId: 'r', workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger }, loadTools: () => Promise.resolve(),
+    sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
+    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger }, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
   }
 }
 

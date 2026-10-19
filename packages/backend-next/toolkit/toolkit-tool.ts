@@ -1,11 +1,22 @@
-import type { PermissionDecision } from '@onething/contract/session-records'
+import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 
+export interface FileNotice {
+  readonly text: string
+  readonly attachments: readonly NoticeAttachment[]
+}
+
+export interface DeliveryRequest {
+  readonly path: string
+  readonly caption: string | null
+}
+
 export interface ToolContext {
   readonly sessionId: string
   readonly runId: string
+  readonly origin: SessionOrigin
   readonly workdir: string | null
   readonly signal: AbortSignal
   readonly log: Logger
@@ -13,6 +24,7 @@ export interface ToolContext {
   readonly processGroups: { track(pgid: number): () => void }
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
+  deliver(request: DeliveryRequest): Promise<NoticeAttachment>
 }
 
 export class ToolArgsError extends Error {

@@ -23,6 +23,6 @@ describe('一轮里的工具面', () => {
     const tools = world.fake.requests.map((request) => JSON.stringify(request.tools))
     expect(tools).toHaveLength(3)
     expect(new Set(tools).size).toBe(1)
-    expect(world.fake.requests[0].tools.map((tool) => tool.name)).toEqual(['bash', 'read', 'write'])
+    expect(world.fake.requests[0].tools.map((tool) => tool.name)).toEqual(['bash', 'read', 'send_file', 'write'])
   })
 })

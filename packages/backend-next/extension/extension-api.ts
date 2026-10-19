@@ -1,7 +1,12 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
-import { ROOT_BRANCH_ID, type ExtRecord, type SealedSessionRecord, type SessionChannel, type SessionChannelPeer } from '@onething/contract/session-records'
-import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
+import {
+  NOTICE_ATTACHMENT_MAX_BYTES, ROOT_BRANCH_ID,
+  type ExtRecord, type NoticeAttachment, type NoticeFrom, type NoticeKind, type PermissionDecision, type SealedSessionRecord, type SessionChannel, type SessionChannelPeer, type SessionOrigin,
+} from '@onething/contract/session-records'
+import type { FoldedAssistantMessage, FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
@@ -14,7 +19,7 @@ import type { ApiKeyEntry, OAuthFlow, ProviderEntry } from '@onething/backend-ne
 import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed } from '@onething/backend-next/storage'
-import type { Tool, ToolSelection, ToolSet } from '@onething/backend-next/toolkit'
+import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
@@ -102,13 +107,28 @@ export interface SessionRecordAppended {
   readonly record: SealedSessionRecord
 }
 
+export interface NoticeFacts {
+  readonly kind: NoticeKind
+  readonly from: Omit<NoticeFrom, 'title'>
+  readonly text: string
+  readonly attachments?: readonly NoticeAttachment[]
+}
+
+export interface ExtensionNotice {
+  readonly kind?: 'status' | 'file'
+  readonly text: string
+  readonly attachments?: readonly { readonly path: string; readonly name?: string; readonly mime?: string }[]
+}
+
 export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
-  create(input: SessionCreateInput & { readonly channel?: SessionChannel }): Promise<{ readonly id: string }>
-  send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` }): Promise<SessionSendResult>
+  create(input: SessionCreateInput & { readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
+  send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
+  postNotice(to: { readonly sessionId: string }, notice: NoticeFacts): Promise<void>
+  respondPermission(sessionId: string, requestId: string, decision: PermissionDecision, by: `ext:${string}`): Promise<boolean>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
   cards(filter?: SessionChannelFilter): Promise<readonly SessionCard[]>
@@ -163,6 +183,8 @@ export interface ExtensionSessionsApi {
   rename(sessionId: string, title: string): Promise<void>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
+  notify(sessionId: string, notice: ExtensionNotice): Promise<void>
+  respondPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<boolean>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
   list(filter?: SessionChannelFilter): Promise<readonly SessionCard[]>
@@ -421,12 +443,34 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
       environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
-      create: async ({ channel, ...input }) => ({ id: (await wiring.collections().sessions.create(channel === undefined ? input : { ...input, channel: declaredChannel(wiring, channel) })).id }),
-      send: (sessionId, text, options) => wiring.collections().sessions.send(sessionId, {
-        text,
-        ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
-        source: `ext:${wiring.id}`,
-      }),
+      create: async ({ channel, ...input }) => {
+        const call = currentToolCall()
+        const created = { ...input, ...(channel === undefined ? {} : { channel: declaredChannel(wiring, channel) }), ...(call === null ? {} : { origin: call.origin }) }
+        return { id: (await wiring.collections().sessions.create(created)).id }
+      },
+      send: (sessionId, text, options) => {
+        const call = currentToolCall()
+        return wiring.collections().sessions.send(sessionId, {
+          text,
+          ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
+          source: `ext:${wiring.id}`,
+          ...(call === null ? {} : { origin: call.origin }),
+        })
+      },
+      notify: async (sessionId, notice) => {
+        const call = currentToolCall()
+        await wiring.collections().sessions.postNotice({ sessionId }, {
+          kind: notice.kind ?? 'status',
+          from: { sessionId: call?.sessionId ?? sessionId, runId: call?.runId ?? null, by: `ext:${wiring.id}` },
+          text: notice.text,
+          ...(notice.attachments === undefined ? {} : { attachments: await noticeAttachmentsOf(wiring.id, notice.attachments) }),
+        })
+      },
+      respondPermission: async (sessionId, requestId, decision) => {
+        const sessions = wiring.collections().sessions
+        await requireChannelOrigin(wiring, sessions, sessionId, requestId)
+        return sessions.respondPermission(sessionId, requestId, decision, `ext:${wiring.id}`)
+      },
       status: (sessionId) => wiring.collections().sessions.status(sessionId),
       children: (sessionId) => wiring.collections().sessions.children(sessionId),
       list: (filter) => wiring.collections().sessions.cards(filter),
@@ -434,7 +478,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const off = wiring.collections().sessions.onAppended((info) => {
           const warn = (err: unknown): void => { wiring.log.warn('session observe failed', { sessionId: info.sessionId, type: info.record.type, err }) }
           try {
-            const result: unknown = listener({ sessionId: info.sessionId, record: info.record })
+            const result: unknown = outsideToolCall(() => listener({ sessionId: info.sessionId, record: info.record }))
             if (result instanceof Promise) result.catch(warn)
           } catch (err) {
             warn(err)
@@ -476,7 +520,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const off = wiring.collections().inbox.onAppended((record) => {
           const warn = (err: unknown): void => { wiring.log.warn('inbox observe failed', { type: record.type, seq: record.seq, err }) }
           try {
-            const result: unknown = listener(record)
+            const result: unknown = outsideToolCall(() => listener(record))
             if (result instanceof Promise) result.catch(warn)
           } catch (err) {
             warn(err)
@@ -496,7 +540,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const off = wiring.collections().jobs.onAppended((info) => {
           const warn = (err: unknown): void => { wiring.log.warn('job observe failed', { jobId: info.jobId, type: info.record.type, err }) }
           try {
-            const result: unknown = listener(info)
+            const result: unknown = outsideToolCall(() => listener(info))
             if (result instanceof Promise) result.catch(warn)
           } catch (err) {
             warn(err)
@@ -548,6 +592,30 @@ function declaredChannel(wiring: ExtensionApiWiring, channel: { readonly id?: st
   const id = channel.id ?? wiring.channels[0]
   if (!wiring.channels.includes(id)) throw new ExtensionApiError(`扩展 ${wiring.id} 没有声明渠道 ${id}(声明了:${wiring.channels.join(', ')}),不能建它的会话`)
   return { id, peer: channel.peer }
+}
+
+async function requireChannelOrigin(wiring: ExtensionApiWiring, sessions: SessionFacts, sessionId: string, requestId: string): Promise<void> {
+  const folded = await sessions.fold(sessionId)
+  const permission = folded.permissions.find((p) => p.requestId === requestId)
+  if (permission === undefined) throw new ExtensionApiError(`会话 ${sessionId} 里没有权限请求 ${requestId}`)
+  const run = folded.messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === permission.runId)
+  const originSessionId = run?.origin.sessionId ?? null
+  const channel = originSessionId === null ? null : (await sessions.fold(originSessionId).catch(() => null))?.meta.channel ?? null
+  if (channel === null || !wiring.channels.includes(channel.id)) {
+    throw new ExtensionApiError(`扩展 ${wiring.id} 不能答权限请求 ${requestId}:这一轮的来源会话 ${originSessionId ?? '(不明)'} ${channel === null ? '不是渠道会话' : `是渠道 ${channel.id} 的会话`},只有声明了那个渠道的扩展能经渠道答`)
+  }
+}
+
+async function noticeAttachmentsOf(extensionId: string, attachments: NonNullable<ExtensionNotice['attachments']>): Promise<NoticeAttachment[]> {
+  const out: NoticeAttachment[] = []
+  for (const attachment of attachments) {
+    if (!path.isAbsolute(attachment.path)) throw new ExtensionApiError(`扩展 ${extensionId} 推的通知附件要是绝对路径:${attachment.path}`)
+    const stat = await fs.stat(attachment.path).catch(() => null)
+    if (stat === null || !stat.isFile()) throw new ExtensionApiError(`扩展 ${extensionId} 推的通知附件不是存在的普通文件:${attachment.path}`)
+    if (stat.size > NOTICE_ATTACHMENT_MAX_BYTES) throw new ExtensionApiError(`扩展 ${extensionId} 推的通知附件超过 ${NOTICE_ATTACHMENT_MAX_BYTES / 1024 / 1024}MB:${attachment.path}`)
+    out.push({ path: attachment.path, name: attachment.name ?? path.basename(attachment.path), mime: attachment.mime ?? 'application/octet-stream', bytes: stat.size })
+  }
+  return out
 }
 
 function apiKeyEntriesOf(entries: readonly ProviderEntry[]): ApiKeyEntry[] {

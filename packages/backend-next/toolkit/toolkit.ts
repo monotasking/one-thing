@@ -1,5 +1,6 @@
 import { bashTool } from './tools/toolkit-tool-bash.js'
 import { readTool } from './tools/toolkit-tool-read.js'
+import { sendFileTool } from './tools/toolkit-tool-send-file.js'
 import { writeTool } from './tools/toolkit-tool-write.js'
 
 export { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES } from './toolkit-runner.js'
@@ -15,4 +16,6 @@ export type { ProcessOutcome } from './toolkit-process-tool.js'
 export { ReadTool, readTool, READ_DEFAULT_LIMIT_LINES, READ_OUTPUT_LIMIT_BYTES } from './tools/toolkit-tool-read.js'
 export { WriteTool, writeTool } from './tools/toolkit-tool-write.js'
 export { BashTool, bashTool, BASH_DEFAULT_TIMEOUT_MS } from './tools/toolkit-tool-bash.js'
+export { currentToolCall, outsideToolCall } from './toolkit-call-scope.js'
 export const CORE_TOOLS = [readTool, writeTool, bashTool] as const
+export const DELIVER_TOOLS = [sendFileTool] as const

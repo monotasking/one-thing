@@ -20,7 +20,7 @@ import { extensionsContract } from '@onething/contract/extensions'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
-import { CORE_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, DELIVER_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
@@ -102,7 +102,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const permissions = new PermissionDesk({ clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'] })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
-  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
+  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
     stages: host, models, toolkit, permissions, executors, signals, defaults: options.defaults,

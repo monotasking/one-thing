@@ -4,13 +4,14 @@ import path from 'node:path'
 import type { SessionCard, SessionStatus } from '@onething/contract/session'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
-import type { ExtRecord, SealedSessionRecord, SessionChannel, SessionKind } from '@onething/contract/session-records'
+import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import type { SessionEnvironment } from '@onething/contract/stages'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import { messagesOnBranch } from './session-model-view.js'
+import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
 
 export interface CreateSessionInput {
   readonly id?: string
@@ -21,6 +22,7 @@ export interface CreateSessionInput {
   readonly providerId?: string
   readonly modelId?: string
   readonly channel?: SessionChannel
+  readonly origin?: SessionOrigin
 }
 
 export interface SessionListFilter {
@@ -36,14 +38,16 @@ interface ThreadPlace {
 
 export type SessionsListener = (info: SessionAppended) => void
 
-export class Sessions {
+type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'>
+
+export class Sessions implements NoticeBoard {
   private readonly open_ = new Map<string, Promise<Session>>()
   private readonly listeners = new Set<SessionsListener>()
-  private readonly deps: Omit<SessionDeps, 'index'>
+  private readonly deps: SessionsDeps
   private contributionRevision = 0
   private creating: Promise<unknown> = Promise.resolve()
 
-  private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: Omit<SessionDeps, 'index'>) {
+  private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: SessionsDeps) {
     this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
   }
 
@@ -56,7 +60,7 @@ export class Sessions {
     for (const pending of this.open_.values()) void pending.then((session) => { session.environment() })
   }
 
-  static async open(storage: Storage, deps: Omit<SessionDeps, 'index'>): Promise<Sessions> {
+  static async open(storage: Storage, deps: SessionsDeps): Promise<Sessions> {
     const index = await SessionIndex.load(storage)
     await index.reconcile()
     return new Sessions(storage, index, deps)
@@ -118,6 +122,19 @@ export class Sessions {
     return (await this.require(id)).status()
   }
 
+  async respondPermission(id: string, requestId: string, decision: PermissionDecision, by: `ext:${string}`): Promise<boolean> {
+    return (await this.require(id)).respondPermission(requestId, decision, by)
+  }
+
+  async postNotice(to: NoticeTarget, notice: NoticeDraft): Promise<void> {
+    if (!this.exists(to.sessionId) || this.index.get(to.sessionId)?.meta.deleted === true) {
+      this.deps.log.warn('notice dropped: target session missing or deleted', { to: to.sessionId, kind: notice.kind, from: notice.from.sessionId })
+      return
+    }
+    const title = this.index.get(notice.from.sessionId)?.meta.title ?? null
+    await (await this.open(to.sessionId)).postNotice(to.messageId, { ...notice, from: { ...notice.from, ...(title === null ? {} : { title }) } })
+  }
+
   private require(id: string): Promise<Session> {
     this.requireExisting(id)
     return this.open(id)
@@ -159,6 +176,7 @@ export class Sessions {
       ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
       ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
       ...(input.channel === undefined ? {} : { channel: input.channel }),
+      ...(input.origin === undefined ? {} : { origin: input.origin }),
     } })
     return session
   }
@@ -186,8 +204,9 @@ export class Sessions {
           for (const listener of this.listeners) listener(info)
         },
       })
-      session = await Session.open(id, ledger, { ...this.deps, index: this.index })
+      session = await Session.open(id, ledger, { ...this.deps, index: this.index, notices: this })
       await session.endInterruptedRun()
+      session.resumeQueued()
       return session
     })()
     this.open_.set(id, opening)

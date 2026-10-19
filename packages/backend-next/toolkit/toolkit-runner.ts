@@ -1,12 +1,14 @@
-import type { PermissionDecision } from '@onething/contract/session-records'
+import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
+import { runInToolCall } from './toolkit-call-scope.js'
+import { deliverableFile } from './toolkit-deliver.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
-import { ToolArgsError, type Tool, type ToolContext } from './toolkit-tool.js'
+import { ToolArgsError, type FileNotice, type Tool, type ToolContext } from './toolkit-tool.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
@@ -23,12 +25,14 @@ export interface ToolCallInput {
 export interface ToolRunContext {
   readonly sessionId: string
   readonly runId: string
+  readonly origin: SessionOrigin
   readonly workdir: string | null
   readonly tools: readonly string[]
   readonly askPolicy: AskPolicy
   readonly signal: AbortSignal
   readonly stageContext: StageContext
   loadTools(names: readonly string[]): Promise<void>
+  postFileNotice(notice: FileNotice): Promise<void>
 }
 
 export interface ToolkitRecorder extends PermissionRecorder {
@@ -52,6 +56,7 @@ interface PreparedCall {
 
 export interface ToolkitOptions {
   readonly coreTools: readonly Tool[]
+  readonly deliverTools: readonly Tool[]
   readonly stages: ExtensionHost
   readonly permissions: PermissionDesk
   readonly log: Logger
@@ -67,6 +72,8 @@ export class Toolkit {
   constructor(private readonly options: ToolkitOptions) {
     for (const tool of options.coreTools) this.register(tool, 'core')
     this.registerSet({ id: 'local', members: options.coreTools.map((tool) => tool.id) }, 'core')
+    for (const tool of options.deliverTools) this.register(tool, 'core')
+    this.registerSet({ id: 'deliver', members: options.deliverTools.map((tool) => tool.id) }, 'core')
     this.loader = new LoadTool(this)
     this.register(this.loader, 'core')
   }
@@ -200,7 +207,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await tool.run(args, this.toolContext(item, context, recorder))
+      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder)))
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false
@@ -214,9 +221,14 @@ export class Toolkit {
     const { call, tool } = item
     let questions = 0
     return {
-      sessionId: context.sessionId, runId: context.runId, workdir: context.workdir, signal: context.signal,
+      sessionId: context.sessionId, runId: context.runId, origin: context.origin, workdir: context.workdir, signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
       loadTools: (names) => context.loadTools(names),
+      deliver: async (request) => {
+        const attachment = await deliverableFile(context, request.path)
+        await context.postFileNotice({ text: request.caption ?? attachment.name, attachments: [attachment] })
+        return attachment
+      },
       askPermission: async (title, effects = tool.effects) => {
         questions += 1
         const outcome = await this.options.permissions.ask(

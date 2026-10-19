@@ -20,7 +20,7 @@ afterEach(async () => { await fs.rm(root, { recursive: true, force: true }) })
 async function oneTurn(ledger: SessionLedger, text = 'hi'): Promise<void> {
   await ledger.append({ type: 'session/created', data: { kind: 'chat', title: '第一场' } })
   await ledger.append({ type: 'message/user', data: { id: 'm1', branchId: 'main', content: text, attachments: [], source: 'user' } })
-  await ledger.append({ type: 'run/start', data: { runId: 'r1', branchId: 'main', userMessageId: 'm1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } } })
+  await ledger.append({ type: 'run/start', data: { runId: 'r1', branchId: 'main', userMessageId: 'm1', origin: { sessionId: ledger.sessionId, messageId: 'm1' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } } })
   await ledger.append({ type: 'part/end', data: { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'text', content: '你好', startedAt: 1, endedAt: 2 } })
   await ledger.append({ type: 'run/end', data: { runId: 'r1', outcome: 'completed' } })
 }
