@@ -29,6 +29,7 @@ S3-1 做到一半新进的(下一批修):
 | B19 | 测试直接用的 `jose` 没在 backend-next 显式声明(随 openid-client 与 MCP client 进来,两份锁文件里根上的版本不同) | 与 B10 一起在 `package.json` 加声明并更新两份锁文件 | `packages/backend-next/package.json` |
 | B20 | 第三方扩展读得到对话正文:`sessions.get` / `messagesOnBranch`、账本读、阶段数据(`request.before` 的 messages、`part.*`、`toolCall.*` 的 args 与 result、`turnSetup.userMessage`、`settle.lastAssistantText`)都带正文;user 档还有 `process.spawn` / `worker`、任意路径 `files.readText`、花钱的 `models.complete` | 在 `createExtensionApi(tier)` 一处做「去正文投影」(核心记录的 text / content / result / args 换成 `{ redacted, bytes }`),读正文改成清单声明的权限、安装时用户点头;spawn / worker / files 同样走权限。④-b 第三方装载之前定 | `extension/extension-api.ts`、核心阶段原语 |
 | B21 | 第三方装载前要补的宿主缺口:`HttpServer.mount` 开始监听后拒绝再挂路由(熔断后 `extensions.enable` 重新激活带路由的扩展会失败,dev 热重载同样);`activateAll` / `load` 一只失败整批失败;第三方清单的 settings 没登记;被停用扩展的依赖者不跟着停;内置扩展的 environment 变换短路恢复后环境缓存不失效 | 每只扩展一个可替换的挂载槽;user / dev 档单只失败只标 inactive;装载时登记 settings;停用沿依赖传播;恢复时 `environment.invalidate()` | `http-server/`、`extension/extension-host.ts`、`backend.ts` |
+| B22 | 扩展记录整串进环境:没声明折法的 `ext/<id>/*` 记录原样累积进 `state.ext[<id>]`(契约 `foldRecord` 的 `extFolds` 选项没有任何调用方传),`Session` 又把整个 `state.ext` 当环境输入;于是花费扩展每次请求一条、工具审查每次判一条,都让环境重算、发一次带全量 `ext` 的 `session.environment-changed`(10-19 真号测试里一轮 5 次,载荷随会话变长而变大) | 环境只收扩展声明要进环境的那几格(清单声明 ext 折法或「进环境的键」),其余 ext 记录不进环境输入;花费这类只记账的扩展不进环境 | `session/session-commands.ts`、`packages/contract/session-fold.ts`、扩展清单 |
 
 
 ## 二、等对应批次
