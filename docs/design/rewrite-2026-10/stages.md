@@ -14,7 +14,7 @@
 
 | 相位 | 由谁发(文件) | 跑几次 | 可改字段 | 改不了 | 预算 / 出错 |
 | --- | --- | --- | --- | --- | --- |
-| `environment` | `session/session-environment.ts` 的重算 | 输入变一次算一次 | `providerId` `modelId` `thinking`(四档或空,空 = 跟模型缺省;模型自己在 `ModelInfo.thinking` 声明有哪几档,要的档没有就夹到最近的)`executor` `systemPrompt` `tools`(标量;`tools` 是本会话给模型的工具 id 表,缺省 = 登记着的全部)；`flags`(记录,按键);`promptSystem` `promptTurn`(只追加) | 会话 id、种类、工作目录、`ext` 节点、输入指纹 | 50ms,**同步纯函数**,返回 Promise 不算,超预算不算;出错保持上一只的值 |
+| `environment` | `session/session-environment.ts` 的重算 | 输入变一次算一次 | `providerId` `modelId` `thinking`(四档或空,空 = 跟模型缺省;模型自己在 `ModelInfo.thinking` 声明有哪几档,要的档没有就夹到最近的)`executor` `systemPrompt` `tools` `noTools`(标量;`tools` 是本会话给模型的工具 id 表,缺省 = 登记着的全部;`noTools` 写 true 时这一会话最终工具面为空,连按需加载的工具与 `tools_load` 也不给,渠道会话用它,10-19 U37);`flags`(记录,按键);`promptSystem` `promptTurn`(只追加) | 会话 id、种类、工作目录、`channel`(渠道会话的 `{ id, peer }`,普通会话 null)、`ext` 节点、输入指纹 | 50ms,**同步纯函数**,返回 Promise 不算,超预算不算;出错保持上一只的值 |
 | `turnSetup` | `session/session-run.ts` 的 `setupTurn()`,`Session.send()` 调它、跑完才返回(拒发当场抛) | 一轮一次 | `override`(本轮覆盖:providerId / modelId / systemPrompt,给 Job 的 `run` 节点按节点改模型用)`askPolicy` `reject`(标量);`promptEphemeral`(只追加,进请求不落账) | 用户消息原文、分支、环境快照 | 2s;出错保持 |
 | `view` | `session/session-model-view.ts` 的 `history()` | 每次请求前一次 | `hide`(只追加)`replace`(记录,按消息 id)`compact`(标量) | 插入、改 role、改顺序 | 无固定预算,只认这一轮的中止(压缩闸要调模型,大转录就是要等);**出错 = 这一轮失败**(改模型所见的变换做不成就不能发,10-17 request-composition.md §4.5) |
 | `request.before` | `provider-call/provider-call-stream.ts` 的 `stream()` | 每次调模型 | `params` | system、messages、tools | 50ms;出错保持 |

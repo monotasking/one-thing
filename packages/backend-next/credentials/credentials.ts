@@ -1,6 +1,6 @@
 export { CredentialsPool, CREDENTIALS_LOCKED_SIGNAL, CREDENTIALS_UNLOCKED_SIGNAL } from './credentials-pool.js'
 export type { CredentialsPoolOptions, CredentialInput, CredentialsListener } from './credentials-pool.js'
-export type { ApiKeyEntry, CredentialEntry, OAuthEntry } from './credentials-entry.js'
+export type { ApiKeyEntry, CredentialEntry, OAuthEntry, ProviderEntry } from './credentials-entry.js'
 export type { KeychainOptions } from './credentials-keychain.js'
 export { CredentialsLogin, CREDENTIALS_LOGIN_SIGNAL } from './credentials-login.js'
 export type { CredentialsLoginOptions } from './credentials-login.js'

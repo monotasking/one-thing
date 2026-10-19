@@ -22,6 +22,6 @@ describe('阶段类型与表', () => {
 
   it('TurnSetup 的本轮覆盖三格与 askPolicy、reject、promptEphemeral 是它全部的可改字段', () => {
     expectTypeOf<MutableKeys<TurnSetup>>().toEqualTypeOf<'override' | 'askPolicy' | 'reject' | 'promptEphemeral'>()
-    expectTypeOf<MutableKeys<StageData['environment']>>().toEqualTypeOf<'providerId' | 'modelId' | 'thinking' | 'executor' | 'systemPrompt' | 'flags' | 'tools' | 'promptSystem' | 'promptTurn'>()
+    expectTypeOf<MutableKeys<StageData['environment']>>().toEqualTypeOf<'providerId' | 'modelId' | 'thinking' | 'executor' | 'systemPrompt' | 'flags' | 'tools' | 'noTools' | 'promptSystem' | 'promptTurn'>()
   })
 })

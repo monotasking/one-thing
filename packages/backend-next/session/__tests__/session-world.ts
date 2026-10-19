@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
+import type { CredentialsPool } from '@onething/backend-next/credentials'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
 import type { HttpServerAddress } from '@onething/backend-next/http-server'
 import type { Inbox } from '@onething/backend-next/inbox'
@@ -31,6 +32,7 @@ export interface World {
   readonly settings: Settings
   readonly inbox: Inbox
   readonly jobs: JobRunner
+  readonly credentials: CredentialsPool
   readonly address: HttpServerAddress | null
   reopen(options?: { readonly offlineMs?: number }): Promise<World>
   crash(): Promise<World>
@@ -59,7 +61,7 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
   return {
     root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models,
-    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, jobs: backend.jobs, address: backend.address(),
+    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, jobs: backend.jobs, credentials: backend.credentials, address: backend.address(),
     reopen: async (reopenOptions = {}) => {
       await backend.dispose()
       return buildWorld({ ...options, root, clock: createManualClock(clock.now() + (reopenOptions.offlineMs ?? 0)) })

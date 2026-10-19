@@ -8,6 +8,7 @@ import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { SessionBusyError } from '../session-commands.js'
 import { SessionLedger } from '../session-ledger.js'
 import { sessionRoutes } from '../session-routes.js'
+import { Client, Transport } from '@onething/client-next/client-next'
 import { buildWorld, type World } from './session-world.js'
 
 let world: World
@@ -32,7 +33,7 @@ async function waitFor(condition: () => Promise<boolean>, attempts = 200): Promi
   throw new Error('等不到条件成立')
 }
 
-async function listCards(input: { parent?: string } = {}): Promise<Page<SessionCard>> {
+async function listCards(input: { parent?: string; channel?: { id: string; peerId?: string } } = {}): Promise<Page<SessionCard>> {
   const response = await sessionRoutes(world.sessions).request('/api/session/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
   return (await response.json()) as Page<SessionCard>
 }
@@ -273,6 +274,61 @@ describe('项目与线程', () => {
     await thread.idle()
     expect(thread.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
     expect(project.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
+  })
+})
+
+describe('渠道会话', () => {
+  const peer = { kind: 'user' as const, id: 'peer-1', name: '小王' }
+
+  it('建会话带 channel:session/created 记下它,折账 meta、卡片与环境都带;普通会话的卡片与环境是 null;重开后照旧(索引重扫也折得出)', async () => {
+    const im = await world.sessions.create({ title: 'IM · 小王', channel: { id: 'im', peer } })
+    const plain = await world.sessions.create({ title: '普通' })
+    const created = (await world.sessions.readLedger(im.id)).find((record) => record.type === 'session/created')
+    expect(created?.data).toEqual({ kind: 'chat', title: 'IM · 小王', channel: { id: 'im', peer } })
+    expect(im.fold().meta.channel).toEqual({ id: 'im', peer })
+    expect(plain.fold().meta.channel).toBeUndefined()
+    expect(im.environment().channel).toEqual({ id: 'im', peer })
+    expect(plain.environment().channel).toBeNull()
+    const cards = await world.sessions.cards()
+    expect(cards.find((card) => card.id === im.id)?.channel).toEqual({ id: 'im', peer })
+    expect(cards.find((card) => card.id === plain.id)?.channel).toBeNull()
+    await fs.rm(world.storage.pathOf('sessions-index.json'))
+    const reopened = await world.reopen()
+    world = reopened
+    expect((await reopened.sessions.cards()).find((card) => card.id === im.id)?.channel).toEqual({ id: 'im', peer })
+  })
+
+  it('session.list 给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的;删了的不列;没有 channel 照旧全列', async () => {
+    const a1 = await world.sessions.create({ channel: { id: 'im', peer } })
+    const a2 = await world.sessions.create({ channel: { id: 'im', peer } })
+    const b = await world.sessions.create({ channel: { id: 'im', peer: { kind: 'user', id: 'peer-2' } } })
+    const other = await world.sessions.create({ channel: { id: 'mail', peer } })
+    await world.sessions.create({})
+    const gone = await world.sessions.create({ channel: { id: 'im', peer } })
+    await gone.appendMeta({ type: 'session/deleted', data: {} })
+    const ids = (page: Page<SessionCard>): string[] => page.items.map((card) => card.id).sort()
+    expect(ids(await listCards({ channel: { id: 'im' } }))).toEqual([a1.id, a2.id, b.id].sort())
+    expect(ids(await listCards({ channel: { id: 'im', peerId: 'peer-1' } }))).toEqual([a1.id, a2.id].sort())
+    expect(ids(await listCards({ channel: { id: 'mail' } }))).toEqual([other.id])
+    expect(ids(await listCards({ channel: { id: 'none' } }))).toEqual([])
+    expect((await listCards()).items).toHaveLength(5)
+    expect((await world.sessions.cards({ channel: { id: 'im', peerId: 'peer-2' } })).map((card) => card.id)).toEqual([b.id])
+  })
+
+  it('界面经契约 session.create 带 channel 整条拒(INVALID_INPUT,只有扩展能建渠道会话),不留会话;不认识的字段同样拒;合规的照建', async () => {
+    const served = await buildWorld({ http: true })
+    try {
+      const address = served.address
+      if (address === null) throw new Error('no http')
+      const client = new Client(new Transport({ baseUrl: address.baseUrl, token: address.token }))
+      await expect(client.transport.call('session', 'create', { title: '冒充', channel: { id: 'im', peer } })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+      await expect(client.transport.call('session', 'create', { title: '拼错', titel: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+      expect(await served.sessions.cards()).toEqual([])
+      expect(await client.transport.call('session', 'create', { title: '正常' })).toMatchObject({ id: expect.any(String) })
+      expect((await served.sessions.cards()).map((card) => [card.title, card.channel])).toEqual([['正常', null]])
+    } finally {
+      await served.dispose()
+    }
   })
 })
 

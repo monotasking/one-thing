@@ -210,6 +210,31 @@ describe('工具跑到一半问人', () => {
   })
 })
 
+describe('environment 的 noTools', () => {
+  const quietChannel = defineExtension({
+    manifest: { id: 'quiet-channel', name: 'quiet-channel', version: '0', description: '渠道 im 的会话写 noTools', channels: ['im'] },
+    activate(api) {
+      api.stages.transform('environment', (environment) => (environment.channel?.id === 'im' ? { noTools: true } : {}))
+    },
+  })
+
+  it('一只扩展写 noTools true:工具面是空的(压过 agent 挑的常驻工具、tools_load 与用户加载过的按需工具),请求不带工具,模型硬调也不跑;与 agent 写 tools 不算冲突;别的会话照旧', async () => {
+    const w = world = await buildWorld({ extensions: [probeTools, agentExtension, quietChannel] })
+    w.fake.script([{ toolCalls: [{ id: 'x1', name: 'bash', args: { command: 'echo hi' } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+    const quiet = await w.sessions.create({ channel: { id: 'im', peer: { kind: 'user', id: 'p1' } } })
+    const loud = await w.sessions.create({ workdir: w.workdir })
+    await quiet.loadTools(['probe'])
+    expect(quiet.environment()).toMatchObject({ noTools: true, tools: [] })
+    expect(loud.environment().noTools).toBe(false)
+    expect(loud.environment().tools).toEqual(RESIDENT_SURFACE)
+    await quiet.send({ text: '跑个命令' })
+    expect((await quiet.idle())?.outcome).toBe('completed')
+    expect(w.fake.requests.map((request) => request.tools)).toEqual([[], []])
+    const reply = quiet.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
+    expect(reply?.parts.find((p) => p.kind === 'tool')).toMatchObject({ toolId: 'bash', ok: false, result: { text: '工具 bash 不在本会话的工具面上' } })
+  })
+})
+
 async function waitFor(condition: () => boolean, attempts = 200): Promise<void> {
   for (let i = 0; i < attempts && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
   expect(condition()).toBe(true)

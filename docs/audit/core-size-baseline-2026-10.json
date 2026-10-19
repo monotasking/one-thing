@@ -5,7 +5,7 @@
       "classes": []
     },
     "credentials": {
-      "lines": 963,
+      "lines": 1007,
       "classes": [
         "CredentialsLogin",
         "CredentialsPool",
@@ -14,7 +14,7 @@
       ]
     },
     "extension": {
-      "lines": 1334,
+      "lines": 1368,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -95,7 +95,7 @@
       ]
     },
     "session": {
-      "lines": 1577,
+      "lines": 1592,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -150,6 +150,6 @@
     }
   },
   "rootLines": 194,
-  "contractLines": 1695,
-  "totalLines": 9896
+  "contractLines": 1725,
+  "totalLines": 10019
 }

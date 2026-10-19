@@ -75,7 +75,7 @@ export function sessionRoutes(sessions: Sessions): Hono {
 
 function listPage(sessions: Sessions, input: QueryInput<SessionContract, 'list'>): Page<SessionCard> {
   const limit = clampPageLimit(input.limit)
-  const rows = sessions.list({ parent: input.parent }).filter((row) => !row.meta.deleted)
+  const rows = sessions.list({ parent: input.parent, channel: input.channel }).filter((row) => !row.meta.deleted)
   const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex((row) => row.meta.id === input.cursor) + 1)
   const slice = rows.slice(start, start + limit)
   return { items: slice.map(cardOf), nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }

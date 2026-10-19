@@ -220,6 +220,54 @@ describe('扩展经 api 用到的通用件', () => {
     await expect(sessions!.children('ghost')).rejects.toThrow(/没有这个会话/)
   })
 
+  it('api.sessions.create 带 channel:清单只声明一个渠道时 id 可省、核心填上;声明了多个时必须给且在清单里;没声明却传、或传了没声明的 id 抛 ExtensionApiError 且不建会话;api.sessions.list 可按渠道与对方筛', async () => {
+    const apis: Record<string, ExtensionApi['sessions']> = {}
+    const b = await assemble([
+      ext('im', (api) => { apis.im = api.sessions }, { channels: ['im'] }),
+      ext('multi', (api) => { apis.multi = api.sessions }, { channels: ['sms', 'mail'] }),
+      ext('plain', (api) => { apis.plain = api.sessions }),
+    ])
+    const peer = { kind: 'user' as const, id: 'p1', name: '小王' }
+    const one = await apis.im.create({ title: 'IM', channel: { peer } })
+    expect((await b.sessions.fold(one.id)).meta.channel).toEqual({ id: 'im', peer })
+    const mail = await apis.multi.create({ channel: { id: 'mail', peer } })
+    expect((await b.sessions.fold(mail.id)).meta.channel).toEqual({ id: 'mail', peer })
+    await expect(apis.multi.create({ channel: { peer } })).rejects.toThrow('扩展 multi 声明了 2 个渠道(sms, mail),建渠道会话要给 channel.id')
+    await expect(apis.multi.create({ channel: { id: 'im', peer } })).rejects.toThrow('扩展 multi 没有声明渠道 im(声明了:sms, mail),不能建它的会话')
+    await expect(apis.im.create({ channel: { id: 'mail', peer } })).rejects.toBeInstanceOf(ExtensionApiError)
+    await expect(apis.plain.create({ channel: { peer } })).rejects.toThrow('扩展 plain 的清单没有声明 channels,不能建渠道会话')
+    await apis.plain.create({ title: '普通' })
+    expect((await b.sessions.cards()).map((card) => card.channel?.id ?? null).sort()).toEqual(['im', 'mail', null].sort())
+    expect((await apis.plain.list({ channel: { id: 'im', peerId: 'p1' } })).map((card) => card.id)).toEqual([one.id])
+    expect(await apis.plain.list({ channel: { id: 'im', peerId: 'p2' } })).toEqual([])
+    expect(await apis.plain.list()).toHaveLength(3)
+  })
+
+  it('渠道 id 不合法或被两只扩展声明:装配时就抛 ExtensionLoadError', async () => {
+    await expect(assemble([ext('a', () => {}, { channels: ['im'] }), ext('b', () => {}, { channels: ['im'] })])).rejects.toThrow('渠道 im 声明了两次(a 与 b)')
+    await expect(assemble([ext('c', () => {}, { channels: ['IM!'] })])).rejects.toThrow('扩展 c 声明的渠道 id 不合法:IM!')
+  })
+
+  it('api.secrets 只碰自己 owner(ext:<id>)的密文:set / get / delete;别的扩展同名拿不到;凭证池卡片是 secret、不带原文;credentials remove 删了它 get 就答 null', async () => {
+    const secrets: Record<string, ExtensionApi['secrets']> = {}
+    const b = await assemble([ext('im', (api) => { secrets.im = api.secrets }), ext('mail', (api) => { secrets.mail = api.secrets })])
+    await secrets.im.set('bot_token', 'tok-im-1')
+    expect(await secrets.im.get('bot_token')).toBe('tok-im-1')
+    expect(await secrets.mail.get('bot_token')).toBeNull()
+    await secrets.mail.set('bot_token', 'tok-mail-1')
+    await secrets.im.set('bot_token', 'tok-im-2')
+    expect([await secrets.im.get('bot_token'), await secrets.mail.get('bot_token')]).toEqual(['tok-im-2', 'tok-mail-1'])
+    const cards = await b.credentials.list()
+    expect(cards.map((card) => (card.kind === 'secret' ? [card.owner, card.name] : null))).toEqual([['ext:im', 'bot_token'], ['ext:mail', 'bot_token']])
+    expect(JSON.stringify(cards)).not.toContain('tok-')
+    expect(await secrets.mail.delete('bot_token')).toBe(true)
+    expect(await secrets.mail.delete('bot_token')).toBe(false)
+    expect(await secrets.im.get('bot_token')).toBe('tok-im-2')
+    const imCard = (await b.credentials.list()).find((card) => card.kind === 'secret')
+    await b.credentials.remove(imCard!.id)
+    expect(await secrets.im.get('bot_token')).toBeNull()
+  })
+
   it('api.sessions.observe 收到所有会话追加的每条账本记录(与账本逐条相同、sessionId 对);扩展停用后自动退订;监听者抛错不挡账本', async () => {
     const seen: Array<{ sessionId: string; type: string; seq: number }> = []
     const b = await assemble([

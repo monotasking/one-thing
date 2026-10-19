@@ -3,6 +3,17 @@ import type { TurnBlock } from './stages.js'
 
 export type SessionKind = 'chat' | 'coding' | 'project'
 
+export interface SessionChannelPeer {
+  readonly kind: 'user' | 'group'
+  readonly id: string
+  readonly name?: string
+}
+
+export interface SessionChannel {
+  readonly id: string
+  readonly peer: SessionChannelPeer
+}
+
 export type RunOutcome = 'completed' | 'failed' | 'aborted'
 
 export interface Usage {
@@ -33,6 +44,7 @@ export type SessionCreated = Rec<'session/created', {
   readonly ordinal?: number
   readonly providerId?: string
   readonly modelId?: string
+  readonly channel?: SessionChannel
 }>
 export type SessionRenamed = Rec<'session/renamed', { readonly title: string; readonly by: 'user' | `ext:${string}` }>
 export type SessionArchived = Rec<'session/archived', { readonly archived: boolean }>

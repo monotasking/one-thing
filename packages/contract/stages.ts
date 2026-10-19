@@ -1,5 +1,5 @@
 import type { Attachment, Inline, Ref } from './shapes.js'
-import type { PermissionDecision, SessionKind, ToolResult, Usage } from './session-records.js'
+import type { PermissionDecision, SessionChannel, SessionKind, ToolResult, Usage } from './session-records.js'
 
 export type Stage =
   | 'environment'
@@ -45,6 +45,7 @@ export interface SessionEnvironment {
   readonly workdir: string | null
   readonly parentSessionId: string | null
   readonly ordinal: number | null
+  readonly channel: SessionChannel | null
   readonly ext: Readonly<Record<string, unknown>>
   readonly inputsHash: string
   providerId: string
@@ -54,6 +55,7 @@ export interface SessionEnvironment {
   systemPrompt: SystemPromptMode
   flags: Readonly<Record<string, boolean>>
   tools: readonly string[]
+  noTools: boolean
   promptSystem: Appendable<SystemSegment>
   promptTurn: Appendable<TurnBlock>
 }
@@ -259,7 +261,7 @@ export const STAGE_NAMES = Object.keys(STAGES) as readonly Stage[]
 export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends [never] ? never : S }[Stage]
 
 export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
-  environment: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'tools', 'promptSystem', 'promptTurn'],
+  environment: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'tools', 'noTools', 'promptSystem', 'promptTurn'],
   turnSetup: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
   view: ['hide', 'replace', 'compact'],
   'request.before': ['params'],

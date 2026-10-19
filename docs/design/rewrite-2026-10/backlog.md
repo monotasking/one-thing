@@ -30,6 +30,8 @@ S3-1 做到一半新进的(下一批修):
 | B20 | 第三方扩展读得到对话正文:`sessions.get` / `messagesOnBranch`、账本读、阶段数据(`request.before` 的 messages、`part.*`、`toolCall.*` 的 args 与 result、`turnSetup.userMessage`、`settle.lastAssistantText`)都带正文;user 档还有 `process.spawn` / `worker`、任意路径 `files.readText`、花钱的 `models.complete` | 在 `createExtensionApi(tier)` 一处做「去正文投影」(核心记录的 text / content / result / args 换成 `{ redacted, bytes }`),读正文改成清单声明的权限、安装时用户点头;spawn / worker / files 同样走权限。④-b 第三方装载之前定 | `extension/extension-api.ts`、核心阶段原语 |
 | B21 | 第三方装载前要补的宿主缺口:`HttpServer.mount` 开始监听后拒绝再挂路由(熔断后 `extensions.enable` 重新激活带路由的扩展会失败,dev 热重载同样);`activateAll` / `load` 一只失败整批失败;第三方清单的 settings 没登记;被停用扩展的依赖者不跟着停;内置扩展的 environment 变换短路恢复后环境缓存不失效 | 每只扩展一个可替换的挂载槽;user / dev 档单只失败只标 inactive;装载时登记 settings;停用沿依赖传播;恢复时 `environment.invalidate()` | `http-server/`、`extension/extension-host.ts`、`backend.ts` |
 | B22 | 扩展记录整串进环境:没声明折法的 `ext/<id>/*` 记录原样累积进 `state.ext[<id>]`(契约 `foldRecord` 的 `extFolds` 选项没有任何调用方传),`Session` 又把整个 `state.ext` 当环境输入;于是花费扩展每次请求一条、工具审查每次判一条,都让环境重算、发一次带全量 `ext` 的 `session.environment-changed`(10-19 真号测试里一轮 5 次,载荷随会话变长而变大) | 环境只收扩展声明要进环境的那几格(清单声明 ext 折法或「进环境的键」),其余 ext 记录不进环境输入;花费这类只记账的扩展不进环境 | `session/session-commands.ts`、`packages/contract/session-fold.ts`、扩展清单 |
+| B23 | 微信几处边角:-14 现在是停轮询要重登,官方插件当「会话超时」暂停 1 小时后自动重试;二维码 5 分钟过期不自动换新码;机房跳转(`scaned_but_redirect`)只在生产路径走、测不到;配对码验证(`need_verifycode`)不支持;限流计数在内存里、重启清零;发送队列全局串行,一位联系人退避会拖慢别人;`handled.json` 丢了时那一刻没处理完的消息会跳过;群聊、图片 / 语音 / 文件、「正在输入」没做 | 照官方插件改 -14 的处理;按联系人分发送队列;其余按需 | `extensions/wechat/` |
+| B24 | `noTools` 会话里仍然挂着 MCP 等扩展的环境块(列着工具名),面上却没有工具,模型可能困惑 | 列工具的环境块在 `noTools` 时不挂(或由核心在 noTools 时丢掉标了「工具相关」的块) | `extensions/mcp/`、`session/session-environment.ts` |
 
 
 ## 二、等对应批次

@@ -28,6 +28,7 @@ export interface ExtensionManifest {
   readonly requires?: readonly string[]
   readonly storage?: ExtensionStorageSpec
   readonly settings?: ExtensionSettingsSpec
+  readonly channels?: readonly string[]
 }
 
 export const EXTENSION_ID_PATTERN = /^[a-z][a-z0-9-]*$/

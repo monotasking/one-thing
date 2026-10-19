@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { SessionCard, SessionStatus } from '@onething/contract/session'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
-import type { ExtRecord, SealedSessionRecord, SessionKind } from '@onething/contract/session-records'
+import type { ExtRecord, SealedSessionRecord, SessionChannel, SessionKind } from '@onething/contract/session-records'
 import type { SessionEnvironment } from '@onething/contract/stages'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
@@ -20,6 +20,12 @@ export interface CreateSessionInput {
   readonly parentSessionId?: string
   readonly providerId?: string
   readonly modelId?: string
+  readonly channel?: SessionChannel
+}
+
+export interface SessionListFilter {
+  readonly parent?: string
+  readonly channel?: { readonly id: string; readonly peerId?: string }
 }
 
 interface ThreadPlace {
@@ -56,10 +62,12 @@ export class Sessions {
     return new Sessions(storage, index, deps)
   }
 
-  list(options: { readonly parent?: string } = {}): readonly SessionIndexRow[] {
-    if (options.parent === undefined) return this.index.list()
-    return this.index.list()
-      .filter((row) => row.meta.parentSessionId === options.parent)
+  list(filter: SessionListFilter = {}): readonly SessionIndexRow[] {
+    const { channel } = filter
+    const rows = channel === undefined ? this.index.list() : this.index.list().filter((row) => row.meta.channel?.id === channel.id && (channel.peerId === undefined || row.meta.channel.peer.id === channel.peerId))
+    if (filter.parent === undefined) return rows
+    return rows
+      .filter((row) => row.meta.parentSessionId === filter.parent)
       .sort((a, b) => (a.meta.ordinal ?? 0) - (b.meta.ordinal ?? 0))
   }
 
@@ -68,8 +76,8 @@ export class Sessions {
     return this.list({ parent: id }).filter((row) => !row.meta.deleted).map(cardOf)
   }
 
-  async cards(): Promise<SessionCard[]> {
-    return this.list().filter((row) => !row.meta.deleted).map(cardOf)
+  async cards(filter: SessionListFilter = {}): Promise<SessionCard[]> {
+    return this.list(filter).filter((row) => !row.meta.deleted).map(cardOf)
   }
 
   exists(id: string): boolean {
@@ -141,6 +149,7 @@ export class Sessions {
     if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     if (workdir !== undefined) await requireWorkdir(workdir)
+    if (input.channel !== undefined) requireChannel(input.channel)
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
@@ -149,6 +158,7 @@ export class Sessions {
       ...(thread === null ? {} : { parentSessionId: thread.parentSessionId, ordinal: thread.ordinal }),
       ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
       ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+      ...(input.channel === undefined ? {} : { channel: input.channel }),
     } })
     return session
   }
@@ -188,6 +198,11 @@ export class Sessions {
     for (const pending of this.open_.values()) await (await pending).close()
     this.open_.clear()
   }
+}
+
+function requireChannel(channel: SessionChannel): void {
+  if (channel.id.length === 0 || channel.peer.id.length === 0) throw new Error('渠道会话要有渠道 id 与对方 id')
+  if (channel.peer.kind !== 'user' && channel.peer.kind !== 'group') throw new Error(`渠道会话的对方只能是 user 或 group,不是 ${String(channel.peer.kind)}`)
 }
 
 async function requireWorkdir(workdir: string): Promise<void> {

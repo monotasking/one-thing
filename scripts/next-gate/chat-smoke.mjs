@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -758,6 +758,136 @@ try {
       for (const [key, value] of Object.entries(savedNoProxy)) if (value !== undefined) env[key] = value
       proxyServer.kill('SIGKILL')
       rmSync(proxyDir, { recursive: true, force: true })
+    }
+    const wechatDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-wechat-'))
+    const wechatScript = path.join(wechatDir, 'fake-ilink.mjs')
+    const wechatPortFile = path.join(wechatDir, 'port')
+    const wechatLogFile = path.join(wechatDir, 'requests.jsonl')
+    const wechatToken = 'smoke-wechat-bot-token-7f3a'
+    writeFileSync(wechatScript, [
+      "import { appendFileSync, writeFileSync } from 'node:fs'",
+      "import { createServer } from 'node:http'",
+      'const [portFile, logFile, botToken] = process.argv.slice(2)',
+      'const state = { confirmed: false, batches: [], cursor: 0, base: "" }',
+      "const log = (entry) => appendFileSync(logFile, JSON.stringify(entry) + '\\n')",
+      "const json = (res, value) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }",
+      'const server = createServer((req, res) => {',
+      "  let body = ''",
+      "  req.on('data', (chunk) => { body += chunk })",
+      "  req.on('end', () => {",
+      "    const url = new URL(req.url, 'http://127.0.0.1')",
+      "    if (url.pathname === '/control') { const control = JSON.parse(body); if (control.confirm) state.confirmed = true; if (control.deliver) state.batches.push(control.deliver); return json(res, {}) }",
+      "    if (url.pathname === '/ilink/bot/get_bot_qrcode') { log({ kind: 'qrcode' }); return json(res, { qrcode: 'smoke-qr', qrcode_img_content: 'https://smoke.weixin.test/qr/smoke-qr' }) }",
+      "    if (url.pathname === '/ilink/bot/get_qrcode_status') {",
+      "      log({ kind: 'qrcode-status' })",
+      "      if (state.confirmed) return json(res, { status: 'confirmed', bot_token: botToken, baseurl: state.base, ilink_bot_id: 'smoke-bot@im.bot', ilink_user_id: 'smoke-owner' })",
+      "      return setTimeout(() => json(res, { status: 'wait' }), 200)",
+      '    }',
+      "    if (url.pathname === '/ilink/bot/getupdates') {",
+      "      const parsed = JSON.parse(body)",
+      "      log({ kind: 'getupdates', cursor: parsed.get_updates_buf, bearer: req.headers.authorization === 'Bearer ' + botToken })",
+      '      const batch = state.batches.shift()',
+      "      if (batch !== undefined) { state.cursor += 1; return json(res, { ret: 0, msgs: batch, get_updates_buf: 'smoke-buf-' + state.cursor }) }",
+      "      return setTimeout(() => json(res, { ret: 0, msgs: [], get_updates_buf: 'smoke-buf-' + state.cursor }), 200)",
+      '    }',
+      "    if (url.pathname === '/ilink/bot/sendmessage') {",
+      '      const msg = JSON.parse(body).msg',
+      "      log({ kind: 'send', to: msg.to_user_id, contextToken: msg.context_token, text: msg.item_list[0].text_item.text, bearer: req.headers.authorization === 'Bearer ' + botToken })",
+      '      return json(res, { ret: 0 })',
+      '    }',
+      '    res.writeHead(404)',
+      '    res.end()',
+      '  })',
+      '})',
+      "server.listen(0, '127.0.0.1', () => { state.base = 'http://127.0.0.1:' + server.address().port; writeFileSync(portFile, String(server.address().port)) })",
+    ].join('\n'))
+    const wechatServer = spawn(process.execPath, [wechatScript, wechatPortFile, wechatLogFile, wechatToken], { stdio: 'ignore' })
+    try {
+      const wechatPort = await pollFor(() => (existsSync(wechatPortFile) ? readFileSync(wechatPortFile, 'utf8') : null))
+      const ilinkBase = `http://127.0.0.1:${wechatPort}`
+      const ilinkLog = () => (existsSync(wechatLogFile) ? parseLines(readFileSync(wechatLogFile, 'utf8')) : [])
+      const ilinkControl = (body) => fetch(`${ilinkBase}/control`, { method: 'POST', body: JSON.stringify(body) })
+      const sentToWechat = () => ilinkLog().filter((entry) => entry.kind === 'send')
+      const polls = () => ilinkLog().filter((entry) => entry.kind === 'getupdates').length
+      const wechatMessage = (id, text) => ({ message_id: id, from_user_id: 'wx-smoke', to_user_id: 'smoke-bot@im.bot', message_type: 1, context_token: `smoke-ctx-${id}`, nickname: '冒烟联系人', item_list: [{ type: 1, text_item: { text } }] })
+      const wechatSessions = () => cli('session', 'list', '--input', JSON.stringify({ channel: { id: 'wechat' } })).lines[0]?.items ?? []
+      const wechatEvents = () => (cli('inbox', 'list', 'limit=200').lines[0]?.items ?? []).filter((record) => record.type === 'event/received' && record.data.source === 'ext:wechat')
+      const wechatStatus = () => cli('wechat', 'status').lines[0]
+      const storeFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? storeFiles(path.join(dir, entry.name)) : [path.join(dir, entry.name)]))
+      env.ONETHING_NEXT_WECHAT_ILINK_BASE = ilinkBase
+      cli('backend', 'stop')
+      const wechatStarted = cli('backend', 'start')
+      const wechatEnabled = cli('settings', 'patch', 'id=wechat', 'patch={"enabled":true}')
+      const loginAnswer = cli('wechat', 'login')
+      await pollFor(() => ilinkLog().some((entry) => entry.kind === 'qrcode-status'))
+      const beforeScan = wechatStatus()
+      await ilinkControl({ confirm: true })
+      const afterScan = await pollFor(() => { const s = wechatStatus(); return s?.loggedIn === true && s.polling === true ? s : null })
+      const credentialCards = cli('credentials', 'list')
+      const wechatSecrets = (credentialCards.lines[0] ?? []).filter((card) => card.kind === 'secret' && card.owner === 'ext:wechat')
+      const plainHits = storeFiles(store).filter((file) => readFileSync(file).includes(wechatToken))
+      check('⑯ 假 iLink 配进 ONETHING_NEXT_WECHAT_ILINK_BASE 重起后端、设置开 wechat.enabled:wechat login 答假 iLink 的二维码内容与到期时刻;扫码前 loggedIn false;假服务器标成已扫后 status.loggedIn 真、polling 真、account 是机器人账号',
+        wechatStarted.code === 0 && wechatEnabled.code === 0 && loginAnswer.code === 0 && loginAnswer.lines[0]?.qrcode === 'https://smoke.weixin.test/qr/smoke-qr' && typeof loginAnswer.lines[0]?.expiresAt === 'number'
+          && beforeScan?.loggedIn === false && afterScan?.account?.id === 'smoke-bot@im.bot' && afterScan.lastError === null,
+        `${loginAnswer.raw}\n${JSON.stringify(beforeScan)}\n${JSON.stringify(afterScan)}`)
+      check('⑯ 凭证池里多了 ext:wechat 的 secret 卡片(bot_token 与 base_url),输出里没有令牌原文;store 里任何文件都搜不到令牌明文;getupdates 带的是这把令牌',
+        credentialCards.code === 0 && JSON.stringify(wechatSecrets.map((card) => card.name).sort()) === JSON.stringify(['base_url', 'bot_token']) && !credentialCards.raw.includes(wechatToken) && plainHits.length === 0
+          && ilinkLog().filter((entry) => entry.kind === 'getupdates').every((entry) => entry.bearer === true),
+        `${credentialCards.raw}\nplain=${JSON.stringify(plainHits)}`)
+      const pollsBeforeStranger = polls()
+      await ilinkControl({ deliver: [wechatMessage(1, '名单外的悄悄话')] })
+      await pollFor(() => polls() >= pollsBeforeStranger + 3)
+      check('⑯ 白名单里没人时投一条消息:收件账本里没有微信事件、没建微信会话、没发回复',
+        wechatEvents().length === 0 && wechatSessions().length === 0 && sentToWechat().length === 0,
+        `${JSON.stringify(wechatEvents())}\n${JSON.stringify(wechatSessions())}`)
+      const allowed = cli('settings', 'patch', 'id=wechat', 'patch={"allowlist":["wx-smoke"]}')
+      const longText = `${'长'.repeat(1500)}。${'短'.repeat(800)}`
+      await ilinkControl({ deliver: [wechatMessage(2, longText)] })
+      const firstReply = await pollFor(() => (sentToWechat().length >= 2 ? sentToWechat() : null))
+      const firstSessions = wechatSessions()
+      const firstSession = firstSessions[0]
+      check('⑯ 把联系人加进白名单再投一条(2300 多字):收件账本有这一条,建了一个渠道为微信的 chat 会话(标题「微信 · 冒烟联系人」);假服务商的回显经 sendmessage 发回、带那条消息的 context_token、按 2000 字分成两段(在句号处切)',
+        allowed.code === 0 && wechatEvents().length === 1 && firstSessions.length === 1 && firstSession?.kind === 'chat' && firstSession.title === '微信 · 冒烟联系人'
+          && firstSession.channel?.id === 'wechat' && firstSession.channel.peer.id === 'wx-smoke'
+          && firstReply?.length === 2 && firstReply.every((entry) => entry.to === 'wx-smoke' && entry.contextToken === 'smoke-ctx-2' && entry.bearer === true)
+          && firstReply.map((entry) => entry.text).join('') === `echo(1): ${longText}` && firstReply[0].text.endsWith('。') && firstReply.every((entry) => Array.from(entry.text).length <= 2000),
+        `${JSON.stringify(firstSessions)}\n${JSON.stringify((firstReply ?? sentToWechat()).map((entry) => ({ ...entry, text: `${entry.text.slice(0, 20)}…(${entry.text.length})` })))}`)
+      await ilinkControl({ deliver: [wechatMessage(3, '新会话')] })
+      const opened = await pollFor(() => sentToWechat().find((entry) => entry.text === '已开新会话') ?? null)
+      await ilinkControl({ deliver: [wechatMessage(4, '新会话之后的一句')] })
+      const intoNew = await pollFor(() => sentToWechat().find((entry) => entry.text.includes('新会话之后的一句')) ?? null)
+      const twoSessions = wechatSessions()
+      const newest = twoSessions.find((card) => card.id !== firstSession?.id)
+      check('⑯ 再投「新会话」:回「已开新会话」(带那条的 context_token),另起一个会话、旧的留着;后续消息进新会话(回显计数从 1 起)',
+        opened?.contextToken === 'smoke-ctx-3' && twoSessions.length === 2 && newest !== undefined && intoNew?.text === 'echo(1): 新会话之后的一句' && intoNew.contextToken === 'smoke-ctx-4',
+        `${JSON.stringify(twoSessions)}\n${JSON.stringify(sentToWechat().slice(2))}`)
+      const desktop = cli('chat', '--session', newest?.id, '桌面上打的一句')
+      const desktopReply = await pollFor(() => sentToWechat().find((entry) => entry.text === 'echo(2): 桌面上打的一句') ?? null)
+      check('⑯ 在桌面(CLI chat --session <微信会话>)打一句:这一轮 completed,模型的回复也发回微信(带对方最近一条消息的 context_token),桌面打的那句本身没发',
+        desktop.code === 0 && recordsOf(desktop.lines).at(-1)?.data.outcome === 'completed' && desktopReply?.contextToken === 'smoke-ctx-4' && !sentToWechat().some((entry) => entry.text === '桌面上打的一句'),
+        `${desktop.raw.slice(-400)}\n${JSON.stringify(sentToWechat().slice(-2))}`)
+      const wechatEnvironment = cli('session', 'environment', `sessionId=${newest?.id}`).lines[0]
+      const wechatRecipe = (cli('session', 'ledger', `sessionId=${newest?.id}`).lines[0]?.records ?? []).filter((r) => r.type === 'request/recipe').at(-1)
+      const wechatTools = (wechatRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
+      check('⑯ 这个会话的环境里工具面为空(noTools 真、tools [],channel 是微信),最近一次请求的工具段也是空的',
+        wechatEnvironment?.noTools === true && JSON.stringify(wechatEnvironment.tools) === '[]' && wechatEnvironment.channel?.id === 'wechat' && wechatRecipe !== undefined && wechatTools.length === 0,
+        `${JSON.stringify({ noTools: wechatEnvironment?.noTools, tools: wechatEnvironment?.tools, channel: wechatEnvironment?.channel })} ${JSON.stringify(wechatTools)}`)
+      const loggedOutWechat = cli('wechat', 'logout')
+      const afterLogout = wechatStatus()
+      const secretsLeft = (cli('credentials', 'list').lines[0] ?? []).filter((card) => card.kind === 'secret' && card.owner === 'ext:wechat')
+      const pollsAtLogout = polls()
+      await sleep(1_000)
+      check('⑯ wechat logout:答 loggedOut true,secret 条目没了,status 不再登录、不在轮询,假 iLink 再没收到 getupdates',
+        loggedOutWechat.code === 0 && loggedOutWechat.lines[0]?.loggedOut === true && secretsLeft.length === 0 && afterLogout?.loggedIn === false && afterLogout.polling === false && polls() <= pollsAtLogout + 1,
+        `${loggedOutWechat.raw}\n${JSON.stringify(afterLogout)} polls ${pollsAtLogout} → ${polls()}`)
+      const wechatBackendLog = existsSync(path.join(store, 'log', 'backend.log')) ? readFileSync(path.join(store, 'log', 'backend.log'), 'utf8') : ''
+      check('⑯ 后端日志记了微信的条数与阶段,但没有令牌、context_token 与消息正文',
+        wechatBackendLog.includes('"wechat messages dropped"') && !wechatBackendLog.includes(wechatToken) && !/smoke-ctx-|名单外的悄悄话|新会话之后的一句|桌面上打的一句|长长长/.test(wechatBackendLog),
+        wechatBackendLog.split('\n').filter((line) => /wechat/.test(line)).slice(-10).join('\n'))
+    } finally {
+      delete env.ONETHING_NEXT_WECHAT_ILINK_BASE
+      wechatServer.kill('SIGKILL')
+      rmSync(wechatDir, { recursive: true, force: true })
     }
   }
 

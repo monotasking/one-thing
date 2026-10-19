@@ -1,4 +1,4 @@
-import type { ApiKeyCard, CredentialCard, OAuthCard } from '@onething/contract/credentials'
+import type { ApiKeyCard, CredentialCard, OAuthCard, SecretCard } from '@onething/contract/credentials'
 import { z } from 'zod'
 
 export const oauthTokenSchema = z.object({
@@ -31,14 +31,34 @@ const oauthEntrySchema = z.object({
   token: oauthTokenSchema.nullable(),
 })
 
-export const credentialEntrySchema = z.discriminatedUnion('kind', [apiKeyEntrySchema, oauthEntrySchema])
+const secretEntrySchema = z.object({
+  id: z.string().min(1),
+  kind: z.literal('secret'),
+  owner: z.templateLiteral(['ext:', z.string()]),
+  name: z.string().min(1),
+  secret: z.string(),
+  addedAt: z.number(),
+})
+
+export const credentialEntrySchema = z.discriminatedUnion('kind', [apiKeyEntrySchema, oauthEntrySchema, secretEntrySchema])
 
 export type CredentialEntry = z.infer<typeof credentialEntrySchema>
 export type ApiKeyEntry = z.infer<typeof apiKeyEntrySchema>
 export type OAuthEntry = z.infer<typeof oauthEntrySchema>
+export type SecretEntry = z.infer<typeof secretEntrySchema>
+export type ProviderEntry = ApiKeyEntry | OAuthEntry
 
 export function cardOf(entry: CredentialEntry): CredentialCard {
+  if (entry.kind === 'secret') return secretCardOf(entry)
   return entry.kind === 'apiKey' ? apiKeyCardOf(entry) : oauthCardOf(entry)
+}
+
+export function secretCardOf(entry: SecretEntry): SecretCard {
+  return { id: entry.id, kind: 'secret', owner: entry.owner, name: entry.name, addedAt: entry.addedAt }
+}
+
+export function providerIdsOf(entries: readonly CredentialEntry[]): string[] {
+  return entries.flatMap((entry) => (entry.kind === 'secret' ? [] : [entry.providerId]))
 }
 
 export function apiKeyCardOf(entry: ApiKeyEntry): ApiKeyCard {

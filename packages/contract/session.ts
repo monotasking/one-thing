@@ -23,6 +23,11 @@ export interface SessionStatus {
 
 export const sessionKindSchema = z.enum(['chat', 'coding', 'project'])
 
+export const sessionChannelSchema = z.object({
+  id: z.string(),
+  peer: z.object({ kind: z.enum(['user', 'group']), id: z.string(), name: z.string().optional() }),
+})
+
 export const sessionCardSchema = z.object({
   id: z.string(),
   kind: sessionKindSchema,
@@ -30,6 +35,7 @@ export const sessionCardSchema = z.object({
   workdir: z.string().nullable(),
   parentSessionId: z.string().nullable(),
   ordinal: z.number().nullable(),
+  channel: sessionChannelSchema.nullable(),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
   archived: z.boolean(),
@@ -80,8 +86,8 @@ const attachmentInputSchema = z.union([
 export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡、加载按需工具;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)',
-      input: z.object({ id: z.string().min(1).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
+      description: '建一个会话,返回它的 id。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
+      input: z.strictObject({ id: z.string().min(1).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
       output: z.object({ id: z.string() }),
     },
     branch: {
@@ -112,8 +118,8 @@ export const sessionContract = defineContract('session', '会话:建、开分支
   },
   queries: {
     list: {
-      description: '会话列表,按最近更新排,游标分页;给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排',
-      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), parent: z.string().min(1).optional() }),
+      description: '会话列表,按最近更新排,游标分页;给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), parent: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional() }),
       output: z.custom<Page<SessionCard>>(),
     },
     get: {

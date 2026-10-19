@@ -1,0 +1,44 @@
+import { z } from 'zod'
+import { defineContract } from './contract-define.js'
+
+export const wechatStatusSchema = z.object({
+  enabled: z.boolean(),
+  loggedIn: z.boolean(),
+  account: z.object({ id: z.string(), name: z.string() }).nullable(),
+  polling: z.boolean(),
+  lastError: z.string().nullable(),
+  allowlist: z.number(),
+})
+
+export type WechatStatus = z.infer<typeof wechatStatusSchema>
+
+export const wechatContract = defineContract('wechat', '微信(扩展 wechat 的):扫码登录一个微信机器人(iLink),开着时长轮询收消息;白名单里的联系人每人一个当前会话(不带本机工具的 chat 会话),会话里每一轮的回复都发回给对方。机器人令牌存在凭证池里(secret 条目),不落明文。', {
+  commands: {
+    login: {
+      description: '开始扫码登录:向 iLink 取一张二维码,答 qrcode(给人扫的内容或网址,CLI 打出来在手机微信里打开或扫)与到期时刻 expiresAt;后端自己等扫码结果,成了把机器人令牌存进凭证池、开着就开始收消息,经信号 wechat.status 告知。再调一次会取消上一次在等的登录',
+      input: z.object({}),
+      output: z.object({ qrcode: z.string(), expiresAt: z.number() }),
+    },
+    logout: {
+      description: '登出:停止收消息,删掉凭证池里的机器人令牌、本机记的游标与联系人的 context_token;loggedOut 说原来有没有登录',
+      input: z.object({}),
+      output: z.object({ loggedOut: z.boolean() }),
+    },
+  },
+  queries: {
+    status: {
+      description: '设置开没开、登没登录、登录的机器人账号(iLink 不给昵称,name 是扫码那位的 iLink 用户 id)、在不在收消息、最近一次出错的原因(null = 没出过错)、白名单里几位',
+      input: z.object({}),
+      output: wechatStatusSchema,
+    },
+  },
+  signals: {
+    'wechat.status': { description: '登录、收消息或出错的状态变了', payload: wechatStatusSchema, recover: 'status' },
+  },
+  errors: {
+    WECHAT_QRCODE_FAILED: '取不到登录二维码:iLink 连不上或答得不对(原因在 message)',
+    CREDENTIALS_LOCKED: '凭证池已锁定,登录结果存不进去;先让凭证池解开',
+  },
+})
+
+export type WechatContract = typeof wechatContract

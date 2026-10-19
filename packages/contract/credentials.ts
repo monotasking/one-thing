@@ -31,10 +31,19 @@ export const oauthCardSchema = z.object({
   disabled: z.boolean(),
 })
 
-export const credentialCardSchema = z.discriminatedUnion('kind', [apiKeyCardSchema, oauthCardSchema])
+export const secretCardSchema = z.object({
+  id: z.string(),
+  kind: z.literal('secret'),
+  owner: z.string(),
+  name: z.string(),
+  addedAt: z.number(),
+})
+
+export const credentialCardSchema = z.discriminatedUnion('kind', [apiKeyCardSchema, oauthCardSchema, secretCardSchema])
 
 export type ApiKeyCard = z.infer<typeof apiKeyCardSchema>
 export type OAuthCard = z.infer<typeof oauthCardSchema>
+export type SecretCard = z.infer<typeof secretCardSchema>
 export type CredentialCard = z.infer<typeof credentialCardSchema>
 
 export const LOGIN_PHASES = ['pending', 'completed', 'failed', 'expired', 'cancelled'] as const
@@ -70,7 +79,7 @@ export const credentialsStatusSchema = z.object({
 
 export type CredentialsStatus = z.infer<typeof credentialsStatusSchema>
 
-export const credentialsContract = defineContract('credentials', '服务商凭证的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。凭证有两种:apiKey(一把钥匙)与 oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙或令牌原文,导出交出的是口令封住的密文(oauth 条目只带账号与登记,不带令牌)。', {
+export const credentialsContract = defineContract('credentials', '服务商凭证的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙、令牌或密文原文,导出交出的是口令封住的密文(oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。', {
   commands: {
     add: {
       description: '往池子里加一条服务商钥匙(apiKey),答它的卡片(kind apiKey,不含原文,只带末四位)',
@@ -78,12 +87,12 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
       output: credentialCardSchema,
     },
     remove: {
-      description: '删掉一条钥匙',
+      description: '删掉一条凭证(钥匙、登录或扩展存的密文)',
       input: z.object({ id: z.string().min(1) }),
       output: z.object({ ok: z.literal(true) }),
     },
     setDisabled: {
-      description: '停用或启用一条钥匙;停用的不交给服务商扩展',
+      description: '停用或启用一条服务商凭证;停用的不交给服务商扩展。扩展存的密文不能停用(CREDENTIAL_IS_SECRET),要删用 remove',
       input: z.object({ id: z.string().min(1), disabled: z.boolean() }),
       output: credentialCardSchema,
     },
@@ -120,7 +129,7 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
   },
   queries: {
     list: {
-      description: '池子里每条凭证的卡片(含停用的):apiKey 卡带末四位,oauth 卡带账号(邮箱或 subject)、令牌到期时刻与要不要重新登录,都不带原文;已锁定时答空',
+      description: '池子里每条凭证的卡片(含停用的):apiKey 卡带末四位,oauth 卡带账号(邮箱或 subject)、令牌到期时刻与要不要重新登录,secret 卡带 owner 与 name,都不带原文;已锁定时答空',
       input: z.object({}),
       output: z.array(credentialCardSchema),
     },
@@ -153,6 +162,7 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
     CREDENTIALS_BAD_BUNDLE: '这段文本不是凭证导出包',
     OAUTH_NOT_SUPPORTED: '这家服务商没有登记 OAuth 登录流程',
     CREDENTIAL_NOT_OAUTH: '这条凭证不是 oauth 凭证',
+    CREDENTIAL_IS_SECRET: '这条是扩展存的密文,不能停用;要删用 remove',
     LOGIN_FLOW_NOT_FOUND: '没有这次登录,或它已经结束了',
     LOGIN_ACCOUNT_MISMATCH: '重新登录用的不是这条凭证的那个账号',
     LOGIN_FAILED: '登录没成:授权服务器拒绝、回调地址不对或换令牌失败(原因在 message)',

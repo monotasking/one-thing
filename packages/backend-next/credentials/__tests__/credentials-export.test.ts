@@ -62,7 +62,7 @@ describe('口令导出 / 导入', () => {
     expect(sourceEntry.kind === 'oauth' ? sourceEntry.token?.refreshToken : null).toBe('rt-live')
     const target = await openStore('b')
     expect(await target.importWithPassphrase(bundle, 'pass')).toEqual({ imported: 2 })
-    expect((await target.list()).map((card) => (card.kind === 'oauth' ? [card.id, card.needsLogin] : [card.id, card.last4]))).toEqual([[key.id, '-key'], [login.id, true]])
+    expect((await target.list()).map((card) => (card.kind === 'oauth' ? [card.id, card.needsLogin] : [card.id, card.kind === 'apiKey' ? card.last4 : null]))).toEqual([[key.id, '-key'], [login.id, true]])
   })
 
   it('导回本机自己的导出包:同一条 oauth 凭证(同账号同登记)保留本机在用的令牌、不被登出;账号或登记不同的那条照导入的样子(要重新登录)', async () => {
@@ -101,7 +101,22 @@ describe('口令导出 / 导入', () => {
     const changes: string[] = []
     pool.onChange('acme', () => changes.push('acme'))
     expect(await pool.importWithPassphrase(bundle, 'pass')).toEqual({ imported: 1 })
-    expect((await pool.list()).map((card) => [card.id, card.disabled])).toEqual([[kept.id, false], [local.id, false]])
+    expect((await pool.list()).map((card) => [card.id, card.kind === 'secret' ? null : card.disabled])).toEqual([[kept.id, false], [local.id, false]])
     expect(changes).toEqual(['acme'])
+  })
+
+  it('导出包里没有 secret 条目(换机器后重新登录那只扩展);导入不收 secret,本机已有的 secret 原样留着', async () => {
+    const source = await openStore('a')
+    await source.add({ providerId: 'acme', secret: 'sk-acme-1' })
+    await source.setSecret('ext:im', 'bot_token', 'tok-never-exported')
+    const { bundle } = await source.exportWithPassphrase('pass')
+    const entries = await openExportBundle(bundle, 'pass')
+    expect(entries.map((entry) => entry.kind)).toEqual(['apiKey'])
+    expect(JSON.stringify(entries)).not.toContain('tok-never-exported')
+    const target = await openStore('b')
+    await target.setSecret('ext:im', 'bot_token', 'tok-local')
+    expect(await target.importWithPassphrase(bundle, 'pass')).toEqual({ imported: 1 })
+    expect(await target.secret('ext:im', 'bot_token')).toBe('tok-local')
+    expect((await target.list()).map((card) => card.kind).sort()).toEqual(['apiKey', 'secret'])
   })
 })

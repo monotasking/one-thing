@@ -62,6 +62,7 @@ export class SessionEnvironmentState {
       workdir: inputs.meta.workdir,
       parentSessionId: inputs.meta.parentSessionId ?? null,
       ordinal: inputs.meta.ordinal ?? null,
+      channel: inputs.meta.channel ?? null,
       ext: inputs.ext,
       inputsHash,
       providerId: inputs.meta.providerId ?? inputs.defaults.providerId,
@@ -71,6 +72,7 @@ export class SessionEnvironmentState {
       systemPrompt: { mode: 'compose' },
       flags: {},
       tools: inputs.tools,
+      noTools: false,
       promptSystem: appendable(),
       promptTurn: appendable(),
     }
@@ -85,7 +87,7 @@ export class SessionEnvironmentState {
     const ledgerFacts = {
       providerId: inputs.meta.providerId ?? transformed.providerId,
       modelId: inputs.meta.modelId ?? transformed.modelId,
-      tools: [...new Set([...transformed.tools, ...onDemand.tools])].sort(),
+      tools: transformed.noTools ? [] : [...new Set([...transformed.tools, ...onDemand.tools])].sort(),
     }
     return Object.freeze({ ...transformed, ...ledgerFacts })
   }

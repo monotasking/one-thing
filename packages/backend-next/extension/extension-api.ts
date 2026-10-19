@@ -1,6 +1,6 @@
 import type { ExtensionStorageKind } from '@onething/contract/extension-manifest'
 import type { SessionCard, SessionContract, SessionStatus } from '@onething/contract/session'
-import { ROOT_BRANCH_ID, type ExtRecord, type SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type SealedSessionRecord, type SessionChannel, type SessionChannelPeer } from '@onething/contract/session-records'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { JobState } from '@onething/contract/job-fold'
@@ -10,7 +10,7 @@ import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialsStatus } from '@onething/contract/credentials'
 import type { Clock } from '@onething/backend-next/clock'
-import type { ApiKeyEntry, CredentialEntry, OAuthFlow } from '@onething/backend-next/credentials'
+import type { ApiKeyEntry, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed } from '@onething/backend-next/storage'
@@ -40,9 +40,12 @@ export interface ProviderCollection {
 }
 
 export interface CredentialsCollection {
-  forProvider(providerId: string): Promise<readonly CredentialEntry[]>
+  forProvider(providerId: string): Promise<readonly ProviderEntry[]>
   onChange(providerId: string, listener: () => void): () => void
   status(): Promise<CredentialsStatus>
+  secret(owner: `ext:${string}`, name: string): Promise<string | null>
+  setSecret(owner: `ext:${string}`, name: string, value: string): Promise<unknown>
+  deleteSecret(owner: `ext:${string}`, name: string): Promise<boolean>
 }
 
 export interface OAuthLoginCollection {
@@ -54,6 +57,12 @@ export interface ExtensionCredentialsApi {
   forProvider(providerId: string): Promise<readonly ApiKeyEntry[]>
   onChange(providerId: string, listener: () => void | Promise<void>): () => void
   status(): Promise<CredentialsStatus>
+}
+
+export interface ExtensionSecretsApi {
+  get(name: string): Promise<string | null>
+  set(name: string, value: string): Promise<void>
+  delete(name: string): Promise<boolean>
 }
 
 export interface CompletionRequest {
@@ -78,6 +87,12 @@ export interface ModelCompletions {
 
 type SessionCreateInput = CommandInput<SessionContract, 'create'>
 
+export interface SessionChannelFilter {
+  readonly channel?: { readonly id: string; readonly peerId?: string }
+}
+
+export type ExtensionSessionCreateInput = SessionCreateInput & { readonly channel?: { readonly id?: string; readonly peer: SessionChannelPeer } }
+
 type SessionSendAttachments = CommandInput<SessionContract, 'send'>['attachments']
 
 type SessionSendResult = CommandOutput<SessionContract, 'send'>
@@ -92,11 +107,11 @@ export interface SessionFacts {
   messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
-  create(input: SessionCreateInput): Promise<{ readonly id: string }>
+  create(input: SessionCreateInput & { readonly channel?: SessionChannel }): Promise<{ readonly id: string }>
   send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}` }): Promise<SessionSendResult>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
-  cards(): Promise<readonly SessionCard[]>
+  cards(filter?: SessionChannelFilter): Promise<readonly SessionCard[]>
   onAppended(listener: (info: SessionRecordAppended) => void): () => void
 }
 
@@ -146,11 +161,11 @@ export interface ExtensionSessionsApi {
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
   rename(sessionId: string, title: string): Promise<void>
-  create(input: SessionCreateInput): Promise<{ readonly id: string }>
+  create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
-  list(): Promise<readonly SessionCard[]>
+  list(filter?: SessionChannelFilter): Promise<readonly SessionCard[]>
   observe(listener: (info: SessionRecordAppended) => void | Promise<void>): () => void
 }
 
@@ -230,6 +245,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly stages: ExtensionStagesApi<T>
   readonly providers: ProviderRegistration
   readonly credentials: ExtensionCredentialsApi
+  readonly secrets: ExtensionSecretsApi
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
   readonly clock: Clock
@@ -256,6 +272,7 @@ export interface ExtensionApiWiring {
   readonly files: FileAccess
   readonly storageKinds: readonly ExtensionStorageKind[]
   readonly settingsDeclared: boolean
+  readonly channels: readonly string[]
   readonly registerTransform: (stage: Stage, fn: TransformFn<Stage>) => () => void
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
   readonly exportsOf: (id: string) => ExtensionExports
@@ -348,6 +365,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       status: () => wiring.collections().credentials.status(),
     },
+    secrets: {
+      get: (name) => wiring.collections().credentials.secret(`ext:${wiring.id}`, name),
+      set: async (name, value) => { await wiring.collections().credentials.setSecret(`ext:${wiring.id}`, name, value) },
+      delete: (name) => wiring.collections().credentials.deleteSecret(`ext:${wiring.id}`, name),
+    },
     http: {
       mount: (routes, contracts) => wiring.collections().http.mount(wiring.guardRoutes(routes), contracts),
     },
@@ -399,7 +421,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
       environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
-      create: async (input) => ({ id: (await wiring.collections().sessions.create(input)).id }),
+      create: async ({ channel, ...input }) => ({ id: (await wiring.collections().sessions.create(channel === undefined ? input : { ...input, channel: declaredChannel(wiring, channel) })).id }),
       send: (sessionId, text, options) => wiring.collections().sessions.send(sessionId, {
         text,
         ...(options?.attachments === undefined ? {} : { attachments: options.attachments }),
@@ -407,7 +429,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       }),
       status: (sessionId) => wiring.collections().sessions.status(sessionId),
       children: (sessionId) => wiring.collections().sessions.children(sessionId),
-      list: () => wiring.collections().sessions.cards(),
+      list: (filter) => wiring.collections().sessions.cards(filter),
       observe: (listener) => {
         const off = wiring.collections().sessions.onAppended((info) => {
           const warn = (err: unknown): void => { wiring.log.warn('session observe failed', { sessionId: info.sessionId, type: info.record.type, err }) }
@@ -520,11 +542,19 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
   }
 }
 
-function apiKeyEntriesOf(entries: readonly CredentialEntry[]): ApiKeyEntry[] {
+function declaredChannel(wiring: ExtensionApiWiring, channel: { readonly id?: string; readonly peer: SessionChannelPeer }): SessionChannel {
+  if (wiring.channels.length === 0) throw new ExtensionApiError(`扩展 ${wiring.id} 的清单没有声明 channels,不能建渠道会话`)
+  if (channel.id === undefined && wiring.channels.length > 1) throw new ExtensionApiError(`扩展 ${wiring.id} 声明了 ${wiring.channels.length} 个渠道(${wiring.channels.join(', ')}),建渠道会话要给 channel.id`)
+  const id = channel.id ?? wiring.channels[0]
+  if (!wiring.channels.includes(id)) throw new ExtensionApiError(`扩展 ${wiring.id} 没有声明渠道 ${id}(声明了:${wiring.channels.join(', ')}),不能建它的会话`)
+  return { id, peer: channel.peer }
+}
+
+function apiKeyEntriesOf(entries: readonly ProviderEntry[]): ApiKeyEntry[] {
   return entries.filter((entry): entry is ApiKeyEntry => entry.kind === 'apiKey')
 }
 
-function apiKeyOf(entries: readonly CredentialEntry[]): string | null {
+function apiKeyOf(entries: readonly ProviderEntry[]): string | null {
   return apiKeyEntriesOf(entries)[0]?.secret ?? null
 }
 

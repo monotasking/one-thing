@@ -23,6 +23,7 @@ import { timerExtension } from './timer/timer-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
 import { translateExtension } from './translate/translate-extension.js'
 import { translateReviewExtension } from './translate-review/translate-review-extension.js'
+import { wechatExtension } from './wechat/wechat-extension.js'
 import { workspaceExtension } from './workspace/workspace-extension.js'
 import { zhipuExtension } from './zhipu/zhipu-extension.js'
 
@@ -53,4 +54,5 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   modelCompareExtension,
   mcpExtension,
   openaiCompatibleExtension,
+  wechatExtension,
 ]

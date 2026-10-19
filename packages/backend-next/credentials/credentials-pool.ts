@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { ContractError } from '@onething/contract/contract-define'
-import type { ApiKeyCard, CredentialCard, CredentialsKeyring, CredentialsLockReason, CredentialsStatus, OAuthCard } from '@onething/contract/credentials'
+import type { ApiKeyCard, CredentialCard, CredentialsKeyring, CredentialsLockReason, CredentialsStatus, OAuthCard, SecretCard } from '@onething/contract/credentials'
 import { z } from 'zod'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
 import { openText, sealText, type SealedText } from './credentials-cipher.js'
-import { apiKeyCardOf, cardOf, credentialEntrySchema, oauthCardOf, parseJsonOrNull, type ApiKeyEntry, type CredentialEntry, type OAuthEntry } from './credentials-entry.js'
+import { apiKeyCardOf, cardOf, credentialEntrySchema, oauthCardOf, parseJsonOrNull, providerIdsOf, secretCardOf, type ApiKeyEntry, type CredentialEntry, type OAuthEntry, type ProviderEntry, type SecretEntry } from './credentials-entry.js'
 import { openExportBundle, sealExportBundle } from './credentials-export.js'
 import type { KeychainOptions } from './credentials-keychain.js'
 import { MasterKey, resolveCredentialsKeyring } from './credentials-master-key.js'
@@ -85,10 +85,10 @@ export class CredentialsPool {
     return { keyring: this.keyring, state: read.pool.fileExists ? 'ready' : 'absent' }
   }
 
-  async forProvider(providerId: string): Promise<readonly CredentialEntry[]> {
+  async forProvider(providerId: string): Promise<readonly ProviderEntry[]> {
     const read = await this.read()
     if (read.kind === 'locked') return []
-    return read.pool.entries.filter((entry) => entry.providerId === providerId && entry.disabled !== true)
+    return read.pool.entries.filter((entry): entry is ProviderEntry => entry.kind !== 'secret' && entry.providerId === providerId && entry.disabled !== true)
   }
 
   async list(): Promise<CredentialCard[]> {
@@ -106,14 +106,38 @@ export class CredentialsPool {
   remove(id: string): Promise<{ ok: true }> {
     return this.write((entries) => {
       const entry = requireEntry(entries, id)
-      return { entries: entries.filter((e) => e.id !== id), touched: [entry.providerId], result: { ok: true as const } }
+      return { entries: entries.filter((e) => e.id !== id), touched: providerIdsOf([entry]), result: { ok: true as const } }
     })
   }
 
   setDisabled(id: string, disabled: boolean): Promise<CredentialCard> {
     return this.write((entries) => {
-      const entry: CredentialEntry = { ...requireEntry(entries, id), disabled }
+      const found = requireEntry(entries, id)
+      if (found.kind === 'secret') throw new ContractError('CREDENTIAL_IS_SECRET', `这条是扩展 ${found.owner} 存的密文,不能停用;要删用 remove:${id}`)
+      const entry: ProviderEntry = { ...found, disabled }
       return { entries: entries.map((e) => (e.id === id ? entry : e)), touched: [entry.providerId], result: cardOf(entry) }
+    })
+  }
+
+  async secret(owner: `ext:${string}`, name: string): Promise<string | null> {
+    const read = await this.read()
+    if (read.kind === 'locked') return null
+    return secretEntryOf(read.pool.entries, owner, name)?.secret ?? null
+  }
+
+  setSecret(owner: `ext:${string}`, name: string, value: string): Promise<SecretCard> {
+    if (name.length === 0) return Promise.reject(new Error(`扩展 ${owner} 存密文要给名字`))
+    return this.write((entries) => {
+      const existing = secretEntryOf(entries, owner, name)
+      const saved: SecretEntry = existing === null ? { id: randomUUID(), kind: 'secret', owner, name, secret: value, addedAt: this.options.clock.now() } : { ...existing, secret: value }
+      return { entries: existing === null ? [...entries, saved] : entries.map((e) => (e.id === saved.id ? saved : e)), touched: [], result: secretCardOf(saved) }
+    })
+  }
+
+  deleteSecret(owner: `ext:${string}`, name: string): Promise<boolean> {
+    return this.write((entries) => {
+      const existing = secretEntryOf(entries, owner, name)
+      return existing === null ? { entries, touched: [], result: false } : { entries: entries.filter((e) => e.id !== existing.id), touched: [], result: true }
     })
   }
 
@@ -150,12 +174,12 @@ export class CredentialsPool {
   }
 
   async importWithPassphrase(bundle: string, passphrase: string): Promise<{ imported: number }> {
-    const incoming = await openExportBundle(bundle, passphrase)
+    const incoming = (await openExportBundle(bundle, passphrase)).filter((entry): entry is ProviderEntry => entry.kind !== 'secret')
     return this.write((entries) => {
       const byId = new Map(entries.map((entry) => [entry.id, entry]))
-      const replaced = incoming.flatMap((entry) => byId.get(entry.id)?.providerId ?? [])
+      const replaced = providerIdsOf(incoming.flatMap((entry) => byId.get(entry.id) ?? []))
       for (const entry of incoming) byId.set(entry.id, keepLocalToken(byId.get(entry.id), entry))
-      return { entries: [...byId.values()], touched: [...replaced, ...incoming.map((entry) => entry.providerId)], result: { imported: incoming.length } }
+      return { entries: [...byId.values()], touched: [...replaced, ...providerIdsOf(incoming)], result: { imported: incoming.length } }
     })
   }
 
@@ -208,7 +232,7 @@ export class CredentialsPool {
       this.lockedReason = null
       this.options.log.info('credentials unlocked')
       this.options.signals.emit(CREDENTIALS_UNLOCKED_SIGNAL, {})
-      this.notify(read.pool.entries.map((entry) => entry.providerId))
+      this.notify(providerIdsOf(read.pool.entries))
       return
     }
     const wasLocked = this.lockedReason !== null
@@ -223,6 +247,7 @@ export class CredentialsPool {
       const read = await this.read()
       if (read.kind === 'locked') throw lockedError(read.reason)
       const next = change(read.pool.entries)
+      if (next.entries === read.pool.entries) return next.result
       const key = await this.keyForWrite(read.pool)
       await this.options.storage.writeAtomic(this.file, `${JSON.stringify(renderPool(next.entries, key), null, 2)}\n`)
       this.opened = { fileExists: true, key, entries: next.entries }
@@ -275,7 +300,12 @@ function requireEntry(entries: readonly CredentialEntry[], id: string): Credenti
   return entry
 }
 
-function keepLocalToken(local: CredentialEntry | undefined, incoming: CredentialEntry): CredentialEntry {
+function secretEntryOf(entries: readonly CredentialEntry[], owner: string, name: string): SecretEntry | null {
+  const found = entries.find((entry) => entry.kind === 'secret' && entry.owner === owner && entry.name === name)
+  return found?.kind === 'secret' ? found : null
+}
+
+function keepLocalToken(local: CredentialEntry | undefined, incoming: ProviderEntry): CredentialEntry {
   if (local?.kind !== 'oauth' || incoming.kind !== 'oauth' || incoming.token !== null) return incoming
   const sameLogin = local.providerId === incoming.providerId && local.account.subject === incoming.account.subject && sameRegistration(local.registration, incoming.registration)
   return sameLogin ? { ...incoming, token: local.token } : incoming

@@ -137,6 +137,7 @@ export class ExtensionHost {
   load(definitions: readonly ExtensionDefinition<ExtensionTier>[], tier: ExtensionTier): void {
     const manifests = definitions.map((d) => d.manifest)
     const seen = new Set<string>()
+    const channelOwners = new Map([...this.extensions.values()].flatMap((e) => (e.definition.manifest.channels ?? []).map((channel) => [channel, e.definition.manifest.id] as const)))
     for (const manifest of manifests) {
       if (!EXTENSION_ID_PATTERN.test(manifest.id)) throw new ExtensionLoadError(`扩展 id 不合法:${manifest.id}(小写字母开头,只许小写字母、数字、连字符)`)
       if (Object.hasOwn(manifest, 'tier')) throw new ExtensionLoadError(`扩展 ${manifest.id} 的清单里写了档位:档位由装载来源决定,清单不能自报`)
@@ -144,6 +145,12 @@ export class ExtensionHost {
       seen.add(manifest.id)
       for (const stage of Object.keys(manifest.stages ?? {})) {
         if (!(stage in STAGES)) throw new ExtensionLoadError(`扩展 ${manifest.id} 的清单声明了不存在的阶段 ${stage}`)
+      }
+      for (const channel of manifest.channels ?? []) {
+        if (!EXTENSION_ID_PATTERN.test(channel)) throw new ExtensionLoadError(`扩展 ${manifest.id} 声明的渠道 id 不合法:${channel}(小写字母开头,只许小写字母、数字、连字符)`)
+        const owner = channelOwners.get(channel)
+        if (owner !== undefined) throw new ExtensionLoadError(`渠道 ${channel} 声明了两次(${owner} 与 ${manifest.id}):一个渠道只归一只扩展、只声明一次`)
+        channelOwners.set(channel, manifest.id)
       }
     }
     const all = [...[...this.extensions.values()].map((e) => e.definition.manifest), ...manifests]
@@ -203,6 +210,7 @@ export class ExtensionHost {
       files: this.files,
       storageKinds: extension.definition.manifest.storage?.kinds ?? [],
       settingsDeclared: extension.definition.manifest.settings !== undefined,
+      channels: extension.definition.manifest.channels ?? [],
       registerTransform: (stage, fn) => this.register(extension.transforms, stage, fn as TransformFn<Stage>),
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
       exportsOf: (other) => this.exportsOf(other),

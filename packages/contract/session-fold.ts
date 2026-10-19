@@ -2,7 +2,7 @@ import type { Attachment, Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
-  type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionKind, type ToolResult, type Usage,
+  type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionKind, type ToolResult, type Usage,
 } from './session-records.js'
 
 export interface FoldedMeta {
@@ -12,6 +12,7 @@ export interface FoldedMeta {
   readonly workdir: string | null
   readonly parentSessionId?: string
   readonly ordinal?: number
+  readonly channel?: SessionChannel
   readonly providerId: string | null
   readonly modelId: string | null
   readonly loadedTools?: readonly string[]
@@ -131,6 +132,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
         ...state.meta, kind: record.data.kind, title: record.data.title ?? null, workdir: record.data.workdir ?? null,
         ...(record.data.parentSessionId === undefined ? {} : { parentSessionId: record.data.parentSessionId }),
         ...(record.data.ordinal === undefined ? {} : { ordinal: record.data.ordinal }),
+        ...(record.data.channel === undefined ? {} : { channel: record.data.channel }),
         providerId: record.data.providerId ?? null, modelId: record.data.modelId ?? null, createdAt: record.time,
       } }
     case 'session/renamed':
