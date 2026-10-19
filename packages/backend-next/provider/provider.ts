@@ -3,7 +3,7 @@ export type { ApiKeySource, ModelInfo, ProviderCapabilities, ProviderSink, Provi
 export { OpenAIChatProvider } from './provider-openai-chat.js'
 export type { OpenAIChatProviderOptions, ReasoningReplay } from './provider-openai-chat.js'
 export { OpenAIResponsesProvider } from './provider-openai-responses.js'
-export type { OpenAIResponsesProviderOptions } from './provider-openai-responses.js'
+export type { OpenAIResponsesProviderOptions, ResponsesErrorDetail, ResponsesErrorExplanation } from './provider-openai-responses.js'
 export { AnthropicMessagesProvider, ANTHROPIC_MAX_TOKENS_WHEN_MODEL_UNKNOWN } from './provider-anthropic-messages.js'
 export type { AnthropicMessagesProviderOptions } from './provider-anthropic-messages.js'
 export { GeminiProvider } from './provider-gemini.js'

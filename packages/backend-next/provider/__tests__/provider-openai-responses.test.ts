@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelMessage } from '@onething/contract/stages'
-import { OpenAIResponsesProvider, ProviderHttpError, type ModelInfo, type ProviderSink, type ProviderStreamRequest } from '../provider.js'
+import { OpenAIResponsesProvider, ProviderHttpError, type ModelInfo, type ProviderSink, type ProviderStreamRequest, type ResponsesErrorDetail, type ResponsesErrorExplanation } from '../provider.js'
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUg=='
 const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
@@ -116,6 +116,23 @@ describe('OpenAIResponsesProvider', () => {
     await expect(dataOnly.streamTurn(request(), sinkRecorder().sink)).rejects.toMatchObject({ name: 'ProviderHttpError', message: expect.stringContaining('rate_limit_exceeded:太快了') })
     const rejected = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', maxRetries: 0, fetch: async () => new Response('{"error":{"message":"bad key"}}', { status: 401, headers: { 'content-type': 'application/json' } }) })
     await expect(rejected.streamTurn(request(), sinkRecorder().sink)).rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
+  })
+
+  it('子类的 explainError 收到错误码、param 与说明,答一句话就替掉缺省文字,答 null 照旧;HTTP 错与流里的 response.failed、error 事件都过它;HTTP 错状态码照实,流里的错用它给的状态码(没给记 0)', async () => {
+    const seen: Array<{ code: string | null; param: string | null }> = []
+    class ExplainingProvider extends TestProvider {
+      protected override explainError(error: ResponsesErrorDetail): ResponsesErrorExplanation | null {
+        seen.push({ code: error.code, param: error.param })
+        return error.code === 'quota_gone' ? { message: `quota_gone:额度没了(${error.param ?? '无'})`, status: 429 } : null
+      }
+    }
+    const http = new ExplainingProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', maxRetries: 0, fetch: async () => new Response('{"error":{"message":"no quota","code":"quota_gone","param":"model"}}', { status: 429, headers: { 'content-type': 'application/json' } }) })
+    await expect(http.streamTurn(request(), sinkRecorder().sink)).rejects.toMatchObject({ name: 'ProviderHttpError', status: 429, message: 'test-responses 返回 429:quota_gone:额度没了(model)' })
+    const failed = new ExplainingProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async () => sseResponse([{ type: 'response.failed', response: { error: { code: 'quota_gone', message: 'no quota' } } }]) })
+    await expect(failed.streamTurn(request(), sinkRecorder().sink)).rejects.toMatchObject({ name: 'ProviderHttpError', status: 429, message: 'test-responses 返回 429:quota_gone:额度没了(无)' })
+    const other = new ExplainingProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k', fetch: async () => sseResponse([{ type: 'response.failed', response: { error: { code: 'server_error', message: '服务端炸了' } } }]) })
+    await expect(other.streamTurn(request(), sinkRecorder().sink)).rejects.toMatchObject({ status: 0, message: 'test-responses 返回 0:server_error:服务端炸了' })
+    expect(seen).toEqual([{ code: 'quota_gone', param: 'model' }, { code: 'quota_gone', param: null }, { code: 'server_error', param: null }])
   })
 
   it('中止:流到一半中止抛 AbortError 且不替半截块收尾(由调用方记成 truncated);发出前就中止的也抛 AbortError', async () => {

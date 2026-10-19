@@ -75,7 +75,7 @@
       ]
     },
     "provider": {
-      "lines": 944,
+      "lines": 959,
       "classes": [
         "AnthropicMessagesProvider",
         "GeminiProvider",
@@ -151,5 +151,5 @@
   },
   "rootLines": 192,
   "contractLines": 1642,
-  "totalLines": 9490
+  "totalLines": 9505
 }

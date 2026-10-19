@@ -12,6 +12,17 @@ export interface OpenAIResponsesProviderOptions {
   readonly defaultHeaders?: Readonly<Record<string, string>>
 }
 
+export interface ResponsesErrorDetail {
+  readonly code: string | null
+  readonly param: string | null
+  readonly message: string
+}
+
+export interface ResponsesErrorExplanation {
+  readonly message: string
+  readonly status?: number
+}
+
 const ENCRYPTED_REASONING_INCLUDE = 'reasoning.encrypted_content'
 
 interface OpenOutputItem {
@@ -117,17 +128,24 @@ export abstract class OpenAIResponsesProvider extends Provider {
     return usage
   }
 
+  protected explainError(_error: ResponsesErrorDetail): ResponsesErrorExplanation | null {
+    return null
+  }
+
   private translate(err: unknown): unknown {
     if (err instanceof OpenAI.APIUserAbortError) return abortError()
     if (err instanceof OpenAI.APIError) {
       noteRejectedApiKey(this.options.apiKey, err.status)
-      return new ProviderHttpError(this.id, err.status ?? 0, err.message)
+      const explained = this.explainError({ code: err.code ?? null, param: err.param ?? null, message: err.message })
+      return new ProviderHttpError(this.id, err.status ?? explained?.status ?? 0, explained?.message ?? err.message)
     }
     return err
   }
 
-  private streamError(error: { readonly code?: string | null; readonly message?: string } | null | undefined): ProviderHttpError {
-    return new ProviderHttpError(this.id, 0, `${error?.code ?? 'error'}:${error?.message ?? ''}`)
+  private streamError(error: { readonly code?: string | null; readonly param?: string | null; readonly message?: string } | null | undefined): ProviderHttpError {
+    const detail: ResponsesErrorDetail = { code: error?.code ?? null, param: error?.param ?? null, message: error?.message ?? '' }
+    const explained = this.explainError(detail)
+    return new ProviderHttpError(this.id, explained?.status ?? 0, explained?.message ?? `${detail.code ?? 'error'}:${detail.message}`)
   }
 
   private async readStream(stream: AsyncIterable<OpenAI.Responses.ResponseStreamEvent>, sink: ProviderSink, signal: AbortSignal): Promise<ProviderStreamResult> {

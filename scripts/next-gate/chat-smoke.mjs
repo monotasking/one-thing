@@ -704,6 +704,61 @@ try {
       oauthServer.kill('SIGKILL')
       rmSync(oauthDir, { recursive: true, force: true })
     }
+
+    const proxyDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-proxy-'))
+    const proxyScript = path.join(proxyDir, 'blackhole-proxy.mjs')
+    const proxyPortFile = path.join(proxyDir, 'port')
+    const proxyLogFile = path.join(proxyDir, 'connects.jsonl')
+    writeFileSync(proxyScript, [
+      "import { appendFileSync, writeFileSync } from 'node:fs'",
+      "import { createServer } from 'node:net'",
+      'const [portFile, logFile] = process.argv.slice(2)',
+      'const server = createServer((socket) => {',
+      "  socket.on('error', () => {})",
+      "  socket.once('data', (data) => { appendFileSync(logFile, JSON.stringify({ line: data.toString('utf8').split('\\r\\n')[0] }) + '\\n'); socket.destroy() })",
+      '})',
+      "server.listen(0, '127.0.0.1', () => { writeFileSync(portFile, String(server.address().port)) })",
+    ].join('\n'))
+    const proxyServer = spawn(process.execPath, [proxyScript, proxyPortFile, proxyLogFile], { stdio: 'ignore' })
+    const savedNoProxy = { NO_PROXY: env.NO_PROXY, no_proxy: env.no_proxy }
+    try {
+      const proxyPort = await pollFor(() => (existsSync(proxyPortFile) ? readFileSync(proxyPortFile, 'utf8') : null))
+      const connects = () => (existsSync(proxyLogFile) ? parseLines(readFileSync(proxyLogFile, 'utf8')).map((entry) => entry.line) : [])
+      delete env.NO_PROXY
+      delete env.no_proxy
+      env.HTTPS_PROXY = `http://127.0.0.1:${proxyPort}`
+      cli('backend', 'stop')
+      const proxiedStart = cli('backend', 'start')
+      const planProviders = cli('login')
+      const chatgptSessionId = cli('session', 'create', 'title=ChatGPT 订阅冒烟', 'providerId=chatgpt', 'modelId=gpt-6.1-sol').lines[0]?.id
+      const chatStartedAt = Date.now()
+      const planChat = cli('chat', '--session', chatgptSessionId, '你好')
+      const planChatMs = Date.now() - chatStartedAt
+      const planRecords = recordsOf(planChat.lines)
+      const planError = planRecords.find((record) => record.type === 'request/error')?.data.error
+      const outbound = connects()
+      check('⑮ 后端经一台只记不转的 HTTPS 代理重起(HTTPS_PROXY,bun 的 fetch 认它):login 不带参数列出 chatgpt;没登录时在 chatgpt/gpt-6.1-sol 上聊一句 run/end failed,request/error 是 ProviderHttpError 401「没有登录这家服务商:onething-next login chatgpt」;代理一条 CONNECT 都没收到(没有任何出网)',
+        proxiedStart.code === 0 && planProviders.code === 0 && planProviders.lines[0]?.providers?.includes('chatgpt') === true && typeof chatgptSessionId === 'string'
+          && planRecords.at(-1)?.type === 'run/end' && planRecords.at(-1).data.outcome === 'failed'
+          && planError?.name === 'ProviderHttpError' && planError.status === 401 && String(planError.message).includes('没有登录这家服务商:onething-next login chatgpt')
+          && outbound.length === 0,
+        `${planProviders.raw}\n${JSON.stringify(planError)}\nconnects=${JSON.stringify(outbound)} chatMs=${planChatMs}\n${planChat.raw.slice(-600)}`)
+      const controlEndpoint = { id: 'local-fake', name: '代理对照端点', baseUrl: 'https://proxy-control.invalid/v1', apiKeyEnv: 'ONETHING_NEXT_SMOKE_COMPATIBLE_KEY', thinkingWire: 'none', models: [{ id: 'm1', contextWindow: 8_000, maxOutputTokens: 1_000 }] }
+      const controlConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [controlEndpoint] } }))
+      const controlSessionId = cli('session', 'create', 'title=代理对照', 'providerId=local-fake', 'modelId=m1').lines[0]?.id
+      const controlChat = cli('chat', '--session', controlSessionId, '你好')
+      const controlConnects = connects()
+      const controlRemoved = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [] } }))
+      check('⑮ 对照:同一台后端在 https://proxy-control.invalid 的兼容端点上聊一句,代理收到 CONNECT proxy-control.invalid:443(证明上一条的「零 CONNECT」不是代理没生效);对照端点随后删掉',
+        controlConfigured.code === 0 && controlRemoved.code === 0 && recordsOf(controlChat.lines).at(-1)?.data.outcome === 'failed'
+          && controlConnects.length >= 1 && controlConnects.every((line) => line.startsWith('CONNECT proxy-control.invalid:443 ')),
+        `connects=${JSON.stringify(controlConnects)}\n${controlChat.raw.slice(-400)}`)
+    } finally {
+      delete env.HTTPS_PROXY
+      for (const [key, value] of Object.entries(savedNoProxy)) if (value !== undefined) env[key] = value
+      proxyServer.kill('SIGKILL')
+      rmSync(proxyDir, { recursive: true, force: true })
+    }
   }
 
   const status = cli('backend', 'status')
