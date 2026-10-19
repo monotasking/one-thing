@@ -86,9 +86,13 @@ function coreToolkit(): Toolkit {
   })
 }
 
+function defaultSurface(toolkit: Toolkit): readonly string[] {
+  return toolkit.withLoaded(toolkit.residentIds(), []).tools
+}
+
 export function systemOf(name: string): ComposedSystem {
   const toolkit = coreToolkit()
-  return composeSystem({ mode: 'compose' }, COMPOSED_CASES[name], toolkit.usage(toolkit.residentIds()))
+  return composeSystem({ mode: 'compose' }, COMPOSED_CASES[name], toolkit.usage(defaultSurface(toolkit)))
 }
 
 export async function encodeRequest(name: string): Promise<{ openai: Record<string, unknown>; anthropic: Record<string, unknown>; responses: Record<string, unknown>; gemini: ReturnType<GoldenGemini['encode']> }> {
@@ -96,7 +100,7 @@ export async function encodeRequest(name: string): Promise<{ openai: Record<stri
   const toolkit = coreToolkit()
   const request: ProviderStreamRequest = {
     modelId: 'm', system: composed ? systemOf(name).system : 'sys', messages: await resolveAttachments(viewOf(name), FIXTURE_IO), params: {}, signal: new AbortController().signal,
-    tools: composed ? toolkit.surface(toolkit.residentIds()) : PLAIN_TOOLS,
+    tools: composed ? toolkit.surface(defaultSurface(toolkit)) : PLAIN_TOOLS,
   }
   return {
     openai: new GoldenOpenAI({ baseUrl: 'https://x', apiKey: 'k' }).encode(request),

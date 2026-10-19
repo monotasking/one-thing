@@ -4,7 +4,7 @@ import type { ThreadRow } from '@onething/contract/threads'
 export const MISSING_ORDINAL = 0
 
 const BOARD_COMPLETED_SHOWN = 3
-const BOARD_REASON_CHARS = 120
+export const BOARD_REASON_CHARS = 120
 const BOARD_SUMMARY_CHARS = 80
 
 const MINUTE_MS = 60_000
@@ -54,6 +54,6 @@ export function renderBoard(rows: readonly ThreadRow[], now: number): string | n
   return [...open, ...done].map((row) => threadLine(row, now)).join('\n')
 }
 
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }

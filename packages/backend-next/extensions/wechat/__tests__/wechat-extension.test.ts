@@ -12,6 +12,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { buildWorld, type World, type WorldOptions } from '../../../session/__tests__/session-world.js'
 import { agentExtension } from '../../agent/agent-extension.js'
+import { threadsExtension } from '../../threads/threads-extension.js'
 import { WECHAT_STATUS_SIGNAL } from '../wechat-bot.js'
 import { WECHAT_CHANNEL } from '../wechat-conversations.js'
 import { wechatExtension } from '../wechat-extension.js'
@@ -359,19 +360,21 @@ describe('微信扩展:假 iLink 改道', () => {
 })
 
 describe('微信扩展:不带本机工具', () => {
-  it('微信会话的工具面是空的(noTools),哪怕用户给 chat 换了一只挑 local 集合的 agent;同一台后端里普通 chat 会话照样有 bash / read / write', async () => {
+  it('微信会话走 agent 的 channel 那一格:没有任何本机工具,只有 project_send,哪怕用户给 chat 换了一只挑 local 集合的 agent;同一台后端里普通 chat 会话照样有 bash / read / write', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-wechat-agent-'))
     const agents = path.join(root, 'store', 'ext', 'agent', 'truth')
     await fs.mkdir(agents, { recursive: true })
     await fs.writeFile(path.join(agents, 'tooly.md'), '---\nname: tooly\nkind: chat\ntools: local\n---\n你什么都能干。\n')
-    const r = await rig({ root, extensions: [agentExtension, wechatExtension] })
-    await r.w.settings.patch('agent', { active: { chat: 'tooly', coding: null, project: null, thread: null } })
+    const r = await rig({ root, extensions: [agentExtension, threadsExtension, wechatExtension] })
+    await r.w.settings.patch('agent', { active: { chat: 'tooly', coding: null, project: null, thread: null, channel: null } })
     await loggedIn(r)
     r.fake.deliver([textMessage(1, 'wx-1', '帮我 ls 一下')])
     await pump(r.w, () => r.fake.sent.length >= 1)
     const [card] = await wechatCards(r.w, 'wx-1')
-    expect(await r.w.sessions.environment(card.id)).toMatchObject({ channel: { id: 'wechat' }, noTools: true, tools: [] })
-    expect(r.w.fake.requests.at(-1)?.tools).toEqual([])
+    const environment = await r.w.sessions.environment(card.id)
+    expect(environment).toMatchObject({ channel: { id: 'wechat' }, tools: ['project_send'] })
+    expect(environment).not.toHaveProperty('noTools')
+    expect(r.w.fake.requests.at(-1)?.tools.map((tool) => tool.name)).toEqual(['project_send'])
     const plain = await r.w.sessions.create({ title: '普通聊天' })
     expect(plain.environment().tools).toEqual(['bash', 'read', 'write'])
   })

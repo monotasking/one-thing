@@ -148,7 +148,7 @@ export class Run {
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
-    const tools = (): readonly string[] => (environment.noTools ? [] : [...new Set([...environment.tools, ...toolkit.onDemandSurface(fold().meta.loadedTools ?? []).tools])].sort())
+    const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
       io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(providerId, modelId)), reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') } },

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -148,7 +148,7 @@ try {
     check('⑤ chat 会话那一轮的工具段为空(agent 扩展的内置 chat 缺省 agent 不挑工具)', JSON.stringify(plainTools) === JSON.stringify([]), JSON.stringify(plainTools))
     const codingRecipe = (cli('session', 'ledger', `sessionId=${sessionId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const codingTools = (codingRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 集合、按 id 排序:bash, read, write', JSON.stringify(codingTools) === JSON.stringify(['bash', 'read', 'write']), JSON.stringify(codingTools))
+    check('⑤ coding 会话那一轮的工具段是内置 coding 缺省 agent 挑的 local 与 deliver 两个集合、按 id 排序:bash, read, send_file, write(还没有按需工具,挑了的 tools_load 不进面)', JSON.stringify(codingTools) === JSON.stringify(['bash', 'read', 'send_file', 'write']), JSON.stringify(codingTools))
     const rejected = cli('session', 'create', 'kind=coding')
     check('⑤ coding 不带 workdir 被拒:退出码 1、错误码 CODING_WITHOUT_WORKDIR、列表里没有多出会话', rejected.code === 1 && rejected.lines[0]?.error?.code === 'CODING_WITHOUT_WORKDIR' && cli('session', 'list').lines[0]?.items?.every((item) => item.kind === 'chat' || item.kind === 'coding'), rejected.raw)
     const switched = cli('chat', '--coding', '修一下登录', '--workdir', path.relative(process.cwd(), workdir))
@@ -452,25 +452,33 @@ try {
       const gateCard = await pollFor(() => cli('mcp', 'servers').lines[0]?.servers?.find((server) => server.id === 'gate' && server.status === 'connected'))
       check('⑫ settings patch 把假 stdio MCP 服务器配进 mcp.servers:mcp servers 答 connected、tools 含 mcp__gate__gate_echo', mcpConfigured.code === 0 && gateCard?.tools?.includes('mcp__gate__gate_echo') === true, `${mcpConfigured.raw}\n${cli('mcp', 'servers').raw}`)
 
-      const loading = cli('chat', '!tool tools_load {"names":["mcp:gate"]}')
+      const loading = cli('chat', '--workdir', workdir, '!tool tools_load {"names":["mcp:gate"]}')
       const loadingId = loading.lines.find((l) => l?.kind === 'session')?.sessionId
       const loadingLedger = cli('session', 'ledger', `sessionId=${loadingId}`).lines[0]?.records ?? []
       const loadingEnvironment = cli('session', 'environment', `sessionId=${loadingId}`).lines[0]
-      check('⑫ chat 会话里模型调 tools_load { names: [mcp:gate] }:工具 ok、账本 tools/loaded by model、环境的工具面多了 mcp__gate__gate_echo',
+      check('⑫ coding 会话里模型调 tools_load { names: [mcp:gate] }:工具 ok、账本 tools/loaded by model、环境的工具面多了 mcp__gate__gate_echo',
         loading.code === 0 && loadingLedger.find((r) => r.type === 'toolCall/result')?.data.ok === true && loadingLedger.find((r) => r.type === 'tools/loaded')?.data.by === 'model' && loadingEnvironment?.tools?.includes('mcp__gate__gate_echo') === true,
         `${loading.raw.slice(-400)}\n${JSON.stringify(loadingEnvironment?.tools)}`)
       const mcpBlock = loadingEnvironment?.promptTurn?.find((block) => block.key === 'mcp')?.text
       check('⑫ 环境块 mcp 一行:gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', mcpBlock === 'gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', JSON.stringify(mcpBlock))
 
-      const callerId = cli('session', 'create', 'title=MCP 冒烟').lines[0]?.id
+      const callerId = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'title=MCP 冒烟').lines[0]?.id
       const loadedByUser = cli('session', 'loadTools', `sessionId=${callerId}`, 'names=["mcp:gate"]')
       const echoed = cli('chat', '--session', callerId, '--answer', 'allow', '!tool mcp__gate__gate_echo {"text":"hi"}')
       const echoRecords = recordsOf(echoed.lines)
       const echoAsked = echoRecords.find((r) => r.type === 'permission/asked')
       const echoResult = echoRecords.find((r) => r.type === 'toolCall/result')
-      check('⑫ 另一个 chat 会话 session loadTools 后调 mcp__gate__gate_echo { text: hi }:权限卡(效果 mcp_call)答 allow、工具 ok、结果含 echo:hi、一轮 completed',
+      check('⑫ 另一个 coding 会话 session loadTools 后调 mcp__gate__gate_echo { text: hi }:权限卡(效果 mcp_call)答 allow、工具 ok、结果含 echo:hi、一轮 completed',
         loadedByUser.code === 0 && echoed.code === 0 && JSON.stringify(echoAsked?.data.effects) === JSON.stringify(['mcp_call']) && echoRecords.find((r) => r.type === 'permission/answered')?.data.decision === 'allow' && echoResult?.data.ok === true && String(echoResult.data.result?.text).includes('echo:hi') && echoRecords.at(-1)?.data.outcome === 'completed',
         `${loadedByUser.raw}\n${echoed.raw.slice(-600)}`)
+      const unpickedId = cli('session', 'create', 'title=没挑 tools_load').lines[0]?.id
+      const unpickedLoad = cli('session', 'loadTools', `sessionId=${unpickedId}`, 'names=["mcp:gate"]')
+      const unpicked = cli('session', 'environment', `sessionId=${unpickedId}`).lines[0]
+      const picked = cli('session', 'environment', `sessionId=${callerId}`).lines[0]
+      check('⑰ 挑选里没有 tools_load 的会话(内置 chat,配着一台假 MCP 服务器):面上没有 tools_load、session loadTools 照样落账但加载的工具不进面、环境里没有 mcp 块;挑了它的 coding 会话两样都有',
+        unpickedLoad.code === 0 && JSON.stringify(unpicked?.tools) === '[]' && !(unpicked?.promptTurn ?? []).some((block) => block.key === 'mcp')
+          && picked?.tools?.includes('tools_load') === true && (picked?.promptTurn ?? []).some((block) => block.key === 'mcp'),
+        JSON.stringify({ unpicked: { tools: unpicked?.tools, blocks: unpicked?.promptTurn?.map((b) => b.key) }, picked: { tools: picked?.tools, blocks: picked?.promptTurn?.map((b) => b.key) } }))
 
       const mcpPid = Number(readFileSync(mcpPidFile, 'utf8'))
       const mcpAliveBeforeStop = alive(mcpPid)
@@ -869,9 +877,9 @@ try {
       const wechatEnvironment = cli('session', 'environment', `sessionId=${newest?.id}`).lines[0]
       const wechatRecipe = (cli('session', 'ledger', `sessionId=${newest?.id}`).lines[0]?.records ?? []).filter((r) => r.type === 'request/recipe').at(-1)
       const wechatTools = (wechatRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-      check('⑯ 这个会话的环境里工具面为空(noTools 真、tools [],channel 是微信),最近一次请求的工具段也是空的',
-        wechatEnvironment?.noTools === true && JSON.stringify(wechatEnvironment.tools) === '[]' && wechatEnvironment.channel?.id === 'wechat' && wechatRecipe !== undefined && wechatTools.length === 0,
-        `${JSON.stringify({ noTools: wechatEnvironment?.noTools, tools: wechatEnvironment?.tools, channel: wechatEnvironment?.channel })} ${JSON.stringify(wechatTools)}`)
+      check('⑯ 这个会话走 agent 的 channel 那一格:环境里没有任何本机工具、只有 project_send(没有 noTools 这一格了),channel 是微信;最近一次请求的工具段也只有 project_send',
+        !('noTools' in (wechatEnvironment ?? {})) && JSON.stringify(wechatEnvironment?.tools) === '["project_send"]' && wechatEnvironment?.channel?.id === 'wechat' && wechatRecipe !== undefined && JSON.stringify(wechatTools) === '["project_send"]',
+        `${JSON.stringify({ tools: wechatEnvironment?.tools, channel: wechatEnvironment?.channel })} ${JSON.stringify(wechatTools)}`)
       const loggedOutWechat = cli('wechat', 'logout')
       const afterLogout = wechatStatus()
       const secretsLeft = (cli('credentials', 'list').lines[0] ?? []).filter((card) => card.kind === 'secret' && card.owner === 'ext:wechat')
@@ -888,6 +896,60 @@ try {
       delete env.ONETHING_NEXT_WECHAT_ILINK_BASE
       wechatServer.kill('SIGKILL')
       rmSync(wechatDir, { recursive: true, force: true })
+    }
+
+    const relayAgentDir = cli('agent', 'list').lines[0]?.dir
+    mkdirSync(relayAgentDir, { recursive: true })
+    writeFileSync(path.join(relayAgentDir, 'smoke-relay.md'), '---\nname: smoke-relay\nkind: chat\ntools: projects\n---\n冒烟用的转发 agent:要在项目里办的事用 project_send 转过去。\n')
+    const relayReloaded = cli('agent', 'reload')
+    const relayActivated = cli('agent', 'activate', 'kind=chat', 'name=smoke-relay')
+    try {
+      const relayLedger = (id) => cli('session', 'ledger', `sessionId=${id}`).lines[0]?.records ?? []
+      const finalText = (message) => {
+        const texts = (message?.parts ?? []).filter((part) => part.kind === 'text' && typeof part.content === 'string')
+        const last = texts.at(-1)?.requestIndex
+        return texts.filter((part) => part.requestIndex === last).map((part) => part.content).join('')
+      }
+      const relayProjectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=转发项目').lines[0]?.id
+      const relayText = [
+        '!tool project_send {"project":"转发项目"}',
+        `!tool thread_open ${JSON.stringify({ title: '转发线程', instructions: '!tool thread_done {"summary":"转发线程做完了。细节略。"}' })}`,
+      ].join('\n')
+      const relayChat = cli('chat', '--title', '转发冒烟', relayText)
+      const relayChatId = relayChat.lines.find((l) => l?.kind === 'session')?.sessionId
+      const relayRecords = recordsOf(relayChat.lines)
+      const relayUser = relayRecords.find((r) => r.type === 'message/user')
+      const relaySent = relayRecords.find((r) => r.type === 'toolCall/result')
+      const projectsBlock = relayRecords.find((r) => r.type === 'run/start')?.data.environment.blocks.find((block) => block.key === 'projects')?.text
+      check('⑰ 一只测试 agent 文件(kind chat、tools: projects)激活到 chat 那一格,桌面上的 chat 会话 C 里调 project_send:工具 ok、答「已转给 转发项目,它的回复会自动发回这里」;这一轮 run/start 的环境块里有 projects 块列着转发项目',
+        relayReloaded.code === 0 && relayActivated.code === 0 && relayChat.code === 0 && relaySent?.data.ok === true && relaySent.data.result.text === '已转给 转发项目,它的回复会自动发回这里'
+          && typeof projectsBlock === 'string' && projectsBlock.includes(`转发项目(${workdir})`),
+        `${relayActivated.raw}\n${relayChat.raw.slice(-600)}\n${JSON.stringify(projectsBlock)}`)
+      const projectUser = await pollFor(() => relayLedger(relayProjectId).find((r) => r.type === 'message/user'))
+      check('⑰ 项目 P 收到的那条用户消息是 C 的原话,origin 是 C 里那句话',
+        projectUser?.data.content === relayText && projectUser.data.origin?.sessionId === relayChatId && projectUser.data.origin.messageId === relayUser?.data.id,
+        JSON.stringify(projectUser?.data))
+      const noticeIn = (kind, from) => relayLedger(relayChatId).find((r) => r.type === 'notice/posted' && r.data.kind === kind && r.data.from.sessionId === from)
+      const projectNotice = await pollFor(() => noticeIn('reply', relayProjectId))
+      const projectReply = (cli('session', 'get', `sessionId=${relayProjectId}`).lines[0]?.messages ?? []).find((m) => m.role === 'assistant')
+      check('⑰ P 这一轮跑完:C 的账本里出现 notice/posted { kind: reply },正文是 P 的最终回复',
+        projectReply?.status === 'completed' && finalText(projectReply).length > 0 && projectNotice?.data.text === finalText(projectReply),
+        `${JSON.stringify(projectNotice?.data)}\n${finalText(projectReply)}`)
+      const relayThread = await pollFor(() => cli('threads', 'board', `sessionId=${relayProjectId}`).lines[0]?.threads?.find((row) => row.ordinal === 1))
+      const threadCreated = relayLedger(relayThread?.id).find((r) => r.type === 'session/created')
+      check('⑰ P 用 thread_open 开出的线程 T1 的 session/created.origin 也是 C',
+        relayThread?.title === '转发线程' && threadCreated?.data.origin?.sessionId === relayChatId && threadCreated.data.origin.messageId === relayUser?.data.id,
+        JSON.stringify(threadCreated?.data))
+      const threadStatus = await pollFor(() => noticeIn('status', relayThread?.id))
+      const threadNotice = await pollFor(() => noticeIn('reply', relayThread?.id))
+      const threadReply = (cli('session', 'get', `sessionId=${relayThread?.id}`).lines[0]?.messages ?? []).find((m) => m.role === 'assistant')
+      check('⑰ T1 调 thread_done 后 C 收到 status 通知「T1 已完成:转发线程做完了。」(from 是 T1);T1 跑完 C 直接收到它的 reply 通知,正文是 T1 的最终回复',
+        threadStatus?.data.text === 'T1 已完成:转发线程做完了。' && threadStatus.data.from.by === 'ext:threads'
+          && threadReply?.status === 'completed' && threadNotice?.data.text === finalText(threadReply),
+        `${JSON.stringify(threadStatus?.data)}\n${JSON.stringify(threadNotice?.data)}`)
+    } finally {
+      cli('agent', 'activate', 'kind=chat', 'name=null')
+      rmSync(path.join(relayAgentDir, 'smoke-relay.md'), { force: true })
     }
   }
 

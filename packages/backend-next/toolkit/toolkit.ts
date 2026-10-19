@@ -17,5 +17,6 @@ export { ReadTool, readTool, READ_DEFAULT_LIMIT_LINES, READ_OUTPUT_LIMIT_BYTES }
 export { WriteTool, writeTool } from './tools/toolkit-tool-write.js'
 export { BashTool, bashTool, BASH_DEFAULT_TIMEOUT_MS } from './tools/toolkit-tool-bash.js'
 export { currentToolCall, outsideToolCall } from './toolkit-call-scope.js'
+export { LOAD_TOOL_ID } from './tools/toolkit-tool-load.js'
 export const CORE_TOOLS = [readTool, writeTool, bashTool] as const
 export const DELIVER_TOOLS = [sendFileTool] as const

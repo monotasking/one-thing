@@ -17,7 +17,7 @@ export interface EnvironmentInputs {
 
 export interface SessionEnvironmentStateOptions {
   readonly stages: ExtensionHost
-  readonly toolkit: Pick<Toolkit, 'onDemandSurface'>
+  readonly toolkit: Pick<Toolkit, 'withLoaded'>
   readonly log: Logger
   readonly onChanged?: (environment: SessionEnvironment) => void
 }
@@ -72,7 +72,6 @@ export class SessionEnvironmentState {
       systemPrompt: { mode: 'compose' },
       flags: {},
       tools: inputs.tools,
-      noTools: false,
       promptSystem: appendable(),
       promptTurn: appendable(),
     }
@@ -82,12 +81,12 @@ export class SessionEnvironmentState {
       signal: new AbortController().signal,
       log: this.options.log,
     })
-    const onDemand = this.options.toolkit.onDemandSurface(inputs.loadedTools)
-    if (onDemand.unknown.length > 0) this.options.log.warn('loaded tools are no longer registered', { sessionId: inputs.meta.id, unknown: onDemand.unknown })
+    const surface = this.options.toolkit.withLoaded(transformed.tools, inputs.loadedTools)
+    if (surface.unknown.length > 0) this.options.log.warn('loaded tools are no longer registered', { sessionId: inputs.meta.id, unknown: surface.unknown })
     const ledgerFacts = {
       providerId: inputs.meta.providerId ?? transformed.providerId,
       modelId: inputs.meta.modelId ?? transformed.modelId,
-      tools: transformed.noTools ? [] : [...new Set([...transformed.tools, ...onDemand.tools])].sort(),
+      tools: surface.tools,
     }
     return Object.freeze({ ...transformed, ...ledgerFacts })
   }

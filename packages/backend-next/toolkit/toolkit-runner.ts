@@ -99,7 +99,7 @@ export class Toolkit {
   }
 
   residentIds(): readonly string[] {
-    return this.sorted().filter(({ tool }) => tool.tier === 'resident' && tool !== this.loader).map(({ tool }) => tool.id)
+    return this.sorted().filter(({ tool }) => tool.tier === 'resident').map(({ tool }) => tool.id)
   }
 
   tierOf(name: string): Tool['tier'] | null {
@@ -109,10 +109,15 @@ export class Toolkit {
     return this.onDemandOnly(this.resolve([name]).tools).length > 0 ? 'on-demand' : 'resident'
   }
 
-  onDemandSurface(loaded: readonly string[]): ToolSelection {
+  withLoaded(picked: readonly string[], loaded: readonly string[]): ToolSelection {
     const resolved = this.resolve(loaded)
-    const anyOnDemand = [...this.tools.values()].some(({ tool }) => tool.tier === 'on-demand')
-    return { tools: [...(anyOnDemand ? [this.loader.id] : []), ...this.onDemandOnly(resolved.tools)].sort(), unknown: resolved.unknown }
+    const loading = picked.includes(this.loader.id) && this.anyOnDemand()
+    const tools = loading ? [...picked, ...this.onDemandOnly(resolved.tools)] : picked.filter((id) => id !== this.loader.id)
+    return { tools: [...new Set(tools)].sort(), unknown: resolved.unknown }
+  }
+
+  private anyOnDemand(): boolean {
+    return [...this.tools.values()].some(({ tool }) => tool.tier === 'on-demand')
   }
 
   private onDemandOnly(ids: readonly string[]): readonly string[] {

@@ -2,8 +2,10 @@ import type { ToolResultData } from '@onething/contract/stages'
 import type { Toolkit } from '../toolkit-runner.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
 
+export const LOAD_TOOL_ID = 'tools_load'
+
 export class LoadTool extends Tool<{ names: readonly string[] }> {
-  readonly id = 'tools_load'
+  readonly id = LOAD_TOOL_ID
   readonly description = [
     '把按需工具的完整定义加进工具面。环境里列着的按需工具只有名字与一句话,要用其中的工具先调这只工具加载它。',
     'names 写工具 id 或工具集合名,可以一次写几个;集合展开成它里面的全部按需工具。',

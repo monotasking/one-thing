@@ -64,29 +64,31 @@ describe('工具集合', () => {
     expect(Object.keys(toolkitEntry)).not.toContain('resolveSelection')
   })
 
-  it('residentIds 是全部常驻工具(不含 on-demand,也不含 tools_load)按 id 排序;surface 不论登记顺序都按 id 排序', () => {
+  it('residentIds 是全部常驻工具(不含 on-demand,含 tools_load)按 id 排序;surface 不论登记顺序都按 id 排序', () => {
     const kit = toolkit()
     kit.register(new StubTool('zeta'), 'ext:x')
     kit.register(new StubTool('alpha', 'on-demand'), 'ext:x')
-    expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'write', 'zeta'])
+    expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write', 'zeta'])
     expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'read', 'send_file', 'tools_load', 'write', 'zeta'])
     expect(kit.surface(['zeta', 'write', 'alpha']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['ext:x:alpha', 'core:write', 'ext:x:zeta'])
-    expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'read', 'send_file', 'write', 'zeta'])
+    expect(kit.surface(kit.residentIds()).map((spec) => spec.name)).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write', 'zeta'])
   })
 
-  it('tools_load 是核心登记的常驻工具,不在 residentIds、不在 local 里;onDemandSurface 只在登记表里有按需工具时带它,并把加载的名字展开成其中的按需工具(常驻成员不带),登记表里没了的进 unknown', () => {
+  it('tools_load 是核心登记的常驻工具、不在 local 里,要挑才进面:withLoaded 只在挑选里有 tools_load 且登记表里有按需工具时留着它,并把加载的名字展开成其中的按需工具并进来(常驻成员不带);没挑就原样不加;登记表里没有按需工具时连挑了的 tools_load 也去掉;登记表里没了的照样进 unknown', () => {
     const kit = toolkit()
     expect(kit.surface(['tools_load']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['core:tools_load'])
     expect(kit.resolve(['local']).tools).not.toContain('tools_load')
-    expect(kit.onDemandSurface(['local'])).toEqual({ tools: [], unknown: [] })
+    expect(kit.resolve(['tools_load', 'read'])).toEqual({ tools: ['read', 'tools_load'], unknown: [] })
+    expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write'])
+    expect(kit.withLoaded(['read', 'tools_load'], [])).toEqual({ tools: ['read'], unknown: [] })
     const unregister = kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools')
     kit.registerSet({ id: 'probe', members: ['probe_a', 'read'] }, 'ext:probe-tools')
-    expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'write'])
-    expect(kit.onDemandSurface([])).toEqual({ tools: ['tools_load'], unknown: [] })
-    expect(kit.onDemandSurface(['probe', 'ghost'])).toEqual({ tools: ['probe_a', 'tools_load'], unknown: ['ghost'] })
+    expect(kit.withLoaded(['read', 'tools_load'], [])).toEqual({ tools: ['read', 'tools_load'], unknown: [] })
+    expect(kit.withLoaded(['tools_load', 'read'], ['probe', 'ghost'])).toEqual({ tools: ['probe_a', 'read', 'tools_load'], unknown: ['ghost'] })
+    expect(kit.withLoaded(['read'], ['probe', 'ghost'])).toEqual({ tools: ['read'], unknown: ['ghost'] })
     expect(['probe', 'probe_a', 'local', 'read', 'tools_load', 'ghost'].map((name) => kit.tierOf(name))).toEqual(['on-demand', 'on-demand', 'resident', 'resident', 'resident', null])
     unregister()
-    expect(kit.onDemandSurface(['probe'])).toEqual({ tools: [], unknown: ['probe_a'] })
+    expect(kit.withLoaded(['read', 'tools_load'], ['probe'])).toEqual({ tools: ['read'], unknown: ['probe_a'] })
     expect(kit.tierOf('probe')).toBe('resident')
   })
 

@@ -9,7 +9,7 @@ const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
   id: 's', kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
 const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], ...patch })
-const noOnDemandTools = { onDemandSurface: () => ({ tools: [], unknown: [] }) }
+const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }
 
 async function hostWith(activate: Parameters<typeof defineExtension>[0]['activate'] | null) {
   const host = new ExtensionHost({ clock: createManualClock(), log: noopLogger })

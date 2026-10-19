@@ -4,10 +4,11 @@ import { Server } from '@modelcontextprotocol/server'
 import { Client as ContractHttpClient, Transport as ContractHttpTransport, type ContractClient } from '@onething/client-next/client-next'
 import { mcpContract, type McpServerCard } from '@onething/contract/mcp'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
-import { defineExtension, type ToolContext } from '@onething/backend-next/extension'
+import { defineExtension, type ExtensionDefinition, type ToolContext } from '@onething/backend-next/extension'
 import { createStderrLogger } from '@onething/backend-next/logging'
 import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { agentExtension } from '../../agent/agent-extension.js'
 import { answerMcpElicitation } from '../mcp-elicitation.js'
 import { MCP_ENVIRONMENT_TOOL_LIMIT, mcpEnvironmentText } from '../mcp-environment.js'
 import { createMcpExtension } from '../mcp-extension.js'
@@ -70,14 +71,14 @@ interface Opened {
   readonly logs: Array<Record<string, unknown>>
 }
 
-async function open(fakes: Record<string, FakeMcpServer | (() => McpTransportHandle)>): Promise<Opened> {
+async function open(fakes: Record<string, FakeMcpServer | (() => McpTransportHandle)>, more: readonly ExtensionDefinition[] = []): Promise<Opened> {
   const logs: Array<Record<string, unknown>> = []
   const extension = createMcpExtension((server) => {
     const fake = fakes[server.id]
     if (fake === undefined) throw new Error(`测试里没有 ${server.id} 这台假服务器`)
     return fake instanceof FakeMcpServer ? fake.open() : fake()
   })
-  const w = world = await buildWorld({ extensions: [extension, toolsProbe], http: true, log: createStderrLogger('test', (line) => { logs.push(JSON.parse(line) as Record<string, unknown>) }) })
+  const w = world = await buildWorld({ extensions: [extension, toolsProbe, ...more], http: true, log: createStderrLogger('test', (line) => { logs.push(JSON.parse(line) as Record<string, unknown>) }) })
   const signals: Array<{ name: string; payload: unknown }> = []
   w.signals.onAny((name, payload) => { if (name === 'mcp.status') signals.push({ name, payload }) })
   const mcp = new ContractHttpClient(new ContractHttpTransport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(mcpContract)
@@ -142,6 +143,23 @@ describe('mcp 扩展:连接与登记', () => {
     expect(specs.map((t) => t.name)).toEqual(['bash', 'mcp__srv__add', 'mcp__srv__echo', 'read', 'send_file', 'tools_load', 'write'])
     expect(specs.find((t) => t.name === 'mcp__srv__echo')).toMatchObject({ description: '回显 text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } })
     expect(specs.find((t) => t.name === 'mcp__srv__add')?.description).toBe('演示 的 add')
+  })
+
+  it('环境块 mcp 只挂在挑了 tools_load 的会话上(清单声明 environment 排在 agent 之后,哪怕装载时 mcp 在 agent 前面):内置 chat 没挑,面上没有 tools_load、没有 mcp 块、加载过的不进面;内置 coding 挑了,两样都有', async () => {
+    const fake = new FakeMcpServer([tool('echo')])
+    const { w, mcp } = await open({ srv: fake }, [agentExtension])
+    await configure(w, [stdio('srv')])
+    await waitForCard(mcp, 'srv', (c) => c.status === 'connected')
+    const chat = await w.sessions.create({})
+    await chat.loadTools(['mcp:srv'])
+    expect(chat.fold().meta.loadedTools).toEqual(['mcp:srv'])
+    expect(chat.environment().tools).toEqual([])
+    expect(mcpBlock(chat)).toBeNull()
+    const coding = await w.sessions.create({ workdir: w.workdir })
+    expect(coding.environment().tools).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write'])
+    expect(mcpBlock(coding)).toBe('srv 已连接,1 个工具(集合 mcp:srv):mcp__srv__echo')
+    await coding.loadTools(['mcp:srv'])
+    expect(coding.environment().tools).toEqual(['bash', 'mcp__srv__echo', 'read', 'send_file', 'tools_load', 'write'])
   })
 
   it('tools/list_changed 之后按差集:加一只、删一只,集合跟着变,环境重算、发 mcp.status', async () => {

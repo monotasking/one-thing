@@ -16,5 +16,5 @@ export { OAuthFlowError, OAuthRefreshError } from '@onething/backend-next/creden
 export type { OAuthAccount, OAuthCredential, OAuthFlow, OAuthGrant, OAuthPrevious, OAuthTokenSet } from '@onething/backend-next/credentials'
 export { Provider, OpenAIChatProvider, OpenAIResponsesProvider, AnthropicMessagesProvider, GeminiProvider, ProviderHttpError, NO_THINKING } from '@onething/backend-next/provider'
 export type { ApiKeySource, ModelInfo, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart, OpenAIChatProviderOptions, ReasoningReplay, OpenAIResponsesProviderOptions, ResponsesErrorDetail, ResponsesErrorExplanation, AnthropicMessagesProviderOptions, GeminiProviderOptions } from '@onething/backend-next/provider'
-export { Tool, FileTool, ProcessTool, ToolArgsError } from '@onething/backend-next/toolkit'
+export { Tool, FileTool, ProcessTool, ToolArgsError, LOAD_TOOL_ID } from '@onething/backend-next/toolkit'
 export type { ToolContext, ProcessOutcome } from '@onething/backend-next/toolkit'

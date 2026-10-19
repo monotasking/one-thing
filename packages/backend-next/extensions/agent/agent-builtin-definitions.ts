@@ -1,4 +1,5 @@
 import type { AgentKind } from '@onething/contract/agent'
+import { LOAD_TOOL_ID } from '@onething/backend-next/extension'
 import type { AgentDefinition } from './agent-definition.js'
 
 export interface BuiltinAgent extends AgentDefinition {
@@ -42,9 +43,19 @@ export const THREAD_INSTRUCTIONS = [
   '- 做不下去或要人决定(选方案、要凭证、要确认破坏性操作),就调 thread_blocked 说清卡在哪、要谁决定什么,然后停下,不猜;第一条消息里缺信息也这样做。',
 ].join('\n')
 
+export const CHANNEL_INSTRUCTIONS = [
+  '你在一段聊天软件里的对话中回答用户,用用户说话的语言回答;用户可能人不在电脑前。',
+  '- 一般的问题自己直接答:先给结论,简短,不寒暄。',
+  '- 要在某个项目里查东西或干活(看代码、改文件、跑命令、问进展),就用 project_send 转给那个项目;能转的项目列在环境块的 projects: 里。',
+  '- 转过去的是用户的原话,不用你复述,要补充的写进 note;项目的回复会自动发回这里。所以转完说一句「已转给 <项目>」就停,不要编造项目的结果。',
+  '- 这个会话没有读文件和跑命令的工具,不要说自己读过文件或跑过命令。',
+  '- 不确定就说不确定;不编造事实、数字和链接。',
+].join('\n')
+
 export const BUILTIN_AGENTS: Readonly<Record<AgentKind, BuiltinAgent>> = {
   chat: { name: 'chat', file: null, kinds: ['chat'], providerId: null, modelId: null, tools: [], instructions: CHAT_INSTRUCTIONS, problems: [] },
-  coding: { name: 'coding', file: null, kinds: ['coding'], providerId: null, modelId: null, tools: ['local'], instructions: CODING_INSTRUCTIONS, problems: [] },
-  project: { name: 'project', file: null, kinds: ['project'], providerId: null, modelId: null, tools: ['project', 'read'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
-  thread: { name: 'thread', file: null, kinds: ['thread'], providerId: null, modelId: null, tools: ['local', 'thread'], instructions: THREAD_INSTRUCTIONS, problems: [] },
+  coding: { name: 'coding', file: null, kinds: ['coding'], providerId: null, modelId: null, tools: ['local', 'deliver', LOAD_TOOL_ID], instructions: CODING_INSTRUCTIONS, problems: [] },
+  project: { name: 'project', file: null, kinds: ['project'], providerId: null, modelId: null, tools: ['project', 'read', 'deliver', LOAD_TOOL_ID], instructions: PROJECT_INSTRUCTIONS, problems: [] },
+  thread: { name: 'thread', file: null, kinds: ['thread'], providerId: null, modelId: null, tools: ['local', 'thread', 'deliver', LOAD_TOOL_ID], instructions: THREAD_INSTRUCTIONS, problems: [] },
+  channel: { name: 'channel', file: null, kinds: ['channel'], providerId: null, modelId: null, tools: ['projects'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
 }

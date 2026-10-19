@@ -85,17 +85,31 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   const users = request.messages.filter((m) => m.role === 'user')
   const texts = users.map((m) => m.content.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' ? p.text : '')).join(''))
   const last = texts[texts.length - 1] ?? ''
-  const directive = parseDirective(last)
+  const directive = parseDirective(last, request.tools.map((tool) => tool.name))
   if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
   const calledAlready = request.messages.some((m) => m.role === 'assistant' && m.content.some((p) => p.kind === 'tool_use'))
   if (directive?.kind === 'tool' && !calledAlready) return { toolCalls: [{ id: `fake-call-${texts.length}`, name: directive.name, args: directive.args }] }
   return { parts: [{ kind: 'text', text: `echo(${texts.length}): ${last}` }] }
 }
 
-function parseDirective(text: string): { kind: 'hang' } | { kind: 'tool'; name: string; args: unknown } | null {
+interface ToolDirective {
+  readonly kind: 'tool'
+  readonly name: string
+  readonly args: unknown
+}
+
+function parseDirective(text: string, offered: readonly string[]): { kind: 'hang' } | ToolDirective | null {
   const trimmed = text.trim()
   if (trimmed === '!hang') return { kind: 'hang' }
-  const match = /^!tool\s+(\S+)\s+(\{.*\})$/s.exec(trimmed)
+  const whole = toolDirective(trimmed)
+  if (whole !== null) return whole
+  const lines = trimmed.split('\n').map(toolDirective)
+  if (lines.length < 2 || !lines.every((line): line is ToolDirective => line !== null)) return null
+  return lines.find((line) => offered.includes(line.name)) ?? lines[0]
+}
+
+function toolDirective(text: string): ToolDirective | null {
+  const match = /^!tool\s+(\S+)\s+(\{.*\})$/s.exec(text.trim())
   if (match === null) return null
   try {
     return { kind: 'tool', name: match[1], args: JSON.parse(match[2]) }

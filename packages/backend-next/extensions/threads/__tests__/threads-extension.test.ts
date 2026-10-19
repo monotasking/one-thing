@@ -388,6 +388,41 @@ describe('threads 扩展', () => {
     await waitFor(async () => changed.includes(project.id))
     expect(changed).not.toContain(chat.id)
   })
+  it('thread_done / thread_blocked 在自己的工具调用里往线程的来源会话推一条 status 通知(from 是线程自己):thread_open 开的线程来源是项目那一轮的来源(这里就是项目自己);用户直接建的线程没有来源,不推', async () => {
+    const lead = await newProject('做完的项目')
+    await say(lead, '!tool thread_open {"title":"修登录","instructions":"!tool thread_done {\\"summary\\":\\"改好了。测试都过。\\"}"}')
+    const blockedLead = await newProject('卡住的项目')
+    await say(blockedLead, '!tool thread_open {"title":"选库","instructions":"!tool thread_blocked {\\"reason\\":\\"要你定用哪个库\\"}"}')
+    const statusOf = (session: Session) => session.fold().notices.filter((notice) => notice.kind === 'status')
+    await waitFor(async () => statusOf(lead).length === 1 && statusOf(blockedLead).length === 1)
+    const [doneThread] = await backend.sessions.children(lead.id)
+    const [stuckThread] = await backend.sessions.children(blockedLead.id)
+    expect((await backend.sessions.fold(doneThread.id)).meta.origin?.sessionId).toBe(lead.id)
+    expect(statusOf(lead)).toEqual([expect.objectContaining({ text: 'T1 已完成:改好了。', from: expect.objectContaining({ sessionId: doneThread.id, by: 'ext:threads', title: '修登录' }) })])
+    expect(statusOf(blockedLead)).toEqual([expect.objectContaining({ text: 'T1 卡住:要你定用哪个库', from: expect.objectContaining({ sessionId: stuckThread.id, by: 'ext:threads', title: '选库' }) })])
+    expect(statusOf(lead)[0].from.runId).toBe((await backend.sessions.fold(doneThread.id)).messages.find((m) => m.role === 'assistant')?.id)
+
+    const direct = await newThread(lead, '直接建的')
+    await say(direct, '!tool thread_done {"summary":"也做完了。"}')
+    expect((await backend.sessions.fold(direct.id)).meta.origin).toBeUndefined()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(statusOf(lead)).toHaveLength(1)
+  }, 20_000)
+
+  it('thread_send:线程正在跑别处来的一轮时这句排队,答话如实说「已排队,等它手上这一轮结束后处理」;那一轮结束后它单独起一轮', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '慢的')
+    const gate = { release: () => {} }
+    turnProbe.holds.set('慢慢来', new Promise<void>((resolve) => { gate.release = resolve }))
+    void thread.send({ text: '慢慢来' })
+    await waitFor(async () => (await userTexts(thread)).includes('慢慢来'))
+    await say(project, '!tool thread_send {"thread":"T1","text":"补一句"}')
+    expect((await toolResults(project)).map((r) => [r.ok, r.result.text])).toEqual([[true, '已发给 T1 慢的;已排队,等它手上这一轮结束后处理。']])
+    gate.release()
+    await waitFor(async () => (await thread.records()).filter((r) => r.type === 'run/end').length === 2)
+    expect(userMessages(await thread.records()).map((m) => [m.content, m.queuedFor !== undefined])).toEqual([['慢慢来', false], ['补一句', true]])
+  })
+
   it('读账本失败是真错误:board 与 setStatus 答 INTERNAL 带原因,不改写成 SESSION_NOT_FOUND', async () => {
     const project = await newProject()
     const thread = await newThread(project, '坏账本')

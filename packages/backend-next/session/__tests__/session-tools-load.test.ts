@@ -30,8 +30,6 @@ const probeTools = defineExtension({
 
 const RESIDENT_SURFACE = ['bash', 'read', 'send_file', 'tools_load', 'write']
 const LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'send_file', 'tools_load', 'write']
-const LOCAL_SURFACE = ['bash', 'read', 'tools_load', 'write']
-const LOCAL_LOADED_SURFACE = ['bash', 'probe_a', 'probe_b', 'read', 'tools_load', 'write']
 
 let world: World | null = null
 afterEach(async () => {
@@ -102,16 +100,17 @@ describe('按需工具的加载', () => {
     expect(w.fake.requests[1].tools.map((t) => t.name)).toEqual(RESIDENT_SURFACE)
   })
 
-  it('装 agent 扩展、agent 把面整个换成 local 时:tools_load 照样在,加载过的照样补回来;chat 会话 agent 挑空也一样', async () => {
+  it('装 agent 扩展:内置 coding 挑了 tools_load,面上有它、加载过的并进面;内置 chat 没挑它,面上没有它,加载过的照样记进账本但不进面', async () => {
     const w = world = await buildWorld({ extensions: [probeTools, agentExtension] })
     const coding = await w.sessions.create({ workdir: w.workdir })
-    expect(coding.environment().tools).toEqual(LOCAL_SURFACE)
+    expect(coding.environment().tools).toEqual(RESIDENT_SURFACE)
     await coding.loadTools(['probe'])
-    expect(coding.environment().tools).toEqual(LOCAL_LOADED_SURFACE)
+    expect(coding.environment().tools).toEqual(LOADED_SURFACE)
     const chat = await w.sessions.create({})
-    expect(chat.environment().tools).toEqual(['tools_load'])
+    expect(chat.environment().tools).toEqual([])
     await chat.loadTools(['probe_b'])
-    expect(chat.environment().tools).toEqual(['probe_b', 'tools_load'])
+    expect(chat.fold().meta.loadedTools).toEqual(['probe_b'])
+    expect(chat.environment().tools).toEqual([])
   })
 
   it('加载过的工具后来从登记表里没了(扩展停用):面里没它、tools_load 也走了,日志一行 warn 写着哪些名字,不炸;记录照旧在', async () => {
@@ -212,28 +211,29 @@ describe('工具跑到一半问人', () => {
   })
 })
 
-describe('environment 的 noTools', () => {
-  const quietChannel = defineExtension({
-    manifest: { id: 'quiet-channel', name: 'quiet-channel', version: '0', description: '渠道 im 的会话写 noTools', channels: ['im'] },
+describe('工具面就是挑选:核心不在挑选之外加东西', () => {
+  const picker = defineExtension({
+    manifest: { id: 'picker', name: 'picker', version: '0', description: '渠道 im 的会话只挑 read,别的会话挑 read 与 tools_load', channels: ['im'] },
     activate(api) {
-      api.stages.transform('environment', (environment) => (environment.channel?.id === 'im' ? { noTools: true } : {}))
+      api.stages.transform('environment', (environment) => ({ tools: environment.channel?.id === 'im' ? ['read'] : ['read', 'tools_load'] }))
     },
   })
 
-  it('一只扩展写 noTools true:工具面是空的(压过 agent 挑的常驻工具、tools_load 与用户加载过的按需工具),请求不带工具,模型硬调也不跑;与 agent 写 tools 不算冲突;别的会话照旧', async () => {
-    const w = world = await buildWorld({ extensions: [probeTools, agentExtension, quietChannel] })
-    w.fake.script([{ toolCalls: [{ id: 'x1', name: 'bash', args: { command: 'echo hi' } }] }, { parts: [{ kind: 'text', text: '好' }] }])
+  it('挑选里没有 tools_load:面上没有它,加载过的按需工具不进面、请求不带它们,模型硬调答不在面上;挑了 tools_load 的会话加载过的照样并进来', async () => {
+    const w = world = await buildWorld({ extensions: [probeTools, picker] })
+    w.fake.script([{ toolCalls: [{ id: 'x1', name: 'probe_a', args: {} }] }, { parts: [{ kind: 'text', text: '好' }] }])
     const quiet = await w.sessions.create({ channel: { id: 'im', peer: { kind: 'user', id: 'p1' } } })
     const loud = await w.sessions.create({ workdir: w.workdir })
     await quiet.loadTools(['probe'])
-    expect(quiet.environment()).toMatchObject({ noTools: true, tools: [] })
-    expect(loud.environment().noTools).toBe(false)
-    expect(loud.environment().tools).toEqual(LOCAL_SURFACE)
-    await quiet.send({ text: '跑个命令' })
+    await loud.loadTools(['probe'])
+    expect(quiet.environment().tools).toEqual(['read'])
+    expect(quiet.fold().meta.loadedTools).toEqual(['probe'])
+    expect(loud.environment().tools).toEqual(['probe_a', 'probe_b', 'read', 'tools_load'])
+    await quiet.send({ text: '用一下 probe_a' })
     expect((await quiet.idle())?.outcome).toBe('completed')
-    expect(w.fake.requests.map((request) => request.tools)).toEqual([[], []])
+    expect(w.fake.requests.map((request) => request.tools.map((tool) => tool.name))).toEqual([['read'], ['read']])
     const reply = quiet.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
-    expect(reply?.parts.find((p) => p.kind === 'tool')).toMatchObject({ toolId: 'bash', ok: false, result: { text: '工具 bash 不在本会话的工具面上' } })
+    expect(reply?.parts.find((p) => p.kind === 'tool')).toMatchObject({ toolId: 'probe_a', ok: false, result: { text: '工具 probe_a 不在本会话的工具面上' } })
   })
 })
 

@@ -2,7 +2,7 @@ import type { SessionCard } from '@onething/contract/session'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Tool, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
-import { ordinalOf, shortName, threadLabel, threadLine } from './threads-board.js'
+import { firstSentence, ordinalOf, shortName, threadLabel, threadLine } from './threads-board.js'
 import { HISTORY_READ_BUDGET_BYTES, HISTORY_READ_TOOL, historyTurns, renderRead } from './threads-history.js'
 import { THREAD_STATUS_RECORD, threadRowOf, type ThreadDeclarationData } from './threads-status.js'
 
@@ -78,7 +78,7 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
 
 export class ThreadSendTool extends Tool<ThreadSendArgs> {
   readonly id = 'thread_send'
-  readonly description = '往本项目的一个线程发一句话:线程正在跑就并入它当前这一轮,空着就开新的一轮。发完立刻返回,不等它回。'
+  readonly description = '往本项目的一个线程发一句话:线程正在跑这里发去的一轮就并入那一轮,在跑别处来的一轮就排队、等那一轮结束后处理,空着就开新的一轮。发完立刻返回,不等它回。'
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -108,7 +108,9 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
     const card = await threadOfProject(this.api, ctx.sessionId, args.thread)
     const sent = await this.api.sessions.send(card.id, args.text)
     const label = threadLabel({ ordinal: ordinalOf(card.ordinal), title: card.title })
-    return { text: sent.steered ? `已发给 ${label};它正在跑,这句并入当前这一轮。` : `已发给 ${label},它开始新的一轮。` }
+    if (sent.steered) return { text: `已发给 ${label};它正在跑,这句并入当前这一轮。` }
+    if (sent.queued) return { text: `已发给 ${label};已排队,等它手上这一轮结束后处理。` }
+    return { text: `已发给 ${label},它开始新的一轮。` }
   }
 }
 
@@ -172,7 +174,8 @@ export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
   }
 
   async run(args: { readonly summary: string }, ctx: ToolContext): Promise<ToolResultData> {
-    await declare(this.api, ctx.sessionId, this.id, { state: 'completed', summary: args.summary, by: 'agent' })
+    const thread = await declare(this.api, ctx.sessionId, this.id, { state: 'completed', summary: args.summary, by: 'agent' })
+    await notifyOrigin(this.api, thread, `${shortName(ordinalOf(thread.meta.ordinal))} 已完成:${firstSentence(args.summary)}`)
     return { text: '已记成完成,摘要进了项目的看板。' }
   }
 }
@@ -200,7 +203,8 @@ export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
   }
 
   async run(args: { readonly reason: string }, ctx: ToolContext): Promise<ToolResultData> {
-    await declare(this.api, ctx.sessionId, this.id, { state: 'blocked', reason: args.reason, by: 'agent' })
+    const thread = await declare(this.api, ctx.sessionId, this.id, { state: 'blocked', reason: args.reason, by: 'agent' })
+    await notifyOrigin(this.api, thread, `${shortName(ordinalOf(thread.meta.ordinal))} 卡住:${args.reason}`)
     return { text: '已记成卡住,原因进了项目的看板;等主聊天或用户回话。' }
   }
 }
@@ -233,8 +237,19 @@ function threadTouch(ref: ThreadRef): string {
   return 'id' in ref ? `session:${ref.id}` : `session:${shortName(ref.ordinal)}`
 }
 
-async function declare(api: ExtensionApi, sessionId: string, toolId: string, data: ThreadDeclarationData): Promise<void> {
+async function declare(api: ExtensionApi, sessionId: string, toolId: string, data: ThreadDeclarationData): Promise<FoldedSession> {
   const folded = await api.sessions.get(sessionId)
   if (folded.meta.parentSessionId === undefined) throw new Error(`${toolId} 只能在项目的线程里用,这个会话不是线程(没有父会话)`)
   await api.ledger.append(sessionId, { type: THREAD_STATUS_RECORD, data })
+  return folded
+}
+
+async function notifyOrigin(api: ExtensionApi, thread: FoldedSession, text: string): Promise<void> {
+  const to = thread.meta.origin?.sessionId
+  if (to === undefined || to === thread.meta.id) return
+  try {
+    await api.sessions.notify(to, { kind: 'status', text })
+  } catch (err) {
+    api.log.warn('thread status notice failed', { threadId: thread.meta.id, to, err })
+  }
 }

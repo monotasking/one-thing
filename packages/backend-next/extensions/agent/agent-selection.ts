@@ -21,7 +21,8 @@ export interface AgentPick {
   readonly fallback: { readonly name: string; readonly reason: AgentFallbackReason } | null
 }
 
-export function agentKindOf(session: Pick<SessionEnvironment, 'kind' | 'parentSessionId'>): AgentKind {
+export function agentKindOf(session: Pick<SessionEnvironment, 'kind' | 'parentSessionId' | 'channel'>): AgentKind {
+  if (session.channel !== null) return 'channel'
   if (session.kind === 'project') return 'project'
   if (session.kind === 'coding' && session.parentSessionId !== null) return 'thread'
   return session.kind
