@@ -1,5 +1,8 @@
 export { ExtensionHost, defineExtension, ExtensionLoadError, BudgetExceededError, StageTransformError, OBSERVE_BUDGET_FALLBACK_MS } from './extension-host.js'
 export type { ExtensionDefinition, ExtensionExports, ExtensionHostOptions, ExtensionStatus, ExtensionListRow, StageContext, TransformFn, ObserveFn } from './extension-host.js'
+export type { ExtensionTier } from './extension-trust.js'
+export type { ExtensionHealthRow, ExtensionSurface } from './extension-health.js'
+export { extensionRoutes } from './extension-routes.js'
 export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCollection, ProviderRegistration, CredentialsCollection, OAuthLoginCollection, ExtensionCredentialsApi, HttpMountPoint, EnvironmentInvalidation, StorageSpaces, SettingsSections, ExtensionSettingsApi, LedgerAccess, ToolRegistrations, ModelCompletions, CompletionRequest, Completion, ExtensionModelsApi, SessionFacts, ExtensionSessionsApi, SignalEmitter, ProcessSupervision, ExtensionProcessApi, InboxCollection, InboxSource, ExtensionInboxApi, JobCollection, ExtensionJobsApi, JobRecordAppended } from './extension-api.js'
 export type { ChildHandle, ChildExit, WorkerHandle, ProcessRow, SpawnOptions } from '@onething/backend-next/process'
 export type { ExtensionStorageSpace } from '@onething/backend-next/storage'

@@ -13,7 +13,7 @@ const noOnDemandTools = { onDemandSurface: () => ({ tools: [], unknown: [] }) }
 
 async function hostWith(activate: Parameters<typeof defineExtension>[0]['activate'] | null) {
   const host = new ExtensionHost({ clock: createManualClock(), log: noopLogger })
-  if (activate) host.load([defineExtension({ manifest: { id: 'agents', name: 'agents', version: '0', description: '' }, activate })])
+  if (activate) host.load([defineExtension({ manifest: { id: 'agents', name: 'agents', version: '0', description: '' }, activate })], 'builtin')
   await host.activateAll()
   return host
 }

@@ -27,6 +27,8 @@ S3-1 做到一半新进的(下一批修):
 | B17 | chatgpt 登录没勾订阅额度时不保留签发的 client id,下次会再登记一个新应用;撤销遇网络错不退避重试;未知 4xx 刷新错当暂时失败 | 照官方文档:留住登录、标成订阅额度关,用 prompt=consent 重新开启;撤销按退避重试;未知 4xx 刷新错按 dead 处理要先在真号上看错误体 | `extensions/chatgpt/chatgpt-sign-in.ts`、核心登录 |
 | B18 | chatgpt 模型表是静态四只,没按账号拉目录(`GET /v1/models`);openai 扩展的模型表已过时(缺 gpt-6-astra / 6-sol / 6-luna / 6.1-sol) | 按账号拉目录要核心允许服务商模型表随凭证变;openai 表照官方型号页补 | `extensions/chatgpt/`、`extensions/openai/` |
 | B19 | 测试直接用的 `jose` 没在 backend-next 显式声明(随 openid-client 与 MCP client 进来,两份锁文件里根上的版本不同) | 与 B10 一起在 `package.json` 加声明并更新两份锁文件 | `packages/backend-next/package.json` |
+| B20 | 第三方扩展读得到对话正文:`sessions.get` / `messagesOnBranch`、账本读、阶段数据(`request.before` 的 messages、`part.*`、`toolCall.*` 的 args 与 result、`turnSetup.userMessage`、`settle.lastAssistantText`)都带正文;user 档还有 `process.spawn` / `worker`、任意路径 `files.readText`、花钱的 `models.complete` | 在 `createExtensionApi(tier)` 一处做「去正文投影」(核心记录的 text / content / result / args 换成 `{ redacted, bytes }`),读正文改成清单声明的权限、安装时用户点头;spawn / worker / files 同样走权限。④-b 第三方装载之前定 | `extension/extension-api.ts`、核心阶段原语 |
+| B21 | 第三方装载前要补的宿主缺口:`HttpServer.mount` 开始监听后拒绝再挂路由(熔断后 `extensions.enable` 重新激活带路由的扩展会失败,dev 热重载同样);`activateAll` / `load` 一只失败整批失败;第三方清单的 settings 没登记;被停用扩展的依赖者不跟着停;内置扩展的 environment 变换短路恢复后环境缓存不失效 | 每只扩展一个可替换的挂载槽;user / dev 档单只失败只标 inactive;装载时登记 settings;停用沿依赖传播;恢复时 `environment.invalidate()` | `http-server/`、`extension/extension-host.ts`、`backend.ts` |
 
 
 ## 二、等对应批次

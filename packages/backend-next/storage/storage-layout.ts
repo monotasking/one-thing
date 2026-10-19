@@ -26,6 +26,8 @@ export const STORE_LAYOUT = [
 
   { path: 'ext', owner: 'core:extension', kind: 'truth', version: 1, dir: true },
 
+  { path: 'extension-health.json', owner: 'core:extension', kind: 'truth', version: 1, dir: false },
+
   { path: 'settings.json', owner: 'core:settings', kind: 'truth', version: 1, dir: false },
 
   { path: 'credentials.json', owner: 'core:credentials', kind: 'truth', version: 1, dir: false },

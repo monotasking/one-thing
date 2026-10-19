@@ -1,20 +1,25 @@
+import { Hono } from 'hono'
+import { ContractError } from '@onething/contract/contract-define'
 import { EXTENSION_ID_PATTERN, type ExtensionManifest } from '@onething/contract/extension-manifest'
 import { STAGES, type Patch, type Stage, type StageData, type TransformStage } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
-import { createExtensionApi, type ExtensionApi, type ExtensionCollections } from './extension-api.js'
+import type { Storage } from '@onething/backend-next/storage'
+import { createExtensionApi, type ExtensionApi, type ExtensionCollections, type SignalEmitter } from './extension-api.js'
 import { nodeFileAccess, type FileAccess } from './extension-files.js'
+import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHealthRow, type ExtensionSurface, type HealthChange } from './extension-health.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
 import { orderByDependencies, orderForStage } from './extension-order.js'
+import { writesClosedTo, type ExtensionTier, type TierPatch } from './extension-trust.js'
 
 export type ExtensionExports = Readonly<Record<string, unknown>>
 
-export interface ExtensionDefinition {
+export interface ExtensionDefinition<T extends ExtensionTier = 'builtin'> {
   readonly manifest: ExtensionManifest
-  activate(api: ExtensionApi): ExtensionExports | void | Promise<ExtensionExports | void>
+  activate(api: ExtensionApi<T>): ExtensionExports | void | Promise<ExtensionExports | void>
 }
 
-export function defineExtension(definition: ExtensionDefinition): ExtensionDefinition {
+export function defineExtension<T extends ExtensionTier = 'builtin'>(definition: ExtensionDefinition<T>): ExtensionDefinition<T> {
   return definition
 }
 
@@ -26,7 +31,7 @@ export interface StageContext {
   readonly recordStageChange?: (change: { readonly stage: Stage; readonly by: string; readonly fields: readonly string[] }) => void
 }
 
-export type TransformFn<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => Patch<S> | undefined | Promise<Patch<S> | undefined>
+export type TransformFn<S extends Stage, T extends ExtensionTier = 'builtin'> = (data: Readonly<StageData[S]>, ctx: StageContext) => TierPatch<T, S> | undefined | Promise<TierPatch<T, S> | undefined>
 export type ObserveFn<S extends Stage> = (data: Readonly<StageData[S]>, ctx: StageContext) => void | Promise<void>
 
 export class ExtensionLoadError extends Error {
@@ -50,18 +55,28 @@ export class StageTransformError extends Error {
   }
 }
 
+class ExtensionShortedError extends Error {
+  constructor(readonly extensionId: string, readonly surface: ExtensionSurface) {
+    super(`扩展 ${extensionId} 的 ${surface} 在熔断中`)
+    this.name = 'ExtensionShortedError'
+  }
+}
+
 export const OBSERVE_BUDGET_FALLBACK_MS = 30_000
 
 export type ExtensionStatus = 'loaded' | 'active' | 'inactive' | 'unmet'
 
 export interface ExtensionListRow {
   readonly id: string
+  readonly tier: ExtensionTier
   readonly status: ExtensionStatus
   readonly reason: string | null
+  readonly health: ExtensionHealthRow
 }
 
 interface LoadedExtension {
-  readonly definition: ExtensionDefinition
+  readonly definition: ExtensionDefinition<ExtensionTier>
+  readonly tier: ExtensionTier
   status: ExtensionStatus
   reason: string | null
   exports: ExtensionExports
@@ -69,7 +84,13 @@ interface LoadedExtension {
   readonly observes: Map<Stage, ObserveFn<Stage>[]>
   readonly disposers: Array<() => void | Promise<void>>
   queue: Promise<void>
+  stopping: Promise<void>
 }
+
+type TransformOutcome<S extends Stage> =
+  | { readonly kind: 'ok'; readonly patch: Patch<S> | undefined }
+  | { readonly kind: 'failed'; readonly error: unknown }
+  | { readonly kind: 'skipped' }
 
 export interface ExtensionHostOptions {
   readonly clock: Clock
@@ -77,6 +98,8 @@ export interface ExtensionHostOptions {
   readonly activateBudgetMs?: number
   readonly files?: FileAccess
   readonly capabilities?: readonly string[]
+  readonly signals?: SignalEmitter
+  readonly store?: Storage
 }
 
 export class ExtensionHost {
@@ -89,6 +112,12 @@ export class ExtensionHost {
   private readonly files: FileAccess
   private readonly capabilities: ReadonlySet<string>
   private collections: ExtensionCollections | null = null
+  private readonly health: ExtensionHealth
+  private readonly signals: SignalEmitter | null
+  private readonly store: Storage | null
+  private readonly disabledBook = new Map<string, DisabledRecord>()
+  private bookRead: Promise<void> | null = null
+  private bookWrites: Promise<void> = Promise.resolve()
 
   constructor(options: ExtensionHostOptions) {
     this.clock = options.clock
@@ -96,17 +125,21 @@ export class ExtensionHost {
     this.activateBudgetMs = options.activateBudgetMs ?? 10_000
     this.files = options.files ?? nodeFileAccess
     this.capabilities = new Set(options.capabilities ?? [])
+    this.health = new ExtensionHealth(options.clock)
+    this.signals = options.signals ?? null
+    this.store = options.store ?? null
   }
 
   bindCollections(collections: ExtensionCollections): void {
     this.collections = collections
   }
 
-  load(definitions: readonly ExtensionDefinition[]): void {
+  load(definitions: readonly ExtensionDefinition<ExtensionTier>[], tier: ExtensionTier): void {
     const manifests = definitions.map((d) => d.manifest)
     const seen = new Set<string>()
     for (const manifest of manifests) {
       if (!EXTENSION_ID_PATTERN.test(manifest.id)) throw new ExtensionLoadError(`扩展 id 不合法:${manifest.id}(小写字母开头,只许小写字母、数字、连字符)`)
+      if (Object.hasOwn(manifest, 'tier')) throw new ExtensionLoadError(`扩展 ${manifest.id} 的清单里写了档位:档位由装载来源决定,清单不能自报`)
       if (this.extensions.has(manifest.id) || seen.has(manifest.id)) throw new ExtensionLoadError(`扩展 id 重复:${manifest.id}`)
       seen.add(manifest.id)
       for (const stage of Object.keys(manifest.stages ?? {})) {
@@ -118,15 +151,24 @@ export class ExtensionHost {
     for (const stage of Object.keys(STAGES) as Stage[]) this.stageOrder.set(stage, orderForStage(all, stage))
     for (const definition of definitions) {
       this.extensions.set(definition.manifest.id, {
-        definition, status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(),
+        definition, tier, status: 'loaded', reason: null, exports: {}, transforms: new Map(), observes: new Map(), disposers: [], queue: Promise.resolve(), stopping: Promise.resolve(),
       })
     }
   }
 
   async activateAll(): Promise<void> {
+    await this.readHealthBook()
     for (const id of this.activationOrder) {
       const extension = this.extensions.get(id)
       if (!extension || extension.status !== 'loaded') continue
+      const disabled = extension.tier === 'user' ? this.disabledBook.get(id) : undefined
+      if (disabled !== undefined) {
+        this.health.markDisabled(id, disabled.reason)
+        extension.status = 'inactive'
+        extension.reason = disabled.reason
+        this.log.warn('extension stays disabled by failures', { ext: id, reason: disabled.reason })
+        continue
+      }
       const unmet = this.unmetReason(extension)
       if (unmet !== null) {
         extension.status = 'unmet'
@@ -155,6 +197,7 @@ export class ExtensionHost {
     }
     const api = createExtensionApi({
       id,
+      tier: extension.tier,
       log: this.log.child(id),
       clock: this.clock,
       files: this.files,
@@ -164,13 +207,14 @@ export class ExtensionHost {
       registerObserve: (stage, fn) => this.register(extension.observes, stage, fn as ObserveFn<Stage>),
       exportsOf: (other) => this.exportsOf(other),
       onDispose: (fn) => { extension.disposers.push(fn) },
+      guardRoutes: (routes) => this.guardRoutes(extension, routes),
       collections: () => {
         if (this.collections === null) throw new ExtensionLoadError('集合还没绑定:装配要在 activateAll 之前调 bindCollections')
         return this.collections
       },
     })
     const controller = new AbortController()
-    const result = await this.withBudget(() => Promise.resolve(extension.definition.activate(api)), this.activateBudgetMs, controller)
+    const result = await this.withBudget(() => Promise.resolve(extension.definition.activate(api as never)), this.activateBudgetMs, controller)
     extension.exports = result ?? {}
     extension.status = 'active'
     extension.reason = null
@@ -204,31 +248,47 @@ export class ExtensionHost {
   }
 
   list(): ExtensionListRow[] {
-    return [...this.extensions.values()].map((e) => ({ id: e.definition.manifest.id, status: e.status, reason: e.reason }))
+    return [...this.extensions.values()].map((e) => this.rowOf(e))
+  }
+
+  async enable(id: string): Promise<ExtensionListRow> {
+    const extension = this.extensions.get(id)
+    if (extension === undefined) throw new ContractError('EXTENSION_NOT_FOUND', `没有这只扩展:${id}`)
+    if (!this.health.isDisabled(id)) {
+      throw new ContractError('EXTENSION_NOT_DISABLED', extension.tier === 'builtin' ? `${id} 是内置扩展,内置扩展从不被熔断停用` : `${id} 没有被熔断停用`)
+    }
+    await extension.stopping
+    this.health.clear(id)
+    if (this.disabledBook.delete(id)) await this.writeHealthBook()
+    extension.status = 'loaded'
+    extension.reason = null
+    const unmet = this.unmetReason(extension)
+    if (unmet === null) await this.activate(id)
+    else {
+      extension.status = 'unmet'
+      extension.reason = unmet
+    }
+    this.log.info('extension enabled after failures', { ext: id })
+    this.emitHealth(extension, { change: 'enabled', surface: null, until: null, reason: null })
+    return this.rowOf(extension)
   }
 
   async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: StageContext): Promise<StageData[S]> {
     const spec = STAGES[stage]
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
     const writtenBy: WrittenBy = new Map()
-    for (const { id, fn } of this.handlers(stage, 'transforms')) {
-      const controller = linkedController(ctx.signal)
-      const started = this.clock.now()
-      let patch: Patch<S> | undefined
-      try {
-        patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), spec.budgetMs, controller)
-      } catch (err) {
-        this.log.warn('extension transform failed', { ext: id, stage, ms: this.clock.now() - started, err })
-        if (spec.onFail === 'fail') throw new StageTransformError(stage, id, err)
-        if (spec.onFail === 'veto') {
-          current = this.applyVeto(stage, current, id, err, writtenBy)
-          ctx.recordStageChange?.({ stage, by: id, fields: ['veto'] })
-        }
+    for (const { id, fn, extension } of this.handlers(stage, 'transforms')) {
+      const outcome = await this.runTransform(extension, stage, fn, current, ctx)
+      if (outcome.kind === 'skipped') continue
+      if (outcome.kind === 'ok') {
+        current = this.applyPatch(stage, current, outcome.patch, writtenBy, extension, ctx)
         continue
-      } finally {
-        controller.unlink()
       }
-      current = this.applyPatch(stage, current, patch, writtenBy, id, ctx)
+      if (spec.onFail === 'fail') throw new StageTransformError(stage, id, outcome.error)
+      if (spec.onFail === 'veto') {
+        current = this.applyVeto(stage, current, id, outcome.error, writtenBy)
+        ctx.recordStageChange?.({ stage, by: id, fields: ['veto'] })
+      }
     }
     if (spec.modes.includes('observe')) this.observe(stage, current, ctx)
     return current
@@ -236,28 +296,34 @@ export class ExtensionHost {
 
   transformSync<S extends 'environment'>(stage: S, data: StageData[S], ctx: StageContext): StageData[S] {
     const spec = STAGES[stage]
+    const surface: ExtensionSurface = `transform:${stage}`
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
     const writtenBy: WrittenBy = new Map()
-    for (const { id, fn } of this.handlers(stage, 'transforms')) {
+    for (const { id, fn, extension } of this.handlers(stage, 'transforms')) {
+      if (this.health.admit(id, surface) !== 'run') continue
       const started = this.clock.now()
       let patch: Patch<S> | undefined | Promise<Patch<S> | undefined>
       try {
         patch = fn(current, ctx)
       } catch (err) {
         this.log.warn('extension transform failed', { ext: id, stage, err })
+        this.failed(extension, surface, err)
         continue
       }
       if (patch instanceof Promise) {
         void patch.catch(() => undefined)
         this.log.warn('extension transform must be synchronous', { ext: id, stage })
+        this.failed(extension, surface, new Error(`${stage} 的变换要同步返回,不能返回 Promise`))
         continue
       }
       const elapsed = this.clock.now() - started
       if (elapsed > spec.budgetMs) {
         this.log.warn('extension transform over budget', { ext: id, stage, ms: elapsed, budgetMs: spec.budgetMs })
+        this.failed(extension, surface, new BudgetExceededError(spec.budgetMs))
         continue
       }
-      current = this.applyPatch(stage, current, patch, writtenBy, id, ctx)
+      this.succeeded(extension, surface)
+      current = this.applyPatch(stage, current, patch, writtenBy, extension, ctx)
     }
     if (spec.modes.includes('observe')) this.observe(stage, current, ctx)
     return current
@@ -266,13 +332,17 @@ export class ExtensionHost {
   observe<S extends Stage>(stage: S, data: StageData[S], ctx: StageContext): void {
     const frozen = Object.freeze({ ...data }) as unknown as StageData[S]
     const budgetMs = Number.isFinite(STAGES[stage].budgetMs) ? STAGES[stage].budgetMs : OBSERVE_BUDGET_FALLBACK_MS
+    const surface: ExtensionSurface = `observe:${stage}`
     for (const { id, fn, extension } of this.handlers(stage, 'observes')) {
       extension.queue = extension.queue.then(async () => {
+        if (this.health.admit(id, surface) !== 'run') return
         const controller = linkedController(ctx.signal)
         try {
           await this.withBudget(() => Promise.resolve(fn(frozen, { ...ctx, signal: controller.signal })), budgetMs, controller)
+          this.succeeded(extension, surface)
         } catch (err) {
           this.log.warn('extension observe failed', { ext: id, stage, err })
+          this.failed(extension, surface, err)
         } finally {
           controller.unlink()
         }
@@ -281,11 +351,125 @@ export class ExtensionHost {
   }
 
   async settled(): Promise<void> {
-    await Promise.all([...this.extensions.values()].map((e) => e.queue))
+    const extensions = [...this.extensions.values()]
+    await Promise.all(extensions.map((e) => e.queue))
+    await Promise.all(extensions.map((e) => e.stopping))
+    await this.bookWrites
   }
 
-  private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, id: string, ctx: StageContext): StageData[S] {
+  private async runTransform<S extends TransformStage>(extension: LoadedExtension, stage: S, fn: TransformFn<Stage>, current: StageData[S], ctx: StageContext): Promise<TransformOutcome<S>> {
+    const id = extension.definition.manifest.id
+    const surface: ExtensionSurface = `transform:${stage}`
+    const admission = this.health.admit(id, surface)
+    if (admission === 'disabled') return { kind: 'skipped' }
+    if (admission === 'shorted') return { kind: 'failed', error: new ExtensionShortedError(id, surface) }
+    const controller = linkedController(ctx.signal)
+    const started = this.clock.now()
+    try {
+      const patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), STAGES[stage].budgetMs, controller)
+      this.succeeded(extension, surface)
+      return { kind: 'ok', patch: patch as Patch<S> | undefined }
+    } catch (err) {
+      this.log.warn('extension transform failed', { ext: id, stage, ms: this.clock.now() - started, err })
+      this.failed(extension, surface, err)
+      return { kind: 'failed', error: err }
+    } finally {
+      controller.unlink()
+    }
+  }
+
+  private guardRoutes(extension: LoadedExtension, routes: Hono): Hono {
+    const id = extension.definition.manifest.id
+    const guarded = new Hono()
+    for (const path of new Set(routes.routes.map((route) => route.path))) {
+      guarded.use(path, async (c, next) => {
+        const admission = this.health.admit(id, 'http')
+        if (admission !== 'run') {
+          throw new ContractError('EXTENSION_UNAVAILABLE', admission === 'shorted' ? `扩展 ${id} 的路由在熔断中,稍后再试` : `扩展 ${id} 已被熔断停用,extensions.enable 恢复`)
+        }
+        try {
+          await next()
+        } catch (err) {
+          this.failed(extension, 'http', err)
+          throw err
+        }
+        if (c.res.status >= 500) this.failed(extension, 'http', c.error ?? new Error(`HTTP ${c.res.status}`))
+        else this.succeeded(extension, 'http')
+      })
+    }
+    guarded.route('/', routes)
+    return guarded
+  }
+
+  private succeeded(extension: LoadedExtension, surface: ExtensionSurface): void {
+    this.noteHealth(extension, this.health.succeeded(extension.definition.manifest.id, surface))
+  }
+
+  private failed(extension: LoadedExtension, surface: ExtensionSurface, err: unknown): void {
+    this.noteHealth(extension, this.health.failed(extension.definition.manifest.id, extension.tier, surface, err))
+  }
+
+  private noteHealth(extension: LoadedExtension, change: HealthChange | null): void {
+    if (change === null) return
+    const id = extension.definition.manifest.id
+    if (change.change === 'recovered') this.log.info('extension surface recovered', { ext: id, surface: change.surface })
+    if (change.change === 'shorted') this.log.warn('extension surface shorted', { ext: id, surface: change.surface, until: change.until, reason: change.reason })
+    if (change.change === 'disabled') {
+      this.log.warn('extension disabled by failures', { ext: id, tier: extension.tier, surface: change.surface, reason: change.reason })
+      extension.stopping = this.stopForHealth(extension, change.reason ?? '')
+    }
+    this.emitHealth(extension, change)
+  }
+
+  private emitHealth(extension: LoadedExtension, change: HealthChange): void {
+    this.signals?.emit('extension.health', { id: extension.definition.manifest.id, tier: extension.tier, ...change })
+  }
+
+  private async stopForHealth(extension: LoadedExtension, reason: string): Promise<void> {
+    const id = extension.definition.manifest.id
+    await this.deactivate(id)
+    extension.reason = reason
+    if (extension.tier !== 'user') return
+    this.disabledBook.set(id, { reason, at: this.clock.now() })
+    await this.writeHealthBook()
+  }
+
+  private readHealthBook(): Promise<void> {
+    const store = this.store
+    if (store === null) return Promise.resolve()
+    this.bookRead ??= store.readJson(store.pathOf('extension-health.json')).then(
+      (raw) => {
+        const book = parseHealthBook(raw)
+        if (book === null) this.log.warn('extension health book malformed, ignored', { file: store.pathOf('extension-health.json') })
+        for (const [id, record] of book ?? []) this.disabledBook.set(id, record)
+      },
+      (err: unknown) => { this.log.warn('extension health book unreadable, ignored', { err }) },
+    )
+    return this.bookRead
+  }
+
+  private writeHealthBook(): Promise<void> {
+    const store = this.store
+    if (store === null) return Promise.resolve()
+    this.bookWrites = this.bookWrites
+      .then(() => store.writeJson(store.pathOf('extension-health.json'), { version: 1, disabled: Object.fromEntries(this.disabledBook) }))
+      .catch((err: unknown) => { this.log.warn('extension health book write failed', { err }) })
+    return this.bookWrites
+  }
+
+  private rowOf(extension: LoadedExtension): ExtensionListRow {
+    const id = extension.definition.manifest.id
+    return { id, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(id) }
+  }
+
+  private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, extension: LoadedExtension, ctx: StageContext): StageData[S] {
     if (patch === undefined) return current
+    const id = extension.definition.manifest.id
+    const closed = writesClosedTo(extension.tier, stage, patch)
+    if (closed.length > 0) {
+      this.log.warn('extension patch writes fields closed to its tier', { ext: id, stage, tier: extension.tier, fields: closed })
+      return current
+    }
     let merged: { data: StageData[S]; changed: string[] }
     try {
       merged = mergePatch(stage, current, patch, writtenBy, id)

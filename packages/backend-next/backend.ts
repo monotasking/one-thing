@@ -1,7 +1,7 @@
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsLogin, CredentialsPool, credentialsRoutes } from '@onething/backend-next/credentials'
-import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { ExtensionHost, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
@@ -16,6 +16,7 @@ import { modelsContract } from '@onething/contract/models'
 import { inboxContract } from '@onething/contract/inbox'
 import { jobContract } from '@onething/contract/job'
 import { credentialsContract } from '@onething/contract/credentials'
+import { extensionsContract } from '@onething/contract/extensions'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -87,10 +88,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const now = () => clock.now()
   const storage = new Storage({ root: options.storeRoot, log, now })
   await storage.ensureLayout()
-  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [] })
-  host.load(options.extensions)
-  const providers = new ProviderRegistry()
   const signals = new SignalBus()
+  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [], signals, store: storage })
+  host.load(options.extensions, 'builtin')
+  const providers = new ProviderRegistry()
   const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
   for (const extension of options.extensions) {
     if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
@@ -135,6 +136,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(inboxRoutes(inbox), [inboxContract])
   http.mount(jobRoutes(jobs), [jobContract])
   http.mount(credentialsRoutes(credentials, logins), [credentialsContract])
+  http.mount(extensionRoutes(host), [extensionsContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
   await jobs.recoverAll()

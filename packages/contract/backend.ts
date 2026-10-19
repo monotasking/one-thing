@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
+import { extensionRowSchema } from './extensions.js'
 
 export const backendContract = defineContract('backend', '后端进程本身:状态、关机。', {
   commands: {
@@ -11,13 +12,13 @@ export const backendContract = defineContract('backend', '后端进程本身:状
   },
   queries: {
     status: {
-      description: '后端进程的状态与装了哪些扩展',
+      description: '后端进程的状态与装了哪些扩展(每行同 extensions.list)',
       input: z.object({}),
       output: z.object({
         pid: z.number(),
         startedAt: z.number(),
         storeRoot: z.string(),
-        extensions: z.array(z.object({ id: z.string(), status: z.enum(['loaded', 'active', 'inactive', 'unmet']), reason: z.string().nullable() })),
+        extensions: z.array(extensionRowSchema),
         contracts: z.array(z.string()),
       }),
     },

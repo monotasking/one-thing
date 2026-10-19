@@ -13,6 +13,7 @@
 | `extension-gate` | `extensions/<id>/` 的非测试文件:相对路径不出自己的目录(例外:`import type` 别的扩展的入口 `../<other>/<other>-extension.js`);`@onething/backend-next/*` 只许 `@onething/backend-next/extension`;`@onething/contract/*` 与 npm 包放行;每只扩展目录必须有入口 `<id>-extension.ts`。S0-2 加:零 `node:child_process`、零 `node:fs` 写调用;S1-d 加:零 `node:worker_threads`(子进程经 `api.process.spawn`、Worker 经 `api.process.worker`),例外是扩展自己的 Worker 入口 `*-worker.ts`,它就是跑在 Worker 里的那份代码 | 扩展只经 api 碰核心(v3 §2.5) |
 | `old-import-gate` | 新世界(`packages/backend-next`、`packages/contract`、`packages/client-next`、`apps/cli-next`)全部文件零引旧世界(`@onething/backend`、`@shared/*`、相对路径进 `packages/backend/` 或 `packages/shared/`);契约包非测试文件只引自己 + `@onething/contract/*` + `zod`;后端包不引 `@onething/backend-client`;客户端 SDK 与新 CLI 不引 `@onething/backend-next`(只经契约说话);旧世界(`packages/backend`、`packages/shared`、`apps/cli`、`apps/desktop-react`)零引 `@onething/backend-next` / `@onething/contract` | S4 之前两边互不认识;契约包是线上名字与形状的家 |
 | `assembly-gate` | 两个新包的非测试文件里零顶格 `let` / `export let` | 没有全局当前实例(v3 §7.5);状态在首次用到时经 `const` 持有器建,或挂在 `Backend` 实例上 `own()` |
+| `trust-gate` | 用 `tsconfig.next.json` 的选项经 TypeScript API 检查夹具 `trust-gate/trust-fixture.ts`:user 档 `transform('view')` / `observe('view')`、environment 写 `executor` / `systemPrompt`、turnSetup 写 `reject` / `override.systemPrompt` 九条都必须报错(`@ts-expect-error` 全中),builtin 同样的写法不报错;自检去掉一条断言要红、把档位类型在内存里放开后九条全部落空 | 第三方扩展的档位裁剪(v3 §3.7)在类型上兑现,不靠作者自觉;运行期另有一层(登记 view 抛错、写不开放的格子整只补丁作废) |
 
 
 ## 核心封板 `core-size`

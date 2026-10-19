@@ -7,7 +7,7 @@ import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
 import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
-import { STAGES, type Stage, type TransformStage } from '@onething/contract/stages'
+import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialsStatus } from '@onething/contract/credentials'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ApiKeyEntry, CredentialEntry, OAuthFlow } from '@onething/backend-next/credentials'
@@ -20,10 +20,11 @@ import type { CommandInput, CommandOutput, Contract } from '@onething/contract/c
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
+import { stageOpenTo, type ExtensionTier, type TierStage, type TierTransformStage } from './extension-trust.js'
 
-export interface ExtensionStagesApi {
-  transform<S extends TransformStage>(stage: S, fn: TransformFn<S>): () => void
-  observe<S extends Stage>(stage: S, fn: ObserveFn<S>): () => void
+export interface ExtensionStagesApi<T extends ExtensionTier = 'builtin'> {
+  transform<S extends TierTransformStage<T>>(stage: S, fn: TransformFn<S, T>): () => void
+  observe<S extends TierStage<T>>(stage: S, fn: ObserveFn<S>): () => void
 }
 
 export interface ProviderRegistration {
@@ -223,10 +224,10 @@ export interface ExtensionCollections {
   readonly jobs: JobCollection
 }
 
-export interface ExtensionApi {
+export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly id: string
   readonly log: Logger
-  readonly stages: ExtensionStagesApi
+  readonly stages: ExtensionStagesApi<T>
   readonly providers: ProviderRegistration
   readonly credentials: ExtensionCredentialsApi
   readonly http: HttpMountPoint
@@ -249,6 +250,7 @@ export interface ExtensionApi {
 
 export interface ExtensionApiWiring {
   readonly id: string
+  readonly tier: ExtensionTier
   readonly log: Logger
   readonly clock: Clock
   readonly files: FileAccess
@@ -258,6 +260,7 @@ export interface ExtensionApiWiring {
   readonly registerObserve: (stage: Stage, fn: ObserveFn<Stage>) => () => void
   readonly exportsOf: (id: string) => ExtensionExports
   readonly onDispose: (fn: () => void | Promise<void>) => void
+  readonly guardRoutes: (routes: Hono) => Hono
   readonly collections: () => ExtensionCollections
 }
 
@@ -275,9 +278,13 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     stages: {
       transform: (stage, fn) => {
         if (!STAGES[stage].modes.includes('transform')) throw new ExtensionApiError(`阶段 ${stage} 只能 observe,不能 transform`)
+        requireStageOpen(wiring, stage)
         return wiring.registerTransform(stage, fn as TransformFn<Stage>)
       },
-      observe: (stage, fn) => wiring.registerObserve(stage, fn as ObserveFn<Stage>),
+      observe: (stage, fn) => {
+        requireStageOpen(wiring, stage)
+        return wiring.registerObserve(stage, fn as ObserveFn<Stage>)
+      },
     },
     providers: {
       register: (provider) => {
@@ -342,7 +349,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       status: () => wiring.collections().credentials.status(),
     },
     http: {
-      mount: (routes, contracts) => wiring.collections().http.mount(routes, contracts),
+      mount: (routes, contracts) => wiring.collections().http.mount(wiring.guardRoutes(routes), contracts),
     },
     environment: {
       invalidate: (sessionId) => { wiring.collections().environment.invalidate(sessionId) },
@@ -533,6 +540,10 @@ function registerFlowOrUndo(logins: OAuthLoginCollection, providerId: string, fl
 function requireProviderOwner(extensionId: string, providers: ProviderCollection, providerId: string): void {
   const origin = providers.originOf(providerId)
   if (origin !== `ext:${extensionId}`) throw new ExtensionApiError(`扩展 ${extensionId} 没有登记服务商 ${providerId}(登记者:${origin ?? '没有'}),不能读它的凭证`)
+}
+
+function requireStageOpen(wiring: ExtensionApiWiring, stage: Stage): void {
+  if (!stageOpenTo(wiring.tier, stage)) throw new ExtensionApiError(`扩展 ${wiring.id} 是 ${wiring.tier} 档,${stage} 阶段只开给内置扩展`)
 }
 
 function requireSessionId(extensionId: string, sessionId: string | undefined): string {

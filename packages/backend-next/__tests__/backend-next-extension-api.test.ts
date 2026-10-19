@@ -185,14 +185,14 @@ describe('扩展经 api 用到的通用件', () => {
 
   it('profile 决定 requires:缺能力的扩展 unmet 带原因,status 查询的扩展表里看得到', async () => {
     const b = await assemble([ext('voice', () => {}, { requires: ['speechOutput'] }), ext('plain', () => {})])
-    expect(b.host.list()).toEqual([
+    expect(b.host.list()).toMatchObject([
       { id: 'voice', status: 'unmet', reason: '缺宿主能力:speechOutput' },
       { id: 'plain', status: 'active', reason: null },
     ])
     await b.dispose()
     backend = null
     const full = await assemble([ext('voice', () => {}, { requires: ['speechOutput'] })], ['speechOutput'])
-    expect(full.host.list()).toEqual([{ id: 'voice', status: 'active', reason: null }])
+    expect(full.host.list()).toMatchObject([{ id: 'voice', status: 'active', reason: null }])
   })
 
   it('api.sessions.create 建线程(同一套校验)、send 发一句记 source ext:<id>、status 答在飞事实、children 按序号列子会话', async () => {

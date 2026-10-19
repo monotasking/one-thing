@@ -13,7 +13,7 @@ const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', 
 
 function host(definitions: ExtensionDefinition[], clock = createManualClock()) {
   const h = new ExtensionHost({ clock, log: noopLogger })
-  h.load(definitions)
+  h.load(definitions, 'builtin')
   return h
 }
 
@@ -35,7 +35,7 @@ describe('ExtensionHost 装载与激活', () => {
     ])
     await h.activateAll()
     expect(events).toEqual(['a', 'b'])
-    expect(h.list()).toEqual([{ id: 'b', status: 'active', reason: null }, { id: 'a', status: 'active', reason: null }])
+    expect(h.list().map(({ id, status, reason }) => ({ id, status, reason }))).toEqual([{ id: 'b', status: 'active', reason: null }, { id: 'a', status: 'active', reason: null }])
     await h.dispose()
     expect(events).toEqual(['a', 'b', 'dispose-b', 'dispose-a2', 'dispose-a1'])
     expect(h.list().every((e) => e.status === 'inactive')).toBe(true)
@@ -51,13 +51,13 @@ describe('ExtensionHost 装载与激活', () => {
     const bare = host(defs)
     await bare.activateAll()
     expect(events).toEqual(['plain'])
-    expect(bare.list()).toEqual([
+    expect(bare.list().map(({ id, status, reason }) => ({ id, status, reason }))).toEqual([
       { id: 'voice', status: 'unmet', reason: '缺宿主能力:speechOutput' },
       { id: 'needs-voice', status: 'unmet', reason: '依赖没有激活:voice' },
       { id: 'plain', status: 'active', reason: null },
     ])
     const full = new ExtensionHost({ clock: createManualClock(), log: noopLogger, capabilities: ['speechOutput'] })
-    full.load(defs)
+    full.load(defs, 'builtin')
     await full.activateAll()
     expect(full.list().map((e) => e.status)).toEqual(['active', 'active', 'active'])
   })
@@ -146,7 +146,7 @@ describe('ExtensionHost.transform', () => {
     await h.activateAll()
     const setup = { runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() }
     const pending = h.transform('turnSetup', setup, ctx())
-    await Promise.resolve()
+    await new Promise((resolve) => setImmediate(resolve))
     clock.advance(2_001)
     const out = await pending
     expect(out.askPolicy).toEqual({ wait: 1, unanswered: 'reject' })

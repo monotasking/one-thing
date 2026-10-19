@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { isMain } from './lib/next-structure.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-export const GATES = ['core-gate', 'stage-gate', 'name-gate', 'entry-gate', 'extension-gate', 'old-import-gate', 'assembly-gate', 'core-size']
+export const GATES = ['core-gate', 'stage-gate', 'name-gate', 'entry-gate', 'extension-gate', 'trust-gate', 'old-import-gate', 'assembly-gate', 'core-size']
 if (isMain(import.meta.url)) {
   const list = process.argv.includes('--list')
 
