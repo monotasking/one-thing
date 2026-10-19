@@ -409,7 +409,7 @@ export class Session {
   }
 
   respondPermission(requestId: string, decision: PermissionDecision, by: 'user' | `ext:${string}` = 'user'): boolean {
-    return this.deps.permissions.respond(requestId, decision, by)
+    return this.deps.permissions.respond(this.id, requestId, decision, by)
   }
 
   pendingPermissions(): readonly PermissionRequest[] {

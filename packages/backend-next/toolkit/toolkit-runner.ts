@@ -191,7 +191,7 @@ export class Toolkit {
       return
     }
     const permission = await this.options.permissions.ask(
-      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${call.id}`, toolCallId: call.id, title: `${tool.id} ${summarize(call.args)}`, effects: tool.effects },
+      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: `${tool.id} ${summarize(call.args)}`, effects: tool.effects },
       context.askPolicy,
       recorder,
       context.signal,
@@ -232,7 +232,7 @@ export class Toolkit {
       askPermission: async (title, effects = tool.effects) => {
         questions += 1
         const outcome = await this.options.permissions.ask(
-          { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${call.id}-${questions}`, toolCallId: call.id, title, effects },
+          { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}-${questions}`, toolCallId: call.id, title, effects },
           context.askPolicy,
           recorder,
           context.signal,

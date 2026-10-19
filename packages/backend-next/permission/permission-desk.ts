@@ -37,7 +37,7 @@ interface Pending {
 }
 
 export class PermissionDesk {
-  private readonly pendingByRequestId = new Map<string, Pending>()
+  private readonly pendingBySession = new Map<string, Map<string, Pending>>()
   private readonly autoAllow: Set<string>
   private readonly readOnly: Set<string>
 
@@ -60,14 +60,19 @@ export class PermissionDesk {
     const outcome = await new Promise<PermissionOutcome>((resolve, reject) => {
       const onAbort = (): void => { settle({ decision: 'deny', by: 'aborted' }) }
       const withdraw = (): boolean => {
-        if (this.pendingByRequestId.get(request.requestId) !== pending) return false
-        this.pendingByRequestId.delete(request.requestId)
+        const waiting = this.pendingBySession.get(request.sessionId)
+        if (waiting?.get(request.requestId) !== pending) return false
+        waiting.delete(request.requestId)
+        if (waiting.size === 0) this.pendingBySession.delete(request.sessionId)
         signal.removeEventListener('abort', onAbort)
         return true
       }
       const settle = (answer: PermissionOutcome): void => { if (withdraw()) resolve(answer) }
       const pending: Pending = { request, settle }
-      this.pendingByRequestId.set(request.requestId, pending)
+      const waiting = this.pendingBySession.get(request.sessionId) ?? new Map<string, Pending>()
+      if (waiting.has(request.requestId)) throw new Error(`会话 ${request.sessionId} 里已经有一条在等的授权请求 ${request.requestId}`)
+      waiting.set(request.requestId, pending)
+      this.pendingBySession.set(request.sessionId, waiting)
       signal.addEventListener('abort', onAbort, { once: true })
       recorder.asked(request).then(() => {
         if (policy.wait === 'forever') return
@@ -80,14 +85,15 @@ export class PermissionDesk {
     return outcome
   }
 
-  respond(requestId: string, decision: PermissionDecision, by: 'user' | `ext:${string}` = 'user'): boolean {
-    const pending = this.pendingByRequestId.get(requestId)
+  respond(sessionId: string, requestId: string, decision: PermissionDecision, by: 'user' | `ext:${string}` = 'user'): boolean {
+    const pending = this.pendingBySession.get(sessionId)?.get(requestId)
     if (!pending) return false
     pending.settle({ decision, by })
     return true
   }
 
   pending(sessionId?: string): readonly PermissionRequest[] {
-    return [...this.pendingByRequestId.values()].map((p) => p.request).filter((r) => sessionId === undefined || r.sessionId === sessionId)
+    const sessions = sessionId === undefined ? [...this.pendingBySession.values()] : [this.pendingBySession.get(sessionId) ?? new Map<string, Pending>()]
+    return sessions.flatMap((waiting) => [...waiting.values()].map((p) => p.request))
   }
 }

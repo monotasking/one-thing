@@ -178,7 +178,8 @@ describe('后端收尾', () => {
     expect(reopened).not.toBe('timeout')
     world = reopened as World
     const records = await (await world.sessions.open('closing')).records()
-    expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: 'perm-w1', decision: 'deny', by: 'aborted' })
+    const runId = records.find((r) => r.type === 'run/start')?.data.runId
+    expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: `perm-${runId}-w1`, decision: 'deny', by: 'aborted' })
     expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'system' } })
     await expect(fs.stat(path.join(world.workdir, 'late.txt'))).rejects.toThrow()
   })

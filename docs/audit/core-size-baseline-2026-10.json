@@ -63,7 +63,7 @@
       "classes": []
     },
     "permission": {
-      "lines": 82,
+      "lines": 88,
       "classes": [
         "PermissionDesk"
       ]
@@ -151,5 +151,5 @@
   },
   "rootLines": 194,
   "contractLines": 1801,
-  "totalLines": 10482
+  "totalLines": 10488
 }

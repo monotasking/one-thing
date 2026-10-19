@@ -668,7 +668,8 @@ describe('一个会话同时只有一个 Run', () => {
     expect(session.pendingPermissions()).toEqual([])
     expect(world.permissions.pending()).toEqual([])
     const records = await session.records()
-    expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: 'perm-w1', decision: 'deny', by: 'aborted' })
+    const runId = records.find((r) => r.type === 'run/start')?.data.runId
+    expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: `perm-${runId}-w1`, decision: 'deny', by: 'aborted' })
     expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'user' } })
     const reply = session.fold().messages[1] as FoldedAssistantMessage
     expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny', result: { text: '这一轮已中止,没有执行' } })
