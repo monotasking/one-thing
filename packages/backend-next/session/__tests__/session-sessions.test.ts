@@ -170,7 +170,7 @@ describe('调用方给定 runId(只给 Job 用)', () => {
 
 describe('后端收尾', () => {
   it('有卡挂着时 dispose:以 system 中止活动的一轮,2 秒内返回;账本记 permission/answered by aborted、run/end aborted by system', async () => {
-    world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: 'late.txt', content: 'x' } }] }])
+    world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: '../late.txt', content: 'x' } }] }])
     const session = await world.sessions.create({ id: 'closing', workdir: world.workdir })
     await session.send({ text: '写' })
     await waitFor(async () => (await session.records()).some((r) => r.type === 'permission/asked'))
@@ -181,7 +181,7 @@ describe('后端收尾', () => {
     const runId = records.find((r) => r.type === 'run/start')?.data.runId
     expect(records.find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: `perm-${runId}-w1`, decision: 'deny', by: 'aborted' })
     expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'system' } })
-    await expect(fs.stat(path.join(world.workdir, 'late.txt'))).rejects.toThrow()
+    await expect(fs.stat(path.join(world.root, 'late.txt'))).rejects.toThrow()
   })
 })
 

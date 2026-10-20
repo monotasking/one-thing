@@ -1,2 +1,7 @@
 export { PermissionDesk } from './permission-desk.js'
 export type { PermissionRequest, PermissionOutcome, PermissionRecorder, PermissionAnsweredBy, PermissionDeskOptions } from './permission-desk.js'
+export { canRead, canWrite } from './permission-table.js'
+export type { PermissionTable } from './permission-table.js'
+export { canonicalPath } from './permission-canonical-path.js'
+export { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID } from './permission-settings.js'
+export type { PermissionSettings } from './permission-settings.js'

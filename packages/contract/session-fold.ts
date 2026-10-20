@@ -18,6 +18,7 @@ export interface FoldedMeta {
   readonly providerId: string | null
   readonly modelId: string | null
   readonly loadedTools?: readonly string[]
+  readonly yolo: boolean
   readonly archived: boolean
   readonly deleted: boolean
   readonly createdAt: number | null
@@ -121,7 +122,7 @@ export interface FoldOptions {
 export function emptyFold(sessionId: string): FoldedSession {
   return {
     meta: {
-      id: sessionId, kind: 'chat', title: null, workdir: null, providerId: null, modelId: null,
+      id: sessionId, kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false,
       archived: false, deleted: false, createdAt: null, updatedAt: null, ledgerVersion: 0,
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
@@ -166,6 +167,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, meta: { ...state.meta, workdir: record.data.workdir } }
     case 'session/model-changed':
       return { ...state, meta: { ...state.meta, providerId: record.data.providerId, modelId: record.data.modelId } }
+    case 'session/yolo-changed':
+      return { ...state, meta: { ...state.meta, yolo: record.data.yolo } }
     case 'session/compacted':
       return { ...state, compacted: { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq } }
     case 'branch/created':
@@ -213,6 +216,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
       return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by } : p) }
+    case 'permission/waived':
+      return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: 'allow', by: record.data.by }] }
     case 'notice/posted': {
       const { attachments, ...notice } = record.data
       return { ...state, notices: [...state.notices, { ...notice, seq: record.seq, time: record.time, attachments: attachments ?? [] }] }

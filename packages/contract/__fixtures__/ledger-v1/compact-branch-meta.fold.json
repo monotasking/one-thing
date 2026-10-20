@@ -6,6 +6,7 @@
     "workdir": "/b",
     "providerId": "anthropic",
     "modelId": "claude",
+    "yolo": false,
     "archived": true,
     "deleted": true,
     "createdAt": 3001,

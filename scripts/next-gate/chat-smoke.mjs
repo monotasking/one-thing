@@ -11,6 +11,7 @@ const bin = path.join(root, 'apps/cli-next/bin/onething-next.mjs')
 const real = process.argv.includes('--real')
 const store = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-store-'))
 const workdir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-workdir-'))
+const outsideDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-outside-'))
 const discoveryFile = path.join(store, 'run', 'http.json')
 const env = real
   ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
@@ -121,7 +122,8 @@ try {
   } else {
     const muted = cli('settings', 'patch', 'id=tool-review', 'patch={"enabled":false}')
     check('① 经 settings 契约关掉工具前审查(假服务商答不出 SAFE,审查会把一切都否决)', muted.code === 0 && muted.lines[0]?.value?.enabled === false, muted.raw)
-    const chat = cli('chat', '--workdir', workdir, '--title', '冒烟', '--answer', 'allow', '!tool write {"path":"a.txt","content":"hi"}')
+    const outsideFile = path.join(outsideDir, 'a.txt')
+    const chat = cli('chat', '--workdir', workdir, '--title', '冒烟', '--answer', 'allow', `!tool write ${JSON.stringify({ path: outsideFile, content: 'hi' })}`)
     const sessionId = chat.lines.find((l) => l?.kind === 'session')?.sessionId
     const types = typesOf(chat.lines)
     const expected = ['message/user', 'run/start', 'toolCall/call', 'permission/asked', 'permission/answered', 'toolCall/result', 'run/end']
@@ -130,10 +132,24 @@ try {
     const end = recordsOf(chat.lines).at(-1)
     const answered = recordsOf(chat.lines).find((r) => r.type === 'permission/answered')
     const result = recordsOf(chat.lines).find((r) => r.type === 'toolCall/result')
-    check('① 一轮带授权的工具:帧序列按序、卡答 allow、工具 ok、最后一条 run/end completed、退出码 0',
+    check('① 一轮带授权的工具(写工作目录以外):帧序列按序、卡答 allow、工具 ok、最后一条 run/end completed、退出码 0',
       chat.code === 0 && inOrder && answered?.data.decision === 'allow' && result?.data.ok === true && end?.type === 'run/end' && end.data.outcome === 'completed',
       `code=${chat.code} types=${types.join(' > ')}\n${chat.raw.slice(-600)}`)
-    check('① 工具真写了文件', existsSync(path.join(workdir, 'a.txt')) && readFileSync(path.join(workdir, 'a.txt'), 'utf8') === 'hi')
+    check('① 工具真写了文件', existsSync(outsideFile) && readFileSync(outsideFile, 'utf8') === 'hi')
+    const inside = cli('chat', '--workdir', workdir, '--title', '工作目录里写', '!tool write {"path":"inside.txt","content":"里"}')
+    check('① 工作目录里的 write 不出卡:没有 permission/* 记录、文件写出、一轮 completed',
+      inside.code === 0 && !typesOf(inside.lines).some((type) => type.startsWith('permission/')) && readFileSync(path.join(workdir, 'inside.txt'), 'utf8') === '里' && recordsOf(inside.lines).at(-1)?.data.outcome === 'completed',
+      `code=${inside.code} types=${typesOf(inside.lines).join(' > ')}`)
+    const yoloSessionId = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'title=YOLO 冒烟').lines[0]?.id
+    const yoloOn = cli('session', 'setYolo', `sessionId=${yoloSessionId}`, 'yolo=true')
+    const yoloFile = path.join(outsideDir, 'yolo.txt')
+    const yoloChat = cli('chat', '--session', yoloSessionId, `!tool write ${JSON.stringify({ path: yoloFile, content: 'yolo' })}`)
+    const waived = recordsOf(yoloChat.lines).find((r) => r.type === 'permission/waived')
+    const yoloLedger = cli('session', 'ledger', `sessionId=${yoloSessionId}`).lines[0]?.records ?? []
+    check('① CLI session setYolo 打开 YOLO:答 { yolo: true }、账本记 session/yolo-changed;之后写工作目录以外不出卡、记 permission/waived by yolo、文件写出',
+      yoloOn.code === 0 && JSON.stringify(yoloOn.lines[0]) === '{"yolo":true}' && yoloLedger.some((r) => r.type === 'session/yolo-changed' && r.data.yolo === true)
+        && yoloChat.code === 0 && !typesOf(yoloChat.lines).includes('permission/asked') && waived?.data.by === 'yolo' && readFileSync(yoloFile, 'utf8') === 'yolo',
+      `${yoloOn.raw}\ncode=${yoloChat.code} types=${typesOf(yoloChat.lines).join(' > ')}`)
     check('① 内置扩展在真进程里跑着(花费记录随流出来)', types.includes('ext/cost/request'), types.join(' > '))
     check('① 回显说明第二次请求带着工具结果', chunksOf(chat.lines).startsWith('echo(1):'), chunksOf(chat.lines))
 
@@ -924,7 +940,9 @@ try {
       const ownerTexts = () => toOwner().map((entry) => entry.text)
       const countOf = (text) => ownerTexts().filter((sent) => sent === text).length
       const outboxFiles = () => { const dir = path.join(store, 'ext', 'wechat', 'truth'); return existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith('outbox-')).map((name) => JSON.parse(readFileSync(path.join(dir, name), 'utf8'))) : [] }
-      const wxProjectDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-wxproject-'))
+      const wxRoot = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-wxproject-'))
+      const wxProjectDir = path.join(wxRoot, 'project')
+      mkdirSync(wxProjectDir)
       try {
         const relogin = cli('wechat', 'login')
         const relogged = await pollFor(() => { const s = wechatStatus(); return s?.loggedIn === true && s.polling === true ? s : null })
@@ -933,14 +951,14 @@ try {
           relogin.code === 0 && relogged?.allowlist === 2 && JSON.stringify(wechatSettings?.allowlist) === '["wx-smoke","smoke-owner"]',
           `${JSON.stringify(relogged)}\n${JSON.stringify(wechatSettings)}`)
         const wxProject = cli('session', 'create', 'kind=project', `workdir=${wxProjectDir}`, 'title=微信项目').lines[0]?.id
-        const wxInstructions = ['!tool write {"path":"wx.txt","content":"微信里要的文件"}', '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
+        const wxInstructions = ['!tool write {"path":"wx.txt","content":"微信里要的文件"}', '!tool write {"path":"../wx.txt","content":"微信里要的文件"}', '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
         const wxOrder = ['!tool project_send {"project":"微信项目"}', `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions: wxInstructions })}`].join('\n')
         const forwardedText = '已转给 微信项目,它的回复会自动发回这里'
-        const prompt1 = '【微信线程】要写文件:write {"path":"wx.txt","content":"微信里要的文件"}。回 1 允许,回 2 拒绝'
+        const prompt1 = '【微信线程】要写文件:write {"path":"../wx.txt","content":"微信里要的文件"}。回 1 允许,回 2 拒绝'
         await ilinkControl({ deliver: [ownerMessage(11, wxOrder)] })
         await pollFor(() => countOf(prompt1) === 1, 30_000)
         const ownerChat = wechatSessions().find((card) => card.channel?.peer.id === 'smoke-owner')
-        check('⑱ 扫码人不用手动加白名单,在微信里发一句多行指令:微信会话 C 调 project_send 转给项目「微信项目」,微信先收到 C 的「已转给 微信项目,…」;P 用 thread_open 开出线程 T1,T1 要写文件,微信接着收到授权提示「【微信线程】要写文件:…。回 1 允许,回 2 拒绝」',
+        check('⑱ 扫码人不用手动加白名单,在微信里发一句多行指令:微信会话 C 调 project_send 转给项目「微信项目」,微信先收到 C 的「已转给 微信项目,…」;P 用 thread_open 开出线程 T1,T1 把文件写进工作目录(不问)再往工作目录外留一份,微信接着收到授权提示「【微信线程】要写文件:…。回 1 允许,回 2 拒绝」',
           typeof wxProject === 'string' && ownerChat !== undefined && countOf(forwardedText) === 1 && ownerTexts().indexOf(forwardedText) < ownerTexts().indexOf(prompt1)
             && toOwner().every((entry) => entry.bearer === true && entry.contextToken === 'smoke-owner-ctx-11'),
           JSON.stringify(ownerTexts()))
@@ -978,8 +996,8 @@ try {
             && Buffer.from(fileSend.media.aesKey, 'base64').toString('ascii') === fileUpload.aeskey && fileBytes !== null && Buffer.from(fileUpload.plain, 'base64').equals(fileBytes)
             && fileUpload.to === 'smoke-owner' && ilinkLog().filter((entry) => entry.kind === 'getuploadurl').every((entry) => entry.bearer === true && entry.to === 'smoke-owner' && entry.mediaType === 3),
           `${JSON.stringify(fileSend)}\n${JSON.stringify(fileUpload && { ...fileUpload, plain: fileUpload.plain.length })}`)
-        const prompt2 = '【微信线程】要写文件:write {"path":"wx2.txt","content":"第二份"}。回 1 允许,回 2 拒绝'
-        const wxFollow = ['!tool project_send {"project":"微信项目"}', `!tool thread_send ${JSON.stringify({ thread: 'T1', text: ['!tool write {"path":"wx2.txt","content":"第二份"}', '!tool thread_done {"summary":"第二份也写好了。"}'].join('\n') })}`].join('\n')
+        const prompt2 = '【微信线程】要写文件:write {"path":"../wx2.txt","content":"第二份"}。回 1 允许,回 2 拒绝'
+        const wxFollow = ['!tool project_send {"project":"微信项目"}', `!tool thread_send ${JSON.stringify({ thread: 'T1', text: ['!tool write {"path":"../wx2.txt","content":"第二份"}', '!tool thread_done {"summary":"第二份也写好了。"}'].join('\n') })}`].join('\n')
         await ilinkControl({ deliver: [ownerMessage(13, wxFollow)] })
         await pollFor(() => countOf(prompt2) === 1, 30_000)
         await ilinkControl({ deliver: [ownerMessage(14, '1 1')] })
@@ -989,7 +1007,7 @@ try {
         const secondDone = await pollFor(() => countOf('【微信线程】\nT1 已完成:第二份也写好了。') === 1 && countOf('已允许') === 2, 30_000)
         const allAnswers = wxLedger(wxThread?.id).filter((r) => r.type === 'permission/answered').map((r) => [r.data.decision, r.data.by])
         check('⑱ 重启之后再经微信给 T1 派一件要授权的事(project_send → P 的 thread_send → T1):微信收到第二条授权提示(只有它在等,不带编号);回过期的编号「1 1」答「这条授权已经处理过了」、T1 照旧在等;再回 1 才放行(by ext:wechat),T1 写完推回状态',
-          expiredReply === true && stillWaiting && secondDone === true && JSON.stringify(allAnswers) === '[["allow","ext:wechat"],["allow","ext:wechat"]]' && existsSync(path.join(wxProjectDir, 'wx2.txt')),
+          expiredReply === true && stillWaiting && secondDone === true && JSON.stringify(allAnswers) === '[["allow","ext:wechat"],["allow","ext:wechat"]]' && existsSync(path.join(wxRoot, 'wx2.txt')),
           `${JSON.stringify(ownerTexts())}\n${JSON.stringify(allAnswers)}`)
         const relayBackendLog = existsSync(path.join(store, 'log', 'backend.log')) ? readFileSync(path.join(store, 'log', 'backend.log'), 'utf8') : ''
         check('⑱ 后端日志里没有令牌、context_token、消息正文与文件内容',
@@ -997,7 +1015,7 @@ try {
           relayBackendLog.split('\n').filter((line) => /wechat/.test(line)).slice(-10).join('\n'))
         cli('wechat', 'logout')
       } finally {
-        rmSync(wxProjectDir, { recursive: true, force: true })
+        rmSync(wxRoot, { recursive: true, force: true })
       }
     } finally {
       delete env.ONETHING_NEXT_WECHAT_ILINK_BASE
@@ -1070,6 +1088,7 @@ try {
   cli('backend', 'stop')
   rmSync(store, { recursive: true, force: true })
   rmSync(workdir, { recursive: true, force: true })
+  rmSync(outsideDir, { recursive: true, force: true })
 }
 
 if (failures.length > 0) {

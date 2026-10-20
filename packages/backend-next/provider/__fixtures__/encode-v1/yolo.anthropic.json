@@ -1,0 +1,94 @@
+{
+  "model": "m",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "<system-reminder>\npermissions: 普通模式:读文件不问(~/.ssh 这类敏感目录除外);写工作目录不问,写别处要问一次;命令每条都问\n</system-reminder>"
+        },
+        {
+          "type": "text",
+          "text": "把两份笔记写到外面"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "t1",
+          "name": "write",
+          "input": {
+            "path": "/notes/a.md",
+            "content": "a"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "t1",
+          "content": "已写 /notes/a.md(1 字节)",
+          "is_error": false
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "t2",
+          "name": "write",
+          "input": {
+            "path": "/notes/b.md",
+            "content": "b"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "t2",
+          "content": "已写 /notes/b.md(1 字节)",
+          "is_error": false
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "两份都写好了"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "system": "sys",
+  "tools": [
+    {
+      "name": "read",
+      "description": "读文件",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -17,10 +17,12 @@ const ctx = () => ({
 })
 
 describe('三个核心工具', () => {
-  it('read / write 只在工作目录里;出界的路径拒绝;参数不对抛 ToolArgsError', async () => {
+  it('read / write 收相对工作目录的路径,也收绝对路径、走出工作目录的相对路径(问不问由权限表定,不在这里拒);参数不对抛 ToolArgsError', async () => {
     await writeTool.run(writeTool.parse({ path: 'sub/a.txt', content: '你好' }), ctx())
-    expect(await readTool.run(readTool.parse({ path: 'sub/a.txt' }), ctx())).toEqual({ text: '1\t你好\n[第 1–1 行,到文件末尾]' })
-    await expect(readTool.run(readTool.parse({ path: '../outside' }), ctx())).rejects.toThrow(/工作目录之外/)
+    const page = { text: '1\t你好\n[第 1–1 行,到文件末尾]' }
+    expect(await readTool.run(readTool.parse({ path: 'sub/a.txt' }), ctx())).toEqual(page)
+    expect(await readTool.run(readTool.parse({ path: path.join(workdir, 'sub', 'a.txt') }), ctx())).toEqual(page)
+    expect(await readTool.run(readTool.parse({ path: `../${path.basename(workdir)}/sub/a.txt` }), ctx())).toEqual(page)
     expect(() => readTool.parse({})).toThrow(ToolArgsError)
     expect(() => writeTool.parse({ path: 'x' })).toThrow(ToolArgsError)
     expect(readTool.effects).toEqual(['fs_read'])

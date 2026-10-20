@@ -6,9 +6,9 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { SessionEnvironmentState, type EnvironmentInputs } from '../session-environment.js'
 
 const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
-  id: 's', kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
+  id: 's', kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
-const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], ...patch })
+const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, ...patch })
 const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }
 
 async function hostWith(activate: Parameters<typeof defineExtension>[0]['activate'] | null) {
@@ -41,6 +41,14 @@ describe('SessionEnvironmentState', () => {
     expect(byLedger.modelId).toBe('claude')
     expect(byLedger.providerId).toBe('anthropic')
     expect(Object.isFrozen(byLedger)).toBe(true)
+  })
+
+  it('yolo 是核心给的事实:照输入原样交出,扩展改不了;开关一变就重算', async () => {
+    const stages = await hostWith((api) => { api.stages.transform('environment', () => ({ promptTurn: [{ key: 'date', text: '2026-10-20' }] })) })
+    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, log: noopLogger })
+    expect(state.current(inputs()).yolo).toBe(false)
+    expect(state.current(inputs({ yolo: true })).yolo).toBe(true)
+    expect(state.recomputeCount()).toBe(2)
   })
 
   it('同样的输入换顺序给,hash 相同', () => {

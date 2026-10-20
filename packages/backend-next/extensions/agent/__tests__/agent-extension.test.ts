@@ -235,12 +235,14 @@ describe('agent 定义扩展', () => {
 
   it('换 coding 那一格的 agent:正在跑的一轮工具面与 system 不变,下一轮才换', async () => {
     fake.script([
-      { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'out.txt', content: 'x' } }] },
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: '../out.txt', content: 'x' } }] },
       { parts: [{ kind: 'text', text: '写好了' }] },
       { parts: [{ kind: 'text', text: '好' }] },
     ])
     const agent = client.of(agentContract)
-    const session = await backend.sessions.create({ workdir: root })
+    const workdir = path.join(root, 'work')
+    await fs.mkdir(workdir)
+    const session = await backend.sessions.create({ workdir })
     await session.send({ text: '写个文件' })
     await waitFor(() => session.pendingPermissions().length === 1)
     await agent.commands.activate({ kind: 'coding', name: 'coder' })

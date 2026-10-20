@@ -1,3 +1,4 @@
+import os from 'node:os'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsLogin, CredentialsPool, credentialsRoutes } from '@onething/backend-next/credentials'
@@ -6,7 +7,7 @@ import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
-import { PermissionDesk } from '@onething/backend-next/permission'
+import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
 import { Processes } from '@onething/backend-next/process'
 import { ModelCalls, ProviderRegistry, modelsRoutes } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
@@ -93,13 +94,17 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   host.load(options.extensions, 'builtin')
   const providers = new ProviderRegistry()
   const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
+  settings.register(PERMISSION_SETTINGS_ID, PERMISSION_SETTINGS)
   for (const extension of options.extensions) {
     if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
   }
   const credentials = new CredentialsPool({ storage, signals, clock, log: log.child('credentials') })
   const logins = new CredentialsLogin({ pool: credentials, signals, clock, log: log.child('credentials-login') })
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
-  const permissions = new PermissionDesk({ clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'] })
+  const permissions = new PermissionDesk({
+    clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'],
+    machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot, tmpdir: os.tmpdir() },
+  })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
   const toolkit = new Toolkit({ coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
@@ -107,6 +112,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const sessions = await Sessions.open(storage, {
     stages: host, models, toolkit, permissions, executors, signals, defaults: options.defaults,
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
+    defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
   const inbox = await Inbox.open(storage, { clock, log: log.child('inbox') })
   const jobs = await JobRunner.open({ storage, sessions, inbox, models, defaults: options.defaults, clock, log: log.child('job') })

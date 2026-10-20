@@ -1,6 +1,6 @@
 # 权限与沙箱:一个 YOLO 开关、一张表、命令进操作系统沙箱(10-20)
 
-状态:10-20 用户拍定(交接 U40 / U41),未落地,分笔见 §9。起因:用户先要按 IM 的不同用户分权限(成员只能碰授权目录、管理员全部),讨论中收窄成**只有用户自己一个人用,微信那头也是他**;于是权限只防一件事 —— **AI 自己犯错**,包括它被网页、文件、skill 正文里的内容带偏。
+状态:10-20 用户拍定(交接 U40 / U41),分笔见 §9;笔 1 已落地(实现与本文的出入就地写在各节,标「笔 1」)。起因:用户先要按 IM 的不同用户分权限(成员只能碰授权目录、管理员全部),讨论中收窄成**只有用户自己一个人用,微信那头也是他**;于是权限只防一件事 —— **AI 自己犯错**,包括它被网页、文件、skill 正文里的内容带偏。
 
 **判据**:规则一句话说得清(「表内不问,表外问一次」);同一张表管文件工具与 bash,模型绕不过(read 收紧了它就改用 `cat`);判断按真实路径,不按字面;沙箱没有就退回「每条都问」,不假装有。
 
@@ -24,10 +24,10 @@
 
 两种模式下都不变:中止键照样停;每条工具调用照样落账。
 
-- **挂在会话上**:会话多一格 `yolo: boolean`。新会话取设置 `permissions.defaultYolo`(缺省 `false`)。切换记一条 `session/yolo-changed { yolo }`,只影响之后的调用;正在等的卡照旧等人答。
+- **挂在会话上**:会话多一格 `yolo: boolean`。新会话取设置 `permissions.defaultYolo`(缺省 `false`)。切换记一条 `session/yolo-changed { yolo }`,只影响之后的调用;正在等的卡照旧等人答。设置开着时,建会话后紧接着记一条 `{ yolo: true }`;关着不记,没有这条记录就是关。YOLO 放行本该问的调用时记一条 `permission/waived { by: "yolo" }`,不记 asked + answered 一对(那会往微信推授权提示、让线程看板闪「等授权」);表内的调用照旧不落账(笔 1)。
 - **线程跟项目**:线程没有自己的开关,永远读项目的;项目一切换,线程的下一个调用就跟着变。
 - **只在桌面 / CLI 切**:契约命令 `session.setYolo`;微信里不加切换命令。渠道会话没有本机工具,开关对它没意义;微信转进项目的活按那个项目会话自己的开关跑。
-- **环境块写一行**:当前是普通还是 YOLO、本机有没有沙箱,模型据此知道要不要用 `bash` 的出沙箱参数。
+- **环境块写一行**:当前是普通还是 YOLO、本机有没有沙箱,模型据此知道要不要用 `bash` 的出沙箱参数。核心只给 `SessionEnvironment.yolo` 这个事实,`permissions` 那一行由 workspace 扩展写在 `workdir` 下面,所以没有工作目录的会话(含渠道会话)没有这一行(笔 1)。
 
 ## 2. 一张表
 
@@ -36,7 +36,7 @@
 | 能读 | 除敏感区以外的全部 |
 | 能写 | 工作目录;本会话临时目录;工具缓存;工作目录是 git worktree 时它的共同 git 目录 |
 
-- **敏感区**(内置一张,按平台各一份,先不开放设置):`~/.ssh`、`~/.gnupg`、`~/.aws`、`~/.azure`、`~/.config/gcloud`、`~/.kube`、`~/.docker/config.json`、`~/.netrc`、`~/.git-credentials`、onething 的 store(按实际 store 路径)与 `~/.onething*`、`~/Library/Keychains`、浏览器资料目录(Chrome / Edge / Arc / Firefox / Safari 的 Application Support 目录、`~/Library/Cookies`)、`~/Library/Messages`、`~/Library/Mail`;Linux 换成对应的 `~/.config/google-chrome`、`~/.mozilla` 等。`~/.npmrc` **不进**:npm 读不到配置会报错退出,里面可能有 token,这是接受的取舍。
+- **敏感区**(内置一张,按平台各一份,先不开放设置):`~/.ssh`、`~/.gnupg`、`~/.aws`、`~/.azure`、`~/.config/gcloud`、`~/.kube`、`~/.docker/config.json`、`~/.netrc`、`~/.git-credentials`、onething 的 store(按实际 store 路径)与 `~/.onething*`、`~/Library/Keychains`、浏览器资料目录(Chrome / Edge / Arc / Firefox 的 Application Support 目录、Safari 的 `~/Library/Safari` 与 `~/Library/Containers/com.apple.Safari`、`~/Library/Cookies`)、`~/Library/Messages`、`~/Library/Mail`;Linux 换成对应的 `~/.config/google-chrome`、`~/.config/chromium`、`~/.mozilla`、钥匙串 `~/.local/share/keyrings` 等。敏感区压过可写:工作目录就是家目录时,`~/.ssh` 照样读写都问(笔 1)。`~/.npmrc` **不进**:npm 读不到配置会报错退出,里面可能有 token,这是接受的取舍。
 - **本会话临时目录**:`<系统临时目录>/onething-sandbox/<会话 id>`,命令的 `TMPDIR` 指过去。不放开整个 `/tmp`。
 - **工具缓存**:`~/.npm`、`~/.bun/install/cache`、`~/.cache`、`~/Library/Caches`、`~/.cargo/registry`、`~/go/pkg/mod`。不放开的话装依赖会失败。
 - **git worktree**:工作目录里的 `.git` 是文件时,它指向主仓库的 `.git/worktrees/<名字>`,提交还要写主仓库的 `.git/objects`;算表时读这个文件找到共同 git 目录,加进可写。

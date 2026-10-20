@@ -6,6 +6,7 @@
     "workdir": null,
     "providerId": null,
     "modelId": null,
+    "yolo": false,
     "archived": false,
     "deleted": false,
     "createdAt": 2001,

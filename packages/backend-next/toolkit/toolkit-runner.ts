@@ -3,7 +3,7 @@ import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { PermissionDesk, PermissionRecorder } from '@onething/backend-next/permission'
+import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
@@ -31,6 +31,7 @@ export interface ToolRunContext {
   readonly askPolicy: AskPolicy
   readonly signal: AbortSignal
   readonly stageContext: StageContext
+  yolo(): boolean
   loadTools(names: readonly string[]): Promise<void>
   postFileNotice(notice: FileNotice): Promise<void>
 }
@@ -142,10 +143,12 @@ export class Toolkit {
 
   async runBatch(calls: readonly ToolCallInput[], context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {
     const prepared = await this.prepare(calls, context, recorder)
+    if (prepared.length === 0) return
+    const table = await this.options.permissions.tableFor(context.sessionId, context.workdir)
     const plan = planExecution(prepared.map((item) => item.footprint))
     const finished: Promise<void>[] = []
     prepared.forEach((item, index) => {
-      finished.push(Promise.all(plan[index].map((earlier) => finished[earlier])).then(() => this.execute(item, context, recorder)))
+      finished.push(Promise.all(plan[index].map((earlier) => finished[earlier])).then(() => this.execute(item, context, table, recorder)))
     })
     await Promise.all(finished)
   }
@@ -189,14 +192,15 @@ export class Toolkit {
     return reviewed.filter((item): item is PreparedCall => item !== null)
   }
 
-  private async execute(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {
+  private async execute(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder): Promise<void> {
     const { call, tool, args } = item
     if (context.signal.aborted) {
       await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, null)
       return
     }
-    const permission = await this.options.permissions.ask(
+    const permission = await this.options.permissions.decide(
       { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: `${tool.id} ${summarize(call.args)}`, effects: tool.effects },
+      { insideTable: await this.insideTable(item, context, table), yolo: context.yolo() },
       context.askPolicy,
       recorder,
       context.signal,
@@ -222,6 +226,16 @@ export class Toolkit {
     await this.finish(recorder, call, final.result, final.ok, 'allow')
   }
 
+  private async insideTable(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<boolean> {
+    const byEffects = !this.options.permissions.needsAsking(item.tool.effects)
+    try {
+      return await item.tool.insideTable(item.args, { workdir: context.workdir, table, byEffects })
+    } catch (err) {
+      this.options.log.warn('tool could not tell whether the call is inside the permission table, asking', { toolId: item.tool.id, callId: item.call.id, err })
+      return false
+    }
+  }
+
   private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): ToolContext {
     const { call, tool } = item
     let questions = 0
@@ -236,8 +250,9 @@ export class Toolkit {
       },
       askPermission: async (title, effects = tool.effects) => {
         questions += 1
-        const outcome = await this.options.permissions.ask(
+        const outcome = await this.options.permissions.decide(
           { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}-${questions}`, toolCallId: call.id, title, effects },
+          { insideTable: !this.options.permissions.needsAsking(effects), yolo: context.yolo() },
           context.askPolicy,
           recorder,
           context.signal,

@@ -54,6 +54,7 @@ export interface RunOptions {
   readonly clock: Clock
   readonly origin: SessionOrigin
   readonly notices: NoticeBoard
+  readonly yolo: () => boolean
 }
 
 export interface SetupTurnInput {
@@ -144,7 +145,7 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, environment, recorder, stages, models, toolkit, steering, fold, blobs, log, origin, notices } = this.options
+    const { setup, environment, recorder, stages, models, toolkit, steering, fold, blobs, log, origin, notices, yolo } = this.options
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
@@ -174,7 +175,7 @@ export class Run {
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, runId: this.id, origin, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context,
+            sessionId: setup.sessionId, runId: this.id, origin, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
             postFileNotice: (notice) => notices.postNotice(origin, { kind: 'file', from: { sessionId: setup.sessionId, runId: this.id, by: 'core' }, text: notice.text, attachments: notice.attachments }),
           },

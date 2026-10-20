@@ -79,15 +79,15 @@ describe('微信扩展:把通知发出去', { timeout: SCENARIO_TIMEOUT_MS }, ()
   it('别处替微信会话干活:授权提示由结构化字段拼成人话;回 1 允许(记 by ext:wechat)、回执「已允许」,这句不进会话、只在收件账本里;那边的最终回复作为 reply 通知发回,开头一行【来源】;status 照原文发、不压平 Markdown', async () => {
     const r = await relayRig()
     const channel = await started(r)
-    const work = await workFor(r, channel, '修登录', writeCall('a.txt', 'A'))
-    const prompt = `【修登录】要写文件:${writeTitle('a.txt', 'A')}。回 1 允许,回 2 拒绝`
+    const work = await workFor(r, channel, '修登录', writeCall('../a.txt', 'A'))
+    const prompt = `【修登录】要写文件:${writeTitle('../a.txt', 'A')}。回 1 允许,回 2 拒绝`
     await sentText(r, prompt)
     say(r, 2, '1')
     await sentText(r, '已允许')
-    const reply = `【修登录】\necho(1): ${writeCall('a.txt', 'A')}`
+    const reply = `【修登录】\necho(1): ${writeCall('../a.txt', 'A')}`
     await sentText(r, reply)
     expect(answered(await work.records())).toEqual([{ decision: 'allow', by: 'ext:wechat' }])
-    expect(await fs.readFile(path.join(r.w.workdir, 'a.txt'), 'utf8')).toBe('A')
+    expect(await fs.readFile(path.join(r.w.root, 'a.txt'), 'utf8')).toBe('A')
     expect(await userTexts(r, channel.id)).toEqual(['你好'])
     expect(await wechatEvents(r.w)).toContainEqual(expect.objectContaining({ from: 'wx-1', text: '1', messageId: '2' }))
     const markdown = '**T1** 卡住了:\n- 要你定用哪个库\n- `pnpm` 还是 `npm`'
@@ -151,14 +151,14 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
   it('几条同时在等:后来的提示带编号;只回一个数字不猜、回一句列出在等的几条;回「n 2」拒绝那一条、「n 1」允许那一条;再答已答过的编号 = 这条授权已经处理过了', async () => {
     const r = await relayRig()
     const channel = await started(r)
-    const first = await workFor(r, channel, '甲', writeCall('a.txt', 'A'))
-    await sentText(r, `【甲】要写文件:${writeTitle('a.txt', 'A')}。回 1 允许,回 2 拒绝`)
-    const second = await workFor(r, channel, '乙', writeCall('b.txt', 'B'))
-    await sentText(r, `#2 【乙】要写文件:${writeTitle('b.txt', 'B')}。回「2 1」允许,回「2 2」拒绝`)
+    const first = await workFor(r, channel, '甲', writeCall('../a.txt', 'A'))
+    await sentText(r, `【甲】要写文件:${writeTitle('../a.txt', 'A')}。回 1 允许,回 2 拒绝`)
+    const second = await workFor(r, channel, '乙', writeCall('../b.txt', 'B'))
+    await sentText(r, `#2 【乙】要写文件:${writeTitle('../b.txt', 'B')}。回「2 1」允许,回「2 2」拒绝`)
     say(r, 2, '1')
     const waiting = [
-      { n: 1, sessionId: first.id, requestId: await requestOf(first), source: '甲', what: '写文件', title: writeTitle('a.txt', 'A'), closed: false, acknowledged: false },
-      { n: 2, sessionId: second.id, requestId: await requestOf(second), source: '乙', what: '写文件', title: writeTitle('b.txt', 'B'), closed: false, acknowledged: false },
+      { n: 1, sessionId: first.id, requestId: await requestOf(first), source: '甲', what: '写文件', title: writeTitle('../a.txt', 'A'), closed: false, acknowledged: false },
+      { n: 2, sessionId: second.id, requestId: await requestOf(second), source: '乙', what: '写文件', title: writeTitle('../b.txt', 'B'), closed: false, acknowledged: false },
     ]
     await sentText(r, whichPrompt(waiting))
     expect(answered(await first.records())).toEqual([])
@@ -177,23 +177,23 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
   it('那条在别处答了、超时了或那一轮中止了:回数字答「这条授权已经处理过了」,不改那条的结果;回过一次之后再回数字就是普通聊天', async () => {
     const r = await relayRig()
     const channel = await started(r)
-    const elsewhere = await workFor(r, channel, '别处答', writeCall('c.txt', 'C'))
-    await sentText(r, `【别处答】要写文件:${writeTitle('c.txt', 'C')}。回 1 允许,回 2 拒绝`)
+    const elsewhere = await workFor(r, channel, '别处答', writeCall('../c.txt', 'C'))
+    await sentText(r, `【别处答】要写文件:${writeTitle('../c.txt', 'C')}。回 1 允许,回 2 拒绝`)
     expect(elsewhere.respondPermission(await requestOf(elsewhere), 'deny')).toBe(true)
     await pump(r.w, async () => answered(await elsewhere.records()).length === 1)
     say(r, 2, '1')
     await pump(r.w, () => texts(r).filter((text) => text === ASK_HANDLED_REPLY).length === 1)
     expect(answered(await elsewhere.records())).toEqual([{ decision: 'deny', by: 'user' }])
-    const aborted = await workFor(r, channel, '中止', writeCall('d.txt', 'D'))
-    await sentText(r, `【中止】要写文件:${writeTitle('d.txt', 'D')}。回 1 允许,回 2 拒绝`)
+    const aborted = await workFor(r, channel, '中止', writeCall('../d.txt', 'D'))
+    await sentText(r, `【中止】要写文件:${writeTitle('../d.txt', 'D')}。回 1 允许,回 2 拒绝`)
     aborted.abort()
     await pump(r.w, async () => answered(await aborted.records()).length === 1)
     say(r, 3, '1')
     await pump(r.w, () => texts(r).filter((text) => text === ASK_HANDLED_REPLY).length === 2)
     const limited = await r.w.sessions.create({ kind: 'coding', workdir: r.w.workdir, title: '超时' })
     probe.timeouts.add(limited.id)
-    await limited.send({ text: writeCall('e.txt', 'E'), source: 'ext:test', origin: { sessionId: channel.id, messageId: channel.messageId } })
-    await sentText(r, `【超时】要写文件:${writeTitle('e.txt', 'E')}。回 1 允许,回 2 拒绝`)
+    await limited.send({ text: writeCall('../e.txt', 'E'), source: 'ext:test', origin: { sessionId: channel.id, messageId: channel.messageId } })
+    await sentText(r, `【超时】要写文件:${writeTitle('../e.txt', 'E')}。回 1 允许,回 2 拒绝`)
     r.w.clock.advance(60_001)
     await pump(r.w, async () => answered(await limited.records()).length === 1, { tick: 0 })
     expect(answered(await aborted.records())).toEqual([{ decision: 'deny', by: 'aborted' }])
@@ -208,8 +208,8 @@ describe('微信扩展:在微信里批授权', { timeout: SCENARIO_TIMEOUT_MS },
   it('别人的会话被拒:wx-1 的授权只认 wx-1 回;wx-2 回 1 是 wx-2 自己会话里的一句话,那条照旧在等;不声明这个渠道的扩展经 api 答它被核心的渠道门拒;wx-1 回 1 才放行', async () => {
     const r = await relayRig()
     const channel = await started(r)
-    const work = await workFor(r, channel, '只认本人', writeCall('f.txt', 'F'))
-    await sentText(r, `【只认本人】要写文件:${writeTitle('f.txt', 'F')}。回 1 允许,回 2 拒绝`)
+    const work = await workFor(r, channel, '只认本人', writeCall('../f.txt', 'F'))
+    await sentText(r, `【只认本人】要写文件:${writeTitle('../f.txt', 'F')}。回 1 允许,回 2 拒绝`)
     say(r, 2, '1', 'wx-2')
     await sentText(r, 'echo(1): 1', 'wx-2')
     expect((await work.status()).pendingPermissions).toBe(1)
@@ -252,7 +252,7 @@ describe('微信扩展:重启前后没发完的', { timeout: SCENARIO_TIMEOUT_MS
     const r = await relayRig()
     const channel = await started(r)
     r.fake.holdSends(503)
-    const work = await workFor(r, channel, '断电', writeCall('g.txt', 'G'))
+    const work = await workFor(r, channel, '断电', writeCall('../g.txt', 'G'))
     await pump(r.w, async () => (await work.status()).pendingPermissions === 1 && (await r.wechat.queries.status({})).lastError?.includes('自动重发') === true)
     say(r, 2, '!hang')
     await pump(r.w, async () => (await r.w.sessions.status(channel.id)).running)
@@ -303,13 +303,13 @@ describe('微信扩展:扫码的人与群聊', { timeout: SCENARIO_TIMEOUT_MS },
 })
 
 describe('微信扩展:IM 让 agent 干活(一条龙)', { timeout: SCENARIO_TIMEOUT_MS }, () => {
-  it('微信里一句多行指令:微信会话 project_send 转给项目、项目 thread_open 开线程、线程写文件(在微信里批)、send_file、thread_done;微信依次收到「已转给」、项目的回复、授权提示、回执、文件、状态、线程的回复,通知都带来源', async () => {
+  it('微信里一句多行指令:微信会话 project_send 转给项目、项目 thread_open 开线程、线程把文件写进工作目录(不问)再往工作目录外留一份(在微信里批)、send_file、thread_done;微信依次收到「已转给」、项目的回复、授权提示、回执、文件、状态、线程的回复,通知都带来源', async () => {
     const r = await relayRig()
     const project = await r.w.sessions.create({ kind: 'project', workdir: r.w.workdir, title: '微信项目' })
-    const instructions = [writeCall('wx.txt', '微信里要的文件'), '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
+    const instructions = [writeCall('wx.txt', '微信里要的文件'), writeCall('../wx.txt', '微信里要的文件'), '!tool send_file {"path":"wx.txt","caption":"做好的文件"}', '!tool thread_done {"summary":"写好并发回去了。细节略。"}'].join('\n')
     say(r, 1, ['!tool project_send {"project":"微信项目"}', `!tool thread_open ${JSON.stringify({ title: '微信线程', instructions })}`].join('\n'))
     await sentText(r, '已转给 微信项目,它的回复会自动发回这里')
-    const prompt = `【微信线程】要写文件:${writeTitle('wx.txt', '微信里要的文件')}。回 1 允许,回 2 拒绝`
+    const prompt = `【微信线程】要写文件:${writeTitle('../wx.txt', '微信里要的文件')}。回 1 允许,回 2 拒绝`
     await sentText(r, prompt)
     say(r, 2, '1')
     await sentText(r, '【微信线程】\n已记成完成,摘要进了项目的看板。')

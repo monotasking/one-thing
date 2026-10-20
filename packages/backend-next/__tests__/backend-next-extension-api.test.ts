@@ -309,8 +309,10 @@ describe('扩展经 api 用到的通用件', () => {
         seen.push({ type: record.type, running: status.running, pending: status.pendingPermissions })
       })
     })])
-    const session = await b.sessions.create({ workdir: root })
-    await session.send({ text: '!tool write {"path":"b.txt","content":"B"}' })
+    const workdir = path.join(root, 'work')
+    await fs.mkdir(workdir)
+    const session = await b.sessions.create({ workdir })
+    await session.send({ text: '!tool write {"path":"../b.txt","content":"B"}' })
     await waitFor(async () => seen.some((entry) => entry.type === 'permission/asked'))
     expect((await sessions!.status(session.id)).pendingPermissions).toBe(1)
     expect(session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')).toBe(true)
@@ -324,12 +326,14 @@ describe('扩展经 api 用到的通用件', () => {
     ])
   })
 
-  it('api.sessions.status 的 pendingPermissions 数权限桌上这个会话没答的卡:写文件的卡挂着是 1,答了回 0、收场 completed', async () => {
+  it('api.sessions.status 的 pendingPermissions 数权限桌上这个会话没答的卡:写工作目录外的卡挂着是 1,答了回 0、收场 completed', async () => {
     let sessions: ExtensionApi['sessions'] | null = null
     const b = await assemble([fakeProviderExtension, ext('lead', (api) => { sessions = api.sessions })])
-    const project = await b.sessions.create({ kind: 'project', workdir: root })
+    const workdir = path.join(root, 'work')
+    await fs.mkdir(workdir)
+    const project = await b.sessions.create({ kind: 'project', workdir })
     const thread = await sessions!.create({ parentSessionId: project.id })
-    await sessions!.send(thread.id, '!tool write {"path":"a.txt","content":"A"}')
+    await sessions!.send(thread.id, '!tool write {"path":"../a.txt","content":"A"}')
     await waitFor(async () => (await sessions!.status(thread.id)).pendingPermissions === 1)
     expect(await sessions!.status(thread.id)).toEqual({ running: true, runningBranches: ['main'], pendingPermissions: 1, lastRunOutcome: null })
     expect(await sessions!.status(project.id)).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: null })

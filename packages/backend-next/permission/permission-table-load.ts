@@ -1,0 +1,31 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { canonicalPath } from './permission-canonical-path.js'
+import { permissionTable, type PermissionMachine, type PermissionTable } from './permission-table.js'
+
+export interface PermissionTableSource extends PermissionMachine {
+  readonly sessionId: string
+  readonly workdir: string | null
+}
+
+export async function loadPermissionTable(source: PermissionTableSource): Promise<PermissionTable> {
+  const [home, storePath, tmpdir] = await Promise.all([source.home, source.storePath, source.tmpdir].map((dir) => canonicalPath(path.resolve(dir))))
+  const workdir = source.workdir === null ? null : await canonicalPath(path.resolve(source.workdir))
+  const worktreeGitDirs = workdir === null ? [] : await worktreeGitDirsOf(workdir)
+  const table = permissionTable({ home, platform: source.platform, storePath, tmpdir, sessionId: source.sessionId, workdir, worktreeGitDirs })
+  return {
+    sensitive: await Promise.all(table.sensitive.map(canonicalPath)),
+    sensitiveNamePrefixes: table.sensitiveNamePrefixes,
+    writable: await Promise.all(table.writable.map(canonicalPath)),
+  }
+}
+
+export async function worktreeGitDirsOf(workdir: string): Promise<readonly string[]> {
+  const pointer = await fs.readFile(path.join(workdir, '.git'), 'utf8').catch(() => null)
+  const gitdir = pointer === null ? null : /^gitdir:\s*(.+)$/m.exec(pointer)?.[1].trim() ?? null
+  if (gitdir === null) return []
+  const worktreeGitDir = await canonicalPath(path.resolve(workdir, gitdir))
+  const commondir = await fs.readFile(path.join(worktreeGitDir, 'commondir'), 'utf8').catch(() => null)
+  if (commondir === null) return [worktreeGitDir]
+  return [worktreeGitDir, await canonicalPath(path.resolve(worktreeGitDir, commondir.trim()))]
+}

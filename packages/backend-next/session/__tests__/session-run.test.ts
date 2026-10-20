@@ -237,10 +237,10 @@ describe('一轮对话', () => {
   it('同一轮的工具调用按脚印调度:四条 call 先按模型顺序落账;不同文件的写并发,同一文件的写排队,读等写它要读的那个文件', async () => {
     world.fake.script([
       { toolCalls: [
-        { id: 'w1', name: 'write', args: { path: 'x.txt', content: 'X1' } },
-        { id: 'w2', name: 'write', args: { path: 'y.txt', content: 'Y' } },
-        { id: 'w3', name: 'write', args: { path: 'x.txt', content: 'X2' } },
-        { id: 'r4', name: 'read', args: { path: 'x.txt' } },
+        { id: 'w1', name: 'write', args: { path: '../x.txt', content: 'X1' } },
+        { id: 'w2', name: 'write', args: { path: '../y.txt', content: 'Y' } },
+        { id: 'w3', name: 'write', args: { path: '../x.txt', content: 'X2' } },
+        { id: 'r4', name: 'read', args: { path: '../x.txt' } },
       ] },
       { parts: [{ kind: 'text', text: '完事' }] },
     ])
@@ -261,7 +261,7 @@ describe('一轮对话', () => {
     expect(results).toHaveLength(4)
     expect(results.indexOf('toolCall/result:w1')).toBeLessThan(results.indexOf('toolCall/result:w3'))
     expect(results.slice(-1)).toEqual(['toolCall/result:r4'])
-    expect(await fs.readFile(path.join(world.workdir, 'x.txt'), 'utf8')).toBe('X2')
+    expect(await fs.readFile(path.join(world.root, 'x.txt'), 'utf8')).toBe('X2')
     const reply = session.fold().messages[1] as FoldedAssistantMessage
     const r4 = reply.parts.find((p) => p.kind === 'tool' && p.id === 'r4') as { result: { text: string } }
     expect(String(r4.result.text)).toBe('1\tX2\n[第 1–1 行,到文件末尾]')
@@ -300,7 +300,7 @@ describe('一轮对话', () => {
       activate: (api) => { api.stages.transform('toolCall.before', (data) => (data.toolId === 'bash' ? gate : {})) },
     })] })
     world.fake.script([
-      { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'a.txt', content: 'A' } }, { id: 'b2', name: 'bash', args: { command: 'echo hi' } }] },
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: '../a.txt', content: 'A' } }, { id: 'b2', name: 'bash', args: { command: 'echo hi' } }] },
       { parts: [{ kind: 'text', text: '完事' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -308,24 +308,24 @@ describe('一轮对话', () => {
     await waitFor(() => (session.fold().messages[1] as FoldedAssistantMessage | undefined)?.parts.filter((p) => p.kind === 'tool').length === 2)
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(session.pendingPermissions()).toEqual([])
-    await expect(fs.stat(path.join(world.workdir, 'a.txt'))).rejects.toThrow()
+    await expect(fs.stat(path.join(world.root, 'a.txt'))).rejects.toThrow()
     release({ veto: { by: 'ext:reviewer', reason: '不许跑命令' } })
     await waitFor(() => session.pendingPermissions().length === 1)
     expect(session.pendingPermissions()[0].toolCallId).toBe('w1')
     session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     expect((await session.idle())?.outcome).toBe('completed')
-    expect(await fs.readFile(path.join(world.workdir, 'a.txt'), 'utf8')).toBe('A')
+    expect(await fs.readFile(path.join(world.root, 'a.txt'), 'utf8')).toBe('A')
     const reply = session.fold().messages[1] as FoldedAssistantMessage
     expect(reply.parts.find((p) => p.kind === 'tool' && p.id === 'b2')).toMatchObject({ status: 'done', ok: false, decision: 'deny' })
   })
 
   it('参数只解析一次;符号链接指向同一个文件的两个写排队', async () => {
-    await fs.writeFile(path.join(world.workdir, 'real.txt'), 'R')
-    await fs.symlink(path.join(world.workdir, 'real.txt'), path.join(world.workdir, 'link.txt'))
+    await fs.writeFile(path.join(world.root, 'real.txt'), 'R')
+    await fs.symlink(path.join(world.root, 'real.txt'), path.join(world.workdir, 'link.txt'))
     const parse = vi.spyOn(writeTool, 'parse')
     try {
       world.fake.script([
-        { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'real.txt', content: '1' } }, { id: 'w2', name: 'write', args: { path: 'link.txt', content: '2' } }] },
+        { toolCalls: [{ id: 'w1', name: 'write', args: { path: '../real.txt', content: '1' } }, { id: 'w2', name: 'write', args: { path: 'link.txt', content: '2' } }] },
         { parts: [{ kind: 'text', text: '完事' }] },
       ])
       const session = await world.sessions.create({ workdir: world.workdir })
@@ -337,7 +337,7 @@ describe('一轮对话', () => {
       await waitFor(() => session.pendingPermissions()[0]?.toolCallId === 'w2')
       session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
       expect((await session.idle())?.outcome).toBe('completed')
-      expect(await fs.readFile(path.join(world.workdir, 'real.txt'), 'utf8')).toBe('2')
+      expect(await fs.readFile(path.join(world.root, 'real.txt'), 'utf8')).toBe('2')
       expect(parse).toHaveBeenCalledTimes(2)
     } finally {
       parse.mockRestore()
@@ -430,11 +430,11 @@ describe('一轮对话', () => {
     expect(await session.toolOutput('b1')).toBeNull()
   })
 
-  it('要授权的工具:权限卡落账、用户放行后文件写出;拒绝则结果不 ok', async () => {
+  it('要授权的工具(写工作目录以外):权限卡落账、用户放行后文件写出;拒绝则结果不 ok', async () => {
     world.fake.script([
-      { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'out.txt', content: 'hello' } }] },
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: '../out.txt', content: 'hello' } }] },
       { parts: [{ kind: 'text', text: '写好了' }] },
-      { toolCalls: [{ id: 'w2', name: 'write', args: { path: 'nope.txt', content: 'x' } }] },
+      { toolCalls: [{ id: 'w2', name: 'write', args: { path: '../nope.txt', content: 'x' } }] },
       { parts: [{ kind: 'text', text: '被拒了' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
@@ -444,7 +444,7 @@ describe('一轮对话', () => {
     expect(asked.effects).toEqual(['fs_write'])
     expect(session.respondPermission(asked.requestId, 'allow')).toBe(true)
     expect((await session.idle())?.outcome).toBe('completed')
-    expect(await fs.readFile(path.join(world.workdir, 'out.txt'), 'utf8')).toBe('hello')
+    expect(await fs.readFile(path.join(world.root, 'out.txt'), 'utf8')).toBe('hello')
 
     await session.send({ text: '再写一个' })
     await waitFor(() => session.pendingPermissions().length === 1)
@@ -452,7 +452,7 @@ describe('一轮对话', () => {
     await session.idle()
     const reply = session.fold().messages[3] as FoldedAssistantMessage
     expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny' })
-    await expect(fs.stat(path.join(world.workdir, 'nope.txt'))).rejects.toThrow()
+    await expect(fs.stat(path.join(world.root, 'nope.txt'))).rejects.toThrow()
     const permissionRecords = (await session.records()).filter((r) => r.type.startsWith('permission/')).map((r) => [r.type, (r.data as { decision?: string }).decision])
     expect(permissionRecords).toEqual([['permission/asked', undefined], ['permission/answered', 'allow'], ['permission/asked', undefined], ['permission/answered', 'deny']])
   })
@@ -658,7 +658,7 @@ describe('一个会话同时只有一个 Run', () => {
   })
 
   it('权限卡挂着时中止:1 秒内收场 aborted、卡撤掉;账本记 permission/answered by aborted、工具结果是「已中止」、run/end aborted', async () => {
-    world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: 'stop.txt', content: 'x' } }] }])
+    world.fake.script([{ toolCalls: [{ id: 'w1', name: 'write', args: { path: '../stop.txt', content: 'x' } }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '写' })
     await waitFor(() => session.pendingPermissions().length === 1)
@@ -675,7 +675,7 @@ describe('一个会话同时只有一个 Run', () => {
     expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false, decision: 'deny', result: { text: '这一轮已中止,没有执行' } })
     expect(world.fake.requests).toHaveLength(1)
     expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
-    await expect(fs.stat(path.join(world.workdir, 'stop.txt'))).rejects.toThrow()
+    await expect(fs.stat(path.join(world.root, 'stop.txt'))).rejects.toThrow()
   })
 })
 

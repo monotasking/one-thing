@@ -75,6 +75,7 @@ export type SessionArchived = Rec<'session/archived', { readonly archived: boole
 export type SessionDeleted = Rec<'session/deleted', Record<string, never>>
 export type SessionWorkdirChanged = Rec<'session/workdir-changed', { readonly workdir: string | null }>
 export type SessionModelChanged = Rec<'session/model-changed', { readonly providerId: string; readonly modelId: string }>
+export type SessionYoloChanged = Rec<'session/yolo-changed', { readonly yolo: boolean }>
 
 export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}` }>
 
@@ -180,6 +181,14 @@ export type PermissionAsked = Rec<'permission/asked', {
   readonly effects: readonly string[]
 }>
 export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' | `ext:${string}` }>
+export type PermissionWaived = Rec<'permission/waived', {
+  readonly runId: string
+  readonly requestId: string
+  readonly toolCallId?: string
+  readonly title: string
+  readonly effects: readonly string[]
+  readonly by: 'yolo'
+}>
 
 export type NoticePosted = Rec<'notice/posted', {
   readonly id: string
@@ -198,14 +207,14 @@ export type ExtRecord = Rec<`ext/${string}`, unknown>
 
 export type SessionRecord =
   | LedgerOpened
-  | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionCompacted
+  | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionYoloChanged | SessionCompacted
   | BranchCreated
   | MessageUser | MessageDeleted
   | RunStart | RunRejected | RunEnd | RunStageChanged
   | RequestRecipe | RequestResponse | RequestError
   | PartEnd
   | ToolCallCall | ToolCallResult
-  | PermissionAsked | PermissionAnswered
+  | PermissionAsked | PermissionAnswered | PermissionWaived
   | NoticePosted
   | ToolsLoaded
   | ExtRecord
@@ -214,14 +223,14 @@ export type SealedSessionRecord = SessionRecord & { readonly seq: number; readon
 
 export const SESSION_RECORD_TYPES = [
   'ledger/opened',
-  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/compacted',
+  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/compacted',
   'branch/created',
   'message/user', 'message/deleted',
   'run/start', 'run/rejected', 'run/end', 'run/stage-changed',
   'request/recipe', 'request/response', 'request/error',
   'part/end',
   'toolCall/call', 'toolCall/result',
-  'permission/asked', 'permission/answered',
+  'permission/asked', 'permission/answered', 'permission/waived',
   'notice/posted',
   'tools/loaded',
 ] as const satisfies readonly Exclude<SessionRecord, ExtRecord>['type'][]

@@ -1,21 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
-import { PermissionDesk, type PermissionRecorder } from '../permission.js'
+import { PermissionDesk, type PermissionDeskOptions, type PermissionRecorder } from '../permission.js'
 
 const request = { sessionId: 's', runId: 'r', requestId: 'p1', toolCallId: 't1', title: 'write x', effects: ['fs_write'] }
+const outside = { insideTable: false, yolo: false }
+const forever = { wait: 'forever', unanswered: 'reject' } as const
+const machine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused', tmpdir: '/tmp-unused' } as const
+const deskWith = (options: Partial<PermissionDeskOptions> = {}) => new PermissionDesk({ clock: createManualClock(), log: noopLogger, machine, ...options })
 function recorder() {
   const log: string[] = []
-  const r: PermissionRecorder = { asked: async (q) => { log.push(`asked ${q.requestId}`) }, answered: async (id, d, by) => { log.push(`answered ${id} ${d} ${by}`) } }
+  const r: PermissionRecorder = {
+    asked: async (q) => { log.push(`asked ${q.requestId}`) },
+    answered: async (id, d, by) => { log.push(`answered ${id} ${d} ${by}`) },
+    waived: async (q) => { log.push(`waived ${q.requestId}`) },
+  }
   return { log, r }
 }
 
 describe('PermissionDesk', () => {
-  it('只读效果直接放行不落账;要问的落账、等用户、答完落账', async () => {
-    const desk = new PermissionDesk({ clock: createManualClock(), log: noopLogger })
+  it('表内直接放行不落账;表外的落账、等用户、答完落账', async () => {
+    const desk = deskWith()
     const { log, r } = recorder()
-    expect(await desk.ask({ ...request, effects: ['fs_read'] }, { wait: 'forever', unanswered: 'reject' }, r, new AbortController().signal)).toEqual({ decision: 'allow', by: 'policy' })
-    const pending = desk.ask(request, { wait: 'forever', unanswered: 'reject' }, r, new AbortController().signal)
+    expect(await desk.decide(request, { insideTable: true, yolo: false }, forever, r, new AbortController().signal)).toEqual({ decision: 'allow', by: 'policy' })
+    const pending = desk.decide(request, outside, forever, r, new AbortController().signal)
     await Promise.resolve()
     expect(desk.pending('s').map((p) => p.requestId)).toEqual(['p1'])
     expect(desk.respond('s', 'p1', 'allow')).toBe(true)
@@ -24,11 +32,20 @@ describe('PermissionDesk', () => {
     expect(log).toEqual(['asked p1', 'answered p1 allow user'])
   })
 
+  it('YOLO 开着:表外的不出卡、直接放行,记一条 waived(by yolo);表内的照旧不落账', async () => {
+    const desk = deskWith()
+    const { log, r } = recorder()
+    expect(await desk.decide(request, { insideTable: false, yolo: true }, forever, r, new AbortController().signal)).toEqual({ decision: 'allow', by: 'yolo' })
+    expect(await desk.decide({ ...request, requestId: 'p2' }, { insideTable: true, yolo: true }, forever, r, new AbortController().signal)).toEqual({ decision: 'allow', by: 'policy' })
+    expect(desk.pending()).toEqual([])
+    expect(log).toEqual(['waived p1'])
+  })
+
   it('两个会话碰巧用同一个请求 id 时各等各的:两条都挂着、各自答得上,后来的不把先来的顶掉', async () => {
-    const desk = new PermissionDesk({ clock: createManualClock(), log: noopLogger })
+    const desk = deskWith()
     const { r } = recorder()
-    const first = desk.ask({ ...request, sessionId: 's1' }, { wait: 'forever', unanswered: 'reject' }, r, new AbortController().signal)
-    const second = desk.ask({ ...request, sessionId: 's2' }, { wait: 'forever', unanswered: 'reject' }, r, new AbortController().signal)
+    const first = desk.decide({ ...request, sessionId: 's1' }, outside, forever, r, new AbortController().signal)
+    const second = desk.decide({ ...request, sessionId: 's2' }, outside, forever, r, new AbortController().signal)
     await Promise.resolve()
     expect(desk.pending().map((p) => p.sessionId)).toEqual(['s1', 's2'])
     expect(desk.respond('s1', 'p1', 'allow')).toBe(true)
@@ -38,33 +55,30 @@ describe('PermissionDesk', () => {
     expect(desk.respond('s1', 'p1', 'allow')).toBe(false)
   })
 
-  it('免问与只读是两件事:session_write 配进免问后不问不落账,但仍不算只读;缺省只有 fs_read 既免问又只读,没有效果的算只读', async () => {
-    const desk = new PermissionDesk({ clock: createManualClock(), log: noopLogger, autoAllowEffects: ['fs_read', 'session_write'] })
-    const { log, r } = recorder()
-    expect(await desk.ask({ ...request, effects: ['session_write'] }, { wait: 'forever', unanswered: 'reject' }, r, new AbortController().signal)).toEqual({ decision: 'allow', by: 'policy' })
-    expect(log).toEqual([])
+  it('免问与只读是两件事:session_write 配进免问后不算要问,但仍不算只读;缺省只有 fs_read 既免问又只读,没有效果的算只读', () => {
+    const desk = deskWith({ autoAllowEffects: ['fs_read', 'session_write'] })
     expect([desk.needsAsking(['session_write']), desk.isReadOnly(['session_write'])]).toEqual([false, false])
     expect([desk.isReadOnly(['fs_read']), desk.isReadOnly([]), desk.isReadOnly(['fs_read', 'fs_write'])]).toEqual([true, true, false])
-    const plain = new PermissionDesk({ clock: createManualClock(), log: noopLogger })
+    const plain = deskWith()
     expect([plain.needsAsking(['session_write']), plain.needsAsking(['fs_read']), plain.isReadOnly(['fs_read'])]).toEqual([true, false, true])
   })
 
   it('等待有限且没人答:到点按拒绝处理', async () => {
     const clock = createManualClock()
-    const desk = new PermissionDesk({ clock, log: noopLogger })
+    const desk = deskWith({ clock })
     const { r } = recorder()
-    const pending = desk.ask(request, { wait: 60_000, unanswered: 'reject' }, r, new AbortController().signal)
+    const pending = desk.decide(request, outside, { wait: 60_000, unanswered: 'reject' }, r, new AbortController().signal)
     await Promise.resolve()
     clock.advance(60_000)
     expect(await pending).toEqual({ decision: 'deny', by: 'timeout' })
     expect(desk.pending()).toEqual([])
   })
 
-  it('等待中中止:卡撤掉、答 deny by aborted 并落账,之后再答不算数;信号进来前就中止了就不问不落账', async () => {
-    const desk = new PermissionDesk({ clock: createManualClock(), log: noopLogger })
+  it('等待中中止:卡撤掉、答 deny by aborted 并落账,之后再答不算数;信号进来前就中止了就不问不落账,表内的与 YOLO 开着的也一样不放行', async () => {
+    const desk = deskWith()
     const { log, r } = recorder()
     const controller = new AbortController()
-    const pending = desk.ask(request, { wait: 'forever', unanswered: 'reject' }, r, controller.signal)
+    const pending = desk.decide(request, outside, forever, r, controller.signal)
     await Promise.resolve()
     expect(desk.pending('s').map((p) => p.requestId)).toEqual(['p1'])
     controller.abort()
@@ -72,7 +86,9 @@ describe('PermissionDesk', () => {
     expect(desk.pending()).toEqual([])
     expect(desk.respond('s', 'p1', 'allow')).toBe(false)
     expect(log).toEqual(['asked p1', 'answered p1 deny aborted'])
-    expect(await desk.ask({ ...request, requestId: 'p2' }, { wait: 'forever', unanswered: 'reject' }, r, controller.signal)).toEqual({ decision: 'deny', by: 'aborted' })
+    expect(await desk.decide({ ...request, requestId: 'p2' }, outside, forever, r, controller.signal)).toEqual({ decision: 'deny', by: 'aborted' })
+    expect(await desk.decide({ ...request, requestId: 'p3' }, { insideTable: false, yolo: true }, forever, r, controller.signal)).toEqual({ decision: 'deny', by: 'aborted' })
+    expect(await desk.decide({ ...request, requestId: 'p4' }, { insideTable: true, yolo: false }, forever, r, controller.signal)).toEqual({ decision: 'deny', by: 'aborted' })
     expect(log).toEqual(['asked p1', 'answered p1 deny aborted'])
   })
 })

@@ -73,6 +73,9 @@ export class SessionRecorder {
       answered: async (requestId: string, decision: PermissionDecision, by: PermissionAnsweredBy) => {
         await this.append({ type: 'permission/answered', data: { requestId, decision, by } }, { durable: true })
       },
+      waived: async (request: PermissionRequest) => {
+        await this.append({ type: 'permission/waived', data: { runId: this.runId, requestId: request.requestId, ...(request.toolCallId === null ? {} : { toolCallId: request.toolCallId }), title: request.title, effects: request.effects, by: 'yolo' } })
+      },
     }
   }
 

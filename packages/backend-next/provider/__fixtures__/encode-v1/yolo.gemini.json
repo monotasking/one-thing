@@ -1,0 +1,96 @@
+{
+  "model": "m",
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "<system-reminder>\npermissions: 普通模式:读文件不问(~/.ssh 这类敏感目录除外);写工作目录不问,写别处要问一次;命令每条都问\n</system-reminder>"
+        },
+        {
+          "text": "把两份笔记写到外面"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "id": "t1",
+            "name": "write",
+            "args": {
+              "path": "/notes/a.md",
+              "content": "a"
+            }
+          }
+        },
+        {
+          "functionCall": {
+            "id": "t2",
+            "name": "write",
+            "args": {
+              "path": "/notes/b.md",
+              "content": "b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "id": "t1",
+            "name": "write",
+            "response": {
+              "output": "已写 /notes/a.md(1 字节)"
+            }
+          }
+        },
+        {
+          "functionResponse": {
+            "id": "t2",
+            "name": "write",
+            "response": {
+              "output": "已写 /notes/b.md(1 字节)"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "两份都写好了"
+        }
+      ]
+    }
+  ],
+  "config": {
+    "automaticFunctionCalling": {
+      "disable": true
+    },
+    "systemInstruction": "sys",
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "read",
+            "description": "读文件",
+            "parametersJsonSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

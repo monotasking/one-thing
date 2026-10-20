@@ -82,7 +82,7 @@ export function viewOf(name: string) {
 function coreToolkit(): Toolkit {
   return new Toolkit({
     coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-    permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+    permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/golden-home', platform: 'darwin', storePath: '/golden-store', tmpdir: '/golden-tmp' } }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
   })
 }
 

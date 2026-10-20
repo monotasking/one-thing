@@ -26,19 +26,20 @@ interface ReadPage {
 
 export class ReadTool extends FileTool<ReadArgs> {
   readonly id = 'read'
-  readonly description = '读工作目录里的一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。'
+  readonly description = '读一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。'
   readonly inputSchema = {
     type: 'object',
     properties: {
-      path: { type: 'string', description: '相对工作目录的路径' },
+      path: { type: 'string', description: '相对工作目录的路径,或绝对路径' },
       offset: { type: 'integer', description: '从第几行开始读,从 1 数,缺省 1' },
       limit: { type: 'integer', description: `最多读几行,缺省 ${READ_DEFAULT_LIMIT_LINES}` },
     },
     required: ['path'],
   }
   readonly effects = ['fs_read']
+  protected readonly access = 'read'
   readonly usage = [
-    'path 相对工作目录,出不了工作目录。',
+    'path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。',
     `按行分页:offset 从 1 数,limit 缺省 ${READ_DEFAULT_LIMIT_LINES} 行;一页另有 ${READ_OUTPUT_LIMIT_BYTES / 1024}KB 上限,先到哪个停在哪。`,
     '每行前面是行号加一个 tab,不是文件内容。',
     '末尾一行说到没到文件末尾,没到就写着下一页的 offset。',

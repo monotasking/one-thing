@@ -1,0 +1,137 @@
+{
+  "meta": {
+    "id": "yolo",
+    "kind": "coding",
+    "title": "YOLO 开关",
+    "workdir": "/w",
+    "providerId": null,
+    "modelId": null,
+    "yolo": false,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 3001,
+    "updatedAt": 3017,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 3002,
+      "branchId": "main",
+      "content": "把两份笔记写到外面",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "yolo",
+        "messageId": "m1"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 3003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "origin": {
+        "sessionId": "yolo",
+        "messageId": "m1"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "permissions",
+          "text": "普通模式:读文件不问(~/.ssh 这类敏感目录除外);写工作目录不问,写别处要问一次;命令每条都问"
+        }
+      ],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "tool",
+          "requestIndex": 0,
+          "id": "t1",
+          "toolId": "write",
+          "args": {
+            "path": "/notes/a.md",
+            "content": "a"
+          },
+          "status": "done",
+          "ok": true,
+          "result": {
+            "text": "已写 /notes/a.md(1 字节)"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "tool",
+          "requestIndex": 1,
+          "id": "t2",
+          "toolId": "write",
+          "args": {
+            "path": "/notes/b.md",
+            "content": "b"
+          },
+          "status": "done",
+          "ok": true,
+          "result": {
+            "text": "已写 /notes/b.md(1 字节)"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "text",
+          "requestIndex": 2,
+          "content": "两份都写好了",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 90,
+        "outputTokens": 14
+      },
+      "requests": 3,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    }
+  ],
+  "notices": [],
+  "permissions": [
+    {
+      "requestId": "perm-r1-t1",
+      "runId": "r1",
+      "toolCallId": "t1",
+      "title": "write {\"path\":\"/notes/a.md\",\"content\":\"a\"}",
+      "effects": [
+        "fs_write"
+      ],
+      "decision": "allow",
+      "by": "user"
+    },
+    {
+      "requestId": "perm-r1-t2",
+      "runId": "r1",
+      "toolCallId": "t2",
+      "title": "write {\"path\":\"/notes/b.md\",\"content\":\"b\"}",
+      "effects": [
+        "fs_write"
+      ],
+      "decision": "allow",
+      "by": "yolo"
+    }
+  ],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 18
+}

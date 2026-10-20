@@ -1,0 +1,18 @@
+{"seq": 1, "time": 3000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "yolo"}}
+{"seq": 2, "time": 3001, "type": "session/created", "data": {"kind": "coding", "title": "YOLO 开关", "workdir": "/w"}}
+{"seq": 3, "time": 3002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "把两份笔记写到外面", "attachments": [], "source": "user"}}
+{"seq": 4, "time": 3003, "type": "run/start", "data": {"runId": "r1", "branchId": "main", "userMessageId": "m1", "origin": {"sessionId": "yolo", "messageId": "m1"}, "providerId": "fake", "modelId": "fake-1", "environmentHash": "e", "environment": {"blocks": [{"key": "permissions", "text": "普通模式:读文件不问(~/.ssh 这类敏感目录除外);写工作目录不问,写别处要问一次;命令每条都问"}]}}}
+{"seq": 5, "time": 3004, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 0, "id": "t1", "toolId": "write", "args": {"path": "/notes/a.md", "content": "a"}}}
+{"seq": 6, "time": 3005, "type": "request/response", "data": {"runId": "r1", "requestIndex": 0, "usage": {"inputTokens": 20, "outputTokens": 4}, "finish": "tool_calls"}}
+{"seq": 7, "time": 3006, "type": "permission/asked", "data": {"runId": "r1", "requestId": "perm-r1-t1", "toolCallId": "t1", "title": "write {\"path\":\"/notes/a.md\",\"content\":\"a\"}", "effects": ["fs_write"]}}
+{"seq": 8, "time": 3007, "type": "session/yolo-changed", "data": {"yolo": true}}
+{"seq": 9, "time": 3008, "type": "permission/answered", "data": {"requestId": "perm-r1-t1", "decision": "allow", "by": "user"}}
+{"seq": 10, "time": 3009, "type": "toolCall/result", "data": {"runId": "r1", "id": "t1", "result": {"text": "已写 /notes/a.md(1 字节)"}, "ok": true, "decision": "allow"}}
+{"seq": 11, "time": 3010, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 1, "id": "t2", "toolId": "write", "args": {"path": "/notes/b.md", "content": "b"}}}
+{"seq": 12, "time": 3011, "type": "request/response", "data": {"runId": "r1", "requestIndex": 1, "usage": {"inputTokens": 30, "outputTokens": 4}, "finish": "tool_calls"}}
+{"seq": 13, "time": 3012, "type": "permission/waived", "data": {"runId": "r1", "requestId": "perm-r1-t2", "toolCallId": "t2", "title": "write {\"path\":\"/notes/b.md\",\"content\":\"b\"}", "effects": ["fs_write"], "by": "yolo"}}
+{"seq": 14, "time": 3013, "type": "toolCall/result", "data": {"runId": "r1", "id": "t2", "result": {"text": "已写 /notes/b.md(1 字节)"}, "ok": true, "decision": "allow"}}
+{"seq": 15, "time": 3014, "type": "part/end", "data": {"runId": "r1", "requestIndex": 2, "partIndex": 0, "kind": "text", "content": "两份都写好了", "startedAt": 3013, "endedAt": 3014}}
+{"seq": 16, "time": 3015, "type": "request/response", "data": {"runId": "r1", "requestIndex": 2, "usage": {"inputTokens": 40, "outputTokens": 6}, "finish": "stop"}}
+{"seq": 17, "time": 3016, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}
+{"seq": 18, "time": 3017, "type": "session/yolo-changed", "data": {"yolo": false}}

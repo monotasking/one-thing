@@ -213,7 +213,20 @@ export class Session {
   }
 
   environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [] })
+    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo() })
+  }
+
+  async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {
+    const projectId = this.state.meta.parentSessionId
+    if (projectId !== undefined) throw new ContractError('YOLO_FOLLOWS_PROJECT', `会话 ${this.id} 是项目 ${projectId} 里的线程,没有自己的 YOLO 开关,跟项目走;要切就切项目`)
+    if (this.state.meta.yolo !== yolo) await this.ledger.append({ type: 'session/yolo-changed', data: { yolo } })
+    return { yolo: this.state.meta.yolo }
+  }
+
+  private yolo(): boolean {
+    const projectId = this.state.meta.parentSessionId
+    if (projectId === undefined) return this.state.meta.yolo
+    return this.deps.index?.get(projectId)?.meta.yolo === true
   }
 
   async loadTools(names: readonly string[]): Promise<{ loadedTools: readonly string[] }> {
@@ -348,7 +361,7 @@ export class Session {
       const run = new Run({
         setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
         executors: this.deps.executors, steering: place.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-        origin: place.origin, notices: this.deps.notices,
+        origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(),
       })
       place.run = run
       if (place.abortedBy !== null) run.abort(place.abortedBy)

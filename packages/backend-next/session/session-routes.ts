@@ -47,6 +47,10 @@ export function sessionRoutes(sessions: Sessions): Hono {
     if (!answered) throw new ContractError('NO_PENDING_PERMISSION', `没有这张待答的卡:${input.requestId}`)
     return c.json({ answered })
   })
+  app.post('/api/session/setYolo', zValidator('json', commands.setYolo.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).setYolo(input.yolo))
+  })
   app.post('/api/session/loadTools', zValidator('json', commands.loadTools.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     return c.json(await (await open(input.sessionId)).loadTools(input.names))

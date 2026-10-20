@@ -6,9 +6,10 @@ import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { noopLogger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
+import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
-import { Tool } from '../toolkit-tool.js'
+import { Tool, type ToolContext } from '../toolkit-tool.js'
 import { CORE_TOOLS } from '../toolkit.js'
 
 class CountingTool extends Tool {
@@ -43,24 +44,38 @@ class LoudTool extends Tool {
   run(): Promise<ToolResultData> { return Promise.resolve({ text: 'x'.repeat(this.bytes) }) }
 }
 
-const toolkitOf = (tools: readonly Tool[]) => new Toolkit({
-  coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-})
-
-const contextWith = (tools: readonly string[], workdir: string | null = '/workdir'): ToolRunContext => {
-  const signal = new AbortController().signal
-  return {
-    sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger }, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
+class AskingTool extends Tool {
+  readonly id = 'asker'
+  readonly description = '跑到一半问人'
+  readonly inputSchema = { type: 'object' }
+  readonly effects: readonly string[] = []
+  parse(args: unknown): unknown { return args }
+  async run(_args: unknown, ctx: ToolContext): Promise<ToolResultData> {
+    return { text: `答了 ${await ctx.askPermission('服务器问:可以吗', ['probe_ask'])}` }
   }
 }
 
-const recording = () => {
+const unusedMachine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused', tmpdir: '/tmp-unused' } as const
+
+const toolkitOf = (tools: readonly Tool[], permissions = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })) => new Toolkit({
+  coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+  permissions, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+})
+
+const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
+  const signal = new AbortController().signal
+  return {
+    sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
+    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
+  }
+}
+
+const recording = (answer?: { readonly desk: PermissionDesk; readonly decision: PermissionDecision }) => {
   const results = new Map<string, { readonly text: string; readonly ok: boolean }>()
   const fullBytes = new Map<string, number | undefined>()
   const outputs = new Map<string, string>()
   const asked: string[] = []
+  const waived: string[] = []
   const recorder: ToolkitRecorder = {
     toolCall: () => Promise.resolve(),
     toolResult: (callId, result, ok) => {
@@ -74,11 +89,16 @@ const recording = () => {
     },
     asked: (request) => {
       asked.push(request.requestId)
+      answer?.desk.respond(request.sessionId, request.requestId, answer.decision)
       return Promise.resolve()
     },
     answered: () => Promise.resolve(),
+    waived: (request) => {
+      waived.push(request.requestId)
+      return Promise.resolve()
+    },
   }
-  return { recorder, results, fullBytes, outputs, asked }
+  return { recorder, results, fullBytes, outputs, asked, waived }
 }
 
 const call = (id: string, toolId: string, args: unknown = {}): ToolCallInput => ({ id, toolId, args, requestIndex: 0 })
@@ -106,7 +126,7 @@ describe('Toolkit.runBatch 只跑本轮工具面上的工具', () => {
 })
 
 describe('Toolkit.runBatch 与工作目录', () => {
-  it('会话没有工作目录:不需要工作目录的工具照常跑;read / write / bash 自己拒,答「这个会话没有工作目录,工具不能跑」、不问权限', async () => {
+  it('会话没有工作目录:不需要工作目录的工具照常跑;bash 自己拒;read / write 的相对路径答具名的话「请写绝对路径」;都不问权限', async () => {
     const stub = new CountingTool('stub')
     const { recorder, results, asked } = recording()
     await toolkitOf([stub, ...CORE_TOOLS]).runBatch(
@@ -115,21 +135,165 @@ describe('Toolkit.runBatch 与工作目录', () => {
     )
     expect(results.get('c1')).toEqual({ text: 'stub 跑了', ok: true })
     expect(stub.runs).toBe(1)
-    for (const id of ['c2', 'c3', 'c4']) expect(results.get(id), id).toEqual({ text: '这个会话没有工作目录,工具不能跑', ok: false })
+    expect(results.get('c2')).toEqual({ text: '工具 read 的参数不对:这个会话没有工作目录,请写绝对路径(收到的是 a.txt)', ok: false })
+    expect(results.get('c3')).toEqual({ text: '工具 write 的参数不对:这个会话没有工作目录,请写绝对路径(收到的是 a.txt)', ok: false })
+    expect(results.get('c4')).toEqual({ text: '这个会话没有工作目录,工具不能跑', ok: false })
     expect(asked).toEqual([])
   })
 
-  it('路径出界:那一条调用记失败「在工作目录之外」,同一批里别的调用照常跑,runBatch 不抛', async () => {
-    const workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-outside-'))
+  it('相对路径走出工作目录照样解析:读工作目录外的文件不问、读得到;同一批里别的调用照常跑,runBatch 不抛', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-outside-'))
     try {
+      const workdir = path.join(root, 'work')
+      await fs.mkdir(workdir)
+      await fs.writeFile(path.join(root, 'outside.txt'), '外面')
       const stub = new CountingTool('stub')
-      const { recorder, results } = recording()
+      const { recorder, results, asked } = recording()
       await toolkitOf([stub, ...CORE_TOOLS]).runBatch([call('c1', 'read', { path: '../outside.txt' }), call('c2', 'stub')], contextWith(['read', 'stub'], workdir), recorder)
-      expect(results.get('c1')).toEqual({ text: '工具 read 的参数不对:路径 ../outside.txt 在工作目录之外', ok: false })
+      expect(results.get('c1')).toEqual({ text: '1\t外面\n[第 1–1 行,到文件末尾]', ok: true })
       expect(results.get('c2')).toEqual({ text: 'stub 跑了', ok: true })
+      expect(asked).toEqual([])
     } finally {
-      await fs.rm(workdir, { recursive: true, force: true })
+      await fs.rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+interface TableWorld {
+  readonly home: string
+  readonly workdir: string
+  readonly elsewhere: string
+  readonly desk: PermissionDesk
+  readonly kit: Toolkit
+}
+
+async function withTableWorld(test: (world: TableWorld) => Promise<void>): Promise<void> {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-permission-'))
+  try {
+    const [home, store, tmpdir, workdir, elsewhere] = ['home', 'store', 'tmp', 'work', 'elsewhere'].map((name) => path.join(root, name))
+    for (const dir of [home, store, tmpdir, workdir, elsewhere]) await fs.mkdir(dir)
+    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home, platform: process.platform, storePath: store, tmpdir } })
+    await test({ home, workdir, elsewhere, desk, kit: toolkitOf([...CORE_TOOLS, new AskingTool()], desk) })
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+}
+
+const exists = (file: string): Promise<boolean> => fs.stat(file).then(() => true, () => false)
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(condition()).toBe(true)
+}
+
+describe('权限:一张表与 YOLO 开关', () => {
+  it('普通模式:工作目录里 write 不问;工作目录外 write 问一次,放行才写、拒了不写', async () => {
+    await withTableWorld(async ({ workdir, elsewhere, desk, kit }) => {
+      const allowing = recording({ desk, decision: 'allow' })
+      await kit.runBatch([call('c1', 'write', { path: 'in.txt', content: '里' }), call('c2', 'write', { path: path.join(elsewhere, 'out.txt'), content: '外' })], contextWith(['write'], workdir), allowing.recorder)
+      expect(allowing.asked).toEqual(['perm-r-c2'])
+      expect(await fs.readFile(path.join(workdir, 'in.txt'), 'utf8')).toBe('里')
+      expect(await fs.readFile(path.join(elsewhere, 'out.txt'), 'utf8')).toBe('外')
+      const denying = recording({ desk, decision: 'deny' })
+      await kit.runBatch([call('c3', 'write', { path: '../elsewhere/denied.txt', content: '外' })], contextWith(['write'], workdir), denying.recorder)
+      expect(denying.asked).toEqual(['perm-r-c3'])
+      expect(denying.results.get('c3')).toEqual({ text: '用户没有放行(user)', ok: false })
+      expect(await exists(path.join(elsewhere, 'denied.txt'))).toBe(false)
+      expect([...allowing.waived, ...denying.waived]).toEqual([])
+    })
+  })
+
+  it('工作目录里指向外面的符号链接:字面在工作目录里,按真实路径算表外,write 要问;拒了外面的文件不出现', async () => {
+    await withTableWorld(async ({ workdir, elsewhere, desk, kit }) => {
+      await fs.symlink(elsewhere, path.join(workdir, 'link'))
+      const { recorder, results, asked } = recording({ desk, decision: 'deny' })
+      await kit.runBatch([call('c1', 'write', { path: 'link/x.txt', content: '穿出去' })], contextWith(['write'], workdir), recorder)
+      expect(asked).toEqual(['perm-r-c1'])
+      expect(results.get('c1')).toEqual({ text: '用户没有放行(user)', ok: false })
+      expect(await exists(path.join(elsewhere, 'x.txt'))).toBe(false)
+    })
+  })
+
+  it('敏感区 read 问;YOLO 下不问、直接读到,记 waived', async () => {
+    await withTableWorld(async ({ home, workdir, desk, kit }) => {
+      const key = path.join(home, '.ssh', 'id_test')
+      await fs.mkdir(path.dirname(key))
+      await fs.writeFile(key, '假钥匙')
+      const normal = recording({ desk, decision: 'deny' })
+      await kit.runBatch([call('c1', 'read', { path: key })], contextWith(['read'], workdir), normal.recorder)
+      expect(normal.asked).toEqual(['perm-r-c1'])
+      expect(normal.results.get('c1')).toEqual({ text: '用户没有放行(user)', ok: false })
+      const yolo = recording()
+      await kit.runBatch([call('c2', 'read', { path: key })], contextWith(['read'], workdir, () => true), yolo.recorder)
+      expect(yolo.asked).toEqual([])
+      expect(yolo.waived).toEqual(['perm-r-c2'])
+      expect(yolo.results.get('c2')).toEqual({ text: '1\t假钥匙\n[第 1–1 行,到文件末尾]', ok: true })
+    })
+  })
+
+  it('YOLO 下任何工具都不问:写表外、读敏感区、bash、工具跑到一半的 askPermission 都直接放行并记 waived;表内的调用照旧不记', async () => {
+    await withTableWorld(async ({ home, workdir, elsewhere, kit }) => {
+      await fs.mkdir(path.join(home, '.aws'))
+      await fs.writeFile(path.join(home, '.aws', 'credentials'), 'k')
+      const { recorder, results, asked, waived } = recording()
+      await kit.runBatch([
+        call('c1', 'write', { path: path.join(elsewhere, 'y.txt'), content: 'y' }),
+        call('c2', 'read', { path: path.join(home, '.aws', 'credentials') }),
+        call('c3', 'bash', { command: 'echo hi' }),
+        call('c4', 'write', { path: 'in.txt', content: 'i' }),
+        call('c5', 'asker'),
+      ], contextWith(['asker', 'bash', 'read', 'write'], workdir, () => true), recorder)
+      expect(asked).toEqual([])
+      expect([...waived].sort()).toEqual(['perm-r-c1', 'perm-r-c2', 'perm-r-c3', 'perm-r-c5-1'])
+      expect([...results.values()].every((result) => result.ok)).toBe(true)
+      expect(results.get('c3')?.text).toBe('hi\n[exit 0]')
+      expect(results.get('c5')?.text).toBe('答了 allow')
+    })
+  })
+
+  it('普通模式 bash 每条都问(沙箱在笔 2 才有);工具跑到一半的 askPermission 照旧问', async () => {
+    await withTableWorld(async ({ workdir, desk, kit }) => {
+      const { recorder, results, asked } = recording({ desk, decision: 'allow' })
+      await kit.runBatch([call('c1', 'bash', { command: 'echo hi' }), call('c2', 'asker')], contextWith(['asker', 'bash'], workdir), recorder)
+      expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2-1'])
+      expect(results.get('c1')).toEqual({ text: 'hi\n[exit 0]', ok: true })
+      expect(results.get('c2')).toEqual({ text: '答了 allow', ok: true })
+    })
+  })
+
+  it('开关只影响之后的调用:一张卡等着时打开 YOLO,那张卡照旧等人答;答了之后排在它后面的调用不问', async () => {
+    await withTableWorld(async ({ workdir, elsewhere, desk, kit }) => {
+      const target = path.join(elsewhere, 'same.txt')
+      const switchedOn = { yolo: false }
+      const { recorder, results, asked, waived } = recording()
+      const batch = kit.runBatch([call('c1', 'write', { path: target, content: '一' }), call('c2', 'write', { path: target, content: '二' })], contextWith(['write'], workdir, () => switchedOn.yolo), recorder)
+      await waitUntil(() => desk.pending('s').length === 1)
+      switchedOn.yolo = true
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(desk.pending('s').map((p) => p.requestId)).toEqual(['perm-r-c1'])
+      expect(desk.respond('s', 'perm-r-c1', 'allow')).toBe(true)
+      await batch
+      expect(asked).toEqual(['perm-r-c1'])
+      expect(waived).toEqual(['perm-r-c2'])
+      expect([results.get('c1')?.ok, results.get('c2')?.ok]).toEqual([true, true])
+      expect(await fs.readFile(target, 'utf8')).toBe('二')
+    })
+  })
+
+  it('没有工作目录的会话:绝对路径能读、不问;相对路径答具名的话;写绝对路径要问(没有工作目录可写)', async () => {
+    await withTableWorld(async ({ elsewhere, desk, kit }) => {
+      await fs.writeFile(path.join(elsewhere, 'f.txt'), '内容')
+      const { recorder, results, asked } = recording({ desk, decision: 'allow' })
+      await kit.runBatch([
+        call('c1', 'read', { path: path.join(elsewhere, 'f.txt') }),
+        call('c2', 'read', { path: 'f.txt' }),
+        call('c3', 'write', { path: path.join(elsewhere, 'g.txt'), content: 'g' }),
+      ], contextWith(['read', 'write'], null), recorder)
+      expect(results.get('c1')).toEqual({ text: '1\t内容\n[第 1–1 行,到文件末尾]', ok: true })
+      expect(results.get('c2')).toEqual({ text: '工具 read 的参数不对:这个会话没有工作目录,请写绝对路径(收到的是 f.txt)', ok: false })
+      expect(asked).toEqual(['perm-r-c3'])
+      expect(await fs.readFile(path.join(elsewhere, 'g.txt'), 'utf8')).toBe('g')
+    })
   })
 })
 

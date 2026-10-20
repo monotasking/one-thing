@@ -6,6 +6,7 @@
     "workdir": null,
     "providerId": "deepseek",
     "modelId": "deepseek-chat",
+    "yolo": false,
     "archived": false,
     "deleted": false,
     "createdAt": 3001,

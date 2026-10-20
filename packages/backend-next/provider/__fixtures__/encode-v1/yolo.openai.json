@@ -1,0 +1,80 @@
+{
+  "model": "m",
+  "messages": [
+    {
+      "role": "system",
+      "content": "sys"
+    },
+    {
+      "role": "system",
+      "content": "<system-reminder>\npermissions: 普通模式:读文件不问(~/.ssh 这类敏感目录除外);写工作目录不问,写别处要问一次;命令每条都问\n</system-reminder>"
+    },
+    {
+      "role": "user",
+      "content": "把两份笔记写到外面"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "t1",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"path\":\"/notes/a.md\",\"content\":\"a\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t1",
+      "content": "已写 /notes/a.md(1 字节)"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "t2",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"path\":\"/notes/b.md\",\"content\":\"b\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t2",
+      "content": "已写 /notes/b.md(1 字节)"
+    },
+    {
+      "role": "assistant",
+      "content": "两份都写好了"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "读文件",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

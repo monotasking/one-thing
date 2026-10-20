@@ -2,6 +2,7 @@ import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@oneth
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
+import type { PermissionTable } from '@onething/backend-next/permission'
 
 export interface FileNotice {
   readonly text: string
@@ -25,6 +26,12 @@ export interface ToolContext {
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
   deliver(request: DeliveryRequest): Promise<NoticeAttachment>
+}
+
+export interface TableQuestion {
+  readonly workdir: string | null
+  readonly table: PermissionTable
+  readonly byEffects: boolean
 }
 
 export class ToolArgsError extends Error {
@@ -55,6 +62,10 @@ export abstract class Tool<Args = unknown> {
 
   touches(_args: Args, _ctx: Pick<ToolContext, 'workdir' | 'sessionId'>): Promise<readonly string[]> {
     return Promise.resolve([TOUCHES_EVERYTHING])
+  }
+
+  insideTable(_args: Args, question: TableQuestion): Promise<boolean> {
+    return Promise.resolve(question.byEffects)
   }
 
   spec(): Omit<ToolSpec, 'origin'> {

@@ -2,6 +2,8 @@ import type { PermissionDecision } from '@onething/contract/session-records'
 import type { AskPolicy } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
+import type { PermissionMachine, PermissionTable } from './permission-table.js'
+import { loadPermissionTable } from './permission-table-load.js'
 
 export interface PermissionRequest {
   readonly sessionId: string
@@ -16,24 +18,36 @@ export type PermissionAnsweredBy = 'user' | 'policy' | 'timeout' | 'aborted' | `
 
 export interface PermissionOutcome {
   readonly decision: PermissionDecision
-  readonly by: PermissionAnsweredBy
+  readonly by: PermissionAnsweredBy | 'yolo'
 }
 
 export interface PermissionRecorder {
   asked(request: PermissionRequest): Promise<void>
   answered(requestId: string, decision: PermissionDecision, by: PermissionAnsweredBy): Promise<void>
+  waived(request: PermissionRequest): Promise<void>
+}
+
+export interface PermissionFacts {
+  readonly insideTable: boolean
+  readonly yolo: boolean
 }
 
 export interface PermissionDeskOptions {
   readonly clock: Clock
   readonly log: Logger
+  readonly machine: PermissionMachine
   readonly autoAllowEffects?: readonly string[]
   readonly readOnlyEffects?: readonly string[]
 }
 
+interface Answer {
+  readonly decision: PermissionDecision
+  readonly by: PermissionAnsweredBy
+}
+
 interface Pending {
   readonly request: PermissionRequest
-  readonly settle: (outcome: PermissionOutcome) => void
+  readonly settle: (answer: Answer) => void
 }
 
 export class PermissionDesk {
@@ -54,10 +68,22 @@ export class PermissionDesk {
     return effects.every((effect) => this.readOnly.has(effect))
   }
 
-  async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionOutcome> {
-    if (!this.needsAsking(request.effects)) return { decision: 'allow', by: 'policy' }
+  tableFor(sessionId: string, workdir: string | null): Promise<PermissionTable> {
+    return loadPermissionTable({ ...this.options.machine, sessionId, workdir })
+  }
+
+  async decide(request: PermissionRequest, facts: PermissionFacts, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionOutcome> {
     if (signal.aborted) return { decision: 'deny', by: 'aborted' }
-    const outcome = await new Promise<PermissionOutcome>((resolve, reject) => {
+    if (facts.insideTable) return { decision: 'allow', by: 'policy' }
+    if (facts.yolo) {
+      await recorder.waived(request)
+      return { decision: 'allow', by: 'yolo' }
+    }
+    return this.ask(request, policy, recorder, signal)
+  }
+
+  private async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<Answer> {
+    const outcome = await new Promise<Answer>((resolve, reject) => {
       const onAbort = (): void => { settle({ decision: 'deny', by: 'aborted' }) }
       const withdraw = (): boolean => {
         const waiting = this.pendingBySession.get(request.sessionId)
@@ -67,7 +93,7 @@ export class PermissionDesk {
         signal.removeEventListener('abort', onAbort)
         return true
       }
-      const settle = (answer: PermissionOutcome): void => { if (withdraw()) resolve(answer) }
+      const settle = (answer: Answer): void => { if (withdraw()) resolve(answer) }
       const pending: Pending = { request, settle }
       const waiting = this.pendingBySession.get(request.sessionId) ?? new Map<string, Pending>()
       if (waiting.has(request.requestId)) throw new Error(`会话 ${request.sessionId} 里已经有一条在等的授权请求 ${request.requestId}`)

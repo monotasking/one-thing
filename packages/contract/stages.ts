@@ -46,6 +46,7 @@ export interface SessionEnvironment {
   readonly parentSessionId: string | null
   readonly ordinal: number | null
   readonly channel: SessionChannel | null
+  readonly yolo: boolean
   readonly ext: Readonly<Record<string, unknown>>
   readonly inputsHash: string
   providerId: string

@@ -152,7 +152,7 @@ describe('threads 扩展', () => {
     await say(t1, '再试')
     expect(await rowOf(project, 1)).toMatchObject({ status: 'failed', reason: '连不上服务商', lastRunOutcome: 'failed' })
 
-    await t2.send({ text: '!tool write {"path":"a.txt","content":"A"}' })
+    await t2.send({ text: '!tool write {"path":"../a.txt","content":"A"}' })
     await waitFor(async () => (await rowOf(project, 2))?.status === 'waiting-approval')
     expect(t2.respondPermission(t2.pendingPermissions()[0].requestId, 'allow')).toBe(true)
     await t2.idle()
@@ -163,7 +163,7 @@ describe('threads 扩展', () => {
     const project = await newProject()
     const thread = await newThread(project, '要授权')
     await project.send({ text: '!hang' })
-    await thread.send({ text: '!tool write {"path":"a.txt","content":"A"}' })
+    await thread.send({ text: '!tool write {"path":"../a.txt","content":"A"}' })
     await waitFor(async () => (await rowOf(project, 1))?.status === 'waiting-approval')
     expect(thread.abort('user')).toBe(true)
     const settled = await Promise.race([thread.idle(), new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 1000))])

@@ -1,7 +1,8 @@
+import path from 'node:path'
 import { NOTICE_ATTACHMENT_MAX_BYTES } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
-import { FileTool } from '../toolkit-file-tool.js'
-import type { ToolContext } from '../toolkit-tool.js'
+import { FileTool, insideWorkdir } from '../toolkit-file-tool.js'
+import { NO_WORKDIR_REFUSAL, type ToolContext } from '../toolkit-tool.js'
 
 interface SendFileArgs {
   readonly path: string
@@ -20,6 +21,18 @@ export class SendFileTool extends FileTool<SendFileArgs> {
     required: ['path'],
   }
   readonly effects = ['fs_read']
+  protected readonly access = 'read'
+
+  override refusal(workdir: string | null): string | null {
+    return workdir === null ? NO_WORKDIR_REFUSAL : null
+  }
+
+  protected override resolve(workdir: string | null, relativeOrAbsolute: string): string {
+    if (workdir === null) throw new Error(NO_WORKDIR_REFUSAL)
+    const relative = insideWorkdir(workdir, relativeOrAbsolute)
+    if (relative === null) throw this.argsError(`路径 ${relativeOrAbsolute} 在工作目录之外`)
+    return path.join(path.resolve(workdir), relative)
+  }
 
   parse(args: unknown): SendFileArgs {
     const caption = (args as Record<string, unknown> | null)?.caption

@@ -38,7 +38,7 @@ interface ThreadPlace {
 
 export type SessionsListener = (info: SessionAppended) => void
 
-type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'>
+type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'> & { readonly defaultYolo: () => boolean }
 
 export class Sessions implements NoticeBoard {
   private readonly open_ = new Map<string, Promise<Session>>()
@@ -178,6 +178,7 @@ export class Sessions implements NoticeBoard {
       ...(input.channel === undefined ? {} : { channel: input.channel }),
       ...(input.origin === undefined ? {} : { origin: input.origin }),
     } })
+    if (thread === null && this.deps.defaultYolo()) await session.setYolo(true)
     return session
   }
 
@@ -201,6 +202,7 @@ export class Sessions implements NoticeBoard {
         onAppended: async (info) => {
           session?.onAppended(info)
           await this.index.update(info)
+          if (info.record.type === 'session/yolo-changed') this.refreshEnvironments(info.sessionId)
           for (const listener of this.listeners) listener(info)
         },
       })
@@ -211,6 +213,11 @@ export class Sessions implements NoticeBoard {
     })()
     this.open_.set(id, opening)
     return opening
+  }
+
+  private refreshEnvironments(sessionId: string): void {
+    const threadIds = this.list({ parent: sessionId }).map((row) => row.meta.id)
+    for (const id of [sessionId, ...threadIds]) void this.open_.get(id)?.then((session) => { session.environment() })
   }
 
   async close(): Promise<void> {
