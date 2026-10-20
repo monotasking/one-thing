@@ -97,9 +97,9 @@
 - 用户全局 skill 的清单 → **system 一段**(名字 + 一句,说明截到约 100 字符),它对该用户所有会话相同,只在装卸时变;agent 定义可以裁(写代码的 agent 只带开发类)。
 - 项目 skill 的清单 → **环境块 `skills`**,换目录就变。
 - agent 点名的 skill 正文 → system(T7)。
-- 任何 skill 的正文与附件 → 模型调 `skill({ name, file? })` 工具取(只读、免问、脚印空;结果走 32KB 封顶)。为什么是工具:全局目录在工作目录之外 `read` 进不去;而且「用了哪个 skill」因此落账可查。
+- 任何 skill 的正文与附件 → 模型用 `read` 读、脚本用 `bash` 跑(10-20 U41 改,原设计的 `skill` 工具不做):清单每行带 skill 目录的绝对路径,清单头写「skill 里的相对路径都相对它自己的目录」。当初做工具的两个理由在新权限表下都没了 —— 全局目录 `read` 读得到;`read` 落账带真实路径,用了哪个 skill 查得到。首次信任、禁读区与卡见 `permission.md` §6。
 
-**`skills` 扩展做什么**:后台发现(工作目录变、`skills.refresh` 命令、以后加目录监听)→ 缓存 → `invalidate()`;`environment` 变换读缓存填 system 段与 `skills` 块;经 `api.tools.register` 登记 `skill` 工具;契约 `skills`:`list`、`refresh`。宿主不按描述自动匹配,模型看清单自己选。
+**`skills` 扩展做什么**:后台发现(工作目录变、`skills.refresh` 命令、以后加目录监听)→ 缓存 → `invalidate()`;`environment` 变换读缓存填 system 段与 `skills` 块;记信任(`permission.md` §6);契约 `skills`:`list`、`refresh`。不登记工具。宿主不按描述自动匹配,模型看清单自己选。
 
 ## 3b. 项目说明文件:根目录常在;子目录的暂不做
 
