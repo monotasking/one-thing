@@ -42,6 +42,11 @@ export interface TableQuestion {
   readonly sandboxAvailable: boolean
 }
 
+export interface AlwaysOption {
+  readonly label: string
+  remember(): Promise<void>
+}
+
 export class ToolArgsError extends Error {
   constructor(toolId: string, detail: string) {
     super(`工具 ${toolId} 的参数不对:${detail}`)
@@ -74,6 +79,10 @@ export abstract class Tool<Args = unknown> {
 
   insideTable(_args: Args, question: TableQuestion): Promise<boolean> {
     return Promise.resolve(question.byEffects)
+  }
+
+  alwaysOption(_args: Args): AlwaysOption | null {
+    return null
   }
 
   askTitle(_args: Args, rawArgs: unknown): string {

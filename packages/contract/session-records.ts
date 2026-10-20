@@ -180,7 +180,7 @@ export type PermissionAsked = Rec<'permission/asked', {
   readonly title: string
   readonly effects: readonly string[]
 }>
-export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' | `ext:${string}` }>
+export type PermissionAnswered = Rec<'permission/answered', { readonly requestId: string; readonly decision: PermissionDecision; readonly by: 'user' | 'policy' | 'timeout' | 'aborted' | 'interrupted' | `ext:${string}`; readonly always?: true }>
 export type PermissionWaived = Rec<'permission/waived', {
   readonly runId: string
   readonly requestId: string

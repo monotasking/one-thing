@@ -9,7 +9,7 @@ import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
-import { ToolArgsError, type FileNotice, type Tool, type ToolContext } from './toolkit-tool.js'
+import { ToolArgsError, type AlwaysOption, type FileNotice, type Tool, type ToolContext } from './toolkit-tool.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
@@ -204,8 +204,9 @@ export class Toolkit {
       await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, null)
       return
     }
+    const always = tool.alwaysOption(args)
     const permission = await this.options.permissions.decide(
-      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: tool.askTitle(args, call.args), effects: tool.effects },
+      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: tool.askTitle(args, call.args), effects: tool.effects, alwaysLabel: always?.label ?? null },
       { insideTable: await this.insideTable(item, context, table), yolo: context.yolo() },
       context.askPolicy,
       recorder,
@@ -219,6 +220,7 @@ export class Toolkit {
       await this.finish(recorder, call, { text: `用户没有放行(${permission.by})` }, false, 'deny')
       return
     }
+    if (permission.always === true && always !== null) await this.remember(item, always)
     let result: ToolResultData
     let ok = true
     try {
@@ -230,6 +232,14 @@ export class Toolkit {
     const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
     await this.finish(recorder, call, final.result, final.ok, 'allow')
+  }
+
+  private async remember(item: PreparedCall, always: AlwaysOption): Promise<void> {
+    try {
+      await always.remember()
+    } catch (err) {
+      this.options.log.warn('tool could not remember the always answer, this call still runs', { toolId: item.tool.id, callId: item.call.id, err })
+    }
   }
 
   private async insideTable(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<boolean> {
@@ -258,7 +268,7 @@ export class Toolkit {
       askPermission: async (title, effects = tool.effects) => {
         questions += 1
         const outcome = await this.options.permissions.decide(
-          { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}-${questions}`, toolCallId: call.id, title, effects },
+          { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}-${questions}`, toolCallId: call.id, title, effects, alwaysLabel: null },
           { insideTable: !this.options.permissions.needsAsking(effects), yolo: context.yolo() },
           context.askPolicy,
           recorder,

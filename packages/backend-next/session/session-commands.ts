@@ -4,12 +4,12 @@ import { ContractError } from '@onething/contract/contract-define'
 import type { SessionBudget, SessionStatus } from '@onething/contract/session'
 import type { Attachment, Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { PermissionDesk, PermissionRequest } from '@onething/backend-next/permission'
+import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onething/backend-next/permission'
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
@@ -421,8 +421,8 @@ export class Session {
     return place === undefined ? [] : [place]
   }
 
-  respondPermission(requestId: string, decision: PermissionDecision, by: 'user' | `ext:${string}` = 'user'): boolean {
-    return this.deps.permissions.respond(this.id, requestId, decision, by)
+  respondPermission(requestId: string, reply: PermissionReply, by: 'user' | `ext:${string}` = 'user'): boolean {
+    return this.deps.permissions.respond(this.id, requestId, reply, by)
   }
 
   pendingPermissions(): readonly PermissionRequest[] {

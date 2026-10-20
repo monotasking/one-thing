@@ -4,12 +4,12 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
-import { noopLogger } from '@onething/backend-next/logging'
-import { NO_SANDBOX, PermissionDesk } from '@onething/backend-next/permission'
+import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
+import { NO_SANDBOX, PermissionDesk, type PermissionReply } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
-import { Tool, type ToolContext } from '../toolkit-tool.js'
+import { Tool, type AlwaysOption, type ToolContext } from '../toolkit-tool.js'
 import { CORE_TOOLS } from '../toolkit.js'
 
 class CountingTool extends Tool {
@@ -52,6 +52,29 @@ class AskingTool extends Tool {
   parse(args: unknown): unknown { return args }
   async run(_args: unknown, ctx: ToolContext): Promise<ToolResultData> {
     return { text: `答了 ${await ctx.askPermission('服务器问:可以吗', ['probe_ask'])}` }
+  }
+}
+
+class RememberingTool extends Tool {
+  readonly id = 'remembering'
+  readonly description = '卡上给「以后不再问」'
+  readonly inputSchema = { type: 'object' }
+  readonly effects: readonly string[] = ['probe_effect']
+  readonly events: string[] = []
+  constructor(private readonly rememberFails = false) { super() }
+  parse(args: unknown): unknown { return args }
+  alwaysOption(): AlwaysOption {
+    return {
+      label: '以后都行',
+      remember: () => {
+        this.events.push('remember')
+        return this.rememberFails ? Promise.reject(new Error('记不住')) : Promise.resolve()
+      },
+    }
+  }
+  run(): Promise<ToolResultData> {
+    this.events.push('run')
+    return Promise.resolve({ text: '跑了' })
   }
 }
 
@@ -309,6 +332,52 @@ describe('权限:一张表与 YOLO 开关', () => {
       expect(asked).toEqual(['perm-r-c3'])
       expect(await fs.readFile(path.join(elsewhere, 'g.txt'), 'utf8')).toBe('g')
     })
+  })
+})
+
+describe('权限:卡上的「以后不再问」(always)', () => {
+  const answering = (desk: PermissionDesk, reply: PermissionReply) => {
+    const cards: Array<{ readonly requestId: string; readonly alwaysLabel: string | null }> = []
+    const { recorder, results } = recording()
+    return {
+      cards, results,
+      recorder: { ...recorder, asked: (request) => {
+        cards.push({ requestId: request.requestId, alwaysLabel: request.alwaysLabel })
+        desk.respond(request.sessionId, request.requestId, reply)
+        return Promise.resolve()
+      } } satisfies ToolkitRecorder,
+    }
+  }
+
+  it('工具给了选项:卡带它的 alwaysLabel;答 always 先让工具记住、再跑这一次;答 allow 只跑不记;没给选项的工具卡上 alwaysLabel 是 null', async () => {
+    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })
+    const remembering = new RememberingTool()
+    const plain = new AskingTool()
+    const kit = toolkitOf([remembering, plain], desk)
+    const always = answering(desk, 'always')
+    await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)
+    expect(always.cards).toEqual([{ requestId: 'perm-r-c1', alwaysLabel: '以后都行' }])
+    expect(remembering.events).toEqual(['remember', 'run'])
+    const allow = answering(desk, 'allow')
+    await kit.runBatch([call('c2', 'remembering'), call('c3', 'asker')], contextWith(['asker', 'remembering']), allow.recorder)
+    expect(remembering.events).toEqual(['remember', 'run', 'run'])
+    expect(allow.cards).toEqual([{ requestId: 'perm-r-c2', alwaysLabel: '以后都行' }, { requestId: 'perm-r-c3-1', alwaysLabel: null }])
+    expect(allow.results.get('c3')).toEqual({ text: '答了 allow', ok: true })
+  })
+
+  it('工具记不住:记一行 warn,这一次照样跑(人已经放行了)', async () => {
+    const lines: Array<Record<string, unknown>> = []
+    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })
+    const remembering = new RememberingTool(true)
+    const kit = new Toolkit({
+      coreTools: [remembering], deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk, sandbox: NO_SANDBOX,
+      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, processGroups: { track: () => () => undefined },
+    })
+    const always = answering(desk, 'always')
+    await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)
+    expect(remembering.events).toEqual(['remember', 'run'])
+    expect(always.results.get('c1')).toEqual({ text: '跑了', ok: true })
+    expect(lines.filter((row) => row.level === 'warn').map((row) => [row.msg, row.toolId, row.callId])).toEqual([['tool could not remember the always answer, this call still runs', 'remembering', 'c1']])
   })
 })
 

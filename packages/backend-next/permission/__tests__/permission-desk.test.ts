@@ -3,7 +3,7 @@ import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { PermissionDesk, type PermissionDeskOptions, type PermissionRecorder } from '../permission.js'
 
-const request = { sessionId: 's', runId: 'r', requestId: 'p1', toolCallId: 't1', title: 'write x', effects: ['fs_write'] }
+const request = { sessionId: 's', runId: 'r', requestId: 'p1', toolCallId: 't1', title: 'write x', effects: ['fs_write'], alwaysLabel: null }
 const outside = { insideTable: false, yolo: false }
 const forever = { wait: 'forever', unanswered: 'reject' } as const
 const machine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused', tmpdir: '/tmp-unused' } as const
@@ -12,7 +12,7 @@ function recorder() {
   const log: string[] = []
   const r: PermissionRecorder = {
     asked: async (q) => { log.push(`asked ${q.requestId}`) },
-    answered: async (id, d, by) => { log.push(`answered ${id} ${d} ${by}`) },
+    answered: async (id, a) => { log.push(`answered ${id} ${a.decision} ${a.by}${a.always === true ? ' always' : ''}`) },
     waived: async (q) => { log.push(`waived ${q.requestId}`) },
   }
   return { log, r }
@@ -53,6 +53,22 @@ describe('PermissionDesk', () => {
     expect(await first).toEqual({ decision: 'allow', by: 'user' })
     expect(await second).toEqual({ decision: 'deny', by: 'user' })
     expect(desk.respond('s1', 'p1', 'allow')).toBe(false)
+  })
+
+  it('卡带了 alwaysLabel 才能答 always:答 = 放行这一次,结果与账都多一个 always;没带的答 always 抛 ALWAYS_NOT_OFFERED、卡照旧等着,之后照常答 allow / deny', async () => {
+    const desk = deskWith()
+    const { log, r } = recorder()
+    const offered = desk.decide({ ...request, alwaysLabel: '以后自动' }, outside, forever, r, new AbortController().signal)
+    const plain = desk.decide({ ...request, requestId: 'p2' }, outside, forever, r, new AbortController().signal)
+    await Promise.resolve()
+    expect(desk.pending('s').map((p) => [p.requestId, p.alwaysLabel])).toEqual([['p1', '以后自动'], ['p2', null]])
+    expect(() => desk.respond('s', 'p2', 'always')).toThrow(expect.objectContaining({ code: 'ALWAYS_NOT_OFFERED' }))
+    expect(desk.pending('s').map((p) => p.requestId)).toEqual(['p1', 'p2'])
+    expect(desk.respond('s', 'p1', 'always')).toBe(true)
+    expect(desk.respond('s', 'p2', 'allow')).toBe(true)
+    expect(await offered).toEqual({ decision: 'allow', by: 'user', always: true })
+    expect(await plain).toEqual({ decision: 'allow', by: 'user' })
+    expect(log).toEqual(['asked p1', 'asked p2', 'answered p1 allow user always', 'answered p2 allow user'])
   })
 
   it('免问与只读是两件事:session_write 配进免问后不算要问,但仍不算只读;缺省只有 fs_read 既免问又只读,没有效果的算只读', () => {

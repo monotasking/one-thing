@@ -1,8 +1,9 @@
 import { ContractError } from '@onething/contract/contract-define'
 import type { McpServerCard } from '@onething/contract/mcp'
 import type { ExtensionApi } from '@onething/backend-next/extension'
+import { McpApprovals } from './mcp-approvals.js'
 import { McpConnection } from './mcp-connection.js'
-import { sameMcpServerSettings, type McpServerSettings } from './mcp-settings.js'
+import { sameMcpConnection, type McpServerSettings } from './mcp-settings.js'
 import type { McpTransportOpener } from './mcp-transport.js'
 
 export class McpServers {
@@ -10,8 +11,11 @@ export class McpServers {
   private order: readonly string[] = []
   private closed = false
   private queue: Promise<void> = Promise.resolve()
+  private readonly approvals: McpApprovals
 
-  constructor(private readonly api: ExtensionApi, private readonly openTransport: McpTransportOpener) {}
+  constructor(private readonly api: ExtensionApi, private readonly openTransport: McpTransportOpener) {
+    this.approvals = new McpApprovals(api.settings)
+  }
 
   apply(servers: readonly McpServerSettings[]): Promise<void> {
     return this.enqueue(() => this.applyNow(servers))
@@ -54,14 +58,14 @@ export class McpServers {
     const wanted = new Map(servers.map((server) => [server.id, server]))
     const leaving = [...this.connections.values()].filter((connection) => {
       const next = wanted.get(connection.id)
-      return next === undefined || !sameMcpServerSettings(connection.settings, next)
+      return next === undefined || !sameMcpConnection(connection.settings, next)
     })
     for (const connection of leaving) this.connections.delete(connection.id)
     await Promise.all(leaving.map((connection) => connection.disconnect()))
     if (this.closed) return
     for (const server of servers) {
       if (this.connections.has(server.id)) continue
-      const connection = new McpConnection(server, this.api, this.openTransport)
+      const connection = new McpConnection(server, this.api, this.openTransport, this.approvals)
       this.connections.set(server.id, connection)
       if (server.enabled) void connection.connect()
       else connection.announce()

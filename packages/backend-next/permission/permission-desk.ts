@@ -1,3 +1,4 @@
+import { ContractError } from '@onething/contract/contract-define'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { AskPolicy } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -12,18 +13,28 @@ export interface PermissionRequest {
   readonly toolCallId: string | null
   readonly title: string
   readonly effects: readonly string[]
+  readonly alwaysLabel: string | null
 }
 
 export type PermissionAnsweredBy = 'user' | 'policy' | 'timeout' | 'aborted' | `ext:${string}`
 
+export type PermissionReply = PermissionDecision | 'always'
+
+export interface PermissionAnswer {
+  readonly decision: PermissionDecision
+  readonly by: PermissionAnsweredBy
+  readonly always?: true
+}
+
 export interface PermissionOutcome {
   readonly decision: PermissionDecision
   readonly by: PermissionAnsweredBy | 'yolo'
+  readonly always?: true
 }
 
 export interface PermissionRecorder {
   asked(request: PermissionRequest): Promise<void>
-  answered(requestId: string, decision: PermissionDecision, by: PermissionAnsweredBy): Promise<void>
+  answered(requestId: string, answer: PermissionAnswer): Promise<void>
   waived(request: PermissionRequest): Promise<void>
 }
 
@@ -40,14 +51,9 @@ export interface PermissionDeskOptions {
   readonly readOnlyEffects?: readonly string[]
 }
 
-interface Answer {
-  readonly decision: PermissionDecision
-  readonly by: PermissionAnsweredBy
-}
-
 interface Pending {
   readonly request: PermissionRequest
-  readonly settle: (answer: Answer) => void
+  readonly settle: (answer: PermissionAnswer) => void
 }
 
 export class PermissionDesk {
@@ -82,8 +88,8 @@ export class PermissionDesk {
     return this.ask(request, policy, recorder, signal)
   }
 
-  private async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<Answer> {
-    const outcome = await new Promise<Answer>((resolve, reject) => {
+  private async ask(request: PermissionRequest, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionAnswer> {
+    const outcome = await new Promise<PermissionAnswer>((resolve, reject) => {
       const onAbort = (): void => { settle({ decision: 'deny', by: 'aborted' }) }
       const withdraw = (): boolean => {
         const waiting = this.pendingBySession.get(request.sessionId)
@@ -93,7 +99,7 @@ export class PermissionDesk {
         signal.removeEventListener('abort', onAbort)
         return true
       }
-      const settle = (answer: Answer): void => { if (withdraw()) resolve(answer) }
+      const settle = (answer: PermissionAnswer): void => { if (withdraw()) resolve(answer) }
       const pending: Pending = { request, settle }
       const waiting = this.pendingBySession.get(request.sessionId) ?? new Map<string, Pending>()
       if (waiting.has(request.requestId)) throw new Error(`会话 ${request.sessionId} 里已经有一条在等的授权请求 ${request.requestId}`)
@@ -107,14 +113,15 @@ export class PermissionDesk {
         if (withdraw()) reject(err)
       })
     })
-    await recorder.answered(request.requestId, outcome.decision, outcome.by)
+    await recorder.answered(request.requestId, outcome)
     return outcome
   }
 
-  respond(sessionId: string, requestId: string, decision: PermissionDecision, by: 'user' | `ext:${string}` = 'user'): boolean {
+  respond(sessionId: string, requestId: string, reply: PermissionReply, by: 'user' | `ext:${string}` = 'user'): boolean {
     const pending = this.pendingBySession.get(sessionId)?.get(requestId)
     if (!pending) return false
-    pending.settle({ decision, by })
+    if (reply === 'always' && pending.request.alwaysLabel === null) throw new ContractError('ALWAYS_NOT_OFFERED', `授权请求 ${requestId} 的卡没有「以后不再问」这一项,只能答 allow 或 deny`)
+    pending.settle(reply === 'always' ? { decision: 'allow', by, always: true } : { decision: reply, by })
     return true
   }
 

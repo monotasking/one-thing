@@ -47,6 +47,16 @@ describe('折账金样', () => {
     expect(state.messages).toEqual([])
   })
 
+  it('permission/answered 带 always:折出的权限多一格 always: true(放行并让工具记住);不带的没有这一格', () => {
+    const records = readLedger('tool-and-permission')
+    const answered = records.find((r) => r.type === 'permission/answered')
+    if (answered?.type !== 'permission/answered') throw new Error('夹具里应当有 permission/answered')
+    const plain = foldAll('tool', records).permissions.find((p) => p.requestId === answered.data.requestId)
+    const always = foldAll('tool', records.map((r) => (r === answered ? { ...answered, data: { ...answered.data, decision: 'allow' as const, always: true as const } } : r))).permissions.find((p) => p.requestId === answered.data.requestId)
+    expect(plain).not.toHaveProperty('always')
+    expect(always).toMatchObject({ decision: 'allow', always: true })
+  })
+
   it('不改输入:冻结的旧状态折一条不抛,旧状态原样', () => {
     const records = readLedger('basic-turn')
     const frozen = deepFreeze(foldAll('basic', records.slice(0, 4)))

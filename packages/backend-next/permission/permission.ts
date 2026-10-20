@@ -1,5 +1,5 @@
 export { PermissionDesk } from './permission-desk.js'
-export type { PermissionRequest, PermissionOutcome, PermissionRecorder, PermissionAnsweredBy, PermissionDeskOptions } from './permission-desk.js'
+export type { PermissionRequest, PermissionOutcome, PermissionRecorder, PermissionAnsweredBy, PermissionAnswer, PermissionReply, PermissionDeskOptions } from './permission-desk.js'
 export { canRead, canWrite } from './permission-table.js'
 export type { PermissionTable } from './permission-table.js'
 export { sandboxRules } from './permission-sandbox-rules.js'

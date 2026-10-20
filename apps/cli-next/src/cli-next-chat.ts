@@ -7,7 +7,7 @@ import { printJson, usage } from './cli-next-output.js'
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
-  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--answer allow|deny] [--attach <file>]... "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录;--attach 可给多次,相对路径按当前目录解析)')
+  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--answer allow|deny|always] [--attach <file>]... "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录;--attach 可给多次,相对路径按当前目录解析)')
   const attachments = flagStrings(args.flags, 'attach').map((file) => ({ path: path.resolve(file) }))
   const { client } = await connect(args.storeRoot)
   const session = client.of(sessionContract)
@@ -38,7 +38,7 @@ export async function runChat(args: ParsedArgs): Promise<number> {
       printJson(frame)
       if (frame.kind !== 'record') continue
       const record = frame.record as { type: string; data: Record<string, unknown> }
-      if (record.type === 'permission/asked' && (answer === 'allow' || answer === 'deny')) {
+      if (record.type === 'permission/asked' && (answer === 'allow' || answer === 'deny' || answer === 'always')) {
         await session.commands.respondPermission({ sessionId: sessionId as string, requestId: record.data.requestId as string, decision: answer })
       }
       if (record.type === 'run/end' && runId !== null && record.data.runId === runId) return

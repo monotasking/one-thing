@@ -85,6 +85,7 @@ export interface FoldedPermission {
   readonly effects: readonly string[]
   readonly decision: PermissionDecision | null
   readonly by: string | null
+  readonly always?: true
 }
 
 export interface FoldedNotice {
@@ -215,7 +216,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'permission/asked':
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
-      return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by } : p) }
+      return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by, ...(record.data.always === true ? { always: true } : {}) } : p) }
     case 'permission/waived':
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: 'allow', by: record.data.by }] }
     case 'notice/posted': {

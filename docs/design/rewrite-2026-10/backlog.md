@@ -34,6 +34,7 @@ S3-1 做到一半新进的(下一批修):
 | B24 | `noTools` 会话里仍然挂着 MCP 等扩展的环境块(列着工具名),面上却没有工具,模型可能困惑 | 列工具的环境块在 `noTools` 时不挂(或由核心在 noTools 时丢掉标了「工具相关」的块) | `extensions/mcp/`、`session/session-environment.ts` |
 | B25 | 通知与排队的几处缺口:关机时会话一个个关,先关的渠道会话收不到后关的会话推来的通知(核心根本没写进账本);排队的轮只在那个会话下次打开时恢复,后端启动时不扫;通知正文内联进账本、不转 blob;发通知会刷新目标会话的 updatedAt | 关机时通知照样写进目标会话的账本(按需打开账本写一条);启动时按会话索引找有 queuedFor 未起轮的会话恢复;超过 64 KB 的通知正文进 blob | `session/session-commands.ts`、`session/session-sessions.ts`、`session/session-notices.ts` |
 | B26 | 微信真号上要先验的:扫码人的 ilink_user_id 是否就是他发消息时的 from_user_id(否则自动进白名单没用);aes_key 写成「十六进制串的 base64」、不带缩略图时手机能否打开图片与文件;真服务器给 upload_full_url 还是只给 upload_param、CDN 地址对不对;固定 client_id 会不会被去重或拒收;sendmessage 除 0 / -2 / -14 外的 ret 一律当永久失败;sendmessage 答 -14 时按会话超时暂停是假设;不压平的 Markdown 在微信里的样子 | 真号验收时逐条看 | `extensions/wechat/` |
+| B28 | 沙箱违规记录偶尔晚到:被拦的命令失败后只等 100ms 就读违规记录,macOS 的 `log stream` 偶尔更慢,那一条结果里就只剩命令自己的「Operation not permitted」,没有 `[沙箱拦下:…]` 与出沙箱提示(笔 3 时真机门红过一次,复跑 8 次全绿)。改成失败后在一个上限内(如 500ms)轮询到有记录为止 | 下次动沙箱时 | `permission/permission-sandbox-os.ts` |
 
 
 ## 二、等对应批次

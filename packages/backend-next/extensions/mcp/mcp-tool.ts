@@ -1,12 +1,17 @@
 import type { ToolResultData } from '@onething/contract/stages'
-import { Tool, type ToolContext } from '@onething/backend-next/extension'
+import { Tool, type AlwaysOption, type TableQuestion, type ToolContext } from '@onething/backend-next/extension'
+import type { McpApproval } from './mcp-settings.js'
 
 export const MCP_CALL_EFFECT = 'mcp_call'
 
+export const MCP_ALWAYS_LABEL = '这台以后自动'
+
 export const MCP_TOOL_ID_MAX_CHARS = 64
 
-export interface McpToolCaller {
+export interface McpToolServer {
   call(remoteName: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData>
+  approval(): McpApproval
+  approveAutomatically(): Promise<void>
 }
 
 export interface McpToolDefinition {
@@ -24,7 +29,7 @@ export class McpTool extends Tool<Record<string, unknown>> {
   readonly description: string
   readonly inputSchema: Record<string, unknown>
 
-  constructor(definition: McpToolDefinition, private readonly server: McpToolCaller) {
+  constructor(definition: McpToolDefinition, private readonly server: McpToolServer) {
     super()
     this.id = definition.id
     this.remoteName = definition.remoteName
@@ -36,6 +41,14 @@ export class McpTool extends Tool<Record<string, unknown>> {
     if (args === undefined || args === null) return {}
     if (typeof args !== 'object' || Array.isArray(args)) throw this.argsError('参数要是一个 JSON 对象')
     return args as Record<string, unknown>
+  }
+
+  insideTable(args: Record<string, unknown>, question: TableQuestion): Promise<boolean> {
+    return this.server.approval() === 'auto' ? Promise.resolve(true) : super.insideTable(args, question)
+  }
+
+  alwaysOption(): AlwaysOption {
+    return { label: MCP_ALWAYS_LABEL, remember: () => this.server.approveAutomatically() }
   }
 
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {

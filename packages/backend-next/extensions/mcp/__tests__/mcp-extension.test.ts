@@ -3,6 +3,7 @@ import { InMemoryTransport, type CallToolResult, type Tool as McpRemoteTool, typ
 import { Server } from '@modelcontextprotocol/server'
 import { Client as ContractHttpClient, Transport as ContractHttpTransport, type ContractClient } from '@onething/client-next/client-next'
 import { mcpContract, type McpServerCard } from '@onething/contract/mcp'
+import { sessionContract } from '@onething/contract/session'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import { defineExtension, type ExtensionDefinition, type ToolContext } from '@onething/backend-next/extension'
 import { createStderrLogger } from '@onething/backend-next/logging'
@@ -12,8 +13,8 @@ import { agentExtension } from '../../agent/agent-extension.js'
 import { answerMcpElicitation } from '../mcp-elicitation.js'
 import { MCP_ENVIRONMENT_TOOL_LIMIT, mcpEnvironmentText } from '../mcp-environment.js'
 import { createMcpExtension } from '../mcp-extension.js'
-import type { McpServerSettings } from '../mcp-settings.js'
-import { MCP_TOOL_ID_MAX_CHARS, McpTool, allocateMcpToolIds } from '../mcp-tool.js'
+import { mcpSettingsSchema, type McpServerSettings, type McpSettings } from '../mcp-settings.js'
+import { MCP_ALWAYS_LABEL, MCP_TOOL_ID_MAX_CHARS, McpTool, allocateMcpToolIds } from '../mcp-tool.js'
 import type { McpTransportHandle } from '../mcp-transport.js'
 
 type CallHandler = (name: string, args: Record<string, unknown>, server: Server) => Promise<CallToolResult>
@@ -285,6 +286,91 @@ describe('mcp 扩展:调用', () => {
   })
 })
 
+describe('mcp 扩展:按服务器自动(approval)', () => {
+  const echoServer = (): FakeMcpServer => new FakeMcpServer([tool('echo')], async (_name, args) => ({ content: [{ type: 'text', text: `收到 ${String(args.text)}` }] }))
+
+  async function connected(fake: FakeMcpServer, server: Record<string, unknown>): Promise<Opened> {
+    const opened = await open({ srv: fake })
+    await configure(opened.w, [server])
+    await waitForCard(opened.mcp, 'srv', (c) => c.status === 'connected')
+    return opened
+  }
+
+  async function sendEcho(session: SessionHandle, w: World, text: string): Promise<void> {
+    w.fake.script([{ toolCalls: [{ id: `c-${text}`, name: 'mcp__srv__echo', args: { text } }] }, { parts: [{ kind: 'text', text: '调完了' }] }])
+    await session.send({ text })
+  }
+
+  const permissionTypes = async (session: SessionHandle): Promise<string[]> => (await session.records()).map((r) => r.type).filter((type) => type.startsWith('permission/'))
+  const approvalOf = (w: World): unknown => w.settings.get<McpSettings>('mcp').servers.find((server) => server.id === 'srv')?.approval
+
+  it('设置文件里没有 approval 的老配置照读,缺省 ask;ask 的服务器每次出卡,卡上(含 session.pendingPermissions 查询)带「这台以后自动」;答 allow 只放行这一次,设置不变', async () => {
+    expect(mcpSettingsSchema.parse({ servers: [stdio('old')] }).servers[0].approval).toBe('ask')
+    const fake = echoServer()
+    const { w } = await connected(fake, stdio('srv'))
+    expect(approvalOf(w)).toBe('ask')
+    const session = await w.sessions.create({})
+    await session.loadTools(['mcp:srv'])
+    await sendEcho(session, w, 'hi')
+    await waitFor(() => session.pendingPermissions().length === 1)
+    const [card] = session.pendingPermissions()
+    expect([card.effects, card.alwaysLabel]).toEqual([['mcp_call'], MCP_ALWAYS_LABEL])
+    const sessions = new ContractHttpClient(new ContractHttpTransport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(sessionContract)
+    expect((await sessions.queries.pendingPermissions({ sessionId: session.id })).map((p) => [p.requestId, p.alwaysLabel])).toEqual([[card.requestId, MCP_ALWAYS_LABEL]])
+    session.respondPermission(card.requestId, 'allow')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect((await session.records()).find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: card.requestId, decision: 'allow', by: 'user' })
+    expect(approvalOf(w)).toBe('ask')
+  })
+
+  it('auto 的服务器普通模式不出卡、不落 permission/* 记录,调用照常跑', async () => {
+    const fake = echoServer()
+    const { w } = await connected(fake, stdio('srv', { approval: 'auto' }))
+    const session = await w.sessions.create({})
+    await session.loadTools(['mcp:srv'])
+    await sendEcho(session, w, 'hi')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(await permissionTypes(session)).toEqual([])
+    expect(toolParts(session)).toEqual([{ toolId: 'mcp__srv__echo', ok: true, text: '收到 hi' }])
+  })
+
+  it('答 always:这一次照跑、账本 permission/answered 记 always、这台的 approval 变成 auto 且不断开重连;下一次调用不出卡', async () => {
+    const fake = echoServer()
+    const { w, logs } = await connected(fake, stdio('srv'))
+    const session = await w.sessions.create({})
+    await session.loadTools(['mcp:srv'])
+    await sendEcho(session, w, 'first')
+    await waitFor(() => session.pendingPermissions().length === 1)
+    const [card] = session.pendingPermissions()
+    expect(session.respondPermission(card.requestId, 'always')).toBe(true)
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect((await session.records()).find((r) => r.type === 'permission/answered')?.data).toEqual({ requestId: card.requestId, decision: 'allow', by: 'user', always: true })
+    expect(session.fold().permissions.map((p) => [p.decision, p.by, p.always])).toEqual([['allow', 'user', true]])
+    expect(approvalOf(w)).toBe('auto')
+
+    await sendEcho(session, w, 'second')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(await permissionTypes(session)).toEqual(['permission/asked', 'permission/answered'])
+    expect(fake.calls).toEqual([{ name: 'echo', args: { text: 'first' } }, { name: 'echo', args: { text: 'second' } }])
+    expect(fake.connects).toBe(1)
+    expect(logs.filter((row) => row.msg === 'mcp server disconnected')).toEqual([])
+  })
+
+  it('改回 ask 下一次调用就又出卡(每次现读设置,不重连)', async () => {
+    const fake = echoServer()
+    const { w } = await connected(fake, stdio('srv', { approval: 'auto' }))
+    await configure(w, [stdio('srv', { approval: 'ask' })])
+    const session = await w.sessions.create({})
+    await session.loadTools(['mcp:srv'])
+    await sendEcho(session, w, 'hi')
+    await waitFor(() => session.pendingPermissions().length === 1)
+    session.respondPermission(session.pendingPermissions()[0].requestId, 'deny')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(fake.calls).toEqual([])
+    expect(fake.connects).toBe(1)
+  })
+})
+
 describe('mcp 扩展:服务器反过来问人(elicitation)', () => {
   const askingServer = (requestedSchema: { type: 'object'; properties: Record<string, { type: 'string' }> }): FakeMcpServer => new FakeMcpServer([tool('ask')], async (_name, _args, server) => {
     const answer = await server.elicitInput({ message: '允许操作计算器吗?', requestedSchema })
@@ -327,6 +413,37 @@ describe('mcp 扩展:服务器反过来问人(elicitation)', () => {
     const { text, asked } = await callAsk(askingServer({ type: 'object', properties: { name: { type: 'string' } } }), ['allow'])
     expect(asked.map((a) => a.effects)).toEqual([['mcp_call']])
     expect(text).toBe('decline')
+  })
+
+  it('auto 的服务器在调用途中问人:普通模式照问(只有 mcp_consent 那张卡,它没有「以后自动」,答 always 整条拒 ALWAYS_NOT_OFFERED、卡照旧等着);YOLO 下不出卡、记 waived、自动答应', async () => {
+    const fake = askingServer({ type: 'object', properties: {} })
+    const { w, mcp } = await open({ srv: fake })
+    await configure(w, [stdio('srv', { approval: 'auto' })])
+    await waitForCard(mcp, 'srv', (c) => c.status === 'connected')
+    const sessions = new ContractHttpClient(new ContractHttpTransport({ baseUrl: w.address!.baseUrl, token: w.address!.token })).of(sessionContract)
+    const session = await w.sessions.create({})
+    await session.loadTools(['mcp:srv'])
+    w.fake.script([{ toolCalls: [{ id: 'c1', name: 'mcp__srv__ask', args: {} }] }, { parts: [{ kind: 'text', text: '问完了' }] }])
+    await session.send({ text: '去问' })
+    await waitFor(() => session.pendingPermissions().length === 1)
+    const [card] = session.pendingPermissions()
+    expect([card.title, card.effects, card.alwaysLabel]).toEqual(['允许操作计算器吗?', ['mcp_consent'], null])
+    expect(() => session.respondPermission(card.requestId, 'always')).toThrow(expect.objectContaining({ code: 'ALWAYS_NOT_OFFERED' }))
+    await expect(sessions.commands.respondPermission({ sessionId: session.id, requestId: card.requestId, decision: 'always' })).rejects.toMatchObject({ code: 'ALWAYS_NOT_OFFERED' })
+    expect(session.pendingPermissions().map((p) => p.requestId)).toEqual([card.requestId])
+    expect((await sessions.commands.respondPermission({ sessionId: session.id, requestId: card.requestId, decision: 'allow' })).answered).toBe(true)
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(toolParts(session)[0]?.text).toBe('accept')
+    expect((await session.records()).filter((r) => r.type.startsWith('permission/')).map((r) => r.type)).toEqual(['permission/asked', 'permission/answered'])
+
+    await session.setYolo(true)
+    w.fake.script([{ toolCalls: [{ id: 'c2', name: 'mcp__srv__ask', args: {} }] }, { parts: [{ kind: 'text', text: '又问完了' }] }])
+    await session.send({ text: '再去问' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    const waived = (await session.records()).filter((r) => r.type === 'permission/waived')
+    expect(waived.map((r) => [r.data.title, r.data.effects, r.data.by])).toEqual([['允许操作计算器吗?', ['mcp_consent'], 'yolo']])
+    const replies = session.fold().messages.filter((m): m is FoldedAssistantMessage => m.role === 'assistant')
+    expect(replies.at(-1)?.parts.flatMap((p) => (p.kind === 'tool' && p.result !== undefined && 'text' in p.result ? [p.result.text] : []))).toEqual(['accept'])
   })
 
   it('没有在飞调用时服务器自发问人:答 decline、记一行 warn(no-in-flight-call)', async () => {
@@ -377,7 +494,7 @@ describe('mcp 扩展:环境块文案', () => {
 
 describe('McpTool 与工具 id', () => {
   it('tier on-demand、效果 mcp_call、不限工作目录、没有用法段', () => {
-    const mcpTool = new McpTool({ id: 'mcp__s__x', remoteName: 'x', description: 'd', inputSchema: { type: 'object' } }, { call: () => Promise.resolve({ text: '' }) })
+    const mcpTool = new McpTool({ id: 'mcp__s__x', remoteName: 'x', description: 'd', inputSchema: { type: 'object' } }, { call: () => Promise.resolve({ text: '' }), approval: () => 'ask', approveAutomatically: () => Promise.resolve() })
     expect([mcpTool.tier, mcpTool.effects, mcpTool.refusal(null), mcpTool.usage]).toEqual(['on-demand', ['mcp_call'], null, undefined])
     expect(mcpTool.parse(undefined)).toEqual({})
     expect(() => mcpTool.parse([1])).toThrow('参数要是一个 JSON 对象')

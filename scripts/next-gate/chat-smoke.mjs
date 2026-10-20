@@ -487,6 +487,22 @@ try {
       check('⑫ 另一个 coding 会话 session loadTools 后调 mcp__gate__gate_echo { text: hi }:权限卡(效果 mcp_call)答 allow、工具 ok、结果含 echo:hi、一轮 completed',
         loadedByUser.code === 0 && echoed.code === 0 && JSON.stringify(echoAsked?.data.effects) === JSON.stringify(['mcp_call']) && echoRecords.find((r) => r.type === 'permission/answered')?.data.decision === 'allow' && echoResult?.data.ok === true && String(echoResult.data.result?.text).includes('echo:hi') && echoRecords.at(-1)?.data.outcome === 'completed',
         `${loadedByUser.raw}\n${echoed.raw.slice(-600)}`)
+      const mcpCaller = (title) => {
+        const id = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, `title=${title}`).lines[0]?.id
+        cli('session', 'loadTools', `sessionId=${id}`, 'names=["mcp:gate"]')
+        return id
+      }
+      const alwaysEchoed = cli('chat', '--session', mcpCaller('MCP 以后自动'), '--answer', 'always', '!tool mcp__gate__gate_echo {"text":"always"}')
+      const alwaysRecords = recordsOf(alwaysEchoed.lines)
+      const alwaysAnswered = alwaysRecords.find((r) => r.type === 'permission/answered')?.data
+      const gateApproval = cli('settings', 'get', 'id=mcp').lines[0]?.value?.servers?.find((server) => server.id === 'gate')?.approval
+      const autoEchoed = cli('chat', '--session', mcpCaller('MCP 自动之后'), '--answer', 'deny', '!tool mcp__gate__gate_echo {"text":"auto"}')
+      const autoRecords = recordsOf(autoEchoed.lines)
+      check('⑫ 新会话里调 mcp__gate__gate_echo、chat --answer always 答卡上的「这台以后自动」:permission/answered 记 decision allow 加 always true、工具 ok;settings get mcp 里 gate 的 approval 成了 auto;再开一个会话调它不出卡(没有 permission/* 记录)、结果含 echo:auto、一轮 completed',
+        alwaysEchoed.code === 0 && alwaysAnswered?.decision === 'allow' && alwaysAnswered?.always === true && alwaysRecords.find((r) => r.type === 'toolCall/result')?.data.ok === true
+          && gateApproval === 'auto'
+          && autoEchoed.code === 0 && !typesOf(autoEchoed.lines).some((type) => type.startsWith('permission/')) && String(autoRecords.find((r) => r.type === 'toolCall/result')?.data.result?.text).includes('echo:auto') && autoRecords.at(-1)?.data.outcome === 'completed',
+        JSON.stringify({ approval: gateApproval, always: alwaysRecords.filter((r) => r.type.startsWith('permission/') || r.type.startsWith('toolCall/')), auto: autoRecords.filter((r) => r.type.startsWith('permission/') || r.type.startsWith('toolCall/')), stderr: [alwaysEchoed.raw.slice(-300), autoEchoed.raw.slice(-300)] }))
       const unpickedId = cli('session', 'create', 'title=没挑 tools_load').lines[0]?.id
       const unpickedLoad = cli('session', 'loadTools', `sessionId=${unpickedId}`, 'names=["mcp:gate"]')
       const unpicked = cli('session', 'environment', `sessionId=${unpickedId}`).lines[0]

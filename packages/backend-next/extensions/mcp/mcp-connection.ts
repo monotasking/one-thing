@@ -2,9 +2,10 @@ import { Client, type CallToolResult, type Tool as McpRemoteTool } from '@modelc
 import type { McpServerCard, McpServerStatus } from '@onething/contract/mcp'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { ExtensionApi, ToolContext } from '@onething/backend-next/extension'
+import type { McpApprovals } from './mcp-approvals.js'
 import { answerMcpElicitation } from './mcp-elicitation.js'
-import { mcpServerName, type McpServerSettings } from './mcp-settings.js'
-import { McpTool, allocateMcpToolIds, type McpToolCaller, type McpToolDefinition } from './mcp-tool.js'
+import { mcpServerName, type McpApproval, type McpServerSettings } from './mcp-settings.js'
+import { McpTool, allocateMcpToolIds, type McpToolDefinition, type McpToolServer } from './mcp-tool.js'
 import type { McpTransportHandle, McpTransportOpener } from './mcp-transport.js'
 
 const CLIENT_INFO = { name: 'onething', version: '0.0.0' }
@@ -16,7 +17,7 @@ interface RegisteredTool {
   readonly unregister: () => void
 }
 
-export class McpConnection implements McpToolCaller {
+export class McpConnection implements McpToolServer {
   private status: McpServerStatus
   private error: string | null = null
   private client: Client | null = null
@@ -29,7 +30,7 @@ export class McpConnection implements McpToolCaller {
   private inFlight: ToolContext | null = null
   private calls: Promise<void> = Promise.resolve()
 
-  constructor(readonly settings: McpServerSettings, private readonly api: ExtensionApi, private readonly openTransport: McpTransportOpener) {
+  constructor(readonly settings: McpServerSettings, private readonly api: ExtensionApi, private readonly openTransport: McpTransportOpener, private readonly approvals: McpApprovals) {
     this.status = settings.enabled ? 'connecting' : 'disabled'
   }
 
@@ -76,6 +77,14 @@ export class McpConnection implements McpToolCaller {
   announce(): void {
     this.api.environment.invalidate()
     this.api.signals.emit('mcp.status', { id: this.id, status: this.status, error: this.error })
+  }
+
+  approval(): McpApproval {
+    return this.approvals.of(this.id)
+  }
+
+  approveAutomatically(): Promise<void> {
+    return this.approvals.setAuto(this.id)
   }
 
   call(remoteName: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {

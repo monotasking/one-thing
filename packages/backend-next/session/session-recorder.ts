@@ -2,7 +2,7 @@ import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionOrigin
 import type { RequestAfter, RequestBefore, Stage, TurnBlock } from '@onething/contract/stages'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
-import type { PermissionAnsweredBy, PermissionRequest } from '@onething/backend-next/permission'
+import type { PermissionAnswer, PermissionRequest } from '@onething/backend-next/permission'
 import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
 import type { ToolCallInput, ToolkitRecorder } from '@onething/backend-next/toolkit'
 import { createHash } from 'node:crypto'
@@ -70,8 +70,8 @@ export class SessionRecorder {
       asked: async (request: PermissionRequest) => {
         await this.append({ type: 'permission/asked', data: { runId: this.runId, requestId: request.requestId, ...(request.toolCallId === null ? {} : { toolCallId: request.toolCallId }), title: request.title, effects: request.effects } })
       },
-      answered: async (requestId: string, decision: PermissionDecision, by: PermissionAnsweredBy) => {
-        await this.append({ type: 'permission/answered', data: { requestId, decision, by } }, { durable: true })
+      answered: async (requestId: string, answer: PermissionAnswer) => {
+        await this.append({ type: 'permission/answered', data: { requestId, decision: answer.decision, by: answer.by, ...(answer.always === true ? { always: true } : {}) } }, { durable: true })
       },
       waived: async (request: PermissionRequest) => {
         await this.append({ type: 'permission/waived', data: { runId: this.runId, requestId: request.requestId, ...(request.toolCallId === null ? {} : { toolCallId: request.toolCallId }), title: request.title, effects: request.effects, by: 'yolo' } })

@@ -56,6 +56,7 @@ export const permissionCardSchema = z.object({
   toolCallId: z.string().nullable(),
   title: z.string(),
   effects: z.array(z.string()),
+  alwaysLabel: z.string().nullable(),
 })
 
 export type PermissionCard = z.infer<typeof permissionCardSchema>
@@ -108,8 +109,8 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       output: z.object({ aborted: z.boolean() }),
     },
     respondPermission: {
-      description: '答一张权限卡',
-      input: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1), decision: z.enum(['allow', 'deny']) }),
+      description: '答一张权限卡:allow 放行这一次,deny 拒绝。卡的 alwaysLabel 不为 null 时还能答 always:放行这一次,并由发起这次调用的工具记住、以后同样的调用不再问(记住什么由工具定,alwaysLabel 就是它在按钮上的说法);账本 permission/answered 记 decision allow 加 always true。alwaysLabel 为 null 的卡答 always 整条拒(ALWAYS_NOT_OFFERED),卡照旧等着。扩展替人答(比如渠道里回的数字)只有 allow / deny',
+      input: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1), decision: z.enum(['allow', 'deny', 'always']) }),
       output: z.object({ answered: z.boolean() }),
     },
     setYolo: {
@@ -145,7 +146,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       output: z.custom<SessionEnvironment>(),
     },
     pendingPermissions: {
-      description: '待答的权限卡',
+      description: '待答的权限卡;alwaysLabel 不为 null 的卡多一个选项「以后不再问」(按钮上写 alwaysLabel,答 always)',
       input: sessionIdInput,
       output: z.array(permissionCardSchema),
     },
@@ -178,6 +179,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
     BRANCH_NOT_FOUND: '这个会话里没有这条分支',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',
+    ALWAYS_NOT_OFFERED: '这张卡没有「以后不再问」这一项(alwaysLabel 为 null),只能答 allow 或 deny',
     TOOL_NOT_FOUND: '登记表里没有这个工具或工具集合',
     TOOL_NOT_ON_DEMAND: '常驻工具与只含常驻工具的集合不用加载',
     YOLO_FOLLOWS_PROJECT: '线程没有自己的 YOLO 开关,永远跟项目的;要切就切项目',
