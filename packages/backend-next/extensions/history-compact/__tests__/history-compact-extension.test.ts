@@ -22,6 +22,7 @@ const summaryRequests = () => world.fake.requests.filter((r) => r.system.startsW
 
 describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('用真实 token 校准的估算越线才压;保留最近 4 轮,之前的连环境块、工具调用与结果一起写进转录;再压一次时新摘要的转录含上一份摘要;落点与摘要落账,本次请求就用上', async () => {
+    await world.settings.patch('history-compact', { threshold: 0.515 })
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'FILE-CONTENT-MARK')
     world.fake.script([
       { parts: [{ kind: 'text', text: 'ok1' }] },

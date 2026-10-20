@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { noopLogger } from '@onething/backend-next/logging'
-import { PermissionDesk } from '@onething/backend-next/permission'
+import { NO_SANDBOX, PermissionDesk } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
@@ -59,7 +59,7 @@ const unusedMachine = { home: '/home-unused', platform: 'darwin', storePath: '/s
 
 const toolkitOf = (tools: readonly Tool[], permissions = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })) => new Toolkit({
   coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  permissions, sandbox: NO_SANDBOX, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
@@ -203,6 +203,21 @@ describe('权限:一张表与 YOLO 开关', () => {
     })
   })
 
+  it('工作目录里的 .git/hooks 与 .git/config 写要问(钩子之后会在沙箱外跑);.git 里别的文件照常不问', async () => {
+    await withTableWorld(async ({ workdir, desk, kit }) => {
+      await fs.mkdir(path.join(workdir, '.git', 'hooks'), { recursive: true })
+      const { recorder, results, asked } = recording({ desk, decision: 'deny' })
+      await kit.runBatch([
+        call('c1', 'write', { path: '.git/hooks/pre-commit', content: 'evil' }),
+        call('c2', 'write', { path: '.git/config', content: '[core]' }),
+        call('c3', 'write', { path: '.git/description', content: 'ok' }),
+      ], contextWith(['write'], workdir), recorder)
+      expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2'])
+      expect([results.get('c1')?.ok, results.get('c2')?.ok, results.get('c3')?.ok]).toEqual([false, false, true])
+      expect(await exists(path.join(workdir, '.git', 'hooks', 'pre-commit'))).toBe(false)
+    })
+  })
+
   it('工作目录里指向外面的符号链接:字面在工作目录里,按真实路径算表外,write 要问;拒了外面的文件不出现', async () => {
     await withTableWorld(async ({ workdir, elsewhere, desk, kit }) => {
       await fs.symlink(elsewhere, path.join(workdir, 'link'))
@@ -251,7 +266,7 @@ describe('权限:一张表与 YOLO 开关', () => {
     })
   })
 
-  it('普通模式 bash 每条都问(沙箱在笔 2 才有);工具跑到一半的 askPermission 照旧问', async () => {
+  it('本机没有沙箱时普通模式 bash 每条都问;工具跑到一半的 askPermission 照旧问', async () => {
     await withTableWorld(async ({ workdir, desk, kit }) => {
       const { recorder, results, asked } = recording({ desk, decision: 'allow' })
       await kit.runBatch([call('c1', 'bash', { command: 'echo hi' }), call('c2', 'asker')], contextWith(['asker', 'bash'], workdir), recorder)

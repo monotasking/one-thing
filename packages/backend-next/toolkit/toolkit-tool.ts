@@ -2,7 +2,7 @@ import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@oneth
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
-import type { PermissionTable } from '@onething/backend-next/permission'
+import type { PermissionOutcome, PermissionTable, SandboxedCommand } from '@onething/backend-next/permission'
 
 export interface FileNotice {
   readonly text: string
@@ -14,11 +14,18 @@ export interface DeliveryRequest {
   readonly caption: string | null
 }
 
+export interface CallSandbox {
+  enter(command: string): Promise<SandboxedCommand>
+}
+
 export interface ToolContext {
   readonly sessionId: string
   readonly runId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
+  readonly yolo: boolean
+  readonly allowedBy: PermissionOutcome['by']
+  readonly sandbox: CallSandbox
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
@@ -32,6 +39,7 @@ export interface TableQuestion {
   readonly workdir: string | null
   readonly table: PermissionTable
   readonly byEffects: boolean
+  readonly sandboxAvailable: boolean
 }
 
 export class ToolArgsError extends Error {
@@ -68,6 +76,10 @@ export abstract class Tool<Args = unknown> {
     return Promise.resolve(question.byEffects)
   }
 
+  askTitle(_args: Args, rawArgs: unknown): string {
+    return `${this.id} ${clipped(JSON.stringify(rawArgs))}`
+  }
+
   spec(): Omit<ToolSpec, 'origin'> {
     return { name: this.id, description: this.description, inputSchema: this.inputSchema }
   }
@@ -83,7 +95,20 @@ export abstract class Tool<Args = unknown> {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined
   }
 
+  protected optionalString(args: unknown, field: string): string | undefined {
+    const value = (args as Record<string, unknown> | null)?.[field]
+    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined
+  }
+
+  protected flag(args: unknown, field: string): boolean {
+    return (args as Record<string, unknown> | null)?.[field] === true
+  }
+
   protected argsError(detail: string): ToolArgsError {
     return new ToolArgsError(this.id, detail)
   }
+}
+
+export function clipped(text: string, limit = 80): string {
+  return text.length > limit ? `${text.slice(0, limit - 3)}…` : text
 }

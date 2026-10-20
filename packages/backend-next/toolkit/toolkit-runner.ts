@@ -3,7 +3,8 @@ import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
+import type { CommandSandbox, PermissionDesk, PermissionOutcome, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
+import { callSandbox } from './toolkit-call-sandbox.js'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
@@ -60,6 +61,7 @@ export interface ToolkitOptions {
   readonly deliverTools: readonly Tool[]
   readonly stages: ExtensionHost
   readonly permissions: PermissionDesk
+  readonly sandbox: CommandSandbox
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: ToolContext['processGroups']
@@ -97,6 +99,10 @@ export class Toolkit {
 
   resolve(selection: readonly string[]): ToolSelection {
     return resolveSelection(selection, new Set(this.tools.keys()), new Map([...this.sets].map(([id, { set }]) => [id, set])))
+  }
+
+  sandboxAvailable(): boolean {
+    return this.options.sandbox.available()
   }
 
   residentIds(): readonly string[] {
@@ -199,7 +205,7 @@ export class Toolkit {
       return
     }
     const permission = await this.options.permissions.decide(
-      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: `${tool.id} ${summarize(call.args)}`, effects: tool.effects },
+      { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: tool.askTitle(args, call.args), effects: tool.effects },
       { insideTable: await this.insideTable(item, context, table), yolo: context.yolo() },
       context.askPolicy,
       recorder,
@@ -216,7 +222,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder)))
+      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, table, permission.by, recorder)))
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false
@@ -229,18 +235,19 @@ export class Toolkit {
   private async insideTable(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<boolean> {
     const byEffects = !this.options.permissions.needsAsking(item.tool.effects)
     try {
-      return await item.tool.insideTable(item.args, { workdir: context.workdir, table, byEffects })
+      return await item.tool.insideTable(item.args, { workdir: context.workdir, table, byEffects, sandboxAvailable: this.options.sandbox.available() })
     } catch (err) {
       this.options.log.warn('tool could not tell whether the call is inside the permission table, asking', { toolId: item.tool.id, callId: item.call.id, err })
       return false
     }
   }
 
-  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): ToolContext {
+  private toolContext(item: PreparedCall, context: ToolRunContext, table: PermissionTable, allowedBy: PermissionOutcome['by'], recorder: ToolkitRecorder): ToolContext {
     const { call, tool } = item
     let questions = 0
     return {
-      sessionId: context.sessionId, runId: context.runId, origin: context.origin, workdir: context.workdir, signal: context.signal,
+      sessionId: context.sessionId, runId: context.runId, origin: context.origin, workdir: context.workdir, yolo: context.yolo(), allowedBy, signal: context.signal,
+      sandbox: callSandbox(this.options.sandbox, table, `${context.runId}:${call.id}`, context.signal),
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {
@@ -276,9 +283,4 @@ export class Toolkit {
     const head = Buffer.from(result.text, 'utf8').subarray(0, TOOL_RESULT_INLINE_LIMIT_BYTES).toString('utf8').replace(/\uFFFD+$/, '')
     return { text: `${head}\n[输出共 ${bytes} 字节,这里只有前 ${TOOL_RESULT_INLINE_LIMIT_BYTES / 1024}KB;要全文把输出重定向进文件再用 read 分页读]`, fullBytes: bytes }
   }
-}
-
-function summarize(args: unknown): string {
-  const text = JSON.stringify(args)
-  return text.length > 80 ? `${text.slice(0, 77)}…` : text
 }

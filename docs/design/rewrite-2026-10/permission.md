@@ -1,6 +1,6 @@
 # 权限与沙箱:一个 YOLO 开关、一张表、命令进操作系统沙箱(10-20)
 
-状态:10-20 用户拍定(交接 U40 / U41),分笔见 §9;笔 1 已落地(实现与本文的出入就地写在各节,标「笔 1」)。起因:用户先要按 IM 的不同用户分权限(成员只能碰授权目录、管理员全部),讨论中收窄成**只有用户自己一个人用,微信那头也是他**;于是权限只防一件事 —— **AI 自己犯错**,包括它被网页、文件、skill 正文里的内容带偏。
+状态:10-20 用户拍定(交接 U40 / U41),分笔见 §9;笔 1、笔 2 已落地(实现与本文的出入就地写在各节,标「笔 1」「笔 2」)。起因:用户先要按 IM 的不同用户分权限(成员只能碰授权目录、管理员全部),讨论中收窄成**只有用户自己一个人用,微信那头也是他**;于是权限只防一件事 —— **AI 自己犯错**,包括它被网页、文件、skill 正文里的内容带偏。
 
 **判据**:规则一句话说得清(「表内不问,表外问一次」);同一张表管文件工具与 bash,模型绕不过(read 收紧了它就改用 `cat`);判断按真实路径,不按字面;沙箱没有就退回「每条都问」,不假装有。
 
@@ -40,6 +40,7 @@
 - **本会话临时目录**:`<系统临时目录>/onething-sandbox/<会话 id>`,命令的 `TMPDIR` 指过去。不放开整个 `/tmp`。
 - **工具缓存**:`~/.npm`、`~/.bun/install/cache`、`~/.cache`、`~/Library/Caches`、`~/.cargo/registry`、`~/go/pkg/mod`。不放开的话装依赖会失败。
 - **git worktree**:工作目录里的 `.git` 是文件时,它指向主仓库的 `.git/worktrees/<名字>`,提交还要写主仓库的 `.git/objects`;算表时读这个文件找到共同 git 目录,加进可写。
+- **可写区域里的例外**(笔 2):工作目录的 `.git` 是目录时,它下面的 `hooks`、`config`、`config.worktree`,以及 worktree 的 git 目录与共同 git 目录下的同名项,写要问(文件工具出卡,沙箱里被拦),读不受影响。起因:被带偏的模型往 `.git/hooks/pre-commit` 写一段,用户下次提交时它在沙箱外跑;`config` 与 `config.worktree` 能设 `core.hooksPath` 把钩子指到别处。srt 自带的这层保护按后端进程的当前目录定位,护不到会话的工作目录,所以由表来管。只护工作目录这一个仓库,嵌在里面的别的仓库不管。
 - **判法**:一律按真实路径。解析符号链接;还不存在的文件按最近存在的父目录解析;macOS 的文件系统大小写不敏感,用 `fs.realpath.native` 取磁盘上的真写法再比。
 - **住哪**:核心 `permission/` 里一只纯函数文件,输入工作目录、会话 id、store 路径、平台与家目录,输出这张表;另一只按表判「这个真实路径能不能读 / 写」。零 IO 的部分单独测。
 
@@ -56,12 +57,15 @@
 用 `@anthropic-ai/sandbox-runtime`(下称 srt,钉 0.0.81;研究预览,API 会变,升版本要重跑 §7 的真机门)。它只是一套访问规则,命令读写的是真实文件,没有副本。macOS 用系统自带的 Seatbelt,Linux 用 bubblewrap(机器上要有 `bwrap` / `socat` / `rg`),Windows 先不接。
 
 - **普通模式**:每条命令先经 `SandboxManager.wrapWithSandbox` 包一层再起,第三个参数按这个会话的表给:`allowWrite` = 表的可写目录,`denyRead` = 敏感区。不问。
+- **包不包按放行的来由定,不按此刻沙箱在不在**(笔 2):只有「按表自动放行」且 YOLO 关着的命令才包;人放行、扩展替人答、YOLO 放行的不包。按表放行的命令开跑时沙箱已经停了,就不跑,答「命令沙箱停用了,这条命令没有跑;再调一次会先问用户」—— 不会因为沙箱半路坏了而变成不问也不包。
 - **出沙箱**:`bash` 多两个参数 `outsideSandbox: boolean` 与 `reason: string`。带了 `outsideSandbox: true` 就不包、出卡问人,卡上写 `reason`。YOLO 下这个参数没用,一律不包、不问。
 - **网络放开**:`SandboxManager.initialize` 的第二个参数(srt 遇到名单没写的域名时问它)一律答允许;`network.allowLocalBinding: true`,本机起的开发服务器连得上。**Unix 套接字不放**:`docker.sock` 等于整台机器,ssh-agent 等于你的 SSH 钥匙;用到它们的命令(docker、git 走 SSH 推送)要出沙箱。
 - **被拦下**:用工具调用 id 当 `commandId` 包,跑完用 `getViolationsForCommand` 取这条命令的违规记录,原样附在结果末尾(「[沙箱拦下:写 /x]」),并写一句可以带 `outsideSandbox` 重来。被拦的命令自己的报错常常只是「找不到文件」,所以原因由程序给,不让模型猜。
 - **沙箱不可用**(Windows;Linux 缺依赖;初始化失败):普通模式下每条 `bash` 都问(今天的行为),环境块写一句「本机没有沙箱,每条命令都会问」,日志记一次 warn。
 - **进程组、超时、中止照旧**:包出来的仍是一条交给 `bash -c` 的命令,我们起的 bash 仍是进程组组长。
-- **已知**:在 onething 自己的仓库里干活时,srt 装在工作目录的 `node_modules` 里,工作目录可写,命令能改它;`checkDependencies()` 对此给警告,记日志。打包的后端把它编进包里,不受影响。
+- **已知**:在 onething 自己的仓库里干活时,srt 装在工作目录的 `node_modules` 里,工作目录可写,命令能改它。`checkDependencies()` 只看全局配置、看不到我们每条命令单给的可写目录,这条警告它给不出来,所以由我们每次包命令时自己判断、每个可写根记一次 warn(笔 2)。打包的后端把它编进包里,不受影响。
+- **srt 的实际行为**(笔 2,对过 0.0.81 的 `.d.ts`):违规记录在 `getSandboxViolationStore()` 上,不在 `SandboxManager` 上;`initialize` 第三个参数 `enableLogMonitor` 要开,否则 macOS 上收不到违规记录,命令失败时等 100ms 再读(后台 `log stream` 有延迟);srt 会在命令前强设 `TMPDIR=/tmp/claude`,所以会话临时目录用命令里的 `export TMPDIR=…` 指过去;srt 总是放开 `/tmp/claude`、`~/.npm/_logs`、`~/.claude/debug` 可写且关不掉,「不放开整个 /tmp」严格说还留着 `/tmp/claude` 这一个共享目录;srt 的写规则是「可写名单 + 禁写名单」,所以敏感区同时进 `denyRead` 与 `denyWrite`(否则工作目录是家目录时 `~/.ssh` 能被写);macOS 每个进程都会报一条 `sysctl-read kern.iossupportversion`,已滤掉;`commandId` 用 `runId:工具调用 id`(违规记录全局存,单用工具调用 id 会跨轮串)。
+- **Linux 没验证**:真机门只在这台 macOS 上跑过;bubblewrap 的独立网络空间里「连本机端口」很可能不通,对不存在的禁写路径 srt 会在命令期间临时建只读占位(所以工作目录不是 git 仓库时不列它的 `.git`)。
 
 ## 5. MCP
 

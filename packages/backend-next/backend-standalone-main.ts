@@ -17,7 +17,7 @@ const log = createStderrLogger('backend-next')
 
 const shutdownState = { started: false }
 const backend = await assembleBackend({
-  storeRoot, extensions: BUILTIN_EXTENSIONS, defaults, log, http: { host, port },
+  storeRoot, extensions: BUILTIN_EXTENSIONS, defaults, log, http: { host, port }, sandbox: process.env.ONETHING_NEXT_SANDBOX === 'off' ? 'off' : 'os',
   onShutdownRequested: () => { void shutdown('backend.shutdown') },
 })
 

@@ -8,7 +8,7 @@ import type { HttpServerAddress } from '@onething/backend-next/http-server'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { JobRunner } from '@onething/backend-next/job'
 import type { Logger } from '@onething/backend-next/logging'
-import { PermissionDesk } from '@onething/backend-next/permission'
+import { PermissionDesk, type CommandSandbox } from '@onething/backend-next/permission'
 import type { Settings } from '@onething/backend-next/settings'
 import { ModelCalls } from '@onething/backend-next/provider-call'
 import { SignalBus } from '@onething/backend-next/signal'
@@ -46,6 +46,7 @@ export interface WorldOptions {
   readonly clock?: ManualClock
   readonly http?: boolean
   readonly log?: Logger
+  readonly sandbox?: CommandSandbox
 }
 
 export async function buildWorld(options: WorldOptions = {}): Promise<World> {
@@ -55,7 +56,7 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const clock = options.clock ?? createManualClock(1_000_000)
   const backend = await assembleBackend({
     storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, ...(options.extensions ?? [])],
-    defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: options.http === true ? {} : false, ...(options.log === undefined ? {} : { log: options.log }),
+    defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: options.http === true ? {} : false, ...(options.log === undefined ? {} : { log: options.log }), ...(options.sandbox === undefined ? {} : { sandbox: options.sandbox }),
   })
   for (const executor of options.executors ?? []) backend.executors.register(executor)
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports

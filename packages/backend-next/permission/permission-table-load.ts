@@ -11,12 +11,15 @@ export interface PermissionTableSource extends PermissionMachine {
 export async function loadPermissionTable(source: PermissionTableSource): Promise<PermissionTable> {
   const [home, storePath, tmpdir] = await Promise.all([source.home, source.storePath, source.tmpdir].map((dir) => canonicalPath(path.resolve(dir))))
   const workdir = source.workdir === null ? null : await canonicalPath(path.resolve(source.workdir))
+  const workdirHasGitDir = workdir !== null && await isDirectory(path.join(workdir, '.git'))
   const worktreeGitDirs = workdir === null ? [] : await worktreeGitDirsOf(workdir)
-  const table = permissionTable({ home, platform: source.platform, storePath, tmpdir, sessionId: source.sessionId, workdir, worktreeGitDirs })
+  const table = permissionTable({ home, platform: source.platform, storePath, tmpdir, sessionId: source.sessionId, workdir, workdirHasGitDir, worktreeGitDirs })
   return {
     sensitive: await Promise.all(table.sensitive.map(canonicalPath)),
     sensitiveNamePrefixes: table.sensitiveNamePrefixes,
     writable: await Promise.all(table.writable.map(canonicalPath)),
+    writeProtected: await Promise.all(table.writeProtected.map(canonicalPath)),
+    tempDir: await canonicalPath(table.tempDir),
   }
 }
 
@@ -28,4 +31,8 @@ export async function worktreeGitDirsOf(workdir: string): Promise<readonly strin
   const commondir = await fs.readFile(path.join(worktreeGitDir, 'commondir'), 'utf8').catch(() => null)
   if (commondir === null) return [worktreeGitDir]
   return [worktreeGitDir, await canonicalPath(path.resolve(worktreeGitDir, commondir.trim()))]
+}
+
+function isDirectory(file: string): Promise<boolean> {
+  return fs.stat(file).then((stat) => stat.isDirectory(), () => false)
 }

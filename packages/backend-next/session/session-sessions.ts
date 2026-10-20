@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { SessionCard, SessionStatus } from '@onething/contract/session'
+import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
@@ -157,6 +157,7 @@ export class Sessions implements NoticeBoard {
 
   private async createNow(input: CreateSessionInput): Promise<Session> {
     const id = input.id ?? randomUUID()
+    if (!SESSION_ID_PATTERN.test(id)) throw new ContractError('SESSION_ID_INVALID', `会话 id 只能是 1–128 个字母、数字、_ 或 -(收到的是 ${JSON.stringify(id)});不给 id 就由后端生成`)
     if (this.exists(id)) throw new ContractError('SESSION_EXISTS', `会话 ${id} 已经有了(删了的也算);不给 id 就由后端生成`)
     const kind = input.kind ?? (input.workdir === undefined && input.parentSessionId === undefined ? 'chat' : 'coding')
     if (kind === 'project' && input.parentSessionId !== undefined) throw new ContractError('PROJECT_WITH_PARENT', `project 会话不能有父会话(给了 parentSessionId ${input.parentSessionId})`)

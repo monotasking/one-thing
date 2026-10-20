@@ -7,7 +7,7 @@ import type { SystemSegment, ToolSpec } from '@onething/contract/stages'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { noopLogger } from '@onething/backend-next/logging'
-import { PermissionDesk } from '@onething/backend-next/permission'
+import { NO_SANDBOX, PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelInfo, ProviderStreamRequest } from '@onething/backend-next/provider'
 import { AnthropicMessagesProvider, GeminiProvider, OpenAIChatProvider, OpenAIResponsesProvider } from '@onething/backend-next/provider'
 import { composeSystem, modelHistoryOf, resolveAttachments, type ComposedSystem, type ResolveIO } from '@onething/backend-next/session'
@@ -82,7 +82,7 @@ export function viewOf(name: string) {
 function coreToolkit(): Toolkit {
   return new Toolkit({
     coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-    permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/golden-home', platform: 'darwin', storePath: '/golden-store', tmpdir: '/golden-tmp' } }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+    permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/golden-home', platform: 'darwin', storePath: '/golden-store', tmpdir: '/golden-tmp' } }), sandbox: NO_SANDBOX, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
   })
 }
 

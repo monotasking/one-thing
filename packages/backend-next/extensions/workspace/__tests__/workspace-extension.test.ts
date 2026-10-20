@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { FakeSandbox } from '../../../permission/__tests__/permission-sandbox-fake.js'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { PERMISSION_MODE_LINES, formatLocalDate, msUntilNextLocalMidnight, workspaceExtension } from '../workspace-extension.js'
 
@@ -17,7 +18,7 @@ describe('workspace 扩展', () => {
     expect(lines[0]).toBe('<system-reminder>')
     expect(lines[1].startsWith(`workdir: ${world.workdir}(`)).toBe(true)
     expect(lines[1]).toMatch(/\([^,)]+,[^)]+\)$/)
-    expect(lines[2]).toBe(`permissions: ${PERMISSION_MODE_LINES.normal}`)
+    expect(lines[2]).toBe(`permissions: ${PERMISSION_MODE_LINES.normalWithoutSandbox}`)
     expect(lines[3]).toBe(`date: ${formatLocalDate(world.clock.now())}`)
     expect(lines[4]).toBe('</system-reminder>')
     const before = formatLocalDate(world.clock.now())
@@ -40,10 +41,26 @@ describe('workspace 扩展', () => {
     const thread = await world.sessions.create({ parentSessionId: project.id })
     const chat = await world.sessions.create({})
     const blockOf = (env: { promptTurn: readonly { key: string; text: unknown }[] }) => env.promptTurn.find((block) => block.key === 'permissions')?.text
-    expect([blockOf(project.environment()), blockOf(thread.environment()), blockOf(chat.environment())]).toEqual([PERMISSION_MODE_LINES.normal, PERMISSION_MODE_LINES.normal, undefined])
+    expect([blockOf(project.environment()), blockOf(thread.environment()), blockOf(chat.environment())]).toEqual([PERMISSION_MODE_LINES.normalWithoutSandbox, PERMISSION_MODE_LINES.normalWithoutSandbox, undefined])
     await project.setYolo(true)
     expect([blockOf(project.environment()), blockOf(thread.environment())]).toEqual([PERMISSION_MODE_LINES.yolo, PERMISSION_MODE_LINES.yolo])
     await chat.setYolo(true)
     expect(blockOf(chat.environment())).toBeUndefined()
+  })
+
+  it('本机有沙箱时普通模式那一行说命令在沙箱里跑、出沙箱要带 outsideSandbox;环境的 sandbox 一格是核心给的事实;YOLO 照旧一行', async () => {
+    const sandboxed = await buildWorld({ extensions: [workspaceExtension], sandbox: new FakeSandbox() })
+    try {
+      const session = await sandboxed.sessions.create({ workdir: sandboxed.workdir })
+      const permissions = () => session.environment().promptTurn.find((block) => block.key === 'permissions')?.text
+      expect([session.environment().sandbox, permissions()]).toEqual([true, PERMISSION_MODE_LINES.normal])
+      expect(PERMISSION_MODE_LINES.normal).toContain('outsideSandbox')
+      await session.setYolo(true)
+      expect(permissions()).toBe(PERMISSION_MODE_LINES.yolo)
+    } finally {
+      await sandboxed.dispose()
+    }
+    const plain = await world.sessions.create({ workdir: world.workdir })
+    expect(plain.environment().sandbox).toBe(false)
   })
 })

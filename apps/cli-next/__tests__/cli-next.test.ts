@@ -11,7 +11,7 @@ let workdir: string
 
 function cli(...args: string[]): { code: number; lines: unknown[]; raw: string } {
   const result = spawnSync('bun', [bin, ...args, '--store', store], {
-    encoding: 'utf8', env: { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1' }, timeout: 30_000,
+    encoding: 'utf8', env: { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_SANDBOX: 'off' }, timeout: 30_000,
   })
   const lines = result.stdout.split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return line } })
   return { code: result.status ?? -1, lines, raw: `${result.stdout}\n${result.stderr}` }

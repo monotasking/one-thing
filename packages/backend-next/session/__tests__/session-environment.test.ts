@@ -8,7 +8,7 @@ import { SessionEnvironmentState, type EnvironmentInputs } from '../session-envi
 const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
   id: 's', kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
-const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, ...patch })
+const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, sandbox: false, ...patch })
 const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }
 
 async function hostWith(activate: Parameters<typeof defineExtension>[0]['activate'] | null) {

@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
-import type { SessionCard } from '@onething/contract/session'
+import { sessionContract, type SessionCard } from '@onething/contract/session'
 import type { Page } from '@onething/contract/shapes'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { SessionBusyError } from '../session-commands.js'
@@ -71,6 +71,16 @@ describe('建会话的种类', () => {
     const reopened = await world.sessions.open(project.id)
     expect((await reopened.records()).filter((record) => record.type === 'session/created')).toHaveLength(1)
     expect(reopened.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
+  })
+
+  it('会话 id 只收 1–128 个字母、数字、_ 与 -(id 拼进账本目录与会话临时目录):带 ../、/、空格、中文、空串或超长的,进程内建拒 SESSION_ID_INVALID、契约的入参也拒(经 HTTP 是 INVALID_INPUT),store 外不多出目录;合规的照建', async () => {
+    for (const id of ['../escape', 'a/b', 'a b', '会话', '', 'x'.repeat(129)]) {
+      expect((await rejection(() => world.sessions.create({ id }))).code, id).toBe('SESSION_ID_INVALID')
+    }
+    expect(['../escape', 'a/b', '', 'T-ok_1'].map((id) => sessionContract.commands.create.input.safeParse({ id }).success)).toEqual([false, false, false, true])
+    await expect(fs.stat(path.join(world.storage.pathOf('sessions'), '..', 'escape'))).rejects.toThrow()
+    expect((await world.sessions.create({ id: 'T-ok_1' })).id).toBe('T-ok_1')
+    expect(world.sessions.list().map((row) => row.meta.id)).toEqual(['T-ok_1'])
   })
 
   it('工作目录要是绝对路径(WORKDIR_NOT_ABSOLUTE)、存在且是目录(WORKDIR_NOT_FOUND),coding 与 project 都查;被拒的会话不留目录也不进索引', async () => {

@@ -25,6 +25,7 @@
     "./toolkit": "./toolkit/toolkit.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.81",
     "@anthropic-ai/sdk": "^0.135.0",
     "@google/genai": "^2.30.0",
     "@hono/node-server": "^2.1.5",

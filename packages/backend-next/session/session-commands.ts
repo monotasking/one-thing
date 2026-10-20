@@ -213,7 +213,7 @@ export class Session {
   }
 
   environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo() })
+    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo(), sandbox: this.deps.toolkit.sandboxAvailable() })
   }
 
   async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {

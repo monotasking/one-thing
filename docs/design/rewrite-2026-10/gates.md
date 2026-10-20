@@ -48,4 +48,8 @@
 
 **冒烟** `bun run next:ledger-smoke`(`ledger-smoke.ts`,bun 直接跑):子进程写两万条记录后被 `SIGKILL`,重开后 seq / 长度 / 消息数对、打出读加折耗时;子进程边写边被 `SIGKILL`,重开后 seq 连续、还能追加。
 
+**命令沙箱真机门** `bun run next:sandbox`(`sandbox-gate.ts`,bun 直接跑;**不在 `next:gate` 里**,macOS 必跑,Linux 有 `bwrap` / `socat` / `rg` 时跑、没有就打一行 skipped 退 0,别的平台 skipped):用产品自己的 `startOsSandbox` 起真的 `@anthropic-ai/sandbox-runtime`,把产品的 `PermissionDesk` 与 `Toolkit` 原样接上,经 `runBatch` 跑真 `bash`,证 `permission.md` §7 第 12 条 —— 普通模式下一张卡也不出;工作目录外的写被拒、违规记录写着那个路径并提示可以带 `outsideSandbox` 重跑;敏感区(`~/.ssh`、`~/.onething*` 前缀)读不到;工作目录里能读写、表外不敏感的文件读得到、`TMPDIR` 指本会话临时目录且写得进;工作目录虽然可写,`.git/hooks` 里写不进钩子;`allowLocalBinding` 下命令连得上门在 `127.0.0.1` 起的服务;违规记录各归各的工具调用(commandId 是 `runId:工具调用 id`)。门里的家目录、store、系统临时目录、工作目录全是它自己建的临时目录,**绝不碰真的 `~/.ssh` 与家目录**;不连外网。开头先跑几条热身命令,等 macOS 的 `log stream` 接上(第一次违规记录带回来才算)。升 srt 版本(`packages/backend-next/package.json` 钉死 `0.0.81`)要重跑这道门。
+
+`test:next` 与 `next:smoke` 在任何机器上结果一样:装配不传 `sandbox`(或传 `'off'`)就没有沙箱,普通模式的 `bash` 每条都问;单测用假沙箱(`permission/__tests__/permission-sandbox-fake.ts`)走同一个接口;进程入口 `backend-standalone-main.ts` 缺省起真沙箱,环境变量 `ONETHING_NEXT_SANDBOX=off` 关掉 —— `next:smoke` 与 CLI 的单测都这样设。
+
 **共用库** `lib/next-structure.mjs`:列文件、认归属(功能 / 扩展 / 包根 / `http-server`)、读 import(TypeScript 扫描器抹掉注释后正则,`import type` 单独标记,动态 `import()` 也算)、相对说明符解析、字符串字面量枚举、`report` 统一出口、`withFixture` / `expectHits` 自检夹具。不建类型检查器:新包从第一天按「只经入口、只写字面量阶段名」写,正则够用。`core-size` 是唯一的例外:判「导出的是不是 class」要跟着转出找到声明,它自己建一个只装本仓文件的 TypeScript 程序(npm 包与 lib 不装,一次不到半秒)。目录不叫 `scripts/gate-*/`,旧 entry 门把那一类当被测产物进程入口。

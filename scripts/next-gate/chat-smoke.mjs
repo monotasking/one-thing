@@ -14,8 +14,8 @@ const workdir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-workdir-
 const outsideDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-outside-'))
 const discoveryFile = path.join(store, 'run', 'http.json')
 const env = real
-  ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
-  : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
+  ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', ONETHING_NEXT_SANDBOX: 'off' }
+  : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', ONETHING_NEXT_SANDBOX: 'off' }
 if (real && !process.env.ONETHING_NEXT_DEEPSEEK_KEY) {
   console.error('[chat-smoke] --real 要设 ONETHING_NEXT_DEEPSEEK_KEY')
   process.exit(2)
