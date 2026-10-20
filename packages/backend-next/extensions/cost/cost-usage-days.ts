@@ -10,6 +10,8 @@ interface CostUsageRange {
 
 const DEFAULT_USAGE_RANGE_DAYS = 30
 
+const NANO_USD_PER_USD = 1e9
+
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -41,6 +43,10 @@ function providerOfModelKey(modelKey: string): string {
   return slash < 0 ? modelKey : modelKey.slice(0, slash)
 }
 
+function sumUsd(a: number, b: number): number {
+  return Math.round((a + b) * NANO_USD_PER_USD) / NANO_USD_PER_USD
+}
+
 function emptyTotals(): CostUsageTotals {
   return { requests: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0, usd: 0, unpriced: 0 }
 }
@@ -51,7 +57,7 @@ function addTotals(into: CostUsageTotals, from: CostUsageTotals): void {
   into.outputTokens += from.outputTokens
   into.cachedInputTokens += from.cachedInputTokens
   into.reasoningTokens += from.reasoningTokens
-  into.usd += from.usd
+  into.usd = sumUsd(into.usd, from.usd)
   into.unpriced += from.unpriced
 }
 
@@ -67,7 +73,7 @@ export function addRequest(days: CostUsageDays, day: string, request: CostReques
   totals.cachedInputTokens += request.usage.cachedInputTokens ?? 0
   totals.reasoningTokens += request.usage.reasoningTokens ?? 0
   if (request.usd === null) totals.unpriced += 1
-  else totals.usd += request.usd
+  else totals.usd = sumUsd(totals.usd, request.usd)
 }
 
 function rowKeyOf(by: CostUsageGrouping, day: string, modelKey: string): string {
