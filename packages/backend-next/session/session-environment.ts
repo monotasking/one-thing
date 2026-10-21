@@ -14,7 +14,6 @@ export interface EnvironmentInputs {
   readonly tools: readonly string[]
   readonly loadedTools: readonly string[]
   readonly yolo: boolean
-  readonly sandbox: boolean
 }
 
 export interface SessionEnvironmentStateOptions {
@@ -66,7 +65,6 @@ export class SessionEnvironmentState {
       ordinal: inputs.meta.ordinal ?? null,
       channel: inputs.meta.channel ?? null,
       yolo: inputs.yolo,
-      sandbox: inputs.sandbox,
       ext: inputs.ext,
       inputsHash,
       providerId: inputs.meta.providerId ?? inputs.defaults.providerId,

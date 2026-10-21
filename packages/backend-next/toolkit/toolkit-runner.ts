@@ -3,8 +3,7 @@ import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { CommandSandbox, PermissionDesk, PermissionOutcome, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
-import { callSandbox } from './toolkit-call-sandbox.js'
+import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
@@ -61,7 +60,6 @@ export interface ToolkitOptions {
   readonly deliverTools: readonly Tool[]
   readonly stages: ExtensionHost
   readonly permissions: PermissionDesk
-  readonly sandbox: CommandSandbox
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: ToolContext['processGroups']
@@ -99,10 +97,6 @@ export class Toolkit {
 
   resolve(selection: readonly string[]): ToolSelection {
     return resolveSelection(selection, new Set(this.tools.keys()), new Map([...this.sets].map(([id, { set }]) => [id, set])))
-  }
-
-  sandboxAvailable(): boolean {
-    return this.options.sandbox.available()
   }
 
   residentIds(): readonly string[] {
@@ -150,7 +144,7 @@ export class Toolkit {
   async runBatch(calls: readonly ToolCallInput[], context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {
     const prepared = await this.prepare(calls, context, recorder)
     if (prepared.length === 0) return
-    const table = await this.options.permissions.tableFor(context.sessionId, context.workdir)
+    const table = await this.options.permissions.tableFor(context.workdir)
     const plan = planExecution(prepared.map((item) => item.footprint))
     const finished: Promise<void>[] = []
     prepared.forEach((item, index) => {
@@ -224,7 +218,7 @@ export class Toolkit {
     let result: ToolResultData
     let ok = true
     try {
-      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, table, permission.by, recorder)))
+      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder)))
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false
@@ -245,19 +239,18 @@ export class Toolkit {
   private async insideTable(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<boolean> {
     const byEffects = !this.options.permissions.needsAsking(item.tool.effects)
     try {
-      return await item.tool.insideTable(item.args, { workdir: context.workdir, table, byEffects, sandboxAvailable: this.options.sandbox.available() })
+      return await item.tool.insideTable(item.args, { workdir: context.workdir, table, byEffects })
     } catch (err) {
       this.options.log.warn('tool could not tell whether the call is inside the permission table, asking', { toolId: item.tool.id, callId: item.call.id, err })
       return false
     }
   }
 
-  private toolContext(item: PreparedCall, context: ToolRunContext, table: PermissionTable, allowedBy: PermissionOutcome['by'], recorder: ToolkitRecorder): ToolContext {
+  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): ToolContext {
     const { call, tool } = item
     let questions = 0
     return {
-      sessionId: context.sessionId, runId: context.runId, origin: context.origin, workdir: context.workdir, yolo: context.yolo(), allowedBy, signal: context.signal,
-      sandbox: callSandbox(this.options.sandbox, table, `${context.runId}:${call.id}`, context.signal),
+      sessionId: context.sessionId, runId: context.runId, origin: context.origin, workdir: context.workdir, signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {

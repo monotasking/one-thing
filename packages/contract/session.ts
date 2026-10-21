@@ -89,7 +89,7 @@ const attachmentInputSchema = z.union([
 export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡、切 YOLO 开关、加载按需工具;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录与会话临时目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
+      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
       input: z.strictObject({ id: z.string().regex(SESSION_ID_PATTERN).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
       output: z.object({ id: z.string() }),
     },
@@ -114,7 +114,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       output: z.object({ answered: z.boolean() }),
     },
     setYolo: {
-      description: '切一个会话的 YOLO 开关。开:之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo);关(普通):表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录、本会话临时目录、工具缓存与 worktree 的 git 目录;bash 在操作系统沙箱里按这张表跑、不问,带 outsideSandbox 出沙箱的问一次,本机没有沙箱时每条都问。切换记一条 session/yolo-changed,只影响之后的调用,正在等的卡照旧等人答;和现在一样就不记。新会话的开关取设置 permissions.defaultYolo(缺省关)。项目里的线程没有自己的开关,永远读项目当前的,这里切线程整条拒(YOLO_FOLLOWS_PROJECT)。答切完的值',
+      description: '切一个会话的 YOLO 开关。开:之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo);关(普通):表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外);bash 每条都问。切换记一条 session/yolo-changed,只影响之后的调用,正在等的卡照旧等人答;和现在一样就不记。新会话的开关取设置 permissions.defaultYolo(缺省关)。项目里的线程没有自己的开关,永远读项目当前的,这里切线程整条拒(YOLO_FOLLOWS_PROJECT)。答切完的值',
       input: z.object({ sessionId: z.string().min(1), yolo: z.boolean() }),
       output: z.object({ yolo: z.boolean() }),
     },

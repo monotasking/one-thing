@@ -7,7 +7,7 @@ import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
-import { NO_SANDBOX, PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, startOsSandbox, type CommandSandbox, type PermissionSettings } from '@onething/backend-next/permission'
+import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
 import { Processes } from '@onething/backend-next/process'
 import { ModelCalls, ProviderRegistry, modelsRoutes } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
@@ -32,7 +32,6 @@ export interface AssembleOptions {
   readonly clock?: Clock
   readonly log?: Logger
   readonly http?: { readonly host?: string; readonly port?: number; readonly token?: string } | false
-  readonly sandbox?: 'os' | 'off' | CommandSandbox
   readonly onShutdownRequested?: () => void
 }
 
@@ -84,11 +83,6 @@ export class Backend {
   }
 }
 
-async function commandSandbox(choice: NonNullable<AssembleOptions['sandbox']>, clock: Clock, log: Logger): Promise<CommandSandbox> {
-  if (choice === 'os') return startOsSandbox({ clock, log })
-  return choice === 'off' ? NO_SANDBOX : choice
-}
-
 export async function assembleBackend(options: AssembleOptions): Promise<Backend> {
   const clock = options.clock ?? systemClock
   const log = options.log ?? noopLogger
@@ -109,12 +103,11 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const permissions = new PermissionDesk({
     clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'],
-    machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot, tmpdir: os.tmpdir() },
+    machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot },
   })
-  const sandbox = await commandSandbox(options.sandbox ?? 'off', clock, log.child('sandbox'))
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
-  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, sandbox, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
+  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
     stages: host, models, toolkit, permissions, executors, signals, defaults: options.defaults,
@@ -135,7 +128,6 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
   const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, credentials, logins, processes, http, clock, log, startedAt)
-  backend.own(() => sandbox.dispose())
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
   backend.own(() => logins.dispose())

@@ -6,7 +6,7 @@ import { PermissionDesk, type PermissionDeskOptions, type PermissionRecorder } f
 const request = { sessionId: 's', runId: 'r', requestId: 'p1', toolCallId: 't1', title: 'write x', effects: ['fs_write'], alwaysLabel: null }
 const outside = { insideTable: false, yolo: false }
 const forever = { wait: 'forever', unanswered: 'reject' } as const
-const machine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused', tmpdir: '/tmp-unused' } as const
+const machine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' } as const
 const deskWith = (options: Partial<PermissionDeskOptions> = {}) => new PermissionDesk({ clock: createManualClock(), log: noopLogger, machine, ...options })
 function recorder() {
   const log: string[] = []

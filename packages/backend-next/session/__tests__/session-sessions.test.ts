@@ -73,7 +73,7 @@ describe('建会话的种类', () => {
     expect(reopened.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
   })
 
-  it('会话 id 只收 1–128 个字母、数字、_ 与 -(id 拼进账本目录与会话临时目录):带 ../、/、空格、中文、空串或超长的,进程内建拒 SESSION_ID_INVALID、契约的入参也拒(经 HTTP 是 INVALID_INPUT),store 外不多出目录;合规的照建', async () => {
+  it('会话 id 只收 1–128 个字母、数字、_ 与 -(id 拼进账本目录):带 ../、/、空格、中文、空串或超长的,进程内建拒 SESSION_ID_INVALID、契约的入参也拒(经 HTTP 是 INVALID_INPUT),store 外不多出目录;合规的照建', async () => {
     for (const id of ['../escape', 'a/b', 'a b', '会话', '', 'x'.repeat(129)]) {
       expect((await rejection(() => world.sessions.create({ id }))).code, id).toBe('SESSION_ID_INVALID')
     }

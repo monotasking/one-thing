@@ -4,22 +4,20 @@ import { canonicalPath } from './permission-canonical-path.js'
 import { permissionTable, type PermissionMachine, type PermissionTable } from './permission-table.js'
 
 export interface PermissionTableSource extends PermissionMachine {
-  readonly sessionId: string
   readonly workdir: string | null
 }
 
 export async function loadPermissionTable(source: PermissionTableSource): Promise<PermissionTable> {
-  const [home, storePath, tmpdir] = await Promise.all([source.home, source.storePath, source.tmpdir].map((dir) => canonicalPath(path.resolve(dir))))
+  const [home, storePath] = await Promise.all([source.home, source.storePath].map((dir) => canonicalPath(path.resolve(dir))))
   const workdir = source.workdir === null ? null : await canonicalPath(path.resolve(source.workdir))
   const workdirHasGitDir = workdir !== null && await isDirectory(path.join(workdir, '.git'))
   const worktreeGitDirs = workdir === null ? [] : await worktreeGitDirsOf(workdir)
-  const table = permissionTable({ home, platform: source.platform, storePath, tmpdir, sessionId: source.sessionId, workdir, workdirHasGitDir, worktreeGitDirs })
+  const table = permissionTable({ home, platform: source.platform, storePath, workdir, workdirHasGitDir, worktreeGitDirs })
   return {
     sensitive: await Promise.all(table.sensitive.map(canonicalPath)),
     sensitiveNamePrefixes: table.sensitiveNamePrefixes,
     writable: await Promise.all(table.writable.map(canonicalPath)),
     writeProtected: await Promise.all(table.writeProtected.map(canonicalPath)),
-    tempDir: await canonicalPath(table.tempDir),
   }
 }
 

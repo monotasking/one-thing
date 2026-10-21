@@ -2,7 +2,7 @@ import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@oneth
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
-import type { PermissionOutcome, PermissionTable, SandboxedCommand } from '@onething/backend-next/permission'
+import type { PermissionTable } from '@onething/backend-next/permission'
 
 export interface FileNotice {
   readonly text: string
@@ -14,18 +14,11 @@ export interface DeliveryRequest {
   readonly caption: string | null
 }
 
-export interface CallSandbox {
-  enter(command: string): Promise<SandboxedCommand>
-}
-
 export interface ToolContext {
   readonly sessionId: string
   readonly runId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
-  readonly yolo: boolean
-  readonly allowedBy: PermissionOutcome['by']
-  readonly sandbox: CallSandbox
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
@@ -39,7 +32,6 @@ export interface TableQuestion {
   readonly workdir: string | null
   readonly table: PermissionTable
   readonly byEffects: boolean
-  readonly sandboxAvailable: boolean
 }
 
 export interface AlwaysOption {
@@ -118,6 +110,6 @@ export abstract class Tool<Args = unknown> {
   }
 }
 
-export function clipped(text: string, limit = 80): string {
+function clipped(text: string, limit = 80): string {
   return text.length > limit ? `${text.slice(0, limit - 3)}…` : text
 }

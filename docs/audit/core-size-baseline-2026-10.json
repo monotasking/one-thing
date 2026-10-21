@@ -63,7 +63,7 @@
       "classes": []
     },
     "permission": {
-      "lines": 382,
+      "lines": 238,
       "classes": [
         "PermissionDesk"
       ]
@@ -95,7 +95,7 @@
       ]
     },
     "session": {
-      "lines": 1820,
+      "lines": 1818,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -136,7 +136,7 @@
       ]
     },
     "toolkit": {
-      "lines": 870,
+      "lines": 813,
       "classes": [
         "BashTool",
         "FileTool",
@@ -149,7 +149,7 @@
       ]
     }
   },
-  "rootLines": 207,
-  "contractLines": 1827,
-  "totalLines": 10975
+  "rootLines": 200,
+  "contractLines": 1826,
+  "totalLines": 10764
 }

@@ -26,33 +26,35 @@ async function dirs(...names: string[]): Promise<string[]> {
 
 describe('loadPermissionTable:按真实路径算表', () => {
   it('家目录里的敏感条目是指向别处的符号链接:按链接目标算敏感,经链接或直接读目标都不能读', async () => {
-    const [home, keys, store, tmp, work] = await dirs('home', 'keys', 'store', 'tmp', 'work')
+    const [home, keys, store, work] = await dirs('home', 'keys', 'store', 'work')
     await fs.writeFile(path.join(keys, 'id'), '假钥匙')
     await fs.symlink(keys, path.join(home, '.ssh'))
-    const table = await loadPermissionTable({ home, platform: process.platform, storePath: store, tmpdir: tmp, sessionId: 's1', workdir: work })
+    const table = await loadPermissionTable({ home, platform: process.platform, storePath: store, workdir: work })
     expect(canRead(table, await canonicalPath(path.join(home, '.ssh', 'id')))).toBe(false)
     expect(canRead(table, await canonicalPath(path.join(keys, 'id')))).toBe(false)
     expect(canRead(table, await canonicalPath(path.join(work, 'a.txt')))).toBe(true)
   })
 
-  it('临时目录、store 与工作目录经符号链接给出时一律换成真实路径:本会话临时目录可写、store 不能读、工作目录可写', async () => {
-    const [home, realTmp, realStore, realWork] = await dirs('home', 'tmp-real', 'store-real', 'work-real')
-    for (const [target, link] of [[realTmp, 'tmp-link'], [realStore, 'store-link'], [realWork, 'work-link']]) await fs.symlink(target, path.join(root, link))
-    const table = await loadPermissionTable({ home, platform: process.platform, storePath: path.join(root, 'store-link'), tmpdir: path.join(root, 'tmp-link'), sessionId: 's1', workdir: path.join(root, 'work-link') })
-    expect(canWrite(table, await canonicalPath(path.join(root, 'tmp-link', 'onething-sandbox', 's1', 'x')))).toBe(true)
-    expect(canWrite(table, await canonicalPath(path.join(realTmp, 'onething-sandbox', 's2', 'x')))).toBe(false)
+  it('store 与工作目录经符号链接给出时一律换成真实路径:store 不能读、工作目录可写', async () => {
+    const [home, realStore, realWork] = await dirs('home', 'store-real', 'work-real')
+    for (const [target, link] of [[realStore, 'store-link'], [realWork, 'work-link']]) await fs.symlink(target, path.join(root, link))
+    const table = await loadPermissionTable({ home, platform: process.platform, storePath: path.join(root, 'store-link'), workdir: path.join(root, 'work-link') })
+    expect(table.writable).toEqual([realWork])
     expect(canRead(table, await canonicalPath(path.join(realStore, 'settings.json')))).toBe(false)
     expect(canWrite(table, await canonicalPath(path.join(root, 'work-link', 'new', 'file.txt')))).toBe(true)
   })
 
-  it('工作目录是 git worktree(.git 是指向主仓库的文件):worktree 自己的 git 目录与 commondir 指的共同 git 目录都可写,主仓库的工作树不可写', async () => {
-    const [home, store, tmp, wt, worktreeGitDir] = await dirs('home', 'store', 'tmp', 'wt', 'repo/.git/worktrees/wt')
+  it('工作目录是 git worktree(.git 是指向主仓库的文件):worktree 自己的 git 目录与 commondir 指的共同 git 目录只用来列钩子与配置,本身不可写;worktree 的工作树可写,主仓库的工作树不可写', async () => {
+    const [home, store, wt, worktreeGitDir] = await dirs('home', 'store', 'wt', 'repo/.git/worktrees/wt')
     await fs.writeFile(path.join(worktreeGitDir, 'commondir'), '../..\n')
     await fs.writeFile(path.join(wt, '.git'), 'gitdir: ../repo/.git/worktrees/wt\n')
-    expect(await worktreeGitDirsOf(wt)).toEqual([worktreeGitDir, path.join(root, 'repo', '.git')])
-    const table = await loadPermissionTable({ home, platform: process.platform, storePath: store, tmpdir: tmp, sessionId: 's1', workdir: wt })
-    expect(canWrite(table, path.join(root, 'repo', '.git', 'objects', 'ab', 'cd'))).toBe(true)
-    expect(canWrite(table, path.join(worktreeGitDir, 'HEAD'))).toBe(true)
+    const commonGitDir = path.join(root, 'repo', '.git')
+    expect(await worktreeGitDirsOf(wt)).toEqual([worktreeGitDir, commonGitDir])
+    const table = await loadPermissionTable({ home, platform: process.platform, storePath: store, workdir: wt })
+    expect(table.writeProtected).toEqual([worktreeGitDir, commonGitDir].flatMap((dir) => ['hooks', 'config', 'config.worktree'].map((name) => path.join(dir, name))))
+    expect(canWrite(table, path.join(wt, 'src', 'a.ts'))).toBe(true)
+    expect(canWrite(table, path.join(commonGitDir, 'objects', 'ab', 'cd'))).toBe(false)
+    expect(canWrite(table, path.join(worktreeGitDir, 'HEAD'))).toBe(false)
     expect(canWrite(table, path.join(root, 'repo', 'src', 'a.ts'))).toBe(false)
   })
 
@@ -63,9 +65,9 @@ describe('loadPermissionTable:按真实路径算表', () => {
   })
 
   it.skipIf(!caseInsensitiveTmp)('大小写不敏感的文件系统:换了大小写的路径按磁盘上的真写法比,~/.SSH 里的文件照样算敏感', async () => {
-    const [home, store, tmp, ssh] = await dirs('home', 'store', 'tmp', 'home/.ssh')
+    const [home, store, ssh] = await dirs('home', 'store', 'home/.ssh')
     await fs.writeFile(path.join(ssh, 'id'), '假钥匙')
-    const table = await loadPermissionTable({ home, platform: process.platform, storePath: store, tmpdir: tmp, sessionId: 's1', workdir: null })
+    const table = await loadPermissionTable({ home, platform: process.platform, storePath: store, workdir: null })
     expect(await canonicalPath(path.join(home, '.SSH', 'id'))).toBe(path.join(ssh, 'id'))
     expect(canRead(table, await canonicalPath(path.join(home, '.SSH', 'id')))).toBe(false)
   })

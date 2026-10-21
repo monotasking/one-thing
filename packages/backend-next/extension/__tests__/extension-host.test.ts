@@ -6,7 +6,7 @@ import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransfo
 
 const ctx = (): StageContext => ({ sessionId: 's', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const environment = (): SessionEnvironment => ({
-  sessionId: 's', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, sandbox: false, ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
+  sessionId: 's', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
   systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
 })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: { cmd: 'rm -rf /' }, veto: null })

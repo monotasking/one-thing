@@ -74,8 +74,8 @@ export class PermissionDesk {
     return effects.every((effect) => this.readOnly.has(effect))
   }
 
-  tableFor(sessionId: string, workdir: string | null): Promise<PermissionTable> {
-    return loadPermissionTable({ ...this.options.machine, sessionId, workdir })
+  tableFor(workdir: string | null): Promise<PermissionTable> {
+    return loadPermissionTable({ ...this.options.machine, workdir })
   }
 
   async decide(request: PermissionRequest, facts: PermissionFacts, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionOutcome> {

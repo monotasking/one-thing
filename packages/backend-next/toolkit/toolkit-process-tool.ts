@@ -10,26 +10,16 @@ export interface ProcessOutcome {
   readonly truncated: boolean
   readonly timedOut: boolean
   readonly spawnError: string | null
-  readonly blocked: readonly string[]
 }
-
-type ShellOutcome = Omit<ProcessOutcome, 'blocked'>
 
 export abstract class ProcessTool<Args> extends Tool<Args> {
   override refusal(workdir: string | null): string | null {
     return workdir === null ? NO_WORKDIR_REFUSAL : null
   }
 
-  protected async spawnShell(ctx: ToolContext, command: string, timeoutMs: number, sandboxed: boolean): Promise<ProcessOutcome> {
+  protected spawnShell(ctx: ToolContext, command: string, timeoutMs: number): Promise<ProcessOutcome> {
     const cwd = ctx.workdir
-    if (cwd === null) throw new Error(NO_WORKDIR_REFUSAL)
-    const entered = sandboxed ? await ctx.sandbox.enter(command) : null
-    const outcome = await this.runShell(ctx, cwd, entered?.command ?? command, timeoutMs)
-    const failed = outcome.code !== 0 || outcome.signal !== null || outcome.spawnError !== null
-    return { ...outcome, blocked: entered === null ? [] : await entered.finished(failed) }
-  }
-
-  private runShell(ctx: ToolContext, cwd: string, command: string, timeoutMs: number): Promise<ShellOutcome> {
+    if (cwd === null) return Promise.reject(new Error(NO_WORKDIR_REFUSAL))
     return new Promise((resolve) => {
       const child = spawn('bash', ['-c', command], { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
       const untrack = child.pid === undefined ? () => {} : ctx.processGroups.track(child.pid)
@@ -45,7 +35,7 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
       child.stderr.on('data', collect)
       const cancelTimer = ctx.clock.setTimeout(() => { timedOut = true; killProcessGroup(child.pid) }, timeoutMs)
       const onAbort = (): void => { killProcessGroup(child.pid) }
-      const finish = (outcome: ShellOutcome): void => {
+      const finish = (outcome: ProcessOutcome): void => {
         if (settled) return
         settled = true
         cancelTimer()
@@ -69,7 +59,6 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
     if (outcome.timedOut) notes.push(`[超时 ${timeoutMs}ms,已杀掉]`)
     if (outcome.truncated) notes.push(`[输出截断于 ${PROCESS_TOOL_OUTPUT_LIMIT_BYTES} 字节]`)
     notes.push(outcome.spawnError !== null ? `[exit error ${outcome.spawnError}]` : `[exit ${outcome.code ?? `signal ${outcome.signal}`}]`)
-    for (const line of outcome.blocked) notes.push(`[沙箱拦下:${line}]`)
     return `${outcome.output}${outcome.output.endsWith('\n') || outcome.output === '' ? '' : '\n'}${notes.join('\n')}`
   }
 }

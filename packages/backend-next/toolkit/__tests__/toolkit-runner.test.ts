@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
-import { NO_SANDBOX, PermissionDesk, type PermissionReply } from '@onething/backend-next/permission'
+import { PermissionDesk, type PermissionReply } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
@@ -78,11 +78,11 @@ class RememberingTool extends Tool {
   }
 }
 
-const unusedMachine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused', tmpdir: '/tmp-unused' } as const
+const unusedMachine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' } as const
 
 const toolkitOf = (tools: readonly Tool[], permissions = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })) => new Toolkit({
   coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, sandbox: NO_SANDBOX, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  permissions, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
@@ -193,9 +193,9 @@ interface TableWorld {
 async function withTableWorld(test: (world: TableWorld) => Promise<void>): Promise<void> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-permission-'))
   try {
-    const [home, store, tmpdir, workdir, elsewhere] = ['home', 'store', 'tmp', 'work', 'elsewhere'].map((name) => path.join(root, name))
-    for (const dir of [home, store, tmpdir, workdir, elsewhere]) await fs.mkdir(dir)
-    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home, platform: process.platform, storePath: store, tmpdir } })
+    const [home, store, workdir, elsewhere] = ['home', 'store', 'work', 'elsewhere'].map((name) => path.join(root, name))
+    for (const dir of [home, store, workdir, elsewhere]) await fs.mkdir(dir)
+    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home, platform: process.platform, storePath: store } })
     await test({ home, workdir, elsewhere, desk, kit: toolkitOf([...CORE_TOOLS, new AskingTool()], desk) })
   } finally {
     await fs.rm(root, { recursive: true, force: true })
@@ -226,7 +226,7 @@ describe('权限:一张表与 YOLO 开关', () => {
     })
   })
 
-  it('工作目录里的 .git/hooks 与 .git/config 写要问(钩子之后会在沙箱外跑);.git 里别的文件照常不问', async () => {
+  it('工作目录里的 .git/hooks 与 .git/config 写要问(钩子之后会在用户提交时跑);.git 里别的文件照常不问', async () => {
     await withTableWorld(async ({ workdir, desk, kit }) => {
       await fs.mkdir(path.join(workdir, '.git', 'hooks'), { recursive: true })
       const { recorder, results, asked } = recording({ desk, decision: 'deny' })
@@ -289,12 +289,13 @@ describe('权限:一张表与 YOLO 开关', () => {
     })
   })
 
-  it('本机没有沙箱时普通模式 bash 每条都问;工具跑到一半的 askPermission 照旧问', async () => {
+  it('普通模式 bash 每条都问,同一条命令再调一次照样问;工具跑到一半的 askPermission 照旧问', async () => {
     await withTableWorld(async ({ workdir, desk, kit }) => {
-      const { recorder, results, asked } = recording({ desk, decision: 'allow' })
-      await kit.runBatch([call('c1', 'bash', { command: 'echo hi' }), call('c2', 'asker')], contextWith(['asker', 'bash'], workdir), recorder)
-      expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2-1'])
-      expect(results.get('c1')).toEqual({ text: 'hi\n[exit 0]', ok: true })
+      const { recorder, results, asked, waived } = recording({ desk, decision: 'allow' })
+      await kit.runBatch([call('c1', 'bash', { command: 'echo hi' }), call('c2', 'asker'), call('c3', 'bash', { command: 'echo hi' })], contextWith(['asker', 'bash'], workdir), recorder)
+      expect([...asked].sort()).toEqual(['perm-r-c1', 'perm-r-c2-1', 'perm-r-c3'])
+      expect(waived).toEqual([])
+      expect([results.get('c1'), results.get('c3')]).toEqual([{ text: 'hi\n[exit 0]', ok: true }, { text: 'hi\n[exit 0]', ok: true }])
       expect(results.get('c2')).toEqual({ text: '答了 allow', ok: true })
     })
   })
@@ -370,7 +371,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
-      coreTools: [remembering], deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk, sandbox: NO_SANDBOX,
+      coreTools: [remembering], deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
       log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, processGroups: { track: () => () => undefined },
     })
     const always = answering(desk, 'always')
