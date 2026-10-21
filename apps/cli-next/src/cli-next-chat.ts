@@ -1,9 +1,13 @@
 import path from 'node:path'
 import { sessionContract } from '@onething/contract/session'
-import type { StreamFrame } from '@onething/contract/contract-define'
+import type { SignalPayload, StreamFrame } from '@onething/contract/contract-define'
 import { flagString, flagStrings, type ParsedArgs } from './cli-next-args.js'
 import { connect } from './cli-next-connect.js'
 import { printJson, usage } from './cli-next-output.js'
+
+const TOOL_OUTPUT: keyof typeof sessionContract.signals = 'tool.output'
+
+type ToolOutput = SignalPayload<typeof sessionContract, 'tool.output'>
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
@@ -31,10 +35,16 @@ export async function runChat(args: ParsedArgs): Promise<number> {
   }
   process.on('SIGINT', onInterrupt)
   const frames = client.transport.stream({ signal: controller.signal, sessionId, after: before.lastSeq })
+  const unfinishedLines = new Set<string>()
   const pump = (async () => {
     for await (const frame of frames) {
       if (frame.kind === 'ready') continue
       if (frame.kind === 'signal' && (frame.payload as { sessionId?: string }).sessionId !== sessionId) continue
+      if (frame.kind === 'signal' && frame.name === TOOL_OUTPUT) {
+        showToolOutput(frame.payload as ToolOutput, unfinishedLines)
+        continue
+      }
+      if (frame.kind === 'record' && (frame.record as { type: string }).type === 'toolCall/result') endToolOutput((frame.record as { data: { id: string } }).data.id, unfinishedLines)
       printJson(frame)
       if (frame.kind !== 'record') continue
       const record = frame.record as { type: string; data: Record<string, unknown> }
@@ -52,6 +62,16 @@ export async function runChat(args: ParsedArgs): Promise<number> {
   controller.abort()
   process.off('SIGINT', onInterrupt)
   return aborting ? 130 : 0
+}
+
+function showToolOutput(output: ToolOutput, unfinishedLines: Set<string>): void {
+  process.stderr.write(output.text)
+  if (output.text.endsWith('\n')) unfinishedLines.delete(output.toolCallId)
+  else unfinishedLines.add(output.toolCallId)
+}
+
+function endToolOutput(toolCallId: string, unfinishedLines: Set<string>): void {
+  if (unfinishedLines.delete(toolCallId)) process.stderr.write('\n')
 }
 
 export type { StreamFrame }

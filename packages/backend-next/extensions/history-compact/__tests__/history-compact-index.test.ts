@@ -24,7 +24,7 @@ const purposeProbe = defineExtension({
   activate(api) { api.stages.observe('request.after', (request) => { purposes.push(request.purpose) }) },
 })
 
-const ask = (n: number): string => (n === 1 ? `第1轮 ${'y'.repeat(120)}\n${'x'.repeat(300)}` : `第${n}轮\n${'x'.repeat(300)}`)
+const ask = (n: number): string => (n === 1 ? `第1轮 ${'y'.repeat(120)}\n${'x'.repeat(320)}` : `第${n}轮\n${'x'.repeat(320)}`)
 const text = (m: { content: readonly { kind: string; text?: string }[] } | undefined): string => m?.content.map((p) => (p.kind === 'text' ? p.text ?? '' : '')).join('') ?? ''
 const auxPurposes = (): string[] => purposes.filter((p) => p !== 'turn')
 const summaries = async (session: Session): Promise<string[]> => (await session.records()).filter((r) => r.type === 'session/compacted').map((r) => (r.data as { summary: string }).summary)
@@ -166,7 +166,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
 
   it('滚到只剩最近 4 轮时在低线之上、高线之下:照常发,目录照记 —— 低线是目标不是要求', async () => {
     const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
-    expect(await bigLastTurn(session, 1_900)).toEqual({ outcome: 'completed', sentForLast: 1 })
+    expect(await bigLastTurn(session, 2_042)).toEqual({ outcome: 'completed', sentForLast: 1 })
     const [summary, ...more] = await summaries(session)
     expect(more).toEqual([])
     expect(summary.split('\n')).toHaveLength(4)

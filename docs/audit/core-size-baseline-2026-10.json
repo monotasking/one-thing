@@ -136,7 +136,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1191,
+      "lines": 1376,
       "classes": [
         "BashTool",
         "FileTool",
@@ -149,7 +149,7 @@
       ]
     }
   },
-  "rootLines": 201,
-  "contractLines": 1826,
-  "totalLines": 11192
+  "rootLines": 207,
+  "contractLines": 1834,
+  "totalLines": 11391
 }

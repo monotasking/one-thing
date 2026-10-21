@@ -3,6 +3,7 @@ import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { noopLogger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
+import { SignalBus } from '@onething/backend-next/signal'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit } from '../toolkit-runner.js'
 import { resolveSelection, type ToolSet } from '../toolkit-set.js'
@@ -22,7 +23,8 @@ class StubTool extends Tool {
 
 const toolkit = () => new Toolkit({
   coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) } }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) } }), log: noopLogger, clock: systemClock,
+  signals: new SignalBus(), scratchRoot: '/scratch-unused', processGroups: { track: () => () => undefined },
 })
 const setsOf = (...sets: ToolSet[]) => new Map(sets.map((set) => [set.id, set]))
 const tools = new Set(['bash', 'read', 'write', 'web'])
@@ -105,8 +107,8 @@ describe('工具集合', () => {
     expect(load.parse({ names: ['probe', 'probe_a', 'probe'] })).toEqual({ names: ['probe', 'probe_a'] })
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
-      sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir: null, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-      loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
+      sessionId: 's', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, scratchDir: '/scratch-unused/s', signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+      liveOutput: () => { throw new Error('tools_load 没有实时输出') }, loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })
     expect(loaded).toEqual([['probe', 'probe_a']])

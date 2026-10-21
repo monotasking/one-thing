@@ -72,6 +72,14 @@ export const partChunkSignalSchema = z.object({
   tool: z.object({ id: z.string(), name: z.string() }).optional(),
 })
 
+export const toolOutputSignalSchema = z.object({
+  sessionId: z.string(),
+  runId: z.string(),
+  toolCallId: z.string(),
+  seq: z.number(),
+  text: z.string(),
+})
+
 export const inFlightSchema = z.object({
   runId: z.string(),
   parts: z.array(z.object({ requestIndex: z.number(), partIndex: z.number(), kind: z.enum(['text', 'reasoning', 'image', 'tool_input']), text: z.string(), tool: z.object({ id: z.string(), name: z.string() }).optional() })),
@@ -168,6 +176,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
   },
   signals: {
     'part.chunk': { description: '流式块', payload: partChunkSignalSchema, recover: 'inFlight' },
+    'tool.output': { description: '工具跑着时的实时原始输出(bash 是终端里的原样输出,带颜色与光标控制),约 16ms 一批、seq 从 1 数;不落账,掉线期间的不补,工具结束后的结果在账本的 toolCall/result 里', payload: toolOutputSignalSchema, recover: null },
     'session.environment-changed': { description: '会话环境变了', payload: z.object({ sessionId: z.string() }), recover: 'environment' },
     'session.notice': { description: '会话里记了一条通知(notice/posted):别的会话替它干完的活的最终回复、要授权、状态或文件;通知不让这个会话跑一轮,下次跑时模型看得到它', payload: z.object({ sessionId: z.string(), id: z.string(), kind: z.enum(['reply', 'permission', 'status', 'file']) }), recover: 'get' },
   },

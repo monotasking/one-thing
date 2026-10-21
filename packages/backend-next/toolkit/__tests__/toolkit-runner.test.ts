@@ -1,10 +1,11 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
+import { SignalBus } from '@onething/backend-next/signal'
 import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type PermissionRequest, type PermissionReply, type PermissionSettings, type PermissionSettingsAccess } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
@@ -101,9 +102,12 @@ const memorySettings = (commandRules: PermissionSettings['commandRules'] = {}): 
 
 const deskOf = (machine: PermissionDeskOptions['machine'] = unusedMachine, settings: PermissionSettingsAccess = memorySettings()) => new PermissionDesk({ clock: systemClock, log: noopLogger, machine, settings })
 
+const scratchRoot = path.join(os.tmpdir(), `toolkit-runner-scratch-${process.pid}`)
+afterAll(async () => { await fs.rm(scratchRoot, { recursive: true, force: true }) })
+
 const toolkitOf = (tools: readonly Tool[], permissions = deskOf()) => new Toolkit({
   coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
@@ -396,7 +400,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
       coreTools: [remembering], deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
-      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, processGroups: { track: () => () => undefined },
+      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined },
     })
     const always = answering(desk, 'always')
     await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)

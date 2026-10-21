@@ -1,11 +1,15 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
+import type { SignalBus } from '@onething/backend-next/signal'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
+import { ToolLiveOutput } from './toolkit-live-output.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
@@ -62,6 +66,8 @@ export interface ToolkitOptions {
   readonly permissions: PermissionDesk
   readonly log: Logger
   readonly clock: Clock
+  readonly signals: SignalBus
+  readonly scratchRoot: string
   readonly processGroups: ToolContext['processGroups']
 }
 
@@ -218,11 +224,14 @@ export class Toolkit {
     if (permission.always === true && always !== null) await this.remember(item, always)
     let result: ToolResultData
     let ok = true
+    const live = new ToolLiveOutput(this.options.signals, this.options.clock, { sessionId: context.sessionId, runId: context.runId, toolCallId: call.id })
     try {
-      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder)))
+      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder, live)))
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false
+    } finally {
+      live.flush()
     }
     const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
@@ -260,12 +269,14 @@ export class Toolkit {
     }
   }
 
-  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder): ToolContext {
+  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, live: ToolLiveOutput): ToolContext {
     const { call, tool } = item
     let questions = 0
     return {
-      sessionId: context.sessionId, runId: context.runId, origin: context.origin, workdir: context.workdir, signal: context.signal,
+      sessionId: context.sessionId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
+      scratchDir: this.scratchDirOf(context.sessionId), signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
+      liveOutput: (text) => { live.write(text) },
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {
         const attachment = await deliverableFile(context, request.path)
@@ -283,6 +294,18 @@ export class Toolkit {
         )
         return outcome.decision
       },
+    }
+  }
+
+  private scratchDirOf(sessionId: string): string {
+    return path.join(this.options.scratchRoot, sessionId)
+  }
+
+  async removeScratch(sessionId: string): Promise<void> {
+    try {
+      await fs.rm(this.scratchDirOf(sessionId), { recursive: true, force: true })
+    } catch (err) {
+      this.options.log.warn('tool scratch directory of a deleted session could not be removed', { sessionId, err })
     }
   }
 

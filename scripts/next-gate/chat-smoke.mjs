@@ -159,6 +159,12 @@ try {
     const rememberedRecords = recordsOf(remembered.lines)
     const rememberedAnswer = rememberedRecords.find((r) => r.type === 'permission/answered')?.data
     const commandRules = cli('settings', 'get', 'id=permissions').lines[0]?.value?.commandRules
+    const rememberedSessionId = remembered.lines.find((l) => l?.kind === 'session')?.sessionId
+    const rememberedResult = rememberedRecords.find((r) => r.type === 'toolCall/result')?.data
+    const rememberedLog = path.join(os.tmpdir(), 'onething', String(rememberedSessionId), `${rememberedResult?.id}.log`)
+    check('① bash 在伪终端里跑(bash.md):给模型的结果是渲染后的纯文字加 [exit 0];完整输出存在 <系统临时目录>/onething/<会话 id>/<调用 id>.log;chat 跑的时候把终端里的原样输出(\\r\\n 换行)实时打到自己的 stderr',
+      rememberedResult?.result?.text === 'always-rule\n[exit 0]' && existsSync(rememberedLog) && readFileSync(rememberedLog, 'utf8') === 'always-rule\n[exit 0]' && remembered.raw.includes('always-rule\r\n'),
+      JSON.stringify({ rememberedResult, rememberedLog, exists: existsSync(rememberedLog) }))
     const sameClass = cli('chat', '--workdir', workdir, '--title', '命令规则之后', '--answer', 'deny', bashTool('echo always-rule again'))
     const sameClassRecords = recordsOf(sameClass.lines)
     const otherProject = cli('chat', '--workdir', outsideDir, '--title', '别的项目', '--answer', 'deny', bashTool('echo always-rule'))

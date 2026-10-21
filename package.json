@@ -172,7 +172,8 @@
 		"vitest": "^4.0.18"
 	},
 	"trustedDependencies": [
-		"electron"
+		"electron",
+		"node-pty"
 	],
 	"main": "apps/desktop-react/dist-electron/main.cjs"
 }

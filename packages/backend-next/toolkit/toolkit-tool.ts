@@ -17,12 +17,15 @@ export interface DeliveryRequest {
 export interface ToolContext {
   readonly sessionId: string
   readonly runId: string
+  readonly callId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
+  readonly scratchDir: string
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: { track(pgid: number): () => void }
+  liveOutput(text: string): void
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
   deliver(request: DeliveryRequest): Promise<NoticeAttachment>

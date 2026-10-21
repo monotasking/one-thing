@@ -8,6 +8,8 @@ export type { ToolCallInput, ToolRunContext, ToolkitRecorder, ToolRunOutcome, To
 export { footprintsConflict, planExecution } from './toolkit-schedule.js'
 export type { ToolFootprint } from './toolkit-schedule.js'
 export type { ToolSelection, ToolSet } from './toolkit-set.js'
+export { TOOL_OUTPUT_SIGNAL, TOOL_OUTPUT_BATCH_MS } from './toolkit-live-output.js'
+export type { ToolOutputSignal } from './toolkit-live-output.js'
 export { Tool, ToolArgsError, TOUCHES_EVERYTHING } from './toolkit-tool.js'
 export type { AlwaysOption, TableQuestion, ToolContext } from './toolkit-tool.js'
 export { FileTool, insideWorkdir } from './toolkit-file-tool.js'
@@ -15,7 +17,7 @@ export { ProcessTool, PROCESS_TOOL_OUTPUT_LIMIT_BYTES } from './toolkit-process-
 export type { ProcessOutcome } from './toolkit-process-tool.js'
 export { ReadTool, readTool, READ_DEFAULT_LIMIT_LINES, READ_OUTPUT_LIMIT_BYTES } from './tools/toolkit-tool-read.js'
 export { WriteTool, writeTool } from './tools/toolkit-tool-write.js'
-export { BashTool, bashTool, BASH_DEFAULT_TIMEOUT_MS } from './tools/toolkit-tool-bash.js'
+export { BashTool, bashTool, BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_TIMEOUT_SECONDS } from './tools/toolkit-tool-bash.js'
 export { currentToolCall, outsideToolCall } from './toolkit-call-scope.js'
 export { LOAD_TOOL_ID } from './tools/toolkit-tool-load.js'
 export const CORE_TOOLS = [readTool, writeTool, bashTool] as const

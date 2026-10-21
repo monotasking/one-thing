@@ -9,12 +9,12 @@ const bin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../bin/o
 let store: string
 let workdir: string
 
-function cli(...args: string[]): { code: number; lines: unknown[]; raw: string } {
+function cli(...args: string[]): { code: number; lines: unknown[]; raw: string; stderr: string } {
   const result = spawnSync('bun', [bin, ...args, '--store', store], {
     encoding: 'utf8', env: { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1' }, timeout: 30_000,
   })
   const lines = result.stdout.split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return line } })
-  return { code: result.status ?? -1, lines, raw: `${result.stdout}\n${result.stderr}` }
+  return { code: result.status ?? -1, lines, raw: `${result.stdout}\n${result.stderr}`, stderr: result.stderr }
 }
 
 beforeAll(async () => {
@@ -60,6 +60,14 @@ describe('onething-next', () => {
     const invalid = cli('session', 'send', '--input', '{"sessionId":""}')
     expect(invalid.code).toBe(1)
     expect(invalid.lines[0]).toMatchObject({ error: { code: 'INVALID_INPUT' } })
+
+    expect(cli('settings', 'patch', 'id=tool-review', 'patch={"enabled":false}').code).toBe(0)
+    const shell = cli('chat', '--session', sessionId, '--answer', 'allow', `!tool bash ${JSON.stringify({ command: "printf '\\033[32mgreen\\033[0m\\n'; printf 'no newline'" })}`)
+    expect(shell.code, shell.raw).toBe(0)
+    expect(shell.stderr).toContain('\u001b[32mgreen\u001b[0m\r\nno newline\n')
+    expect(shell.lines.some((l) => (l as { kind?: string; name?: string }).kind === 'signal' && (l as { name?: string }).name === 'tool.output')).toBe(false)
+    const shellResult = shell.lines.find((l) => (l as { record?: { type?: string } }).record?.type === 'toolCall/result') as { record: { data: { result: { text: string } } } } | undefined
+    expect(shellResult?.record.data.result.text).toBe('green\nno newline\n[exit 0]')
 
     const stopped = cli('backend', 'stop')
     expect(stopped.lines[0]).toMatchObject({ stopped: true })

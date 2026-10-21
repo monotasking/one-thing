@@ -1,4 +1,5 @@
 import os from 'node:os'
+import path from 'node:path'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsLogin, CredentialsPool, credentialsRoutes } from '@onething/backend-next/credentials'
@@ -33,6 +34,7 @@ export interface AssembleOptions {
   readonly log?: Logger
   readonly http?: { readonly host?: string; readonly port?: number; readonly token?: string } | false
   readonly onShutdownRequested?: () => void
+  readonly toolScratchRoot?: string
 }
 
 export class Backend {
@@ -108,7 +110,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
-  const toolkit = new Toolkit({ coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
+  const toolkit = new Toolkit({
+    coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, signals,
+    scratchRoot: options.toolScratchRoot ?? path.join(os.tmpdir(), 'onething'), processGroups: { track: (pgid) => processes.trackGroup(pgid) },
+  })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
     stages: host, models, toolkit, permissions, executors, signals, defaults: options.defaults,
@@ -129,6 +134,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
   const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, credentials, logins, processes, http, clock, log, startedAt)
+  backend.own(sessions.onAppended(({ sessionId, record }) => { if (record.type === 'session/deleted') void toolkit.removeScratch(sessionId) }))
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
   backend.own(() => logins.dispose())

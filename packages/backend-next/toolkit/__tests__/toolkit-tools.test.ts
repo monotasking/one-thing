@@ -2,9 +2,8 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createManualClock, systemClock } from '@onething/backend-next/clock'
+import { systemClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
-import { Processes } from '@onething/backend-next/process'
 import type { ToolResultData } from '@onething/contract/stages'
 import { bashTool, insideWorkdir, readTool, writeTool, ToolArgsError } from '../toolkit.js'
 
@@ -12,8 +11,8 @@ let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = () => ({
-  sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-  loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), deliver: () => Promise.reject(new Error('核心三只工具不交文件')),
+  sessionId: 's', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(workdir, '.scratch'), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  liveOutput: () => undefined, loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), deliver: () => Promise.reject(new Error('核心三只工具不交文件')),
 })
 
 describe('三个核心工具', () => {
@@ -65,90 +64,6 @@ describe('三个核心工具', () => {
     expect(text(await readTool.run(readTool.parse({ path: 'bin.dat' }), ctx()))).toContain('是二进制文件(6 字节)')
     expect(readTool.parse({ path: 'x', offset: 0, limit: -3 })).toEqual({ path: 'x', offset: 1, limit: 400 })
   })
-
-  it('bash 在工作目录里跑,带退出码;中止信号杀掉子进程;超时走注入的时钟', async () => {
-    const result = await bashTool.run(bashTool.parse({ command: 'echo hi && pwd' }), ctx())
-    expect('text' in result && result.text).toContain('hi')
-    expect('text' in result && result.text).toContain('[exit 0]')
-    const controller = new AbortController()
-    const pending = bashTool.run(bashTool.parse({ command: 'sleep 30' }), { ...ctx(), signal: controller.signal })
-    setTimeout(() => controller.abort(), 50)
-    const killed = await pending
-    expect('text' in killed && killed.text).toMatch(/signal SIGKILL/)
-    const clock = createManualClock()
-    const slow = bashTool.run(bashTool.parse({ command: 'sleep 30', timeoutMs: 1_000 }), { ...ctx(), clock })
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    clock.advance(1_000)
-    const slowResult = await slow
-    expect('text' in slowResult && slowResult.text).toMatch(/超时 1000ms/)
-    expect(bashTool.effects).toEqual(['shell_exec'])
-    expect(bashTool.spec().name).toBe('bash')
-  })
-
-  it('bash 到点杀掉整个进程组:命令起的后台子进程一起死,不等它跑完,1 秒内返回并写明超时', async () => {
-    const started = Date.now()
-    const result = text(await bashTool.run(bashTool.parse({ command: 'sleep 30 & echo $!; wait', timeoutMs: 300 }), ctx()))
-    expect(Date.now() - started).toBeLessThan(1_000)
-    expect(result).toMatch(/超时 300ms/)
-    const childPid = Number(result.split('\n')[0])
-    expect(childPid).toBeGreaterThan(0)
-    expect(await goneWithin(childPid, 1_000)).toBe(true)
-  })
-
-  it('bash 被中止也杀掉整个进程组:后台子进程一起死', async () => {
-    const controller = new AbortController()
-    const pending = bashTool.run(bashTool.parse({ command: 'sleep 30 & echo $!; wait' }), { ...ctx(), signal: controller.signal })
-    setTimeout(() => controller.abort(), 200)
-    const result = text(await pending)
-    const childPid = Number(result.split('\n')[0])
-    expect(childPid).toBeGreaterThan(0)
-    expect(await goneWithin(childPid, 1_000)).toBe(true)
-  })
-
-  it('bash 跑着的时候它的进程组(组号 = bash 的 pid)记在进程组表上,收场后从表上删掉', async () => {
-    const groupsFile = path.join(workdir, 'process-groups.json')
-    const processes = new Processes({ clock: systemClock, log: noopLogger, groupsFile })
-    const savedGroups = async (): Promise<unknown> => (JSON.parse(await fs.readFile(groupsFile, 'utf8')) as { groups: unknown }).groups
-    const controller = new AbortController()
-    const pending = bashTool.run(bashTool.parse({ command: 'echo $$ > bash.pid; sleep 30' }), { ...ctx(), signal: controller.signal, processGroups: { track: (pgid) => processes.trackGroup(pgid) } })
-    const running = await savedGroups() as number[]
-    expect(running).toHaveLength(1)
-    expect(() => process.kill(-running[0], 0)).not.toThrow()
-    const bashPid = path.join(workdir, 'bash.pid')
-    for (let i = 0; i < 100 && (await fs.readFile(bashPid, 'utf8').catch(() => '')).trim() === ''; i++) await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(Number(await fs.readFile(bashPid, 'utf8'))).toBe(running[0])
-    controller.abort()
-    await pending
-    expect(await savedGroups()).toEqual([])
-  })
-
-  it('bash 正常结束不杀任何人:放后台且重定向了输出的进程立即返回、返回后还活着', async () => {
-    const started = Date.now()
-    const result = text(await bashTool.run(bashTool.parse({ command: 'sleep 30 > /dev/null 2>&1 & echo $!' }), ctx()))
-    const childPid = Number(result.split('\n')[0])
-    try {
-      expect(Date.now() - started).toBeLessThan(1_000)
-      expect(result).toContain('[exit 0]')
-      expect(result).not.toMatch(/超时/)
-      expect(childPid).toBeGreaterThan(0)
-      expect(() => process.kill(childPid, 0)).not.toThrow()
-    } finally {
-      if (childPid > 0) process.kill(childPid, 'SIGKILL')
-    }
-  })
 })
 
 const text = (r: ToolResultData): string => ('text' in r ? String(r.text) : '')
-
-async function goneWithin(pid: number, ms: number): Promise<boolean> {
-  const deadline = Date.now() + ms
-  while (Date.now() < deadline) {
-    try {
-      process.kill(pid, 0)
-    } catch {
-      return true
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  return false
-}

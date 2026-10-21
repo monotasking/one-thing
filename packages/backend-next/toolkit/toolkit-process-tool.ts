@@ -63,7 +63,7 @@ export abstract class ProcessTool<Args> extends Tool<Args> {
   }
 }
 
-function killProcessGroup(leaderPid: number | undefined): void {
+export function killProcessGroup(leaderPid: number | undefined): void {
   if (leaderPid === undefined) return
   try {
     process.kill(-leaderPid, 'SIGKILL')

@@ -408,14 +408,22 @@ describe('一轮对话', () => {
   })
 
   it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {
+    class FloodTool extends Tool<Record<string, never>> {
+      readonly id = 'flood'
+      readonly description = '吐五万个字'
+      readonly inputSchema = { type: 'object', properties: {} }
+      readonly effects: readonly string[] = []
+      parse(): Record<string, never> { return {} }
+      run(): Promise<{ text: string }> { return Promise.resolve({ text: `${'x'.repeat(50_000)}\n[done]` }) }
+    }
+    await world.dispose()
+    world = await buildWorld({ extensions: [defineExtension({ manifest: { id: 'flooder', name: 'flooder', version: '0', description: '登记 flood 工具' }, activate(api) { api.tools.register(new FloodTool()) } })] })
     world.fake.script([
-      { toolCalls: [{ id: 'b1', name: 'bash', args: { command: "head -c 50000 /dev/zero | tr '\\0' x" } }] },
+      { toolCalls: [{ id: 'b1', name: 'flood', args: {} }] },
       { parts: [{ kind: 'text', text: '看完了' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '吐五万个字' })
-    await waitFor(() => session.pendingPermissions().length === 1)
-    session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     expect((await session.idle())?.outcome).toBe('completed')
     const part = (session.fold().messages[1] as FoldedAssistantMessage).parts.find((p) => p.kind === 'tool') as { result: { text: string; fullBytes?: number } }
     expect(part.result.fullBytes).toBeGreaterThan(50000)
@@ -425,7 +433,7 @@ describe('一轮对话', () => {
     expect(Buffer.byteLength(sentToModel, 'utf8')).toBeLessThan(33 * 1024)
     const full = await session.toolOutput('b1')
     expect(full?.length).toBeGreaterThan(50000)
-    expect(full).toContain('[exit 0]')
+    expect(full).toContain('[done]')
     await session.close()
     expect(await session.toolOutput('b1')).toBeNull()
   })
@@ -641,7 +649,7 @@ describe('一个会话同时只有一个 Run', () => {
     expect((await slow.records()).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'aborted', by: 'user' } })
   })
 
-  it('工作目录被删了:bash 一次调用 1 秒内答失败(结果带 ENOENT),这一轮照常收场', async () => {
+  it('工作目录被删了:bash 一次调用 1 秒内答失败(结果说工作目录不在了),这一轮照常收场', async () => {
     const doomed = path.join(world.root, 'doomed')
     await fs.mkdir(doomed)
     world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'echo hi' } }] }, { parts: [{ kind: 'text', text: '跑不了' }] }])
@@ -654,7 +662,7 @@ describe('一个会话同时只有一个 Run', () => {
     expect(settled).toMatchObject({ outcome: 'completed' })
     const reply = session.fold().messages[1] as FoldedAssistantMessage
     expect(reply.parts[0]).toMatchObject({ kind: 'tool', status: 'done', ok: false })
-    expect(String((reply.parts[0] as { result: { text: string } }).result.text)).toMatch(/\[exit error ENOENT\]/)
+    expect(String((reply.parts[0] as { result: { text: string } }).result.text)).toBe(`工具执行失败:工作目录不在了:${doomed}`)
   })
 
   it('权限卡挂着时中止:1 秒内收场 aborted、卡撤掉;账本记 permission/answered by aborted、工具结果是「已中止」、run/end aborted', async () => {
