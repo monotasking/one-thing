@@ -28,7 +28,7 @@ async function child(root: string, count: number, holdAfter: boolean): Promise<v
 }
 
 function run(args: string[], onLine: (line: string) => void): ReturnType<typeof spawn> {
-  const proc = spawn(process.execPath, [self, ...args], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const proc = spawn(process.execPath, [...process.execArgv, self, ...args], { stdio: ['ignore', 'pipe', 'inherit'] })
   let buffer = ''
   proc.stdout?.on('data', (chunk: Buffer) => {
     buffer += chunk.toString('utf8')

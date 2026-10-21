@@ -37,6 +37,7 @@
         "happy-dom": "^20.9.0",
         "playwright": "^1.61.1",
         "shiki": "^3.20.0",
+        "tsx": "4.21.1",
         "typescript": "^5.1.6",
         "typescript-eslint": "^8.57.2",
         "vite": "^7.2.7",
@@ -1276,6 +1277,8 @@
 
     "tslib": ["tslib@2.8.1", "", {}, "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="],
 
+    "tsx": ["tsx@4.21.1", "", { "dependencies": { "esbuild": "~0.27.0" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "bin": { "tsx": "dist/cli.mjs" } }, "sha512-5QE2Q04cN1u0993w0LT5rPw3faZqZU1fFn1mGE0pV53N1Dn7c+QFFxQu1mBeSgeOXwFyTicZw02wVgp3Tb5cAQ=="],
+
     "type-check": ["type-check@0.4.0", "", { "dependencies": { "prelude-ls": "^1.2.1" } }, ""],
 
     "type-fest": ["type-fest@0.13.1", "", {}, ""],
@@ -1505,6 +1508,8 @@
     "tiny-async-pool/semver": ["semver@5.7.2", "", { "bin": "bin/semver" }, ""],
 
     "tree-sitter-bash/node-addon-api": ["node-addon-api@8.9.2", "", {}, "sha512-VijLXbi3UACN69I0JVXJsX4tjACjNoQDgv2gTF6sx2wWEi8tkSg2eX8p5gSIFi8z2+DL3oHmY6OyKce38SDolg=="],
+
+    "tsx/fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, ""],
 
     "vite/fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, ""],
 

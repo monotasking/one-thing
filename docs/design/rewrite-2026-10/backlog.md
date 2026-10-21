@@ -34,6 +34,7 @@ S3-1 做到一半新进的(下一批修):
 | B24 | `noTools` 会话里仍然挂着 MCP 等扩展的环境块(列着工具名),面上却没有工具,模型可能困惑 | 列工具的环境块在 `noTools` 时不挂(或由核心在 noTools 时丢掉标了「工具相关」的块) | `extensions/mcp/`、`session/session-environment.ts` |
 | B25 | 通知与排队的几处缺口:关机时会话一个个关,先关的渠道会话收不到后关的会话推来的通知(核心根本没写进账本);排队的轮只在那个会话下次打开时恢复,后端启动时不扫;通知正文内联进账本、不转 blob;发通知会刷新目标会话的 updatedAt | 关机时通知照样写进目标会话的账本(按需打开账本写一条);启动时按会话索引找有 queuedFor 未起轮的会话恢复;超过 64 KB 的通知正文进 blob | `session/session-commands.ts`、`session/session-sessions.ts`、`session/session-notices.ts` |
 | B26 | 微信真号上要先验的:扫码人的 ilink_user_id 是否就是他发消息时的 from_user_id(否则自动进白名单没用);aes_key 写成「十六进制串的 base64」、不带缩略图时手机能否打开图片与文件;真服务器给 upload_full_url 还是只给 upload_param、CDN 地址对不对;固定 client_id 会不会被去重或拒收;sendmessage 除 0 / -2 / -14 外的 ret 一律当永久失败;sendmessage 答 -14 时按会话超时暂停是假设;不压平的 Markdown 在微信里的样子 | 真号验收时逐条看 | `extensions/wechat/` |
+| B28 | `test:next` 整套跑时偶发失败、单跑都过:10-21 先后红过 `credentials-master-key`(假 `security` 3 秒超时)、`session-run` 的「bash 的脚印是一切」、`wechat-relay` 的扫码进白名单,机器负载高时更常见。都是吃真实计时的测试在 125 个文件并发时挤掉了时间窗。改成注入时钟或放宽到不靠墙钟 | 下次碰到这几只测试时 | 上述三只测试 |
 
 
 ## 二、等对应批次

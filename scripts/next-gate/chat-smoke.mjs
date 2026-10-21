@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -73,6 +73,7 @@ const groupAlive = (pgid) => { try { process.kill(-pgid, 0); return true } catch
 const groupsOf = () => { const file = path.join(store, 'run', 'process-groups.json'); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).groups : null }
 const killGroup = (pgid) => { try { process.kill(-pgid, 'SIGKILL'); return true } catch { return false } }
 const children = (pid) => { const r = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }); return r.stdout.split('\n').filter(Boolean) }
+const executableOf = (pid) => (process.platform === 'linux' ? readlinkSync(`/proc/${pid}/exe`) : spawnSync('lsof', ['-a', '-p', String(pid), '-d', 'txt', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').find((line) => line.startsWith('n'))?.slice(1))
 function watchStream(discovery) {
   const controller = new AbortController()
   const signals = []
@@ -103,6 +104,9 @@ try {
   const started = cli('backend', 'start')
   check('① 起后端', started.code === 0 && started.lines[0]?.started === true, started.raw)
   const pid = started.lines[0]?.pid
+  const runtime = started.lines[0]?.runtime
+  const backendExecutable = typeof pid === 'number' ? executableOf(pid) : undefined
+  check('① 后端进程用 node 跑(U43):backend start 报出它挑的 node(版本号与路径),那台后端进程的可执行文件就是这只 node', /^\d+\.\d+\.\d+$/.test(runtime?.node ?? '') && typeof backendExecutable === 'string' && realpathSync(backendExecutable) === realpathSync(runtime.execPath), JSON.stringify({ runtime, backendExecutable }))
 
   if (real) {
     const chat = cli('chat', '--workdir', workdir, '--title', '真机冒烟', '用一句话介绍你自己')
@@ -769,7 +773,7 @@ try {
       'const [portFile, logFile] = process.argv.slice(2)',
       'const server = createServer((socket) => {',
       "  socket.on('error', () => {})",
-      "  socket.once('data', (data) => { appendFileSync(logFile, JSON.stringify({ line: data.toString('utf8').split('\\r\\n')[0] }) + '\\n'); socket.destroy() })",
+      "  socket.once('data', (data) => { appendFileSync(logFile, JSON.stringify({ line: data.toString('utf8').split('\\r\\n')[0] }) + '\\n'); socket.end('HTTP/1.1 502 Bad Gateway\\r\\nContent-Length: 0\\r\\n\\r\\n') })",
       '})',
       "server.listen(0, '127.0.0.1', () => { writeFileSync(portFile, String(server.address().port)) })",
     ].join('\n'))
@@ -791,7 +795,7 @@ try {
       const planRecords = recordsOf(planChat.lines)
       const planError = planRecords.find((record) => record.type === 'request/error')?.data.error
       const outbound = connects()
-      check('⑮ 后端经一台只记不转的 HTTPS 代理重起(HTTPS_PROXY,bun 的 fetch 认它):login 不带参数列出 chatgpt;没登录时在 chatgpt/gpt-6.1-sol 上聊一句 run/end failed,request/error 是 ProviderHttpError 401「没有登录这家服务商:onething-next login chatgpt」;代理一条 CONNECT 都没收到(没有任何出网)',
+      check('⑮ 后端经一台只记不转的 HTTPS 代理重起(HTTPS_PROXY;后端用 node 起、带 --use-env-proxy,fetch 认它):login 不带参数列出 chatgpt;没登录时在 chatgpt/gpt-6.1-sol 上聊一句 run/end failed,request/error 是 ProviderHttpError 401「没有登录这家服务商:onething-next login chatgpt」;代理一条 CONNECT 都没收到(没有任何出网)',
         proxiedStart.code === 0 && planProviders.code === 0 && planProviders.lines[0]?.providers?.includes('chatgpt') === true && typeof chatgptSessionId === 'string'
           && planRecords.at(-1)?.type === 'run/end' && planRecords.at(-1).data.outcome === 'failed'
           && planError?.name === 'ProviderHttpError' && planError.status === 401 && String(planError.message).includes('没有登录这家服务商:onething-next login chatgpt')
