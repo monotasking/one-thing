@@ -4,6 +4,10 @@ import { Worker } from 'node:worker_threads'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 
+export { BackgroundCommands, BACKGROUND_OUTPUT_SIGNAL } from './process-background.js'
+export type { BackgroundCommandsOptions, BackgroundExit, BackgroundLaunch, BackgroundStarted } from './process-background.js'
+export { backgroundRoutes } from './process-routes.js'
+
 export interface SpawnOptions {
   readonly cwd?: string
   readonly env?: Readonly<Record<string, string>>

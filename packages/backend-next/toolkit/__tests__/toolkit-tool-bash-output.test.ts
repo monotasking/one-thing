@@ -28,6 +28,20 @@ describe('bash 的完整输出文件', () => {
     expect((await fs.stat(newest)).mode & 0o777).toBe(0o600)
   })
 
+  it('后台命令的输出(bg- 开头)不算进 50 份、永不被删,哪怕比所有调用输出都旧;调用 id 本身以 bg- 开头的存成 call-<id>.log,不会盖掉后台输出', async () => {
+    await fs.mkdir(dir, { recursive: true })
+    for (const name of ['bg-1.log', 'bg-2.log']) {
+      await fs.writeFile(path.join(dir, name), '后台')
+      await fs.utimes(path.join(dir, name), 1, 1)
+    }
+    for (let i = 0; i < BASH_KEPT_OUTPUTS + 3; i++) await saveFullOutput(dir, `call-${i}`, `第 ${i} 份`)
+    const names = await fs.readdir(dir)
+    expect(names.filter((name) => name.startsWith('bg-')).sort()).toEqual(['bg-1.log', 'bg-2.log'])
+    expect(names.filter((name) => !name.startsWith('bg-'))).toHaveLength(BASH_KEPT_OUTPUTS)
+    expect(await saveFullOutput(dir, 'bg-1', '调用')).toBe(path.join(dir, 'call-bg-1.log'))
+    expect(await fs.readFile(path.join(dir, 'bg-1.log'), 'utf8')).toBe('后台')
+  })
+
   it('给模型的文字:不超过 32KB 原样;超过给头 8KB、中间一行、尾巴,总长不超过 32KB,多字节字符不切半', () => {
     expect(textForModel('短', '/x.log')).toBe('短')
     const exact = 'a'.repeat(TOOL_RESULT_INLINE_LIMIT_BYTES)

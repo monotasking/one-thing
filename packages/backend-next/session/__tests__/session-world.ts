@@ -8,6 +8,7 @@ import type { HttpServerAddress } from '@onething/backend-next/http-server'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { JobRunner } from '@onething/backend-next/job'
 import type { Logger } from '@onething/backend-next/logging'
+import type { BackgroundCommands } from '@onething/backend-next/process'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import type { Settings } from '@onething/backend-next/settings'
 import { ModelCalls } from '@onething/backend-next/provider-call'
@@ -33,6 +34,7 @@ export interface World {
   readonly inbox: Inbox
   readonly jobs: JobRunner
   readonly credentials: CredentialsPool
+  readonly background: BackgroundCommands
   readonly address: HttpServerAddress | null
   reopen(options?: { readonly offlineMs?: number }): Promise<World>
   crash(): Promise<World>
@@ -62,7 +64,7 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
   return {
     root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models,
-    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, jobs: backend.jobs, credentials: backend.credentials, address: backend.address(),
+    fake: fake.provider, sessions: backend.sessions, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, jobs: backend.jobs, credentials: backend.credentials, background: backend.background, address: backend.address(),
     reopen: async (reopenOptions = {}) => {
       await backend.dispose()
       return buildWorld({ ...options, root, clock: createManualClock(clock.now() + (reopenOptions.offlineMs ?? 0)) })

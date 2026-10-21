@@ -107,7 +107,7 @@ afterAll(async () => { await fs.rm(scratchRoot, { recursive: true, force: true }
 
 const toolkitOf = (tools: readonly Tool[], permissions = deskOf()) => new Toolkit({
   coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined },
+  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
@@ -400,7 +400,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
       coreTools: [remembering], deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
-      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined },
+      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
     })
     const always = answering(desk, 'always')
     await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)

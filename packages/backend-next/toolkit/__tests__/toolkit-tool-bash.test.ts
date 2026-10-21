@@ -5,7 +5,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createManualClock, systemClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
-import { Processes } from '@onething/backend-next/process'
+import { BackgroundCommands, Processes } from '@onething/backend-next/process'
+import { SignalBus } from '@onething/backend-next/signal'
 import type { ToolResultData } from '@onething/contract/stages'
 import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-runner.js'
 import type { ToolContext } from '../toolkit-tool.js'
@@ -14,12 +15,17 @@ import { BASH_HEAD_BYTES } from '../tools/toolkit-tool-bash-output.js'
 
 let root: string
 let workdir: string
+let background: BackgroundCommands
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-bash-'))
   workdir = path.join(root, 'workdir')
   await fs.mkdir(workdir)
+  background = new BackgroundCommands({ clock: systemClock, log: noopLogger, signals: new SignalBus() })
 })
-afterEach(async () => { await fs.rm(root, { recursive: true, force: true }) })
+afterEach(async () => {
+  await background.dispose()
+  await fs.rm(root, { recursive: true, force: true })
+})
 
 interface Run {
   readonly ctx: ToolContext
@@ -30,7 +36,7 @@ function context(patch: Partial<ToolContext> = {}): Run {
   const live: string[] = []
   const ctx: ToolContext = {
     sessionId: 's', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(root, 'scratch', 's'),
-    signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+    signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined }, background,
     liveOutput: (text) => { live.push(text) },
     loadTools: () => Promise.reject(new Error('bash 不加载工具')), askPermission: () => Promise.reject(new Error('bash 不在跑到一半时问人')), deliver: () => Promise.reject(new Error('bash 不交文件')),
     ...patch,
@@ -84,13 +90,15 @@ describe('bash 在伪终端里跑(bash.md §2–§4)', () => {
   it('§7.4 timeout 是秒:缺省 120,给了就用,超过 600 按 600,不是正数按缺省;旧参数 timeoutMs 不认', () => {
     expect(BASH_DEFAULT_TIMEOUT_SECONDS).toBe(120)
     expect(BASH_MAX_TIMEOUT_SECONDS).toBe(600)
-    expect(bashTool.parse({ command: 'ls' })).toEqual({ command: 'ls', timeout: 120 })
-    expect(bashTool.parse({ command: 'ls', timeout: 5 })).toEqual({ command: 'ls', timeout: 5 })
-    expect(bashTool.parse({ command: 'ls', timeout: 601 })).toEqual({ command: 'ls', timeout: 600 })
-    expect(bashTool.parse({ command: 'ls', timeout: 0 })).toEqual({ command: 'ls', timeout: 120 })
-    expect(bashTool.parse({ command: 'ls', timeout: -3 })).toEqual({ command: 'ls', timeout: 120 })
-    expect(bashTool.parse({ command: 'ls', timeoutMs: 1_000 })).toEqual({ command: 'ls', timeout: 120 })
-    expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' } }, required: ['command'] })
+    expect(bashTool.parse({ command: 'ls' })).toEqual({ command: 'ls', timeout: 120, background: false })
+    expect(bashTool.parse({ command: 'ls', timeout: 5 })).toEqual({ command: 'ls', timeout: 5, background: false })
+    expect(bashTool.parse({ command: 'ls', timeout: 601 })).toEqual({ command: 'ls', timeout: 600, background: false })
+    expect(bashTool.parse({ command: 'ls', timeout: 0 })).toEqual({ command: 'ls', timeout: 120, background: false })
+    expect(bashTool.parse({ command: 'ls', timeout: -3 })).toEqual({ command: 'ls', timeout: 120, background: false })
+    expect(bashTool.parse({ command: 'ls', timeoutMs: 1_000 })).toEqual({ command: 'ls', timeout: 120, background: false })
+    expect(bashTool.parse({ command: 'ls', background: true })).toEqual({ command: 'ls', timeout: 120, background: true })
+    expect(bashTool.parse({ command: 'ls', background: 'yes' })).toEqual({ command: 'ls', timeout: 120, background: false })
+    expect(bashTool.inputSchema).toEqual({ type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' }, background: { type: 'boolean' } }, required: ['command'] })
   })
 
   it('§7.4 到点整组杀掉:时钟走过 timeout 秒,命令和它 & 出去的进程一起死,结果末尾写「超时 N 秒,已杀掉」', async () => {
@@ -162,11 +170,55 @@ describe('bash 在伪终端里跑(bash.md §2–§4)', () => {
   })
 })
 
+describe('bash 后台命令(bash.md §5–§6)', () => {
+  const logOf = (number: number): string => path.join(root, 'scratch', 's', `bg-${number}.log`)
+  const readLog = (number: number): Promise<string> => fs.readFile(logOf(number), 'utf8').catch(() => '')
+
+  it('§7.6 background: true 马上返回编号、进程号、输出文件;输出持续写进文件,是去掉颜色的纯文字,\\r 进度条只留最后的样子;登记表里在跑;stop 整组杀掉', async () => {
+    const started = Date.now()
+    const result = await bash({ command: "printf '\\033[32mone\\033[0m\\n'; for i in 1 2 3; do printf '\\rstep %d' $i; sleep 0.05; done; echo; sleep 0.8; printf 'two\\n'; sleep 30", background: true })
+    expect(Date.now() - started).toBeLessThan(2_000)
+    const match = /^后台命令 #1 已起:进程号 (\d+),输出写在 (.+);看输出用 read 或 tail -n 50 读这个文件,停用 kill (\d+)$/.exec(result)
+    expect(match?.[2]).toBe(logOf(1))
+    const pid = Number(match?.[1])
+    expect(Number(match?.[3])).toBe(pid)
+    expect(background.list('s')).toMatchObject([{ number: 1, pid, outputFile: logOf(1), status: 'running' }])
+    await waitFor(async () => (await readLog(1)) === 'one\nstep 3\n')
+    await waitFor(async () => (await readLog(1)) === 'one\nstep 3\ntwo\n')
+    expect(await background.stop('s', 1)).toMatchObject({ stopped: true, command: { status: 'exited', signal: 'SIGKILL' } })
+    expect(await goneWithin(pid, 1_000)).toBe(true)
+    expect(await readLog(1)).toBe('one\nstep 3\ntwo\n')
+  })
+
+  it('主进程自己退出:它 & 出去的进程整组杀掉,条目记退出码,没换行的最后一行也写进文件;进程组跑着时记在表上、退出后删掉;不受 timeout 限制', async () => {
+    const tracked: string[] = []
+    const run = context({ processGroups: { track: (pgid) => { tracked.push(`+${pgid}`); return () => { tracked.push(`-${pgid}`) } } } })
+    const result = await bash({ command: "sleep 30 & echo $!; sleep 1.2; printf 'last'; exit 4", background: true, timeout: 1 }, run)
+    const pid = Number(/进程号 (\d+)/.exec(result)?.[1])
+    await waitFor(() => background.list('s')[0]?.status === 'exited')
+    expect(background.list('s')[0]).toMatchObject({ exitCode: 4, signal: null })
+    const [childPid, last] = (await readLog(1)).split('\n')
+    expect(last).toBe('last')
+    expect(await readLog(1)).toBe(`${childPid}\nlast\n`)
+    expect(await goneWithin(Number(childPid), 1_000)).toBe(true)
+    expect(tracked).toEqual([`+${pid}`, `-${pid}`])
+  })
+
+  it('清屏(\\033[2J)前的那一屏推进文件,不丢;编号在会话内接着数', async () => {
+    await bash({ command: 'true', background: true })
+    await waitFor(() => background.list('s')[0]?.status === 'exited')
+    await bash({ command: "printf 'a1\\na2\\n'; printf '\\033[2J\\033[Hb1\\n'; exit 0", background: true })
+    await waitFor(() => background.list('s')[1]?.status === 'exited')
+    expect(await readLog(1)).toBe('')
+    expect(await readLog(2)).toBe('a1\na2\nb1\n')
+  })
+})
+
 const text = (r: ToolResultData): string => ('text' in r ? String(r.text) : '')
 
-async function waitFor(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 500 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 10))
-  expect(condition()).toBe(true)
+async function waitFor(condition: () => boolean | Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 500 && !(await condition()); i++) await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(await condition()).toBe(true)
 }
 
 async function settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {

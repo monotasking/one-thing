@@ -1,5 +1,6 @@
 import { agentContract } from './agent.js'
 import { backendContract } from './backend.js'
+import { backgroundContract } from './background.js'
 import { costContract } from './cost.js'
 import { credentialsContract } from './credentials.js'
 import { extensionsContract } from './extensions.js'
@@ -18,7 +19,7 @@ import { translateContract } from './translate.js'
 import { translateReviewContract } from './translate-review.js'
 import { wechatContract } from './wechat.js'
 
-export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract, credentialsContract, extensionsContract]
+export const CORE_CONTRACTS: readonly Contract[] = [backendContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract, credentialsContract, extensionsContract, backgroundContract]
 
 export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract, mcpContract, openaiCompatibleContract, wechatContract]
 

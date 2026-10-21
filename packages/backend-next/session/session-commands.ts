@@ -5,7 +5,7 @@ import type { SessionBudget, SessionStatus } from '@onething/contract/session'
 import type { Attachment, Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
-import { appendable, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type BackgroundCommandFact, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -91,6 +91,7 @@ export interface SessionDeps {
   readonly log: Logger
   readonly clock: Clock
   readonly notices: NoticeBoard
+  readonly background: { facts(sessionId: string): readonly BackgroundCommandFact[] }
 }
 
 export interface SendInput {
@@ -213,7 +214,7 @@ export class Session {
   }
 
   environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo() })
+    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo(), background: this.deps.background.facts(this.id) })
   }
 
   async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {

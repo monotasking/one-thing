@@ -39,6 +39,17 @@ export interface TurnBlock {
 
 export type SystemPromptMode = { readonly mode: 'compose' } | { readonly mode: 'replace'; readonly text: string }
 
+export interface BackgroundCommandFact {
+  readonly number: number
+  readonly command: string
+  readonly pid: number
+  readonly outputFile: string
+  readonly running: boolean
+  readonly runningMinutes: number | null
+  readonly exitCode: number | null
+  readonly signal: string | null
+}
+
 export interface SessionEnvironment {
   readonly sessionId: string
   readonly kind: SessionKind
@@ -47,6 +58,7 @@ export interface SessionEnvironment {
   readonly ordinal: number | null
   readonly channel: SessionChannel | null
   readonly yolo: boolean
+  readonly background: readonly BackgroundCommandFact[]
   readonly ext: Readonly<Record<string, unknown>>
   readonly inputsHash: string
   providerId: string

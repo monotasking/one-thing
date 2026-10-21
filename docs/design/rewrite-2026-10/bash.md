@@ -1,6 +1,6 @@
 # bash:真终端、实时输出、后台命令与它的生命周期(10-21)
 
-状态:10-21 用户拍定(交接 U42,「好,按推荐」;运行时见 U43),笔 4c-0、4c-1 已落地,4c-2 待做,分笔见 §8。权限(问不问、「以后不问」)不在这里,见 `permission.md` §4。
+状态:10-21 用户拍定(交接 U42,「好,按推荐」;运行时见 U43),笔 4c-0、4c-1、4c-2 已落地,分笔见 §8。权限(问不问、「以后不问」)不在这里,见 `permission.md` §4。
 
 **判据**:说明短,一行一件事;能用 bash 自己做的不另加工具(看输出用 `read` / `tail`,停用 `kill`);后台命令的生命周期由程序管,不留孤儿;你看到的和终端里一样,模型拿到的是干净的文字。
 
@@ -79,4 +79,4 @@
 - **笔 4c-0 后端进程改用 node 跑**(U43,已做,细节见交接 U43):`next:backend`、CLI 拉起后端、冒烟与门里起后端的地方都换成 node 24 + 现成的 TypeScript 加载器;冒烟全绿,报一下 bun 与 node 起后端的耗时对比。
 
 - **笔 4c-1 真终端与输出**(已做;实现多定的:实时输出信号叫 `tool.output { sessionId, runId, toolCallId, seq, text }`,掉线不补;`ToolContext` 多 `callId`、`scratchDir`、`liveOutput(text)` 三格,别的工具也能报进度;CLI 的 `chat` 把实时输出打到 stderr,stdout 仍只有 NDJSON;尾巴是 24KB 减中间那一行,免得被统一封顶再截;终端另留 10000 行回滚,超出时文字第一行如实写「输出超过 N 行,更早的没有留下」;`node-pty` 第一次起伪终端时才加载;工作目录被删时报「工作目录不在了」;根 `trustedDependencies` 加 `node-pty`,Linux 上装依赖时现编,要 CI 第一次跑来证明):`node-pty` 与 `@xterm/headless` 两个依赖(两份锁文件;先证 §2 末尾那一条);伪终端跑法与环境变量;结束后清进程组;实时输出信号;渲染给模型的纯文字;头尾截断与完整输出文件;`timeout` 秒;说明逐字。§7 的 1–5、8。
-- **笔 4c-2 后台命令**:`background`;登记表与生命周期;契约三条;环境块 `background`;会话删除时的清理。§7 的 6–7。
+- **笔 4c-2 后台命令**(已做;实现多定的:输出文件由另一只不显示画面的终端只写「定下来」的行 —— 滚出画面的行、光标上方超过 500 毫秒没变的行、退出时剩下的行,`\r` 进度条只留最后一帧,光标上移改多行的进度(docker 那种)留第一版;实时信号 `background.output { sessionId, number, seq, text }`,合批抽成核心通用件 `SignalBatch`,`tool.output` 也用它;契约 `background` 的 `list` / `stop` / `clear`,`stop` 用 SIGKILL 整组杀;环境块按笔 1 的做法 —— 核心给只读事实 `background`、workspace 渲染,在跑时长按分钟取整,分钟变了才重算;登记表 `process/process-background.ts` 的 `BackgroundCommands`;编号在一次后端运行里递增,重启从 1 起;这一轮被中止时后台命令不停;`bg-` 文件不进 50 份上限):`background`;登记表与生命周期;契约三条;环境块 `background`;会话删除时的清理。§7 的 6–7。

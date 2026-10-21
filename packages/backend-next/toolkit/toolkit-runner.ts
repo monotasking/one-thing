@@ -6,10 +6,10 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
-import type { SignalBus } from '@onething/backend-next/signal'
+import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
-import { ToolLiveOutput } from './toolkit-live-output.js'
+import { TOOL_OUTPUT_SIGNAL } from './toolkit-live-output.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
@@ -69,6 +69,7 @@ export interface ToolkitOptions {
   readonly signals: SignalBus
   readonly scratchRoot: string
   readonly processGroups: ToolContext['processGroups']
+  readonly background: ToolContext['background']
 }
 
 export class Toolkit {
@@ -224,7 +225,7 @@ export class Toolkit {
     if (permission.always === true && always !== null) await this.remember(item, always)
     let result: ToolResultData
     let ok = true
-    const live = new ToolLiveOutput(this.options.signals, this.options.clock, { sessionId: context.sessionId, runId: context.runId, toolCallId: call.id })
+    const live = new SignalBatch(this.options.signals, this.options.clock, TOOL_OUTPUT_SIGNAL, { sessionId: context.sessionId, runId: context.runId, toolCallId: call.id })
     try {
       result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder, live)))
     } catch (err) {
@@ -269,13 +270,13 @@ export class Toolkit {
     }
   }
 
-  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, live: ToolLiveOutput): ToolContext {
+  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, live: SignalBatch<object>): ToolContext {
     const { call, tool } = item
     let questions = 0
     return {
       sessionId: context.sessionId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
       scratchDir: this.scratchDirOf(context.sessionId), signal: context.signal,
-      log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
+      log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups, background: this.options.background,
       liveOutput: (text) => { live.write(text) },
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {

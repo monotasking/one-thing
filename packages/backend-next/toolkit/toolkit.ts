@@ -8,7 +8,7 @@ export type { ToolCallInput, ToolRunContext, ToolkitRecorder, ToolRunOutcome, To
 export { footprintsConflict, planExecution } from './toolkit-schedule.js'
 export type { ToolFootprint } from './toolkit-schedule.js'
 export type { ToolSelection, ToolSet } from './toolkit-set.js'
-export { TOOL_OUTPUT_SIGNAL, TOOL_OUTPUT_BATCH_MS } from './toolkit-live-output.js'
+export { TOOL_OUTPUT_SIGNAL } from './toolkit-live-output.js'
 export type { ToolOutputSignal } from './toolkit-live-output.js'
 export { Tool, ToolArgsError, TOUCHES_EVERYTHING } from './toolkit-tool.js'
 export type { AlwaysOption, TableQuestion, ToolContext } from './toolkit-tool.js'

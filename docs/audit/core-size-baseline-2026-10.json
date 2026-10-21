@@ -69,8 +69,9 @@
       ]
     },
     "process": {
-      "lines": 159,
+      "lines": 290,
       "classes": [
+        "BackgroundCommands",
         "Processes"
       ]
     },
@@ -95,7 +96,7 @@
       ]
     },
     "session": {
-      "lines": 1818,
+      "lines": 1821,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -118,8 +119,9 @@
       ]
     },
     "signal": {
-      "lines": 19,
+      "lines": 46,
       "classes": [
+        "SignalBatch",
         "SignalBus"
       ]
     },
@@ -136,7 +138,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1376,
+      "lines": 1447,
       "classes": [
         "BashTool",
         "FileTool",
@@ -149,7 +151,7 @@
       ]
     }
   },
-  "rootLines": 207,
-  "contractLines": 1834,
-  "totalLines": 11391
+  "rootLines": 215,
+  "contractLines": 1896,
+  "totalLines": 11693
 }

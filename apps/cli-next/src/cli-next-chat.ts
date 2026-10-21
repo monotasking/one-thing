@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { backgroundContract } from '@onething/contract/background'
 import { sessionContract } from '@onething/contract/session'
 import type { SignalPayload, StreamFrame } from '@onething/contract/contract-define'
 import { flagString, flagStrings, type ParsedArgs } from './cli-next-args.js'
@@ -7,7 +8,11 @@ import { printJson, usage } from './cli-next-output.js'
 
 const TOOL_OUTPUT: keyof typeof sessionContract.signals = 'tool.output'
 
+const BACKGROUND_OUTPUT: keyof typeof backgroundContract.signals = 'background.output'
+
 type ToolOutput = SignalPayload<typeof sessionContract, 'tool.output'>
+
+type BackgroundOutput = SignalPayload<typeof backgroundContract, 'background.output'>
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
@@ -41,10 +46,16 @@ export async function runChat(args: ParsedArgs): Promise<number> {
       if (frame.kind === 'ready') continue
       if (frame.kind === 'signal' && (frame.payload as { sessionId?: string }).sessionId !== sessionId) continue
       if (frame.kind === 'signal' && frame.name === TOOL_OUTPUT) {
-        showToolOutput(frame.payload as ToolOutput, unfinishedLines)
+        const output = frame.payload as ToolOutput
+        showLiveOutput(output.toolCallId, output.text, unfinishedLines)
         continue
       }
-      if (frame.kind === 'record' && (frame.record as { type: string }).type === 'toolCall/result') endToolOutput((frame.record as { data: { id: string } }).data.id, unfinishedLines)
+      if (frame.kind === 'signal' && frame.name === BACKGROUND_OUTPUT) {
+        const output = frame.payload as BackgroundOutput
+        showLiveOutput(`bg-${output.number}`, output.text, unfinishedLines)
+        continue
+      }
+      if (frame.kind === 'record' && (frame.record as { type: string }).type === 'toolCall/result') endLiveOutput((frame.record as { data: { id: string } }).data.id, unfinishedLines)
       printJson(frame)
       if (frame.kind !== 'record') continue
       const record = frame.record as { type: string; data: Record<string, unknown> }
@@ -60,18 +71,19 @@ export async function runChat(args: ParsedArgs): Promise<number> {
   printJson({ kind: 'sent', ...sent })
   await pump
   controller.abort()
+  if (unfinishedLines.size > 0) process.stderr.write('\n')
   process.off('SIGINT', onInterrupt)
   return aborting ? 130 : 0
 }
 
-function showToolOutput(output: ToolOutput, unfinishedLines: Set<string>): void {
-  process.stderr.write(output.text)
-  if (output.text.endsWith('\n')) unfinishedLines.delete(output.toolCallId)
-  else unfinishedLines.add(output.toolCallId)
+function showLiveOutput(key: string, text: string, unfinishedLines: Set<string>): void {
+  process.stderr.write(text)
+  if (text.endsWith('\n')) unfinishedLines.delete(key)
+  else unfinishedLines.add(key)
 }
 
-function endToolOutput(toolCallId: string, unfinishedLines: Set<string>): void {
-  if (unfinishedLines.delete(toolCallId)) process.stderr.write('\n')
+function endLiveOutput(key: string, unfinishedLines: Set<string>): void {
+  if (unfinishedLines.delete(key)) process.stderr.write('\n')
 }
 
 export type { StreamFrame }

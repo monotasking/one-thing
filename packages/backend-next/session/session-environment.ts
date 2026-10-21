@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FoldedMeta } from '@onething/contract/session-fold'
-import { appendable, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type BackgroundCommandFact, type SessionEnvironment } from '@onething/contract/stages'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Toolkit } from '@onething/backend-next/toolkit'
@@ -14,6 +14,7 @@ export interface EnvironmentInputs {
   readonly tools: readonly string[]
   readonly loadedTools: readonly string[]
   readonly yolo: boolean
+  readonly background: readonly BackgroundCommandFact[]
 }
 
 export interface SessionEnvironmentStateOptions {
@@ -65,6 +66,7 @@ export class SessionEnvironmentState {
       ordinal: inputs.meta.ordinal ?? null,
       channel: inputs.meta.channel ?? null,
       yolo: inputs.yolo,
+      background: inputs.background,
       ext: inputs.ext,
       inputsHash,
       providerId: inputs.meta.providerId ?? inputs.defaults.providerId,

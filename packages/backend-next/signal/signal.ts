@@ -1,3 +1,5 @@
+import type { Clock } from '@onething/backend-next/clock'
+
 export type SignalListener<T = unknown> = (payload: T) => void
 
 export class SignalBus {
@@ -19,5 +21,36 @@ export class SignalBus {
   onAny(listener: (name: string, payload: unknown) => void): () => void {
     this.any.add(listener)
     return () => { this.any.delete(listener) }
+  }
+}
+
+export const SIGNAL_BATCH_MS = 16
+
+export class SignalBatch<Source extends object> {
+  private pending = ''
+  private seq = 0
+  private cancelBatch: (() => void) | null = null
+
+  constructor(
+    private readonly signals: SignalBus,
+    private readonly clock: Clock,
+    private readonly name: string,
+    private readonly source: Source,
+  ) {}
+
+  write(text: string): void {
+    if (text.length === 0) return
+    this.pending += text
+    this.cancelBatch ??= this.clock.setTimeout(() => { this.flush() }, SIGNAL_BATCH_MS)
+  }
+
+  flush(): void {
+    this.cancelBatch?.()
+    this.cancelBatch = null
+    if (this.pending.length === 0) return
+    this.seq += 1
+    const text = this.pending
+    this.pending = ''
+    this.signals.emit(this.name, { ...this.source, seq: this.seq, text })
   }
 }

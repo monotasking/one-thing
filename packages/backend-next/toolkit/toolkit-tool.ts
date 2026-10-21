@@ -2,6 +2,7 @@ import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@oneth
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
+import type { BackgroundLaunch, BackgroundStarted } from '@onething/backend-next/process'
 import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
 
 export interface FileNotice {
@@ -25,6 +26,7 @@ export interface ToolContext {
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: { track(pgid: number): () => void }
+  readonly background: { start(launch: BackgroundLaunch): BackgroundStarted }
   liveOutput(text: string): void
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>

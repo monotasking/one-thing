@@ -9,7 +9,7 @@ import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
-import { Processes } from '@onething/backend-next/process'
+import { BackgroundCommands, Processes, backgroundRoutes } from '@onething/backend-next/process'
 import { ModelCalls, ProviderRegistry, modelsRoutes } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
@@ -19,6 +19,7 @@ import { inboxContract } from '@onething/contract/inbox'
 import { jobContract } from '@onething/contract/job'
 import { credentialsContract } from '@onething/contract/credentials'
 import { extensionsContract } from '@onething/contract/extensions'
+import { backgroundContract } from '@onething/contract/background'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -57,6 +58,7 @@ export class Backend {
     readonly credentials: CredentialsPool,
     readonly logins: CredentialsLogin,
     readonly processes: Processes,
+    readonly background: BackgroundCommands,
     readonly http: HttpServer,
     readonly clock: Clock,
     readonly log: Logger,
@@ -110,13 +112,14 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
+  const background = new BackgroundCommands({ clock, log: log.child('background'), signals })
   const toolkit = new Toolkit({
     coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, signals,
-    scratchRoot: options.toolScratchRoot ?? path.join(os.tmpdir(), 'onething'), processGroups: { track: (pgid) => processes.trackGroup(pgid) },
+    scratchRoot: options.toolScratchRoot ?? path.join(os.tmpdir(), 'onething'), processGroups: { track: (pgid) => processes.trackGroup(pgid) }, background,
   })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
-    stages: host, models, toolkit, permissions, executors, signals, defaults: options.defaults,
+    stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults,
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
@@ -133,14 +136,18 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     },
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, credentials, logins, processes, http, clock, log, startedAt)
-  backend.own(sessions.onAppended(({ sessionId, record }) => { if (record.type === 'session/deleted') void toolkit.removeScratch(sessionId) }))
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, sessions, inbox, jobs, settings, credentials, logins, processes, background, http, clock, log, startedAt)
+  backend.own(sessions.onAppended(({ sessionId, record }) => {
+    if (record.type === 'session/deleted') void background.forgetSession(sessionId).then(() => toolkit.removeScratch(sessionId))
+  }))
+  backend.own(background.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
   backend.own(() => logins.dispose())
   backend.own(() => sessions.close())
   backend.own(() => inbox.close())
   backend.own(() => jobs.dispose())
+  backend.own(() => background.dispose())
   backend.own(() => processes.dispose())
   backend.own(() => host.dispose())
   http.mount(sessionRoutes(sessions), [sessionContract])
@@ -150,6 +157,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(jobRoutes(jobs), [jobContract])
   http.mount(credentialsRoutes(credentials, logins), [credentialsContract])
   http.mount(extensionRoutes(host), [extensionsContract])
+  http.mount(backgroundRoutes(background), [backgroundContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
   await jobs.recoverAll()

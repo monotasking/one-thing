@@ -1,4 +1,4 @@
-import headless from '@xterm/headless'
+import headless, { type IBuffer } from '@xterm/headless'
 
 export const SCREEN_COLUMNS = 120
 
@@ -22,18 +22,23 @@ export class BashScreen {
   async finish(): Promise<ScreenText> {
     await new Promise<void>((resolve) => { this.terminal.write('', resolve) })
     const buffer = this.terminal.buffer.normal
-    const lines: string[] = []
-    for (let index = 0; index < buffer.length; index++) {
-      const line = buffer.getLine(index)
-      if (line === undefined) continue
-      const continued = buffer.getLine(index + 1)?.isWrapped === true
-      const text = line.translateToString(!continued)
-      if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text
-      else lines.push(text)
-    }
+    const lines = logicalLines(buffer, 0, buffer.length)
     while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
     const droppedEarlyLines = this.firstLine === undefined || this.firstLine.isDisposed
     this.terminal.dispose()
     return { text: lines.join('\n'), droppedEarlyLines }
   }
+}
+
+export function logicalLines(buffer: IBuffer, from: number, to: number): string[] {
+  const lines: string[] = []
+  for (let index = from; index < to; index++) {
+    const line = buffer.getLine(index)
+    if (line === undefined) continue
+    const continued = index + 1 < to && buffer.getLine(index + 1)?.isWrapped === true
+    const text = line.translateToString(!continued)
+    if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text
+    else lines.push(text)
+  }
+  return lines
 }

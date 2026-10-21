@@ -165,6 +165,25 @@ try {
     check('① bash 在伪终端里跑(bash.md):给模型的结果是渲染后的纯文字加 [exit 0];完整输出存在 <系统临时目录>/onething/<会话 id>/<调用 id>.log;chat 跑的时候把终端里的原样输出(\\r\\n 换行)实时打到自己的 stderr',
       rememberedResult?.result?.text === 'always-rule\n[exit 0]' && existsSync(rememberedLog) && readFileSync(rememberedLog, 'utf8') === 'always-rule\n[exit 0]' && remembered.raw.includes('always-rule\r\n'),
       JSON.stringify({ rememberedResult, rememberedLog, exists: existsSync(rememberedLog) }))
+    const backgroundCommand = 'echo bg-ready; sleep 30'
+    const backgroundChat = cli('chat', '--workdir', workdir, '--title', '后台命令', '--answer', 'allow', `!tool bash ${JSON.stringify({ command: backgroundCommand, background: true })}`)
+    const backgroundSessionId = backgroundChat.lines.find((l) => l?.kind === 'session')?.sessionId
+    const backgroundStarted = /^后台命令 #1 已起:进程号 (\d+),输出写在 ([^;]+);/.exec(String(recordsOf(backgroundChat.lines).find((r) => r.type === 'toolCall/result')?.data.result?.text))
+    const backgroundPid = Number(backgroundStarted?.[1])
+    const backgroundLog = backgroundStarted?.[2]
+    const backgroundBlock = cli('session', 'environment', `sessionId=${backgroundSessionId}`).lines[0]?.promptTurn?.find((block) => block.key === 'background')?.text
+    const backgroundLogged = await pollFor(() => backgroundLog !== undefined && existsSync(backgroundLog) && readFileSync(backgroundLog, 'utf8') === 'bg-ready\n', 3_000)
+    const backgroundListed = cli('background', 'list', `sessionId=${backgroundSessionId}`).lines[0]?.items
+    const backgroundStopped = cli('background', 'stop', `sessionId=${backgroundSessionId}`, 'number=1').lines[0]
+    const backgroundAfterStop = cli('background', 'list', `sessionId=${backgroundSessionId}`).lines[0]?.items
+    const backgroundCleared = cli('background', 'clear', `sessionId=${backgroundSessionId}`).lines[0]
+    check('① 后台命令(bash.md §5–§6):background: true 马上返回编号、进程号、输出文件;环境块 background 列出它在跑;输出文件写着纯文字 bg-ready;background list 列出在跑、stop 整组杀掉(答 stopped true、进程没了、list 里是 SIGKILL 退出)、clear 删掉条目与文件',
+      backgroundChat.code === 0 && backgroundPid > 0 && backgroundLog === path.join(os.tmpdir(), 'onething', String(backgroundSessionId), 'bg-1.log')
+        && backgroundBlock === `#1「${backgroundCommand}」在跑不到 1 分钟,进程号 ${backgroundPid},输出 ${backgroundLog}` && backgroundLogged
+        && backgroundListed?.length === 1 && backgroundListed[0].status === 'running' && backgroundListed[0].pid === backgroundPid
+        && backgroundStopped?.stopped === true && !alive(backgroundPid) && backgroundAfterStop?.[0]?.signal === 'SIGKILL'
+        && backgroundCleared?.removed === 1 && !existsSync(String(backgroundLog)),
+      JSON.stringify({ code: backgroundChat.code, backgroundStarted, backgroundBlock, backgroundLogged, backgroundListed, backgroundStopped, backgroundAfterStop, backgroundCleared, raw: backgroundChat.raw.slice(-400) }))
     const sameClass = cli('chat', '--workdir', workdir, '--title', '命令规则之后', '--answer', 'deny', bashTool('echo always-rule again'))
     const sameClassRecords = recordsOf(sameClass.lines)
     const otherProject = cli('chat', '--workdir', outsideDir, '--title', '别的项目', '--answer', 'deny', bashTool('echo always-rule'))

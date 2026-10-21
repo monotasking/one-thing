@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { TOOL_OUTPUT_BATCH_MS, TOOL_OUTPUT_SIGNAL, type ToolOutputSignal } from '@onething/backend-next/toolkit'
+import { SIGNAL_BATCH_MS } from '@onething/backend-next/signal'
+import { TOOL_OUTPUT_SIGNAL, type ToolOutputSignal } from '@onething/backend-next/toolkit'
 import { buildWorld, type World } from './session-world.js'
 
 let world: World
@@ -25,7 +26,7 @@ describe('bash 的实时输出与完整输出文件(bash.md §3–§4)', () => {
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.setYolo(true)
-    const ticking = setInterval(() => { world.clock.advance(TOOL_OUTPUT_BATCH_MS) }, 10)
+    const ticking = setInterval(() => { world.clock.advance(SIGNAL_BATCH_MS) }, 10)
     try {
       await session.send({ text: '跑一下' })
       expect((await session.idle())?.outcome).toBe('completed')
