@@ -114,7 +114,7 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       output: z.object({ answered: z.boolean() }),
     },
     setYolo: {
-      description: '切一个会话的 YOLO 开关。开:之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo);关(普通):表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外);bash 每条都问。切换记一条 session/yolo-changed,只影响之后的调用,正在等的卡照旧等人答;和现在一样就不记。新会话的开关取设置 permissions.defaultYolo(缺省关)。项目里的线程没有自己的开关,永远读项目当前的,这里切线程整条拒(YOLO_FOLLOWS_PROJECT)。答切完的值',
+      description: '切一个会话的 YOLO 开关。开:之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo);关(普通):表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外);bash 先问,用户放过的那类不问(放过的类按工作目录记在设置 permissions.commandRules,卡上答「这几类以后不问(本项目)」时记进去)。切换记一条 session/yolo-changed,只影响之后的调用,正在等的卡照旧等人答;和现在一样就不记。新会话的开关取设置 permissions.defaultYolo(缺省关)。项目里的线程没有自己的开关,永远读项目当前的,这里切线程整条拒(YOLO_FOLLOWS_PROJECT)。答切完的值',
       input: z.object({ sessionId: z.string().min(1), yolo: z.boolean() }),
       output: z.object({ yolo: z.boolean() }),
     },

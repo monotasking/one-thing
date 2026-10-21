@@ -7,7 +7,8 @@ const request = { sessionId: 's', runId: 'r', requestId: 'p1', toolCallId: 't1',
 const outside = { insideTable: false, yolo: false }
 const forever = { wait: 'forever', unanswered: 'reject' } as const
 const machine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' } as const
-const deskWith = (options: Partial<PermissionDeskOptions> = {}) => new PermissionDesk({ clock: createManualClock(), log: noopLogger, machine, ...options })
+const settings = { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) }
+const deskWith = (options: Partial<PermissionDeskOptions> = {}) => new PermissionDesk({ clock: createManualClock(), log: noopLogger, machine, settings, ...options })
 function recorder() {
   const log: string[] = []
   const r: PermissionRecorder = {

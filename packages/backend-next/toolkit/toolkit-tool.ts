@@ -2,7 +2,7 @@ import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@oneth
 import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
-import type { PermissionTable } from '@onething/backend-next/permission'
+import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
 
 export interface FileNotice {
   readonly text: string
@@ -32,6 +32,7 @@ export interface TableQuestion {
   readonly workdir: string | null
   readonly table: PermissionTable
   readonly byEffects: boolean
+  readonly commandRules: CommandRules
 }
 
 export interface AlwaysOption {
@@ -73,8 +74,8 @@ export abstract class Tool<Args = unknown> {
     return Promise.resolve(question.byEffects)
   }
 
-  alwaysOption(_args: Args): AlwaysOption | null {
-    return null
+  alwaysOption(_args: Args, _question: TableQuestion): Promise<AlwaysOption | null> {
+    return Promise.resolve(null)
   }
 
   askTitle(_args: Args, rawArgs: unknown): string {
@@ -110,6 +111,6 @@ export abstract class Tool<Args = unknown> {
   }
 }
 
-function clipped(text: string, limit = 80): string {
+export function clipped(text: string, limit = 80): string {
   return text.length > limit ? `${text.slice(0, limit - 3)}…` : text
 }

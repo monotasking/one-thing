@@ -17,7 +17,7 @@ describe('workspace 扩展', () => {
     expect(lines[0]).toBe('<system-reminder>')
     expect(lines[1].startsWith(`workdir: ${world.workdir}(`)).toBe(true)
     expect(lines[1]).toMatch(/\([^,)]+,[^)]+\)$/)
-    expect(lines[2]).toBe('permissions: 普通模式:读文件、写工作目录不问;读敏感目录、写工作目录以外要问;跑命令每条都问。')
+    expect(lines[2]).toBe('permissions: 普通模式:读文件、写工作目录不问;读 ~/.ssh 这类敏感目录、写工作目录以外要问;跑命令要问,用户放过的那类不问。')
     expect(lines[3]).toBe(`date: ${formatLocalDate(world.clock.now())}`)
     expect(lines[4]).toBe('</system-reminder>')
     const before = formatLocalDate(world.clock.now())

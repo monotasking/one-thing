@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -150,6 +150,20 @@ try {
       yoloOn.code === 0 && JSON.stringify(yoloOn.lines[0]) === '{"yolo":true}' && yoloLedger.some((r) => r.type === 'session/yolo-changed' && r.data.yolo === true)
         && yoloChat.code === 0 && !typesOf(yoloChat.lines).includes('permission/asked') && waived?.data.by === 'yolo' && readFileSync(yoloFile, 'utf8') === 'yolo',
       `${yoloOn.raw}\ncode=${yoloChat.code} types=${typesOf(yoloChat.lines).join(' > ')}`)
+    const bashTool = (command) => `!tool bash ${JSON.stringify({ command })}`
+    const remembered = cli('chat', '--workdir', workdir, '--title', '命令规则', '--answer', 'always', bashTool('echo always-rule'))
+    const rememberedRecords = recordsOf(remembered.lines)
+    const rememberedAnswer = rememberedRecords.find((r) => r.type === 'permission/answered')?.data
+    const commandRules = cli('settings', 'get', 'id=permissions').lines[0]?.value?.commandRules
+    const sameClass = cli('chat', '--workdir', workdir, '--title', '命令规则之后', '--answer', 'deny', bashTool('echo always-rule again'))
+    const sameClassRecords = recordsOf(sameClass.lines)
+    const otherProject = cli('chat', '--workdir', outsideDir, '--title', '别的项目', '--answer', 'deny', bashTool('echo always-rule'))
+    check('① bash 卡答「以后不问」(chat --answer always):卡的标题是命令本身、answered 记 always;settings permissions.commandRules 按工作目录真实路径记下 echo always-rule;同一工作目录的新会话跑同一类不出卡、结果 ok;别的工作目录照样出卡',
+      remembered.code === 0 && rememberedRecords.find((r) => r.type === 'permission/asked')?.data.title === 'echo always-rule' && rememberedAnswer?.decision === 'allow' && rememberedAnswer?.always === true
+        && JSON.stringify(commandRules?.[realpathSync.native(workdir)]) === '["echo always-rule"]'
+        && sameClass.code === 0 && !sameClassRecords.some((r) => r.type.startsWith('permission/')) && sameClassRecords.find((r) => r.type === 'toolCall/result')?.data.ok === true
+        && otherProject.code === 0 && typesOf(otherProject.lines).includes('permission/asked'),
+      JSON.stringify({ commandRules, remembered: rememberedRecords.filter((r) => r.type.startsWith('permission/')), sameClass: sameClassRecords.filter((r) => r.type.startsWith('permission/') || r.type === 'toolCall/result'), other: typesOf(otherProject.lines), stderr: remembered.raw.slice(-300) }))
     check('① 内置扩展在真进程里跑着(花费记录随流出来)', types.includes('ext/cost/request'), types.join(' > '))
     check('① 回显说明第二次请求带着工具结果', chunksOf(chat.lines).startsWith('echo(1):'), chunksOf(chat.lines))
 

@@ -8,7 +8,7 @@ import { runInToolCall } from './toolkit-call-scope.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
-import { ToolArgsError, type AlwaysOption, type FileNotice, type Tool, type ToolContext } from './toolkit-tool.js'
+import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
@@ -198,10 +198,11 @@ export class Toolkit {
       await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, null)
       return
     }
-    const always = tool.alwaysOption(args)
+    const question = await this.question(item, context, table)
+    const always = await this.alwaysOption(item, question)
     const permission = await this.options.permissions.decide(
       { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}`, toolCallId: call.id, title: tool.askTitle(args, call.args), effects: tool.effects, alwaysLabel: always?.label ?? null },
-      { insideTable: await this.insideTable(item, context, table), yolo: context.yolo() },
+      { insideTable: await this.insideTable(item, question), yolo: context.yolo() },
       context.askPolicy,
       recorder,
       context.signal,
@@ -236,13 +237,26 @@ export class Toolkit {
     }
   }
 
-  private async insideTable(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<boolean> {
+  private async question(item: PreparedCall, context: ToolRunContext, table: PermissionTable): Promise<TableQuestion> {
     const byEffects = !this.options.permissions.needsAsking(item.tool.effects)
+    return { workdir: context.workdir, table, byEffects, commandRules: await this.options.permissions.commandRulesFor(context.workdir) }
+  }
+
+  private async insideTable(item: PreparedCall, question: TableQuestion): Promise<boolean> {
     try {
-      return await item.tool.insideTable(item.args, { workdir: context.workdir, table, byEffects })
+      return await item.tool.insideTable(item.args, question)
     } catch (err) {
       this.options.log.warn('tool could not tell whether the call is inside the permission table, asking', { toolId: item.tool.id, callId: item.call.id, err })
       return false
+    }
+  }
+
+  private async alwaysOption(item: PreparedCall, question: TableQuestion): Promise<AlwaysOption | null> {
+    try {
+      return await item.tool.alwaysOption(item.args, question)
+    } catch (err) {
+      this.options.log.warn('tool could not offer an always option, the card has none', { toolId: item.tool.id, callId: item.call.id, err })
+      return null
     }
   }
 

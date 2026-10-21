@@ -62,7 +62,7 @@ export function canWrite(table: PermissionTable, realPath: string): boolean {
   return canRead(table, realPath) && table.writable.some((region) => isWithin(realPath, region)) && !table.writeProtected.some((region) => isWithin(realPath, region))
 }
 
-function isWithin(file: string, region: string): boolean {
+export function isWithin(file: string, region: string): boolean {
   const relative = path.relative(region, file)
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
 }

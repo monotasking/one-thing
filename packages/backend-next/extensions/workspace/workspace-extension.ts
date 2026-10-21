@@ -5,7 +5,7 @@ import { defineExtension } from '@onething/backend-next/extension'
 const PLATFORM_NAMES: Readonly<Record<string, string>> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }
 
 export const PERMISSION_MODE_LINES = {
-  normal: '普通模式:读文件、写工作目录不问;读敏感目录、写工作目录以外要问;跑命令每条都问。',
+  normal: '普通模式:读文件、写工作目录不问;读 ~/.ssh 这类敏感目录、写工作目录以外要问;跑命令要问,用户放过的那类不问。',
   yolo: 'YOLO 模式:读写文件、跑命令都不问,直接做',
 } as const
 

@@ -1,13 +1,24 @@
+import path from 'node:path'
 import type { ToolResultData } from '@onething/contract/stages'
+import { canonicalPath } from '@onething/backend-next/permission'
 import { ProcessTool } from '../toolkit-process-tool.js'
 import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-runner.js'
-import type { ToolContext } from '../toolkit-tool.js'
+import { NO_WORKDIR_REFUSAL, clipped, type AlwaysOption, type TableQuestion, type ToolContext } from '../toolkit-tool.js'
+import { classifyShell, type CommandVerdict } from './toolkit-tool-bash-classify.js'
+import { bashParser } from './toolkit-tool-bash-grammar.js'
+import { parseShell } from './toolkit-tool-bash-parse.js'
 
 export const BASH_DEFAULT_TIMEOUT_MS = 30_000
+
+export const BASH_ASK_TITLE_LIMIT = 200
 
 export interface BashArgs {
   readonly command: string
   readonly timeoutMs: number
+}
+
+export function commandRulesLabel(classes: readonly string[]): string {
+  return `${classes.map((name) => `\`${name}\``).join('、')} ${classes.length === 1 ? '这类' : '这几类'}以后不问(本项目)`
 }
 
 export class BashTool extends ProcessTool<BashArgs> {
@@ -28,10 +39,31 @@ export class BashTool extends ProcessTool<BashArgs> {
     return { command: this.requireString(args, 'command'), timeoutMs: timeout !== undefined && timeout > 0 ? timeout : BASH_DEFAULT_TIMEOUT_MS }
   }
 
+  override async insideTable(args: BashArgs, question: TableQuestion): Promise<boolean> {
+    return (await this.verdict(args, question)).kind === 'allowed'
+  }
+
+  override async alwaysOption(args: BashArgs, question: TableQuestion): Promise<AlwaysOption | null> {
+    const verdict = await this.verdict(args, question)
+    if (verdict.kind !== 'ask' || verdict.remember === null) return null
+    const classes = verdict.remember
+    return { label: commandRulesLabel(classes), remember: () => question.commandRules.remember(classes) }
+  }
+
+  override askTitle(args: BashArgs): string {
+    return clipped(args.command, BASH_ASK_TITLE_LIMIT)
+  }
+
   async run(args: BashArgs, ctx: ToolContext): Promise<ToolResultData> {
     const outcome = await this.spawnShell(ctx, args.command, args.timeoutMs)
     if (outcome.spawnError !== null) throw new Error(this.render(outcome, args.timeoutMs))
     return { text: this.render(outcome, args.timeoutMs) }
+  }
+
+  private async verdict(args: BashArgs, question: TableQuestion): Promise<CommandVerdict> {
+    if (question.workdir === null) throw new Error(NO_WORKDIR_REFUSAL)
+    const parsed = parseShell(await bashParser(), args.command)
+    return classifyShell(parsed, { workdir: await canonicalPath(path.resolve(question.workdir)), table: question.table, allowed: question.commandRules.allowed, realPath: canonicalPath })
   }
 }
 

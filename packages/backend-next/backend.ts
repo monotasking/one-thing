@@ -104,6 +104,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const permissions = new PermissionDesk({
     clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'],
     machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot },
+    settings: { get: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID), patch: (patch) => settings.patch(PERMISSION_SETTINGS_ID, patch) },
   })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()

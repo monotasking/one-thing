@@ -47,8 +47,8 @@ export class McpTool extends Tool<Record<string, unknown>> {
     return this.server.approval() === 'auto' ? Promise.resolve(true) : super.insideTable(args, question)
   }
 
-  alwaysOption(): AlwaysOption {
-    return { label: MCP_ALWAYS_LABEL, remember: () => this.server.approveAutomatically() }
+  alwaysOption(): Promise<AlwaysOption> {
+    return Promise.resolve({ label: MCP_ALWAYS_LABEL, remember: () => this.server.approveAutomatically() })
   }
 
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {

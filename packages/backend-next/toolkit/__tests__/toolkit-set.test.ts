@@ -22,7 +22,7 @@ class StubTool extends Tool {
 
 const toolkit = () => new Toolkit({
   coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' } }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) } }), log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
 const setsOf = (...sets: ToolSet[]) => new Map(sets.map((set) => [set.id, set]))
 const tools = new Set(['bash', 'read', 'write', 'web'])

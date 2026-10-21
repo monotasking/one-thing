@@ -3,6 +3,8 @@ import type { PermissionDecision } from '@onething/contract/session-records'
 import type { AskPolicy } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
+import { CommandRuleBook, type CommandRules } from './permission-command-rules.js'
+import type { PermissionSettingsAccess } from './permission-settings.js'
 import type { PermissionMachine, PermissionTable } from './permission-table.js'
 import { loadPermissionTable } from './permission-table-load.js'
 
@@ -47,6 +49,7 @@ export interface PermissionDeskOptions {
   readonly clock: Clock
   readonly log: Logger
   readonly machine: PermissionMachine
+  readonly settings: PermissionSettingsAccess
   readonly autoAllowEffects?: readonly string[]
   readonly readOnlyEffects?: readonly string[]
 }
@@ -60,10 +63,12 @@ export class PermissionDesk {
   private readonly pendingBySession = new Map<string, Map<string, Pending>>()
   private readonly autoAllow: Set<string>
   private readonly readOnly: Set<string>
+  private readonly commandRuleBook: CommandRuleBook
 
   constructor(private readonly options: PermissionDeskOptions) {
     this.autoAllow = new Set(options.autoAllowEffects ?? ['fs_read'])
     this.readOnly = new Set(options.readOnlyEffects ?? ['fs_read'])
+    this.commandRuleBook = new CommandRuleBook(options.settings)
   }
 
   needsAsking(effects: readonly string[]): boolean {
@@ -76,6 +81,10 @@ export class PermissionDesk {
 
   tableFor(workdir: string | null): Promise<PermissionTable> {
     return loadPermissionTable({ ...this.options.machine, workdir })
+  }
+
+  commandRulesFor(workdir: string | null): Promise<CommandRules> {
+    return this.commandRuleBook.of(workdir)
   }
 
   async decide(request: PermissionRequest, facts: PermissionFacts, policy: AskPolicy, recorder: PermissionRecorder, signal: AbortSignal): Promise<PermissionOutcome> {

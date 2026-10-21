@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost } from '@onething/backend-next/extension'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
-import { PermissionDesk, type PermissionReply } from '@onething/backend-next/permission'
+import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type PermissionRequest, type PermissionReply, type PermissionSettings, type PermissionSettingsAccess } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
 import { Tool, type AlwaysOption, type ToolContext } from '../toolkit-tool.js'
 import { CORE_TOOLS } from '../toolkit.js'
+import { commandRulesLabel } from '../tools/toolkit-tool-bash.js'
 
 class CountingTool extends Tool {
   readonly description = '占位'
@@ -63,14 +64,14 @@ class RememberingTool extends Tool {
   readonly events: string[] = []
   constructor(private readonly rememberFails = false) { super() }
   parse(args: unknown): unknown { return args }
-  alwaysOption(): AlwaysOption {
-    return {
+  alwaysOption(): Promise<AlwaysOption> {
+    return Promise.resolve({
       label: '以后都行',
       remember: () => {
         this.events.push('remember')
         return this.rememberFails ? Promise.reject(new Error('记不住')) : Promise.resolve()
       },
-    }
+    })
   }
   run(): Promise<ToolResultData> {
     this.events.push('run')
@@ -80,7 +81,27 @@ class RememberingTool extends Tool {
 
 const unusedMachine = { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' } as const
 
-const toolkitOf = (tools: readonly Tool[], permissions = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })) => new Toolkit({
+interface MemorySettings extends PermissionSettingsAccess {
+  readonly patches: Array<Partial<PermissionSettings>>
+}
+
+const memorySettings = (commandRules: PermissionSettings['commandRules'] = {}): MemorySettings => {
+  const current = { value: { defaultYolo: false, commandRules } as PermissionSettings }
+  const patches: Array<Partial<PermissionSettings>> = []
+  return {
+    patches,
+    get: () => current.value,
+    patch: (patch) => {
+      patches.push(patch)
+      current.value = { ...current.value, ...patch }
+      return Promise.resolve()
+    },
+  }
+}
+
+const deskOf = (machine: PermissionDeskOptions['machine'] = unusedMachine, settings: PermissionSettingsAccess = memorySettings()) => new PermissionDesk({ clock: systemClock, log: noopLogger, machine, settings })
+
+const toolkitOf = (tools: readonly Tool[], permissions = deskOf()) => new Toolkit({
   coreTools: tools, deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
   permissions, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
 })
@@ -185,7 +206,9 @@ describe('Toolkit.runBatch 与工作目录', () => {
 interface TableWorld {
   readonly home: string
   readonly workdir: string
+  readonly realWorkdir: string
   readonly elsewhere: string
+  readonly settings: MemorySettings
   readonly desk: PermissionDesk
   readonly kit: Toolkit
 }
@@ -195,8 +218,9 @@ async function withTableWorld(test: (world: TableWorld) => Promise<void>): Promi
   try {
     const [home, store, workdir, elsewhere] = ['home', 'store', 'work', 'elsewhere'].map((name) => path.join(root, name))
     for (const dir of [home, store, workdir, elsewhere]) await fs.mkdir(dir)
-    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home, platform: process.platform, storePath: store } })
-    await test({ home, workdir, elsewhere, desk, kit: toolkitOf([...CORE_TOOLS, new AskingTool()], desk) })
+    const settings = memorySettings()
+    const desk = deskOf({ home, platform: process.platform, storePath: store }, settings)
+    await test({ home, workdir, realWorkdir: await canonicalPath(workdir), elsewhere, settings, desk, kit: toolkitOf([...CORE_TOOLS, new AskingTool()], desk) })
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
@@ -351,7 +375,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
   }
 
   it('工具给了选项:卡带它的 alwaysLabel;答 always 先让工具记住、再跑这一次;答 allow 只跑不记;没给选项的工具卡上 alwaysLabel 是 null', async () => {
-    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })
+    const desk = deskOf()
     const remembering = new RememberingTool()
     const plain = new AskingTool()
     const kit = toolkitOf([remembering, plain], desk)
@@ -368,7 +392,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
 
   it('工具记不住:记一行 warn,这一次照样跑(人已经放行了)', async () => {
     const lines: Array<Record<string, unknown>> = []
-    const desk = new PermissionDesk({ clock: systemClock, log: noopLogger, machine: unusedMachine })
+    const desk = deskOf()
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
       coreTools: [remembering], deliverTools: [], stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
@@ -379,6 +403,99 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     expect(remembering.events).toEqual(['remember', 'run'])
     expect(always.results.get('c1')).toEqual({ text: '跑了', ok: true })
     expect(lines.filter((row) => row.level === 'warn').map((row) => [row.msg, row.toolId, row.callId])).toEqual([['tool could not remember the always answer, this call still runs', 'remembering', 'c1']])
+  })
+})
+
+describe('权限:bash 放过的那类不再问(命令规则)', () => {
+  const answeringCards = (desk: PermissionDesk, reply: PermissionReply) => {
+    const cards: PermissionRequest[] = []
+    const { recorder, results } = recording()
+    return {
+      cards, results,
+      recorder: { ...recorder, asked: (request) => {
+        cards.push(request)
+        desk.respond(request.sessionId, request.requestId, reply)
+        return Promise.resolve()
+      } } satisfies ToolkitRecorder,
+    }
+  }
+  const bash = (id: string, command: string): ToolCallInput => call(id, 'bash', { command })
+
+  it('卡上的「以后不问」只有一类时写「这类」,几类时写「这几类」,按出现顺序列', () => {
+    expect(commandRulesLabel(['git push'])).toBe('`git push` 这类以后不问(本项目)')
+    expect(commandRulesLabel(['git add', 'git commit', 'git push'])).toBe('`git add`、`git commit`、`git push` 这几类以后不问(本项目)')
+  })
+
+  it('组合命令每段都放过才不问:卡的标题是命令本身,「以后不问」列全这条里还没放过的类;答 always 记进这个工作目录(真实路径)的规则,之后同样几类组合不问', async () => {
+    await withTableWorld(async ({ workdir, realWorkdir, settings, desk, kit }) => {
+      await settings.patch({ commandRules: { [realWorkdir]: ['pwd'] } })
+      const first = answeringCards(desk, 'always')
+      await kit.runBatch([bash('c1', 'true && pwd && ls -a')], contextWith(['bash'], workdir), first.recorder)
+      expect(first.cards.map((card) => [card.title, card.alwaysLabel])).toEqual([['true && pwd && ls -a', '`true`、`ls` 这几类以后不问(本项目)']])
+      expect(first.results.get('c1')?.ok).toBe(true)
+      expect(settings.get().commandRules).toEqual({ [realWorkdir]: ['pwd', 'true', 'ls'] })
+      const second = answeringCards(desk, 'deny')
+      await kit.runBatch([bash('c2', 'ls -a && true; pwd')], contextWith(['bash'], workdir), second.recorder)
+      expect(second.cards).toEqual([])
+      expect(second.results.get('c2')?.ok).toBe(true)
+    })
+  })
+
+  it('一律问、卡上不给「以后不问」:$( )、反引号、子 shell、解析不了、段前环境变量、表里那几个命令、只剩命令名的解释器 —— 哪怕里面每一类都放过了', async () => {
+    await withTableWorld(async ({ workdir, realWorkdir, settings, desk, kit }) => {
+      await settings.patch({ commandRules: { [realWorkdir]: ['pwd', 'echo', 'cat', 'true', 'node'] } })
+      const commands = ['echo $(pwd)', 'echo `pwd`', '(pwd)', 'echo "unterminated', 'CI=1 pwd', 'sudo -n true', 'env true', 'node -e 1', 'cat <(pwd)']
+      const denied = answeringCards(desk, 'deny')
+      await kit.runBatch(commands.map((command, index) => bash(`c${index}`, command)), contextWith(['bash'], workdir), denied.recorder)
+      expect(denied.cards.map((card) => [card.title, card.alwaysLabel])).toEqual(commands.map((command) => [command, null]))
+      expect([...denied.results.values()].every((result) => result.text === '用户没有放行(user)')).toBe(true)
+    })
+  })
+
+  it('cd 进工作目录里不用放过,并改变后面几段的当前目录;cd 出工作目录(含经符号链接出去)整条问、不给「以后不问」', async () => {
+    await withTableWorld(async ({ workdir, realWorkdir, elsewhere, settings, desk, kit }) => {
+      await fs.mkdir(path.join(workdir, 'sub'))
+      await fs.symlink(elsewhere, path.join(workdir, 'link'))
+      await settings.patch({ commandRules: { [realWorkdir]: ['pwd'] } })
+      const inside = answeringCards(desk, 'deny')
+      await kit.runBatch([bash('c1', 'cd sub && pwd -P')], contextWith(['bash'], workdir), inside.recorder)
+      expect(inside.cards).toEqual([])
+      expect(inside.results.get('c1')).toEqual({ text: `${path.join(realWorkdir, 'sub')}\n[exit 0]`, ok: true })
+      const outside = answeringCards(desk, 'deny')
+      await kit.runBatch([bash('c2', 'cd .. && pwd -P'), bash('c3', `cd ${elsewhere} && pwd -P`), bash('c4', 'cd link && pwd -P')], contextWith(['bash'], workdir), outside.recorder)
+      expect(outside.cards.map((card) => [card.title, card.alwaysLabel])).toEqual([['cd .. && pwd -P', null], [`cd ${elsewhere} && pwd -P`, null], ['cd link && pwd -P', null]])
+    })
+  })
+
+  it('输出重定向:写进工作目录(按 cd 之后的当前目录算)不额外问,/dev/null 与 2>&1 不算写;写到表外(工作目录外、经符号链接出去、.git/hooks)整条问、不给「以后不问」,拒了文件不出现', async () => {
+    await withTableWorld(async ({ workdir, realWorkdir, elsewhere, settings, desk, kit }) => {
+      await fs.mkdir(path.join(workdir, 'sub'))
+      await fs.mkdir(path.join(workdir, '.git', 'hooks'), { recursive: true })
+      await fs.symlink(elsewhere, path.join(workdir, 'link'))
+      await settings.patch({ commandRules: { [realWorkdir]: ['echo hi'] } })
+      const inside = answeringCards(desk, 'deny')
+      await kit.runBatch([bash('c1', 'echo hi > out.txt'), bash('c2', 'echo hi > /dev/null 2>&1'), bash('c3', 'cd sub && echo hi > ../up.txt')], contextWith(['bash'], workdir), inside.recorder)
+      expect(inside.cards).toEqual([])
+      expect([...inside.results.values()].every((result) => result.ok)).toBe(true)
+      expect([await fs.readFile(path.join(workdir, 'out.txt'), 'utf8'), await fs.readFile(path.join(workdir, 'up.txt'), 'utf8')]).toEqual(['hi\n', 'hi\n'])
+      const outside = answeringCards(desk, 'deny')
+      const commands = ['echo hi > ../outside.txt', 'echo hi > link/x.txt', 'echo hi > .git/hooks/pre-commit', 'cd sub; echo hi > ../../maybe.txt']
+      await kit.runBatch(commands.map((command, index) => bash(`o${index}`, command)), contextWith(['bash'], workdir), outside.recorder)
+      expect(outside.cards.map((card) => [card.title, card.alwaysLabel])).toEqual(commands.map((command) => [command, null]))
+      expect(await Promise.all([path.join(workdir, '..', 'outside.txt'), path.join(elsewhere, 'x.txt'), path.join(workdir, '.git', 'hooks', 'pre-commit')].map(exists))).toEqual([false, false, false])
+    })
+  })
+
+  it('卡的标题是命令本身,长命令截到 200 字', async () => {
+    await withTableWorld(async ({ workdir, desk, kit }) => {
+      const long = `echo ${'x'.repeat(300)}`
+      const denied = answeringCards(desk, 'deny')
+      await kit.runBatch([bash('c1', long)], contextWith(['bash'], workdir), denied.recorder)
+      const [title] = denied.cards.map((card) => card.title)
+      expect(title.length).toBeLessThanOrEqual(200)
+      expect(title.endsWith('…')).toBe(true)
+      expect(long.startsWith(title.slice(0, -1))).toBe(true)
+    })
   })
 })
 
