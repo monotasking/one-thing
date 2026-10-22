@@ -218,7 +218,7 @@
 
 壳的组件尽量不动,只换数据层;S3-1 完成后即可开始 S4-a / S4-b。
 
-- **S4-a**(2 天)`apps/desktop-react/scripts/build-electron.mjs` 加新后端产物 `backend-next.cjs`;`electron/backend-process.ts` 按开关(`ONETHING_BACKEND_NEXT=1`)拉起新后端;发现文件形状不变,壳不改连法。
+- **S4-a**(2–3 天,10-22 按 U44 细化)桌面按开关拉起新后端、连通,界面数据层不换:① `apps/desktop-react/scripts/build-electron.mjs` 打 `backend-next.cjs`,连同不能进包的文件(命令解析的两个 wasm、独立线程入口;`node-pty` 已随旧终端解包);② 在 Electron 自带的 Node(`ELECTRON_RUN_AS_NODE=1`)下证 `node-pty` 加载、wasm 读得到、`--use-env-proxy` 认不认(不认换等价环境变量);③ `electron/backend-process.ts` 按 `ONETHING_BACKEND_NEXT=1` 拉起新后端、store 用 `~/.onething-next`;认新后端的发现文件(只有事实,不看 owner 分类),自己拉起的才停、借来的从不停;④ 新后端加 `--exit-with-parent`(管道关闭即收尾),桌面拉起时接上,开着「退出后继续运行」就不接;⑤ 崩溃重拉照旧限次,不承诺端口与 token 不变,新地址经后端状态推给界面;⑥ 「定位后端日志」指向新后端的日志;⑦ 门:Electron 二进制 + `ELECTRON_RUN_AS_NODE` 起新后端,不开窗、临时 store —— 发现文件活着、bash 在伪终端里跑且命令规则判断正常(wasm 加载成功的证据)、SIGTERM 宽限内退、管道一关就退、`kill -9` 后桌面那只监督件重拉、借来的不停。开关打开时界面的会话与发送还用不了(S4-b 换数据层),只给门与开发用。
 - **S4-b**(5 天)会话流与 composer:`src/` 里每业务一只 Store 类改读 `client.of(sessionContract)` 与 SSE 账本流(`resync` 带 seq);消息折账用 `packages/contract/session-fold.ts`;半截回复用 `queries.inFlight` 补;SSE 加 16ms 合批;发送直接拿 `{ messageId, runId }` 或具名错误。
 - **S4-c**(3 天)设置页:扩展列表一栏(E2 / E7,按清单 schema 自画)、服务商、凭证池 UI 接新契约;「我要做…挂在哪」里的环境可视化(`queries.environment`)。
 - **S4-d**(3 天)权限卡、终端、内置浏览器、改动面:壳侧资源认领接新契约;Job 卡片与详情(goal 状态栏、workflow 进度)。门:壳里事实样式的组件只接账本折出的 Store 与会话环境。
