@@ -123,6 +123,7 @@
 		"gate:acp": "node scripts/gate-acp.mjs",
 		"gate:credentials": "node scripts/gate-credentials.mjs",
 		"gate:backend-process": "node scripts/gate-backend-process.mjs",
+		"gate:backend-next-process": "node scripts/gate-backend-next-process.mjs",
 		"gate:cli-http": "node scripts/gate-cli-http.mjs",
 		"gate:plugin": "node scripts/gate-plugin.mjs",
 		"gate:gateway": "node scripts/gate-gateway.mjs",

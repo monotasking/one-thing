@@ -41,10 +41,20 @@
  * 零 electron import:二进制路径、入口路径(打包态由 `main.ts` 换成 `app.asar.unpacked` 下的真路径)、环境、
  * 日志全由调用方递。于是 `gate:backend-process` 能用 `ELECTRON_RUN_AS_NODE` 起一只不开窗的 node 驱动它
  * (拉起 / 停止 / 崩溃重拉 / 三次封顶 / 继续运行),单测也能注入一只假的 `spawn`。
+ *
+ * ── 两种后端,一只监督件(重写线 S4-a,决策 U44)──────────────────────────────
+ * 上面那几条判据(先借后拉、D11 限次重拉、停 / 留、只删 pid 对得上的发现文件)两种后端共用;它们**不同**的地方
+ * 由各自的 `BackendProfile` 自述,这只类只读表、一个后端的名字都不点:命令行与环境、发现文件怎么读、stdout / stderr
+ * 落哪、日志在哪、重拉时地址变不变、借来的那台归不归这里停、认不认「父进程管道」。今天的后端是下面的
+ * `CURRENT_BACKEND_PROFILE`(行为与这一批之前逐字相同);开关 `ONETHING_BACKEND_NEXT=1` 时 `main.ts` 换成
+ * `./backend-next-profile.ts` 的那一份 —— 借来的从不停(「是不是我拉起的」只记在内存里)、重拉不承诺端口与 token
+ * (新地址放进状态推给界面)、拉起时多接一根父进程管道(`PARENT_LIFELINE_FD`:桌面怎么死,操作系统都会关掉这一头,
+ * 后端读到关闭就走与 SIGTERM 同一条收尾路;开着「退出后继续运行」就不接)。
  */
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readSync, fstatSync } from 'node:fs'
+import type { Socket } from 'node:net'
 import path from 'node:path'
 import {
   isAlive,
@@ -52,7 +62,6 @@ import {
   readDiscovery,
   removeDiscoveryOf,
   type HttpDiscoveryOwner,
-  type HttpDiscoveryRecord,
 } from './discovery.js'
 
 /**
@@ -61,6 +70,68 @@ import {
  * 最坏情况还短,会在会话落盘之前 SIGKILL(10-09 孤儿后端修复时对出来的)。
  */
 export const BACKEND_STOP_GRACE_MS = 8_000 + 1_000 + 2_000
+
+/**
+ * 子进程那一侧的**父进程管道**落在哪个描述符上(0 / 1 / 2 是 stdin / stdout / stderr,紧接着的第一格)。
+ * 后端那一侧按同一个号去开它(新后端的进程入口 `packages/backend-next/backend-standalone-main.ts` 的
+ * `PARENT_LIFELINE_FD`;两个世界不互相 import,两边对不对得上由 `gate:backend-next-process` 跑出来)。
+ */
+export const PARENT_LIFELINE_FD = 3
+
+/**
+ * 发现文件里监督用得到的那几件事实。两种后端都写前五格;`owner` / `launcher` 只有今天的后端写(新后端只写事实,
+ * 决策 U44 ②)。
+ */
+export interface BackendRecord {
+  readonly port: number
+  readonly host: string
+  readonly token?: string
+  readonly pid: number
+  readonly startedAt: number
+  readonly owner?: HttpDiscoveryOwner
+  readonly launcher?: 'desktop' | 'cli'
+}
+
+/** 拉起一次要的输入(`BackendProfile.launch` 读它,答这一次的命令行与环境)。 */
+export interface BackendLaunchInput {
+  readonly entry: string
+  readonly storeRoot: string
+  /** 继承的环境。 */
+  readonly env: NodeJS.ProcessEnv
+  /** 这一程的 token(只有「重拉地址不变」的后端用它)。 */
+  readonly token: string
+  /** 第一次活了之后记下的端口(同上)。 */
+  readonly pinnedPort: number | undefined
+  readonly resourcesPath: string | undefined
+  /** 这一次接不接父进程管道(只有 `parentLifeline` 的后端会被问到真)。 */
+  readonly exitWithParent: boolean
+}
+
+/**
+ * **一种后端的自述**(见文件头「两种后端,一只监督件」)。`BackendProcess` 只读这张表。
+ */
+export interface BackendProfile {
+  /** `dist-electron/` 里那份进程入口的文件名(`main.ts` 据它拼真路径)。 */
+  readonly entryName: string
+  /** 读这种后端写的发现文件。不存在 / 坏了 / 形状不对 → undefined(永不抛)。 */
+  readonly readDiscovery: (storeRoot: string) => BackendRecord | undefined
+  /** 删掉**这个 pid** 写的那份发现文件(子进程死了它自己删不掉);答删没删,永不抛。 */
+  readonly removeDiscoveryOf: (storeRoot: string, pid: number) => boolean
+  /** stdout / stderr 落在哪份文件。 */
+  readonly stdioPath: (storeRoot: string) => string
+  /** 每次拉起截断重写(`w`)还是接着往后写(`a`)。 */
+  readonly stdioFlags: 'w' | 'a'
+  /** 「定位后端日志」指向的那份文件。 */
+  readonly logPath: (storeRoot: string) => string
+  /** 重拉之后端口与 token 是否不变(真 = 这一侧铸 token、钉端口;假 = 新地址放进状态推给界面)。 */
+  readonly keepsAddress: boolean
+  /** 进来时已经活着的那一台(借来的)归不归这里停 / 重启。 */
+  readonly ownsAdopted: (record: BackendRecord) => boolean
+  /** 认不认父进程管道(`PARENT_LIFELINE_FD`)。 */
+  readonly parentLifeline: boolean
+  /** 这一次的命令行(入口之前可以有运行时旗子)与环境。 */
+  readonly launch: (input: BackendLaunchInput) => { readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv }
+}
 
 /** 渲染层能看到的那几格(设置页的状态行、横幅、重拉提示)。 */
 export type BackendProcessPhase = 'idle' | 'starting' | 'running' | 'restarting' | 'stopped' | 'stopping'
@@ -78,6 +149,11 @@ export interface BackendProcessSnapshot {
   readonly error?: string
   /** 起不来时 stdout / stderr 的尾巴。 */
   readonly tail?: readonly string[]
+  /**
+   * 此刻的地址 —— 只有「重拉不承诺地址不变」的后端(`keepsAddress: false`)在 `running` 时带。崩溃重拉之后端口与
+   * token 都换了,渲染层手里那份 `host:connection` 已经过期,新的就从这里经后端状态推过去(界面重连是 S4-b 的事)。
+   */
+  readonly connection?: BackendConnection
 }
 
 export interface BackendProcessLogger {
@@ -111,6 +187,13 @@ export interface BackendProcessOptions {
   /** 这一程的 token。不给就现铸一把(24 字节 base64url,与后端自己铸的同形)。 */
   readonly token?: string
   readonly log: BackendProcessLogger
+  /** 这是哪一种后端(缺省今天的后端,见 `CURRENT_BACKEND_PROFILE`)。 */
+  readonly profile?: BackendProfile
+  /**
+   * 「退出后让后端继续运行」此刻开没开。**拉起那一刻**问一次,只有认父进程管道的后端会问:开着就不接管道。
+   * 不给 = 关着。
+   */
+  readonly keepRunningAfterQuit?: () => boolean
   /** 每次状态变了就叫(推给渲染层)。 */
   readonly onChange?: (snapshot: BackendProcessSnapshot) => void
   /** 等发现文件活着的上限。缺省 30s(真店装配 ≈1.7s,登录 shell 没命中缓存另加 1–3s,机器忙时再翻几倍)。 */
@@ -139,9 +222,13 @@ export function backendStdioPath(storeRoot: string): string {
 
 /** 读那份文件的尾巴(最多 40 行、最多 16KB)。读不到答空。 */
 export function readStdioTail(storeRoot: string): string[] {
+  return readTail(backendStdioPath(storeRoot))
+}
+
+function readTail(file: string): string[] {
   let fd: number | undefined
   try {
-    fd = openSync(backendStdioPath(storeRoot), 'r')
+    fd = openSync(file, 'r')
     const size = fstatSync(fd).size
     const length = Math.min(size, TAIL_BYTES)
     const buffer = Buffer.alloc(length)
@@ -154,6 +241,39 @@ export function readStdioTail(storeRoot: string): string[] {
   }
 }
 
+/**
+ * **今天的后端**(`dist-electron/backend.cjs`,`packages/backend/backend-standalone-main.ts` 的桌面档)。这一份就是
+ * 这一批之前写死在类里的那几处,原样搬出来:桌面档的环境、stdio 每次截断重写、日志 `app.jsonl`、重拉时地址不变、
+ * 借来的只停 owner `backend` 且不是 CLI 拉起的那台、不认父进程管道(它有自己的父进程看守,10-09)。
+ */
+export const CURRENT_BACKEND_PROFILE: BackendProfile = {
+  entryName: 'backend.cjs',
+  readDiscovery,
+  removeDiscoveryOf,
+  stdioPath: backendStdioPath,
+  stdioFlags: 'w',
+  logPath: storeRoot => path.join(storeRoot, 'log', 'app.jsonl'),
+  keepsAddress: true,
+  // CLI 拉起的那台(`launcher: 'cli'`)借来照用,但不归桌面停 —— 它的拉起者是那条命令(第④步批 3)。
+  ownsAdopted: record => record.owner === 'backend' && record.launcher !== 'cli',
+  parentLifeline: false,
+  launch: ({ entry, storeRoot, env: inherited, token, pinnedPort, resourcesPath }) => {
+    const env: NodeJS.ProcessEnv = {
+      ...inherited,
+      ELECTRON_RUN_AS_NODE: '1',
+      ONETHING_STORE_PATH: storeRoot,
+      ONETHING_SERVER_HOST: '127.0.0.1',
+      ONETHING_SERVER_TERMINAL: '1',
+      ONETHING_BACKEND_LAUNCHER: 'desktop',
+      ONETHING_SERVER_TOKEN: token,
+    }
+    if (resourcesPath) env.ONETHING_RESOURCES_PATH = resourcesPath
+    else delete env.ONETHING_RESOURCES_PATH
+    if (pinnedPort !== undefined) env.ONETHING_SERVER_PORT = String(pinnedPort)
+    return { args: [entry], env }
+  },
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise(resolve => {
     const timer = setTimeout(resolve, ms)
@@ -163,6 +283,7 @@ function delay(ms: number): Promise<void> {
 
 export class BackendProcess {
   private readonly options: BackendProcessOptions
+  private readonly profile: BackendProfile
   /** 这一程递给子进程的 token。借来一台之后改成它的那把(重拉时沿用,渲染层手里那份才还对得上)。 */
   private token: string
   private readonly spawnFn: NonNullable<BackendProcessOptions['spawn']>
@@ -172,9 +293,11 @@ export class BackendProcess {
   /** 这一程拉起的那只子进程(借来的那台没有句柄)。 */
   private child: ChildProcess | undefined
   /** 此刻服务这个 store 的那份记录(拉起的或借来的)。 */
-  private record: HttpDiscoveryRecord | undefined
+  private record: BackendRecord | undefined
   /** 第一次活了之后记下的端口:之后每次重拉都钉进 `ONETHING_SERVER_PORT`。 */
   private pinnedPort: number | undefined
+  /** 这一程拉起的那只子进程接没接父进程管道。 */
+  private lifelineAttached = false
   /** 最近几次非预期退出的时刻(D11 的额度)。 */
   private crashes: number[] = []
   private adoptedTimer: ReturnType<typeof setInterval> | undefined
@@ -185,6 +308,7 @@ export class BackendProcess {
 
   constructor(options: BackendProcessOptions) {
     this.options = options
+    this.profile = options.profile ?? CURRENT_BACKEND_PROFILE
     this.token = options.token ?? randomBytes(24).toString('base64url')
     this.spawnFn = options.spawn ?? ((command, args, spawnOptions) => nodeSpawn(command, [...args], spawnOptions))
     this.now = options.now ?? Date.now
@@ -201,11 +325,10 @@ export class BackendProcess {
     return connectionOf(this.record)
   }
 
-  /** 这一台归不归这里停 / 重启(见文件头「只停自己的」)。 */
+  /** 这一台归不归这里停 / 重启(见文件头「只停自己的」):这一程拉起的归,借来的问那种后端自己的 `ownsAdopted`。 */
   get ownsBackend(): boolean {
     if (this.child) return true
-    // CLI 拉起的那台(`launcher: 'cli'`)借来照用,但不归桌面停 —— 它的拉起者是那条命令(第④步批 3)。
-    return this.record?.owner === 'backend' && this.record.launcher !== 'cli'
+    return this.record !== undefined && this.profile.ownsAdopted(this.record)
   }
 
   /**
@@ -223,7 +346,8 @@ export class BackendProcess {
    */
   async restart(): Promise<BackendStartResult> {
     if (this.record && !this.ownsBackend) {
-      return { ok: false, error: `this store is served by a ${this.record.owner} backend that this app did not start`, tail: [] }
+      const served = this.record.owner ? `a ${this.record.owner} backend` : 'a backend'
+      return { ok: false, error: `this store is served by ${served} that this app did not start`, tail: [] }
     }
     await this.stop()
     this.crashes = []
@@ -249,35 +373,52 @@ export class BackendProcess {
     this.clearAdoptedTimer()
     this.child?.unref()
     this.log('info', 'backend left running after quit', { pid: this.record?.pid ?? this.child?.pid })
+    // 拉起那一刻开关还关着、接了父进程管道:这一头随本进程一起关,后端照样会收尾 —— 开关要下次拉起才生效。
+    if (this.child && this.lifelineAttached) this.log('warn', 'backend was started with a parent lifeline; it will exit with the app', { pid: this.child.pid })
   }
 
   // ── 内部 ─────────────────────────────────────────────────────────────────
 
   private async startOnce(): Promise<BackendStartResult> {
-    const existing = readDiscovery(this.options.storeRoot)
+    const existing = this.profile.readDiscovery(this.options.storeRoot)
     if (existing && await isAlive(existing)) return this.adopt(existing)
     // 一份死人的记录:删掉(只删 pid 对得上的那一份),不然读者会被它骗半秒。
-    if (existing) removeDiscoveryOf(this.options.storeRoot, existing.pid)
+    if (existing) this.profile.removeDiscoveryOf(this.options.storeRoot, existing.pid)
     return this.launch('starting')
   }
 
-  private adopt(record: HttpDiscoveryRecord): BackendStartResult {
+  private adopt(record: BackendRecord): BackendStartResult {
     this.record = record
-    this.pinnedPort ??= record.port
-    if (record.token) this.token = record.token
-    this.update({ phase: 'running', pid: record.pid, port: record.port, startedAt: record.startedAt, owner: record.owner, launchedHere: false })
+    if (this.profile.keepsAddress) {
+      this.pinnedPort ??= record.port
+      if (record.token) this.token = record.token
+    }
+    this.update(this.runningSnapshot(record, false))
     this.log('info', 'adopted a live backend', { pid: record.pid, port: record.port, owner: record.owner })
     this.watchAdopted(record)
     return { ok: true, connection: connectionOf(record), adopted: true }
   }
 
-  private watchAdopted(record: HttpDiscoveryRecord): void {
+  /** `running` 那一格。地址会变的后端多带此刻的地址(见 `BackendProcessSnapshot.connection`)。 */
+  private runningSnapshot(record: BackendRecord, launchedHere: boolean): BackendProcessSnapshot {
+    return {
+      phase: 'running',
+      pid: record.pid,
+      port: record.port,
+      startedAt: record.startedAt,
+      ...(record.owner !== undefined ? { owner: record.owner } : {}),
+      launchedHere,
+      ...(this.profile.keepsAddress ? {} : { connection: connectionOf(record) }),
+    }
+  }
+
+  private watchAdopted(record: BackendRecord): void {
     this.clearAdoptedTimer()
     this.adoptedTimer = setInterval(() => {
       if (this.intentional || this.record !== record) return
       if (pidAlive(record.pid)) return
       this.clearAdoptedTimer()
-      removeDiscoveryOf(this.options.storeRoot, record.pid)
+      this.profile.removeDiscoveryOf(this.options.storeRoot, record.pid)
       this.onUnexpectedExit(`the backend (pid ${record.pid}) went away`)
     }, this.options.adoptedPollMs ?? 2000)
     this.adoptedTimer.unref?.()
@@ -288,39 +429,36 @@ export class BackendProcess {
     this.adoptedTimer = undefined
   }
 
-  private childEnv(): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = {
-      ...this.options.env,
-      ELECTRON_RUN_AS_NODE: '1',
-      ONETHING_STORE_PATH: this.options.storeRoot,
-      ONETHING_SERVER_HOST: '127.0.0.1',
-      ONETHING_SERVER_TERMINAL: '1',
-      ONETHING_BACKEND_LAUNCHER: 'desktop',
-      ONETHING_SERVER_TOKEN: this.token,
-    }
-    if (this.options.resourcesPath) env.ONETHING_RESOURCES_PATH = this.options.resourcesPath
-    else delete env.ONETHING_RESOURCES_PATH
-    if (this.pinnedPort !== undefined) env.ONETHING_SERVER_PORT = String(this.pinnedPort)
-    return env
-  }
-
   private async launch(phase: 'starting' | 'restarting'): Promise<BackendStartResult> {
     // 收尾已经开始(`stop()` / `leave()`):不再拉 —— 否则崩溃重拉那条链会在退出途中再生一只孤儿。
     if (this.intentional) return { ok: false, error: 'the app is quitting', tail: [] }
     this.record = undefined
     this.update({ phase })
     const storeRoot = this.options.storeRoot
-    const stdioPath = backendStdioPath(storeRoot)
+    const stdioPath = this.profile.stdioPath(storeRoot)
+    // 「退出后继续运行」开着就不接管道:否则本进程一走,管道一关,后端跟着收尾。
+    const exitWithParent = this.profile.parentLifeline && !(this.options.keepRunningAfterQuit?.() ?? false)
     let fd: number | undefined
     let child: ChildProcess
     try {
+      const plan = this.profile.launch({
+        entry: this.options.entry,
+        storeRoot,
+        env: this.options.env,
+        token: this.token,
+        pinnedPort: this.pinnedPort,
+        resourcesPath: this.options.resourcesPath,
+        exitWithParent,
+      })
       mkdirSync(path.dirname(stdioPath), { recursive: true })
-      // 每次拉起截断重写:这份文件只装这一程的输出,尾巴才说得清「这一次为什么没起来」。
-      fd = openSync(stdioPath, 'w', 0o600)
-      child = this.spawnFn(this.options.execPath, [this.options.entry], {
-        env: this.childEnv(),
+      // 今天的后端每次拉起截断重写:这份文件只装这一程的输出,尾巴才说得清「这一次为什么没起来」。
+      fd = openSync(stdioPath, this.profile.stdioFlags, 0o600)
+      const stdio: Array<'ignore' | 'pipe' | number> = ['ignore', fd, fd]
+      if (exitWithParent) stdio[PARENT_LIFELINE_FD] = 'pipe'
+      child = this.spawnFn(this.options.execPath, plan.args, {
+        env: plan.env,
         detached: true,
-        stdio: ['ignore', fd, fd],
+        stdio,
         windowsHide: true,
       })
     } catch (error) {
@@ -331,11 +469,14 @@ export class BackendProcess {
     }
     this.child = child
     child.unref()
+    // 父进程这一头:不读、不写、不撑事件循环,只是活着 —— 本进程怎么退(包括被强杀),操作系统都会关掉它。
+    this.lifelineAttached = exitWithParent
+    if (exitWithParent) (child.stdio[PARENT_LIFELINE_FD] as Socket | null | undefined)?.unref()
     const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(resolve => {
       child.once('exit', (code, signal) => resolve({ code, signal }))
     })
     child.once('error', error => { this.log('error', 'backend process error', { pid: child.pid }, error) })
-    this.log('info', 'backend process spawned', { pid: child.pid, pinnedPort: this.pinnedPort ?? null })
+    this.log('info', 'backend process spawned', { pid: child.pid, pinnedPort: this.pinnedPort ?? null, ...(exitWithParent ? { exitWithParent } : {}) })
 
     const startedAt = this.now()
     let early: { code: number | null; signal: NodeJS.Signals | null } | undefined
@@ -343,12 +484,12 @@ export class BackendProcess {
     const deadline = startedAt + (this.options.aliveTimeoutMs ?? 30_000)
     while (this.now() < deadline) {
       if (early || this.intentional) break
-      const record = readDiscovery(storeRoot)
+      const record = this.profile.readDiscovery(storeRoot)
       if (record && record.pid === child.pid && await isAlive(record)) {
         this.record = record
-        this.pinnedPort ??= record.port
+        if (this.profile.keepsAddress) this.pinnedPort ??= record.port
         void exited.then(result => this.onChildExit(child, result))
-        this.update({ phase: 'running', pid: record.pid, port: record.port, startedAt: record.startedAt, owner: record.owner, launchedHere: true })
+        this.update(this.runningSnapshot(record, true))
         this.log('info', 'backend alive', { pid: record.pid, port: record.port, ms: this.now() - startedAt })
         return { ok: true, connection: connectionOf(record), adopted: false }
       }
@@ -363,7 +504,7 @@ export class BackendProcess {
       await this.terminate(child, exited)
     }
     if (this.child === child) this.child = undefined
-    if (child.pid !== undefined) removeDiscoveryOf(storeRoot, child.pid)
+    if (child.pid !== undefined) this.profile.removeDiscoveryOf(storeRoot, child.pid)
     const why = early
       ? `the backend exited before it was ready (code ${early.code ?? 'null'}${early.signal ? `, signal ${early.signal}` : ''})`
       : 'the backend did not become ready in time'
@@ -373,7 +514,7 @@ export class BackendProcess {
   /** 起不来:记一次崩溃,额度内重拉,额度用完亮 `stopped`。 */
   private async failStart(why: string): Promise<BackendStartResult> {
     if (this.intentional) return { ok: false, error: 'the app is quitting', tail: [] }
-    const tail = readStdioTail(this.options.storeRoot)
+    const tail = readTail(this.profile.stdioPath(this.options.storeRoot))
     this.log('error', 'backend failed to start', { why, tail: tail.slice(-10) })
     if (this.withinRestartBudget()) {
       await delay(this.options.pollMs ?? 50)
@@ -394,14 +535,14 @@ export class BackendProcess {
   private onChildExit(child: ChildProcess, result: { code: number | null; signal: NodeJS.Signals | null }): void {
     if (this.child === child) this.child = undefined
     if (this.intentional) return
-    if (child.pid !== undefined) removeDiscoveryOf(this.options.storeRoot, child.pid)
+    if (child.pid !== undefined) this.profile.removeDiscoveryOf(this.options.storeRoot, child.pid)
     this.onUnexpectedExit(`the backend exited (code ${result.code ?? 'null'}${result.signal ? `, signal ${result.signal}` : ''})`)
   }
 
   private onUnexpectedExit(why: string): void {
     this.record = undefined
     if (!this.withinRestartBudget()) {
-      const tail = readStdioTail(this.options.storeRoot)
+      const tail = readTail(this.profile.stdioPath(this.options.storeRoot))
       this.log('error', 'backend keeps stopping; giving up until the user restarts it', { why, crashes: this.crashes.length, tail: tail.slice(-10) })
       this.update({ phase: 'stopped', error: why, tail })
       return
@@ -434,7 +575,7 @@ export class BackendProcess {
     } else if (pid !== undefined) {
       await this.terminatePid(pid)
     }
-    if (pid !== undefined) removeDiscoveryOf(this.options.storeRoot, pid)
+    if (pid !== undefined) this.profile.removeDiscoveryOf(this.options.storeRoot, pid)
     this.child = undefined
     this.record = undefined
     this.update({ phase: 'idle' })

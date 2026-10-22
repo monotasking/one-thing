@@ -43,8 +43,9 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 import { build } from 'esbuild'
-import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -177,6 +178,45 @@ export function backendEsbuildOptions({ outdir, repoRoot: root }) {
   })
 }
 
+/**
+ * **新后端**(重写线 S4-a,`docs/design/rewrite-2026-10/schedule.md` §5;决策 U43 / U44):`backend-next.cjs`,开关
+ * `ONETHING_BACKEND_NEXT=1` 时桌面拉起的就是它(`electron/backend-next-profile.ts`)。与 `backend.cjs` 同一份
+ * `shellEsbuildOptions`(node 平台、CJS、`import.meta.url` 替身、`node-pty` external —— 它随旧终端已经在
+ * `asarUnpack` 里,新后端运行时 `import('node-pty')` 从 `dist-electron/` 往上找到同一份),所以运行时不需要 tsx。
+ *
+ * 不能进包的只有命令解析那两只 wasm(`web-tree-sitter` 的运行时与 `tree-sitter-bash` 的语法)。**拷哪几只不在这里抄**:
+ * 新后端的解析器模块自己交出 `BASH_PARSER_WASM`(包说明符表),这里经 tsx 读那张表、按说明符解析出真文件、拷到
+ * `backend-next.cjs` 旁边;解析器在运行时也按同一张表找文件,先找「自己旁边」(打包后就是这里拷的那份),
+ * 找不到再按包解析(dev 下的 node_modules)。`dist-electron/**` 整个在 `asarUnpack` 里,所以打包态旁边那份是真文件。
+ * 新后端今天没有独立线程入口(唯一的 Worker 在只给测试用的 `word-index` 扩展里,不进内置名册,也就不进这份包)。
+ */
+export const BACKEND_NEXT_ENTRY = 'packages/backend-next/backend-standalone-main.ts'
+export const BACKEND_NEXT_NAME = 'backend-next'
+const BACKEND_NEXT_PARSER_MODULE = 'packages/backend-next/toolkit/tools/toolkit-tool-bash-grammar.ts'
+
+export function backendNextEsbuildOptions({ outdir, repoRoot: root }) {
+  return shellEsbuildOptions({
+    entryPoints: { [BACKEND_NEXT_NAME]: path.join(root, BACKEND_NEXT_ENTRY) },
+    outdir,
+  })
+}
+
+/** 把新后端解析器自述的那几只 wasm 拷到 `outdir`(与 `backend-next.cjs` 同目录),答拷了哪几个文件名。 */
+export async function copyBackendNextAssets({ outdir, repoRoot: root }) {
+  const parserModule = path.join(root, BACKEND_NEXT_PARSER_MODULE)
+  const { tsImport } = await import('tsx/esm/api')
+  const { BASH_PARSER_WASM } = await tsImport(pathToFileURL(parserModule).href, import.meta.url)
+  const resolveFromParser = createRequire(parserModule)
+  const copied = []
+  await mkdir(outdir, { recursive: true })
+  for (const specifier of Object.values(BASH_PARSER_WASM)) {
+    const name = path.posix.basename(specifier)
+    await copyFile(resolveFromParser.resolve(specifier), path.join(outdir, name))
+    copied.push(name)
+  }
+  return copied
+}
+
 if (invokedDirectly) {
   // 三次调用而不是一个 entryPoints 表:main 与 preload 跑在**两种不同的运行时**里
   // (node 上下文 vs Electron sandbox),而 banner/define 是整份配置级的开关,
@@ -197,4 +237,7 @@ if (invokedDirectly) {
   await build(acpMcpBridgeEsbuildOptions({ outdir, repoRoot }))
   // 第五个入口:不带界面的后端进程(见上面那段注释)。
   await build(backendEsbuildOptions({ outdir, repoRoot }))
+  // 第六个入口:新后端,连同它旁边那两只 wasm(见上面那段注释)。
+  await build(backendNextEsbuildOptions({ outdir, repoRoot }))
+  await copyBackendNextAssets({ outdir, repoRoot })
 }

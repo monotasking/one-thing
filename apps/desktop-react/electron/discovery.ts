@@ -94,7 +94,7 @@ export function pidAlive(pid: number): boolean {
  * pid 复用骗,只看端口会被别的程序占用同一端口骗。与 `backend/http-server/http-server-discovery.ts`
  * 的 `isHttpDiscoveryAlive` 同一条口径。
  */
-export async function isAlive(record: HttpDiscoveryRecord): Promise<boolean> {
+export async function isAlive(record: Pick<HttpDiscoveryRecord, 'pid' | 'host' | 'port'>): Promise<boolean> {
   if (!pidAlive(record.pid)) return false
   return portConnects(record.host, record.port)
 }

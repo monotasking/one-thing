@@ -235,6 +235,7 @@ client-api 名册、资源 scheme 的提供者、协作四只工具由 `register
   `kill -9` 后 D11 重拉且端口 / token 不变、60 秒内第 4 次封顶、「重启」、`leave()` 后驱动退出而后端留着、再起一程借它、`stop()`
   宽限内收掉。`--timing=N` 报「spawn 到发现文件活着」的中位数。第④步批 3 加 **CLI 档对照**(owner `backend` + `launcher: 'cli'`、
   MCP 真连、任务不进、`app.jsonl`、`backend.shutdown` 收尾)。CI 只跑系统 Node 那一半(见上表)。
+- `bun run gate:backend-next-process` —— S4-a(新后端 U44):用 Electron 二进制 + `ELECTRON_RUN_AS_NODE=1` 与系统 Node 各跑一遍 `dist-electron/backend-next.cjs`(不开窗、临时 store):发现文件活着、bash 在伪终端里跑且命令规则的 wasm 解析器加载成功、`--use-env-proxy` 生效、SIGTERM 宽限内退、`--exit-with-parent` 的管道一关就退;再经桌面真用的 `BackendProcess` 监督件证 `kill -9` 后重拉(端口与 token 会换,新地址在后端状态里)、借来的不停、「退出后继续运行」时留下。`--build` 先打包,`--runtimes=node` 只跑系统 Node 那一半(CI 的 gates-next 跑它)。
 
 - `bun run gate:native` —— N-API 法的「跑出来」那一半:逐个原生二进制(`fsevents`、`node-pty`、`sherpa-onnx-node` 与平台包、
   `sqlite-vec` 的 `vec0.dylib`、`onnxruntime-node`、`@img/sharp-*`)在系统 Node 与 `ELECTRON_RUN_AS_NODE=1` 的 Electron 下各

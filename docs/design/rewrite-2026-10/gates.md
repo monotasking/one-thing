@@ -49,3 +49,31 @@
 **冒烟** `bun run next:ledger-smoke`(`ledger-smoke.ts`,node + tsx 跑,和后端进程同一个运行时,U43):子进程写两万条记录后被 `SIGKILL`,重开后 seq / 长度 / 消息数对、打出读加折耗时;子进程边写边被 `SIGKILL`,重开后 seq 连续、还能追加。
 
 **共用库** `lib/next-structure.mjs`:列文件、认归属(功能 / 扩展 / 包根 / `http-server`)、读 import(TypeScript 扫描器抹掉注释后正则,`import type` 单独标记,动态 `import()` 也算)、相对说明符解析、字符串字面量枚举、`report` 统一出口、`withFixture` / `expectHits` 自检夹具。不建类型检查器:新包从第一天按「只经入口、只写字面量阶段名」写,正则够用。`core-size` 是唯一的例外:判「导出的是不是 class」要跟着转出找到声明,它自己建一个只装本仓文件的 TypeScript 程序(npm 包与 lib 不装,一次不到半秒)。目录不叫 `scripts/gate-*/`,旧 entry 门把那一类当被测产物进程入口。
+
+## 桌面拉起新后端 `gate:backend-next-process`(S4-a)
+
+`bun run gate:backend-next-process`(`scripts/gate-backend-next-process.mjs`,与旧的 `gate:backend-process` 同一套做法,不在 `next:gate` 里):判开关 `ONETHING_BACKEND_NEXT=1` 时桌面拉起的那一份产物能不能独当一面。跑的是 `electron:build` 打出来的 `apps/desktop-react/dist-electron/backend-next.cjs` 与它旁边的两只 wasm;`--build` 改用桌面构建配方导出的同一组函数(`backendNextEsbuildOptions` + `copyBackendNextAssets`)打进门自己的缓存目录,不碰 `dist-electron/`。两个运行时各跑一遍同一份产物:Electron 二进制 + `ELECTRON_RUN_AS_NODE=1`(桌面拉起它的方式)与系统 Node(新 CLI 拉起它的方式,U43);`--runtimes=node` 只跑后一半。
+
+产物与运行时的约定(代码里没有注释,写在这里):
+
+- **打包**:`build-electron.mjs` 的第六个入口,与旧 `backend.cjs` 同一份 esbuild 选项(CJS、`import.meta.url` 替身、`node-pty` external —— 它随旧终端已在 `asarUnpack` 里,运行时 `import('node-pty')` 从 `dist-electron/` 往上找到同一份),运行时不要 tsx。不能进包的只有命令解析的两只 wasm:解析器模块 `toolkit/tools/toolkit-tool-bash-grammar.ts` 交出 `BASH_PARSER_WASM`(包说明符表),构建配方经 tsx 读这张表、按说明符解析出真文件拷到 `backend-next.cjs` 旁边;解析器运行时按同一张表找文件,先找「自己旁边」(打包后就是拷的那份),没有再按包解析(源码里跑时的 node_modules)—— 文件清单只有一处。`dist-electron/**` 整个在 `asarUnpack` 里,打包态旁边那份是真文件。新后端今天没有独立线程入口(唯一的 Worker 在只给测试用的 `word-index` 扩展里,不进内置名册,也就不进包)。
+- **`--exit-with-parent`**:进程入口 `backend-standalone-main.ts` 认这个旗子,在描述符 3(`PARENT_LIFELINE_FD`,紧接 stdin / stdout / stderr 的第一格)上开一根父进程交给它的管道,只读、不撑事件循环;读到关闭(父进程怎么退的都一样,被 `kill -9` 也是操作系统关掉那一头)就走与 SIGTERM 同一条收尾路(`shutdown` → `backend.dispose()` → 删发现文件 → 退出码 0)。零轮询、不受进程号复用影响。带了旗子却没有管道(描述符 3 不是管道)不装配,记一行 `parent lifeline is not open`、退出码 1。父进程那一侧的约定:node 与 Electron 都用 `spawn` 的 `stdio[3] = 'pipe'`,拿到的那一头 `unref()`、不读不写、一直留着;桌面那一侧在 `apps/desktop-react/electron/backend-process.ts`(`PARENT_LIFELINE_FD` 同一个号,两个世界不互相 import,对不对得上由这道门跑出来)。SIGTERM / SIGINT 的处理在装配之前就挂上(装配到一半收到也等装配完再走同一条收尾路,不再被缺省动作直接杀掉);收尾结束记一行 `shut down`(带 `ms`)。
+- **运行时旗子**:`--use-env-proxy` 放在入口之前,Electron 41 内嵌的 Node 24.14 认它而且生效(这道门 ⓪ 跑出来的),不用换成环境变量 `NODE_USE_ENV_PROXY`。
+
+逐项(每个运行时一遍):
+
+| 项 | 判什么 |
+| --- | --- |
+| ⓪ | 带 `--use-env-proxy` 的 `fetch https://…` 在门开的假代理上留下 `CONNECT 主机:443`;对照:不带旗子的一条都不留 |
+| ① | 门自己当父进程拉起(带两个旗子、管道接在第 3 格):发现文件活着、pid 对得上、拿里面的 token 打得通 `backend.status`(store 是临时目录)、日志 `log/backend.log` 的 `backend ready` 记着 `exitWithParent: true`、进程名 `onething-backend-next` |
+| ② | 假服务商发 `bash tty`:权限卡带「…以后不问」(`alwaysLabel` 不为 null —— 只有解析器的 wasm 读到了、命令归了类才有);答 always 后结果是终端设备名加 `[exit 0]`(`node-pty` 在这个运行时下加载、起得了命令);同一工作目录的新会话再跑同一类不出卡 |
+| ③ | SIGTERM:桌面给的宽限(11 秒)内退出、退出码 0、发现文件删掉;细节里打出后端自己记的收尾毫秒数 |
+| ④ | 门把自己那一头管道关掉:同一条收尾路退出、退出码 0、发现文件删掉、日志记 `parent lifeline closed` |
+| ⑤ | 桌面真用的 `BackendProcess` 拿新后端的自述(`backend-next-profile.ts`)驱动:拉起(不是借来的)→ `kill -9` 重拉(新 pid、新 token,新地址进后端状态、拿它打得通)→「重启」→ `stop()`;每次拉起都接了管道 |
+| ⑥ | 驱动被 `kill -9`(模拟桌面被强杀):后端靠管道自己收尾退出、发现文件删掉 |
+| ⑦ | 「退出后继续运行」在拉起那一刻开着:不接管道,`leave()` 后驱动退出、后端留着 |
+| ⑧ | 进来时已经活着(门先起一台,当作新 CLI 起的):借它、不归这里停、不许「重启」,驱动 `stop()` 之后它还活着 |
+
+纪律:临时 store 与工作目录、`ONETHING_NEXT_CREDENTIALS_KEYRING=file`、假服务商,不开窗,不碰 `~/.onething*`;子进程跑完全部收掉。门里所有子进程的环境摘掉用户的代理变量(⓪ 自己设)与 `NODE_USE_SYSTEM_CA`:后者开着时进程第一次建 TLS 上下文就起一条线程读 macOS 系统证书,Electron 内嵌的 Node 在 trustd 没缓存时要读 3–6 秒,而 `process.exit` 要等这条线程(10-22 用 `sample` 抓到 `CleanupCachedRootCertificates` → `uv_thread_join`),只活几秒的后端量到的就成了 trustd 的时间;产品里的后端活得久,那条线程早读完了。
+
+CI:gates-next 跑 `--build --runtimes=node`(约 15 秒);Electron 那一半在本机跑(Linux 上 Electron 二进制起不起得来没人证过)。本机两半一起约 20 秒。

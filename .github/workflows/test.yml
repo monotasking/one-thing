@@ -137,6 +137,13 @@ jobs:
       - name: next:smoke
         run: bun run next:smoke
 
+      # 重写线 S4-a「桌面按开关拉起新后端」:用桌面构建配方把 backend-next.cjs 与两只 wasm 打进门自己的缓存目录,
+      # 跑代理旗子、发现文件、bash 在伪终端里跑且命令规则判得出、SIGTERM 与父进程管道两条收尾、桌面那只
+      # BackendProcess 的重拉 / 强杀父进程 / 继续运行 / 借来的不停。CI 上只跑系统 Node 那一半(`--runtimes=node`),
+      # Electron 那一半在本机跑。临时 store、`file` 档、假服务商,约 15 秒。
+      - name: gate:backend-next-process
+        run: node scripts/gate-backend-next-process.mjs --build --runtimes=node
+
   gates:
     runs-on: ubuntu-latest
 

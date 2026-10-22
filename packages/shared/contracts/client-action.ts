@@ -64,6 +64,12 @@ export interface BackendHostState {
 	ownedByDesktop?: boolean;
 	/** `stopped` 时那句话(原文,给「查看日志」之前先看一眼)。 */
 	error?: string;
+	/**
+	 * 此刻的地址 —— 只有重拉后地址会变的后端才带(开关 `ONETHING_BACKEND_NEXT=1` 的新后端,决策 U44 ④):崩溃重拉之后
+	 * 端口与 token 都换了,`host:connection` 那一次性的答案已经过期,界面据这一格重连(S4-b)。今天的后端重拉时地址不变,
+	 * 不带这一格。
+	 */
+	connection?: { baseUrl: string; token?: string };
 }
 
 /** 主进程推后端状态的那条单向通道(`webContents.send`,与 `host:fullscreen` 同形,不是 `ipcMain` 通道)。 */

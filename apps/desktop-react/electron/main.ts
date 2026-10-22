@@ -36,6 +36,16 @@
  *
  * 它**仍然不**做的事(边界,别越):不取 StoreLock(08-24「store 不要锁」,单写者靠发现文件让位)、
  * 不注册第四条 IPC 表(`host:connection` / `host:native-view` / `host:client-action` 三条)。
+ *
+ * ── 开关 `ONETHING_BACKEND_NEXT=1`:拉起新后端(重写线 S4-a,决策 U44)──────────────
+ * 缺省关,关着时上面每一句逐字照旧。开着时第 4 步拉起的换成新后端(`dist-electron/backend-next.cjs`,store
+ * `~/.onething-next`,自述在 `./backend-next-profile.ts`),同一只 `BackendProcess` 监督它;`host:connection` 交出
+ * 的是新后端的地址。新后端不认旧的 `/api/rpc` 信封与旧事件词汇,所以开着时**主进程不建那台旧客户端**
+ * (`coreClient` 答 `undefined`):设置订阅、代理重套、`browser:` 的壳侧认领、终端的 `detachAll` 都不起,
+ * 先读后交的旧凭证也不读 —— 界面的会话与发送要等 S4-b 换数据层,这一档只给门与开发用。壳自己的那几样
+ * (CDP 旗文件、内置浏览器的落盘)照旧在旧 store 里,不往新后端的 store 里写旧世界的文件。
+ * 「退出后继续运行」这格设置今天只在旧后端的设置里,开着开关时读不到,按关着处理(拉起时接父进程管道,Quit 时停
+ * 自己拉起的那台)。
  * ──────────────────────────────────────────────────────────────────────
  */
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron'
@@ -53,7 +63,8 @@ import {
   type BackendHostState,
 } from '@shared/contracts/client-action'
 import { installAppMenu } from './app-menu-install.js'
-import { BackendProcess, type BackendProcessSnapshot } from './backend-process.js'
+import { BackendProcess, CURRENT_BACKEND_PROFILE, type BackendProcessSnapshot } from './backend-process.js'
+import { backendNextSelected, NEXT_BACKEND_PROFILE, resolveNextStoreRoot } from './backend-next-profile.js'
 import { resolveStoreRoot } from './discovery.js'
 import { installProxySettingsWatcher } from './proxy-settings.js'
 import { runClientAction } from './client-action.js'
@@ -113,12 +124,21 @@ applyCdpFlag(app, readCdpLaunchFlag(storeRoot))
 const appRoot = path.resolve(__dirname, '..')
 
 /**
+ * 拉起哪一种后端(文件头「开关 `ONETHING_BACKEND_NEXT=1`」那一节)。进程起来时读一次,这一程不变。
+ * `backendStoreRoot` 是那台后端服务的 store;上面的 `storeRoot` 仍是壳自己那几样(CDP 旗文件、内置浏览器)的家。
+ */
+const backendNext = backendNextSelected(process.env)
+const backendProfile = backendNext ? NEXT_BACKEND_PROFILE : CURRENT_BACKEND_PROFILE
+const backendStoreRoot = backendNext ? resolveNextStoreRoot(process.env) : storeRoot
+
+/**
  * 后端进程入口的真路径。打包态 `__dirname` 在 `app.asar` 里,而子进程入口、它旁边的检索 Worker 与原生模块都要
  * 真路径,所以 `backend.cjs` 在 `asarUnpack` 里(`electron-builder.yml`),这里把路径换到 `app.asar.unpacked`。
- * 能不能这样起由 `gate:packaged` 跑出来,不写在注释里。
+ * 能不能这样起由 `gate:packaged` 跑出来,不写在注释里。`backend-next.cjs` 与它旁边那两只 wasm 同在 `dist-electron/`,
+ * 同一条解包规则。
  */
 function backendEntryPath(): string {
-  const entry = path.join(__dirname, 'backend.cjs')
+  const entry = path.join(__dirname, backendProfile.entryName)
   return app.isPackaged ? entry.replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`) : entry
 }
 
@@ -129,8 +149,12 @@ function backendEntryPath(): string {
  */
 const connection = new HostConnectionGate()
 
-/** 主进程自己那台客户端(决策 D284):与渲染层同一份 `{ baseUrl, token }`、同一条 `POST /api/rpc`。 */
-const coreClient = createCoreClientGetter(connection.promise)
+/**
+ * 主进程自己那台客户端(决策 D284):与渲染层同一份 `{ baseUrl, token }`、同一条 `POST /api/rpc`。
+ * 开着新后端开关时不建(新后端没有 `/api/rpc`,建了只会对着 404 重连不停),答 `undefined` —— 每个读它的人都已经
+ * 按「没连上」那一支走。
+ */
+const coreClient = backendNext ? () => Promise.resolve(undefined) : createCoreClientGetter(connection.promise)
 
 /** 设置订阅源:代理重套、CDP 旗文件、浏览器身份名册三处订它(判词在 `./core-client.ts`)。 */
 const settingsFeed = createSettingsFeed(coreClient, getLogger('shell.settings'))
@@ -147,7 +171,16 @@ function hostStateOf(snapshot: BackendProcessSnapshot): BackendHostState {
     ...(snapshot.launchedHere !== undefined ? { launchedHere: snapshot.launchedHere } : {}),
     ownedByDesktop: backendProcess.ownsBackend,
     ...(snapshot.error !== undefined ? { error: snapshot.error } : {}),
+    ...(snapshot.connection !== undefined ? { connection: snapshot.connection } : {}),
   }
+}
+
+/**
+ * 「退出 onething 后让后端继续运行」此刻开没开。读主进程那台客户端最近一次拿到的设置 —— 从没读到过(后端压根没起来,
+ * 或开着新后端开关、没有那台客户端)就当关着。Quit 时问一次;新后端在拉起那一刻也问一次(开着就不接父进程管道)。
+ */
+function keepBackendRunningAfterQuit(): boolean {
+  return settingsFeed.current()?.general?.backendKeepRunningAfterQuit === true
 }
 
 /**
@@ -158,7 +191,9 @@ const backendProcess: BackendProcess = new BackendProcess({
   // macOS 上用 Helper 跑,后端才不进 Dock(Helper 的 Info.plist 是 LSUIElement,见 electron-node-helper.ts)。
   execPath: electronNodeHelperPath(process.execPath, process.platform, existsSync),
   entry: backendEntryPath(),
-  storeRoot,
+  storeRoot: backendStoreRoot,
+  profile: backendProfile,
+  keepRunningAfterQuit: keepBackendRunningAfterQuit,
   env: process.env,
   ...(app.isPackaged ? { resourcesPath: process.resourcesPath } : {}),
   log: {
@@ -437,9 +472,9 @@ const windowServiceStops = new Set<() => Promise<void>>()
  */
 ipcMain.handle('host:connection', (): Promise<HostConnectionResult> => connection.promise)
 
-/** `<store>/log/app.jsonl`:后端子进程的日志(桌面档写它)。 */
+/** 后端子进程的日志:今天的后端是 `<store>/log/app.jsonl`(桌面档写它),新后端是 `<新 store>/log/backend.log`。 */
 function backendLogPath(): string {
-  return path.join(storeRoot, 'log', 'app.jsonl')
+  return backendProfile.logPath(backendStoreRoot)
 }
 
 /*
@@ -537,9 +572,9 @@ void app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 
-  // 先读后交的前一半:拉起后端之前读(此刻没有写者)。大多数机器上什么都找不到。
-  const legacy = readLegacySafeStorageForHandOver(storeRoot, safeStorage)
-  if (legacy.found > 0) log.info('legacy safeStorage credentials found before starting the backend', { found: legacy.found, undecryptable: legacy.undecryptable })
+  // 先读后交的前一半:拉起后端之前读(此刻没有写者)。大多数机器上什么都找不到。新后端不收旧凭证,开关开着就不读。
+  const legacy = backendNext ? undefined : readLegacySafeStorageForHandOver(storeRoot, safeStorage)
+  if (legacy && legacy.found > 0) log.info('legacy safeStorage credentials found before starting the backend', { found: legacy.found, undecryptable: legacy.undecryptable })
 
   const started = await backendProcess.start()
   if (started.ok) {
@@ -547,6 +582,7 @@ void app.whenReady().then(async () => {
     log.info('host connection settled', {
       ms: Math.round(performance.now() - processStartedAt),
       adopted: started.adopted,
+      ...(backendNext ? { backend: 'next' } : {}),
     })
   } else {
     // 起不来:窗已经在那儿了,错误交给渲染层显示,比静默白屏强(启发式⑨)。尾巴带上,看得出为什么。
@@ -559,7 +595,7 @@ void app.whenReady().then(async () => {
   if (quitting) return
 
   installProxySettingsWatcher(settingsFeed)
-  if (legacy.entries.length > 0) void handOverLegacyCredentials(legacy.entries)
+  if (legacy && legacy.entries.length > 0) void handOverLegacyCredentials(legacy.entries)
 })
 
 /**
@@ -568,7 +604,7 @@ void app.whenReady().then(async () => {
  * 设置值读主进程那台客户端最近一次拿到的那一份 —— 从没读到过(后端压根没起来)就当关着。
  */
 async function shutdownBackend(reason: string): Promise<void> {
-  const keepRunning = settingsFeed.current()?.general?.backendKeepRunningAfterQuit === true
+  const keepRunning = keepBackendRunningAfterQuit()
   for (const stop of [...windowServiceStops]) await stop().catch(() => undefined)
   settingsFeed.dispose()
   if (keepRunning) {

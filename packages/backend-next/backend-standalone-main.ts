@@ -1,8 +1,13 @@
+import net from 'node:net'
 import path from 'node:path'
 import os from 'node:os'
 import { createStderrLogger } from './logging/logging.js'
-import { assembleBackend } from './backend.js'
+import { assembleBackend, type Backend } from './backend.js'
 import { BUILTIN_EXTENSIONS } from './extensions/builtin-extensions.js'
+
+const EXIT_WITH_PARENT_FLAG = '--exit-with-parent'
+const PARENT_LIFELINE_FD = 3
+const SHUTDOWN_DEADLINE_MS = 8_000
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag)
@@ -16,23 +21,50 @@ const defaults = { providerId: process.env.ONETHING_NEXT_PROVIDER ?? 'deepseek',
 const log = createStderrLogger('backend-next')
 
 const shutdownState = { started: false }
-const backend = await assembleBackend({
-  storeRoot, extensions: BUILTIN_EXTENSIONS, defaults, log, http: { host, port },
-  onShutdownRequested: () => { void shutdown('backend.shutdown') },
-})
+
+function openParentLifeline(): net.Socket {
+  try {
+    return new net.Socket({ fd: PARENT_LIFELINE_FD, readable: true, writable: false })
+  } catch (err) {
+    log.error('parent lifeline is not open', { flag: EXIT_WITH_PARENT_FLAG, fd: PARENT_LIFELINE_FD, err })
+    process.exit(1)
+  }
+}
+
+function watchParentLifeline(lifeline: net.Socket): void {
+  lifeline.once('close', () => { void shutdown('parent lifeline closed') })
+  lifeline.on('error', (err) => { log.warn('parent lifeline failed', { err }) })
+  lifeline.resume()
+  lifeline.unref()
+}
 
 async function shutdown(reason: string): Promise<void> {
   if (shutdownState.started) return
   shutdownState.started = true
   log.info('shutting down', { reason })
-  const deadline = setTimeout(() => { log.error('shutdown deadline hit'); process.exit(1) }, 8_000)
-  await backend.dispose()
+  const startedAt = Date.now()
+  const deadline = setTimeout(() => { log.error('shutdown deadline hit'); process.exit(1) }, SHUTDOWN_DEADLINE_MS)
+  const backend = await assembling.catch(() => null)
+  await backend?.dispose()
   clearTimeout(deadline)
-  process.exit(0)
+  log.info('shut down', { reason, ms: Date.now() - startedAt })
+  process.exit(backend === null ? 1 : 0)
 }
 
+const lifeline = process.argv.includes(EXIT_WITH_PARENT_FLAG) ? openParentLifeline() : null
+const assembling: Promise<Backend> = assembleBackend({
+  storeRoot, extensions: BUILTIN_EXTENSIONS, defaults, log, http: { host, port },
+  onShutdownRequested: () => { void shutdown('backend.shutdown') },
+})
+if (lifeline !== null) watchParentLifeline(lifeline)
 process.on('SIGTERM', () => { void shutdown('SIGTERM') })
 process.on('SIGINT', () => { void shutdown('SIGINT') })
-process.title = 'onething-backend-next'
-const address = backend.address()
-log.info('backend ready', { pid: process.pid, storeRoot, host: address?.host, port: address?.port })
+
+void assembling.then((backend) => {
+  process.title = 'onething-backend-next'
+  const address = backend.address()
+  log.info('backend ready', { pid: process.pid, storeRoot, host: address?.host, port: address?.port, exitWithParent: lifeline !== null })
+}, (err: unknown) => {
+  log.error('backend failed to start', { err })
+  process.exit(1)
+})
