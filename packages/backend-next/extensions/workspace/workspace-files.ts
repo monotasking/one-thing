@@ -11,11 +11,15 @@ export interface WorkspaceListing {
   readonly paths: readonly string[]
   readonly basenames: readonly string[]
   readonly truncated: boolean
+  readonly sensitiveWorkdir: boolean
   readonly scannedAt: number
 }
 
+export type SensitiveCheck = (realPath: string) => boolean
+
 export interface WorkspaceScanOptions {
   readonly maxFiles?: number
+  readonly sensitive?: SensitiveCheck
 }
 
 export type PickFn = (query: string, texts: readonly string[], options: { readonly limit: number }) => readonly PickHit[]
@@ -60,7 +64,9 @@ async function readDir(files: FileAccess, pending: PendingDir): Promise<{ readon
 
 export async function scanWorkdir(files: FileAccess, workdir: string, now: number, options: WorkspaceScanOptions = {}): Promise<WorkspaceListing> {
   const maxFiles = options.maxFiles ?? WORKSPACE_FILES_MAX
+  const sensitive = options.sensitive ?? ((): boolean => false)
   const root = await workdirRoot(files, workdir)
+  if (sensitive(root)) return { root, paths: [], basenames: [], truncated: false, sensitiveWorkdir: true, scannedAt: now }
   const repo = await findGitRepo(files, root)
   const paths: string[] = []
   let level: PendingDir[] = [{ dir: root, relative: '', rules: await IgnoreRules.above(files, root, repo) }]
@@ -73,11 +79,11 @@ export async function scanWorkdir(files: FileAccess, workdir: string, now: numbe
         const absolute = path.join(pending.dir, entry.name)
         const relative = pending.relative === '' ? entry.name : `${pending.relative}/${entry.name}`
         if (entry.kind === 'directory') {
-          if (!rules.ignores(absolute, true)) nextLevel.push({ dir: absolute, relative, rules })
+          if (!rules.ignores(absolute, true) && !sensitive(absolute)) nextLevel.push({ dir: absolute, relative, rules })
           continue
         }
-        if (rules.ignores(absolute, false)) continue
-        if (entry.kind === 'file' || (entry.kind === 'symlink' && (await symlinkedFileInside(files, root, absolute)))) paths.push(relative)
+        if (rules.ignores(absolute, false) || sensitive(absolute)) continue
+        if (entry.kind === 'file' || (entry.kind === 'symlink' && (await symlinkedFileInside(files, root, absolute, sensitive)))) paths.push(relative)
         if (paths.length >= maxFiles) break
       }
       if (paths.length >= maxFiles) {
@@ -87,12 +93,12 @@ export async function scanWorkdir(files: FileAccess, workdir: string, now: numbe
     }
     level = nextLevel
   }
-  if (!truncated && repo !== null) truncated = await addTrackedButIgnored(files, root, repo, paths, maxFiles)
+  if (!truncated && repo !== null) truncated = await addTrackedButIgnored(files, root, repo, paths, maxFiles, sensitive)
   paths.sort(byCodeUnit)
-  return { root, paths, basenames: paths.map((file) => file.slice(file.lastIndexOf('/') + 1)), truncated, scannedAt: now }
+  return { root, paths, basenames: paths.map((file) => file.slice(file.lastIndexOf('/') + 1)), truncated, sensitiveWorkdir: false, scannedAt: now }
 }
 
-async function addTrackedButIgnored(files: FileAccess, root: string, repo: GitRepo, paths: string[], maxFiles: number): Promise<boolean> {
+async function addTrackedButIgnored(files: FileAccess, root: string, repo: GitRepo, paths: string[], maxFiles: number, sensitive: SensitiveCheck): Promise<boolean> {
   const tracked = await trackedPaths(files, repo)
   if (tracked === null) return false
   const prefix = path.relative(repo.root, root).split(path.sep).join('/')
@@ -103,16 +109,16 @@ async function addTrackedButIgnored(files: FileAccess, root: string, repo: GitRe
     if (listed.has(relative) || relative.split('/').some((part) => ALWAYS_SKIPPED.has(part))) continue
     const absolute = path.join(root, ...relative.split('/'))
     const target = await files.realpath(absolute)
-    if (target === null || !isInside(root, target) || (await files.stat(target))?.kind !== 'file') continue
+    if (target === null || !isInside(root, target) || sensitive(target) || (await files.stat(target))?.kind !== 'file') continue
     paths.push(relative)
     if (paths.length >= maxFiles) return true
   }
   return false
 }
 
-async function symlinkedFileInside(files: FileAccess, root: string, link: string): Promise<boolean> {
+async function symlinkedFileInside(files: FileAccess, root: string, link: string, sensitive: SensitiveCheck): Promise<boolean> {
   const target = await files.realpath(link)
-  if (target === null || !isInside(root, target)) return false
+  if (target === null || !isInside(root, target) || sensitive(target)) return false
   return (await files.stat(target))?.kind === 'file'
 }
 
@@ -140,13 +146,13 @@ function matchOf(hit: PickHit, offset: number): PickMatch {
 export class WorkspaceFileLists {
   private readonly listings = new Map<string, { readonly listing: Promise<WorkspaceListing>; readonly startedAt: number }>()
 
-  constructor(private readonly files: FileAccess, private readonly now: () => number) {}
+  constructor(private readonly files: FileAccess, private readonly now: () => number, private readonly sensitiveCheck: () => Promise<SensitiveCheck>) {}
 
   async listing(workdir: string, refresh = false): Promise<WorkspaceListing> {
     const now = this.now()
     const cached = this.listings.get(workdir)
     if (cached !== undefined && !refresh && now - cached.startedAt < WORKSPACE_FILES_TTL_MS) return cached.listing
-    const listing = scanWorkdir(this.files, workdir, now)
+    const listing = this.sensitiveCheck().then((sensitive) => scanWorkdir(this.files, workdir, now, { sensitive }))
     this.listings.delete(workdir)
     this.listings.set(workdir, { listing, startedAt: now })
     listing.catch(() => { if (this.listings.get(workdir)?.listing === listing) this.listings.delete(workdir) })

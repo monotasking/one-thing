@@ -1,6 +1,6 @@
 # 工作区:列文件、@文件挑选、读文本与图片、附件预览(10-23)
 
-状态:用户 10-23 拍定范围(交接 U47 A-3),**已落地,未提交**。扩展是原来的 `workspace`(它本来管环境块里的 workdir / permissions / background / date),这一笔给它加了一份契约 `workspace`;核心只长了扩展文件接口的四个只读原语(§6)。
+状态:用户 10-23 拍定范围(交接 U47 A-3),**已落地,未提交**。扩展是原来的 `workspace`(它本来管环境块里的 workdir / permissions / background / date),这一笔给它加了一份契约 `workspace`;核心只长了扩展文件接口的四个只读原语(§6)与一个敏感区判断(`api.permissions.sensitiveAreas`,U53)。
 
 ## 1. 契约 `workspace`(`packages/contract/workspace.ts`)
 
@@ -8,19 +8,20 @@
 
 | 查询 | 入参 | 答 |
 | --- | --- | --- |
-| `files` | `sessionId`、`query?`、`limit?`(缺省 50、上限 200)、`refresh?` | `items`(`{ path, match? }`,路径相对工作目录、用 `/`)、`files`(文件表一共几个)、`truncated`、`scannedAt` |
+| `files` | `sessionId`、`query?`、`limit?`(缺省 50、上限 200)、`refresh?` | `items`(`{ path, match? }`,路径相对工作目录、用 `/`)、`files`(文件表一共几个)、`truncated`、`sensitiveWorkdir`(工作目录本身在敏感区里)、`scannedAt` |
 | `read` | `sessionId`、`path` | `{ path, bytes, text, truncated }` |
 | `image` | `sessionId`、`path` | `{ path, mime, bytes, data }`(base64) |
 | `attachment` | `sessionId`、`messageId`、`index` | `{ name, mime, bytes, kind, text, data, truncated, changed }` |
 
 ## 2. 列文件
 
-**规矩**:和 `git ls-files --cached --others --exclude-standard` 一样,外加一张永远跳过的名单。
+**规矩**:和 `git ls-files --cached --others --exclude-standard` 一样,外加一张永远跳过的名单与权限表的敏感区。
 
 - 每一层的 `.gitignore` 都认:深的说了算,`!` 能放回来;被排除的目录不往里走,它里面的 `.gitignore` 也放不回来(git 的规矩)。工作目录在 git 仓库里时,仓库根到工作目录之间各层的 `.gitignore` 与仓库的 `.git/info/exclude` 也算。不是 git 仓库的目录照样认它自己里面的 `.gitignore`(外面的不算)。大小写:macOS 与 Windows 上不分(和这两个平台上 git 的缺省一样),Linux 上分。
 - **已经进了 git 的文件照列**,哪怕 `.gitignore` 写到它(git 本来就这样:忽略规则只管没跟踪的文件)。做法是纯 JS 读仓库的索引文件 `.git/index`(v2 / v3 / v4 三种格式,v4 的路径前缀压缩按字节算),把已跟踪、在盘上、在工作目录里的补进来;标了 skip-worktree(sparse checkout)的、子模块、冲突中的不算。读不懂的索引当没有。
 - 永远跳过:名字是 `.git`、`.hg`、`.svn`、`node_modules`、`__pycache__`、`.venv`、`.DS_Store` 的目录或文件(不是 git 仓库也跳过,`node_modules` 进了 git 也跳过)。
 - 符号链接:指向工作目录里普通文件的照列;指到工作目录外面的、指向目录的不列(不往里走,也就不会绕圈)。
+- **敏感区不列**(U53,10-24):权限表的敏感区(`~/.ssh`、`~/.gnupg`、`~/.aws`、`~/.config/gcloud`、`~/.kube`、`~/.docker/config.json`、`~/.netrc`、`~/.git-credentials`、钥匙串与浏览器资料、本后端的 store 与任何 `~/.onething*`)里的文件不出现在文件表里,免得在家目录这类工作目录里打「id」挑出私钥、一点就当附件发给模型。名单和 AI 的读权限是同一张(核心 `permission/permission-table.ts`,扩展经 `api.permissions.sensitiveAreas()` 拿一个判断函数,扩展里不另抄名单)。敏感区里的目录整个不进去(连目录都不读);符号链接指进敏感区的、已跟踪的敏感文件也不列。**工作目录本身就在敏感区里**(比如就是 `~/.ssh`)时一个文件都不列、不往里走,`files` 答 0、`sensitiveWorkdir` 为真,界面据此说明为什么是空的 —— 名单说的是「这些地方的文件不进挑选」,工作目录选在那里不改变这一点;要用这些文件就按完整路径读。**只管挑选**:`read` / `image` 照样按完整路径读得到(权限只管 AI,不管人)。
 - 列到十万个文件就停,`truncated` 为真(工作目录设成 `~` 这类时)。
 - 按层读目录、每层并发读 16 个目录,结果按路径字典序排,截断时也是确定的那一批。
 
@@ -53,6 +54,8 @@
 ## 6. 核心改了什么
 
 扩展不许 import `node:fs`(`extension-gate`),所以扩展文件接口 `api.files` 补了四个通用的只读原语(`extension/extension-files.ts`):`readHead(file, limit)`(只读前几个字节并答总字节数)、`list(dir)`(一层目录:名字与 file / directory / symlink / other)、`stat(file)`(跟着链接答种类、字节数、修改时间)、`realpath(file)`。读不到一律答 `null`。笔记(`notes.md` N-1)要的「列目录」就是这一个。核心别处没动:契约名册一行、扩展入口转交四个类型。
+
+10-24(U53)再加一个:`api.permissions.sensitiveAreas()` 答一个判断函数 `covers(真路径)`,背后是权限桌那张表(`PermissionDesk.tableFor` + `canRead`,和 AI 的读权限同一张名单、同一份判断),核心交出判断、扩展不抄名单;装配处把权限桌作为一项集合交给扩展宿主。以后笔记库、别的挑选要藏敏感区也用它。
 
 ## 7. 性能(10-23,本机,node 24)
 
@@ -91,6 +94,6 @@ start-electron(6244 个文件,只有一个中文文件名 `docs/一事系统—�
 4. **文件名挑中的排在只有路径挑中的前面**(VS Code 的做法,§3)。**推荐保持**。
 5. **缓存 5 秒 + 每轮结束作废 + `refresh`**,不监听文件:编辑器里新建的文件最多 5 秒后才挑得到。**推荐保持**;嫌慢就把 5 秒调小(扫一遍 6 千个文件约 80ms)。
 6. **读文本超过 256KB 截断给前面,图片超过 32MB 直接拒**(截一半的图片没用)。**推荐保持**。
-7. **`.gitignore` 里的文件照样读得到**;工作目录设成家目录时 `~/.ssh` 这类也列得出、读得到(读是用户自己点的,权限表只管 AI)。**推荐保持**;要挡就按权限表的敏感区再筛一遍。
+7. ~~`.gitignore` 里的文件照样读得到;工作目录设成家目录时 `~/.ssh` 这类也列得出、读得到~~ —— 10-24 用户拍定(U53):挑选不列敏感区,按路径照样读得到,见 §2 的「敏感区不列」;`.gitignore` 里的文件仍然读得到。
 8. **附件预览只认用户消息的附件**,通知(`send_file` 发回来的文件)里的附件不在这一笔。**推荐等界面做通知卡时再加**(同一个接口多认一种 id)。
 9. **svg 不算图片**(它是文本,可能带脚本),用 `read` 读。**推荐保持**。

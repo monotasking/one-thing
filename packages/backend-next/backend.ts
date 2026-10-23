@@ -155,7 +155,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    spaces: extensionScopes, providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker,
+    spaces: extensionScopes, providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,

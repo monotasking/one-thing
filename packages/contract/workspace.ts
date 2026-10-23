@@ -21,12 +21,12 @@ export const workspaceContract = defineContract('workspace', '工作区:列会�
   commands: {},
   queries: {
     files: {
-      description: `列会话工作目录里的文件,路径相对工作目录、用 / 分隔。跳过:每一层 .gitignore 写的(嵌套的照 git 的规矩,深的说了算,! 能放回来;工作目录在 git 仓库里时,仓库根到工作目录之间各层的 .gitignore 与 .git/info/exclude 也算;不是 git 仓库的目录照样认它自己的 .gitignore)、名字是 ${WORKSPACE_ALWAYS_SKIPPED.join(' / ')} 的目录或文件、指向目录的符号链接、指到工作目录外面的符号链接;列到 ${WORKSPACE_FILES_MAX} 个就停(truncated true)。给 query 就按列表挑选挑(规则见 picking.md:子序列模糊、中文认拼音),文件名挑得中的排在只有整条路径挑得中的前面,两组里各按命中档、匹配分、命中靠前、路径短、路径字典序排,每条带 match { tier, ranges }(ranges 是整条路径里的位置);不给 query 按路径字典序。limit 缺省 50、上限 200。文件表按工作目录缓存:${WORKSPACE_FILES_TTL_MS / 1000} 秒内复用,这个工作目录上的任何一个会话一轮结束就作废,给 refresh: true 当场重扫;答 files(文件表里一共几个)、truncated、scannedAt(这张表是什么时候扫的)`,
+      description: `列会话工作目录里的文件,路径相对工作目录、用 / 分隔。跳过:每一层 .gitignore 写的(嵌套的照 git 的规矩,深的说了算,! 能放回来;工作目录在 git 仓库里时,仓库根到工作目录之间各层的 .gitignore 与 .git/info/exclude 也算;不是 git 仓库的目录照样认它自己的 .gitignore)、名字是 ${WORKSPACE_ALWAYS_SKIPPED.join(' / ')} 的目录或文件、指向目录的符号链接、指到工作目录外面的符号链接、权限表的敏感区(~/.ssh、~/.aws、钥匙串、浏览器资料、本后端的 store 这类,和 AI 的读权限同一张名单;敏感区里的目录整个不进去,链接指进敏感区的也不列;工作目录本身就在敏感区里时一个文件都不列,sensitiveWorkdir 为真);列到 ${WORKSPACE_FILES_MAX} 个就停(truncated true)。给 query 就按列表挑选挑(规则见 picking.md:子序列模糊、中文认拼音),文件名挑得中的排在只有整条路径挑得中的前面,两组里各按命中档、匹配分、命中靠前、路径短、路径字典序排,每条带 match { tier, ranges }(ranges 是整条路径里的位置);不给 query 按路径字典序。limit 缺省 50、上限 200。文件表按工作目录缓存:${WORKSPACE_FILES_TTL_MS / 1000} 秒内复用,这个工作目录上的任何一个会话一轮结束就作废,给 refresh: true 当场重扫;答 files(文件表里一共几个)、truncated、sensitiveWorkdir、scannedAt(这张表是什么时候扫的)。敏感区只是不出现在挑选里:read / image 按完整路径照样读得到(权限只管 AI,不管人)`,
       input: z.object({ sessionId: z.string().min(1), query: z.string().optional(), limit: z.number().int().positive().optional(), refresh: z.boolean().optional() }),
-      output: z.object({ items: z.array(workspaceFileSchema), files: z.number(), truncated: z.boolean(), scannedAt: z.number() }),
+      output: z.object({ items: z.array(workspaceFileSchema), files: z.number(), truncated: z.boolean(), sensitiveWorkdir: z.boolean(), scannedAt: z.number() }),
     },
     read: {
-      description: `读工作目录里的一个文本文件。path 相对工作目录或是绝对路径,解析后(符号链接也解开)必须还在工作目录里(OUTSIDE_WORKDIR);二进制文件(前 ${WORKSPACE_BINARY_SNIFF_BYTES} 字节里有 0 字节,和 read 工具同一条规矩)答 NOT_TEXT;按 UTF-8 解,最多给前 ${WORKSPACE_TEXT_MAX_BYTES / 1024}KB(truncated true,bytes 是文件的总字节数)。.gitignore 里的文件照样读得到`,
+      description: `读工作目录里的一个文本文件。path 相对工作目录或是绝对路径,解析后(符号链接也解开)必须还在工作目录里(OUTSIDE_WORKDIR),敏感区里的也读(files 不列它们,人按路径要就给);二进制文件(前 ${WORKSPACE_BINARY_SNIFF_BYTES} 字节里有 0 字节,和 read 工具同一条规矩)答 NOT_TEXT;按 UTF-8 解,最多给前 ${WORKSPACE_TEXT_MAX_BYTES / 1024}KB(truncated true,bytes 是文件的总字节数)。.gitignore 里的文件照样读得到`,
       input: sessionPath,
       output: z.object({ path: z.string(), bytes: z.number(), text: z.string(), truncated: z.boolean() }),
     },

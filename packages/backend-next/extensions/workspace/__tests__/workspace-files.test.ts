@@ -108,6 +108,21 @@ describe('列工作目录的文件', () => {
     expect(await listed(root)).toEqual(['link-inside.txt', 'real.txt', 'sub/inner.txt'])
   })
 
+  it('敏感区不列:敏感的目录整个不进去、敏感的文件不列、链接指进敏感区的不列、进了 git 的也不列;工作目录本身敏感就一个都不列', async () => {
+    const root = await tree({ 'keys/id_rsa': 'k', 'keys/deep/x': 'x', 'creds.txt': 'c', 'ok/id-card.md': 'fine', '.gitignore': 'creds.txt\n' })
+    const sensitive = (realPath: string): boolean => realPath === path.join(root, 'keys') || realPath.startsWith(`${path.join(root, 'keys')}${path.sep}`) || realPath === path.join(root, 'creds.txt')
+    await fs.symlink(path.join(root, 'keys', 'id_rsa'), path.join(root, 'link-to-key'))
+    git(root, 'init', '-q')
+    git(root, 'add', '-f', 'creds.txt', 'keys/id_rsa', '.gitignore')
+    const listedDirs: string[] = []
+    const recording = { ...nodeFileAccess, list: async (dir: string) => { listedDirs.push(dir); return nodeFileAccess.list(dir) } }
+    const listing = await scanWorkdir(recording, root, 0, { sensitive })
+    expect([listing.paths, listing.sensitiveWorkdir]).toEqual([['.gitignore', 'ok/id-card.md'], false])
+    expect(listedDirs.filter((dir) => dir.startsWith(path.join(root, 'keys')))).toEqual([])
+    const inside = await scanWorkdir(nodeFileAccess, path.join(root, 'keys'), 0, { sensitive })
+    expect([inside.paths, inside.sensitiveWorkdir, inside.truncated]).toEqual([[], true, false])
+  })
+
   it('列到上限就停,truncated 为真', async () => {
     const root = await tree(Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`f${index}.txt`, ''])))
     const listing = await scanWorkdir(nodeFileAccess, root, 0, { maxFiles: 4 })
@@ -151,7 +166,7 @@ describe('文件表缓存', () => {
     const root = await tree({ 'a.txt': '' })
     const other = await tree({ 'b.txt': '' })
     let now = 1000
-    const lists = new WorkspaceFileLists(nodeFileAccess, () => now)
+    const lists = new WorkspaceFileLists(nodeFileAccess, () => now, async () => () => false)
     expect((await lists.listing(root)).paths).toEqual(['a.txt'])
     await fs.writeFile(path.join(root, 'new.txt'), '')
     now += 4999

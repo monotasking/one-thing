@@ -24,6 +24,7 @@ import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backe
 import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, PtyHandle, PtyOptions, SpawnOptions, WorkerHandle, RunOptions, RunOutcome } from '@onething/backend-next/process'
 import type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
+import { canRead, type PermissionTable } from '@onething/backend-next/permission'
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
@@ -309,6 +310,18 @@ export interface ExtensionJobsApi {
   observe(listener: (info: JobRecordAppended) => void | Promise<void>): () => void
 }
 
+export interface PermissionTables {
+  tableFor(workdir: string | null): Promise<PermissionTable>
+}
+
+export interface SensitiveAreas {
+  covers(realPath: string): boolean
+}
+
+export interface ExtensionPermissionsApi {
+  sensitiveAreas(): Promise<SensitiveAreas>
+}
+
 export interface PickCollection {
   registerReadingPack(pack: ReadingPack, origin: string): () => void
   match(query: string, texts: readonly string[], options?: PickOptions): PickHit[]
@@ -343,6 +356,7 @@ export interface ExtensionCollections {
   readonly inbox: InboxCollection
   readonly jobs: JobCollection
   readonly pick: PickCollection
+  readonly permissions: PermissionTables
 }
 
 export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
@@ -368,6 +382,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly inbox: ExtensionInboxApi
   readonly jobs: ExtensionJobsApi
   readonly pick: ExtensionPickApi
+  readonly permissions: ExtensionPermissionsApi
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -733,6 +748,12 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         return unregister
       },
       match: (query, texts, options) => wiring.collections().pick.match(query, texts, options),
+    },
+    permissions: {
+      sensitiveAreas: async () => {
+        const table = await wiring.collections().permissions.tableFor(null)
+        return { covers: (realPath) => !canRead(table, realPath) }
+      },
     },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,

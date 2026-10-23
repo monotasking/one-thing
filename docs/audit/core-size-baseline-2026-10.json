@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1809,
+      "lines": 1827,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -169,5 +169,5 @@
   },
   "rootLines": 273,
   "contractLines": 2076,
-  "totalLines": 13893
+  "totalLines": 13911
 }

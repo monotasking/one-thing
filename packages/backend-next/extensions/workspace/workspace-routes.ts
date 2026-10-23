@@ -21,7 +21,7 @@ export function workspaceRoutes(api: ExtensionApi, lists: WorkspaceFileLists): H
     const input = c.req.valid('json')
     const listing = await lists.listing(await workdirOf(input.sessionId), input.refresh === true)
     const items = pickFiles(listing, input.query, clampPageLimit(input.limit), (query, texts, options) => api.pick.match(query, texts, options))
-    return c.json({ items, files: listing.paths.length, truncated: listing.truncated, scannedAt: listing.scannedAt })
+    return c.json({ items, files: listing.paths.length, truncated: listing.truncated, sensitiveWorkdir: listing.sensitiveWorkdir, scannedAt: listing.scannedAt })
   })
   routes.post('/api/workspace/read', zValidator('json', queries.read.input, invalidInput), async (c) => {
     const input = c.req.valid('json')

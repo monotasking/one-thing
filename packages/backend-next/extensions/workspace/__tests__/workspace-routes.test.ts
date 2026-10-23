@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { WORKSPACE_FILES_TTL_MS, WORKSPACE_IMAGE_MAX_BYTES, WORKSPACE_TEXT_MAX_BYTES, workspaceContract } from '@onething/contract/workspace'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
@@ -82,6 +82,38 @@ describe('workspace.files', () => {
     expect(await paths()).toEqual(['a.ts', 'b.ts', 'c.ts'])
     await write('d.ts', '')
     expect(await paths(true)).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts'])
+  })
+})
+
+describe('敏感区(U53)', () => {
+  it('家目录当工作目录:挑「id」挑不出 ~/.ssh/id_rsa 这类,敏感区的文件都不列;按完整路径照样读得到;工作目录就是 ~/.ssh 时一个都不列', async () => {
+    await world.dispose()
+    const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'onething-fake-home-')))
+    vi.stubEnv('HOME', home)
+    try {
+      world = await buildWorld({ http: true, extensions: [workspaceExtension, pinyinExtension] })
+      const files: Record<string, string> = {
+        '.ssh/id_rsa': 'PRIVATE KEY', '.ssh/id_ed25519.pub': 'pub', '.ssh/config': 'Host *', '.aws/credentials': '[default]', '.netrc': 'machine x',
+        '.kube/config': 'k', '.git-credentials': 'https://u:p@x', '.onething-next/settings.json': '{}', 'projects/id-card.md': '# id', 'notes/idea.txt': 'i',
+      }
+      for (const [file, content] of Object.entries(files)) {
+        await fs.mkdir(path.dirname(path.join(home, file)), { recursive: true })
+        await fs.writeFile(path.join(home, file), content)
+      }
+      const session = await world.sessions.create({ workdir: home })
+      const listed = await workspace().queries.files({ sessionId: session.id, limit: 200 })
+      expect([listed.items.map((item) => item.path), listed.sensitiveWorkdir]).toEqual([['notes/idea.txt', 'projects/id-card.md'], false])
+      expect((await workspace().queries.files({ sessionId: session.id, query: 'id' })).items.map((item) => item.path)).toEqual(['notes/idea.txt', 'projects/id-card.md'])
+      expect((await workspace().queries.files({ sessionId: session.id, query: 'aws' })).items).toEqual([])
+      expect(await workspace().queries.read({ sessionId: session.id, path: '.ssh/id_rsa' })).toMatchObject({ path: '.ssh/id_rsa', text: 'PRIVATE KEY' })
+      expect(await workspace().queries.read({ sessionId: session.id, path: path.join(home, '.aws', 'credentials') })).toMatchObject({ text: '[default]' })
+      const inSsh = await world.sessions.create({ workdir: path.join(home, '.ssh') })
+      expect(await workspace().queries.files({ sessionId: inSsh.id })).toMatchObject({ items: [], files: 0, sensitiveWorkdir: true })
+      expect(await workspace().queries.read({ sessionId: inSsh.id, path: 'config' })).toMatchObject({ text: 'Host *' })
+    } finally {
+      await fs.rm(home, { recursive: true, force: true })
+      vi.unstubAllEnvs()
+    }
   })
 })
 
