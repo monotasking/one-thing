@@ -16,8 +16,8 @@ export interface ProjectFacts {
   readonly lastReply: { readonly text: string; readonly time: number } | null
 }
 
-export async function projectsBlockText(api: ExtensionApi, tracker: ThreadsTracker, sessionId: string): Promise<string | null> {
-  const projects = listedProjects(await api.sessions.list(), sessionId)
+export async function projectsBlockText(api: ExtensionApi, tracker: ThreadsTracker, session: { readonly id: string; readonly spaceId: string }): Promise<string | null> {
+  const projects = listedProjects(await api.sessions.list({ spaceId: session.spaceId }), session.id)
   const shown = projects.slice(0, PROJECTS_SHOWN)
   const facts = await Promise.all(shown.map(async (card): Promise<ProjectFacts> => ({
     card,

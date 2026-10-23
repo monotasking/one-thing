@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1662,
+      "lines": 1663,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -55,7 +55,7 @@
       ]
     },
     "job": {
-      "lines": 963,
+      "lines": 982,
       "classes": [
         "JobRunner"
       ]
@@ -90,7 +90,7 @@
       ]
     },
     "provider-call": {
-      "lines": 365,
+      "lines": 359,
       "classes": [
         "ModelCalls",
         "ModelThinking",
@@ -160,7 +160,7 @@
       ]
     }
   },
-  "rootLines": 270,
-  "contractLines": 2043,
-  "totalLines": 12981
+  "rootLines": 271,
+  "contractLines": 2052,
+  "totalLines": 13005
 }

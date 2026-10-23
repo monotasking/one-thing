@@ -26,7 +26,7 @@ export const STORE_LAYOUT = [
 
   { path: 'jobs', owner: 'core:job', kind: 'truth', version: 1, dir: true },
 
-  { path: 'jobs-index.json', owner: 'core:job', kind: 'derived', version: 1, dir: false },
+  { path: 'jobs-index.json', owner: 'core:job', kind: 'derived', version: 2, dir: false },
 
   { path: 'ext', owner: 'core:extension', kind: 'truth', version: 1, dir: true },
 

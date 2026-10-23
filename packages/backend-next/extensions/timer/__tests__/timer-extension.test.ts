@@ -30,7 +30,7 @@ function timerClient(w: World): ContractClient<typeof timerContract> {
 }
 
 async function setTimers(w: World, timers: ReadonlyArray<{ id: string; cron: string; timezone?: string; workflow?: Workflow; input?: Record<string, unknown> }>): Promise<void> {
-  await w.settings.patch('timer', { timers })
+  await w.settings.patch('timer', { timers }, 'default')
 }
 
 type Seen = ['fired' | 'missed', string, number]
@@ -70,7 +70,7 @@ async function waitCompletedJobs(w: World, count: number): Promise<JobState[]> {
 }
 
 describe('定时器扩展', () => {
-  it('*/5 * * * *(本机时区):推进 10 分钟收到两条 fired,scheduledAt 是整五分、去重键 timerId@scheduledAt;timer.list 的 nextAt 是下一个整五分;inbox.list 分页读得到', async () => {
+  it('*/5 * * * *(本机时区):推进 10 分钟收到两条 fired,scheduledAt 是整五分、去重键 <空间>/timerId@scheduledAt、载荷带 spaceId;timer.list 的 nextAt 是下一个整五分;inbox.list 分页读得到', async () => {
     const w = await open()
     await setTimers(w, [{ id: 'five', cron: '*/5 * * * *' }])
     const [card] = (await timerClient(w).queries.list({})).timers
@@ -81,7 +81,7 @@ describe('定时器扩展', () => {
     expect(received).toHaveLength(2)
     for (const record of received) {
       const { scheduledAt } = record.data.payload as { scheduledAt: number }
-      expect(record.data).toMatchObject({ source: 'ext:timer', kind: 'fired', payload: { timerId: 'five' }, dedupeKey: `five@${scheduledAt}`, receivedAt: scheduledAt })
+      expect(record.data).toMatchObject({ source: 'ext:timer', kind: 'fired', payload: { timerId: 'five', spaceId: 'default' }, dedupeKey: `default/five@${scheduledAt}`, receivedAt: scheduledAt })
       expect(new Date(scheduledAt).getMinutes() % 5).toBe(0)
       expect(scheduledAt % MINUTE).toBe(0)
     }
@@ -155,7 +155,7 @@ describe('定时器扩展', () => {
     w = world = await w.reopen({ offlineMs: 6 * MINUTE })
     w = world = await w.reopen()
     const missed = (await w.inbox.read()).filter((record) => record.type === 'event/missed')
-    expect(missed.map((record) => [record.data.payload, record.data.dueAt])).toEqual([[{ timerId: 'a' }, at('2026-10-18T03:10:00Z')], [{ timerId: 'b' }, at('2026-10-18T03:10:00Z')]])
+    expect(missed.map((record) => [record.data.payload, record.data.dueAt])).toEqual([[{ timerId: 'a', spaceId: 'default' }, at('2026-10-18T03:10:00Z')], [{ timerId: 'b', spaceId: 'default' }, at('2026-10-18T03:10:00Z')]])
   })
 
   it('有问题的条目:cron 解析不了、时区不认识、id 重复、一年内不会到点 —— 卡片 problems 写明、nextAt 为 null、不排;别的定时器照跑', async () => {
@@ -226,7 +226,7 @@ describe('定时器扩展', () => {
     expect((await timerJobs(w)).map((job) => job.id)).toEqual(first.map((job) => job.id))
     await w.host.deactivate('timer')
     const pending = at('2026-10-18T03:15:00Z')
-    await w.inbox.receive('ext:timer', 'fired', { timerId: 'five', scheduledAt: pending }, { dedupeKey: `five@${pending}` })
+    await w.inbox.receive('ext:timer', 'fired', { timerId: 'five', scheduledAt: pending, spaceId: 'default' }, { dedupeKey: `default/five@${pending}` })
     w = world = await w.reopen()
     const after = await waitCompletedJobs(w, 3)
     expect(after.slice(0, 2).map((job) => job.id)).toEqual(first.map((job) => job.id))
@@ -245,11 +245,11 @@ describe('定时器扩展', () => {
     await w.host.deactivate('timer')
     const fired = (await w.inbox.read()).filter((record) => record.type === 'event/received' && record.data.source === 'ext:timer')
     const space = w.storage.extensionSpace('timer', ['derived'])
-    await space.writeJson('derived', TIMER_JOBS_FILE, { throughSeq: fired[0].seq, lastJobIds: { five: first[0].id } })
+    await space.writeJson('derived', TIMER_JOBS_FILE, { throughSeq: fired[0].seq, lastJobIds: { 'default/five': first[0].id } })
     w = world = await w.reopen()
     const cursor = w.storage.extensionSpace('timer', ['derived'])
     await waitFor(async () => (await cursor.readJson<{ throughSeq: number }>('derived', TIMER_JOBS_FILE))?.throughSeq === fired[1].seq)
-    expect(await cursor.readJson('derived', TIMER_JOBS_FILE)).toEqual({ throughSeq: fired[1].seq, lastJobIds: { five: first[1].id } })
+    expect(await cursor.readJson('derived', TIMER_JOBS_FILE)).toEqual({ throughSeq: fired[1].seq, lastJobIds: { 'default/five': first[1].id } })
     expect((await timerJobs(w)).map((job) => job.id)).toEqual(first.map((job) => job.id))
     expect((await timerClient(w).queries.list({})).timers[0].lastJobId).toBe(first[1].id)
   })

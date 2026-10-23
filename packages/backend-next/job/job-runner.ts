@@ -1,3 +1,4 @@
+import { ContractError } from '@onething/contract/contract-define'
 import type { JobCard } from '@onething/contract/job'
 import { foldJob, type JobState, type JobStatus } from '@onething/contract/job-fold'
 import type { SealedJobRecord } from '@onething/contract/job-records'
@@ -7,6 +8,7 @@ import type { Inbox } from '@onething/backend-next/inbox'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelCalls } from '@onething/backend-next/provider-call'
 import type { Sessions } from '@onething/backend-next/session'
+import type { Spaces } from '@onething/backend-next/space'
 import type { Storage } from '@onething/backend-next/storage'
 import { JobCommands } from './job-commands.js'
 import { JobIndex, isEndedStatus, jobCardOf, jobRowOf } from './job-index.js'
@@ -18,6 +20,7 @@ export const JOB_RECENT_RECORDS_DEFAULT = 50
 export interface JobRunnerOptions {
   readonly storage: Storage
   readonly sessions: Sessions
+  readonly spaces: Pick<Spaces, 'requireLive'>
   readonly inbox: Inbox
   readonly models: ModelCalls
   readonly defaults: { readonly providerId: string; readonly modelId: string }
@@ -49,7 +52,7 @@ export class JobRunner {
   ) {
     const { sessions, inbox, models, defaults, log } = options
     this.interpreter = new JobInterpreter({ ledgers, sessions, inbox, models, defaults, log })
-    this.commands = new JobCommands({ ledgers, index, interpreter: this.interpreter, sessions, log })
+    this.commands = new JobCommands({ ledgers, index, interpreter: this.interpreter, sessions, spaces: options.spaces, log })
     this.unsubscribe.push(
       ledgers.onAppended((info) => this.onJobAppended(info)),
       sessions.onAppended((info) => { this.interpreter.onSessionRecord(info.sessionId, info.record) }),
@@ -81,12 +84,21 @@ export class JobRunner {
     return { job: foldJob(jobId, records), records: records.slice(-clampPageLimit(limit ?? JOB_RECENT_RECORDS_DEFAULT)) }
   }
 
-  list(input: { readonly cursor?: string; readonly limit?: number; readonly status?: JobStatus } = {}): Page<JobCard> {
+  list(input: { readonly cursor?: string; readonly limit?: number; readonly status?: JobStatus; readonly spaceId?: string } = {}): Page<JobCard> {
     const limit = clampPageLimit(input.limit)
-    const rows = this.index.list().filter((row) => input.status === undefined || row.status === input.status)
+    const rows = this.index.list().filter((row) => (input.status === undefined || row.status === input.status) && (input.spaceId === undefined || row.spaceId === input.spaceId))
     const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex((row) => row.id === input.cursor) + 1)
     const slice = rows.slice(start, start + limit)
     return { items: slice.map(jobCardOf), nextCursor: start + limit < rows.length ? slice[slice.length - 1].id : null }
+  }
+
+  async deleteSpace(spaceId: string): Promise<void> {
+    for (const row of this.index.list()) {
+      if (row.spaceId !== spaceId || isEndedStatus(row.status)) continue
+      await this.commands.cancel(row.id, 'user', `空间 ${spaceId} 删了,Job 跟着取消`).catch((err: unknown) => {
+        if (!(err instanceof ContractError && err.code === 'JOB_NOT_CANCELLABLE')) throw err
+      })
+    }
   }
 
   onAppended(listener: (info: JobRecordAppended) => void): () => void {

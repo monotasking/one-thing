@@ -72,7 +72,7 @@ describe('附件:引用路(有工作目录、常驻面上有 read、路径在工
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'onething-next-reference-'))
     await writeFile(path.join(root, 'store', 'ext', 'agent', 'truth', 'noread.md'), '---\nname: noread\nkind: coding\ntools: write\n---\n只写不读的助手。\n')
     world = await buildWorld({ root, extensions: [agentExtension] })
-    await world.settings.patch('agent', { active: { chat: null, coding: 'noread' } })
+    await world.settings.patch('agent', { active: { chat: null, coding: 'noread' } }, 'default')
     const notes = await writeFile(path.join(world.workdir, 'notes.md'), NOTES)
     const session = await world.sessions.create({ ...SEES_ATTACHMENTS, workdir: world.workdir })
     expect(session.environment().kind).toBe('coding')

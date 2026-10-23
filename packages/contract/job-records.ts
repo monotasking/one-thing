@@ -84,6 +84,7 @@ export type JobLedgerOpened = Rec<'ledger/opened', { readonly ledger: 'job'; rea
 
 export type JobCreated = Rec<'job/created', {
   readonly workflowId: string
+  readonly spaceId?: string
   readonly title?: string
   readonly sessionId: string | null
   readonly input?: unknown

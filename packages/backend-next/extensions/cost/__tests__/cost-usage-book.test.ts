@@ -24,7 +24,7 @@ interface Opened {
   readonly backend: Backend
   readonly clock: ManualClock
   readonly fake: FakeProviderExports['provider']
-  usage(input: { from?: string; to?: string; by: CostUsageGrouping }): Promise<CostUsage>
+  usage(input: { from?: string; to?: string; by: CostUsageGrouping; spaceId?: string }): Promise<CostUsage>
   warnings(): Array<Record<string, unknown>>
 }
 
@@ -81,13 +81,13 @@ function sixUsdTimes(requests: number): CostUsageTotals {
 }
 
 async function readings(opened: Opened): Promise<Record<CostUsageGrouping, CostUsage>> {
-  return { day: await opened.usage({ by: 'day' }), model: await opened.usage({ by: 'model' }), provider: await opened.usage({ by: 'provider' }) }
+  return { day: await opened.usage({ by: 'day' }), model: await opened.usage({ by: 'model' }), provider: await opened.usage({ by: 'provider' }), space: await opened.usage({ by: 'space' }) }
 }
 
 const costRecordsOf = (records: readonly SealedSessionRecord[]): SealedSessionRecord[] => records.filter((r) => r.type === 'ext/cost/request')
 
 describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
-  it('两个会话同时各聊两轮(fake-counted 有单价),连同两次自动标题共六条 ext/cost/request:by model / provider / day 各一行,数字是六条之和(含缓存与推理 token);usage.json 是 version 1、一天一格按 providerId/modelId 分、游标指到各会话的最后一笔之后', async () => {
+  it('两个会话同时各聊两轮(fake-counted 有单价),连同两次自动标题共六条 ext/cost/request:by model / provider / day 各一行,数字是六条之和(含缓存与推理 token);usage.json 是 version 2、一天一格先按空间再按 providerId/modelId 分、游标指到各会话的最后一笔之后', async () => {
     const w = await open()
     const sessions = [await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' })]
     w.fake.script(Array.from({ length: 6 }, (_, i) => answer(`答${i}`)))
@@ -103,13 +103,28 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
     expect(await w.usage({ by: 'model' })).toEqual({ rows: [{ key: 'fake/fake-counted', ...total }], total })
     expect(await w.usage({ by: 'provider' })).toEqual({ rows: [{ key: 'fake', ...total }], total })
     expect(await w.usage({ by: 'day' })).toEqual({ rows: [{ key: today, ...total }], total })
+    expect(await w.usage({ by: 'space' })).toEqual({ rows: [{ key: 'default', ...total }], total })
 
     const file = JSON.parse(await fs.readFile(usageFile(), 'utf8')) as CostUsageFile
-    expect(file.version).toBe(1)
-    expect(file.days).toEqual({ [today]: { 'fake/fake-counted': total } })
+    expect(file.version).toBe(2)
+    expect(file.days).toEqual({ [today]: { default: { 'fake/fake-counted': total } } })
     expect(Object.keys(file.throughSessions).sort()).toEqual(sessions.map((s) => s.id).sort())
     for (const session of sessions) expect(file.throughSessions[session.id]).toBeGreaterThanOrEqual(costRecordsOf(await session.records()).at(-1)!.seq)
     expect(w.warnings()).toEqual([expect.objectContaining({ msg: REBUILD_WARNING, reason: 'missing' })])
+  })
+
+  it('按空间:两个空间各聊一轮(连自动标题各两条),by space 两行、按空间 id 升序;给了 spaceId 只算那个空间的(哪种分法都一样);没用过的空间是空表', async () => {
+    const w = await open()
+    await w.backend.spaces.create({ id: 'work', name: '工作' })
+    await w.backend.spaces.create({ id: 'idle', name: '闲着' })
+    w.fake.script(Array.from({ length: 4 }, (_, i) => answer(`答${i}`)))
+    await say(w, await w.backend.sessions.create({ modelId: 'fake-counted' }), '家里的一句')
+    await say(w, await w.backend.sessions.create({ modelId: 'fake-counted', spaceId: 'work' }), '公司的一句')
+    const each = sixUsdTimes(2)
+    expect(await w.usage({ by: 'space' })).toEqual({ rows: [{ key: 'default', ...each }, { key: 'work', ...each }], total: sixUsdTimes(4) })
+    expect(await w.usage({ by: 'model', spaceId: 'work' })).toEqual({ rows: [{ key: 'fake/fake-counted', ...each }], total: each })
+    expect(await w.usage({ by: 'space', spaceId: 'default' })).toEqual({ rows: [{ key: 'default', ...each }], total: each })
+    expect(await w.usage({ by: 'day', spaceId: 'idle' })).toEqual({ rows: [], total: sixUsdTimes(0) })
   })
 
   it('日期是记录时间的本机日子:推进一天再聊,by day 两行按日期升序;from / to 两端都含;缺省是到今天为止的 30 天(今天算一天)', async () => {
@@ -201,12 +216,12 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
     expect(before.model.total).toEqual(sixUsdTimes(2))
     await close(w)
 
-    for (const [content, reason] of [['{"version": 1, "days": ', 'unreadable'], [JSON.stringify({ version: 2, days: {}, throughSessions: {} }), 'version'], [JSON.stringify({ version: 1, days: [] }), 'unreadable']] as const) {
+    for (const [content, reason] of [['{"version": 1, "days": ', 'unreadable'], [JSON.stringify({ version: 3, days: {}, throughSessions: {} }), 'version'], [JSON.stringify({ version: 2, days: [] }), 'unreadable']] as const) {
       await fs.writeFile(usageFile(), content)
       const reopened = await open(createManualClock(w.clock.now()))
       expect(reopened.warnings()).toEqual([expect.objectContaining({ msg: REBUILD_WARNING, reason })])
       expect(await readings(reopened)).toEqual(before)
-      expect((JSON.parse(await fs.readFile(usageFile(), 'utf8')) as CostUsageFile).version).toBe(1)
+      expect((JSON.parse(await fs.readFile(usageFile(), 'utf8')) as CostUsageFile).version).toBe(2)
       await close(reopened)
     }
 

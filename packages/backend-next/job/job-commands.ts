@@ -4,6 +4,7 @@ import type { JobState, JobStatus } from '@onething/contract/job-fold'
 import type { JobActor, Workflow, WorkflowNode } from '@onething/contract/job-records'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Sessions } from '@onething/backend-next/session'
+import type { Spaces } from '@onething/backend-next/space'
 import type { JobIndex } from './job-index.js'
 import type { JobInterpreter } from './job-interpreter.js'
 import type { JobLedgers } from './job-ledger.js'
@@ -15,6 +16,7 @@ const RESUMABLE: ReadonlySet<JobStatus> = new Set(['paused', 'interrupted'])
 
 export interface JobStartOptions {
   readonly by: JobActor
+  readonly spaceId: string
   readonly title?: string
   readonly dedupeKey?: string
 }
@@ -24,6 +26,7 @@ export interface JobCommandsOptions {
   readonly index: JobIndex
   readonly interpreter: JobInterpreter
   readonly sessions: Sessions
+  readonly spaces: Pick<Spaces, 'requireLive'>
   readonly log: Logger
 }
 
@@ -48,12 +51,14 @@ export class JobCommands {
   private async create(workflow: Workflow, input: unknown, options: JobStartOptions): Promise<JobState> {
     const problems = [...validateWorkflow(workflow), ...this.missingSessions(workflow)]
     if (problems.length > 0) throw new ContractError('WORKFLOW_INVALID', `Workflow ${workflow.id} 有问题:${problems.join(';')}`, { problems })
+    this.options.spaces.requireLive(options.spaceId)
     const { ledgers } = this.options
     const jobId = randomUUID()
     await ledgers.create(jobId)
     const title = options.title ?? workflow.title
     await ledgers.append(jobId, { type: 'job/created', data: {
       workflowId: workflow.id,
+      spaceId: options.spaceId,
       ...(title === undefined ? {} : { title }),
       sessionId: firstFixedSessionOf(workflow),
       ...(input === undefined ? {} : { input }),
@@ -82,10 +87,10 @@ export class JobCommands {
     return state
   }
 
-  async cancel(jobId: string, by: JobActor): Promise<JobState> {
+  async cancel(jobId: string, by: JobActor, why?: string): Promise<JobState> {
     return this.change(jobId, async (state) => {
       if (state.endedAt !== null) throw new ContractError('JOB_NOT_CANCELLABLE', `Job ${jobId} 已经是 ${state.status},不能取消`)
-      const reason = `被 ${by} 取消`
+      const reason = why ?? `被 ${by} 取消`
       const open = state.startedNode
       if (open !== null) await this.options.ledgers.append(jobId, { type: 'job/node-ended', data: { nodeId: open.nodeId, outcome: 'cancelled', reason } })
       await this.options.ledgers.append(jobId, { type: 'job/ended', data: { outcome: 'cancelled', reason } })

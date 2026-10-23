@@ -4,7 +4,6 @@ import type { FanoutBranchOutput, JobNodeEnded, JobWaitCondition, WorkflowCallNo
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
 import { ROOT_BRANCH_ID, type RunEnd, type SealedSessionRecord } from '@onething/contract/session-records'
 import { contentText } from '@onething/contract/session-turns'
-import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelCalls } from '@onething/backend-next/provider-call'
@@ -35,7 +34,7 @@ type FanoutStarted = { readonly kind: 'fanout'; readonly nodeId: string; readonl
 
 type StartedNode =
   | { readonly kind: 'run'; readonly nodeId: string; readonly sessionId: string; readonly runId: string; readonly text: string }
-  | { readonly kind: 'call'; readonly nodeId: string; readonly node: WorkflowCallNode; readonly prompt: string }
+  | { readonly kind: 'call'; readonly spaceId: string; readonly nodeId: string; readonly node: WorkflowCallNode; readonly prompt: string }
   | FanoutStarted
   | { readonly kind: 'wait' }
   | { readonly kind: 'advanced' }
@@ -157,7 +156,7 @@ export class JobInterpreter {
       if (started.kind === 'advanced') continue
       if (started.kind === 'run') await this.sendRun(jobId, started)
       if (started.kind === 'fanout') await this.sendFanout(jobId, started)
-      if (started.kind === 'call') await this.callModel(jobId, started.nodeId, started.node, started.prompt)
+      if (started.kind === 'call') await this.callModel(jobId, started)
       if (started.kind === 'wait') await this.checkWait(jobId)
       return
     }
@@ -237,7 +236,7 @@ export class JobInterpreter {
     if (node.kind === 'fanout') return this.startFanout(jobId, next.nodeId, node, values)
     if (node.kind === 'call') {
       await this.options.ledgers.append(jobId, { type: 'job/node-started', data: { nodeId: next.nodeId, kind: 'call', runId: null } })
-      return { kind: 'call', nodeId: next.nodeId, node, prompt: renderTemplate(node.prompt, values) }
+      return { kind: 'call', spaceId: state.spaceId, nodeId: next.nodeId, node, prompt: renderTemplate(node.prompt, values) }
     }
     return this.startWait(jobId, next.nodeId, node)
   }
@@ -268,6 +267,7 @@ export class JobInterpreter {
     const { create } = node.session
     const session = await sessions.create({
       kind: create.kind,
+      spaceId: state.spaceId,
       ...(create.workdir === undefined ? {} : { workdir: create.workdir }),
       ...(create.parentSessionId === undefined ? {} : { parentSessionId: create.parentSessionId }),
       ...(create.title === undefined ? {} : { title: create.title }),
@@ -438,7 +438,7 @@ export class JobInterpreter {
     return ending === null ? null : nodeEndedOfRun(node.nodeId, ending, records)
   }
 
-  private async callModel(jobId: string, nodeId: string, node: WorkflowCallNode, prompt: string): Promise<void> {
+  private async callModel(jobId: string, { spaceId, nodeId, node, prompt }: Extract<StartedNode, { readonly kind: 'call' }>): Promise<void> {
     const controller = new AbortController()
     this.calls.set(jobId, controller)
     let ended: JobNodeEnded['data']
@@ -450,7 +450,7 @@ export class JobInterpreter {
         messages: [{ id: `${jobId}/${nodeId}`, role: 'user', content: [{ kind: 'text', text: prompt }] }],
         purpose: `job:${jobId}/${nodeId}`,
         signal: controller.signal,
-      }, { sessionId: '', spaceId: DEFAULT_SPACE_ID, runId: null, signal: controller.signal, log: this.options.log })
+      }, { sessionId: '', spaceId, runId: null, signal: controller.signal, log: this.options.log })
       ended = completion.finish === 'error' ? { nodeId, outcome: 'failed', reason: '模型答 finish = error' } : { nodeId, outcome: 'completed', output: completion.text }
     } catch (err) {
       ended = { nodeId, outcome: 'failed', reason: messageOf(err) }

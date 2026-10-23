@@ -42,7 +42,7 @@ export class ProjectSendTool extends Tool<ProjectSendArgs> {
   }
 
   async run(args: ProjectSendArgs, ctx: ToolContext): Promise<ToolResultData> {
-    const project = projectOf((await this.api.sessions.list()).filter((card) => card.id !== ctx.sessionId), args.project)
+    const project = projectOf((await this.api.sessions.list({ spaceId: ctx.spaceId })).filter((card) => card.id !== ctx.sessionId), args.project)
     const words = forwardedWords(runUserMessages((await this.api.sessions.get(ctx.sessionId)).messages, ctx.runId), args.note)
     const sent = await this.api.sessions.send(project.id, words.text, words.attachments.length === 0 ? undefined : { attachments: [...words.attachments] })
     const label = projectLabel(project)

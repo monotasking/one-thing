@@ -59,6 +59,7 @@ export const jobStatusSchema = z.enum(JOB_STATUSES)
 
 export const jobCardSchema = z.object({
   id: z.string(),
+  spaceId: z.string(),
   title: z.string().nullable(),
   status: jobStatusSchema,
   currentNodeId: z.string().nullable(),
@@ -74,8 +75,8 @@ const jobOutput = z.object({ job: jobCardSchema })
 export const jobContract = defineContract('job', 'Job:活得比一轮对话长的过程。定义是一张图 Workflow(节点 run = 在会话里跑一轮、call = 调一次模型不带工具、wait = 等收件 / 等某会话账本的某类记录 / 等人确认、fanout = 在会话根分支最后一条消息处开几条分支并行各跑一轮),跑起来是一个 Job,有自己的账本 jobs/<id>/ledger.jsonl;状态从账本折出来,暂停、恢复、取消、确认各是一条记录。进程重启时在跑的 run / fanout 节点记成 interrupted、永不自己重跑,resume 才从那个节点重来。', {
   commands: {
     start: {
-      description: '按一份 Workflow 定义起一个 Job:校验图(start 存在、每条 next 指向存在的节点、没有环、占位符指向存在的节点、fanout 至少两条 runs、run / fanout 节点与 ledger 等待里写的会话存在),定义的快照记进 job/created,然后立刻开始走第一个节点。message / prompt 里的 {{input.<字段>}} 与 {{nodes.<节点>.output}} 按字符串替换(不是字符串的输出按 JSON 写进去)。fanout 节点的输出是按 runs 顺序的数组 [{ branchId, providerId, modelId, text }],全部分支跑完才收场,任一失败节点就失败。给了 dedupeKey 时它记进 job/created:同一个发起者(user 或 ext:<id>)用同一个键起过 Job(不论那个 Job 现在什么状态),就不再起新的、也不校验这份定义,直接答那个 Job 的卡片。答这个 Job 的卡片',
-      input: z.object({ workflow: workflowSchema, input: z.unknown().optional(), title: z.string().optional(), dedupeKey: z.string().min(1).optional() }),
+      description: '按一份 Workflow 定义起一个 Job:校验图(start 存在、每条 next 指向存在的节点、没有环、占位符指向存在的节点、fanout 至少两条 runs、run / fanout 节点与 ledger 等待里写的会话存在),定义的快照与 Job 所在的空间(spaceId,不给是 default;不在清单 SPACE_NOT_FOUND、正在删 SPACE_DELETING)记进 job/created,然后立刻开始走第一个节点。Job 建的会话落在 Job 自己的空间,call 节点的模型请求也按这个空间的服务商与钥匙走;空间删的时候,它里面没结束的 Job 以 user 取消(原因写空间删了),账本留在盘上。message / prompt 里的 {{input.<字段>}} 与 {{nodes.<节点>.output}} 按字符串替换(不是字符串的输出按 JSON 写进去)。fanout 节点的输出是按 runs 顺序的数组 [{ branchId, providerId, modelId, text }],全部分支跑完才收场,任一失败节点就失败。给了 dedupeKey 时它记进 job/created:同一个发起者(user 或 ext:<id>)用同一个键起过 Job(不论那个 Job 现在什么状态),就不再起新的、也不校验这份定义,直接答那个 Job 的卡片。答这个 Job 的卡片',
+      input: z.object({ workflow: workflowSchema, input: z.unknown().optional(), title: z.string().optional(), dedupeKey: z.string().min(1).optional(), spaceId: z.string().min(1).optional() }),
       output: jobOutput,
     },
     pause: {
@@ -106,8 +107,8 @@ export const jobContract = defineContract('job', 'Job:活得比一轮对话长�
       output: z.custom<{ job: JobState; records: readonly SealedJobRecord[] }>(),
     },
     list: {
-      description: 'Job 列表,按最近更新排、游标分页(cursor 是上一页最后一个 Job 的 id);给 status 只列这一种状态的。每张卡片:id、标题、状态、当前节点、最近更新',
-      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), status: jobStatusSchema.optional() }),
+      description: 'Job 列表,按最近更新排、游标分页(cursor 是上一页最后一个 Job 的 id);给 status 只列这一种状态的,给 spaceId 只列这个空间的(不给列所有空间的)。每张卡片:id、空间、标题、状态、当前节点、最近更新',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), status: jobStatusSchema.optional(), spaceId: z.string().min(1).optional() }),
       output: z.custom<Page<JobCard>>(),
     },
   },
@@ -119,6 +120,8 @@ export const jobContract = defineContract('job', 'Job:活得比一轮对话长�
     JOB_NOT_RESUMABLE: '只有 paused / interrupted 的 Job 能恢复',
     JOB_NOT_CANCELLABLE: '已经结束的 Job 不能取消',
     JOB_NOT_WAITING_CONFIRM: '这个 Job 现在没在等人确认',
+    SPACE_NOT_FOUND: '空间清单里没有这个空间',
+    SPACE_DELETING: '这个空间正在删,不能往里起 Job',
   },
 })
 

@@ -3,16 +3,17 @@ import { Hono } from 'hono'
 import { jobContract } from '@onething/contract/job'
 import { invalidInput } from '@onething/backend-next/http-server'
 import { jobCardOf } from './job-index.js'
+import type { Spaces } from '@onething/backend-next/space'
 import type { JobRunner } from './job-runner.js'
 
 const { commands, queries } = jobContract
 
-export function jobRoutes(runner: JobRunner): Hono {
+export function jobRoutes(runner: JobRunner, spaces: Pick<Spaces, 'resolveLive'>): Hono {
   const app = new Hono()
   app.post('/api/job/start', zValidator('json', commands.start.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const job = await runner.commands.start(input.workflow, input.input, {
-      by: 'user', ...(input.title === undefined ? {} : { title: input.title }), ...(input.dedupeKey === undefined ? {} : { dedupeKey: input.dedupeKey }),
+      by: 'user', spaceId: spaces.resolveLive(input.spaceId), ...(input.title === undefined ? {} : { title: input.title }), ...(input.dedupeKey === undefined ? {} : { dedupeKey: input.dedupeKey }),
     })
     return c.json({ job: jobCardOf(job) })
   })

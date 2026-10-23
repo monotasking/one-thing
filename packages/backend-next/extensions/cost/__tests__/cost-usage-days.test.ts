@@ -9,8 +9,8 @@ describe('按日汇总的金额', () => {
     const usds = [0.002139, 0.0021, 0.002157, 0.00216, 0.000001, 0.1]
     const inOrder: CostUsageDays = {}
     const reversed: CostUsageDays = {}
-    for (const usd of usds) addRequest(inOrder, '2026-10-20', request(usd))
-    for (const usd of [...usds].reverse()) addRequest(reversed, '2026-10-20', request(usd))
+    for (const usd of usds) addRequest(inOrder, '2026-10-20', 'default', request(usd))
+    for (const usd of [...usds].reverse()) addRequest(reversed, '2026-10-20', 'default', request(usd))
     const range = { from: '2026-10-20', to: '2026-10-20' }
     expect(usageOf(inOrder, range, 'model')).toEqual(usageOf(reversed, range, 'model'))
     expect(usageOf(inOrder, range, 'model').total.usd).toBe(0.108557)

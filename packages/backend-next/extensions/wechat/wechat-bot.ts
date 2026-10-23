@@ -6,6 +6,7 @@ import type { IlinkBase, IlinkMessage } from './wechat-ilink.js'
 import { WechatLoginFlow, type WechatGrant } from './wechat-login.js'
 import type { WechatLogin } from './wechat-outbox.js'
 import { WechatPoller } from './wechat-poller.js'
+import type { WechatLanding, WechatLandingSpot } from './wechat-landing.js'
 import type { WechatSettings } from './wechat-settings.js'
 import type { WechatState } from './wechat-state.js'
 
@@ -18,6 +19,7 @@ export interface WechatBotDeps {
   readonly api: ExtensionApi
   readonly ilink: IlinkBase
   readonly state: WechatState
+  readonly landing: WechatLanding
   readonly batch: (messages: readonly IlinkMessage[]) => Promise<void>
   readonly forget: () => Promise<void>
 }
@@ -29,6 +31,7 @@ export function staleReason(until: number): string {
 export class WechatBot {
   private poller: WechatPoller | null = null
   private lastError: string | null = null
+  private lastLanding: WechatLandingSpot | null = null
   private pausedAt: number | null = null
   private loggedIn = false
   private reconciling: Promise<void> = Promise.resolve()
@@ -76,6 +79,12 @@ export class WechatBot {
 
   settingsChanged(): Promise<void> {
     return this.reconcile()
+  }
+
+  spacesChanged(): void {
+    const landing = this.deps.landing.spot()
+    if (landing.spaceId === this.lastLanding?.spaceId && landing.problem === this.lastLanding.problem) return
+    this.emit()
   }
 
   pausedUntil(): number | null {
@@ -180,6 +189,8 @@ export class WechatBot {
 
   private snapshot(): WechatStatus {
     const settings = this.settings()
+    const landing = this.deps.landing.spot()
+    this.lastLanding = landing
     return {
       enabled: settings.enabled,
       loggedIn: this.loggedIn,
@@ -187,6 +198,8 @@ export class WechatBot {
       polling: (this.poller?.running() ?? false) && this.pausedUntil() === null,
       lastError: this.lastError,
       allowlist: settings.allowlist.length,
+      space: landing.spaceId,
+      spaceProblem: landing.problem,
     }
   }
 

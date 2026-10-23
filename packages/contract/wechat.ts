@@ -8,6 +8,8 @@ export const wechatStatusSchema = z.object({
   polling: z.boolean(),
   lastError: z.string().nullable(),
   allowlist: z.number(),
+  space: z.string(),
+  spaceProblem: z.string().nullable(),
 })
 
 export type WechatStatus = z.infer<typeof wechatStatusSchema>
@@ -27,7 +29,7 @@ export const wechatContract = defineContract('wechat', '微信(扩展 wechat 的
   },
   queries: {
     status: {
-      description: '设置开没开、登没登录、登录的机器人账号(iLink 不给昵称,name 是扫码那位的 iLink 用户 id)、在不在收消息(iLink 答 -14 暂停的那一小时里为 false)、最近一次出错的原因(null = 没出过错;-14 时写几点自动重试)、白名单里几位',
+      description: '设置开没开、登没登录、登录的机器人账号(iLink 不给昵称,name 是扫码那位的 iLink 用户 id)、在不在收消息(iLink 答 -14 暂停的那一小时里为 false)、最近一次出错的原因(null = 没出过错;-14 时写几点自动重试)、白名单里几位;space 是微信里新开的会话现在落在哪个空间(设置 wechat.space,缺省 default),设置的空间不在或正在删时落回缺省空间、spaceProblem 写明原因(没问题为 null)',
       input: z.object({}),
       output: wechatStatusSchema,
     },

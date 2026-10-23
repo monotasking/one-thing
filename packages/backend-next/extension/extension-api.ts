@@ -124,8 +124,9 @@ export interface ModelCompletions {
 
 type SessionCreateInput = CommandInput<SessionContract, 'create'>
 
-export interface SessionChannelFilter {
+export interface SessionCardsFilter {
   readonly channel?: { readonly id: string; readonly peerId?: string }
+  readonly spaceId?: string
 }
 
 export type ExtensionSessionCreateInput = SessionCreateInput & { readonly channel?: { readonly id?: string; readonly peer: SessionChannelPeer } }
@@ -163,7 +164,7 @@ export interface SessionFacts {
   respondPermission(sessionId: string, requestId: string, decision: PermissionDecision, by: `ext:${string}`): Promise<boolean>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
-  cards(filter?: SessionChannelFilter): Promise<readonly SessionCard[]>
+  cards(filter?: SessionCardsFilter): Promise<readonly SessionCard[]>
   spaceOf(sessionId: string): string
   onAppended(listener: (info: SessionRecordAppended) => void): () => void
 }
@@ -222,7 +223,8 @@ export interface ExtensionSessionsApi {
   respondPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<boolean>
   status(sessionId: string): Promise<SessionStatus>
   children(sessionId: string): Promise<readonly SessionCard[]>
-  list(filter?: SessionChannelFilter): Promise<readonly SessionCard[]>
+  list(filter?: SessionCardsFilter): Promise<readonly SessionCard[]>
+  spaceOf(sessionId: string): string
   observe(listener: (info: SessionRecordAppended) => void | Promise<void>): () => void
 }
 
@@ -271,13 +273,13 @@ export interface JobRecordAppended {
 }
 
 export interface JobCollection {
-  start(workflow: Workflow, input: unknown, options: { readonly by: `ext:${string}`; readonly title?: string; readonly dedupeKey?: string }): Promise<JobState>
+  start(workflow: Workflow, input: unknown, options: { readonly by: `ext:${string}`; readonly spaceId: string; readonly title?: string; readonly dedupeKey?: string }): Promise<JobState>
   get(jobId: string): Promise<JobState>
   onAppended(listener: (info: JobRecordAppended) => void): () => void
 }
 
 export interface ExtensionJobsApi {
-  start(workflow: Workflow, input?: unknown, options?: { readonly title?: string; readonly dedupeKey?: string }): Promise<JobState>
+  start(workflow: Workflow, input: unknown, options: { readonly spaceId: string; readonly title?: string; readonly dedupeKey?: string }): Promise<JobState>
   get(jobId: string): Promise<JobState>
   observe(listener: (info: JobRecordAppended) => void | Promise<void>): () => void
 }
@@ -557,6 +559,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       status: (sessionId) => wiring.collections().sessions.status(sessionId),
       children: (sessionId) => wiring.collections().sessions.children(sessionId),
       list: (filter) => wiring.collections().sessions.cards(filter),
+      spaceOf: (sessionId) => wiring.collections().sessions.spaceOf(sessionId),
       observe: (listener) => {
         const off = wiring.collections().sessions.onAppended((info) => {
           const warn = (err: unknown): void => { wiring.log.warn('session observe failed', { sessionId: info.sessionId, type: info.record.type, err }) }
@@ -616,7 +619,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     jobs: {
       start: (workflow, input, options) => wiring.collections().jobs.start(workflow, input, {
-        by: `ext:${wiring.id}`, ...(options?.title === undefined ? {} : { title: options.title }), ...(options?.dedupeKey === undefined ? {} : { dedupeKey: options.dedupeKey }),
+        by: `ext:${wiring.id}`, spaceId: options.spaceId, ...(options.title === undefined ? {} : { title: options.title }), ...(options.dedupeKey === undefined ? {} : { dedupeKey: options.dedupeKey }),
       }),
       get: (jobId) => wiring.collections().jobs.get(jobId),
       observe: (listener) => {

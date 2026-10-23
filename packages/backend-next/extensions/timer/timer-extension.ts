@@ -1,5 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
+import { ContractError } from '@onething/contract/contract-define'
+import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import { timerContract } from '@onething/contract/timer'
 import { defineExtension, invalidInput } from '@onething/backend-next/extension'
 import { TimerJobs, isFiredFrom } from './timer-jobs.js'
@@ -11,24 +13,36 @@ export const timerExtension = defineExtension({
     id: 'timer',
     name: '定时器',
     version: '0.0.0',
-    description: '定时器事件源:设置 timer.timers 里每条五段 cron(时区缺省本机)到点就往收件账本记一条 fired { timerId, scheduledAt }(去重键 timerId@scheduledAt,重启重算到同一个到点不重复);停机期间错过的到点不补发,激活时每条定时器只记一条 missed { timerId }(最近那个错过的到点),醒来晚了跳过的到点同样只记一条 missed;设置改了当场重排;timer.list 列每条的下一次到点与问题,有问题的条目跳过、不挡别的。试车题 T11:条目配了 workflow 的,每条 fired 落账后由账本记录触发起一个 Job(输入 = 条目的 input 加 timerId、scheduledAt),derived 存储里的 jobs.json 记处理到的收件 seq,重启从它之后补处理、同一条 fired 不重起;起 Job 带去重键 timerId@scheduledAt,所以起了 Job 但 jobs.json 没来得及写就断电,重开后同一条 fired 也只答那个 Job;missed 不起 Job;jobs.json 丢了从收件账本最新一条之后起(记一行 warn),不回放以前的 fired。',
+    description: '定时器事件源:设置 timer.timers(按空间分,每个空间一份;空间删了它的定时器跟着停、设置文件跟着删)里每条五段 cron(时区缺省本机)到点就往收件账本记一条 fired { timerId, scheduledAt, spaceId }(去重键 <空间>/<timerId>@scheduledAt,重启重算到同一个到点不重复);停机期间错过的到点不补发,激活时每条定时器只记一条 missed { timerId, spaceId }(最近那个错过的到点),醒来晚了跳过的到点同样只记一条 missed;设置改了当场重排;timer.list 列一个空间(入参 spaceId,不给是 default)每条的下一次到点与问题,有问题的条目跳过、不挡别的。试车题 T11:条目配了 workflow 的,每条 fired 落账后由账本记录触发起一个 Job(输入 = 条目的 input 加 timerId、scheduledAt),derived 存储里的 jobs.json 记处理到的收件 seq,重启从它之后补处理、同一条 fired 不重起;Job 落在定时器所在的空间(它建的会话与模型请求都在那个空间);起 Job 带去重键 <空间>/<timerId>@scheduledAt,所以起了 Job 但 jobs.json 没来得及写就断电,重开后同一条 fired 也只答那个 Job;missed 不起 Job;jobs.json 丢了从收件账本最新一条之后起(记一行 warn),不回放以前的 fired。',
     storage: { kinds: ['derived'] },
-    settings: { version: TIMER_SETTINGS_VERSION, schema: timerSettingsSchema },
+    settings: { version: TIMER_SETTINGS_VERSION, scope: 'space', schema: timerSettingsSchema },
   },
   async activate(api) {
     const source = api.inbox.registerSource()
-    const schedule = new TimerSchedule(api, source)
-    api.onDispose(() => schedule.stop())
-    const jobs = await TimerJobs.open(api, source.source, schedule)
+    const schedules = new Map<string, TimerSchedule>()
+    const jobs = await TimerJobs.open(api, source.source, (spaceId, timerId) => schedules.get(spaceId)?.planOf(timerId) ?? null)
     api.onDispose(() => jobs.close())
-    const plans = planTimers(api.settings.get<TimerSettings>().timers)
-    for (const { timerId, dueAt } of missedOnStart(plans, await api.inbox.read(), source.source, api.clock.now())) await source.missed(TIMER_FIRED_KIND, dueAt, { timerId })
-    schedule.replace(plans)
+    await api.spaces.each(async (space) => {
+      const schedule = new TimerSchedule(api, source, space.spaceId)
+      schedules.set(space.spaceId, schedule)
+      space.onDispose(() => {
+        schedule.stop()
+        schedules.delete(space.spaceId)
+      })
+      const plans = planTimers(space.settings.get<TimerSettings>().timers)
+      for (const { timerId, dueAt } of missedOnStart(plans, await api.inbox.read(), source.source, api.clock.now(), space.spaceId)) await source.missed(TIMER_FIRED_KIND, dueAt, { timerId, spaceId: space.spaceId })
+      schedule.replace(plans)
+      space.settings.onChange(() => schedule.replace(planTimers(space.settings.get<TimerSettings>().timers)))
+    })
     api.inbox.observe((record) => (isFiredFrom(record, source.source) ? jobs.drain() : undefined))
     await jobs.drain()
-    api.settings.onChange(() => schedule.replace(planTimers(api.settings.get<TimerSettings>().timers)))
     const routes = new Hono()
-    routes.post('/api/timer/list', zValidator('json', timerContract.queries.list.input, invalidInput), (c) => c.json({ timers: schedule.cards(jobs.lastJobIds()) }))
+    routes.post('/api/timer/list', zValidator('json', timerContract.queries.list.input, invalidInput), (c) => {
+      const spaceId = c.req.valid('json').spaceId ?? DEFAULT_SPACE_ID
+      const schedule = schedules.get(spaceId)
+      if (schedule === undefined) throw new ContractError('SPACE_NOT_FOUND', `空间清单里没有这个空间(或它正在删):${spaceId}`)
+      return c.json({ timers: schedule.cards(jobs.lastJobIds()) })
+    })
     api.http.mount(routes, [timerContract])
   },
 })

@@ -1,4 +1,5 @@
 import type { JobActor, JobNodeKind, JobWaitCondition, SealedJobRecord, Workflow } from './job-records.js'
+import { DEFAULT_SPACE_ID } from './spaces.js'
 
 export type JobStatus = 'running' | 'waiting' | 'paused' | 'interrupted' | 'completed' | 'failed' | 'cancelled'
 
@@ -27,6 +28,7 @@ export interface JobEndedNode {
 
 export interface JobState {
   readonly id: string
+  readonly spaceId: string
   readonly workflowId: string | null
   readonly workflow: Workflow | null
   readonly title: string | null
@@ -50,6 +52,7 @@ export interface JobState {
 }
 
 interface JobFacts {
+  spaceId: string
   workflowId: string | null
   workflow: Workflow | null
   title: string | null
@@ -73,7 +76,7 @@ interface JobFacts {
 
 export function foldJob(jobId: string, records: readonly SealedJobRecord[]): JobState {
   const facts: JobFacts = {
-    workflowId: null, workflow: null, title: null, input: undefined, by: null, dedupeKey: null,
+    spaceId: DEFAULT_SPACE_ID, workflowId: null, workflow: null, title: null, input: undefined, by: null, dedupeKey: null,
     startedNode: null, waiting: null, lastEnded: null, interruptedNodeId: null, resumeFrom: null, paused: false,
     outputs: {}, sessions: {}, inboxCursor: null, createdAt: null, updatedAt: null, ended: null, lastSeq: 0,
   }
@@ -85,6 +88,7 @@ export function foldJob(jobId: string, records: readonly SealedJobRecord[]): Job
   const status = statusOf(facts)
   return {
     id: jobId,
+    spaceId: facts.spaceId,
     workflowId: facts.workflowId,
     workflow: facts.workflow,
     title: facts.title,
@@ -113,6 +117,7 @@ function applyRecord(facts: JobFacts, record: SealedJobRecord): void {
     case 'ledger/opened':
       return
     case 'job/created':
+      facts.spaceId = record.data.spaceId ?? DEFAULT_SPACE_ID
       facts.workflowId = record.data.workflowId
       facts.workflow = record.data.workflow ?? null
       facts.title = record.data.title ?? record.data.workflow?.title ?? null

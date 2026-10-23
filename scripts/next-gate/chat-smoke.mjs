@@ -542,7 +542,7 @@ try {
     check('⑪ by=provider 只有 fake 一行,合计与 by=model 相等', byProvider.code === 0 && JSON.stringify(byProvider.lines[0]?.rows?.map((row) => row.key)) === JSON.stringify(['fake']) && JSON.stringify(byProvider.lines[0].total) === JSON.stringify(byModel.lines[0]?.total), byProvider.raw)
     const usageFile = path.join(store, 'ext', 'cost', 'derived', 'usage.json')
     const usageJson = existsSync(usageFile) ? JSON.parse(readFileSync(usageFile, 'utf8')) : null
-    check('⑪ ext/cost/derived/usage.json:version 1、今天一格里有 fake/fake-1、throughSessions 有这个会话', usageJson?.version === 1 && usageJson.days?.[today]?.['fake/fake-1']?.requests === fakeOne?.requests && typeof usageJson.throughSessions?.[usageSessionId] === 'number', JSON.stringify(usageJson))
+    check('⑪ ext/cost/derived/usage.json:version 2、今天一格先按空间再按模型分,default 里有 fake/fake-1、throughSessions 有这个会话', usageJson?.version === 2 && usageJson.days?.[today]?.default?.['fake/fake-1']?.requests === fakeOne?.requests && typeof usageJson.throughSessions?.[usageSessionId] === 'number', JSON.stringify(usageJson))
     const rebuildWarnings = () => readFileSync(path.join(store, 'log', 'backend.log'), 'utf8').split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return null } })
       .filter((row) => row?.level === 'warn' && row.msg === 'cost usage rebuilding from every session ledger')
     const warningsBefore = rebuildWarnings()
@@ -557,6 +557,34 @@ try {
     check('⑪ 删掉 usage.json 后 stop / start:从全部会话的账本重建,by=model 逐字相等', rebuiltStart.code === 0 && rebuilt.code === 0 && JSON.stringify(rebuilt.lines[0]) === JSON.stringify(byModel.lines[0]), `${byModel.raw}\n${rebuilt.raw}`)
     const warningsAfter = rebuildWarnings()
     check('⑪ 重建时 backend.log 多一行 warn(reason missing)', warningsAfter.length === warningsBefore.length + 1 && warningsAfter.at(-1)?.reason === 'missing', JSON.stringify(warningsAfter))
+
+    cli('spaces', 'create', 'id=smoke-ext', 'name=扩展空间')
+    const extSessionId = cli('session', 'create', 'title=空间里的用量', '--space', 'smoke-ext').lines[0]?.id
+    const extChat = cli('chat', '--session', extSessionId, '空间里聊一句')
+    const bySpace = cli('cost', 'usage', 'by=space').lines[0]
+    const extUsage = cli('cost', 'usage', 'by=model', '--space', 'smoke-ext').lines[0]
+    const extRow = bySpace?.rows?.find((row) => row.key === 'smoke-ext')
+    const holdingFlow = { id: 'smoke-ext-hold', start: 'go', nodes: { go: { kind: 'run', session: { create: { kind: 'chat', title: 'Job 在空间里开的' } }, message: '开张', next: 'hold' }, hold: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }
+    const extJob = cli('job', 'start', '--input', JSON.stringify({ workflow: holdingFlow }), '--space', 'smoke-ext').lines[0]?.job
+    const extHeld = await pollFor(() => {
+      const detail = cli('job', 'get', `jobId=${extJob?.id}`).lines[0]
+      return detail?.job?.status === 'waiting' ? detail.job : null
+    })
+    const extSessions = cli('session', 'list', '--space', 'smoke-ext').lines[0]?.items?.map((item) => item.id) ?? []
+    const extJobs = cli('job', 'list', '--space', 'smoke-ext').lines[0]?.items?.map((card) => [card.id, card.spaceId])
+    const extTimers = cli('timer', 'list', '--space', 'smoke-ext')
+    const extAgents = cli('agent', 'list', '--space', 'smoke-ext')
+    const extDeleted = cli('spaces', 'delete', '--space', 'smoke-ext')
+    const extJobAfter = cli('job', 'get', `jobId=${extJob?.id}`).lines[0]?.job
+    const extTimersAfter = cli('timer', 'list', '--space', 'smoke-ext')
+    check('⑪ 扩展跟着空间(SP-3):--space 填进 cost usage / job start / job list / timer list / agent list;by=space 有 default 与 smoke-ext 两行,smoke-ext 那行与 --space smoke-ext 的合计相等;Job 带 spaceId、它开的会话落在这个空间;删空间后在等的 Job 记成取消(原因写明空间删了),timer list 答 SPACE_NOT_FOUND',
+      extChat.code === 0 && extRow?.requests >= 1 && bySpace?.rows?.some((row) => row.key === 'default') && JSON.stringify({ key: 'smoke-ext', ...extUsage?.total }) === JSON.stringify(extRow)
+        && extJob?.spaceId === 'smoke-ext' && typeof extHeld?.sessions?.go === 'string' && extSessions.includes(extHeld.sessions.go) && extSessions.includes(extSessionId)
+        && JSON.stringify(extJobs) === JSON.stringify([[extJob.id, 'smoke-ext']]) && extTimers.code === 0 && extTimers.lines[0]?.timers?.length === 0
+        && extAgents.code === 0 && extAgents.lines[0]?.active?.chat === null && extDeleted.code === 0
+        && extJobAfter?.status === 'cancelled' && extJobAfter.endedReason === '空间 smoke-ext 删了,Job 跟着取消'
+        && extTimersAfter.code === 1 && extTimersAfter.lines[0]?.error?.code === 'SPACE_NOT_FOUND',
+      JSON.stringify({ extChat: extChat.raw.slice(-200), bySpace, extUsage, extJob, extHeld, extSessions, extJobs, extTimers: extTimers.raw, extAgents: extAgents.raw.slice(0, 200), extDeleted: extDeleted.raw, extJobAfter, extTimersAfter: extTimersAfter.raw }))
 
     const mcpDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-mcp-'))
     try {
@@ -1047,9 +1075,9 @@ try {
       const credentialCards = cli('credentials', 'list')
       const wechatSecrets = (credentialCards.lines[0] ?? []).filter((card) => card.kind === 'secret' && card.owner === 'ext:wechat')
       const plainHits = storeFiles(store).filter((file) => readFileSync(file).includes(wechatToken))
-      check('⑯ 假 iLink 配进 ONETHING_NEXT_WECHAT_ILINK_BASE 重起后端、设置开 wechat.enabled:wechat login 答假 iLink 的二维码内容与到期时刻;扫码前 loggedIn false;假服务器标成已扫后 status.loggedIn 真、polling 真、account 是机器人账号',
+      check('⑯ 假 iLink 配进 ONETHING_NEXT_WECHAT_ILINK_BASE 重起后端、设置开 wechat.enabled:wechat login 答假 iLink 的二维码内容与到期时刻;扫码前 loggedIn false;假服务器标成已扫后 status.loggedIn 真、polling 真、account 是机器人账号,新会话落在 space default、spaceProblem 为空',
         wechatStarted.code === 0 && wechatEnabled.code === 0 && loginAnswer.code === 0 && loginAnswer.lines[0]?.qrcode === 'https://smoke.weixin.test/qr/smoke-qr' && typeof loginAnswer.lines[0]?.expiresAt === 'number'
-          && beforeScan?.loggedIn === false && afterScan?.account?.id === 'smoke-bot@im.bot' && afterScan.lastError === null,
+          && beforeScan?.loggedIn === false && afterScan?.account?.id === 'smoke-bot@im.bot' && afterScan.lastError === null && afterScan.space === 'default' && afterScan.spaceProblem === null,
         `${loginAnswer.raw}\n${JSON.stringify(beforeScan)}\n${JSON.stringify(afterScan)}`)
       check('⑯ 凭证池里多了 ext:wechat 的 secret 卡片(bot_token 与 base_url),输出里没有令牌原文;store 里任何文件都搜不到令牌明文;getupdates 带的是这把令牌',
         credentialCards.code === 0 && JSON.stringify(wechatSecrets.map((card) => card.name).sort()) === JSON.stringify(['base_url', 'bot_token']) && !credentialCards.raw.includes(wechatToken) && plainHits.length === 0

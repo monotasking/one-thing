@@ -26,7 +26,7 @@ describe('微信扩展:登录', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('login 答假 iLink 给的二维码内容与到期时刻;扫码确认后 loggedIn、account 是机器人账号、凭证池多两条 secret 卡片(无原文)、store 里搜不到令牌明文;logout 删掉 secret、停轮询', async () => {
     const r = await rig({ keyring: 'file' })
     await r.w.settings.patch('wechat', { enabled: true })
-    expect(await r.wechat.queries.status({})).toEqual({ enabled: true, loggedIn: false, account: null, polling: false, lastError: null, allowlist: 0 })
+    expect(await r.wechat.queries.status({})).toEqual({ enabled: true, loggedIn: false, account: null, polling: false, lastError: null, allowlist: 0, space: 'default', spaceProblem: null })
     const started = await r.wechat.commands.login({})
     expect(started.qrcode).toBe('https://fake.weixin.test/qr/qr-1')
     expect(started.expiresAt).toBe(r.w.clock.now() + 5 * 60_000)
@@ -34,7 +34,7 @@ describe('微信扩展:登录', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect((await r.wechat.queries.status({})).loggedIn).toBe(false)
     r.fake.confirm()
     await pump(r.w, async () => (await r.wechat.queries.status({})).polling)
-    expect(await r.wechat.queries.status({})).toEqual({ enabled: true, loggedIn: true, account: { id: 'bot-1@im.bot', name: 'owner-1' }, polling: true, lastError: null, allowlist: 1 })
+    expect(await r.wechat.queries.status({})).toEqual({ enabled: true, loggedIn: true, account: { id: 'bot-1@im.bot', name: 'owner-1' }, polling: true, lastError: null, allowlist: 1, space: 'default', spaceProblem: null })
     expect(r.w.settings.get('wechat')).toMatchObject({ allowlist: ['owner-1'] })
     const cards = await r.w.credentials.list('default')
     expect(cards.map((card) => (card.kind === 'secret' ? [card.owner, card.name] : null)).sort()).toEqual([['ext:wechat', 'base_url'], ['ext:wechat', 'bot_token']])
@@ -240,6 +240,34 @@ describe('微信扩展:收消息', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   })
 })
 
+describe('微信扩展:新会话落在哪个空间', { timeout: SCENARIO_TIMEOUT_MS }, () => {
+  it('wechat.space 指的空间不在:新会话先落缺省空间、记一行 warn,status 的 space 是 default、spaceProblem 写明;建出这个空间后重发 status,之后新开的会话落在它里面;它删了又回到缺省空间', async () => {
+    const r = await rig()
+    await loggedIn(r)
+    await r.w.settings.patch('wechat', { space: 'work' })
+    expect(await r.wechat.queries.status({})).toMatchObject({ space: 'default', spaceProblem: expect.stringContaining('work') })
+    r.fake.deliver([textMessage(1, 'wx-1', '第一句')])
+    await pump(r.w, () => r.fake.sent.length >= 1)
+    expect((await wechatCards(r.w, 'wx-1')).map((card) => card.spaceId)).toEqual(['default'])
+    expect(wechatLogs(r.logs).map((line) => JSON.parse(line) as { level: string; msg: string; configured?: string }).filter((row) => row.level === 'warn')).toEqual([expect.objectContaining({ msg: 'wechat landing space unavailable, using the default space', configured: 'work' })])
+
+    await r.w.spaces.create({ id: 'work', name: '工作' })
+    expect(r.signals.at(-1)).toMatchObject({ space: 'work', spaceProblem: null })
+    r.w.clock.advance(1_000)
+    r.fake.deliver([textMessage(2, 'wx-1', '新会话')])
+    await pump(r.w, () => r.fake.sent.length >= 2)
+    r.w.clock.advance(1_000)
+    r.fake.deliver([textMessage(3, 'wx-1', '到公司了')])
+    await pump(r.w, () => r.fake.sent.length >= 3)
+    expect((await wechatCards(r.w, 'wx-1')).map((card) => card.spaceId).sort()).toEqual(['default', 'work'])
+    expect((await r.w.sessions.cards({ spaceId: 'work' })).map((card) => card.title)).toEqual(['微信 · 小王'])
+
+    await r.w.spaces.delete('work')
+    expect(r.signals.at(-1)).toMatchObject({ space: 'default', spaceProblem: expect.stringContaining('work') })
+    expect((await wechatCards(r.w, 'wx-1')).map((card) => card.spaceId)).toEqual(['default'])
+  })
+})
+
 describe('微信扩展:发回复', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('每一轮收场都把模型的回复发回对方,包括桌面上打字触发的那一轮;桌面打的那句不发;这一轮失败就发「这一轮没成:<原因>」', async () => {
     const r = await rig()
@@ -324,7 +352,7 @@ describe('微信扩展:不带本机工具', { timeout: SCENARIO_TIMEOUT_MS }, ()
     await fs.mkdir(agents, { recursive: true })
     await fs.writeFile(path.join(agents, 'tooly.md'), '---\nname: tooly\nkind: chat\ntools: local\n---\n你什么都能干。\n')
     const r = await rig({ root, extensions: [agentExtension, threadsExtension, wechatExtension] })
-    await r.w.settings.patch('agent', { active: { chat: 'tooly', coding: null, project: null, thread: null, channel: null } })
+    await r.w.settings.patch('agent', { active: { chat: 'tooly', coding: null, project: null, thread: null, channel: null } }, 'default')
     await loggedIn(r)
     r.fake.deliver([textMessage(1, 'wx-1', '帮我 ls 一下')])
     await pump(r.w, () => r.fake.sent.length >= 1)

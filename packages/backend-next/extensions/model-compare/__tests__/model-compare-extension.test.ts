@@ -4,6 +4,7 @@ import { jobContract } from '@onething/contract/job'
 import { modelCompareContract } from '@onething/contract/model-compare'
 import { sessionContract } from '@onething/contract/session'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { modelCompareExtension } from '../model-compare-extension.js'
 
@@ -20,8 +21,8 @@ interface Clients {
   readonly sessions: ContractClient<typeof sessionContract>
 }
 
-async function open(): Promise<Clients> {
-  const w = world = await buildWorld({ extensions: [modelCompareExtension], http: true })
+async function open(extensions: ExtensionDefinition[] = []): Promise<Clients> {
+  const w = world = await buildWorld({ extensions: [modelCompareExtension, ...extensions], http: true })
   const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
   return { w, compare: client.of(modelCompareContract), jobs: client.of(jobContract), sessions: client.of(sessionContract) }
 }
@@ -94,5 +95,23 @@ describe('分叉对比模型扩展', () => {
     await expect(compare.queries.get({ jobId: 'ghost' })).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' })
     const { job } = await jobs.commands.start({ workflow: { id: 'model-compare', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } } })
     await expect(compare.queries.get({ jobId: job.id })).rejects.toMatchObject({ code: 'NOT_MODEL_COMPARE_JOB' })
+  })
+
+  it('Job 落在会话所在的空间:work 里的会话起的对比 Job 带 spaceId work,两条分支与裁判那次辅助请求都按 work 发', async () => {
+    const seen: Array<[string, string]> = []
+    const watch = defineExtension({
+      manifest: { id: 'request-spaces', name: '请求的空间', version: '0', description: '测试用:记下每次请求的用途与空间' },
+      activate(api) { api.stages.observe('request.after', (request, ctx) => { seen.push([request.purpose, ctx.spaceId]) }) },
+    })
+    const { w, compare, jobs } = await open([watch])
+    await w.spaces.create({ id: 'work', name: '工作' })
+    const session = await w.sessions.create({ title: '对比', spaceId: 'work' })
+    await session.send({ text: '先聊一句' })
+    await session.idle()
+    const { jobId } = await compare.commands.start({ sessionId: session.id, prompt: '比一比', models: TWO_MODELS })
+    await waitFor(async () => (await compare.queries.get({ jobId })).status === 'completed')
+    expect((await jobs.queries.get({ jobId })).job.spaceId).toBe('work')
+    expect(seen.find(([purpose]) => purpose === `job:${jobId}/judge`)).toEqual([`job:${jobId}/judge`, 'work'])
+    expect(new Set(seen.map(([, spaceId]) => spaceId))).toEqual(new Set(['work']))
   })
 })

@@ -7,11 +7,11 @@ import { addRequest, localDayOf, usageOf, usageRangeOf, type CostUsageDays } fro
 
 export const COST_USAGE_FILE = 'usage.json'
 
-const COST_USAGE_VERSION = 1
+const COST_USAGE_VERSION = 2
 
 const usageFileSchema = z.object({
   version: z.literal(COST_USAGE_VERSION),
-  days: z.record(z.string(), z.record(z.string(), costUsageTotalsSchema)),
+  days: z.record(z.string(), z.record(z.string(), z.record(z.string(), costUsageTotalsSchema))),
   throughSessions: z.record(z.string(), z.number().int().nonnegative()),
 })
 
@@ -66,9 +66,9 @@ export class CostUsageBook {
     return this.enqueue(() => this.follow(sessionId, record))
   }
 
-  async usage(input: { readonly from?: string; readonly to?: string; readonly by: CostUsageGrouping }): Promise<CostUsage> {
+  async usage(input: { readonly from?: string; readonly to?: string; readonly by: CostUsageGrouping; readonly spaceId?: string }): Promise<CostUsage> {
     await this.queue
-    return usageOf(this.days, usageRangeOf(input, localDayOf(this.api.clock.now())), input.by)
+    return usageOf(this.days, usageRangeOf(input, localDayOf(this.api.clock.now())), input.by, input.spaceId)
   }
 
   async close(): Promise<void> {
@@ -114,8 +114,9 @@ export class CostUsageBook {
     }
     const last = records.at(-1)
     if (last === undefined) return false
+    const spaceId = this.api.sessions.spaceOf(sessionId)
     for (const record of records) {
-      if (record.type === COST_REQUEST_RECORD) addRequest(this.days, localDayOf(record.time), record.data as CostRequest)
+      if (record.type === COST_REQUEST_RECORD) addRequest(this.days, localDayOf(record.time), spaceId, record.data as CostRequest)
     }
     this.throughSessions[sessionId] = last.seq
     return true

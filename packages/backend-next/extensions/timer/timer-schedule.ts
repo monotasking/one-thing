@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
+import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { TimerCard } from '@onething/contract/timer'
 import type { ExtensionApi, InboxSource } from '@onething/backend-next/extension'
 import { latestCronAt, nextCronAt, type CronSchedule } from './timer-cron.js'
@@ -11,19 +12,23 @@ const NEVER_DUE_PROBLEM = '一年内不会到点'
 
 const MAX_WAIT_MS = 24 * 60 * 60 * 1000
 
-export const firedPayloadSchema = z.object({ timerId: z.string(), scheduledAt: z.number() })
+export const firedPayloadSchema = z.object({ timerId: z.string(), scheduledAt: z.number(), spaceId: z.string().default(DEFAULT_SPACE_ID) })
 
-const missedPayloadSchema = z.object({ timerId: z.string() })
+const missedPayloadSchema = z.object({ timerId: z.string(), spaceId: z.string().default(DEFAULT_SPACE_ID) })
 
-type FiredPayload = z.infer<typeof firedPayloadSchema>
+type FiredPayload = z.output<typeof firedPayloadSchema>
 
 export interface MissedTimer {
   readonly timerId: string
   readonly dueAt: number
 }
 
-function timerSlot(timerId: string, at: number): string {
-  return `${timerId}@${at}`
+export function timerSlotKey(spaceId: string, timerId: string): string {
+  return `${spaceId}/${timerId}`
+}
+
+export function timerSlot(spaceId: string, timerId: string, at: number): string {
+  return `${timerSlotKey(spaceId, timerId)}@${at}`
 }
 
 interface ScheduledTimer {
@@ -37,18 +42,19 @@ interface ArmedTimer {
   readonly cancel: () => void
 }
 
-export function missedOnStart(plans: readonly TimerPlan[], records: readonly SealedInboxRecord[], source: string, now: number): MissedTimer[] {
+export function missedOnStart(plans: readonly TimerPlan[], records: readonly SealedInboxRecord[], source: string, now: number, spaceId: string): MissedTimer[] {
   const lastFired = new Map<string, number>()
   const noted = new Set<string>()
   for (const record of records) {
     if (record.type === 'event/received' && record.data.source === source && record.data.kind === TIMER_FIRED_KIND) {
       const payload = firedPayloadSchema.safeParse(record.data.payload)
-      const previous = payload.success ? lastFired.get(payload.data.timerId) : undefined
-      if (payload.success && (previous === undefined || payload.data.scheduledAt > previous)) lastFired.set(payload.data.timerId, payload.data.scheduledAt)
+      if (!payload.success || payload.data.spaceId !== spaceId) continue
+      const previous = lastFired.get(payload.data.timerId)
+      if (previous === undefined || payload.data.scheduledAt > previous) lastFired.set(payload.data.timerId, payload.data.scheduledAt)
     }
     if (record.type === 'event/missed' && record.data.source === source && record.data.kind === TIMER_FIRED_KIND) {
       const payload = missedPayloadSchema.safeParse(record.data.payload)
-      if (payload.success) noted.add(timerSlot(payload.data.timerId, record.data.dueAt))
+      if (payload.success && payload.data.spaceId === spaceId) noted.add(timerSlot(spaceId, payload.data.timerId, record.data.dueAt))
     }
   }
   const missed: MissedTimer[] = []
@@ -56,8 +62,8 @@ export function missedOnStart(plans: readonly TimerPlan[], records: readonly Sea
     const last = lastFired.get(plan.id)
     if (plan.schedule === null || last === undefined) continue
     const dueAt = latestCronAt(plan.schedule, { after: last, until: now }, plan.timezone)
-    if (dueAt === null || noted.has(timerSlot(plan.id, dueAt))) continue
-    noted.add(timerSlot(plan.id, dueAt))
+    if (dueAt === null || noted.has(timerSlot(spaceId, plan.id, dueAt))) continue
+    noted.add(timerSlot(spaceId, plan.id, dueAt))
     missed.push({ timerId: plan.id, dueAt })
   }
   return missed
@@ -68,7 +74,7 @@ export class TimerSchedule {
   private plans: readonly TimerPlan[] = []
   private readonly armed = new Map<string, ArmedTimer>()
 
-  constructor(private readonly api: ExtensionApi, private readonly source: InboxSource) {}
+  constructor(private readonly api: ExtensionApi, private readonly source: InboxSource, readonly spaceId: string) {}
 
   replace(plans: readonly TimerPlan[]): void {
     this.stop()
@@ -76,7 +82,7 @@ export class TimerSchedule {
     const now = this.api.clock.now()
     for (const plan of plans) {
       if (plan.schedule === null) {
-        this.api.log.warn('timer skipped', { timerId: plan.id, problems: plan.problems })
+        this.api.log.warn('timer skipped', { spaceId: this.spaceId, timerId: plan.id, problems: plan.problems })
         continue
       }
       this.arm({ id: plan.id, schedule: plan.schedule, timezone: plan.timezone }, now)
@@ -93,10 +99,11 @@ export class TimerSchedule {
   }
 
   cards(lastJobIds: ReadonlyMap<string, string>): TimerCard[] {
+    const lastJobOf = (timerId: string): string | null => lastJobIds.get(timerSlotKey(this.spaceId, timerId)) ?? null
     return this.plans.map((plan) => {
       const nextAt = plan.schedule === null ? null : this.armed.get(plan.id)?.at ?? null
       const problems = plan.schedule !== null && nextAt === null ? [...plan.problems, NEVER_DUE_PROBLEM] : [...plan.problems]
-      return { id: plan.id, cron: plan.cron, timezone: plan.timezone, nextAt, problems, workflow: plan.workflow !== null, lastJobId: lastJobIds.get(plan.id) ?? null }
+      return { id: plan.id, cron: plan.cron, timezone: plan.timezone, nextAt, problems, workflow: plan.workflow !== null, lastJobId: lastJobOf(plan.id) }
     })
   }
 
@@ -104,7 +111,7 @@ export class TimerSchedule {
     const at = nextCronAt(timer.schedule, after, timer.timezone)
     if (at === null) {
       this.armed.delete(timer.id)
-      this.api.log.warn('timer never due within a year', { timerId: timer.id })
+      this.api.log.warn('timer never due within a year', { spaceId: this.spaceId, timerId: timer.id })
       return
     }
     this.wait(timer, at)
@@ -123,14 +130,14 @@ export class TimerSchedule {
 
   private fire(timer: ScheduledTimer, at: number): void {
     const now = this.api.clock.now()
-    const payload: FiredPayload = { timerId: timer.id, scheduledAt: at }
-    this.record(this.source.receive(TIMER_FIRED_KIND, payload, { dedupeKey: timerSlot(timer.id, at) }), timer.id, at)
+    const payload: FiredPayload = { timerId: timer.id, scheduledAt: at, spaceId: this.spaceId }
+    this.record(this.source.receive(TIMER_FIRED_KIND, payload, { dedupeKey: timerSlot(this.spaceId, timer.id, at) }), timer.id, at)
     const skipped = latestCronAt(timer.schedule, { after: at, until: now }, timer.timezone)
-    if (skipped !== null) this.record(this.source.missed(TIMER_FIRED_KIND, skipped, { timerId: timer.id }), timer.id, skipped)
+    if (skipped !== null) this.record(this.source.missed(TIMER_FIRED_KIND, skipped, { timerId: timer.id, spaceId: this.spaceId }), timer.id, skipped)
     this.arm(timer, Math.max(at, now))
   }
 
   private record(write: Promise<unknown>, timerId: string, at: number): void {
-    write.catch((err: unknown) => { this.api.log.warn('timer event not recorded', { timerId, at, err }) })
+    write.catch((err: unknown) => { this.api.log.warn('timer event not recorded', { spaceId: this.spaceId, timerId, at, err }) })
   }
 }

@@ -1,6 +1,6 @@
 # 空间:会话、设置、凭证按空间分开(10-23)
 
-状态:10-23 用户拍定(交接 U49,SP-2 的落法 U51);SP-1、SP-2(2a / 2b / 2c)已落地(10-23),SP-3 未做,分笔见 §8。
+状态:10-23 用户拍定(交接 U49,SP-2 的落法 U51);SP-1、SP-2(2a / 2b / 2c)、SP-3 已落地(10-23),界面在 S4,分笔见 §8。
 
 起因:用户在旧后端里用着「凭证分空间」,新后端没有空间概念。用户拍「把空间做成新后端的正式概念:会话、设置、凭证都按空间分开」。旧后端 08-13 的共识(`docs/design/workspace-spaces-2026-08.md` §2)大体沿用:作用域模型而不是换数据目录、切换像 Arc 一样所有空间同时活着、凭证严格隔离不回落、新建空间可复制。
 
@@ -12,7 +12,7 @@
 - 契约 `spaces`:`list`、`create { name, id?, copyFrom? }`、`rename`、`delete`。
 - **新建**:空白开始,或从某个空间复制 —— 复制它按空间分的设置与凭证,是拷贝,之后两边互不影响。顺序:先删掉 `spaces/<id>/` 下可能的残留;给了 `copyFrom` 按登记顺序拷各类内容,再按登记顺序在新空间打开各类内容(`SpaceContent.open`),都成了才写进清单。中途失败答 `SPACE_CREATE_FAILED`(哪一类、`copy` 还是 `open`、为什么),已拷已开的按登记的逆序清掉、删 `spaces/<id>/`,清单里没有它,同一个 id 可以再建。后端起来时(装配处 `spaces.start()`)先删掉 `spaces/` 下不在清单里的目录(上次建到一半崩了留下的),再在每个没在删的空间打开各类内容。
 - **删除**(用户 10-23 拍「连会话一起删」):缺省空间不能删;删一个空间 = 它的每个会话都按 U47 的软删除处理(正在跑的先中止、后台命令停掉、临时文件删掉),它的设置与凭证文件直接删掉(钥匙不留在盘上),再从空间清单里去掉。界面上要二次确认。
-- 删除的顺序与失败:先在清单上标 `deleting` 并写盘(从此不能往里建会话、改名、拿它复制),再按登记的逆序清各类按空间分的内容(核心不点名,各类在装配处登记一行 `SpaceContent { name, open?, copy?, remove }`;今天按设置、凭证、扩展作用域、会话的顺序登记,所以删的时候先软删会话、再撤扩展在这个空间登记的服务商与监听、再关凭证(连这个空间在等的登录一起取消)、最后关设置),最后删 `spaces/<id>/` 整个目录(删目录那一步失败时 `step` 是 `files`),都清完才从清单去掉。中途失败答 `SPACE_DELETE_INCOMPLETE`,空间留着 `deleting`(重启后也是),再删一次接着删。
+- 删除的顺序与失败:先在清单上标 `deleting` 并写盘(从此不能往里建会话、改名、拿它复制),再按登记的逆序清各类按空间分的内容(核心不点名,各类在装配处登记一行 `SpaceContent { name, open?, copy?, remove }`;今天按设置、凭证、扩展作用域、会话、Job 的顺序登记,所以删的时候先取消这个空间没结束的 Job、再软删会话、再撤扩展在这个空间登记的服务商、监听与定时器、再关凭证(连这个空间在等的登录一起取消)、最后关设置),最后删 `spaces/<id>/` 整个目录(删目录那一步失败时 `step` 是 `files`),都清完才从清单去掉。中途失败答 `SPACE_DELETE_INCOMPLETE`,空间留着 `deleting`(重启后也是),再删一次接着删。
 
 ## 2. 按空间分的与全局共享的
 
@@ -30,9 +30,9 @@
 
 ## 3. 会话
 
-- `session/created` 多一格 `spaceId`;没有这一格的旧记录算缺省空间。`session.create` 入参多 `spaceId?`(缺省 `default`);线程跟项目走(不写就是项目的,写了不同的拒 `THREAD_SPACE_MISMATCH`,同工作目录的规矩);渠道会话(微信)落在哪个空间由微信扩展的一项全局设置决定,缺省 `default`。
+- `session/created` 多一格 `spaceId`;没有这一格的旧记录算缺省空间。`session.create` 入参多 `spaceId?`(缺省 `default`);线程跟项目走(不写就是项目的,写了不同的拒 `THREAD_SPACE_MISMATCH`,同工作目录的规矩);渠道会话(微信)落在哪个空间由微信扩展的一项全局设置 `wechat.space` 决定,缺省 `default`;设的空间不在或正在删时新会话先落缺省空间、记一行 warn,`wechat.status` 的 `space` / `spaceProblem` 看得出来。
 - 会话索引与会话卡片带 `spaceId`;`session.list` 可按空间筛,不给列所有空间的。
-- AI 一侧的隔离:项目块(`projects:`)、`project_send` 的项目匹配、线程看板,都只认同一个空间里的会话;扩展经 `api.sessions.list` 查会话时,按调用所在会话的空间筛(或显式给空间)。
+- AI 一侧的隔离:项目块(`projects:`)、`project_send` 的项目匹配、线程看板,都只认同一个空间里的会话(线程看板列的是项目的子会话,线程跟项目走,天然同一个空间);扩展经 `api.sessions.list` 查会话时显式给空间(从 `ctx.spaceId` 或 `api.sessions.spaceOf` 拿),不给列所有空间的。
 
 ## 4. 设置
 
@@ -48,12 +48,12 @@
 - 环境变量里的钥匙只在缺省空间生效;口令导出 / 导入一次一个空间;复制空间时 OAuth 登录只拷账号不拷令牌,新空间要重新登录(刷新令牌会轮换,两边共用会互相作废);删空间只删本地,不联网注销(U51)。
 - 服务商实例按空间各建一份(钥匙与端点都可能按空间不同):核心的服务商登记表是两层「空间 → 服务商」。扩展经 `api.spaces.each(space => …)` 对每个空间登记(现在的与以后新建的都跑,空间删了或扩展停用时跑 `space.onDispose`),`space` 上有那个空间的 `settings`、`credentials`、`providers`;顶层的 `api.providers.register / registerWithApiKey / registerWithOAuth` 就是「每个空间登记一份」,所以只要钥匙的服务商扩展不用改。查余额的查法与 OAuth 登录流程全局只登记一次。端点由设置定的(`openai-compatible` 的端点、kimi / qwen / zhipu 的档位)设置节声明 `scope: 'space'`、改用 `api.spaces.each`;`openaiCompatible.endpoints` 带 `spaceId`。
 - 一次模型请求属于某个会话,就用那个会话所在空间的凭证池与服务商设置;换模型的校验、附件能力检查也按那个空间。`models.list` 带空间,列这个空间里登记着的服务商与模型,没钥匙或没登录的服务商照样列(发请求时才答没有钥匙)。
-- 扩展读钥匙要显式给空间:`api.credentials.in(spaceId)` 或 `space.credentials`;`api.models.info(providerId, modelId, where)` 给 `{ sessionId }` 或 `{ spaceId }` 按那个空间答,不给只在每个空间答的都一样时答。
+- 扩展读钥匙要显式给空间:`api.credentials.in(spaceId)` 或 `space.credentials`;`api.models.info(providerId, modelId, where)` 的 `where` 必填,给 `{ sessionId }` 或 `{ spaceId }`,按那个空间答。
 
 ## 6. 其余功能跟着空间走
 
-- Job 与定时器带空间,它们建的会话落在同一个空间。
-- 用量:费用记录本来就在每个会话的记录里,汇总多一个按空间的维度(`cost.usage` 可按空间看)。
+- Job 与定时器带空间,它们建的会话落在同一个空间:`job/created` 记 `spaceId`(旧账没有的算缺省空间),`job.start` 入参 `spaceId?`(缺省 `default`),call 节点的辅助请求也按 Job 的空间发;`job.list` 可按空间筛。定时器设置 `scope: 'space'`,到点起的 Job 落在定时器所在的空间;扩展起 Job 要显式给空间(`api.jobs.start(…, { spaceId })`),分叉对比的 Job 落在会话所在的空间。删空间时它没结束的 Job 记成取消(原因「空间 <id> 删了,Job 跟着取消」,账本留着),它的定时器跟着停、设置文件跟着删。
+- 用量:费用记录本来就在每个会话的记录里,汇总多一个按空间的维度(`cost.usage` 的 `by: 'space'`,入参 `spaceId?` 只算那个空间;每笔请求算在它所在会话的空间名下)。
 - 笔记:笔记库按空间配,环境块列出的是会话所在空间的笔记库(`notes.md` 落地时照这里做)。
 - CLI:全局参数 `--space <id>`,填进入参里有 `spaceId` 一格的命令与查询(自己写了的不动);不写就照后端的缺省:建会话落缺省空间,列会话列所有空间。
 - 旧数据不迁移(U3);新后端已有的会话都算缺省空间。
@@ -72,5 +72,5 @@
 
 - **SP-1 空间与会话(核心)**(10-23 已落地):空间清单与契约(含复制与连会话删除的骨架)、会话的 `spaceId`、列表按空间筛、CLI `--space`。
 - **SP-2 设置与凭证按空间**(10-23 已落地,分三笔:2a 空间生命周期与设置(`SpaceContent.open`、`spaces.start()`、建空间失败回滚 `SPACE_CREATE_FAILED`、逆序清与删目录、设置节 `scope`、按空间存取与契约、核心的思考档位表 `models` 按空间、上下文带 `spaceId`、`api.settings.in`);2b 凭证(`CredentialsPools`、主密钥缓存与只铸一把、契约与信号带 `spaceId`、登录 / 余额 / 导出导入按空间、`api.secrets.status()`、CLI `login --space`);2c 服务商与模型(两层服务商登记表、`api.spaces.each` 与扩展作用域、顶层登记每个空间一份、模型请求与校验按会话的空间、`models.list` 按空间、kimi / qwen / zhipu / openai-compatible 改成按空间,含原排 SP-3 的服务商端点设置)。Job 的辅助模型请求暂按缺省空间,SP-3 换成 Job 自己的空间)。
-- **SP-3 扩展跟上**:agent 按空间、threads 的项目块与转发按空间筛、微信落空间的设置、用量按空间汇总、Job 与定时器带空间。
+- **SP-3 扩展跟上**(10-23 已落地):agent 设置按空间(`agent.list` / `agent.activate` 带 `spaceId?`,会话按自己空间的设置选 agent)、threads 的项目块与 `project_send` 只认同一个空间的项目(`api.sessions.list` 显式给空间,另加 `api.sessions.spaceOf`)、微信 `wechat.space` 与回落缺省空间、`cost.usage` 按空间分与筛(`usage.json` 版本 2)、Job 带空间(`jobs-index.json` 版本 2;Job 的辅助模型请求换成 Job 自己的空间)、定时器设置按空间、删空间时取消它没结束的 Job(登记成一项 `SpaceContent` jobs)。
 - 界面(空间切换器、按空间筛的列表、设置页按空间)在 S4。

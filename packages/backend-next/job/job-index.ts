@@ -7,6 +7,7 @@ import type { JobLedgers } from './job-ledger.js'
 
 export interface JobIndexRow {
   readonly id: string
+  readonly spaceId: string
   readonly title: string | null
   readonly by: JobActor | null
   readonly dedupeKey: string | null
@@ -18,8 +19,10 @@ export interface JobIndexRow {
   readonly byteLength: number
 }
 
+const JOB_INDEX_VERSION = 2
+
 interface JobIndexFile {
-  readonly version: 1
+  readonly version: typeof JOB_INDEX_VERSION
   readonly rows: Readonly<Record<string, JobIndexRow>>
 }
 
@@ -29,13 +32,13 @@ export function isEndedStatus(status: JobStatus): boolean {
   return ENDED_STATUSES.has(status)
 }
 
-export function jobCardOf(row: Pick<JobIndexRow, 'id' | 'title' | 'status' | 'currentNodeId' | 'updatedAt'>): JobCard {
-  return { id: row.id, title: row.title, status: row.status, currentNodeId: row.currentNodeId, updatedAt: row.updatedAt }
+export function jobCardOf(row: Pick<JobIndexRow, 'id' | 'spaceId' | 'title' | 'status' | 'currentNodeId' | 'updatedAt'>): JobCard {
+  return { id: row.id, spaceId: row.spaceId, title: row.title, status: row.status, currentNodeId: row.currentNodeId, updatedAt: row.updatedAt }
 }
 
 export function jobRowOf(state: JobState, byteLength: number): JobIndexRow {
   return {
-    id: state.id, title: state.title, by: state.by, dedupeKey: state.dedupeKey, status: state.status, currentNodeId: state.currentNodeId, updatedAt: state.updatedAt,
+    id: state.id, spaceId: state.spaceId, title: state.title, by: state.by, dedupeKey: state.dedupeKey, status: state.status, currentNodeId: state.currentNodeId, updatedAt: state.updatedAt,
     inboxCursor: state.inboxCursor, lastSeq: state.lastSeq, byteLength,
   }
 }
@@ -50,7 +53,7 @@ export class JobIndex {
 
   static async load(storage: Storage, ledgers: JobLedgers): Promise<JobIndex> {
     const parsed = await storage.readJson<JobIndexFile>(storage.pathOf('jobs-index.json'))
-    const rows = parsed !== null && parsed.version === 1 ? { ...parsed.rows } : {}
+    const rows = parsed !== null && parsed.version === JOB_INDEX_VERSION ? { ...parsed.rows } : {}
     return new JobIndex(storage, ledgers, rows)
   }
 
@@ -94,7 +97,7 @@ export class JobIndex {
   }
 
   private write(): Promise<void> {
-    const snapshot: JobIndexFile = { version: 1, rows: this.rows }
+    const snapshot: JobIndexFile = { version: JOB_INDEX_VERSION, rows: this.rows }
     this.writing = this.writing.then(() => this.storage.writeJson(this.storage.pathOf('jobs-index.json'), snapshot))
     return this.writing
   }

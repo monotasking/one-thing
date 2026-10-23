@@ -148,7 +148,8 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   spaces.registerContent({ name: 'sessions', remove: (spaceId) => sessions.deleteSpace(spaceId) })
   await spaces.start()
   const inbox = await Inbox.open(storage, { clock, log: log.child('inbox') })
-  const jobs = await JobRunner.open({ storage, sessions, inbox, models, defaults: options.defaults, clock, log: log.child('job') })
+  const jobs = await JobRunner.open({ storage, sessions, spaces, inbox, models, defaults: options.defaults, clock, log: log.child('job') })
+  spaces.registerContent({ name: 'jobs', remove: (spaceId) => jobs.deleteSpace(spaceId) })
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
@@ -181,7 +182,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(settingsRoutes(settings, spaces), [settingsContract])
   http.mount(modelsRoutes(providers, thinking, spaces), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
-  http.mount(jobRoutes(jobs), [jobContract])
+  http.mount(jobRoutes(jobs, spaces), [jobContract])
   http.mount(credentialsRoutes(credentials, logins, balances, spaces), [credentialsContract])
   http.mount(extensionRoutes(host), [extensionsContract])
   http.mount(backgroundRoutes(background), [backgroundContract])

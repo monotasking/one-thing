@@ -45,7 +45,7 @@ export const costExtension = defineExtension({
     id: 'cost',
     name: '花费读数',
     version: '0.0.0',
-    description: '看每次模型请求(含辅助请求,按 purpose 分)的用量,乘目录里的单价记一条 ext/cost/request,发 cost.updated 信号;查询 cost.session 按会话汇总。目录里没有单价的请求记 usd 为空、计进 unpriced。跨会话的按日汇总是 derived 存储里的 usage.json(日期取记录时间在后端本机时区的日子,一天一格、格里按 providerId/modelId 分,外加每个会话折到哪条 seq 的游标),只从经 api.sessions.observe 看到的 ext/cost/request 折出来,usd 每加一笔按纳美元(1e-9)取整、与加的顺序无关(实时按到达顺序、重建按会话顺序,读数逐字相等),写入原子、串行;查询 cost.usage 按 day / model / provider 读,缺省到今天为止 30 天。重开时经 api.sessions.list 列出没删的全部会话(含归档的),只补 lastSeq 比游标新的那几个(游标表里没有的从 seq 0 折起),游标相等的一个都不开;文件不在、坏了或版本不对时记一行 warn,在后台把列出的每个会话从 seq 0 折到 lastSeq、写一份完整的 usage.json,折完之前的查询等它。',
+    description: '看每次模型请求(含辅助请求,按 purpose 分)的用量,乘目录里的单价记一条 ext/cost/request,发 cost.updated 信号;查询 cost.session 按会话汇总。目录里没有单价的请求记 usd 为空、计进 unpriced。跨会话的按日汇总是 derived 存储里的 usage.json(日期取记录时间在后端本机时区的日子,一天一格、格里先按空间再按 providerId/modelId 分(版本 2;版本对不上就从全部账本重建),外加每个会话折到哪条 seq 的游标),只从经 api.sessions.observe 看到的 ext/cost/request 折出来,usd 每加一笔按纳美元(1e-9)取整、与加的顺序无关(实时按到达顺序、重建按会话顺序,读数逐字相等),写入原子、串行;查询 cost.usage 按 day / model / provider / space 读(给 spaceId 只算那个空间的会话;每笔请求算在它所在会话的空间名下),缺省到今天为止 30 天。重开时经 api.sessions.list 列出没删的全部会话(含归档的),只补 lastSeq 比游标新的那几个(游标表里没有的从 seq 0 折起),游标相等的一个都不开;文件不在、坏了或版本不对时记一行 warn,在后台把列出的每个会话从 seq 0 折到 lastSeq、写一份完整的 usage.json,折完之前的查询等它。',
     storage: { kinds: ['derived'] },
   },
   async activate(api) {

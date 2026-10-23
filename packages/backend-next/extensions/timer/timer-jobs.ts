@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import { TIMER_FIRED_KIND, firedPayloadSchema, type TimerSchedule } from './timer-schedule.js'
+import { TIMER_FIRED_KIND, firedPayloadSchema, timerSlot, timerSlotKey } from './timer-schedule.js'
+import type { TimerPlan } from './timer-settings.js'
 
 export const TIMER_JOBS_FILE = 'jobs.json'
 
@@ -17,6 +18,8 @@ type FiredRecord = SealedInboxRecord & InboxEventReceived
 export function isFiredFrom(record: SealedInboxRecord, source: string): record is FiredRecord {
   return record.type === 'event/received' && record.data.source === source && record.data.kind === TIMER_FIRED_KIND
 }
+
+export type TimerPlanOf = (spaceId: string, timerId: string) => TimerPlan | null
 
 export function timerJobTitle(timerId: string, scheduledAt: number): string {
   return `定时 ${timerId} @ ${new Date(scheduledAt).toISOString()}`
@@ -39,18 +42,18 @@ export class TimerJobs {
   private constructor(
     private readonly api: ExtensionApi,
     private readonly source: string,
-    private readonly schedule: TimerSchedule,
+    private readonly planOf: TimerPlanOf,
     private throughSeq: number,
     private readonly lastJobs: Map<string, string>,
   ) {}
 
-  static async open(api: ExtensionApi, source: string, schedule: TimerSchedule): Promise<TimerJobs> {
+  static async open(api: ExtensionApi, source: string, planOf: TimerPlanOf): Promise<TimerJobs> {
     const saved = await readJobsFile(api)
-    if (saved !== null) return new TimerJobs(api, source, schedule, saved.throughSeq, new Map(Object.entries(saved.lastJobIds)))
+    if (saved !== null) return new TimerJobs(api, source, planOf, saved.throughSeq, new Map(Object.entries(saved.lastJobIds)))
     const records = await api.inbox.read()
     const throughSeq = records.at(-1)?.seq ?? 0
     if (records.some((record) => isFiredFrom(record, source))) api.log.warn('timer job cursor missing, earlier fired not replayed', { throughSeq })
-    const jobs = new TimerJobs(api, source, schedule, throughSeq, new Map())
+    const jobs = new TimerJobs(api, source, planOf, throughSeq, new Map())
     await jobs.save()
     return jobs
   }
@@ -86,14 +89,14 @@ export class TimerJobs {
       this.api.log.warn('timer fired payload unreadable', { seq: record.seq })
       return
     }
-    const { timerId, scheduledAt } = payload.data
-    const plan = this.schedule.planOf(timerId)
+    const { timerId, scheduledAt, spaceId } = payload.data
+    const plan = this.planOf(spaceId, timerId)
     if (plan === null || plan.workflow === null) return
     try {
-      const job = await this.api.jobs.start(plan.workflow, { ...plan.input, timerId, scheduledAt }, { title: timerJobTitle(timerId, scheduledAt), dedupeKey: `${timerId}@${scheduledAt}` })
-      this.lastJobs.set(timerId, job.id)
+      const job = await this.api.jobs.start(plan.workflow, { ...plan.input, timerId, scheduledAt }, { spaceId, title: timerJobTitle(timerId, scheduledAt), dedupeKey: timerSlot(spaceId, timerId, scheduledAt) })
+      this.lastJobs.set(timerSlotKey(spaceId, timerId), job.id)
     } catch (err) {
-      this.api.log.warn('timer job not started', { timerId, scheduledAt, seq: record.seq, err })
+      this.api.log.warn('timer job not started', { spaceId, timerId, scheduledAt, seq: record.seq, err })
     }
   }
 

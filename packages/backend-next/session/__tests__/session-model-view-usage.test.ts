@@ -49,7 +49,7 @@ describe('系统提示里的工具用法段', () => {
     await fs.mkdir(agents, { recursive: true })
     await fs.writeFile(path.join(agents, 'reader.md'), '---\nname: reader\ntools: read\n---\n你只读不写。\n')
     world = await buildWorld({ root, extensions: [agentExtension] })
-    await world.settings.patch('agent', { active: { chat: null, coding: 'reader' } })
+    await world.settings.patch('agent', { active: { chat: null, coding: 'reader' } }, 'default')
     world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
     expect(session.environment().tools).toEqual(['read'])

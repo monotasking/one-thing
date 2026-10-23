@@ -27,7 +27,7 @@ export const modelCompareExtension = defineExtension({
     id: 'model-compare',
     name: '分叉对比模型',
     version: '0.0.0',
-    description: '试车题 T10,分支原语:modelCompare.start 按 model-compare-workflow.ts 拼一张两节点的图起一个 Job —— compare(fanout:在会话根分支最后一条消息处每个模型开一条分支,标题「服务商/模型」,消息是 {{input.prompt}},所以 prompt 里的 {{…}} 不展开;各分支并行各跑一轮,模型由 override 指定)→ judge(call:把 compare 的输出按 JSON 排进 prompt,请缺省模型写一段对比)。起之前查会话在、根分支有消息(SESSION_EMPTY)、每个模型登记过(MODEL_NOT_FOUND)。modelCompare.get 从 Job 的节点输出读回各家回答与对比,不是本扩展起的 Job 答 NOT_MODEL_COMPARE_JOB。根分支一条不动。',
+    description: '试车题 T10,分支原语:modelCompare.start 按 model-compare-workflow.ts 拼一张两节点的图起一个 Job —— compare(fanout:在会话根分支最后一条消息处每个模型开一条分支,标题「服务商/模型」,消息是 {{input.prompt}},所以 prompt 里的 {{…}} 不展开;各分支并行各跑一轮,模型由 override 指定)→ judge(call:把 compare 的输出按 JSON 排进 prompt,请缺省模型写一段对比)。Job 落在会话所在的空间(judge 那次辅助请求用那个空间的服务商与钥匙)。起之前查会话在、根分支有消息(SESSION_EMPTY)、每个模型登记过(MODEL_NOT_FOUND)。modelCompare.get 从 Job 的节点输出读回各家回答与对比,不是本扩展起的 Job 答 NOT_MODEL_COMPARE_JOB。根分支一条不动。',
   },
   activate(api) {
     const routes = new Hono()
@@ -38,7 +38,7 @@ export const modelCompareExtension = defineExtension({
       const missing = models.filter((model) => api.models.info(model.providerId, model.modelId, { sessionId }) === null)
       if (missing.length > 0) throw new ContractError('MODEL_NOT_FOUND', `这些模型没登记:${missing.map((model) => `${model.providerId}/${model.modelId}`).join('、')}`, { models: missing })
       const input: ModelCompareInput = { prompt }
-      const job = await api.jobs.start(modelCompareWorkflow(sessionId, models), input, { title: titleOf(prompt, models) })
+      const job = await api.jobs.start(modelCompareWorkflow(sessionId, models), input, { title: titleOf(prompt, models), spaceId: api.sessions.spaceOf(sessionId) })
       return c.json({ jobId: job.id })
     })
     routes.post('/api/modelCompare/get', zValidator('json', modelCompareContract.queries.get.input, invalidInput), async (c) => {

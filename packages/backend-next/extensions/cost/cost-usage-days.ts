@@ -1,7 +1,7 @@
 import type { CostUsage, CostUsageGrouping, CostUsageRow, CostUsageTotals } from '@onething/contract/cost'
 import type { CostRequest } from './cost-request.js'
 
-export type CostUsageDays = Record<string, Record<string, CostUsageTotals>>
+export type CostUsageDays = Record<string, Record<string, Record<string, CostUsageTotals>>>
 
 interface CostUsageRange {
   readonly from: string
@@ -61,9 +61,11 @@ function addTotals(into: CostUsageTotals, from: CostUsageTotals): void {
   into.unpriced += from.unpriced
 }
 
-export function addRequest(days: CostUsageDays, day: string, request: CostRequest): void {
-  const models = days[day] ?? {}
-  days[day] = models
+export function addRequest(days: CostUsageDays, day: string, spaceId: string, request: CostRequest): void {
+  const spaces = days[day] ?? {}
+  days[day] = spaces
+  const models = spaces[spaceId] ?? {}
+  spaces[spaceId] = models
   const key = modelKeyOf(request.providerId, request.modelId)
   const totals = models[key] ?? emptyTotals()
   models[key] = totals
@@ -76,23 +78,27 @@ export function addRequest(days: CostUsageDays, day: string, request: CostReques
   else totals.usd = sumUsd(totals.usd, request.usd)
 }
 
-function rowKeyOf(by: CostUsageGrouping, day: string, modelKey: string): string {
+function rowKeyOf(by: CostUsageGrouping, day: string, spaceId: string, modelKey: string): string {
   if (by === 'day') return day
+  if (by === 'space') return spaceId
   if (by === 'model') return modelKey
   return providerOfModelKey(modelKey)
 }
 
-export function usageOf(days: CostUsageDays, range: CostUsageRange, by: CostUsageGrouping): CostUsage {
+export function usageOf(days: CostUsageDays, range: CostUsageRange, by: CostUsageGrouping, onlySpace?: string): CostUsage {
   const rows = new Map<string, CostUsageTotals>()
   const total = emptyTotals()
   const inRange = Object.keys(days).filter((day) => day >= range.from && day <= range.to).sort()
   for (const day of inRange) {
-    for (const [modelKey, totals] of Object.entries(days[day])) {
-      const key = rowKeyOf(by, day, modelKey)
-      const row = rows.get(key) ?? emptyTotals()
-      rows.set(key, row)
-      addTotals(row, totals)
-      addTotals(total, totals)
+    for (const [spaceId, models] of Object.entries(days[day])) {
+      if (onlySpace !== undefined && spaceId !== onlySpace) continue
+      for (const [modelKey, totals] of Object.entries(models)) {
+        const key = rowKeyOf(by, day, spaceId, modelKey)
+        const row = rows.get(key) ?? emptyTotals()
+        rows.set(key, row)
+        addTotals(row, totals)
+        addTotals(total, totals)
+      }
     }
   }
   const sorted: CostUsageRow[] = [...rows.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, row]) => ({ key, ...row }))

@@ -105,7 +105,7 @@ describe('run 节点', () => {
   it('在现有会话里跑一轮:Job 账本 created → node-started(预铸 runId)→ node-ended(completed,输出是最后一条助手文字)→ ended(completed);会话里那条用户消息的来源是 job:<id>,run/start 的 runId 与 Job 记的相同', async () => {
     const w = await open()
     const session = await w.sessions.create({ title: '聊天' })
-    const job = await w.jobs.commands.start(oneRun(session.id), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(oneRun(session.id), undefined, { by: 'user', spaceId: 'default' })
     expect(job).toMatchObject({ status: 'running', workflowId: 'one-run', by: 'user', currentNodeId: null })
     await waitStatus(w, job.id, 'completed')
     const records = await recordsOf(w, job.id)
@@ -127,7 +127,7 @@ describe('run 节点', () => {
     const w = await open([gateExtension(gate)])
     w.fake.script([GATE_CALL, { parts: [{ kind: 'text', text: '插话也看到了' }] }])
     const session = await w.sessions.create({ workdir: w.workdir })
-    const job = await w.jobs.commands.start(oneRun(session.id, '去跑 gate'), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(oneRun(session.id, '去跑 gate'), undefined, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 1)
     const runId = started(await recordsOf(w, job.id))[0].data.runId
     const steer = await session.send({ text: '顺便看看这个' })
@@ -146,7 +146,7 @@ describe('run 节点', () => {
     const session = await w.sessions.create({ workdir: w.workdir })
     const mine = await session.send({ text: '先跑 gate' })
     await waitFor(() => gate.runs === 1)
-    const job = await w.jobs.commands.start(oneRun(session.id, 'Job 的话'), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(oneRun(session.id, 'Job 的话'), undefined, { by: 'user', spaceId: 'default' })
     await waitFor(async () => started(await recordsOf(w, job.id)).length === 1)
     expect((await session.records()).filter((record) => record.type === 'message/user')).toHaveLength(1)
     gate.open()
@@ -159,7 +159,7 @@ describe('run 节点', () => {
 
   it('run 节点 session.create:先建会话(kind / 标题照写),node-started.sessionId 记下它', async () => {
     const w = await open()
-    const job = await w.jobs.commands.start({ id: 'fresh', start: 'go', nodes: { go: { kind: 'run', session: { create: { kind: 'chat', title: 'Job 开的' } }, message: '开张', next: null } } }, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start({ id: 'fresh', start: 'go', nodes: { go: { kind: 'run', session: { create: { kind: 'chat', title: 'Job 开的' } }, message: '开张', next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'completed')
     const sessionId = started(await recordsOf(w, job.id))[0].data.sessionId
     expect(sessionId).toEqual(expect.any(String))
@@ -181,7 +181,7 @@ describe('call 节点', () => {
         a: { kind: 'call', system: '你是翻译', prompt: '译:{{input.text}}', next: 'b' },
         b: { kind: 'run', session: { id: session.id }, message: '收到 {{nodes.a.output}}', next: null },
       },
-    }, { text: 'hello' }, { by: 'user' })
+    }, { text: 'hello' }, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'completed')
     const [call] = w.fake.requests
     expect(call.system).toBe('你是翻译')
@@ -197,7 +197,7 @@ describe('call 节点', () => {
   it('辅助请求失败:node-ended failed 带原因,Job ended failed', async () => {
     const w = await open()
     w.fake.script([{ fail: { name: 'ProviderHttpError', message: '503 忙' } }])
-    const job = await w.jobs.commands.start({ id: 'broken', start: 'a', nodes: { a: { kind: 'call', prompt: 'x', next: null } } }, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start({ id: 'broken', start: 'a', nodes: { a: { kind: 'call', prompt: 'x', next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'failed')
     const records = await recordsOf(w, job.id)
     expect(records.find((record) => record.type === 'job/node-ended')?.data).toEqual({ nodeId: 'a', outcome: 'failed', reason: '503 忙' })
@@ -222,7 +222,7 @@ describe('wait 节点', () => {
     const w = await open([timerStub])
     const old = await fired({ n: 0 })
     const session = await w.sessions.create()
-    const job = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'waiting')
     const waiting = (await recordsOf(w, job.id)).find((record) => record.type === 'job/waiting')
     expect(waiting?.data).toEqual({ nodeId: 'tick', on: { kind: 'inbox', source: 'ext:timer-stub', eventKind: 'fired' }, afterSeq: old.seq })
@@ -243,8 +243,8 @@ describe('wait 节点', () => {
   it('重启后仍在等的 Job 重新挂监听,再来一条照常醒;停机前就落进收件账本、还没被 Job 认领的事件重启时补认', async () => {
     let w = await open([timerStub])
     const session = await w.sessions.create()
-    const first = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user' })
-    const second = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user' })
+    const first = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user', spaceId: 'default' })
+    const second = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, first.id, 'waiting')
     await waitStatus(w, second.id, 'waiting')
     w = world = await w.reopen()
@@ -254,7 +254,7 @@ describe('wait 节点', () => {
     expect((await recordsOf(w, first.id)).find((record) => record.type === 'job/woke')?.data).toEqual({ nodeId: 'tick', inboxSeq: event.seq })
     await waitStatus(w, second.id, 'completed')
 
-    const third = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user' })
+    const third = await w.jobs.commands.start(waitThenRun(session.id), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, third.id, 'waiting')
     await w.jobs.dispose()
     const late = await w.inbox.receive('ext:timer-stub', 'fired', { n: 3 })
@@ -266,8 +266,8 @@ describe('wait 节点', () => {
   it('两个 Job 等同一条事件:都醒(缺省广播),各记各的 woke', async () => {
     const w = await open([timerStub])
     const on = { kind: 'inbox', source: 'ext:timer-stub', eventKind: 'fired' } as const
-    const a = await w.jobs.commands.start({ id: 'a', start: 'w', nodes: { w: { kind: 'wait', on, next: null } } }, undefined, { by: 'user' })
-    const b = await w.jobs.commands.start({ id: 'b', start: 'w', nodes: { w: { kind: 'wait', on, next: null } } }, undefined, { by: 'user' })
+    const a = await w.jobs.commands.start({ id: 'a', start: 'w', nodes: { w: { kind: 'wait', on, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
+    const b = await w.jobs.commands.start({ id: 'b', start: 'w', nodes: { w: { kind: 'wait', on, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, a.id, 'waiting')
     await waitStatus(w, b.id, 'waiting')
     const event = await fired({ n: 1 })
@@ -281,7 +281,7 @@ describe('wait 节点', () => {
     const w = await open([ext('threads-stub', (api) => { writer.append = (sessionId, data) => api.ledger.append(sessionId, { type: 'ext/threads-stub/status', data }) })])
     const thread = await w.sessions.create()
     await writer.append!(thread.id, { state: 'blocked' })
-    const job = await w.jobs.commands.start({ id: 'after-thread', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'ledger', sessionId: thread.id, recordType: 'ext/threads-stub/status' }, next: null } } }, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start({ id: 'after-thread', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'ledger', sessionId: thread.id, recordType: 'ext/threads-stub/status' }, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'waiting')
     await thread.send({ text: '别的记录不算' })
     await thread.idle()
@@ -295,7 +295,7 @@ describe('wait 节点', () => {
 
   it('等人确认:没确认一直 waiting;job.confirm 记 woke { inboxSeq: null },note 是节点输出;不在等确认时 confirm 答 JOB_NOT_WAITING_CONFIRM', async () => {
     const w = await open()
-    const job = await w.jobs.commands.start({ id: 'ask-human', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start({ id: 'ask-human', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'waiting')
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect((await jobOf(w, job.id)).status).toBe('waiting')
@@ -319,7 +319,7 @@ describe('wait 节点', () => {
         confirm: { kind: 'wait', on: { kind: 'confirm' }, next: 'review' },
         review: { kind: 'run', session: { create: { kind: 'chat' } }, message: '审一下:{{nodes.translate.output}}', next: null },
       },
-    }, { text: '你好' }, { by: 'user' })
+    }, { text: '你好' }, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'waiting')
     expect(await jobOf(w, job.id)).toMatchObject({ currentNodeId: 'confirm', outputs: { translate: 'echo(1): 把这段译成英文:你好' } })
     await w.jobs.commands.confirm(job.id, '译得行')
@@ -344,7 +344,7 @@ describe('pause / resume / cancel', () => {
 
   it('pause 只在节点之间生效:等着的节点照样醒,但不开下一个节点;resume 接着走;非法的暂停与恢复各答错误码', async () => {
     const w = await open()
-    const job = await w.jobs.commands.start(twoConfirms, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(twoConfirms, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'waiting')
     await expect(w.jobs.commands.resume(job.id, 'user')).rejects.toMatchObject({ code: 'JOB_NOT_RESUMABLE' })
     expect((await w.jobs.commands.pause(job.id, 'user')).status).toBe('paused')
@@ -373,7 +373,7 @@ describe('pause / resume / cancel', () => {
     const w = await open([gateExtension(gate)])
     w.fake.script([GATE_CALL])
     const session = await w.sessions.create({ workdir: w.workdir })
-    const job = await w.jobs.commands.start({ ...oneRun(session.id, '跑 gate'), nodes: { ask: { kind: 'run', session: { id: session.id }, message: '跑 gate', next: 'after' }, after: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start({ ...oneRun(session.id, '跑 gate'), nodes: { ask: { kind: 'run', session: { id: session.id }, message: '跑 gate', next: 'after' }, after: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 1)
     const runId = started(await recordsOf(w, job.id))[0].data.runId!
     const cancelled = await w.jobs.commands.cancel(job.id, 'user')
@@ -390,7 +390,7 @@ describe('pause / resume / cancel', () => {
 
   it('cancel 在等的节点同样先记 node-ended(cancelled);取消记到一半就断电(node-ended 落了、job/ended 没落):重开后补记 job/ended cancelled,不开下一个节点', async () => {
     let w = await open()
-    const job = await w.jobs.commands.start(twoConfirms, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(twoConfirms, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'waiting')
     await w.jobs.commands.cancel(job.id, 'user')
     const full = await recordsOf(w, job.id)
@@ -414,7 +414,7 @@ describe('崩溃恢复', () => {
     let w = await open([gateExtension(gate)])
     w.fake.script([GATE_CALL])
     const session = await w.sessions.create({ workdir: w.workdir })
-    const job = await w.jobs.commands.start(oneRun(session.id, '跑 gate'), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(oneRun(session.id, '跑 gate'), undefined, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 1)
     const firstRunId = started(await recordsOf(w, job.id))[0].data.runId!
     w = world = await w.crash()
@@ -448,7 +448,7 @@ describe('崩溃恢复', () => {
     let w = await open([gateExtension(gate)])
     w.fake.script([GATE_CALL])
     const session = await w.sessions.create({ workdir: w.workdir })
-    const job = await w.jobs.commands.start(oneRun(session.id, '跑 gate'), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(oneRun(session.id, '跑 gate'), undefined, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 1)
     const runId = started(await recordsOf(w, job.id))[0].data.runId!
     w = world = await w.reopen()
@@ -460,7 +460,7 @@ describe('崩溃恢复', () => {
   it('等节点重启后照等;call 节点跑到一半重启记 interrupted', async () => {
     let w = await open()
     w.fake.script([{ parts: [{ kind: 'text', text: '想……' }], hangUntilAbort: true }])
-    const job = await w.jobs.commands.start({ id: 'slow-call', start: 'a', nodes: { a: { kind: 'call', prompt: 'x', next: null } } }, undefined, { by: 'user' })
+    const job = await w.jobs.commands.start({ id: 'slow-call', start: 'a', nodes: { a: { kind: 'call', prompt: 'x', next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitFor(async () => started(await recordsOf(w, job.id)).length === 1)
     w = world = await w.reopen()
     expect(await jobOf(w, job.id)).toMatchObject({ status: 'interrupted', currentNodeId: 'a' })
@@ -498,7 +498,7 @@ describe('fanout 节点', () => {
     const gate = new Gate()
     const w = await open([gateExtension(gate)])
     const session = await sessionWithOneTurn(w)
-    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels, 'judge'), { q: '天气' }, { by: 'user' })
+    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels, 'judge'), { q: '天气' }, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 2)
     const { runIds, branchIds } = fanoutStarted(await recordsOf(w, job.id))
     expect(started(await recordsOf(w, job.id))[0].data).toEqual({ nodeId: 'compare', kind: 'fanout', runId: null, sessionId: session.id, runIds, branchIds })
@@ -537,7 +537,7 @@ describe('fanout 节点', () => {
   it('一条分支失败:等两条都收场,节点 failed 写明是哪条分支,Job failed,不开下一个节点', async () => {
     const w = await open()
     const session = await sessionWithOneTurn(w)
-    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙', override: { providerId: 'ghost' } }], 'judge'), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙', override: { providerId: 'ghost' } }], 'judge'), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'failed')
     const records = await recordsOf(w, job.id)
     const { branchIds, runIds } = fanoutStarted(records)
@@ -555,7 +555,7 @@ describe('fanout 节点', () => {
     const off = w.sessions.onAppended((info) => {
       if (info.sessionId === session.id && info.record.type === 'branch/created' && intruder.sent === null) intruder.sent = opened.send({ text: '!hang', branchId: info.record.data.branchId })
     })
-    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'failed')
     off()
     const records = await recordsOf(w, job.id)
@@ -573,7 +573,7 @@ describe('fanout 节点', () => {
   it('根分支还没有消息:node-started 后当场 failed,写明没处分叉,不开分支', async () => {
     const w = await open()
     const session = await w.sessions.create()
-    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user' })
+    const job = await w.jobs.commands.start(compareFlow(session.id, [{ message: '甲' }, { message: '乙' }]), undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, job.id, 'failed')
     const records = await recordsOf(w, job.id)
     expect(records[3].data).toEqual({ nodeId: 'compare', outcome: 'failed', reason: `会话 ${session.id} 的根分支还没有消息,没处分叉` })
@@ -584,7 +584,7 @@ describe('fanout 节点', () => {
     const gate = new Gate()
     let w = await open([gateExtension(gate)])
     const session = await sessionWithOneTurn(w)
-    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels), { q: '天气' }, { by: 'user' })
+    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels), { q: '天气' }, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 2)
     const { runIds } = fanoutStarted(await recordsOf(w, job.id))
     w = world = await w.crash()
@@ -604,7 +604,7 @@ describe('fanout 节点', () => {
     const gate = new Gate()
     const w = await open([gateExtension(gate)])
     const session = await sessionWithOneTurn(w)
-    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels, 'judge'), { q: '天气' }, { by: 'user' })
+    const job = await w.jobs.commands.start(compareFlow(session.id, twoModels, 'judge'), { q: '天气' }, { by: 'user', spaceId: 'default' })
     await waitFor(() => gate.runs === 2)
     const { runIds } = fanoutStarted(await recordsOf(w, job.id))
     expect(await w.jobs.commands.cancel(job.id, 'user')).toMatchObject({ status: 'cancelled', lastEnded: { nodeId: 'compare', outcome: 'cancelled' } })
@@ -622,12 +622,12 @@ describe('收件账本归档与索引', () => {
     const w = await open([ext('timer-stub', (api) => { sources.current = api.inbox.registerSource() })])
     await sources.current!.receive('fired', 1)
     await sources.current!.receive('fired', 2)
-    const pinned = await w.jobs.commands.start({ id: 'pin', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'inbox', eventKind: 'never' }, next: null } } }, undefined, { by: 'user' })
+    const pinned = await w.jobs.commands.start({ id: 'pin', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'inbox', eventKind: 'never' }, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, pinned.id, 'waiting')
     const cursor = (await jobOf(w, pinned.id)).inboxCursor!
     await sources.current!.receive('fired', 3)
     w.clock.advance(31 * 24 * 60 * 60 * 1000)
-    const short = await w.jobs.commands.start({ id: 'short', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user' })
+    const short = await w.jobs.commands.start({ id: 'short', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user', spaceId: 'default' })
     await waitStatus(w, short.id, 'waiting')
     await w.jobs.commands.confirm(short.id, undefined)
     await waitStatus(w, short.id, 'completed')
@@ -644,7 +644,7 @@ describe('收件账本归档与索引', () => {
     const ids: string[] = []
     for (const name of ['a', 'b', 'c']) {
       w.clock.advance(10)
-      ids.push((await w.jobs.commands.start({ id: name, title: `标题 ${name}`, start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user' })).id)
+      ids.push((await w.jobs.commands.start({ id: name, title: `标题 ${name}`, start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, undefined, { by: 'user', spaceId: 'default' })).id)
       await waitFor(() => w.jobs.list().items.find((card) => card.id === ids.at(-1))?.status === 'waiting')
     }
     w.clock.advance(10)
@@ -670,7 +670,7 @@ describe('收件账本归档与索引', () => {
 describe('start 的校验', () => {
   it('图不合法或写的会话不存在:WORKFLOW_INVALID 带 problems,不建账本', async () => {
     const w = await open()
-    const error = await w.jobs.commands.start({ id: 'bad', start: 'x', nodes: { a: { kind: 'run', session: { id: 'ghost' }, message: 'm', next: 'a' } } }, undefined, { by: 'user' }).catch((err: unknown) => err)
+    const error = await w.jobs.commands.start({ id: 'bad', start: 'x', nodes: { a: { kind: 'run', session: { id: 'ghost' }, message: 'm', next: 'a' } } }, undefined, { by: 'user', spaceId: 'default' }).catch((err: unknown) => err)
     expect(error).toBeInstanceOf(ContractError)
     expect((error as ContractError).code).toBe('WORKFLOW_INVALID')
     expect((error as ContractError).details).toEqual({ problems: ['start 指向的节点 x 不存在', '有环:a → a', '节点 a 写的会话 ghost 不存在'] })
@@ -684,8 +684,8 @@ describe('start 的去重键', () => {
   it('同一发起者同一个 dedupeKey 再 start:不起新的、不校验新定义,答那个 Job(结束了也一样);并发两次也只起一个;别的发起者同一个键各起各的;键记在 job/created 里', async () => {
     let w = await open()
     const [a, b] = await Promise.all([
-      w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', dedupeKey: 'k1' }),
-      w.jobs.commands.start(confirmFlow('second'), undefined, { by: 'user', dedupeKey: 'k1' }),
+      w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', spaceId: 'default', dedupeKey: 'k1' }),
+      w.jobs.commands.start(confirmFlow('second'), undefined, { by: 'user', spaceId: 'default', dedupeKey: 'k1' }),
     ])
     expect(b.id).toBe(a.id)
     expect(w.jobs.list().items.map((card) => card.id)).toEqual([a.id])
@@ -693,15 +693,15 @@ describe('start 的去重键', () => {
     await waitStatus(w, a.id, 'waiting')
     await w.jobs.commands.confirm(a.id, undefined)
     await waitStatus(w, a.id, 'completed')
-    const again = await w.jobs.commands.start({ id: 'broken', start: 'x', nodes: {} }, undefined, { by: 'user', dedupeKey: 'k1' })
+    const again = await w.jobs.commands.start({ id: 'broken', start: 'x', nodes: {} }, undefined, { by: 'user', spaceId: 'default', dedupeKey: 'k1' })
     expect([again.id, again.status, again.workflowId, again.dedupeKey]).toEqual([a.id, 'completed', 'first', 'k1'])
-    const other = await w.jobs.commands.start(confirmFlow('other'), undefined, { by: 'ext:someone', dedupeKey: 'k1' })
-    const unkeyed = await w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user' })
+    const other = await w.jobs.commands.start(confirmFlow('other'), undefined, { by: 'ext:someone', spaceId: 'default', dedupeKey: 'k1' })
+    const unkeyed = await w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', spaceId: 'default' })
     expect(new Set([a.id, other.id, unkeyed.id]).size).toBe(3)
     w = world = await w.reopen()
     await fs.rm(path.join(w.root, 'store', 'jobs-index.json'))
     w = world = await w.reopen()
-    expect((await w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', dedupeKey: 'k1' })).id).toBe(a.id)
+    expect((await w.jobs.commands.start(confirmFlow('first'), undefined, { by: 'user', spaceId: 'default', dedupeKey: 'k1' })).id).toBe(a.id)
     expect(w.jobs.list().items).toHaveLength(3)
   })
 })

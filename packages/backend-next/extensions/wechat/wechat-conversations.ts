@@ -6,6 +6,7 @@ import type { ExtensionApi } from '@onething/backend-next/extension'
 import { ASK_HANDLED_REPLY, ASK_REFUSED_REPLY, answeredReply, askPrompt, unknownNumberReply, whichPrompt, type ApprovalVerdict, type WechatApprovals } from './wechat-approvals.js'
 import { WECHAT_NEW_SESSION_KIND, wechatPayloadSchema, type WechatEvent, type WechatPayload } from './wechat-inbound.js'
 import type { OutboxDraft, WechatOutbox } from './wechat-outbox.js'
+import type { WechatLanding } from './wechat-landing.js'
 import type { WechatState } from './wechat-state.js'
 
 export const WECHAT_CHANNEL = 'wechat'
@@ -23,6 +24,7 @@ export interface WechatConversationsDeps {
   readonly outbox: WechatOutbox
   readonly approvals: WechatApprovals
   readonly state: WechatState
+  readonly landing: WechatLanding
   readonly failed: (reason: string) => void
 }
 
@@ -195,13 +197,15 @@ export class WechatConversations {
   }
 
   private async open(payload: WechatPayload): Promise<string> {
-    const { id } = await this.deps.api.sessions.create({
+    const { api } = this.deps
+    const { id, spaceId } = await this.deps.landing.create(async (spaceId) => (await api.sessions.create({
       kind: 'chat',
+      spaceId,
       title: `微信 · ${payload.name ?? payload.from}`,
       channel: { peer: { kind: 'user', id: payload.from, ...(payload.name === undefined ? {} : { name: payload.name }) } },
-    })
+    })).id)
     await this.deps.state.setRelayed(id, 0)
-    this.deps.api.log.info('wechat session opened', { sessionId: id })
+    api.log.info('wechat session opened', { sessionId: id, spaceId })
     return id
   }
 }

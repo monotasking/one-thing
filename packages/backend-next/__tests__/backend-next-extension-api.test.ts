@@ -391,7 +391,7 @@ describe('扩展经 api 用到的通用件', () => {
         api.jobs.observe(() => { throw new Error('监听者抛了') })
       }),
     ])
-    const started = await jobs!.start({ id: 'ask', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, { n: 1 }, { title: '扩展起的' })
+    const started = await jobs!.start({ id: 'ask', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } }, { n: 1 }, { title: '扩展起的', spaceId: 'default' })
     expect(started).toMatchObject({ by: 'ext:flows', title: '扩展起的', input: { n: 1 }, status: 'running' })
     await waitFor(async () => seen.length === 4)
     expect((await jobs!.get(started.id)).status).toBe('waiting')
