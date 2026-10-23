@@ -11,7 +11,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { BackgroundCommands } from '@onething/backend-next/process'
 import { PermissionDesk } from '@onething/backend-next/permission'
 import type { Settings } from '@onething/backend-next/settings'
-import { ModelCalls } from '@onething/backend-next/provider-call'
+import { ModelCalls, type ProviderRegistry } from '@onething/backend-next/provider-call'
 import { SignalBus } from '@onething/backend-next/signal'
 import type { Spaces } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
@@ -28,6 +28,7 @@ export interface World {
   readonly signals: SignalBus
   readonly permissions: PermissionDesk
   readonly models: ModelCalls
+  readonly providers: ProviderRegistry
   readonly fake: FakeProviderExports['provider']
   readonly sessions: Sessions
   readonly spaces: Spaces
@@ -65,7 +66,7 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   for (const executor of options.executors ?? []) backend.executors.register(executor)
   const fake = backend.host.exportsOf('fake-provider') as FakeProviderExports
   return {
-    root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models,
+    root, workdir, clock, host: backend.host, signals: backend.signals, permissions: backend.permissions, models: backend.models, providers: backend.providers,
     fake: fake.provider, sessions: backend.sessions, spaces: backend.spaces, storage: backend.storage, settings: backend.settings, inbox: backend.inbox, jobs: backend.jobs, credentials: backend.credentials, background: backend.background, address: backend.address(),
     reopen: async (reopenOptions = {}) => {
       await backend.dispose()

@@ -45,7 +45,7 @@ async function assemble(): Promise<Backend> {
 
 async function apiKeyOfNextRequest(b: Backend): Promise<string | null> {
   const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-  await b.providers.get('claude').streamTurn({ modelId: 'claude-haiku-5-5', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+  await b.providers.get('default', 'claude').streamTurn({ modelId: 'claude-haiku-5-5', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
   return apiKeys.at(-1) ?? null
 }
 
@@ -66,13 +66,13 @@ describe('claude 扩展的钥匙', () => {
 
   it('credentials add 之后用新钥匙重建实例(请求头 x-api-key 是新钥匙),删掉后回落环境变量', async () => {
     const b = await assemble()
-    const original = b.providers.get('claude')
+    const original = b.providers.get('default', 'claude')
     const card = await b.credentials.of('default').add({ providerId: 'claude', secret: 'sk-ant-added' })
-    for (let i = 0; i < 200 && b.providers.get('claude') === original; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    for (let i = 0; i < 200 && b.providers.get('default', 'claude') === original; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect(await apiKeyOfNextRequest(b)).toBe('sk-ant-added')
-    const pooled = b.providers.get('claude')
+    const pooled = b.providers.get('default', 'claude')
     await b.credentials.of('default').remove(card.id)
-    for (let i = 0; i < 200 && b.providers.get('claude') === pooled; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    for (let i = 0; i < 200 && b.providers.get('default', 'claude') === pooled; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect(await apiKeyOfNextRequest(b)).toBe('sk-ant-from-env')
   })
 })

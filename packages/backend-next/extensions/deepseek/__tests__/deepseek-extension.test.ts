@@ -36,13 +36,13 @@ async function assemble(): Promise<Backend> {
 
 async function authorizationOfNextRequest(b: Backend): Promise<string | null> {
   const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-  await b.providers.get('deepseek').streamTurn({ modelId: 'deepseek-chat', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+  await b.providers.get('default', 'deepseek').streamTurn({ modelId: 'deepseek-chat', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
   return authorizations.at(-1) ?? null
 }
 
 async function waitForNewInstance(b: Backend, before: unknown): Promise<void> {
-  for (let i = 0; i < 200 && b.providers.get('deepseek') === before; i++) await new Promise((resolve) => setTimeout(resolve, 5))
-  expect(b.providers.get('deepseek')).not.toBe(before)
+  for (let i = 0; i < 200 && b.providers.get('default', 'deepseek') === before; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(b.providers.get('default', 'deepseek')).not.toBe(before)
 }
 
 describe('deepseek 扩展的钥匙', () => {
@@ -60,21 +60,21 @@ describe('deepseek 扩展的钥匙', () => {
 
   it('credentials add 之后用新钥匙重建实例、重新登记(请求头里是新钥匙);删掉或停用后回落环境变量', async () => {
     const b = await assemble()
-    const original = b.providers.get('deepseek')
+    const original = b.providers.get('default', 'deepseek')
     expect(await authorizationOfNextRequest(b)).toBe('Bearer sk-from-env')
     const card = await b.credentials.of('default').add({ providerId: 'deepseek', secret: 'sk-added-later' })
     await waitForNewInstance(b, original)
     expect(await authorizationOfNextRequest(b)).toBe('Bearer sk-added-later')
-    expect(b.providers.originOf('deepseek')).toBe('ext:deepseek')
-    const pooled = b.providers.get('deepseek')
+    expect(b.providers.originOf('default', 'deepseek')).toBe('ext:deepseek')
+    const pooled = b.providers.get('default', 'deepseek')
     await b.credentials.of('default').setDisabled(card.id, true)
     await waitForNewInstance(b, pooled)
     expect(await authorizationOfNextRequest(b)).toBe('Bearer sk-from-env')
-    const fallback = b.providers.get('deepseek')
+    const fallback = b.providers.get('default', 'deepseek')
     await b.credentials.of('default').setDisabled(card.id, false)
     await waitForNewInstance(b, fallback)
     expect(await authorizationOfNextRequest(b)).toBe('Bearer sk-added-later')
-    const restored = b.providers.get('deepseek')
+    const restored = b.providers.get('default', 'deepseek')
     await b.credentials.of('default').remove(card.id)
     await waitForNewInstance(b, restored)
     expect(await authorizationOfNextRequest(b)).toBe('Bearer sk-from-env')

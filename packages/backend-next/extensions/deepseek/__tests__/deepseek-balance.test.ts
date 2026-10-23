@@ -145,7 +145,7 @@ describe('deepseek 查余额', () => {
     vi.stubEnv(DEEPSEEK_API_KEY_ENV, KEY)
     const b = await assemble()
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-    await b.providers.get('deepseek').streamTurn({ modelId: 'deepseek-chat', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+    await b.providers.get('default', 'deepseek').streamTurn({ modelId: 'deepseek-chat', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
     expect(seen).toEqual([expect.objectContaining({ method: 'POST', url: '/chat/completions', authorization: `Bearer ${KEY}` })])
     await b.dispose()
     backend = null

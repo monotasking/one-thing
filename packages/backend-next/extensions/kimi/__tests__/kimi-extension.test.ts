@@ -39,12 +39,12 @@ async function assemble(): Promise<Backend> {
 
 async function nextRequest(b: Backend): Promise<Seen> {
   const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-  await b.providers.get('kimi').streamTurn({ modelId: 'kimi-k2.6', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+  await b.providers.get('default', 'kimi').streamTurn({ modelId: 'kimi-k2.6', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
   return seen.at(-1)!
 }
 
 async function waitForNewInstance(b: Backend, before: unknown): Promise<void> {
-  const replaced = (): boolean => b.providers.has('kimi') && b.providers.get('kimi') !== before
+  const replaced = (): boolean => b.providers.has('default', 'kimi') && b.providers.get('default', 'kimi') !== before
   for (let i = 0; i < 200 && !replaced(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
   expect(replaced()).toBe(true)
 }
@@ -58,13 +58,13 @@ describe('kimi 扩展', () => {
 
   it('设置改了 endpoint 就用新地址重建实例,下一次请求打到新地址,钥匙不变', async () => {
     const b = await assemble()
-    const before = b.providers.get('kimi')
-    await b.settings.patch('kimi', { endpoint: 'coding' })
+    const before = b.providers.get('default', 'kimi')
+    await b.settings.patch('kimi', { endpoint: 'coding' }, 'default')
     await waitForNewInstance(b, before)
     const request = await nextRequest(b)
     expect(request.url).toBe('https://api.kimi.com/coding/v1/chat/completions')
     expect(request.authorization).toBe('Bearer sk-kimi-from-env')
-    expect(b.providers.originOf('kimi')).toBe('ext:kimi')
-    expect(b.providers.get('kimi').models().map((m) => m.id)).toContain('k3')
+    expect(b.providers.originOf('default', 'kimi')).toBe('ext:kimi')
+    expect(b.providers.get('default', 'kimi').models().map((m) => m.id)).toContain('k3')
   })
 })

@@ -42,7 +42,7 @@ export class ModelThinking {
   levelFor(spaceId: string, providerId: string, modelId: string): ThinkingLevel | null {
     const stored = entryOf(entryOf(this.options.settings.get(spaceId)?.thinking ?? {}, providerId) ?? {}, modelId)
     if (stored === undefined) return null
-    const declared = this.options.providers.info(providerId, modelId)?.thinking.levels ?? []
+    const declared = this.options.providers.info(spaceId, providerId, modelId)?.thinking.levels ?? []
     const level = declared.find((candidate) => candidate === stored)
     if (level !== undefined) return level
     const key = JSON.stringify([spaceId, providerId, modelId, stored])
@@ -54,9 +54,9 @@ export class ModelThinking {
   }
 
   async set(spaceId: string, providerId: string, modelId: string, level: ThinkingLevel | null): Promise<{ provider: Provider; model: ModelInfo }> {
-    const provider = this.options.providers.has(providerId) ? this.options.providers.get(providerId) : null
+    const provider = this.options.providers.has(spaceId, providerId) ? this.options.providers.get(spaceId, providerId) : null
     const model = provider?.model(modelId) ?? null
-    if (provider === null || model === null) throw new ContractError('MODEL_NOT_FOUND', `模型目录里没有 ${providerId}/${modelId}`)
+    if (provider === null || model === null) throw new ContractError('MODEL_NOT_FOUND', `空间 ${spaceId} 的模型目录里没有 ${providerId}/${modelId}`)
     if (level !== null && !model.thinking.levels.includes(level)) {
       throw new ContractError('THINKING_LEVEL_NOT_DECLARED', `${providerId}/${modelId} 没有声明思考档 ${level},它声明的是 ${model.thinking.levels.join('、')}`, { levels: model.thinking.levels })
     }

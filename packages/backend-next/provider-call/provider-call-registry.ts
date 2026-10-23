@@ -1,8 +1,8 @@
 import type { ModelInfo, Provider } from '@onething/backend-next/provider'
 
 export class UnknownProviderError extends Error {
-  constructor(readonly providerId: string) {
-    super(`没有登记的服务商:${providerId}`)
+  constructor(readonly spaceId: string, readonly providerId: string) {
+    super(`空间 ${spaceId} 里没有登记的服务商:${providerId}`)
     this.name = 'UnknownProviderError'
   }
 }
@@ -13,35 +13,39 @@ interface RegisteredProvider {
 }
 
 export class ProviderRegistry {
-  private readonly providers = new Map<string, RegisteredProvider>()
+  private readonly spaces = new Map<string, Map<string, RegisteredProvider>>()
 
-  register(provider: Provider, origin: string): () => void {
-    if (this.providers.has(provider.id)) throw new Error(`服务商 id 重复:${provider.id}`)
-    this.providers.set(provider.id, { provider, origin })
+  register(spaceId: string, provider: Provider, origin: string): () => void {
+    const providers = this.spaces.get(spaceId) ?? new Map<string, RegisteredProvider>()
+    if (providers.has(provider.id)) throw new Error(`空间 ${spaceId} 里服务商 id 重复:${provider.id}`)
+    providers.set(provider.id, { provider, origin })
+    this.spaces.set(spaceId, providers)
     return () => {
-      if (this.providers.get(provider.id)?.provider === provider) this.providers.delete(provider.id)
+      if (providers.get(provider.id)?.provider !== provider) return
+      providers.delete(provider.id)
+      if (providers.size === 0 && this.spaces.get(spaceId) === providers) this.spaces.delete(spaceId)
     }
   }
 
-  get(providerId: string): Provider {
-    const registered = this.providers.get(providerId)
-    if (!registered) throw new UnknownProviderError(providerId)
+  get(spaceId: string, providerId: string): Provider {
+    const registered = this.spaces.get(spaceId)?.get(providerId)
+    if (registered === undefined) throw new UnknownProviderError(spaceId, providerId)
     return registered.provider
   }
 
-  has(providerId: string): boolean {
-    return this.providers.has(providerId)
+  has(spaceId: string, providerId: string): boolean {
+    return this.spaces.get(spaceId)?.has(providerId) ?? false
   }
 
-  originOf(providerId: string): string | null {
-    return this.providers.get(providerId)?.origin ?? null
+  originOf(spaceId: string, providerId: string): string | null {
+    return this.spaces.get(spaceId)?.get(providerId)?.origin ?? null
   }
 
-  list(): readonly Provider[] {
-    return [...this.providers.values()].map((registered) => registered.provider)
+  list(spaceId: string): readonly Provider[] {
+    return [...(this.spaces.get(spaceId)?.values() ?? [])].map((registered) => registered.provider)
   }
 
-  info(providerId: string, modelId: string): ModelInfo | null {
-    return this.providers.get(providerId)?.provider.model(modelId) ?? null
+  info(spaceId: string, providerId: string, modelId: string): ModelInfo | null {
+    return this.spaces.get(spaceId)?.get(providerId)?.provider.model(modelId) ?? null
   }
 }

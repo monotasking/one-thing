@@ -39,12 +39,12 @@ async function assemble(): Promise<Backend> {
 
 async function nextRequest(b: Backend): Promise<Seen> {
   const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-  await b.providers.get('zhipu').streamTurn({ modelId: 'glm-5.3', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+  await b.providers.get('default', 'zhipu').streamTurn({ modelId: 'glm-5.3', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
   return seen.at(-1)!
 }
 
 async function waitForNewInstance(b: Backend, before: unknown): Promise<void> {
-  const replaced = (): boolean => b.providers.has('zhipu') && b.providers.get('zhipu') !== before
+  const replaced = (): boolean => b.providers.has('default', 'zhipu') && b.providers.get('default', 'zhipu') !== before
   for (let i = 0; i < 200 && !replaced(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
   expect(replaced()).toBe(true)
 }
@@ -58,12 +58,12 @@ describe('zhipu 扩展', () => {
 
   it('设置改了 endpoint 就用新地址重建实例,下一次请求打到新地址,钥匙不变', async () => {
     const b = await assemble()
-    const before = b.providers.get('zhipu')
-    await b.settings.patch('zhipu', { endpoint: 'coding' })
+    const before = b.providers.get('default', 'zhipu')
+    await b.settings.patch('zhipu', { endpoint: 'coding' }, 'default')
     await waitForNewInstance(b, before)
     const request = await nextRequest(b)
     expect(request.url).toBe('https://open.bigmodel.cn/api/coding/paas/v4/chat/completions')
     expect(request.authorization).toBe('Bearer sk-zhipu-from-env')
-    expect(b.providers.originOf('zhipu')).toBe('ext:zhipu')
+    expect(b.providers.originOf('default', 'zhipu')).toBe('ext:zhipu')
   })
 })

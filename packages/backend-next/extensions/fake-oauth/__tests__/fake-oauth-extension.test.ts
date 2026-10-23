@@ -79,11 +79,11 @@ describe('fake-oauth 扩展', () => {
   it('没设 ONETHING_NEXT_FAKE_OAUTH_ISSUER 什么都不登记;设成不是 127.0.0.1 的地址也不登记', async () => {
     vi.stubEnv(FAKE_OAUTH_ISSUER_ENV, '')
     const quiet = await assemble()
-    expect([quiet.providers.has('fake-oauth'), quiet.logins.providers()]).toEqual([false, []])
+    expect([quiet.providers.has('default', 'fake-oauth'), quiet.logins.providers()]).toEqual([false, []])
     await quiet.dispose()
     vi.stubEnv(FAKE_OAUTH_ISSUER_ENV, 'https://auth.example.test')
     const remote = await assemble()
-    expect([remote.providers.has('fake-oauth'), remote.logins.providers()]).toEqual([false, []])
+    expect([remote.providers.has('default', 'fake-oauth'), remote.logins.providers()]).toEqual([false, []])
   })
 
   it('设成本机假授权服务器:登录(授权地址 302 到回调)存进一条 oauth 凭证;令牌 60 秒就到期,聊天前先刷新,请求带的是刷新后那把', async () => {

@@ -1,6 +1,6 @@
 # 空间:会话、设置、凭证按空间分开(10-23)
 
-状态:10-23 用户拍定(交接 U49,SP-2 的落法 U51);SP-1 已落地(10-23),SP-2a、SP-2b 已落地(10-23),SP-2c / SP-3 未做,分笔见 §8。
+状态:10-23 用户拍定(交接 U49,SP-2 的落法 U51);SP-1、SP-2(2a / 2b / 2c)已落地(10-23),SP-3 未做,分笔见 §8。
 
 起因:用户在旧后端里用着「凭证分空间」,新后端没有空间概念。用户拍「把空间做成新后端的正式概念:会话、设置、凭证都按空间分开」。旧后端 08-13 的共识(`docs/design/workspace-spaces-2026-08.md` §2)大体沿用:作用域模型而不是换数据目录、切换像 Arc 一样所有空间同时活着、凭证严格隔离不回落、新建空间可复制。
 
@@ -12,7 +12,7 @@
 - 契约 `spaces`:`list`、`create { name, id?, copyFrom? }`、`rename`、`delete`。
 - **新建**:空白开始,或从某个空间复制 —— 复制它按空间分的设置与凭证,是拷贝,之后两边互不影响。顺序:先删掉 `spaces/<id>/` 下可能的残留;给了 `copyFrom` 按登记顺序拷各类内容,再按登记顺序在新空间打开各类内容(`SpaceContent.open`),都成了才写进清单。中途失败答 `SPACE_CREATE_FAILED`(哪一类、`copy` 还是 `open`、为什么),已拷已开的按登记的逆序清掉、删 `spaces/<id>/`,清单里没有它,同一个 id 可以再建。后端起来时(装配处 `spaces.start()`)先删掉 `spaces/` 下不在清单里的目录(上次建到一半崩了留下的),再在每个没在删的空间打开各类内容。
 - **删除**(用户 10-23 拍「连会话一起删」):缺省空间不能删;删一个空间 = 它的每个会话都按 U47 的软删除处理(正在跑的先中止、后台命令停掉、临时文件删掉),它的设置与凭证文件直接删掉(钥匙不留在盘上),再从空间清单里去掉。界面上要二次确认。
-- 删除的顺序与失败:先在清单上标 `deleting` 并写盘(从此不能往里建会话、改名、拿它复制),再按登记的逆序清各类按空间分的内容(核心不点名,各类在装配处登记一行 `SpaceContent { name, open?, copy?, remove }`;今天按设置、凭证、会话的顺序登记,所以删的时候先软删会话、再关凭证(连这个空间在等的登录一起取消)、最后关设置),最后删 `spaces/<id>/` 整个目录(删目录那一步失败时 `step` 是 `files`),都清完才从清单去掉。中途失败答 `SPACE_DELETE_INCOMPLETE`,空间留着 `deleting`(重启后也是),再删一次接着删。
+- 删除的顺序与失败:先在清单上标 `deleting` 并写盘(从此不能往里建会话、改名、拿它复制),再按登记的逆序清各类按空间分的内容(核心不点名,各类在装配处登记一行 `SpaceContent { name, open?, copy?, remove }`;今天按设置、凭证、扩展作用域、会话的顺序登记,所以删的时候先软删会话、再撤扩展在这个空间登记的服务商与监听、再关凭证(连这个空间在等的登录一起取消)、最后关设置),最后删 `spaces/<id>/` 整个目录(删目录那一步失败时 `step` 是 `files`),都清完才从清单去掉。中途失败答 `SPACE_DELETE_INCOMPLETE`,空间留着 `deleting`(重启后也是),再删一次接着删。
 
 ## 2. 按空间分的与全局共享的
 
@@ -46,9 +46,9 @@
 - 每个空间一个凭证池,用同一把主密钥加密,存在 `spaces/<id>/credentials.json`(缺省空间的留在根下的 `credentials.json`);`credentials.*` 契约带 `spaceId`(不给是 `default`,给了必须是清单里没在删的空间),信号载荷也带;凭证 id 只在一个空间里唯一,所以带 id 的命令都靠 `spaceId` 找;OAuth 登录也按空间(ChatGPT 订阅登在哪个空间就只在哪个空间可用),同一家同一时刻只能有一次在等的登录,不分空间(回调端口是那一家固定的)。扩展自己存的密文(`api.secrets`,今天只有微信)全局,存在根下的 `credentials.json`,任何空间的 `credentials.list` 都列上、`remove` 给哪个空间都删得到;`api.secrets.status()` 问的是它。
 - 主密钥:读到的钥匙记在内存里,几个空间的池子只问一次钥匙串;同一时刻只铸一把;盘上已经有加密的池子而钥匙读不到时不另铸(答已锁定 `key-missing`),免得空白空间铸出第二把、把丢了钥匙的旧池子永远锁死。
 - 环境变量里的钥匙只在缺省空间生效;口令导出 / 导入一次一个空间;复制空间时 OAuth 登录只拷账号不拷令牌,新空间要重新登录(刷新令牌会轮换,两边共用会互相作废);删空间只删本地,不联网注销(U51)。
-- 服务商实例按空间各建一份(钥匙与端点都可能按空间不同),扩展经 `api.spaces.each` 对每个空间登记;只要钥匙的服务商扩展不用改。
-- 一次模型请求属于某个会话,就用那个会话所在空间的凭证池与服务商设置;`models.list` 带空间,只列在这个空间里用得上的服务商与模型。
-- 扩展的 `api.credentials.forProvider` 在会话里取的是那个会话所在空间的。
+- 服务商实例按空间各建一份(钥匙与端点都可能按空间不同):核心的服务商登记表是两层「空间 → 服务商」。扩展经 `api.spaces.each(space => …)` 对每个空间登记(现在的与以后新建的都跑,空间删了或扩展停用时跑 `space.onDispose`),`space` 上有那个空间的 `settings`、`credentials`、`providers`;顶层的 `api.providers.register / registerWithApiKey / registerWithOAuth` 就是「每个空间登记一份」,所以只要钥匙的服务商扩展不用改。查余额的查法与 OAuth 登录流程全局只登记一次。端点由设置定的(`openai-compatible` 的端点、kimi / qwen / zhipu 的档位)设置节声明 `scope: 'space'`、改用 `api.spaces.each`;`openaiCompatible.endpoints` 带 `spaceId`。
+- 一次模型请求属于某个会话,就用那个会话所在空间的凭证池与服务商设置;换模型的校验、附件能力检查也按那个空间。`models.list` 带空间,列这个空间里登记着的服务商与模型,没钥匙或没登录的服务商照样列(发请求时才答没有钥匙)。
+- 扩展读钥匙要显式给空间:`api.credentials.in(spaceId)` 或 `space.credentials`;`api.models.info(providerId, modelId, where)` 给 `{ sessionId }` 或 `{ spaceId }` 按那个空间答,不给只在每个空间答的都一样时答。
 
 ## 6. 其余功能跟着空间走
 
@@ -71,6 +71,6 @@
 ## 8. 落地分笔
 
 - **SP-1 空间与会话(核心)**(10-23 已落地):空间清单与契约(含复制与连会话删除的骨架)、会话的 `spaceId`、列表按空间筛、CLI `--space`。
-- **SP-2 设置与凭证按空间**(分 2a 空间生命周期与设置(10-23 已落地:`SpaceContent.open`、`spaces.start()`、建空间失败回滚 `SPACE_CREATE_FAILED`、逆序清与删目录、设置节 `scope`、按空间存取与契约、核心的思考档位表 `models` 按空间、上下文带 `spaceId`、`api.settings.in`;Job 的辅助模型请求暂按缺省空间,SP-3 换成 Job 自己的空间)/ 2b 凭证(10-23 已落地:`CredentialsPools`、主密钥缓存与只铸一把、契约与信号带 `spaceId`、登录 / 余额 / 导出导入按空间、凭证的 open / copy / remove、`api.secrets.status()`、CLI `login --space`;中间态:服务商仍是全局登记表,`registerWithApiKey` / `registerWithOAuth` / `api.credentials` 只读缺省空间的池子,别的空间的钥匙与登录 2c 起才用得上)/ 2c 服务商与模型,含原排 SP-3 的服务商端点设置):设置节的 `scope` 声明与按空间存取、扩展读设置带上会话所在空间、凭证池按空间、服务商与模型按空间解析、OAuth 按空间;复制与删除补全设置与凭证那一半。
+- **SP-2 设置与凭证按空间**(10-23 已落地,分三笔:2a 空间生命周期与设置(`SpaceContent.open`、`spaces.start()`、建空间失败回滚 `SPACE_CREATE_FAILED`、逆序清与删目录、设置节 `scope`、按空间存取与契约、核心的思考档位表 `models` 按空间、上下文带 `spaceId`、`api.settings.in`);2b 凭证(`CredentialsPools`、主密钥缓存与只铸一把、契约与信号带 `spaceId`、登录 / 余额 / 导出导入按空间、`api.secrets.status()`、CLI `login --space`);2c 服务商与模型(两层服务商登记表、`api.spaces.each` 与扩展作用域、顶层登记每个空间一份、模型请求与校验按会话的空间、`models.list` 按空间、kimi / qwen / zhipu / openai-compatible 改成按空间,含原排 SP-3 的服务商端点设置)。Job 的辅助模型请求暂按缺省空间,SP-3 换成 Job 自己的空间)。
 - **SP-3 扩展跟上**:agent 按空间、threads 的项目块与转发按空间筛、微信落空间的设置、用量按空间汇总、Job 与定时器带空间。
 - 界面(空间切换器、按空间筛的列表、设置页按空间)在 S4。

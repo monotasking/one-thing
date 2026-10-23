@@ -35,7 +35,7 @@ export const modelCompareExtension = defineExtension({
       const { sessionId, prompt, models } = c.req.valid('json')
       const folded = await api.sessions.get(sessionId)
       if (!folded.messages.some((message) => message.branchId === ROOT_BRANCH_ID && !message.deleted)) throw new ContractError('SESSION_EMPTY', `会话 ${sessionId} 的根分支还没有消息,没处分叉`)
-      const missing = models.filter((model) => api.models.info(model.providerId, model.modelId) === null)
+      const missing = models.filter((model) => api.models.info(model.providerId, model.modelId, { sessionId }) === null)
       if (missing.length > 0) throw new ContractError('MODEL_NOT_FOUND', `这些模型没登记:${missing.map((model) => `${model.providerId}/${model.modelId}`).join('、')}`, { models: missing })
       const input: ModelCompareInput = { prompt }
       const job = await api.jobs.start(modelCompareWorkflow(sessionId, models), input, { title: titleOf(prompt, models) })

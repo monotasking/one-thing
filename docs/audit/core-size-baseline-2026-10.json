@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1478,
+      "lines": 1662,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -25,6 +25,7 @@
         "ExtensionLoadError",
         "ExtensionOrderError",
         "ExtensionPatchError",
+        "ExtensionSpaceScopes",
         "ExtensionStorageError",
         "ExtensionStorageSpace",
         "FileTool",
@@ -89,7 +90,7 @@
       ]
     },
     "provider-call": {
-      "lines": 355,
+      "lines": 365,
       "classes": [
         "ModelCalls",
         "ModelThinking",
@@ -98,7 +99,7 @@
       ]
     },
     "session": {
-      "lines": 1975,
+      "lines": 1980,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -159,7 +160,7 @@
       ]
     }
   },
-  "rootLines": 268,
+  "rootLines": 270,
   "contractLines": 2043,
-  "totalLines": 12780
+  "totalLines": 12981
 }

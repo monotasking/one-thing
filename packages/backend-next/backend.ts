@@ -3,7 +3,7 @@ import path from 'node:path'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
-import { ExtensionHost, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { ExtensionHost, ExtensionSpaceScopes, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
@@ -137,6 +137,8 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
       await credentials.closeSpace(spaceId)
     },
   })
+  const extensionScopes = new ExtensionSpaceScopes({ log: log.child('extension-spaces') })
+  spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
   const sessions = await Sessions.open(storage, {
     spaces,
     stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
@@ -150,7 +152,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
+    spaces: extensionScopes, providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,

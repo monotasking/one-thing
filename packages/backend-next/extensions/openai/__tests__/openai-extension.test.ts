@@ -32,8 +32,8 @@ afterEach(async () => {
 describe('openai 扩展的钥匙', () => {
   it('池子里没有这家的钥匙时,环境变量里的钥匙进了请求头', async () => {
     backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [openaiExtension], defaults: { providerId: 'openai', modelId: 'gpt-5.5' }, http: false })
-    await backend.providers.get('openai').streamTurn({ modelId: 'gpt-5.5', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
+    await backend.providers.get('default', 'openai').streamTurn({ modelId: 'gpt-5.5', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
     expect(requests).toEqual([{ url: 'https://api.openai.com/v1/responses', authorization: 'Bearer sk-openai-from-env' }])
-    expect(backend.providers.originOf('openai')).toBe('ext:openai')
+    expect(backend.providers.originOf('default', 'openai')).toBe('ext:openai')
   })
 })

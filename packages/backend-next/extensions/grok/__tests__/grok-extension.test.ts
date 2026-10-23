@@ -30,8 +30,8 @@ afterEach(async () => {
 describe('grok 扩展的钥匙', () => {
   it('池子里没有这家的钥匙时,环境变量里的钥匙进了请求头', async () => {
     backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [grokExtension], defaults: { providerId: 'grok', modelId: 'grok-4.7' }, http: false })
-    await backend.providers.get('grok').streamTurn({ modelId: 'grok-4.7', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
+    await backend.providers.get('default', 'grok').streamTurn({ modelId: 'grok-4.7', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
     expect(requests).toEqual([{ url: 'https://api.x.ai/v1/chat/completions', authorization: 'Bearer xai-from-env' }])
-    expect(backend.providers.originOf('grok')).toBe('ext:grok')
+    expect(backend.providers.originOf('default', 'grok')).toBe('ext:grok')
   })
 })

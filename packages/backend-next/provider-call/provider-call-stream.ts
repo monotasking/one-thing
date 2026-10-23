@@ -83,8 +83,8 @@ export class ModelCalls {
 
   constructor(private readonly options: ModelCallsOptions) {}
 
-  info(providerId: string, modelId: string): ModelInfo | null {
-    return this.options.providers.info(providerId, modelId)
+  info(spaceId: string, providerId: string, modelId: string): ModelInfo | null {
+    return this.options.providers.info(spaceId, providerId, modelId)
   }
 
   inFlight(runId: string): readonly InFlightPart[] {
@@ -99,7 +99,7 @@ export class ModelCalls {
     }
     const request = await stages.transform('request.before', before, ctx)
     const modelKey = `${request.providerId}/${request.modelId}`
-    const provider = providers.get(request.providerId)
+    const provider = providers.get(ctx.spaceId, request.providerId)
     const counted = buildBudget(request, input.attribution, provider.tokenizer(request.modelId), this.calibrations.get(modelKey) ?? 1)
     await recorder.recipe(request, counted.budget)
     const openParts = new Map<number, { kind: PartKind; startedAt: number; text: string; seq: number; tool?: ToolInputPart }>()
@@ -154,7 +154,7 @@ export class ModelCalls {
   }
 
   async complete(input: CompleteInput, ctx: StageContext): Promise<{ text: string; usage: Usage; finish: ProviderStreamResult['finish'] }> {
-    const provider = this.options.providers.get(input.providerId)
+    const provider = this.options.providers.get(ctx.spaceId, input.providerId)
     const texts: string[] = []
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: (_index: number, content: string) => { texts.push(content) } }
     const params = input.params ?? {}

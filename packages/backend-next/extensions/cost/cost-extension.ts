@@ -54,7 +54,7 @@ export const costExtension = defineExtension({
     api.sessions.observe(({ sessionId, record }) => book.observe(sessionId, record))
     api.stages.observe('request.after', async (request, ctx) => {
       if (ctx.sessionId === '' || request.error !== null) return
-      const info = api.models.info(request.providerId, request.modelId)
+      const info = api.models.info(request.providerId, request.modelId, { spaceId: ctx.spaceId })
       const usd = info === null ? null : priceOf(info.pricePerMillionTokens, request.usage)
       const data: CostRequest = { runId: request.runId, requestIndex: request.index, purpose: request.purpose, providerId: request.providerId, modelId: request.modelId, usage: request.usage, usd }
       await api.ledger.append(ctx.sessionId, { type: COST_REQUEST_RECORD, data })

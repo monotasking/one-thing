@@ -39,12 +39,12 @@ async function assemble(): Promise<Backend> {
 
 async function nextRequest(b: Backend): Promise<Seen> {
   const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-  await b.providers.get('qwen').streamTurn({ modelId: 'qwen3.7-plus', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+  await b.providers.get('default', 'qwen').streamTurn({ modelId: 'qwen3.7-plus', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
   return seen.at(-1)!
 }
 
 async function waitForNewInstance(b: Backend, before: unknown): Promise<void> {
-  const replaced = (): boolean => b.providers.has('qwen') && b.providers.get('qwen') !== before
+  const replaced = (): boolean => b.providers.has('default', 'qwen') && b.providers.get('default', 'qwen') !== before
   for (let i = 0; i < 200 && !replaced(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
   expect(replaced()).toBe(true)
 }
@@ -58,12 +58,12 @@ describe('qwen 扩展', () => {
 
   it('设置改了 endpoint 就用新地址重建实例,下一次请求打到新地址,钥匙不变', async () => {
     const b = await assemble()
-    const before = b.providers.get('qwen')
-    await b.settings.patch('qwen', { endpoint: 'intl' })
+    const before = b.providers.get('default', 'qwen')
+    await b.settings.patch('qwen', { endpoint: 'intl' }, 'default')
     await waitForNewInstance(b, before)
     const request = await nextRequest(b)
     expect(request.url).toBe('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions')
     expect(request.authorization).toBe('Bearer sk-qwen-from-env')
-    expect(b.providers.originOf('qwen')).toBe('ext:qwen')
+    expect(b.providers.originOf('default', 'qwen')).toBe('ext:qwen')
   })
 })

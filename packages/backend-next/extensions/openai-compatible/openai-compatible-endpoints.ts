@@ -1,5 +1,5 @@
 import type { CompatibleEndpointCard } from '@onething/contract/openai-compatible'
-import type { ExtensionApi } from '@onething/backend-next/extension'
+import type { ExtensionApi, SpaceProviderRegistration } from '@onething/backend-next/extension'
 import { CompatibleEndpointProvider } from './openai-compatible-provider.js'
 import type { CompatibleEndpoint, EndpointPlan } from './openai-compatible-settings.js'
 
@@ -15,10 +15,10 @@ export class CompatibleEndpoints {
   private settled: Promise<void> = Promise.resolve()
   private closed = false
 
-  constructor(private readonly api: ExtensionApi) {}
+  constructor(private readonly providers: SpaceProviderRegistration, private readonly log: ExtensionApi['log']) {}
 
   replace(plans: readonly EndpointPlan[]): Promise<void> {
-    this.settled = this.settled.then(() => this.apply(plans)).catch((err: unknown) => { this.api.log.error('openai-compatible endpoints apply failed', { err }) })
+    this.settled = this.settled.then(() => this.apply(plans)).catch((err: unknown) => { this.log.error('openai-compatible endpoints apply failed', { err }) })
     return this.settled
   }
 
@@ -50,7 +50,7 @@ export class CompatibleEndpoints {
     for (const plan of plans) {
       if (this.closed) return
       if (plan.endpoint === null) {
-        this.api.log.warn('openai-compatible endpoint skipped', { endpointId: plan.id, problems: plan.problems })
+        this.log.warn('openai-compatible endpoint skipped', { endpointId: plan.id, problems: plan.problems })
         continue
       }
       if (this.registered.has(plan.id)) continue
@@ -60,7 +60,7 @@ export class CompatibleEndpoints {
 
   private async register(plan: EndpointPlan, endpoint: CompatibleEndpoint): Promise<void> {
     try {
-      const unregister = await this.api.providers.registerWithApiKey({
+      const unregister = await this.providers.registerWithApiKey({
         providerId: endpoint.id,
         ...(endpoint.apiKeyEnv === null ? {} : { envVar: endpoint.apiKeyEnv }),
         create: (apiKey) => new CompatibleEndpointProvider(endpoint, apiKey),
@@ -70,7 +70,7 @@ export class CompatibleEndpoints {
       if (!(err instanceof Error)) throw err
       const problem = `登记不上:${err.message}`
       this.registrationProblems.set(plan, problem)
-      this.api.log.warn('openai-compatible endpoint skipped', { endpointId: plan.id, problems: [problem] })
+      this.log.warn('openai-compatible endpoint skipped', { endpointId: plan.id, problems: [problem] })
     }
   }
 }

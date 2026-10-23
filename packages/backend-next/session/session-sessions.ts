@@ -94,6 +94,12 @@ export class Sessions implements NoticeBoard {
     return this.list(filter).filter((row) => !row.meta.deleted).map(cardOf)
   }
 
+  spaceOf(id: string): string {
+    const row = this.index.get(id)
+    if (row === null) throw new ContractError('SESSION_NOT_FOUND', `没有这个会话:${id}`)
+    return row.meta.spaceId
+  }
+
   exists(id: string): boolean {
     return this.index.get(id) !== null || this.open_.has(id)
   }

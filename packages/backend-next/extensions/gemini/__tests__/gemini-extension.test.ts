@@ -31,9 +31,9 @@ describe('gemini 扩展的钥匙', () => {
   it('池子里没有这家的钥匙时,环境变量里的钥匙进了请求的 x-goog-api-key,请求打到官方 Generative Language 端点', async () => {
     backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [geminiExtension], defaults: { providerId: 'gemini', modelId: 'gemini-2.5-flash' }, http: false })
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-    const result = await backend.providers.get('gemini').streamTurn({ modelId: 'gemini-2.5-flash', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+    const result = await backend.providers.get('default', 'gemini').streamTurn({ modelId: 'gemini-2.5-flash', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
     expect(result.finish).toBe('stop')
     expect(seen).toEqual([{ url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse', apiKey: 'gm-from-env' }])
-    expect(backend.providers.originOf('gemini')).toBe('ext:gemini')
+    expect(backend.providers.originOf('default', 'gemini')).toBe('ext:gemini')
   })
 })

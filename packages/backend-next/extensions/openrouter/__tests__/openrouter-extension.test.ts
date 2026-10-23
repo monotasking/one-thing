@@ -30,8 +30,8 @@ afterEach(async () => {
 describe('openrouter 扩展的钥匙', () => {
   it('池子里没有这家的钥匙时,环境变量里的钥匙进了请求头,署名头经全局 fetch 照样带上', async () => {
     backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [openrouterExtension], defaults: { providerId: 'openrouter', modelId: 'openai/gpt-4o' }, http: false })
-    await backend.providers.get('openrouter').streamTurn({ modelId: 'openai/gpt-4o', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
+    await backend.providers.get('default', 'openrouter').streamTurn({ modelId: 'openai/gpt-4o', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
     expect(requests).toEqual([{ url: 'https://openrouter.ai/api/v1/chat/completions', authorization: 'Bearer sk-or-from-env', referer: 'https://onething.app' }])
-    expect(backend.providers.originOf('openrouter')).toBe('ext:openrouter')
+    expect(backend.providers.originOf('default', 'openrouter')).toBe('ext:openrouter')
   })
 })

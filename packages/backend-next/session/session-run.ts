@@ -156,7 +156,7 @@ export class Run {
     const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
-      io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(providerId, modelId)), reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') } },
+      io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(environment.spaceId, providerId, modelId)), reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') } },
     })
     return {
       setup,

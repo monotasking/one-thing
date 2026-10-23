@@ -685,6 +685,25 @@ try {
         compatKey.code === 0 && compatChat.code === 0 && chunksOf(compatChat.lines) === '你好,我是假端点' && recordsOf(compatChat.lines).at(-1)?.data.outcome === 'completed'
           && compatSeen.length >= 1 && compatSeen.every((request) => request.authorization === 'Bearer sk-local-pool' && request.model === 'm1'),
         `${compatChat.raw.slice(-600)}\n${JSON.stringify(compatSeen)}`)
+      const compatUrl = `http://127.0.0.1:${compatPort}/v1`
+      cli('spaces', 'create', 'id=smoke-chat', 'name=聊天空间')
+      cli('spaces', 'create', 'id=smoke-bare', 'name=没钥匙的空间')
+      const spaceEndpointSet = ['smoke-chat', 'smoke-bare'].map((spaceId) => cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [compatEndpoint(compatUrl)] }, spaceId })))
+      const spaceChatKey = cli('credentials', 'add', 'providerId=local-fake', 'secret=sk-space-chat', '--space', 'smoke-chat')
+      const requestsBeforeSpaces = compatRequests().length
+      const spaceChatSessionId = cli('session', 'create', 'title=空间里聊', 'providerId=local-fake', 'modelId=m1', '--space', 'smoke-chat').lines[0]?.id
+      const spaceChat = cli('chat', '--session', spaceChatSessionId, '你好')
+      const bareSessionId = cli('session', 'create', 'title=没钥匙', 'providerId=local-fake', 'modelId=m1', '--space', 'smoke-bare').lines[0]?.id
+      const bareChat = cli('chat', '--session', bareSessionId, '你好')
+      const bareError = recordsOf(bareChat.lines).find((record) => record.type === 'request/error')?.data.error
+      const spaceRequests = compatRequests().slice(requestsBeforeSpaces)
+      const spacesCleaned = ['smoke-chat', 'smoke-bare'].map((spaceId) => cli('spaces', 'delete', '--space', spaceId).code)
+      check('⑬ 服务商按空间(U51 SP-2c):新空间 smoke-chat 里配上同一个端点、加一把钥匙,在它的会话里聊一句,假端点收到的是这把钥匙;另一个空间 smoke-bare 配了端点但没钥匙,聊一句 run/end failed、request/error 是 401 没有钥匙,缺省空间的钥匙与环境变量都不回落,假端点一次都没收到它的请求',
+        spaceEndpointSet.every((result) => result.code === 0) && spaceChatKey.code === 0 && spaceChat.code === 0 && chunksOf(spaceChat.lines) === '你好,我是假端点'
+          && recordsOf(spaceChat.lines).at(-1)?.data.outcome === 'completed' && recordsOf(bareChat.lines).at(-1)?.data.outcome === 'failed'
+          && bareError?.name === 'ProviderHttpError' && bareError.status === 401 && spaceRequests.length >= 1 && spaceRequests.every((request) => request.authorization === 'Bearer sk-space-chat')
+          && spacesCleaned.every((code) => code === 0),
+        `${spaceChat.raw.slice(-400)}\n${bareChat.raw.slice(-400)}\n${JSON.stringify(spaceRequests)}`)
       const thinkingSet = cli('models', 'setThinking', 'providerId=local-fake', 'modelId=m2', 'level=high')
       const thinkingUndeclared = cli('models', 'setThinking', 'providerId=local-fake', 'modelId=m2', 'level=off')
       const thinkingSessionId = cli('session', 'create', 'title=思考档位冒烟', 'providerId=local-fake', 'modelId=m2').lines[0]?.id

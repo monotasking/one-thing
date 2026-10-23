@@ -307,7 +307,7 @@ export class Session {
 
   async setModel(providerId: string, modelId: string): Promise<{ providerId: string; modelId: string }> {
     this.requireLive()
-    if (this.deps.models.info(providerId, modelId) === null) throw new ContractError('MODEL_NOT_FOUND', `模型列表里没有 ${providerId}/${modelId}`)
+    if (this.deps.models.info(this.state.meta.spaceId, providerId, modelId) === null) throw new ContractError('MODEL_NOT_FOUND', `空间 ${this.state.meta.spaceId} 的模型列表里没有 ${providerId}/${modelId}`)
     const { meta } = this.state
     if (meta.providerId !== providerId || meta.modelId !== modelId) await this.ledger.append({ type: 'session/model-changed', data: { providerId, modelId } })
     return { providerId, modelId }
@@ -356,7 +356,7 @@ export class Session {
       const environment = this.environment()
       const providerId = override.providerId ?? environment.providerId
       const modelId = override.modelId ?? environment.modelId
-      rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(providerId, modelId)), `${providerId}/${modelId}`)
+      rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(this.state.meta.spaceId, providerId, modelId)), `${providerId}/${modelId}`)
     }
     const id = input.messageId ?? randomUUID()
     const message: UserMessageDraft = { id, content: input.text, source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id } }

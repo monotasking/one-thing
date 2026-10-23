@@ -35,7 +35,7 @@ export const historyCompactExtension = defineExtension({
       const settings = api.settings.get<HistoryCompactSettings>()
       if (!settings.enabled) return undefined
       const environment = await api.sessions.environment(ctx.sessionId)
-      const info = api.models.info(environment.providerId, environment.modelId)
+      const info = api.models.info(environment.providerId, environment.modelId, { spaceId: ctx.spaceId })
       if (info === null) return undefined
       const fallbackFixed = estimateTokens(environment.promptSystem.map((s) => s.text).join('\n\n'))
       const result = settings.strategy[environment.kind] === 'index'
@@ -43,9 +43,9 @@ export const historyCompactExtension = defineExtension({
         : await compactBySummary(api, gauge, { sessionId: ctx.sessionId, messages: view.messages, signal: ctx.signal, contextWindow: info.contextWindow, maxOutputTokens: info.maxOutputTokens, threshold: settings.threshold, fallbackFixed })
       return result === undefined ? undefined : { compact: result }
     })
-    api.stages.transform('request.before', (request) => {
+    api.stages.transform('request.before', (request, ctx) => {
       if (request.params.maxTokens !== undefined) return undefined
-      const info = api.models.info(request.providerId, request.modelId)
+      const info = api.models.info(request.providerId, request.modelId, { spaceId: ctx.spaceId })
       if (info === null) return undefined
       const inputTokens = estimateTokens(request.system) + estimateMessages(request.messages) + estimateTokens(JSON.stringify(request.tools))
       const maxTokens = clampMaxTokens({ contextWindow: info.contextWindow, maxOutputTokens: info.maxOutputTokens, inputTokens })

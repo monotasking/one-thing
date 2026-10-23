@@ -23,7 +23,7 @@ export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinkin
   app.post('/api/models/list', zValidator('json', modelsContract.queries.list.input, invalidInput), (c) => {
     const { providerId: wanted, spaceId: requested } = c.req.valid('json')
     const spaceId = spaces.resolveLive(requested)
-    const listed = providers.list().filter((provider) => wanted === undefined || provider.id === wanted)
+    const listed = providers.list(spaceId).filter((provider) => wanted === undefined || provider.id === wanted)
     const cards: ProviderCard[] = listed.map((provider) => ({ id: provider.id, capabilities: provider.capabilities }))
     return c.json({ providers: cards, models: listed.flatMap((provider) => provider.models().map((model) => cardOf(spaceId, provider, model))) })
   })
