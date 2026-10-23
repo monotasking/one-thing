@@ -2,7 +2,7 @@ import path from 'node:path'
 import { backgroundContract } from '@onething/contract/background'
 import { sessionContract } from '@onething/contract/session'
 import type { SignalPayload, StreamFrame } from '@onething/contract/contract-define'
-import { flagString, flagStrings, type ParsedArgs } from './cli-next-args.js'
+import { flagString, flagStrings, flagValue, type ParsedArgs } from './cli-next-args.js'
 import { connect } from './cli-next-connect.js'
 import { printJson, usage } from './cli-next-output.js'
 
@@ -16,7 +16,7 @@ type BackgroundOutput = SignalPayload<typeof backgroundContract, 'background.out
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
-  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--answer allow|deny|always] [--attach <file>]... "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录;--attach 可给多次,相对路径按当前目录解析)')
+  if (text.length === 0) throw usage('chat [--session <id>] [--coding [--workdir <dir>]] [--title <标题>] [--space <空间 id>] [--answer allow|deny|always] [--attach <file>]... "要说的话"(缺省建 chat 会话;--coding 或 --workdir 建 coding 会话,工作目录缺省当前目录;--space 是新会话落在哪个空间,缺省 default;--attach 可给多次,相对路径按当前目录解析)')
   const attachments = flagStrings(args.flags, 'attach').map((file) => ({ path: path.resolve(file) }))
   const { client } = await connect(args.storeRoot)
   const session = client.of(sessionContract)
@@ -25,7 +25,8 @@ export async function runChat(args: ParsedArgs): Promise<number> {
     const coding = args.flags.coding !== undefined || args.flags.workdir !== undefined
     const workdir = path.resolve(flagString(args.flags, 'workdir') ?? process.cwd())
     const title = flagString(args.flags, 'title')
-    sessionId = (await session.commands.create({ ...(coding ? { kind: 'coding', workdir } : { kind: 'chat' }), ...(title === undefined ? {} : { title }) })).id
+    const spaceId = flagValue(args.flags, 'space')
+    sessionId = (await session.commands.create({ ...(coding ? { kind: 'coding', workdir } : { kind: 'chat' }), ...(title === undefined ? {} : { title }), ...(spaceId === undefined ? {} : { spaceId }) })).id
     printJson({ kind: 'session', sessionId })
   }
   const answer = flagString(args.flags, 'answer')

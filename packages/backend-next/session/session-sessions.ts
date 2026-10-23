@@ -3,7 +3,9 @@ import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@oneth
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
+import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { SessionEnvironment } from '@onething/contract/stages'
+import type { Spaces } from '@onething/backend-next/space'
 import type { Storage } from '@onething/backend-next/storage'
 import { Session, requireWorkdir, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
@@ -14,6 +16,7 @@ import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.j
 export interface CreateSessionInput {
   readonly id?: string
   readonly kind?: SessionKind
+  readonly spaceId?: string
   readonly title?: string
   readonly workdir?: string
   readonly parentSessionId?: string
@@ -26,17 +29,19 @@ export interface CreateSessionInput {
 export interface SessionListFilter {
   readonly parent?: string
   readonly channel?: { readonly id: string; readonly peerId?: string }
+  readonly spaceId?: string
 }
 
 interface ThreadPlace {
   readonly parentSessionId: string
   readonly ordinal: number
   readonly workdir: string | undefined
+  readonly spaceId: string
 }
 
 export type SessionsListener = (info: SessionAppended) => void
 
-type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'> & { readonly defaultYolo: () => boolean }
+type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'> & { readonly defaultYolo: () => boolean; readonly spaces: Pick<Spaces, 'requireLive'> }
 
 const ENVIRONMENT_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/yolo-changed', 'session/workdir-changed', 'session/model-changed'])
 
@@ -46,6 +51,7 @@ export class Sessions implements NoticeBoard {
   private readonly deps: SessionsDeps
   private contributionRevision = 0
   private lineage: Promise<unknown> = Promise.resolve()
+  private closed = false
 
   private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: SessionsDeps) {
     this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
@@ -67,8 +73,9 @@ export class Sessions implements NoticeBoard {
   }
 
   list(filter: SessionListFilter = {}): readonly SessionIndexRow[] {
-    const { channel } = filter
-    const rows = channel === undefined ? this.index.list() : this.index.list().filter((row) => row.meta.channel?.id === channel.id && (channel.peerId === undefined || row.meta.channel.peer.id === channel.peerId))
+    const { channel, spaceId } = filter
+    const rows = this.index.list().filter((row) => (spaceId === undefined || row.meta.spaceId === spaceId)
+      && (channel === undefined || (row.meta.channel?.id === channel.id && (channel.peerId === undefined || row.meta.channel.peer.id === channel.peerId))))
     if (filter.parent === undefined) return rows
     return rows
       .filter((row) => row.meta.parentSessionId === filter.parent)
@@ -119,6 +126,21 @@ export class Sessions implements NoticeBoard {
     const aborted = await this.inLineage(() => session.stopForDeletion())
     await session.finishDeletion()
     return { deleted: true, aborted }
+  }
+
+  async deleteSpace(spaceId: string): Promise<void> {
+    const rows = await this.inLineage(async () => this.list({ spaceId }).filter((row) => !row.meta.deleted))
+    const threadsFirst = [...rows.filter((row) => row.meta.parentSessionId !== undefined), ...rows.filter((row) => row.meta.parentSessionId === undefined)]
+    for (const row of threadsFirst) {
+      if (this.closed) throw new Error(`后端在收尾,会话 ${row.meta.id} 起还没删`)
+      try {
+        const session = await this.open(row.meta.id)
+        await this.inLineage(async () => (session.isLive() ? session.stopForDeletion() : false))
+        await session.finishDeletion()
+      } catch (err) {
+        throw new Error(`会话 ${row.meta.id} 没删掉:${err instanceof Error ? err.message : String(err)}`, { cause: err })
+      }
+    }
   }
 
   setWorkdir(id: string, workdir: string): Promise<{ workdir: string }> {
@@ -178,6 +200,9 @@ export class Sessions implements NoticeBoard {
     if (kind === 'project' && input.parentSessionId !== undefined) throw new ContractError('PROJECT_WITH_PARENT', `project 会话不能有父会话(给了 parentSessionId ${input.parentSessionId})`)
     if (kind === 'project' && input.workdir === undefined) throw new ContractError('PROJECT_WITHOUT_WORKDIR', 'project 会话必须带工作目录')
     const thread = input.parentSessionId === undefined ? null : await this.threadPlace(kind, input.parentSessionId, input.workdir)
+    if (thread !== null && input.spaceId !== undefined && input.spaceId !== thread.spaceId) throw new ContractError('THREAD_SPACE_MISMATCH', `线程的空间 ${input.spaceId} 与项目 ${thread.parentSessionId} 的空间 ${thread.spaceId} 不同;spaceId 不写就是项目的`)
+    const spaceId = thread === null ? input.spaceId ?? DEFAULT_SPACE_ID : thread.spaceId
+    this.deps.spaces.requireLive(spaceId)
     const workdir = thread === null ? input.workdir : thread.workdir
     if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
@@ -186,6 +211,7 @@ export class Sessions implements NoticeBoard {
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
+      spaceId,
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(workdir === undefined ? {} : { workdir }),
       ...(thread === null ? {} : { parentSessionId: thread.parentSessionId, ordinal: thread.ordinal }),
@@ -208,7 +234,7 @@ export class Sessions implements NoticeBoard {
     const projectWorkdir = parent.meta.workdir ?? undefined
     if (workdir !== undefined && workdir !== projectWorkdir) throw new ContractError('THREAD_WORKDIR_MISMATCH', `线程的工作目录 ${workdir} 与项目的 ${projectWorkdir ?? '(无)'} 不同;不写就继承项目的`)
     const ordinal = this.index.list().filter((row) => row.meta.parentSessionId === parentSessionId).length + 1
-    return { parentSessionId, ordinal, workdir: projectWorkdir }
+    return { parentSessionId, ordinal, workdir: projectWorkdir, spaceId: parent.meta.spaceId }
   }
 
   open(id: string): Promise<Session> {
@@ -239,6 +265,7 @@ export class Sessions implements NoticeBoard {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     for (const pending of this.open_.values()) await (await pending).close()
     this.open_.clear()
   }

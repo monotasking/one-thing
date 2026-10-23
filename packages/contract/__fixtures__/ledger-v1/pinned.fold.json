@@ -2,6 +2,7 @@
   "meta": {
     "id": "pinned",
     "kind": "coding",
+    "spaceId": "default",
     "title": "置顶后",
     "workdir": "/w",
     "providerId": null,

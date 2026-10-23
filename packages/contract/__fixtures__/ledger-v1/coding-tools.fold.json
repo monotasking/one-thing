@@ -2,6 +2,7 @@
   "meta": {
     "id": "coding",
     "kind": "coding",
+    "spaceId": "default",
     "title": "编码一轮",
     "workdir": "/work/repo",
     "providerId": null,

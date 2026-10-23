@@ -21,6 +21,7 @@
     "./session": "./session/session.ts",
     "./settings": "./settings/settings.ts",
     "./signal": "./signal/signal.ts",
+    "./space": "./space/space.ts",
     "./storage": "./storage/storage.ts",
     "./toolkit": "./toolkit/toolkit.ts"
   },

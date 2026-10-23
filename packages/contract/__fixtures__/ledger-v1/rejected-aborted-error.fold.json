@@ -2,6 +2,7 @@
   "meta": {
     "id": "fail",
     "kind": "chat",
+    "spaceId": "default",
     "title": null,
     "workdir": null,
     "providerId": null,

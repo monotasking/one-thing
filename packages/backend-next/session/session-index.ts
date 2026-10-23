@@ -14,12 +14,12 @@ export interface SessionIndexRow {
 export function cardOf(row: SessionIndexRow): SessionCard {
   const { meta } = row
   return {
-    id: meta.id, kind: meta.kind, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
+    id: meta.id, kind: meta.kind, spaceId: meta.spaceId, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
     providerId: meta.providerId, modelId: meta.modelId, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastSeq: row.lastSeq,
   }
 }
 
-const SESSION_INDEX_VERSION = 2
+const SESSION_INDEX_VERSION = 3
 
 interface SessionIndexFile {
   readonly version: number

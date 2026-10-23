@@ -5,7 +5,7 @@ import { failureReply, finalTextOf } from '@onething/contract/session-turns'
 import { currentOf } from '../wechat-conversations.js'
 
 const card = (id: string, createdAt: number, extra: Partial<SessionCard> = {}): SessionCard => ({
-  id, kind: 'chat', title: id, workdir: null, parentSessionId: null, ordinal: null, channel: { id: 'wechat', peer: { kind: 'user', id: 'wx-1' } },
+  id, kind: 'chat', spaceId: 'default', title: id, workdir: null, parentSessionId: null, ordinal: null, channel: { id: 'wechat', peer: { kind: 'user', id: 'wx-1' } },
   providerId: null, modelId: null, pinned: false, archived: false, deleted: false, createdAt, updatedAt: createdAt, lastSeq: 1, ...extra,
 })
 

@@ -2,6 +2,7 @@
   "meta": {
     "id": "tool",
     "kind": "chat",
+    "spaceId": "default",
     "title": null,
     "workdir": null,
     "providerId": null,

@@ -2,6 +2,7 @@
   "meta": {
     "id": "project",
     "kind": "project",
+    "spaceId": "default",
     "title": "登录重构",
     "workdir": "/repo",
     "providerId": null,

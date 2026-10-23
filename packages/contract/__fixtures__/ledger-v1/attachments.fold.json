@@ -2,6 +2,7 @@
   "meta": {
     "id": "attachments",
     "kind": "chat",
+    "spaceId": "default",
     "title": "带附件",
     "workdir": null,
     "providerId": "deepseek",

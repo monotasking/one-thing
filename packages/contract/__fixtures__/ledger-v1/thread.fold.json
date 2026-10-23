@@ -2,6 +2,7 @@
   "meta": {
     "id": "thread",
     "kind": "coding",
+    "spaceId": "default",
     "title": "查登录超时",
     "workdir": "/repo",
     "providerId": null,

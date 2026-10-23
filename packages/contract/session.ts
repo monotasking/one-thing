@@ -33,6 +33,7 @@ export const sessionChannelSchema = z.object({
 export const sessionCardSchema = z.object({
   id: z.string(),
   kind: sessionKindSchema,
+  spaceId: z.string(),
   title: z.string().nullable(),
   workdir: z.string().nullable(),
   parentSessionId: z.string().nullable(),
@@ -95,11 +96,11 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
-      input: z.strictObject({ id: z.string().regex(SESSION_ID_PATTERN).optional(), kind: sessionKindSchema.optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
+      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
+      input: z.strictObject({ id: z.string().regex(SESSION_ID_PATTERN).optional(), kind: sessionKindSchema.optional(), spaceId: z.string().min(1).optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
       output: z.object({ id: z.string() }),
     },
     branch: {
@@ -165,8 +166,8 @@ export const sessionContract = defineContract('session', '会话:建、开分支
   },
   queries: {
     list: {
-      description: '会话列表,删了的不列;按最近更新排、置顶的排在前面,游标分页。缺省只列没归档的,给 archived: true 只列归档了的(给 false 同缺省);给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排、不分置顶;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的',
-      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), archived: z.boolean().optional(), parent: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional() }),
+      description: '会话列表,删了的不列;按最近更新排、置顶的排在前面,游标分页。缺省只列没归档的,给 archived: true 只列归档了的(给 false 同缺省);给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排、不分置顶;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的;给 spaceId 只列这个空间的(不在清单里的空间答空),不给列所有空间的。每张卡片带 spaceId',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), archived: z.boolean().optional(), parent: z.string().min(1).optional(), spaceId: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional() }),
       output: z.custom<Page<SessionCard>>(),
     },
     get: {
@@ -236,6 +237,9 @@ export const sessionContract = defineContract('session', '会话:建、开分支
     PARENT_NOT_FOUND: '父会话不存在或已删除',
     PARENT_NOT_PROJECT: '父会话必须是 project 会话;线程不能再开线程',
     THREAD_WORKDIR_MISMATCH: '线程的工作目录必须与项目的相同;不写就继承项目的',
+    THREAD_SPACE_MISMATCH: '线程的空间必须与项目的相同;spaceId 不写就是项目的',
+    SPACE_NOT_FOUND: '空间清单里没有这个空间',
+    SPACE_DELETING: '这个空间正在删(或上次没删完),不能往里建会话',
     WORKDIR_NOT_ABSOLUTE: '工作目录必须是绝对路径(相对路径与 ~ 由客户端自己解析)',
     WORKDIR_NOT_FOUND: '工作目录不存在或不是目录',
     ATTACHMENT_PATH_NOT_ABSOLUTE: '附件路径必须是绝对路径(相对路径与 ~ 由客户端自己解析)',

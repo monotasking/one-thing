@@ -128,6 +128,7 @@ export class Session {
   private placing: Promise<unknown> = Promise.resolve()
   private closed = false
   private deleting = false
+  private finishing: Promise<void> | null = null
   private revision = 0
   private readonly environmentState: SessionEnvironmentState
 
@@ -276,9 +277,17 @@ export class Session {
     })
   }
 
-  async finishDeletion(): Promise<void> {
+  finishDeletion(): Promise<void> {
+    this.finishing ??= this.appendDeletion().catch((err: unknown) => {
+      this.finishing = null
+      throw err
+    })
+    return this.finishing
+  }
+
+  private async appendDeletion(): Promise<void> {
     await this.idle()
-    await this.ledger.append({ type: 'session/deleted', data: {} })
+    if (!this.state.meta.deleted) await this.ledger.append({ type: 'session/deleted', data: {} })
   }
 
   async setWorkdir(workdir: string): Promise<{ workdir: string }> {

@@ -2,6 +2,7 @@
   "meta": {
     "id": "yolo",
     "kind": "coding",
+    "spaceId": "default",
     "title": "YOLO 开关",
     "workdir": "/w",
     "providerId": null,

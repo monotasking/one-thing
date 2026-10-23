@@ -2,6 +2,7 @@
   "meta": {
     "id": "basic",
     "kind": "chat",
+    "spaceId": "default",
     "title": "基本一轮",
     "workdir": null,
     "providerId": "deepseek",

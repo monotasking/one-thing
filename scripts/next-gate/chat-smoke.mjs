@@ -231,6 +231,18 @@ try {
         && shelvedRow?.title === '改过的名字' && shelvedRow.pinned === true && shelvedRow.archived === true
         && deletedManaged.code === 0 && JSON.stringify(deletedManaged.lines[0]) === '{"deleted":true,"aborted":false}' && stillListed === false,
       JSON.stringify({ managed: managed.map((result) => result.raw), shelvedRow, deleted: deletedManaged.raw, stillListed }))
+    const spaceCreated = cli('spaces', 'create', 'id=smoke-space', 'name=冒烟空间')
+    const spacedId = cli('session', 'create', 'title=空间里的', '--space', 'smoke-space').lines[0]?.id
+    const spacedList = cli('session', 'list', '--space', 'smoke-space').lines[0]?.items
+    const spaceDeleted = cli('spaces', 'delete', '--space', 'smoke-space')
+    const afterSpaceDelete = cli('session', 'list').lines[0]?.items
+    const spacesLeft = cli('spaces', 'list').lines[0]
+    check('⑤ CLI 管空间(U49 SP-1):spaces create 答卡片;--space 填进 session create 与 list 的 spaceId,建的会话落在那个空间、按空间列只有它;spaces delete 连会话一起删,之后列表里没有它,清单只剩 default',
+      spaceCreated.code === 0 && spaceCreated.lines[0]?.id === 'smoke-space' && spaceCreated.lines[0]?.deleting === false
+        && JSON.stringify(spacedList?.map((item) => [item.id, item.spaceId])) === JSON.stringify([[spacedId, 'smoke-space']])
+        && spaceDeleted.code === 0 && JSON.stringify(spaceDeleted.lines[0]) === '{"deleted":true}'
+        && afterSpaceDelete?.every((item) => item.id !== spacedId && item.spaceId === 'default') && JSON.stringify(spacesLeft?.map((space) => space.id)) === '["default"]',
+      JSON.stringify({ created: spaceCreated.raw, spacedId, spacedList, deleted: spaceDeleted.raw, afterSpaceDelete, spacesLeft }))
 
     const attachDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-attach-'))
     try {

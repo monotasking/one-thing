@@ -32,7 +32,7 @@ const toolResults = (records: readonly SealedSessionRecord[]) => records.flatMap
 const notices = async (w: World, id: string): Promise<readonly FoldedNotice[]> => (await w.sessions.open(id)).fold().notices
 
 const card = (patch: Partial<SessionCard> & Pick<SessionCard, 'id'>): SessionCard => ({
-  kind: 'project', title: null, workdir: '/w', parentSessionId: null, ordinal: null, channel: null, providerId: null, modelId: null,
+  kind: 'project', spaceId: 'default', title: null, workdir: '/w', parentSessionId: null, ordinal: null, channel: null, providerId: null, modelId: null,
   pinned: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, lastSeq: 1, ...patch,
 })
 

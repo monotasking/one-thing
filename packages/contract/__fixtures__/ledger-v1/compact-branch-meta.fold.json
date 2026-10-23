@@ -2,6 +2,7 @@
   "meta": {
     "id": "meta",
     "kind": "chat",
+    "spaceId": "default",
     "title": "新标题",
     "workdir": "/b",
     "providerId": "anthropic",

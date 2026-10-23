@@ -2,6 +2,7 @@
   "meta": {
     "id": "loaded",
     "kind": "coding",
+    "spaceId": "default",
     "title": "按需工具",
     "workdir": "/work/repo",
     "providerId": null,

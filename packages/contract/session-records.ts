@@ -61,6 +61,7 @@ export type LedgerOpened = Rec<'ledger/opened', { readonly ledger: 'session'; re
 
 export type SessionCreated = Rec<'session/created', {
   readonly kind: SessionKind
+  readonly spaceId?: string
   readonly title?: string
   readonly workdir?: string
   readonly parentSessionId?: string

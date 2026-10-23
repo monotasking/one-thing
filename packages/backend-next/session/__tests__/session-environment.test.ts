@@ -6,7 +6,7 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { SessionEnvironmentState, type EnvironmentInputs } from '../session-environment.js'
 
 const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
-  id: 's', kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
+  id: 's', kind: 'chat', spaceId: 'default', title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
 const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, background: [], ...patch })
 const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }

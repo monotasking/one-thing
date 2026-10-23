@@ -33,7 +33,7 @@ async function waitFor(condition: () => Promise<boolean>, attempts = 200): Promi
   throw new Error('等不到条件成立')
 }
 
-async function listCards(input: { parent?: string; channel?: { id: string; peerId?: string } } = {}): Promise<Page<SessionCard>> {
+async function listCards(input: { parent?: string; channel?: { id: string; peerId?: string }; spaceId?: string; archived?: boolean } = {}): Promise<Page<SessionCard>> {
   const response = await sessionRoutes(world.sessions).request('/api/session/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
   return (await response.json()) as Page<SessionCard>
 }
@@ -244,7 +244,7 @@ describe('项目与线程', () => {
     const otherThread = await world.sessions.create({ parentSessionId: other.id })
     expect(otherThread.fold().meta.ordinal).toBe(1)
     const created = (await world.sessions.readLedger(t4.id)).find((record) => record.type === 'session/created')
-    expect(created?.data).toEqual({ kind: 'coding', title: 'T4', workdir: world.workdir, parentSessionId: project.id, ordinal: 4 })
+    expect(created?.data).toEqual({ kind: 'coding', spaceId: 'default', title: 'T4', workdir: world.workdir, parentSessionId: project.id, ordinal: 4 })
   })
 
   it('session.list 给 parent 只列这个项目没删的线程、按序号排(不按最近更新);线程的环境带父 id 与序号', async () => {
@@ -295,7 +295,7 @@ describe('渠道会话', () => {
     const im = await world.sessions.create({ title: 'IM · 小王', channel: { id: 'im', peer } })
     const plain = await world.sessions.create({ title: '普通' })
     const created = (await world.sessions.readLedger(im.id)).find((record) => record.type === 'session/created')
-    expect(created?.data).toEqual({ kind: 'chat', title: 'IM · 小王', channel: { id: 'im', peer } })
+    expect(created?.data).toEqual({ kind: 'chat', spaceId: 'default', title: 'IM · 小王', channel: { id: 'im', peer } })
     expect(im.fold().meta.channel).toEqual({ id: 'im', peer })
     expect(plain.fold().meta.channel).toBeUndefined()
     expect(im.environment().channel).toEqual({ id: 'im', peer })
@@ -453,5 +453,74 @@ describe('分支', () => {
     const ends = (await session.records()).filter((r) => r.type === 'run/end').map((r) => r.data)
     expect(ends).toEqual(['r-b1', 'r-b2'].map((runId) => ({ runId, outcome: 'failed', error: { name: 'Interrupted', message: '后端重启时这一轮没有收场' } })))
     expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'failed' })
+  })
+})
+
+describe('空间', () => {
+  it('不给 spaceId 落缺省空间 default,给了落那个空间:session/created 记下 spaceId,折账 meta、卡片都带;重开后照旧', async () => {
+    await world.spaces.create({ id: 'work', name: '工作' })
+    const plain = await world.sessions.create({ title: '缺省' })
+    const placed = await world.sessions.create({ title: '工作里的', spaceId: 'work', workdir: world.workdir })
+    const createdOf = async (id: string) => (await world.sessions.readLedger(id)).find((record) => record.type === 'session/created')?.data
+    expect(await createdOf(plain.id)).toEqual({ kind: 'chat', spaceId: 'default', title: '缺省' })
+    expect(await createdOf(placed.id)).toEqual({ kind: 'coding', spaceId: 'work', title: '工作里的', workdir: world.workdir })
+    expect([plain.fold().meta.spaceId, placed.fold().meta.spaceId]).toEqual(['default', 'work'])
+    const spaceOf = (page: Page<SessionCard>, id: string) => page.items.find((card) => card.id === id)?.spaceId
+    expect([spaceOf(await listCards(), plain.id), spaceOf(await listCards(), placed.id)]).toEqual(['default', 'work'])
+    world = await world.reopen()
+    expect([spaceOf(await listCards(), plain.id), spaceOf(await listCards(), placed.id)]).toEqual(['default', 'work'])
+  })
+
+  it('往不在清单里的空间建拒 SPACE_NOT_FOUND,不留目录也不进索引;契约入参里 spaceId 给空串不合', async () => {
+    expect((await rejection(() => world.sessions.create({ id: 'nowhere', spaceId: 'ghost' }))).code).toBe('SPACE_NOT_FOUND')
+    expect(sessionContract.commands.create.input.safeParse({ spaceId: '' }).success).toBe(false)
+    expect(world.sessions.exists('nowhere')).toBe(false)
+    await expect(fs.stat(world.storage.pathOf('sessions', 'nowhere'))).rejects.toThrow()
+  })
+
+  it('线程的空间跟项目走:不写继承项目的,写了相同照建,写了不同拒 THREAD_SPACE_MISMATCH(不留会话);项目在别的空间时线程也在那里', async () => {
+    await world.spaces.create({ id: 'work', name: '工作' })
+    const project = await world.sessions.create({ kind: 'project', workdir: world.workdir, spaceId: 'work' })
+    const inherited = await world.sessions.create({ parentSessionId: project.id })
+    const same = await world.sessions.create({ parentSessionId: project.id, spaceId: 'work' })
+    expect([inherited.fold().meta.spaceId, same.fold().meta.spaceId]).toEqual(['work', 'work'])
+    expect((await rejection(() => world.sessions.create({ id: 'stray-thread', parentSessionId: project.id, spaceId: 'default' }))).code).toBe('THREAD_SPACE_MISMATCH')
+    expect(world.sessions.exists('stray-thread')).toBe(false)
+    const defaultProject = await world.sessions.create({ kind: 'project', workdir: world.workdir })
+    expect((await world.sessions.create({ parentSessionId: defaultProject.id })).fold().meta.spaceId).toBe('default')
+  })
+
+  it('session.list 给 spaceId 只列这个空间的,不给列所有空间的;不在清单里的空间答空;和 parent、archived 叠着筛', async () => {
+    await world.spaces.create({ id: 'work', name: '工作' })
+    const home = await world.sessions.create({ title: '家里' })
+    const office = await world.sessions.create({ title: '公司', spaceId: 'work' })
+    const shelved = await world.sessions.create({ title: '收起来', spaceId: 'work' })
+    await shelved.archive(true)
+    const project = await world.sessions.create({ kind: 'project', workdir: world.workdir, spaceId: 'work' })
+    const thread = await world.sessions.create({ parentSessionId: project.id })
+    const ids = async (input: Parameters<typeof listCards>[0]) => (await listCards(input)).items.map((card) => card.id).sort()
+    expect(await ids({ spaceId: 'default' })).toEqual([home.id].sort())
+    expect(await ids({ spaceId: 'work' })).toEqual([office.id, project.id, thread.id].sort())
+    expect(await ids({})).toEqual([home.id, office.id, project.id, thread.id].sort())
+    expect(await ids({ spaceId: 'ghost' })).toEqual([])
+    expect(await ids({ spaceId: 'work', archived: true })).toEqual([shelved.id])
+    expect(await ids({ spaceId: 'work', parent: project.id })).toEqual([thread.id])
+    expect(await ids({ spaceId: 'default', parent: project.id })).toEqual([])
+    expect((await world.sessions.cards({ spaceId: 'work' })).map((card) => card.id).sort()).toEqual([office.id, shelved.id, project.id, thread.id].sort())
+  })
+
+  it('旧账本(session/created 没有 spaceId)折成缺省空间;旧索引(version 2,行里没有 spaceId)整份重扫,卡片带 spaceId default、索引升到 version 3', async () => {
+    const ledger = await SessionLedger.open(world.storage, 'old-one')
+    await ledger.append({ type: 'session/created', data: { kind: 'chat', title: '旧的' } })
+    await ledger.close()
+    world = await world.reopen()
+    const indexFile = world.storage.pathOf('sessions-index.json')
+    const current = JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number; rows: Record<string, { meta: Record<string, unknown> }> }
+    for (const row of Object.values(current.rows)) delete row.meta.spaceId
+    await fs.writeFile(indexFile, JSON.stringify({ ...current, version: 2 }))
+    world = await world.reopen()
+    expect((await listCards({ spaceId: 'default' })).items.map((card) => [card.id, card.spaceId])).toEqual([['old-one', 'default']])
+    expect((await world.sessions.open('old-one')).fold().meta.spaceId).toBe('default')
+    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(3)
   })
 })

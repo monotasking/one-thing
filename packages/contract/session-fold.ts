@@ -1,4 +1,5 @@
 import type { Attachment, Inline, Ref } from './shapes.js'
+import { DEFAULT_SPACE_ID } from './spaces.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
@@ -9,6 +10,7 @@ import {
 export interface FoldedMeta {
   readonly id: string
   readonly kind: SessionKind
+  readonly spaceId: string
   readonly title: string | null
   readonly workdir: string | null
   readonly parentSessionId?: string
@@ -124,7 +126,7 @@ export interface FoldOptions {
 export function emptyFold(sessionId: string): FoldedSession {
   return {
     meta: {
-      id: sessionId, kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false,
+      id: sessionId, kind: 'chat', spaceId: DEFAULT_SPACE_ID, title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false,
       archived: false, deleted: false, createdAt: null, updatedAt: null, ledgerVersion: 0,
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
@@ -152,7 +154,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, meta: { ...state.meta, ledgerVersion: record.data.version } }
     case 'session/created':
       return { ...state, meta: {
-        ...state.meta, kind: record.data.kind, title: record.data.title ?? null, workdir: record.data.workdir ?? null,
+        ...state.meta, kind: record.data.kind, spaceId: record.data.spaceId ?? DEFAULT_SPACE_ID, title: record.data.title ?? null, workdir: record.data.workdir ?? null,
         ...(record.data.parentSessionId === undefined ? {} : { parentSessionId: record.data.parentSessionId }),
         ...(record.data.ordinal === undefined ? {} : { ordinal: record.data.ordinal }),
         ...(record.data.channel === undefined ? {} : { channel: record.data.channel }),

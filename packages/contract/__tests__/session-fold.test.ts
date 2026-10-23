@@ -57,6 +57,16 @@ describe('折账金样', () => {
     expect(always).toMatchObject({ decision: 'allow', always: true })
   })
 
+  it('空间:session/created 带 spaceId 折出那个空间;没有这一格的旧记录(全部金样夹具都是)折成缺省空间 default,还没建的会话也是 default', () => {
+    const created = readLedger('basic-turn').find((r) => r.type === 'session/created')
+    if (created?.type !== 'session/created') throw new Error('夹具里应当有 session/created')
+    expect(created.data).not.toHaveProperty('spaceId')
+    expect(foldAll('basic', [created]).meta.spaceId).toBe('default')
+    expect(foldAll('basic', [{ ...created, data: { ...created.data, spaceId: 'work' } }]).meta.spaceId).toBe('work')
+    expect(emptyFold('x').meta.spaceId).toBe('default')
+    for (const name of scenarios) expect(foldAll(name, readLedger(name)).meta.spaceId, name).toBe('default')
+  })
+
   it('不改输入:冻结的旧状态折一条不抛,旧状态原样', () => {
     const records = readLedger('basic-turn')
     const frozen = deepFreeze(foldAll('basic', records.slice(0, 4)))

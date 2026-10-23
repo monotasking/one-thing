@@ -41,6 +41,11 @@ export function flagString(flags: ParsedArgs['flags'], key: string): string | un
   return typeof value === 'string' ? value : undefined
 }
 
+export function flagValue(flags: ParsedArgs['flags'], key: string): string | undefined {
+  if (flags[key] === true) throw usage(`--${key} 后面要跟一个值`)
+  return flagString(flags, key)
+}
+
 export function flagStrings(flags: ParsedArgs['flags'], key: string): string[] {
   const value = flags[key]
   if (value === undefined) return []

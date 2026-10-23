@@ -111,12 +111,12 @@ describe('改名、归档、置顶', () => {
 
     const indexFile = world.storage.pathOf('sessions-index.json')
     const current = JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number; rows: Record<string, { meta: Record<string, unknown> }> }
-    expect(current.version).toBe(2)
+    expect(current.version).toBe(3)
     for (const row of Object.values(current.rows)) delete row.meta.pinned
     await fs.writeFile(indexFile, JSON.stringify({ ...current, version: 1 }))
     world = await world.reopen()
     expect(await shown()).toEqual(expected)
-    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(2)
+    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(3)
   })
 })
 

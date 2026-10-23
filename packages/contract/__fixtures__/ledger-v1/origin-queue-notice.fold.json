@@ -2,6 +2,7 @@
   "meta": {
     "id": "relay",
     "kind": "chat",
+    "spaceId": "default",
     "title": "替微信干活",
     "workdir": null,
     "providerId": null,

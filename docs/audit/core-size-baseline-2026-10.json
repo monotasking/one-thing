@@ -98,7 +98,7 @@
       ]
     },
     "session": {
-      "lines": 1935,
+      "lines": 1969,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -127,8 +127,14 @@
         "SignalBus"
       ]
     },
+    "space": {
+      "lines": 159,
+      "classes": [
+        "Spaces"
+      ]
+    },
     "storage": {
-      "lines": 344,
+      "lines": 345,
       "classes": [
         "BlobStore",
         "ExtensionStorageError",
@@ -153,7 +159,7 @@
       ]
     }
   },
-  "rootLines": 251,
-  "contractLines": 1968,
-  "totalLines": 12095
+  "rootLines": 259,
+  "contractLines": 2025,
+  "totalLines": 12354
 }
