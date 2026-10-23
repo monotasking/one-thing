@@ -761,7 +761,7 @@ describe('v3 草图里的四个 bug 不再出现', () => {
     world.fake.script([{ parts: [{ kind: 'text', text: '标题:一轮' }] }])
     const result = await world.models.complete(
       { providerId: 'fake', modelId: 'fake-1', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起个标题' }] }], purpose: 'title' },
-      { sessionId: 's', runId: null, signal: new AbortController().signal, log: world.host as never },
+      { sessionId: 's', spaceId: 'default', runId: null, signal: new AbortController().signal, log: world.host as never },
     )
     await world.host.settled()
     expect(result.text).toBe('标题:一轮')

@@ -3,6 +3,7 @@ import type { SessionOrigin } from '@onething/contract/session-records'
 
 export interface ToolCallScope {
   readonly sessionId: string
+  readonly spaceId: string
   readonly runId: string
   readonly origin: SessionOrigin
 }

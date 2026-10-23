@@ -107,7 +107,7 @@ describe('工具集合', () => {
     expect(load.parse({ names: ['probe', 'probe_a', 'probe'] })).toEqual({ names: ['probe', 'probe_a'] })
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
-      sessionId: 's', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, scratchDir: '/scratch-unused/s', signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, scratchDir: '/scratch-unused/s', signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
       background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => { throw new Error('tools_load 没有实时输出') }, loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })

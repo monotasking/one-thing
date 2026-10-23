@@ -243,6 +243,26 @@ try {
         && spaceDeleted.code === 0 && JSON.stringify(spaceDeleted.lines[0]) === '{"deleted":true}'
         && afterSpaceDelete?.every((item) => item.id !== spacedId && item.spaceId === 'default') && JSON.stringify(spacesLeft?.map((space) => space.id)) === '["default"]',
       JSON.stringify({ created: spaceCreated.raw, spacedId, spacedList, deleted: spaceDeleted.raw, afterSpaceDelete, spacesLeft }))
+    cli('spaces', 'create', 'id=smoke-a', 'name=设置甲')
+    const thinkingSet = cli('models', 'setThinking', 'providerId=fake', 'modelId=fake-counted', 'level=high', '--space', 'smoke-a')
+    const copiedSpace = cli('spaces', 'create', 'id=smoke-b', 'name=抄甲', 'copyFrom=smoke-a')
+    const thinkingTable = (...space) => cli('settings', 'get', 'id=models', ...space).lines[0]
+    const tableInA = thinkingTable('--space', 'smoke-a')
+    const tableInB = thinkingTable('--space', 'smoke-b')
+    const tableAtDefault = thinkingTable()
+    const spaceFileWritten = existsSync(path.join(store, 'spaces', 'smoke-a', 'settings.json'))
+    const spaceADeleted = cli('spaces', 'delete', '--space', 'smoke-a')
+    const settingsOfDeleted = cli('settings', 'get', 'id=models', '--space', 'smoke-a')
+    const tableKeptInB = thinkingTable('--space', 'smoke-b')
+    const spaceBDeleted = cli('spaces', 'delete', '--space', 'smoke-b')
+    check('⑤ 设置按空间(U51 SP-2a):models setThinking --space 只改那个空间的思考档位表(settings get id=models --space 答 scope space、spaceId 是它,落在 spaces/<id>/settings.json),缺省空间不变;spaces create copyFrom 把按空间的节拷过去;spaces delete 后 spaces/<id>/ 不在盘上、那个空间的设置答 SPACE_NOT_FOUND,拷出来的空间不受影响',
+      thinkingSet.code === 0 && thinkingSet.lines[0]?.thinking?.configured === 'high' && copiedSpace.code === 0
+        && tableInA?.scope === 'space' && tableInA?.spaceId === 'smoke-a' && JSON.stringify(tableInA?.value) === '{"thinking":{"fake":{"fake-counted":"high"}}}'
+        && JSON.stringify(tableInB?.value) === JSON.stringify(tableInA?.value) && tableAtDefault?.spaceId === 'default' && tableAtDefault?.value?.thinking?.fake?.['fake-counted'] === undefined
+        && spaceFileWritten && spaceADeleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-a'))
+        && settingsOfDeleted.code === 1 && settingsOfDeleted.lines[0]?.error?.code === 'SPACE_NOT_FOUND'
+        && JSON.stringify(tableKeptInB?.value) === JSON.stringify(tableInA?.value) && spaceBDeleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-b')),
+      JSON.stringify({ thinkingSet: thinkingSet.raw, copiedSpace: copiedSpace.raw, tableInA, tableInB, tableAtDefault, spaceFileWritten, spaceADeleted: spaceADeleted.raw, settingsOfDeleted: settingsOfDeleted.raw, tableKeptInB }))
 
     const attachDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-attach-'))
     try {

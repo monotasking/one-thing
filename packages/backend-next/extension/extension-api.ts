@@ -14,6 +14,7 @@ import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialsStatus } from '@onething/contract/credentials'
+import type { SettingsScope } from '@onething/contract/settings'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ApiKeyEntry, BalanceSource, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
@@ -91,7 +92,7 @@ export interface Completion {
 }
 
 export interface ModelCompletions {
-  complete(input: CompletionRequest, ctx: { readonly sessionId: string; readonly runId: null; readonly signal: AbortSignal; readonly log: Logger }): Promise<Completion>
+  complete(input: CompletionRequest, ctx: { readonly sessionId: string; readonly spaceId: string; readonly runId: null; readonly signal: AbortSignal; readonly log: Logger }): Promise<Completion>
 }
 
 type SessionCreateInput = CommandInput<SessionContract, 'create'>
@@ -176,7 +177,7 @@ export interface LedgerAccess {
 }
 
 export interface ExtensionModelsApi {
-  complete(input: { readonly sessionId?: string; readonly providerId?: string; readonly modelId?: string; readonly system?: string; readonly messages: readonly ModelMessage[]; readonly purpose: string; readonly params?: RequestParams; readonly signal?: AbortSignal }): Promise<Completion>
+  complete(input: { readonly sessionId?: string; readonly spaceId?: string; readonly providerId?: string; readonly modelId?: string; readonly system?: string; readonly messages: readonly ModelMessage[]; readonly purpose: string; readonly params?: RequestParams; readonly signal?: AbortSignal }): Promise<Completion>
   info(providerId: string, modelId: string): ModelInfo | null
 }
 
@@ -196,15 +197,23 @@ export interface ExtensionSessionsApi {
 }
 
 export interface SettingsSections {
-  get<T extends Record<string, unknown>>(id: string): T
-  patch(id: string, patch: Record<string, unknown>): Promise<unknown>
-  onChange(id: string, listener: (value: Record<string, unknown>, keys: readonly string[]) => void): () => void
+  scopeOf(id: string): SettingsScope
+  get<T extends Record<string, unknown>>(id: string, spaceId?: string): T
+  patch(id: string, patch: Record<string, unknown>, spaceId?: string): Promise<unknown>
+  onChange(id: string, listener: (value: Record<string, unknown>, keys: readonly string[], spaceId: string | null) => void): () => void
+}
+
+export interface SpaceSettingsApi {
+  get<T extends Record<string, unknown>>(): T
+  patch(patch: Record<string, unknown>): Promise<void>
+  onChange(listener: (value: Record<string, unknown>, keys: readonly string[]) => void): () => void
 }
 
 export interface ExtensionSettingsApi {
   get<T extends Record<string, unknown>>(): T
   patch(patch: Record<string, unknown>): Promise<void>
-  onChange(listener: (value: Record<string, unknown>, keys: readonly string[]) => void): () => void
+  onChange(listener: (value: Record<string, unknown>, keys: readonly string[], spaceId: string | null) => void): () => void
+  in(spaceId: string): SpaceSettingsApi
 }
 
 export interface InboxCollection {
@@ -408,17 +417,32 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     clock: wiring.clock,
     files: wiring.files,
     get storage() { return wiring.collections().storage.extensionSpace(wiring.id, wiring.storageKinds) },
-    get settings() {
+    get settings(): ExtensionSettingsApi {
       if (!wiring.settingsDeclared) throw new ExtensionApiError(`扩展 ${wiring.id} 的清单没有声明 settings,不能读写设置`)
       const sections = wiring.collections().settings
+      const requireGlobal = (): void => {
+        if (sections.scopeOf(wiring.id) === 'space') throw new ExtensionApiError(`扩展 ${wiring.id} 的设置按空间分(scope space),读写要指明空间:api.settings.in(spaceId),spaceId 从阶段上下文 ctx.spaceId 或工具上下文里拿`)
+      }
+      const listen = (listener: (value: Record<string, unknown>, keys: readonly string[], spaceId: string | null) => void): (() => void) => {
+        const off = sections.onChange(wiring.id, listener)
+        wiring.onDispose(off)
+        return off
+      }
       return {
-        get: <T extends Record<string, unknown>>() => sections.get<T>(wiring.id),
-        patch: async (patch: Record<string, unknown>) => { await sections.patch(wiring.id, patch) },
-        onChange: (listener: (value: Record<string, unknown>, keys: readonly string[]) => void) => {
-          const off = sections.onChange(wiring.id, listener)
-          wiring.onDispose(off)
-          return off
+        get: <T extends Record<string, unknown>>() => {
+          requireGlobal()
+          return sections.get<T>(wiring.id)
         },
+        patch: async (patch) => {
+          requireGlobal()
+          await sections.patch(wiring.id, patch)
+        },
+        onChange: listen,
+        in: (spaceId) => ({
+          get: <T extends Record<string, unknown>>() => sections.get<T>(wiring.id, spaceId),
+          patch: async (patch) => { await sections.patch(wiring.id, patch, spaceId) },
+          onChange: (listener) => listen((value, keys, changed) => { if (changed === null || changed === spaceId) listener(value, keys) }),
+        }),
       }
     },
     ledger: {
@@ -431,16 +455,15 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     models: {
       complete: async (input) => {
         const collections = wiring.collections()
-        const environment = input.providerId === undefined || input.modelId === undefined
-          ? await collections.sessions.environment(requireSessionId(wiring.id, input.sessionId))
-          : null
+        const environment = input.sessionId === undefined ? null : await collections.sessions.environment(input.sessionId)
         const providerId = input.providerId ?? environment?.providerId
         const modelId = input.modelId ?? environment?.modelId
         if (providerId === undefined || modelId === undefined) throw new ExtensionApiError(`扩展 ${wiring.id} 调辅助模型要给 providerId 与 modelId,或给 sessionId 用那个会话的`)
+        const spaceId = completionSpaceOf(wiring.id, input.sessionId, input.spaceId, environment?.spaceId)
         const signal = input.signal ?? new AbortController().signal
         return collections.models.complete(
           { providerId, modelId, system: input.system ?? '', messages: input.messages, purpose: input.purpose, ...(input.params === undefined ? {} : { params: input.params }), signal },
-          { sessionId: input.sessionId ?? '', runId: null, signal, log: wiring.log },
+          { sessionId: input.sessionId ?? '', spaceId, runId: null, signal, log: wiring.log },
         )
       },
       info: (providerId, modelId) => wiring.collections().providers.info(providerId, modelId),
@@ -651,9 +674,13 @@ function requireStageOpen(wiring: ExtensionApiWiring, stage: Stage): void {
   if (!stageOpenTo(wiring.tier, stage)) throw new ExtensionApiError(`扩展 ${wiring.id} 是 ${wiring.tier} 档,${stage} 阶段只开给内置扩展`)
 }
 
-function requireSessionId(extensionId: string, sessionId: string | undefined): string {
-  if (sessionId === undefined) throw new ExtensionApiError(`扩展 ${extensionId} 没给 providerId / modelId 时要给 sessionId`)
-  return sessionId
+function completionSpaceOf(extensionId: string, sessionId: string | undefined, requested: string | undefined, sessionSpaceId: string | undefined): string {
+  if (sessionSpaceId === undefined) {
+    if (requested === undefined) throw new ExtensionApiError(`扩展 ${extensionId} 不在会话里调辅助模型(没给 sessionId)要给 spaceId,模型请求按空间算`)
+    return requested
+  }
+  if (requested !== undefined && requested !== sessionSpaceId) throw new ExtensionApiError(`扩展 ${extensionId} 给的 spaceId ${requested} 与会话 ${sessionId ?? ''} 所在的空间 ${sessionSpaceId} 不同`)
+  return sessionSpaceId
 }
 
 const reapers = new WeakSet<ExtensionApiWiring>()

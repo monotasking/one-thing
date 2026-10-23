@@ -113,8 +113,8 @@ const toolkitOf = (tools: readonly Tool[], permissions = deskOf()) => new Toolki
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
   const signal = new AbortController().signal
   return {
-    sessionId: 's', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
-    stageContext: { sessionId: 's', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
+    sessionId: 's', spaceId: 'default', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
+    stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
   }
 }
 

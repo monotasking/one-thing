@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1447,
+      "lines": 1474,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -54,7 +54,7 @@
       ]
     },
     "job": {
-      "lines": 962,
+      "lines": 963,
       "classes": [
         "JobRunner"
       ]
@@ -89,7 +89,7 @@
       ]
     },
     "provider-call": {
-      "lines": 351,
+      "lines": 355,
       "classes": [
         "ModelCalls",
         "ModelThinking",
@@ -98,7 +98,7 @@
       ]
     },
     "session": {
-      "lines": 1969,
+      "lines": 1972,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -115,7 +115,7 @@
       ]
     },
     "settings": {
-      "lines": 225,
+      "lines": 334,
       "classes": [
         "Settings"
       ]
@@ -128,13 +128,13 @@
       ]
     },
     "space": {
-      "lines": 159,
+      "lines": 219,
       "classes": [
         "Spaces"
       ]
     },
     "storage": {
-      "lines": 345,
+      "lines": 346,
       "classes": [
         "BlobStore",
         "ExtensionStorageError",
@@ -146,7 +146,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1459,
+      "lines": 1462,
       "classes": [
         "BashTool",
         "FileTool",
@@ -159,7 +159,7 @@
       ]
     }
   },
-  "rootLines": 259,
-  "contractLines": 2025,
-  "totalLines": 12354
+  "rootLines": 261,
+  "contractLines": 2038,
+  "totalLines": 12577
 }

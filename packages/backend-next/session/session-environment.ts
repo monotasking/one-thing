@@ -17,7 +17,7 @@ export interface EnvironmentInputs {
   readonly background: readonly BackgroundCommandFact[]
 }
 
-export type ThinkingOf = (providerId: string, modelId: string) => ThinkingLevel | null
+export type ThinkingOf = (spaceId: string, providerId: string, modelId: string) => ThinkingLevel | null
 
 export interface SessionEnvironmentStateOptions {
   readonly stages: ExtensionHost
@@ -63,6 +63,7 @@ export class SessionEnvironmentState {
   private compute(inputs: EnvironmentInputs, inputsHash: string): SessionEnvironment {
     const base: SessionEnvironment = {
       sessionId: inputs.meta.id,
+      spaceId: inputs.meta.spaceId,
       kind: inputs.meta.kind,
       workdir: inputs.meta.workdir,
       parentSessionId: inputs.meta.parentSessionId ?? null,
@@ -84,6 +85,7 @@ export class SessionEnvironmentState {
     }
     const transformed = this.options.stages.transformSync('environment', base, {
       sessionId: inputs.meta.id,
+      spaceId: inputs.meta.spaceId,
       runId: null,
       signal: new AbortController().signal,
       log: this.options.log,
@@ -95,6 +97,6 @@ export class SessionEnvironmentState {
       modelId: inputs.meta.modelId ?? transformed.modelId,
       tools: surface.tools,
     }
-    return Object.freeze({ ...transformed, ...ledgerFacts, thinking: transformed.thinking ?? this.options.thinking(ledgerFacts.providerId, ledgerFacts.modelId) })
+    return Object.freeze({ ...transformed, ...ledgerFacts, thinking: transformed.thinking ?? this.options.thinking(inputs.meta.spaceId, ledgerFacts.providerId, ledgerFacts.modelId) })
   }
 }

@@ -113,7 +113,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const thinking = new ModelThinking({
     providers, log: log.child('thinking'),
-    settings: { get: () => settings.get<ModelSettings>(MODEL_SETTINGS_ID), patch: (patch) => settings.patch(MODEL_SETTINGS_ID, patch) },
+    settings: { get: (spaceId) => (settings.isSpaceOpen(spaceId) ? settings.get<ModelSettings>(MODEL_SETTINGS_ID, spaceId) : null), patch: (spaceId, patch) => settings.patch(MODEL_SETTINGS_ID, patch, spaceId) },
   })
   const permissions = new PermissionDesk({
     clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'],
@@ -129,13 +129,15 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const executors = new ExecutorRegistry([localExecutor])
   const spaces = await Spaces.open(storage, { clock, log: log.child('space') })
+  spaces.registerContent({ name: 'settings', open: (spaceId) => settings.openSpace(spaceId), copy: (from, to) => settings.copySpace(from, to), remove: (spaceId) => settings.closeSpace(spaceId) })
   const sessions = await Sessions.open(storage, {
     spaces,
-    stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (providerId, modelId) => thinking.levelFor(providerId, modelId),
+    stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
   spaces.registerContent({ name: 'sessions', remove: (spaceId) => sessions.deleteSpace(spaceId) })
+  await spaces.start()
   const inbox = await Inbox.open(storage, { clock, log: log.child('inbox') })
   const jobs = await JobRunner.open({ storage, sessions, inbox, models, defaults: options.defaults, clock, log: log.child('job') })
   const startedAt = now()
@@ -167,8 +169,8 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   backend.own(() => host.dispose())
   http.mount(spaceRoutes(spaces), [spacesContract])
   http.mount(sessionRoutes(sessions), [sessionContract])
-  http.mount(settingsRoutes(settings), [settingsContract])
-  http.mount(modelsRoutes(providers, thinking), [modelsContract])
+  http.mount(settingsRoutes(settings, spaces), [settingsContract])
+  http.mount(modelsRoutes(providers, thinking, spaces), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
   http.mount(jobRoutes(jobs), [jobContract])
   http.mount(credentialsRoutes(credentials, logins, balances), [credentialsContract])

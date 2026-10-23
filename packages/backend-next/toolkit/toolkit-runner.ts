@@ -28,6 +28,7 @@ export interface ToolCallInput {
 
 export interface ToolRunContext {
   readonly sessionId: string
+  readonly spaceId: string
   readonly runId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
@@ -227,7 +228,7 @@ export class Toolkit {
     let ok = true
     const live = new SignalBatch(this.options.signals, this.options.clock, TOOL_OUTPUT_SIGNAL, { sessionId: context.sessionId, runId: context.runId, toolCallId: call.id })
     try {
-      result = await runInToolCall({ sessionId: context.sessionId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder, live)))
+      result = await runInToolCall({ sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder, live)))
     } catch (err) {
       result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
       ok = false
@@ -274,7 +275,7 @@ export class Toolkit {
     const { call, tool } = item
     let questions = 0
     return {
-      sessionId: context.sessionId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
+      sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
       scratchDir: this.scratchDirOf(context.sessionId), signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups, background: this.options.background,
       liveOutput: (text) => { live.write(text) },

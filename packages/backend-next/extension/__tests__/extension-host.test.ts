@@ -4,9 +4,9 @@ import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransformError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
 
-const ctx = (): StageContext => ({ sessionId: 's', runId: 'r', signal: new AbortController().signal, log: noopLogger })
+const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const environment = (): SessionEnvironment => ({
-  sessionId: 's', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
+  sessionId: 's', spaceId: 'default', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
   systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
 })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: { cmd: 'rm -rf /' }, veto: null })

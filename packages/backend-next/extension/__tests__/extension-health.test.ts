@@ -10,9 +10,9 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { Storage } from '@onething/backend-next/storage'
 import { ExtensionHost, StageTransformError, defineExtension, type ExtensionCollections, type ExtensionDefinition, type ExtensionTier, type StageContext } from '../extension.js'
 
-const ctx = (): StageContext => ({ sessionId: 's', runId: 'r', signal: new AbortController().signal, log: noopLogger })
+const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const environment = (): SessionEnvironment => ({
-  sessionId: 's', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
+  sessionId: 's', spaceId: 'default', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
   systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
 })
 const setup = (): TurnSetup => ({

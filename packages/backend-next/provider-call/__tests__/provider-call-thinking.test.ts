@@ -102,7 +102,39 @@ describe('models.setThinking', () => {
       api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'low' }),
       api.commands.setThinking({ providerId: 'fake', modelId: 'fake-1', level: 'off' }),
     ])
-    expect(w.settings.get('models')).toEqual({ thinking: { fake: { 'fake-counted': 'low', 'fake-1': 'off' } } })
+    expect(w.settings.get('models', 'default')).toEqual({ thinking: { fake: { 'fake-counted': 'low', 'fake-1': 'off' } } })
+  })
+})
+
+describe('思考档位表按空间分', () => {
+  it('每个空间一张表:setThinking 带 spaceId 只改那个空间的(不给是 default),list 的 configured 按入参的空间答;会话按自己所在的空间用表;空间删了,它那些删掉的会话查环境答 null(没有表),别的空间改表照常;不在清单的空间 SPACE_NOT_FOUND', async () => {
+    const w = world = await buildWorld({ http: true })
+    const api = models(w)
+    const settings = clientOf(w).of(settingsContract)
+    await w.spaces.create({ id: 'work', name: '工作' })
+    expect((await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'high', spaceId: 'work' })).thinking.configured).toBe('high')
+    await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'low' })
+    const configured = async (spaceId?: string) => (await api.queries.list(spaceId === undefined ? {} : { spaceId })).models.find((model) => model.id === 'fake-counted')?.thinking.configured
+    expect([await configured(), await configured('default'), await configured('work')]).toEqual(['low', 'low', 'high'])
+    expect((await settings.queries.get({ id: 'models', spaceId: 'work' })).value).toEqual({ thinking: { fake: { 'fake-counted': 'high' } } })
+    expect((await settings.queries.get({ id: 'models' })).value).toEqual({ thinking: { fake: { 'fake-counted': 'low' } } })
+
+    const atWork = await w.sessions.create({ spaceId: 'work', providerId: 'fake', modelId: 'fake-counted' })
+    const atHome = await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
+    expect([atWork.environment().thinking, atHome.environment().thinking]).toEqual(['high', 'low'])
+    await atWork.send({ text: '上班' })
+    await atWork.idle()
+    expect(w.fake.requests.at(-1)?.params.thinking).toBe('high')
+    await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: null, spaceId: 'work' })
+    expect([atWork.environment().thinking, atHome.environment().thinking]).toEqual([null, 'low'])
+
+    await w.spaces.delete('work')
+    await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'medium' })
+    expect(atHome.environment().thinking).toBe('medium')
+    expect((await clientOf(w).of(sessionContract).queries.environment({ sessionId: atWork.id })).thinking).toBeNull()
+    await expect(api.queries.list({ spaceId: 'work' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    await expect(api.queries.list({ spaceId: 'ghost' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    await expect(api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'low', spaceId: 'ghost' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
   })
 })
 

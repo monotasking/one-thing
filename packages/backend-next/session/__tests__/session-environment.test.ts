@@ -52,18 +52,27 @@ describe('SessionEnvironmentState', () => {
     expect(state.recomputeCount()).toBe(2)
   })
 
-  it('thinking 按最终的模型查表(扩展改过的模型、账本里的模型);扩展自己给了 thinking 就用扩展的', async () => {
+  it('thinking 按会话所在空间、最终的模型查表(扩展改过的模型、账本里的模型);扩展自己给了 thinking 就用扩展的', async () => {
     const asked: string[] = []
-    const table = (providerId: string, modelId: string) => {
-      asked.push(`${providerId}/${modelId}`)
-      return modelId === 'claude' ? 'low' as const : null
+    const table = (spaceId: string, providerId: string, modelId: string) => {
+      asked.push(`${spaceId}:${providerId}/${modelId}`)
+      return spaceId === 'work' && modelId === 'claude' ? 'low' as const : null
     }
     const byAgent = new SessionEnvironmentState({ stages: await hostWith((api) => { api.stages.transform('environment', () => ({ modelId: 'agent-model' })) }), toolkit: noOnDemandTools, thinking: table, log: noopLogger })
     expect(byAgent.current(inputs()).thinking).toBeNull()
-    expect(byAgent.current(inputs({ meta: meta({ providerId: 'anthropic', modelId: 'claude' }) })).thinking).toBe('low')
-    expect(asked).toEqual(['deepseek/agent-model', 'anthropic/claude'])
+    expect(byAgent.current(inputs({ meta: meta({ providerId: 'anthropic', modelId: 'claude' }) })).thinking).toBeNull()
+    expect(byAgent.current(inputs({ meta: meta({ spaceId: 'work', providerId: 'anthropic', modelId: 'claude' }) })).thinking).toBe('low')
+    expect(asked).toEqual(['default:deepseek/agent-model', 'default:anthropic/claude', 'work:anthropic/claude'])
     const pinned = new SessionEnvironmentState({ stages: await hostWith((api) => { api.stages.transform('environment', () => ({ thinking: 'high' })) }), toolkit: noOnDemandTools, thinking: table, log: noopLogger })
     expect(pinned.current(inputs({ meta: meta({ providerId: 'anthropic', modelId: 'claude' }) })).thinking).toBe('high')
+  })
+
+  it('环境与 environment 阶段的上下文都带会话所在的空间,扩展改不了环境的 spaceId', async () => {
+    const seen: string[] = []
+    const stages = await hostWith((api) => { api.stages.transform('environment', (_environment, ctx) => { seen.push(ctx.spaceId); return { spaceId: 'elsewhere' } as never }) })
+    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, thinking: noThinking, log: noopLogger })
+    expect(state.current(inputs({ meta: meta({ spaceId: 'work' }) })).spaceId).toBe('work')
+    expect(seen).toEqual(['work'])
   })
 
   it('同样的输入换顺序给,hash 相同', () => {

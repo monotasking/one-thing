@@ -73,7 +73,7 @@ export interface TurnSetupResult {
 export async function setupTurn(input: SetupTurnInput): Promise<TurnSetupResult> {
   const changes: Array<{ stage: Stage; by: string; fields: readonly string[] }> = []
   const setup = await input.stages.transform('turnSetup', input.base, {
-    sessionId: input.base.sessionId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
+    sessionId: input.base.sessionId, spaceId: input.base.environment.spaceId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
     recordStageChange: (change) => { changes.push(change) },
   })
   return { setup, changes }
@@ -117,6 +117,7 @@ export class Run {
   private context(): StageContext {
     return {
       sessionId: this.options.setup.sessionId,
+      spaceId: this.options.environment.spaceId,
       runId: this.id,
       signal: this.controller.signal,
       log: this.options.log,
@@ -151,7 +152,7 @@ export class Run {
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
-    const thinking = providerId === environment.providerId && modelId === environment.modelId ? environment.thinking : this.options.thinking(providerId, modelId)
+    const thinking = providerId === environment.providerId && modelId === environment.modelId ? environment.thinking : this.options.thinking(environment.spaceId, providerId, modelId)
     const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
@@ -178,7 +179,7 @@ export class Run {
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, runId: this.id, origin, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
+            sessionId: setup.sessionId, spaceId: environment.spaceId, runId: this.id, origin, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
             postFileNotice: (notice) => notices.postNotice(origin, { kind: 'file', from: { sessionId: setup.sessionId, runId: this.id, by: 'core' }, text: notice.text, attachments: notice.attachments }),
           },

@@ -52,6 +52,7 @@ export interface BackgroundCommandFact {
 
 export interface SessionEnvironment {
   readonly sessionId: string
+  readonly spaceId: string
   readonly kind: SessionKind
   readonly workdir: string | null
   readonly parentSessionId: string | null

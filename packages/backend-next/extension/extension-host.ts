@@ -25,6 +25,7 @@ export function defineExtension<T extends ExtensionTier = 'builtin'>(definition:
 
 export interface StageContext {
   readonly sessionId: string
+  readonly spaceId: string
   readonly runId: string | null
   readonly signal: AbortSignal
   readonly log: Logger

@@ -4,8 +4,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
-import { ExtensionApiError, Provider, defineExtension, type ApiKeySource, type BalanceSource, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type OAuthFlow, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
-import type { ToolSelection } from '@onething/backend-next/toolkit'
+import { ExtensionApiError, Provider, Tool, defineExtension, type ApiKeySource, type BalanceSource, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type OAuthFlow, type ProviderCapabilities, type ProviderStreamResult, type ToolContext } from '@onething/backend-next/extension'
+import { currentToolCall, type ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
 
@@ -503,3 +503,102 @@ class StubProvider extends Provider {
     return { finish: 'stop', usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: [] }
   }
 }
+
+const wordSettings = { version: 1, scope: 'space' as const, schema: z.object({ word: z.string().default('无') }) }
+
+class SpaceWordTool extends Tool<Record<string, never>> {
+  readonly id = 'space_word'
+  readonly description = '答这个会话所在空间的那个词'
+  readonly inputSchema = { type: 'object' }
+  readonly effects: readonly string[] = []
+
+  constructor(private readonly api: ExtensionApi, private readonly seen: string[]) {
+    super()
+  }
+
+  parse(): Record<string, never> {
+    return {}
+  }
+
+  run(_args: Record<string, never>, ctx: ToolContext): Promise<{ text: string }> {
+    const answer = `${ctx.spaceId}/${currentToolCall()?.spaceId ?? '?'}:${this.api.settings.in(ctx.spaceId).get<{ word: string }>().word}`
+    this.seen.push(answer)
+    return Promise.resolve({ text: answer })
+  }
+}
+
+describe('扩展读按空间的设置', () => {
+  it('按空间的节要显式给空间:阶段回调用 ctx.spaceId、工具用 ToolContext.spaceId,读到的是会话所在空间的那份;api.settings.get() / patch() 直接抛 ExtensionApiError', async () => {
+    const toolSeen: string[] = []
+    let api: ExtensionApi | null = null
+    const b = await assemble([fakeProviderExtension, ext('spaced', (extensionApi) => {
+      api = extensionApi
+      extensionApi.tools.register(new SpaceWordTool(extensionApi, toolSeen))
+      extensionApi.stages.transform('environment', (environment, ctx) => ({
+        tools: [...environment.tools, 'space_word'],
+        promptSystem: [{ id: 'spaced-word', text: `词:${extensionApi.settings.in(ctx.spaceId).get<{ word: string }>().word}`, order: 0 }],
+      }))
+    }, { settings: wordSettings })])
+    await b.spaces.create({ id: 'work', name: '工作' })
+    await b.settings.patch('spaced', { word: '甲' }, 'default')
+    await api!.settings.in('work').patch({ word: '乙' })
+    expect(() => api!.settings.get()).toThrow(ExtensionApiError)
+    expect(() => api!.settings.get()).toThrow(/api\.settings\.in\(spaceId\)/)
+    await expect(api!.settings.patch({ word: '丙' })).rejects.toThrow(ExtensionApiError)
+    expect([api!.settings.in('default').get(), api!.settings.in('work').get()]).toEqual([{ word: '甲' }, { word: '乙' }])
+
+    const home = await b.sessions.create({})
+    const work = await b.sessions.create({ spaceId: 'work' })
+    const wordIn = (environment: Awaited<ReturnType<typeof b.sessions.environment>>) => environment.promptSystem.find((segment) => segment.id === 'spaced-word')?.text
+    expect([wordIn(await b.sessions.environment(home.id)), wordIn(await b.sessions.environment(work.id))]).toEqual(['词:甲', '词:乙'])
+    expect((await b.sessions.environment(work.id)).spaceId).toBe('work')
+    for (const session of [work, home]) {
+      await session.send({ text: '!tool space_word {}' })
+      await session.idle()
+    }
+    expect(toolSeen).toEqual(['work/work:乙', 'default/default:甲'])
+  })
+
+  it('in(spaceId).onChange 只收那个空间的变化,api.settings.onChange 收所有空间、第三个参数是哪个空间;全局节 get() 照常,in(任何空间) 读到同一份', async () => {
+    let spaced: ExtensionApi | null = null
+    let plain: ExtensionApi | null = null
+    const b = await assemble([
+      ext('spaced', (extensionApi) => { spaced = extensionApi }, { settings: wordSettings }),
+      ext('plain', (extensionApi) => { plain = extensionApi }, { settings: { version: 1, schema: z.object({ theme: z.string().default('暖纸') }) } }),
+    ])
+    await b.spaces.create({ id: 'work', name: '工作' })
+    const onlyWork: unknown[] = []
+    const all: unknown[] = []
+    spaced!.settings.in('work').onChange((value, keys) => onlyWork.push([value, keys]))
+    spaced!.settings.onChange((value, keys, spaceId) => all.push([spaceId, value]))
+    await spaced!.settings.in('default').patch({ word: '甲' })
+    await spaced!.settings.in('work').patch({ word: '乙' })
+    expect(onlyWork).toEqual([[{ word: '乙' }, ['word']]])
+    expect(all).toEqual([['default', { word: '甲' }], ['work', { word: '乙' }]])
+
+    const plainSeen: unknown[] = []
+    plain!.settings.in('work').onChange((value) => plainSeen.push(value))
+    await plain!.settings.patch({ theme: '暗' })
+    expect([plain!.settings.get(), plain!.settings.in('work').get(), plain!.settings.in('default').get()]).toEqual([{ theme: '暗' }, { theme: '暗' }, { theme: '暗' }])
+    expect(plainSeen).toEqual([{ theme: '暗' }])
+    expect(() => spaced!.settings.in('ghost').get()).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+  })
+
+  it('api.models.complete:给 sessionId 用那个会话的空间(阶段上下文 ctx.spaceId 跟着走),再给不同的 spaceId 抛;不在会话里要给 spaceId,不给抛', async () => {
+    const seenSpaces: string[] = []
+    let api: ExtensionApi | null = null
+    const b = await assemble([fakeProviderExtension, ext('aux', (extensionApi) => {
+      api = extensionApi
+      extensionApi.stages.observe('request.after', (_request, ctx) => { seenSpaces.push(ctx.spaceId) })
+    })])
+    await b.spaces.create({ id: 'work', name: '工作' })
+    const work = await b.sessions.create({ spaceId: 'work' })
+    const ask = { purpose: 'probe', messages: [{ id: 'm', role: 'user' as const, content: [{ kind: 'text' as const, text: '你好' }] }] }
+    await api!.models.complete({ ...ask, sessionId: work.id })
+    await api!.models.complete({ ...ask, providerId: 'fake', modelId: 'fake-1', spaceId: 'work' })
+    await expect(api!.models.complete({ ...ask, sessionId: work.id, spaceId: 'default' })).rejects.toThrow(ExtensionApiError)
+    await expect(api!.models.complete({ ...ask, providerId: 'fake', modelId: 'fake-1' })).rejects.toThrow(/spaceId/)
+    await b.host.settled()
+    expect(seenSpaces).toEqual(['work', 'work'])
+  })
+})

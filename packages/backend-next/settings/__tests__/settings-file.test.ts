@@ -7,7 +7,8 @@ import { createManualClock, type Clock, type ManualClock } from '@onething/backe
 import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
-import { SETTINGS_CHANGED_SIGNAL, SETTINGS_RELOAD_DEBOUNCE_MS, SETTINGS_SECTION_LIMIT_BYTES, Settings } from '../settings-file.js'
+import { SETTINGS_RELOAD_DEBOUNCE_MS } from '../settings-document.js'
+import { SETTINGS_CHANGED_SIGNAL, SETTINGS_SECTION_LIMIT_BYTES, Settings } from '../settings-file.js'
 
 let root: string
 let storage: Storage
@@ -46,7 +47,7 @@ describe('Settings', () => {
     const settings = await open()
     settings.register('cost', costSpec)
     expect(settings.get('cost')).toEqual({ enabled: true, currency: 'usd', budgetUsd: 10 })
-    expect(settings.list()).toEqual([{ id: 'cost', version: 1, value: { enabled: true, currency: 'usd', budgetUsd: 10 }, error: null }])
+    expect(settings.list()).toEqual([{ id: 'cost', version: 1, value: { enabled: true, currency: 'usd', budgetUsd: 10 }, error: null, scope: 'global', spaceId: null }])
     const row = await settings.patch('cost', { currency: 'cny' })
     expect(row.value).toEqual({ enabled: true, currency: 'cny', budgetUsd: 10 })
     expect(JSON.parse(await file())).toEqual({ cost: { version: 1, value: { enabled: true, currency: 'cny', budgetUsd: 10 } } })
@@ -105,7 +106,7 @@ describe('Settings', () => {
     await settings.patch('cost', { currency: 'cny', budgetUsd: 10 })
     await settings.patch('cost', { currency: 'cny' })
     expect(seen).toEqual([['cost', ['currency']]])
-    expect(emitted).toEqual([{ id: 'cost', keys: ['currency'] }])
+    expect(emitted).toEqual([{ id: 'cost', keys: ['currency'], spaceId: null }])
   })
 
   it('文件被人手改了:重读、只通知变了的节;自己写的不触发', async () => {
@@ -145,4 +146,133 @@ describe('Settings', () => {
     expect(settings.get('cost')).toEqual({ enabled: true, currency: 'cny', budgetUsd: 20 })
     expect(JSON.parse(await file()).cost.value).toEqual(settings.get('cost'))
   }, 30_000)
+})
+
+const agentSpec = { version: 1, scope: 'space' as const, schema: z.object({ active: z.string().nullable().default(null), level: z.number().default(1) }) }
+const spaceFile = (spaceId: string) => path.join(root, 'spaces', spaceId, 'settings.json')
+const exists = (file: string): Promise<boolean> => fs.access(file).then(() => true, () => false)
+
+async function watchingFile(clock: ManualClock, file: string): Promise<void> {
+  const text = await fs.readFile(file, 'utf8')
+  while (clock.pendingTimers() === 0) {
+    await fs.writeFile(file, text)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
+}
+
+describe('Settings 按空间的节', () => {
+  it('缺省空间那份在 settings.json,别的空间各一份在 spaces/<id>/settings.json;两个空间各改各的;全局节给不给空间都是同一份;按空间的节不给空间抛、没打开的空间 SPACE_NOT_FOUND', async () => {
+    const settings = await open()
+    settings.register('cost', costSpec)
+    settings.register('agent', agentSpec)
+    await settings.openSpace('work')
+    expect(settings.scopeOf('agent')).toBe('space')
+    expect(settings.get('agent', 'work')).toEqual({ active: null, level: 1 })
+    await settings.patch('agent', { active: 'coder' }, 'default')
+    await settings.patch('agent', { level: 3 }, 'work')
+    await settings.patch('cost', { currency: 'cny' }, 'work')
+    expect(settings.get('agent', 'default')).toEqual({ active: 'coder', level: 1 })
+    expect(settings.get('agent', 'work')).toEqual({ active: null, level: 3 })
+    expect(settings.get('cost')).toEqual(settings.get('cost', 'work'))
+    expect(settings.get('cost', 'default')).toMatchObject({ currency: 'cny' })
+    expect(JSON.parse(await file())).toEqual({ agent: { version: 1, value: { active: 'coder', level: 1 } }, cost: { version: 1, value: { enabled: true, currency: 'cny', budgetUsd: 10 } } })
+    expect(JSON.parse(await fs.readFile(spaceFile('work'), 'utf8'))).toEqual({ agent: { version: 1, value: { active: null, level: 3 } } })
+    expect(settings.list('work')).toEqual([
+      { id: 'cost', version: 1, value: { enabled: true, currency: 'cny', budgetUsd: 10 }, error: null, scope: 'global', spaceId: null },
+      { id: 'agent', version: 1, value: { active: null, level: 3 }, error: null, scope: 'space', spaceId: 'work' },
+    ])
+    expect(settings.describe('agent', 'work')).toMatchObject({ spaceId: 'work', value: { level: 3 }, schema: { type: 'object' } })
+    expect(() => settings.get('agent')).toThrow(/spaceId/)
+    await expect(settings.patch('agent', { level: 2 })).rejects.toThrow(/spaceId/)
+    expect(() => settings.get('agent', 'ghost')).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+    await expect(settings.patch('agent', { level: 2 }, 'ghost')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    expect(() => settings.list('ghost')).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+    const reopened = await open()
+    reopened.register('agent', agentSpec)
+    await reopened.openSpace('work')
+    expect([reopened.get('agent', 'default'), reopened.get('agent', 'work')]).toEqual([{ active: 'coder', level: 1 }, { active: null, level: 3 }])
+  })
+
+  it('onChange 的第三个参数是哪个空间(全局节是 null),settings.changed 信号带 spaceId;改一个空间不碰别的空间', async () => {
+    const settings = await open()
+    settings.register('cost', costSpec)
+    settings.register('agent', agentSpec)
+    await settings.openSpace('work')
+    const seen: unknown[] = []
+    const emitted: unknown[] = []
+    settings.onChange('agent', (value, keys, spaceId) => seen.push([spaceId, keys, value]))
+    settings.onChange('cost', (_value, keys, spaceId) => seen.push([spaceId, keys]))
+    signals.on(SETTINGS_CHANGED_SIGNAL, (payload) => emitted.push(payload))
+    await settings.patch('agent', { level: 2 }, 'work')
+    await settings.patch('cost', { budgetUsd: 1 }, 'work')
+    await settings.patch('agent', { level: 2 }, 'work')
+    expect(seen).toEqual([['work', ['level'], { active: null, level: 2 }], [null, ['budgetUsd']]])
+    expect(emitted).toEqual([{ id: 'agent', keys: ['level'], spaceId: 'work' }, { id: 'cost', keys: ['budgetUsd'], spaceId: null }])
+    expect(settings.get('agent', 'default')).toEqual({ active: null, level: 1 })
+  })
+
+  it('手改 spaces/<id>/settings.json:只重读那个空间、通知带它的 spaceId;里面写的全局节不采纳(全局节只认 settings.json)', async () => {
+    const clock = createManualClock()
+    const settings = await open(clock)
+    settings.register('cost', costSpec)
+    settings.register('agent', agentSpec)
+    await settings.openSpace('work')
+    const seen: unknown[] = []
+    settings.onChange('agent', (_value, keys, spaceId) => seen.push([spaceId, keys]))
+    settings.onChange('cost', (_value, keys, spaceId) => seen.push([spaceId, keys]))
+    await settings.patch('agent', { level: 2 }, 'work')
+    await watchingFile(clock, spaceFile('work'))
+    await fs.writeFile(spaceFile('work'), JSON.stringify({ agent: { version: 1, value: { active: 'hand', level: 2 } }, cost: { version: 1, value: { currency: 'cny' } } }))
+    while (seen.length < 2) {
+      if (clock.pendingTimers() > 0) clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    expect(seen).toEqual([['work', ['level']], ['work', ['active']]])
+    expect(settings.get('agent', 'work')).toEqual({ active: 'hand', level: 2 })
+    expect(settings.get('agent', 'default')).toEqual({ active: null, level: 1 })
+    expect(settings.get('cost')).toMatchObject({ currency: 'usd' })
+  }, 30_000)
+
+  it('copySpace:从缺省空间拷只拷按空间的节(全局节不进空间文件);从别的空间拷整份按空间的节;拷完两边互不影响;没有可拷的就不写文件', async () => {
+    const settings = await open()
+    settings.register('cost', costSpec)
+    settings.register('agent', agentSpec)
+    await settings.patch('cost', { currency: 'cny' })
+    await settings.patch('agent', { active: 'coder' }, 'default')
+    await settings.copySpace('default', 'work')
+    expect(JSON.parse(await fs.readFile(spaceFile('work'), 'utf8'))).toEqual({ agent: { version: 1, value: { active: 'coder', level: 1 } } })
+    await settings.openSpace('work')
+    await settings.patch('agent', { level: 5 }, 'work')
+    await settings.copySpace('work', 'copy')
+    await settings.openSpace('copy')
+    expect(settings.get('agent', 'copy')).toEqual({ active: 'coder', level: 5 })
+    await settings.patch('agent', { active: 'writer' }, 'work')
+    await settings.patch('agent', { level: 9 }, 'copy')
+    expect([settings.get('agent', 'default'), settings.get('agent', 'work'), settings.get('agent', 'copy')]).toEqual([{ active: 'coder', level: 1 }, { active: 'writer', level: 5 }, { active: 'coder', level: 9 }])
+    await settings.openSpace('blank')
+    expect(settings.get('agent', 'blank')).toEqual({ active: null, level: 1 })
+    await settings.copySpace('blank', 'empty')
+    expect(await exists(spaceFile('empty'))).toBe(false)
+  })
+
+  it('closeSpace:之后这个空间读写 SPACE_NOT_FOUND、手改它的文件不再重读;缺省空间关不掉;关了以后登记的节也照常在开着的空间里有值', async () => {
+    const clock = createManualClock()
+    const settings = await open(clock)
+    settings.register('agent', agentSpec)
+    await settings.openSpace('work')
+    await settings.openSpace('other')
+    await settings.patch('agent', { level: 4 }, 'work')
+    await settings.closeSpace('work')
+    await settings.closeSpace('default')
+    expect(() => settings.get('agent', 'work')).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+    await expect(settings.patch('agent', { level: 5 }, 'work')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    expect(settings.get('agent', 'default')).toEqual({ active: null, level: 1 })
+    await fs.writeFile(spaceFile('work'), JSON.stringify({ agent: { version: 1, value: { level: 7 } } }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(clock.pendingTimers()).toBe(0)
+    settings.register('late', { version: 1, scope: 'space', schema: z.object({ on: z.boolean().default(true) }) })
+    expect(settings.get('late', 'other')).toEqual({ on: true })
+    expect(() => settings.get('late', 'work')).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+  })
 })

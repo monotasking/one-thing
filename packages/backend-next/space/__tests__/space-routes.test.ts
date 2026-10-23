@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { sessionContract } from '@onething/contract/session'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
@@ -113,18 +113,12 @@ describe('契约 spaces', () => {
     expect(world.spaces.get('work')).toBeNull()
   }, 20_000)
 
-  it('删到一半失败:答 SPACE_DELETE_INCOMPLETE,已删的会话不回来,空间留在清单里 deleting、照旧拒往里建;再删一次接着删完', async () => {
+  it('删到一半失败:会话先删(后登记的先清),关设置那一步失败答 SPACE_DELETE_INCOMPLETE,已删的会话不回来,空间留在清单里 deleting、照旧拒往里建;再删一次接着删完', async () => {
     world = await buildWorld({ http: true })
     await world.spaces.create({ id: 'work', name: '工作' })
     const doomed = await world.sessions.create({ spaceId: 'work' })
-    let failures = 1
-    world.spaces.registerContent({
-      name: 'flaky',
-      remove: async () => {
-        if (failures-- > 0) throw new Error('盘满了')
-      },
-    })
-    await expect(spacesApi().commands.delete({ spaceId: 'work' })).rejects.toMatchObject({ code: 'SPACE_DELETE_INCOMPLETE', details: { step: 'flaky', reason: '盘满了' } })
+    vi.spyOn(world.settings, 'closeSpace').mockRejectedValueOnce(new Error('盘满了'))
+    await expect(spacesApi().commands.delete({ spaceId: 'work' })).rejects.toMatchObject({ code: 'SPACE_DELETE_INCOMPLETE', details: { step: 'settings', reason: '盘满了' } })
     expect(doomed.fold().meta.deleted).toBe(true)
     expect((await spacesApi().queries.list({})).find((space) => space.id === 'work')).toMatchObject({ deleting: true })
     await expect(sessionApi().commands.create({ spaceId: 'work' })).rejects.toMatchObject({ code: 'SPACE_DELETING' })

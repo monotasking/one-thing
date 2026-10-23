@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { SettingsScope } from './settings.js'
 import type { Stage } from './stages.js'
 
 export interface StageOrder {
@@ -14,6 +15,7 @@ export interface ExtensionStorageSpec {
 
 export interface ExtensionSettingsSpec {
   readonly version: number
+  readonly scope?: SettingsScope
   readonly schema: z.ZodType
   readonly migrate?: (value: Record<string, unknown>, fromVersion: number) => Record<string, unknown>
 }

@@ -39,7 +39,7 @@ describe('花费读数扩展', () => {
 
     await backend.models.complete(
       { providerId: 'fake', modelId: 'fake-counted', system: '', messages: [{ id: 'm', role: 'user', content: [{ kind: 'text', text: '起标题' }] }], purpose: 'title' },
-      { sessionId: session.id, runId: null, signal: new AbortController().signal, log: backend.log },
+      { sessionId: session.id, spaceId: 'default', runId: null, signal: new AbortController().signal, log: backend.log },
     )
     await backend.host.settled()
     const address = backend.address()!

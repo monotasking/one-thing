@@ -11,7 +11,7 @@ let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = () => ({
-  sessionId: 's', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(workdir, '.scratch'), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(workdir, '.scratch'), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
   background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined, loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), deliver: () => Promise.reject(new Error('核心三只工具不交文件')),
 })
 

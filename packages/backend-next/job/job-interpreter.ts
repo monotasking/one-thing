@@ -4,6 +4,7 @@ import type { FanoutBranchOutput, JobNodeEnded, JobWaitCondition, WorkflowCallNo
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
 import { ROOT_BRANCH_ID, type RunEnd, type SealedSessionRecord } from '@onething/contract/session-records'
 import { contentText } from '@onething/contract/session-turns'
+import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { Inbox } from '@onething/backend-next/inbox'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelCalls } from '@onething/backend-next/provider-call'
@@ -449,7 +450,7 @@ export class JobInterpreter {
         messages: [{ id: `${jobId}/${nodeId}`, role: 'user', content: [{ kind: 'text', text: prompt }] }],
         purpose: `job:${jobId}/${nodeId}`,
         signal: controller.signal,
-      }, { sessionId: '', runId: null, signal: controller.signal, log: this.options.log })
+      }, { sessionId: '', spaceId: DEFAULT_SPACE_ID, runId: null, signal: controller.signal, log: this.options.log })
       ended = completion.finish === 'error' ? { nodeId, outcome: 'failed', reason: '模型答 finish = error' } : { nodeId, outcome: 'completed', output: completion.text }
     } catch (err) {
       ended = { nodeId, outcome: 'failed', reason: messageOf(err) }

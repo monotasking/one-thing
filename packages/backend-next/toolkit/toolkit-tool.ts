@@ -17,6 +17,7 @@ export interface DeliveryRequest {
 
 export interface ToolContext {
   readonly sessionId: string
+  readonly spaceId: string
   readonly runId: string
   readonly callId: string
   readonly origin: SessionOrigin

@@ -63,7 +63,10 @@ export class Sessions implements NoticeBoard {
       return
     }
     this.contributionRevision += 1
-    for (const pending of this.open_.values()) void pending.then((session) => { session.environment() })
+    for (const pending of this.open_.values()) {
+      void pending.then((session) => { if (session.isLive()) session.environment() })
+        .catch((err: unknown) => { this.deps.log.warn('session environment recompute failed', { err }) })
+    }
   }
 
   static async open(storage: Storage, deps: SessionsDeps): Promise<Sessions> {
