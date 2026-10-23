@@ -9,7 +9,7 @@ export const SILENT_SESSION = 'silent'
 export interface RelayExports extends Record<string, unknown> {
   readonly api: ExtensionApi
   readonly later: Promise<unknown>[]
-  readonly gate: { open: () => void; readonly opened: Promise<void> }
+  readonly gate: { open: () => void; readonly opened: Promise<void>; reach: () => void; readonly reached: Promise<void> }
 }
 
 class RelaySendTool extends Tool<{ readonly to: string; readonly text: string }> {
@@ -72,6 +72,7 @@ class RelayWaitTool extends Tool<Record<string, never>> {
   constructor(private readonly gate: RelayExports['gate']) { super() }
   parse(): Record<string, never> { return {} }
   async run(): Promise<ToolResultData> {
+    this.gate.reach()
     await this.gate.opened
     return { text: '闸开了' }
   }
@@ -102,8 +103,9 @@ export const relayExtension = defineExtension({
   manifest: { id: RELAY_EXTENSION_ID, name: '转话', version: '0', description: '测试用:在工具里往别的会话发话、开子会话、稍后发、推通知、等闸、要放行' },
   activate(api) {
     const later: Promise<unknown>[] = []
-    const gate = { open: () => {}, opened: Promise.resolve() }
+    const gate = { open: () => {}, opened: Promise.resolve(), reach: () => {}, reached: Promise.resolve() }
     gate.opened = new Promise<void>((resolve) => { gate.open = resolve })
+    gate.reached = new Promise<void>((resolve) => { gate.reach = resolve })
     for (const tool of [new RelaySendTool(api), new RelayOpenTool(api), new RelayLaterTool(api, later), new RelayNotifyTool(api), new RelayWaitTool(gate), new RelayDangerTool(), new RelayDeliverTool()]) api.tools.register(tool)
     api.stages.transform('environment', (environment) => (environment.sessionId === BOOM_SESSION || environment.sessionId === SILENT_SESSION ? { executor: scriptedExecutor.id } : {}))
     const exports: RelayExports = { api, later, gate }

@@ -88,6 +88,11 @@ interface PendingUpload {
   readonly aesKeyHex: string
 }
 
+function batchesRead(cursor: unknown): number {
+  const match = typeof cursor === 'string' ? /^buf-(\d+)$/.exec(cursor) : null
+  return match === null ? 0 : Number(match[1])
+}
+
 export async function startFakeIlink(): Promise<FakeIlink> {
   const requests: FakeIlinkRequest[] = []
   const sent: FakeIlinkSent[] = []
@@ -98,7 +103,7 @@ export async function startFakeIlink(): Promise<FakeIlink> {
   const cdn: number[] = []
   const pendingUploads = new Map<string, PendingUpload>()
   const holdsFor = new Map<string, number>()
-  const state = { status: { status: 'wait' } as Record<string, unknown>, stale: 0, cursor: 0, base: '', hold: null as number | null, fullUrls: false, uploadCount: 0 }
+  const state = { status: { status: 'wait' } as Record<string, unknown>, stale: 0, base: '', hold: null as number | null, fullUrls: false, uploadCount: 0 }
   const json = (res: ServerResponse, value: unknown, headers: Record<string, string> = {}): void => {
     res.writeHead(200, { 'content-type': 'application/json', ...headers })
     res.end(JSON.stringify(value))
@@ -171,12 +176,10 @@ export async function startFakeIlink(): Promise<FakeIlink> {
         state.stale -= 1
         return json(res, { ret: -14, errcode: -14, errmsg: 'session timeout' })
       }
-      const batch = batches.shift()
-      if (batch !== undefined) {
-        state.cursor += 1
-        return json(res, { ret: 0, msgs: batch, get_updates_buf: `buf-${state.cursor}` })
-      }
-      return later(res, () => ({ ret: 0, msgs: [], get_updates_buf: `buf-${state.cursor}` }))
+      const read = batchesRead(body?.get_updates_buf)
+      const batch = batches[read]
+      if (batch !== undefined) return json(res, { ret: 0, msgs: batch, get_updates_buf: `buf-${read + 1}` })
+      return later(res, () => ({ ret: 0, msgs: [], get_updates_buf: `buf-${read}` }))
     }
     if (url.pathname === '/ilink/bot/getuploadurl') {
       const request = body ?? {}

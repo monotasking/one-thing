@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { createManualClock } from '@onething/backend-next/clock'
+import type { ExtensionApi } from '@onething/backend-next/extension'
+import { noopLogger } from '@onething/backend-next/logging'
 import type { IlinkQrcodeStatus } from '../wechat-ilink.js'
-import { statusStep } from '../wechat-login.js'
+import { WechatLoginFlow, statusStep, type WechatGrant } from '../wechat-login.js'
+import { startFakeIlink } from './wechat-fake-ilink.js'
 
 const status = (fields: Partial<IlinkQrcodeStatus>): IlinkQrcodeStatus => ({ status: 'wait', botToken: null, baseUrl: null, botId: null, userId: null, redirectHost: null, ...fields })
 const free = { base: 'https://ilinkai.weixin.qq.com', pinned: false }
@@ -25,5 +29,36 @@ describe('扫码状态 statusStep', () => {
     expect(statusStep(status({ status: 'scaned_but_redirect', redirectHost: 'sz.ilink.example/' }), free.base, free)).toEqual({ kind: 'redirect', base: 'https://sz.ilink.example' })
     expect(statusStep(status({ status: 'scaned_but_redirect', redirectHost: 'sz.ilink.example' }), pinned.base, pinned)).toEqual({ kind: 'wait' })
     expect(statusStep(status({ status: 'scaned_but_redirect' }), free.base, free)).toEqual({ kind: 'wait' })
+  })
+})
+
+describe('扫码登录流程的收尾', () => {
+  it('close() 等正在存的扫码结果存完才结束:确认的处理还在跑时 close 不返回,处理一结束 close 才返回', async () => {
+    const ilink = await startFakeIlink()
+    try {
+      const saving = { release: (): void => undefined, grants: [] as WechatGrant[] }
+      const saved = new Promise<void>((resolve) => { saving.release = resolve })
+      const flow = new WechatLoginFlow({
+        api: { clock: createManualClock(0), log: noopLogger } as unknown as ExtensionApi,
+        ilink: { base: ilink.base, pinned: true },
+        confirmed: (grant) => {
+          saving.grants.push(grant)
+          return saved
+        },
+        failed: () => undefined,
+      })
+      ilink.confirm()
+      await flow.start()
+      while (saving.grants.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+      const closing = { done: false }
+      const closed = Promise.resolve(flow.close()).then(() => { closing.done = true })
+      for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve))
+      expect(closing.done).toBe(false)
+      saving.release()
+      await closed
+      expect(closing.done).toBe(true)
+    } finally {
+      await ilink.close()
+    }
   })
 })

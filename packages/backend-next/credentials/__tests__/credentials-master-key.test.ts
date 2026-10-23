@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
@@ -72,6 +72,21 @@ const alive = (pid: number): boolean => {
   }
 }
 
+async function firstCall(fake: { calls: () => Promise<FakeCall[]> }): Promise<FakeCall> {
+  for (;;) {
+    const [call] = await fake.calls()
+    if (call !== undefined) return call
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+async function settledYet(promise: Promise<unknown>): Promise<boolean> {
+  const state = { settled: false }
+  void promise.then(() => { state.settled = true }, () => { state.settled = true })
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve))
+  return state.settled
+}
+
 describe('主密钥的档位', () => {
   it('不设环境变量时 macOS 是 keychain、别的平台是 file,永远不落到 none;只认三个值,别的值回到平台缺省', () => {
     expect(resolveCredentialsKeyring({}, 'darwin')).toBe('keychain')
@@ -121,7 +136,10 @@ describe('file 档', () => {
   })
 })
 
-describe('keychain 档(假 security)', () => {
+describe('keychain 档(假 security)', { timeout: 30_000 }, () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('正常读写:create 经 add-generic-password -U 写进 onething-next-credentials / store-<哈希>,read 经 find-generic-password -w 读回同一把;security 的 stdin 是 /dev/null 不继承', async () => {
     const fake = await fakeSecurity('keychain')
     const masterKey = new MasterKey({ keyring: 'keychain', storage, keychain: { command: fake.command } })
@@ -148,16 +166,17 @@ describe('keychain 档(假 security)', () => {
     const fake = await fakeSecurity('hang')
     await fs.writeFile(storage.pathOf('credentials.json'), JSON.stringify({ version: 1, encryption: 'aes-256-gcm', entries: { iv: 'AAAAAAAAAAAAAAAA', tag: 'AAAAAAAAAAAAAAAAAAAAAA==', data: 'AAAA' } }))
     const pool = new CredentialsPool({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger, keyring: 'keychain', keychain: { command: fake.command } })
-    const started = Date.now()
-    expect(await pool.status()).toEqual({ keyring: 'keychain', state: 'locked', reason: 'keychain-timeout' })
-    const elapsed = Date.now() - started
-    expect(elapsed).toBeGreaterThanOrEqual(2900)
-    expect(elapsed).toBeLessThan(4500)
-    const [call] = await fake.calls()
-    for (let i = 0; i < 50 && alive(call.pid); i++) await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(alive(call.pid)).toBe(false)
+    const status = pool.status()
+    const call = await firstCall(fake)
+    vi.advanceTimersByTime(KEYCHAIN_TIMEOUT_MS - 1)
+    expect(await settledYet(status)).toBe(false)
+    expect(alive(call.pid)).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(await status).toEqual({ keyring: 'keychain', state: 'locked', reason: 'keychain-timeout' })
+    vi.useRealTimers()
+    while (alive(call.pid)) await new Promise((resolve) => setTimeout(resolve, 20))
     expect(call.stdinIsDevNull).toBe(true)
-  }, 10_000)
+  })
 
   it('security 非零退出:答 keychain-failed(不猜原因),永不抛;盘上有加密池子时池子 status 是 locked', async () => {
     const fake = await fakeSecurity('exit-1')

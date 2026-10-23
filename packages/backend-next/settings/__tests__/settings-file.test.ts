@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { createManualClock, systemClock, type Clock } from '@onething/backend-next/clock'
+import { createManualClock, type Clock, type ManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -32,6 +32,14 @@ async function open(clock: Clock = createManualClock()): Promise<Settings> {
 
 const costSpec = { version: 1, schema: z.object({ enabled: z.boolean().default(true), currency: z.enum(['usd', 'cny']).default('usd'), budgetUsd: z.number().min(0).default(10) }) }
 const file = () => fs.readFile(path.join(root, 'settings.json'), 'utf8')
+
+async function watching(clock: ManualClock): Promise<void> {
+  const text = await file()
+  while (clock.pendingTimers() === 0) {
+    await fs.writeFile(path.join(root, 'settings.json'), text)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
 
 describe('Settings', () => {
   it('没有文件时每节是 schema 的缺省值;patch 只覆盖给的键、过 schema、整文件原子落盘;重开读回;不合 schema 的 patch 报 SETTINGS_INVALID 且文件不动', async () => {
@@ -101,16 +109,22 @@ describe('Settings', () => {
   })
 
   it('文件被人手改了:重读、只通知变了的节;自己写的不触发', async () => {
-    const settings = await open(systemClock)
+    const clock = createManualClock()
+    const settings = await open(clock)
     settings.register('cost', costSpec)
     const seen: Array<readonly string[]> = []
     settings.onChange('cost', (_value, keys) => seen.push(keys))
     await settings.patch('cost', { currency: 'cny' })
+    await watching(clock)
+    clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
     await fs.writeFile(path.join(root, 'settings.json'), JSON.stringify({ cost: { version: 1, value: { enabled: false, currency: 'cny', budgetUsd: 10 } } }))
-    for (let i = 0; i < 100 && seen.length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 50))
+    while (seen.length < 2) {
+      if (clock.pendingTimers() > 0) clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
     expect(seen).toEqual([['currency'], ['enabled']])
     expect(settings.get('cost')).toEqual({ enabled: false, currency: 'cny', budgetUsd: 10 })
-  })
+  }, 30_000)
 
   it('重读与 patch 不交错:自己写的触发重读、重读读文件的同时又来一次 patch,最后内存与文件一致,不把读到的旧内容当人手改采纳、不多发通知', async () => {
     const clock = createManualClock()
@@ -119,7 +133,7 @@ describe('Settings', () => {
     const seen: Array<readonly string[]> = []
     settings.onChange('cost', (_value, keys) => seen.push(keys))
     await settings.patch('cost', { currency: 'cny' })
-    for (let i = 0; i < 100 && clock.pendingTimers() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    await watching(clock)
     expect(clock.pendingTimers()).toBe(1)
     clock.advance(SETTINGS_RELOAD_DEBOUNCE_MS)
     const second = settings.patch('cost', { budgetUsd: 20 })
@@ -130,5 +144,5 @@ describe('Settings', () => {
     expect(seen).toEqual([['currency'], ['budgetUsd']])
     expect(settings.get('cost')).toEqual({ enabled: true, currency: 'cny', budgetUsd: 20 })
     expect(JSON.parse(await file()).cost.value).toEqual(settings.get('cost'))
-  })
+  }, 30_000)
 })

@@ -25,9 +25,9 @@ afterAll(async () => {
   cli('backend', 'stop')
   await fs.rm(store, { recursive: true, force: true })
   await fs.rm(workdir, { recursive: true, force: true })
-})
+}, 60_000)
 
-describe('onething-next', () => {
+describe('onething-next', { timeout: 120_000 }, () => {
   it('没有后端:查询退出码 3;无参数打用法退出码 2', () => {
     expect(cli('backend', 'status').lines[0]).toMatchObject({ running: false })
     expect(cli('session', 'list').code).toBe(3)

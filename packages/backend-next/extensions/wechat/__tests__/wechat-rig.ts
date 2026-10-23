@@ -82,8 +82,20 @@ export function wechatLogs(logs: readonly string[]): string[] {
   return logs.filter((line) => (JSON.parse(line) as { ns: string }).ns.includes('wechat'))
 }
 
-export async function filesUnder(dir: string): Promise<string[]> {
+async function filesUnder(dir: string): Promise<string[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
   const nested = await Promise.all(entries.map((entry) => (entry.isDirectory() ? filesUnder(path.join(dir, entry.name)) : Promise.resolve([path.join(dir, entry.name)]))))
   return nested.flat()
+}
+
+export async function textsUnder(dir: string): Promise<ReadonlyArray<{ readonly file: string; readonly text: string }>> {
+  for (;;) {
+    const files = await filesUnder(dir)
+    const texts = await Promise.all(files.map((file) => fs.readFile(file, 'utf8').then((text) => ({ file, text }), (err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') return null
+      throw err
+    })))
+    const complete = texts.filter((entry) => entry !== null)
+    if (complete.length === files.length) return complete
+  }
 }

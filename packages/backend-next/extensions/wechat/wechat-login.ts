@@ -51,6 +51,7 @@ export function statusStep(status: IlinkQrcodeStatus, base: string, ilink: Ilink
 
 export class WechatLoginFlow {
   private attempt: AbortController | null = null
+  private waiting: Promise<void> = Promise.resolve()
   private readonly closed = new AbortController()
 
   constructor(private readonly deps: WechatLoginDeps) {}
@@ -72,10 +73,11 @@ export class WechatLoginFlow {
     const attempt = new AbortController()
     this.attempt = attempt
     api.log.info('wechat login pending', { expiresAt })
-    void this.wait(qrcode.qrcode, expiresAt, attempt.signal).catch((err: unknown) => {
+    const waited = this.wait(qrcode.qrcode, expiresAt, attempt.signal).catch((err: unknown) => {
       api.log.warn('wechat login wait crashed', { err: errorName(err) })
       this.deps.failed('等扫码结果时出错了,重新 wechat login')
     })
+    this.waiting = Promise.all([this.waiting, waited]).then(() => undefined)
     return { qrcode: qrcode.content, expiresAt }
   }
 
@@ -84,9 +86,10 @@ export class WechatLoginFlow {
     this.attempt = null
   }
 
-  close(): void {
+  async close(): Promise<void> {
     this.cancel()
     this.closed.abort()
+    await this.waiting
   }
 
   private async wait(qrcode: string, expiresAt: number, signal: AbortSignal): Promise<void> {

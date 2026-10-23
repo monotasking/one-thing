@@ -115,7 +115,7 @@ export class WechatBot {
   }
 
   async dispose(): Promise<void> {
-    this.loginFlow.close()
+    await this.loginFlow.close()
     await this.reconciling
     await this.stopPolling()
   }

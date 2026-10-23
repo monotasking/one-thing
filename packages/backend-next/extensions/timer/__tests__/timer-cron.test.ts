@@ -92,5 +92,5 @@ describe('cron 纯函数(抄自旧 scheduler-cron.ts)', () => {
         }
       }
     }
-  })
+  }, 30_000)
 })

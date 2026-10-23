@@ -193,7 +193,7 @@ describe('删除', () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     world.fake.script([{ toolCalls: [{ id: 'w1', name: 'relay_wait', args: {} }] }, { parts: [{ kind: 'text', text: '等完了' }] }])
     await project.send({ text: '等一下' })
-    await waitFor(() => project.fold().messages.some((m) => m.role === 'assistant' && m.parts.some((p) => p.kind === 'tool' && p.id === 'w1')))
+    await (world.host.exportsOf(RELAY_EXTENSION_ID) as RelayExports).gate.reached
     const deleting = world.sessions.delete(project.id)
     await waitFor(() => !project.isLive())
     expect(ofType(await project.records(), 'session/deleted')).toEqual([])

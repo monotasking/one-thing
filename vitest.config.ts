@@ -17,7 +17,16 @@ export default defineConfig({
     // 下的可执行文件本来就是 `.mjs`(`headless-boundary-check.ts` 那几个 `.ts` 由
     // bun 直接跑,不进 vitest)。
     include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'scripts/**/*.test.mjs'],
-    exclude: ['apps/desktop-react/src/**', '**/node_modules/**'],
+    // 新后端四个根由 `vitest.next.config.ts`(`test:next`,CI 的 gates-next)跑:那里有它们要的刷盘替身与真进程串行组,
+    // 这里再跑一遍既重复又会在负载下偶发超时(B28)。
+    exclude: [
+      'apps/desktop-react/src/**',
+      '**/node_modules/**',
+      'packages/backend-next/**',
+      'packages/contract/**',
+      'packages/client-next/**',
+      'apps/cli-next/**',
+    ],
     alias: {
       '@shared': path.resolve(__dirname, 'packages/shared'),
     },

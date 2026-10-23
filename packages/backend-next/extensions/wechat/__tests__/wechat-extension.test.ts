@@ -14,7 +14,7 @@ import { WECHAT_STALE_PAUSE_MS, staleReason } from '../wechat-bot.js'
 import { wechatExtension } from '../wechat-extension.js'
 import { ILINK_BASE_ENV } from '../wechat-ilink.js'
 import { FAKE_BOT_TOKEN, textMessage } from './wechat-fake-ilink.js'
-import { disposeRig, filesUnder, keep, loggedIn, pump, rig, settle, wechatCards, wechatEvents, wechatLogs } from './wechat-rig.js'
+import { disposeRig, keep, loggedIn, pump, rig, settle, textsUnder, wechatCards, wechatEvents, wechatLogs } from './wechat-rig.js'
 
 const SCENARIO_TIMEOUT_MS = 30_000
 
@@ -41,7 +41,7 @@ describe('微信扩展:登录', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(JSON.stringify(cards)).not.toContain(FAKE_BOT_TOKEN)
     const updates = r.fake.requests.filter((request) => request.path === '/ilink/bot/getupdates')
     expect(updates[0]?.authorization).toBe(`Bearer ${FAKE_BOT_TOKEN}`)
-    for (const file of await filesUnder(path.join(r.w.root, 'store'))) expect(await fs.readFile(file, 'utf8'), file).not.toContain(FAKE_BOT_TOKEN)
+    for (const { file, text } of await textsUnder(path.join(r.w.root, 'store'))) expect(text, file).not.toContain(FAKE_BOT_TOKEN)
     expect(r.signals.some((status) => status.loggedIn && status.polling)).toBe(true)
     expect(await r.wechat.commands.logout({})).toEqual({ loggedOut: true })
     expect(await r.wechat.queries.status({})).toMatchObject({ loggedIn: false, account: null, polling: false })

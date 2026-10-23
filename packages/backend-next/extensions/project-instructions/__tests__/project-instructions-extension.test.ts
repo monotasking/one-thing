@@ -21,8 +21,10 @@ describe('project-instructions 扩展', () => {
     expect(systemOf(0).startsWith('<tool-usage>\n')).toBe(true)
     expect(withoutToolUsage(systemOf(0))).toBe('<project-instructions>\n# 规矩\n不许加注释\n</project-instructions>')
     expect(world.fake.requests[0].messages.map((m) => m.role)).toEqual(['user'])
-    await fs.writeFile(path.join(world.workdir, 'AGENTS.md'), '第二版')
-    await waitFor(() => session.environment().promptSystem.find((b) => b.id === 'project')?.text.includes('第二版') === true)
+    while (session.environment().promptSystem.find((b) => b.id === 'project')?.text.includes('第二版') !== true) {
+      await fs.writeFile(path.join(world.workdir, 'AGENTS.md'), '第二版')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
     await session.send({ text: '二' })
     await session.idle()
     expect(withoutToolUsage(systemOf(1))).toBe('<project-instructions>\n第二版\n</project-instructions>')
@@ -31,7 +33,7 @@ describe('project-instructions 扩展', () => {
     await session.send({ text: '三' })
     await session.idle()
     expect(withoutToolUsage(systemOf(2))).toBe('')
-  })
+  }, 30_000)
 
   it('没有 AGENTS.md 就读 CLAUDE.md;超过 16KB 截断并说明;两个都没有就没有 project 块', async () => {
     await fs.writeFile(path.join(world.workdir, 'CLAUDE.md'), 'x'.repeat(PROJECT_INSTRUCTIONS_LIMIT_BYTES + 100))
@@ -47,10 +49,6 @@ describe('project-instructions 扩展', () => {
   })
 })
 
-async function waitFor(condition: () => boolean, attempts = 400): Promise<void> {
-  for (let i = 0; i < attempts; i++) {
-    if (condition()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error('等不到条件成立')
+async function waitFor(condition: () => boolean): Promise<void> {
+  while (!condition()) await new Promise((resolve) => setTimeout(resolve, 5))
 }

@@ -118,13 +118,12 @@ describe('agent 定义扩展', () => {
     expect((await fileCards()).map((a) => a.name)).toEqual(['coder'])
     expect((await agent.commands.reload({})).agents.filter((a) => !a.builtin).map((a) => [a.name, a.providerId, a.modelId, a.tools])).toEqual([['coder', 'fake', 'fake-counted', ['read', 'write']], ['writer', null, 'fake-1', null]])
 
-    await fs.writeFile(path.join(agentsDir(), 'coder.md'), '---\nname: coder\nmodel: fake-counted\n---\n改过的指令。\n')
-    for (let i = 0; i < 100; i++) {
-      if ((await fileCards()).find((a) => a.name === 'coder')?.instructions === '改过的指令。') break
+    while ((await fileCards()).find((a) => a.name === 'coder')?.instructions !== '改过的指令。') {
+      await fs.writeFile(path.join(agentsDir(), 'coder.md'), '---\nname: coder\nmodel: fake-counted\n---\n改过的指令。\n')
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
     expect((await fileCards()).find((a) => a.name === 'coder')).toMatchObject({ providerId: null, tools: null, instructions: '改过的指令。' })
-  })
+  }, 30_000)
 
   it('tools 一行是挑选:集合名与工具 id 混写,展开去重按 id 排;挑了登记表里没有的不进面、卡片的 unknown 列出来;不写 kind 的哪一格都能激活,工具面不看会话种类', async () => {
     await fs.writeFile(path.join(agentsDir(), 'picker.md'), '---\nname: picker\ntools: write, local, ghost\n---\n挑工具的助手。\n')

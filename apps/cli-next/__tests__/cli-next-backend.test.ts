@@ -20,7 +20,7 @@ function runtimeRefusal(command: string): unknown {
   return null
 }
 
-describe('后端进程用 node 跑(U43)', () => {
+describe('后端进程用 node 跑(U43)', { timeout: 60_000 }, () => {
   it('versionInRange:下界含、上界不含,缺的段当 0;package.json 的 engines 是它认得的写法', () => {
     const range = '>=22.13 <26'
     expect(versionInRange('24.21.0', range)).toBe(true)

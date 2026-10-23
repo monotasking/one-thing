@@ -282,9 +282,10 @@ describe('微信扩展:扫码的人与群聊', { timeout: SCENARIO_TIMEOUT_MS },
     say(r, 1, '我是扫码的', FAKE_OWNER_ID)
     await pump(r.w, () => r.fake.sent.some((entry) => entry.to === FAKE_OWNER_ID))
     expect(r.fake.sent.filter((entry) => entry.to === FAKE_OWNER_ID).map((entry) => entry.text)).toEqual(['echo(1): 我是扫码的'])
+    const pollingStarts = (): number => wechatLogs(r.logs).filter((line) => (JSON.parse(line) as { msg: string }).msg === 'wechat polling started').length
+    expect(pollingStarts()).toBe(1)
     await r.wechat.commands.login({})
-    await pump(r.w, () => r.signals.filter((status) => status.loggedIn).length >= 2)
-    await settle()
+    await pump(r.w, () => pollingStarts() === 2)
     expect(r.w.settings.get('wechat')).toMatchObject({ allowlist: ['wx-1', FAKE_OWNER_ID] })
   })
 

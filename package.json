@@ -90,7 +90,7 @@
 		"next:view-goldens": "bun scripts/next-gate/view-goldens.ts",
 		"next:backend": "node --use-env-proxy --import tsx packages/backend-next/backend-standalone-main.ts",
 		"next:cli": "bun apps/cli-next/bin/onething-next.mjs",
-		"test:next": "vitest run packages/backend-next packages/contract packages/client-next apps/cli-next",
+		"test:next": "vitest run --config vitest.next.config.ts",
 		"cohesion:check": "node scripts/file-cohesion-gate.mjs --list",
 		"cohesion:gate": "node scripts/file-cohesion-gate.mjs",
 		"cohesion:report": "node scripts/file-cohesion-gate.mjs --report",
