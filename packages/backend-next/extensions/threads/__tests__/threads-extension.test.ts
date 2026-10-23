@@ -262,7 +262,7 @@ describe('threads 扩展', () => {
     await project.idle()
   })
 
-  it('thread_read 读线程最近几轮:第一行是看板那一行,下面与 history_read 读线程同一种写法(每轮「[时间] 消息 id」起头);thread_send 按短号发、线程开新的一轮', async () => {
+  it('thread_read 读线程最近几轮:第一行是看板那一行,下面每轮以「[时间] 消息 id」起头;thread_send 按短号发、线程开新的一轮', async () => {
     const project = await newProject()
     const thread = await newThread(project, '读我')
     const first = (await thread.send({ text: '第一句' })).messageId
@@ -292,7 +292,7 @@ describe('threads 扩展', () => {
     await (await backend.sessions.open(thread.id)).idle()
     expect(userMessages(await thread.records()).at(-1)).toMatchObject({ content: '补一句', source: 'ext:threads' })
   })
-  it('thread_read 超长也不碰 runner 的 32KB 封顶:状态一行在最前,按轮截到约 24KB,末尾说从哪条消息起用 history_read {thread, fromMessageId} 接着读', async () => {
+  it('thread_read 超长也不碰 runner 的 32KB 封顶:状态一行在最前,按轮截到约 24KB,末尾说后面的没给;单独一轮就超长时截这一轮并说明', async () => {
     const project = await newProject()
     const thread = await newThread(project, '长')
     const ids: string[] = []
@@ -308,7 +308,40 @@ describe('threads 扩展', () => {
     expect(lines[0]).toBe('T1 长 — idle')
     expect(lines[2]).toBe(`T1 长(会话 ${thread.id})共 3 轮,这里是第 1 轮:`)
     expect(Buffer.byteLength(result.result.text, 'utf8')).toBeLessThanOrEqual(24 * 1024 + 512)
-    expect(lines.at(-1)).toBe(`[到这里约 24KB,后面的没给;从消息 ${ids[1]} 起用 history_read 继续:history_read {"thread":"T1","fromMessageId":"${ids[1]}"}]`)
+    expect(lines.at(-1)).toBe('[到这里约 24KB,后面的没给]')
+
+    await say(thread, 'y'.repeat(30_000))
+    fake.script([{ toolCalls: [{ id: 'call-read-one', name: 'thread_read', args: { thread: 'T1', lastTurns: 1 } }] }, { parts: [{ kind: 'text', text: '读完' }] }])
+    await say(project, '读最后一轮')
+    const single = (await toolResults(project)).at(-1)!
+    expect(single.ok).toBe(true)
+    expect(Buffer.byteLength(single.result.text, 'utf8')).toBeLessThanOrEqual(24 * 1024 + 512)
+    expect(single.result.text.split('\n')[2]).toBe(`T1 长(会话 ${thread.id})共 4 轮,这里是第 4 轮:`)
+    expect(single.result.text).toMatch(/\n\[这一轮共 \d+ 字节,太长,只给了前 24KB\]$/)
+  })
+
+  it('thread_read 的写法:多行的话照原样分行、附件只写名字、每次工具调用一行加结果的前 200 字;只读线程的根分支,开出去的分支里的话读不到', async () => {
+    const project = await newProject()
+    const thread = await newThread(project, '读法')
+    await fs.writeFile(path.join(workdir, 'a.txt'), 'A')
+    await fs.writeFile(path.join(workdir, 'notes.md'), '# 笔记')
+    fake.script([{ toolCalls: [{ id: 'read-a', name: 'read', args: { path: 'a.txt' } }] }, { parts: [{ kind: 'text', text: '读完了\n第二行' }] }])
+    const { messageId: fork } = await thread.send({ text: '看看 a.txt\n第二句', attachments: [{ path: path.join(workdir, 'notes.md') }] })
+    await thread.idle()
+    const assistant = thread.fold().messages.find((m) => m.role === 'assistant' && m.userMessageId === fork)
+    const toolPart = assistant?.role === 'assistant' ? assistant.parts.find((part) => part.kind === 'tool') : undefined
+    const readText = toolPart?.kind === 'tool' && toolPart.result !== undefined && 'text' in toolPart.result && typeof toolPart.result.text === 'string' ? toolPart.result.text : ''
+    const branchId = (await thread.branch({ fromMessageId: fork })).branchId
+    await thread.send({ text: '分支 西瓜', branchId })
+    await thread.idle()
+    await say(project, '!tool thread_read {"thread":"T1","lastTurns":20}')
+    expect((await toolResults(project)).map((r) => [r.ok, r.result.text])).toEqual([[true, [
+      'T1 读法 — idle',
+      '',
+      `T1 读法(会话 ${thread.id})共 1 轮,这里是第 1 轮:`,
+      '',
+      [`${readBlock(thread, fork, '看看 a.txt')}`, '第二句', '[附件 notes.md]', '[调用 read {"path":"a.txt"}]', `[结果] ${readText.replace(/\s+/g, ' ').trim()}`, '助手: 读完了', '第二行'].join('\n'),
+    ].join('\n')]])
   })
 
   it('thread_open 建好线程但第一句没发出去:工具结果写明 T1 已建、用 thread_send 补,不再开一个;线程留着', async () => {

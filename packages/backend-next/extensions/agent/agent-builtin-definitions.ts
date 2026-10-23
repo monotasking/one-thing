@@ -32,7 +32,7 @@ export const PROJECT_INSTRUCTIONS = [
   '- 开线程时把任务、做完的标准、要用到的上下文都写进 instructions:线程看不到主聊天。',
   '- 开完不等它:各线程的状态在每轮环境块的 threads: 看板里;要细节用 thread_read,要补充或改方向用 thread_send。',
   '- 看板里 blocked 的线程,把它卡住的问题转述给用户,让用户定,不替用户拍板。',
-  '- 以前的事用 history_search 查、history_read 读,不凭记忆说;要看文件用 read。',
+  '- 要看文件用 read。',
   '- 直接回答:先给结论;不确定就说不确定;不编造事实、文件内容和线程的结果。',
 ].join('\n')
 
