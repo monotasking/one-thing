@@ -1,10 +1,9 @@
 import type { SessionCard } from '@onething/contract/session'
 import type { FoldedSession } from '@onething/contract/session-fold'
-import { turnsOf } from '@onething/contract/session-turns'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Tool, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
 import { firstSentence, ordinalOf, shortName, threadLabel, threadLine } from './threads-board.js'
-import { renderRead, THREAD_READ_BUDGET_BYTES } from './threads-history.js'
+import { HISTORY_READ_BUDGET_BYTES, HISTORY_READ_TOOL, historyTurns, renderRead } from './threads-history.js'
 import { THREAD_STATUS_RECORD, threadRowOf, type ThreadDeclarationData } from './threads-status.js'
 
 export const PROJECT_TOOL_SET = 'project'
@@ -117,7 +116,7 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
 
 export class ThreadReadTool extends Tool<ThreadReadArgs> {
   readonly id = 'thread_read'
-  readonly description = `读本项目一个线程最近几轮的原文:第一行是它在看板上的那一行状态,下面是用户的话、助手的文字、每次工具调用一行加结果的前 200 字,每轮以「[时间] 消息 id」起头;lastTurns 缺省 ${THREAD_READ_DEFAULT_TURNS},最多 ${THREAD_READ_MAX_TURNS}。一次最多约 ${THREAD_READ_BUDGET_BYTES / 1024}KB,放不下的轮不给(末尾会写明),要看后面的就把 lastTurns 调小。`
+  readonly description = `读本项目一个线程最近几轮的原文:第一行是它在看板上的那一行状态,下面与 ${HISTORY_READ_TOOL} 读线程是同一种写法(用户的话、助手的文字、每次工具调用一行加结果的前 200 字,每轮以「[时间] 消息 id」起头);lastTurns 缺省 ${THREAD_READ_DEFAULT_TURNS},最多 ${THREAD_READ_MAX_TURNS}。一次最多约 ${HISTORY_READ_BUDGET_BYTES / 1024}KB,读不完时末尾写着从哪条消息起用 ${HISTORY_READ_TOOL} 接着读。`
   readonly inputSchema = {
     type: 'object',
     properties: {
@@ -145,8 +144,9 @@ export class ThreadReadTool extends Tool<ThreadReadArgs> {
     const card = await threadOfProject(this.api, ctx.sessionId, args.thread)
     const folded = await this.api.sessions.get(card.id)
     const row = threadRowOf(card.id, folded, await this.api.sessions.status(card.id))
-    const turns = turnsOf(await this.api.sessions.messagesOnBranch(card.id))
-    const body = renderRead({ label: threadLabel({ ordinal: ordinalOf(card.ordinal), title: card.title }), sessionId: card.id, turns, start: Math.max(0, turns.length - args.lastTurns) })
+    const turns = historyTurns(await this.api.sessions.messagesOnBranch(card.id), ctx.runId)
+    const ordinal = ordinalOf(card.ordinal)
+    const body = renderRead({ label: threadLabel({ ordinal, title: card.title }), sessionId: card.id, thread: shortName(ordinal), turns, start: Math.max(0, turns.length - args.lastTurns), count: args.lastTurns })
     return { text: [threadLine(row, this.api.clock.now()), '', body].join('\n') }
   }
 }

@@ -262,7 +262,7 @@ describe('threads 扩展', () => {
     await project.idle()
   })
 
-  it('thread_read 读线程最近几轮:第一行是看板那一行,下面每轮以「[时间] 消息 id」起头;thread_send 按短号发、线程开新的一轮', async () => {
+  it('thread_read 读线程最近几轮:第一行是看板那一行,下面与 history_read 读线程同一种写法(每轮「[时间] 消息 id」起头);thread_send 按短号发、线程开新的一轮', async () => {
     const project = await newProject()
     const thread = await newThread(project, '读我')
     const first = (await thread.send({ text: '第一句' })).messageId
@@ -292,7 +292,7 @@ describe('threads 扩展', () => {
     await (await backend.sessions.open(thread.id)).idle()
     expect(userMessages(await thread.records()).at(-1)).toMatchObject({ content: '补一句', source: 'ext:threads' })
   })
-  it('thread_read 超长也不碰 runner 的 32KB 封顶:状态一行在最前,按轮截到约 24KB,末尾说后面的没给;单独一轮就超长时截这一轮并说明', async () => {
+  it('thread_read 超长也不碰 runner 的 32KB 封顶:状态一行在最前,按轮截到约 24KB,末尾说从哪条消息起用 history_read {thread, fromMessageId} 接着读;单独一轮就超长时截这一轮并说明', async () => {
     const project = await newProject()
     const thread = await newThread(project, '长')
     const ids: string[] = []
@@ -308,7 +308,7 @@ describe('threads 扩展', () => {
     expect(lines[0]).toBe('T1 长 — idle')
     expect(lines[2]).toBe(`T1 长(会话 ${thread.id})共 3 轮,这里是第 1 轮:`)
     expect(Buffer.byteLength(result.result.text, 'utf8')).toBeLessThanOrEqual(24 * 1024 + 512)
-    expect(lines.at(-1)).toBe('[到这里约 24KB,后面的没给]')
+    expect(lines.at(-1)).toBe(`[到这里约 24KB,后面的没给;从消息 ${ids[1]} 起用 history_read 继续:history_read {"thread":"T1","fromMessageId":"${ids[1]}"}]`)
 
     await say(thread, 'y'.repeat(30_000))
     fake.script([{ toolCalls: [{ id: 'call-read-one', name: 'thread_read', args: { thread: 'T1', lastTurns: 1 } }] }, { parts: [{ kind: 'text', text: '读完' }] }])
