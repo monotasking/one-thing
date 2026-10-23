@@ -147,6 +147,14 @@ export class CredentialsPool {
     return requireOAuthEntry(read.pool.entries, id)
   }
 
+  async apiKeyEntry(id: string): Promise<ApiKeyEntry> {
+    const read = await this.read()
+    if (read.kind === 'locked') throw lockedError(read.reason)
+    const entry = requireEntry(read.pool.entries, id)
+    if (entry.kind !== 'apiKey') throw new ContractError('CREDENTIAL_NOT_API_KEY', `这条凭证是 ${entry.kind},不是 apiKey,查不了余额:${id}`)
+    return entry
+  }
+
   saveLogin(providerId: string, grant: OAuthGrant, replaceId?: string): Promise<OAuthCard> {
     return this.write((entries) => {
       const target = replaceId === undefined ? sameLogin(entries, providerId, grant) : requireSameAccount(entries, replaceId, providerId, grant)

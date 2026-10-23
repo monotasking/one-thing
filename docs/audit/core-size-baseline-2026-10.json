@@ -5,8 +5,9 @@
       "classes": []
     },
     "credentials": {
-      "lines": 1007,
+      "lines": 1092,
       "classes": [
+        "CredentialsBalance",
         "CredentialsLogin",
         "CredentialsPool",
         "OAuthFlowError",
@@ -14,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1441,
+      "lines": 1447,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -151,7 +152,7 @@
       ]
     }
   },
-  "rootLines": 243,
-  "contractLines": 1936,
-  "totalLines": 11881
+  "rootLines": 245,
+  "contractLines": 1958,
+  "totalLines": 11996
 }

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { SealedInboxRecord } from '@onething/contract/inbox-records'
-import { ExtensionApiError, Provider, defineExtension, type ApiKeySource, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type OAuthFlow, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
+import { ExtensionApiError, Provider, defineExtension, type ApiKeySource, type BalanceSource, type ExtensionApi, type ExtensionDefinition, type InboxSource, type ModelInfo, type OAuthFlow, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
 import type { ToolSelection } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../backend.js'
 import { fakeProviderExtension } from '../extensions/fake-provider/fake-provider-extension.js'
@@ -463,6 +463,28 @@ describe('扩展经 api 用到的通用件', () => {
     await b.host.deactivate('vendor-b')
     expect(b.providers.has('b-oauth')).toBe(false)
     expect(b.logins.providers()).toEqual([])
+  })
+
+  it('api.providers.registerWithApiKey 带 balance:查法跟着服务商登记进核心(查的是那一条凭证自己的钥匙);不带就查不了;注销函数与停用扩展都把查法一起撤', async () => {
+    const probe = (providerId: string): BalanceSource => ({ request: (apiKey) => { throw new Error(`probe ${providerId} ${apiKey}`) }, read: () => null })
+    let off: (() => void) | null = null
+    const b = await assemble([
+      ext('vendor-a', async (api) => { off = await api.providers.registerWithApiKey({ providerId: 'acme', create: () => new StubProvider('acme'), balance: probe('acme') }) }),
+      ext('vendor-b', async (api) => { await api.providers.registerWithApiKey({ providerId: 'b-keyed', create: () => new StubProvider('b-keyed'), balance: probe('b-keyed') }) }),
+      ext('vendor-c', async (api) => { await api.providers.registerWithApiKey({ providerId: 'c-plain', create: () => new StubProvider('c-plain') }) }),
+    ])
+    const acme = await b.credentials.add({ providerId: 'acme', secret: 'sk-acme' })
+    const keyed = await b.credentials.add({ providerId: 'b-keyed', secret: 'sk-b' })
+    const plain = await b.credentials.add({ providerId: 'c-plain', secret: 'sk-c' })
+    await expect(b.balances.check(acme.id)).rejects.toThrow('probe acme sk-acme')
+    await expect(b.balances.check(keyed.id)).rejects.toThrow('probe b-keyed sk-b')
+    await expect(b.balances.check(plain.id)).rejects.toMatchObject({ code: 'BALANCE_NOT_SUPPORTED' })
+    off!()
+    expect(b.providers.has('acme')).toBe(false)
+    await expect(b.balances.check(acme.id)).rejects.toMatchObject({ code: 'BALANCE_NOT_SUPPORTED' })
+    await b.host.deactivate('vendor-b')
+    expect(b.providers.has('b-keyed')).toBe(false)
+    await expect(b.balances.check(keyed.id)).rejects.toMatchObject({ code: 'BALANCE_NOT_SUPPORTED' })
   })
 })
 

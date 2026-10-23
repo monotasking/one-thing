@@ -1149,6 +1149,59 @@ try {
       cli('agent', 'activate', 'kind=chat', 'name=null')
       rmSync(path.join(relayAgentDir, 'smoke-relay.md'), { force: true })
     }
+
+    const deepseekDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-deepseek-'))
+    const deepseekScript = path.join(deepseekDir, 'fake-deepseek.mjs')
+    const deepseekPortFile = path.join(deepseekDir, 'port')
+    const deepseekLogFile = path.join(deepseekDir, 'requests.jsonl')
+    writeFileSync(deepseekScript, [
+      "import { appendFileSync, writeFileSync } from 'node:fs'",
+      "import { createServer } from 'node:http'",
+      'const [portFile, logFile] = process.argv.slice(2)',
+      'const server = createServer((req, res) => {',
+      "  appendFileSync(logFile, JSON.stringify({ method: req.method, url: req.url, authorization: req.headers.authorization ?? null }) + '\\n')",
+      "  if (req.method === 'GET' && req.url === '/user/balance' && req.headers.authorization === 'Bearer sk-smoke-deepseek-good') {",
+      "    res.writeHead(200, { 'content-type': 'application/json' })",
+      "    res.end(JSON.stringify({ is_available: true, balance_infos: [{ currency: 'CNY', total_balance: '110.00', granted_balance: '10.00', topped_up_balance: '100.00' }] }))",
+      '    return',
+      '  }',
+      "  res.writeHead(401, { 'content-type': 'application/json' })",
+      "  res.end(JSON.stringify({ error: { message: 'Authentication Fails', type: 'authentication_error' } }))",
+      '})',
+      "server.listen(0, '127.0.0.1', () => { writeFileSync(portFile, String(server.address().port)) })",
+    ].join('\n'))
+    const deepseekServer = spawn(process.execPath, [deepseekScript, deepseekPortFile, deepseekLogFile], { stdio: 'ignore' })
+    try {
+      const deepseekPort = await pollFor(() => (existsSync(deepseekPortFile) ? readFileSync(deepseekPortFile, 'utf8') : null))
+      const deepseekLog = () => (existsSync(deepseekLogFile) ? parseLines(readFileSync(deepseekLogFile, 'utf8')) : [])
+      env.ONETHING_NEXT_DEEPSEEK_BASE = `http://127.0.0.1:${deepseekPort}`
+      cli('backend', 'stop')
+      const balanceStarted = cli('backend', 'start')
+      const goodKey = cli('credentials', 'add', 'providerId=deepseek', 'secret=sk-smoke-deepseek-good', 'label=冒烟余额')
+      const goodId = goodKey.lines[0]?.id
+      const good = cli('credentials', 'balance', `credentialId=${goodId}`)
+      const goodBalance = good.lines[0]
+      check('⑲ 假 DeepSeek 配进 ONETHING_NEXT_DEEPSEEK_BASE 重起后端,credentials add 一把 deepseek 钥匙后 credentials balance credentialId=<它>:退 0、state ok、available true,items 是官方样例原样的十进制字符串(110.00 / 10.00 / 100.00);假端点只收到一次 GET /user/balance,带 Bearer <这把钥匙>;输出里没有钥匙原文',
+        balanceStarted.code === 0 && goodKey.code === 0 && good.code === 0 && goodBalance?.state === 'ok' && goodBalance.providerId === 'deepseek' && goodBalance.credentialId === goodId && goodBalance.available === true && typeof goodBalance.checkedAt === 'number'
+          && JSON.stringify(goodBalance.items) === JSON.stringify([{ currency: 'CNY', total: '110.00', granted: '10.00', toppedUp: '100.00' }])
+          && JSON.stringify(deepseekLog()) === JSON.stringify([{ method: 'GET', url: '/user/balance', authorization: 'Bearer sk-smoke-deepseek-good' }]) && !good.raw.includes('sk-smoke-deepseek-good'),
+        `${good.raw}\n${JSON.stringify(deepseekLog())}`)
+      const badId = cli('credentials', 'add', 'providerId=deepseek', 'secret=sk-smoke-deepseek-bad').lines[0]?.id
+      const bad = cli('credentials', 'balance', `credentialId=${badId}`)
+      check('⑲ 假端点不认的钥匙:退 0,答 state failed、failure unauthorized、httpStatus 401(结构化的结果,不是错误码)',
+        bad.code === 0 && bad.lines[0]?.state === 'failed' && bad.lines[0].failure === 'unauthorized' && bad.lines[0].httpStatus === 401 && deepseekLog().length === 2,
+        bad.raw)
+      const fakeKeyId = cli('credentials', 'add', 'providerId=fake', 'secret=sk-smoke-fake').lines[0]?.id
+      const unsupported = cli('credentials', 'balance', `credentialId=${fakeKeyId}`)
+      check('⑲ 没登记查法的服务商(fake)的钥匙:退 1、错误码 BALANCE_NOT_SUPPORTED;假端点没多收请求',
+        unsupported.code === 1 && unsupported.lines[0]?.error?.code === 'BALANCE_NOT_SUPPORTED' && deepseekLog().length === 2,
+        unsupported.raw)
+      for (const id of [goodId, badId, fakeKeyId]) cli('credentials', 'remove', `id=${id}`)
+    } finally {
+      delete env.ONETHING_NEXT_DEEPSEEK_BASE
+      deepseekServer.kill('SIGKILL')
+      rmSync(deepseekDir, { recursive: true, force: true })
+    }
   }
 
   const status = cli('backend', 'status')

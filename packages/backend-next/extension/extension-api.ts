@@ -15,7 +15,7 @@ import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialsStatus } from '@onething/contract/credentials'
 import type { Clock } from '@onething/backend-next/clock'
-import type { ApiKeyEntry, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
+import type { ApiKeyEntry, BalanceSource, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed } from '@onething/backend-next/storage'
@@ -34,7 +34,7 @@ export interface ExtensionStagesApi<T extends ExtensionTier = 'builtin'> {
 
 export interface ProviderRegistration {
   register(provider: Provider): () => void
-  registerWithApiKey(input: { readonly providerId: string; readonly envVar?: string; readonly create: (apiKey: string) => Provider }): Promise<() => void>
+  registerWithApiKey(input: { readonly providerId: string; readonly envVar?: string; readonly create: (apiKey: string) => Provider; readonly balance?: BalanceSource }): Promise<() => void>
   registerWithOAuth(input: { readonly providerId: string; readonly flow: OAuthFlow; readonly create: (access: ApiKeySource) => Provider }): () => void
 }
 
@@ -51,6 +51,10 @@ export interface CredentialsCollection {
   secret(owner: `ext:${string}`, name: string): Promise<string | null>
   setSecret(owner: `ext:${string}`, name: string, value: string): Promise<unknown>
   deleteSecret(owner: `ext:${string}`, name: string): Promise<boolean>
+}
+
+export interface BalanceCollection {
+  register(providerId: string, source: BalanceSource): () => void
 }
 
 export interface OAuthLoginCollection {
@@ -246,6 +250,7 @@ export interface StorageSpaces {
 export interface ExtensionCollections {
   readonly providers: ProviderCollection
   readonly credentials: CredentialsCollection
+  readonly balances: BalanceCollection
   readonly logins: OAuthLoginCollection
   readonly http: HttpMountPoint
   readonly environment: EnvironmentInvalidation
@@ -342,6 +347,8 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
           current.unregister = collections.providers.register(provider, `ext:${wiring.id}`)
         }
         bind(await keyNow())
+        const { balance } = input
+        const offBalance = balance === undefined ? () => {} : registerOrUndo(() => collections.balances.register(input.providerId, balance), () => { current.unregister() })
         const offChange = collections.credentials.onChange(input.providerId, () => {
           keyNow().then((apiKey) => {
             if (apiKey === current.apiKey) return
@@ -349,7 +356,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
             bind(apiKey)
           }).catch((err: unknown) => { wiring.log.warn('provider api key refresh failed', { providerId: input.providerId, err }) })
         })
-        const off = (): void => { offChange(); current.unregister() }
+        const off = (): void => { offChange(); offBalance(); current.unregister() }
         wiring.onDispose(off)
         return off
       },
@@ -358,7 +365,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const provider = input.create(collections.logins.accessFor(input.providerId, input.flow))
         if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithOAuth:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
         const unregisterProvider = collections.providers.register(provider, `ext:${wiring.id}`)
-        const unregisterFlow = registerFlowOrUndo(collections.logins, input.providerId, input.flow, unregisterProvider)
+        const unregisterFlow = registerOrUndo(() => collections.logins.registerFlow(input.providerId, input.flow), unregisterProvider)
         const off = (): void => { unregisterFlow(); unregisterProvider() }
         wiring.onDispose(off)
         return off
@@ -626,9 +633,9 @@ function apiKeyOf(entries: readonly ProviderEntry[]): string | null {
   return apiKeyEntriesOf(entries)[0]?.secret ?? null
 }
 
-function registerFlowOrUndo(logins: OAuthLoginCollection, providerId: string, flow: OAuthFlow, undo: () => void): () => void {
+function registerOrUndo(register: () => () => void, undo: () => void): () => void {
   try {
-    return logins.registerFlow(providerId, flow)
+    return register()
   } catch (err) {
     undo()
     throw err

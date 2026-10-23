@@ -2,12 +2,14 @@ import type { Usage } from '@onething/contract/session-records'
 import type { ThinkingLevel } from '@onething/contract/stages'
 import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type Tokenizer } from '@onething/backend-next/extension'
 
+export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
+
 export class DeepSeekProvider extends OpenAIChatProvider {
   readonly id = 'deepseek'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
 
-  constructor(apiKey: string, fetchImpl?: typeof fetch) {
-    super({ baseUrl: 'https://api.deepseek.com', apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrl: string = DEEPSEEK_BASE_URL) {
+    super({ baseUrl, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
   models(): readonly ModelInfo[] {

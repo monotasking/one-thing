@@ -79,7 +79,29 @@ export const credentialsStatusSchema = z.object({
 
 export type CredentialsStatus = z.infer<typeof credentialsStatusSchema>
 
-export const credentialsContract = defineContract('credentials', '服务商凭证的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙、令牌或密文原文,导出交出的是口令封住的密文(oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。', {
+export const BALANCE_FAILURES = ['unauthorized', 'http', 'network', 'timeout', 'malformed'] as const
+
+export type BalanceFailure = (typeof BALANCE_FAILURES)[number]
+
+export const balanceAmountSchema = z.string().regex(/^-?\d+(\.\d+)?$/)
+
+export const balanceItemSchema = z.object({
+  currency: z.string().min(1),
+  total: balanceAmountSchema,
+  granted: balanceAmountSchema.nullable(),
+  toppedUp: balanceAmountSchema.nullable(),
+})
+
+export type BalanceItem = z.infer<typeof balanceItemSchema>
+
+export const credentialBalanceSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('ok'), credentialId: z.string(), providerId: z.string(), checkedAt: z.number(), available: z.boolean(), items: z.array(balanceItemSchema) }),
+  z.object({ state: z.literal('failed'), credentialId: z.string(), providerId: z.string(), checkedAt: z.number(), failure: z.enum(BALANCE_FAILURES), httpStatus: z.number().nullable() }),
+])
+
+export type CredentialBalance = z.infer<typeof credentialBalanceSchema>
+
+export const credentialsContract = defineContract('credentials', '服务商凭证的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。apiKey 凭证能查服务商那边的余额(balance;哪家能查由那家的扩展登记查法)。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙、令牌或密文原文,导出交出的是口令封住的密文(oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。', {
   commands: {
     add: {
       description: '往池子里加一条服务商钥匙(apiKey),答它的卡片(kind apiKey,不含原文,只带末四位)',
@@ -92,7 +114,7 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
       output: z.object({ ok: z.literal(true) }),
     },
     setDisabled: {
-      description: '停用或启用一条服务商凭证;停用的不交给服务商扩展。扩展存的密文不能停用(CREDENTIAL_IS_SECRET),要删用 remove',
+      description: '停用或启用一条服务商凭证;停用的不再用来调模型(不交给服务商扩展发请求),但仍能查余额(balance),方便充值后先查再启用。扩展存的密文不能停用(CREDENTIAL_IS_SECRET),要删用 remove',
       input: z.object({ id: z.string().min(1), disabled: z.boolean() }),
       output: credentialCardSchema,
     },
@@ -148,6 +170,11 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
       input: z.object({}),
       output: z.array(z.string()),
     },
+    balance: {
+      description: '查一条 apiKey 凭证(一把钥匙)在服务商那边的余额:后端按这家扩展登记的查法发一次请求(走后端自己的网络,代理照套,10 秒超时),不缓存、不轮询;停用的钥匙也能查。state ok 时带 available(服务商说这把钥匙的余额够不够调用)与 items(每种币种一行:currency、total、granted 赠送的、toppedUp 充值的;金额是十进制字符串,原样照抄服务商,不转浮点;服务商不分项时 granted / toppedUp 为 null);state failed 时带原因码 failure —— unauthorized(服务商不认这把钥匙,HTTP 401 / 403)、http(别的非 2xx)、network(连不上)、timeout(超时)、malformed(答的不是认得的余额)—— 与 httpStatus(有 HTTP 应答时是状态码,否则 null)。两种都带 credentialId、providerId 与 checkedAt;输出里没有钥匙原文',
+      input: z.object({ credentialId: z.string().min(1) }),
+      output: credentialBalanceSchema,
+    },
   },
   signals: {
     'credentials.locked': { description: '池子变成已锁定(钥匙读不到、超时、对不上)', payload: z.object({ reason: z.enum(CREDENTIALS_LOCK_REASONS) }), recover: 'status' },
@@ -162,6 +189,8 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
     CREDENTIALS_BAD_BUNDLE: '这段文本不是凭证导出包',
     OAUTH_NOT_SUPPORTED: '这家服务商没有登记 OAuth 登录流程',
     CREDENTIAL_NOT_OAUTH: '这条凭证不是 oauth 凭证',
+    CREDENTIAL_NOT_API_KEY: '这条凭证不是 apiKey(oauth 登录与扩展存的密文查不了余额)',
+    BALANCE_NOT_SUPPORTED: '这条凭证的服务商没有登记查余额(那家扩展没有查法或没在跑)',
     CREDENTIAL_IS_SECRET: '这条是扩展存的密文,不能停用;要删用 remove',
     LOGIN_FLOW_NOT_FOUND: '没有这次登录,或它已经结束了',
     LOGIN_ACCOUNT_MISMATCH: '重新登录用的不是这条凭证的那个账号',
