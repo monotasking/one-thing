@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
 import type { SessionBudget, SessionStatus } from '@onething/contract/session'
@@ -125,6 +126,7 @@ export class Session {
   private readonly relays = new Set<Promise<void>>()
   private placing: Promise<unknown> = Promise.resolve()
   private closed = false
+  private deleting = false
   private revision = 0
   private readonly environmentState: SessionEnvironmentState
 
@@ -197,6 +199,7 @@ export class Session {
   }
 
   resumeQueued(): void {
+    if (!this.isLive()) return
     const started = new Set(this.state.messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
     for (const message of this.state.messages) {
       if (message.role !== 'user' || message.deleted || message.queuedFor === undefined || started.has(message.queuedFor)) continue
@@ -218,6 +221,7 @@ export class Session {
   }
 
   async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {
+    this.requireLive()
     const projectId = this.state.meta.parentSessionId
     if (projectId !== undefined) throw new ContractError('YOLO_FOLLOWS_PROJECT', `会话 ${this.id} 是项目 ${projectId} 里的线程,没有自己的 YOLO 开关,跟项目走;要切就切项目`)
     if (this.state.meta.yolo !== yolo) await this.ledger.append({ type: 'session/yolo-changed', data: { yolo } })
@@ -231,6 +235,7 @@ export class Session {
   }
 
   async loadTools(names: readonly string[]): Promise<{ loadedTools: readonly string[] }> {
+    this.requireLive()
     const unique = [...new Set(names)]
     const unknown = unique.filter((name) => this.deps.toolkit.tierOf(name) === null)
     if (unknown.length > 0) throw new ContractError('TOOL_NOT_FOUND', `登记表里没有这些工具或工具集合:${unknown.join(', ')}`)
@@ -240,12 +245,86 @@ export class Session {
     return { loadedTools: this.state.meta.loadedTools ?? [] }
   }
 
+  async rename(title: string, by: 'user' | `ext:${string}`): Promise<{ title: string }> {
+    this.requireLive()
+    const trimmed = title.trim()
+    if (trimmed.length === 0) throw new ContractError('TITLE_EMPTY', `会话 ${this.id} 的新标题去掉首尾空白后是空的`)
+    if (this.state.meta.title !== trimmed) await this.ledger.append({ type: 'session/renamed', data: { title: trimmed, by } })
+    return { title: trimmed }
+  }
+
+  async archive(archived: boolean): Promise<{ archived: boolean }> {
+    this.requireLive()
+    if (this.state.meta.archived !== archived) await this.ledger.append({ type: 'session/archived', data: { archived } })
+    return { archived: this.state.meta.archived }
+  }
+
+  async pin(pinned: boolean): Promise<{ pinned: boolean }> {
+    this.requireLive()
+    if (this.state.meta.pinned !== pinned) await this.ledger.append({ type: 'session/pinned', data: { pinned } })
+    return { pinned: this.state.meta.pinned }
+  }
+
+  stopForDeletion(): Promise<boolean> {
+    return this.exclusively(() => {
+      this.requireLive()
+      this.requireNoThreads()
+      this.deleting = true
+      this.queues.clear()
+      return this.abort('user')
+    })
+  }
+
+  async finishDeletion(): Promise<void> {
+    await this.idle()
+    await this.ledger.append({ type: 'session/deleted', data: {} })
+  }
+
+  async setWorkdir(workdir: string): Promise<{ workdir: string }> {
+    this.requireLive()
+    const { meta } = this.state
+    if (meta.parentSessionId !== undefined) throw new ContractError('WORKDIR_FOLLOWS_PROJECT', `会话 ${this.id} 是项目 ${meta.parentSessionId} 里的线程,工作目录跟项目走,不能单独换`)
+    if (meta.kind === 'chat') throw new ContractError('CHAT_WITH_WORKDIR', `会话 ${this.id} 是 chat 会话,不带工作目录;要工作目录就建 coding 会话`)
+    this.requireNoThreads()
+    await requireWorkdir(workdir)
+    return this.exclusively(async () => {
+      this.requireLive()
+      if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能换工作目录;等它收场或先中止`)
+      if (this.state.meta.workdir !== workdir) await this.ledger.append({ type: 'session/workdir-changed', data: { workdir } })
+      return { workdir }
+    })
+  }
+
+  async setModel(providerId: string, modelId: string): Promise<{ providerId: string; modelId: string }> {
+    this.requireLive()
+    if (this.deps.models.info(providerId, modelId) === null) throw new ContractError('MODEL_NOT_FOUND', `模型列表里没有 ${providerId}/${modelId}`)
+    const { meta } = this.state
+    if (meta.providerId !== providerId || meta.modelId !== modelId) await this.ledger.append({ type: 'session/model-changed', data: { providerId, modelId } })
+    return { providerId, modelId }
+  }
+
+  isLive(): boolean {
+    return !this.deleting && !this.state.meta.deleted
+  }
+
+  private requireLive(): void {
+    if (!this.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.id} 已删除`)
+  }
+
+  private requireNoThreads(): void {
+    const threads = (this.deps.index?.list() ?? []).filter((row) => row.meta.parentSessionId === this.id && !row.meta.deleted)
+    if (threads.length === 0) return
+    const named = threads.map((row) => `T${row.meta.ordinal ?? '?'}(${row.meta.id})`).join('、')
+    throw new ContractError('SESSION_HAS_CHILDREN', `项目 ${this.id} 里还有没删的线程:${named};先删线程`, { threads: threads.map((row) => row.meta.id) })
+  }
+
   invalidate(): void {
     this.revision += 1
     this.environment()
   }
 
   async branch(input: BranchInput): Promise<{ branchId: string }> {
+    this.requireLive()
     const from = this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
     if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
     const branchId = input.branchId ?? randomUUID()
@@ -259,6 +338,7 @@ export class Session {
 
   async send(input: SendInput): Promise<SendResult> {
     const branchId = input.branchId ?? ROOT_BRANCH_ID
+    this.requireLive()
     this.requireBranch(branchId)
     const override = input.override ?? {}
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
@@ -281,6 +361,7 @@ export class Session {
   }
 
   private async place(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Placement> {
+    this.requireLive()
     const holder = this.places.get(branchId)
     if (givenRunId !== undefined) {
       if (holder !== undefined) throw new SessionBusyError(this.id, branchId, givenRunId)
@@ -485,6 +566,12 @@ export class Session {
     await this.idle()
     await this.ledger.close()
   }
+}
+
+export async function requireWorkdir(workdir: string): Promise<void> {
+  if (!path.isAbsolute(workdir)) throw new ContractError('WORKDIR_NOT_ABSOLUTE', `工作目录 ${workdir} 不是绝对路径;相对路径由客户端按自己的当前目录解析后再发`)
+  const isDirectory = await fs.stat(workdir).then((stat) => stat.isDirectory(), () => false)
+  if (!isDirectory) throw new ContractError('WORKDIR_NOT_FOUND', `工作目录 ${workdir} 不存在或不是目录`)
 }
 
 function lastAssistantByBranchOf(state: FoldedSession): Map<string, FoldedAssistantMessage> {

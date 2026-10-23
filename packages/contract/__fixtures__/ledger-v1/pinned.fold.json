@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "id": "pinned",
+    "kind": "coding",
+    "title": "置顶后",
+    "workdir": "/w",
+    "providerId": null,
+    "modelId": null,
+    "yolo": false,
+    "pinned": true,
+    "archived": true,
+    "deleted": false,
+    "createdAt": 4001,
+    "updatedAt": 4007,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 4,
+      "time": 4003,
+      "branchId": "main",
+      "content": "第一句",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "pinned",
+        "messageId": "m1"
+      },
+      "deleted": false
+    }
+  ],
+  "notices": [],
+  "permissions": [],
+  "compacted": null,
+  "ext": {},
+  "lastSeq": 8
+}

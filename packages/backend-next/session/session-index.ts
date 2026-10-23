@@ -15,12 +15,14 @@ export function cardOf(row: SessionIndexRow): SessionCard {
   const { meta } = row
   return {
     id: meta.id, kind: meta.kind, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
-    providerId: meta.providerId, modelId: meta.modelId, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastSeq: row.lastSeq,
+    providerId: meta.providerId, modelId: meta.modelId, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastSeq: row.lastSeq,
   }
 }
 
+const SESSION_INDEX_VERSION = 2
+
 interface SessionIndexFile {
-  readonly version: 1
+  readonly version: number
   readonly rows: Readonly<Record<string, SessionIndexRow>>
 }
 
@@ -34,7 +36,7 @@ export class SessionIndex {
 
   static async load(storage: Storage): Promise<SessionIndex> {
     const parsed = await storage.readJson<SessionIndexFile>(storage.pathOf('sessions-index.json'))
-    const rows = parsed !== null && parsed.version === 1 ? { ...parsed.rows } : {}
+    const rows = parsed !== null && parsed.version === SESSION_INDEX_VERSION ? { ...parsed.rows } : {}
     return new SessionIndex(storage, rows)
   }
 
@@ -84,7 +86,7 @@ export class SessionIndex {
   }
 
   private write(): Promise<void> {
-    const snapshot: SessionIndexFile = { version: 1, rows: this.rows }
+    const snapshot: SessionIndexFile = { version: SESSION_INDEX_VERSION, rows: this.rows }
     this.writing = this.writing.then(() => this.storage.writeJson(this.storage.pathOf('sessions-index.json'), snapshot))
     return this.writing
   }

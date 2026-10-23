@@ -33,7 +33,7 @@ const notices = async (w: World, id: string): Promise<readonly FoldedNotice[]> =
 
 const card = (patch: Partial<SessionCard> & Pick<SessionCard, 'id'>): SessionCard => ({
   kind: 'project', title: null, workdir: '/w', parentSessionId: null, ordinal: null, channel: null, providerId: null, modelId: null,
-  archived: false, deleted: false, createdAt: 1, updatedAt: 1, lastSeq: 1, ...patch,
+  pinned: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, lastSeq: 1, ...patch,
 })
 
 const user = (id: string, seq: number, patch: Partial<FoldedUserMessage> = {}): FoldedUserMessage => ({

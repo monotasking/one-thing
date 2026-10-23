@@ -19,6 +19,7 @@ export interface FoldedMeta {
   readonly modelId: string | null
   readonly loadedTools?: readonly string[]
   readonly yolo: boolean
+  readonly pinned: boolean
   readonly archived: boolean
   readonly deleted: boolean
   readonly createdAt: number | null
@@ -123,7 +124,7 @@ export interface FoldOptions {
 export function emptyFold(sessionId: string): FoldedSession {
   return {
     meta: {
-      id: sessionId, kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false,
+      id: sessionId, kind: 'chat', title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false,
       archived: false, deleted: false, createdAt: null, updatedAt: null, ledgerVersion: 0,
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
@@ -170,6 +171,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, meta: { ...state.meta, providerId: record.data.providerId, modelId: record.data.modelId } }
     case 'session/yolo-changed':
       return { ...state, meta: { ...state.meta, yolo: record.data.yolo } }
+    case 'session/pinned':
+      return { ...state, meta: { ...state.meta, pinned: record.data.pinned } }
     case 'session/compacted':
       return { ...state, compacted: { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq } }
     case 'branch/created':

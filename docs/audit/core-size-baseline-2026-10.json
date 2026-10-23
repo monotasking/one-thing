@@ -96,7 +96,7 @@
       ]
     },
     "session": {
-      "lines": 1821,
+      "lines": 1929,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -138,7 +138,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1447,
+      "lines": 1459,
       "classes": [
         "BashTool",
         "FileTool",
@@ -151,7 +151,7 @@
       ]
     }
   },
-  "rootLines": 215,
-  "contractLines": 1896,
-  "totalLines": 11693
+  "rootLines": 243,
+  "contractLines": 1936,
+  "totalLines": 11881
 }

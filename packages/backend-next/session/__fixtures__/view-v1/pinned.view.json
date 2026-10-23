@@ -1,0 +1,12 @@
+[
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "第一句"
+      }
+    ]
+  }
+]

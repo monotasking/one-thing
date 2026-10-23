@@ -55,6 +55,27 @@ export function sessionRoutes(sessions: Sessions): Hono {
     const input = c.req.valid('json')
     return c.json(await (await open(input.sessionId)).loadTools(input.names))
   })
+  app.post('/api/session/rename', zValidator('json', commands.rename.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).rename(input.title, 'user'))
+  })
+  app.post('/api/session/archive', zValidator('json', commands.archive.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).archive(input.archived))
+  })
+  app.post('/api/session/pin', zValidator('json', commands.pin.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).pin(input.pinned))
+  })
+  app.post('/api/session/delete', zValidator('json', commands.delete.input, invalidInput), async (c) => c.json(await sessions.delete(c.req.valid('json').sessionId)))
+  app.post('/api/session/setWorkdir', zValidator('json', commands.setWorkdir.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await sessions.setWorkdir(input.sessionId, input.workdir))
+  })
+  app.post('/api/session/setModel', zValidator('json', commands.setModel.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).setModel(input.providerId, input.modelId))
+  })
   app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, c.req.valid('json'))))
   app.post('/api/session/get', zValidator('json', queries.get.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).fold()))
   app.post('/api/session/ledger', zValidator('json', queries.ledger.input, invalidInput), async (c) => {
@@ -79,7 +100,9 @@ export function sessionRoutes(sessions: Sessions): Hono {
 
 function listPage(sessions: Sessions, input: QueryInput<SessionContract, 'list'>): Page<SessionCard> {
   const limit = clampPageLimit(input.limit)
-  const rows = sessions.list({ parent: input.parent, channel: input.channel }).filter((row) => !row.meta.deleted)
+  const archived = input.archived ?? false
+  const listed = sessions.list({ parent: input.parent, channel: input.channel }).filter((row) => !row.meta.deleted && row.meta.archived === archived)
+  const rows = input.parent === undefined ? [...listed.filter((row) => row.meta.pinned), ...listed.filter((row) => !row.meta.pinned)] : listed
   const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex((row) => row.meta.id === input.cursor) + 1)
   const slice = rows.slice(start, start + limit)
   return { items: slice.map(cardOf), nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }

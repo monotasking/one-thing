@@ -28,7 +28,7 @@
 规矩:
 
 - `project` 必须带 `workdir`,不能有父;线程的父必须是一个存在、未删除的 `project`;线程不能再开线程(父是线程 → `create` 拒)。
-- 删项目前先删线程:还有未删除的线程时 `session.delete` 拒,具名错误。(10-17:契约里今天还没有 `session.delete` 命令,只有 `session/deleted` 记录;这条等删除命令出现时一起落,`SESSION_HAS_CHILDREN`。)
+- 删项目前先删线程:还有未删除的线程时 `session.delete` 拒,具名错误。(10-23 A-1 已落:`session.delete` 遇到还有没删线程的项目拒 `SESSION_HAS_CHILDREN`,`session.setWorkdir` 对这种项目也拒同一个码。)
 - 不另造「项目」「线程」对象,也不加第二张索引:`sessions-index.json` 的行多 `kind` 与 `parentSessionId` 两格,看板从它和各线程账本折出来。
 
 ## 2. 线程的状态

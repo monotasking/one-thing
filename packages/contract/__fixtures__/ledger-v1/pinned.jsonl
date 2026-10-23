@@ -1,0 +1,8 @@
+{"seq": 1, "time": 4000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "pinned"}}
+{"seq": 2, "time": 4001, "type": "session/created", "data": {"kind": "coding", "title": "置顶前", "workdir": "/w"}}
+{"seq": 3, "time": 4002, "type": "session/pinned", "data": {"pinned": true}}
+{"seq": 4, "time": 4003, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "第一句", "attachments": [], "source": "user"}}
+{"seq": 5, "time": 4004, "type": "session/renamed", "data": {"title": "置顶后", "by": "user"}}
+{"seq": 6, "time": 4005, "type": "session/pinned", "data": {"pinned": false}}
+{"seq": 7, "time": 4006, "type": "session/pinned", "data": {"pinned": true}}
+{"seq": 8, "time": 4007, "type": "session/archived", "data": {"archived": true}}

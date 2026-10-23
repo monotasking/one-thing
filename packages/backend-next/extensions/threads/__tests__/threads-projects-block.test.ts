@@ -75,7 +75,7 @@ describe('环境块 projects:工具面含 project_send 的会话每轮现取一�
   }, 20_000)
 
   it('纯函数:listedProjects 只要没归档没删的 project、去掉自己、按最近活动倒序(同刻按 id);renderProjects 空表不出块', () => {
-    const base = { kind: 'project' as const, title: null, workdir: '/w', parentSessionId: null, ordinal: null, channel: null, providerId: null, modelId: null, archived: false, deleted: false, createdAt: 1, lastSeq: 1 }
+    const base = { kind: 'project' as const, title: null, workdir: '/w', parentSessionId: null, ordinal: null, channel: null, providerId: null, modelId: null, pinned: false, archived: false, deleted: false, createdAt: 1, lastSeq: 1 }
     const cards = [
       { ...base, id: 'b', updatedAt: 5 }, { ...base, id: 'a', updatedAt: 5 }, { ...base, id: 'new', updatedAt: 9 }, { ...base, id: 'self', updatedAt: 99 },
       { ...base, id: 'old', archived: true, updatedAt: 50 }, { ...base, id: 'chat', kind: 'chat' as const, updatedAt: 60 },

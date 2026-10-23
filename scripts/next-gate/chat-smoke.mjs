@@ -217,6 +217,20 @@ try {
     check('⑤ --coding 后面直接跟正文:正文不被吃掉、建的是 coding 会话、相对的 --workdir 解析成绝对路径、一轮 completed',
       switched.code === 0 && switchedCard?.meta?.kind === 'coding' && switchedCard?.meta?.workdir === workdir && switchedUser?.data.content === '修一下登录' && recordsOf(switched.lines).at(-1)?.data.outcome === 'completed',
       `code=${switched.code} meta=${JSON.stringify(switchedCard?.meta)}\n${switched.raw.slice(-400)}`)
+    const managedId = cli('session', 'create', 'title=管理冒烟').lines[0]?.id
+    const managed = [
+      cli('session', 'rename', `sessionId=${managedId}`, 'title=  改过的名字 '),
+      cli('session', 'pin', `sessionId=${managedId}`, 'pinned=true'),
+      cli('session', 'archive', `sessionId=${managedId}`, 'archived=true'),
+    ]
+    const shelvedRow = cli('session', 'list', 'archived=true').lines[0]?.items?.find((item) => item.id === managedId)
+    const deletedManaged = cli('session', 'delete', `sessionId=${managedId}`)
+    const stillListed = cli('session', 'list', 'archived=true').lines[0]?.items?.some((item) => item.id === managedId)
+    check('⑤ CLI 管会话(U47 A-1):rename 答去掉首尾空白的标题、pin / archive 答切完的值;list archived=true 里这一行标题、pinned、archived 都对;delete 答 { deleted: true, aborted: false };删了以后 list 不再列它',
+      JSON.stringify(managed.map((result) => result.lines[0])) === JSON.stringify([{ title: '改过的名字' }, { pinned: true }, { archived: true }])
+        && shelvedRow?.title === '改过的名字' && shelvedRow.pinned === true && shelvedRow.archived === true
+        && deletedManaged.code === 0 && JSON.stringify(deletedManaged.lines[0]) === '{"deleted":true,"aborted":false}' && stillListed === false,
+      JSON.stringify({ managed: managed.map((result) => result.raw), shelvedRow, deleted: deletedManaged.raw, stillListed }))
 
     const attachDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-attach-'))
     try {

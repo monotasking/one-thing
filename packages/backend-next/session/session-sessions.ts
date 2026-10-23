@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import type { SessionEnvironment } from '@onething/contract/stages'
 import type { Storage } from '@onething/backend-next/storage'
-import { Session, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
+import { Session, requireWorkdir, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import { messagesOnBranch } from './session-model-view.js'
@@ -40,12 +38,14 @@ export type SessionsListener = (info: SessionAppended) => void
 
 type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'> & { readonly defaultYolo: () => boolean }
 
+const ENVIRONMENT_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/yolo-changed', 'session/workdir-changed', 'session/model-changed'])
+
 export class Sessions implements NoticeBoard {
   private readonly open_ = new Map<string, Promise<Session>>()
   private readonly listeners = new Set<SessionsListener>()
   private readonly deps: SessionsDeps
   private contributionRevision = 0
-  private creating: Promise<unknown> = Promise.resolve()
+  private lineage: Promise<unknown> = Promise.resolve()
 
   private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: SessionsDeps) {
     this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
@@ -111,7 +111,18 @@ export class Sessions implements NoticeBoard {
   }
 
   async rename(id: string, title: string, by: 'user' | `ext:${string}`): Promise<void> {
-    await (await this.require(id)).appendMeta({ type: 'session/renamed', data: { title, by } })
+    await (await this.require(id)).rename(title, by)
+  }
+
+  async delete(id: string): Promise<{ deleted: true; aborted: boolean }> {
+    const session = await this.require(id)
+    const aborted = await this.inLineage(() => session.stopForDeletion())
+    await session.finishDeletion()
+    return { deleted: true, aborted }
+  }
+
+  setWorkdir(id: string, workdir: string): Promise<{ workdir: string }> {
+    return this.inLineage(async () => (await this.require(id)).setWorkdir(workdir))
   }
 
   async send(id: string, input: SendInput): Promise<SendResult> {
@@ -150,9 +161,13 @@ export class Sessions implements NoticeBoard {
   }
 
   create(input: CreateSessionInput = {}): Promise<Session> {
-    const created = this.creating.then(() => this.createNow(input))
-    this.creating = created.catch(() => null)
-    return created
+    return this.inLineage(() => this.createNow(input))
+  }
+
+  private inLineage<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.lineage.then(task)
+    this.lineage = next.catch(() => null)
+    return next
   }
 
   private async createNow(input: CreateSessionInput): Promise<Session> {
@@ -162,7 +177,7 @@ export class Sessions implements NoticeBoard {
     const kind = input.kind ?? (input.workdir === undefined && input.parentSessionId === undefined ? 'chat' : 'coding')
     if (kind === 'project' && input.parentSessionId !== undefined) throw new ContractError('PROJECT_WITH_PARENT', `project 会话不能有父会话(给了 parentSessionId ${input.parentSessionId})`)
     if (kind === 'project' && input.workdir === undefined) throw new ContractError('PROJECT_WITHOUT_WORKDIR', 'project 会话必须带工作目录')
-    const thread = input.parentSessionId === undefined ? null : this.threadPlace(kind, input.parentSessionId, input.workdir)
+    const thread = input.parentSessionId === undefined ? null : await this.threadPlace(kind, input.parentSessionId, input.workdir)
     const workdir = thread === null ? input.workdir : thread.workdir
     if (kind === 'coding' && workdir === undefined) throw new ContractError('CODING_WITHOUT_WORKDIR', 'coding 会话必须带工作目录')
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
@@ -183,10 +198,12 @@ export class Sessions implements NoticeBoard {
     return session
   }
 
-  private threadPlace(kind: SessionKind, parentSessionId: string, workdir: string | undefined): ThreadPlace {
+  private async threadPlace(kind: SessionKind, parentSessionId: string, workdir: string | undefined): Promise<ThreadPlace> {
     if (kind !== 'coding') throw new ContractError('PARENT_NOT_ALLOWED', `${kind} 会话不能带 parentSessionId:只有 coding 会话能做项目里的线程`)
     const parent = this.index.get(parentSessionId)
-    if (parent === null || parent.meta.deleted) throw new ContractError('PARENT_NOT_FOUND', `父会话不存在或已删除:${parentSessionId}`)
+    const openedParent = this.open_.get(parentSessionId)
+    const parentBeingDeleted = openedParent !== undefined && !(await openedParent).isLive()
+    if (parent === null || parent.meta.deleted || parentBeingDeleted) throw new ContractError('PARENT_NOT_FOUND', `父会话不存在或已删除:${parentSessionId}`)
     if (parent.meta.kind !== 'project') throw new ContractError('PARENT_NOT_PROJECT', `父会话 ${parentSessionId} 是 ${parent.meta.kind} 会话,不是 project;线程只能开在项目下`)
     const projectWorkdir = parent.meta.workdir ?? undefined
     if (workdir !== undefined && workdir !== projectWorkdir) throw new ContractError('THREAD_WORKDIR_MISMATCH', `线程的工作目录 ${workdir} 与项目的 ${projectWorkdir ?? '(无)'} 不同;不写就继承项目的`)
@@ -203,7 +220,7 @@ export class Sessions implements NoticeBoard {
         onAppended: async (info) => {
           session?.onAppended(info)
           await this.index.update(info)
-          if (info.record.type === 'session/yolo-changed') this.refreshEnvironments(info.sessionId)
+          if (ENVIRONMENT_INPUT_RECORDS.has(info.record.type)) this.refreshEnvironments(info.sessionId)
           for (const listener of this.listeners) listener(info)
         },
       })
@@ -230,10 +247,4 @@ export class Sessions implements NoticeBoard {
 function requireChannel(channel: SessionChannel): void {
   if (channel.id.length === 0 || channel.peer.id.length === 0) throw new Error('渠道会话要有渠道 id 与对方 id')
   if (channel.peer.kind !== 'user' && channel.peer.kind !== 'group') throw new Error(`渠道会话的对方只能是 user 或 group,不是 ${String(channel.peer.kind)}`)
-}
-
-async function requireWorkdir(workdir: string): Promise<void> {
-  if (!path.isAbsolute(workdir)) throw new ContractError('WORKDIR_NOT_ABSOLUTE', `工作目录 ${workdir} 不是绝对路径;相对路径由客户端按自己的当前目录解析后再发`)
-  const isDirectory = await fs.stat(workdir).then((stat) => stat.isDirectory(), () => false)
-  if (!isDirectory) throw new ContractError('WORKDIR_NOT_FOUND', `工作目录 ${workdir} 不存在或不是目录`)
 }

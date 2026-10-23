@@ -76,6 +76,7 @@ export type SessionDeleted = Rec<'session/deleted', Record<string, never>>
 export type SessionWorkdirChanged = Rec<'session/workdir-changed', { readonly workdir: string | null }>
 export type SessionModelChanged = Rec<'session/model-changed', { readonly providerId: string; readonly modelId: string }>
 export type SessionYoloChanged = Rec<'session/yolo-changed', { readonly yolo: boolean }>
+export type SessionPinned = Rec<'session/pinned', { readonly pinned: boolean }>
 
 export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}` }>
 
@@ -207,7 +208,7 @@ export type ExtRecord = Rec<`ext/${string}`, unknown>
 
 export type SessionRecord =
   | LedgerOpened
-  | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionYoloChanged | SessionCompacted
+  | SessionCreated | SessionRenamed | SessionArchived | SessionDeleted | SessionWorkdirChanged | SessionModelChanged | SessionYoloChanged | SessionPinned | SessionCompacted
   | BranchCreated
   | MessageUser | MessageDeleted
   | RunStart | RunRejected | RunEnd | RunStageChanged
@@ -223,7 +224,7 @@ export type SealedSessionRecord = SessionRecord & { readonly seq: number; readon
 
 export const SESSION_RECORD_TYPES = [
   'ledger/opened',
-  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/compacted',
+  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/pinned', 'session/compacted',
   'branch/created',
   'message/user', 'message/deleted',
   'run/start', 'run/rejected', 'run/end', 'run/stage-changed',

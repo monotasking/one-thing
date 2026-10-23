@@ -40,6 +40,7 @@ export const sessionCardSchema = z.object({
   channel: sessionChannelSchema.nullable(),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
+  pinned: z.boolean(),
   archived: z.boolean(),
   deleted: z.boolean(),
   createdAt: z.number().nullable(),
@@ -94,7 +95,7 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡、切 YOLO 开关、加载按需工具;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建、开分支、发消息、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
       description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
@@ -131,11 +132,41 @@ export const sessionContract = defineContract('session', '会话:建、开分支
       input: z.object({ sessionId: z.string().min(1), names: z.array(z.string().min(1)).min(1) }),
       output: z.object({ loadedTools: z.array(z.string()) }),
     },
+    rename: {
+      description: '改会话标题:去掉首尾空白后记 session/renamed(by user),答记下的标题;去掉空白后是空的整条拒(TITLE_EMPTY);和现在一样不记。扩展(比如自动起标题)改名走扩展 api,记 by ext:<id>',
+      input: z.object({ sessionId: z.string().min(1), title: z.string() }),
+      output: z.object({ title: z.string() }),
+    },
+    archive: {
+      description: '归档或取消归档:记 session/archived,答切完的值;和现在一样不记。归档只是收起来:账本、索引、发话都照旧,session.list 缺省不列它(给 archived: true 才列);项目归档不连带它的线程',
+      input: z.object({ sessionId: z.string().min(1), archived: z.boolean() }),
+      output: z.object({ archived: z.boolean() }),
+    },
+    pin: {
+      description: '置顶或取消置顶:记 session/pinned,答切完的值;和现在一样不记。置顶记在会话自己的账本里,各端看到的一样;session.list 按最近更新排时置顶的排在前面(两段里各自仍按最近更新排),给 parent 列线程时照旧只按序号排',
+      input: z.object({ sessionId: z.string().min(1), pinned: z.boolean() }),
+      output: z.object({ pinned: z.boolean() }),
+    },
+    delete: {
+      description: '删会话(软删除):记 session/deleted。账本与文件都留在磁盘上,查询(get、ledger 这些)照旧读得到;session.list 不再列它,命令对它一律答 SESSION_NOT_FOUND,它的 id 也不能再拿来建会话。有轮在跑时先以 user 中止(每条在跑的分支记 run/end aborted),排着队的轮不再起,收场之后才记删除;删完这个会话的后台命令整组杀掉、工具的临时目录删掉。项目里还有没删的线程时整条拒(SESSION_HAS_CHILDREN,先删线程)。答 aborted:删之前有没有正在跑的轮被中止',
+      input: sessionIdInput,
+      output: z.object({ deleted: z.literal(true), aborted: z.boolean() }),
+    },
+    setWorkdir: {
+      description: '换会话的工作目录:记 session/workdir-changed,答换后的目录;和现在一样不记。只收存在的绝对路径(WORKDIR_NOT_ABSOLUTE / WORKDIR_NOT_FOUND);chat 会话不带工作目录(CHAT_WITH_WORKDIR,要工作目录就建 coding 会话);项目里的线程跟项目走、不能单独换(WORKDIR_FOLLOWS_PROJECT);还有没删的线程的项目不能换(SESSION_HAS_CHILDREN);有轮在跑时不能换(SESSION_RUNNING,等它收场或先中止)。换完会话环境重算(发 session.environment-changed),之后的轮读写哪里不问、bash 的哪些命令不问,都按新目录算',
+      input: z.object({ sessionId: z.string().min(1), workdir: z.string().min(1) }),
+      output: z.object({ workdir: z.string() }),
+    },
+    setModel: {
+      description: '换会话的模型:记 session/model-changed,答换后的服务商与模型。只收 models.list 里列着的(MODEL_NOT_FOUND);会话原先没指定模型(用缺省的)时照样记下;和会话记着的一样不记。从下一轮起生效:正在跑的这一轮从头到尾用它开始时的模型。项目里的线程有自己的模型,可以单独换',
+      input: z.object({ sessionId: z.string().min(1), providerId: z.string().min(1), modelId: z.string().min(1) }),
+      output: z.object({ providerId: z.string(), modelId: z.string() }),
+    },
   },
   queries: {
     list: {
-      description: '会话列表,按最近更新排,游标分页;给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的',
-      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), parent: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional() }),
+      description: '会话列表,删了的不列;按最近更新排、置顶的排在前面,游标分页。缺省只列没归档的,给 archived: true 只列归档了的(给 false 同缺省);给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排、不分置顶;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), archived: z.boolean().optional(), parent: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional() }),
       output: z.custom<Page<SessionCard>>(),
     },
     get: {
@@ -181,7 +212,12 @@ export const sessionContract = defineContract('session', '会话:建、开分支
     'session.notice': { description: '会话里记了一条通知(notice/posted):别的会话替它干完的活的最终回复、要授权、状态或文件;通知不让这个会话跑一轮,下次跑时模型看得到它', payload: z.object({ sessionId: z.string(), id: z.string(), kind: z.enum(['reply', 'permission', 'status', 'file']) }), recover: 'get' },
   },
   errors: {
-    SESSION_NOT_FOUND: '没有这个会话',
+    SESSION_NOT_FOUND: '没有这个会话;命令对已删除的会话也答这个(查询照旧读得到)',
+    SESSION_HAS_CHILDREN: '项目里还有没删的线程:删项目、换项目的工作目录都要先删线程',
+    SESSION_RUNNING: '这个会话有轮在跑,不能换工作目录;等它收场或先中止',
+    TITLE_EMPTY: '标题去掉首尾空白后是空的',
+    MODEL_NOT_FOUND: '模型列表(models.list)里没有这个服务商的这个模型',
+    WORKDIR_FOLLOWS_PROJECT: '线程的工作目录永远跟项目的,不能单独换',
     SESSION_EXISTS: '这个 id 的会话已经有了(删了的也算);不给 id 就由后端生成',
     SESSION_ID_INVALID: '会话 id 只能是 1–128 个字母、数字、_ 或 -;不给 id 就由后端生成',
     MESSAGE_NOT_FOUND: '这个会话里没有这条消息,或它已删除',
