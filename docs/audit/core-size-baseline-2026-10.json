@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1793,
+      "lines": 1802,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -37,6 +37,7 @@
         "ProcessTool",
         "Provider",
         "ProviderHttpError",
+        "SignalBatch",
         "StageTransformError",
         "Tool",
         "ToolArgsError"
@@ -77,7 +78,7 @@
       ]
     },
     "process": {
-      "lines": 290,
+      "lines": 355,
       "classes": [
         "BackgroundCommands",
         "Processes"
@@ -128,7 +129,7 @@
       ]
     },
     "signal": {
-      "lines": 46,
+      "lines": 50,
       "classes": [
         "SignalBatch",
         "SignalBus"
@@ -153,7 +154,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1462,
+      "lines": 1451,
       "classes": [
         "BashTool",
         "FileTool",
@@ -167,6 +168,6 @@
     }
   },
   "rootLines": 273,
-  "contractLines": 2074,
-  "totalLines": 13753
+  "contractLines": 2075,
+  "totalLines": 13821
 }

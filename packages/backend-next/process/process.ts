@@ -3,10 +3,13 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
+import { openPty, type PtyExit, type PtyHandle, type PtyOptions } from './process-pty.js'
 
 export { BackgroundCommands, BACKGROUND_OUTPUT_SIGNAL } from './process-background.js'
 export type { BackgroundCommandsOptions, BackgroundExit, BackgroundLaunch, BackgroundStarted } from './process-background.js'
 export { backgroundRoutes } from './process-routes.js'
+export { openPty } from './process-pty.js'
+export type { Pty, PtyExit, PtyHandle, PtyOptions } from './process-pty.js'
 
 export interface SpawnOptions {
   readonly cwd?: string
@@ -38,7 +41,7 @@ export interface WorkerHandle {
 export interface ProcessRow {
   readonly id: number
   readonly owner: string
-  readonly kind: 'child' | 'worker'
+  readonly kind: 'child' | 'worker' | 'pty'
   readonly pid: number | null
   readonly label: string
 }
@@ -157,6 +160,28 @@ export class Processes {
       onMessage: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
       terminate,
     }
+  }
+
+  async pty(owner: string, file: string, args: readonly string[], options: PtyOptions): Promise<PtyHandle> {
+    const pty = await openPty(file, args, options)
+    const id = this.nextId++
+    const untrack = this.trackGroup(pty.pid)
+    const exited = pty.exited.then((exit) => {
+      signalGroup(pty.pid, 'SIGKILL')
+      untrack()
+      this.tracked.delete(id)
+      return exit
+    })
+    const close = async (): Promise<PtyExit> => {
+      if (!this.tracked.has(id)) return exited
+      signalGroup(pty.pid, 'SIGHUP')
+      const cancel = this.options.clock.setTimeout(() => { signalGroup(pty.pid, 'SIGKILL') }, this.options.killGraceMs ?? PROCESS_KILL_GRACE_MS)
+      const exit = await exited
+      cancel()
+      return exit
+    }
+    this.tracked.set(id, { row: { id, owner, kind: 'pty', pid: pty.pid, label: [file, ...args].join(' ').slice(0, 120) }, stop: async () => { await close() } })
+    return { pid: pty.pid, exited, onData: pty.onData, write: pty.write, resize: pty.resize, close }
   }
 
   list(owner?: string): ProcessRow[] {

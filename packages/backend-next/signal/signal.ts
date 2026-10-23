@@ -26,13 +26,18 @@ export class SignalBus {
 
 export const SIGNAL_BATCH_MS = 16
 
+export interface SignalBatchFrame {
+  readonly seq: number
+  readonly text: string
+}
+
 export class SignalBatch<Source extends object> {
   private pending = ''
   private seq = 0
   private cancelBatch: (() => void) | null = null
 
   constructor(
-    private readonly signals: SignalBus,
+    private readonly signals: { emit(name: string, payload: Source & SignalBatchFrame): void },
     private readonly clock: Clock,
     private readonly name: string,
     private readonly source: Source,

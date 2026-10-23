@@ -8,6 +8,8 @@ const REAL_PROCESS_FILES = [
   'apps/cli-next/__tests__/cli-next-backend.test.ts',
   'packages/backend-next/__tests__/backend-standalone-main.test.ts',
   'packages/backend-next/extensions/mcp/__tests__/mcp-stdio.test.ts',
+  'packages/backend-next/extensions/terminal/__tests__/terminal-extension.test.ts',
+  'packages/backend-next/process/__tests__/process-pty.test.ts',
 ]
 
 export default defineConfig({

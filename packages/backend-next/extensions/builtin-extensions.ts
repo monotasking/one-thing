@@ -20,6 +20,7 @@ import { pinyinExtension } from './pinyin/pinyin-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
 import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
+import { terminalExtension } from './terminal/terminal-extension.js'
 import { timerExtension } from './timer/timer-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
 import { translateExtension } from './translate/translate-extension.js'
@@ -42,6 +43,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   openrouterExtension,
   grokExtension,
   workspaceExtension,
+  terminalExtension,
   pinyinExtension,
   projectInstructionsExtension,
   costExtension,

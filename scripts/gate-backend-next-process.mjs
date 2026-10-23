@@ -15,6 +15,8 @@
  *   ② bash 在伪终端里跑、命令规则判断正常(wasm 读到了的证据):假服务商发一次 `bash tty`,权限卡带「…以后不问」
  *      (`alwaysLabel` 不为 null 只在解析器加载成功、把命令归了类时才有)→ 答 always → 结果是一个终端设备名加 `[exit 0]`;
  *      同一工作目录的新会话再跑同一类命令不出卡;
+ *   ⑨ 终端扩展(U47 A-4):`terminal.open` 在工作目录里起登录 shell(门钉 `SHELL=/bin/sh`)→ 写一行 → `replay` 读回输出与终端
+ *      设备名 → `close` 后 shell 进程没了、列表空;
  *   ③ SIGTERM:桌面给的宽限内退、退出码 0、发现文件删掉;
  *   ④ 门把自己那一头管道关掉:后端走同一条收尾路退出(退出码 0、发现文件删掉、日志记「parent lifeline closed」);
  *   ⑤ 监督那一半(`scripts/gate-backend-next-process/supervisor-entry.ts`,桌面真用的 `BackendProcess`):拉起 → `kill -9`
@@ -98,6 +100,7 @@ function gateEnv(store, extra = {}) {
     ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',
     ONETHING_NEXT_PROVIDER: 'fake',
     ONETHING_NEXT_MODEL: 'fake-1',
+    SHELL: '/bin/sh',
     ...extra,
   }
 }
@@ -265,6 +268,18 @@ async function runDirect(runtime) {
       check(againRecords !== undefined && !againRecords.some(r => r.type.startsWith('permission/')) && againRecords.find(r => r.type === 'toolCall/result')?.data?.ok === true,
         `${label} ② 答了「以后不问」:同一工作目录的新会话再跑 tty 不出卡、结果 ok`, JSON.stringify((againRecords ?? []).map(r => r.type)))
     }
+
+    const terminal = await call(record, 'terminal', 'open', { cwd: workdir })
+    await call(record, 'terminal', 'write', { terminalId: terminal.terminalId, data: 'echo gate-$((6*7)) $(tty)\r' })
+    const replayed = await pollFor(async () => {
+      const answer = await call(record, 'terminal', 'replay', { terminalId: terminal.terminalId })
+      return /gate-42 \/dev\/(ttys\d+|pts\/\d+)/.test(answer.chunks.map(chunk => chunk.text).join('')) ? answer : undefined
+    }, 20_000)
+    const terminalClosed = await call(record, 'terminal', 'close', { terminalId: terminal.terminalId })
+    const terminalsLeft = await call(record, 'terminal', 'list', {})
+    check(terminal.status === 'running' && terminal.shell === '/bin/sh' && replayed?.dropped === null && terminalClosed.status === 'exited' && !alive(terminal.pid) && terminalsLeft.items.length === 0,
+      `${label} ⑨ 终端扩展用核心的伪终端(node-pty 在这个运行时下):open 在工作目录里起登录 shell → write 一行 → replay 读回 gate-42 与终端设备名 → close 后 shell 进程没了、列表空`,
+      JSON.stringify({ terminal, lastSeq: replayed?.lastSeq, terminalClosed, terminalsLeft }).slice(0, 400))
 
     const sigtermAt = Date.now()
     first.child.kill('SIGTERM')

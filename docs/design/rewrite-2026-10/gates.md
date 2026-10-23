@@ -71,6 +71,7 @@
 | ⓪ | 带 `--use-env-proxy` 的 `fetch https://…` 在门开的假代理上留下 `CONNECT 主机:443`;对照:不带旗子的一条都不留 |
 | ① | 门自己当父进程拉起(带两个旗子、管道接在第 3 格):发现文件活着、pid 对得上、拿里面的 token 打得通 `backend.status`(store 是临时目录)、日志 `log/backend.log` 的 `backend ready` 记着 `exitWithParent: true`、进程名 `onething-backend-next` |
 | ② | 假服务商发 `bash tty`:权限卡带「…以后不问」(`alwaysLabel` 不为 null —— 只有解析器的 wasm 读到了、命令归了类才有);答 always 后结果是终端设备名加 `[exit 0]`(`node-pty` 在这个运行时下加载、起得了命令);同一工作目录的新会话再跑同一类不出卡 |
+| ⑨ | 紧跟 ② 跑(U47 A-4,`terminal.md`):`terminal.open` 在工作目录里起登录 shell(门给后端钉 `SHELL=/bin/sh`)→ 写一行 `echo gate-$((6*7)) $(tty)` → `replay` 读回 `gate-42` 与终端设备名 → `close` 后 shell 进程没了、`list` 空。证的是终端扩展经核心伪终端原语起的 shell 在打包产物、这个运行时下能用 |
 | ③ | SIGTERM:桌面给的宽限(11 秒)内退出、退出码 0、发现文件删掉;细节里打出后端自己记的收尾毫秒数 |
 | ④ | 门把自己那一头管道关掉:同一条收尾路退出、退出码 0、发现文件删掉、日志记 `parent lifeline closed` |
 | ⑤ | 桌面真用的 `BackendProcess` 拿新后端的自述(`backend-next-profile.ts`)驱动:拉起(不是借来的)→ `kill -9` 重拉(新 pid、新 token,新地址进后端状态、拿它打得通)→「重启」→ `stop()`;每次拉起都接了管道 |

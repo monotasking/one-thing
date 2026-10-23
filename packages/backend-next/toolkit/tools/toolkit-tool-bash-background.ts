@@ -5,7 +5,7 @@ import { killProcessGroup } from '../toolkit-process-tool.js'
 import type { ToolContext } from '../toolkit-tool.js'
 import { BashLogScreen } from './toolkit-tool-bash-log.js'
 import { BACKGROUND_LOG_PREFIX } from './toolkit-tool-bash-output.js'
-import { signalName, spawnBash } from './toolkit-tool-bash-terminal.js'
+import { spawnBash } from './toolkit-tool-bash-terminal.js'
 
 export const BACKGROUND_LOG_FLUSH_MS = 500
 
@@ -39,11 +39,11 @@ export async function startInBackground(ctx: ToolContext, command: string): Prom
       append(screen.settledText('cursor'))
     }, BACKGROUND_LOG_FLUSH_MS)
   })
-  child.onExit(({ exitCode, signal }) => {
+  void child.exited.then(({ exitCode, signal }) => {
     killProcessGroup(child.pid)
     untrack()
     flush.cancel?.()
-    void screen.restText().catch(() => '').then((rest) => { log.end(rest, () => { resolveExit({ exitCode, signal: signalName(signal) }) }) })
+    void screen.restText().catch(() => '').then((rest) => { log.end(rest, () => { resolveExit({ exitCode, signal }) }) })
   })
   return { number: started.number, pid: child.pid, outputFile: started.outputFile }
 }

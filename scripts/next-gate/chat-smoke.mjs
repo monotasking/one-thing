@@ -15,7 +15,7 @@ const outsideDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-outsi
 const discoveryFile = path.join(store, 'run', 'http.json')
 const env = real
   ? { ...process.env, ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
-  : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
+  : { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file', SHELL: '/bin/sh' }
 if (real && !process.env.ONETHING_NEXT_DEEPSEEK_KEY) {
   console.error('[chat-smoke] --real 要设 ONETHING_NEXT_DEEPSEEK_KEY')
   process.exit(2)
@@ -259,6 +259,28 @@ try {
         && chatFiles.code === 1 && chatFiles.lines[0]?.error?.code === 'NO_WORKDIR',
       JSON.stringify({ filesSession, listed: listedFiles.raw, picked: pickedFile.raw, read: readFile.raw, escaped: escaped.raw, chat: chatFiles.raw }))
     for (const id of pickIds) cli('session', 'delete', `sessionId=${id}`)
+    const terminalDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-terminal-')))
+    const terminalOpened = cli('terminal', 'open', `cwd=${terminalDir}`)
+    const terminalId = terminalOpened.lines[0]?.terminalId
+    const terminalWrote = cli('terminal', 'write', '--input', JSON.stringify({ terminalId, data: 'echo smoke-$((6*7))\r' }))
+    const terminalReplayed = await pollFor(() => {
+      const answer = cli('terminal', 'replay', `terminalId=${terminalId}`).lines[0]
+      return answer?.chunks?.map((chunk) => chunk.text).join('').includes('smoke-42') ? answer : undefined
+    })
+    const terminalTail = cli('terminal', 'replay', `terminalId=${terminalId}`, `afterSeq=${terminalReplayed?.lastSeq}`).lines[0]
+    const terminalClosed = cli('terminal', 'close', `terminalId=${terminalId}`)
+    const terminalsLeft = cli('terminal', 'list').lines[0]?.items
+    const terminalGone = cli('terminal', 'write', '--input', JSON.stringify({ terminalId, data: 'x' }))
+    rmSync(terminalDir, { recursive: true, force: true })
+    check('⑤ CLI 终端(U47 A-4):terminal open 在给的目录里起登录 shell(冒烟钉 SHELL=/bin/sh);write 一行 echo,replay 读回 smoke-42、序号从 1 连续、dropped null;afterSeq=lastSeq 只答之后的;close 答 status exited、shell 进程没了;list 空;再写答 TERMINAL_NOT_FOUND、退出码 1',
+      terminalOpened.code === 0 && terminalOpened.lines[0]?.status === 'running' && terminalOpened.lines[0]?.cwd === terminalDir && terminalOpened.lines[0]?.shell === '/bin/sh'
+        && terminalWrote.code === 0 && terminalWrote.lines[0]?.ok === true
+        && terminalReplayed?.dropped === null && terminalReplayed.chunks.length === terminalReplayed.lastSeq && terminalReplayed.chunks.every((chunk, index) => chunk.seq === index + 1)
+        && terminalTail?.dropped === null && terminalTail.chunks.every((chunk) => chunk.seq > terminalReplayed.lastSeq)
+        && terminalClosed.code === 0 && terminalClosed.lines[0]?.status === 'exited' && !alive(terminalOpened.lines[0]?.pid)
+        && JSON.stringify(terminalsLeft) === '[]'
+        && terminalGone.code === 1 && terminalGone.lines[0]?.error?.code === 'TERMINAL_NOT_FOUND',
+      JSON.stringify({ opened: terminalOpened.raw, wrote: terminalWrote.raw, replayed: terminalReplayed, tail: terminalTail, closed: terminalClosed.raw, left: terminalsLeft, gone: terminalGone.raw }))
     const spaceCreated = cli('spaces', 'create', 'id=smoke-space', 'name=冒烟空间')
     const spacedId = cli('session', 'create', 'title=空间里的', '--space', 'smoke-space').lines[0]?.id
     const spacedList = cli('session', 'list', '--space', 'smoke-space').lines[0]?.items
