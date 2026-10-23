@@ -25,11 +25,11 @@ export interface IndexEntry {
 }
 
 export interface PriorSummary {
-  readonly turns: number | null
+  readonly turns: number
 }
 
 export type IndexItem =
-  | { readonly kind: 'summary'; readonly turns: number | null }
+  | { readonly kind: 'summary'; readonly turns: number }
   | { readonly kind: 'turn'; readonly entry: IndexEntry }
 
 export interface HistoryIndex {
@@ -64,11 +64,11 @@ export function renderEntry(entry: IndexEntry): string {
 
 export function renderItem(item: IndexItem): string {
   if (item.kind === 'turn') return renderEntry(item.entry)
-  return item.turns === null ? '- [此前对话的摘要]' : `- [此前 ${item.turns} 轮的摘要]`
+  return `- [此前 ${item.turns} 轮的摘要]`
 }
 
 function turnsIn(item: IndexItem): number {
-  return item.kind === 'turn' ? 1 : item.turns ?? 0
+  return item.kind === 'turn' ? 1 : item.turns
 }
 
 export function buildIndex(turns: readonly SessionTurn[], rolled: number, summary: PriorSummary | null): HistoryIndex {
@@ -92,12 +92,10 @@ export function isIndexText(summary: Inline): boolean {
 }
 
 async function priorSummary(api: ExtensionApi, sessionId: string, turns: readonly SessionTurn[]): Promise<PriorSummary | null> {
-  const last = (await api.ledger.read(sessionId))
-    .flatMap((record) => (record.type === 'session/compacted' && !isIndexText(record.data.summary) ? [record.data.throughMessageId] : []))
-    .at(-1)
-  if (last === undefined) return null
-  const index = turnIndexOf(turns, last)
-  return { turns: index < 0 ? null : index + 1 }
+  const covered = (await api.ledger.read(sessionId))
+    .flatMap((record) => (record.type === 'session/compacted' && !isIndexText(record.data.summary) ? [turnIndexOf(turns, record.data.throughMessageId)] : []))
+    .filter((index) => index >= 0)
+  return covered.length === 0 ? null : { turns: Math.max(...covered) + 1 }
 }
 
 function turnsThrough(turns: readonly SessionTurn[], messageId: string): number {

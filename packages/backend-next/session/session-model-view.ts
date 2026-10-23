@@ -1,3 +1,4 @@
+import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
 import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
@@ -34,7 +35,6 @@ export class ModelView {
   async history(): Promise<readonly ModelMessage[]> {
     const { setup, recorder, context } = this.options
     const fold = this.options.fold()
-    const visible = messagesOnBranch(fold, setup.branchId).filter((m) => !m.deleted)
     const base: View = { runId: setup.runId, messages: await resolveAttachments(modelHistoryOf(fold, setup.branchId), this.options.io), hide: appendable(), replace: {}, compact: null }
     const writers = new Map<string, string>()
     const view = await this.options.stages.transform('view', base, {
@@ -47,8 +47,8 @@ export class ModelView {
     let messages: readonly ModelMessage[] = view.messages
     if (view.compact !== null) {
       const by = writers.get('compact') ?? 'view'
-      const problem = compactionProblem(view.compact.throughMessageId, visible, fold, setup.userMessage.id)
-      if (problem !== null) throw new Error(`扩展 ${by} 交的压缩落点不合法:${problem}`)
+      const problem = landingProblem(view.compact.throughMessageId, setup.branchId, this.options.fold(), setup.userMessage.id)
+      if (problem !== null) throw landingRejection(`扩展 ${by}`, problem, landingProblem(view.compact.throughMessageId, setup.branchId, fold, setup.userMessage.id) === null)
       await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
       messages = await resolveAttachments(modelHistoryOf(this.options.fold(), setup.branchId), this.options.io)
     }
@@ -125,8 +125,7 @@ function onBranchChain(fold: FoldedSession, branchId: string): (item: { readonly
     chain.push({ id: current, untilSeq })
     const branch: FoldedBranch | undefined = fold.branches[current]
     if (!branch) break
-    const fork = branch.fromMessageId === null ? null : fold.messages.find((m) => m.id === branch.fromMessageId)
-    untilSeq = fork ? fork.seq : untilSeq
+    untilSeq = branch.fromMessageId === null ? 0 : fold.messages.find((m) => m.id === branch.fromMessageId)?.seq ?? untilSeq
     current = branch.parentBranchId
   }
   return (item) => chain.some((link) => link.id === item.branchId && (link.untilSeq === null || item.seq <= link.untilSeq))
@@ -161,7 +160,16 @@ function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
   return { id: notice.id, role: 'assistant', content: [{ kind: 'text', text: lines.join('\n') }] }
 }
 
-export function compactionProblem(throughMessageId: string, visible: readonly FoldedMessage[], fold: FoldedSession, currentUserMessageId: string | null): string | null {
+export function landingProblem(throughMessageId: string, branchId: string, fold: FoldedSession, currentUserMessageId: string | null): string | null {
+  return compactionProblem(throughMessageId, messagesOnBranch(fold, branchId).filter((m) => !m.deleted), fold, currentUserMessageId)
+}
+
+export function landingRejection(by: string, problem: string, validBefore: boolean): Error {
+  if (validBefore) return new ContractError('COMPACT_STALE', `会话刚有新动静,再压一次:照之前的历史算的落点现在不合法(${problem})`)
+  return new Error(`${by} 交的压缩落点不合法:${problem}`)
+}
+
+function compactionProblem(throughMessageId: string, visible: readonly FoldedMessage[], fold: FoldedSession, currentUserMessageId: string | null): string | null {
   const index = visible.findIndex((m) => m.id === throughMessageId)
   if (index < 0) return '落点不是这条分支上的消息'
   const current = currentUserMessageId === null ? -1 : visible.findIndex((m) => m.id === currentUserMessageId)

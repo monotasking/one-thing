@@ -58,7 +58,7 @@ describe('档位', () => {
     const calls: Array<Promise<unknown>> = []
     const reader = ext('history-reader', (api) => {
       const sessions = api.sessions as unknown as { history(id: string): Promise<unknown>; compact(id: string, compaction: object): Promise<void> }
-      calls.push(sessions.history('s'), sessions.compact('s', { throughMessageId: 'm1', summary: '摘要', reason: 'manual' }))
+      calls.push(sessions.history('s'), sessions.compact('s', { throughMessageId: 'm1', summary: '摘要', reason: 'manual', historySeq: 1 }))
     })
     for (const tier of ['user', 'dev'] as const) {
       calls.length = 0

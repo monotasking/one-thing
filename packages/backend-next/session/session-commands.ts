@@ -20,7 +20,7 @@ import { SessionEnvironmentState, type ThinkingOf } from './session-environment.
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
-import { compactionProblem, messagesOnBranch, modelHistoryOf } from './session-model-view.js'
+import { landingProblem, landingRejection, messagesOnBranch, modelHistoryOf } from './session-model-view.js'
 import { NOTICE_SIGNAL, permissionNoticeOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
 import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
@@ -110,7 +110,7 @@ export interface SendInput {
 }
 
 export interface BranchInput {
-  readonly fromMessageId: string
+  readonly fromMessageId: string | null
   readonly title?: string
   readonly branchId?: string
 }
@@ -134,6 +134,7 @@ export interface CompactionInput {
   readonly summary: string
   readonly by: `ext:${string}`
   readonly reason: string
+  readonly historySeq: number
 }
 
 export class Session {
@@ -351,12 +352,12 @@ export class Session {
 
   async branch(input: BranchInput): Promise<{ branchId: string }> {
     this.requireLive()
-    const from = this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
+    const from = input.fromMessageId === null ? null : this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
     if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
     const branchId = input.branchId ?? randomUUID()
     if (Object.hasOwn(this.state.branches, branchId)) throw new Error(`分支 ${branchId} 在会话 ${this.id} 里已经有了`)
     await this.ledger.append({ type: 'branch/created', data: {
-      branchId, parentBranchId: from.branchId, fromMessageId: from.id,
+      branchId, parentBranchId: from?.branchId ?? ROOT_BRANCH_ID, fromMessageId: from?.id ?? null,
       ...(input.title === undefined ? {} : { title: input.title }),
     } })
     return { branchId }
@@ -392,11 +393,12 @@ export class Session {
     return { branchId: place.branchId, messageId: message.id, runId: started.runId }
   }
 
-  async history(branchId: string): Promise<ModelMessage[]> {
+  async history(branchId: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
     this.requireBranch(branchId)
+    const fold = this.state
     const environment = this.environment()
     const inputs = attachmentInputsOf(this.deps.models.info(environment.spaceId, environment.providerId, environment.modelId))
-    return resolveAttachments(modelHistoryOf(this.state, branchId), resolveIoOf(environment, this.ledger.blobs, inputs))
+    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId), resolveIoOf(environment, this.ledger.blobs, inputs)), seq: fold.lastSeq }
   }
 
   compact(input: CompactionInput): Promise<void> {
@@ -404,10 +406,14 @@ export class Session {
       this.requireLive()
       this.requireBranch(input.branchId)
       if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能压缩;等它收场或先中止`)
-      const problem = compactionProblem(input.throughMessageId, messagesOnBranch(this.state, input.branchId).filter((m) => !m.deleted), this.state, null)
-      if (problem !== null) throw new Error(`${input.by} 交的压缩落点不合法:${problem}`)
+      const problem = landingProblem(input.throughMessageId, input.branchId, this.state, null)
+      if (problem !== null) throw landingRejection(input.by, problem, landingProblem(input.throughMessageId, input.branchId, await this.foldThrough(input.historySeq), null) === null)
       await this.ledger.append({ type: 'session/compacted', data: { throughMessageId: input.throughMessageId, summary: input.summary, by: input.by, reason: input.reason } })
     })
+  }
+
+  private async foldThrough(seq: number): Promise<FoldedSession> {
+    return (await this.ledger.read()).filter((record) => record.seq <= seq).reduce((acc, record) => foldRecord(acc, record), emptyFold(this.id))
   }
 
   private requireModelSees(attachments: readonly Attachment[], override: Pick<TurnOverride, 'providerId' | 'modelId'>): void {

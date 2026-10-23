@@ -80,7 +80,7 @@ threads:
   ```
 
   目录最多 50 行(最近滚出的 50 轮),每行取用户与助手第一行各不超过 80 字、工具次数、那一轮用户消息的 id(主 agent 直接 `history_read { fromMessageId }`);头两行不提工具名(目录策略可能被配给没有历史工具的会话)。目录**不另落账**,每次压缩从折账重算(滚出去的轮都还在账本里;账本里有过模型摘要的写成一行「此前 N 轮的摘要」并计数)。目录是确定性的,**没有失败模式**;它走的还是 `View.compact` 与 `session/compacted` 那个口子,核心一行不改。(10-18 审查后改:原先另记一条 `ext/history-compact/index`,是可推算、会漂的第二份事实,而且在 view 变换里落账早于核心校验落点。)
-- **策略按会话种类配**:`history-compact` 的设置多一格 `strategy: { chat: 'summary', coding: 'summary', project: 'index' }`。线程是干活的,要细节连贯,用摘要;项目主聊天是指挥台,要的是「发生过什么」加随时能查,用目录。手动压(`historyCompact.compact`,10-23 U47 A-2)也按这一格挑压法,目录一次滚到只剩最近 4 轮;线程推回来的回复通知不会被当成落点(`request-composition.md` §4.6)。
+- **策略按会话种类配**:`history-compact` 的设置多一格 `strategy: { chat: 'summary', coding: 'summary', project: 'index' }`。线程是干活的,要细节连贯,用摘要;项目主聊天是指挥台,要的是「发生过什么」加随时能查,用目录。手动压(`historyCompact.compact`,10-23 U47 A-2)也按这一格挑压法,目录一次滚到只剩最近 4 轮;线程推回来的回复通知不会被当成落点;目录里「此前 N 轮的摘要」那一行只认落点在这条分支上的模型摘要(`request-composition.md` §4.6)。
 - **要细节用工具**(`project` 集合里的两只):`history_search { query, since?, thread? }` 搜本项目的主聊天与全部线程(`thread` 是短号或会话 id,只搜那一个;正在跑的这一轮与两只历史工具自己的调用不进被搜的文字),答命中的轮(时间、主聊天或短号、消息 id、命中行前后各一行,最多 20 条);`history_read { thread?, fromMessageId?, lastTurns? }` 按范围读原文(缺省主聊天最近 5 轮),工具自己按轮截到约 24KB 并说从哪条消息接着读。v1 直接扫本项目的几本账(`api.ledger.read`),S3-3 的检索索引来了换成查索引,工具的形状不变。两只工具只认本项目的会话,别的会话拒。
 
 ## 5. 主 agent 的工具:`project` 集合

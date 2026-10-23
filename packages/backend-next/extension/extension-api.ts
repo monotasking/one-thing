@@ -161,7 +161,7 @@ export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
-  history(sessionId: string, branchId: string): Promise<readonly ModelMessage[]>
+  history(sessionId: string, branchId: string): Promise<SessionHistory>
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   create(input: SessionCreateInput & { readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
@@ -218,17 +218,23 @@ export interface ExtensionModelsApi {
 
 export type ModelWhere = { readonly sessionId: string } | { readonly spaceId: string }
 
+export interface SessionHistory {
+  readonly messages: readonly ModelMessage[]
+  readonly seq: number
+}
+
 export interface SessionCompaction {
   readonly throughMessageId: string
   readonly summary: string
   readonly reason: string
+  readonly historySeq: number
 }
 
 export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
   get(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
-  history<S extends OpenToView<T, string>>(sessionId: S, branchId?: string): Promise<readonly ModelMessage[]>
+  history<S extends OpenToView<T, string>>(sessionId: S, branchId?: string): Promise<SessionHistory>
   compact<S extends OpenToView<T, string>>(sessionId: S, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
   rename(sessionId: string, title: string): Promise<void>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>

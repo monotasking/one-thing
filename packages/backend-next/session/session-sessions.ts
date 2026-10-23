@@ -126,7 +126,7 @@ export class Sessions implements NoticeBoard {
     return (await this.require(id)).environment()
   }
 
-  async history(id: string, branchId: string): Promise<ModelMessage[]> {
+  async history(id: string, branchId: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
     return (await this.require(id)).history(branchId)
   }
 

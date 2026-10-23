@@ -104,8 +104,8 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.object({ id: z.string() }),
     },
     branch: {
-      description: '从一条消息处开一条分支:记 branch/created,父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的',
-      input: z.object({ sessionId: z.string().min(1), fromMessageId: z.string().min(1), title: z.string().optional() }),
+      description: '从一条消息处开一条分支:记 branch/created,父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的(MESSAGE_NOT_FOUND)。fromMessageId 写 null 是从会话开头开:父分支是根分支 main,记的 fromMessageId 也是 null,分支的历史是空的,之后往它 send 就是从头另起(第一条用户消息「改了再发」就这样:从开头开分支、发改过的那句);fromMessageId 必须写,不写不算从开头',
+      input: z.object({ sessionId: z.string().min(1), fromMessageId: z.string().min(1).nullable(), title: z.string().optional() }),
       output: z.object({ branchId: z.string() }),
     },
     send: {

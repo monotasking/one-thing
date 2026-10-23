@@ -506,20 +506,32 @@ try {
     })
     const retryAfter = cli('session', 'get', `sessionId=${retrySessionId}`).lines[0]
     const retryBranch = retryAfter?.branches?.[retryRun?.branchId]
-    check('⑲ CLI session retry(U47 A-2):答 branchId、messageId(第二句)与 runId;新分支父分支 main、落点是第二句;那一轮在新分支上 completed、回显 echo(2): 第二句(模型看到的历史到第二句为止);根分支的消息一条没多',
+    check('⑳ CLI session retry(U47 A-2):答 branchId、messageId(第二句)与 runId;新分支父分支 main、落点是第二句;那一轮在新分支上 completed、回显 echo(2): 第二句(模型看到的历史到第二句为止);根分支的消息一条没多',
       retryChats.every((code) => code === 0) && retried.code === 0 && retryRun?.messageId === retryAsks[1]?.id && typeof retryRun?.runId === 'string'
         && retryBranch?.parentBranchId === 'main' && retryBranch?.fromMessageId === retryAsks[1]?.id
         && retryAnswer?.branchId === retryRun.branchId && retryAnswer.status === 'completed' && textOfParts(retryAnswer) === 'echo(2): 第二句'
         && retryAfter.messages.filter((message) => message.branchId === 'main').length === retryBefore.messages.length,
       `${retried.raw}\n${JSON.stringify(retryAnswer)}`)
     const notUser = cli('session', 'retry', `sessionId=${retrySessionId}`, `messageId=${retryRun?.runId}`)
-    check('⑲ session retry 给模型的回答:退出码 1、NOT_A_USER_MESSAGE', notUser.code === 1 && notUser.lines[0]?.error?.code === 'NOT_A_USER_MESSAGE', notUser.raw)
+    check('⑳ session retry 给模型的回答:退出码 1、NOT_A_USER_MESSAGE', notUser.code === 1 && notUser.lines[0]?.error?.code === 'NOT_A_USER_MESSAGE', notUser.raw)
+    const fromStart = cli('session', 'branch', `sessionId=${retrySessionId}`, 'fromMessageId=null', 'title=改第一句')
+    const fromStartId = fromStart.lines[0]?.branchId
+    const resent = cli('session', 'send', `sessionId=${retrySessionId}`, `branchId=${fromStartId}`, 'text=改过的第一句')
+    const resentAnswer = await pollFor(() => {
+      const message = cli('session', 'get', `sessionId=${retrySessionId}`).lines[0]?.messages?.find((m) => m.id === resent.lines[0]?.runId)
+      return message !== undefined && message.status !== 'streaming' ? message : null
+    })
+    const fromStartBranch = cli('session', 'get', `sessionId=${retrySessionId}`).lines[0]?.branches?.[fromStartId]
+    check('⑳ 第一条用户消息改了再发(U47 A-2b):session branch fromMessageId=null 从会话开头开分支(父分支 main、落点 null),往它 send 改过的第一句,那一轮回显 echo(1): 改过的第一句(历史只有这一句)',
+      fromStart.code === 0 && fromStartBranch?.parentBranchId === 'main' && fromStartBranch?.fromMessageId === null
+        && resent.code === 0 && resentAnswer?.branchId === fromStartId && resentAnswer.status === 'completed' && textOfParts(resentAnswer) === 'echo(1): 改过的第一句',
+      `${fromStart.raw}\n${resent.raw}\n${JSON.stringify(resentAnswer)}`)
 
     const manualCompact = cli('historyCompact', 'compact', `sessionId=${retrySessionId}`)
     const firstAnswer = retryBefore?.messages?.find((message) => message.role === 'assistant')
     const manualRecord = (cli('session', 'ledger', `sessionId=${retrySessionId}`).lines[0]?.records ?? []).filter((record) => record.type === 'session/compacted').at(-1)
     const compactAgain = cli('historyCompact', 'compact', `sessionId=${retrySessionId}`)
-    check('⑲ CLI historyCompact compact(手动压一次,根分支 5 轮、不到阈值):退出码 0、strategy summary、落点是第一轮的回答、摘要带「[此前对话的摘要]」;账本 session/compacted by ext:history-compact、reason manual;再压一次退出码 1、NOTHING_TO_COMPACT(只剩最近 4 轮)',
+    check('⑳ CLI historyCompact compact(手动压一次,根分支 5 轮、不到阈值):退出码 0、strategy summary、落点是第一轮的回答、摘要带「[此前对话的摘要]」;账本 session/compacted by ext:history-compact、reason manual;再压一次退出码 1、NOTHING_TO_COMPACT(只剩最近 4 轮)',
       manualCompact.code === 0 && manualCompact.lines[0]?.strategy === 'summary' && manualCompact.lines[0]?.throughMessageId === firstAnswer?.id && manualCompact.lines[0]?.summary?.startsWith('[此前对话的摘要]')
         && manualRecord?.data?.by === 'ext:history-compact' && manualRecord.data.reason === 'manual' && manualRecord.data.throughMessageId === firstAnswer?.id
         && compactAgain.code === 1 && compactAgain.lines[0]?.error?.code === 'NOTHING_TO_COMPACT',
@@ -527,7 +539,7 @@ try {
     const indexProjectId = cli('session', 'create', 'kind=project', `workdir=${workdir}`, 'title=手动目录冒烟').lines[0]?.id
     const indexChats = ['甲', '乙', '丙', '丁', '戊'].map((text) => cli('chat', '--session', indexProjectId, text).code)
     const indexCompact = cli('historyCompact', 'compact', `sessionId=${indexProjectId}`)
-    check('⑲ project 会话手动压:按目录压(strategy index),目录头一行「此前 1 轮已滚出上下文。」',
+    check('⑳ project 会话手动压:按目录压(strategy index),目录头一行「此前 1 轮已滚出上下文。」',
       indexChats.every((code) => code === 0) && indexCompact.code === 0 && indexCompact.lines[0]?.strategy === 'index' && indexCompact.lines[0]?.summary?.split('\n')[0] === '此前 1 轮已滚出上下文。',
       indexCompact.raw)
 

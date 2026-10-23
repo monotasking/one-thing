@@ -135,6 +135,45 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
     expect(await compactions(session)).toEqual([{ throughMessageId: assistantsOf(session)[1].id, summary: result.summary, by: 'ext:history-compact', reason: 'manual' }])
   })
 
+  it('压到一半会话有了新动静(别处刚在更靠后的地方压过):答 COMPACT_STALE「会话刚有新动静,再压一次」,什么都不记', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await chat(session, 1, 6)
+    const a3 = assistantsOf(session)[2]
+    const streamTurn = world.fake.streamTurn.bind(world.fake)
+    let interfered = false
+    world.fake.streamTurn = async (request, sink) => {
+      if (request.system.startsWith('你把一段对话压成摘要') && !interfered) {
+        interfered = true
+        await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a3.id, summary: '别处刚压过', by: 'ext:probe', reason: 'probe', historySeq: session.fold().lastSeq })
+      }
+      return streamTurn(request, sink)
+    }
+    world.fake.script([{ parts: [{ kind: 'text', text: 'S1' }] }])
+    const stale = manual().commands.compact({ sessionId: session.id })
+    await expect(stale).rejects.toMatchObject({ code: 'COMPACT_STALE' })
+    await expect(stale).rejects.toThrow(/会话刚有新动静,再压一次/)
+    expect((await compactions(session)).map((c) => c.summary)).toEqual(['别处刚压过'])
+  })
+
+  it('目录里「此前 N 轮的摘要」那一行只认落点在这条分支上的模型摘要:根分支自己的摘要不进分支的目录', async () => {
+    const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
+    await chat(session, 1, 6)
+    const retried = await session.retry(usersOf(session)[1].id)
+    await session.idle(retried.branchId)
+    await world.settings.patch('history-compact', { strategy: { project: 'summary' } })
+    world.fake.script([{ parts: [{ kind: 'text', text: '根分支的摘要' }] }])
+    const onRoot = await manual().commands.compact({ sessionId: session.id })
+    expect(onRoot).toMatchObject({ strategy: 'summary', throughMessageId: assistantsOf(session).filter((m) => m.branchId === ROOT_BRANCH_ID)[1].id })
+    await world.settings.patch('history-compact', { strategy: { project: 'index' } })
+    await chat(session, 3, 6, retried.branchId)
+    const onBranch = await manual().commands.compact({ sessionId: session.id, branchId: retried.branchId })
+    const asks = usersOf(session).filter((m) => m.branchId === ROOT_BRANCH_ID).slice(0, 2).map((m) => m.id)
+    const lines = onBranch.summary.split('\n')
+    expect(onBranch.strategy).toBe('index')
+    expect(lines.slice(0, 2)).toEqual(['此前 2 轮已滚出上下文。', INDEX_LEDGER_NOTE])
+    expect(lines.slice(2).map((line) => line.slice(line.lastIndexOf('#') + 1))).toEqual(asks)
+  })
+
   it('给 branchId 只压那条分支:落点在分支自己的消息上时,分支的下一轮从摘要接着,根分支一条不受影响', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     await chat(session, 1, 3)

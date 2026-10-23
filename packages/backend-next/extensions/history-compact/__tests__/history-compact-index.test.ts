@@ -352,10 +352,9 @@ describe('目录的纯函数', () => {
     expect(renderIndex(buildIndex(turns, 40, null)).split('\n').slice(2)).toEqual(Array.from({ length: 40 }, (_, i) => row(i + 1)))
   })
 
-  it('此前有过模型写的摘要:它摘掉的轮写成一行「此前 N 轮的摘要」、计进总数,之后的轮一轮一行;N 不知道写「此前对话的摘要」、行从头列;超过 50 行时摘要那一行先掉,它的 N 轮计入更早的', () => {
+  it('此前有过模型写的摘要:它摘掉的轮写成一行「此前 N 轮的摘要」、计进总数,之后的轮一轮一行;超过 50 行时摘要那一行先掉,它的 N 轮计入更早的', () => {
     const turns = numbered(60)
     expect(renderIndex(buildIndex(turns, 5, { turns: 2 })).split('\n')).toEqual(['此前 5 轮已滚出上下文。', INDEX_LEDGER_NOTE, '- [此前 2 轮的摘要]', row(3), row(4), row(5)])
-    expect(renderIndex(buildIndex(turns, 2, { turns: null })).split('\n')).toEqual(['此前 2 轮已滚出上下文。', INDEX_LEDGER_NOTE, '- [此前对话的摘要]', row(1), row(2)])
     const long = buildIndex(turns, 60, { turns: 10 })
     expect(long).toMatchObject({ total: 60, earlier: 10 })
     expect(long.items).toHaveLength(50)
