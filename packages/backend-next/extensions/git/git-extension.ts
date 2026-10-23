@@ -1,0 +1,34 @@
+import { gitContract } from '@onething/contract/git'
+import { defineExtension, type ExtensionApi, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { locateGit, systemGitIO, type GitLocation } from './git-locate.js'
+import { gitRoutes } from './git-routes.js'
+import { GitTool } from './git-run.js'
+import { GitStatuses } from './git-status.js'
+
+export interface GitExtensionOptions {
+  readonly locate?: (api: ExtensionApi) => Promise<GitLocation>
+}
+
+export function createGitExtension(options: GitExtensionOptions = {}): ExtensionDefinition {
+  return defineExtension({
+    manifest: {
+      id: 'git',
+      name: 'git',
+      version: '0.0.0',
+      description: 'git 只读(U47 A-5,说明在 git.md):契约 git 的 status / diff / original —— 会话工作目录所在仓库的 status(和 git status --porcelain=v2 -uall 一条对一条)、一个文件的 diff(结构化 hunk,没跟踪的当整个新加)、改动之前的全文(HEAD 或暂存区那一版)。调系统装的 git:按 PATH 找(macOS 另找 /opt/homebrew/bin、/usr/local/bin),碰到 /usr/bin/git 这个占位程序就先问 xcode-select -p,有开发者工具就直接用里面那个 git,没有就答 GIT_UNAVAILABLE,绝不弹安装框。跑 git 一律 GIT_OPTIONAL_LOCKS=0(不写索引)、字面路径、core.fsmonitor 关、diff 不走外部 diff 与 textconv,经核心的 api.process.run 收齐字节。status 每一轮结束(这个会话的工作目录)在后台刷一次,和上一次不一样就发 git.changed;refresh 手动刷;不监听文件。',
+    },
+    activate(api) {
+      const locate = options.locate ?? ((current: ExtensionApi) => locateGit(systemGitIO(current)))
+      const tool = new GitTool(api, (command, args, runOptions) => api.process.run(command, args, runOptions), () => locate(api))
+      const statuses = new GitStatuses(tool, () => api.clock.now(), (sessionId, status) => api.signals.emit('git.changed', { sessionId, root: status.root }))
+      api.stages.observe('settle', async (_settle, ctx) => {
+        const { workdir } = (await api.sessions.get(ctx.sessionId)).meta
+        if (workdir === null) return
+        statuses.refresh(ctx.sessionId, workdir).catch((err: unknown) => { api.log.debug('git status refresh skipped', { sessionId: ctx.sessionId, err }) })
+      })
+      api.http.mount(gitRoutes(api, tool, statuses), [gitContract])
+    },
+  })
+}
+
+export const gitExtension = createGitExtension()

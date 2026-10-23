@@ -8,6 +8,7 @@ import { deepseekExtension } from './deepseek/deepseek-extension.js'
 import { fakeOAuthExtension } from './fake-oauth/fake-oauth-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
 import { geminiExtension } from './gemini/gemini-extension.js'
+import { gitExtension } from './git/git-extension.js'
 import { grokExtension } from './grok/grok-extension.js'
 import { historyCompactExtension } from './history-compact/history-compact-extension.js'
 import { kimiExtension } from './kimi/kimi-extension.js'
@@ -45,6 +46,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   workspaceExtension,
   terminalExtension,
   pinyinExtension,
+  gitExtension,
   projectInstructionsExtension,
   costExtension,
   autoTitleExtension,

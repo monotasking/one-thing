@@ -22,7 +22,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
 import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
 import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
-import type { ChildHandle, ProcessRow, PtyHandle, PtyOptions, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
+import type { ChildHandle, ProcessRow, PtyHandle, PtyOptions, SpawnOptions, WorkerHandle, RunOptions, RunOutcome } from '@onething/backend-next/process'
 import type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
@@ -180,6 +180,7 @@ export interface ProcessSupervision {
   spawn(owner: string, command: string, args: readonly string[], options?: SpawnOptions): ChildHandle
   worker(owner: string, file: string, data?: unknown): WorkerHandle
   pty(owner: string, file: string, args: readonly string[], options: PtyOptions): Promise<PtyHandle>
+  run(owner: string, command: string, args: readonly string[], options?: RunOptions): Promise<RunOutcome>
   list(owner?: string): ProcessRow[]
   disposeOwner(owner: string): Promise<void>
 }
@@ -188,6 +189,7 @@ export interface ExtensionProcessApi {
   spawn(command: string, args: readonly string[], options?: SpawnOptions): ChildHandle
   worker(file: string, data?: unknown): WorkerHandle
   pty(file: string, args: readonly string[], options: PtyOptions): Promise<PtyHandle>
+  run(command: string, args: readonly string[], options?: RunOptions): Promise<RunOutcome>
   list(): ProcessRow[]
 }
 
@@ -638,6 +640,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const processes = wiring.collections().processes
         reapOnDispose(wiring, processes)
         return processes.pty(`ext:${wiring.id}`, file, args, options)
+      },
+      run: (command, args, options) => {
+        const processes = wiring.collections().processes
+        reapOnDispose(wiring, processes)
+        return processes.run(`ext:${wiring.id}`, command, args, options)
       },
       list: () => wiring.collections().processes.list(`ext:${wiring.id}`),
     },

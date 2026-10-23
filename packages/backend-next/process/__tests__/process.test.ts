@@ -95,3 +95,35 @@ describe('Processes', () => {
     expect(await savedGroups()).toEqual([])
   })
 })
+
+describe('run:跑一条命令、收齐它的输出', () => {
+  const run = (args: readonly string[], options: Parameters<Processes['run']>[3] = {}) => {
+    processes ??= new Processes({ clock: systemClock, log: noopLogger, groupsFile })
+    return processes.run('ext:test', process.execPath, ['-e', ...args], options)
+  }
+
+  it('stdout 原样是字节(不按行、不转码),stderr 另收,退出码照实答', async () => {
+    const outcome = await run(["process.stdout.write(Buffer.from([0, 255, 10, 13, 0xe4, 0xb8])); process.stderr.write('坏了'); process.exit(3)"])
+    expect([...outcome.stdout]).toEqual([0, 255, 10, 13, 0xe4, 0xb8])
+    expect(outcome.stderr.toString('utf8')).toBe('坏了')
+    expect([outcome.exitCode, outcome.signal, outcome.startError, outcome.timedOut, outcome.overflowed]).toEqual([3, null, null, false, false])
+    expect(processes!.list()).toEqual([])
+  })
+
+  it('起不来(命令不存在)答 startError,不抛、不挂住', async () => {
+    processes = new Processes({ clock: systemClock, log: noopLogger, groupsFile })
+    const outcome = await processes.run('ext:test', path.join(dir, 'no-such-command'), [])
+    expect(outcome.startError).toMatch(/ENOENT/)
+    expect([outcome.exitCode, outcome.stdout.length]).toEqual([null, 0])
+  })
+
+  it('超时杀掉答 timedOut;输出超过上限只留上限那么多、杀掉、答 overflowed;dispose 收掉在跑的', async () => {
+    const slow = await run(['setTimeout(() => {}, 60_000)'], { timeoutMs: 100 })
+    expect([slow.timedOut, slow.signal]).toEqual([true, 'SIGKILL'])
+    const loud = await run(["const chunk = 'x'.repeat(65536); const write = () => { while (process.stdout.write(chunk)); process.stdout.once('drain', write) }; write()"], { maxOutputBytes: 100_000 })
+    expect([loud.overflowed, loud.stdout.length]).toEqual([true, 100_000])
+    const pending = run(['setTimeout(() => {}, 60_000)'])
+    await processes!.dispose()
+    expect((await pending).signal).toBe('SIGKILL')
+  })
+})

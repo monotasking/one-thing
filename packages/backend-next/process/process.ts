@@ -30,6 +30,27 @@ export interface ChildHandle {
   kill(signal?: NodeJS.Signals): void
 }
 
+export interface RunOptions {
+  readonly cwd?: string
+  readonly env?: Readonly<Record<string, string>>
+  readonly timeoutMs?: number
+  readonly maxOutputBytes?: number
+}
+
+export interface RunOutcome {
+  readonly exitCode: number | null
+  readonly signal: string | null
+  readonly stdout: Buffer
+  readonly stderr: Buffer
+  readonly startError: string | null
+  readonly timedOut: boolean
+  readonly overflowed: boolean
+}
+
+export const PROCESS_RUN_TIMEOUT_MS = 30_000
+export const PROCESS_RUN_MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+export const PROCESS_RUN_MAX_STDERR_BYTES = 64 * 1024
+
 export interface WorkerHandle {
   readonly id: number
   readonly exited: Promise<number>
@@ -134,6 +155,48 @@ export class Processes {
       onLine: (listener) => { lineListeners.add(listener); return () => { lineListeners.delete(listener) } },
       kill: (signal = 'SIGTERM') => { child.kill(signal) },
     }
+  }
+
+  run(owner: string, command: string, args: readonly string[], options: RunOptions = {}): Promise<RunOutcome> {
+    const id = this.nextId++
+    const maxOutputBytes = options.maxOutputBytes ?? PROCESS_RUN_MAX_OUTPUT_BYTES
+    const child: ChildProcess = spawn(command, [...args], { cwd: options.cwd, env: options.env === undefined ? process.env : { ...process.env, ...options.env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    let stdoutBytes = 0
+    let stderrBytes = 0
+    let overflowed = false
+    let timedOut = false
+    const kill = (): void => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL') }
+    child.stdout?.on('data', (chunk: Buffer) => {
+      const room = maxOutputBytes - stdoutBytes
+      if (room > 0) stdout.push(chunk.subarray(0, room))
+      stdoutBytes += chunk.length
+      if (stdoutBytes > maxOutputBytes && !overflowed) {
+        overflowed = true
+        kill()
+      }
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      const room = PROCESS_RUN_MAX_STDERR_BYTES - stderrBytes
+      if (room > 0) stderr.push(chunk.subarray(0, room))
+      stderrBytes += chunk.length
+    })
+    const cancelTimeout = this.options.clock.setTimeout(() => {
+      timedOut = true
+      kill()
+    }, options.timeoutMs ?? PROCESS_RUN_TIMEOUT_MS)
+    const finished = new Promise<RunOutcome>((resolve) => {
+      const settle = (exitCode: number | null, signal: string | null, startError: string | null): void => {
+        cancelTimeout()
+        this.tracked.delete(id)
+        resolve({ exitCode, signal, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr), startError, timedOut, overflowed })
+      }
+      child.on('error', (err) => { if (child.pid === undefined) settle(null, null, err.message) })
+      child.on('close', (code, signal) => { if (child.pid !== undefined) settle(code, signal, null) })
+    })
+    this.tracked.set(id, { row: { id, owner, kind: 'child', pid: child.pid ?? null, label: [command, ...args].join(' ').slice(0, 120) }, stop: async () => { kill(); await finished } })
+    return finished
   }
 
   worker(owner: string, file: string, data?: unknown): WorkerHandle {

@@ -258,6 +258,31 @@ try {
         && escaped.code === 1 && escaped.lines[0]?.error?.code === 'OUTSIDE_WORKDIR'
         && chatFiles.code === 1 && chatFiles.lines[0]?.error?.code === 'NO_WORKDIR',
       JSON.stringify({ filesSession, listed: listedFiles.raw, picked: pickedFile.raw, read: readFile.raw, escaped: escaped.raw, chat: chatFiles.raw }))
+    const repoDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-git-')))
+    const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' }
+    const gitIn = (...args) => spawnSync('git', ['-c', 'user.name=smoke', '-c', 'user.email=smoke@example.com', '-c', 'init.defaultBranch=main', ...args], { cwd: repoDir, env: gitEnv, encoding: 'utf8' })
+    gitIn('init', '-q')
+    writeFileSync(path.join(repoDir, 'a.txt'), 'one\ntwo\n')
+    gitIn('add', '.')
+    gitIn('commit', '-qm', 'init')
+    writeFileSync(path.join(repoDir, 'a.txt'), 'one\nTWO\n')
+    writeFileSync(path.join(repoDir, 'new.txt'), 'fresh\n')
+    const repoSession = cli('session', 'create', 'kind=coding', `workdir=${repoDir}`).lines[0]?.id
+    const gitStatus = cli('git', 'status', `sessionId=${repoSession}`)
+    const gitDiff = cli('git', 'diff', `sessionId=${repoSession}`, 'path=a.txt')
+    const gitOriginal = cli('git', 'original', `sessionId=${repoSession}`, 'path=a.txt')
+    const plainSession = cli('session', 'create', 'kind=coding', `workdir=${outsideDir}`).lines[0]?.id
+    const notRepo = cli('git', 'status', `sessionId=${plainSession}`)
+    cli('session', 'delete', `sessionId=${repoSession}`)
+    cli('session', 'delete', `sessionId=${plainSession}`)
+    rmSync(repoDir, { recursive: true, force: true })
+    check('⑤ CLI git(U47 A-5):git status 答两条(a.txt 工作区改了、new.txt 没跟踪)与分支 main;git diff 答结构化 hunk(删 two 加 TWO);git original 答 HEAD 那一版;工作目录不在仓库里答 NOT_A_REPO、退出码 1',
+      gitStatus.code === 0 && gitStatus.lines[0]?.branch?.head === 'main'
+        && JSON.stringify(gitStatus.lines[0]?.entries?.map((entry) => [entry.path, entry.unstaged, entry.untracked])) === JSON.stringify([['a.txt', 'modified', false], ['new.txt', null, true]])
+        && JSON.stringify(gitDiff.lines[0]?.hunks?.[0]?.lines?.map((line) => `${line.kind}:${line.text}`)) === JSON.stringify(['context:one', 'delete:two', 'add:TWO'])
+        && gitOriginal.lines[0]?.text === 'one\ntwo\n'
+        && notRepo.code === 1 && notRepo.lines[0]?.error?.code === 'NOT_A_REPO',
+      JSON.stringify({ repoSession, status: gitStatus.raw, diff: gitDiff.raw, original: gitOriginal.raw, notRepo: notRepo.raw }))
     for (const id of pickIds) cli('session', 'delete', `sessionId=${id}`)
     const terminalDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-terminal-')))
     const terminalOpened = cli('terminal', 'open', `cwd=${terminalDir}`)

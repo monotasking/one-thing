@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1802,
+      "lines": 1809,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -78,7 +78,7 @@
       ]
     },
     "process": {
-      "lines": 355,
+      "lines": 414,
       "classes": [
         "BackgroundCommands",
         "Processes"
@@ -154,7 +154,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1451,
+      "lines": 1456,
       "classes": [
         "BashTool",
         "FileTool",
@@ -168,6 +168,6 @@
     }
   },
   "rootLines": 273,
-  "contractLines": 2075,
-  "totalLines": 13821
+  "contractLines": 2076,
+  "totalLines": 13893
 }
