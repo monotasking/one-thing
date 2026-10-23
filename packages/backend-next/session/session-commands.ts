@@ -15,7 +15,7 @@ import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-c
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
-import { SessionEnvironmentState } from './session-environment.js'
+import { SessionEnvironmentState, type ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
@@ -88,6 +88,7 @@ export interface SessionDeps {
   readonly signals: SignalBus
   readonly index: SessionIndex | null
   readonly defaults: { readonly providerId: string; readonly modelId: string }
+  readonly thinking: ThinkingOf
   readonly extensionsRevision: () => string
   readonly log: Logger
   readonly clock: Clock
@@ -133,7 +134,7 @@ export class Session {
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
     this.state = state
     this.environmentState = new SessionEnvironmentState({
-      stages: deps.stages, toolkit: deps.toolkit, log: deps.log.child('environment'),
+      stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, log: deps.log.child('environment'),
       onChanged: (environment) => deps.signals.emit(ENVIRONMENT_CHANGED_SIGNAL, { sessionId: id, environment }),
     })
   }
@@ -443,7 +444,7 @@ export class Session {
       const run = new Run({
         setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
         executors: this.deps.executors, steering: place.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-        origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(),
+        origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(), thinking: this.deps.thinking,
       })
       place.run = run
       if (place.abortedBy !== null) run.abort(place.abortedBy)

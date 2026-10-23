@@ -10,6 +10,7 @@ const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
 })
 const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, background: [], ...patch })
 const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }
+const noThinking = (): null => null
 
 async function hostWith(activate: Parameters<typeof defineExtension>[0]['activate'] | null) {
   const host = new ExtensionHost({ clock: createManualClock(), log: noopLogger })
@@ -21,7 +22,7 @@ async function hostWith(activate: Parameters<typeof defineExtension>[0]['activat
 describe('SessionEnvironmentState', () => {
   it('输入没变不重算;变了才重算并通知', async () => {
     const changes: string[] = []
-    const state = new SessionEnvironmentState({ stages: await hostWith(null), toolkit: noOnDemandTools, log: noopLogger, onChanged: (env) => changes.push(env.modelId) })
+    const state = new SessionEnvironmentState({ stages: await hostWith(null), toolkit: noOnDemandTools, thinking: noThinking, log: noopLogger, onChanged: (env) => changes.push(env.modelId) })
     const first = state.current(inputs())
     expect(state.current(inputs())).toBe(first)
     expect(state.recomputeCount()).toBe(1)
@@ -32,7 +33,7 @@ describe('SessionEnvironmentState', () => {
 
   it('缺省来自设置;扩展能改模型;账本里用户选的模型永远赢', async () => {
     const stages = await hostWith((api) => { api.stages.transform('environment', () => ({ modelId: 'agent-model', promptSystem: [{ id: 'persona', text: '你是…' }] })) })
-    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, log: noopLogger })
+    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, thinking: noThinking, log: noopLogger })
     const byExtension = state.current(inputs())
     expect(byExtension.modelId).toBe('agent-model')
     expect(byExtension.providerId).toBe('deepseek')
@@ -45,10 +46,24 @@ describe('SessionEnvironmentState', () => {
 
   it('yolo 是核心给的事实:照输入原样交出,扩展改不了;开关一变就重算', async () => {
     const stages = await hostWith((api) => { api.stages.transform('environment', () => ({ promptTurn: [{ key: 'date', text: '2026-10-20' }] })) })
-    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, log: noopLogger })
+    const state = new SessionEnvironmentState({ stages, toolkit: noOnDemandTools, thinking: noThinking, log: noopLogger })
     expect(state.current(inputs()).yolo).toBe(false)
     expect(state.current(inputs({ yolo: true })).yolo).toBe(true)
     expect(state.recomputeCount()).toBe(2)
+  })
+
+  it('thinking 按最终的模型查表(扩展改过的模型、账本里的模型);扩展自己给了 thinking 就用扩展的', async () => {
+    const asked: string[] = []
+    const table = (providerId: string, modelId: string) => {
+      asked.push(`${providerId}/${modelId}`)
+      return modelId === 'claude' ? 'low' as const : null
+    }
+    const byAgent = new SessionEnvironmentState({ stages: await hostWith((api) => { api.stages.transform('environment', () => ({ modelId: 'agent-model' })) }), toolkit: noOnDemandTools, thinking: table, log: noopLogger })
+    expect(byAgent.current(inputs()).thinking).toBeNull()
+    expect(byAgent.current(inputs({ meta: meta({ providerId: 'anthropic', modelId: 'claude' }) })).thinking).toBe('low')
+    expect(asked).toEqual(['deepseek/agent-model', 'anthropic/claude'])
+    const pinned = new SessionEnvironmentState({ stages: await hostWith((api) => { api.stages.transform('environment', () => ({ thinking: 'high' })) }), toolkit: noOnDemandTools, thinking: table, log: noopLogger })
+    expect(pinned.current(inputs({ meta: meta({ providerId: 'anthropic', modelId: 'claude' }) })).thinking).toBe('high')
   })
 
   it('同样的输入换顺序给,hash 相同', () => {

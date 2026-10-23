@@ -89,15 +89,16 @@
       ]
     },
     "provider-call": {
-      "lines": 274,
+      "lines": 351,
       "classes": [
         "ModelCalls",
+        "ModelThinking",
         "ProviderRegistry",
         "UnknownProviderError"
       ]
     },
     "session": {
-      "lines": 1929,
+      "lines": 1935,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -152,7 +153,7 @@
       ]
     }
   },
-  "rootLines": 245,
-  "contractLines": 1958,
-  "totalLines": 11996
+  "rootLines": 251,
+  "contractLines": 1968,
+  "totalLines": 12095
 }

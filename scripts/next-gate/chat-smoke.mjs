@@ -597,7 +597,7 @@ try {
       "  req.on('data', (chunk) => { body += chunk })",
       "  req.on('end', () => {",
       "    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404); res.end(); return }",
-      "    appendFileSync(logFile, JSON.stringify({ authorization: req.headers.authorization ?? null, model: JSON.parse(body).model }) + '\\n')",
+      "    appendFileSync(logFile, JSON.stringify({ authorization: req.headers.authorization ?? null, model: JSON.parse(body).model, reasoningEffort: JSON.parse(body).reasoning_effort ?? null }) + '\\n')",
       "    res.writeHead(200, { 'content-type': 'text/event-stream' })",
       "    for (const text of ['你好,', '我是假端点']) res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: text } }] }) + '\\n\\n')",
       "    res.end('data: [DONE]\\n\\n')",
@@ -609,16 +609,22 @@ try {
     try {
       const compatPort = await pollFor(() => (existsSync(compatPortFile) ? readFileSync(compatPortFile, 'utf8') : null))
       const compatRequests = () => (existsSync(compatLog) ? parseLines(readFileSync(compatLog, 'utf8')) : [])
-      const compatEndpoint = (baseUrl) => ({ id: 'local-fake', name: '冒烟假端点', baseUrl, apiKeyEnv: 'ONETHING_NEXT_SMOKE_COMPATIBLE_KEY', thinkingWire: 'none', models: [{ id: 'm1', contextWindow: 8_000, maxOutputTokens: 1_000 }] })
+      const compatEndpoint = (baseUrl) => ({
+        id: 'local-fake', name: '冒烟假端点', baseUrl, apiKeyEnv: 'ONETHING_NEXT_SMOKE_COMPATIBLE_KEY', thinkingWire: 'reasoning_effort',
+        models: [{ id: 'm1', contextWindow: 8_000, maxOutputTokens: 1_000 }, { id: 'm2', contextWindow: 8_000, maxOutputTokens: 1_000, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } }],
+      })
       env.ONETHING_NEXT_SMOKE_COMPATIBLE_KEY = 'sk-smoke-env'
       cli('backend', 'stop')
       const compatStarted = cli('backend', 'start')
       const compatConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [compatEndpoint(`http://127.0.0.1:${compatPort}/v1`)] } }))
       const compatCards = cli('openaiCompatible', 'endpoints')
       const compatModels = cli('models', 'list', 'providerId=local-fake').lines[0]
-      check('⑬ settings patch 把 127.0.0.1 上的假 OpenAI Chat 端点配成 local-fake:openaiCompatible endpoints 一张卡 problem null,models list 有 local-fake/m1(单价 0、不会思考)',
-        compatStarted.code === 0 && compatConfigured.code === 0 && JSON.stringify(compatCards.lines[0]?.endpoints) === JSON.stringify([{ id: 'local-fake', name: '冒烟假端点', baseUrl: `http://127.0.0.1:${compatPort}/v1`, models: ['m1'], problem: null }])
-          && JSON.stringify(compatModels?.models?.map((model) => [model.providerId, model.id, model.pricePerMillionTokens, model.thinking])) === JSON.stringify([['local-fake', 'm1', { input: 0, output: 0 }, { levels: ['off'], default: 'off' }]]),
+      check('⑬ settings patch 把 127.0.0.1 上的假 OpenAI Chat 端点配成 local-fake:openaiCompatible endpoints 一张卡 problem null,models list 有 local-fake/m1(单价 0、不会思考)与 m2(低中高三档、缺省中、没配档)',
+        compatStarted.code === 0 && compatConfigured.code === 0 && JSON.stringify(compatCards.lines[0]?.endpoints) === JSON.stringify([{ id: 'local-fake', name: '冒烟假端点', baseUrl: `http://127.0.0.1:${compatPort}/v1`, models: ['m1', 'm2'], problem: null }])
+          && JSON.stringify(compatModels?.models?.map((model) => [model.providerId, model.id, model.pricePerMillionTokens, model.thinking])) === JSON.stringify([
+            ['local-fake', 'm1', { input: 0, output: 0 }, { levels: ['off'], default: 'off', configured: null }],
+            ['local-fake', 'm2', { input: 0, output: 0 }, { levels: ['low', 'medium', 'high'], default: 'medium', configured: null }],
+          ]),
         `${compatConfigured.raw}\n${compatCards.raw}\n${JSON.stringify(compatModels)}`)
       const compatKey = cli('credentials', 'add', 'providerId=local-fake', 'secret=sk-local-pool')
       const compatSessionId = cli('session', 'create', 'title=兼容端点冒烟', 'providerId=local-fake', 'modelId=m1').lines[0]?.id
@@ -628,6 +634,15 @@ try {
         compatKey.code === 0 && compatChat.code === 0 && chunksOf(compatChat.lines) === '你好,我是假端点' && recordsOf(compatChat.lines).at(-1)?.data.outcome === 'completed'
           && compatSeen.length >= 1 && compatSeen.every((request) => request.authorization === 'Bearer sk-local-pool' && request.model === 'm1'),
         `${compatChat.raw.slice(-600)}\n${JSON.stringify(compatSeen)}`)
+      const thinkingSet = cli('models', 'setThinking', 'providerId=local-fake', 'modelId=m2', 'level=high')
+      const thinkingUndeclared = cli('models', 'setThinking', 'providerId=local-fake', 'modelId=m2', 'level=off')
+      const thinkingSessionId = cli('session', 'create', 'title=思考档位冒烟', 'providerId=local-fake', 'modelId=m2').lines[0]?.id
+      const thinkingChat = cli('chat', '--session', thinkingSessionId, '想一想')
+      const thinkingSeen = compatRequests().filter((request) => request.model === 'm2')
+      check('⑬ models setThinking local-fake/m2 level=high:退 0、答的模型卡 configured high;level=off(m2 没声明)退 1、THINKING_LEVEL_NOT_DECLARED;在 m2 的会话里聊一句,假端点收到的 m2 请求里恰好一次 reasoning_effort high(这一轮;扩展的辅助请求如起标题不带档),m1 那几次都没有',
+        thinkingSet.code === 0 && thinkingSet.lines[0]?.thinking?.configured === 'high' && thinkingUndeclared.code === 1 && thinkingUndeclared.lines.at(-1)?.error?.code === 'THINKING_LEVEL_NOT_DECLARED'
+          && thinkingChat.code === 0 && thinkingSeen.filter((request) => request.reasoningEffort === 'high').length === 1 && compatSeen.every((request) => request.reasoningEffort === null),
+        `${thinkingSet.raw}\n${thinkingUndeclared.raw}\n${JSON.stringify(thinkingSeen)}`)
       const compatCost = cli('cost', 'session', `sessionId=${compatSessionId}`).lines[0]
       check('⑬ cost session:requests ≥ 1、usd 0、unpriced 0(设置里没写单价时目录记 0,花费记 0 而不是 unpriced)', compatCost?.requests >= 1 && compatCost.usd === 0 && compatCost.unpriced === 0, JSON.stringify(compatCost))
       const closedPort = await (async () => {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FoldedMeta } from '@onething/contract/session-fold'
-import { appendable, type BackgroundCommandFact, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type BackgroundCommandFact, type SessionEnvironment, type ThinkingLevel } from '@onething/contract/stages'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Toolkit } from '@onething/backend-next/toolkit'
@@ -17,9 +17,12 @@ export interface EnvironmentInputs {
   readonly background: readonly BackgroundCommandFact[]
 }
 
+export type ThinkingOf = (providerId: string, modelId: string) => ThinkingLevel | null
+
 export interface SessionEnvironmentStateOptions {
   readonly stages: ExtensionHost
   readonly toolkit: Pick<Toolkit, 'withLoaded'>
+  readonly thinking: ThinkingOf
   readonly log: Logger
   readonly onChanged?: (environment: SessionEnvironment) => void
 }
@@ -92,6 +95,6 @@ export class SessionEnvironmentState {
       modelId: inputs.meta.modelId ?? transformed.modelId,
       tools: surface.tools,
     }
-    return Object.freeze({ ...transformed, ...ledgerFacts })
+    return Object.freeze({ ...transformed, ...ledgerFacts, thinking: transformed.thinking ?? this.options.thinking(ledgerFacts.providerId, ledgerFacts.modelId) })
   }
 }

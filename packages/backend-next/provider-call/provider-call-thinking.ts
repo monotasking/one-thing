@@ -1,0 +1,80 @@
+import { z } from 'zod'
+import { ContractError } from '@onething/contract/contract-define'
+import type { ExtensionSettingsSpec } from '@onething/contract/extension-manifest'
+import type { ThinkingLevel } from '@onething/contract/stages'
+import type { Logger } from '@onething/backend-next/logging'
+import type { ModelInfo, Provider } from '@onething/backend-next/provider'
+import type { ProviderRegistry } from './provider-call-registry.js'
+
+export const MODEL_SETTINGS_ID = 'models'
+
+export const MODEL_SETTINGS: ExtensionSettingsSpec = {
+  version: 1,
+  schema: z.object({
+    thinking: z.record(z.string().min(1), z.record(z.string().min(1), z.string())).default({}),
+  }),
+}
+
+export type ThinkingTable = Readonly<Record<string, Readonly<Record<string, string>>>>
+
+export interface ModelSettings extends Record<string, unknown> {
+  readonly thinking: ThinkingTable
+}
+
+export interface ModelSettingsAccess {
+  get(): ModelSettings
+  patch(patch: Partial<ModelSettings>): Promise<unknown>
+}
+
+export interface ModelThinkingOptions {
+  readonly providers: ProviderRegistry
+  readonly settings: ModelSettingsAccess
+  readonly log: Logger
+}
+
+export class ModelThinking {
+  private readonly warned = new Set<string>()
+  private writing: Promise<unknown> = Promise.resolve()
+
+  constructor(private readonly options: ModelThinkingOptions) {}
+
+  levelFor(providerId: string, modelId: string): ThinkingLevel | null {
+    const stored = entryOf(entryOf(this.options.settings.get().thinking, providerId) ?? {}, modelId)
+    if (stored === undefined) return null
+    const declared = this.options.providers.info(providerId, modelId)?.thinking.levels ?? []
+    const level = declared.find((candidate) => candidate === stored)
+    if (level !== undefined) return level
+    const key = JSON.stringify([providerId, modelId, stored])
+    if (!this.warned.has(key)) {
+      this.warned.add(key)
+      this.options.log.warn('thinking level in settings is not declared by the model, using its default', { providerId, modelId, level: stored, declared })
+    }
+    return null
+  }
+
+  async set(providerId: string, modelId: string, level: ThinkingLevel | null): Promise<{ provider: Provider; model: ModelInfo }> {
+    const provider = this.options.providers.has(providerId) ? this.options.providers.get(providerId) : null
+    const model = provider?.model(modelId) ?? null
+    if (provider === null || model === null) throw new ContractError('MODEL_NOT_FOUND', `模型目录里没有 ${providerId}/${modelId}`)
+    if (level !== null && !model.thinking.levels.includes(level)) {
+      throw new ContractError('THINKING_LEVEL_NOT_DECLARED', `${providerId}/${modelId} 没有声明思考档 ${level},它声明的是 ${model.thinking.levels.join('、')}`, { levels: model.thinking.levels })
+    }
+    const write = this.writing.then(async () => {
+      const table = this.options.settings.get().thinking
+      const others = without(entryOf(table, providerId) ?? {}, modelId)
+      const row = level === null ? others : { ...others, [modelId]: level }
+      await this.options.settings.patch({ thinking: Object.keys(row).length === 0 ? without(table, providerId) : { ...table, [providerId]: row } })
+      return { provider, model }
+    })
+    this.writing = write.catch(() => undefined)
+    return write
+  }
+}
+
+function entryOf<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key))
+}

@@ -2,3 +2,5 @@ export { ProviderRegistry, UnknownProviderError } from './provider-call-registry
 export { modelsRoutes } from './provider-call-routes.js'
 export { ModelCalls, PART_CHUNK_SIGNAL } from './provider-call-stream.js'
 export type { ModelStreamInput, ModelStreamRecorder, ModelStreamOutcome, PartChunkSignal, CompleteInput, ModelCallsOptions, InFlightPart } from './provider-call-stream.js'
+export { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelThinking } from './provider-call-thinking.js'
+export type { ModelSettings } from './provider-call-thinking.js'

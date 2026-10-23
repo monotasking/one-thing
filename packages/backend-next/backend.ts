@@ -10,7 +10,7 @@ import { JobRunner, jobRoutes } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
 import { BackgroundCommands, Processes, backgroundRoutes } from '@onething/backend-next/process'
-import { ModelCalls, ProviderRegistry, modelsRoutes } from '@onething/backend-next/provider-call'
+import { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelCalls, ModelThinking, ProviderRegistry, modelsRoutes, type ModelSettings } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
 import { settingsContract } from '@onething/contract/settings'
@@ -100,6 +100,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const providers = new ProviderRegistry()
   const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
   settings.register(PERMISSION_SETTINGS_ID, PERMISSION_SETTINGS)
+  settings.register(MODEL_SETTINGS_ID, MODEL_SETTINGS)
   for (const extension of options.extensions) {
     if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
   }
@@ -107,6 +108,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const logins = new CredentialsLogin({ pool: credentials, signals, clock, log: log.child('credentials-login') })
   const balances = new CredentialsBalance({ pool: credentials, clock, log: log.child('credentials-balance') })
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
+  const thinking = new ModelThinking({
+    providers, log: log.child('thinking'),
+    settings: { get: () => settings.get<ModelSettings>(MODEL_SETTINGS_ID), patch: (patch) => settings.patch(MODEL_SETTINGS_ID, patch) },
+  })
   const permissions = new PermissionDesk({
     clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'],
     machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot },
@@ -121,7 +126,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const executors = new ExecutorRegistry([localExecutor])
   const sessions = await Sessions.open(storage, {
-    stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults,
+    stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (providerId, modelId) => thinking.levelFor(providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
@@ -143,6 +148,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     if (record.type === 'session/deleted') void background.forgetSession(sessionId).then(() => toolkit.removeScratch(sessionId))
   }))
   backend.own(background.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
+  backend.own(settings.onChange(MODEL_SETTINGS_ID, () => { sessions.invalidate() }))
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
   backend.own(() => logins.dispose())
@@ -154,7 +160,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   backend.own(() => host.dispose())
   http.mount(sessionRoutes(sessions), [sessionContract])
   http.mount(settingsRoutes(settings), [settingsContract])
-  http.mount(modelsRoutes(providers), [modelsContract])
+  http.mount(modelsRoutes(providers, thinking), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
   http.mount(jobRoutes(jobs), [jobContract])
   http.mount(credentialsRoutes(credentials, logins, balances), [credentialsContract])

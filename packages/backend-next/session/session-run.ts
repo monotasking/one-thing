@@ -11,6 +11,7 @@ import type { BlobStore } from '@onething/backend-next/storage'
 import { outsideToolCall, type Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { attachmentInputsOf } from './session-attachments.js'
+import type { ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
 import type { NoticeBoard } from './session-notices.js'
@@ -55,6 +56,7 @@ export interface RunOptions {
   readonly origin: SessionOrigin
   readonly notices: NoticeBoard
   readonly yolo: () => boolean
+  readonly thinking: ThinkingOf
 }
 
 export interface SetupTurnInput {
@@ -149,6 +151,7 @@ export class Run {
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
+    const thinking = providerId === environment.providerId && modelId === environment.modelId ? environment.thinking : this.options.thinking(providerId, modelId)
     const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
@@ -162,7 +165,7 @@ export class Run {
         stream: async (input) => {
           const outcome = await models.stream({
             runId: this.id, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
-            params: { ...(input.params ?? {}), ...(input.params?.thinking === undefined && environment.thinking !== null ? { thinking: environment.thinking } : {}) }, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
+            params: { ...(input.params ?? {}), ...(input.params?.thinking === undefined && thinking !== null ? { thinking } : {}) }, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
           }, recorder.models(environment.inputsHash), context)
           this.requests += 1
           this.usage = addUsage(this.usage, outcome.usage)
