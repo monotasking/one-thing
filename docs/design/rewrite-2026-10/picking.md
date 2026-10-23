@@ -91,7 +91,7 @@ api.pick.registerReadingPack({ id: 'pinyin', readings: (char) => [...] })
 - 每张卡片多一格 `match { tier, ranges }`,`ranges` 是标题里命中的位置(UTF-16 下标,含头不含尾,挨着的合成一段)。游标分页照旧,按挑过的顺序翻。`query` 只有空白算没给,卡片上没有 `match`。
 - CLI:`onething-next session list query=wjxt`(冒烟 ⑤ 有这一条)。
 
-**A-3(@文件)怎么用**:workspace 扩展列出工作目录的文件(跳过 `.gitignore`)后调 `api.pick.match(query, paths, { limit })`,答的每条是 `{ index, tier, score, ranges }`,`index` 指回传进来的数组,自己拼文件卡片并带 `match: { tier, ranges }`(契约里用 `pickMatchSchema`)。同一份路径数组反复挑时准备好的候选在缓存里,不用自己留。想让文件名比目录名优先,A-3 自己定(比如先挑文件名、再挑整条路径);核心这一层不认识路径,只给路径段首加分。
+**A-3(@文件,10-23 已落地,`workspace.md`)怎么用**:workspace 扩展列出工作目录的文件(跳过 `.gitignore`)后调 `api.pick.match(query, paths, { limit })`,答的每条是 `{ index, tier, score, ranges }`,`index` 指回传进来的数组,自己拼文件卡片并带 `match: { tier, ranges }`(契约里用 `pickMatchSchema`)。同一份路径数组反复挑时准备好的候选在缓存里,不用自己留。想让文件名比目录名优先,A-3 自己定(比如先挑文件名、再挑整条路径);核心这一层不认识路径,只给路径段首加分。
 
 **笔记文件名(N-1)、命令(以后的 `/` 命令登记表)** 同上。界面里纯客户端的列表要挑时,今天没有现成的 HTTP 入口(见 §8 第 6 条)。
 

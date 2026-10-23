@@ -1,0 +1,162 @@
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Client, Transport } from '@onething/client-next/client-next'
+import { WORKSPACE_FILES_TTL_MS, WORKSPACE_IMAGE_MAX_BYTES, WORKSPACE_TEXT_MAX_BYTES, workspaceContract } from '@onething/contract/workspace'
+import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { pinyinExtension } from '../../pinyin/pinyin-extension.js'
+import { workspaceExtension } from '../workspace-extension.js'
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+const JPEG = Buffer.from('ffd8ffe000104a464946', 'hex')
+const GIF = Buffer.from('474946383961010001', 'hex')
+const WEBP = Buffer.concat([Buffer.from('52494646', 'hex'), Buffer.from([0, 0, 0, 0]), Buffer.from('57454250', 'hex')])
+
+let world: World
+let outside: string
+beforeEach(async () => {
+  world = await buildWorld({ http: true, extensions: [workspaceExtension, pinyinExtension] })
+  outside = await fs.mkdtemp(path.join(os.tmpdir(), 'onething-workspace-outside-'))
+})
+afterEach(async () => {
+  await world.dispose()
+  await fs.rm(outside, { recursive: true, force: true })
+})
+
+const workspace = () => new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(workspaceContract)
+
+async function write(file: string, content: string | Buffer): Promise<void> {
+  await fs.mkdir(path.dirname(path.join(world.workdir, file)), { recursive: true })
+  await fs.writeFile(path.join(world.workdir, file), content)
+}
+
+describe('workspace.files', () => {
+  it('列工作目录的文件(跳过 .gitignore 写的),拼音首字母挑出中文文件名、带命中位置;chat 会话答 NO_WORKDIR,没有的会话答 SESSION_NOT_FOUND', async () => {
+    await write('.gitignore', 'dist/\n')
+    await write('dist/out.js', '')
+    await write('docs/文件管理.md', '')
+    await write('src/main.ts', '')
+    const session = await world.sessions.create({ workdir: world.workdir })
+    expect(await workspace().queries.files({ sessionId: session.id })).toMatchObject({ items: [{ path: '.gitignore' }, { path: 'docs/文件管理.md' }, { path: 'src/main.ts' }], files: 3, truncated: false })
+    expect((await workspace().queries.files({ sessionId: session.id, query: 'wjgl' })).items).toEqual([{ path: 'docs/文件管理.md', match: { tier: 'initial', ranges: [{ start: 5, end: 9 }] } }])
+    const chat = await world.sessions.create({})
+    await expect(workspace().queries.files({ sessionId: chat.id })).rejects.toMatchObject({ code: 'NO_WORKDIR' })
+    await expect(workspace().queries.files({ sessionId: 'nope' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  })
+
+  it('limit 缺省 50、上限 200', async () => {
+    for (let index = 0; index < 260; index++) await write(`f/${String(index).padStart(3, '0')}.txt`, '')
+    const session = await world.sessions.create({ workdir: world.workdir })
+    expect((await workspace().queries.files({ sessionId: session.id })).items).toHaveLength(50)
+    expect((await workspace().queries.files({ sessionId: session.id, limit: 1000 })).items).toHaveLength(200)
+    expect((await workspace().queries.files({ sessionId: session.id, query: 'f', limit: 3 })).items.map((item) => item.path)).toEqual(['f/000.txt', 'f/001.txt', 'f/002.txt'])
+  })
+
+  it('线程用项目的工作目录;换了工作目录就列新目录', async () => {
+    await write('in-project.ts', '')
+    const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
+    const thread = await world.sessions.create({ parentSessionId: project.id })
+    expect((await workspace().queries.files({ sessionId: thread.id })).items).toEqual([{ path: 'in-project.ts' }])
+    await fs.writeFile(path.join(outside, 'elsewhere.ts'), '')
+    const coding = await world.sessions.create({ workdir: world.workdir })
+    expect((await workspace().queries.files({ sessionId: coding.id })).items).toEqual([{ path: 'in-project.ts' }])
+    await world.sessions.setWorkdir(coding.id, outside)
+    expect((await workspace().queries.files({ sessionId: coding.id })).items).toEqual([{ path: 'elsewhere.ts' }])
+  })
+
+  it('文件表 5 秒内复用;这个工作目录上一轮结束就作废;refresh 当场重扫', async () => {
+    await write('a.ts', '')
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const paths = async (refresh?: boolean) => (await workspace().queries.files({ sessionId: session.id, ...(refresh === undefined ? {} : { refresh }) })).items.map((item) => item.path)
+    expect(await paths()).toEqual(['a.ts'])
+    await write('b.ts', '')
+    expect(await paths()).toEqual(['a.ts'])
+    world.clock.advance(WORKSPACE_FILES_TTL_MS)
+    expect(await paths()).toEqual(['a.ts', 'b.ts'])
+    await write('c.ts', '')
+    expect(await paths()).toEqual(['a.ts', 'b.ts'])
+    await session.send({ text: '随便聊一句' })
+    await session.idle()
+    await world.host.settled()
+    expect(await paths()).toEqual(['a.ts', 'b.ts', 'c.ts'])
+    await write('d.ts', '')
+    expect(await paths(true)).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts'])
+  })
+})
+
+describe('workspace.read 与 workspace.image', () => {
+  it('读文本:相对路径或工作目录里的绝对路径都行;超过 256KB 只给前面、truncated;二进制答 NOT_TEXT;目录答 NOT_A_FILE;没有答 FILE_NOT_FOUND', async () => {
+    await write('src/a.ts', 'export const a = 1\n')
+    await write('big.txt', `${'中'.repeat(WORKSPACE_TEXT_MAX_BYTES / 3)}尾巴`)
+    await write('bin.dat', Buffer.from([1, 2, 0, 3]))
+    await write('pic.png', PNG)
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const read = (file: string) => workspace().queries.read({ sessionId: session.id, path: file })
+    expect(await read('src/a.ts')).toEqual({ path: 'src/a.ts', bytes: 19, text: 'export const a = 1\n', truncated: false })
+    expect(await read(path.join(world.workdir, 'src', 'a.ts'))).toMatchObject({ path: 'src/a.ts' })
+    const big = await read('big.txt')
+    expect([big.truncated, big.bytes, big.text.endsWith('中'), big.text.includes('�')]).toEqual([true, WORKSPACE_TEXT_MAX_BYTES - 1 + 6, true, false])
+    await expect(read('bin.dat')).rejects.toMatchObject({ code: 'NOT_TEXT' })
+    await expect(read('pic.png')).rejects.toMatchObject({ code: 'NOT_TEXT' })
+    await expect(read('src')).rejects.toMatchObject({ code: 'NOT_A_FILE' })
+    await expect(read('missing.ts')).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' })
+  })
+
+  it('只认工作目录里的:../ 出去、绝对路径在外面、符号链接逃到外面都答 OUTSIDE_WORKDIR;链到工作目录里的照读', async () => {
+    await fs.writeFile(path.join(outside, 'secret.txt'), 'secret')
+    await write('real.txt', 'real')
+    await fs.symlink(path.join(outside, 'secret.txt'), path.join(world.workdir, 'escape.txt'))
+    await fs.symlink(outside, path.join(world.workdir, 'escape-dir'))
+    await fs.symlink(path.join(world.workdir, 'real.txt'), path.join(world.workdir, 'alias.txt'))
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const read = (file: string) => workspace().queries.read({ sessionId: session.id, path: file })
+    for (const file of ['../secret.txt', path.join(outside, 'secret.txt'), 'escape.txt', 'escape-dir/secret.txt', 'a/../../x.txt']) {
+      await expect(read(file)).rejects.toMatchObject({ code: 'OUTSIDE_WORKDIR' })
+    }
+    expect(await read('alias.txt')).toMatchObject({ path: 'alias.txt', text: 'real' })
+    await expect(workspace().queries.image({ sessionId: session.id, path: 'escape.txt' })).rejects.toMatchObject({ code: 'OUTSIDE_WORKDIR' })
+  })
+
+  it('读图片:按文件头认 png / jpeg / gif / webp(扩展名不算数);别的答 NOT_AN_IMAGE;超过 32MB 答 TOO_LARGE', async () => {
+    await write('a.png', PNG)
+    await write('b.bin', JPEG)
+    await write('c.gif', GIF)
+    await write('d.webp', WEBP)
+    await write('fake.png', 'not an image')
+    await write('huge.png', PNG)
+    await fs.truncate(path.join(world.workdir, 'huge.png'), WORKSPACE_IMAGE_MAX_BYTES + 1)
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const image = (file: string) => workspace().queries.image({ sessionId: session.id, path: file })
+    expect(await image('a.png')).toEqual({ path: 'a.png', mime: 'image/png', bytes: PNG.length, data: PNG.toString('base64') })
+    expect((await image('b.bin')).mime).toBe('image/jpeg')
+    expect((await image('c.gif')).mime).toBe('image/gif')
+    expect((await image('d.webp')).mime).toBe('image/webp')
+    await expect(image('fake.png')).rejects.toMatchObject({ code: 'NOT_AN_IMAGE' })
+    await expect(image('huge.png')).rejects.toMatchObject({ code: 'TOO_LARGE' })
+  })
+})
+
+describe('workspace.attachment', () => {
+  it('按附件记录里的路径读:工作目录外的、存进会话 files/ 的都行,chat 会话也行;发送后改过 changed 为真;变得超过 32MB 答 TOO_LARGE;文件没了答 ATTACHMENT_FILE_GONE', async () => {
+    await fs.writeFile(path.join(outside, 'notes.md'), '# 笔记')
+    const chat = await world.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
+    const sent = await chat.send({ text: '看看', attachments: [{ path: path.join(outside, 'notes.md') }, { name: 'shot.png', mime: 'image/png', data: PNG.toString('base64') }] })
+    await chat.idle()
+    const preview = (index: number) => workspace().queries.attachment({ sessionId: chat.id, messageId: sent.messageId, index })
+    expect(await preview(0)).toEqual({ name: 'notes.md', mime: 'text/markdown', bytes: 8, kind: 'text', text: '# 笔记', data: null, truncated: false, changed: false })
+    expect(await preview(1)).toEqual({ name: 'shot.png', mime: 'image/png', bytes: PNG.length, kind: 'image', text: null, data: PNG.toString('base64'), truncated: false, changed: false })
+    const stored = chat.fold().messages.find((message) => message.role === 'user')
+    if (stored?.role !== 'user') throw new Error('没有用户消息')
+    await fs.truncate(stored.attachments[1].path, WORKSPACE_IMAGE_MAX_BYTES + 1)
+    await expect(preview(1)).rejects.toMatchObject({ code: 'TOO_LARGE' })
+    await fs.writeFile(path.join(outside, 'notes.md'), '# 改过')
+    expect(await preview(0)).toMatchObject({ text: '# 改过', changed: true })
+    await fs.rm(path.join(outside, 'notes.md'))
+    await expect(preview(0)).rejects.toMatchObject({ code: 'ATTACHMENT_FILE_GONE' })
+    await expect(preview(2)).rejects.toMatchObject({ code: 'ATTACHMENT_NOT_FOUND' })
+    await expect(workspace().queries.attachment({ sessionId: chat.id, messageId: 'nope', index: 0 })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' })
+    const reply = chat.fold().messages.find((message) => message.role === 'assistant')!
+    await expect(workspace().queries.attachment({ sessionId: chat.id, messageId: reply.id, index: 0 })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' })
+  })
+})

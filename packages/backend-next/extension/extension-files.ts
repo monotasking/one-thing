@@ -1,10 +1,39 @@
-import { promises as fs, watch } from 'node:fs'
+import { promises as fs, watch, type Dirent } from 'node:fs'
 import path from 'node:path'
+
+export type FileKind = 'file' | 'directory' | 'symlink' | 'other'
+
+export interface DirEntry {
+  readonly name: string
+  readonly kind: FileKind
+}
+
+export interface FileStat {
+  readonly kind: Exclude<FileKind, 'symlink'>
+  readonly bytes: number
+  readonly modifiedMs: number
+}
+
+export interface FileHead {
+  readonly bytes: Buffer
+  readonly totalBytes: number
+}
 
 export interface FileAccess {
   readText(file: string, options?: { readonly limitBytes?: number }): Promise<string | null>
   readBytes(file: string, limitBytes: number): Promise<Buffer | null>
+  readHead(file: string, limitBytes: number): Promise<FileHead | null>
+  list(dir: string): Promise<DirEntry[] | null>
+  stat(file: string): Promise<FileStat | null>
+  realpath(file: string): Promise<string | null>
   watch(file: string, onChange: () => void): () => void
+}
+
+function kindOf(entry: Pick<Dirent, 'isFile' | 'isDirectory' | 'isSymbolicLink'>): FileKind {
+  if (entry.isSymbolicLink()) return 'symlink'
+  if (entry.isFile()) return 'file'
+  if (entry.isDirectory()) return 'directory'
+  return 'other'
 }
 
 export const nodeFileAccess: FileAccess = {
@@ -15,6 +44,32 @@ export const nodeFileAccess: FileAccess = {
     const bytes = buffer?.length ?? stat.size
     if (bytes > limitBytes) throw new Error(`${path.basename(file)} 有 ${bytes} 字节,超过上限 ${limitBytes} 字节`)
     return buffer
+  },
+  async readHead(file, limitBytes) {
+    const handle = await fs.open(file, 'r').catch(() => null)
+    if (handle === null) return null
+    try {
+      const stat = await handle.stat()
+      if (!stat.isFile()) return null
+      const buffer = Buffer.alloc(Math.min(stat.size, limitBytes))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return { bytes: buffer.subarray(0, bytesRead), totalBytes: stat.size }
+    } finally {
+      await handle.close()
+    }
+  },
+  async list(dir) {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null)
+    return entries === null ? null : entries.map((entry) => ({ name: entry.name, kind: kindOf(entry) }))
+  },
+  async stat(file) {
+    const stat = await fs.stat(file).catch(() => null)
+    if (stat === null) return null
+    const kind = kindOf(stat)
+    return { kind: kind === 'symlink' ? 'other' : kind, bytes: stat.size, modifiedMs: stat.mtimeMs }
+  },
+  async realpath(file) {
+    return fs.realpath(file).catch(() => null)
   },
   async readText(file, options = {}) {
     let buffer: Buffer

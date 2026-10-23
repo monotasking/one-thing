@@ -2,6 +2,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { defineExtension } from '@onething/backend-next/extension'
 import type { BackgroundCommandFact } from '@onething/contract/stages'
+import { workspaceContract } from '@onething/contract/workspace'
+import { WorkspaceFileLists } from './workspace-files.js'
+import { workspaceRoutes } from './workspace-routes.js'
 
 const PLATFORM_NAMES: Readonly<Record<string, string>> = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }
 
@@ -43,7 +46,7 @@ export const workspaceExtension = defineExtension({
     id: 'workspace',
     name: '工作区',
     version: '0.0.0',
-    description: '环境块 workdir(路径、平台、shell)、permissions(这个会话现在是普通还是 YOLO 模式、各问不问;线程读的是项目的开关)、background(本会话的后台命令,一行一个:编号、命令截到 80 字、在跑多久或已退出与退出码、进程号、输出文件,最多最近 10 个,没有就不出)与 date(按天,过了本地午夜让环境重算):模型每轮知道自己在哪、能不能不问就动手、有哪些命令在后台跑、今天几号。workdir 与 permissions 只挂在有工作目录的会话上。',
+    description: '环境块 workdir(路径、平台、shell)、permissions(这个会话现在是普通还是 YOLO 模式、各问不问;线程读的是项目的开关)、background(本会话的后台命令,一行一个:编号、命令截到 80 字、在跑多久或已退出与退出码、进程号、输出文件,最多最近 10 个,没有就不出)与 date(按天,过了本地午夜让环境重算):模型每轮知道自己在哪、能不能不问就动手、有哪些命令在后台跑、今天几号。workdir 与 permissions 只挂在有工作目录的会话上。另有契约 workspace 给界面用(U47 A-3):files 列工作目录的文件(纯 JS 照 .gitignore 跳过,嵌套的、仓库根到工作目录之间的、.git/info/exclude 都算,不调 git;.git、node_modules 这类目录与指到外面或指向目录的符号链接跳过;最多十万个),按列表挑选挑(文件名挑得中的排前),文件表按工作目录缓存 5 秒、这个目录上任何一轮结束就作废、refresh 当场重扫(不监听文件);read / image 读工作目录里的文本(前 256KB,前 8KB 有 0 字节算二进制)与图片(按文件头认,32MB 以内),路径解开符号链接后必须还在工作目录里;attachment 按附件记录里的路径读附件给界面预览(和模型看附件同一条路径规矩,标出发送后改没改过)。',
   },
   activate(api) {
     const platform = PLATFORM_NAMES[os.platform()] ?? os.platform()
@@ -67,5 +70,11 @@ export const workspaceExtension = defineExtension({
     }
     schedule()
     api.onDispose(() => midnight.cancel())
+    const lists = new WorkspaceFileLists(api.files, () => api.clock.now())
+    api.stages.observe('settle', async (_settle, ctx) => {
+      const { workdir } = (await api.sessions.get(ctx.sessionId)).meta
+      if (workdir !== null) lists.invalidate(workdir)
+    })
+    api.http.mount(workspaceRoutes(api, lists), [workspaceContract])
   },
 })

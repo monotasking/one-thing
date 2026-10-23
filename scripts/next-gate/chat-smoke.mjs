@@ -234,11 +234,31 @@ try {
     const pickIds = ['文件系统重构', '修网络问题'].map((title) => cli('session', 'create', `title=${title}`).lines[0]?.id)
     const picked = cli('session', 'list', 'query=wjxt')
     const pickedNone = cli('session', 'list', 'query=wjxtq')
-    for (const id of pickIds) cli('session', 'delete', `sessionId=${id}`)
     check('⑤ CLI 列表挑选(P-1):session list query=wjxt 用拼音首字母挑出「文件系统重构」一条,卡片带 match { tier: initial, ranges: [0,4) };多打一个字母挑不中答空列表、退出码 0',
       picked.code === 0 && JSON.stringify(picked.lines[0]?.items?.map((item) => [item.id, item.title, item.match])) === JSON.stringify([[pickIds[0], '文件系统重构', { tier: 'initial', ranges: [{ start: 0, end: 4 }] }]])
         && pickedNone.code === 0 && JSON.stringify(pickedNone.lines[0]?.items) === '[]',
       JSON.stringify({ pickIds, picked: picked.raw, pickedNone: pickedNone.raw }))
+    const filesDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-files-')))
+    for (const [file, content] of Object.entries({ '.gitignore': 'dist/\n', 'dist/out.js': '', 'docs/文件管理.md': '# 文件管理\n', 'src/main.ts': 'export {}\n' })) {
+      mkdirSync(path.dirname(path.join(filesDir, file)), { recursive: true })
+      writeFileSync(path.join(filesDir, file), content)
+    }
+    const filesSession = cli('session', 'create', 'kind=coding', `workdir=${filesDir}`).lines[0]?.id
+    const listedFiles = cli('workspace', 'files', `sessionId=${filesSession}`)
+    const pickedFile = cli('workspace', 'files', `sessionId=${filesSession}`, 'query=wjgl')
+    const readFile = cli('workspace', 'read', `sessionId=${filesSession}`, 'path=docs/文件管理.md')
+    const escaped = cli('workspace', 'read', `sessionId=${filesSession}`, 'path=../outside.txt')
+    const chatFiles = cli('workspace', 'files', `sessionId=${pickIds[1]}`)
+    cli('session', 'delete', `sessionId=${filesSession}`)
+    rmSync(filesDir, { recursive: true, force: true })
+    check('⑤ CLI 工作区(U47 A-3):workspace files 列出工作目录的文件、跳过 .gitignore 写的 dist/;query=wjgl 用拼音首字母挑出 docs/文件管理.md、命中位置 [5,9);read 读出正文;../ 出去答 OUTSIDE_WORKDIR、退出码 1;chat 会话答 NO_WORKDIR',
+      listedFiles.code === 0 && JSON.stringify(listedFiles.lines[0]?.items?.map((item) => item.path)) === JSON.stringify(['.gitignore', 'docs/文件管理.md', 'src/main.ts'])
+        && JSON.stringify(pickedFile.lines[0]?.items) === JSON.stringify([{ path: 'docs/文件管理.md', match: { tier: 'initial', ranges: [{ start: 5, end: 9 }] } }])
+        && readFile.code === 0 && readFile.lines[0]?.text === '# 文件管理\n'
+        && escaped.code === 1 && escaped.lines[0]?.error?.code === 'OUTSIDE_WORKDIR'
+        && chatFiles.code === 1 && chatFiles.lines[0]?.error?.code === 'NO_WORKDIR',
+      JSON.stringify({ filesSession, listed: listedFiles.raw, picked: pickedFile.raw, read: readFile.raw, escaped: escaped.raw, chat: chatFiles.raw }))
+    for (const id of pickIds) cli('session', 'delete', `sessionId=${id}`)
     const spaceCreated = cli('spaces', 'create', 'id=smoke-space', 'name=冒烟空间')
     const spacedId = cli('session', 'create', 'title=空间里的', '--space', 'smoke-space').lines[0]?.id
     const spacedList = cli('session', 'list', '--space', 'smoke-space').lines[0]?.items

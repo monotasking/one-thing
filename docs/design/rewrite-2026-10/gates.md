@@ -48,6 +48,8 @@
 
 **挑选基准** `bun run next:pick-bench`(`pick-bench.ts`,node + tsx 跑,不在 `next:gate` 里、不判):合成 2 万、5 万条路径(8% 的路径段是中文)与 5 千条会话标题,用真拼音读法包跑十个查询,打出首次(准备全部候选)与之后每次挑的中位 / 最慢毫秒数、带 `limit 50` 的毫秒数、命中条数,以及一路挑下来向读法包要了几个字(同一个字只要一次)。只看数字不判,免得机器忙时偶发红;规则与数字的来历在 `picking.md` §6。
 
+**工作区基准** `bun run next:workspace-bench`(`workspace-bench.ts`,node + tsx 跑,不在 `next:gate` 里、不判):在临时目录造 2 万、10 万个文件的合成仓库(另有被 `.gitignore` 与 `node_modules` 挡掉的),打出扫一遍的中位毫秒数、首次挑与七个查询每次挑的中位毫秒数和前 3 条;给目录参数就改量那几个真目录(只读)。数字与来历在 `workspace.md` §7。
+
 **冒烟** `bun run next:ledger-smoke`(`ledger-smoke.ts`,node + tsx 跑,和后端进程同一个运行时,U43):子进程写两万条记录后被 `SIGKILL`,重开后 seq / 长度 / 消息数对、打出读加折耗时;子进程边写边被 `SIGKILL`,重开后 seq 连续、还能追加。
 
 **共用库** `lib/next-structure.mjs`:列文件、认归属(功能 / 扩展 / 包根 / `http-server`)、读 import(TypeScript 扫描器抹掉注释后正则,`import type` 单独标记,动态 `import()` 也算)、相对说明符解析、字符串字面量枚举、`report` 统一出口、`withFixture` / `expectHits` 自检夹具。不建类型检查器:新包从第一天按「只经入口、只写字面量阶段名」写,正则够用。`core-size` 是唯一的例外:判「导出的是不是 class」要跟着转出找到声明,它自己建一个只装本仓文件的 TypeScript 程序(npm 包与 lib 不装,一次不到半秒)。目录不叫 `scripts/gate-*/`,旧 entry 门把那一类当被测产物进程入口。

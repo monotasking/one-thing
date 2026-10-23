@@ -86,6 +86,7 @@
 		"next:ledger-smoke": "node --import tsx scripts/next-gate/ledger-smoke.ts",
 		"next:smoke": "node scripts/next-gate/chat-smoke.mjs",
 		"next:pick-bench": "node --import tsx scripts/next-gate/pick-bench.ts",
+		"next:workspace-bench": "node --import tsx scripts/next-gate/workspace-bench.ts",
 		"next:feature-map": "node scripts/next-gate/feature-map.mjs",
 		"next:scorecard": "node scripts/next-gate/scorecard.mjs",
 		"next:view-goldens": "bun scripts/next-gate/view-goldens.ts",

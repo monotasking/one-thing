@@ -8,7 +8,7 @@ export type { ExtensionApi, ExtensionStagesApi, ExtensionCollections, ProviderCo
 export type { ChildHandle, ChildExit, WorkerHandle, ProcessRow, SpawnOptions } from '@onething/backend-next/process'
 export type { ExtensionStorageSpace } from '@onething/backend-next/storage'
 export { ExtensionStorageError } from '@onething/backend-next/storage'
-export type { FileAccess } from './extension-files.js'
+export type { DirEntry, FileAccess, FileHead, FileKind, FileStat } from './extension-files.js'
 export type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
 export { ExtensionApiError } from './extension-api.js'
 export { ExtensionConflictError, ExtensionPatchError } from './extension-merge.js'
