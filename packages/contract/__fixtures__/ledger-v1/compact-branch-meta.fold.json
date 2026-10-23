@@ -76,11 +76,13 @@
   ],
   "notices": [],
   "permissions": [],
-  "compacted": {
-    "throughMessageId": "m1",
-    "summary": "前文摘要",
-    "seq": 10
-  },
+  "compactions": [
+    {
+      "throughMessageId": "m1",
+      "summary": "前文摘要",
+      "seq": 10
+    }
+  ],
   "ext": {},
   "lastSeq": 13
 }

@@ -133,7 +133,7 @@
       "by": "yolo"
     }
   ],
-  "compacted": null,
+  "compactions": [],
   "ext": {},
   "lastSeq": 18
 }

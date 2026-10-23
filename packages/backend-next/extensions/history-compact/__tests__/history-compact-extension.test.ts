@@ -132,7 +132,7 @@ describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 6_500 })).toBe(476)
     expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 7_500 })).toBeNull()
     const t = (id: string, role: 'system' | 'user' | 'assistant') => ({ id, role, content: [{ kind: 'text' as const, text: id }] })
-    const split = splitTurns([t(`${COMPACTED_MESSAGE_ID_PREFIX}3`, 'user'), t('r1#environment', 'system'), t('u1', 'user'), t('r1', 'assistant'), t('r2#environment', 'system'), t('u2', 'user')])
+    const split = splitTurns([t(`${COMPACTED_MESSAGE_ID_PREFIX}3`, 'user'), t('r1#environment', 'system'), t('u1', 'user'), t('r1', 'assistant'), t('r2#environment', 'system'), t('u2', 'user')], new Set(['u1', 'r1', 'u2']))
     expect(split.lead.map((m) => m.id)).toEqual([`${COMPACTED_MESSAGE_ID_PREFIX}3`])
     expect(split.turns.map((turn) => [turn.messages.map((m) => m.id), turn.throughMessageId])).toEqual([[['r1#environment', 'u1', 'r1'], 'r1'], [['r2#environment', 'u2'], 'u2']])
   })

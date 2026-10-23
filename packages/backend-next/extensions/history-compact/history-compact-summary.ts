@@ -1,7 +1,7 @@
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import type { Gauge } from './history-compact-gauge.js'
-import { KEEP_LAST_TURNS, compactedMessage, isSummary, messageText, rollOut, rollableCount, splitTurns } from './history-compact-turns.js'
+import { KEEP_LAST_TURNS, compactedMessage, isSummary, landableOf, messageText, rollOut, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
 
 export const SUMMARY_MAX_TOKENS = 8_192
 export const SUMMARY_SYSTEM = '你把一段对话压成摘要,给之后继续这段对话的模型看。分四节写:用户的目标与约束;已经做过的事与结论;碰过的文件、路径、关键数字与代码片段;还没做完的事。有「此前摘要」就把它合并进来,不要丢。去掉客套与重复,用对话本身的语言,直接写正文。'
@@ -22,6 +22,7 @@ export function renderTranscript(messages: readonly ModelMessage[]): string {
 
 export interface SummaryInput {
   readonly sessionId: string
+  readonly branchId: string
   readonly messages: readonly ModelMessage[]
   readonly signal: AbortSignal
   readonly contextWindow: number
@@ -30,10 +31,14 @@ export interface SummaryInput {
   readonly fallbackFixed: number
 }
 
-export async function compactBySummary(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<{ throughMessageId: string; summary: string } | undefined> {
+export async function compactBySummary(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<Compaction | undefined> {
+  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < input.contextWindow * input.threshold) return undefined
+  return compactBySummaryNow(api, gauge, input)
+}
+
+export async function compactBySummaryNow(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<Compaction> {
   const line = input.contextWindow * input.threshold
-  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < line) return undefined
-  const { lead, turns } = splitTurns(input.messages)
+  const { lead, turns } = splitTurns(input.messages, landableOf(await api.sessions.messagesOnBranch(input.sessionId, input.branchId)))
   const { rolled, kept, throughMessageId } = rollOut(turns, rollableCount(turns, input.threshold))
   const compacted = [...lead, ...rolled.flatMap((t) => t.messages)]
   const keptMessages = kept.flatMap((t) => t.messages)

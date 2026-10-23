@@ -1,5 +1,5 @@
 import type { Inline, Ref } from '@onething/contract/shapes'
-import type { FoldedBranch, FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
@@ -133,9 +133,18 @@ function onBranchChain(fold: FoldedSession, branchId: string): (item: { readonly
 }
 
 function inRunOrder(messages: readonly FoldedMessage[]): PlacedMessage[] {
+  const runs = new Set(messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
+  const waitingFor = new Map(messages.flatMap((m) => (m.role === 'user' && m.queuedFor !== undefined ? [[m.id, m.queuedFor] as const] : [])))
+  const answeredElsewhere = new Map<string, string>()
+  for (const message of messages) {
+    const run = message.role === 'assistant' ? waitingFor.get(message.userMessageId) : undefined
+    if (run !== undefined && !runs.has(run)) answeredElsewhere.set(run, message.id)
+  }
   const queued = new Map<string, FoldedUserMessage[]>()
   for (const message of messages) {
-    if (message.role === 'user' && message.queuedFor !== undefined) queued.set(message.queuedFor, [...(queued.get(message.queuedFor) ?? []), message])
+    if (message.role !== 'user' || message.queuedFor === undefined) continue
+    const run = answeredElsewhere.get(message.queuedFor) ?? message.queuedFor
+    queued.set(run, [...(queued.get(run) ?? []), message])
   }
   const out: PlacedMessage[] = []
   for (const message of messages) {
@@ -152,24 +161,38 @@ function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
   return { id: notice.id, role: 'assistant', content: [{ kind: 'text', text: lines.join('\n') }] }
 }
 
-function compactionProblem(throughMessageId: string, visible: readonly FoldedMessage[], fold: FoldedSession, currentUserMessageId: string): string | null {
+export function compactionProblem(throughMessageId: string, visible: readonly FoldedMessage[], fold: FoldedSession, currentUserMessageId: string | null): string | null {
   const index = visible.findIndex((m) => m.id === throughMessageId)
   if (index < 0) return '落点不是这条分支上的消息'
-  const current = visible.findIndex((m) => m.id === currentUserMessageId)
+  const current = currentUserMessageId === null ? -1 : visible.findIndex((m) => m.id === currentUserMessageId)
   if (current >= 0 && index >= current) return '落点不能是本轮用户消息或更晚'
-  if (fold.compacted !== null && visible.findIndex((m) => m.id === fold.compacted?.throughMessageId) >= index) return '落点只能比上一次压缩更晚'
+  const previous = compactionOn(visible, fold)
+  if (previous !== null && visible.findIndex((m) => m.id === previous.throughMessageId) >= index) return '落点只能比上一次压缩更晚'
   return null
 }
 
+function compactionOn(visible: readonly FoldedMessage[], fold: FoldedSession): FoldedCompaction | null {
+  const positions = new Map(visible.map((m, index) => [m.id, index]))
+  let furthest: FoldedCompaction | null = null
+  let furthestAt = -1
+  for (const compaction of fold.compactions) {
+    const at = positions.get(compaction.throughMessageId)
+    if (at === undefined || at < furthestAt) continue
+    furthest = compaction
+    furthestAt = at
+  }
+  return furthest
+}
+
 function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): { readonly messages: FoldedMessage[]; readonly afterSeq: number } {
-  if (fold.compacted === null) return { messages, afterSeq: 0 }
-  const index = messages.findIndex((m) => m.id === fold.compacted?.throughMessageId)
-  if (index < 0) return { messages, afterSeq: 0 }
+  const compaction = compactionOn(messages, fold)
+  if (compaction === null) return { messages, afterSeq: 0 }
+  const index = messages.findIndex((m) => m.id === compaction.throughMessageId)
   const through = messages[index]
-  const id = `${COMPACTED_MESSAGE_ID_PREFIX}${fold.compacted.seq}`
+  const id = `${COMPACTED_MESSAGE_ID_PREFIX}${compaction.seq}`
   const summary: FoldedUserMessage = {
     role: 'user', id, seq: through.seq, time: 0, branchId: through.branchId,
-    content: fold.compacted.summary,
+    content: compaction.summary,
     attachments: [], source: 'system', origin: { sessionId: fold.meta.id, messageId: id }, deleted: false,
   }
   return { messages: [summary, ...messages.slice(index + 1)], afterSeq: through.seq }

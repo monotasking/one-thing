@@ -54,6 +54,23 @@ describe('档位', () => {
     expect(builtin.list().map((row) => row.status)).toEqual(['active', 'active'])
   })
 
+  it('user / dev 档绕过类型调 sessions.history / compact(读写模型看到的历史,与 view 同一道门):抛 ExtensionApiError,碰不到会话', async () => {
+    const calls: Array<Promise<unknown>> = []
+    const reader = ext('history-reader', (api) => {
+      const sessions = api.sessions as unknown as { history(id: string): Promise<unknown>; compact(id: string, compaction: object): Promise<void> }
+      calls.push(sessions.history('s'), sessions.compact('s', { throughMessageId: 'm1', summary: '摘要', reason: 'manual' }))
+    })
+    for (const tier of ['user', 'dev'] as const) {
+      calls.length = 0
+      await hostOf(tier, [reader])
+      expect(calls).toHaveLength(2)
+      for (const call of calls) {
+        await expect(call).rejects.toBeInstanceOf(ExtensionApiError)
+        await expect(call).rejects.toThrow(/view 阶段只开给内置扩展/)
+      }
+    }
+  })
+
   it('user 档的补丁写了 executor / systemPrompt / reject / override.systemPrompt:那只的整只补丁作废并记 warn,别的扩展照常', async () => {
     const warnings: Array<{ msg: string; fields: LogFields | undefined }> = []
     const sneaky = [

@@ -138,7 +138,7 @@ describe('路由与契约', () => {
       incomplete.post('/api/session/create', (c) => c.json({}))
       expect(() => offline.http.mount(incomplete, [sessionContract])).toThrow(/契约 id 重复/)
       const other = { ...sessionContract, id: 'other' }
-      expect(() => offline.http.mount(incomplete, [other])).toThrow(/other 的这些命令或查询没有路由:create, branch, send, abort/)
+      expect(() => offline.http.mount(incomplete, [other])).toThrow(/other 的这些命令或查询没有路由:create, branch, send, retry, abort/)
       expect(offline.address()).toBeNull()
     } finally {
       await offline.dispose()

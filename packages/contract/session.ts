@@ -96,7 +96,7 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
       description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
@@ -112,6 +112,11 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       description: '发一条用户消息到一条分支(branchId 不给 = 根分支)。每条消息有来源 origin(最初是谁在哪个会话说的):经这里发的来源就是这个会话自己,入参里没有 origin(带了也被丢掉);扩展在一次工具调用里替那一轮发的消息,来源照抄那一轮的。这条分支正忙时:来源与正在跑的这一轮来自同一个会话就并入它(插话,steered true);来自别的会话就排队(queued true,消息照样先落账),这一轮结束后按到达顺序单独起一轮,runId 是预先铸好的那一轮的;起那一轮时队列里与它来自同一个会话的后续消息一起并进去。别的分支在跑不影响。attachments 每项是 { path }(绝对路径,记成引用)或 { name, mime, data }(data 是 base64,写一次进会话的 files/ 再记成引用);任何一项不合格整条拒,不记消息、不开轮',
       input: z.object({ sessionId: z.string().min(1), text: z.string(), messageId: z.string().min(1).optional(), attachments: z.array(attachmentInputSchema).optional(), branchId: z.string().min(1).optional() }),
       output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean(), queued: z.boolean() }),
+    },
+    retry: {
+      description: '重试:让模型对一条用户消息再答一次。从这条消息处(含)开一条新分支(记 branch/created,父分支是这条消息所在的分支,没有标题),不加新的用户消息,直接在新分支上跑一轮:run/start 记新分支、userMessageId 是这条消息;这一轮模型看到的历史到这条消息为止(含它),原来的回答和之后的消息都留在原分支上,切回原分支照旧接着聊(「改了再发」是同一套分支:从这条消息之前那条开分支、往新分支 send 新文字)。只收用户消息:不在这个会话里或已删答 MESSAGE_NOT_FOUND,是模型的回答答 NOT_A_USER_MESSAGE。新分支刚开、上面没有别的轮,所以原分支(或别的分支)正在跑也照样起、各跑各的;只有这条消息之前还有一轮没收场时(它是插进那一轮的话,或排在那一轮后面的)答 SESSION_RUNNING,什么都不记。这一轮的来源是这个会话自己(重试是用户在这里做的),回答不往别的会话推。这条消息带的图片或 PDF 会话现在的模型看不了答 ATTACHMENT_UNSUPPORTED_BY_MODEL,不开分支。之后这一轮与 send 起的一样:流式块、账本记录、信号都照常,在这条新分支上 send 就是接着它聊,abort / inFlight 给这条分支的 id;turnSetup 被扩展拒发答 RUN_REJECTED(分支与 run/rejected 已落账)。答新分支 branchId、被重答的这条消息 messageId 与这一轮的 runId',
+      input: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1) }),
+      output: z.object({ branchId: z.string(), messageId: z.string(), runId: z.string() }),
     },
     abort: {
       description: '中止正在跑的一轮:给 branchId 只停那条分支的,不给就停这个会话所有分支的。只停正在跑的这一轮;排队等着的轮照常按顺序起(它们来自别的会话,这里的中止不替它们做主)',
@@ -215,13 +220,14 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
   errors: {
     SESSION_NOT_FOUND: '没有这个会话;命令对已删除的会话也答这个(查询照旧读得到)',
     SESSION_HAS_CHILDREN: '项目里还有没删的线程:删项目、换项目的工作目录都要先删线程',
-    SESSION_RUNNING: '这个会话有轮在跑,不能换工作目录;等它收场或先中止',
+    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试时是那条消息之前还没收场的那一轮',
     TITLE_EMPTY: '标题去掉首尾空白后是空的',
     MODEL_NOT_FOUND: '模型列表(models.list)里没有这个服务商的这个模型',
     WORKDIR_FOLLOWS_PROJECT: '线程的工作目录永远跟项目的,不能单独换',
     SESSION_EXISTS: '这个 id 的会话已经有了(删了的也算);不给 id 就由后端生成',
     SESSION_ID_INVALID: '会话 id 只能是 1–128 个字母、数字、_ 或 -;不给 id 就由后端生成',
     MESSAGE_NOT_FOUND: '这个会话里没有这条消息,或它已删除',
+    NOT_A_USER_MESSAGE: '这条消息是模型的回答;重试只收用户消息',
     BRANCH_NOT_FOUND: '这个会话里没有这条分支',
     RUN_REJECTED: '这一轮被扩展拒发',
     NO_PENDING_PERMISSION: '没有这张待答的卡',

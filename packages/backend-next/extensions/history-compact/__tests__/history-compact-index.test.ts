@@ -372,7 +372,7 @@ describe('目录的纯函数', () => {
 
   it('摘要与目录共用一套分轮与落点:落点是最后一个滚出的轮的最后一条消息;能滚的轮数不够时两条路说同一句话', () => {
     const t = (id: string, role: 'system' | 'user' | 'assistant') => ({ id, role, content: [{ kind: 'text' as const, text: id }] })
-    const { turns } = splitTurns(['1', '2', '3', '4', '5', '6'].flatMap((n) => [t(`e${n}`, 'system'), t(`u${n}`, 'user'), t(`a${n}`, 'assistant')]))
+    const { turns } = splitTurns(['1', '2', '3', '4', '5', '6'].flatMap((n) => [t(`e${n}`, 'system'), t(`u${n}`, 'user'), t(`a${n}`, 'assistant')]), new Set(['1', '2', '3', '4', '5', '6'].flatMap((n) => [`u${n}`, `a${n}`])))
     expect(rollableCount(turns, 0.8)).toBe(2)
     const out = rollOut(turns, 2)
     expect(out.throughMessageId).toBe('a2')

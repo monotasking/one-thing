@@ -15,6 +15,14 @@ export function sessionRoutes(sessions: Sessions): Hono {
     if (!sessions.exists(sessionId)) throw new ContractError('SESSION_NOT_FOUND', `没有这个会话:${sessionId}`)
     return sessions.open(sessionId)
   }
+  const starting = async <T>(start: () => Promise<T>): Promise<T> => {
+    try {
+      return await start()
+    } catch (err) {
+      if (err instanceof RunRejectedError) throw new ContractError('RUN_REJECTED', err.message, { runId: err.runId, by: err.by, reason: err.reason })
+      throw err
+    }
+  }
   const app = new Hono()
   app.post('/api/session/create', zValidator('json', commands.create.input, invalidInput), async (c) => c.json({ id: (await sessions.create(c.req.valid('json'))).id }))
   app.post('/api/session/branch', zValidator('json', commands.branch.input, invalidInput), async (c) => {
@@ -25,17 +33,17 @@ export function sessionRoutes(sessions: Sessions): Hono {
   app.post('/api/session/send', zValidator('json', commands.send.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const session = await open(input.sessionId)
-    try {
-      return c.json(await session.send({
-        text: input.text,
-        ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
-        ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
-        ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
-      }))
-    } catch (err) {
-      if (err instanceof RunRejectedError) throw new ContractError('RUN_REJECTED', err.message, { runId: err.runId, by: err.by, reason: err.reason })
-      throw err
-    }
+    return c.json(await starting(() => session.send({
+      text: input.text,
+      ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+      ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+      ...(input.branchId === undefined ? {} : { branchId: input.branchId }),
+    })))
+  })
+  app.post('/api/session/retry', zValidator('json', commands.retry.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const session = await open(input.sessionId)
+    return c.json(await starting(() => session.retry(input.messageId)))
   })
   app.post('/api/session/abort', zValidator('json', commands.abort.input, invalidInput), async (c) => {
     const input = c.req.valid('json')

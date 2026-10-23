@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { Attachment, Ref } from '@onething/contract/shapes'
-import type { HistoryMessage, HistoryPart, ModelContentPart, ModelMessage } from '@onething/contract/stages'
+import type { HistoryMessage, HistoryPart, ModelContentPart, ModelMessage, SessionEnvironment } from '@onething/contract/stages'
+import type { BlobStore } from '@onething/backend-next/storage'
 import { insideWorkdir } from '@onething/backend-next/toolkit'
 import { attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
 
@@ -17,6 +19,15 @@ export interface ResolveIO {
 export interface AttachmentReference {
   readonly workdir: string | null
   readonly canRead: boolean
+}
+
+export function resolveIoOf(environment: SessionEnvironment, blobs: BlobStore, inputs: AttachmentInputs): ResolveIO {
+  return {
+    readFile: (file) => fs.readFile(file).catch(() => null),
+    readBlob: (hash) => blobs.get(hash),
+    inputs,
+    reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') },
+  }
 }
 
 export async function resolveAttachments(messages: readonly HistoryMessage[], io: ResolveIO): Promise<ModelMessage[]> {

@@ -1,4 +1,3 @@
-import { promises as fs } from 'node:fs'
 import type { RunEnd, SessionOrigin, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -10,6 +9,7 @@ import type { ProviderToolCall } from '@onething/backend-next/provider'
 import type { BlobStore } from '@onething/backend-next/storage'
 import { outsideToolCall, type Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
+import { resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf } from './session-attachments.js'
 import type { ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
@@ -156,7 +156,7 @@ export class Run {
     const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
-      io: { readFile: (file) => fs.readFile(file).catch(() => null), readBlob: (hash) => blobs.get(hash), inputs: attachmentInputsOf(models.info(environment.spaceId, providerId, modelId)), reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') } },
+      io: resolveIoOf(environment, blobs, attachmentInputsOf(models.info(environment.spaceId, providerId, modelId))),
     })
     return {
       setup,

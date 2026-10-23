@@ -6,6 +6,8 @@ export type TierStage<T extends ExtensionTier> = T extends 'builtin' ? Stage : E
 
 export type TierTransformStage<T extends ExtensionTier> = Extract<TransformStage, TierStage<T>>
 
+export type OpenToView<T extends ExtensionTier, V> = 'view' extends TierStage<T> ? V : never
+
 type Closed<P, K extends keyof P> = Omit<P, K> & { readonly [F in K]?: never }
 
 type ThirdPartyPatch<S extends Stage> =

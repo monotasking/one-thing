@@ -1,0 +1,243 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Client, Transport } from '@onething/client-next/client-next'
+import { ContractError } from '@onething/contract/contract-define'
+import { sessionContract } from '@onething/contract/session'
+import type { FoldedAssistantMessage, FoldedUserMessage } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
+import { COMPACTED_MESSAGE_ID_PREFIX } from '@onething/contract/stages'
+import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/provider-call'
+import type { Session } from '../session-commands.js'
+import { messagesOnBranch, modelHistoryOf } from '../session-model-view.js'
+import { buildWorld, type World } from './session-world.js'
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+
+let world: World
+beforeEach(async () => { world = await buildWorld() })
+afterEach(async () => { await world.dispose() })
+
+async function rejection(run: () => Promise<unknown>): Promise<ContractError> {
+  try {
+    await run()
+  } catch (err) {
+    if (err instanceof ContractError) return err
+    throw err
+  }
+  throw new Error('没有抛')
+}
+
+const textsOf = (messages: readonly { role: string; content: readonly { kind: string; text?: string }[] }[], role: 'user' | 'assistant'): string[] =>
+  messages.filter((m) => m.role === role).map((m) => m.content.map((p) => (p.kind === 'text' ? p.text ?? '' : '')).join(''))
+const lastRequestUsers = (): string[] => textsOf(world.fake.requests.at(-1)?.messages ?? [], 'user')
+const usersOf = (session: Session): FoldedUserMessage[] => session.fold().messages.filter((m): m is FoldedUserMessage => m.role === 'user')
+const assistantsOf = (session: Session): FoldedAssistantMessage[] => session.fold().messages.filter((m): m is FoldedAssistantMessage => m.role === 'assistant')
+const ofType = <T extends SealedSessionRecord['type']>(records: readonly SealedSessionRecord[], type: T) => records.filter((r): r is Extract<SealedSessionRecord, { type: T }> => r.type === type)
+
+async function chat(session: Session, ...texts: string[]): Promise<void> {
+  for (const text of texts) {
+    await session.send({ text })
+    expect((await session.idle())?.outcome).toBe('completed')
+  }
+}
+
+describe('重试', () => {
+  it('从一条用户消息(含)开新分支、不加新消息直接跑一轮:模型看到的历史到这条为止;原分支的回答与之后的消息都不动、切回去照旧接着聊;新分支上 send 接着重答的那一轮;流式块照常发', async () => {
+    const session = await world.sessions.create({ id: 'retry' })
+    await chat(session, '一', '二', '三')
+    const [, second] = usersOf(session)
+    const originalAnswer = assistantsOf(session)[1]
+    const before = await session.records()
+    const chunks: PartChunkSignal[] = []
+    world.signals.on<PartChunkSignal>(PART_CHUNK_SIGNAL, (chunk) => { chunks.push(chunk) })
+
+    const retried = await session.retry(second.id)
+    expect(retried).toEqual({ branchId: expect.any(String), messageId: second.id, runId: expect.any(String) })
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    expect(retried.branchId).not.toBe(ROOT_BRANCH_ID)
+    expect(lastRequestUsers()).toEqual(['一', '二'])
+    expect(textsOf(world.fake.requests.at(-1)!.messages, 'assistant')).toEqual(['echo(1): 一'])
+    const added = (await session.records()).slice(before.length)
+    expect(added.map((r) => r.type).filter((type) => type === 'message/user')).toEqual([])
+    expect(ofType(added, 'branch/created').map((r) => r.data)).toEqual([{ branchId: retried.branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: second.id }])
+    expect(ofType(added, 'run/start').map((r) => r.data)).toEqual([expect.objectContaining({ runId: retried.runId, branchId: retried.branchId, userMessageId: second.id, origin: { sessionId: 'retry', messageId: second.id } })])
+    expect(chunks.some((chunk) => chunk.runId === retried.runId && chunk.text.length > 0)).toBe(true)
+
+    const onBranch = messagesOnBranch(session.fold(), retried.branchId).map((m) => m.id)
+    expect(onBranch).toEqual([usersOf(session)[0].id, assistantsOf(session)[0].id, second.id, retried.runId])
+    expect(assistantsOf(session).find((m) => m.id === originalAnswer.id)).toEqual(originalAnswer)
+    expect(messagesOnBranch(session.fold(), ROOT_BRANCH_ID).map((m) => m.id)).toEqual(before.flatMap((r) => (r.type === 'message/user' ? [r.data.id] : r.type === 'run/start' ? [r.data.runId] : [])))
+
+    await chat(session, '四')
+    expect(lastRequestUsers()).toEqual(['一', '二', '三', '四'])
+    await session.send({ text: '接着重答的聊', branchId: retried.branchId })
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    expect(lastRequestUsers()).toEqual(['一', '二', '接着重答的聊'])
+    expect(textsOf(world.fake.requests.at(-1)!.messages, 'assistant')).toEqual(['echo(1): 一', 'echo(2): 二'])
+  })
+
+  it('只收用户消息:模型的回答答 NOT_A_USER_MESSAGE,不在、已删答 MESSAGE_NOT_FOUND,会话删了答 SESSION_NOT_FOUND;都不落账、不开分支', async () => {
+    const session = await world.sessions.create({ id: 'retry-picky' })
+    await chat(session, '一')
+    const answer = assistantsOf(session)[0]
+    const before = (await session.records()).length
+    expect((await rejection(() => session.retry(answer.id))).code).toBe('NOT_A_USER_MESSAGE')
+    expect((await rejection(() => session.retry('ghost'))).code).toBe('MESSAGE_NOT_FOUND')
+    expect(await session.records()).toHaveLength(before)
+    expect(Object.keys(session.fold().branches)).toEqual([ROOT_BRANCH_ID])
+
+    const doomed = await world.sessions.create({ id: 'retry-doomed' })
+    await chat(doomed, '一')
+    const first = usersOf(doomed)[0].id
+    await world.sessions.delete('retry-doomed')
+    expect((await rejection(() => doomed.retry(first))).code).toBe('SESSION_NOT_FOUND')
+  })
+
+  it('原分支正在跑也照样起:新分支各跑各的,runningBranches 两条;重试正在答的那条消息本身也行;插进在跑那一轮的话之前那一轮没收场,重试它答 SESSION_RUNNING、什么都不记,收场后再试就行', async () => {
+    const session = await world.sessions.create({ id: 'retry-busy' })
+    await chat(session, '一')
+    const hung = await session.send({ text: '!hang' })
+    const [first, hanging] = usersOf(session)
+    const earlier = await session.retry(first.id)
+    const same = await session.retry(hanging.id)
+    expect((await session.idle(earlier.branchId))?.outcome).toBe('completed')
+    expect(session.status()).toMatchObject({ running: true, runningBranches: [ROOT_BRANCH_ID, same.branchId] })
+    expect(session.abort('user', same.branchId)).toBe(true)
+    await session.idle(same.branchId)
+
+    const steered = await session.send({ text: '插一句' })
+    expect(steered).toMatchObject({ runId: hung.runId, steered: true })
+    const before = (await session.records()).length
+    const refused = await rejection(() => session.retry(steered.messageId))
+    expect(refused.code).toBe('SESSION_RUNNING')
+    expect(refused.message).toContain(hung.runId)
+    expect(await session.records()).toHaveLength(before)
+
+    expect(session.abort('user', ROOT_BRANCH_ID)).toBe(true)
+    await session.idle(ROOT_BRANCH_ID)
+    const later = await session.retry(steered.messageId)
+    expect((await session.idle(later.branchId))?.outcome).toBe('completed')
+    expect(lastRequestUsers()).toEqual(['一', '!hang', '插一句'])
+  })
+
+  it('排在别人那一轮后面、自己起了一轮的消息(队列开头):重试的新分支里它照样在这一轮之前,排在同一轮里的后续消息不跟过来', async () => {
+    const session = await world.sessions.create({ id: 'retry-queued' })
+    await chat(session, '一')
+    await session.send({ text: '!hang' })
+    const other = { sessionId: 'elsewhere', messageId: 'from-elsewhere' }
+    const queued = await session.send({ text: '别处来的', origin: other })
+    const follow = await session.send({ text: '别处又一句', origin: { sessionId: 'elsewhere', messageId: 'from-elsewhere-2' } })
+    expect([queued.queued, follow.queued, follow.runId]).toEqual([true, true, queued.runId])
+    session.abort('user')
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(assistantsOf(session).find((m) => m.id === queued.runId)?.status).toBe('completed')
+    expect(lastRequestUsers()).toEqual(['一', '!hang', '别处来的', '别处又一句'])
+
+    const retried = await session.retry(queued.messageId)
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    expect(lastRequestUsers()).toEqual(['一', '!hang', '别处来的'])
+    const history = modelHistoryOf(session.fold(), retried.branchId)
+    expect(history.map((m) => m.id).slice(-2)).toEqual([queued.messageId, retried.runId])
+  })
+
+  it('这条消息带的图片会话现在的模型看不了:答 ATTACHMENT_UNSUPPORTED_BY_MODEL、不开分支;换回看得了的模型就能重试', async () => {
+    const session = await world.sessions.create({ id: 'retry-image', modelId: 'fake-counted', providerId: 'fake' })
+    await session.send({ text: '看图', attachments: [{ name: 'shot.png', mime: 'image/png', data: PNG.toString('base64') }] })
+    await session.idle()
+    const withImage = usersOf(session)[0].id
+    await session.setModel('fake', 'fake-1')
+    const before = (await session.records()).length
+    expect((await rejection(() => session.retry(withImage))).code).toBe('ATTACHMENT_UNSUPPORTED_BY_MODEL')
+    expect(await session.records()).toHaveLength(before)
+    await session.setModel('fake', 'fake-counted')
+    const retried = await session.retry(withImage)
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    expect(world.fake.requests.at(-1)?.messages.at(-1)?.content.some((part) => part.kind === 'image')).toBe(true)
+  })
+
+  it('经 HTTP:session/retry 答 { branchId, messageId, runId },错误码照契约', async () => {
+    await world.dispose()
+    world = await buildWorld({ http: true })
+    const overHttp = new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(sessionContract)
+    const session = await world.sessions.create({ id: 'retry-http' })
+    await chat(session, '一')
+    const first = usersOf(session)[0].id
+    const retried = await overHttp.commands.retry({ sessionId: 'retry-http', messageId: first })
+    expect(retried).toEqual({ branchId: expect.any(String), messageId: first, runId: expect.any(String) })
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    await expect(overHttp.commands.retry({ sessionId: 'retry-http', messageId: assistantsOf(session)[0].id })).rejects.toMatchObject({ code: 'NOT_A_USER_MESSAGE' })
+    await expect(overHttp.commands.retry({ sessionId: 'retry-http', messageId: 'ghost' })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' })
+    await expect(overHttp.commands.retry({ sessionId: 'nobody', messageId: first })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  })
+})
+
+describe('会话外压一次(给扩展的 compact / history)', () => {
+  const summaryOf = (messages: readonly { readonly id: string; readonly role: string; readonly content: readonly { kind: string; text?: string }[] }[]): string | null => {
+    const first = messages.find((m) => m.role === 'user')
+    return first !== undefined && first.id.startsWith(COMPACTED_MESSAGE_ID_PREFIX) ? first.content.map((p) => (p.kind === 'text' ? p.text ?? '' : '')).join('') : null
+  }
+
+  it('compact 落 session/compacted(带 reason),history 从此带摘要;有轮在跑答 SESSION_RUNNING;落点不在分支上或不比这条链上次的晚当程序错抛;都不落账', async () => {
+    const session = await world.sessions.create({ id: 'compact-out-of-run' })
+    await chat(session, '一', '二', '三')
+    const [a1, a2] = assistantsOf(session)
+    await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a1.id, summary: '摘要一', by: 'ext:probe', reason: 'manual' })
+    expect(ofType(await session.records(), 'session/compacted').map((r) => r.data)).toEqual([{ throughMessageId: a1.id, summary: '摘要一', by: 'ext:probe', reason: 'manual' }])
+    const history = await session.history(ROOT_BRANCH_ID)
+    expect(summaryOf(history)).toBe('摘要一')
+    expect(textsOf(history, 'user').slice(1)).toEqual(['二', '三'])
+
+    await expect(session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a1.id, summary: '又一份', by: 'ext:probe', reason: 'manual' })).rejects.toThrow(/落点只能比上一次压缩更晚/)
+    await expect(session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: 'ghost', summary: '又一份', by: 'ext:probe', reason: 'manual' })).rejects.toThrow(/落点不是这条分支上的消息/)
+    await session.send({ text: '!hang' })
+    expect((await rejection(() => session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a2.id, summary: '又一份', by: 'ext:probe', reason: 'manual' }))).code).toBe('SESSION_RUNNING')
+    session.abort('user')
+    await session.idle()
+    expect(ofType(await session.records(), 'session/compacted')).toHaveLength(1)
+    expect((await rejection(() => session.history('ghost'))).code).toBe('BRANCH_NOT_FOUND')
+  })
+
+  it('每条分支只用它自己那条链上看得见的压缩:压了别的分支(落点不在这条链上)不影响这条,压在共同前缀上的两边都用', async () => {
+    const session = await world.sessions.create({ id: 'compact-per-branch' })
+    await chat(session, '一', '二', '三', '四')
+    const [, , third] = usersOf(session)
+    const a4 = assistantsOf(session)[3]
+    const retried = await session.retry(third.id)
+    await session.idle(retried.branchId)
+    await session.send({ text: '分支上又一句', branchId: retried.branchId })
+    await session.idle(retried.branchId)
+    const branchAnswer = assistantsOf(session).at(-1)!
+
+    await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a4.id, summary: '根分支独有的摘要', by: 'ext:probe', reason: 'manual' })
+    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID))).toBe('根分支独有的摘要')
+    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId))).toBeNull()
+
+    await session.compact({ branchId: retried.branchId, throughMessageId: branchAnswer.id, summary: '分支独有的摘要', by: 'ext:probe', reason: 'manual' })
+    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId))).toBe('分支独有的摘要')
+    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID))).toBe('根分支独有的摘要')
+    await chat(session, '五')
+    expect(lastRequestUsers()[0]).toBe('根分支独有的摘要')
+
+    const shared = await world.sessions.create({ id: 'compact-shared-prefix' })
+    await chat(shared, '一', '二', '三')
+    const sharedRetry = await shared.retry(usersOf(shared)[2].id)
+    await shared.idle(sharedRetry.branchId)
+    await shared.compact({ branchId: sharedRetry.branchId, throughMessageId: assistantsOf(shared)[1].id, summary: '共同前缀的摘要', by: 'ext:probe', reason: 'manual' })
+    expect(summaryOf(modelHistoryOf(shared.fold(), ROOT_BRANCH_ID))).toBe('共同前缀的摘要')
+    expect(summaryOf(modelHistoryOf(shared.fold(), sharedRetry.branchId))).toBe('共同前缀的摘要')
+  })
+
+  it('一条链上看得见好几次压缩时用落点最靠后的那次,不看落账先后:分支先压在自己的消息上,根分支后压在共同前缀上,分支照旧用自己的', async () => {
+    const session = await world.sessions.create({ id: 'compact-furthest' })
+    await chat(session, '一', '二', '三', '四')
+    const [, , , fourth] = usersOf(session)
+    const a3 = assistantsOf(session)[2]
+    const retried = await session.retry(fourth.id)
+    await session.idle(retried.branchId)
+    const branchAnswer = assistantsOf(session).at(-1)!
+
+    await session.compact({ branchId: retried.branchId, throughMessageId: branchAnswer.id, summary: '分支压到自己的回答', by: 'ext:probe', reason: 'manual' })
+    await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a3.id, summary: '根分支压在共同前缀上', by: 'ext:probe', reason: 'manual' })
+    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId))).toBe('分支压到自己的回答')
+    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID))).toBe('根分支压在共同前缀上')
+  })
+})

@@ -4,10 +4,10 @@ import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fo
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { ModelMessage, SessionEnvironment } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
 import type { Storage } from '@onething/backend-next/storage'
-import { Session, requireWorkdir, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
+import { Session, requireWorkdir, type CompactionInput, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import { messagesOnBranch } from './session-model-view.js'
@@ -124,6 +124,14 @@ export class Sessions implements NoticeBoard {
 
   async environment(id: string): Promise<SessionEnvironment> {
     return (await this.require(id)).environment()
+  }
+
+  async history(id: string, branchId: string): Promise<ModelMessage[]> {
+    return (await this.require(id)).history(branchId)
+  }
+
+  async compact(id: string, input: CompactionInput): Promise<void> {
+    await (await this.require(id)).compact(input)
   }
 
   async rename(id: string, title: string, by: 'user' | `ext:${string}`): Promise<void> {

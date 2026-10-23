@@ -71,7 +71,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 - 摘要回来,扩展交回 `{ throughMessageId, summary }`;核心断言落点,写 `session/compacted { throughMessageId, summary, by, inputTokensBefore }`(耐久),**当场**按新落点重切历史给本次请求用,不再把 `view` 相位跑第二遍。
 - 之后每次请求都从这个落点开始:摘要一条、然后最近 K 轮原样、然后本轮。摘要消息的 id 固定(`compacted@<seq>`),字节固定,缓存从它往后稳定。
-- 界面:`session/compacted` 一落账就画折痕,点开看摘要。手动压缩命令(`compact.now`,可带一句「保留什么」)排第二期。
+- 界面:`session/compacted` 一落账就画折痕,点开看摘要。手动压缩见 §4.6(10-23 交接 U47 A-2 做了,没有「保留什么」那一句)。
 
 ### 4.5 失败即停
 
@@ -85,6 +85,20 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 
 核心侧的对应规矩:`view` 相位的变换失败 = 这一轮失败(不再「保持上一只的值继续」;脱敏这类改模型所见的变换失败后继续发同样是错的);`view` 相位没有固定预算,只认中止;相位宿主把这一轮的中止信号接到变换拿到的 `ctx.signal` 上(今天是断的,10-17 发现)。
 
+### 4.6 手动压一次与分支(10-23,U47 A-2)
+
+**手动压**是 `history-compact` 扩展自己的命令 `historyCompact.compact { sessionId, branchId? }`(缺省根分支),核心只多两个给扩展的原语,不认识「手动」:
+
+- `api.sessions.history(sessionId, branchId?)`:这条分支下一轮发给模型的历史,就是一轮里交给 `view` 变换的那一份(`modelHistoryOf` + 附件解析,同一套代码)。
+- `api.sessions.compact(sessionId, { branchId?, throughMessageId, summary, reason })`:在一轮之外落一次压缩。核心在落座链上查会话没删、分支在、**没有任何一轮在跑**(`SESSION_RUNNING`),落点用一轮里同样的断言(在这条分支上、比这条链上一次压的晚;没有「本轮」),合法就记 `session/compacted { …, by: ext:<id>, reason }`。`reason` 是新加的可选格,一轮里压的没有,所以界面拿它分辨手动与自动。
+- 这两只读写模型看到的历史,与 `view` 阶段同一道门:只开给 builtin 档(类型上 user / dev 的会话 id 参数是 `never`,运行期抛 `ExtensionApiError`,`trust:gate` 夹具各一条)。
+
+命令的行为:不看阈值,压法用这个会话本来的那种(设置 `strategy` 按会话种类,缺省 chat / coding 摘要、project 目录),原样保留最近 4 轮、之前的全部压掉(目录压法一次滚到只剩 4 轮,不按低线挑);设置 `enabled` 关着也照样能手动压(它只关自动压)。拒的情形:有轮在跑(开始时查一次,写账前核心再查一次,压到一半有轮起来也拒,什么都不记)、只有 4 轮或更少(`NOTHING_TO_COMPACT`,不请模型)。失败照 §4.5 的规矩:摘要请求网络 / 服务端失败、回空、压完仍不低于阈值、模型不在目录里都答 `COMPACT_FAILED`、什么都不记,会话照旧;停的是这条命令,不是一轮。同一会话的手动压缩在扩展里排队一个一个做,后到的按前一个压完的历史算(多半就答 `NOTHING_TO_COMPACT`);扩展停用时还在飞的摘要请求中止。
+
+**分支各用自己链上的压缩**:折账从前只留最后一次 `session/compacted`(`compacted`),压了分支 B(落点在 B 自己的消息上)之后,根分支看不见那个落点就当没压过,下一轮把整段没压的历史交给摘要请求,长会话会超窗失败。改成折账留下全部压缩(`compactions`,按落账顺序),`ModelView` 取这条链上看得见的、落点最靠后的那一次(不看落账先后:分支先压在自己的消息上、根分支后来压在共同前缀上时,分支照旧用自己的);落点在共同前缀上的,两条分支都用(摘要只覆盖到落点,前缀相同,对两边都对)。一轮里交的落点「比上一次晚」也按这条链上的上一次判。
+
+**落点只落在真有的消息上**:历史里还夹着别的会话推来的通知(`noticeHistoryMessage`,角色是 assistant、id 是通知 id)与环境块。从前按轮切时通知会被算成上一轮的最后一条、成了落点,核心按「落点不在这条分支上」断言失败,整轮失败(项目主聊天天天收线程的回复通知,越线就压不动)。改成只有这条分支上没删的折账消息能做落点,通知与环境块一样跟着它后面那一轮走。
+
 ## 5. 历史与编码:拆掉中间层
 
 (10-18 补:历史有两型 —— `modelHistoryOf` 答的 `HistoryMessage`(含未解析的引用段)与 `resolveAttachments` 之后交给 view 变换与编码器的 `ModelMessage`,见 `attachments.md` §3;核心不给压缩结果加标签,摘要消息只靶 id 前缀常量 `COMPACTED_MESSAGE_ID_PREFIX` 识别,摘要策略自己写「[此前对话的摘要]」那一行、目录策略不写。)
@@ -93,6 +107,17 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 - 改成:ModelView 的输出是**视图项列表** = 折账消息原样(用户、助手带 parts)+ 两种标记项(环境块、摘要),按 §1 的顺序。不拆、不分组。
 - 协议类各自编码:OpenAI 一族把一条助手消息按 `requestIndex` 展开成 assistant / tool 交替、环境块发 `system`;Anthropic 展开成 assistant 的 content block 与 user 的 `tool_result` block、相邻同角色合并、环境块并进 user、思考块带 signature 原样回传。编码是纯函数。
 - `hide` / `replace` 两格仍在 `view` 相位,作用在视图项上。
+
+### 5.1 重试与改了再发(10-23,U47 A-2)
+
+两件都是分支,不另造机制:
+
+- **改了再发** = 从这条用户消息**之前**那条开分支(`session.branch`),往新分支 `send` 改过的文字。
+- **重试** = 核心命令 `session.retry { sessionId, messageId }`:从这条用户消息处(**含**它)开一条没标题的新分支,**不记新的 `message/user`**,直接在新分支上起一轮(`run/start` 的 `userMessageId` 是这条消息、`branchId` 是新分支)。分支的历史本来就是「父分支链到落点为止(含)+ 分支自己的」,所以模型看到的历史正好到这条消息为止;原来的回答和之后的消息都留在原分支上,切回去照旧接着聊,在新分支上 `send` 就是接着重答的那一轮。
+
+规矩:只收没删的用户消息(助手消息答 `NOT_A_USER_MESSAGE`);新分支是新的槽,原分支(或别的分支)在跑也照起、各跑各的;只有这条消息**之前**还有一轮没收场时拒(`SESSION_RUNNING`)—— 那是插进在跑那一轮的话、或排在它后面的消息,否则新分支的历史里会有一条半截、可能挂着没结果的工具调用的回答。这一轮的来源是本会话自己(用户在这里点的重试),回答不往别的会话推;附件按会话现在的模型再查一遍,看不了答 `ATTACHMENT_UNSUPPORTED_BY_MODEL`。之后与 `send` 起的一轮完全一样(同一个 `startTurn`):流式块、账本、信号、`turnSetup` 拒发(`RUN_REJECTED`)都照常。答 `{ branchId, messageId, runId }`。
+
+排队的消息(`queuedFor`)只在它那一轮之前出现;重试它时新分支的链上没有那一轮,所以 `ModelView` 多认一种:那一轮不在链上、而链上有一轮在答这一组里的某条时,这一组放在那一轮之前。
 
 ## 6. 仪表
 
@@ -122,7 +147,7 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 | 4 压缩重写 | 按 §4 重写 `history-compact`:真数触发、按轮落点、完整转录含上一份摘要、无超时、压后核对;`maxTokens` 夹法保留 | `extensions/history-compact/`,测试覆盖 §4.5 全表。**已做(10-17)**。出入:真数靠观察 `request.before` / `request.after` 校准(估算 × 上次真实 ÷ 上次估算),重启后第一次请求退回纯估算;顺带修了核心一个洞 —— 有变换的相位从来没发过 observe,观察者永远收不到,现在每个变换相位在全部变换之后把最终数据发给观察者。失败的错误名是 `StageTransformError`,正文带「压缩失败:…」,不另立 `CompactionFailed` |
 | 5 仪表 | `session.budget` 带缓存命中;`--real` 冒烟加缓存断言 | `chat-smoke.mjs`。**已做(10-17)**:`session.budget` 的 `usage` 本来就带 `cachedInputTokens`,不另加字段;冒烟 `--real` 档改成同一会话三轮并断言第三轮命中 |
 
-不在这次范围:手动压缩命令与界面、工具结果折叠(用户 10-17 未要,不加)、兜底分词器(S3-1)、DeepSeek 思考内容回传。
+不在这次范围:手动压缩命令与界面(命令 10-23 补了,§4.6)、工具结果折叠(用户 10-17 未要,不加)、兜底分词器(S3-1)、DeepSeek 思考内容回传。
 
 ## 9. 待拍的点
 

@@ -1,3 +1,4 @@
+import type { FoldedMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, type ModelContentPart, type ModelMessage } from '@onething/contract/stages'
 
 export const KEEP_LAST_TURNS = 4
@@ -28,25 +29,34 @@ export interface Turn {
   readonly throughMessageId: string
 }
 
-export function splitTurns(messages: readonly ModelMessage[]): { readonly lead: readonly ModelMessage[]; readonly turns: readonly Turn[] } {
+export interface Compaction {
+  readonly throughMessageId: string
+  readonly summary: string
+}
+
+export function landableOf(onBranch: readonly FoldedMessage[]): ReadonlySet<string> {
+  return new Set(onBranch.filter((message) => !message.deleted).map((message) => message.id))
+}
+
+export function splitTurns(messages: readonly ModelMessage[], landable: ReadonlySet<string>): { readonly lead: readonly ModelMessage[]; readonly turns: readonly Turn[] } {
   const lead: ModelMessage[] = []
   const turns: Array<{ messages: ModelMessage[]; throughMessageId: string }> = []
-  let pendingSystem: ModelMessage[] = []
+  let pending: ModelMessage[] = []
   for (const message of messages) {
-    if (message.role === 'system') { pendingSystem.push(message); continue }
     if (isSummary(message)) { lead.push(message); continue }
+    if (message.role === 'system' || !landable.has(message.id)) { pending.push(message); continue }
     if (message.role === 'user') {
-      turns.push({ messages: [...pendingSystem, message], throughMessageId: message.id })
-      pendingSystem = []
+      turns.push({ messages: [...pending, message], throughMessageId: message.id })
+      pending = []
       continue
     }
     const current = turns[turns.length - 1]
-    if (current === undefined) { lead.push(...pendingSystem, message); pendingSystem = []; continue }
-    current.messages.push(...pendingSystem, message)
+    if (current === undefined) { lead.push(...pending, message); pending = []; continue }
+    current.messages.push(...pending, message)
     current.throughMessageId = message.id
-    pendingSystem = []
+    pending = []
   }
-  if (turns.length > 0) turns[turns.length - 1].messages.push(...pendingSystem)
+  if (turns.length > 0) turns[turns.length - 1].messages.push(...pending)
   return { lead, turns }
 }
 

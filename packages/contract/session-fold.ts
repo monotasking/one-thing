@@ -104,6 +104,12 @@ export interface FoldedNotice {
   readonly attachments: readonly NoticeAttachment[]
 }
 
+export interface FoldedCompaction {
+  readonly throughMessageId: string
+  readonly summary: Inline
+  readonly seq: number
+}
+
 export interface FoldedSession {
   readonly meta: FoldedMeta
   readonly branches: Readonly<Record<string, FoldedBranch>>
@@ -111,7 +117,7 @@ export interface FoldedSession {
   readonly notices: readonly FoldedNotice[]
   readonly permissions: readonly FoldedPermission[]
 
-  readonly compacted: { readonly throughMessageId: string; readonly summary: Inline; readonly seq: number } | null
+  readonly compactions: readonly FoldedCompaction[]
 
   readonly ext: Readonly<Record<string, unknown>>
   readonly lastSeq: number
@@ -133,7 +139,7 @@ export function emptyFold(sessionId: string): FoldedSession {
     messages: [],
     notices: [],
     permissions: [],
-    compacted: null,
+    compactions: [],
     ext: {},
     lastSeq: 0,
   }
@@ -176,7 +182,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'session/pinned':
       return { ...state, meta: { ...state.meta, pinned: record.data.pinned } }
     case 'session/compacted':
-      return { ...state, compacted: { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq } }
+      return { ...state, compactions: [...state.compactions, { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq }] }
     case 'branch/created':
       return { ...state, branches: { ...state.branches, [record.data.branchId]: {
         id: record.data.branchId, parentBranchId: record.data.parentBranchId, fromMessageId: record.data.fromMessageId,

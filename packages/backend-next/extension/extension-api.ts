@@ -28,7 +28,7 @@ import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
 import type { SpaceSubscription, SpaceVisit } from './extension-spaces.js'
-import { stageOpenTo, type ExtensionTier, type TierStage, type TierTransformStage } from './extension-trust.js'
+import { stageOpenTo, type ExtensionTier, type OpenToView, type TierStage, type TierTransformStage } from './extension-trust.js'
 
 export interface ExtensionStagesApi<T extends ExtensionTier = 'builtin'> {
   transform<S extends TierTransformStage<T>>(stage: S, fn: TransformFn<S, T>): () => void
@@ -161,6 +161,8 @@ export interface SessionFacts {
   fold(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
+  history(sessionId: string, branchId: string): Promise<readonly ModelMessage[]>
+  compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   create(input: SessionCreateInput & { readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
   send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
@@ -216,10 +218,18 @@ export interface ExtensionModelsApi {
 
 export type ModelWhere = { readonly sessionId: string } | { readonly spaceId: string }
 
-export interface ExtensionSessionsApi {
+export interface SessionCompaction {
+  readonly throughMessageId: string
+  readonly summary: string
+  readonly reason: string
+}
+
+export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
   get(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   environment(sessionId: string): Promise<SessionEnvironment>
+  history<S extends OpenToView<T, string>>(sessionId: S, branchId?: string): Promise<readonly ModelMessage[]>
+  compact<S extends OpenToView<T, string>>(sessionId: S, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
   rename(sessionId: string, title: string): Promise<void>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
@@ -330,7 +340,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly ledger: LedgerAccess
   readonly tools: { register(tool: Tool): () => void; registerSet(set: ToolSet): () => void; resolve(selection: readonly string[]): ToolSelection }
   readonly models: ExtensionModelsApi
-  readonly sessions: ExtensionSessionsApi
+  readonly sessions: ExtensionSessionsApi<T>
   readonly signals: SignalEmitter
   readonly process: ExtensionProcessApi
   readonly inbox: ExtensionInboxApi
@@ -537,6 +547,14 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       get: (sessionId) => wiring.collections().sessions.fold(sessionId),
       messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
       environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
+      history: async (sessionId, branchId) => {
+        requireStageOpen(wiring, 'view')
+        return wiring.collections().sessions.history(sessionId, branchId ?? ROOT_BRANCH_ID)
+      },
+      compact: async (sessionId, { branchId, ...compaction }) => {
+        requireStageOpen(wiring, 'view')
+        await wiring.collections().sessions.compact(sessionId, { ...compaction, branchId: branchId ?? ROOT_BRANCH_ID, by: `ext:${wiring.id}` })
+      },
       rename: (sessionId, title) => wiring.collections().sessions.rename(sessionId, title, `ext:${wiring.id}`),
       create: async ({ channel, ...input }) => {
         const call = currentToolCall()

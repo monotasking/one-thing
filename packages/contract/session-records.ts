@@ -79,7 +79,7 @@ export type SessionModelChanged = Rec<'session/model-changed', { readonly provid
 export type SessionYoloChanged = Rec<'session/yolo-changed', { readonly yolo: boolean }>
 export type SessionPinned = Rec<'session/pinned', { readonly pinned: boolean }>
 
-export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}` }>
+export type SessionCompacted = Rec<'session/compacted', { readonly throughMessageId: string; readonly summary: Inline; readonly by: `ext:${string}`; readonly reason?: string }>
 
 export type BranchCreated = Rec<'branch/created', { readonly branchId: string; readonly parentBranchId: string; readonly fromMessageId: string; readonly title?: string }>
 

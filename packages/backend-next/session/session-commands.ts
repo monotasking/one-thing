@@ -6,7 +6,7 @@ import type { SessionBudget, SessionStatus } from '@onething/contract/session'
 import type { Attachment, Inline } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
-import { appendable, type BackgroundCommandFact, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -14,11 +14,13 @@ import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onethi
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
+import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { SessionEnvironmentState, type ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
+import { compactionProblem, messagesOnBranch, modelHistoryOf } from './session-model-view.js'
 import { NOTICE_SIGNAL, permissionNoticeOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
 import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
@@ -118,6 +120,20 @@ export interface SendResult {
   readonly runId: string
   readonly steered: boolean
   readonly queued: boolean
+}
+
+export interface RetryResult {
+  readonly branchId: string
+  readonly messageId: string
+  readonly runId: string
+}
+
+export interface CompactionInput {
+  readonly branchId: string
+  readonly throughMessageId: string
+  readonly summary: string
+  readonly by: `ext:${string}`
+  readonly reason: string
 }
 
 export class Session {
@@ -352,16 +368,54 @@ export class Session {
     this.requireBranch(branchId)
     const override = input.override ?? {}
     const attachments = await prepareAttachments(input.attachments ?? [], path.join(this.ledger.dir, SESSION_FILES_DIR))
-    if (attachments.length > 0) {
-      const environment = this.environment()
-      const providerId = override.providerId ?? environment.providerId
-      const modelId = override.modelId ?? environment.modelId
-      rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(this.state.meta.spaceId, providerId, modelId)), `${providerId}/${modelId}`)
-    }
+    this.requireModelSees(attachments, override)
     const id = input.messageId ?? randomUUID()
     const message: UserMessageDraft = { id, content: input.text, source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id } }
     const placed = await this.exclusively(() => this.place(message, branchId, attachments, input.runId))
     return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
+  }
+
+  async retry(messageId: string): Promise<RetryResult> {
+    this.requireLive()
+    const message = this.state.messages.find((m) => m.id === messageId && !m.deleted)
+    if (message === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${messageId},或它已删除`)
+    if (message.role !== 'user') throw new ContractError('NOT_A_USER_MESSAGE', `消息 ${messageId} 是模型的回答,不是用户消息;重试给它上面那条用户消息`)
+    this.requireModelSees(message.attachments, {})
+    const place = await this.exclusively(async () => {
+      this.requireLive()
+      const unfinished = messagesOnBranch(this.state, message.branchId).find((m) => m.role === 'assistant' && m.status === 'streaming' && m.seq < message.seq)
+      if (unfinished !== undefined) throw new ContractError('SESSION_RUNNING', `消息 ${messageId} 之前的那一轮 ${unfinished.id} 还没收场,等它收场或先中止再重试`)
+      const { branchId } = await this.branch({ fromMessageId: message.id })
+      return this.occupy(branchId, message.id, { sessionId: this.id, messageId: message.id })
+    })
+    const started = await this.startTurn(place, message, {})
+    return { branchId: place.branchId, messageId: message.id, runId: started.runId }
+  }
+
+  async history(branchId: string): Promise<ModelMessage[]> {
+    this.requireBranch(branchId)
+    const environment = this.environment()
+    const inputs = attachmentInputsOf(this.deps.models.info(environment.spaceId, environment.providerId, environment.modelId))
+    return resolveAttachments(modelHistoryOf(this.state, branchId), resolveIoOf(environment, this.ledger.blobs, inputs))
+  }
+
+  compact(input: CompactionInput): Promise<void> {
+    return this.exclusively(async () => {
+      this.requireLive()
+      this.requireBranch(input.branchId)
+      if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能压缩;等它收场或先中止`)
+      const problem = compactionProblem(input.throughMessageId, messagesOnBranch(this.state, input.branchId).filter((m) => !m.deleted), this.state, null)
+      if (problem !== null) throw new Error(`${input.by} 交的压缩落点不合法:${problem}`)
+      await this.ledger.append({ type: 'session/compacted', data: { throughMessageId: input.throughMessageId, summary: input.summary, by: input.by, reason: input.reason } })
+    })
+  }
+
+  private requireModelSees(attachments: readonly Attachment[], override: Pick<TurnOverride, 'providerId' | 'modelId'>): void {
+    if (attachments.length === 0) return
+    const environment = this.environment()
+    const providerId = override.providerId ?? environment.providerId
+    const modelId = override.modelId ?? environment.modelId
+    rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(this.state.meta.spaceId, providerId, modelId)), `${providerId}/${modelId}`)
   }
 
   private exclusively<T>(task: () => Promise<T> | T): Promise<T> {

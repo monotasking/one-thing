@@ -1,11 +1,10 @@
-import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import { estimateMessages, type Gauge } from './history-compact-gauge.js'
 import type { IndexLines } from './history-compact-settings.js'
-import { KEEP_LAST_TURNS, attachmentLabel, compactedMessage, rollOut, rollableCount, splitTurns } from './history-compact-turns.js'
+import { KEEP_LAST_TURNS, attachmentLabel, compactedMessage, landableOf, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
 
 export const INDEX_MAX_LINES = 50
 export const INDEX_LINE_MAX_CHARS = 80
@@ -109,7 +108,7 @@ function turnsThrough(turns: readonly SessionTurn[], messageId: string): number 
 
 export interface IndexInput {
   readonly sessionId: string
-  readonly runId: string
+  readonly branchId: string
   readonly messages: readonly ModelMessage[]
   readonly contextWindow: number
   readonly lines: IndexLines
@@ -117,28 +116,38 @@ export interface IndexInput {
 }
 
 interface RollCandidate {
-  readonly count: number
+  readonly throughMessageId: string
   readonly summary: string
   readonly projected: number
 }
 
-export async function compactByIndex(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<{ throughMessageId: string; summary: string } | undefined> {
-  const thresholdLine = input.contextWindow * input.lines.threshold
-  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < thresholdLine) return undefined
-  const { turns } = splitTurns(input.messages)
+export async function compactByIndex(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<Compaction | undefined> {
+  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < input.contextWindow * input.lines.threshold) return undefined
+  const candidates = await rollCandidates(api, gauge, input)
+  const targetLine = input.contextWindow * input.lines.target
+  return accepted(input, candidates.find((c) => c.projected <= targetLine) ?? candidates[candidates.length - 1])
+}
+
+export async function compactByIndexNow(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<Compaction> {
+  const candidates = await rollCandidates(api, gauge, input)
+  return accepted(input, candidates[candidates.length - 1])
+}
+
+async function rollCandidates(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<RollCandidate[]> {
+  const onBranch = await api.sessions.messagesOnBranch(input.sessionId, input.branchId)
+  const { turns } = splitTurns(input.messages, landableOf(onBranch))
   const rollable = rollableCount(turns, input.lines.threshold)
-  const folded = await api.sessions.get(input.sessionId)
-  const branchId = folded.messages.find((m) => m.role === 'assistant' && m.id === input.runId)?.branchId ?? ROOT_BRANCH_ID
-  const sessionTurns = turnsOf(await api.sessions.messagesOnBranch(input.sessionId, branchId))
+  const sessionTurns = turnsOf(onBranch)
   const summary = await priorSummary(api, input.sessionId, sessionTurns)
   const turnEstimates = turns.map((t) => estimateMessages(t.messages))
-  const candidates = Array.from({ length: rollable }, (_, i): RollCandidate => {
+  return Array.from({ length: rollable }, (_, i): RollCandidate => {
     const text = renderIndex(buildIndex(sessionTurns, turnsThrough(sessionTurns, turns[i].throughMessageId), summary))
     const keptEstimate = turnEstimates.slice(i + 1).reduce((n, e) => n + e, 0)
-    return { count: i + 1, summary: text, projected: gauge.projectEstimate(input.sessionId, estimateMessages([compactedMessage(text)]) + keptEstimate, input.fallbackFixed) }
+    return { throughMessageId: turns[i].throughMessageId, summary: text, projected: gauge.projectEstimate(input.sessionId, estimateMessages([compactedMessage(text)]) + keptEstimate, input.fallbackFixed) }
   })
-  const targetLine = input.contextWindow * input.lines.target
-  const chosen = candidates.find((c) => c.projected <= targetLine) ?? candidates[candidates.length - 1]
-  if (chosen.projected >= thresholdLine) throw new Error(`压缩失败:滚到只剩最近 ${KEEP_LAST_TURNS} 轮,加上目录仍超出模型窗口的 ${Math.round(input.lines.threshold * 100)}%,请新开会话`)
-  return { throughMessageId: rollOut(turns, chosen.count).throughMessageId, summary: chosen.summary }
+}
+
+function accepted(input: IndexInput, chosen: RollCandidate): Compaction {
+  if (chosen.projected >= input.contextWindow * input.lines.threshold) throw new Error(`压缩失败:滚到只剩最近 ${KEEP_LAST_TURNS} 轮,加上目录仍超出模型窗口的 ${Math.round(input.lines.threshold * 100)}%,请新开会话`)
+  return { throughMessageId: chosen.throughMessageId, summary: chosen.summary }
 }
