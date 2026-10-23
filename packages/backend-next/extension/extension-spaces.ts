@@ -1,4 +1,6 @@
+import { ContractError } from '@onething/contract/contract-define'
 import type { Logger } from '@onething/backend-next/logging'
+import type { StorageGate } from '@onething/backend-next/storage'
 
 export type SpaceDisposer = () => void | Promise<void>
 
@@ -25,8 +27,9 @@ export interface ExtensionSpaceScopesOptions {
 }
 
 export class ExtensionSpaceScopes {
-  private readonly open = new Set<string>()
+  private readonly open = new Map<string, object>()
   private readonly subscribers = new Set<Subscriber>()
+  private readonly inFlight = new Map<string, Set<Promise<unknown>>>()
 
   constructor(private readonly options: ExtensionSpaceScopesOptions) {}
 
@@ -35,7 +38,7 @@ export class ExtensionSpaceScopes {
     this.subscribers.add(subscriber)
     const visits: Promise<void>[] = []
     try {
-      for (const spaceId of this.open) visits.push(this.enter(subscriber, spaceId))
+      for (const spaceId of this.open.keys()) visits.push(this.enter(subscriber, spaceId))
     } catch (err) {
       void this.leave(subscriber)
       throw err
@@ -45,7 +48,7 @@ export class ExtensionSpaceScopes {
 
   async openSpace(spaceId: string): Promise<void> {
     if (this.open.has(spaceId)) return
-    this.open.add(spaceId)
+    this.open.set(spaceId, {})
     await Promise.all([...this.subscribers].map(async (subscriber) => {
       try {
         await this.enter(subscriber, spaceId)
@@ -58,6 +61,32 @@ export class ExtensionSpaceScopes {
   async closeSpace(spaceId: string): Promise<void> {
     this.open.delete(spaceId)
     await settleAll([...this.subscribers].map((subscriber) => this.exit(subscriber, spaceId)))
+    for (let running = this.inFlight.get(spaceId); running !== undefined && running.size > 0; running = this.inFlight.get(spaceId)) await Promise.all(running)
+  }
+
+  storageGate(spaceId: string, pinned: boolean): StorageGate {
+    const opened = this.open.get(spaceId)
+    const check = (): void => {
+      const current = this.open.get(spaceId)
+      if (current === undefined || (pinned && current !== opened)) throw new ContractError('SPACE_NOT_FOUND', `空间 ${spaceId} 不在或已经关了,它的扩展文件读写不了`)
+    }
+    return {
+      check,
+      run: async (op) => {
+        check()
+        const running = this.inFlight.get(spaceId) ?? new Set<Promise<unknown>>()
+        this.inFlight.set(spaceId, running)
+        const done = op()
+        const settled = done.then(() => undefined, () => undefined)
+        running.add(settled)
+        try {
+          return await done
+        } finally {
+          running.delete(settled)
+          if (running.size === 0 && this.inFlight.get(spaceId) === running) this.inFlight.delete(spaceId)
+        }
+      },
+    }
   }
 
   private enter(subscriber: Subscriber, spaceId: string): Promise<void> {

@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1663,
+      "lines": 1700,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -55,7 +55,7 @@
       ]
     },
     "job": {
-      "lines": 982,
+      "lines": 991,
       "classes": [
         "JobRunner"
       ]
@@ -135,7 +135,7 @@
       ]
     },
     "storage": {
-      "lines": 346,
+      "lines": 360,
       "classes": [
         "BlobStore",
         "ExtensionStorageError",
@@ -162,5 +162,5 @@
   },
   "rootLines": 271,
   "contractLines": 2052,
-  "totalLines": 13005
+  "totalLines": 13065
 }

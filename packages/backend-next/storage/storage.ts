@@ -5,13 +5,14 @@ import type { Logger } from '@onething/backend-next/logging'
 import { writeAtomic } from './storage-atomic-write.js'
 import { BlobStore } from './storage-blob-store.js'
 import { STORE_LAYOUT, layoutRow, type LayoutPath } from './storage-layout.js'
-import { ExtensionStorageSpace } from './storage-extension-space.js'
+import { ExtensionStorageSpace, type StorageGate } from './storage-extension-space.js'
 import { Ledger, type LedgerOpenOptions, type LedgerRecordShape } from './storage-ledger.js'
 
 export { Ledger, LedgerForeignWriteError, LedgerCorruptError, parseLedgerText } from './storage-ledger.js'
 export type { Sealed, LedgerOpenedRecord, LedgerRecordShape, AppendOptions } from './storage-ledger.js'
 export { BlobStore } from './storage-blob-store.js'
 export { ExtensionStorageSpace, ExtensionStorageError, STORAGE_ENTRY_NAME_PATTERN } from './storage-extension-space.js'
+export type { StorageGate } from './storage-extension-space.js'
 export { STORE_LAYOUT } from './storage-layout.js'
 export type { LayoutRow, LayoutPath, StoreKind } from './storage-layout.js'
 
@@ -72,5 +73,9 @@ export class Storage {
 
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace {
     return new ExtensionStorageSpace(this.pathOf('ext', extensionId), kinds)
+  }
+
+  extensionSpaceIn(spaceId: string, extensionId: string, kinds: readonly ExtensionStorageKind[], gate: StorageGate): ExtensionStorageSpace {
+    return new ExtensionStorageSpace(this.pathOf('spaces', spaceId, 'ext', extensionId), kinds, gate)
   }
 }

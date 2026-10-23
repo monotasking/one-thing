@@ -20,7 +20,7 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { ApiKeyEntry, BalanceSource, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/provider'
-import type { ExtensionStorageSpace, Sealed } from '@onething/backend-next/storage'
+import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
 import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
@@ -87,13 +87,17 @@ export interface ExtensionSpace {
   readonly spaceId: string
   readonly settings: SpaceSettingsApi
   readonly credentials: ExtensionCredentialsApi
+  readonly storage: ExtensionStorageSpace
   readonly providers: SpaceProviderRegistration
   onDispose(dispose: () => void | Promise<void>): void
 }
 
 export interface SpaceScopesCollection {
   each(owner: string, visit: SpaceVisit): SpaceSubscription
+  storageGate(spaceId: string, pinned: boolean): StorageGate
 }
+
+export type ExtensionStorageApi = ExtensionStorageSpace & { in(spaceId: string): ExtensionStorageSpace }
 
 export interface ExtensionSecretsApi {
   get(name: string): Promise<string | null>
@@ -286,6 +290,7 @@ export interface ExtensionJobsApi {
 
 export interface StorageSpaces {
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace
+  extensionSpaceIn(spaceId: string, extensionId: string, kinds: readonly ExtensionStorageKind[], gate: StorageGate): ExtensionStorageSpace
 }
 
 export interface ExtensionCollections {
@@ -320,7 +325,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly environment: EnvironmentInvalidation
   readonly clock: Clock
   readonly files: FileAccess
-  readonly storage: ExtensionStorageSpace
+  readonly storage: ExtensionStorageApi
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerAccess
   readonly tools: { register(tool: Tool): () => void; registerSet(set: ToolSet): () => void; resolve(selection: readonly string[]): ToolSelection }
@@ -391,10 +396,15 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     registerWithApiKey: (input) => registerKeyedProvider(wiring, spaceId, input, onDispose),
   })
+  const storageIn = (spaceId: string, pinned: boolean): ExtensionStorageSpace => {
+    const collections = wiring.collections()
+    return collections.storage.extensionSpaceIn(spaceId, wiring.id, wiring.storageKinds, collections.spaces.storageGate(spaceId, pinned))
+  }
   const spaceApiOf = (spaceId: string, onDispose: (dispose: () => void | Promise<void>) => void): ExtensionSpace => {
     const credentials = credentialsIn(spaceId)
     return {
       spaceId,
+      storage: storageIn(spaceId, true),
       get settings(): SpaceSettingsApi {
         const inSpace = settingsApiOf(wiring).in(spaceId)
         return { get: inSpace.get, patch: inSpace.patch, onChange: (listener) => { const off = inSpace.onChange(listener); onDispose(off); return off } }
@@ -493,7 +503,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     clock: wiring.clock,
     files: wiring.files,
-    get storage() { return wiring.collections().storage.extensionSpace(wiring.id, wiring.storageKinds) },
+    get storage() { return Object.assign(wiring.collections().storage.extensionSpace(wiring.id, wiring.storageKinds), { in: (spaceId: string) => storageIn(spaceId, false) }) },
     get settings(): ExtensionSettingsApi {
       return settingsApiOf(wiring)
     },

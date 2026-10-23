@@ -23,12 +23,8 @@ export interface MissedTimer {
   readonly dueAt: number
 }
 
-export function timerSlotKey(spaceId: string, timerId: string): string {
-  return `${spaceId}/${timerId}`
-}
-
 export function timerSlot(spaceId: string, timerId: string, at: number): string {
-  return `${timerSlotKey(spaceId, timerId)}@${at}`
+  return `${spaceId}/${timerId}@${at}`
 }
 
 interface ScheduledTimer {
@@ -99,11 +95,10 @@ export class TimerSchedule {
   }
 
   cards(lastJobIds: ReadonlyMap<string, string>): TimerCard[] {
-    const lastJobOf = (timerId: string): string | null => lastJobIds.get(timerSlotKey(this.spaceId, timerId)) ?? null
     return this.plans.map((plan) => {
       const nextAt = plan.schedule === null ? null : this.armed.get(plan.id)?.at ?? null
       const problems = plan.schedule !== null && nextAt === null ? [...plan.problems, NEVER_DUE_PROBLEM] : [...plan.problems]
-      return { id: plan.id, cron: plan.cron, timezone: plan.timezone, nextAt, problems, workflow: plan.workflow !== null, lastJobId: lastJobOf(plan.id) }
+      return { id: plan.id, cron: plan.cron, timezone: plan.timezone, nextAt, problems, workflow: plan.workflow !== null, lastJobId: lastJobIds.get(plan.id) ?? null }
     })
   }
 

@@ -585,6 +585,16 @@ try {
         && extJobAfter?.status === 'cancelled' && extJobAfter.endedReason === '空间 smoke-ext 删了,Job 跟着取消'
         && extTimersAfter.code === 1 && extTimersAfter.lines[0]?.error?.code === 'SPACE_NOT_FOUND',
       JSON.stringify({ extChat: extChat.raw.slice(-200), bySpace, extUsage, extJob, extHeld, extSessions, extJobs, extTimers: extTimers.raw, extAgents: extAgents.raw.slice(0, 200), extDeleted: extDeleted.raw, extJobAfter, extTimersAfter: extTimersAfter.raw }))
+    cli('spaces', 'create', 'id=smoke-ext2', 'name=扩展空间二')
+    const crossFlow = { id: 'smoke-cross', start: 'ask', nodes: { ask: { kind: 'run', session: { id: usageSessionId }, message: '串门', next: null } } }
+    const crossed = cli('job', 'start', '--input', JSON.stringify({ workflow: crossFlow }), '--space', 'smoke-ext2')
+    const timerStateFile = path.join(store, 'spaces', 'smoke-ext2', 'ext', 'timer', 'derived', 'jobs.json')
+    const timerState = existsSync(timerStateFile) ? JSON.parse(readFileSync(timerStateFile, 'utf8')) : null
+    const ext2Deleted = cli('spaces', 'delete', '--space', 'smoke-ext2')
+    check('⑪ 空间收尾(SP-3b):job start --space smoke-ext2 的图里写了缺省空间的会话,退出码 1、WORKFLOW_INVALID,problems 写明节点 ask、那个会话与它在空间 default;定时器在 smoke-ext2 的状态落在按空间的文件 spaces/smoke-ext2/ext/timer/derived/jobs.json,删空间后整个 spaces/smoke-ext2/ 不在盘上',
+      crossed.code === 1 && crossed.lines[0]?.error?.code === 'WORKFLOW_INVALID' && JSON.stringify(crossed.lines[0].error.details?.problems) === JSON.stringify([`节点 ask 写的会话 ${usageSessionId} 在空间 default,Job 在空间 smoke-ext2`])
+        && typeof timerState?.since === 'number' && JSON.stringify(timerState.lastJobIds) === '{}' && ext2Deleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-ext2')),
+      JSON.stringify({ crossed: crossed.raw, timerState, ext2Deleted: ext2Deleted.raw }))
 
     const mcpDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-mcp-'))
     try {
@@ -1121,6 +1131,20 @@ try {
       check('⑯ 这个会话走 agent 的 channel 那一格:环境里没有任何本机工具、只有 project_send(没有 noTools 这一格了),channel 是微信;最近一次请求的工具段也只有 project_send',
         !('noTools' in (wechatEnvironment ?? {})) && JSON.stringify(wechatEnvironment?.tools) === '["project_send"]' && wechatEnvironment?.channel?.id === 'wechat' && wechatRecipe !== undefined && JSON.stringify(wechatTools) === '["project_send"]',
         `${JSON.stringify({ tools: wechatEnvironment?.tools, channel: wechatEnvironment?.channel })} ${JSON.stringify(wechatTools)}`)
+      cli('spaces', 'create', 'id=smoke-wx', 'name=微信空间')
+      const wxSpaceSet = cli('settings', 'patch', 'id=wechat', 'patch={"space":"smoke-wx"}')
+      await ilinkControl({ deliver: [wechatMessage(5, '换空间之后的一句')] })
+      const intoSpace = await pollFor(() => sentToWechat().find((entry) => entry.text.includes('换空间之后的一句')) ?? null)
+      const spacedWechat = cli('session', 'list', '--input', JSON.stringify({ channel: { id: 'wechat' }, spaceId: 'smoke-wx' })).lines[0]?.items ?? []
+      const statusInSpace = wechatStatus()
+      const wxBack = cli('settings', 'patch', 'id=wechat', 'patch={"space":"default"}')
+      await ilinkControl({ deliver: [wechatMessage(6, '换回来之后的一句')] })
+      const backReply = await pollFor(() => sentToWechat().find((entry) => entry.text.includes('换回来之后的一句')) ?? null)
+      const wxSpaceDeleted = cli('spaces', 'delete', '--space', 'smoke-wx')
+      check('⑯ wechat.space 改成新空间 smoke-wx 当场生效:同一位联系人下一句进 smoke-wx 里新建的会话(回显从 1 数起),status.space 是它;改回 default 又进他在缺省空间的那个会话(回显接着数)',
+        wxSpaceSet.code === 0 && intoSpace?.text === 'echo(1): 换空间之后的一句' && spacedWechat.length === 1 && spacedWechat[0].channel?.peer?.id === 'wx-smoke' && statusInSpace?.space === 'smoke-wx' && statusInSpace.spaceProblem === null
+          && wxBack.code === 0 && backReply?.text === 'echo(3): 换回来之后的一句' && wxSpaceDeleted.code === 0,
+        JSON.stringify({ intoSpace, spacedWechat, statusInSpace, backReply, sent: sentToWechat().slice(-3) }))
       const loggedOutWechat = cli('wechat', 'logout')
       const afterLogout = wechatStatus()
       const secretsLeft = (cli('credentials', 'list').lines[0] ?? []).filter((card) => card.kind === 'secret' && card.owner === 'ext:wechat')

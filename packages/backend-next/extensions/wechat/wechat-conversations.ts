@@ -72,7 +72,7 @@ export class WechatConversations {
       return
     }
     await approvals.acknowledge(payload.from)
-    const current = currentOf(await this.cardsOf(payload.from))
+    const current = currentOf(await this.cardsOf(payload.from, this.deps.landing.spot().spaceId))
     const sessionId = current?.id ?? await this.open(payload)
     try {
       await api.sessions.send(sessionId, payload.text)
@@ -192,8 +192,8 @@ export class WechatConversations {
     return card?.channel?.peer.id ?? null
   }
 
-  private cardsOf(peerId: string): Promise<readonly SessionCard[]> {
-    return this.deps.api.sessions.list({ channel: { id: WECHAT_CHANNEL, peerId } })
+  private cardsOf(peerId: string, spaceId: string): Promise<readonly SessionCard[]> {
+    return this.deps.api.sessions.list({ channel: { id: WECHAT_CHANNEL, peerId }, spaceId })
   }
 
   private async open(payload: WechatPayload): Promise<string> {

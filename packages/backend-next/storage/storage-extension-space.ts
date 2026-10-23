@@ -12,38 +12,50 @@ export class ExtensionStorageError extends Error {
   }
 }
 
+export interface StorageGate {
+  check(): void
+  run<T>(op: () => Promise<T>): Promise<T>
+}
+
+const ALWAYS_OPEN: StorageGate = { check: () => undefined, run: (op) => op() }
+
 export class ExtensionStorageSpace {
-  constructor(private readonly root: string, private readonly kinds: readonly ExtensionStorageKind[]) {}
+  constructor(private readonly root: string, private readonly kinds: readonly ExtensionStorageKind[], private readonly gate: StorageGate = ALWAYS_OPEN) {}
 
   dir(kind: ExtensionStorageKind): string {
+    this.gate.check()
     this.assertKind(kind)
     return path.join(this.root, kind)
   }
 
   async readJson<T>(kind: ExtensionStorageKind, name: string): Promise<T | null> {
-    try {
-      return JSON.parse(await fs.readFile(this.fileOf(kind, name), 'utf8')) as T
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
-      throw err
-    }
+    return this.gate.run(async () => {
+      try {
+        return JSON.parse(await fs.readFile(this.fileOf(kind, name), 'utf8')) as T
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+        throw err
+      }
+    })
   }
 
   async writeJson(kind: ExtensionStorageKind, name: string, value: unknown): Promise<void> {
-    await writeAtomic(this.fileOf(kind, name), `${JSON.stringify(value, null, 2)}\n`)
+    return this.gate.run(() => writeAtomic(this.fileOf(kind, name), `${JSON.stringify(value, null, 2)}\n`))
   }
 
   async remove(kind: ExtensionStorageKind, name: string): Promise<void> {
-    await fs.rm(this.fileOf(kind, name), { force: true })
+    return this.gate.run(() => fs.rm(this.fileOf(kind, name), { force: true }))
   }
 
   async list(kind: ExtensionStorageKind): Promise<string[]> {
-    try {
-      return (await fs.readdir(this.dir(kind))).filter((name) => STORAGE_ENTRY_NAME_PATTERN.test(name)).sort()
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-      throw err
-    }
+    return this.gate.run(async () => {
+      try {
+        return (await fs.readdir(this.dir(kind))).filter((name) => STORAGE_ENTRY_NAME_PATTERN.test(name)).sort()
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+        throw err
+      }
+    })
   }
 
   private fileOf(kind: ExtensionStorageKind, name: string): string {

@@ -49,9 +49,9 @@ export class JobCommands {
   }
 
   private async create(workflow: Workflow, input: unknown, options: JobStartOptions): Promise<JobState> {
-    const problems = [...validateWorkflow(workflow), ...this.missingSessions(workflow)]
-    if (problems.length > 0) throw new ContractError('WORKFLOW_INVALID', `Workflow ${workflow.id} 有问题:${problems.join(';')}`, { problems })
     this.options.spaces.requireLive(options.spaceId)
+    const problems = [...validateWorkflow(workflow), ...this.sessionProblems(workflow, options.spaceId)]
+    if (problems.length > 0) throw new ContractError('WORKFLOW_INVALID', `Workflow ${workflow.id} 有问题:${problems.join(';')}`, { problems })
     const { ledgers } = this.options
     const jobId = randomUUID()
     await ledgers.create(jobId)
@@ -126,11 +126,14 @@ export class JobCommands {
     this.options.interpreter.step(jobId).catch((err: unknown) => { this.options.log.warn('job step failed', { jobId, err }) })
   }
 
-  private missingSessions(workflow: Workflow): string[] {
+  private sessionProblems(workflow: Workflow, spaceId: string): string[] {
+    const { sessions } = this.options
     const problems: string[] = []
     for (const [nodeId, node] of Object.entries(workflow.nodes)) {
-      const sessionId = fixedSessionOf(node) ?? (node.kind === 'wait' && node.on.kind === 'ledger' ? node.on.sessionId : null)
-      if (sessionId !== null && !this.options.sessions.exists(sessionId)) problems.push(`节点 ${nodeId} 写的会话 ${sessionId} 不存在`)
+      for (const sessionId of sessionsNamedBy(node)) {
+        if (!sessions.exists(sessionId)) problems.push(`节点 ${nodeId} 写的会话 ${sessionId} 不存在`)
+        else if (sessions.spaceOf(sessionId) !== spaceId) problems.push(`节点 ${nodeId} 写的会话 ${sessionId} 在空间 ${sessions.spaceOf(sessionId)},Job 在空间 ${spaceId}`)
+      }
     }
     return problems
   }
@@ -147,6 +150,13 @@ function firstFixedSessionOf(workflow: Workflow): string | null {
     nodeId = node.next
   }
   return null
+}
+
+function sessionsNamedBy(node: WorkflowNode): string[] {
+  if (node.kind === 'run') return 'id' in node.session ? [node.session.id] : node.session.create.parentSessionId === undefined ? [] : [node.session.create.parentSessionId]
+  if (node.kind === 'fanout') return [node.session.id]
+  if (node.kind === 'wait' && node.on.kind === 'ledger') return [node.on.sessionId]
+  return []
 }
 
 function fixedSessionOf(node: WorkflowNode): string | null {

@@ -676,6 +676,35 @@ describe('start 的校验', () => {
     expect((error as ContractError).details).toEqual({ problems: ['start 指向的节点 x 不存在', '有环:a → a', '节点 a 写的会话 ghost 不存在'] })
     expect(w.jobs.list().items).toEqual([])
   })
+
+  it('图里写了别的空间的会话(run 的 session.id、新建会话的 parentSessionId、fanout 的 session.id、等账本的 sessionId):WORKFLOW_INVALID,每处写明节点、会话与它所在的空间,不建账本;同一张图在那个空间里起得来', async () => {
+    const w = await open()
+    await w.spaces.create({ id: 'work', name: '工作' })
+    const office = await w.sessions.create({ spaceId: 'work' })
+    const project = await w.sessions.create({ kind: 'project', workdir: w.workdir, spaceId: 'work' })
+    const crossing: Workflow = {
+      id: 'crossing',
+      start: 'ask',
+      nodes: {
+        ask: { kind: 'run', session: { id: office.id }, message: 'm', next: 'thread' },
+        thread: { kind: 'run', session: { create: { kind: 'coding', parentSessionId: project.id } }, message: 'm', next: 'fork' },
+        fork: { kind: 'fanout', session: { id: office.id }, runs: [{ message: 'a' }, { message: 'b' }], next: 'watch' },
+        watch: { kind: 'wait', on: { kind: 'ledger', sessionId: office.id, recordType: 'ext/x/done' }, next: null },
+      },
+    }
+    const error = await w.jobs.commands.start(crossing, undefined, { by: 'user', spaceId: 'default' }).catch((err: unknown) => err)
+    expect(error).toMatchObject({ code: 'WORKFLOW_INVALID', details: { problems: [
+      `节点 ask 写的会话 ${office.id} 在空间 work,Job 在空间 default`,
+      `节点 thread 写的会话 ${project.id} 在空间 work,Job 在空间 default`,
+      `节点 fork 写的会话 ${office.id} 在空间 work,Job 在空间 default`,
+      `节点 watch 写的会话 ${office.id} 在空间 work,Job 在空间 default`,
+    ] } })
+    expect(w.jobs.list().items).toEqual([])
+    const job = await w.jobs.commands.start({ ...crossing, start: 'watch' }, undefined, { by: 'user', spaceId: 'work' })
+    expect(job.spaceId).toBe('work')
+    await expect(w.jobs.commands.start({ id: 'orphan', start: 'a', nodes: { a: { kind: 'run', session: { create: { kind: 'coding', parentSessionId: 'ghost' } }, message: 'm', next: null } } }, undefined, { by: 'user', spaceId: 'default' }))
+      .rejects.toMatchObject({ code: 'WORKFLOW_INVALID', details: { problems: ['节点 a 写的会话 ghost 不存在'] } })
+  })
 })
 
 describe('start 的去重键', () => {

@@ -92,4 +92,27 @@ describe('ExtensionSpaceScopes', () => {
     expect(calls).toEqual(['registered', 'late dispose'])
     expect(warnings.map((warning) => warning.msg)).toEqual(['extension space dispose failed'])
   })
+
+  it('storageGate:开着的空间放行,没开的与关了的答 SPACE_NOT_FOUND;关空间先拒新的读写,再等已经在跑的那几次做完才返回;钉住的门只认开它那一次,同一个 id 关了再开也不放行,不钉的照常放行', async () => {
+    const scopes = new ExtensionSpaceScopes({ log: recordingLogger([]) })
+    await scopes.openSpace('work')
+    const loose = scopes.storageGate('work', false)
+    const pinned = scopes.storageGate('work', true)
+    expect(await pinned.run(async () => 'ok')).toBe('ok')
+    await expect(scopes.storageGate('nowhere', false).run(async () => 'no')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    let finish = (): void => {}
+    const slow = loose.run(() => new Promise<string>((resolve) => { finish = () => { resolve('written') } }))
+    let closed = false
+    const closing = scopes.closeSpace('work').then(() => { closed = true })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(closed).toBe(false)
+    await expect(loose.run(async () => 'late')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    expect(() => { pinned.check() }).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+    finish()
+    await closing
+    expect([closed, await slow]).toEqual([true, 'written'])
+    await scopes.openSpace('work')
+    expect(await loose.run(async () => 'again')).toBe('again')
+    await expect(pinned.run(async () => 'stale')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+  })
 })

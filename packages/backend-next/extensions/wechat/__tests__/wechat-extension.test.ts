@@ -266,6 +266,33 @@ describe('微信扩展:新会话落在哪个空间', { timeout: SCENARIO_TIMEOUT
     expect(r.signals.at(-1)).toMatchObject({ space: 'default', spaceProblem: expect.stringContaining('work') })
     expect((await wechatCards(r.w, 'wx-1')).map((card) => card.spaceId)).toEqual(['default'])
   })
+
+  it('改了 wechat.space 当场生效:老联系人的当前会话只在新设的空间里找,那里没有就新建一个;改回来又进原来那个;设成不在的空间回落缺省空间里的那个', async () => {
+    const r = await rig()
+    await loggedIn(r)
+    await r.w.spaces.create({ id: 'work', name: '工作' })
+    const userTexts = async (sessionId: string): Promise<unknown[]> => (await r.w.sessions.fold(sessionId)).messages.flatMap((m) => (m.role === 'user' ? [m.content] : []))
+    const say = async (n: number, text: string): Promise<void> => {
+      r.w.clock.advance(1_000)
+      r.fake.deliver([textMessage(n, 'wx-1', text)])
+      await pump(r.w, () => r.fake.sent.length >= n)
+    }
+    await say(1, '在家说的')
+    const [home] = await wechatCards(r.w, 'wx-1')
+    await r.w.settings.patch('wechat', { space: 'work' })
+    await say(2, '到公司了')
+    await say(3, '公司里第二句')
+    const office = (await wechatCards(r.w, 'wx-1')).find((card) => card.spaceId === 'work')
+    expect(office).toMatchObject({ title: '微信 · 小王', channel: { id: 'wechat', peer: { id: 'wx-1' } } })
+    expect(await userTexts(office!.id)).toEqual(['到公司了', '公司里第二句'])
+    await r.w.settings.patch('wechat', { space: 'default' })
+    await say(4, '回家了')
+    await r.w.settings.patch('wechat', { space: 'nowhere' })
+    await say(5, '设错了')
+    expect(await userTexts(home.id)).toEqual(['在家说的', '回家了', '设错了'])
+    expect(await userTexts(office!.id)).toEqual(['到公司了', '公司里第二句'])
+    expect(await wechatCards(r.w, 'wx-1')).toHaveLength(2)
+  })
 })
 
 describe('微信扩展:发回复', { timeout: SCENARIO_TIMEOUT_MS }, () => {

@@ -10,7 +10,7 @@ import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { TurnBlock } from '@onething/contract/stages'
 import { timerContract } from '@onething/contract/timer'
 import { createManualClock } from '@onething/backend-next/clock'
-import { defineExtension, type ExtensionApi, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { defineExtension, type ExtensionApi, type ExtensionDefinition, type ExtensionStorageSpace } from '@onething/backend-next/extension'
 import type { Session } from '@onething/backend-next/session'
 import { agentExtension } from '../extensions/agent/agent-extension.js'
 import { threadsExtension } from '../extensions/threads/threads-extension.js'
@@ -212,5 +212,73 @@ describe('删空间时 Job 与定时器收尾', () => {
     const fired = (await w.inbox.read()).flatMap((record) => (record.type === 'event/received' && record.data.source === 'ext:timer' ? [(record.data.payload as { spaceId: string; timerId: string })] : []))
     expect(fired.map((payload) => `${payload.spaceId}/${payload.timerId}`)).toEqual(['default/tock', 'default/tock'])
     await expect(w.jobs.commands.start(HOLDS, undefined, { by: 'user', spaceId: 'work' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+  })
+})
+
+describe('扩展按空间的文件', () => {
+  const exists = (file: string): Promise<boolean> => fs.access(file).then(() => true, () => false)
+
+  it('api.storage.in(spaceId) 与 space.storage 落在 spaces/<id>/ext/<扩展>/,与共享的 api.storage、别的空间互不相干;复制空间不拷;没有的空间答 SPACE_NOT_FOUND', async () => {
+    let api: ExtensionApi | null = null
+    const scoped = new Map<string, ExtensionStorageSpace>()
+    const notes = defineExtension({
+      manifest: { id: 'notes-probe', name: '按空间记', version: '0', description: '测试用:每个空间一份文件', storage: { kinds: ['truth', 'derived'] } },
+      async activate(extensionApi) {
+        api = extensionApi
+        await extensionApi.spaces.each((space) => { scoped.set(space.spaceId, space.storage) })
+      },
+    })
+    const w = world = await buildWorld({ extensions: [notes] })
+    await w.spaces.create({ id: 'work', name: '工作' })
+    await api!.storage.in('work').writeJson('truth', 'state.json', { from: 'work' })
+    await scoped.get('default')!.writeJson('derived', 'state.json', { from: 'default' })
+    await api!.storage.writeJson('truth', 'state.json', { from: 'shared' })
+    const store = path.join(w.root, 'store')
+    expect(JSON.parse(await fs.readFile(path.join(store, 'spaces', 'work', 'ext', 'notes-probe', 'truth', 'state.json'), 'utf8'))).toEqual({ from: 'work' })
+    expect(JSON.parse(await fs.readFile(path.join(store, 'spaces', 'default', 'ext', 'notes-probe', 'derived', 'state.json'), 'utf8'))).toEqual({ from: 'default' })
+    expect(await scoped.get('work')!.readJson('truth', 'state.json')).toEqual({ from: 'work' })
+    expect(await api!.storage.in('default').readJson('truth', 'state.json')).toBeNull()
+    expect(await api!.storage.readJson('truth', 'state.json')).toEqual({ from: 'shared' })
+    expect(await api!.storage.in('work').list('truth')).toEqual(['state.json'])
+
+    await w.spaces.create({ id: 'copy', name: '抄工作', copyFrom: 'work' })
+    expect(await api!.storage.in('copy').readJson('truth', 'state.json')).toBeNull()
+    expect(await exists(path.join(store, 'spaces', 'copy', 'ext'))).toBe(false)
+    await expect(api!.storage.in('nowhere').readJson('truth', 'state.json')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    expect(() => api!.storage.in('nowhere').dir('truth')).toThrow(expect.objectContaining({ code: 'SPACE_NOT_FOUND' }))
+  })
+
+  it('删空间:它的扩展文件随 spaces/<id>/ 一起删;之后经 api.storage.in 与留着的 space.storage 读写都答 SPACE_NOT_FOUND,收尾里晚到的写也拒,目录不会被重新建出来;同一个 id 再建是空的,旧的 space.storage 仍然拒', async () => {
+    let api: ExtensionApi | null = null
+    const scoped = new Map<string, ExtensionStorageSpace>()
+    const lateWrites: unknown[] = []
+    const notes = defineExtension({
+      manifest: { id: 'notes-probe', name: '按空间记', version: '0', description: '测试用:每个空间一份文件,收尾时再写一次', storage: { kinds: ['truth'] } },
+      async activate(extensionApi) {
+        api = extensionApi
+        await extensionApi.spaces.each((space) => {
+          scoped.set(space.spaceId, space.storage)
+          space.onDispose(async () => { lateWrites.push(await space.storage.writeJson('truth', 'late.json', { at: 'dispose' }).then(() => 'written', (err: unknown) => (err as { code?: string }).code)) })
+        })
+      },
+    })
+    const w = world = await buildWorld({ extensions: [notes] })
+    await w.spaces.create({ id: 'work', name: '工作' })
+    const before = scoped.get('work')!
+    await before.writeJson('truth', 'state.json', { n: 1 })
+    const dir = path.join(w.root, 'store', 'spaces', 'work')
+    await w.spaces.delete('work')
+    expect(lateWrites).toEqual(['SPACE_NOT_FOUND'])
+    expect(await exists(dir)).toBe(false)
+    await expect(api!.storage.in('work').writeJson('truth', 'state.json', { n: 2 })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    await expect(before.writeJson('truth', 'state.json', { n: 3 })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    await expect(before.readJson('truth', 'state.json')).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    expect(await exists(dir)).toBe(false)
+
+    await w.spaces.create({ id: 'work', name: '又一个工作' })
+    expect(await api!.storage.in('work').readJson('truth', 'state.json')).toBeNull()
+    expect(await scoped.get('work')!.readJson('truth', 'state.json')).toBeNull()
+    await expect(before.writeJson('truth', 'state.json', { n: 4 })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
+    expect(await api!.storage.in('work').list('truth')).toEqual([])
   })
 })

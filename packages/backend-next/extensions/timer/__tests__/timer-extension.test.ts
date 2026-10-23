@@ -1,3 +1,5 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
 import { inboxContract } from '@onething/contract/inbox'
@@ -47,6 +49,16 @@ async function events(w: World): Promise<Seen[]> {
 }
 
 const at = (iso: string): number => Date.parse(iso)
+
+const stateFile = (w: World, spaceId = 'default'): string => path.join(w.root, 'store', 'spaces', spaceId, 'ext', 'timer', 'derived', TIMER_JOBS_FILE)
+
+async function readState(w: World, spaceId = 'default'): Promise<unknown> {
+  try {
+    return JSON.parse(await fs.readFile(stateFile(w, spaceId), 'utf8'))
+  } catch {
+    return null
+  }
+}
 
 const SUMMARY: Workflow = { id: 'morning-summary', start: 'sum', nodes: { sum: { kind: 'call', prompt: '总结{{input.topic}}:{{input.timerId}} @ {{input.scheduledAt}}', next: null } } }
 
@@ -237,36 +249,74 @@ describe('定时器扩展', () => {
     expect(await timerJobs(w)).toHaveLength(3)
   })
 
-  it('T11 起了 Job 但游标没来得及写就断电(把 jobs.json 退回到最后一条 fired 之前):重开后同一条 fired 不再多起一个 Job,lastJobId 仍指那个 Job', async () => {
+  it('T11 起了 Job 但游标没来得及写就断电(把这个空间的 jobs.json 退回到最后一条 fired 之前):重开后同一条 fired 不再多起一个 Job,lastJobId 仍指那个 Job', async () => {
     let w = await open()
     await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
     w.clock.advance(10 * MINUTE)
     const first = await waitCompletedJobs(w, 2)
     await w.host.deactivate('timer')
     const fired = (await w.inbox.read()).filter((record) => record.type === 'event/received' && record.data.source === 'ext:timer')
-    const space = w.storage.extensionSpace('timer', ['derived'])
-    await space.writeJson('derived', TIMER_JOBS_FILE, { throughSeq: fired[0].seq, lastJobIds: { 'default/five': first[0].id } })
+    const { since } = (await readState(w)) as { since: number }
+    await fs.writeFile(stateFile(w), JSON.stringify({ since, throughSeq: fired[0].seq, lastJobIds: { five: first[0].id } }))
     w = world = await w.reopen()
-    const cursor = w.storage.extensionSpace('timer', ['derived'])
-    await waitFor(async () => (await cursor.readJson<{ throughSeq: number }>('derived', TIMER_JOBS_FILE))?.throughSeq === fired[1].seq)
-    expect(await cursor.readJson('derived', TIMER_JOBS_FILE)).toEqual({ throughSeq: fired[1].seq, lastJobIds: { 'default/five': first[1].id } })
+    await waitFor(async () => ((await readState(w)) as { throughSeq: number } | null)?.throughSeq === fired[1].seq)
+    expect(await readState(w)).toEqual({ since, throughSeq: fired[1].seq, lastJobIds: { five: first[1].id } })
     expect((await timerJobs(w)).map((job) => job.id)).toEqual(first.map((job) => job.id))
     expect((await timerClient(w).queries.list({})).timers[0].lastJobId).toBe(first[1].id)
   })
 
-  it('T11 派生游标 jobs.json 删了:重开从收件账本最新一条之后起,以前的 fired 不回放;之后到点照常起 Job', async () => {
+  it('T11 派生游标 jobs.json 删了:重开从收件账本最新一条之后起(since 与 throughSeq 都是它),以前的 fired 不回放;之后到点照常起 Job', async () => {
     let w = await open()
     await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
     w.clock.advance(10 * MINUTE)
     await waitCompletedJobs(w, 2)
-    const space = w.storage.extensionSpace('timer', ['derived'])
-    await space.remove('derived', TIMER_JOBS_FILE)
+    await w.host.deactivate('timer')
+    await fs.rm(stateFile(w))
     w = world = await w.reopen()
     expect(await timerJobs(w)).toHaveLength(2)
-    expect(await w.storage.extensionSpace('timer', ['derived']).readJson('derived', TIMER_JOBS_FILE)).toEqual({ throughSeq: (await w.inbox.read()).at(-1)!.seq, lastJobIds: {} })
+    const latest = (await w.inbox.read()).at(-1)!.seq
+    expect(await readState(w)).toEqual({ since: latest, throughSeq: latest, lastJobIds: {} })
     w.clock.advance(5 * MINUTE)
     const jobs = await waitCompletedJobs(w, 3)
     expect(jobs[2].input).toEqual({ timerId: 'five', scheduledAt: at('2026-10-18T03:15:00Z') })
     expect((await timerClient(w).queries.list({})).timers[0].lastJobId).toBe(jobs[2].id)
+  })
+
+  it('状态按空间:每个空间一份 spaces/<id>/ext/timer/derived/jobs.json;删空间状态跟着没了;同一个 id 再建不继承旧的 lastJobId,停机再开也不按旧的 fired 补 missed', async () => {
+    let w = await open()
+    const timers = [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }]
+    await w.spaces.create({ id: 'work', name: '工作' })
+    await w.settings.patch('timer', { timers }, 'work')
+    w.clock.advance(10 * MINUTE)
+    const first = await waitCompletedJobs(w, 2)
+    expect(first.map((job) => job.spaceId)).toEqual(['work', 'work'])
+    expect(await readState(w, 'work')).toMatchObject({ lastJobIds: { five: first[1].id } })
+    expect(await readState(w)).toMatchObject({ lastJobIds: {} })
+    await w.spaces.delete('work')
+    expect(await readState(w, 'work')).toBeNull()
+
+    w.clock.advance(MINUTE)
+    await w.spaces.create({ id: 'work', name: '又一个工作' })
+    await w.settings.patch('timer', { timers }, 'work')
+    expect((await timerClient(w).queries.list({ spaceId: 'work' })).timers[0].lastJobId).toBeNull()
+    const latest = (await w.inbox.read()).at(-1)!.seq
+    expect(await readState(w, 'work')).toEqual({ since: latest, throughSeq: latest, lastJobIds: {} })
+    w = world = await w.reopen({ offlineMs: 11 * MINUTE })
+    expect((await w.inbox.read()).filter((record) => record.type === 'event/missed')).toEqual([])
+    expect((await timerClient(w).queries.list({ spaceId: 'work' })).timers[0].lastJobId).toBeNull()
+    expect(await timerJobs(w)).toHaveLength(2)
+  })
+
+  it('旧的共享状态文件 ext/timer/derived/jobs.json 不读、激活时删掉:缺省空间从收件账本最新一条之后起,lastJobId 为空', async () => {
+    let w = await open()
+    await setTimers(w, [{ id: 'five', cron: '*/5 * * * *', timezone: 'UTC', workflow: SUMMARY }])
+    await w.host.deactivate('timer')
+    const legacy = path.join(w.root, 'store', 'ext', 'timer', 'derived', TIMER_JOBS_FILE)
+    await fs.mkdir(path.dirname(legacy), { recursive: true })
+    await fs.writeFile(legacy, JSON.stringify({ throughSeq: 0, lastJobIds: { 'default/five': 'old-job' } }))
+    await fs.rm(stateFile(w))
+    w = world = await w.reopen()
+    expect(await fs.access(legacy).then(() => true, () => false)).toBe(false)
+    expect((await timerClient(w).queries.list({})).timers[0].lastJobId).toBeNull()
   })
 })
