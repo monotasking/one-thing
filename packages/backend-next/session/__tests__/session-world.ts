@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
-import type { CredentialsPool } from '@onething/backend-next/credentials'
+import type { CredentialsPools } from '@onething/backend-next/credentials'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
 import type { HttpServerAddress } from '@onething/backend-next/http-server'
 import type { Inbox } from '@onething/backend-next/inbox'
@@ -35,7 +35,7 @@ export interface World {
   readonly settings: Settings
   readonly inbox: Inbox
   readonly jobs: JobRunner
-  readonly credentials: CredentialsPool
+  readonly credentials: CredentialsPools
   readonly background: BackgroundCommands
   readonly address: HttpServerAddress | null
   reopen(options?: { readonly offlineMs?: number }): Promise<World>

@@ -8,7 +8,8 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import type { CredentialEntry } from '../credentials-entry.js'
-import { CREDENTIALS_LOCKED_SIGNAL, CREDENTIALS_UNLOCKED_SIGNAL, CredentialsPool } from '../credentials-pool.js'
+import { CREDENTIALS_LOCKED_SIGNAL, CREDENTIALS_UNLOCKED_SIGNAL, type CredentialsPool } from '../credentials-pool.js'
+import { CredentialsPools } from '../credentials-pools.js'
 
 let root: string
 let storage: Storage
@@ -28,7 +29,7 @@ afterEach(async () => {
 })
 
 function open(keyring: CredentialsKeyring = 'file'): CredentialsPool {
-  const pool = new CredentialsPool({ storage, signals, clock, log: noopLogger, keyring })
+  const pool = new CredentialsPools({ storage, signals, clock, log: noopLogger, keyring }).of('default')
   opened.push(pool)
   return pool
 }
@@ -123,12 +124,12 @@ describe('凭证池', () => {
     await expect(pool.add({ providerId: 'acme', secret: 'sk-new' })).rejects.toMatchObject({ code: 'CREDENTIALS_LOCKED', details: { reason: 'key-missing' } })
     await expect(pool.exportWithPassphrase('pass')).rejects.toMatchObject({ code: 'CREDENTIALS_LOCKED' })
     expect(await exists(keyFile())).toBe(false)
-    expect(locked).toEqual([{ reason: 'key-missing' }])
+    expect(locked).toEqual([{ reason: 'key-missing', spaceId: 'default' }])
     expect(unlocked).toEqual([])
     await fs.writeFile(keyFile(), key, { mode: 0o600 })
     expect((await pool.forProvider('acme')).map(secretOf)).toEqual(['sk-locked-away'])
     expect(await pool.status()).toEqual({ keyring: 'file', state: 'ready' })
-    expect(unlocked).toEqual([{}])
+    expect(unlocked).toEqual([{ spaceId: 'default' }])
     expect(changes).toEqual(['acme'])
     expect(locked).toHaveLength(1)
   })

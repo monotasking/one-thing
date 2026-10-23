@@ -135,7 +135,7 @@ describe('deepseek 查余额', () => {
     const b = await assemble()
     const claudeKey = await credentials(b).commands.add({ providerId: 'claude', secret: 'sk-ant-test' })
     expect(await contractCode(credentials(b).queries.balance({ credentialId: claudeKey.id }))).toBe('BALANCE_NOT_SUPPORTED')
-    const secret = await b.credentials.setSecret('ext:deepseek', 'note', 'secret-value')
+    const secret = await b.credentials.of('default').setSecret('ext:deepseek', 'note', 'secret-value')
     expect(await contractCode(credentials(b).queries.balance({ credentialId: secret.id }))).toBe('CREDENTIAL_NOT_API_KEY')
     expect(await contractCode(credentials(b).queries.balance({ credentialId: 'missing' }))).toBe('CREDENTIAL_NOT_FOUND')
     expect(seen).toEqual([])

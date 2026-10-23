@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import { parseJsonOrNull } from './credentials-entry.js'
-import type { CredentialsPool } from './credentials-pool.js'
+import type { CredentialsPools } from './credentials-pools.js'
 
 export const BALANCE_TIMEOUT_MS = 10_000
 
@@ -24,7 +24,7 @@ export interface BalanceSource {
 }
 
 export interface CredentialsBalanceOptions {
-  readonly pool: CredentialsPool
+  readonly pools: CredentialsPools
   readonly clock: Clock
   readonly log: Logger
   readonly timeoutMs?: number
@@ -49,14 +49,14 @@ export class CredentialsBalance {
     }
   }
 
-  async check(credentialId: string): Promise<CredentialBalance> {
-    const entry = await this.options.pool.apiKeyEntry(credentialId)
+  async check(spaceId: string, credentialId: string): Promise<CredentialBalance> {
+    const entry = await this.options.pools.of(spaceId).apiKeyEntry(credentialId)
     const source = this.sources.get(entry.providerId)
     if (source === undefined) throw new ContractError('BALANCE_NOT_SUPPORTED', `服务商 ${entry.providerId} 没有登记查余额`)
     const answer = await this.ask(source, entry.secret)
     const facts = { credentialId, providerId: entry.providerId, checkedAt: this.options.clock.now() }
     if (answer.ok) return { state: 'ok', ...facts, available: answer.reading.available, items: answer.reading.items }
-    this.options.log.warn('balance check failed', { providerId: entry.providerId, credentialId, failure: answer.failure, httpStatus: answer.httpStatus })
+    this.options.log.warn('balance check failed', { spaceId, providerId: entry.providerId, credentialId, failure: answer.failure, httpStatus: answer.httpStatus })
     return { state: 'failed', ...facts, failure: answer.failure, httpStatus: answer.httpStatus }
   }
 

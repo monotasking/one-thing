@@ -9,7 +9,8 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { CREDENTIALS_LOGIN_REQUIRED_SIGNAL, OAUTH_REFRESH_SKEW_MS, OAuthAccess } from '../credentials-oauth-access.js'
 import { OAuthRefreshError, type OAuthCredential, type OAuthFlow, type OAuthGrant, type OAuthTokenSet } from '../credentials-oauth.js'
-import { CredentialsPool } from '../credentials-pool.js'
+import type { CredentialsPool } from '../credentials-pool.js'
+import { CredentialsPools } from '../credentials-pools.js'
 
 const NOW = 1_000_000
 const LATER = NOW + 60 * 60_000
@@ -49,7 +50,7 @@ beforeEach(async () => {
   clock = createManualClock(NOW)
   flow = new RefreshFlow()
   warnings = []
-  pool = new CredentialsPool({ storage, signals, clock, log: noopLogger, keyring: 'none' })
+  pool = new CredentialsPools({ storage, signals, clock, log: noopLogger, keyring: 'none' }).of('default')
 })
 
 afterEach(async () => {
@@ -125,7 +126,7 @@ describe('OAuthAccess:每次请求现取令牌,快过期先刷新', () => {
     expect(String((dead as Error).message)).toContain('登录已失效,请重新登录:onething-next login acme')
     expect(await tokenOf(card.id)).toBeNull()
     expect((await pool.list())[0]).toMatchObject({ id: card.id, needsLogin: true })
-    expect(required).toEqual([{ providerId: 'acme', credentialId: card.id }])
+    expect(required).toEqual([{ providerId: 'acme', credentialId: card.id, spaceId: 'default' }])
     expect(String(((await rejectionOf(source.current())) as Error).message)).toContain('没有登录这家服务商')
   })
 
@@ -138,7 +139,7 @@ describe('OAuthAccess:每次请求现取令牌,快过期先刷新', () => {
     clock.advance(1_000)
     expect(await rejectionOf(source.current())).toMatchObject({ status: 401 })
     expect(await tokenOf(card.id)).toBeNull()
-    expect(required).toEqual([{ providerId: 'acme', credentialId: card.id }])
+    expect(required).toEqual([{ providerId: 'acme', credentialId: card.id, spaceId: 'default' }])
     expect(flow.refreshed).toEqual([])
   })
 

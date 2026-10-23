@@ -28,11 +28,14 @@ export interface MasterKeyOptions {
   readonly keyring: Exclude<CredentialsKeyring, 'none'>
   readonly storage: Storage
   readonly keychain?: KeychainOptions
+  readonly sealedPoolsExist?: () => Promise<boolean>
 }
 
 export class MasterKey {
   readonly keyFile: string
   readonly keychainAccount: string
+  private found: Buffer | null = null
+  private minting: Promise<MasterKeyRead> | null = null
 
   constructor(private readonly options: MasterKeyOptions) {
     this.keyFile = options.storage.pathOf('credentials-master.key')
@@ -40,24 +43,41 @@ export class MasterKey {
   }
 
   async read(): Promise<MasterKeyRead> {
+    if (this.found !== null) return { kind: 'found', key: this.found }
+    const read = await this.readFromKeyring()
+    if (read.kind === 'found') this.found = read.key
+    return read
+  }
+
+  create(): Promise<MasterKeyRead> {
+    if (this.minting === null) this.minting = this.mint().finally(() => { this.minting = null })
+    return this.minting
+  }
+
+  private async mint(): Promise<MasterKeyRead> {
+    if (this.found !== null) return { kind: 'found', key: this.found }
+    if ((await this.options.sealedPoolsExist?.()) === true) return { kind: 'missing' }
+    const key = randomBytes(CIPHER_KEY_BYTES)
+    const text = key.toString('base64')
+    if (this.options.keyring === 'file') {
+      await this.options.storage.writeAtomic(this.keyFile, `${text}\n`)
+      await fs.chmod(this.keyFile, 0o600)
+      this.found = key
+      return { kind: 'found', key }
+    }
+    const outcome = await writeKeychainSecret(KEYCHAIN_SERVICE, this.keychainAccount, text, this.options.keychain)
+    if (outcome.kind !== 'ok') return { kind: 'unavailable', reason: lockReasonOf(outcome) }
+    this.found = key
+    return { kind: 'found', key }
+  }
+
+  private async readFromKeyring(): Promise<MasterKeyRead> {
     if (this.options.keyring === 'file') return this.readFile()
     const outcome = await readKeychainSecret(KEYCHAIN_SERVICE, this.keychainAccount, this.options.keychain)
     if (outcome.kind === 'not-found') return { kind: 'missing' }
     if (outcome.kind !== 'ok') return { kind: 'unavailable', reason: lockReasonOf(outcome) }
     const key = parseKey(outcome.value)
     return key === null ? { kind: 'unavailable', reason: 'key-unreadable' } : { kind: 'found', key }
-  }
-
-  async create(): Promise<MasterKeyRead> {
-    const key = randomBytes(CIPHER_KEY_BYTES)
-    const text = key.toString('base64')
-    if (this.options.keyring === 'file') {
-      await this.options.storage.writeAtomic(this.keyFile, `${text}\n`)
-      await fs.chmod(this.keyFile, 0o600)
-      return { kind: 'found', key }
-    }
-    const outcome = await writeKeychainSecret(KEYCHAIN_SERVICE, this.keychainAccount, text, this.options.keychain)
-    return outcome.kind === 'ok' ? { kind: 'found', key } : { kind: 'unavailable', reason: lockReasonOf(outcome) }
   }
 
   private async readFile(): Promise<MasterKeyRead> {

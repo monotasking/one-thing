@@ -15,7 +15,7 @@ export function describeContracts(): string {
     for (const [name, spec] of Object.entries(contract.commands)) lines.push(`  ${contract.id} ${name}  (命令)${spec.description}`)
     for (const [name, spec] of Object.entries(contract.queries)) lines.push(`  ${contract.id} ${name}  (查询)${spec.description}`)
   }
-  lines.push('', '--space 给入参里有 spaceId 一格的命令与查询填上它(入参里自己写了的不动;没给 --space 就照后端的缺省:建会话落缺省空间,列会话列所有空间),chat 新建会话时也用它。手写的命令:chat、login <服务商> [--account <凭证 id>] [--no-browser](不带服务商时列支持 OAuth 登录的服务商)、backend start|stop|status。退出码:0 成功,1 契约错误码(login 没成也是 1),2 用法,3 连不上后端,130 Ctrl-C。')
+  lines.push('', '--space 给入参里有 spaceId 一格的命令与查询填上它(入参里自己写了的不动;没给 --space 就照后端的缺省:建会话落缺省空间,列会话列所有空间),chat 新建会话时也用它。手写的命令:chat、login <服务商> [--account <凭证 id>] [--space <空间 id>] [--no-browser](不带服务商时列支持 OAuth 登录的服务商;--space 是登进哪个空间的池子,缺省 default)、backend start|stop|status。退出码:0 成功,1 契约错误码(login 没成也是 1),2 用法,3 连不上后端,130 Ctrl-C。')
   return lines.join('\n')
 }
 

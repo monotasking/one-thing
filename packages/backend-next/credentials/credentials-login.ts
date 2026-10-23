@@ -12,6 +12,7 @@ import type { OAuthEntry } from './credentials-entry.js'
 import { OAuthAccess } from './credentials-oauth-access.js'
 import { OAuthFlowError, type OAuthFlow, type OAuthPrevious } from './credentials-oauth.js'
 import type { CredentialsPool } from './credentials-pool.js'
+import type { CredentialsPools } from './credentials-pools.js'
 
 export const CREDENTIALS_LOGIN_SIGNAL = 'credentials.login'
 export const LOGIN_TIMEOUT_MS = 10 * 60_000
@@ -19,7 +20,7 @@ export const LOGIN_HISTORY_SIZE = 20
 const CALLBACK_HOST = '127.0.0.1'
 
 export interface CredentialsLoginOptions {
-  readonly pool: CredentialsPool
+  readonly pools: CredentialsPools
   readonly signals: SignalBus
   readonly clock: Clock
   readonly log: Logger
@@ -28,6 +29,7 @@ export interface CredentialsLoginOptions {
 
 interface PendingLogin {
   readonly flowId: string
+  readonly spaceId: string
   readonly providerId: string
   readonly credentialId: string | null
   readonly flow: OAuthFlow
@@ -61,8 +63,8 @@ export class CredentialsLogin {
     }
   }
 
-  accessFor(providerId: string, flow: OAuthFlow): ApiKeySource {
-    return new OAuthAccess({ providerId, flow, pool: this.options.pool, signals: this.options.signals, clock: this.options.clock, log: this.options.log })
+  accessFor(spaceId: string, providerId: string, flow: OAuthFlow): ApiKeySource {
+    return new OAuthAccess({ providerId, flow, pool: this.options.pools.of(spaceId), signals: this.options.signals, clock: this.options.clock, log: this.options.log })
   }
 
   providers(): string[] {
@@ -70,15 +72,16 @@ export class CredentialsLogin {
   }
 
   rows(): LoginRow[] {
-    const waiting = [...this.pending.values()].map((login): LoginRow => ({ flowId: login.flowId, providerId: login.providerId, phase: 'pending', error: null, credentialId: null, expiresAt: login.expiresAt }))
+    const waiting = [...this.pending.values()].map((login): LoginRow => ({ flowId: login.flowId, spaceId: login.spaceId, providerId: login.providerId, phase: 'pending', error: null, credentialId: null, expiresAt: login.expiresAt }))
     return [...waiting, ...this.ended]
   }
 
-  async start(providerId: string, credentialId?: string): Promise<{ flowId: string; url: string; expiresAt: number }> {
+  async start(spaceId: string, providerId: string, credentialId?: string): Promise<{ flowId: string; url: string; expiresAt: number }> {
     if (this.disposed) throw new Error('登录已经关了(后端在停机)')
     const flow = this.flows.get(providerId)
     if (flow === undefined) throw new ContractError('OAUTH_NOT_SUPPORTED', `服务商 ${providerId} 不支持 OAuth 登录(支持的:${this.providers().join('、') || '没有'})`)
-    const previous = credentialId === undefined ? null : await this.previousOf(providerId, credentialId)
+    const pool = this.options.pools.of(spaceId)
+    const previous = credentialId === undefined ? null : await previousOf(pool, providerId, credentialId)
     this.cancelWaiting(providerId)
     const flowId = randomUUID()
     const app = new Hono()
@@ -108,9 +111,9 @@ export class CredentialsLogin {
     const timeoutMs = this.options.timeoutMs ?? LOGIN_TIMEOUT_MS
     const expiresAt = this.options.clock.now() + timeoutMs
     const cancelTimer = this.options.clock.setTimeout(() => this.expire(flowId), timeoutMs)
-    this.pending.set(flowId, { flowId, providerId, credentialId: credentialId ?? null, flow, redirectUri, server, expiresAt, attempt: begun.attempt, cancelTimer, handled: false })
-    this.options.log.info('login phase', { flowId, providerId, phase: 'pending' })
-    this.emit({ flowId, providerId, phase: 'pending', error: null, credentialId: null })
+    this.pending.set(flowId, { flowId, spaceId, providerId, credentialId: credentialId ?? null, flow, redirectUri, server, expiresAt, attempt: begun.attempt, cancelTimer, handled: false })
+    this.options.log.info('login phase', { flowId, spaceId, providerId, phase: 'pending' })
+    this.emit({ flowId, spaceId, providerId, phase: 'pending', error: null, credentialId: null })
     return { flowId, url: begun.url, expiresAt }
   }
 
@@ -131,12 +134,20 @@ export class CredentialsLogin {
     return { cancelled: true }
   }
 
-  async logout(id: string): Promise<{ card: OAuthCard; remoteRevoked: boolean }> {
-    const entry = await this.options.pool.oauthEntry(id)
+  async logout(spaceId: string, id: string): Promise<{ card: OAuthCard; remoteRevoked: boolean }> {
+    const pool = this.options.pools.of(spaceId)
+    const entry = await pool.oauthEntry(id)
     const remoteRevoked = await this.revokeRemotely(entry)
-    const card = await this.options.pool.setToken(id, null)
-    this.options.log.info('logged out', { providerId: entry.providerId, credentialId: id, remoteRevoked })
+    const card = await pool.setToken(id, null)
+    this.options.log.info('logged out', { spaceId, providerId: entry.providerId, credentialId: id, remoteRevoked })
     return { card, remoteRevoked }
+  }
+
+  closeSpace(spaceId: string): void {
+    for (const login of [...this.pending.values()]) {
+      if (login.spaceId === spaceId && !login.handled) this.end(login, 'cancelled', null, null)
+    }
+    this.ended.splice(0, this.ended.length, ...this.ended.filter((row) => row.spaceId !== spaceId))
   }
 
   dispose(): void {
@@ -167,18 +178,12 @@ export class CredentialsLogin {
     if (login !== undefined && !login.handled) this.end(login, 'expired', null, null)
   }
 
-  private async previousOf(providerId: string, credentialId: string): Promise<OAuthPrevious> {
-    const entry = await this.options.pool.oauthEntry(credentialId)
-    if (entry.providerId !== providerId) throw new ContractError('CREDENTIAL_NOT_FOUND', `${providerId} 没有这条凭证:${credentialId}(它是 ${entry.providerId} 的)`)
-    return { account: entry.account, registration: entry.registration, idToken: entry.token?.idToken ?? null }
-  }
-
   private async settle(login: PendingLogin, callback: URL): Promise<Settled> {
     login.handled = true
     login.cancelTimer()
     try {
       const grant = await login.flow.finish(callback, login.attempt)
-      const card = await this.options.pool.saveLogin(login.providerId, grant, login.credentialId ?? undefined)
+      const card = await this.options.pools.of(login.spaceId).saveLogin(login.providerId, grant, login.credentialId ?? undefined)
       this.end(login, 'completed', null, card.id)
       return { ok: true, credentialId: card.id }
     } catch (err) {
@@ -194,15 +199,21 @@ export class CredentialsLogin {
     login.cancelTimer()
     this.pending.delete(login.flowId)
     closeServer(login.server, phase !== 'completed' && phase !== 'failed')
-    this.ended.unshift({ flowId: login.flowId, providerId: login.providerId, phase, error, credentialId, expiresAt: login.expiresAt })
+    this.ended.unshift({ flowId: login.flowId, spaceId: login.spaceId, providerId: login.providerId, phase, error, credentialId, expiresAt: login.expiresAt })
     this.ended.splice(LOGIN_HISTORY_SIZE)
-    this.options.log.info('login phase', { flowId: login.flowId, providerId: login.providerId, phase })
-    this.emit({ flowId: login.flowId, providerId: login.providerId, phase, error, credentialId })
+    this.options.log.info('login phase', { flowId: login.flowId, spaceId: login.spaceId, providerId: login.providerId, phase })
+    this.emit({ flowId: login.flowId, spaceId: login.spaceId, providerId: login.providerId, phase, error, credentialId })
   }
 
   private emit(signal: LoginSignal): void {
     this.options.signals.emit(CREDENTIALS_LOGIN_SIGNAL, signal)
   }
+}
+
+async function previousOf(pool: CredentialsPool, providerId: string, credentialId: string): Promise<OAuthPrevious> {
+  const entry = await pool.oauthEntry(credentialId)
+  if (entry.providerId !== providerId) throw new ContractError('CREDENTIAL_NOT_FOUND', `${providerId} 没有这条凭证:${credentialId}(它是 ${entry.providerId} 的)`)
+  return { account: entry.account, registration: entry.registration, idToken: entry.token?.idToken ?? null }
 }
 
 async function listen(app: Hono, preferredPorts: readonly number[]): Promise<{ server: ServerType; port: number }> {

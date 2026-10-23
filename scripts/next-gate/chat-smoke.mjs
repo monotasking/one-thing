@@ -263,6 +263,25 @@ try {
         && settingsOfDeleted.code === 1 && settingsOfDeleted.lines[0]?.error?.code === 'SPACE_NOT_FOUND'
         && JSON.stringify(tableKeptInB?.value) === JSON.stringify(tableInA?.value) && spaceBDeleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-b')),
       JSON.stringify({ thinkingSet: thinkingSet.raw, copiedSpace: copiedSpace.raw, tableInA, tableInB, tableAtDefault, spaceFileWritten, spaceADeleted: spaceADeleted.raw, settingsOfDeleted: settingsOfDeleted.raw, tableKeptInB }))
+    cli('spaces', 'create', 'id=smoke-k1', 'name=钥匙甲')
+    const spaceKey = cli('credentials', 'add', 'providerId=fake', 'secret=sk-space-key1', '--space', 'smoke-k1')
+    const keysCopied = cli('spaces', 'create', 'id=smoke-k2', 'name=抄钥匙甲', 'copyFrom=smoke-k1')
+    const apiKeysIn = (...space) => { const listed = cli('credentials', 'list', ...space).lines[0]; return Array.isArray(listed) ? listed.filter((card) => card.kind === 'apiKey').map((card) => [card.id, card.last4]) : null }
+    const keysInK1 = apiKeysIn('--space', 'smoke-k1')
+    const keysInK2 = apiKeysIn('--space', 'smoke-k2')
+    const keysAtDefault = apiKeysIn()
+    const k1PoolFile = path.join(store, 'spaces', 'smoke-k1', 'credentials.json')
+    const k1PoolText = existsSync(k1PoolFile) ? readFileSync(k1PoolFile, 'utf8') : ''
+    const k1Deleted = cli('spaces', 'delete', '--space', 'smoke-k1')
+    const k1Gone = cli('credentials', 'list', '--space', 'smoke-k1')
+    const keysKeptInK2 = apiKeysIn('--space', 'smoke-k2')
+    const k2Deleted = cli('spaces', 'delete', '--space', 'smoke-k2')
+    check('⑤ 凭证按空间(U51 SP-2b):credentials add --space 存进那个空间的池子(spaces/<id>/credentials.json,加密、搜不到原文),缺省空间的列表里没有它;spaces create copyFrom 把钥匙拷过去(同一条 id、末四位);删空间后它的池子文件不在盘上、列它答 SPACE_NOT_FOUND,拷出来的空间照旧有这把钥匙',
+      spaceKey.code === 0 && keysCopied.code === 0 && JSON.stringify(keysInK1) === JSON.stringify([[spaceKey.lines[0]?.id, 'key1']]) && JSON.stringify(keysInK2) === JSON.stringify(keysInK1)
+        && keysAtDefault?.every(([id]) => id !== spaceKey.lines[0]?.id) === true && JSON.parse(k1PoolText || '{}').encryption === 'aes-256-gcm' && !k1PoolText.includes('sk-space-key1')
+        && k1Deleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-k1')) && k1Gone.code === 1 && k1Gone.lines[0]?.error?.code === 'SPACE_NOT_FOUND'
+        && JSON.stringify(keysKeptInK2) === JSON.stringify(keysInK1) && k2Deleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-k2')),
+      JSON.stringify({ spaceKey: spaceKey.raw, keysCopied: keysCopied.raw, keysInK1, keysInK2, keysAtDefault, k1PoolText: k1PoolText.slice(0, 80), k1Deleted: k1Deleted.raw, k1Gone: k1Gone.raw, keysKeptInK2 }))
 
     const attachDir = mkdtempSync(path.join(os.tmpdir(), 'onething-next-smoke-attach-'))
     try {
@@ -839,6 +858,20 @@ try {
         loggedOut.code === 0 && loggedOut.lines[0]?.remoteRevoked === true && loggedOut.lines[0]?.card?.needsLogin === true && revoked.length === 1 && revoked[0].token === latestRefresh && revoked[0].hint === 'refresh_token'
           && outCard?.needsLogin === true && !tokenLike.test(loggedOut.raw),
         `${loggedOut.raw}\n${JSON.stringify(revoked)} latest=${latestRefresh}`)
+      const loginSpaceMade = cli('spaces', 'create', 'id=smoke-login', 'name=登录空间')
+      const spaceLogin = await loginRun('--space', 'smoke-login')
+      const spaceLoginFlow = spaceLogin.lines.find((line) => line?.kind === 'login')?.flowId
+      const oauthInSpace = oauthOnly(cli('credentials', 'list', '--space', 'smoke-login'))
+      const oauthAtDefault = oauthOnly(oauthCards())
+      const loginRows = cli('credentials', 'logins').lines[0]
+      const loginSpaceDeleted = cli('spaces', 'delete', '--space', 'smoke-login')
+      check('⑭ login fake-oauth --space <id>:登进那个空间的池子(credentials list --space 有这一张 oauth 卡),缺省空间的 oauth 卡还是那一张;credentials logins 那一行带 spaceId;删这个空间后 spaces/<id>/ 不在盘上、logins 里它那几行没了',
+        loginSpaceMade.code === 0 && spaceLogin.code === 0 && spaceLogin.lines.at(-1)?.kind === 'login/completed'
+          && oauthInSpace.length === 1 && oauthInSpace[0].id === spaceLogin.lines.at(-1)?.credentialId && oauthAtDefault.length === 1 && oauthAtDefault[0].id === credentialId
+          && loginRows?.find?.((row) => row.flowId === spaceLoginFlow)?.spaceId === 'smoke-login'
+          && loginSpaceDeleted.code === 0 && !existsSync(path.join(store, 'spaces', 'smoke-login'))
+          && cli('credentials', 'logins').lines[0]?.every?.((row) => row.spaceId !== 'smoke-login') === true,
+        `${spaceLogin.raw}\n${JSON.stringify({ oauthInSpace, oauthAtDefault, loginRows, deleted: loginSpaceDeleted.raw })}`)
       const backendLog = existsSync(path.join(store, 'log', 'backend.log')) ? readFileSync(path.join(store, 'log', 'backend.log'), 'utf8') : ''
       check('⑭ 后端日志记了登录的阶段(login phase),但没有授权地址、回调地址、授权码与任何令牌',
         backendLog.includes('"login phase"') && !/fake-at-|fake-rt-|\/authorize|\/callback|code-\d/.test(backendLog),

@@ -2,7 +2,7 @@ import { randomBytes, scrypt } from 'node:crypto'
 import { ContractError } from '@onething/contract/contract-define'
 import { z } from 'zod'
 import { CIPHER_KEY_BYTES, openText, sealText } from './credentials-cipher.js'
-import { credentialEntrySchema, parseJsonOrNull, type CredentialEntry } from './credentials-entry.js'
+import { credentialEntrySchema, parseJsonOrNull, type CredentialEntry, type ProviderEntry } from './credentials-entry.js'
 
 export const EXPORT_BUNDLE_VERSION = 1
 const EXPORT_AAD = 'onething-next-credentials-export/v1'
@@ -24,7 +24,7 @@ export type ExportBundle = z.infer<typeof bundleSchema>
 export async function sealExportBundle(entries: readonly CredentialEntry[], passphrase: string): Promise<string> {
   requirePassphrase(passphrase)
   const salt = randomBytes(16)
-  const sealed = sealText(await deriveKey(passphrase, salt), JSON.stringify({ entries: entries.flatMap(exported) }), EXPORT_AAD)
+  const sealed = sealText(await deriveKey(passphrase, salt), JSON.stringify({ entries: portableEntries(entries) }), EXPORT_AAD)
   const bundle: ExportBundle = { version: EXPORT_BUNDLE_VERSION, kdf: 'scrypt', salt: salt.toString('base64'), ...sealed }
   return JSON.stringify(bundle)
 }
@@ -39,9 +39,11 @@ export async function openExportBundle(text: string, passphrase: string): Promis
   return payload.data.entries
 }
 
-function exported(entry: CredentialEntry): CredentialEntry[] {
-  if (entry.kind === 'secret') return []
-  return [entry.kind === 'oauth' ? { ...entry, token: null } : entry]
+export function portableEntries(entries: readonly CredentialEntry[]): ProviderEntry[] {
+  return entries.flatMap((entry): ProviderEntry[] => {
+    if (entry.kind === 'secret') return []
+    return [entry.kind === 'oauth' ? { ...entry, token: null } : entry]
+  })
 }
 
 async function openWith(bundle: ExportBundle, passphrase: string): Promise<string> {

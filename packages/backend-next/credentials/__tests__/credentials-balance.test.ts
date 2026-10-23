@@ -10,7 +10,8 @@ import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { CredentialsBalance, type BalanceReading, type BalanceSource } from '../credentials-balance.js'
-import { CredentialsPool } from '../credentials-pool.js'
+import type { CredentialsPool } from '../credentials-pool.js'
+import { CredentialsPools } from '../credentials-pools.js'
 
 interface SeenRequest {
   readonly method: string | undefined
@@ -22,6 +23,7 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => void
 
 let root: string
 let clock: ManualClock
+let pools: CredentialsPools
 let pool: CredentialsPool
 let balances: CredentialsBalance
 let log: ReturnType<typeof createStderrLogger>
@@ -52,8 +54,9 @@ beforeEach(async () => {
   seen.length = 0
   logLines.length = 0
   log = createStderrLogger('test', (line) => { logLines.push(line) })
-  pool = new CredentialsPool({ storage, signals: new SignalBus(), clock, log, keyring: 'none' })
-  balances = new CredentialsBalance({ pool, clock, log })
+  pools = new CredentialsPools({ storage, signals: new SignalBus(), clock, log, keyring: 'none' })
+  pool = pools.of('default')
+  balances = new CredentialsBalance({ pools, clock, log })
   handler = json(200, { reading: READING })
   server = createServer((req, res) => {
     seen.push({ method: req.method, url: req.url, authorization: req.headers.authorization })
@@ -65,7 +68,7 @@ beforeEach(async () => {
 afterEach(async () => {
   server.closeAllConnections()
   await new Promise<void>((resolve) => server.close(() => resolve()))
-  await pool.close()
+  await pools.close()
   await fs.rm(root, { recursive: true, force: true })
 })
 
@@ -91,10 +94,21 @@ async function closedPort(): Promise<string> {
 }
 
 describe('CredentialsBalance', () => {
+  it('按空间查:查的是给的那个空间池子里的这条钥匙;在别的空间找这条 id 答 CREDENTIAL_NOT_FOUND,不回落;不在的空间 SPACE_NOT_FOUND', async () => {
+    balances.register('vendor-a', testSource(() => base))
+    await pools.openSpace('work')
+    const id = (await pools.of('work').add({ providerId: 'vendor-a', secret: 'sk-work-balance' })).id
+    expect(await balances.check('work', id)).toMatchObject({ state: 'ok', credentialId: id })
+    expect(seen).toEqual([{ method: 'GET', url: '/balance', authorization: 'Bearer sk-work-balance' }])
+    expect(await contractCode(balances.check('default', id))).toBe('CREDENTIAL_NOT_FOUND')
+    expect(await contractCode(balances.check('ghost', id))).toBe('SPACE_NOT_FOUND')
+    expect(seen).toHaveLength(1)
+  })
+
   it('按登记的查法发一次 GET(带这条凭证自己的钥匙),答 state ok、available、原样的十进制字符串金额与 checkedAt;输出与日志里没有钥匙', async () => {
     balances.register('vendor-a', testSource(() => base))
     const id = await addKey()
-    const result = await balances.check(id)
+    const result = await balances.check('default', id)
     expect(result).toEqual({ state: 'ok', credentialId: id, providerId: 'vendor-a', checkedAt: 5_000, available: true, items: READING.items })
     expect(seen).toEqual([{ method: 'GET', url: '/balance', authorization: `Bearer ${SECRET}` }])
     expect(JSON.stringify(result)).not.toContain(SECRET)
@@ -105,7 +119,7 @@ describe('CredentialsBalance', () => {
     balances.register('vendor-a', testSource(() => base))
     const id = await addKey()
     await pool.setDisabled(id, true)
-    expect((await balances.check(id)).state).toBe('ok')
+    expect((await balances.check('default', id)).state).toBe('ok')
   })
 
   it('服务商答 401 / 403 是 unauthorized,别的非 2xx 是 http,都带状态码;不抛,记一行 warn(不带钥匙)', async () => {
@@ -114,7 +128,7 @@ describe('CredentialsBalance', () => {
     const failures = []
     for (const status of [401, 403, 429, 502]) {
       handler = json(status, { error: { message: `Authentication Fails, Your api key: ${SECRET} is invalid` } })
-      failures.push(await balances.check(id))
+      failures.push(await balances.check('default', id))
     }
     expect(failures.map((f) => (f.state === 'failed' ? [f.failure, f.httpStatus] : f.state))).toEqual([['unauthorized', 401], ['unauthorized', 403], ['http', 429], ['http', 502]])
     expect(failures[0]).toEqual({ state: 'failed', credentialId: id, providerId: 'vendor-a', checkedAt: 5_000, failure: 'unauthorized', httpStatus: 401 })
@@ -127,12 +141,12 @@ describe('CredentialsBalance', () => {
     const closed = await closedPort()
     balances.register('vendor-a', testSource(() => closed))
     const id = await addKey()
-    expect(await balances.check(id)).toMatchObject({ state: 'failed', failure: 'network', httpStatus: null })
-    const impatient = new CredentialsBalance({ pool, clock, log, timeoutMs: 200 })
+    expect(await balances.check('default', id)).toMatchObject({ state: 'failed', failure: 'network', httpStatus: null })
+    const impatient = new CredentialsBalance({ pools, clock, log, timeoutMs: 200 })
     impatient.register('vendor-a', testSource(() => base))
     handler = () => {}
     const startedAt = Date.now()
-    expect(await impatient.check(id)).toMatchObject({ state: 'failed', failure: 'timeout', httpStatus: null })
+    expect(await impatient.check('default', id)).toMatchObject({ state: 'failed', failure: 'timeout', httpStatus: null })
     expect(seen).toHaveLength(1)
     expect(Date.now() - startedAt).toBeLessThan(5_000)
   })
@@ -153,24 +167,24 @@ describe('CredentialsBalance', () => {
     ]
     for (const body of bodies) {
       handler = body
-      expect(await balances.check(a)).toMatchObject({ state: 'failed', failure: 'malformed', httpStatus: 200 })
+      expect(await balances.check('default', a)).toMatchObject({ state: 'failed', failure: 'malformed', httpStatus: 200 })
     }
     handler = json(200, { reading: READING })
-    expect(await balances.check(b)).toMatchObject({ state: 'failed', failure: 'malformed', httpStatus: 200 })
+    expect(await balances.check('default', b)).toMatchObject({ state: 'failed', failure: 'malformed', httpStatus: 200 })
   })
 
   it('没登记查法的服务商答 BALANCE_NOT_SUPPORTED(撤销登记后也是);不是 apiKey 的凭证答 CREDENTIAL_NOT_API_KEY;没有这条答 CREDENTIAL_NOT_FOUND;都不发请求', async () => {
     const unregister = balances.register('vendor-a', testSource(() => base))
     const id = await addKey()
     const other = await addKey('vendor-z')
-    expect(await contractCode(balances.check(other))).toBe('BALANCE_NOT_SUPPORTED')
+    expect(await contractCode(balances.check('default', other))).toBe('BALANCE_NOT_SUPPORTED')
     unregister()
-    expect(await contractCode(balances.check(id))).toBe('BALANCE_NOT_SUPPORTED')
+    expect(await contractCode(balances.check('default', id))).toBe('BALANCE_NOT_SUPPORTED')
     const secret = await pool.setSecret('ext:vendor-a', 'token', 'secret-value')
-    expect(await contractCode(balances.check(secret.id))).toBe('CREDENTIAL_NOT_API_KEY')
+    expect(await contractCode(balances.check('default', secret.id))).toBe('CREDENTIAL_NOT_API_KEY')
     const login = await pool.saveLogin('vendor-a', { account: { subject: 'user-1' }, registration: {}, token: { accessToken: 'at', expiresAt: 9_999_999, scopes: [] } })
-    expect(await contractCode(balances.check(login.id))).toBe('CREDENTIAL_NOT_API_KEY')
-    expect(await contractCode(balances.check('missing'))).toBe('CREDENTIAL_NOT_FOUND')
+    expect(await contractCode(balances.check('default', login.id))).toBe('CREDENTIAL_NOT_API_KEY')
+    expect(await contractCode(balances.check('default', 'missing'))).toBe('CREDENTIAL_NOT_FOUND')
     expect(seen).toEqual([])
   })
 

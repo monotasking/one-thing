@@ -8,7 +8,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { KEYCHAIN_TIMEOUT_MS, readKeychainSecret } from '../credentials-keychain.js'
 import { CREDENTIALS_KEYRING_ENV, KEYCHAIN_SERVICE, MasterKey, keychainAccountOf, resolveCredentialsKeyring } from '../credentials-master-key.js'
-import { CredentialsPool } from '../credentials-pool.js'
+import { CredentialsPools } from '../credentials-pools.js'
 
 let root: string
 let storage: Storage
@@ -104,7 +104,7 @@ describe('主密钥的档位', () => {
 
   it('vitest 全局 setup 把档位钉在 none,不给档位的池子跟着它走', () => {
     expect(process.env[CREDENTIALS_KEYRING_ENV]).toBe('none')
-    expect(new CredentialsPool({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger }).keyring).toBe('none')
+    expect(new CredentialsPools({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger }).keyring).toBe('none')
   })
 
   it('钥匙串账户名是 store-<store 绝对路径 sha256 的前 16 位>,不带路径本身', () => {
@@ -140,7 +140,7 @@ describe('keychain 档(假 security)', { timeout: 30_000 }, () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
   afterEach(() => { vi.useRealTimers() })
 
-  it('正常读写:create 经 add-generic-password -U 写进 onething-next-credentials / store-<哈希>,read 经 find-generic-password -w 读回同一把;security 的 stdin 是 /dev/null 不继承', async () => {
+  it('正常读写:create 经 add-generic-password -U 写进 onething-next-credentials / store-<哈希>,read 经 find-generic-password -w 读回同一把;读到或造出之后记在内存里,不再问钥匙串;换一只 MasterKey 重读得到同一把;security 的 stdin 是 /dev/null 不继承', async () => {
     const fake = await fakeSecurity('keychain')
     const masterKey = new MasterKey({ keyring: 'keychain', storage, keychain: { command: fake.command } })
     expect(await masterKey.read()).toEqual({ kind: 'missing' })
@@ -154,18 +154,31 @@ describe('keychain 档(假 security)', { timeout: 30_000 }, () => {
     expect(calls.map((call) => call.args.slice(0, 2))).toEqual([
       ['find-generic-password', '-s'],
       ['add-generic-password', '-U'],
-      ['find-generic-password', '-s'],
     ])
+    const reread = await new MasterKey({ keyring: 'keychain', storage, keychain: { command: fake.command } }).read()
+    expect(reread.kind === 'found' && reread.key.equals(created.key)).toBe(true)
+    expect((await fake.calls()).map((call) => call.args[0])).toEqual(['find-generic-password', 'add-generic-password', 'find-generic-password'])
     expect(calls[0].args).toEqual(['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account, '-w'])
     expect(calls.every((call) => call.stdinIsDevNull)).toBe(true)
     await expect(fs.access(masterKey.keyFile)).rejects.toThrow()
+  })
+
+  it('几个空间的池子共用一只主密钥:钥匙串只在第一次读、第一次造时各问一次,之后各空间的池子读写都不再起 security', async () => {
+    const fake = await fakeSecurity('keychain')
+    const pools = new CredentialsPools({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger, keyring: 'keychain', keychain: { command: fake.command } })
+    await pools.openSpace('a')
+    await pools.openSpace('b')
+    for (const spaceId of ['default', 'a', 'b']) await pools.of(spaceId).add({ providerId: 'acme', secret: `sk-${spaceId}` })
+    expect(await Promise.all(['default', 'a', 'b'].map(async (spaceId) => (await pools.forProvider(spaceId, 'acme')).length))).toEqual([1, 1, 1])
+    expect((await fake.calls()).map((call) => call.args[0])).toEqual(['find-generic-password', 'add-generic-password'])
+    await pools.close()
   })
 
   it('security 挂住:3 秒硬超时杀掉子进程,答 keychain-timeout;盘上有加密池子时池子 status 是 locked', async () => {
     expect(KEYCHAIN_TIMEOUT_MS).toBe(3000)
     const fake = await fakeSecurity('hang')
     await fs.writeFile(storage.pathOf('credentials.json'), JSON.stringify({ version: 1, encryption: 'aes-256-gcm', entries: { iv: 'AAAAAAAAAAAAAAAA', tag: 'AAAAAAAAAAAAAAAAAAAAAA==', data: 'AAAA' } }))
-    const pool = new CredentialsPool({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger, keyring: 'keychain', keychain: { command: fake.command } })
+    const pool = new CredentialsPools({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger, keyring: 'keychain', keychain: { command: fake.command } }).of('default')
     const status = pool.status()
     const call = await firstCall(fake)
     vi.advanceTimersByTime(KEYCHAIN_TIMEOUT_MS - 1)
@@ -184,7 +197,7 @@ describe('keychain 档(假 security)', { timeout: 30_000 }, () => {
     expect(await masterKey.read()).toEqual({ kind: 'unavailable', reason: 'keychain-failed' })
     expect(await masterKey.create()).toEqual({ kind: 'unavailable', reason: 'keychain-failed' })
     await fs.writeFile(storage.pathOf('credentials.json'), JSON.stringify({ version: 1, encryption: 'aes-256-gcm', entries: { iv: 'AAAAAAAAAAAAAAAA', tag: 'AAAAAAAAAAAAAAAAAAAAAA==', data: 'AAAA' } }))
-    const pool = new CredentialsPool({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger, keyring: 'keychain', keychain: { command: fake.command } })
+    const pool = new CredentialsPools({ storage, signals: new SignalBus(), clock: createManualClock(), log: noopLogger, keyring: 'keychain', keychain: { command: fake.command } }).of('default')
     expect(await pool.status()).toEqual({ keyring: 'keychain', state: 'locked', reason: 'keychain-failed' })
   })
 

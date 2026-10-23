@@ -52,6 +52,7 @@ export type LoginPhase = (typeof LOGIN_PHASES)[number]
 
 export const loginRowSchema = z.object({
   flowId: z.string(),
+  spaceId: z.string(),
   providerId: z.string(),
   phase: z.enum(LOGIN_PHASES),
   error: z.string().nullable(),
@@ -63,6 +64,7 @@ export type LoginRow = z.infer<typeof loginRowSchema>
 
 export const loginSignalSchema = z.object({
   flowId: z.string(),
+  spaceId: z.string(),
   providerId: z.string(),
   phase: z.enum(LOGIN_PHASES),
   error: z.string().nullable(),
@@ -101,36 +103,38 @@ export const credentialBalanceSchema = z.discriminatedUnion('state', [
 
 export type CredentialBalance = z.infer<typeof credentialBalanceSchema>
 
-export const credentialsContract = defineContract('credentials', '服务商凭证的池子:一份 credentials.json,条目整段用主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。apiKey 凭证能查服务商那边的余额(balance;哪家能查由那家的扩展登记查法)。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙、令牌或密文原文,导出交出的是口令封住的密文(oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。', {
+const spaceIdInput = z.string().min(1).optional()
+
+export const credentialsContract = defineContract('credentials', '服务商凭证的池子:每个空间一个池子,缺省空间 default 的是根下的 credentials.json,别的空间是 spaces/<id>/credentials.json;条目整段用同一把主密钥 AES-256-GCM 加密落盘;主密钥按档位放在登录钥匙串、store 里的 0600 文件或不加密(只给测试)。命令与查询的 spaceId 不给是 default,给了必须是清单里没在删的空间(SPACE_NOT_FOUND / SPACE_DELETING);空间之间严格隔离,不回落;凭证 id 只在一个空间里唯一(复制空间、导入会让两个空间有同 id 的条目)。apiKey 凭证能查服务商那边的余额(balance;哪家能查由那家的扩展登记查法)。凭证有三种:apiKey(一把钥匙)、oauth(用订阅账号经浏览器登录拿到的令牌;login 在 127.0.0.1 起一个回调监听、答授权地址,浏览器回调到了就换令牌存进池子,令牌快过期时发请求前自动刷新,刷新令牌失效就把这条标成要重新登录)与 secret(扩展经 api.secrets 存的密文,比如 IM 机器人的令牌;owner 是 ext:<扩展 id>,同一 owner 下 name 唯一,只有那只扩展读得到;secret 全局一份,存在根下的 credentials.json,任何空间的 list 都列上,remove 给哪个空间都删得到)。钥匙读不到时是「已锁定」:读答空、写拒绝。任何接口都不交出钥匙、令牌或密文原文,导出交出的是口令封住的密文(一次一个空间;oauth 条目只带账号与登记,不带令牌;secret 条目整条不带,换机器后重新登录那只扩展)。复制空间时拷的也是这一份(oauth 条目在新空间要重新登录,secret 不拷);删空间只删本地,不去服务商那边撤销登录。', {
   commands: {
     add: {
       description: '往池子里加一条服务商钥匙(apiKey),答它的卡片(kind apiKey,不含原文,只带末四位)',
-      input: z.object({ providerId: z.string().min(1), secret: z.string().trim().min(1), label: z.string().trim().min(1).optional() }),
+      input: z.object({ providerId: z.string().min(1), secret: z.string().trim().min(1), label: z.string().trim().min(1).optional(), spaceId: spaceIdInput }),
       output: credentialCardSchema,
     },
     remove: {
-      description: '删掉一条凭证(钥匙、登录或扩展存的密文)',
-      input: z.object({ id: z.string().min(1) }),
+      description: '删掉 spaceId 那个空间的一条凭证(钥匙或登录),或一条扩展存的密文(全局的,给哪个空间都删得到)',
+      input: z.object({ id: z.string().min(1), spaceId: spaceIdInput }),
       output: z.object({ ok: z.literal(true) }),
     },
     setDisabled: {
       description: '停用或启用一条服务商凭证;停用的不再用来调模型(不交给服务商扩展发请求),但仍能查余额(balance),方便充值后先查再启用。扩展存的密文不能停用(CREDENTIAL_IS_SECRET),要删用 remove',
-      input: z.object({ id: z.string().min(1), disabled: z.boolean() }),
+      input: z.object({ id: z.string().min(1), disabled: z.boolean(), spaceId: spaceIdInput }),
       output: credentialCardSchema,
     },
     export: {
-      description: '用口令把整个池子封成一段文本(scrypt 派生钥匙、AES-256-GCM),换机器或钥匙丢了时用 import 读回',
-      input: z.object({ passphrase: z.string().min(1) }),
+      description: '用口令把 spaceId 那个空间的池子封成一段文本(scrypt 派生钥匙、AES-256-GCM),换机器或钥匙丢了时用 import 读回;一次一个空间',
+      input: z.object({ passphrase: z.string().min(1), spaceId: spaceIdInput }),
       output: z.object({ bundle: z.string() }),
     },
     import: {
-      description: '用口令拆开 export 出的那段文本,按条目 id 合并进池子(同 id 覆盖),答读进来几条',
-      input: z.object({ bundle: z.string().min(1), passphrase: z.string().min(1) }),
+      description: '用口令拆开 export 出的那段文本,按条目 id 合并进 spaceId 那个空间的池子(同 id 覆盖),答读进来几条',
+      input: z.object({ bundle: z.string().min(1), passphrase: z.string().min(1), spaceId: spaceIdInput }),
       output: z.object({ imported: z.number() }),
     },
     login: {
-      description: '开始一次 OAuth 登录:在 127.0.0.1 起回调监听,答授权地址 url(在浏览器里打开)与到期时刻;给 credentialId 时是那条 oauth 凭证重新登录(必须是同一个账号)。同一家已有一次在等的登录会先被取消。结果经信号 credentials.login 到',
-      input: z.object({ providerId: z.string().min(1), credentialId: z.string().min(1).optional() }),
+      description: '开始一次 OAuth 登录:在 127.0.0.1 起回调监听,答授权地址 url(在浏览器里打开)与到期时刻;给 credentialId 时是那条 oauth 凭证重新登录(必须是同一个账号)。同一家已有一次在等的登录会先被取消(不分空间:回调端口是那一家固定的)。登录成了存进 spaceId 那个空间的池子。结果经信号 credentials.login 到',
+      input: z.object({ providerId: z.string().min(1), credentialId: z.string().min(1).optional(), spaceId: spaceIdInput }),
       output: z.object({ flowId: z.string(), url: z.string(), expiresAt: z.number() }),
     },
     loginComplete: {
@@ -145,23 +149,23 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
     },
     logout: {
       description: '登出一条 oauth 凭证:服务商支持撤销时先撤销刷新令牌(撤销失败不挡登出),再把令牌清掉;条目留着(账号与登记还在),要用时 login 带 credentialId 重新登录。remoteRevoked 说撤销成没成',
-      input: z.object({ id: z.string().min(1) }),
+      input: z.object({ id: z.string().min(1), spaceId: spaceIdInput }),
       output: z.object({ card: oauthCardSchema, remoteRevoked: z.boolean() }),
     },
   },
   queries: {
     list: {
-      description: '池子里每条凭证的卡片(含停用的):apiKey 卡带末四位,oauth 卡带账号(邮箱或 subject)、令牌到期时刻与要不要重新登录,secret 卡带 owner 与 name,都不带原文;已锁定时答空',
-      input: z.object({}),
+      description: '池子里每条凭证的卡片(含停用的):apiKey 卡带末四位,oauth 卡带账号(邮箱或 subject)、令牌到期时刻与要不要重新登录,secret 卡带 owner 与 name,都不带原文;列的是 spaceId 那个空间的钥匙与登录,外加全局的 secret;已锁定时答空',
+      input: z.object({ spaceId: spaceIdInput }),
       output: z.array(credentialCardSchema),
     },
     status: {
-      description: '主密钥档位与池子状态:absent(还没有池子文件)、ready、locked(带原因码)',
-      input: z.object({}),
+      description: '主密钥档位与 spaceId 那个空间的池子状态:absent(还没有池子文件)、ready、locked(带原因码)',
+      input: z.object({ spaceId: spaceIdInput }),
       output: credentialsStatusSchema,
     },
     logins: {
-      description: '在等的登录与最近结束的几次(各带阶段、失败原因、登录成了落在哪条凭证上与到期时刻),是信号 credentials.login 的 recover',
+      description: '在等的登录与最近结束的几次(各带空间、阶段、失败原因、登录成了落在哪条凭证上与到期时刻;空间删了它那几行跟着去掉),是信号 credentials.login 的 recover',
       input: z.object({}),
       output: z.array(loginRowSchema),
     },
@@ -172,15 +176,15 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
     },
     balance: {
       description: '查一条 apiKey 凭证(一把钥匙)在服务商那边的余额:后端按这家扩展登记的查法发一次请求(走后端自己的网络,代理照套,10 秒超时),不缓存、不轮询;停用的钥匙也能查。state ok 时带 available(服务商说这把钥匙的余额够不够调用)与 items(每种币种一行:currency、total、granted 赠送的、toppedUp 充值的;金额是十进制字符串,原样照抄服务商,不转浮点;服务商不分项时 granted / toppedUp 为 null);state failed 时带原因码 failure —— unauthorized(服务商不认这把钥匙,HTTP 401 / 403)、http(别的非 2xx)、network(连不上)、timeout(超时)、malformed(答的不是认得的余额)—— 与 httpStatus(有 HTTP 应答时是状态码,否则 null)。两种都带 credentialId、providerId 与 checkedAt;输出里没有钥匙原文',
-      input: z.object({ credentialId: z.string().min(1) }),
+      input: z.object({ credentialId: z.string().min(1), spaceId: spaceIdInput }),
       output: credentialBalanceSchema,
     },
   },
   signals: {
-    'credentials.locked': { description: '池子变成已锁定(钥匙读不到、超时、对不上)', payload: z.object({ reason: z.enum(CREDENTIALS_LOCK_REASONS) }), recover: 'status' },
-    'credentials.unlocked': { description: '钥匙又读得到了,池子回到可读写', payload: z.object({}), recover: 'list' },
+    'credentials.locked': { description: '一个空间的池子变成已锁定(钥匙读不到、超时、对不上);spaceId 是哪个空间的', payload: z.object({ reason: z.enum(CREDENTIALS_LOCK_REASONS), spaceId: z.string() }), recover: 'status' },
+    'credentials.unlocked': { description: '钥匙又读得到了,这个空间的池子回到可读写', payload: z.object({ spaceId: z.string() }), recover: 'list' },
     'credentials.login': { description: '一次 OAuth 登录的阶段变了:pending(在等浏览器回调)、completed(带存进池子的 credentialId)、failed(带原因)、expired(10 分钟没等到回调)、cancelled', payload: loginSignalSchema, recover: 'logins' },
-    'credentials.loginRequired': { description: '一条 oauth 凭证的刷新令牌失效了,令牌已清掉,要重新登录(login 带这个 credentialId)', payload: z.object({ providerId: z.string(), credentialId: z.string() }), recover: 'list' },
+    'credentials.loginRequired': { description: '一条 oauth 凭证的刷新令牌失效了,令牌已清掉,要重新登录(login 带这个 credentialId 与 spaceId)', payload: z.object({ providerId: z.string(), credentialId: z.string(), spaceId: z.string() }), recover: 'list' },
   },
   errors: {
     CREDENTIALS_LOCKED: '池子已锁定(主密钥读不到或对不上),写与导出都拒绝',
@@ -195,6 +199,8 @@ export const credentialsContract = defineContract('credentials', '服务商凭�
     LOGIN_FLOW_NOT_FOUND: '没有这次登录,或它已经结束了',
     LOGIN_ACCOUNT_MISMATCH: '重新登录用的不是这条凭证的那个账号',
     LOGIN_FAILED: '登录没成:授权服务器拒绝、回调地址不对或换令牌失败(原因在 message)',
+    SPACE_NOT_FOUND: '空间清单里没有这个空间(spaces.list),或它的池子已经关了',
+    SPACE_DELETING: '这个空间正在删,它的凭证不能读写',
   },
 })
 

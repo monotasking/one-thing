@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LoginSignal } from '@onething/contract/credentials'
 import { createManualClock } from '@onething/backend-next/clock'
-import { CREDENTIALS_LOGIN_SIGNAL, CredentialsLogin, CredentialsPool } from '@onething/backend-next/credentials'
+import { CREDENTIALS_LOGIN_SIGNAL, CredentialsLogin, CredentialsPools } from '@onething/backend-next/credentials'
 import type { Logger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -53,7 +53,7 @@ describe('chatgpt 扩展', () => {
     const hostFile = path.join(root, 'store', 'ext', 'chatgpt', 'truth', CHATGPT_HOST_ID_FILE)
     const { hostId } = JSON.parse(await fs.readFile(hostFile, 'utf8')) as { hostId: string }
     expect(hostId).toMatch(HOST_ID_SHAPE)
-    expect(await first.credentials.list()).toEqual([])
+    expect(await first.credentials.list('default')).toEqual([])
     await first.dispose()
     backend = null
     const second = await assemble()
@@ -81,14 +81,15 @@ describe('chatgpt 扩展', () => {
     await storage.ensureLayout()
     const signals = new SignalBus()
     const clock = createManualClock(10_000)
-    const pool = new CredentialsPool({ storage, signals, clock, log: quietLogger(), keyring: 'none' })
-    const login = new CredentialsLogin({ pool, signals, clock, log: quietLogger(), timeoutMs: 60_000 })
+    const pools = new CredentialsPools({ storage, signals, clock, log: quietLogger(), keyring: 'none' })
+    const pool = pools.of('default')
+    const login = new CredentialsLogin({ pools, signals, clock, log: quietLogger(), timeoutMs: 60_000 })
     const phases: string[] = []
     signals.on<LoginSignal>(CREDENTIALS_LOGIN_SIGNAL, (signal) => { phases.push(signal.phase) })
     const auth = await FakeOpenAIAuth.create()
     try {
       login.registerFlow('chatgpt', new LoopbackOnlySignIn('urn:uuid:4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f', clock, auth.fetch))
-      const started = await login.start('chatgpt')
+      const started = await login.start('default', 'chatgpt')
       const redirect = new URL(new URL(started.url).searchParams.get('redirect_uri') ?? '')
       expect([redirect.protocol, redirect.hostname, redirect.pathname]).toEqual(['http:', '127.0.0.1', '/auth/callback'])
       const page = await fetch(auth.authorize(started.url, { clientId: 'oaiapp_x' }))

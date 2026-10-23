@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { credentialsContract, type LoginSignal } from '@onething/contract/credentials'
 import type { StreamFrame } from '@onething/contract/contract-define'
-import { flagString, type ParsedArgs } from './cli-next-args.js'
+import { flagString, flagValue, type ParsedArgs } from './cli-next-args.js'
 import { connect } from './cli-next-connect.js'
 import { EXIT_CONTRACT_ERROR, EXIT_OK, printJson } from './cli-next-output.js'
 
@@ -16,10 +16,11 @@ export async function runLogin(args: ParsedArgs): Promise<number> {
     return EXIT_OK
   }
   const credentialId = flagString(args.flags, 'account')
+  const spaceId = flagValue(args.flags, 'space')
   const controller = new AbortController()
   const frames = client.transport.stream({ signal: controller.signal })[Symbol.asyncIterator]()
   await untilReady(frames)
-  const started = await credentials.commands.login({ providerId, ...(credentialId === undefined ? {} : { credentialId }) })
+  const started = await credentials.commands.login({ providerId, ...(credentialId === undefined ? {} : { credentialId }), ...(spaceId === undefined ? {} : { spaceId }) })
   printJson({ kind: 'login', ...started })
   if (args.flags['no-browser'] !== true) openBrowser(started.url)
   const interrupted = new Promise<number>((resolve) => {

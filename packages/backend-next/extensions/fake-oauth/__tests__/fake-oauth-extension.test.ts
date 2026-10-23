@@ -92,11 +92,11 @@ describe('fake-oauth 扩展', () => {
     expect(b.logins.providers()).toEqual(['fake-oauth'])
     const signals: LoginSignal[] = []
     b.signals.on<LoginSignal>('credentials.login', (signal) => signals.push(signal))
-    const started = await b.logins.start('fake-oauth')
+    const started = await b.logins.start('default', 'fake-oauth')
     const page = await fetch(started.url)
     expect(await page.text()).toContain('登录完成')
     expect(signals.map((signal) => signal.phase)).toEqual(['pending', 'completed'])
-    expect(await b.credentials.list()).toEqual([expect.objectContaining({ providerId: 'fake-oauth', kind: 'oauth', account: 'u@example.test', needsLogin: false })])
+    expect(await b.credentials.of('default').list()).toEqual([expect.objectContaining({ providerId: 'fake-oauth', kind: 'oauth', account: 'u@example.test', needsLogin: false })])
     const session = await b.sessions.create({ title: '登录后聊天', providerId: 'fake-oauth', modelId: 'fake-oauth-m1' })
     await session.send({ text: '你好' })
     await session.idle()

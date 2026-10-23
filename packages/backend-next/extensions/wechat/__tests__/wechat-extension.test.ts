@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createManualClock } from '@onething/backend-next/clock'
-import { CredentialsPool } from '@onething/backend-next/credentials'
+import { CredentialsPools } from '@onething/backend-next/credentials'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
@@ -36,7 +36,7 @@ describe('微信扩展:登录', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     await pump(r.w, async () => (await r.wechat.queries.status({})).polling)
     expect(await r.wechat.queries.status({})).toEqual({ enabled: true, loggedIn: true, account: { id: 'bot-1@im.bot', name: 'owner-1' }, polling: true, lastError: null, allowlist: 1 })
     expect(r.w.settings.get('wechat')).toMatchObject({ allowlist: ['owner-1'] })
-    const cards = await r.w.credentials.list()
+    const cards = await r.w.credentials.list('default')
     expect(cards.map((card) => (card.kind === 'secret' ? [card.owner, card.name] : null)).sort()).toEqual([['ext:wechat', 'base_url'], ['ext:wechat', 'bot_token']])
     expect(JSON.stringify(cards)).not.toContain(FAKE_BOT_TOKEN)
     const updates = r.fake.requests.filter((request) => request.path === '/ilink/bot/getupdates')
@@ -45,7 +45,7 @@ describe('微信扩展:登录', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(r.signals.some((status) => status.loggedIn && status.polling)).toBe(true)
     expect(await r.wechat.commands.logout({})).toEqual({ loggedOut: true })
     expect(await r.wechat.queries.status({})).toMatchObject({ loggedIn: false, account: null, polling: false })
-    expect((await r.w.credentials.list()).filter((card) => card.kind === 'secret')).toEqual([])
+    expect((await r.w.credentials.list('default')).filter((card) => card.kind === 'secret')).toEqual([])
     const polls = r.fake.count('/ilink/bot/getupdates')
     await settle()
     expect(r.fake.count('/ilink/bot/getupdates')).toBe(polls)
@@ -69,7 +69,7 @@ describe('微信扩展:登录', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-wechat-locked-'))
     const storage = new Storage({ root: path.join(root, 'store'), log: noopLogger })
     await storage.ensureLayout()
-    const pool = new CredentialsPool({ storage, signals: new SignalBus(), clock: createManualClock(0), log: noopLogger, keyring: 'file' })
+    const pool = new CredentialsPools({ storage, signals: new SignalBus(), clock: createManualClock(0), log: noopLogger, keyring: 'file' }).of('default')
     await pool.setSecret('ext:wechat', 'bot_token', FAKE_BOT_TOKEN)
     await pool.close()
     await fs.rm(path.join(root, 'store', 'credentials-master.key'))
@@ -210,7 +210,7 @@ describe('微信扩展:收消息', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(paused.lastError).toBe(staleReason(pausedAt + WECHAT_STALE_PAUSE_MS))
     expect(paused.lastError).toMatch(/^微信会话超时\(iLink 答 -14\),\d\d-\d\d \d\d:\d\d 自动重试$/)
     expect(r.signals.at(-1)).toMatchObject({ polling: false, lastError: paused.lastError })
-    expect((await r.w.credentials.list()).filter((card) => card.kind === 'secret').map((card) => (card.kind === 'secret' ? card.name : null)).sort()).toEqual(['base_url', 'bot_token'])
+    expect((await r.w.credentials.list('default')).filter((card) => card.kind === 'secret').map((card) => (card.kind === 'secret' ? card.name : null)).sort()).toEqual(['base_url', 'bot_token'])
     const polls = r.fake.count('/ilink/bot/getupdates')
     const [card] = await wechatCards(r.w, 'wx-1')
     await (await r.w.sessions.open(card.id)).send({ text: '暂停时桌面上打的' })

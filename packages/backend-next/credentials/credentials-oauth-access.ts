@@ -86,7 +86,7 @@ export class OAuthAccess implements ApiKeySource {
   private async loginDead(entry: OAuthEntry): Promise<never> {
     await this.options.pool.setToken(entry.id, null)
     this.options.log.warn('oauth login expired', { providerId: this.options.providerId, credentialId: entry.id })
-    this.options.signals.emit(CREDENTIALS_LOGIN_REQUIRED_SIGNAL, { providerId: this.options.providerId, credentialId: entry.id })
+    this.options.signals.emit(CREDENTIALS_LOGIN_REQUIRED_SIGNAL, { providerId: this.options.providerId, credentialId: entry.id, spaceId: this.options.pool.spaceId })
     throw new ProviderHttpError(this.options.providerId, 401, `登录已失效,请重新登录:onething-next login ${this.options.providerId}`)
   }
 

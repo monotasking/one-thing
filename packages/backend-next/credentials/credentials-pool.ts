@@ -9,9 +9,8 @@ import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
 import { openText, sealText, type SealedText } from './credentials-cipher.js'
 import { apiKeyCardOf, cardOf, credentialEntrySchema, oauthCardOf, parseJsonOrNull, providerIdsOf, secretCardOf, type ApiKeyEntry, type CredentialEntry, type OAuthEntry, type ProviderEntry, type SecretEntry } from './credentials-entry.js'
-import { openExportBundle, sealExportBundle } from './credentials-export.js'
-import type { KeychainOptions } from './credentials-keychain.js'
-import { MasterKey, resolveCredentialsKeyring } from './credentials-master-key.js'
+import { openExportBundle, portableEntries, sealExportBundle } from './credentials-export.js'
+import type { MasterKey } from './credentials-master-key.js'
 import type { OAuthAccount, OAuthGrant, OAuthTokenSet } from './credentials-oauth.js'
 
 export const CREDENTIALS_FILE_VERSION = 1
@@ -29,12 +28,14 @@ const poolFileSchema = z.discriminatedUnion('encryption', [
 export type CredentialsPoolFile = z.infer<typeof poolFileSchema>
 
 export interface CredentialsPoolOptions {
+  readonly spaceId: string
+  readonly file: string
+  readonly keyring: CredentialsKeyring
+  readonly masterKey: MasterKey | null
   readonly storage: Storage
   readonly signals: SignalBus
   readonly clock: Clock
   readonly log: Logger
-  readonly keyring?: CredentialsKeyring
-  readonly keychain?: KeychainOptions
 }
 
 export interface CredentialInput {
@@ -62,6 +63,7 @@ interface PoolChange<T> {
 }
 
 export class CredentialsPool {
+  readonly spaceId: string
   readonly keyring: CredentialsKeyring
   private readonly file: string
   private readonly masterKey: MasterKey | null
@@ -70,13 +72,13 @@ export class CredentialsPool {
   private reading: Promise<PoolRead> | null = null
   private lockedReason: CredentialsLockReason | null = null
   private queue: Promise<unknown> = Promise.resolve()
+  private closed = false
 
   constructor(private readonly options: CredentialsPoolOptions) {
-    this.keyring = options.keyring ?? resolveCredentialsKeyring(process.env, process.platform)
-    this.file = options.storage.pathOf('credentials.json')
-    this.masterKey = this.keyring === 'none'
-      ? null
-      : new MasterKey({ keyring: this.keyring, storage: options.storage, ...(options.keychain === undefined ? {} : { keychain: options.keychain }) })
+    this.spaceId = options.spaceId
+    this.keyring = options.keyring
+    this.file = options.file
+    this.masterKey = options.masterKey
   }
 
   async status(): Promise<CredentialsStatus> {
@@ -94,6 +96,22 @@ export class CredentialsPool {
   async list(): Promise<CredentialCard[]> {
     const read = await this.read()
     return read.kind === 'locked' ? [] : read.pool.entries.map(cardOf)
+  }
+
+  async entryKind(id: string): Promise<CredentialEntry['kind'] | null> {
+    const read = await this.read()
+    if (read.kind === 'locked') return null
+    return read.pool.entries.find((entry) => entry.id === id)?.kind ?? null
+  }
+
+  async portableEntries(): Promise<readonly ProviderEntry[]> {
+    const read = await this.read()
+    if (read.kind === 'locked') throw lockedError(read.reason)
+    return portableEntries(read.pool.entries)
+  }
+
+  seed(entries: readonly ProviderEntry[]): Promise<void> {
+    return this.write(() => ({ entries, touched: providerIdsOf(entries), result: undefined }))
   }
 
   add(input: CredentialInput): Promise<ApiKeyCard> {
@@ -199,6 +217,7 @@ export class CredentialsPool {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     await this.queue
   }
 
@@ -238,20 +257,21 @@ export class CredentialsPool {
       this.opened = read.pool
       if (this.lockedReason === null) return
       this.lockedReason = null
-      this.options.log.info('credentials unlocked')
-      this.options.signals.emit(CREDENTIALS_UNLOCKED_SIGNAL, {})
+      this.options.log.info('credentials unlocked', { spaceId: this.spaceId })
+      this.options.signals.emit(CREDENTIALS_UNLOCKED_SIGNAL, { spaceId: this.spaceId })
       this.notify(providerIdsOf(read.pool.entries))
       return
     }
     const wasLocked = this.lockedReason !== null
     this.lockedReason = read.reason
     if (wasLocked) return
-    this.options.log.warn('credentials locked', { reason: read.reason })
-    this.options.signals.emit(CREDENTIALS_LOCKED_SIGNAL, { reason: read.reason })
+    this.options.log.warn('credentials locked', { spaceId: this.spaceId, reason: read.reason })
+    this.options.signals.emit(CREDENTIALS_LOCKED_SIGNAL, { reason: read.reason, spaceId: this.spaceId })
   }
 
   private write<T>(change: (entries: readonly CredentialEntry[]) => PoolChange<T>): Promise<T> {
     const run = this.queue.then(async () => {
+      if (this.closed) throw new ContractError('SPACE_NOT_FOUND', `空间 ${this.spaceId} 的凭证池已经关了(空间删了或后端在停机),不再写盘`)
       const read = await this.read()
       if (read.kind === 'locked') throw lockedError(read.reason)
       const next = change(read.pool.entries)
@@ -281,7 +301,7 @@ export class CredentialsPool {
         try {
           listener()
         } catch (err) {
-          this.options.log.warn('credentials listener failed', { providerId, err })
+          this.options.log.warn('credentials listener failed', { spaceId: this.spaceId, providerId, err })
         }
       }
     }

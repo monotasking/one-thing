@@ -67,11 +67,11 @@ describe('claude 扩展的钥匙', () => {
   it('credentials add 之后用新钥匙重建实例(请求头 x-api-key 是新钥匙),删掉后回落环境变量', async () => {
     const b = await assemble()
     const original = b.providers.get('claude')
-    const card = await b.credentials.add({ providerId: 'claude', secret: 'sk-ant-added' })
+    const card = await b.credentials.of('default').add({ providerId: 'claude', secret: 'sk-ant-added' })
     for (let i = 0; i < 200 && b.providers.get('claude') === original; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect(await apiKeyOfNextRequest(b)).toBe('sk-ant-added')
     const pooled = b.providers.get('claude')
-    await b.credentials.remove(card.id)
+    await b.credentials.of('default').remove(card.id)
     for (let i = 0; i < 200 && b.providers.get('claude') === pooled; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect(await apiKeyOfNextRequest(b)).toBe('sk-ant-from-env')
   })

@@ -7,7 +7,8 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Storage } from '@onething/backend-next/storage'
 import { EXPORT_BUNDLE_VERSION, openExportBundle } from '../credentials-export.js'
-import { CredentialsPool } from '../credentials-pool.js'
+import type { CredentialsPool } from '../credentials-pool.js'
+import { CredentialsPools } from '../credentials-pools.js'
 
 let root: string
 const opened: CredentialsPool[] = []
@@ -20,7 +21,7 @@ afterEach(async () => {
 async function openStore(name: string): Promise<CredentialsPool> {
   const storage = new Storage({ root: path.join(root, name), log: noopLogger })
   await storage.ensureLayout()
-  const pool = new CredentialsPool({ storage, signals: new SignalBus(), clock: createManualClock(42), log: noopLogger, keyring: 'file' })
+  const pool = new CredentialsPools({ storage, signals: new SignalBus(), clock: createManualClock(42), log: noopLogger, keyring: 'file' }).of('default')
   opened.push(pool)
   return pool
 }

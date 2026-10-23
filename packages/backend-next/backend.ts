@@ -2,7 +2,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
-import { CredentialsBalance, CredentialsLogin, CredentialsPool, credentialsRoutes } from '@onething/backend-next/credentials'
+import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
 import { ExtensionHost, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
@@ -58,7 +58,7 @@ export class Backend {
     readonly inbox: Inbox,
     readonly jobs: JobRunner,
     readonly settings: Settings,
-    readonly credentials: CredentialsPool,
+    readonly credentials: CredentialsPools,
     readonly logins: CredentialsLogin,
     readonly balances: CredentialsBalance,
     readonly processes: Processes,
@@ -107,9 +107,9 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   for (const extension of options.extensions) {
     if (extension.manifest.settings !== undefined) settings.register(extension.manifest.id, extension.manifest.settings)
   }
-  const credentials = new CredentialsPool({ storage, signals, clock, log: log.child('credentials') })
-  const logins = new CredentialsLogin({ pool: credentials, signals, clock, log: log.child('credentials-login') })
-  const balances = new CredentialsBalance({ pool: credentials, clock, log: log.child('credentials-balance') })
+  const credentials = new CredentialsPools({ storage, signals, clock, log: log.child('credentials') })
+  const logins = new CredentialsLogin({ pools: credentials, signals, clock, log: log.child('credentials-login') })
+  const balances = new CredentialsBalance({ pools: credentials, clock, log: log.child('credentials-balance') })
   const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
   const thinking = new ModelThinking({
     providers, log: log.child('thinking'),
@@ -130,6 +130,13 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const executors = new ExecutorRegistry([localExecutor])
   const spaces = await Spaces.open(storage, { clock, log: log.child('space') })
   spaces.registerContent({ name: 'settings', open: (spaceId) => settings.openSpace(spaceId), copy: (from, to) => settings.copySpace(from, to), remove: (spaceId) => settings.closeSpace(spaceId) })
+  spaces.registerContent({
+    name: 'credentials', open: (spaceId) => credentials.openSpace(spaceId), copy: (from, to) => credentials.copySpace(from, to),
+    remove: async (spaceId) => {
+      logins.closeSpace(spaceId)
+      await credentials.closeSpace(spaceId)
+    },
+  })
   const sessions = await Sessions.open(storage, {
     spaces,
     stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
@@ -173,7 +180,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(modelsRoutes(providers, thinking, spaces), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
   http.mount(jobRoutes(jobs), [jobContract])
-  http.mount(credentialsRoutes(credentials, logins, balances), [credentialsContract])
+  http.mount(credentialsRoutes(credentials, logins, balances, spaces), [credentialsContract])
   http.mount(extensionRoutes(host), [extensionsContract])
   http.mount(backgroundRoutes(background), [backgroundContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])

@@ -14,6 +14,7 @@ import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialsStatus } from '@onething/contract/credentials'
+import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { SettingsScope } from '@onething/contract/settings'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ApiKeyEntry, BalanceSource, OAuthFlow, ProviderEntry } from '@onething/backend-next/credentials'
@@ -46,12 +47,13 @@ export interface ProviderCollection {
 }
 
 export interface CredentialsCollection {
-  forProvider(providerId: string): Promise<readonly ProviderEntry[]>
-  onChange(providerId: string, listener: () => void): () => void
-  status(): Promise<CredentialsStatus>
+  forProvider(spaceId: string, providerId: string): Promise<readonly ProviderEntry[]>
+  onChange(spaceId: string, providerId: string, listener: () => void): () => void
+  status(spaceId: string): Promise<CredentialsStatus>
   secret(owner: `ext:${string}`, name: string): Promise<string | null>
   setSecret(owner: `ext:${string}`, name: string, value: string): Promise<unknown>
   deleteSecret(owner: `ext:${string}`, name: string): Promise<boolean>
+  secretsStatus(): Promise<CredentialsStatus>
 }
 
 export interface BalanceCollection {
@@ -60,7 +62,7 @@ export interface BalanceCollection {
 
 export interface OAuthLoginCollection {
   registerFlow(providerId: string, flow: OAuthFlow): () => void
-  accessFor(providerId: string, flow: OAuthFlow): ApiKeySource
+  accessFor(spaceId: string, providerId: string, flow: OAuthFlow): ApiKeySource
 }
 
 export interface ExtensionCredentialsApi {
@@ -73,6 +75,7 @@ export interface ExtensionSecretsApi {
   get(name: string): Promise<string | null>
   set(name: string, value: string): Promise<void>
   delete(name: string): Promise<boolean>
+  status(): Promise<CredentialsStatus>
 }
 
 export interface CompletionRequest {
@@ -347,7 +350,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       registerWithApiKey: async (input) => {
         const collections = wiring.collections()
-        const keyNow = async (): Promise<string> => apiKeyOf(await collections.credentials.forProvider(input.providerId)) ?? (input.envVar === undefined ? '' : process.env[input.envVar] ?? '')
+        const keyNow = async (): Promise<string> => apiKeyOf(await collections.credentials.forProvider(DEFAULT_SPACE_ID, input.providerId)) ?? (input.envVar === undefined ? '' : process.env[input.envVar] ?? '')
         const current = { apiKey: '', unregister: () => {} }
         const bind = (apiKey: string): void => {
           const provider = input.create(apiKey)
@@ -358,7 +361,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         bind(await keyNow())
         const { balance } = input
         const offBalance = balance === undefined ? () => {} : registerOrUndo(() => collections.balances.register(input.providerId, balance), () => { current.unregister() })
-        const offChange = collections.credentials.onChange(input.providerId, () => {
+        const offChange = collections.credentials.onChange(DEFAULT_SPACE_ID, input.providerId, () => {
           keyNow().then((apiKey) => {
             if (apiKey === current.apiKey) return
             current.unregister()
@@ -371,7 +374,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       registerWithOAuth: (input) => {
         const collections = wiring.collections()
-        const provider = input.create(collections.logins.accessFor(input.providerId, input.flow))
+        const provider = input.create(collections.logins.accessFor(DEFAULT_SPACE_ID, input.providerId, input.flow))
         if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithOAuth:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
         const unregisterProvider = collections.providers.register(provider, `ext:${wiring.id}`)
         const unregisterFlow = registerOrUndo(() => collections.logins.registerFlow(input.providerId, input.flow), unregisterProvider)
@@ -384,12 +387,12 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       forProvider: async (providerId) => {
         const collections = wiring.collections()
         requireProviderOwner(wiring.id, collections.providers, providerId)
-        return apiKeyEntriesOf(await collections.credentials.forProvider(providerId))
+        return apiKeyEntriesOf(await collections.credentials.forProvider(DEFAULT_SPACE_ID, providerId))
       },
       onChange: (providerId, listener) => {
         const collections = wiring.collections()
         requireProviderOwner(wiring.id, collections.providers, providerId)
-        const off = collections.credentials.onChange(providerId, () => {
+        const off = collections.credentials.onChange(DEFAULT_SPACE_ID, providerId, () => {
           const warn = (err: unknown): void => { wiring.log.warn('credentials onChange failed', { providerId, err }) }
           try {
             const result: unknown = listener()
@@ -401,12 +404,13 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         wiring.onDispose(off)
         return off
       },
-      status: () => wiring.collections().credentials.status(),
+      status: () => wiring.collections().credentials.status(DEFAULT_SPACE_ID),
     },
     secrets: {
       get: (name) => wiring.collections().credentials.secret(`ext:${wiring.id}`, name),
       set: async (name, value) => { await wiring.collections().credentials.setSecret(`ext:${wiring.id}`, name, value) },
       delete: (name) => wiring.collections().credentials.deleteSecret(`ext:${wiring.id}`, name),
+      status: () => wiring.collections().credentials.secretsStatus(),
     },
     http: {
       mount: (routes, contracts) => wiring.collections().http.mount(wiring.guardRoutes(routes), contracts),

@@ -177,7 +177,7 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
     await endpointsClient(b).queries.endpoints({})
     expect((await send(b, 'keyed', 'keyed-m')).authorization).toBe('Bearer sk-from-env')
     const before = b.providers.get('keyed')
-    await b.credentials.add({ providerId: 'keyed', secret: 'sk-from-pool' })
+    await b.credentials.of('default').add({ providerId: 'keyed', secret: 'sk-from-pool' })
     for (let i = 0; i < 200 && b.providers.get('keyed') === before; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect((await send(b, 'keyed', 'keyed-m')).authorization).toBe('Bearer sk-from-pool')
     const sent = requests.length

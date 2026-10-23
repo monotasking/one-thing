@@ -39,7 +39,7 @@ export class WechatBot {
   }
 
   async login(): Promise<{ qrcode: string; expiresAt: number }> {
-    const pool = await this.deps.api.credentials.status()
+    const pool = await this.deps.api.secrets.status()
     if (pool.state === 'locked') throw new ContractError('CREDENTIALS_LOCKED', `凭证池已锁定(${pool.reason ?? '原因不明'}),微信的登录结果存不进去`)
     return this.loginFlow.start()
   }
