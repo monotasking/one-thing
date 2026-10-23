@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1723,
+      "lines": 1743,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -70,6 +70,12 @@
         "PermissionDesk"
       ]
     },
+    "pick": {
+      "lines": 450,
+      "classes": [
+        "Picker"
+      ]
+    },
     "process": {
       "lines": 290,
       "classes": [
@@ -99,7 +105,7 @@
       ]
     },
     "session": {
-      "lines": 2085,
+      "lines": 2101,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -160,7 +166,7 @@
       ]
     }
   },
-  "rootLines": 271,
-  "contractLines": 2064,
-  "totalLines": 13205
+  "rootLines": 273,
+  "contractLines": 2073,
+  "totalLines": 13702
 }

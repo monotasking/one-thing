@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 export interface Ref {
   readonly hash: string
   readonly bytes: number
@@ -36,3 +38,17 @@ export function clampPageLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit) || limit <= 0) return PAGE_DEFAULT_LIMIT
   return Math.min(Math.floor(limit), PAGE_MAX_LIMIT)
 }
+
+export const textRangeSchema = z.object({ start: z.number().int().nonnegative(), end: z.number().int().nonnegative() })
+
+export type TextRange = z.infer<typeof textRangeSchema>
+
+export const PICK_TIERS = ['char', 'reading', 'initial'] as const
+
+export const pickTierSchema = z.enum(PICK_TIERS)
+
+export type PickTier = z.infer<typeof pickTierSchema>
+
+export const pickMatchSchema = z.object({ tier: pickTierSchema, ranges: z.array(textRangeSchema) })
+
+export type PickMatch = z.infer<typeof pickMatchSchema>

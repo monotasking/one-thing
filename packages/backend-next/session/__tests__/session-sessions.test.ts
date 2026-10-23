@@ -5,6 +5,8 @@ import { ContractError } from '@onething/contract/contract-define'
 import { sessionContract, type SessionCard } from '@onething/contract/session'
 import type { Page } from '@onething/contract/shapes'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import { noopLogger } from '@onething/backend-next/logging'
+import { Picker } from '@onething/backend-next/pick'
 import { SessionBusyError } from '../session-commands.js'
 import { SessionLedger } from '../session-ledger.js'
 import { sessionRoutes } from '../session-routes.js'
@@ -34,7 +36,7 @@ async function waitFor(condition: () => Promise<boolean>, attempts = 200): Promi
 }
 
 async function listCards(input: { parent?: string; channel?: { id: string; peerId?: string }; spaceId?: string; archived?: boolean } = {}): Promise<Page<SessionCard>> {
-  const response = await sessionRoutes(world.sessions).request('/api/session/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
+  const response = await sessionRoutes(world.sessions, new Picker({ log: noopLogger })).request('/api/session/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })
   return (await response.json()) as Page<SessionCard>
 }
 
@@ -424,7 +426,7 @@ describe('分支', () => {
     expect((await rejection(() => session.send({ text: '在吗', branchId: 'ghost' }))).code).toBe('BRANCH_NOT_FOUND')
     expect(await session.records()).toHaveLength(before)
 
-    const routes = sessionRoutes(world.sessions)
+    const routes = sessionRoutes(world.sessions, new Picker({ log: noopLogger }))
     const post = async (route: string, body: unknown): Promise<unknown> => (await routes.request(`/api/session/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
     const sent = await session.send({ text: '留下的' })
     await session.idle()

@@ -23,6 +23,7 @@ import type { ApiKeySource, ModelInfo, Provider } from '@onething/backend-next/p
 import type { ExtensionStorageSpace, Sealed, StorageGate } from '@onething/backend-next/storage'
 import { currentToolCall, outsideToolCall, type Tool, type ToolSelection, type ToolSet } from '@onething/backend-next/toolkit'
 import type { ChildHandle, ProcessRow, SpawnOptions, WorkerHandle } from '@onething/backend-next/process'
+import type { PickHit, PickOptions, ReadingPack } from '@onething/backend-next/pick'
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
@@ -304,6 +305,16 @@ export interface ExtensionJobsApi {
   observe(listener: (info: JobRecordAppended) => void | Promise<void>): () => void
 }
 
+export interface PickCollection {
+  registerReadingPack(pack: ReadingPack, origin: string): () => void
+  match(query: string, texts: readonly string[], options?: PickOptions): PickHit[]
+}
+
+export interface ExtensionPickApi {
+  registerReadingPack(pack: ReadingPack): () => void
+  match(query: string, texts: readonly string[], options?: PickOptions): readonly PickHit[]
+}
+
 export interface StorageSpaces {
   extensionSpace(extensionId: string, kinds: readonly ExtensionStorageKind[]): ExtensionStorageSpace
   extensionSpaceIn(spaceId: string, extensionId: string, kinds: readonly ExtensionStorageKind[], gate: StorageGate): ExtensionStorageSpace
@@ -327,6 +338,7 @@ export interface ExtensionCollections {
   readonly processes: ProcessSupervision
   readonly inbox: InboxCollection
   readonly jobs: JobCollection
+  readonly pick: PickCollection
 }
 
 export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
@@ -351,6 +363,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly process: ExtensionProcessApi
   readonly inbox: ExtensionInboxApi
   readonly jobs: ExtensionJobsApi
+  readonly pick: ExtensionPickApi
   readonly extensions: { use<T extends ExtensionExports>(id: string): T }
   onDispose(fn: () => void | Promise<void>): void
 }
@@ -698,6 +711,14 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         }
       },
       resolve: (selection) => wiring.collections().tools.resolve(selection),
+    },
+    pick: {
+      registerReadingPack: (pack) => {
+        const unregister = wiring.collections().pick.registerReadingPack(pack, origin)
+        wiring.onDispose(unregister)
+        return unregister
+      },
+      match: (query, texts, options) => wiring.collections().pick.match(query, texts, options),
     },
     extensions: {
       use: <T extends ExtensionExports>(id: string) => wiring.exportsOf(id) as T,

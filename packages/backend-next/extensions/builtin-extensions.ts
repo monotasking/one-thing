@@ -16,6 +16,7 @@ import { openaiCompatibleExtension } from './openai-compatible/openai-compatible
 import { modelCompareExtension } from './model-compare/model-compare-extension.js'
 import { openaiExtension } from './openai/openai-extension.js'
 import { openrouterExtension } from './openrouter/openrouter-extension.js'
+import { pinyinExtension } from './pinyin/pinyin-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
 import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
@@ -41,6 +42,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   openrouterExtension,
   grokExtension,
   workspaceExtension,
+  pinyinExtension,
   projectInstructionsExtension,
   costExtension,
   autoTitleExtension,

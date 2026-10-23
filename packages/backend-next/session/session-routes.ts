@@ -2,15 +2,16 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError, type QueryInput } from '@onething/contract/contract-define'
 import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
-import { clampPageLimit, type Page } from '@onething/contract/shapes'
+import { PICK_TIERS, clampPageLimit, type Page, type PickMatch } from '@onething/contract/shapes'
 import { invalidInput } from '@onething/backend-next/http-server'
+import type { Picker } from '@onething/backend-next/pick'
 import { RunRejectedError, type Session } from './session-commands.js'
-import { cardOf } from './session-index.js'
+import { cardOf, type SessionIndexRow } from './session-index.js'
 import type { Sessions } from './session-sessions.js'
 
 const { commands, queries } = sessionContract
 
-export function sessionRoutes(sessions: Sessions): Hono {
+export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
   const open = async (sessionId: string): Promise<Session> => {
     if (!sessions.exists(sessionId)) throw new ContractError('SESSION_NOT_FOUND', `没有这个会话:${sessionId}`)
     return sessions.open(sessionId)
@@ -84,7 +85,7 @@ export function sessionRoutes(sessions: Sessions): Hono {
     const input = c.req.valid('json')
     return c.json(await (await open(input.sessionId)).setModel(input.providerId, input.modelId))
   })
-  app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, c.req.valid('json'))))
+  app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, picker, c.req.valid('json'))))
   app.post('/api/session/get', zValidator('json', queries.get.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).fold()))
   app.post('/api/session/ledger', zValidator('json', queries.ledger.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
@@ -106,12 +107,29 @@ export function sessionRoutes(sessions: Sessions): Hono {
   return app
 }
 
-function listPage(sessions: Sessions, input: QueryInput<SessionContract, 'list'>): Page<SessionCard> {
+interface ListedRow {
+  readonly row: SessionIndexRow
+  readonly match?: PickMatch
+}
+
+function listPage(sessions: Sessions, picker: Picker, input: QueryInput<SessionContract, 'list'>): Page<SessionCard> {
   const limit = clampPageLimit(input.limit)
   const archived = input.archived ?? false
   const listed = sessions.list({ parent: input.parent, channel: input.channel, spaceId: input.spaceId }).filter((row) => !row.meta.deleted && row.meta.archived === archived)
-  const rows = input.parent === undefined ? [...listed.filter((row) => row.meta.pinned), ...listed.filter((row) => !row.meta.pinned)] : listed
-  const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex((row) => row.meta.id === input.cursor) + 1)
+  const ordered = input.parent === undefined ? [...listed.filter((row) => row.meta.pinned), ...listed.filter((row) => !row.meta.pinned)] : listed
+  const rows = input.query === undefined ? ordered.map((row): ListedRow => ({ row })) : pickedByTitle(picker, ordered, input.query)
+  const start = input.cursor === undefined ? 0 : Math.max(0, rows.findIndex(({ row }) => row.meta.id === input.cursor) + 1)
   const slice = rows.slice(start, start + limit)
-  return { items: slice.map(cardOf), nextCursor: start + limit < rows.length ? slice[slice.length - 1].meta.id : null }
+  return {
+    items: slice.map(({ row, match }) => (match === undefined ? cardOf(row) : { ...cardOf(row), match })),
+    nextCursor: start + limit < rows.length ? slice[slice.length - 1].row.meta.id : null,
+  }
+}
+
+function pickedByTitle(picker: Picker, ordered: readonly SessionIndexRow[], query: string): ListedRow[] {
+  if (query.trim() === '') return ordered.map((row) => ({ row }))
+  const titled = ordered.filter((row): row is SessionIndexRow & { readonly meta: { readonly title: string } } => row.meta.title !== null)
+  return picker.match(query, titled.map((row) => row.meta.title))
+    .sort((a, b) => PICK_TIERS.indexOf(a.tier) - PICK_TIERS.indexOf(b.tier) || b.score - a.score || a.index - b.index)
+    .map((hit) => ({ row: titled[hit.index], match: { tier: hit.tier, ranges: [...hit.ranges] } }))
 }

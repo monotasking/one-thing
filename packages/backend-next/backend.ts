@@ -9,6 +9,7 @@ import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
+import { Picker } from '@onething/backend-next/pick'
 import { BackgroundCommands, Processes, backgroundRoutes } from '@onething/backend-next/process'
 import { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelCalls, ModelThinking, ProviderRegistry, modelsRoutes, type ModelSettings } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
@@ -128,6 +129,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     scratchRoot: options.toolScratchRoot ?? path.join(os.tmpdir(), 'onething'), processGroups: { track: (pgid) => processes.trackGroup(pgid) }, background,
   })
   const executors = new ExecutorRegistry([localExecutor])
+  const picker = new Picker({ log: log.child('pick') })
   const spaces = await Spaces.open(storage, { clock, log: log.child('space') })
   spaces.registerContent({ name: 'settings', open: (spaceId) => settings.openSpace(spaceId), copy: (from, to) => settings.copySpace(from, to), remove: (spaceId) => settings.closeSpace(spaceId) })
   spaces.registerContent({
@@ -153,7 +155,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    spaces: extensionScopes, providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox,
+    spaces: extensionScopes, providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,
@@ -178,7 +180,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   backend.own(() => processes.dispose())
   backend.own(() => host.dispose())
   http.mount(spaceRoutes(spaces), [spacesContract])
-  http.mount(sessionRoutes(sessions), [sessionContract])
+  http.mount(sessionRoutes(sessions, picker), [sessionContract])
   http.mount(settingsRoutes(settings, spaces), [settingsContract])
   http.mount(modelsRoutes(providers, thinking, spaces), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])

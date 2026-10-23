@@ -3,7 +3,7 @@ import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
 import type { RequestBudget, RunOutcome, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionEnvironment } from './stages.js'
-import type { Page } from './shapes.js'
+import { pickMatchSchema, type Page } from './shapes.js'
 
 export type ToolOutput = { readonly text: string } | { readonly cleared: true }
 
@@ -47,6 +47,7 @@ export const sessionCardSchema = z.object({
   createdAt: z.number().nullable(),
   updatedAt: z.number().nullable(),
   lastSeq: z.number(),
+  match: pickMatchSchema.optional(),
 })
 
 export type SessionCard = z.infer<typeof sessionCardSchema>
@@ -171,8 +172,8 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
   },
   queries: {
     list: {
-      description: '会话列表,删了的不列;按最近更新排、置顶的排在前面,游标分页。缺省只列没归档的,给 archived: true 只列归档了的(给 false 同缺省);给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排、不分置顶;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的;给 spaceId 只列这个空间的(不在清单里的空间答空),不给列所有空间的。每张卡片带 spaceId',
-      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), archived: z.boolean().optional(), parent: z.string().min(1).optional(), spaceId: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional() }),
+      description: '会话列表,删了的不列;按最近更新排、置顶的排在前面,游标分页。缺省只列没归档的,给 archived: true 只列归档了的(给 false 同缺省);给 parent 只列这个会话的子会话(项目里的线程),按序号 ordinal 排、不分置顶;给 channel 只列这个渠道的会话,再给 peerId 只列和这位对方的;给 spaceId 只列这个空间的(不在清单里的空间答空),不给列所有空间的。每张卡片带 spaceId。给 query 就按标题挑(列表挑选,规则见 docs/design/rewrite-2026-10/picking.md:比对前两边都做 NFKC 归一与小写,query 按空白切成几段、每段都要按顺序出现在标题里(子序列,中间可以隔字);登记了读法包的字还认它的读法,比如中文认拼音的全拼、首字母与字拼混打):只列标题挑得中的(没有标题的不列),先按命中档 match.tier(char 全是原字 > reading 用到整个读法(全拼)> initial 用到读法的开头(首字母或没打完的一截))、再按匹配分排,同档同分的按不给 query 时的顺序(置顶的在前、最近更新的在前;给 parent 时按序号);每张卡片多一格 match { tier, ranges },ranges 是标题里命中的字的位置(UTF-16 下标,含头不含尾,给界面高亮)。query 只有空白算没给',
+      input: z.object({ cursor: z.string().optional(), limit: z.number().int().positive().optional(), archived: z.boolean().optional(), parent: z.string().min(1).optional(), spaceId: z.string().min(1).optional(), channel: z.object({ id: z.string().min(1), peerId: z.string().min(1).optional() }).optional(), query: z.string().optional() }),
       output: z.custom<Page<SessionCard>>(),
     },
     get: {
