@@ -56,6 +56,17 @@ describe('bash 在伪终端里跑(bash.md §2–§4)', () => {
     expect(await fs.readFile(path.join(root, 'scratch', 's', 'c1.log'), 'utf8')).toBe(result)
   })
 
+  it('桌面拉起后端时带的 ELECTRON_RUN_AS_NODE 不传给命令:命令里起的 Electron 应用(code 之类)不会被当成纯 node 跑', async () => {
+    const before = process.env.ELECTRON_RUN_AS_NODE
+    process.env.ELECTRON_RUN_AS_NODE = '1'
+    try {
+      expect(await bash({ command: 'echo "${ELECTRON_RUN_AS_NODE-unset}"' })).toBe('unset\n[exit 0]')
+    } finally {
+      if (before === undefined) delete process.env.ELECTRON_RUN_AS_NODE
+      else process.env.ELECTRON_RUN_AS_NODE = before
+    }
+  })
+
   it('末尾一行是退出码;超过 120 列的行折回来拼成一行;宽字符照样;没有输出只有退出码那一行', async () => {
     expect(await bash({ command: "printf '%0250d\\n' 0 | tr 0 x; echo 你好世界; exit 3" })).toBe(`${'x'.repeat(250)}\n你好世界\n[exit 3]`)
     expect(await bash({ command: 'true' })).toBe('[exit 0]')

@@ -17,7 +17,13 @@ export async function spawnBash(ctx: ToolContext, command: string): Promise<Pty>
   const cwd = ctx.workdir
   if (cwd === null) throw new Error(NO_WORKDIR_REFUSAL)
   if (!(await fs.stat(cwd).then((stat) => stat.isDirectory(), () => false))) throw new Error(`工作目录不在了:${cwd}`)
-  return openPty('bash', ['-c', command], { cols: SCREEN_COLUMNS, rows: SCREEN_ROWS, cwd, env: { ...process.env, ...BASH_TERMINAL_ENV } })
+  return openPty('bash', ['-c', command], { cols: SCREEN_COLUMNS, rows: SCREEN_ROWS, cwd, env: bashEnv() })
+}
+
+function bashEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, ...BASH_TERMINAL_ENV }
+  delete env.ELECTRON_RUN_AS_NODE
+  return env
 }
 
 export async function runInTerminal(ctx: ToolContext, command: string, timeoutMs: number): Promise<TerminalOutcome> {
