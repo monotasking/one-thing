@@ -29,10 +29,6 @@
         {
           "type": "output_text",
           "text": "1 2 3"
-        },
-        {
-          "type": "output_text",
-          "text": "一 二 三"
         }
       ]
     },
@@ -43,6 +39,16 @@
         {
           "type": "input_text",
           "text": "用中文数"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "一 二 三"
         }
       ]
     },
@@ -73,10 +79,6 @@
         {
           "type": "output_text",
           "text": "一"
-        },
-        {
-          "type": "output_text",
-          "text": "一……二……"
         }
       ]
     },
@@ -97,6 +99,16 @@
         {
           "type": "input_text",
           "text": "数到五"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "一……二……"
         }
       ]
     },

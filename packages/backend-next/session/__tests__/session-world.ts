@@ -17,6 +17,7 @@ import type { Spaces } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
 import { assembleBackend } from '../../backend.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../extensions/fake-provider/fake-provider-extension.js'
+import type { Session } from '../session-commands.js'
 import type { RunExecutor } from '../session-run.js'
 import { Sessions } from '../session-sessions.js'
 
@@ -87,4 +88,27 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
       await fs.rm(root, { recursive: true, force: true })
     },
   }
+}
+
+export interface SteeredTurn {
+  readonly runId: string
+  readonly openerId: string
+  readonly steerId: string
+}
+
+export async function turnWithSteering(world: World, session: Session): Promise<SteeredTurn> {
+  world.fake.script([
+    { parts: [{ kind: 'text', text: '先做第一步', chunkSize: 100, paceMs: 1_000 }], toolCalls: [{ id: 'steer-read', name: 'read', args: { path: 'missing.txt' } }] },
+    { parts: [{ kind: 'text', text: '收到补充' }] },
+  ])
+  const opened = await session.send({ text: '开始' })
+  const pausedInFirstRequest = (): boolean => world.clock.pendingTimers() > 0 && session.fold().messages.some((m) => m.role === 'assistant' && m.id === opened.runId && m.requests >= 1)
+  for (let attempt = 0; !pausedInFirstRequest(); attempt++) {
+    if (attempt > 400) throw new Error('第一次请求没停在节拍上')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  const steered = await session.send({ text: '补充一句' })
+  world.clock.advance(1_000)
+  await session.idle()
+  return { runId: opened.runId, openerId: opened.messageId, steerId: steered.messageId }
 }

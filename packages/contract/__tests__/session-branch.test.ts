@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain } from '../session-branch.js'
+import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain, steeredIntoRuns } from '../session-branch.js'
 import { foldAll } from '../session-fold.js'
 import type { SealedSessionRecord, SessionRecord } from '../session-records.js'
 
@@ -97,5 +97,25 @@ describe('一轮里的摆放(inRunOrder):排队的话摆在为它起的那一轮
     ])
     expect(inRunOrder(foldAll('relay', answered).messages).map((p) => p.message.id)).toEqual(['m1', 'r1', 'm2', 'r9'])
     expect(inRunOrder(foldAll('relay', records).messages).map((p) => p.message.id)).toEqual(['m1', 'r1'])
+  })
+})
+
+describe('插话摆进哪一轮(steeredIntoRuns):记了 steeredInto、那一轮在列表里、它自己不是哪一轮的开场白', () => {
+  const placed = (messages: Parameters<typeof steeredIntoRuns>[0]) => Object.fromEntries([...steeredIntoRuns(messages)].map(([runId, steered]) => [runId, steered.map((m) => m.id)]))
+
+  it('steering 金样:r1 里摆 m2,r2 里摆 m4、m5(按账本次序);中止前没等到下一次请求的 m6 不摆', () => {
+    expect(placed(foldAll('steer', readLedger('steering')).messages)).toEqual({ r1: ['m2'], r2: ['m4', 'm5'] })
+  })
+
+  it('那一轮不在列表里(删了)就不摆;从插话重试出来的分支上它是新一轮的开场白,也不摆进原来那一轮', () => {
+    const records = readLedger('steering')
+    const deleted = foldAll('steer', extend(records, [{ type: 'message/deleted', data: { messageId: 'r1' } }]))
+    expect(placed(deleted.messages.filter((m) => !m.deleted))).toEqual({ r2: ['m4', 'm5'] })
+    const retried = foldAll('steer', extend(records, [
+      { type: 'branch/created', data: { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'm2' } },
+      { type: 'run/start', data: { runId: 'r9', branchId: 'b1', userMessageId: 'm2', origin: { sessionId: 'steer', messageId: 'm2' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } } },
+    ]))
+    expect(placed(messagesOnBranch(retried, 'b1'))).toEqual({})
+    expect(placed(messagesOnBranch(retried, 'main'))).toEqual({ r1: ['m2'], r2: ['m4', 'm5'] })
   })
 })

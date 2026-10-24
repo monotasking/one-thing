@@ -21,10 +21,6 @@
         {
           "type": "text",
           "text": "1 2 3"
-        },
-        {
-          "type": "text",
-          "text": "一 二 三"
         }
       ]
     },
@@ -34,7 +30,21 @@
         {
           "type": "text",
           "text": "用中文数"
-        },
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "一 二 三"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
         {
           "type": "text",
           "text": "<system-reminder>\ndate: 2026-10-25\n</system-reminder>"
@@ -51,10 +61,6 @@
         {
           "type": "text",
           "text": "一"
-        },
-        {
-          "type": "text",
-          "text": "一……二……"
         }
       ]
     },
@@ -68,7 +74,21 @@
         {
           "type": "text",
           "text": "数到五"
-        },
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "一……二……"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
         {
           "type": "text",
           "text": "算了"

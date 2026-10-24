@@ -15,11 +15,15 @@
     },
     {
       "role": "assistant",
-      "content": "1 2 3一 二 三"
+      "content": "1 2 3"
     },
     {
       "role": "user",
       "content": "用中文数"
+    },
+    {
+      "role": "assistant",
+      "content": "一 二 三"
     },
     {
       "role": "system",
@@ -31,7 +35,7 @@
     },
     {
       "role": "assistant",
-      "content": "一一……二……"
+      "content": "一"
     },
     {
       "role": "user",
@@ -40,6 +44,10 @@
     {
       "role": "user",
       "content": "数到五"
+    },
+    {
+      "role": "assistant",
+      "content": "一……二……"
     },
     {
       "role": "user",

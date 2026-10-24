@@ -1,3 +1,4 @@
+import { steeredIntoRuns } from '@onething/contract/session-branch'
 import type { FoldedMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, type ModelContentPart, type ModelMessage } from '@onething/contract/stages'
 
@@ -35,7 +36,9 @@ export interface Compaction {
 }
 
 export function landableOf(onBranch: readonly FoldedMessage[]): ReadonlySet<string> {
-  return new Set(onBranch.filter((message) => !message.deleted).map((message) => message.id))
+  const alive = onBranch.filter((message) => !message.deleted)
+  const insideRuns = new Set([...steeredIntoRuns(alive).values()].flat().map((message) => message.id))
+  return new Set(alive.filter((message) => !insideRuns.has(message.id)).map((message) => message.id))
 }
 
 export function splitTurns(messages: readonly ModelMessage[], landable: ReadonlySet<string>): { readonly lead: readonly ModelMessage[]; readonly turns: readonly Turn[] } {

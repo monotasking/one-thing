@@ -1,4 +1,4 @@
-import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedSession, FoldedUserMessage } from './session-fold.js'
+import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedSession, FoldedUserMessage, SteeredInto } from './session-fold.js'
 
 export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {
   return fold.messages.filter(onBranchChain(fold, branchId))
@@ -57,4 +57,26 @@ export function inRunOrder(messages: readonly FoldedMessage[]): PlacedMessage[] 
     out.push({ message, at: message.seq })
   }
   return out
+}
+
+export type SteeredUserMessage = FoldedUserMessage & { readonly steeredInto: SteeredInto }
+
+export function steeredIntoRuns(messages: readonly FoldedMessage[]): Map<string, SteeredUserMessage[]> {
+  const runs = new Set<string>()
+  const openers = new Set<string>()
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue
+    runs.add(message.id)
+    openers.add(message.userMessageId)
+  }
+  const inside = new Map<string, SteeredUserMessage[]>()
+  for (const message of messages) {
+    if (!isSteered(message) || !runs.has(message.steeredInto.runId) || openers.has(message.id)) continue
+    inside.set(message.steeredInto.runId, [...(inside.get(message.steeredInto.runId) ?? []), message])
+  }
+  return inside
+}
+
+function isSteered(message: FoldedMessage): message is SteeredUserMessage {
+  return message.role === 'user' && message.steeredInto !== undefined
 }

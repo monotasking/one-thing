@@ -141,6 +141,7 @@ export interface CompactionInput {
 export class Session {
   private state: FoldedSession
   private readonly places = new Map<string, RunPlace>()
+  private readonly releasing = new Set<RunPlace>()
   private readonly queues = new Map<string, QueuedTurn[]>()
   private readonly relays = new Set<Promise<void>>()
   private placing: Promise<unknown> = Promise.resolve()
@@ -489,48 +490,59 @@ export class Session {
   }
 
   private async startTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<SendResult> {
-    try {
-      const environment = this.environment()
-      const recorder = new SessionRecorder(this.ledger, place.runId)
-      const baseSetup: TurnSetup = {
-        runId: place.runId, sessionId: this.id, branchId: place.branchId,
-        userMessage: { id: userMessage.id, content: userMessage.content, source: userMessage.source },
-        environment,
-        isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
-        override: { ...override }, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
-      }
-      const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
-      await recorder.runStart({
-        branchId: place.branchId, userMessageId: userMessage.id, origin: place.origin,
-        providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
-        environmentHash: environment.inputsHash,
-        environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
-      })
-      for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
-      if (setup.reject !== null) {
-        await recorder.runRejected(setup.reject.by.startsWith('ext:') ? (setup.reject.by as `ext:${string}`) : `ext:${setup.reject.by}`, setup.reject.reason)
-        throw new RunRejectedError(place.runId, setup.reject.by, setup.reject.reason)
-      }
-      const run = new Run({
-        setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
-        executors: this.deps.executors, steering: place.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-        origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(), thinking: this.deps.thinking,
-      })
-      place.run = run
-      if (place.abortedBy !== null) run.abort(place.abortedBy)
-      void run.start().then((result) => this.finish(place, result))
-      return { messageId: userMessage.id, runId: place.runId, steered: false, queued: false }
-    } catch (err) {
-      void this.finish(place, null)
+    const { setup, environment, recorder } = await this.openTurn(place, userMessage, override).catch(async (err: unknown) => {
+      await this.finish(place, null)
       throw err
+    })
+    if (setup.reject !== null) {
+      const { by, reason } = setup.reject
+      await this.finish(place, null, async () => { await recorder.runRejected(by.startsWith('ext:') ? (by as `ext:${string}`) : `ext:${by}`, reason) })
+      throw new RunRejectedError(place.runId, by, reason)
     }
+    const run = new Run({
+      setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
+      executors: this.deps.executors, steering: place.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
+      origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(), thinking: this.deps.thinking,
+      release: (end, result) => this.finish(place, result, end),
+    })
+    place.run = run
+    if (place.abortedBy !== null) run.abort(place.abortedBy)
+    void run.start()
+    return { messageId: userMessage.id, runId: place.runId, steered: false, queued: false }
   }
 
-  private finish(place: RunPlace, result: RunResult | null): Promise<void> {
-    return this.exclusively(() => {
+  private async openTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<{ readonly setup: TurnSetup; readonly environment: SessionEnvironment; readonly recorder: SessionRecorder }> {
+    const environment = this.environment()
+    const recorder = new SessionRecorder(this.ledger, place.runId)
+    const baseSetup: TurnSetup = {
+      runId: place.runId, sessionId: this.id, branchId: place.branchId,
+      userMessage: { id: userMessage.id, content: userMessage.content, source: userMessage.source },
+      environment,
+      isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
+      override: { ...override }, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
+    }
+    const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
+    await recorder.runStart({
+      branchId: place.branchId, userMessageId: userMessage.id, origin: place.origin,
+      providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
+      environmentHash: environment.inputsHash,
+      environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
+    })
+    for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
+    return { setup, environment, recorder }
+  }
+
+  private finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null): Promise<void> {
+    return this.exclusively(async () => {
       this.places.delete(place.branchId)
-      if (!this.closed) this.startNext(place)
-      place.release(result)
+      this.releasing.add(place)
+      try {
+        if (end !== null) await end()
+      } finally {
+        if (!this.closed) this.startNext(place)
+        this.releasing.delete(place)
+        place.release(result)
+      }
     })
   }
 
@@ -584,9 +596,13 @@ export class Session {
 
   async idle(branchId?: string): Promise<RunResult | null> {
     let result: RunResult | null = null
-    for (let places = this.placesOf(branchId); places.length > 0; places = this.placesOf(branchId)) result = (await places[0].released) ?? result
+    for (let places = this.unreleased(branchId); places.length > 0; places = this.unreleased(branchId)) result = (await places[0].released) ?? result
     await Promise.all(this.relays)
     return result
+  }
+
+  private unreleased(branchId: string | undefined): RunPlace[] {
+    return [...this.placesOf(branchId), ...[...this.releasing].filter((place) => branchId === undefined || place.branchId === branchId)]
   }
 
   busy(): boolean {

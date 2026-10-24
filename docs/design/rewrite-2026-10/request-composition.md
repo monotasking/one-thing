@@ -111,6 +111,12 @@ assistant     (本轮前几次请求已产生的段:工具调用与结果)
 - 协议类各自编码:OpenAI 一族把一条助手消息按 `requestIndex` 展开成 assistant / tool 交替、环境块发 `system`;Anthropic 展开成 assistant 的 content block 与 user 的 `tool_result` block、相邻同角色合并、环境块并进 user、思考块带 signature 原样回传。编码是纯函数。
 - `hide` / `replace` 两格仍在 `view` 相位,作用在视图项上。
 
+### 5.0 插话在历史里的位置(10-25)
+
+同来源的话在一轮跑着时到达,并进这一轮作为后一次请求(插话)。折账在折 `request/recipe` 时给它记 `steeredInto { runId, requestIndex }`:这一轮里它之后的第一次请求。`modelHistoryOf` 按这个号把那一轮的助手消息拆成几段,插话放在它被并进的那一段之前,所以事后重建的历史与那一轮最后一次请求里模型实际看到的顺序一致(「问 → 答」,不是整轮回答在前、插话在后);一次请求里的工具调用与结果同号,落在同一段,不会被拆开。段的 id:前几段 `<runId>#<起始请求号>`,最后一段保留 `runId` —— 压缩落点只能是折账里真有的 id,压到 `runId` 就连插话一起压掉;插话不单算一轮,也不能当落点。判哪些插话摆进哪一轮的纯函数 `steeredIntoRuns` 在契约 `session-branch.ts`,壳与后端同一份。
+
+已知窄窗口(backlog B33):插话恰好在最后一次读折账之后、写这次请求的配方之前到达时,`steeredInto` 会早记一次请求。
+
 ### 5.1 重试与改了再发(10-23,U47 A-2)
 
 两件都是分支,不另造机制:

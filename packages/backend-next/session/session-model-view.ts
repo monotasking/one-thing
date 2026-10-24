@@ -1,7 +1,7 @@
 import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
-import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain } from '@onething/contract/session-branch'
-import type { FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain, steeredIntoRuns, type SteeredUserMessage } from '@onething/contract/session-branch'
+import type { FoldedAssistantMessage, FoldedMessage, FoldedNotice, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
@@ -86,6 +86,8 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
   const visible = messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
   const compacted = applyCompaction(visible, fold)
   const messages = inRunOrder(compacted.messages)
+  const steered = steeredIntoRuns(compacted.messages)
+  const insideRuns = new Set([...steered.values()].flat().map((m) => m.id))
   const notices = fold.notices.filter(onBranchChain(fold, branchId)).filter((notice) => notice.seq > compacted.afterSeq)
   const blocksByUser = new Map<string, { runId: string; blocks: readonly TurnBlock[] }>()
   for (const { message } of messages) {
@@ -93,20 +95,44 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
   }
   const out: HistoryMessage[] = []
   let shownNotices = 0
-  for (const { message, at } of messages) {
-    if (message.role === 'user') {
-      while (shownNotices < notices.length && notices[shownNotices].seq < at) {
-        out.push(noticeHistoryMessage(notices[shownNotices]))
-        shownNotices += 1
-      }
+  const showNoticesBefore = (at: number): void => {
+    while (shownNotices < notices.length && notices[shownNotices].seq < at) {
+      out.push(noticeHistoryMessage(notices[shownNotices]))
+      shownNotices += 1
     }
-    const snapshot = message.role === 'user' ? blocksByUser.get(message.id) : undefined
+  }
+  for (const { message, at } of messages) {
+    if (message.role === 'assistant') {
+      for (const piece of runPieces(message, steered.get(message.id) ?? [])) {
+        if ('answer' in piece) {
+          out.push(piece.answer)
+          continue
+        }
+        showNoticesBefore(piece.steered.seq)
+        out.push(userHistoryMessage(piece.steered))
+      }
+      continue
+    }
+    if (insideRuns.has(message.id)) continue
+    showNoticesBefore(at)
+    const snapshot = blocksByUser.get(message.id)
     if (snapshot !== undefined) out.push({ id: `${snapshot.runId}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(snapshot.blocks) }] })
-    const history = toHistoryMessage(message)
-    if (history.role === 'assistant' && history.content.length === 0) continue
-    out.push(history)
+    out.push(userHistoryMessage(message))
   }
   return out
+}
+
+type RunPiece = { readonly steered: FoldedUserMessage } | { readonly answer: HistoryMessage }
+
+function runPieces(run: FoldedAssistantMessage, steered: readonly SteeredUserMessage[]): RunPiece[] {
+  const starts = [...new Set(steered.map((m) => m.steeredInto.requestIndex))].sort((a, b) => a - b)
+  const bounds = starts[0] === 0 ? starts : [0, ...starts]
+  return bounds.flatMap((from, index): RunPiece[] => {
+    const to = bounds[index + 1] ?? Number.POSITIVE_INFINITY
+    const answer = assistantHistoryMessage(index === bounds.length - 1 ? run.id : `${run.id}#${from}`, run.parts.filter((p) => p.requestIndex >= from && p.requestIndex < to))
+    const joined = steered.filter((m) => m.steeredInto.requestIndex === from).map((m) => ({ steered: m }))
+    return answer.content.length === 0 ? joined : [...joined, { answer }]
+  })
 }
 
 function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
@@ -139,23 +165,27 @@ function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): { read
   if (compaction === null) return { messages, afterSeq: 0 }
   const index = messages.findIndex((m) => m.id === compaction.throughMessageId)
   const through = messages[index]
+  const steered = steeredIntoRuns(messages)
+  const goneWithRuns = messages.slice(0, index + 1).flatMap((m) => (m.role === 'assistant' ? steered.get(m.id) ?? [] : []))
+  const gone = new Set(goneWithRuns.map((m) => m.id))
   const id = `${COMPACTED_MESSAGE_ID_PREFIX}${compaction.seq}`
   const summary: FoldedUserMessage = {
     role: 'user', id, seq: through.seq, time: 0, branchId: through.branchId,
     content: compaction.summary,
     attachments: [], source: 'system', origin: { sessionId: fold.meta.id, messageId: id }, deleted: false,
   }
-  return { messages: [summary, ...messages.slice(index + 1)], afterSeq: through.seq }
+  return { messages: [summary, ...messages.slice(index + 1).filter((m) => !gone.has(m.id))], afterSeq: Math.max(through.seq, ...goneWithRuns.map((m) => m.seq)) }
 }
 
-function toHistoryMessage(message: FoldedMessage): HistoryMessage {
-  if (message.role === 'user') {
-    const parts: HistoryPart[] = message.attachments.map((attachment): HistoryPart => ({ kind: 'attachment', attachment }))
-    parts.push(textPart(message.content))
-    return { id: message.id, role: 'user', content: parts }
-  }
+function userHistoryMessage(message: FoldedUserMessage): HistoryMessage {
+  const parts: HistoryPart[] = message.attachments.map((attachment): HistoryPart => ({ kind: 'attachment', attachment }))
+  parts.push(textPart(message.content))
+  return { id: message.id, role: 'user', content: parts }
+}
+
+function assistantHistoryMessage(id: string, parts: readonly FoldedPart[]): HistoryMessage {
   const content: HistoryPart[] = []
-  for (const part of message.parts) {
+  for (const part of parts) {
     if (part.kind === 'text') content.push(textPart(part.content))
     else if (part.kind === 'reasoning') {
       const reasoning = reasoningPart(part.content, part.annotations ?? {})
@@ -168,7 +198,7 @@ function toHistoryMessage(message: FoldedMessage): HistoryMessage {
       }
     }
   }
-  return { id: message.id, role: 'assistant', content }
+  return { id, role: 'assistant', content }
 }
 
 function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart | null {

@@ -1,4 +1,4 @@
-import type { RunEnd, SessionOrigin, Usage } from '@onething/contract/session-records'
+import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
@@ -57,6 +57,7 @@ export interface RunOptions {
   readonly notices: NoticeBoard
   readonly yolo: () => boolean
   readonly thinking: ThinkingOf
+  readonly release: (end: () => Promise<void>, result: RunResult) => Promise<void>
 }
 
 export interface SetupTurnInput {
@@ -127,7 +128,7 @@ export class Run {
 
   private async execute(): Promise<void> {
     const { environment, recorder, stages, executors } = this.options
-    let outcome: Settle['outcome'] = 'completed'
+    let outcome: RunOutcome = 'completed'
     let error: { name: string; message: string } | undefined
     try {
       const executor = executors.get(environment.executor)
@@ -141,9 +142,12 @@ export class Run {
       const lastAssistant = this.options.fold().messages.find((m) => m.role === 'assistant' && m.id === this.id)
       const lastText = lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.parts.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' && typeof p.content === 'string' ? p.content : '')).join('') : null
       const settle: Settle = { runId: this.id, outcome, lastAssistantText: lastText, usage: this.usage, requests: this.requests }
-      await recorder.runEnd(outcome, { ...(error ? { error } : {}), ...(this.abortedBy ? { by: this.abortedBy } : {}) })
-      stages.observe('settle', settle, this.context())
-      this.resolveDone({ outcome, usage: this.usage, requests: this.requests })
+      const result: RunResult = { outcome, usage: this.usage, requests: this.requests }
+      await this.options.release(async () => {
+        await recorder.runEnd(outcome, { ...(error ? { error } : {}), ...(this.abortedBy ? { by: this.abortedBy } : {}) })
+        stages.observe('settle', settle, this.context())
+      }, result)
+      this.resolveDone(result)
     }
   }
 

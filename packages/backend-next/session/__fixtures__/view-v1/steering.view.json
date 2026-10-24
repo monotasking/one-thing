@@ -20,16 +20,12 @@
     ]
   },
   {
-    "id": "r1",
+    "id": "r1#0",
     "role": "assistant",
     "content": [
       {
         "kind": "text",
         "text": "1 2 3"
-      },
-      {
-        "kind": "text",
-        "text": "一 二 三"
       }
     ]
   },
@@ -40,6 +36,16 @@
       {
         "kind": "text",
         "text": "用中文数"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "一 二 三"
       }
     ]
   },
@@ -64,16 +70,12 @@
     ]
   },
   {
-    "id": "r2",
+    "id": "r2#0",
     "role": "assistant",
     "content": [
       {
         "kind": "text",
         "text": "一"
-      },
-      {
-        "kind": "text",
-        "text": "一……二……"
       }
     ]
   },
@@ -94,6 +96,16 @@
       {
         "kind": "text",
         "text": "数到五"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "一……二……"
       }
     ]
   },

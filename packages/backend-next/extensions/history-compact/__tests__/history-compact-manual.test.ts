@@ -5,7 +5,7 @@ import type { FoldedAssistantMessage, FoldedUserMessage } from '@onething/contra
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import { defineExtension } from '@onething/backend-next/extension'
 import type { Session } from '../../../session/session.js'
-import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { buildWorld, turnWithSteering, type World } from '../../../session/__tests__/session-world.js'
 import { historyCompactExtension } from '../history-compact-extension.js'
 import { INDEX_LEDGER_NOTE } from '../history-compact-index.js'
 
@@ -59,6 +59,26 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
     await chat(session, 6, 6)
     expect(lastRequestUsers()).toEqual(['[此前对话的摘要]\nS1', '第2轮', '第3轮', '第4轮', '第5轮', '第6轮'])
     expect(summaryRequests()).toHaveLength(1)
+  })
+
+  it('插过话的那一轮算一轮:插话不单算一轮,四轮(其中一轮插过话)答 NOTHING_TO_COMPACT;再聊一轮就把那一轮整轮压掉 —— 转录按模型当时看到的次序带着插话与前后两段回答,压完插话不在摘要后面单出来', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const turn = await turnWithSteering(world, session)
+    await chat(session, 2, 4)
+    await expect(manual().commands.compact({ sessionId: session.id })).rejects.toMatchObject({ code: 'NOTHING_TO_COMPACT' })
+    expect(summaryRequests()).toHaveLength(0)
+
+    await chat(session, 5, 5)
+    world.fake.script([{ parts: [{ kind: 'text', text: 'S1' }] }])
+    expect(await manual().commands.compact({ sessionId: session.id })).toMatchObject({ throughMessageId: turn.runId })
+    const transcript = textOf(summaryRequests()[0].messages[0])
+    const at = ['开始', '先做第一步', '补充一句', '收到补充'].map((piece) => transcript.indexOf(piece))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(transcript).not.toContain('第2轮')
+
+    await chat(session, 6, 6)
+    expect(lastRequestUsers()).toEqual(['[此前对话的摘要]\nS1', '第2轮', '第3轮', '第4轮', '第5轮', '第6轮'])
   })
 
   it('只有 4 轮或更少(压过的从落点之后数)答 NOTHING_TO_COMPACT,不请模型;同一会话两次手动压同时到,一个一个做,后一个按压完的历史算', async () => {

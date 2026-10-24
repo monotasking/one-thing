@@ -70,7 +70,7 @@ describe('不同来源不合并', () => {
     expect(userTexts(current.messages)).toEqual([relayCall('relay_wait', {}), 'S 自己插一句'])
     expect(userTexts(cTurn.messages)).toEqual([relayCall('relay_wait', {}), 'S 自己插一句', 'C 说的第一句', 'C 那边再补一句'])
     expect(userTexts(dTurn.messages)).toEqual([relayCall('relay_wait', {}), 'S 自己插一句', 'C 说的第一句', 'C 那边再补一句', 'D 说的'])
-    expect(cTurn.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'user', 'user'])
+    expect(cTurn.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'user'])
   }, 20_000)
 
   it('中止只停当前这一轮:排队的照常按顺序起、收场 completed;中止那一轮里并进来的插话不另开轮', async () => {
