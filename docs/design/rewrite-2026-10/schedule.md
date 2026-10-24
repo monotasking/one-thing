@@ -33,9 +33,9 @@
 | | S3-3 | 检索索引、笔记、接入目录、技能(**10-18 用户拍定先不做**;10-23 U46:检索索引不做,搜索收窄成聊天内查找与列表挑选;笔记按 `notes.md` 重做;**P-1 列表挑选 10-23 已做**:核心加 `pick/`(匹配与读法包登记表,封板后第一个新核心目录,基线随它重写)+ 扩展 `pinyin` + `session.list` 的 `query`,正本 `picking.md`) | 6 | |
 | | S3-4 | 语音、生图、其余按切换清单(或退役);协作不做(10-17 退役,交接 U28)(**10-18 用户拍定先不做**) | 按需 | 每只扩展可单审 |
 | S4 接界面 | S4-a | 桌面按开关拉起新后端,发现文件形状不变 | 2 | |
-| | S4-b | 会话流与 composer 换到新契约(Store 类 + SSE 账本流 + 16ms 合批) | 5 | |
+| | S4-b | 会话流、会话列表与 composer 换到新契约,权限卡;13 笔(`desktop-data-layer.md`) | 18 | |
 | | S4-c | 设置页:扩展列表(E2 / E7)、服务商、凭证 | 3 | |
-| | S4-d | 权限卡、终端、内置浏览器、Job 卡片与详情 | 3 | |
+| | S4-d | 终端、内置浏览器、改动面、Job 卡片与详情 | 3 | |
 | | S4-e | 删旧包,`git mv` 改回 `backend` / `backend-client` / `shared`,合并 CLI,重写 CLAUDE.md | 2 | ★ 切换 |
 
 合计约 80 个有效天(10-17 插入 S1.5 后)。S0 → S1 → S2 一条线,S3 的四批可按清单重排也可并行,S4 在 S3-1 之后就能开始。
@@ -219,9 +219,9 @@
 壳的组件尽量不动,只换数据层;S3-1 完成后即可开始 S4-a / S4-b。
 
 - **S4-a**(2–3 天,10-22 按 U44 细化)桌面按开关拉起新后端、连通,界面数据层不换:① `apps/desktop-react/scripts/build-electron.mjs` 打 `backend-next.cjs`,连同不能进包的文件(命令解析的两个 wasm、独立线程入口;`node-pty` 已随旧终端解包);② 在 Electron 自带的 Node(`ELECTRON_RUN_AS_NODE=1`)下证 `node-pty` 加载、wasm 读得到、`--use-env-proxy` 认不认(不认换等价环境变量);③ `electron/backend-process.ts` 按 `ONETHING_BACKEND_NEXT=1` 拉起新后端、store 用 `~/.onething-next`;认新后端的发现文件(只有事实,不看 owner 分类),自己拉起的才停、借来的从不停;④ 新后端加 `--exit-with-parent`(管道关闭即收尾),桌面拉起时接上,开着「退出后继续运行」就不接;⑤ 崩溃重拉照旧限次,不承诺端口与 token 不变,新地址经后端状态推给界面;⑥ 「定位后端日志」指向新后端的日志;⑦ 门:Electron 二进制 + `ELECTRON_RUN_AS_NODE` 起新后端,不开窗、临时 store —— 发现文件活着、bash 在伪终端里跑且命令规则判断正常(wasm 加载成功的证据)、SIGTERM 宽限内退、管道一关就退、`kill -9` 后桌面那只监督件重拉、借来的不停。开关打开时界面的会话与发送还用不了(S4-b 换数据层),只给门与开发用。**状态(10-22):已做。** 出入:wasm 文件名单只记在解析器交出的 `BASH_PARSER_WASM` 一处,构建脚本读它拷到包旁、运行时先找包旁再找 node_modules;新后端内置名册里没有 Worker,不用另带线程入口;Electron 41 内嵌 Node 24.14.0,`node-pty`、wasm、`--use-env-proxy` 都认;`--exit-with-parent` 用 3 号描述符的管道;信号处理挪到装配之前(门抓出:发现文件写好、处理还没挂上时收到 SIGTERM 会被直接杀);开关打开时主进程不建旧 `/api/rpc` 客户端,设置订阅、代理重套、`browser:` 认领、终端 `detachAll`、旧凭证交接都不起;「退出后继续运行」新后端还没有这格设置,按关处理;门在用户 shell 带 `NODE_USE_SYSTEM_CA` 时观察到 Electron 下建过 TLS 的进程退出要等读系统证书的线程 3–11 秒,只影响刚起就退的场景。
-- **S4-b**(5 天)会话流与 composer:`src/` 里每业务一只 Store 类改读 `client.of(sessionContract)` 与 SSE 账本流(`resync` 带 seq);消息折账用 `packages/contract/session-fold.ts`;半截回复用 `queries.inFlight` 补;SSE 加 16ms 合批;发送直接拿 `{ messageId, runId }` 或具名错误。
+- **S4-b**(约 18 天,10-24 按 U54 细化)会话流、会话列表、composer、权限卡:每个业务数据模块公开面不动,底下一层接口两套实现,只在 `src/data/backends.ts` 按开关选一次;消息折账用 `packages/contract/session-fold.ts`;补齐按每本账的 seq(`session.ledger({after})` + `session.inFlight`);16ms 合批放在后端信号源头(不放 SSE 层);会话列表按 U54 ⑥ 重做;拆 13 笔,每笔的落点、测试与门见 `desktop-data-layer.md` §6,第 0 笔先补新后端的 CORS。
 - **S4-c**(3 天)设置页:扩展列表一栏(E2 / E7,按清单 schema 自画)、服务商、凭证池 UI 接新契约;「我要做…挂在哪」里的环境可视化(`queries.environment`)。
-- **S4-d**(3 天)权限卡、终端、内置浏览器、改动面:壳侧资源认领接新契约;Job 卡片与详情(goal 状态栏、workflow 进度)。门:壳里事实样式的组件只接账本折出的 Store 与会话环境。
+- **S4-d**(3 天)终端、内置浏览器、改动面(权限卡 10-24 提到 S4-b 第 10 笔):壳侧资源认领接新契约;Job 卡片与详情(goal 状态栏、workflow 进度)。门:壳里事实样式的组件只接账本折出的 Store 与会话环境。
 - **S4-e**(2 天)★ 切换:删 `packages/backend` / `packages/shared` / 旧 `backend-client`,`git mv` 把 `backend-next → backend`、`client-next → backend-client`、`contract → shared`(届时定),`apps/cli-next` 合进 `apps/cli`;重写根 `CLAUDE.md` §3–§9;旧 store 不迁移(U3)。
 
 ## 6. 每期能停在哪
