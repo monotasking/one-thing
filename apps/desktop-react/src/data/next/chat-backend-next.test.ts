@@ -165,3 +165,23 @@ describe('NextChatBackend:又接上了', () => {
     server.stream.close()
   })
 })
+
+describe('NextChatBackend:分推送', () => {
+  it('tool.output 按载荷里的 sessionId 分给那一台(笔 6a):它在跑的那张卡挂上尾巴;没有收件人的那一批不落到别人身上', async () => {
+    const { server, machines } = await setup(['A', 'B'], [])
+    const body = await server.body(0)
+    let seq = BASIC.length
+    const push = (type: string, data: Record<string, unknown>) => body.push({ kind: 'record', sessionId: 'A', record: { seq: (seq += 1), time: 9000 + seq, type, data } })
+    push('message/user', { id: 'm2', branchId: 'main', content: '跑', attachments: [], source: 'user' })
+    push('run/start', { runId: 'r2', branchId: 'main', userMessageId: 'm2', origin: { sessionId: 'A', messageId: 'm2' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } })
+    push('toolCall/call', { runId: 'r2', requestIndex: 0, id: 'b1', toolId: 'bash', args: { command: 'seq 1 2' } })
+    const callOf = (id: string) => machines.get(id)!.getState().messages.at(-1)?.toolCalls?.[0]
+    await until(() => callOf('A')?.status === 'executing', 'A 的那次调用在跑')
+    body.push({ kind: 'signal', name: 'tool.output', payload: { sessionId: 'A', runId: 'r2', toolCallId: 'b1', seq: 1, text: '1\r\n2\r\n' } })
+    body.push({ kind: 'signal', name: 'tool.output', payload: { sessionId: 'Z', runId: 'r9', toolCallId: 'b1', seq: 1, text: 'x\r\n' } })
+    await until(() => callOf('A')?.progress !== undefined, 'A 的卡挂上尾巴')
+    expect(callOf('A')?.progress).toEqual({ outputTail: '1\n2' })
+    expect(callOf('B')).toBeUndefined()
+    server.stream.close()
+  })
+})

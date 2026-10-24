@@ -103,6 +103,10 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     const text = await (await open(input.sessionId)).toolOutput(input.callId)
     return c.json(text === null ? { cleared: true as const } : { text })
   })
+  app.post('/api/session/blob', zValidator('json', queries.blob.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await (await open(input.sessionId)).blob(input.hash))
+  })
   app.post('/api/session/budget', zValidator('json', queries.budget.input, invalidInput), async (c) => c.json(await (await open(c.req.valid('json').sessionId)).budget()))
   return app
 }

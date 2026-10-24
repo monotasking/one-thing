@@ -71,6 +71,8 @@
           "args": {
             "path": "a.ts"
           },
+          "startedAt": 3004,
+          "endedAt": 3005,
           "status": "done",
           "ok": true,
           "result": {

@@ -6,6 +6,9 @@ import { sessionContract } from '@onething/contract/session'
 import { foldAll, type FoldedSession } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { describe, expect, it, vi } from 'vitest'
+import { toolResultReference } from '../../content/tools/result'
+import { formatBytes } from '../../format/quantity'
+import { t } from '../../i18n'
 import type { ChatRegistryHooks } from '../chat-backend'
 import { selectEngineBusy } from '../chat-backend'
 import { createNextChatMachine, type NextChatMachine } from './chat-machine-next'
@@ -82,7 +85,7 @@ function harness(sessionId: string, handlers: Record<string, Handler>) {
   const hooks = registry()
   const machine = createNextChatMachine(sessionId, hooks, { api: backend.api, raf: (run) => frames.push(run), now: () => 42 })
   const flush = () => frames.splice(0).forEach((run) => run())
-  return { machine, backend, hooks, flush }
+  return { machine, backend, hooks, flush, pendingFrames: () => frames.length }
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -496,7 +499,7 @@ describe('chat-machine-next:发送与停止', () => {
 })
 
 describe('chat-machine-next:这一笔交空的那几格', () => {
-  it('权限、大结果是空表;上一页、重试恒 false;起底之后没有更早的', async () => {
+  it('权限是空表、取件表起手是空的;上一页、重试恒 false;起底之后没有更早的;对不上的取件是恒等', async () => {
     const h = await opened()
     const state = h.machine.getState()
     expect(state.permissions).toEqual({})
@@ -515,5 +518,131 @@ describe('chat-machine-next:这一笔交空的那几格', () => {
     h.machine.handleRecord(record(10, 'message/user', { id: 'm2', branchId: 'main', content: 'x', attachments: [], source: 'user' }))
     h.flush()
     expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+  })
+})
+
+/* ── 笔 6a:工具卡与大内容 ──────────────────────────────────────────────── */
+
+/** basic-turn 之后接一轮带一次工具调用的回答;`result` 缺席 = 那次调用还没结果、这一轮还在跑。 */
+function withToolTurn(tool: { id: string; toolId: string; args: unknown }, result?: Record<string, unknown>, userContent: unknown = '跑一下'): FoldedSession {
+  const base = fixture('basic-turn').records
+  let seq = base.length
+  const next = (type: string, data: Record<string, unknown>) => record((seq += 1), type, data)
+  const extra = [
+    next('message/user', { id: 'm2', branchId: 'main', content: userContent, attachments: [], source: 'user' }),
+    runStart((seq += 1), 'r2', 'm2'),
+    next('toolCall/call', { runId: 'r2', requestIndex: 0, ...tool }),
+    ...(result ? [next('toolCall/result', { runId: 'r2', id: tool.id, ...result }), next('run/end', { runId: 'r2', outcome: 'completed' })] : []),
+  ]
+  return foldAll('basic', [...base, ...extra])
+}
+
+const lastCall = (machine: NextChatMachine) => machine.getState().messages.at(-1)!.toolCalls![0]!
+
+describe('chat-machine-next:工具卡与大内容(笔 6a)', () => {
+  it('tool.output 进尾巴表:在跑的那张卡挂上最后几行、按帧推屏、活性读数前进;别的会话的不收;结果落账后尾巴撤下,卡上是结果与退出码,迟到的批不再挂', async () => {
+    const fold = withToolTurn({ id: 'b1', toolId: 'bash', args: { command: 'seq 1 3' } })
+    const h = harness('basic', { get: () => fold })
+    await h.machine.open()
+    expect(lastCall(h.machine)).toMatchObject({ status: 'executing', arguments: { command: 'seq 1 3' } })
+    h.machine.handleToolOutput({ sessionId: 'basic', runId: 'r2', toolCallId: 'b1', seq: 1, text: '1\r\n' })
+    h.machine.handleToolOutput({ sessionId: 'other', runId: 'r2', toolCallId: 'b1', seq: 2, text: 'X\r\n' })
+    h.flush()
+    expect(lastCall(h.machine)).toMatchObject({ status: 'executing', progress: { outputTail: '1' }, liveAt: 42 })
+    expect(h.machine.getState().lastActivityAt).toBe(42)
+    h.machine.handleToolOutput({ sessionId: 'basic', runId: 'r2', toolCallId: 'b1', seq: 2, text: '2\r\n3\r\n' })
+    h.flush()
+    expect(lastCall(h.machine).progress).toEqual({ outputTail: '1\n2\n3' })
+
+    h.machine.handleRecord(record(fold.lastSeq + 1, 'toolCall/result', { runId: 'r2', id: 'b1', result: { text: '1\n2\n3\n[exit 0]' }, ok: true, decision: 'allow' }))
+    h.machine.handleToolOutput({ sessionId: 'basic', runId: 'r2', toolCallId: 'b1', seq: 3, text: 'late\r\n' })
+    h.flush()
+    expect(lastCall(h.machine)).toMatchObject({ status: 'completed', result: { output: '1\n2\n3\n[exit 0]', metadata: { exitCode: 0 } } })
+    expect(lastCall(h.machine)).not.toHaveProperty('progress')
+  })
+
+  it('展开一张结果进了 blob 的卡:fetchToolResult 走 session.blob,取件那一格 loading → 撤掉,那条消息换成全文、别的消息原样;在飞与到手之后都不重发', async () => {
+    const ref = { hash: 'd'.repeat(64), bytes: 700_000, mime: 'text/plain' }
+    const fold = withToolTurn({ id: 'big', toolId: 'bash', args: { command: 'cat big' } }, { result: { text: { ref } }, ok: true, decision: 'allow' })
+    const answer = held<unknown>()
+    const h = harness('basic', { get: () => fold, blob: () => answer.promise })
+    await h.machine.open()
+    const before = h.machine.getState().messages
+    const reference = toolResultReference(lastCall(h.machine))!
+    expect(reference).toEqual({ toolCallId: 'big', slot: 'result', bytes: 700_000, hash: ref.hash })
+    h.machine.getState().fetchToolResult(reference)
+    expect(h.machine.getState().toolResults).toEqual({ big: 'loading' })
+    h.machine.getState().fetchToolResult(reference)
+    await until(() => h.backend.named('blob').length === 1, '发出 blob')
+    expect(h.backend.named('blob')[0]?.input).toEqual({ sessionId: 'basic', hash: ref.hash })
+    answer.release({ hash: ref.hash, bytes: 700_000, mime: 'text/plain', text: 'FULL\n[exit 0]' })
+    await until(() => !('big' in h.machine.getState().toolResults), '取件那一格撤掉')
+    expect(h.machine.getState().toolResults).toEqual({})
+    expect(lastCall(h.machine).result).toEqual({ output: 'FULL\n[exit 0]', metadata: { exitCode: 0 } })
+    expect(h.machine.getState().messages[0]).toBe(before[0])
+    h.machine.getState().fetchToolResult(reference)
+    await settle()
+    expect(h.backend.named('blob')).toHaveLength(1)
+  })
+
+  it('取不到(具名错误)→ 取件那一格 failed、卡上还是引用;再展开再取一次,这次取到就换上', async () => {
+    const ref = { hash: 'e'.repeat(64), bytes: 70_000, mime: 'text/plain' }
+    const fold = withToolTurn({ id: 'big', toolId: 'read', args: { path: 'a' } }, { result: { text: { ref } }, ok: true, decision: 'allow' })
+    let fail = true
+    const h = harness('basic', {
+      get: () => fold,
+      blob: () => {
+        if (fail) throw Object.assign(new Error(), { code: 'BLOB_NOT_FOUND', message: '没有引用过' })
+        return { hash: ref.hash, bytes: 70_000, mime: 'text/plain', text: '文件内容' }
+      },
+    })
+    await h.machine.open()
+    const reference = toolResultReference(lastCall(h.machine))!
+    h.machine.getState().fetchToolResult(reference)
+    await until(() => h.machine.getState().toolResults.big === 'failed', 'failed')
+    expect(toolResultReference(lastCall(h.machine))).toEqual(reference)
+    fail = false
+    h.machine.getState().fetchToolResult(reference)
+    await until(() => !('big' in h.machine.getState().toolResults), '再取一次')
+    expect(lastCall(h.machine).result).toEqual({ output: '文件内容' })
+  })
+
+  it('展开一张截过的卡:fetchToolResult 走 session.toolOutput({callId});答全文换上全文,答 cleared 换成截过的那份加一句「完整输出只在对话进行中保留」', async () => {
+    const cut = { result: { text: '前 32KB', fullBytes: 90_000 }, ok: true, decision: 'allow' }
+    const full = harness('basic', { get: () => withToolTurn({ id: 'q', toolId: 'mcp_query', args: { q: 1 } }, cut), toolOutput: () => ({ text: '完整的' }) })
+    await full.machine.open()
+    full.machine.getState().fetchToolResult(toolResultReference(lastCall(full.machine))!)
+    await until(() => (lastCall(full.machine).result as { output?: string }).output === '完整的', '全文')
+    expect(full.backend.named('toolOutput')[0]?.input).toEqual({ sessionId: 'basic', callId: 'q' })
+
+    const cleared = harness('basic', { get: () => withToolTurn({ id: 'q', toolId: 'mcp_query', args: { q: 1 } }, cut), toolOutput: () => ({ cleared: true }) })
+    await cleared.machine.open()
+    cleared.machine.getState().fetchToolResult(toolResultReference(lastCall(cleared.machine))!)
+    await until(() => toolResultReference(lastCall(cleared.machine)) === undefined, 'cleared')
+    expect(lastCall(cleared.machine).result).toEqual({ output: `前 32KB\n\n${t('chat.tool.nextFullOutputCleared')}` })
+    expect(cleared.machine.getState().toolResults).toEqual({})
+  })
+
+  it('超过 64KB 的正文不挡首屏:session.get 回来先画带大小的占位,之后才逐份取 session.blob(同时一发),取到只换那一条', async () => {
+    const userRef = { hash: 'f'.repeat(64), bytes: 80_000, mime: 'text/plain' }
+    const fold = withToolTurn({ id: 'b1', toolId: 'bash', args: { command: 'x' } }, { result: { text: 'ok' }, ok: true, decision: 'allow' }, { ref: userRef })
+    const answer = held<unknown>()
+    const h = harness('basic', { get: () => fold, blob: () => answer.promise })
+    await h.machine.open()
+    const first = h.machine.getState().messages
+    expect(first[2]?.content).toBe(t('chat.nextBlobPending', { size: formatBytes(80_000) }))
+    expect(h.backend.named('blob')).toHaveLength(0)
+    await until(() => h.backend.named('blob').length === 1, '排队取正文')
+    expect(h.backend.calls.map((c) => c.name)).toEqual(['get', 'blob'])
+    answer.release({ hash: userRef.hash, bytes: 80_000, mime: 'text/plain', text: '一段很长的问话' })
+    await until(() => h.pendingFrames() > 0, '取到之后排了一帧推屏')
+    h.flush()
+    const after = h.machine.getState().messages
+    expect(after[2]?.content).toBe('一段很长的问话')
+    expect(after[0]).toBe(first[0])
+    expect(after[3]).toBe(first[3])
+    await settle()
+    expect(h.backend.named('blob')).toHaveLength(1)
+    expect(h.backend.peak('blob')).toBe(1)
   })
 })

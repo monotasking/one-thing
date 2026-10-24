@@ -68,6 +68,8 @@
             "path": "/notes/a.md",
             "content": "a"
           },
+          "startedAt": 3004,
+          "endedAt": 3009,
           "status": "done",
           "ok": true,
           "result": {
@@ -84,6 +86,8 @@
             "path": "/notes/b.md",
             "content": "b"
           },
+          "startedAt": 3010,
+          "endedAt": 3013,
           "status": "done",
           "ok": true,
           "result": {

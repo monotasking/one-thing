@@ -7,7 +7,7 @@ import { nextStream, type NextStream } from './next-stream'
  *
  * 三件事,前两件与旧实现(`../chat-backend-legacy.ts`)一一对得上:
  *  · 造机器 —— `chat-machine-next.ts` 的 `createNextChatMachine`;
- *  · 分推送 —— 全局流(`next-stream.ts`)上的账本记录按 `sessionId`、`part.chunk` 按载荷里的
+ *  · 分推送 —— 全局流(`next-stream.ts`)上的账本记录按 `sessionId`、`part.chunk` 与 `tool.output`(笔 6a)按载荷里的
  *    `sessionId` 分给收件人表上那一台。订阅**这一套只有一份**,第一台机器起底时才订、幂等;只喂这里造的机器
  *    (收件人表交来的是 `ChatSource`,经 `machines` 那张表拿带进料口的那一面 —— 就是同一个对象);
  *  · **流断过又接上了,叫活着的机器补齐**(笔 4,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §3 / §6 笔 4):
@@ -59,6 +59,10 @@ export class NextChatBackend implements ChatBackend {
       const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
       if (typeof sessionId === 'string') this.#find(sessionId)?.handleChunk(payload)
     })
+    const offToolOutput = stream.onSignal('tool.output', (payload) => {
+      const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
+      if (typeof sessionId === 'string') this.#find(sessionId)?.handleToolOutput(payload)
+    })
     // `first` = 这条流第一次接上:那时机器还在等 `ready()` 才起底,不用补。之后每一次都是重连。
     const offReady = stream.onReady(({ first }) => {
       if (!first) this.#catchUpAll()
@@ -66,6 +70,7 @@ export class NextChatBackend implements ChatBackend {
     this.#unsubscribe = () => {
       offRecord()
       offChunk()
+      offToolOutput()
       offReady()
     }
     await stream.ready()

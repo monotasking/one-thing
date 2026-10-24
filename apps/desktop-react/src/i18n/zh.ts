@@ -924,6 +924,11 @@ export const zh = {
   'chat.agentNotice.untitled': '{agent} 发来通知',
   /* S4-b 笔 2:连新后端时附件还没接上(笔 9),带文件的那一条当场变失败、说这一句。 */
   'chat.nextAttachmentsPending': '新后端还不收附件,这一条没有发出去',
+  /* S4-b 笔 6a:新后端里超过 64KB 的正文只在账本里留一枚引用,取回来之前屏上是这一句;
+   * 工具结果截过、完整输出已经清掉(对话结束了)时接在截过的那份后面的一句。 */
+  'chat.nextBlobPending': '(这段内容 {size},正在取…)',
+  'chat.nextBlobFailed': '(这段内容 {size},读不到)',
+  'chat.tool.nextFullOutputCleared': '完整输出只在对话进行中保留',
 
   /* ── 工具卡(C2-a:一种卡 / 头行 / 三段流中态)──────────────────────────
    * 成果词是**事实的复述**,不是打卡词:「N 行」「+a −d」「退出 0」都在说这次

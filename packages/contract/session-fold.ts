@@ -39,7 +39,7 @@ export interface FoldedBranch {
 export type FoldedPart =
   | { readonly kind: 'text' | 'reasoning'; readonly requestIndex: number; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
   | { readonly kind: 'image'; readonly requestIndex: number; readonly content: Inline | Ref; readonly annotations?: Readonly<Record<string, unknown>>; readonly truncated: boolean }
-  | { readonly kind: 'tool'; readonly requestIndex: number; readonly id: string; readonly toolId: string; readonly args: unknown; readonly status: 'pending' | 'done'; readonly ok?: boolean; readonly result?: ToolResult; readonly decision?: PermissionDecision }
+  | { readonly kind: 'tool'; readonly requestIndex: number; readonly id: string; readonly toolId: string; readonly args: unknown; readonly startedAt: number; readonly endedAt?: number; readonly status: 'pending' | 'done'; readonly ok?: boolean; readonly result?: ToolResult; readonly decision?: PermissionDecision }
 
 export interface FoldedUserMessage {
   readonly role: 'user'
@@ -219,10 +219,10 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'part/end':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, contentPart(record.data.kind, record.data.requestIndex, record.data.content, record.data.annotations, record.data.truncated === true)] }))
     case 'toolCall/call':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', requestIndex: record.data.requestIndex, id: record.data.id, toolId: record.data.toolId, args: record.data.args, status: 'pending' }] }))
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', requestIndex: record.data.requestIndex, id: record.data.id, toolId: record.data.toolId, args: record.data.args, startedAt: record.time, status: 'pending' }] }))
     case 'toolCall/result':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: m.parts.map((p) => p.kind === 'tool' && p.id === record.data.id
-        ? { ...p, status: 'done', ok: record.data.ok, result: record.data.result, ...(record.data.decision === undefined ? {} : { decision: record.data.decision }) }
+        ? { ...p, endedAt: record.time, status: 'done', ok: record.data.ok, result: record.data.result, ...(record.data.decision === undefined ? {} : { decision: record.data.decision }) }
         : p) }))
     case 'permission/asked':
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }

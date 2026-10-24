@@ -1,7 +1,8 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
-import { fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
+import { fold as foldRecord, type FoldedPart, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
+import type { Ref } from '@onething/contract/shapes'
 import { createStore } from 'zustand/vanilla'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
@@ -9,9 +10,11 @@ import { selectEngineBusy, type ChatRegistryHooks, type ChatSource, type ChatSou
 import { reconcileOverlay, userMessageIds, type PendingSend } from '../chat-fold'
 import { markFirstScreenLanded, markFirstScreenPending } from '../first-screen'
 import { messageOf } from '../kernel'
+import { pageResultKey, type PageResultReference } from '../page-results'
 import { NO_PERMISSION_ASKS } from '../permission-ask'
-import { foldedView, type LivePart } from './folded-view'
+import { foldedView, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
+import { ToolTails, toolOutputOf } from './tool-tails'
 import { nextApi } from './next-connection'
 
 /**
@@ -24,7 +27,8 @@ import { nextApi } from './next-connection'
  *
  * ── 一句话 ────────────────────────────────────────────────────────────
  * **屏幕上那棵树 = 契约 `fold` 折出来的会话 + 在飞的块 + overlay**,摆成旧形那一步是纯函数
- * `folded-view.ts`,在飞的块按 seq 接是 `live-parts.ts`。这只文件里没有一处「从记录推导消息结构」的代码。
+ * `folded-view.ts`,在飞的块按 seq 接是 `live-parts.ts`,在跑的工具的输出尾巴是 `tool-tails.ts`。这只文件里没有一处
+ * 「从记录推导消息结构」的代码。
  *
  * ── 取数与增量 ─────────────────────────────────────────────────────────
  *  1. **起底**:先等全局流接上(`registry.ensureSubscribed()`,先订上再拉),再 `session.get` 整份折账;
@@ -38,20 +42,26 @@ import { nextApi } from './next-connection'
  *  4. **又接上了**(流断过,`handleReconnect`):补一发 `ledger({after})`,补完这条会话还有在跑的轮就再问
  *     `inFlight`。补齐时在飞表里没有、账本里也还没有的块,手里那截字留着(§3,判词在 `live-parts.ts` 头上);
  *  5. **停靠着又接上了**(`deferCatchUp` / `runDeferredCatchUp`):先只攒着、不发请求,由 `chat-backend-next.ts`
- *     排队逐台补(同时最多一发);排到之前被取回来(`open()`)就当场补。
+ *     排队逐台补(同时最多一发);排到之前被取回来(`open()`)就当场补;
+ *  6. **工具的实时输出**(笔 6a):`tool.output` 进尾巴表(`tool-tails.ts`),卡上挂成 `progress.outputTail`;那次调用的
+ *     `toolCall/result` 落账(或整轮收场)时撤下。掉线期间的不补(契约 `recover: null`);
+ *  7. **大内容**(笔 6a):超过 64KB 的正文在 `compose` 之后排队逐份取(`session.blob`,同时一发,让出首屏那一帧);
+ *     工具结果的全文等抽屉展开时调 `fetchToolResult` 才取(进了 blob 的走 `session.blob`,截过的走
+ *     `session.toolOutput`),取件进度落在 `toolResults` 那一格,取回来的全文只换含它的那一条消息。
  *
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
  * 权限卡(笔 10:`permissions` 恒空表,`respondPermission` 不做事)、重试(笔 7:`regenerate` 恒 false)、
- * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、大结果(笔 6:`fetchToolResult` 不做事,
- * `toolResults` 恒空表)、附件(笔 9:带文件的发送当场失败并说一句)。
+ * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、附件(笔 9:带文件的发送当场失败并说一句)。
  */
 export interface NextChatMachine extends ChatSource {
   /** 这条会话的一条账本记录(全局流按 `sessionId` 分进来)。 */
   handleRecord: (record: SealedSessionRecord) => void
   /** 这条会话的一帧 `part.chunk`。 */
   handleChunk: (payload: unknown) => void
+  /** 这条会话的一批 `tool.output`(在跑的工具的实时输出)。 */
+  handleToolOutput: (payload: unknown) => void
   /**
    * 全局流断过又接上了,这台在册:当场补齐(`ledger({after})`,再按需 `inFlight`),补完 resolve。
    * 补齐期间当前内容一像素不动;没起过底就是恒等(起底时整份里都有)。
@@ -94,8 +104,8 @@ const CHUNK_KINDS = new Set(['text', 'reasoning', 'image', 'tool_input'])
 
 type ChunkFrame = LivePart & { sessionId: string }
 
-/** `part.chunk` 的载荷(契约 `partChunkSignalSchema` 的形);形不对就交回 undefined。 */
-function chunkOf(payload: unknown): ChunkFrame | undefined {
+/** `part.chunk` 的载荷(契约 `partChunkSignalSchema` 的形);形不对就交回 undefined。`at` 是本机收到它的时刻。 */
+function chunkOf(payload: unknown, at: number): ChunkFrame | undefined {
   if (!payload || typeof payload !== 'object') return undefined
   const p = payload as Record<string, unknown>
   if (typeof p.sessionId !== 'string' || typeof p.runId !== 'string') return undefined
@@ -110,6 +120,7 @@ function chunkOf(payload: unknown): ChunkFrame | undefined {
     kind: p.kind as LivePart['kind'],
     text: p.text,
     seq: p.seq,
+    at,
     ...(tool && typeof tool.id === 'string' && typeof tool.name === 'string' ? { tool: { id: tool.id, name: tool.name } } : {}),
   }
 }
@@ -154,6 +165,16 @@ export function createNextChatMachine(
   let idleWaiters: Array<() => void> = []
   /** 在飞表(键 `runId:请求:块`,按 seq 接)。 */
   const live = new LiveParts()
+  /** 在跑的工具此刻的输出尾巴(按 `toolCallId`)。 */
+  const tails = new ToolTails()
+  /** 取回来的 blob(按哈希):正文自己排队取,工具结果展开时取。 */
+  const blobBodies = new Map<string, BlobBody>()
+  /** 取回来的截过的工具结果全文(按 `toolCallId`)。 */
+  const fullOutputs = new Map<string, FullOutput>()
+  /** 等着取的正文 blob(先来先取,同时一发)。 */
+  let blobQueue: Ref[] = []
+  const blobQueued = new Set<string>()
+  let blobBusy = false
   let lastDelta: { messageId: string; at: number } | undefined
   let lastActivity: { messageId: string; at: number } | undefined
   /** 起底 / 补齐的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
@@ -174,16 +195,18 @@ export function createNextChatMachine(
     load: () => Promise<void>
     onRecord: (record: SealedSessionRecord) => void
     onChunk: (payload: unknown) => void
+    onToolOutput: (payload: unknown) => void
     onReconnect: () => Promise<void>
     defer: () => boolean
     runDeferred: () => Promise<void>
+    fetchResult: (ref: PageResultReference) => void
     tearDown: () => void
   } | undefined
 
   const store = createStore<ChatSourceState>()((set, get) => {
     function compose(): void {
       if (!fold || disposed) return
-      const view = foldedView(fold, live.values())
+      const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs })
       const activeMessageId = view.activeMessageId
       set({
         status: 'ready',
@@ -195,6 +218,7 @@ export function createNextChatMachine(
         lastActivityAt: activeMessageId !== undefined && lastActivity?.messageId === activeMessageId ? lastActivity.at : undefined,
         overlay: reconcileOverlay(get().overlay, view.messages),
       })
+      if (view.missingBlobs.length > 0) wantBlobs(view.missingBlobs)
     }
 
     function schedulePush(): void {
@@ -211,10 +235,115 @@ export function createNextChatMachine(
       })
     }
 
-    function markActivity(part: LivePart): void {
+    function markActivity(runId: string, delta: boolean): void {
       const at = now()
-      if (part.kind === 'text' || part.kind === 'reasoning') lastDelta = { messageId: part.runId, at }
-      lastActivity = { messageId: part.runId, at }
+      if (delta) lastDelta = { messageId: runId, at }
+      lastActivity = { messageId: runId, at }
+    }
+
+    /* ── 大内容 ────────────────────────────────────────────────────────── */
+
+    /** 正文里还没到手的那几份排进队;队空着就起一发(让出这一帧:首屏先画占位)。 */
+    function wantBlobs(refs: readonly Ref[]): void {
+      for (const ref of refs) {
+        if (blobBodies.has(ref.hash) || blobQueued.has(ref.hash)) continue
+        blobQueued.add(ref.hash)
+        blobQueue.push(ref)
+      }
+      if (!blobBusy && blobQueue.length > 0) {
+        blobBusy = true
+        setTimeout(() => void fetchNextBlob(), 0)
+      }
+    }
+
+    async function fetchNextBlob(): Promise<void> {
+      const ref = blobQueue.shift()
+      if (!ref || disposed) {
+        blobBusy = false
+        return
+      }
+      const token = openSeq
+      let body: BlobBody
+      try {
+        body = await readBlob(ref.hash)
+      } catch {
+        body = { failed: true }
+      }
+      if (token !== openSeq || disposed) return
+      blobBodies.set(ref.hash, body)
+      blobQueued.delete(ref.hash)
+      schedulePush()
+      if (blobQueue.length > 0) setTimeout(() => void fetchNextBlob(), 0)
+      else blobBusy = false
+    }
+
+    async function readBlob(hash: string): Promise<BlobBody> {
+      const client = await api()
+      const got = await client.queries.blob({ sessionId, hash })
+      return 'text' in got ? { text: got.text } : { base64: got.base64, mime: got.mime }
+    }
+
+    /** 取件进度那一格:`undefined` = 撤掉(取到了,或不用取了)。 */
+    function markToolResult(key: string, state: 'loading' | 'failed' | undefined): void {
+      const prev = get().toolResults
+      if (state === undefined) {
+        if (!(key in prev)) return
+        const next = { ...prev }
+        delete next[key]
+        set({ toolResults: Object.keys(next).length === 0 ? NO_TOOL_RESULT_FETCHES : next })
+        return
+      }
+      if (prev[key] !== state) set({ toolResults: { ...prev, [key]: state } })
+    }
+
+    /**
+     * 展开了一张结果还没到手的卡(`ToolDrawer` 挂载那一刻)。幂等:在飞的不重发,到手了的当场返回;上一次取不到的
+     * 再取一次。从哪取由折账说(那次调用的结果是 blob 引用就 `session.blob`,截过就 `session.toolOutput`),不看引用上的
+     * 那枚 `hash`(那是缓存键)。
+     */
+    function fetchResult(ref: PageResultReference): void {
+      if (!sessionId || !fold || disposed) return
+      const key = pageResultKey(ref)
+      if (get().toolResults[key] === 'loading') return
+      const part = toolPartOf(fold, ref.toolCallId)
+      const result = part?.status === 'done' ? part.result : undefined
+      if (!result) return
+      const blobRef = 'ref' in result ? result.ref : typeof result.text === 'string' ? undefined : result.text.ref
+      if (!blobRef && !('text' in result && result.fullBytes !== undefined)) return
+      if (blobRef) {
+        const held = blobBodies.get(blobRef.hash)
+        if (held && !('failed' in held)) return
+        blobBodies.delete(blobRef.hash)
+      } else if (fullOutputs.has(ref.toolCallId)) {
+        return
+      }
+      const token = openSeq
+      markToolResult(key, 'loading')
+      void (async () => {
+        try {
+          if (blobRef) {
+            const body = await readBlob(blobRef.hash)
+            if (token !== openSeq || disposed) return
+            // 取到的是二进制而它又不是图片:屏上没有画法,照「读不到」说(与旧机器的大结果同一句)。
+            if ('base64' in body && !body.mime?.startsWith('image/')) {
+              markToolResult(key, 'failed')
+              return
+            }
+            blobBodies.set(blobRef.hash, body)
+          } else {
+            const client = await api()
+            const got = await client.queries.toolOutput({ sessionId, callId: ref.toolCallId })
+            if (token !== openSeq || disposed) return
+            fullOutputs.set(ref.toolCallId, 'text' in got ? { text: got.text } : { cleared: true })
+          }
+          // 先换消息、再撤进度那一格:同一拍里两件事,抽屉不会先看到一帧「展开时取」。
+          compose()
+          markToolResult(key, undefined)
+        } catch {
+          if (token !== openSeq || disposed) return
+          markToolResult(key, 'failed')
+        }
+      })()
     }
 
     /* ── 记录 ──────────────────────────────────────────────────────────── */
@@ -231,6 +360,7 @@ export function createNextChatMachine(
     function foldIn(record: SealedSessionRecord): void {
       fold = foldRecord(fold!, record)
       live.retire(record)
+      tails.retire(record)
       if (record.type === 'run/end') registry.announceRunEnded(sessionId)
     }
 
@@ -267,6 +397,7 @@ export function createNextChatMachine(
       if (token !== openSeq || disposed) return 'stale'
       fold = got
       live.pruneAgainst(got)
+      tails.pruneAgainst(got)
       drainPending()
       return pending.length > 0 ? 'gap' : 'ok'
     }
@@ -340,7 +471,7 @@ export function createNextChatMachine(
     function takeChunk(frame: ChunkFrame, listed: ReadonlySet<string> | undefined): void {
       const verdict = live.chunk(frame)
       if (verdict === 'applied') {
-        markActivity(frame)
+        markActivity(frame.runId, frame.kind === 'text' || frame.kind === 'reasoning')
         schedulePush()
         return
       }
@@ -372,7 +503,7 @@ export function createNextChatMachine(
           for (const key of live.adopt(answer)) {
             listed.add(key)
             const part = live.get(key)
-            if (part) markActivity(part)
+            if (part) markActivity(part.runId, part.kind === 'text' || part.kind === 'reasoning')
           }
         }
       } catch {
@@ -510,13 +641,23 @@ export function createNextChatMachine(
 
     function onChunk(payload: unknown): void {
       if (disposed) return
-      const frame = chunkOf(payload)
+      const frame = chunkOf(payload, now())
       if (!frame || frame.sessionId !== sessionId) return
       if (askBusy) {
         stash(frame)
         return
       }
       takeChunk(frame, undefined)
+    }
+
+    /** 一批工具输出:进尾巴表,接上了就按帧推屏(起底之前收下的,起底之后一起画)。 */
+    function onToolOutput(payload: unknown): void {
+      if (disposed) return
+      const frame = toolOutputOf(payload)
+      if (!frame || frame.sessionId !== sessionId) return
+      if (!tails.push(frame, now())) return
+      markActivity(frame.runId, false)
+      schedulePush()
     }
 
     /** 又接上了(在册):欠一发 `ledger` 与一次 `inFlight`,当场做;没起过底时等起底那一发回来再做。 */
@@ -585,13 +726,19 @@ export function createNextChatMachine(
       pending = []
       backlog = []
       live.clear()
+      tails.clear()
+      blobBodies.clear()
+      fullOutputs.clear()
+      blobQueue = []
+      blobQueued.clear()
+      blobBusy = false
       lastDelta = undefined
       lastActivity = undefined
       pushScheduled = false
       settleIdle()
     }
 
-    internals = { load, onRecord, onChunk, onReconnect, defer, runDeferred, tearDown }
+    internals = { load, onRecord, onChunk, onToolOutput, onReconnect, defer, runDeferred, fetchResult, tearDown }
 
     return {
       sessionId,
@@ -685,8 +832,8 @@ export function createNextChatMachine(
       respondPermission: () => undefined,
       // 上一页是笔 11(`session.page`)。
       loadOlder: () => false,
-      // 大结果是笔 6(`session.toolOutput` / `session.blob`)。
-      fetchToolResult: () => undefined,
+      // 抽屉展开时取结果全文(`fetchResult`,幂等)。
+      fetchToolResult: (ref) => internals?.fetchResult(ref),
 
       dismiss: (entryId) => {
         set((prev) => ({ overlay: prev.overlay.filter((entry) => entry.id !== entryId) }))
@@ -709,9 +856,20 @@ export function createNextChatMachine(
     open: () => inner.load(),
     handleRecord: (record) => inner.onRecord(record),
     handleChunk: (payload) => inner.onChunk(payload),
+    handleToolOutput: (payload) => inner.onToolOutput(payload),
     handleReconnect: () => inner.onReconnect(),
     deferCatchUp: () => inner.defer(),
     runDeferredCatchUp: () => inner.runDeferred(),
     dispose: () => inner.tearDown(),
   }
+}
+
+/** 折账里那一次工具调用(从最近的消息往前找;只在人展开一张卡时调)。 */
+function toolPartOf(fold: FoldedSession, toolCallId: string): Extract<FoldedPart, { kind: 'tool' }> | undefined {
+  for (let i = fold.messages.length - 1; i >= 0; i -= 1) {
+    const message = fold.messages[i]!
+    if (message.role !== 'assistant') continue
+    for (const part of message.parts) if (part.kind === 'tool' && part.id === toolCallId) return part
+  }
+  return undefined
 }

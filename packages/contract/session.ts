@@ -7,6 +7,12 @@ import { pickMatchSchema, type Page } from './shapes.js'
 
 export type ToolOutput = { readonly text: string } | { readonly cleared: true }
 
+export type SessionBlob =
+  | { readonly hash: string; readonly bytes: number; readonly mime: string | null; readonly text: string }
+  | { readonly hash: string; readonly bytes: number; readonly mime: string | null; readonly base64: string }
+
+export const BLOB_HASH_PATTERN = /^[0-9a-f]{64}$/
+
 export interface SessionBudget {
   readonly runId: string
   readonly requestIndex: number
@@ -97,7 +103,7 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复、进了 blobs/ 的大内容。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
       description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
@@ -206,6 +212,11 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: z.object({ sessionId: z.string().min(1), callId: z.string().min(1) }),
       output: z.custom<ToolOutput>(),
     },
+    blob: {
+      description: '会话里一份进了 blobs/ 的内容,按 sha256 取:超过 64KB 的正文、思考、用户消息、压缩摘要、工具结果在账本里只留 { hash, bytes, mime } 引用,全文在这里。只给这个会话账本里引用过的哈希,没引用过的、别的会话的一律答 BLOB_NOT_FOUND;hash 是 64 位小写十六进制。引用的 mime 是 text/ 开头的答 text(按 UTF-8 解),别的(图片这类二进制,或引用没写 mime)答 base64;两种都带 hash、bytes(文件的字节数)与 mime(引用没写是 null)',
+      input: z.object({ sessionId: z.string().min(1), hash: z.string().regex(BLOB_HASH_PATTERN) }),
+      output: z.custom<SessionBlob>(),
+    },
     budget: {
       description: '最近一次模型请求的上下文预算:system 按段、环境消息、工具按条(带来源)、历史按角色、图片与 PDF 附件按个各占多少字符与估算 token,加服务商报回的真实用量',
       input: sessionIdInput,
@@ -256,6 +267,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     ATTACHMENT_TYPE_UNSUPPORTED: '这种文件模型看不了',
     ATTACHMENT_TEXT_TOO_LARGE: '文本附件超过 256KB:放进工作目录让模型用 read 读,或拆小',
     ATTACHMENT_UNSUPPORTED_BY_MODEL: '会话当前的模型看不了这种附件(图片或 PDF):换一个看得了的模型再发',
+    BLOB_NOT_FOUND: '这个会话的账本里没有引用过这个哈希(没引用过的、别的会话的都答这个),或引用了但文件已不在',
   },
 })
 

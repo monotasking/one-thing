@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
-import type { SessionBudget, SessionStatus } from '@onething/contract/session'
-import type { Attachment, Inline } from '@onething/contract/shapes'
+import type { SessionBlob, SessionBudget, SessionStatus } from '@onething/contract/session'
+import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { messagesOnBranch } from '@onething/contract/session-branch'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
@@ -620,6 +620,16 @@ export class Session {
     return this.ledger.readScratch(callId)
   }
 
+  async blob(hash: string): Promise<SessionBlob> {
+    const ref = referencedRef(this.state, hash)
+    const bytes = ref === null ? null : await this.ledger.blobs.get(hash).catch(() => null)
+    if (ref === null || bytes === null) throw new ContractError('BLOB_NOT_FOUND', `会话 ${this.id} 的账本里没有引用过 ${hash}`)
+    const mime = ref.mime ?? null
+    return mime !== null && mime.startsWith('text/')
+      ? { hash, bytes: bytes.length, mime, text: bytes.toString('utf8') }
+      : { hash, bytes: bytes.length, mime, base64: bytes.toString('base64') }
+  }
+
   async budget(): Promise<SessionBudget | null> {
     const records = await this.records()
     for (let i = records.length - 1; i >= 0; i--) {
@@ -686,6 +696,16 @@ function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {
     const message = state.messages[i]
     if (message.role !== 'assistant') continue
     if (message.status === 'completed' || message.status === 'failed' || message.status === 'aborted') return message.status
+  }
+  return null
+}
+
+function referencedRef(value: unknown, hash: string): Ref | null {
+  if (typeof value !== 'object' || value === null) return null
+  if (isRef(value) && value.hash === hash) return value
+  for (const child of Array.isArray(value) ? value : Object.values(value)) {
+    const found = referencedRef(child, hash)
+    if (found !== null) return found
   }
   return null
 }

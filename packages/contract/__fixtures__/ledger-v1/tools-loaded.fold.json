@@ -68,6 +68,8 @@
               "github"
             ]
           },
+          "startedAt": 4004,
+          "endedAt": 4006,
           "status": "done",
           "ok": true,
           "result": {
@@ -83,6 +85,8 @@
           "args": {
             "state": "open"
           },
+          "startedAt": 4008,
+          "endedAt": 4009,
           "status": "done",
           "ok": true,
           "result": {

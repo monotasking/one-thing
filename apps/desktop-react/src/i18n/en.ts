@@ -794,6 +794,11 @@ export const en: Record<MessageKey, string> = {
   'chat.agentNotice.untitled': '{agent} sent a notification',
   /* S4-b step 2: attachments are not wired to the new backend yet (step 9). */
   'chat.nextAttachmentsPending': 'The new backend does not take attachments yet; this message was not sent',
+  /* S4-b step 6a: on the new backend text over 64KB is only a reference in the ledger until it is fetched;
+   * the last line is appended to a truncated tool result whose full output is gone (the conversation ended). */
+  'chat.nextBlobPending': '(This content is {size} — loading…)',
+  'chat.nextBlobFailed': '(This content is {size} and could not be loaded)',
+  'chat.tool.nextFullOutputCleared': 'The full output is only kept while the conversation is running',
 
   /* ── tool card (C2-a: one card, head row, three streaming stages) ───── */
   'chat.tool.lines': '{n} lines',

@@ -318,9 +318,9 @@ describe('目录的纯函数', () => {
   it('一行:本地时间 MM-DD HH:MM、用户与助手各取第一个非空行、超过 80 字截成 79 字加省略号、附件只出名字、工具次数、行末 #<那一轮用户消息的 id>、没有文字写(无文字)', () => {
     const parts: FoldedAssistantMessage['parts'] = [
       { kind: 'reasoning', requestIndex: 0, content: '想一想', truncated: false },
-      { kind: 'tool', requestIndex: 0, id: 'c1', toolId: 'read', args: {}, status: 'done' },
+      { kind: 'tool', requestIndex: 0, id: 'c1', toolId: 'read', args: {}, startedAt: 0, status: 'done' },
       { kind: 'text', requestIndex: 1, content: '\n定位到连接池\n细节', truncated: false },
-      { kind: 'tool', requestIndex: 1, id: 'c2', toolId: 'bash', args: {}, status: 'done' },
+      { kind: 'tool', requestIndex: 1, id: 'c2', toolId: 'bash', args: {}, startedAt: 0, status: 'done' },
       { kind: 'text', requestIndex: 2, content: '改好了', truncated: false },
     ]
     const withTools = entryOf(turnOf(user({ attachments: [{ path: '/w/shot.png', name: 'shot.png', mime: 'image/png', bytes: 3, sha256: 'x' }] }), [assistant(parts)]))

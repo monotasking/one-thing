@@ -66,7 +66,7 @@ export class LiveParts {
     if (held) {
       if (frame.seq <= held.seq) return 'stale'
       if (frame.seq !== held.seq + 1) return 'gap'
-      this.#parts.set(key, { ...held, text: held.text + frame.text, seq: frame.seq, ...(frame.tool ? { tool: frame.tool } : {}) })
+      this.#parts.set(key, { ...held, text: held.text + frame.text, seq: frame.seq, ...(frame.tool ? { tool: frame.tool } : {}), ...(frame.at !== undefined ? { at: frame.at } : {}) })
       return 'applied'
     }
     if (frame.seq !== 1) return 'gap'

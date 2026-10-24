@@ -18,7 +18,11 @@
  *  ⑦ **kill -9 后端**(S4-b 笔 4):流到一半,按**门自己临时 store** 里发现文件的 pid `kill -9`(先核对:发现文件在门的临时目录里、
  *     那个 pid 是门拉起的那扇窗的子进程,`pgrep -l -P`)→ 桌面监督件重拉(新端口、新 token)→ 界面连到新端口(探针的 `baseUrl` 换了、
  *     流 `live`)→ 那一轮显示失败(错误卡上是重拉后的后端记下的那句话,账本 `run/end failed`)→ 再发一句能回。报一条时间线:
- *     杀掉 → 重拉 → 界面接上 → 失败上屏。
+ *     杀掉 → 重拉 → 界面接上 → 失败上屏;
+ *  ⑧ **工具卡与实时输出**(S4-b 笔 6a):建一条 YOLO 编程会话(工作目录是门的临时目录,`session.setYolo`),发
+ *     `!tool bash {"command": …}`(假服务商的指令,命令只是 `seq` + `echo` + `sleep`,约两秒)→ 跑着时卡是「执行中」、行上的
+ *     尾巴(最后一行输出)在长、拉开抽屉「实时输出」那一节在长且只留最后几行 → 收场后卡是「完成」、行上是退出码的成果词、
+ *     抽屉里是结果(带 `[exit 0]`)、实时输出那一节没了;账本里 `toolCall/result` 是那段输出。
  *
  * 读数(交回里要的那两个数):**首屏**(拉起窗 → 两条预建会话都画出来,与点开会话 → 历史上屏两段)与
  * **流式期间的帧**。这一笔还没有第 5 轴的预算(那是笔 3 的 `gate:next-chat-layout`),这里只报不判,
@@ -69,6 +73,9 @@ const OFFLINE_PACE_MS = 15
 /** ⑦ kill -9 那一轮:400 字 × 20ms ≈ 8 秒,杀的时候一定还在流。 */
 const CRASH_CHARS = 400
 const CRASH_PACE_MS = 20
+/** ⑧ bash 那一条:每 0.15 秒一行,共 14 行 ≈ 2 秒(只用 seq / echo / sleep,工作目录是门的临时目录)。 */
+const BASH_TICKS = 14
+const BASH_COMMAND = `for i in $(seq 1 ${BASH_TICKS}); do echo tick-$i; sleep 0.15; done`
 
 const results = []
 function check(ok, label, detail = '') {
@@ -160,11 +167,65 @@ async function stopTextSampler(page) {
   })
 }
 
+/**
+ * 活动那一层的那张工具卡的行(这条会话只有一次调用):状态、整行的字,以及行上各格各自的字 —— 名 · 摘要 · 右端
+ * (`ToolRowFace` 的三只直属 span;只读 textContent 的话摘要「tick-1」会和右端的耗时「0.4s」黏成「tick-10.4s」)。
+ */
+function toolRow(page) {
+  return page.evaluate(() => {
+    const row = document.querySelector('[data-pane-on] [data-call-id]')
+    if (!row) return null
+    const spans = Array.from(row.querySelectorAll(':scope > span'))
+    const right = spans.at(-1)
+    return {
+      status: row.getAttribute('data-tool-status'),
+      text: row.textContent ?? '',
+      summary: spans.length === 3 ? (spans[1].textContent ?? '') : '',
+      // 右端收场时是「成果词 · 耗时」两只 span。
+      outcome: right?.firstElementChild?.textContent ?? '',
+      duration: right?.children[1]?.textContent ?? '',
+    }
+  })
+}
+
+/** 逐帧记工具卡:执行中时行上那条最后一行(`tick-N`)、抽屉「实时输出」那一节的内容(去重)与它最多几行。 */
+async function startToolSampler(page) {
+  await page.evaluate(() => {
+    const sampler = { ticks: [], live: [], maxLiveLines: 0, running: true }
+    window.__nextToolSampler = sampler
+    const tick = () => {
+      if (!sampler.running) return
+      const row = document.querySelector('[data-pane-on] [data-call-id]')
+      if (row?.getAttribute('data-tool-status') === 'executing') {
+        // 行上的摘要那一格(名 · 摘要 · 右端三只直属 span 的第二只):执行中时它是输出的最后一行。
+        const spans = row.querySelectorAll(':scope > span')
+        const match = spans.length === 3 ? /^tick-(\d+)$/.exec((spans[1].textContent ?? '').trim()) : null
+        if (match && sampler.ticks.at(-1) !== Number(match[1])) sampler.ticks.push(Number(match[1]))
+      }
+      const live = document.querySelector('[data-pane-on] [data-tool-live-output]')?.textContent
+      if (live && sampler.live.at(-1) !== live) {
+        sampler.live.push(live)
+        sampler.maxLiveLines = Math.max(sampler.maxLiveLines, live.replace(/\n+$/, '').split('\n').length)
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+}
+
+async function stopToolSampler(page) {
+  return page.evaluate(() => {
+    const sampler = window.__nextToolSampler
+    sampler.running = false
+    return { ticks: sampler.ticks, live: sampler.live, maxLiveLines: sampler.maxLiveLines }
+  })
+}
+
 async function main() {
   const run = createGateRun()
   const readings = {}
   try {
-    process.stdout.write('\n[1/8] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/9] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n`)
 
@@ -173,14 +234,14 @@ async function main() {
     const userDataDir = await run.tempDir('next-chat-gate-udd-')
     const env = nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir })
 
-    process.stdout.write('\n[2/8] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
+    process.stdout.write('\n[2/9] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     const seededA = await seedSession(seeder.record, '甲 · 预建会话', 'seed-a')
     const seededB = await seedSession(seeder.record, '乙 · 预建会话', 'seed-b')
     check(Boolean(seededA && seededB), `预建了两条:${seededA} / ${seededB}`)
     await seeder.stop()
 
-    process.stdout.write('\n[3/8] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
+    process.stdout.write('\n[3/9] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
     const cutProxy = await run.startCutProxy()
     const launchedAt = Date.now()
     const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir, proxyPort: cutProxy.port })
@@ -200,7 +261,7 @@ async function main() {
     readings.firstScreenMs = Date.now() - launchedAt
     check(true, `两条预建会话都在列表里(拉起窗 → 两行上屏 ${readings.firstScreenMs}ms)`)
 
-    process.stdout.write('\n[4/8] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
+    process.stdout.write('\n[4/9] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
     const clickedAt = Date.now()
     await clickTestId(page, `session-row-${seededA}`)
     const history = await waitFor('甲的历史上屏', async () => {
@@ -236,7 +297,7 @@ async function main() {
     const ledgerText = streamed.parts.filter((p) => p.kind === 'text').map((p) => p.content).join('')
     check(ledgerText === STREAM_TEXT && streamed.status === 'completed', '账本里 part/end 的文字与屏上逐字相等,这一轮 completed')
 
-    process.stdout.write('\n[5/8] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
+    process.stdout.write('\n[5/9] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
@@ -258,7 +319,7 @@ async function main() {
     check(echoed.filter((m) => m.role === 'user').length === 1, '新会话里一问一答,乐观条被认领(没有第二条自己的话)')
     check((await lastAssistantOf(record, createdId))?.status === 'completed', '账本里那一轮 completed')
 
-    process.stdout.write('\n[6/8] ⑤ 发 !hang → 点停止 → 收成中止\n')
+    process.stdout.write('\n[6/9] ⑤ 发 !hang → 点停止 → 收成中止\n')
     await typeIntoComposer(page, '!hang')
     await clickComposerSend(page)
     await waitFor('挂起前吐的那两个字上屏、发送键是「停止」', async () => {
@@ -273,7 +334,7 @@ async function main() {
     const tail = (await readPaneMessages(page)).filter((m) => m.role === 'assistant').at(-1)
     check(Boolean(tail?.text.includes('我想')), '中止之后那两个字留在屏上')
 
-    process.stdout.write('\n[7/8] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
+    process.stdout.write('\n[7/9] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
     const offlineText = digits(OFFLINE_CHARS)
     const online = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
     await cdp.send('Network.enable')
@@ -330,7 +391,7 @@ async function main() {
     readings.offline.samples = offlineTexts.length
     check(notPrefix.length === 0, `流式期间屏上每一帧都是最终文字的前缀(${offlineTexts.length} 个不同的帧,补齐不重不乱)`, notPrefix.slice(0, 2).join(' | '))
 
-    process.stdout.write('\n[8/8] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
+    process.stdout.write('\n[8/9] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
     const beforeCrash = (await lastReply(page))?.id
     await typeIntoComposer(page, `!stream ${CRASH_CHARS} ${CRASH_PACE_MS}`)
     await clickComposerSend(page)
@@ -380,6 +441,49 @@ async function main() {
     }, 30_000, 20)
     check((await lastAssistantOf(respawned, createdId))?.status === 'completed', '重拉之后发的那一句 completed')
 
+    process.stdout.write('\n[9/9] ⑧ YOLO 编程会话里跑 !tool bash:跑着时卡上的尾巴在长,收场后卡上是结果与退出码\n')
+    const workdir = await run.tempDir('next-chat-gate-workdir-')
+    const { id: yoloId } = await nextCall(respawned, 'session', 'create', { title: '丙 · YOLO 编程', workdir })
+    const yolo = await nextCall(respawned, 'session', 'setYolo', { sessionId: yoloId, yolo: true })
+    // 工具前审查(扩展 tool-review)缺省审 bash,审查员是假服务商 —— 它只会回声,结论读不出来就否决(第一趟真跑出来的:
+    // 卡画成「被拒」)。门的临时 store 里关掉它,与 gate:backend-next-process ② / next:smoke 同一手。
+    await nextCall(respawned, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
+    check(yolo.yolo === true, `建了一条 YOLO 编程会话 ${yoloId}(工作目录是门的临时目录;临时 store 里关了工具前审查)`)
+    await ensureOverview(page, `session-row-${yoloId}`)
+    await clickTestId(page, `session-row-${yoloId}`)
+    await waitFor('聊天区换成了那条编程会话(空的)', async () => (await readPaneMessages(page)).length === 0)
+    await typeIntoComposer(page, `!tool bash ${JSON.stringify({ command: BASH_COMMAND })}`)
+    await startToolSampler(page)
+    await clickComposerSend(page)
+    await waitFor('工具卡出现、状态「执行中」', async () => (await toolRow(page))?.status === 'executing', 15_000, 10)
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-call-id]')?.click())
+    await waitFor('这一轮收尾:卡是「完成」、发送键翻回「发送」', async () => (await toolRow(page))?.status === 'completed' && (await composerMode(page)) === 'send', 30_000, 20)
+    const tool = await stopToolSampler(page)
+    const ticks = [...new Set(tool.ticks)]
+    const backwards = tool.ticks.filter((n, i) => i > 0 && n < tool.ticks[i - 1]).length
+    readings.tool = { rowTails: ticks.length, liveSamples: tool.live.length, maxLiveLines: tool.maxLiveLines }
+    check(ticks.length >= 3 && backwards === 0, `跑着时行上的尾巴在长:取样里出现 ${ticks.length} 种最后一行(${ticks.slice(0, 6).map((n) => `tick-${n}`).join(' → ')}…),不回退`)
+    check(tool.live.length >= 3 && tool.maxLiveLines <= 3, `抽屉「实时输出」在长:${tool.live.length} 种不同的内容,最多 ${tool.maxLiveLines} 行(只留尾巴)`)
+    const done = await toolRow(page)
+    check(/^(退出 0|exit 0)$/.test(done?.outcome ?? '') && /\d/.test(done?.duration ?? ''), `收场后行右端是退出码的成果词与用时(${JSON.stringify(done?.outcome)} · ${JSON.stringify(done?.duration)})`)
+    const readDrawer = () => page.evaluate(() => ({
+      result: document.querySelector('[data-pane-on] [data-tool-card]')?.textContent ?? '',
+      live: Boolean(document.querySelector('[data-pane-on] [data-tool-live-output]')),
+    }))
+    // 收场那一下抽屉若被收起了(卡换了形),再拉开一次 —— 判的是「拉开之后看到的是结果」。
+    if (!(await readDrawer()).result.includes('[exit 0]')) await page.evaluate(() => document.querySelector('[data-pane-on] [data-call-id]')?.click())
+    const drawer = await waitFor('抽屉里出现结果', async () => {
+      const read = await readDrawer()
+      return read.result.includes('[exit 0]') ? read : undefined
+    }, 10_000, 20)
+    check(drawer.result.includes(`tick-${BASH_TICKS}`) && drawer.result.includes('[exit 0]') && !drawer.live, '抽屉里是结果(最后一行 tick 与 [exit 0]),实时输出那一节没了')
+    const ran = await lastAssistantOf(respawned, yoloId)
+    const settled = ran?.parts.find((p) => p.kind === 'tool')
+    check(
+      settled?.status === 'done' && settled.ok === true && /tick-\d+\n\[exit 0\]$/.test(settled.result?.text ?? ''),
+      `账本里 toolCall/result 是那段输出(${JSON.stringify((settled?.result?.text ?? '').slice(-24))})`,
+    )
+
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
     await run.closeAll()
@@ -395,7 +499,10 @@ async function main() {
     `[gate:next-chat] 断网 1 秒:恢复 → 流 live ${readings.offline?.reconnectMs}ms,补齐 ledger ${readings.offline?.ledgerCalls} 发 / inFlight ${readings.offline?.inFlightCalls} 发(取样 ${readings.offline?.samples} 个不同的帧);`
       + `kill -9:端口 ${readings.crash?.oldPort} → ${readings.crash?.newPort},重拉 ${readings.crash?.respawnMs}ms / 界面接上 ${readings.crash?.reconnectMs}ms / 失败上屏 ${readings.crash?.failedShownMs}ms\n`,
   )
-  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉都走新后端\n')
+  process.stdout.write(
+    `[gate:next-chat] 工具卡:行上的尾巴 ${readings.tool?.rowTails} 种、抽屉实时输出 ${readings.tool?.liveSamples} 种(最多 ${readings.tool?.maxLiveLines} 行)\n`,
+  )
+  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出都走新后端\n')
 }
 
 main().catch((error) => {

@@ -70,6 +70,8 @@
           "args": {
             "path": "a.ts"
           },
+          "startedAt": 2004,
+          "endedAt": 2007,
           "status": "done",
           "ok": true,
           "result": {
