@@ -63,6 +63,9 @@
  *   `npm run gate:chat-layout -- --prod`  —— prod 渲染层
  *   `... -- --report`                     —— 只报读数不判红绿(出基线用)
  *   `... -- --json`                       —— 只打读数表(机器读)
+ * 退出码:0 绿 / 1 红 / 3 帧环境不合格(毫秒格没判;10-24 加,见 `scripts/lib/gate-frame-environment.mjs`)。
+ * 这道门只开 `ONETHING_GATE_HEADLESS`(窗不显示),节拍是 Chromium 给隐藏窗的,读数里照样记一笔帧环境:
+ * rAF 帧间隔中位数 > 20ms 时 ①–⑦ ⑩ 这几格毫秒判据不判,⑧⑨⑪ 这几格几何判据照判。
  * (仓根先 `bun run server:build`;`--prod` 还要先 `npm run app:build`,
  *  dev 档只要 `npm run electron:build` —— 主进程那一份产物两档都要。)
  */
@@ -76,6 +79,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
+import { describeFrameEnvironment, ENVIRONMENT_UNQUALIFIED_EXIT, readFrameEnvironment } from './lib/gate-frame-environment.mjs'
 import { startChunkedFakeProvider } from './lib/gate-stream-provider.mjs'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 
@@ -181,10 +185,21 @@ function laneNote(key) {
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const failures = []
+/** 帧环境不合格时没判的毫秒格。 */
+const unjudged = []
 const readings = { lane: LANE, budget: BUDGET }
 function assert(ok, message) {
   console.log(`  ${ok ? '✓' : '✗'} ${message}`)
   if (!ok) failures.push(message)
+}
+/** 毫秒判据:帧环境不合格时只报不判(几何判据照走 `assert`)。 */
+function assertTiming(ok, message) {
+  if (readings.environment && !readings.environment.qualified) {
+    unjudged.push(message)
+    console.log(`  ○ ${message}【帧环境不合格,不判】`)
+    return
+  }
+  assert(ok, message)
 }
 
 function readDiscovery(store) {
@@ -644,6 +659,9 @@ async function main() {
         [idA, idB],
       ),
     )
+    await delay(500)
+    readings.environment = await readFrameEnvironment(app, page)
+    console.log(`      帧环境:${describeFrameEnvironment(readings.environment)}`)
 
     console.log('\n[5/7] ①②③④⑥⑦ 切会话往返:cold-A → B#1 → A#2 → B#2 → A#3')
     const plan = [
@@ -726,20 +744,20 @@ async function main() {
     const poolHit = byLabel('A#2')
     const warm = [byLabel('B#2'), byLabel('A#3')]
     const worstFirstPaint = Math.max(...switches.map((s) => s.firstPaintMs ?? Number.POSITIVE_INFINITY))
-    assert(
+    assertTiming(
       Number.isFinite(worstFirstPaint) && worstFirstPaint <= budgetOf('firstPaintMs'),
       `① 点下去第一帧列表高亮就换了:五次里最慢 ${Number.isFinite(worstFirstPaint) ? `${worstFirstPaint}ms` : '(有一次压根没换)'} ≤ ${budgetOf('firstPaintMs')}ms${laneNote('firstPaintMs')}`,
     )
-    assert(
+    assertTiming(
       poolHit.contentMs <= BUDGET.poolHitMs,
       `② 池命中,内容上屏 ${poolHit.contentMs}ms ≤ ${BUDGET.poolHitMs}ms`,
     )
-    assert(
+    assertTiming(
       cold.contentMs <= budgetOf('coldLoadMs'),
       `③ 冷载,首屏上屏 ${cold.contentMs}ms ≤ ${budgetOf('coldLoadMs')}ms${laneNote('coldLoadMs')}`,
     )
     const worstWarm = Math.max(...warm.map((s) => s.contentMs))
-    assert(
+    assertTiming(
       worstWarm <= BUDGET.warmSwitchMs,
       `④ 来回切 A→B→A(两边都在池里)最慢一跳 ${worstWarm}ms ≤ ${BUDGET.warmSwitchMs}ms`,
     )
@@ -747,11 +765,11 @@ async function main() {
     const warmClicks = [poolHit, ...warm].filter((s) => s.label.startsWith('A'))
     const worstClickSync = Math.max(...warmClicks.map((s) => s.clickSync))
     const worstFrame = Math.max(...switches.map((s) => s.longestFrame))
-    assert(
+    assertTiming(
       worstClickSync <= BUDGET.switchClickSyncMs,
       `⑥ 切回大会话的 click 同步 JS ${worstClickSync}ms ≤ ${BUDGET.switchClickSyncMs}ms(改前 1027 / 923ms)`,
     )
-    assert(
+    assertTiming(
       worstFrame <= BUDGET.switchLongestFrameMs,
       `⑦ 五次切换里最长的那一帧 ${worstFrame}ms ≤ ${BUDGET.switchLongestFrameMs}ms(改前 1101ms)`,
     )
@@ -804,7 +822,7 @@ async function main() {
     await delay(1200)
     readings.resize = resized
     console.log(`      resize ×10:最长帧=${resized.longestFrame}ms(共 ${resized.frames} 个长帧)`)
-    assert(
+    assertTiming(
       resized.longestFrame <= BUDGET.resizeLongestFrameMs,
       `⑩ 拖窗口十步里最长的那一帧 ${resized.longestFrame}ms ≤ ${BUDGET.resizeLongestFrameMs}ms(改前每步 110ms)`,
     )
@@ -846,7 +864,7 @@ async function main() {
       `      流式期间:≥${BUDGET.streamLongFrameMs}ms 的帧 ${streamCost.longFrames.length} 个`
       + `${streamCost.longFrames.length ? `(${streamCost.longFrames.join(', ')}ms)` : ''};流完离底=${settled.gap}px`,
     )
-    assert(
+    assertTiming(
       streamCost.longFrames.length === 0,
       `⑤ 流式 20 段期间零 ≥${BUDGET.streamLongFrameMs}ms 长帧(实测 ${streamCost.longFrames.length} 个,最长 ${streamCost.longestFrame}ms)`,
     )
@@ -891,7 +909,7 @@ async function main() {
   }
 
   if (JSON_ONLY) {
-    console.log(JSON.stringify({ readings, failures }, null, 2))
+    console.log(JSON.stringify({ readings, failures, unjudged }, null, 2))
     return
   }
   console.log('')
@@ -905,6 +923,14 @@ async function main() {
     console.error(`[chat-layout · ${LANE}] 红 —— ${failures.length} 条不达标:`)
     for (const line of failures) console.error(`  · ${line}`)
     process.exit(1)
+  }
+  if (unjudged.length > 0) {
+    console.log(
+      `[chat-layout · ${LANE}] 环境不合格,不判 —— ${describeFrameEnvironment(readings.environment)}。`
+      + `毫秒格 ${unjudged.length} 个没判;主屏换成 ≥ 60Hz 的再跑。几何判据全过`,
+    )
+    console.log(`\n${renderTable(readings)}`)
+    process.exit(ENVIRONMENT_UNQUALIFIED_EXIT)
   }
   console.log(`[chat-layout · ${LANE}] 绿 —— 交互预算与排版账都在预算内`)
 }
@@ -927,6 +953,7 @@ function coldNet(r) {
 function renderTable(r) {
   const rows = [
     ['渲染层', r.lane],
+    ['帧环境', r.environment ? describeFrameEnvironment(r.environment) : '—'],
     ['夹具 甲', r.fixture ? `${(r.fixture.A.bytes / 1024 / 1024).toFixed(1)}MB / ${r.fixture.A.messages} 条 / ${r.fixture.A.toolCalls} 卡 / ${r.fixture.A.blobs} blob` : '—'],
     ['折出来', r.dom ? `${r.dom.domNodes} 节点 / ${r.dom.messages} 行 / ${r.dom.contentHeight}px(真店 37470 / 269803px)` : '—'],
     ['① 首帧可见变化', r.switches ? `${r.switches.map((s) => s.firstPaintMs ?? '—').join(' / ')} ms(五次)` : '—'],

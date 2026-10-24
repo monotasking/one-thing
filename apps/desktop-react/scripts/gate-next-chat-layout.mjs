@@ -7,8 +7,23 @@
  *   ① 点会话行之后**第一帧**有可见变化(列表高亮换行)        ≤ 16ms
  *   ② 停靠池命中,那条会话的最后一条消息进视口               ≤ 100ms
  *   ③ 冷载,首屏上屏                                          ≤ 300ms
- *   ④ 来回切(两边都在池里,两跳各自的上屏)                  ≤ 50ms
+ *   ④ 来回切(两边都在池里,中 / 大交替 10 跳,判 p50)       ≤ 50ms
  *   ⑤ 大会话上流式一轮(假服务商 `!stream <字数> <毫秒>`)期间  零个 ≥ 50ms 的长帧
+ *
+ * ── 口径(10-24 改,起因见 `scripts/lib/gate-frame-environment.mjs` 文件头那次 A/B)──────────────
+ *  · **t0 是捕获相位的 `click`**,不是 `mousedown`:会话行在 `onClick` 里换会话(`onPointerDown` 只布拖拽),而门的
+ *    `cdpClickTestId` 要等 `mousePressed` 回来才发 `mouseReleased` —— 两者之间那段是门自己的 CDP 往返(30Hz 屏上
+ *    实测约 19ms),壳 `CLAUDE.md`「门的读数不许把门自己的时间算进产品」那条判例。①②③④ 共用这一个 t0;那段往返
+ *    照样记下(`pressToClickMs`),读数里看得见扣掉了多少。
+ *  · ④ 从「两跳取最大硬判」改成**来回切 10 跳判 p50**,另报 p90 与最大:每趟只起一次窗,两跳里的最大值吃的是
+ *    「这一跳刚好等满一个刷新点」的运气,抖得比产品的差别还大;
+ *  · ⑤ **主判真掉帧**:rAF 帧间隔(人看到的就是这个)。LoAF 那一格**按当趟帧间隔归一**:一个长帧结束在渲染那一步,
+ *    而渲染只能从下一个刷新点开始,所以 LoAF 的时长比主线程真干的活最多多出一个帧间隔(30Hz 屏上 20ms 的活也能
+ *    量成 51–66ms 的 LoAF,帧间隔却从没超过 35ms)。扣掉一个帧间隔之后仍 ≥ 50ms 才算一个长帧:不会把刷新点的量化
+ *    判成产品的红,漏掉的那一截(不到一个帧间隔)由帧间隔那一判兜着。两者取大判;LoAF 原数照报。等流式收尾的轮询
+ *    只读最后一条回答与发送键(从前每 20ms 把整片 400 条的正文读一遍,那是门自己在主线程上的钱);
+ *  · **帧环境**:每趟先闲着量 1s rAF 帧间隔,连同窗落在哪块屏、几 Hz 一起写进读数;中位数 > 20ms 判「环境不合格」,
+ *    毫秒格一格都不判,退出码 3(红是 1)。窗摆在哪由 `electron/gate-offscreen.ts` 管(挑 ≥ 60Hz 的屏)。
  * 外加三笔**只报不判**的读数(第 5 轴没给它们立数,笔 11 拿它们挑治法):
  *   ⑥ 后端**第一次打开**这条大会话:独立起一台新后端(系统 node 跑门自己打的 `backend-next.cjs`),从发 `session.get`
  *     到应答收齐,冷一次、热一次(热的那次会话已经开着,差值就是打开那一步的钱:`Ledger.recover` 整本读一遍校验 seq、
@@ -42,6 +57,7 @@
  *   `... -- --report`                            —— 只报读数,连达标格也不判(出基线用)
  *   `... -- --json`                              —— 末尾打一份机器读的读数
  *   `... -- --no-build` / `--build-dir=<目录>`    —— 复用上一趟的产物 / 换构建目录(缺省与 gate:next-chat 同一个)
+ * 退出码:0 绿 / 1 红 / 3 环境不合格(毫秒格没判,原因打在末尾)。
  */
 import { spawnSync } from 'node:child_process'
 import { connect } from 'node:net'
@@ -58,13 +74,13 @@ import {
   nextGateEnv,
   prepareArtifacts,
   readNextDiscovery,
-  readPaneMessages,
   rowsShown,
   startFrameSampler,
   stopFrameSampler,
   typeIntoComposer,
   waitFor,
 } from './lib/next-desktop-harness.mjs'
+import { describeFrameEnvironment, ENVIRONMENT_UNQUALIFIED_EXIT, readFrameEnvironment } from './lib/gate-frame-environment.mjs'
 
 const args = gateArgs()
 const PROD = args.has('prod')
@@ -85,6 +101,8 @@ const STREAM_TEXT = '0123456789'.repeat(Math.ceil(STREAM_CHARS / 10)).slice(0, S
 /** ⑦ 两段窗口里每条会话吐的量。 */
 const POOL_STREAM = '!stream 240 10'
 const POOL_SIZE = 8
+/** ④ 来回切几跳(中 / 大交替,两边都在池里)。 */
+const WARM_HOPS = 10
 
 /**
  * ── 预算 ──────────────────────────────────────────────────────────────────
@@ -102,35 +120,41 @@ const BUDGET = {
  * ── **过渡格**(笔 3,10-24;只报不判,见文件头)──────────────────────────
  * 每行:实测读数(`reading`,两趟以上的上限与各趟原数)、目标(`BUDGET` 里那一格)、退场判据(`exit`)。
  * 那一格在这一档上真的达标之后**删掉这一行**,门就开始硬判它 —— 不是把读数改小。
+ *
+ * **10-24 晚重出了一遍读数**(口径改了,见文件头「口径」):从前那几趟的窗被 macOS 挪到了一块 30Hz 的外接屏上,
+ * t0 又含门自己约 19ms 的 CDP 往返,④ 是两跳取最大、⑤ 拿 LoAF 原数判。下面的读数都是新口径、窗在 120Hz 主屏
+ * (帧间隔中位 8.3ms)上的三趟。产品一个字没动,所以这不是「治好了」,是从前量多了。
  */
 const TRANSITIONAL = {
   /*
-   * dev 档,10-24 三趟(同一台机器,`--report`):五格都不达标。大头两处 ——
+   * dev 档,10-24 新口径三趟:②(池命中)三趟 76 / 87 / 75ms 都达标 —— 从前那一行(103 / 132 / 117ms)多出来的是
+   * 门的往返与 30Hz 屏的刷新点,照体例**删掉那一行,dev 的 ② 从此硬判**。另外四格仍不达标,大头两处 ——
    *  · 冷载:后端打开 24.8MB 的折账(到响应头 469–511ms,其中「整本读两遍 + 解析两遍 + 折」≈ 430–480ms,契约
-   *    foldAll 本身只要 5ms)+ 渲染层一次画 400 条(最长帧 `Response.json.then` 1.1–1.2s);
-   *  · 切换与流式:点击那一次同步提交(dispatchDiscreteEvent 77–140ms,含强排 23–25ms)、流式每帧整棵重摆
-   *    (`FrameRequestCallback@chat-machine-next.ts` 92ms)—— dev 的 React 比 prod 贵三四倍,prod 上这三格达标。
+   *    foldAll 本身只要 5ms)+ 渲染层一次画 400 条(最长帧 `Response.json.then` 1.2s);
+   *  · 切换与流式:点击那一次同步提交(每跳最长帧 70–140ms,与上屏同一帧)、流式每帧整棵重摆
+   *    (`FrameRequestCallback@chat-machine-next.ts`)—— dev 的 React 比 prod 贵三四倍,prod 上这三格达标。
    */
   dev: {
-    firstPaintMs: { reading: '168 / 185 / 172ms(三趟各自五次里最慢的一次)', exit: '笔 11 落地后删行(点击当帧只换高亮与外壳,内容切换标 transition)' },
-    poolHitMs: { reading: '103 / 132 / 117ms(大#2)', exit: '笔 11 落地后删行(池命中那一下的同步提交降下来)' },
-    coldLoadMs: { reading: '1808 / 1810 / 1928ms', exit: '笔 11 落地后删行(冷载走 session.page 24 条,后端 page 从内存折账切片)' },
-    warmSwitchMs: { reading: '168 / 185 / 172ms(中#2 / 大#3 里慢的那一跳)', exit: '笔 11 落地后删行(同 ①)' },
-    streamLongFrameMs: { reading: '125 / 134 / 158ms(LoAF ≥50ms 1 / 3 / 4 个)', exit: '笔 11 落地后删行(流式那一帧只重摆在长的那一条)' },
+    firstPaintMs: { reading: '108 / 111 / 112ms(三趟各自前五次里最慢的一次;t0 = click)', exit: '笔 11 落地后删行(点击当帧只换高亮与外壳,内容切换标 transition)' },
+    coldLoadMs: { reading: '1832 / 1761 / 1833ms', exit: '笔 11 落地后删行(冷载走 session.page 24 条,后端 page 从内存折账切片)' },
+    warmSwitchMs: { reading: 'p50 90 / 89 / 90ms(p90 120 / 111 / 107,最大 122 / 138 / 112;中那几跳 106–122、大那几跳 67–75)', exit: '笔 11 落地后删行(同 ①)' },
+    streamLongFrameMs: { reading: '99 / 123 / 123ms(帧间隔最大;LoAF 扣一个帧间隔后最长 95 / 109 / 109,≥50ms 2 / 1 / 1 个)', exit: '笔 11 落地后删行(流式那一帧只重摆在长的那一条)' },
   },
   /*
-   * prod 档,10-24 三趟(夹具补上成本用量账之后的三趟;之前两趟后端起来就在后台把每本账都打开了,冷载量成了热的,
-   * 不算):②④⑤ 达标、硬判(② 35–42 / ④ 35–43 / ⑤ 17–26ms);①③ 不达标。旧档同一格 ① 今天也挂着过渡值 40ms。
+   * prod 档,10-24 新口径三趟:②④⑤ 达标、硬判(② 26 / 23 / 21 · ④ p50 21 / 20 / 20、p90 ≤ 25 · ⑤ 帧间隔最大
+   * 18 / 17 / 17ms、LoAF 一个都没有);①③ 不达标。旧档同一格 ① 今天也挂着过渡值 40ms。
    */
   prod: {
-    firstPaintMs: { reading: '54 / 42 / 43ms(三趟各自五次里最慢的一次)', exit: '笔 11 落地后删行(点击当帧只换高亮与外壳,内容切换标 transition)' },
-    coldLoadMs: { reading: '1233 / 1042 / 977ms(后端打开到响应头 418–578ms,渲染层画 400 条最长帧约 450–480ms)', exit: '笔 11 落地后删行(冷载走 session.page 24 条,后端 page 从内存折账切片)' },
+    firstPaintMs: { reading: '26 / 23 / 25ms(三趟各自前五次里最慢的一次;t0 = click)', exit: '笔 11 落地后删行(点击当帧只换高亮与外壳,内容切换标 transition)' },
+    coldLoadMs: { reading: '952 / 1044 / 1004ms(后端打开到响应头 424–476ms,渲染层画 400 条最长帧 439–479ms)', exit: '笔 11 落地后删行(冷载走 session.page 24 条,后端 page 从内存折账切片)' },
   },
 }
 
 const results = []
 const failures = []
 const pending = []
+/** 帧环境不合格时没判的毫秒格(`readings.environment` 是读数)。 */
+const unjudged = []
 const readings = { lane: LANE, budget: BUDGET }
 
 function check(ok, label) {
@@ -139,10 +163,15 @@ function check(ok, label) {
   if (!ok) failures.push(label)
 }
 
-/** 第 5 轴一格:有过渡行就只报(并列出读数、目标、退场判据),没有就硬判。 */
+/** 第 5 轴一格:环境不合格就不判;有过渡行就只报(并列出读数、目标、退场判据);都不是才硬判。 */
 function judge(key, value, label, within = (v) => v <= BUDGET[key]) {
   const transitional = TRANSITIONAL[LANE][key]
   const ok = value !== null && Number.isFinite(value) && within(value)
+  if (readings.environment && !readings.environment.qualified) {
+    unjudged.push({ key, value })
+    process.stdout.write(`  ○ ${label}【帧环境不合格,不判;目标 ${BUDGET[key]}】\n`)
+    return
+  }
   if (transitional) {
     pending.push({ key, value, ...transitional })
     process.stdout.write(`  ${ok ? '○' : '…'} ${label}【${LANE} 过渡格,只报不判:今天读数 ${transitional.reading},目标 ${BUDGET[key]};退场 ${transitional.exit}】\n`)
@@ -258,7 +287,8 @@ class BroadcastMeter {
 
 /* ── 页内探针 ─────────────────────────────────────────────────────────────
  *
- * 与旧档同一套(时刻的产地是页内 `performance.now()`,t0 取捕获相位的 `mousedown`),外加两样:
+ * 与旧档同一套(时刻的产地是页内 `performance.now()`),只是 t0 取捕获相位的 `click`(理由见文件头「口径」;
+ * `mousedown` 那一刻也记,两者之差是门自己的 CDP 往返),外加两样:
  *  · 包一层 `fetch`,只包 `/api/<契约>/<名字>`(`/api/stream` 是不会结束的流,原样放过),记「到响应头」与
  *    「`response.json()` 解析完」两个时刻和 `content-length` —— 不 `clone()`,冷载那一下几十 MB 的应答不读两遍;
  *  · 长帧(LoAF)记下最长的几段脚本归因,冷载那一下的钱花在谁身上看得见。
@@ -317,9 +347,10 @@ async function installProbe(page) {
       return rect.bottom > box.top && rect.top < box.bottom
     }
     P.arm = (wantMessageId) => {
-      const run = { wantMessageId, baseline: highlight(), t0: null, firstPaintMs: null, contentMs: null, done: false }
+      const run = { wantMessageId, baseline: highlight(), downAt: null, t0: null, firstPaintMs: null, contentMs: null, done: false }
       P.run = run
-      const onDown = () => {
+      window.addEventListener('mousedown', () => { run.downAt = performance.now() }, { capture: true, once: true })
+      const onClick = () => {
         run.t0 = performance.now()
         const tick = () => {
           if (run.done) return
@@ -334,7 +365,7 @@ async function installProbe(page) {
         }
         requestAnimationFrame(tick)
       }
-      window.addEventListener('mousedown', onDown, { capture: true, once: true })
+      window.addEventListener('click', onClick, { capture: true, once: true })
     }
   })
 }
@@ -355,7 +386,7 @@ function harvestLoaf(page, mark) {
   }, mark)
 }
 
-/** CDP 真点一下(`mousedown` 才有捕获相位的 t0;不动真光标)。 */
+/** CDP 真点一下(按下 / 抬起两发,抬起之后才有 `click`;不动真光标)。 */
 async function cdpClickTestId(cdp, page, testId) {
   const box = await page.evaluate((id) => {
     const el = document.querySelector(`[data-testid="${id}"]`)
@@ -380,8 +411,11 @@ function paneHas(page, messageId) {
   }, messageId)
 }
 
-/** 一次「点会话行 → 它上屏」:布岗 → CDP 点 → 等两个时刻齐了 → 等停稳 → 收长帧与这一下发过的调用。 */
-async function measureSwitch(cdp, page, { label, sessionId, lastMessageId }) {
+/**
+ * 一次「点会话行 → 它上屏」:布岗 → CDP 点 → 等两个时刻齐了 → 等停稳 `settleMs` → 收长帧与这一下发过的调用。
+ * ④ 那 10 跳停稳等得短一些(长帧照收,只是尾巴少收一截)。
+ */
+async function measureSwitch(cdp, page, { label, sessionId, lastMessageId, settleMs = 2500 }) {
   const mark = await probeMark(page)
   const netMark = await page.evaluate(() => window.__nextLayoutProbe.net.length)
   await page.evaluate((id) => window.__nextLayoutProbe.arm(id), lastMessageId)
@@ -393,7 +427,7 @@ async function measureSwitch(cdp, page, { label, sessionId, lastMessageId }) {
     })
     return value && value.t0 !== null && value.contentMs !== null ? value : undefined
   }, 150_000, 100)
-  await delay(2500)
+  await delay(settleMs)
   const cost = await harvestLoaf(page, mark)
   const net = await page.evaluate(({ from, t0 }) => window.__nextLayoutProbe.net.slice(from)
     .filter((entry) => entry.start >= t0 - 5)
@@ -409,6 +443,7 @@ async function measureSwitch(cdp, page, { label, sessionId, lastMessageId }) {
     label,
     firstPaintMs: run.firstPaintMs === null ? null : Math.round(run.firstPaintMs),
     contentMs: Math.round(run.contentMs),
+    pressToClickMs: run.downAt === null ? null : Math.round(run.t0 - run.downAt),
     longestFrame: cost.longestFrame,
     longFrames: cost.longFrames.length,
     topScripts: cost.topScripts,
@@ -472,6 +507,14 @@ function seedFixture(store) {
 }
 
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)}MB`
+
+/** p50(偶数个取中间两个的均值)/ p90(最近秩)/ 最大。 */
+function spread(values) {
+  const sorted = [...values].sort((a, b) => a - b)
+  const n = sorted.length
+  const p50 = n % 2 ? sorted[(n - 1) / 2] : Math.round((sorted[n / 2 - 1] + sorted[n / 2]) / 2)
+  return { p50, p90: sorted[Math.ceil(n * 0.9) - 1], max: sorted[n - 1] }
+}
 
 async function main() {
   const run = createGateRun()
@@ -544,7 +587,7 @@ async function main() {
 
     process.stdout.write('\n[5/8] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)\n')
     const launchedAt = Date.now()
-    const { page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env: nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }), userDataDir })
+    const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env: nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }), userDataDir })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
     const connected = await waitFor('渲染层连上新后端', async () => {
@@ -562,20 +605,22 @@ async function main() {
     await waitFor('大、中两条会话的行都画出来', () => rowsShown(page, [large.sessionId, medium.sessionId]), 30_000)
     readings.firstScreenMs = Date.now() - launchedAt
     process.stdout.write(`  拉起窗 → 两行上屏 ${readings.firstScreenMs}ms\n`)
+    await delay(500)
+    readings.environment = await readFrameEnvironment(app, page)
+    process.stdout.write(`  帧环境:${describeFrameEnvironment(readings.environment)}\n`)
 
-    process.stdout.write('\n[6/8] ①②③④ 切会话往返:cold-大 → cold-中 → 大#2(池命中) → 中#2 → 大#3\n')
+    process.stdout.write(`\n[6/8] ①②③④ 切会话往返:cold-大 → cold-中 → 大#2(池命中) → 中 / 大交替 ${WARM_HOPS} 跳(两边都在池里)\n`)
     const plan = [
-      ['cold-大', large],
-      ['cold-中', medium],
-      ['大#2', large],
-      ['中#2', medium],
-      ['大#3', large],
+      ['cold-大', large, 2500],
+      ['cold-中', medium, 2500],
+      ['大#2', large, 2500],
+      ...Array.from({ length: WARM_HOPS }, (_, i) => (i % 2 === 0 ? [`中#${i / 2 + 2}`, medium, 1200] : [`大#${(i + 1) / 2 + 2}`, large, 1200])),
     ]
     const switches = []
-    for (const [label, fixture] of plan) {
-      const got = await measureSwitch(cdp, page, { label, sessionId: fixture.sessionId, lastMessageId: fixture.lastMessageId })
+    for (const [label, fixture, settleMs] of plan) {
+      const got = await measureSwitch(cdp, page, { label, sessionId: fixture.sessionId, lastMessageId: fixture.lastMessageId, settleMs })
       switches.push(got)
-      process.stdout.write(`  ${label}:首帧 ${got.firstPaintMs ?? '—'}ms · 上屏 ${got.contentMs}ms · 最长帧 ${got.longestFrame}ms(≥50ms ${got.longFrames} 个)\n`)
+      process.stdout.write(`  ${label}:首帧 ${got.firstPaintMs ?? '—'}ms · 上屏 ${got.contentMs}ms · 最长帧 ${got.longestFrame}ms(≥50ms ${got.longFrames} 个)· 按下到 click ${got.pressToClickMs ?? '—'}ms(门的往返,不计)\n`)
       for (const call of got.net.filter((c) => c.label.startsWith('session/'))) {
         process.stdout.write(`      · ${call.label} 发出 +${call.atMs}ms → 响应头 ${call.headersMs ?? '—'}ms → 解析完 ${call.bodyMs ?? '—'}ms(于 +${call.doneAtMs ?? '—'}ms)/ ${call.bytes >= 0 ? mb(call.bytes) : '—'}\n`)
       }
@@ -604,12 +649,14 @@ async function main() {
     process.stdout.write(`  现场:${readings.dom.domNodes} 个节点 / 在屏 ${readings.dom.messages} 行 / 停靠着 ${readings.dom.parkedStreams} 片聊天区;JS 堆(GC 后)${readings.heap.usedMB ?? '—'}MB\n`)
 
     const byLabel = (name) => switches.find((s) => s.label === name)
-    const worstFirstPaint = Math.max(...switches.map((s) => s.firstPaintMs ?? Number.POSITIVE_INFINITY))
-    judge('firstPaintMs', worstFirstPaint, `① 点下去第一帧列表高亮就换了:五次里最慢 ${Number.isFinite(worstFirstPaint) ? `${worstFirstPaint}ms` : '(有一次压根没换)'}`)
+    // ① 仍取前五次(cold-大 / cold-中 / 大#2 / 中#2 / 大#3,与改口径之前同一组),读数才接得上过渡格的记账。
+    const worstFirstPaint = Math.max(...switches.slice(0, 5).map((s) => s.firstPaintMs ?? Number.POSITIVE_INFINITY))
+    judge('firstPaintMs', worstFirstPaint, `① 点下去第一帧列表高亮就换了:前五次里最慢 ${Number.isFinite(worstFirstPaint) ? `${worstFirstPaint}ms` : '(有一次压根没换)'}`)
     judge('poolHitMs', byLabel('大#2').contentMs, `② 池命中(大#2)内容上屏 ${byLabel('大#2').contentMs}ms`)
     judge('coldLoadMs', byLabel('cold-大').contentMs, `③ 冷载(cold-大)首屏上屏 ${byLabel('cold-大').contentMs}ms`)
-    const worstWarm = Math.max(byLabel('中#2').contentMs, byLabel('大#3').contentMs)
-    judge('warmSwitchMs', worstWarm, `④ 来回切(中#2 / 大#3)最慢一跳 ${worstWarm}ms`)
+    const hops = switches.slice(3).map((s) => s.contentMs)
+    readings.warmSwitch = { hops, ...spread(hops) }
+    judge('warmSwitchMs', readings.warmSwitch.p50, `④ 来回切 ${hops.length} 跳上屏 p50 ${readings.warmSwitch.p50}ms(p90 ${readings.warmSwitch.p90} / 最大 ${readings.warmSwitch.max}ms)`)
     const coldGetInShell = byLabel('cold-大').net.find((c) => c.label === 'session/get')
     readings.backendOpen.shellColdGet = coldGetInShell ?? null
 
@@ -642,9 +689,9 @@ async function main() {
     }
 
     process.stdout.write(`\n[8/8] ⑤ 回到大会话(池命中),输入框发 \`!stream ${STREAM_CHARS} ${STREAM_PACE_MS}\`,量流式期间的长帧\n`)
-    const back = await measureSwitch(cdp, page, { label: '大#4', sessionId: large.sessionId, lastMessageId: parkedWindow.runIds[large.sessionId] })
+    const back = await measureSwitch(cdp, page, { label: '切回大', sessionId: large.sessionId, lastMessageId: parkedWindow.runIds[large.sessionId] })
     readings.backToLarge = back
-    process.stdout.write(`  大#4(从小会话切回,池命中):首帧 ${back.firstPaintMs ?? '—'}ms · 上屏 ${back.contentMs}ms\n`)
+    process.stdout.write(`  切回大(从小会话切回,池命中):首帧 ${back.firstPaintMs ?? '—'}ms · 上屏 ${back.contentMs}ms\n`)
     await page.evaluate(() => {
       const el = document.querySelector('[data-pane-on] [data-testid="chat-stream"]')
       if (!el) return
@@ -659,16 +706,21 @@ async function main() {
     meter.begin()
     await clickComposerSend(page)
     await waitFor('发送键翻成「停止」', async () => (await composerMode(page)) === 'stop', 20_000, 10)
-    await waitFor('流式收尾:正文是那一串数字、发送键翻回「发送」', async () => {
-      const tree = await readPaneMessages(page)
-      const reply = tree.filter((m) => m.role === 'assistant').at(-1)
-      return reply?.text.includes(STREAM_TEXT) && (await composerMode(page)) === 'send'
-    }, 60_000, 20)
+    // 只读最后一条回答与发送键:轮询每 20ms 一次,读整片 400 条的正文会把门自己的钱记进 ⑤。
+    await waitFor('流式收尾:正文是那一串数字、发送键翻回「发送」', () => page.evaluate((text) => {
+      const replies = document.querySelectorAll('[data-pane-on] [data-message-id][data-role="assistant"]')
+      const button = document.querySelector('[data-pane-on] [data-testid="composer-send"]') ?? document.querySelector('[data-testid="composer-send"]')
+      return Boolean(replies[replies.length - 1]?.textContent?.includes(text)) && button?.getAttribute('data-mode') === 'send'
+    }, STREAM_TEXT), 60_000, 20)
     const streamFrames = await stopFrameSampler(page)
     const streamBroadcast = meter.end()
     const streamLoaf = await harvestLoaf(page, streamMark)
     const streamId = streamFrames.samples.at(-1)?.id
     const grew = new Set(streamFrames.samples.filter((s) => s.id === streamId).map((s) => s.length))
+    // LoAF 按当趟帧间隔归一:扣掉一个帧间隔(渲染等刷新点的那一截),理由见文件头「口径」。
+    const frameMs = readings.environment.raf.medianMs
+    const loafNet = streamLoaf.longFrames.map((dur) => Math.round(dur - frameMs)).filter((net) => net >= BUDGET.streamLongFrameMs)
+    const longestLoafNet = Math.max(0, Math.round(streamLoaf.longestFrame - frameMs))
     readings.stream = {
       frames: streamFrames.frames,
       distinctLengths: grew.size,
@@ -676,24 +728,27 @@ async function main() {
       gapLongFrames: streamFrames.longFrames,
       loafLongFrames: streamLoaf.longFrames,
       longestLoaf: streamLoaf.longestFrame,
+      frameMs,
+      loafNetLongFrames: loafNet,
+      longestLoafNet,
       topScripts: streamLoaf.topScripts,
       broadcastBytes: streamBroadcast.bytes,
       broadcastTop: streamBroadcast.top,
     }
     process.stdout.write(
-      `  流式期间:${streamFrames.frames} 帧 · ${grew.size} 种长度 · 最大帧间隔 ${readings.stream.maxGapMs}ms`
-      + ` · LoAF ≥50ms ${streamLoaf.longFrames.length} 个${streamLoaf.longFrames.length ? `(${streamLoaf.longFrames.join(', ')}ms)` : ''}`
-      + ` · 帧间隔 ≥50ms ${streamFrames.longFrames} 个 · 广播 ${(streamBroadcast.bytes / 1024).toFixed(0)}KB\n`,
+      `  流式期间:${streamFrames.frames} 帧 · ${grew.size} 种长度 · 最大帧间隔 ${readings.stream.maxGapMs}ms(≥50ms ${streamFrames.longFrames} 个)`
+      + ` · LoAF 原数 ≥50ms ${streamLoaf.longFrames.length} 个${streamLoaf.longFrames.length ? `(${streamLoaf.longFrames.join(', ')}ms)` : ''}`
+      + `,扣一个帧间隔 ${frameMs}ms 后最长 ${longestLoafNet}ms、≥50ms ${loafNet.length} 个 · 广播 ${(streamBroadcast.bytes / 1024).toFixed(0)}KB\n`,
     )
     if (streamLoaf.longestFrame >= 50) {
       process.stdout.write(`      · 最长帧的脚本:${streamLoaf.topScripts.map((s) => `${s.fn || s.invoker}@${s.src} ${s.dur}ms(强排 ${s.forced})`).join(' | ')}\n`)
     }
     check(grew.size >= 8, `流式期间正文在长(${grew.size} 种中间长度)`)
-    const worstStreamFrame = Math.max(streamLoaf.longestFrame, Math.round(streamFrames.maxGap))
+    const worstStreamFrame = Math.max(readings.stream.maxGapMs, longestLoafNet)
     judge(
       'streamLongFrameMs',
       worstStreamFrame,
-      `⑤ 大会话上流式一轮期间最长一帧 ${worstStreamFrame}ms(LoAF ≥50ms ${streamLoaf.longFrames.length} 个、帧间隔 ≥50ms ${streamFrames.longFrames} 个)`,
+      `⑤ 大会话上流式一轮期间最长一帧 ${worstStreamFrame}ms(帧间隔最大 ${readings.stream.maxGapMs}ms;LoAF 扣一个帧间隔后最长 ${longestLoafNet}ms)`,
       (v) => v < BUDGET.streamLongFrameMs,
     )
     meter.stop()
@@ -706,7 +761,7 @@ async function main() {
   }
 
   process.stdout.write(`\n${renderTable(readings)}\n`)
-  if (JSON_OUT) process.stdout.write(`${JSON.stringify({ readings, failures, pending }, null, 2)}\n`)
+  if (JSON_OUT) process.stdout.write(`${JSON.stringify({ readings, failures, pending, unjudged }, null, 2)}\n`)
   if (pending.length > 0) {
     process.stdout.write(`\n[gate:next-chat-layout · ${LANE}] 过渡格 ${pending.length} 个(只报不判):\n`)
     for (const row of pending) process.stdout.write(`  · ${row.key}:这一趟 ${row.value}ms,目标 ${BUDGET[row.key]}ms;记账读数 ${row.reading};退场 ${row.exit}\n`)
@@ -719,6 +774,14 @@ async function main() {
     process.stdout.write(`\n[gate:next-chat-layout · ${LANE}] 红 —— ${failures.length} 条不达标:\n`)
     for (const line of failures) process.stdout.write(`  · ${line}\n`)
     process.exit(1)
+  }
+  if (unjudged.length > 0) {
+    process.stdout.write(
+      `\n[gate:next-chat-layout · ${LANE}] 环境不合格,不判 —— ${describeFrameEnvironment(readings.environment)}。`
+      + `毫秒格 ${unjudged.length} 个没判(${unjudged.map((row) => row.key).join('、')});把窗所在的屏换成 ≥ 60Hz 的再跑。`
+      + `其余 ${results.length} 条硬判全过\n`,
+    )
+    process.exit(ENVIRONMENT_UNQUALIFIED_EXIT)
   }
   process.stdout.write(`\n[gate:next-chat-layout · ${LANE}] 绿 —— ${results.length} 条硬判全过,过渡格 ${pending.length} 个只报\n`)
 }
@@ -733,12 +796,14 @@ function renderTable(r) {
   const pool = r.pool?.windows ?? []
   const rows = [
     ['渲染层', r.lane],
+    ['帧环境', r.environment ? describeFrameEnvironment(r.environment) : '—'],
     ['夹具 大会话', fx ? `${mb(fx.large.bytes)} / ${fx.large.messages} 条 / ${fx.large.toolCalls} 次工具 / ${fx.large.blobs} blob;卡 ${fx.cards} 张` : '—'],
-    ['① 首帧可见变化', r.switches ? `${r.switches.map((x) => x.firstPaintMs ?? '—').join(' / ')} ms(五次)` : '—'],
-    ['② 池命中上屏', s('大#2') ? `${s('大#2').contentMs} ms(切回大#4:${r.backToLarge?.contentMs ?? '—'} ms)` : '—'],
+    ['① 首帧可见变化', r.switches ? `${r.switches.slice(0, 5).map((x) => x.firstPaintMs ?? '—').join(' / ')} ms(前五次;t0 = click)` : '—'],
+    ['② 池命中上屏', s('大#2') ? `${s('大#2').contentMs} ms(切回大:${r.backToLarge?.contentMs ?? '—'} ms)` : '—'],
     ['③ 冷载上屏', s('cold-大') ? `${s('cold-大').contentMs} ms(cold-中 ${s('cold-中')?.contentMs ?? '—'} ms)` : '—'],
-    ['④ 来回切', s('中#2') ? `${s('中#2').contentMs} / ${s('大#3')?.contentMs} ms` : '—'],
-    ['⑤ 流式长帧', r.stream ? `最长 ${Math.max(r.stream.longestLoaf, r.stream.maxGapMs)} ms;LoAF ≥50 ${r.stream.loafLongFrames.length} 个` : '—'],
+    ['④ 来回切', r.warmSwitch ? `p50 ${r.warmSwitch.p50} · p90 ${r.warmSwitch.p90} · 最大 ${r.warmSwitch.max} ms(${r.warmSwitch.hops.join(' / ')})` : '—'],
+    ['门的按下到 click', r.switches ? `${spread(r.switches.map((x) => x.pressToClickMs ?? 0)).p50} ms 中位(从 t0 里扣掉的门自己的 CDP 往返)` : '—'],
+    ['⑤ 流式长帧', r.stream ? `帧间隔最大 ${r.stream.maxGapMs} ms;LoAF 原数最长 ${r.stream.longestLoaf} ms、≥50 ${r.stream.loafLongFrames.length} 个;扣 ${r.stream.frameMs} ms 后最长 ${r.stream.longestLoafNet} ms` : '—'],
     ['⑥ 后端首开(node)', open ? `冷 ${open.coldGet.headersMs}/${open.coldGet.totalMs} ms · 热 ${open.warmGet.headersMs}/${open.warmGet.totalMs} ms(响应头/收齐)· 打开 ≈ ${open.openMs} ms · 应答 ${mb(open.coldGet.bytes)}` : '—'],
     ['⑥ 冷载里的 get', shellGet ? `响应头 ${shellGet.headersMs} ms · 解析完 ${shellGet.bodyMs} ms(于 +${shellGet.doneAtMs} ms)· ${shellGet.bytes >= 0 ? mb(shellGet.bytes) : '—'}` : '—'],
     ['⑥ 离线四段', off ? `读 ${off.readMs} · 解析 ${off.parseMs} · 折 ${off.foldMs} · 序列化 ${off.stringifyMs} ms` : '—'],

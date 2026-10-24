@@ -69,6 +69,7 @@ import {
   typeIntoComposer,
   waitFor,
 } from './lib/next-desktop-harness.mjs'
+import { describeFrameEnvironment, readFrameEnvironment } from './lib/gate-frame-environment.mjs'
 
 const args = gateArgs()
 const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
@@ -328,6 +329,9 @@ async function main() {
     await waitFor('两条预建会话都画出来', () => rowsShown(page, [seededA, seededB]))
     readings.firstScreenMs = Date.now() - launchedAt
     check(true, `两条预建会话都在列表里(拉起窗 → 两行上屏 ${readings.firstScreenMs}ms)`)
+    // 只报:这道门只有 ③ 那一条「零个 ≥50ms 长帧」吃刷新率,环境读数摆出来,看得出它红的时候窗在哪块屏。
+    readings.environment = await readFrameEnvironment(app, page)
+    process.stdout.write(`  帧环境:${describeFrameEnvironment(readings.environment)}\n`)
 
     process.stdout.write('\n[4/12] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
     const clickedAt = Date.now()
@@ -705,6 +709,7 @@ async function main() {
       + `流式 ${STREAM_CHARS} 字 × ${STREAM_PACE_MS}ms:${readings.stream?.frames} 帧、${readings.stream?.distinctLengths} 种中间长度、`
       + `最长一帧 ${readings.stream?.maxGapMs}ms、≥50ms 长帧 ${readings.stream?.longFrames} 个\n`,
   )
+  if (readings.environment) process.stdout.write(`[gate:next-chat] 帧环境:${describeFrameEnvironment(readings.environment)}\n`)
   process.stdout.write(
     `[gate:next-chat] 断网 1 秒:恢复 → 流 live ${readings.offline?.reconnectMs}ms,补齐 ledger ${readings.offline?.ledgerCalls} 发 / inFlight ${readings.offline?.inFlightCalls} 发(取样 ${readings.offline?.samples} 个不同的帧);`
       + `kill -9:端口 ${readings.crash?.oldPort} → ${readings.crash?.newPort},重拉 ${readings.crash?.respawnMs}ms / 界面接上 ${readings.crash?.reconnectMs}ms / 失败上屏 ${readings.crash?.failedShownMs}ms\n`,

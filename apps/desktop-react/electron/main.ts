@@ -48,7 +48,7 @@
  * 自己拉起的那台)。
  * ──────────────────────────────────────────────────────────────────────
  */
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
@@ -74,6 +74,7 @@ import { MainShellResources } from './shell-resources.js'
 import { createDesktopShutdownRequest } from './shutdown.js'
 // 「连接」是开窗之前就存在的承诺(整段判词在那只文件的文件头)。
 import { HostConnectionGate, type HostConnectionResult } from './host-connection.js'
+import { placeGateWindowOffscreen } from './gate-offscreen.js'
 // T2:页面重载时把「消费者走了」当场说给终端服务听(判词在那只文件的文件头)。
 import { installTerminalReloadDetach } from './terminal-reload.js'
 /*
@@ -290,8 +291,9 @@ const GATE_HEADLESS = process.env.ONETHING_GATE_HEADLESS === '1'
  *   两个开关各管一半:`HEADLESS` 管「别自己 `show()`」(上面那一行原样不动,
  *   顺带也不冒 Dock 图标),`OFFSCREEN` 管「摆到屏外,再 `showInactive()`」——
  *   显示但**不激活**,而那正是「真机门不许抢用户的机器」那条纪律要的。
- *   macOS 会把窗的 y 钳进可见区(实测钳到 33),x 不钳 —— 于是它落在主屏右侧
- *   之外,前台应用一格都不动。
+ *   摆在哪由 `electron/gate-offscreen.ts` 定(10-24 改):挂在一块 ≥ 60Hz 的屏(先主屏)
+ *   工作区的角外、只留 1px 宽一条在里面 —— 合成器的节拍跟着窗所在的那块屏走,从前
+ *   的 `(20000, 0)` 被 macOS 整扇挪到了用户一块 30Hz 的外接屏上,门量到的是那块屏的刷新点。
  *
  *   只传 `OFFSCREEN` 不传 `HEADLESS` 也说得通(窗会先 `show()` 再挪到屏外,
  *   中间抢一下焦点),但那不是门该干的事,所以门两个一起传。
@@ -357,14 +359,20 @@ function createWindow(): BrowserWindow {
   if (!GATE_HEADLESS) window.once('ready-to-show', () => window.show())
   /*
    * 屏外档(B2):`showInactive()` 而不是 `show()` —— 后者会把这扇窗激活,
-   * 而那正是「真机门不许抢用户的机器」那条纪律禁的。位置摆到主屏右侧之外;
-   * macOS 会把 y 钳进可见区,那没关系:x 出了屏就看不见,而它仍然在合成
-   * (于是页面不被 1Hz 节流,判词在 `GATE_OFFSCREEN` 上)。
+   * 而那正是「真机门不许抢用户的机器」那条纪律禁的。摆法与挑屏在
+   * `gate-offscreen.ts`(只留 1px 在一块 ≥ 60Hz 的屏上:仍然在合成、不被 1Hz 节流,
+   * 节拍是那块屏的,判词在 `GATE_OFFSCREEN` 上);落在哪记一行日志。
    */
   if (GATE_OFFSCREEN) {
     window.once('ready-to-show', () => {
-      window.setPosition(20_000, 0)
-      window.showInactive()
+      const placement = placeGateWindowOffscreen(window, screen.getAllDisplays(), screen.getPrimaryDisplay().id)
+      getLogger('shell.gate').info('gate offscreen window placed', {
+        kind: placement.kind,
+        reason: placement.kind === 'legacy' ? placement.reason : undefined,
+        display: placement.kind === 'sliver' ? placement.display.label : undefined,
+        hz: placement.kind === 'sliver' ? placement.display.displayFrequency : undefined,
+        bounds: placement.bounds,
+      })
     })
   }
 

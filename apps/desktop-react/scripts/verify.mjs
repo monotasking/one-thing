@@ -379,7 +379,7 @@ run('gate:chat-layout(prod)', 'npm', ['run', '--silent', 'gate:chat-layout', '--
 /*
  * `gate:next-chat-layout`(S4-b 笔 3,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6):`gate:chat-layout`
  * 的新后端档 —— 同一张第五轴的表,在新格式的真店规模夹具(≥50MB / 400 条 / 900 次工具 / 600 多张卡)上量,两档都跑。
- * 进得来的理由与旧档同一条「分档」:达标的格硬判(prod 的 ②④⑤),今天达不到的格写在门里的 `TRANSITIONAL`
+ * 进得来的理由与旧档同一条「分档」:达标的格硬判(prod 的 ②④⑤、dev 的 ②),今天达不到的格写在门里的 `TRANSITIONAL`
  * —— 这一笔派工单写死**过渡格只报不判**,每行带读数与退场判据(大多是「笔 11 落地后删行」)。产物复用上面
  * `gate:next-chat` 刚打进 `node_modules/.cache/gate-next-desktop` 的那一份(`--no-build`),dev 档的 vite 另挑端口、
  * 缓存目录也在那个构建目录下,不碰用户那台 dev server。
