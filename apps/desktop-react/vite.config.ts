@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
     /*
      * **浏览器壳连哪一种后端**(S4-b 笔 2,`src/platform/backend-kind.ts`)。桌面壳以 `host:connection`
      * 回执里的 `backend` 一格为准,这一格只给没有宿主的浏览器壳:web 模式下认同一个开关
-     * `ONETHING_BACKEND_NEXT=1`,桌面模式恒为 `legacy`。dev 代理认新后端的 store 是笔 12 的事。
+     * `ONETHING_BACKEND_NEXT=1`,桌面模式恒为 `legacy`。同一个开关下 dev 代理认的是新后端那一份 store(笔 12,`vite/dev-api-proxy.ts`)。
      */
     define: {
       __ONETHING_BROWSER_BACKEND__: JSON.stringify(

@@ -26,6 +26,13 @@
  *
  * 路径拼法与 `packages/backend/http-server/http-server-discovery.ts` 同义,这里用裸 node API 重写一遍
  * 是因为 vite.config 由 esbuild 单独打包,`@onething/*` 别名在那个上下文里不成立。
+ *
+ * ── 新后端(S4-b 笔 12)──────────────────────────────────────────────────
+ * 开关 `ONETHING_BACKEND_NEXT=1` 开着时浏览器壳连的是新后端(`vite.config.ts` 的 define 交那一格),这里认的就是新后端
+ * 那一份 store:`ONETHING_NEXT_STORE_PATH`,缺省 `~/.onething-next`(与桌面、新 CLI 同一条读法)。它的发现文件同一个位置、
+ * 同一种事实(地址、token、pid;owner 是 `backend-next`),转发也同一条:`/api/*` 原样转过去,`/api/stream` 那条 SSE
+ * 照样原样 pipe。一处不同:新后端的客户端(`@onething/client-next` 的 `Transport`)不管有没有 token 都带一个
+ * `authorization` 头 —— 浏览器壳没有 token,于是那是一句空的 `Bearer `。空的就当没带,照样补上发现文件里那一把。
  */
 import { request as httpRequest } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -39,15 +46,28 @@ interface DiscoveryRecord {
   host: string
   token?: string
   pid: number
-  /** `shell` = React 壳内嵌的那只 core(A1,2026-08-31);`backend` = 被拉起的后端进程(第④步批 2a);见 `@shared/backend/http-discovery.ts`。 */
-  owner: 'desktop' | 'server' | 'shell' | 'backend'
+  /**
+   * `shell` = React 壳内嵌的那只 core(A1,2026-08-31);`backend` = 被拉起的后端进程(第④步批 2a);见 `@shared/backend/http-discovery.ts`。
+   * `backend-next` = 新后端(S4-b 笔 12)。
+   */
+  owner: 'desktop' | 'server' | 'shell' | 'backend' | 'backend-next'
 }
 
 /** 白名单归一。认不出的 owner 一律记 `server` —— 代理只按地址转发,owner 是给人看的。 */
-const KNOWN_OWNERS: readonly DiscoveryRecord['owner'][] = ['desktop', 'server', 'shell', 'backend']
+const KNOWN_OWNERS: readonly DiscoveryRecord['owner'][] = ['desktop', 'server', 'shell', 'backend', 'backend-next']
 
+/** 这条泳道连的那台后端服务的 store:开关开着是新后端那一份,否则是今天的那一份(见文件头「新后端」)。 */
 function laneStorePath(): string {
+  if (process.env.ONETHING_BACKEND_NEXT === '1') {
+    return process.env.ONETHING_NEXT_STORE_PATH || path.join(os.homedir(), '.onething-next')
+  }
   return process.env.ONETHING_STORE_PATH || path.join(os.homedir(), '.onething')
+}
+
+/** 浏览器那一跳带没带一把真 token:没带,或只是一句空的 `Bearer `(新后端客户端没 token 时的样子),都算没带。 */
+function hasBearer(header: string | string[] | undefined): boolean {
+  const value = Array.isArray(header) ? header[0] : header
+  return typeof value === 'string' && !/^Bearer\s*$/i.test(value.trim())
 }
 
 function readDiscovery(): DiscoveryRecord | undefined {
@@ -108,7 +128,7 @@ export function onethingDevApiProxy(): Plugin {
         const headers = { ...req.headers }
         delete headers.host
         // token 只在这一跳出现:浏览器不知道它,代理从发现文件里读出来补上。
-        if (target.token && !headers.authorization) {
+        if (target.token && !hasBearer(headers.authorization)) {
           headers.authorization = `Bearer ${target.token}`
         }
 

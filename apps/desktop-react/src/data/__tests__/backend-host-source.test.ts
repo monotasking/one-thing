@@ -8,6 +8,7 @@ import { configureBackendHostPort, type BackendHostPort } from '../backend-host-
 import {
   backendKeepRunningQuery,
   backendStatusLine,
+  backendStoppedNotice,
   canRestartBackend,
   receiveBackendHostState,
   restartBackendMutation,
@@ -115,6 +116,27 @@ describe('重连提示与停止横幅', () => {
     // 重启成功、主进程推回 running:横幅收掉。
     receiveBackendHostState(RUNNING)
     expect(toasts()).toHaveLength(0)
+  })
+
+  it('没借那一台(协议版本对不上):横幅说人话 —— 哪一边旧、那台的进程号、先停掉它再点「重启」;两道门照旧', () => {
+    configureBackendHostPort(fakePort())
+    const older: BackendHostState = { phase: 'stopped', pid: 28399, error: 'a backend that speaks no protocol version …', incompatible: { found: null, expected: 1 } }
+    expect(backendStoppedNotice(older)).toEqual({
+      title: '后端版本对不上',
+      body: '一台旧版本的后端正占着这个数据目录(进程 28399)。先停掉它,再点「重启」。',
+    })
+    expect(backendStoppedNotice({ ...older, incompatible: { found: 0, expected: 1 } }).body).toContain('旧版本')
+    expect(backendStoppedNotice({ ...older, incompatible: { found: 2, expected: 1 } }).body).toBe('一台比桌面新的后端正占着这个数据目录(进程 28399)。先停掉它或更新桌面,再点「重启」。')
+    expect(backendStoppedNotice({ phase: 'stopped', error: 'the backend exited (code 1)' })).toEqual({ title: '后端已停止。', body: 'the backend exited (code 1)' })
+
+    receiveBackendHostState(older)
+    expect(toasts()).toHaveLength(1)
+    const toast = toasts()[0]!
+    expect(toast.title).toBe('后端版本对不上')
+    expect(toast.body).toContain('进程 28399')
+    expect(toast.lifeMs).toBeNull()
+    expect(toast.action?.label).toBe('重启')
+    expect(toast.secondaryAction?.label).toBe('查看日志')
   })
 
   it('重启被拒(别处起的后端):mutation 记下原话,不抛', async () => {

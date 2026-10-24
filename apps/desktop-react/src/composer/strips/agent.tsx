@@ -120,4 +120,6 @@ export const agentStrip: ComposerStrip = {
   order: 1,
   useBar: useAgentBar,
   Drawer: AgentStatusDrawer,
+  // B 组(S4-b 笔 12):ACP 是旧后端那一侧的事,新后端没有这份契约,在那一侧这一条不出现。
+  requires: 'acp',
 }

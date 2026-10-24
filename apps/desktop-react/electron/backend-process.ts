@@ -50,6 +50,12 @@
  * `./backend-next-profile.ts` 的那一份 —— 借来的从不停(「是不是我拉起的」只记在内存里)、重拉不承诺端口与 token
  * (新地址放进状态推给界面)、拉起时多接一根父进程管道(`PARENT_LIFELINE_FD`:桌面怎么死,操作系统都会关掉这一头,
  * 后端读到关闭就走与 SIGTERM 同一条收尾路;开着「退出后继续运行」就不接)。
+ *
+ * ── 借之前先对协议版本(10-24,起因见 `refuse`)──────────────────────────────
+ * 「先借后拉」借来的那台可能是很早以前起的、说的线上协议和这台桌面不一样(新后端 10-21 那一版没有 CORS,桌面借了它,
+ * 窗口只报「连不上后端」)。所以借之前问那种后端的 `incompatibility`(新后端读发现文件里的 `protocolVersion`;今天的
+ * 后端没有这件事,不问):对不上就**不借**、**也不另拉**(一个 store 只有一个后端),亮 `stopped` 并带上那台的进程号与
+ * 两边的版本,界面说清是哪一边旧、先停掉它。
  */
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -90,6 +96,17 @@ export interface BackendRecord {
   readonly startedAt: number
   readonly owner?: HttpDiscoveryOwner
   readonly launcher?: 'desktop' | 'cli'
+  /** 这台后端说的线上协议版本(只有新后端写;它的发现文件里没有这一格 = 加它之前的旧后端)。 */
+  readonly protocolVersion?: number
+}
+
+/**
+ * 借来之前那一问的答案:活着的那一台说的线上协议与桌面期望的对不上。`found` 为 null = 发现文件里没有版本这一格
+ * (加它之前的旧后端)。
+ */
+export interface BackendIncompatibility {
+  readonly found: number | null
+  readonly expected: number
 }
 
 /** 拉起一次要的输入(`BackendProfile.launch` 读它,答这一次的命令行与环境)。 */
@@ -129,6 +146,11 @@ export interface BackendProfile {
   readonly ownsAdopted: (record: BackendRecord) => boolean
   /** 认不认父进程管道(`PARENT_LIFELINE_FD`)。 */
   readonly parentLifeline: boolean
+  /**
+   * 借来之前问一句:这一台能不能借。答 undefined = 能;答两边的版本 = 不借、也不另拉(见文件头「借之前先对协议版本」)。
+   * 不给 = 这种后端没有协议版本这件事,一律能借。
+   */
+  readonly incompatibility?: (record: BackendRecord) => BackendIncompatibility | undefined
   /** 这一次的命令行(入口之前可以有运行时旗子)与环境。 */
   readonly launch: (input: BackendLaunchInput) => { readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv }
 }
@@ -154,6 +176,8 @@ export interface BackendProcessSnapshot {
    * token 都换了,渲染层手里那份 `host:connection` 已经过期,新的就从这里经后端状态推过去(界面重连是 S4-b 的事)。
    */
   readonly connection?: BackendConnection
+  /** 没借的那一台为什么不借(`stopped` 时带;`pid` 是那一台的进程号)。 */
+  readonly incompatible?: BackendIncompatibility
 }
 
 export interface BackendProcessLogger {
@@ -381,7 +405,10 @@ export class BackendProcess {
 
   private async startOnce(): Promise<BackendStartResult> {
     const existing = this.profile.readDiscovery(this.options.storeRoot)
-    if (existing && await isAlive(existing)) return this.adopt(existing)
+    if (existing && await isAlive(existing)) {
+      const mismatch = this.profile.incompatibility?.(existing)
+      return mismatch ? this.refuse(existing, mismatch) : this.adopt(existing)
+    }
     // 一份死人的记录:删掉(只删 pid 对得上的那一份),不然读者会被它骗半秒。
     if (existing) this.profile.removeDiscoveryOf(this.options.storeRoot, existing.pid)
     return this.launch('starting')
@@ -397,6 +424,20 @@ export class BackendProcess {
     this.log('info', 'adopted a live backend', { pid: record.pid, port: record.port, owner: record.owner })
     this.watchAdopted(record)
     return { ok: true, connection: connectionOf(record), adopted: true }
+  }
+
+  /**
+   * 活着的那一台说的线上协议与桌面期望的对不上:**不借** —— 借了只会处处碰壁(10-24 用户开着开关起桌面,借到一台
+   * 10-21 起的新后端,它没有 CORS,窗口只报「连不上后端」);**也不另拉一台** —— 一个 store 只有一个后端,两台会抢
+   * 同一份账本。亮 `stopped`,带上那一台的进程号与两边的版本(界面据此说清是哪一边旧、先停掉哪一台);那一台不归
+   * 这里管,不记 `record`、不盯它、不停它。用户停掉它之后点「重启」:首启没连上,`main.ts` 会整个 app 重开,再走一遍先借后拉。
+   */
+  private refuse(record: BackendRecord, mismatch: BackendIncompatibility): BackendStartResult {
+    const found = mismatch.found === null ? 'no protocol version (it predates versioning)' : `protocol ${mismatch.found}`
+    const error = `a backend that speaks ${found} (pid ${record.pid}) is serving this store; this app speaks protocol ${mismatch.expected}. Stop that backend first.`
+    this.log('warn', 'refused to adopt a backend that speaks another protocol', { pid: record.pid, port: record.port, found: mismatch.found, expected: mismatch.expected })
+    this.update({ phase: 'stopped', pid: record.pid, error, incompatible: mismatch })
+    return { ok: false, error, tail: [] }
   }
 
   /** `running` 那一格。地址会变的后端多带此刻的地址(见 `BackendProcessSnapshot.connection`)。 */

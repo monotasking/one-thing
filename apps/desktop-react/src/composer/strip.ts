@@ -21,6 +21,11 @@ export interface ComposerStrip {
   useBar(sessionId: string): StripBarModel | null
   /** 抽屉内容。只在这一条被展开时挂载。 */
   readonly Drawer: ComponentType<{ sessionId: string }>
+  /**
+   * **这一条要后端挂着哪份契约**(S4-b 笔 12,判据在 `platform/backend-capabilities.ts`)。缺席 = 什么都不要。
+   * 连着的后端没挂这份契约时这一条不出现(它的 `useBar` 照旧按登记表的次序调用,只是答案当 null —— hook 的次序不因后端而变)。
+   */
+  readonly requires?: string
 }
 
 /** 条上左边那枚记号。是数据不是节点:画法归 `StripBar`,各条不各带一份 CSS。 */

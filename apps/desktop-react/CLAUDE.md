@@ -219,9 +219,11 @@ prod 档 reload / forceReload / zoom* / toggleDevTools / close **一个都不放
 
 开关 `ONETHING_BACKEND_NEXT=1` 时壳连新后端,关着时界面逐字不变。两套数据层并存到 S4-e,三条防分叉的规矩:
 
-- **只有一个事实,只有三处许读**:`backendKind()`(`src/platform/backend-kind.ts`,来源是 `host:connection` 回执的
-  `backend` 一格,浏览器壳是 vite 的 define)只许出现在 `data/backends.ts`、`main.tsx` 的启动表、`platform/connection.ts`
-  三处,单测 `src/platform/backend-kind.test.ts` 扫源码钉着(零基线,注释也算)。组件里**没有** `if (next)`:每个业务一层
+- **只有一个事实,只有两处许读**:`backendKind()`(`src/platform/backend-kind.ts`,来源是 `host:connection` 回执的
+  `backend` 一格,浏览器壳是 vite 的 define)只许出现在 `data/backends.ts`、`platform/connection.ts` 两处,单测
+  `src/platform/backend-kind.test.ts` 扫源码钉着(零基线,注释也算)。`main.tsx` 的启动表、Dock 瓦表、设置页表、输入框顶条表
+  读的是**能力表** `src/platform/backend-capabilities.ts`(笔 12:每行自述 `requires` 一份契约 id,新后端下的可用集合 =
+  `backend.status` 答的契约清单,旧后端全有;同样只由 `platform/connection.ts` 落定)。组件里**没有** `if (next)`:每个业务一层
   接口(`ChatBackend`、`SessionsBackend` …)、两套实现,只经 `chooseBackend({ legacy, next })` 挑 —— 候选是**模块级常量
   工厂**(用到才造、按工厂身份造一次;每次现写箭头等于每次造新的),只有新实现的业务只交 `next`。挑实现的人一律排在连通
   之后(那一格连通时才落定;会话投影因此挪进了 `main.tsx` 连通之后那一段)。

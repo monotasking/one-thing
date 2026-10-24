@@ -30,6 +30,16 @@
  * 端口都可用 env 换,免得撞上用户正在跑的东西:
  *   `ONETHING_GATE_WEB_PORT`(缺省 5174)/ `ONETHING_GATE_SERVER_PORT`(缺省 18992)
  *   / `ONETHING_GATE_MOCK_PORT`(缺省 18786)。
+ *
+ * ── `--next`:新后端档(S4-b 笔 12)──────────────────────────────────────
+ * 同一个浏览器壳,开关 `ONETHING_BACKEND_NEXT=1` 开着:后端换成新后端(从源码起,`packages/backend-next/backend-standalone-main.ts`,
+ * 临时 store、假服务商、`file` 档钥匙,与仓根 `next:backend` 同一条起法),dev 代理认的是新后端那一份 store
+ * (`apps/desktop-react/vite/dev-api-proxy.ts` 文件头「新后端」)。断言同构:
+ *  ① 探针答 `backend: 'next'` 且 `backend.status` 经代理往返成功;Dock 上没有 B 组的瓦(能力表,S4-b 笔 12);
+ *  ② 点开一条预建的会话、真敲一句、真发送 → 假服务商的回答(`echo(1): …`)经 `/api/stream` 上屏;
+ *  ③ token 不进 URL:浏览器发出的 `/api/stream` 与契约调用没有 `token=`,也没有一把真 token(新后端的客户端没 token 时
+ *     带的是一句空的 `Bearer `);代理转给后端的那一跳带着发现文件里那一把。
+ * 浏览器是无头 Chromium(不开窗);web 端口缺省 5186(`ONETHING_GATE_NEXT_WEB_PORT`),不碰 5174 / 5175。
  */
 import { spawn } from 'node:child_process'
 import http from 'node:http'
@@ -349,7 +359,157 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error('\n[gate-web-shell-react] 红:', error.message)
+/* ── `--next`:新后端档(文件头「`--next`」那一节)────────────────────────────────── */
+
+const NEXT_WEB_PORT = numberFromEnv('ONETHING_GATE_NEXT_WEB_PORT', 5186)
+const NEXT_TYPED_TEXT = 'gate-web-shell-next:这一句是从浏览器壳发给新后端的'
+/** B 组的瓦(新后端没有它们要的契约,Dock 上不该有)。 */
+const NEXT_HIDDEN_TILES = ['search', 'music', 'todo', 'memory']
+
+/** 新后端的契约调用(直打后端,带发现文件里那把 token —— 脚本侧「别人写进 store」的那只手)。 */
+async function nextCall(record, contract, name, body = {}) {
+  const response = await fetch(`http://${record.host}:${record.port}/api/${contract}/${name}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${record.token}` },
+    body: JSON.stringify(body),
+  })
+  const answer = await response.json().catch(() => undefined)
+  if (!response.ok) throw new Error(`${contract}.${name} HTTP ${response.status}:${JSON.stringify(answer)}`)
+  return answer
+}
+
+function nextEnv(store) {
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key]
+  delete env.NODE_USE_SYSTEM_CA
+  return {
+    ...env,
+    ONETHING_BACKEND_NEXT: '1',
+    ONETHING_NEXT_STORE_PATH: store,
+    ONETHING_NEXT_PROVIDER: 'fake',
+    ONETHING_NEXT_MODEL: 'fake-1',
+    ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',
+  }
+}
+
+async function mainNext() {
+  const store = await mkdtemp(path.join(tmpdir(), 'gate-web-shell-next-store-'))
+  const env = nextEnv(store)
+  let backend
+  let recordingProxy
+  let webDev
+  let browser
+  try {
+    console.log('\n[1/6] 起隔离 store 上的新后端(源码,假服务商,file 档钥匙)')
+    const backendErr = []
+    backend = spawn(process.execPath, ['--use-env-proxy', '--import', 'tsx', 'packages/backend-next/backend-standalone-main.ts', '--store', store], {
+      cwd: repoRoot,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    backend.stderr.on('data', chunk => backendErr.push(chunk.toString()))
+    backend.stdout.on('data', chunk => backendErr.push(chunk.toString()))
+    const discoveryPath = path.join(store, 'run', 'http.json')
+    const record = await waitFor('新后端写出发现文件并可连', async () => {
+      if (!existsSync(discoveryPath)) return undefined
+      const found = JSON.parse(readFileSync(discoveryPath, 'utf-8'))
+      return found.pid === backend.pid && await portConnects(found.host, found.port) ? found : undefined
+    }, 40_000).catch(error => {
+      throw new Error(`${error.message}\n后端输出尾:\n${backendErr.slice(-40).join('')}`)
+    })
+    assert(record.owner === 'backend-next' && typeof record.token === 'string' && record.token.length > 0, `发现文件是新后端的(owner=${record.owner}),带 token`)
+    const { id: sessionId } = await nextCall(record, 'session', 'create', { title: 'gate:web-shell --next · 浏览器壳' })
+    assert(Boolean(sessionId), `建了一条空会话:${sessionId}`)
+
+    console.log('\n[2/6] 插一台记录型反向代理,看清 dev 代理转出去那一跳的 header')
+    recordingProxy = await startRecordingProxy(record.port)
+    writeFileSync(discoveryPath, JSON.stringify({ ...record, port: recordingProxy.port }, null, 2))
+
+    console.log(`\n[3/6] 起浏览器壳(React 壳 web 模式,:${NEXT_WEB_PORT},ONETHING_BACKEND_NEXT=1,同一个隔离 store)`)
+    const webErr = []
+    webDev = spawn(process.execPath, [
+      path.join(repoRoot, 'node_modules/.bin/vite'),
+      '--config', 'apps/desktop-react/vite.config.ts',
+      '--mode', 'web',
+      '--port', String(NEXT_WEB_PORT),
+      '--strictPort',
+    ], { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    webDev.stderr.on('data', chunk => webErr.push(chunk.toString()))
+    webDev.stdout.on('data', chunk => webErr.push(chunk.toString()))
+    await waitFor('web dev 服务端口可连', () => portConnects('127.0.0.1', NEXT_WEB_PORT)).catch(error => {
+      throw new Error(`${error.message}\nweb dev 输出尾:\n${webErr.slice(-40).join('')}`)
+    })
+
+    console.log('\n[4/6] ① 无头 Chromium 打开浏览器壳:连的是新后端,B 组的瓦不在')
+    browser = await chromium.launch()
+    const page = await browser.newPage()
+    const requests = []
+    page.on('request', req => {
+      if (req.url().includes('/api/')) requests.push({ url: req.url(), headers: req.headers() })
+    })
+    const pageErrors = []
+    page.on('pageerror', error => pageErrors.push(String(error)))
+    await page.goto(`http://127.0.0.1:${NEXT_WEB_PORT}`, { waitUntil: 'domcontentloaded' })
+    const probe = await waitFor('壳完成一次 backend.status 往返', async () => {
+      const value = await page.evaluate(() => window.__d0 ?? null)
+      return value && (value.rpcOk || value.error) ? value : undefined
+    }, 40_000).catch(async error => {
+      throw new Error(`${error.message}\n页面错误:${pageErrors.join('\n')}`)
+    })
+    assert(probe.hosted === false && probe.backend === 'next', `浏览器里没有宿主、连的是新后端(backend=${probe.backend})`)
+    assert(probe.rpcOk === true, `backend.status 经 dev 代理往返成功${probe.error ? `(${probe.error})` : ''}`)
+    await waitFor('Dock 上的「会话总览」瓦就位', () =>
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-sessions"]'))),
+    )
+    const hiddenShown = await page.evaluate(ids => ids.filter(id => document.querySelector(`[data-testid="dock-tile-${id}"]`)), NEXT_HIDDEN_TILES)
+    assert(hiddenShown.length === 0, `Dock 上没有 B 组的瓦(${NEXT_HIDDEN_TILES.join(' / ')})`)
+
+    console.log('\n[5/6] ② 进那条会话、真敲一句、真发送 → 回答经 /api/stream 上屏')
+    const sessionRow = page.getByTestId(`session-row-${sessionId}`)
+    if (!await sessionRow.isVisible()) await clickTestId(page, 'dock-tile-sessions')
+    await waitFor('总览画出会话行', () => sessionRow.isVisible())
+    await clickTestId(page, `session-row-${sessionId}`)
+    await waitFor('聊天区就位', () =>
+      page.evaluate(() => Boolean(document.querySelector('[data-testid="chat-stream"]'))),
+    )
+    await typeIntoComposer(page, NEXT_TYPED_TEXT)
+    await clickTestId(page, 'composer-send')
+    const reply = await waitFor('回答上屏(echo(1): …)', async () => {
+      const tree = await readScreenTree(page)
+      const user = tree.find(row => row.role === 'user' && row.text.includes(NEXT_TYPED_TEXT))
+      const answer = tree.find(row => row.role === 'assistant' && row.text.includes(`echo(1): ${NEXT_TYPED_TEXT}`))
+      return user && answer ? answer : undefined
+    }, 25_000).catch(async error => {
+      const tree = await readScreenTree(page).catch(() => [])
+      throw new Error(`${error.message}\n当前屏幕树:${JSON.stringify(tree)}\n页面错误:${pageErrors.join('\n')}`)
+    })
+    assert(Boolean(reply.id), `回答落屏,id=${reply.id}`)
+
+    console.log('\n[6/6] ③ token 不进 URL、不出浏览器;代理转发那一跳带着它')
+    const streamRequests = requests.filter(r => r.url.includes('/api/stream'))
+    assert(streamRequests.length > 0, `浏览器侧抓到 ${streamRequests.length} 条 /api/stream 请求`)
+    const leaked = requests.filter(req => req.url.includes('token=') || String(req.headers.authorization ?? '').includes(record.token))
+    assert(leaked.length === 0, `浏览器发出的 ${requests.length} 条 /api 请求里,URL 没有 token=、头里也没有那把真 token${leaked.length ? `:${leaked.map(r => new URL(r.url).pathname).join(' ')}` : ''}`)
+    const proxied = recordingProxy.seen.filter(r => r.url.startsWith('/api/'))
+    assert(proxied.some(r => r.url.startsWith('/api/stream')), '代理转发侧抓到 /api/stream')
+    const unsigned = proxied.filter(r => r.headers.authorization !== `Bearer ${record.token}`)
+    assert(unsigned.length === 0, `代理转发的 ${proxied.length} 条那一跳都带着正确的 Authorization 头${unsigned.length ? `(缺:${unsigned.map(r => r.url.split('?')[0]).join(' ')})` : ''}`)
+    assert(pageErrors.length === 0, `页面没有未捕获的异常${pageErrors.length ? `:${pageErrors.slice(0, 3).join(' | ')}` : ''}`)
+
+    console.log('\n[gate-web-shell --next] 全绿:浏览器壳连新后端,发送 → 账本 → /api/stream 回答上屏,B 组的瓦不在,token 不进浏览器')
+  } finally {
+    console.log('\n[清理] 关浏览器 / 停 web dev / 停记录代理 / 停新后端 / 删临时目录')
+    await browser?.close().catch(() => {})
+    webDev?.kill('SIGTERM')
+    await waitExit(webDev)
+    await new Promise(resolve => recordingProxy ? recordingProxy.server.close(resolve) : resolve())
+    backend?.kill('SIGTERM')
+    await waitExit(backend, 11_000)
+    await removeStore(store)
+  }
+}
+
+;(process.argv.includes('--next') ? mainNext() : main()).catch(error => {
+  console.error(`\n[gate-web-shell${process.argv.includes('--next') ? ' --next' : '-react'}] 红:`, error.message)
   process.exitCode = 1
 })

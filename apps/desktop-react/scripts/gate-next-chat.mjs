@@ -976,6 +976,8 @@ async function main() {
       JSON.stringify(busyRetry),
     )
 
+    await stepHiddenBGroup({ page, record: respawned })
+
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
     await run.closeAll()
@@ -1170,3 +1172,42 @@ function formatUsdLikeShell(value) {
   const decimals = raw.split('.')[1] ?? ''
   return decimals.length < 2 ? value.toFixed(2) : raw
 }
+
+/*
+ * ⑮ **B 组藏起来**(S4-b 笔 12,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 12、§1 B 组清单;输入框道追加的
+ * 一段,main 里只多一行调它)。新后端下能力表 = `backend.status` 答的契约清单(`src/platform/backend-capabilities.ts`),
+ * 每张「按能力枚举」的表逐行自述 `requires`:
+ *  · Dock 上 B 组的瓦一块都不在(检索、音乐、待办、内存),会话 / 目录 / 改动 / 终端 / 浏览器 / 通知 / 工作区 / 设置 /
+ *    所有应用照旧在;
+ *  · 「所有应用」里同样不列它们;
+ *  · 设置页导航里没有宠物 / Agent / 检索 / 笔记四页。
+ * 探针答的契约清单里确实没有它们要的那几份(门先核这一句,免得「清单里本来就有」时这一段空过)。
+ */
+async function stepHiddenBGroup({ page, record }) {
+  process.stdout.write('\n[+] ⑮ B 组藏起来:Dock、「所有应用」、设置页导航里都没有\n')
+  const { contracts } = await nextCall(record, 'backend', 'status', {})
+  const B_CONTRACTS = ['search', 'music', 'todo', 'memory', 'pet', 'acp', 'notes']
+  check(B_CONTRACTS.every((id) => !contracts.includes(id)), `backend.status 答的契约清单里没有 B 组那几份(${contracts.join(' / ')})`)
+  const B_TILES = ['search', 'music', 'todo', 'memory']
+  const KEPT_TILES = ['sessions', 'files', 'diff', 'terminal', 'browser', 'notifications', 'workspace', 'settings', 'apps']
+  const B_PAGES = ['pet', 'agents', 'search', 'notes']
+  const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
+
+  const tiles = await shown([...B_TILES, ...KEPT_TILES].map((id) => `dock-tile-${id}`))
+  check(B_TILES.every((id) => !tiles.includes(`dock-tile-${id}`)), `Dock 上 B 组的瓦一块都不在(${B_TILES.join(' / ')})`, tiles.join(' '))
+  check(KEPT_TILES.every((id) => tiles.includes(`dock-tile-${id}`)), `别的瓦照旧在(${KEPT_TILES.join(' / ')})`, tiles.join(' '))
+
+  await clickTestId(page, 'dock-tile-apps')
+  await waitFor('「所有应用」开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="apps-panel"]'))), 10_000, 20)
+  const rows = await shown([...B_TILES, 'sessions'].map((id) => `apps-row-${id}`))
+  check(rows.length === 1 && rows[0] === 'apps-row-sessions', '「所有应用」里不列 B 组的瓦(会话那一行照旧在)', rows.join(' '))
+
+  await clickTestId(page, 'dock-tile-settings')
+  await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
+  const nav = await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="settings-nav-"]')).map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
+  check(B_PAGES.every((id) => !nav.includes(id)) && nav.includes('general') && nav.includes('models'), `设置页导航里没有 ${B_PAGES.join(' / ')} 四页(列着:${nav.join(' / ')})`)
+
+  const probe = await page.evaluate(() => window.__d0 ?? null)
+  check(probe?.backend === 'next', '连着的是新后端(这一段量的是新后端下的表)')
+}
+

@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { FocusScope } from '../focus/FocusScope'
+import { useBackendHas } from '../platform/backend-capabilities'
 import { ButtonBase } from '../ui/ButtonBase'
 import { SETTINGS_PAGES, settingsPageOf } from './settings/pages'
 import { useSettingsNav } from './settings/store'
@@ -37,7 +39,10 @@ export function SettingsMock() {
   const t = useT()
   const page = useSettingsNav((st) => st.page)
   const setPage = useSettingsNav((st) => st.setPage)
-  const spec = settingsPageOf(page)
+  /* 连着的后端没挂那份契约的页不列(S4-b 笔 12,`SettingsPageSpec.requires`);记着的那一页不画时落回缺省页。 */
+  const backendHas = useBackendHas()
+  const pages = useMemo(() => SETTINGS_PAGES.filter((one) => backendHas(one.requires)), [backendHas])
+  const spec = settingsPageOf(page, backendHas)
 
   /*
    * ── 设置面是响应链上的一格 `region`(09-03 R2)────────────────────────────
@@ -52,7 +57,7 @@ export function SettingsMock() {
       {({ scopeProps }) => (
         <div {...scopeProps} className={s.settings} data-testid="settings-panel">
           <nav className={s.nav} aria-label={t('item.settings')}>
-            {SETTINGS_PAGES.map((one) => (
+            {pages.map((one) => (
               <ButtonBase
                 key={one.id}
                 className={[s.navItem, one.id === spec.id ? s.navItemOn : ''].filter(Boolean).join(' ')}

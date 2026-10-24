@@ -159,6 +159,14 @@ export interface StageItemSpec {
    * 缩到中央区那么大并贴中央区左上(判词在 `transitions.floatRectAt` 上)。
    */
   floatMin?: FloatMinSize
+  /**
+   * **这块瓦要后端挂着哪份契约**(S4-b 笔 12,判据在 `platform/backend-capabilities.ts`)。缺席 = 什么都不要
+   * (壳本地的面,或两种后端下都画)。连着的后端没挂这份契约时这块瓦**不画**:Dock 上没有它、「所有应用」里
+   * 不列它、召唤它(快捷键 / AI)是一个不响的键 —— 今天的新后端下那几块 B 组的瓦(检索、音乐、待办 ……)
+   * 就是这么藏起来的,形态机与 Dock 里一个瓦名都不出现。已经摆在台面上的那一格(存量档案)不动:
+   * 存档是旧后端那一程留下的,换回旧后端时它还在原处。
+   */
+  requires?: string
 }
 
 /**

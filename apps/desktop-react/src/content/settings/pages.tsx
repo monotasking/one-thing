@@ -63,6 +63,12 @@ export interface SettingsPageSpec {
   /** 'form' = 单列表单(页管滚动与内边距);'fill' = 内容吃满页面、自己管滚动。 */
   layout: 'form' | 'fill'
   render: () => ReactNode
+  /**
+   * **这一页要后端挂着哪份契约**(S4-b 笔 12,判据在 `platform/backend-capabilities.ts`)。缺席 = 什么都不要
+   * (壳本地的偏好,或两种后端下都画)。连着的后端没挂这份契约时导航里不列这一页,记着的当前页落回缺省页 ——
+   * 今天的新后端下宠物、Agent(ACP)、检索、笔记四页就是这么藏起来的;外壳里一个页名都不出现。
+   */
+  requires?: string
 }
 
 /**
@@ -79,13 +85,13 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 通用之后」—— 今天没有音乐页,所以它在这一行。页里自己分两节(谁陪你 / 多久开口一次),
    * 没有宠物的宿主上整页只一句话,所以节由 `PetSettings` 自己画,这里不包 `Section`。
    */
-  { id: 'pet', titleKey: 'settings.pagePet', layout: 'form', render: () => <PetSettings /> },
+  { id: 'pet', titleKey: 'settings.pagePet', layout: 'form', render: () => <PetSettings />, requires: 'pet' },
   /*
    * 模型服务。**整块面直接摆进页里,不再包一层 `Section`** —— 它自己就有檐、
    * 有左栏、有分坑,再罩一个 11px 的节标只会多一层边界。
    * 它是今天唯一的 `fill` 页,理由写在 `layout` 那一格上。
    */
-  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ProviderSettingsPanel /> },
+  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ProviderSettingsPanel />, requires: 'models' },
   /*
    * Agent(ACP A1-b,`docs/design/acp-integration-2026-09.md` §3.8)。**紧跟模型服务**:
    * 模型选择器里「ACP」那一组的行就是这一页的名册,两页说的是「这台产品用谁回答你」
@@ -93,13 +99,13 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * (登录归各家 CLI 自己),所以不塞进模型服务那一页。与它同一个形(左栏 + 详情),
    * 所以同样是 `fill`。
    */
-  { id: 'agents', titleKey: 'settings.pageAgents', layout: 'fill', render: () => <AgentsSettings /> },
+  { id: 'agents', titleKey: 'settings.pageAgents', layout: 'fill', render: () => <AgentsSettings />, requires: 'acp' },
   /*
    * 连接器(MCP 服务器,2026-10-09)。**紧跟 Agent**:模型、agent、连接器三页说的都是
    * 「这台产品靠谁干活」—— 云上的模型、本机的 agent、外部的工具服务。一列行 + 一张表单
    * 对话框,不需要吃满高度,所以是 `form`。
    */
-  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings /> },
+  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: 'mcp' },
   { id: 'appearance', titleKey: 'settings.pageAppearance', layout: 'form', render: () => <AppearancePage /> },
   { id: 'dock', titleKey: 'settings.sectionDock', layout: 'form', render: () => <DockPage /> },
   { id: 'open', titleKey: 'dock.openWith', layout: 'form', render: () => <OpenPage /> },
@@ -115,6 +121,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'search',
     titleKey: 'settings.sectionSearch',
     layout: 'form',
+    requires: 'search',
     /*
      * 两节(2026-09-18):语义召回那一节 + **占用空间**。分两节而不是往下接几行,
      * 是因为它们回答的是两个问题(「要不要按意思找」/「这些东西占了多少地方」),
@@ -140,7 +147,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 它自己画两节(Obsidian / 其他笔记目录),所以这里**不包 `Section`** ——
    * 一页两节时节标与页标题不是同一句话(同 `pet` 那一行)。
    */
-  { id: 'notes', titleKey: 'settings.pageNotes', layout: 'form', render: () => <NotesSettings /> },
+  { id: 'notes', titleKey: 'settings.pageNotes', layout: 'form', render: () => <NotesSettings />, requires: 'notes' },
   {
     id: 'browser',
     titleKey: 'settings.sectionBrowser',
@@ -180,6 +187,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'workspace',
     titleKey: 'item.workspace',
     layout: 'form',
+    requires: 'credentials',
     render: () => (
       <Section titleKey="item.workspace">
         <CredentialsSettings />
@@ -206,7 +214,11 @@ export function isSettingsPageId(value: unknown): value is SettingsPageId {
   return typeof value === 'string' && SETTINGS_PAGES.some((page) => page.id === value)
 }
 
-/** 这一页的声明。认不出的 id 回**缺省页**,不回 undefined —— 屏幕上永远有一页。 */
-export function settingsPageOf(id: SettingsPageId): SettingsPageSpec {
-  return SETTINGS_PAGES.find((page) => page.id === id) ?? SETTINGS_PAGES[0]!
+/**
+ * 这一页的声明。认不出的 id 回**缺省页**,不回 undefined —— 屏幕上永远有一页。`has` 给了就再问一句「这一页此刻画不画」
+ * (S4-b 笔 12):记着的当前页在连着的后端下不画时同样落回缺省页(记忆本身不改,换回那种后端时它还在)。
+ */
+export function settingsPageOf(id: SettingsPageId, has: (requires: string | undefined) => boolean = () => true): SettingsPageSpec {
+  const page = SETTINGS_PAGES.find((one) => one.id === id)
+  return page && has(page.requires) ? page : SETTINGS_PAGES[0]!
 }

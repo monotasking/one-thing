@@ -1,0 +1,70 @@
+import { useCallback } from 'react'
+import { create } from 'zustand'
+
+/**
+ * **这台壳连着的后端挂了哪些契约 —— 「这一行画不画 / 这一项起不起」的唯一读法**(S4-b 笔 12;正本
+ * `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 12、§1 B 组清单)。
+ *
+ * 新后端答得出自己挂了哪些契约(`backend.status` 的 `contracts`,一份契约一个 id:`session`、`models`、`git` …);
+ * 旧后端没有这件事,当它全有。凡是「按能力枚举」的表 —— Dock 瓦表(`stage/items.ts`)、设置页表
+ * (`content/settings/pages.tsx`)、输入框顶条表(`composer/strips/index.ts`)、`main.tsx` 的启动表 —— 每一行自述
+ * `requires`(要哪份契约),读表的人问这里一句;表里没有一处写「新后端下怎样」,核心也不点名任何能力。
+ * B 组(检索、音乐、待办、宠物、ACP、AI 操作工作台 ……)在新后端下没有对应的契约,于是**自然不画、不起**。
+ *
+ * ── 谁落定它 ────────────────────────────────────────────────────────────
+ * 只有 `platform/connection.ts`:连通那一刻,新后端那一支拿探针答的契约清单落定;旧后端那一支落定成「全有」。
+ * 落定之前答「全有」(与 `backend-kind.ts` 落定之前答 `legacy` 同一个口径)—— 所以读它的人与挑数据层实现的人
+ * 一样排在连通之后(`main.tsx` 在连通之后才挂载 React、才起启动表)。这里**不读**「连的是哪一种后端」那一格(`./backend-kind.ts`,只许白名单上那几处读),
+ * 而「有哪些契约」是连通那一刻的另一件事实,由同一处落定。
+ *
+ * ── 两种 id ──────────────────────────────────────────────────────────────
+ *  · 新世界的契约 id(`packages/contract/*.ts` 的 `defineContract(id, …)`):这一行由那份契约服务(或将来由它服务)。
+ *  · `LEGACY_RPC`:旧后端的 `/api/rpc` 信封。新后端不挂它(U21:没有集中的 RPC 信封),旧后端下恒有 ——
+ *    **只有旧实现、还没换到新契约的那几行**(今天是启动表里那几项)自述它;换到新契约那天改成那份契约的 id。
+ */
+
+/** 旧后端的 `/api/rpc` 信封(见文件头「两种 id」)。 */
+export const LEGACY_RPC = 'legacy-rpc'
+
+/** 有哪些契约。`'all'` = 旧后端(或还没落定)。 */
+export type BackendContracts = 'all' | ReadonlySet<string>
+
+interface BackendCapabilitiesState {
+  readonly contracts: BackendContracts
+}
+
+/**
+ * 落定的那一格。它是**这个进程**的事实(一程只连一台后端),不是这个模块实例的:热更换掉这只模块时把它带过去
+ * (`import.meta.hot.data`),否则热更之后 B 组的瓦会在新后端下冒出来。
+ */
+const carried = import.meta.hot?.data?.backendContracts as BackendContracts | undefined
+
+export const useBackendCapabilities = create<BackendCapabilitiesState>(() => ({ contracts: carried ?? 'all' }))
+
+/** 落定。只有 `platform/connection.ts` 调(以及测试)。 */
+export function settleBackendContracts(contracts: 'all' | readonly string[]): void {
+  useBackendCapabilities.setState({ contracts: contracts === 'all' ? 'all' : new Set(contracts) })
+}
+
+/** 纯判据:`requires` 缺席 = 什么都不要(壳本地的事),一律有;否则看那份契约挂没挂。 */
+export function hasContractIn(contracts: BackendContracts, requires: string | undefined): boolean {
+  if (requires === undefined || contracts === 'all') return true
+  return contracts.has(requires)
+}
+
+/** 此刻有没有这份契约(取动作的读法:启动表、召唤一块瓦那一下)。 */
+export function backendHas(requires: string | undefined): boolean {
+  return hasContractIn(useBackendCapabilities.getState().contracts, requires)
+}
+
+/** 组件侧的读法:交回一只判据(清单不换它就不换,照它 memo 的下游不白重算),契约清单落定 / 换了时重渲。 */
+export function useBackendHas(): (requires: string | undefined) => boolean {
+  const contracts = useBackendCapabilities((state) => state.contracts)
+  return useCallback((requires: string | undefined) => hasContractIn(contracts, requires), [contracts])
+}
+
+if (import.meta.hot) {
+  import.meta.hot.dispose((data: { backendContracts?: BackendContracts }) => {
+    data.backendContracts = useBackendCapabilities.getState().contracts
+  })
+}

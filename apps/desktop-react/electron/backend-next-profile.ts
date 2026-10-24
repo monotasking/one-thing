@@ -16,6 +16,9 @@
  *  · **父进程管道**(U44 ③):拉起时在 `PARENT_LIFELINE_FD` 上多接一根管道并带 `--exit-with-parent`;桌面怎么死
  *    (Quit、崩溃、被 `kill -9`)操作系统都会关掉这一头,后端读到关闭就走与 SIGTERM 同一条收尾路 —— 零轮询、不受
  *    进程号复用影响。「退出后继续运行」开着就不接(`BackendProcess` 在拉起那一刻问)。
+ *  · **借之前先对协议版本**(10-24):发现文件里的 `protocolVersion` 与这台桌面说的 `EXPECTED_BACKEND_PROTOCOL_VERSION`
+ *    对不上(含没有这一格 = 加它之前的旧后端)就不借、也不另拉,界面说清先停掉哪一台(`BackendProcess` 的 `refuse`)。
+ *    期望的版本是桌面自己抄的一个常量 —— 两个世界不互相 import,与契约对不对得上由单测钉着。
  *  · **stdout / stderr 与日志是同一份文件** `<store>/log/backend.log`(新后端的日志就是写在 stderr 上的 JSON 行),
  *    接着往后写 —— 与新 CLI 拉起时落的是同一个文件,「定位后端日志」指的也是它。
  *
@@ -24,7 +27,7 @@
 import { readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { BackendProfile, BackendRecord } from './backend-process.js'
+import type { BackendIncompatibility, BackendProfile, BackendRecord } from './backend-process.js'
 import { discoveryPath } from './discovery.js'
 
 /** 开关的环境变量名。只认 `1`,缺省关。 */
@@ -35,6 +38,20 @@ export const ENV_PROXY_FLAG = '--use-env-proxy'
 
 /** 新后端「父进程管道一关就收尾」的旗子(它在 `PARENT_LIFELINE_FD` 上开那根管道)。 */
 export const EXIT_WITH_PARENT_FLAG = '--exit-with-parent'
+
+/**
+ * 这台桌面说的新后端线上协议版本。与 `packages/contract/backend.ts` 的 `BACKEND_PROTOCOL_VERSION` 是**同一个数**:
+ * 旧世界不许 import 契约(`old-import:gate`),所以抄一份;两边对不对得上由 `__tests__/backend-next-profile.test.ts`
+ * 读契约源码比对(与 `PARENT_LIFELINE_FD` 两边各写一份、由门跑出来同一个办法)。契约那边加一时这里跟着加一 ——
+ * 那一笔本来就要改桌面说的话。
+ */
+export const EXPECTED_BACKEND_PROTOCOL_VERSION = 1
+
+/** 借之前那一问:发现文件里的协议版本与桌面期望的对得上就是 undefined;对不上(含没有这一格)答两边的版本。 */
+export function protocolMismatchOf(record: BackendRecord): BackendIncompatibility | undefined {
+  if (record.protocolVersion === EXPECTED_BACKEND_PROTOCOL_VERSION) return undefined
+  return { found: record.protocolVersion ?? null, expected: EXPECTED_BACKEND_PROTOCOL_VERSION }
+}
 
 export function backendNextSelected(env: NodeJS.ProcessEnv = process.env): boolean {
   return env[BACKEND_NEXT_SWITCH] === '1'
@@ -64,6 +81,7 @@ export function readNextDiscovery(storeRoot: string): BackendRecord | undefined 
       ...(typeof record.token === 'string' && record.token ? { token: record.token } : {}),
       pid: record.pid,
       startedAt: typeof record.startedAt === 'number' ? record.startedAt : 0,
+      ...(typeof record.protocolVersion === 'number' && Number.isInteger(record.protocolVersion) ? { protocolVersion: record.protocolVersion } : {}),
     }
   } catch {
     return undefined
@@ -92,6 +110,7 @@ export const NEXT_BACKEND_PROFILE: BackendProfile = {
   keepsAddress: false,
   ownsAdopted: () => false,
   parentLifeline: true,
+  incompatibility: protocolMismatchOf,
   launch: ({ entry, storeRoot, env, exitWithParent }) => ({
     args: [ENV_PROXY_FLAG, entry, '--store', storeRoot, ...(exitWithParent ? [EXIT_WITH_PARENT_FLAG] : [])],
     env: { ...env, ELECTRON_RUN_AS_NODE: '1', ONETHING_NEXT_STORE_PATH: storeRoot },

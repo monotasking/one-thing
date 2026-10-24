@@ -1,4 +1,5 @@
 import { EXPOSE_FLOAT_MIN } from '../expose/float-min'
+import { backendHas } from '../platform/backend-capabilities'
 import type { FloatMinSize, StageItemSpec } from './types'
 
 /**
@@ -140,6 +141,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     dockGroup: 'session',
     icon: 'FolderTree',
     defaultPlacement: { kind: 'edge', side: 'left' },
+    // 新世界里目录与文件归工作区那份契约(`workspace`);两种后端下都画(S4-b 笔 12)。
+    requires: 'workspace',
   },
   /*
    * 「改动」与「终端」这两块瓦上原本各写死一枚徽(一个 2、一个 ✓)。08-31 删掉:
@@ -171,7 +174,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * 要的宽度与一段对话一样(左边一列路径、右边一块不折行的 diff),塞进架子只
    * 看得见三行;**存量记忆压过它**。
    */
-  { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare' },
+  { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare', requires: 'git' },
   /*
    * **「终端」从一块面降格成启动瓦**(T1,方案
    * `apps/desktop-react/docs/terminal-browser-2026-09.md` §2.1-6;与 `files` 那一行
@@ -191,6 +194,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     dockGroup: 'session',
     icon: 'Terminal',
     defaultPlacement: { kind: 'edge', side: 'bottom' },
+    requires: 'terminal',
   },
   /*
    * **「浏览器」从一块面降格成启动瓦**(B2,方案 §2.2-4;与「终端」那一行逐字
@@ -210,7 +214,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    */
   { id: 'browser', titleKey: 'item.browser', level: 'app', dockGroup: 'global', icon: 'Globe' },
   // 检索是一块普通的瓦:参与 Placement 全套(⌘P 也只是"按它的打开方式开一下")。
-  { id: 'search', titleKey: 'item.search', level: 'space', dockGroup: 'global', icon: 'Search' },
+  // B 组(S4-b 笔 12,`requires` 见 `StageItemSpec`):新后端还没有检索这份契约,在那一侧不画。
+  { id: 'search', titleKey: 'item.search', level: 'space', dockGroup: 'global', icon: 'Search', requires: 'search' },
   // 会话总览同样是一块普通的瓦(08-29 拍板去接管化):它有内容、有落点、有打开方式,
   // 和别的瓦逐字走同一条路 —— 「换一整屏」那种特权形态已经退役。
   /* 出厂摆法 = 左架子(W6-a,设计 §8:浮窗仍是合法落点,但不再是任何面板的出厂档
@@ -226,6 +231,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     icon: 'MessagesSquare',
     defaultPlacement: { kind: 'edge', side: 'left' },
     floatMin: EXPOSE_FLOAT_MIN,
+    requires: 'session',
   },
   // 未读**不在这张表里**:表是静态声明,未读是当下的事实(住在 services/notify-store)。
   // Dock 渲染时才把两者对上 —— 表里写死一个 dot 就等于让声明冒充状态。
@@ -241,7 +247,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
   // 瓦面画的是「色底 + 这枚图标」:**色**承载「我在哪」,**形**承载「这是什么」。
   // 列表还没读到时就只剩这枚图标,那时候确实没有「我在哪」可画。
   // 首字母没有退役,只是退回它本来该在的地方:右键快切表与总览卡上的小色点。
-  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', dockGroup: 'global', icon: 'Layers' },
+  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', dockGroup: 'global', icon: 'Layers', requires: 'spaces' },
   /*
    * 音乐(音乐收尾 · 壳半边,2026-09-10)。**一块普通的瓦,走 `panel` 那条既有路**
    * —— 一行声明 + `content/index.tsx` 一行渲染,形态机 / Dock / 拼贴树一个字不动。
@@ -260,13 +266,16 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * `level: 'space'`:S1 的 app 级只给 §2.2 表上那三块(工作区 / 设置 / 所有应用),
    * 其余一律 space —— 缺省 = 保持今天的行为,不顺手替用户改一格。
    */
-  { id: 'music', titleKey: 'item.music', level: 'space', dockGroup: 'global', icon: 'Music' },
+  // B 组(S4-b 笔 12):新后端没有音乐这份契约,在那一侧不画。
+  { id: 'music', titleKey: 'item.music', level: 'space', dockGroup: 'global', icon: 'Music', requires: 'music' },
   // 我的清单(待办 T3,正本 `docs/todo-2026-09.md` §5.4):用户自己的 `todo:note/*`,一块普通的瓦。
-  { id: 'todo', titleKey: 'item.todo', level: 'space', dockGroup: 'global', icon: 'ListChecks' },
+  // B 组(S4-b 笔 12):新后端没有待办这份契约,在那一侧不画。
+  { id: 'todo', titleKey: 'item.todo', level: 'space', dockGroup: 'global', icon: 'ListChecks', requires: 'todo' },
   /*
    * 内存面板。数据针对整个应用,不随会话变化,因此归入 `global` 组;层级使用默认的 `space`。
+   * 它读的是旧后端的 `memory` 域(运行中后端的内存用量);新后端没有这份契约,在那一侧不画(S4-b 笔 12)。
    */
-  { id: 'memory', titleKey: 'item.memory', level: 'space', dockGroup: 'global', icon: 'Gauge' },
+  { id: 'memory', titleKey: 'item.memory', level: 'space', dockGroup: 'global', icon: 'Gauge', requires: 'memory' },
   { id: SETTINGS_ITEM_ID, titleKey: 'item.settings', level: 'app', dockGroup: 'global', icon: 'Settings' },
   // 「所有应用」排在最后:它是**管理**入口,不是又一块日常要点的面。
   // 两条特殊都在这一行上,不散在代码里 —— 见 APPS_ITEM_ID 的注释。
@@ -303,6 +312,14 @@ export function findItem(id: string | null): StageItemSpec | undefined {
  * 而这只函数是全壳唯一一处把「开窗身量」与「哪块瓦」对上的地方 —— 再来一块
  * 自述的面,只是 `STAGE_ITEMS` 那一行上多一格,形态机与这里一个字都不动。
  */
+/**
+ * **这块瓦此刻画不画**(S4-b 笔 12):它自述的那份契约挂没挂(判据在 `platform/backend-capabilities.ts`)。
+ * 不认识的 id 答「画」—— 那一格不归这里管(退役的瓦由 `exists` / 迁移收)。
+ */
+export function itemAvailable(id: string, has: (requires: string | undefined) => boolean = backendHas): boolean {
+  return has(findItem(id)?.requires)
+}
+
 export function floatMinOfItem(id: string | null): FloatMinSize | undefined {
   return findItem(id)?.floatMin
 }

@@ -1,5 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
 import { useStageStore } from '../stage/store'
+import { useBackendHas } from '../platform/backend-capabilities'
 import {
   GLOBAL_ITEMS,
   NOTIFICATIONS_ITEM_ID,
@@ -39,9 +40,15 @@ type Tile =
  *
  * 「藏」只发生在这一层:它是 Dock 的投影规则,形态机不知道有这回事(藏起来的瓦
  * 照样有落点、有记忆、⌘P 打得开)。
+ *
+ * 连着的后端没挂那份契约的瓦(S4-b 笔 12,`StageItemSpec.requires`)同样不占格 —— 判据由调用方递进来
+ * (`useBackendHas`),这里不认识任何一种后端。
  */
-function tilesFor(hiddenItems: readonly string[]): { tiles: Tile[]; sepAfter: number } {
-  const shown = (items: StageItemSpec[]) => items.filter((i) => !isItemHidden(hiddenItems, i.id))
+function tilesFor(
+  hiddenItems: readonly string[],
+  has: (requires: string | undefined) => boolean,
+): { tiles: Tile[]; sepAfter: number } {
+  const shown = (items: StageItemSpec[]) => items.filter((i) => !isItemHidden(hiddenItems, i.id) && has(i.requires))
   const session = shown(SESSION_ITEMS)
   return {
     tiles: [
@@ -174,7 +181,8 @@ export function Dock() {
   const menuLauncherRows = MenuRows ? <MenuRows onDone={closeMenu} /> : null
 
   const axis = DOCK_AXIS[dockEdge]
-  const { tiles, sepAfter } = tilesFor(hiddenItems)
+  const backendHas = useBackendHas()
+  const { tiles, sepAfter } = tilesFor(hiddenItems, backendHas)
   /*
    * ── 悬停预览泡已退役(09-02 用户裁定「不需要这个功能了」)───────────────
    *

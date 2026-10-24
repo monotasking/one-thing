@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { useStageStore } from '../stage/store'
+import { useBackendHas } from '../platform/backend-capabilities'
 import { openStageItem } from '../stage/open-item'
 import { STAGE_ITEMS } from '../stage/items'
 import { isItemHidden } from '../stage/transitions'
@@ -34,7 +36,10 @@ export function AppsPanel() {
   const t = useT()
   const hiddenItems = useStageStore((st) => st.hiddenItems)
   const setItemHidden = useStageStore((st) => st.setItemHidden)
-  const hiddenCount = STAGE_ITEMS.filter((item) => isItemHidden(hiddenItems, item.id)).length
+  /* 连着的后端没挂那份契约的瓦不列(S4-b 笔 12,`StageItemSpec.requires`)—— 与 Dock 同一条判据。 */
+  const backendHas = useBackendHas()
+  const items = useMemo(() => STAGE_ITEMS.filter((item) => backendHas(item.requires)), [backendHas])
+  const hiddenCount = items.filter((item) => isItemHidden(hiddenItems, item.id)).length
 
   return (
     <div className={s.panel} data-testid="apps-panel">
@@ -54,7 +59,7 @@ export function AppsPanel() {
       </div>
 
       <ul className={s.list}>
-        {STAGE_ITEMS.map((item) => {
+        {items.map((item) => {
           const name = t(item.titleKey)
           const Icon = resolveIcon(item.icon)
           const hidden = isItemHidden(hiddenItems, item.id)

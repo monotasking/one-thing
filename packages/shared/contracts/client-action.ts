@@ -70,6 +70,12 @@ export interface BackendHostState {
 	 * 不带这一格。
 	 */
 	connection?: { baseUrl: string; token?: string };
+	/**
+	 * 没借那一台的原因(10-24,只有新后端会有):活着服务这个 store 的那一台(进程号在 `pid`)说的线上协议与桌面期望的
+	 * 对不上 —— `found` 为 null = 它的发现文件里没有版本这一格(加它之前的旧后端)。桌面不借它、也不另拉一台,`phase` 是
+	 * `stopped`;界面据此说清是哪一边旧、先停掉它。
+	 */
+	incompatible?: { found: number | null; expected: number };
 }
 
 /** 主进程推后端状态的那条单向通道(`webContents.send`,与 `host:fullscreen` 同形,不是 `ipcMain` 通道)。 */

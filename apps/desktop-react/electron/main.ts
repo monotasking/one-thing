@@ -173,6 +173,7 @@ function hostStateOf(snapshot: BackendProcessSnapshot): BackendHostState {
     ownedByDesktop: backendProcess.ownsBackend,
     ...(snapshot.error !== undefined ? { error: snapshot.error } : {}),
     ...(snapshot.connection !== undefined ? { connection: snapshot.connection } : {}),
+    ...(snapshot.incompatible !== undefined ? { incompatible: snapshot.incompatible } : {}),
   }
 }
 

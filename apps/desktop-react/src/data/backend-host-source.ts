@@ -16,6 +16,8 @@ import { createMutation, createQuery } from './kernel'
  *  2. **重拉期间的提示**「正在重新连接后端。」—— 走连接失败那条路的同一种呈现(`notify` 一条 warn),
  *     回到 `running` 收掉;
  *  3. **三次都没起来的横幅**「后端已停止。」—— 一条不自动消失的 error,两道门「重启」「查看日志」。
+ *     没借那一台(10-24:活着服务这个 store 的后端说的线上协议与桌面的对不上,`state.incompatible`)也走这条横幅,
+ *     只是标题与那句话换成人话:是哪一边旧、那台的进程号、先停掉它再点「重启」(`backendStoppedNotice`)。
  *
  * 另有一格设置「退出 onething 后让后端继续运行」(`general.backendKeepRunningAfterQuit`),读写经后端的
  * `settings` 域(整份写回),读它的是主进程(退出那一刻)。
@@ -110,13 +112,24 @@ function retract(which: keyof typeof toasts): void {
   toasts[which] = null
 }
 
+/**
+ * 横幅的标题与那句话。没借那一台时说人话:后端比桌面旧(含没有版本那一格)还是比桌面新、那台的进程号、先停掉它;
+ * 别的停止照旧是「后端已停止。」加主进程那句原话。纯函数,导出给测试。
+ */
+export function backendStoppedNotice(state: BackendHostState): { title: string; body?: string } {
+  const mismatch = state.incompatible
+  if (!mismatch) return { title: t('backend.stoppedBanner'), ...(state.error ? { body: state.error } : {}) }
+  const newer = mismatch.found !== null && mismatch.found > mismatch.expected
+  const pid = state.pid !== undefined ? String(state.pid) : '?'
+  return { title: t('backend.incompatibleTitle'), body: t(newer ? 'backend.incompatibleNewer' : 'backend.incompatibleOlder', { pid }) }
+}
+
 function showStopped(state: BackendHostState): void {
   if (toasts.stopped) return
   toasts.stopped = notify(
     {
       level: 'error',
-      title: t('backend.stoppedBanner'),
-      ...(state.error ? { body: state.error } : {}),
+      ...backendStoppedNotice(state),
       source: 'backend-host',
     },
     {

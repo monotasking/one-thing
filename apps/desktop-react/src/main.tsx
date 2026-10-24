@@ -6,7 +6,7 @@ import './assets/fonts/fonts.css'
 import './styles/global.css'
 import App from './App'
 import { whenConnected } from './platform/connection'
-import { backendKind } from './platform/backend-kind'
+import { backendHas, LEGACY_RPC } from './platform/backend-capabilities'
 import { useSessionsSource } from './data/sessions-source'
 import { useAgentsSource } from './data/agents-source'
 import { useModelsSource } from './data/models-source'
@@ -124,22 +124,14 @@ void whenConnected().finally(() => {
    * 它仍然排在会话列表与其余启动项之前(首屏那两条边照旧先宣布)。
    */
   startSessionProjection()
-  // D1:会话数据源在这里启动一次(拉 listMeta + 订 SSE)。放在挂载之前是因为
-  // 它自己是异步的 —— 组件挂上时看到的是 'loading',数据到了自然重渲染。
-  void useSessionsSource.getState().start()
   /*
-   * 模型侧同理(S4-b 笔 8 起两种后端下都起,实现经 `data/backends.ts` 挑):旧后端拉设置(名册与目录
-   * 都懒,抽屉打开时才拉,见 `data/models-backend-legacy.ts` 文件头);新后端订上「目录 / 环境旧了」的推送,
-   * 并把当前空间那一份 `models.list` 先问上(后端内存里的一次读,不碰网)。
+   * **启动表**(S4-b 笔 12):一行一项,每行自述它要后端挂着哪份契约(`requires`,判据在
+   * `platform/backend-capabilities.ts`),这里逐行问一句、挂着才起 —— 这只文件不读「连的是哪一种后端」。
+   * 次序与从前逐字相同(会话列表 → 模型 → 旧接口那几项)。
    */
-  void useModelsSource.getState().start()
-  /*
-   * **以下几项只在旧后端下起**(S4-b 笔 2,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 2):
-   * agent 名册、主题、壳侧资源登记、agent 提醒、凭证锁、工作区列表 —— 它们全走旧接口,新后端下
-   * 没有对应的那一面(空间切换是笔 5,其余是 B 组 / 退役)。起了只会各自报一句
-   * 「旧接口不可用」。会话列表、聊天与模型经 `data/backends.ts` 挑实现,两种后端下都起。
-   */
-  if (backendKind() === 'legacy') startLegacyOnlyServices()
+  for (const item of STARTUP) {
+    if (backendHas(item.requires)) item.start()
+  }
   /*
    * `<StrictMode>` 是**开发构建里才有身体的东西**:模拟卸载 → 再挂载、effect 跑两遍
    * 这些检查全部由 react-dom 的 development 版实现,production 版里它是空操作
@@ -156,17 +148,35 @@ void whenConnected().finally(() => {
   )
 })
 
+/** 启动表的一行:要哪份契约(缺席 = 两种后端下都起)、起它的那一句。只在连通之后被逐行问一次。 */
+interface StartupItem {
+  readonly requires?: string
+  readonly start: () => void
+}
+
 /**
- * 只在旧后端下起的那几项(启动表里 `backendKind() === 'legacy'` 那一支;次序与搬家前逐字相同)。
- * 只在连通之后被调一次。
+ * 启动表本体。会话列表与模型两种后端下都起(实现经 `data/backends.ts` 挑);下面六项**只有旧实现**,走的是旧后端的
+ * `/api/rpc` 信封(`LEGACY_RPC`)—— 新后端不挂它,所以在那一侧不起(S4-b 笔 2 起的「只在旧后端下起」那一支,今天由
+ * 这张表说):agent 名册(U48:会话不指定 agent)、主题(U48 ①:主题以后进新后端的设置)、壳侧资源登记(B 组:
+ * AI 操作工作台)、agent 提醒(B 组:ACP)、凭证锁、工作区列表(新后端下空间清单由 `data/next/spaces-next.ts` 对齐)。
+ * 哪一项换上新实现,就把它的 `requires` 改成那份契约的 id。
  */
-function startLegacyOnlyServices(): void {
+const STARTUP: readonly StartupItem[] = [
+  // D1:会话数据源在这里启动一次(拉 listMeta + 订 SSE)。放在挂载之前是因为
+  // 它自己是异步的 —— 组件挂上时看到的是 'loading',数据到了自然重渲染。
+  { start: () => void useSessionsSource.getState().start() },
+  /*
+   * 模型侧同理(S4-b 笔 8 起两种后端下都起,实现经 `data/backends.ts` 挑):旧后端拉设置(名册与目录
+   * 都懒,抽屉打开时才拉,见 `data/models-backend-legacy.ts` 文件头);新后端订上「目录 / 环境旧了」的推送,
+   * 并把当前空间那一份 `models.list` 先问上(后端内存里的一次读,不碰网)。
+   */
+  { start: () => void useModelsSource.getState().start() },
   // agent 名册同理:连通后拉一次(失败自己重试一次就停)。拉不到不挡任何事 ——
   // 顶栏那枚徽退成「默认助手」,菜单里一行灰字说名册不可用。
-  void useAgentsSource.getState().start()
+  { requires: LEGACY_RPC, start: () => void useAgentsSource.getState().start() },
   // D2:颜色从主题管道来。同样是异步的 —— 变量表到之前,palette.css 的静态值
   // 先顶着(浏览器直开 / 没连上 core 时它就是最终值,见 theme-source 文件头)。
-  void startThemeSource()
+  { requires: LEGACY_RPC, start: () => void startThemeSource() },
   /*
    * **这扇壳把自己交给 core**(原子 K2b-2b,`docs/design/atom-2026-09.md` §5 /
    * §10.2)。它排在这里而不是模块作用域里,理由与上面几条逐字相同:登记要一个
@@ -174,24 +184,28 @@ function startLegacyOnlyServices(): void {
    * 壳照常用,只是 core 那边没有 `workbench` 这个命名空间(AI 开不了面板,别的
    * 一切照旧)。拆卸(含 HMR)在 `resources/shell-host.ts` 自己那一段。
    */
-  startShellResources()
+  { requires: LEGACY_RPC, start: () => startShellResources() },
   /*
    * agent 发给人的提醒(`agent:notification`,ACP A2-c)。连通之后起一条订阅,理由同上;
    * 「会话在不在屏上」由这里递进去 —— 数据层不认识拼贴树。窗口整个不可见(最小化 / 在
    * 别的桌面)也算不在屏上:那时只落一行系统行,人是看不见的。
    */
-  void startAgentNotices({
-    isSessionOnScreen: (sessionId) =>
-      document.visibilityState === 'visible' && sessionShownIn(useWorkbenchStore.getState().regions, sessionId),
-  })
+  {
+    requires: LEGACY_RPC,
+    start: () =>
+      void startAgentNotices({
+        isSessionOnScreen: (sessionId) =>
+          document.visibilityState === 'visible' && sessionShownIn(useWorkbenchStore.getState().regions, sessionId),
+      }),
+  },
   /*
    * 凭证锁定状态(第④步批 0):连通之后问一次、订 `credentials:locked`。锁着时顶部那一排通知里亮一条
    * 不自动消失的横幅(带「重试」),服务商列表上画锁;连不上不挡任何事。
    */
-  void startCredentialsLock()
+  { requires: LEGACY_RPC, start: () => void startCredentialsLock() },
   // 工作区列表同理:连通之后拉一次。拉不到不挡任何事 —— 瓦面退成兜底图标,
   // 总览上一句「读不到」加后端原话(与 agent 名册那条同一口径)。
   // **当前是哪个工作区**不在这一步:它读的是 localStorage,上面 startWorkspaceApply()
   // 早就贴好了 —— 后端没有「当前空间」这个概念(契约见 data/spaces-port.ts)。
-  void useWorkspaceStore.getState().load()
-}
+  { requires: LEGACY_RPC, start: () => void useWorkspaceStore.getState().load() },
+]

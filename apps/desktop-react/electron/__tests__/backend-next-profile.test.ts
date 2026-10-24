@@ -4,6 +4,9 @@
  * 与 `backend-process.test.ts` 同一个手法:递一只**假的** `spawn`(不起进程,只在临时 store 里写一份新后端形状的
  * 发现文件,指向测试自己开的回环端口),量「拉起的命令行与父进程管道 → 崩了重拉换地址、新地址进状态 → 借来的从不停」。
  * 真拉起真 `backend-next.cjs` 的那一半在 `gate:backend-next-process`(`ELECTRON_RUN_AS_NODE`)。
+ *
+ * 借之前先对协议版本(10-24):发现文件里没有版本那一格 / 版本不同 → 不借、不另拉、亮 `stopped` 带那台的进程号;
+ * 相同 → 照借。桌面抄的期望版本与契约里的那一个对不对得上,读契约源码比对(两个世界不互相 import)。
  */
 import { type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -15,7 +18,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { BackendProcess, PARENT_LIFELINE_FD, type BackendProcessOptions, type BackendProcessSnapshot } from '../backend-process.js'
 import {
   backendNextSelected,
+  EXPECTED_BACKEND_PROTOCOL_VERSION,
   NEXT_BACKEND_PROFILE,
+  protocolMismatchOf,
   nextBackendLogPath,
   readNextDiscovery,
   resolveNextStoreRoot,
@@ -40,9 +45,11 @@ afterAll(async () => {
 beforeEach(() => { store = fs.mkdtempSync(path.join(os.tmpdir(), 'onething-backend-next-profile-')) })
 afterEach(() => { fs.rmSync(store, { recursive: true, force: true }) })
 
-function writeNextDiscovery(record: { pid: number; port: number; token: string }): void {
+/** 新后端形状的发现文件。缺省带着桌面期望的协议版本(今天的新后端都写它);`protocolVersion: undefined` = 加它之前的旧形状。 */
+function writeNextDiscovery(record: { pid: number; port: number; token: string; protocolVersion?: number }): void {
   fs.mkdirSync(path.dirname(discoveryPath(store)), { recursive: true })
-  fs.writeFileSync(discoveryPath(store), JSON.stringify({ host: '127.0.0.1', startedAt: 7, owner: 'backend-next', ...record }))
+  const facts = { host: '127.0.0.1', startedAt: 7, owner: 'backend-next', protocolVersion: EXPECTED_BACKEND_PROTOCOL_VERSION, ...record }
+  fs.writeFileSync(discoveryPath(store), JSON.stringify(facts))
 }
 
 class FakeLifeline {
@@ -127,7 +134,7 @@ describe('NEXT_BACKEND_PROFILE', () => {
 
   it('发现文件只取事实:不看 owner,缺 pid / 端口的不认', () => {
     writeNextDiscovery({ pid: 42, port: 9, token: 't' })
-    expect(readNextDiscovery(store)).toEqual({ port: 9, host: '127.0.0.1', token: 't', pid: 42, startedAt: 7 })
+    expect(readNextDiscovery(store)).toEqual({ port: 9, host: '127.0.0.1', token: 't', pid: 42, startedAt: 7, protocolVersion: EXPECTED_BACKEND_PROTOCOL_VERSION })
     fs.writeFileSync(discoveryPath(store), JSON.stringify({ host: '127.0.0.1', port: 9, pid: 42, owner: 'anything' }))
     expect(readNextDiscovery(store)).toEqual({ port: 9, host: '127.0.0.1', pid: 42, startedAt: 0 })
     fs.writeFileSync(discoveryPath(store), JSON.stringify({ host: '127.0.0.1', port: 9 }))
@@ -192,5 +199,67 @@ describe('NEXT_BACKEND_PROFILE', () => {
     expect(restarted).toMatchObject({ ok: false, error: 'this store is served by a backend that this app did not start' })
     await backend.stop()
     expect(readNextDiscovery(store)?.token).toBe('cli-started')
+  })
+})
+
+describe('借之前先对协议版本', () => {
+  it('桌面抄的期望版本与契约 BACKEND_PROTOCOL_VERSION 是同一个数(读契约源码比对,两个世界不互相 import)', () => {
+    const contract = fs.readFileSync(path.resolve(__dirname, '../../../../packages/contract/backend.ts'), 'utf-8')
+    const declared = /export const BACKEND_PROTOCOL_VERSION = (\d+)\b/.exec(contract)
+    expect(declared).not.toBeNull()
+    expect(Number(declared![1])).toBe(EXPECTED_BACKEND_PROTOCOL_VERSION)
+  })
+
+  it('判据:缺这一格答 found null,版本不同答两边的版本,相同答 undefined;发现文件里不是整数的不认', () => {
+    const base = { port: 9, host: '127.0.0.1', pid: 42, startedAt: 7 }
+    expect(protocolMismatchOf(base)).toEqual({ found: null, expected: EXPECTED_BACKEND_PROTOCOL_VERSION })
+    expect(protocolMismatchOf({ ...base, protocolVersion: EXPECTED_BACKEND_PROTOCOL_VERSION + 1 })).toEqual({ found: EXPECTED_BACKEND_PROTOCOL_VERSION + 1, expected: EXPECTED_BACKEND_PROTOCOL_VERSION })
+    expect(protocolMismatchOf({ ...base, protocolVersion: EXPECTED_BACKEND_PROTOCOL_VERSION })).toBeUndefined()
+    fs.mkdirSync(path.dirname(discoveryPath(store)), { recursive: true })
+    fs.writeFileSync(discoveryPath(store), JSON.stringify({ ...base, protocolVersion: '1' }))
+    expect(readNextDiscovery(store)?.protocolVersion).toBeUndefined()
+  })
+
+  it('活着的那台没有版本那一格(加它之前的旧后端):不借、不另拉,亮 stopped 带它的进程号;发现文件一个字不动', async () => {
+    writeNextDiscovery({ pid: process.pid, port: ports[0]!, token: 'from-10-21', protocolVersion: undefined })
+    const before = fs.readFileSync(discoveryPath(store), 'utf-8')
+    const { launches, backend } = harness()
+    const result = await backend.start()
+    expect(result).toMatchObject({ ok: false, tail: [] })
+    expect(!result.ok && result.error).toContain(`pid ${process.pid}`)
+    expect(launches).toHaveLength(0)
+    expect(backend.state).toMatchObject({ phase: 'stopped', pid: process.pid, incompatible: { found: null, expected: EXPECTED_BACKEND_PROTOCOL_VERSION } })
+    expect(backend.connection).toBeUndefined()
+    expect(backend.ownsBackend).toBe(false)
+    await backend.stop()
+    expect(fs.readFileSync(discoveryPath(store), 'utf-8')).toBe(before)
+  })
+
+  it('活着的那台版本不同(比桌面新):同样不借、不另拉,状态里带它说的那个版本', async () => {
+    writeNextDiscovery({ pid: process.pid, port: ports[0]!, token: 'newer', protocolVersion: EXPECTED_BACKEND_PROTOCOL_VERSION + 1 })
+    const { launches, backend } = harness()
+    const result = await backend.start()
+    expect(result.ok).toBe(false)
+    expect(launches).toHaveLength(0)
+    expect(backend.state).toMatchObject({ phase: 'stopped', pid: process.pid, incompatible: { found: EXPECTED_BACKEND_PROTOCOL_VERSION + 1, expected: EXPECTED_BACKEND_PROTOCOL_VERSION } })
+  })
+
+  it('版本相同:照借', async () => {
+    writeNextDiscovery({ pid: process.pid, port: ports[0]!, token: 'same', protocolVersion: EXPECTED_BACKEND_PROTOCOL_VERSION })
+    const { launches, backend } = harness()
+    const result = await backend.start()
+    expect(result).toMatchObject({ ok: true, adopted: true, connection: { token: 'same' } })
+    expect(launches).toHaveLength(0)
+    expect(backend.state.incompatible).toBeUndefined()
+    await backend.stop()
+  })
+
+  it('死掉的旧形状记录不算「有人占着」:删掉它照常拉一台', async () => {
+    writeNextDiscovery({ pid: 2 ** 22 + 12345, port: ports[0]!, token: 'dead', protocolVersion: undefined })
+    const { launches, backend } = harness()
+    const result = await backend.start()
+    expect(result).toMatchObject({ ok: true, adopted: false })
+    expect(launches).toHaveLength(1)
+    await backend.stop()
   })
 })

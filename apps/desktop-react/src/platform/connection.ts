@@ -53,6 +53,7 @@ import { sessionsRouter } from '@shared/ipc/sessions'
 import { notify } from '../services/notify'
 import { t } from '../i18n'
 import { backendKind, browserShellBackendKind, settleBackendKind, type BackendKind } from './backend-kind'
+import { settleBackendContracts } from './backend-capabilities'
 import { connectNext, onNextConnectionChange, probeNextBackend } from '../data/next/next-connection'
 import { nextStream } from '../data/next/next-stream'
 
@@ -203,8 +204,14 @@ async function connectNextBackend(baseUrl: string, token: string | undefined): P
   stream.onRecord(() => {
     probe.sseEvents += 1
   })
+  /*
+   * 能力表(S4-b 笔 12,`./backend-capabilities.ts`):瓦表、设置页表、输入框顶条表与 `main.tsx` 的启动表按它画 / 起。
+   * 先落成「一份都不认」,探针答上来再换成它答的契约清单 —— 探针没答上来(连接本来就失败了)就停在那一档:新后端下
+   * 旧接口那几项启动项照旧不起,而不是因为不知道就当「全有」。
+   */
+  settleBackendContracts([])
   try {
-    await probeNextBackend()
+    settleBackendContracts(await probeNextBackend())
     probe.rpcOk = true
   } catch (error) {
     probe.error = error instanceof Error ? error.message : String(error)
