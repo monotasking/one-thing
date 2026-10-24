@@ -3,12 +3,14 @@ import { sessionContract, type SessionContract } from '@onething/contract/sessio
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { PAGE_MAX_LIMIT } from '@onething/contract/shapes'
 import type { SessionSummary } from '../../expose/types'
+import { getLogger } from '../../services/log'
 import { messageOf } from '../kernel'
 import type { SessionsBackend, SessionsPushTarget } from '../sessions-backend'
 import type { CreateSessionOutcome } from '../sessions-source'
 import { cardToSummary } from './card-summary'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
+import { syncNextSpaces } from './spaces-next'
 
 /**
  * **新后端那一套会话列表实现**(S4-b 笔 2「借旧列表」;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 2)。
@@ -20,16 +22,25 @@ import { nextStream, type NextStream } from './next-stream'
  *    `sessions-source.ts`:全库账、1 秒合并窗、两条「被摘 / 被删」接缝都还是那边那一份;流断过又接上时
  *    整表重拉一次;
  *  · 建会话 —— `session.create`。有目录就带 `workdir`(后端据此定成编程会话),没有就是聊天会话。
+ *
+ * **空间兜底**(笔 3):取全库账时并行拉一次新后端的空间清单交给工作区 store(`spaces-next.ts`),第一次投影之前
+ * 「当前空间」就已解析到新后端认得的那一个 —— 壳记着的旧后端空间 id 不在清单里时落回缺省空间,列表不会按旧 id
+ * 筛成空的,新建也不会带着它去撞 `SPACE_NOT_FOUND`。清单读不到不挡列表(记一句,下次整表重拉再对齐)。
  */
 export interface NextSessionsDeps {
   readonly api: () => Promise<ContractClient<SessionContract>>
   readonly stream: () => NextStream
+  /** 对齐「有哪些空间」。缺省 `syncNextSpaces()`;不给就不对齐(测试)。 */
+  readonly spaces?: () => Promise<void>
 }
 
 const DEFAULT_DEPS: NextSessionsDeps = {
   api: () => nextApi(sessionContract),
   stream: nextStream,
+  spaces: () => syncNextSpaces(),
 }
+
+const log = getLogger('next.sessions')
 
 /**
  * 说明列表「哪一格变了、整表重拉最省事」的那几种记录。正本只点了建 / 改名 / 删 / 置顶四种;
@@ -84,8 +95,16 @@ export class NextSessionsBackend implements SessionsBackend {
 
   async fetchSessions(): Promise<SessionSummary[]> {
     const api = await this.#deps.api()
-    const page = await api.queries.list({ limit: PAGE_MAX_LIMIT })
+    const [page] = await Promise.all([api.queries.list({ limit: PAGE_MAX_LIMIT }), this.#syncSpaces()])
     return page.items.map(cardToSummary)
+  }
+
+  async #syncSpaces(): Promise<void> {
+    try {
+      await this.#deps.spaces?.()
+    } catch (error) {
+      log.warn('spaces.list failed; current space left as is', messageOf(error))
+    }
   }
 
   async listen(target: SessionsPushTarget): Promise<() => void> {

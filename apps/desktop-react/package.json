@@ -26,6 +26,7 @@
     "gate:composer-leaf": "node scripts/gate-composer-leaf.mjs",
     "gate:continuity": "node scripts/gate-continuity.mjs",
     "gate:next-chat": "node scripts/gate-next-chat.mjs",
+    "gate:next-chat-layout": "node scripts/gate-next-chat-layout.mjs",
     "gate:companions": "node scripts/gate-companions.mjs",
     "gate:permission": "node scripts/gate-permission.mjs",
     "gate:files": "node scripts/gate-files.mjs",

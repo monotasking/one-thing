@@ -11,9 +11,14 @@
  *    `ONETHING_NEXT_PROVIDER=fake`、`ONETHING_NEXT_CREDENTIALS_KEYRING=file`;壳自己那几样(CDP 旗文件、日志)的
  *    `ONETHING_STORE_PATH` 也指临时目录(旧钥匙串同样 `file`);代理变量摘掉;
  *  · **不抢用户的机器**:屏外档(`ONETHING_GATE_HEADLESS` + `ONETHING_GATE_OFFSCREEN`,不抢焦点、不被 1Hz 节流)、
- *    临时 `--user-data-dir`、CDP 补焦点;不起 vite dev server(不碰 5175);输入一律 `page.evaluate` / CDP;
+ *    临时 `--user-data-dir`、CDP 补焦点;输入一律 `page.evaluate` / CDP;
+ *  · **dev 档的渲染层**(笔 3 加,`gate:next-chat-layout` 用;第 5 轴「dev 与 prod 两种渲染层都要出数」):
+ *    `run.startViteDev()` 在门自己挑的端口上起一台 vite dev server —— **绝不是 5175**(用户的 `electron:dev` 占着它,
+ *    `strictPort` 撞上就当场报错,不会悄悄换口);依赖预构建的缓存目录也换到门的构建目录下,不碰用户那台 dev server
+ *    的 `node_modules/.vite`(两台共用一个缓存目录会互相改写对方的预构建产物)。这时主进程只打 `dist-electron`
+ *    (`prepareArtifacts({ renderer: false })`),渲染层由 `nextGateEnv({ devServerUrl })` 指过去;
  *  · **收尸**:`closeAll()` 收掉这里起的每一个进程(窗、预建用的后端、窗拉起的那台后端 —— 只认临时 store
- *    发现文件里的 pid),删掉临时目录。不碰任何别人的进程。
+ *    发现文件里的 pid、门起的 vite),删掉临时目录。不碰任何别人的进程。
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
@@ -62,15 +67,16 @@ function runStep(label, command, args, options = {}) {
 
 /**
  * 把这一份工作区打成门自己的产物:`<buildDir>/app/{dist,dist-electron}`。`build: false` 时只校验它们在不在
- * (上一趟打过、这一趟不想再等)。答 `{ mainEntry, distDir, backendNextEntry }`。
+ * (上一趟打过、这一趟不想再等)。`renderer: false` 是 dev 档:渲染层由 vite dev server 供,只打主进程。
+ * 答 `{ mainEntry, distDir, backendNextEntry }`(dev 档的 `distDir` 是 undefined)。
  */
-export function prepareArtifacts({ buildDir, build = true }) {
+export function prepareArtifacts({ buildDir, build = true, renderer = true }) {
   const app = path.join(buildDir, 'app')
   const distDir = path.join(app, 'dist')
   const electronDir = path.join(app, 'dist-electron')
   if (build) {
     mkdirSync(app, { recursive: true })
-    runStep('渲染层 → 门的构建目录(vite build)', process.execPath, [path.join(appRoot, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', distDir, '--emptyOutDir'])
+    if (renderer) runStep('渲染层 → 门的构建目录(vite build)', process.execPath, [path.join(appRoot, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', distDir, '--emptyOutDir'])
     runStep('主进程 → 门的构建目录(build-electron --outdir)', process.execPath, [path.join(appRoot, 'scripts/build-electron.mjs'), `--outdir=${electronDir}`])
   }
   // 构建目录在仓外时,node 从 `dist-electron/*.cjs` 往上找 external 找不到仓里的 node_modules:按原来的查找次序
@@ -84,14 +90,20 @@ export function prepareArtifacts({ buildDir, build = true }) {
   }
   const mainEntry = path.join(electronDir, 'main.cjs')
   const backendNextEntry = path.join(electronDir, 'backend-next.cjs')
-  for (const file of [mainEntry, backendNextEntry, path.join(distDir, 'index.html')]) {
+  for (const file of [mainEntry, backendNextEntry, ...(renderer ? [path.join(distDir, 'index.html')] : [])]) {
     if (!existsSync(file)) throw new Error(`门的产物不在:${file}(去掉 --no-build 重打一份)`)
   }
-  return { mainEntry, distDir, backendNextEntry }
+  return { mainEntry, distDir: renderer ? distDir : undefined, backendNextEntry }
 }
 
-/** 门里所有子进程的环境:代理摘掉、新旧两边的钥匙串都换成文件档、服务商换成假的、store 全指临时目录。 */
-export function nextGateEnv({ nextStore, shellStore, distDir }) {
+/** 用户的 `electron:dev` 占着的渲染层端口。门的 vite 撞上它就拒绝起。 */
+export const USER_DEV_PORT = 5175
+
+/**
+ * 门里所有子进程的环境:代理摘掉、新旧两边的钥匙串都换成文件档、服务商换成假的、store 全指临时目录。
+ * `devServerUrl` 给了就是 dev 档(主进程 `loadURL` 它),否则吃 `distDir` 那份产物。
+ */
+export function nextGateEnv({ nextStore, shellStore, distDir, devServerUrl }) {
   const env = { ...process.env }
   for (const key of Object.keys(env)) if (/^(https?|no|all)_proxy$/i.test(key)) delete env[key]
   // 读系统证书的那条线程会拖住进程退出(gate-backend-next-process 头上那段病历),门里摘掉。
@@ -105,8 +117,8 @@ export function nextGateEnv({ nextStore, shellStore, distDir }) {
     ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',
     ONETHING_STORE_PATH: shellStore,
     ONETHING_CREDENTIALS_KEYRING: 'file',
-    ONETHING_REACT_DEV_SERVER_URL: '',
-    ...(distDir ? { ONETHING_GATE_DIST: distDir } : {}),
+    ONETHING_REACT_DEV_SERVER_URL: devServerUrl ?? '',
+    ...(distDir && !devServerUrl ? { ONETHING_GATE_DIST: distDir } : {}),
     SHELL: '/bin/sh',
   }
 }
@@ -156,7 +168,25 @@ export async function nextCall(record, contract, name, body = {}) {
 
 /** 这台门起的一切(收尸单)。 */
 export function createGateRun() {
-  const run = { dirs: [], children: [], apps: [], stores: [] }
+  const run = { dirs: [], children: [], apps: [], stores: [], vites: [] }
+
+  /**
+   * dev 档的渲染层:在 `port` 上起一台 vite dev server(配置照用 `vite.config.ts`,只换端口与缓存目录)。
+   * 答 `{ url }`;`closeAll()` 收掉它。`port` 是 5175 当场拒绝 —— 那是用户的。
+   */
+  run.startViteDev = async ({ port, cacheDir }) => {
+    if (port === USER_DEV_PORT) throw new Error(`门的 vite 不许用 ${USER_DEV_PORT}(用户的 electron:dev 占着它)`)
+    const { createServer } = await import('vite')
+    const server = await createServer({
+      configFile: path.join(appRoot, 'vite.config.ts'),
+      cacheDir,
+      server: { port, strictPort: true },
+      logLevel: 'warn',
+    })
+    run.vites.push(server)
+    await server.listen()
+    return { url: server.resolvedUrls?.local?.[0] ?? `http://127.0.0.1:${port}/` }
+  }
 
   run.tempDir = async (prefix) => {
     const dir = await mkdtemp(path.join(tmpdir(), prefix))
@@ -208,9 +238,10 @@ export function createGateRun() {
     return { app, page, cdp }
   }
 
-  /** 收尸:窗 → 预建后端 → 窗拉起的那台后端(只认临时 store 发现文件里的 pid)→ 临时目录。永不抛。 */
+  /** 收尸:窗 → 门的 vite → 预建后端 → 窗拉起的那台后端(只认临时 store 发现文件里的 pid)→ 临时目录。永不抛。 */
   run.closeAll = async () => {
     for (const app of run.apps.splice(0)) await app.close().catch(() => undefined)
+    for (const server of run.vites.splice(0)) await server.close().catch(() => undefined)
     for (const child of run.children.splice(0)) {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
     }
@@ -246,6 +277,19 @@ export async function hasTestId(page, testId) {
   return page.evaluate((id) => Boolean(document.querySelector(`[data-testid="${id}"]`)), testId)
 }
 
+/** 这几条会话的行此刻都在 DOM 里吗。 */
+export async function rowsShown(page, ids) {
+  return page.evaluate((list) => list.every((id) => document.querySelector(`[data-testid="session-row-${id}"]`)), ids)
+}
+
+/** 会话总览不在屏上就从 Dock 叫出来(在屏上再点一次会把它收起,所以先看)。 */
+export async function ensureOverview(page, probeTestId) {
+  if (await hasTestId(page, probeTestId)) return
+  await waitFor('Dock 上的「会话总览」瓦就位', () => hasTestId(page, 'dock-tile-sessions'))
+  await clickTestId(page, 'dock-tile-sessions')
+  await waitFor(`总览画出 ${probeTestId}`, () => hasTestId(page, probeTestId))
+}
+
 /** 在活动那一层的输入框里「打」一段话(落文本 + 一次 input,与 gate-chat 同一手)。 */
 export async function typeIntoComposer(page, text) {
   const ok = await page.evaluate((value) => {
@@ -274,6 +318,46 @@ export async function clickComposerSend(page) {
     return true
   })
   if (!ok) throw new Error('点不到发送键')
+}
+
+/**
+ * 逐帧取样:每一帧记一次「最后一条助手消息的正文长度」与帧间隔,直到 `stop()`。装在点发送之前,
+ * 收在发送键翻回「发送」之后 —— 取样窗口只盖流式那一段(门自己的等待不算进产品,壳 CLAUDE.md 判例)。
+ * (笔 2 写在 `gate-next-chat.mjs` 里,笔 3 的 `gate-next-chat-layout.mjs` 也要,于是搬到这里共用。)
+ */
+export async function startFrameSampler(page) {
+  await page.evaluate(() => {
+    const sampler = { samples: [], gaps: [], frames: 0, running: true, last: performance.now() }
+    window.__nextChatSampler = sampler
+    const lastAssistant = () => {
+      const rows = document.querySelectorAll('[data-pane-on] [data-message-id][data-role="assistant"]')
+      const row = rows[rows.length - 1]
+      return row ? { id: row.getAttribute('data-message-id'), length: (row.textContent ?? '').length } : { id: null, length: 0 }
+    }
+    const tick = (now) => {
+      if (!sampler.running) return
+      sampler.frames += 1
+      sampler.gaps.push(now - sampler.last)
+      sampler.last = now
+      sampler.samples.push(lastAssistant())
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+}
+
+export async function stopFrameSampler(page) {
+  return page.evaluate(() => {
+    const sampler = window.__nextChatSampler
+    sampler.running = false
+    const gaps = sampler.gaps.slice(1)
+    return {
+      frames: sampler.frames,
+      samples: sampler.samples,
+      maxGap: gaps.length ? Math.max(...gaps) : 0,
+      longFrames: gaps.filter((gap) => gap >= 50).length,
+    }
+  })
 }
 
 /** 活动那一层的消息树:按 DOM 序取 (id, role, 正文)。停靠着的会话不算(`[data-pane-on]` 前缀,gate-chat 同判)。 */

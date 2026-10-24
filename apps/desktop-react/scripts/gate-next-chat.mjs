@@ -29,13 +29,16 @@ import {
   clickTestId,
   composerMode,
   createGateRun,
+  ensureOverview,
   gateArgs,
-  hasTestId,
   nextCall,
   nextGateEnv,
   prepareArtifacts,
   readNextDiscovery,
   readPaneMessages,
+  rowsShown,
+  startFrameSampler,
+  stopFrameSampler,
   typeIntoComposer,
   waitFor,
 } from './lib/next-desktop-harness.mjs'
@@ -69,57 +72,6 @@ async function seedSession(record, title, text) {
 async function lastAssistantOf(record, sessionId) {
   const fold = await nextCall(record, 'session', 'get', { sessionId })
   return fold.messages.filter((m) => m.role === 'assistant').at(-1)
-}
-
-async function rowsShown(page, ids) {
-  return page.evaluate((list) => list.every((id) => document.querySelector(`[data-testid="session-row-${id}"]`)), ids)
-}
-
-/** 会话总览不在屏上就从 Dock 叫出来(在屏上再点一次会把它收起,所以先看)。 */
-async function ensureOverview(page, probeTestId) {
-  if (await hasTestId(page, probeTestId)) return
-  await waitFor('Dock 上的「会话总览」瓦就位', () => hasTestId(page, 'dock-tile-sessions'))
-  await clickTestId(page, 'dock-tile-sessions')
-  await waitFor(`总览画出 ${probeTestId}`, () => hasTestId(page, probeTestId))
-}
-
-/**
- * 逐帧取样:每一帧记一次「最后一条助手消息的正文长度」与帧间隔,直到 `stop()`。装在点发送之前,
- * 收在发送键翻回「发送」之后 —— 取样窗口只盖流式那一段(门自己的等待不算进产品,壳 CLAUDE.md 判例)。
- */
-async function startFrameSampler(page) {
-  await page.evaluate(() => {
-    const sampler = { samples: [], gaps: [], frames: 0, running: true, last: performance.now() }
-    window.__nextChatSampler = sampler
-    const lastAssistant = () => {
-      const rows = document.querySelectorAll('[data-pane-on] [data-message-id][data-role="assistant"]')
-      const row = rows[rows.length - 1]
-      return row ? { id: row.getAttribute('data-message-id'), length: (row.textContent ?? '').length } : { id: null, length: 0 }
-    }
-    const tick = (now) => {
-      if (!sampler.running) return
-      sampler.frames += 1
-      sampler.gaps.push(now - sampler.last)
-      sampler.last = now
-      sampler.samples.push(lastAssistant())
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-}
-
-async function stopFrameSampler(page) {
-  return page.evaluate(() => {
-    const sampler = window.__nextChatSampler
-    sampler.running = false
-    const gaps = sampler.gaps.slice(1)
-    return {
-      frames: sampler.frames,
-      samples: sampler.samples,
-      maxGap: gaps.length ? Math.max(...gaps) : 0,
-      longFrames: gaps.filter((gap) => gap >= 50).length,
-    }
-  })
 }
 
 async function main() {
