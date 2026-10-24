@@ -190,6 +190,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(backgroundRoutes(background), [backgroundContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
+  await sessions.recoverRelays()
   await jobs.recoverAll()
   if (options.http !== false) {
     await http.listen()

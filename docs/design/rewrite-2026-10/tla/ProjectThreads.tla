@@ -1,7 +1,8 @@
 --------------------------- MODULE ProjectThreads ---------------------------
 (***************************************************************************)
 (* 项目与线程:项目 P 的一轮开线程、往线程发话;线程跑完把最终回复作为通知  *)
-(* 推回来源会话;线程声明完成 / 卡住另推一条状态通知;看板状态;删除级联。   *)
+(* 推回来源会话,另推一份给线程所属的项目(10-24);线程声明完成 / 卡住另推  *)
+(* 一条状态通知(同样两处);看板状态;删除级联;重启后从账本补推回复通知。   *)
 (* 渠道会话 C(比如一个微信联系人)的一轮可以经 project_send 把话转进项目, *)
 (* 这时项目那一轮的来源是 C。                                              *)
 (*                                                                         *)
@@ -17,9 +18,12 @@ CONSTANTS
   ChannelOrigin,        \* TRUE = 渠道会话 C 的一轮会把话转进项目(project_send)
   DirectThreadTalk,     \* TRUE = 用户可以直接在线程里打字
   WakeLead,             \* 设置 threads.wakeLeadOnBlocked
-  SplitNoticeDelivery,  \* TRUE = 照现在的代码:先查目标没删,下一步才落账
+  SplitNoticeDelivery,  \* TRUE = 照代码:先在索引里查目标没删,隔着 await 再进目标落账
   AllowCrash,           \* TRUE = 后端可能在 run/end 落账之后、通知落账之前重启
-  AllowDelete
+  AllowDelete,
+  ProjectCopy,          \* TRUE = 10-24:线程的通知另推一份给它的项目(来源就是项目时只推一份)
+  AppendChecksLive,     \* TRUE = 10-24:「目标还在不在」在目标自己的写入顺序里判,正在删也算删
+  RecoverAfterCrash     \* TRUE = 10-24:重启后扫账本,已收场的轮在目标里没有回复通知就补推(id 由轮 id 派生,查重)
 
 P == "P"
 C == "C"
@@ -42,10 +46,12 @@ VARIABLES
   checking,   \* SplitNoticeDelivery 时:已查过目标、还没落账的通知
   received,   \* 每个会话账本里的通知
   late,       \* 幽灵变量:有通知落在已删的会话里
-  crashed
+  crashed,
+  revived,    \* 幽灵变量:重启那一步补推过通知
+  dropped     \* 幽灵变量:落账那一步发现目标已删或正在删而丢掉过通知
 
 vars == <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl,
-          inflight, checking, received, late, crashed>>
+          inflight, checking, received, late, crashed, revived, dropped>>
 
 Init ==
   /\ life = [s \in Sessions |-> IF s \in Threads THEN "none" ELSE "live"]
@@ -63,8 +69,21 @@ Init ==
   /\ received = [s \in Sessions |-> {}]
   /\ late = FALSE
   /\ crashed = FALSE
+  /\ revived = FALSE
+  /\ dropped = FALSE
 
 Notice(to, kind, from, rid) == [to |-> to, kind |-> kind, from |-> from, rid |-> rid]
+
+(* 会话 s 里来源为 o 的那件事推给谁:来源不是自己就推来源;线程的另推项目,来源就是项目时只推一份。 *)
+Targets(s, o) ==
+  (IF o # s THEN {o} ELSE {}) \cup (IF ProjectCopy /\ s \in Threads /\ o # P THEN {P} ELSE {})
+
+NoticesOf(s, o, kind, r) == {Notice(to, kind, s, r) : to \in Targets(s, o)}
+
+(* 落账那一步认不认这个目标:修好之后只认活着的(正在删也算删)。 *)
+Accepts(s) == IF AppendChecksLive THEN life[s] = "live" ELSE life[s] # "deleted"
+
+GhostVars == <<revived, dropped>>
 
 (* 一条来源为 o 的消息进会话 s:空闲就起一轮;同来源并进在跑那一轮;别的来源排队。 *)
 SayEffects(s, o) ==
@@ -92,6 +111,7 @@ UserTalk(s) ==
   /\ s \in {P, C} \/ (DirectThreadTalk /\ s \in Threads)
   /\ Say(s, s)
   /\ UNCHANGED <<life, torigin, inflight, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
 (* 项目那一轮调 thread_open:建线程(来源照抄这一轮的),立刻把指令发进去。 *)
 ThreadOpen(t) ==
@@ -103,26 +123,29 @@ ThreadOpen(t) ==
      /\ msgs' = msgs + 1
      /\ SayEffects(t, o)
   /\ UNCHANGED <<inflight, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
 (* 项目那一轮调 thread_send。 *)
 ThreadSend(t) ==
   /\ active[P] # 0 /\ life[t] = "live"
   /\ Say(t, runs[active[P]].origin)
   /\ UNCHANGED <<life, torigin, inflight, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
 (* 渠道会话那一轮调 project_send:把原话转进项目,来源照抄。 *)
 ProjectSend ==
   /\ ChannelOrigin /\ active[C] # 0
   /\ Say(P, runs[active[C]].origin)
   /\ UNCHANGED <<life, torigin, inflight, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
-(* 线程那一轮调 thread_done / thread_blocked:记声明,给建线程时的来源推一条状态通知。 *)
+(* 线程那一轮调 thread_done / thread_blocked:记声明,给建线程时的来源推一条状态通知(另推项目,来源就是项目时只推一份)。 *)
 Declare(t, k) ==
   /\ active[t] # 0 /\ ~runs[active[t]].declared /\ life[t] = "live"
   /\ LET r == active[t]
          rd == [runs EXCEPT ![r].declared = TRUE]
          wake == k = "blocked" /\ WakeLead /\ life[P] = "live" /\ msgs < MaxMsgs
-     IN /\ inflight' = IF torigin[t] # t THEN inflight \cup {Notice(torigin[t], "status", t, r)} ELSE inflight
+     IN /\ inflight' = inflight \cup NoticesOf(t, torigin[t], "status", r)
         /\ decl' = [decl EXCEPT ![t] = k]
         /\ IF wake /\ active[P] = 0 /\ nRid <= MaxRuns
            THEN /\ runs' = [rd EXCEPT ![nRid] = [s |-> P, origin |-> P, out |-> "running", declared |-> FALSE]]
@@ -142,13 +165,14 @@ Declare(t, k) ==
            ELSE /\ runs' = rd
                 /\ UNCHANGED <<msgs, msgIn, active, queue, runsIn, nRid>>
   /\ UNCHANGED <<life, torigin, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
-(* 收场:来源不是自己就把最终回复作为通知推回来源;起排着队的下一轮。 *)
+(* 收场:最终回复作为通知推给 Targets(来源不是自己就推来源,线程的另推项目);起排着队的下一轮。 *)
 EndEffects(s, k) ==
   LET r == active[s]
       next == IF queue[s] = <<>> \/ life[s] # "live" THEN "none" ELSE Head(queue[s])
       r1 == [runs EXCEPT ![r].out = k]
-  IN /\ inflight' = IF runs[r].origin # s THEN inflight \cup {Notice(runs[r].origin, "reply", s, r)} ELSE inflight
+  IN /\ inflight' = inflight \cup NoticesOf(s, runs[r].origin, "reply", r)
      /\ IF next = "none" \/ nRid > MaxRuns
         THEN /\ runs' = r1
              /\ active' = [active EXCEPT ![s] = 0]
@@ -163,26 +187,34 @@ RunEnd(s) ==
   /\ active[s] # 0
   /\ \E k \in {"completed", "failed"} : EndEffects(s, k)
   /\ UNCHANGED <<life, torigin, msgs, msgIn, decl, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
-(* 通知落账。代码:目标在索引里没标删就落账(不让目标跑一轮)。 *)
+(* 通知落账(不让目标跑一轮)。目标不认就丢掉(代码记一行 warn)。 *)
 Deliver(n) ==
   /\ ~SplitNoticeDelivery /\ n \in inflight
   /\ inflight' = inflight \ {n}
-  /\ received' = IF life[n.to] # "deleted" THEN [received EXCEPT ![n.to] = @ \cup {n}] ELSE received
-  /\ UNCHANGED <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, checking, late, crashed>>
+  /\ received' = IF Accepts(n.to) THEN [received EXCEPT ![n.to] = @ \cup {n}] ELSE received
+  /\ dropped' = (dropped \/ ~Accepts(n.to))
+  /\ UNCHANGED <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, checking, late, crashed, revived>>
 
 DeliverCheck(n) ==
   /\ SplitNoticeDelivery /\ n \in inflight
   /\ inflight' = inflight \ {n}
   /\ checking' = IF life[n.to] # "deleted" THEN checking \cup {n} ELSE checking
   /\ UNCHANGED <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
+(* 隔着 await 之后进目标落账:修好之后在目标自己的写入顺序里再判一次,不认就丢。 *)
 DeliverAppend(n) ==
   /\ SplitNoticeDelivery /\ n \in checking
   /\ checking' = checking \ {n}
-  /\ received' = [received EXCEPT ![n.to] = @ \cup {n}]
-  /\ late' = (late \/ life[n.to] = "deleted")
-  /\ UNCHANGED <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, inflight, crashed>>
+  /\ IF ~AppendChecksLive \/ Accepts(n.to)
+     THEN /\ received' = [received EXCEPT ![n.to] = @ \cup {n}]
+          /\ late' = (late \/ life[n.to] = "deleted")
+          /\ UNCHANGED dropped
+     ELSE /\ dropped' = TRUE
+          /\ UNCHANGED <<received, late>>
+  /\ UNCHANGED <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, inflight, crashed, revived>>
 
 (* 删除受理:项目还有没删的线程就拒;正在跑的以 aborted 收场(照常推通知);排队的作废。 *)
 DeleteStart(s) ==
@@ -191,12 +223,13 @@ DeleteStart(s) ==
   /\ life' = [life EXCEPT ![s] = "deleting"]
   /\ IF active[s] # 0
      THEN LET r == active[s] IN
-          /\ inflight' = IF runs[r].origin # s THEN inflight \cup {Notice(runs[r].origin, "reply", s, r)} ELSE inflight
+          /\ inflight' = inflight \cup NoticesOf(s, runs[r].origin, "reply", r)
           /\ runs' = [runs EXCEPT ![r].out = "aborted"]
           /\ active' = [active EXCEPT ![s] = 0]
      ELSE UNCHANGED <<inflight, runs, active>>
   /\ queue' = [queue EXCEPT ![s] = <<>>]
   /\ UNCHANGED <<torigin, nRid, msgs, msgIn, runsIn, decl, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
 (* 收尾:等这个会话自己发出去的通知都落了账(idle 等 relays),记 session/deleted。 *)
 DeleteFinish(s) ==
@@ -204,14 +237,25 @@ DeleteFinish(s) ==
   /\ \A n \in inflight \cup checking : n.from # s
   /\ life' = [life EXCEPT ![s] = "deleted"]
   /\ UNCHANGED <<torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, inflight, checking, received, late, crashed>>
+  /\ UNCHANGED GhostVars
 
-(* 后端重启:内存里还没落账的通知丢了(run/end 已在账本里,重启不再推)。 *)
+Ends == {"completed", "failed", "aborted"}
+
+(* 照账本该有的回复通知:没删的会话里每一轮已收场的,推给它的 Targets。 *)
+Owed == UNION {NoticesOf(runs[r].s, runs[r].origin, "reply", r) : r \in {r2 \in RunIds : runs[r2].out \in Ends /\ life[runs[r2].s] # "deleted"}}
+
+(* 后端重启:内存里还没落账的通知丢了;删除受理只在内存里,没记 session/deleted 的会话重启后照旧活着。 *)
+(* RecoverAfterCrash:起来时(开始服务之前)扫账本,目标账本里还没有的回复通知再推一次;               *)
+(* 通知 id 由轮 id 派生、落账前在目标里查重,所以同一条在路上只算一份。                                *)
 Crash ==
   /\ AllowCrash /\ ~crashed /\ inflight \cup checking # {}
-  /\ inflight' = {}
+  /\ LET missing == IF RecoverAfterCrash THEN {n \in Owed : n \notin received[n.to]} ELSE {} IN
+     /\ inflight' = missing
+     /\ revived' = (missing # {})
   /\ checking' = {}
   /\ crashed' = TRUE
-  /\ UNCHANGED <<life, torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, received, late>>
+  /\ life' = [s \in Sessions |-> IF life[s] = "deleting" THEN "live" ELSE life[s]]
+  /\ UNCHANGED <<torigin, active, queue, runs, nRid, msgs, msgIn, runsIn, decl, received, late, dropped>>
 
 Next ==
   \/ \E s \in Sessions : UserTalk(s) \/ RunEnd(s) \/ DeleteStart(s) \/ DeleteFinish(s)
@@ -269,5 +313,8 @@ ProbeNoStatusNoticeInP == ~\E n \in received[P] : n.kind = "status"
 ProbeNoChannelOriginThread == ~\E t \in Threads : torigin[t] = C
 ProbeNoQueuedInP == queue[P] = <<>>
 ProbeNoDeletedProject == life[P] # "deleted"
+ProbeNoProjectCopy == ~\E n \in received[P] : n.kind = "reply" /\ n.from \in Threads /\ runs[n.rid].origin # P
+ProbeNoRevived == ~revived
+ProbeNoDrop == ~dropped
 ProbeNoWakeRun == ~\E r \in RunIds, t \in Threads : runs[r].s = P /\ runs[r].origin = P /\ decl[t] = "blocked" /\ active[P] = r
 =============================================================================

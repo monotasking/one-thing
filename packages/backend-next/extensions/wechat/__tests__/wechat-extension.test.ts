@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ContractError } from '@onething/contract/contract-define'
 import { createManualClock } from '@onething/backend-next/clock'
 import { CredentialsPools } from '@onething/backend-next/credentials'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
@@ -292,6 +293,70 @@ describe('微信扩展:新会话落在哪个空间', { timeout: SCENARIO_TIMEOUT
     expect(await userTexts(home.id)).toEqual(['在家说的', '回家了', '设错了'])
     expect(await userTexts(office!.id)).toEqual(['到公司了', '公司里第二句'])
     expect(await wechatCards(r.w, 'wx-1')).toHaveLength(2)
+  })
+
+  it('挑好当前会话、发进去之前它被删了:重新挑一次 —— 删空间连带软删了会话就回落缺省空间新建,只删了会话就在原空间新建;消息照样进会话、回复发回微信', async () => {
+    const r = await rig()
+    await loggedIn(r)
+    await r.w.spaces.create({ id: 'work', name: '工作' })
+    await r.w.settings.patch('wechat', { space: 'work' })
+    const userTexts = async (sessionId: string): Promise<unknown[]> => (await r.w.sessions.fold(sessionId)).messages.flatMap((m) => (m.role === 'user' ? [m.content] : []))
+    const say = async (n: number, text: string): Promise<void> => {
+      r.w.clock.advance(1_000)
+      r.fake.deliver([textMessage(n, 'wx-1', text)])
+      await pump(r.w, () => r.fake.sent.length >= n)
+    }
+    const cards = r.w.sessions.cards.bind(r.w.sessions)
+    const betweenPickAndSend: { run: ((picked: readonly { id: string }[]) => Promise<void>) | null } = { run: null }
+    vi.spyOn(r.w.sessions, 'cards').mockImplementation(async (filter) => {
+      const picked = await cards(filter)
+      const run = betweenPickAndSend.run
+      if (run !== null && filter?.channel?.peerId === 'wx-1') {
+        betweenPickAndSend.run = null
+        await run(picked)
+      }
+      return picked
+    })
+
+    await say(1, '在公司说的')
+    const [office] = await wechatCards(r.w, 'wx-1')
+    expect(office.spaceId).toBe('work')
+    betweenPickAndSend.run = async () => { await r.w.spaces.delete('work') }
+    await say(2, '空间删了还在说')
+    expect(r.fake.sent[1]).toEqual({ to: 'wx-1', contextToken: 'ctx-2', text: 'echo(1): 空间删了还在说' })
+    const [home] = await wechatCards(r.w, 'wx-1')
+    expect(home.spaceId).toBe('default')
+    expect(await userTexts(home.id)).toEqual(['空间删了还在说'])
+
+    betweenPickAndSend.run = async (picked) => { await r.w.sessions.delete(picked[0].id) }
+    await say(3, '会话删了还在说')
+    expect(r.fake.sent[2]).toEqual({ to: 'wx-1', contextToken: 'ctx-3', text: 'echo(1): 会话删了还在说' })
+    const [fresh] = await wechatCards(r.w, 'wx-1')
+    expect(fresh.id).not.toBe(home.id)
+    expect(fresh.spaceId).toBe('default')
+    expect(await userTexts(fresh.id)).toEqual(['会话删了还在说'])
+    expect(wechatLogs(r.logs).map((line) => JSON.parse(line) as { msg: string }).filter((row) => row.msg === 'wechat session gone before the message went in, picking again')).toHaveLength(2)
+  })
+
+  it('一直挑不到(每次发进去都答会话不在):最多挑 3 次,仍不行才记 warn、写 lastError、收件处理点前进;下一条照常进会话', async () => {
+    const r = await rig()
+    await loggedIn(r)
+    r.fake.deliver([textMessage(1, 'wx-1', '第一句')])
+    await pump(r.w, () => r.fake.sent.length >= 1)
+    const [card] = await wechatCards(r.w, 'wx-1')
+    const gone = vi.spyOn(r.w.sessions, 'send').mockRejectedValue(new ContractError('SESSION_NOT_FOUND', `会话 ${card.id} 已删除`))
+    r.w.clock.advance(1_000)
+    r.fake.deliver([textMessage(2, 'wx-1', '一直进不去')])
+    await pump(r.w, async () => (await r.wechat.queries.status({})).lastError !== null)
+    expect(gone).toHaveBeenCalledTimes(3)
+    expect((await r.wechat.queries.status({})).lastError).toContain('消息没进会话')
+    expect(wechatLogs(r.logs).map((line) => JSON.parse(line) as { level: string; msg: string }).filter((row) => row.level === 'warn' && row.msg === 'wechat message not sent into session')).toHaveLength(1)
+    gone.mockRestore()
+    r.w.clock.advance(1_000)
+    r.fake.deliver([textMessage(3, 'wx-1', '恢复之后')])
+    await pump(r.w, () => r.fake.sent.length >= 2)
+    expect(r.fake.sent[1]).toEqual({ to: 'wx-1', contextToken: 'ctx-3', text: 'echo(2): 恢复之后' })
+    expect((await r.w.sessions.fold(card.id)).messages.flatMap((m) => (m.role === 'user' ? [m.content] : []))).toEqual(['第一句', '恢复之后'])
   })
 })
 

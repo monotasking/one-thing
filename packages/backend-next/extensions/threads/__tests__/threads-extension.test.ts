@@ -421,7 +421,7 @@ describe('threads 扩展', () => {
     await waitFor(async () => changed.includes(project.id))
     expect(changed).not.toContain(chat.id)
   })
-  it('thread_done / thread_blocked 在自己的工具调用里往线程的来源会话推一条 status 通知(from 是线程自己):thread_open 开的线程来源是项目那一轮的来源(这里就是项目自己);用户直接建的线程没有来源,不推', async () => {
+  it('thread_done / thread_blocked 在自己的工具调用里往线程的来源会话推一条 status 通知(from 是线程自己),另给线程所属的项目推一条同样的(来源就是项目时只推一份):thread_open 开的线程来源是项目那一轮的来源(这里就是项目自己);用户直接建的线程没有来源,只推项目;来源是别的会话 C 时 C 与项目各收一条', async () => {
     const lead = await newProject('做完的项目')
     await say(lead, '!tool thread_open {"title":"修登录","instructions":"!tool thread_done {\\"summary\\":\\"改好了。测试都过。\\"}"}')
     const blockedLead = await newProject('卡住的项目')
@@ -439,7 +439,14 @@ describe('threads 扩展', () => {
     await say(direct, '!tool thread_done {"summary":"也做完了。"}')
     expect((await backend.sessions.fold(direct.id)).meta.origin).toBeUndefined()
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(statusOf(lead)).toHaveLength(1)
+    expect(statusOf(lead).map((notice) => [notice.from.sessionId, notice.text])).toEqual([[doneThread.id, 'T1 已完成:改好了。'], [direct.id, 'T2 已完成:也做完了。']])
+
+    const channel = await backend.sessions.create({ title: '微信 C' })
+    const relayed = await backend.sessions.create({ parentSessionId: lead.id, title: '从 C 来的', origin: { sessionId: channel.id, messageId: 'c-1' } })
+    await say(relayed, '!tool thread_blocked {"reason":"要 C 拍板"}')
+    await waitFor(async () => statusOf(channel).length === 1 && statusOf(lead).length === 3)
+    expect(statusOf(channel)).toEqual([expect.objectContaining({ text: 'T3 卡住:要 C 拍板', from: expect.objectContaining({ sessionId: relayed.id, by: 'ext:threads', title: '从 C 来的' }) })])
+    expect(statusOf(lead).at(-1)).toEqual(expect.objectContaining({ text: 'T3 卡住:要 C 拍板', from: statusOf(channel)[0].from }))
   }, 20_000)
 
   it('thread_send:线程正在跑别处来的一轮时这句排队,答话如实说「已排队,等它手上这一轮结束后处理」;那一轮结束后它单独起一轮', async () => {

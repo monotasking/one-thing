@@ -1,6 +1,6 @@
 # 用 TLA+ 验新后端的核心流程
 
-状态:10-24 设计验证,不改产品代码。规格按 10-24 用户定的方向写(交接 U55,同日实现于 b785b8ece;发现与待拍点见文末,拍定后记进 handoff):
+状态:10-24 设计验证。规格按 10-24 用户定的方向写(交接 U55,同日实现于 b785b8ece;发现与待拍点见文末,拍定后记进 handoff)。10-24 晚发现 5–8 按修法改了产品代码(交接 U56),对应配置改成「修好之后」的版本,结果见下表:
 
 1. 账本是唯一的事实,按时间顺序一条一条记、有序号;
 2. agent 跑着时用户再发的话就是一条普通用户消息,模型每一步请求前读账本,记下「读到第几条」(读点);
@@ -29,7 +29,7 @@ java -XX:+UseParallelGC -cp ~/.vscode/extensions/tlaplus.vscode-ide-2026.10.2115
   tlc2.TLC -workers auto -deadlock -noGenerateSpecTE -config SessionTurns_core.cfg SessionTurns
 ```
 
-`-config` 换成下面表里的任何一份,最后一个参数是模块名(`SessionTurns` / `ProjectThreads` / `WechatChannel`)。`-deadlock` 是不检查「走到一个哪步都做不了的状态」—— 消息发完、轮都收场就是这种状态,它是正常结局。要最短的反例把 `-workers auto` 换成 `-workers 1`(广度优先只在单线程时保证最短)。
+`-config` 换成下面表里的任何一份,最后一个参数是模块名(`SessionTurns` / `ProjectThreads` / `WechatChannel`)。再加 `-metadir <临时目录>`,TLC 的 `states` 目录就不落在这里。`-deadlock` 是不检查「走到一个哪步都做不了的状态」—— 消息发完、轮都收场就是这种状态,它是正常结局。要最短的反例把 `-workers auto` 换成 `-workers 1`(广度优先只在单线程时保证最短)。
 
 ## 模块一 `SessionTurns.tla`:一条会话里的轮
 
@@ -83,15 +83,15 @@ java -XX:+UseParallelGC -cp ~/.vscode/extensions/tlaplus.vscode-ide-2026.10.2115
 
 ## 模块二 `ProjectThreads.tla`:项目与线程
 
-**模型了什么**:项目会话 `P`、线程 `T1`、一个渠道会话 `C`(比如一个微信联系人)。项目那一轮调 `thread_open`(建线程,来源照抄这一轮的,立刻把指令发进去)、`thread_send`;渠道那一轮调 `project_send` 把话转进项目;线程那一轮调 `thread_done` / `thread_blocked`(记声明,给建线程时的来源推一条状态通知;卡住且开了叫醒设置就往项目发一句话);每一轮收场时来源不是自己就把最终回复作为通知推回来源;通知先在内存里,下一步落进目标账本(目标已删就丢);删除(项目还有没删的线程就拒;在跑的以 aborted 收场、照常推通知;等自己发出去的通知都落了账才记删除)。看板状态从事实推:在跑 > 声明(新消息作废)> 上一轮失败 > 空闲。
+**模型了什么**:项目会话 `P`、线程 `T1`、一个渠道会话 `C`(比如一个微信联系人)。项目那一轮调 `thread_open`(建线程,来源照抄这一轮的,立刻把指令发进去)、`thread_send`;渠道那一轮调 `project_send` 把话转进项目;线程那一轮调 `thread_done` / `thread_blocked`(记声明,给建线程时的来源推一条状态通知;卡住且开了叫醒设置就往项目发一句话);每一轮收场时来源不是自己就把最终回复作为通知推回来源;`ProjectCopy`(10-24)时线程的回复与状态通知另推一份给项目,来源就是项目时只推一份;通知先在内存里,下一步落进目标账本(目标已删就丢;`AppendChecksLive`(10-24)时正在删也算删,分两步投递时落账那一步在目标自己的写入顺序里再判一次);删除(项目还有没删的线程就拒;在跑的以 aborted 收场、照常推通知;等自己发出去的通知都落了账才记删除)。看板状态从事实推:在跑 > 声明(新消息作废)> 上一轮失败 > 空闲。
 
-**抽象掉了什么**:一轮内部的步骤(模块一验过);每个会话只有一条分支;权限卡(看板的「等人同意」一档);目录压缩;历史工具;后端重启只在 crash 配置里出现,至多一次。
+**抽象掉了什么**:一轮内部的步骤(模块一验过);每个会话只有一条分支;权限卡(看板的「等人同意」一档)与要授权、交文件这两种通知;目录压缩;历史工具;后端重启只在 crash 配置里出现,至多一次:内存里的通知丢了,删除受理作废(没记 `session/deleted` 的会话照旧活着),在跑的轮照旧跑(重开时给它补 `run/end` 那一步模块一管);`RecoverAfterCrash`(10-24)时重启那一步(开始服务之前)扫账本,已收场的轮在目标里没有回复通知就补推 —— 通知 id 由轮 id 派生、落账前在目标里查重,所以模型里同一条在路上只算一份。状态通知不补推。
 
 | 性质 | 一句话保证什么 |
 | --- | --- |
 | `ThreadParentLive` | 线程活着(或在删)时,它的项目一定活着 |
 | `NoNoticeToDeleted` | 不会有通知落在已经记了 `session/deleted` 的会话里 |
-| `NoticeAtMostOnce` | 还在路上的通知一定还没落进目标账本(同一条通知最多送达一次) |
+| `NoticeAtMostOnce` | 还在路上的通知一定还没落进目标账本(同一条通知最多送达一次;重启补推只补目标里还没有的,补推与还在路上的同一条算一份,代码里靠由轮 id 派生的通知 id 加落账前查重) |
 | `NoticeNeverStartsRun` | 每个会话起过的轮数不超过它收到的用户消息数(通知从不让会话跑一轮) |
 | `NoRunInDeleted` | 删除受理后这个会话没有在跑的轮 |
 | `BoardSound` | 看板说「在跑」当且仅当真有一轮在跑 |
@@ -100,14 +100,14 @@ java -XX:+UseParallelGC -cp ~/.vscode/extensions/tlaplus.vscode-ide-2026.10.2115
 
 | 配置 | 内容 |
 | --- | --- |
-| `ProjectThreads.cfg` | 正式 |
-| `ProjectThreads_everyrun.cfg` | 检查任务原话那条活性(用户不直接在线程里打字) |
-| `ProjectThreads_split.cfg` | 照现在代码的通知投递:先查目标没删,隔着 `await` 再落账 |
-| `ProjectThreads_crash.cfg` | 后端可能在 `run/end` 落账之后、通知落账之前重启 |
+| `ProjectThreads.cfg` | 正式(10-24 的三处修法都开着) |
+| `ProjectThreads_everyrun.cfg` | 检查任务原话那条活性:线程的通知另推项目之后,来源是渠道、是项目、是线程自己(用户直接在线程里打字)都算 |
+| `ProjectThreads_split.cfg` | 照代码分两步投递:先在索引里查目标没删,隔着 `await` 再进目标落账;落账那一步在目标自己的写入顺序里再判一次(3 条消息:4 条时跑了 10 分钟走到 530 万个状态、深度 18 还没走完) |
+| `ProjectThreads_crash.cfg` | 后端可能在 `run/end` 落账之后、通知落账之前重启;重启那一步扫账本补推(3 条消息:4 条时跑了 25 分钟走到 750 万个状态、深度 17 还没走完) |
 
 ## 模块三 `WechatChannel.tla`:微信渠道
 
-**模型了什么**:一个联系人发来的消息先进收件账本,处理器一条一条处理:在落点空间(设置 `wechat.space` 指的空间还开着就用它,否则缺省空间)里找他最新建的、没删的会话,没有就新建(建在正在删的空间会被拒、回落缺省空间),再把话发进去。渠道会话里每一轮收场,最终回复先进发件箱(按轮去重、落盘),再发回微信;失败与中止发一句失败说明。桌面上的人可以往渠道会话打字、中止、删会话、点重试;可以换 `wechat.space`、删空间(标在删 → 软删它的会话 → 稍后关掉扩展作用域)。
+**模型了什么**:一个联系人发来的消息先进收件账本,处理器一条一条处理:在落点空间(设置 `wechat.space` 指的空间还开着就用它,否则缺省空间)里找他最新建的、没删的会话,没有就新建(建在正在删的空间会被拒、回落缺省空间),再把话发进去;发进去时会话已经不在(`AtomicPickSend` 为假时挑与发之间隔着 `await`)就按同样的规则重挑,同一条消息最多挑 `MaxPicks` 次(10-24 起代码是 3),挑满了才记日志前进。渠道会话里每一轮收场,最终回复先进发件箱(按轮去重、落盘),再发回微信;失败与中止发一句失败说明。桌面上的人可以往渠道会话打字、中止、删会话、点重试;可以换 `wechat.space`、删空间(标在删 → 软删它的会话 → 稍后关掉扩展作用域)。
 
 **抽象掉了什么**:一轮内部的步骤;白名单与限流(只建模过了白名单的);`context_token`(假定总拿得到);发文件;授权卡的数字回复;「新会话」口令;iLink 的发送失败与重试(发件箱最终发得出去)。换空间、删空间、删会话合计至多 2 次(模型上限,保证处理器总能再建一个会话,免得因为会话数用完卡住而报假反例)。
 
@@ -122,13 +122,13 @@ java -XX:+UseParallelGC -cp ~/.vscode/extensions/tlaplus.vscode-ide-2026.10.2115
 | --- | --- |
 | `WechatChannel.cfg` | 正式(微信是自己的来源;挑会话与发进去是一步;不含空文字收场与桌面重试) |
 | `WechatChannel_samesource.cfg` | 照代码:微信的话来源就是渠道会话自己,与桌面打字同来源 |
-| `WechatChannel_pickrace.cfg` | 照代码:挑会话与发进去之间隔着 `await` |
+| `WechatChannel_pickrace.cfg` | 照代码:挑会话与发进去之间隔着 `await`;发进去时会话已经不在就重挑,最多 3 次 |
 | `WechatChannel_empty.cfg` | 模型可能以空文字收场(代码此时什么都不发) |
 | `WechatChannel_retry.cfg` | 桌面上对渠道会话里的消息点重试 |
 
 ## 可达性探针
 
-三个模块末尾的 `Probe*` 不是性质,是反着写的「这种情形永远不会出现」。每条都应当被 TLC 打破,证明对应的情形在模型里真的走得到,上面的性质不是因为走不到才「过了」(例如:模型说做完后因为新消息再走一步、排队的轮真的起来并收场、摘要在飞时有人发话、落点过期、两条分支同时在跑、删除时中止了在跑的轮;线程的回复真的落进项目、叫醒主 agent 真的起了一轮;微信消息真的排过队、真的回落过缺省空间)。跑法:把某份正式配置的 `INVARIANTS` 换成一条探针,TLC 应当报那条被打破。
+三个模块末尾的 `Probe*` 不是性质,是反着写的「这种情形永远不会出现」。每条都应当被 TLC 打破,证明对应的情形在模型里真的走得到,上面的性质不是因为走不到才「过了」(例如:模型说做完后因为新消息再走一步、排队的轮真的起来并收场、摘要在飞时有人发话、落点过期、两条分支同时在跑、删除时中止了在跑的轮;线程的回复真的落进项目、来源不是项目的线程轮也有一份落进项目、重启那一步真的补推过通知、落账那一步真的因为目标已删或正在删丢过通知、叫醒主 agent 真的起了一轮;微信消息真的排过队、真的回落过缺省空间、真的重挑过会话)。跑法:把某份正式配置的 `INVARIANTS` 换成一条探针,TLC 应当报那条被打破。
 
 ## 结果
 
@@ -150,19 +150,21 @@ java -XX:+UseParallelGC -cp ~/.vscode/extensions/tlaplus.vscode-ide-2026.10.2115
 | `SessionTurns_NaiveStepOrder.cfg` | 看后果 | 反例:`CachePrefix` | 113 | 6 | 0 秒 |
 | `SessionTurns_NaiveQueuedOrder.cfg` | 看后果 | 反例:`CachePrefix` | 103 | 6 | 1 秒 |
 | `SessionTurns_LateRecipe.cfg` | 看后果 | 反例:`NoMissedMessage` | 88 | 6 | 0 秒 |
-| `ProjectThreads.cfg` | 全部通过 | 全部通过 | 984,795 | 24 | 151 秒 |
-| `ProjectThreads_everyrun.cfg` | 看后果 | 反例:`ProjectHearsEveryThreadRun` | 686,565 | 24 | 62 秒 |
-| `ProjectThreads_split.cfg` | 看后果 | 反例:`NoNoticeToDeleted` | 19,852 | 8 | 4 秒 |
-| `ProjectThreads_crash.cfg` | 看后果 | 反例:`ProjectHearsItsThreads` | 57,127 | 11 | 4 秒 |
-| `WechatChannel.cfg` | 全部通过 | 全部通过 | 763,869 | 19 | 61 秒 |
-| `WechatChannel_samesource.cfg` | 全部通过 | 全部通过 | 767,968 | 19 | 66 秒 |
-| `WechatChannel_pickrace.cfg` | 看后果 | 反例:`EveryMessageReplied` | 19,473 | 12 | 3 秒 |
-| `WechatChannel_empty.cfg` | 看后果 | 反例:`EveryMessageReplied` | 20,088 | 11 | 3 秒 |
-| `WechatChannel_retry.cfg` | 看后果 | 反例:`AtMostOneReply` | 52 | 5 | 0 秒 |
+| `ProjectThreads.cfg` | 全部通过 | 全部通过 | 3,787,782 | 26 | 528 秒 |
+| `ProjectThreads_everyrun.cfg` | 修好之后全部通过(修之前:反例 `ProjectHearsEveryThreadRun`) | 全部通过 | 3,787,782 | 26 | 582 秒 |
+| `ProjectThreads_split.cfg` | 修好之后全部通过(修之前:反例 `NoNoticeToDeleted`) | 全部通过 | 213,345 | 24 | 21 秒 |
+| `ProjectThreads_crash.cfg` | 修好之后全部通过(修之前:反例 `ProjectHearsItsThreads`) | 全部通过 | 201,551 | 22 | 17 秒 |
+| `WechatChannel.cfg` | 全部通过 | 全部通过 | 763,869 | 19 | 69 秒 |
+| `WechatChannel_samesource.cfg` | 全部通过 | 全部通过 | 767,968 | 19 | 56 秒 |
+| `WechatChannel_pickrace.cfg` | 修好之后全部通过(修之前:反例 `EveryMessageReplied`) | 全部通过 | 2,449,927 | 26 | 213 秒 |
+| `WechatChannel_empty.cfg` | 看后果 | 反例:`EveryMessageReplied` | 75,633 | 12 | 3 秒 |
+| `WechatChannel_retry.cfg` | 看后果 | 反例:`AtMostOneReply` | 95 | 7 | 0 秒 |
 
-规模(完整的在各 `.cfg` 的 `CONSTANTS` 一段):core 两种来源、4 条用户消息、每轮至多 1 次调工具、带中止与失败;compact 3 条消息、至多 2 条压缩记录;delete 3 条消息、带手动压缩;live 3 条消息、带自动压缩、中止、失败、删除;fork / forkguard 两条分支、3 条消息、不调工具、不中止不失败;forktools 一种来源、2 条消息、每轮 1 次工具;forkcompact 一种来源、3 条消息、自动与手动压缩;ProjectThreads 一个项目、一个线程、一个渠道会话、4 条消息;WechatChannel 3 条微信消息、1 条桌面消息、至多 3 个渠道会话、两个空间。
+10-24 晚按修法改了 `ProjectThreads` 与 `WechatChannel` 两个模块之后,这两个模块的九份配置全部重跑,上表是重跑的数字(反例那几行的状态数与深度随多线程搜索的先后会变;没改语义的 `WechatChannel.cfg` / `_samesource.cfg` 走遍的状态数与改之前一字不差)。修之前的反例用关掉三个开关(`ProjectCopy` / `AppendChecksLive` / `RecoverAfterCrash`)、`MaxPicks = 1` 的副本复核过,照样出现:split(3 条消息)深度 10 打破 `NoNoticeToDeleted`,crash(3 条消息)深度 12 打破 `ProjectHearsItsThreads`,everyrun 走遍 686,565 个状态后打破 `ProjectHearsEveryThreadRun`,pickrace 深度 14 打破 `EveryMessageReplied`。
 
-可达性探针 24 条全部被打破(都走得到):core 的「做完后因新消息再走一步」「排队的轮起来并收场」「调过工具」「中止时扔下没读到的话」;compact 的「自动压缩落账」「摘要在飞时有人发话」「手动压缩落账」;delete 的「删除时中止了在跑的轮」;forkguard 的「重试那一轮收场」「两条分支同时在跑」;forkcompact 的「落点过期」「在分支上压缩」「手动压缩落点过期」;ProjectThreads 的六条;WechatChannel 的五条。
+规模(完整的在各 `.cfg` 的 `CONSTANTS` 一段):core 两种来源、4 条用户消息、每轮至多 1 次调工具、带中止与失败;compact 3 条消息、至多 2 条压缩记录;delete 3 条消息、带手动压缩;live 3 条消息、带自动压缩、中止、失败、删除;fork / forkguard 两条分支、3 条消息、不调工具、不中止不失败;forktools 一种来源、2 条消息、每轮 1 次工具;forkcompact 一种来源、3 条消息、自动与手动压缩;ProjectThreads 一个项目、一个线程、一个渠道会话、4 条消息(split 与 crash 3 条);WechatChannel 3 条微信消息、1 条桌面消息、至多 3 个渠道会话、两个空间。
+
+可达性探针 28 条全部被打破(都走得到):core 的「做完后因新消息再走一步」「排队的轮起来并收场」「调过工具」「中止时扔下没读到的话」;compact 的「自动压缩落账」「摘要在飞时有人发话」「手动压缩落账」;delete 的「删除时中止了在跑的轮」;forkguard 的「重试那一轮收场」「两条分支同时在跑」;forkcompact 的「落点过期」「在分支上压缩」「手动压缩落点过期」;ProjectThreads 的九条(10-24 晚加「来源不是项目的线程轮有一份落进项目」「重启那一步补推过通知」「落账那一步因为目标已删或正在删丢过通知」);WechatChannel 的六条(加「同一条消息重挑过会话」)。
 
 ## 发现(给设计拍板用)
 
@@ -172,10 +174,10 @@ TLC 找出来的、规格与设计对照时发现的,按「要不要改设计」
 2. **排队的话在历史里排在回答它的那一轮开头。** 照到达位置排,它会落在上一轮回复之前,而上一轮根本没看到它(NaiveQueuedOrder)。
 3. **读点要在读账本那一刻记成一个数,不能拿配方记录的位置代替。** 今天配方是在 `view` 变换、附件解析之后才落账的;如果拿配方的位置当读点,读账本之后、写配方之前到的话会被算成「读过」,模型没看到它,这一轮却照常收场,这句话就再也没人答(LateRecipe)。backlog B33 提的 `request/recipe.historySeq` 正是这个数。
 4. **`session.branch` 要和重试用同一条检查。** 契约只要求分叉点存在、没删;从一轮还没收场的回答里开分支(比如从刚插的那句话开),新分支继承的那一段会在开出来之后继续变(Fork)。加上「分叉点在一轮没收场的回答里就答 `SESSION_RUNNING`」,分支的全部性质通过(forkguard / forktools / forkcompact)。
-5. **线程的通知推给来源链的根,不是项目。** 项目那一轮的来源是微信联系人时,它开的线程跑完,回复与状态通知都推给那位联系人,项目一条都收不到(ProjectThreads_everyrun)。来源是项目自己时,项目一定收得到(正式配置通过)。
-6. **通知只在内存里。** `run/end` 落账之后、通知落账之前后端重启,这条通知就没了,重启也不补(ProjectThreads_crash);微信的发件箱是先落盘再发的,通知没有。
-7. **通知投递先查后写,中间隔着 `await`。** 目标会话在中间删完,通知会落在 `session/deleted` 之后(ProjectThreads_split)。
-8. **微信:挑会话与发进去之间会话被删,这条消息只记一行日志。** 收件账本的处理点照样前进,对方收不到任何回复(WechatChannel_pickrace)。
+5. **线程的通知推给来源链的根,不是项目。** 项目那一轮的来源是微信联系人时,它开的线程跑完,回复与状态通知都推给那位联系人,项目一条都收不到(ProjectThreads_everyrun)。来源是项目自己时,项目一定收得到(正式配置通过)。**10-24 已改**(用户拍定):来源链最前端照收,线程所属的项目也总收到一份同内容的(最终回复、要授权、文件、完成 / 卡住、中止),来源就是项目时只推一份;everyrun 改成修好之后的版本(连用户直接在线程里打字的那种一起)全部通过。
+6. **通知只在内存里。** `run/end` 落账之后、通知落账之前后端重启,这条通知就没了,重启也不补(ProjectThreads_crash);微信的发件箱是先落盘再发的,通知没有。**10-24 已修**:回复通知的 id 由轮 id 派生(`reply-<runId>`)、落账前在目标里查重;后端起来时(开始服务之前)扫上次起来之后有新记录的会话,补推目标里没有的回复通知(推给项目的那份也补);crash 改成修好之后的版本全部通过。完成 / 卡住、要授权、文件这几种通知还不补。
+7. **通知投递先查后写,中间隔着 `await`。** 目标会话在中间删完,通知会落在 `session/deleted` 之后(ProjectThreads_split)。**10-24 已修**:「还在不在」放进目标会话自己的排他队列里判(和删除受理同一个顺序),正在删也算删,丢掉记一行 warn;split 改成修好之后的版本全部通过。
+8. **微信:挑会话与发进去之间会话被删,这条消息只记一行日志。** 收件账本的处理点照样前进,对方收不到任何回复(WechatChannel_pickrace)。**10-24 已修**:发送答 `SESSION_NOT_FOUND` 就按现有规则重挑(设的空间里没有当前会话就新建),最多挑 3 次,仍不行才记日志前进;pickrace 改成修好之后的版本全部通过。
 9. **微信:模型以空文字收场时什么都不发**(WechatChannel_empty);**桌面上对渠道会话里的消息点重试,第二条回复也发回微信**(WechatChannel_retry)。
 10. 微信的话算哪个来源两种都对:按方向(自己的来源,排在桌面那一轮后面)与按代码(就是渠道会话自己,并进桌面那一轮),微信的三条性质都通过。
 

@@ -1,3 +1,4 @@
+import { ContractError } from '@onething/contract/contract-define'
 import type { SessionCard } from '@onething/contract/session'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { NoticePosted, SealedSessionRecord } from '@onething/contract/session-records'
@@ -12,6 +13,7 @@ import type { WechatState } from './wechat-state.js'
 export const WECHAT_CHANNEL = 'wechat'
 export const NEW_SESSION_REPLY = '已开新会话'
 export const DEFAULT_SOURCE = 'onething'
+const WECHAT_PICK_ATTEMPTS = 3
 
 type Notice = NoticePosted['data']
 
@@ -31,6 +33,10 @@ export interface WechatConversationsDeps {
 export function currentOf(cards: readonly SessionCard[]): SessionCard | null {
   const live = cards.filter((card) => !card.archived && !card.deleted)
   return live.reduce<SessionCard | null>((best, card) => (best === null || (card.createdAt ?? 0) > (best.createdAt ?? 0) ? card : best), null)
+}
+
+function sessionGone(err: unknown): boolean {
+  return err instanceof ContractError && err.code === 'SESSION_NOT_FOUND'
 }
 
 export function sourceOf(from: Notice['from']): string {
@@ -72,13 +78,21 @@ export class WechatConversations {
       return
     }
     await approvals.acknowledge(payload.from)
-    const current = currentOf(await this.cardsOf(payload.from, this.deps.landing.spot().spaceId))
-    const sessionId = current?.id ?? await this.open(payload)
-    try {
-      await api.sessions.send(sessionId, payload.text)
-    } catch (err) {
-      api.log.warn('wechat message not sent into session', { sessionId, err: err instanceof Error ? err.name : typeof err })
-      if (!(err instanceof Error && err.name === 'RunRejectedError')) this.deps.failed(`消息没进会话:${err instanceof Error ? err.message : String(err)}`)
+    for (let attempt = 1; ; attempt++) {
+      const current = currentOf(await this.cardsOf(payload.from, this.deps.landing.spot().spaceId))
+      const sessionId = current?.id ?? await this.open(payload)
+      try {
+        await api.sessions.send(sessionId, payload.text)
+        return
+      } catch (err) {
+        if (sessionGone(err) && attempt < WECHAT_PICK_ATTEMPTS) {
+          api.log.info('wechat session gone before the message went in, picking again', { sessionId, attempt })
+          continue
+        }
+        api.log.warn('wechat message not sent into session', { sessionId, attempt, err: err instanceof Error ? err.name : typeof err })
+        if (!(err instanceof Error && err.name === 'RunRejectedError')) this.deps.failed(`消息没进会话:${err instanceof Error ? err.message : String(err)}`)
+        return
+      }
     }
   }
 

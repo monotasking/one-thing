@@ -22,7 +22,7 @@ import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { landingProblem, landingRejection, modelHistoryOf } from './session-model-view.js'
-import { NOTICE_SIGNAL, permissionNoticeOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
+import { NOTICE_SIGNAL, fileNoticeTargetsOf, permissionNoticeOf, relayTargetsOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
 import { Run, setupTurn, type RunAbortedBy, type RunRead, type RunResult } from './session-run.js'
 
@@ -50,6 +50,8 @@ interface QueuedTurn {
 }
 
 type Placement = { readonly start: RunPlace } | { readonly joined: SendResult }
+
+type PostedNotice = Omit<NoticePosted['data'], 'id' | 'branchId'> & { readonly id?: string }
 
 const UNREAD: RunRead = { readThrough: null, mayContinue: false }
 
@@ -174,15 +176,21 @@ export class Session {
 
   private relayReply(runId: string): void {
     const run = assistantOf(this.state, runId)
-    if (run === null || run.origin.sessionId === this.id) return
+    if (run === null) return
     const notice = replyNoticeOf(this.id, run)
-    if (notice !== null) this.relay(run.origin, notice)
+    if (notice === null) return
+    for (const to of this.relayTargets(run.origin)) this.relay(to, notice)
   }
 
   private relayPermission(asked: PermissionAsked['data']): void {
     const run = assistantOf(this.state, asked.runId)
-    if (run === null || run.origin.sessionId === this.id) return
-    this.relay(run.origin, permissionNoticeOf(this.id, asked))
+    if (run === null) return
+    const notice = permissionNoticeOf(this.id, asked)
+    for (const to of this.relayTargets(run.origin)) this.relay(to, notice)
+  }
+
+  private relayTargets(origin: SessionOrigin): NoticeTarget[] {
+    return relayTargetsOf(this.id, origin, this.state.meta.parentSessionId)
   }
 
   private relay(to: NoticeTarget, notice: NoticeDraft): void {
@@ -192,11 +200,19 @@ export class Session {
     this.relays.add(posting)
   }
 
-  async postNotice(aboutMessageId: string | undefined, notice: Omit<NoticePosted['data'], 'id' | 'branchId'>): Promise<void> {
-    const about = aboutMessageId === undefined ? null : userMessageOf(this.state, aboutMessageId)
-    const id = randomUUID()
-    await this.ledger.append({ type: 'notice/posted', data: { id, branchId: about?.branchId ?? ROOT_BRANCH_ID, ...notice } })
-    this.deps.signals.emit(NOTICE_SIGNAL, { sessionId: this.id, id, kind: notice.kind })
+  postNotice(aboutMessageId: string | undefined, notice: PostedNotice): Promise<void> {
+    return this.exclusively(async () => {
+      if (!this.isLive()) {
+        this.deps.log.warn('notice dropped: target session is deleted or being deleted', { to: this.id, kind: notice.kind, from: notice.from.sessionId })
+        return
+      }
+      const { id: givenId, ...rest } = notice
+      if (givenId !== undefined && this.state.notices.some((posted) => posted.id === givenId)) return
+      const about = aboutMessageId === undefined ? null : userMessageOf(this.state, aboutMessageId)
+      const id = givenId ?? randomUUID()
+      await this.ledger.append({ type: 'notice/posted', data: { id, branchId: about?.branchId ?? ROOT_BRANCH_ID, ...rest } })
+      this.deps.signals.emit(NOTICE_SIGNAL, { sessionId: this.id, id, kind: notice.kind })
+    })
   }
 
   async endInterruptedRun(): Promise<void> {
@@ -498,7 +514,7 @@ export class Session {
     const run = new Run({
       setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-      origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(), thinking: this.deps.thinking,
+      origin: place.origin, notices: this.deps.notices, fileNoticeTargets: fileNoticeTargetsOf(place.origin, this.state.meta.parentSessionId), yolo: () => this.yolo(), thinking: this.deps.thinking,
       release: (end, result, read) => this.finish(place, result, end, read),
     })
     place.run = run

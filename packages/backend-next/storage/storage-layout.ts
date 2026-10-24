@@ -18,6 +18,8 @@ export const STORE_LAYOUT = [
 
   { path: 'sessions-index.json', owner: 'core:session', kind: 'derived', version: 3, dir: false },
 
+  { path: 'sessions-relayed.json', owner: 'core:session', kind: 'derived', version: 1, dir: false },
+
   { path: 'spaces.json', owner: 'core:space', kind: 'truth', version: 1, dir: false },
 
   { path: 'spaces', owner: 'core:space', kind: 'truth', version: 1, dir: true },

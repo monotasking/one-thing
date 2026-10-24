@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { promises as fs } from 'node:fs'
 import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
 import { messagesOnBranch } from '@onething/contract/session-branch'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
@@ -7,11 +8,12 @@ import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { ModelMessage, SessionEnvironment } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
-import type { Storage } from '@onething/backend-next/storage'
+import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import { Session, requireWorkdir, type CompactionInput, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
+import { recoverReplyNotices } from './session-relays.js'
 
 export interface CreateSessionInput {
   readonly id?: string
@@ -183,6 +185,23 @@ export class Sessions implements NoticeBoard {
     }
     const title = this.index.get(notice.from.sessionId)?.meta.title ?? null
     await (await this.open(to.sessionId)).postNotice(to.messageId, { ...notice, from: { ...notice.from, ...(title === null ? {} : { title }) } })
+  }
+
+  recoverRelays(): Promise<void> {
+    return recoverReplyNotices({
+      storage: this.storage, log: this.deps.log,
+      rows: () => this.index.list(),
+      records: (id) => this.recordsAsStored(id),
+      reachable: (id) => this.exists(id) && this.index.get(id)?.meta.deleted !== true,
+      post: (to, notice) => this.postNotice(to, notice),
+    })
+  }
+
+  private async recordsAsStored(id: string): Promise<readonly SealedSessionRecord[]> {
+    const opened = this.open_.get(id)
+    if (opened !== undefined) return (await opened).records()
+    const text = await fs.readFile(this.storage.pathOf('sessions', id, 'ledger.jsonl'), 'utf8')
+    return parseLedgerText(text).records as SealedSessionRecord[]
   }
 
   private require(id: string): Promise<Session> {

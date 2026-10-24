@@ -16,6 +16,7 @@ CONSTANTS
   MaxRuns,
   WechatSameSource,  \* TRUE = 照现在的代码:微信的话来源就是渠道会话自己,和桌面打字同来源
   AtomicPickSend,    \* TRUE = 找当前会话与发进去是同一步;FALSE = 照代码,中间隔着 await
+  MaxPicks,          \* 发进去时会话已经不在,同一条消息最多挑几次会话(1 = 不重挑;10-24 起代码是 3)
   EmptyReply,        \* TRUE = 模型可能以空文字收场(代码此时什么都不发)
   AllowRetry, AllowAbort, AllowDeleteSession, AllowSpaceOps
 
@@ -27,7 +28,7 @@ WechatSrc == IF WechatSameSource THEN "desk" ELSE "wechat"
 Srcs == {"desk", "wechat"}
 NoRun == [sess |-> 0, src |-> "none", out |-> "none", answers |-> {}]
 NoSess == [space |-> "default", life |-> "none"]
-Idle == [phase |-> "idle", m |-> 0, s |-> 0, setting |-> "default", setLive |-> TRUE]
+Idle == [phase |-> "idle", m |-> 0, s |-> 0, setting |-> "default", setLive |-> TRUE, picks |-> 0]
 
 VARIABLES
   spaceLife,  \* 空间:live / deleting(删除已受理,扩展作用域还开着)/ gone
@@ -41,7 +42,7 @@ VARIABLES
   nRid,
   nIn,        \* 已进收件账本的消息数
   handled,    \* 处理器处理到第几条
-  hstate,     \* 处理器:idle / picked(已挑好会话,还没发进去)
+  hstate,     \* 处理器:idle / picked(已挑好会话,还没发进去);picks 是这条消息挑过几次
   entered,    \* 每条微信消息进了哪个会话(0 = 没进)
   pickInfo,   \* 幽灵变量:挑会话那一刻的设置与设置的空间是否活着
   desk,
@@ -117,21 +118,27 @@ HandlePick ==
                 /\ EnterEffects(target, WechatSrc, m)
                 /\ handled' = m
                 /\ UNCHANGED hstate
-           ELSE /\ hstate' = [phase |-> "picked", m |-> m, s |-> target, setting |-> setting, setLive |-> TRUE]
+           ELSE /\ hstate' = [phase |-> "picked", m |-> m, s |-> target, setting |-> setting, setLive |-> TRUE, picks |-> hstate.picks + 1]
                 /\ UNCHANGED <<entered, active, queue, qmsgs, runs, nRid, handled>>
   /\ UNCHANGED <<spaceLife, setting, nIn, desk, outbox, sent, ops>>
 
-(* 发进去:会话这时已经不活了,send 抛错,这条消息只记一行日志,不会再处理。 *)
+(* 发进去:会话这时已经不活了,send 答 SESSION_NOT_FOUND。还没挑满 MaxPicks 次就回去按同样的规则    *)
+(* 再挑一次(这条消息不前进);挑满了才记一行日志、处理点前进。                                       *)
 HandleSend ==
   /\ hstate.phase = "picked"
   /\ LET m == hstate.m
          s == hstate.s
-     IN /\ handled' = m
-        /\ hstate' = Idle
-        /\ IF sess[s].life = "live"
-           THEN /\ entered' = [entered EXCEPT ![m] = s]
-                /\ EnterEffects(s, WechatSrc, m)
-           ELSE UNCHANGED <<entered, active, queue, qmsgs, runs, nRid>>
+     IN IF sess[s].life = "live"
+        THEN /\ handled' = m
+             /\ hstate' = Idle
+             /\ entered' = [entered EXCEPT ![m] = s]
+             /\ EnterEffects(s, WechatSrc, m)
+        ELSE IF hstate.picks < MaxPicks
+        THEN /\ hstate' = [Idle EXCEPT !.picks = hstate.picks]
+             /\ UNCHANGED <<handled, entered, active, queue, qmsgs, runs, nRid>>
+        ELSE /\ handled' = m
+             /\ hstate' = Idle
+             /\ UNCHANGED <<entered, active, queue, qmsgs, runs, nRid>>
   /\ UNCHANGED <<spaceLife, setting, sess, nSess, nIn, pickInfo, desk, outbox, sent, ops>>
 
 DeskSay(s) ==
@@ -260,4 +267,5 @@ ProbeNoMergedWechat == ~\E r \in RunIds : Cardinality(runs[r].answers) >= 2
 ProbeNoFallback == ~\E m \in MsgIds : entered[m] # 0 /\ sess[entered[m]].space = "default" /\ pickInfo[m].setting = "s2"
 ProbeNoAbortReplySent == ~\E r \in sent : runs[r].out = "aborted"
 ProbeNoSecondSession == nSess < 2
+ProbeNoRepick == hstate.picks < 2
 =============================================================================

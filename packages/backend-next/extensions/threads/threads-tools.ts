@@ -175,7 +175,7 @@ export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
 
   async run(args: { readonly summary: string }, ctx: ToolContext): Promise<ToolResultData> {
     const thread = await declare(this.api, ctx.sessionId, this.id, { state: 'completed', summary: args.summary, by: 'agent' })
-    await notifyOrigin(this.api, thread, `${shortName(ordinalOf(thread.meta.ordinal))} 已完成:${firstSentence(args.summary)}`)
+    await notifyOriginAndProject(this.api, thread, `${shortName(ordinalOf(thread.meta.ordinal))} 已完成:${firstSentence(args.summary)}`)
     return { text: '已记成完成,摘要进了项目的看板。' }
   }
 }
@@ -204,7 +204,7 @@ export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
 
   async run(args: { readonly reason: string }, ctx: ToolContext): Promise<ToolResultData> {
     const thread = await declare(this.api, ctx.sessionId, this.id, { state: 'blocked', reason: args.reason, by: 'agent' })
-    await notifyOrigin(this.api, thread, `${shortName(ordinalOf(thread.meta.ordinal))} 卡住:${args.reason}`)
+    await notifyOriginAndProject(this.api, thread, `${shortName(ordinalOf(thread.meta.ordinal))} 卡住:${args.reason}`)
     return { text: '已记成卡住,原因进了项目的看板;等主聊天或用户回话。' }
   }
 }
@@ -244,12 +244,14 @@ async function declare(api: ExtensionApi, sessionId: string, toolId: string, dat
   return folded
 }
 
-async function notifyOrigin(api: ExtensionApi, thread: FoldedSession, text: string): Promise<void> {
-  const to = thread.meta.origin?.sessionId
-  if (to === undefined || to === thread.meta.id) return
-  try {
-    await api.sessions.notify(to, { kind: 'status', text })
-  } catch (err) {
-    api.log.warn('thread status notice failed', { threadId: thread.meta.id, to, err })
+async function notifyOriginAndProject(api: ExtensionApi, thread: FoldedSession, text: string): Promise<void> {
+  const targets = new Set([thread.meta.origin?.sessionId, thread.meta.parentSessionId])
+  for (const to of targets) {
+    if (to === undefined || to === thread.meta.id) continue
+    try {
+      await api.sessions.notify(to, { kind: 'status', text })
+    } catch (err) {
+      api.log.warn('thread status notice failed', { threadId: thread.meta.id, to, err })
+    }
   }
 }
