@@ -1,0 +1,16 @@
+/*
+ * 分叉那条用户消息下的「‹ 2 / 3 ›」(S4-b 笔 7)。跟着气泡靠右;读数是一行安静的小字(与动作行同一档墨),
+ * 两颗钮的皮归 `ui/IconButton`。读数用等宽数字,换一条分支时两颗钮不左右挪。
+ */
+.switch {
+  display: inline-flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.reading {
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}

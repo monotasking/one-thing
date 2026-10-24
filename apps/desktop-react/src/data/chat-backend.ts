@@ -187,6 +187,16 @@ export interface ChatSourceState {
    */
   regenerate: (messageId: string) => boolean
   /**
+   * **这条会话不许重试**(新后端:带渠道的会话 —— 接微信这类 IM 的 —— 不支持重试与开分支,U57 ②)。在场且为真时
+   * 动作行不画「重试」。旧后端缺席 = 照旧画。
+   */
+  retryHidden?: boolean
+  /**
+   * **换一条分支看**(新后端的分支,S4-b 笔 7;分了叉的用户消息下那颗「‹ 2 / 3 ›」的落点)。点下去的那一帧屏幕就换成
+   * 那条分支,本机记住它。旧后端没有分支,缺席。
+   */
+  showBranch?: (branchId: string) => void
+  /**
    * 答一张权限卡。`decision` 的五档与 `Permission.Response` 逐字同形。
    *
    * 三条纪律,每条都有出处:

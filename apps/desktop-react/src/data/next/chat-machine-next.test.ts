@@ -5,13 +5,14 @@ import { Transport } from '@onething/client-next/client-next-transport'
 import { sessionContract } from '@onething/contract/session'
 import { foldAll, type FoldedSession } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
 import { useNotifyStore } from '../../services/notify-store'
 import type { ChatRegistryHooks } from '../chat-backend'
 import { selectEngineBusy } from '../chat-backend'
+import { readSessionBranch, resetSessionViewStates, saveSessionBranch } from '../session-view-state'
 import { createNextChatMachine, type NextChatMachine } from './chat-machine-next'
 
 /**
@@ -500,7 +501,7 @@ describe('chat-machine-next:发送与停止', () => {
 })
 
 describe('chat-machine-next:这一笔交空的那几格', () => {
-  it('没有在等的卡时权限车道是空表、取件表起手是空的;上一页、重试恒 false;起底之后没有更早的;对不上的答卡与取件是恒等', async () => {
+  it('没有在等的卡时权限车道是空表、取件表起手是空的;上一页恒 false;起底之后没有更早的;对不上的答卡、取件与切分支是恒等', async () => {
     const h = await opened()
     const state = h.machine.getState()
     expect(state.permissions).toEqual({})
@@ -508,7 +509,7 @@ describe('chat-machine-next:这一笔交空的那几格', () => {
     expect(state.hasMoreBefore).toBe(false)
     expect(state.loadingOlder).toBe(false)
     expect(state.loadOlder()).toBe(false)
-    expect(state.regenerate('r1')).toBe(false)
+    expect(() => state.showBranch?.('nope')).not.toThrow()
     expect(() => state.respondPermission('c1', 'allow-once' as never)).not.toThrow()
     expect(() => state.fetchToolResult({} as never)).not.toThrow()
   })
@@ -859,6 +860,176 @@ describe('chat-machine-next:权限卡(笔 10)', () => {
     h.flush()
     await until(() => lane(h.machine).t1?.toolAlways?.label === ALWAYS, '补上「以后不问」')
     expect(h.backend.named('pendingPermissions')).toHaveLength(2)
+    h.machine.dispose()
+  })
+})
+
+/* ── 笔 7:分支与重试 ─────────────────────────────────────────────────── */
+
+/** basic-turn 之后对 m1 重试过一次的那几条记录:b1 从 m1 开出去,上面一轮 r2(`done` = 收没收场)。 */
+function retryRecords(done = true): SealedSessionRecord[] {
+  return [
+    record(10, 'branch/created', { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'm1' }),
+    record(11, 'run/start', { runId: 'r2', branchId: 'b1', userMessageId: 'm1', origin: { sessionId: 'basic', messageId: 'm1' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+    ...(done
+      ? [
+          record(12, 'part/end', { runId: 'r2', requestIndex: 0, partIndex: 0, kind: 'text', content: '再答一次', startedAt: 2011, endedAt: 2012 }),
+          record(13, 'run/end', { runId: 'r2', outcome: 'completed' }),
+        ]
+      : []),
+  ]
+}
+
+function retriedFold(done = true): FoldedSession {
+  return foldAll('basic', [...fixture('basic-turn').records, ...retryRecords(done)])
+}
+
+const branchesOn = (machine: NextChatMachine, id: string) => machine.getState().messages.find((m) => m.id === id)?.branches
+
+describe('chat-machine-next:分支与重试(笔 7)', () => {
+  beforeEach(() => {
+    resetSessionViewStates()
+    localStorage.clear()
+    useNotifyStore.setState({ items: [] })
+  })
+
+  it('打开落在最近有动静的那条分支并本机记下;记过的就落在记着的那条', async () => {
+    const fresh = harness('basic', { get: () => retriedFold() })
+    await fresh.machine.open()
+    expect(texts(fresh.machine)).toEqual(['user:你好', 'assistant:再答一次'])
+    expect(branchesOn(fresh.machine, 'm1')).toEqual({ index: 1, ids: ['main', 'b1'] })
+    expect(readSessionBranch('basic')).toBe('b1')
+    fresh.machine.dispose()
+
+    saveSessionBranch('basic', 'main')
+    const remembered = harness('basic', { get: () => retriedFold() })
+    await remembered.machine.open()
+    expect(texts(remembered.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    remembered.machine.dispose()
+  })
+
+  it('没分过叉的会话打开时不记(以后有了分支,打开照旧落在最近有动静的那条)', async () => {
+    const h = await opened()
+    expect(readSessionBranch('basic')).toBeUndefined()
+    h.machine.dispose()
+  })
+
+  it('showBranch 当场换(不等推屏那一帧)、本机记下;折账里没有的分支是恒等', async () => {
+    const h = harness('basic', { get: () => retriedFold() })
+    await h.machine.open()
+    h.machine.getState().showBranch?.('main')
+    expect(h.pendingFrames()).toBe(0)
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    expect(branchesOn(h.machine, 'm1')).toEqual({ index: 0, ids: ['main', 'b1'] })
+    expect(readSessionBranch('basic')).toBe('main')
+    const before = h.machine.getState().messages
+    h.machine.getState().showBranch?.('nope')
+    expect(h.machine.getState().messages).toBe(before)
+    h.machine.dispose()
+  })
+
+  it('发送带这条分支的 id(根分支不带);停止照旧停整条会话', async () => {
+    const h = harness('basic', { get: () => retriedFold(false), send: (input) => ({ messageId: input.messageId, runId: 'rx', steered: false, queued: false }), abort: () => ({ aborted: true }) })
+    await h.machine.open()
+    expect(selectEngineBusy(h.machine.getState())).toBe(true)
+    h.machine.getState().abort()
+    await until(() => h.backend.named('abort').length === 1, '停')
+    expect(h.backend.named('abort')[0]?.input).toEqual({ sessionId: 'basic' })
+    h.machine.getState().send('在 b1 上说')
+    await until(() => h.backend.named('send').length === 1, '发')
+    expect(h.backend.named('send')[0]?.input).toMatchObject({ branchId: 'b1' })
+    h.machine.getState().showBranch?.('main')
+    // 每 (会话, 分支) 一个槽:b1 上那一轮在跑,根分支闲着。
+    expect(selectEngineBusy(h.machine.getState())).toBe(false)
+    h.machine.getState().send('在根分支上说')
+    await until(() => h.backend.named('send').length === 2, '再发')
+    expect(h.backend.named('send')[1]?.input).not.toHaveProperty('branchId')
+    h.machine.dispose()
+  })
+
+  it('重试:对那一轮的用户消息调 session.retry;应答比 branch/created 先到时先立 retryPending、照旧摆根分支,记录一到就换到新分支并撤闩', async () => {
+    const answer = held<unknown>()
+    const h = harness('basic', { get: () => fixture('basic-turn').fold, retry: () => answer.promise })
+    await h.machine.open()
+    expect(h.machine.getState().regenerate('r1')).toBe(true)
+    // 连点第二下是恒等(那一发还在飞)。
+    expect(h.machine.getState().regenerate('r1')).toBe(false)
+    await until(() => h.backend.named('retry').length === 1, '发了重试')
+    expect(h.backend.named('retry')[0]?.input).toEqual({ sessionId: 'basic', messageId: 'm1' })
+    answer.release({ branchId: 'b1', messageId: 'm1', runId: 'r2' })
+    await until(() => h.machine.getState().retryPending !== undefined, '立闩')
+    expect(h.machine.getState().retryPending?.messageId).toBe('r1')
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    for (const r of retryRecords(false)) h.machine.handleRecord(r)
+    h.flush()
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:'])
+    expect(h.machine.getState().activeMessageId).toBe('r2')
+    expect(h.machine.getState().retryPending).toBeUndefined()
+    expect(branchesOn(h.machine, 'm1')).toEqual({ index: 1, ids: ['main', 'b1'] })
+    expect(readSessionBranch('basic')).toBe('b1')
+    h.machine.dispose()
+  })
+
+  it('重试:记录比应答先到时根分支照旧摆着(只多了「1 / 2」),应答一到当场换过去,不立闩;续写段 <runId>#<请求号> 先映射回 runId', async () => {
+    const answer = held<unknown>()
+    const h = harness('basic', { get: () => fixture('basic-turn').fold, retry: () => answer.promise })
+    await h.machine.open()
+    expect(h.machine.getState().regenerate('r1#1')).toBe(true)
+    await until(() => h.backend.named('retry').length === 1, '发了重试')
+    expect(h.backend.named('retry')[0]?.input).toEqual({ sessionId: 'basic', messageId: 'm1' })
+    for (const r of retryRecords(false)) h.machine.handleRecord(r)
+    h.flush()
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    expect(branchesOn(h.machine, 'm1')).toEqual({ index: 0, ids: ['main', 'b1'] })
+    answer.release({ branchId: 'b1', messageId: 'm1', runId: 'r2' })
+    await until(() => h.machine.getState().activeMessageId === 'r2', '换到新分支')
+    expect(h.machine.getState().retryPending).toBeUndefined()
+    h.machine.dispose()
+  })
+
+  it('重试被拒:这条分支还有一轮在跑 → 说「先停止再重试」;带渠道的会话 → 说不能重试;都不换分支、不立闩', async () => {
+    const codes = ['SESSION_RUNNING', 'CHANNEL_NO_BRANCH']
+    const h = harness('basic', {
+      get: () => fixture('basic-turn').fold,
+      retry: () => {
+        throw { code: codes.shift(), message: '后端原话' }
+      },
+    })
+    await h.machine.open()
+    h.machine.getState().regenerate('r1')
+    await until(() => useNotifyStore.getState().items.length === 1, '说了第一句')
+    h.machine.getState().regenerate('r1')
+    await until(() => useNotifyStore.getState().items.length === 2, '说了第二句')
+    expect(useNotifyStore.getState().items.map((item) => item.title).sort()).toEqual([t('chat.nextRetryChannel'), t('notify.retryBusy')].sort())
+    expect(h.machine.getState().retryPending).toBeUndefined()
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    h.machine.dispose()
+  })
+
+  it('带渠道的会话:retryHidden 为真(动作行不画重试),regenerate 是恒等、不发命令', async () => {
+    const records = fixture('basic-turn').records.map((r) =>
+      r.type === 'session/created' ? ({ ...r, data: { ...(r.data as object), channel: { id: 'wechat', peer: { kind: 'user', id: 'u1' } } } } as SealedSessionRecord) : r,
+    )
+    const h = harness('basic', { get: () => foldAll('basic', records), retry: () => ({ branchId: 'b1', messageId: 'm1', runId: 'r2' }) })
+    await h.machine.open()
+    expect(h.machine.getState().retryHidden).toBe(true)
+    expect(h.machine.getState().regenerate('r1')).toBe(false)
+    await settle()
+    expect(h.backend.named('retry')).toEqual([])
+    h.machine.dispose()
+  })
+
+  it('权限卡只画看着的那条分支上的轮:b1 上那一轮在等的卡,看根分支时不在车道上,切到 b1 就在', async () => {
+    const asked = record(12, 'permission/asked', { runId: 'r2', requestId: 'p9', toolCallId: 't9', title: '要跑一下', effects: ['shell_exec'] })
+    const session = foldAll('basic', [...fixture('basic-turn').records, ...retryRecords(false), asked])
+    saveSessionBranch('basic', 'main')
+    const h = harness('basic', { get: () => session, pendingPermissions: () => [{ sessionId: 'basic', runId: 'r2', requestId: 'p9', toolCallId: 't9', title: '要跑一下', effects: ['shell_exec'], alwaysLabel: null }] })
+    await h.machine.open()
+    await until(() => h.backend.named('pendingPermissions').length === 1, '问过一次')
+    await settle()
+    expect(h.machine.getState().permissions).toEqual({})
+    h.machine.getState().showBranch?.('b1')
+    expect(Object.keys(h.machine.getState().permissions)).toEqual(['t9'])
     h.machine.dispose()
   })
 })

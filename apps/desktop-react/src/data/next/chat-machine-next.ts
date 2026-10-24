@@ -13,7 +13,8 @@ import { markFirstScreenLanded, markFirstScreenPending } from '../first-screen'
 import { messageOf } from '../kernel'
 import { pageResultKey, type PageResultReference } from '../page-results'
 import { NO_PERMISSION_ASKS, type PermissionAsk } from '../permission-ask'
-import { foldedView, type BlobBody, type FullOutput, type LivePart } from './folded-view'
+import { readSessionBranch, saveSessionBranch } from '../session-view-state'
+import { foldedView, latestBranchOf, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
 import { nextDecisionOf, permissionLane, respondFailureText, waitingPermissions } from './permission-lane'
 import { ToolTails, toolOutputOf } from './tool-tails'
@@ -56,13 +57,19 @@ import { nextApi } from './next-connection'
  *  9. **权限卡**(笔 10):车道由纯函数 `permission-lane.ts` 从折账摆出来(规矩写在那只文件头上);这里只做两件事 ——
  *     卡出现、或者 `permission/*` 记录到达时问一次 `session.pendingPermissions`(要「以后不问」那一颗的字;同一会话
  *     同时一发,在飞期间又有新卡就回来再问一次),以及答卡:先把卡置成「已答」再发 `respondPermission`,收尾归
- *     `permission/answered` 记录(别处答掉的同一条路),发不出去才退回、说一句人话。
+ *     `permission/answered` 记录(别处答掉的同一条路),发不出去才退回、说一句人话;
+ * 10. **分支与重试**(笔 7):这台机器看**一条分支**(屏上的消息、忙不忙、权限卡都按它;每 (会话, 分支) 一个槽)。
+ *     起底时落在本机记着的那条(`session-view-state.ts`),没记过就落在最近有动静的那条(`latestBranchOf`);想看的那条
+ *     还没折进来(重试的应答比 `branch/created` 先到)时照旧摆手里那条,折进来那一帧再换。`showBranch` 当场换(不等推屏
+ *     那一帧)并记下;发送带这条分支的 id(根分支不带);停止照旧停整条会话。重试 = `session.retry({messageId: 那一轮
+ *     回答的用户消息})`,应答回来就换到新分支;新那一轮还没上屏时立 `retryPending` 闩,上屏那一帧撤,`RETRY_SETTLE_MS`
+ *     是保险丝。带渠道的会话不画重试(`retryHidden`)。
  *
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
- * 重试(笔 7:`regenerate` 恒 false)、上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、
- * 附件(笔 9:带文件的发送当场失败并说一句)。
+ * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、附件(笔 9:带文件的发送当场失败并说一句)、
+ * 「改了再发」(U54 ②,S4-b 不做)。
  */
 export interface NextChatMachine extends ChatSource {
   /** 这条会话的一条账本记录(全局流按 `sessionId` 分进来)。 */
@@ -95,6 +102,9 @@ export interface NextChatMachineDeps {
 
 /** 按了停止、超过这么久还没收尾就说一句(与旧机器同值,只说不做)。 */
 export const NEXT_ABORT_SETTLE_MS = 3000
+
+/** 重试的应答回来了、新那一轮过这么久还没上屏,就撤掉 `retryPending` 闩并说一句(与旧机器的 `RETRY_SETTLE_MS` 同值)。 */
+export const NEXT_RETRY_SETTLE_MS = 3000
 
 /** 起底 / 补齐期间最多攒这么多条记录,再多就丢掉最早的 —— 丢出来的缺口下一发 `ledger({after})` 照样补得回来。 */
 const PENDING_RECORD_CAP = 1024
@@ -200,6 +210,17 @@ export function createNextChatMachine(
   let askWanted = false
   /** 答出去了、等 `permission/answered` 收尾的卡:requestId → 答了哪一下。 */
   const answering = new Map<string, PermissionResponse>()
+  /** 想看的那条分支(起底时定,`showBranch` / 重试换它);undefined = 还没起过底。 */
+  let wantBranch: string | undefined
+  /** 屏上此刻摆的那条分支(想看的那条还没折进来时它还是上一条)。 */
+  let shownBranch: string | undefined
+  /** 重试那一发在飞(连点第二下是恒等)。 */
+  let retrySending = false
+  /** 重试回来了、新那一轮还没上屏:它在哪条分支、哪一轮。上屏那一帧撤。 */
+  let retryTarget: { branchId: string; runId: string } | undefined
+  let retryWatch: ReturnType<typeof setTimeout> | undefined
+  /** overlay 里每一格发往哪条分支(重试那一格照旧发往那条)。 */
+  const entryBranches = new Map<string, string>()
   /** 起底 / 补齐的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
   let openSeq = 0
   let opening: Promise<void> | undefined
@@ -229,7 +250,15 @@ export function createNextChatMachine(
   const store = createStore<ChatSourceState>()((set, get) => {
     function compose(): void {
       if (!fold || disposed) return
-      const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs })
+      const branchId = branchToShow(fold)
+      const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs, branchId })
+      noteShownBranch(fold, branchId)
+      // 重试那一轮在它那条分支上上屏了:闩撤掉(与这一帧的消息同一次 `set`)。
+      const retryLanded = retryTarget !== undefined && branchId === retryTarget.branchId && view.shownRuns.has(retryTarget.runId)
+      if (retryLanded) {
+        retryTarget = undefined
+        clearRetryWatch()
+      }
       const activeMessageId = view.activeMessageId
       // 活性读数按 runId 记(在飞块、工具尾巴都是);屏上那一条可能是拆开那一轮的最后一段(`<runId>#<请求号>`)。
       activeRunId = view.activeRunId
@@ -249,9 +278,74 @@ export function createNextChatMachine(
         // 逐条同一个对象就还交上一份(摆放每来一条记录重排一次,通知多半没变;聊天区按这一格的身份订阅)。
         ledgerNotices: prevNotices !== undefined && sameItems(prevNotices, view.ledgerNotices) ? prevNotices : view.ledgerNotices,
         permissions,
+        retryHidden: fold.meta.channel !== undefined,
+        ...(retryLanded ? { retryPending: undefined } : {}),
       })
       if (view.missingBlobs.length > 0) wantBlobs(view.missingBlobs)
       pumpAsks()
+    }
+
+    /* ── 分支(笔 7)──────────────────────────────────────────────────── */
+
+    /**
+     * 这一帧摆哪条分支。第一次(起底)定下想看的那条:本机记着、而且折账里有的那条,否则最近有动静的那条。想看的那条
+     * 还没折进来就照旧摆手里那条(一条不在折账里的分支摆出来是一屏空白)。
+     */
+    function branchToShow(current: FoldedSession): string {
+      if (wantBranch === undefined) {
+        const remembered = readSessionBranch(sessionId)
+        wantBranch = remembered !== undefined && remembered in current.branches ? remembered : latestBranchOf(current)
+      }
+      if (wantBranch in current.branches) return wantBranch
+      return shownBranch !== undefined && shownBranch in current.branches ? shownBranch : ROOT_BRANCH_ID
+    }
+
+    /**
+     * 屏上换了一条分支就本机记下。起底那一次只在这条会话真有分支时记 —— 一条没分过叉的会话没什么可记的,记了反而让它
+     * 以后有了分支时打开不再落到最近有动静的那条。
+     */
+    function noteShownBranch(current: FoldedSession, branchId: string): void {
+      if (branchId === shownBranch) return
+      const first = shownBranch === undefined
+      shownBranch = branchId
+      if (!first || Object.keys(current.branches).length > 1) saveSessionBranch(sessionId, branchId)
+    }
+
+    function clearRetryWatch(): void {
+      if (retryWatch) clearTimeout(retryWatch)
+      retryWatch = undefined
+    }
+
+    /** 重试那一发的回音:应答回来了 → 换到新分支;新那一轮还没上屏就立闩、上保险丝。 */
+    function retryAnswered(clickedId: string, answer: { branchId: string; runId: string }): void {
+      retryTarget = answer
+      wantBranch = answer.branchId
+      compose()
+      if (!retryTarget) return
+      set({ retryPending: { messageId: clickedId, at: now() } })
+      clearRetryWatch()
+      retryWatch = setTimeout(() => {
+        retryWatch = undefined
+        if (disposed || get().retryPending?.messageId !== clickedId) return
+        retryTarget = undefined
+        set({ retryPending: undefined })
+        notify({ level: 'warn', source: 'chat.retry', title: t('notify.retryStuck'), body: t('notify.retryStuckHint') })
+      }, NEXT_RETRY_SETTLE_MS)
+    }
+
+    /** 重试没发出去:后端说「这条分支还有一轮在跑」/「带渠道的会话不能重试」时各说一句人话,别的照抄原话。 */
+    function retryRefused(error: unknown): void {
+      const code = (error as { code?: unknown } | null)?.code
+      if (code === 'SESSION_RUNNING') {
+        notify({ level: 'warn', source: 'chat.retry', title: t('notify.retryBusy') })
+        return
+      }
+      if (code === 'CHANNEL_NO_BRANCH') {
+        notify({ level: 'warn', source: 'chat.retry', title: t('chat.nextRetryChannel') })
+        return
+      }
+      const failure = messageOf(error)
+      notify({ level: 'error', source: 'chat.retry', title: t('notify.retryFailed'), body: failure, detail: failure })
     }
 
     function schedulePush(): void {
@@ -788,9 +882,11 @@ export function createNextChatMachine(
 
     /** 真发送 —— 成败都落在那一格 overlay 上,认领由 `reconcileOverlay` 负责(按 `messageId`)。 */
     async function dispatch(entryId: string, text: string, messageId: string | undefined): Promise<void> {
+      // 发往按下发送那一刻屏上那条分支(根分支不带 —— 契约里不给就是根分支)。
+      const branchId = entryBranches.get(entryId) ?? shownBranch ?? ROOT_BRANCH_ID
       try {
         const client = await api()
-        await client.commands.send({ sessionId, text, ...(messageId ? { messageId } : {}) })
+        await client.commands.send({ sessionId, text, ...(messageId ? { messageId } : {}), ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}) })
       } catch (error) {
         // 具名错误(`SESSION_NOT_FOUND` …)的 message 就是后端那句原话。
         failEntry(entryId, messageOf(error))
@@ -834,6 +930,12 @@ export function createNextChatMachine(
       lastActivity = undefined
       activeRunId = undefined
       shownRuns = new Set()
+      wantBranch = undefined
+      shownBranch = undefined
+      retrySending = false
+      retryTarget = undefined
+      clearRetryWatch()
+      entryBranches.clear()
       askCards.clear()
       askChecked.clear()
       askCovering = undefined
@@ -876,6 +978,7 @@ export function createNextChatMachine(
           status: 'sending',
           seenUserIds: userMessageIds(get().messages),
         }
+        entryBranches.set(entry.id, shownBranch ?? ROOT_BRANCH_ID)
         // 号与那条 overlay 同一次 `set`(跟随状态机看到「多了一条」与「这是我发的」是同一帧的事实)。
         set((prev) => ({ overlay: [...prev.overlay, entry], sentTick: prev.sentTick + 1 }))
         if (files?.length) {
@@ -932,8 +1035,43 @@ export function createNextChatMachine(
         void dispatch(entryId, entry.text, entry.messageId)
       },
 
-      // 重试一条已落账的回答是笔 7(`session.retry` + 分支)。
-      regenerate: () => false,
+      /**
+       * 重试一条已落账的回答(笔 7):对**这一轮回答的那条用户消息**调 `session.retry`,后端从它开一条新分支再答一次,
+       * 原回答留在原分支上。动作行交来的是屏上那一格的 id —— 拆开那一轮的续写段是 `<runId>#<请求号>`,先映射回 runId
+       * 再找它的 userMessageId。闸:带渠道的会话不许;这条分支在跑先停止(说一句);上一发还在飞或闩还立着是恒等。
+       */
+      regenerate: (messageId) => {
+        if (!sessionId || !fold || !messageId || get().retryHidden) return false
+        if (selectEngineBusy(get())) {
+          notify({ level: 'warn', source: 'chat.retry', title: t('notify.retryBusy') })
+          return false
+        }
+        if (retrySending || get().retryPending) return false
+        const runId = messageId.split('#')[0]
+        const run = fold.messages.find((m) => m.role === 'assistant' && m.id === runId)
+        if (!run || run.role !== 'assistant') return false
+        retrySending = true
+        void (async () => {
+          try {
+            const client = await api()
+            const answer = await client.commands.retry({ sessionId, messageId: run.userMessageId })
+            if (disposed) return
+            retryAnswered(messageId, { branchId: answer.branchId, runId: answer.runId })
+          } catch (error) {
+            if (disposed) return
+            retryRefused(error)
+          } finally {
+            retrySending = false
+          }
+        })()
+        return true
+      },
+      /** 换一条分支看:点下去的那一帧就换(当场 compose,不等推屏那一帧),本机记住。折账里没有这条就是恒等。 */
+      showBranch: (branchId) => {
+        if (!fold || disposed || !(branchId in fold.branches) || branchId === wantBranch) return
+        wantBranch = branchId
+        compose()
+      },
       /**
        * 答一张卡(键是车道的键:调用 id,没有调用的卡是 requestId)。没有这张 / 已经答出去了 / 这颗键新契约答不出,
        * 都是恒等。先把卡置成「已答」再发(卡上那一排键当场变成一句「已允许 / 已拒绝」,连点第二下点不着);
@@ -966,6 +1104,7 @@ export function createNextChatMachine(
       fetchToolResult: (ref) => internals?.fetchResult(ref),
 
       dismiss: (entryId) => {
+        entryBranches.delete(entryId)
         set((prev) => ({ overlay: prev.overlay.filter((entry) => entry.id !== entryId) }))
       },
 

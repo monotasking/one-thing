@@ -952,6 +952,11 @@ export const zh = {
   'chat.nextPermissionGone': '这张卡已经不在等回答了,可能已在别处答掉',
   'chat.nextPermissionNoAlways': '这张卡没有「以后不问」这一项,只能允许一次或拒绝',
   'chat.nextPermissionSessionGone': '这条会话已经不在了',
+  /* S4-b 笔 7:新后端的分支 —— 分了叉的用户消息下那颗「‹ 2 / 3 ›」(组的可访问名与两颗钮),以及带渠道的会话不许重试时那一句。 */
+  'chat.branch.label': '分支 {n} / {total}',
+  'chat.branch.prev': '上一个分支',
+  'chat.branch.next': '下一个分支',
+  'chat.nextRetryChannel': '接渠道的会话不能重试',
 
   /* ── 工具卡(C2-a:一种卡 / 头行 / 三段流中态)──────────────────────────
    * 成果词是**事实的复述**,不是打卡词:「N 行」「+a −d」「退出 0」都在说这次
@@ -2147,6 +2152,10 @@ export const zh = {
   'backend.restart': '重启后端',
   'backend.reconnecting': '正在重新连接后端。',
   'backend.stoppedBanner': '后端已停止。',
+  /* 没借那一台(10-24,活着服务这个数据目录的后端与桌面的版本对不上):说清哪一边旧、那台的进程号、先停掉它。 */
+  'backend.incompatibleTitle': '后端版本对不上',
+  'backend.incompatibleOlder': '一台旧版本的后端正占着这个数据目录(进程 {pid})。先停掉它,再点「重启」。',
+  'backend.incompatibleNewer': '一台比桌面新的后端正占着这个数据目录(进程 {pid})。先停掉它或更新桌面,再点「重启」。',
   'backend.restartShort': '重启',
   'backend.viewLog': '查看日志',
   'backend.statusRunningNoUptime': '后端:运行中 · 端口 {port}',

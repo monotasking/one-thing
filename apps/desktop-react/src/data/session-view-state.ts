@@ -1,5 +1,5 @@
 import { AT_BOTTOM_EPS } from '../content/follow'
-import { onSessionsRemoved } from './sessions-source'
+import { onSessionsDeleted, onSessionsRemoved } from './sessions-source'
 
 /**
  * **一条会话的视图状态**(C1 · §5.2,正本 `docs/session-continuity-2026-09.md`)。
@@ -45,6 +45,12 @@ import { onSessionsRemoved } from './sessions-source'
  * 纯内存,一张模块级 Map。会话被摘掉就清掉(`forgetSessionViewStates`);
  * 模块级可变状态配 HMR 退役(09-01 立法),退役复用已有那口 `resetSessionViewStates()`。
  * 重启之后没有锚点 = 一次正常的冷载入落底,那不是这条病(§5.3)。
+ *
+ * ── 看哪条分支(S4-b 笔 7)──────────────────────────────────────────────
+ * 新后端的重试会开分支(U54 ①「每条会话在本机记住上次看的分支」)。它与锚点不同,要**活过重启**:重启之后打开一条会话
+ * 该回到上次看的那条,而不是又落到最近有动静的那条 —— 所以只有这一格落在本机存储里(`localStorage`,读写一律包
+ * try/catch,存储用不了时退化成只在内存里记)。封顶 `BRANCH_MEMORY_LIMIT` 条,最近记的在后,超了删最早的;会话**真的被删了**
+ * 才清(`onSessionsDeleted`,换工作区离场不清 —— 切回来还该是那条)。旧后端没有分支,这一格永远不写。
  */
 
 /** `'bottom'` = 贴在最新处;否则 = 停在某条消息上,`offset` 是它上缘到容器上缘的距离(可负)。 */
@@ -105,17 +111,84 @@ export function forgetSessionViewStates(sessionIds: readonly string[]): void {
  * `content/session-projection.ts` 头上;而第一次 `save` 一定发生在整棵树跑起来之后。
  */
 let stopRoster: (() => void) | undefined
+/** 「会话真的被删了」那条接缝(第一次记下分支时才接,判词同上)。 */
+let stopDeleted: (() => void) | undefined
 function ensureRosterHook(): void {
   if (stopRoster) return
   stopRoster = onSessionsRemoved(forgetSessionViewStates)
 }
 
-/** 只给测试与整台壳重置:清空这张表并把名册那条订阅退掉。 */
+/** 只给测试与整台壳重置:清空这张表并把名册那条订阅退掉(分支那一格只扔内存里那份,下次读重新从本机存储读)。 */
 export function resetSessionViewStates(): void {
   VIEW.clear()
   stopRoster?.()
   stopRoster = undefined
+  BRANCHES.memory = undefined
+  stopDeleted?.()
+  stopDeleted = undefined
 }
+
+/* ── 看哪条分支(S4-b 笔 7;判词在文件头「看哪条分支」)──────────────────── */
+
+/** 分支那一格最多记几条会话。 */
+export const BRANCH_MEMORY_LIMIT = 500
+
+const BRANCH_STORAGE_KEY = 'onething.chat-branch'
+
+/** 内存里那一份(第一次用到时从本机存储读;`undefined` = 还没读)。 */
+const BRANCHES: { memory: Map<string, string> | undefined } = { memory: undefined }
+
+function branchMemory(): Map<string, string> {
+  if (BRANCHES.memory) return BRANCHES.memory
+  const memory = new Map<string, string>()
+  try {
+    // 存档是不可信输入:只收「会话 id → 非空字符串」那几格。
+    const raw: unknown = JSON.parse(localStorage.getItem(BRANCH_STORAGE_KEY) ?? 'null')
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [sessionId, branchId] of Object.entries(raw)) if (typeof branchId === 'string' && branchId) memory.set(sessionId, branchId)
+    }
+  } catch {
+    // 存储用不了、存档坏了:当它是空的。
+  }
+  BRANCHES.memory = memory
+  return memory
+}
+
+function persistBranches(memory: Map<string, string>): void {
+  try {
+    localStorage.setItem(BRANCH_STORAGE_KEY, JSON.stringify(Object.fromEntries(memory)))
+  } catch {
+    // 存不下:这一次只记在内存里。
+  }
+}
+
+/** 这条会话上次看的是哪条分支;没记过 = undefined(= 落到最近有动静的那条)。 */
+export function readSessionBranch(sessionId: string): string | undefined {
+  return branchMemory().get(sessionId)
+}
+
+/** 记下这条会话此刻看的分支(与上一次一样就不写);最近记的挪到最后,超了删最早的。 */
+export function saveSessionBranch(sessionId: string, branchId: string): void {
+  const memory = branchMemory()
+  if (memory.get(sessionId) === branchId) return
+  stopDeleted ??= onSessionsDeleted(forgetSessionBranches)
+  memory.delete(sessionId)
+  memory.set(sessionId, branchId)
+  for (const oldest of memory.keys()) {
+    if (memory.size <= BRANCH_MEMORY_LIMIT) break
+    memory.delete(oldest)
+  }
+  persistBranches(memory)
+}
+
+/** 会话真的被删了:它记的分支一起没。 */
+export function forgetSessionBranches(sessionIds: readonly string[]): void {
+  const memory = branchMemory()
+  let changed = false
+  for (const id of sessionIds) changed = memory.delete(id) || changed
+  if (changed) persistBranches(memory)
+}
+
 
 /** 只给测试:表里此刻记着哪几条会话。 */
 export function sessionViewStateKeys(): readonly string[] {

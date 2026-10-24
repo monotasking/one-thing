@@ -16,7 +16,7 @@ import { OrphanPermissions } from './permission/PermissionSlot'
 import { readSessionScrollAnchor, type ScrollAnchor } from '../data/session-view-state'
 import { CHAT_WINDOW_STEP, growChatWindow, useChatWindowStart } from './chat-window'
 import { sessionRefIdOf } from './session-ref'
-import type { LedgerNotice, ProjectedMessage } from '../data/chat-view-types'
+import { projectedBranchesOf, type LedgerNotice, type ProjectedBranches, type ProjectedMessage } from '../data/chat-view-types'
 import { ReferenceHost } from '../references/host-context'
 import type { ResolvedSegment } from '../references/segment'
 import { useT, type TFn } from '../i18n'
@@ -34,6 +34,7 @@ import { GeometryReportContext, useGeometryReport } from './geometry-report'
 import type { SegmentModel } from './model/segments'
 import { resolveSegment } from './segments/registry'
 import { MessageActions } from './message/MessageActions'
+import { BranchSwitch } from './message/BranchSwitch'
 import { MessageChrome } from './message/MessageChrome'
 import { StopNotice } from './message/StopNotice'
 import { AgentNoticeLine, LedgerNoticeLine } from './message/AgentNoticeRow'
@@ -451,6 +452,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
             flash={flash}
             rowRef={rowRef}
             intrinsicHeight={intrinsic}
+            branches={projectedBranchesOf(message)}
           />
         )
         /*
@@ -1243,6 +1245,7 @@ const UserBubble = memo(function UserBubble({
   flash,
   rowRef,
   intrinsicHeight,
+  branches,
 }: {
   t: TFn
   sessionId: string
@@ -1262,6 +1265,8 @@ const UserBubble = memo(function UserBubble({
   rowRef?: RefCallback<HTMLElement>
   /** 这一行上一次渲出来多高(判词同 `MessageRow` 的同名 prop)。 */
   intrinsicHeight?: number
+  /** 这条消息处分了叉(新后端的分支,S4-b 笔 7):气泡下画「‹ 2 / 3 ›」。缺席 = 没分叉(旧后端永远缺席)。 */
+  branches?: ProjectedBranches
 }) {
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
   // 两口动作也跟着这条会话走 —— overlay 是「这条会话的屏幕」上的车道。
@@ -1338,6 +1343,8 @@ const UserBubble = memo(function UserBubble({
       ) : (
         bubble
       )}
+      {/* 分叉那条用户消息下的切换(判词在 `message/BranchSwitch.tsx`);只有落了账的才会分叉。 */}
+      {landed && branches ? <BranchSwitch sessionId={sessionId} branches={branches} /> : null}
     </article>
   )
 })

@@ -1,6 +1,7 @@
 import { branchTimeline, messagesOnBranch, onBranchChain, type TimelineUser } from '@onething/contract/session-branch'
 import type {
   FoldedAssistantMessage,
+  FoldedBranch,
   FoldedCompaction,
   FoldedMessage,
   FoldedNotice,
@@ -14,7 +15,7 @@ import { isRef, type Inline, type Ref } from '@onething/contract/shapes'
 import type { TurnBlock } from '@onething/contract/stages'
 import { formatBytes } from '../../format/quantity'
 import { t, type MessageKey } from '../../i18n'
-import type { LedgerNotice, ProjectedMessage, ProjectedTurnContext } from '../chat-view-types'
+import type { LedgerNotice, ProjectedBranches, ProjectedMessage, ProjectedTurnContext } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
 
 /**
@@ -71,8 +72,13 @@ import type { ChatToolResultRef } from '../page-results'
  *    哪条消息之前)。
  * 失败(`run/end failed`,含后端重拉补记的那一句)不用另摆:最后一段的 `errorDetails` 就是后端原话,聊天区画错误卡。
  *
+ * ── 分支(笔 7)──────────────────────────────────────────────────────────
+ * 摆的是**一条分支**(`ViewExtras.branchId`,缺席 = 根分支):契约 `branchTimeline` / `messagesOnBranch` 的那条分支链,与
+ * 后端组模型历史同一个函数。摆放按 (折账对象, 分支) 记一次。分了叉的那条用户消息(有分支从它开出去)挂一格 `branches`:
+ * 从这里分出去的几条(第一条是它本来所在的那条,其余按开出来的先后)与此刻看的是第几条,聊天区照它画「‹ 2 / 3 ›」。
+ * 只认从**用户消息**开出去的叉(重试就是这样开的);从回答或从头开出去的(「改了再发」,S4-b 不做)不画控件。
+ *
  * ── 这一笔不画什么 ────────────────────────────────────────────────────────
- *  · 只取**根分支**(契约 `messagesOnBranch`,与后端算同一条分支链);分支切换是笔 7;
  *  · 删了的消息不画;附件预览是笔 9;图片画成旧形的 blob 引用。
  */
 
@@ -118,16 +124,18 @@ export interface ViewExtras {
   readonly blobs?: ReadonlyMap<string, BlobBody>
   /** 取回来的截过的工具结果全文,按 `toolCallId`。 */
   readonly fullOutputs?: ReadonlyMap<string, FullOutput>
+  /** 摆哪条分支(笔 7);缺席 = 根分支。机器保证它在折账里。 */
+  readonly branchId?: string
 }
 
 export interface FoldedView {
-  /** 根分支上、没删的消息,按屏上的次序(见文件头「摆放」)。 */
+  /** 这条分支上、没删的消息,按屏上的次序(见文件头「摆放」)。 */
   readonly messages: ProjectedMessage[]
-  /** 根分支上正在跑的那一轮在屏上的**最后一段**(没拆就是 runId,拆过是 `<runId>#<请求号>`);没有就缺席。 */
+  /** 这条分支上正在跑的那一轮在屏上的**最后一段**(没拆就是 runId,拆过是 `<runId>#<请求号>`);没有就缺席。 */
   readonly activeMessageId?: string
-  /** 根分支上正在跑的那一轮的 runId(活性读数按它对:在飞块与工具尾巴都按 runId 记)。 */
+  /** 这条分支上正在跑的那一轮的 runId(活性读数按它对:在飞块与工具尾巴都按 runId 记)。 */
   readonly activeRunId?: string
-  /** 根分支上要画、还没到手的**正文** blob(去重;含压缩摘要)。工具结果的不在这里:那是展开时才取。 */
+  /** 这条分支上要画、还没到手的**正文** blob(去重;含压缩摘要)。工具结果的不在这里:那是展开时才取。 */
   readonly missingBlobs: readonly Ref[]
   /** 别的会话推来的通知,按 seq 排好、各自说清排在哪条消息之前。 */
   readonly ledgerNotices: readonly LedgerNotice[]
@@ -192,7 +200,7 @@ interface Asks {
  * 整棵树。`live` 是机器手里那张在飞表(键随意,值是块);只有根分支上正在长的那条助手消息会吃它。
  */
 export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], extras: ViewExtras = {}): FoldedView {
-  const layout = layoutOf(fold)
+  const layout = layoutOf(fold, extras.branchId ?? ROOT_BRANCH_ID)
   const byRun = groupLiveByRun(live)
   const asks = asksOf(fold.permissions)
   const messages: ProjectedMessage[] = []
@@ -208,7 +216,8 @@ export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], e
     for (const ref of deps.textRefs) if (!extras.blobs?.has(ref.hash)) missing.set(ref.hash, ref)
     if (slot.kind === 'user') {
       const base = project(slot.message, deps, [], asks, extras)
-      messages.push(slot.blocks ? withTurnContext(base, slot.blocks, extras, missing) : base)
+      const withContext = slot.blocks ? withTurnContext(base, slot.blocks, extras, missing) : base
+      messages.push(slot.branches ? withBranches(withContext, slot.branches) : withContext)
       continue
     }
     const runLive = slot.message.status === 'streaming' ? (byRun.get(slot.message.id) ?? []) : []
@@ -249,7 +258,7 @@ interface BlockPair {
 }
 
 type Slot =
-  | { readonly kind: 'user'; readonly message: FoldedUserMessage; readonly blocks?: BlockPair }
+  | { readonly kind: 'user'; readonly message: FoldedUserMessage; readonly blocks?: BlockPair; readonly branches?: ProjectedBranches }
   /** `segment: null` = 这一轮没拆,整条一格(id 就是 runId)。 */
   | { readonly kind: 'run'; readonly message: FoldedAssistantMessage; readonly segment: Segment | null }
   | { readonly kind: 'seam'; readonly compaction: FoldedCompaction; readonly count: number }
@@ -264,8 +273,11 @@ interface Layout {
 
 const NO_NOTICES: readonly LedgerNotice[] = Object.freeze([])
 const NO_RUNS: ReadonlySet<string> = new Set()
-/** 摆放只看折账,按折账对象记(两条记录之间每帧推屏都命中;来一条记录换一个折账对象,重排一次)。 */
-const layoutCache = new WeakMap<FoldedSession, Layout>()
+/**
+ * 摆放只看折账与分支,按 (折账对象, 分支) 记(两条记录之间每帧推屏都命中;来一条记录换一个折账对象,重排一次;
+ * 切分支是同一份折账上的另一格,切回来还是那一份)。
+ */
+const layoutCache = new WeakMap<FoldedSession, Map<string, Layout>>()
 
 function slotId(slot: Slot): string {
   if (slot.kind === 'seam') return `${COMPACT_SEAM_ID_PREFIX}${slot.compaction.seq}`
@@ -287,11 +299,15 @@ interface RunGroup {
 
 type Group = { readonly user: TimelineUser } | { readonly run: RunGroup }
 
-function layoutOf(fold: FoldedSession): Layout {
-  const hit = layoutCache.get(fold)
+function layoutOf(fold: FoldedSession, branchId: string): Layout {
+  const byBranch = layoutCache.get(fold) ?? new Map<string, Layout>()
+  layoutCache.set(fold, byBranch)
+  const hit = byBranch.get(branchId)
   if (hit) return hit
-  const timeline = branchTimeline(fold, ROOT_BRANCH_ID)
-  const visible = messagesOnBranch(fold, ROOT_BRANCH_ID).filter((m) => !m.deleted)
+  const timeline = branchTimeline(fold, branchId)
+  const visible = messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
+  const forks = forksOf(fold.branches)
+  const chain = chainOf(fold.branches, branchId)
   const placedIds = new Set(timeline.map((entry) => entry.message.id))
   // 契约的时间线不摆为它预铸的那一轮还没起的排队消息(这一轮的模型看不到它),屏上照样要有:按账本次序跟在最后。
   const unplaced: TimelineUser[] = visible.flatMap((m) => (m.role === 'user' && !placedIds.has(m.id) ? [{ kind: 'user' as const, message: m, at: m.seq }] : []))
@@ -333,7 +349,7 @@ function layoutOf(fold: FoldedSession): Layout {
     const at = positions.get(compaction.throughMessageId)
     return at === undefined ? [] : [{ kind: 'seam' as const, compaction, count: at + 1 }]
   })
-  const notices = fold.notices.filter(onBranchChain(fold, ROOT_BRANCH_ID))
+  const notices = fold.notices.filter(onBranchChain(fold, branchId))
 
   const slots: Slot[] = []
   const rows: LedgerNotice[] = []
@@ -370,7 +386,8 @@ function layoutOf(fold: FoldedSession): Layout {
     if ('user' in group) {
       const { message } = group.user
       flushBefore(group.user.at)
-      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}) })
+      const branches = branchesAt(message, forks, chain)
+      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}) })
       continue
     }
     const { message, from, to, at, time } = group.run
@@ -403,8 +420,67 @@ function layoutOf(fold: FoldedSession): Layout {
     // 每一轮至少摆出一段(最后一段总画),所以排过的轮就是在屏上的轮。
     shownRuns: shown.size === 0 ? NO_RUNS : new Set(shown.keys()),
   }
-  layoutCache.set(fold, layout)
+  byBranch.set(branchId, layout)
   return layout
+}
+
+/* ── 分支(笔 7)──────────────────────────────────────────────────────── */
+
+/** 从每条消息开出去的分支(按开出来的先后),按 `fold.branches` 对象身份记(只有 `branch/created` 换它)。 */
+const forkCache = new WeakMap<FoldedSession['branches'], ReadonlyMap<string, readonly FoldedBranch[]>>()
+
+function forksOf(branches: FoldedSession['branches']): ReadonlyMap<string, readonly FoldedBranch[]> {
+  const hit = forkCache.get(branches)
+  if (hit) return hit
+  const forks = new Map<string, FoldedBranch[]>()
+  // 折账按记录次序往对象上加分支,对象的键序就是开出来的先后。
+  for (const branch of Object.values(branches)) {
+    if (branch.fromMessageId === null || branch.parentBranchId === null) continue
+    forks.set(branch.fromMessageId, [...(forks.get(branch.fromMessageId) ?? []), branch])
+  }
+  forkCache.set(branches, forks)
+  return forks
+}
+
+/** 这条分支连同它的祖先(看这条分支时屏上那几段各属于谁)。 */
+function chainOf(branches: FoldedSession['branches'], branchId: string): ReadonlySet<string> {
+  const chain = new Set<string>()
+  for (let at: string | null = branchId; at !== null && !chain.has(at); at = branches[at]?.parentBranchId ?? null) chain.add(at)
+  return chain
+}
+
+/**
+ * 这条用户消息分没分叉:有分支从它开出去(父分支就是它所在的那条)才算。几条的次序 = 它本来所在的那条在前、其余按开出来
+ * 的先后;此刻看的那条 = 在这条分支链上的那一个子分支,都不在就是它本来所在的那条。
+ */
+function branchesAt(message: FoldedUserMessage, forks: ReadonlyMap<string, readonly FoldedBranch[]>, chain: ReadonlySet<string>): ProjectedBranches | undefined {
+  const children = forks.get(message.id)?.filter((branch) => branch.parentBranchId === message.branchId)
+  if (!children || children.length === 0) return undefined
+  const ids = [message.branchId, ...children.map((branch) => branch.id)]
+  const index = ids.findIndex((id, at) => at > 0 && chain.has(id))
+  return { index: index < 0 ? 0 : index, ids }
+}
+
+const branchesCache = new WeakMap<ProjectedMessage, { key: string; message: ProjectedMessage }>()
+
+/** 分了叉的用户消息挂上 `branches`(按底下那条消息的身份 + 这一格的内容记,切回来还是同一个对象)。 */
+function withBranches(base: ProjectedMessage, branches: ProjectedBranches): ProjectedMessage {
+  const key = `${branches.index}:${branches.ids.join(',')}`
+  const hit = branchesCache.get(base)
+  if (hit && hit.key === key) return hit.message
+  const message: ProjectedMessage = { ...base, branches }
+  branchesCache.set(base, { key, message })
+  return message
+}
+
+/**
+ * **打开会话落在哪条分支**(U54 ①):最近有动静的那条 —— 没删的消息里 seq 最大的那一条所在的分支(一轮的 seq 是它的
+ * `run/start`);一条消息都没有就是根分支。
+ */
+export function latestBranchOf(fold: FoldedSession): string {
+  let latest: FoldedMessage | undefined
+  for (const message of fold.messages) if (!message.deleted && (latest === undefined || message.seq > latest.seq)) latest = message
+  return latest && latest.branchId in fold.branches ? latest.branchId : ROOT_BRANCH_ID
 }
 
 /* ── 通知 ──────────────────────────────────────────────────────────────── */

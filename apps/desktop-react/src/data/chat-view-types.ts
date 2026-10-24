@@ -133,6 +133,27 @@ export interface ProjectedTurnContext {
   removed?: string[]
 }
 
+/**
+ * **这条用户消息处分了叉**(新后端的重试 / 开分支,S4-b 笔 7):从这里分出去的几条分支与此刻看的是第几条。聊天区照它在
+ * 气泡下画「‹ 2 / 3 ›」。旧后端没有分支,永远缺席。
+ *
+ * 它挂在消息的 `branches` 那一格上,但**不进 `ProjectedMessage` 的具名字段**:那个形与 `@shared` 的投影钉成逐字相同
+ * (`chat-view-types.test.ts`),新后端独有的格走索引签名,读的人经 `projectedBranchesOf` 认形。
+ */
+export interface ProjectedBranches {
+  /** 此刻看的那条在 `ids` 里的下标。 */
+  index: number
+  /** 分出去的几条分支的 id:第一条是这条消息本来所在的那条,其余按开出来的先后。 */
+  ids: readonly string[]
+}
+
+/** 这条消息的分叉那一格;形不对或缺席 = 没分叉。 */
+export function projectedBranchesOf(message: ProjectedMessage): ProjectedBranches | undefined {
+  const raw = message.branches as Partial<ProjectedBranches> | undefined
+  if (!raw || !Array.isArray(raw.ids) || raw.ids.length < 2 || typeof raw.index !== 'number') return undefined
+  return raw as ProjectedBranches
+}
+
 /** 屏幕上的一条消息。 */
 export interface ProjectedMessage {
   id: string

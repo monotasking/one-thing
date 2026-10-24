@@ -75,6 +75,11 @@ export function MessageActions({
   const retryPending = useChatSourceOf(sessionId, (st) => st.retryPending !== undefined)
   const retryDisabled = busy || retryPending
   /**
+   * 这条会话不许重试(新后端:带渠道的会话 —— 接微信这类 IM 的 —— 不支持重试与开分支,U57 ②)。那颗钮**整个不画**,
+   * 不是灰着:灰着说的是「此刻不行、等一下就行」,而这里是「这条会话从来不行」。旧后端缺席 = 照旧画。
+   */
+  const retryHidden = useChatSourceOf(sessionId, (st) => st.retryHidden === true)
+  /**
    * 复制的就地反馈(08-31 拍板:复制不走通知 —— 高频小动作,每按一下飞一条
    * toast 是噪音)。按下的这颗钮换字说「已复制 / 没能复制」一拍,同时进播报口
    * (读屏的回音);COPY_FEEDBACK_MS 后换回。
@@ -112,21 +117,24 @@ export function MessageActions({
       {/*
         重试 = core 的 `command:retry-message`(端口那一口照 abort 惯例:同一条
         命令总线,一个字段都不多给)。**壳不动屏幕** —— 重跑会在账本上开一条新
-        run,屏幕跟着折叠产物走。
+        run,屏幕跟着折叠产物走。新后端(S4-b 笔 7)的重试是从那条用户消息开一条
+        新分支再答一次,原回答留在原分支上;数据层应答回来就换到新分支看。
       */}
-      <ButtonBase
-        className={s.ghost}
-        data-testid="chat-action-retry"
-        disabled={retryDisabled}
-        onClick={() => {
-          // 禁着的时候连命令都不组:原生 disabled 已经挡掉点击,这一句是它的同款声明。
-          if (retryDisabled) return
-          regenerate(messageId)
-        }}
-      >
-        <RotateCcw className={s.ghostIcon} strokeWidth={1.9} aria-hidden="true" />
-        {t('chat.retry')}
-      </ButtonBase>
+      {!retryHidden && (
+        <ButtonBase
+          className={s.ghost}
+          data-testid="chat-action-retry"
+          disabled={retryDisabled}
+          onClick={() => {
+            // 禁着的时候连命令都不组:原生 disabled 已经挡掉点击,这一句是它的同款声明。
+            if (retryDisabled) return
+            regenerate(messageId)
+          }}
+        >
+          <RotateCcw className={s.ghostIcon} strokeWidth={1.9} aria-hidden="true" />
+          {t('chat.retry')}
+        </ButtonBase>
+      )}
     </div>
   )
 }

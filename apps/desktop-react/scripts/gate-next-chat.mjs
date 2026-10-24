@@ -38,6 +38,11 @@
  *     卡收起、账本 `permission/answered` allow by user、bash 的结果是 `hi` 与 `[exit 0]`;同一个工作目录的第二条会话再发一次
  *     又出卡,点「以后不问」→ 账本记 always;第三条会话整轮盯着 DOM,卡一次都没出现,账本里这一轮零张卡,bash 直接跑了
  *     (三次各开一条会话:假服务商的 `!tool` 一条会话里只调一次工具;「以后不问」记的是工作目录的命令类)。
+ *  ⑬ 模型与读数是输入框道追加在文件末尾的那一段(`stepModelsAndMeter`),判词在那里。
+ *  ⑭ **重试与分支**(S4-b 笔 7):一问一答的会话里点原回答那一行的「重试」→ 屏上换成新分支的回答、分叉那条用户消息下
+ *     出现「‹ 2/2 ›」(只此一颗),账本里新分支从那条用户消息开出、父是根分支 → 点「‹」,下一帧就是 1/2、屏上是原回答
+ *     (报点击到那一帧的毫秒数)→ 在分支 1 上接着聊一句,账本里那句的 branchId 是根分支 → 流式期间原回答那一行的「重试」
+ *     灰着,点了也不发(账本里分支没多)。
  *
  * 读数(交回里要的那两个数):**首屏**(拉起窗 → 两条预建会话都画出来,与点开会话 → 历史上屏两段)与
  * **流式期间的帧**。这一笔还没有第 5 轴的预算(那是笔 3 的 `gate:next-chat-layout`),这里只报不判,
@@ -104,6 +109,11 @@ const NOTICE_THREAD_TITLE = '通知源线程'
 const NOTICE_PING = 'ping-from-project'
 /** ⑫ 普通会话里要授权的那条命令(无害:只 echo,工作目录是门的临时目录)。 */
 const ASK_COMMAND = 'echo hi'
+/** ⑭ 分支那条会话的第一句、在分支 1 上接着聊的那句,以及流式那一轮(约 3 秒)。 */
+const BRANCH_FIRST = 'branch-first'
+const BRANCH_FOLLOW_UP = 'on-branch-one'
+const BRANCH_STREAM_CHARS = 200
+const BRANCH_STREAM_PACE_MS = 15
 
 const results = []
 function check(ok, label, detail = '') {
@@ -329,6 +339,16 @@ function clickPermissionKey(page, decision) {
   }, decision)
 }
 
+/** 活动那一层的「‹ n / m ›」:读数(`data-branch-switch`)与它挂在哪条用户消息下。 */
+function readBranchSwitches(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-pane-on] [data-branch-switch]')).map((node) => ({
+      reading: node.getAttribute('data-branch-switch'),
+      under: node.closest('[data-message-id]')?.getAttribute('data-message-id') ?? null,
+    })),
+  )
+}
+
 /** 等一条会话那一轮收场(经契约读折账)。 */
 async function settledTurns(record, sessionId, turns) {
   return waitFor(`会话 ${sessionId} 的第 ${turns} 轮收场`, async () => {
@@ -342,7 +362,7 @@ async function main() {
   const run = createGateRun()
   const readings = {}
   try {
-    process.stdout.write('\n[1/13] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/14] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n`)
 
@@ -351,14 +371,14 @@ async function main() {
     const userDataDir = await run.tempDir('next-chat-gate-udd-')
     const env = nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir })
 
-    process.stdout.write('\n[2/13] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
+    process.stdout.write('\n[2/14] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     const seededA = await seedSession(seeder.record, '甲 · 预建会话', 'seed-a')
     const seededB = await seedSession(seeder.record, '乙 · 预建会话', 'seed-b')
     check(Boolean(seededA && seededB), `预建了两条:${seededA} / ${seededB}`)
     await seeder.stop()
 
-    process.stdout.write('\n[3/13] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
+    process.stdout.write('\n[3/14] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
     const cutProxy = await run.startCutProxy()
     const launchedAt = Date.now()
     const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir, proxyPort: cutProxy.port })
@@ -381,7 +401,7 @@ async function main() {
     readings.environment = await readFrameEnvironment(app, page)
     process.stdout.write(`  帧环境:${describeFrameEnvironment(readings.environment)}\n`)
 
-    process.stdout.write('\n[4/13] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
+    process.stdout.write('\n[4/14] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
     const clickedAt = Date.now()
     await clickTestId(page, `session-row-${seededA}`)
     const history = await waitFor('甲的历史上屏', async () => {
@@ -417,7 +437,7 @@ async function main() {
     const ledgerText = streamed.parts.filter((p) => p.kind === 'text').map((p) => p.content).join('')
     check(ledgerText === STREAM_TEXT && streamed.status === 'completed', '账本里 part/end 的文字与屏上逐字相等,这一轮 completed')
 
-    process.stdout.write('\n[5/13] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
+    process.stdout.write('\n[5/14] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
@@ -439,7 +459,7 @@ async function main() {
     check(echoed.filter((m) => m.role === 'user').length === 1, '新会话里一问一答,乐观条被认领(没有第二条自己的话)')
     check((await lastAssistantOf(record, createdId))?.status === 'completed', '账本里那一轮 completed')
 
-    process.stdout.write('\n[6/13] ⑤ 发 !hang → 点停止 → 收成中止\n')
+    process.stdout.write('\n[6/14] ⑤ 发 !hang → 点停止 → 收成中止\n')
     await typeIntoComposer(page, '!hang')
     await clickComposerSend(page)
     await waitFor('挂起前吐的那两个字上屏、发送键是「停止」', async () => {
@@ -454,7 +474,7 @@ async function main() {
     const tail = (await readPaneMessages(page)).filter((m) => m.role === 'assistant').at(-1)
     check(Boolean(tail?.text.includes('我想')), '中止之后那两个字留在屏上')
 
-    process.stdout.write('\n[7/13] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
+    process.stdout.write('\n[7/14] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
     const offlineText = digits(OFFLINE_CHARS)
     const online = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
     await cdp.send('Network.enable')
@@ -511,7 +531,7 @@ async function main() {
     readings.offline.samples = offlineTexts.length
     check(notPrefix.length === 0, `流式期间屏上每一帧都是最终文字的前缀(${offlineTexts.length} 个不同的帧,补齐不重不乱)`, notPrefix.slice(0, 2).join(' | '))
 
-    process.stdout.write('\n[8/13] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
+    process.stdout.write('\n[8/14] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
     const beforeCrash = (await lastReply(page))?.id
     await typeIntoComposer(page, `!stream ${CRASH_CHARS} ${CRASH_PACE_MS}`)
     await clickComposerSend(page)
@@ -561,7 +581,7 @@ async function main() {
     }, 30_000, 20)
     check((await lastAssistantOf(respawned, createdId))?.status === 'completed', '重拉之后发的那一句 completed')
 
-    process.stdout.write('\n[9/13] ⑧ YOLO 编程会话里跑 !tool bash:跑着时卡上的尾巴在长,收场后卡上是结果与退出码\n')
+    process.stdout.write('\n[9/14] ⑧ YOLO 编程会话里跑 !tool bash:跑着时卡上的尾巴在长,收场后卡上是结果与退出码\n')
     const workdir = await run.tempDir('next-chat-gate-workdir-')
     const { id: yoloId } = await nextCall(respawned, 'session', 'create', { title: '丙 · YOLO 编程', workdir })
     const yolo = await nextCall(respawned, 'session', 'setYolo', { sessionId: yoloId, yolo: true })
@@ -604,7 +624,7 @@ async function main() {
       `账本里 toolCall/result 是那段输出(${JSON.stringify((settled?.result?.text ?? '').slice(-24))})`,
     )
 
-    process.stdout.write('\n[10/13] ⑨ !stream 流到一半回车插一句:气泡在它被并进去的那次请求之前,收场后与账本一致\n')
+    process.stdout.write('\n[10/14] ⑨ !stream 流到一半回车插一句:气泡在它被并进去的那次请求之前,收场后与账本一致\n')
     const { id: steerId } = await nextCall(respawned, 'session', 'create', { title: '丁 · 插话' })
     await ensureOverview(page, `session-row-${steerId}`)
     await clickTestId(page, `session-row-${steerId}`)
@@ -659,7 +679,7 @@ async function main() {
       `屏上 ${JSON.stringify(firstShown?.slice(-12))} / ${JSON.stringify(restShown)};账本 ${JSON.stringify(textOfRequests((i) => i < 1).slice(-12))} / ${JSON.stringify(textOfRequests((i) => i >= 1))}`,
     )
 
-    process.stdout.write('\n[11/13] ⑩ 聊 5 轮后经契约手动压缩一次 → 屏上出现压缩折痕;再聊一轮再压一次 → 两道,各在各的位置\n')
+    process.stdout.write('\n[11/14] ⑩ 聊 5 轮后经契约手动压缩一次 → 屏上出现压缩折痕;再聊一轮再压一次 → 两道,各在各的位置\n')
     const { id: compactId } = await nextCall(respawned, 'session', 'create', { title: '戊 · 压缩' })
     for (let turn = 1; turn <= COMPACT_TURNS; turn += 1) {
       await nextCall(respawned, 'session', 'send', { sessionId: compactId, text: `第 ${turn} 轮` })
@@ -716,7 +736,7 @@ async function main() {
       seamsShown.rows.map((row) => `${row.role}:${row.id}`).join(' | '),
     )
 
-    process.stdout.write('\n[12/13] ⑪ 项目里开一个线程,线程跑完的回复推回项目 → 系统行上屏,点它跳到线程\n')
+    process.stdout.write('\n[12/14] ⑪ 项目里开一个线程,线程跑完的回复推回项目 → 系统行上屏,点它跳到线程\n')
     const projectDir = await run.tempDir('next-chat-gate-project-')
     const { id: projectId } = await nextCall(respawned, 'session', 'create', { kind: 'project', title: '己 · 项目', workdir: projectDir })
     await nextCall(respawned, 'session', 'send', { sessionId: projectId, text: `!tool thread_open ${JSON.stringify({ title: NOTICE_THREAD_TITLE, instructions: NOTICE_PING })}` })
@@ -746,7 +766,7 @@ async function main() {
     }, 15_000, 20)
     check(true, `点了之后聊天区换成线程 ${threadId}:看得到「${NOTICE_PING}」与那句回答`)
 
-    process.stdout.write('\n[13/13] ⑫ 普通编程会话(不开 YOLO)跑 !tool bash:出卡 → axe → 允许一次 → 有结果;再来点「以后不问」;第三次不再出卡\n')
+    process.stdout.write('\n[13/14] ⑫ 普通编程会话(不开 YOLO)跑 !tool bash:出卡 → axe → 允许一次 → 有结果;再来点「以后不问」;第三次不再出卡\n')
     /*
      * 三次各开一条会话、同一个工作目录:假服务商的 `!tool` 一条会话里只调一次工具(历史里有过工具调用就只回显),
      * 而「以后不问」记的是这个工作目录(本项目)的命令类 —— 第三条会话照样吃到第二条记下的那一类。
@@ -877,6 +897,85 @@ async function main() {
 
     await stepModelsAndMeter({ page, record: respawned, readings })
 
+    process.stdout.write('\n[14/14] ⑭ 重试开分支:点重试 → 出现 ‹2/2› → 切回 1 看到原回答 → 在 1 上接着聊;流式期间重试那颗点不动\n')
+    const branchSessionId = await seedSession(respawned, '辛 · 分支', BRANCH_FIRST)
+    const originalRun = await lastAssistantOf(respawned, branchSessionId)
+    await ensureOverview(page, `session-row-${branchSessionId}`)
+    await clickTestId(page, `session-row-${branchSessionId}`)
+    await waitFor('聊天区换成了分支那条会话(一问一答)', async () => (await readPaneMessages(page)).some((row) => row.id === originalRun.id))
+    check((await readBranchSwitches(page)).length === 0, '没分过叉时一颗「‹ n / m ›」都没有')
+
+    const retryClick = await page.evaluate((runId) => {
+      const button = document.querySelector(`[data-pane-on] [data-message-id="${runId}"] [data-testid="chat-action-retry"]`)
+      if (!(button instanceof HTMLButtonElement) || button.disabled) return null
+      button.click()
+      return performance.now()
+    }, originalRun.id)
+    check(retryClick !== null, `点得到原回答(${originalRun.id})那一行的「重试」`)
+    const retried = await waitFor('出现 ‹2/2›、屏上换成新分支的回答', async () => {
+      const switches = await readBranchSwitches(page)
+      const rows = await readPaneMessages(page)
+      const reply = rows.filter((row) => row.role === 'assistant').at(-1)
+      return switches.length === 1 && switches[0].reading === '2/2' && reply && reply.id !== originalRun.id && /echo\(1\)/.test(reply.text) ? { switches, reply } : undefined
+    }, 20_000, 10)
+    const branchedFold = await settledTurns(respawned, branchSessionId, 2)
+    const newRun = branchedFold.messages.find((m) => m.id === retried.reply.id)
+    const newBranch = branchedFold.branches[newRun?.branchId ?? '']
+    check(
+      newRun?.branchId !== 'main' && newBranch?.parentBranchId === 'main' && newBranch?.fromMessageId === originalRun.userMessageId && newRun.userMessageId === originalRun.userMessageId,
+      `账本:重试从那条用户消息开了新分支 ${newRun?.branchId}(父 main),新那一轮 ${newRun?.id} 答的还是那条消息;屏上「‹ 2/2 ›」挂在那条用户消息下(${retried.switches[0].under})`,
+    )
+    check(retried.switches[0].under === originalRun.userMessageId, '「‹ 2/2 ›」只挂在分叉那条用户消息下')
+
+    // 切回 1:点「上一个」那一帧就换(第 5 轴「点击当帧有可见变化」),看到原回答。
+    const backFrame = await page.evaluate(async () => {
+      const prev = document.querySelector('[data-pane-on] [data-branch-switch] button[data-branch-step="prev"]')
+      if (!(prev instanceof HTMLButtonElement) || prev.disabled) return null
+      const clickedAt = performance.now()
+      prev.click()
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()))
+      const reading = document.querySelector('[data-pane-on] [data-branch-switch]')?.getAttribute('data-branch-switch')
+      const ids = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]')).map((row) => row.getAttribute('data-message-id'))
+      return { reading, ids, ms: performance.now() - clickedAt }
+    })
+    readings.branchSwitchMs = backFrame?.ms
+    check(
+      backFrame?.reading === '1/2' && backFrame.ids.includes(originalRun.id) && !backFrame.ids.includes(newRun.id),
+      `点「‹」的下一帧就是分支 1/2、屏上是原回答(${originalRun.id});点击 → 那一帧 ${Math.round(backFrame?.ms ?? -1)}ms`,
+      JSON.stringify(backFrame),
+    )
+
+    // 在 1 上接着聊一句:账本里那句的 branchId 是根分支。
+    await typeIntoComposer(page, BRANCH_FOLLOW_UP)
+    await clickComposerSend(page)
+    await waitFor('在分支 1 上接着聊的回答上屏', async () => {
+      const reply = (await readPaneMessages(page)).filter((row) => row.role === 'assistant').at(-1)
+      return new RegExp(`echo\\(\\d+\\): ${BRANCH_FOLLOW_UP}`).test(reply?.text ?? '') && (await composerMode(page)) === 'send'
+    }, 20_000, 20)
+    const followFold = await settledTurns(respawned, branchSessionId, 3)
+    const followUp = followFold.messages.find((m) => m.role === 'user' && m.content === BRANCH_FOLLOW_UP)
+    check(followUp?.branchId === 'main', `账本里接着聊的那句 branchId 是根分支(${followUp?.branchId})`)
+
+    // 流式期间:重试那颗点不动(灰着,点了也不发),账本里分支没多。
+    const branchesBefore = Object.keys(followFold.branches).length
+    await typeIntoComposer(page, `!stream ${BRANCH_STREAM_CHARS} ${BRANCH_STREAM_PACE_MS}`)
+    await clickComposerSend(page)
+    await waitFor('流起来了(发送键是「停止」)', async () => (await composerMode(page)) === 'stop', 10_000, 10)
+    const busyRetry = await page.evaluate((runId) => {
+      const button = document.querySelector(`[data-pane-on] [data-message-id="${runId}"] [data-testid="chat-action-retry"]`)
+      if (!(button instanceof HTMLButtonElement)) return null
+      const disabled = button.disabled
+      button.click()
+      return { disabled }
+    }, originalRun.id)
+    await waitFor('这一轮收尾:发送键翻回「发送」', async () => (await composerMode(page)) === 'send', 30_000, 20)
+    const afterStream = await settledTurns(respawned, branchSessionId, 4)
+    check(
+      busyRetry?.disabled === true && Object.keys(afterStream.branches).length === branchesBefore,
+      '流式期间原回答那一行的「重试」灰着,点了也没发(账本里分支没多)',
+      JSON.stringify(busyRetry),
+    )
+
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
     await run.closeAll()
@@ -900,7 +999,8 @@ async function main() {
   process.stdout.write(
     `[gate:next-chat] 权限卡:发送 → 卡上屏 ${readings.askCardMs}ms(含假服务商那一轮与一次 pendingPermissions);点「允许一次」→ 下一帧已是「已允许」(${Math.round(readings.askAnswerFrameMs ?? -1)}ms)\n`,
   )
-  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出、插话、压缩折痕、别的会话推来的通知、权限卡都走新后端\n')
+  process.stdout.write(`[gate:next-chat] 分支:点「‹」→ 下一帧已换成分支 1(${Math.round(readings.branchSwitchMs ?? -1)}ms)\n`)
+  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出、插话、压缩折痕、别的会话推来的通知、权限卡、重试与分支都走新后端\n')
 }
 
 main().catch((error) => {

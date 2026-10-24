@@ -821,6 +821,12 @@ export const en: Record<MessageKey, string> = {
   'chat.nextPermissionGone': 'This approval is no longer waiting; it may have been answered elsewhere',
   'chat.nextPermissionNoAlways': 'This approval has no "don\'t ask again" option; allow once or deny',
   'chat.nextPermissionSessionGone': 'This session no longer exists',
+  /* S4-b step 7: new-backend branches — the "‹ 2 / 3 ›" under a user message that forked (group name and the two buttons),
+   * and what a channel-bound session says when retry is refused. */
+  'chat.branch.label': 'Branch {n} of {total}',
+  'chat.branch.prev': 'Previous branch',
+  'chat.branch.next': 'Next branch',
+  'chat.nextRetryChannel': 'Sessions connected to a channel cannot be retried',
 
   /* ── tool card (C2-a: one card, head row, three streaming stages) ───── */
   'chat.tool.lines': '{n} lines',
@@ -1851,6 +1857,9 @@ export const en: Record<MessageKey, string> = {
   'backend.restart': 'Restart backend',
   'backend.reconnecting': 'Reconnecting to the backend.',
   'backend.stoppedBanner': 'The backend stopped.',
+  'backend.incompatibleTitle': 'Backend version mismatch',
+  'backend.incompatibleOlder': 'An older backend (process {pid}) is serving this data folder. Stop it, then click Restart.',
+  'backend.incompatibleNewer': 'A newer backend (process {pid}) is serving this data folder. Stop it or update the app, then click Restart.',
   'backend.restartShort': 'Restart',
   'backend.viewLog': 'View log',
   'backend.statusRunningNoUptime': 'Backend: running · port {port}',
