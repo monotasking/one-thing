@@ -19,8 +19,8 @@
 ## 2. 新旧怎么并存
 
 1. **只有一个事实** `backendKind(): 'legacy' | 'next'`,在 `src/platform/backend-kind.ts`。来源是 `host:connection` 成功那一支多一格 `backend`(`electron/main.ts` 按 `backendNext` 填),不加 IPC 通道,`transport:gate` 的 3 不动;浏览器壳由 vite 的 define 交这一格。
-2. **每个业务一层接口、两套实现、一个选择点**:接口按壳的领域说话(`ChatBackend`、`SessionsBackend`、`ModelsBackend`、`MeterBackend`、`CommandsBackend`、`MentionsBackend`);旧实现原样搬进 `*-legacy.ts`;新实现在 `src/data/next/`,每个业务一只类;只在 `src/data/backends.ts` 读 `backendKind()` 选实现。另外许读的只有 `main.tsx` 的启动表与 `platform/connection.ts`。
-3. **聊天那一刀**:`chat-source.ts` 的注册表、停靠池与 hooks 留在原文件,消费者不动;`ChatSource` 接口去掉 `handleEvent` / `handleStream` / `handleReconnect`(各实现自己的进料),新接缝 `ChatBackend.attach(find)` 把推送分给自己造的机器;新机器输出同一份 `ChatSourceState`,消息由纯函数 `folded-view.ts` 换成 `ProjectedMessage`(U14 允许「长得像旧形」),按 `FoldedMessage` 对象身份记忆,`assemble` 那层的 WeakMap 缓存照旧命中。
+2. **每个业务一层接口、两套实现、一个选择点**:接口按壳的领域说话(`ChatBackend`、`SessionsBackend`、`ModelsBackend`、`MeterBackend`、`CommandsBackend`、`MentionsBackend`);旧实现原样搬进 `*-legacy.ts`;新实现在 `src/data/next/`,每个业务一只类;只在 `src/data/backends.ts` 读 `backendKind()` 选实现 —— 形状是 `chooseBackend({ legacy, next })`,由各业务把自己的候选交进来挑(笔 1 定:这只文件若直接 import 各家实现,会把聊天机器的模块图拖进 `sessions-source`,撞 `expose/store` 的 TDZ);新实现按需构造,只有新实现的业务(新会话列表)也走它。另外许读的只有 `main.tsx` 的启动表与 `platform/connection.ts`。
+3. **聊天那一刀**:`chat-source.ts` 的注册表、停靠池与 hooks 留在原文件,消费者不动;`ChatSource` 接口去掉 `handleEvent` / `handleStream` / `handleReconnect`(各实现自己的进料),新接缝 `ChatBackend { createMachine(sessionId, registry), attach(roster), detach }`(`data/chat-backend.ts`,笔 1 已立):`roster = { find, live }`,重连时要逐台遍历活着的机器;`registry` 是机器回头找注册表办的几件事(起底前等推送接上、换当前会话、重置、一轮跑完广播);新机器输出同一份 `ChatSourceState`,消息由纯函数 `folded-view.ts` 换成 `ProjectedMessage`(U14 允许「长得像旧形」),按 `FoldedMessage` 对象身份记忆,`assemble` 那层的 WeakMap 缓存照旧命中。
 4. **防分叉**:一条单测扫源码,`backendKind(` 只许出现在上面三处(零基线);`*-legacy.ts` 冻结,只修 bug,新行为只落在新实现上;共用的纯函数(乐观条认领、跟随、assemble、呈现器)两边都用。三条写进 `apps/desktop-react/CLAUDE.md`。S4-e 删 `*-legacy.ts`、`backends.ts` 的岔口与旧 port,再把 `data/next/` 用 `git mv` 平移回 `data/`。
 5. **为什么不只换 client**:旧机器的折叠器、水位、事件判据都是旧词汇写的;只换 client 就得把新记录翻成旧事件,这是 U14 不要的,S4-e 还得再重写一遍。
 
