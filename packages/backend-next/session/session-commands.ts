@@ -24,8 +24,7 @@ import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { landingProblem, landingRejection, modelHistoryOf } from './session-model-view.js'
 import { NOTICE_SIGNAL, permissionNoticeOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
-import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
-import { Steering } from './session-steering.js'
+import { Run, setupTurn, type RunAbortedBy, type RunRead, type RunResult } from './session-run.js'
 
 export const ENVIRONMENT_CHANGED_SIGNAL = 'session.environment-changed'
 
@@ -52,8 +51,9 @@ interface QueuedTurn {
 
 type Placement = { readonly start: RunPlace } | { readonly joined: SendResult }
 
+const UNREAD: RunRead = { readThrough: null, mayContinue: false }
+
 class RunPlace {
-  readonly steering = new Steering()
   readonly released: Promise<RunResult | null>
   run: Run | null = null
   abortedBy: RunAbortedBy | null = null
@@ -168,10 +168,6 @@ export class Session {
   onAppended(info: SessionAppended): void {
     this.state = foldRecord(this.state, info.record)
     const { record } = info
-    if (record.type === 'message/user') {
-      const place = this.places.get(record.data.branchId)
-      if (place !== undefined && record.data.id !== place.userMessageId && record.data.queuedFor === undefined) place.steering.push(record.data.id)
-    }
     if (record.type === 'run/end' || record.type === 'run/rejected') this.relayReply(record.data.runId)
     if (record.type === 'permission/asked') this.relayPermission(record.data)
   }
@@ -501,9 +497,9 @@ export class Session {
     }
     const run = new Run({
       setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
-      executors: this.deps.executors, steering: place.steering, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
+      executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
       origin: place.origin, notices: this.deps.notices, yolo: () => this.yolo(), thinking: this.deps.thinking,
-      release: (end, result) => this.finish(place, result, end),
+      release: (end, result, read) => this.finish(place, result, end, read),
     })
     place.run = run
     if (place.abortedBy !== null) run.abort(place.abortedBy)
@@ -532,22 +528,34 @@ export class Session {
     return { setup, environment, recorder }
   }
 
-  private finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null): Promise<void> {
+  private finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null, read: RunRead = UNREAD): Promise<boolean> {
     return this.exclusively(async () => {
+      if (read.mayContinue && place.abortedBy === null && this.unansweredAfter(place, read.readThrough) !== null) return false
       this.places.delete(place.branchId)
       this.releasing.add(place)
       try {
         if (end !== null) await end()
       } finally {
-        if (!this.closed) this.startNext(place)
+        if (!this.closed) this.startNext(place, read.readThrough)
         this.releasing.delete(place)
         place.release(result)
       }
+      return true
     })
   }
 
-  private startNext(ended: RunPlace): void {
-    const followUp = ended.abortedBy === null && ended.steering.pending() ? latestSteeredMessageOf(this.state, ended.branchId) : null
+  private unansweredAfter(place: RunPlace, readThrough: number | null): FoldedUserMessage | null {
+    const after = readThrough ?? userMessageOf(this.state, place.userMessageId)?.seq ?? this.state.lastSeq
+    let latest: FoldedUserMessage | null = null
+    for (const message of this.state.messages) {
+      if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after) continue
+      if (message.queuedFor === undefined && message.origin.sessionId === place.origin.sessionId) latest = message
+    }
+    return latest
+  }
+
+  private startNext(ended: RunPlace, readThrough: number | null): void {
+    const followUp = ended.abortedBy === null ? this.unansweredAfter(ended, readThrough) : null
     if (followUp !== null) {
       this.begin(this.occupy(ended.branchId, followUp.id, followUp.origin), followUp)
       return
@@ -685,14 +693,6 @@ function streamingAssistantsOf(state: FoldedSession): FoldedAssistantMessage[] {
 
 function runningBranchesOf(state: FoldedSession): string[] {
   return streamingAssistantsOf(state).map((message) => message.branchId)
-}
-
-function latestSteeredMessageOf(state: FoldedSession, branchId: string): FoldedUserMessage | null {
-  for (let i = state.messages.length - 1; i >= 0; i--) {
-    const message = state.messages[i]
-    if (message.role === 'user' && !message.deleted && message.branchId === branchId && message.queuedFor === undefined) return message
-  }
-  return null
 }
 
 function userMessageOf(state: FoldedSession, messageId: string): FoldedUserMessage | null {

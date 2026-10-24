@@ -483,20 +483,59 @@ describe('folded-view:插话(笔 6b)', () => {
     expect(byId(view, 'r2').errorDetails).toBeUndefined()
   })
 
-  it('并进第 0 次请求(run/start 之后、第一次请求之前到的):前面没有空段,这一轮整条是 <runId>#0', () => {
+  it('第一次请求的读点之前到的(run/start 之后、第一次读账本之前):那一步看到了它,它画在这一轮前面,这一轮不拆、整条是 runId', () => {
     const session = build(
       rec(5, 'message/user', { id: 'u2', branchId: 'main', content: '还有', attachments: [], source: 'user' }),
       rec(6, 'request/recipe', { runId: 'r1', requestIndex: 0, providerId: 'fake', modelId: 'fake-1', systemHash: 's', messages: [], environmentHash: 'e' }),
       rec(7, 'part/end', { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'text', content: '好', startedAt: 1, endedAt: 2 }),
     )
     const view = foldedView(session)
-    expect(idsOf(view)).toEqual(['u1', 'u2', 'r1#0'])
-    expect(view.activeMessageId).toBe('r1#0')
+    expect(idsOf(view)).toEqual(['u1', 'u2', 'r1'])
+    expect(view.activeMessageId).toBe('r1')
+  })
+})
+
+describe('folded-view:按契约的分支时间线摆(U55 读点)', () => {
+  const readUpTo = (seq: number) => foldAll('steer-read', records('steering-read').filter((r) => r.seq <= seq))
+
+  it('steering-read 金样:每一步排在它的读点之后 —— 读点之后才到的那句画在这一步后面,续写那段是 <runId>#<请求号>', () => {
+    const view = foldedView(folded('steering-read'))
+    expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'r2#1', 'm5', 'r2#2', 'm6', 'r3', 'm7'])
+    expect(byId(view, 'r1').content).toBe('1 2 3')
+    expect(byId(view, 'r1#1')).toMatchObject({ content: '一 二 三', timestamp: 7004 })
+    expect(byId(view, 'r2#2')).toMatchObject({ content: 'a.ts 有 12 行', timestamp: 7022 })
+  })
+
+  it('一步之内工具调用与结果在同一段:插在调用与结果之间落账的那句话不把它们拆开', () => {
+    const view = foldedView(folded('steering-read'))
+    expect(byId(view, 'r2')).toMatchObject({ content: '我先看看' })
+    expect(byId(view, 'r2').toolCalls?.map((call) => [call.id, call.status])).toEqual([['t1', 'completed']])
+    expect(byId(view, 'r2#1').toolCalls).toBeUndefined()
+  })
+
+  it('跑着时:读点之后到的话先画在这一轮后面;下一步的读点越过它,续写那段接在它后面、在长,前面那两段还是原来那个对象', () => {
+    const waiting = readUpTo(24)
+    const before = foldedView(waiting)
+    expect(idsOf(before)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'r2#1', 'm5'])
+    expect(before.activeMessageId).toBe('r2#1')
+    const live: LivePart = { runId: 'r2', requestIndex: 2, partIndex: 0, kind: 'text', text: 'a.ts', seq: 1 }
+    const after = foldedView(fold(waiting, records('steering-read').find((r) => r.seq === 25)!), [live])
+    expect(idsOf(after)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'r2#1', 'm5', 'r2#2'])
+    expect(after).toMatchObject({ activeMessageId: 'r2#2', activeRunId: 'r2' })
+    expect(byId(after, 'r2#2')).toMatchObject({ content: 'a.ts', isStreaming: true })
+    expect(byId(after, 'r2')).toBe(byId(before, 'r2'))
+    expect(byId(after, 'm5')).toBe(byId(before, 'm5'))
+  })
+
+  it('中止的那一轮:读点之后到的那句画在它后面,这一轮不拆', () => {
+    const view = foldedView(folded('steering-read'))
+    expect(idsOf(view).slice(-3)).toEqual(['m6', 'r3', 'm7'])
+    expect(byId(view, 'r3').content).toBe('好……')
   })
 })
 
 describe('folded-view:排队(笔 6b)', () => {
-  it('别的会话来的话按契约 inRunOrder 摆在为它起的那一轮之前(不按账本次序)', () => {
+  it('别的会话来的话按契约的分支时间线摆在为它起的那一轮之前(不按账本次序)', () => {
     const view = foldedView(folded('origin-queue-notice'))
     expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r2'])
   })

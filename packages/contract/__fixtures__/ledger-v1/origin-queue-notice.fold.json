@@ -67,6 +67,7 @@
       ],
       "usage": null,
       "requests": 0,
+      "readThrough": [],
       "error": null,
       "rejectedReason": null,
       "deleted": false
@@ -112,6 +113,7 @@
       ],
       "usage": null,
       "requests": 0,
+      "readThrough": [],
       "error": null,
       "rejectedReason": null,
       "deleted": false

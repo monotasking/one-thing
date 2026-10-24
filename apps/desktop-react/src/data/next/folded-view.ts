@@ -1,4 +1,4 @@
-import { inRunOrder, messagesOnBranch, onBranchChain, type PlacedMessage } from '@onething/contract/session-branch'
+import { branchTimeline, messagesOnBranch, onBranchChain, type TimelineUser } from '@onething/contract/session-branch'
 import type {
   FoldedAssistantMessage,
   FoldedCompaction,
@@ -54,12 +54,13 @@ import type { ChatToolResultRef } from '../page-results'
  *
  * ── 摆放(笔 6b)────────────────────────────────────────────────────────────
  * 先排出**这条分支在屏上的次序**(`Layout`,只看折账,按折账对象记一次;每帧只重摆消息、不重排),规矩全是后端的:
- *  · **排队**(别的会话来的话,`queuedFor`)按契约 `inRunOrder` 摆在为它起的那一轮之前 —— 与后端组模型历史同一个
- *    函数。为它预铸的那一轮还没起时后端的规矩不摆它(这一轮的模型看不到它),屏上照样要有:按账本次序跟在最后;
- *  · **插话**(同来源的话并进当前这一轮,契约折账记了 `steeredInto { runId, requestIndex }`)画在它被并进去的那次
- *    请求之前:那一轮按请求号拆成几段,第一段 id 是 runId,后面每段是 `<runId>#<requestIndex>`(确定的,滚动锚点与
- *    列表 key 才稳);收场的样子(在长、失败)只挂在最后一段上。没记上 `steeredInto` 的(下一次请求还没开,或者这一轮
- *    没等到下一次请求就收场了)按账本次序画在这一轮后面;
+ *  · **次序就是契约的分支时间线**(`branchTimeline`,与后端组模型历史、选压缩落点同一个函数;正本
+ *    `request-composition.md` §5.0):用户消息按自己的 seq,一轮的每一步(一次请求)排在它的读点之后;
+ *  · **排队**(别的会话来的话,`queuedFor`)时间线摆在为它起的那一轮之前。为它预铸的那一轮还没起时时间线不摆它
+ *    (这一轮的模型看不到它),屏上照样要有:按账本次序跟在最后;
+ *  · **插话**就是一轮跑着时到的普通用户消息:读点在它之后的那几步画在它后面,于是那一轮被它隔成几段 —— 第一段
+ *    id 是 runId,后面每段是 `<runId>#<这一段第一步的请求号>`(确定的,滚动锚点与列表 key 才稳);收场的样子(在长、
+ *    失败)只挂在最后一段上。读点还没越过它的(下一次请求还没开,或者这一轮没再走一步就收场了)按次序画在这一轮后面;
  *  · **压缩折痕**:与旧界面一样,**每一次压缩各一道** —— 凡是落点在这条分支可见消息里的压缩(`fold.compactions`)
  *    都摆成一条旧形的压缩标记(role system,正文是 `context-compact` 那段 JSON,段表里的压缩那一型认领它),各按
  *    自己的 seq 插在消息之间 —— 旧界面的标记也是压缩那一刻追加在末尾的。契约的 `compactionOn`(落点最靠后的那一次)
@@ -264,28 +265,59 @@ function slotId(slot: Slot): string {
   return slot.message.id
 }
 
+/** 一轮在屏上的一段:时间线上这一轮挨着的几步(中间没有别的话隔开)合成一段。 */
+interface RunGroup {
+  readonly message: FoldedAssistantMessage
+  /** 这一段第一步的请求号(还没发过请求的一轮是 0)。 */
+  readonly from: number
+  /** 这一段最后一步的请求号 + 1。 */
+  to: number
+  readonly at: number
+  /** 续写那一段从什么时候算起:隔开它的第一句话;第一段是 `run/start`。 */
+  readonly time: number
+}
+
+type Group = { readonly user: TimelineUser } | { readonly run: RunGroup }
+
 function layoutOf(fold: FoldedSession): Layout {
   const hit = layoutCache.get(fold)
   if (hit) return hit
+  const timeline = branchTimeline(fold, ROOT_BRANCH_ID)
   const visible = messagesOnBranch(fold, ROOT_BRANCH_ID).filter((m) => !m.deleted)
-  const placed = inRunOrder(visible)
-  const placedIds = new Set(placed.map((p) => p.message.id))
-  const order: PlacedMessage[] = [...placed, ...visible.filter((m) => !placedIds.has(m.id)).map((m) => ({ message: m, at: m.seq }))]
+  const placedIds = new Set(timeline.map((entry) => entry.message.id))
+  // 契约的时间线不摆为它预铸的那一轮还没起的排队消息(这一轮的模型看不到它),屏上照样要有:按账本次序跟在最后。
+  const unplaced: TimelineUser[] = visible.flatMap((m) => (m.role === 'user' && !placedIds.has(m.id) ? [{ kind: 'user' as const, message: m, at: m.seq }] : []))
 
-  const runs = new Set<string>()
-  for (const { message } of order) if (message.role === 'assistant') runs.add(message.id)
-  const steeredInto = (message: FoldedMessage): string | undefined =>
-    message.role === 'user' && message.steeredInto !== undefined && runs.has(message.steeredInto.runId) ? message.steeredInto.runId : undefined
-  const steered = new Map<string, FoldedUserMessage[]>()
+  // 时间线上同一轮挨着的几步合成一段;被话隔开就是新的一段(续写)。
+  const groups: Group[] = []
   const blocks = new Map<string, BlockPair>()
   let prevBlocks: readonly TurnBlock[] | null = null
-  for (const { message } of order) {
-    const into = steeredInto(message)
-    if (into !== undefined && message.role === 'user') steered.set(into, [...(steered.get(into) ?? []), message])
-    if (message.role !== 'assistant') continue
-    if (!blocks.has(message.userMessageId)) blocks.set(message.userMessageId, { prev: prevBlocks, cur: message.environmentBlocks })
-    prevBlocks = message.environmentBlocks
+  let firstWordsSinceStep: FoldedUserMessage | null = null
+  const runsSeen = new Set<string>()
+  for (const entry of [...timeline, ...unplaced]) {
+    if (entry.kind === 'user') {
+      firstWordsSinceStep ??= entry.message
+      groups.push({ user: entry })
+      continue
+    }
+    const message = entry.message
+    const previous = groups.at(-1)
+    const requestIndex = entry.requestIndex ?? 0
+    if (previous !== undefined && 'run' in previous && previous.run.message.id === message.id) {
+      previous.run.to = requestIndex + 1
+    } else {
+      const continued = runsSeen.has(message.id)
+      runsSeen.add(message.id)
+      groups.push({ run: { message, from: requestIndex, to: requestIndex + 1, at: entry.at, time: continued ? (firstWordsSinceStep?.time ?? message.time) : message.time } })
+      if (!continued) {
+        if (!blocks.has(message.userMessageId)) blocks.set(message.userMessageId, { prev: prevBlocks, cur: message.environmentBlocks })
+        prevBlocks = message.environmentBlocks
+      }
+    }
+    firstWordsSinceStep = null
   }
+  const segmentCount = new Map<string, number>()
+  for (const group of groups) if ('run' in group) segmentCount.set(group.run.message.id, (segmentCount.get(group.run.message.id) ?? 0) + 1)
 
   // 落点在这条分支可见消息里的压缩每一次各一道(与旧界面同:一次压缩一条标记);折账里按落账次序,也就是 seq 次序。
   const positions = new Map(visible.map((m, index) => [m.id, index]))
@@ -325,38 +357,31 @@ function layoutOf(fold: FoldedSession): Layout {
 
   let activeMessageId: string | undefined
   let activeRunId: string | undefined
-  for (const { message, at } of order) {
-    if (message.role === 'user') {
-      if (steeredInto(message) !== undefined) continue
-      flushBefore(at)
+  const shown = new Map<string, number>()
+  for (const group of groups) {
+    if ('user' in group) {
+      const { message } = group.user
+      flushBefore(group.user.at)
       emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}) })
       continue
     }
+    const { message, from, to, at, time } = group.run
     flushBefore(at)
-    const into = steered.get(message.id)
-    let lastId = message.id
-    if (into === undefined) {
+    const index = shown.get(message.id) ?? 0
+    shown.set(message.id, index + 1)
+    const total = segmentCount.get(message.id) ?? 1
+    const last = index === total - 1
+    let id = message.id
+    if (total === 1) {
       emit({ kind: 'run', message, segment: null })
     } else {
-      const cuts = [...new Set(into.map((m) => m.steeredInto!.requestIndex))].sort((a, b) => a - b)
-      const bounds = cuts[0] === 0 ? cuts : [0, ...cuts]
-      bounds.forEach((from, index) => {
-        const to = bounds[index + 1] ?? Number.POSITIVE_INFINITY
-        const last = index === bounds.length - 1
-        const joined = into.filter((m) => m.steeredInto!.requestIndex === from)
-        for (const words of joined) {
-          flushBefore(words.seq)
-          emit({ kind: 'user', message: words })
-        }
-        // 中间那几段一块都没有就不画(第一段在并进第 0 次请求时恒空);最后一段总画 —— 在长、失败都挂在它上面。
-        if (!last && !message.parts.some((p) => p.requestIndex >= from && p.requestIndex < to)) return
-        const id = index === 0 && joined.length === 0 ? message.id : `${message.id}#${from}`
-        emit({ kind: 'run', message, segment: { id, from, to, last, time: joined[0]?.time ?? message.time } })
-        lastId = id
-      })
+      // 中间那几段一块都没有就不画;最后一段总画 —— 在长、失败都挂在它上面。
+      if (!last && !message.parts.some((p) => p.requestIndex >= from && p.requestIndex < to)) continue
+      id = index === 0 ? message.id : `${message.id}#${from}`
+      emit({ kind: 'run', message, segment: { id, from: index === 0 ? 0 : from, to: last ? Number.POSITIVE_INFINITY : to, last, time } })
     }
-    if (message.status === 'streaming') {
-      activeMessageId = lastId
+    if (last && message.status === 'streaming') {
+      activeMessageId = id
       activeRunId = message.id
     }
   }

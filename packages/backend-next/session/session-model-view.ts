@@ -1,7 +1,7 @@
 import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
-import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain, steeredIntoRuns, type SteeredUserMessage } from '@onething/contract/session-branch'
-import type { FoldedAssistantMessage, FoldedMessage, FoldedNotice, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { branchTimeline, compactionOn, onBranchChain, throughIndex, type TimelineEntry, type TimelineUser } from '@onething/contract/session-branch'
+import type { FoldedAssistantMessage, FoldedNotice, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
@@ -36,6 +36,7 @@ export class ModelView {
   async history(): Promise<readonly ModelMessage[]> {
     const { setup, recorder, context } = this.options
     const fold = this.options.fold()
+    recorder.markRead(fold.lastSeq)
     const base: View = { runId: setup.runId, messages: await resolveAttachments(modelHistoryOf(fold, setup.branchId), this.options.io), hide: appendable(), replace: {}, compact: null }
     const writers = new Map<string, string>()
     const view = await this.options.stages.transform('view', base, {
@@ -51,7 +52,9 @@ export class ModelView {
       const problem = landingProblem(view.compact.throughMessageId, setup.branchId, this.options.fold(), setup.userMessage.id)
       if (problem !== null) throw landingRejection(`扩展 ${by}`, problem, landingProblem(view.compact.throughMessageId, setup.branchId, fold, setup.userMessage.id) === null)
       await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
-      messages = await resolveAttachments(modelHistoryOf(this.options.fold(), setup.branchId), this.options.io)
+      const reread = this.options.fold()
+      recorder.markRead(reread.lastSeq)
+      messages = await resolveAttachments(modelHistoryOf(reread, setup.branchId), this.options.io)
     }
     const hidden = new Set(view.hide)
     return messages
@@ -83,14 +86,10 @@ function toolUsageSegment(usage: readonly { id: string; usage: string }[]): Syst
 }
 
 export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMessage[] {
-  const visible = messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
-  const compacted = applyCompaction(visible, fold)
-  const messages = inRunOrder(compacted.messages)
-  const steered = steeredIntoRuns(compacted.messages)
-  const insideRuns = new Set([...steered.values()].flat().map((m) => m.id))
+  const compacted = applyCompaction(branchTimeline(fold, branchId), fold)
   const notices = fold.notices.filter(onBranchChain(fold, branchId)).filter((notice) => notice.seq > compacted.afterSeq)
   const blocksByUser = new Map<string, { runId: string; blocks: readonly TurnBlock[] }>()
-  for (const { message } of messages) {
+  for (const { message } of compacted.entries) {
     if (message.role === 'assistant' && message.environmentBlocks.length > 0 && !blocksByUser.has(message.userMessageId)) blocksByUser.set(message.userMessageId, { runId: message.id, blocks: message.environmentBlocks })
   }
   const out: HistoryMessage[] = []
@@ -101,38 +100,33 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
       shownNotices += 1
     }
   }
-  for (const { message, at } of messages) {
-    if (message.role === 'assistant') {
-      for (const piece of runPieces(message, steered.get(message.id) ?? [])) {
-        if ('answer' in piece) {
-          out.push(piece.answer)
-          continue
-        }
-        showNoticesBefore(piece.steered.seq)
-        out.push(userHistoryMessage(piece.steered))
-      }
+  for (const piece of piecesOf(compacted.entries)) {
+    if ('answer' in piece) {
+      if (piece.answer.content.length > 0) out.push(piece.answer)
       continue
     }
-    if (insideRuns.has(message.id)) continue
-    showNoticesBefore(at)
-    const snapshot = blocksByUser.get(message.id)
+    showNoticesBefore(piece.user.at)
+    const snapshot = blocksByUser.get(piece.user.message.id)
     if (snapshot !== undefined) out.push({ id: `${snapshot.runId}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(snapshot.blocks) }] })
-    out.push(userHistoryMessage(message))
+    out.push(userHistoryMessage(piece.user.message))
   }
   return out
 }
 
-type RunPiece = { readonly steered: FoldedUserMessage } | { readonly answer: HistoryMessage }
+type Piece = { readonly user: TimelineUser } | { readonly answer: HistoryMessage }
 
-function runPieces(run: FoldedAssistantMessage, steered: readonly SteeredUserMessage[]): RunPiece[] {
-  const starts = [...new Set(steered.map((m) => m.steeredInto.requestIndex))].sort((a, b) => a - b)
-  const bounds = starts[0] === 0 ? starts : [0, ...starts]
-  return bounds.flatMap((from, index): RunPiece[] => {
-    const to = bounds[index + 1] ?? Number.POSITIVE_INFINITY
-    const answer = assistantHistoryMessage(index === bounds.length - 1 ? run.id : `${run.id}#${from}`, run.parts.filter((p) => p.requestIndex >= from && p.requestIndex < to))
-    const joined = steered.filter((m) => m.steeredInto.requestIndex === from).map((m) => ({ steered: m }))
-    return answer.content.length === 0 ? joined : [...joined, { answer }]
-  })
+type Group = { readonly user: TimelineUser } | { readonly run: FoldedAssistantMessage; readonly from: number; readonly parts: FoldedPart[] }
+
+function piecesOf(entries: readonly TimelineEntry[]): Piece[] {
+  const groups: Group[] = []
+  for (const entry of entries) {
+    const previous = groups.at(-1)
+    if (entry.kind === 'user') groups.push({ user: entry })
+    else if (previous !== undefined && 'run' in previous && previous.run.id === entry.message.id) previous.parts.push(...entry.parts)
+    else groups.push({ run: entry.message, from: entry.requestIndex ?? 0, parts: [...entry.parts] })
+  }
+  const lastOf = new Map(groups.flatMap((group, index) => ('run' in group ? [[group.run.id, index] as const] : [])))
+  return groups.map((group, index) => ('user' in group ? group : { answer: assistantHistoryMessage(lastOf.get(group.run.id) === index ? group.run.id : `${group.run.id}#${group.from}`, group.parts) }))
 }
 
 function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
@@ -142,7 +136,14 @@ function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
 }
 
 export function landingProblem(throughMessageId: string, branchId: string, fold: FoldedSession, currentUserMessageId: string | null): string | null {
-  return compactionProblem(throughMessageId, messagesOnBranch(fold, branchId).filter((m) => !m.deleted), fold, currentUserMessageId)
+  const timeline = branchTimeline(fold, branchId)
+  const index = throughIndex(timeline, throughMessageId)
+  if (index < 0) return '落点不是这条分支上的消息'
+  const current = currentUserMessageId === null ? -1 : throughIndex(timeline, currentUserMessageId)
+  if (current >= 0 && index >= current) return '落点不能是本轮用户消息或更晚'
+  const previous = compactionOn(timeline, fold)
+  if (previous !== null && throughIndex(timeline, previous.throughMessageId) >= index) return '落点只能比上一次压缩更晚'
+  return null
 }
 
 export function landingRejection(by: string, problem: string, validBefore: boolean): Error {
@@ -150,31 +151,19 @@ export function landingRejection(by: string, problem: string, validBefore: boole
   return new Error(`${by} 交的压缩落点不合法:${problem}`)
 }
 
-function compactionProblem(throughMessageId: string, visible: readonly FoldedMessage[], fold: FoldedSession, currentUserMessageId: string | null): string | null {
-  const index = visible.findIndex((m) => m.id === throughMessageId)
-  if (index < 0) return '落点不是这条分支上的消息'
-  const current = currentUserMessageId === null ? -1 : visible.findIndex((m) => m.id === currentUserMessageId)
-  if (current >= 0 && index >= current) return '落点不能是本轮用户消息或更晚'
-  const previous = compactionOn(visible, fold)
-  if (previous !== null && visible.findIndex((m) => m.id === previous.throughMessageId) >= index) return '落点只能比上一次压缩更晚'
-  return null
-}
-
-function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): { readonly messages: FoldedMessage[]; readonly afterSeq: number } {
-  const compaction = compactionOn(messages, fold)
-  if (compaction === null) return { messages, afterSeq: 0 }
-  const index = messages.findIndex((m) => m.id === compaction.throughMessageId)
-  const through = messages[index]
-  const steered = steeredIntoRuns(messages)
-  const goneWithRuns = messages.slice(0, index + 1).flatMap((m) => (m.role === 'assistant' ? steered.get(m.id) ?? [] : []))
-  const gone = new Set(goneWithRuns.map((m) => m.id))
+function applyCompaction(timeline: readonly TimelineEntry[], fold: FoldedSession): { readonly entries: readonly TimelineEntry[]; readonly afterSeq: number } {
+  const compaction = compactionOn(timeline, fold)
+  if (compaction === null) return { entries: timeline, afterSeq: 0 }
+  const index = throughIndex(timeline, compaction.throughMessageId)
+  const through = timeline[index].message
   const id = `${COMPACTED_MESSAGE_ID_PREFIX}${compaction.seq}`
   const summary: FoldedUserMessage = {
     role: 'user', id, seq: through.seq, time: 0, branchId: through.branchId,
     content: compaction.summary,
     attachments: [], source: 'system', origin: { sessionId: fold.meta.id, messageId: id }, deleted: false,
   }
-  return { messages: [summary, ...messages.slice(index + 1).filter((m) => !gone.has(m.id))], afterSeq: Math.max(through.seq, ...goneWithRuns.map((m) => m.seq)) }
+  const afterSeq = timeline.slice(0, index + 1).reduce((max, entry) => Math.max(max, entry.message.seq), through.seq)
+  return { entries: [{ kind: 'user', message: summary, at: through.seq }, ...timeline.slice(index + 1)], afterSeq }
 }
 
 function userHistoryMessage(message: FoldedUserMessage): HistoryMessage {

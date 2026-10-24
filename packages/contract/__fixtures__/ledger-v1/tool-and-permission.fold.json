@@ -92,6 +92,7 @@
         "cachedInputTokens": 16
       },
       "requests": 2,
+      "readThrough": [],
       "error": null,
       "rejectedReason": null,
       "deleted": false

@@ -86,6 +86,9 @@
         "outputTokens": 12
       },
       "requests": 1,
+      "readThrough": [
+        4
+      ],
       "error": null,
       "rejectedReason": null,
       "deleted": false

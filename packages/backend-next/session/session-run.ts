@@ -16,7 +16,6 @@ import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
 import type { NoticeBoard } from './session-notices.js'
 import type { SessionRecorder } from './session-recorder.js'
-import type { Steering } from './session-steering.js'
 
 export type RunAbortedBy = NonNullable<RunEnd['data']['by']>
 
@@ -26,7 +25,7 @@ export interface RunHandle {
   readonly view: ModelView
   readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams; attribution?: RequestAttribution }): Promise<ModelStreamOutcome> }
   readonly toolkit: { surface(): readonly ToolSpec[]; usage(): readonly { id: string; usage: string }[]; runBatch(calls: readonly ProviderToolCall[], requestIndex: number): Promise<void> }
-  readonly steering: Steering
+  settle(): Promise<boolean>
   readonly signal: AbortSignal
   readonly log: Logger
 }
@@ -48,7 +47,6 @@ export interface RunOptions {
   readonly toolkit: Toolkit
   readonly permissions: PermissionDesk
   readonly executors: ExecutorRegistry
-  readonly steering: Steering
   readonly fold: () => FoldedSession
   readonly blobs: BlobStore
   readonly log: Logger
@@ -57,7 +55,12 @@ export interface RunOptions {
   readonly notices: NoticeBoard
   readonly yolo: () => boolean
   readonly thinking: ThinkingOf
-  readonly release: (end: () => Promise<void>, result: RunResult) => Promise<void>
+  readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
+}
+
+export interface RunRead {
+  readonly readThrough: number | null
+  readonly mayContinue: boolean
 }
 
 export interface SetupTurnInput {
@@ -92,6 +95,7 @@ export class Run {
   private abortedBy: RunAbortedBy | null = null
   private usage: Usage = { inputTokens: 0, outputTokens: 0 }
   private requests = 0
+  private settled: RunResult | null = null
   private readonly done: Promise<RunResult>
   private resolveDone!: (result: RunResult) => void
 
@@ -127,7 +131,7 @@ export class Run {
   }
 
   private async execute(): Promise<void> {
-    const { environment, recorder, stages, executors } = this.options
+    const { environment, executors } = this.options
     let outcome: RunOutcome = 'completed'
     let error: { name: string; message: string } | undefined
     try {
@@ -139,20 +143,31 @@ export class Run {
       if (outcome === 'failed') error = err instanceof Error ? { name: err.name, message: err.message } : { name: 'Error', message: String(err) }
       this.options.log.warn('run failed', { runId: this.id, outcome, err })
     } finally {
-      const lastAssistant = this.options.fold().messages.find((m) => m.role === 'assistant' && m.id === this.id)
-      const lastText = lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.parts.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' && typeof p.content === 'string' ? p.content : '')).join('') : null
-      const settle: Settle = { runId: this.id, outcome, lastAssistantText: lastText, usage: this.usage, requests: this.requests }
-      const result: RunResult = { outcome, usage: this.usage, requests: this.requests }
-      await this.options.release(async () => {
-        await recorder.runEnd(outcome, { ...(error ? { error } : {}), ...(this.abortedBy ? { by: this.abortedBy } : {}) })
-        stages.observe('settle', settle, this.context())
-      }, result)
-      this.resolveDone(result)
+      if (this.settled === null) await this.end(outcome, error, false)
+      this.resolveDone(this.settled ?? { outcome, usage: this.usage, requests: this.requests })
     }
   }
 
+  private async end(outcome: RunOutcome, error: { name: string; message: string } | undefined, mayContinue: boolean): Promise<boolean> {
+    const { recorder, stages } = this.options
+    const lastAssistant = this.options.fold().messages.find((m) => m.role === 'assistant' && m.id === this.id)
+    const lastText = lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.parts.filter((p) => p.kind === 'text').map((p) => (p.kind === 'text' && typeof p.content === 'string' ? p.content : '')).join('') : null
+    const settle: Settle = { runId: this.id, outcome, lastAssistantText: lastText, usage: this.usage, requests: this.requests }
+    const result: RunResult = { outcome, usage: this.usage, requests: this.requests }
+    let ended = true
+    try {
+      ended = await this.options.release(async () => {
+        await recorder.runEnd(outcome, { ...(error ? { error } : {}), ...(this.abortedBy ? { by: this.abortedBy } : {}) })
+        stages.observe('settle', settle, this.context())
+      }, result, { readThrough: recorder.lastRead(), mayContinue })
+    } finally {
+      if (ended) this.settled = result
+    }
+    return ended
+  }
+
   private handle(): RunHandle {
-    const { setup, environment, recorder, stages, models, toolkit, steering, fold, blobs, log, origin, notices, yolo } = this.options
+    const { setup, environment, recorder, stages, models, toolkit, fold, blobs, log, origin, notices, yolo } = this.options
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
@@ -190,7 +205,7 @@ export class Run {
           recorder.toolkit(),
         ),
       },
-      steering,
+      settle: async () => this.settled !== null || this.end(this.controller.signal.aborted ? 'aborted' : 'completed', undefined, true),
       signal: this.controller.signal,
       log,
     }

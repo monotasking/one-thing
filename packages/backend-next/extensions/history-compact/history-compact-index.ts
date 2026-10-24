@@ -1,4 +1,5 @@
 import type { Inline } from '@onething/contract/shapes'
+import { branchTimeline, messagesOnBranch } from '@onething/contract/session-branch'
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
@@ -132,8 +133,9 @@ export async function compactByIndexNow(api: ExtensionApi, gauge: Gauge, input: 
 }
 
 async function rollCandidates(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<RollCandidate[]> {
-  const onBranch = await api.sessions.messagesOnBranch(input.sessionId, input.branchId)
-  const { turns } = splitTurns(input.messages, landableOf(onBranch))
+  const fold = await api.sessions.get(input.sessionId)
+  const onBranch = messagesOnBranch(fold, input.branchId)
+  const { turns } = splitTurns(input.messages, landableOf(branchTimeline(fold, input.branchId)))
   const rollable = rollableCount(turns, input.lines.threshold)
   const sessionTurns = turnsOf(onBranch)
   const summary = await priorSummary(api, input.sessionId, sessionTurns)

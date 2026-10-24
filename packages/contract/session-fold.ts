@@ -52,13 +52,7 @@ export interface FoldedUserMessage {
   readonly source: string
   readonly origin: SessionOrigin
   readonly queuedFor?: string
-  readonly steeredInto?: SteeredInto
   readonly deleted: boolean
-}
-
-export interface SteeredInto {
-  readonly runId: string
-  readonly requestIndex: number
 }
 
 export type AssistantStatus = 'streaming' | 'completed' | 'failed' | 'aborted' | 'rejected'
@@ -79,6 +73,7 @@ export interface FoldedAssistantMessage {
   readonly parts: readonly FoldedPart[]
   readonly usage: Usage | null
   readonly requests: number
+  readonly readThrough: readonly number[]
   readonly error: { readonly name: string; readonly message: string } | null
   readonly rejectedReason: string | null
   readonly deleted: boolean
@@ -209,7 +204,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
         userMessageId: record.data.userMessageId, origin: originOrRoot(record.data.origin, state.meta.id, record.data.userMessageId), providerId: record.data.providerId, modelId: record.data.modelId, environmentBlocks: record.data.environment.blocks,
-        status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false,
+        status: 'streaming', parts: [], usage: null, requests: 0, readThrough: [], error: null, rejectedReason: null, deleted: false,
       }] }
     case 'run/rejected':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, status: 'rejected', rejectedReason: record.data.reason }))
@@ -218,7 +213,9 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'run/stage-changed':
       return state
     case 'request/recipe':
-      return markSteered(patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1) })), record.data.runId, record.data.requestIndex)
+      return patchAssistant(state, record.data.runId, (m) => ({
+        ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), readThrough: withReadPoint(m.readThrough, record.data.requestIndex, record.data.readThrough ?? record.seq - 1),
+      }))
     case 'request/response':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), usage: addUsage(m.usage, record.data.usage) }))
     case 'request/error':
@@ -293,16 +290,8 @@ function patchAssistant(state: FoldedSession, runId: string, patch: (m: FoldedAs
   return patchMessage(state, runId, (m) => (m.role === 'assistant' ? patch(m) : m))
 }
 
-function markSteered(state: FoldedSession, runId: string, requestIndex: number): FoldedSession {
-  const at = state.messages.findIndex((m) => m.id === runId)
-  const run = state.messages[at]
-  if (run === undefined || run.role !== 'assistant') return state
-  let messages: FoldedMessage[] | null = null
-  for (let i = at + 1; i < state.messages.length; i++) {
-    const m = state.messages[i]
-    if (m.role !== 'user' || m.branchId !== run.branchId || m.queuedFor !== undefined || m.steeredInto !== undefined || m.id === run.userMessageId) continue
-    messages ??= state.messages.slice()
-    messages[i] = { ...m, steeredInto: { runId, requestIndex } }
-  }
-  return messages === null ? state : { ...state, messages }
+function withReadPoint(points: readonly number[], requestIndex: number, readThrough: number): number[] {
+  const next = points.slice(0, requestIndex)
+  while (next.length < requestIndex) next.push(next.at(-1) ?? readThrough)
+  return [...next, readThrough, ...points.slice(requestIndex + 1)]
 }

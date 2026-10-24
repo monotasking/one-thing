@@ -161,23 +161,19 @@ export const localExecutor: RunExecutor = {
   id: 'local',
   uses: ['view', 'models.stream', 'toolkit.run'],
   drive: async (handle) => {
-    for (let index = 0; index < LOCAL_LOOP_REQUEST_LIMIT; index++) {
+    for (let index = 0; ; index++) {
       if (handle.signal.aborted) return
       const history = await handle.view.history()
-      const composed = await handle.view.compose(history)
-      const response = await handle.models.stream({ index, system: composed.system, messages: composed.messages, tools: handle.toolkit.surface() })
-      for (const call of response.toolCalls) {
-        if (handle.signal.aborted) return
-        await handle.toolkit.run({ id: call.id, toolId: call.name, args: call.args, requestIndex: index })
-      }
-      const steered = handle.steering.drain() > 0
-      if (response.finish !== 'tool_calls' && !steered) return
+      const composed = handle.view.compose(history, handle.toolkit.usage())
+      const response = await handle.models.stream({ index, system: composed.system, messages: composed.messages, tools: handle.toolkit.surface(), attribution: composed.attribution })
+      await handle.toolkit.runBatch(response.toolCalls, index)
+      if (response.finish !== 'tool_calls' && (await handle.settle())) return
     }
   },
 }
 ```
 
-这就是整个 agent 循环,十几行,**一行阶段调用都没有**(门守着)。每一圈:从折出来的会话重算模型看到的历史,拼成请求,调一次模型,把它要的一批工具调用整批交给 `toolkit.runBatch`(准备 → 调度 → 执行三段,说明在 `toolkit.md`:准备段按模型顺序落账、解析参数、算脚印、整批过 `toolCall.before`;调度是纯函数,至少一个会改东西且碰到同一个文件才算冲突;执行段冲突的排队、其余并发,`bash` 的脚印是「一切」所以前后都是闸),然后决定要不要再来一圈:模型说还要调工具,或者中途有人插话,就再来;否则结束。它不自己存历史,所以工具结果、插话、压缩都在下一圈自然出现。
+这就是整个 agent 循环,十几行,**一行阶段调用都没有**(门守着)。每一圈:从折出来的会话重算模型看到的历史,拼成请求,调一次模型,把它要的一批工具调用整批交给 `toolkit.runBatch`(准备 → 调度 → 执行三段,说明在 `toolkit.md`:准备段按模型顺序落账、解析参数、算脚印、整批过 `toolCall.before`;调度是纯函数,至少一个会改东西且碰到同一个文件才算冲突;执行段冲突的排队、其余并发,`bash` 的脚印是「一切」所以前后都是闸),然后决定要不要再来一圈:模型说还要调工具就再来;模型说做完了,就问 `handle.settle()` —— 会话在同一个排他步里看这条分支上有没有读点之后、同来源、没排队的用户消息,有就答 false(再来一圈),没有就当场放槽、记 `run/end` 并答 true(U55,`request-composition.md` §5.0)。读点是 `view.history()` 读折账那一刻记下的,写进这一步的 `request/recipe`。它不自己存历史,所以工具结果、跑着时用户再发的话、压缩都在下一圈自然出现。
 
 ### 3.4 模型看到的历史(`session/session-model-view.ts`)
 

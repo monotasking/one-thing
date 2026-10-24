@@ -140,6 +140,7 @@ export type RequestRecipe = Rec<'request/recipe', {
   readonly messages: readonly { readonly seq: number; readonly contentHash: string }[]
   readonly environmentHash: string
   readonly budget?: RequestBudget
+  readonly readThrough?: number
 }>
 export type RequestResponse = Rec<'request/response', {
   readonly runId: string

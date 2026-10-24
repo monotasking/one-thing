@@ -306,7 +306,7 @@ describe('目录的纯函数', () => {
   const user = (over: Partial<FoldedUserMessage> = {}): FoldedUserMessage => ({ role: 'user', id: 'u', seq: 1, time: new Date(2026, 9, 17, 9, 12).getTime(), branchId: 'main', content: '登录偶发超时,查一下\n日志在下面', attachments: [], source: 'user', origin: { sessionId: 's', messageId: 'u' }, deleted: false, ...over })
   const assistant = (parts: FoldedAssistantMessage['parts']): FoldedAssistantMessage => ({
     role: 'assistant', id: 'r', seq: 2, time: 0, branchId: 'main', userMessageId: 'u', origin: { sessionId: 's', messageId: 'u' }, providerId: 'fake', modelId: 'fake-1', environmentBlocks: [],
-    status: 'completed', parts, usage: null, requests: 1, error: null, rejectedReason: null, deleted: false,
+    status: 'completed', parts, usage: null, requests: 1, readThrough: [], error: null, rejectedReason: null, deleted: false,
   })
   const turnOf = (u: FoldedUserMessage | null, assistants: readonly FoldedAssistantMessage[]) => turnsOf([...(u === null ? [] : [u]), ...assistants])[0]
   const numbered = (count: number) => turnsOf(Array.from({ length: count }, (_, i) => [

@@ -25,7 +25,7 @@
  *     抽屉里是结果(带 `[exit 0]`)、实时输出那一节没了;账本里 `toolCall/result` 是那段输出。
  *  ⑨ **插话**(S4-b 笔 6b):`!stream` 流到一半,在输入框里回车发一句(忙时回车照发,后端并进这一轮)→ 那句话的气泡逐帧
  *     都紧跟在这一轮回答(id = runId)后面;下一次请求开了,续写那一段(`<runId>#1`)接在气泡后面;收场后与账本一致:
- *     那条用户消息 `steeredInto { runId, requestIndex: 1 }`,屏上两段正文 = 账本里请求 0 与请求 1 的文字;
+ *     这一轮请求 0 的读点(`readThrough`)在那句话之前、请求 1 的读点越过了它,屏上两段正文 = 账本里请求 0 与请求 1 的文字;
  *  ⑩ **压缩折痕**(S4-b 笔 6b):一条会话聊 5 轮(经契约),打开它,再经契约 `historyCompact.compact` 手动压一次 → 屏上
  *     最后出现一道压缩折痕(标签说压了几条,展开是那份摘要),账本里有 `session/compacted`;再聊一轮、再压一次 → 两道
  *     折痕(与旧界面一样每次压缩各一道),第一道在新那一轮之前,第二道是最后一行;
@@ -287,22 +287,6 @@ async function settledTurns(record, sessionId, turns) {
     const replies = fold.messages.filter((m) => m.role === 'assistant')
     return replies.length >= turns && replies.every((m) => m.status !== 'streaming') ? fold : undefined
   }, 30_000, 50)
-}
-
-/**
- * 手动压一次。一轮的 `run/end` 落账之后,后端收尾(settle 那几步)还要一小会儿才把这条会话的忙槽放掉,这期间压缩答
- * `SESSION_RUNNING`(契约写明的拒绝):照它等一等再压,别的错照常抛。
- */
-async function compactWhenIdle(record, sessionId) {
-  const until = Date.now() + 15_000
-  for (;;) {
-    try {
-      return await nextCall(record, 'historyCompact', 'compact', { sessionId })
-    } catch (error) {
-      if (!String(error?.message ?? error).includes('SESSION_RUNNING') || Date.now() > until) throw error
-      await delay(100)
-    }
-  }
 }
 
 async function main() {
@@ -603,9 +587,10 @@ async function main() {
     const steeredMessage = steerFold.messages.find((m) => m.role === 'user' && m.content === STEER_WORDS)
     const steerReply = steerFold.messages.find((m) => m.id === steerRun)
     const textOfRequests = (pick) => steerReply.parts.filter((p) => p.kind === 'text' && pick(p.requestIndex)).map((p) => p.content).join('')
+    const steerReads = steerReply?.readThrough ?? []
     check(
-      steeredMessage?.steeredInto?.runId === steerRun && steeredMessage.steeredInto.requestIndex === 1 && steerReply?.status === 'completed',
-      `账本:那句插话 steeredInto ${JSON.stringify(steeredMessage?.steeredInto)},这一轮 ${steerReply?.status}`,
+      steeredMessage !== undefined && steerReads.length === 2 && steerReads[0] < steeredMessage.seq && steerReads[1] >= steeredMessage.seq && steerReply?.status === 'completed',
+      `账本:这一轮两次请求的读点 ${JSON.stringify(steerReads)},那句插话 seq ${steeredMessage?.seq}(请求 0 读在它之前、请求 1 读过了它),这一轮 ${steerReply?.status}`,
     )
     const proseOf = (id) => page.evaluate((messageId) => {
       const row = document.querySelector(`[data-pane-on] [data-message-id="${messageId}"]`)
@@ -632,7 +617,7 @@ async function main() {
     await clickTestId(page, `session-row-${compactId}`)
     await waitFor(`聊天区换成了压缩那条会话(${COMPACT_TURNS} 轮)`, async () => (await readPaneMessages(page)).filter((row) => row.role === 'assistant').length === COMPACT_TURNS)
     check(!(await page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="compact-seam"]')))), '压之前没有折痕')
-    const compacted = await compactWhenIdle(respawned, compactId)
+    const compacted = await nextCall(respawned, 'historyCompact', 'compact', { sessionId: compactId })
     const seam = await waitFor('压缩折痕上屏', () => page.evaluate(() => {
       const label = document.querySelector('[data-pane-on] [data-testid="compact-seam-label"]')
       if (!label) return undefined
@@ -654,7 +639,7 @@ async function main() {
     await nextCall(respawned, 'session', 'send', { sessionId: compactId, text: `第 ${nextTurn} 轮` })
     await settledTurns(respawned, compactId, nextTurn)
     await waitFor(`聊天区里第 ${nextTurn} 轮的回答上屏`, async () => (await readPaneMessages(page)).filter((row) => row.role === 'assistant').length === nextTurn)
-    const compactedAgain = await compactWhenIdle(respawned, compactId)
+    const compactedAgain = await nextCall(respawned, 'historyCompact', 'compact', { sessionId: compactId })
     const seamsShown = await waitFor('第二道压缩折痕上屏', () => page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]')).map((row) => ({
         id: row.getAttribute('data-message-id') ?? '',

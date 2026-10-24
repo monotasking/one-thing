@@ -10,7 +10,7 @@ import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/
 import type { Session } from '../session-commands.js'
 import { messagesOnBranch } from '@onething/contract/session-branch'
 import { modelHistoryOf } from '../session-model-view.js'
-import { buildWorld, type World } from './session-world.js'
+import { buildWorld, turnWithSteering, type World } from './session-world.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
@@ -162,6 +162,18 @@ describe('重试', () => {
     expect(lastRequestUsers()).toEqual(['一', '!hang', '别处来的'])
     const history = modelHistoryOf(session.fold(), retried.branchId)
     expect(history.map((m) => m.id).slice(-2)).toEqual([queued.messageId, retried.runId])
+  })
+
+  it('重试插进那一轮的话(插话):新分支的历史截在这句话上,原来那一轮在它之后那一步的回答不跟过来;原分支的历史照旧', async () => {
+    const session = await world.sessions.create({ id: 'retry-steered', workdir: world.workdir })
+    const turn = await turnWithSteering(world, session)
+    const retried = await session.retry(turn.steerId)
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    const shapeOf = (m: { role: string; content: readonly { kind: string; text?: string }[] }): string => `${m.role}:${m.content.map((p) => (p.kind === 'text' ? p.text : p.kind)).join('|')}`
+    expect(world.fake.requests.at(-1)!.messages.filter((m) => m.role !== 'system').map(shapeOf)).toEqual(['user:开始', 'assistant:先做第一步|tool_use|tool_result', 'user:补充一句'])
+    const idsOn = (branchId: string): string[] => modelHistoryOf(session.fold(), branchId).filter((m) => m.role !== 'system').map((m) => m.id)
+    expect(idsOn(retried.branchId)).toEqual([turn.openerId, turn.runId, turn.steerId, retried.runId])
+    expect(idsOn(ROOT_BRANCH_ID)).toEqual([turn.openerId, `${turn.runId}#0`, turn.steerId, turn.runId])
   })
 
   it('这条消息带的图片会话现在的模型看不了:答 ATTACHMENT_UNSUPPORTED_BY_MODEL、不开分支;换回看得了的模型就能重试', async () => {

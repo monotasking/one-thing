@@ -6,9 +6,11 @@ import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/
 import { SIGNAL_BATCH_MS } from '@onething/backend-next/signal'
 import { Tool, writeTool } from '@onething/backend-next/toolkit'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type RequestBudget, type RequestRecipe } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type RequestBudget, type RequestRecipe, type SealedSessionRecord } from '@onething/contract/session-records'
+import { historyCompactExtension } from '../../extensions/history-compact/history-compact-extension.js'
 import { RunRejectedError, type SendResult, type Session } from '../session-commands.js'
 import { localExecutor } from '../session-local-loop.js'
+import type { RunExecutor, RunHandle } from '../session-run.js'
 import { hashText } from '../session-recorder.js'
 import { buildWorld, turnWithSteering, type World } from './session-world.js'
 
@@ -572,25 +574,23 @@ describe('一个会话同时只有一个 Run', () => {
     expect(world.fake.requests.at(-1)?.messages.filter((m) => m.role === 'user').map((m) => m.content[0])).toEqual([{ kind: 'text', text: '一' }, { kind: 'text', text: '二' }])
   })
 
-  it('收尾窗口里的插话:执行体最后一次看完插话之后、run/end 之前进来的一句,这一轮收场后立刻以它开下一轮并 completed', async () => {
+  it('执行体不经收场判断就返回(读过账本之后进来的一句并进了这一轮):这一轮收场后立刻以它开下一轮并 completed', async () => {
     await world.dispose()
     const late: { session: Session | null; sent: SendResult | null } = { session: null, sent: null }
     world = await buildWorld({
-      executors: [{ id: 'late-steer', uses: localExecutor.uses, drive: async (handle) => {
-        await localExecutor.drive(handle)
+      executors: [{ id: 'one-step', uses: localExecutor.uses, drive: async (handle) => {
+        const composed = handle.view.compose(await handle.view.history(), handle.toolkit.usage())
+        await handle.models.stream({ index: 0, system: composed.system, messages: composed.messages, tools: handle.toolkit.surface(), attribution: composed.attribution })
         if (late.session !== null && late.sent === null) late.sent = await late.session.send({ text: '收尾时插一句' })
       } }],
-      extensions: [defineExtension({
-        manifest: { id: 'late', name: '收尾插话', version: '0', description: '' },
-        activate: (api) => { api.stages.transform('environment', () => ({ executor: 'late-steer' })) },
-      })],
+      extensions: [useExecutor('one-step')],
     })
     const session = await world.sessions.create({ workdir: world.workdir })
     late.session = session
     const first = await session.send({ text: '开始' })
-    expect((await session.idle())?.outcome).toBe('completed')
+    await waitFor(() => late.sent !== null)
     expect(late.sent).toMatchObject({ steered: true, runId: first.runId })
-    const records = await session.records()
+    const records = await waitForRecords(session, (all) => all.filter((r) => r.type === 'run/end').length === 2)
     const lateIndex = records.findIndex((r) => r.type === 'message/user' && (r.data as { id: string }).id === late.sent?.messageId)
     const starts = records.filter((r) => r.type === 'run/start').map((r) => r.data as { runId: string; userMessageId: string })
     expect(starts).toHaveLength(2)
@@ -599,31 +599,6 @@ describe('一个会话同时只有一个 Run', () => {
     expect(records.at(-1)).toMatchObject({ type: 'run/end', data: { runId: starts[1].runId, outcome: 'completed' } })
     expect(session.fold().messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
     expect((session.fold().messages[3] as FoldedAssistantMessage).parts.at(-1)).toMatchObject({ kind: 'text', content: 'echo(2): 收尾时插一句' })
-    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
-  })
-
-  it('收尾窗口里的插话(本地循环):request/response 落账时进来的一句,最终账本里它后面有新的 run/start 并 completed', async () => {
-    await world.dispose()
-    const late: { sent: Promise<SendResult> | null } = { sent: null }
-    world = await buildWorld({ extensions: [defineExtension({
-      manifest: { id: 'late', name: '收尾插话', version: '0', description: '' },
-      activate: (api) => {
-        api.sessions.observe(({ sessionId, record }) => {
-          if (record.type === 'request/response' && late.sent === null) late.sent = api.sessions.send(sessionId, '收尾时插一句')
-        })
-      },
-    })] })
-    const session = await world.sessions.create({ workdir: world.workdir })
-    await session.send({ text: '开始' })
-    await waitFor(() => late.sent !== null)
-    const sent = await late.sent!
-    await session.idle()
-    const records = await session.records()
-    const lateIndex = records.findIndex((r) => r.type === 'message/user' && (r.data as { id: string }).id === sent.messageId)
-    const startAfter = records.slice(lateIndex + 1).find((r) => r.type === 'run/start')
-    expect(startAfter).toBeDefined()
-    const runId = (startAfter?.data as { runId: string }).runId
-    expect(records.find((r) => r.type === 'run/end' && (r.data as { runId: string }).runId === runId)?.data).toMatchObject({ outcome: 'completed' })
     expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
   })
 
@@ -665,7 +640,7 @@ describe('一个会话同时只有一个 Run', () => {
     const records = await session.records()
     expect(records.flatMap((r) => (r.type === 'run/start' ? [[r.data.runId, r.data.userMessageId]] : []))).toEqual([[first.runId, first.messageId], [sent.runId, sent.messageId]])
     expect(records.flatMap((r) => (r.type === 'run/end' ? [[r.data.runId, r.data.outcome]] : []))).toEqual([[first.runId, 'completed'], [sent.runId, 'completed']])
-    expect(session.fold().messages.find((m) => m.id === sent.messageId)).not.toHaveProperty('steeredInto')
+    expect(assistantIn(session, sent.runId).readThrough[0]).toBeGreaterThanOrEqual(seqIn(session, sent.messageId))
   })
 
   it('run/rejected 同理:拒发落账推出去的那一刻槽已经放了,同一个回调里 send 开新的一轮', async () => {
@@ -764,15 +739,127 @@ describe('一个会话同时只有一个 Run', () => {
   })
 })
 
+describe('一轮什么时候结束:判断与收场在会话的同一个排他步里', () => {
+  const settleWith = (wrap: (settle: RunHandle['settle']) => Promise<boolean>): RunExecutor => ({
+    id: 'judge-probe', uses: localExecutor.uses,
+    drive: (handle) => localExecutor.drive({ ...handle, settle: () => wrap(handle.settle) }),
+  })
+
+  it('收场判断之前到的话(这一步读过账本之后、判断之前落账):并进这一轮,判断看得到它,这一轮再走一步回答它;只有一条 run/start', async () => {
+    await world.dispose()
+    const late: { session: Session | null; sent: SendResult | null } = { session: null, sent: null }
+    world = await buildWorld({
+      executors: [settleWith(async (settle) => {
+        if (late.session !== null && late.sent === null) late.sent = await late.session.send({ text: '判断前插一句' })
+        return settle()
+      })],
+      extensions: [useExecutor('judge-probe')],
+    })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    late.session = session
+    const first = await session.send({ text: '开始' })
+    expect(await session.idle()).toMatchObject({ outcome: 'completed', requests: 2 })
+    expect(late.sent).toMatchObject({ steered: true, queued: false, runId: first.runId })
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(1)
+    const reply = assistantIn(session, first.runId)
+    const lateSeq = seqIn(session, late.sent!.messageId)
+    expect(reply.readThrough).toHaveLength(2)
+    expect(reply.readThrough[0]).toBeLessThan(lateSeq)
+    expect(reply.readThrough[1]).toBeGreaterThanOrEqual(lateSeq)
+    expect(reply.parts.at(-1)).toMatchObject({ kind: 'text', content: 'echo(2): 判断前插一句' })
+  })
+
+  it('收场判断已经排上、放槽之前发出的话:排在收场之后,判断看不到它、这一轮照常收场;它开新的一轮并被回答,不会「并进已收场的那一轮」没人答', async () => {
+    await world.dispose()
+    const late: { session: Session | null; sent: Promise<SendResult> | null } = { session: null, sent: null }
+    world = await buildWorld({
+      executors: [settleWith((settle) => {
+        if (late.session !== null && late.sent === null) late.sent = late.session.send({ text: '收场时插一句' })
+        return settle()
+      })],
+      extensions: [useExecutor('judge-probe')],
+    })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    late.session = session
+    const first = await session.send({ text: '开始' })
+    await waitFor(() => late.sent !== null)
+    const sent = await late.sent!
+    expect(sent).toMatchObject({ steered: false, queued: false })
+    expect(sent.runId).not.toBe(first.runId)
+    await session.idle()
+    const records = await session.records()
+    expect(records.flatMap((r) => (r.type === 'run/start' ? [[r.data.runId, r.data.userMessageId]] : []))).toEqual([[first.runId, first.messageId], [sent.runId, sent.messageId]])
+    expect(records.flatMap((r) => (r.type === 'run/end' ? [[r.data.runId, r.data.outcome]] : []))).toEqual([[first.runId, 'completed'], [sent.runId, 'completed']])
+    expect(assistantIn(session, first.runId).readThrough).toHaveLength(1)
+    expect(assistantIn(session, sent.runId).readThrough[0]).toBeGreaterThanOrEqual(seqIn(session, sent.messageId))
+  })
+
+  it('收场那一步里(settle 观察者、run/end 落账的回调)发的话同样开新的一轮并被回答', async () => {
+    await world.dispose()
+    const late: { session: Session | null; sent: Promise<SendResult> | null } = { session: null, sent: null }
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'settle-send', name: '收场时发话', version: '0', description: '' },
+      activate: (api) => { api.stages.observe('settle', () => { if (late.session !== null && late.sent === null) late.sent = late.session.send({ text: '收场观察者插一句' }) }) },
+    })] })
+    const session = await world.sessions.create({ workdir: world.workdir })
+    late.session = session
+    const first = await session.send({ text: '开始' })
+    await waitFor(() => late.sent !== null)
+    const sent = await late.sent!
+    expect(sent).toMatchObject({ steered: false, queued: false })
+    await session.idle()
+    expect((await session.records()).flatMap((r) => (r.type === 'run/start' ? [r.data.userMessageId] : []))).toEqual([first.messageId, sent.messageId])
+    expect(assistantIn(session, sent.runId).status).toBe('completed')
+  })
+
+  it('每一句都有回答:这一轮的每个时刻(每落一条记录)都插一句话,收完之后最后一次请求的读点不早于最后一句,每一轮都 completed、槽放了', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const sent: Promise<SendResult>[] = []
+    const off = world.sessions.onAppended(({ sessionId, record }) => {
+      if (sessionId !== session.id || sent.length >= 12 || record.type === 'message/user') return
+      sent.push(session.send({ text: `第 ${sent.length + 1} 句` }))
+    })
+    await session.send({ text: '开始' })
+    await waitFor(() => sent.length >= 12, 400)
+    off()
+    await Promise.all(sent)
+    await session.idle()
+    const fold = session.fold()
+    const runs = fold.messages.filter((m): m is FoldedAssistantMessage => m.role === 'assistant')
+    const lastWords = Math.max(...fold.messages.filter((m) => m.role === 'user').map((m) => m.seq))
+    expect(runs.map((run) => run.status)).toEqual(runs.map(() => 'completed'))
+    expect(Math.max(...runs.flatMap((run) => run.readThrough))).toBeGreaterThanOrEqual(lastWords)
+    expect(session.busy()).toBe(false)
+  })
+
+  it('被用户中止的一轮:读点之后进来的话不自动回答(不再走一步、不另开轮);下一句照常开新的一轮,模型那次请求看得到它', async () => {
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const first = await session.send({ text: '!hang' })
+    const steered = await session.send({ text: '补一句' })
+    expect(steered).toMatchObject({ steered: true, runId: first.runId })
+    expect(session.abort('user')).toBe(true)
+    expect((await session.idle())?.outcome).toBe('aborted')
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(1)
+    expect(assistantIn(session, first.runId).readThrough.every((seq) => seq < seqIn(session, steered.messageId))).toBe(true)
+    await session.send({ text: '下一句' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(world.fake.requests.at(-1)?.messages.filter((m) => m.role === 'user').map((m) => m.content[0])).toEqual([
+      { kind: 'text', text: '!hang' }, { kind: 'text', text: '补一句' }, { kind: 'text', text: '下一句' },
+    ])
+  })
+})
+
 describe('插过话的那一轮:事后的模型历史与那一轮里模型看到的次序一致', () => {
   const recipesOf = async (session: Session): Promise<RequestRecipe['data'][]> => (await session.records()).flatMap((r) => (r.type === 'request/recipe' ? [r.data] : []))
   const hashes = (messages: readonly { content: unknown }[]): string[] => messages.map((m) => hashText(JSON.stringify(m.content)))
   const shapeOf = (m: { role: string; content: readonly { kind: string; text?: string }[] }): string => `${m.role}:${m.content.map((p) => (p.kind === 'text' ? p.text : p.kind)).join('|')}`
+  const usersOf = (request: { messages: readonly { role: string; content: readonly { kind: string; text?: string }[] }[] }): string[] => request.messages.filter((m) => m.role === 'user').map((m) => m.content.map((p) => (p.kind === 'text' ? p.text : p.kind)).join(''))
 
   it('收场后这一轮按请求号拆开、插话夹在它被并进的那次请求之前;重建的历史逐字以这一轮最后一次请求的配方开头,工具调用与结果留在同一段', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     const turn = await turnWithSteering(world, session)
-    expect(session.fold().messages.find((m) => m.id === turn.steerId)).toMatchObject({ steeredInto: { runId: turn.runId, requestIndex: 1 } })
+    const steerSeq = seqIn(session, turn.steerId)
+    expect(assistantIn(session, turn.runId).readThrough.map((seq) => seq >= steerSeq)).toEqual([false, true])
     const lastRecipe = (await recipesOf(session)).filter((r) => r.runId === turn.runId).at(-1)!
     expect(lastRecipe.requestIndex).toBe(1)
 
@@ -803,6 +890,63 @@ describe('插过话的那一轮:事后的模型历史与那一轮里模型看到
     await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: turn.runId, summary: '摘要', by: 'ext:probe', reason: 'manual', historySeq: session.fold().lastSeq })
     const { messages } = await session.history(ROOT_BRANCH_ID)
     expect(messages.filter((m) => m.role !== 'system').map((m) => m.id)).toEqual([expect.stringMatching(/^compacted@/), second.messageId, second.runId])
+  })
+
+  it('插话恰好在这一轮自动压缩的摘要请求期间到:压完重读的折账把它带进这次请求,它就算带上了;这一轮只请求主模型一次,不再补发一次同样输入的请求', async () => {
+    await world.dispose()
+    world = await buildWorld({ extensions: [historyCompactExtension] })
+    await world.settings.patch('history-compact', { threshold: 0.5 })
+    const say = (n: number): string => `第${n}轮 ${'x'.repeat(600)}`
+    world.fake.script([
+      ...[1, 2, 3, 4, 5].map((n) => ({ parts: [{ kind: 'text' as const, text: `ok${n}` }] })),
+      { parts: [{ kind: 'text', text: 'S1', chunkSize: 100, paceMs: 1_000 }] },
+      { parts: [{ kind: 'text', text: 'ok6' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    for (let n = 1; n <= 5; n++) {
+      await session.send({ text: say(n) })
+      expect((await session.idle())?.outcome).toBe('completed')
+    }
+    const before = world.fake.requests.length
+    const sixth = await session.send({ text: say(6) })
+    await waitFor(() => world.fake.requests.length > before && world.clock.pendingTimers() > 0)
+    const steer = await session.send({ text: '压缩时插一句' })
+    expect(steer).toMatchObject({ steered: true, runId: sixth.runId })
+    world.clock.advance(1_000)
+    expect(await session.idle()).toMatchObject({ outcome: 'completed', requests: 1 })
+
+    const [summary, ...main] = world.fake.requests.slice(before)
+    expect(summary.system).toMatch(/^你把一段对话压成摘要/)
+    expect(main.map((request) => usersOf(request).map((text) => text.slice(0, 12)))).toEqual([['[此前对话的摘要]\nS1', '第3轮 xxxxxxxx', '第4轮 xxxxxxxx', '第5轮 xxxxxxxx', '第6轮 xxxxxxxx', '压缩时插一句']])
+    const recipes = (await recipesOf(session)).filter((r) => r.runId === sixth.runId)
+    expect(recipes).toHaveLength(1)
+    expect(recipes[0].readThrough).toBeGreaterThanOrEqual(seqIn(session, steer.messageId))
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(6)
+  })
+
+  it('插话在 view 变换期间到、没有压缩:这次请求用的是变换之前读的折账,不带它;下一次请求带上,只带一次,不丢', async () => {
+    await world.dispose()
+    const hold: { views: number; release: () => void } = { views: 0, release: () => undefined }
+    world = await buildWorld({ extensions: [defineExtension({
+      manifest: { id: 'slow-view', name: '慢视图', version: '0', description: '' },
+      activate: (api) => {
+        api.stages.transform('view', () => {
+          hold.views += 1
+          return hold.views === 1 ? new Promise<undefined>((resolve) => { hold.release = () => resolve(undefined) }) : undefined
+        })
+      },
+    })] })
+    world.fake.script([{ parts: [{ kind: 'text', text: '先答开始' }] }, { parts: [{ kind: 'text', text: '再答插话' }] }])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const first = await session.send({ text: '开始' })
+    await waitFor(() => hold.views === 1)
+    const steer = await session.send({ text: '插一句' })
+    expect(steer).toMatchObject({ steered: true, runId: first.runId })
+    hold.release()
+    expect(await session.idle()).toMatchObject({ outcome: 'completed', requests: 2 })
+    expect(world.fake.requests.map(usersOf)).toEqual([['开始'], ['开始', '插一句']])
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(1)
+    expect((await recipesOf(session)).map((recipe) => (recipe.readThrough ?? 0) >= seqIn(session, steer.messageId))).toEqual([false, true])
   })
 })
 
@@ -888,6 +1032,34 @@ describe('v3 草图里的四个 bug 不再出现', () => {
     expect(after).toEqual([['title', -1]])
   })
 })
+
+function useExecutor(id: string) {
+  return defineExtension({
+    manifest: { id: `use-${id}`, name: `用 ${id}`, version: '0', description: '' },
+    activate: (api) => { api.stages.transform('environment', () => ({ executor: id })) },
+  })
+}
+
+function assistantIn(session: Session, runId: string): FoldedAssistantMessage {
+  const found = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === runId)
+  if (found === undefined) throw new Error(`折账里没有这一轮:${runId}`)
+  return found
+}
+
+function seqIn(session: Session, messageId: string): number {
+  const found = session.fold().messages.find((m) => m.id === messageId)
+  if (found === undefined) throw new Error(`折账里没有这条消息:${messageId}`)
+  return found.seq
+}
+
+async function waitForRecords(session: Session, done: (records: readonly SealedSessionRecord[]) => boolean): Promise<SealedSessionRecord[]> {
+  for (let i = 0; i < 400; i++) {
+    const records = await session.records()
+    if (done(records)) return records
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('等不到账本成形')
+}
 
 async function waitFor(condition: () => boolean, attempts = 200): Promise<void> {
   for (let i = 0; i < attempts; i++) {

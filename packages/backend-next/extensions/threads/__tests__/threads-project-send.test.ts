@@ -42,7 +42,7 @@ const user = (id: string, seq: number, patch: Partial<FoldedUserMessage> = {}): 
 
 const assistant = (id: string, seq: number, userMessageId: string, branchId = 'main'): FoldedMessage => ({
   role: 'assistant', id, seq, time: seq, branchId, userMessageId, origin: { sessionId: 's', messageId: userMessageId }, providerId: 'fake', modelId: 'fake-1',
-  environmentBlocks: [], status: 'streaming', parts: [], usage: null, requests: 0, error: null, rejectedReason: null, deleted: false,
+  environmentBlocks: [], status: 'streaming', parts: [], usage: null, requests: 0, readThrough: [], error: null, rejectedReason: null, deleted: false,
 })
 
 describe('project_send:把这一轮用户的原话转进项目主聊天', () => {

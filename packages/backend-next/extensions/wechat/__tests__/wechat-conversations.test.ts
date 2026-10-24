@@ -22,7 +22,7 @@ describe('当前会话 currentOf', () => {
 describe('回复的文字', () => {
   const assistant = (parts: FoldedAssistantMessage['parts']): FoldedAssistantMessage => ({
     role: 'assistant', id: 'r', seq: 1, time: 0, branchId: 'main', userMessageId: 'u', origin: { sessionId: 's', messageId: 'u' }, providerId: 'p', modelId: 'm', environmentBlocks: [],
-    status: 'completed', parts, usage: null, requests: 2, error: null, rejectedReason: null, deleted: false,
+    status: 'completed', parts, usage: null, requests: 2, readThrough: [], error: null, rejectedReason: null, deleted: false,
   })
 
   it('finalTextOf 只取最后一次请求的文字块(前面带工具调用那次的过渡话不发),思考块不算', () => {

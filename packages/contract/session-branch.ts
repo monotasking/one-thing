@@ -1,4 +1,4 @@
-import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedSession, FoldedUserMessage, SteeredInto } from './session-fold.js'
+import type { FoldedAssistantMessage, FoldedBranch, FoldedCompaction, FoldedMessage, FoldedPart, FoldedSession, FoldedUserMessage } from './session-fold.js'
 
 export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {
   return fold.messages.filter(onBranchChain(fold, branchId))
@@ -18,8 +18,36 @@ export function onBranchChain(fold: FoldedSession, branchId: string): (item: { r
   return (item) => chain.some((link) => link.id === item.branchId && (link.untilSeq === null || item.seq <= link.untilSeq))
 }
 
-export function compactionOn(visible: readonly FoldedMessage[], fold: FoldedSession): FoldedCompaction | null {
-  const positions = new Map(visible.map((m, index) => [m.id, index]))
+export interface TimelineUser {
+  readonly kind: 'user'
+  readonly message: FoldedUserMessage
+  readonly at: number
+}
+
+export interface TimelineStep {
+  readonly kind: 'step'
+  readonly message: FoldedAssistantMessage
+  readonly requestIndex: number | null
+  readonly parts: readonly FoldedPart[]
+  readonly at: number
+}
+
+export type TimelineEntry = TimelineUser | TimelineStep
+
+export function branchTimeline(fold: FoldedSession, branchId: string): TimelineEntry[] {
+  const own = timelineOf(fold.messages.filter((m) => m.branchId === branchId && !m.deleted))
+  const branch = fold.branches[branchId]
+  if (branch === undefined || branch.parentBranchId === null) return own
+  return [...throughFork(branchTimeline(fold, branch.parentBranchId), fold, branch.fromMessageId), ...own]
+}
+
+export function throughIndex(timeline: readonly TimelineEntry[], messageId: string): number {
+  for (let i = timeline.length - 1; i >= 0; i--) if (timeline[i].message.id === messageId) return i
+  return -1
+}
+
+export function compactionOn(timeline: readonly TimelineEntry[], fold: FoldedSession): FoldedCompaction | null {
+  const positions = new Map(timeline.map((entry, index) => [entry.message.id, index]))
   let furthest: FoldedCompaction | null = null
   let furthestAt = -1
   for (const compaction of fold.compactions) {
@@ -31,52 +59,51 @@ export function compactionOn(visible: readonly FoldedMessage[], fold: FoldedSess
   return furthest
 }
 
-export interface PlacedMessage {
-  readonly message: FoldedMessage
-  readonly at: number
+function throughFork(parent: readonly TimelineEntry[], fold: FoldedSession, fromMessageId: string | null): readonly TimelineEntry[] {
+  if (fromMessageId === null) return []
+  const at = throughIndex(parent, fromMessageId)
+  if (at >= 0) return parent.slice(0, at + 1)
+  const fork = fold.messages.find((m) => m.id === fromMessageId)
+  return fork === undefined ? parent : parent.filter((entry) => entry.message.seq <= fork.seq)
 }
 
-export function inRunOrder(messages: readonly FoldedMessage[]): PlacedMessage[] {
-  const runs = new Set(messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
-  const waitingFor = new Map(messages.flatMap((m) => (m.role === 'user' && m.queuedFor !== undefined ? [[m.id, m.queuedFor] as const] : [])))
-  const answeredElsewhere = new Map<string, string>()
-  for (const message of messages) {
-    const run = message.role === 'assistant' ? waitingFor.get(message.userMessageId) : undefined
-    if (run !== undefined && !runs.has(run)) answeredElsewhere.set(run, message.id)
-  }
+interface Placed {
+  readonly entry: TimelineEntry
+  readonly after: number
+  readonly rank: number
+}
+
+function timelineOf(messages: readonly FoldedMessage[]): TimelineEntry[] {
   const queued = new Map<string, FoldedUserMessage[]>()
+  const placed: Placed[] = []
   for (const message of messages) {
-    if (message.role !== 'user' || message.queuedFor === undefined) continue
-    const run = answeredElsewhere.get(message.queuedFor) ?? message.queuedFor
-    queued.set(run, [...(queued.get(run) ?? []), message])
+    if (message.role === 'assistant') placed.push(...stepsOf(message))
+    else if (message.queuedFor === undefined) placed.push({ entry: { kind: 'user', message, at: message.seq }, after: message.seq, rank: 0 })
+    else queued.set(message.queuedFor, [...(queued.get(message.queuedFor) ?? []), message])
   }
-  const out: PlacedMessage[] = []
-  for (const message of messages) {
-    if (message.role === 'user' && message.queuedFor !== undefined) continue
-    if (message.role === 'assistant') for (const waited of queued.get(message.id) ?? []) out.push({ message: waited, at: message.seq })
-    out.push({ message, at: message.seq })
+  placed.sort((a, b) => a.after - b.after || a.rank - b.rank)
+  const out: TimelineEntry[] = []
+  const opened = new Set<string>()
+  for (const { entry } of placed) {
+    if (entry.kind === 'step' && !opened.has(entry.message.id)) {
+      opened.add(entry.message.id)
+      for (const waiting of queued.get(entry.message.id) ?? []) out.push({ kind: 'user', message: waiting, at: entry.message.seq })
+    }
+    out.push(entry)
   }
   return out
 }
 
-export type SteeredUserMessage = FoldedUserMessage & { readonly steeredInto: SteeredInto }
-
-export function steeredIntoRuns(messages: readonly FoldedMessage[]): Map<string, SteeredUserMessage[]> {
-  const runs = new Set<string>()
-  const openers = new Set<string>()
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue
-    runs.add(message.id)
-    openers.add(message.userMessageId)
+function stepsOf(run: FoldedAssistantMessage): Placed[] {
+  const partsByRequest = new Map<number, FoldedPart[]>()
+  for (const part of run.parts) partsByRequest.set(part.requestIndex, [...(partsByRequest.get(part.requestIndex) ?? []), part])
+  const count = Math.max(run.requests, run.readThrough.length, ...[...partsByRequest.keys()].map((index) => index + 1))
+  if (count === 0) return [{ entry: { kind: 'step', message: run, requestIndex: null, parts: [], at: run.seq }, after: run.seq, rank: 1 }]
+  const steps: Placed[] = []
+  let after = run.seq
+  for (let requestIndex = 0; requestIndex < count; requestIndex++) {
+    after = run.readThrough[requestIndex] ?? after
+    steps.push({ entry: { kind: 'step', message: run, requestIndex, parts: partsByRequest.get(requestIndex) ?? [], at: run.seq }, after, rank: 1 })
   }
-  const inside = new Map<string, SteeredUserMessage[]>()
-  for (const message of messages) {
-    if (!isSteered(message) || !runs.has(message.steeredInto.runId) || openers.has(message.id)) continue
-    inside.set(message.steeredInto.runId, [...(inside.get(message.steeredInto.runId) ?? []), message])
-  }
-  return inside
-}
-
-function isSteered(message: FoldedMessage): message is SteeredUserMessage {
-  return message.role === 'user' && message.steeredInto !== undefined
+  return steps
 }

@@ -56,6 +56,7 @@
       "parts": [],
       "usage": null,
       "requests": 0,
+      "readThrough": [],
       "error": null,
       "rejectedReason": "预算用尽",
       "deleted": false
@@ -100,6 +101,7 @@
       ],
       "usage": null,
       "requests": 1,
+      "readThrough": [],
       "error": null,
       "rejectedReason": null,
       "deleted": false
@@ -137,6 +139,7 @@
       "parts": [],
       "usage": null,
       "requests": 0,
+      "readThrough": [],
       "error": {
         "name": "ProviderError",
         "message": "boom"

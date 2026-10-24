@@ -1,0 +1,292 @@
+{
+  "meta": {
+    "id": "steer-read",
+    "kind": "chat",
+    "spaceId": "default",
+    "title": "插话 · 读点",
+    "workdir": null,
+    "providerId": null,
+    "modelId": null,
+    "yolo": false,
+    "pinned": false,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 7001,
+    "updatedAt": 7033,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 7002,
+      "branchId": "main",
+      "content": "数到三",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m1"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 7003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m1"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "date",
+          "text": "2026-10-24"
+        }
+      ],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "1 2 3",
+          "truncated": false
+        },
+        {
+          "kind": "text",
+          "requestIndex": 1,
+          "content": "一 二 三",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 26,
+        "outputTokens": 6
+      },
+      "requests": 2,
+      "readThrough": [
+        4,
+        8
+      ],
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m2",
+      "seq": 5,
+      "time": 7004,
+      "branchId": "main",
+      "content": "用中文数",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m2"
+      },
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m3",
+      "seq": 13,
+      "time": 7012,
+      "branchId": "main",
+      "content": "列一下 src",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m3"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r2",
+      "seq": 14,
+      "time": 7013,
+      "branchId": "main",
+      "userMessageId": "m3",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m3"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "date",
+          "text": "2026-10-24"
+        }
+      ],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "我先看看",
+          "truncated": false
+        },
+        {
+          "kind": "tool",
+          "requestIndex": 0,
+          "id": "t1",
+          "toolId": "read",
+          "args": {
+            "path": "src"
+          },
+          "startedAt": 7017,
+          "status": "done",
+          "endedAt": 7019,
+          "ok": true,
+          "result": {
+            "text": "a.ts\nb.md"
+          },
+          "decision": "allow"
+        },
+        {
+          "kind": "text",
+          "requestIndex": 1,
+          "content": "只有 a.ts",
+          "truncated": false
+        },
+        {
+          "kind": "text",
+          "requestIndex": 2,
+          "content": "a.ts 有 12 行",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 118,
+        "outputTokens": 14
+      },
+      "requests": 3,
+      "readThrough": [
+        14,
+        20,
+        24
+      ],
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m4",
+      "seq": 19,
+      "time": 7018,
+      "branchId": "main",
+      "content": "只看 ts 文件",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m4"
+      },
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m5",
+      "seq": 23,
+      "time": 7022,
+      "branchId": "main",
+      "content": "顺便说行数",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m5"
+      },
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m6",
+      "seq": 29,
+      "time": 7028,
+      "branchId": "main",
+      "content": "再来一遍",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m6"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r3",
+      "seq": 30,
+      "time": 7029,
+      "branchId": "main",
+      "userMessageId": "m6",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m6"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "date",
+          "text": "2026-10-24"
+        }
+      ],
+      "status": "aborted",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "好……",
+          "truncated": true
+        }
+      ],
+      "usage": null,
+      "requests": 1,
+      "readThrough": [
+        30
+      ],
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m7",
+      "seq": 32,
+      "time": 7031,
+      "branchId": "main",
+      "content": "算了",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer-read",
+        "messageId": "m7"
+      },
+      "deleted": false
+    }
+  ],
+  "notices": [],
+  "permissions": [],
+  "compactions": [],
+  "ext": {},
+  "lastSeq": 34
+}

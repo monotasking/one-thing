@@ -1,0 +1,176 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\ndate: 2026-10-24\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "数到三"
+      }
+    ]
+  },
+  {
+    "id": "r1#0",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "1 2 3"
+      }
+    ]
+  },
+  {
+    "id": "m2",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "用中文数"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "一 二 三"
+      }
+    ]
+  },
+  {
+    "id": "r2#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\ndate: 2026-10-24\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m3",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "列一下 src"
+      }
+    ]
+  },
+  {
+    "id": "r2#0",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "我先看看"
+      },
+      {
+        "kind": "tool_use",
+        "id": "t1",
+        "name": "read",
+        "input": {
+          "path": "src"
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t1",
+        "content": "a.ts\nb.md",
+        "isError": false
+      }
+    ]
+  },
+  {
+    "id": "m4",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "只看 ts 文件"
+      }
+    ]
+  },
+  {
+    "id": "r2#1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "只有 a.ts"
+      }
+    ]
+  },
+  {
+    "id": "m5",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "顺便说行数"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "a.ts 有 12 行"
+      }
+    ]
+  },
+  {
+    "id": "r3#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\ndate: 2026-10-24\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m6",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "再来一遍"
+      }
+    ]
+  },
+  {
+    "id": "r3",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "好……"
+      }
+    ]
+  },
+  {
+    "id": "m7",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "算了"
+      }
+    ]
+  }
+]

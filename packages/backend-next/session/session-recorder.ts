@@ -10,7 +10,17 @@ import type { SessionLedger } from './session-ledger.js'
 import type { RunAbortedBy } from './session-run.js'
 
 export class SessionRecorder {
+  private readThrough: number | null = null
+
   constructor(private readonly ledger: SessionLedger, private readonly runId: string) {}
+
+  markRead(seq: number): void {
+    this.readThrough = seq
+  }
+
+  lastRead(): number | null {
+    return this.readThrough
+  }
 
   append(record: SessionRecord, options: { durable?: boolean } = {}): Promise<number> {
     return this.ledger.append(record, options)
@@ -41,6 +51,7 @@ export class SessionRecorder {
           messages: request.messages.map((m, i) => ({ seq: i, contentHash: hashText(JSON.stringify(m.content)) })),
           environmentHash,
           budget,
+          ...(this.readThrough === null ? {} : { readThrough: this.readThrough }),
         } })
       },
       partEnd: async (part) => {

@@ -1,3 +1,4 @@
+import { branchTimeline } from '@onething/contract/session-branch'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
 import type { Gauge } from './history-compact-gauge.js'
@@ -38,7 +39,7 @@ export async function compactBySummary(api: ExtensionApi, gauge: Gauge, input: S
 
 export async function compactBySummaryNow(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<Compaction> {
   const line = input.contextWindow * input.threshold
-  const { lead, turns } = splitTurns(input.messages, landableOf(await api.sessions.messagesOnBranch(input.sessionId, input.branchId)))
+  const { lead, turns } = splitTurns(input.messages, landableOf(branchTimeline(await api.sessions.get(input.sessionId), input.branchId)))
   const { rolled, kept, throughMessageId } = rollOut(turns, rollableCount(turns, input.threshold))
   const compacted = [...lead, ...rolled.flatMap((t) => t.messages)]
   const keptMessages = kept.flatMap((t) => t.messages)

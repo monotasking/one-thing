@@ -111,7 +111,7 @@
 ### 笔 6 消息流补全
 
 - **6a 工具卡与大内容**:工具 part 换成 `ProjectedToolCall`(状态、结果、两条记录相减得用时);`tool.output` 只留尾巴作 `progress.outputTail`;结果带 `fullBytes` 时「看全文」走 `session.toolOutput`,答 `cleared` 就说「完整输出只在对话进行中保留」;后端补 `session.blob {sessionId, hash}`;`read` / `write` / `bash` 三个呈现器照用。
-- **6b 折痕、通知、插话、排队、失败**:压缩折痕读 `fold.compactions`;上下文更新折痕 = 相邻两轮 `run/start` 的 `environment.blocks` 按 key 做差;通知按 seq 插在消息之间(§4 ⑦);插话画在它被并进去的那次请求之前 —— 契约 `session-fold.ts` 折 `request/recipe` 时给用户消息记 `steeredInto {runId, requestIndex}`,`ledger-v1` 补一份插话金样,拆出来的续写消息 id 确定为 `<runId>#<requestIndex>`;排队的摆放把后端 `inRunOrder` 一起挪进契约;`ProjectedMessage` 落成壳自己的类型 `data/chat-view-types.ts`。
+- **6b 折痕、通知、插话、排队、失败**:压缩折痕读 `fold.compactions`;上下文更新折痕 = 相邻两轮 `run/start` 的 `environment.blocks` 按 key 做差;通知按 seq 插在消息之间(§4 ⑦);插话画在它被并进去的那次请求之前,拆出来的续写消息 id 确定为 `<runId>#<requestIndex>`(10-24 U55 起改读契约的分支时间线 `branchTimeline`:每一步按记在 `request/recipe` 上的读点 `readThrough` 摆,不再记 `steeredInto`、不再单独挪 `inRunOrder`);`ProjectedMessage` 落成壳自己的类型 `data/chat-view-types.ts`。
 - 门:契约改动过 `next:gate` 与 `test:next`;`gate:next-chat` 加 YOLO 会话跑 `!tool bash` 看到实时输出与结果、`!stream` 期间插一句插话在原位置;布局门量 900 张工具卡。
 
 ### 笔 7 重试与分支
@@ -147,7 +147,7 @@
 | `part.chunk` 源头合批;`inFlight` 带 `seq` | 0 |
 | `session-branch.ts` 进契约;排队摆放进契约 | 0 / 6 |
 | 假服务商 `!stream` | 0(原排 3,提前) |
-| `session.blob`;折账记 `steeredInto` | 6 |
+| `session.blob`;插话摆放(U55 起为 `readThrough` + `branchTimeline`) | 6 |
 | `permission/asked` 带 `alwaysLabel` | 10 |
 | `session.page`;`ledger(after)` 走内存段 | 11 |
 | 可选:压缩进行中的信号;bash 结果里结构化的退出码;`toolCall/call` 的大参数也按 64KB 移进 blob | 6 / 11 |

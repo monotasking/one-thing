@@ -81,6 +81,10 @@
         "outputTokens": 6
       },
       "requests": 2,
+      "readThrough": [
+        4,
+        8
+      ],
       "error": null,
       "rejectedReason": null,
       "deleted": false
@@ -98,11 +102,7 @@
         "sessionId": "steer",
         "messageId": "m2"
       },
-      "deleted": false,
-      "steeredInto": {
-        "runId": "r1",
-        "requestIndex": 1
-      }
+      "deleted": false
     },
     {
       "role": "user",
@@ -158,6 +158,10 @@
         "outputTokens": 1
       },
       "requests": 2,
+      "readThrough": [
+        14,
+        19
+      ],
       "error": null,
       "rejectedReason": null,
       "deleted": false
@@ -175,11 +179,7 @@
         "sessionId": "steer",
         "messageId": "m4"
       },
-      "deleted": false,
-      "steeredInto": {
-        "runId": "r2",
-        "requestIndex": 1
-      }
+      "deleted": false
     },
     {
       "role": "user",
@@ -194,11 +194,7 @@
         "sessionId": "steer",
         "messageId": "m5"
       },
-      "deleted": false,
-      "steeredInto": {
-        "runId": "r2",
-        "requestIndex": 1
-      }
+      "deleted": false
     },
     {
       "role": "user",

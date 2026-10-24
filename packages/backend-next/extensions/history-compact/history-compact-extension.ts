@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError } from '@onething/contract/contract-define'
 import { HISTORY_COMPACT_MANUAL_REASON, historyCompactContract } from '@onething/contract/history-compact'
+import { branchTimeline } from '@onething/contract/session-branch'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension, invalidInput } from '@onething/backend-next/extension'
 import { Gauge, estimateMessages, estimateTokens } from './history-compact-gauge.js'
@@ -59,7 +60,7 @@ export const historyCompactExtension = defineExtension({
       if ((await api.sessions.get(sessionId)).meta.deleted) throw new ContractError('SESSION_NOT_FOUND', `会话 ${sessionId} 已删除`)
       if ((await api.sessions.status(sessionId)).running) throw new ContractError('SESSION_RUNNING', `会话 ${sessionId} 有轮在跑,不能手动压缩;等它收场或先中止`)
       const { messages, seq } = await api.sessions.history(sessionId, branchId)
-      const { turns } = splitTurns(messages, landableOf(await api.sessions.messagesOnBranch(sessionId, branchId)))
+      const { turns } = splitTurns(messages, landableOf(branchTimeline(await api.sessions.get(sessionId), branchId)))
       if (turns.length <= KEEP_LAST_TURNS) throw new ContractError('NOTHING_TO_COMPACT', `分支 ${branchId} 上只有 ${turns.length} 轮(压过的从上次落点之后数),最近 ${KEEP_LAST_TURNS} 轮原样保留,没有可压的`)
       const sizing = await sizingOf(sessionId, { sessionId })
       if (sizing === null) throw new ContractError('COMPACT_FAILED', '压缩失败:会话现在的模型不在模型目录里,不知道窗口多大')
