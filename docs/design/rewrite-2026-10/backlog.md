@@ -36,6 +36,7 @@ S3-1 做到一半新进的(下一批修):
 | B26 | 微信真号上要先验的:扫码人的 ilink_user_id 是否就是他发消息时的 from_user_id(否则自动进白名单没用);aes_key 写成「十六进制串的 base64」、不带缩略图时手机能否打开图片与文件;真服务器给 upload_full_url 还是只给 upload_param、CDN 地址对不对;固定 client_id 会不会被去重或拒收;sendmessage 除 0 / -2 / -14 外的 ret 一律当永久失败;sendmessage 答 -14 时按会话超时暂停是假设;不压平的 Markdown 在微信里的样子 | 真号验收时逐条看 | `extensions/wechat/` |
 | B30 | `sessions-index.json` 每追加一条会话记录就原子重写并刷两次盘(60 次工具调用的一轮里 505 次刷盘有 496 次是它);索引能从会话记录重建,刷盘买不到什么,macOS 上 node 的刷盘又是整机排队的全量刷 | 索引写不刷盘,或攒一下再写 | `session/session-index.ts` |
 | B31 | macOS 上 fs.watch 刚建好、或进程里正在加别的 watcher 时,文件改动可能收不到(设置、agent 文件、AGENTS.md),要等下一次改动才生效(B28 时压力脚本 25 次丢 1 次) | 建 watcher 后补读一次,或定一个兜底重读 | `settings/settings-file.ts`、`extension/extension-files.ts` |
+| B36 | 笔 11 后端之后仍有几处整本读账:`translate.get`、压缩目录策略的 `priorSummary`、Job fanout 收尾、启动补推通知(`session-relays.ts`)、收件账本打开仍读两遍;`cost.usage` 在派生账缺失时第一次查询会把列出的会话全打开并常驻;首次打开大会话还剩约 300ms 在读与 JSON 解析 | 加一个「不打开会话就读账本尾巴 / 折账检查点」的核心原语,逐处换掉;大会话首开要再降就做折账检查点 | `translate`、`history-compact`、`job`、`session/session-relays.ts`、`extensions/cost/` |
 | B29 | bash 伪终端的留账:① macOS 上 `node-pty` 每次只交几个字节,吞吐约 2MB/s(`yes \| head -c 50000000` 34 秒、`seq 1 2000000` 3.5 秒),输出很多的命令明显变慢;② 临时目录根 `<系统临时目录>/onething` 在 Linux 多人共用 `/tmp` 时能被别人抢先建,只有会话那一层是 0700;③ `node-pty` 能在 Linux CI 上加载后,旧后端那几条从没在 Linux 真跑过的伪终端测试会第一次真跑,可能红 | ① 遇到慢命令时;② 上 Linux 前;③ CI 第一次跑时看 | `toolkit/tools/toolkit-tool-bash-terminal.ts`、旧后端终端测试 |
 
 
