@@ -578,7 +578,13 @@ void app.whenReady().then(async () => {
 
   const started = await backendProcess.start()
   if (started.ok) {
-    connection.resolve({ ok: true, baseUrl: started.connection.baseUrl, ...(started.connection.token ? { token: started.connection.token } : {}) })
+    // `backend` 一格:渲染层据此挑数据层的哪一套(S4-b 笔 2,判词在 `./host-connection.ts` 的回执类型上)。
+    connection.resolve({
+      ok: true,
+      baseUrl: started.connection.baseUrl,
+      ...(started.connection.token ? { token: started.connection.token } : {}),
+      backend: backendNext ? 'next' : 'legacy',
+    })
     log.info('host connection settled', {
       ms: Math.round(performance.now() - processStartedAt),
       adopted: started.adopted,

@@ -8,6 +8,10 @@ import {
 const CONTRACT_ALLOWED_PACKAGES = new Set(['zod'])
 
 const OLD_ROOTS = ['packages/backend', 'packages/shared', 'apps/cli', 'apps/desktop-react/src', 'apps/desktop-react/electron']
+const NEW_WORLD = /^@onething\/(backend-next|contract|client-next)(\/|$)/
+const SHELL_NEXT_DIR = 'apps/desktop-react/src/data/next/'
+const SHELL_NEXT_CLIENT_SUBPATHS = new Set(['@onething/client-next/client-next-client', '@onething/client-next/client-next-transport'])
+const shellNextMayImport = (file, spec) => file.startsWith(SHELL_NEXT_DIR) && (spec.startsWith('@onething/contract/') || SHELL_NEXT_CLIENT_SUBPATHS.has(spec))
 const isOld = (spec, resolved) => spec === '@onething/backend' || spec.startsWith('@onething/backend/') || spec.startsWith('@shared/')
   || (resolved !== null && (resolved.startsWith('packages/backend/') || resolved.startsWith('packages/shared/')))
 
@@ -40,7 +44,8 @@ export function check(root = repoRoot) {
     scanned += files.length
     for (const file of files) {
       for (const { specifier, line } of importSpecifiers(readSource(root, file))) {
-        if (/^@onething\/(backend-next|contract)(\/|$)/.test(specifier)) violations.push({ file, line, message: `旧世界引了新世界:${specifier}` })
+        if (!NEW_WORLD.test(specifier) || shellNextMayImport(file, specifier)) continue
+        violations.push({ file, line, message: `旧世界引了新世界:${specifier}` })
       }
     }
   }
@@ -54,12 +59,15 @@ function selfTest() {
     [`${CONTRACT}/__tests__/title.test.ts`]: "import fs from 'node:fs'\nimport { it } from 'vitest'\n",
     [`${CLI_NEXT}/src/cli-next-main.ts`]: "import { x } from '@onething/backend-next/session'\nimport { c } from '@onething/backend-client/contract-client'\n",
     'packages/backend/session/session.ts': "import { n } from '@onething/contract/title'\n",
+    'apps/desktop-react/src/data/chat-source.ts': "import { s } from '@onething/contract/session'\nimport { T } from '@onething/client-next/client-next-transport'\n",
+    'apps/desktop-react/src/data/next/chat-machine-next.ts': "import { a } from '@onething/backend-next/session'\nimport { b } from '@onething/client-next'\nimport { c } from '@onething/client-next/client-next-discovery'\n",
   }
-  withFixture(dirty, (root) => expectHits('old-import-gate', '脏夹具', check(root).violations, 8))
+  withFixture(dirty, (root) => expectHits('old-import-gate', '脏夹具', check(root).violations, 13))
   const clean = {
     [`${BACKEND_NEXT}/session/session-run.ts`]: "import { s } from './session-steering.js'\nimport { c } from '@onething/contract/session'\nimport fs from 'node:fs'\n",
     [`${CONTRACT}/title.ts`]: "import { s } from './shapes.js'\n",
     [`${CLI_NEXT}/src/cli-next-main.ts`]: "import { c } from '@onething/backend-client/contract-client'\nimport { t } from '@onething/contract/session'\n",
+    'apps/desktop-react/src/data/next/chat-machine-next.ts': "import { s } from '@onething/contract/session'\nimport { T } from '@onething/client-next/client-next-transport'\nimport { C } from '@onething/client-next/client-next-client'\n",
   }
   withFixture(clean, (root) => expectHits('old-import-gate', '干净夹具', check(root).violations, 0))
   console.log('[old-import-gate] self-test ok')
@@ -69,5 +77,5 @@ if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.includes('--self-test')) { selfTest(); process.exit(0) }
   const { violations, scanned } = check()
-  process.exit(report('old-import-gate', violations, { list: args.includes('--list'), scanned, rule: '新包零 import @onething/backend 与 @shared;契约包只引自己;新 CLI 不引后端包;旧世界不引新世界。' }))
+  process.exit(report('old-import-gate', violations, { list: args.includes('--list'), scanned, rule: '新包零 import @onething/backend 与 @shared;契约包只引自己;新 CLI 不引后端包;旧世界不引新世界(唯一放行:旧壳的 apps/desktop-react/src/data/next/** 引 @onething/contract/* 与 client-next 的 client / transport 两个子路径)。' }))
 }

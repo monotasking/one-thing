@@ -1,7 +1,9 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // `DOM.AsyncIterable`:`@onething/client-next` 的传输对 `ReadableStream` 用 `for await`(新后端的
+    // 全局流,S4-b 笔 2),它的源码进了本程序的类型图。
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",

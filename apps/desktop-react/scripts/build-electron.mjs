@@ -221,7 +221,11 @@ if (invokedDirectly) {
   // 三次调用而不是一个 entryPoints 表:main 与 preload 跑在**两种不同的运行时**里
   // (node 上下文 vs Electron sandbox),而 banner/define 是整份配置级的开关,
   // 没法只对其中一个入口生效。见 `nodeShims` 的注释。
-  const outdir = path.join(appRoot, 'dist-electron')
+  //
+  // `--outdir=<目录>` **只给真机门用**(S4-b 笔 2):门要拿带着工作区改动的主进程去跑,又不许覆盖用户正在用的
+  // `dist-electron/`(用户开着的桌面重启后端时读的就是它)。缺省照旧是 `dist-electron/`。
+  const outdirFlag = process.argv.find(arg => arg.startsWith('--outdir='))
+  const outdir = outdirFlag ? path.resolve(outdirFlag.slice('--outdir='.length)) : path.join(appRoot, 'dist-electron')
   await build(shellEsbuildOptions({
     entryPoints: { main: path.join(appRoot, 'electron/main.ts') },
     outdir,

@@ -5,14 +5,17 @@ import { toSessionSummary } from '../expose/projection'
 import type { SessionSummary } from '../expose/types'
 import type { SessionsBackend, SessionsPushTarget } from './sessions-backend'
 import { sessionsPort } from './sessions-port'
+import { messageOf } from './kernel'
+import type { CreateSessionOutcome, WorkdirOutcome } from './sessions-source'
 
 /**
  * **旧后端那一套会话列表实现**(S4-b 笔 1 从 `sessions-source.ts` 原样搬来;冻结,只修 bug)。
  *
- * 两件事,对应接缝 `SessionsBackend` 的两口:
+ * 三件事,对应接缝 `SessionsBackend` 的三口:
  *  · 取数 —— `sessions.listMeta` 交下来的全集,投影成 `SessionSummary`;
  *  · 推送判据 —— 旧后端的两路推送(按会话的 `session:event` 信封、从同一条流上认出来的
- *    建 / 删 lifecycle)按判据 a–e 判,结论经 `SessionsPushTarget` 落回 `sessions-source.ts`。
+ *    建 / 删 lifecycle)按判据 a–e 判,结论经 `SessionsPushTarget` 落回 `sessions-source.ts`;
+ *  · 建会话 —— 笔 2 从 `sessionMutation.run` 搬来的那两步(建、落目录)。
  *
  * 判据 a–e 的全文、为什么删除走第二条订阅、增量为什么打在全库账上,都写在
  * `sessions-source.ts` 的文件头里;下面注释里说的「文件头」指的就是那里。
@@ -164,5 +167,53 @@ async function listen(target: SessionsPushTarget): Promise<() => void> {
   }
 }
 
+/**
+ * 建会话(S4-b 笔 2 从 `sessions-source.ts` 的 `sessionMutation.run` 原样搬来,次序一个字没动):
+ * 先建、再落目录。拿端口那一发在 try 之外 —— 它抛就让调用方那一层收(与搬家前同效)。
+ */
+async function create(input: { spaceId: string; projectId: string | null }): Promise<CreateSessionOutcome> {
+  const port = await sessionsPort()
+  let created
+  try {
+    // **归属当场落定**:后端不认识「当前空间」(那是 window 级状态),
+    // 所以每次建都得显式带上 —— 漏了这一格,新会话会静默落进 default,
+    // 而用户明明站在别的工作区里(Vue 壳 `stores/sessions.ts:699` 同一手)。
+    created = await port.create({ workspaceId: input.spaceId })
+  } catch (error) {
+    return { ok: false, error: messageOf(error) }
+  }
+  if (!created?.success || !created.session?.id) {
+    return { ok: false, error: created?.error || 'sessions.create 未成功' }
+  }
+  const sessionId = created.session.id
+  if (!input.projectId) return { ok: true, sessionId }
+
+  // 落目录失败不回滚(理由见 `CreateSessionOutcome`):会话已经在了,只是没归
+  // 到那个项目。但失败**必须说出去** —— 从前这里吞异常、也不看应答的
+  // `success:false`,沙箱拒绝(http 面)就这样无声蒸发过一回。
+  const landed = await updateWorkdir(port, sessionId, input.projectId)
+  return landed.ok ? { ok: true, sessionId } : { ok: true, sessionId, workdirError: landed.error }
+}
+
+/**
+ * 换目录那一发的两种「没成」收成同一种答案:后端说不行,与端口自己抛。
+ * (S4-b 笔 2 从 `sessions-source.ts` 搬来:建会话的第二步与换目录那一口共用它。)
+ */
+export async function updateWorkdir(
+  port: Awaited<ReturnType<typeof sessionsPort>>,
+  sessionId: string,
+  workingDirectory: string,
+): Promise<WorkdirOutcome> {
+  try {
+    const updated = await port.updateWorkingDirectory(sessionId, workingDirectory)
+    if (!updated?.success) {
+      return { ok: false, error: updated?.error || 'sessions.updateWorkingDirectory 未成功' }
+    }
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: messageOf(error) }
+  }
+}
+
 /** 旧后端那一套。只经 `backends.ts` 挑出来用。 */
-export const legacySessionsBackend: SessionsBackend = { fetchSessions, listen }
+export const legacySessionsBackend: SessionsBackend = { fetchSessions, listen, create }

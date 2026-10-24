@@ -5,7 +5,8 @@ import type { GetSessionUsageResponse } from '@shared/ipc/usage'
 import { SESSION_EVENT_TYPES } from '@shared/events/session-events'
 import type { SessionEventEnvelope } from '@shared/events/envelope'
 import { createQueryFamily, useQuery } from './kernel'
-import { chatPort } from './chat-port'
+import { chatPort, type ChatPort } from './chat-port'
+import { isLegacyClientRefusedOnNext } from '../platform/connection'
 import { meterPort } from './meter-port'
 import { whenFirstScreen } from './first-screen'
 import { useCurrentModelSelection, useModelWindow } from './models-source'
@@ -393,8 +394,19 @@ export const useMeterSource = create<MeterSourceState>()((set, get) => {
        */
       set((s) => ({ watching: { ...s.watching, [next]: (s.watching[next] ?? 0) + 1 } }))
       if (!next) return
-      const port = await chatPort()
-      await port.ready()
+      let port: ChatPort
+      try {
+        port = await chatPort()
+        await port.ready()
+      } catch (error) {
+        /*
+         * 新后端下旧端口当场拒那一句固定的话(S4-b 笔 2;读数接新后端是笔 8 的 `MeterBackend`):
+         * 读数留在缺席态(环画点线、卡上「还没有读数」),不让一次已知的拒绝变成一条「崩溃」通知 ——
+         * 输入框每挂一次就会来一条。别的失败照旧抛,与从前同效。
+         */
+        if (isLegacyClientRefusedOnNext(error)) return
+        throw error
+      }
       // 等 ready 的这一段里那块面板下场了:这一发作废(没人看的格子不发请求)。
       if (!isWatching(next)) return
       // 先订上再拉:拉的那一刻起的 run/end 不能漏(与 chat-source 同一条理由)。

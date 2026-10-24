@@ -7,6 +7,7 @@ import type { PageResultReference } from './page-results'
 import type { ChatBackend, ChatRegistryHooks, ChatRoster, ChatSource, ChatSourceState } from './chat-backend'
 import { chooseBackend } from './backends'
 import { legacyChatBackend } from './chat-backend-legacy'
+import { NextChatBackend } from './next/chat-backend-next'
 import { onSessionsDeleted } from './sessions-source'
 
 /**
@@ -45,6 +46,9 @@ import { onSessionsDeleted } from './sessions-source'
  * 上面两节说的事一件没变,变的只是住处;说机器本身的那几节(取数、节拍、重试闸)跟着
  * 机器搬过去了。`ChatSourceState` / `ChatSource` / `selectEngineBusy` 住进了接缝那只文件,
  * 这里原样转交,消费者的 import 一行不改。
+ *
+ * 笔 2 起接缝有了第二套实现:开关 `ONETHING_BACKEND_NEXT=1` 时 `chatBackend()` 挑的是
+ * `data/next/chat-backend-next.ts`(新后端的全局流 + 契约 `fold`),注册表、停靠池与 hooks 一个字不分岔。
  */
 
 export type { ChatSource, ChatSourceState, ChatSourceStatus } from './chat-backend'
@@ -267,9 +271,14 @@ function release(id: string): void {
   })
 }
 
-/** 这一侧用哪套实现(挑的判据只在 `backends.ts`)。 */
+/**
+ * 这一侧用哪套实现(挑的判据只在 `backends.ts`)。候选是函数:新实现用到时才造、造一次 ——
+ * 两个工厂都是模块级常量,`chooseBackend` 按工厂的身份记住造出来的那一份。
+ */
+const legacyChat = (): ChatBackend => legacyChatBackend
+const nextChat = (): ChatBackend => new NextChatBackend()
 function chatBackend(): ChatBackend {
-  return chooseBackend({ legacy: legacyChatBackend })
+  return chooseBackend({ legacy: legacyChat, next: nextChat })
 }
 
 /**

@@ -52,9 +52,12 @@ import { clientShellId } from './shell-identity'
 import { sessionsRouter } from '@shared/ipc/sessions'
 import { notify } from '../services/notify'
 import { t } from '../i18n'
+import { backendKind, browserShellBackendKind, settleBackendKind, type BackendKind } from './backend-kind'
+import { connectNext, probeNextBackend } from '../data/next/next-connection'
+import { nextStream } from '../data/next/next-stream'
 
 export type HostConnectionResult =
-  | { ok: true; baseUrl: string; token?: string }
+  | { ok: true; baseUrl: string; token?: string; backend?: BackendKind }
   | { ok: false; error: string }
 
 export type D0Probe = {
@@ -68,6 +71,8 @@ export type D0Probe = {
   /** 推送流那一格(表二)。门据此断言重连态。 */
   status: EventHubStatus
   error?: string
+  /** 连的是哪一种后端(S4-b 笔 2;落定之后才有)。门据此认出新后端档。 */
+  backend?: BackendKind
 }
 
 declare global {
@@ -121,6 +126,8 @@ async function connect(): Promise<D0Probe> {
   const host = typeof window === 'undefined' ? undefined : window.onethingHost
   let baseUrl = sameOriginBaseUrl()
   let token: string | undefined
+  // 没有宿主(浏览器壳)时由 vite 的 define 交这一格;有宿主时以它的回执为准(缺席 = 旧后端)。
+  let kind = browserShellBackendKind()
   if (host) {
     probe.hosted = true
     const result = await host.getConnection()
@@ -128,10 +135,16 @@ async function connect(): Promise<D0Probe> {
       baseUrl = result.baseUrl
       token = result.token
       probe.baseUrl = result.baseUrl
+      kind = result.backend ?? 'legacy'
     } else {
       probe.error = result.error
     }
   }
+  // **这台壳连的是哪一种后端,在这里落定**(S4-b 笔 2,`./backend-kind.ts`)。排在造任何客户端之前:
+  // 之后挑数据层实现的人(会话投影、会话列表、聊天机器)都排在连通之后,读到的就是这一格。
+  settleBackendKind(kind)
+  probe.backend = kind
+  if (kind === 'next' && !probe.error) return connectNextBackend(baseUrl, token)
 
   // 宿主说连不上时**也**把客户端造出来(基址退回本页 origin)——
   // 与从前 `configureWebTransport` 没被调到时的形逐字相同:各端口照旧拿得到
@@ -166,6 +179,44 @@ async function connect(): Promise<D0Probe> {
     probe.error = error instanceof Error ? error.message : String(error)
   }
   return probe
+}
+
+/**
+ * **新后端那一支**(S4-b 笔 2)。不造旧客户端 —— 新后端不认 `/api/rpc` 信封与旧事件词汇,造了只会对着
+ * 404 重连不停;没藏起来的旧面板去要它时,`onethingClient()` 当场拒一句固定的话。
+ *
+ * 与旧那一支同一个次序:先订上全局流(推送流那一格接到探针与 `connectionStatus()` 上),再打一次
+ * 真往返当探针 —— 新后端下是 `backend.status`(代替旧的 `sessions.list`)。
+ */
+async function connectNextBackend(baseUrl: string, token: string | undefined): Promise<D0Probe> {
+  connectNext({ baseUrl, ...(token ? { token } : {}) })
+  const stream = nextStream()
+  probe.status = stream.status()
+  stream.onStatusChange((next) => {
+    probe.status = next
+    for (const listener of [...statusListeners]) listener(next)
+  })
+  stream.onRecord(() => {
+    probe.sseEvents += 1
+  })
+  try {
+    await probeNextBackend()
+    probe.rpcOk = true
+  } catch (error) {
+    probe.error = error instanceof Error ? error.message : String(error)
+  }
+  return probe
+}
+
+/**
+ * 新后端下 `onethingClient()` 拒的那一句(固定的话,不带变量):旧面板还没换到新后端时,
+ * 它的错误态里显示的就是这一句,而不是一串打到新后端上的 404。
+ */
+export const LEGACY_CLIENT_REFUSED_ON_NEXT = '这块面板还没有接到新后端(旧接口在新后端下不可用)'
+
+/** 这一下是不是新后端下 `onethingClient()` 那一句拒绝(还没换到新后端的面板据此留在缺席态,不当成崩溃)。 */
+export function isLegacyClientRefusedOnNext(error: unknown): boolean {
+  return error instanceof Error && error.message === LEGACY_CLIENT_REFUSED_ON_NEXT
 }
 
 /**
@@ -212,6 +263,8 @@ export function whenConnected(): Promise<D0Probe> {
  */
 export async function onethingClient(): Promise<OnethingClient> {
   await whenConnected()
+  // 新后端下没有旧客户端(见 `connectNextBackend`):当场拒,不去打 404。
+  if (backendKind() === 'next') throw new Error(LEGACY_CLIENT_REFUSED_ON_NEXT)
   // `connect()` 无论成败都会把它造出来(见上面那段注)。
   if (!client) throw new Error('onething client was not created')
   return client

@@ -35,9 +35,16 @@
  * 事实,判词写在那边的那一格上),这只文件只提供形状。
  */
 
-/** `host:connection` 的回执:成功给基址与 token,失败给一句人话(启发式⑨)。 */
+/**
+ * `host:connection` 的回执:成功给基址与 token,失败给一句人话(启发式⑨)。
+ *
+ * 成功那一支的 `backend` 说**这台壳连的是哪一种后端**(S4-b 笔 2,正本
+ * `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.1):`main.ts` 按开关 `ONETHING_BACKEND_NEXT`
+ * 填,渲染层的 `src/platform/backend-kind.ts` 只认这一格。不加 IPC 通道 —— 它就是这一条回执里多一格。
+ * 写成可缺,是因为老的主进程不填它;缺席读作 `legacy`。
+ */
 export type HostConnectionResult =
-  | { ok: true; baseUrl: string; token?: string }
+  | { ok: true; baseUrl: string; token?: string; backend?: 'legacy' | 'next' }
   | { ok: false; error: string }
 
 /**

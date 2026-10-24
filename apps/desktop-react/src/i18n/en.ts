@@ -792,6 +792,8 @@ export const en: Record<MessageKey, string> = {
   'chat.agentNotice.label': 'Notification from {agent}',
   'chat.agentNotice.title': '{agent}: {title}',
   'chat.agentNotice.untitled': '{agent} sent a notification',
+  /* S4-b step 2: attachments are not wired to the new backend yet (step 9). */
+  'chat.nextAttachmentsPending': 'The new backend does not take attachments yet; this message was not sent',
 
   /* ── tool card (C2-a: one card, head row, three streaming stages) ───── */
   'chat.tool.lines': '{n} lines',

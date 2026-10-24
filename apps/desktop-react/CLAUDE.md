@@ -215,6 +215,25 @@ prod 档 reload / forceReload / zoom* / toggleDevTools / close **一个都不放
 
 **执法**:`npm run ui:consume` 的三条**零基线硬闸** `keydown-outside-focus` / `focus-outside-focus` / `active-element-read`(不进 baseline 文件,一条新命中直接红;确实该留的在命中处上方 8 行内写 `ui-consume-allow: <规则> — <理由>`),加真机门 `npm run gate:focus`(十二个场景,已进 `npm run verify`)。交互时序类改动**必须真机对照**,jsdom 的绿不算数(08-30 判例)。
 
+## 数据层新旧两套(S4-b,10-24 立;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §2)
+
+开关 `ONETHING_BACKEND_NEXT=1` 时壳连新后端,关着时界面逐字不变。两套数据层并存到 S4-e,三条防分叉的规矩:
+
+- **只有一个事实,只有三处许读**:`backendKind()`(`src/platform/backend-kind.ts`,来源是 `host:connection` 回执的
+  `backend` 一格,浏览器壳是 vite 的 define)只许出现在 `data/backends.ts`、`main.tsx` 的启动表、`platform/connection.ts`
+  三处,单测 `src/platform/backend-kind.test.ts` 扫源码钉着(零基线,注释也算)。组件里**没有** `if (next)`:每个业务一层
+  接口(`ChatBackend`、`SessionsBackend` …)、两套实现,只经 `chooseBackend({ legacy, next })` 挑 —— 候选是**模块级常量
+  工厂**(用到才造、按工厂身份造一次;每次现写箭头等于每次造新的),只有新实现的业务只交 `next`。挑实现的人一律排在连通
+  之后(那一格连通时才落定;会话投影因此挪进了 `main.tsx` 连通之后那一段)。
+- **`*-legacy.ts` 冻结**:只修 bug;新行为只落在 `src/data/next/` 的新实现上(每个业务一只类)。
+- **共用的纯函数两边都用**:乐观条认领(`chat-fold.ts` 的 `reconcileOverlay` / `userMessageIds`)、跟随、`assemble`、
+  呈现器不写第二份;新实现只把新词汇摆成同一份 `ChatSourceState` / `SessionSummary`(`data/next/folded-view.ts`、
+  `card-summary.ts`)。
+
+`src/data/next/**` 是旧壳里**唯一**许引 `@onething/contract/*` 与 `@onething/client-next` 的 client / transport 两个子路径的
+地方(总入口带 `node:fs`,`discovery` 是 node 专用的;`@onething/backend-next` 一律不许),`old-import-gate` 与
+`boundary:gate` 各钉一半。S4-e 删 `*-legacy.ts`、`backends.ts` 的岔口与旧 port,再把 `data/next/` 用 `git mv` 平移回 `data/`。
+
 ## 施工纪律
 
 - **状态先行(09-01 用户令:「实现我给你的设计方案之前,先把组件的生命周期、UI 生命状态、UI 交互状态思考清楚,再进行实现」)**:实现任何设计稿/方案前,先产出该组件的**三张状态表**并对着它施工——①生命周期(挂载/首载/换宿主/卸载,含它在每种落点形态下的形:面板内/浮窗/舞台/盖/架子——**换一种宿主就是一次生命周期事件**,檐怎么合、滚动谁管、尺寸谁定都要在表里回答);②UI 生命状态(empty/loading/ready/error/超量);③UI 交互状态(rest/hover/focus/active/pending/disabled)。表随交卷报。判例:查看器接进浮窗落点时没想过「浮窗檐+查看器檐」的合并与「浮窗内滚动谁管」,产出双檐叠加、内容截断、无滚动条。

@@ -335,6 +335,15 @@ run('gate:chat-follow', 'npm', ['run', '--silent', 'gate:chat-follow'])
 run('gate:composer-leaf', 'npm', ['run', '--silent', 'gate:composer-leaf'])
 run('gate:continuity', 'npm', ['run', '--silent', 'gate:continuity'])
 /*
+ * `gate:next-chat`(S4-b 笔 2,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6):开关
+ * `ONETHING_BACKEND_NEXT=1` 时桌面那条「第一条路」—— 列表第一页、打开、发一句、流式、新建、停止。
+ * 与 `gate:continuity` 同族:判的是**有没有、对不对、几条**(行在不在、正文与账本逐字相等、发送键翻没翻、
+ * 账本里那一轮的结局),唯一一格毫秒判据是流式期间 ≥50ms 长帧个数判 0(余量一个数量级);首屏毫秒只报不判
+ * (预算是笔 3 的 `gate:next-chat-layout`)。它自己打一份产物进 `node_modules/.cache/gate-next-desktop`
+ * (不覆盖 `dist/` 与 `dist-electron/`),屏外档、临时 store 与 user-data-dir、假服务商,自己收尸。
+ */
+run('gate:next-chat', 'npm', ['run', '--silent', 'gate:next-chat'])
+/*
  * ── 终端与浏览器那两道门(T2,2026-09-12)────────────────────────────────────
  *
  * 进得来的理由与上面那几条同源,判据仍旧是「余量够不够、会不会随机器状况随机

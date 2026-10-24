@@ -6,6 +6,7 @@ import './assets/fonts/fonts.css'
 import './styles/global.css'
 import App from './App'
 import { whenConnected } from './platform/connection'
+import { backendKind } from './platform/backend-kind'
 import { useSessionsSource } from './data/sessions-source'
 import { useAgentsSource } from './data/agents-source'
 import { useModelsSource } from './data/models-source'
@@ -96,12 +97,6 @@ startStage()
 
 startWorkbench()
 
-// 「当前会话」那条投影(W5-b):树 → `expose.currentSessionId` / `envSessionId`
-// + 聊天数据机器那本引用账。**排在 `startWorkbench()` 之后**:它开工那一刻要读
-// 一棵已经播过种的树。同样一个字节的网都不碰;幂等。判词在
-// `content/session-projection.ts`(接线为什么不在模块作用域里,那儿也写着)。
-startSessionProjection()
-
 const root = document.getElementById('root')
 if (!root) throw new Error('#root not found')
 
@@ -116,9 +111,50 @@ void startBackendHost()
 // 连不通也照常挂载 —— 外壳不依赖数据面,错误留在 `window.__d0.error` 上,
 // 会话侧则在总览里显示「没连上 core」的空态(D1:**不回退 mock**)。
 void whenConnected().finally(() => {
+  /*
+   * 「当前会话」那条投影(W5-b):树 → `expose.currentSessionId` / `envSessionId`
+   * + 聊天数据机器那本引用账。**排在 `startWorkbench()` 之后**:它开工那一刻要读
+   * 一棵已经播过种的树。幂等。判词在 `content/session-projection.ts`(接线为什么不在
+   * 模块作用域里,那儿也写着)。
+   *
+   * **S4-b 笔 2 起它排在连通之后、启动表第一项**:这一遍会按树上开着的会话造聊天数据机器,
+   * 而造哪一种机器要看这台壳连的是哪一种后端 —— 那一格在连通那一刻才落定
+   * (`platform/backend-kind.ts`)。排在连通之前,开关开着时造出来的会是旧机器。
+   * 挪到这里不改旧后端下的次序:React 本来就在这一段里才挂载,机器起底本来就要等连通,
+   * 它仍然排在会话列表与其余启动项之前(首屏那两条边照旧先宣布)。
+   */
+  startSessionProjection()
   // D1:会话数据源在这里启动一次(拉 listMeta + 订 SSE)。放在挂载之前是因为
   // 它自己是异步的 —— 组件挂上时看到的是 'loading',数据到了自然重渲染。
   void useSessionsSource.getState().start()
+  /*
+   * **以下几项只在旧后端下起**(S4-b 笔 2,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 2):
+   * agent 名册、模型、主题、壳侧资源登记、agent 提醒、凭证锁、工作区列表 —— 它们全走旧接口,新后端下
+   * 没有对应的那一面(模型与读数是笔 8,空间切换是笔 5,其余是 B 组 / 退役)。起了只会各自报一句
+   * 「旧接口不可用」。会话列表与聊天经 `data/backends.ts` 挑实现,两种后端下都起。
+   */
+  if (backendKind() === 'legacy') startLegacyOnlyServices()
+  /*
+   * `<StrictMode>` 是**开发构建里才有身体的东西**:模拟卸载 → 再挂载、effect 跑两遍
+   * 这些检查全部由 react-dom 的 development 版实现,production 版里它是空操作
+   * (S3 结案的反证读数逐字如此)。所以「让门也吃到那一串重挂」不是在这里加一个
+   * 开关能办到的事 —— 它是**换一份 react-dom**。那条路走的是构建产物:
+   * `npm run app:build:strict` 出一份 `dist-strict/`(development 模式的 `vite build`,
+   * 不是 dev server),由 `electron/main.ts` 的 `ONETHING_GATE_DIST` 指过去。
+   */
+  log.info('mounting shell')
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+})
+
+/**
+ * 只在旧后端下起的那几项(启动表里 `backendKind() === 'legacy'` 那一支;次序与搬家前逐字相同)。
+ * 只在连通之后被调一次。
+ */
+function startLegacyOnlyServices(): void {
   // agent 名册同理:连通后拉一次(失败自己重试一次就停)。拉不到不挡任何事 ——
   // 顶栏那枚徽退成「默认助手」,菜单里一行灰字说名册不可用。
   void useAgentsSource.getState().start()
@@ -155,18 +191,4 @@ void whenConnected().finally(() => {
   // **当前是哪个工作区**不在这一步:它读的是 localStorage,上面 startWorkspaceApply()
   // 早就贴好了 —— 后端没有「当前空间」这个概念(契约见 data/spaces-port.ts)。
   void useWorkspaceStore.getState().load()
-  /*
-   * `<StrictMode>` 是**开发构建里才有身体的东西**:模拟卸载 → 再挂载、effect 跑两遍
-   * 这些检查全部由 react-dom 的 development 版实现,production 版里它是空操作
-   * (S3 结案的反证读数逐字如此)。所以「让门也吃到那一串重挂」不是在这里加一个
-   * 开关能办到的事 —— 它是**换一份 react-dom**。那条路走的是构建产物:
-   * `npm run app:build:strict` 出一份 `dist-strict/`(development 模式的 `vite build`,
-   * 不是 dev server),由 `electron/main.ts` 的 `ONETHING_GATE_DIST` 指过去。
-   */
-  log.info('mounting shell')
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  )
-})
+}

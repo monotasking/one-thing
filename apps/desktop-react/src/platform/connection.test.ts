@@ -233,3 +233,61 @@ describe('D0 connection:推送流的五格状态', () => {
     expect(connectionStatus()).toBe('closed')
   })
 })
+
+/**
+ * 新后端那一支(S4-b 笔 2):宿主答 `backend: 'next'` → 不造旧客户端,探针换成 `backend.status`,
+ * 全局流那一格接到 `connectionStatus()`,`onethingClient()` 当场拒一句固定的话。fetch 换成假的:
+ * `/api/backend/status` 答一份状态,`/api/stream` 交一条推了 `ready` 就挂着的流。
+ */
+describe('D0 connection —— 新后端', () => {
+  const requests: string[] = []
+
+  beforeEach(() => {
+    vi.resetModules()
+    hoisted.httpOptions.length = 0
+    requests.length = 0
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input)
+      requests.push(url.replace('http://127.0.0.1:7', ''))
+      if (url.endsWith('/api/backend/status')) {
+        return new Response(JSON.stringify({ pid: 1, startedAt: 1, storeRoot: '/s', extensions: [], contracts: ['session', 'backend'] }))
+      }
+      if (url.endsWith('/api/stream')) {
+        const body = new ReadableStream<Uint8Array>({
+          start: (controller) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ kind: 'ready', pid: 1 })}\n\n`)),
+        })
+        return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+      }
+      return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: url } }), { status: 404 })
+    })
+    ;(window as unknown as { onethingHost: unknown }).onethingHost = {
+      getConnection: async () => ({ ok: true, baseUrl: 'http://127.0.0.1:7', token: 'tok', backend: 'next' }),
+    }
+  })
+
+  afterEach(async () => {
+    const { nextStream } = await import('../data/next/next-stream')
+    nextStream().close()
+    vi.unstubAllGlobals()
+    delete (window as { onethingHost?: unknown }).onethingHost
+  })
+
+  it('落定为 next;不造旧传输;探针是一次 backend.status;推送流那一格接上', async () => {
+    const { whenConnected, connectionStatus } = await import('./connection')
+    const { backendKind } = await import('./backend-kind')
+    const probe = await whenConnected()
+    expect(backendKind()).toBe('next')
+    expect(probe).toMatchObject({ hosted: true, backend: 'next', rpcOk: true, baseUrl: 'http://127.0.0.1:7' })
+    expect(probe.error).toBeUndefined()
+    expect(hoisted.httpOptions).toEqual([])
+    expect(requests).toContain('/api/backend/status')
+    for (let i = 0; i < 50 && connectionStatus() !== 'live'; i += 1) await tick()
+    expect(connectionStatus()).toBe('live')
+  })
+
+  it('onethingClient() 当场拒一句固定的话(不去打 404)', async () => {
+    const { onethingClient, LEGACY_CLIENT_REFUSED_ON_NEXT } = await import('./connection')
+    await expect(onethingClient()).rejects.toThrow(LEGACY_CLIENT_REFUSED_ON_NEXT)
+    expect(requests.filter((url) => url.includes('/api/rpc'))).toEqual([])
+  })
+})

@@ -53,6 +53,13 @@
  * 跑法:`node scripts/gate-chat.mjs`
  * (仓根先 `bun run server:build`,本目录先 `npm run app:build`)。
  * 可重复:每次一个全新的临时 store,跑完删干净。
+ *
+ * ── 不抢用户的机器(S4-b 笔 2 补的两处)──────────────────────────────────
+ * 从前 `electron.launch` 既没给临时 `--user-data-dir`(落到用户正在用的那份 Chromium profile),也没给离屏
+ * 开关(窗口会抢前台)。现在与 `gate-sessions` 等门同一套:自己的 `--user-data-dir`(跑完删)、
+ * `ONETHING_GATE_HEADLESS` + `ONETHING_GATE_OFFSCREEN`(屏外 `showInactive`,不抢焦点也不被 1Hz 节流)、
+ * CDP 补焦点。`ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口让门跑一份不在
+ * `dist-electron/` / `dist/` 里的产物(工作区改动不必覆盖用户正在用的那两份)。
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -68,7 +75,11 @@ import electronBinary from 'electron'
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
 const serverEntry = path.join(repoRoot, 'dist/server/main.js')
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
+/** 渲染层产物那一份(与 `electron/main.ts` 的 `ONETHING_GATE_DIST` 同一条读法:相对 appRoot 或绝对路径)。 */
+const distIndex = path.resolve(appRoot, process.env.ONETHING_GATE_DIST || 'dist', 'index.html')
 
 const SESSION_NAME = 'D3 门 · 聊天流'
 /** ① 在 React 输入框里敲的那句。 */
@@ -199,12 +210,13 @@ async function main() {
     console.error(`[d3-gate] 找不到 ${path.relative(repoRoot, serverEntry)} —— 先在仓根跑 \`bun run server:build\``)
     process.exit(1)
   }
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(distIndex)) {
     console.error('[d3-gate] 找不到构建产物 —— 先跑 `npm run app:build`')
     process.exit(1)
   }
 
   const store = await mkdtemp(path.join(tmpdir(), 'd3-gate-'))
+  const userDataDir = await mkdtemp(path.join(tmpdir(), 'd3-gate-udd-'))
   let server
   let app
   try {
@@ -233,10 +245,21 @@ async function main() {
     console.log('\n[2/7] 拉起应用,进这条会话')
     app = await electron.launch({
       executablePath: electronBinary,
-      args: [mainEntry],
-      env: { ...process.env, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ONETHING_REACT_DEV_SERVER_URL: '' },
+      args: [mainEntry, `--user-data-dir=${userDataDir}`],
+      env: {
+        ...process.env,
+        ONETHING_STORE_PATH: store,
+        ONETHING_CREDENTIALS_KEYRING: 'file',
+        ONETHING_REACT_DEV_SERVER_URL: '',
+        // 屏外、不抢焦点(判词在 `electron/main.ts` 的 `GATE_OFFSCREEN` 上;两个开关一起传)。
+        ONETHING_GATE_HEADLESS: '1',
+        ONETHING_GATE_OFFSCREEN: '1',
+      },
     })
     const page = await app.firstWindow()
+    // 窗子不在前台:焦点由 CDP 补(与 gate-sessions / gate-focus 同一手)。
+    const cdp = await app.context().newCDPSession(page)
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
     const probe = await waitFor('渲染层完成一次 RPC 往返', async () => {
       const value = await page.evaluate(() => window.__d0 ?? null)
       return value && value.rpcOk ? value : undefined
@@ -384,7 +407,10 @@ async function main() {
     if (app) await app.close().catch(() => {})
     if (server && pidAlive(server.pid)) server.kill('SIGTERM')
     await delay(600)
+    // 等 core 真的退了再删 store:它收尾时还会写缓存与日志,删早了会在临时目录里留下一截(最多再等 6 秒)。
+    for (let waited = 0; server && pidAlive(server.pid) && waited < 6000; waited += 100) await delay(100)
     await rm(store, { recursive: true, force: true })
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {})
   }
 }
 

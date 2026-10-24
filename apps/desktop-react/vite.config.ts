@@ -37,6 +37,16 @@ export default defineConfig(({ mode }) => {
     // 相对 `outDir` 的落点与 4a 之前逐字相同,桌面泳道没有任何行为变化。
     root: __dirname,
     plugins: [react(), ...(isWebShell ? [onethingDevApiProxy()] : [])],
+    /*
+     * **浏览器壳连哪一种后端**(S4-b 笔 2,`src/platform/backend-kind.ts`)。桌面壳以 `host:connection`
+     * 回执里的 `backend` 一格为准,这一格只给没有宿主的浏览器壳:web 模式下认同一个开关
+     * `ONETHING_BACKEND_NEXT=1`,桌面模式恒为 `legacy`。dev 代理认新后端的 store 是笔 12 的事。
+     */
+    define: {
+      __ONETHING_BROWSER_BACKEND__: JSON.stringify(
+        isWebShell && process.env.ONETHING_BACKEND_NEXT === '1' ? 'next' : 'legacy',
+      ),
+    },
     resolve: {
       // `@onething/*` 一条 alias 都没有:core / runtime / backend / client 都是真
       // workspace 包,走 node 解析 + 各自 package.json 的 exports(从仓根

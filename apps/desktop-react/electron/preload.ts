@@ -22,7 +22,7 @@ import type { NativeViewBridge, NativeViewPush, NativeViewRequest } from './nati
 export type { NativeViewBridge, NativeViewPush, NativeViewRequest }
 
 export type HostConnectionResult =
-  | { ok: true; baseUrl: string; token?: string }
+  | { ok: true; baseUrl: string; token?: string; backend?: 'legacy' | 'next' }
   | { ok: false; error: string }
 
 const clientAction: ClientActionBridge = action => ipcRenderer.invoke(CLIENT_ACTION_CHANNEL, action)

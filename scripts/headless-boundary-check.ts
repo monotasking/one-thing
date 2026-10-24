@@ -7046,8 +7046,49 @@ const CLIENT_SIDE_ALLOWED_ESCAPES: Array<{ from: string; to: string }> = [
   { from: 'apps/desktop-react/src', to: 'apps/desktop-react/electron/native-view-protocol' },
 ]
 
+/**
+ * **新后端的数据层是旧壳里唯一许碰新世界的地方**(S4-b 笔 2,`docs/design/rewrite-2026-10/desktop-data-layer.md`
+ * §6 笔 2):`apps/desktop-react/src/data/next/**` 许引 `@onething/contract/*` 与 `@onething/client-next` 的
+ * client / transport 两个子路径。仍禁 `@onething/backend-next`、client-next 总入口(它带 `node:fs`,进不了渲染层)
+ * 与 `client-next-discovery`(发现文件是 node 专用的那一面)。`old-import-gate` 守同一句,两道门各管一半。
+ */
+const CLIENT_SIDE_NEXT_DATA_DIR = 'apps/desktop-react/src/data/next'
+const CLIENT_SIDE_NEXT_CLIENT_SUBPATHS = new Set(['@onething/client-next/client-next-client', '@onething/client-next/client-next-transport'])
+
+/** client 侧一个非相对说明符该不该红(相对路径那一半在调用处判)。 */
+function clientSidePackageImportForbidden(file: string, specifier: string): boolean {
+  if (!/^@onething\//.test(specifier)) return false
+  if (/^@onething\/backend-client(?:\/|$)/.test(specifier)) return false
+  const inNextData = isInside(path.join(root, CLIENT_SIDE_NEXT_DATA_DIR), file)
+  if (inNextData && (specifier.startsWith('@onething/contract/') || CLIENT_SIDE_NEXT_CLIENT_SUBPATHS.has(specifier))) return false
+  return true
+}
+
+/**
+ * 上面那条放行的自检夹具:放行只放 `data/next/**` 里那几个说明符,别处引契约照样红。判据一变、夹具不对,
+ * 这里交回的那几行会让整条断言红(放行写宽了与写窄了一样不许静默)。
+ */
+function clientSideNextAllowanceSelfTest(): string[] {
+  const at = (relative: string) => path.join(root, relative)
+  const cases: Array<{ file: string; specifier: string; forbidden: boolean }> = [
+    { file: 'apps/desktop-react/src/data/chat-source.ts', specifier: '@onething/contract/session', forbidden: true },
+    { file: 'apps/desktop-react/src/platform/connection.ts', specifier: '@onething/client-next/client-next-transport', forbidden: true },
+    { file: 'packages/backend-client/client.ts', specifier: '@onething/contract/session', forbidden: true },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/contract/session', forbidden: false },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/client-next/client-next-client', forbidden: false },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/client-next/client-next-transport', forbidden: false },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/client-next', forbidden: true },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/client-next/client-next-discovery', forbidden: true },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/backend-next/session', forbidden: true },
+    { file: 'apps/desktop-react/src/data/next/x.ts', specifier: '@onething/backend/session', forbidden: true },
+  ]
+  return cases
+    .filter(({ file, specifier, forbidden }) => clientSidePackageImportForbidden(at(file), specifier) !== forbidden)
+    .map(({ file, specifier, forbidden }) => `self-test: ${file} → ${specifier} should be ${forbidden ? 'forbidden' : 'allowed'}`)
+}
+
 function checkClientImportsOnlySharedAndBackendClient(): void {
-  const lines: string[] = []
+  const lines: string[] = [...clientSideNextAllowanceSelfTest()]
   for (const side of CLIENT_SIDE_ROOTS) {
     const sideRoot = path.join(root, side.root)
     const escapes = CLIENT_SIDE_ALLOWED_ESCAPES
@@ -7065,13 +7106,12 @@ function checkClientImportsOnlySharedAndBackendClient(): void {
           if (isInside(sideRoot, target)) return false
           return !escapes.some(allowed => target.replace(/\.(ts|js)$/, '') === allowed)
         }
-        if (/^@onething\//.test(specifier)) return !/^@onething\/backend-client(?:\/|$)/.test(specifier)
-        return false
+        return clientSidePackageImportForbidden(file, specifier)
       }))
     }
   }
   assertNoMatches(
-    'client side (apps/desktop-react/src, apps/mobile, packages/backend-client) imports only @shared/*, @onething/backend-client and itself',
+    'client side (apps/desktop-react/src, apps/mobile, packages/backend-client) imports only @shared/*, @onething/backend-client and itself (plus the new-backend data layer src/data/next/** → @onething/contract/* and the client-next client/transport subpaths)',
     lines,
   )
 }

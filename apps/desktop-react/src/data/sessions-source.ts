@@ -20,7 +20,8 @@ import type { Mutation, QuerySnapshot } from './kernel'
 import { sessionsPort } from './sessions-port'
 import { chooseBackend } from './backends'
 import type { SessionsBackend, SessionsPushTarget } from './sessions-backend'
-import { legacySessionsBackend } from './sessions-backend-legacy'
+import { legacySessionsBackend, updateWorkdir } from './sessions-backend-legacy'
+import { NextSessionsBackend } from './next/session-list-next'
 
 /**
  * 会话侧的**真数据源**(D1)。全应用一个:总览 / 检索面板会话侧 / QuickLook /
@@ -333,9 +334,14 @@ function sameSession(a: SessionSummary, b: SessionSummary): boolean {
   )
 }
 
-/** 这一侧用哪套实现(挑的判据只在 `backends.ts`)。 */
+/**
+ * 这一侧用哪套实现(挑的判据只在 `backends.ts`)。候选是函数:新实现用到时才造、造一次。
+ * 两个工厂都是模块级常量 —— `chooseBackend` 按工厂的身份记住造出来的那一份。
+ */
+const legacySessions = (): SessionsBackend => legacySessionsBackend
+const nextSessions = (): SessionsBackend => new NextSessionsBackend()
 function sessionsBackend(): SessionsBackend {
-  return chooseBackend({ legacy: legacySessionsBackend })
+  return chooseBackend({ legacy: legacySessions, next: nextSessions })
 }
 
 /**
@@ -732,6 +738,17 @@ export const sessionMutation: Mutation<SessionWrite, SessionWriteResult> = creat
   },
 
   run: async (input) => {
+    /*
+     * 建会话那一口经接缝走(S4-b 笔 2):新后端下它是 `session.create`,旧后端下是下面这几口写原样
+     * 搬过去的那一份(`sessions-backend-legacy.ts` 的 `create`)。排在拿端口之前 —— 新后端下没有
+     * 旧端口可拿。归属当场落定那一条照旧:后端不认识「当前空间」,每次建都显式带上。
+     */
+    if (input.kind === 'create') {
+      return {
+        kind: 'create',
+        outcome: await sessionsBackend().create({ spaceId: currentSpaceId(), projectId: input.projectId }),
+      }
+    }
     const port = await sessionsPort()
     if (input.kind === 'workdir') {
       return { kind: 'workdir', outcome: await updateWorkdir(port, input.sessionId, input.workingDirectory) }
@@ -742,33 +759,8 @@ export const sessionMutation: Mutation<SessionWrite, SessionWriteResult> = creat
     if (input.kind === 'rename') {
       return { kind: 'rename', outcome: await renameSession(port, input.sessionId, input.newName) }
     }
-    if (input.kind === 'delete') {
-      return { kind: 'delete', outcome: await deleteSession(port, input.sessionId) }
-    }
-
-    let created
-    try {
-      // **归属当场落定**:后端不认识「当前空间」(那是 window 级状态),
-      // 所以每次建都得显式带上 —— 漏了这一格,新会话会静默落进 default,
-      // 而用户明明站在别的工作区里(Vue 壳 `stores/sessions.ts:699` 同一手)。
-      created = await port.create({ workspaceId: currentSpaceId() })
-    } catch (error) {
-      return { kind: 'create', outcome: { ok: false, error: messageOf(error) } }
-    }
-    if (!created?.success || !created.session?.id) {
-      return { kind: 'create', outcome: { ok: false, error: created?.error || 'sessions.create 未成功' } }
-    }
-    const sessionId = created.session.id
-    if (!input.projectId) return { kind: 'create', outcome: { ok: true, sessionId } }
-
-    // 落目录失败不回滚(理由见 `CreateSessionOutcome`):会话已经在了,只是没归
-    // 到那个项目。但失败**必须说出去** —— 从前这里吞异常、也不看应答的
-    // `success:false`,沙箱拒绝(http 面)就这样无声蒸发过一回。
-    const landed = await updateWorkdir(port, sessionId, input.projectId)
-    return {
-      kind: 'create',
-      outcome: landed.ok ? { ok: true, sessionId } : { ok: true, sessionId, workdirError: landed.error },
-    }
+    // 建会话那一口已经在最前面经接缝走了,剩下的只有删除。
+    return { kind: 'delete', outcome: await deleteSession(port, input.sessionId) }
   },
 
   /*
@@ -848,23 +840,6 @@ async function deleteSession(
     const deleted = await port.delete(sessionId)
     if (!deleted?.success) {
       return { ok: false, error: deleted?.error || 'sessions.delete 未成功' }
-    }
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: messageOf(error) }
-  }
-}
-
-/** 换目录那一发的两种「没成」收成同一种答案:后端说不行,与端口自己抛。 */
-async function updateWorkdir(
-  port: Awaited<ReturnType<typeof sessionsPort>>,
-  sessionId: string,
-  workingDirectory: string,
-): Promise<WorkdirOutcome> {
-  try {
-    const updated = await port.updateWorkingDirectory(sessionId, workingDirectory)
-    if (!updated?.success) {
-      return { ok: false, error: updated?.error || 'sessions.updateWorkingDirectory 未成功' }
     }
     return { ok: true }
   } catch (error) {

@@ -1,4 +1,5 @@
 import type { SessionSummary } from '../expose/types'
+import type { CreateSessionOutcome } from './sessions-source'
 
 /**
  * **会话列表的接缝**(S4-b 笔 1;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.2)。
@@ -22,6 +23,14 @@ export interface SessionsBackend {
    * (调用方先订上再拉,拉的那一刻起的推送不能漏),交回的函数把这一次订的全部退掉。
    */
   listen: (target: SessionsPushTarget) => Promise<() => void>
+  /**
+   * 建一条会话(S4-b 笔 2 加;改名 / 置顶 / 删 / 换目录这几口写留给笔 5)。`spaceId` 是调用方此刻
+   * 站着的空间(后端不认识「当前空间」),`projectId` 是要落的工作目录,null = 不属于任何项目。
+   *
+   * 失败是**返回值**而不是抛出,与 `sessionMutation` 的接缝纪律同一条(判词在那只 mutation 头上):
+   * 后端的原话要原样交给调用方去说。拿不到端口那一档照旧抛(调用方那一层把它收成同一种答案)。
+   */
+  create: (input: { spaceId: string; projectId: string | null }) => Promise<CreateSessionOutcome>
 }
 
 /**

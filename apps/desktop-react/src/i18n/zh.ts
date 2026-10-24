@@ -922,6 +922,8 @@ export const zh = {
   'chat.agentNotice.label': '{agent} 的通知',
   'chat.agentNotice.title': '{agent}:{title}',
   'chat.agentNotice.untitled': '{agent} 发来通知',
+  /* S4-b 笔 2:连新后端时附件还没接上(笔 9),带文件的那一条当场变失败、说这一句。 */
+  'chat.nextAttachmentsPending': '新后端还不收附件,这一条没有发出去',
 
   /* ── 工具卡(C2-a:一种卡 / 头行 / 三段流中态)──────────────────────────
    * 成果词是**事实的复述**,不是打卡词:「N 行」「+a −d」「退出 0」都在说这次
