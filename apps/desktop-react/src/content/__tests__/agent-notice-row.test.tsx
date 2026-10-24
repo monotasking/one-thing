@@ -3,6 +3,7 @@ import { act, render, waitFor } from '@testing-library/react'
 import { ChatStream } from '../ChatStream'
 import { configureChatPort } from '../../data/chat-port'
 import { chatSources } from '../../data/chat-source'
+import type { LedgerNotice } from '../../data/chat-view-types'
 import { useExposeStore } from '../../expose/store'
 import { useStageStore } from '../../stage/store'
 import {
@@ -173,5 +174,69 @@ describe('系统行:按时间插在消息之间', () => {
       receiveAgentNotice(frame({ sessionId: 'other' }), { isSessionOnScreen: () => true })
     })
     expect(container.querySelector('[data-agent-notice]')).toBeNull()
+  })
+})
+
+describe('账本里的通知(新后端的 notice/posted,S4-b 笔 6b):照数据层给的锚点摆,点一下去来源会话', () => {
+  beforeEach(() => {
+    chatSources.ensure(SESSION).getState().reset()
+  })
+
+  const ledgerNotice = (patch: Partial<LedgerNotice> & Pick<LedgerNotice, 'id'>): LedgerNotice => ({
+    level: 'info',
+    who: 'T1 查超时 的回复',
+    message: '日志里没有超时',
+    ...patch,
+  })
+
+  it('有锚点的排在那条消息之前,没锚点的排在最后一条之后;同一种系统行,不带 data-message-id', async () => {
+    const { container } = await mountStream()
+    await act(async () => {
+      chatSources.ensure(SESSION).setState({
+        ledgerNotices: [
+          ledgerNotice({ id: 'n1', beforeMessageId: 'm2', openSessionId: 'thread-t' }),
+          ledgerNotice({ id: 'n2', who: '另一条会话 的状态', message: '跑完了' }),
+        ],
+      })
+    })
+    const rows = Array.from(container.querySelectorAll('[data-ledger-notice]')) as HTMLElement[]
+    expect(rows.map((row) => row.getAttribute('data-agent-notice'))).toEqual(['n1', 'n2'])
+    expect(rows[0].hasAttribute('data-message-id')).toBe(false)
+    expect((rows[0].previousElementSibling as HTMLElement).getAttribute('data-message-id')).toBe('m1')
+    expect((rows[0].nextElementSibling as HTMLElement).getAttribute('data-message-id')).toBe('m2')
+    expect((rows[1].previousElementSibling as HTMLElement).getAttribute('data-message-id')).toBe('m2')
+    expect(rows[0].textContent).toContain('T1 查超时 的回复')
+    expect(rows[0].textContent).toContain('日志里没有超时')
+  })
+
+  it('来源是别的会话:整行是一颗按钮,按下进那条会话(进会话的唯一编排点);来源缺席的那一行是纯陈述', async () => {
+    const enterSession = vi.fn()
+    const original = useExposeStore.getState().enterSession
+    useExposeStore.setState({ enterSession })
+    try {
+      const { container } = await mountStream()
+      await act(async () => {
+        chatSources.ensure(SESSION).setState({
+          ledgerNotices: [ledgerNotice({ id: 'n1', openSessionId: 'thread-t' }), ledgerNotice({ id: 'n2' })],
+        })
+      })
+      const [open, plain] = Array.from(container.querySelectorAll('[data-ledger-notice]')) as HTMLElement[]
+      expect(plain.querySelector('button')).toBeNull()
+      expect(plain.querySelector('[role="note"]')).toBeTruthy()
+      const button = open.querySelector('button[data-notice-open]') as HTMLButtonElement
+      expect(button).toBeTruthy()
+      await act(async () => {
+        button.click()
+      })
+      await waitFor(() => expect(enterSession).toHaveBeenCalledWith('thread-t'))
+    } finally {
+      useExposeStore.setState({ enterSession: original })
+    }
+  })
+
+  it('旧机器不写这一格:一行都不画', async () => {
+    const { container } = await mountStream()
+    expect(chatSources.ensure(SESSION).getState().ledgerNotices).toBeUndefined()
+    expect(container.querySelector('[data-ledger-notice]')).toBeNull()
   })
 })

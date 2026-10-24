@@ -77,6 +77,53 @@ describe('折账金样', () => {
   })
 })
 
+describe('插话并进哪一次请求(steeredInto)', () => {
+  const steeredOf = (records: readonly SealedSessionRecord[]) => Object.fromEntries(foldAll('steer', records).messages.flatMap((m) => (m.role === 'user' ? [[m.id, m.steeredInto ?? null]] : [])))
+
+  it('steering 金样:一轮跑着时同来源的话记成「并进这一轮下一次请求」;两句并进同一次;一轮自己的那句与中止前没等到下一次请求的那句不记', () => {
+    expect(steeredOf(readLedger('steering'))).toEqual({
+      m1: null,
+      m2: { runId: 'r1', requestIndex: 1 },
+      m3: null,
+      m4: { runId: 'r2', requestIndex: 1 },
+      m5: { runId: 'r2', requestIndex: 1 },
+      m6: null,
+    })
+  })
+
+  it('记在第一次带上它的那次请求上,之后的请求不改;别的分支、排队的(queuedFor)、在 run/start 之前就落账的都不记', () => {
+    const base = readLedger('steering').slice(0, 4)
+    const more = (from: number, rest: Array<{ type: string; data: Record<string, unknown> }>) => rest.map((r, i) => ({ ...r, seq: from + i, time: 7000 + i }) as SealedSessionRecord)
+    const recipe = (requestIndex: number) => ({ type: 'request/recipe', data: { runId: 'r1', requestIndex, providerId: 'fake', modelId: 'fake-1', systemHash: 's', messages: [], environmentHash: 'e' } })
+    const user = (id: string, extra: Record<string, unknown> = {}) => ({ type: 'message/user', data: { id, branchId: 'main', content: id, attachments: [], source: 'user', ...extra } })
+    const records = [
+      ...base.slice(0, 3),
+      ...more(4, [user('before')]),
+      { ...base[3], seq: 5 },
+      ...more(6, [
+        recipe(0),
+        user('same'),
+        user('queued', { queuedFor: 'r-next' }),
+        { type: 'branch/created', data: { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'm1' } },
+        user('other-branch', { branchId: 'b1' }),
+        recipe(1),
+        recipe(2),
+      ]),
+    ]
+    expect(steeredOf(records)).toEqual({ m1: null, before: null, same: { runId: 'r1', requestIndex: 1 }, queued: null, 'other-branch': null })
+  })
+
+  it('只换被记上的那几条:别的消息对象原样', () => {
+    const records = readLedger('steering')
+    const at = records.findIndex((r) => r.type === 'request/recipe' && (r.data as { requestIndex: number }).requestIndex === 1)
+    const before = foldAll('steer', records.slice(0, at))
+    const after = fold(before, records[at])
+    expect(after.messages[0]).toBe(before.messages[0])
+    expect(after.messages[2]).not.toBe(before.messages[2])
+    expect(after.messages[2]).toMatchObject({ id: 'm2', steeredInto: { runId: 'r1', requestIndex: 1 } })
+  })
+})
+
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value)

@@ -1,5 +1,5 @@
 import { perfSpan } from '../../services/perf'
-import type { ProjectedMessage } from '../../data/chat-fold'
+import type { ProjectedMessage } from '../../data/chat-view-types'
 import { messageStamp } from '../../data/chat-materialize'
 import type { SegmentModel } from '../model/segments'
 // 段表装好(副作用 import):生产者住在各自的 kind 文件里,这一行之后表上才有它们。

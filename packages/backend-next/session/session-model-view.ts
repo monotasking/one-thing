@@ -1,7 +1,7 @@
 import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
-import { messagesOnBranch, onBranchChain } from '@onething/contract/session-branch'
-import type { FoldedCompaction, FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain } from '@onething/contract/session-branch'
+import type { FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
@@ -82,11 +82,6 @@ function toolUsageSegment(usage: readonly { id: string; usage: string }[]): Syst
   return { id: TOOL_USAGE_SEGMENT_ID, text: `<tool-usage>\n${sections.join('\n\n')}\n</tool-usage>`, order: TOOL_USAGE_SEGMENT_ORDER }
 }
 
-interface PlacedMessage {
-  readonly message: FoldedMessage
-  readonly at: number
-}
-
 export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMessage[] {
   const visible = messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
   const compacted = applyCompaction(visible, fold)
@@ -114,29 +109,6 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
   return out
 }
 
-function inRunOrder(messages: readonly FoldedMessage[]): PlacedMessage[] {
-  const runs = new Set(messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
-  const waitingFor = new Map(messages.flatMap((m) => (m.role === 'user' && m.queuedFor !== undefined ? [[m.id, m.queuedFor] as const] : [])))
-  const answeredElsewhere = new Map<string, string>()
-  for (const message of messages) {
-    const run = message.role === 'assistant' ? waitingFor.get(message.userMessageId) : undefined
-    if (run !== undefined && !runs.has(run)) answeredElsewhere.set(run, message.id)
-  }
-  const queued = new Map<string, FoldedUserMessage[]>()
-  for (const message of messages) {
-    if (message.role !== 'user' || message.queuedFor === undefined) continue
-    const run = answeredElsewhere.get(message.queuedFor) ?? message.queuedFor
-    queued.set(run, [...(queued.get(run) ?? []), message])
-  }
-  const out: PlacedMessage[] = []
-  for (const message of messages) {
-    if (message.role === 'user' && message.queuedFor !== undefined) continue
-    if (message.role === 'assistant') for (const waited of queued.get(message.id) ?? []) out.push({ message: waited, at: message.seq })
-    out.push({ message, at: message.seq })
-  }
-  return out
-}
-
 function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
   const lines = [`【来自 ${notice.from.title ?? notice.from.sessionId}】`, notice.text]
   if (notice.attachments.length > 0) lines.push(`附件:${notice.attachments.map((attachment) => attachment.name).join('、')}`)
@@ -160,19 +132,6 @@ function compactionProblem(throughMessageId: string, visible: readonly FoldedMes
   const previous = compactionOn(visible, fold)
   if (previous !== null && visible.findIndex((m) => m.id === previous.throughMessageId) >= index) return '落点只能比上一次压缩更晚'
   return null
-}
-
-function compactionOn(visible: readonly FoldedMessage[], fold: FoldedSession): FoldedCompaction | null {
-  const positions = new Map(visible.map((m, index) => [m.id, index]))
-  let furthest: FoldedCompaction | null = null
-  let furthestAt = -1
-  for (const compaction of fold.compactions) {
-    const at = positions.get(compaction.throughMessageId)
-    if (at === undefined || at < furthestAt) continue
-    furthest = compaction
-    furthestAt = at
-  }
-  return furthest
 }
 
 function applyCompaction(messages: FoldedMessage[], fold: FoldedSession): { readonly messages: FoldedMessage[]; readonly afterSeq: number } {

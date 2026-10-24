@@ -1,7 +1,8 @@
 import type { PresentedResource } from '@shared/events/session-commands'
 import type { PermissionResponse } from '@shared/ipc/permissions'
 import type { StoreApi } from 'zustand/vanilla'
-import type { OverlayEntry, ProjectedMessage } from './chat-fold'
+import type { OverlayEntry } from './chat-fold'
+import type { LedgerNotice, ProjectedMessage } from './chat-view-types'
 import type { ResolvedSegment } from '../references/segment'
 import type { PermissionAsk } from './permission-ask'
 import type { PageResultReference } from './page-results'
@@ -41,6 +42,11 @@ export interface ChatSourceState {
   activeMessageId?: string
   /** overlay 车道:待送出 / 送不出去的消息,加本地提示。 */
   overlay: OverlayEntry[]
+  /**
+   * **别的会话推到这条会话账本里的通知**(新后端的 `notice/posted`,S4-b 笔 6b):按 seq 排好,每条说清排在哪条消息
+   * 之前,聊天区照这一格把它们摆成系统行。旧后端没有这件事 —— 缺席 = 一条都没有(旧机器不写这一格)。
+   */
+  ledgerNotices?: readonly LedgerNotice[]
   /**
    * **审批车道**:此刻挂在这条会话上的权限卡,按 `toolCallId` 对齐
    * (为什么它不长在折叠产物的 toolCall 上,写在 `data/permission-ask.ts` 头上)。

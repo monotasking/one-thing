@@ -1,4 +1,4 @@
-import type { FoldedBranch, FoldedMessage, FoldedSession } from './session-fold.js'
+import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedSession, FoldedUserMessage } from './session-fold.js'
 
 export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {
   return fold.messages.filter(onBranchChain(fold, branchId))
@@ -16,4 +16,45 @@ export function onBranchChain(fold: FoldedSession, branchId: string): (item: { r
     current = branch.parentBranchId
   }
   return (item) => chain.some((link) => link.id === item.branchId && (link.untilSeq === null || item.seq <= link.untilSeq))
+}
+
+export function compactionOn(visible: readonly FoldedMessage[], fold: FoldedSession): FoldedCompaction | null {
+  const positions = new Map(visible.map((m, index) => [m.id, index]))
+  let furthest: FoldedCompaction | null = null
+  let furthestAt = -1
+  for (const compaction of fold.compactions) {
+    const at = positions.get(compaction.throughMessageId)
+    if (at === undefined || at < furthestAt) continue
+    furthest = compaction
+    furthestAt = at
+  }
+  return furthest
+}
+
+export interface PlacedMessage {
+  readonly message: FoldedMessage
+  readonly at: number
+}
+
+export function inRunOrder(messages: readonly FoldedMessage[]): PlacedMessage[] {
+  const runs = new Set(messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
+  const waitingFor = new Map(messages.flatMap((m) => (m.role === 'user' && m.queuedFor !== undefined ? [[m.id, m.queuedFor] as const] : [])))
+  const answeredElsewhere = new Map<string, string>()
+  for (const message of messages) {
+    const run = message.role === 'assistant' ? waitingFor.get(message.userMessageId) : undefined
+    if (run !== undefined && !runs.has(run)) answeredElsewhere.set(run, message.id)
+  }
+  const queued = new Map<string, FoldedUserMessage[]>()
+  for (const message of messages) {
+    if (message.role !== 'user' || message.queuedFor === undefined) continue
+    const run = answeredElsewhere.get(message.queuedFor) ?? message.queuedFor
+    queued.set(run, [...(queued.get(run) ?? []), message])
+  }
+  const out: PlacedMessage[] = []
+  for (const message of messages) {
+    if (message.role === 'user' && message.queuedFor !== undefined) continue
+    if (message.role === 'assistant') for (const waited of queued.get(message.id) ?? []) out.push({ message: waited, at: message.seq })
+    out.push({ message, at: message.seq })
+  }
+  return out
 }

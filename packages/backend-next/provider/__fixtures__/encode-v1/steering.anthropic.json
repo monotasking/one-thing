@@ -1,0 +1,95 @@
+{
+  "model": "m",
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "<system-reminder>\ndate: 2026-10-24\nmcp: 已连上:notes\n</system-reminder>"
+        },
+        {
+          "type": "text",
+          "text": "数到三"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "1 2 3"
+        },
+        {
+          "type": "text",
+          "text": "一 二 三"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "用中文数"
+        },
+        {
+          "type": "text",
+          "text": "<system-reminder>\ndate: 2026-10-25\n</system-reminder>"
+        },
+        {
+          "type": "text",
+          "text": "再数一遍"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "一"
+        },
+        {
+          "type": "text",
+          "text": "一……二……"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "慢一点"
+        },
+        {
+          "type": "text",
+          "text": "数到五"
+        },
+        {
+          "type": "text",
+          "text": "算了"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "system": "sys",
+  "tools": [
+    {
+      "name": "read",
+      "description": "读文件",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

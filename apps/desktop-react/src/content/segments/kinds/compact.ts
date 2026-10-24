@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import type { ProjectedMessage } from '../../../data/chat-fold'
+import type { ProjectedMessage } from '../../../data/chat-view-types'
 import { CompactSeam } from '../../CompactSeam'
 import { parseCompactMarker } from '../../compact/marker'
 import { registerSegment, type SegmentOf, type SegmentViewProps } from '../registry'

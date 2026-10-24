@@ -748,6 +748,14 @@ export const en: Record<MessageKey, string> = {
   'chat.contextDeltaBlockAgentsMd': 'Project rules',
   'chat.contextDeltaBlockVoice': 'Voice',
   'chat.contextDeltaBlockPlugins': 'Plugins',
+  /* S4-b step 6b: the new backend's environment blocks (written by the workspace / mcp / threads extensions). */
+  'chat.contextDeltaBlockWorkdir': 'Working directory',
+  'chat.contextDeltaBlockPermissions': 'Permissions',
+  'chat.contextDeltaBlockBackground': 'Background commands',
+  'chat.contextDeltaBlockDate': 'Date',
+  'chat.contextDeltaBlockMcp': 'MCP',
+  'chat.contextDeltaBlockThreads': 'Threads',
+  'chat.contextDeltaBlockProjects': 'Projects',
   'chat.retry': 'Retry',
   'chat.discard': 'Discard',
   'chat.compactRunning': 'Compacting context',
@@ -799,6 +807,14 @@ export const en: Record<MessageKey, string> = {
   'chat.nextBlobPending': '(This content is {size} — loading…)',
   'chat.nextBlobFailed': '(This content is {size} and could not be loaded)',
   'chat.tool.nextFullOutputCleared': 'The full output is only kept while the conversation is running',
+  /* S4-b step 6b: a notice another session pushed into this one (the new backend's notice/posted) — the same system
+   * row as agent reminders; `from` is the source session's title when it was posted; clicking goes to that session. */
+  'chat.ledgerNotice.reply': 'Reply from {from}',
+  'chat.ledgerNotice.permission': '{from} needs approval',
+  'chat.ledgerNotice.status': 'Status from {from}',
+  'chat.ledgerNotice.file': 'File from {from}',
+  'chat.ledgerNotice.someSession': 'another session',
+  'chat.ledgerNotice.attachments': 'Attachments: {names}',
 
   /* ── tool card (C2-a: one card, head row, three streaming stages) ───── */
   'chat.tool.lines': '{n} lines',

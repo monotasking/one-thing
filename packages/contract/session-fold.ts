@@ -52,7 +52,13 @@ export interface FoldedUserMessage {
   readonly source: string
   readonly origin: SessionOrigin
   readonly queuedFor?: string
+  readonly steeredInto?: SteeredInto
   readonly deleted: boolean
+}
+
+export interface SteeredInto {
+  readonly runId: string
+  readonly requestIndex: number
 }
 
 export type AssistantStatus = 'streaming' | 'completed' | 'failed' | 'aborted' | 'rejected'
@@ -108,6 +114,7 @@ export interface FoldedCompaction {
   readonly throughMessageId: string
   readonly summary: Inline
   readonly seq: number
+  readonly time: number
 }
 
 export interface FoldedSession {
@@ -182,7 +189,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'session/pinned':
       return { ...state, meta: { ...state.meta, pinned: record.data.pinned } }
     case 'session/compacted':
-      return { ...state, compactions: [...state.compactions, { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq }] }
+      return { ...state, compactions: [...state.compactions, { throughMessageId: record.data.throughMessageId, summary: record.data.summary, seq: record.seq, time: record.time }] }
     case 'branch/created':
       return { ...state, branches: { ...state.branches, [record.data.branchId]: {
         id: record.data.branchId, parentBranchId: record.data.parentBranchId, fromMessageId: record.data.fromMessageId,
@@ -211,7 +218,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'run/stage-changed':
       return state
     case 'request/recipe':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1) }))
+      return markSteered(patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1) })), record.data.runId, record.data.requestIndex)
     case 'request/response':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), usage: addUsage(m.usage, record.data.usage) }))
     case 'request/error':
@@ -284,4 +291,18 @@ function patchMessage(state: FoldedSession, id: string, patch: (m: FoldedMessage
 
 function patchAssistant(state: FoldedSession, runId: string, patch: (m: FoldedAssistantMessage) => FoldedAssistantMessage): FoldedSession {
   return patchMessage(state, runId, (m) => (m.role === 'assistant' ? patch(m) : m))
+}
+
+function markSteered(state: FoldedSession, runId: string, requestIndex: number): FoldedSession {
+  const at = state.messages.findIndex((m) => m.id === runId)
+  const run = state.messages[at]
+  if (run === undefined || run.role !== 'assistant') return state
+  let messages: FoldedMessage[] | null = null
+  for (let i = at + 1; i < state.messages.length; i++) {
+    const m = state.messages[i]
+    if (m.role !== 'user' || m.branchId !== run.branchId || m.queuedFor !== undefined || m.steeredInto !== undefined || m.id === run.userMessageId) continue
+    messages ??= state.messages.slice()
+    messages[i] = { ...m, steeredInto: { runId, requestIndex } }
+  }
+  return messages === null ? state : { ...state, messages }
 }

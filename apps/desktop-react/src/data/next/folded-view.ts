@@ -1,22 +1,25 @@
-import { messagesOnBranch } from '@onething/contract/session-branch'
+import { inRunOrder, messagesOnBranch, onBranchChain, type PlacedMessage } from '@onething/contract/session-branch'
 import type {
   FoldedAssistantMessage,
+  FoldedCompaction,
   FoldedMessage,
+  FoldedNotice,
   FoldedPart,
   FoldedPermission,
   FoldedSession,
   FoldedUserMessage,
 } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type ToolResult } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type NoticeKind, type ToolResult } from '@onething/contract/session-records'
 import { isRef, type Inline, type Ref } from '@onething/contract/shapes'
+import type { TurnBlock } from '@onething/contract/stages'
 import { formatBytes } from '../../format/quantity'
-import { t } from '../../i18n'
-import type { ProjectedMessage } from '../chat-fold'
+import { t, type MessageKey } from '../../i18n'
+import type { LedgerNotice, ProjectedMessage, ProjectedTurnContext } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
 
 /**
- * **新后端的折账 → 屏幕上那棵消息树**(S4-b 笔 2 立,笔 6a 把工具卡与大内容画全;纯函数;正本
- * `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.3、§6 笔 6)。
+ * **新后端的折账 → 屏幕上那棵消息树**(S4-b 笔 2 立,笔 6a 把工具卡与大内容画全,笔 6b 补折痕、通知、插话、排队、
+ * 失败;纯函数;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.3、§6 笔 6)。
  *
  * 新机器(`chat-machine-next.ts`)手里是契约 `fold` 折出来的 `FoldedSession`;组件吃的是旧形
  * `ProjectedMessage`。U14 允许新消息「长得像旧形」,所以这里只做一件事:把一条 `FoldedMessage` 摆成
@@ -32,6 +35,9 @@ import type { ChatToolResultRef } from '../page-results'
  *  · 只对正在长的那一条:在飞的块(按块的 seq)、在跑的工具此刻的输出尾巴(按 seq)、哪几次调用在等权限。
  * 键没变就还是同一个对象。正在长的那一条里,**每一次工具调用**另按契约那一格 part 的身份记(键是它此刻的状态、
  * 尾巴 seq、正文到没到手),所以一次 bash 的输出在长时,同一条消息里别的卡仍是原来那个对象。
+ * 笔 6b 起还有三样派生的格:拆开的一轮按段 id 记(块对象逐个比)、上下文更新按两份环境块的身份记、压缩标记与通知
+ * 按契约那一条对象记 —— 依赖折账别处的东西都在各自的键里(`projectSegment` / `turnContextOf` / `projectSeam` /
+ * `noticeRow`),摆放本身按折账对象记一次(`layoutOf`)。
  *
  * ── 工具卡(笔 6a)────────────────────────────────────────────────────────
  * 参数是 `toolCall/call` 里的完整参数;用时是契约折账记下的两条记录的时刻相减(`startedAt` / `endedAt`);
@@ -46,9 +52,27 @@ import type { ChatToolResultRef } from '../page-results'
  *    卡被展开的那一刻由抽屉调 `fetchToolResult` 去取 —— 结果不在 `missingBlobs` 里,展开才取;
  *    截过的那份取回来是全文,完整输出已经清掉(`cleared`)时是截过的那份加一句 `chat.tool.nextFullOutputCleared`。
  *
+ * ── 摆放(笔 6b)────────────────────────────────────────────────────────────
+ * 先排出**这条分支在屏上的次序**(`Layout`,只看折账,按折账对象记一次;每帧只重摆消息、不重排),规矩全是后端的:
+ *  · **排队**(别的会话来的话,`queuedFor`)按契约 `inRunOrder` 摆在为它起的那一轮之前 —— 与后端组模型历史同一个
+ *    函数。为它预铸的那一轮还没起时后端的规矩不摆它(这一轮的模型看不到它),屏上照样要有:按账本次序跟在最后;
+ *  · **插话**(同来源的话并进当前这一轮,契约折账记了 `steeredInto { runId, requestIndex }`)画在它被并进去的那次
+ *    请求之前:那一轮按请求号拆成几段,第一段 id 是 runId,后面每段是 `<runId>#<requestIndex>`(确定的,滚动锚点与
+ *    列表 key 才稳);收场的样子(在长、失败)只挂在最后一段上。没记上 `steeredInto` 的(下一次请求还没开,或者这一轮
+ *    没等到下一次请求就收场了)按账本次序画在这一轮后面;
+ *  · **压缩折痕**:与旧界面一样,**每一次压缩各一道** —— 凡是落点在这条分支可见消息里的压缩(`fold.compactions`)
+ *    都摆成一条旧形的压缩标记(role system,正文是 `context-compact` 那段 JSON,段表里的压缩那一型认领它),各按
+ *    自己的 seq 插在消息之间 —— 旧界面的标记也是压缩那一刻追加在末尾的。契约的 `compactionOn`(落点最靠后的那一次)
+ *    是模型历史的判据,这里不用它挑。摘要是一枚引用时进 `missingBlobs`;
+ *  · **上下文更新折痕**:相邻两轮(屏上次序)`run/start` 的 `environment.blocks` 按 key 做差,挂成后一轮那条用户消息
+ *    的 `turnContext`(聊天区把它画在那条用户消息与回答之间)。第一轮与空的比,和旧界面第一轮把全部块都发一遍同一个样;
+ *  · **别的会话推来的通知**(`notice/posted`)按 seq 插在消息之间,不进消息列表,交成 `ledgerNotices`(每条说清排在
+ *    哪条消息之前)。
+ * 失败(`run/end failed`,含后端重拉补记的那一句)不用另摆:最后一段的 `errorDetails` 就是后端原话,聊天区画错误卡。
+ *
  * ── 这一笔不画什么 ────────────────────────────────────────────────────────
  *  · 只取**根分支**(契约 `messagesOnBranch`,与后端算同一条分支链);分支切换是笔 7;
- *  · 删了的消息不画;通知、压缩折痕、附件预览是笔 6b / 笔 9;图片画成旧形的 blob 引用。
+ *  · 删了的消息不画;附件预览是笔 9;图片画成旧形的 blob 引用。
  */
 
 /** 在飞的一块(`part.chunk` 攒出来的,还没有 `part/end` / `toolCall/call` 落账)。 */
@@ -96,13 +120,20 @@ export interface ViewExtras {
 }
 
 export interface FoldedView {
-  /** 根分支上、没删的消息,按账本次序。 */
+  /** 根分支上、没删的消息,按屏上的次序(见文件头「摆放」)。 */
   readonly messages: ProjectedMessage[]
-  /** 根分支上正在跑的那一轮(助手消息 id = runId);没有就缺席。 */
+  /** 根分支上正在跑的那一轮在屏上的**最后一段**(没拆就是 runId,拆过是 `<runId>#<请求号>`);没有就缺席。 */
   readonly activeMessageId?: string
-  /** 根分支上要画、还没到手的**正文** blob(去重)。工具结果的不在这里:那是展开时才取。 */
+  /** 根分支上正在跑的那一轮的 runId(活性读数按它对:在飞块与工具尾巴都按 runId 记)。 */
+  readonly activeRunId?: string
+  /** 根分支上要画、还没到手的**正文** blob(去重;含压缩摘要)。工具结果的不在这里:那是展开时才取。 */
   readonly missingBlobs: readonly Ref[]
+  /** 别的会话推来的通知,按 seq 排好、各自说清排在哪条消息之前。 */
+  readonly ledgerNotices: readonly LedgerNotice[]
 }
+
+/** 压缩折痕那条旧形标记的 id 开头(后面跟 `session/compacted` 的 seq)。 */
+export const COMPACT_SEAM_ID_PREFIX = 'compact:'
 
 type ContentPart = NonNullable<ProjectedMessage['contentParts']>[number]
 type ToolCall = NonNullable<ProjectedMessage['toolCalls']>[number]
@@ -155,21 +186,337 @@ interface Asks {
  * 整棵树。`live` 是机器手里那张在飞表(键随意,值是块);只有根分支上正在长的那条助手消息会吃它。
  */
 export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], extras: ViewExtras = {}): FoldedView {
+  const layout = layoutOf(fold)
   const byRun = groupLiveByRun(live)
   const asks = asksOf(fold.permissions)
   const messages: ProjectedMessage[] = []
   const missing = new Map<string, Ref>()
-  let activeMessageId: string | undefined
-  for (const message of messagesOnBranch(fold, ROOT_BRANCH_ID)) {
-    if (message.deleted) continue
-    const deps = depsOf(message)
+  for (const slot of layout.slots) {
+    if (slot.kind === 'seam') {
+      const ref = refOf(slot.compaction.summary)
+      if (ref && !extras.blobs?.has(ref.hash)) missing.set(ref.hash, ref)
+      messages.push(projectSeam(slot, extras))
+      continue
+    }
+    const deps = depsOf(slot.message)
     for (const ref of deps.textRefs) if (!extras.blobs?.has(ref.hash)) missing.set(ref.hash, ref)
-    const streaming = message.role === 'assistant' && message.status === 'streaming'
-    if (streaming) activeMessageId = message.id
-    messages.push(project(message, deps, streaming ? (byRun.get(message.id) ?? []) : [], asks, extras))
+    if (slot.kind === 'user') {
+      const base = project(slot.message, deps, [], asks, extras)
+      messages.push(slot.blocks ? withTurnContext(base, slot.blocks, extras, missing) : base)
+      continue
+    }
+    const runLive = slot.message.status === 'streaming' ? (byRun.get(slot.message.id) ?? []) : []
+    messages.push(
+      slot.segment === null
+        ? project(slot.message, deps, runLive, asks, extras)
+        : projectSegment(slot.message, slot.segment, deps, runLive, asks, extras),
+    )
   }
   const missingBlobs = missing.size === 0 ? NO_REFS : [...missing.values()]
-  return activeMessageId === undefined ? { messages, missingBlobs } : { messages, activeMessageId, missingBlobs }
+  return {
+    messages,
+    ...(layout.activeMessageId !== undefined ? { activeMessageId: layout.activeMessageId, activeRunId: layout.activeRunId } : {}),
+    missingBlobs,
+    ledgerNotices: layout.notices,
+  }
+}
+
+/* ── 摆放(笔 6b)──────────────────────────────────────────────────────── */
+
+/** 拆开的一轮里的一段:请求号落在 `[from, to)` 里的块归它。 */
+interface Segment {
+  /** 第一段是 runId,后面每段是 `<runId>#<from>`。 */
+  readonly id: string
+  readonly from: number
+  readonly to: number
+  /** 最后一段:收场的样子(在长、失败)只挂在它上面。 */
+  readonly last: boolean
+  /** 这一段从什么时候算起(第一段是 `run/start`,后面是并进来的那句话)。 */
+  readonly time: number
+}
+
+/** 上下文更新那一格的两份环境块:上一轮的(第一轮是 null)与这一轮的。 */
+interface BlockPair {
+  readonly prev: readonly TurnBlock[] | null
+  readonly cur: readonly TurnBlock[]
+}
+
+type Slot =
+  | { readonly kind: 'user'; readonly message: FoldedUserMessage; readonly blocks?: BlockPair }
+  /** `segment: null` = 这一轮没拆,整条一格(id 就是 runId)。 */
+  | { readonly kind: 'run'; readonly message: FoldedAssistantMessage; readonly segment: Segment | null }
+  | { readonly kind: 'seam'; readonly compaction: FoldedCompaction; readonly count: number }
+
+interface Layout {
+  readonly slots: readonly Slot[]
+  readonly notices: readonly LedgerNotice[]
+  readonly activeMessageId?: string
+  readonly activeRunId?: string
+}
+
+const NO_NOTICES: readonly LedgerNotice[] = Object.freeze([])
+/** 摆放只看折账,按折账对象记(两条记录之间每帧推屏都命中;来一条记录换一个折账对象,重排一次)。 */
+const layoutCache = new WeakMap<FoldedSession, Layout>()
+
+function slotId(slot: Slot): string {
+  if (slot.kind === 'seam') return `${COMPACT_SEAM_ID_PREFIX}${slot.compaction.seq}`
+  if (slot.kind === 'run') return slot.segment?.id ?? slot.message.id
+  return slot.message.id
+}
+
+function layoutOf(fold: FoldedSession): Layout {
+  const hit = layoutCache.get(fold)
+  if (hit) return hit
+  const visible = messagesOnBranch(fold, ROOT_BRANCH_ID).filter((m) => !m.deleted)
+  const placed = inRunOrder(visible)
+  const placedIds = new Set(placed.map((p) => p.message.id))
+  const order: PlacedMessage[] = [...placed, ...visible.filter((m) => !placedIds.has(m.id)).map((m) => ({ message: m, at: m.seq }))]
+
+  const runs = new Set<string>()
+  for (const { message } of order) if (message.role === 'assistant') runs.add(message.id)
+  const steeredInto = (message: FoldedMessage): string | undefined =>
+    message.role === 'user' && message.steeredInto !== undefined && runs.has(message.steeredInto.runId) ? message.steeredInto.runId : undefined
+  const steered = new Map<string, FoldedUserMessage[]>()
+  const blocks = new Map<string, BlockPair>()
+  let prevBlocks: readonly TurnBlock[] | null = null
+  for (const { message } of order) {
+    const into = steeredInto(message)
+    if (into !== undefined && message.role === 'user') steered.set(into, [...(steered.get(into) ?? []), message])
+    if (message.role !== 'assistant') continue
+    if (!blocks.has(message.userMessageId)) blocks.set(message.userMessageId, { prev: prevBlocks, cur: message.environmentBlocks })
+    prevBlocks = message.environmentBlocks
+  }
+
+  // 落点在这条分支可见消息里的压缩每一次各一道(与旧界面同:一次压缩一条标记);折账里按落账次序,也就是 seq 次序。
+  const positions = new Map(visible.map((m, index) => [m.id, index]))
+  const seams: Array<Extract<Slot, { kind: 'seam' }>> = fold.compactions.flatMap((compaction) => {
+    const at = positions.get(compaction.throughMessageId)
+    return at === undefined ? [] : [{ kind: 'seam' as const, compaction, count: at + 1 }]
+  })
+  const notices = fold.notices.filter(onBranchChain(fold, ROOT_BRANCH_ID))
+
+  const slots: Slot[] = []
+  const rows: LedgerNotice[] = []
+  let waiting: FoldedNotice[] = []
+  let nextNotice = 0
+  let nextSeam = 0
+  const emit = (slot: Slot): void => {
+    const id = slotId(slot)
+    for (const notice of waiting) rows.push(noticeRow(notice, id, fold.meta.id))
+    waiting = []
+    slots.push(slot)
+  }
+  /** seq 早于 `at` 的通知与压缩标记先摆(两者之间也按 seq)。通知等下一格摆出来才知道排在谁之前。 */
+  const flushBefore = (at: number): void => {
+    for (;;) {
+      const notice = notices[nextNotice]
+      const seam = seams[nextSeam]
+      const seamDue = seam !== undefined && seam.compaction.seq < at
+      if (notice !== undefined && notice.seq < at && (!seamDue || notice.seq < seam.compaction.seq)) {
+        waiting.push(notice)
+        nextNotice += 1
+        continue
+      }
+      if (!seamDue) return
+      nextSeam += 1
+      emit(seam)
+    }
+  }
+
+  let activeMessageId: string | undefined
+  let activeRunId: string | undefined
+  for (const { message, at } of order) {
+    if (message.role === 'user') {
+      if (steeredInto(message) !== undefined) continue
+      flushBefore(at)
+      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}) })
+      continue
+    }
+    flushBefore(at)
+    const into = steered.get(message.id)
+    let lastId = message.id
+    if (into === undefined) {
+      emit({ kind: 'run', message, segment: null })
+    } else {
+      const cuts = [...new Set(into.map((m) => m.steeredInto!.requestIndex))].sort((a, b) => a - b)
+      const bounds = cuts[0] === 0 ? cuts : [0, ...cuts]
+      bounds.forEach((from, index) => {
+        const to = bounds[index + 1] ?? Number.POSITIVE_INFINITY
+        const last = index === bounds.length - 1
+        const joined = into.filter((m) => m.steeredInto!.requestIndex === from)
+        for (const words of joined) {
+          flushBefore(words.seq)
+          emit({ kind: 'user', message: words })
+        }
+        // 中间那几段一块都没有就不画(第一段在并进第 0 次请求时恒空);最后一段总画 —— 在长、失败都挂在它上面。
+        if (!last && !message.parts.some((p) => p.requestIndex >= from && p.requestIndex < to)) return
+        const id = index === 0 && joined.length === 0 ? message.id : `${message.id}#${from}`
+        emit({ kind: 'run', message, segment: { id, from, to, last, time: joined[0]?.time ?? message.time } })
+        lastId = id
+      })
+    }
+    if (message.status === 'streaming') {
+      activeMessageId = lastId
+      activeRunId = message.id
+    }
+  }
+  flushBefore(Number.POSITIVE_INFINITY)
+  for (const notice of waiting) rows.push(noticeRow(notice, undefined, fold.meta.id))
+
+  const layout: Layout = {
+    slots,
+    notices: rows.length === 0 ? NO_NOTICES : rows,
+    ...(activeMessageId !== undefined ? { activeMessageId, activeRunId } : {}),
+  }
+  layoutCache.set(fold, layout)
+  return layout
+}
+
+/* ── 通知 ──────────────────────────────────────────────────────────────── */
+
+const NOTICE_WHO: Readonly<Record<NoticeKind, MessageKey>> = {
+  reply: 'chat.ledgerNotice.reply',
+  permission: 'chat.ledgerNotice.permission',
+  status: 'chat.ledgerNotice.status',
+  file: 'chat.ledgerNotice.file',
+}
+
+/** 按通知对象记(折账只追加通知,没动的那几条对象原样);排在谁之前变了才换。 */
+const noticeCache = new WeakMap<FoldedNotice, { before: string | undefined; row: LedgerNotice }>()
+
+function noticeRow(notice: FoldedNotice, before: string | undefined, selfId: string): LedgerNotice {
+  const hit = noticeCache.get(notice)
+  if (hit && hit.before === before) return hit.row
+  const from = notice.from.title ?? t('chat.ledgerNotice.someSession')
+  const names = notice.attachments.map((attachment) => attachment.name)
+  const row: LedgerNotice = {
+    id: notice.id,
+    ...(before !== undefined ? { beforeMessageId: before } : {}),
+    level: notice.kind === 'permission' ? 'warn' : 'info',
+    who: t(NOTICE_WHO[notice.kind], { from }),
+    // 分隔号与压缩折痕标签那一手同:排版,不进字典。
+    message: names.length > 0 ? `${notice.text}\n${t('chat.ledgerNotice.attachments', { names: names.join(' · ') })}` : notice.text,
+    ...(notice.from.sessionId !== selfId ? { openSessionId: notice.from.sessionId } : {}),
+  }
+  noticeCache.set(notice, { before, row })
+  return row
+}
+
+/* ── 压缩折痕 ──────────────────────────────────────────────────────────── */
+
+const seamCache = new WeakMap<FoldedCompaction, { key: string; message: ProjectedMessage }>()
+
+/**
+ * 摆成一条旧形的压缩标记:role system,正文是 `context-compact` 那段 JSON(键序与 `@shared` 的
+ * `buildContextCompactContent` 一致),段表里的压缩那一型(`content/compact/marker.ts`)认它、画折痕。新后端没有
+ * 「正在压」的信号,压缩失败记成那一轮的 `run/end failed`(错误卡),所以这里恒是 completed。条数 = 这条分支上到落点
+ * 为止(含)的可见消息数;前后读数新后端不记,标签只说条数。
+ */
+function projectSeam(slot: Extract<Slot, { kind: 'seam' }>, extras: ViewExtras): ProjectedMessage {
+  const ref = refOf(slot.compaction.summary)
+  const key = `${slot.count}|${ref ? blobMark(extras.blobs?.get(ref.hash)) : ''}`
+  const hit = seamCache.get(slot.compaction)
+  if (hit && hit.key === key) return hit.message
+  const message: ProjectedMessage = {
+    id: `${COMPACT_SEAM_ID_PREFIX}${slot.compaction.seq}`,
+    role: 'system',
+    content: JSON.stringify({
+      type: 'context-compact',
+      status: 'completed',
+      summary: textOf(slot.compaction.summary, extras),
+      compactedMessageCount: slot.count,
+      compactedThroughMessageId: slot.compaction.throughMessageId,
+    }),
+    timestamp: slot.compaction.time,
+    eventSeq: slot.compaction.seq,
+  }
+  seamCache.set(slot.compaction, { key, message })
+  return message
+}
+
+/* ── 上下文更新 ────────────────────────────────────────────────────────── */
+
+/** 按这一轮的环境块数组身份记(一轮的块从 `run/start` 起就不变;两条消息之间折账只换被改的消息)。 */
+const deltaCache = new WeakMap<readonly TurnBlock[], { prev: readonly TurnBlock[] | null; marks: string; delta: ProjectedTurnContext | null }>()
+const turnContextCache = new WeakMap<ProjectedMessage, { delta: ProjectedTurnContext; message: ProjectedMessage }>()
+
+/** 用户消息挂上这一轮的上下文更新(没变化就原样交回);块里有引用时那几枚进 `missing`。 */
+function withTurnContext(base: ProjectedMessage, pair: BlockPair, extras: ViewExtras, missing: Map<string, Ref>): ProjectedMessage {
+  const delta = turnContextOf(pair, extras, missing)
+  if (delta === null) return base
+  const hit = turnContextCache.get(base)
+  if (hit && hit.delta === delta) return hit.message
+  const message: ProjectedMessage = { ...base, turnContext: delta }
+  turnContextCache.set(base, { delta, message })
+  return message
+}
+
+/**
+ * 两份环境块按 key 做差:新出现的与正文变了的进 `set`(值是这一轮的正文),上一轮有、这一轮没了的进 `removed`。
+ * 顺序照这一轮块的次序(那是后端写下它们的次序),墓碑照上一轮的次序。
+ */
+function turnContextOf(pair: BlockPair, extras: ViewExtras, missing: Map<string, Ref>): ProjectedTurnContext | null {
+  const marks = blockMarks(pair.prev, extras, missing) + '/' + blockMarks(pair.cur, extras, missing)
+  const hit = deltaCache.get(pair.cur)
+  if (hit && hit.prev === pair.prev && hit.marks === marks) return hit.delta
+  const before = new Map((pair.prev ?? []).map((block) => [block.key, block.text]))
+  const set: Record<string, string> = {}
+  let changed = false
+  for (const block of pair.cur) {
+    const was = before.get(block.key)
+    if (was !== undefined && sameInline(was, block.text)) continue
+    set[block.key] = textOf(block.text, extras)
+    changed = true
+  }
+  const keys = new Set(pair.cur.map((block) => block.key))
+  const removed = (pair.prev ?? []).filter((block) => !keys.has(block.key)).map((block) => block.key)
+  const delta = !changed && removed.length === 0 ? null : { ...(changed ? { set } : {}), ...(removed.length > 0 ? { removed } : {}) }
+  deltaCache.set(pair.cur, { prev: pair.prev, marks, delta })
+  return delta
+}
+
+/** 块正文里引用的取件状态(绝大多数块是字符串,这一格是空串);顺手把没到手的引用交给 `missing`。 */
+function blockMarks(blocks: readonly TurnBlock[] | null, extras: ViewExtras, missing: Map<string, Ref>): string {
+  if (blocks === null) return ''
+  let marks = ''
+  for (const block of blocks) {
+    if (typeof block.text === 'string') continue
+    const ref = refOf(block.text)
+    if (!ref) continue
+    const body = extras.blobs?.get(ref.hash)
+    if (!body) missing.set(ref.hash, ref)
+    marks += blobMark(body)
+  }
+  return marks
+}
+
+function sameInline(a: Inline, b: Inline): boolean {
+  if (typeof a === 'string' || typeof b === 'string') return a === b
+  return refOf(a)?.hash === refOf(b)?.hash
+}
+
+/* ── 拆开的一轮 ────────────────────────────────────────────────────────── */
+
+/**
+ * 拆开那几段的记忆按段 id 记,而不是按消息对象:这一轮每落一条记录就换一个消息对象,而前面那几段的块一个都没动 ——
+ * 按块对象逐个比上了就还是上一次那一个(列表里那几行不重渲)。拆开的轮很少,表封顶,满了丢最早的。
+ */
+const segmentMemo = new Map<string, { key: string; parts: readonly FoldedPart[]; message: ProjectedMessage }>()
+const SEGMENT_MEMO_CAP = 256
+
+function projectSegment(message: FoldedAssistantMessage, segment: Segment, deps: Deps, live: readonly LivePart[], asks: Asks, extras: ViewExtras): ProjectedMessage {
+  const parts = message.parts.filter((part) => part.requestIndex >= segment.from && part.requestIndex < segment.to)
+  const own = live.filter((part) => part.requestIndex >= segment.from && part.requestIndex < segment.to)
+  const key = `${message.status}|${segment.last ? (message.error?.message ?? message.rejectedReason ?? '') : ''}|${segment.time}|${messageKey(message, deps, own, asks, extras)}`
+  const hit = segmentMemo.get(segment.id)
+  if (hit && hit.key === key && hit.parts.length === parts.length && hit.parts.every((part, index) => part === parts[index])) return hit.message
+  const projected = projectAssistant(message, own, asks, extras, { id: segment.id, parts, last: segment.last, time: segment.time, first: segment.id === message.id })
+  if (!segmentMemo.has(segment.id) && segmentMemo.size >= SEGMENT_MEMO_CAP) {
+    const oldest = segmentMemo.keys().next().value
+    if (oldest !== undefined) segmentMemo.delete(oldest)
+  }
+  segmentMemo.set(segment.id, { key, parts, message: projected })
+  return projected
 }
 
 /** 一条已落账的消息(不带在飞块)。按对象身份记忆。 */
@@ -274,15 +621,27 @@ function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedM
   }
 }
 
-function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePart[], asks: Asks, extras: ViewExtras): ProjectedMessage {
-  const running = message.status === 'streaming'
+/** 摆成哪一格:整条(缺省),或者拆开的一轮里的一段(笔 6b)。 */
+interface AssistantShape {
+  readonly id: string
+  readonly parts: readonly FoldedPart[]
+  /** 收场的样子(在长、失败)只挂在最后一段上。 */
+  readonly last: boolean
+  readonly time: number
+  /** 第一段才带 `eventSeq`(后面那几段不是由账本上哪一条开头的)。 */
+  readonly first: boolean
+}
+
+function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePart[], asks: Asks, extras: ViewExtras, shape?: AssistantShape): ProjectedMessage {
+  const { id, parts, last, time, first } = shape ?? { id: message.id, parts: message.parts, last: true, time: message.time, first: true }
+  const running = message.status === 'streaming' && last
   const contentParts: ContentPart[] = []
   const toolCalls: ToolCall[] = []
   const steps: Step[] = []
   const settledTools = new Set<string>()
   let text = ''
 
-  for (const part of message.parts) {
+  for (const part of parts) {
     if (part.kind === 'tool') {
       const { call, step } = projectTool(part, message, asks, extras)
       settledTools.add(part.id)
@@ -316,19 +675,20 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
     }
   }
 
-  const error =
-    message.status === 'failed'
+  const error = !last
+    ? undefined
+    : message.status === 'failed'
       ? (message.error?.message ?? message.status)
       : message.status === 'rejected'
         ? (message.rejectedReason ?? message.status)
         : undefined
 
   return {
-    id: message.id,
+    id,
     role: 'assistant',
     content: text,
-    timestamp: message.time,
-    eventSeq: message.seq,
+    timestamp: time,
+    ...(first ? { eventSeq: message.seq } : {}),
     provider: message.providerId,
     model: message.modelId,
     ...(contentParts.length > 0 ? { contentParts } : {}),

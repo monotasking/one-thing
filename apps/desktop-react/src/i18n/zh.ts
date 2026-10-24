@@ -848,6 +848,14 @@ export const zh = {
   'chat.contextDeltaBlockAgentsMd': '项目约定',
   'chat.contextDeltaBlockVoice': '语音',
   'chat.contextDeltaBlockPlugins': '插件',
+  /* S4-b 笔 6b:新后端的环境块(扩展 workspace / mcp / threads 写的那几块)。 */
+  'chat.contextDeltaBlockWorkdir': '工作目录',
+  'chat.contextDeltaBlockPermissions': '权限',
+  'chat.contextDeltaBlockBackground': '后台命令',
+  'chat.contextDeltaBlockDate': '日期',
+  'chat.contextDeltaBlockMcp': 'MCP',
+  'chat.contextDeltaBlockThreads': '线程',
+  'chat.contextDeltaBlockProjects': '项目',
   'chat.retry': '重试',
   'chat.discard': '不发了',
   /* ── 压缩折痕(U2)────────────────────────────────────────────────────
@@ -929,6 +937,14 @@ export const zh = {
   'chat.nextBlobPending': '(这段内容 {size},正在取…)',
   'chat.nextBlobFailed': '(这段内容 {size},读不到)',
   'chat.tool.nextFullOutputCleared': '完整输出只在对话进行中保留',
+  /* S4-b 笔 6b:别的会话推到这条会话里的通知(新后端的 notice/posted)—— 复用 agent 提醒那一种系统行,
+   * `from` 是来源会话发通知那一刻的标题;点一下去那条会话。 */
+  'chat.ledgerNotice.reply': '{from} 的回复',
+  'chat.ledgerNotice.permission': '{from} 要授权',
+  'chat.ledgerNotice.status': '{from} 的状态',
+  'chat.ledgerNotice.file': '{from} 发来文件',
+  'chat.ledgerNotice.someSession': '另一条会话',
+  'chat.ledgerNotice.attachments': '附件:{names}',
 
   /* ── 工具卡(C2-a:一种卡 / 头行 / 三段流中态)──────────────────────────
    * 成果词是**事实的复述**,不是打卡词:「N 行」「+a −d」「退出 0」都在说这次

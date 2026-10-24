@@ -43,3 +43,20 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+/*
+ * 可点的那一种(S4-b 笔 6b:别的会话推来的通知,点一下去来源会话)。整行是一个结构性交互件(`ButtonBase`,
+ * 只清 UA):照旧左起、铺满一行;悬停时两格字各提一档,告诉人「这一行能点」。焦点环走全局载体规则,这里不写。
+ */
+.open {
+  width: 100%;
+  text-align: start;
+}
+
+.open:hover {
+  color: var(--text-2);
+}
+
+.open:hover > .who {
+  color: var(--text-1);
+}

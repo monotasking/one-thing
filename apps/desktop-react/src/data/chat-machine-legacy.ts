@@ -23,9 +23,9 @@ import {
   tailTextLength,
   userMessageIds,
   type FoldLens,
-  type ProjectedMessage,
   type Tail,
 } from './chat-fold'
+import type { ProjectedMessage } from './chat-view-types'
 import {
   askFromPendingInfo,
   askFromRequestEvent,

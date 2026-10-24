@@ -23,6 +23,15 @@
  *     `!tool bash {"command": …}`(假服务商的指令,命令只是 `seq` + `echo` + `sleep`,约两秒)→ 跑着时卡是「执行中」、行上的
  *     尾巴(最后一行输出)在长、拉开抽屉「实时输出」那一节在长且只留最后几行 → 收场后卡是「完成」、行上是退出码的成果词、
  *     抽屉里是结果(带 `[exit 0]`)、实时输出那一节没了;账本里 `toolCall/result` 是那段输出。
+ *  ⑨ **插话**(S4-b 笔 6b):`!stream` 流到一半,在输入框里回车发一句(忙时回车照发,后端并进这一轮)→ 那句话的气泡逐帧
+ *     都紧跟在这一轮回答(id = runId)后面;下一次请求开了,续写那一段(`<runId>#1`)接在气泡后面;收场后与账本一致:
+ *     那条用户消息 `steeredInto { runId, requestIndex: 1 }`,屏上两段正文 = 账本里请求 0 与请求 1 的文字;
+ *  ⑩ **压缩折痕**(S4-b 笔 6b):一条会话聊 5 轮(经契约),打开它,再经契约 `historyCompact.compact` 手动压一次 → 屏上
+ *     最后出现一道压缩折痕(标签说压了几条,展开是那份摘要),账本里有 `session/compacted`;再聊一轮、再压一次 → 两道
+ *     折痕(与旧界面一样每次压缩各一道),第一道在新那一轮之前,第二道是最后一行;
+ *  ⑪ **别的会话推来的通知**(S4-b 笔 6b):建一个项目会话,经契约让它跑 `!tool thread_open`(假服务商的指令)开一个线程,
+ *     线程那一轮收场后核心把它的最终回复以 `notice/posted` 推回项目 → 打开项目,系统行上是线程的标题与那句回复;
+ *     点它 → 聊天区换成那个线程(看得到它的那一问一答)。
  *
  * 读数(交回里要的那两个数):**首屏**(拉起窗 → 两条预建会话都画出来,与点开会话 → 历史上屏两段)与
  * **流式期间的帧**。这一笔还没有第 5 轴的预算(那是笔 3 的 `gate:next-chat-layout`),这里只报不判,
@@ -76,6 +85,15 @@ const CRASH_PACE_MS = 20
 /** ⑧ bash 那一条:每 0.15 秒一行,共 14 行 ≈ 2 秒(只用 seq / echo / sleep,工作目录是门的临时目录)。 */
 const BASH_TICKS = 14
 const BASH_COMMAND = `for i in $(seq 1 ${BASH_TICKS}); do echo tick-$i; sleep 0.15; done`
+/** ⑨ 插话那一轮:200 字 × 15ms ≈ 3 秒,过 30 字就插一句。 */
+const STEER_CHARS = 200
+const STEER_PACE_MS = 15
+const STEER_WORDS = '插一句'
+/** ⑩ 手动压缩要多于 4 轮(最近 4 轮原样保留)。 */
+const COMPACT_TURNS = 5
+/** ⑪ 线程的标题与发给它的第一句。 */
+const NOTICE_THREAD_TITLE = '通知源线程'
+const NOTICE_PING = 'ping-from-project'
 
 const results = []
 function check(ok, label, detail = '') {
@@ -221,11 +239,77 @@ async function stopToolSampler(page) {
   })
 }
 
+/**
+ * 在活动那一层的输入框里按一下回车(忙时发送键是「停止」,插话走回车那条路)。合成的 keydown 由 React 的根监听收下,
+ * 与真按键走同一只 `onKeyDown`;不动真键盘、不抢前台。
+ */
+function pressComposerEnter(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('[data-pane-on] [data-testid="composer-input"]') ?? document.querySelector('[data-testid="composer-input"]')
+    if (!box) return false
+    box.focus()
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }))
+    return true
+  })
+}
+
+/** 逐帧记「那句插话的气泡前一行、后一行是谁」(去重),直到 `stop`;气泡还没落账(没有 data-message-id)的帧不记。 */
+async function startSteerSampler(page, words) {
+  await page.evaluate((text) => {
+    const sampler = { orders: [], running: true }
+    window.__nextSteerSampler = sampler
+    const tick = () => {
+      if (!sampler.running) return
+      const rows = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]'))
+      const at = rows.findIndex((row) => row.getAttribute('data-role') === 'user' && (row.textContent ?? '').includes(text))
+      if (at >= 0) {
+        const order = `${rows[at - 1]?.getAttribute('data-message-id') ?? ''} > [${rows[at].getAttribute('data-message-id')}] > ${rows[at + 1]?.getAttribute('data-message-id') ?? ''}`
+        if (sampler.orders.at(-1) !== order) sampler.orders.push(order)
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, words)
+}
+
+async function stopSteerSampler(page) {
+  return page.evaluate(() => {
+    const sampler = window.__nextSteerSampler
+    sampler.running = false
+    return sampler.orders
+  })
+}
+
+/** 等一条会话那一轮收场(经契约读折账)。 */
+async function settledTurns(record, sessionId, turns) {
+  return waitFor(`会话 ${sessionId} 的第 ${turns} 轮收场`, async () => {
+    const fold = await nextCall(record, 'session', 'get', { sessionId })
+    const replies = fold.messages.filter((m) => m.role === 'assistant')
+    return replies.length >= turns && replies.every((m) => m.status !== 'streaming') ? fold : undefined
+  }, 30_000, 50)
+}
+
+/**
+ * 手动压一次。一轮的 `run/end` 落账之后,后端收尾(settle 那几步)还要一小会儿才把这条会话的忙槽放掉,这期间压缩答
+ * `SESSION_RUNNING`(契约写明的拒绝):照它等一等再压,别的错照常抛。
+ */
+async function compactWhenIdle(record, sessionId) {
+  const until = Date.now() + 15_000
+  for (;;) {
+    try {
+      return await nextCall(record, 'historyCompact', 'compact', { sessionId })
+    } catch (error) {
+      if (!String(error?.message ?? error).includes('SESSION_RUNNING') || Date.now() > until) throw error
+      await delay(100)
+    }
+  }
+}
+
 async function main() {
   const run = createGateRun()
   const readings = {}
   try {
-    process.stdout.write('\n[1/9] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/12] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n`)
 
@@ -234,14 +318,14 @@ async function main() {
     const userDataDir = await run.tempDir('next-chat-gate-udd-')
     const env = nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir })
 
-    process.stdout.write('\n[2/9] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
+    process.stdout.write('\n[2/12] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     const seededA = await seedSession(seeder.record, '甲 · 预建会话', 'seed-a')
     const seededB = await seedSession(seeder.record, '乙 · 预建会话', 'seed-b')
     check(Boolean(seededA && seededB), `预建了两条:${seededA} / ${seededB}`)
     await seeder.stop()
 
-    process.stdout.write('\n[3/9] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
+    process.stdout.write('\n[3/12] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
     const cutProxy = await run.startCutProxy()
     const launchedAt = Date.now()
     const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir, proxyPort: cutProxy.port })
@@ -261,7 +345,7 @@ async function main() {
     readings.firstScreenMs = Date.now() - launchedAt
     check(true, `两条预建会话都在列表里(拉起窗 → 两行上屏 ${readings.firstScreenMs}ms)`)
 
-    process.stdout.write('\n[4/9] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
+    process.stdout.write('\n[4/12] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
     const clickedAt = Date.now()
     await clickTestId(page, `session-row-${seededA}`)
     const history = await waitFor('甲的历史上屏', async () => {
@@ -297,7 +381,7 @@ async function main() {
     const ledgerText = streamed.parts.filter((p) => p.kind === 'text').map((p) => p.content).join('')
     check(ledgerText === STREAM_TEXT && streamed.status === 'completed', '账本里 part/end 的文字与屏上逐字相等,这一轮 completed')
 
-    process.stdout.write('\n[5/9] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
+    process.stdout.write('\n[5/12] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
@@ -319,7 +403,7 @@ async function main() {
     check(echoed.filter((m) => m.role === 'user').length === 1, '新会话里一问一答,乐观条被认领(没有第二条自己的话)')
     check((await lastAssistantOf(record, createdId))?.status === 'completed', '账本里那一轮 completed')
 
-    process.stdout.write('\n[6/9] ⑤ 发 !hang → 点停止 → 收成中止\n')
+    process.stdout.write('\n[6/12] ⑤ 发 !hang → 点停止 → 收成中止\n')
     await typeIntoComposer(page, '!hang')
     await clickComposerSend(page)
     await waitFor('挂起前吐的那两个字上屏、发送键是「停止」', async () => {
@@ -334,7 +418,7 @@ async function main() {
     const tail = (await readPaneMessages(page)).filter((m) => m.role === 'assistant').at(-1)
     check(Boolean(tail?.text.includes('我想')), '中止之后那两个字留在屏上')
 
-    process.stdout.write('\n[7/9] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
+    process.stdout.write('\n[7/12] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
     const offlineText = digits(OFFLINE_CHARS)
     const online = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
     await cdp.send('Network.enable')
@@ -391,7 +475,7 @@ async function main() {
     readings.offline.samples = offlineTexts.length
     check(notPrefix.length === 0, `流式期间屏上每一帧都是最终文字的前缀(${offlineTexts.length} 个不同的帧,补齐不重不乱)`, notPrefix.slice(0, 2).join(' | '))
 
-    process.stdout.write('\n[8/9] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
+    process.stdout.write('\n[8/12] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
     const beforeCrash = (await lastReply(page))?.id
     await typeIntoComposer(page, `!stream ${CRASH_CHARS} ${CRASH_PACE_MS}`)
     await clickComposerSend(page)
@@ -441,7 +525,7 @@ async function main() {
     }, 30_000, 20)
     check((await lastAssistantOf(respawned, createdId))?.status === 'completed', '重拉之后发的那一句 completed')
 
-    process.stdout.write('\n[9/9] ⑧ YOLO 编程会话里跑 !tool bash:跑着时卡上的尾巴在长,收场后卡上是结果与退出码\n')
+    process.stdout.write('\n[9/12] ⑧ YOLO 编程会话里跑 !tool bash:跑着时卡上的尾巴在长,收场后卡上是结果与退出码\n')
     const workdir = await run.tempDir('next-chat-gate-workdir-')
     const { id: yoloId } = await nextCall(respawned, 'session', 'create', { title: '丙 · YOLO 编程', workdir })
     const yolo = await nextCall(respawned, 'session', 'setYolo', { sessionId: yoloId, yolo: true })
@@ -484,6 +568,147 @@ async function main() {
       `账本里 toolCall/result 是那段输出(${JSON.stringify((settled?.result?.text ?? '').slice(-24))})`,
     )
 
+    process.stdout.write('\n[10/12] ⑨ !stream 流到一半回车插一句:气泡在它被并进去的那次请求之前,收场后与账本一致\n')
+    const { id: steerId } = await nextCall(respawned, 'session', 'create', { title: '丁 · 插话' })
+    await ensureOverview(page, `session-row-${steerId}`)
+    await clickTestId(page, `session-row-${steerId}`)
+    await waitFor('聊天区换成了插话那条会话(空的)', async () => (await readPaneMessages(page)).length === 0)
+    await typeIntoComposer(page, `!stream ${STEER_CHARS} ${STEER_PACE_MS}`)
+    await clickComposerSend(page)
+    await waitFor('流起来了(这一轮的正文过 30 字)', async () => {
+      const reply = await lastReply(page)
+      return (await composerMode(page)) === 'stop' && /\d{30,}/.test(reply?.text ?? '')
+    }, 10_000, 10)
+    const steerRun = (await lastReply(page)).id
+    await startSteerSampler(page, STEER_WORDS)
+    await typeIntoComposer(page, STEER_WORDS)
+    check(await pressComposerEnter(page), '忙时在输入框里回车(发送键此刻是「停止」)')
+    await waitFor('续写那一段上屏:<runId>#1 里是对那句插话的回答', async () => {
+      const rows = await readPaneMessages(page)
+      return rows.some((row) => row.id === `${steerRun}#1` && new RegExp(`echo\\(\\d+\\): ${STEER_WORDS}`).test(row.text))
+    }, 30_000, 20)
+    await waitFor('这一轮收尾:发送键翻回「发送」', async () => (await composerMode(page)) === 'send', 30_000, 20)
+    const steerOrders = await stopSteerSampler(page)
+    const steerRows = await readPaneMessages(page)
+    const wordsAt = steerRows.findIndex((row) => row.role === 'user' && row.text.includes(STEER_WORDS))
+    check(
+      wordsAt > 0 && steerRows[wordsAt - 1].id === steerRun && steerRows[wordsAt + 1]?.id === `${steerRun}#1`,
+      `收场后屏上的次序:这一轮回答(${steerRun})→ 插话的气泡 → 续写那一段(${steerRun}#1)`,
+      steerRows.map((row) => `${row.role}:${row.id}`).join(' | '),
+    )
+    const misplaced = steerOrders.filter((order) => !order.startsWith(`${steerRun} > [`) || !(/ > $/.test(order) || order.endsWith(` > ${steerRun}#1`)))
+    readings.steer = { orders: steerOrders.length }
+    check(steerOrders.length > 0 && misplaced.length === 0, `气泡逐帧都在原位置:紧跟这一轮回答,后面要么什么都没有、要么是续写那一段(${steerOrders.length} 种次序)`, misplaced.slice(0, 3).join(' / '))
+    const steerFold = await nextCall(respawned, 'session', 'get', { sessionId: steerId })
+    const steeredMessage = steerFold.messages.find((m) => m.role === 'user' && m.content === STEER_WORDS)
+    const steerReply = steerFold.messages.find((m) => m.id === steerRun)
+    const textOfRequests = (pick) => steerReply.parts.filter((p) => p.kind === 'text' && pick(p.requestIndex)).map((p) => p.content).join('')
+    check(
+      steeredMessage?.steeredInto?.runId === steerRun && steeredMessage.steeredInto.requestIndex === 1 && steerReply?.status === 'completed',
+      `账本:那句插话 steeredInto ${JSON.stringify(steeredMessage?.steeredInto)},这一轮 ${steerReply?.status}`,
+    )
+    const proseOf = (id) => page.evaluate((messageId) => {
+      const row = document.querySelector(`[data-pane-on] [data-message-id="${messageId}"]`)
+      if (!row) return null
+      const copy = row.cloneNode(true)
+      for (const button of copy.querySelectorAll('button, [role="button"]')) button.remove()
+      return copy.textContent ?? ''
+    }, id)
+    const firstShown = await proseOf(steerRun)
+    const restShown = await proseOf(`${steerRun}#1`)
+    check(
+      firstShown === textOfRequests((i) => i < 1) && restShown === textOfRequests((i) => i >= 1),
+      '屏上两段正文与账本逐字相等:第一段 = 请求 0 的文字,续写那一段 = 请求 1 的文字',
+      `屏上 ${JSON.stringify(firstShown?.slice(-12))} / ${JSON.stringify(restShown)};账本 ${JSON.stringify(textOfRequests((i) => i < 1).slice(-12))} / ${JSON.stringify(textOfRequests((i) => i >= 1))}`,
+    )
+
+    process.stdout.write('\n[11/12] ⑩ 聊 5 轮后经契约手动压缩一次 → 屏上出现压缩折痕;再聊一轮再压一次 → 两道,各在各的位置\n')
+    const { id: compactId } = await nextCall(respawned, 'session', 'create', { title: '戊 · 压缩' })
+    for (let turn = 1; turn <= COMPACT_TURNS; turn += 1) {
+      await nextCall(respawned, 'session', 'send', { sessionId: compactId, text: `第 ${turn} 轮` })
+      await settledTurns(respawned, compactId, turn)
+    }
+    await ensureOverview(page, `session-row-${compactId}`)
+    await clickTestId(page, `session-row-${compactId}`)
+    await waitFor(`聊天区换成了压缩那条会话(${COMPACT_TURNS} 轮)`, async () => (await readPaneMessages(page)).filter((row) => row.role === 'assistant').length === COMPACT_TURNS)
+    check(!(await page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="compact-seam"]')))), '压之前没有折痕')
+    const compacted = await compactWhenIdle(respawned, compactId)
+    const seam = await waitFor('压缩折痕上屏', () => page.evaluate(() => {
+      const label = document.querySelector('[data-pane-on] [data-testid="compact-seam-label"]')
+      if (!label) return undefined
+      const rows = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]'))
+      return { label: label.textContent ?? '', lastRow: rows.at(-1)?.getAttribute('data-message-id') ?? '', state: document.querySelector('[data-pane-on] [data-testid="compact-seam"]')?.getAttribute('data-state') }
+    }), 15_000, 20)
+    const compactFold = await nextCall(respawned, 'session', 'get', { sessionId: compactId })
+    const compaction = compactFold.compactions.at(-1)
+    check(
+      compaction?.throughMessageId === compacted.throughMessageId && seam.lastRow === `compact:${compaction.seq}` && seam.state === 'settled' && /\d/.test(seam.label),
+      `折痕是最后一行(compact:${compaction?.seq},落定态),标签「${seam.label}」;账本 session/compacted 落点 ${compaction?.throughMessageId}`,
+    )
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="compact-seam-label"]')?.click())
+    const summaryShown = await waitFor('点标签展开摘要', () => page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="compact-seam-summary"]')?.textContent || undefined), 10_000, 20)
+    const summaryHead = (compacted.summary.split('\n').find((line) => line.trim().length > 0) ?? '').replace(/^[#\s*-]+/, '').slice(0, 12)
+    check(summaryHead.length > 0 && summaryShown.includes(summaryHead), `展开是那份摘要(屏上含「${summaryHead}」)`)
+    // 再聊一轮、再压一次(上次落点之后要多于 4 轮才有可压的):与旧界面一样每次压缩各一道,各在各自压的那一刻的位置。
+    const nextTurn = COMPACT_TURNS + 1
+    await nextCall(respawned, 'session', 'send', { sessionId: compactId, text: `第 ${nextTurn} 轮` })
+    await settledTurns(respawned, compactId, nextTurn)
+    await waitFor(`聊天区里第 ${nextTurn} 轮的回答上屏`, async () => (await readPaneMessages(page)).filter((row) => row.role === 'assistant').length === nextTurn)
+    const compactedAgain = await compactWhenIdle(respawned, compactId)
+    const seamsShown = await waitFor('第二道压缩折痕上屏', () => page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]')).map((row) => ({
+        id: row.getAttribute('data-message-id') ?? '',
+        role: row.getAttribute('data-role'),
+        text: row.textContent ?? '',
+        label: row.querySelector('[data-testid="compact-seam-label"]')?.textContent ?? '',
+      }))
+      const seams = rows.filter((row) => row.id.startsWith('compact:'))
+      return seams.length === 2 ? { rows, seams } : undefined
+    }), 15_000, 20)
+    const twiceFold = await nextCall(respawned, 'session', 'get', { sessionId: compactId })
+    const [firstCompaction, secondCompaction] = twiceFold.compactions
+    const seamIds = seamsShown.seams.map((row) => row.id)
+    const firstAt = seamsShown.rows.findIndex((row) => row.id === `compact:${firstCompaction?.seq}`)
+    check(
+      twiceFold.compactions.length === 2 && secondCompaction.throughMessageId === compactedAgain.throughMessageId
+        && seamIds.join(',') === `compact:${firstCompaction.seq},compact:${secondCompaction.seq}`
+        && seamsShown.rows[firstAt + 1]?.role === 'user' && seamsShown.rows[firstAt + 1].text.includes(`第 ${nextTurn} 轮`)
+        && seamsShown.rows.at(-1)?.id === `compact:${secondCompaction.seq}`
+        && seamsShown.seams[0].label !== seamsShown.seams[1].label,
+      `两次压缩两道折痕,各在各的位置:第一道(${seamsShown.seams[0].label})在第 ${nextTurn} 轮之前,第二道(${seamsShown.seams[1].label})是最后一行;账本两条 session/compacted`,
+      seamsShown.rows.map((row) => `${row.role}:${row.id}`).join(' | '),
+    )
+
+    process.stdout.write('\n[12/12] ⑪ 项目里开一个线程,线程跑完的回复推回项目 → 系统行上屏,点它跳到线程\n')
+    const projectDir = await run.tempDir('next-chat-gate-project-')
+    const { id: projectId } = await nextCall(respawned, 'session', 'create', { kind: 'project', title: '己 · 项目', workdir: projectDir })
+    await nextCall(respawned, 'session', 'send', { sessionId: projectId, text: `!tool thread_open ${JSON.stringify({ title: NOTICE_THREAD_TITLE, instructions: NOTICE_PING })}` })
+    const noticed = await waitFor('线程那一轮收场后,项目的账本里有一条 reply 通知', async () => {
+      const fold = await nextCall(respawned, 'session', 'get', { sessionId: projectId })
+      const notice = fold.notices.find((n) => n.kind === 'reply')
+      const settledProject = fold.messages.filter((m) => m.role === 'assistant').every((m) => m.status !== 'streaming')
+      return notice && settledProject ? notice : undefined
+    }, 30_000, 50)
+    const threadId = noticed.from.sessionId
+    check(threadId !== projectId && noticed.from.title === NOTICE_THREAD_TITLE && new RegExp(`echo\\(\\d+\\): ${NOTICE_PING}`).test(noticed.text), `通知来自线程 ${threadId}(${noticed.from.title}):${JSON.stringify(noticed.text)}`)
+    await ensureOverview(page, `session-row-${projectId}`)
+    await clickTestId(page, `session-row-${projectId}`)
+    const noticeRow = await waitFor('项目里那一行系统行上屏', () => page.evaluate((id) => {
+      const row = document.querySelector(`[data-pane-on] [data-ledger-notice][data-agent-notice="${id}"]`)
+      if (!row) return undefined
+      return { text: row.textContent ?? '', hasMessageId: row.hasAttribute('data-message-id'), clickable: Boolean(row.querySelector('button[data-notice-open]')) }
+    }, noticed.id), 15_000, 20)
+    check(
+      noticeRow.text.includes(NOTICE_THREAD_TITLE) && noticeRow.text.includes(noticed.text) && !noticeRow.hasMessageId && noticeRow.clickable,
+      `系统行上是线程的标题与那句回复、不是一条消息、可点(${JSON.stringify(noticeRow.text)})`,
+    )
+    await page.evaluate((id) => document.querySelector(`[data-pane-on] [data-agent-notice="${id}"] button[data-notice-open]`)?.click(), noticed.id)
+    await waitFor('点它之后聊天区换成那个线程(它的一问一答)', async () => {
+      const rows = await readPaneMessages(page)
+      return rows.some((row) => row.role === 'user' && row.text.includes(NOTICE_PING)) && rows.some((row) => row.role === 'assistant' && row.text.includes(noticed.text))
+    }, 15_000, 20)
+    check(true, `点了之后聊天区换成线程 ${threadId}:看得到「${NOTICE_PING}」与那句回答`)
+
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
     await run.closeAll()
@@ -502,7 +727,8 @@ async function main() {
   process.stdout.write(
     `[gate:next-chat] 工具卡:行上的尾巴 ${readings.tool?.rowTails} 种、抽屉实时输出 ${readings.tool?.liveSamples} 种(最多 ${readings.tool?.maxLiveLines} 行)\n`,
   )
-  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出都走新后端\n')
+  process.stdout.write(`[gate:next-chat] 插话:气泡逐帧的次序 ${readings.steer?.orders} 种,全在原位置\n`)
+  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出、插话、压缩折痕、别的会话推来的通知都走新后端\n')
 }
 
 main().catch((error) => {

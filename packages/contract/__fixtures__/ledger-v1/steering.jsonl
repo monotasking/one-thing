@@ -1,0 +1,23 @@
+{"seq": 1, "time": 6000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "steer"}}
+{"seq": 2, "time": 6001, "type": "session/created", "data": {"kind": "chat", "title": "插话"}}
+{"seq": 3, "time": 6002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "数到三", "attachments": [], "source": "user"}}
+{"seq": 4, "time": 6003, "type": "run/start", "data": {"runId": "r1", "branchId": "main", "userMessageId": "m1", "origin": {"sessionId": "steer", "messageId": "m1"}, "providerId": "fake", "modelId": "fake-1", "environmentHash": "env1", "environment": {"blocks": [{"key": "date", "text": "2026-10-24"}, {"key": "mcp", "text": "已连上:notes"}]}}}
+{"seq": 5, "time": 6004, "type": "request/recipe", "data": {"runId": "r1", "requestIndex": 0, "providerId": "fake", "modelId": "fake-1", "systemHash": "sys1", "messages": [{"seq": 0, "contentHash": "h-m1"}], "environmentHash": "env1"}}
+{"seq": 6, "time": 6005, "type": "message/user", "data": {"id": "m2", "branchId": "main", "content": "用中文数", "attachments": [], "source": "user"}}
+{"seq": 7, "time": 6006, "type": "part/end", "data": {"runId": "r1", "requestIndex": 0, "partIndex": 0, "kind": "text", "content": "1 2 3", "startedAt": 6004, "endedAt": 6006}}
+{"seq": 8, "time": 6007, "type": "request/response", "data": {"runId": "r1", "requestIndex": 0, "usage": {"inputTokens": 10, "outputTokens": 3}, "finish": "stop"}}
+{"seq": 9, "time": 6008, "type": "request/recipe", "data": {"runId": "r1", "requestIndex": 1, "providerId": "fake", "modelId": "fake-1", "systemHash": "sys1", "messages": [{"seq": 0, "contentHash": "h-m1"}, {"seq": 1, "contentHash": "h-r1"}, {"seq": 2, "contentHash": "h-m2"}], "environmentHash": "env1"}}
+{"seq": 10, "time": 6009, "type": "part/end", "data": {"runId": "r1", "requestIndex": 1, "partIndex": 0, "kind": "text", "content": "一 二 三", "startedAt": 6008, "endedAt": 6009}}
+{"seq": 11, "time": 6010, "type": "request/response", "data": {"runId": "r1", "requestIndex": 1, "usage": {"inputTokens": 16, "outputTokens": 3}, "finish": "stop"}}
+{"seq": 12, "time": 6011, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}
+{"seq": 13, "time": 6012, "type": "message/user", "data": {"id": "m3", "branchId": "main", "content": "再数一遍", "attachments": [], "source": "user"}}
+{"seq": 14, "time": 6013, "type": "run/start", "data": {"runId": "r2", "branchId": "main", "userMessageId": "m3", "origin": {"sessionId": "steer", "messageId": "m3"}, "providerId": "fake", "modelId": "fake-1", "environmentHash": "env2", "environment": {"blocks": [{"key": "date", "text": "2026-10-25"}]}}}
+{"seq": 15, "time": 6014, "type": "request/recipe", "data": {"runId": "r2", "requestIndex": 0, "providerId": "fake", "modelId": "fake-1", "systemHash": "sys1", "messages": [{"seq": 0, "contentHash": "h-m1"}, {"seq": 1, "contentHash": "h-r1"}, {"seq": 2, "contentHash": "h-m2"}, {"seq": 3, "contentHash": "h-m3"}], "environmentHash": "env1"}}
+{"seq": 16, "time": 6015, "type": "message/user", "data": {"id": "m4", "branchId": "main", "content": "慢一点", "attachments": [], "source": "user"}}
+{"seq": 17, "time": 6016, "type": "message/user", "data": {"id": "m5", "branchId": "main", "content": "数到五", "attachments": [], "source": "user"}}
+{"seq": 18, "time": 6017, "type": "part/end", "data": {"runId": "r2", "requestIndex": 0, "partIndex": 0, "kind": "text", "content": "一", "startedAt": 6014, "endedAt": 6017}}
+{"seq": 19, "time": 6018, "type": "request/response", "data": {"runId": "r2", "requestIndex": 0, "usage": {"inputTokens": 22, "outputTokens": 1}, "finish": "stop"}}
+{"seq": 20, "time": 6019, "type": "request/recipe", "data": {"runId": "r2", "requestIndex": 1, "providerId": "fake", "modelId": "fake-1", "systemHash": "sys1", "messages": [{"seq": 0, "contentHash": "h-m1"}, {"seq": 1, "contentHash": "h-r1"}, {"seq": 2, "contentHash": "h-m2"}, {"seq": 3, "contentHash": "h-m3"}, {"seq": 4, "contentHash": "h-r2"}, {"seq": 5, "contentHash": "h-m4"}, {"seq": 6, "contentHash": "h-m5"}], "environmentHash": "env1"}}
+{"seq": 21, "time": 6020, "type": "message/user", "data": {"id": "m6", "branchId": "main", "content": "算了", "attachments": [], "source": "user"}}
+{"seq": 22, "time": 6021, "type": "part/end", "data": {"runId": "r2", "requestIndex": 1, "partIndex": 0, "kind": "text", "content": "一……二……", "startedAt": 6019, "endedAt": 6021}}
+{"seq": 23, "time": 6022, "type": "run/end", "data": {"runId": "r2", "outcome": "aborted", "by": "user"}}

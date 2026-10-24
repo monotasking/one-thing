@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { ProjectedMessage } from '../../../data/chat-fold'
+import type { ProjectedMessage } from '../../../data/chat-view-types'
 import type { SegmentModel } from '../../model/segments'
 // 生产那张表要装上(「每一种归组节点都有人认领」那一格读的是它)。
 import '..'

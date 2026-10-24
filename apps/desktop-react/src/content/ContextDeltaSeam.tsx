@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { ProjectedMessage } from '../data/chat-fold'
+import type { ProjectedMessage } from '../data/chat-view-types'
 import { useT, type MessageKey, type TFn } from '../i18n'
 import { ButtonBase } from '../ui/ButtonBase'
 import { Fold } from '../ui/Fold'
@@ -92,6 +92,14 @@ const BLOCK_NAME_KEYS: Readonly<Record<string, MessageKey>> = {
   todo: 'chat.contextDeltaBlockTodo',
   'agents-md': 'chat.contextDeltaBlockAgentsMd',
   variables: 'chat.contextDeltaBlockVariables',
+  // 新后端的环境块(S4-b 笔 6b):`run/start` 的 `environment.blocks` 的 key,产地是扩展 workspace / mcp / threads。
+  workdir: 'chat.contextDeltaBlockWorkdir',
+  permissions: 'chat.contextDeltaBlockPermissions',
+  background: 'chat.contextDeltaBlockBackground',
+  date: 'chat.contextDeltaBlockDate',
+  mcp: 'chat.contextDeltaBlockMcp',
+  threads: 'chat.contextDeltaBlockThreads',
+  projects: 'chat.contextDeltaBlockProjects',
 }
 
 /** 插件提供方的块 id 前缀(产地:`prompts/plugin-context.ts` 的 `pluginPromptBlockId`)。 */

@@ -1,4 +1,4 @@
-import type { ProjectedMessage } from '../../data/chat-fold'
+import type { ProjectedMessage } from '../../data/chat-view-types'
 import type { MessageKey, MessageVars } from '../../i18n'
 import type { CompactMarker } from '../compact/marker'
 import type { TextBlock } from '../text/text-stream'

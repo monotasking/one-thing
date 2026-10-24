@@ -6,7 +6,7 @@ import { materializeChatMessages } from '@shared/session/projection/chat-message
 import { materializeChatMessagesCached } from '../src/data/chat-materialize'
 import { StreamWater } from '../src/data/stream-water'
 import { anchorMessage } from '../src/content/assemble/anchor'
-import type { ProjectedMessage } from '../src/data/chat-fold'
+import type { ProjectedMessage } from '../src/data/chat-view-types'
 
 const [directory, output, runId] = process.argv.slice(2)
 if (!directory || !output) throw new Error('Usage: bun probe-aborted-content.ts SESSION_DIRECTORY OUTPUT_JSON')

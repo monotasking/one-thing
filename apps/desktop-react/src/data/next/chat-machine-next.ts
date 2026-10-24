@@ -48,6 +48,9 @@ import { nextApi } from './next-connection'
  *  7. **大内容**(笔 6a):超过 64KB 的正文在 `compose` 之后排队逐份取(`session.blob`,同时一发,让出首屏那一帧);
  *     工具结果的全文等抽屉展开时调 `fetchToolResult` 才取(进了 blob 的走 `session.blob`,截过的走
  *     `session.toolOutput`),取件进度落在 `toolResults` 那一格,取回来的全文只换含它的那一条消息。
+ *     压缩摘要也可能是一枚引用(笔 6b),它和正文一起进待取列表;
+ *  8. **折痕、通知、插话、排队、失败**(笔 6b):全是 `folded-view.ts` 的摆放,这里只多交一格 `ledgerNotices`(别的会话
+ *     推来的通知),以及活性读数改按 runId 对(插话会把屏上在长的那一格换成 `<runId>#<请求号>`)。
  *
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
@@ -177,6 +180,8 @@ export function createNextChatMachine(
   let blobBusy = false
   let lastDelta: { messageId: string; at: number } | undefined
   let lastActivity: { messageId: string; at: number } | undefined
+  /** 此刻在跑的那一轮(上一次 compose 摆出来的;停止的宽限提示按它判「收没收尾」)。 */
+  let activeRunId: string | undefined
   /** 起底 / 补齐的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
   let openSeq = 0
   let opening: Promise<void> | undefined
@@ -208,15 +213,20 @@ export function createNextChatMachine(
       if (!fold || disposed) return
       const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs })
       const activeMessageId = view.activeMessageId
+      // 活性读数按 runId 记(在飞块、工具尾巴都是);屏上那一条可能是拆开那一轮的最后一段(`<runId>#<请求号>`)。
+      activeRunId = view.activeRunId
+      const prevNotices = get().ledgerNotices
       set({
         status: 'ready',
         error: undefined,
         messages: view.messages,
         activeMessageId,
         // 活性读数只对此刻在跑的那一条成立(与旧机器同一条闸)。
-        lastDeltaAt: activeMessageId !== undefined && lastDelta?.messageId === activeMessageId ? lastDelta.at : undefined,
-        lastActivityAt: activeMessageId !== undefined && lastActivity?.messageId === activeMessageId ? lastActivity.at : undefined,
+        lastDeltaAt: activeRunId !== undefined && lastDelta?.messageId === activeRunId ? lastDelta.at : undefined,
+        lastActivityAt: activeRunId !== undefined && lastActivity?.messageId === activeRunId ? lastActivity.at : undefined,
         overlay: reconcileOverlay(get().overlay, view.messages),
+        // 逐条同一个对象就还交上一份(摆放每来一条记录重排一次,通知多半没变;聊天区按这一格的身份订阅)。
+        ledgerNotices: prevNotices !== undefined && sameItems(prevNotices, view.ledgerNotices) ? prevNotices : view.ledgerNotices,
       })
       if (view.missingBlobs.length > 0) wantBlobs(view.missingBlobs)
     }
@@ -734,6 +744,7 @@ export function createNextChatMachine(
       blobBusy = false
       lastDelta = undefined
       lastActivity = undefined
+      activeRunId = undefined
       pushScheduled = false
       settleIdle()
     }
@@ -788,7 +799,8 @@ export function createNextChatMachine(
        */
       abort: () => {
         if (!sessionId || !selectEngineBusy(get())) return
-        const focus = get().activeMessageId
+        // 按 runId 盯(插话会把屏上那一格换成 `<runId>#<请求号>`,那不是收尾)。
+        const focus = activeRunId
         void (async () => {
           try {
             const client = await api()
@@ -802,7 +814,7 @@ export function createNextChatMachine(
           if (abortWatch) clearTimeout(abortWatch)
           abortWatch = setTimeout(() => {
             abortWatch = undefined
-            if (disposed || get().activeMessageId !== focus) return
+            if (disposed || activeRunId !== focus) return
             notify({ level: 'warn', source: 'chat.abort', title: t('notify.abortStuck'), body: t('notify.abortStuckHint') })
           }, NEXT_ABORT_SETTLE_MS)
         })()
@@ -862,6 +874,11 @@ export function createNextChatMachine(
     runDeferredCatchUp: () => inner.runDeferred(),
     dispose: () => inner.tearDown(),
   }
+}
+
+/** 两份列表逐条是同一个对象。 */
+function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a === b || (a.length === b.length && a.every((item, index) => item === b[index]))
 }
 
 /** 折账里那一次工具调用(从最近的消息往前找;只在人展开一张卡时调)。 */

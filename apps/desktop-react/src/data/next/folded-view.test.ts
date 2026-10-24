@@ -3,13 +3,15 @@ import path from 'node:path'
 import { fold, foldAll, type FoldedSession } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { describe, expect, it } from 'vitest'
+import { contextDeltaEntries, contextDeltaSummary } from '../../content/ContextDeltaSeam'
+import { parseCompactMarker } from '../../content/compact/marker'
 import { bashPresenter } from '../../content/tools/presenters/bash'
 import { editPresenter } from '../../content/tools/presenters/edit'
 import { readPresenter } from '../../content/tools/presenters/read'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
-import { foldedView, projectFoldedMessage, RESULT_PREVIEW_CHARS, type LivePart, type ToolTail } from './folded-view'
+import { COMPACT_SEAM_ID_PREFIX, foldedView, projectFoldedMessage, RESULT_PREVIEW_CHARS, type LivePart, type ToolTail } from './folded-view'
 
 /**
  * `folded-view` 吃契约的 `ledger-v1` 金样(S4-b 笔 2):形对、身份稳。
@@ -77,7 +79,7 @@ describe('folded-view:金样的形', () => {
 
   it('只取根分支,删了的不画(分支上的「第二句改」与删掉的「第二句」都不在)', () => {
     const view = foldedView(folded('compact-branch-meta'))
-    expect(view.messages.map((m) => m.content)).toEqual(['第一句'])
+    expect(view.messages.filter((m) => m.role !== 'system').map((m) => m.content)).toEqual(['第一句'])
   })
 
   it('每一份金样都摆得出来:每条都有 id / role / content / timestamp,且只出根分支上没删的', () => {
@@ -92,7 +94,8 @@ describe('folded-view:金样的形', () => {
       }
       for (const message of view.messages) {
         expect(typeof message.id).toBe('string')
-        expect(['user', 'assistant']).toContain(message.role)
+        // system 只有压缩折痕那一种(笔 6b)。
+        expect(message.role === 'system' ? message.id.startsWith(COMPACT_SEAM_ID_PREFIX) : ['user', 'assistant'].includes(message.role)).toBe(true)
         expect(typeof message.content).toBe('string')
         expect(typeof message.timestamp).toBe('number')
       }
@@ -144,7 +147,8 @@ describe('folded-view:身份稳定', () => {
     expect(c.messages[3]).not.toBe(a.messages[3])
     expect(c.messages[3]?.content).toBe('echo')
     // 别的消息不受在飞块影响。
-    expect(c.messages[0]).toBe(projectFoldedMessage(session.messages[0]!))
+    expect(c.messages[0]).toBe(a.messages[0])
+    expect(c.messages[1]).toBe(projectFoldedMessage(session.messages[1]!))
   })
 
   it('在飞的工具参数画成一张「参数还在流」的卡', () => {
@@ -311,5 +315,196 @@ describe('folded-view:工具卡(笔 6a)', () => {
     expect(after.messages[1]?.content).toBe(t('chat.nextBlobFailed', { size: formatBytes(90_000) }))
     expect(after.missingBlobs).toEqual([])
     expect(after.messages[2]).toBe(before.messages[2])
+  })
+})
+
+/* ── 笔 6b:折痕、通知、插话、排队、失败 ─────────────────────────────────── */
+
+const idsOf = (view: ReturnType<typeof foldedView>) => view.messages.map((m) => m.id)
+const byId = (view: ReturnType<typeof foldedView>, id: string) => view.messages.find((m) => m.id === id)!
+const steeringUpTo = (seq: number) => foldAll('steer', records('steering').filter((r) => r.seq <= seq))
+
+describe('folded-view:压缩折痕(笔 6b)', () => {
+  it('落点在这条分支上的压缩摆成一条旧形的压缩标记(段表的压缩那一型认得出):completed、摘要、条数 = 到落点为止的可见消息数', () => {
+    const view = foldedView(folded('compact-branch-meta'))
+    expect(idsOf(view)).toEqual(['m1', `${COMPACT_SEAM_ID_PREFIX}10`])
+    const seam = byId(view, `${COMPACT_SEAM_ID_PREFIX}10`)
+    expect(seam).toMatchObject({ role: 'system', timestamp: 3009, eventSeq: 10 })
+    expect(parseCompactMarker(seam)).toEqual({ status: 'completed', summary: '前文摘要', compactedMessageCount: 1, compactedThroughMessageId: 'm1' })
+  })
+
+  it('与旧界面一样每次压缩各一道,各按自己的 seq 插在消息之间(旧界面的标记也是压缩那一刻追加的);落点不在这条分支上的那次不画', () => {
+    const session = build(
+      rec(5, 'part/end', { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'text', content: '好', startedAt: 1, endedAt: 2 }),
+      ended(6),
+      rec(7, 'session/compacted', { throughMessageId: 'r1', summary: '第一次', by: 'ext:history-compact' }),
+      rec(8, 'message/user', { id: 'u2', branchId: 'main', content: '接着', attachments: [], source: 'user' }),
+      rec(9, 'session/compacted', { throughMessageId: 'u1', summary: '第二次(落点靠前)', by: 'ext:history-compact' }),
+      rec(10, 'branch/created', { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'u1' }),
+      rec(11, 'message/user', { id: 'x1', branchId: 'b1', content: '分支上的', attachments: [], source: 'user' }),
+      rec(12, 'session/compacted', { throughMessageId: 'x1', summary: '落在别的分支', by: 'ext:history-compact' }),
+      rec(13, 'message/user', { id: 'u3', branchId: 'main', content: '再接着', attachments: [], source: 'user' }),
+    )
+    const view = foldedView(session)
+    expect(idsOf(view)).toEqual(['u1', 'r1', `${COMPACT_SEAM_ID_PREFIX}7`, 'u2', `${COMPACT_SEAM_ID_PREFIX}9`, 'u3'])
+    expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}7`))).toMatchObject({ summary: '第一次', compactedMessageCount: 2, compactedThroughMessageId: 'r1' })
+    expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}9`))).toMatchObject({ summary: '第二次(落点靠前)', compactedMessageCount: 1, compactedThroughMessageId: 'u1' })
+    expect(view.messages.some((m) => m.id === `${COMPACT_SEAM_ID_PREFIX}12`)).toBe(false)
+  })
+
+  it('再压一次只多一道:前一道还是原来那个对象', () => {
+    const once = build(ended(5), rec(6, 'session/compacted', { throughMessageId: 'u1', summary: '第一次', by: 'ext:history-compact' }))
+    const before = foldedView(once)
+    const twice = fold(fold(once, rec(7, 'message/user', { id: 'u2', branchId: 'main', content: '接着', attachments: [], source: 'user' })), rec(8, 'session/compacted', { throughMessageId: 'u2', summary: '第二次', by: 'ext:history-compact' }))
+    const after = foldedView(twice)
+    expect(idsOf(after)).toEqual(['u1', 'r1', `${COMPACT_SEAM_ID_PREFIX}6`, 'u2', `${COMPACT_SEAM_ID_PREFIX}8`])
+    expect(byId(after, `${COMPACT_SEAM_ID_PREFIX}6`)).toBe(byId(before, `${COMPACT_SEAM_ID_PREFIX}6`))
+  })
+
+  it('摘要是一枚引用:先画带大小的占位、进 missingBlobs;到手换全文,只换那一格', () => {
+    const ref = { hash: 'd'.repeat(64), bytes: 80_000, mime: 'text/plain' }
+    const session = build(ended(5), rec(6, 'session/compacted', { throughMessageId: 'u1', summary: { ref }, by: 'ext:history-compact' }))
+    const before = foldedView(session)
+    const seamId = `${COMPACT_SEAM_ID_PREFIX}6`
+    expect(parseCompactMarker(byId(before, seamId))?.summary).toBe(t('chat.nextBlobPending', { size: formatBytes(80_000) }))
+    expect(before.missingBlobs.map((r) => r.hash)).toEqual([ref.hash])
+    expect(foldedView(session).messages).toEqual(before.messages)
+    expect(byId(foldedView(session), seamId)).toBe(byId(before, seamId))
+    const after = foldedView(session, [], { blobs: new Map([[ref.hash, { text: '## 摘要\n长长的' }]]) })
+    expect(parseCompactMarker(byId(after, seamId))?.summary).toBe('## 摘要\n长长的')
+    expect(after.missingBlobs).toEqual([])
+    expect(after.messages[0]).toBe(before.messages[0])
+  })
+})
+
+describe('folded-view:上下文更新折痕(笔 6b)', () => {
+  it('相邻两轮的环境块按 key 做差,挂在后一轮那条用户消息上;第一轮与空的比;没变化不挂', () => {
+    const view = foldedView(folded('steering'))
+    expect(byId(view, 'm1').turnContext).toEqual({ set: { date: '2026-10-24', mcp: '已连上:notes' } })
+    expect(byId(view, 'm3').turnContext).toEqual({ set: { date: '2026-10-25' }, removed: ['mcp'] })
+    expect(byId(view, 'm2').turnContext).toBeUndefined()
+    expect(contextDeltaSummary(t, contextDeltaEntries(byId(view, 'm3').turnContext))).toBe(
+      [t('chat.contextDeltaTitle'), t('chat.contextDeltaCount', { name: t('chat.contextDeltaBlockDate'), n: 1 }), t('chat.contextDeltaRemoved', { n: 1 })].join(' · '),
+    )
+    const same = foldedView(folded('basic-turn'))
+    const twice = foldAll('basic', [
+      ...records('basic-turn'),
+      rec(20, 'message/user', { id: 'm2', branchId: 'main', content: '再问', attachments: [], source: 'user' }),
+      rec(21, 'run/start', { ...(records('basic-turn').find((r) => r.type === 'run/start')!.data as object), runId: 'r2', userMessageId: 'm2' }),
+    ])
+    expect(byId(foldedView(twice), 'm2').turnContext).toBeUndefined()
+    expect(byId(same, 'm1').turnContext).toBeDefined()
+  })
+
+  it('身份稳:同一份折账摆两遍是同一个对象;折进一条不相干的记录,挂着上下文更新的那条消息照旧是那一个', () => {
+    const session = folded('steering')
+    const a = foldedView(session)
+    const b = foldedView(fold(session, rec(30, 'session/renamed', { title: '改名', by: 'user' })))
+    expect(byId(b, 'm3')).toBe(byId(a, 'm3'))
+    expect(byId(b, 'm1')).toBe(byId(a, 'm1'))
+  })
+})
+
+describe('folded-view:别的会话推来的通知(笔 6b)', () => {
+  it('按 seq 插在消息之间,交成 ledgerNotices:各自说清排在哪条消息之前;谁、哪一种事、原话(文件那一种带附件名);来源是别的会话才可点', () => {
+    const view = foldedView(folded('origin-queue-notice'))
+    expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r2'])
+    const from = 'T1 查超时'
+    expect(view.ledgerNotices).toEqual([
+      { id: 'n1', beforeMessageId: 'm2', level: 'info', who: t('chat.ledgerNotice.reply', { from }), message: '日志里没有超时', openSessionId: 'thread-t' },
+      {
+        id: 'n2', beforeMessageId: 'm2', level: 'info',
+        who: t('chat.ledgerNotice.file', { from: t('chat.ledgerNotice.someSession') }),
+        message: `报告\n${t('chat.ledgerNotice.attachments', { names: 'report.pdf' })}`,
+        openSessionId: 'thread-t',
+      },
+      { id: 'n3', level: 'warn', who: t('chat.ledgerNotice.permission', { from }), message: 'bash {"command":"rm -rf build"}', openSessionId: 'thread-t' },
+    ])
+  })
+
+  it('来源就是这条会话自己的不可点;没有通知时是同一份空表;折进别的记录,没动的那几条通知对象原样', () => {
+    expect(foldedView(folded('basic-turn')).ledgerNotices).toBe(foldedView(folded('steering')).ledgerNotices)
+    const own = foldAll('basic', [
+      ...records('basic-turn'),
+      rec(20, 'notice/posted', { id: 'self', branchId: 'main', kind: 'status', from: { sessionId: 'basic', runId: null, by: 'ext:timer' }, text: '到点了' }),
+    ])
+    expect(foldedView(own).ledgerNotices[0]).not.toHaveProperty('openSessionId')
+    const session = folded('origin-queue-notice')
+    const a = foldedView(session).ledgerNotices
+    const b = foldedView(fold(session, rec(30, 'session/renamed', { title: '改名', by: 'user' }))).ledgerNotices
+    b.forEach((row, i) => expect(row).toBe(a[i]))
+  })
+})
+
+describe('folded-view:插话(笔 6b)', () => {
+  it('插话画在它被并进去的那次请求之前:那一轮按请求号拆段,后面那段 id 是 <runId>#<请求号>;没等到下一次请求的那句按次序画在后面', () => {
+    const view = foldedView(folded('steering'))
+    expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'm5', 'r2#1', 'm6'])
+    expect(byId(view, 'r1').content).toBe('1 2 3')
+    expect(byId(view, 'r1#1')).toMatchObject({ role: 'assistant', content: '一 二 三', timestamp: 6005 })
+    expect(byId(view, 'r1#1')).not.toHaveProperty('eventSeq')
+    expect(byId(view, 'r2').content).toBe('一')
+    expect(byId(view, 'r2#1').content).toBe('一……二……')
+  })
+
+  it('跑着时:并进来的那句先按次序画在这一轮后面;下一次请求一开,它就落在这次请求之前,在长的是 <runId>#<请求号>,活性按 runId', () => {
+    const waiting = foldedView(steeringUpTo(19))
+    expect(idsOf(waiting)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'm5'])
+    expect(waiting.activeMessageId).toBe('r2')
+    const merged = steeringUpTo(20)
+    const live: LivePart = { runId: 'r2', requestIndex: 1, partIndex: 0, kind: 'text', text: '一…', seq: 1 }
+    const view = foldedView(merged, [live])
+    expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r1#1', 'm3', 'r2', 'm4', 'm5', 'r2#1'])
+    expect(view).toMatchObject({ activeMessageId: 'r2#1', activeRunId: 'r2' })
+    expect(byId(view, 'r2#1')).toMatchObject({ content: '一…', isStreaming: true })
+    expect(byId(view, 'r2').isStreaming).toBeUndefined()
+    expect(byId(view, 'r2').content).toBe('一')
+  })
+
+  it('身份稳:续写那段 id 确定;这一轮又落一条记录时,前面那段的块没动就还是同一个对象', () => {
+    const before = steeringUpTo(21)
+    const after = fold(before, records('steering').find((r) => r.seq === 22)!)
+    const a = foldedView(before)
+    const b = foldedView(after)
+    expect(byId(b, 'r2')).toBe(byId(a, 'r2'))
+    expect(byId(b, 'r1#1')).toBe(byId(a, 'r1#1'))
+    expect(byId(b, 'r2#1')).not.toBe(byId(a, 'r2#1'))
+    expect(byId(b, 'r2#1').content).toBe('一……二……')
+    expect(byId(foldedView(after), 'r2#1')).toBe(byId(b, 'r2#1'))
+  })
+
+  it('失败只挂在最后一段:错误卡上是后端原话,前面那段不带', () => {
+    const failed = foldAll('steer', [
+      ...records('steering').filter((r) => r.seq <= 22),
+      rec(23, 'run/end', { runId: 'r2', outcome: 'failed', error: { name: 'Error', message: '后端重启时这一轮没有收场' } }),
+    ])
+    const view = foldedView(failed)
+    expect(byId(view, 'r2#1').errorDetails).toBe('后端重启时这一轮没有收场')
+    expect(byId(view, 'r2').errorDetails).toBeUndefined()
+  })
+
+  it('并进第 0 次请求(run/start 之后、第一次请求之前到的):前面没有空段,这一轮整条是 <runId>#0', () => {
+    const session = build(
+      rec(5, 'message/user', { id: 'u2', branchId: 'main', content: '还有', attachments: [], source: 'user' }),
+      rec(6, 'request/recipe', { runId: 'r1', requestIndex: 0, providerId: 'fake', modelId: 'fake-1', systemHash: 's', messages: [], environmentHash: 'e' }),
+      rec(7, 'part/end', { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'text', content: '好', startedAt: 1, endedAt: 2 }),
+    )
+    const view = foldedView(session)
+    expect(idsOf(view)).toEqual(['u1', 'u2', 'r1#0'])
+    expect(view.activeMessageId).toBe('r1#0')
+  })
+})
+
+describe('folded-view:排队(笔 6b)', () => {
+  it('别的会话来的话按契约 inRunOrder 摆在为它起的那一轮之前(不按账本次序)', () => {
+    const view = foldedView(folded('origin-queue-notice'))
+    expect(idsOf(view)).toEqual(['m1', 'r1', 'm2', 'r2'])
+  })
+
+  it('为它预铸的那一轮还没起:后端的规矩不摆它,屏上照样画,按账本次序跟在最后', () => {
+    const session = foldAll('relay', records('origin-queue-notice').filter((r) => r.seq <= 9))
+    expect(idsOf(foldedView(session))).toEqual(['m1', 'r1', 'm2'])
+    // 它按自己的 seq 排:那两条通知比它晚,跟在它后面。
+    expect(foldedView(session).ledgerNotices.map((n) => [n.id, n.beforeMessageId])).toEqual([['n1', undefined], ['n2', undefined]])
   })
 })

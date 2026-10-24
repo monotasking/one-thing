@@ -13,8 +13,8 @@ import {
   userMessageIds,
   type OverlayEntry,
   type PendingSend,
-  type ProjectedMessage,
 } from './chat-fold'
+import type { ProjectedMessage } from './chat-view-types'
 
 /**
  * 屏幕树的纯函数半边。这一层不认识 core、不认识网络 —— 它只回答三个问题:

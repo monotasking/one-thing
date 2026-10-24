@@ -4,7 +4,8 @@ import {
   type ProjectionNode,
   type SessionProjectionState,
 } from '@shared/session/projection'
-import { dropSupersededPlaceholders, ledgerClaimedCallIds, type ProjectedMessage } from './chat-fold'
+import { dropSupersededPlaceholders, ledgerClaimedCallIds } from './chat-fold'
+import type { ProjectedMessage } from './chat-view-types'
 import type { StreamWater, WaterPartView, WaterProgressView } from './stream-water'
 import { missingAssistantText } from './missing-assistant-text'
 import { perfCount } from '../services/perf'

@@ -1,0 +1,90 @@
+{
+  "model": "m",
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "<system-reminder>\ndate: 2026-10-24\nmcp: 已连上:notes\n</system-reminder>"
+        },
+        {
+          "text": "数到三"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "1 2 3"
+        },
+        {
+          "text": "一 二 三"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "用中文数"
+        },
+        {
+          "text": "<system-reminder>\ndate: 2026-10-25\n</system-reminder>"
+        },
+        {
+          "text": "再数一遍"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "一"
+        },
+        {
+          "text": "一……二……"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "慢一点"
+        },
+        {
+          "text": "数到五"
+        },
+        {
+          "text": "算了"
+        }
+      ]
+    }
+  ],
+  "config": {
+    "automaticFunctionCalling": {
+      "disable": true
+    },
+    "systemInstruction": "sys",
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "read",
+            "description": "读文件",
+            "parametersJsonSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

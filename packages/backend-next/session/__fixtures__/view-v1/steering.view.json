@@ -1,0 +1,110 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\ndate: 2026-10-24\nmcp: 已连上:notes\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "数到三"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "1 2 3"
+      },
+      {
+        "kind": "text",
+        "text": "一 二 三"
+      }
+    ]
+  },
+  {
+    "id": "m2",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "用中文数"
+      }
+    ]
+  },
+  {
+    "id": "r2#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\ndate: 2026-10-25\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m3",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "再数一遍"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "text",
+        "text": "一"
+      },
+      {
+        "kind": "text",
+        "text": "一……二……"
+      }
+    ]
+  },
+  {
+    "id": "m4",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "慢一点"
+      }
+    ]
+  },
+  {
+    "id": "m5",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "数到五"
+      }
+    ]
+  },
+  {
+    "id": "m6",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "算了"
+      }
+    ]
+  }
+]

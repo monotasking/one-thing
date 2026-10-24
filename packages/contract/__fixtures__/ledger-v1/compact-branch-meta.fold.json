@@ -80,7 +80,8 @@
     {
       "throughMessageId": "m1",
       "summary": "前文摘要",
-      "seq": 10
+      "seq": 10,
+      "time": 3009
     }
   ],
   "ext": {},

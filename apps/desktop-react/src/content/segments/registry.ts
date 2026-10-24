@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { ProjectedMessage } from '../../data/chat-fold'
+import type { ProjectedMessage } from '../../data/chat-view-types'
 import type { GroupedNode } from '../assemble/group'
 import type { BlockCtx } from '../blocks/registry'
 import type { SegmentKind, SegmentModel } from '../model/segments'

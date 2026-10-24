@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectedMessage } from '../../../data/chat-fold'
+import type { ProjectedMessage } from '../../../data/chat-view-types'
 import { anchorMessage } from '../anchor'
 import { assembleMessage } from '..'
 

@@ -1,5 +1,5 @@
 import { synthesizeCoreToolAnchors } from '@shared/session/render-anchors'
-import type { ProjectedMessage } from '../../data/chat-fold'
+import type { ProjectedMessage } from '../../data/chat-view-types'
 import { missingAssistantText } from '../../data/missing-assistant-text'
 import type { BlobRef, ProjectedToolCall } from '../model/segments'
 

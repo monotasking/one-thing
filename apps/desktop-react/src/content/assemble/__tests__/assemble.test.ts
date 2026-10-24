@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ProjectedMessage } from '../../../data/chat-fold'
+import type { ProjectedMessage } from '../../../data/chat-view-types'
 import type { BlockModel } from '../../model/blocks'
 import { buildContextCompactContent } from '@shared/engine/context-compact-content'
 import { assembleMessage, blockKey, segmentKey } from '..'

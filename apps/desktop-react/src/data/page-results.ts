@@ -1,4 +1,4 @@
-import type { ProjectedMessage } from './chat-fold'
+import type { ProjectedMessage } from './chat-view-types'
 
 /**
  * **首屏尾页的工具结果侧表** —— 壳这一侧(工单 5 ①②;后端那一半在

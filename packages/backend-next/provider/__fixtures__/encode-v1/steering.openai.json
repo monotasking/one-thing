@@ -1,0 +1,70 @@
+{
+  "model": "m",
+  "messages": [
+    {
+      "role": "system",
+      "content": "sys"
+    },
+    {
+      "role": "system",
+      "content": "<system-reminder>\ndate: 2026-10-24\nmcp: 已连上:notes\n</system-reminder>"
+    },
+    {
+      "role": "user",
+      "content": "数到三"
+    },
+    {
+      "role": "assistant",
+      "content": "1 2 3一 二 三"
+    },
+    {
+      "role": "user",
+      "content": "用中文数"
+    },
+    {
+      "role": "system",
+      "content": "<system-reminder>\ndate: 2026-10-25\n</system-reminder>"
+    },
+    {
+      "role": "user",
+      "content": "再数一遍"
+    },
+    {
+      "role": "assistant",
+      "content": "一一……二……"
+    },
+    {
+      "role": "user",
+      "content": "慢一点"
+    },
+    {
+      "role": "user",
+      "content": "数到五"
+    },
+    {
+      "role": "user",
+      "content": "算了"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "读文件",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import type { PresentedResource } from '@shared/events/session-commands'
-import type { materializeChatMessages } from '@shared/session/projection/chat-messages'
+// 一条消息的形住在壳自己的 `chat-view-types.ts`(S4-b 笔 6b 从这里搬走:它从前是 `@shared` 投影返回值的别名)。
+import type { ProjectedMessage } from './chat-view-types'
 /* 「部件里哪几格是显示文字」的唯一判据 —— 画气泡那一半读的也是它(见
  * `reconcileOverlay` 的注)。这一行只吃 `segment.ts` 里的那只纯函数,
  * 不碰引用种类注册表(它不需要表装好,也不该把表拖进数据层)。 */
@@ -22,7 +23,7 @@ import '../references'
  * 里对应的用例):`Tail` / `TailSegment` / `TailToolCall` / `FoldLens` /
  * `feedTail` / `startTailTool` / `feedTailToolArgs` / `handOverToLedger` /
  * `appendTail` / `tailTextLength` / `tailHostIndex` / `liveToolCall`。
- * **留下的**是与那套机器无关的两件:`ProjectedMessage` 类型别名与 overlay 车道
+ * **留下的**是与那套机器无关的 overlay 车道
  * (`reconcileOverlay` / `userMessageIds` / `PendingSend` / `LocalNotice`)——
  * 它们说的是「还没进账本的出站消息」,与流式拼装无关。
  *
@@ -51,14 +52,6 @@ import '../references'
  * 最坏 2s 一蹦。尾巴补的正是这一段差,而不是补"折叠器算不出来的东西"。
  */
 
-/**
- * 折叠物化出来的一条消息。
- *
- * 类型从 `materializeChatMessages` 的**返回值**上取,而不是去 import
- * `core/session/projection/types` —— 那个文件不在 `@onething/core` 的 exports 表里,
- * 而本批的硬规矩是 `packages/*` 只 import 不改。返回值推导出来的是同一个类型。
- */
-export type ProjectedMessage = ReturnType<typeof materializeChatMessages>['messages'][number]
 
 /**
  * 账本**认领**了哪几次调用 —— 活的那一份(尾巴 / 水位)按这张表退役。

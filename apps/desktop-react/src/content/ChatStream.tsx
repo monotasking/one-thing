@@ -16,7 +16,7 @@ import { OrphanPermissions } from './permission/PermissionSlot'
 import { readSessionScrollAnchor, type ScrollAnchor } from '../data/session-view-state'
 import { CHAT_WINDOW_STEP, growChatWindow, useChatWindowStart } from './chat-window'
 import { sessionRefIdOf } from './session-ref'
-import type { ProjectedMessage } from '../data/chat-fold'
+import type { LedgerNotice, ProjectedMessage } from '../data/chat-view-types'
 import { ReferenceHost } from '../references/host-context'
 import type { ResolvedSegment } from '../references/segment'
 import { useT, type TFn } from '../i18n'
@@ -36,7 +36,7 @@ import { resolveSegment } from './segments/registry'
 import { MessageActions } from './message/MessageActions'
 import { MessageChrome } from './message/MessageChrome'
 import { StopNotice } from './message/StopNotice'
-import { AgentNoticeLine } from './message/AgentNoticeRow'
+import { AgentNoticeLine, LedgerNoticeLine } from './message/AgentNoticeRow'
 import { useSessionAgentNotices, type AgentNotice } from '../data/agent-notices-source'
 import { TailSlot, TailSpacer } from './message/TailSlot'
 import { MessageSourceFoot } from './research/SourceFoot'
@@ -115,6 +115,11 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
   const olderTick = useChatSourceOf(sessionId, (st) => st.olderTick)
   /* agent 经宿主工具面发来的提醒(ACP A2-c)—— 不进账本,按 `at` 插进消息之间。 */
   const agentNotices = useSessionAgentNotices(sessionId)
+  /*
+   * 别的会话推到这条会话账本里的通知(新后端,S4-b 笔 6b)—— 在账本里、按 seq 排,所以数据层已经说清每条排在
+   * 哪条消息之前;这一层只照那一格摆。旧后端的机器不写这一格(缺席 = 一条都没有)。
+   */
+  const ledgerNotices = useChatSourceOf(sessionId, (st) => st.ledgerNotices) ?? NO_LEDGER_NOTICES
 
   /*
    * ── 进场那一格窗口的两个入参(2026-09-10「响应先行」)────────────────────
@@ -387,9 +392,30 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
       noticeIndex += 1
     }
   }
+  /*
+   * ── 账本里的通知按「排在哪条消息之前」插进来(S4-b 笔 6b)──────────────────────
+   * 它们按屏上次序排好,锚点也跟着消息次序走,所以一根指针就够。窗口不是从头开始时,锚点在窗口上面那几条
+   * 先跳过(它们属于上面那段,与 agent 提醒同一条判据);没有锚点的排在最后一条消息之后。
+   */
+  let ledgerIndex = 0
+  if (ledgerNotices.length > 0 && windowIsPartial) {
+    const shown = new Set(visible.map((message) => message.id))
+    while (ledgerIndex < ledgerNotices.length) {
+      const anchor = ledgerNotices[ledgerIndex].beforeMessageId
+      if (anchor === undefined || shown.has(anchor)) break
+      ledgerIndex += 1
+    }
+  }
+  const flushLedgerNotices = (beforeMessageId: string | undefined) => {
+    while (ledgerIndex < ledgerNotices.length && ledgerNotices[ledgerIndex].beforeMessageId === beforeMessageId) {
+      ledgerRowElements.push(ledgerNoticeRow(ledgerNotices[ledgerIndex]))
+      ledgerIndex += 1
+    }
+  }
   rowBooks.ledger.begin()
   for (const message of visible) {
     flushNotices(message.timestamp)
+    if (ledgerIndex < ledgerNotices.length) flushLedgerNotices(message.id)
     const flash = message.id === flashMessageId
     if (message.role === 'user') {
       /*
@@ -495,6 +521,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
   }
   rowBooks.ledger.end()
   flushNotices(undefined)
+  if (ledgerIndex < ledgerNotices.length) flushLedgerNotices(undefined)
 
   const overlayRowElements: ReactElement[] = []
   rowBooks.overlay.begin()
@@ -1326,6 +1353,17 @@ function agentNoticeRow(notice: AgentNotice): ReactElement {
     </article>
   )
 }
+
+/** 别的会话推来的通知那一行的壳(S4-b 笔 6b):与 agent 提醒同一个壳、同一个报法,里面那一句点一下去来源会话。 */
+function ledgerNoticeRow(notice: LedgerNotice): ReactElement {
+  return (
+    <article key={notice.id} className={`${s.row} ${s.rowLate}`} data-agent-notice={notice.id} data-ledger-notice="">
+      <LedgerNoticeLine notice={notice} />
+    </article>
+  )
+}
+
+const NO_LEDGER_NOTICES: readonly LedgerNotice[] = []
 
 /** 拒绝也进流:一次没回答**也是一次回答**,不该在记录里消失,只是说得轻一点。 */
 function NoticeRow({ t }: { t: TFn }) {

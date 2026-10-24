@@ -62,7 +62,14 @@ import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
 const serverEntry = path.join(repoRoot, 'dist/server/main.js')
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+/*
+ * `ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口让门跑一份不在 `dist-electron/` / `dist/` 里的产物
+ * (与 `gate-chat.mjs` 同一套;S4-b 笔 6b 补:工作区改动不必覆盖用户正在用的那两份)。`ONETHING_GATE_DIST` 由
+ * `electron/main.ts` 自己读,这里只随 `process.env` 带过去。
+ */
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
 
 /*
  * ── 夹具(09-10 换掉了「真的发消息种」那一版)────────────────────────────
@@ -528,7 +535,7 @@ async function main() {
     )
     process.exit(1)
   }
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(path.resolve(appRoot, process.env.ONETHING_GATE_DIST || 'dist', 'index.html'))) {
     console.error('[continuity-gate] 找不到构建产物 —— 先跑 `npm run app:build`')
     process.exit(1)
   }

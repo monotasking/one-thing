@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { respondChatPermission, useChatSourceOf } from '../../data/chat-source'
-import type { ProjectedMessage } from '../../data/chat-fold'
+import type { ProjectedMessage } from '../../data/chat-view-types'
 import type { PermissionAsk } from '../../data/permission-ask'
 import type { PermissionResponse } from '@shared/ipc/permissions'
 import { PermissionCard } from './PermissionCard'

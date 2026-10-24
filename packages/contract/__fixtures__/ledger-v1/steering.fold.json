@@ -1,0 +1,224 @@
+{
+  "meta": {
+    "id": "steer",
+    "kind": "chat",
+    "spaceId": "default",
+    "title": "插话",
+    "workdir": null,
+    "providerId": null,
+    "modelId": null,
+    "yolo": false,
+    "pinned": false,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 6001,
+    "updatedAt": 6022,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "id": "m1",
+      "seq": 3,
+      "time": 6002,
+      "branchId": "main",
+      "content": "数到三",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m1"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r1",
+      "seq": 4,
+      "time": 6003,
+      "branchId": "main",
+      "userMessageId": "m1",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m1"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "date",
+          "text": "2026-10-24"
+        },
+        {
+          "key": "mcp",
+          "text": "已连上:notes"
+        }
+      ],
+      "status": "completed",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "1 2 3",
+          "truncated": false
+        },
+        {
+          "kind": "text",
+          "requestIndex": 1,
+          "content": "一 二 三",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 26,
+        "outputTokens": 6
+      },
+      "requests": 2,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m2",
+      "seq": 6,
+      "time": 6005,
+      "branchId": "main",
+      "content": "用中文数",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m2"
+      },
+      "deleted": false,
+      "steeredInto": {
+        "runId": "r1",
+        "requestIndex": 1
+      }
+    },
+    {
+      "role": "user",
+      "id": "m3",
+      "seq": 13,
+      "time": 6012,
+      "branchId": "main",
+      "content": "再数一遍",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m3"
+      },
+      "deleted": false
+    },
+    {
+      "role": "assistant",
+      "id": "r2",
+      "seq": 14,
+      "time": 6013,
+      "branchId": "main",
+      "userMessageId": "m3",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m3"
+      },
+      "providerId": "fake",
+      "modelId": "fake-1",
+      "environmentBlocks": [
+        {
+          "key": "date",
+          "text": "2026-10-25"
+        }
+      ],
+      "status": "aborted",
+      "parts": [
+        {
+          "kind": "text",
+          "requestIndex": 0,
+          "content": "一",
+          "truncated": false
+        },
+        {
+          "kind": "text",
+          "requestIndex": 1,
+          "content": "一……二……",
+          "truncated": false
+        }
+      ],
+      "usage": {
+        "inputTokens": 22,
+        "outputTokens": 1
+      },
+      "requests": 2,
+      "error": null,
+      "rejectedReason": null,
+      "deleted": false
+    },
+    {
+      "role": "user",
+      "id": "m4",
+      "seq": 16,
+      "time": 6015,
+      "branchId": "main",
+      "content": "慢一点",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m4"
+      },
+      "deleted": false,
+      "steeredInto": {
+        "runId": "r2",
+        "requestIndex": 1
+      }
+    },
+    {
+      "role": "user",
+      "id": "m5",
+      "seq": 17,
+      "time": 6016,
+      "branchId": "main",
+      "content": "数到五",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m5"
+      },
+      "deleted": false,
+      "steeredInto": {
+        "runId": "r2",
+        "requestIndex": 1
+      }
+    },
+    {
+      "role": "user",
+      "id": "m6",
+      "seq": 21,
+      "time": 6020,
+      "branchId": "main",
+      "content": "算了",
+      "attachments": [],
+      "source": "user",
+      "origin": {
+        "sessionId": "steer",
+        "messageId": "m6"
+      },
+      "deleted": false
+    }
+  ],
+  "notices": [],
+  "permissions": [],
+  "compactions": [],
+  "ext": {},
+  "lastSeq": 23
+}

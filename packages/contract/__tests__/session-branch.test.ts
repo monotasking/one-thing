@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { messagesOnBranch, onBranchChain } from '../session-branch.js'
+import { compactionOn, inRunOrder, messagesOnBranch, onBranchChain } from '../session-branch.js'
 import { foldAll } from '../session-fold.js'
 import type { SealedSessionRecord, SessionRecord } from '../session-records.js'
 
@@ -57,5 +57,45 @@ describe('分支链(compact-branch-meta 金样)', () => {
     expect(onB1({ branchId: 'main', seq: 7 })).toBe(false)
     expect(onB1({ branchId: 'b1', seq: 99 })).toBe(true)
     expect(onBranchChain(fold, 'main')({ branchId: 'b1', seq: 9 })).toBe(false)
+  })
+})
+
+describe('压缩落点(compactionOn):这条分支上落点最靠后的那一次', () => {
+  const records = readLedger('compact-branch-meta')
+
+  it('落点在这条分支的可见消息里才算;根分支与从落点之后分出的分支都认这一次', () => {
+    const fold = foldAll('meta', records)
+    const visible = (branchId: string) => messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
+    expect(compactionOn(visible('main'), fold)).toMatchObject({ throughMessageId: 'm1', seq: 10, time: 3009 })
+    expect(compactionOn(visible('b1'), fold)).toMatchObject({ throughMessageId: 'm1' })
+    expect(compactionOn(visible('ghost'), fold)).toBeNull()
+  })
+
+  it('几次压缩取落点最靠后的那一次,与记录先后无关;落点不在这条分支上的不算', () => {
+    const more = extend(records, [
+      { type: 'message/user', data: { id: 'm4', branchId: 'b1', content: 'b1 第二句', attachments: [], source: 'user' } },
+      { type: 'session/compacted', data: { throughMessageId: 'm4', summary: 'b1 的摘要', by: 'ext:compaction' } },
+      { type: 'session/compacted', data: { throughMessageId: 'm3', summary: '晚记但落点靠前', by: 'ext:compaction' } },
+    ])
+    const fold = foldAll('meta', more)
+    const visible = (branchId: string) => messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
+    expect(compactionOn(visible('b1'), fold)?.summary).toBe('b1 的摘要')
+    expect(compactionOn(visible('main'), fold)?.summary).toBe('前文摘要')
+  })
+})
+
+describe('一轮里的摆放(inRunOrder):排队的话摆在为它起的那一轮之前', () => {
+  it('origin-queue-notice 金样:m2 排给 r2,摆在 r2 之前、at 是 r2 的 seq;其余按账本次序、at 是自己的 seq', () => {
+    const placed = inRunOrder(foldAll('relay', readLedger('origin-queue-notice')).messages)
+    expect(placed.map((p) => [p.message.id, p.at])).toEqual([['m1', 3], ['r1', 4], ['m2', 10], ['r2', 10]])
+  })
+
+  it('预铸的那一轮没起、这句话由别的一轮答了:摆在答它的那一轮之前;那一轮还没起就不摆', () => {
+    const records = readLedger('origin-queue-notice').filter((r) => r.seq <= 9)
+    const answered = extend(records, [
+      { type: 'run/start', data: { runId: 'r9', branchId: 'main', userMessageId: 'm2', origin: { sessionId: 'relay', messageId: 'm2' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } } },
+    ])
+    expect(inRunOrder(foldAll('relay', answered).messages).map((p) => p.message.id)).toEqual(['m1', 'r1', 'm2', 'r9'])
+    expect(inRunOrder(foldAll('relay', records).messages).map((p) => p.message.id)).toEqual(['m1', 'r1'])
   })
 })
