@@ -1,8 +1,9 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { sessionContract, type SessionContract } from '@onething/contract/session'
+import { sessionContract, type PermissionCard, type SessionContract } from '@onething/contract/session'
 import { fold as foldRecord, type FoldedPart, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import type { Ref } from '@onething/contract/shapes'
+import type { PermissionResponse } from '@shared/ipc/permissions'
 import { createStore } from 'zustand/vanilla'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
@@ -11,9 +12,10 @@ import { reconcileOverlay, userMessageIds, type PendingSend } from '../chat-fold
 import { markFirstScreenLanded, markFirstScreenPending } from '../first-screen'
 import { messageOf } from '../kernel'
 import { pageResultKey, type PageResultReference } from '../page-results'
-import { NO_PERMISSION_ASKS } from '../permission-ask'
+import { NO_PERMISSION_ASKS, type PermissionAsk } from '../permission-ask'
 import { foldedView, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
+import { nextDecisionOf, permissionLane, respondFailureText, waitingPermissions } from './permission-lane'
 import { ToolTails, toolOutputOf } from './tool-tails'
 import { nextApi } from './next-connection'
 
@@ -50,13 +52,17 @@ import { nextApi } from './next-connection'
  *     `session.toolOutput`),取件进度落在 `toolResults` 那一格,取回来的全文只换含它的那一条消息。
  *     压缩摘要也可能是一枚引用(笔 6b),它和正文一起进待取列表;
  *  8. **折痕、通知、插话、排队、失败**(笔 6b):全是 `folded-view.ts` 的摆放,这里只多交一格 `ledgerNotices`(别的会话
- *     推来的通知),以及活性读数改按 runId 对(插话会把屏上在长的那一格换成 `<runId>#<请求号>`)。
+ *     推来的通知),以及活性读数改按 runId 对(插话会把屏上在长的那一格换成 `<runId>#<请求号>`);
+ *  9. **权限卡**(笔 10):车道由纯函数 `permission-lane.ts` 从折账摆出来(规矩写在那只文件头上);这里只做两件事 ——
+ *     卡出现、或者 `permission/*` 记录到达时问一次 `session.pendingPermissions`(要「以后不问」那一颗的字;同一会话
+ *     同时一发,在飞期间又有新卡就回来再问一次),以及答卡:先把卡置成「已答」再发 `respondPermission`,收尾归
+ *     `permission/answered` 记录(别处答掉的同一条路),发不出去才退回、说一句人话。
  *
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
- * 权限卡(笔 10:`permissions` 恒空表,`respondPermission` 不做事)、重试(笔 7:`regenerate` 恒 false)、
- * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、附件(笔 9:带文件的发送当场失败并说一句)。
+ * 重试(笔 7:`regenerate` 恒 false)、上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、
+ * 附件(笔 9:带文件的发送当场失败并说一句)。
  */
 export interface NextChatMachine extends ChatSource {
   /** 这条会话的一条账本记录(全局流按 `sessionId` 分进来)。 */
@@ -182,6 +188,18 @@ export function createNextChatMachine(
   let lastActivity: { messageId: string; at: number } | undefined
   /** 此刻在跑的那一轮(上一次 compose 摆出来的;停止的宽限提示按它判「收没收尾」)。 */
   let activeRunId: string | undefined
+  /** 在屏上的那几轮(上一次 compose 摆出来的;权限卡只画这几轮的)。 */
+  let shownRuns: ReadonlySet<string> = new Set()
+  /** `session.pendingPermissions` 答回来的卡(按 requestId):「以后不问」那一颗的字只有它答得出。 */
+  const askCards = new Map<string, PermissionCard>()
+  /** 问过一次的卡(答回来了,或者问不到):问过之前不上车道(判词在 `permission-lane.ts` 头上)。 */
+  const askChecked = new Set<string>()
+  /** 在飞那一发问的是哪几张;undefined = 没有在飞的(同一会话同时一发)。 */
+  let askCovering: ReadonlySet<string> | undefined
+  /** 欠着一发:`permission/*` 记录到了,或者又接上了。 */
+  let askWanted = false
+  /** 答出去了、等 `permission/answered` 收尾的卡:requestId → 答了哪一下。 */
+  const answering = new Map<string, PermissionResponse>()
   /** 起底 / 补齐的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
   let openSeq = 0
   let opening: Promise<void> | undefined
@@ -215,7 +233,10 @@ export function createNextChatMachine(
       const activeMessageId = view.activeMessageId
       // 活性读数按 runId 记(在飞块、工具尾巴都是);屏上那一条可能是拆开那一轮的最后一段(`<runId>#<请求号>`)。
       activeRunId = view.activeRunId
+      shownRuns = view.shownRuns
       const prevNotices = get().ledgerNotices
+      // 车道与消息同一次 `set`:工具卡翻成「等授权」与卡出现是同一帧的事。
+      const permissions = laneNow()
       set({
         status: 'ready',
         error: undefined,
@@ -227,8 +248,10 @@ export function createNextChatMachine(
         overlay: reconcileOverlay(get().overlay, view.messages),
         // 逐条同一个对象就还交上一份(摆放每来一条记录重排一次,通知多半没变;聊天区按这一格的身份订阅)。
         ledgerNotices: prevNotices !== undefined && sameItems(prevNotices, view.ledgerNotices) ? prevNotices : view.ledgerNotices,
+        permissions,
       })
       if (view.missingBlobs.length > 0) wantBlobs(view.missingBlobs)
+      pumpAsks()
     }
 
     function schedulePush(): void {
@@ -356,6 +379,66 @@ export function createNextChatMachine(
       })()
     }
 
+    /* ── 权限卡(笔 10)────────────────────────────────────────────────── */
+
+    /** 此刻的车道(上一条车道没变就还是它)。顺手扔掉折账里已经答掉的那几张的账外事实。 */
+    function laneNow(): Readonly<Record<string, PermissionAsk>> {
+      if (!fold) return NO_PERMISSION_ASKS
+      for (const permission of fold.permissions) {
+        if (permission.decision === null) continue
+        askCards.delete(permission.requestId)
+        askChecked.delete(permission.requestId)
+        answering.delete(permission.requestId)
+      }
+      return permissionLane(fold.permissions, shownRuns, { cards: askCards, checked: askChecked, answering }, get().permissions)
+    }
+
+    /** 只换车道那一格(答卡、问回来):当场写,不等推屏那一帧 —— 点下去的那一帧卡就得变。 */
+    function publishLane(): void {
+      if (!fold || disposed) return
+      const permissions = laneNow()
+      if (permissions !== get().permissions) set({ permissions })
+    }
+
+    /**
+     * 要不要问一次 `pendingPermissions`:折账里有在等的卡,而且欠着一发(`permission/*` 记录到了 / 又接上了),或者有
+     * 一张还没问过、也不在在飞那一发里。同时只有一发;在飞时什么都不做,回来再判一次。停靠着又接上了、还没排到补齐的
+     * 那台先不问(补完账本推屏那一帧再判)。
+     */
+    function pumpAsks(): void {
+      if (!fold || disposed || deferred || askCovering !== undefined) return
+      const waiting = waitingPermissions(fold.permissions)
+      if (waiting.length === 0) {
+        askWanted = false
+        return
+      }
+      const unasked = waiting.some((p) => !askCards.has(p.requestId) && !askChecked.has(p.requestId))
+      if (!askWanted && !unasked) return
+      askWanted = false
+      void lookUpAsks(new Set(waiting.map((p) => p.requestId)))
+    }
+
+    /** 问一次。答回来的卡记下;问的那几张不论答没答到都算问过(问不到的照旧画,只是没有「以后不问」那一颗)。 */
+    async function lookUpAsks(covering: ReadonlySet<string>): Promise<void> {
+      const token = openSeq
+      askCovering = covering
+      try {
+        const client = await api()
+        const cards = await client.queries.pendingPermissions({ sessionId })
+        if (token !== openSeq || disposed) return
+        for (const card of cards) askCards.set(card.requestId, card)
+      } catch {
+        // 问不到:落到下面照样算问过。
+      } finally {
+        if (token === openSeq && !disposed) {
+          for (const requestId of covering) askChecked.add(requestId)
+          askCovering = undefined
+          publishLane()
+          pumpAsks()
+        }
+      }
+    }
+
     /* ── 记录 ──────────────────────────────────────────────────────────── */
 
     function hold(record: SealedSessionRecord): void {
@@ -372,6 +455,8 @@ export function createNextChatMachine(
       live.retire(record)
       tails.retire(record)
       if (record.type === 'run/end') registry.announceRunEnded(sessionId)
+      // 权限记录到了:对一次账(问的那一发在推屏那一帧派,见 `pumpAsks`)。
+      if (record.type.startsWith('permission/')) askWanted = true
     }
 
     /** 攒着的按 seq 排空:不大于 `lastSeq` 的丢、正好接上的折,剩下的(在一个缺口之后)留着。 */
@@ -675,6 +760,8 @@ export function createNextChatMachine(
       if (disposed || (!fold && !opening)) return Promise.resolve()
       needLedger = true
       wantInFlight = true
+      // 断线期间问不到的卡这一次补上「以后不问」那一颗(补完账本、推屏那一帧派)。
+      askWanted = true
       deferred = false
       pump()
       return opening ? opening.then(whenIdle) : whenIdle()
@@ -685,6 +772,7 @@ export function createNextChatMachine(
       if (disposed || (!fold && !opening)) return false
       needLedger = true
       wantInFlight = true
+      askWanted = true
       if (!fold || ledgerBusy || askBusy) return false
       deferred = true
       return true
@@ -745,6 +833,12 @@ export function createNextChatMachine(
       lastDelta = undefined
       lastActivity = undefined
       activeRunId = undefined
+      shownRuns = new Set()
+      askCards.clear()
+      askChecked.clear()
+      askCovering = undefined
+      askWanted = false
+      answering.clear()
       pushScheduled = false
       settleIdle()
     }
@@ -840,8 +934,32 @@ export function createNextChatMachine(
 
       // 重试一条已落账的回答是笔 7(`session.retry` + 分支)。
       regenerate: () => false,
-      // 权限卡是笔 10。
-      respondPermission: () => undefined,
+      /**
+       * 答一张卡(键是车道的键:调用 id,没有调用的卡是 requestId)。没有这张 / 已经答出去了 / 这颗键新契约答不出,
+       * 都是恒等。先把卡置成「已答」再发(卡上那一排键当场变成一句「已允许 / 已拒绝」,连点第二下点不着);
+       * 收尾归 `permission/answered` 记录,不归这一发的应答;发不出去(具名错误、连不上)才退回、说一句人话。
+       */
+      respondPermission: (key, decision) => {
+        const ask = get().permissions[key]
+        if (!sessionId || !ask || !ask.canRespond || ask.answered) return
+        const reply = nextDecisionOf(decision, ask)
+        if (!reply) return
+        const requestId = ask.permissionId
+        answering.set(requestId, decision)
+        publishLane()
+        void (async () => {
+          try {
+            const client = await api()
+            await client.commands.respondPermission({ sessionId, requestId, decision: reply })
+          } catch (error) {
+            if (disposed || answering.get(requestId) !== decision) return
+            answering.delete(requestId)
+            publishLane()
+            const failure = respondFailureText(error)
+            notify({ level: 'error', source: 'chat.permission', title: t('notify.permissionFailed'), body: failure, detail: messageOf(error) })
+          }
+        })()
+      },
       // 上一页是笔 11(`session.page`)。
       loadOlder: () => false,
       // 抽屉展开时取结果全文(`fetchResult`,幂等)。

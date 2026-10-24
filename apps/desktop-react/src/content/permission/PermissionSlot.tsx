@@ -55,6 +55,11 @@ export function PermissionSlot({
  *
  * 订阅粒度:没有审批的那九成时间,车道是那张恒等的空表,`useMemo` 直接交回空数组
  * 常量 —— 不遍历消息。
+ *
+ * 新后端(S4-b 笔 10)没有 `toolCallId` 的卡也走这里:数据层按 `requestId` 给它车道的键
+ * (`data/next/permission-lane.ts`),消息里自然找不到这次「调用」。在等的卡属于正在跑的那一轮,
+ * 那一轮在屏上就是最后一轮,所以消息列末尾就是这一轮的末尾 —— 唯一的例外是这一轮跑着时到的、
+ * 模型还没读到的话(插话 / 别的会话排队来的),它们按次序画在这一轮后面,卡就落在它们下面。
  */
 export function OrphanPermissions({
   sessionId,

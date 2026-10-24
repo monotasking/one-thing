@@ -23,6 +23,7 @@ export const en: Record<MessageKey, string> = {
   'agent.manage': 'Manage agents…',
   'agent.switchFailed': 'Could not switch agent',
   'model.switchFailed': 'Could not switch model',
+  'model.thinkingFailed': 'Could not change the thinking level',
 
   /* What clicking a row in the session list means (C2). */
   'sessions.openMode': 'Clicking a session',
@@ -815,6 +816,11 @@ export const en: Record<MessageKey, string> = {
   'chat.ledgerNotice.file': 'File from {from}',
   'chat.ledgerNotice.someSession': 'another session',
   'chat.ledgerNotice.attachments': 'Attachments: {names}',
+  /* S4-b step 10: what a new-backend approval card says when the answer did not go through (the card stays and can
+   * be answered again). Known named errors become one of these; anything else (cannot reach the backend) is shown as is. */
+  'chat.nextPermissionGone': 'This approval is no longer waiting; it may have been answered elsewhere',
+  'chat.nextPermissionNoAlways': 'This approval has no "don\'t ask again" option; allow once or deny',
+  'chat.nextPermissionSessionGone': 'This session no longer exists',
 
   /* ── tool card (C2-a: one card, head row, three streaming stages) ───── */
   'chat.tool.lines': '{n} lines',

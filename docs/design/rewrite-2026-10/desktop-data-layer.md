@@ -128,7 +128,7 @@
 
 ### 笔 10 权限卡
 
-车道:`fold.permissions` 里 `decision` 为 null 的就是待答卡;`alwaysLabel` 由后端写进 `permission/asked` 记录。三颗按钮:允许一次 / 拒绝 / `alwaysLabel`(有才画);收尾都靠 `permission/answered` 记录,别处(CLI、渠道)答掉的也一样;没有 `toolCallId` 的卡挂在这一轮末尾。门:普通会话跑 bash → 出卡 → 允许 → 有结果;点「以后不问」后第三次不再出卡;卡站在屏上时跑一遍 axe。
+车道:`fold.permissions` 里 `decision` 为 null 的就是待答卡;卡的说法与 `alwaysLabel` 用 `pendingPermissions` 查(卡出现时与 `permission/*` 记录到达时对一次账,同一会话同时一发;查回来之前不上屏,免得第三颗键事后插进来挤开「拒绝」),后端不改。三颗按钮:允许一次 / 拒绝 / `alwaysLabel`(有才画);收尾都靠 `permission/answered` 记录,别处(CLI、渠道)答掉的也一样;没有 `toolCallId` 的卡挂在这一轮末尾。门:普通会话跑 bash → 出卡 → 允许 → 有结果;点「以后不问」后第三次不再出卡;卡站在屏上时跑一遍 axe。
 
 ### 笔 11 真店规模达标
 
@@ -148,7 +148,7 @@
 | `session-branch.ts` 进契约;排队摆放进契约 | 0 / 6 |
 | 假服务商 `!stream` | 0(原排 3,提前) |
 | `session.blob`;插话摆放(U55 起为 `readThrough` + `branchTimeline`) | 6 |
-| `permission/asked` 带 `alwaysLabel` | 10 |
+| `permission/asked` 带 `alwaysLabel`(笔 10 改用 `pendingPermissions` 查,不需要了) | — |
 | `session.page`;`ledger(after)` 走内存段 | 11 |
 | 可选:压缩进行中的信号;bash 结果里结构化的退出码;`toolCall/call` 的大参数也按 64KB 移进 blob | 6 / 11 |
 

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
+import { useNotifyStore } from '../../services/notify-store'
 import type { ChatRegistryHooks } from '../chat-backend'
 import { selectEngineBusy } from '../chat-backend'
 import { createNextChatMachine, type NextChatMachine } from './chat-machine-next'
@@ -499,7 +500,7 @@ describe('chat-machine-next:发送与停止', () => {
 })
 
 describe('chat-machine-next:这一笔交空的那几格', () => {
-  it('权限是空表、取件表起手是空的;上一页、重试恒 false;起底之后没有更早的;对不上的取件是恒等', async () => {
+  it('没有在等的卡时权限车道是空表、取件表起手是空的;上一页、重试恒 false;起底之后没有更早的;对不上的答卡与取件是恒等', async () => {
     const h = await opened()
     const state = h.machine.getState()
     expect(state.permissions).toEqual({})
@@ -709,5 +710,155 @@ describe('chat-machine-next:折痕、通知、插话(笔 6b)', () => {
     await until(() => h.pendingFrames() > 0, '取到之后排了一帧推屏')
     h.flush()
     expect(JSON.parse(seam()!.content).summary).toBe('摘要全文')
+  })
+})
+
+/* ── 笔 10:权限卡 ──────────────────────────────────────────────────────── */
+
+/** tool-and-permission 那一本的前六条:一轮(r1)在跑,读 a.ts 那一次调用(t1)的卡 p1 在等;`rest` 是之后那几条。 */
+function asking(): { fold: FoldedSession; rest: SealedSessionRecord[] } {
+  const { records } = fixture('tool-and-permission')
+  return { fold: foldAll('tool', records.slice(0, 6)), rest: records.slice(6) }
+}
+
+const ALWAYS = '`cat` 这类以后不问(本项目)'
+
+function pendingCard(over: Record<string, unknown> = {}) {
+  return { sessionId: 'tool', runId: 'r1', requestId: 'p1', toolCallId: 't1', title: '读取 a.ts', effects: ['fs_read'], alwaysLabel: ALWAYS, ...over }
+}
+
+/** 起底并等卡上车道。 */
+async function askingOpened(handlers: Record<string, Handler> = {}, cards: unknown[] = [pendingCard()]) {
+  const { fold, rest } = asking()
+  const h = harness('tool', { get: () => fold, pendingPermissions: () => cards, ...handlers })
+  await h.machine.open()
+  await until(() => 't1' in h.machine.getState().permissions, '卡上车道')
+  return { ...h, rest }
+}
+
+const lane = (machine: NextChatMachine) => machine.getState().permissions
+
+describe('chat-machine-next:权限卡(笔 10)', () => {
+  it('卡出现:折账里有一张在等 → 问一次 pendingPermissions,问回来之前不上车道;回来后卡挂在调用 t1 上,说法与「以后不问」的字是它答的', async () => {
+    const { fold } = asking()
+    const answer = held<unknown>()
+    const h = harness('tool', { get: () => fold, pendingPermissions: () => answer.promise })
+    await h.machine.open()
+    await until(() => h.backend.named('pendingPermissions').length === 1, '问了一次')
+    expect(h.backend.named('pendingPermissions')[0]?.input).toEqual({ sessionId: 'tool' })
+    expect(lane(h.machine)).toEqual({})
+    // 工具卡在卡上车道之前就已经是「等授权」(6a 按折账画),接上卡之后行状态不用改。
+    expect(lastCall(h.machine)).toMatchObject({ id: 't1', status: 'pending', requiresConfirmation: true })
+    answer.release([pendingCard()])
+    await until(() => 't1' in lane(h.machine), '卡上车道')
+    expect(lane(h.machine).t1).toMatchObject({ permissionId: 'p1', title: '读取 a.ts', type: 'read', canRespond: true, toolAlways: { label: ALWAYS } })
+    expect(lane(h.machine).t1?.answered).toBeUndefined()
+    h.machine.dispose()
+  })
+
+  it('同一会话同时一发:在飞期间又到一张卡的记录只攒着,回来再问一次;两张都上车道', async () => {
+    const { fold } = asking()
+    const first = held<unknown>()
+    const answers = [() => first.promise, () => [pendingCard(), pendingCard({ requestId: 'p2', toolCallId: 't2', title: '读取 b.ts' })]]
+    const h = harness('tool', { get: () => fold, pendingPermissions: () => answers.shift()!() })
+    await h.machine.open()
+    await until(() => h.backend.named('pendingPermissions').length === 1, '第一发')
+    h.machine.handleRecord(record(7, 'toolCall/call', { runId: 'r1', requestIndex: 0, id: 't2', toolId: 'read', args: { path: 'b.ts' } }))
+    h.machine.handleRecord(record(8, 'permission/asked', { runId: 'r1', requestId: 'p2', toolCallId: 't2', title: '读取 b.ts', effects: ['fs_read'] }))
+    h.flush()
+    await settle()
+    expect(h.backend.named('pendingPermissions')).toHaveLength(1)
+    first.release([pendingCard()])
+    await until(() => h.backend.named('pendingPermissions').length === 2, '回来再问一次')
+    await until(() => 't2' in lane(h.machine), '第二张上车道')
+    expect(Object.keys(lane(h.machine))).toEqual(['t1', 't2'])
+    expect(h.backend.peak('pendingPermissions')).toBe(1)
+    h.machine.dispose()
+  })
+
+  it('答掉:点下去那一帧卡就变「已允许」、键点不着;发的是 respondPermission({requestId, decision: allow});收尾归 permission/answered 记录', async () => {
+    const h = await askingOpened({ respondPermission: () => ({ answered: true }) })
+    const before = lane(h.machine).t1
+    h.machine.getState().respondPermission('t1', 'once')
+    expect(lane(h.machine).t1).toMatchObject({ answered: 'once', canRespond: false })
+    h.machine.getState().respondPermission('t1', 'once')
+    await until(() => h.backend.named('respondPermission').length === 1, '发了一发')
+    await settle()
+    expect(h.backend.named('respondPermission')).toEqual([{ name: 'respondPermission', input: { sessionId: 'tool', requestId: 'p1', decision: 'allow' } }])
+    // 应答回来了也不清卡:「命令送到了」不是「审批结算了」。
+    expect(lane(h.machine).t1).not.toBe(before)
+    expect(lane(h.machine).t1?.answered).toBe('once')
+    h.machine.handleRecord(h.rest[0]!)
+    h.flush()
+    expect(lane(h.machine)).toEqual({})
+    h.machine.dispose()
+  })
+
+  it('别处答掉(渠道回 2、CLI 答、超时收):没点过一下,permission/answered 一到卡就收起', async () => {
+    const h = await askingOpened()
+    h.machine.handleRecord(record(7, 'permission/answered', { requestId: 'p1', decision: 'deny', by: 'ext:wechat' }))
+    h.flush()
+    expect(lane(h.machine)).toEqual({})
+    expect(h.backend.named('respondPermission')).toEqual([])
+    h.machine.dispose()
+  })
+
+  it('「以后不问」只在工具给了说法时能答(答 always);没给时那颗键不在,答它是恒等;旧后端那几档(本会话 / 本工作目录)也不发', async () => {
+    const offered = await askingOpened({ respondPermission: () => ({ answered: true }) })
+    offered.machine.getState().respondPermission('t1', 'always')
+    expect(lane(offered.machine).t1).toMatchObject({ answered: 'always', canRespond: false })
+    await until(() => offered.backend.named('respondPermission').length === 1, '发了 always')
+    expect(offered.backend.named('respondPermission')[0]?.input).toMatchObject({ decision: 'always' })
+    offered.machine.dispose()
+
+    const bare = await askingOpened({ respondPermission: () => ({ answered: true }) }, [pendingCard({ alwaysLabel: null })])
+    expect(lane(bare.machine).t1?.toolAlways).toEqual({ label: null })
+    for (const decision of ['always', 'session', 'workdir'] as const) bare.machine.getState().respondPermission('t1', decision)
+    await settle()
+    expect(bare.backend.named('respondPermission')).toEqual([])
+    expect(lane(bare.machine).t1).toMatchObject({ canRespond: true })
+    bare.machine.getState().respondPermission('t1', 'reject')
+    await until(() => bare.backend.named('respondPermission').length === 1, '发了 deny')
+    expect(bare.backend.named('respondPermission')[0]?.input).toMatchObject({ decision: 'deny' })
+    bare.machine.dispose()
+  })
+
+  it('答不出去(具名错误):卡退回能答、留在车道上,当场说一句人话(不是后端带 requestId 的原话)', async () => {
+    useNotifyStore.setState({ items: [] })
+    const h = await askingOpened({
+      respondPermission: () => {
+        throw { code: 'NO_PENDING_PERMISSION', message: '没有这张待答的卡:p1' }
+      },
+    })
+    h.machine.getState().respondPermission('t1', 'once')
+    expect(lane(h.machine).t1).toMatchObject({ answered: 'once' })
+    await until(() => lane(h.machine).t1?.canRespond === true, '卡退回能答')
+    expect(lane(h.machine).t1?.answered).toBeUndefined()
+    const said = useNotifyStore.getState().items.find((item) => item.source === 'chat.permission')
+    expect(said).toMatchObject({ level: 'error', title: t('notify.permissionFailed'), body: t('chat.nextPermissionGone') })
+    h.machine.dispose()
+  })
+
+  it('问不到也照画(没有「以后不问」那一颗);又接上之后再问一次,补上那一颗', async () => {
+    const { fold } = asking()
+    let reachable = false
+    const h = harness('tool', {
+      get: () => fold,
+      ledger: () => ({ records: [] }),
+      inFlight: () => null,
+      pendingPermissions: () => {
+        if (!reachable) throw { code: 'INTERNAL', message: '后端忙' }
+        return [pendingCard()]
+      },
+    })
+    await h.machine.open()
+    await until(() => 't1' in lane(h.machine), '问不到也上车道')
+    expect(lane(h.machine).t1).toMatchObject({ title: '读取 a.ts', toolAlways: { label: null } })
+    reachable = true
+    await h.machine.handleReconnect()
+    h.flush()
+    await until(() => lane(h.machine).t1?.toolAlways?.label === ALWAYS, '补上「以后不问」')
+    expect(h.backend.named('pendingPermissions')).toHaveLength(2)
+    h.machine.dispose()
   })
 })

@@ -42,6 +42,13 @@ export interface PermissionAsk {
    */
   alwaysScope?: { scheme: string }
   /**
+   * **「以后不问」归发起这次调用的工具记、由它说**(新后端,S4-b 笔 10;契约 `session.pendingPermissions` 的
+   * `alwaysLabel`)。在场 = 卡上只有「允许一次 / 拒绝」两颗,`label` 不为 null 时两颗之间多一颗,字就是工具给的
+   * 那句,答 `always`;「本会话」「本工作目录」与按 `alwaysScope` 画的那一颗都不画 —— 那三档是旧后端自己的记忆,
+   * 新后端没有,画了也答不出去。缺席 = 旧后端那一排,逐字不变。
+   */
+  toolAlways?: { readonly label: string | null }
+  /**
    * 排在别人后面,还没轮到(`permission:queued`)。画等待态,**不给键** ——
    * 内核那份序列化队列一次只交出一张能答的卡。
    */

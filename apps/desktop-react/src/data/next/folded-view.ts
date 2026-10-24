@@ -131,6 +131,11 @@ export interface FoldedView {
   readonly missingBlobs: readonly Ref[]
   /** 别的会话推来的通知,按 seq 排好、各自说清排在哪条消息之前。 */
   readonly ledgerNotices: readonly LedgerNotice[]
+  /**
+   * 在屏上的那几轮的 runId(笔 10:权限卡只画这几轮的;别的分支上那一轮的卡,它的工具卡不在屏上,卡也不画)。
+   * 按折账对象记,与摆放同一份。
+   */
+  readonly shownRuns: ReadonlySet<string>
 }
 
 /** 压缩折痕那条旧形标记的 id 开头(后面跟 `session/compacted` 的 seq)。 */
@@ -219,6 +224,7 @@ export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], e
     ...(layout.activeMessageId !== undefined ? { activeMessageId: layout.activeMessageId, activeRunId: layout.activeRunId } : {}),
     missingBlobs,
     ledgerNotices: layout.notices,
+    shownRuns: layout.shownRuns,
   }
 }
 
@@ -253,9 +259,11 @@ interface Layout {
   readonly notices: readonly LedgerNotice[]
   readonly activeMessageId?: string
   readonly activeRunId?: string
+  readonly shownRuns: ReadonlySet<string>
 }
 
 const NO_NOTICES: readonly LedgerNotice[] = Object.freeze([])
+const NO_RUNS: ReadonlySet<string> = new Set()
 /** 摆放只看折账,按折账对象记(两条记录之间每帧推屏都命中;来一条记录换一个折账对象,重排一次)。 */
 const layoutCache = new WeakMap<FoldedSession, Layout>()
 
@@ -392,6 +400,8 @@ function layoutOf(fold: FoldedSession): Layout {
     slots,
     notices: rows.length === 0 ? NO_NOTICES : rows,
     ...(activeMessageId !== undefined ? { activeMessageId, activeRunId } : {}),
+    // 每一轮至少摆出一段(最后一段总画),所以排过的轮就是在屏上的轮。
+    shownRuns: shown.size === 0 ? NO_RUNS : new Set(shown.keys()),
   }
   layoutCache.set(fold, layout)
   return layout

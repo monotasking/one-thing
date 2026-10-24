@@ -547,3 +547,20 @@ describe('folded-view:排队(笔 6b)', () => {
     expect(foldedView(session).ledgerNotices.map((n) => [n.id, n.beforeMessageId])).toEqual([['n1', undefined], ['n2', undefined]])
   })
 })
+
+describe('folded-view:在屏上的那几轮(笔 10,权限卡只画这几轮的)', () => {
+  it('根分支上排出来的轮都在;别的分支上那一轮不在;同一份折账交同一个集合', () => {
+    const base = records('tool-and-permission').slice(0, 6)
+    const branched = [
+      ...base,
+      rec(7, 'branch/created', { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'm1' }),
+      rec(8, 'run/start', { runId: 'r2', branchId: 'b1', userMessageId: 'm1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+      rec(9, 'permission/asked', { runId: 'r2', requestId: 'p2', title: '分支上那一问', effects: ['fs_read'] }),
+    ]
+    const session = foldAll('tool', branched)
+    const view = foldedView(session)
+    expect([...view.shownRuns]).toEqual(['r1'])
+    expect(foldedView(session).shownRuns).toBe(view.shownRuns)
+    expect(foldedView(folded('basic-turn')).shownRuns.has('r1')).toBe(true)
+  })
+})

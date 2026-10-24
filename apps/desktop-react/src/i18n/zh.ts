@@ -30,6 +30,8 @@ export const zh = {
   'agent.switchFailed': '切换 Agent 失败',
   /* 模型切换失败(上行没被后端认下)—— 药丸会变回原来那个,所以这句话要说出来。 */
   'model.switchFailed': '切换模型失败',
+  /* 思考档位没写进去(S4-b 笔 8,新后端的 `models.setThinking` 被拒)—— 阶梯会退回原来那一档,所以这句话要说出来。 */
+  'model.thinkingFailed': '思考档位没改成',
 
   /* 点会话列表一行是什么意思(C2,设计 session-continuity-2026-09.md §4.2)。
    * 三档的名字说的是**结果**不是机制 —— 用户看的是「点完屏幕上多不多一格」。 */
@@ -945,6 +947,11 @@ export const zh = {
   'chat.ledgerNotice.file': '{from} 发来文件',
   'chat.ledgerNotice.someSession': '另一条会话',
   'chat.ledgerNotice.attachments': '附件:{names}',
+  /* S4-b 笔 10:新后端的权限卡答不出去时说的那句(卡留着,还能再答)。认得出的具名错误换成这几句,
+   * 别的(连不上后端这类)照抄那句原话。 */
+  'chat.nextPermissionGone': '这张卡已经不在等回答了,可能已在别处答掉',
+  'chat.nextPermissionNoAlways': '这张卡没有「以后不问」这一项,只能允许一次或拒绝',
+  'chat.nextPermissionSessionGone': '这条会话已经不在了',
 
   /* ── 工具卡(C2-a:一种卡 / 头行 / 三段流中态)──────────────────────────
    * 成果词是**事实的复述**,不是打卡词:「N 行」「+a −d」「退出 0」都在说这次

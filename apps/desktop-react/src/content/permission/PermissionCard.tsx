@@ -44,6 +44,11 @@ import s from './PermissionCard.module.css'
  * 载荷五支**逐字相同**:`{ toolCallId, decision }`,没有第五个字段。scheme 由
  * 后端从那次 ask 上取;壳回传等于让发送方指定许可范围。
  *
+ * ── 新后端的卡(S4-b 笔 10,`ask.toolAlways` 在场)─────────────────────────
+ * 同一排、同样的颜色与次序,只剩三颗:允许一次 / 工具给的那句「以后不问」(有才画)/ 拒绝。
+ * 「本会话」「本工作目录」不画 —— 新后端没有这两档记忆,记住什么由发起调用的工具定。
+ * 载荷照旧是 `once` / `always` / `reject` 三个词,换成新契约的 allow / always / deny 是数据层的事。
+ *
  * ── 发问方自带选项时(A3-d,`ask.choices` 在场;ACP agent 的审批)───────────
  * 「后端说有几个画几个」:agent 给了哪几种 kind 就画哪几颗,字用 agent 的原话
  * (它说「Always Allow」就是「Always Allow」—— 那是它对自己那一档的描述,我们
@@ -169,7 +174,9 @@ function PermissionCardFoot({
     )
   }
 
-  const grantable = isGrantablePermissionType(ask.type)
+  // 新后端的卡:「以后不问」归工具记,没有「本会话」「本工作目录」(判词在 `PermissionAsk.toolAlways` 上)。
+  const toolAlways = ask.toolAlways
+  const grantable = toolAlways === undefined && isGrantablePermissionType(ask.type)
   if (ask.choices) {
     return (
       <ChoiceKeys
@@ -182,6 +189,8 @@ function PermissionCardFoot({
     )
   }
   const scheme = ask.alwaysScope?.scheme
+  // 第四键的字:新后端用工具给的那句(没有就不画),旧后端按 scheme 拼。
+  const alwaysText = toolAlways ? toolAlways.label : scheme ? t('permission.allowAlways', { app: scheme }) : null
 
   return (
     <div className={s.actions}>
@@ -198,10 +207,13 @@ function PermissionCardFoot({
           {t('permission.allowWorkdir')}
         </Button>
       )}
-      {/* 第四键**只在 `alwaysScope` 在场时**画,文案带 scheme(a50d4f99 留账)。 */}
-      {scheme && (
+      {/*
+        * 第四键**只在 `alwaysScope` 在场时**画,文案带 scheme(a50d4f99 留账);
+        * 新后端的卡只在工具给了说法(`toolAlways.label`)时画,字就是那句。
+        */}
+      {alwaysText && (
         <Button data-permission-always={scheme} data-permission-decision="always" onClick={() => onRespond('always')}>
-          {t('permission.allowAlways', { app: scheme })}
+          {alwaysText}
         </Button>
       )}
       <Button variant="danger" data-permission-decision="reject" onClick={() => onRespond('reject')}>
