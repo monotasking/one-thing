@@ -15,15 +15,18 @@ import { useWorkspaceStore } from '../workspace/store'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
 import { useNotifyStore } from '../services/notify-store'
 import {
-  ABORT_SETTLE_MS,
   chatSources,
-  CHAT_PAGE_HUNT_LIMIT,
   CHAT_SOURCE_DOCK_LIMIT,
-  REFOLD_THROTTLE_MS,
-  RETRY_SETTLE_MS,
   selectEngineBusy,
   useChatSource,
 } from './chat-source'
+/* 机器的几个时长 / 页数参数随机器搬进了旧实现(S4-b 笔 1),从它那里读。 */
+import {
+  ABORT_SETTLE_MS,
+  CHAT_PAGE_HUNT_LIMIT,
+  REFOLD_THROTTLE_MS,
+  RETRY_SETTLE_MS,
+} from './chat-machine-legacy'
 import { resetSessionViewStates, saveSessionScrollAnchor } from './session-view-state'
 import { t } from '../i18n'
 import { anchorMessage } from '../content/assemble/anchor'

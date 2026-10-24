@@ -1,0 +1,47 @@
+import type { SessionSummary } from '../expose/types'
+
+/**
+ * **会话列表的接缝**(S4-b 笔 1;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.2)。
+ *
+ * `sessions-source.ts` 里随后端而变的只有两处:**取数**(全库账从哪来、长什么样)与
+ * **推送判据**(哪条推送说明列表脏了、该就地改哪一格、哪几条会话被删了)。这两处经这里
+ * 走,各后端一套实现(旧的在 `sessions-backend-legacy.ts`);全库账、屏幕投影、1 秒合并窗、
+ * 三张按需缓存、写路、两条「被摘 / 被删」接缝都留在 `sessions-source.ts`,两套实现共用。
+ *
+ * 判据判出来的结论经 `SessionsPushTarget` 落回去:实现只说「这条会话改名了 / 消息动了 /
+ * 这几条被删了 / 来了一条不认识的」,不碰账本与缓存本身。
+ */
+export interface SessionsBackend {
+  /**
+   * 取一次**全库账**:这台机器上的全部会话,不按工作区过滤。后端说不行就抛,
+   * 原话放在 `message` 里(调用方要把它与上一份列表一起留在屏上)。
+   */
+  fetchSessions: () => Promise<SessionSummary[]>
+  /**
+   * 订上推送,按这一侧的词汇判,结论经 `target` 落账。推送接上了才 resolve
+   * (调用方先订上再拉,拉的那一刻起的推送不能漏),交回的函数把这一次订的全部退掉。
+   */
+  listen: (target: SessionsPushTarget) => Promise<() => void>
+}
+
+/**
+ * 列表那一侧交给判据的几只手。名字与 `sessions-source.ts` 文件头「SSE 的判据」那一节的
+ * 判据 a–e 一一对得上:a 走 `scheduleRefresh`,b / c 走 `patchLedger`,c / d 走三只作废,
+ * 删除走 `removeSessions`。
+ */
+export interface SessionsPushTarget {
+  /** 全库账此刻那一份(判据 a 问「认不认识这条会话」)。还没拉到手时是一张空表。 */
+  ledger: () => readonly SessionSummary[]
+  /** 整表重拉,经 1 秒合并窗(一次流里几十条推送不该变成几十次取数)。 */
+  scheduleRefresh: () => void
+  /** 就地打一格增量到全库账上;`next` 没东西可改时必须原样返回那张表。 */
+  patchLedger: (next: (all: readonly SessionSummary[]) => readonly SessionSummary[]) => void
+  /** 这条会话的首页消息旧了(标脏,有人看着就后台补拉)。 */
+  invalidateMessages: (sessionId: string) => void
+  /** 这条会话的用户锚点旧了。 */
+  invalidateMarkers: (sessionId: string) => void
+  /** 这条会话的章节旧了(章是一轮跑完才推导出来的)。 */
+  invalidateChapters: (sessionId: string) => void
+  /** 这几条会话真的被删了(含级联的子会话):摘账、丢缓存、发「被摘」与「被删」两条接缝。 */
+  removeSessions: (gone: ReadonlySet<string>) => void
+}

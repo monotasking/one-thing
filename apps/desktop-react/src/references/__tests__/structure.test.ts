@@ -81,6 +81,8 @@ describe('① 旧枚举点:核心层不出现任何一种引用的名字', () =>
     ['content/user-message.tsx', '两张 switch 收成一条通路'],
     /* 09-14 所见即所发新进来的三处:这条链从「气泡那一头」长到了「发送那一路」。 */
     ['data/chat-source.ts', '段原样进那格乐观 entry,一个种类名都不看'],
+    /* S4-b 笔 1:那格乐观 entry 随机器搬进了旧实现,判据跟着代码走。 */
+    ['data/chat-machine-legacy.ts', '段原样进那格乐观 entry,一个种类名都不看'],
     ['data/chat-fold.ts', '`PendingSend.segments` 只是一串段,形归各家自述'],
     ['content/ChatStream.tsx', '在飞与落账同一只 `UserBubble`,画法归 `render(ref)`'],
     /* B2 新进来的五处:这条链从「用户那句话」长到了「助手那句话」。 */
@@ -108,6 +110,7 @@ describe('① 旧枚举点:核心层不出现任何一种引用的名字', () =>
     ['content/ChatStream.tsx'],
     ['content/user-message.tsx'],
     ['data/chat-source.ts'],
+    ['data/chat-machine-legacy.ts'],
   ])('%s 里没有一句 `.chip(` —— 落稿交的是 Ref,不是一枚画好的 chip', (relative) => {
     expect(codeOf(relative)).not.toContain('.chip(')
   })

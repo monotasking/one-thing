@@ -1,14 +1,10 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
-import { SESSION_EVENT_TYPES } from '@shared/events/session-events'
-import type { SessionEventEnvelope } from '@shared/events/envelope'
-import type { SessionLifecycleEvent } from '@onething/backend-client/events/session-lifecycle'
 import {
   buildProjects,
   toPreviewMessage,
   toSessionChapter,
   toSessionMarker,
-  toSessionSummary,
   sessionBelongsToSpace,
 } from '../expose/projection'
 import { currentSpaceId, subscribeCurrentSpace } from '../workspace/current'
@@ -22,6 +18,9 @@ import type {
 import { createMutation, createQuery, createQueryFamily, messageOf, useQuery } from './kernel'
 import type { Mutation, QuerySnapshot } from './kernel'
 import { sessionsPort } from './sessions-port'
+import { chooseBackend } from './backends'
+import type { SessionsBackend, SessionsPushTarget } from './sessions-backend'
+import { legacySessionsBackend } from './sessions-backend-legacy'
 
 /**
  * 会话侧的**真数据源**(D1)。全应用一个:总览 / 检索面板会话侧 / QuickLook /
@@ -57,6 +56,11 @@ import { sessionsPort } from './sessions-port'
  *
  * 重拉一律经 `scheduleRefresh()` 合并:**≤1 次 / 秒**。一次流里几十条事件不该
  * 变成几十次 listMeta。
+ *
+ * **S4-b 笔 1**:上面这套判据的代码与「取数」那一发(`listMeta`)一起搬进了
+ * `sessions-backend-legacy.ts`,经接缝 `SessionsBackend`(`sessions-backend.ts`)接回来;
+ * 判出来的结论(重拉 / 就地改 / 作废 / 摘除)仍落在这只文件里的同一批口子上
+ * (`SessionsPushTarget`)。判据的文字一个字没改,所以全文仍写在这里。
  *
  * ── 删除:第二条订阅(H 批,那个缺口补上了) ─────────────────────────────
  * 共享层读侧补齐 E 批给出了 `platform/session-lifecycle` 的 `onSessionLifecycle`
@@ -329,6 +333,11 @@ function sameSession(a: SessionSummary, b: SessionSummary): boolean {
   )
 }
 
+/** 这一侧用哪套实现(挑的判据只在 `backends.ts`)。 */
+function sessionsBackend(): SessionsBackend {
+  return chooseBackend({ legacy: legacySessionsBackend })
+}
+
 /**
  * 列表那一发。**全库账就是它的 `data`** —— 没有第二份表(见文件头拍板一)。
  *
@@ -341,12 +350,7 @@ function sameSession(a: SessionSummary, b: SessionSummary): boolean {
  */
 export const sessionsQuery = createQuery<readonly SessionSummary[]>(
   'sessions.list',
-  async () => {
-    const port = await sessionsPort()
-    const response = await port.listMeta()
-    if (!response.success) throw new Error(response.error || 'sessions.listMeta 未成功')
-    return (response.sessions ?? []).map(toSessionSummary)
-  },
+  () => sessionsBackend().fetchSessions(),
   { equals: (a, b) => a.length === b.length && a.every((s, i) => sameSession(s, b[i])) },
 )
 
@@ -483,17 +487,6 @@ export interface SessionsSourceState {
   reset: () => void
 }
 
-/** 会动消息的那批事件 —— 判据 c。 */
-const MESSAGE_EVENTS: string[] = [
-  SESSION_EVENT_TYPES.MESSAGE_CREATED,
-  SESSION_EVENT_TYPES.MESSAGE_USER_CREATED,
-  SESSION_EVENT_TYPES.MESSAGE_ASSISTANT_CREATED,
-  SESSION_EVENT_TYPES.MESSAGE_UPDATED,
-  SESSION_EVENT_TYPES.MESSAGE_DELETED,
-  SESSION_EVENT_TYPES.MESSAGES_REPLACED,
-  SESSION_EVENT_TYPES.STREAM_COMPLETE,
-]
-
 /*
  * 屏幕那一份的投影。09-04 P2 之后它只剩两格 —— `groups` 随
  * `projection.buildGroups` 一起退役(分组不再是投影的事,列表模型是
@@ -552,7 +545,6 @@ function patchLedger(next: (all: readonly SessionSummary[]) => readonly SessionS
 
 /** 模块级的订阅句柄与节流闸 —— 它们是「这一个进程的事实」,不是可渲染状态。 */
 let unsubscribe: (() => void) | undefined
-let unsubscribeLifecycle: (() => void) | undefined
 let unsubscribeSpace: (() => void) | undefined
 let started = false
 let lastRefreshAt = 0
@@ -921,93 +913,6 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
     }, wait)
   }
 
-  function onEvent(envelope: SessionEventEnvelope): void {
-    const { sessionId } = envelope
-    const type = envelope.event?.type
-    if (!sessionId || typeof type !== 'string') return
-
-    // 删除走另一条订阅(onLifecycle,它还带着级联名单)。这里必须**先挡**:
-    // 事件在删除之前发射、级联子会话又常常不在列表里,落到判据 a 就成了
-    // 「不认识 = 有人新建了」,一次删除换来一次毫无意义的整表重拉。
-    if (type === SESSION_EVENT_TYPES.SESSION_REMOVED) return
-
-    // 判据 a:**全库账**里没有这条 = 有人新建了一条,只能整表重拉。
-    // 问账本(`sessionsQuery` 的 data)而不是问屏幕那一份:被形态过滤掉的执行会话、
-    // 以及别的工作区里的会话都在账上,它们的事件不该被当成新建(08-31 那张
-    // hiddenIds 名单就是干这个的,全库账上线之后它没有存在的理由了)。
-    // `listMeta` 本来就不过滤,所以这一问与从前 `ledger.some(id)` 逐字同义。
-    const known = ledger().some((s) => s.id === sessionId)
-    if (!known) {
-      scheduleRefresh()
-      return
-    }
-
-    // 判据 b:改名自带新名字,一格增量就够。
-    if (type === SESSION_EVENT_TYPES.SESSION_RENAMED) {
-      const name = (envelope.event as { name?: string }).name
-      if (typeof name !== 'string') return
-      // 名字没变 = 原样返回那张表 = 连 patch 都不发(见 patchLedger)。
-      patchLedger((all) =>
-        all.some((s) => s.id === sessionId && s.title !== name)
-          ? all.map((s) => (s.id === sessionId ? { ...s, title: name } : s))
-          : all,
-      )
-      return
-    }
-
-    // 判据 b′:换模型自带新的 provider/model,同样一格增量就够。
-    // 2026-09-26 真机:两个窗格各有一个 composer,在一个窗格里换了模型,另一个窗格的药丸
-    // 一直对着旧模型 —— 从前后端改模型只写账、不推送,壳只有自己点的那一下知道结果,
-    // 别处(另一个窗格、AI 经资源面、另一个客户端)改的要等下一次整表 `listMeta` 才跟上。
-    // 两格是一对,少一格就不认(只说一半的推送没法用);值没变连 patch 都不发(同判据 b)。
-    // `sameSession` 本来就比 provider 与 model,所以改了一定重投影。
-    if (type === SESSION_EVENT_TYPES.SESSION_MODEL_CHANGED) {
-      const { provider, model } = envelope.event as { provider?: unknown; model?: unknown }
-      if (typeof provider !== 'string' || typeof model !== 'string') return
-      patchLedger((all) =>
-        all.some((s) => s.id === sessionId && (s.provider !== provider || s.model !== model))
-          ? all.map((s) => (s.id === sessionId ? { ...s, provider, model } : s))
-          : all,
-      )
-      return
-    }
-
-    // 判据 c / d:消息动了 → 抬时间 + 作废这条会话的按需缓存。
-    if (MESSAGE_EVENTS.includes(type)) {
-      // 抬不动就不抬(信封比账上还旧):同样是原样返回,一次白重投影都没有。
-      patchLedger((all) =>
-        all.some((s) => s.id === sessionId && s.updatedAt < envelope.timestamp)
-          ? all.map((s) =>
-              s.id === sessionId ? { ...s, updatedAt: Math.max(s.updatedAt, envelope.timestamp) } : s,
-            )
-          : all,
-      )
-      /*
-       * 作废**无条件**:三份按会话缓存与「这条会话此刻在不在屏上」无关,
-       * 少作废一次就会在切回那个工作区时拿一份陈的正文出来画。
-       *
-       * **本批的规范修正**:从前这里是把那一格整个删掉(`delete messages[id]`),
-       * 于是正开着 Quick Look 的人会看见「内容消失 → 骨架 → 重新长出来」。
-       * 现在是标脏 —— 有人正订着这一格就后台补拉、旧内容留在屏上(律②),
-       * 没人订就只留个脏标记,下一次 `ensureX` 才真去问。
-       *
-       * `invalidate(key)` 对没建过的键什么都不做,所以「一条从来没人看过的会话
-       * 在刷屏」不会在这里凭空建出三格。
-       */
-      messagesQuery.invalidate(sessionId)
-      markersQuery.invalidate(sessionId)
-      // 判据 d:章是一轮跑完才推导出来的,所以只有 stream:complete 动它。
-      if (type === SESSION_EVENT_TYPES.STREAM_COMPLETE) chaptersQuery.invalidate(sessionId)
-      /*
-       * 重投影不在这里发。`patchLedger` 换了账本引用就会 emit,`republish` 那条
-       * 订阅接着跑,而它自己会判「屏幕那一份到底变没变」——
-       * **别的工作区里的流不该每条 delta 重排一次本区列表**这条闸原样在,
-       * 只是判据从手记的一格布尔换成了算出来的事实(见 `republish` 的注释)。
-       */
-    }
-    // 判据 e:其余一律忽略。
-  }
-
   /**
    * 会话被删:当场摘除 + 作废三份缓存 + 通知形态机。
    *
@@ -1020,13 +925,12 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
    * 标脏会让还订着它的那一格当场后台补拉一发注定问不着的请求。
    * 正在飞的那两个按需请求不管:它们落地时写进的是一格已经被摘掉的 query,
    * 而半路抽掉在飞的那一发只会换来一次重复请求。
+   *
+   * S4-b 笔 1 起这里只管「摘」:从哪条推送认出「被删」、级联名单从哪拿,是各实现的判据
+   * (旧后端的在 `sessions-backend-legacy.ts` 的 `onLifecycle`),认出来之后经
+   * `SessionsPushTarget.removeSessions` 交到这里。
    */
-  function onLifecycle(event: SessionLifecycleEvent): void {
-    // `created` 不接:新建仍由判据 a 认出,两个产地说同一件事就会打架(见文件头)。
-    if (event.type !== 'deleted') return
-    const gone = new Set(event.cascadedSessionIds.filter((id) => typeof id === 'string' && id))
-    if (gone.size === 0) return
-
+  function removeSessions(gone: ReadonlySet<string>): void {
     // 摘的是**全库账**:级联子会话常常既不在屏上、也不在当前工作区里,
     // 只摘屏幕那一份会让它们留在账上,下一条事件又把判据 a 骗成「有人新建」。
     //
@@ -1071,6 +975,20 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
     for (const listener of removedListeners) listener(left)
   }
 
+  /**
+   * 推送判据判出结论之后落到这里(接缝 `SessionsPushTarget`;判据本身在各实现里,
+   * 文字仍是文件头那一节)。每一口都是这只文件里早就有的那一手,只是收成一张表交出去。
+   */
+  const pushTarget: SessionsPushTarget = {
+    ledger,
+    scheduleRefresh,
+    patchLedger,
+    invalidateMessages: (sessionId) => messagesQuery.invalidate(sessionId),
+    invalidateMarkers: (sessionId) => markersQuery.invalidate(sessionId),
+    invalidateChapters: (sessionId) => chaptersQuery.invalidate(sessionId),
+    removeSessions,
+  }
+
   return {
     sessions: [],
     projects: [],
@@ -1078,11 +996,9 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
     start: async () => {
       if (started) return
       started = true
-      const port = await sessionsPort()
-      await port.ready()
       // 先订上再拉:拉的那一刻起的事件不能漏(与 D0 连通面同一条理由)。
-      unsubscribe = port.onSessionEvent(onEvent)
-      unsubscribeLifecycle = port.onSessionLifecycle(onLifecycle)
+      // 等端口 ready、订哪几路推送是实现的事;交回的那一口把它们一起退掉。
+      unsubscribe = await sessionsBackend().listen(pushTarget)
       // 换工作区也一样先订上:工作区列表是异步读的,首次读到时 currentSpaceId()
       // 可能从「persist 槽里那个」解析成别的(那个空间被删了),这一下也要重投影。
       unsubscribeSpace = subscribeCurrentSpace(onSpaceChanged)
@@ -1234,8 +1150,6 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
     reset: () => {
       unsubscribe?.()
       unsubscribe = undefined
-      unsubscribeLifecycle?.()
-      unsubscribeLifecycle = undefined
       unsubscribeSpace?.()
       unsubscribeSpace = undefined
       started = false
