@@ -14,14 +14,14 @@ interface FakeStreamBody {
   end(): void
 }
 
-function fakeServer() {
+function fakeServer(token = 't') {
   const bodies: FakeStreamBody[] = []
   const waiting: Array<(body: FakeStreamBody) => void> = []
   let calls = 0
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = String(input)
     if (!url.endsWith('/api/stream')) throw new Error(`没有这个假接口:${url}`)
-    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer t')
+    expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${token}`)
     calls += 1
     let controller!: ReadableStreamDefaultController<Uint8Array>
     const stream = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
@@ -42,7 +42,7 @@ function fakeServer() {
     return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
   }
   return {
-    transport: new Transport({ baseUrl: 'http://127.0.0.1:1', token: 't', fetch }),
+    transport: new Transport({ baseUrl: 'http://127.0.0.1:1', token, fetch }),
     calls: () => calls,
     /** 第 n 条流(从 0 数);还没打过就等它被打。 */
     body: (n: number): Promise<FakeStreamBody> =>
@@ -167,5 +167,85 @@ describe('NextStream', () => {
     await tick()
     expect(stream.status()).toBe('closed')
     expect(server.calls()).toBe(1)
+  })
+
+  describe('后端换了地址(笔 4)', () => {
+    /** 两台假后端(新的那台 token 也换了),一只「换地址」的开关;退避永远睡不醒 —— 能醒只可能是换地址叫醒的。 */
+    function movingBackend() {
+      const before = fakeServer('t')
+      const after = fakeServer('t2')
+      let current = before.transport
+      const listeners = new Set<() => void>()
+      const stream = new NextStream({
+        transport: async () => current,
+        onTransportChange: (listener) => {
+          listeners.add(listener)
+          return () => void listeners.delete(listener)
+        },
+        retryMs: [60_000],
+        sleep: () => new Promise<void>(() => undefined),
+      })
+      const move = () => {
+        current = after.transport
+        for (const listener of [...listeners]) listener()
+      }
+      return { before, after, stream, move, listeners }
+    }
+
+    it('流断在旧地址上、正在退避里睡着:换了地址当场醒、连到新地址,ready 之后是一次普通的重连(first:false)', async () => {
+      const { before, after, stream, move } = movingBackend()
+      const readies: boolean[] = []
+      stream.onReady(({ first }) => readies.push(first))
+      const first = await before.body(0)
+      first.push({ kind: 'ready', pid: 1 })
+      await until(() => readies.length === 1, '第一次 ready')
+      first.end()
+      await until(() => stream.status() === 'reconnecting', '进重连态')
+      await tick()
+      await tick()
+      expect(before.calls()).toBe(1)
+      expect(after.calls()).toBe(0)
+      move()
+      const fresh = await after.body(0)
+      fresh.push({ kind: 'ready', pid: 2 })
+      await until(() => readies.length === 2, '新地址上的 ready')
+      expect(readies).toEqual([true, false])
+      expect(stream.status()).toBe('live')
+      expect(before.calls()).toBe(1)
+      stream.close()
+    })
+
+    it('旧地址上那条流还挂着(没断):换了地址当场掐掉它,连到新地址;旧流上之后的帧不再分发', async () => {
+      const { before, after, stream, move } = movingBackend()
+      const readies: boolean[] = []
+      const seqs: number[] = []
+      stream.onReady(({ first }) => readies.push(first))
+      stream.onRecord((_, record) => seqs.push(record.seq))
+      const old = await before.body(0)
+      old.push({ kind: 'ready', pid: 1 })
+      await until(() => readies.length === 1, '第一次 ready')
+      move()
+      const fresh = await after.body(0)
+      try {
+        old.push({ kind: 'record', sessionId: 's', record: { seq: 1, time: 1, type: 'x', data: {} } })
+      } catch {
+        // 已经被掐掉了。
+      }
+      fresh.push({ kind: 'ready', pid: 2 })
+      fresh.push({ kind: 'record', sessionId: 's', record: { seq: 2, time: 1, type: 'x', data: {} } })
+      await until(() => seqs.length === 1, '新流上的记录')
+      expect(seqs).toEqual([2])
+      expect(readies).toEqual([true, false])
+      stream.close()
+    })
+
+    it('close() 之后退订换地址:再换也不重连', async () => {
+      const { before, stream, listeners } = movingBackend()
+      stream.onRecord(() => undefined)
+      await before.body(0)
+      expect(listeners.size).toBe(1)
+      stream.close()
+      expect(listeners.size).toBe(0)
+    })
   })
 })

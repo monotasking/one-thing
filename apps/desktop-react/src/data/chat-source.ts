@@ -283,13 +283,16 @@ function chatBackend(): ChatBackend {
 
 /**
  * 交给实现的**收件人表**:按会话查用 `find`(在册的或停靠着的),逐台核对用 `live`
- * —— 在册的在前、停靠的在后,与搬家前那两圈 for 的次序逐字相同。
+ * —— 在册的在前、停靠的在后,与搬家前那两圈 for 的次序逐字相同;`present` 只交在册的那几台。
  */
 const roster: ChatRoster = {
   find,
   *live() {
     for (const { source } of entries.values()) yield source
     yield* docked.values()
+  },
+  *present() {
+    for (const { source } of entries.values()) yield source
   },
 }
 

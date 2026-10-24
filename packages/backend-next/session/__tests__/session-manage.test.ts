@@ -266,7 +266,7 @@ describe('换工作目录', () => {
     expect(await askedCalls(session)).toEqual(['b1'])
 
     const changed: SessionEnvironment[] = []
-    world.signals.on<{ sessionId: string; environment: SessionEnvironment }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(signal.environment) })
+    world.signals.on<{ sessionId: string }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(session.environment()) })
     expect(await overHttp().commands.setWorkdir({ sessionId: session.id, workdir: after })).toEqual({ workdir: after })
     expect(await overHttp().commands.setWorkdir({ sessionId: session.id, workdir: after })).toEqual({ workdir: after })
     expect(ofType(await session.records(), 'session/workdir-changed').map((r) => r.data)).toEqual([{ workdir: after }])

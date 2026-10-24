@@ -1,7 +1,7 @@
 import type { Transport } from '@onething/client-next/client-next-transport'
 import type { StreamFrame } from '@onething/contract/contract-define'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import { whenNextConnected } from './next-connection'
+import { onNextConnectionChange, whenNextConnected } from './next-connection'
 
 /**
  * **新后端的那一条全局推送流**(S4-b 笔 2;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §3)。
@@ -20,8 +20,13 @@ import { whenNextConnected } from './next-connection'
  * 后到的挂在同一条上;`ready()` 在流活着时当场 resolve,在连 / 重连时等下一次 `ready`。
  *
  * ── 补齐不在这里 ───────────────────────────────────────────────────────
- * SSE 没有 id,断线期间的记录由各会话按 `lastSeq` 自己补(笔 2 是整份 `session.get` 重来,笔 4 换成
- * `ledger({after})` + `inFlight`)。这只类只负责「又接上了」这一拍(`onReady` 的 `first: false`)。
+ * SSE 没有 id,断线期间的记录由各会话按 `lastSeq` 自己补(`ledger({after})` + `inFlight`,在
+ * `chat-machine-next.ts`;会话列表整表重拉)。这只类只负责「又接上了」这一拍(`onReady` 的 `first: false`)。
+ *
+ * ── 后端换了地址(笔 4)────────────────────────────────────────────────
+ * 崩溃重拉之后端口与 token 都换了(U44 ④)。`next-connection.ts` 换完 `Transport` 就叫这里(`onNextConnectionChange`):
+ * 掐掉当前那条 fetch(它可能还挂在旧地址上,也可能正在退避里睡着),不等退避、马上连新地址;之后照常等 `ready`,
+ * 那一拍之后的补齐与普通断线重连是同一套。
  */
 
 /** 与旧壳推送枢纽(`EventHubStatus`)同名的五格,`connectionStatus()` 原样交出去。 */
@@ -37,12 +42,15 @@ export const NEXT_STREAM_RETRY_MS: readonly number[] = [250, 500, 1000, 2000, 40
 export interface NextStreamOptions {
   /** 拿传输。缺省等 `connectNext`(连通之前订的人一样算数)。 */
   readonly transport?: () => Promise<Transport>
+  /** 订「传输换了」(后端换了地址)。缺省 `onNextConnectionChange`。 */
+  readonly onTransportChange?: (listener: () => void) => () => void
   readonly retryMs?: readonly number[]
   readonly sleep?: (ms: number) => Promise<void>
 }
 
 export class NextStream {
   readonly #transport: () => Promise<Transport>
+  readonly #onTransportChange: (listener: () => void) => () => void
   readonly #retryMs: readonly number[]
   readonly #sleep: (ms: number) => Promise<void>
   readonly #records = new Set<NextRecordListener>()
@@ -56,9 +64,15 @@ export class NextStream {
   #closed = false
   #everReady = false
   #abort: AbortController | undefined
+  /** 退避里睡着时的「别睡了」(换地址时叫);没在睡 = undefined。 */
+  #wake: (() => void) | undefined
+  /** 换地址了:这一圈掐掉之后不退避、马上重连。 */
+  #moved = false
+  #offTransportChange: (() => void) | undefined
 
   constructor(options: NextStreamOptions = {}) {
     this.#transport = options.transport ?? (async () => (await whenNextConnected()).transport)
+    this.#onTransportChange = options.onTransportChange ?? ((listener) => onNextConnectionChange(() => listener()))
     this.#retryMs = options.retryMs ?? NEXT_STREAM_RETRY_MS
     this.#sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
   }
@@ -109,8 +123,11 @@ export class NextStream {
   close(): void {
     if (this.#closed) return
     this.#closed = true
+    this.#offTransportChange?.()
+    this.#offTransportChange = undefined
     this.#abort?.abort()
     this.#abort = undefined
+    this.#wake?.()
     this.#readyWaiters = []
     this.#setStatus('closed')
   }
@@ -118,7 +135,16 @@ export class NextStream {
   #start(): void {
     if (this.#started || this.#closed) return
     this.#started = true
+    this.#offTransportChange = this.#onTransportChange(() => this.#transportChanged())
     void this.#loop()
+  }
+
+  /** 后端换了地址:掐掉当前那条、叫醒退避,下一圈拿新传输。 */
+  #transportChanged(): void {
+    if (this.#closed) return
+    this.#moved = true
+    this.#abort?.abort()
+    this.#wake?.()
   }
 
   async #loop(): Promise<void> {
@@ -143,9 +169,26 @@ export class NextStream {
       }
       if (this.#closed) break
       this.#setStatus('reconnecting')
-      await this.#sleep(this.#retryMs[Math.min(failures, this.#retryMs.length - 1)] ?? 1000)
-      failures += 1
+      if (this.#moved) {
+        this.#moved = false
+        failures = 0
+        continue
+      }
+      if (await this.#backoff(this.#retryMs[Math.min(failures, this.#retryMs.length - 1)] ?? 1000)) failures = 0
+      else failures += 1
     }
+  }
+
+  /** 退避睡一觉;换地址(或关掉)时当场醒。答「是不是换地址叫醒的」(是就从头数退避)。 */
+  async #backoff(ms: number): Promise<boolean> {
+    const woken = new Promise<void>((resolve) => {
+      this.#wake = resolve
+    })
+    await Promise.race([this.#sleep(ms), woken])
+    this.#wake = undefined
+    const moved = this.#moved
+    this.#moved = false
+    return moved
   }
 
   #announceReady(): void {

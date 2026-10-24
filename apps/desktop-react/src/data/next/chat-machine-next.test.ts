@@ -11,9 +11,10 @@ import { selectEngineBusy } from '../chat-backend'
 import { createNextChatMachine, type NextChatMachine } from './chat-machine-next'
 
 /**
- * 新后端那台聊天机器(S4-b 笔 2)。`session` 契约的调用走真 `Client` + 真 `Transport`,只把 fetch 换成
- * 假的:它按 `POST /api/session/<名字>` 答,记下每一发的入参。推屏的 rAF 换成手动排空,于是每条断言
- * 说的都是「这一帧之后屏幕是什么」。
+ * 新后端那台聊天机器(S4-b 笔 2;笔 4 加按 seq 补齐)。`session` 契约的调用走真 `Client` + 真 `Transport`,只把
+ * fetch 换成假的:它按 `POST /api/session/<名字>` 答(处理函数可以交一个 promise —— 测试据此把一发按住、看它在飞
+ * 期间到的帧怎么办),记下每一发的入参与此刻在飞几发。推屏的 rAF 换成手动排空,于是每条断言说的都是「这一帧之后
+ * 屏幕是什么」。
  */
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
@@ -30,21 +31,40 @@ type Handler = (input: Record<string, unknown>) => unknown
 
 function fakeBackend(handlers: Record<string, Handler>) {
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
+  const inFlightNow = new Map<string, number>()
+  const peak = new Map<string, number>()
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const name = String(url).replace(/^.*\/api\/session\//, '')
     const input = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
     calls.push({ name, input })
     const handler = handlers[name]
     if (!handler) return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: `没有 ${name}` } }), { status: 404 })
+    inFlightNow.set(name, (inFlightNow.get(name) ?? 0) + 1)
+    peak.set(name, Math.max(peak.get(name) ?? 0, inFlightNow.get(name)!))
     try {
-      return new Response(JSON.stringify(handler(input)), { status: 200 })
+      return new Response(JSON.stringify(await handler(input)), { status: 200 })
     } catch (error) {
       const { code, message } = error as { code: string; message: string }
       return new Response(JSON.stringify({ error: { code, message } }), { status: 400 })
+    } finally {
+      inFlightNow.set(name, inFlightNow.get(name)! - 1)
     }
   }
   const client = new Client(new Transport({ baseUrl: 'http://127.0.0.1:1', token: 't', fetch }))
-  return { api: async () => client.of(sessionContract), calls, named: (name: string) => calls.filter((c) => c.name === name) }
+  return {
+    api: async () => client.of(sessionContract),
+    calls,
+    named: (name: string) => calls.filter((c) => c.name === name),
+    /** 某个名字同时在飞的最多几发。 */
+    peak: (name: string) => peak.get(name) ?? 0,
+  }
+}
+
+/** 一发按住的应答:`release(value)` 才回。 */
+function held<T>() {
+  let release!: (value: T) => void
+  const promise = new Promise<T>((resolve) => (release = resolve))
+  return { promise, release }
 }
 
 function registry(): ChatRegistryHooks {
@@ -66,6 +86,14 @@ function harness(sessionId: string, handlers: Record<string, Handler>) {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+async function until(check: () => boolean, label: string): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    if (check()) return
+    await settle()
+  }
+  throw new Error(`等不到:${label}`)
+}
 
 function record(seq: number, type: string, data: Record<string, unknown>, time = 2000 + seq): SealedSessionRecord {
   return { seq, time, type, data } as SealedSessionRecord
@@ -146,15 +174,6 @@ describe('chat-machine-next:增量', () => {
     expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!', 'user:再问'])
   })
 
-  it('跳号 → 整份 session.get 重来', async () => {
-    const { fold } = fixture('basic-turn')
-    const h = await opened()
-    h.machine.handleRecord(record(12, 'message/user', { id: 'm9', branchId: 'main', content: '跳过来的', attachments: [], source: 'user' }))
-    await settle()
-    expect(h.backend.named('get')).toHaveLength(2)
-    expect(h.machine.getState().messages.map((m) => m.id)).toEqual(fold.messages.map((m) => m.id))
-  })
-
   it('part.chunk 进在飞表按帧长;activeMessageId 指着正在跑的那一轮;part/end 落账后不画两遍', async () => {
     const h = await opened()
     h.machine.handleRecord(record(10, 'message/user', { id: 'm2', branchId: 'main', content: 'hi', attachments: [], source: 'user' }))
@@ -188,11 +207,213 @@ describe('chat-machine-next:增量', () => {
     expect(h.machine.getState().messages.at(-1)?.content).toBe('')
   })
 
-  it('又接上了:整份重来一次', async () => {
-    const h = await opened()
-    h.machine.handleReconnect()
+})
+
+describe('chat-machine-next:按 seq 补齐(笔 4)', () => {
+  const user = (seq: number, id: string, content: string) =>
+    record(seq, 'message/user', { id, branchId: 'main', content, attachments: [], source: 'user' })
+  const partEnd = (seq: number, runId: string, content: string, partIndex = 0) =>
+    record(seq, 'part/end', { runId, requestIndex: 0, partIndex, kind: 'text', content, startedAt: 1, endedAt: 2 })
+  const lastContent = (machine: NextChatMachine) => machine.getState().messages.at(-1)?.content
+  const inFlightPart = (text: string, seq: number, partIndex = 0) => ({ requestIndex: 0, partIndex, kind: 'text', text, seq })
+
+  async function openedWith(handlers: Record<string, Handler>): Promise<ReturnType<typeof harness>> {
+    const { fold } = fixture('basic-turn')
+    const h = harness('basic', { get: () => fold, ...handlers })
+    await h.machine.open()
+    return h
+  }
+
+  /** 这条会话上正有一轮在跑:用户消息 m2(seq 10)+ r2 的 run/start(seq 11)。 */
+  function streamingRun(h: ReturnType<typeof harness>): void {
+    h.machine.handleRecord(user(10, 'm2', 'hi'))
+    h.machine.handleRecord(runStart(11, 'r2', 'm2'))
+  }
+
+  it('跳号 → 只补缺的那一段:ledger({after: lastSeq}),应答与跳过来的那条按序折进去,不打整份 get', async () => {
+    const h = await openedWith({ ledger: () => ({ records: [user(10, 'm2', '二'), user(11, 'm3', '三'), user(12, 'm4', '四')] }) })
+    h.machine.handleRecord(user(12, 'm4', '四'))
+    await until(() => texts(h.machine).length === 5, '补齐上屏')
+    expect(h.backend.named('ledger').map((c) => c.input)).toEqual([{ sessionId: 'basic', after: 9 }])
+    expect(h.backend.named('get')).toHaveLength(1)
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!', 'user:二', 'user:三', 'user:四'])
+  })
+
+  it('补齐在飞期间到的记录攒着:回来与应答按 seq 排空,一条不重复、一条不丢;在飞期间屏幕不动', async () => {
+    const answer = held<unknown>()
+    const h = await openedWith({ ledger: () => answer.promise })
+    h.machine.handleRecord(user(12, 'm4', '四'))
+    await until(() => h.backend.named('ledger').length === 1, 'ledger 发出去')
+    h.machine.handleRecord(user(13, 'm5', '五'))
+    h.machine.handleRecord(user(11, 'm3', '三'))
+    h.machine.handleRecord(user(14, 'm6', '六'))
+    h.machine.handleRecord(user(13, 'm5', '五'))
+    h.flush()
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    answer.release({ records: [user(10, 'm2', '二'), user(11, 'm3', '三'), user(12, 'm4', '四')] })
+    await until(() => texts(h.machine).length > 2, '排空上屏')
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!', 'user:二', 'user:三', 'user:四', 'user:五', 'user:六'])
+    expect(h.backend.named('ledger')).toHaveLength(1)
+  })
+
+  it('一发在飞时又跳号:不再多打;回来还剩缺口而这一发让 lastSeq 前进了,才补下一发(同时只有一发)', async () => {
+    const answers = [held<unknown>(), held<unknown>()]
+    let next = 0
+    const h = await openedWith({ ledger: () => answers[next++]!.promise })
+    h.machine.handleRecord(user(12, 'm4', '四'))
+    await until(() => h.backend.named('ledger').length === 1, '第一发')
+    h.machine.handleRecord(user(15, 'm7', '七'))
+    h.machine.handleRecord(user(17, 'm9', '九'))
     await settle()
-    expect(h.backend.named('get')).toHaveLength(2)
+    expect(h.backend.named('ledger')).toHaveLength(1)
+    answers[0]!.release({ records: [user(10, 'm2', '二'), user(11, 'm3', '三'), user(12, 'm4', '四')] })
+    await until(() => h.backend.named('ledger').length === 2, '第二发')
+    expect(h.backend.named('ledger').map((c) => c.input.after)).toEqual([9, 12])
+    answers[1]!.release({ records: [user(13, 'm5', '五'), user(14, 'm6', '六'), user(15, 'm7', '七'), user(16, 'm8', '八'), user(17, 'm9', '九')] })
+    await until(() => texts(h.machine).length === 10, '全部上屏')
+    expect(texts(h.machine).slice(2)).toEqual(['user:二', 'user:三', 'user:四', 'user:五', 'user:六', 'user:七', 'user:八', 'user:九'])
+    expect(h.backend.peak('ledger')).toBe(1)
+    expect(h.backend.named('get')).toHaveLength(1)
+  })
+
+  it('补回来仍接不上(账本被别处改写,应答缺了开头)才退到整份 get', async () => {
+    const base = fixture('basic-turn')
+    const later = foldAll('basic-turn', [...base.records, user(10, 'm2', '二'), user(11, 'm3', '三'), user(12, 'm4', '四')])
+    let gets = 0
+    const h = harness('basic', {
+      get: () => (gets++ === 0 ? base.fold : later),
+      ledger: () => ({ records: [user(11, 'm3', '三'), user(12, 'm4', '四')] }),
+    })
+    await h.machine.open()
+    h.machine.handleRecord(user(12, 'm4', '四'))
+    await until(() => h.backend.named('get').length === 2, '整份重来')
+    expect(h.backend.named('ledger')).toHaveLength(1)
+    expect(texts(h.machine).slice(2)).toEqual(['user:二', 'user:三', 'user:四'])
+  })
+
+  it('又接上了:补一发 ledger;有在飞回复就问 inFlight({branchId}),块的文字与 seq 换成后端那一份;之后的帧不大于已知就丢、接上就接、跳号再问', async () => {
+    const answers = [
+      { runId: 'r2', parts: [inFlightPart('echo(1): h', 4)] },
+      { runId: 'r2', parts: [inFlightPart('echo(1): hi!!', 7)] },
+    ]
+    let asked = 0
+    const h = await openedWith({ ledger: () => ({ records: [] }), inFlight: () => answers[asked++] })
+    streamingRun(h)
+    h.machine.handleChunk(chunk('r2', 'echo', 1))
+    h.machine.handleChunk(chunk('r2', '(1)', 2))
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1)')
+
+    await h.machine.handleReconnect()
+    expect(h.backend.named('ledger').map((c) => c.input)).toEqual([{ sessionId: 'basic', after: 11 }])
+    expect(h.backend.named('inFlight').map((c) => c.input)).toEqual([{ sessionId: 'basic', branchId: 'main' }])
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1): h')
+
+    h.machine.handleChunk(chunk('r2', ': h', 4))
+    h.machine.handleChunk(chunk('r2', 'i', 5))
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1): hi')
+    expect(h.backend.named('inFlight')).toHaveLength(1)
+
+    h.machine.handleChunk(chunk('r2', '!!', 7))
+    await until(() => h.backend.named('inFlight').length === 2, '跳号再问')
+    await settle()
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1): hi!!')
+  })
+
+  it('问 inFlight 期间到的帧攒着:不大于应答 seq 的丢、接得上的接,拼出来一个字不重、一个字不少', async () => {
+    const answer = held<unknown>()
+    const h = await openedWith({ inFlight: () => answer.promise })
+    streamingRun(h)
+    h.machine.handleChunk(chunk('r2', 'ab', 1))
+    h.machine.handleChunk(chunk('r2', 'ef', 3))
+    await until(() => h.backend.named('inFlight').length === 1, '跳号就问')
+    h.machine.handleChunk(chunk('r2', 'gh', 4))
+    h.machine.handleChunk(chunk('r2', 'cd', 2))
+    h.machine.handleChunk(chunk('r2', 'ij', 5))
+    h.flush()
+    expect(lastContent(h.machine)).toBe('ab')
+    answer.release({ runId: 'r2', parts: [inFlightPart('abcdefgh', 4)] })
+    await until(() => (h.flush(), lastContent(h.machine) !== 'ab'), '排空')
+    expect(lastContent(h.machine)).toBe('abcdefghij')
+    expect(h.backend.named('inFlight')).toHaveLength(1)
+  })
+
+  it('块已从 inFlight 删掉、part/end 还没记的那几毫秒:补齐时手里那截字留着(不闪);part/end 到了换成账本那一份,不画两遍', async () => {
+    const h = await openedWith({ ledger: () => ({ records: [] }), inFlight: () => ({ runId: 'r2', parts: [] }) })
+    streamingRun(h)
+    h.machine.handleChunk(chunk('r2', 'echo(1)', 1))
+    h.machine.handleChunk(chunk('r2', ': hi', 2))
+    h.flush()
+    const seen: Array<string | undefined> = []
+    const off = h.machine.store.subscribe((state) => seen.push(state.messages.at(-1)?.content))
+    await h.machine.handleReconnect()
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1): hi')
+    h.machine.handleRecord(partEnd(12, 'r2', 'echo(1): hi'))
+    h.flush()
+    off()
+    expect(lastContent(h.machine)).toBe('echo(1): hi')
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((text) => text === 'echo(1): hi')).toBe(true)
+  })
+
+  it('落过账的块不复活:part/end 比一份更早读出来的 inFlight 应答先到,应答里的那一块不再摆回在飞表', async () => {
+    const answer = held<unknown>()
+    const h = await openedWith({ ledger: () => ({ records: [] }), inFlight: () => answer.promise })
+    streamingRun(h)
+    h.machine.handleChunk(chunk('r2', 'echo(1): hi', 1))
+    h.flush()
+    const reconnect = h.machine.handleReconnect()
+    await until(() => h.backend.named('inFlight').length === 1, 'inFlight 在飞')
+    h.machine.handleRecord(partEnd(12, 'r2', 'echo(1): hi'))
+    answer.release({ runId: 'r2', parts: [inFlightPart('echo(1): hi', 1)] })
+    await reconnect
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1): hi')
+  })
+
+  it('打开时这条会话正有一轮在跑:起底之后问一次 inFlight,半截回复当场上屏', async () => {
+    const base = fixture('basic-turn')
+    const running = foldAll('basic-turn', [...base.records, user(10, 'm2', 'hi'), runStart(11, 'r2', 'm2')])
+    const h = harness('basic', { get: () => running, inFlight: () => ({ runId: 'r2', parts: [inFlightPart('echo(1): h', 3)] }) })
+    await h.machine.open()
+    await until(() => h.backend.named('inFlight').length === 1, '问 inFlight')
+    await settle()
+    h.flush()
+    expect(lastContent(h.machine)).toBe('echo(1): h')
+    expect(h.machine.getState().activeMessageId).toBe('r2')
+  })
+
+  it('停靠着又接上了:先只攒着、不发请求;排到它才补;排到之前被取回(open)就当场补,排到时不再补', async () => {
+    const h = await openedWith({ ledger: () => ({ records: [user(10, 'm2', '二')] }) })
+    expect(h.machine.deferCatchUp()).toBe(true)
+    h.machine.handleRecord(user(11, 'm3', '三'))
+    await settle()
+    expect(h.backend.named('ledger')).toHaveLength(0)
+    await h.machine.runDeferredCatchUp()
+    expect(h.backend.named('ledger').map((c) => c.input.after)).toEqual([9])
+    expect(texts(h.machine).slice(2)).toEqual(['user:二', 'user:三'])
+
+    expect(h.machine.deferCatchUp()).toBe(true)
+    await h.machine.open()
+    await until(() => h.backend.named('ledger').length === 2, '取回来当场补')
+    await h.machine.runDeferredCatchUp()
+    await settle()
+    expect(h.backend.named('ledger')).toHaveLength(2)
+  })
+
+  it('正在补的时候又接上了(停靠):并进这一次,不用排队;dispose 之后等着的人当场放行', async () => {
+    const answer = held<unknown>()
+    const h = await openedWith({ ledger: () => answer.promise })
+    const first = h.machine.handleReconnect()
+    await until(() => h.backend.named('ledger').length === 1, '在补')
+    expect(h.machine.deferCatchUp()).toBe(false)
+    h.machine.dispose()
+    await first
+    answer.release({ records: [] })
   })
 })
 

@@ -274,6 +274,11 @@ export interface ChatRoster {
   find: (sessionId: string) => ChatSource | undefined
   /** 此刻活着的全部:在册的在前、停靠的在后(连接恢复时逐台核对用)。 */
   live: () => Iterable<ChatSource>
+  /**
+   * 此刻**在册**的那几台(有人持有着)。连接恢复时在册的当场补齐、`live()` 里其余的(停靠的)排队补
+   * —— 新后端的补齐一发要整本读账本(S4-b 笔 4,`data/next/chat-backend-next.ts`);旧实现不分。
+   */
+  present: () => Iterable<ChatSource>
 }
 
 /**

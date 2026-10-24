@@ -154,7 +154,7 @@ export class Session {
     this.state = state
     this.environmentState = new SessionEnvironmentState({
       stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, log: deps.log.child('environment'),
-      onChanged: (environment) => deps.signals.emit(ENVIRONMENT_CHANGED_SIGNAL, { sessionId: id, environment }),
+      onChanged: () => deps.signals.emit(ENVIRONMENT_CHANGED_SIGNAL, { sessionId: id }),
     })
   }
 

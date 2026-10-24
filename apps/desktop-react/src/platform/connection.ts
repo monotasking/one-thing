@@ -25,7 +25,7 @@
  * | 首连 | 启动时 `main.tsx` 的一次 `whenConnected()` | 问宿主要地址 → 造 client → 订推送 → 一次探针 RPC |
  * | 重连 | 传输自己(SSE 断了就按 `retry:` 指数退避) | 一行不做 —— 重连是传输的活;这里只跟着 `events.status()` 改那一格读数 |
  * | 断开 | core 挂了 / 网断了 | 同上;`status()` 走到 `reconnecting`,续播序号(最后一个 SSE `id`)由传输自己记着 |
- * | 换 core | **今天没有这条路** | 宿主只在启动时给一次 `{baseUrl, token}`;换 core = 重开壳。要支持它就是再 `createOnethingClient` 一个(包已经允许),但那要先有一个「换到哪台」的产品面,本批不造 |
+ * | 换 core | **今天没有这条路** | 宿主只在启动时给一次 `{baseUrl, token}`;换 core = 重开壳。要支持它就是再 `createOnethingClient` 一个(包已经允许),但那要先有一个「换到哪台」的产品面,本批不造。新后端崩溃重拉换了端口与 token 不算换 core:`data/next/next-connection.ts` 跟着主进程推来的地址换传输(S4-b 笔 4) |
  *
  * ## 状态表二:UI 生命状态(`client.events.status()` 的五格,壳上怎么显)
  *
@@ -53,7 +53,7 @@ import { sessionsRouter } from '@shared/ipc/sessions'
 import { notify } from '../services/notify'
 import { t } from '../i18n'
 import { backendKind, browserShellBackendKind, settleBackendKind, type BackendKind } from './backend-kind'
-import { connectNext, probeNextBackend } from '../data/next/next-connection'
+import { connectNext, onNextConnectionChange, probeNextBackend } from '../data/next/next-connection'
 import { nextStream } from '../data/next/next-stream'
 
 export type HostConnectionResult =
@@ -190,6 +190,10 @@ async function connect(): Promise<D0Probe> {
  */
 async function connectNextBackend(baseUrl: string, token: string | undefined): Promise<D0Probe> {
   connectNext({ baseUrl, ...(token ? { token } : {}) })
+  // 后端崩溃重拉换了地址(S4-b 笔 4,`next-connection.ts` 跟着换传输):探针上那一格跟着走,门据此认出「界面连到了新端口」。
+  onNextConnectionChange((next) => {
+    probe.baseUrl = next.baseUrl
+  })
   const stream = nextStream()
   probe.status = stream.status()
   stream.onStatusChange((next) => {

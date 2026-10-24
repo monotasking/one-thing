@@ -1,7 +1,7 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
 import { fold as foldRecord, type FoldedSession } from '@onething/contract/session-fold'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import { createStore } from 'zustand/vanilla'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
@@ -11,28 +11,36 @@ import { markFirstScreenLanded, markFirstScreenPending } from '../first-screen'
 import { messageOf } from '../kernel'
 import { NO_PERMISSION_ASKS } from '../permission-ask'
 import { foldedView, type LivePart } from './folded-view'
+import { LiveParts } from './live-parts'
 import { nextApi } from './next-connection'
 
 /**
- * **新后端那一台「一条会话一台」的聊天数据机器**(S4-b 笔 2「第一条路」;正本
- * `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.3、§3、§6 笔 2)。
+ * **新后端那一台「一条会话一台」的聊天数据机器**(S4-b 笔 2「第一条路」立,笔 4 换上按 seq 补齐;正本
+ * `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.3、§3、§6 笔 2 / 笔 4)。
  *
  * 与旧机器(`../chat-machine-legacy.ts`)交**同一份** `ChatSourceState`,所以组件一个字不改;里面的词汇
  * 全是新后端的:账本记录、契约 `fold`、`part.chunk` 信号。谁造它、谁喂它:`chat-backend-next.ts` 造,
- * 把全局流上这条会话的记录与块喂进三只进料口(`NextChatMachine`)。
+ * 把全局流上这条会话的记录与块喂进进料口(`NextChatMachine`),流断过又接上时叫它补齐。
  *
  * ── 一句话 ────────────────────────────────────────────────────────────
  * **屏幕上那棵树 = 契约 `fold` 折出来的会话 + 在飞的块 + overlay**,摆成旧形那一步是纯函数
- * `folded-view.ts`。这只文件里没有一处「从记录推导消息结构」的代码。
+ * `folded-view.ts`,在飞的块按 seq 接是 `live-parts.ts`。这只文件里没有一处「从记录推导消息结构」的代码。
  *
  * ── 取数与增量 ─────────────────────────────────────────────────────────
  *  1. **起底**:先等全局流接上(`registry.ensureSubscribed()`,先订上再拉),再 `session.get` 整份折账;
- *     起底期间到的记录先攒着,回来按 seq 排空;
- *  2. **增量**:记录按本账的 `lastSeq` —— 不大于它就丢,正好接上就用契约 `fold` 折进去,跳号就
- *     **整份 `session.get` 重来**(笔 4 换成 `ledger({after})`);重来期间到的同样攒着;
- *  3. **在飞的块**:`part.chunk` 按 (runId, 请求, 块) 进在飞表,按帧推屏;这一块的 `part/end`
- *     (工具参数是 `toolCall/call`)落账时从表里撤下 —— 后端保证一个块的最后一帧先于它的 `part/end`;
- *  4. **又接上了**(流断过):整份重来一次(与旧机器的「连接恢复时核对真相」同一句,笔 4 换成补齐)。
+ *     起底期间到的记录先攒着,回来按 seq 排空;这条会话正有一轮在跑就再问一次 `inFlight`(半截回复);
+ *  2. **增量**:记录按本账的 `lastSeq` —— 不大于它就丢,正好接上就用契约 `fold` 折进去,跳号就发
+ *     `session.ledger({after: lastSeq})`;**同时只有一发在飞**,期间到的记录先攒着,回来连同应答按序排空。
+ *     应答自己接不上(账本被别处改写)、或者排空之后仍跳号而这一发没让 `lastSeq` 前进,才退到整份 `get`;
+ *  3. **在飞的块**:`part.chunk` 进在飞表(`live-parts.ts`):不大于已知的丢、正好接上的接、跳号的攒着并问
+ *     `inFlight({branchId})`,把块的文字与 seq 换成后端那一份,再把攒着的帧按序排空;同时只有一发在飞;
+ *     这一块的 `part/end`(工具参数是 `toolCall/call`)落账时从表里撤下;
+ *  4. **又接上了**(流断过,`handleReconnect`):补一发 `ledger({after})`,补完这条会话还有在跑的轮就再问
+ *     `inFlight`。补齐时在飞表里没有、账本里也还没有的块,手里那截字留着(§3,判词在 `live-parts.ts` 头上);
+ *  5. **停靠着又接上了**(`deferCatchUp` / `runDeferredCatchUp`):先只攒着、不发请求,由 `chat-backend-next.ts`
+ *     排队逐台补(同时最多一发);排到之前被取回来(`open()`)就当场补。
+ *
+ * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
  * 权限卡(笔 10:`permissions` 恒空表,`respondPermission` 不做事)、重试(笔 7:`regenerate` 恒 false)、
@@ -44,8 +52,18 @@ export interface NextChatMachine extends ChatSource {
   handleRecord: (record: SealedSessionRecord) => void
   /** 这条会话的一帧 `part.chunk`。 */
   handleChunk: (payload: unknown) => void
-  /** 全局流断过又接上了:核对真相(整份重来),保留当前内容直到新的那份回来。 */
-  handleReconnect: () => void
+  /**
+   * 全局流断过又接上了,这台在册:当场补齐(`ledger({after})`,再按需 `inFlight`),补完 resolve。
+   * 补齐期间当前内容一像素不动;没起过底就是恒等(起底时整份里都有)。
+   */
+  handleReconnect: () => Promise<void>
+  /**
+   * 全局流断过又接上了,这台停靠着:先只攒着、不发请求。答「要不要排队」—— 正在补(上一次的还没完)就把
+   * 这一次并进去,答 false;没起过底也答 false。
+   */
+  deferCatchUp: () => boolean
+  /** 排到它了:还欠着一次补齐就补,补完 resolve;排到之前已经被取回来补过了就当场 resolve。 */
+  runDeferredCatchUp: () => Promise<void>
 }
 
 export interface NextChatMachineDeps {
@@ -59,8 +77,11 @@ export interface NextChatMachineDeps {
 /** 按了停止、超过这么久还没收尾就说一句(与旧机器同值,只说不做)。 */
 export const NEXT_ABORT_SETTLE_MS = 3000
 
-/** 起底 / 重来期间最多攒这么多条记录,再多就丢掉最早的 —— 重来回来的整份里本来就有它们。 */
+/** 起底 / 补齐期间最多攒这么多条记录,再多就丢掉最早的 —— 丢出来的缺口下一发 `ledger({after})` 照样补得回来。 */
 const PENDING_RECORD_CAP = 1024
+
+/** 问 `inFlight` 期间(或跳号等着问)最多攒这么多帧;再多丢最早的,丢出来的缺口由 `part/end` 落账时整块换掉。 */
+const CHUNK_BACKLOG_CAP = 1024
 
 const NO_TOOL_RESULT_FETCHES: Readonly<Record<string, 'loading' | 'failed'>> = Object.freeze({})
 
@@ -71,8 +92,10 @@ const defaultRaf: (run: () => void) => void =
 
 const CHUNK_KINDS = new Set(['text', 'reasoning', 'image', 'tool_input'])
 
+type ChunkFrame = LivePart & { sessionId: string }
+
 /** `part.chunk` 的载荷(契约 `partChunkSignalSchema` 的形);形不对就交回 undefined。 */
-function chunkOf(payload: unknown): (LivePart & { sessionId: string }) | undefined {
+function chunkOf(payload: unknown): ChunkFrame | undefined {
   if (!payload || typeof payload !== 'object') return undefined
   const p = payload as Record<string, unknown>
   if (typeof p.sessionId !== 'string' || typeof p.runId !== 'string') return undefined
@@ -91,7 +114,14 @@ function chunkOf(payload: unknown): (LivePart & { sessionId: string }) | undefin
   }
 }
 
-const liveKeyOf = (runId: string, requestIndex: number, partIndex: number) => `${runId}:${requestIndex}:${partIndex}`
+/** 一条会话里此刻有轮在跑的分支(根分支在前):补齐时逐条问 `inFlight({branchId})`。 */
+function streamingBranches(fold: FoldedSession): string[] {
+  const branches = new Set<string>()
+  for (const message of fold.messages) {
+    if (message.role === 'assistant' && message.status === 'streaming' && !message.deleted) branches.add(message.branchId)
+  }
+  return [...branches].sort((a, b) => Number(b === ROOT_BRANCH_ID) - Number(a === ROOT_BRANCH_ID))
+}
 
 export function createNextChatMachine(
   sessionId: string,
@@ -106,16 +136,27 @@ export function createNextChatMachine(
 
   /** 折到手的会话;undefined = 还没起过底。 */
   let fold: FoldedSession | undefined
-  /** 起底 / 重来那一发在飞。在飞期间到的记录进 `pending`。 */
-  let fetching = false
-  /** 在飞时又被要了一次(重连):回来之后再来一次。 */
-  let refetchAgain = false
+  /** 起底 / `ledger` / 整份 `get` 那一发在飞(同时只有一发)。在飞期间到的记录进 `pending`。 */
+  let ledgerBusy = false
+  /** `inFlight` 那一发在飞(同时只有一发)。在飞期间到的帧进 `backlog`。 */
+  let askBusy = false
+  /** 欠着一发 `ledger({after: lastSeq})`(跳号了 / 又接上了)。 */
+  let needLedger = false
+  /** 欠着一次 `inFlight`(块跳号了 / 又接上了 / 起底时正有一轮在跑)。 */
+  let wantInFlight = false
+  /** 停靠着又接上了:欠着的那两件先不做,等排到(`runDeferredCatchUp`)或被取回(`open`)。 */
+  let deferred = false
+  /** 攒着的记录(起底 / 补齐在飞,或者跳号之后等补齐)。排空之后剩下的一定在一个缺口之后。 */
   let pending: SealedSessionRecord[] = []
-  /** 在飞表:键 `runId:请求:块`。 */
-  const live = new Map<string, LivePart>()
+  /** 攒着的帧(问 `inFlight` 期间到的,或者跳号等着问的)。 */
+  let backlog: ChunkFrame[] = []
+  /** 等「这台机器把欠着的都做完」的人(`handleReconnect` / `runDeferredCatchUp` 交出去的那些 promise)。 */
+  let idleWaiters: Array<() => void> = []
+  /** 在飞表(键 `runId:请求:块`,按 seq 接)。 */
+  const live = new LiveParts()
   let lastDelta: { messageId: string; at: number } | undefined
   let lastActivity: { messageId: string; at: number } | undefined
-  /** 起底 / 重来的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
+  /** 起底 / 补齐的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
   let openSeq = 0
   let opening: Promise<void> | undefined
   let pushScheduled = false
@@ -133,7 +174,9 @@ export function createNextChatMachine(
     load: () => Promise<void>
     onRecord: (record: SealedSessionRecord) => void
     onChunk: (payload: unknown) => void
-    onReconnect: () => void
+    onReconnect: () => Promise<void>
+    defer: () => boolean
+    runDeferred: () => Promise<void>
     tearDown: () => void
   } | undefined
 
@@ -168,61 +211,75 @@ export function createNextChatMachine(
       })
     }
 
-    /** 一条记录落了账:它说的那一块不再在飞。 */
-    function retireLive(record: SealedSessionRecord): void {
-      if (record.type === 'part/end') {
-        live.delete(liveKeyOf(record.data.runId, record.data.requestIndex, record.data.partIndex))
-      } else if (record.type === 'toolCall/call') {
-        for (const [key, part] of live) if (part.kind === 'tool_input' && part.tool?.id === record.data.id) live.delete(key)
-      } else if (record.type === 'run/end' || record.type === 'run/rejected') {
-        for (const [key, part] of live) if (part.runId === record.data.runId) live.delete(key)
-      }
+    function markActivity(part: LivePart): void {
+      const at = now()
+      if (part.kind === 'text' || part.kind === 'reasoning') lastDelta = { messageId: part.runId, at }
+      lastActivity = { messageId: part.runId, at }
+    }
+
+    /* ── 记录 ──────────────────────────────────────────────────────────── */
+
+    function hold(record: SealedSessionRecord): void {
+      pending.push(record)
+      if (pending.length > PENDING_RECORD_CAP) pending.shift()
     }
 
     /**
-     * 整份重来之后,在飞表里哪些块其实已经落账了:这一轮已经收场的全撤;还在跑的,按「这次请求已经
-     * 落账了几块」撤掉块号更小的(块按块号次序收尾)。断线期间收尾的块不会因此画两遍 —— 正经的
-     * 补齐(`inFlight` 带 seq)是笔 4 的事。
+     * 正好接上的那一条折进去:撤掉它说的在飞块。「这条会话一轮跑完了」经注册表广播(改动面据此重问一次 git)——
+     * 只认增量折进来的 `run/end`(活的、补齐补回来的、排空的);整份 `get` 里带着的那些不喊。
      */
-    function pruneLiveAgainst(next: FoldedSession): void {
-      if (live.size === 0) return
-      const runs = new Map(next.messages.filter((m) => m.role === 'assistant').map((m) => [m.id, m]))
-      for (const [key, part] of live) {
-        const run = runs.get(part.runId)
-        if (!run || run.role !== 'assistant') continue
-        if (run.status !== 'streaming') {
-          live.delete(key)
-          continue
-        }
-        const ended = run.parts.filter((p) => p.requestIndex === part.requestIndex).length
-        if (part.partIndex < ended) live.delete(key)
-      }
+    function foldIn(record: SealedSessionRecord): void {
+      fold = foldRecord(fold!, record)
+      live.retire(record)
+      if (record.type === 'run/end') registry.announceRunEnded(sessionId)
     }
 
-    /** 整份 `session.get`。在飞期间到的记录攒着,回来按 seq 排空;在飞时又被要了一次就回来再来一次。 */
-    async function refetch(): Promise<void> {
-      if (fetching) {
-        refetchAgain = true
-        return
+    /** 攒着的按 seq 排空:不大于 `lastSeq` 的丢、正好接上的折,剩下的(在一个缺口之后)留着。 */
+    function drainPending(): void {
+      if (!fold || pending.length === 0) return
+      const sorted = [...pending].sort((a, b) => a.seq - b.seq)
+      const rest: SealedSessionRecord[] = []
+      for (const record of sorted) {
+        if (record.seq <= fold.lastSeq || record.seq === rest.at(-1)?.seq) continue
+        if (rest.length === 0 && record.seq === fold.lastSeq + 1) foldIn(record)
+        else rest.push(record)
       }
-      fetching = true
+      pending = rest
+    }
+
+    /** `ledger({after})` 的应答按 seq 折进去。答「接得上」:应答自己没有缺口、第一条正好接着 `lastSeq`。 */
+    function foldLedger(records: readonly SealedSessionRecord[]): boolean {
+      for (const record of [...records].sort((a, b) => a.seq - b.seq)) {
+        if (record.seq <= fold!.lastSeq) continue
+        if (record.seq !== fold!.lastSeq + 1) return false
+        foldIn(record)
+      }
+      return true
+    }
+
+    /**
+     * 整份 `session.get`:换掉折账,撤掉折账能确认落过账的块,排空攒着的记录。答 `'gap'` = 排空之后仍跳号,
+     * `'stale'` = 这一发已经作废(dispose / 重置)。
+     */
+    async function wholeFold(token: number): Promise<'ok' | 'gap' | 'stale'> {
+      const client = await api()
+      const got = await client.queries.get({ sessionId })
+      if (token !== openSeq || disposed) return 'stale'
+      fold = got
+      live.pruneAgainst(got)
+      drainPending()
+      return pending.length > 0 ? 'gap' : 'ok'
+    }
+
+    /** 起底:整份 `get`。正有一轮在跑就再问一次 `inFlight`;排空之后仍跳号就补一发 `ledger`。 */
+    async function firstFold(): Promise<void> {
       const token = openSeq
+      ledgerBusy = true
       try {
-        const client = await api()
-        const got = await client.queries.get({ sessionId })
-        if (token !== openSeq || disposed) return
-        let next = got
-        for (const record of [...pending].sort((a, b) => a.seq - b.seq)) {
-          if (record.seq <= next.lastSeq) continue
-          // 排空时还接不上:丢掉剩下的,**不**当场再来一次(那会在一份迟到的应答上转圈);
-          // 下一条记录到时照样会撞上跳号,那时再整份重来。
-          if (record.seq !== next.lastSeq + 1) break
-          next = foldRecord(next, record)
-          retireLive(record)
-        }
-        pending = []
-        pruneLiveAgainst(next)
-        fold = next
+        const outcome = await wholeFold(token)
+        if (outcome === 'stale') return
+        if (outcome === 'gap') needLedger = true
+        if (streamingBranches(fold!).length > 0) wantInFlight = true
         compose()
       } catch (error) {
         if (token !== openSeq || disposed) return
@@ -230,14 +287,165 @@ export function createNextChatMachine(
         set({ status: 'error', error: messageOf(error) })
       } finally {
         if (token === openSeq && !disposed) {
-          fetching = false
-          if (refetchAgain) {
-            refetchAgain = false
-            void refetch()
-          }
+          ledgerBusy = false
+          pump()
         }
       }
     }
+
+    /**
+     * **按 seq 补齐**:`ledger({after: lastSeq})`,连同在飞期间攒着的按序排空。
+     *  · 接上了、也没有剩下的缺口 → 完事;
+     *  · 接上了、还剩缺口、但这一发让 `lastSeq` 前进了 → 再补一发(还是同时只有一发);
+     *  · 应答自己接不上(账本被别处改写),或者一步都没前进 → 退到整份 `get`;整份之后还跳号就不在一份迟到的
+     *    应答上转圈,剩下的丢掉,等下一条记录再撞。整份之后在跑的轮再问一次 `inFlight`(折账里没有块号)。
+     */
+    async function catchUpLedger(): Promise<void> {
+      const token = openSeq
+      ledgerBusy = true
+      const base = fold!.lastSeq
+      try {
+        const client = await api()
+        const { records } = await client.queries.ledger({ sessionId, after: base })
+        if (token !== openSeq || disposed || !fold) return
+        const connected = foldLedger(records)
+        drainPending()
+        if (connected && (pending.length === 0 || fold.lastSeq > base)) {
+          if (pending.length > 0) needLedger = true
+          compose()
+          return
+        }
+        const outcome = await wholeFold(token)
+        if (outcome === 'stale') return
+        if (outcome === 'gap') pending = []
+        if (streamingBranches(fold).length > 0) wantInFlight = true
+        compose()
+      } catch (error) {
+        if (token !== openSeq || disposed) return
+        set({ status: 'error', error: messageOf(error) })
+      } finally {
+        if (token === openSeq && !disposed) {
+          ledgerBusy = false
+          pump()
+        }
+      }
+    }
+
+    /* ── 在飞的块 ──────────────────────────────────────────────────────── */
+
+    /**
+     * 一帧按 seq 进在飞表。`listed` 给了 = 这是问完 `inFlight` 之后排空攒着的那批:刚拿到的那一份就是后端那一刻的
+     * 真相,这时还跳号的帧(那一块已经收尾、或者它那一轮还没进折账)不再追问,丢掉,手里那截字等 `part/end` 换。
+     */
+    function takeChunk(frame: ChunkFrame, listed: ReadonlySet<string> | undefined): void {
+      const verdict = live.chunk(frame)
+      if (verdict === 'applied') {
+        markActivity(frame)
+        schedulePush()
+        return
+      }
+      if (verdict !== 'gap' || listed) return
+      stash(frame)
+      wantInFlight = true
+      pump()
+    }
+
+    function stash(frame: ChunkFrame): void {
+      backlog.push(frame)
+      if (backlog.length > CHUNK_BACKLOG_CAP) backlog.shift()
+    }
+
+    /**
+     * 问 `inFlight`:这条会话里有轮在跑的每条分支各问一次,列着的块换成后端那一份(没列着的留着,`live-parts.ts`
+     * 头上那条),再把攒着的帧按序排空。问不到就只排空 —— 手里的字留着,跳号的那几帧等 `part/end` 换。
+     */
+    async function askInFlight(): Promise<void> {
+      const token = openSeq
+      askBusy = true
+      const listed = new Set<string>()
+      const branches = streamingBranches(fold!)
+      try {
+        const client = await api()
+        for (const branchId of branches) {
+          const answer = await client.queries.inFlight({ sessionId, branchId })
+          if (token !== openSeq || disposed) return
+          for (const key of live.adopt(answer)) {
+            listed.add(key)
+            const part = live.get(key)
+            if (part) markActivity(part)
+          }
+        }
+      } catch {
+        // 问不到:落到下面照常排空。
+      } finally {
+        if (token === openSeq && !disposed) {
+          askBusy = false
+          const frames = backlog
+          backlog = []
+          for (const frame of frames) takeChunk(frame, listed)
+          schedulePush()
+          pump()
+        }
+      }
+    }
+
+    /*
+     * ── 状态机:谁触发 → 做什么(一张表,`pump` 是唯一的派活处)──────────────────────────
+     *
+     * | 收到 | 做什么 |
+     * |---|---|
+     * | 记录,`seq ≤ lastSeq` | 丢 |
+     * | 记录,`seq = lastSeq + 1`,没有一发在飞 | 折进去、撤它说的在飞块、排空攒着的、按帧推屏 |
+     * | 记录,跳号 | 攒着,欠一发 `ledger({after})` |
+     * | 记录,`ledger` / `get` 在飞 | 攒着(回来按序排空) |
+     * | `ledger` 回来 | 折应答 + 排空;还剩缺口且前进了 → 再欠一发;接不上 / 没前进 → 整份 `get` |
+     * | 帧,接上 / 不大于已知 / 已落账 | 接 / 丢 / 丢 |
+     * | 帧,跳号 | 攒着,欠一次 `inFlight` |
+     * | 帧,`inFlight` 在飞 | 攒着(回来按序排空,跳号的不再追问) |
+     * | 又接上了(在册) | 欠一发 `ledger` 与一次 `inFlight`,当场做 |
+     * | 又接上了(停靠) | 同上,但先 `deferred`:只攒不发,等排到或被取回 |
+     *
+     * 两件欠账一次只派一件、先 `ledger` 后 `inFlight`(补完账本才知道哪几条分支还在跑);都还清了叫醒等着的人。
+     */
+    function pump(): void {
+      if (disposed) {
+        settleIdle()
+        return
+      }
+      if (fold && !deferred && !ledgerBusy && !askBusy) {
+        if (needLedger) {
+          needLedger = false
+          void catchUpLedger()
+          return
+        }
+        if (wantInFlight) {
+          wantInFlight = false
+          void askInFlight()
+          return
+        }
+      }
+      settleIdle()
+    }
+
+    function isIdle(): boolean {
+      if (disposed) return true
+      if (ledgerBusy || askBusy) return false
+      return !fold || deferred || (!needLedger && !wantInFlight)
+    }
+
+    function settleIdle(): void {
+      if (!isIdle() || idleWaiters.length === 0) return
+      const waiters = idleWaiters
+      idleWaiters = []
+      for (const wake of waiters) wake()
+    }
+
+    function whenIdle(): Promise<void> {
+      if (isIdle()) return Promise.resolve()
+      return new Promise((resolve) => idleWaiters.push(resolve))
+    }
+
+    /* ── 起底 ──────────────────────────────────────────────────────────── */
 
     async function runLoad(): Promise<void> {
       if (disposed) return
@@ -247,12 +455,19 @@ export function createNextChatMachine(
         set({ status: 'idle', error: undefined, messages: [], activeMessageId: undefined, lastDeltaAt: undefined, lastActivityAt: undefined })
         return
       }
-      if (fold) return
+      if (fold) {
+        // 停靠着又接上过、还没排到:被取回来了就当场补(在册的机器不排队)。
+        if (deferred) {
+          deferred = false
+          pump()
+        }
+        return
+      }
       const token = openSeq
       if (get().messages.length === 0) set({ status: 'loading', error: undefined })
       await registry.ensureSubscribed()
       if (token !== openSeq || disposed) return
-      await refetch()
+      await firstFold()
     }
 
     /** 起底(幂等;在飞的那一次由所有调用者共享)。首屏的两条边在这里宣布(与旧机器同一处)。 */
@@ -268,56 +483,68 @@ export function createNextChatMachine(
       return started
     }
 
+    /* ── 进料口 ────────────────────────────────────────────────────────── */
+
     function onRecord(record: SealedSessionRecord): void {
       if (disposed) return
-      if (!fold || fetching) {
-        // 起底 / 重来在飞:攒着,回来排空。没人起底(只是被持有着)就不攒 —— 起底时整份里都有。
-        if (opening || fetching) {
-          pending.push(record)
-          if (pending.length > PENDING_RECORD_CAP) pending.shift()
-        }
+      if (!fold) {
+        // 起底在飞:攒着,回来排空。没人起底(只是被持有着)就不攒 —— 起底时整份里都有。
+        if (opening || ledgerBusy) hold(record)
+        return
+      }
+      if (ledgerBusy) {
+        hold(record)
         return
       }
       if (record.seq <= fold.lastSeq) return
       if (record.seq !== fold.lastSeq + 1) {
-        pending.push(record)
-        void refetch()
+        hold(record)
+        needLedger = true
+        pump()
         return
       }
-      fold = foldRecord(fold, record)
-      retireLive(record)
+      foldIn(record)
+      drainPending()
       schedulePush()
-      // 「这条会话一轮跑完了」经注册表广播(改动面据此重问一次 git;与旧机器同一处判:只认活着折进来的
-      // `run/end`,起底 / 重来时整份里带着的那些不喊)。
-      if (record.type === 'run/end') registry.announceRunEnded(sessionId)
     }
 
     function onChunk(payload: unknown): void {
       if (disposed) return
-      const chunk = chunkOf(payload)
-      if (!chunk || chunk.sessionId !== sessionId) return
-      const key = liveKeyOf(chunk.runId, chunk.requestIndex, chunk.partIndex)
-      const held = live.get(key)
-      // 不大于已知的丢掉;跳号照收(拼出来少一截,`part/end` 落账时整块换成账本那一份;按 seq 补齐是笔 4)。
-      if (held && chunk.seq <= held.seq) return
-      live.set(key, {
-        runId: chunk.runId,
-        requestIndex: chunk.requestIndex,
-        partIndex: chunk.partIndex,
-        kind: chunk.kind,
-        text: (held?.text ?? '') + chunk.text,
-        seq: chunk.seq,
-        ...(chunk.tool ? { tool: chunk.tool } : held?.tool ? { tool: held.tool } : {}),
-      })
-      const at = now()
-      if (chunk.kind === 'text' || chunk.kind === 'reasoning') lastDelta = { messageId: chunk.runId, at }
-      lastActivity = { messageId: chunk.runId, at }
-      schedulePush()
+      const frame = chunkOf(payload)
+      if (!frame || frame.sessionId !== sessionId) return
+      if (askBusy) {
+        stash(frame)
+        return
+      }
+      takeChunk(frame, undefined)
     }
 
-    function onReconnect(): void {
-      if (disposed || !fold) return
-      void refetch()
+    /** 又接上了(在册):欠一发 `ledger` 与一次 `inFlight`,当场做;没起过底时等起底那一发回来再做。 */
+    function onReconnect(): Promise<void> {
+      if (disposed || (!fold && !opening)) return Promise.resolve()
+      needLedger = true
+      wantInFlight = true
+      deferred = false
+      pump()
+      return opening ? opening.then(whenIdle) : whenIdle()
+    }
+
+    /** 又接上了(停靠):正在补(或起底还在飞)就并进去,答 false,不用排队;闲着就先只攒着,答 true,排队。 */
+    function defer(): boolean {
+      if (disposed || (!fold && !opening)) return false
+      needLedger = true
+      wantInFlight = true
+      if (!fold || ledgerBusy || askBusy) return false
+      deferred = true
+      return true
+    }
+
+    /** 排到它了。还欠着就补;排到之前被取回来补过了(`deferred` 已经清掉)就当场 resolve。 */
+    function runDeferred(): Promise<void> {
+      if (disposed || !deferred) return whenIdle()
+      deferred = false
+      pump()
+      return whenIdle()
     }
 
     /** 真发送 —— 成败都落在那一格 overlay 上,认领由 `reconcileOverlay` 负责(按 `messageId`)。 */
@@ -350,16 +577,21 @@ export function createNextChatMachine(
       openSeq += 1
       opening = undefined
       fold = undefined
-      fetching = false
-      refetchAgain = false
+      ledgerBusy = false
+      askBusy = false
+      needLedger = false
+      wantInFlight = false
+      deferred = false
       pending = []
+      backlog = []
       live.clear()
       lastDelta = undefined
       lastActivity = undefined
       pushScheduled = false
+      settleIdle()
     }
 
-    internals = { load, onRecord, onChunk, onReconnect, tearDown }
+    internals = { load, onRecord, onChunk, onReconnect, defer, runDeferred, tearDown }
 
     return {
       sessionId,
@@ -478,6 +710,8 @@ export function createNextChatMachine(
     handleRecord: (record) => inner.onRecord(record),
     handleChunk: (payload) => inner.onChunk(payload),
     handleReconnect: () => inner.onReconnect(),
+    deferCatchUp: () => inner.defer(),
+    runDeferredCatchUp: () => inner.runDeferred(),
     dispose: () => inner.tearDown(),
   }
 }

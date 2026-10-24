@@ -17,12 +17,17 @@
  *    `strictPort` 撞上就当场报错,不会悄悄换口);依赖预构建的缓存目录也换到门的构建目录下,不碰用户那台 dev server
  *    的 `node_modules/.vite`(两台共用一个缓存目录会互相改写对方的预构建产物)。这时主进程只打 `dist-electron`
  *    (`prepareArtifacts({ renderer: false })`),渲染层由 `nextGateEnv({ devServerUrl })` 指过去;
+ *  · **断网用的转发代理**(笔 4 加,`gate:next-chat` 的断网那一步用):`run.startCutProxy()` 在 127.0.0.1 上起一台只转回环
+ *    地址的 HTTP 代理,`launchDesktop({ proxyPort })` 让渲染层经它出网(`--proxy-server` + `--proxy-bypass-list=<-loopback>`;
+ *    主进程走 node 的 http,不经它)。`cut(ms)` 掐断经它的每一条连接、这段时间里新来的连接一律当场掐掉 —— 实测 CDP
+ *    `Network.emulateNetworkConditions` 的 offline 与 `session.closeAllConnections()` 都只拦新请求,已经挂着的 SSE 一个字节都不断;
  *  · **收尸**:`closeAll()` 收掉这里起的每一个进程(窗、预建用的后端、窗拉起的那台后端 —— 只认临时 store
- *    发现文件里的 pid、门起的 vite),删掉临时目录。不碰任何别人的进程。
+ *    发现文件里的 pid、门起的 vite、门起的代理),删掉临时目录。不碰任何别人的进程。
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
+import http from 'node:http'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -168,7 +173,65 @@ export async function nextCall(record, contract, name, body = {}) {
 
 /** 这台门起的一切(收尸单)。 */
 export function createGateRun() {
-  const run = { dirs: [], children: [], apps: [], stores: [], vites: [] }
+  const run = { dirs: [], children: [], apps: [], stores: [], vites: [], proxies: [] }
+
+  /**
+   * 断网用的转发代理(见文件头)。只转 `http://127.0.0.1:<端口>` 的请求(渲染层到新后端就是这一种),别的答 403、
+   * `CONNECT` 当场掐。答 `{ port, cut(ms), close() }`;`closeAll()` 收掉它。
+   */
+  run.startCutProxy = async () => {
+    const sockets = new Set()
+    let cutUntil = 0
+    const track = (socket) => {
+      sockets.add(socket)
+      socket.once('close', () => sockets.delete(socket))
+    }
+    const server = http.createServer((req, res) => {
+      if (Date.now() < cutUntil) {
+        req.socket.destroy()
+        return
+      }
+      let target
+      try {
+        target = new URL(req.url ?? '')
+      } catch {
+        res.writeHead(400).end()
+        return
+      }
+      if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1') {
+        res.writeHead(403).end()
+        return
+      }
+      const headers = { ...req.headers }
+      delete headers['proxy-connection']
+      const upstream = http.request({ host: target.hostname, port: target.port, method: req.method, path: `${target.pathname}${target.search}`, headers }, (answer) => {
+        res.writeHead(answer.statusCode ?? 502, answer.headers)
+        answer.pipe(res)
+      })
+      upstream.on('socket', track)
+      upstream.on('error', () => res.destroy())
+      req.pipe(upstream)
+    })
+    server.on('connection', (socket) => {
+      if (Date.now() < cutUntil) socket.destroy()
+      else track(socket)
+    })
+    server.on('connect', (_req, socket) => socket.destroy())
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const proxy = {
+      port: server.address().port,
+      cut: (ms) => {
+        cutUntil = Date.now() + ms
+        for (const socket of sockets) socket.destroy()
+      },
+      close: () => new Promise((resolve) => {
+        for (const socket of sockets) socket.destroy()
+        server.close(() => resolve())
+      }),
+    }
+    run.proxies.push(proxy)
+    return proxy
+  }
 
   /**
    * dev 档的渲染层:在 `port` 上起一台 vite dev server(配置照用 `vite.config.ts`,只换端口与缓存目录)。
@@ -224,11 +287,12 @@ export function createGateRun() {
     return { child, record, stop }
   }
 
-  /** 拉起桌面(屏外、临时 user-data-dir、CDP 补焦点)。 */
-  run.launchDesktop = async ({ mainEntry, env, userDataDir }) => {
+  /** 拉起桌面(屏外、临时 user-data-dir、CDP 补焦点)。`proxyPort` 给了就让渲染层经门的转发代理出网(断网那一步用)。 */
+  run.launchDesktop = async ({ mainEntry, env, userDataDir, proxyPort }) => {
+    const proxyArgs = proxyPort ? [`--proxy-server=http://127.0.0.1:${proxyPort}`, '--proxy-bypass-list=<-loopback>'] : []
     const app = await electron.launch({
       executablePath: electronBinary,
-      args: [mainEntry, `--user-data-dir=${userDataDir}`],
+      args: [mainEntry, `--user-data-dir=${userDataDir}`, ...proxyArgs],
       env: { ...env, ONETHING_GATE_HEADLESS: '1', ONETHING_GATE_OFFSCREEN: '1' },
     })
     run.apps.push(app)
@@ -238,10 +302,11 @@ export function createGateRun() {
     return { app, page, cdp }
   }
 
-  /** 收尸:窗 → 门的 vite → 预建后端 → 窗拉起的那台后端(只认临时 store 发现文件里的 pid)→ 临时目录。永不抛。 */
+  /** 收尸:窗 → 门的 vite → 门的代理 → 预建后端 → 窗拉起的那台后端(只认临时 store 发现文件里的 pid)→ 临时目录。永不抛。 */
   run.closeAll = async () => {
     for (const app of run.apps.splice(0)) await app.close().catch(() => undefined)
     for (const server of run.vites.splice(0)) await server.close().catch(() => undefined)
+    for (const proxy of run.proxies.splice(0)) await proxy.close().catch(() => undefined)
     for (const child of run.children.splice(0)) {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
     }

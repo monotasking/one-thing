@@ -54,7 +54,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
     world.clock.advance(3 * 60_000)
     expect(blockOf(session.environment())).toBe(`#1「${command}」在跑 3 分钟,进程号 ${pid},输出 ${outputFile}`)
     const changed: SessionEnvironment[] = []
-    world.signals.on<{ sessionId: string; environment: SessionEnvironment }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(signal.environment) })
+    world.signals.on<{ sessionId: string }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(session.environment()) })
     await waitFor(() => world.background.list(session.id)[0]?.status === 'exited')
     await waitFor(() => changed.some((environment) => blockOf(environment)?.includes('已退出') === true))
     const exitedLine = `#1「${command}」已退出(exit 3),进程号 ${pid},输出 ${outputFile}`

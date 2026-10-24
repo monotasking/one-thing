@@ -9,7 +9,16 @@
  *     `part/end` 的文字逐字相等;同时量这一段的帧(帧数、最长一帧、≥50ms 长帧个数);
  *  ④ 在总览上点「新会话」→ 新后端真的多一条、列表多一行、聊天区是空的 → 发「hi」→ 最后是 `echo(1): hi`;
  *  ⑤ 发 `!hang`(吐两个字就挂起)→ 发送键翻成停止 → 点它 → 收成中止:键翻回发送、账本记 `run/end aborted`、
- *     那两个字留在屏上。
+ *     那两个字留在屏上;
+ *  ⑥ **断网 1 秒**(S4-b 笔 4):流到一半断网 1 秒再恢复 —— CDP `Network.emulateNetworkConditions` 的 offline 拦新请求,门的
+ *     转发代理(渲染层整程经它出网,`run.startCutProxy()`)同时掐断已经建立的连接。只开 offline 不够:实测挂着的那条 SSE 一个字节
+ *     都不断(主进程 `session.closeAllConnections()` 也一样),探针整秒读到 `live`,门就什么都没验到。断网期间流确实断了(探针读到
+ *     `reconnecting`)、恢复后自己接上;流式期间屏上每一帧的正文都是最终文字的前缀(补齐不重、不乱),收尾时与账本里 `part/end` 的
+ *     文字逐字相等;
+ *  ⑦ **kill -9 后端**(S4-b 笔 4):流到一半,按**门自己临时 store** 里发现文件的 pid `kill -9`(先核对:发现文件在门的临时目录里、
+ *     那个 pid 是门拉起的那扇窗的子进程,`pgrep -l -P`)→ 桌面监督件重拉(新端口、新 token)→ 界面连到新端口(探针的 `baseUrl` 换了、
+ *     流 `live`)→ 那一轮显示失败(错误卡上是重拉后的后端记下的那句话,账本 `run/end failed`)→ 再发一句能回。报一条时间线:
+ *     杀掉 → 重拉 → 界面接上 → 失败上屏。
  *
  * 读数(交回里要的那两个数):**首屏**(拉起窗 → 两条预建会话都画出来,与点开会话 → 历史上屏两段)与
  * **流式期间的帧**。这一笔还没有第 5 轴的预算(那是笔 3 的 `gate:next-chat-layout`),这里只报不判,
@@ -22,6 +31,9 @@
  * 跑法:`npm run gate:next-chat [-- --build-dir=<目录>] [-- --no-build]`。
  * 构建目录缺省 `node_modules/.cache/gate-next-desktop`;`--no-build` 复用上一趟打好的那份。
  */
+import { spawnSync } from 'node:child_process'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
   appRoot,
@@ -29,10 +41,12 @@ import {
   clickTestId,
   composerMode,
   createGateRun,
+  delay,
   ensureOverview,
   gateArgs,
   nextCall,
   nextGateEnv,
+  pidAlive,
   prepareArtifacts,
   readNextDiscovery,
   readPaneMessages,
@@ -49,6 +63,12 @@ const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_
 const STREAM_CHARS = 160
 const STREAM_PACE_MS = 12
 const STREAM_TEXT = '0123456789'.repeat(Math.ceil(STREAM_CHARS / 10)).slice(0, STREAM_CHARS)
+/** ⑥ 断网那一轮:240 字 × 15ms ≈ 3.6 秒,断网的 1 秒落在中间。 */
+const OFFLINE_CHARS = 240
+const OFFLINE_PACE_MS = 15
+/** ⑦ kill -9 那一轮:400 字 × 20ms ≈ 8 秒,杀的时候一定还在流。 */
+const CRASH_CHARS = 400
+const CRASH_PACE_MS = 20
 
 const results = []
 function check(ok, label, detail = '') {
@@ -74,11 +94,77 @@ async function lastAssistantOf(record, sessionId) {
   return fold.messages.filter((m) => m.role === 'assistant').at(-1)
 }
 
+const digits = (n) => '0123456789'.repeat(Math.ceil(n / 10)).slice(0, n)
+const ledgerTextOf = (message) => message.parts.filter((p) => p.kind === 'text').map((p) => p.content).join('')
+
+async function lastReply(page) {
+  return (await readPaneMessages(page)).filter((m) => m.role === 'assistant').at(-1)
+}
+
+/** 这个目录在不在系统临时目录下(门的 `mkdtemp` 都在那里)。两边都取真实路径(macOS 的 /var → /private/var)。 */
+function insideTmp(dir) {
+  const root = realpathSync(tmpdir())
+  const target = realpathSync(dir)
+  return target.startsWith(`${root}${path.sep}`)
+}
+
+/** 某个进程的直接子进程(`pgrep -l -P`:只打 pid 与进程名,不打命令行与环境变量)。 */
+function childrenOf(pid) {
+  const out = spawnSync('pgrep', ['-l', '-P', String(pid)], { encoding: 'utf8' }).stdout ?? ''
+  return out.split('\n').filter(Boolean).map((line) => {
+    const [childPid, ...name] = line.trim().split(/\s+/)
+    return { pid: Number(childPid), name: name.join(' ') }
+  })
+}
+
+/** 最后一条助手消息的正文:去掉行里的按钮(「复制」「重试」那一排动作)再取字。 */
+function lastReplyProse(page) {
+  return page.evaluate(() => {
+    const rows = document.querySelectorAll('[data-pane-on] [data-message-id][data-role="assistant"]')
+    const row = rows[rows.length - 1]
+    if (!row) return null
+    const copy = row.cloneNode(true)
+    for (const button of copy.querySelectorAll('button, [role="button"]')) button.remove()
+    return { id: row.getAttribute('data-message-id'), text: copy.textContent ?? '' }
+  })
+}
+
+/** 页面里装一只取样器:逐帧记最后一条助手消息的正文(去掉按钮、去重),直到 `stop`。 */
+async function startTextSampler(page) {
+  await page.evaluate(() => {
+    const sampler = { texts: [], running: true }
+    window.__nextChatTexts = sampler
+    const prose = (row) => {
+      const copy = row.cloneNode(true)
+      for (const button of copy.querySelectorAll('button, [role="button"]')) button.remove()
+      return copy.textContent ?? ''
+    }
+    const tick = () => {
+      if (!sampler.running) return
+      const rows = document.querySelectorAll('[data-pane-on] [data-message-id][data-role="assistant"]')
+      const row = rows[rows.length - 1]
+      const text = row ? { id: row.getAttribute('data-message-id'), text: prose(row) } : null
+      const last = sampler.texts[sampler.texts.length - 1]
+      if (text && (!last || last.id !== text.id || last.text !== text.text)) sampler.texts.push(text)
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+}
+
+async function stopTextSampler(page) {
+  return page.evaluate(() => {
+    const sampler = window.__nextChatTexts
+    sampler.running = false
+    return sampler.texts
+  })
+}
+
 async function main() {
   const run = createGateRun()
   const readings = {}
   try {
-    process.stdout.write('\n[1/6] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/8] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n`)
 
@@ -87,16 +173,17 @@ async function main() {
     const userDataDir = await run.tempDir('next-chat-gate-udd-')
     const env = nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir })
 
-    process.stdout.write('\n[2/6] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
+    process.stdout.write('\n[2/8] 预建两条会话(独立起一台新后端,建完停掉;之后桌面自己拉起它那一台)\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     const seededA = await seedSession(seeder.record, '甲 · 预建会话', 'seed-a')
     const seededB = await seedSession(seeder.record, '乙 · 预建会话', 'seed-b')
     check(Boolean(seededA && seededB), `预建了两条:${seededA} / ${seededB}`)
     await seeder.stop()
 
-    process.stdout.write('\n[3/6] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
+    process.stdout.write('\n[3/8] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)→ ① 两条出现在会话列表\n')
+    const cutProxy = await run.startCutProxy()
     const launchedAt = Date.now()
-    const { page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
+    const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir, proxyPort: cutProxy.port })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
     const probe = await waitFor('渲染层连上新后端(backend.status 一次往返)', async () => {
@@ -113,7 +200,7 @@ async function main() {
     readings.firstScreenMs = Date.now() - launchedAt
     check(true, `两条预建会话都在列表里(拉起窗 → 两行上屏 ${readings.firstScreenMs}ms)`)
 
-    process.stdout.write('\n[4/6] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
+    process.stdout.write('\n[4/8] ② 点开「甲」看到历史 → ③ 发 !stream,流式期间正文在长\n')
     const clickedAt = Date.now()
     await clickTestId(page, `session-row-${seededA}`)
     const history = await waitFor('甲的历史上屏', async () => {
@@ -149,7 +236,7 @@ async function main() {
     const ledgerText = streamed.parts.filter((p) => p.kind === 'text').map((p) => p.content).join('')
     check(ledgerText === STREAM_TEXT && streamed.status === 'completed', '账本里 part/end 的文字与屏上逐字相等,这一轮 completed')
 
-    process.stdout.write('\n[5/6] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
+    process.stdout.write('\n[5/8] ④ 总览上点「新会话」→ 新后端多一条、列表多一行 → 发 hi → echo(1): hi\n')
     const before = (await nextCall(record, 'session', 'list', {})).items.map((c) => c.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
@@ -171,7 +258,7 @@ async function main() {
     check(echoed.filter((m) => m.role === 'user').length === 1, '新会话里一问一答,乐观条被认领(没有第二条自己的话)')
     check((await lastAssistantOf(record, createdId))?.status === 'completed', '账本里那一轮 completed')
 
-    process.stdout.write('\n[6/6] ⑤ 发 !hang → 点停止 → 收成中止\n')
+    process.stdout.write('\n[6/8] ⑤ 发 !hang → 点停止 → 收成中止\n')
     await typeIntoComposer(page, '!hang')
     await clickComposerSend(page)
     await waitFor('挂起前吐的那两个字上屏、发送键是「停止」', async () => {
@@ -186,6 +273,113 @@ async function main() {
     const tail = (await readPaneMessages(page)).filter((m) => m.role === 'assistant').at(-1)
     check(Boolean(tail?.text.includes('我想')), '中止之后那两个字留在屏上')
 
+    process.stdout.write('\n[7/8] ⑥ 流到一半断网 1 秒(CDP offline 拦新请求 + 门的转发代理掐断已建立的连接)再恢复 → 自己接上,文字与账本逐字相等\n')
+    const offlineText = digits(OFFLINE_CHARS)
+    const online = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
+    await cdp.send('Network.enable')
+    const beforeOffline = (await lastReply(page))?.id
+    await typeIntoComposer(page, `!stream ${OFFLINE_CHARS} ${OFFLINE_PACE_MS}`)
+    await startTextSampler(page)
+    await clickComposerSend(page)
+    await waitFor('流起来了(这一轮的正文过 30 字)', async () => {
+      const reply = await lastReply(page)
+      return (await composerMode(page)) === 'stop' && reply?.id !== beforeOffline && /\d{30,}/.test(reply?.text ?? '')
+    }, 10_000, 10)
+    const offlineRun = (await lastReply(page)).id
+    const seenStatus = new Set()
+    const catchUpCalls = []
+    const onRequest = (event) => {
+      const match = /\/api\/session\/(ledger|inFlight|get)$/.exec(event.request?.url ?? '')
+      if (match) catchUpCalls.push(match[1])
+    }
+    cdp.on('Network.requestWillBeSent', onRequest)
+    await cdp.send('Network.emulateNetworkConditions', { ...online, offline: true })
+    cutProxy.cut(1000)
+    const offlineAt = Date.now()
+    while (Date.now() - offlineAt < 1000) {
+      seenStatus.add(await page.evaluate(() => window.__d0?.status))
+      await delay(25)
+    }
+    await cdp.send('Network.emulateNetworkConditions', online)
+    const onlineAt = Date.now()
+    check(seenStatus.has('reconnecting'), `断网那 1 秒里流确实断了(探针读到 ${[...seenStatus].join(' / ')})`)
+    await waitFor('恢复后流自己接上(live)', async () => (await page.evaluate(() => window.__d0?.status)) === 'live', 15_000, 10)
+    readings.offline = { reconnectMs: Date.now() - onlineAt }
+    await waitFor('这一轮收尾:发送键翻回「发送」', async () => (await composerMode(page)) === 'send', 30_000, 20)
+    cdp.off('Network.requestWillBeSent', onRequest)
+    const offlineTexts = (await stopTextSampler(page)).filter((sample) => sample.id === offlineRun).map((sample) => sample.text)
+    const ledgerCalls = catchUpCalls.filter((name) => name === 'ledger').length
+    const inFlightCalls = catchUpCalls.filter((name) => name === 'inFlight').length
+    readings.offline.ledgerCalls = ledgerCalls
+    readings.offline.inFlightCalls = inFlightCalls
+    const getCalls = catchUpCalls.filter((name) => name === 'get').length
+    check(
+      ledgerCalls >= 1 && inFlightCalls >= 1 && getCalls === 0,
+      `接上之后走的是按 seq 补齐:ledger({after}) ${ledgerCalls} 发、inFlight ${inFlightCalls} 发、整份 get ${getCalls} 发`,
+    )
+    const offlineReply = await lastAssistantOf(record, createdId)
+    const offlineLedger = ledgerTextOf(offlineReply)
+    check(offlineReply.status === 'completed' && offlineLedger === offlineText, `账本里这一轮 completed,part/end 是那 ${OFFLINE_CHARS} 个字`)
+    const offlineShown = (await lastReplyProse(page))?.text ?? ''
+    check(
+      offlineShown === offlineLedger,
+      '屏上最终文字与账本 part/end 逐字相等',
+      `屏上 ${offlineShown.length} 字 / 账本 ${offlineLedger.length} 字${offlineShown === offlineLedger ? '' : `;屏上:${JSON.stringify(offlineShown)}`}`,
+    )
+    const notPrefix = offlineTexts.filter((text) => !offlineLedger.startsWith(text))
+    readings.offline.samples = offlineTexts.length
+    check(notPrefix.length === 0, `流式期间屏上每一帧都是最终文字的前缀(${offlineTexts.length} 个不同的帧,补齐不重不乱)`, notPrefix.slice(0, 2).join(' | '))
+
+    process.stdout.write('\n[8/8] ⑦ 流到一半 kill -9 后端 → 监督件重拉 → 界面连到新端口 → 那一轮显示失败 → 再发一句能回\n')
+    const beforeCrash = (await lastReply(page))?.id
+    await typeIntoComposer(page, `!stream ${CRASH_CHARS} ${CRASH_PACE_MS}`)
+    await clickComposerSend(page)
+    await waitFor('流起来了(这一轮的正文过 30 字)', async () => {
+      const reply = await lastReply(page)
+      return (await composerMode(page)) === 'stop' && reply?.id !== beforeCrash && /\d{30,}/.test(reply?.text ?? '')
+    }, 10_000, 10)
+    const crashRun = (await lastReply(page)).id
+    const victim = readNextDiscovery(nextStore)
+    const discoveryFile = path.join(nextStore, 'run', 'http.json')
+    check(insideTmp(nextStore) && path.basename(nextStore).startsWith('next-chat-gate-next-store-'), `发现文件在门自己的临时 store 里(${discoveryFile})`)
+    const appChildren = childrenOf(app.process().pid)
+    check(
+      Boolean(victim?.pid) && appChildren.some((child) => child.pid === victim.pid),
+      `pid ${victim?.pid} 是门拉起的那扇窗(pid ${app.process().pid})的子进程`,
+      appChildren.map((child) => `${child.pid} ${child.name}`).join(' / '),
+    )
+    const killedAt = Date.now()
+    process.kill(victim.pid, 'SIGKILL')
+    const respawned = await waitFor('监督件重拉:临时 store 的发现文件换成一个活着的新 pid', () => {
+      const found = readNextDiscovery(nextStore)
+      return found && found.pid !== victim.pid && pidAlive(found.pid) ? found : undefined
+    }, 30_000, 10)
+    const respawnMs = Date.now() - killedAt
+    check(respawned.port !== victim.port && respawned.token !== victim.token, `重拉的后端换了端口与 token(端口 ${victim.port} → ${respawned.port})`)
+    await waitFor('界面连到新端口(探针 baseUrl 换成新端口、流 live)', async () => {
+      const probe = await page.evaluate(() => window.__d0 ?? null)
+      return probe?.baseUrl?.endsWith(`:${respawned.port}`) && probe.status === 'live'
+    }, 30_000, 10)
+    const reconnectMs = Date.now() - killedAt
+    await waitFor('那一轮显示失败(错误卡上是重拉后的后端记下的那句话)、发送键翻回「发送」', async () => {
+      const alert = await page.evaluate((id) => document.querySelector(`[data-pane-on] [data-message-id="${id}"] [role="alert"]`)?.textContent ?? '', crashRun)
+      return alert.includes('后端重启时这一轮没有收场') && (await composerMode(page)) === 'send'
+    }, 30_000, 10)
+    const failedShownMs = Date.now() - killedAt
+    readings.crash = { respawnMs, reconnectMs, failedShownMs, oldPort: victim.port, newPort: respawned.port }
+    check((await lastAssistantOf(respawned, createdId))?.status === 'failed', '账本里那一轮 failed(重拉后的后端记的 run/end)')
+    check(
+      true,
+      `时间线:kill -9 → 重拉出新发现文件 ${respawnMs}ms → 界面接上新端口 ${reconnectMs}ms → 失败上屏 ${failedShownMs}ms`,
+    )
+    await typeIntoComposer(page, 'after-crash')
+    await clickComposerSend(page)
+    await waitFor('再发一句能回(echo … after-crash)', async () => {
+      const reply = await lastReply(page)
+      return /echo\(\d+\): after-crash/.test(reply?.text ?? '') && (await composerMode(page)) === 'send'
+    }, 30_000, 20)
+    check((await lastAssistantOf(respawned, createdId))?.status === 'completed', '重拉之后发的那一句 completed')
+
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
     await run.closeAll()
@@ -197,7 +391,11 @@ async function main() {
       + `流式 ${STREAM_CHARS} 字 × ${STREAM_PACE_MS}ms:${readings.stream?.frames} 帧、${readings.stream?.distinctLengths} 种中间长度、`
       + `最长一帧 ${readings.stream?.maxGapMs}ms、≥50ms 长帧 ${readings.stream?.longFrames} 个\n`,
   )
-  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止都走新后端\n')
+  process.stdout.write(
+    `[gate:next-chat] 断网 1 秒:恢复 → 流 live ${readings.offline?.reconnectMs}ms,补齐 ledger ${readings.offline?.ledgerCalls} 发 / inFlight ${readings.offline?.inFlightCalls} 发(取样 ${readings.offline?.samples} 个不同的帧);`
+      + `kill -9:端口 ${readings.crash?.oldPort} → ${readings.crash?.newPort},重拉 ${readings.crash?.respawnMs}ms / 界面接上 ${readings.crash?.reconnectMs}ms / 失败上屏 ${readings.crash?.failedShownMs}ms\n`,
+  )
+  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉都走新后端\n')
 }
 
 main().catch((error) => {
