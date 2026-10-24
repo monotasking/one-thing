@@ -187,7 +187,32 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
     quiet.mockRestore()
   })
 
-  it('usage.json 删了之后重开:记一行 warn(reason missing),在后台把列出的每个会话从 seq 0 折一遍,三种读数与删前逐格相等,重建出的文件与删前那份相同', async () => {
+  it('usage.json 不在时重开(B32):启动时一本会话账都不开、不读(之前是在后台把列出的每一本打开重建);第一次 cost.usage 才把列出的会话从 seq 0 折一遍,读数与删前逐格相等', async () => {
+    const w = await open()
+    const sessions = [await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' })]
+    w.fake.script(Array.from({ length: 6 }, (_, i) => answer(`答${i}`)))
+    for (const session of sessions) await say(w, session, '一句')
+    const before = await readings(w)
+    await close(w)
+
+    await fs.rm(usageFile())
+    const opens = vi.spyOn(Sessions.prototype, 'open')
+    const reads = vi.spyOn(Sessions.prototype, 'readLedger')
+    try {
+      const reopened = await open(createManualClock(w.clock.now()))
+      await reopened.backend.host.settled()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(reopened.warnings()).toEqual([expect.objectContaining({ msg: REBUILD_WARNING, reason: 'missing' })])
+      expect([opens.mock.calls.length, reads.mock.calls.length]).toEqual([0, 0])
+      expect(await readings(reopened)).toEqual(before)
+      expect(new Set(reads.mock.calls.map(([id]) => id))).toEqual(new Set(sessions.map((session) => session.id)))
+    } finally {
+      opens.mockRestore()
+      reads.mockRestore()
+    }
+  })
+
+  it('usage.json 删了之后重开:记一行 warn(reason missing),第一次查询时把列出的每个会话从 seq 0 折一遍,三种读数与删前逐格相等,重建出的文件与删前那份相同', async () => {
     const w = await open()
     const [a, b] = [await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' })]
     w.fake.script(Array.from({ length: 5 }, (_, i) => answer(`答${i}`)))

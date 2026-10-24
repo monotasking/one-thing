@@ -1,10 +1,12 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { costContract } from '@onething/contract/cost'
 import { Client, Transport } from '@onething/client-next/client-next'
+import { Sessions } from '@onething/backend-next/session'
 import { assembleBackend, type Backend } from '../../../backend.js'
+import { ledgerReadsOf } from '../../../session/__tests__/session-world.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../fake-provider/fake-provider-extension.js'
 import { costExtension, priceOf, summarize } from '../cost-extension.js'
 
@@ -54,6 +56,29 @@ describe('花费读数扩展', () => {
     await free.idle()
     await backend.host.settled()
     expect(summarize(await free.records())).toEqual({ usd: 0, requests: 1, unpriced: 0, byPurpose: { turn: { usd: 0, requests: 1 } } })
+  })
+
+  it('每次请求后的总额与 cost.session 查询都从内存里那份折账的 ext/cost 节点算,不整本读账本、不读盘(大会话每次请求不再整本读一遍)', async () => {
+    fake.script([{ parts: [{ kind: 'text', text: '好' }], usage: { inputTokens: 1_000_000, outputTokens: 500_000 } }])
+    const session = await backend.sessions.create({ workdir: root, modelId: 'fake-counted' })
+    const signals: unknown[] = []
+    backend.signals.on('cost.updated', (payload) => signals.push(payload))
+    const address = backend.address()!
+    const wholeReads = vi.spyOn(Sessions.prototype, 'readLedger')
+    try {
+      const { result, reads } = await ledgerReadsOf(path.join(root, 'store', 'sessions', session.id, 'ledger.jsonl'), async () => {
+        await session.send({ text: '你好' })
+        await session.idle()
+        await backend.host.settled()
+        return new Client(new Transport({ baseUrl: address.baseUrl, token: address.token })).of(costContract).queries.session({ sessionId: session.id })
+      })
+      expect(result).toEqual({ usd: 6, requests: 1, unpriced: 0, byPurpose: { turn: { usd: 6, requests: 1 } } })
+      expect(signals).toEqual([expect.objectContaining({ usd: 6, totalUsd: 6 })])
+      expect(reads).toBe(0)
+      expect(wholeReads.mock.calls.filter(([, options]) => options?.after === undefined)).toEqual([])
+    } finally {
+      wholeReads.mockRestore()
+    }
   })
 
   it('priceOf 按百万 token 单价算;目录里没有的模型记 usd 为空、进 unpriced', () => {

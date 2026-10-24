@@ -161,7 +161,7 @@ export class Session {
   }
 
   static async open(id: string, ledger: SessionLedger, deps: SessionDeps): Promise<Session> {
-    const records = await ledger.read()
+    const records = ledger.takeOpenedRecords() ?? await ledger.read()
     const state = records.reduce((acc, record) => foldRecord(acc, record), emptyFold(id))
     return new Session(id, ledger, state, deps)
   }
@@ -689,14 +689,7 @@ export class Session {
   }
 
   async budget(): Promise<SessionBudget | null> {
-    const records = await this.records()
-    for (let i = records.length - 1; i >= 0; i--) {
-      const recipe = records[i]
-      if (recipe.type !== 'request/recipe' || recipe.data.budget === undefined) continue
-      const response = records.slice(i + 1).find((r) => r.type === 'request/response' && r.data.runId === recipe.data.runId && r.data.requestIndex === recipe.data.requestIndex)
-      return { runId: recipe.data.runId, requestIndex: recipe.data.requestIndex, budget: recipe.data.budget, usage: response !== undefined && response.type === 'request/response' ? response.data.usage : null }
-    }
-    return null
+    return lastBudgetIn(this.ledger.recent()) ?? lastBudgetIn(await this.records())
   }
 
   async close(): Promise<void> {
@@ -746,6 +739,16 @@ function lastRunOutcomeOf(state: FoldedSession): RunOutcome | null {
     const message = state.messages[i]
     if (message.role !== 'assistant') continue
     if (message.status === 'completed' || message.status === 'failed' || message.status === 'aborted') return message.status
+  }
+  return null
+}
+
+function lastBudgetIn(records: readonly SealedSessionRecord[]): SessionBudget | null {
+  for (let i = records.length - 1; i >= 0; i--) {
+    const recipe = records[i]
+    if (recipe.type !== 'request/recipe' || recipe.data.budget === undefined) continue
+    const response = records.slice(i + 1).find((r) => r.type === 'request/response' && r.data.runId === recipe.data.runId && r.data.requestIndex === recipe.data.requestIndex)
+    return { runId: recipe.data.runId, requestIndex: recipe.data.requestIndex, budget: recipe.data.budget, usage: response !== undefined && response.type === 'request/response' ? response.data.usage : null }
   }
   return null
 }

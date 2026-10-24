@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
 import type { RequestBudget, RunOutcome, SealedSessionRecord, Usage } from './session-records.js'
+import type { SessionPage } from './session-turns.js'
 import type { SessionEnvironment } from './stages.js'
 import { pickMatchSchema, type Page } from './shapes.js'
 
@@ -30,6 +31,8 @@ export interface SessionStatus {
 export const sessionKindSchema = z.enum(['chat', 'coding', 'project'])
 
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
+
+export const SESSION_LEDGER_TAIL = 1024
 
 export const sessionChannelSchema = z.object({
   id: z.string(),
@@ -183,12 +186,17 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.custom<Page<SessionCard>>(),
     },
     get: {
-      description: '折出来的会话(消息、通知、元数据、权限、扩展节点)',
+      description: '整份折出来的会话(全部分支的消息、通知、元数据、权限、扩展节点);大会话一份几十 MB,界面冷载与往上翻用 page',
       input: sessionIdInput,
       output: z.custom<FoldedSession>(),
     },
+    page: {
+      description: '一页消息(冷载与往上翻用,不读盘,从后端内存里那份折账切):在一条分支(branchId 不给 = 根分支 main)的时间线上(契约 branchTimeline,与模型历史、界面摆放同一个函数)按轮切 —— 一轮 = 起头的用户消息加那一轮的各步,插在步之间的话归这一轮(契约 turnsOf)。不给 before 是最新那一页:从最新的轮往前,一轮一轮凑,凑够 limit 条消息就停,轮不拆开(所以一页可能比 limit 多出半轮,至少一轮);给 before(一条消息 id,通常是上一页答的 before)是它所在那一轮之前的那一页,before 不在这条分支的时间线上(不在、删了、在别的分支)答 MESSAGE_NOT_FOUND。limit 封顶 200。答 SessionPage:fold 是一份部分折账 —— meta、branches、lastSeq 与整份一样(往下按 seq 接 session.ledger / GET /api/stream 的增量,契约 fold 对手里没有的消息是恒等的);messages 是这一页的消息(按 seq 排,与整份折账里那一条逐字相等;最新那一页另带为它预铸的那一轮还没起的排队消息);notices(这条分支链上的)、compactions(全部分支的,界面按落点在不在手里的消息里自己筛)与 ext 里各扩展的原始记录按 seq 归页:一条归到整份时间线上第一个摆放位置(条目的 at)大于它 seq 的那一格所在的页,也就是界面在整份上把它画在哪一格之前;比最后一格还晚的归最新那一页 —— 所以一页页拼起来不重不漏,画出来与整份一样;permissions 是这一页里那几轮的卡。另答:hasMoreBefore(更早还有轮)、before(翻下一页用的游标 = 这一页最早那一轮的第一条消息 id,没有更早的为 null)、messagesBefore(这条分支上这一页之前还有几条消息,压缩折痕数「压了几条」时加上它)、blocksBefore(这一页之前最后一轮的环境块 run/start.environment.blocks,第一轮的上下文更新折痕跟它比;之前没有轮为 null)、chain(这条分支的链:每一环的分支 id 与截到哪条 seq,null 是不截;后来经流到的通知按它判在不在这条分支上,部分折账里缺分叉点那条消息时 onBranchChain 判不准)。会话不在答 SESSION_NOT_FOUND,分支不在答 BRANCH_NOT_FOUND',
+      input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional(), before: z.string().min(1).optional(), limit: z.number().int().positive() }),
+      output: z.custom<SessionPage>(),
+    },
     ledger: {
-      description: '账本记录,从某个 seq 之后',
+      description: `账本记录,从某个 seq 之后。开着的会话在内存里留最近 ${SESSION_LEDGER_TAIL} 条已落账的记录,after 落在这一段里(after ≥ 这一段第一条的 seq − 1)就从内存答、不读盘,更早的才整本读盘再筛`,
       input: z.object({ sessionId: z.string().min(1), after: z.number().int().nonnegative().optional() }),
       output: z.custom<{ records: readonly SealedSessionRecord[] }>(),
     },

@@ -11,7 +11,7 @@ import { SessionBusyError } from '../session-commands.js'
 import { SessionLedger } from '../session-ledger.js'
 import { sessionRoutes } from '../session-routes.js'
 import { Client, Transport } from '@onething/client-next/client-next'
-import { buildWorld, type World } from './session-world.js'
+import { buildWorld, ledgerReadsOf, type World } from './session-world.js'
 
 let world: World
 beforeEach(async () => { world = await buildWorld() })
@@ -342,6 +342,25 @@ describe('渠道会话', () => {
     } finally {
       await served.dispose()
     }
+  })
+})
+
+describe('打开一条已有的会话', () => {
+  it('整本账只读一遍、每行只解析一遍:Ledger 恢复时校验 seq 读的那一遍交给折账,不再读第二遍;之后 get 与最近几条的 ledger 都不读盘', async () => {
+    const session = await world.sessions.create({ id: 'read-once' })
+    for (const text of ['一', '二', '三']) {
+      await session.send({ text })
+      await session.idle()
+    }
+    const lines = (await session.records()).length
+    const before = session.fold()
+    world = await world.reopen()
+    const file = path.join(world.root, 'store', 'sessions', 'read-once', 'ledger.jsonl')
+    const opened = await ledgerReadsOf(file, () => world.sessions.open('read-once'))
+    expect([opened.reads, opened.parsedLines]).toEqual([1, lines])
+    expect(opened.result.fold().messages).toEqual(before.messages)
+    const later = await ledgerReadsOf(file, async () => [opened.result.fold(), await opened.result.records({ after: lines - 3 })] as const)
+    expect([later.reads, later.parsedLines, later.result[1].map((record) => record.seq)]).toEqual([0, 0, [lines - 2, lines - 1, lines]])
   })
 })
 

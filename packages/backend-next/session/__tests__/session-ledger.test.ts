@@ -2,11 +2,14 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { SESSION_LEDGER_TAIL } from '@onething/contract/session'
+import type { SessionRecord } from '@onething/contract/session-records'
 import { INLINE_LIMIT_BYTES } from '@onething/contract/shapes'
 import { noopLogger } from '@onething/backend-next/logging'
-import { Storage } from '@onething/backend-next/storage'
+import { Storage, parseLedgerText } from '@onething/backend-next/storage'
 import { SessionIndex } from '../session-index.js'
 import { SessionLedger } from '../session-ledger.js'
+import { ledgerReadsOf } from './session-world.js'
 
 let root: string
 let storage: Storage
@@ -26,6 +29,35 @@ async function oneTurn(ledger: SessionLedger, text = 'hi'): Promise<void> {
 }
 
 describe('SessionLedger', () => {
+  it('开着的账在内存里留最近 tail 条:after 落在这一段里(after ≥ 段首 seq − 1)从内存答、不读盘,更早的整本读盘再筛,两条路答的逐条相等;重开后这一段从恢复时读的那一遍里留;缺省留 SESSION_LEDGER_TAIL 条,不比它多的账整本都不读盘', async () => {
+    const said = (n: number): SessionRecord => ({ type: 'message/user', data: { id: `m${n}`, branchId: 'main', content: `第${n}句`, attachments: [], source: 'user' } })
+    const file = path.join(root, 'sessions', 'tail', 'ledger.jsonl')
+    const check = async (ledger: SessionLedger): Promise<void> => {
+      const disk = parseLedgerText(await fs.readFile(file, 'utf8')).records
+      expect(disk.at(-1)?.seq).toBe(21)
+      for (let after = 0; after <= 22; after++) {
+        const { result, reads } = await ledgerReadsOf(file, () => ledger.read({ after }))
+        expect(result, `after ${after}`).toEqual(disk.filter((record) => record.seq > after))
+        expect(reads, `after ${after}`).toBe(after >= 13 ? 0 : 1)
+      }
+    }
+    const first = await SessionLedger.open(storage, 'tail', { tail: 8 })
+    for (let n = 1; n <= 20; n++) await first.append(said(n))
+    await check(first)
+    await first.close()
+    const reopened = await SessionLedger.open(storage, 'tail', { tail: 8 })
+    await check(reopened)
+    await reopened.close()
+
+    expect(SESSION_LEDGER_TAIL).toBe(1024)
+    const small = await SessionLedger.open(storage, 'small')
+    await oneTurn(small)
+    const smallFile = path.join(root, 'sessions', 'small', 'ledger.jsonl')
+    const whole = await ledgerReadsOf(smallFile, () => small.read())
+    expect([whole.reads, whole.result.map((record) => record.seq)]).toEqual([0, [1, 2, 3, 4, 5, 6]])
+    await small.close()
+  })
+
   it('追加 → 关闭 → 重开 → 重折,与关闭前相等', async () => {
     const first = await SessionLedger.open(storage, 's1')
     await oneTurn(first)

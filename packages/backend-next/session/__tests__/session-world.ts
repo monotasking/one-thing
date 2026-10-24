@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { vi } from 'vitest'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import type { CredentialsPools } from '@onething/backend-next/credentials'
 import { ExtensionHost, type ExtensionDefinition } from '@onething/backend-next/extension'
@@ -112,3 +113,29 @@ export async function turnWithSteering(world: World, session: Session): Promise<
   await session.idle()
   return { runId: opened.runId, openerId: opened.messageId, steerId: steered.messageId }
 }
+
+export interface LedgerReads<T> {
+  readonly result: T
+  readonly reads: number
+  readonly parsedLines: number
+}
+
+export async function ledgerReadsOf<T>(file: string, task: () => Promise<T>): Promise<LedgerReads<T>> {
+  const probe = await fs.open(file, 'r')
+  const handleProto = Object.getPrototypeOf(probe) as { readFile(...args: unknown[]): Promise<unknown> }
+  await probe.close()
+  const handleRead = vi.spyOn(handleProto, 'readFile')
+  const fileRead = vi.spyOn(fs, 'readFile')
+  const parse = vi.spyOn(JSON, 'parse')
+  try {
+    const result = await task()
+    const reads = handleRead.mock.calls.length + fileRead.mock.calls.filter(([target]) => String(target) === file).length
+    const parsedLines = parse.mock.calls.filter(([text]) => typeof text === 'string' && text.startsWith('{"seq":')).length
+    return { result, reads, parsedLines }
+  } finally {
+    handleRead.mockRestore()
+    fileRead.mockRestore()
+    parse.mockRestore()
+  }
+}
+

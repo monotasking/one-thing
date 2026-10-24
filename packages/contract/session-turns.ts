@@ -1,6 +1,7 @@
-import type { TimelineEntry, TimelineUser } from './session-branch.js'
-import type { FoldedAssistantMessage } from './session-fold.js'
+import { branchChainOf, branchTimeline, messagesOnBranch, onChain, type BranchLink, type TimelineEntry, type TimelineUser } from './session-branch.js'
+import type { FoldedAssistantMessage, FoldedSession } from './session-fold.js'
 import type { Inline, Ref } from './shapes.js'
+import type { TurnBlock } from './stages.js'
 
 export interface SessionTurn {
   readonly id: string
@@ -28,6 +29,81 @@ export function turnsOf(timeline: readonly TimelineEntry[]): SessionTurn[] {
 
 export function turnIndexOf(turns: readonly SessionTurn[], messageId: string): number {
   return turns.findIndex((turn) => turn.entries.some((entry) => entry.message.id === messageId))
+}
+
+export interface SessionPage {
+  readonly branchId: string
+  readonly fold: FoldedSession
+  readonly hasMoreBefore: boolean
+  readonly before: string | null
+  readonly messagesBefore: number
+  readonly blocksBefore: readonly TurnBlock[] | null
+  readonly chain: readonly BranchLink[]
+}
+
+export function pageOf(fold: FoldedSession, branchId: string, options: { readonly before?: string; readonly limit: number }): SessionPage | null {
+  const timeline = branchTimeline(fold, branchId)
+  const turns = turnsOf(timeline)
+  const end = options.before === undefined ? turns.length : turnIndexOf(turns, options.before)
+  if (end < 0) return null
+  let start = end
+  let count = 0
+  while (start > 0 && count < options.limit) {
+    start -= 1
+    count += messageIdsOf(turns[start]).size
+  }
+  const newest = end === turns.length
+  const placed = new Set(timeline.map((entry) => entry.message.id))
+  const ids = new Set(turns.slice(start, end).flatMap((turn) => [...messageIdsOf(turn)]))
+  if (newest) for (const message of messagesOnBranch(fold, branchId)) if (message.role === 'user' && !message.deleted && message.queuedFor !== undefined && !placed.has(message.id)) ids.add(message.id)
+  const chain = branchChainOf(fold, branchId)
+  const onThisChain = onChain(chain)
+  const reach = reachOf(turns)
+  const inPage = (item: { readonly seq: number }): boolean => {
+    const owner = ownerTurnOf(reach, item.seq)
+    return owner >= start && (owner < end || (newest && owner === turns.length))
+  }
+  const runs = new Set(turns.slice(start, end).flatMap((turn) => (turn.run === null ? [] : [turn.run.id])))
+  const before = turns.slice(0, start)
+  return {
+    branchId,
+    fold: {
+      meta: fold.meta, branches: fold.branches, lastSeq: fold.lastSeq,
+      messages: fold.messages.filter((message) => ids.has(message.id)),
+      notices: fold.notices.filter((notice) => onThisChain(notice) && inPage(notice)),
+      compactions: fold.compactions.filter(inPage),
+      permissions: fold.permissions.filter((permission) => runs.has(permission.runId)),
+      ext: Object.fromEntries(Object.entries(fold.ext).map(([id, node]) => [id, Array.isArray(node) ? node.filter((record: { readonly seq: number }) => inPage(record)) : node])),
+    },
+    hasMoreBefore: start > 0,
+    before: start > 0 ? turns[start].id : null,
+    messagesBefore: before.reduce((n, turn) => n + messageIdsOf(turn).size, 0),
+    blocksBefore: before.filter((turn) => turn.run !== null).at(-1)?.run?.environmentBlocks ?? null,
+    chain,
+  }
+}
+
+function messageIdsOf(turn: SessionTurn): Set<string> {
+  return new Set(turn.entries.map((entry) => entry.message.id))
+}
+
+function reachOf(turns: readonly SessionTurn[]): number[] {
+  let furthest = Number.NEGATIVE_INFINITY
+  return turns.map((turn) => {
+    for (const entry of turn.entries) furthest = Math.max(furthest, entry.at)
+    return furthest
+  })
+}
+
+function ownerTurnOf(reach: readonly number[], seq: number): number {
+  let low = 0
+  let high = reach.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (reach[middle] > seq) high = middle
+    else low = middle + 1
+  }
+  return low
 }
 
 const FAILURE_REASON_CHARS = 60

@@ -40,25 +40,15 @@ export class CostUsageBook {
   private queue: Promise<void> = Promise.resolve()
   private closed = false
   private cursorsUnsaved = false
+  private listedCaughtUp = false
 
-  private constructor(private readonly api: ExtensionApi, private readonly days: CostUsageDays, private readonly throughSessions: Record<string, number>) {}
+  private constructor(private readonly api: ExtensionApi, private readonly days: CostUsageDays, private readonly throughSessions: Record<string, number>, private fileStale: boolean) {}
 
   static async open(api: ExtensionApi): Promise<CostUsageBook> {
     const read = await readUsageFile(api)
-    if (read.kind === 'ok') {
-      const book = new CostUsageBook(api, read.file.days, read.file.throughSessions)
-      void book.enqueue(async () => {
-        if (await book.catchUpListedSessions()) await book.save()
-      })
-      return book
-    }
+    if (read.kind === 'ok') return new CostUsageBook(api, read.file.days, read.file.throughSessions, false)
     api.log.warn('cost usage rebuilding from every session ledger', { reason: read.reason, file: COST_USAGE_FILE })
-    const book = new CostUsageBook(api, {}, {})
-    void book.enqueue(async () => {
-      await book.catchUpListedSessions()
-      await book.save()
-    })
-    return book
+    return new CostUsageBook(api, {}, {}, true)
   }
 
   observe(sessionId: string, record: SealedSessionRecord): Promise<void> {
@@ -67,6 +57,12 @@ export class CostUsageBook {
   }
 
   async usage(input: { readonly from?: string; readonly to?: string; readonly by: CostUsageGrouping; readonly spaceId?: string }): Promise<CostUsage> {
+    if (!this.listedCaughtUp) {
+      this.listedCaughtUp = true
+      void this.enqueue(async () => {
+        if ((await this.catchUpListedSessions()) || this.fileStale) await this.save()
+      })
+    }
     await this.queue
     return usageOf(this.days, usageRangeOf(input, localDayOf(this.api.clock.now())), input.by, input.spaceId)
   }
@@ -126,5 +122,6 @@ export class CostUsageBook {
     const file: CostUsageFile = { version: COST_USAGE_VERSION, days: this.days, throughSessions: this.throughSessions }
     await this.api.storage.writeJson('derived', COST_USAGE_FILE, file)
     this.cursorsUnsaved = false
+    this.fileStale = false
   }
 }

@@ -2,6 +2,8 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError, type QueryInput } from '@onething/contract/contract-define'
 import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import { pageOf } from '@onething/contract/session-turns'
 import { PICK_TIERS, clampPageLimit, type Page, type PickMatch } from '@onething/contract/shapes'
 import { invalidInput } from '@onething/backend-next/http-server'
 import type { Picker } from '@onething/backend-next/pick'
@@ -87,6 +89,15 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
   })
   app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, picker, c.req.valid('json'))))
   app.post('/api/session/get', zValidator('json', queries.get.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).fold()))
+  app.post('/api/session/page', zValidator('json', queries.page.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    const fold = (await open(input.sessionId)).fold()
+    const branchId = input.branchId ?? ROOT_BRANCH_ID
+    if (!Object.hasOwn(fold.branches, branchId)) throw new ContractError('BRANCH_NOT_FOUND', `会话 ${input.sessionId} 里没有分支 ${branchId}`)
+    const page = pageOf(fold, branchId, { limit: clampPageLimit(input.limit), ...(input.before === undefined ? {} : { before: input.before }) })
+    if (page === null) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${input.sessionId} 的分支 ${branchId} 的时间线上没有消息 ${input.before}`)
+    return c.json(page)
+  })
   app.post('/api/session/ledger', zValidator('json', queries.ledger.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     return c.json({ records: await (await open(input.sessionId)).records({ after: input.after ?? 0 }) })

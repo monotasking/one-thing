@@ -6,10 +6,10 @@ import { writeAtomic } from './storage-atomic-write.js'
 import { BlobStore } from './storage-blob-store.js'
 import { STORE_LAYOUT, layoutRow, type LayoutPath } from './storage-layout.js'
 import { ExtensionStorageSpace, type StorageGate } from './storage-extension-space.js'
-import { Ledger, type LedgerOpenOptions, type LedgerRecordShape } from './storage-ledger.js'
+import { Ledger, type LedgerOpenOptions, type LedgerRecordShape, type OpenedLedger } from './storage-ledger.js'
 
 export { Ledger, LedgerForeignWriteError, LedgerCorruptError, parseLedgerText } from './storage-ledger.js'
-export type { Sealed, LedgerOpenedRecord, LedgerRecordShape, AppendOptions } from './storage-ledger.js'
+export type { Sealed, LedgerOpenedRecord, LedgerRecordShape, AppendOptions, OpenedLedger } from './storage-ledger.js'
 export { BlobStore } from './storage-blob-store.js'
 export { ExtensionStorageSpace, ExtensionStorageError, STORAGE_ENTRY_NAME_PATTERN } from './storage-extension-space.js'
 export type { StorageGate } from './storage-extension-space.js'
@@ -65,6 +65,10 @@ export class Storage {
 
   openLedger<R extends LedgerRecordShape>(file: string, options: Omit<LedgerOpenOptions, 'log' | 'now'>): Promise<Ledger<R>> {
     return Ledger.open<R>(file, { ...options, log: this.log.child('ledger'), now: this.now })
+  }
+
+  openLedgerWithRecords<R extends LedgerRecordShape>(file: string, options: Omit<LedgerOpenOptions, 'log' | 'now'>): Promise<OpenedLedger<R>> {
+    return Ledger.openWithRecords<R>(file, { ...options, log: this.log.child('ledger'), now: this.now })
   }
 
   blobs(dir: string): BlobStore {

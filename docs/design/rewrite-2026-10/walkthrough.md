@@ -79,7 +79,7 @@ private async writeLine(record: R, durable: boolean): Promise<Sealed<R>> {
 
 逐行读:序号加一;把序号和时间盖到记录上(`...record` 是把记录的字段复制进来);变成一行 JSON 文本;转成字节;写到文件当前长度的位置;要求持久就 `datasync`(逼操作系统落盘,只在轮结束、权限应答、退出时要求);记下新长度和新序号。追加前另有一步核对文件长度,别的进程写过就抛错。`Ledger` 不认识记录的含义,会话、收件、Job 三本账共用它。
 
-**会话账本壳**在 `session/session-ledger.ts`:路径、超过 64KB 的文本字段先写 blob 再把记录里的那一格换成 `{ ref: { hash, bytes } }`、按记录类型决定缺省要不要 `datasync`、追加后通知索引。
+**会话账本壳**在 `session/session-ledger.ts`:路径、超过 64KB 的文本字段先写 blob 再把记录里的那一格换成 `{ ref: { hash, bytes } }`、按记录类型决定缺省要不要 `datasync`、追加后通知索引。打开一条已有的会话**整本只读一遍、每行只解析一遍**:`Ledger.openWithRecords` 恢复时校验 seq 读出的全部记录一并交出,`Session.open` 拿它折账,交完不留(S4-b 笔 11);开着的会话在内存里留最近 `SESSION_LEDGER_TAIL`(1024)条已落账的记录,`session.ledger({after})`、流的 `?after=` 回放、`session.budget` 在这一段里就不读盘。为什么是 1024:真店规模夹具的大会话(200 轮、7070 条记录)一轮的记录数中位 33、p95 57、最多 68;一次工具调用连同它那一步要记 6–7 条(配方、阶段变化、`part/end`、回执、花费、调用、结果),调上百次工具的重 agent 轮约 700 条 —— 1024 盖得住这样一整轮,寻常的轮盖得住三十来轮,断线补齐、停靠的会话切回来补的都在里面。记录里的大字符串与折账共用,多占的主要是配方的消息指纹表,夹具大会话约 4MB。界面冷载用 `session.page`:从内存里那份折账按分支时间线按轮切一页(契约 `pageOf`),答一份部分折账加翻页游标,不读盘。
 
 **折账**在 `packages/contract/session-fold.ts`,只有一只函数:
 

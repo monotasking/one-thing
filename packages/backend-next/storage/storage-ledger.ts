@@ -59,6 +59,13 @@ export interface LedgerOpenOptions {
 
   readonly now?: () => number
   readonly log: Logger
+
+  readonly tail?: number
+}
+
+export interface OpenedLedger<R extends LedgerRecordShape> {
+  readonly ledger: Ledger<R>
+  readonly records: Sealed<R>[]
 }
 
 export interface AppendOptions {
@@ -72,6 +79,7 @@ export class Ledger<R extends LedgerRecordShape> {
   private lastSeq = 0
   private queue: Promise<unknown> = Promise.resolve()
   private closed = false
+  private recent: Sealed<R>[] = []
 
   private constructor(
     readonly file: string,
@@ -79,30 +87,34 @@ export class Ledger<R extends LedgerRecordShape> {
     readonly version: number,
     private readonly now: () => number,
     private readonly log: Logger,
+    private readonly tail: number,
   ) {}
 
   static async open<R extends LedgerRecordShape>(file: string, options: LedgerOpenOptions): Promise<Ledger<R>> {
+    return (await Ledger.openWithRecords<R>(file, options)).ledger
+  }
+
+  static async openWithRecords<R extends LedgerRecordShape>(file: string, options: LedgerOpenOptions): Promise<OpenedLedger<R>> {
     const now = options.now ?? Date.now
     await fs.mkdir(path.dirname(file), { recursive: true })
     const existed = await fs.stat(file).then(() => true, () => false)
     const handle = await fs.open(file, 'a+', 0o600)
-    const ledger = new Ledger<R>(file, handle, options.version, now, options.log)
+    const ledger = new Ledger<R>(file, handle, options.version, now, options.log, options.tail ?? 0)
     try {
       if (!existed) {
         const opened: LedgerOpenedRecord = { type: 'ledger/opened', data: { ledger: options.ledger, version: options.version, ...(options.id === undefined ? {} : { id: options.id }) } }
-        await ledger.writeLine(opened as unknown as R, true)
+        const sealed = await ledger.writeLine(opened as unknown as R, true)
         await fsyncDir(path.dirname(file))
-        return ledger
+        return { ledger, records: [sealed] }
       }
-      await ledger.recover()
-      return ledger
+      return { ledger, records: await ledger.recover() }
     } catch (err) {
       await handle.close()
       throw err
     }
   }
 
-  private async recover(): Promise<void> {
+  private async recover(): Promise<Sealed<R>[]> {
     const text = await this.handle.readFile({ encoding: 'utf8' })
     const { records, goodLength } = parseLedgerText(text)
     if (records.length === 0) throw new LedgerCorruptError(this.file, '文件存在但没有一条完整记录')
@@ -117,6 +129,9 @@ export class Ledger<R extends LedgerRecordShape> {
     }
     this.byteLength = goodLength
     this.lastSeq = records[records.length - 1].seq
+    const sealed = records as Sealed<R>[]
+    this.recent = this.tail > 0 ? sealed.slice(-this.tail) : []
+    return sealed
   }
 
   get seq(): number {
@@ -151,11 +166,21 @@ export class Ledger<R extends LedgerRecordShape> {
     if (durable) await this.handle.datasync()
     this.byteLength += bytes.length
     this.lastSeq = seq
+    if (this.tail > 0) {
+      this.recent.push(sealed)
+      if (this.recent.length > this.tail) this.recent.shift()
+    }
     return sealed
+  }
+
+  recentRecords(): Sealed<R>[] {
+    return this.recent.slice()
   }
 
   async read(options: { after?: number } = {}): Promise<Sealed<R>[]> {
     const after = options.after ?? 0
+    const first = this.recent[0]
+    if (first !== undefined && after >= first.seq - 1) return this.recent.filter((record) => record.seq > after)
     const { records } = parseLedgerText(await fs.readFile(this.file, 'utf8'))
     return (records as Sealed<R>[]).filter((record) => record.seq > after)
   }

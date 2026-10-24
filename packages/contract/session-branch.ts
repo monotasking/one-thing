@@ -4,18 +4,31 @@ export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedM
   return fold.messages.filter(onBranchChain(fold, branchId))
 }
 
-export function onBranchChain(fold: FoldedSession, branchId: string): (item: { readonly branchId: string; readonly seq: number }) => boolean {
-  const chain: Array<{ id: string; untilSeq: number | null }> = []
+export interface BranchLink {
+  readonly branchId: string
+  readonly untilSeq: number | null
+}
+
+export function branchChainOf(fold: FoldedSession, branchId: string): BranchLink[] {
+  const chain: BranchLink[] = []
   let current: string | null = branchId
   let untilSeq: number | null = null
   while (current !== null) {
-    chain.push({ id: current, untilSeq })
+    chain.push({ branchId: current, untilSeq })
     const branch: FoldedBranch | undefined = fold.branches[current]
     if (!branch) break
     untilSeq = branch.fromMessageId === null ? 0 : fold.messages.find((m) => m.id === branch.fromMessageId)?.seq ?? untilSeq
     current = branch.parentBranchId
   }
-  return (item) => chain.some((link) => link.id === item.branchId && (link.untilSeq === null || item.seq <= link.untilSeq))
+  return chain
+}
+
+export function onChain(chain: readonly BranchLink[]): (item: { readonly branchId: string; readonly seq: number }) => boolean {
+  return (item) => chain.some((link) => link.branchId === item.branchId && (link.untilSeq === null || item.seq <= link.untilSeq))
+}
+
+export function onBranchChain(fold: FoldedSession, branchId: string): (item: { readonly branchId: string; readonly seq: number }) => boolean {
+  return onChain(branchChainOf(fold, branchId))
 }
 
 export interface TimelineUser {
