@@ -1,0 +1,367 @@
+import type { ContractClient } from '@onething/client-next/client-next-client'
+import type { ModelCard, ModelsContract, ProviderCard } from '@onething/contract/models'
+import type { SessionContract } from '@onething/contract/session'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
+import type { SessionEnvironment, ThinkingLevel } from '@onething/contract/stages'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { settleBackendKind } from '../../platform/backend-kind'
+import { useNotifyStore } from '../../services/notify-store'
+import { buildProviderGroups, thinkingStateOf } from '../models-view'
+import { useCurrentModelSelection, useModelsSource, useModelWindow, useThinkingState } from '../models-source'
+import type { NextStreamFeed } from './environment-next'
+import { modelsFactsOf, NextModelsBackend, withModelThinking } from './models-next'
+import { connectNext, resetNextConnection } from './next-connection'
+import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
+
+/**
+ * 输入框的模型药丸、思考档、读数窗口接新后端(S4-b 笔 8):`models.list` 换成抽屉认的形、切模型走 `session.setModel`、
+ * 切档位走 `models.setThinking`(按会话所在空间、按模型记)、会话那一格读 `session.environment` 并在环境变了时重读。
+ */
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+/* ── 一台假的新后端:只认这一笔用到的四口 ─────────────────────────────── */
+
+const FAKE_LEVELS: ThinkingLevel[] = ['off', 'low', 'medium', 'high']
+
+/** 与假服务商同形的两张卡:`fake-1` 不思考,`fake-counted` 四档、缺省关。 */
+function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCard[] {
+  const base = { providerId: 'fake', maxOutputTokens: 1_000, tokenizer: null, source: 'builtin' as const }
+  return [
+    {
+      ...base, id: 'fake-1', contextWindow: 8_000, pricePerMillionTokens: { input: 0, output: 0 },
+      thinking: { levels: [], default: 'off', configured: null }, inputs: { image: false, document: false },
+    },
+    {
+      ...base, id: 'fake-counted', contextWindow: 16_000, pricePerMillionTokens: { input: 3, output: 6 },
+      thinking: { levels: FAKE_LEVELS, default: 'off', configured: configured('fake-counted') }, inputs: { image: true, document: true },
+    },
+  ]
+}
+
+const PROVIDERS: ProviderCard[] = [{ id: 'fake', capabilities: { tools: true, reasoning: true, imageOutput: false } }]
+
+function fakeServer() {
+  const state = {
+    /** `${空间}/${模型}` → 那个空间给它配的档。 */
+    configured: new Map<string, ThinkingLevel | null>(),
+    /** 会话 → 环境里的那一对与空间。 */
+    env: new Map<string, { providerId: string; modelId: string; spaceId: string }>([
+      ['s1', { providerId: 'fake', modelId: 'fake-1', spaceId: 's2' }],
+    ]),
+    /** 下一发 setThinking 答这个错(后端原话)。 */
+    thinkingError: undefined as string | undefined,
+    /** 按住 setThinking 的应答,由测试放行。 */
+    holdThinking: undefined as Promise<void> | undefined,
+  }
+  const calls = {
+    list: [] as Array<{ spaceId?: string }>,
+    setThinking: [] as Array<{ providerId: string; modelId: string; level: ThinkingLevel | null; spaceId?: string }>,
+    setModel: [] as Array<{ sessionId: string; providerId: string; modelId: string }>,
+    environment: [] as string[],
+  }
+  const listOf = (spaceId = 'default') => ({ providers: PROVIDERS, models: cardsOf((id) => state.configured.get(`${spaceId}/${id}`) ?? null) })
+  const environmentOf = (sessionId: string): SessionEnvironment => {
+    const env = state.env.get(sessionId)
+    if (!env) throw new Error(`没有这个会话:${sessionId}`)
+    return { sessionId, thinking: null, ...env } as unknown as SessionEnvironment
+  }
+  const handlers: Record<string, (input: never) => unknown> = {
+    'models/list': (input: { spaceId?: string }) => {
+      calls.list.push(input)
+      return listOf(input.spaceId)
+    },
+    'models/setThinking': async (input: { providerId: string; modelId: string; level: ThinkingLevel | null; spaceId?: string }) => {
+      calls.setThinking.push(input)
+      await state.holdThinking
+      if (state.thinkingError) throw new Error(state.thinkingError)
+      state.configured.set(`${input.spaceId ?? 'default'}/${input.modelId}`, input.level)
+      return listOf(input.spaceId).models.find((card) => card.id === input.modelId)
+    },
+    'session/setModel': (input: { sessionId: string; providerId: string; modelId: string }) => {
+      calls.setModel.push(input)
+      const env = state.env.get(input.sessionId)
+      if (env) state.env.set(input.sessionId, { ...env, providerId: input.providerId, modelId: input.modelId })
+      return { providerId: input.providerId, modelId: input.modelId }
+    },
+    'session/environment': (input: { sessionId: string }) => {
+      calls.environment.push(input.sessionId)
+      return environmentOf(input.sessionId)
+    },
+  }
+  const call = async (path: string, input: unknown): Promise<unknown> => {
+    const handler = handlers[path]
+    if (!handler) throw new Error(`假后端不认识 ${path}`)
+    return handler(input as never)
+  }
+  /** 直接调的那一份(类的用例)。 */
+  const models = {
+    queries: { list: (input: unknown) => call('models/list', input) },
+    commands: { setThinking: (input: unknown) => call('models/setThinking', input) },
+  } as unknown as ContractClient<ModelsContract>
+  const session = {
+    queries: { environment: (input: unknown) => call('session/environment', input) },
+    commands: { setModel: (input: unknown) => call('session/setModel', input) },
+  } as unknown as ContractClient<SessionContract>
+  /** 走 HTTP 的那一份(经 `connectNext` 装进真 `Transport`,门面的用例)。 */
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    const path = String(url).replace(/^.*\/api\//, '')
+    try {
+      const body = await call(path, JSON.parse(String(init?.body ?? '{}')))
+      return new Response(JSON.stringify(body), { status: 200 })
+    } catch (error) {
+      return new Response(JSON.stringify({ error: { code: 'TEST', message: (error as Error).message } }), { status: 400 })
+    }
+  }
+  return { state, calls, models, session, fetch }
+}
+
+/** 一条假的全局流:记下订阅者,由测试推记录、信号、`ready`。 */
+function fakeFeed() {
+  const records = new Set<NextRecordListener>()
+  const signals = new Map<string, Set<NextSignalListener>>()
+  const readies = new Set<NextReadyListener>()
+  const feed: NextStreamFeed = {
+    onRecord: (listener) => {
+      records.add(listener)
+      return () => void records.delete(listener)
+    },
+    onSignal: (name, listener) => {
+      const set = signals.get(name) ?? new Set<NextSignalListener>()
+      set.add(listener)
+      signals.set(name, set)
+      return () => void set.delete(listener)
+    },
+    onReady: (listener) => {
+      readies.add(listener)
+      return () => void readies.delete(listener)
+    },
+  }
+  return {
+    feed,
+    record: (sessionId: string, type: string) => {
+      for (const listener of records) listener(sessionId, { seq: 1, time: 1, type, data: {} } as SealedSessionRecord)
+    },
+    signal: (name: string, payload: unknown) => {
+      for (const listener of signals.get(name) ?? []) listener(payload)
+    },
+    ready: (first: boolean) => {
+      for (const listener of readies) listener({ first })
+    },
+  }
+}
+
+function backendOver(server: ReturnType<typeof fakeServer>, feed = fakeFeed()) {
+  const backend = new NextModelsBackend({ models: async () => server.models, session: async () => server.session, stream: () => feed.feed })
+  return { backend, feed }
+}
+
+/* ── 换形 ─────────────────────────────────────────────────────────────── */
+
+describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
+  it('名册、每家列它全部的模型、目录读数与思考阶梯;服务商没有显示名就写 id', () => {
+    const facts = modelsFactsOf({ providers: PROVIDERS, models: cardsOf(() => null) })
+    expect(facts.providers).toEqual([{ id: 'fake', name: 'fake' }])
+    expect(facts.prefs.defaultProvider).toBe('')
+    expect(facts.prefs.configs.fake).toEqual({ enabled: true, selectedModels: ['fake-1', 'fake-counted'], model: '', thinking: {}, thinkingEffort: {} })
+    expect(facts.catalog.fake).toEqual([
+      {
+        id: 'fake-1', contextLength: 8_000, pricing: { input: 0, output: 0 },
+        thinkingLevels: null, thinkingToggleable: false, thinkingDefaultOn: false, thinkingDefaultLevel: null,
+      },
+      {
+        id: 'fake-counted', contextLength: 16_000, pricing: { input: 3, output: 6 },
+        thinkingLevels: ['low', 'medium', 'high'], thinkingToggleable: true, thinkingDefaultOn: false, thinkingDefaultLevel: null,
+      },
+    ])
+    const groups = buildProviderGroups(facts.providers, facts.prefs, facts.catalog, null)
+    expect(groups.map((g) => [g.id, g.provider, g.models.map((m) => m.model)])).toEqual([['fake', 'fake', ['fake-1', 'fake-counted']]])
+  })
+
+  it('这个空间给它配的档进窄投影,思考态照它写:没配 = 模型缺省(关),配了「高」= 开着、高、用户设过', () => {
+    const plain = modelsFactsOf({ providers: PROVIDERS, models: cardsOf(() => null) })
+    const counted = plain.catalog.fake[1]
+    expect(thinkingStateOf(counted, plain.prefs.configs.fake, 'fake-counted')).toMatchObject({ supported: true, on: false, level: null, explicit: false, levels: ['low', 'medium', 'high'], toggleable: true })
+    expect(thinkingStateOf(plain.catalog.fake[0], plain.prefs.configs.fake, 'fake-1').supported).toBe(false)
+
+    const high = modelsFactsOf({ providers: PROVIDERS, models: cardsOf((id) => (id === 'fake-counted' ? 'high' : null)) })
+    expect(high.prefs.configs.fake.thinking).toEqual({ 'fake-counted': true })
+    expect(high.prefs.configs.fake.thinkingEffort).toEqual({ 'fake-counted': 'high' })
+    expect(thinkingStateOf(counted, high.prefs.configs.fake, 'fake-counted')).toMatchObject({ on: true, level: 'high', explicit: true })
+
+    const off = withModelThinking(high, 'fake', 'fake-counted', 'off')
+    expect(thinkingStateOf(counted, off.prefs.configs.fake, 'fake-counted')).toMatchObject({ on: false, level: null, explicit: true })
+    expect(withModelThinking(high, 'fake', 'fake-counted', null).prefs.configs.fake).toMatchObject({ thinking: {}, thinkingEffort: {} })
+    expect(withModelThinking(high, 'nobody', 'x', 'high')).toBe(high)
+  })
+})
+
+/* ── 实现(假的契约调用 + 假的流)────────────────────────────────────────── */
+
+describe('NextModelsBackend', () => {
+  beforeEach(() => {
+    useNotifyStore.setState({ items: [] })
+  })
+
+  it('切模型:session.setModel 带这条会话与那一对;对账 = 把环境再问一次', async () => {
+    const server = fakeServer()
+    const { backend } = backendOver(server)
+    await backend.environments.query.get('s1').ensure()
+    expect(backend.environments.query.get('s1').get().data?.modelId).toBe('fake-1')
+
+    await backend.setSessionModel('s1', 'fake', 'fake-counted')
+    expect(server.calls.setModel).toEqual([{ sessionId: 's1', providerId: 'fake', modelId: 'fake-counted' }])
+    await backend.confirmSessionModel('s1')
+    expect(backend.environments.query.get('s1').get().data?.modelId).toBe('fake-counted')
+    expect(server.calls.environment).toEqual(['s1', 's1'])
+  })
+
+  it('切档位:models.setThinking 写会话所在的空间、按模型记;乐观补丁当场上屏,成了换成后端答的那张卡', async () => {
+    const server = fakeServer()
+    const { backend } = backendOver(server)
+    await backend.lists.get('s2').ensure()
+    let release!: () => void
+    server.state.holdThinking = new Promise<void>((resolve) => (release = resolve))
+
+    const writing = backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'high')
+    await tick()
+    expect(server.calls.setThinking).toEqual([{ providerId: 'fake', modelId: 'fake-counted', level: 'high', spaceId: 's2' }])
+    expect(backend.thinkingMutation.isPending('s2\u0000fake\u0000fake-counted')).toBe(true)
+    expect(backend.lists.get('s2').get().data?.prefs.configs.fake.thinkingEffort).toEqual({ 'fake-counted': 'high' })
+    release()
+    await writing
+    expect(backend.thinkingMutation.isPending('s2\u0000fake\u0000fake-counted')).toBe(false)
+    expect(backend.lists.get('s2').get().data?.prefs.configs.fake).toMatchObject({ thinking: { 'fake-counted': true }, thinkingEffort: { 'fake-counted': 'high' } })
+    // 别的空间那一份不动。
+    await backend.lists.get('default').ensure()
+    expect(backend.lists.get('default').get().data?.prefs.configs.fake.thinking).toEqual({})
+  })
+
+  it('切档位被拒:回滚到原来那一档 + 通知带后端原话;写不进去的档(只开不分档)一发都不发', async () => {
+    const server = fakeServer()
+    const { backend } = backendOver(server)
+    await backend.lists.get('s2').ensure()
+    server.state.thinkingError = '这个模型没有声明这一档思考'
+    await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'medium')
+    expect(backend.lists.get('s2').get().data?.prefs.configs.fake.thinking).toEqual({})
+    const items = useNotifyStore.getState().items
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ level: 'warn', body: '这个模型没有声明这一档思考' })
+
+    await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'on')
+    expect(server.calls.setThinking).toHaveLength(1)
+  })
+
+  it('环境变了重读:信号 session.environment-changed 与记录 session/model-changed 都让有人在看的那一格后台补拉;别的会话不建格', async () => {
+    const server = fakeServer()
+    const { backend, feed } = backendOver(server)
+    await backend.start()
+    const env = backend.environments.query.get('s1')
+    const off = env.subscribe(() => undefined)
+    await env.ensure()
+    expect(env.get().data?.modelId).toBe('fake-1')
+
+    server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-counted', spaceId: 's2' })
+    feed.signal('session.environment-changed', { sessionId: 's1' })
+    await waitFor(() => expect(env.get().data?.modelId).toBe('fake-counted'))
+
+    server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-1', spaceId: 's2' })
+    feed.record('s1', 'session/model-changed')
+    await waitFor(() => expect(env.get().data?.modelId).toBe('fake-1'))
+
+    feed.signal('session.environment-changed', { sessionId: 'other' })
+    feed.record('other', 'session/model-changed')
+    expect(backend.environments.query.keys()).toEqual(['s1'])
+    off()
+    backend.reset()
+  })
+
+  it('settings.changed 让那个空间的目录标脏重拉;流断过又接上整族标脏', async () => {
+    const server = fakeServer()
+    const { backend, feed } = backendOver(server)
+    await backend.start()
+    const list = backend.lists.get('s2')
+    const off = list.subscribe(() => undefined)
+    await list.ensure()
+    const before = server.calls.list.length
+
+    server.state.configured.set('s2/fake-counted', 'low')
+    feed.signal('settings.changed', { id: 'models', keys: ['thinking'], spaceId: 's2' })
+    await waitFor(() => expect(list.get().data?.prefs.configs.fake.thinkingEffort).toEqual({ 'fake-counted': 'low' }))
+    expect(server.calls.list.length).toBe(before + 1)
+
+    feed.ready(false)
+    await waitFor(() => expect(server.calls.list.length).toBe(before + 2))
+    off()
+    backend.reset()
+  })
+})
+
+/* ── 门面(开关开着时组件读到的):经 `backends.ts` 挑中新实现,真 `Transport` 打假后端 ─────────── */
+
+describe('models-source 在新后端下', () => {
+  let server: ReturnType<typeof fakeServer>
+
+  beforeEach(() => {
+    server = fakeServer()
+    useNotifyStore.setState({ items: [] })
+    connectNext({ baseUrl: 'http://127.0.0.1:1', token: 't', fetch: server.fetch, follow: null })
+    settleBackendKind('next')
+  })
+
+  afterEach(() => {
+    // 先卸下挂着的 hook:一程只连一台后端,换回旧后端之前组件得先下场(读法是按后端挑的一组 hook)。
+    cleanup()
+    useModelsSource.getState().reset()
+    settleBackendKind('legacy')
+    resetNextConnection()
+  })
+
+  it('药丸读会话的环境:卡片上没记模型也写得出后端的缺省那一对,选择对象带上会话所在的空间;窗口取那个空间的模型卡', async () => {
+    const { result } = renderHook(() => {
+      const selection = useCurrentModelSelection('s1')
+      return { selection, window: useModelWindow(selection) }
+    })
+    await waitFor(() => expect(result.current.selection).toEqual({ provider: 'fake', model: 'fake-1', spaceId: 's2' }))
+    await waitFor(() => expect(result.current.window).toBe(8_000))
+    expect(server.calls.list).toContainEqual({ spaceId: 's2' })
+  })
+
+  it('切模型:立牌 → session.setModel → 环境追上 → 撤牌,药丸不闪回旧模型', async () => {
+    const { result } = renderHook(() => useCurrentModelSelection('s1'))
+    await waitFor(() => expect(result.current?.model).toBe('fake-1'))
+    const seen: string[] = []
+    const off = useModelsSource.subscribe((state) => {
+      seen.push(state.optimistic.s1?.model ?? '-')
+    })
+    await act(async () => {
+      await useModelsSource.getState().selectModel('s1', 'fake', 'fake-counted')
+    })
+    off()
+    expect(server.calls.setModel).toEqual([{ sessionId: 's1', providerId: 'fake', modelId: 'fake-counted' }])
+    expect(seen).toEqual(['fake-counted', '-'])
+    expect(result.current).toEqual({ provider: 'fake', model: 'fake-counted', spaceId: 's2' })
+    expect(useModelsSource.getState().optimistic).toEqual({})
+  })
+
+  it('切档位:写会话所在那个空间的表,药丸上的档跟着换(高)', async () => {
+    server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-counted', spaceId: 's2' })
+    const { result } = renderHook(() => {
+      const selection = useCurrentModelSelection('s1')
+      return { selection, thinking: useThinkingState(selection) }
+    })
+    await waitFor(() => expect(result.current.thinking).toMatchObject({ supported: true, on: false }))
+    await act(async () => {
+      await useModelsSource.getState().setThinking(result.current.selection!, 'high')
+    })
+    expect(server.calls.setThinking).toEqual([{ providerId: 'fake', modelId: 'fake-counted', level: 'high', spaceId: 's2' }])
+    expect(result.current.thinking).toMatchObject({ on: true, level: 'high', explicit: true })
+  })
+
+  it('选中即默认在新后端下什么都不做(没有「空间默认模型」这件设置),也不报错', async () => {
+    await useModelsSource.getState().rememberDefault('fake', 'fake-counted')
+    expect(server.calls.setModel).toEqual([])
+    expect(useNotifyStore.getState().items).toEqual([])
+  })
+})

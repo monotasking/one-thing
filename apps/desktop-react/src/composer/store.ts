@@ -1,8 +1,6 @@
 import { useStore } from 'zustand'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useModelsSource } from '../data/models-source'
-// 「选中即默认」的另一半:默认住在这个空间的 provider 设置里,写口只有那一个。
-import { useProviderSettings } from '../providers/store'
 import { composerSink } from './sink'
 import { t } from '../i18n'
 import type { ResolvedSegment } from '../references/segment'
@@ -188,8 +186,11 @@ function createComposerStore(sessionId: string): ComposerStoreApi {
        * 绑上了却没写成默认,下一条新会话照旧用旧默认,那是诚实的降级。
        *
        * 这里同样**不 await**(理由与上面那一句逐字相同:手指抬起的那一帧就要换字)。
+       *
+       * S4-b 笔 8:这一半也经数据源走(旧后端照旧写这个空间的 provider 设置;新后端没有「空间默认模型」
+       * 这件设置,那一口什么都不做)。
        */
-      void useProviderSettings.getState().setDefaultModel(provider, model)
+      void useModelsSource.getState().rememberDefault(provider, model)
       set({ drawerKind: null })
     },
 

@@ -59,6 +59,9 @@
  * (仓根先 `bun run server:build`,本目录先 `npm run app:build`)。
  * `--app-root=<path>` 指向另一份检出的构建产物 —— 「改前 / 改后」对照就是这么跑的
  * (对照用 `git worktree`,**不用 `git stash`**:旁边还有别的批在改同一棵树)。
+ * `ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口(与 `gate-chat.mjs` 同一手,S4-b 笔 8 补)让门跑一份
+ * 不在 `dist-electron/` / `dist/` 里的产物(工作区改动不必覆盖用户正在用的那两份);`ONETHING_GATE_DIST` 经环境原样交给
+ * 主进程(`electron/main.ts` 读它)。
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
@@ -78,7 +81,11 @@ const serverEntry = path.join(repoRoot, 'dist/server/main.js')
 
 const appRootArg = process.argv.find((arg) => arg.startsWith('--app-root='))
 const appRoot = appRootArg ? path.resolve(appRootArg.slice('--app-root='.length)) : here
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
+/** 渲染层产物那一份(与 `electron/main.ts` 的 `ONETHING_GATE_DIST` 同一条读法:相对 appRoot 或绝对路径)。 */
+const distIndex = path.resolve(appRoot, process.env.ONETHING_GATE_DIST || 'dist', 'index.html')
 
 /**
  * `--shots=<目录>`:每一档宽下把 composer 那一片**逐态**拍下来(rest / loading /
@@ -535,11 +542,11 @@ async function main() {
     )
     process.exit(1)
   }
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(distIndex)) {
     console.error(`[drawer-gate] ${appRoot} 下找不到构建产物 —— 先跑 \`npm run app:build\``)
     process.exit(1)
   }
-  console.log(`[drawer-gate] 被测产物:${appRoot}`)
+  console.log(`[drawer-gate] 被测产物:${mainEntry} + ${path.dirname(distIndex)}`)
 
   const store = await mkdtemp(path.join(tmpdir(), 'drawer-store-'))
   const userDataDir = await mkdtemp(path.join(tmpdir(), 'drawer-udd-'))

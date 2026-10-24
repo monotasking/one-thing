@@ -13,13 +13,14 @@ import {
   useModelReadings,
   useProviderOptions,
   useProviderPrefs,
+  useModelsSource,
+  useThinkingSaving,
   useThinkingState,
 } from '../../data/models-source'
 import type { ModelSelection, ThinkingState } from '../../data/models-source'
 import { useAsyncPending } from '../../data/kernel'
 import { formatQuantity } from '../../format/quantity'
 import { formatPrice } from '../../providers/projection'
-import { settingsKey, settingsMutation, useProviderSettings } from '../../providers/store'
 import type { ThinkingRung } from '../../providers/store'
 import { filterProviders, thinkingLabel, THINKING_NOTE_KEY } from '../transitions'
 import { useComposerStoreOf } from '../store'
@@ -100,15 +101,16 @@ export function DrawerModelPicker() {
   const choose = useComposerStoreOf(sessionId, (st) => st.chooseModel)
   const ref = useRef<HTMLInputElement>(null)
 
-  const providers = useProviderOptions()
-  const prefs = useProviderPrefs()
+  /* 抽屉列的是**这条会话所在空间**的目录(新后端的目录按空间分;旧后端照旧读当前空间)。 */
+  const providers = useProviderOptions(sessionId)
+  const prefs = useProviderPrefs(sessionId)
   /*
    * 订阅面按**名册全集**,不按可见集:没拉过的格是空的,拼进去连一个键都不占
    * (见 useCatalogRecord),而按可见集订就得先白建一次组表。拉哪几家仍然只按
    * 可见集(`ensureVisibleCatalogs`)—— 订与拉是两件事。
    */
   const catalogIds = useMemo(() => providers.map((p) => p.id), [providers])
-  const catalog = useCatalogRecord(catalogIds)
+  const catalog = useCatalogRecord(catalogIds, sessionId)
   const current = useCurrentModelSelection(sessionId)
   /*
    * 律③:同一条会话上已经有一发切模型在飞时,这张表不再发第二发。
@@ -426,15 +428,13 @@ function ProviderModelCard({ selection }: { selection: ModelSelection | null }) 
   const t = useT()
   const readings = useModelReadings(selection)
   const thinking = useThinkingState(selection)
-  const setThinkingEffort = useProviderSettings((st) => st.setThinkingEffort)
+  /* 改档走数据源(S4-b 笔 8:旧后端写这个空间的 provider 设置,新后端走 `models.setThinking`,都按模型记)。 */
+  const setThinking = useModelsSource((st) => st.setThinking)
   /*
-   * 律③逐格:这一型的档位在写盘时,阶梯不可再点。格子与设置面勾选那一行是
-   * **同一格**(`settingsKey.model`)—— 同一份设置的同一行,忙态不该有两本账。
+   * 律③逐格:这一型的档位在写盘时,阶梯不可再点。格子由数据源定(旧后端与设置面勾选那一行是
+   * **同一格** —— 同一份设置的同一行,忙态不该有两本账)。
    */
-  const saving = useAsyncPending(
-    settingsMutation,
-    selection ? settingsKey.model(selection.provider, selection.model) : '',
-  )
+  const saving = useThinkingSaving(selection)
 
   // 三层事实都答不上来:右栏没有「这一型」可讲,整块不画(不画一张空卡)。
   if (!selection?.model) return null
@@ -476,7 +476,7 @@ function ProviderModelCard({ selection }: { selection: ModelSelection | null }) 
         thinking={thinking}
         saving={saving}
         onPick={(rung) => {
-          void setThinkingEffort(selection.provider, selection.model, rung)
+          void setThinking(selection, rung)
         }}
       />
     </Card>

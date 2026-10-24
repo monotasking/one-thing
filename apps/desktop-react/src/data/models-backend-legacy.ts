@@ -1,0 +1,599 @@
+import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
+import type {
+  OpenRouterModel,
+  ProviderInfo,
+  SpaceProviderSettings,
+} from '@shared/ipc/providers'
+import { priceOf } from '../providers/projection'
+import { createQuery, createQueryFamily, useAsyncPending, useQuery } from './kernel'
+import { modelsPort } from './models-port'
+import { useSessionsSource } from './sessions-source'
+import { catalogKey, catalogQuery } from '../providers/catalog-query'
+import { settingsKey, settingsMutation, useProviderSettings } from '../providers/store'
+import type { ThinkingRung } from '../providers/store'
+import { findSession } from '../expose/projection'
+import { t } from '../i18n'
+import { currentSpaceId, subscribeCurrentSpace, useCurrentSpaceId } from '../workspace/current'
+import { resolveSpaceProviderSettings } from '../providers/space-settings'
+import { buildProviderGroups, EMPTY_PREFS } from './models-view'
+import type { CatalogModel, ModelSelection, ProviderOption, ProviderPrefs } from './models-view'
+import type { ModelsBackend, ModelsReads, SessionModelFact } from './models-backend'
+
+/**
+ * **旧后端那一套模型实现**(S4-b 笔 8 从 `models-source.ts` 原样搬来;冻结,只修 bug)。接缝是
+ * `models-backend.ts` 的 `ModelsBackend`,由 `data/backends.ts` 挑。下面这段文件头是搬家前 `models-source.ts`
+ * 的原文 —— 它说的「这个文件」今天分在三处:取数、三族缓存与写口在这里;乐观牌、`pending`、切模型那只 mutation
+ * 留在 `models-source.ts`;形状与纯判据在 `models-view.ts`。
+ *
+ * 模型目录与当前模型的**真数据源**(D2)。全应用一个:模型抽屉从这里取目录,
+ * 模型药丸从这里读「此刻跑的是谁」,读数环从这里问「这个模型的窗口多大」。
+ *
+ * 分工与 `data/agents-source.ts` 逐条同构 —— 那是这个文件的模板,不是巧合:
+ * 「选一个人」与「选一个模型」在壳里是同一件事的两个实例(会话上的一格绑定,
+ * 有会话就上行、没会话就记账,建会话时兑现)。
+ *
+ * ── 当前模型是**推导**出来的,不是存下来的 ──────────────────────────────
+ * 没有「初始化 store」这一步。`resolveModelSelection` 每次从三层事实里现算:
+ *   刚选完还没被 listMeta 追认的那块牌(optimistic)
+ *   → 会话事实(SessionSummary.provider / .model = SessionMeta.lastProvider / lastModel)
+ *   → 当前空间的默认(该空间 providers.json 的 provider + providers[那家].model)
+ * 存一份副本就会有第三种事实,而它一定会与前两种漂开(换会话、后端改了、
+ * 上行失败)。**同一条判据只算一次**,与 `resolveAgentId` 同款。
+ *
+ * 三层都答不上来 = **不知道**,药丸上写「选择模型」——不拿目录里第一家第一型去顶。
+ * 那是 `SessionSummary.model` 早就写死的口径(expose/types.ts):
+ * 「不拿一个默认模型名去顶」。全局默认不算顶:那正是引擎在用户没选时会用的那一个。
+ *
+ * ── 取数时机:设置热,名册与目录都冷 ────────────────────────────────────
+ * `start()`(连通后一次)只拉**设置**:它是本地文件的一次读,没有网络,而
+ * 药丸开机第一眼要写的那个默认模型就在里面。
+ *
+ * `providers.list` **不在启动期**。它看着像一次便宜的内存读,实际上后端那一侧
+ * (`getAvailableProviders` → `configureAppProviderRegistry`)会顺手把 models.dev
+ * 的整份目录(实测 212 家 / 7494 条)拉回来 —— 真机日志里看得见。为一个也许
+ * 永远不会被点开的抽屉在每次开机拉一次外网,代价与收益完全不成比例;
+ * 更要紧的是它把一次外网往返塞进了开机路径,而这套壳的开机路径此前**不碰网**。
+ *
+ * 所以名册与目录都是懒的:抽屉打开时拉名册 + 可见那几家的目录
+ * (`ensureVisibleCatalogs`),读数环要窗口时只拉当前那一家(`ensureCatalog`)。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * 目录**只有一个产地**(批 7b 判定,证据在报告里)
+ * ══════════════════════════════════════════════════════════════════════════
+ * 这个文件从前有自己的一族目录缓存(`catalog` / `catalogStatus` 两张表 + 一个
+ * `inflight: Map`),走 `models-port.listModels(pid)`;而设置面那一族
+ * (`providers/catalog-query.ts`)走 `provider-settings-port.listModels(pid, force)`。
+ * 两条线**落在同一口**:两个端口的真实现都是
+ * `modelsApi.getModelsWithCapabilities`(`packages/renderer/platform/models-client.ts`),
+ * 同一条 RPC 路由 `modelsRouter.getWithCapabilities`,同一个后端处理器,同一份
+ * model registry;回的也是同一个 `ModelsListResponse`。差别只有一格:
+ * 设置面那条把 `forceRefresh` 递下去(后端 `if (!request.forceRefresh)` 才吃缓存),
+ * 这条从来不递 —— 那不是两个产地,那是同一个产地的两种用法。
+ *
+ * 而这个文件要的 `CatalogModel{id, contextLength}` 是 `OpenRouterModel` 的**真子集**
+ * (`toCatalogModels`)。同一份答案缓存两遍,等于让「这一家的目录」在一个进程里有
+ * 两个时刻、两个错误、两条在飞链 —— 那正是 kernel 手册里点名的「第二份真相」。
+ *
+ * 所以合并:**目录这一格就是 `providers/catalog-query.ts` 的那一族**,这个文件
+ * 只在读的时候投影一次。`models-port` 上那一口 `listModels` 因此零消费者,已删。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * 窗口只读后端折好的 `effective`(§5.5,09-26 改口)
+ * ══════════════════════════════════════════════════════════════════════════
+ * 09-10 报障「设了 context window 圆环仍 unknown」的病根是:「用户覆盖 > 目录 > 不知道」
+ * 这条折叠有三份(引擎一份、这里的 `contextWindowOf` / `readingsOf` 一份、设置面的
+ * `projection.ts` 一份),壳这一份漏读了覆盖表。当天的修法是让壳也读覆盖 —— 那是把
+ * 第三份判据补齐,不是把判据收成一份。
+ *
+ * 今天的话:**窗口 = 目录那一行的 `effective.contextLength`**。后端
+ * (`models.getWithCapabilities`)用 `effectiveModelFactsOf` 一处折好覆盖(引擎读的也是
+ * 它),壳一格都不折,这个文件也不再订覆盖表(`ProviderModelPrefs` 里那两张表已删;
+ * 静态守卫 `src/__tests__/override-tables-read-only-in-backend.test.ts` 钉着)。覆盖是
+ * per-space 的,所以目录那一族按 (空间, provider) 认格(`providers/catalog-query.ts`)。
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * 状态先行:三张表(09-01 用户令,施工纪律第一条)
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * 这个文件是**三读一写四条线**(设置 / 名册 / 目录 / 切模型),所以每一栏分着说。
+ *
+ * ── ① 生命周期 ──────────────────────────────────────────────────────────
+ *  · 挂载    —— import 只建两只 query + 一只 mutation,**零往返、零订阅**;
+ *  · 首载    —— `start()`(main.tsx 在连通之后调一次):订上换空间 → 等传输面
+ *                ready → `ensure()` 当前空间那一格设置。模块级 `started` 闸保证
+ *                一个进程只跑一遍(这一格不是可渲染状态,所以不进 store);
+ *  · 换宿主  —— 这条线的「宿主」是**当前工作区**:换空间 = 换一份「哪一家可见、
+ *                这一家列哪些型、默认是哪一家」。键控之后换空间就是换一格:
+ *                旧那一格的答案留在自己格里,回去时还在,**谁也串不到谁头上**。
+ *                从前那句手写的「拉的过程中又切了空间就丢掉」因此退役 ——
+ *                它与键控缓存是同一件事的两个说法。
+ *                **名册与目录一个都不重拉**:它们是机器级的事实,不跟空间走;
+ *  · 懒开    —— 名册与目录都不在开机路径上:抽屉打开时才 `ensureVisibleCatalogs`,
+ *                环要窗口时才 `ensureCatalog(那一家)`;
+ *  · 写      —— 一次切模型的寿命:立牌 → 写 → (成)重拉会话表、撤牌 /
+ *                (败)撤牌 + notify(warn)。**牌绝不留过夜**;
+ *  · 卸载    —— `reset()`:启动闸、换空间订阅、对账把手、设置 query、名册 query、
+ *                mutation、pending 与乐观表一起归零。HMR dispose 复用的就是它。
+ *                **目录那一族不在这份拆卸里** —— 它有自己的家
+ *                (`providers/catalog-query.ts`),`providers/store.ts` 的 reset 收着它;
+ *                两个 reset 收同一格就是两个主人。
+ *
+ * ── ② UI 生命状态 ───────────────────────────────────────────────────────
+ *  · empty    —— 设置读不到 / 这个空间还没配过 → 空投影 → 抽屉**一家都不列**。
+ *                那正是「不知道谁可见」诚实的样子,不是「列全部」;
+ *  · loading  —— 只有首载算(`phase === 'initial'`)。今天屏幕上**不画**它:
+ *                抽屉打开时目录还没到照样列全表(模型 id 来自设置,已经在手上),
+ *                少的只有行尾那一格窗口 —— 为一个次要读数画骨架是更坏的谎;
+ *  · ready    —— 有过一次答案就永远是它。**重拉保旧**(律②)—— 换空间、重拉目录
+ *                期间旧内容留在屏上,由 kernel 的 keep-previous 保证;
+ *  · error    —— 后端原话落在各自那一格的 `error` 上,与旧答案**并存**。
+ *                **屏幕上今天一个都不画**,这是等价迁移的记档:
+ *                  · 名册拉不到 → 从前是 `catch {}` 静默 return,抽屉里只剩自定义
+ *                    那几家(或者空);现在 query 会把原话记进 `error`,而抽屉
+ *                    **照旧不画** —— 人正在开抽屉,一条错误行只会挡住他要点的那一行;
+ *                  · 目录拉不到 → 从前是 `catalogStatus='error'` 而**没有一处读它**
+ *                    (那张表从第一天起就没有消费者);现在同样只记不画,窗口那一格空着。
+ *                两处都从「记了不画」变成「记了不画」,只是记的地方从一张没人读的表
+ *                换成了 query 自己的那一格 —— 要画的那天有真数可读,不必先补一个产地;
+ *  · 超量     —— 名册是十几家、每家几十到上百条。抽屉自己封顶 + 滚入视野
+ *                (`.pickScroll`),这一层不削量:削在数据层等于让搜索框搜不到。
+ *
+ * ── ③ UI 交互状态 ───────────────────────────────────────────────────────
+ * 控件在 `composer/components/{Composer,DrawerModelPicker}.tsx`,这里只说读数:
+ *  · rest/hover/focus —— 药丸(ButtonBase + `.modelPill`)与抽屉行自己的配方;
+ *  · **pending** —— `useAsyncPending(modelMutation, selectKey(sessionId))`:
+ *                在飞时药丸上 `aria-busy`,并且**挡住同一条会话的第二发**
+ *                (律③要的「反馈长在发起它的那个控件上」+ 逐格,不是整面禁灰);
+ *  · disabled —— 药丸本身永不禁用(禁了就连抽屉都开不了),与 agent 徽同一条。
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+
+/**
+ * 一次设置读回来的**两半**。一发往返,两个投影 —— 不是两个产地。
+ *
+ * 自定义 provider 只住在设置里(`providers.list` 不认识它们),所以「名册的
+ * 自定义那一半」与「窄投影」出自同一份原件;分开存会让它们在换空间时
+ * 各自到达一次,中间那一帧的抽屉是半份表。
+ */
+export interface ProviderPrefsFacts {
+  prefs: ProviderPrefs
+  custom: readonly ProviderOption[]
+}
+
+/* ── 纯判据 ────────────────────────────────────────────────────────────── */
+
+/** 线上形状 → 屏幕形状。名字空了退回 id:组头总得有个字。 */
+export function toProviderOption(info: ProviderInfo): ProviderOption {
+  const name = (info.name ?? '').trim()
+  return { id: info.id, name: name || info.id, ...(info.family ? { family: info.family } : {}) }
+}
+
+/**
+ * 窗口大小的单一产地:**后端折好的 `effective.contextLength`**(覆盖 > 接口 / 目录 >
+ * 不知道,§5.5)。`effective` 缺席(测试夹具、别的产地的信封)时读目录原值 ——
+ * `context_length` 优先,缺席回落 `top_provider.context_length`,两处都没有 = null =
+ * **不知道**。那一支不是折覆盖,它只是「这一发没投影过」时的目录读法。
+ */
+export function contextLengthOf(model: OpenRouterModel): number | null {
+  if (model.effective) return model.effective.contextLength
+  const direct = model.context_length
+  if (typeof direct === 'number' && Number.isFinite(direct) && direct > 0) return direct
+  const fallback = model.top_provider?.context_length
+  if (typeof fallback === 'number' && Number.isFinite(fallback) && fallback > 0) return fallback
+  return null
+}
+
+/**
+ * 「后端投过思考档位没有」——`thinkingLevels` 缺席(旧缓存 / 测试夹具 / 别的产地)
+ * 与「这一型不思考」在屏幕上是同一件事:**不写档**。所以两者都折成 null,
+ * 而不是造一个「未知」第三态让每个消费者各判一次。
+ */
+function toThinking(model: OpenRouterModel): Omit<CatalogModel, 'id' | 'contextLength' | 'pricing'> {
+  return {
+    thinkingLevels: model.thinkingLevels ?? null,
+    thinkingToggleable: model.thinkingToggleable ?? false,
+    thinkingDefaultOn: model.thinkingDefaultOn ?? false,
+    thinkingDefaultLevel: model.thinkingDefaultLevel ?? null,
+    thinkingDisabledLevel: model.thinkingDisabledLevel,
+    thinkingLevelLabels: model.thinkingLevelLabels,
+  }
+}
+
+/** 目录那一行是不是一台 agent。判据只看后端投的 `providerMetadata.acp.agent`(见 `CatalogModel.kind`)。 */
+export function catalogKindOf(model: OpenRouterModel): 'agent' | 'model' {
+  const acp = (model.providerMetadata as { acp?: { agent?: unknown } } | undefined)?.acp
+  return acp?.agent === true ? 'agent' : 'model'
+}
+
+export function toCatalogModels(models: readonly OpenRouterModel[]): CatalogModel[] {
+  return models.map((model) => ({
+    id: model.id,
+    contextLength: contextLengthOf(model),
+    // 价格的唯一读法在 `providers/projection.priceOf`(它连单位判例一起带着) ——
+    // 这一层不抄一份「Number(pricing.prompt)」出来。
+    pricing: priceOf(model),
+    ...toThinking(model),
+    ...(catalogKindOf(model) === 'agent' ? { kind: 'agent' as const } : {}),
+  }))
+}
+
+/**
+ * **当前空间那份 provider 设置** → 窄投影。缺席(还没连上 / 后端答不上话 /
+ * 这个空间还没配过)= 空投影 —— 三种情况在屏幕上是同一件事:一家都列不出来。
+ *
+ * **自定义 provider 的默认模型也算一条可列的模型**:它没有 models.dev 目录,
+ * 用户在设置里填的那个 `model` 就是它全部的模型表(Vue 壳
+ * `buildProviderModelOptions` 的同一手)。不折进来的话,一台只配了自定义
+ * provider 的机器打开抽屉会是空的 —— 而它明明能发消息。
+ */
+export function toProviderPrefs(ai: SpaceProviderSettings | undefined): ProviderPrefs {
+  const configs: ProviderPrefs['configs'] = {}
+  for (const [id, config] of Object.entries(ai?.providers ?? {})) {
+    configs[id] = {
+      enabled: config?.enabled,
+      selectedModels: Array.isArray(config?.selectedModels) ? config.selectedModels : [],
+      model: (config?.model ?? '').trim(),
+      thinking: config?.thinkingByModel ?? {},
+      thinkingEffort: config?.thinkingEffortByModel ?? {},
+    }
+  }
+  for (const custom of ai?.customProviders ?? []) {
+    const model = (custom.model ?? '').trim()
+    const existing = configs[custom.id]
+    const selectedModels = existing?.selectedModels.length
+      ? existing.selectedModels
+      : model
+        ? [model]
+        : []
+    configs[custom.id] = {
+      enabled: existing?.enabled,
+      selectedModels,
+      model,
+      thinking: custom.thinkingByModel ?? existing?.thinking ?? {},
+      thinkingEffort: custom.thinkingEffortByModel ?? existing?.thinkingEffort ?? {},
+    }
+  }
+  return { defaultProvider: (ai?.provider ?? '').trim(), configs }
+}
+
+/**
+ * 自定义 provider 也要出现在名册上 —— `providers.list` 只回内置的那些
+ * (Vue 壳 `updateAvailableProviders` 把两边并起来,这里同判据)。
+ */
+export function customProviderOptionsOf(ai: SpaceProviderSettings | undefined): ProviderOption[] {
+  return (ai?.customProviders ?? []).map((custom) => ({
+    id: custom.id,
+    name: (custom.name ?? '').trim() || custom.id,
+  }))
+}
+
+/**
+ * 名册两半合流:内置的在前、自定义的在后,**id 撞了以内置为准**
+ * (与从前 store 里那两句 set 逐字同效)。
+ *
+ * 没有自定义的那一家时**原样交回内置那张表** —— 身份不换,照它 memo 的下游
+ * 不白重渲(律④)。
+ */
+export function mergeProviderOptions(
+  builtin: readonly ProviderOption[],
+  custom: readonly ProviderOption[],
+): readonly ProviderOption[] {
+  if (custom.length === 0) return builtin
+  const extra = custom.filter((c) => !builtin.some((b) => b.id === c.id))
+  if (extra.length === 0) return builtin
+  return [...builtin, ...extra]
+}
+
+/* ── 读:两只 query,外加合并过来的那一族目录 ──────────────────────────── */
+
+/** 恒等的空表 —— 缺席时交同一个引用,照它 memo 的下游不白重渲(律④)。 */
+const NO_PROVIDERS: readonly ProviderOption[] = []
+const EMPTY_FACTS: ProviderPrefsFacts = { prefs: EMPTY_PREFS, custom: NO_PROVIDERS }
+const EMPTY_CATALOG: Readonly<Record<string, CatalogModel[]>> = {}
+
+/**
+ * 当前空间那份 provider 设置。**键就是空间 id** —— 从前那句手写的
+ * 「拉的过程中又切了空间就丢掉」因此退役:一发回得再晚,它也只落进自己那一格。
+ *
+ * 一条判据留在这里,因为它是**这一口的事实**,不是 kernel 的:
+ * **`success:false` 不是失败,是空投影**。「这个空间还没配过 provider」是一个
+ * 真答案,画出来就是抽屉一家都不列;抛出去会让它进 error 档、并把上一个空间
+ * 那份留在屏上(keep-previous),那才是说谎。真正的失败(传输面死了)照旧抛,
+ * 由 kernel 记进 `error` 并留住上一份。
+ *
+ * 两发一起走:空间那份 + 全局那份。**全局那份不是回落用的**,它是拿来回答
+ * 「这台机器迁移过没有」的(`storage.spaceProviderSettingsMigratedAt`)——
+ * 判据与取舍全在 `resolveSpaceProviderSettings` 一处,09-01 报障 ① 的病历也在那儿。
+ * 各自失败各自认:全局那发拿不到就当没迁移过的证据不足,照旧以空间那份为准。
+ */
+export const prefsQuery = createQueryFamily<ProviderPrefsFacts>('models.prefs', async (ctx) => {
+  const port = await modelsPort()
+  const [settings, global] = await Promise.all([
+    port.readProviderSettings(ctx.key),
+    port.readSettings().catch(() => undefined),
+  ])
+  const ai = settings.success
+    ? resolveSpaceProviderSettings(settings.ai, global?.success ? global.settings : undefined)
+    : undefined
+  if (!ai) return EMPTY_FACTS
+  return { prefs: toProviderPrefs(ai), custom: customProviderOptionsOf(ai) }
+})
+
+/**
+ * provider 名册(内置那一半)。全应用一格,所以是 `createQuery` 而不是一族 ——
+ * 它是**机器级**的事实,不跟空间走。
+ *
+ * **它会碰网**(文件头那条:后端顺手拉 models.dev 的 7494 条),所以它是懒的:
+ * 只有抽屉打开时 `ensureVisibleCatalogs` 才 `ensure()` 它,开机路径一发都不发。
+ *
+ * `success:false` 与抛出在这里是**同一件事**:两者都不是「这台机器一家都没有」。
+ * 抛出去之后 kernel 记进 `error`、**留住上一份名册**,而且因为 `dataRev` 还是 0,
+ * 下一次 `ensure()` 会真的重试 —— 与从前「`providersLoaded` 没置上,下次再拉」
+ * 逐字同效。屏幕上照旧**不画**这条错误(理由见文件头 ② 的 error 栏)。
+ */
+export const providersQuery = createQuery<readonly ProviderOption[]>(
+  'models.providers',
+  async () => {
+    const port = await modelsPort()
+    const response = await port.listProviders()
+    if (!response.success) throw new Error(response.error || 'providers.list 未成功')
+    return (response.providers ?? []).map(toProviderOption)
+  },
+)
+
+/** 当前空间那一格设置的读法 —— 取数与组件侧共用这一句,不各拼一次。 */
+function prefsFacts(): ProviderPrefsFacts {
+  return prefsQuery.get(currentSpaceId()).get().data ?? EMPTY_FACTS
+}
+
+/**
+ * 名册**合流之后**的那张表(取数侧的读法;组件侧走 `useProviderOptions`)。
+ * 内置来自 query,自定义来自设置那一发 —— 两半各有产地,合流只有这一处。
+ */
+function providerOptions(): readonly ProviderOption[] {
+  return mergeProviderOptions(providersQuery.get().data ?? NO_PROVIDERS, prefsFacts().custom)
+}
+
+/**
+ * 拉一家的目录。
+ *
+ * 这**不是**那套四件套的转发壳(kernel 手册禁的是那个):它是这块面对目录格的
+ * **编排** —— 「此刻哪一格该有答案」。判据(拉过就不再拉、并发折叠、保旧)
+ * 一条都不在这里,全在 `catalogQuery` 那一族里。
+ */
+export async function ensureCatalog(providerId: string): Promise<void> {
+  if (!providerId) return
+  await catalogQuery.get(catalogKey(providerId)).ensure()
+}
+
+/**
+ * 抽屉打开时:名册先到位(它也是懒的),再按两道闸挑出**可见**的那几家去拉目录。
+ * 关掉的家、一条模型都没勾的家一发都不发。
+ */
+export async function ensureVisibleCatalogs(current: ModelSelection | null): Promise<void> {
+  await providersQuery.ensure()
+  const groups = buildProviderGroups(providerOptions(), prefsFacts().prefs, EMPTY_CATALOG, current)
+  await Promise.all(groups.map((group) => catalogQuery.get(catalogKey(group.id)).ensure()))
+}
+
+/* ── 启动与拆卸(搬家前是 store 的 start / refresh / reset 里取数那一半)──────── */
+
+/** 模块级的启动闸 —— 「这一个进程启动过没有」不是可渲染状态。 */
+let started = false
+/** 换空间那条订阅的句柄 —— 这一个进程的事实,不是可渲染状态。 */
+let unsubscribeSpace: (() => void) | undefined
+
+/** 连通后启动:订上换空间,并**只**拉设置(不碰网)。幂等。 */
+async function start(): Promise<void> {
+  if (started) return
+  started = true
+  /*
+   * 换工作区 = 换一格设置。订在首发之前,理由与 sessions-source 那条逐字相同:
+   * 工作区列表是异步读的,首次读到时当前空间可能解析成别的。
+   *
+   * 换键之后是 `refetch()` 而不是 `ensure()`:**换空间照旧必重读**,与迁移前
+   * 逐字同一条往返时机 —— 键控只改「答案落进哪一格」,不改「什么时候去问」。
+   * `refetch` 不清屏(kernel 的 keep-previous),所以律②不受影响:回到一个
+   * 问过的空间时,旧答案先在屏上,新答案到了才换。
+   *
+   * 这一格还有**第二个作废源**(09-02 结清,起因是用户报「设置里 disable 掉一家
+   * provider,输入框的模型选择器仍列出它的模型」):设置面写完盘之后,
+   * `providers/store.ts` 的 `settingsMutation.settle` 会 `prefsQuery.invalidate(空间 id)`。
+   * 换空间与写设置是「这一格旧了」的**两个产地、同一口作废**,都走 kernel 的
+   * 保旧后台补拉 —— 抽屉开着不闪、没人看则只记脏标记等下一次 `ensure`。
+   */
+  unsubscribeSpace?.()
+  unsubscribeSpace = subscribeCurrentSpace(() => {
+    void prefsQuery.get(currentSpaceId()).refetch()
+  })
+  const port = await modelsPort()
+  await port.ready()
+  await prefsQuery.get(currentSpaceId()).ensure()
+}
+
+/** 重新拉一次当前空间的设置(设置在别处被改过之后要它)。 */
+async function refresh(): Promise<void> {
+  await prefsQuery.get(currentSpaceId()).refetch()
+}
+
+/** 启动闸、换空间订阅、设置 query 与名册 query 一起归零(切模型那只 mutation 与两格牌归 `models-source.ts` 的 reset)。 */
+function reset(): void {
+  started = false
+  unsubscribeSpace?.()
+  unsubscribeSpace = undefined
+  prefsQuery.reset()
+  providersQuery.reset()
+}
+
+/* ── 写:三口,各是搬家前的一句 ─────────────────────────────────────────── */
+
+/**
+ * 把一条会话绑到某个模型(搬家前是 `modelMutation.run` 的身体)。从下一轮起生效,历史照留 ——
+ * 与 Vue 壳 `sessionsStore.updateSessionModel` 同一条写面。
+ */
+async function setSessionModel(sessionId: string, provider: string, model: string): Promise<void> {
+  const port = await modelsPort()
+  const response = await port.updateSessionModel(sessionId, provider, model)
+  // 「后端说没成」与「这一发抛了」在这条原语里是同一件事:都得走 onError。
+  // 兜底话原样保留:后端没给原话时,那句人话本身就是能说的全部。
+  if (!response.success) throw new Error(response.error || t('model.switchFailed'))
+}
+
+/**
+ * 对齐(搬家前是 `modelMutation.settle` 里撤牌之前那一句):后端认了这件事之后重拉会话表 ——
+ * 屏幕从此读 listMeta 的事实,牌才撤得掉。
+ */
+async function confirmSessionModel(): Promise<void> {
+  await useSessionsSource.getState().refresh()
+}
+
+/** 选中即默认(搬家前在 `composer/store.chooseModel` 里直接调):这个空间的默认那一对,走 provider 设置那一口。 */
+async function rememberDefault(provider: string, model: string): Promise<void> {
+  await useProviderSettings.getState().setDefaultModel(provider, model)
+}
+
+/** 改这一型的思考档(搬家前在抽屉右栏那张卡里直接调):写这个空间的 provider 设置,乐观补丁打在 `prefsQuery` 上。 */
+async function setThinking(selection: ModelSelection, rung: ThinkingRung): Promise<void> {
+  await useProviderSettings.getState().setThinkingEffort(selection.provider, selection.model, rung)
+}
+
+/* ── 组件侧 ────────────────────────────────────────────────────────────── */
+
+/**
+ * 「当前是哪个空间」的订阅读法。判据仍然只有 `currentSpaceId()` 一处产地,
+ * 这里只是把它接到 store 的订阅上 —— 换空间时组件要跟着换那一格 query。
+ */
+function useSpaceId(): string {
+  return useCurrentSpaceId()
+}
+
+/** 当前空间的窄投影。缺席(还没拉 / 这个空间没配过)= 恒等的空投影。 */
+export function useProviderPrefs(): ProviderPrefs {
+  return useQuery(prefsQuery.get(useSpaceId())).data?.prefs ?? EMPTY_PREFS
+}
+
+/**
+ * 抽屉里列哪几家 —— 内置名册(query)+ 自定义那几家(设置里)。
+ * 合流判据只有 `mergeProviderOptions` 一处;两半都缺席时交回同一个空表(律④)。
+ */
+export function useProviderOptions(): readonly ProviderOption[] {
+  const builtin = useQuery(providersQuery).data ?? NO_PROVIDERS
+  const custom = useQuery(prefsQuery.get(useSpaceId())).data?.custom ?? NO_PROVIDERS
+  return useMemo(() => mergeProviderOptions(builtin, custom), [builtin, custom])
+}
+
+/**
+ * 把「这几家的目录」拼成 `buildProviderGroups` / `contextWindowOf` 吃的那张表。
+ *
+ * 为什么要手写一层订阅而不是 `useQuery` 一发:目录是**一族**,要几格由屏幕上
+ * 此刻有几家决定,而 hook 不能有条件地、变数量地调。所以这里自己接
+ * `useSyncExternalStore`:订阅面是那几格的并集,快照按 `dataRev` 记账 ——
+ * **没有一格的答案真的变过就交回上一次那个对象**(律④:身份稳定;
+ * 不这么做 getSnapshot 每次新对象,React 会无限重渲,理由写在 kernel/query.ts)。
+ *
+ * `dataRev` 够用是因为它正是 kernel 的「答案真的变了几次」:目录那一族的
+ * `equals` 逐条比 id / name / context_length,「刷新了但内容没变」不推进它。
+ *
+ * 没拉过的格**不进表**(`data` 是 undefined)—— 那正是 `buildProviderGroups`
+ * 里「目录还没到照样出组,只是窗口那一格是 null」要的形状。
+ */
+export function useCatalogRecord(
+  providerIds: readonly string[],
+): Readonly<Record<string, CatalogModel[]>> {
+  /** 订阅面与快照都按这一串认身份 —— 数组每次渲染都是新的,字符串不是。 */
+  const key = providerIds.join('\n')
+  const ids = useMemo(() => (key ? key.split('\n') : []), [key])
+  /** 目录格按 (空间, provider) 认(每行 `effective` 折着这个空间的覆盖,§5.5)。 */
+  const spaceId = useSpaceId()
+  /*
+   * 「从来没算过」用 `key: null` 表达,不用一个「不可能的字符串」当哨兵:
+   * `join` 出来的键**可以是空串**(一家都不列的那一屏),所以任何字符串哨兵
+   * 都得先证明自己撞不上;`null` 不在 `join` 的值域里,一眼看得出来。
+   */
+  const cache = useRef<{
+    key: string | null
+    revs: string
+    value: Readonly<Record<string, CatalogModel[]>>
+  }>({ key: null, revs: '', value: EMPTY_CATALOG })
+
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const offs = ids.map((id) => catalogQuery.get(catalogKey(id, spaceId)).subscribe(listener))
+      return () => {
+        for (const off of offs) off()
+      }
+    },
+    [ids, spaceId],
+  )
+
+  const snapshot = useCallback(() => {
+    const revs = ids
+      .map((id) => `${id}:${catalogQuery.get(catalogKey(id, spaceId)).get().dataRev}`)
+      .join('\n')
+    const held = cache.current
+    const identity = `${spaceId}\n${key}`
+    if (held.key === identity && held.revs === revs) return held.value
+    const value: Record<string, CatalogModel[]> = {}
+    for (const id of ids) {
+      const models = catalogQuery.get(catalogKey(id, spaceId)).get().data
+      if (models) value[id] = toCatalogModels(models)
+    }
+    cache.current = { key: identity, revs, value }
+    return value
+  }, [ids, key, spaceId])
+
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
+/**
+ * 这条会话记着哪一对 —— 会话事实那一层(`SessionSummary.provider` / `.model` = `SessionMeta.lastProvider` /
+ * `lastModel`,listMeta 交下来的)。搬家前是 `useCurrentModelSelection` 里那两句。
+ */
+function useSessionModel(sessionId: string): SessionModelFact | undefined {
+  const sessions = useSessionsSource((st) => st.sessions)
+  return useMemo(() => findSession(sessions, sessionId), [sessions, sessionId])
+}
+
+/**
+ * 律③逐格:这一型的档位在写盘时,阶梯不可再点。格子与设置面勾选那一行是**同一格**(`settingsKey.model`)——
+ * 同一份设置的同一行,忙态不该有两本账(搬家前在抽屉右栏那张卡里)。
+ */
+function useThinkingSaving(selection: ModelSelection | null): boolean {
+  return useAsyncPending(
+    settingsMutation,
+    selection ? settingsKey.model(selection.provider, selection.model) : '',
+  )
+}
+
+const reads: ModelsReads = {
+  // 旧后端的设置与目录本来就按当前空间认格:不答空间,选择对象一格不加。
+  useSpaceOf: () => undefined,
+  useSessionModel,
+  useProviderOptions,
+  useProviderPrefs,
+  useCatalogRecord,
+  useThinkingSaving,
+}
+
+export const legacyModelsBackend: ModelsBackend = {
+  start,
+  refresh,
+  ensureCatalog,
+  ensureVisibleCatalogs,
+  setSessionModel,
+  confirmSessionModel,
+  rememberDefault,
+  setThinking,
+  reset,
+  reads,
+}
+
+/**
+ * **HMR 退役**(壳 CLAUDE.md 施工纪律):这只文件的模块级副作用是启动闸、换空间订阅与两只 query(各自带监听表)。
+ * 退役复用 `reset()`,不写第二套;生产构建里整段被 tree-shake 掉。
+ */
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    reset()
+  })
+}

@@ -128,10 +128,16 @@ void whenConnected().finally(() => {
   // 它自己是异步的 —— 组件挂上时看到的是 'loading',数据到了自然重渲染。
   void useSessionsSource.getState().start()
   /*
+   * 模型侧同理(S4-b 笔 8 起两种后端下都起,实现经 `data/backends.ts` 挑):旧后端拉设置(名册与目录
+   * 都懒,抽屉打开时才拉,见 `data/models-backend-legacy.ts` 文件头);新后端订上「目录 / 环境旧了」的推送,
+   * 并把当前空间那一份 `models.list` 先问上(后端内存里的一次读,不碰网)。
+   */
+  void useModelsSource.getState().start()
+  /*
    * **以下几项只在旧后端下起**(S4-b 笔 2,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 2):
-   * agent 名册、模型、主题、壳侧资源登记、agent 提醒、凭证锁、工作区列表 —— 它们全走旧接口,新后端下
-   * 没有对应的那一面(模型与读数是笔 8,空间切换是笔 5,其余是 B 组 / 退役)。起了只会各自报一句
-   * 「旧接口不可用」。会话列表与聊天经 `data/backends.ts` 挑实现,两种后端下都起。
+   * agent 名册、主题、壳侧资源登记、agent 提醒、凭证锁、工作区列表 —— 它们全走旧接口,新后端下
+   * 没有对应的那一面(空间切换是笔 5,其余是 B 组 / 退役)。起了只会各自报一句
+   * 「旧接口不可用」。会话列表、聊天与模型经 `data/backends.ts` 挑实现,两种后端下都起。
    */
   if (backendKind() === 'legacy') startLegacyOnlyServices()
   /*
@@ -158,9 +164,6 @@ function startLegacyOnlyServices(): void {
   // agent 名册同理:连通后拉一次(失败自己重试一次就停)。拉不到不挡任何事 ——
   // 顶栏那枚徽退成「默认助手」,菜单里一行灰字说名册不可用。
   void useAgentsSource.getState().start()
-  // 模型侧同理:名册(providers)与设置各拉一次。**模型目录不在这里** ——
-  // 它是每家一次 RPC 的东西,抽屉打开时才拉(见 data/models-source.ts 文件头)。
-  void useModelsSource.getState().start()
   // D2:颜色从主题管道来。同样是异步的 —— 变量表到之前,palette.css 的静态值
   // 先顶着(浏览器直开 / 没连上 core 时它就是最终值,见 theme-source 文件头)。
   void startThemeSource()

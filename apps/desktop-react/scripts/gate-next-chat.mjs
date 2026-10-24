@@ -919,9 +919,18 @@ main().catch((error) => {
  *  · 发一句 → 回答上屏 → 账本里这一轮的 `run/start` 与每一次 `request/recipe` 都是 fake/fake-counted;
  *  · 读数:环知道窗口(可访问名不是「未知」),读数卡上「上下文」是「用量 / 窗口 · n%」、窗口 = 模型卡的
  *    `contextWindow`,「花费」与 `cost.session` 同一个数(格式照 `composer/transitions.formatUsd`);额度那一行不在。
- * 抽屉的行与阶梯都经 `page.evaluate` 派事件(行认 mousedown,阶梯是原生 radio),不动真光标。
+ * 抽屉的行与阶梯都经 `page.evaluate` 派事件(行认 mousedown,阶梯是原生 radio),不动真光标。屏上的字按界面语言
+ * 两种都认(门不钉语言:`SHOWN` 那张表是 `src/i18n/{zh,en}.ts` 里对应那几格的原文)。
  */
 async function stepModelsAndMeter({ page, record, readings }) {
+  // 这一段追加在 `main()` 那一句调用之后,模块级的 const 在它被调到时才初始化是碰巧 —— 表放在函数里。
+  const SHOWN = {
+    thinkOff: ['关', 'Off'],
+    thinkHigh: ['高', 'High'],
+    ringKnown: ['上下文用量', 'Context usage'],
+    meterContext: ['上下文', 'Context'],
+    meterCost: ['花费', 'Spend'],
+  }
   process.stdout.write('\n[+] ⑬ 模型与读数:药丸读环境 → 抽屉换 fake-counted → 阶梯选「高」→ 发一句 → 账本里的模型对、读数卡有数\n')
   const { id: sessionId } = await nextCall(record, 'session', 'create', { title: '庚 · 模型与读数' })
   await ensureOverview(page, `session-row-${sessionId}`)
@@ -975,7 +984,7 @@ async function stepModelsAndMeter({ page, record, readings }) {
   const ledgerAfterSwitch = (await nextCall(record, 'session', 'ledger', { sessionId })).records
   const modelChanged = ledgerAfterSwitch.filter((r) => r.type === 'session/model-changed').at(-1)
   check(
-    modelChanged?.data.providerId === 'fake' && modelChanged.data.modelId === 'fake-counted' && switched.shown.level === '关',
+    modelChanged?.data.providerId === 'fake' && modelChanged.data.modelId === 'fake-counted' && SHOWN.thinkOff.includes(switched.shown.level),
     `账本记了 session/model-changed(fake/fake-counted),药丸「${switched.shown.label}」(缺省不思考 = 关)`,
   )
 
@@ -995,9 +1004,10 @@ async function stepModelsAndMeter({ page, record, readings }) {
     const card = list.models.find((m) => m.providerId === 'fake' && m.id === 'fake-counted')
     const env = await environment()
     const shown = await pill()
-    return card?.thinking.configured === 'high' && env.thinking === 'high' && shown?.level === '高' ? { card, shown } : undefined
+    const checked = await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="model-detail-card"] input[type="radio"]:checked')?.value ?? '')
+    return card?.thinking.configured === 'high' && env.thinking === 'high' && SHOWN.thinkHigh.includes(shown?.level) && checked === 'high' ? { card, shown } : undefined
   }, 15_000, 20)
-  check(true, `models.setThinking 写进空间 ${defaultEnv.spaceId} 的表(configured=${thought.card.thinking.configured}),药丸「${thought.shown.label}」`)
+  check(true, `models.setThinking 写进空间 ${defaultEnv.spaceId} 的表(configured=${thought.card.thinking.configured}),阶梯按下的是 high,药丸「${thought.shown.label}」`)
   // 收起抽屉(再点一次药丸),再发话。
   await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
   await waitFor('抽屉收起', () => page.evaluate(() => !document.querySelector('[data-pane-on] [data-testid="model-detail-card"]')), 10_000, 20)
@@ -1024,7 +1034,7 @@ async function stepModelsAndMeter({ page, record, readings }) {
   }, 15_000, 50)
   const budget = await nextCall(record, 'session', 'budget', { sessionId })
   const expectedCost = `$${formatUsdLikeShell(costSummary.usd)}`
-  const meter = await waitFor('读数卡上「上下文」与「花费」两行都有数,环知道窗口', () => page.evaluate(() => {
+  const meter = await waitFor('读数卡上「上下文」与「花费」两行都有数,环知道窗口', () => page.evaluate((shown) => {
     const panel = document.querySelector('[data-pane-on] [data-testid="composer-panel"]')
     const card = panel?.parentElement?.querySelector('[class*="meterCard"]') ?? document.querySelector('[data-pane-on] [class*="meterCard"]')
     const ring = document.querySelector('[data-pane-on] [role="img"][class*="ctxRing"]')
@@ -1033,18 +1043,22 @@ async function stepModelsAndMeter({ page, record, readings }) {
       key: row.querySelector('[class*="meterKey"]')?.textContent ?? '',
       value: row.querySelector('[class*="meterVal"]')?.textContent ?? '',
     }))
-    const context = rows.find((row) => row.key === '上下文')
-    const spent = rows.find((row) => row.key === '花费')
+    const context = rows.find((row) => shown.meterContext.includes(row.key))
+    const spent = rows.find((row) => shown.meterCost.includes(row.key))
     return context && spent && context.value.includes('/') ? { rows, ring: ring.getAttribute('aria-label') ?? '' } : undefined
-  }), 15_000, 50)
-  const contextRow = meter.rows.find((row) => row.key === '上下文')
-  const costRow = meter.rows.find((row) => row.key === '花费')
+  }, SHOWN), 15_000, 50)
+  const contextRow = meter.rows.find((row) => SHOWN.meterContext.includes(row.key))
+  const costRow = meter.rows.find((row) => SHOWN.meterCost.includes(row.key))
   check(
-    meter.ring === '上下文用量' && /\/ 8k · \d+%$/.test(contextRow.value),
+    SHOWN.ringKnown.includes(meter.ring) && /\/ 8k · \d+%$/.test(contextRow.value),
     `环知道窗口(「${meter.ring}」);上下文那一行「${contextRow.value}」(窗口 = fake-counted 的 contextWindow 8k;budget ${budget?.budget.totalTokens} / 服务商报 ${budget?.usage?.inputTokens})`,
   )
   check(costRow.value === expectedCost, `花费那一行「${costRow.value}」= cost.session 的 ${costSummary.usd}(${costSummary.requests} 次请求)`)
-  check(!meter.rows.some((row) => /额度|余额|已用/.test(row.key + row.value)), '额度那一行不画(新后端的额度以后按服务商加)', meter.rows.map((row) => `${row.key}:${row.value}`).join(' | '))
+  check(
+    meter.rows.every((row) => SHOWN.meterContext.includes(row.key) || SHOWN.meterCost.includes(row.key)),
+    '卡上只有「上下文」「花费」两行:额度那一行不画(新后端的额度以后按服务商加),tokens / 缓存命中这几行新契约里没有按会话的产地',
+    meter.rows.map((row) => `${row.key}:${row.value}`).join(' | '),
+  )
   readings.modelsMeter = { context: contextRow.value, cost: costRow.value }
 }
 
