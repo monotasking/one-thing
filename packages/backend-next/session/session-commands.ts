@@ -4,8 +4,7 @@ import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
 import type { SessionBlob, SessionBudget, SessionStatus } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
-import { messagesOnBranch } from '@onething/contract/session-branch'
-import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
+import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -366,8 +365,17 @@ export class Session {
 
   async branch(input: BranchInput): Promise<{ branchId: string }> {
     this.requireLive()
-    const from = input.fromMessageId === null ? null : this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
-    if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
+    this.requireNoChannel('开分支')
+    return this.exclusively(async () => {
+      this.requireLive()
+      const from = input.fromMessageId === null ? null : this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
+      if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
+      this.requireBranchIdle(from?.branchId ?? ROOT_BRANCH_ID, '开分支')
+      return this.appendBranch(from, input)
+    })
+  }
+
+  private async appendBranch(from: FoldedMessage | null, input: Omit<BranchInput, 'fromMessageId'>): Promise<{ branchId: string }> {
     const branchId = input.branchId ?? randomUUID()
     if (Object.hasOwn(this.state.branches, branchId)) throw new Error(`分支 ${branchId} 在会话 ${this.id} 里已经有了`)
     await this.ledger.append({ type: 'branch/created', data: {
@@ -375,6 +383,16 @@ export class Session {
       ...(input.title === undefined ? {} : { title: input.title }),
     } })
     return { branchId }
+  }
+
+  private requireNoChannel(doing: string): void {
+    const { channel } = this.state.meta
+    if (channel !== undefined) throw new ContractError('CHANNEL_NO_BRANCH', `会话 ${this.id} 接着渠道 ${channel.id},不能${doing}:渠道里只有一条对话`, { channel: channel.id })
+  }
+
+  private requireBranchIdle(branchId: string, doing: string): void {
+    const place = this.places.get(branchId)
+    if (place !== undefined) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 的分支 ${branchId} 正有一轮 ${place.runId} 在跑,不能从这条分支上的消息${doing};等它收场或先中止`, { branchId, runId: place.runId })
   }
 
   async send(input: SendInput): Promise<SendResult> {
@@ -392,15 +410,15 @@ export class Session {
 
   async retry(messageId: string): Promise<RetryResult> {
     this.requireLive()
+    this.requireNoChannel('重试')
     const message = this.state.messages.find((m) => m.id === messageId && !m.deleted)
     if (message === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${messageId},或它已删除`)
     if (message.role !== 'user') throw new ContractError('NOT_A_USER_MESSAGE', `消息 ${messageId} 是模型的回答,不是用户消息;重试给它上面那条用户消息`)
     this.requireModelSees(message.attachments, {})
     const place = await this.exclusively(async () => {
       this.requireLive()
-      const unfinished = messagesOnBranch(this.state, message.branchId).find((m) => m.role === 'assistant' && m.status === 'streaming' && m.seq < message.seq)
-      if (unfinished !== undefined) throw new ContractError('SESSION_RUNNING', `消息 ${messageId} 之前的那一轮 ${unfinished.id} 还没收场,等它收场或先中止再重试`)
-      const { branchId } = await this.branch({ fromMessageId: message.id })
+      this.requireBranchIdle(message.branchId, '重试')
+      const { branchId } = await this.appendBranch(message, {})
       return this.occupy(branchId, message.id, { sessionId: this.id, messageId: message.id })
     })
     const started = await this.startTurn(place, message, {})

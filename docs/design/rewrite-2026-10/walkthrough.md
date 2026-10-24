@@ -37,7 +37,7 @@
 | `provider-call/` | 用服务商干活:登记表 `ProviderRegistry`、调一次模型 `ModelCalls`。 | L2 |
 | `extension/` | 扩展宿主:装载、排序、激活、按阶段分发、合并补丁。 | L2 |
 | `session/` | 一个会话的一切:账本壳、索引、环境、命令面、Run、默认循环、ModelView、会话的 HTTP 路由(`session-routes.ts`,一个接口一行)。 | L3 |
-| `http-server/` | 界面与 CLI 连进来的 HTTP 面,一只 Hono 应用(`@hono/node-server` 起在 node:http 上):Bearer 中间件、`mount(子应用, [契约])`(挂各功能的路由并查契约覆盖)、`GET /api/stream` 一条 SSE、`GET /api/openapi.json`、发现文件 `run/http.json`。 | L4 |
+| `http-server/` | 界面与 CLI 连进来的 HTTP 面,一只 Hono 应用(`@hono/node-server` 起在 node:http 上):Bearer 中间件、`mount(子应用, [契约])`(挂各功能的路由并查契约覆盖)、`GET /api/stream` 一条 SSE、`GET /api/openapi.json`、发现文件 `run/http.json`(带线上协议的版本 `protocolVersion`,常量 `BACKEND_PROTOCOL_VERSION` 在契约 `backend.ts`,从 1 起,契约有不兼容的改动时手动加一;没有这一格的是加它之前的旧后端,客户端借用已经在跑的后端前先比它)。 | L4 |
 | `backend.ts`、`backend-standalone-main.ts` | 装配配方 `assembleBackend()` 与进程入口(按路径把名册交给装配)。 | 包根 |
 | `packages/client-next/` | 客户端 SDK:`Transport`(fetch + Bearer,SSE 用 `eventsource-parser` 切帧)、`Client.of(契约)`、发现文件读取。只引契约。 | 客户端 |
 | `apps/cli-next/` | CLI `onething-next`:`backend start\|stop\|status`、`chat`,其余子命令由契约名册生成;机器优先。只经 SDK。 | 客户端 |

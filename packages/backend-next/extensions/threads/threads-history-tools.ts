@@ -50,7 +50,7 @@ export class HistoryReadTool extends Tool<HistoryReadArgs> {
     const card = args.thread === undefined ? null : await threadOfProject(this.api, ctx.sessionId, args.thread)
     const sessionId = card === null ? project.meta.id : card.id
     const label = card === null ? MAIN_CHAT_LABEL : threadLabel({ ordinal: ordinalOf(card.ordinal), title: card.title })
-    const turns = historyTurns(await this.api.sessions.messagesOnBranch(sessionId), ctx.runId)
+    const turns = historyTurns(await this.api.sessions.get(sessionId), ctx.runId)
     const start = args.fromMessageId === undefined ? Math.max(0, turns.length - args.lastTurns) : turnIndexOf(turns, args.fromMessageId)
     if (start < 0) throw new Error(`${label} 里没有消息 ${args.fromMessageId}(正在跑的这一轮不算);消息 id 要用目录、thread_read 或 ${HISTORY_READ_TOOL} 给出的`)
     const thread = card === null ? null : shortName(ordinalOf(card.ordinal))

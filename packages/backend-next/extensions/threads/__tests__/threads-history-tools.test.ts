@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { formatLocalTime } from '@onething/contract/session-turns'
 import type { Session } from '../../../session/session.js'
-import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { buildWorld, turnWithSteering, type World } from '../../../session/__tests__/session-world.js'
 import { threadsExtension } from '../threads-extension.js'
 import { HISTORY_READ_BUDGET_BYTES } from '../threads-history.js'
 
@@ -39,6 +39,17 @@ describe('历史工具 history_read', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     return { ok: result.ok, text: result.result.text, ...(result.result.fullBytes === undefined ? {} : { fullBytes: result.result.fullBytes }), messageId }
   }
   const timeOf = (session: Session, messageId: string): string => formatLocalTime(session.fold().messages.find((message) => message.id === messageId)!.time)
+
+  it('插话归它插进的那一轮(按分支时间线分轮):一轮一块,块里按时间线排 —— 起头的话、第一步、插的话、第二步;共几轮按这个数', async () => {
+    const project = await newProject()
+    const turn = await turnWithSteering(world, project)
+    const read = await callTool(project, 'history_read', {})
+    const [header, blank, ...block] = read.text.split('\n')
+    expect([header, blank]).toEqual([`主聊天(会话 ${project.id})共 1 轮,这里是第 1 轮:`, ''])
+    expect(block[0]).toBe(`[${timeOf(project, turn.openerId)}] ${turn.openerId}`)
+    expect(block.slice(1).map((line) => (line.startsWith('[出错]') ? '[出错]' : line))).toEqual(['用户: 开始', '助手: 先做第一步', '[调用 read {"path":"missing.txt"}]', '[出错]', '用户: 补充一句', '助手: 收到补充'])
+    expect(read.text).not.toContain(turn.steerId)
+  })
 
   it('history_read 缺省读主聊天最近 5 轮(用户的话、助手文字、工具调用一行与结果、附件名);fromMessageId 从中间读并说从哪接着读;thread 读线程;找不到的消息报错', async () => {
     const project = await newProject()

@@ -58,6 +58,14 @@ const landingProbe = defineExtension({
   },
 })
 
+async function requested(session: Session, runId: string): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    if ((await session.records()).some((r) => r.type === 'request/recipe' && r.data.runId === runId)) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(`等不到 ${runId} 发出请求`)
+}
+
 async function chat(session: Session, ...texts: string[]): Promise<void> {
   for (const text of texts) {
     await session.send({ text })
@@ -117,31 +125,54 @@ describe('重试', () => {
     expect((await rejection(() => doomed.retry(first))).code).toBe('SESSION_NOT_FOUND')
   })
 
-  it('原分支正在跑也照样起:新分支各跑各的,runningBranches 两条;重试正在答的那条消息本身也行;插进在跑那一轮的话之前那一轮没收场,重试它答 SESSION_RUNNING、什么都不记,收场后再试就行', async () => {
+  it('一条分支上有一轮在跑:对这条分支上的消息重试一律答 SESSION_RUNNING、什么都不记(之前收了场的、正在答的、插进去的都一样);收场后再试就行', async () => {
     const session = await world.sessions.create({ id: 'retry-busy' })
     await chat(session, '一')
     const hung = await session.send({ text: '!hang' })
-    const [first, hanging] = usersOf(session)
-    const earlier = await session.retry(first.id)
-    const same = await session.retry(hanging.id)
-    expect((await session.idle(earlier.branchId))?.outcome).toBe('completed')
-    expect(session.status()).toMatchObject({ running: true, runningBranches: [ROOT_BRANCH_ID, same.branchId] })
-    expect(session.abort('user', same.branchId)).toBe(true)
-    await session.idle(same.branchId)
-
+    await requested(session, hung.runId)
     const steered = await session.send({ text: '插一句' })
     expect(steered).toMatchObject({ runId: hung.runId, steered: true })
+    const [first, hanging] = usersOf(session)
     const before = (await session.records()).length
-    const refused = await rejection(() => session.retry(steered.messageId))
-    expect(refused.code).toBe('SESSION_RUNNING')
-    expect(refused.message).toContain(hung.runId)
+    for (const messageId of [first.id, hanging.id, steered.messageId]) {
+      const refused = await rejection(() => session.retry(messageId))
+      expect(refused.code).toBe('SESSION_RUNNING')
+      expect(refused.message).toContain(hung.runId)
+      expect(refused.details).toEqual({ branchId: ROOT_BRANCH_ID, runId: hung.runId })
+    }
     expect(await session.records()).toHaveLength(before)
+    expect(Object.keys(session.fold().branches)).toEqual([ROOT_BRANCH_ID])
 
     expect(session.abort('user', ROOT_BRANCH_ID)).toBe(true)
     await session.idle(ROOT_BRANCH_ID)
     const later = await session.retry(steered.messageId)
     expect((await session.idle(later.branchId))?.outcome).toBe('completed')
     expect(lastRequestUsers()).toEqual(['一', '!hang', '插一句'])
+  })
+
+  it('别的分支在跑不受影响:根分支空闲时重试根分支上的消息照起,新分支与在跑的那条各跑各的、runningBranches 两条;在跑那条分支上的消息照样答 SESSION_RUNNING', async () => {
+    const session = await world.sessions.create({ id: 'retry-other-branch' })
+    await chat(session, '一', '二')
+    const [first, second] = usersOf(session)
+    const side = await session.retry(second.id)
+    await session.idle(side.branchId)
+    const hung = await session.send({ text: '!hang', branchId: side.branchId })
+    const sideMessage = usersOf(session).find((m) => m.branchId === side.branchId)!
+
+    const fromRoot = await session.retry(first.id)
+    expect(session.status()).toMatchObject({ running: true, runningBranches: [side.branchId, fromRoot.branchId] })
+    expect((await session.idle(fromRoot.branchId))?.outcome).toBe('completed')
+    expect(lastRequestUsers()).toEqual(['一'])
+
+    const refused = await rejection(() => session.retry(sideMessage.id))
+    expect(refused.code).toBe('SESSION_RUNNING')
+    expect(refused.details).toEqual({ branchId: side.branchId, runId: hung.runId })
+    expect(session.abort('user', side.branchId)).toBe(true)
+    await session.idle(side.branchId)
+    const later = await session.retry(sideMessage.id)
+    expect(later).toEqual({ branchId: expect.any(String), messageId: sideMessage.id, runId: expect.any(String) })
+    session.abort('user', later.branchId)
+    expect((await session.idle(later.branchId))?.outcome).toBe('aborted')
   })
 
   it('排在别人那一轮后面、自己起了一轮的消息(队列开头):重试的新分支里它照样在这一轮之前,排在同一轮里的后续消息不跟过来', async () => {
@@ -243,6 +274,37 @@ describe('从会话开头开分支(第一条用户消息改了再发)', () => {
     await expect(overHttp.commands.branch({ sessionId: 'from-start' } as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   })
 
+  it('一条分支上有一轮在跑:从这条分支上的消息开分支答 SESSION_RUNNING、什么都不记;从开头开(fromMessageId null)看根分支;别的分支上的消息照开;经 HTTP 也一样;收场后再开就行', async () => {
+    await world.dispose()
+    world = await buildWorld({ http: true })
+    const overHttp = new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(sessionContract)
+    const session = await world.sessions.create({ id: 'branch-busy' })
+    await chat(session, '一')
+    const side = (await session.branch({ fromMessageId: assistantsOf(session)[0].id })).branchId
+    await session.send({ text: '旁支一句', branchId: side })
+    await session.idle(side)
+    const hung = await session.send({ text: '!hang' })
+    await requested(session, hung.runId)
+    const [first] = usersOf(session)
+    const before = (await session.records()).length
+    for (const fromMessageId of [first.id, assistantsOf(session)[0].id, hung.messageId, hung.runId, null]) {
+      const refused = await rejection(() => session.branch({ fromMessageId }))
+      expect(refused.code).toBe('SESSION_RUNNING')
+      expect(refused.details).toEqual({ branchId: ROOT_BRANCH_ID, runId: hung.runId })
+    }
+    await expect(overHttp.commands.branch({ sessionId: 'branch-busy', fromMessageId: first.id })).rejects.toMatchObject({ code: 'SESSION_RUNNING' })
+    expect(await session.records()).toHaveLength(before)
+
+    const sideMessage = usersOf(session).find((m) => m.branchId === side)!
+    const nested = await session.branch({ fromMessageId: sideMessage.id })
+    expect(session.fold().branches[nested.branchId]).toMatchObject({ parentBranchId: side, fromMessageId: sideMessage.id })
+
+    session.abort('user', ROOT_BRANCH_ID)
+    await session.idle(ROOT_BRANCH_ID)
+    const later = await overHttp.commands.branch({ sessionId: 'branch-busy', fromMessageId: hung.runId })
+    expect(session.fold().branches[later.branchId]).toMatchObject({ parentBranchId: ROOT_BRANCH_ID, fromMessageId: hung.runId })
+  })
+
   it('空会话也能从开头开分支;会话删了答 SESSION_NOT_FOUND', async () => {
     const empty = await world.sessions.create({ id: 'from-start-empty' })
     const { branchId } = await empty.branch({ fromMessageId: null })
@@ -251,6 +313,32 @@ describe('从会话开头开分支(第一条用户消息改了再发)', () => {
     expect(lastRequestUsers()).toEqual(['头一句'])
     await world.sessions.delete('from-start-empty')
     expect((await rejection(() => empty.branch({ fromMessageId: null }))).code).toBe('SESSION_NOT_FOUND')
+  })
+})
+
+describe('带渠道的会话不重试、不开分支', () => {
+  const peer = { kind: 'user' as const, id: 'peer-1', name: '小王' }
+
+  it('卡片 channel 不为空的会话:retry 与 branch(落点是消息或 null)都答 CHANNEL_NO_BRANCH、什么都不记,空闲时也一样;经 HTTP 也一样;不带渠道的会话照常', async () => {
+    await world.dispose()
+    world = await buildWorld({ http: true })
+    const overHttp = new Client(new Transport({ baseUrl: world.address!.baseUrl, token: world.address!.token })).of(sessionContract)
+    const im = await world.sessions.create({ id: 'im-chat', channel: { id: 'im', peer } })
+    await chat(im, '在吗')
+    const [asked] = usersOf(im)
+    const before = (await im.records()).length
+    expect((await rejection(() => im.retry(asked.id))).code).toBe('CHANNEL_NO_BRANCH')
+    expect((await rejection(() => im.branch({ fromMessageId: asked.id }))).code).toBe('CHANNEL_NO_BRANCH')
+    expect((await rejection(() => im.branch({ fromMessageId: null }))).code).toBe('CHANNEL_NO_BRANCH')
+    await expect(overHttp.commands.retry({ sessionId: 'im-chat', messageId: asked.id })).rejects.toMatchObject({ code: 'CHANNEL_NO_BRANCH' })
+    await expect(overHttp.commands.branch({ sessionId: 'im-chat', fromMessageId: asked.id })).rejects.toMatchObject({ code: 'CHANNEL_NO_BRANCH' })
+    expect(await im.records()).toHaveLength(before)
+    expect(Object.keys(im.fold().branches)).toEqual([ROOT_BRANCH_ID])
+
+    const plain = await world.sessions.create({ id: 'plain-chat' })
+    await chat(plain, '在吗')
+    const retried = await overHttp.commands.retry({ sessionId: 'plain-chat', messageId: usersOf(plain)[0].id })
+    expect((await plain.idle(retried.branchId))?.outcome).toBe('completed')
   })
 })
 

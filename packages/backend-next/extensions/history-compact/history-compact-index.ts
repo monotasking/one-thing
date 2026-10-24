@@ -1,5 +1,5 @@
 import type { Inline } from '@onething/contract/shapes'
-import { branchTimeline, messagesOnBranch } from '@onething/contract/session-branch'
+import { branchTimeline, type TimelineUser } from '@onething/contract/session-branch'
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
@@ -44,12 +44,13 @@ function firstLine(text: string): string {
 }
 
 export function entryOf(turn: SessionTurn): IndexEntry {
-  const userText = turn.user === null ? '' : firstLine(contentText(turn.user.content))
-  const userLine = [userText, ...(turn.user?.attachments ?? []).map((a) => attachmentLabel(a.name))].filter((s) => s.length > 0).join(' ')
-  const parts = turn.assistants.flatMap((m) => m.parts)
+  const user = turn.entries.find((entry): entry is TimelineUser => entry.kind === 'user')?.message ?? null
+  const userText = user === null ? '' : firstLine(contentText(user.content))
+  const userLine = [userText, ...(user?.attachments ?? []).map((a) => attachmentLabel(a.name))].filter((s) => s.length > 0).join(' ')
+  const parts = turn.entries.flatMap((entry) => (entry.kind === 'step' ? entry.parts : []))
   const assistantLine = parts.flatMap((p) => (p.kind === 'text' ? [firstLine(contentText(p.content))] : [])).find((s) => s.length > 0) ?? ''
   return {
-    time: turn.user?.time ?? null,
+    time: user?.time ?? null,
     user: userLine.length > 0 ? userLine : NO_TEXT,
     assistant: assistantLine.length > 0 ? assistantLine : NO_TEXT,
     tools: parts.filter((p) => p.kind === 'tool').length,
@@ -134,10 +135,10 @@ export async function compactByIndexNow(api: ExtensionApi, gauge: Gauge, input: 
 
 async function rollCandidates(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<RollCandidate[]> {
   const fold = await api.sessions.get(input.sessionId)
-  const onBranch = messagesOnBranch(fold, input.branchId)
-  const { turns } = splitTurns(input.messages, landableOf(branchTimeline(fold, input.branchId)))
+  const timeline = branchTimeline(fold, input.branchId)
+  const { turns } = splitTurns(input.messages, landableOf(timeline))
   const rollable = rollableCount(turns, input.lines.threshold)
-  const sessionTurns = turnsOf(onBranch)
+  const sessionTurns = turnsOf(timeline)
   const summary = await priorSummary(api, input.sessionId, sessionTurns)
   const turnEstimates = turns.map((t) => estimateMessages(t.messages))
   return Array.from({ length: rollable }, (_, i): RollCandidate => {

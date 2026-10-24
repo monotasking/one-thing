@@ -1,22 +1,48 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import type { FoldedAssistantMessage, FoldedUserMessage } from '../session-fold.js'
-import { blobPlaceholder, clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf } from '../session-turns.js'
+import { branchTimeline, type TimelineEntry } from '../session-branch.js'
+import { foldAll } from '../session-fold.js'
+import type { SealedSessionRecord } from '../session-records.js'
+import { blobPlaceholder, clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '../session-turns.js'
 
-const user = (id: string, over: Partial<FoldedUserMessage> = {}): FoldedUserMessage => ({ role: 'user', id, seq: 0, time: 10, branchId: 'main', content: id, attachments: [], source: 'user', origin: { sessionId: 's', messageId: id }, deleted: false, ...over })
-const assistant = (id: string, over: Partial<FoldedAssistantMessage> = {}): FoldedAssistantMessage => ({
-  role: 'assistant', id, seq: 0, time: 20, branchId: 'main', userMessageId: '', origin: { sessionId: 's', messageId: '' }, providerId: 'p', modelId: 'm', environmentBlocks: [],
-  status: 'completed', parts: [], usage: null, requests: 1, readThrough: [], error: null, rejectedReason: null, deleted: false, ...over,
-})
+const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../__fixtures__/ledger-v1')
+
+function readLedger(name: string): SealedSessionRecord[] {
+  return readFileSync(path.join(dir, `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as SealedSessionRecord)
+}
+
+const label = (entry: TimelineEntry): string => (entry.kind === 'user' ? entry.message.id : `${entry.message.id}#${entry.requestIndex ?? '-'}`)
+const shape = (turns: readonly SessionTurn[]): unknown[] => turns.map((turn) => [turn.id, turn.time, turn.run?.id ?? null, turn.entries.map(label)])
+const turnsIn = (records: readonly SealedSessionRecord[]): SessionTurn[] => turnsOf(branchTimeline(foldAll('t', records), 'main'))
 
 describe('按轮切与两头共用的小件', () => {
-  it('turnsOf:一轮 = 一条用户消息加它后面的助手消息;删了的不算;开头没有用户消息的助手消息单成一轮,id 与时间取它自己的', () => {
-    const turns = turnsOf([assistant('a0', { time: 5 }), user('u1'), assistant('a1'), assistant('a1b'), user('gone', { deleted: true }), assistant('a-gone', { deleted: true }), user('u2'), assistant('a2')])
-    expect(turns.map((turn) => [turn.id, turn.time, turn.user?.id ?? null, turn.assistants.map((m) => m.id)])).toEqual([
-      ['a0', 5, null, ['a0']],
-      ['u1', 10, 'u1', ['a1', 'a1b']],
-      ['u2', 10, 'u2', ['a2']],
+  it('turnsOf 按分支时间线分轮:一轮 = 起头的用户消息加那一轮的各步,夹在步之间的话(插话)归这一轮;读点之后没等到下一步就收场的话自成一轮(还没人答);steering-read 金样', () => {
+    const turns = turnsIn(readLedger('steering-read'))
+    expect(shape(turns)).toEqual([
+      ['m1', 7002, 'r1', ['m1', 'r1#0', 'm2', 'r1#1']],
+      ['m3', 7012, 'r2', ['m3', 'r2#0', 'm4', 'r2#1', 'm5', 'r2#2']],
+      ['m6', 7028, 'r3', ['m6', 'r3#0']],
+      ['m7', 7031, null, ['m7']],
     ])
-    expect([turnIndexOf(turns, 'u1'), turnIndexOf(turns, 'a1b'), turnIndexOf(turns, 'a0'), turnIndexOf(turns, 'gone')]).toEqual([1, 1, 0, -1])
+    expect([turnIndexOf(turns, 'm4'), turnIndexOf(turns, 'r2'), turnIndexOf(turns, 'm7'), turnIndexOf(turns, 'ghost')]).toEqual([1, 1, 3, -1])
+  })
+
+  it('老账本(配方没有读点)照时间线分:steering 金样里 m4、m5 都在 r2 的第 1 步之前,归 r2 那一轮;排队的话归为它起的那一轮', () => {
+    expect(shape(turnsIn(readLedger('steering'))).map((turn) => (turn as unknown[])[3])).toEqual([
+      ['m1', 'r1#0', 'm2', 'r1#1'],
+      ['m3', 'r2#0', 'm4', 'm5', 'r2#1'],
+      ['m6'],
+    ])
+    expect(shape(turnsIn(readLedger('origin-queue-notice'))).map((turn) => (turn as unknown[])[3])).toEqual([['m1', 'r1#0'], ['m2', 'r2#0']])
+  })
+
+  it('删了的不在时间线上也就不在轮里;起头的用户消息删了,那一轮从它的第一步起,id 与时间取那一轮的', () => {
+    const records = readLedger('steering-read')
+    const last = records[records.length - 1]
+    const deleted = [...records, { type: 'message/deleted', data: { messageId: 'm1' }, seq: last.seq + 1, time: last.time + 1 } as SealedSessionRecord]
+    expect(shape(turnsIn(deleted))[0]).toEqual(['r1', 7003, 'r1', ['r1#0', 'm2', 'r1#1']])
   })
 
   it('firstLineOf 取第一个非空行并去掉两头空白;clipChars 按码点截,超了留 max − 1 个字加省略号', () => {

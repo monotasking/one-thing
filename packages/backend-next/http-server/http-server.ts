@@ -5,6 +5,7 @@ import { Hono, type Context } from 'hono'
 import { bearerAuth } from 'hono/bearer-auth'
 import { HTTPException } from 'hono/http-exception'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
+import { BACKEND_PROTOCOL_VERSION, type BackendDiscovery } from '@onething/contract/backend'
 import { COMMON_ERRORS, ContractError, OPENAPI_PATH, STREAM_PATH, callPath, type CommonErrorCode, type Contract, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { JobRunner } from '@onething/backend-next/job'
@@ -13,13 +14,12 @@ import type { Sessions } from '@onething/backend-next/session'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
 import { loopbackCors } from './http-server-cors.js'
-import { removeDiscoveryIfMine, writeDiscovery, type DiscoveryRecord } from './http-server-discovery.js'
+import { removeDiscoveryIfMine, writeDiscovery } from './http-server-discovery.js'
 import { openApiDocument } from './http-server-openapi.js'
 
 export { invalidInput } from './http-server-invalid-input.js'
 export { openApiDocument } from './http-server-openapi.js'
 export { writeDiscovery, removeDiscoveryIfMine, discoveryFile } from './http-server-discovery.js'
-export type { DiscoveryRecord } from './http-server-discovery.js'
 
 export interface HttpServerOptions {
   readonly storage: Storage
@@ -103,7 +103,7 @@ export class HttpServer {
     this.unsubscribe.push(this.options.sessions.onAppended((info) => this.broadcast({ kind: 'record', sessionId: info.sessionId, record: info.record })))
     this.unsubscribe.push(this.options.signals.onAny((name, payload) => this.broadcast({ kind: 'signal', name, payload })))
     this.unsubscribe.push(this.options.jobs.onAppended((info) => this.broadcast({ kind: 'job', jobId: info.jobId, record: info.record })))
-    const record: DiscoveryRecord = { host, port, token: this.token, pid: process.pid, startedAt: this.options.now(), owner: 'backend-next' }
+    const record: BackendDiscovery = { host, port, token: this.token, pid: process.pid, startedAt: this.options.now(), owner: 'backend-next', protocolVersion: BACKEND_PROTOCOL_VERSION }
     await writeDiscovery(this.options.storage, record)
     this.options.log.info('http listening', { host, port })
     return this.address

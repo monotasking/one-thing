@@ -38,7 +38,6 @@ S3-1 做到一半新进的(下一批修):
 | B31 | macOS 上 fs.watch 刚建好、或进程里正在加别的 watcher 时,文件改动可能收不到(设置、agent 文件、AGENTS.md),要等下一次改动才生效(B28 时压力脚本 25 次丢 1 次) | 建 watcher 后补读一次,或定一个兜底重读 | `settings/settings-file.ts`、`extension/extension-files.ts` |
 | B29 | bash 伪终端的留账:① macOS 上 `node-pty` 每次只交几个字节,吞吐约 2MB/s(`yes \| head -c 50000000` 34 秒、`seq 1 2000000` 3.5 秒),输出很多的命令明显变慢;② 临时目录根 `<系统临时目录>/onething` 在 Linux 多人共用 `/tmp` 时能被别人抢先建,只有会话那一层是 0700;③ `node-pty` 能在 Linux CI 上加载后,旧后端那几条从没在 Linux 真跑过的伪终端测试会第一次真跑,可能红 | ① 遇到慢命令时;② 上 Linux 前;③ CI 第一次跑时看 | `toolkit/tools/toolkit-tool-bash-terminal.ts`、旧后端终端测试 |
 | B32 | 成本扩展的派生用量账 `ext/cost/derived/usage.json` 不在时(换到新后端的真店、或这份文件被删),后端启动就在后台把每本账都打开重建:S4-b 笔 3 的夹具 600 多条会话实测把冷载量成了热的,也占住启动后的事件循环 | 重建改成懒的(用到才算)或限速分批、不在启动时一次打开全部 | `extensions/cost/` |
-| B35 | 契约 `turnsOf` 还按折账次序分轮,跑着时用户再发的话被算成单独的一轮;目录压缩的轮表、threads 工具用它,与 U55 的分支时间线(`branchTimeline`)口径不一 | 改成按时间线分轮(一轮 = 它的各步,夹在步之间的用户消息归这一轮) | `packages/contract/`(`turnsOf`)、`extensions/history-compact/`、`extensions/threads/` |
 
 
 ## 二、等对应批次

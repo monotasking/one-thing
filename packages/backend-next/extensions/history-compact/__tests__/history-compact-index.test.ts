@@ -2,13 +2,15 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { branchTimeline, type TimelineEntry } from '@onething/contract/session-branch'
 import type { FoldedAssistantMessage, FoldedUserMessage } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { formatLocalTime, turnsOf } from '@onething/contract/session-turns'
 import { defineExtension } from '@onething/backend-next/extension'
 import { createStderrLogger } from '@onething/backend-next/logging'
 import { assembleBackend, type Backend } from '../../../backend.js'
 import type { Session } from '../../../session/session.js'
-import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { buildWorld, turnWithSteering, type World } from '../../../session/__tests__/session-world.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../fake-provider/fake-provider-extension.js'
 import { historyCompactExtension } from '../history-compact-extension.js'
 import { INDEX_LEDGER_NOTE, buildIndex, entryOf, isIndexText, renderEntry, renderIndex } from '../history-compact-index.js'
@@ -98,6 +100,20 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(auxPurposes()).toEqual([])
   })
 
+  it('插话归它插进的那一轮(按分支时间线分轮):目录里那一轮只有一行(起头那句的 id),插的话不单成一行、不多计一轮', async () => {
+    const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
+    const turn = await turnWithSteering(world, session)
+    await chat(session, 2, 9)
+    const [summary, ...more] = await summaries(session)
+    expect(more).toEqual([])
+    const lines = summary.split('\n')
+    expect(lines[0]).toBe(`此前 ${lines.length - 2} 轮已滚出上下文。`)
+    expect(lines[2]).toMatch(new RegExp(`^- \\[[^\\]]+\\] 用户: 开始 → 助手: 先做第一步 \\(工具 1 次\\) #${turn.openerId}$`))
+    expect(lines.slice(3).map((line) => /用户: (第\d+轮)/.exec(line)?.[1])).toEqual(Array.from({ length: lines.length - 3 }, (_, i) => `第${i + 2}轮`))
+    expect(summary).not.toContain('补充一句')
+    expect(summary).not.toContain(turn.steerId)
+  })
+
   it('目录只取这一轮所在分支上的轮:早先从第 2 轮开出去的分支里聊的两轮不进根分支的目录、不计进总数', async () => {
     const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     await chat(session, 1, 2)
@@ -133,7 +149,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(lines.map((l) => l.slice(0, 2))).toEqual([[`此前 ${first} 轮已滚出上下文。`, INDEX_LEDGER_NOTE], [`此前 ${second} 轮已滚出上下文。`, INDEX_LEDGER_NOTE]])
     expect(lines[1].slice(2, 2 + first)).toEqual(lines[0].slice(2))
     expect(lines[1].slice(2).map((l) => /用户: (第\d+轮)/.exec(l)?.[1])).toEqual(Array.from({ length: second }, (_, i) => `第${i + 1}轮`))
-    const turns = turnsOf(session.fold().messages)
+    const turns = turnsOf(branchTimeline(session.fold(), ROOT_BRANCH_ID))
     expect(all).toEqual([renderIndex(buildIndex(turns, first, null)), renderIndex(buildIndex(turns, second, null))])
     expect(await ownRecords(session)).toEqual([])
     expect(auxPurposes()).toEqual([])
@@ -308,10 +324,12 @@ describe('目录的纯函数', () => {
     role: 'assistant', id: 'r', seq: 2, time: 0, branchId: 'main', userMessageId: 'u', origin: { sessionId: 's', messageId: 'u' }, providerId: 'fake', modelId: 'fake-1', environmentBlocks: [],
     status: 'completed', parts, usage: null, requests: 1, readThrough: [], error: null, rejectedReason: null, deleted: false,
   })
-  const turnOf = (u: FoldedUserMessage | null, assistants: readonly FoldedAssistantMessage[]) => turnsOf([...(u === null ? [] : [u]), ...assistants])[0]
+  const said = (message: FoldedUserMessage): TimelineEntry => ({ kind: 'user', message, at: message.seq })
+  const step = (message: FoldedAssistantMessage): TimelineEntry => ({ kind: 'step', message, requestIndex: 0, parts: message.parts, at: message.seq })
+  const turnOf = (u: FoldedUserMessage | null, assistants: readonly FoldedAssistantMessage[]) => turnsOf([...(u === null ? [] : [said(u)]), ...assistants.map(step)])[0]
   const numbered = (count: number) => turnsOf(Array.from({ length: count }, (_, i) => [
-    user({ id: `u${i + 1}`, seq: 2 * i + 1, content: `第${i + 1}轮` }),
-    { ...assistant([{ kind: 'text', requestIndex: 0, content: `ok${i + 1}`, truncated: false }]), id: `r${i + 1}`, seq: 2 * i + 2, userMessageId: `u${i + 1}` },
+    said(user({ id: `u${i + 1}`, seq: 2 * i + 1, content: `第${i + 1}轮` })),
+    step({ ...assistant([{ kind: 'text', requestIndex: 0, content: `ok${i + 1}`, truncated: false }]), id: `r${i + 1}`, seq: 2 * i + 2, userMessageId: `u${i + 1}` }),
   ]).flat())
   const row = (n: number): string => `- [10-17 09:12] 用户: 第${n}轮 → 助手: ok${n} #u${n}`
 

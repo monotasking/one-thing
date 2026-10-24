@@ -1,5 +1,6 @@
-import type { FoldedAssistantMessage, FoldedMessage, FoldedPart, FoldedUserMessage } from '@onething/contract/session-fold'
-import type { ToolResult } from '@onething/contract/session-records'
+import { branchTimeline } from '@onething/contract/session-branch'
+import type { FoldedAssistantMessage, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID, type ToolResult } from '@onething/contract/session-records'
 import { blobPlaceholder, clipChars, contentText, formatLocalTime, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 
 export const HISTORY_READ_TOOL = 'history_read'
@@ -19,8 +20,8 @@ export interface ReadInput {
   readonly count: number
 }
 
-export function historyTurns(messages: readonly FoldedMessage[], callerRunId: string): SessionTurn[] {
-  return turnsOf(messages).filter((turn) => !turn.assistants.some((assistant) => assistant.id === callerRunId))
+export function historyTurns(fold: FoldedSession, callerRunId: string): SessionTurn[] {
+  return turnsOf(branchTimeline(fold, ROOT_BRANCH_ID)).filter((turn) => turn.run?.id !== callerRunId)
 }
 
 export function renderRead(input: ReadInput): string {
@@ -54,20 +55,14 @@ export function renderRead(input: ReadInput): string {
 }
 
 function renderTurnBlock(turn: SessionTurn): string {
-  const lines = turn.user === null ? [] : userLines(turn.user)
-  for (const assistant of turn.assistants) lines.push(...assistantLines(assistant))
-  return [`[${formatLocalTime(turn.time)}] ${turn.id}`, ...lines].join('\n')
+  const lines = turn.entries.flatMap((entry) => (entry.kind === 'user' ? userLines(entry.message) : entry.parts.flatMap(partLines)))
+  const ending = turn.run === null ? null : endingOf(turn.run)
+  return [`[${formatLocalTime(turn.time)}] ${turn.id}`, ...lines, ...(ending === null ? [] : [ending])].join('\n')
 }
 
 function userLines(user: FoldedUserMessage): string[] {
   const speaker = user.source === 'user' ? '用户' : `用户(${user.source})`
   return [...spoken(speaker, contentText(user.content)), ...user.attachments.map((attachment) => `[附件 ${attachment.name}]`)]
-}
-
-function assistantLines(message: FoldedAssistantMessage): string[] {
-  const lines = message.parts.flatMap(partLines)
-  const ending = endingOf(message)
-  return ending === null ? lines : [...lines, ending]
 }
 
 function partLines(part: FoldedPart): string[] {

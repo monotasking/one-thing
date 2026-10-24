@@ -1,33 +1,33 @@
-import type { FoldedAssistantMessage, FoldedMessage, FoldedUserMessage } from './session-fold.js'
+import type { TimelineEntry, TimelineUser } from './session-branch.js'
+import type { FoldedAssistantMessage } from './session-fold.js'
 import type { Inline, Ref } from './shapes.js'
 
 export interface SessionTurn {
   readonly id: string
   readonly time: number
-  readonly user: FoldedUserMessage | null
-  readonly assistants: readonly FoldedAssistantMessage[]
+  readonly run: FoldedAssistantMessage | null
+  readonly entries: readonly TimelineEntry[]
 }
 
-export function turnsOf(messages: readonly FoldedMessage[]): SessionTurn[] {
-  const turns: Array<{ user: FoldedUserMessage | null; assistants: FoldedAssistantMessage[] }> = []
-  for (const message of messages) {
-    if (message.deleted) continue
-    if (message.role === 'user') {
-      turns.push({ user: message, assistants: [] })
+export function turnsOf(timeline: readonly TimelineEntry[]): SessionTurn[] {
+  const turns: Array<{ run: FoldedAssistantMessage | null; entries: TimelineEntry[] }> = []
+  let waiting: TimelineUser[] = []
+  for (const entry of timeline) {
+    if (entry.kind === 'user') {
+      waiting.push(entry)
       continue
     }
     const current = turns.at(-1)
-    if (current === undefined) turns.push({ user: null, assistants: [message] })
-    else current.assistants.push(message)
+    if (current !== undefined && current.run?.id === entry.message.id) current.entries.push(...waiting, entry)
+    else turns.push({ run: entry.message, entries: [...waiting, entry] })
+    waiting = []
   }
-  return turns.map((turn) => {
-    const opener = turn.user ?? turn.assistants[0]
-    return { id: opener.id, time: opener.time, user: turn.user, assistants: turn.assistants }
-  })
+  if (waiting.length > 0) turns.push({ run: null, entries: waiting })
+  return turns.map(({ run, entries }) => ({ id: entries[0].message.id, time: entries[0].message.time, run, entries }))
 }
 
 export function turnIndexOf(turns: readonly SessionTurn[], messageId: string): number {
-  return turns.findIndex((turn) => turn.id === messageId || turn.assistants.some((assistant) => assistant.id === messageId))
+  return turns.findIndex((turn) => turn.entries.some((entry) => entry.message.id === messageId))
 }
 
 const FAILURE_REASON_CHARS = 60

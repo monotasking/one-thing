@@ -111,7 +111,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.object({ id: z.string() }),
     },
     branch: {
-      description: '从一条消息处开一条分支:记 branch/created,父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的(MESSAGE_NOT_FOUND)。fromMessageId 写 null 是从会话开头开:父分支是根分支 main,记的 fromMessageId 也是 null,分支的历史是空的,之后往它 send 就是从头另起(第一条用户消息「改了再发」就这样:从开头开分支、发改过的那句);fromMessageId 必须写,不写不算从开头',
+      description: '从一条消息处开一条分支:记 branch/created,父分支是那条消息所在的分支。分支里的模型历史 = 父分支链上到这条消息为止(含)的部分 + 分支自己的消息;父分支之后的消息看不到。消息必须是这个会话里存在、没删的(MESSAGE_NOT_FOUND)。fromMessageId 写 null 是从会话开头开:父分支是根分支 main,记的 fromMessageId 也是 null,分支的历史是空的,之后往它 send 就是从头另起(第一条用户消息「改了再发」就这样:从开头开分支、发改过的那句);fromMessageId 必须写,不写不算从开头。消息所在的那条分支(从开头开的看根分支 main)正有一轮在跑时答 SESSION_RUNNING、什么都不记,不管消息是那一轮的还是更早的,先等它收场或先中止;别的分支在跑不影响。带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能开分支,答 CHANNEL_NO_BRANCH',
       input: z.object({ sessionId: z.string().min(1), fromMessageId: z.string().min(1).nullable(), title: z.string().optional() }),
       output: z.object({ branchId: z.string() }),
     },
@@ -121,7 +121,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.object({ messageId: z.string(), runId: z.string(), steered: z.boolean(), queued: z.boolean() }),
     },
     retry: {
-      description: '重试:让模型对一条用户消息再答一次。从这条消息处(含)开一条新分支(记 branch/created,父分支是这条消息所在的分支,没有标题),不加新的用户消息,直接在新分支上跑一轮:run/start 记新分支、userMessageId 是这条消息;这一轮模型看到的历史到这条消息为止(含它),原来的回答和之后的消息都留在原分支上,切回原分支照旧接着聊(「改了再发」是同一套分支:从这条消息之前那条开分支、往新分支 send 新文字)。只收用户消息:不在这个会话里或已删答 MESSAGE_NOT_FOUND,是模型的回答答 NOT_A_USER_MESSAGE。新分支刚开、上面没有别的轮,所以原分支(或别的分支)正在跑也照样起、各跑各的;只有这条消息之前还有一轮没收场时(它是插进那一轮的话,或排在那一轮后面的)答 SESSION_RUNNING,什么都不记。这一轮的来源是这个会话自己(重试是用户在这里做的),回答不往别的会话推。这条消息带的图片或 PDF 会话现在的模型看不了答 ATTACHMENT_UNSUPPORTED_BY_MODEL,不开分支。之后这一轮与 send 起的一样:流式块、账本记录、信号都照常,在这条新分支上 send 就是接着它聊,abort / inFlight 给这条分支的 id;turnSetup 被扩展拒发答 RUN_REJECTED(分支与 run/rejected 已落账)。答新分支 branchId、被重答的这条消息 messageId 与这一轮的 runId',
+      description: '重试:让模型对一条用户消息再答一次。从这条消息处(含)开一条新分支(记 branch/created,父分支是这条消息所在的分支,没有标题),不加新的用户消息,直接在新分支上跑一轮:run/start 记新分支、userMessageId 是这条消息;这一轮模型看到的历史到这条消息为止(含它),原来的回答和之后的消息都留在原分支上,切回原分支照旧接着聊(「改了再发」是同一套分支:从这条消息之前那条开分支、往新分支 send 新文字)。只收用户消息:不在这个会话里或已删答 MESSAGE_NOT_FOUND,是模型的回答答 NOT_A_USER_MESSAGE。这条消息所在的分支正有一轮在跑时答 SESSION_RUNNING、什么都不记,不管这条消息是那一轮在答的、插进那一轮的还是更早的,先等它收场或先中止;别的分支在跑不影响,新分支是新的槽、各跑各的。带渠道的会话(卡片 channel 不为 null)不能重试,答 CHANNEL_NO_BRANCH。这一轮的来源是这个会话自己(重试是用户在这里做的),回答不往别的会话推。这条消息带的图片或 PDF 会话现在的模型看不了答 ATTACHMENT_UNSUPPORTED_BY_MODEL,不开分支。之后这一轮与 send 起的一样:流式块、账本记录、信号都照常,在这条新分支上 send 就是接着它聊,abort / inFlight 给这条分支的 id;turnSetup 被扩展拒发答 RUN_REJECTED(分支与 run/rejected 已落账)。答新分支 branchId、被重答的这条消息 messageId 与这一轮的 runId',
       input: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1) }),
       output: z.object({ branchId: z.string(), messageId: z.string(), runId: z.string() }),
     },
@@ -232,7 +232,8 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
   errors: {
     SESSION_NOT_FOUND: '没有这个会话;命令对已删除的会话也答这个(查询照旧读得到)',
     SESSION_HAS_CHILDREN: '项目里还有没删的线程:删项目、换项目的工作目录都要先删线程',
-    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试时是那条消息之前还没收场的那一轮',
+    SESSION_RUNNING: '有轮在跑,要等它收场或先中止:换工作目录时是这个会话的任何一轮;重试与开分支时是那条消息所在分支(从开头开的看根分支)上的那一轮,details 带 branchId 与 runId',
+    CHANNEL_NO_BRANCH: '带渠道的会话(卡片 channel 不为 null,接微信这类 IM 的)不能重试、不能开分支:渠道里只有一条对话,另开分支的回答不知道该不该发回去',
     TITLE_EMPTY: '标题去掉首尾空白后是空的',
     MODEL_NOT_FOUND: '模型列表(models.list)里没有这个服务商的这个模型',
     WORKDIR_FOLLOWS_PROJECT: '线程的工作目录永远跟项目的,不能单独换',

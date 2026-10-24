@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { backendContract } from '@onething/contract/backend'
+import { BACKEND_PROTOCOL_VERSION, backendContract } from '@onething/contract/backend'
 import { modelsContract } from '@onething/contract/models'
 import { Hono } from 'hono'
 import { CORE_CONTRACTS } from '@onething/contract/contract-roster'
@@ -51,6 +51,14 @@ describe('HTTP 面', () => {
     await expect(bad.of(backendContract).queries.status({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     await backend.dispose()
     expect(await readDiscovery(path.join(root, 'store'))).toBeNull()
+  })
+
+  it('发现文件带线上协议的版本 protocolVersion = 契约的 BACKEND_PROTOCOL_VERSION(从 1 起);其余几格照旧,文件 0600', async () => {
+    const file = path.join(root, 'store', 'run', 'http.json')
+    const written = JSON.parse(await fs.readFile(file, 'utf8')) as Record<string, unknown>
+    expect(BACKEND_PROTOCOL_VERSION).toBe(1)
+    expect(written).toEqual({ host: '127.0.0.1', port: backend.address()?.port, token: backend.address()?.token, pid: process.pid, startedAt: expect.any(Number), owner: 'backend-next', protocolVersion: BACKEND_PROTOCOL_VERSION })
+    expect((await fs.stat(file)).mode & 0o777).toBe(0o600)
   })
 
   it('入参不合契约是 INVALID_INPUT;没有的会话是契约里的固定错误码;没有的路径是 NOT_FOUND', async () => {

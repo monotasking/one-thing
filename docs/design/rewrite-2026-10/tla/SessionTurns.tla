@@ -28,7 +28,8 @@ CONSTANTS
   AllowFork, AutoCompact, ManualCompact, AllowAbort, AllowDelete, AllowFail,
   StepOrder,       \* "atRequest":一步的输出排在它发请求那一刻;"atRecord":排在它自己落账那一刻
   QueuedOrder,     \* "atRunStart":排队的话排在它那一轮开始处;"atArrival":排在它到达处
-  GuardForkInRun,  \* TRUE = 开分支时拒绝落在没收场那一轮里的分叉点(候选修法)
+  ForkGuard,       \* "none" = 10-24 之前的契约:开分支不查,重试只拒「这条消息之前有一轮没收场」;
+                   \* "busyBranch" = U57:分叉点所在的分支(从开头开的看 b0)有一轮在跑,重试与开分支都拒
   OldEndOrder,     \* TRUE = 旧收场顺序:先记 run/end,下一步才放槽
   OldSteerMark,    \* TRUE = 旧插话标记:读点只在第一次读账本时记
   LateRecipe       \* TRUE = 配方晚一步才落账,读点与这一步的位置取配方的位置(而不是读账本那一刻)
@@ -398,11 +399,16 @@ Abort(b) ==
      IN EndRun(r, "aborted", base)
   /\ UNCHANGED <<fork, mc, msgs, deleting, deleted, lastHist, lastStep, lastCmp, cover, viol>>
 
+(* 分叉点都在 b0 上(从开头开的也看 b0):U57 下 b0 有一轮在跑就拒,不管分叉点是哪一条。 *)
+BranchIdle(b) == slot[b] = 0
+
 (* 重试:从 b0 上的用户消息 m(含)开 b1,不记新消息,直接在 b1 上起一轮。 *)
+RetryOK(m) == IF ForkGuard = "busyBranch" THEN BranchIdle("b0") ELSE ~InUnfinishedRun(m, "b0")
+
 Retry(m) ==
   /\ AllowFork /\ ~fork.exists /\ ~deleting /\ nextRun <= MaxRuns
   /\ m \in DOMAIN ledger /\ ledger[m].t = "msg" /\ ledger[m].br = "b0" /\ Placed(m)
-  /\ ~InUnfinishedRun(m, "b0")
+  /\ RetryOK(m)
   /\ ledger' = Append(ledger, ForkRec)
   /\ fork' = [exists |-> TRUE, kind |-> "msg", point |-> m, snap |-> InheritedSet("msg", m)]
   /\ runs' = [runs EXCEPT ![nextRun] = [NoRun EXCEPT !.phase = "ready", !.br = "b1", !.src = "me",
@@ -411,11 +417,8 @@ Retry(m) ==
   /\ nextRun' = nextRun + 1
   /\ UNCHANGED <<queue, mc, msgs, deleting, deleted, lastHist, lastStep, lastCmp, cover, abandoned, viol>>
 
-(* session.branch:从会话开头、一条消息、或一轮的回答处开 b1(契约没有「正在跑」的检查)。 *)
-ForkPointOK(kind, point) ==
-  CASE kind = "msg" -> ~GuardForkInRun \/ ~InUnfinishedRun(point, "b0")
-    [] kind = "run" -> ~GuardForkInRun \/ runs[point].phase \in Ended
-    [] OTHER -> TRUE
+(* session.branch:从会话开头、一条消息、或一轮的回答处开 b1。"none" 时不查「正在跑」。 *)
+BranchOK == ForkGuard = "none" \/ BranchIdle("b0")
 
 ForkPoints ==
   {<<"null", 0>>}
@@ -424,15 +427,15 @@ ForkPoints ==
 
 Branch ==
   /\ AllowFork /\ ~fork.exists /\ ~deleting
+  /\ BranchOK
   /\ \E fp \in ForkPoints :
-       /\ ForkPointOK(fp[1], fp[2])
        /\ ledger' = Append(ledger, ForkRec)
        /\ fork' = [exists |-> TRUE, kind |-> fp[1], point |-> fp[2],
                    snap |-> IF fp[1] = "null" THEN {} ELSE InheritedSet(fp[1], fp[2])]
   /\ UNCHANGED <<runs, slot, queue, mc, msgs, nextRun, deleting, deleted, lastHist, lastStep, lastCmp,
                  cover, abandoned, viol>>
 
-(* 换工作目录 / 手动压缩在有轮在跑时被答 SESSION_RUNNING:只记它是不是「冤枉」的。 *)
+(* 换工作目录 / 手动压缩 / U57 的重试与开分支在有轮在跑时被答 SESSION_RUNNING:只记它是不是「冤枉」的。 *)
 BusyReply ==
   /\ AnySlot /\ ~deleting
   /\ viol' = IF StaleBusy THEN viol \cup {"staleBusy"} ELSE viol
