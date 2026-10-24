@@ -85,7 +85,7 @@ export const toolOutputSignalSchema = z.object({
 
 export const inFlightSchema = z.object({
   runId: z.string(),
-  parts: z.array(z.object({ requestIndex: z.number(), partIndex: z.number(), kind: z.enum(['text', 'reasoning', 'image', 'tool_input']), text: z.string(), tool: z.object({ id: z.string(), name: z.string() }).optional() })),
+  parts: z.array(z.object({ requestIndex: z.number(), partIndex: z.number(), kind: z.enum(['text', 'reasoning', 'image', 'tool_input']), text: z.string(), seq: z.number(), tool: z.object({ id: z.string(), name: z.string() }).optional() })),
 }).nullable()
 
 export type InFlight = z.infer<typeof inFlightSchema>
@@ -197,7 +197,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.array(permissionCardSchema),
     },
     inFlight: {
-      description: '一条分支(branchId 不给 = 根分支)在飞那一轮已收到但还没结束的块(断线重连补半截回复)',
+      description: '一条分支(branchId 不给 = 根分支)在飞那一轮还没结束的块(断线重连补半截回复):每块的 text 是已经经 part.chunk 发出去的文字(还攒在 16ms 批里没发的不算),seq 是最后发出的那一批的 seq;之后到的 part.chunk 帧 seq 不大于它的丢掉、正好大一的接上,拼起来就是全文。还没发出过一批的块不列;块结束后不再列(全文在账本里:文字与思考在 part/end,工具参数在 toolCall/call)',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
       output: inFlightSchema,
     },
@@ -213,7 +213,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     },
   },
   signals: {
-    'part.chunk': { description: '流式块', payload: partChunkSignalSchema, recover: 'inFlight' },
+    'part.chunk': { description: '流式块:同一个块收到的文字约 16ms 合成一批发一帧,seq 按块从 1 数;块结束、出错或中止时先把攒着的发出去,所以一个块的最后一帧先于它的 part/end 记录;掉线期间的用 inFlight 补(它带已发出的文字与最后一批的 seq)', payload: partChunkSignalSchema, recover: 'inFlight' },
     'tool.output': { description: '工具跑着时的实时原始输出(bash 是终端里的原样输出,带颜色与光标控制),约 16ms 一批、seq 从 1 数;不落账,掉线期间的不补,工具结束后的结果在账本的 toolCall/result 里', payload: toolOutputSignalSchema, recover: null },
     'session.environment-changed': { description: '会话环境变了', payload: z.object({ sessionId: z.string() }), recover: 'environment' },
     'session.notice': { description: '会话里记了一条通知(notice/posted):别的会话替它干完的活的最终回复、要授权、状态或文件;通知不让这个会话跑一轮,下次跑时模型看得到它', payload: z.object({ sessionId: z.string(), id: z.string(), kind: z.enum(['reply', 'permission', 'status', 'file']) }), recover: 'get' },

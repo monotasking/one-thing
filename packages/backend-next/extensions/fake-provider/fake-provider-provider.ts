@@ -1,9 +1,12 @@
-import { NO_THINKING, Provider, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall, type Tokenizer } from '@onething/backend-next/extension'
+import { NO_THINKING, Provider, type ExtensionApi, type ModelInfo, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall, type Tokenizer } from '@onething/backend-next/extension'
+
+type FakeClock = Pick<ExtensionApi['clock'], 'setTimeout'>
 
 export interface FakeScriptedPart {
   readonly kind: 'text' | 'reasoning'
   readonly text: string
   readonly chunkSize?: number
+  readonly paceMs?: number
   readonly annotations?: Readonly<Record<string, unknown>>
 }
 
@@ -21,6 +24,10 @@ export class FakeProvider extends Provider {
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
   readonly requests: ProviderStreamRequest[] = []
   private readonly queue: FakeScriptedResponse[] = []
+
+  constructor(private readonly clock: FakeClock) {
+    super()
+  }
 
   script(responses: readonly FakeScriptedResponse[]): void {
     this.queue.push(...responses)
@@ -52,7 +59,8 @@ export class FakeProvider extends Provider {
       for (let offset = 0; offset < part.text.length; offset += size) {
         if (request.signal.aborted) throw abortError()
         sink.chunk(partIndex, part.text.slice(offset, offset + size))
-        await Promise.resolve()
+        if (part.paceMs === undefined) await Promise.resolve()
+        else await pause(this.clock, part.paceMs, request.signal)
       }
       if (scripted.hangUntilAbort) {
         await new Promise<void>((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
@@ -90,6 +98,7 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   if (lines !== null) return lineResponse(lines, request, texts.length) ?? echo
   const directive = parseDirective(last)
   if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
+  if (directive?.kind === 'stream') return { parts: [{ kind: 'text', text: STREAM_DIGITS.repeat(Math.ceil(directive.chars / STREAM_DIGITS.length)).slice(0, directive.chars), chunkSize: 1, paceMs: directive.paceMs }] }
   const calledAlready = request.messages.some((m) => m.role === 'assistant' && m.content.some((p) => p.kind === 'tool_use'))
   if (directive?.kind === 'tool' && !calledAlready) return { toolCalls: [{ id: `fake-call-${texts.length}`, name: directive.name, args: directive.args }] }
   return echo
@@ -101,9 +110,19 @@ interface ToolDirective {
   readonly args: unknown
 }
 
-function parseDirective(text: string): { kind: 'hang' } | ToolDirective | null {
+interface StreamDirective {
+  readonly kind: 'stream'
+  readonly chars: number
+  readonly paceMs: number
+}
+
+const STREAM_DIGITS = '0123456789'
+
+function parseDirective(text: string): { kind: 'hang' } | StreamDirective | ToolDirective | null {
   const trimmed = text.trim()
   if (trimmed === '!hang') return { kind: 'hang' }
+  const stream = /^!stream\s+(\d+)\s+(\d+)$/.exec(trimmed)
+  if (stream !== null) return { kind: 'stream', chars: Number(stream[1]), paceMs: Number(stream[2]) }
   return toolDirective(trimmed)
 }
 
@@ -143,6 +162,20 @@ const WORD_COUNT: Tokenizer = {
 
 function countChars(request: ProviderStreamRequest): number {
   return request.system.length + request.messages.reduce((n, m) => n + JSON.stringify(m.content).length, 0)
+}
+
+function pause(clock: FakeClock, ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const onAbort = (): void => {
+      cancel()
+      resolve()
+    }
+    const cancel = clock.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 function abortError(): Error {

@@ -1,9 +1,10 @@
 import type { BudgetSegment, RequestBudget, Usage } from '@onething/contract/session-records'
 import type { ModelContentPart, ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
+import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { ModelInfo, ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart } from '@onething/backend-next/provider'
-import type { SignalBus } from '@onething/backend-next/signal'
+import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
 import type { ProviderRegistry } from './provider-call-registry.js'
 
 export interface ModelStreamInput {
@@ -51,6 +52,16 @@ export interface PartChunkSignal {
 
 export const PART_CHUNK_SIGNAL = 'part.chunk'
 
+type PartChunkSource = Omit<PartChunkSignal, 'text' | 'seq'>
+
+interface OpenPart {
+  readonly kind: PartKind
+  readonly startedAt: number
+  readonly batch: SignalBatch<PartChunkSource>
+  text: string
+  chunks: number
+}
+
 export interface CompleteInput {
   readonly providerId: string
   readonly modelId: string
@@ -65,8 +76,8 @@ export interface ModelCallsOptions {
   readonly providers: ProviderRegistry
   readonly stages: ExtensionHost
   readonly signals: SignalBus
+  readonly clock: Clock
   readonly log: Logger
-  readonly now: () => number
 }
 
 export interface InFlightPart {
@@ -74,6 +85,7 @@ export interface InFlightPart {
   readonly partIndex: number
   readonly kind: PartKind
   readonly text: string
+  readonly seq: number
   readonly tool?: ToolInputPart
 }
 
@@ -92,7 +104,8 @@ export class ModelCalls {
   }
 
   async stream(input: ModelStreamInput, recorder: ModelStreamRecorder, ctx: StageContext): Promise<ModelStreamOutcome> {
-    const { stages, providers, signals, now } = this.options
+    const { stages, providers, signals, clock } = this.options
+    const now = (): number => clock.now()
     const before: RequestBefore = {
       runId: input.runId, index: input.index, providerId: input.providerId, modelId: input.modelId,
       system: input.system, messages: input.messages, tools: input.tools, params: input.params,
@@ -102,14 +115,24 @@ export class ModelCalls {
     const provider = providers.get(ctx.spaceId, request.providerId)
     const counted = buildBudget(request, input.attribution, provider.tokenizer(request.modelId), this.calibrations.get(modelKey) ?? 1)
     await recorder.recipe(request, counted.budget)
-    const openParts = new Map<number, { kind: PartKind; startedAt: number; text: string; seq: number; tool?: ToolInputPart }>()
+    const openParts = new Map<number, OpenPart>()
     const inFlight = new Map<number, InFlightPart>()
     this.inFlightByRun.set(input.runId, inFlight)
+    const keyOf = (partIndex: number): number => input.index * 1_000_000 + partIndex
+    const sent = {
+      emit: (name: string, frame: PartChunkSignal): void => {
+        const key = keyOf(frame.partIndex)
+        const tool = frame.tool === undefined ? {} : { tool: frame.tool }
+        inFlight.set(key, { requestIndex: frame.requestIndex, partIndex: frame.partIndex, kind: frame.kind, text: (inFlight.get(key)?.text ?? '') + frame.text, seq: frame.seq, ...tool })
+        signals.emit(name, frame)
+      },
+    }
     const endPart = async (partIndex: number, content: string, truncated: boolean, annotations: Readonly<Record<string, unknown>> = {}): Promise<void> => {
       const part = openParts.get(partIndex)
       if (!part) return
+      part.batch.flush()
       openParts.delete(partIndex)
-      inFlight.delete(input.index * 1_000_000 + partIndex)
+      inFlight.delete(keyOf(partIndex))
       const kind = part.kind
       if (kind === 'tool_input') return
       const base = { runId: input.runId, requestIndex: input.index, partIndex, kind, raw: content, content, annotations }
@@ -118,17 +141,17 @@ export class ModelCalls {
     }
     const pendingEnds: Promise<void>[] = []
     const sink = {
-      partStart: (partIndex: number, kind: PartKind, tool?: ToolInputPart) => { openParts.set(partIndex, { kind, startedAt: now(), text: '', seq: 0, ...(tool === undefined ? {} : { tool }) }) },
+      partStart: (partIndex: number, kind: PartKind, tool?: ToolInputPart) => {
+        const source: PartChunkSource = { sessionId: ctx.sessionId, runId: input.runId, requestIndex: input.index, partIndex, kind, ...(tool === undefined ? {} : { tool }) }
+        openParts.set(partIndex, { kind, startedAt: now(), text: '', chunks: 0, batch: new SignalBatch(sent, clock, PART_CHUNK_SIGNAL, source) })
+      },
       chunk: (partIndex: number, text: string) => {
         const part = openParts.get(partIndex)
         if (!part) return
         part.text += text
-        part.seq += 1
-        const tool = part.tool === undefined ? {} : { tool: part.tool }
-        inFlight.set(input.index * 1_000_000 + partIndex, { requestIndex: input.index, partIndex, kind: part.kind, text: part.text, ...tool })
-        const signal: PartChunkSignal = { sessionId: ctx.sessionId, runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq, ...tool }
-        signals.emit(PART_CHUNK_SIGNAL, signal)
-        stages.observe('part.chunk', { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.seq }, ctx)
+        part.chunks += 1
+        part.batch.write(text)
+        stages.observe('part.chunk', { runId: input.runId, requestIndex: input.index, partIndex, kind: part.kind, text, seq: part.chunks }, ctx)
       },
       partEnd: (partIndex: number, content: string, annotations?: Readonly<Record<string, unknown>>) => { pendingEnds.push(endPart(partIndex, content, false, annotations)) },
     }

@@ -6,11 +6,13 @@ import { bearerAuth } from 'hono/bearer-auth'
 import { HTTPException } from 'hono/http-exception'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 import { COMMON_ERRORS, ContractError, OPENAPI_PATH, STREAM_PATH, callPath, type CommonErrorCode, type Contract, type ErrorBody, type StreamFrame } from '@onething/contract/contract-define'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { JobRunner } from '@onething/backend-next/job'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Sessions } from '@onething/backend-next/session'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
+import { loopbackCors } from './http-server-cors.js'
 import { removeDiscoveryIfMine, writeDiscovery, type DiscoveryRecord } from './http-server-discovery.js'
 import { openApiDocument } from './http-server-openapi.js'
 
@@ -40,10 +42,17 @@ export interface HttpServerAddress {
 
 type ErrorStatus = 400 | 401 | 404 | 500
 
+type OutgoingFrame = Exclude<StreamFrame, { kind: 'record' }> | { readonly kind: 'record'; readonly sessionId: string; readonly record: SealedSessionRecord }
+
+interface OpenStream {
+  release: () => void
+  held: OutgoingFrame[] | null
+}
+
 export class HttpServer {
   private server: ServerType | null = null
   private readonly token: string
-  private readonly streams = new Map<SSEStreamingApi, () => void>()
+  private readonly streams = new Map<SSEStreamingApi, OpenStream>()
   private readonly unsubscribe: Array<() => void> = []
   private address: HttpServerAddress | null = null
   private readonly mounted: Hono[] = []
@@ -102,7 +111,7 @@ export class HttpServer {
 
   async close(): Promise<void> {
     for (const off of this.unsubscribe.splice(0)) off()
-    for (const release of this.streams.values()) release()
+    for (const open of this.streams.values()) open.release()
     this.streams.clear()
     await removeDiscoveryIfMine(this.options.storage, process.pid)
     const server = this.server
@@ -124,6 +133,7 @@ export class HttpServer {
         return this.internalError(c, thrown, String(thrown))
       }
     })
+    app.use(loopbackCors())
     app.use(bearerAuth({ token: this.token }))
     app.onError((err, c) => {
       if (err instanceof ContractError) return c.json(errorBody(err.code, err.message, err.details), statusOf(err.code))
@@ -147,20 +157,35 @@ export class HttpServer {
   }
 
   private async serveStream(stream: SSEStreamingApi, sessionId: string | null, after: number): Promise<void> {
-    if (sessionId !== null && this.options.sessions.exists(sessionId)) {
-      const session = await this.options.sessions.open(sessionId)
-      for (const record of await session.records({ after: Number.isFinite(after) ? after : 0 })) await writeFrame(stream, { kind: 'record', sessionId, record })
+    const open: OpenStream = { release: () => {}, held: [] }
+    const closed = new Promise<void>((release) => { open.release = release })
+    this.streams.set(stream, open)
+    stream.onAbort(() => { open.release() })
+    try {
+      let through = Number.isFinite(after) ? after : 0
+      if (sessionId !== null && this.options.sessions.exists(sessionId)) {
+        const session = await this.options.sessions.open(sessionId)
+        for (const record of await session.records({ after: through })) {
+          await writeFrame(stream, { kind: 'record', sessionId, record })
+          through = record.seq
+        }
+      }
+      await writeFrame(stream, { kind: 'ready', pid: process.pid })
+      for (let frame = open.held?.shift(); frame !== undefined; frame = open.held?.shift()) {
+        if (!(frame.kind === 'record' && frame.sessionId === sessionId && frame.record.seq <= through)) await writeFrame(stream, frame)
+      }
+      open.held = null
+      await closed
+    } finally {
+      this.streams.delete(stream)
     }
-    await writeFrame(stream, { kind: 'ready', pid: process.pid })
-    await new Promise<void>((release) => {
-      this.streams.set(stream, release)
-      stream.onAbort(release)
-    })
-    this.streams.delete(stream)
   }
 
-  private broadcast(frame: StreamFrame): void {
-    for (const stream of this.streams.keys()) void writeFrame(stream, frame)
+  private broadcast(frame: OutgoingFrame): void {
+    for (const [stream, open] of this.streams) {
+      if (open.held === null) void writeFrame(stream, frame)
+      else open.held.push(frame)
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
+import { messagesOnBranch } from '@onething/contract/session-branch'
 import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
@@ -10,7 +11,6 @@ import type { Storage } from '@onething/backend-next/storage'
 import { Session, requireWorkdir, type CompactionInput, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
-import { messagesOnBranch } from './session-model-view.js'
 import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
 
 export interface CreateSessionInput {

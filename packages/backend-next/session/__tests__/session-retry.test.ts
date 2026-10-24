@@ -8,7 +8,8 @@ import { COMPACTED_MESSAGE_ID_PREFIX } from '@onething/contract/stages'
 import { defineExtension } from '@onething/backend-next/extension'
 import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/provider-call'
 import type { Session } from '../session-commands.js'
-import { messagesOnBranch, modelHistoryOf } from '../session-model-view.js'
+import { messagesOnBranch } from '@onething/contract/session-branch'
+import { modelHistoryOf } from '../session-model-view.js'
 import { buildWorld, type World } from './session-world.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')

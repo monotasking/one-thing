@@ -30,7 +30,7 @@
 
 - **合批放在信号源头**,不放 SSE 层(排期原文写「SSE 加」,改了):`provider-call/provider-call-stream.ts` 每个开着的块一只 `SignalBatch`(`signal/` 已有,16ms,`tool.output` / `terminal.output` 同一条规矩);块结束和出错时先 flush 再记 `part/end`,所以同一条连接上一个块的最后一帧一定先于它的 `part/end`。`inFlight` 记「已经发出去的文字」与最后一批的 `seq`,契约 `inFlightSchema` 每个块加 `seq`。放在 SSE 层的话 `http-server` 就得认识各信号的名字与合并规则,核心点名能力;放源头 CLI 也受益,`stages.observe('part.chunk')` 照旧逐段观察。
 - **后端先登记流、再写 `ready`**:今天的 `serveStream` 写完 `ready` 才登记,中间那一小段追加的记录会丢。
-- **客户端补齐**:一条全局 `/api/stream`,不带 `?session`。记录按本账的 `lastSeq`:正好接上就折,不大于 `lastSeq` 就丢,跳号就发 `ledger({after: lastSeq})`;同一会话同时只有一发在飞,期间到的帧先攒着,回来按序排空。每收到一次 `ready`,在场与停靠池里的机器各补一次;有在飞回复的再问一次 `inFlight({branchId})`,把块的文字与 `seq` 换成后端那一份,之后的帧不大于已知就丢、接上就接、跳号再问。`?after=` 只留给 CLI 回放单个会话。
+- **客户端补齐**:一条全局 `/api/stream`,不带 `?session`。记录按本账的 `lastSeq`:正好接上就折,不大于 `lastSeq` 就丢,跳号就发 `ledger({after: lastSeq})`;同一会话同时只有一发在飞,期间到的帧先攒着,回来按序排空。每收到一次 `ready`,在场与停靠池里的机器各补一次;有在飞回复的再问一次 `inFlight({branchId})`,把块的文字与 `seq` 换成后端那一份,之后的帧不大于已知就丢、接上就接、跳号再问。块结束时后端先把它从 `inFlight` 删掉、再记 `part/end`,中间几毫秒两边都看不到它:补齐时在飞表里没有、账本里也还没有的块,客户端保留手里已有的文字,等 `part/end` 记录或这一轮收场再换(笔 0 交回时确认的现状,不改后端顺序)。`?after=` 只留给 CLI 回放单个会话。
 - **后端换了地址**(U44 ④):新客户端订 `host:backend-state` 里的 `connection` 那一格,换一只 `Transport`,流重连到新地址,`ready` 之后走同一套补齐。
 
 ## 4. 拍定的界面行为(U54)
@@ -98,7 +98,7 @@
 
 ### 笔 3 真店规模夹具与五个数
 
-`apps/desktop-react/scripts/lib/seed-large-ledger-next.mjs` 直接写新格式的账本与 blobs(400 条消息、900 次工具调用、账本不小于 50MB,写完用契约 `foldAll` 自检);假服务商加 `!stream <字数> <毫秒>` 按节奏吐字(只动 `extensions/fake-provider/`);新门 `gate:next-chat-layout`(dev 与 `--prod` 两档)量壳 CLAUDE.md 第 5 轴五个数(点击当帧 ≤ 16ms、池命中上屏 ≤ 100ms、冷载首屏 ≤ 300ms、来回切 ≤ 50ms、流式期间零个 ≥ 50ms 的长帧)与后端「第一次打开这条会话」的用时;达不到的格写进 `TRANSITIONAL`,每行写退场判据。从这一笔起每笔派工都带这个夹具与五个目标数。
+`apps/desktop-react/scripts/lib/seed-large-ledger-next.mjs` 直接写新格式的账本与 blobs(400 条消息、900 次工具调用、账本不小于 50MB,写完用契约 `foldAll` 自检);假服务商的 `!stream <字数> <毫秒>`(按后端时钟一次吐一个字,只动 `extensions/fake-provider/`)笔 0 已提前加了;新门 `gate:next-chat-layout`(dev 与 `--prod` 两档)量壳 CLAUDE.md 第 5 轴五个数(点击当帧 ≤ 16ms、池命中上屏 ≤ 100ms、冷载首屏 ≤ 300ms、来回切 ≤ 50ms、流式期间零个 ≥ 50ms 的长帧)与后端「第一次打开这条会话」的用时;达不到的格写进 `TRANSITIONAL`,每行写退场判据。从这一笔起每笔派工都带这个夹具与五个目标数。
 
 ### 笔 4 断线、重拉、补齐
 
@@ -146,7 +146,7 @@
 | 流先登记再 `ready` | 0 |
 | `part.chunk` 源头合批;`inFlight` 带 `seq` | 0 |
 | `session-branch.ts` 进契约;排队摆放进契约 | 0 / 6 |
-| 假服务商 `!stream` | 3 |
+| 假服务商 `!stream` | 0(原排 3,提前) |
 | `session.blob`;折账记 `steeredInto` | 6 |
 | `permission/asked` 带 `alwaysLabel` | 10 |
 | `session.page`;`ledger(after)` 走内存段 | 11 |

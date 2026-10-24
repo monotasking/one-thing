@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineExtension } from '@onething/backend-next/extension'
 import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '@onething/backend-next/provider-call'
+import { SIGNAL_BATCH_MS } from '@onething/backend-next/signal'
 import { Tool, writeTool } from '@onething/backend-next/toolkit'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { RequestBudget } from '@onething/contract/session-records'
@@ -344,7 +345,7 @@ describe('一轮对话', () => {
     }
   })
 
-  it('工具参数边写边看:tool_input 块经信号发出(带工具名与调用 id),拼起来就是参数 JSON;不落账、不成为消息里的块', async () => {
+  it('工具参数边写边看:tool_input 块经信号发出(带工具名与调用 id,16ms 合批、seq 从 1 数),拼起来就是参数 JSON;不落账、不成为消息里的块', async () => {
     const chunks: PartChunkSignal[] = []
     world.signals.on<PartChunkSignal>(PART_CHUNK_SIGNAL, (c) => chunks.push(c))
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
@@ -356,7 +357,7 @@ describe('一轮对话', () => {
     await session.send({ text: '读' })
     expect((await session.idle())?.outcome).toBe('completed')
     const toolInput = chunks.filter((c) => c.kind === 'tool_input')
-    expect(toolInput.length).toBeGreaterThan(1)
+    expect(toolInput.map((c) => c.seq)).toEqual(toolInput.map((_, index) => index + 1))
     expect(toolInput.every((c) => c.tool?.name === 'read' && c.tool.id === 'r1' && c.partIndex === 1)).toBe(true)
     expect(toolInput.map((c) => c.text).join('')).toBe(JSON.stringify({ path: 'a.txt', offset: 1 }))
     const reply = session.fold().messages[1] as FoldedAssistantMessage
@@ -471,7 +472,10 @@ describe('一轮对话', () => {
     world.signals.on<PartChunkSignal>(PART_CHUNK_SIGNAL, (c) => chunks.push(c))
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '说点什么' })
-    await waitFor(() => chunks.length >= 3)
+    await waitFor(() => {
+      world.clock.advance(SIGNAL_BATCH_MS)
+      return chunks.length >= 1
+    })
     expect(session.abort('user')).toBe(true)
     const result = await session.idle()
     expect(result?.outcome).toBe('aborted')

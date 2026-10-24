@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { messagesOnBranch, onBranchChain } from '../session-branch.js'
+import { foldAll } from '../session-fold.js'
+import type { SealedSessionRecord, SessionRecord } from '../session-records.js'
+
+const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../__fixtures__/ledger-v1')
+
+function readLedger(name: string): SealedSessionRecord[] {
+  return readFileSync(path.join(dir, `${name}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as SealedSessionRecord)
+}
+
+function extend(records: readonly SealedSessionRecord[], more: readonly SessionRecord[]): SealedSessionRecord[] {
+  const last = records[records.length - 1]
+  return [...records, ...more.map((record, index) => ({ ...record, seq: last.seq + index + 1, time: last.time + index + 1 }) as SealedSessionRecord)]
+}
+
+const ids = (records: readonly SealedSessionRecord[], branchId: string): string[] => messagesOnBranch(foldAll('meta', records), branchId).map((m) => m.id)
+
+describe('分支链(compact-branch-meta 金样)', () => {
+  const records = readLedger('compact-branch-meta')
+
+  it('根分支 main:自己的全部消息,删了的照样在(删不删由调用方筛)', () => {
+    const onMain = messagesOnBranch(foldAll('meta', records), 'main')
+    expect(onMain.map((m) => m.id)).toEqual(['m1', 'm2'])
+    expect(onMain.map((m) => m.deleted)).toEqual([false, true])
+  })
+
+  it('b1 从 m1 分出:父分支链上到 m1 为止(含)+ b1 自己的消息;父分支 m1 之后的 m2 看不到', () => {
+    expect(ids(records, 'b1')).toEqual(['m1', 'm3'])
+  })
+
+  it('没有的分支只认带这个 branchId 的消息:一条都没有', () => {
+    expect(ids(records, 'ghost')).toEqual([])
+  })
+
+  it('分支的分支:沿父链一路截到各自的落点;从会话开头开的分支(落点 null)看不到父分支的任何消息', () => {
+    const more = extend(records, [
+      { type: 'message/user', data: { id: 'm4', branchId: 'b1', content: 'b1 第二句', attachments: [], source: 'user' } },
+      { type: 'branch/created', data: { branchId: 'b2', parentBranchId: 'b1', fromMessageId: 'm3' } },
+      { type: 'message/user', data: { id: 'm5', branchId: 'b2', content: 'b2 第一句', attachments: [], source: 'user' } },
+      { type: 'branch/created', data: { branchId: 'fresh', parentBranchId: 'main', fromMessageId: null } },
+      { type: 'message/user', data: { id: 'm6', branchId: 'fresh', content: '从头另起', attachments: [], source: 'user' } },
+    ])
+    expect(ids(more, 'b2')).toEqual(['m1', 'm3', 'm5'])
+    expect(ids(more, 'b1')).toEqual(['m1', 'm3', 'm4'])
+    expect(ids(more, 'fresh')).toEqual(['m6'])
+    expect(ids(more, 'main')).toEqual(['m1', 'm2'])
+  })
+
+  it('onBranchChain 判的是「branchId + seq」:通知这类不进 messages 的条目也按同一条链挑', () => {
+    const fold = foldAll('meta', records)
+    const onB1 = onBranchChain(fold, 'b1')
+    expect(onB1({ branchId: 'main', seq: 6 })).toBe(true)
+    expect(onB1({ branchId: 'main', seq: 7 })).toBe(false)
+    expect(onB1({ branchId: 'b1', seq: 99 })).toBe(true)
+    expect(onBranchChain(fold, 'main')({ branchId: 'b1', seq: 9 })).toBe(false)
+  })
+})

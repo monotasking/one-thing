@@ -1,6 +1,7 @@
 import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
-import type { FoldedBranch, FoldedCompaction, FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { messagesOnBranch, onBranchChain } from '@onething/contract/session-branch'
+import type { FoldedCompaction, FoldedMessage, FoldedNotice, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
@@ -111,24 +112,6 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
     out.push(history)
   }
   return out
-}
-
-export function messagesOnBranch(fold: FoldedSession, branchId: string): FoldedMessage[] {
-  return fold.messages.filter(onBranchChain(fold, branchId))
-}
-
-function onBranchChain(fold: FoldedSession, branchId: string): (item: { readonly branchId: string; readonly seq: number }) => boolean {
-  const chain: Array<{ id: string; untilSeq: number | null }> = []
-  let current: string | null = branchId
-  let untilSeq: number | null = null
-  while (current !== null) {
-    chain.push({ id: current, untilSeq })
-    const branch: FoldedBranch | undefined = fold.branches[current]
-    if (!branch) break
-    untilSeq = branch.fromMessageId === null ? 0 : fold.messages.find((m) => m.id === branch.fromMessageId)?.seq ?? untilSeq
-    current = branch.parentBranchId
-  }
-  return (item) => chain.some((link) => link.id === item.branchId && (link.untilSeq === null || item.seq <= link.untilSeq))
 }
 
 function inRunOrder(messages: readonly FoldedMessage[]): PlacedMessage[] {

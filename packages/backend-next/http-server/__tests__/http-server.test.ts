@@ -8,11 +8,17 @@ import { Hono } from 'hono'
 import { CORE_CONTRACTS } from '@onething/contract/contract-roster'
 import { OPENAPI_PATH, callPath, type StreamFrame } from '@onething/contract/contract-define'
 import { sessionContract } from '@onething/contract/session'
+import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { Client, Transport, readDiscovery } from '@onething/client-next/client-next'
 import { defineExtension } from '@onething/backend-next/extension'
-import { createStderrLogger } from '@onething/backend-next/logging'
+import type { JobRunner } from '@onething/backend-next/job'
+import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
+import type { Sessions, SessionsListener } from '@onething/backend-next/session'
+import { SignalBus } from '@onething/backend-next/signal'
+import { Storage } from '@onething/backend-next/storage'
 import { assembleBackend, type Backend } from '../../backend.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../extensions/fake-provider/fake-provider-extension.js'
+import { HttpServer } from '../http-server.js'
 
 let root: string
 let backend: Backend
@@ -114,6 +120,61 @@ describe('HTTP 面', () => {
     expect(ledger.records[0].seq).toBe(4)
     expect(sent.runId).toBe(folded.messages[1].id)
     expect(await session.queries.inFlight({ sessionId: id })).toBeNull()
+  })
+})
+
+describe('事件流先登记、再写 ready', () => {
+  it('回放到 ready 之间追加的记录排在 ready 之后发:不丢;与回放重叠的那条不重发;别的会话的记录与信号也照样排在后面', async () => {
+    const storage = new Storage({ root: path.join(root, 'stub-store'), log: noopLogger, now: () => 0 })
+    await storage.ensureLayout()
+    const listeners: SessionsListener[] = []
+    let replayAsked = false
+    let releaseReplay: (records: SealedSessionRecord[]) => void = () => {}
+    const replay = new Promise<SealedSessionRecord[]>((resolve) => { releaseReplay = resolve })
+    const sessions = {
+      exists: (id: string) => id === 's1',
+      open: async () => ({ records: () => { replayAsked = true; return replay } }),
+      onAppended: (listener: SessionsListener) => { listeners.push(listener); return () => {} },
+    } as unknown as Sessions
+    const jobs = { onAppended: () => () => {} } as unknown as JobRunner
+    const signals = new SignalBus()
+    const http = new HttpServer({ storage, sessions, signals, jobs, log: noopLogger, now: () => 0 })
+    const address = await http.listen()
+    const record = (seq: number, title: string): SealedSessionRecord => ({ seq, time: seq, type: 'session/renamed', data: { title, by: 'user' } })
+    const append = (sessionId: string, sealed: SealedSessionRecord): void => { for (const listener of listeners) listener({ sessionId, seq: sealed.seq, byteLength: 0, record: sealed }) }
+    const controller = new AbortController()
+    const frames: StreamFrame[] = []
+    try {
+      const reading = (async () => {
+        try {
+          for await (const frame of new Transport({ baseUrl: address.baseUrl, token: address.token }).stream({ signal: controller.signal, sessionId: 's1', after: 0 })) {
+            frames.push(frame)
+            if (frame.kind === 'signal' && frame.name === 'test.done') break
+          }
+        } catch (err) {
+          if (!controller.signal.aborted) throw err
+        }
+      })()
+      await waitFor(() => replayAsked)
+      expect(http.openStreams()).toBe(1)
+      append('s1', record(1, '回放里也有'))
+      append('s1', record(2, '回放之后追加'))
+      append('other', record(7, '别的会话'))
+      signals.emit('test.between', { n: 1 })
+      releaseReplay([record(1, '回放里也有')])
+      await waitFor(() => frames.some((frame) => frame.kind === 'ready'))
+      signals.emit('test.done', {})
+      await reading
+    } finally {
+      controller.abort()
+      await http.close()
+    }
+    const labels = frames.map((frame) => {
+      if (frame.kind === 'record') return `record ${frame.sessionId}#${(frame.record as SealedSessionRecord).seq}`
+      if (frame.kind === 'signal') return `signal ${frame.name}`
+      return frame.kind
+    })
+    expect(labels).toEqual(['record s1#1', 'ready', 'record s1#2', 'record other#7', 'signal test.between', 'signal test.done'])
   })
 })
 

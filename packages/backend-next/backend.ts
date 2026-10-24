@@ -111,7 +111,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const credentials = new CredentialsPools({ storage, signals, clock, log: log.child('credentials') })
   const logins = new CredentialsLogin({ pools: credentials, signals, clock, log: log.child('credentials-login') })
   const balances = new CredentialsBalance({ pools: credentials, clock, log: log.child('credentials-balance') })
-  const models = new ModelCalls({ providers, stages: host, signals, log: log.child('models'), now })
+  const models = new ModelCalls({ providers, stages: host, signals, clock, log: log.child('models') })
   const thinking = new ModelThinking({
     providers, log: log.child('thinking'),
     settings: { get: (spaceId) => (settings.isSpaceOpen(spaceId) ? settings.get<ModelSettings>(MODEL_SETTINGS_ID, spaceId) : null), patch: (spaceId, patch) => settings.patch(MODEL_SETTINGS_ID, patch, spaceId) },
