@@ -1184,18 +1184,19 @@ function formatUsdLikeShell(value) {
 /*
  * ⑮ **还没接上新后端的面板藏起来**(S4-b 笔 12;10-24 收紧成一条规矩:凡是实现还走旧接口的行,一律自述 `LEGACY_RPC`,
  * 新后端下不画,接上那天换成真契约 —— 规矩在 `src/platform/backend-capabilities.ts`;输入框道追加的一段,main 里只多一行调它):
- *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的目录、浏览器、工作区;已接上新后端的会话总览、
- *    终端与改动,壳本地的通知 / 设置 / 所有应用照旧在;
+ *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的浏览器、工作区;已接上新后端的会话总览、
+ *    终端、改动与目录(S4-d 起说 `workspace`),壳本地的通知 / 设置 / 所有应用照旧在;
  *  · 「所有应用」里同样不列它们;
  *  · 设置页导航里只剩壳本地的几页(通用、外观、Dock、打开方式、快捷键)。
- * 门先核一句:探针答的契约清单里**有** `workspace` —— 同名契约挂着也不画(目录瓦),画不画看壳里那一块接没接上。
+ * 门先核一句:探针答的契约清单里**有** `git` / `workspace` / `terminal` / `session` —— 画不画看壳里那一块接没接上
+ * (浏览器、工作区这类还走旧接口的,新后端挂着什么都不画)。
  */
 async function stepHiddenBGroup({ page, record }) {
   process.stdout.write('\n[+] ⑮ 还没接上新后端的面板藏起来:Dock、「所有应用」、设置页导航里都没有\n')
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
-  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'files', 'browser', 'workspace']
-  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'notifications', 'settings', 'apps']
+  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser', 'workspace']
+  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'notifications', 'settings', 'apps']
   const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
   const KEPT_PAGES = ['general', 'appearance', 'dock', 'open', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)

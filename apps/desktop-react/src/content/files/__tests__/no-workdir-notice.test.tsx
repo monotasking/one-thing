@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NoWorkdirNotice } from '../NoWorkdirNotice'
 import { t } from '../../../i18n'
 import { useSessionsSource } from '../../../data/sessions-source'
 import { configureDialogPort } from '../../../data/dialog-port'
+import { settleBackendKind } from '../../../platform/backend-kind'
 
 /**
  * 绑定行收编 `ui/Field` 的横排档(09-02 批 10,结掉 9d 留的那笔账)。
@@ -126,5 +127,20 @@ describe('NoWorkdirNotice · 「绑定…」先开系统目录选择器', () => 
     expect(input.value).toBe('/nope')
     expect(input.getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByText('sandbox root')).toBeTruthy()
+  })
+})
+
+describe('NoWorkdirNotice · 连着的后端不许后补工作目录(S4-d)', () => {
+  afterEach(() => settleBackendKind('legacy'))
+
+  /**
+   * 新后端下没有工作目录的就是聊天会话,契约不许它后补(`CHAT_WITH_WORKDIR`):告知条只说事实,不画「绑定…」。
+   * 旧后端下照旧画(上面那几组用例就是那一档)。反证:摘掉 `canAddWorkdirLater()` 那一格当场红。
+   */
+  it('新后端下只说事实,不画「绑定…」', () => {
+    settleBackendKind('next')
+    render(<NoWorkdirNotice sessionId={SESSION} t={t} />)
+    expect(screen.getByTestId('files-no-workdir').textContent).toContain(t('files.rootFallback'))
+    expect(screen.queryByRole('button', { name: t('files.bind') })).toBeNull()
   })
 })

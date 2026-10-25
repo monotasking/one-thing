@@ -9,7 +9,9 @@ import type { SessionSummary } from '../../expose/types'
 import { getLogger } from '../../services/log'
 import { messageOf } from '../kernel'
 import type { SessionsBackend, SessionsPushTarget } from '../sessions-backend'
-import type { CreateSessionOutcome } from '../sessions-source'
+import { sidebarErrorText } from '../../expose/sidebar-errors'
+import { t } from '../../i18n'
+import type { CreateSessionOutcome, WorkdirOutcome } from '../sessions-source'
 import { cardToSummary } from './card-summary'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
@@ -143,6 +145,8 @@ export function judgeRecord(target: SessionsPushTarget, sessionId: string, recor
 
 export class NextSessionsBackend implements SessionsBackend {
   readonly #deps: NextSessionsDeps
+  /** 没有工作目录的就是聊天会话,契约不许它后补(`CHAT_WITH_WORKDIR`)。 */
+  readonly workdirCanBeAddedLater = false
 
   constructor(deps: NextSessionsDeps = DEFAULT_DEPS) {
     this.#deps = deps
@@ -189,6 +193,20 @@ export class NextSessionsBackend implements SessionsBackend {
       // 具名错误(`SPACE_NOT_FOUND` …)的 message 就是后端那句原话,原样交出去;码一并交出去(笔 5:建会话失败
       // 与列表上的写失败经同一张表转人话,`expose/sidebar-errors.ts`)。
       return { ok: false, error: messageOf(error), ...(error instanceof ContractError ? { code: error.code } : {}) }
+    }
+  }
+
+  /**
+   * `session.setWorkdir`。换成了不必自己改列表:后端记一条 `session/workdir-changed`,推送那一路(`judgeRecord`)把
+   * 卡片的工作目录就地换掉。没成按错误码换成新会话列表那张表里的一句(`expose/sidebar-errors.ts`,换目录那几种:
+   * 跑着、线程跟项目、项目还有线程、目录不在 …),表里没有的退回后端原话。
+   */
+  async setWorkdir(sessionId: string, workdir: string): Promise<WorkdirOutcome> {
+    try {
+      await (await this.#deps.api()).commands.setWorkdir({ sessionId, workdir })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: sidebarErrorText({ code: error instanceof ContractError ? error.code : null, message: messageOf(error) }, t) }
     }
   }
 }

@@ -21,16 +21,17 @@ import {
 
 /**
  * **能力表**(S4-b 笔 12):旧后端全有;新后端只有 `backend.status` 答的那几份契约。Dock 瓦表、「所有应用」、设置页表、
- * 输入框顶条表与召唤一块瓦那一下都读它 —— 实现还走旧接口的(自述 `LEGACY_RPC`:B 组,以及目录 / 浏览器 /
- * 工作区、模型服务等几页)在新后端下不画、不响;已接上新后端的(会话总览说 `session`,终端说 `terminal`,改动说 `git`)照旧画。
+ * 输入框顶条表与召唤一块瓦那一下都读它 —— 实现还走旧接口的(自述 `LEGACY_RPC`:B 组,以及浏览器 /
+ * 工作区、模型服务等几页)在新后端下不画、不响;已接上新后端的(会话总览说 `session`,终端说 `terminal`,改动说 `git`,
+ * 目录说 `workspace`)照旧画。
  */
 
 /** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份 —— 有 `git` / `workspace` / `mcp` 也不等于壳里那几块已经会说它们。 */
 const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp']
 /** 实现还走旧接口的瓦与页(新后端下不画)。 */
-const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'files', 'browser', 'workspace']
+const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser', 'workspace']
 /** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
-const WIRED_TILES = ['sessions', 'terminal', 'diff']
+const WIRED_TILES = ['sessions', 'terminal', 'diff', 'files']
 const KEPT_TILES = [...WIRED_TILES, 'notifications', 'settings', 'apps']
 const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
 
@@ -113,9 +114,10 @@ describe('新后端下 B 组不画、不响', () => {
     expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC })
   })
 
-  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git),别的不是 LEGACY_RPC 就是什么都不要', () => {
+  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git、目录 workspace),别的不是 LEGACY_RPC 就是什么都不要', () => {
     const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
     expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
+      files: 'workspace',
       sessions: 'session',
       terminal: 'terminal',
       diff: 'git',
@@ -124,8 +126,8 @@ describe('新后端下 B 组不画、不响', () => {
     expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual([])
   })
 
-  it('反证:已接上的瓦认的是它说的那份契约 —— 新后端没挂 session / terminal / git 时它们也不画', () => {
-    act(() => settleBackendContracts(NEXT_CONTRACTS.filter((id) => id !== 'session' && id !== 'terminal' && id !== 'git')))
+  it('反证:已接上的瓦认的是它说的那份契约 —— 新后端没挂 session / terminal / git / workspace 时它们也不画', () => {
+    act(() => settleBackendContracts(NEXT_CONTRACTS.filter((id) => !['session', 'terminal', 'git', 'workspace'].includes(id))))
     render(<AppShell />)
     for (const id of WIRED_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
     for (const id of KEPT_TILES.filter((one) => !WIRED_TILES.includes(one))) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()

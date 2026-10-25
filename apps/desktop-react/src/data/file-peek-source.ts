@@ -1,7 +1,6 @@
 import { createQueryFamily, useQuery } from './kernel'
 import type { QuerySnapshot } from './kernel'
-import { filesPort } from './files-port'
-import { baseNameOf, classifyFileFailure } from './files-source'
+import { baseNameOf, classifyFileFailure, filesBackend } from './files-source'
 import { resolveViewerSpec, specOf, specOfPath } from './viewer-kinds'
 import type { ViewerFile } from './viewer-kinds'
 
@@ -92,10 +91,9 @@ export const filePeekQuery = createQueryFamily<ViewerFile>(
     const spec = specOfPath(path)
     if (spec.direct) return spec.build({ path, name, content: '', size: 0, want: 0 })
 
-    const port = await filesPort()
-    await port.ready()
-    const response = await port.readContent(path, PEEK_BYTES)
-    if (!response.success) {
+    // 读那一段经文件那一层的接缝(S4-d,`files-backend.ts`),与查看器同一口。
+    const response = await filesBackend().readText(path, PEEK_BYTES)
+    if (!response.ok) {
       return specOf('error').build({
         path,
         name,
@@ -106,8 +104,7 @@ export const filePeekQuery = createQueryFamily<ViewerFile>(
         error: response.error,
       })
     }
-    const content = response.content ?? ''
-    const size = response.size ?? content.length
+    const { content, size } = response
     return resolveViewerSpec({ path, size, isBinary: response.isBinary, content }).build({
       path,
       name,

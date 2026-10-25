@@ -29,6 +29,7 @@
     "gate:next-chat-layout": "node scripts/gate-next-chat-layout.mjs",
     "gate:next-sessions": "node scripts/gate-next-sessions.mjs",
     "gate:next-project": "node scripts/gate-next-project.mjs",
+    "gate:next-files": "node scripts/gate-next-files.mjs",
     "gate:next-backend-version": "node scripts/gate-next-backend-version.mjs",
     "gate:companions": "node scripts/gate-companions.mjs",
     "gate:permission": "node scripts/gate-permission.mjs",

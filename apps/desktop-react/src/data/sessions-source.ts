@@ -20,7 +20,7 @@ import type { Mutation, QuerySnapshot } from './kernel'
 import { sessionsPort } from './sessions-port'
 import { chooseBackend } from './backends'
 import type { SessionsBackend, SessionsPushTarget } from './sessions-backend'
-import { legacySessionsBackend, updateWorkdir } from './sessions-backend-legacy'
+import { legacySessionsBackend } from './sessions-backend-legacy'
 import { NextSessionsBackend } from './next/session-list-next'
 
 /**
@@ -342,6 +342,14 @@ const legacySessions = (): SessionsBackend => legacySessionsBackend
 const nextSessions = (): SessionsBackend => new NextSessionsBackend()
 function sessionsBackend(): SessionsBackend {
   return chooseBackend({ legacy: legacySessions, next: nextSessions })
+}
+
+/**
+ * 一条还没有工作目录的会话能不能补一个(判词在 `SessionsBackend.workdirCanBeAddedLater`)。目录瓦的告知条与
+ * 输入框的目录钮问它决定画不画那一颗。只许在连通之后问(那时挑实现的那一格才落定)。
+ */
+export function canAddWorkdirLater(): boolean {
+  return sessionsBackend().workdirCanBeAddedLater
 }
 
 /**
@@ -754,10 +762,11 @@ export const sessionMutation: Mutation<SessionWrite, SessionWriteResult> = creat
         }),
       }
     }
-    const port = await sessionsPort()
+    // 换目录那一口也经接缝走(S4-d):新后端下它是 `session.setWorkdir`,旧后端下是原样搬过去的那一份。
     if (input.kind === 'workdir') {
-      return { kind: 'workdir', outcome: await updateWorkdir(port, input.sessionId, input.workingDirectory) }
+      return { kind: 'workdir', outcome: await sessionsBackend().setWorkdir(input.sessionId, input.workingDirectory) }
     }
+    const port = await sessionsPort()
     if (input.kind === 'pin') {
       return { kind: 'pin', outcome: await updatePin(port, input.sessionId, input.isPinned) }
     }

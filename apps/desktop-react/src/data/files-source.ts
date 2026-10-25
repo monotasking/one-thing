@@ -11,6 +11,11 @@ import { createMutation, createQueryFamily } from './kernel'
 import type { Mutation, QuerySnapshot } from './kernel'
 import { swapSpace, type PerSpaceSpec } from '../workspace/per-space'
 import { useSessionsSource } from './sessions-source'
+import { chooseBackend } from './backends'
+import { HomePathError } from './files-backend'
+import type { FilesBackend, FileStatFacts } from './files-backend'
+import { legacyFilesBackend } from './files-backend-legacy'
+import { NextFilesBackend } from './next/files-next'
 
 /**
  * 文件面的**真数据源**(D5)。全应用一个:文件树面板与检索面板的文件侧都从这里取,
@@ -18,7 +23,9 @@ import { useSessionsSource } from './sessions-source'
  *
  * 分工:
  *  - 形状与判据(根怎么定、树怎么摊平、失败怎么归类):**这个文件里的纯函数**;
- *  - 取数:端口(data/files-port.ts);
+ *  - 取数:接缝 `data/files-backend.ts`(S4-d),旧后端那一套是 `files-backend-legacy.ts`(经 `files-port.ts`),
+ *    新后端那一套是 `next/files-next.ts`(契约 `workspace`);挑哪一套只在下面的 `filesBackend()`;
+ *    检索面那一条按名字找文件(`searchFiles`)仍直接打旧端口 —— 检索面是 B 组,新后端下不画;
  *  - 画:content/FilesPanel.tsx 与 search/components/SearchPanel.tsx。
  *
  * ── 根目录的判据(单一产地) ──────────────────────────────────────────────
@@ -37,7 +44,9 @@ import { useSessionsSource } from './sessions-source'
  * 每个目录**拉一次就缓存**(`dirsQuery` 那一族里的一格),展开态(`expanded`)
  * 只活在内存里:它是「我此刻正看着树的哪一段」,不是偏好,不进 localStorage。
  * 刷新是**显式**的一颗钮:`refresh()` 重拉根与所有仍然展开的目录 ——
- * **不清缓存**(判据见下面 7d 拍板一)。没有 watch —— 理由写在 files-port.ts 的留账里。
+ * **不清缓存**(判据见下面 7d 拍板一)。旧后端没有 watch(理由写在 files-port.ts 的留账里);
+ * 新后端会告诉我们哪一层变了(`FilesBackend.watchDir`),屏上那几层由 `useDirStates` 订着,
+ * 变了就让那一格标脏重读(`holdDirWatch`)—— 「重新读取」那颗钮照旧在。
  *
  * ══════════════════════════════════════════════════════════════════════════
  * 7d(读路战役):目录与详情迁 data/kernel,reveal 迁 mutation
@@ -166,6 +175,13 @@ export function classifyFileFailure(error: string | undefined): FileFailure {
   }
   if (text.includes('sandbox root')) return 'denied'
   if (text.includes('not found') || text.includes('enoent')) return 'missing'
+  /*
+   * 新后端的原话前头带错误码(`DIR_NOT_FOUND: …`,`next/files-next.ts` 的 `failureText`),
+   * 与旧后端 `ENOENT: …` 同一个写法:读不出 / 敏感区算「这台不让我读」,`*_NOT_FOUND` 算不在了。
+   */
+  const code = /^([a-z_]+):/.exec(text)?.[1] ?? ''
+  if (code.endsWith('_unreadable') || code.endsWith('_sensitive')) return 'denied'
+  if (code.endsWith('_not_found')) return 'missing'
   return 'failed'
 }
 
@@ -195,18 +211,8 @@ export function isHomeRelativePath(path: string): boolean {
   return path === '~' || path.startsWith('~/') || path.startsWith('~\\')
 }
 
-/**
- * 展不开 `~` 的那一种失败。**`backendError` 是后端原话**(可能缺席 —— 后端只答了
- * 一句 `success:false`),消费方要把它原样画出来,所以它单独一格,不糊进 `message`。
- */
-export class HomePathError extends Error {
-  readonly backendError: string | undefined
-  constructor(backendError: string | undefined) {
-    super(backendError ?? 'home path did not resolve')
-    this.name = 'HomePathError'
-    this.backendError = backendError
-  }
-}
+/** 展不开 `~` 的那一种失败(类在接缝那只文件里,两套实现都抛它)。 */
+export { HomePathError }
 
 /**
  * 一次展开失败交给屏幕的那句**后端原话**。网络层抛的(端口本身 reject)说的也是
@@ -229,7 +235,8 @@ export function homePathFailureText(error: unknown): string | undefined {
  * 当一段)。`refresh` / `collapseAll` 里那三处 `isUnder` 是同一个病。
  *
  * 裁定:**目录面板的根永远是绝对路径;`~` 只在入口处解析一次**。解析靠后端
- * (`stat` 展开 `~/x` 并在 `path` 上回真路径)—— 渲染层没有 homedir 这个事实
+ * (旧后端:`stat` 展开 `~/x` 并在 `path` 上回真路径;新后端:问一次 `workspace.home`,
+ * 在接缝里拼)—— 渲染层没有 homedir 这个事实
  * (文件头「根目录的判据」那段;`data/home-dir.ts` 那一格只用来**画**,不用来算)。
  *
  * 不以 `~` 起笔的原样交回,**不发请求**。失败抛 `HomePathError`(带后端原话)。
@@ -238,10 +245,7 @@ export function homePathFailureText(error: unknown): string | undefined {
  */
 export async function resolveHomePath(path: string): Promise<string> {
   if (!isHomeRelativePath(path)) return path
-  const port = await filesPort()
-  const stat = await port.stat(path)
-  if (!stat.success || !stat.path) throw new HomePathError(stat.error)
-  return stat.path
+  return filesBackend().resolveHome(path)
 }
 
 export function baseNameOf(path: string): string {
@@ -566,20 +570,46 @@ export interface FileDetailState {
 }
 
 /**
- * 详情那一格**问回来的事实**(`files.stat` 的四格)。
+ * 详情那一格**问回来的事实**(stat 的四格;形状住在接缝 `files-backend.ts`)。
  *
  * 它与 `FileDetailState` 分成两个形状而不是一个:后者是**屏幕上那一格**,里头的
  * `name` / 起始 `type` 是「用户点的是树上哪一行」这件事(本地态,产地在 store),
  * 而这里只有 stat 说的话。合成一个的话,那族 query 就得把「谁点的」也存一份 ——
  * 那是把一件本地的事塞进一个键控缓存里。
  */
-export interface FileStatFacts {
-  /** stat 真正认到的那条绝对路径(`~` 已展开),以它为准。 */
-  path: string
-  /** 后端认出来的类型 —— 符号链接指向哪儿只有 stat 知道,它压过树上那一格。 */
-  type?: 'file' | 'directory'
-  size?: number
-  mtimeMs?: number
+export type { FileStatFacts }
+
+/* ── 用哪一套实现 ──────────────────────────────────────────────────────── */
+
+/**
+ * 新后端那一份(热更换掉这只模块时要退掉它在流上订的两口与目录订阅;一个 `const` 持有器,不是模块级 `let`)。
+ * `chooseBackend` 自己按工厂身份记住它,这里只为 dispose 再记一份。
+ */
+const builtNextFiles: { current?: NextFilesBackend } = {}
+
+/** 两个工厂都是模块级常量 —— `chooseBackend` 按工厂的身份记住造出来的那一份(新实现用到时才造)。 */
+const legacyFiles = (): FilesBackend => legacyFilesBackend
+const nextFiles = (): FilesBackend => {
+  builtNextFiles.current = new NextFilesBackend()
+  return builtNextFiles.current
+}
+
+/**
+ * 文件那一侧用哪套实现(判据只在 `backends.ts`)。取数的那一刻才问:那时连通早就落定了。
+ * 查看器、peek、家目录那一格都经这里拿,不各挑一次。
+ */
+export function filesBackend(): FilesBackend {
+  return chooseBackend({ legacy: legacyFiles, next: nextFiles })
+}
+
+/** 这一套改不改得了名(右键菜单据此画不画「重命名」;能力自述,见 `files-backend.ts` 文件头)。 */
+export function canRenameFiles(): boolean {
+  return filesBackend().rename !== undefined
+}
+
+/** 这一套写不写得回文件(右键菜单据此画不画「编辑」)。 */
+export function canSaveFiles(): boolean {
+  return filesBackend().save !== undefined
 }
 
 /* ── 取数与写数:两族 query + 一只 mutation ───────────────────────────── */
@@ -613,12 +643,7 @@ function sameEntries(a: readonly FilesDirectoryEntry[], b: readonly FilesDirecto
  */
 export const dirsQuery = createQueryFamily<FilesDirectoryEntry[]>(
   'files.dir',
-  async (ctx) => {
-    const port = await filesPort()
-    const response = await port.listDirectory(ctx.key)
-    if (!response.success) throw new Error(response.error || 'files.listDirectory 未成功')
-    return response.entries ?? []
-  },
+  (ctx) => filesBackend().listDir(ctx.key),
   { equals: sameEntries },
 )
 
@@ -629,17 +654,7 @@ export const dirsQuery = createQueryFamily<FilesDirectoryEntry[]>(
  * 与目录同一条口径:后端说不行 = 抛出去,归类由 `classifyFileFailure` 在投影时做
  * (三处失败共用同一条归类,不在这里各判一遍)。
  */
-export const detailQuery = createQueryFamily<FileStatFacts>('files.detail', async (ctx) => {
-  const port = await filesPort()
-  const response = await port.stat(ctx.key)
-  if (!response.success) throw new Error(response.error || 'files.stat 未成功')
-  return {
-    path: response.path ?? ctx.key,
-    ...(response.type ? { type: response.type } : {}),
-    ...(response.size === undefined ? {} : { size: response.size }),
-    ...(response.mtimeMs === undefined ? {} : { mtimeMs: response.mtimeMs }),
-  }
-})
+export const detailQuery = createQueryFamily<FileStatFacts>('files.detail', (ctx) => filesBackend().stat(ctx.key))
 
 /**
  * 忙态格子的唯一词表 —— 发起的控件与这里共用它(与 `sessions-source.workdirKey`
@@ -674,9 +689,7 @@ export const revealMutation: Mutation<string, void> = createMutation<string, voi
     // 浏览器壳没有文件管理器(第④步批 1:定位是客户端自己的事)—— 答一句结构化的「这台客户端做不了」,
     // 不发请求、不静默。
     if (!canRunClientActions()) throw new ClientCannotRevealError()
-    const port = await filesPort()
-    const response = await port.reveal(path)
-    if (!response.success) throw new Error(response.error || '')
+    await filesBackend().reveal(path)
   },
   onError: (error, path) => {
     if (error instanceof ClientCannotRevealError) {
@@ -693,6 +706,134 @@ export const revealMutation: Mutation<string, void> = createMutation<string, voi
     })
   },
 })
+
+/* ── 改名(S4-d,只有会改名的那一套才有;判据 `canRenameFiles`)──────────── */
+
+/** 改名那一发打在哪一格上(一条路径一格)。 */
+export function renameKey(path: string): string {
+  return `rename:${path}`
+}
+
+/** 这条路径的上一级(树上那一层的键:根下面的条目的上一级就是根)。 */
+export function parentDirOf(path: string): string {
+  const at = path.lastIndexOf('/')
+  return at <= 0 ? '/' : path.slice(0, at)
+}
+
+/** 同一层里改叫 `name` 之后的那条路径。 */
+export function renamedPathOf(path: string, name: string): string {
+  const parent = parentDirOf(path)
+  return parent === '/' ? `/${name}` : `${parent}/${name}`
+}
+
+export interface FileRenameInput {
+  path: string
+  /** 新名字(已 trim、与原名不同 —— 调用方先判,空的与没变的一发都不打)。 */
+  name: string
+}
+
+/** 「后端说没成」抛出来的那一发:`message` 是给人看的那句,`detail` 是后端原话(可能缺席)。 */
+class FileRenameError extends Error {
+  readonly detail: string | undefined
+  constructor(message: string, detail: string | undefined) {
+    super(message)
+    this.name = 'FileRenameError'
+    this.detail = detail
+  }
+}
+
+/**
+ * **同目录改名**。与 reveal 一样是一件真·写动作,所以是 mutation;四律照旧:
+ *  · **就地**(律①):那一层的那一行当场换成新名字(`optimistic` 打在那一层的格上),没成就翻回去;
+ *    同一层手上已经有这个名字时**不先换**(那一下多半是撞名,先换会让两行同一条路径、同一个 key 并排站着),
+ *    等后端说话;
+ *  · **对账**:成了之后那一层重读一次(次序按后端的排法重排);订着变化的那一套还会收到一条 `dirChanged`,
+ *    答案没变时 `sameEntries` 让那一层连引用都不换;
+ *  · 展开着的那几支若在改名的目录底下,一并收起(它们的路径已经不在盘上了);
+ *  · **没成弹一条**(error 档,人回头还看得见):标题一句「没能改名」,正文是按错误码换的人话(撞名、名字不合法 …),
+ *    后端原话进 detail —— 与新会话列表改名没成同一个做法(`expose/components/session-sidebar-actions.ts`)。
+ */
+export const renameMutation: Mutation<FileRenameInput, string> = createMutation<FileRenameInput, string>('files.rename', {
+  key: (input) => renameKey(input.path),
+  optimistic: (input) => {
+    if (renameCollidesHere(input)) return
+    const next = renamedPathOf(input.path, input.name)
+    return dirsQuery.get(parentDirOf(input.path)).patch((prev) =>
+      prev?.map((entry) => (entry.path === input.path ? { ...entry, name: input.name, path: next } : entry)),
+    )
+  },
+  run: async (input) => {
+    const backend = filesBackend()
+    if (!backend.rename) throw new FileRenameError(t('files.renameFailed'), undefined)
+    const outcome = await backend.rename(input.path, input.name)
+    if (!outcome.ok) throw new FileRenameError(outcome.error, outcome.detail)
+    return outcome.path
+  },
+  settle: (_renamed, input) => {
+    useFilesSource.setState((st) => {
+      const kept: Record<string, true> = {}
+      for (const path of Object.keys(st.expanded)) if (!isUnder(path, input.path)) kept[path] = true
+      return Object.keys(kept).length === Object.keys(st.expanded).length ? st : { expanded: kept }
+    })
+    void dirsQuery.get(parentDirOf(input.path)).refetch()
+  },
+  onError: (error, input) => {
+    const detail = error instanceof FileRenameError ? error.detail : undefined
+    notify({
+      level: 'error',
+      source: 'files.rename',
+      title: t('files.renameFailed'),
+      body: error.message || input.path,
+      ...(detail ? { detail } : {}),
+    })
+  },
+})
+
+/** 同一层手上已经有改完之后那条路径(多半要撞名;判据只看手上这一份,真撞没撞由后端说)。 */
+export function renameCollidesHere(input: FileRenameInput): boolean {
+  const next = renamedPathOf(input.path, input.name)
+  return dirsQuery.get(parentDirOf(input.path)).get().data?.some((entry) => entry.path === next) === true
+}
+
+/* ── 目录变了:屏上那几层订着(只有会说「变了」的那一套才订)──────────────── */
+
+/**
+ * 每条路径几个人在看,加退订那一口。**一条路径只订一份**:两块面板开着同一个目录、或者同一块面板重渲,
+ * 都只让后端多一份监听。退订排到下一个微任务才真的退:`useDirStates` 的订阅面随展开态换一次,React 先退旧的、
+ * 再订新的,两步之间计数会掉到 0 —— 当场退掉的话,每展开一层都会把屏上所有目录的监听退了重订一遍。
+ */
+const dirWatches = new Map<string, { count: number; off: () => void }>()
+
+/** 订一条路径的变化(变了 = 那一格标脏;有人看着就后台重读,不清屏)。交回退订。 */
+function holdDirWatch(path: string): () => void {
+  let held = dirWatches.get(path)
+  if (!held) {
+    const backend = filesBackend()
+    if (!backend.watchDir) return () => {}
+    held = { count: 0, off: backend.watchDir(path, () => dirsQuery.get(path).invalidate()) }
+    dirWatches.set(path, held)
+  }
+  const mine = held
+  mine.count += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    mine.count -= 1
+    if (mine.count > 0) return
+    queueMicrotask(() => {
+      if (mine.count > 0 || dirWatches.get(path) !== mine) return
+      dirWatches.delete(path)
+      mine.off()
+    })
+  }
+}
+
+/** 全部退掉(`reset()` 与热更共用这一口)。 */
+function releaseAllDirWatches(): void {
+  for (const held of dirWatches.values()) held.off()
+  dirWatches.clear()
+}
 
 /* ── store ────────────────────────────────────────────────────────────── */
 
@@ -1061,9 +1202,11 @@ export const useFilesSource = create<FilesSourceState>()((set, get) => {
 
     reset: () => {
       resetFilesRootGate()
+      releaseAllDirWatches()
       dirsQuery.reset()
       detailQuery.reset()
       revealMutation.reset()
+      renameMutation.reset()
       set({ ...EMPTY, byWorkspace: {} })
     },
   }
@@ -1101,8 +1244,11 @@ export function useDirStates(paths: readonly string[]): Readonly<Record<string, 
   const subscribe = useCallback(
     (listener: () => void) => {
       const offs = ids.map((id) => dirsQuery.get(id).subscribe(listener))
+      // 屏上这几层也订着「变了」(只有会说的那一套才真订,判词在 `holdDirWatch` 上)。
+      const watches = ids.map(holdDirWatch)
       return () => {
         for (const off of offs) off()
+        for (const release of watches) release()
       }
     },
     [ids],
@@ -1246,5 +1392,6 @@ export function swapFilesForSpace(next: string, previous: string): void {
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     useFilesSource.getState().reset()
+    builtNextFiles.current?.dispose()
   })
 }

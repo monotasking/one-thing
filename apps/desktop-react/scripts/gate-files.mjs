@@ -59,9 +59,17 @@ import { openFileOpenModeSubmenu } from './lib/file-open-mode-menu.mjs'
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
 const serverEntry = path.join(repoRoot, 'dist/server/main.js')
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+/**
+ * 主进程与渲染层那两份。`ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口让门跑一份不在
+ * `dist-electron/` / `dist/` 里的产物(与 `gate-changes` / `gate-chat` 同一对口,S4-d 补上:工作区改动不必覆盖用户
+ * 正在用的那两份)。渲染层目录由 `electron/main.ts` 读同一个变量(相对 appRoot 或绝对路径)。
+ */
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
+const distDir = path.resolve(appRoot, process.env.ONETHING_GATE_DIST || 'dist')
 /** 截图落在构建产物目录里 —— 它已经在 .gitignore 上,门不该往仓里丢文件。 */
-const shotDir = path.join(appRoot, 'dist', 'gate-shots')
+const shotDir = path.join(distDir, 'gate-shots')
 
 /** 沙箱根的两段 —— 与 `ownerSandboxRoot(root, uid, wid)` 的拼法一致。 */
 const OWNER_UID = 'local-user'
@@ -198,7 +206,7 @@ async function main() {
     console.error(`[d5-gate] 找不到 ${path.relative(repoRoot, serverEntry)} —— 先在仓根跑 \`bun run server:build\``)
     process.exit(1)
   }
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(path.join(distDir, 'index.html'))) {
     console.error('[d5-gate] 找不到构建产物 —— 先跑 `npm run app:build`')
     process.exit(1)
   }
@@ -777,7 +785,7 @@ async function main() {
      for (const [label, pattern, expect] of [
        ['右侧钉', /右侧钉|Pinned right/, 'edge:right'],
        ['左侧钉', /左侧钉|Pinned left/, 'edge:left'],
-       ['上侧钉', /上侧钉|Pinned top/, 'edge:top'],
+       // 「上侧钉」随顶边架子一起退役(8cf50fc20,09-24),打开方式菜单里已经没有那一档;这一行从那天起一直红着,S4-d 摘掉。
        ['下侧钉', /下侧钉|Pinned bottom/, 'edge:bottom'],
        ['浮窗', /浮窗|Floating window/, 'float'],
      ]) {

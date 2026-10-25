@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -6,6 +6,9 @@ import type {
 } from 'react'
 import { ChevronDown, ChevronRight, Ellipsis } from '../../components/icons'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { Field, useFieldControlProps } from '../../ui/Field'
+import { Input } from '../../ui/Input'
+import { useInlineEdit } from '../../ui/inline-edit'
 import { OpenDot } from '../../ui/OpenDot'
 import { IconButton } from '../../ui/IconButton'
 import type { TFn } from '../../i18n'
@@ -84,6 +87,9 @@ export function depthVar(depth: number): CSSProperties {
  *                  实心那一颗是纯装饰
  *     hidden    —— `.rowHidden` 整行淡显(判据在 `data/file-icons` 的 isHiddenName)
  *     disabled  —— 无。一行永远可点。
+ *     renaming  —— 名字那一格原地换成一只输入框(S4-d,只有会改名的那一套后端才走得到,见下面 `renaming`)。
+ *                  箭头槽与标识槽不动,行高不变(窗口化算式的前提);那一拍这一行不是按钮(`<button>` 里
+ *                  不许放输入框),点 / 拖 / 右键都截在输入框上,免得点一下输入框就把这一行打开了。
  */
 export function TreeEntryRow({
   row,
@@ -95,6 +101,7 @@ export function TreeEntryRow({
   onMenu,
   onRestore,
   onDragPointerDown,
+  renaming,
 }: {
   row: EntryRow
   t: TFn
@@ -144,6 +151,11 @@ export function TreeEntryRow({
    * 一个字都不改这一行的存在与位置。
    */
   onDragPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void
+  /**
+   * 这一行此刻在改名(面板那一层记着是哪一行;不给 = 没在改)。↵ 落定交回草稿,Esc 收回;失焦什么都不做
+   * (手势归 `ui/inline-edit`,与会话行改名同一形 —— 判词在 `expose/components/SessionRename.tsx`)。
+   */
+  renaming?: { onCommit: (draft: string) => void; onCancel: () => void }
 }) {
   const Caret = row.expanded ? ChevronDown : ChevronRight
   const glyph = glyphOf(row.name, row.type, row.expanded)
@@ -183,11 +195,22 @@ export function TreeEntryRow({
       onBlur={() => onCurrent(row, null)}
       onPointerDown={onDragPointerDown}
     >
-      {/*
+      {renaming ? (
+        <div className={s.row} data-file-renaming={row.path}>
+          {row.type === 'directory' ? (
+            <Caret className={s.caret} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <span className={s.caret} aria-hidden="true" />
+          )}
+          <FileGlyphMark glyph={glyph} className={s.glyph} />
+          <EntryRenameField name={row.name} label={t('files.renameLabel')} {...renaming} />
+        </div>
+      ) : (
+      /*
        * 一行是**结构件**(视觉本该定制:缩进、标识槽、名字),所以它消费
        * `ui/ButtonBase`(只清 UA)而不是 `ui/Button` —— 套一颗 ghost 钮上来,
        * 27 高的紧凑树当场变成一列按钮。
-       */}
+       */
       <ButtonBase
         className={s.row}
         aria-expanded={row.type === 'directory' ? row.expanded : undefined}
@@ -230,6 +253,7 @@ export function TreeEntryRow({
         <FileGlyphMark glyph={glyph} className={s.glyph} />
         <span className={s.rowName}>{row.name}</span>
       </ButtonBase>
+      )}
       {/*
        * 「这个文件正开着」。它与选中态是两件事,所以是两处画法(圆点 vs 底色)。
        * **不迁 `ui/StatusDot`**(9b 记的判,9d 复核后维持):那件画的是三档
@@ -273,5 +297,70 @@ export function TreeEntryRow({
         onClick={() => onMenu(rowRect)}
       />
     </div>
+  )
+}
+
+/**
+ * 改名那一格:初值是这一行的名字,草稿住在这只组件里(它随「这一行在改名」一起生死)。
+ * 点 / 按住 / 右键三格截在这里 —— 外框上挂着「打开这一行」「拖这一行」「弹动作菜单」。
+ */
+function EntryRenameField({
+  name,
+  label,
+  onCommit,
+  onCancel,
+}: {
+  name: string
+  label: string
+  onCommit: (draft: string) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState(name)
+  const stop = (e: ReactMouseEvent | ReactPointerEvent) => e.stopPropagation()
+  return (
+    <Field
+      label={label}
+      labelHidden
+      layout="inline"
+      size="sm"
+      className={s.renameField}
+      onClick={stop}
+      onPointerDown={stop}
+      onContextMenu={stop}
+    >
+      <EntryRenameInput value={draft} onChange={setDraft} onCommit={() => onCommit(draft)} onCancel={onCancel} placeholder={label} />
+    </Field>
+  )
+}
+
+/** 输入框那一件(hook 要在 `<Field>` 的 context 之内调,理由与 `SessionRename` 那一件逐字相同)。 */
+function EntryRenameInput({
+  value,
+  onChange,
+  onCommit,
+  onCancel,
+  placeholder,
+}: {
+  value: string
+  onChange: (v: string) => void
+  onCommit: () => void
+  onCancel: () => void
+  placeholder: string
+}) {
+  const field = useFieldControlProps()
+  const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel })
+  return (
+    <Input
+      {...field}
+      {...edit}
+      size="sm"
+      className={s.renameInput}
+      value={value}
+      onValueChange={onChange}
+      placeholder={placeholder}
+      data-testid="files-rename-input"
+      /* 面板落点的取件口(`FilesPanel.restingTarget` 的第一档),与 `data-expose-rename` 同一手。 */
+      data-files-rename=""
+    />
   )
 }

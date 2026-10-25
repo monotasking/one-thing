@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { t } from '../../i18n'
 import { useAsyncPending } from '../../data/kernel'
 import { sessionCwdOf } from '../../data/files-source'
-import { sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
+import { canAddWorkdirLater, sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
 import { notify } from '../../services/notify'
 import { requestDirectory } from './open-dir-hub'
 
@@ -13,6 +13,9 @@ import { requestDirectory } from './open-dir-hub'
  * 忙态只有一个产地:`sessionMutation` 的 `workdir:<sessionId>` 那一格(与文件面板的
  * 「绑定…」同一格,谁发起的那一发两边都看得见)。绑不上说一句 warn —— 这一口没有
  * 就地的输入行可以留错话(composer 上是一颗图标钮)。
+ *
+ * `canPick`:这一条会话此刻能不能挑目录。有工作目录的照旧能换;还没有的,要看连着的后端许不许后补
+ * (新后端下没有工作目录的就是聊天会话,不许 —— 判词在 `SessionsBackend.workdirCanBeAddedLater`)。
  */
 export function useBindWorkdir(sessionId: string) {
   const cwd = useSessionsSource((st) => sessionCwdOf(st.sessions, sessionId))
@@ -37,5 +40,5 @@ export function useBindWorkdir(sessionId: string) {
     )
   }, [sessionId, pending, cwd, setWorkingDirectory])
 
-  return { cwd, pending, pick }
+  return { cwd, pending, pick, canPick: cwd !== null || canAddWorkdirLater() }
 }

@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
@@ -10,7 +11,7 @@ import { invalidInput, type ExtensionApi } from '@onething/backend-next/extensio
 import type { WorkspaceCodingDirs } from './workspace-coding-dirs.js'
 import { pickFiles, type SensitiveCheck, type WorkspaceFileLists } from './workspace-files.js'
 import { readAttachment, readWorkspaceImage, readWorkspaceText } from './workspace-read.js'
-import { listDir, readTreeFile, readTreeImage, renameInPlace } from './workspace-tree.js'
+import { listDir, readTreeFile, readTreeImage, renameInPlace, statPath } from './workspace-tree.js'
 import type { WorkspaceDirWatches } from './workspace-tree-watch.js'
 
 const { commands, queries } = workspaceContract
@@ -66,6 +67,8 @@ export function workspaceRoutes(api: ExtensionApi, { lists, codingDirs, watches,
     return c.json(await readTreeFile(api.files, input.path, input.maxBytes))
   })
   routes.post('/api/workspace/readImage', zValidator('json', queries.readImage.input, invalidInput), async (c) => c.json(await readTreeImage(api.files, c.req.valid('json').path)))
+  routes.post('/api/workspace/stat', zValidator('json', queries.stat.input, invalidInput), async (c) => c.json(await statPath(api.files, c.req.valid('json').path)))
+  routes.post('/api/workspace/home', zValidator('json', queries.home.input, invalidInput), (c) => c.json({ path: os.homedir() }))
   routes.post('/api/workspace/rename', zValidator('json', commands.rename.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const renamed = await renameInPlace(api.files, input.path, input.name, await sensitive())

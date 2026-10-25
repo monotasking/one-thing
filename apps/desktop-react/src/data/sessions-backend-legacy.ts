@@ -216,4 +216,11 @@ export async function updateWorkdir(
 }
 
 /** 旧后端那一套。只经 `backends.ts` 挑出来用。 */
-export const legacySessionsBackend: SessionsBackend = { fetchSessions, listen, create }
+export const legacySessionsBackend: SessionsBackend = {
+  fetchSessions,
+  listen,
+  create,
+  // S4-d 从 `sessions-source.ts` 的 `sessionMutation` 原样搬来(那一口写的第一步是拿端口,拿不到照旧抛)。
+  setWorkdir: async (sessionId, workdir) => updateWorkdir(await sessionsPort(), sessionId, workdir),
+  workdirCanBeAddedLater: true,
+}

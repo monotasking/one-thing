@@ -244,6 +244,25 @@ describe('文件树:listDir / readFile / readImage / rename / watchDir(按绝对
     await expect(workspace().commands.rename({ path: path.join(world.workdir, 'c.ts'), name: '../x.ts' })).rejects.toMatchObject({ code: 'INVALID_NAME' })
   })
 
+  it('stat 按绝对路径答种类、字节数与修改时间,敏感区里的也答;home 答跑后端的那个用户的家目录', async () => {
+    await world.dispose()
+    const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'onething-fake-home-')))
+    vi.stubEnv('HOME', home)
+    try {
+      world = await buildWorld({ http: true, extensions: [workspaceExtension, pinyinExtension] })
+      await fs.mkdir(path.join(home, '.ssh'))
+      await fs.writeFile(path.join(home, '.ssh', 'id_rsa'), 'KEY')
+      expect(await workspace().queries.home({})).toEqual({ path: home })
+      expect(await workspace().queries.stat({ path: path.join(home, '.ssh', 'id_rsa') })).toMatchObject({ kind: 'file', bytes: 3 })
+      expect(await workspace().queries.stat({ path: path.join(home, '.ssh') })).toMatchObject({ kind: 'directory' })
+      await expect(workspace().queries.stat({ path: path.join(home, 'nope') })).rejects.toMatchObject({ code: 'PATH_NOT_FOUND' })
+      await expect(workspace().queries.stat({ path: '~/x' })).rejects.toMatchObject({ code: 'PATH_NOT_ABSOLUTE' })
+    } finally {
+      await fs.rm(home, { recursive: true, force: true })
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('watchDir:真目录里新建一个文件,发 workspace.dirChanged { path };退订之后再改不发', async () => {
     const dir = await fs.realpath(world.workdir)
     const signals: unknown[] = []

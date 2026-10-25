@@ -666,7 +666,8 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                         </ButtonBase>
                       </Tooltip>
                     )}
-                    {sessionId && !workdir.cwd && (
+                    {/* 没有工作目录、连着的后端又不许后补(新后端的聊天会话)时不画:点了也换不成。 */}
+                    {sessionId && !workdir.cwd && workdir.canPick && (
                       <IconButton
                         icon={FolderIcon}
                         className={s.toolBtn}

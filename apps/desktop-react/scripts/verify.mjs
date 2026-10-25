@@ -351,6 +351,12 @@ run('gate:next-chat', 'npm', ['run', '--silent', 'gate:next-chat'])
  */
 run('gate:next-sessions', 'npm', ['run', '--silent', 'gate:next-sessions', '--', '--no-build'])
 /*
+ * `gate:next-files`(S4-d,后端正本 `docs/design/rewrite-2026-10/workspace.md` §11):新后端档的「目录」瓦 —— 瓦在、展开、
+ * 文本与图片进查看器、改名与撞名、目录变了树自己跟上、后端重拉后订阅还在、没有工作目录的那一形、改名框开着时的 axe。
+ * 同族同理由:判的是有没有、对不对;另建文件上屏的毫秒数只报不判。复用同一份产物(`--no-build`)。
+ */
+run('gate:next-files', 'npm', ['run', '--silent', 'gate:next-files', '--', '--no-build'])
+/*
  * ── 终端与浏览器那两道门(T2,2026-09-12)────────────────────────────────────
  *
  * 进得来的理由与上面那几条同源,判据仍旧是「余量够不够、会不会随机器状况随机

@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import { baseNameOf, classifyFileFailure } from './files-source'
-import { filesPort } from './files-port'
+import { baseNameOf, classifyFileFailure, filesBackend } from './files-source'
 import { createMutation } from './kernel/mutation'
 import type { Mutation } from './kernel/mutation'
 import { VIEWER_CHUNK_BYTES, isSvgPath, resolveViewerSpec, specOf, specOfPath } from './viewer-kinds'
@@ -53,6 +52,12 @@ export type { ViewerFile } from './viewer-kinds'
  * ── 竞速 ────────────────────────────────────────────────────────────────
  * **一条路径一个令牌**(从前是全局一个)。同时开着两个文件时,A 的晚到回执
  * 不该被 B 的读作废,也不该盖掉 A 自己后来的那一发。
+ *
+ * ── 读与写经接缝(S4-d)──────────────────────────────────────────────────
+ * 读一段、写回、图的字节从哪来,都问 `files-source.filesBackend()`(接缝 `files-backend.ts`)。
+ * 旧后端那一套与搬家前逐字相同:图是 `file://`、同步就位;新后端那一套交 `pictureSource`
+ * (`workspace.readImage` 读出的 `data:` 地址),于是图那一条多一拍「在读」(`pending`),
+ * 后端不认的格式退回 `file://`;新后端没有写口,不交 `save`(菜单据此不画「编辑」)。
  */
 
 /* ── ① 文件的事实 ──────────────────────────────────────────────────────── */
@@ -301,10 +306,12 @@ export const viewerSaveMutation: Mutation<ViewerSaveInput, ViewerSaveDone> = cre
 >('viewer.save', {
   key: (input) => viewerSaveKey(input.path),
   run: async (input) => {
-    const port = await filesPort()
-    const response = await port.saveContent(input.path, input.draft, input.mtimeMs)
+    const backend = filesBackend()
+    // 这一套写不了文件(菜单本来就不画「编辑」,这一句只防一条绕过菜单走到这里的路)。
+    if (!backend.save) throw new ViewerSaveError(undefined, false)
+    const response = await backend.save(input.path, input.draft, input.mtimeMs)
     // 「后端说没成」与「这一发抛了」在这条原语里是同一件事:都得走 onError。
-    if (!response.success) throw new ViewerSaveError(response.error, response.conflict === true)
+    if (!response.ok) throw new ViewerSaveError(response.error, response.conflict)
     return { mtimeMs: response.mtimeMs }
   },
   settle: (result, input) => {
@@ -390,9 +397,8 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
    */
   async function read(path: string, want: number): Promise<ViewerFile> {
     const name = baseNameOf(path)
-    const port = await filesPort()
-    const response = await port.readContent(path, want)
-    if (!response.success) {
+    const response = await filesBackend().readText(path, want)
+    if (!response.ok) {
       return specOf('error').build({
         path,
         name,
@@ -403,13 +409,12 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
         error: response.error,
       })
     }
-    const content = response.content ?? ''
-    const size = response.size ?? content.length
+    const { content, size } = response
     /*
      * **定型与造型都归分型表**:这里一个 `case 'markdown'` 都没有,所以加一种型
      * 不必回来改这个 switch。
      */
-    return resolveViewerSpec({ path, size, isBinary: response.isBinary, content }).build({
+    const file = resolveViewerSpec({ path, size, isBinary: response.isBinary, content }).build({
       path,
       name,
       content,
@@ -418,6 +423,21 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
       rev: revs.get(path),
       mtimeMs: response.mtimeMs,
     })
+    // svg 走的是这条路(它要源码):src 也由后端读的那一套,在这里换(判词在 `withPicture`)。
+    return withPicture(file)
+  }
+
+  /**
+   * 图那一路由后端读字节的那一套,这一拍要先问一次(带令牌,与 `run` 同一条竞速):
+   * 期间这一份 `pending`,回来才换屏。`keepView` = 刷新(不弹回顶上)。
+   */
+  async function runPicture(path: string, direct: ViewerFile, keepView: boolean): Promise<void> {
+    const mine = bump(path)
+    patch(path, (live) => ({ ...live, pending: path }))
+    const file = await withPicture(direct)
+    if (tokens.get(path) !== mine) return
+    patch(path, (live) => ({ ...live, file, pending: null }))
+    if (!keepView) set((st) => ({ scrolls: { ...st.scrolls, [path]: 0 } }))
   }
 
   /** 一次打开 / 重读 / 续读共用的那条路:立令牌 → 读 → 令牌还在才换屏。 */
@@ -469,6 +489,10 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
        * 于是这条路**同步就位**:没有 pending 那一帧,屏幕上直接换成它。
        */
       const direct = directFileOf(path, revs.get(path))
+      if (direct && needsPicture(direct)) {
+        await runPicture(path, direct, false)
+        return
+      }
       if (direct) {
         // 令牌照样往前走一格:上一次还在飞的那次读回来时必须被判过期。
         bump(path)
@@ -505,6 +529,10 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
       const direct = directFileOf(path, nextRev)
       if (direct) {
         revs.set(path, nextRev)
+        if (needsPicture(direct)) {
+          await runPicture(path, direct, true)
+          return
+        }
         bump(path)
         patch(path, (now) => ({ ...now, file: direct, pending: null }))
         return
@@ -611,6 +639,35 @@ export function useViewerInstance(path: string): ViewerInstance {
 /** 这条路径此刻有没有一份实例(隐藏的也算 —— 它的状态还在)。 */
 export function hasViewerInstance(path: string): boolean {
   return useViewerSource.getState().instances[path] !== undefined
+}
+
+/** 这一份是图、而这一套的图要由后端读字节(接缝交了 `pictureSource`)。 */
+function needsPicture(file: ViewerFile): boolean {
+  return file.kind === 'image' && filesBackend().pictureSource !== undefined
+}
+
+/**
+ * 图的 src 换成后端读出来的那一条(新后端那一套交了 `pictureSource`):后端不认这种图(答 `null`)就留着
+ * `file://`;读不到定成 error 型,由查看器的诚实态说那句原话。别的型、没有这一格的那一套原样交回。
+ */
+async function withPicture(file: ViewerFile): Promise<ViewerFile> {
+  if (!needsPicture(file)) return file
+  const backend = filesBackend()
+  try {
+    const src = backend.pictureSource ? await backend.pictureSource(file.path) : null
+    return src === null || file.kind !== 'image' ? file : { ...file, src }
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error)
+    return specOf('error').build({
+      path: file.path,
+      name: file.name,
+      content: '',
+      size: 0,
+      want: 0,
+      failure: classifyFileFailure(text),
+      error: text,
+    })
+  }
 }
 
 /**

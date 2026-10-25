@@ -52,7 +52,7 @@ const codingDirsOutput = z.object({ items: z.array(workspaceCodingDirSchema) })
 
 const CODING_DIRS_RULE = '清单 = 用户手动加的目录 + 这个空间里有会话的工作目录(没删、没归档的 coding 与 project 会话;项目里的线程、chat 会话不算),减去移除时记成隐藏的;路径一律按绝对路径归一(去掉结尾的 / 与中间的 . / ..,不解符号链接),同一个目录只出现一次。每项:path、addedAt(手动加的时刻,不是手动加的为 null)、sessions(这个目录里算数的会话个数)、activeAt(这些会话最近一次更新与 addedAt 里大的);按 activeAt 新的在前、同时的按 path。清单存在空间自己的扩展文件里,删空间跟着删,复制空间不拷'
 
-export const workspaceContract = defineContract('workspace', '工作区:列会话工作目录里的文件(跳过 .gitignore 写的与 .git、node_modules 这类目录),按列表挑选挑(@文件);读工作目录里的文本与图片;读会话里附件记录指着的那个文件(附件预览);编程模式按工作目录分组时的目录清单(按空间分,用户能手动加一个目录、从列表移除一个目录);文件树:按绝对路径一层一层列目录、读文件给查看器(文本与图片)、同目录改名、订阅一个目录的变化(信号 workspace.dirChanged)。工作目录按会话定(线程是项目的),chat 会话没有工作目录;文件树那几条不要会话。', {
+export const workspaceContract = defineContract('workspace', '工作区:列会话工作目录里的文件(跳过 .gitignore 写的与 .git、node_modules 这类目录),按列表挑选挑(@文件);读工作目录里的文本与图片;读会话里附件记录指着的那个文件(附件预览);编程模式按工作目录分组时的目录清单(按空间分,用户能手动加一个目录、从列表移除一个目录);文件树:按绝对路径一层一层列目录、读文件给查看器(文本与图片)、看一条路径的种类大小与修改时间、同目录改名、订阅一个目录的变化(信号 workspace.dirChanged),外加家目录(客户端解析 ~ 用)。工作目录按会话定(线程是项目的),chat 会话没有工作目录;文件树那几条不要会话。', {
   commands: {
     rename: {
       description: `同一个目录里改名:把 path 那个文件、目录或符号链接(链接本身,不是它指着的)改叫 name,答改完的路径。name 只是名字:空的、带 / 或 \\0 的、. 与 .. 答 INVALID_NAME;和原来一样就什么都不做照样答。同一个目录里已经有这个名字答 TARGET_EXISTS,绝不覆盖(只差大小写、指同一个文件的改名放行,不分大小写的盘上就是这样改大小写);path 那里没有东西答 PATH_NOT_FOUND;源(它自己的位置,或符号链接指着的地方)或目标(解开上一级目录的符号链接后)落在权限表的敏感区里答 PATH_SENSITIVE;系统不让改(没有权限、被占用之类)答 RENAME_FAILED。检查与改名之间别人抢先建了同名文件的那一下不归这里管(系统的 rename 会盖掉)。改完那个目录上的文件表(files 的缓存)作废。${TREE_RULE}`,
@@ -124,6 +124,16 @@ export const workspaceContract = defineContract('workspace', '工作区:列会�
       input: absolutePath,
       output: z.object({ path: z.string(), mime: workspaceImageMimeSchema, bytes: z.number(), modifiedMs: z.number(), data: z.string() }),
     },
+    stat: {
+      description: `一条路径此刻是什么,给文件详情用:kind 跟着符号链接(file / directory / other),bytes 是字节数(目录是系统给的目录大小),modifiedMs 是修改时间。敏感区里的也答(树里不列,人按路径要就给,同 readFile)。路径上没有东西(链接断了也算)答 PATH_NOT_FOUND。${TREE_RULE}`,
+      input: absolutePath,
+      output: z.object({ path: z.string(), kind: z.enum(['file', 'directory', 'other']), bytes: z.number(), modifiedMs: z.number() }),
+    },
+    home: {
+      description: '跑后端的那个用户的家目录(绝对路径)。文件树这几条与 addCodingDir 只收绝对路径、~ 由客户端自己解析,客户端拿这一条把 ~ 与 ~/… 展开;浏览器里的客户端自己不知道家目录在哪,只能问后端',
+      input: z.object({}),
+      output: z.object({ path: z.string() }),
+    },
   },
   signals: {
     'workspace.dirChanged': { description: 'watchDir 订着的一个目录这一层变了(listDir 会答得不一样,或目录没了);path 是 watchDir 答的那个', payload: z.object({ path: z.string() }), recover: 'listDir' },
@@ -140,7 +150,7 @@ export const workspaceContract = defineContract('workspace', '工作区:列会�
     NOT_AN_IMAGE: '不是 png / jpeg / gif / webp 图片(按文件头认)',
     TOO_LARGE: '超过上限:图片与 PDF 32MB',
     PATH_NOT_ABSOLUTE: '路径要给绝对路径;~ 与相对路径由客户端自己解析',
-    PATH_NOT_FOUND: '要改名的那个路径上没有东西',
+    PATH_NOT_FOUND: '路径上没有东西(rename 要改名的那个、stat 要看的那个)',
     PATH_SENSITIVE: '改名的源或目标落在权限表的敏感区里,不改',
     INVALID_NAME: '新名字不能是空的、不能带 / 或 \\0、不能是 . 或 ..',
     TARGET_EXISTS: '同一个目录里已经有这个名字,不覆盖',

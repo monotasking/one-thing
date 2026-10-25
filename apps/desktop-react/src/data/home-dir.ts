@@ -53,12 +53,14 @@ export function configureHomeDirPort(next: HomeDirPort | undefined): void {
 /**
  * 真实现**惰性**建 —— 与 `data/files-port.ts` 逐字同一条理由:它要的是那个
  * 连通之后才存在的客户端,而端口被换掉的测试根本不该把连通面拖进来。
+ *
+ * 问谁归文件那一层的接缝(S4-d,`data/files-backend.ts`):旧后端读 `GET /api/capabilities`
+ * 的 `homeDir`,新后端问契约 `workspace.home`。动态 import 是为了不让 `ui/PathText` 这一路
+ * 为一句家目录把整条文件数据层拖进自己的模块图。
  */
 async function realPort(): Promise<string | null> {
-  const { onethingClient } = await import('../platform/connection')
-  const client = await onethingClient()
-  const caps = await client.capabilities()
-  return caps.homeDir ?? null
+  const { filesBackend } = await import('./files-source')
+  return filesBackend().homeDir()
 }
 
 let value: string | null = null

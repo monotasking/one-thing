@@ -7,7 +7,7 @@ import { formatCombo, platformOf } from '../keymap/transitions'
 import { copyText } from '../services/clipboard'
 import { useT } from '../i18n'
 import type { TFn } from '../i18n'
-import { revealKey, revealMutation, useFilesSource } from '../data/files-source'
+import { canRenameFiles, canSaveFiles, revealKey, revealMutation, useFilesSource } from '../data/files-source'
 import { viewerKindOfPath } from '../data/viewer-kinds'
 import { resolveViewerByKind } from './viewer/registry'
 import { useViewerInstance, useViewerSource } from '../data/viewer-source'
@@ -48,6 +48,12 @@ import s from './FilesPanel.module.css'
  * ── 「复制路径」按下之后菜单不关 ─────────────────────────────────────────
  * 反馈要落在被按的那一条上(就地变「已复制」),关掉就没地方落了(复制反馈
  * 零 Toast,是禁令区那条)。
+ *
+ * ── 两行看连着的后端做不做得到(S4-d,能力自述:`data/files-backend.ts` 文件头)────
+ *  · 「编辑」:要一口写回文件的 —— 只有旧后端有(`canSaveFiles`);新后端下不画;
+ *  · 「重命名…」:要一口同目录改名的 —— 只有新后端有(`canRenameFiles`),而且要**宿主**接得住
+ *    (`onRename`:改名是那一行原地变成输入框,只有树行那个宿主有那一行;查看区不给,就不画)。
+ *    所以旧后端下这张表与从前逐字相同。
  */
 
 /** 菜单认得的一个目标。目录与文件走同一张表,差别只在头两行。 */
@@ -91,6 +97,7 @@ export function FileActionsMenu({
   y,
   onClose,
   onDetail,
+  onRename,
   anchor,
   anchorPlace,
 }: {
@@ -101,6 +108,8 @@ export function FileActionsMenu({
   onClose: () => void
   /** 详情由**宿主**开(浮层要贴着宿主自己那个锚点长)。 */
   onDetail: () => void
+  /** 改名由**宿主**开(树行原地换成输入框)。不给 = 这个宿主没有可以原地改名的那一行,不画那一项。 */
+  onRename?: () => void
   /**
    * 活矩形锚,原样交给 `ui/Menu`(两格与它同名同义)。文件面板给的是「面板旁边、
    * 这一行的高度」那块合成矩形 + `right-start`(09-24,算式在 `content/file-floats`
@@ -192,7 +201,7 @@ export function FileActionsMenu({
        * 「编辑」= 打开它并把铅笔按下去。它从查看器头上搬来的(裁定:头只留身份),
        * 而搬过来之后顺带多了一件本事:**在树上就能直接进编辑**,不必先打开再找钮。
        */}
-      {file && looksEditable(target.path) && (
+      {file && looksEditable(target.path) && canSaveFiles() && (
         <MenuItem
           onClick={() => {
             if (editingThis) {
@@ -367,6 +376,18 @@ export function FileActionsMenu({
           </span>
         </span>
       </MenuItem>
+      {onRename && canRenameFiles() && (
+        <MenuItem
+          onClick={() => {
+            onClose()
+            onRename()
+          }}
+        >
+          <span className={s.menuLine}>
+            <span className={s.menuMain}>{t('files.menuRename')}</span>
+          </span>
+        </MenuItem>
+      )}
       <MenuItem
         onClick={() => {
           void copyPathAnnouncing(target.path, t).then((ok) => {

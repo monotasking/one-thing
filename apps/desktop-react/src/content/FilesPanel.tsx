@@ -11,6 +11,9 @@ import {
   dirsQuery,
   flattenTree,
   isUnder,
+  renameCollidesHere,
+  renamedPathOf,
+  renameMutation,
   revealMutation,
   useDirStates,
   useFileDetail,
@@ -29,6 +32,7 @@ import {
 import { FileActionsMenu } from './FileActionsMenu'
 import { FileDetailPopover } from './FileDetailPopover'
 import { FocusScope } from '../focus/FocusScope'
+import { activateScopeAfterCommit } from '../focus/after-commit'
 import { focusTree } from '../focus/registry'
 import { anchorBeside } from './file-floats'
 import type { BesideAnchor } from './file-floats'
@@ -129,6 +133,13 @@ import s from './FilesPanel.module.css'
  * |                 | 钉着(files-panel.test「树不卸载」那一组)。                 |
  * | 卸载            | **一条监听都不摘了**(R2:Esc 与 ⌘I 都成了作用域声明)。      |
  * |                 | 无计时器、无模块级副作用 → 不需要 HMR dispose。              |
+ * | 目录变了        | 只有会说「变了」的那一套后端(新后端)才有:屏上那几层由      |
+ * |                 | `useDirStates` 订着,变了那一层后台重读、旧行留在屏上(S4-d)。 |
+ * | 改名(S4-d)    | 只有会改名的那一套才走得到(菜单里那一项由 `canRenameFiles`  |
+ * |                 | 判)。那一行原地换成输入框(`renaming` 记是哪一行,视图状态,  |
+ * |                 | 与 `selected` 同住);↵ 落定 = 那一行当场换名(乐观)、选中跟着 |
+ * |                 | 新路径走,没成弹一条并翻回;Esc 收回。窗口化把那一行卸掉再画回 |
+ * |                 | 来时,输入框从原名重开。                                    |
  *
  * ══ 表二 · UI 生命状态 ════════════════════════════════════════════════════
  * 「还没有内容」在这块面里有**六个不同的产地**,从前各说各的,这里收成一张表:
@@ -302,6 +313,8 @@ export function FilesPanel({ root }: { root: string }) {
   const [menuAnchor, setMenuAnchor] = useState<BesideAnchor | null>(null)
   const [detailAnchor, setDetailAnchor] = useState<BesideAnchor | null>(null)
   const [menuRow, setMenuRow] = useState<EntryRow | null>(null)
+  /** 此刻在改名的那一行(视图状态,与 `selected` 同住;S4-d)。 */
+  const [renaming, setRenaming] = useState<string | null>(null)
   /** 「重新读取」按了几次 —— 那枚图标每按一次多转一圈(单调递增,见下面的注)。 */
   const [spins, setSpins] = useState(0)
 
@@ -390,6 +403,42 @@ export function FilesPanel({ root }: { root: string }) {
   const dismissMenu = useCallback(() => {
     setMenuRow(null)
     setMenuAnchor(null)
+  }, [])
+
+  /*
+   * ── 改名(S4-d)──────────────────────────────────────────────────────────
+   * 从菜单开:菜单一关,响应链会把焦点结构性地还给开菜单之前那一格(树行或 ⋯),那一拍在输入框自己取焦点
+   * 之后 —— 所以这里「开的人点名」,`activateScopeAfterCommit('files')` 排在归还之后,落点的第一档就是那只
+   * 输入框(`restingTarget`)。判词与会话行改名同一条(`expose/components/SessionRename.tsx` 的病历)。
+   * 落定 / 收回之后同一句再说一次:输入框没了,焦点落回选中的那一行(新名字那一行)。
+   */
+  const startRename = useCallback((row: EntryRow) => {
+    setSelected(row.path)
+    setRenaming(row.path)
+    activateScopeAfterCommit('files', { reason: 'open' })
+  }, [])
+
+  const commitRename = useCallback((row: EntryRow, draft: string) => {
+    setRenaming(null)
+    activateScopeAfterCommit('files', { reason: 'open' })
+    const name = draft.trim()
+    // 空的、没变的都不发:前者后端答 INVALID_NAME(而人只是按了一下回车),后者什么都不该发生。
+    if (!name || name === row.name) return
+    // 手上那一层已经有这个名字(多半撞名):选中留在原来那一行,别跳到同名的另一行上去。
+    if (renameCollidesHere({ path: row.path, name })) {
+      void renameMutation.run({ path: row.path, name })
+      return
+    }
+    setSelected(renamedPathOf(row.path, name))
+    void renameMutation.run({ path: row.path, name }).then((renamed) => {
+      // 没成:那一行已经翻回原名,选中也回去。
+      if (renamed === undefined) setSelected((at) => (at === renamedPathOf(row.path, name) ? row.path : at))
+    })
+  }, [])
+
+  const cancelRename = useCallback(() => {
+    setRenaming(null)
+    activateScopeAfterCommit('files', { reason: 'open' })
   }, [])
 
   const openDetailFor = useCallback(
@@ -496,7 +545,8 @@ export function FilesPanel({ root }: { root: string }) {
     const body = bodyRef.current
     if (!body) return panelRef.current
     const hit
-      = body.querySelector('[data-file-selected="true"]')
+      = body.querySelector('[data-files-rename]')
+        ?? body.querySelector('[data-file-selected="true"]')
         ?? body.querySelector('[data-file-path]')
     return hit instanceof HTMLElement ? hit : panelRef.current
   }, [bodyRef, panelRef])
@@ -661,6 +711,11 @@ export function FilesPanel({ root }: { root: string }) {
                   }}
                   onCurrent={onCurrent}
                   onMenu={(origin) => openMenuFor(row, origin)}
+                  renaming={
+                    renaming === row.path
+                      ? { onCommit: (draft) => commitRename(row, draft), onCancel: cancelRename }
+                      : undefined
+                  }
                   onDragPointerDown={(e) => {
                     dragRow.current = row
                     startRowDrag(e)
@@ -764,6 +819,7 @@ export function FilesPanel({ root }: { root: string }) {
               onClose={dismissMenu}
               // 从菜单里开详情:接过菜单那一块锚 —— 详情落在菜单刚才站的地方,同样不压列表。
               onDetail={() => openDetailFor(menuRow, menuAnchor)}
+              onRename={() => startRename(menuRow)}
             />
           )}
 

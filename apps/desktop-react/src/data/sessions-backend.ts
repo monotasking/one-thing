@@ -1,5 +1,5 @@
 import type { SessionSummary } from '../expose/types'
-import type { CreateSessionOutcome } from './sessions-source'
+import type { CreateSessionOutcome, WorkdirOutcome } from './sessions-source'
 
 /**
  * **会话列表的接缝**(S4-b 笔 1;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §2.2)。
@@ -39,6 +39,17 @@ export interface SessionsBackend {
      */
     sessionKind?: 'project'
   }) => Promise<CreateSessionOutcome>
+  /**
+   * 给一条已在的会话换工作目录(S4-d:目录瓦告知条上的「绑定…」与输入框上那枚目录丸)。失败是**返回值**,
+   * `error` 是一句能直接画给人看的话(旧后端是它的原话,新后端按错误码换成字典里那一句,表里没有的退回原话)。
+   */
+  setWorkdir: (sessionId: string, workdir: string) => Promise<WorkdirOutcome>
+  /**
+   * 一条**还没有**工作目录的会话能不能补一个。旧后端能(会话不分种类);新后端不能 —— 没有工作目录的就是聊天会话,
+   * 契约不许它有(`CHAT_WITH_WORKDIR`:要工作目录就建编程会话,正本 `desktop-data-layer.md` §4 ③)。界面据此决定
+   * 告知条上画不画「绑定…」、输入框上画不画那颗「选择工作目录」。
+   */
+  readonly workdirCanBeAddedLater: boolean
 }
 
 /**

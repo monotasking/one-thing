@@ -8,7 +8,7 @@ import { Input } from '../../ui/Input'
 import { useInlineEdit } from '../../ui/inline-edit'
 import type { TFn } from '../../i18n'
 import { useAsyncPending } from '../../data/kernel'
-import { sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
+import { canAddWorkdirLater, sessionMutation, useSessionsSource, workdirKey } from '../../data/sessions-source'
 import { pickDirectoryNative } from '../../data/dialog-port'
 import s from '../FilesPanel.module.css'
 
@@ -108,8 +108,11 @@ export function NoWorkdirNotice({ sessionId, t }: { sessionId: string; t: TFn })
       <div className={s.notice} data-testid="files-no-workdir">
         <TriangleAlert className={s.noticeIcon} strokeWidth={1.75} aria-hidden="true" />
         <span className={s.noticeText}>{t('files.rootFallback')}</span>
-        {/* 没有当前会话就没有可绑的对象 —— 那时只说事实,不画一颗按不响的钮。 */}
-        {sessionId && (
+        {/*
+          * 没有当前会话就没有可绑的对象 —— 那时只说事实,不画一颗按不响的钮。连着的后端不许给没有工作目录的
+          * 会话后补一个时(新后端:那就是聊天会话,`canAddWorkdirLater`)同样只说事实。
+          */}
+        {sessionId && canAddWorkdirLater() && (
           <ButtonBase className={s.noticeAction} onClick={() => void bind()}>
             {t('files.bind')}
           </ButtonBase>

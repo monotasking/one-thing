@@ -124,13 +124,15 @@ start-electron(6244 个文件,只有一个中文文件名 `docs/一事系统—�
 
 ## 11. 文件树(10-25)
 
-给桌面「目录」瓦(文件树面板)与查看器用。和 §1–§5 的区别:**按绝对路径说话、不要会话**,最近打开的目录、接入的目录都能列,不限于会话工作目录;照旧是 workspace 契约的几条(理由同 §10 末尾:它已经是「人看文件」这件事的家,拿着敏感区判断、图片认法、文本截法,另立一只扩展要把这些抄一遍 —— 扩展之间不许引对方的内部文件)。CLI:`onething-next workspace listDir path=/abs/dir`、`workspace readFile path=/abs/file maxBytes=…`、`workspace rename path=/abs/file name=new.txt`、`workspace watchDir path=/abs/dir`。
+给桌面「目录」瓦(文件树面板)与查看器用。和 §1–§5 的区别:**按绝对路径说话、不要会话**,最近打开的目录、接入的目录都能列,不限于会话工作目录;照旧是 workspace 契约的几条(理由同 §10 末尾:它已经是「人看文件」这件事的家,拿着敏感区判断、图片认法、文本截法,另立一只扩展要把这些抄一遍 —— 扩展之间不许引对方的内部文件)。CLI:`onething-next workspace listDir path=/abs/dir`、`workspace readFile path=/abs/file maxBytes=…`、`workspace stat path=/abs/file`、`workspace home`、`workspace rename path=/abs/file name=new.txt`、`workspace watchDir path=/abs/dir`。
 
 | 契约 | 入参 | 答 |
 | --- | --- | --- |
 | 查询 `listDir` | `path` | `{ path, entries, truncated }`;条目 `{ name, path, kind, linkTarget, bytes, modifiedMs }` |
 | 查询 `readFile` | `path`、`maxBytes?` | `{ path, bytes, modifiedMs, binary, text, truncated }` |
 | 查询 `readImage` | `path` | `{ path, mime, bytes, modifiedMs, data }`(base64) |
+| 查询 `stat` | `path` | `{ path, kind, bytes, modifiedMs }`(10-25 接桌面目录瓦时补) |
+| 查询 `home` | | `{ path }`(10-25 接桌面目录瓦时补) |
 | 命令 `rename` | `path`、`name` | `{ path }`(改完的) |
 | 命令 `watchDir` | `path` | `{ watchId, path }` |
 | 命令 `unwatchDir` | `watchId` | `{ removed }` |
@@ -154,6 +156,11 @@ start-electron(6244 个文件,只有一个中文文件名 `docs/一事系统—�
 - 二进制(读到的前 8KB 有 0 字节,或文件头是认得出的图片 —— 和 §5、`read` 工具同一条)**不报错**,答 `binary: true`、`text: null`:查看器把它画成「二进制」那一种状态,不是失败。
 - 图片同 §5(png / jpeg / gif / webp 按文件头认,svg 是文本;32MB,先看 `stat` 的大小,超了不读)。
 - 错误:没有 `FILE_NOT_FOUND`,目录或别的 `NOT_A_FILE`,打不开 `FILE_UNREADABLE`。
+
+**详情与家目录(`stat` / `home`,10-25 接桌面目录瓦时补)**:
+
+- `stat` 给文件详情浮层(大小、修改时间、是文件还是目录):`kind` 跟着符号链接(`file` / `directory` / `other`,和旧后端 `files.stat` 一样),`bytes` 是字节数(目录是系统给的目录大小),路径上没有东西(链接断了也算)答 `PATH_NOT_FOUND`。敏感区里的也答,和 `readFile` 同一条(树里不列,人按完整路径要就给)。为什么不让客户端列上一级目录再找那一条:上一级在敏感区里或超过一万条时找不到,查看器里打开的那个文件也不一定在任何一棵树上。
+- `home` 答跑后端的那个用户的家目录。契约里的路径一律绝对、`~` 由客户端自己解析,浏览器里的客户端不知道家目录在哪,只能问后端;桌面那块瓦在「会话没有工作目录」时开的就是家目录,模型写的 `~/…` 目录引用也靠它展开。
 
 **改名(`rename`)**:只在同一个目录里改 —— 入参是新**名字**不是新路径,所以挪不出这个目录;名字空的、带 `/` 或 `\0`、`.` 与 `..` 答 `INVALID_NAME`;和原来一样什么都不做照样答。改的是条目本身(符号链接改的是链接)。目标已有答 `TARGET_EXISTS`、绝不覆盖(§6 的原语);源不在 `PATH_NOT_FOUND`;源(它自己的真位置,或链接指着的地方)或目标(上一级解开链接后拼上新名字)落在敏感区里答 `PATH_SENSITIVE`(比如把 `~/notes` 改叫 `.onething-x`,会落进 `~/.onething*`);系统不让改答 `RENAME_FAILED` 带系统的原话。改完把和那个目录有重叠的工作目录的文件表(§4 的缓存)作废,下一次 @ 挑选就是新名字。
 

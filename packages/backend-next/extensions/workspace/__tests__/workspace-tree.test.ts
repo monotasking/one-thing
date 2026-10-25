@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WORKSPACE_FILE_TEXT_DEFAULT_BYTES, WORKSPACE_FILE_TEXT_MAX_BYTES, WORKSPACE_IMAGE_MAX_BYTES } from '@onething/contract/workspace'
 import { nodeFileAccess } from '../../../extension/extension-files.js'
-import { listDir, readTreeFile, readTreeImage, renameInPlace } from '../workspace-tree.js'
+import { listDir, readTreeFile, readTreeImage, renameInPlace, statPath } from '../workspace-tree.js'
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 
@@ -170,6 +170,26 @@ describe('readImage:给查看器读图片', () => {
     await expect(readTreeImage(recording, huge)).rejects.toMatchObject({ code: 'TOO_LARGE' })
     expect(opened).toEqual([])
     await expect(readTreeImage(nodeFileAccess, path.join(root, 'nope.png'))).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' })
+  })
+})
+
+describe('stat:看一条路径是什么', () => {
+  it('文件、目录各答种类、字节数与修改时间;符号链接跟着链接答它指着的那个;路径按字面归一', async () => {
+    await write('a.txt', 'hello')
+    await write('dir/in.txt')
+    await fs.symlink(path.join(root, 'dir'), path.join(root, 'to-dir'))
+    const file = await fs.stat(path.join(root, 'a.txt'))
+    const dir = await fs.stat(path.join(root, 'dir'))
+    expect(await statPath(nodeFileAccess, path.join(root, 'a.txt'))).toEqual({ path: path.join(root, 'a.txt'), kind: 'file', bytes: 5, modifiedMs: file.mtimeMs })
+    expect(await statPath(nodeFileAccess, `${path.join(root, 'dir')}/`)).toEqual({ path: path.join(root, 'dir'), kind: 'directory', bytes: dir.size, modifiedMs: dir.mtimeMs })
+    expect(await statPath(nodeFileAccess, path.join(root, 'to-dir'))).toMatchObject({ path: path.join(root, 'to-dir'), kind: 'directory' })
+  })
+
+  it('不在(链接断了也算)答 PATH_NOT_FOUND;不是绝对路径答 PATH_NOT_ABSOLUTE', async () => {
+    await fs.symlink(path.join(root, 'gone'), path.join(root, 'broken'))
+    await expect(statPath(nodeFileAccess, path.join(root, 'gone'))).rejects.toMatchObject({ code: 'PATH_NOT_FOUND' })
+    await expect(statPath(nodeFileAccess, path.join(root, 'broken'))).rejects.toMatchObject({ code: 'PATH_NOT_FOUND' })
+    await expect(statPath(nodeFileAccess, 'a.txt')).rejects.toMatchObject({ code: 'PATH_NOT_ABSOLUTE' })
   })
 })
 

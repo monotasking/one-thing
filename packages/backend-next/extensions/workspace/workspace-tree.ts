@@ -88,6 +88,13 @@ export async function readTreeImage(files: FileAccess, input: string): Promise<{
   return { path: file, mime, bytes: bytes.length, modifiedMs: stat.modifiedMs, data: bytes.toString('base64') }
 }
 
+export async function statPath(files: FileAccess, input: string): Promise<{ path: string; kind: FileStat['kind']; bytes: number; modifiedMs: number }> {
+  const target = absolutePathOf(input)
+  const stat = await files.stat(target)
+  if (stat === null) throw new ContractError('PATH_NOT_FOUND', `${target} 那里没有东西`, { path: target })
+  return { path: target, kind: stat.kind, bytes: stat.bytes, modifiedMs: stat.modifiedMs }
+}
+
 function validName(name: string): string {
   if (name === '' || name === '.' || name === '..' || name.includes('/') || name.includes(path.sep) || name.includes('\0')) {
     throw new ContractError('INVALID_NAME', `新名字 ${JSON.stringify(name)} 不行:不能是空的、不能带 / 或 \\0、不能是 . 或 ..`, { name })

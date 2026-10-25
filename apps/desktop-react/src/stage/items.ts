@@ -141,8 +141,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     dockGroup: 'session',
     icon: 'FolderTree',
     defaultPlacement: { kind: 'edge', side: 'left' },
-    // 实现还走旧接口(`LEGACY_RPC`,规矩在 `platform/backend-capabilities.ts`):新后端下不画,接上 `workspace` 那天换掉。
-    requires: LEGACY_RPC,
+    // S4-d 接上新后端:整块面只说契约 `workspace`(数据层接缝 `data/files-backend.ts`)。
+    requires: 'workspace',
   },
   /*
    * 「改动」与「终端」这两块瓦上原本各写死一枚徽(一个 2、一个 ✓)。08-31 删掉:
