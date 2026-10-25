@@ -274,12 +274,15 @@ export class NextModelsBackend implements ModelsBackend {
     if (this.#offs) return
     const stream = this.#deps.stream()
     this.environments.listen(stream)
+    const invalidateSpaceOf = (payload: unknown): void => {
+      const spaceId = (payload as { spaceId?: unknown } | null)?.spaceId
+      if (typeof spaceId === 'string') this.lists.invalidate(spaceId)
+      else this.lists.invalidate()
+    }
     this.#offs = [
-      stream.onSignal('settings.changed', (payload) => {
-        const spaceId = (payload as { spaceId?: unknown } | null)?.spaceId
-        if (typeof spaceId === 'string') this.lists.invalidate(spaceId)
-        else this.lists.invalidate()
-      }),
+      stream.onSignal('settings.changed', invalidateSpaceOf),
+      // 一家服务商的模型列表从厂商那边拉回来了(或拉不到、换回资料表):那个工作区的模型抽屉重读。
+      stream.onSignal('model-list.changed', invalidateSpaceOf),
       stream.onReady(({ first }) => {
         if (!first) this.lists.invalidate()
       }),

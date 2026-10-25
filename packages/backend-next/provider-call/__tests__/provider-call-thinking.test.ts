@@ -32,14 +32,14 @@ const WIRE_MODEL = (id: string, levels: ModelInfo['thinking']['levels'], fallbac
 
 class WireOpenAI extends OpenAIChatProvider {
   readonly id = 'wire-openai'
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [WIRE_MODEL('thinker', ['low', 'medium', 'high'], 'medium')]
   }
 }
 
 class WireAnthropic extends AnthropicMessagesProvider {
   readonly id = 'wire-anthropic'
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [WIRE_MODEL('switchable', ['off', 'low', 'medium', 'high'], 'high')]
   }
 }

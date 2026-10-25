@@ -54,7 +54,7 @@ export class ModelThinking {
   }
 
   async set(spaceId: string, providerId: string, modelId: string, level: ThinkingLevel | null): Promise<{ provider: Provider; model: ModelInfo }> {
-    const provider = this.options.providers.has(spaceId, providerId) ? this.options.providers.get(spaceId, providerId) : null
+    const provider = this.options.providers.lookup(spaceId, providerId)
     const model = provider?.model(modelId) ?? null
     if (provider === null || model === null) throw new ContractError('MODEL_NOT_FOUND', `空间 ${spaceId} 的模型目录里没有 ${providerId}/${modelId}`)
     if (level !== null && !model.thinking.levels.includes(level)) {

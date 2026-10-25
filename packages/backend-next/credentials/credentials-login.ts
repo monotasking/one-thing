@@ -63,8 +63,9 @@ export class CredentialsLogin {
     }
   }
 
-  accessFor(spaceId: string, providerId: string, flow: OAuthFlow): ApiKeySource {
-    return new OAuthAccess({ providerId, flow, pool: this.options.pools.of(spaceId), signals: this.options.signals, clock: this.options.clock, log: this.options.log })
+  accessFor(spaceId: string, providerId: string, flow: OAuthFlow, credentialId?: string): ApiKeySource {
+    const { signals, clock, log } = this.options
+    return new OAuthAccess({ providerId, flow, pool: this.options.pools.of(spaceId), signals, clock, log, ...(credentialId === undefined ? {} : { credentialId }) })
   }
 
   providers(): string[] {

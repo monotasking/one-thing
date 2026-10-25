@@ -23,6 +23,7 @@ import {
   type CustomHeaderRow,
   type CustomProviderForm,
 } from '../store'
+import { isServiceAddress } from '../model-services'
 import s from './CustomProviderDialog.module.css'
 
 /**
@@ -56,6 +57,11 @@ import s from './CustomProviderDialog.module.css'
  * [应用]。**应用 = 把适配表放进表单**(并把「接口类型」对到它探出来的那条线),保存才落盘 ——
  * 不点应用,盘上一格都不动。手改「接口类型」会清掉已应用的表(它是对着那条线探出来的)。
  * 结果随表单一起在每次打开时清空。
+ *
+ * ── 两种形(`shape`)───────────────────────────────────────────────────────
+ * `manifest`(缺省,旧页)是上面那六格;`endpoint`(新后端那一块面的「自定义端点」)只有三格:名字、地址、钥匙 ——
+ * 接口类型恒为 OpenAI 兼容,型号由后端用这把钥匙从这个地址自己拉回来,所以「接口类型 / 自动识别 / 高级 / 默认模型」
+ * 都不在场;改一个端点时只改名字与地址(钥匙在详情里那个端点自己的钥匙池里管)。三格的必填与地址的形状在提交时拦。
  */
 
 type ProbeView =
@@ -125,6 +131,7 @@ export function CustomProviderDialog({
   onClose,
   onSave,
   onProbe,
+  shape = 'manifest',
 }: {
   open: boolean
   /** 改一家时的底本。缺席 = 新建。 */
@@ -137,7 +144,10 @@ export function CustomProviderDialog({
   onSave: (form: CustomProviderForm) => Promise<boolean> | boolean
   /** 「自动识别」。缺席 = 不画那颗钮。 */
   onProbe?: (request: Omit<ProbeCustomProviderRequest, 'spaceId'>) => Promise<ProbeCustomProviderResponse>
+  /** 画哪一种(见文件头「两种形」)。 */
+  shape?: 'manifest' | 'endpoint'
 }) {
+  const endpoint = shape === 'endpoint'
   const t = useT()
   const [form, setForm] = useState<CustomProviderForm>(EMPTY_FORM)
   const [lines, setLines] = useState<HeaderLine[]>([])
@@ -222,11 +232,19 @@ export function CustomProviderDialog({
   async function submit() {
     if (saving) return
     if (!form.name.trim()) {
-      setProblem(t('providers.customNameRequired'))
+      setProblem(endpoint ? t('modelServices.endpointNameRequired') : t('providers.customNameRequired'))
       return
     }
     if (!form.baseUrl.trim()) {
-      setProblem(t('providers.customBaseUrlRequired'))
+      setProblem(endpoint ? t('modelServices.endpointBaseUrlRequired') : t('providers.customBaseUrlRequired'))
+      return
+    }
+    if (endpoint && !isServiceAddress(form.baseUrl.trim())) {
+      setProblem(t('modelServices.baseUrlInvalid'))
+      return
+    }
+    if (endpoint && !editingId && !form.apiKey.trim()) {
+      setProblem(t('modelServices.endpointKeyRequired'))
       return
     }
     setSaving(true)
@@ -239,13 +257,20 @@ export function CustomProviderDialog({
   }
 
   const submitLabel = editingId ? t('providers.customSave') : t('providers.customSubmit')
+  const title = endpoint
+    ? editingId
+      ? t('modelServices.endpointEdit')
+      : t('modelServices.endpointAdd')
+    : editingId
+      ? t('providers.customEdit')
+      : t('providers.customAdd')
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={editingId ? t('providers.customEdit') : t('providers.customAdd')}
-      label={editingId ? t('providers.customEdit') : t('providers.customAdd')}
+      title={title}
+      label={title}
       /*
        * 页脚**没有删除**(09-01「动作单产地 = 右键上下文菜单」):删一家只在行的右键
        * 菜单里一处(`ProviderRowMenu`)。**单产地的意思是只有一处**。
@@ -270,50 +295,60 @@ export function CustomProviderDialog({
       }
     >
       <div className={s.form}>
-        <Field label={t('providers.customName')}>
+        <Field label={endpoint ? t('modelServices.endpointName') : t('providers.customName')}>
           <FieldInput
             size="sm"
             value={form.name}
             onValueChange={(name) => patch({ name })}
-            aria-label={t('providers.customName')}
+            aria-label={endpoint ? t('modelServices.endpointName') : t('providers.customName')}
+            data-testid="custom-provider-name"
           />
         </Field>
 
         {/*
           接口类型:`ui/Select` 不透传 aria-labelledby,所以名字走它自己的 `label`
-          (与 Field 那条 <label> 同一句话)。
+          (与 Field 那条 <label> 同一句话)。自定义端点那一形恒为 OpenAI 兼容,这一格不在场。
         */}
-        <Field label={t('providers.customDialect')}>
-          <Select
-            size="sm"
-            options={options}
-            value={form.dialect}
-            onChange={(dialect) => patch({ dialect, adapter: undefined })}
-            label={t('providers.customDialect')}
-          />
-        </Field>
+        {!endpoint && (
+          <Field label={t('providers.customDialect')}>
+            <Select
+              size="sm"
+              options={options}
+              value={form.dialect}
+              onChange={(dialect) => patch({ dialect, adapter: undefined })}
+              label={t('providers.customDialect')}
+            />
+          </Field>
+        )}
 
-        <Field label={t('providers.customBaseUrl')} hint={t('providers.customBaseUrlHint')}>
+        <Field
+          label={endpoint ? t('modelServices.endpointBaseUrl') : t('providers.customBaseUrl')}
+          hint={endpoint ? t('modelServices.endpointBaseUrlHint') : t('providers.customBaseUrlHint')}
+        >
           <FieldInput
             size="sm"
             value={form.baseUrl}
             onValueChange={(baseUrl) => patch({ baseUrl })}
             placeholder="http://localhost:11434/v1"
-            aria-label={t('providers.customBaseUrl')}
+            aria-label={endpoint ? t('modelServices.endpointBaseUrl') : t('providers.customBaseUrl')}
+            data-testid="custom-provider-base-url"
           />
         </Field>
 
-        <Field label={t('providers.customKey')}>
-          <FieldInput
-            size="sm"
-            type="password"
-            value={form.apiKey}
-            onValueChange={(apiKey) => patch({ apiKey })}
-            aria-label={t('providers.customKey')}
-          />
-        </Field>
+        {!(endpoint && editingId) && (
+          <Field label={endpoint ? t('modelServices.endpointKey') : t('providers.customKey')} hint={endpoint ? t('modelServices.endpointKeyHint') : undefined}>
+            <FieldInput
+              size="sm"
+              type="password"
+              value={form.apiKey}
+              onValueChange={(apiKey) => patch({ apiKey })}
+              aria-label={endpoint ? t('modelServices.endpointKey') : t('providers.customKey')}
+              data-testid="custom-provider-key"
+            />
+          </Field>
+        )}
 
-        {onProbe && (
+        {onProbe && !endpoint && (
           <div className={s.probe} data-testid="custom-provider-probe">
             <Tooltip content={t('providers.probeHint')}>
               <Button
@@ -360,80 +395,84 @@ export function CustomProviderDialog({
           </div>
         )}
 
-        <Fold open={advancedOpen} onOpenChange={setAdvancedOpen}>
-          <FoldTrigger className={s.advancedHead} data-testid="custom-provider-advanced">
-            <ChevronRight
-              size={14}
-              aria-hidden="true"
-              className={advancedOpen ? `${s.chevron} ${s.chevronOpen}` : s.chevron}
-            />
-            <span>{t('providers.customAdvanced')}</span>
-          </FoldTrigger>
-          <FoldBody className={s.advancedBody}>
-            <Field label={t('providers.customModelsUrl')} hint={t('providers.customModelsUrlHint')}>
-              <FieldInput
-                size="sm"
-                value={form.modelsUrl}
-                onValueChange={(modelsUrl) => patch({ modelsUrl })}
-                aria-label={t('providers.customModelsUrl')}
-                data-testid="custom-provider-models-url"
+        {!endpoint && (
+          <Fold open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <FoldTrigger className={s.advancedHead} data-testid="custom-provider-advanced">
+              <ChevronRight
+                size={14}
+                aria-hidden="true"
+                className={advancedOpen ? `${s.chevron} ${s.chevronOpen}` : s.chevron}
               />
-            </Field>
+              <span>{t('providers.customAdvanced')}</span>
+            </FoldTrigger>
+            <FoldBody className={s.advancedBody}>
+              <Field label={t('providers.customModelsUrl')} hint={t('providers.customModelsUrlHint')}>
+                <FieldInput
+                  size="sm"
+                  value={form.modelsUrl}
+                  onValueChange={(modelsUrl) => patch({ modelsUrl })}
+                  aria-label={t('providers.customModelsUrl')}
+                  data-testid="custom-provider-models-url"
+                />
+              </Field>
 
-            <div className={s.headers} role="group" aria-label={t('providers.customHeaders')}>
-              <span className={s.headersLabel}>{t('providers.customHeaders')}</span>
-              {lines.map((item, index) => (
-                <div key={item.key} className={s.headerRow} data-testid={`custom-header-row-${index}`}>
-                  <Input
-                    size="sm"
-                    className={s.headerName}
-                    value={item.name}
-                    onValueChange={(name) => patchLine(item.key, { name })}
-                    placeholder={t('providers.customHeaderName')}
-                    aria-label={t('providers.customHeaderName')}
-                  />
-                  <Input
-                    size="sm"
-                    className={s.headerValue}
-                    value={item.value}
-                    onValueChange={(value) => patchLine(item.key, { value })}
-                    placeholder={t('providers.customHeaderValue')}
-                    aria-label={t('providers.customHeaderValue')}
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className={s.insertKey}
-                    onClick={() => patchLine(item.key, { value: `${item.value}${API_KEY_TEMPLATE}` })}
-                  >
-                    {t('providers.customHeaderInsertKey')}
-                  </Button>
-                  {/* 末尾那条空行没有 ✕:它不是一条请求头,是「下一条」的落点。 */}
-                  {item.name || item.value ? (
-                    <IconButton
+              <div className={s.headers} role="group" aria-label={t('providers.customHeaders')}>
+                <span className={s.headersLabel}>{t('providers.customHeaders')}</span>
+                {lines.map((item, index) => (
+                  <div key={item.key} className={s.headerRow} data-testid={`custom-header-row-${index}`}>
+                    <Input
                       size="sm"
-                      icon={X}
-                      label={t('providers.customHeaderRemove')}
-                      onClick={() => removeLine(item.key)}
+                      className={s.headerName}
+                      value={item.name}
+                      onValueChange={(name) => patchLine(item.key, { name })}
+                      placeholder={t('providers.customHeaderName')}
+                      aria-label={t('providers.customHeaderName')}
                     />
-                  ) : (
-                    <span className={s.headerSlot} aria-hidden="true" />
-                  )}
-                </div>
-              ))}
-              <p className={s.headersHint}>{t('providers.customHeaderHint')}</p>
-            </div>
-          </FoldBody>
-        </Fold>
+                    <Input
+                      size="sm"
+                      className={s.headerValue}
+                      value={item.value}
+                      onValueChange={(value) => patchLine(item.key, { value })}
+                      placeholder={t('providers.customHeaderValue')}
+                      aria-label={t('providers.customHeaderValue')}
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className={s.insertKey}
+                      onClick={() => patchLine(item.key, { value: `${item.value}${API_KEY_TEMPLATE}` })}
+                    >
+                      {t('providers.customHeaderInsertKey')}
+                    </Button>
+                    {/* 末尾那条空行没有 ✕:它不是一条请求头,是「下一条」的落点。 */}
+                    {item.name || item.value ? (
+                      <IconButton
+                        size="sm"
+                        icon={X}
+                        label={t('providers.customHeaderRemove')}
+                        onClick={() => removeLine(item.key)}
+                      />
+                    ) : (
+                      <span className={s.headerSlot} aria-hidden="true" />
+                    )}
+                  </div>
+                ))}
+                <p className={s.headersHint}>{t('providers.customHeaderHint')}</p>
+              </div>
+            </FoldBody>
+          </Fold>
+        )}
 
-        <Field label={t('providers.customModel')} hint={t('providers.customModelHint')}>
-          <FieldInput
-            size="sm"
-            value={form.model}
-            onValueChange={(model) => patch({ model })}
-            aria-label={t('providers.customModel')}
-          />
-        </Field>
+        {!endpoint && (
+          <Field label={t('providers.customModel')} hint={t('providers.customModelHint')}>
+            <FieldInput
+              size="sm"
+              value={form.model}
+              onValueChange={(model) => patch({ model })}
+              aria-label={t('providers.customModel')}
+            />
+          </Field>
+        )}
 
         {problem && (
           <p className={s.problem} role="status">

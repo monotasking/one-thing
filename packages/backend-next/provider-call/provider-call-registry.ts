@@ -11,6 +11,7 @@ export interface ProviderPresentation {
   readonly name: string
   readonly family: string
   readonly settings: string | null
+  readonly baseUrlOverridable: boolean
 }
 
 interface RegisteredProvider {
@@ -22,6 +23,8 @@ interface RegisteredProvider {
 export class ProviderRegistry {
   private readonly spaces = new Map<string, Map<string, RegisteredProvider>>()
   private readonly firstSeen = new Map<string, number>()
+
+  constructor(private readonly options: { readonly enabled?: (spaceId: string, providerId: string) => boolean } = {}) {}
 
   register(spaceId: string, provider: Provider, origin: string, presentation: ProviderPresentation): () => void {
     const providers = this.spaces.get(spaceId) ?? new Map<string, RegisteredProvider>()
@@ -39,11 +42,20 @@ export class ProviderRegistry {
   get(spaceId: string, providerId: string): Provider {
     const registered = this.spaces.get(spaceId)?.get(providerId)
     if (registered === undefined) throw new UnknownProviderError(spaceId, providerId)
+    if (!this.enabled(spaceId, providerId)) throw Object.assign(new Error(`「${registered.presentation.name}」在这个工作区停用了:到设置 · 模型服务里打开它,或者给这个会话换一个模型`), { name: 'ProviderDisabledError' })
     return registered.provider
+  }
+
+  lookup(spaceId: string, providerId: string): Provider | null {
+    return this.spaces.get(spaceId)?.get(providerId)?.provider ?? null
   }
 
   has(spaceId: string, providerId: string): boolean {
     return this.spaces.get(spaceId)?.has(providerId) ?? false
+  }
+
+  enabled(spaceId: string, providerId: string): boolean {
+    return this.options.enabled?.(spaceId, providerId) ?? true
   }
 
   originOf(spaceId: string, providerId: string): string | null {
@@ -54,10 +66,11 @@ export class ProviderRegistry {
     return this.spaces.get(spaceId)?.get(providerId)?.presentation ?? null
   }
 
-  list(spaceId: string): readonly Provider[] {
+  list(spaceId: string, options: { readonly includeDisabled?: boolean } = {}): readonly Provider[] {
     const rank = (id: string) => this.firstSeen.get(id) ?? Number.MAX_SAFE_INTEGER
     return [...(this.spaces.get(spaceId)?.values() ?? [])]
       .map((registered) => registered.provider)
+      .filter((provider) => options.includeDisabled === true || this.enabled(spaceId, provider.id))
       .sort((a, b) => rank(a.id) - rank(b.id))
   }
 

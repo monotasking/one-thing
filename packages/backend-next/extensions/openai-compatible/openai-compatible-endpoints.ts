@@ -64,6 +64,7 @@ export class CompatibleEndpoints {
         providerId: endpoint.id,
         name: endpoint.name,
         ...(endpoint.apiKeyEnv === null ? {} : { envVar: endpoint.apiKeyEnv }),
+        ownBaseUrl: true,
         create: (apiKey) => new CompatibleEndpointProvider(endpoint, apiKey),
       })
       this.registered.set(plan.id, { signature: plan.signature, unregister })

@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto'
+import type { CredentialFault } from '@onething/contract/credentials'
 import type { Usage } from '@onething/contract/session-records'
 import { THINKING_LEVELS, type ModelMessage, type ModelThinking, type PartKind, type RequestParams, type ThinkingLevel, type ToolSpec } from '@onething/contract/stages'
+
+export type ModelFact = 'contextWindow' | 'maxOutputTokens' | 'price'
 
 export interface ModelInfo {
   readonly id: string
@@ -8,6 +12,21 @@ export interface ModelInfo {
   readonly pricePerMillionTokens: { readonly input: number; readonly output: number }
   readonly thinking: ModelThinking
   readonly inputs: { readonly image: boolean; readonly document: boolean }
+  readonly estimated?: readonly ModelFact[]
+}
+
+export interface ListedModel {
+  readonly id: string
+  readonly contextWindow?: number
+  readonly maxOutputTokens?: number
+  readonly pricePerMillionTokens?: { readonly input: number; readonly output: number }
+  readonly thinking?: ModelThinking
+  readonly inputs?: { readonly image: boolean; readonly document: boolean }
+}
+
+export interface ProviderEndpoint {
+  readonly official: string
+  readonly current: string
 }
 
 export const NO_THINKING: ModelThinking = { levels: ['off'], default: 'off' }
@@ -79,15 +98,62 @@ export interface ProviderSink {
 export abstract class Provider {
   abstract readonly id: string
   abstract readonly capabilities: ProviderCapabilities
-  abstract models(): readonly ModelInfo[]
+  abstract catalog(): readonly ModelInfo[]
   abstract streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult>
+  readonly notForChat: readonly RegExp[] = []
+  private listed: readonly ModelInfo[] | null = null
+
+  models(): readonly ModelInfo[] {
+    return this.listed ?? this.catalog()
+  }
 
   model(modelId: string): ModelInfo | null {
     return this.models().find((m) => m.id === modelId) ?? null
   }
 
+  get endpoint(): ProviderEndpoint | null {
+    return null
+  }
+
+  keyMissing(): boolean {
+    return false
+  }
+
+  listingKey(): string {
+    return this.endpoint?.current ?? ''
+  }
+
+  async listModels(_signal: AbortSignal): Promise<readonly ListedModel[] | null> {
+    return null
+  }
+
+  adoptModelList(models: readonly ModelInfo[] | null): boolean {
+    this.listed = models === null || models.length === 0 ? null : models
+    return this.listed !== null
+  }
+
+  protected listedModelOf(raw: Readonly<Record<string, unknown>>): ListedModel | null {
+    if (typeof raw.id !== 'string' || raw.id.length === 0) return null
+    const contextWindow = positiveNumber(raw.context_length) ?? positiveNumber(raw.context_window) ?? positiveNumber(raw.max_model_len) ?? positiveNumber(raw.max_input_tokens)
+    const maxOutputTokens = positiveNumber(raw.max_completion_tokens) ?? positiveNumber(raw.max_output_tokens) ?? positiveNumber(raw.max_tokens)
+    return { id: raw.id, ...(contextWindow === undefined ? {} : { contextWindow }), ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }) }
+  }
+
+  protected listedModelsOf(raws: Iterable<unknown>): ListedModel[] {
+    const out: ListedModel[] = []
+    for (const raw of raws) {
+      const listed = typeof raw === 'object' && raw !== null ? this.listedModelOf(raw as Record<string, unknown>) : null
+      if (listed !== null) out.push(listed)
+    }
+    return out
+  }
+
   tokenizer(_modelId: string): Tokenizer | null {
     return null
+  }
+
+  keyFault(error: unknown): CredentialFault | null {
+    return error instanceof ProviderHttpError ? httpKeyFault(error) : null
   }
 
   protected thinkingBody(_level: ThinkingLevel, _modelId: string): Record<string, unknown> {
@@ -125,9 +191,56 @@ export function noteRejectedApiKey(apiKey: string | ApiKeySource, status: number
   if (status === 401 && typeof apiKey !== 'string') apiKey.rejected()
 }
 
+export function endpointOf(official: string, override: string | null | undefined): ProviderEndpoint {
+  return { official, current: override ?? official }
+}
+
+export function listingKeyOf(endpoint: ProviderEndpoint, apiKey: string | ApiKeySource): string {
+  return createHash('sha256').update(`${endpoint.current}\n${typeof apiKey === 'string' ? apiKey : 'signed-in'}`).digest('hex').slice(0, 16)
+}
+
+export function listingFailure(providerId: string, err: unknown): Error {
+  if (err instanceof ProviderHttpError || (err instanceof Error && err.name === 'AbortError')) return err
+  const status = (err as { status?: unknown } | null)?.status
+  const message = err instanceof Error ? err.message : String(err)
+  return new ProviderHttpError(providerId, typeof status === 'number' ? status : 0, message)
+}
+
+export function positiveNumber(value: unknown): number | undefined {
+  const number = typeof value === 'string' && value.trim().length > 0 ? Number(value) : value
+  return typeof number === 'number' && Number.isFinite(number) && number > 0 ? number : undefined
+}
+
 export class ProviderHttpError extends Error {
-  constructor(readonly providerId: string, readonly status: number, body: string) {
+  constructor(readonly providerId: string, readonly status: number, body: string, readonly code: string | null = null) {
     super(`${providerId} 返回 ${status}:${body.slice(0, 500)}`)
     this.name = 'ProviderHttpError'
   }
+}
+
+const QUOTA_MARKERS: readonly RegExp[] = [
+  /insufficient[_\s-]?(quota|balance|credits?|funds)/i,
+  /exceeded[_\s-]?(your[_\s-]?)?current[_\s-]?quota/i,
+  /quota[_\s-]?exceeded/i,
+  /credit balance is too low/i,
+  /billing[_\s-]?(hard[_\s-]?)?limit/i,
+  /usage[_\s-]?limit[_\s-]?(reached|exceeded)/i,
+  /\barrearage\b/i,
+  /余额不足|额度不足|额度已用完|欠费/,
+]
+
+const INVALID_KEY_MARKERS: readonly RegExp[] = [
+  /invalid[_\s-]?api[_\s-]?key/i,
+  /incorrect api key/i,
+  /api[_\s-]?key[_\s-]?(not[_\s-]?valid|invalid|expired|revoked|disabled)/i,
+]
+
+export function httpKeyFault(error: ProviderHttpError): CredentialFault | null {
+  const { status } = error
+  if (status >= 500) return null
+  const text = `${error.code ?? ''} ${error.message}`
+  if (QUOTA_MARKERS.some((marker) => marker.test(text)) || status === 402) return 'quota'
+  if (status === 429) return 'rate-limited'
+  if (status === 401 || INVALID_KEY_MARKERS.some((marker) => marker.test(text))) return 'invalid'
+  return status === 403 ? 'forbidden' : null
 }

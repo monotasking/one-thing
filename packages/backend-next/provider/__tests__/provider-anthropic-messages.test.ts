@@ -13,7 +13,7 @@ const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
 
 class TestProvider extends AnthropicMessagesProvider {
   readonly id = 'test-anthropic'
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [
       { id: 'm', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } },
       { id: 'switchable', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
@@ -230,5 +230,17 @@ describe('AnthropicMessagesProvider', () => {
     const abortingSink: ProviderSink = { ...sink, chunk: (i, text) => { sink.chunk(i, text); if (text === '半') controller.abort() } }
     await expect(provider.streamTurn({ modelId: 'm', system: '', messages: [], tools: [], params: {}, signal: controller.signal }, abortingSink)).rejects.toMatchObject({ name: 'AbortError' })
     expect(events).toEqual(['start 0 text', 'chunk 0 完整', 'end 0 完整', 'start 1 text', 'chunk 1 半'])
+  })
+})
+
+describe('AnthropicMessagesProvider 的模型列表', () => {
+  it('GET /v1/models(带 x-api-key、limit 1000):厂商给的 max_input_tokens / max_tokens 当上下文与输出上限', async () => {
+    const seen: string[] = []
+    const provider = new TestProvider({ baseUrl: 'http://anthropic.invalid', apiKey: 'sk-ant', maxRetries: 0, fetch: async (url, init) => {
+      seen.push(`${String(url)} ${new Headers(init?.headers).get('x-api-key')}`)
+      return new Response(JSON.stringify({ data: [{ id: 'm', max_input_tokens: 1_000_000, max_tokens: 64_000 }, { id: 'claude-next' }], has_more: false, first_id: 'm', last_id: 'claude-next' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    } })
+    expect(await provider.listModels(new AbortController().signal)).toEqual([{ id: 'm', contextWindow: 1_000_000, maxOutputTokens: 64_000 }, { id: 'claude-next' }])
+    expect(seen[0]).toMatch(/^http:\/\/anthropic\.invalid\/v1\/models\?limit=1000 sk-ant$/)
   })
 })

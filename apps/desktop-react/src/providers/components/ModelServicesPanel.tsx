@@ -13,8 +13,15 @@ import { useCredentialsLocked } from '../../data/credentials-lock-source'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { IDLE_AUTH_FLOW } from '../auth'
 import { filterRailRows } from '../projection'
+import { DEFAULT_CUSTOM_DIALECT, type CustomProviderForm } from '../store'
 import {
   balanceTextOf,
+  familyCustomOf,
+  familyEnabledOf,
+  isServiceAddress,
+  memberConnected,
+  modelListNoteOf,
+  serviceAccountNoteOf,
   serviceAuthStatusOf,
   serviceConnectedCountOf,
   serviceFamiliesOf,
@@ -25,9 +32,12 @@ import {
   serviceTabsOf,
 } from '../model-services'
 import { CredentialPool } from './CredentialPool'
+import { CustomProviderDialog } from './CustomProviderDialog'
+import { BaseUrlRow } from './ModeCard'
 import { OAuthCard } from './OAuthCard'
 import { ProviderDetail } from './ProviderDetail'
 import { ProviderRail } from './ProviderRail'
+import { ProviderRowMenu } from './ProviderRowMenu'
 import { ProviderSettingsPanel } from './ProviderSettingsPanel'
 import { ServiceModelList } from './ServiceModelList'
 import s from './ProviderSettingsPanel.module.css'
@@ -53,19 +63,25 @@ const NO_CREDENTIALS: readonly never[] = []
  * 一行,点进去用分段器选接法);右边是这一种接法的钥匙池或订阅账号、档位(「钥匙是在哪开的」)与型号表。
  *
  * 件全是旧页那几件(名册、家的头、钥匙池、订阅登录卡、登录流那一屏);新后端这一边**没有**的那几样,件上那一口
- * 不交就不画:换密钥 / 改备注 / 上下移 / 轮换策略 / 启用这一家 / 自定义服务商 / 手填型号 / 改上下文窗口 / 改地址 /
- * 订阅用量。新后端有、旧页没有的几样件上多了一口:停用一把钥匙、查余额、「正在用」、退出登录与删除账号分成两项、
- * 浏览器跳不回来时贴回调地址、每型的思考档、新会话用哪一型。
+ * 不交就不画:轮换策略(新后端没有可选的策略:出错就按先后换下一把,是后端的规矩不是设置)/ 手填型号 / 改上下文窗口 /
+ * 订阅用量。换密钥 / 改备注 / 上下移与旧页一样。头上那颗开关是「在这个工作区启用」(按工作区记,一家的几种接法一起开关;
+ * 名册行右键同一个动作);用钥匙接的内置服务商有一格「服务地址(选填)」(中转站),订阅登录的没有;型号表是后端从厂商那边
+ * 现拉的(卡头一句说从哪拉的、什么时候,拉不到为什么),卡头一颗「刷新」;左栏底下「＋ 自定义端点」只填名字、地址、钥匙,
+ * 端点的地址在详情里改、名字在「编辑这个端点」里改,删在名册行的右键菜单里(连它的钥匙一起删)。新后端有、旧页没有的几样
+ * 件上多了一口:停用一把钥匙、查余额、「正在用」(后端说的,一把出错换到下一把时它跟着挪)、一把钥匙或一个账号上次出错的
+ * 原因与时刻、退出登录与删除账号分成两项、浏览器跳不回来时贴回调地址、每型的思考档、新会话用哪一型。
  *
  * ── 三张状态表 ──────────────────────────────────────────────────────────
  * ① 生命周期:设置页挂上即挂;只住在设置页这一种宿主里(`fill` 页,两栏吃满高度,滚动归详情列)。挂上订一次推送
  *    (幂等,`backend.start()`),确保当前工作区的目录与凭证问过;换工作区 = 换一格 query 键(旧那一格的内容不带过来)。
- *    选中哪一家、哪种接法、左栏检索词是这块面自己的 `useState`,卸载就忘(下次开面落在第一家)。
+ *    选中哪一家、哪种接法、左栏检索词、右键菜单开在哪、端点对话框开没开是这块面自己的 `useState`,卸载就忘(下次开面
+ *    落在第一家);加完一个端点选中它。
  * ② UI 生命状态:首载(目录 `phase === 'initial'`)一句「正在读取」;读不到且手上没有旧的 → 一句 + 重试;ready;
  *    凭证锁着 → 左栏行尾锁图标、读数「状态未知」(锁着时后端答空池,不说「未配置」),顶部横幅由
  *    `credentials-lock-source` 说;超量(十几家、一家十几把钥匙、十几型)各件自己截断 / 滚动。
- * ③ UI 交互状态:加 / 删钥匙整池一格忙态(钥匙池那条输入条等它的下降沿);停用 / 查余额只禁那一行;思考档逐型;
- *    档位逐节;登录流的忙态在那一条流上。
+ * ③ UI 交互状态:加 / 删 / 换值 / 改备注 / 上下移整池一格忙态(钥匙池那条输入条等它的下降沿);停用 / 查余额只禁那一行;思考档逐型;
+ *    档位逐节;登录流的忙态在那一条流上;启用开关按家一格(先就地翻过去,没写成退回);服务地址、刷新型号表、改端点各按
+ *    接法一格,钮自己变字;服务地址没存上就地一句(不合格 / 没写成)。
  */
 export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBackend }) {
   const t = useT()
@@ -95,6 +111,8 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [pickedMember, setPickedMember] = useState<Record<string, string>>({})
+  const [rowMenu, setRowMenu] = useState<{ familyId: string; x: number; y: number } | null>(null)
+  const [endpointDialog, setEndpointDialog] = useState<{ open: boolean; editingId?: string }>({ open: false })
   const family = families.find((one) => one.id === selectedId) ?? families[0]
   const member: ServiceProvider | undefined = family
     ? family.members.find((one) => one.id === pickedMember[family.id]) ?? family.members[0]
@@ -103,6 +121,14 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   const poolBusy = useAsyncPending(backend.keyWrites, member ? backend.poolKey(member.id) : 'pool:')
   const lastError = member ? live.poolErrors[member.id] : undefined
   const authStatus = useMemo(() => (member ? serviceAuthStatusOf(member, credentials, lastError) : undefined), [member, credentials, lastError])
+  const enabledPending = useAsyncPending(backend.providerWrites, family ? backend.familyKey(family.id) : 'family:')
+  const customPending = useAsyncPending(backend.providerWrites, member ? backend.providerKey('endpoint', member.id) : 'endpoint:')
+  const menuFamily = rowMenu ? families.find((one) => one.id === rowMenu.familyId) : undefined
+  const editing = endpointDialog.editingId ? families.flatMap((one) => one.members).find((one) => one.id === endpointDialog.editingId) : undefined
+  const editingForm = useMemo(() => (editing ? endpointFormOf(editing) : undefined), [editing])
+  const toggleFamily = (target: typeof family): void => {
+    if (target) void backend.setFamilyEnabled(spaceId, target.id, target.members.map((one) => one.id), !familyEnabledOf(target))
+  }
 
   if (catalog.phase === 'initial' && !catalog.error) {
     return (
@@ -138,6 +164,8 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
         query={query}
         onQuery={setQuery}
         onSelect={setSelectedId}
+        {...(catalog.data.toggles || catalog.data.customEndpoints ? { onRowMenu: (familyId: string, x: number, y: number) => setRowMenu({ familyId, x, y }) } : {})}
+        {...(catalog.data.customEndpoints ? { onAddCustom: () => setEndpointDialog({ open: true }), addLabel: t('modelServices.endpointAddRail') } : {})}
       />
       {family && member ? (
         <ProviderDetail
@@ -145,6 +173,16 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
           mode={serviceModeOf(member)}
           tabs={family.members.length > 1 ? serviceTabsOf(family, credentials, known) : []}
           onSelectMode={(providerId) => setPickedMember((prev) => ({ ...prev, [family.id]: providerId }))}
+          {...(catalog.data.toggles
+            ? {
+                enabled: familyEnabledOf(family),
+                enabledPending,
+                enableLabel: { text: t('modelServices.enableInSpace'), aria: t('modelServices.enableInSpaceFor', { name: family.name }) },
+                onToggleEnabled: () => toggleFamily(family),
+              }
+            : {})}
+          customPending={customPending}
+          {...(familyCustomOf(family) ? { onEditCustom: () => setEndpointDialog({ open: true, editingId: member.id }) } : {})}
         >
           {member.kind === 'subscription' ? (
             <OAuthCard
@@ -159,17 +197,114 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
               onOpenAuthPage={() => void backend.openSignInPage(member.id)}
               onSignOut={(entryId) => void backend.removeCredential(spaceId, member.id, entryId)}
               onLogout={(entryId) => void backend.logout(spaceId, member.id, entryId)}
+              noteOf={(entryId) => serviceAccountNoteOf(t, member, credentials, entryId)}
             />
           ) : (
             <KeyPool backend={backend} spaceId={spaceId} member={member} />
           )}
           {member.settings && <TierCard backend={backend} spaceId={spaceId} section={member.settings} />}
-          <MemberModels backend={backend} spaceId={spaceId} member={member} />
+          <AddressCard key={member.id} backend={backend} spaceId={spaceId} member={member} />
+          <MemberModels backend={backend} spaceId={spaceId} member={member} connected={!known || memberConnected(member, credentials)} />
         </ProviderDetail>
       ) : (
         <p className={s.detailState}>{t('providers.railEmpty')}</p>
       )}
+      {rowMenu && menuFamily && (
+        <ProviderRowMenu
+          familyId={menuFamily.id}
+          label={menuFamily.name}
+          custom={familyCustomOf(menuFamily)}
+          enabled={familyEnabledOf(menuFamily)}
+          x={rowMenu.x}
+          y={rowMenu.y}
+          onClose={() => setRowMenu(null)}
+          {...(catalog.data.toggles ? { onToggleEnabled: () => toggleFamily(menuFamily) } : {})}
+          onEdit={() => setEndpointDialog({ open: true, editingId: menuFamily.members[0]?.id })}
+          onDelete={() => {
+            const target = menuFamily.members[0]
+            if (target) void backend.removeEndpoint(spaceId, target.id)
+          }}
+          deleteConfirmLabel={t('modelServices.endpointDeleteConfirm')}
+        />
+      )}
+      {catalog.data.customEndpoints && (
+        <CustomProviderDialog
+          shape="endpoint"
+          open={endpointDialog.open}
+          {...(editingForm && endpointDialog.editingId ? { initial: editingForm, editingId: endpointDialog.editingId } : {})}
+          onClose={() => setEndpointDialog({ open: false })}
+          onSave={async (form) => {
+            if (endpointDialog.editingId) {
+              const saved = await backend.updateEndpoint(spaceId, endpointDialog.editingId, { name: form.name, baseUrl: form.baseUrl })
+              if (saved) setEndpointDialog({ open: false })
+              return saved
+            }
+            const created = await backend.addEndpoint(spaceId, { name: form.name, baseUrl: form.baseUrl, apiKey: form.apiKey })
+            if (created === null) return false
+            setEndpointDialog({ open: false })
+            setSelectedId(created)
+            return true
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+/** 改一个自定义端点时对话框的底本:名字与地址(钥匙在它自己的钥匙池里管,这里空着)。 */
+function endpointFormOf(member: ServiceProvider): CustomProviderForm {
+  return { name: member.name, description: '', dialect: DEFAULT_CUSTOM_DIALECT, baseUrl: member.custom?.baseUrl ?? '', apiKey: '', model: '', modelsUrl: '', headers: [] }
+}
+
+/**
+ * 「服务地址」那一格:用钥匙接的内置服务商是选填(留空用官方地址,中转站填它给的);自定义端点是它自己的地址(必填)。
+ * 订阅登录的没有这一格。没存上的原因(不合格 / 没写成)就地画在这一格下面,换一种接法时清掉(`key` 是接法 id)。
+ */
+function AddressCard({ backend, spaceId, member }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider }) {
+  const t = useT()
+  const [error, setError] = useState<string | undefined>(undefined)
+  if (member.custom) {
+    return (
+      <Card data-testid={`service-address-${member.id}`}>
+        <BaseUrlRow
+          providerId={member.id}
+          dialOwned={false}
+          custom
+          stored={member.custom.baseUrl}
+          fallback=""
+          pending={{ action: backend.providerWrites, key: backend.providerKey('endpoint', member.id) }}
+          text={{ label: t('modelServices.endpointBaseUrl'), hint: t('modelServices.endpointBaseUrlHint'), save: t('modelServices.baseUrlSave'), required: t('modelServices.endpointBaseUrlRequired') }}
+          {...(error === undefined ? {} : { error })}
+          onSave={(baseUrl) => {
+            if (!isServiceAddress(baseUrl)) {
+              setError(t('modelServices.baseUrlInvalid'))
+              return
+            }
+            void backend.updateEndpoint(spaceId, member.id, { name: member.name, baseUrl }).then((saved) => setError(saved ? undefined : t('modelServices.baseUrlFailed')))
+          }}
+        />
+      </Card>
+    )
+  }
+  if (!member.baseUrl) return null
+  return (
+    <Card data-testid={`service-address-${member.id}`}>
+      <BaseUrlRow
+        providerId={member.id}
+        dialOwned={false}
+        custom={false}
+        stored={member.baseUrl.value ?? ''}
+        fallback={member.baseUrl.fallback}
+        pending={{ action: backend.providerWrites, key: backend.providerKey('address', member.id) }}
+        text={{ label: t('modelServices.baseUrl'), hint: t('modelServices.baseUrlHint'), save: t('modelServices.baseUrlSave') }}
+        {...(error === undefined ? {} : { error })}
+        onSave={(baseUrl) => {
+          void backend.setBaseUrl(spaceId, member.id, baseUrl).then((result) => {
+            setError(result === 'saved' ? undefined : result === 'invalid' ? t('modelServices.baseUrlInvalid') : t('modelServices.baseUrlFailed'))
+          })
+        }}
+      />
+    </Card>
   )
 }
 
@@ -189,6 +324,9 @@ function KeyPool({ backend, spaceId, member }: { backend: ProviderSettingsBacken
       busy={busy}
       error={live.poolErrors[member.id]}
       onAdd={(secret, label) => void backend.addKey(spaceId, member.id, secret, label)}
+      onReplace={(entryId, secret) => void backend.updateKey(spaceId, member.id, entryId, { secret })}
+      onRelabel={(entryId, label) => void backend.updateKey(spaceId, member.id, entryId, { label })}
+      onMove={(entryId, delta) => void backend.moveKey(spaceId, member.id, entryId, delta)}
       onRemove={(entryId) => void backend.removeCredential(spaceId, member.id, entryId)}
       onSetDisabled={(entryId, disabled) => void backend.setDisabled(spaceId, member.id, entryId, disabled)}
       {...(member.balance ? { onCheckBalance: (entryId: string) => void backend.checkBalance(spaceId, entryId) } : {})}
@@ -229,12 +367,18 @@ function TierRow({ tier, pending, onChange }: { tier: ServiceTier; pending: bool
   )
 }
 
-/** 一种接法的型号表。 */
-function MemberModels({ backend, spaceId, member }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider }) {
+/**
+ * 一种接法的型号表。卡头下面一句说型号从哪来(`modelListNoteOf`);接上了(有钥匙或登录着)且这一家有型号列表接口时
+ * 卡头画「刷新」。
+ */
+function MemberModels({ backend, spaceId, member, connected }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; connected: boolean }) {
+  const t = useT()
   const catalog = useQuery(backend.catalog.get(spaceId)).data
   const models = useMemo(() => (catalog?.models ?? []).filter((model) => model.providerId === member.id), [catalog, member.id])
   const chosen = useNewSessionModel(spaceId)
   useAsyncPending(backend.thinkingWrites)
+  const note = modelListNoteOf(t, member, connected, models.length, Date.now())
+  const refreshable = connected && member.modelList !== null && member.modelList.problem !== 'unsupported'
   return (
     <ServiceModelList
       providerId={member.id}
@@ -244,6 +388,17 @@ function MemberModels({ backend, spaceId, member }: { backend: ProviderSettingsB
       pendingOf={(modelId) => backend.thinkingWrites.isPending(backend.modelKey(member.id, modelId))}
       onThinking={(modelId, level) => void backend.setThinking(spaceId, member.id, modelId, level)}
       onUseForNewSessions={(modelId) => backend.useForNewSessions(spaceId, member.id, modelId)}
+      {...(note ? { note } : {})}
+      {...(refreshable
+        ? {
+            refresh: {
+              action: backend.providerWrites,
+              pendingKey: backend.providerKey('list', member.id),
+              label: t('modelServices.listRefreshFor', { name: member.name }),
+              onRefresh: () => void backend.refreshModels(spaceId, member.id),
+            },
+          }
+        : {})}
     />
   )
 }

@@ -1,5 +1,7 @@
-import type { ApiKeyCard, CredentialCard, OAuthCard, SecretCard } from '@onething/contract/credentials'
+import { CREDENTIAL_FAULTS, type ApiKeyCard, type CredentialCard, type OAuthCard, type SecretCard } from '@onething/contract/credentials'
 import { z } from 'zod'
+
+const entryFailureSchema = z.object({ fault: z.enum(CREDENTIAL_FAULTS), at: z.number() })
 
 export const oauthTokenSchema = z.object({
   accessToken: z.string().min(1),
@@ -17,6 +19,7 @@ const apiKeyEntrySchema = z.object({
   secret: z.string().min(1),
   addedAt: z.number(),
   disabled: z.boolean().optional(),
+  failure: entryFailureSchema.optional(),
 })
 
 const oauthEntrySchema = z.object({
@@ -26,6 +29,7 @@ const oauthEntrySchema = z.object({
   label: z.string().optional(),
   addedAt: z.number(),
   disabled: z.boolean().optional(),
+  failure: entryFailureSchema.optional(),
   account: z.object({ subject: z.string().min(1), email: z.string().optional() }),
   registration: z.record(z.string(), z.string()),
   token: oauthTokenSchema.nullable(),
@@ -47,6 +51,13 @@ export type ApiKeyEntry = z.infer<typeof apiKeyEntrySchema>
 export type OAuthEntry = z.infer<typeof oauthEntrySchema>
 export type SecretEntry = z.infer<typeof secretEntrySchema>
 export type ProviderEntry = ApiKeyEntry | OAuthEntry
+export type EntryFailure = z.infer<typeof entryFailureSchema>
+
+export function withoutFailure<T extends ProviderEntry>(entry: T): T {
+  if (entry.failure === undefined) return entry
+  const { failure: _cleared, ...rest } = entry
+  return rest as T
+}
 
 export function cardOf(entry: CredentialEntry): CredentialCard {
   if (entry.kind === 'secret') return secretCardOf(entry)

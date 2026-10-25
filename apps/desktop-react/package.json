@@ -31,6 +31,8 @@
     "gate:next-project": "node scripts/gate-next-project.mjs",
     "gate:next-files": "node scripts/gate-next-files.mjs",
     "gate:next-models": "node scripts/gate-next-models.mjs",
+    "gate:next-model-lists": "node scripts/gate-next-model-lists.mjs",
+    "gate:next-key-pool": "node scripts/gate-next-key-pool.mjs",
     "gate:next-network": "node scripts/gate-next-network.mjs",
     "gate:next-settings": "node scripts/gate-next-settings.mjs",
     "gate:next-backend-version": "node scripts/gate-next-backend-version.mjs",

@@ -24,6 +24,14 @@ export function credentialsRoutes(pools: CredentialsPools, logins: CredentialsLo
     const input = c.req.valid('json')
     return c.json(await pools.setDisabled(spaces.resolveLive(input.spaceId), input.id, input.disabled))
   })
+  app.post('/api/credentials/update', zValidator('json', commands.update.input, invalidInput), async (c) => {
+    const { id, spaceId, ...patch } = c.req.valid('json')
+    return c.json(await pools.update(spaces.resolveLive(spaceId), id, patch))
+  })
+  app.post('/api/credentials/move', zValidator('json', commands.move.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await pools.move(spaces.resolveLive(input.spaceId), input.id, input.index))
+  })
   app.post('/api/credentials/export', zValidator('json', commands.export.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     return c.json(await poolIn(input.spaceId).exportWithPassphrase(input.passphrase))

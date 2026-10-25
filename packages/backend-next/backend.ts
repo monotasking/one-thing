@@ -3,7 +3,7 @@ import path from 'node:path'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
-import { ExtensionHost, ExtensionSpaceScopes, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
@@ -101,7 +101,6 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const signals = new SignalBus()
   const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [], signals, store: storage })
   host.load(options.extensions, 'builtin')
-  const providers = new ProviderRegistry()
   const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
   settings.register(PERMISSION_SETTINGS_ID, PERMISSION_SETTINGS)
   settings.register(MODEL_SETTINGS_ID, MODEL_SETTINGS)
@@ -111,6 +110,8 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const credentials = new CredentialsPools({ storage, signals, clock, log: log.child('credentials') })
   const logins = new CredentialsLogin({ pools: credentials, signals, clock, log: log.child('credentials-login') })
   const balances = new CredentialsBalance({ pools: credentials, clock, log: log.child('credentials-balance') })
+  const providerHooks = createProviderHooks(log.child('provider-hooks'))
+  const providers = new ProviderRegistry({ enabled: (spaceId, providerId) => providerHooks.enabled(spaceId, providerId) })
   const models = new ModelCalls({ providers, stages: host, signals, clock, log: log.child('models') })
   const thinking = new ModelThinking({
     providers, log: log.child('thinking'),
@@ -155,7 +156,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    spaces: extensionScopes, providers, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions,
+    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,

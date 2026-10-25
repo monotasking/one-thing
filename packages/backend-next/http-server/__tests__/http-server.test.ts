@@ -43,7 +43,7 @@ describe('HTTP 面', () => {
     const status = await client.of(backendContract).queries.status({})
     expect(status.contracts.sort()).toEqual(['backend', 'background', 'credentials', 'extensions', 'inbox', 'job', 'models', 'session', 'settings', 'spaces'])
     const catalog = await client.of(modelsContract).queries.list({})
-    expect(catalog.providers).toEqual([{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false } }])
+    expect(catalog.providers).toEqual([{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }])
     expect(catalog.models.map((m) => [m.id, m.tokenizer, m.contextWindow])).toEqual([['fake-1', null, 8_000], ['fake-counted', 'fake-words', 8_000]])
     expect((await client.of(modelsContract).queries.list({ providerId: 'nope' })).models).toEqual([])
     expect(status.extensions).toEqual([{ id: 'fake-provider', name: '假服务商', provider: true, tier: 'builtin', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null } }])

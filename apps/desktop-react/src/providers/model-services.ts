@@ -1,8 +1,10 @@
 import type { OAuthStatusResponse } from '@shared/ipc/oauth'
 import type { TFn } from '../i18n'
-import type { ServiceBalance, ServiceCredential, ServiceProvider } from '../data/provider-settings'
+import type { ServiceBalance, ServiceCredential, ServiceModelSource, ServiceProvider } from '../data/provider-settings'
+import { formatRelativeTime } from '../expose/components/session-time'
+import { relativeTime } from '../expose/transitions'
 import type { PoolView } from './projection'
-import { initialOf } from './projection'
+import { failureFact, initialOf } from './projection'
 import type { Fact, ModeTab, ProviderFamilyView, ProviderMode, RailRow, StatusTone } from './types'
 
 /**
@@ -91,17 +93,65 @@ function toneOf(family: ServiceFamily, credentials: readonly ServiceCredential[]
   return stale ? 'warn' : 'idle'
 }
 
-/** 左栏一行一家。副行:每种接法一段名字 + 一段现状(与旧页同一个读法)。 */
+/** 服务地址的形状:http 或 https 网址(后端判的同一条;后端那一侧仍会再判一次)。 */
+export function isServiceAddress(raw: string): boolean {
+  try {
+    const url = new URL(raw)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname.length > 0
+  } catch {
+    return false
+  }
+}
+
+/** 一家在这个工作区里启用着没有:有一种接法启用着就算(开关画开着;关掉是几种接法一起关)。 */
+export function familyEnabledOf(family: ServiceFamily): boolean {
+  return family.members.some((member) => member.enabled)
+}
+
+/** 一家是不是用户自己加的端点(自定义端点一个端点一家,没有别的接法)。 */
+export function familyCustomOf(family: ServiceFamily): boolean {
+  return family.members.length > 0 && family.members.every((member) => member.custom !== null)
+}
+
+/**
+ * 左栏一行一家。副行:每种接法一段名字 + 一段现状(与旧页同一个读法);在这个工作区里停用了的那一家副行只写「已停用」、
+ * 状态点灭掉。用户自己加的端点排在「自定义」那一组。
+ */
 export function serviceRailRowsOf(families: readonly ServiceFamily[], credentials: readonly ServiceCredential[], known: boolean): RailRow[] {
-  return families.map((family) => ({
-    familyId: family.id,
-    label: family.name,
-    initial: initialOf(family.name),
-    facts: family.members.flatMap((member) => [memberLabelFact(member), memberStateFact(member, credentials, known)]),
-    tone: toneOf(family, credentials, known),
-    group: 'cloud' as const,
-    custom: false,
-  }))
+  return families.map((family) => {
+    const enabled = familyEnabledOf(family)
+    const custom = familyCustomOf(family)
+    return {
+      familyId: family.id,
+      label: family.name,
+      initial: initialOf(family.name),
+      facts: enabled ? family.members.flatMap((member) => [memberLabelFact(member), memberStateFact(member, credentials, known)]) : [{ key: 'providers.factDisabled' }],
+      tone: enabled ? toneOf(family, credentials, known) : 'off',
+      group: custom ? ('custom' as const) : ('cloud' as const),
+      custom,
+    }
+  })
+}
+
+/**
+ * 型号表那张卡头下面那一句:型号是从哪拉的、什么时候;拉不到时说为什么,再说此刻列的是什么(上次拉到的 / 内置的型号表)。
+ * 没接上的那一种接法说「加上钥匙(登录)后会从那边拉」;`modelCount` 是此刻列着几型(一型都没有就不说「先用内置的」)。
+ */
+export function modelListNoteOf(t: TFn, member: ServiceProvider, connected: boolean, modelCount: number, now: number): string {
+  const name = member.name
+  const list: ServiceModelSource | null = member.modelList
+  if (list === null) return ''
+  if (list.refreshing) return t('modelServices.listRefreshing', { name })
+  const fallback = modelCount === 0 ? '' : list.source === 'vendor' ? t('modelServices.listKeepLast') : t('modelServices.listKeepBuiltin')
+  const withFallback = (reason: string): string => (fallback ? t('modelServices.listWithFallback', { reason, fallback }) : reason)
+  if (!connected || list.problem === 'no-credentials') return member.kind === 'subscription' ? t('modelServices.listNeedsLogin', { name }) : t('modelServices.listNeedsKey', { name })
+  if (list.problem === 'rejected') return withFallback(t('modelServices.listRejected', { name }))
+  if (list.problem === 'unreachable') return withFallback(t('modelServices.listUnreachable', { name }))
+  if (list.problem === 'failed') return withFallback(t('modelServices.listFailed', { name, status: list.httpStatus ?? '?' }))
+  if (list.problem === 'empty') return withFallback(t('modelServices.listEmpty', { name }))
+  if (list.problem === 'unsupported') return t('modelServices.listUnsupported', { name })
+  if (list.source === 'vendor' && list.fetchedAt !== null) return t('modelServices.listFromVendor', { name, time: formatRelativeTime(relativeTime(list.fetchedAt, now), t) })
+  return ''
 }
 
 /** 「N 家已接入」的 N:至少有一种接法接上了的家。 */
@@ -123,7 +173,8 @@ export function serviceModeOf(member: ServiceProvider): ProviderMode {
 
 /** 一家 → 旧页那几件认的「家」(左栏检索、详情头读它)。 */
 export function serviceFamilyViewOf(family: ServiceFamily): ProviderFamilyView {
-  return { id: family.id, label: family.name, group: 'cloud', modes: family.members.map(serviceModeOf), description: '', custom: false }
+  const custom = familyCustomOf(family)
+  return { id: family.id, label: family.name, group: custom ? 'custom' : 'cloud', modes: family.members.map(serviceModeOf), description: '', custom }
 }
 
 /** 一家里每种接法一格分段器(只有一种接法时详情不画分段器)。 */
@@ -141,7 +192,9 @@ export function serviceTabsOf(family: ServiceFamily, credentials: readonly Servi
  */
 export function servicePoolOf(member: ServiceProvider, credentials: readonly ServiceCredential[]): PoolView {
   const keys = credentialsOfMember(member, credentials).filter((one) => one.kind === 'apiKey')
-  const inUse = keys.find((one) => !one.disabled)?.id
+  // 「正在用」是后端说的(出错换到下一把之后它跟着挪);后端没说时才退回「第一把没停用的」。
+  const told = keys.some((one) => one.inUse !== undefined)
+  const inUse = told ? keys.find((one) => one.inUse)?.id : keys.find((one) => !one.disabled)?.id
   return {
     rows: keys.map((one, index) => ({
       id: one.id,
@@ -153,6 +206,7 @@ export function servicePoolOf(member: ServiceProvider, credentials: readonly Ser
       cooling: false,
       disabled: one.disabled,
       inUse: one.id === inUse,
+      ...(one.failure ? { failure: { fault: one.failure.fault, at: one.failure.at } } : {}),
     })),
     policy: '',
     policyUnavailable: false,
@@ -171,6 +225,22 @@ export function serviceAuthStatusOf(member: ServiceProvider, credentials: readon
     accounts,
     ...(lastError ? { lastError } : {}),
   }
+}
+
+/**
+ * 订阅账号那一行名字下面的一句:「正在用」(后端说下一次先用它)与上次出错的原因和时刻(「额度用完 · 3 分钟前」;
+ * 登录被拒说「登录失效」而不是「钥匙无效」),都没有答 null。
+ */
+export function serviceAccountNoteOf(t: TFn, member: ServiceProvider, credentials: readonly ServiceCredential[], entryId: string, now: number = Date.now()): string | null {
+  const one = credentialsOfMember(member, credentials).find((credential) => credential.id === entryId)
+  if (one?.kind !== 'subscription') return null
+  const parts: string[] = []
+  if (one.inUse) parts.push(t('modelServices.keyInUse'))
+  if (one.failure) {
+    const fact = failureFact(one.failure, now)
+    parts.push(t(fact.when.key, { ...fact.when.vars, reason: t(one.failure.fault === 'invalid' ? 'modelServices.accountFailInvalid' : fact.reason) }))
+  }
+  return parts.length > 0 ? parts.join(' · ') : null
 }
 
 const CURRENCY_SIGN: Readonly<Record<string, string>> = { CNY: '¥', USD: '$', EUR: '€' }

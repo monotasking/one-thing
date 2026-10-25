@@ -7,6 +7,7 @@ import { Select } from '../../ui/Select'
 import { Switch } from '../../ui/Switch'
 import { useInlineEdit } from '../../ui/inline-edit'
 import { useT } from '../../i18n'
+import type { AsyncSource } from '../../data/kernel'
 import { providerDialsOf, regionRowApplies, storedDialsOf } from '../dials'
 import type { ProviderDialField, ProviderDialSpec } from '../dials'
 import { settingsKey, settingsMutation } from '../store'
@@ -270,13 +271,16 @@ function DialsCard({
  * 等于把那颗雷原样装回去。所以行为不变,改的是**知情**:这三家的附注里
  * 明写「再拨一次档位会覆盖它」。
  */
-function BaseUrlRow({
+export function BaseUrlRow({
   providerId,
   dialOwned,
   custom,
   stored,
   fallback,
   onSave,
+  pending,
+  text,
+  error,
 }: {
   providerId: string
   /** 这家的地址由计费档位算出(名册下发了 `dials`)。 */
@@ -287,6 +291,12 @@ function BaseUrlRow({
   /** 名册给的缺省。自定义家没有缺省 —— 那一格就是它自己。 */
   fallback: string
   onSave: (baseUrl: string) => void
+  /** 保存钮的忙态读哪一格。缺席 = 旧页设置写路上 `baseUrl:<id>` 那一格。 */
+  pending?: { readonly action: AsyncSource; readonly key: string }
+  /** 这一格的几句字。缺席 = 旧页那几句(「高级 · Base URL」一族);新后端那一块面说「服务地址」。 */
+  text?: { readonly label: string; readonly hint: string; readonly save: string; readonly required?: string }
+  /** 上一次保存没成的原因(就地画在这一格下面);缺席 = 没有。 */
+  error?: string
 }) {
   const t = useT()
   const [draft, setDraft] = useState(stored)
@@ -301,25 +311,27 @@ function BaseUrlRow({
 
   // 一格说明最多一句(设计正本 provider-settings-rework §2):默认地址已经是输入框的
   // 占位符,这里只说「留空怎样」;档位算地址的三家说档位那一句 —— 它更要紧(钱)。
-  const hint = custom
-    ? t('providers.customBaseUrlHint')
-    : dialOwned
-      ? t('providers.baseUrlDialOwned')
-      : fallback
-        ? t('providers.baseUrlDefaultIs')
-        : undefined
+  const hint = text
+    ? text.hint
+    : custom
+      ? t('providers.customBaseUrlHint')
+      : dialOwned
+        ? t('providers.baseUrlDialOwned')
+        : fallback
+          ? t('providers.baseUrlDefaultIs')
+          : undefined
 
   return (
     <Field
       layout="inline"
-      label={t('providers.baseUrl')}
+      label={text?.label ?? t('providers.baseUrl')}
       hint={hint}
-      error={empty ? t('providers.customBaseUrlRequired') : undefined}
+      error={empty ? (text?.required ?? t('providers.customBaseUrlRequired')) : error}
     >
       <BaseUrlInput
         value={draft}
         placeholder={fallback}
-        invalid={empty}
+        invalid={empty || error !== undefined}
         onChange={setDraft}
         onCommit={() => {
           if (dirty && !empty) onSave(trimmed)
@@ -331,10 +343,10 @@ function BaseUrlRow({
           可见文字仍是那句话的一部分(WCAG「名字里要含可见文字」)。 */}
       <AsyncButton
         size="sm"
-        action={settingsMutation}
-        pendingKey={settingsKey.baseUrl(providerId)}
+        action={pending?.action ?? settingsMutation}
+        pendingKey={pending?.key ?? settingsKey.baseUrl(providerId)}
         pendingLabel={t('common.saving')}
-        aria-label={t('providers.baseUrlSave')}
+        aria-label={text?.save ?? t('providers.baseUrlSave')}
         disabled={!dirty || empty}
         onClick={() => onSave(trimmed)}
       >

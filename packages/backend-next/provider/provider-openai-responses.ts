@@ -1,11 +1,13 @@
 import OpenAI from 'openai'
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
-import { Provider, ProviderHttpError, abortError, apiKeyForRequest, clientApiKey, noteRejectedApiKey, type ApiKeySource, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
+import { Provider, ProviderHttpError, abortError, apiKeyForRequest, clientApiKey, endpointOf, listingKeyOf, noteRejectedApiKey, type ApiKeySource, type ListedModel, type ProviderCapabilities, type ProviderEndpoint, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
+import { listOpenAIModels } from './provider-openai-chat.js'
 import { ToolCallAssembler } from './provider-openai-chunk.js'
 
 export interface OpenAIResponsesProviderOptions {
   readonly baseUrl: string
+  readonly baseUrlOverride?: string | null
   readonly apiKey: string | ApiKeySource
   readonly fetch?: typeof fetch
   readonly maxRetries?: number
@@ -39,11 +41,28 @@ export abstract class OpenAIResponsesProvider extends Provider {
   constructor(protected readonly options: OpenAIResponsesProviderOptions) {
     super()
     this.client = new OpenAI({
-      apiKey: clientApiKey(options.apiKey), baseURL: options.baseUrl,
+      apiKey: clientApiKey(options.apiKey), baseURL: this.endpoint.current,
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }),
       ...(options.defaultHeaders === undefined ? {} : { defaultHeaders: options.defaultHeaders }),
     })
+  }
+
+  override get endpoint(): ProviderEndpoint {
+    return endpointOf(this.options.baseUrl, this.options.baseUrlOverride)
+  }
+
+  override keyMissing(): boolean {
+    return this.options.apiKey === ''
+  }
+
+  override listingKey(): string {
+    return listingKeyOf(this.endpoint, this.options.apiKey)
+  }
+
+  override async listModels(signal: AbortSignal): Promise<readonly ListedModel[]> {
+    const apiKey = await apiKeyForRequest(this.id, this.options.apiKey)
+    return this.listedModelsOf(await listOpenAIModels(this.client, this.id, apiKey, signal))
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
@@ -137,7 +156,7 @@ export abstract class OpenAIResponsesProvider extends Provider {
     if (err instanceof OpenAI.APIError) {
       noteRejectedApiKey(this.options.apiKey, err.status)
       const explained = this.explainError({ code: err.code ?? null, param: err.param ?? null, message: err.message })
-      return new ProviderHttpError(this.id, err.status ?? explained?.status ?? 0, explained?.message ?? err.message)
+      return new ProviderHttpError(this.id, err.status ?? explained?.status ?? 0, explained?.message ?? err.message, err.code ?? err.type ?? null)
     }
     return err
   }
@@ -145,7 +164,7 @@ export abstract class OpenAIResponsesProvider extends Provider {
   private streamError(error: { readonly code?: string | null; readonly param?: string | null; readonly message?: string } | null | undefined): ProviderHttpError {
     const detail: ResponsesErrorDetail = { code: error?.code ?? null, param: error?.param ?? null, message: error?.message ?? '' }
     const explained = this.explainError(detail)
-    return new ProviderHttpError(this.id, explained?.status ?? 0, explained?.message ?? `${detail.code ?? 'error'}:${detail.message}`)
+    return new ProviderHttpError(this.id, explained?.status ?? 0, explained?.message ?? `${detail.code ?? 'error'}:${detail.message}`, detail.code)
   }
 
   private async readStream(stream: AsyncIterable<OpenAI.Responses.ResponseStreamEvent>, sink: ProviderSink, signal: AbortSignal): Promise<ProviderStreamResult> {

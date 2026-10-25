@@ -21,8 +21,8 @@ const endpointEntrySchema = z.object({
   name: z.string(),
   baseUrl: z.string(),
   apiKeyEnv: z.string().min(1).optional(),
-  thinkingWire: z.enum(['none', 'reasoning_effort']),
-  models: z.array(modelEntrySchema),
+  thinkingWire: z.enum(['none', 'reasoning_effort']).default('none'),
+  models: z.array(modelEntrySchema).default([]),
 })
 
 export const openaiCompatibleSettingsSchema = z.object({
@@ -48,7 +48,7 @@ const validModelSchema = z.object({
 const validEndpointSchema = z.object({
   id: z.string().regex(ENDPOINT_ID_PATTERN, '只许小写字母开头,后面是小写字母、数字或连字符'),
   baseUrl: z.url({ protocol: /^https?$/, error: '要是 http 或 https 网址' }),
-  models: z.array(validModelSchema).min(1, '至少要一只模型'),
+  models: z.array(validModelSchema),
 })
 
 export interface CompatibleEndpoint {

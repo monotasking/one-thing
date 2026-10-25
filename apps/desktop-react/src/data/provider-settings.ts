@@ -33,6 +33,35 @@ export interface ServiceProvider {
   readonly balance: boolean
   /** 这家的设置在哪一节(档位从那一节读);没有是 null。 */
   readonly settings: string | null
+  /** 在这个工作区里启用着没有(停用了的不进模型抽屉,用它的会话发不出去)。 */
+  readonly enabled: boolean
+  /**
+   * 「服务地址」那一格:能换的那几家(用钥匙接的内置服务商)是 `{ value: 填的地址,没填 null; fallback: 官方地址 }`;
+   * 不能换的(订阅登录走官方地址;自配端点的地址就是它自己的那一格,见 `custom`)、或这台后端不给换,是 null。
+   */
+  readonly baseUrl: { readonly value: string | null; readonly fallback: string } | null
+  /** 用户自己加的端点(名字、地址、钥匙三格,能改能删);内置的是 null。 */
+  readonly custom: { readonly baseUrl: string } | null
+  /** 型号表从哪来、此刻在不在拉;这台后端不去厂商那边拉(没有那一样)是 null。 */
+  readonly modelList: ServiceModelSource | null
+}
+
+/** 型号表的来处:厂商那边现拉的,还是内置的型号表;拉不到时说为什么(这一页只说一句,不报错)。 */
+export interface ServiceModelSource {
+  readonly source: 'vendor' | 'catalog'
+  /** 上一次拉到的时刻;没拉到过是 null。 */
+  readonly fetchedAt: number | null
+  readonly refreshing: boolean
+  readonly problem: 'no-credentials' | 'rejected' | 'unreachable' | 'failed' | 'empty' | 'unsupported' | null
+  readonly httpStatus: number | null
+}
+
+/** 加 / 改一个自定义端点时填的那几格。 */
+export interface ServiceEndpointForm {
+  readonly name: string
+  readonly baseUrl: string
+  /** 只在加的时候有:进这个端点的钥匙池。空串 = 先不加钥匙。 */
+  readonly apiKey: string
 }
 
 export type ServiceThinkingLevel = 'off' | 'low' | 'medium' | 'high'
@@ -41,11 +70,11 @@ export type ServiceThinkingLevel = 'off' | 'low' | 'medium' | 'high'
 export interface ServiceModel {
   readonly providerId: string
   readonly id: string
-  /** 不是正数读作不知道。 */
+  /** 不是正数、或厂商没说而资料表里也没有(后端拿缺省值顶着),都读作不知道。 */
   readonly contextWindow: number | null
   readonly maxOutput: number | null
-  /** 每百万 token 的美元数(订阅那一类记 0)。 */
-  readonly price: { readonly input: number; readonly output: number }
+  /** 每百万 token 的美元数(订阅那一类记 0);不知道是 null。 */
+  readonly price: { readonly input: number; readonly output: number } | null
   readonly thinking: {
     readonly levels: readonly ServiceThinkingLevel[]
     readonly fallback: ServiceThinkingLevel
@@ -57,6 +86,19 @@ export interface ServiceModel {
 export interface ServiceCatalog {
   readonly providers: readonly ServiceProvider[]
   readonly models: readonly ServiceModel[]
+  /** 这台后端能加自定义端点(那只扩展开着)。 */
+  readonly customEndpoints: boolean
+  /** 这台后端能按工作区启用 / 停用一家(那只扩展开着)。 */
+  readonly toggles: boolean
+}
+
+/**
+ * 一把钥匙(或一个账号)最近一次因为它自己的问题失败:无效 / 没有权限或被封 / 额度用完 / 被限流,与那一刻。
+ * 用它成功一次就没了。
+ */
+export interface ServiceFailure {
+  readonly fault: 'invalid' | 'forbidden' | 'quota' | 'rate-limited'
+  readonly at: number
 }
 
 /** 一把 API 钥匙。原文永远不出后端,只有末四位。 */
@@ -67,6 +109,9 @@ export interface ServiceKey {
   readonly label: string | null
   readonly last4: string
   readonly disabled: boolean
+  /** 这家下一次请求先用的就是它(后端说的;缺席 = 后端没说)。 */
+  readonly inUse?: boolean
+  readonly failure?: ServiceFailure
 }
 
 /** 一个订阅账号(浏览器里登录得到的)。 */
@@ -79,6 +124,8 @@ export interface ServiceAccount {
   /** 令牌清掉了(退出过 / 刷新令牌失效),要重新登录。 */
   readonly needsLogin: boolean
   readonly disabled: boolean
+  readonly inUse?: boolean
+  readonly failure?: ServiceFailure
 }
 
 export type ServiceCredential = ServiceKey | ServiceAccount
@@ -124,6 +171,10 @@ export interface ProviderSettingsBackend {
   readonly thinkingWrites: AsyncSource
   /** 档位(键 = 那一节的 id)。 */
   readonly tierWrites: AsyncSource
+  /** 刷新型号表、改服务地址、启用停用、加改删自定义端点(键见 `providerKey` / `familyKey`,加端点是 `endpoint:new`)。 */
+  readonly providerWrites: AsyncSource
+  providerKey(kind: 'list' | 'address' | 'endpoint', providerId: string): string
+  familyKey(familyId: string): string
   tierKey(spaceId: string, section: string): string
   poolKey(providerId: string): string
   rowKey(credentialId: string): string
@@ -132,6 +183,10 @@ export interface ProviderSettingsBackend {
   start(): void
   addKey(spaceId: string, providerId: string, secret: string, label: string): Promise<void>
   removeCredential(spaceId: string, providerId: string, credentialId: string): Promise<void>
+  /** 换这把钥匙的值(`secret`)或改备注(`label`,空串 = 去掉备注);条目与它的位置不变。 */
+  updateKey(spaceId: string, providerId: string, credentialId: string, patch: { readonly secret?: string; readonly label?: string }): Promise<void>
+  /** 上移(-1)/ 下移(1)一位:先后就是用的顺序。到顶 / 到底再挪什么都不发。 */
+  moveKey(spaceId: string, providerId: string, credentialId: string, delta: -1 | 1): Promise<void>
   setDisabled(spaceId: string, providerId: string, credentialId: string, disabled: boolean): Promise<void>
   checkBalance(spaceId: string, credentialId: string): Promise<void>
   /** 起一次订阅登录;给 `credentialId` 是那一个账号重新登录。 */
@@ -146,6 +201,18 @@ export interface ProviderSettingsBackend {
   logout(spaceId: string, providerId: string, credentialId: string): Promise<void>
   setThinking(spaceId: string, providerId: string, modelId: string, level: ServiceThinkingLevel | null): Promise<void>
   setTier(spaceId: string, tier: ServiceTier, value: string): Promise<void>
+  /** 让后端现在就去厂商那边重拉这一种接法的型号表(拉完目录自己换)。 */
+  refreshModels(spaceId: string, providerId: string): Promise<void>
+  /** 改服务地址;空串 = 回到官方地址。答存上了、地址不合格(不是 http / https 网址),还是没写成。 */
+  setBaseUrl(spaceId: string, providerId: string, baseUrl: string): Promise<'saved' | 'invalid' | 'failed'>
+  /** 在这个工作区里启用 / 停用一家(它的几种接法一起)。 */
+  setFamilyEnabled(spaceId: string, familyId: string, providerIds: readonly string[], enabled: boolean): Promise<void>
+  /** 加一个自定义端点(名字、地址、钥匙);答新端点的接法 id,没加上答 null。 */
+  addEndpoint(spaceId: string, form: ServiceEndpointForm): Promise<string | null>
+  /** 改自定义端点的名字或地址;答写成了没有。 */
+  updateEndpoint(spaceId: string, providerId: string, form: Pick<ServiceEndpointForm, 'name' | 'baseUrl'>): Promise<boolean>
+  /** 删自定义端点(连它的钥匙一起删)。 */
+  removeEndpoint(spaceId: string, providerId: string): Promise<void>
   /** 这个工作区的新会话用这一型(与模型抽屉里点一行同一格,`data/next/model-defaults-next.ts`)。 */
   useForNewSessions(spaceId: string, providerId: string, modelId: string): void
   /** 收掉订阅(这只模块被热更换掉时)。 */

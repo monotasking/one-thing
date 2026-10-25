@@ -23,14 +23,15 @@ export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinkin
     thinking: { levels: [...model.thinking.levels], default: model.thinking.default, configured: thinking.levelFor(spaceId, provider.id, model.id) },
     inputs: { image: model.inputs.image, document: model.inputs.document },
     source: 'builtin',
+    estimated: [...(model.estimated ?? [])],
   })
   app.post('/api/models/list', zValidator('json', modelsContract.queries.list.input, invalidInput), (c) => {
-    const { providerId: wanted, spaceId: requested } = c.req.valid('json')
+    const { providerId: wanted, spaceId: requested, includeDisabled } = c.req.valid('json')
     const spaceId = spaces.resolveLive(requested)
-    const listed = providers.list(spaceId).filter((provider) => wanted === undefined || provider.id === wanted)
+    const listed = providers.list(spaceId, { includeDisabled: includeDisabled === true }).filter((provider) => wanted === undefined || provider.id === wanted)
     const cards: ProviderCard[] = listed.map((provider) => {
       const presentation = providers.presentationOf(spaceId, provider.id)
-      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(provider.id), settings: presentation?.settings ?? null, capabilities: provider.capabilities }
+      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(provider.id), settings: presentation?.settings ?? null, capabilities: provider.capabilities, enabled: providers.enabled(spaceId, provider.id) }
     })
     return c.json({ providers: cards, models: listed.flatMap((provider) => provider.models().map((model) => cardOf(spaceId, provider, model))) })
   })

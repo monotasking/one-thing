@@ -9,17 +9,22 @@ export const CHATGPT_UNSUPPORTED_REQUEST_FIELDS: readonly string[] = [
   'background', 'conversation', 'max_output_tokens', 'max_tool_calls', 'metadata', 'moderation', 'multi_agent', 'prompt',
   'prompt_cache_retention', 'safety_identifier', 'temperature', 'top_logprobs', 'top_p', 'truncation', 'user', 'previous_response_id',
 ]
+export const CHATGPT_NOT_FOR_CHAT: readonly RegExp[] = [
+  /embedding/i, /moderation/i, /whisper/i, /tts/i, /transcribe/i, /audio/i, /realtime/i, /dall-e/i, /image/i, /sora/i,
+  /search/i, /computer-use/i, /^(babbage|davinci)/i, /-instruct\b/i,
+]
 const TOOL_NAMESPACE_DESCRIPTION = 'onething 在用户这台机器上提供的全部工具'
 
 export class ChatGPTPlanProvider extends OpenAIResponsesProvider {
   readonly id = CHATGPT_PROVIDER_ID
   override readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly notForChat = CHATGPT_NOT_FOR_CHAT
 
   constructor(access: ApiKeySource, fetchImpl?: typeof fetch) {
     super({ baseUrl: CHATGPT_API_BASE_URL, apiKey: access, maxRetries: 0, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return CHATGPT_MODELS
   }
 

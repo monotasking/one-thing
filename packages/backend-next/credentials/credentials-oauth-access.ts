@@ -16,6 +16,7 @@ export interface OAuthAccessOptions {
   readonly signals: SignalBus
   readonly clock: Clock
   readonly log: Logger
+  readonly credentialId?: string
 }
 
 interface SignedIn {
@@ -31,7 +32,7 @@ export class OAuthAccess implements ApiKeySource {
   constructor(private readonly options: OAuthAccessOptions) {}
 
   async current(): Promise<string> {
-    const signedIn = await this.signedIn()
+    const signedIn = await this.signedIn(this.options.credentialId)
     if (signedIn === null) throw this.notSignedIn()
     const accessToken = this.needsRefresh(signedIn.token) ? await this.refreshOnce(signedIn.entry.id) : signedIn.token.accessToken
     this.lastHandedOut = accessToken

@@ -48,19 +48,19 @@ const PLAIN_TOOLS: readonly ToolSpec[] = [{ name: 'read', description: '读文�
 
 class GoldenOpenAI extends OpenAIChatProvider {
   readonly id = 'golden-openai'
-  models(): readonly ModelInfo[] { return [] }
+  catalog(): readonly ModelInfo[] { return [] }
 }
 class GoldenResponses extends OpenAIResponsesProvider {
   readonly id = 'golden-responses'
-  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
+  catalog(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
 }
 class GoldenAnthropic extends AnthropicMessagesProvider {
   readonly id = 'golden-anthropic'
-  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 200_000, maxOutputTokens: 4_096, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
+  catalog(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 200_000, maxOutputTokens: 4_096, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } }] }
 }
 class GoldenGemini extends GeminiProvider {
   readonly id = 'golden-gemini'
-  models(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 2, output: 12 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } }] }
+  catalog(): readonly ModelInfo[] { return [{ id: 'm', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 2, output: 12 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } }] }
 }
 
 export function ledgerNames(): string[] {

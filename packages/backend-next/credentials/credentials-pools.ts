@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { ContractError } from '@onething/contract/contract-define'
-import type { CredentialCard, CredentialsKeyring, CredentialsStatus } from '@onething/contract/credentials'
+import type { CredentialCard, CredentialFault, CredentialsKeyring, CredentialsStatus } from '@onething/contract/credentials'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
@@ -9,7 +9,7 @@ import type { Storage } from '@onething/backend-next/storage'
 import { parseJsonOrNull, type ProviderEntry } from './credentials-entry.js'
 import type { KeychainOptions } from './credentials-keychain.js'
 import { MasterKey, resolveCredentialsKeyring } from './credentials-master-key.js'
-import { CredentialsPool, type CredentialsListener } from './credentials-pool.js'
+import { CredentialsPool, type CredentialPatch, type CredentialsListener } from './credentials-pool.js'
 
 export interface CredentialsPoolsOptions {
   readonly storage: Storage
@@ -50,6 +50,18 @@ export class CredentialsPools {
     return this.of(spaceId).forProvider(providerId)
   }
 
+  ranked(spaceId: string, providerId: string): Promise<readonly ProviderEntry[]> {
+    return this.of(spaceId).ranked(providerId)
+  }
+
+  noteFailure(spaceId: string, id: string, fault: CredentialFault): Promise<void> {
+    return this.of(spaceId).noteFailure(id, fault)
+  }
+
+  noteSuccess(spaceId: string, id: string): Promise<void> {
+    return this.of(spaceId).noteSuccess(id)
+  }
+
   onChange(spaceId: string, providerId: string, listener: CredentialsListener): () => void {
     return this.of(spaceId).onChange(providerId, listener)
   }
@@ -70,6 +82,14 @@ export class CredentialsPools {
 
   async setDisabled(spaceId: string, id: string, disabled: boolean): Promise<CredentialCard> {
     return (await this.holderOf(spaceId, id)).setDisabled(id, disabled)
+  }
+
+  async update(spaceId: string, id: string, patch: CredentialPatch): Promise<CredentialCard> {
+    return (await this.holderOf(spaceId, id)).update(id, patch)
+  }
+
+  async move(spaceId: string, id: string, index: number): Promise<CredentialCard> {
+    return (await this.holderOf(spaceId, id)).move(id, index)
   }
 
   secret(owner: `ext:${string}`, name: string): Promise<string | null> {

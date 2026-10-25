@@ -13,7 +13,7 @@ import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
 import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage } from '@onething/contract/stages'
-import type { CredentialsStatus } from '@onething/contract/credentials'
+import type { CredentialFault, CredentialsStatus } from '@onething/contract/credentials'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { SettingsScope } from '@onething/contract/settings'
 import type { Clock } from '@onething/backend-next/clock'
@@ -29,6 +29,8 @@ import type { CommandInput, CommandOutput, Contract } from '@onething/contract/c
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
+import type { ProviderHooks, ProviderOptions, ProviderWatcher } from './extension-provider-hooks.js'
+import { KeyFailoverProvider, type KeyAttempt, type KeyFailoverSource } from './extension-key-failover.js'
 import type { SpaceSubscription, SpaceVisit } from './extension-spaces.js'
 import { stageOpenTo, type ExtensionTier, type OpenToView, type TierStage, type TierTransformStage } from './extension-trust.js'
 
@@ -37,17 +39,34 @@ export interface ExtensionStagesApi<T extends ExtensionTier = 'builtin'> {
   observe<S extends TierStage<T>>(stage: S, fn: ObserveFn<S>): () => void
 }
 
+export interface ProviderAddressChoice {
+  readonly baseUrl: string | null
+}
+
 export interface KeyedProvider {
   readonly providerId: string
   readonly name?: string
   readonly envVar?: string
-  readonly create: (apiKey: string) => Provider
+  readonly ownBaseUrl?: true
+  readonly create: (apiKey: string, address: ProviderAddressChoice) => Provider
+}
+
+export interface ProviderInSpace {
+  readonly provider: Provider
+  readonly name: string
+  readonly enabled: boolean
+  readonly baseUrlOverridable: boolean
 }
 
 export interface ProviderRegistration {
   register(provider: Provider): () => void
   registerWithApiKey(input: KeyedProvider & { readonly balance?: BalanceSource }): Promise<() => void>
   registerWithOAuth(input: { readonly providerId: string; readonly flow: OAuthFlow; readonly create: (access: ApiKeySource) => Provider }): () => void
+  inSpace(spaceId: string): readonly ProviderInSpace[]
+  watch(watcher: ProviderWatcher): () => void
+  useOptions(options: ProviderOptions): () => void
+  optionsChanged(spaceId: string | null): void
+  onOptionsChange(listener: (spaceId: string | null) => void): () => void
 }
 
 export interface SpaceProviderRegistration {
@@ -59,16 +78,23 @@ export interface ProviderPresentation {
   readonly name: string
   readonly family: string
   readonly settings: string | null
+  readonly baseUrlOverridable: boolean
 }
 
 export interface ProviderCollection {
   register(spaceId: string, provider: Provider, origin: string, presentation: ProviderPresentation): () => void
   info(spaceId: string, providerId: string, modelId: string): ModelInfo | null
   originOf(spaceId: string, providerId: string): string | null
+  list(spaceId: string, options: { readonly includeDisabled: true }): readonly Provider[]
+  presentationOf(spaceId: string, providerId: string): ProviderPresentation | null
+  enabled(spaceId: string, providerId: string): boolean
 }
 
 export interface CredentialsCollection {
   forProvider(spaceId: string, providerId: string): Promise<readonly ProviderEntry[]>
+  ranked(spaceId: string, providerId: string): Promise<readonly ProviderEntry[]>
+  noteFailure(spaceId: string, id: string, fault: CredentialFault): Promise<void>
+  noteSuccess(spaceId: string, id: string): Promise<void>
   onChange(spaceId: string, providerId: string, listener: () => void): () => void
   status(spaceId: string): Promise<CredentialsStatus>
   secret(owner: `ext:${string}`, name: string): Promise<string | null>
@@ -83,7 +109,7 @@ export interface BalanceCollection {
 
 export interface OAuthLoginCollection {
   registerFlow(providerId: string, flow: OAuthFlow): () => void
-  accessFor(spaceId: string, providerId: string, flow: OAuthFlow): ApiKeySource
+  accessFor(spaceId: string, providerId: string, flow: OAuthFlow, credentialId?: string): ApiKeySource
 }
 
 export interface ExtensionCredentialsApi {
@@ -347,6 +373,7 @@ export interface StorageSpaces {
 export interface ExtensionCollections {
   readonly spaces: SpaceScopesCollection
   readonly providers: ProviderCollection
+  readonly providerHooks: ProviderHooks
   readonly credentials: CredentialsCollection
   readonly balances: BalanceCollection
   readonly logins: OAuthLoginCollection
@@ -447,7 +474,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
   })
   const providersIn = (spaceId: string, onDispose: (dispose: () => void) => void): SpaceProviderRegistration => ({
     register: (provider) => {
-      const unregister = wiring.collections().providers.register(spaceId, provider, origin, presentationOf(wiring, provider.id))
+      const unregister = registerIn(wiring, spaceId, provider, presentationOf(wiring, provider.id))
       onDispose(unregister)
       return unregister
     },
@@ -533,14 +560,56 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const offFlow = collections.logins.registerFlow(input.providerId, input.flow)
         wiring.onDispose(offFlow)
         const subscription = registerOrUndo(() => eachSpace((spaceId, onDispose) => {
-          const provider = input.create(collections.logins.accessFor(spaceId, input.providerId, input.flow))
-          if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithOAuth:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
-          onDispose(collections.providers.register(spaceId, provider, origin, presentationOf(wiring, provider.id)))
+          const create = (credentialId?: string): Provider => {
+            const provider = input.create(collections.logins.accessFor(spaceId, input.providerId, input.flow, credentialId))
+            if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithOAuth:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
+            return provider
+          }
+          const fallback = create()
+          const accounts = new Map<string, Provider>()
+          const attempts = async (): Promise<KeyAttempt[]> => {
+            const signedIn = (await collections.credentials.ranked(spaceId, input.providerId)).filter((entry) => entry.kind === 'oauth')
+            pruneTo(accounts, signedIn.map((entry) => entry.id))
+            if (signedIn.length === 0) return [{ credentialId: null, provider: fallback }]
+            return signedIn.map((entry) => ({ credentialId: entry.id, provider: cached(accounts, entry.id, () => create(entry.id)) }))
+          }
+          const failover = new KeyFailoverProvider(fallback, failoverSource(wiring, spaceId, input.providerId, attempts), wiring.log)
+          onDispose(registerIn(wiring, spaceId, failover, presentationOf(wiring, input.providerId)))
+          relistOnSignIn(wiring, spaceId, failover, onDispose)
         }), offFlow)
         return () => {
           void subscription.off()
           offFlow()
         }
+      },
+      inSpace: (spaceId) => {
+        requireBuiltin(wiring, 'providers.inSpace')
+        const providers = wiring.collections().providers
+        return providers.list(spaceId, { includeDisabled: true }).map((provider) => {
+          const presentation = providers.presentationOf(spaceId, provider.id)
+          return { provider, name: presentation?.name ?? provider.id, enabled: providers.enabled(spaceId, provider.id), baseUrlOverridable: presentation?.baseUrlOverridable === true }
+        })
+      },
+      watch: (watcher) => {
+        requireBuiltin(wiring, 'providers.watch')
+        const off = wiring.collections().providerHooks.watch(watcher)
+        wiring.onDispose(off)
+        return off
+      },
+      useOptions: (options) => {
+        requireBuiltin(wiring, 'providers.useOptions')
+        const off = wiring.collections().providerHooks.useOptions(options)
+        wiring.onDispose(off)
+        return off
+      },
+      optionsChanged: (spaceId) => {
+        requireBuiltin(wiring, 'providers.optionsChanged')
+        wiring.collections().providerHooks.optionsChanged(spaceId)
+      },
+      onOptionsChange: (listener) => {
+        const off = wiring.collections().providerHooks.onOptionsChange(listener)
+        wiring.onDispose(off)
+        return off
       },
     },
     credentials: {
@@ -807,8 +876,33 @@ function apiKeyEntriesOf(entries: readonly ProviderEntry[]): ApiKeyEntry[] {
   return entries.filter((entry): entry is ApiKeyEntry => entry.kind === 'apiKey')
 }
 
-function apiKeyOf(entries: readonly ProviderEntry[]): string | null {
-  return apiKeyEntriesOf(entries)[0]?.secret ?? null
+function cached<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  const existing = map.get(key)
+  if (existing !== undefined) return existing
+  const made = make()
+  map.set(key, made)
+  return made
+}
+
+function pruneTo<K, V>(map: Map<K, V>, keep: readonly K[]): void {
+  const wanted = new Set(keep)
+  for (const key of [...map.keys()]) if (!wanted.has(key)) map.delete(key)
+}
+
+function failoverSource(wiring: ExtensionApiWiring, spaceId: string, providerId: string, attempts: () => Promise<KeyAttempt[]>): KeyFailoverSource {
+  const credentials = wiring.collections().credentials
+  const quietly = async (what: 'failure' | 'success', write: () => Promise<void>): Promise<void> => {
+    try {
+      await write()
+    } catch (err) {
+      wiring.log.warn('provider key health not recorded', { spaceId, providerId, what, err })
+    }
+  }
+  return {
+    attempts,
+    failed: (id, fault) => quietly('failure', () => credentials.noteFailure(spaceId, id, fault)),
+    succeeded: (id) => quietly('success', () => credentials.noteSuccess(spaceId, id)),
+  }
 }
 
 function registerOrUndo<T>(register: () => T, undo: () => void): T {
@@ -854,33 +948,81 @@ function settingsApiOf(wiring: ExtensionApiWiring): ExtensionSettingsApi {
   }
 }
 
-function presentationOf(wiring: ExtensionApiWiring, providerId: string, name?: string): ProviderPresentation {
-  return { name: name ?? wiring.name, family: wiring.family ?? providerId, settings: wiring.settingsDeclared ? wiring.id : null }
+function presentationOf(wiring: ExtensionApiWiring, providerId: string, name?: string, baseUrlOverridable = false): ProviderPresentation {
+  return { name: name ?? wiring.name, family: wiring.family ?? providerId, settings: wiring.settingsDeclared ? wiring.id : null, baseUrlOverridable }
+}
+
+function registerIn(wiring: ExtensionApiWiring, spaceId: string, provider: Provider, presentation: ProviderPresentation): () => void {
+  const collections = wiring.collections()
+  const unregister = collections.providers.register(spaceId, provider, `ext:${wiring.id}`, presentation)
+  collections.providerHooks.announce(spaceId, provider, 'registered')
+  return unregister
+}
+
+function requireBuiltin(wiring: ExtensionApiWiring, what: string): void {
+  if (wiring.tier !== 'builtin') throw new ExtensionApiError(`扩展 ${wiring.id} 是 ${wiring.tier} 档,${what} 只开给内置扩展(它碰得到别家登记的服务商实例)`)
+}
+
+function relistOnSignIn(wiring: ExtensionApiWiring, spaceId: string, provider: Provider, onDispose: (dispose: () => void) => void): void {
+  const providerId = provider.id
+  const collections = wiring.collections()
+  const signedIn = (): Promise<string> => collections.credentials.forProvider(spaceId, providerId)
+    .then((entries) => entries.filter((entry) => entry.kind === 'oauth' && entry.token !== null).map((entry) => entry.id).join('\n'))
+    .catch((err: unknown) => {
+      wiring.log.warn('provider sign-in check failed', { spaceId, providerId, err })
+      return ''
+    })
+  const seen = { accounts: signedIn() }
+  onDispose(collections.credentials.onChange(spaceId, providerId, () => {
+    const before = seen.accounts
+    seen.accounts = signedIn()
+    void Promise.all([before, seen.accounts]).then(([was, now]) => {
+      if (was !== now) collections.providerHooks.announce(spaceId, provider, 'signed-in')
+    })
+  }))
 }
 
 async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string, input: KeyedProvider, onDispose: (dispose: () => void) => void): Promise<() => void> {
   const collections = wiring.collections()
   const envKey = (): string => (spaceId === DEFAULT_SPACE_ID && input.envVar !== undefined ? process.env[input.envVar] ?? '' : '')
-  const keyNow = async (): Promise<string> => apiKeyOf(await collections.credentials.forProvider(spaceId, input.providerId)) ?? envKey()
-  const current = { apiKey: '', unregister: (): void => {} }
-  const bind = (apiKey: string): void => {
-    const provider = input.create(apiKey)
+  const instances = new Map<string, Provider>()
+  const instanceFor = (apiKey: string): Provider => cached(instances, apiKey, () => {
+    const provider = input.create(apiKey, { baseUrl: input.ownBaseUrl === true ? null : collections.providerHooks.baseUrl(spaceId, input.providerId) })
     if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithApiKey:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
-    current.apiKey = apiKey
-    current.unregister = collections.providers.register(spaceId, provider, `ext:${wiring.id}`, presentationOf(wiring, provider.id, input.name))
+    return provider
+  })
+  const attempts = async (): Promise<KeyAttempt[]> => {
+    const keys = apiKeyEntriesOf(await collections.credentials.ranked(spaceId, input.providerId))
+    pruneTo(instances, [...keys.map((entry) => entry.secret), envKey()])
+    if (keys.length === 0) return [{ credentialId: null, provider: instanceFor(envKey()) }]
+    return keys.map((entry) => ({ credentialId: entry.id, provider: instanceFor(entry.secret) }))
   }
-  bind(await keyNow())
+  const source = failoverSource(wiring, spaceId, input.providerId, attempts)
+  const current: { signature: string | null; unregister: () => void } = { signature: null, unregister: () => {} }
+  const bind = async (): Promise<void> => {
+    const keys = apiKeyEntriesOf(await collections.credentials.forProvider(spaceId, input.providerId)).map((entry) => entry.secret)
+    const signature = keys.length === 0 ? `env\n${envKey()}` : keys.join('\n')
+    if (signature === current.signature) return
+    const failover = new KeyFailoverProvider(instanceFor(keys[0] ?? envKey()), source, wiring.log)
+    current.unregister()
+    current.unregister = registerIn(wiring, spaceId, failover, presentationOf(wiring, input.providerId, input.name, input.ownBaseUrl !== true))
+    current.signature = signature
+  }
+  await bind()
   onDispose(() => { current.unregister() })
   const offChange = collections.credentials.onChange(spaceId, input.providerId, () => {
-    keyNow().then((apiKey) => {
-      if (apiKey === current.apiKey) return
-      current.unregister()
-      bind(apiKey)
-    }).catch((err: unknown) => { wiring.log.warn('provider api key refresh failed', { spaceId, providerId: input.providerId, err }) })
+    bind().catch((err: unknown) => { wiring.log.warn('provider api key refresh failed', { spaceId, providerId: input.providerId, err }) })
   })
   onDispose(offChange)
+  const offBaseUrl = input.ownBaseUrl === true ? () => {} : collections.providerHooks.onBaseUrlChange(spaceId, input.providerId, () => {
+    instances.clear()
+    current.signature = null
+    bind().catch((err: unknown) => { wiring.log.warn('provider base url switch failed', { spaceId, providerId: input.providerId, err }) })
+  })
+  onDispose(offBaseUrl)
   return () => {
     offChange()
+    offBaseUrl()
     current.unregister()
   }
 }

@@ -27,3 +27,16 @@ describe('ClaudeProvider', () => {
     expect(seen[0].body).toMatchObject({ model: 'claude-sonnet-5-5', max_tokens: 128_000, thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'medium' } })
   })
 })
+
+describe('ClaudeProvider 的模型列表', () => {
+  it('Models API 的 capabilities 给表里没有的模型用:看图、读 PDF、思考强度档(effort 支持哪几档就是哪几档,缺省最高那档);没有 capabilities 的只带上下文与输出上限', async () => {
+    const provider = new ClaudeProvider('sk-ant', async () => new Response(JSON.stringify({ data: [
+      { id: 'claude-next', max_input_tokens: 500_000, max_tokens: 32_000, capabilities: { image_input: { supported: true }, pdf_input: { supported: false }, thinking: { supported: true }, effort: { supported: true, low: { supported: true }, medium: { supported: true }, high: { supported: true } } } },
+      { id: 'claude-plain', max_input_tokens: 200_000, max_tokens: 8_000, capabilities: null },
+    ], has_more: false }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(await provider.listModels(new AbortController().signal)).toEqual([
+      { id: 'claude-next', contextWindow: 500_000, maxOutputTokens: 32_000, inputs: { image: true, document: false }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' } },
+      { id: 'claude-plain', contextWindow: 200_000, maxOutputTokens: 8_000 },
+    ])
+  })
+})

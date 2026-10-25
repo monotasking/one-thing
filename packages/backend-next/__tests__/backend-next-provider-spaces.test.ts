@@ -30,7 +30,7 @@ class KeyProbe extends Provider {
     super()
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [PROBE_MODEL]
   }
 
@@ -49,7 +49,7 @@ class AccessProbe extends Provider {
     super()
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [{ ...PROBE_MODEL, id: 'plan-1' }]
   }
 
@@ -103,9 +103,9 @@ describe('服务商按空间', () => {
     expect(await turn(w, 'other', 'keyed', 'probe-1')).toEqual({ outcome: 'failed', error: expect.stringContaining('没有配置这家服务商的 API 钥匙') })
     expect(seenKeys).toEqual(['sk-env', 'sk-work'])
 
-    const before = { work: w.providers.get('work', 'keyed'), default: w.providers.get('default', 'keyed') }
+    const before = { work: w.providers.get('work', 'keyed'), default: w.providers.get('default', 'keyed'), other: w.providers.get('other', 'keyed') }
     await w.credentials.of('other').add({ providerId: 'keyed', secret: 'sk-other' })
-    await waitFor(() => (w.providers.get('other', 'keyed') as KeyProbe).apiKey === 'sk-other')
+    await waitFor(() => w.providers.get('other', 'keyed') !== before.other)
     expect([w.providers.get('work', 'keyed'), w.providers.get('default', 'keyed')]).toEqual([before.work, before.default])
     expect(await turn(w, 'other', 'keyed', 'probe-1')).toEqual({ outcome: 'completed', error: null })
     expect(seenKeys).toEqual(['sk-env', 'sk-work', 'sk-other'])

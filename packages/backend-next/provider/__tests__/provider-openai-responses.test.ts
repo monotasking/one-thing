@@ -7,7 +7,7 @@ const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
 
 class TestProvider extends OpenAIResponsesProvider {
   readonly id = 'test-responses'
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [
       { id: 'thinker', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
       { id: 'switchable', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },

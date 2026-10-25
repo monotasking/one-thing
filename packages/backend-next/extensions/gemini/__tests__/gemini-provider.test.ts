@@ -32,3 +32,24 @@ describe('GeminiVendor 的模型表', () => {
     expect(thinkingOf('gemini-3.1-pro-preview')).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' })
   })
 })
+
+describe('GeminiVendor 的模型列表', () => {
+  it('GET <服务地址>/v1beta/models:去掉 models/ 前缀,inputTokenLimit / outputTokenLimit 当上下文与输出上限,不支持 generateContent 的(嵌入这类)不列;嵌入、生图、语音这类在 GEMINI_NOT_FOR_CHAT 里', async () => {
+    const seen: string[] = []
+    const vendor = new GeminiVendor('g-key', async (url) => {
+      seen.push(String(url))
+      return new Response(JSON.stringify({ models: [
+        { name: 'models/gemini-3-flash-preview', inputTokenLimit: 1_048_576, outputTokenLimit: 65_536, supportedGenerationMethods: ['generateContent', 'countTokens'] },
+        { name: 'models/gemini-4-preview', inputTokenLimit: 2_000_000, outputTokenLimit: 100_000, supportedGenerationMethods: ['generateContent'] },
+        { name: 'models/text-embedding-005', inputTokenLimit: 2_048, outputTokenLimit: 1, supportedGenerationMethods: ['embedContent'] },
+      ] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }, 'http://gemini-relay.invalid/')
+    expect(await vendor.listModels(new AbortController().signal)).toEqual([
+      { id: 'gemini-3-flash-preview', contextWindow: 1_048_576, maxOutputTokens: 65_536 },
+      { id: 'gemini-4-preview', contextWindow: 2_000_000, maxOutputTokens: 100_000 },
+    ])
+    expect(seen[0]).toMatch(/^http:\/\/gemini-relay\.invalid\/v1beta\/models\?pageSize=1000/)
+    expect(['gemini-2.5-flash-image', 'imagen-4.0-generate-001', 'gemini-2.5-flash-preview-tts', 'gemini-embedding-001'].every((id) => vendor.notForChat.some((pattern) => pattern.test(id)))).toBe(true)
+    expect(vendor.notForChat.some((pattern) => pattern.test('gemini-2.5-pro'))).toBe(false)
+  })
+})

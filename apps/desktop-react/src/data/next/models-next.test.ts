@@ -28,7 +28,7 @@ const FAKE_LEVELS: ThinkingLevel[] = ['off', 'low', 'medium', 'high']
 
 /** 与假服务商同形的两张卡:`fake-1` 不思考,`fake-counted` 四档、缺省关。 */
 function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCard[] {
-  const base = { providerId: 'fake', maxOutputTokens: 1_000, tokenizer: null, source: 'builtin' as const }
+  const base = { providerId: 'fake', maxOutputTokens: 1_000, tokenizer: null, source: 'builtin' as const, estimated: [] }
   return [
     {
       ...base, id: 'fake-1', contextWindow: 8_000, pricePerMillionTokens: { input: 0, output: 0 },
@@ -41,7 +41,7 @@ function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCa
   ]
 }
 
-const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false } }]
+const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }]
 
 function fakeServer() {
   const state = {
@@ -181,7 +181,7 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
   })
 
   it('同一家的几种接法(family 相同)挨着、共一个组头写家名,主业以外那几位的行上挂它自己的名字;家名取 id 就是家名的那一位', () => {
-    const card = (id: string, name: string, family: string): ProviderCard => ({ id, name, family, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false } })
+    const card = (id: string, name: string, family: string): ProviderCard => ({ id, name, family, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true })
     const providers = [card('plan', '某某订阅', 'acme'), card('solo', '单家', 'solo'), card('acme', 'Acme', 'acme')]
     expect(providerOptionsOf(providers)).toEqual([
       { id: 'acme', name: 'Acme', section: 'acme' },

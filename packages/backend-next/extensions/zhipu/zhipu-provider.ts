@@ -31,16 +31,19 @@ const ZHIPU_CODING_MODELS: readonly ModelInfo[] = [
 
 const ZHIPU_MODELS: Readonly<Record<ZhipuEndpoint, readonly ModelInfo[]>> = { general: ZHIPU_GENERAL_MODELS, coding: ZHIPU_CODING_MODELS }
 
+export const ZHIPU_NOT_FOR_CHAT: readonly RegExp[] = [/embedding/i, /rerank/i, /cogview/i, /cogvideo/i, /viduq/i, /-asr\b/i, /-tts\b/i, /realtime/i, /image/i]
+
 export class ZhipuProvider extends OpenAIChatProvider {
   readonly id = 'zhipu'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly notForChat = ZHIPU_NOT_FOR_CHAT
 
-  constructor(apiKey: string, readonly endpoint: ZhipuEndpoint, fetchImpl?: typeof fetch) {
-    super({ baseUrl: ZHIPU_BASE_URLS[endpoint], apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  constructor(apiKey: string, readonly tier: ZhipuEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
+    super({ baseUrl: ZHIPU_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
-    return ZHIPU_MODELS[this.endpoint]
+  catalog(): readonly ModelInfo[] {
+    return ZHIPU_MODELS[this.tier]
   }
 
   protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
@@ -48,6 +51,6 @@ export class ZhipuProvider extends OpenAIChatProvider {
   }
 
   protected override reasoningReplay(): ReasoningReplay {
-    return this.endpoint === 'coding' ? 'all' : 'turn'
+    return this.tier === 'coding' ? 'all' : 'turn'
   }
 }

@@ -3,11 +3,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
+import { modelsContract } from '@onething/contract/models'
 import { openaiCompatibleContract } from '@onething/contract/openai-compatible'
+import { providerOptionsContract } from '@onething/contract/provider-options'
 import type { ThinkingLevel } from '@onething/contract/stages'
 import { createStderrLogger } from '@onething/backend-next/logging'
 import { assembleBackend, type Backend } from '../../../backend.js'
 import { deepseekExtension } from '../../deepseek/deepseek-extension.js'
+import { MODEL_LISTS_ENV, modelListExtension } from '../../model-list/model-list-extension.js'
+import { providerOptionsExtension } from '../../provider-options/provider-options-extension.js'
 import { openaiCompatibleExtension } from '../openai-compatible-extension.js'
 
 const KEY_ENV = 'ONETHING_NEXT_TEST_COMPATIBLE_KEY'
@@ -45,9 +49,9 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
-async function assemble(): Promise<Backend> {
+async function assemble(withLists = false): Promise<Backend> {
   backend = await assembleBackend({
-    storeRoot: path.join(root, 'store'), extensions: [deepseekExtension, openaiCompatibleExtension], defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' },
+    storeRoot: path.join(root, 'store'), extensions: [...(withLists ? [providerOptionsExtension] : []), deepseekExtension, openaiCompatibleExtension, ...(withLists ? [modelListExtension] : [])], defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' },
     http: {}, log: createStderrLogger('test', (line) => { logLines.push(line) }),
   })
   return backend
@@ -139,7 +143,7 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
     expect(b.providers.originOf('default', 'deepseek')).toBe('ext:deepseek')
   })
 
-  it('不合法的条目(baseUrl 不是 http(s) 网址、不是网址、id 不合规矩、没有模型、缺省档位不在 levels 里、id 与前面一条重复、与内置 deepseek 撞名)记 warn、跳过,别的照登;deepseek 仍是内置那家', async () => {
+  it('不合法的条目(baseUrl 不是 http(s) 网址、不是网址、id 不合规矩、缺省档位不在 levels 里、id 与前面一条重复、与内置 deepseek 撞名)记 warn、跳过,别的照登;没写模型的照登(模型列表从端点现拉);deepseek 仍是内置那家', async () => {
     const b = await assemble()
     await setEndpoints(b, [
       endpoint('good'),
@@ -158,16 +162,17 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
       ['ftp-url', 'baseUrl:要是 http 或 https 网址'],
       ['not-url', 'baseUrl:要是 http 或 https 网址'],
       ['Bad_Id', 'id:只许小写字母开头,后面是小写字母、数字或连字符'],
-      ['no-models', 'models:至少要一只模型'],
+      ['no-models', null],
       ['bad-default', 'models.0.thinking:缺省思考档位不在 levels 里'],
       ['good', 'id good 与前面一条重复'],
       ['deepseek', '登记不上:空间 default 里服务商 id 重复:deepseek'],
       ['also-good', null],
     ])
-    expect(skippedWarnings().map((warning) => warning.endpointId)).toEqual(['ftp-url', 'not-url', 'Bad_Id', 'no-models', 'bad-default', 'good', 'deepseek'])
+    expect(skippedWarnings().map((warning) => warning.endpointId)).toEqual(['ftp-url', 'not-url', 'Bad_Id', 'bad-default', 'good', 'deepseek'])
     expect(skippedWarnings().at(-1)?.problems).toEqual(['登记不上:空间 default 里服务商 id 重复:deepseek'])
     expect([b.providers.originOf('default', 'good'), b.providers.originOf('default', 'also-good'), b.providers.originOf('default', 'deepseek')]).toEqual(['ext:openai-compatible', 'ext:openai-compatible', 'ext:deepseek'])
-    expect(['ftp-url', 'not-url', 'Bad_Id', 'no-models', 'bad-default'].map((id) => b.providers.has('default', id))).toEqual([false, false, false, false, false])
+    expect(['ftp-url', 'not-url', 'Bad_Id', 'bad-default'].map((id) => b.providers.has('default', id))).toEqual([false, false, false, false])
+    expect(b.providers.get('default', 'no-models').models()).toEqual([])
     expect((await send(b, 'good', 'good-m')).url).toBe('http://good.test/v1/chat/completions')
   })
 
@@ -183,5 +188,46 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
     const sent = requests.length
     await expect(send(b, 'keyless', 'keyless-m')).rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
     expect(requests.length).toBe(sent)
+  })
+})
+
+describe('openai-compatible 扩展:只填名字、地址、钥匙', () => {
+  it('add 生成 custom- 开头的 id、地址去掉收尾斜杠;加了这个 id 的钥匙之后模型列表从 <地址>/models 自己拉回来(滤掉嵌入);update 改名改地址、改了地址重拉;remove 注销;卡片上不给换服务地址(地址是端点自己的)', async () => {
+    vi.stubEnv('ONETHING_NEXT_DEEPSEEK_KEY', '')
+    vi.stubEnv(MODEL_LISTS_ENV, '')
+    const listed: string[] = []
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input)
+      const headers = input instanceof Request ? input.headers : new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
+      listed.push(`${url} ${headers.get('authorization') ?? ''}`)
+      const ids = url.startsWith('http://vllm.test/') ? [{ id: 'qwen3-32b', max_model_len: 32_768 }, { id: 'bge-m3' }] : [{ id: 'llama-moved' }]
+      return new Response(JSON.stringify({ object: 'list', data: ids }), { status: 200, headers: { 'content-type': 'application/json' } })
+    })
+    const b = await assemble(true)
+    const api = endpointsClient(b)
+    const client = new Client(new Transport({ baseUrl: b.address()!.baseUrl, token: b.address()!.token, fetch: backendFetch }))
+    const models = client.of(modelsContract)
+    const card = await api.commands.add({ name: '  本机 vLLM ', baseUrl: 'http://vllm.test/v1/' })
+    expect(card).toEqual({ id: expect.stringMatching(/^custom-[0-9a-f]{8}$/), name: '本机 vLLM', baseUrl: 'http://vllm.test/v1', models: [], problem: null })
+    expect((await models.queries.list({ providerId: card.id })).providers[0]).toMatchObject({ name: '本机 vLLM', enabled: true })
+    expect((await client.of(providerOptionsContract).queries.list({})).providers.find((one) => one.providerId === card.id)).toEqual({ providerId: card.id, enabled: true, baseUrl: null })
+    await b.credentials.of('default').add({ providerId: card.id, secret: 'sk-vllm' })
+    const ids = async (): Promise<string[]> => (await models.queries.list({ providerId: card.id })).models.map((model) => model.id)
+    for (let i = 0; i < 400 && (await ids()).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(await ids()).toEqual(['qwen3-32b'])
+    expect((await models.queries.list({ providerId: card.id })).models[0]).toMatchObject({ contextWindow: 32_768, estimated: ['maxOutputTokens', 'price'] })
+    expect(listed).toEqual(['http://vllm.test/v1/models Bearer sk-vllm'])
+    expect(await api.commands.update({ id: card.id, name: '挪了的', baseUrl: 'https://moved.test/v1' })).toMatchObject({ name: '挪了的', baseUrl: 'https://moved.test/v1' })
+    for (let i = 0; i < 400 && (await ids())[0] !== 'llama-moved'; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(await ids()).toEqual(['llama-moved'])
+    expect(listed.at(-1)).toBe('https://moved.test/v1/models Bearer sk-vllm')
+    await expect(api.commands.update({ id: card.id, name: '  ' })).rejects.toMatchObject({ code: 'NAME_EMPTY' })
+    await expect(api.commands.add({ name: 'x', baseUrl: 'ftp://x.test' })).rejects.toMatchObject({ code: 'BASE_URL_INVALID' })
+    await expect(api.commands.update({ id: 'custom-00000000', name: 'x' })).rejects.toMatchObject({ code: 'ENDPOINT_NOT_FOUND' })
+    await expect(client.of(providerOptionsContract).commands.setBaseUrl({ providerId: card.id, baseUrl: 'https://elsewhere.test/v1' })).rejects.toMatchObject({ code: 'BASE_URL_FIXED' })
+    expect(await api.commands.remove({ id: card.id })).toEqual({ id: card.id })
+    expect(b.providers.has('default', card.id)).toBe(false)
+    expect((await api.queries.endpoints({})).endpoints).toEqual([])
+    await expect(api.commands.remove({ id: card.id })).rejects.toMatchObject({ code: 'ENDPOINT_NOT_FOUND' })
   })
 })

@@ -38,6 +38,7 @@ export function ProviderRowMenu({
   onEdit,
   onDelete,
   onToggleEnabled,
+  deleteConfirmLabel,
 }: {
   familyId: string
   label: string
@@ -48,7 +49,10 @@ export function ProviderRowMenu({
   onClose: () => void
   onEdit: () => void
   onDelete: () => void
-  onToggleEnabled: () => void
+  /** 缺席 = 这一侧没有「启用 / 停用这一家」这件事,菜单里不画那一项。 */
+  onToggleEnabled?: () => void
+  /** 确认删除那一句的后果。缺席 = 旧页那一句(模型选择与密钥一起清);新后端那一块面只有钥匙跟着删。 */
+  deleteConfirmLabel?: string
 }) {
   const t = useT()
   return (
@@ -62,14 +66,16 @@ export function ProviderRowMenu({
       {/* 头一行是身份,不是动作 —— 与文件行菜单同一手:先说清「这张表说的是谁」。 */}
       <MenuSection>{label}</MenuSection>
 
-      <MenuItem
-        onClick={() => {
-          onToggleEnabled()
-          onClose()
-        }}
-      >
-        {enabled ? t('providers.rowDisable') : t('providers.rowEnable')}
-      </MenuItem>
+      {onToggleEnabled && (
+        <MenuItem
+          onClick={() => {
+            onToggleEnabled()
+            onClose()
+          }}
+        >
+          {enabled ? t('providers.rowDisable') : t('providers.rowEnable')}
+        </MenuItem>
+      )}
 
       {custom && (
         <>
@@ -89,7 +95,7 @@ export function ProviderRowMenu({
            */}
           <MenuItem
             danger
-            confirmLabel={t('providers.customDeleteConfirm')}
+            confirmLabel={deleteConfirmLabel ?? t('providers.customDeleteConfirm')}
             onClick={() => {
               onDelete()
               onClose()

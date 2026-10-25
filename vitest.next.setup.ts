@@ -16,3 +16,4 @@ const fileHandle = Object.getPrototypeOf(probe) as FlushableHandle
 await probe.close()
 fileHandle.sync = skipPhysicalDiskFlush
 fileHandle.datasync = skipPhysicalDiskFlush
+process.env.ONETHING_NEXT_MODEL_LISTS = 'off'

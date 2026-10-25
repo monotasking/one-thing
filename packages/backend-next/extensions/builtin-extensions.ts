@@ -5,6 +5,7 @@ import { chatgptExtension } from './chatgpt/chatgpt-extension.js'
 import { claudeExtension } from './claude/claude-extension.js'
 import { costExtension } from './cost/cost-extension.js'
 import { deepseekExtension } from './deepseek/deepseek-extension.js'
+import { fakeKeyedExtension } from './fake-keyed/fake-keyed-extension.js'
 import { fakeOAuthExtension } from './fake-oauth/fake-oauth-extension.js'
 import { fakeProviderExtension } from './fake-provider/fake-provider-extension.js'
 import { geminiExtension } from './gemini/gemini-extension.js'
@@ -15,10 +16,12 @@ import { kimiExtension } from './kimi/kimi-extension.js'
 import { mcpExtension } from './mcp/mcp-extension.js'
 import { openaiCompatibleExtension } from './openai-compatible/openai-compatible-extension.js'
 import { modelCompareExtension } from './model-compare/model-compare-extension.js'
+import { modelListExtension } from './model-list/model-list-extension.js'
 import { openaiExtension } from './openai/openai-extension.js'
 import { openrouterExtension } from './openrouter/openrouter-extension.js'
 import { pinyinExtension } from './pinyin/pinyin-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
+import { providerOptionsExtension } from './provider-options/provider-options-extension.js'
 import { proxyExtension } from './proxy/proxy-extension.js'
 import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
@@ -34,10 +37,12 @@ import { zhipuExtension } from './zhipu/zhipu-extension.js'
 export const TEST_EXTENSIONS: readonly ExtensionDefinition[] = [
   fakeProviderExtension,
   fakeOAuthExtension,
+  fakeKeyedExtension,
 ]
 
 export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   proxyExtension,
+  providerOptionsExtension,
   deepseekExtension,
   kimiExtension,
   qwenExtension,
@@ -48,6 +53,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   chatgptExtension,
   openrouterExtension,
   grokExtension,
+  modelListExtension,
   workspaceExtension,
   terminalExtension,
   pinyinExtension,

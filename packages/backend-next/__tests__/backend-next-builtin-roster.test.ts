@@ -17,8 +17,8 @@ afterEach(async () => {
 const idsOf = (extensions: typeof BUILTIN_EXTENSIONS): string[] => extensions.map((extension) => extension.manifest.id)
 
 describe('内置名册', () => {
-  it('用户名册里没有假服务商:fake-provider 与 fake-oauth 只在测试名册里,两份不重叠', () => {
-    expect(idsOf(TEST_EXTENSIONS)).toEqual(['fake-provider', 'fake-oauth'])
+  it('用户名册里没有假服务商:fake-provider、fake-oauth 与 fake-keyed 只在测试名册里,两份不重叠', () => {
+    expect(idsOf(TEST_EXTENSIONS)).toEqual(['fake-provider', 'fake-oauth', 'fake-keyed'])
     expect(idsOf(BUILTIN_EXTENSIONS).filter((id) => id.startsWith('fake'))).toEqual([])
     expect(idsOf(BUILTIN_EXTENSIONS).filter((id) => idsOf(TEST_EXTENSIONS).includes(id))).toEqual([])
   })

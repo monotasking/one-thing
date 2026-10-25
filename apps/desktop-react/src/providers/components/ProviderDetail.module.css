@@ -81,6 +81,7 @@
 .enableLabel {
   font-size: var(--fs-meta);
   color: var(--text-2);
+  white-space: nowrap;
 }
 
 .modes {

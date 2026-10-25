@@ -35,16 +35,19 @@ const KIMI_CODING_MODELS: readonly ModelInfo[] = [
 
 const KIMI_MODELS: Readonly<Record<KimiEndpoint, readonly ModelInfo[]>> = { cn: KIMI_PLATFORM_MODELS, global: KIMI_PLATFORM_MODELS, coding: KIMI_CODING_MODELS }
 
+export const KIMI_NOT_FOR_CHAT: readonly RegExp[] = [/embedding/i, /image/i, /-tts\b/i]
+
 export class KimiProvider extends OpenAIChatProvider {
   readonly id = 'kimi'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly notForChat = KIMI_NOT_FOR_CHAT
 
-  constructor(apiKey: string, readonly endpoint: KimiEndpoint, fetchImpl?: typeof fetch) {
-    super({ baseUrl: KIMI_BASE_URLS[endpoint], apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  constructor(apiKey: string, readonly tier: KimiEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
+    super({ baseUrl: KIMI_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
-    return KIMI_MODELS[this.endpoint]
+  catalog(): readonly ModelInfo[] {
+    return KIMI_MODELS[this.tier]
   }
 
   protected override requestBody(request: ProviderStreamRequest): Record<string, unknown> {

@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { ApiError, FinishReason, GoogleGenAI, ThinkingLevel as GeminiThinkingLevel, type Content, type FunctionCall, type GenerateContentConfig, type GenerateContentParameters, type GenerateContentResponse, type GenerateContentResponseUsageMetadata, type Part } from '@google/genai'
+import type { CredentialFault } from '@onething/contract/credentials'
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
-import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, requireApiKey, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from './provider-base.js'
+import { API_KEY_PLACEHOLDER, Provider, ProviderHttpError, abortError, endpointOf, listingFailure, listingKeyOf, requireApiKey, type ListedModel, type ProviderCapabilities, type ProviderEndpoint, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult, type ProviderToolCall } from './provider-base.js'
 
 export interface GeminiProviderOptions {
   readonly baseUrl?: string
+  readonly baseUrlOverride?: string | null
   readonly apiKey: string
   readonly fetch?: typeof fetch
   readonly maxRetries?: number
@@ -35,11 +37,34 @@ export abstract class GeminiProvider extends Provider {
       vertexai: false,
       apiKey: options.apiKey.length > 0 ? options.apiKey : API_KEY_PLACEHOLDER,
       httpOptions: {
-        baseUrl: options.baseUrl ?? GEMINI_DEFAULT_BASE_URL,
+        baseUrl: this.endpoint.current,
         retryOptions: { attempts: (options.maxRetries ?? GEMINI_DEFAULT_MAX_RETRIES) + 1 },
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       },
     })
+  }
+
+  override get endpoint(): ProviderEndpoint {
+    return endpointOf(this.options.baseUrl ?? GEMINI_DEFAULT_BASE_URL, this.options.baseUrlOverride)
+  }
+
+  override keyMissing(): boolean {
+    return this.options.apiKey === ''
+  }
+
+  override listingKey(): string {
+    return listingKeyOf(this.endpoint, this.options.apiKey)
+  }
+
+  override async listModels(signal: AbortSignal): Promise<readonly ListedModel[]> {
+    requireApiKey(this.id, this.options.apiKey)
+    const raws: unknown[] = []
+    try {
+      for await (const model of await this.client.models.list({ config: { pageSize: 1000, abortSignal: signal } })) raws.push(model)
+    } catch (err) {
+      throw listingFailure(this.id, signal.aborted ? abortError() : err)
+    }
+    return this.listedModelsOf(raws)
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
@@ -52,6 +77,12 @@ export abstract class GeminiProvider extends Provider {
     } catch (err) {
       throw this.translate(err, request.signal)
     }
+  }
+
+  override keyFault(error: unknown): CredentialFault | null {
+    const fault = super.keyFault(error)
+    const perMinute = error instanceof ProviderHttpError && error.status === 429 && /per[_\s-]?minute/i.test(error.message)
+    return fault === 'quota' && perMinute ? 'rate-limited' : fault
   }
 
   encode(request: ProviderStreamRequest): GenerateContentParameters {

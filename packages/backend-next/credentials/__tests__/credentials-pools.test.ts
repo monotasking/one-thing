@@ -119,7 +119,7 @@ describe('每个空间一个凭证池', () => {
     const copied = await pools.of('work').list()
     expect(copied).toEqual([
       { ...key },
-      { ...oauth, expiresAt: null, needsLogin: true },
+      { ...oauth, expiresAt: null, needsLogin: true, inUse: false },
     ])
     expect((await pools.forProvider('work', 'acme')).map(secretOf)).toEqual(['sk-home'])
     expect(await fs.readFile(spaceFile('work'), 'utf8')).not.toMatch(/bot-secret|at-1|rt-1/)

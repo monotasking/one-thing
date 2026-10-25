@@ -5,14 +5,21 @@ export class OpenAIVendor extends OpenAIResponsesProvider {
   readonly id = 'openai'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
 
-  constructor(apiKey: string, fetchImpl?: typeof fetch) {
-    super({ baseUrl: 'https://api.openai.com/v1', apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  override readonly notForChat = OPENAI_NOT_FOR_CHAT
+
+  constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
+    super({ baseUrl: 'https://api.openai.com/v1', baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return OPENAI_MODELS
   }
 }
+
+export const OPENAI_NOT_FOR_CHAT: readonly RegExp[] = [
+  /embedding/i, /moderation/i, /whisper/i, /tts/i, /transcribe/i, /audio/i, /realtime/i, /dall-e/i, /image/i, /sora/i,
+  /search/i, /computer-use/i, /^(babbage|davinci)/i, /-instruct\b/i,
+]
 
 const EFFORT_ONLY: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'medium' }
 const EFFORT_OR_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }

@@ -31,6 +31,7 @@ export function ProviderDetail({
   tabs,
   enabled,
   enabledPending,
+  enableLabel,
   customPending,
   onToggleEnabled,
   onSelectMode,
@@ -47,6 +48,11 @@ export function ProviderDetail({
    * 从前这里是整面共享的 `saving` —— 于是勾一个模型也会把这颗开关禁灰。
    */
   enabledPending?: boolean
+  /**
+   * 开关旁那句字与开关的读屏名。缺席 = 旧页那一句「启用」;新后端那一块面说「在这个工作区启用」——
+   * 停用是按工作区记的,这句话要把范围说清。
+   */
+  enableLabel?: { readonly text: string; readonly aria: string }
   /** 这一家的**自定义定义**此刻在写吗(`custom:` 那一格)。「编辑」钮读它。 */
   customPending?: boolean
   onToggleEnabled?: (next: boolean) => void
@@ -92,12 +98,12 @@ export function ProviderDetail({
         )}
         {enabled !== undefined && onToggleEnabled && (
           <div className={s.enable}>
-            <span className={s.enableLabel}>{t('providers.enable')}</span>
+            <span className={s.enableLabel}>{enableLabel?.text ?? t('providers.enable')}</span>
             <Switch
               checked={enabled}
               onChange={onToggleEnabled}
               disabled={enabledPending}
-              label={t('providers.enableFamily', { name: family.label })}
+              label={enableLabel?.aria ?? t('providers.enableFamily', { name: family.label })}
             />
           </div>
         )}

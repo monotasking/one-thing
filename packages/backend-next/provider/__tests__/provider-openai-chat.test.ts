@@ -13,7 +13,7 @@ const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
 
 class TestProvider extends OpenAIChatProvider {
   readonly id = 'test-openai'
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [
       { id: 'thinker', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
       { id: 'plain', contextWindow: 128_000, maxOutputTokens: 16_000, pricePerMillionTokens: { input: 1, output: 2 }, thinking: { levels: ['off'], default: 'off' }, inputs: { image: false, document: false } },
@@ -282,5 +282,71 @@ describe('OpenAIChatProvider 的钥匙来源(ApiKeySource)', () => {
     const overloaded = new TestProvider({ baseUrl: 'https://example.test/v1', maxRetries: 0, apiKey: { current: async () => 'tok', rejected: () => { rejected.push('rejected') } }, fetch: async () => new Response('{}', { status: 500 }) })
     expect(await overloaded.streamTurn(ask, sinkRecorder().sink).then(() => null, (err: unknown) => err)).toMatchObject({ status: 500 })
     expect([...fetched, ...rejected]).toEqual([])
+  })
+})
+
+class ListingProbe extends OpenAIChatProvider {
+  readonly id = 'listing-probe'
+  override readonly notForChat = [/embedding/]
+
+  constructor(apiKey: string, fetchImpl: typeof fetch, baseUrlOverride: string | null = null) {
+    super({ baseUrl: 'https://official.invalid/v1', baseUrlOverride, apiKey, maxRetries: 0, fetch: fetchImpl })
+  }
+
+  catalog(): readonly ModelInfo[] {
+    return [
+      { id: 'thinker', contextWindow: 400_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 8 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
+      { id: 'retired', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 1, output: 1 }, thinking: { levels: ['off'], default: 'off' }, inputs: { image: false, document: false } },
+    ]
+  }
+}
+
+describe('OpenAIChatProvider 的模型列表', () => {
+  it('GET <地址>/models 带 Bearer 钥匙;填了服务地址就打到那个地址;listingKey 随钥匙与地址变', async () => {
+    const seen: Array<{ url: string; authorization: string | null; method: string }> = []
+    const capture: typeof fetch = async (url, init) => {
+      seen.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), method: init?.method ?? 'GET' })
+      return new Response(JSON.stringify({ object: 'list', data: [{ id: 'thinker' }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const official = new ListingProbe('sk-a', capture)
+    const relayed = new ListingProbe('sk-a', capture, 'http://relay.invalid/openai/v1')
+    await official.listModels(new AbortController().signal)
+    await relayed.listModels(new AbortController().signal)
+    expect(seen).toEqual([
+      { url: 'https://official.invalid/v1/models', authorization: 'Bearer sk-a', method: 'GET' },
+      { url: 'http://relay.invalid/openai/v1/models', authorization: 'Bearer sk-a', method: 'GET' },
+    ])
+    expect(relayed.endpoint).toEqual({ official: 'https://official.invalid/v1', current: 'http://relay.invalid/openai/v1' })
+    expect(new Set([official.listingKey(), relayed.listingKey(), new ListingProbe('sk-b', capture).listingKey()]).size).toBe(3)
+    expect(new ListingProbe('sk-a', capture).listingKey()).toBe(official.listingKey())
+  })
+
+  it('没有钥匙:keyMissing 为真,listModels 当场 401 不出网;厂商答错交出 ProviderHttpError 带状态码', async () => {
+    let calls = 0
+    const keyless = new ListingProbe('', async () => { calls += 1; return new Response('{}') })
+    expect(keyless.keyMissing()).toBe(true)
+    await expect(keyless.listModels(new AbortController().signal)).rejects.toMatchObject({ name: 'ProviderHttpError', status: 401 })
+    expect(calls).toBe(0)
+    const refusing = new ListingProbe('sk-x', async () => new Response(JSON.stringify({ error: { message: 'bad key' } }), { status: 403, headers: { 'content-type': 'application/json' } }))
+    await expect(refusing.listModels(new AbortController().signal)).rejects.toMatchObject({ name: 'ProviderHttpError', status: 403 })
+  })
+
+  it('列表里每一条读出 id 与厂商给的上下文(context_length / context_window / max_model_len)和输出上限(max_completion_tokens 这类);没有 id 的丢掉;notForChat 是这一家自己声明的规则,协议类不滤', async () => {
+    const provider = new ListingProbe('sk-a', async () => new Response(JSON.stringify({ data: [
+      { id: 'thinker', context_length: 1_000_000 },
+      { id: 'brand-new', max_model_len: 32_000, max_completion_tokens: 4_000 },
+      { id: 'text-embedding-3' },
+      { object: 'model' },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(await provider.listModels(new AbortController().signal)).toEqual([
+      { id: 'thinker', contextWindow: 1_000_000 },
+      { id: 'brand-new', contextWindow: 32_000, maxOutputTokens: 4_000 },
+      { id: 'text-embedding-3' },
+    ])
+    expect(provider.notForChat).toEqual([/embedding/])
+    expect(provider.adoptModelList([{ ...provider.catalog()[0]!, contextWindow: 5 }])).toBe(true)
+    expect(provider.models().map((model) => [model.id, model.contextWindow])).toEqual([['thinker', 5]])
+    expect(provider.adoptModelList([])).toBe(false)
+    expect(provider.models().map((model) => model.id)).toEqual(['thinker', 'retired'])
   })
 })

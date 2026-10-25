@@ -1,21 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { ContractError } from '@onething/contract/contract-define'
-import type { ApiKeyCard, CredentialCard, CredentialsKeyring, CredentialsLockReason, CredentialsStatus, OAuthCard, SecretCard } from '@onething/contract/credentials'
+import type { ApiKeyCard, CredentialCard, CredentialFault, CredentialsKeyring, CredentialsLockReason, CredentialsStatus, OAuthCard, SecretCard } from '@onething/contract/credentials'
 import { z } from 'zod'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import type { SignalBus } from '@onething/backend-next/signal'
 import type { Storage } from '@onething/backend-next/storage'
 import { openText, sealText, type SealedText } from './credentials-cipher.js'
-import { apiKeyCardOf, cardOf, credentialEntrySchema, oauthCardOf, parseJsonOrNull, providerIdsOf, secretCardOf, type ApiKeyEntry, type CredentialEntry, type OAuthEntry, type ProviderEntry, type SecretEntry } from './credentials-entry.js'
+import { credentialEntrySchema, parseJsonOrNull, providerIdsOf, secretCardOf, withoutFailure, type ApiKeyEntry, type CredentialEntry, type OAuthEntry, type ProviderEntry, type SecretEntry } from './credentials-entry.js'
 import { openExportBundle, portableEntries, sealExportBundle } from './credentials-export.js'
+import { cardIn, cardsIn, rankedFor } from './credentials-health.js'
 import type { MasterKey } from './credentials-master-key.js'
 import type { OAuthAccount, OAuthGrant, OAuthTokenSet } from './credentials-oauth.js'
 
 export const CREDENTIALS_FILE_VERSION = 1
 export const CREDENTIALS_LOCKED_SIGNAL = 'credentials.locked'
 export const CREDENTIALS_UNLOCKED_SIGNAL = 'credentials.unlocked'
+export const CREDENTIALS_CHANGED_SIGNAL = 'credentials.changed'
 const POOL_AAD = 'onething-next-credentials/v1'
 
 const entriesSchema = z.array(credentialEntrySchema)
@@ -41,6 +43,11 @@ export interface CredentialsPoolOptions {
 export interface CredentialInput {
   readonly providerId: string
   readonly secret: string
+  readonly label?: string
+}
+
+export interface CredentialPatch {
+  readonly secret?: string
   readonly label?: string
 }
 
@@ -93,9 +100,14 @@ export class CredentialsPool {
     return read.pool.entries.filter((entry): entry is ProviderEntry => entry.kind !== 'secret' && entry.providerId === providerId && entry.disabled !== true)
   }
 
+  async ranked(providerId: string): Promise<readonly ProviderEntry[]> {
+    const read = await this.read()
+    return read.kind === 'locked' ? [] : rankedFor(read.pool.entries, providerId, this.options.clock.now())
+  }
+
   async list(): Promise<CredentialCard[]> {
     const read = await this.read()
-    return read.kind === 'locked' ? [] : read.pool.entries.map(cardOf)
+    return read.kind === 'locked' ? [] : cardsIn(read.pool.entries, this.options.clock.now())
   }
 
   async entryKind(id: string): Promise<CredentialEntry['kind'] | null> {
@@ -118,7 +130,53 @@ export class CredentialsPool {
     const entry: ApiKeyEntry = {
       id: randomUUID(), providerId: input.providerId, kind: 'apiKey', ...(input.label === undefined ? {} : { label: input.label }), secret: input.secret, addedAt: this.options.clock.now(),
     }
-    return this.write((entries) => ({ entries: [...entries, entry], touched: [entry.providerId], result: apiKeyCardOf(entry) }))
+    return this.write((entries) => {
+      const next = [...entries, entry]
+      return { entries: next, touched: [entry.providerId], result: this.cardIn(next, entry.id) as ApiKeyCard }
+    })
+  }
+
+  update(id: string, patch: CredentialPatch): Promise<CredentialCard> {
+    return this.write((entries) => {
+      const found = requireProviderEntry(entries, id)
+      if (patch.secret !== undefined && found.kind !== 'apiKey') throw new ContractError('CREDENTIAL_NOT_API_KEY', `这条凭证是 ${found.kind},没有钥匙的值可换:${id}`)
+      const relabeled = patch.label === undefined ? found : withLabel(found, patch.label)
+      const entry = patch.secret === undefined || relabeled.kind !== 'apiKey' ? relabeled : withoutFailure({ ...relabeled, secret: patch.secret })
+      const next = entries.map((e) => (e.id === id ? entry : e))
+      return { entries: entry === found ? entries : next, touched: [entry.providerId], result: this.cardIn(next, id) }
+    })
+  }
+
+  move(id: string, index: number): Promise<CredentialCard> {
+    return this.write((entries) => {
+      const found = requireProviderEntry(entries, id)
+      const siblings = entries.filter((e) => e.kind !== 'secret' && e.providerId === found.providerId)
+      const reordered = siblings.filter((e) => e.id !== id)
+      reordered.splice(Math.min(index, reordered.length), 0, found)
+      let cursor = 0
+      const next = entries.map((e) => (e.kind !== 'secret' && e.providerId === found.providerId ? reordered[cursor++] ?? e : e))
+      const unchanged = next.every((e, i) => e === entries[i])
+      return { entries: unchanged ? entries : next, touched: [found.providerId], result: this.cardIn(next, id) }
+    })
+  }
+
+  noteFailure(id: string, fault: CredentialFault): Promise<void> {
+    return this.write((entries) => {
+      const found = entries.find((e): e is ProviderEntry => e.id === id && e.kind !== 'secret')
+      if (found === undefined) return { entries, touched: [], result: undefined }
+      const entry: ProviderEntry = { ...found, failure: { fault, at: this.options.clock.now() } }
+      return { entries: entries.map((e) => (e.id === id ? entry : e)), touched: [entry.providerId], result: undefined }
+    })
+  }
+
+  async noteSuccess(id: string): Promise<void> {
+    const read = await this.read()
+    if (read.kind === 'locked' || !read.pool.entries.some((e) => e.id === id && e.kind !== 'secret' && e.failure !== undefined)) return
+    await this.write((entries) => {
+      const found = entries.find((e): e is ProviderEntry => e.id === id && e.kind !== 'secret')
+      if (found?.failure === undefined) return { entries, touched: [], result: undefined }
+      return { entries: entries.map((e) => (e.id === id ? withoutFailure(found) : e)), touched: [found.providerId], result: undefined }
+    })
   }
 
   remove(id: string): Promise<{ ok: true }> {
@@ -132,8 +190,10 @@ export class CredentialsPool {
     return this.write((entries) => {
       const found = requireEntry(entries, id)
       if (found.kind === 'secret') throw new ContractError('CREDENTIAL_IS_SECRET', `这条是扩展 ${found.owner} 存的密文,不能停用;要删用 remove:${id}`)
-      const entry: ProviderEntry = { ...found, disabled }
-      return { entries: entries.map((e) => (e.id === id ? entry : e)), touched: [entry.providerId], result: cardOf(entry) }
+      const toggled: ProviderEntry = { ...found, disabled }
+      const entry = disabled ? toggled : withoutFailure(toggled)
+      const next = entries.map((e) => (e.id === id ? entry : e))
+      return { entries: next, touched: [entry.providerId], result: this.cardIn(next, id) }
     })
   }
 
@@ -179,17 +239,20 @@ export class CredentialsPool {
       const login = { account: accountOf(grant.account), registration: { ...grant.registration }, token: tokenOf(grant.token) }
       if (target === null) {
         const added: OAuthEntry = { id: randomUUID(), providerId, kind: 'oauth', addedAt: this.options.clock.now(), ...login }
-        return { entries: [...entries, added], touched: [providerId], result: oauthCardOf(added) }
+        const grown = [...entries, added]
+        return { entries: grown, touched: [providerId], result: this.cardIn(grown, added.id) as OAuthCard }
       }
-      const saved: OAuthEntry = { ...target, ...login }
-      return { entries: entries.map((e) => (e.id === saved.id ? saved : e)), touched: [providerId], result: oauthCardOf(saved) }
+      const saved: OAuthEntry = withoutFailure({ ...target, ...login })
+      const next = entries.map((e) => (e.id === saved.id ? saved : e))
+      return { entries: next, touched: [providerId], result: this.cardIn(next, saved.id) as OAuthCard }
     })
   }
 
   setToken(id: string, token: OAuthTokenSet | null): Promise<OAuthCard> {
     return this.write((entries) => {
       const saved: OAuthEntry = { ...requireOAuthEntry(entries, id), token: token === null ? null : tokenOf(token) }
-      return { entries: entries.map((e) => (e.id === id ? saved : e)), touched: [saved.providerId], result: oauthCardOf(saved) }
+      const next = entries.map((e) => (e.id === id ? saved : e))
+      return { entries: next, touched: [saved.providerId], result: this.cardIn(next, id) as OAuthCard }
     })
   }
 
@@ -280,10 +343,15 @@ export class CredentialsPool {
       await this.options.storage.writeAtomic(this.file, `${JSON.stringify(renderPool(next.entries, key), null, 2)}\n`)
       this.opened = { fileExists: true, key, entries: next.entries }
       this.notify(next.touched)
+      for (const providerId of new Set(next.touched)) this.options.signals.emit(CREDENTIALS_CHANGED_SIGNAL, { spaceId: this.spaceId, providerId })
       return next.result
     })
     this.queue = run.catch(() => undefined)
     return run
+  }
+
+  private cardIn(entries: readonly CredentialEntry[], id: string): CredentialCard {
+    return cardIn(entries, id, this.options.clock.now())
   }
 
   private async keyForWrite(pool: OpenPool): Promise<Buffer | null> {
@@ -326,6 +394,19 @@ function requireEntry(entries: readonly CredentialEntry[], id: string): Credenti
   const entry = entries.find((e) => e.id === id)
   if (entry === undefined) throw new ContractError('CREDENTIAL_NOT_FOUND', `池子里没有这条凭证:${id}`)
   return entry
+}
+
+function requireProviderEntry(entries: readonly CredentialEntry[], id: string): ProviderEntry {
+  const found = requireEntry(entries, id)
+  if (found.kind === 'secret') throw new ContractError('CREDENTIAL_IS_SECRET', `这条是扩展 ${found.owner} 存的密文,改不了也挪不了;要删用 remove:${id}`)
+  return found
+}
+
+function withLabel<T extends ProviderEntry>(entry: T, label: string): T {
+  if (label.length > 0) return entry.label === label ? entry : { ...entry, label }
+  if (entry.label === undefined) return entry
+  const { label: _cleared, ...rest } = entry
+  return rest as T
 }
 
 function secretEntryOf(entries: readonly CredentialEntry[], owner: string, name: string): SecretEntry | null {

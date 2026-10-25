@@ -10,7 +10,7 @@ export class FakeOAuthProvider extends OpenAIChatProvider {
     super({ baseUrl: `${issuer}/v1`, apiKey: access, maxRetries: 0, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [{ id: 'fake-oauth-m1', contextWindow: 8_000, maxOutputTokens: 1_000, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING, inputs: { image: false, document: false } }]
   }
 }

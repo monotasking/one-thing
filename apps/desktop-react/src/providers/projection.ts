@@ -1,5 +1,6 @@
 import { isProviderEnabledIn, providerFamilyLookupOf } from '@onething/backend-client/model/provider-model'
 import { frozenFlagOf } from '../ui/list-placement'
+import type { MessageKey } from '../i18n'
 import type { ModelParameterSuggestion, OpenRouterModel, ProviderConfig } from '@shared/ipc/providers'
 import type {
   SpaceCredentialEntrySummary,
@@ -190,6 +191,11 @@ export interface PoolRow {
   disabled?: boolean
   /** 这家此刻发请求用的就是它。缺席 = 这一侧不说哪一把在用。 */
   inUse?: boolean
+  /**
+   * 最近一次因为这把钥匙自己的问题失败(无效 / 没有权限或被封 / 额度用完 / 被限流)与那一刻;副行写成「额度用完 ·
+   * 3 分钟前」。缺席 = 没出过错,或这一侧不说。
+   */
+  failure?: { fault: 'invalid' | 'forbidden' | 'quota' | 'rate-limited'; at: number }
 }
 
 /**
@@ -245,6 +251,27 @@ export function cooldownFact(untilMs: number | undefined, now: number = Date.now
   const hours = Math.ceil(remain / 3_600_000)
   if (hours < 24) return { key: 'providers.coolHours', vars: { count: hours } }
   return { key: 'providers.coolDays', vars: { count: Math.ceil(remain / 86_400_000) } }
+}
+
+const FAILURE_REASON: Readonly<Record<NonNullable<PoolRow['failure']>['fault'], MessageKey>> = {
+  invalid: 'modelServices.keyFailInvalid',
+  forbidden: 'modelServices.keyFailForbidden',
+  quota: 'modelServices.keyFailQuota',
+  'rate-limited': 'modelServices.keyFailRateLimited',
+}
+
+/**
+ * 一把钥匙上次出错的那一句:原因一格(`reason`)+ 「原因 · 多久以前」一格(`when`,`reason` 由调用方先翻好再填进去)。
+ * 不到一分钟是「刚刚」,再往上分钟 / 小时 / 天三档 —— 与 `cooldownFact` 同一种粒度,读数不会每秒重画。
+ */
+export function failureFact(failure: NonNullable<PoolRow['failure']>, now: number = Date.now()): { reason: MessageKey; when: Fact } {
+  const reason = FAILURE_REASON[failure.fault]
+  const minutes = Math.floor(Math.max(0, now - failure.at) / 60_000)
+  if (minutes < 1) return { reason, when: { key: 'modelServices.keyFailedJustNow' } }
+  if (minutes < 60) return { reason, when: { key: 'modelServices.keyFailedMinutes', vars: { count: minutes } } }
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return { reason, when: { key: 'modelServices.keyFailedHours', vars: { count: hours } } }
+  return { reason, when: { key: 'modelServices.keyFailedDays', vars: { count: Math.floor(hours / 24) } } }
 }
 
 /**

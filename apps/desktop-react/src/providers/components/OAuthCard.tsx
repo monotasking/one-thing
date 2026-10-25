@@ -65,6 +65,7 @@ export function OAuthCard({
   policy = '',
   policyUnavailable = false,
   onRotation,
+  noteOf,
 }: {
   status: OAuthStatusResponse | undefined
   flow: AuthFlowState
@@ -94,6 +95,11 @@ export function OAuthCard({
   policyUnavailable?: boolean
   /** 写池策略(store 的 `setRotation`,与密钥池同一口)。缺席 = 这一侧没有轮换,选择器不画。 */
   onRotation?: (policy: string) => void
+  /**
+   * 账号那一行名字下面的一句(「正在用」/「额度用完 · 3 分钟前」);null = 不画。缺席 = 这一侧不说。
+   * 要重新登录的那一行照旧只说「要重新登录」。
+   */
+  noteOf?: (entryId: string) => string | null
 }) {
   const t = useT()
   const accounts = useMemo(() => status?.accounts ?? [], [status])
@@ -167,6 +173,7 @@ export function OAuthCard({
             onCancelSignOut={() => setConfirming(null)}
             onMove={onMove ? (delta) => onMove(account.entryId, delta) : undefined}
             onLogout={onLogout ? () => onLogout(account.entryId) : undefined}
+            note={noteOf?.(account.entryId) ?? null}
           />
         ))}
       </ul>
@@ -208,6 +215,7 @@ function AccountRow({
   onCancelSignOut,
   onMove,
   onLogout,
+  note,
 }: {
   t: TFn
   account: OAuthAccountStatus
@@ -224,6 +232,8 @@ function AccountRow({
   onMove?: (delta: -1 | 1) => void
   /** 只退出登录(见 `OAuthCard` 那一格);给了它,删这一条就叫「删除这个账号」。 */
   onLogout?: () => void
+  /** 名字下面那一句(见 `OAuthCard` 的 `noteOf`);null = 不画。 */
+  note: string | null
 }) {
   const [menu, setMenu] = useState(false)
   const removeLabel = t(onLogout ? 'modelServices.accountRemove' : 'providers.subAccountSignOut')
@@ -239,6 +249,9 @@ function AccountRow({
         <span className={s.accountName}>{name}</span>
         {account.isExpired && (
           <span className={s.meta}>{t(onLogout ? 'modelServices.accountNeedsLogin' : 'providers.subAccountExpired')}</span>
+        )}
+        {!account.isExpired && note && (
+          <span className={s.meta} data-testid={`oauth-account-note-${account.entryId}`}>{note}</span>
         )}
         {confirming && (
           /* 退出确认与删密钥同一形:一句后果 + 危险色主钮,落在这一行里,不弹窗。 */

@@ -1,4 +1,4 @@
-export { CREDENTIALS_LOCKED_SIGNAL, CREDENTIALS_UNLOCKED_SIGNAL } from './credentials-pool.js'
+export { CREDENTIALS_CHANGED_SIGNAL, CREDENTIALS_LOCKED_SIGNAL, CREDENTIALS_UNLOCKED_SIGNAL } from './credentials-pool.js'
 export { CredentialsPools } from './credentials-pools.js'
 export type { ApiKeyEntry, CredentialEntry, OAuthEntry, ProviderEntry } from './credentials-entry.js'
 export type { KeychainOptions } from './credentials-keychain.js'

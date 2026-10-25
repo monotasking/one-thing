@@ -11,7 +11,7 @@ const NO_ENVIRONMENT = environmentProxyOf({})
 class ProxiedChatProvider extends OpenAIChatProvider {
   readonly id = 'proxied'
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return []
   }
 }

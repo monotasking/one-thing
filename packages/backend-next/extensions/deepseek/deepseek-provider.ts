@@ -8,11 +8,11 @@ export class DeepSeekProvider extends OpenAIChatProvider {
   readonly id = 'deepseek'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
 
-  constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrl: string = DEEPSEEK_BASE_URL) {
-    super({ baseUrl, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrl: string = DEEPSEEK_BASE_URL, baseUrlOverride: string | null = null) {
+    super({ baseUrl, baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [
       { id: 'deepseek-chat', contextWindow: 128_000, maxOutputTokens: 8_192, pricePerMillionTokens: { input: 0.27, output: 1.1 }, thinking: NO_THINKING, inputs: { image: false, document: false } },
       { id: 'deepseek-reasoner', contextWindow: 128_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.55, output: 2.19 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: false, document: false } },

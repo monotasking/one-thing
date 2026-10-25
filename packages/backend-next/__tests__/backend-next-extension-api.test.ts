@@ -499,7 +499,7 @@ class StubProvider extends Provider {
     super()
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return []
   }
 

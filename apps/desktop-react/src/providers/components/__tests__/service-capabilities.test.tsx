@@ -69,6 +69,60 @@ describe('CredentialPool 只收新后端有的那几口', () => {
   })
 })
 
+describe('CredentialPool 新后端补齐的那几口:换密钥、改备注、上下移,与出错那一句', () => {
+  const now = Date.now()
+  const pool: PoolView = {
+    rows: [
+      { id: 'k1', ordinal: 1, label: '主', authType: 'apiKey', preview: '••••0001', source: 'user', cooling: false, disabled: false, inUse: false, failure: { fault: 'quota', at: now - 3 * 60_000 - 1_000 } },
+      { id: 'k2', ordinal: 2, label: '', authType: 'apiKey', preview: '••••0002', source: 'user', cooling: false, disabled: false, inUse: true },
+    ],
+    policy: '',
+    policyUnavailable: false,
+  }
+
+  it('菜单五组都在:换一把密钥、改备注名、上移 / 下移(到顶的上移禁灰)、停用、查余额、删除;出过错的那一行写「额度用完 · 3 分钟前」,正在用的标在第二把', () => {
+    const onMove = vi.fn()
+    render(<CredentialPool providerId="acme" pool={pool} busy={false} onAdd={vi.fn()} onRemove={vi.fn()} onReplace={vi.fn()} onRelabel={vi.fn()} onMove={onMove} onSetDisabled={vi.fn()} onCheckBalance={vi.fn()} />)
+    expect(screen.getByTestId('pool-row-failure-k1').textContent).toBe(' · 额度用完 · 3 分钟前')
+    expect(screen.queryByTestId('pool-row-failure-k2')).toBeNull()
+    expect(screen.getByTestId('pool-row-k2').getAttribute('data-in-use')).toBe('true')
+    expect(screen.getByLabelText('给第 1 条换一把密钥')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('pool-row-menu-k1'))
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['换一把密钥…', '改备注名…', '上移', '下移', '停用', '查余额', '删除…'])
+    expect(items.map((item) => item.getAttribute('aria-disabled') === 'true' || (item as HTMLButtonElement).disabled === true)).toEqual([false, false, true, false, false, false, false])
+    fireEvent.click(screen.getByText('下移'))
+    expect(onMove).toHaveBeenCalledWith('k1', 1)
+  })
+
+  it('换密钥:输入条里打新值、点保存 → onReplace(这一条, 新值);改备注:onRelabel(这一条, 新备注)', () => {
+    const onReplace = vi.fn()
+    const onRelabel = vi.fn()
+    render(<CredentialPool providerId="acme" pool={pool} busy={false} onAdd={vi.fn()} onRemove={vi.fn()} onReplace={onReplace} onRelabel={onRelabel} onMove={vi.fn()} />)
+    fireEvent.click(screen.getByLabelText('给第 1 条换一把密钥'))
+    fireEvent.change(screen.getByPlaceholderText('粘贴新的密钥'), { target: { value: 'sk-new-0009' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(onReplace).toHaveBeenCalledWith('k1', 'sk-new-0009')
+    expect(screen.queryByPlaceholderText('粘贴新的密钥')).toBeNull()
+    fireEvent.click(screen.getByTestId('pool-row-menu-k2'))
+    fireEvent.click(screen.getByText('改备注名…'))
+    fireEvent.change(screen.getByLabelText('改第 2 条的备注名'), { target: { value: '备用' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(onRelabel).toHaveBeenCalledWith('k2', '备用')
+  })
+})
+
+describe('OAuthCard:账号那一行名字下面那一句', () => {
+  it('noteOf 给了就画在名字下面;要重新登录的那一行只说要重新登录', () => {
+    const accounts = [{ entryId: 'o1', label: 'a@b.c', email: 'a@b.c', isExpired: false }, { entryId: 'o2', label: 'd@e.f', email: 'd@e.f', isExpired: true }]
+    render(
+      <OAuthCard status={{ success: true, providerId: 'plan', isLoggedIn: true, accounts }} flow={IDLE_AUTH_FLOW} onSignIn={vi.fn()} onReauth={vi.fn()} onCode={vi.fn()} onSubmitCode={vi.fn()} onCancel={vi.fn()} onOpenAuthPage={vi.fn()} onSignOut={vi.fn()} onLogout={vi.fn()} noteOf={() => '额度用完 · 刚刚'} />,
+    )
+    expect(screen.getByTestId('oauth-account-note-o1').textContent).toBe('额度用完 · 刚刚')
+    expect(screen.queryByTestId('oauth-account-note-o2')).toBeNull()
+  })
+})
+
 describe('OAuthCard:退出登录与删除账号分成两项', () => {
   const status = { success: true, providerId: 'plan', isLoggedIn: true, accounts: [{ entryId: 'o1', label: 'a@b.c', email: 'a@b.c', isExpired: false }] }
 

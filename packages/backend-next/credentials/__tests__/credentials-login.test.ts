@@ -153,7 +153,7 @@ describe('OAuth 登录的生命周期', () => {
     expect(page.status).toBe(200)
     expect(page.text).toContain('登录完成,可以关掉这个页面')
     const cards = await pool.list()
-    expect(cards).toEqual([{ id: cards[0].id, providerId: 'acme', kind: 'oauth', label: null, account: 'user-1@example.test', expiresAt: 999_999, needsLogin: false, addedAt: 1_000, disabled: false }])
+    expect(cards).toEqual([{ id: cards[0].id, providerId: 'acme', kind: 'oauth', label: null, account: 'user-1@example.test', expiresAt: 999_999, needsLogin: false, addedAt: 1_000, disabled: false, inUse: true }])
     expect(seen.at(-1)).toEqual({ flowId: started.flowId, spaceId: 'default', providerId: 'acme', phase: 'completed', error: null, credentialId: cards[0].id })
     expect(flow.finished.map((url) => url.toString())).toEqual([callbackOf(started.url)])
     expect(login.rows()).toEqual([{ flowId: started.flowId, spaceId: 'default', providerId: 'acme', phase: 'completed', error: null, credentialId: cards[0].id, expiresAt: 61_000 }])

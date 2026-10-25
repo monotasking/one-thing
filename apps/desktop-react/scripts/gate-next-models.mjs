@@ -408,9 +408,17 @@ async function main() {
     await delay(400)
     await shot(page, '08-export-dialog')
     await clickTestId(page, 'credentials-confirm')
-    const exported = await waitFor('导出文件落进门的临时目录', () => {
+    // 文件先出现、后写完:等到它非空且整份能解析成 JSON 再读,否则会读到半截(10-26 两次偶发红在下一句)。
+    const exported = await waitFor('导出文件落进门的临时目录并写完', () => {
       const files = readdirSync(downloads).filter((name) => name.endsWith('.json'))
-      return files.length === 1 ? path.join(downloads, files[0]) : undefined
+      if (files.length !== 1) return undefined
+      const file = path.join(downloads, files[0])
+      try {
+        JSON.parse(readFileSync(file, 'utf8'))
+        return file
+      } catch {
+        return undefined
+      }
     }, 15_000)
     check(readFileSync(exported, 'utf8').length > 0 && !readFileSync(exported, 'utf8').includes('sk-gate-seeded'), '导出的是封好的密文(原文不在里面)')
     await nextCall(record, 'credentials', 'remove', { id: seededKey.id })

@@ -1,13 +1,14 @@
 import OpenAI from 'openai'
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelContentPart, ModelMessage, ThinkingLevel } from '@onething/contract/stages'
-import { Provider, ProviderHttpError, abortError, apiKeyForRequest, clientApiKey, noteRejectedApiKey, type ApiKeySource, type ProviderCapabilities, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
+import { Provider, ProviderHttpError, abortError, apiKeyForRequest, clientApiKey, endpointOf, listingFailure, listingKeyOf, noteRejectedApiKey, type ApiKeySource, type ListedModel, type ProviderCapabilities, type ProviderEndpoint, type ProviderSink, type ProviderStreamRequest, type ProviderStreamResult } from './provider-base.js'
 import { ToolCallAssembler, type OpenAIToolCallDelta } from './provider-openai-chunk.js'
 
 export type ReasoningReplay = 'none' | 'turn' | 'all'
 
 export interface OpenAIChatProviderOptions {
   readonly baseUrl: string
+  readonly baseUrlOverride?: string | null
   readonly apiKey: string | ApiKeySource
   readonly fetch?: typeof fetch
   readonly maxRetries?: number
@@ -22,7 +23,24 @@ export abstract class OpenAIChatProvider extends Provider {
 
   constructor(protected readonly options: OpenAIChatProviderOptions) {
     super()
-    this.client = new OpenAI({ apiKey: clientApiKey(options.apiKey), baseURL: options.baseUrl, ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }), ...(options.defaultHeaders === undefined ? {} : { defaultHeaders: options.defaultHeaders }) })
+    this.client = new OpenAI({ apiKey: clientApiKey(options.apiKey), baseURL: this.endpoint.current, ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.maxRetries === undefined ? {} : { maxRetries: options.maxRetries }), ...(options.defaultHeaders === undefined ? {} : { defaultHeaders: options.defaultHeaders }) })
+  }
+
+  override get endpoint(): ProviderEndpoint {
+    return endpointOf(this.options.baseUrl, this.options.baseUrlOverride)
+  }
+
+  override keyMissing(): boolean {
+    return this.options.apiKey === ''
+  }
+
+  override listingKey(): string {
+    return listingKeyOf(this.endpoint, this.options.apiKey)
+  }
+
+  override async listModels(signal: AbortSignal): Promise<readonly ListedModel[]> {
+    const apiKey = await apiKeyForRequest(this.id, this.options.apiKey)
+    return this.listedModelsOf(await listOpenAIModels(this.client, this.id, apiKey, signal))
   }
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
@@ -112,7 +130,7 @@ export abstract class OpenAIChatProvider extends Provider {
     if (err instanceof OpenAI.APIUserAbortError) return abortError()
     if (err instanceof OpenAI.APIError) {
       noteRejectedApiKey(this.options.apiKey, err.status)
-      return new ProviderHttpError(this.id, err.status ?? 0, err.message)
+      return new ProviderHttpError(this.id, err.status ?? 0, err.message, err.code ?? err.type ?? null)
     }
     return err
   }
@@ -195,4 +213,14 @@ function userBlock(part: ModelContentPart): unknown[] {
 
 function dataUrl(mime: string, base64: string): string {
   return `data:${mime};base64,${base64}`
+}
+
+export async function listOpenAIModels(client: OpenAI, providerId: string, apiKey: string, signal: AbortSignal): Promise<unknown[]> {
+  const raws: unknown[] = []
+  try {
+    for await (const model of client.models.list({ signal, maxRetries: 0, headers: { authorization: `Bearer ${apiKey}` } })) raws.push(model)
+  } catch (err) {
+    throw listingFailure(providerId, err instanceof OpenAI.APIUserAbortError ? abortError() : err)
+  }
+  return raws
 }

@@ -49,16 +49,19 @@ const QWEN_CODING_MODELS: readonly ModelInfo[] = [
 
 const QWEN_MODELS: Readonly<Record<QwenEndpoint, readonly ModelInfo[]>> = { cn: QWEN_CN_MODELS, intl: QWEN_INTL_MODELS, coding: QWEN_CODING_MODELS }
 
+export const QWEN_NOT_FOR_CHAT: readonly RegExp[] = [/embedding/i, /rerank/i, /paraformer/i, /sensevoice/i, /cosyvoice/i, /sambert/i, /-tts\b/i, /-asr\b/i, /realtime/i, /livetranslate/i, /wan[x\d]/i, /image/i, /-vc\b/i, /farui/i]
+
 export class QwenProvider extends OpenAIChatProvider {
   readonly id = 'qwen'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly notForChat = QWEN_NOT_FOR_CHAT
 
-  constructor(apiKey: string, readonly endpoint: QwenEndpoint, fetchImpl?: typeof fetch) {
-    super({ baseUrl: QWEN_BASE_URLS[endpoint], apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  constructor(apiKey: string, readonly tier: QwenEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
+    super({ baseUrl: QWEN_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
-    return QWEN_MODELS[this.endpoint]
+  catalog(): readonly ModelInfo[] {
+    return QWEN_MODELS[this.tier]
   }
 
   protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {

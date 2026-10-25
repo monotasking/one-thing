@@ -8,7 +8,7 @@ const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
 
 class TestProvider extends GeminiProvider {
   readonly id = 'test-gemini'
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return [
       { id: 'gemini-3-test', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 2, output: 12 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } },
       { id: 'gemini-2.5-flash-test', contextWindow: 1_048_576, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.3, output: 2.5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
@@ -313,3 +313,4 @@ describe('GeminiProvider 的思考档位', () => {
     expect(thinkingOf('gemini-2.5-unknown', 'off')).toEqual({ thinkingBudget: 0 })
   })
 })
+

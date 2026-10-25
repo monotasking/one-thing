@@ -3,9 +3,11 @@ import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LoginSignal } from '@onething/contract/credentials'
+import type { CredentialCard, LoginSignal } from '@onething/contract/credentials'
 import { assembleBackend, type Backend } from '../../../backend.js'
+import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { FAKE_OAUTH_ISSUER_ENV, fakeOAuthExtension } from '../fake-oauth-extension.js'
+import { FAKE_OAUTH_PROVIDER_ID } from '../fake-oauth-provider.js'
 
 interface IssuerLog {
   readonly path: string
@@ -107,5 +109,73 @@ describe('fake-oauth 扩展', () => {
     ])
     const ledger = await b.sessions.readLedger(session.id)
     expect(ledger.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
+  })
+})
+
+describe('fake-oauth 有几个账号时,一个额度用完换下一个', () => {
+  let world: World | null = null
+  let plan: Server
+  const seenTokens: string[] = []
+
+  beforeEach(async () => {
+    seenTokens.length = 0
+    plan = createServer((req, res) => {
+      const token = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+      seenTokens.push(token)
+      req.resume()
+      req.on('end', () => {
+        if (token.startsWith('at-spent')) {
+          res.writeHead(429, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ error: { message: 'The usage limit has been reached for this plan', type: 'usage_limit_reached', code: 'usage_limit_reached' } }))
+          return
+        }
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: `账号 ${token} 答` } }] })}\n\ndata: [DONE]\n\n`)
+      })
+    })
+    await new Promise<void>((resolve) => plan.listen(0, '127.0.0.1', () => resolve()))
+    const address = plan.address()
+    vi.stubEnv(FAKE_OAUTH_ISSUER_ENV, `http://127.0.0.1:${typeof address === 'object' && address !== null ? address.port : 0}`)
+  })
+  afterEach(async () => {
+    await world?.dispose()
+    world = null
+    await new Promise((resolve) => plan.close(resolve))
+  })
+
+  const grant = (subject: string, accessToken: string) => ({ account: { subject, email: `${subject}@example.test` }, registration: {}, token: { accessToken, refreshToken: `rt-${subject}`, expiresAt: 9_999_999_999_999, scopes: [] } })
+
+  async function answerOf(w: World): Promise<{ outcome: string | undefined; text: string }> {
+    const session = await w.sessions.create({ providerId: FAKE_OAUTH_PROVIDER_ID, modelId: 'fake-oauth-m1' })
+    await session.send({ text: '你好' })
+    const result = await session.idle()
+    const assistant = session.fold().messages.find((message) => message.role === 'assistant')
+    const text = assistant?.role === 'assistant' ? assistant.parts.map((part) => (part.kind === 'text' && typeof part.content === 'string' ? part.content : '')).join('') : ''
+    return { outcome: result?.outcome, text }
+  }
+
+  const accounts = async (w: World): Promise<CredentialCard[]> => (await w.credentials.list('default')).filter((card) => card.kind === 'oauth')
+
+  it('第一个账号答 429 usage_limit_reached:这一轮由第二个账号答出来;第一个记「额度用完」、「正在用」挪到第二个;要重新登录的账号不试', async () => {
+    const w = world = await buildWorld({ extensions: [fakeOAuthExtension] })
+    const pool = w.credentials.of('default')
+    const spent = await pool.saveLogin(FAKE_OAUTH_PROVIDER_ID, grant('spent', 'at-spent-1'))
+    const loggedOut = await pool.saveLogin(FAKE_OAUTH_PROVIDER_ID, grant('gone', 'at-gone-1'))
+    await pool.setToken(loggedOut.id, null)
+    const fresh = await pool.saveLogin(FAKE_OAUTH_PROVIDER_ID, grant('fresh', 'at-fresh-1'))
+    expect((await accounts(w)).map((card) => card.kind === 'oauth' && card.inUse)).toEqual([true, false, false])
+    expect(await answerOf(w)).toEqual({ outcome: 'completed', text: '账号 at-fresh-1 答' })
+    expect(seenTokens).toEqual(['at-spent-1', 'at-fresh-1'])
+    expect((await accounts(w)).map((card) => (card.kind === 'oauth' ? [card.id, card.inUse, card.failure?.fault ?? null] : null))).toEqual([[spent.id, false, 'quota'], [loggedOut.id, false, null], [fresh.id, true, null]])
+    seenTokens.length = 0
+    expect((await answerOf(w)).text).toBe('账号 at-fresh-1 答')
+    expect(seenTokens).toEqual(['at-fresh-1'])
+  })
+
+  it('只有一个账号且额度用完:照原来那样把错交给这一轮,那个账号记下额度用完', async () => {
+    const w = world = await buildWorld({ extensions: [fakeOAuthExtension] })
+    await w.credentials.of('default').saveLogin(FAKE_OAUTH_PROVIDER_ID, grant('spent', 'at-spent-1'))
+    expect((await answerOf(w)).outcome).toBe('failed')
+    expect((await accounts(w))[0]).toMatchObject({ inUse: true, failure: { fault: 'quota' } })
   })
 })

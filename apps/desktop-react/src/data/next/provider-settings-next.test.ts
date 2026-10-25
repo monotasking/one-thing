@@ -1,32 +1,55 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import type { CredentialCard, CredentialsContract } from '@onething/contract/credentials'
+import type { ModelListContract } from '@onething/contract/model-list'
 import type { ModelCard, ModelsContract, ProviderCard } from '@onething/contract/models'
+import type { OpenaiCompatibleContract } from '@onething/contract/openai-compatible'
+import type { ProviderOptionsContract } from '@onething/contract/provider-options'
 import type { SettingsContract } from '@onething/contract/settings'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NextStreamFeed } from './environment-next'
 import { useNewSessionModels } from './model-defaults-next'
 import type { NextSignalListener } from './next-stream'
-import { NextProviderSettings, serviceBalanceOf, serviceCatalogOf, serviceCredentialsOf, serviceTiersOf } from './provider-settings-next'
+import { NextProviderSettings, movedCredentials, serviceBalanceOf, serviceCatalogOf, serviceCredentialsOf, serviceTiersOf } from './provider-settings-next'
 
 /** 模型服务页接新后端(S4-c):新词汇换成壳的形状、钥匙池的写、订阅登录流、档位、新会话那一格。 */
 
 const card = (id: string, extra: Partial<ProviderCard> = {}): ProviderCard => ({
-  id, name: id.toUpperCase(), family: id, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, ...extra,
+  id, name: id.toUpperCase(), family: id, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true, ...extra,
 })
 
 const model = (providerId: string, id: string, levels: ModelCard['thinking']['levels'] = [], configured: ModelCard['thinking']['configured'] = null): ModelCard => ({
   providerId, id, contextWindow: 0, maxOutputTokens: 1000, pricePerMillionTokens: { input: 1, output: 2 }, tokenizer: null,
-  thinking: { levels, default: 'off', configured }, inputs: { image: false, document: false }, source: 'builtin',
+  thinking: { levels, default: 'off', configured }, inputs: { image: false, document: false }, source: 'builtin', estimated: [],
 })
 
 describe('换形', () => {
   it('服务商卡 → 接法:订阅那一类看登记了登录流程的那几家;型号的窗口不是正数读作不知道', () => {
     const catalog = serviceCatalogOf({ providers: [card('acme', { balance: true, settings: 'acme' }), card('acme-plan', { family: 'acme' })], models: [model('acme', 'm1', ['off', 'high'], 'high')] }, new Set(['acme-plan']))
     expect(catalog.providers).toEqual([
-      { id: 'acme', name: 'ACME', family: 'acme', kind: 'apiKey', balance: true, settings: 'acme' },
-      { id: 'acme-plan', name: 'ACME-PLAN', family: 'acme', kind: 'subscription', balance: false, settings: null },
+      { id: 'acme', name: 'ACME', family: 'acme', kind: 'apiKey', balance: true, settings: 'acme', enabled: true, baseUrl: null, custom: null, modelList: null },
+      { id: 'acme-plan', name: 'ACME-PLAN', family: 'acme', kind: 'subscription', balance: false, settings: null, enabled: true, baseUrl: null, custom: null, modelList: null },
     ])
+    expect([catalog.customEndpoints, catalog.toggles]).toEqual([false, false])
     expect(catalog.models[0]).toMatchObject({ contextWindow: null, maxOutput: 1000, thinking: { levels: ['off', 'high'], fallback: 'off', configured: 'high' } })
+  })
+
+  it('另外三样照那几只扩展答的那一行:服务地址、型号表的来处、是不是用户自己加的端点;那只扩展没开就不画那一格;厂商没说、资料表里也没有的读数读作不知道', () => {
+    const catalog = serviceCatalogOf(
+      { providers: [card('acme'), card('custom-1', { enabled: false }), card('acme-plan', { family: 'acme' })], models: [{ ...model('custom-1', 'm9'), contextWindow: 128_000, estimated: ['contextWindow', 'maxOutputTokens', 'price'] }] },
+      new Set(['acme-plan']),
+      {
+        endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', models: [], problem: null }],
+        options: [{ providerId: 'acme', enabled: true, baseUrl: { value: 'https://relay.test/v1', fallback: 'https://api.acme.test' } }, { providerId: 'custom-1', enabled: false, baseUrl: null }],
+        lists: [{ providerId: 'acme', source: 'vendor', fetchedAt: 9, refreshing: false, problem: null, httpStatus: null }],
+      },
+    )
+    expect(catalog.providers.map((one) => [one.id, one.enabled, one.baseUrl, one.custom, one.modelList?.source ?? null])).toEqual([
+      ['acme', true, { value: 'https://relay.test/v1', fallback: 'https://api.acme.test' }, null, 'vendor'],
+      ['custom-1', false, null, { baseUrl: 'http://127.0.0.1:8000/v1' }, null],
+      ['acme-plan', true, null, null, null],
+    ])
+    expect([catalog.customEndpoints, catalog.toggles]).toEqual([true, true])
+    expect(catalog.models[0]).toMatchObject({ contextWindow: null, maxOutput: null, price: null })
   })
 
   it('凭证卡 → 钥匙 / 账号;扩展存的密文不进这一页', () => {
@@ -39,6 +62,33 @@ describe('换形', () => {
       { kind: 'apiKey', id: 'k1', providerId: 'acme', label: null, last4: '0001', disabled: true },
       { kind: 'subscription', id: 'o1', providerId: 'acme-plan', account: 'a@b.c', needsLogin: true, disabled: false },
     ])
+  })
+
+  it('凭证卡上后端说的「正在用」与上次出错(原因与时刻)跟着带过来;没说就不带', () => {
+    const cards: CredentialCard[] = [
+      { id: 'k1', providerId: 'acme', kind: 'apiKey', label: null, last4: '0001', addedAt: 1, disabled: false, inUse: false, failure: { fault: 'quota', at: 5, retryAt: 3_600_005 } },
+      { id: 'k2', providerId: 'acme', kind: 'apiKey', label: null, last4: '0002', addedAt: 1, disabled: false, inUse: true },
+      { id: 'o1', providerId: 'acme-plan', kind: 'oauth', label: null, account: 'a@b.c', expiresAt: null, needsLogin: false, addedAt: 2, disabled: false, inUse: false, failure: { fault: 'invalid', at: 7, retryAt: null } },
+    ]
+    expect(serviceCredentialsOf(cards)).toEqual([
+      { kind: 'apiKey', id: 'k1', providerId: 'acme', label: null, last4: '0001', disabled: false, inUse: false, failure: { fault: 'quota', at: 5 } },
+      { kind: 'apiKey', id: 'k2', providerId: 'acme', label: null, last4: '0002', disabled: false, inUse: true },
+      { kind: 'subscription', id: 'o1', providerId: 'acme-plan', account: 'a@b.c', needsLogin: false, disabled: false, inUse: false, failure: { fault: 'invalid', at: 7 } },
+    ])
+  })
+
+  it('挪一位:只在这一家那几条里换位,别家的位置不动;到顶上移、到底下移、不在里面都答 null', () => {
+    const list = serviceCredentialsOf([
+      { id: 'a', providerId: 'acme', kind: 'apiKey', label: null, last4: '000a', addedAt: 1, disabled: false },
+      { id: 'x', providerId: 'other', kind: 'apiKey', label: null, last4: '000x', addedAt: 1, disabled: false },
+      { id: 'b', providerId: 'acme', kind: 'apiKey', label: null, last4: '000b', addedAt: 1, disabled: false },
+      { id: 'c', providerId: 'acme', kind: 'apiKey', label: null, last4: '000c', addedAt: 1, disabled: false },
+    ])
+    const down = movedCredentials(list, 'acme', 'a', 1)
+    expect([down?.index, down?.list.map((one) => one.id)]).toEqual([1, ['b', 'x', 'a', 'c']])
+    const up = movedCredentials(list, 'acme', 'c', -1)
+    expect([up?.index, up?.list.map((one) => one.id)]).toEqual([1, ['a', 'x', 'c', 'b']])
+    expect([movedCredentials(list, 'acme', 'a', -1), movedCredentials(list, 'acme', 'c', 1), movedCredentials(list, 'acme', 'x', 1), movedCredentials(list, 'other', 'x', 1)]).toEqual([null, null, null, null])
   })
 
   it('档位:只画带标题的枚举键,选项名缺了照写值;值缺席取 schema 缺省', () => {
@@ -78,7 +128,7 @@ function fakeBackend() {
     onReady: () => () => undefined,
   }
   const state = { addError: undefined as string | undefined, tier: 'cn', kimiModels: ['k-general'] }
-  const calls = { add: [] as unknown[], login: [] as unknown[], complete: [] as unknown[], patch: [] as unknown[], opened: [] as string[] }
+  const calls = { add: [] as unknown[], update: [] as unknown[], move: [] as unknown[], login: [] as unknown[], complete: [] as unknown[], patch: [] as unknown[], opened: [] as string[] }
   const credentials = {
     queries: {
       list: async () => pool.slice(),
@@ -92,6 +142,22 @@ function fakeBackend() {
         const added: CredentialCard = { id: `k${pool.length + 1}`, providerId: input.providerId, kind: 'apiKey', label: null, last4: input.secret.slice(-4), addedAt: 2, disabled: false }
         pool.push(added)
         return added
+      },
+      update: async (input: { id: string; secret?: string; label?: string }) => {
+        calls.update.push(input)
+        const one = pool.find((entry) => entry.id === input.id)
+        if (one?.kind === 'apiKey') {
+          if (input.secret !== undefined) Object.assign(one, { last4: input.secret.slice(-4), failure: undefined })
+          if (input.label !== undefined) Object.assign(one, { label: input.label.trim() || null })
+        }
+        return { ...one }
+      },
+      move: async (input: { id: string; index: number }) => {
+        calls.move.push(input)
+        const from = pool.findIndex((entry) => entry.id === input.id)
+        const [one] = pool.splice(from, 1)
+        pool.splice(input.index, 0, one!)
+        return one
       },
       setDisabled: async (input: { id: string; disabled: boolean }) => {
         const one = pool.find((entry) => entry.id === input.id)
@@ -129,6 +195,9 @@ function fakeBackend() {
     models: async () => models,
     credentials: async () => credentials,
     settings: async () => settings,
+    endpoints: () => null,
+    options: () => null,
+    lists: () => null,
     stream: () => feed,
     openPage: async (url) => {
       calls.opened.push(url)
@@ -166,6 +235,52 @@ describe('NextProviderSettings', () => {
     expect(backend.keyWrites.isPending(backend.rowKey('k1'))).toBe(true)
     await writing
     expect(backend.credentials.get('default').get().data?.[0]).toMatchObject({ disabled: true })
+  })
+
+  it('换值:整池一格忙态;答回来的卡当场换上那一行(新尾号、出错记录没了),输入条收起时屏上已经是新值;改备注先就地换字', async () => {
+    const { backend, pool, calls } = fakeBackend()
+    Object.assign(pool[0]!, { inUse: false, failure: { fault: 'quota', at: 1, retryAt: 2 } })
+    await backend.credentials.get('default').ensure()
+    expect(backend.credentials.get('default').get().data?.[0]).toMatchObject({ failure: { fault: 'quota' } })
+    const writing = backend.updateKey('default', 'acme', 'k1', { secret: ' sk-new-0009 ' })
+    expect(backend.keyWrites.isPending(backend.poolKey('acme'))).toBe(true)
+    await writing
+    expect(calls.update).toEqual([{ id: 'k1', secret: 'sk-new-0009', spaceId: 'default' }])
+    const row = backend.credentials.get('default').get().data?.[0]
+    expect(row).toMatchObject({ last4: '0009' })
+    expect(row).not.toHaveProperty('failure')
+    await backend.updateKey('default', 'acme', 'k1', { secret: '   ' })
+    expect(calls.update).toHaveLength(1)
+    const relabel = backend.updateKey('default', 'acme', 'k1', { label: ' 主力 ' })
+    expect(backend.credentials.get('default').get().data?.[0]).toMatchObject({ label: '主力' })
+    await relabel
+    expect(calls.update.at(-1)).toEqual({ id: 'k1', label: ' 主力 ', spaceId: 'default' })
+  })
+
+  it('上移 / 下移:屏上先就地换好顺序,发给后端的是那一条在这一家里的新位置;到顶 / 到底什么都不发', async () => {
+    const { backend, pool, calls } = fakeBackend()
+    pool.push({ id: 'k2', providerId: 'acme', kind: 'apiKey', label: null, last4: '0002', addedAt: 2, disabled: false })
+    await backend.credentials.get('default').ensure()
+    const moving = backend.moveKey('default', 'acme', 'k2', -1)
+    expect(backend.credentials.get('default').get().data?.map((one) => one.id)).toEqual(['k2', 'k1'])
+    expect(backend.keyWrites.isPending(backend.poolKey('acme'))).toBe(true)
+    await moving
+    expect(calls.move).toEqual([{ id: 'k2', index: 0, spaceId: 'default' }])
+    await backend.moveKey('default', 'acme', 'k2', -1)
+    await backend.moveKey('default', 'acme', 'k1', 1)
+    expect(calls.move).toHaveLength(1)
+    await vi.waitFor(() => expect(backend.credentials.get('default').get().data?.map((one) => one.id)).toEqual(['k2', 'k1']))
+  })
+
+  it('credentials.changed(后端自己动了池子:一把出错换到下一把)→ 那个工作区的凭证重读,「正在用」与出错原因跟上', async () => {
+    const { backend, pool, signals } = fakeBackend()
+    backend.start()
+    await backend.credentials.get('default').ensure()
+    const watching = backend.credentials.get('default').subscribe(() => undefined)
+    Object.assign(pool[0]!, { inUse: false, failure: { fault: 'rate-limited', at: 9, retryAt: 60_009 } })
+    signals.get('credentials.changed')?.({ spaceId: 'default', providerId: 'acme' })
+    await vi.waitFor(() => expect(backend.credentials.get('default').get().data?.[0]).toMatchObject({ inUse: false, failure: { fault: 'rate-limited', at: 9 } }))
+    watching()
   })
 
   it('查余额:点一次查一次,在查时那一行记「在查」,答回来换成读数', async () => {
@@ -213,5 +328,101 @@ describe('NextProviderSettings', () => {
     const { backend } = fakeBackend()
     backend.useForNewSessions('work', 'acme', 'm1')
     expect(useNewSessionModels.getState().bySpace.work).toEqual({ providerId: 'acme', modelId: 'm1' })
+  })
+})
+
+describe('NextProviderSettings 这一家的几口写', () => {
+  function fakeServices() {
+    const calls: string[] = []
+    const providers = [card('acme'), card('acme-plan', { family: 'acme' }), card('custom-1')]
+    const pool: CredentialCard[] = [
+      { id: 'k1', providerId: 'custom-1', kind: 'apiKey', label: null, last4: '0001', addedAt: 1, disabled: false },
+      { id: 'k2', providerId: 'acme', kind: 'apiKey', label: null, last4: '0002', addedAt: 1, disabled: false },
+    ]
+    const enabled = new Map<string, boolean>()
+    const credentials = {
+      queries: { list: async () => pool.slice(), oauthProviders: async () => ['acme-plan'] },
+      commands: {
+        add: async (input: { providerId: string; secret: string }) => {
+          calls.push(`credentials.add ${input.providerId} ${input.secret}`)
+          return { id: 'k9', providerId: input.providerId, kind: 'apiKey', label: null, last4: input.secret.slice(-4), addedAt: 2, disabled: false }
+        },
+        remove: async (input: { id: string }) => {
+          calls.push(`credentials.remove ${input.id}`)
+          return { removed: true }
+        },
+      },
+    } as unknown as ContractClient<CredentialsContract>
+    const models = { queries: { list: async () => ({ providers: providers.map((one) => ({ ...one, enabled: enabled.get(one.id) ?? true })), models: [] }) }, commands: {} } as unknown as ContractClient<ModelsContract>
+    const options = {
+      queries: { list: async () => ({ providers: providers.map((one) => ({ providerId: one.id, enabled: enabled.get(one.id) ?? true, baseUrl: null })) }) },
+      commands: {
+        setEnabled: async (input: { providerId: string; enabled: boolean }) => {
+          calls.push(`setEnabled ${input.providerId} ${input.enabled}`)
+          enabled.set(input.providerId, input.enabled)
+          return { providerId: input.providerId, enabled: input.enabled, baseUrl: null }
+        },
+        setBaseUrl: async (input: { providerId: string; baseUrl: string | null }) => {
+          calls.push(`setBaseUrl ${input.providerId} ${input.baseUrl}`)
+          if (input.baseUrl === 'ftp://x') throw Object.assign(new Error('服务地址要是 http 或 https 网址'), { code: 'BASE_URL_INVALID' })
+          return { providerId: input.providerId, enabled: true, baseUrl: { value: input.baseUrl, fallback: 'https://api.acme.test' } }
+        },
+      },
+    } as unknown as ContractClient<ProviderOptionsContract>
+    const lists = {
+      queries: { status: async () => ({ providers: [] }) },
+      commands: { refresh: async (input: { providerId?: string }) => { calls.push(`refresh ${input.providerId}`); return { providers: [] } } },
+    } as unknown as ContractClient<ModelListContract>
+    const endpoints = {
+      queries: { endpoints: async () => ({ endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', models: [], problem: null }] }) },
+      commands: {
+        add: async (input: { name: string; baseUrl: string }) => {
+          calls.push(`endpoint.add ${input.name} ${input.baseUrl}`)
+          return { id: 'custom-2', name: input.name, baseUrl: input.baseUrl, models: [], problem: null }
+        },
+        update: async (input: { id: string; name: string; baseUrl: string }) => {
+          calls.push(`endpoint.update ${input.id} ${input.name} ${input.baseUrl}`)
+          return { id: input.id, name: input.name, baseUrl: input.baseUrl, models: [], problem: null }
+        },
+        remove: async (input: { id: string }) => {
+          calls.push(`endpoint.remove ${input.id}`)
+          return { id: input.id }
+        },
+      },
+    } as unknown as ContractClient<OpenaiCompatibleContract>
+    const feed: NextStreamFeed = { onRecord: () => () => undefined, onSignal: () => () => undefined, onReady: () => () => undefined }
+    const backend = new NextProviderSettings({
+      models: async () => models, credentials: async () => credentials, settings: async () => ({}) as unknown as ContractClient<SettingsContract>,
+      endpoints: () => Promise.resolve(endpoints), options: () => Promise.resolve(options), lists: () => Promise.resolve(lists),
+      stream: () => feed, openPage: async () => true, settleRetryMs: 0,
+    })
+    return { backend, calls }
+  }
+
+  it('启用停用一家:几种接法一起写,先在屏上就地翻过去;服务地址不合格答 invalid、合格答 saved;刷新型号表走 modelList.refresh', async () => {
+    const { backend, calls } = fakeServices()
+    await backend.catalog.get('default').ensure()
+    const pending = backend.setFamilyEnabled('default', 'acme', ['acme', 'acme-plan'], false)
+    expect(backend.catalog.get('default').get().data?.providers.filter((one) => one.family === 'acme').map((one) => one.enabled)).toEqual([false, false])
+    await pending
+    expect(calls).toEqual(['setEnabled acme false', 'setEnabled acme-plan false'])
+    expect(await backend.setBaseUrl('default', 'acme', ' ftp://x ')).toBe('invalid')
+    expect(await backend.setBaseUrl('default', 'acme', 'https://relay.test/v1')).toBe('saved')
+    expect(await backend.setBaseUrl('default', 'acme', '   ')).toBe('saved')
+    await backend.refreshModels('default', 'acme')
+    expect(calls.slice(2)).toEqual(['setBaseUrl acme ftp://x', 'setBaseUrl acme https://relay.test/v1', 'setBaseUrl acme null', 'refresh acme'])
+    expect(backend.catalog.get('default').get().data?.providers.find((one) => one.id === 'custom-1')?.custom).toEqual({ baseUrl: 'http://127.0.0.1:8000/v1' })
+  })
+
+  it('自定义端点:加 = 先建端点、再把钥匙放进它的池子,答新 id;改名改地址一发;删 = 先删它的钥匙、再删端点', async () => {
+    const { backend, calls } = fakeServices()
+    expect(await backend.addEndpoint('default', { name: ' 中转 ', baseUrl: ' https://relay.test/v1 ', apiKey: ' sk-relay ' })).toBe('custom-2')
+    expect(await backend.updateEndpoint('default', 'custom-1', { name: '本机 vLLM', baseUrl: 'http://127.0.0.1:9000/v1' })).toBe(true)
+    await backend.removeEndpoint('default', 'custom-1')
+    expect(calls).toEqual([
+      'endpoint.add 中转 https://relay.test/v1', 'credentials.add custom-2 sk-relay',
+      'endpoint.update custom-1 本机 vLLM http://127.0.0.1:9000/v1',
+      'credentials.remove k1', 'endpoint.remove custom-1',
+    ])
   })
 })

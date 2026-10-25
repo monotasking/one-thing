@@ -2,7 +2,7 @@ import { randomBytes, scrypt } from 'node:crypto'
 import { ContractError } from '@onething/contract/contract-define'
 import { z } from 'zod'
 import { CIPHER_KEY_BYTES, openText, sealText } from './credentials-cipher.js'
-import { credentialEntrySchema, parseJsonOrNull, type CredentialEntry, type ProviderEntry } from './credentials-entry.js'
+import { credentialEntrySchema, parseJsonOrNull, withoutFailure, type CredentialEntry, type ProviderEntry } from './credentials-entry.js'
 
 export const EXPORT_BUNDLE_VERSION = 1
 const EXPORT_AAD = 'onething-next-credentials-export/v1'
@@ -42,7 +42,7 @@ export async function openExportBundle(text: string, passphrase: string): Promis
 export function portableEntries(entries: readonly CredentialEntry[]): ProviderEntry[] {
   return entries.flatMap((entry): ProviderEntry[] => {
     if (entry.kind === 'secret') return []
-    return [entry.kind === 'oauth' ? { ...entry, token: null } : entry]
+    return [withoutFailure(entry.kind === 'oauth' ? { ...entry, token: null } : entry)]
   })
 }
 

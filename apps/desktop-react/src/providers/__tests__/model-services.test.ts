@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { ServiceCredential, ServiceProvider } from '../../data/provider-settings'
 import {
   balanceTextOf,
+  familyCustomOf,
+  familyEnabledOf,
   familyOrderOf,
+  isServiceAddress,
+  modelListNoteOf,
+  serviceAccountNoteOf,
   serviceAuthStatusOf,
   serviceConnectedCountOf,
   serviceFamiliesOf,
@@ -10,11 +15,12 @@ import {
   serviceRailRowsOf,
   serviceTabsOf,
 } from '../model-services'
+import { failureFact } from '../projection'
 
 /** 「模型服务」新后端那一块面的判据(S4-c):家由服务商自己说、钥匙池的「正在用」、订阅的登录态、名册副行。 */
 
 const provider = (id: string, extra: Partial<ServiceProvider> = {}): ServiceProvider => ({
-  id, name: id, family: id, kind: 'apiKey', balance: false, settings: null, ...extra,
+  id, name: id, family: id, kind: 'apiKey', balance: false, settings: null, enabled: true, baseUrl: null, custom: null, modelList: { source: 'catalog', fetchedAt: null, refreshing: false, problem: null, httpStatus: null }, ...extra,
 })
 
 const t = ((key: string, vars?: Record<string, unknown>) => `${key}${vars ? JSON.stringify(vars) : ''}`) as Parameters<typeof balanceTextOf>[0]
@@ -62,6 +68,41 @@ describe('钥匙池与账号', () => {
     ])
   })
 
+  it('后端说了「正在用」就听后端的(一把出错换到下一把之后它跟着挪);出过错的那一行带原因与时刻', () => {
+    const acme = provider('acme')
+    const credentials: ServiceCredential[] = [
+      { kind: 'apiKey', id: 'k1', providerId: 'acme', label: null, last4: '0001', disabled: false, inUse: false, failure: { fault: 'quota', at: 100 } },
+      { kind: 'apiKey', id: 'k2', providerId: 'acme', label: null, last4: '0002', disabled: false, inUse: true },
+    ]
+    expect(servicePoolOf(acme, credentials).rows.map((row) => [row.id, row.inUse, row.failure ?? null])).toEqual([
+      ['k1', false, { fault: 'quota', at: 100 }],
+      ['k2', true, null],
+    ])
+    const allSidelined = credentials.map((one) => ({ ...one, inUse: false })) as ServiceCredential[]
+    expect(servicePoolOf(acme, allSidelined).rows.map((row) => row.inUse)).toEqual([false, false])
+  })
+
+  it('出错那一句:原因 + 刚刚 / 几分钟前 / 几小时前 / 几天前(不足一档按下取整)', () => {
+    const at = 1_000_000
+    expect(failureFact({ fault: 'quota', at }, at + 59_999)).toEqual({ reason: 'modelServices.keyFailQuota', when: { key: 'modelServices.keyFailedJustNow' } })
+    expect(failureFact({ fault: 'rate-limited', at }, at + 3 * 60_000 + 5)).toEqual({ reason: 'modelServices.keyFailRateLimited', when: { key: 'modelServices.keyFailedMinutes', vars: { count: 3 } } })
+    expect(failureFact({ fault: 'invalid', at }, at + 2 * 3_600_000)).toEqual({ reason: 'modelServices.keyFailInvalid', when: { key: 'modelServices.keyFailedHours', vars: { count: 2 } } })
+    expect(failureFact({ fault: 'forbidden', at }, at + 3 * 86_400_000)).toEqual({ reason: 'modelServices.keyFailForbidden', when: { key: 'modelServices.keyFailedDays', vars: { count: 3 } } })
+    expect(failureFact({ fault: 'quota', at }, at - 5_000).when.key).toBe('modelServices.keyFailedJustNow')
+  })
+
+  it('订阅账号那一句:「正在用」与上次出错;登录被拒说「登录失效」;都没有答 null', () => {
+    const plan = provider('plan', { kind: 'subscription' })
+    const credentials: ServiceCredential[] = [
+      { kind: 'subscription', id: 'o1', providerId: 'plan', account: 'a@b.c', needsLogin: false, disabled: false, inUse: false, failure: { fault: 'invalid', at: 0 } },
+      { kind: 'subscription', id: 'o2', providerId: 'plan', account: 'd@e.f', needsLogin: false, disabled: false, inUse: true, failure: { fault: 'quota', at: 0 } },
+      { kind: 'subscription', id: 'o3', providerId: 'plan', account: 'g@h.i', needsLogin: false, disabled: false, inUse: false },
+    ]
+    expect(serviceAccountNoteOf(t, plan, credentials, 'o1', 30_000)).toBe('modelServices.keyFailedJustNow{"reason":"modelServices.accountFailInvalid"}')
+    expect(serviceAccountNoteOf(t, plan, credentials, 'o2', 120_000)).toBe('modelServices.keyInUse · modelServices.keyFailedMinutes{"count":2,"reason":"modelServices.keyFailQuota"}')
+    expect([serviceAccountNoteOf(t, plan, credentials, 'o3'), serviceAccountNoteOf(t, plan, credentials, 'ghost')]).toEqual([null, null])
+  })
+
   it('订阅的登录态:每个账号一行,要重新登录的读作过期;有一个登着就是登着', () => {
     const plan = provider('plan', { kind: 'subscription' })
     const status = serviceAuthStatusOf(plan, [
@@ -78,5 +119,37 @@ describe('钥匙池与账号', () => {
     expect(balanceTextOf(t, { state: 'ok', available: false, items: [{ currency: 'XYZ', total: '1' }] })).toContain('modelServices.balanceShort')
     expect(balanceTextOf(t, { state: 'failed', failure: 'unauthorized', httpStatus: 401, message: '' })).toBe('modelServices.balanceUnauthorized')
     expect(balanceTextOf(t, { state: 'failed', failure: 'other', httpStatus: null, message: '没登记' })).toBe('modelServices.balanceFailedWith{"message":"没登记"}')
+  })
+})
+
+describe('启用、自定义端点、型号表的来处', () => {
+  it('一家有一种接法启用着就算启用;停用了的那一家名册副行只写「已停用」、状态点灭;用户自己加的端点进「自定义」那一组', () => {
+    const families = serviceFamiliesOf([
+      provider('acme', { enabled: false }), provider('acme-plan', { family: 'acme', kind: 'subscription', enabled: false }),
+      provider('custom-1', { name: '本机', custom: { baseUrl: 'http://127.0.0.1:8000/v1' } }),
+    ])
+    expect(families.map((family) => [family.id, familyEnabledOf(family), familyCustomOf(family)])).toEqual([['acme', false, false], ['custom-1', true, true]])
+    const rows = serviceRailRowsOf(families, [], true)
+    expect(rows.map((row) => [row.familyId, row.tone, row.group, row.custom, row.facts.map((fact) => fact.key)])).toEqual([
+      ['acme', 'off', 'cloud', false, ['providers.factDisabled']],
+      ['custom-1', 'idle', 'custom', true, ['providers.modeApi', 'providers.factUnconfigured']],
+    ])
+  })
+
+  it('型号表那一句:没接上说接上之后会拉;拉到了说从哪拉的、什么时候;拉不到说为什么,再说此刻列的是上次的还是内置的;一型都没有就不说「先用」;这台后端不拉就不说', () => {
+    const vendor = (extra: Partial<NonNullable<ServiceProvider['modelList']>>) => provider('acme', { name: 'Acme', modelList: { source: 'vendor', fetchedAt: new Date(2026, 9, 25, 14, 3).getTime(), refreshing: false, problem: null, httpStatus: null, ...extra } })
+    const now = new Date(2026, 9, 25, 18, 0).getTime()
+    expect(modelListNoteOf(t, provider('acme', { name: 'Acme' }), false, 3, now)).toBe('modelServices.listNeedsKey{"name":"Acme"}')
+    expect(modelListNoteOf(t, provider('plan', { name: '订阅', kind: 'subscription' }), false, 3, now)).toBe('modelServices.listNeedsLogin{"name":"订阅"}')
+    expect(modelListNoteOf(t, vendor({}), true, 3, now)).toBe('modelServices.listFromVendor{"name":"Acme","time":"time.clock{\\"hh\\":\\"14\\",\\"mm\\":\\"03\\"}"}')
+    expect(modelListNoteOf(t, vendor({ refreshing: true }), true, 3, now)).toBe('modelServices.listRefreshing{"name":"Acme"}')
+    expect(modelListNoteOf(t, vendor({ problem: 'unreachable' }), true, 3, now)).toBe('modelServices.listWithFallback{"reason":"modelServices.listUnreachable{\\"name\\":\\"Acme\\"}","fallback":"modelServices.listKeepLast"}')
+    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'failed', httpStatus: 500 }), true, 3, now)).toBe('modelServices.listWithFallback{"reason":"modelServices.listFailed{\\"name\\":\\"Acme\\",\\"status\\":500}","fallback":"modelServices.listKeepBuiltin"}')
+    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'rejected', httpStatus: 401 }), true, 0, now)).toBe('modelServices.listRejected{"name":"Acme"}')
+    expect(modelListNoteOf(t, provider('acme', { modelList: null }), true, 3, now)).toBe('')
+  })
+
+  it('服务地址只认 http / https 网址', () => {
+    expect(['https://relay.test/v1', 'http://127.0.0.1:8000/v1', 'ftp://x.test', 'relay.test/v1', ''].map(isServiceAddress)).toEqual([true, true, false, false, false])
   })
 })

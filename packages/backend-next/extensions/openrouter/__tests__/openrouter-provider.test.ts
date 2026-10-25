@@ -115,3 +115,16 @@ describe('OpenRouterVendor', () => {
     expect(calls).toEqual([])
   })
 })
+
+describe('OpenRouterVendor 的模型列表', () => {
+  it('厂商接口给的上下文、单价(每 token 的美元数换成每百万)、看图读文件、会不会思考都用上;只出图不出字的不列', async () => {
+    const vendor = new OpenRouterVendor('sk-or', async () => new Response(JSON.stringify({ data: [
+      { id: 'acme/thinker-2', context_length: 200_000, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { input_modalities: ['text', 'image', 'file'], output_modalities: ['text'] }, top_provider: { max_completion_tokens: 64_000 }, supported_parameters: ['tools', 'reasoning'] },
+      { id: 'acme/painter', context_length: 32_000, pricing: { prompt: '0', completion: '0' }, architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(await vendor.listModels(new AbortController().signal)).toEqual([{
+      id: 'acme/thinker-2', contextWindow: 200_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 3, output: 15 },
+      thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true },
+    }])
+  })
+})

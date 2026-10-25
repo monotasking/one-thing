@@ -118,6 +118,8 @@ export function nextGateEnv({ nextStore, shellStore, distDir, devServerUrl }) {
     ONETHING_BACKEND_NEXT: '1',
     ONETHING_NEXT_STORE_PATH: nextStore,
     ONETHING_NEXT_TEST_EXTENSIONS: '1',
+    // 不让后端一起来就拿门进程环境里的钥匙去厂商那边拉模型列表(门不连真外网);要验列表的门自己开回来。
+    ONETHING_NEXT_MODEL_LISTS: 'off',
     ONETHING_NEXT_PROVIDER: 'fake',
     ONETHING_NEXT_MODEL: 'fake-1',
     ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',

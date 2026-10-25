@@ -5,14 +5,18 @@ export class GrokVendor extends OpenAIChatProvider {
   readonly id = 'grok'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
 
-  constructor(apiKey: string, fetchImpl?: typeof fetch) {
-    super({ baseUrl: 'https://api.x.ai/v1', apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+  override readonly notForChat = GROK_NOT_FOR_CHAT
+
+  constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
+    super({ baseUrl: 'https://api.x.ai/v1', baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
   }
 
-  models(): readonly ModelInfo[] {
+  catalog(): readonly ModelInfo[] {
     return GROK_MODELS
   }
 }
+
+export const GROK_NOT_FOR_CHAT: readonly RegExp[] = [/image/i, /imagine/i, /video/i, /embed/i]
 
 const ALWAYS_THINKS_EFFORT: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'high' }
 const EFFORT_OR_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'low' }

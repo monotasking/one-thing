@@ -13,7 +13,7 @@ import { StatusDot } from '../../ui/StatusDot'
 import { Ellipsis, Pencil } from '../../components/icons'
 import { useT } from '../../i18n'
 import type { TFn } from '../../i18n'
-import { cooldownFact } from '../projection'
+import { cooldownFact, failureFact } from '../projection'
 import type { PoolRow, PoolView } from '../projection'
 import { RotationPolicyPicker } from './RotationPolicyPicker'
 import s from './CredentialPool.module.css'
@@ -465,6 +465,7 @@ function PoolEntry({
   const moreRef = useRef<HTMLButtonElement>(null)
 
   const cooldown = cooldownFact(row.cooldownUntil)
+  const failure = row.failure ? failureFact(row.failure) : null
   const oauth = row.authType === 'oauth'
   const editLabel = t('providers.keyReplaceFor', { ordinal: row.ordinal })
   const labelLabel = t('providers.keyLabelFor', { ordinal: row.ordinal })
@@ -549,9 +550,10 @@ function PoolEntry({
         ) : (
           <span className={s.meta}>
             {row.label}
+            {/* 分隔符放在 inline-flex 那一格外面:flex 项首尾的空白会被吞掉,写在里面就成了「备用· ● 正在用」。 */}
+            {row.inUse && row.label ? ' · ' : ''}
             {row.inUse && (
               <span className={s.inUse} data-testid="pool-row-in-use">
-                {row.label ? ' · ' : ''}
                 <StatusDot tone="ok" size="sm" />
                 {t('modelServices.keyInUse')}
               </span>
@@ -562,6 +564,13 @@ function PoolEntry({
                 {t('modelServices.keyDisabled')}
               </span>
             )}
+            {/* 上次因为这把钥匙自己的问题失败:「额度用完 · 3 分钟前」。成功一次后端就清掉,这一句跟着没。 */}
+            {failure && (
+              <span className={s.cooling} data-testid={`pool-row-failure-${row.id}`}>
+                {row.label || row.inUse || row.disabled ? ' · ' : ''}
+                {t(failure.when.key, { ...failure.when.vars, reason: t(failure.reason) })}
+              </span>
+            )}
             {row.cooling && cooldown && (
               <span className={s.cooling}>
                 {row.label ? ' · ' : ''}
@@ -570,7 +579,7 @@ function PoolEntry({
             )}
             {balance && (
               <span className={s.balance}>
-                {row.label || row.inUse || row.disabled || (row.cooling && cooldown) ? ' · ' : ''}
+                {row.label || row.inUse || row.disabled || failure || (row.cooling && cooldown) ? ' · ' : ''}
                 {balance}
               </span>
             )}

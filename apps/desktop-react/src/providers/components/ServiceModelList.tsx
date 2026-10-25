@@ -1,3 +1,4 @@
+import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { Select } from '../../ui/Select'
@@ -7,6 +8,7 @@ import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import { formatQuantity } from '../../format/quantity'
 import { formatPrice } from '../projection'
+import type { AsyncSource } from '../../data/kernel'
 import type { ServiceModel, ServiceThinkingLevel } from '../../data/provider-settings'
 import s from './ServiceModelList.module.css'
 
@@ -20,12 +22,17 @@ import s from './ServiceModelList.module.css'
  * 浮窗,窄到四五百宽时七列表只能横向滚动、型号名被挤成「gpt…」(真机门第一趟截图);两段式里唯一弯腰的是左边
  * 那一段(挤压纪律律一),右边两件不缩。
  *
+ * 型号表的来处由上面递一句话进来(`note`,卡头下面那一行:从厂商拉的、什么时候,或者拉不到、为什么),「刷新」钮在卡头
+ * 右端(`refresh` 那一口不交就不画)。厂商没说、资料表里也没有的读数是 null,画破折号。
+ *
  * ── 三张状态表 ──────────────────────────────────────────────────────────
  * ① 生命周期:随详情画出这一种接法时挂上,换一种接法 = 换一张表(行 key 是型号 id);自己不取数、无订阅、无计时器。
- * ② UI 生命状态:empty(这种接法没有登记型号)一句话;ready 一行一型;超量(OpenAI 十几型)列表在详情列的滚动层里,
- *    不设最大高度,型号那一格截断 + Tooltip 全名。
+ *    刷新回来型号表换了,行按 id 就地增删,没变的那几行是同一批 DOM 节点。
+ * ② UI 生命状态:empty(这种接法没有登记型号)一句话;ready 一行一型;刷新中旧的行留在屏上(钮自己变字);
+ *    超量(OpenRouter、千问这类一拉几百型)列表在详情列的滚动层里,不设最大高度,型号那一格截断 + Tooltip 全名。
  * ③ UI 交互状态:思考那一格 `ui/Select`(rest/hover/focus 随件),在写时那一行的选择器禁灰(逐格,律③);
- *    「新会话用它」`ui/Button` ghost,点了即生效(写的是本机那一格,没有在飞);选中那一行换成一句读数。
+ *    「新会话用它」`ui/Button` ghost,点了即生效(写的是本机那一格,没有在飞);选中那一行换成一句读数;
+ *    「刷新」`ui/AsyncButton`,在飞时变字 + 禁用,只禁这一颗。
  */
 
 const LEVEL_LABEL: Readonly<Record<ServiceThinkingLevel, MessageKey>> = {
@@ -46,6 +53,8 @@ export function ServiceModelList({
   pendingOf,
   onThinking,
   onUseForNewSessions,
+  note,
+  refresh,
 }: {
   providerId: string
   models: readonly ServiceModel[]
@@ -57,10 +66,35 @@ export function ServiceModelList({
   pendingOf: (modelId: string) => boolean
   onThinking: (modelId: string, level: ServiceThinkingLevel | null) => void
   onUseForNewSessions: (modelId: string) => void
+  /** 型号表从哪来的那一句;缺席 = 不画那一行。 */
+  note?: string
+  /** 「刷新」那一口(忙态读 `action` 的 `pendingKey` 那一格);缺席 = 不画那颗钮。 */
+  refresh?: { readonly action: AsyncSource; readonly pendingKey: string; readonly label: string; readonly onRefresh: () => void }
 }) {
   const t = useT()
   return (
-    <Card title={t('providers.colModel')} data-testid={`service-models-${providerId}`}>
+    <Card
+      title={t('providers.colModel')}
+      note={note}
+      notePlacement="below"
+      actions={
+        refresh ? (
+          <AsyncButton
+            size="sm"
+            variant="ghost"
+            action={refresh.action}
+            pendingKey={refresh.pendingKey}
+            pendingLabel={t('modelServices.listRefreshPending')}
+            aria-label={refresh.label}
+            onClick={refresh.onRefresh}
+            data-testid={`service-models-refresh-${providerId}`}
+          >
+            {t('modelServices.listRefresh')}
+          </AsyncButton>
+        ) : undefined
+      }
+      data-testid={`service-models-${providerId}`}
+    >
       {models.length === 0 ? (
         <p className={s.empty}>{t('providers.catalogEmpty')}</p>
       ) : (
@@ -71,7 +105,7 @@ export function ServiceModelList({
             const readings = [
               `${t('providers.colCtx')} ${model.contextWindow === null ? t('providers.unknownValue') : formatQuantity(model.contextWindow)}`,
               `${t('providers.colOut')} ${model.maxOutput === null ? t('providers.unknownValue') : formatQuantity(model.maxOutput)}`,
-              subscription ? t('providers.priceIncluded') : `${formatPrice(model.price.input)} / ${formatPrice(model.price.output)}`,
+              subscription ? t('providers.priceIncluded') : model.price === null ? t('providers.unknownValue') : `${formatPrice(model.price.input)} / ${formatPrice(model.price.output)}`,
             ].join(' · ')
             return (
               <li key={model.id} className={s.row} data-testid={`service-model-${providerId}-${model.id}`}>
