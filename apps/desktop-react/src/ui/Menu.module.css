@@ -56,6 +56,24 @@
   color: var(--text-3);
 }
 
+/*
+ * 说明(`MenuNote`):会折行、不撑宽 —— `inline-size: 0` + `min-inline-size: 100%` 让它不参与菜单的内在宽度
+ * (菜单宽由项与 `minWidth` 定),再在那个宽里按词折、路径按任意处折。
+ */
+.note {
+  inline-size: 0;
+  min-inline-size: 100%;
+  padding: var(--sp-1) var(--menu-item-pad-x);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.note[data-mono] {
+  font-family: var(--font-mono);
+}
+
 /* 高度是 **min-**height 而不是 height:一行文字的项与从前逐像素相同,
  * 而放得下两行的项(名册行:头像 + 名 + 一句描述)不会被裁掉下半截。
  * 菜单族的项高仍然只有这一个数,变的只是「至少这么高」而不是「就这么高」。 */

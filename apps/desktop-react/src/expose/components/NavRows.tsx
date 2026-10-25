@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ChevronDown, Plus, Search, X, resolveIcon } from '../../components/icons'
+import { ChevronDown, Plus, Search, X, resolveIcon, type LucideIcon } from '../../components/icons'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
@@ -220,77 +220,19 @@ export function NavRows() {
 
   return (
     <div className={s.nav} data-testid="expose-nav">
-      <ButtonBase
-        className={s.row}
-        data-testid="expose-new-session"
-        aria-busy={creating || undefined}
-        onClick={onNew}
-      >
-        <Plus className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
-        <span className={s.label}>{newLabel}</span>
-      </ButtonBase>
+      <NavRow icon={Plus} label={newLabel} testId="expose-new-session" busy={creating} onClick={onNew} />
 
       {/* 「从 Agent 导入…」(A5-b):只在有 agent 可导时在场,判词在它自己的文件头。 */}
       <AcpImportRow />
 
-      {searching ? (
-        /*
-         * 输入框那一档。**它自己就是那一行** —— md 档高 `--btn-md`,而
-         * `--expose-nav-row-h` 读的就是那一格(判词写在 tokens.css 上),
-         * 所以换形时上下两行一个像素都不动:「原地变成输入框」的字面实现。
-         * 这里**不从消费侧改它的高**:两个单类选择器特异性相同,谁赢由样式表
-         * 先后决定,那是一条会随 import 次序漂的规则(SectionHead 那条
-         * `composes` 判例同因)。要它们同高就让 token 读同一个数。
-         */
-        <Input
-          className={s.searchOpen}
-          data-expose-search=""
-          size="md"
-          value={query}
-          onValueChange={(value) => useExposeStore.getState().setQuery(value)}
-          onKeyDown={onSearchKey}
-          prefix={<Search className={s.glyph} strokeWidth={1.75} aria-hidden="true" />}
-          placeholder={t('expose.searchPlaceholder')}
-          aria-label={t('expose.searchLabel')}
-        />
-      ) : (
-        /*
-         * ── 静息那一档,**A6 起有两种形** ───────────────────────────────────
-         * 词是空的 → 一行字(与从前逐字相同);**词还在** → 那一行自己把词说出来
-         * (「筛选 · <词>」)并在行尾挂一颗 ×。后者是「离开活动路径就收回」那条
-         * 拍板的另一半:收形不收词,而一个**看不见的过滤器**是 09-04 立法禁掉的
-         * 东西 —— 所以收回来的那一行必须说得出自己还在滤什么。
-         *
-         * × 是一颗**真钮**,所以它不能长在那一行(`ButtonBase`)**里面**
-         * (`<button>` 套 `<button>` 是非法 HTML)。于是带词那一档外面包一格:
-         * 悬停薄膜挪到包着的那一格上,两件同亮同灭,读起来仍是一行。
-         * 它 `tabIndex={-1}` 不进 Tab 序 —— 键盘那条路是 Esc(与它同一口,
-         * 判词在 `ExposeView.onEscape`),与会话行尾那颗 ⋯ 逐字同一条。
-         */
-        <div className={query ? s.keptRow : undefined}>
-          <ButtonBase
-            className={query ? s.keptMain : s.row}
-            data-testid="expose-search-row"
-            onClick={() => useExposeStore.getState().openSearch()}
-          >
-            <Search className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
-            <span className={s.label}>
-              {query ? t('expose.filterChip', { query }) : t('expose.searchRow')}
-            </span>
-          </ButtonBase>
-          {query && (
-            <IconButton
-              icon={X}
-              size="xs"
-              tip={false}
-              tabIndex={-1}
-              testId="expose-filter-clear"
-              label={t('expose.filterClear')}
-              onClick={() => useExposeStore.getState().setQuery('')}
-            />
-          )}
-        </div>
-      )}
+      <NavFilter
+        searching={searching}
+        query={query}
+        placeholder={t('expose.searchPlaceholder')}
+        onOpen={() => useExposeStore.getState().openSearch()}
+        onQuery={(value) => useExposeStore.getState().setQuery(value)}
+        onKeyDown={onSearchKey}
+      />
 
       {/*
        * 范围行。**常驻 DOM,由容器查询决定显不显**:≥761 时 `display: none` 顺手
@@ -395,6 +337,118 @@ export function NavRows() {
             </MenuItem>
           ))}
         </Menu>
+      )}
+    </div>
+  )
+}
+
+/**
+ * **一行导航**:行首一枚图标 + 一句话,整行是一颗按钮(新会话、S4-b 笔 5 新会话列表的「新编程会话…」与列表底下的
+ * 「添加目录…」)。从上面那只组件里原样拆出来,旧树那一行的 DOM 一个字没变。`tone="muted"`:字淡一档(「添加目录…」
+ * 这一种在列表底下的次要入口,样例页)。
+ */
+export function NavRow({
+  icon: Icon,
+  label,
+  testId,
+  busy,
+  tone,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  testId: string
+  /** 正在办(建会话的单飞闸):`aria-busy`,不禁灰(律③:进行中反馈由落定那一下给)。 */
+  busy?: boolean
+  tone?: 'muted'
+  onClick: () => void
+}) {
+  return (
+    <ButtonBase
+      className={s.row}
+      data-testid={testId}
+      data-tone={tone}
+      aria-busy={busy || undefined}
+      onClick={onClick}
+    >
+      <Icon className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
+      <span className={s.label}>{label}</span>
+    </ButtonBase>
+  )
+}
+
+/**
+ * **筛选那一行**(三种形:静息一行字 / 带词收回 / 原地变成输入框)。从上面那只组件里原样拆出来给新会话列表
+ * 同用(S4-b 笔 5),旧树那一行的 DOM 一个字没变;判词留在原处的注释里。
+ */
+export function NavFilter({
+  searching,
+  query,
+  placeholder,
+  onOpen,
+  onQuery,
+  onKeyDown,
+}: {
+  searching: boolean
+  query: string
+  placeholder: string
+  onOpen: () => void
+  onQuery: (value: string) => void
+  onKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => void
+}) {
+  const t = useT()
+  if (searching) {
+    /*
+     * 输入框那一档。**它自己就是那一行** —— md 档高 `--btn-md`,而
+     * `--expose-nav-row-h` 读的就是那一格(判词写在 tokens.css 上),
+     * 所以换形时上下两行一个像素都不动:「原地变成输入框」的字面实现。
+     * 这里**不从消费侧改它的高**:两个单类选择器特异性相同,谁赢由样式表
+     * 先后决定,那是一条会随 import 次序漂的规则(SectionHead 那条
+     * `composes` 判例同因)。要它们同高就让 token 读同一个数。
+     */
+    return (
+      <Input
+        className={s.searchOpen}
+        data-expose-search=""
+        size="md"
+        value={query}
+        onValueChange={onQuery}
+        onKeyDown={onKeyDown}
+        prefix={<Search className={s.glyph} strokeWidth={1.75} aria-hidden="true" />}
+        placeholder={placeholder}
+        aria-label={t('expose.searchLabel')}
+      />
+    )
+  }
+  /*
+   * ── 静息那一档,**A6 起有两种形** ───────────────────────────────────
+   * 词是空的 → 一行字(与从前逐字相同);**词还在** → 那一行自己把词说出来
+   * (「筛选 · <词>」)并在行尾挂一颗 ×。后者是「离开活动路径就收回」那条
+   * 拍板的另一半:收形不收词,而一个**看不见的过滤器**是 09-04 立法禁掉的
+   * 东西 —— 所以收回来的那一行必须说得出自己还在滤什么。
+   *
+   * × 是一颗**真钮**,所以它不能长在那一行(`ButtonBase`)**里面**
+   * (`<button>` 套 `<button>` 是非法 HTML)。于是带词那一档外面包一格:
+   * 悬停薄膜挪到包着的那一格上,两件同亮同灭,读起来仍是一行。
+   * 它 `tabIndex={-1}` 不进 Tab 序 —— 键盘那条路是 Esc(与它同一口,
+   * 判词在 `ExposeView.onEscape`),与会话行尾那颗 ⋯ 逐字同一条。
+   */
+  return (
+    <div className={query ? s.keptRow : undefined}>
+      <ButtonBase className={query ? s.keptMain : s.row} data-testid="expose-search-row" onClick={onOpen}>
+        <Search className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
+        <span className={s.label}>{query ? t('expose.filterChip', { query }) : t('expose.searchRow')}</span>
+      </ButtonBase>
+      {query && (
+        <IconButton
+          icon={X}
+          size="xs"
+          tip={false}
+          tabIndex={-1}
+          testId="expose-filter-clear"
+          label={t('expose.filterClear')}
+          onClick={() => onQuery('')}
+        />
       )}
     </div>
   )

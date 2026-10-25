@@ -1,0 +1,144 @@
+/*
+ * 新会话列表(S4-b 笔 5;样例页 `docs/session-list-proposal-2026-10.html`)自己那几格。
+ * 行、节头、导航行、滚动容器的皮肤都是旧树那几只样式表的(`SessionRow` / `SectionHead` / `NavRows` /
+ * `SessionTree.module.css`),这里只有「两张列表叠在一格里」「模式两格摆在哪」与选目录那一问。
+ */
+
+/* ── 模式两格 ─────────────────────────────────────────────────────────────
+ * 檐上那一形:檐自己已经让出红绿灯那一截(`--topbar-lead`,判词在 EdgeShelf.module.css),这一格紧接着坐,
+ * 与灯同一条中线(`ui/Tabs` 的 soft 条与顶带同高、格在条里垂直居中)。 */
+.modeStrip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* 正文顶上那一形(叶里还有别的格时):左边与列表同一条线(盒子从图标列左边一格起)。 */
+.modeInline {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2));
+}
+
+/* ── 两张列表叠在一格里 ────────────────────────────────────────────────────
+ * 两种模式的列表都常驻(切换当帧、滚动位置各自留着):同一格里叠着,不在场的那一张不画、不接指针
+ * (`inert` 由组件给:不进无障碍树、不收焦点)。`content-visibility: hidden` 保着它的排版状态,
+ * 翻回来不重排、不丢滚动位置 —— 与架子「收起 ≠ 关闭」同一手。 */
+.lists {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.list {
+  grid-area: 1 / 1;
+  min-height: 0;
+}
+
+.list:not([data-shown]) {
+  content-visibility: hidden;
+  pointer-events: none;
+}
+
+/* 列表底下「添加目录…」:与上一组隔一档节距(样例页),行本身是导航行那一件。 */
+.addDir {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--expose-sec-lead);
+}
+
+/* ── 选目录那一问 ──────────────────────────────────────────────────────── */
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dialogText {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}
+
+.dialogLabel {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-meta);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+/* 行的悬停 / 选中底左右各探出一格内边距,行里的图标与上面那句说明同一条线。 */
+.dirList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--expose-row-gap);
+  max-height: var(--expose-dir-list-max-h);
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--sp-2));
+  border-radius: var(--r-1);
+}
+
+.dirRow {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  height: var(--expose-dir-option-h);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-1);
+  cursor: default;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.dirRow:hover {
+  background: var(--st-hover);
+}
+
+.dirRow[aria-selected='true'] {
+  background: var(--st-sel);
+}
+
+.dirRow[aria-selected='true']:hover {
+  background: var(--st-sel-hover);
+}
+
+.dirIcon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-3);
+}
+
+.dirText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dirName {
+  font-size: var(--fs-label);
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dirPath {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dirOther {
+  margin-top: var(--sp-2);
+}

@@ -377,7 +377,8 @@ export type CreateSessionOutcome =
        */
       workdirError?: string
     }
-  | { ok: false; error: string }
+  /** `code`:后端的错误码(新后端才有;旧后端只有原话)。调用方据它转人话,没有就说原话。 */
+  | { ok: false; error: string; code?: string }
 
 export interface SessionsSourceState {
   /*

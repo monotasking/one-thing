@@ -98,6 +98,9 @@ import {
   LogIn,
   // A5-b:会话侧栏「从 Agent 导入…」那一行(一只箭头进一格盒:把外面存着的东西收进来)。
   Import,
+  // S4-b 笔 5 新会话列表:项目那一行的看板(三列卡片)、列表底下「添加目录…」(一只文件夹带加号)。
+  Kanban,
+  FolderPlus,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -286,5 +289,10 @@ export {
   CircleUserRound,
   LogIn,
   Import,
+  /* 新会话列表(S4-b 笔 5)的行首字形:编程会话是一枚终端提示符,项目是一块看板;目录与「添加目录…」。 */
+  Terminal,
+  Kanban,
+  Folder,
+  FolderPlus,
 }
 export type { LucideIcon }

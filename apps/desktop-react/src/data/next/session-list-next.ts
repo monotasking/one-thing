@@ -1,7 +1,10 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { sessionContract, type SessionContract } from '@onething/contract/session'
+import { ContractError } from '@onething/contract/contract-define'
+import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
+import { emptyFold, fold } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { PAGE_MAX_LIMIT } from '@onething/contract/shapes'
+import { normalizeWorkingDirectory } from '../../expose/projection'
 import type { SessionSummary } from '../../expose/types'
 import { getLogger } from '../../services/log'
 import { messageOf } from '../kernel'
@@ -58,11 +61,57 @@ const CARD_RECORDS = new Set([
 /** 一轮的开头与收场:这两种记录把那张卡的「最近活动」往前抬(就地一格,不重拉)。 */
 const ACTIVITY_RECORDS = new Set(['message/user', 'run/end'])
 
+/** 一条 `session/created` 用契约 `fold` 折出的卡片(与后端 `session-index.ts` 的 `cardOf` 同形)。 */
+function cardOfCreated(sessionId: string, record: SealedSessionRecord): SessionCard {
+  const meta = fold(emptyFold(sessionId), record).meta
+  return {
+    id: meta.id,
+    kind: meta.kind,
+    spaceId: meta.spaceId,
+    title: meta.title,
+    workdir: meta.workdir,
+    parentSessionId: meta.parentSessionId ?? null,
+    ordinal: meta.ordinal ?? null,
+    channel: meta.channel ?? null,
+    providerId: meta.providerId,
+    modelId: meta.modelId,
+    pinned: meta.pinned,
+    archived: meta.archived,
+    deleted: meta.deleted,
+    createdAt: meta.createdAt,
+    updatedAt: meta.updatedAt,
+    lastSeq: record.seq,
+  }
+}
+
+/**
+ * 一条卡片记录就地落进全库账(纯函数;没东西可改就原样交回那张表):不认识的 `session/created` 折出一行新的,
+ * 认识的改名 / 置顶 / 换目录 / 换模型改那一格。别的(归档这类让它离开列表的)等整表重拉。
+ */
+function patchSummaryWith(all: readonly SessionSummary[], sessionId: string, record: SealedSessionRecord): readonly SessionSummary[] {
+  const index = all.findIndex((s) => s.id === sessionId)
+  if (index < 0) return record.type === 'session/created' ? [...all, cardToSummary(cardOfCreated(sessionId, record))] : all
+  const data = record.data as Record<string, unknown>
+  const current = all[index]
+  let next: SessionSummary = current
+  if (record.type === 'session/renamed' && typeof data.title === 'string') next = { ...current, title: data.title }
+  else if (record.type === 'session/pinned' && typeof data.pinned === 'boolean') next = { ...current, isPinned: data.pinned }
+  else if (record.type === 'session/workdir-changed' && typeof data.workdir === 'string') {
+    next = { ...current, projectId: normalizeWorkingDirectory(data.workdir) }
+  } else if (record.type === 'session/model-changed' && typeof data.modelId === 'string' && typeof data.providerId === 'string') {
+    next = { ...current, model: data.modelId, provider: data.providerId }
+  }
+  if (next === current) return all
+  const out = all.slice()
+  out[index] = next
+  return out
+}
+
 /**
  * 一条记录对列表意味着什么。纯判据,按次序:
  *  1. 删了 → 摘(`removeSessions`:停靠池与伴随面才会忘掉它);
- *  2. 全库账上没有这条会话 → 有人新建了 / 它在第一页之外 → 整表重拉;
- *  3. 卡片上的那几格变了 → 整表重拉;
+ *  2. 全库账上没有这条会话 → 有人新建了 / 它在第一页之外 → 是建会话那一条就先就地落一行,再整表重拉;
+ *  3. 卡片上的那几格变了 → 改名 / 置顶 / 换目录 / 换模型先就地改那一格,再整表重拉;
  *  4. 一轮开头或收场 → 把它的时间抬到这条记录的时刻(抬不动就原样返回,连重投影都不发);
  *  5. 其余不管。
  */
@@ -74,6 +123,12 @@ export function judgeRecord(target: SessionsPushTarget, sessionId: string, recor
   }
   const known = target.ledger().some((s) => s.id === sessionId)
   if (!known || CARD_RECORDS.has(record.type)) {
+    /*
+     * 先就地落一格,再整表重拉(笔 5 加):新会话列表按推送就地折,一条会话一建好它的行就在屏上了;而聊天区、终端瓦
+     * 这些读的是这张全库账(「这条会话的工作目录」—— `content/dir-open.sessionDirOf`),要等 1 秒合并窗的那一发
+     * 才知道它,于是「刚点开就点终端」开在了家目录。建 / 改名 / 置顶 / 换目录 / 换模型这几格就地落,重拉照旧兜底。
+     */
+    target.patchLedger((all) => patchSummaryWith(all, sessionId, record))
     target.scheduleRefresh()
     return
   }
@@ -130,8 +185,9 @@ export class NextSessionsBackend implements SessionsBackend {
       })
       return { ok: true, sessionId: created.id }
     } catch (error) {
-      // 具名错误(`SPACE_NOT_FOUND` …)的 message 就是后端那句原话,原样交出去。
-      return { ok: false, error: messageOf(error) }
+      // 具名错误(`SPACE_NOT_FOUND` …)的 message 就是后端那句原话,原样交出去;码一并交出去(笔 5:建会话失败
+      // 与列表上的写失败经同一张表转人话,`expose/sidebar-errors.ts`)。
+      return { ok: false, error: messageOf(error), ...(error instanceof ContractError ? { code: error.code } : {}) }
     }
   }
 }

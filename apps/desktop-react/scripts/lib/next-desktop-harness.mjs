@@ -347,12 +347,35 @@ export async function rowsShown(page, ids) {
   return page.evaluate((list) => list.every((id) => document.querySelector(`[data-testid="session-row-${id}"]`)), ids)
 }
 
-/** 会话总览不在屏上就从 Dock 叫出来(在屏上再点一次会把它收起,所以先看)。 */
+/**
+ * 这一格在新会话列表里露没露出来(S4-b 笔 5):两种模式(聊天 / 编程)各一张列表、都常驻 DOM,不在场的那一张
+ * 带 `inert`。要找的那一行在另一种模式里时,点一下另一格模式(人会这么点)再看。答 `shown` / `switching` / `absent`。
+ * 旧树没有模式两格,行也从不在 `inert` 里 —— 恒答 `shown` 或 `absent`。
+ */
+export async function revealInSessionList(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`)
+    if (!el) return 'absent'
+    if (!el.closest('[inert]')) return 'shown'
+    const other = document.querySelector('[data-testid="session-mode-tabs"] [role="tab"][aria-selected="false"]')
+    if (!other) return 'absent'
+    other.click()
+    return 'switching'
+  }, testId)
+}
+
+/**
+ * 会话总览不在屏上就从 Dock 叫出来(在屏上再点一次会把它收起,所以先看:总览开着 = 导航那一行在)。
+ * 开着而要找的那一行还没出现(刚经契约建的会话,推送与目录清单还在路上),就等它,不去碰 Dock 那块瓦;
+ * 在另一种模式里就换过去(`revealInSessionList`)。
+ */
 export async function ensureOverview(page, probeTestId) {
-  if (await hasTestId(page, probeTestId)) return
-  await waitFor('Dock 上的「会话总览」瓦就位', () => hasTestId(page, 'dock-tile-sessions'))
-  await clickTestId(page, 'dock-tile-sessions')
-  await waitFor(`总览画出 ${probeTestId}`, () => hasTestId(page, probeTestId))
+  if ((await revealInSessionList(page, probeTestId)) === 'shown') return
+  if (!(await hasTestId(page, 'expose-nav')) && !(await hasTestId(page, probeTestId))) {
+    await waitFor('Dock 上的「会话总览」瓦就位', () => hasTestId(page, 'dock-tile-sessions'))
+    await clickTestId(page, 'dock-tile-sessions')
+  }
+  await waitFor(`总览画出 ${probeTestId}`, async () => (await revealInSessionList(page, probeTestId)) === 'shown')
 }
 
 /** 在活动那一层的输入框里「打」一段话(落文本 + 一次 input,与 gate-chat 同一手)。 */

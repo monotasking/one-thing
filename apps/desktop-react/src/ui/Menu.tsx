@@ -267,6 +267,20 @@ export function MenuSection({ children }: { children: ReactNode }) {
 }
 
 /**
+ * **一段说明**(S4-b 笔 5:会话列表目录组那张菜单顶上的完整路径、「从列表移除」下面那句「只是不显示」)。
+ * 与 `MenuSection` 同一族 —— 弱色、不可交互、`role="presentation"` —— 差在它**会折行**:说明是一句话、路径可能
+ * 很长,一行放不下就换行,而且**不撑宽菜单**(宽由菜单项与 `minWidth` 定,说明在那个宽里折)。
+ * `mono`:等宽字(路径)。
+ */
+export function MenuNote({ children, mono }: { children: ReactNode; mono?: boolean }) {
+  return (
+    <div className={s.note} data-mono={mono ? '' : undefined} role="presentation">
+      {children}
+    </div>
+  )
+}
+
+/**
  * 菜单项。checked 有值时该项是单选项 —— 勾位永远占着,
  * 所以选中态切换只换字色和那个勾,不引起一像素的重排。
  *

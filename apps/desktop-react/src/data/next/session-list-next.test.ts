@@ -72,3 +72,25 @@ describe('judgeRecord', () => {
     expect(t.removeSessions).not.toHaveBeenCalled()
   })
 })
+
+describe('judgeRecord · 就地先落一格(S4-b 笔 5)', () => {
+  it('不认识的 session/created:先折出一行落进全库账(工作目录归成项目),再整表重拉', () => {
+    const { t, now } = target([summary('a')])
+    judgeRecord(t, 'n', { seq: 1, time: 700, type: 'session/created', data: { kind: 'coding', spaceId: 'default', workdir: '/w/x/', title: '新' } } as SealedSessionRecord)
+    const added = now().find((s) => s.id === 'n')
+    expect(added).toMatchObject({ title: '新', projectId: '/w/x', updatedAt: 700, workspaceId: 'default' })
+    expect(t.scheduleRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('认识的改名 / 置顶 / 换目录就地改那一格;字段不对的记录原样返回', () => {
+    const { t, now } = target([summary('a')])
+    judgeRecord(t, 'a', { seq: 2, time: 800, type: 'session/renamed', data: { title: '改过', by: 'user' } } as SealedSessionRecord)
+    judgeRecord(t, 'a', { seq: 3, time: 801, type: 'session/pinned', data: { pinned: true } } as SealedSessionRecord)
+    judgeRecord(t, 'a', { seq: 4, time: 802, type: 'session/workdir-changed', data: { workdir: '/v/' } } as SealedSessionRecord)
+    expect(now()[0]).toMatchObject({ title: '改过', isPinned: true, projectId: '/v' })
+    const before = now()
+    judgeRecord(t, 'a', rec('session/renamed'))
+    const patch = vi.mocked(t.patchLedger).mock.calls.at(-1)?.[0]
+    expect(patch?.(before)).toBe(before)
+  })
+})

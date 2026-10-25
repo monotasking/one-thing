@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { sessionSidebar } from '../../data/sessions-sidebar'
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
 import { useExposeStore } from '../store'
@@ -8,6 +9,7 @@ import { useExposeLive } from './use-live'
 import type { FocusDir } from '../types'
 import { Overview } from './Overview'
 import { QuickLook } from './QuickLook'
+import { SessionSidebar } from './SessionSidebar'
 import { exposeIntentOf } from '../keys'
 import { togglePinAndAnnounce } from './pin-announce'
 import type { TreeKeyIntent } from '../transitions'
@@ -73,8 +75,20 @@ function ownsStructuralKeys(target: EventTarget | null): boolean {
  * StrictMode 双挂载下当场失效(ExposeView 的监听器被卸了再挂,排到了宿主后面),
  * 而「宿主用 queueMicrotask 推迟判定」这版修复同样失效 —— 微任务检查点在**每个
  * 监听器回调返回后**就跑,于是宿主的判定落在本监听器**之前**。详见 StageOverlay。
+ *
+ * ── 新会话列表(S4-b 笔 5)────────────────────────────────────────────────
+ * 新后端下这块瓦画新会话列表(`SessionSidebar`,交接 U58),旧后端下照旧是下面这棵树。挑哪一张不在这里判后端:
+ * 新列表是一门只有新实现的业务,数据层 `sessionSidebar()` 在旧后端下答 `undefined`(判据只在 `data/backends.ts`
+ * 那一处),这里只看它答没答。连通之后才挂载这块瓦,所以它在一程里不会变,两支不会在同一实例上来回换。
  */
 export function ExposeView() {
+  const sidebar = sessionSidebar()
+  if (sidebar) return <SessionSidebar backend={sidebar} />
+  return <LegacyExposeView />
+}
+
+/** 旧后端那一张(会话总览的旧树),从前就叫 `ExposeView`,一个字没改。 */
+function LegacyExposeView() {
   /**
    * view 要按**内容**比,不按引用比(useShallow):transitions 是纯函数,open()
    * 每次都造一个新的 `{ mode: 'overview' }` —— 切回这个 tab 时 live 升起必调 open(),

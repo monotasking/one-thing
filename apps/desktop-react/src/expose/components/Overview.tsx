@@ -39,7 +39,7 @@ import s from './Overview.module.css'
  * 装在渲染 null 的叶子里而不是长在 Overview 身上,是因为 live 随切 tab 翻转:
  * 谁的渲染输出消费它,谁就跟着整棵重渲(08-30 真机画像里的 ~300ms 主项)。
  */
-function AutoFocusSearch() {
+export function AutoFocusSearch() {
   const live = useExposeLive()
   const placed = useStageStore((st) => formOf(st, SESSIONS_ITEM_ID) !== 'dock')
   const { activate } = useFocusScope()
@@ -73,7 +73,6 @@ function AutoFocusSearch() {
 }
 
 export function Overview({ treeRef }: { treeRef: RefObject<HTMLDivElement | null> }) {
-  const t = useT()
   const { error } = useSessionsList()
   const sessions = useSessionsSource((st) => st.sessions)
 
@@ -91,18 +90,27 @@ export function Overview({ treeRef }: { treeRef: RefObject<HTMLDivElement | null
           判据用过滤前的 `sessions` 而不是屏幕上那一份:搜不到词的那一屏手上照样
           有列表,那句错该照说。危险色只上图标与字,不铺底、不描边(状态色纪律)。
         */}
-        {error && sessions.length > 0 && (
-          <p className={s.error} role="status">
-            <TriangleAlert className={s.errorIcon} aria-hidden="true" />
-            <span>
-              {t('expose.disconnectedTitle')}
-              {' · '}
-              {t('expose.disconnectedHint', { error })}
-            </span>
-          </p>
-        )}
+        {error && sessions.length > 0 && <ListErrorLine error={error} />}
         <SessionTree treeRef={treeRef} />
       </div>
     </div>
+  )
+}
+
+/**
+ * 「这次没拿到,原话是这句」那一行(与列表并存,律②)。从上面原样拆出来给新会话列表同用(S4-b 笔 5),
+ * 旧树那一行的 DOM 一个字没变。
+ */
+export function ListErrorLine({ error }: { error: string }) {
+  const t = useT()
+  return (
+    <p className={s.error} role="status">
+      <TriangleAlert className={s.errorIcon} aria-hidden="true" />
+      <span>
+        {t('expose.disconnectedTitle')}
+        {' · '}
+        {t('expose.disconnectedHint', { error })}
+      </span>
+    </p>
   )
 }

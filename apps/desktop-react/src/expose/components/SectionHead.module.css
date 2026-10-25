@@ -104,6 +104,33 @@
 }
 
 /*
+ * ── 新会话列表(S4-b 笔 5)的目录组头 ─────────────────────────────────────────
+ * 收起时替组里项目亮的那颗点(状态色只上点);悬停才显的动作组(「+」「⋯」),常驻 DOM、只动 opacity
+ * (无位移原则,同会话行那颗 ⋯);菜单开着时保持显形。
+ */
+.light {
+  flex: none;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  color: var(--text-3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover-fade) var(--ease);
+}
+
+.head:hover .actions,
+.head[data-active='true'] .actions,
+.head[data-menu-open='true'] .actions,
+.actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/*
  * ── 总览形(容器 ≥ 761):维持今天的节拍 ─────────────────────────────────
  * 高度回到 --list-row-h(它同时是滚动容器 `scroll-padding-top` 的那个数),
  * 字距回到 0.02em,上边距归零 —— 09-04 那一份逐格还原。

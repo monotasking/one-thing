@@ -665,6 +665,15 @@
    */
   --expose-veil-w: 26px;
   /*
+   * 新会话列表(S4-b 笔 5,样例页 `docs/session-list-proposal-2026-10.html`):
+   *   --expose-dir-menu-w       目录组头那张菜单的宽(完整路径与「只是不显示」那句说明在这个宽里折行)
+   *   --expose-dir-option-h     「新编程会话 / 换工作目录」对话框里一行目录的高(目录名 + 完整路径两行)
+   *   --expose-dir-list-max-h   那张目录表的最大高度(浮层里的列表必有上限,超了在表里滚)
+   */
+  --expose-dir-menu-w: 236px;
+  --expose-dir-option-h: 42px;
+  --expose-dir-list-max-h: min(40vh, calc(var(--expose-dir-option-h) * 7));
+  /*
    * --surface-host:「我此刻坐在哪一层面上」。由每个 Placement 宿主根声明
    * (浮窗 / 舞台 / 盖层 = --surface-2,边架 = --surface-1),内容面里需要**与宿主同色**
    * 的东西(粘顶节头,09-04 用户令「让它不透明」)读它,不各自猜宿主是谁。缺省 --surface-2。

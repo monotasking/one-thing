@@ -20,10 +20,12 @@ import type { MessageKey } from '../i18n'
  *  · `monthYear`—— 跨年的月份,渲染层拼 `expose.sectionMonthYear`
  *                  (zh「{year} 年 {month}」/ en「{month} {year}」,{month} 填的是
  *                  `time.month<N>` 那句话)。
+ *  · `text`     —— 一段不进字典的字(新会话列表的目录组头:目录名,S4-b 笔 5)。
  */
 export type SectionLabel =
   | { kind: 'key'; key: MessageKey }
   | { kind: 'monthYear'; year: number; month: number }
+  | { kind: 'text'; text: string }
 
 /** 十二个月的名字。zh 是「9 月」,en 是「September」—— 一门语言一种体例。 */
 export const MONTH_KEYS: readonly MessageKey[] = [

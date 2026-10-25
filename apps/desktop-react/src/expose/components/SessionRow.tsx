@@ -16,6 +16,7 @@ import {
 } from '../../components/icons'
 import { IconButton } from '../../ui/IconButton'
 import { OpenDot } from '../../ui/OpenDot'
+import { StatusDot } from '../../ui/StatusDot'
 import type { TFn } from '../../i18n'
 import { rowKindOf, type RowGlyph } from '../row-kinds'
 import type { SessionKind } from '../types'
@@ -190,12 +191,35 @@ interface Props {
    * 「这一条的动作表,在这儿弹」。**右键与 ⋯ 走同一口**(09-01 动作单产地):
    * 右键递光标坐标,⋯ 递那颗钮的左下角 —— 两者都是**点锚**(不跟滚),
    * 所以这一格的形状是一个点而不是一个活矩形。
+   *
+   * 不给 = 这一行没有动作表(新列表里项目那一行:它的动作在项目视图里,样例页上它没有 ⋯ 也不接右键)。
    */
-  onMenu: (sessionId: string, point: { x: number; y: number }) => void
+  onMenu?: (sessionId: string, point: { x: number; y: number }) => void
   /** ↵ 落定一次改名(入参带 id,与旁边几只同一条纪律)。 */
   onRenameCommit: (sessionId: string, newName: string) => void
   /** Esc / 失焦 —— 收回成一行字。这一口不带 id:一屏至多一格在改名。 */
   onRenameCancel: () => void
+  /*
+   * ── 新会话列表(S4-b 笔 5)加的几格,全是可选;不给时这一行与从前逐字相同 ──────────────
+   * 新列表的行由种类说「它是什么」(聊天 / 编程 / 项目 / 置顶的编程会话),不经旧的 `SessionKind` 表,
+   * 所以行首字形由调用方直接递;另有项目那一行的亮点、常显的时间、「在这里开始一个会话」那一种动作行。
+   */
+  /**
+   * 行首字形(盖过 `kind` 查表那一枚)。`faint` = 最弱那一档(与普通聊天的气泡同一档灰),`strong` = 深一档
+   * (项目、置顶);`label` 给了就念出来(项目那一枚说「项目」),不给就只是装饰。
+   */
+  mark?: { readonly icon: LucideIcon; readonly tone: 'faint' | 'strong'; readonly label?: string }
+  /** 标题后面那颗状态点(项目那一行:有线程要你处理 / 失败了)。`null` / 不给 = 不画。 */
+  light?: { readonly tone: 'warn' | 'bad'; readonly label: string } | null
+  /** 时间在窄的侧栏形里也画(新列表:卡片只有标题与时间,样例页定的)。 */
+  timeShown?: boolean
+  /** 标题用淡一档的墨(还没起标题的占位、动作行)。 */
+  titleFaint?: boolean
+  /**
+   * **动作行**:这一行不是一条会话,是「在这里开始一个会话」那一种点了就办的事。它不带 `data-session-id`
+   * (读 `[data-session-id]` 的人不该数到它)、没有 ⋯、不能拖,取件口是 `session-row-action-<id>`。
+   */
+  action?: boolean
 }
 
 function SessionRowView({
@@ -223,12 +247,20 @@ function SessionRowView({
   onMenu,
   onRenameCommit,
   onRenameCancel,
+  mark,
+  light,
+  timeShown,
+  titleFaint,
+  action,
 }: Props) {
   // 「键盘走到视口外的行时把它带回来」那条 effect 在 `SessionTree` 上,按
   // `activeId` 一条(文件头病历第 ③ 笔)—— 它本来就只关心**一行**,长在行上
   // 意味着 400 份同样的判断,而屏幕上活动行只有一条。
-  const glyph = rowKindOf(kind).glyph
-  const GlyphIcon = GLYPH_ICON[glyph]
+  //
+  // 新列表递了 `mark` 就用它(`faint` 那一档借普通聊天那一档的名字 `none`,CSS 照旧按它调淡;`strong` 记成
+  // `mark`,与房间 / 代理同一档墨),否则照旧按 `kind` 查表。
+  const glyph = mark ? (mark.tone === 'faint' ? 'none' : 'mark') : rowKindOf(kind).glyph
+  const GlyphIcon = mark ? mark.icon : GLYPH_ICON[glyph as RowGlyph]
   const stop = (e: ReactMouseEvent) => e.stopPropagation()
 
   return (
@@ -250,23 +282,29 @@ function SessionRowView({
       role="treeitem"
       id={`expose-row-${id}`}
       className={s.row}
-      data-testid={`session-row-${id}`}
-      data-session-id={id}
+      data-testid={action ? `session-row-action-${id}` : `session-row-${id}`}
+      data-session-id={action ? undefined : id}
       data-depth={depth}
       data-active={active ? 'true' : undefined}
       /* 键盘位的环:载体自述,配方在 styles/global.css(判据就是上面那一格 data-active)。 */
       data-focus-ring="active"
       data-menu-open={menuOpen ? 'true' : undefined}
+      data-time-shown={timeShown ? '' : undefined}
+      data-title-faint={titleFaint ? '' : undefined}
       aria-level={level}
       aria-selected={current}
       aria-expanded={expandable ? expanded : undefined}
       onClick={() => onEnter(id)}
-      onPointerDown={(e) => onDragPointerDown(id, e)}
-      onContextMenu={(e) => {
-        e.preventDefault()
-        // 点锚(光标坐标)——「点锚不跟滚」那一档,与文件树行的右键同一条裁定。
-        onMenu(id, { x: e.clientX, y: e.clientY })
-      }}
+      onPointerDown={action ? undefined : (e) => onDragPointerDown(id, e)}
+      onContextMenu={
+        onMenu
+          ? (e) => {
+              e.preventDefault()
+              // 点锚(光标坐标)——「点锚不跟滚」那一档,与文件树行的右键同一条裁定。
+              onMenu(id, { x: e.clientX, y: e.clientY })
+            }
+          : undefined
+      }
     >
       {/*
        * 形态字形。**每一行都有这一格**(09-13 对齐律 §8 第 2 条;09-12 那一版是
@@ -283,10 +321,17 @@ function SessionRowView({
        * `<span>` 是完整标题**」由 gate-data 按 `querySelector('span')` 读,
        * 行首插一个 span 就会把它顶掉。
        */}
-      <div className={s.glyph} aria-hidden="true" data-row-glyph={glyph}>
-        {GlyphIcon && <GlyphIcon className={s.glyphIcon} strokeWidth={1.75} />}
-        {glyph === 'initial' && <div className={s.initial}>{firstChar(title)}</div>}
-      </div>
+      {mark?.label ? (
+        // 新列表里会念出来的那一枚(项目):它说的是这一行**是什么**,读屏要听得到。
+        <div className={s.glyph} role="img" aria-label={mark.label} data-row-glyph={glyph}>
+          <mark.icon className={s.glyphIcon} strokeWidth={1.75} aria-hidden="true" />
+        </div>
+      ) : (
+        <div className={s.glyph} aria-hidden="true" data-row-glyph={glyph}>
+          {GlyphIcon && <GlyphIcon className={s.glyphIcon} strokeWidth={1.75} />}
+          {glyph === 'initial' && <div className={s.initial}>{firstChar(title)}</div>}
+        </div>
+      )}
 
       {/*
        * 第一个 span = 完整标题。`Highlight` 只在里面切片,不许把 span 切碎。
@@ -361,6 +406,9 @@ function SessionRowView({
 
       {showProject && projectName && <span className={s.project}>{projectName}</span>}
 
+      {/* 项目那一行的亮点(新列表):状态色只上点,不换底(验收第 1 轴)。坐在标题之后、时间之前(样例页)。 */}
+      {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
+
       <span className={s.time}>{time}</span>
 
       {/*
@@ -385,23 +433,25 @@ function SessionRowView({
        * 是噪音,还会盖在紧挨着的下一行上(与文件树行那颗 ⋯ 逐字同一条判词)。
        * `label` 一个字没省,所以读屏念到的仍然是「更多操作」。
        */}
-      <div className={s.actions}>
-        <IconButton
-          icon={Ellipsis}
-          size="xs"
-          tip={false}
-          tabIndex={-1}
-          label={t('expose.rowMenu')}
-          testId={`session-row-menu-${id}`}
-          onClick={(e) => {
-            stop(e)
-            const r = e.currentTarget.getBoundingClientRect()
-            // 钮的左下角。点锚(不跟滚)—— 与右键那一口同一格形状,
-            // 越出视口那一下由 `ui/float` 的 clamp 收回来。
-            onMenu(id, { x: Math.round(r.left), y: Math.round(r.bottom) })
-          }}
-        />
-      </div>
+      {onMenu && !action && (
+        <div className={s.actions}>
+          <IconButton
+            icon={Ellipsis}
+            size="xs"
+            tip={false}
+            tabIndex={-1}
+            label={t('expose.rowMenu')}
+            testId={`session-row-menu-${id}`}
+            onClick={(e) => {
+              stop(e)
+              const r = e.currentTarget.getBoundingClientRect()
+              // 钮的左下角。点锚(不跟滚)—— 与右键那一口同一格形状,
+              // 越出视口那一下由 `ui/float` 的 clamp 收回来。
+              onMenu(id, { x: Math.round(r.left), y: Math.round(r.bottom) })
+            }}
+          />
+        </div>
+      )}
     </div>
   )
 }

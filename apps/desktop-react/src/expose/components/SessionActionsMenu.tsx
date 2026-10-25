@@ -80,6 +80,26 @@ import type { RegionId } from '../../workbench/regions'
  *     与 `ui/MenuItem`,这只组件一个像素都不画。pending **没有**:四个写口的
  *     反馈全在屏幕上(行搬家 / 字换了 / 那一行没了),而菜单在那之前就卸载了。
  */
+/**
+ * **新会话列表那一张表的五个动作**(S4-b 笔 5,样例页的会话行菜单 + 派工单加的「归档」)。给了它,这张菜单
+ * 就画新列表那一形;不给,与从前逐字相同。动作本身(调哪份契约、失败了说什么)由列表那一层办,这只组件只管
+ * 「哪几行、什么顺序、删之前问一句」:
+ *
+ *   置顶 / 取消置顶     复用 `expose.pin/unpin`(同一句话)
+ *   重命名…             复用 `expose.menuRename`(行内原地改名,与旧表同一形)
+ *   换工作目录…         只给编程会话(`changeWorkdir` 在场时)
+ *   归档                新列表才有(后端的「收起来」:列表缺省不列它,账本照旧)
+ *   ────
+ *   删除…               danger;删之前照旧走 `useConfirm`(新后端是软删,可列表上再也回不来,那一问照旧)
+ */
+export interface SessionMenuActions {
+  readonly togglePin: () => void
+  readonly rename: () => void
+  readonly changeWorkdir?: () => void
+  readonly archive: () => void
+  readonly remove: () => void | Promise<void>
+}
+
 export function SessionActionsMenu({
   sessionId,
   title,
@@ -89,6 +109,7 @@ export function SessionActionsMenu({
   x,
   y,
   onClose,
+  actions,
 }: {
   sessionId: string
   title: string
@@ -108,9 +129,70 @@ export function SessionActionsMenu({
   x: number
   y: number
   onClose: () => void
+  /** 新会话列表那一形的动作(见 `SessionMenuActions`);不给 = 旧树那一形,逐字不变。 */
+  actions?: SessionMenuActions
 }) {
   const t = useT()
   const confirm = useConfirm()
+  if (actions) {
+    return (
+      <Menu x={x} y={y} onClose={onClose} label={t('expose.rowMenu')}>
+        <MenuSection>{title}</MenuSection>
+        <MenuItem
+          onClick={() => {
+            onClose()
+            actions.togglePin()
+          }}
+        >
+          {t(isPinned ? 'expose.unpin' : 'expose.pin')}
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            onClose()
+            actions.rename()
+          }}
+        >
+          {t('expose.menuRename')}
+        </MenuItem>
+        {actions.changeWorkdir && (
+          <MenuItem
+            onClick={() => {
+              onClose()
+              actions.changeWorkdir?.()
+            }}
+          >
+            {t('sessionSidebar.menuChangeWorkdir')}
+          </MenuItem>
+        )}
+        <MenuItem
+          onClick={() => {
+            onClose()
+            actions.archive()
+          }}
+        >
+          {t('sessionSidebar.menuArchive')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          danger
+          onClick={() => {
+            // 先收菜单再开确认框(次序的判词在文件头三张状态表 ① 里,与旧表同一条)。
+            onClose()
+            void confirm({
+              title: t('expose.deleteConfirmTitle'),
+              description: t('expose.deleteConfirmBody', { name: title }),
+              confirmLabel: t('expose.deleteConfirmAction'),
+            }).then((ok) => {
+              if (!ok) return
+              return actions.remove()
+            })
+          }}
+        >
+          {t('expose.menuDelete')}
+        </MenuItem>
+      </Menu>
+    )
+  }
   return (
     <Menu x={x} y={y} onClose={onClose} label={t('expose.rowMenu')}>
       <MenuSection>{title}</MenuSection>

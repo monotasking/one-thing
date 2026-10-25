@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from '../../components/icons'
+import { StatusDot } from '../../ui/StatusDot'
 import { MONTH_KEYS, type SectionLabel } from '../sections'
 import { useT } from '../../i18n'
 import s from './SectionHead.module.css'
@@ -44,6 +46,10 @@ export function SectionHead({
   expanded,
   active,
   onToggle,
+  light,
+  actions,
+  menuOpen,
+  onMenu,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
@@ -52,15 +58,28 @@ export function SectionHead({
   /** 键盘活动项(`aria-activedescendant` 指着的那一个,柔光环)。 */
   active: boolean
   onToggle: (sectionId: string) => void
+  /*
+   * ── 新会话列表(S4-b 笔 5)的目录组头加的几格,全是可选;不给时这一行与从前逐字相同 ──────────
+   */
+  /** 组收起时替组里亮着的项目亮的那颗点(展开时项目那一行自己亮,头上不重复)。 */
+  light?: { readonly tone: 'warn' | 'bad'; readonly label: string } | null
+  /** 悬停才显的动作组(目录组头的「+」与「⋯」);点它们不开合这一节。 */
+  actions?: ReactNode
+  /** 这一节的动作表正开着(动作组保持显形,同会话行的 ⋯ 那一条)。 */
+  menuOpen?: boolean
+  /** 右键 = 与 ⋯ 同一张表(动作单产地);不给就不接右键。 */
+  onMenu?: (sectionId: string, point: { x: number; y: number }) => void
 }) {
   const t = useT()
   const text =
     label.kind === 'key'
       ? t(label.key)
-      : t('expose.sectionMonthYear', {
-          year: label.year,
-          month: t(MONTH_KEYS[label.month - 1] ?? MONTH_KEYS[0]),
-        })
+      : label.kind === 'text'
+        ? label.text
+        : t('expose.sectionMonthYear', {
+            year: label.year,
+            month: t(MONTH_KEYS[label.month - 1] ?? MONTH_KEYS[0]),
+          })
   const Caret = expanded ? ChevronDown : ChevronRight
   return (
     /*
@@ -97,7 +116,16 @@ export function SectionHead({
        */
       aria-selected={false}
       aria-expanded={expanded}
+      data-menu-open={menuOpen ? 'true' : undefined}
       onClick={() => onToggle(id)}
+      onContextMenu={
+        onMenu
+          ? (e) => {
+              e.preventDefault()
+              onMenu(id, { x: e.clientX, y: e.clientY })
+            }
+          : undefined
+      }
     >
       {/*
        * ── 09-12:节名在前,caret 挪到**行尾**(正本 §3.1)──────────────────
@@ -111,7 +139,23 @@ export function SectionHead({
        * caret 不带名字:开合态由 `aria-expanded` 说,读屏念两遍是噪音。
        */}
       <span className={s.label}>{text}</span>
+      {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
       <Caret className={s.caret} strokeWidth={2} aria-hidden="true" />
+      {actions && (
+        /*
+         * 动作组(新会话列表的目录组头):点在这里的每一下都不是「开合这一节」—— 冒泡到头上那一下在这一层截住。
+         * 它不是树的项、不进 Tab 序(键盘走右键那一路:⇧F10 / 菜单键开同一张表),所以这一层只截指针。
+         */
+        /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions --
+         * 只截冒泡、不是一个控件:里面那两颗是 `ui/IconButton`,键盘等价物是节头上的 ⇧F10 / 菜单键。 */
+        <span
+          className={s.actions}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {actions}
+        </span>
+      )}
     </div>
   )
 }

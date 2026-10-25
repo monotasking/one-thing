@@ -31,6 +31,7 @@ import { DEFAULT_SPACE_ID } from '../workspace/types'
 import { formOf } from '../stage/transitions'
 import { useWorkbenchStore } from '../workbench/store'
 import { ALL_SCOPE } from './scopes'
+import { sidebarErrorText } from './sidebar-errors'
 import * as T from './transitions'
 import type { ExposeState, FocusDir, ProjectScope } from './types'
 
@@ -169,7 +170,11 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
    * `ui/Dialog` 的 `useConfirm`)。store 收到的调用就是「已经确认了」。
    */
   deleteSession: (sessionId: string) => Promise<{ ok: true } | { ok: false; error: string }>
-  enterSession: (sessionId: string) => void
+  /**
+   * 进一条会话。`quiet`(S4-b 笔 5,新会话列表切模式时回到那种模式上次打开的会话):只换会话,**不**把焦点送进
+   * 输入面板、**不**把这块面收回 Dock —— 人此刻在列表上切模式,键盘与面板都该留在原处。缺省(不给)与从前逐字相同。
+   */
+  enterSession: (sessionId: string, options?: { quiet?: boolean }) => void
   /**
    * 建一条会话并进去。`projectId` = 落在哪个项目下(null = 不属于任何项目)。
    *
@@ -318,7 +323,8 @@ async function createSession(
       level: 'error',
       source: 'session.create',
       title: t('notify.createSessionFailed'),
-      body: outcome.error,
+      // 带了后端错误码(新后端)就按列表那张表转人话(`sidebar-errors.ts`),没带的(旧后端)原话照旧。
+      body: outcome.code ? sidebarErrorText({ code: outcome.code, message: outcome.error }, t) : outcome.error,
       detail: outcome.error,
     })
     return undefined
@@ -478,7 +484,8 @@ export const useExposeStore = create<ExposeStore>()(
         if (get().renamingId === sessionId) set(T.stopRename)
         return useSessionsSource.getState().remove(sessionId)
       },
-      enterSession: (sessionId) => {
+      enterSession: (sessionId, options) => {
+        const quiet = options?.quiet === true
         set((s) => T.enterSession(s, sessionId))
         /*
          * **它已经开着 → 切过去**(W7-p 裁定 6 的 B4,审计 A)。
@@ -510,7 +517,7 @@ export const useExposeStore = create<ExposeStore>()(
          * 中央区那台聊天的输入框 —— 用户点的是右架子里那条会话,键盘却落在
          * 别处。中央区那一形照旧送:那时输入框正是它自己的。
          */
-        if (where === null || where === 'center') focusComposerAfterCommit()
+        if (!quiet && (where === null || where === 'center')) focusComposerAfterCommit()
         /*
          * 进了会话,目录(钢琴键)成了「此刻要看的东西」。
          *
@@ -536,7 +543,7 @@ export const useExposeStore = create<ExposeStore>()(
          * 仍然不认识 Placement,这层壳才是那个唯一的接缝。
          */
         const stage = useStageStore.getState()
-        if (formOf(stage, SESSIONS_ITEM_ID) !== 'edge') {
+        if (!quiet && formOf(stage, SESSIONS_ITEM_ID) !== 'edge') {
           stage.closeToDock(SESSIONS_ITEM_ID)
         }
       },

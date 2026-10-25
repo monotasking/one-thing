@@ -344,6 +344,13 @@ run('gate:continuity', 'npm', ['run', '--silent', 'gate:continuity'])
  */
 run('gate:next-chat', 'npm', ['run', '--silent', 'gate:next-chat'])
 /*
+ * `gate:next-sessions`(S4-b 笔 5,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §5):新后端档的新会话列表 ——
+ * 两种模式、聊天按日期分节、编程按目录分组、加目录 / 在目录下新建、改名 / 置顶 / 归档 / 删、项目行亮点、对齐红灯中心、
+ * axe。与 `gate:next-chat` 同族(判的是有没有、对不对、几何),一格毫秒判据都没有;复用 `gate:next-chat` 刚打好的那份
+ * 产物(`--no-build`),屏外档、临时 store 与 user-data-dir、假服务商,自己收尸。
+ */
+run('gate:next-sessions', 'npm', ['run', '--silent', 'gate:next-sessions', '--', '--no-build'])
+/*
  * ── 终端与浏览器那两道门(T2,2026-09-12)────────────────────────────────────
  *
  * 进得来的理由与上面那几条同源,判据仍旧是「余量够不够、会不会随机器状况随机

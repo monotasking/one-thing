@@ -7,6 +7,7 @@ import { SettingsMock } from './SettingsMock'
 import { SearchPanel } from '../search/components/SearchPanel'
 import { NotificationsPanel } from './NotificationsPanel'
 import { ExposeView } from '../expose/components/ExposeView'
+import { sessionsStripHeader } from '../expose/components/SessionModeTabs'
 import { WorkspaceOverview } from '../workspace/components/WorkspaceOverview'
 import { AppsPanel } from './AppsPanel'
 import { MusicPanel } from './MusicPanel'
@@ -95,8 +96,15 @@ const RENDERERS: Record<string, () => ReactNode> = {
  * 这块瓦独占一片叶时,叶的标签条不画标签、改画这里交出来的头;查不到 = 不自带头。
  * `panel` 这一种的 `stripHeader` 读的就是这张表(`content/kinds/panel.tsx`)。
  */
-export const PANEL_HEADERS: Readonly<Record<string, ComponentType<StripHeaderProps>>> = {
+export const PANEL_HEADERS: Readonly<Partial<Record<string, ComponentType<StripHeaderProps>>>> = {
   todo: TodoStripHeader,
+  /*
+   * 会话总览:新会话列表的「聊天 | 编程」(S4-b 笔 5)。只有新会话列表在场(新后端)时才有头,旧后端下答
+   * `undefined`、标签条照常画「会话」那一格 —— 所以是一只取值器,每次问都现答(问的人排在连通之后)。
+   */
+  get [SESSIONS_ITEM_ID]() {
+    return sessionsStripHeader()
+  },
 }
 
 /**

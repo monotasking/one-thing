@@ -268,6 +268,16 @@
   white-space: nowrap;
 }
 
+/* 没有图标的格(`data-tab-bare`)名字常显:它没有图标可以替名字站岗。 */
+.bar[data-look='soft'][data-density='compact'] .tab[data-tab-bare]:not(.tabOn) .label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  clip-path: none;
+  text-overflow: ellipsis;
+}
+
 .bar[data-look='soft'][data-density='compact'] .tab:not(.tabOn) .close {
   display: none;
 }
