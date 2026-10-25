@@ -386,6 +386,7 @@ async function main() {
     const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir, proxyPort: cutProxy.port })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
+    const wholeGets = countRendererWholeGets(page)
     const probe = await waitFor('渲染层连上新后端(backend.status 一次往返)', async () => {
       const value = await page.evaluate(() => window.__d0 ?? null)
       return value && (value.rpcOk || value.error) ? value : undefined
@@ -984,6 +985,7 @@ async function main() {
     await stepTerminal({ page, cdp, cutProxy, record: respawned, run })
     await stepGitChanges({ page, record: respawned, run })
 
+    check(wholeGets.count === 0 && wholeGets.pages > 0, `渲染层冷载、往上翻、重取都走 session.page(${wholeGets.pages} 发),整份 session.get 一发都没打(笔 11)`, wholeGets.count ? `打了 ${wholeGets.count} 发 get` : '')
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
     await run.closeAll()
@@ -1483,26 +1485,6 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
     (id) => document.querySelector(`[data-testid="session-row-${id}"]`)?.getAttribute('aria-selected') === 'true',
     sessionId,
   ))
-  /*
-   * 进会话那一下自己也会搬焦点(把键盘送进输入面板,排在提交之后)。等它落定再点瓦 —— 否则量的是「两次落焦谁后到」,
-   * 不是「打开终端,焦点进终端」。判据:连着 10 帧焦点没换人。
-   */
-  await page.evaluate(() => new Promise((resolve) => {
-    let last = document.activeElement
-    let stable = 0
-    let frames = 0
-    const tick = () => {
-      frames += 1
-      if (document.activeElement === last) stable += 1
-      else {
-        last = document.activeElement
-        stable = 0
-      }
-      if (stable >= 10 || frames > 240) resolve(true)
-      else requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }))
 
   const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
   await clickTestId(page, 'dock-tile-terminal')
@@ -1515,34 +1497,22 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
   await waitFor('终端叶接上了(live)', () => page.evaluate(
     () => document.querySelector('[data-testid="terminal-leaf"]')?.getAttribute('data-terminal-state') === 'live',
   ), 15_000, 20)
-  /** 焦点此刻在哪:在 xterm 里答 true,不在答它落在谁身上(读数用)。 */
+  /** 焦点此刻在哪:在 xterm 里答 true,不在答它落在谁身上(超时时那一句就是读数)。 */
   const focusInScreen = () => page.evaluate(() => {
     const active = document.activeElement
     if (active?.closest('[data-testid="terminal-leaf"] [data-terminal-screen]')) return true
     return { testid: active?.getAttribute('data-testid') ?? null, scope: active?.closest('[data-focus-scope]')?.getAttribute('data-focus-scope') ?? null }
   })
   /*
-   * 「打开什么,焦点进什么」:点瓦开出来的那一格应当当场拿到键盘。**10-25 实测这一条在今天的工作区上时有时无**(交回里写了
-   * 病根:`TerminalLeaf` 在渲染里取走那张一次性的落焦点名条,而那次渲染被 React 丢掉时条子跟着丢了,焦点留在输入框上;
-   * 不在这一道改组件)。所以这里分两步:先等它自己进去;没进去就打一行 ⚠ 读数,再像人一样在屏幕上点一下 —— 这一段要量的
-   * 是终端的数据(输出、断网补齐、关掉),不让一条别处的落焦竞态挡住它。
+   * 「打开什么,焦点进什么」:点瓦开出来的那一格当场拿到键盘。10-25 这一条时有时无,病根是那张一次性的落焦点名条在渲染里
+   * 就被取走、被 React 丢掉的那一次渲染带走了它(修在 `content/terminal/registry.ts` 与 `TerminalLeaf.tsx`:渲染里只看、
+   * 提交之后才取);这里照旧硬判,不替它兜底。
    */
-  let focusedOnOpen = true
-  const firstFocus = await waitFor('键盘在 xterm 里', async () => ((await focusInScreen()) === true ? true : undefined), 5_000, 20).catch(() => undefined)
-  if (firstFocus !== true) {
-    focusedOnOpen = false
-    process.stdout.write(`  ⚠ 点瓦开出来的终端没当场拿到键盘(焦点在 ${JSON.stringify(await focusInScreen())}),在屏幕上点一下再往下走\n`)
-    const at = await page.evaluate(() => {
-      const box = document.querySelector('[data-testid="terminal-leaf"] [data-terminal-screen]')?.getBoundingClientRect()
-      return box ? { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) } : null
-    })
-    if (at) {
-      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 })
-      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 })
-    }
-  }
   const focused = await waitFor('键盘在 xterm 里', async () => ((await focusInScreen()) === true ? true : undefined), 10_000, 20)
-  check(focused === true, `终端叶接上了,键盘在 xterm 里(${focusedOnOpen ? '点瓦当场就进去了' : '点了一下屏幕才进去 —— 见上面那行 ⚠'})`)
+    .catch(async (error) => {
+      throw new Error(`${error.message}\n焦点此刻在:${JSON.stringify(await focusInScreen())}`)
+    })
+  check(focused === true, '终端叶接上了,键盘在 xterm 里(打开什么,焦点进什么)')
 
   await typeLine('echo hi')
   const hiRows = await waitFor('屏上出现一行 hi', async () => {
@@ -1614,7 +1584,7 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
     return items.some((item) => item.terminalId === terminalId) ? undefined : items
   }, 10_000, 50)
   check(true, `关掉:叶没了,terminal.list 里没有它(还剩 ${closed.length} 个)`)
-  process.stdout.write(`[gate:next-chat] 终端:${focusedOnOpen ? '点瓦当场拿到键盘' : '⚠ 点瓦没当场拿到键盘'};断网 ${CUT_MS}ms → 流 live ${reconnectMs}ms,按序号回放 ${replayCalls.length} 发,断网期间三行各上屏一次\n`)
+  process.stdout.write(`[gate:next-chat] 终端:断网 ${CUT_MS}ms → 流 live ${reconnectMs}ms,按序号回放 ${replayCalls.length} 发,断网期间三行各上屏一次\n`)
 }
 
 /*
@@ -1758,4 +1728,20 @@ async function stepGitChanges({ page, record, run }) {
   check(goneView.gone, '改回去之后改动面清空(干净那一句),开着的那一格整文件视图说「此刻没有改动」')
 
   process.stdout.write(`[gate:next-chat] 改动面:一轮收场 → 改动上列 ${listedMs}ms(含假服务商那一轮),这一段渲染层 git.status ${await statusCallCount()} 发\n`)
+}
+
+/*
+ * **渲染层不再整份读会话**(S4-b 笔 11,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 11;聊天道追加的一小段,
+ * main 里只多两行:拉起窗之后挂上它、收尾时判一句)。冷载、往上翻、补齐接不上时的重取都走 `session.page`,渲染层打出去的
+ * `POST /api/session/get` 应当一发都没有(门自己经契约读折账核对的那些不经渲染层,不算)。
+ */
+function countRendererWholeGets(page) {
+  const tally = { count: 0, pages: 0 }
+  page.on('request', (request) => {
+    if (request.method() !== 'POST') return
+    const pathname = new URL(request.url()).pathname
+    if (pathname === '/api/session/get') tally.count += 1
+    if (pathname === '/api/session/page') tally.pages += 1
+  })
+  return tally
 }

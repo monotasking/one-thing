@@ -63,20 +63,36 @@
  *
  * 跑法:`npm run gate:tail-jitter` / `... -- --prod` / `... -- --diag`
  * (仓根先 `bun run server:build`;两档都要 `npm run electron:build`,`--prod` 再 `app:build`)
+ *   `... -- --next [--prod] [--short] [--build-dir=<目录>] [--no-build]` —— 新后端档(S4-b 笔 11,开关
+ *   `ONETHING_BACKEND_NEXT=1`):起法照 `gate-next-chat-layout.mjs`(共用件 `scripts/lib/next-desktop-harness.mjs`,
+ *   产物进门自己的构建目录、不碰 `dist/` 与 `dist-electron/`),真店档的夹具是新格式那一份
+ *   (`scripts/lib/seed-large-ledger-next.mjs`),假 provider 照用下面那一只、经新后端的 DeepSeek 扩展接进来;
+ *   dev 档的 vite 端口读 `ONETHING_GATE_VITE_PORT`(缺省同旧档,**绝不是 5175**)。判据与预算两档逐字同一份,
+ *   判词差别写在 `mainNext` 头上;`--diag` 这一档不支持。
  */
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import http from 'node:http'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 import { decodePng, inkCentroid } from './lib/png-ink.mjs'
+import {
+  createGateRun,
+  ensureOverview,
+  nextCall,
+  nextGateEnv,
+  pidAlive,
+  prepareArtifacts,
+  readNextDiscovery,
+} from './lib/next-desktop-harness.mjs'
+import { describeFrameEnvironment, readFrameEnvironment } from './lib/gate-frame-environment.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -87,6 +103,26 @@ const PROD = process.argv.includes('--prod')
 const LANE = PROD ? 'prod' : 'dev'
 /** 端口另挑:5175 是用户自己的,5207/5217 是几何门的。 */
 const DEV_PORT = Number(process.env.ONETHING_TAIL_VITE_PORT ?? 5237)
+/**
+ * **新后端档**(`--next`,判词在 `mainNext` 头上)。不带它时这道门逐字是旧档:下面这几格只有 `mainNext` 读。
+ * 构建目录缺省与 `gate:next-chat` / `gate:next-chat-layout` 同一个;dev 档的 vite 端口先认共用件那一族的
+ * `ONETHING_GATE_VITE_PORT`,不给落回旧档的端口(共用件的 `startViteDev` 撞上 5175 当场拒绝)。
+ */
+const NEXT = process.argv.includes('--next')
+const LANE_TAG = NEXT ? `next · ${LANE}` : LANE
+const NEXT_BUILD_DIR = path.resolve(
+  process.argv.find((a) => a.startsWith('--build-dir='))?.slice('--build-dir='.length)
+  || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
+const NEXT_DEV_PORT = Number(process.env.ONETHING_GATE_VITE_PORT ?? DEV_PORT)
+const NEXT_FIXTURE = path.join(appRoot, 'scripts/lib/seed-large-ledger-next.mjs')
+/**
+ * 新格式夹具的覆盖:**大会话一格不动**(缺省就是第 5 轴那一份:≥50MB / 400 条消息 / 900 次工具调用,
+ * 末尾一条 `session/compacted`,所以被量的这一轮发出去的历史是摘要 + 这一轮,与真店压缩过的会话同形)。
+ * 小会话凑的是列表规模(`gate:next-chat-layout` 的 ⑨ 用),这道门量的是聊天区,置 0;中会话照 `SMALL_STORE` 缩小。
+ */
+const NEXT_FIXTURE_OPTIONS = { fillers: 0, medium: { messages: 12, toolCalls: 6 } }
+/** 新后端的 DeepSeek 扩展认的两个环境变量(`extensions/deepseek/deepseek-extension.ts`;base 只认 127.0.0.1)。 */
+const NEXT_DEEPSEEK = { providerId: 'deepseek', modelId: 'deepseek-chat', key: 'sk-gate-tail-jitter' }
 const VIEWPORT = { width: 1280, height: 800 }
 /** **钉死 dpr**:整份读数以设备像素计,dpr 不对结论就不对。 */
 const DPR = Number(process.env.ONETHING_TAIL_DPR ?? 2)
@@ -338,6 +374,15 @@ function startProvider(state) {
       /* 每个记号各认两发(真的那一发 + 自动起名那一发),之后照旧两帧收尾。 */
       let mark = lastUser.includes(MARK_WARM) ? 'warm' : null
       for (const id of SCENARIOS) if (lastUser.includes(MARK_OF[id])) mark = id
+      /*
+       * 收发记账只在新后端档开(`state.log` 由 `mainNext` 给):那一档要核对「每一发是谁、认没认出记号、
+       * 第几次工具往返」在新后端的请求形状下仍然成立(自动起名 / 压缩 / 工具审查都是另一发模型调用)。
+       */
+      if (Array.isArray(state.log)) {
+        const system = msgs.find((m) => m?.role === 'system')
+        state.log.push({ mark: mark ?? '', toolTurns, messages: msgs.length, model: payload.model ?? null,
+          system: system ? textOf(system).replace(/\s+/g, ' ').slice(0, 18) : '' })
+      }
       if (!mark) { bye(); return }
       /* `tools` / `burst` 一轮要跑不止一发 HTTP,按 `toolTurns` 分轮,不计配额。 */
       if (mark !== 'tools' && mark !== 'burst') {
@@ -1537,7 +1582,475 @@ function report(name, m) {
     + m.anchor.sample.map((s2) => `${s2.up}/${s2.grew}`).join('  '))
 }
 
+async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
+  const realDpr = await page.evaluate(() => window.devicePixelRatio)
+  console.log(`[tail-jitter] 页面 devicePixelRatio = ${realDpr}`)
+  if (realDpr !== DPR) throw new Error(`dpr 钉不住(要 ${DPR},实得 ${realDpr})—— 读数不成立`)
+  const devicePx = 1 / realDpr
+
+  /*
+   * **两档的热身都跑在另一条会话上**(P1e:短会话档原本跑在被量的那条自己身上)。
+   * 理由是 ②:上下文更新那一行只在**一条会话的第一轮**出现(`TurnContextLedger`
+   * 按块去重),热身跑在同一条会话上就把它吃掉了。短会话档想要的「列已经填满
+   * 视口」由被量的那一轮自己长出来(96 行 × 22.4px ≈ 3 屏),不必靠热身垫。
+   */
+  await openSession(warmId)
+  await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+  await delay(800)
+
+  /* 热身一轮(吃掉冷开张),跑在热身那条会话上,不量 */
+  console.log('[tail-jitter] 热身一轮(不量,另一条会话)')
+  await sendViaComposer(page, `热身 ${MARK_WARM}`)
+  await waitFor('热身开张', () => stopShown(page), OPEN_TIMEOUT_MS)
+  await waitFor('热身收场', async () => !(await stopShown(page)), 300_000)
+  await delay(1200)
+  await openSession(sessionId)
+  if (BIG) {
+    await waitFor('账本起完底', async () => {
+      const n = await page.evaluate(() => window.__jLeaf()
+        .querySelectorAll('[data-testid="chat-stream"] [data-message-id]').length)
+      return n >= 8 ? n : undefined
+    }, OPEN_TIMEOUT_MS)
+    /* 等按屏进的历史补完(它与这一轮的几何正交,判词同几何门的 `settleBackfill`)。 */
+    const rows = () => page.evaluate(() => {
+      const scroll = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
+      return scroll?.firstElementChild?.children.length ?? 0
+    })
+    const started = Date.now()
+    let last = await rows()
+    let stable = 0
+    while (Date.now() - started < 120_000 && stable < 5) {
+      await delay(300)
+      const now = await rows()
+      stable = now === last ? stable + 1 : 0
+      last = now
+    }
+    console.log(`      补历史补完:${last} 格(等了 ${Date.now() - started}ms)`)
+  }
+
+  /** 驱动往取样里打记号(③ 靠它切窗口)。 */
+  const mark = (phase) => page.evaluate((v) => { window.__jPhase = v }, phase)
+
+  const readings = {}
+  const lane = BIG ? 'big' : 'short'
+  const lanes = [lane]
+  for (const id of (ONLY ? [ONLY] : GATE_SCENARIOS)) {
+    console.log(`\n[tail-jitter] 场景 ${id}`)
+    await page.evaluate(() => {
+      const scroll = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
+      if (scroll) scroll.scrollTop = scroll.scrollHeight
+    })
+    await delay(400)
+    if (DIAG) await startSampler(page, DIAG)
+    await startPaintSampler(page)
+    await mark('seat')
+    let jumpRead = { before: null, after: null }
+    await sendViaComposer(page, `抖动探针 ${MARK_OF[id]}`)
+    await waitFor('开张', () => stopShown(page), OPEN_TIMEOUT_MS)
+    /* 等这一轮真的长出正文,再钉一块当锚(用户第二问要它) */
+    await waitFor('这一轮长出了正文', () => page.evaluate(() => {
+      const leaf = window.__jLeaf()
+      const kids = leaf.querySelector('[data-testid="chat-stream"]')?.firstElementChild?.children ?? []
+      for (let i = kids.length - 1; i >= 0 && i >= kids.length - 7; i -= 1) {
+        const el = kids[i]
+        if (!el.hasAttribute('data-message-id')) continue
+        if (el.getAttribute('data-role') === 'user') break
+        const blocks = el.querySelectorAll('[data-prose]:not([data-testid="chat-thought"]), [data-block-kind]')
+        if (blocks.length >= 3) { window.__jAnchor = blocks[1]; return true }
+        break
+      }
+      return false
+    }), 120_000)
+    /*
+     * ── ③ 两处切换 ──────────────────────────────────────────────────────
+     * 座位期 → 跟随期:记号从 `seat` 翻成 `''`(判词:座位被吃光那一刻)。
+     * 之后等这一轮长一段,人上翻半屏(`preScroll`),再点丸回底(`postJump`)。
+     */
+    await waitFor('座位吃光', () => page.evaluate(() => {
+      const col = window.__jLeaf().querySelector('[data-testid="chat-stream"]')?.firstElementChild
+      const seat = col?.querySelector(':scope > [data-seat]')
+      return !seat || seat.getBoundingClientRect().height <= 0.5
+    }), 90_000)
+    await mark('follow')
+    /*
+     * **这一段按样本数收,不睡定数**(09-21 审查这一轮补的;与 ① 的窗那条
+     * 「每帧一样,够不够是数得出来的」逐字同源)。
+     * 病历:真店档「座位吃光」那前后本来就有 1318 / 880ms 的长帧(② 打出来的
+     * `ctxGaps` 里看得见),原来那句 `delay(500)` 整段落进一帧里就是**0 个样本**,
+     * 于是 ③ 报「seatHandoff 没采到」—— 红的是门自己的跑道,不是产品。
+     * 封顶 6s:攒不够也不无限等,那时它照旧报「没采到」并判红(不假装判过)。
+     */
+    await waitForPaintSamples(page, 'follow', 20, 6_000)
+    await mark('')
+    /*
+     * ── 顺序:**先做 ③ 的上翻 / 回底,再留 ① 的跟随窗** ──────────────────
+     * 反过来(P1e 第一版的顺序)在真店档上必红,而且红得像产品的错:那一档
+     * 「座位吃光」本身就要两三秒,再睡 5 秒 ① 的窗,轮到上翻时这一轮**已经收场**
+     * —— 没有 `grew` 就没有未读,`followPillVisible` 为假,丸根本不在屏上,
+     * 于是第一版那句 `if (pill instanceof HTMLElement)` 静静地什么都没点,
+     * 读数变成「画出来的位移 670 设备像素」(= 上翻的那半屏原地没回来)。
+     * 今天把 ③ 挪到换手之后立刻做,它全程落在流里;① 的窗接在它后面,
+     * 而且**按样本数收**(见下),不睡定数。
+     */
+    const readSlotTop = () => page.evaluate(() => {
+      const slot = window.__jLeaf().querySelector('[data-tail-slot]')
+      return slot ? slot.getBoundingClientRect().top : null
+    })
+    /*
+     * **这一格不走每帧那条取样**:人滚动那一下前后的样本混在一起没法分,所以
+     * 两侧各**现读一次**(此刻布局干净,读到的就是会被画出去的那份),中间夹着
+     * 上翻与点丸;整段打上 `jump` 记号,好让 ① 的窗把它整段排除。
+     */
+    await mark('jump')
+    await delay(400)
+    const beforeJump = await readSlotTop()
+    const left = await page.evaluate(() => {
+      const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
+      if (!el) return null
+      el.scrollTop = Math.max(0, el.scrollTop - Math.round(el.clientHeight / 2))
+      el.dispatchEvent(new Event('scroll', { bubbles: false }))
+      return el.scrollHeight - el.clientHeight - el.scrollTop
+    })
+    /* 真的离底了吗 —— 离不开就没有「回底」可量,说没采到,不给一个假的 0。 */
+    const reallyLeft = typeof left === 'number' && left > 6
+    let jumpOk = false
+    if (reallyLeft) {
+      /* 丸要等:它的判据是「浏览中 ∧ 下面长出了没看见的东西」,后半句要一拍 delta。 */
+      const pillHit = await waitFor('「回到最新」那颗丸亮起来', () => page.evaluate(() => {
+        const pill = window.__jLeaf().querySelector('[data-testid="chat-follow-pill"]')
+        if (!(pill instanceof HTMLElement)) return false
+        pill.click()
+        return true
+      }), 6_000).catch(() => false)
+      if (pillHit) {
+        /*
+         * **等它真的回到底,再读** —— 不睡一个定数(09-12 判例「门的读数不许把门
+         * 自己的时间算进产品」的另一半:定数睡短了读到的是**半路**)。判据用跟随
+         * 状态机同一条贴底判词(`st + ch >= sh − 6`)。
+         */
+        await waitFor('点丸之后真的回到底', () => page.evaluate(() => {
+          const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
+          if (!el) return false
+          return el.scrollTop + el.clientHeight >= el.scrollHeight - 6
+        }), 20_000)
+        /* 落定之后再留两拍:回底那一下是平滑滚动,到底与停稳不是同一帧。 */
+        await delay(500)
+        jumpOk = true
+      }
+    }
+    const afterJump = jumpOk ? await readSlotTop() : null
+    jumpRead = jumpOk
+      ? { before: beforeJump, after: afterJump }
+      : { before: null, after: null, why: reallyLeft ? '丸没亮' : '上翻没离底' }
+    /*
+     * **不管 ③ 成没成,都先回到底再开 ① 的窗**。第一版没这一句:真店档上丸没亮
+     * → 没点 → 人还停在上翻的那半屏,而 ① 的贴底判据当场全假,2196 帧里只采到
+     * 1 个贴底样。① 与 ③ 是两条判据,一条没做成不该把另一条的前提也拖走。
+     */
+    await page.evaluate(() => {
+      const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
+      if (el) el.scrollTop = el.scrollHeight
+    })
+    await waitFor('回到底(① 的窗要在贴底态里开)', () => page.evaluate(() => {
+      const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
+      return Boolean(el) && el.scrollTop + el.clientHeight >= el.scrollHeight - 6
+    }), 20_000)
+    await delay(300)
+    await mark('')
+    /*
+     * ① 的窗口:**按样本数收,不睡定数**。每帧采一次,所以「够不够」是一个
+     * 数得出来的事;流先收场就按收场算(判据仍然是「采到 N 次 < 门槛就红」,
+     * 不假装判过)。
+     */
+    {
+      const until = Date.now() + PINNED_WINDOW_CAP_MS
+      for (;;) {
+        const enough = await page.evaluate(([need, slack]) => {
+          const rows = window.__jPaint ?? []
+          let n = 0
+          for (let i = rows.length - 1; i >= 0; i -= 1) {
+            const r = rows[i]
+            if (r.phase !== '') break
+            if (r.running && (r.seatH === null || r.seatH <= 0.5)
+              && r.sh - r.st - r.ch <= slack) n += 1
+          }
+          return n >= need
+        }, [PINNED_WINDOW_SAMPLES, NEAR_BOTTOM_SLACK_PX])
+        if (enough) break
+        if (Date.now() > until) break
+        if (!(await stopShown(page))) break
+        await delay(150)
+      }
+    }
+    /*
+     * ── ④ 像素层那一段(P1g)。**单独一段跑,并且打自己的记号** ──────────────
+     * 它一帧要 `Page.captureScreenshot` 一次(十几毫秒),混进 ①②③ 的窗口里
+     * 就是门自己在造长帧、自己污染自己的读数(09-12 判例「门的读数不许把门自己
+     * 的时间算进产品」)。所以:自己一段、`phase='pixels'`,上面那三条判据的
+     * 窗口全部把它排除在外。
+     */
+    await mark('pixels')
+    const pixels = await samplePixels(page, cdp, devicePx)
+    await mark('')
+    await waitFor('收场', async () => !(await stopShown(page)), 300_000)
+    await delay(600)
+    /*
+     * ── ⑥ 那一层与列里那格空位重合(P1h)────────────────────────────────
+     * **五种**姿势各量一次:**原样**、**窗子变窄(900)**、**更窄(640,叶 ≈520)**、
+     * **变宽(1280)**、**composer 长一行**。后几样是这条改法最容易漏的前提 ——
+     * 横向几何来自 `.columnGeometry`(宽随窗子变),纵向来自 `--chat-bottom-inset`
+     * (随 composer 高变);窄的那两档还是滚动条槽那条差的唯一显形处。
+     *
+     * **排在收场之后**(P1h 第二趟真机改的):它量的是**静态几何** —— 那一层的行
+     * 与列里那格空位,两件在 `status === 'ready'` 之后一直都在,与这一轮跑没跑无关。
+     * 夹在流里只会白占掉这一轮剩下的跑道:真店档实测 ④ 的像素段因此只采到 95–99 张
+     * (门槛 100),而那不是产品的事,是门自己把时间花掉了(09-12 那条「报一个数
+     * 之前先问这段时间里有多少是门自己花的」的同一条)。
+     */
+    await mark('overlap')
+    const overlap = await measureOverlap(page, cdp)
+    await mark('')
+    const frames = DIAG ? await stopSampler(page) : []
+    const paint = await stopPaintSampler(page)
+    const m = DIAG ? analyze(frames, devicePx) : { frames: 0, empty: true }
+    const g = judge(paint, devicePx, jumpRead)
+    g.pixels = pixels
+    g.overlap = overlap
+    readings[`${lanes[0]}:${id}`] = g
+    console.log(`\n══ ${lanes[0]} / ${id} ══ 画出来的取样 ${g.samples} 次`)
+    console.log(`  贴底跟随 ${g.pinned.samples} 次:尾槽占 ${g.pinned.rows} 个设备像素行`
+      + `(峰峰 ${g.pinned.peakDevicePx} 设备像素 / ${g.pinned.distinct} 个原始取值)`
+      + ` · 停止钮 ${g.pinned.stop} 个`
+      + `(峰峰 ${g.pinned.stopPeakDevicePx} / ${g.pinned.stopDistinct} 个)`)
+    console.log(`  回合开张(.rowLate 过渡在跑)${g.rowLate.samples} 次:尾槽占 ${g.rowLate.rows} 个`
+      + ` / 停止钮 ${g.rowLate.stop} 个`
+      + `(这一趟里折痕在场 ${g.rowLate.ctxSeen} 帧 / ${g.rowLate.ctxIds} 道`
+      + `;它挂上来那前后的帧距 ${g.rowLate.ctxGaps.join('/')}ms)`)
+    for (const [k, v] of Object.entries(g.switches)) {
+      console.log(`  切换 ${k}:${v.ok ? `${v.a} → ${v.b},差 ${v.devicePx} 设备像素` : v.reason}`)
+    }
+    console.log(`  像素层(「停止」那两个字的墨迹质心):`
+      + (g.pixels.ok
+        ? `${g.pixels.samples} 张 / ${g.pixels.spanSec}s @${g.pixels.fps}fps`
+          + `(一 CSS 像素 = ${g.pixels.scale} 图像像素)\n`
+          + `    纵向峰峰 ${g.pixels.peakDevicePx} 设备像素 · 跳 ${g.pixels.flips} 次`
+          + `(${g.pixels.flipsPerSec}/s)· 取值 ${g.pixels.values} 个:${g.pixels.top.join('  ')}\n`
+          + `    定因表:${JSON.stringify(g.pixels.byValue)}\n`
+          + `    横向峰峰 ${g.pixels.peakXDevicePx} 设备像素`
+          + ` · 校准(给停止钮加 0.5px):挪 ${g.pixels.calibration.movedDevicePx} 设备像素`
+          + `,还原后 ${g.pixels.calibration.backDevicePx}`
+        : g.pixels.reason))
+    console.log(`  读数行左缘:峰峰 ${g.readLeft.peakPx}px / ${g.readLeft.distinct} 个取值`
+      + `(采到 ${g.readLeft.samples} 帧;这一轮最长跑到 ${g.readLeft.maxSeconds}s)`)
+    console.log(`  那一层 vs 列里那格空位(左 / 上,px):`
+      + Object.entries(g.overlap)
+        .map(([k, v]) => `${k} ${v ? `${r3(v.left)}/${r3(v.top)}` : '没采到'}`).join('  '))
+    if (DIAG && paint.length > 5) {
+      /*
+       * **与 rAF 那一份比同一段**:rAF 侧(`analyze`)算的是「贴底跟随」那一段,
+       * 所以这一侧也取贴底跟随那一段 —— 不能拿整轮(里面还夹着门自己那次上翻
+       * 半屏,峰峰会报出几百 px,那是门的动作不是产品的)。判据与 `judge` 里
+       * 那只 `isPinned` 逐字同源。
+       */
+      const seg = paint.filter((r) => r.running && (r.seatH === null || r.seatH <= 0.5)
+        && r.phase === '' && r.sh - r.st - r.ch <= NEAR_BOTTOM_SLACK_PX)
+      m.paint = {
+        samples: seg.length,
+        ...jitterOf(seg.map((r) => r.top), seg.map((r) => r.t), devicePx),
+        values: valueHistogram(seg.map((r) => r.top), 8),
+      }
+      /*
+       * 正文那一块的**画出来的**位置。它与尾槽不一样:尾槽有 `tail-snap`(以及
+       * P1c 的 sticky)把它钉在设备像素格上,正文没有 —— 滚动位只落得到格子上,
+       * 而列的分数高每长一截换一个余数,于是正文每一次都落在一个**不同的亚像素
+       * 相位**上,文字跟着重新栅格化。这一格量的就是那件事。
+       */
+      const anchors = seg.map((r) => r.anchor).filter((v) => v !== null)
+      if (anchors.length > 5) {
+        const phase = anchors.map((v) => v - Math.floor(v / devicePx) * devicePx)
+        m.paintAnchor = {
+          samples: anchors.length,
+          phases: valueHistogram(phase, 8),
+        }
+      }
+      /*
+       * **两口并排量同一段 `.rowLate` 过渡**(P1e 取样口校准第 ③ 条,也是 §10.3
+       * 审计表的一行):P1d 的结论是「rAF 那一口读得出斜坡、画出来的那一口读不出」。
+       * 两份取样在同一条 `performance.now()` 时钟上,所以按时间窗对齐就够。
+       */
+      const lateSeg = paint.filter((r) => r.ctxAnim > 0)
+      if (lateSeg.length > 1 && frames.length > 1) {
+        const t0 = lateSeg[0].t
+        const t1 = lateSeg[lateSeg.length - 1].t
+        const rafSeg = frames.filter((f) => f.t >= t0 && f.t <= t1 && f.slotTop !== null)
+        m.lateCompare = {
+          ms: Math.round(t1 - t0),
+          painted: {
+            n: lateSeg.length,
+            ...jitterOf(lateSeg.map((r) => r.top), lateSeg.map((r) => r.t), devicePx),
+            values: valueHistogram(lateSeg.map((r) => r.top), 6),
+          },
+          raf: rafSeg.length > 1
+            ? {
+                n: rafSeg.length,
+                ...jitterOf(rafSeg.map((f) => f.slotTop), rafSeg.map((f) => f.t), devicePx),
+                values: valueHistogram(rafSeg.map((f) => f.slotTop), 6),
+              }
+            : { n: rafSeg.length },
+        }
+      }
+    }
+    if (DIAG) report(id, m)
+  }
+
+  /* ══ 判 ═══════════════════════════════════════════════════════════════ */
+  console.log('\n[判据]')
+  for (const [key, g] of Object.entries(readings)) {
+    assert(g.pinned.samples >= BUDGET.minPinnedSamples,
+      `${key} ① 贴底跟随采到 ${g.pinned.samples} 次(≥ ${BUDGET.minPinnedSamples})`)
+    assert(g.pinned.rows <= BUDGET.paintedRows && g.pinned.rows > 0,
+      `${key} ① 贴底跟随:尾槽画出来的 top 只占 ${g.pinned.rows} 个设备像素行`
+      + ` ≤ ${BUDGET.paintedRows}`)
+    assert(g.pinned.stop <= BUDGET.paintedRows && g.pinned.stop > 0,
+      `${key} ① 贴底跟随:停止钮 ${g.pinned.stop} 个设备像素行 ≤ ${BUDGET.paintedRows}`)
+    /* 同一句话的细尺(判词在 BUDGET 的 `pinnedPeakDevicePx` 上)。 */
+    assert(g.pinned.peakDevicePx <= BUDGET.pinnedPeakDevicePx,
+      `${key} ① 贴底跟随:尾槽峰峰 ${g.pinned.peakDevicePx} 设备像素`
+      + `(${g.pinned.distinct} 个原始取值)≤ ${BUDGET.pinnedPeakDevicePx}`)
+    assert(g.pinned.stopPeakDevicePx <= BUDGET.pinnedPeakDevicePx,
+      `${key} ① 贴底跟随:停止钮峰峰 ${g.pinned.stopPeakDevicePx} 设备像素`
+      + `(${g.pinned.stopDistinct} 个原始取值)≤ ${BUDGET.pinnedPeakDevicePx}`)
+
+    /*
+     * ── ② 今天**只报不判**,理由是量出来的,不是懒 ────────────────────────
+     *
+     * P1d(§9.7 ①)把那条斜坡的产地定在 `.rowLate` 的高度过渡上,于是这道门原本
+     * 想问:「那十几帧里尾槽画出来的位置动没动」。真机一量,这个问题在**今天的
+     * 产品形态下问不出来**:
+     *
+     *  · 那道折痕是**跟着用户那条消息落账**一起挂上来的,而那一刻**座位还满着**
+     *    —— 短会话档实测 21 帧过渡,`inPinned = 0`、`seatAlive = 21`,一帧都没有
+     *    落在「贴底跟随」态里。落位期尾槽**本来就该动**(座位在缩、气泡在落),
+     *    这一段的位移(实测尾槽 10 个设备像素行)是落位,不是抖;那一段的几何
+     *    归 `gate:stream-geometry` 的 ①⑧ 判,不该在这儿再判一遍、还判成「不许动」。
+     *  · 真店档更进一步:折痕挂上来那前后的帧距实测 `1360/389/11/29/906/879` ms
+     *    —— 整段 125ms 的过渡落进一个长帧里,一趟只采到 2 帧。这不是取样口的
+     *    毛病,正是 P1d §9.7 ④ 那条发现的后果(高度过渡长在 400 行、118,000px 的
+     *    列靠近底部,每帧改一次高度就逼整条列重排一次)。
+     *
+     * 所以这里把两个数都**打出来**(`inPinned` = 落在贴底跟随态里的帧数,
+     * 那才是 P1d 问的那个交集),并且**只在那个交集够大时才判**。今天它恒为 0,
+     * 于是这一格恒为「只报不判」——**写出来的空账,不是一句绿的谎话**。
+     * 它什么时候变成判据:P2 的锚定器让这道折痕在**已经贴底跟随之后**才软着陆
+     * (或者干脆只过渡 `opacity`),那时交集不再是空的,下面这个 `if` 自己就活了。
+     */
+    if (g.rowLate.samples > 0) {
+      if (g.rowLate.inPinned >= BUDGET.minRowLateSamples) {
+        assert(g.rowLate.rows <= BUDGET.paintedRows,
+          `${key} ② .rowLate 过渡 ∩ 贴底跟随 的那几帧:尾槽 ${g.rowLate.rows} 个设备像素行`
+          + ` ≤ ${BUDGET.paintedRows}`)
+        assert(g.rowLate.stop <= BUDGET.paintedRows,
+          `${key} ② 同一段:停止钮 ${g.rowLate.stop} 个设备像素行 ≤ ${BUDGET.paintedRows}`)
+      } else {
+        console.log(`  · ${key} ② 只报不判:过渡在跑 ${g.rowLate.samples} 帧,`
+          + `其中落在贴底跟随态的 ${g.rowLate.inPinned} 帧`
+          + `(座位还满着的 ${g.rowLate.seatAlive} 帧)—— 理由见判据旁的注`)
+      }
+    }
+
+    /*
+     * ── ⑤ 读数那一行的**左缘**(P1g,用户 09-21 报的第二件)────────────────
+     *
+     * 真机录屏逐帧量出来:那一行是右对齐的,右缘恒在 x=416,而**左缘在秒数从
+     * 一位进到两位(9.9s → 10.0s)时从 x=201 跳到 187** —— 14 个视频像素
+     * ≈ 7 CSS px。病根是 `TailSlot.module.css` 里 `.indicator` 那格 `flex: 1`:
+     * 它是 P1 那道已退役的扫光横线留下的化石,横线没了之后它把读数与停止一起
+     * 推到最右边,于是「这一行有多宽」变成了「这一行从哪儿开始」。
+     *
+     * 判据:**整轮里这一行的左缘只许有一个位置**(留 1px 给亚像素)。窗口是
+     * 「这一轮在跑的全部帧」,而且必须**跨过 10 秒**(`maxSeconds`)—— 不跨过
+     * 那一下进位,这条断言是白送的,所以样本前提和位移一起判。
+     * main 上的读数:峰峰 **6.984px / 2 个取值**(跨到 17.97s)→ 红。
+     */
+    assert(g.readLeft.maxSeconds >= 10,
+      `${key} ⑤ 这一轮跨过了 10 秒(实测 ${g.readLeft.maxSeconds}s ≥ 10)`
+      + ` —— 不跨过 9.9s → 10.0s 那一下进位,下面那条断言是白送的`)
+    assert(g.readLeft.samples >= BUDGET.minPinnedSamples,
+      `${key} ⑤ 读数行左缘采到 ${g.readLeft.samples} 帧(≥ ${BUDGET.minPinnedSamples})`)
+    assert(g.readLeft.peakPx <= BUDGET.readLeftShiftPx,
+      `${key} ⑤ 整轮读数行左缘位移 ${g.readLeft.peakPx}px`
+      + `(${g.readLeft.distinct} 个取值)≤ ${BUDGET.readLeftShiftPx}`)
+
+    /*
+     * ── ④ 像素层(P1h 起判)────────────────────────────────────────────
+     * 判词与 main 上的读数写在 `BUDGET.pixelValues` 那一段。一句话:
+     * 尾槽的内容搬出滚动内容层之后,「停止」那两个字画出去的位置只许有一个。
+     */
+    assert(g.pixels.ok, `${key} ④ 像素层采到了(${g.pixels.ok ? `${g.pixels.samples} 张` : g.pixels.reason})`)
+    if (g.pixels.ok) {
+      assert(g.pixels.samples >= BUDGET.minPixelSamples,
+        `${key} ④ 像素层采到 ${g.pixels.samples} 张(≥ ${BUDGET.minPixelSamples})`)
+      assert(g.pixels.values <= BUDGET.pixelValues,
+        `${key} ④ 「停止」字形质心 ${g.pixels.values} 个取值 ≤ ${BUDGET.pixelValues}`
+        + `(${g.pixels.top.join(' ')})`)
+      assert(g.pixels.peakDevicePx < BUDGET.pixelPeakDevicePx,
+        `${key} ④ 纵向峰峰 ${g.pixels.peakDevicePx} 设备像素 < ${BUDGET.pixelPeakDevicePx}`)
+      assert(g.pixels.flips <= BUDGET.pixelFlips,
+        `${key} ④ 跳变 ${g.pixels.flips} 次 ≤ ${BUDGET.pixelFlips}`)
+      /* 校准:取样口自己得看得见 1 个设备像素,不然上面三条全是白绿。 */
+      const moved = g.pixels.calibration.movedDevicePx
+      assert(moved !== null && Math.abs(moved - 1) <= 0.2,
+        `${key} ④ 校准:给停止钮加 0.5px,像素口读出 ${moved} 设备像素(应 ≈1)`)
+    }
+
+    /*
+     * ── ⑥ 那一层盖在列里那格空位上(P1h)──────────────────────────────
+     * **五种姿势各判一次,左缘一律 ≤1px**(09-21 审查打回一:第一版那条
+     * 「窗宽吃紧时判差正好一条槽」已撤回,判词在 `measureOverlap` 上)。
+     */
+    for (const [pose, v] of Object.entries(g.overlap)) {
+      assert(Boolean(v), `${key} ⑥ ${pose}:两件都采到了`)
+      if (!v) continue
+      /*
+       * **中心永远判**:两边同一份 `max-width` + 居中,这一条是那份共享几何的
+       * 直接推论,任何窗宽下都必须成立。
+       */
+      assert(v.center <= BUDGET.overlapPx,
+        `${key} ⑥ ${pose}:中心差 ${r3(v.center)}px ≤ ${BUDGET.overlapPx}`)
+      /*
+       * **左缘**:任何叶宽下都逐像素相同。窄档从前差一条滚动条槽(`.scroll` 留着
+       * `scrollbar-gutter: stable both-edges` 而这一层是它的兄弟),今天这一层
+       * 自己也留同一条槽,所以那一条差没有了。槽宽与聊天区宽只打进报告。
+       */
+      assert(v.left <= BUDGET.overlapPx,
+        `${key} ⑥ ${pose}:左缘差 ${r3(v.left)}px ≤ ${BUDGET.overlapPx}`
+        + `(那一层 ${r3(v.rowLeft)} / 空位 ${r3(v.spacerLeft)}`
+        + ` · 聊天区 ${r3(v.areaWidth)} · 槽 列 ${r3(v.gutter)} / 这一层 ${r3(v.slotGutter)})`)
+      assert(v.width <= BUDGET.overlapPx,
+        `${key} ⑥ ${pose}:宽差 ${r3(v.width)}px ≤ ${BUDGET.overlapPx}`
+        + `(两边留的槽一样宽,可用宽就该一样)`)
+      assert(v.top <= BUDGET.overlapPx,
+        `${key} ⑥ ${pose}:上缘差 ${r3(v.top)}px ≤ ${BUDGET.overlapPx}`
+        + `(那一层 ${r3(v.rowTop)} / 空位 ${r3(v.spacerTop)})`)
+      assert(v.height <= BUDGET.overlapPx,
+        `${key} ⑥ ${pose}:高差 ${r3(v.height)}px ≤ ${BUDGET.overlapPx}`
+        + `(两件的高取自同一个 token)`)
+    }
+
+    for (const [name, v] of Object.entries(g.switches)) {
+      assert(v.ok, `${key} ③ 切换 ${name} 两侧都采到了`)
+      if (v.ok) {
+        assert(v.devicePx <= BUDGET.switchDevicePx,
+          `${key} ③ 切换 ${name}:画出来的位移 ${v.devicePx} 设备像素`
+          + ` ≤ ${BUDGET.switchDevicePx}`)
+      }
+    }
+  }
+  console.log(`\n[tail-jitter] 读数(${LANE_TAG} · dpr${DPR}):${JSON.stringify(readings)}`)
+}
+
 async function main() {
+  if (NEXT) return mainNext()
   if (!existsSync(serverEntry)) {
     console.error(`[tail-jitter] 找不到 ${path.relative(repoRoot, serverEntry)} —— 先在仓根跑 \`bun run server:build\``)
     process.exit(1)
@@ -1657,11 +2170,6 @@ async function main() {
       return v && v.rpcOk ? v : undefined
     })
 
-    const realDpr = await page.evaluate(() => window.devicePixelRatio)
-    console.log(`[tail-jitter] 页面 devicePixelRatio = ${realDpr}`)
-    if (realDpr !== DPR) throw new Error(`dpr 钉不住(要 ${DPR},实得 ${realDpr})—— 读数不成立`)
-    const devicePx = 1 / realDpr
-
     /* 打开一条会话(总览 → 那一行 → 等聊天区就位)。 */
     const openSession = async (id) => {
       const rowShown = () => page.evaluate((x) =>
@@ -1677,465 +2185,7 @@ async function main() {
       await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
       await delay(800)
     }
-    /*
-     * **两档的热身都跑在另一条会话上**(P1e:短会话档原本跑在被量的那条自己身上)。
-     * 理由是 ②:上下文更新那一行只在**一条会话的第一轮**出现(`TurnContextLedger`
-     * 按块去重),热身跑在同一条会话上就把它吃掉了。短会话档想要的「列已经填满
-     * 视口」由被量的那一轮自己长出来(96 行 × 22.4px ≈ 3 屏),不必靠热身垫。
-     */
-    await openSession(warmId)
-    await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
-    await delay(800)
-
-    /* 热身一轮(吃掉冷开张),跑在热身那条会话上,不量 */
-    console.log('[tail-jitter] 热身一轮(不量,另一条会话)')
-    await sendViaComposer(page, `热身 ${MARK_WARM}`)
-    await waitFor('热身开张', () => stopShown(page), OPEN_TIMEOUT_MS)
-    await waitFor('热身收场', async () => !(await stopShown(page)), 300_000)
-    await delay(1200)
-    await openSession(sessionId)
-    if (BIG) {
-      await waitFor('账本起完底', async () => {
-        const n = await page.evaluate(() => window.__jLeaf()
-          .querySelectorAll('[data-testid="chat-stream"] [data-message-id]').length)
-        return n >= 8 ? n : undefined
-      }, OPEN_TIMEOUT_MS)
-      /* 等按屏进的历史补完(它与这一轮的几何正交,判词同几何门的 `settleBackfill`)。 */
-      const rows = () => page.evaluate(() => {
-        const scroll = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
-        return scroll?.firstElementChild?.children.length ?? 0
-      })
-      const started = Date.now()
-      let last = await rows()
-      let stable = 0
-      while (Date.now() - started < 120_000 && stable < 5) {
-        await delay(300)
-        const now = await rows()
-        stable = now === last ? stable + 1 : 0
-        last = now
-      }
-      console.log(`      补历史补完:${last} 格(等了 ${Date.now() - started}ms)`)
-    }
-
-    /** 驱动往取样里打记号(③ 靠它切窗口)。 */
-    const mark = (phase) => page.evaluate((v) => { window.__jPhase = v }, phase)
-
-    const readings = {}
-    const lane = BIG ? 'big' : 'short'
-    const lanes = [lane]
-    for (const id of (ONLY ? [ONLY] : GATE_SCENARIOS)) {
-      console.log(`\n[tail-jitter] 场景 ${id}`)
-      await page.evaluate(() => {
-        const scroll = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
-        if (scroll) scroll.scrollTop = scroll.scrollHeight
-      })
-      await delay(400)
-      if (DIAG) await startSampler(page, DIAG)
-      await startPaintSampler(page)
-      await mark('seat')
-      let jumpRead = { before: null, after: null }
-      await sendViaComposer(page, `抖动探针 ${MARK_OF[id]}`)
-      await waitFor('开张', () => stopShown(page), OPEN_TIMEOUT_MS)
-      /* 等这一轮真的长出正文,再钉一块当锚(用户第二问要它) */
-      await waitFor('这一轮长出了正文', () => page.evaluate(() => {
-        const leaf = window.__jLeaf()
-        const kids = leaf.querySelector('[data-testid="chat-stream"]')?.firstElementChild?.children ?? []
-        for (let i = kids.length - 1; i >= 0 && i >= kids.length - 7; i -= 1) {
-          const el = kids[i]
-          if (!el.hasAttribute('data-message-id')) continue
-          if (el.getAttribute('data-role') === 'user') break
-          const blocks = el.querySelectorAll('[data-prose]:not([data-testid="chat-thought"]), [data-block-kind]')
-          if (blocks.length >= 3) { window.__jAnchor = blocks[1]; return true }
-          break
-        }
-        return false
-      }), 120_000)
-      /*
-       * ── ③ 两处切换 ──────────────────────────────────────────────────────
-       * 座位期 → 跟随期:记号从 `seat` 翻成 `''`(判词:座位被吃光那一刻)。
-       * 之后等这一轮长一段,人上翻半屏(`preScroll`),再点丸回底(`postJump`)。
-       */
-      await waitFor('座位吃光', () => page.evaluate(() => {
-        const col = window.__jLeaf().querySelector('[data-testid="chat-stream"]')?.firstElementChild
-        const seat = col?.querySelector(':scope > [data-seat]')
-        return !seat || seat.getBoundingClientRect().height <= 0.5
-      }), 90_000)
-      await mark('follow')
-      /*
-       * **这一段按样本数收,不睡定数**(09-21 审查这一轮补的;与 ① 的窗那条
-       * 「每帧一样,够不够是数得出来的」逐字同源)。
-       * 病历:真店档「座位吃光」那前后本来就有 1318 / 880ms 的长帧(② 打出来的
-       * `ctxGaps` 里看得见),原来那句 `delay(500)` 整段落进一帧里就是**0 个样本**,
-       * 于是 ③ 报「seatHandoff 没采到」—— 红的是门自己的跑道,不是产品。
-       * 封顶 6s:攒不够也不无限等,那时它照旧报「没采到」并判红(不假装判过)。
-       */
-      await waitForPaintSamples(page, 'follow', 20, 6_000)
-      await mark('')
-      /*
-       * ── 顺序:**先做 ③ 的上翻 / 回底,再留 ① 的跟随窗** ──────────────────
-       * 反过来(P1e 第一版的顺序)在真店档上必红,而且红得像产品的错:那一档
-       * 「座位吃光」本身就要两三秒,再睡 5 秒 ① 的窗,轮到上翻时这一轮**已经收场**
-       * —— 没有 `grew` 就没有未读,`followPillVisible` 为假,丸根本不在屏上,
-       * 于是第一版那句 `if (pill instanceof HTMLElement)` 静静地什么都没点,
-       * 读数变成「画出来的位移 670 设备像素」(= 上翻的那半屏原地没回来)。
-       * 今天把 ③ 挪到换手之后立刻做,它全程落在流里;① 的窗接在它后面,
-       * 而且**按样本数收**(见下),不睡定数。
-       */
-      const readSlotTop = () => page.evaluate(() => {
-        const slot = window.__jLeaf().querySelector('[data-tail-slot]')
-        return slot ? slot.getBoundingClientRect().top : null
-      })
-      /*
-       * **这一格不走每帧那条取样**:人滚动那一下前后的样本混在一起没法分,所以
-       * 两侧各**现读一次**(此刻布局干净,读到的就是会被画出去的那份),中间夹着
-       * 上翻与点丸;整段打上 `jump` 记号,好让 ① 的窗把它整段排除。
-       */
-      await mark('jump')
-      await delay(400)
-      const beforeJump = await readSlotTop()
-      const left = await page.evaluate(() => {
-        const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
-        if (!el) return null
-        el.scrollTop = Math.max(0, el.scrollTop - Math.round(el.clientHeight / 2))
-        el.dispatchEvent(new Event('scroll', { bubbles: false }))
-        return el.scrollHeight - el.clientHeight - el.scrollTop
-      })
-      /* 真的离底了吗 —— 离不开就没有「回底」可量,说没采到,不给一个假的 0。 */
-      const reallyLeft = typeof left === 'number' && left > 6
-      let jumpOk = false
-      if (reallyLeft) {
-        /* 丸要等:它的判据是「浏览中 ∧ 下面长出了没看见的东西」,后半句要一拍 delta。 */
-        const pillHit = await waitFor('「回到最新」那颗丸亮起来', () => page.evaluate(() => {
-          const pill = window.__jLeaf().querySelector('[data-testid="chat-follow-pill"]')
-          if (!(pill instanceof HTMLElement)) return false
-          pill.click()
-          return true
-        }), 6_000).catch(() => false)
-        if (pillHit) {
-          /*
-           * **等它真的回到底,再读** —— 不睡一个定数(09-12 判例「门的读数不许把门
-           * 自己的时间算进产品」的另一半:定数睡短了读到的是**半路**)。判据用跟随
-           * 状态机同一条贴底判词(`st + ch >= sh − 6`)。
-           */
-          await waitFor('点丸之后真的回到底', () => page.evaluate(() => {
-            const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
-            if (!el) return false
-            return el.scrollTop + el.clientHeight >= el.scrollHeight - 6
-          }), 20_000)
-          /* 落定之后再留两拍:回底那一下是平滑滚动,到底与停稳不是同一帧。 */
-          await delay(500)
-          jumpOk = true
-        }
-      }
-      const afterJump = jumpOk ? await readSlotTop() : null
-      jumpRead = jumpOk
-        ? { before: beforeJump, after: afterJump }
-        : { before: null, after: null, why: reallyLeft ? '丸没亮' : '上翻没离底' }
-      /*
-       * **不管 ③ 成没成,都先回到底再开 ① 的窗**。第一版没这一句:真店档上丸没亮
-       * → 没点 → 人还停在上翻的那半屏,而 ① 的贴底判据当场全假,2196 帧里只采到
-       * 1 个贴底样。① 与 ③ 是两条判据,一条没做成不该把另一条的前提也拖走。
-       */
-      await page.evaluate(() => {
-        const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
-        if (el) el.scrollTop = el.scrollHeight
-      })
-      await waitFor('回到底(① 的窗要在贴底态里开)', () => page.evaluate(() => {
-        const el = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
-        return Boolean(el) && el.scrollTop + el.clientHeight >= el.scrollHeight - 6
-      }), 20_000)
-      await delay(300)
-      await mark('')
-      /*
-       * ① 的窗口:**按样本数收,不睡定数**。每帧采一次,所以「够不够」是一个
-       * 数得出来的事;流先收场就按收场算(判据仍然是「采到 N 次 < 门槛就红」,
-       * 不假装判过)。
-       */
-      {
-        const until = Date.now() + PINNED_WINDOW_CAP_MS
-        for (;;) {
-          const enough = await page.evaluate(([need, slack]) => {
-            const rows = window.__jPaint ?? []
-            let n = 0
-            for (let i = rows.length - 1; i >= 0; i -= 1) {
-              const r = rows[i]
-              if (r.phase !== '') break
-              if (r.running && (r.seatH === null || r.seatH <= 0.5)
-                && r.sh - r.st - r.ch <= slack) n += 1
-            }
-            return n >= need
-          }, [PINNED_WINDOW_SAMPLES, NEAR_BOTTOM_SLACK_PX])
-          if (enough) break
-          if (Date.now() > until) break
-          if (!(await stopShown(page))) break
-          await delay(150)
-        }
-      }
-      /*
-       * ── ④ 像素层那一段(P1g)。**单独一段跑,并且打自己的记号** ──────────────
-       * 它一帧要 `Page.captureScreenshot` 一次(十几毫秒),混进 ①②③ 的窗口里
-       * 就是门自己在造长帧、自己污染自己的读数(09-12 判例「门的读数不许把门自己
-       * 的时间算进产品」)。所以:自己一段、`phase='pixels'`,上面那三条判据的
-       * 窗口全部把它排除在外。
-       */
-      await mark('pixels')
-      const pixels = await samplePixels(page, cdp, devicePx)
-      await mark('')
-      await waitFor('收场', async () => !(await stopShown(page)), 300_000)
-      await delay(600)
-      /*
-       * ── ⑥ 那一层与列里那格空位重合(P1h)────────────────────────────────
-       * **五种**姿势各量一次:**原样**、**窗子变窄(900)**、**更窄(640,叶 ≈520)**、
-       * **变宽(1280)**、**composer 长一行**。后几样是这条改法最容易漏的前提 ——
-       * 横向几何来自 `.columnGeometry`(宽随窗子变),纵向来自 `--chat-bottom-inset`
-       * (随 composer 高变);窄的那两档还是滚动条槽那条差的唯一显形处。
-       *
-       * **排在收场之后**(P1h 第二趟真机改的):它量的是**静态几何** —— 那一层的行
-       * 与列里那格空位,两件在 `status === 'ready'` 之后一直都在,与这一轮跑没跑无关。
-       * 夹在流里只会白占掉这一轮剩下的跑道:真店档实测 ④ 的像素段因此只采到 95–99 张
-       * (门槛 100),而那不是产品的事,是门自己把时间花掉了(09-12 那条「报一个数
-       * 之前先问这段时间里有多少是门自己花的」的同一条)。
-       */
-      await mark('overlap')
-      const overlap = await measureOverlap(page, cdp)
-      await mark('')
-      const frames = DIAG ? await stopSampler(page) : []
-      const paint = await stopPaintSampler(page)
-      const m = DIAG ? analyze(frames, devicePx) : { frames: 0, empty: true }
-      const g = judge(paint, devicePx, jumpRead)
-      g.pixels = pixels
-      g.overlap = overlap
-      readings[`${lanes[0]}:${id}`] = g
-      console.log(`\n══ ${lanes[0]} / ${id} ══ 画出来的取样 ${g.samples} 次`)
-      console.log(`  贴底跟随 ${g.pinned.samples} 次:尾槽占 ${g.pinned.rows} 个设备像素行`
-        + `(峰峰 ${g.pinned.peakDevicePx} 设备像素 / ${g.pinned.distinct} 个原始取值)`
-        + ` · 停止钮 ${g.pinned.stop} 个`
-        + `(峰峰 ${g.pinned.stopPeakDevicePx} / ${g.pinned.stopDistinct} 个)`)
-      console.log(`  回合开张(.rowLate 过渡在跑)${g.rowLate.samples} 次:尾槽占 ${g.rowLate.rows} 个`
-        + ` / 停止钮 ${g.rowLate.stop} 个`
-        + `(这一趟里折痕在场 ${g.rowLate.ctxSeen} 帧 / ${g.rowLate.ctxIds} 道`
-        + `;它挂上来那前后的帧距 ${g.rowLate.ctxGaps.join('/')}ms)`)
-      for (const [k, v] of Object.entries(g.switches)) {
-        console.log(`  切换 ${k}:${v.ok ? `${v.a} → ${v.b},差 ${v.devicePx} 设备像素` : v.reason}`)
-      }
-      console.log(`  像素层(「停止」那两个字的墨迹质心):`
-        + (g.pixels.ok
-          ? `${g.pixels.samples} 张 / ${g.pixels.spanSec}s @${g.pixels.fps}fps`
-            + `(一 CSS 像素 = ${g.pixels.scale} 图像像素)\n`
-            + `    纵向峰峰 ${g.pixels.peakDevicePx} 设备像素 · 跳 ${g.pixels.flips} 次`
-            + `(${g.pixels.flipsPerSec}/s)· 取值 ${g.pixels.values} 个:${g.pixels.top.join('  ')}\n`
-            + `    定因表:${JSON.stringify(g.pixels.byValue)}\n`
-            + `    横向峰峰 ${g.pixels.peakXDevicePx} 设备像素`
-            + ` · 校准(给停止钮加 0.5px):挪 ${g.pixels.calibration.movedDevicePx} 设备像素`
-            + `,还原后 ${g.pixels.calibration.backDevicePx}`
-          : g.pixels.reason))
-      console.log(`  读数行左缘:峰峰 ${g.readLeft.peakPx}px / ${g.readLeft.distinct} 个取值`
-        + `(采到 ${g.readLeft.samples} 帧;这一轮最长跑到 ${g.readLeft.maxSeconds}s)`)
-      console.log(`  那一层 vs 列里那格空位(左 / 上,px):`
-        + Object.entries(g.overlap)
-          .map(([k, v]) => `${k} ${v ? `${r3(v.left)}/${r3(v.top)}` : '没采到'}`).join('  '))
-      if (DIAG && paint.length > 5) {
-        /*
-         * **与 rAF 那一份比同一段**:rAF 侧(`analyze`)算的是「贴底跟随」那一段,
-         * 所以这一侧也取贴底跟随那一段 —— 不能拿整轮(里面还夹着门自己那次上翻
-         * 半屏,峰峰会报出几百 px,那是门的动作不是产品的)。判据与 `judge` 里
-         * 那只 `isPinned` 逐字同源。
-         */
-        const seg = paint.filter((r) => r.running && (r.seatH === null || r.seatH <= 0.5)
-          && r.phase === '' && r.sh - r.st - r.ch <= NEAR_BOTTOM_SLACK_PX)
-        m.paint = {
-          samples: seg.length,
-          ...jitterOf(seg.map((r) => r.top), seg.map((r) => r.t), devicePx),
-          values: valueHistogram(seg.map((r) => r.top), 8),
-        }
-        /*
-         * 正文那一块的**画出来的**位置。它与尾槽不一样:尾槽有 `tail-snap`(以及
-         * P1c 的 sticky)把它钉在设备像素格上,正文没有 —— 滚动位只落得到格子上,
-         * 而列的分数高每长一截换一个余数,于是正文每一次都落在一个**不同的亚像素
-         * 相位**上,文字跟着重新栅格化。这一格量的就是那件事。
-         */
-        const anchors = seg.map((r) => r.anchor).filter((v) => v !== null)
-        if (anchors.length > 5) {
-          const phase = anchors.map((v) => v - Math.floor(v / devicePx) * devicePx)
-          m.paintAnchor = {
-            samples: anchors.length,
-            phases: valueHistogram(phase, 8),
-          }
-        }
-        /*
-         * **两口并排量同一段 `.rowLate` 过渡**(P1e 取样口校准第 ③ 条,也是 §10.3
-         * 审计表的一行):P1d 的结论是「rAF 那一口读得出斜坡、画出来的那一口读不出」。
-         * 两份取样在同一条 `performance.now()` 时钟上,所以按时间窗对齐就够。
-         */
-        const lateSeg = paint.filter((r) => r.ctxAnim > 0)
-        if (lateSeg.length > 1 && frames.length > 1) {
-          const t0 = lateSeg[0].t
-          const t1 = lateSeg[lateSeg.length - 1].t
-          const rafSeg = frames.filter((f) => f.t >= t0 && f.t <= t1 && f.slotTop !== null)
-          m.lateCompare = {
-            ms: Math.round(t1 - t0),
-            painted: {
-              n: lateSeg.length,
-              ...jitterOf(lateSeg.map((r) => r.top), lateSeg.map((r) => r.t), devicePx),
-              values: valueHistogram(lateSeg.map((r) => r.top), 6),
-            },
-            raf: rafSeg.length > 1
-              ? {
-                  n: rafSeg.length,
-                  ...jitterOf(rafSeg.map((f) => f.slotTop), rafSeg.map((f) => f.t), devicePx),
-                  values: valueHistogram(rafSeg.map((f) => f.slotTop), 6),
-                }
-              : { n: rafSeg.length },
-          }
-        }
-      }
-      if (DIAG) report(id, m)
-    }
-
-    /* ══ 判 ═══════════════════════════════════════════════════════════════ */
-    console.log('\n[判据]')
-    for (const [key, g] of Object.entries(readings)) {
-      assert(g.pinned.samples >= BUDGET.minPinnedSamples,
-        `${key} ① 贴底跟随采到 ${g.pinned.samples} 次(≥ ${BUDGET.minPinnedSamples})`)
-      assert(g.pinned.rows <= BUDGET.paintedRows && g.pinned.rows > 0,
-        `${key} ① 贴底跟随:尾槽画出来的 top 只占 ${g.pinned.rows} 个设备像素行`
-        + ` ≤ ${BUDGET.paintedRows}`)
-      assert(g.pinned.stop <= BUDGET.paintedRows && g.pinned.stop > 0,
-        `${key} ① 贴底跟随:停止钮 ${g.pinned.stop} 个设备像素行 ≤ ${BUDGET.paintedRows}`)
-      /* 同一句话的细尺(判词在 BUDGET 的 `pinnedPeakDevicePx` 上)。 */
-      assert(g.pinned.peakDevicePx <= BUDGET.pinnedPeakDevicePx,
-        `${key} ① 贴底跟随:尾槽峰峰 ${g.pinned.peakDevicePx} 设备像素`
-        + `(${g.pinned.distinct} 个原始取值)≤ ${BUDGET.pinnedPeakDevicePx}`)
-      assert(g.pinned.stopPeakDevicePx <= BUDGET.pinnedPeakDevicePx,
-        `${key} ① 贴底跟随:停止钮峰峰 ${g.pinned.stopPeakDevicePx} 设备像素`
-        + `(${g.pinned.stopDistinct} 个原始取值)≤ ${BUDGET.pinnedPeakDevicePx}`)
-
-      /*
-       * ── ② 今天**只报不判**,理由是量出来的,不是懒 ────────────────────────
-       *
-       * P1d(§9.7 ①)把那条斜坡的产地定在 `.rowLate` 的高度过渡上,于是这道门原本
-       * 想问:「那十几帧里尾槽画出来的位置动没动」。真机一量,这个问题在**今天的
-       * 产品形态下问不出来**:
-       *
-       *  · 那道折痕是**跟着用户那条消息落账**一起挂上来的,而那一刻**座位还满着**
-       *    —— 短会话档实测 21 帧过渡,`inPinned = 0`、`seatAlive = 21`,一帧都没有
-       *    落在「贴底跟随」态里。落位期尾槽**本来就该动**(座位在缩、气泡在落),
-       *    这一段的位移(实测尾槽 10 个设备像素行)是落位,不是抖;那一段的几何
-       *    归 `gate:stream-geometry` 的 ①⑧ 判,不该在这儿再判一遍、还判成「不许动」。
-       *  · 真店档更进一步:折痕挂上来那前后的帧距实测 `1360/389/11/29/906/879` ms
-       *    —— 整段 125ms 的过渡落进一个长帧里,一趟只采到 2 帧。这不是取样口的
-       *    毛病,正是 P1d §9.7 ④ 那条发现的后果(高度过渡长在 400 行、118,000px 的
-       *    列靠近底部,每帧改一次高度就逼整条列重排一次)。
-       *
-       * 所以这里把两个数都**打出来**(`inPinned` = 落在贴底跟随态里的帧数,
-       * 那才是 P1d 问的那个交集),并且**只在那个交集够大时才判**。今天它恒为 0,
-       * 于是这一格恒为「只报不判」——**写出来的空账,不是一句绿的谎话**。
-       * 它什么时候变成判据:P2 的锚定器让这道折痕在**已经贴底跟随之后**才软着陆
-       * (或者干脆只过渡 `opacity`),那时交集不再是空的,下面这个 `if` 自己就活了。
-       */
-      if (g.rowLate.samples > 0) {
-        if (g.rowLate.inPinned >= BUDGET.minRowLateSamples) {
-          assert(g.rowLate.rows <= BUDGET.paintedRows,
-            `${key} ② .rowLate 过渡 ∩ 贴底跟随 的那几帧:尾槽 ${g.rowLate.rows} 个设备像素行`
-            + ` ≤ ${BUDGET.paintedRows}`)
-          assert(g.rowLate.stop <= BUDGET.paintedRows,
-            `${key} ② 同一段:停止钮 ${g.rowLate.stop} 个设备像素行 ≤ ${BUDGET.paintedRows}`)
-        } else {
-          console.log(`  · ${key} ② 只报不判:过渡在跑 ${g.rowLate.samples} 帧,`
-            + `其中落在贴底跟随态的 ${g.rowLate.inPinned} 帧`
-            + `(座位还满着的 ${g.rowLate.seatAlive} 帧)—— 理由见判据旁的注`)
-        }
-      }
-
-      /*
-       * ── ⑤ 读数那一行的**左缘**(P1g,用户 09-21 报的第二件)────────────────
-       *
-       * 真机录屏逐帧量出来:那一行是右对齐的,右缘恒在 x=416,而**左缘在秒数从
-       * 一位进到两位(9.9s → 10.0s)时从 x=201 跳到 187** —— 14 个视频像素
-       * ≈ 7 CSS px。病根是 `TailSlot.module.css` 里 `.indicator` 那格 `flex: 1`:
-       * 它是 P1 那道已退役的扫光横线留下的化石,横线没了之后它把读数与停止一起
-       * 推到最右边,于是「这一行有多宽」变成了「这一行从哪儿开始」。
-       *
-       * 判据:**整轮里这一行的左缘只许有一个位置**(留 1px 给亚像素)。窗口是
-       * 「这一轮在跑的全部帧」,而且必须**跨过 10 秒**(`maxSeconds`)—— 不跨过
-       * 那一下进位,这条断言是白送的,所以样本前提和位移一起判。
-       * main 上的读数:峰峰 **6.984px / 2 个取值**(跨到 17.97s)→ 红。
-       */
-      assert(g.readLeft.maxSeconds >= 10,
-        `${key} ⑤ 这一轮跨过了 10 秒(实测 ${g.readLeft.maxSeconds}s ≥ 10)`
-        + ` —— 不跨过 9.9s → 10.0s 那一下进位,下面那条断言是白送的`)
-      assert(g.readLeft.samples >= BUDGET.minPinnedSamples,
-        `${key} ⑤ 读数行左缘采到 ${g.readLeft.samples} 帧(≥ ${BUDGET.minPinnedSamples})`)
-      assert(g.readLeft.peakPx <= BUDGET.readLeftShiftPx,
-        `${key} ⑤ 整轮读数行左缘位移 ${g.readLeft.peakPx}px`
-        + `(${g.readLeft.distinct} 个取值)≤ ${BUDGET.readLeftShiftPx}`)
-
-      /*
-       * ── ④ 像素层(P1h 起判)────────────────────────────────────────────
-       * 判词与 main 上的读数写在 `BUDGET.pixelValues` 那一段。一句话:
-       * 尾槽的内容搬出滚动内容层之后,「停止」那两个字画出去的位置只许有一个。
-       */
-      assert(g.pixels.ok, `${key} ④ 像素层采到了(${g.pixels.ok ? `${g.pixels.samples} 张` : g.pixels.reason})`)
-      if (g.pixels.ok) {
-        assert(g.pixels.samples >= BUDGET.minPixelSamples,
-          `${key} ④ 像素层采到 ${g.pixels.samples} 张(≥ ${BUDGET.minPixelSamples})`)
-        assert(g.pixels.values <= BUDGET.pixelValues,
-          `${key} ④ 「停止」字形质心 ${g.pixels.values} 个取值 ≤ ${BUDGET.pixelValues}`
-          + `(${g.pixels.top.join(' ')})`)
-        assert(g.pixels.peakDevicePx < BUDGET.pixelPeakDevicePx,
-          `${key} ④ 纵向峰峰 ${g.pixels.peakDevicePx} 设备像素 < ${BUDGET.pixelPeakDevicePx}`)
-        assert(g.pixels.flips <= BUDGET.pixelFlips,
-          `${key} ④ 跳变 ${g.pixels.flips} 次 ≤ ${BUDGET.pixelFlips}`)
-        /* 校准:取样口自己得看得见 1 个设备像素,不然上面三条全是白绿。 */
-        const moved = g.pixels.calibration.movedDevicePx
-        assert(moved !== null && Math.abs(moved - 1) <= 0.2,
-          `${key} ④ 校准:给停止钮加 0.5px,像素口读出 ${moved} 设备像素(应 ≈1)`)
-      }
-
-      /*
-       * ── ⑥ 那一层盖在列里那格空位上(P1h)──────────────────────────────
-       * **五种姿势各判一次,左缘一律 ≤1px**(09-21 审查打回一:第一版那条
-       * 「窗宽吃紧时判差正好一条槽」已撤回,判词在 `measureOverlap` 上)。
-       */
-      for (const [pose, v] of Object.entries(g.overlap)) {
-        assert(Boolean(v), `${key} ⑥ ${pose}:两件都采到了`)
-        if (!v) continue
-        /*
-         * **中心永远判**:两边同一份 `max-width` + 居中,这一条是那份共享几何的
-         * 直接推论,任何窗宽下都必须成立。
-         */
-        assert(v.center <= BUDGET.overlapPx,
-          `${key} ⑥ ${pose}:中心差 ${r3(v.center)}px ≤ ${BUDGET.overlapPx}`)
-        /*
-         * **左缘**:任何叶宽下都逐像素相同。窄档从前差一条滚动条槽(`.scroll` 留着
-         * `scrollbar-gutter: stable both-edges` 而这一层是它的兄弟),今天这一层
-         * 自己也留同一条槽,所以那一条差没有了。槽宽与聊天区宽只打进报告。
-         */
-        assert(v.left <= BUDGET.overlapPx,
-          `${key} ⑥ ${pose}:左缘差 ${r3(v.left)}px ≤ ${BUDGET.overlapPx}`
-          + `(那一层 ${r3(v.rowLeft)} / 空位 ${r3(v.spacerLeft)}`
-          + ` · 聊天区 ${r3(v.areaWidth)} · 槽 列 ${r3(v.gutter)} / 这一层 ${r3(v.slotGutter)})`)
-        assert(v.width <= BUDGET.overlapPx,
-          `${key} ⑥ ${pose}:宽差 ${r3(v.width)}px ≤ ${BUDGET.overlapPx}`
-          + `(两边留的槽一样宽,可用宽就该一样)`)
-        assert(v.top <= BUDGET.overlapPx,
-          `${key} ⑥ ${pose}:上缘差 ${r3(v.top)}px ≤ ${BUDGET.overlapPx}`
-          + `(那一层 ${r3(v.rowTop)} / 空位 ${r3(v.spacerTop)})`)
-        assert(v.height <= BUDGET.overlapPx,
-          `${key} ⑥ ${pose}:高差 ${r3(v.height)}px ≤ ${BUDGET.overlapPx}`
-          + `(两件的高取自同一个 token)`)
-      }
-
-      for (const [name, v] of Object.entries(g.switches)) {
-        assert(v.ok, `${key} ③ 切换 ${name} 两侧都采到了`)
-        if (v.ok) {
-          assert(v.devicePx <= BUDGET.switchDevicePx,
-            `${key} ③ 切换 ${name}:画出来的位移 ${v.devicePx} 设备像素`
-            + ` ≤ ${BUDGET.switchDevicePx}`)
-        }
-      }
-    }
-    console.log(`\n[tail-jitter] 读数(${LANE} · dpr${DPR}):${JSON.stringify(readings)}`)
+    await measureSessions({ page, cdp, warmId, sessionId, openSession })
   } finally {
     if (app) await app.close().catch(() => undefined)
     if (vite) await vite.close().catch(() => undefined)
@@ -2167,6 +2217,196 @@ async function main() {
     process.exit(1)
   }
   console.log(`\n[tail-jitter] ok(${LANE})—— 「正在生成」那一格画出来的位置只占一个设备像素行`)
+}
+
+/* ══ 新后端档(`--next`)═════════════════════════════════════════════════════ */
+
+/**
+ * 新格式夹具在子进程里造(它 import 契约包的 `.ts` 源码,要 `tsx`;门自己仍是纯 node)。夹具的命令行只认
+ * `--profile`,覆盖项(`NEXT_FIXTURE_OPTIONS`)要经 `seedNextStore(store, options)` 递,所以这里用 `-e` 现写两行
+ * 去调它,stdout 末行照夹具命令行的形打 `{ seeded, verified }`(`verifyNextStore` 不对就抛,子进程非零退出)。
+ */
+function seedNextFixture(store) {
+  const code = [
+    `import { seedNextStore, verifyNextStore } from ${JSON.stringify(pathToFileURL(NEXT_FIXTURE).href)}`,
+    'const [store, raw] = process.argv.slice(1)',
+    'const seeded = seedNextStore(store, JSON.parse(raw))',
+    'process.stdout.write(JSON.stringify({ seeded, verified: verifyNextStore(store, seeded) }) + "\\n")',
+  ].join('\n')
+  const result = spawnSync(process.execPath,
+    ['--import', 'tsx', '--input-type=module', '-e', code, store, JSON.stringify(NEXT_FIXTURE_OPTIONS)],
+    { cwd: appRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+  if (result.status !== 0) {
+    throw new Error(`新格式夹具没造出来(退出码 ${result.status}):\n${(result.stderr ?? '').slice(-3000)}`)
+  }
+  return JSON.parse(result.stdout.trim().split('\n').pop())
+}
+
+/** 假 provider 这一趟收到的每一发,按「记号 · 第几次工具往返 · 模型 · system 开头」归并打出来(判词在 `mainNext` 头上)。 */
+function printProviderLog(log) {
+  const groups = new Map()
+  for (const r of log) {
+    const key = `${r.mark || '(无记号,两帧收尾)'} · 工具往返 ${r.toolTurns} · ${r.model ?? '—'}`
+      + `${r.system ? ` · system「${r.system}…」` : ''}`
+    groups.set(key, (groups.get(key) ?? 0) + 1)
+  }
+  console.log(`\n[tail-jitter] 假 provider 这一趟收到 ${log.length} 发:`)
+  for (const [key, n] of groups) console.log(`  ${key} ×${n}`)
+}
+
+/**
+ * **新后端档**(S4-b 笔 11:开关 `ONETHING_BACKEND_NEXT=1`,真店规模的新账本上跑通)。
+ *
+ * 量的是同一份壳 DOM,所以 `measureSessions` 整段两档共用 —— 取样口、窗口、判据、预算一格不改;不同的只有
+ * 「把这台桌面与这两条会话摆出来」那一段:
+ *  · **起法**照 `gate-next-chat-layout.mjs`:共用件 `createGateRun()` / `prepareArtifacts()`(产物进门自己的构建目录)/
+ *    `nextGateEnv()` / `run.launchDesktop()`(屏外、临时 user-data-dir、`file` 档钥匙)/ dev 档 `run.startViteDev()`。
+ *    后端是桌面自己拉起的那一台(产品路径),门只经契约(`nextCall`,契约在 `packages/contract/session.ts`)跟它说话;
+ *  · **夹具**:真店档在桌面起来之前直写新格式的 store(`seedNextFixture`),被量的是夹具里那条大会话;短会话档经
+ *    契约 `session.create` 建一条空会话。热身那条两档都经契约建。新后端档的冷载只取最新那一页(`session.page`
+ *    24 条,笔 11),所以真店档开量时列里是 28 格左右而不是旧档那几百格 —— 那是产品今天的形,不是夹具没起来;
+ *    ③ 要的前提「开量时列已经填满视口」照样成立(那一页就有好几屏);
+ *  · **假 provider** 照用 `startProvider`:新后端的 DeepSeek 扩展认 `ONETHING_NEXT_DEEPSEEK_BASE`(只认 127.0.0.1)
+ *    与 `ONETHING_NEXT_DEEPSEEK_KEY`,再经契约 `session.setModel` 把两条会话换成 `deepseek / deepseek-chat`。
+ *    `reasoning_content` 由 `provider/provider-openai-chat.ts` 的基类逐增量读,与模型声明的思考档无关(档位只改
+ *    请求体),所以思考那一段用 `deepseek-chat` 照样上屏,不必换 `deepseek-reasoner`;
+ *  · **假 provider 认记号的那段判据在新后端下仍成立**,三条理由:①会话都**建时带标题**(夹具那条本来就有),
+ *    `auto-title` 只给没标题的会话起名 —— 不然收场后会多一发带着用户原话(也就带着记号)的起名请求;
+ *    ②`burst` 那张工具卡在聊天会话里**当场被拒**(没有工作目录,`toolkit-runner` 在权限桌与 `tool-review`
+ *    之前就答 `NO_WORKDIR_REFUSAL`,不出权限卡、不发审查请求),工具结果照样是一条 `role: 'tool'`,第二发的
+ *    `toolTurns` 照旧是 1;③大会话账本末尾是一条 `session/compacted`,发出去的历史里没有旧轮的 `role: 'tool'`,
+ *    `toolTurns` 从 0 数起,压缩闸也不越线、不多发摘要请求。另有一发是新后端独有的:`translate` 扩展每轮收场后
+ *    把助手的回答交会话的模型去译(system「Translate the user…」),它的用户消息是回答原文、不带记号,照判据
+ *    两帧收尾 —— 这正是判据想要的(不给它配额,也不吐一轮正文)。这几条都不靠推:这一档假 provider 记账
+ *    (`state.log`),收场后逐发打出来;
+ *  · **`--diag` 不支持**:那一档的页面补丁与 rAF 对照是 P1d 查斜坡产地的家伙,要用请在旧档跑;
+ *  · 收尸照共用件 `closeAll()`(窗 → vite → 桌面拉起的那台后端 → 临时目录);残留自查不扫进程表,只问门自己
+ *    起的三样还在不在:vite 端口、窗的 pid、临时 store 发现文件里那台后端的 pid。
+ */
+async function mainNext() {
+  if (DIAG) {
+    console.error('[tail-jitter] --next 档不支持 --diag(判词在 mainNext 头上);诊断档请在旧档跑')
+    process.exit(2)
+  }
+  const run = createGateRun()
+  const providerState = { log: [] }
+  let provider
+  const spawned = { appPid: null, backendPid: null }
+  try {
+    console.log(`\n[tail-jitter] 档位:${LANE_TAG} · dpr 钉 ${DPR}(ONETHING_BACKEND_NEXT=1)`)
+    console.log('[tail-jitter] 门自己的产物(不碰 dist/ 与 dist-electron/)')
+    const artifacts = prepareArtifacts({ buildDir: NEXT_BUILD_DIR, build: !process.argv.includes('--no-build'), renderer: PROD })
+    console.log(`  构建目录:${NEXT_BUILD_DIR}`)
+    const nextStore = await run.tempDir('jit-next-store-')
+    const shellStore = await run.tempDir('jit-next-shell-')
+    const userDataDir = await run.tempDir('jit-next-udd-')
+    /* 共用件只在 `startStandaloneBackend` 里登记 store;这一档的后端是桌面拉起的,收尸单上自己记一笔。 */
+    run.stores.push(nextStore)
+    provider = await startProvider(providerState)
+
+    let seeded
+    if (BIG) {
+      seeded = seedNextFixture(nextStore).seeded
+      const { large } = seeded
+      console.log(`[tail-jitter] 超量夹具(新格式)${(large.bytes / 1024 / 1024).toFixed(1)}MB / ${large.messages} 条`
+        + ` / ${large.toolCalls} 次工具调用 / ${large.blobs} 个 blob(会话 ${large.sessionId})`)
+    }
+
+    let devServerUrl
+    if (!PROD) {
+      ;({ url: devServerUrl } = await run.startViteDev({ port: NEXT_DEV_PORT, cacheDir: path.join(NEXT_BUILD_DIR, 'vite-cache') }))
+      console.log(`[tail-jitter] dev 档渲染层:${devServerUrl}`)
+    }
+    const env = {
+      ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }),
+      ONETHING_NEXT_DEEPSEEK_BASE: `http://127.0.0.1:${provider.address().port}`,
+      ONETHING_NEXT_DEEPSEEK_KEY: NEXT_DEEPSEEK.key,
+    }
+    const { app, page, cdp } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
+    spawned.appPid = app.process()?.pid ?? null
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: DPR, mobile: false,
+    })
+    await page.addInitScript(LEAF_PROBE)
+    await page.evaluate(LEAF_PROBE)
+    const connected = await waitFor('渲染层连上新后端', async () => {
+      const v = await page.evaluate(() => window.__d0 ?? null)
+      return v && (v.rpcOk || v.error) ? v : undefined
+    }, OPEN_TIMEOUT_MS)
+    if (connected.backend !== 'next' || connected.rpcOk !== true) {
+      throw new Error(`连上的不是新后端,或往返没成:${JSON.stringify(connected)}`)
+    }
+    const record = await waitFor('桌面拉起的那台新后端写出发现文件', () => readNextDiscovery(nextStore))
+    spawned.backendPid = record.pid ?? null
+    await waitFor('DeepSeek 扩展登记好了(假 provider 接在它上面)', async () => {
+      const listed = await nextCall(record, 'models', 'list', { providerId: NEXT_DEEPSEEK.providerId }).catch(() => null)
+      return listed?.models?.some((m) => m.id === NEXT_DEEPSEEK.modelId) ? true : undefined
+    }, 30_000)
+    const warmId = (await nextCall(record, 'session', 'create', { title: '抖动门 · 热身' })).id
+    const sessionId = BIG ? seeded.large.sessionId : (await nextCall(record, 'session', 'create', { title: '抖动门' })).id
+    for (const id of [warmId, sessionId]) {
+      await nextCall(record, 'session', 'setModel', { sessionId: id, providerId: NEXT_DEEPSEEK.providerId, modelId: NEXT_DEEPSEEK.modelId })
+    }
+    console.log(`[tail-jitter] 会话:热身 ${warmId} · 被量 ${sessionId}`
+      + `(都换成 ${NEXT_DEEPSEEK.providerId} / ${NEXT_DEEPSEEK.modelId} → 假 provider :${provider.address().port})`)
+    console.log(`[tail-jitter] 帧环境(只报不判):${describeFrameEnvironment(await readFrameEnvironment(app, page))}`)
+
+    /*
+     * 打开一条会话:与旧档同一个意思(叫出会话列表 → 点那一行 → 等聊天区就位 → 把列表收走,量的时候聊天区独占),
+     * 手法换成新会话列表的形(真机第一趟撞出来的):
+     *  · 新列表是左边一格**架子**(`SessionSidebar`),收起 ≠ 关闭 —— 收起时行照旧在 DOM 里、只是整片 `inert`
+     *    (壳 CLAUDE.md「收起 ≠ 关闭」),所以旧档那句「行不在就点 Dock 瓦」在这里永远不点;而共用件的
+     *    `ensureOverview` 把 `inert` 读成「在另一种模式里」去点模式页签,在收起的架子上会来回点到超时。
+     *    所以先看那一行是不是在**收起的架子**(`[data-shelf-collapsed]`)里,是就点 Dock 瓦把它召回来,
+     *    再交给 `ensureOverview`(它管两种模式与「刚经契约建的那一行还没推到」);
+     *  · Dock 瓦是**召唤**不是开关:架子开着而焦点不在它上面时第一下只是把焦点送过去,第二下才收起。
+     *    所以「收走」按结果判(那一行落进 `[data-shelf-collapsed]`),最多点三下。
+     */
+    const rowShelf = (id) => page.evaluate((x) => {
+      const el = document.querySelector(`[data-testid="session-row-${x}"]`)
+      if (!el) return 'absent'
+      return el.closest('[data-shelf-collapsed]') ? 'collapsed' : 'open'
+    }, id)
+    const openSession = async (id) => {
+      if ((await rowShelf(id)) === 'collapsed') {
+        await clickTestId(page, 'dock-tile-sessions')
+        await waitFor('会话列表那格架子召回来', async () => ((await rowShelf(id)) === 'open' ? true : undefined), 10_000)
+      }
+      await ensureOverview(page, `session-row-${id}`)
+      await clickTestId(page, `session-row-${id}`)
+      await waitFor('聊天区就位', () => page.evaluate(() =>
+        Boolean(window.__jLeaf().querySelector('[data-testid="chat-stream"]'))))
+      for (let n = 0; n < 3 && (await rowShelf(id)) !== 'collapsed'; n += 1) {
+        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+        await delay(600)
+      }
+      if ((await rowShelf(id)) !== 'collapsed') throw new Error('会话列表那格架子收不走(点了三下 Dock 瓦)')
+      await delay(800)
+    }
+    await measureSessions({ page, cdp, warmId, sessionId, openSession })
+  } finally {
+    printProviderLog(providerState.log)
+    await run.closeAll()
+    if (provider) {
+      provider.closeAllConnections?.()
+      await new Promise((resolve) => provider.close(resolve))
+    }
+  }
+
+  const left = [
+    ...(!PROD && (await portConnects('127.0.0.1', NEXT_DEV_PORT)) ? [`vite :${NEXT_DEV_PORT}`] : []),
+    ...(spawned.appPid && pidAlive(spawned.appPid) ? [`窗 pid ${spawned.appPid}`] : []),
+    ...(spawned.backendPid && pidAlive(spawned.backendPid) ? [`后端 pid ${spawned.backendPid}`] : []),
+  ]
+  console.log(left.length
+    ? `\n[tail-jitter] **残留自查:还有 ${left.length} 样** —— ${left.join('、')}`
+    : '\n[tail-jitter] 残留自查:干净(vite 端口、窗、桌面拉起的那台后端)')
+
+  if (failures.length) {
+    console.error(`\n[tail-jitter] FAILED(${LANE_TAG})—— ${failures.length} 条:\n  ${failures.join('\n  ')}`)
+    process.exit(1)
+  }
+  console.log(`\n[tail-jitter] ok(${LANE_TAG})—— 「正在生成」那一格画出来的位置只占一个设备像素行`)
 }
 
 main().catch((error) => {

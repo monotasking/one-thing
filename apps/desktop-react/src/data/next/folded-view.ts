@@ -1,4 +1,4 @@
-import { branchTimeline, messagesOnBranch, onBranchChain, type TimelineUser } from '@onething/contract/session-branch'
+import { branchTimeline, onBranchChain, onChain, type TimelineUser } from '@onething/contract/session-branch'
 import type {
   FoldedAssistantMessage,
   FoldedBranch,
@@ -17,6 +17,7 @@ import { formatBytes } from '../../format/quantity'
 import { t, type MessageKey } from '../../i18n'
 import type { LedgerNotice, ProjectedBranches, ProjectedMessage, ProjectedTurnContext } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
+import type { LoadedRange } from './session-pages'
 
 /**
  * **新后端的折账 → 屏幕上那棵消息树**(S4-b 笔 2 立,笔 6a 把工具卡与大内容画全,笔 6b 补折痕、通知、插话、排队、
@@ -78,6 +79,15 @@ import type { ChatToolResultRef } from '../page-results'
  * 从这里分出去的几条(第一条是它本来所在的那条,其余按开出来的先后)与此刻看的是第几条,聊天区照它画「‹ 2 / 3 ›」。
  * 只认从**用户消息**开出去的叉(重试就是这样开的);从回答或从头开出去的(「改了再发」,S4-b 不做)不画控件。
  *
+ * ── 部分折账(笔 11)──────────────────────────────────────────────────────
+ * 机器手里可能只是几页(`session.page` 拼起来的,`session-pages.ts`):最新那一页、翻上来的几页、流上后来到的记录。
+ * 摆法一个字不变,只多看 `ViewExtras.loaded` 那三格已装载那一段**之前**的事实:
+ *  · 哪些消息、通知算这条分支上的,按页答的那条链判(`onChain(loaded.chain)`)—— 部分折账里缺分叉点那条消息时,契约的
+ *    `onBranchChain` / `branchTimeline` 会把父分支分叉之后的消息也算进来(它们可能是流上后来到的);
+ *  · 压缩折痕数「压了几条」加上 `messagesBefore`;落点在更早那一页的压缩,等那一页翻上来才画(落点不在手里就不摆);
+ *  · 第一轮的上下文更新折痕跟 `blocksBefore`(之前最后一轮的环境块)比,不跟空的比。
+ * 一页页拼起来摆出来的,与整份摆出来的逐字相等(`folded-view.test.ts` 拿金样与大夹具钉着)。
+ *
  * ── 这一笔不画什么 ────────────────────────────────────────────────────────
  *  · 删了的消息不画;助手产的图画成旧形的 blob 引用。用户消息的附件(笔 9)摆成旧形的附件那一格,预览与两种标记按
  *    `slot` 去问(`next/attachment-preview-next.ts`),这里不读盘。
@@ -127,6 +137,11 @@ export interface ViewExtras {
   readonly fullOutputs?: ReadonlyMap<string, FullOutput>
   /** 摆哪条分支(笔 7);缺席 = 根分支。机器保证它在折账里。 */
   readonly branchId?: string
+  /**
+   * 手里是一份部分折账(笔 11,按页拼的)时,这条分支已装载那一段之前的事实(判词在文件头「部分折账」)。缺席 = 整份。
+   * 机器保证同一段的这一格是同一个对象(摆放按它的身份记)。
+   */
+  readonly loaded?: LoadedRange
 }
 
 export interface FoldedView {
@@ -201,7 +216,7 @@ interface Asks {
  * 整棵树。`live` 是机器手里那张在飞表(键随意,值是块);只有根分支上正在长的那条助手消息会吃它。
  */
 export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], extras: ViewExtras = {}): FoldedView {
-  const layout = layoutOf(fold, extras.branchId ?? ROOT_BRANCH_ID)
+  const layout = layoutOf(fold, extras.branchId ?? ROOT_BRANCH_ID, extras.loaded)
   const byRun = groupLiveByRun(live)
   const asks = asksOf(fold.permissions)
   const messages: ProjectedMessage[] = []
@@ -275,10 +290,10 @@ interface Layout {
 const NO_NOTICES: readonly LedgerNotice[] = Object.freeze([])
 const NO_RUNS: ReadonlySet<string> = new Set()
 /**
- * 摆放只看折账与分支,按 (折账对象, 分支) 记(两条记录之间每帧推屏都命中;来一条记录换一个折账对象,重排一次;
- * 切分支是同一份折账上的另一格,切回来还是那一份)。
+ * 摆放只看折账、分支与已装载那一段之前的事实,按 (折账对象, 分支) 记、那一格(`loaded`)按对象身份比(两条记录之间
+ * 每帧推屏都命中;来一条记录换一个折账对象,重排一次;切分支是同一份折账上的另一格,切回来还是那一份)。
  */
-const layoutCache = new WeakMap<FoldedSession, Map<string, Layout>>()
+const layoutCache = new WeakMap<FoldedSession, Map<string, { readonly loaded: LoadedRange | undefined; readonly layout: Layout }>>()
 
 function slotId(slot: Slot): string {
   if (slot.kind === 'seam') return `${COMPACT_SEAM_ID_PREFIX}${slot.compaction.seq}`
@@ -300,13 +315,15 @@ interface RunGroup {
 
 type Group = { readonly user: TimelineUser } | { readonly run: RunGroup }
 
-function layoutOf(fold: FoldedSession, branchId: string): Layout {
-  const byBranch = layoutCache.get(fold) ?? new Map<string, Layout>()
+function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | undefined): Layout {
+  const byBranch = layoutCache.get(fold) ?? new Map<string, { readonly loaded: LoadedRange | undefined; readonly layout: Layout }>()
   layoutCache.set(fold, byBranch)
   const hit = byBranch.get(branchId)
-  if (hit) return hit
-  const timeline = branchTimeline(fold, branchId)
-  const visible = messagesOnBranch(fold, branchId).filter((m) => !m.deleted)
+  if (hit && hit.loaded === loaded) return hit.layout
+  // 哪些算这条分支上的:整份按折账自己的链(契约 `onBranchChain`),部分折账按页答的那条链(判词在文件头「部分折账」)。
+  const onBranch = loaded ? onChain(loaded.chain) : onBranchChain(fold, branchId)
+  const timeline = loaded ? branchTimeline(fold, branchId).filter((entry) => onBranch(entry.message)) : branchTimeline(fold, branchId)
+  const visible = fold.messages.filter((m) => onBranch(m) && !m.deleted)
   const forks = forksOf(fold.branches)
   const chain = chainOf(fold.branches, branchId)
   const placedIds = new Set(timeline.map((entry) => entry.message.id))
@@ -316,7 +333,8 @@ function layoutOf(fold: FoldedSession, branchId: string): Layout {
   // 时间线上同一轮挨着的几步合成一段;被话隔开就是新的一段(续写)。
   const groups: Group[] = []
   const blocks = new Map<string, BlockPair>()
-  let prevBlocks: readonly TurnBlock[] | null = null
+  // 已装载那一段的第一轮跟它之前最后一轮的环境块比(整份时之前什么都没有)。
+  let prevBlocks: readonly TurnBlock[] | null = loaded?.blocksBefore ?? null
   let firstWordsSinceStep: FoldedUserMessage | null = null
   const runsSeen = new Set<string>()
   for (const entry of [...timeline, ...unplaced]) {
@@ -345,12 +363,14 @@ function layoutOf(fold: FoldedSession, branchId: string): Layout {
   for (const group of groups) if ('run' in group) segmentCount.set(group.run.message.id, (segmentCount.get(group.run.message.id) ?? 0) + 1)
 
   // 落点在这条分支可见消息里的压缩每一次各一道(与旧界面同:一次压缩一条标记);折账里按落账次序,也就是 seq 次序。
+  // 条数从这条分支的开头数:部分折账加上已装载那一段之前的条数;落点不在手里的(在更早那一页)等它翻上来再画。
+  const before = loaded?.messagesBefore ?? 0
   const positions = new Map(visible.map((m, index) => [m.id, index]))
   const seams: Array<Extract<Slot, { kind: 'seam' }>> = fold.compactions.flatMap((compaction) => {
     const at = positions.get(compaction.throughMessageId)
-    return at === undefined ? [] : [{ kind: 'seam' as const, compaction, count: at + 1 }]
+    return at === undefined ? [] : [{ kind: 'seam' as const, compaction, count: before + at + 1 }]
   })
-  const notices = fold.notices.filter(onBranchChain(fold, branchId))
+  const notices = fold.notices.filter(onBranch)
 
   const slots: Slot[] = []
   const rows: LedgerNotice[] = []
@@ -421,7 +441,7 @@ function layoutOf(fold: FoldedSession, branchId: string): Layout {
     // 每一轮至少摆出一段(最后一段总画),所以排过的轮就是在屏上的轮。
     shownRuns: shown.size === 0 ? NO_RUNS : new Set(shown.keys()),
   }
-  byBranch.set(branchId, layout)
+  byBranch.set(branchId, { loaded, layout })
   return layout
 }
 

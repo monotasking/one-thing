@@ -67,23 +67,49 @@
  *     —— 同一条判词的新形。
  *  ③ **每轮开录前回到底**:人发下一条消息时是在底部,夹具要摆回那个姿势。
  *
+ * ── `--next`:新后端档(S4-b 笔 11)──────────────────────────────────────────
+ * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(`packages/backend-next`),同样两档、同样八个
+ * 场景、同样十二格判据与预算(一格不改)。起法照 `gate-next-chat-layout.mjs`,全走共用件
+ * `scripts/lib/next-desktop-harness.mjs`:产物进门自己的构建目录(不碰 `dist/` 与 `dist-electron/`)、
+ * 新旧 store / `--user-data-dir` 全是临时目录、`file` 档钥匙、屏外档;dev 档的 vite 照用 `DEV_PORT`
+ * (`ONETHING_GATE_VITE_PORT`,绝不是 5175),缓存目录在构建目录下;`finally` 里 `closeAll()`。
+ *  · **超量夹具**换成新格式的 `scripts/lib/seed-large-ledger-next.mjs`(大会话 400 条 / 900 次工具调用 /
+ *    ≥50MB / 22 个 blob,末尾一次压缩;要 `tsx`,子进程里跑)。覆盖两格:大会话是**编程会话**(工作目录是
+ *    门的临时目录 —— 新后端的 bash 只在带工作目录的会话里有),小会话 `fillers: 0`(这道门不量列表,
+ *    旧档那份 store 里也只有两条会话);
+ *  · **短会话**经契约 `session.create` 建(同样是编程会话、工作目录是门的临时目录、带标题);
+ *  · **假 provider 照用门自己的 `startProvider`**:新后端的 DeepSeek 扩展认 `ONETHING_NEXT_DEEPSEEK_BASE`
+ *    (只认 `http://127.0.0.1:<端口>`)与 `ONETHING_NEXT_DEEPSEEK_KEY`,两条会话经 `session.setModel` 换到
+ *    `deepseek/deepseek-chat`(思考走 `reasoning_content`,OpenAI Chat 协议那一层不看模型档位,照收)。
+ *    记号的判据在新后端下仍成立(冒烟实测过请求形):环境块是一条 `role: 'system'`,不落在最后一条 user 里;
+ *    工具那一支的 `role: 'tool'` 照旧逐发 0 / 1 / 2;超量那条会话末尾压过一次,历史里没有旧的 `tool`;
+ *    两条会话都带标题,自动起名不发;**自动翻译**(缺省开)每轮收场后多打一发,它的 user 是助手的回答、
+ *    不带记号,假 provider 当场两帧收尾,不占配额;自动压缩这几轮够不着阈值(思考不计入估算);
+ *  · **「思考→工具→思考」照跑**:两条会话 `session.setYolo` 开着、设置 `tool-review` 的 `enabled: false`
+ *    (审查员是假 provider,结论读不出来就否决 —— `gate-next-chat.mjs` ⑧⑫ 同一手)。那一档跑完经契约
+ *    `session.page` 把两次 bash 的结果读回来打出来(只报):工具真的跑了,那一档量的才是真的工具卡;
+ *  · 残留自查不跑 `ps`:按这一趟拉起的 Electron 与新后端的 pid、vite 端口、假 provider 逐个问。
+ *
  * 跑法:`npm run gate:stream-geometry` / `... -- --prod`
  * (仓根先 `bun run server:build`;两档都要先 `npm run electron:build`,
  *  `--prod` 还要 `npm run app:build`。)
+ *   `... -- --next` / `... -- --next --prod` —— 新后端档(自己打产物,不要上面那几步);
+ *   `--no-build` / `--build-dir=<目录>` 复用上一趟的产物 / 换构建目录(缺省与 `gate:next-chat` 同一个)。
  */
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import http from 'node:http'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 import { geometryLogCollector } from './lib/geometry-log-collector.mjs'
+import { createGateRun, nextCall, nextGateEnv, pidAlive, prepareArtifacts, readNextDiscovery } from './lib/next-desktop-harness.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
@@ -92,6 +118,19 @@ const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
 
 const PROD = process.argv.includes('--prod') || process.env.ONETHING_GATE_DIST === '1'
 const LANE = PROD ? 'prod' : 'dev'
+/** `--next`:新后端档(判词在文件头那一节)。不带它时下面这几格一个都不读。 */
+const NEXT = process.argv.includes('--next')
+/** 读数与结论那几行上的档名:旧档逐字是 `dev` / `prod`,新后端档前面多一个 `next-`。 */
+const LANE_LABEL = NEXT ? `next-${LANE}` : LANE
+const NEXT_BUILD_DIR = path.resolve(
+  process.argv.find((arg) => arg.startsWith('--build-dir='))?.slice('--build-dir='.length)
+  || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
+const NEXT_BUILD = !process.argv.includes('--no-build')
+const NEXT_FIXTURE = path.join(appRoot, 'scripts/lib/seed-large-ledger-next.mjs')
+/** 新后端那一家:DeepSeek 扩展,base 指门自己的假 provider;钥匙是随便一个测试串(假 provider 不看它)。 */
+const NEXT_PROVIDER_ID = 'deepseek'
+const NEXT_MODEL_ID = 'deepseek-chat'
+const NEXT_FAKE_KEY = 'sk-stream-geometry-gate-fake'
 /**
  * dev 档的 vite 端口。**不是 5175**(用户自己的 `app:dev` 占着),也避开
  * 5196(`gate:send-flow`)与 5203(`probe-layout-shift`)—— 这三只可能同机并跑。
@@ -555,6 +594,29 @@ async function rpc(record, domain, method, payload = {}) {
   if (!body || body.ok !== true) throw new Error(`rpc ${domain}.${method} 失败:${JSON.stringify(body?.error ?? body)}`)
   return body.data
 }
+
+/**
+ * **新后端档的超量夹具**(`--next`)。夹具要 `tsx`(契约包是 `.ts` 源码),所以在子进程里跑 —— 与
+ * `gate-next-chat-layout.mjs` 的 `seedFixture` 同一手;不同的只是这里要传覆盖(`seedNextStore(store, options)`),
+ * 而夹具的命令行只认 `--profile`,于是子进程跑一小段 `-e`,import 的是**同一份**夹具。答 `{ seeded, verified }`。
+ */
+function seedNextFixture(store, options) {
+  const code = [
+    `import { seedNextStore, verifyNextStore } from ${JSON.stringify(pathToFileURL(NEXT_FIXTURE).href)}`,
+    'const [store, options] = process.argv.slice(1)',
+    'const seeded = seedNextStore(store, JSON.parse(options))',
+    'process.stdout.write(JSON.stringify({ seeded, verified: verifyNextStore(store, seeded) }) + "\\n")',
+  ].join('\n')
+  const result = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code, store, JSON.stringify(options)], {
+    cwd: appRoot,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  if (result.status !== 0) throw new Error(`新后端夹具没造出来(退出码 ${result.status}):\n${(result.stderr ?? '').slice(-3000)}`)
+  return JSON.parse(result.stdout.trim().split('\n').pop())
+}
+
+const mbOf = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)}MB`
 
 /**
  * **屏上那一片会话叶** —— 这道门每一句查询的根(判词与 `gate-send-flow` 的
@@ -1515,25 +1577,33 @@ function report(name, m) {
 }
 
 async function main() {
-  if (!existsSync(serverEntry)) {
-    console.error(`[stream-geometry] 找不到 ${path.relative(repoRoot, serverEntry)} —— 先在仓根跑 \`bun run server:build\``)
-    process.exit(1)
-  }
-  if (!existsSync(mainEntry)) {
-    console.error('[stream-geometry] 找不到主进程产物 —— 先跑 `npm run electron:build`')
-    process.exit(1)
-  }
-  if (PROD && !existsSync(path.join(appRoot, 'dist/index.html'))) {
-    console.error('[stream-geometry] --prod 档找不到 `dist/index.html` —— 先跑 `npm run app:build`')
-    process.exit(1)
+  /* 新后端档自己打产物(`prepareArtifacts`),旧档这三样产物它一样都不读。 */
+  if (!NEXT) {
+    if (!existsSync(serverEntry)) {
+      console.error(`[stream-geometry] 找不到 ${path.relative(repoRoot, serverEntry)} —— 先在仓根跑 \`bun run server:build\``)
+      process.exit(1)
+    }
+    if (!existsSync(mainEntry)) {
+      console.error('[stream-geometry] 找不到主进程产物 —— 先跑 `npm run electron:build`')
+      process.exit(1)
+    }
+    if (PROD && !existsSync(path.join(appRoot, 'dist/index.html'))) {
+      console.error('[stream-geometry] --prod 档找不到 `dist/index.html` —— 先跑 `npm run app:build`')
+      process.exit(1)
+    }
   }
 
-  const store = await mkdtemp(path.join(tmpdir(), 'geo-store-'))
-  const userDataDir = await mkdtemp(path.join(tmpdir(), 'geo-udd-'))
+  const store = NEXT ? null : await mkdtemp(path.join(tmpdir(), 'geo-store-'))
+  const userDataDir = NEXT ? null : await mkdtemp(path.join(tmpdir(), 'geo-udd-'))
   const providerState = {}
   let provider; let server; let app; let vite
-  const geometryLog = geometryLogCollector('stream-geometry', PROD ? 'prod' : 'dev')
-  const readings = { lane: LANE, viewport: VIEWPORT, scenarios: {}, jump: {} }
+  /** 新后端档的收尸单(共用件)与残留自查要问的那几只 pid;旧档两格都是 null。 */
+  const nextRun = NEXT ? createGateRun() : null
+  const nextResidue = { electronPid: null, backendPid: null }
+  /** 新后端档:桌面拉起的那台后端的发现记录(经契约摆会话、读回工具结果用)。 */
+  let nextRecord = null
+  const geometryLog = geometryLogCollector('stream-geometry', NEXT ? LANE_LABEL : PROD ? 'prod' : 'dev')
+  const readings = { lane: LANE_LABEL, viewport: VIEWPORT, scenarios: {}, jump: {} }
 
   const startCore = async () => {
     const child = spawn(process.execPath, [serverEntry], {
@@ -1561,79 +1631,200 @@ async function main() {
   }
 
   try {
-    console.log(`\n[stream-geometry] 渲染层档位:${LANE}`)
-    console.log('\n[1/5] 起假 provider + core,建两条会话')
-    provider = await startProvider(providerState)
-    writeFileSync(path.join(store, 'settings.json'), JSON.stringify({
-      ai: (() => {
-        const ai = fakeProviderAiSettings(provider.address().port)
-        const caps = ai.providers.deepseek.modelCapabilitiesByModel['deepseek-chat']
-        caps.reasoning = true
-        caps.tools = true
-        return ai
-      })(),
-      tools: {
-        enableToolCalls: true,
-        permissionMode: 'dangerously-allow-all',
-        bash: { enableSandbox: false, confirmDangerousCommands: false },
-      },
-      diagnostics: { enabled: false },
-    }, null, 2))
+    /** 两档共用的那几格:窗、CDP、两条会话、超量那条起底要等几条。 */
+    let page; let cdp; let shortId; let bigId; let bigExpect
+    if (NEXT) {
+      console.log(`\n[stream-geometry] 渲染层档位:${LANE} · 新后端档(ONETHING_BACKEND_NEXT=1)`)
+      console.log('\n[1/5] 门自己的产物(不碰 dist/ 与 dist-electron/)')
+      const artifacts = prepareArtifacts({ buildDir: NEXT_BUILD_DIR, build: NEXT_BUILD, renderer: PROD })
+      console.log(`      构建目录:${NEXT_BUILD_DIR}`)
+      const nextStore = await nextRun.tempDir('geo-next-store-')
+      const shellStore = await nextRun.tempDir('geo-next-shell-store-')
+      const nextUserData = await nextRun.tempDir('geo-next-udd-')
+      const shortWork = await nextRun.tempDir('geo-next-work-short-')
+      const bigWork = await nextRun.tempDir('geo-next-work-big-')
+      /*
+       * 收尸单只在 `startStandaloneBackend` 里登记 store,而这道门不预起后端 —— 自己登记一笔,
+       * `closeAll()` 才会按这份临时 store 的发现文件把**窗拉起的那台**新后端也收掉。
+       */
+      nextRun.stores.push(nextStore)
 
-    let core = await startCore()
-    server = core.child
-    const shortId = (await rpc(core.record, 'sessions', 'create', { name: '几何门 · 短会话' }))?.session?.id
-    const bigId = (await rpc(core.record, 'sessions', 'create', { name: '几何门 · 超量(400 条)' }))?.session?.id
-    if (!shortId || !bigId) throw new Error('会话没建出来')
+      console.log('[2/5] 超量夹具:直接写新格式的账本、blob 与索引(后端停着),写完契约 foldAll 自检')
+      const fixtureAt = Date.now()
+      const { seeded, verified } = seedNextFixture(nextStore, { large: { kind: 'coding', workdir: bigWork }, fillers: 0 })
+      const big = seeded.large
+      readings.nextFixture = {
+        sessionId: big.sessionId, bytes: big.bytes, messages: big.messages, toolCalls: big.toolCalls,
+        blobs: big.blobs, sessions: seeded.sessions, verifiedMessages: verified.large.messages, ms: Date.now() - fixtureAt,
+      }
+      console.log(`      超量夹具 ${mbOf(big.bytes)} / ${big.messages} 条 / ${big.toolCalls} 次工具调用 / ${big.blobs} 个 blob`
+        + `(编程会话;自检折出 ${verified.large.messages} 条;整个 store ${seeded.sessions} 条会话;造 ${readings.nextFixture.ms}ms)`)
+      bigId = big.sessionId
+      bigExpect = big.messages
 
-    console.log('[2/5] 停 core,给超量那一条直写账本,再起回来')
-    await stopCore(server)
-    /* 真店规模夹具的缺省档(≥50MB / 400 条 / 900 张工具卡)—— 与 gate:send-flow 同一份。 */
-    const seeded = seedLargeLedger(store, bigId, {})
-    console.log(`      超量夹具 ${(seeded.bytes / 1024 / 1024).toFixed(1)}MB / ${seeded.messages} 条`)
-    core = await startCore()
-    server = core.child
+      provider = await startProvider(providerState)
+      let devServerUrl
+      if (PROD) {
+        console.log('[3/5] prod 档:吃门自己构建目录里那份 dist,不起 vite')
+      } else {
+        console.log(`[3/5] 起 vite dev(端口 ${DEV_PORT},不是 5175;缓存目录在构建目录下)`)
+        ;({ url: devServerUrl } = await nextRun.startViteDev({ port: DEV_PORT, cacheDir: path.join(NEXT_BUILD_DIR, 'vite-cache') }))
+      }
 
-    let rendererUrl
-    if (PROD) {
-      console.log('[3/5] prod 档:吃 dist/ 产物,不起 vite')
-    } else {
-      console.log(`[3/5] 起 vite dev(端口 ${DEV_PORT},不是 5175)`)
-      const { createServer } = await import('vite')
-      vite = await createServer({
-        configFile: path.join(appRoot, 'vite.config.ts'),
-        server: { port: DEV_PORT, strictPort: true },
-        logLevel: 'warn',
+      console.log('[4/5] 拉起应用(屏外档 · 独立 user-data-dir · ONETHING_BACKEND_NEXT=1),经契约摆两条会话')
+      const launched = await nextRun.launchDesktop({
+        mainEntry: artifacts.mainEntry,
+        env: {
+          ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }),
+          ONETHING_NEXT_DEEPSEEK_BASE: `http://127.0.0.1:${provider.address().port}`,
+          ONETHING_NEXT_DEEPSEEK_KEY: NEXT_FAKE_KEY,
+        },
+        userDataDir: nextUserData,
       })
-      await vite.listen()
-      rendererUrl = vite.resolvedUrls?.local?.[0] ?? `http://127.0.0.1:${DEV_PORT}/`
+      page = launched.page
+      cdp = launched.cdp
+      nextResidue.electronPid = launched.app.process()?.pid ?? null
+      geometryLog.attach(page)
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 0, mobile: false,
+      })
+      await page.addInitScript(LEAF_PROBE)
+      await page.evaluate(LEAF_PROBE)
+      const connected = await waitFor('渲染层连上新后端', async () => {
+        const v = await page.evaluate(() => window.__d0 ?? null)
+        return v && (v.rpcOk || v.error) ? v : undefined
+      }, 90_000)
+      if (connected.backend !== 'next' || connected.rpcOk !== true) {
+        throw new Error(`渲染层连上的不是新后端,或者 RPC 没通:${JSON.stringify(connected)}`)
+      }
+      nextRecord = await waitFor('桌面拉起的那台新后端写出发现文件', () => readNextDiscovery(nextStore))
+      nextResidue.backendPid = nextRecord.pid ?? null
+      /* 工具前审查的审查员是假 provider:结论读不出来就否决(`gate-next-chat.mjs` ⑧⑫ 同一手)。 */
+      await nextCall(nextRecord, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
+      ;({ id: shortId } = await nextCall(nextRecord, 'session', 'create', { title: '几何门 · 短会话', workdir: shortWork }))
+      if (!shortId) throw new Error('短会话没建出来')
+      for (const sessionId of [shortId, bigId]) {
+        const model = await nextCall(nextRecord, 'session', 'setModel', { sessionId, providerId: NEXT_PROVIDER_ID, modelId: NEXT_MODEL_ID })
+        const yolo = await nextCall(nextRecord, 'session', 'setYolo', { sessionId, yolo: true })
+        if (model.providerId !== NEXT_PROVIDER_ID || model.modelId !== NEXT_MODEL_ID || yolo.yolo !== true) {
+          throw new Error(`会话 ${sessionId} 没摆好:setModel ${JSON.stringify(model)} · setYolo ${JSON.stringify(yolo)}`)
+        }
+      }
+      console.log(`      新后端 ${nextRecord.host}:${nextRecord.port}(pid ${nextRecord.pid});短会话 ${shortId}、超量 ${bigId}:`
+        + `都是编程会话(工作目录是门的临时目录)、换到 ${NEXT_PROVIDER_ID}/${NEXT_MODEL_ID}`
+        + `(假 provider :${provider.address().port})、开 YOLO;工具前审查已关`)
+    } else {
+      console.log(`\n[stream-geometry] 渲染层档位:${LANE}`)
+      console.log('\n[1/5] 起假 provider + core,建两条会话')
+      provider = await startProvider(providerState)
+      writeFileSync(path.join(store, 'settings.json'), JSON.stringify({
+        ai: (() => {
+          const ai = fakeProviderAiSettings(provider.address().port)
+          const caps = ai.providers.deepseek.modelCapabilitiesByModel['deepseek-chat']
+          caps.reasoning = true
+          caps.tools = true
+          return ai
+        })(),
+        tools: {
+          enableToolCalls: true,
+          permissionMode: 'dangerously-allow-all',
+          bash: { enableSandbox: false, confirmDangerousCommands: false },
+        },
+        diagnostics: { enabled: false },
+      }, null, 2))
+
+      let core = await startCore()
+      server = core.child
+      shortId = (await rpc(core.record, 'sessions', 'create', { name: '几何门 · 短会话' }))?.session?.id
+      bigId = (await rpc(core.record, 'sessions', 'create', { name: '几何门 · 超量(400 条)' }))?.session?.id
+      if (!shortId || !bigId) throw new Error('会话没建出来')
+
+      console.log('[2/5] 停 core,给超量那一条直写账本,再起回来')
+      await stopCore(server)
+      /* 真店规模夹具的缺省档(≥50MB / 400 条 / 900 张工具卡)—— 与 gate:send-flow 同一份。 */
+      const seeded = seedLargeLedger(store, bigId, {})
+      bigExpect = seeded.messages
+      console.log(`      超量夹具 ${(seeded.bytes / 1024 / 1024).toFixed(1)}MB / ${seeded.messages} 条`)
+      core = await startCore()
+      server = core.child
+
+      let rendererUrl
+      if (PROD) {
+        console.log('[3/5] prod 档:吃 dist/ 产物,不起 vite')
+      } else {
+        console.log(`[3/5] 起 vite dev(端口 ${DEV_PORT},不是 5175)`)
+        const { createServer } = await import('vite')
+        vite = await createServer({
+          configFile: path.join(appRoot, 'vite.config.ts'),
+          server: { port: DEV_PORT, strictPort: true },
+          logLevel: 'warn',
+        })
+        await vite.listen()
+        rendererUrl = vite.resolvedUrls?.local?.[0] ?? `http://127.0.0.1:${DEV_PORT}/`
+      }
+
+      console.log('[4/5] 拉起应用(屏外档 · 独立 user-data-dir)')
+      app = await electron.launch({
+        executablePath: electronBinary,
+        args: [mainEntry, `--user-data-dir=${userDataDir}`],
+        env: {
+          ...process.env,
+          ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
+          ...(rendererUrl ? { ONETHING_REACT_DEV_SERVER_URL: rendererUrl } : {}),
+          ONETHING_GATE_OFFSCREEN: '1',
+        },
+      })
+      page = await app.firstWindow()
+      // 几何断言那几行(只在 `ONETHING_GATE_GEOMETRY_LOG` 在场时收;判词在 lib 那只文件头)。
+      geometryLog.attach(page)
+      cdp = await app.context().newCDPSession(page)
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 0, mobile: false,
+      })
+      await page.addInitScript(LEAF_PROBE)
+      await page.evaluate(LEAF_PROBE)
+      await waitFor('渲染层完成一次 RPC 往返', async () => {
+        const v = await page.evaluate(() => window.__d0 ?? null)
+        return v && v.rpcOk ? v : undefined
+      })
     }
 
-    console.log('[4/5] 拉起应用(屏外档 · 独立 user-data-dir)')
-    app = await electron.launch({
-      executablePath: electronBinary,
-      args: [mainEntry, `--user-data-dir=${userDataDir}`],
-      env: {
-        ...process.env,
-        ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
-        ...(rendererUrl ? { ONETHING_REACT_DEV_SERVER_URL: rendererUrl } : {}),
-        ONETHING_GATE_OFFSCREEN: '1',
-      },
-    })
-    const page = await app.firstWindow()
-    // 几何断言那几行(只在 `ONETHING_GATE_GEOMETRY_LOG` 在场时收;判词在 lib 那只文件头)。
-    geometryLog.attach(page)
-    const cdp = await app.context().newCDPSession(page)
-    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 0, mobile: false,
-    })
-    await page.addInitScript(LEAF_PROBE)
-    await page.evaluate(LEAF_PROBE)
-    await waitFor('渲染层完成一次 RPC 往返', async () => {
-      const v = await page.evaluate(() => window.__d0 ?? null)
-      return v && v.rpcOk ? v : undefined
-    })
+    /**
+     * **新后端档:让那一行真的露在总览里**(`--next`)。新会话列表两种模式(聊天 / 编程)各一张、都常驻 DOM,
+     * 不在场的那一张带 `inert`;总览被 Dock 那块瓦收起来时整块面也是 `inert`。旧档那一句「行在不在 DOM 里」
+     * 在这里答不出「看不看得见」,所以逐次问:露着 → 好了;总览活着、行在另一种模式里 → 点另一格模式
+     * (人会这么点,判词与共用件的 `revealInSessionList` 同一条);总览没开 / 收着 → 点 Dock 那块瓦
+     * (两次点之间隔够 2.5s,免得刚叫出来又被第二下收回去);总览开着但行还没到 → 等推送。
+     */
+    const revealNextRow = async (sessionId) => {
+      const started = Date.now()
+      let tileAt = 0
+      let last = null
+      while (Date.now() - started < 60_000) {
+        last = await page.evaluate((rowId) => {
+          const hidden = (el) => !el || Boolean(el.closest('[inert]'))
+          const row = document.querySelector(`[data-testid="${rowId}"]`)
+          if (row && !hidden(row)) return 'shown'
+          const tabs = document.querySelector('[data-testid="session-mode-tabs"]')
+          const nav = document.querySelector('[data-testid="expose-nav"]')
+          if (hidden(tabs) && hidden(nav)) return 'closed'
+          const other = tabs && !hidden(tabs) ? tabs.querySelector('[role="tab"][aria-selected="false"]') : null
+          if (row && other) {
+            other.click()
+            return 'switching'
+          }
+          return 'waiting'
+        }, `session-row-${sessionId}`)
+        if (last === 'shown') return
+        if (last === 'closed' && Date.now() - tileAt > 2500) {
+          await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+          tileAt = Date.now()
+        }
+        await delay(300)
+      }
+      throw new Error(`超时(60000ms)等待:总览露出 session-row-${sessionId}\n最后一次读数:${last}`)
+    }
 
     /**
      * 打开一条会话,**并且等它真的起完底**。
@@ -1645,13 +1836,17 @@ async function main() {
      * 空会话那一档 `expect` 是 0,那时这一句退化成一次恒真的检查,不必特判。
      */
     const openSession = async (sessionId, expect) => {
-      const rowShown = () => page.evaluate((id) =>
-        Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
-      for (let n = 0; n < 3 && !(await rowShown()); n += 1) {
-        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
-        await delay(600)
+      if (NEXT) {
+        await revealNextRow(sessionId)
+      } else {
+        const rowShown = () => page.evaluate((id) =>
+          Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)), sessionId)
+        for (let n = 0; n < 3 && !(await rowShown()); n += 1) {
+          await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+          await delay(600)
+        }
+        await waitFor('总览画出那一行', rowShown)
       }
-      await waitFor('总览画出那一行', rowShown)
       await clickTestId(page, `session-row-${sessionId}`)
       await waitFor('聊天区就位', () => page.evaluate(() =>
         Boolean(window.__gLeaf().querySelector('[data-testid="chat-stream"]'))))
@@ -1783,7 +1978,17 @@ async function main() {
       const keys = await page.evaluate(() => Array.prototype.slice
         .call(window.__gLeaf().querySelectorAll('[data-testid^="toc-key-"]'))
         .map((el) => el.getAttribute('data-testid')))
-      if (keys.length < 3) return { skipped: `键只有 ${keys.length} 枚,点不出「往上两条」` }
+      if (keys.length < 3) {
+        /*
+         * 新后端档今天一枚键都没有,这一格因此跳过 —— 不是门的事:钢琴键的素材(`data/sessions-source.ts` 的
+         * `markersQuery` / `chaptersQuery`)仍走旧端口 `sessionsPort().getUserMarkers`,新后端没有这条,
+         * `orEmpty` 把失败吞成空表,目录 rail 整个不在场。探针照跑,产品接上之后这一格自动开始判。
+         */
+        const why = NEXT && keys.length === 0
+          ? '(新后端档:钢琴键的素材 markersQuery 仍走旧端口 sessionsPort().getUserMarkers,新后端没有这条,orEmpty 吞成空表,rail 不在场)'
+          : ''
+        return { skipped: `键只有 ${keys.length} 枚,点不出「往上两条」${why}` }
+      }
       const key = keys[keys.length - 3]
       const before = await paintedRead()
       await page.evaluate((x) => {
@@ -1957,10 +2162,32 @@ async function main() {
       { id: 'abort', name: '中途停止', mark: MARKS.abort, during: pressStop },
     ]
 
+    /**
+     * **新后端档:「思考→工具→思考」那一档的工具真的跑了吗**(只报,不进判据)。经契约 `session.page` 读回
+     * 这一轮那条助手消息,把两次 bash 的状态与结果尾巴打出来 —— 工具被拒 / 没跑的话那一档量的是一张错误卡,
+     * 几何读数照样出,得有人看得见这一句。
+     */
+    const reportNextTools = async (lane) => {
+      try {
+        const answer = await nextCall(nextRecord, 'session', 'page', { sessionId: lane.sessionId, limit: 2 })
+        const turn = answer.fold.messages.filter((m) => m.role === 'assistant').at(-1)
+        const tools = (turn?.parts ?? []).filter((p) => p.kind === 'tool').map((p) => ({
+          status: p.status, ok: p.ok, tail: (p.result?.text ?? '').split('\n').filter(Boolean).slice(-2).join(' | '),
+        }))
+        const ran = tools.length === 2 && tools.every((t) => t.status === 'done' && t.ok === true)
+          && tools[0].tail.includes('slow-done') && tools[1].tail.includes('fast-done')
+        readings.nextTools = { ...(readings.nextTools ?? {}), [lane.id]: { status: turn?.status ?? null, ran, tools } }
+        console.log(`      新后端:这一轮 ${turn?.status ?? '(没读到)'},bash ${tools.length} 次`
+          + ` ${JSON.stringify(tools)} —— ${ran ? '两条都真跑了(slow-done / fast-done)' : '⚠ 工具没按假 provider 的剧本跑完,这一档量的不是真工具卡'}`)
+      } catch (error) {
+        console.log(`      新后端:读回工具结果失败(只报):${error?.message ?? error}`)
+      }
+    }
+
     console.log('\n[5/5] 场景')
     const lanes = [
       { id: 'short', name: '短会话', sessionId: shortId, expect: 0 },
-      { id: 'big', name: '超量', sessionId: bigId, expect: seeded.messages },
+      { id: 'big', name: '超量', sessionId: bigId, expect: bigExpect },
     ].filter((l) => !ONLY_LANE || l.id === ONLY_LANE)
     for (const lane of lanes) {
       console.log(`\n—— ${lane.name} ——`)
@@ -1985,6 +2212,7 @@ async function main() {
           `几何门 ${sc.name} ${markFor(sc.mark, lane.id)}`,
           { during: sc.during, thoughtFlat: sc.thoughtFlat },
         )
+        if (NEXT && sc.id === 'tools') await reportNextTools(lane)
       }
       /* ⑭ 跳转那一段排在场景之后 —— 那时这条会话已经有足够多的键可点。 */
       console.log(`  · ${lane.name} / 跳转落位(⑭)`)
@@ -2246,6 +2474,8 @@ async function main() {
     }
   } finally {
     await geometryLog.flush().catch(() => undefined)
+    /* 新后端档:窗(连同它拉起的那台后端)、门的 vite、临时目录都在共用件的收尸单上。 */
+    if (nextRun) await nextRun.closeAll()
     if (app) await app.close().catch(() => undefined)
     if (vite) await vite.close().catch(() => undefined)
     if (server) server.kill('SIGTERM')
@@ -2255,38 +2485,58 @@ async function main() {
       provider.closeAllConnections?.()
       await new Promise((resolve) => provider.close(resolve))
     }
-    await rm(store, { recursive: true, force: true }).catch(() => undefined)
-    await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
+    if (store) await rm(store, { recursive: true, force: true }).catch(() => undefined)
+    if (userDataDir) await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined)
   }
 
   /*
    * **收尸自查**(壳 CLAUDE.md「真机 harness 退出必须收尸」):自己起的那几只
    * (vite / electron / dist/server)有没有留下。判据用**这一趟自己的临时目录名**
    * 与 dev 端口 —— 不认别人的进程(同机可能并跑着 gate:send-flow)。
+   *
+   * 新后端档不扫进程表:这一趟拉起的 Electron 与新后端各有一只 pid(窗的 `process()`、发现文件),
+   * 逐个问还在不在(新后端收到 SIGTERM 后有 8 秒排空,所以等它一会儿再判);vite 问端口、假 provider 问还听不听。
    */
-  try {
-    const ps = execFileSync('ps', ['-Ao', 'pid,command'], { encoding: 'utf-8' })
-    const mine = ps.split('\n').filter((line) =>
-      line.includes('geo-store-') || line.includes('geo-udd-')
-      || (!PROD && line.includes(`:${DEV_PORT}`)))
+  if (NEXT) {
+    const deadline = Date.now() + 12_000
+    const alive = () => [nextResidue.electronPid, nextResidue.backendPid].filter((pid) => pid && pidAlive(pid))
+    while (alive().length > 0 && Date.now() < deadline) await delay(200)
+    const mine = [
+      ...(nextResidue.electronPid && pidAlive(nextResidue.electronPid) ? [`Electron pid ${nextResidue.electronPid}`] : []),
+      ...(nextResidue.backendPid && pidAlive(nextResidue.backendPid) ? [`新后端 pid ${nextResidue.backendPid}`] : []),
+      ...(!PROD && (await portConnects('127.0.0.1', DEV_PORT)) ? [`vite :${DEV_PORT} 还在听`] : []),
+      ...(provider?.listening ? ['假 provider 还在听'] : []),
+    ]
     if (mine.length) {
       console.log(`\n[stream-geometry] **残留自查:还有 ${mine.length} 条**\n  ${mine.join('\n  ')}`)
     } else {
-      console.log('\n[stream-geometry] 残留自查:干净(vite / electron / server 都收了)')
+      console.log('\n[stream-geometry] 残留自查:干净(vite / electron / 新后端 / 假 provider 都收了)')
     }
-  } catch {
-    console.log('\n[stream-geometry] 残留自查:ps 跑不起来,跳过')
+  } else {
+    try {
+      const ps = execFileSync('ps', ['-Ao', 'pid,command'], { encoding: 'utf-8' })
+      const mine = ps.split('\n').filter((line) =>
+        line.includes('geo-store-') || line.includes('geo-udd-')
+        || (!PROD && line.includes(`:${DEV_PORT}`)))
+      if (mine.length) {
+        console.log(`\n[stream-geometry] **残留自查:还有 ${mine.length} 条**\n  ${mine.join('\n  ')}`)
+      } else {
+        console.log('\n[stream-geometry] 残留自查:干净(vite / electron / server 都收了)')
+      }
+    } catch {
+      console.log('\n[stream-geometry] 残留自查:ps 跑不起来,跳过')
+    }
   }
 
-  console.log(`\n[stream-geometry] 读数(${LANE}):${JSON.stringify(readings)}`)
+  console.log(`\n[stream-geometry] 读数(${LANE_LABEL}):${JSON.stringify(readings)}`)
   if (Object.keys(TRANSITIONAL).length) {
     console.log(`[stream-geometry] 过渡值(每一格都带退场判据):${JSON.stringify(TRANSITIONAL)}`)
   }
   if (failures.length) {
-    console.error(`\n[stream-geometry] FAILED(${LANE})—— ${failures.length} 条:\n  ${failures.join('\n  ')}`)
+    console.error(`\n[stream-geometry] FAILED(${LANE_LABEL})—— ${failures.length} 条:\n  ${failures.join('\n  ')}`)
     process.exit(1)
   }
-  console.log(`\n[stream-geometry] ok(${LANE})—— 流式几何十二条在真机上成立`)
+  console.log(`\n[stream-geometry] ok(${LANE_LABEL})—— 流式几何十二条在真机上成立`)
 }
 
 main().catch((error) => {

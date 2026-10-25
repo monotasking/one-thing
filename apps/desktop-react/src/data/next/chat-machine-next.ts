@@ -2,7 +2,9 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import { modelsContract, type ModelsContract } from '@onething/contract/models'
 import { sessionContract, type PermissionCard, type SessionContract } from '@onething/contract/session'
 import { fold as foldRecord, type FoldedPart, type FoldedSession } from '@onething/contract/session-fold'
+import { onChain } from '@onething/contract/session-branch'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
+import type { SessionPage } from '@onething/contract/session-turns'
 import type { Ref } from '@onething/contract/shapes'
 import type { PermissionResponse } from '@shared/ipc/permissions'
 import { createStore } from 'zustand/vanilla'
@@ -17,8 +19,9 @@ import { messageOf } from '../kernel'
 import { pageResultKey, type PageResultReference } from '../page-results'
 import { NO_PERMISSION_ASKS, type PermissionAsk } from '../permission-ask'
 import { readSessionBranch, saveSessionBranch } from '../session-view-state'
-import { foldedView, latestBranchOf, type BlobBody, type FullOutput, type LivePart } from './folded-view'
+import { foldedView, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
+import { cursorOf, derivedCursor, latestBranchAmong, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
 import { nextDecisionOf, permissionLane, respondFailureText, waitingPermissions } from './permission-lane'
 import {
   needsModelInputs,
@@ -46,11 +49,18 @@ import { nextApi } from './next-connection'
  * 「从记录推导消息结构」的代码。
  *
  * ── 取数与增量 ─────────────────────────────────────────────────────────
- *  1. **起底**:先等全局流接上(`registry.ensureSubscribed()`,先订上再拉),再 `session.get` 整份折账;
- *     起底期间到的记录先攒着,回来按 seq 排空;这条会话正有一轮在跑就再问一次 `inFlight`(半截回复);
- *  2. **增量**:记录按本账的 `lastSeq` —— 不大于它就丢,正好接上就用契约 `fold` 折进去,跳号就发
- *     `session.ledger({after: lastSeq})`;**同时只有一发在飞**,期间到的记录先攒着,回来连同应答按序排空。
- *     应答自己接不上(账本被别处改写)、或者排空之后仍跳号而这一发没让 `lastSeq` 前进,才退到整份 `get`;
+ *  1. **起底**:先等全局流接上(`registry.ensureSubscribed()`,先订上再拉),再取**最新那一页**(笔 11:`session.page`,
+ *     `NEXT_PAGE_LIMIT` 条左右,按轮凑、轮不拆;手里因此是一份**部分折账**,拼法与游标在 `session-pages.ts`)。取哪条分支:
+ *     本机记着的那条;没记过就先取根分支那一页,会话分过叉时每条分支再取一页最新的一轮比一比,落在最近有动静的那条
+ *     (U54 ①,`latestBranchAmong`)。起底期间到的记录先攒着,回来按 seq 排空;这条会话正有一轮在跑就再问一次
+ *     `inFlight`(半截回复);
+ *  2. **增量**:记录按本账的 `lastSeq` —— 不大于它就丢,正好接上就用契约 `fold` 折进去(契约 `fold` 对手里没有的消息
+ *     是恒等的,部分折账上照样成立),跳号就发 `session.ledger({after: lastSeq})`;**同时只有一发在飞**,期间到的记录先攒着,
+ *     回来连同应答按序排空。应答自己接不上(账本被别处改写)、或者排空之后仍跳号而这一发没让 `lastSeq` 前进,才**重取那几页**
+ *     (笔 11 起不再整份 `get`:最新那一页起往上翻,翻到盖住手里最早那一条为止,屏上已有的那一截不缩);
+ *  2b. **往上翻**(笔 11,`loadOlder`):按游标取更早的那一页、拼到手里那份前面(`mergeOlderPage`),`olderTick` 进一格;
+ *     **换到一条手里没有的分支**(打开时就有、页里只有它分叉之前那一段的分支)先取它自己那一页、换掉手里那份,取回来之前
+ *     屏上照旧摆原来那条;那一页之后才开出来的分支(重试)借父分支的游标,不取(`derivedCursor`);
  *  3. **在飞的块**:`part.chunk` 进在飞表(`live-parts.ts`):不大于已知的丢、正好接上的接、跳号的攒着并问
  *     `inFlight({branchId})`,把块的文字与 seq 换成后端那一份,再把攒着的帧按序排空;同时只有一发在飞;
  *     这一块的 `part/end`(工具参数是 `toolCall/call`)落账时从表里撤下;
@@ -62,7 +72,8 @@ import { nextApi } from './next-connection'
  *     `toolCall/result` 落账(或整轮收场)时撤下。掉线期间的不补(契约 `recover: null`);
  *  7. **大内容**(笔 6a):超过 64KB 的正文在 `compose` 之后排队逐份取(`session.blob`,同时一发,让出首屏那一帧);
  *     工具结果的全文等抽屉展开时调 `fetchToolResult` 才取(进了 blob 的走 `session.blob`,截过的走
- *     `session.toolOutput`),取件进度落在 `toolResults` 那一格,取回来的全文只换含它的那一条消息。
+ *     `session.toolOutput`),取件进度落在 `toolResults` 那一格,取回来的全文只换含它的那一条消息。从哪取由手里那份折账里
+ *     那次调用说;那次调用所在的消息不在手里(机器重建过,只有最新那一页)时先往上翻、把那一页拉上来再取(笔 11)。
  *     压缩摘要也可能是一枚引用(笔 6b),它和正文一起进待取列表;
  *  8. **折痕、通知、插话、排队、失败**(笔 6b):全是 `folded-view.ts` 的摆放,这里只多交一格 `ledgerNotices`(别的会话
  *     推来的通知),以及活性读数改按 runId 对(插话会把屏上在长的那一格换成 `<runId>#<请求号>`);
@@ -71,17 +82,19 @@ import { nextApi } from './next-connection'
  *     同时一发,在飞期间又有新卡就回来再问一次),以及答卡:先把卡置成「已答」再发 `respondPermission`,收尾归
  *     `permission/answered` 记录(别处答掉的同一条路),发不出去才退回、说一句人话;
  * 10. **分支与重试**(笔 7):这台机器看**一条分支**(屏上的消息、忙不忙、权限卡都按它;每 (会话, 分支) 一个槽)。
- *     起底时落在本机记着的那条(`session-view-state.ts`),没记过就落在最近有动静的那条(`latestBranchOf`);想看的那条
- *     还没折进来(重试的应答比 `branch/created` 先到)时照旧摆手里那条,折进来那一帧再换。`showBranch` 当场换(不等推屏
- *     那一帧)并记下;发送带这条分支的 id(根分支不带);停止照旧停整条会话。重试 = `session.retry({messageId: 那一轮
+ *     起底时落在本机记着的那条(`session-view-state.ts`),没记过就落在最近有动静的那条(笔 11 起每条分支取一页最新的一轮
+ *     比,`latestBranchAmong`);想看的那条还没折进来(重试的应答比 `branch/created` 先到)时照旧摆手里那条,折进来那一帧再换。
+ *     `showBranch` 换到手里有的分支(那串页那条,或那一页之后才开出来的、借得到游标的)当场换(不等推屏那一帧);换到打开时
+ *     就有、手里只有它分叉之前那一段的分支,先取它那一页,取回来那一帧再换(笔 11)。都本机记下;发送带这条分支的 id
+ *     (根分支不带);停止照旧停整条会话。重试 = `session.retry({messageId: 那一轮
  *     回答的用户消息})`,应答回来就换到新分支;新那一轮还没上屏时立 `retryPending` 闩,上屏那一帧撤,`RETRY_SETTLE_MS`
  *     是保险丝。带渠道的会话不画重试(`retryHidden`)。
  *
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
- * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、「改了再发」(U54 ②,S4-b 不做)。
- * 附件笔 9 接上了:见 `dispatch` 与 `attachments-next.ts`。
+ * 「改了再发」(U54 ②,S4-b 不做)。附件笔 9 接上了(见 `dispatch` 与 `attachments-next.ts`);上一页笔 11 接上了
+ * (`hasMoreBefore` / `loadingOlder` / `olderTick` 三格是真的)。
  */
 export interface NextChatMachine extends ChatSource {
   /** 这条会话的一条账本记录(全局流按 `sessionId` 分进来)。 */
@@ -121,6 +134,18 @@ export const NEXT_ABORT_SETTLE_MS = 3000
 
 /** 重试的应答回来了、新那一轮过这么久还没上屏,就撤掉 `retryPending` 闩并说一句(与旧机器的 `RETRY_SETTLE_MS` 同值)。 */
 export const NEXT_RETRY_SETTLE_MS = 3000
+
+/**
+ * **一页拉几条消息**(笔 11;`session.page` 的 `limit`,后端按轮凑够它就停、轮不拆)。与旧机器的 `CHAT_PAGE_LIMIT`、
+ * 聊天区一帧摆几条的 `CHAT_TAIL_WINDOW` 同一个数、两个产地(一个是取数预算、一个是渲染预算,判词在旧机器那一格上):
+ * 冷载首屏只要盖住一屏多一点。真店规模的大会话上一页是 12 轮、约 1.3MB,prod 渲染层从解析完到最后一条进视口约
+ * 130–170ms(10-25 量,`gate:next-chat-layout` ③;同一份夹具上 12 条约 105ms)—— 第 5 轴 300ms 冷载里剩下的那一截归后端
+ * 首开,所以数不往小里压,与旧那一侧同数。
+ */
+export const NEXT_PAGE_LIMIT = 24
+
+/** 重取那几页时(补齐接不上)最多往上翻几页去盖住手里最早那一条(与旧机器的 `CHAT_PAGE_HUNT_LIMIT` 同值)。 */
+export const NEXT_PAGE_HUNT_LIMIT = 8
 
 /** 起底 / 补齐期间最多攒这么多条记录,再多就丢掉最早的 —— 丢出来的缺口下一发 `ledger({after})` 照样补得回来。 */
 const PENDING_RECORD_CAP = 1024
@@ -182,9 +207,19 @@ export function createNextChatMachine(
 
   /* ── 这台机器的活状态(不是可渲染状态:屏幕要的是 compose 之后写进 store 的那几格)── */
 
-  /** 折到手的会话;undefined = 还没起过底。 */
+  /** 折到手的会话(笔 11 起是几页拼起来的部分折账,见 `session-pages.ts`);undefined = 还没起过底。 */
   let fold: FoldedSession | undefined
-  /** 起底 / `ledger` / 整份 `get` 那一发在飞(同时只有一发)。在飞期间到的记录进 `pending`。 */
+  /** 手里那几页是按哪条分支取的、翻到哪了;与 `fold` 同生同灭(换一份折账就换它)。 */
+  let cursor: PageCursor | undefined
+  /** 那几页拉下来时折账里已有的分支(之后才开出来的分支借这份游标,判词在 `session-pages.ts`)。 */
+  let knownAtPage: ReadonlySet<string> = new Set()
+  /** 往上翻那一发在飞(同时只有一发;取工具结果要找那次调用时也走它)。 */
+  let olderInFlight: Promise<boolean> | undefined
+  /** 欠着一发:换到一条手里没有的分支,要先取它那一页(目标分支)。 */
+  let branchWanted: string | undefined
+  /** 取那一页的那一发在飞(目标分支;在飞时推屏不再欠第二发)。 */
+  let branchLoading: string | undefined
+  /** 起底 / `ledger` / 取页那一发在飞(同时只有一发)。在飞期间到的记录进 `pending`。 */
   let ledgerBusy = false
   /** `inFlight` 那一发在飞(同时只有一发)。在飞期间到的帧进 `backlog`。 */
   let askBusy = false
@@ -262,6 +297,7 @@ export function createNextChatMachine(
     defer: () => boolean
     runDeferred: () => Promise<void>
     fetchResult: (ref: PageResultReference) => void
+    pageBack: () => Promise<boolean>
     tearDown: () => void
   } | undefined
 
@@ -269,7 +305,8 @@ export function createNextChatMachine(
     function compose(): void {
       if (!fold || disposed) return
       const branchId = branchToShow(fold)
-      const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs, branchId })
+      const range = rangeOf(fold, branchId)
+      const view = foldedView(fold, live.values(), { tails: tails.map, blobs: blobBodies, fullOutputs, branchId, ...(range ? { loaded: range } : {}) })
       noteShownBranch(fold, branchId)
       // 重试那一轮在它那条分支上上屏了:闩撤掉(与这一帧的消息同一次 `set`)。
       const retryLanded = retryTarget !== undefined && branchId === retryTarget.branchId && view.shownRuns.has(retryTarget.runId)
@@ -297,25 +334,38 @@ export function createNextChatMachine(
         ledgerNotices: prevNotices !== undefined && sameItems(prevNotices, view.ledgerNotices) ? prevNotices : view.ledgerNotices,
         permissions,
         retryHidden: fold.meta.channel !== undefined,
+        // 已装载那一段之上还有没有更早的(这条分支的游标说;借来的游标与父分支同一句)。
+        hasMoreBefore: range?.hasMoreBefore ?? false,
         ...(retryLanded ? { retryPending: undefined } : {}),
       })
       if (view.missingBlobs.length > 0) wantBlobs(view.missingBlobs)
       pumpAsks()
     }
 
+    /** 这条分支在手里那几页上的游标:就是那一串页的,或者借得到的;借不到 = 手里没有它(要先取它那一页)。 */
+    function rangeOf(current: FoldedSession, branchId: string): PageCursor | undefined {
+      return cursor ? derivedCursor(current, cursor, branchId, knownAtPage) : undefined
+    }
+
     /* ── 分支(笔 7)──────────────────────────────────────────────────── */
 
     /**
-     * 这一帧摆哪条分支。第一次(起底)定下想看的那条:本机记着、而且折账里有的那条,否则最近有动静的那条。想看的那条
-     * 还没折进来就照旧摆手里那条(一条不在折账里的分支摆出来是一屏空白)。
+     * 这一帧摆哪条分支。想看的那条(起底时定:取的那一页是哪条分支就是哪条,见 `firstFold`)还没折进来就照旧摆手里那条
+     * (一条不在折账里的分支摆出来是一屏空白);折进来了、但手里那几页借不到它的游标(它分叉之后的消息不在手里),
+     * 照旧摆手里那条,并欠一发去取它那一页(笔 11,`loadBranchPage`)。
      */
     function branchToShow(current: FoldedSession): string {
-      if (wantBranch === undefined) {
-        const remembered = readSessionBranch(sessionId)
-        wantBranch = remembered !== undefined && remembered in current.branches ? remembered : latestBranchOf(current)
+      wantBranch ??= cursor?.branchId ?? ROOT_BRANCH_ID
+      if (wantBranch in current.branches) {
+        if (rangeOf(current, wantBranch)) return wantBranch
+        if (branchWanted !== wantBranch && branchLoading !== wantBranch) {
+          branchWanted = wantBranch
+          // 推屏那一帧里不派活:排到这一帧之后(`pump` 自己看在飞的那一发)。
+          queueMicrotask(pump)
+        }
       }
-      if (wantBranch in current.branches) return wantBranch
-      return shownBranch !== undefined && shownBranch in current.branches ? shownBranch : ROOT_BRANCH_ID
+      if (shownBranch !== undefined && shownBranch in current.branches && rangeOf(current, shownBranch)) return shownBranch
+      return cursor?.branchId ?? ROOT_BRANCH_ID
     }
 
     /**
@@ -451,7 +501,12 @@ export function createNextChatMachine(
       const key = pageResultKey(ref)
       if (get().toolResults[key] === 'loading') return
       const part = toolPartOf(fold, ref.toolCallId)
-      const result = part?.status === 'done' ? part.result : undefined
+      if (!part) {
+        // 那次调用所在的消息不在手里:先往上翻、把那一页拉上来再取(`huntCall`);上面没有了就是没有这次调用。
+        if (cursor?.hasMoreBefore) void huntCall(ref, key)
+        return
+      }
+      const result = part.status === 'done' ? part.result : undefined
       if (!result) return
       const blobRef = 'ref' in result ? result.ref : typeof result.text === 'string' ? undefined : result.text.ref
       if (!blobRef && !('text' in result && result.fullBytes !== undefined)) return
@@ -594,29 +649,177 @@ export function createNextChatMachine(
       return true
     }
 
-    /**
-     * 整份 `session.get`:换掉折账,撤掉折账能确认落过账的块,排空攒着的记录。答 `'gap'` = 排空之后仍跳号,
-     * `'stale'` = 这一发已经作废(dispose / 重置)。
-     */
-    async function wholeFold(token: number): Promise<'ok' | 'gap' | 'stale'> {
+    /* ── 按页取(笔 11)──────────────────────────────────────────────────── */
+
+    /** 一页(`session.page`;根分支不带 `branchId`,与发送同一个口径)。 */
+    async function fetchPage(branchId: string, options: { readonly before?: string; readonly limit?: number } = {}): Promise<SessionPage> {
       const client = await api()
-      const got = await client.queries.get({ sessionId })
-      if (token !== openSeq || disposed) return 'stale'
-      fold = got
-      live.pruneAgainst(got)
-      tails.pruneAgainst(got)
+      return client.queries.page({
+        sessionId,
+        ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}),
+        ...(options.before ? { before: options.before } : {}),
+        limit: options.limit ?? NEXT_PAGE_LIMIT,
+      })
+    }
+
+    /**
+     * 换上一份新的几页:折账、游标、那时已有的分支一起换;撤掉折账能确认落过账的块,排空攒着的记录。答 `'gap'` =
+     * 排空之后仍跳号。
+     */
+    function adoptPages(next: FoldedSession, nextCursor: PageCursor): 'ok' | 'gap' {
+      fold = next
+      cursor = nextCursor
+      knownAtPage = new Set(Object.keys(next.branches))
+      live.pruneAgainst(next)
+      tails.pruneAgainst(next)
       drainPending()
       return pending.length > 0 ? 'gap' : 'ok'
     }
 
-    /** 起底:整份 `get`。正有一轮在跑就再问一次 `inFlight`;排空之后仍跳号就补一发 `ledger`。 */
+    /**
+     * 一条分支最新那一页,再往上翻、直到盖住 `cover` 那条消息(或翻到头、或翻满 `NEXT_PAGE_HUNT_LIMIT` 页)——
+     * 重取时屏上已有的那一截不缩(律②)。作废了答 undefined。
+     */
+    async function fetchPages(token: number, branchId: string, cover?: string): Promise<{ fold: FoldedSession; cursor: PageCursor } | undefined> {
+      const first = await fetchPage(branchId)
+      if (token !== openSeq || disposed) return undefined
+      let merged = first.fold
+      let at = cursorOf(first)
+      for (let hunted = 0; cover !== undefined && hunted < NEXT_PAGE_HUNT_LIMIT; hunted += 1) {
+        if (merged.messages.some((m) => m.id === cover) || !at.hasMoreBefore || !at.before) break
+        const older = await fetchPage(at.branchId, { before: at.before })
+        if (token !== openSeq || disposed) return undefined
+        merged = mergeOlderPage(merged, older.fold)
+        at = withOlder(at, older)
+      }
+      return { fold: merged, cursor: at }
+    }
+
+    /**
+     * 打开时取的那一页(判词在文件头「取数与增量」1):本机记着的那条分支(后来没了就退到根分支);没记过而会话分过叉,
+     * 每条分支再取一页最新的一轮,落在最近有动静的那条。作废了答 undefined。
+     */
+    async function openingPage(token: number): Promise<SessionPage | undefined> {
+      const remembered = readSessionBranch(sessionId)
+      if (remembered !== undefined && remembered !== ROOT_BRANCH_ID) {
+        try {
+          const page = await fetchPage(remembered)
+          return token === openSeq && !disposed ? page : undefined
+        } catch (error) {
+          if ((error as { code?: unknown } | null)?.code !== 'BRANCH_NOT_FOUND') throw error
+        }
+      }
+      const root = await fetchPage(ROOT_BRANCH_ID)
+      if (token !== openSeq || disposed) return undefined
+      const others = Object.keys(root.fold.branches).filter((id) => id !== ROOT_BRANCH_ID)
+      if (remembered !== undefined || others.length === 0) return root
+      const probes = [root]
+      for (const branchId of others) {
+        probes.push(await fetchPage(branchId, { limit: 1 }))
+        if (token !== openSeq || disposed) return undefined
+      }
+      const latest = latestBranchAmong(probes, ROOT_BRANCH_ID)
+      if (latest === ROOT_BRANCH_ID) return root
+      const page = await fetchPage(latest)
+      return token === openSeq && !disposed ? page : undefined
+    }
+
+    /** 手里那串页那条分支上最早的那一条(重取时要盖住它)。 */
+    function oldestHeld(): string | undefined {
+      if (!fold || !cursor) return undefined
+      const onBranch = onChain(cursor.chain)
+      return fold.messages.find((message) => !message.deleted && onBranch(message))?.id
+    }
+
+    /**
+     * **往上翻一页**(判词在文件头 2b):按游标取更早的那一页、拼到手里那份前面。同时只有一发(在飞时调用者共享那一发);
+     * 作废了、或者等它回来时手里那串页换了(换分支、重取),这一页丢掉、答 false。取不到也答 false,一格不动。
+     */
+    function pageBack(): Promise<boolean> {
+      if (olderInFlight) return olderInFlight
+      const at = cursor
+      if (!fold || disposed || !at?.hasMoreBefore || !at.before) return Promise.resolve(false)
+      const before = at.before
+      const token = openSeq
+      set({ loadingOlder: true })
+      olderInFlight = (async () => {
+        try {
+          const page = await fetchPage(at.branchId, { before })
+          if (token !== openSeq || disposed || !fold || cursor !== at) return false
+          fold = mergeOlderPage(fold, page.fold)
+          cursor = withOlder(at, page)
+          // 「刚刚往前接了一页」与新的那几条同一次推屏(聊天区拿它当扩窗补偿的触发沿)。
+          set((prev) => ({ olderTick: prev.olderTick + 1 }))
+          compose()
+          return true
+        } catch {
+          // 取不到就一格不动:顶端那行读数回到「还有更早的」,人再翻一次就是再发一次(律②)。
+          return false
+        } finally {
+          // 同时只有一发,所以收尾就是撤掉在飞那一格(作废了的那一发不碰新的那一程)。
+          if (token === openSeq && !disposed) {
+            olderInFlight = undefined
+            set({ loadingOlder: false })
+          }
+        }
+      })()
+      return olderInFlight
+    }
+
+    /**
+     * 那次调用所在的消息不在手里(笔 6a 交回、笔 11 补上):往上一页页翻,直到它在手里、或者翻到头;找到了照常取,
+     * 翻到头还没有就是读不到。取件那一格整段挂着「在取」。
+     */
+    async function huntCall(ref: PageResultReference, key: string): Promise<void> {
+      const token = openSeq
+      markToolResult(key, 'loading')
+      while (token === openSeq && !disposed && fold && !toolPartOf(fold, ref.toolCallId) && cursor?.hasMoreBefore) {
+        if (!(await pageBack())) break
+      }
+      if (token !== openSeq || disposed) return
+      markToolResult(key, undefined)
+      if (fold && toolPartOf(fold, ref.toolCallId)) fetchResult(ref)
+      else markToolResult(key, 'failed')
+    }
+
+    /**
+     * 换到一条手里没有的分支:取它那一页、换掉手里那份(屏上一直摆原来那条,换上那一帧才换;`branchToShow`)。等它回来时
+     * 人又换了一条:这一页照样换上(它是一份新鲜的折账),摆哪条由 `branchToShow` 再判。取不到就退回原来那条、说一句。
+     */
+    async function loadBranchPage(branchId: string): Promise<void> {
+      const token = openSeq
+      ledgerBusy = true
+      try {
+        const page = await fetchPage(branchId)
+        if (token !== openSeq || disposed) return
+        const outcome = adoptPages(page.fold, cursorOf(page))
+        if (outcome === 'gap') needLedger = true
+        if (streamingBranches(fold!).length > 0) wantInFlight = true
+        compose()
+      } catch (error) {
+        if (token !== openSeq || disposed) return
+        if (wantBranch === branchId) wantBranch = shownBranch
+        const failure = messageOf(error)
+        notify({ level: 'warn', source: 'chat.branch', title: t('chat.branch.loadFailed'), body: failure, detail: failure })
+      } finally {
+        if (token === openSeq && !disposed) {
+          branchLoading = undefined
+          ledgerBusy = false
+          pump()
+        }
+      }
+    }
+
+    /** 起底:取那一页(`openingPage`),换上。正有一轮在跑就再问一次 `inFlight`;排空之后仍跳号就补一发 `ledger`。 */
     async function firstFold(): Promise<void> {
       const token = openSeq
       ledgerBusy = true
       try {
-        const outcome = await wholeFold(token)
-        if (outcome === 'stale') return
+        const page = await openingPage(token)
+        if (!page) return
+        const outcome = adoptPages(page.fold, cursorOf(page))
         if (outcome === 'gap') needLedger = true
+        wantBranch = page.branchId
         if (streamingBranches(fold!).length > 0) wantInFlight = true
         compose()
       } catch (error) {
@@ -635,8 +838,9 @@ export function createNextChatMachine(
      * **按 seq 补齐**:`ledger({after: lastSeq})`,连同在飞期间攒着的按序排空。
      *  · 接上了、也没有剩下的缺口 → 完事;
      *  · 接上了、还剩缺口、但这一发让 `lastSeq` 前进了 → 再补一发(还是同时只有一发);
-     *  · 应答自己接不上(账本被别处改写),或者一步都没前进 → 退到整份 `get`;整份之后还跳号就不在一份迟到的
-     *    应答上转圈,剩下的丢掉,等下一条记录再撞。整份之后在跑的轮再问一次 `inFlight`(折账里没有块号)。
+     *  · 应答自己接不上(账本被别处改写),或者一步都没前进 → **重取那几页**(笔 11:不在几十 MB 上整份读;最新那一页起
+     *    往上翻到盖住手里最早那一条,`fetchPages`);重取之后还跳号就不在一份迟到的应答上转圈,剩下的丢掉,等下一条记录
+     *    再撞。重取之后在跑的轮再问一次 `inFlight`(折账里没有块号)。
      */
     async function catchUpLedger(): Promise<void> {
       const token = openSeq
@@ -653,10 +857,11 @@ export function createNextChatMachine(
           compose()
           return
         }
-        const outcome = await wholeFold(token)
-        if (outcome === 'stale') return
+        const refetched = await fetchPages(token, cursor?.branchId ?? ROOT_BRANCH_ID, oldestHeld())
+        if (!refetched) return
+        const outcome = adoptPages(refetched.fold, refetched.cursor)
         if (outcome === 'gap') pending = []
-        if (streamingBranches(fold).length > 0) wantInFlight = true
+        if (streamingBranches(fold!).length > 0) wantInFlight = true
         compose()
       } catch (error) {
         if (token !== openSeq || disposed) return
@@ -751,6 +956,14 @@ export function createNextChatMachine(
         return
       }
       if (fold && !deferred && !ledgerBusy && !askBusy) {
+        // 换分支那一页最先:它是一份新鲜的折账,欠着的 `ledger` 回来之后照样排空(`adoptPages`)。
+        if (branchWanted !== undefined) {
+          const target = branchWanted
+          branchWanted = undefined
+          branchLoading = target
+          void loadBranchPage(target)
+          return
+        }
         if (needLedger) {
           needLedger = false
           void catchUpLedger()
@@ -768,7 +981,7 @@ export function createNextChatMachine(
     function isIdle(): boolean {
       if (disposed) return true
       if (ledgerBusy || askBusy) return false
-      return !fold || deferred || (!needLedger && !wantInFlight)
+      return !fold || deferred || (!needLedger && !wantInFlight && branchWanted === undefined)
     }
 
     function settleIdle(): void {
@@ -961,6 +1174,11 @@ export function createNextChatMachine(
       openSeq += 1
       opening = undefined
       fold = undefined
+      cursor = undefined
+      knownAtPage = new Set()
+      olderInFlight = undefined
+      branchWanted = undefined
+      branchLoading = undefined
       ledgerBusy = false
       askBusy = false
       needLedger = false
@@ -994,7 +1212,7 @@ export function createNextChatMachine(
       settleIdle()
     }
 
-    internals = { load, onRecord, onChunk, onToolOutput, onReconnect, defer, runDeferred, fetchResult, tearDown }
+    internals = { load, onRecord, onChunk, onToolOutput, onReconnect, defer, runDeferred, fetchResult, pageBack, tearDown }
 
     return {
       sessionId,
@@ -1138,8 +1356,12 @@ export function createNextChatMachine(
           }
         })()
       },
-      // 上一页是笔 11(`session.page`)。
-      loadOlder: () => false,
+      /** 再往前接一页(笔 11,`pageBack`)。已经在取、或者上面没有了,就是恒等;答这一下真的发出去没有。 */
+      loadOlder: () => {
+        if (!fold || disposed || olderInFlight || !cursor?.hasMoreBefore || !cursor.before) return false
+        void internals?.pageBack()
+        return true
+      },
       // 抽屉展开时取结果全文(`fetchResult`,幂等)。
       fetchToolResult: (ref) => internals?.fetchResult(ref),
 

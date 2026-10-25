@@ -921,6 +921,8 @@ export const en: Record<MessageKey, string> = {
   'chat.branch.label': 'Branch {n} of {total}',
   'chat.branch.prev': 'Previous branch',
   'chat.branch.next': 'Next branch',
+  /* S4-b step 11: switching to a branch not in hand on the new backend fetches its page first; this is said when that fails. */
+  'chat.branch.loadFailed': 'Could not load that branch; still showing the previous one',
   /* S4-b step 9: new-backend attachments — refused before sending (model card) or by the backend (error codes),
    * and the two marks an attachment gets in the bubble. */
   'chat.nextAttachmentRefused': 'This model cannot see “{name}”; switch to one that can and send again',

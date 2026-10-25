@@ -1053,6 +1053,8 @@ export const zh = {
   'chat.branch.label': '分支 {n} / {total}',
   'chat.branch.prev': '上一个分支',
   'chat.branch.next': '下一个分支',
+  /* S4-b 笔 11:新后端换到一条手里没有的分支要先取它那一页,取不到时说这一句(屏上照旧是原来那条)。 */
+  'chat.branch.loadFailed': '这条分支没取到,还在看原来那条',
   /* S4-b 笔 9:新后端的附件 —— 发出去之前模型卡说收不了、后端按错误码拒的几种,以及气泡里附件的两种标记。 */
   'chat.nextAttachmentRefused': '这个模型看不了「{name}」,换一个看得了的模型再发',
   'chat.nextAttachmentGone': '附件不存在或读不了',

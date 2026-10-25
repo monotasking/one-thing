@@ -4,7 +4,8 @@ import { Client } from '@onething/client-next/client-next-client'
 import { Transport } from '@onething/client-next/client-next-transport'
 import { sessionContract } from '@onething/contract/session'
 import { foldAll, type FoldedSession } from '@onething/contract/session-fold'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
+import { pageOf } from '@onething/contract/session-turns'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toolResultReference } from '../../content/tools/result'
 import { formatBytes } from '../../format/quantity'
@@ -13,7 +14,9 @@ import { useNotifyStore } from '../../services/notify-store'
 import type { ChatRegistryHooks } from '../chat-backend'
 import { selectEngineBusy } from '../chat-backend'
 import { readSessionBranch, resetSessionViewStates, saveSessionBranch } from '../session-view-state'
-import { createNextChatMachine, type NextChatMachine } from './chat-machine-next'
+import { pageResultKey } from '../page-results'
+import { createNextChatMachine, NEXT_PAGE_LIMIT, type NextChatMachine } from './chat-machine-next'
+import { foldedView } from './folded-view'
 
 /**
  * 新后端那台聊天机器(S4-b 笔 2;笔 4 加按 seq 补齐)。`session` 契约的调用走真 `Client` + 真 `Transport`,只把
@@ -34,7 +37,27 @@ function fixture(name: string): { records: SealedSessionRecord[]; fold: FoldedSe
 
 type Handler = (input: Record<string, unknown>) => unknown
 
-function fakeBackend(handlers: Record<string, Handler>) {
+/**
+ * 假后端。只给了整份 `get` 的用例,`page` 由它按契约的 `pageOf` 切(后端 `session.page` 就是它):冷载、往上翻、重取都走
+ * 这一口,用例照旧只说「折账是什么」。
+ */
+function fakeBackend(given: Record<string, Handler>) {
+  const handlers: Record<string, Handler> = { ...given }
+  if (!handlers.page && handlers.get) {
+    const whole = handlers.get
+    handlers.page = async (input) => {
+      const fold = (await whole({ sessionId: input.sessionId })) as FoldedSession
+      const branchId = (input.branchId as string | undefined) ?? ROOT_BRANCH_ID
+      // 与后端同一句:分支不在答 BRANCH_NOT_FOUND(本机记着的那条后来没了,机器退到根分支)。
+      if (!(branchId in fold.branches)) throw { code: 'BRANCH_NOT_FOUND', message: '这个会话里没有这条分支' }
+      const page = pageOf(fold, branchId, {
+        limit: input.limit as number,
+        ...(typeof input.before === 'string' ? { before: input.before } : {}),
+      })
+      if (!page) throw { code: 'MESSAGE_NOT_FOUND', message: '这条消息不在这条分支的时间线上' }
+      return page
+    }
+  }
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const inFlightNow = new Map<string, number>()
   const peak = new Map<string, number>()
@@ -125,7 +148,7 @@ async function opened(name = 'basic-turn'): Promise<ReturnType<typeof harness>> 
 const texts = (machine: NextChatMachine) => machine.getState().messages.map((m) => `${m.role}:${m.content}`)
 
 describe('chat-machine-next:起底', () => {
-  it('先等推送接上、再 session.get 整份折账;状态 idle → loading → ready', async () => {
+  it('先等推送接上、再取最新那一页(session.page,不打整份 get);状态 idle → loading → ready', async () => {
     const { fold } = fixture('basic-turn')
     const h = harness('basic', { get: () => fold })
     expect(h.machine.getState().status).toBe('idle')
@@ -133,7 +156,8 @@ describe('chat-machine-next:起底', () => {
     expect(h.machine.getState().status).toBe('loading')
     await opening
     expect(h.hooks.ensureSubscribed).toHaveBeenCalledTimes(1)
-    expect(h.backend.named('get')).toEqual([{ name: 'get', input: { sessionId: 'basic' } }])
+    expect(h.backend.named('page')).toEqual([{ name: 'page', input: { sessionId: 'basic', limit: NEXT_PAGE_LIMIT } }])
+    expect(h.backend.named('get')).toEqual([])
     expect(h.machine.getState().status).toBe('ready')
     expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
     expect(selectEngineBusy(h.machine.getState())).toBe(false)
@@ -142,7 +166,7 @@ describe('chat-machine-next:起底', () => {
   it('幂等:起过底再 open 不再打 get', async () => {
     const h = await opened()
     await h.machine.open()
-    expect(h.backend.named('get')).toHaveLength(1)
+    expect(h.backend.named('page')).toHaveLength(1)
   })
 
   it('读不到(具名错误)→ error 态带后端那句原话', async () => {
@@ -235,12 +259,12 @@ describe('chat-machine-next:按 seq 补齐(笔 4)', () => {
     h.machine.handleRecord(runStart(11, 'r2', 'm2'))
   }
 
-  it('跳号 → 只补缺的那一段:ledger({after: lastSeq}),应答与跳过来的那条按序折进去,不打整份 get', async () => {
+  it('跳号 → 只补缺的那一段:ledger({after: lastSeq}),应答与跳过来的那条按序折进去,不重取那几页', async () => {
     const h = await openedWith({ ledger: () => ({ records: [user(10, 'm2', '二'), user(11, 'm3', '三'), user(12, 'm4', '四')] }) })
     h.machine.handleRecord(user(12, 'm4', '四'))
     await until(() => texts(h.machine).length === 5, '补齐上屏')
     expect(h.backend.named('ledger').map((c) => c.input)).toEqual([{ sessionId: 'basic', after: 9 }])
-    expect(h.backend.named('get')).toHaveLength(1)
+    expect(h.backend.named('page')).toHaveLength(1)
     expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!', 'user:二', 'user:三', 'user:四'])
   })
 
@@ -278,10 +302,10 @@ describe('chat-machine-next:按 seq 补齐(笔 4)', () => {
     await until(() => texts(h.machine).length === 10, '全部上屏')
     expect(texts(h.machine).slice(2)).toEqual(['user:二', 'user:三', 'user:四', 'user:五', 'user:六', 'user:七', 'user:八', 'user:九'])
     expect(h.backend.peak('ledger')).toBe(1)
-    expect(h.backend.named('get')).toHaveLength(1)
+    expect(h.backend.named('page')).toHaveLength(1)
   })
 
-  it('补回来仍接不上(账本被别处改写,应答缺了开头)才退到整份 get', async () => {
+  it('补回来仍接不上(账本被别处改写,应答缺了开头)才重取那几页(最新那一页起;不打整份 get)', async () => {
     const base = fixture('basic-turn')
     const later = foldAll('basic-turn', [...base.records, user(10, 'm2', '二'), user(11, 'm3', '三'), user(12, 'm4', '四')])
     let gets = 0
@@ -291,7 +315,7 @@ describe('chat-machine-next:按 seq 补齐(笔 4)', () => {
     })
     await h.machine.open()
     h.machine.handleRecord(user(12, 'm4', '四'))
-    await until(() => h.backend.named('get').length === 2, '整份重来')
+    await until(() => h.backend.named('page').length === 2, '重取那几页')
     expect(h.backend.named('ledger')).toHaveLength(1)
     expect(texts(h.machine).slice(2)).toEqual(['user:二', 'user:三', 'user:四'])
   })
@@ -617,7 +641,7 @@ describe('chat-machine-next:工具卡与大内容(笔 6a)', () => {
     expect(cleared.machine.getState().toolResults).toEqual({})
   })
 
-  it('超过 64KB 的正文不挡首屏:session.get 回来先画带大小的占位,之后才逐份取 session.blob(同时一发),取到只换那一条', async () => {
+  it('超过 64KB 的正文不挡首屏:那一页回来先画带大小的占位,之后才逐份取 session.blob(同时一发),取到只换那一条', async () => {
     const userRef = { hash: 'f'.repeat(64), bytes: 80_000, mime: 'text/plain' }
     const fold = withToolTurn({ id: 'b1', toolId: 'bash', args: { command: 'x' } }, { result: { text: 'ok' }, ok: true, decision: 'allow' }, { ref: userRef })
     const answer = held<unknown>()
@@ -627,7 +651,7 @@ describe('chat-machine-next:工具卡与大内容(笔 6a)', () => {
     expect(first[2]?.content).toBe(t('chat.nextBlobPending', { size: formatBytes(80_000) }))
     expect(h.backend.named('blob')).toHaveLength(0)
     await until(() => h.backend.named('blob').length === 1, '排队取正文')
-    expect(h.backend.calls.map((c) => c.name)).toEqual(['get', 'blob'])
+    expect(h.backend.calls.map((c) => c.name)).toEqual(['page', 'blob'])
     answer.release({ hash: userRef.hash, bytes: 80_000, mime: 'text/plain', text: '一段很长的问话' })
     await until(() => h.pendingFrames() > 0, '取到之后排了一帧推屏')
     h.flush()
@@ -906,17 +930,36 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     h.machine.dispose()
   })
 
-  it('showBranch 当场换(不等推屏那一帧)、本机记下;折账里没有的分支是恒等', async () => {
+  it('showBranch:打开时就有的分支先取它那一页(那一页里只有分叉之前那一段),取回来那一帧换过去、本机记下;折账里没有的分支是恒等', async () => {
     const h = harness('basic', { get: () => retriedFold() })
     await h.machine.open()
+    const pagesAtOpen = h.backend.named('page').length
     h.machine.getState().showBranch?.('main')
-    expect(h.pendingFrames()).toBe(0)
-    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    // 取回来之前屏上照旧是 b1(一条手里没有它分叉之后那几条的分支摆出来是一截残缺)。
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:再答一次'])
+    await until(() => texts(h.machine)[1] === 'assistant:你好!', '取回来换上')
+    expect(h.backend.named('page').slice(pagesAtOpen).map((c) => c.input)).toEqual([{ sessionId: 'basic', limit: NEXT_PAGE_LIMIT }])
     expect(branchesOn(h.machine, 'm1')).toEqual({ index: 0, ids: ['main', 'b1'] })
     expect(readSessionBranch('basic')).toBe('main')
     const before = h.machine.getState().messages
     h.machine.getState().showBranch?.('nope')
     expect(h.machine.getState().messages).toBe(before)
+    h.machine.dispose()
+  })
+
+  it('showBranch:那一页之后才开出来的分支(重试)当场换(不等推屏那一帧、不取页),来回切都是', async () => {
+    const h = harness('basic', { get: () => fixture('basic-turn').fold })
+    await h.machine.open()
+    for (const item of retryRecords()) h.machine.handleRecord(item)
+    h.flush()
+    const pages = h.backend.named('page').length
+    h.machine.getState().showBranch?.('b1')
+    expect(h.pendingFrames()).toBe(0)
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:再答一次'])
+    h.machine.getState().showBranch?.('main')
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    expect(branchesOn(h.machine, 'm1')).toEqual({ index: 0, ids: ['main', 'b1'] })
+    expect(h.backend.named('page')).toHaveLength(pages)
     h.machine.dispose()
   })
 
@@ -931,7 +974,8 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     await until(() => h.backend.named('send').length === 1, '发')
     expect(h.backend.named('send')[0]?.input).toMatchObject({ branchId: 'b1' })
     h.machine.getState().showBranch?.('main')
-    // 每 (会话, 分支) 一个槽:b1 上那一轮在跑,根分支闲着。
+    // 根分支打开时就有:先取它那一页再换过去。每 (会话, 分支) 一个槽:b1 上那一轮在跑,根分支闲着。
+    await until(() => texts(h.machine)[1] === 'assistant:你好!', '换到根分支')
     expect(selectEngineBusy(h.machine.getState())).toBe(false)
     h.machine.getState().send('在根分支上说')
     await until(() => h.backend.named('send').length === 2, '再发')
@@ -1011,17 +1055,18 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     h.machine.dispose()
   })
 
-  it('权限卡只画看着的那条分支上的轮:b1 上那一轮在等的卡,看根分支时不在车道上,切到 b1 就在', async () => {
+  it('权限卡只画看着的那条分支上的轮:看根分支时 b1 那一轮在等的卡不在车道上(根分支那一页里没有它),切到 b1(先取它那一页)就在', async () => {
     const asked = record(12, 'permission/asked', { runId: 'r2', requestId: 'p9', toolCallId: 't9', title: '要跑一下', effects: ['shell_exec'] })
     const session = foldAll('basic', [...fixture('basic-turn').records, ...retryRecords(false), asked])
     saveSessionBranch('basic', 'main')
     const h = harness('basic', { get: () => session, pendingPermissions: () => [{ sessionId: 'basic', runId: 'r2', requestId: 'p9', toolCallId: 't9', title: '要跑一下', effects: ['shell_exec'], alwaysLabel: null }] })
     await h.machine.open()
-    await until(() => h.backend.named('pendingPermissions').length === 1, '问过一次')
     await settle()
     expect(h.machine.getState().permissions).toEqual({})
     h.machine.getState().showBranch?.('b1')
+    await until(() => Object.keys(h.machine.getState().permissions).length === 1, '切到 b1、问过一次')
     expect(Object.keys(h.machine.getState().permissions)).toEqual(['t9'])
+    expect(h.backend.named('page').map((c) => c.input.branchId)).toEqual([undefined, 'b1'])
     h.machine.dispose()
   })
 })
@@ -1144,6 +1189,135 @@ describe('chat-machine-next:附件(笔 9)', () => {
     expect(m2?.attachments).toEqual([
       { id: 'm2:attachment:0', fileName: 'shot.png', filePath: '/Users/me/shot.png', mimeType: 'image/png', size: 3, slot: { messageId: 'm2', index: 0 } },
     ])
+    h.machine.dispose()
+  })
+})
+
+/* ── 笔 11:按页取 ──────────────────────────────────────────────────────── */
+
+/** 一条 `turns` 轮的长会话的账本(一问一答一轮;第 `toolAt` 轮的回答里有一次截过结果的工具调用)。 */
+function longRecords(turns: number, toolAt?: number): SealedSessionRecord[] {
+  const records: SealedSessionRecord[] = [
+    record(1, 'ledger/opened', { ledger: 'session', version: 1, id: 'basic' }),
+    record(2, 'session/created', { kind: 'chat', title: '长会话' }),
+  ]
+  const next = (type: string, data: Record<string, unknown>) => record(records.length + 1, type, data)
+  for (let i = 0; i < turns; i += 1) {
+    records.push(next('message/user', { id: `u${i}`, branchId: 'main', content: `问 ${i}`, attachments: [], source: 'user' }))
+    records.push(runStart(records.length + 1, `a${i}`, `u${i}`))
+    if (i === toolAt) {
+      records.push(next('toolCall/call', { runId: `a${i}`, requestIndex: 0, id: `call-${i}`, toolId: 'mcp_query', args: { q: i } }))
+      records.push(next('toolCall/result', { runId: `a${i}`, id: `call-${i}`, result: { text: '前 32KB', fullBytes: 90_000 }, ok: true, decision: 'allow' }))
+    }
+    records.push(next('part/end', { runId: `a${i}`, requestIndex: 0, partIndex: 0, kind: 'text', content: `答 ${i}`, startedAt: 1, endedAt: 2 }))
+    records.push(next('run/end', { runId: `a${i}`, outcome: 'completed' }))
+  }
+  return records
+}
+
+const longSession = (turns: number, toolAt?: number): FoldedSession => foldAll('basic', longRecords(turns, toolAt))
+
+describe('chat-machine-next:按页取(笔 11)', () => {
+  beforeEach(() => {
+    resetSessionViewStates()
+    localStorage.clear()
+  })
+
+  it('冷载只取最新那一页、还有更早的;loadOlder 按游标取前一页拼到前面(olderTick +1、loadingOlder 先真后假),在飞时再翻是恒等;翻到头之后 loadOlder 答 false', async () => {
+    const whole = longSession(40)
+    const h = harness('basic', { get: () => whole })
+    await h.machine.open()
+    expect(h.machine.getState().messages).toHaveLength(NEXT_PAGE_LIMIT)
+    expect(texts(h.machine).at(-1)).toBe('assistant:答 39')
+    expect(h.machine.getState()).toMatchObject({ hasMoreBefore: true, loadingOlder: false, olderTick: 0 })
+
+    expect(h.machine.getState().loadOlder()).toBe(true)
+    expect(h.machine.getState().loadingOlder).toBe(true)
+    expect(h.machine.getState().loadOlder()).toBe(false)
+    await until(() => h.machine.getState().olderTick === 1, '前一页拼上')
+    expect(h.backend.named('page')[1]?.input).toEqual({ sessionId: 'basic', before: 'u28', limit: NEXT_PAGE_LIMIT })
+    expect(h.machine.getState().messages).toHaveLength(2 * NEXT_PAGE_LIMIT)
+    expect(h.machine.getState().loadingOlder).toBe(false)
+    // 拼上之后,原来那几条还是同一个对象(列表 key 与滚动锚点不抖)。
+    const tail = h.machine.getState().messages.at(-1)
+
+    while (h.machine.getState().hasMoreBefore) {
+      const tick = h.machine.getState().olderTick
+      expect(h.machine.getState().loadOlder()).toBe(true)
+      await until(() => h.machine.getState().olderTick === tick + 1, '再翻一页')
+    }
+    expect(texts(h.machine)).toEqual(foldedView(whole).messages.map((m) => `${m.role}:${m.content}`))
+    expect(h.machine.getState().messages.at(-1)).toBe(tail)
+    expect(h.machine.getState().loadOlder()).toBe(false)
+    h.machine.dispose()
+  })
+
+  it('取不到前一页:一格不动(手里那几页照旧、还有更早的),再翻就是再发一次', async () => {
+    const whole = longSession(30)
+    let fail = true
+    const h = harness('basic', {
+      get: () => whole,
+      page: (input) => {
+        if (input.before && fail) throw { code: 'SESSION_NOT_FOUND', message: '后端那一下没答上' }
+        return pageOf(whole, ROOT_BRANCH_ID, { limit: input.limit as number, ...(typeof input.before === 'string' ? { before: input.before } : {}) })
+      },
+    })
+    await h.machine.open()
+    const before = h.machine.getState().messages
+    h.machine.getState().loadOlder()
+    await until(() => !h.machine.getState().loadingOlder, '那一发回来')
+    expect(h.machine.getState().messages).toBe(before)
+    expect(h.machine.getState()).toMatchObject({ hasMoreBefore: true, olderTick: 0, status: 'ready' })
+    fail = false
+    expect(h.machine.getState().loadOlder()).toBe(true)
+    await until(() => h.machine.getState().olderTick === 1, '再翻一次')
+    h.machine.dispose()
+  })
+
+  it('展开一张卡,那次调用所在的消息不在手里(机器重建过,只有最新那一页):先往上翻到它那一页,再取全文', async () => {
+    const whole = longSession(40, 3)
+    const reference = toolResultReference(foldedView(whole).messages.find((m) => m.id === 'a3')!.toolCalls![0]!)!
+    const h = harness('basic', { get: () => whole, toolOutput: () => ({ text: '完整的' }) })
+    await h.machine.open()
+    expect(h.machine.getState().messages.some((m) => m.id === 'a3')).toBe(false)
+    h.machine.getState().fetchToolResult(reference)
+    expect(h.machine.getState().toolResults).toEqual({ [pageResultKey(reference)]: 'loading' })
+    await until(() => h.backend.named('toolOutput').length === 1, '翻到那一页再取')
+    expect(h.backend.named('toolOutput')[0]?.input).toEqual({ sessionId: 'basic', callId: 'call-3' })
+    expect(h.backend.named('page').length).toBeGreaterThan(1)
+    await until(() => (h.machine.getState().messages.find((m) => m.id === 'a3')?.toolCalls?.[0]?.result as { output?: string } | undefined)?.output === '完整的', '全文换上')
+    expect(h.machine.getState().toolResults).toEqual({})
+    h.machine.dispose()
+  })
+
+  it('补齐接不上时重取那几页:最新那一页起往上翻到盖住手里最早那一条,屏上那一截不缩', async () => {
+    const records = longRecords(40)
+    let whole = foldAll('basic', records)
+    const h = harness('basic', {
+      get: () => whole,
+      // 账本被别处改写:应答缺了开头,接不上。
+      ledger: () => ({ records: [record(whole.lastSeq + 3, 'message/user', { id: 'late', branchId: 'main', content: '后来的', attachments: [], source: 'user' })] }),
+    })
+    await h.machine.open()
+    h.machine.getState().loadOlder()
+    await until(() => h.machine.getState().olderTick === 1, '翻上一页')
+    const held = h.machine.getState().messages.length
+    const oldest = h.machine.getState().messages[0]!.id
+    whole = foldAll('basic', [...records, record(whole.lastSeq + 1, 'message/user', { id: 'late', branchId: 'main', content: '后来的', attachments: [], source: 'user' })])
+    h.machine.handleRecord(record(whole.lastSeq + 5, 'message/user', { id: 'later', branchId: 'main', content: '更后来的', attachments: [], source: 'user' }))
+    await until(() => texts(h.machine).at(-1) === 'user:后来的', '重取那几页')
+    expect(h.backend.named('ledger')).toHaveLength(1)
+    expect(h.machine.getState().messages[0]!.id).toBe(oldest)
+    expect(h.machine.getState().messages.length).toBe(held + 1)
+    h.machine.dispose()
+  })
+
+  it('本机记着的分支后来没了(BRANCH_NOT_FOUND):退到根分支那一页', async () => {
+    saveSessionBranch('basic', 'gone')
+    const h = harness('basic', { get: () => fixture('basic-turn').fold })
+    await h.machine.open()
+    expect(h.backend.named('page').map((c) => c.input.branchId)).toEqual(['gone', undefined])
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
     h.machine.dispose()
   })
 })

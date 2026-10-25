@@ -35,18 +35,26 @@
  * 跑法:`npm run gate:send-flow` / `npm run gate:send-flow -- --prod`
  * (仓根先 `bun run server:build`;两档都要先 `npm run electron:build`,
  *  `--prod` 还要 `npm run app:build`。)
+ *  `npm run gate:send-flow -- --next [--prod] [--no-build] [--build-dir=<目录>]` —— **新后端档**
+ *  (S4-b 笔 11,`ONETHING_BACKEND_NEXT=1`):起法照 `gate-next-chat-layout.mjs`(共用件
+ *  `scripts/lib/next-desktop-harness.mjs`:产物打进门自己的构建目录、缺省与那道门同一个,不碰 `dist/` 与
+ *  `dist-electron/`;桌面自己拉起新后端),夹具换新格式的 `scripts/lib/seed-large-ledger-next.mjs`(常态那一条是
+ *  中会话按 12 条造、超量那一条是大会话的缺省档),假 provider 照用这里的 `startProvider`、经新后端 DeepSeek 扩展的
+ *  `ONETHING_NEXT_DEEPSEEK_BASE` 指过来,两条会话经契约 `session.setModel` 换成 `deepseek-chat`。页面上的操作、
+ *  采样与判据与旧档是同一份(`runScenarios`);只有重试那一支照新后端的语义改写,判词在那几条断言上。
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 import { fakeProviderAiSettings, FAKE_PROVIDER_ENV } from '../../../scripts/lib/gate-fake-provider.mjs'
+import * as harness from './lib/next-desktop-harness.mjs'
 import { seedLargeLedger } from './lib/seed-large-ledger.mjs'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -56,6 +64,8 @@ const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
 
 const PROD = process.argv.includes('--prod') || process.env.ONETHING_GATE_DIST === '1'
 const LANE = PROD ? 'prod' : 'dev'
+/** 新后端档(`--next`,起法在 `mainNext`)。不带它时这道门逐字是旧后端那一套。 */
+const NEXT = process.argv.includes('--next')
 /** dev 档的 vite 端口。**不是 5175** —— 那是用户自己的 `app:dev` 占着的口。 */
 const DEV_PORT = Number(process.env.ONETHING_GATE_VITE_PORT ?? 5196)
 
@@ -115,6 +125,26 @@ const SEED_FIXTURE = {
 }
 /** 超量那一条:真店规模夹具的缺省档(≥50MB / 400 条 / 900 张卡)。 */
 const BIG_FIXTURE = {}
+
+/**
+ * **新后端档的两份夹具**(`--next`):`seed-large-ledger-next.mjs` 一次写一个 store,里面是一条大会话与一条中会话,
+ * 这里逐格覆盖成这道门要的那两条 ——
+ *  · 常态 = 中会话按旧档 `SEED_FIXTURE` 的量造:12 条消息、6 次工具调用(旧档每轮一次)、不解尺寸、没有大结果;
+ *    `compactAtEnd: false` —— 旧档那一条没压过,屏上不该多出一道压缩折痕;
+ *  · 超量 = 大会话的缺省档(400 条 / 900 次工具调用 / ≥50MB / 22 个 blob)。它照夹具的缺省**收尾压过一次**
+ *    (`compactAtEnd`):50MB 的历史远超 deepseek 的窗口,不压的话 history-compact 那道闸会先请模型写摘要,而假
+ *    provider 对不带记号的请求两帧空手收尾 —— 那一轮就判失败了(扩展的规矩:压完回空就停,不带着没压的历史发);
+ *  · 小会话一条都不要(`fillers: 0`):旧档的 store 里也只有这两条,列表规模不是这道门量的东西。
+ */
+const NEXT_FIXTURE = {
+  medium: { id: 'send-flow-main', title: SESSION_MAIN, messages: 12, toolCalls: 6, targetBytes: 0, largeResults: 0, compactAtEnd: false },
+  large: { id: 'send-flow-big', title: SESSION_BIG },
+  fillers: 0,
+}
+/** 「真店规模」那句话的硬底线(与 `gate-next-chat-layout.mjs` 的 `FIXTURE_FLOOR` 同数):不够就不是要量的那个量级。 */
+const NEXT_FIXTURE_FLOOR = { bytes: 50 * 1024 * 1024, messages: 400, toolCalls: 900 }
+/** 新后端档里两条会话换成的模型:DeepSeek 扩展的 `deepseek-chat`(它的流照样认 `delta.reasoning_content`)。 */
+const NEXT_MODEL = { providerId: 'deepseek', modelId: 'deepseek-chat' }
 
 /* ── 假 provider 的记号(与 gate-perf 同一手:请求里带哪个记号决定答什么)──── */
 const MARK_NORMAL = '@@seat-normal@@'
@@ -300,6 +330,13 @@ function startProvider(state) {
       if (normal) state.normalServed += 1
       if (long) state.longServed += 1
       if (thought) state.thoughtServed = true
+      /* 新后端档记一本收发账(旧档的 state 上没有 `log`,这一句短路掉):每轮收尾之后新后端还有辅助请求
+         (翻译扩展把回答交辅助模型),「记号只认最后那一条」照旧成立与否,要拿这本账核。 */
+      state.log?.push({
+        kind: normal ? 'normal' : long ? 'long' : thought ? 'thought' : 'unmarked',
+        served: Boolean(first && (normal || long || thought)),
+        messages: msgs.length,
+      })
       if ((!normal && !long && !thought) || !first) {
         send(frame({}, 'stop'))
         res.write('data: [DONE]\n\n')
@@ -824,6 +861,21 @@ async function startSampler(page) {
            */
           streaming: running,
         }
+        /*
+         * 新后端档的重试(`--next`):被重试的那条原回答此刻还在不在屏上。只在 `runRetry` 记下它之后才量,
+         * 照旧只看列尾那几格(原回答按下那一刻就住在那儿);旧档从不设 `__seatRetryOld`,帧上没有这一格。
+         */
+        const retryOld = window.__seatRetryOld
+        if (retryOld) {
+          let oldShown = false
+          for (let i = kids.length - 1; i >= 0 && i >= kids.length - 7; i -= 1) {
+            if (kids[i].getAttribute('data-message-id') === retryOld) {
+              oldShown = true
+              break
+            }
+          }
+          frame.oldShown = oldShown
+        }
         window.__seatFrames.push(frame)
         /* ③:同样那三件,读「刚画出去的那一份」。元素引用原样带过来,只量矩形。 */
         afterPaint(() => {
@@ -1124,7 +1176,19 @@ function retryMetrics(frames, pressedAt) {
   const retryRuns = measure(window).scrollRuns
   /* 落定之后气泡停在哪(置顶线 24 附近)。窗口末帧就够 —— 滑动 ≤320ms。 */
   const landed = window[window.length - 1]?.user?.top
+  /*
+   * 新后端档(`--next`)的「按下即开槽」:按下之后多久屏上换到新分支 —— 原回答那一行离屏(帧上的 `oldShown`,
+   * 判词在 `runScenarios` 那几条断言上)。旧档的帧上没有这一格,这里交空、读数里也就没有这一键。
+   */
+  const oldAtPress = frames[retryAt].oldShown
+  let swapAtMs
+  if (oldAtPress === false) swapAtMs = 0
+  else if (oldAtPress === true) {
+    const swap = frames.findIndex((f, i) => i > retryAt && f.oldShown === false)
+    swapAtMs = swap >= 0 ? Math.round(frames[swap].t - frames[retryAt].t) : undefined
+  }
   return {
+    ...(oldAtPress === undefined ? {} : { swapAtMs, oldShownAtPress: oldAtPress }),
     retryAt,
     retryFrames,
     retryShift,
@@ -1453,6 +1517,7 @@ function report(name, m) {
 }
 
 async function main() {
+  if (NEXT) return mainNext()
   if (!existsSync(serverEntry)) {
     console.error(`[send-flow] 找不到 ${path.relative(repoRoot, serverEntry)} —— 先在仓根跑 \`bun run server:build\``)
     process.exit(1)
@@ -1590,605 +1655,7 @@ async function main() {
       return value && value.rpcOk ? value : undefined
     })
 
-    /** 进一条会话:开总览 → 点那一行 → 等消息上屏。 */
-    const openSession = async (sessionId, expect) => {
-      const rowShown = () =>
-        page.evaluate(
-          (id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)),
-          sessionId,
-        )
-      for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
-        await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
-        await delay(600)
-      }
-      await waitFor('总览画出那一行', rowShown)
-      await clickTestId(page, `session-row-${sessionId}`)
-      await waitFor('聊天区起底出足够多的消息', async () => {
-        const n = await page.evaluate(() =>
-          window.__seatLeaf()
-            .querySelectorAll('[data-testid="chat-stream"] [data-message-id]').length)
-        return n >= Math.min(expect, 20) ? n : undefined
-      })
-      // 总览收回去,别盖着中央区。
-      await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
-      await delay(500)
-    }
-
-    /**
-     * **按下重试,逐帧录到这一轮收场**(单 B ⑥)。
-     *
-     * 走的是真钮(`chat-action-retry`),不是直接发命令 —— 「按下即开槽」量的正是
-     * 按下与屏幕有回音之间那一段,而那一段的产地是壳自己那格 `retryPending`
-     * (`command:retry-message` 发出去之后账本还什么都没有)。
-     */
-    const runRetry = async (page) => {
-      const runStartedAt = Date.now()
-      await startSampler(page)
-      const pressed = await page.evaluate(() => {
-        const leaf = window.__seatLeaf()
-        const rows = leaf.querySelectorAll('[data-testid="chat-stream"] [data-message-id]')
-        /*
-         * **按下之前给自己那条气泡盖个戳**(单 B ⑥ 那句「账本换手时用户行不重挂」)。
-         * core 的 retry 是**删掉旧回复 + 截断其后 + 开新 run**,账本在那一瞬换手;
-         * 用户行的 key 没变,React 就该原地复用同一个 DOM 节点 —— 重挂的话它上面
-         * 这个戳(一个 expando,不进 DOM 属性、不影响样式与选择器)就没了。
-         */
-        for (let i = rows.length - 1; i >= 0; i -= 1) {
-          if (rows[i].getAttribute('data-role') === 'user') {
-            rows[i].__seatUserMark = 1
-            break
-          }
-        }
-        for (let i = rows.length - 1; i >= 0; i -= 1) {
-          const button = rows[i].querySelector('[data-testid="chat-action-retry"]')
-          if (button instanceof HTMLButtonElement && !button.disabled) {
-            window.__seatRetryAt = performance.now()
-            button.click()
-            return true
-          }
-        }
-        return false
-      })
-      if (!pressed) throw new Error('重试钮点不动(不在场或者两道闸禁着)')
-      const stopShown = () =>
-        page.evaluate(() =>
-          Boolean(window.__seatLeaf()
-            .querySelector('[data-testid="chat-stop"]')))
-      await waitFor('重试这一轮开张(停止钮上屏)', stopShown, OPEN_TIMEOUT_MS)
-      await waitFor('重试这一轮收场(停止钮下屏)', async () => !(await stopShown()), 120_000)
-      await delay(600)
-      const { frames, ...marks } = await stopSampler(page)
-      /* 戳还在不在 = 账本换手那一下用户行有没有被重挂(判词在盖戳那一处)。 */
-      const userKept = await page.evaluate(() => {
-        const leaf = window.__seatLeaf()
-        const rows = leaf.querySelectorAll('[data-testid="chat-stream"] [data-message-id]')
-        for (let i = rows.length - 1; i >= 0; i -= 1) {
-          if (rows[i].getAttribute('data-role') === 'user') return rows[i].__seatUserMark === 1
-        }
-        return false
-      })
-      const watching = await startChurnWatch(page)
-      await delay(CHURN_WATCH_MS)
-      const churn = watching ? await stopChurnWatch(page) : { added: 0, removed: 0 }
-      const pressedAt = await page.evaluate(() => window.__seatRetryAt ?? 0)
-      return {
-        ...analyze(frames, marks),
-        ...retryMetrics(frames, pressedAt),
-        churnWatch: churn.added + churn.removed,
-        userKept,
-        laneMs: Date.now() - runStartedAt,
-      }
-    }
-
-    /**
-     * 发一条、逐帧录到这一轮**真的收场**,返回算好的读数。
-     *
-     * ── 「这一轮跑完了」问的不是账本条数 ──────────────────────────────────
-     * `sessions.getMessages` 的条数在 **`run/start` 那一刻**就到位(助手消息先建
-     * 空壳再往里流,判词在 `gate-chat-follow` 的「种子为什么不再走 provider」段)。
-     * 拿它当收场信号,窗口会在第一个字还没到的时候就关掉 —— 第一版实测正是如此:
-     * 常态那一趟只录到 104 帧 / 0.88s,而 provider 静默就有 900ms。
-     * 所以判据取**屏幕自己的事实**:停止钮在场 = 这一轮在跑,它没了 = 收场了。
-     */
-    const runOnce = async (_sessionId, text, timeoutMs) => {
-      const runStartedAt = Date.now()
-      await startSampler(page)
-      await sendViaComposer(page, text)
-      // 同一条判据:问的是**屏上那一片**在不在跑(停靠池里那几片不算)。
-      /*
-       * **不再限定「在滚动容器里」**(G 线 P1h,2026-09-21):尾槽那一格的内容
-       * 搬到了滚动容器的**兄弟**层上(正本 §12),`[data-testid="chat-stream"]
-       * [data-testid="chat-stop"]` 这条复合选择器从此永远选不中 —— P1h 第一趟
-       * 真机就是这么挂的(等「停止钮上屏」等满 120s)。问的那句话一个字没变:
-       * **屏上这一片在不在跑**,而「这一片」由 `__seatLeaf()` 圈出来,本来就够。
-       */
-      const stopShown = () =>
-        page.evaluate(() =>
-          Boolean(window.__seatLeaf()
-            .querySelector('[data-testid="chat-stop"]')))
-      await waitFor('这一轮开张(停止钮上屏)', stopShown, OPEN_TIMEOUT_MS)
-      const openMs = waitFor.lastMs
-      await waitFor('这一轮收场(停止钮下屏)', async () => !(await stopShown()), timeoutMs)
-      console.log(`      开张 ${openMs}ms(闸 ${OPEN_TIMEOUT_MS}ms)`)
-      // 收场那一下的重排也录进来(思考折回一行就发生在这几帧里)。
-      await delay(600)
-      const { frames, ...marks } = await stopSampler(page)
-      /*
-       * 收摊之后再盯 `CHURN_WATCH_MS`:这一轮那条助手行上一个节点都不许增删
-       * (判词在 `startChurnWatch`)。折叠换的是高度,不是一棵新树。
-       */
-      const watching = await startChurnWatch(page)
-      await delay(CHURN_WATCH_MS)
-      const churn = watching ? await stopChurnWatch(page) : { added: 0, removed: 0 }
-      const out = {
-        ...analyze(frames, marks),
-        churnWatch: churn.added + churn.removed,
-        // 这一档在墙上钟里占多久 —— verify 里它是最贵的一条,谁贵得说得出来。
-        laneMs: Date.now() - runStartedAt,
-      }
-      if (process.argv.includes('--trace')) {
-        const t0 = frames[0]?.t ?? 0
-        const row = (f) => [
-          Math.round(f.t - t0),
-          Number(f.st.toFixed(1)),
-          f.user ? Number(f.user.top.toFixed(1)) : null,
-          f.seat === null ? -1 : Number(f.seat.toFixed(1)),
-          f.readout ? Number(f.readout.top.toFixed(1)) : null,
-        ]
-        {
-          /* 落位窗那一段的原始帧 —— ① 判红时要看得见是哪一段在动。 */
-          const lw = frames.map((f) => f.waiting).lastIndexOf(true)
-          const end = lw >= 0 ? lw + 1 : frames.length
-          const step = Math.max(1, Math.floor(end / 26))
-          console.log('      trace(落位窗采样) [t,st,user,seat,readout]:',
-            JSON.stringify(frames.slice(0, end).filter((_, i) => i % step === 0).map(row)))
-        }
-        if (out.seatZeroAt >= 0) {
-          const a = Math.max(0, out.seatZeroAt - 4)
-          console.log('      trace(座位归零 −4…+28 帧) [t,st,user,seat,readout]:',
-            JSON.stringify(frames.slice(a, out.seatZeroAt + 29).map(row)))
-        }
-        /*
-         * 「换手之后整段漂 N px」到底是哪几帧漂的 —— 所以**从换手那一帧起**数,
-         * 落位那一段的位移不算(那是规矩 ① 的那一次滑动,本来就该动)。
-         */
-        const lw = frames.map((f) => f.waiting).lastIndexOf(true)
-        const base = lw >= 0 ? frames[lw].user?.top : undefined
-        const moves = []
-        for (let i = Math.max(1, lw + 1); i < frames.length && moves.length < 14; i += 1) {
-          const a = frames[i - 1].user?.top
-          const b = frames[i].user?.top
-          if (a === undefined || a === null || b === undefined || b === null) continue
-          if (Math.abs(b - a) < 0.5) continue
-          moves.push(row(frames[i]))
-        }
-        console.log(`      trace(换手基准 user=${base ?? '?'};此后气泡动过的帧)`
-          + ' [t,st,user,seat,readout]:', JSON.stringify(moves))
-      }
-      return out
-    }
-
-    console.log('\n[5/5] ①②③④⑤ 常态')
-    await openSession(idMain, seeded.main.messages)
-    const main = await runOnce(idMain, `座位门 · 常态 ${MARK_NORMAL}`, 90_000)
-    readings.main = main
-    report('常态', main)
-    assert(
-      main.waitingFrames > 0,
-      `「在等第一个字」那一段真的采到了(录到 ${main.waitingFrames} 帧;provider 静默`
-      + ` ${FIRST_BYTE_DELAY_MS}ms)。**2026-09-21 起它没有对应的图形了**(P1b 裁定 B:`
-      + `等待那张脸退役,尾槽从开张到收场逐字不变),判据换成「尾槽在跑 ∧ 这一轮那条`
-      + `助手行还画不出东西」`,
-    )
-    assert(
-      main.seatMax > 0,
-      `座位真的建出来了(最高 ${main.seatMax.toFixed(0)}px → 最低 ${main.seatMin.toFixed(0)}px)`,
-    )
-    assert(
-      main.landing.scrollRuns <= BUDGET.scrollRuns,
-      `① 发送到首字,滚动只走过 ${main.landing.scrollRuns} 段 ≤ ${BUDGET.scrollRuns}`
-      + `(${JSON.stringify(main.landing.runs)})`,
-    )
-    /*
-     * 2026-09-21(P1b 裁定 A):这一条从「整轮」改量**座位窗**,判词整段写在
-     * `analyze` 里那个 `seatHeld` 上。一句话:起手那一格从「视口剩下的全部」改成
-     * 六行之后,常态这一档的回答会**把座位吃满**,长满之后照旧跟底 —— 那是设计。
-     * 规矩 ① 自己那句话就是「之后视口不动,**直到座位长满**」,所以窗口回到它。
-     */
-    assert(
-      main.seatHeld.scrollRuns <= BUDGET.scrollRuns,
-      `① 座位长满之前视口一像素不动:座位窗里只有 ${main.seatHeld.scrollRuns} 段滚动`
-      + ` ≤ ${BUDGET.scrollRuns}(座位 ${main.seatMax.toFixed(0)} → ${main.seatMin.toFixed(0)}px`
-      + `;整轮 ${main.whole.scrollRuns} 段 —— 长满之后照旧 pinned 跟底,只报不判)`,
-    )
-    /*
-     * 2026-09-21(P1b 裁定 A):与 ①/②b 同一处改动 —— 窗口收到**座位窗**。
-     * 换手窗本来是首字之后 250ms,而六行的座位在常态这一档**首字之后 ~300ms**
-     * 就被吃光,两段有重叠;重叠的那几帧里气泡该跟着底走,不该算进「换手不动」。
-     */
-    assert(
-      main.seatHeldFirstTokenShift <= BUDGET.firstTokenShiftPx,
-      `② 等待 → 首字(座位窗内)自己那条气泡位移 ${main.seatHeldFirstTokenShift.toFixed(1)}px`
-      + ` ≤ ${BUDGET.firstTokenShiftPx}(座位窗 ${main.seatHeldFrames} 帧;整轮 ${main.firstTokenShift.toFixed(1)}px`
-      + ` —— 座位吃光之后跟底,只报不判)`,
-    )
-    assert(
-      main.paintedOverlapFrames <= BUDGET.overlapFrames,
-      `③ 读数行与折痕 / 思考段相交(画出来的)${main.paintedOverlapFrames} 帧`
-      + ` ≤ ${BUDGET.overlapFrames}(整轮 · 最大 ${main.paintedOverlapMax.toFixed(2)}px`
-      + ` · ${main.paintedOverlapSamples} 样;同趟 rAF 口 ${main.overlapFrames} 帧 /`
-      + ` ${main.overlapMax.toFixed(2)}px,只报)`,
-    )
-    assert(
-      main.readoutFlipFrames > 30,
-      `④ 读数行那一段真的量到了(窗口里 ${main.readoutFlipFrames} 帧,`
-      + `阈值 ${main.readoutFlipEps}px)`,
-    )
-    assert(
-      main.readoutFlips <= BUDGET.readoutFlips,
-      `④ 读数行 400ms 内方向反转 ${main.readoutFlips} 次 ≤ ${BUDGET.readoutFlips}`
-      + `(亚像素,阈值 ${main.readoutFlipEps}px)`
-      + (main.flipSamples.length ? `(${main.flipSamples.join(' | ')})` : ''),
-    )
-    assert(
-      main.whole.longFrames <= BUDGET.longFrames,
-      `⑤ 整轮流式 >${BUDGET.longFrameMs}ms 长帧 ${main.whole.longFrames} 个 ≤ ${BUDGET.longFrames}`
-      + `(最长 ${main.whole.longestFrameMs}ms)`,
-    )
-    /*
-     * ── 换手之后整段的漂移:09-15 打回二之后**转正为判据** ────────────────────
-     * 它从前是 12.0px(两档都是),来源是浏览器的滚动锚定把**座位垫块**当了锚:
-     * 内容长 Δ、垫块下一帧缩 Δ,那一帧里锚定给 `scrollTop` 补了一截 —— 补的是一件
-     * 本来就该缩掉的东西。治法是 `.seat { overflow-anchor: none }`(只关垫块这一个
-     * 元素,不关滚动容器 —— 扩窗补位那条路靠的就是浏览器锚定)。
-     * 规矩 ① 那句「之后视口不动」说的就是这个数,所以它与 ② 同一个预算。
-     */
-    /*
-     * ── ②b 09-15 单 B ⑤ 落地之后**转判最远**,不只判终值 ────────────────────
-     * 单 A 收工时它是「终值 0.0px / 中途最远 12.0px 一帧」,那 12px 是收尾那一帧
-     * 换脸(读数行 → 动作行)与流式光标让位带来的内容收缩。单 B ⑤ 把那一行做成
-     * 「三张脸同格同高」、并在收尾那一拍把座位同步补到位,两处一起把它治到 0。
-     * 所以退场判据兑现:这一行从「只报不判」转正,判的是**最远**。
-     */
-    /*
-     * 2026-09-21(P1b 裁定 A):与 ① 同一处改动 —— 窗口从「整轮」收到**座位窗**。
-     * 起手那一格改成六行之后,常态这一档的回答会把座位吃满,之后 pinned 跟底把气泡
-     * 顶出视口 **那是设计**(规矩 ① 那句「直到座位长满」)。预算一个字没动。
-     */
-    assert(
-      main.seatHeldDrift <= BUDGET.firstTokenShiftPx,
-      `②b 换手之后、座位长满之前,气泡一像素不动:最远 ${main.seatHeldDrift.toFixed(1)}px`
-      + ` / ${main.seatHeldDriftFrames} 帧 ≤ ${BUDGET.firstTokenShiftPx}`
-      + `(整轮最远 ${main.handoffDrift.toFixed(1)}px —— 座位吃光之后跟底,只报不判)`,
-    )
-    /*
-     * ── 「收尾锚定」这一族先判**量到没量到**(2026-09-15 审查补的)────────────
-     *
-     * 位移那条判据有一个恒绿的逃生口:收尾那一帧没采到时 `endAt < 0`、`endFrames`
-     * 为 0,`endAnchorShift` 于是**与自己比**恒为 0 —— 整条直接放行。这正是
-     * `docs/thinking-stream-2026-09.md` §7.1「量法四条」第一条那句 `p95 of []` = 0:
-     * **一句绿的谎话**。而收尾窗口恰恰是最脆的一格:它挂在 `streaming` 翻假那一帧上,
-     * 而那一帧的钩子(停止钮在不在)会随实现漂。所以每一档都先判「窗口里有几帧」,
-     * 判的是**没量到**这一支,不是位移本身;长回那一档从一开始就这么防的,
-     * 常态与超量两档今天补齐。
-     *
-     * 标号:这一族说的是**正本 §2 规矩 ④**(收尾锚定折叠),与上面那条「④ 读数行
-     * 方向反转」(单 A 的 ④)不是一件事 —— 两边都写 ④ 看报告的人会串,所以这一族
-     * 一律写名字 `[收尾锚定]`,不再挂号。
-     */
-    assert(
-      main.endAt >= 0 && main.endFrames > 1,
-      `[收尾锚定] 常态:收尾那一帧采到了(窗口里 ${main.endFrames} 帧)`,
-    )
-    assert(
-      main.endAnchorShift <= BUDGET.endAnchorShiftPx,
-      `[收尾锚定] 常态收尾那一帧起 300ms,视口内第一块在读的东西位移`
-      + ` ${main.endAnchorShift.toFixed(1)}px ≤ ${BUDGET.endAnchorShiftPx}`,
-    )
-    assert(
-      main.churnWatch <= BUDGET.churnAfterEnd,
-      `[收尾锚定] 常态收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删`
-      + ` ${main.churnWatch} 个节点 ≤ ${BUDGET.churnAfterEnd} —— 收尾折的是高度,`
-      + `没人在事后重挂它`,
-    )
-    /*
-     * 「最远 12px」那一下**不是滚动锚定**(09-15 真机 trace 推翻了那个猜测:
-     * `.seat { overflow-anchor: none }` 加上之后一个数都没变)。trace 逐帧说的是:
-     *   [2700, st 7511, user 80, seat 336.3] → [2717, st 7523, user 68, seat 348.5]
-     * 也就是**收尾那一帧内容缩了 12px**(流式光标 / 读数行让位给动作行),
-     * 页面正贴着底,浏览器把 `scrollTop` 钳下 12;下一帧座位按新的几何补回 12,
-     * 位置一分不差地回到置顶线 —— 一帧 8ms 的瞬态,终值 0.0px。
-     *
-     * **根治不在座位这一侧,在单 B ⑤**:正本 §2 规矩 ⑤ 说的正是「外缘那一行三张脸
-     * **同格同高**,只换 opacity」—— 收尾那一帧内容不缩,这一下就不存在了。
-     * 所以这里判终值、报瞬态,退场判据写在这儿:单 B ⑤ 落地之后「最远」该等于终值。
-     */
-    console.log(
-      `  · (只报不判)常态换手之后最远漂 ${main.handoffDrift.toFixed(1)}px,持续 ${main.handoffDriftFrames} 帧`
-      + ` —— 收尾那一帧内容缩了这么多(光标 / 读数行让位),座位下一帧补回来;归单 B ⑤`,
-    )
-
-    /* ── ⑥ 座位归零那一帧不许弹(打回一)—— 要一段**把座位吃满**的回答才量得到 ── */
-    console.log('\n[常态 · 长回] 同一条会话再发一条,回答长到把座位吃满')
-    const long = await runOnce(idMain, `座位门 · 长回 ${MARK_LONG}`, 120_000)
-    readings.long = long
-    report('长回', long)
-    assert(
-      long.seatZeroAt >= 0 && long.seatMin === 0,
-      `长回:座位真的被吃到 0(${long.seatMax.toFixed(0)} → ${long.seatMin.toFixed(0)}px)`
-      + ` —— 归零前后采到 ${long.seatZeroFrames} 帧`,
-    )
-    assert(
-      long.landing.scrollRuns <= BUDGET.scrollRuns,
-      `长回 ① 发送到首字,滚动只走过 ${long.landing.scrollRuns} 段 ≤ ${BUDGET.scrollRuns}`,
-    )
-    /* 同上(P1b 裁定 A):窗口收到座位窗。 */
-    assert(
-      long.seatHeldFirstTokenShift <= BUDGET.firstTokenShiftPx,
-      `长回 ② 等待 → 首字(座位窗内)气泡位移 ${long.seatHeldFirstTokenShift.toFixed(1)}px`
-      + ` ≤ ${BUDGET.firstTokenShiftPx}(座位窗 ${long.seatHeldFrames} 帧;整轮`
-      + ` ${long.firstTokenShift.toFixed(1)}px —— 只报不判)`,
-    )
-    assert(
-      long.seatZeroFlips <= BUDGET.seatZeroFlips,
-      `⑥ 座位归零前后 300ms 内方向反转 ${long.seatZeroFlips} 次 ≤ ${BUDGET.seatZeroFlips}`
-      + (long.seatZeroSamples.length ? `(${long.seatZeroSamples.join(' | ')})` : '')
-      + ` —— 归零那一帧垫块上还挂着残高,照旧贴底就会多滚一截、下一帧又被钳回来`,
-    )
-    assert(
-      long.paintedOverlapFrames <= BUDGET.overlapFrames,
-      `长回 ③ 读数行与折痕 / 思考段相交(画出来的)${long.paintedOverlapFrames} 帧`
-      + ` ≤ ${BUDGET.overlapFrames}(最大 ${long.paintedOverlapMax.toFixed(2)}px`
-      + ` · ${long.paintedOverlapSamples} 样;同趟 rAF 口 ${long.overlapFrames} 帧 /`
-      + ` ${long.overlapMax.toFixed(2)}px,只报)`,
-    )
-    /*
-     * ── ④ 长回这一档也要判(2026-09-15,用户报「尾部的正在生成在有内容时还是有
-     * 抖动」)──────────────────────────────────────────────────────────────────
-     * **这一档才是人看见的那一段**:常态那一档座位从头到尾没长满(518→324),视口
-     * 一像素不动,根本抖不起来;长回这一档座位被吃光、回到普通跟底,内容每长一截
-     * 就贴一次底 —— 抖就出在这里。从前它只在常态与重试两档判,于是这道门对着病灶
-     * 一片绿了两天。窗口与阈值同常态那一条(落位段与座位归零那一段剔掉,
-     * 判据 `READOUT_FLIP_EPS`)。
-     */
-    assert(
-      long.readoutFlipFrames > 30,
-      `长回 ④ 读数行那一段真的量到了(窗口里 ${long.readoutFlipFrames} 帧,`
-      + `阈值 ${long.readoutFlipEps}px)`,
-    )
-    assert(
-      long.readoutFlips <= BUDGET.readoutFlips,
-      `长回 ④ 读数行 400ms 内方向反转 ${long.readoutFlips} 次 ≤ ${BUDGET.readoutFlips}`
-      + `(亚像素,阈值 ${long.readoutFlipEps}px;座位吃光之后那一段就是人看见的那一段)`
-      + (long.flipSamples.length ? `(${long.flipSamples.join(' | ')})` : ''),
-    )
-    assert(
-      long.endAt >= 0 && long.endFrames > 1,
-      `[收尾锚定] 长回:收尾那一帧采到了(窗口里 ${long.endFrames} 帧)`,
-    )
-    assert(
-      long.endAnchorShift <= BUDGET.endAnchorShiftPx,
-      `[收尾锚定] 长回收尾那一帧起 300ms,视口内第一块在读的东西位移`
-      + ` ${long.endAnchorShift.toFixed(1)}px ≤ ${BUDGET.endAnchorShiftPx}`
-      + ` —— 思考段折回一行,锚定把视口钉住`,
-    )
-    assert(
-      long.churnAfterEnd <= BUDGET.churnAfterEnd,
-      `[收尾锚定] 长回收尾之后 DOM 不再翻腾(那一帧之后新建 / 移除`
-      + ` ${long.churnAfterEnd} 个元素 ≤ ${BUDGET.churnAfterEnd})—— 折叠换的是高度,`
-      + `不是一棵新树`,
-    )
-    assert(
-      long.churnWatch <= BUDGET.churnAfterEnd,
-      `[收尾锚定] 长回收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删`
-      + ` ${long.churnWatch} 个节点 ≤ ${BUDGET.churnAfterEnd}`,
-    )
-    assert(
-      long.whole.longFrames <= BUDGET.longFrames,
-      `长回 ⑤ 整轮流式 >${BUDGET.longFrameMs}ms 长帧 ${long.whole.longFrames} 个 ≤ ${BUDGET.longFrames}`
-      + `(最长 ${long.whole.longestFrameMs}ms)`,
-    )
-
-    /* ── ⑥ 重试:按下即开槽(单 B ⑥,正本 §2 规矩 ⑥)──────────────────────── */
-    console.log('\n[常态 · 重试] 对刚收摊的那一条按重试')
-    const retry = await runRetry(page)
-    readings.retry = retry
-    report('重试', retry)
-    assert(
-      retry.retryAt >= 0,
-      `重试:按下那一帧采到了(窗口里 ${retry.retryFrames} 帧)`,
-    )
-    assert(
-      retry.seamAtMs !== undefined && retry.seamAtMs <= RETRY_SEAM_MS,
-      `⑥ 按下即开槽:折痕在按下后 ${retry.seamAtMs ?? '没出现'}ms 就在扫`
-      + ` ≤ ${RETRY_SEAM_MS}ms —— 不等账本删完旧回复`,
-    )
-    assert(
-      retry.retireAtMs !== undefined && retry.retireAtMs <= RETRY_SEAM_MS,
-      `⑥ 按下即开槽:旧回答在按下后 ${retry.retireAtMs ?? '没开始'}ms 就在上折`
-      + ` ≤ ${RETRY_SEAM_MS}ms —— 这一格只有壳那一路(retryPending)给得出`,
-    )
-    assert(
-      retry.userKept,
-      `⑥ 账本换手(删旧回复 + 截断其后 + 开新 run)那一下,自己那条用户行没被重挂`
-      + `(按下之前盖的戳还在)`,
-    )
-    assert(
-      retry.churnWatch <= BUDGET.churnAfterEnd,
-      `⑥ 重试这一轮收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删 ${retry.churnWatch} 个节点`
-      + ` ≤ ${BUDGET.churnAfterEnd}`,
-    )
-    /*
-     * ── ⑥ 气泡两档,判据是**按下那一刻它在不在视口里**(正本 §2 规矩 ⑥)────────
-     * 在 —— 一像素不动(人正看着这条回答按的钮,屏幕不该自己跑)。
-     * 不在 —— 旧回答常有一两千像素高,人是滚到底部按的钮;它一折 `scrollHeight`
-     * 塌一大截,**总得有人管**。治前是浏览器随手钳(真机量到 1,419px 的跳变),
-     * 治后是按发送那一条路**有控制地**滑一段到置顶线 —— 所以这一档判的是
-     * 「只滑一段」与「停在置顶线上」,不是「不许动」。
-     */
-    if (retry.retryBubbleVisible) {
-      assert(
-        retry.retryShift <= BUDGET.retryShiftPx,
-        `⑥ 气泡本来就在视口里:重试那一帧起 300ms 位移 ${retry.retryShift.toFixed(1)}px`
-        + ` ≤ ${BUDGET.retryShiftPx}`,
-      )
-    } else {
-      assert(
-        retry.retryRuns <= BUDGET.scrollRuns,
-        `⑥ 气泡本来在视口外:只滑过 ${retry.retryRuns} 段 ≤ ${BUDGET.scrollRuns}`
-        + `(治前是浏览器随手钳一下,量到 1419px 的跳变)`,
-      )
-      /*
-       * **落点判「回到视口里」,不判「正好压在置顶线上」**(09-15 真机纠正的一处量法)。
-       * 正本 §2 规矩 ⑥ 那句话是有条件的:「气泡已在视口内就不动;不在视口内时滑到
-       * 置顶线」—— 而那个条件是**落位那一刻**问的,不是按下那一刻。旧回答上折 180ms
-       * 之后气泡自己就回到了视口里(实测停在 471),于是产品按字面**不再滑** ——
-       * 判它「≈24」等于把两档合成一档,那是门读错了规矩,不是产品跑偏。
-       * 判得住的是这一句:**按下之前它在视口外,落位之后它在视口里**,而且中间
-       * 只滑过一段(上面那一条)。
-       */
-      assert(
-        retry.retryLandedTop !== undefined
-          && retry.retryLandedTop >= -1
-          && retry.retryLandedTop <= (retry.retryViewport ?? 0),
-        `⑥ 落位之后气泡回到视口里(top ${retry.retryLandedTop?.toFixed(1) ?? '?'}`
-        + ` ∈ [0, ${retry.retryViewport ?? '?'}];按下之前它在视口外)`,
-      )
-    }
-    /*
-     * **重试档读数行允许一次反转**(正本 §8 留账第一条写着的那一格):读数行跟着
-     * 正文下缘走,而重试那一下「旧回答上折」与「新一轮首字到」会撞在 400ms 内 ——
-     * 一次先上后下是设计上说得通的,两次就不是。
-     */
-    assert(
-      retry.readoutFlips <= 1,
-      `⑥ 重试档读数行 400ms 内方向反转 ${retry.readoutFlips} 次 ≤ 1`
-      + `(上折与首字撞在一起,§8 留账允许一次)`,
-    )
-
-    console.log('\n[超量] 400 条账本之上,一条 20 万字思考')
-    await openSession(idBig, seeded.big.messages)
-    const big = await runOnce(idBig, `座位门 · 超量 ${MARK_THOUGHT}`, 300_000)
-    readings.big = big
-    report('超量', big)
-    /*
-     * ── 超量这一档的折痕**只报不判**(2026-09-15,prod 真机改判)────────────────
-     * 它是**夹具的前提**不是产品的判据(单 A 立它是为了证明「等待段真的量到了」)。
-     * 这一档的等待段 900ms 全在主线程被占满的那段里:机器闲时壳能挤出一两帧把折痕
-     * 画上(dev 实测恒 2 帧),机器忙时壳给这一轮提交的第一帧**晚于第一个字**落地,
-     * 折痕于是一帧都没画过 —— latch 与采样两边同时说没有,它们一致,不是漏看。
-     * 判它等于判机器忙不忙。而它原本还牵着 ① 的窗口:折痕没来过,落位窗就没了右
-     * 边界、整轮都算进去(prod 实测 ① 因此报 4 段)。窗口现在另有一个不靠折痕的
-     * 答案(`firstContentAt`,判词在 `startSampler` 的 latch 上),所以这一条摘掉
-     * 断言、留下读数。常态与长回那两档的同名断言照旧判红 —— 那两档量得稳。
-     */
-    console.log(
-      `  · (只报不判)超量:等待折痕上没上过屏 = ${big.sawWaiting}`
-      + `(采样录到 ${big.waitingFrames} 帧)—— 这一档的 900ms 静默全落在主线程被`
-      + `压缩 / 扩窗 / 400 条物化占满的那一段里,画不画得出看机器,不看产品`,
-    )
-    assert(
-      big.seatMax > 0,
-      `超量:座位真的建出来了(最高 ${big.seatMax.toFixed(0)}px)`,
-    )
-    assert(
-      big.landing.scrollRuns <= BUDGET.scrollRuns,
-      `超量 ① 发送到首字,滚动只走过 ${big.landing.scrollRuns} 段 ≤ ${BUDGET.scrollRuns}`
-      + `(${JSON.stringify(big.landing.runs)})`,
-    )
-    assert(
-      big.paintedOverlapFrames <= BUDGET.overlapFrames,
-      `超量 ③ 读数行与折痕 / 思考段相交(画出来的)${big.paintedOverlapFrames} 帧`
-      + ` ≤ ${BUDGET.overlapFrames}(整轮 · 最大 ${big.paintedOverlapMax.toFixed(2)}px`
-      + ` · ${big.paintedOverlapSamples} 样;同趟 rAF 口 ${big.overlapFrames} 帧 /`
-      + ` ${big.overlapMax.toFixed(2)}px,只报)`,
-    )
-    /*
-     * ── ④ 在这一档上同样只报不判 ──────────────────────────────────────────
-     * 读数行**跟着正文下缘走**(正本 §8 留账第一条:把它钉在座位底边是另一个拍点,
-     * 本单不做)。20 万字思考那一趟座位早已长满,读数行整段在跟底,收尾那一帧思考
-     * 折回一行时它跟着往上跳 —— 那一下就是一次「先下后上」,治它的是**单 B ④**。
-     * 两档实测:dev 0 次 / prod 1 次(判据是 2px + 400ms,4700 帧里的一次抖);
-     * 而**拆掉座位**跑同一趟是 **3 次** —— 所以这一格今天不是回归,只是量不稳。
-     * 常态那一档两档都是 0,判据留在那里。
-     */
-    console.log(
-      `  · (只报不判)超量 ④(读数行)400ms 内方向反转 ${big.readoutFlips} 次`
-      + (big.flipSamples.length ? `(${big.flipSamples.join(' | ')})` : '')
-      + ` —— 读数行跟着正文下缘走(§8 留账),收尾折叠那一下归单 B ④`,
-    )
-    /*
-     * ── 超量那一趟**只报不判**的两格 ────────────────────────────────────────
-     * ①(整轮滚动段)与 ⑤(整轮长帧)在这一档上都不是单 A 的事:
-     *  · 20 万字思考是座位的 **100 倍**,座位必然长满,长满之后照旧 pinned 跟底
-     *    ——那正是 §5 表 1 的最后一格,拿它当红是把设计当回归;
-     *  · 收尾那一帧思考自动折回一行今天仍是**跳变**(正本 §0 三处病之二,实测一帧
-     *    1.2–1.4s、`scrollTop` 从 16 万掉回 11 万),治它的是**单 B ④**(收尾锚定折叠)。
-     * 抬 BUDGET 是改法、让它恒红只会被人加 `|| true`,所以两格都既不抬也不红:
-     * 把数报出来,退场判据写在这儿 —— 单 B ④ 落地之后 ⑤ 该掉到 0,那时它转正。
-     */
-    console.log(
-      `  · (只报不判)超量整轮滚动 ${big.whole.scrollRuns} 段 —— 座位归 0 之后照旧 pinned 跟底`
-      + `(§5 表 1 最后一格),不是回归`,
-    )
-    /*
-     * ── ② 在这一档上**量不出来**,所以只报不判(09-15 反证实测)────────────
-     * 50MB / 400 条那条会话上,这一轮开张前后主线程被**上下文压缩 + 空闲扩窗 +
-     * 400 条物化**连着占满几秒:整个等待段探针只采到 **2 帧**,最后一帧还在等、
-     * 下一帧已经是几百像素之后 —— 换手那一下根本没有一帧落在中间。
-     *
-     * **这不是座位带来的**:把座位整个拆掉再跑同一趟(反证),等待帧同样是 2、
-     * 长帧同样是 4 个 / 最长 1208ms、②同样量到 407px(带座位 381px)。也就是说
-     * 这一格量的是那几秒的主线程饱和,不是产品在这一下动没动。常态那一档
-     * ② 是 0.0px,判的是同一件事而且量得准,所以判据留在那里。
-     * 退场判据:等待段采样帧数 ≥ 10 的那一天,这一行转正。
-     */
-    console.log(
-      `  · (只报不判)超量 ② 换手位移 ${big.firstTokenShift.toFixed(1)}px —— 等待段只采到`
-      + ` ${big.waitingFrames} 帧(主线程被压缩 / 扩窗 / 400 条物化占满),换手那一下没有一帧`
-      + `落在中间;拆掉座位重跑同一趟读数一样,量的不是产品`,
-    )
-    /* 与常态那一处同一条:先判「量到没量到」,判词写在那儿。 */
-    assert(
-      big.endAt >= 0 && big.endFrames > 1,
-      `[收尾锚定] 超量:收尾那一帧采到了(窗口里 ${big.endFrames} 帧)`,
-    )
-    assert(
-      big.endScrollMin > 0,
-      `[收尾锚定] 超量收尾折叠中 \`scrollTop\` 有余量(最低 ${big.endScrollMin.toFixed(0)} > 0)`
-      + ` —— 上面压着 400 条,锚定补得动;补到 0 才轮到内容动`,
-    )
-    assert(
-      big.churnAfterEnd <= BUDGET.churnAfterEnd,
-      `[收尾锚定] 超量收尾之后 DOM 不再翻腾(新建 / 移除 ${big.churnAfterEnd} 个`
-      + ` ≤ ${BUDGET.churnAfterEnd})`,
-    )
-    assert(
-      big.churnWatch <= BUDGET.churnAfterEnd,
-      `[收尾锚定] 超量收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删`
-      + ` ${big.churnWatch} 个节点 ≤ ${BUDGET.churnAfterEnd} —— 400 条之上,收尾折叠照样不重挂`,
-    )
-    /*
-     * ── ④ 在超量这一档**转判**(2026-09-15 反证逼出来的)────────────────────────
-     * 它一度是「只报不判」,理由写的是「那一帧长达一秒多,窗口里常常只采到一两帧」。
-     * 09-15 把长回那一支补上真思考段之后,四趟实测这一档的收尾窗恒为 31–36 帧 ——
-     * 采得到。而它是**唯一**量得出这条治法的一档:把 `ThinkingSegment` 那段高度过渡
-     * 与 `fold-intent` 整个拆掉重跑(反证 ④'),常态 / 长回 / 重试三档仍是 0.0px
-     * (那三档的折叠幅度两三千像素,浏览器自己的滚动锚定接得住),**超量当场
-     * 1459.8px** —— 正本 §0 三处病之二的原样。判据落在量得出差别的那一档上,
-     * 不落在恒绿的那三档上:一条恒绿的断言不是守卫。
-     * 采样太薄时 `base` 与自己比恒为 0,所以这一条只会因为**真的动了**而红。
-     */
-    assert(
-      big.endAnchorShift <= BUDGET.endAnchorShiftPx,
-      `[收尾锚定] 超量收尾锚点位移 ${big.endAnchorShift.toFixed(1)}px`
-      + ` ≤ ${BUDGET.endAnchorShiftPx}(窗口 ${big.endFrames} 帧;拆掉高度过渡 +`
-      + ` fold-intent 重跑同一趟是 1459.8px)`,
-    )
-    console.log(
-      `  · (只报不判)超量整轮 >${BUDGET.longFrameMs}ms 长帧 ${big.whole.longFrames} 个,`
-      + `最长 ${big.whole.longestFrameMs}ms —— 20 万字思考首屏与收尾折叠那两帧`,
-    )
+    await runScenarios(page, { idMain, idBig, mainExpect: seeded.main.messages, bigExpect: seeded.big.messages, readings })
   } finally {
     if (app) await app.close().catch(() => undefined)
     if (vite) await vite.close().catch(() => undefined)
@@ -2209,6 +1676,843 @@ async function main() {
     process.exit(1)
   }
   console.log(`\n[send-flow] ok(${LANE})—— 座位 + 置顶滑动 + 等待折痕在真机上成立`)
+}
+
+/**
+ * **屏上那几段场景**(常态 / 长回 / 重试 / 超量)—— 两档后端共用这一份。
+ *
+ * 起法各管各的(旧后端在 `main`、新后端在 `mainNext`),走到这里时窗已经开着、两条会话已经在
+ * 后端里,页面上装好了 `__seatLeaf`。`ctx.next` 只拐一处:重试那一支的判据(新后端的重试是「开一条
+ * 新分支再答一次」,判词在那几条断言上)。进会话那一步两档同一手:两条都是聊天会话,新会话列表缺省
+ * 就停在「聊天」那一张表上,行不在 `inert` 里(10-25 真机探过)。
+ */
+async function runScenarios(page, ctx) {
+  const { idMain, idBig, mainExpect, bigExpect, readings } = ctx
+  /** 进一条会话:开总览 → 点那一行 → 等消息上屏。 */
+  const openSession = async (sessionId, expect) => {
+    const rowShown = () =>
+      page.evaluate(
+        (id) => Boolean(document.querySelector(`[data-testid="session-row-${id}"]`)),
+        sessionId,
+      )
+    for (let attempt = 0; attempt < 3 && !(await rowShown()); attempt += 1) {
+      await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+      await delay(600)
+    }
+    await waitFor('总览画出那一行', rowShown)
+    await clickTestId(page, `session-row-${sessionId}`)
+    await waitFor('聊天区起底出足够多的消息', async () => {
+      const n = await page.evaluate(() =>
+        window.__seatLeaf()
+          .querySelectorAll('[data-testid="chat-stream"] [data-message-id]').length)
+      return n >= Math.min(expect, 20) ? n : undefined
+    })
+    // 总览收回去,别盖着中央区。
+    await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
+    await delay(500)
+  }
+
+  /**
+   * **按下重试,逐帧录到这一轮收场**(单 B ⑥)。
+   *
+   * 走的是真钮(`chat-action-retry`),不是直接发命令 —— 「按下即开槽」量的正是
+   * 按下与屏幕有回音之间那一段,而那一段的产地是壳自己那格 `retryPending`
+   * (`command:retry-message` 发出去之后账本还什么都没有)。
+   */
+  const runRetry = async (page) => {
+    const runStartedAt = Date.now()
+    await startSampler(page)
+    const pressed = await page.evaluate((markOld) => {
+      const leaf = window.__seatLeaf()
+      const rows = leaf.querySelectorAll('[data-testid="chat-stream"] [data-message-id]')
+      /*
+       * **按下之前给自己那条气泡盖个戳**(单 B ⑥ 那句「账本换手时用户行不重挂」)。
+       * core 的 retry 是**删掉旧回复 + 截断其后 + 开新 run**,账本在那一瞬换手;
+       * 用户行的 key 没变,React 就该原地复用同一个 DOM 节点 —— 重挂的话它上面
+       * 这个戳(一个 expando,不进 DOM 属性、不影响样式与选择器)就没了。
+       */
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        if (rows[i].getAttribute('data-role') === 'user') {
+          rows[i].__seatUserMark = 1
+          break
+        }
+      }
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        const button = rows[i].querySelector('[data-testid="chat-action-retry"]')
+        if (button instanceof HTMLButtonElement && !button.disabled) {
+          /* 新后端档:记下被重试的那一行(原回答),采样器逐帧看它还在不在屏上(判词在 `retryMetrics` 的 `swapAtMs`)。 */
+          if (markOld) window.__seatRetryOld = rows[i].getAttribute('data-message-id')
+          window.__seatRetryAt = performance.now()
+          button.click()
+          return true
+        }
+      }
+      return false
+    }, Boolean(ctx.next))
+    if (!pressed) throw new Error('重试钮点不动(不在场或者两道闸禁着)')
+    const stopShown = () =>
+      page.evaluate(() =>
+        Boolean(window.__seatLeaf()
+          .querySelector('[data-testid="chat-stop"]')))
+    await waitFor('重试这一轮开张(停止钮上屏)', stopShown, OPEN_TIMEOUT_MS)
+    await waitFor('重试这一轮收场(停止钮下屏)', async () => !(await stopShown()), 120_000)
+    await delay(600)
+    const { frames, ...marks } = await stopSampler(page)
+    /* 戳还在不在 = 账本换手那一下用户行有没有被重挂(判词在盖戳那一处)。 */
+    const userKept = await page.evaluate(() => {
+      const leaf = window.__seatLeaf()
+      const rows = leaf.querySelectorAll('[data-testid="chat-stream"] [data-message-id]')
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        if (rows[i].getAttribute('data-role') === 'user') return rows[i].__seatUserMark === 1
+      }
+      return false
+    })
+    /*
+     * 新后端档的终态:收场之后屏上是**新分支** —— 原回答那一行不在屏上(它留在原分支里),列尾那条助手行是另一条。
+     * 收场之后问一次,整树查一遍不在逐帧的热路径上。
+     */
+    const branchSwapped = ctx.next
+      ? await page.evaluate(() => {
+        const oldId = window.__seatRetryOld
+        window.__seatRetryOld = undefined
+        const leaf = window.__seatLeaf()
+        const rows = leaf.querySelectorAll('[data-testid="chat-stream"] [data-message-id]')
+        let lastAssistant = null
+        for (let i = rows.length - 1; i >= 0 && !lastAssistant; i -= 1) {
+          if (rows[i].getAttribute('data-role') === 'assistant') lastAssistant = rows[i].getAttribute('data-message-id')
+        }
+        const oldShown = Array.prototype.some.call(rows, (row) => row.getAttribute('data-message-id') === oldId)
+        return { oldId, oldShown, lastAssistant }
+      })
+      : undefined
+    const watching = await startChurnWatch(page)
+    await delay(CHURN_WATCH_MS)
+    const churn = watching ? await stopChurnWatch(page) : { added: 0, removed: 0 }
+    const pressedAt = await page.evaluate(() => window.__seatRetryAt ?? 0)
+    return {
+      ...analyze(frames, marks),
+      ...retryMetrics(frames, pressedAt),
+      churnWatch: churn.added + churn.removed,
+      userKept,
+      ...(branchSwapped ? { branchSwapped } : {}),
+      laneMs: Date.now() - runStartedAt,
+    }
+  }
+
+  /**
+   * 发一条、逐帧录到这一轮**真的收场**,返回算好的读数。
+   *
+   * ── 「这一轮跑完了」问的不是账本条数 ──────────────────────────────────
+   * `sessions.getMessages` 的条数在 **`run/start` 那一刻**就到位(助手消息先建
+   * 空壳再往里流,判词在 `gate-chat-follow` 的「种子为什么不再走 provider」段)。
+   * 拿它当收场信号,窗口会在第一个字还没到的时候就关掉 —— 第一版实测正是如此:
+   * 常态那一趟只录到 104 帧 / 0.88s,而 provider 静默就有 900ms。
+   * 所以判据取**屏幕自己的事实**:停止钮在场 = 这一轮在跑,它没了 = 收场了。
+   */
+  const runOnce = async (_sessionId, text, timeoutMs) => {
+    const runStartedAt = Date.now()
+    await startSampler(page)
+    await sendViaComposer(page, text)
+    // 同一条判据:问的是**屏上那一片**在不在跑(停靠池里那几片不算)。
+    /*
+     * **不再限定「在滚动容器里」**(G 线 P1h,2026-09-21):尾槽那一格的内容
+     * 搬到了滚动容器的**兄弟**层上(正本 §12),`[data-testid="chat-stream"]
+     * [data-testid="chat-stop"]` 这条复合选择器从此永远选不中 —— P1h 第一趟
+     * 真机就是这么挂的(等「停止钮上屏」等满 120s)。问的那句话一个字没变:
+     * **屏上这一片在不在跑**,而「这一片」由 `__seatLeaf()` 圈出来,本来就够。
+     */
+    const stopShown = () =>
+      page.evaluate(() =>
+        Boolean(window.__seatLeaf()
+          .querySelector('[data-testid="chat-stop"]')))
+    await waitFor('这一轮开张(停止钮上屏)', stopShown, OPEN_TIMEOUT_MS)
+    const openMs = waitFor.lastMs
+    await waitFor('这一轮收场(停止钮下屏)', async () => !(await stopShown()), timeoutMs)
+    console.log(`      开张 ${openMs}ms(闸 ${OPEN_TIMEOUT_MS}ms)`)
+    // 收场那一下的重排也录进来(思考折回一行就发生在这几帧里)。
+    await delay(600)
+    const { frames, ...marks } = await stopSampler(page)
+    /*
+     * 收摊之后再盯 `CHURN_WATCH_MS`:这一轮那条助手行上一个节点都不许增删
+     * (判词在 `startChurnWatch`)。折叠换的是高度,不是一棵新树。
+     */
+    const watching = await startChurnWatch(page)
+    await delay(CHURN_WATCH_MS)
+    const churn = watching ? await stopChurnWatch(page) : { added: 0, removed: 0 }
+    const out = {
+      ...analyze(frames, marks),
+      churnWatch: churn.added + churn.removed,
+      // 这一档在墙上钟里占多久 —— verify 里它是最贵的一条,谁贵得说得出来。
+      laneMs: Date.now() - runStartedAt,
+    }
+    if (process.argv.includes('--trace')) {
+      const t0 = frames[0]?.t ?? 0
+      const row = (f) => [
+        Math.round(f.t - t0),
+        Number(f.st.toFixed(1)),
+        f.user ? Number(f.user.top.toFixed(1)) : null,
+        f.seat === null ? -1 : Number(f.seat.toFixed(1)),
+        f.readout ? Number(f.readout.top.toFixed(1)) : null,
+      ]
+      {
+        /* 落位窗那一段的原始帧 —— ① 判红时要看得见是哪一段在动。 */
+        const lw = frames.map((f) => f.waiting).lastIndexOf(true)
+        const end = lw >= 0 ? lw + 1 : frames.length
+        const step = Math.max(1, Math.floor(end / 26))
+        console.log('      trace(落位窗采样) [t,st,user,seat,readout]:',
+          JSON.stringify(frames.slice(0, end).filter((_, i) => i % step === 0).map(row)))
+      }
+      if (out.seatZeroAt >= 0) {
+        const a = Math.max(0, out.seatZeroAt - 4)
+        console.log('      trace(座位归零 −4…+28 帧) [t,st,user,seat,readout]:',
+          JSON.stringify(frames.slice(a, out.seatZeroAt + 29).map(row)))
+      }
+      /*
+       * 「换手之后整段漂 N px」到底是哪几帧漂的 —— 所以**从换手那一帧起**数,
+       * 落位那一段的位移不算(那是规矩 ① 的那一次滑动,本来就该动)。
+       */
+      const lw = frames.map((f) => f.waiting).lastIndexOf(true)
+      const base = lw >= 0 ? frames[lw].user?.top : undefined
+      const moves = []
+      for (let i = Math.max(1, lw + 1); i < frames.length && moves.length < 14; i += 1) {
+        const a = frames[i - 1].user?.top
+        const b = frames[i].user?.top
+        if (a === undefined || a === null || b === undefined || b === null) continue
+        if (Math.abs(b - a) < 0.5) continue
+        moves.push(row(frames[i]))
+      }
+      console.log(`      trace(换手基准 user=${base ?? '?'};此后气泡动过的帧)`
+        + ' [t,st,user,seat,readout]:', JSON.stringify(moves))
+    }
+    return out
+  }
+
+  console.log('\n[5/5] ①②③④⑤ 常态')
+  await openSession(idMain, mainExpect)
+  const main = await runOnce(idMain, `座位门 · 常态 ${MARK_NORMAL}`, 90_000)
+  readings.main = main
+  report('常态', main)
+  assert(
+    main.waitingFrames > 0,
+    `「在等第一个字」那一段真的采到了(录到 ${main.waitingFrames} 帧;provider 静默`
+    + ` ${FIRST_BYTE_DELAY_MS}ms)。**2026-09-21 起它没有对应的图形了**(P1b 裁定 B:`
+    + `等待那张脸退役,尾槽从开张到收场逐字不变),判据换成「尾槽在跑 ∧ 这一轮那条`
+    + `助手行还画不出东西」`,
+  )
+  assert(
+    main.seatMax > 0,
+    `座位真的建出来了(最高 ${main.seatMax.toFixed(0)}px → 最低 ${main.seatMin.toFixed(0)}px)`,
+  )
+  assert(
+    main.landing.scrollRuns <= BUDGET.scrollRuns,
+    `① 发送到首字,滚动只走过 ${main.landing.scrollRuns} 段 ≤ ${BUDGET.scrollRuns}`
+    + `(${JSON.stringify(main.landing.runs)})`,
+  )
+  /*
+   * 2026-09-21(P1b 裁定 A):这一条从「整轮」改量**座位窗**,判词整段写在
+   * `analyze` 里那个 `seatHeld` 上。一句话:起手那一格从「视口剩下的全部」改成
+   * 六行之后,常态这一档的回答会**把座位吃满**,长满之后照旧跟底 —— 那是设计。
+   * 规矩 ① 自己那句话就是「之后视口不动,**直到座位长满**」,所以窗口回到它。
+   */
+  assert(
+    main.seatHeld.scrollRuns <= BUDGET.scrollRuns,
+    `① 座位长满之前视口一像素不动:座位窗里只有 ${main.seatHeld.scrollRuns} 段滚动`
+    + ` ≤ ${BUDGET.scrollRuns}(座位 ${main.seatMax.toFixed(0)} → ${main.seatMin.toFixed(0)}px`
+    + `;整轮 ${main.whole.scrollRuns} 段 —— 长满之后照旧 pinned 跟底,只报不判)`,
+  )
+  /*
+   * 2026-09-21(P1b 裁定 A):与 ①/②b 同一处改动 —— 窗口收到**座位窗**。
+   * 换手窗本来是首字之后 250ms,而六行的座位在常态这一档**首字之后 ~300ms**
+   * 就被吃光,两段有重叠;重叠的那几帧里气泡该跟着底走,不该算进「换手不动」。
+   */
+  assert(
+    main.seatHeldFirstTokenShift <= BUDGET.firstTokenShiftPx,
+    `② 等待 → 首字(座位窗内)自己那条气泡位移 ${main.seatHeldFirstTokenShift.toFixed(1)}px`
+    + ` ≤ ${BUDGET.firstTokenShiftPx}(座位窗 ${main.seatHeldFrames} 帧;整轮 ${main.firstTokenShift.toFixed(1)}px`
+    + ` —— 座位吃光之后跟底,只报不判)`,
+  )
+  assert(
+    main.paintedOverlapFrames <= BUDGET.overlapFrames,
+    `③ 读数行与折痕 / 思考段相交(画出来的)${main.paintedOverlapFrames} 帧`
+    + ` ≤ ${BUDGET.overlapFrames}(整轮 · 最大 ${main.paintedOverlapMax.toFixed(2)}px`
+    + ` · ${main.paintedOverlapSamples} 样;同趟 rAF 口 ${main.overlapFrames} 帧 /`
+    + ` ${main.overlapMax.toFixed(2)}px,只报)`,
+  )
+  assert(
+    main.readoutFlipFrames > 30,
+    `④ 读数行那一段真的量到了(窗口里 ${main.readoutFlipFrames} 帧,`
+    + `阈值 ${main.readoutFlipEps}px)`,
+  )
+  assert(
+    main.readoutFlips <= BUDGET.readoutFlips,
+    `④ 读数行 400ms 内方向反转 ${main.readoutFlips} 次 ≤ ${BUDGET.readoutFlips}`
+    + `(亚像素,阈值 ${main.readoutFlipEps}px)`
+    + (main.flipSamples.length ? `(${main.flipSamples.join(' | ')})` : ''),
+  )
+  assert(
+    main.whole.longFrames <= BUDGET.longFrames,
+    `⑤ 整轮流式 >${BUDGET.longFrameMs}ms 长帧 ${main.whole.longFrames} 个 ≤ ${BUDGET.longFrames}`
+    + `(最长 ${main.whole.longestFrameMs}ms)`,
+  )
+  /*
+   * ── 换手之后整段的漂移:09-15 打回二之后**转正为判据** ────────────────────
+   * 它从前是 12.0px(两档都是),来源是浏览器的滚动锚定把**座位垫块**当了锚:
+   * 内容长 Δ、垫块下一帧缩 Δ,那一帧里锚定给 `scrollTop` 补了一截 —— 补的是一件
+   * 本来就该缩掉的东西。治法是 `.seat { overflow-anchor: none }`(只关垫块这一个
+   * 元素,不关滚动容器 —— 扩窗补位那条路靠的就是浏览器锚定)。
+   * 规矩 ① 那句「之后视口不动」说的就是这个数,所以它与 ② 同一个预算。
+   */
+  /*
+   * ── ②b 09-15 单 B ⑤ 落地之后**转判最远**,不只判终值 ────────────────────
+   * 单 A 收工时它是「终值 0.0px / 中途最远 12.0px 一帧」,那 12px 是收尾那一帧
+   * 换脸(读数行 → 动作行)与流式光标让位带来的内容收缩。单 B ⑤ 把那一行做成
+   * 「三张脸同格同高」、并在收尾那一拍把座位同步补到位,两处一起把它治到 0。
+   * 所以退场判据兑现:这一行从「只报不判」转正,判的是**最远**。
+   */
+  /*
+   * 2026-09-21(P1b 裁定 A):与 ① 同一处改动 —— 窗口从「整轮」收到**座位窗**。
+   * 起手那一格改成六行之后,常态这一档的回答会把座位吃满,之后 pinned 跟底把气泡
+   * 顶出视口 **那是设计**(规矩 ① 那句「直到座位长满」)。预算一个字没动。
+   */
+  assert(
+    main.seatHeldDrift <= BUDGET.firstTokenShiftPx,
+    `②b 换手之后、座位长满之前,气泡一像素不动:最远 ${main.seatHeldDrift.toFixed(1)}px`
+    + ` / ${main.seatHeldDriftFrames} 帧 ≤ ${BUDGET.firstTokenShiftPx}`
+    + `(整轮最远 ${main.handoffDrift.toFixed(1)}px —— 座位吃光之后跟底,只报不判)`,
+  )
+  /*
+   * ── 「收尾锚定」这一族先判**量到没量到**(2026-09-15 审查补的)────────────
+   *
+   * 位移那条判据有一个恒绿的逃生口:收尾那一帧没采到时 `endAt < 0`、`endFrames`
+   * 为 0,`endAnchorShift` 于是**与自己比**恒为 0 —— 整条直接放行。这正是
+   * `docs/thinking-stream-2026-09.md` §7.1「量法四条」第一条那句 `p95 of []` = 0:
+   * **一句绿的谎话**。而收尾窗口恰恰是最脆的一格:它挂在 `streaming` 翻假那一帧上,
+   * 而那一帧的钩子(停止钮在不在)会随实现漂。所以每一档都先判「窗口里有几帧」,
+   * 判的是**没量到**这一支,不是位移本身;长回那一档从一开始就这么防的,
+   * 常态与超量两档今天补齐。
+   *
+   * 标号:这一族说的是**正本 §2 规矩 ④**(收尾锚定折叠),与上面那条「④ 读数行
+   * 方向反转」(单 A 的 ④)不是一件事 —— 两边都写 ④ 看报告的人会串,所以这一族
+   * 一律写名字 `[收尾锚定]`,不再挂号。
+   */
+  assert(
+    main.endAt >= 0 && main.endFrames > 1,
+    `[收尾锚定] 常态:收尾那一帧采到了(窗口里 ${main.endFrames} 帧)`,
+  )
+  assert(
+    main.endAnchorShift <= BUDGET.endAnchorShiftPx,
+    `[收尾锚定] 常态收尾那一帧起 300ms,视口内第一块在读的东西位移`
+    + ` ${main.endAnchorShift.toFixed(1)}px ≤ ${BUDGET.endAnchorShiftPx}`,
+  )
+  assert(
+    main.churnWatch <= BUDGET.churnAfterEnd,
+    `[收尾锚定] 常态收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删`
+    + ` ${main.churnWatch} 个节点 ≤ ${BUDGET.churnAfterEnd} —— 收尾折的是高度,`
+    + `没人在事后重挂它`,
+  )
+  /*
+   * 「最远 12px」那一下**不是滚动锚定**(09-15 真机 trace 推翻了那个猜测:
+   * `.seat { overflow-anchor: none }` 加上之后一个数都没变)。trace 逐帧说的是:
+   *   [2700, st 7511, user 80, seat 336.3] → [2717, st 7523, user 68, seat 348.5]
+   * 也就是**收尾那一帧内容缩了 12px**(流式光标 / 读数行让位给动作行),
+   * 页面正贴着底,浏览器把 `scrollTop` 钳下 12;下一帧座位按新的几何补回 12,
+   * 位置一分不差地回到置顶线 —— 一帧 8ms 的瞬态,终值 0.0px。
+   *
+   * **根治不在座位这一侧,在单 B ⑤**:正本 §2 规矩 ⑤ 说的正是「外缘那一行三张脸
+   * **同格同高**,只换 opacity」—— 收尾那一帧内容不缩,这一下就不存在了。
+   * 所以这里判终值、报瞬态,退场判据写在这儿:单 B ⑤ 落地之后「最远」该等于终值。
+   */
+  console.log(
+    `  · (只报不判)常态换手之后最远漂 ${main.handoffDrift.toFixed(1)}px,持续 ${main.handoffDriftFrames} 帧`
+    + ` —— 收尾那一帧内容缩了这么多(光标 / 读数行让位),座位下一帧补回来;归单 B ⑤`,
+  )
+
+  /* ── ⑥ 座位归零那一帧不许弹(打回一)—— 要一段**把座位吃满**的回答才量得到 ── */
+  console.log('\n[常态 · 长回] 同一条会话再发一条,回答长到把座位吃满')
+  const long = await runOnce(idMain, `座位门 · 长回 ${MARK_LONG}`, 120_000)
+  readings.long = long
+  report('长回', long)
+  assert(
+    long.seatZeroAt >= 0 && long.seatMin === 0,
+    `长回:座位真的被吃到 0(${long.seatMax.toFixed(0)} → ${long.seatMin.toFixed(0)}px)`
+    + ` —— 归零前后采到 ${long.seatZeroFrames} 帧`,
+  )
+  assert(
+    long.landing.scrollRuns <= BUDGET.scrollRuns,
+    `长回 ① 发送到首字,滚动只走过 ${long.landing.scrollRuns} 段 ≤ ${BUDGET.scrollRuns}`,
+  )
+  /* 同上(P1b 裁定 A):窗口收到座位窗。 */
+  assert(
+    long.seatHeldFirstTokenShift <= BUDGET.firstTokenShiftPx,
+    `长回 ② 等待 → 首字(座位窗内)气泡位移 ${long.seatHeldFirstTokenShift.toFixed(1)}px`
+    + ` ≤ ${BUDGET.firstTokenShiftPx}(座位窗 ${long.seatHeldFrames} 帧;整轮`
+    + ` ${long.firstTokenShift.toFixed(1)}px —— 只报不判)`,
+  )
+  assert(
+    long.seatZeroFlips <= BUDGET.seatZeroFlips,
+    `⑥ 座位归零前后 300ms 内方向反转 ${long.seatZeroFlips} 次 ≤ ${BUDGET.seatZeroFlips}`
+    + (long.seatZeroSamples.length ? `(${long.seatZeroSamples.join(' | ')})` : '')
+    + ` —— 归零那一帧垫块上还挂着残高,照旧贴底就会多滚一截、下一帧又被钳回来`,
+  )
+  assert(
+    long.paintedOverlapFrames <= BUDGET.overlapFrames,
+    `长回 ③ 读数行与折痕 / 思考段相交(画出来的)${long.paintedOverlapFrames} 帧`
+    + ` ≤ ${BUDGET.overlapFrames}(最大 ${long.paintedOverlapMax.toFixed(2)}px`
+    + ` · ${long.paintedOverlapSamples} 样;同趟 rAF 口 ${long.overlapFrames} 帧 /`
+    + ` ${long.overlapMax.toFixed(2)}px,只报)`,
+  )
+  /*
+   * ── ④ 长回这一档也要判(2026-09-15,用户报「尾部的正在生成在有内容时还是有
+   * 抖动」)──────────────────────────────────────────────────────────────────
+   * **这一档才是人看见的那一段**:常态那一档座位从头到尾没长满(518→324),视口
+   * 一像素不动,根本抖不起来;长回这一档座位被吃光、回到普通跟底,内容每长一截
+   * 就贴一次底 —— 抖就出在这里。从前它只在常态与重试两档判,于是这道门对着病灶
+   * 一片绿了两天。窗口与阈值同常态那一条(落位段与座位归零那一段剔掉,
+   * 判据 `READOUT_FLIP_EPS`)。
+   */
+  assert(
+    long.readoutFlipFrames > 30,
+    `长回 ④ 读数行那一段真的量到了(窗口里 ${long.readoutFlipFrames} 帧,`
+    + `阈值 ${long.readoutFlipEps}px)`,
+  )
+  assert(
+    long.readoutFlips <= BUDGET.readoutFlips,
+    `长回 ④ 读数行 400ms 内方向反转 ${long.readoutFlips} 次 ≤ ${BUDGET.readoutFlips}`
+    + `(亚像素,阈值 ${long.readoutFlipEps}px;座位吃光之后那一段就是人看见的那一段)`
+    + (long.flipSamples.length ? `(${long.flipSamples.join(' | ')})` : ''),
+  )
+  assert(
+    long.endAt >= 0 && long.endFrames > 1,
+    `[收尾锚定] 长回:收尾那一帧采到了(窗口里 ${long.endFrames} 帧)`,
+  )
+  assert(
+    long.endAnchorShift <= BUDGET.endAnchorShiftPx,
+    `[收尾锚定] 长回收尾那一帧起 300ms,视口内第一块在读的东西位移`
+    + ` ${long.endAnchorShift.toFixed(1)}px ≤ ${BUDGET.endAnchorShiftPx}`
+    + ` —— 思考段折回一行,锚定把视口钉住`,
+  )
+  assert(
+    long.churnAfterEnd <= BUDGET.churnAfterEnd,
+    `[收尾锚定] 长回收尾之后 DOM 不再翻腾(那一帧之后新建 / 移除`
+    + ` ${long.churnAfterEnd} 个元素 ≤ ${BUDGET.churnAfterEnd})—— 折叠换的是高度,`
+    + `不是一棵新树`,
+  )
+  assert(
+    long.churnWatch <= BUDGET.churnAfterEnd,
+    `[收尾锚定] 长回收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删`
+    + ` ${long.churnWatch} 个节点 ≤ ${BUDGET.churnAfterEnd}`,
+  )
+  assert(
+    long.whole.longFrames <= BUDGET.longFrames,
+    `长回 ⑤ 整轮流式 >${BUDGET.longFrameMs}ms 长帧 ${long.whole.longFrames} 个 ≤ ${BUDGET.longFrames}`
+    + `(最长 ${long.whole.longestFrameMs}ms)`,
+  )
+
+  /* ── ⑥ 重试:按下即开槽(单 B ⑥,正本 §2 规矩 ⑥)──────────────────────── */
+  console.log('\n[常态 · 重试] 对刚收摊的那一条按重试')
+  if (ctx.next) console.log('      新后端档:重试 = 从那条用户消息开一条新分支再答一次,屏上换到新分支(原回答留在原分支)')
+  const retry = await runRetry(page)
+  readings.retry = retry
+  report('重试', retry)
+  assert(
+    retry.retryAt >= 0,
+    `重试:按下那一帧采到了(窗口里 ${retry.retryFrames} 帧)`,
+  )
+  if (ctx.next) {
+    /*
+     * ── 新后端档的重试是**另一件事**(契约 `session.retry`)────────────────────────────────
+     * 从那条用户消息开一条新分支再答一次:不加用户消息,原回答与之后的消息都留在原分支上;壳拿到应答就换到
+     * 新分支看(`src/data/next/chat-machine-next.ts` 文件头第 10 条)。旧档下面那三条的前提是「同一条分支上
+     * 删旧回复、截断其后、开新 run」,于是逐条照新语义判:
+     *  · 「折痕在扫」照判(同一个 `RETRY_SEAM_MS`):按下之后多久尾槽在等新那一轮 —— 换到新分支那一帧起,
+     *    列尾就是那条用户消息与新一轮还没长出东西的那一行;
+     *  · 「旧回答在上折」**改写**成「旧回答离屏」(同一个预算):新语义里旧回答不折、不删,它所在的那条分支
+     *    整个换下屏,「按下即有回音」这句承诺落在换分支那一帧上。`.rowRetiring` 那一格只报不判:它只在
+     *    「应答先到、`branch/created` 后到」那一两帧里可能挂上(机器照旧摆着原分支,闩已经立了),不是新语义
+     *    的承诺,判它等于判两条消息谁先到;
+     *  · 「用户行没被重挂」照判:两条分支共用这条用户消息,换分支那一下它该是同一个 DOM 节点;
+     *  · 外加一条终态:收场之后屏上是新分支(原回答那一行不在屏上,列尾那条助手行是新的)。
+     */
+    assert(
+      retry.seamAtMs !== undefined && retry.seamAtMs <= RETRY_SEAM_MS,
+      `⑥ 按下即开槽:按下后 ${retry.seamAtMs ?? '没出现'}ms 尾槽就在等新那一轮`
+      + ` ≤ ${RETRY_SEAM_MS}ms —— 新后端答了就换到新分支,不等新一轮的第一个字`,
+    )
+    assert(
+      retry.swapAtMs !== undefined && retry.swapAtMs <= RETRY_SEAM_MS,
+      `⑥ 按下即开槽(新后端档改写):按下后 ${retry.swapAtMs ?? '没换'}ms 原回答离屏、换到新分支`
+      + ` ≤ ${RETRY_SEAM_MS}ms(按下那一帧原回答在屏上 = ${retry.oldShownAtPress})`,
+    )
+    console.log(
+      `  · (只报不判)新后端档:旧回答上折(.rowRetiring)${retry.retireAtMs ?? '没出现'}`
+      + `${retry.retireAtMs === undefined ? '' : 'ms'} —— 新语义里原回答留在原分支、整条分支换下屏,`
+      + `上折只在「应答先到、分支记录后到」那一两帧里可能出现,不是承诺`,
+    )
+    assert(
+      retry.userKept,
+      `⑥ 换到新分支那一下,自己那条用户行没被重挂(两条分支共用这条用户消息;按下之前盖的戳还在)`,
+    )
+    assert(
+      retry.branchSwapped !== undefined && !retry.branchSwapped.oldShown
+        && retry.branchSwapped.lastAssistant !== null && retry.branchSwapped.lastAssistant !== retry.branchSwapped.oldId,
+      `⑥ 收场之后屏上是新分支:原回答 ${retry.branchSwapped?.oldId ?? '?'} 不在屏上`
+      + `(${retry.branchSwapped?.oldShown ? '还在' : '不在'}),列尾那条助手行是 ${retry.branchSwapped?.lastAssistant ?? '没有'}`,
+    )
+  } else {
+    assert(
+      retry.seamAtMs !== undefined && retry.seamAtMs <= RETRY_SEAM_MS,
+      `⑥ 按下即开槽:折痕在按下后 ${retry.seamAtMs ?? '没出现'}ms 就在扫`
+      + ` ≤ ${RETRY_SEAM_MS}ms —— 不等账本删完旧回复`,
+    )
+    assert(
+      retry.retireAtMs !== undefined && retry.retireAtMs <= RETRY_SEAM_MS,
+      `⑥ 按下即开槽:旧回答在按下后 ${retry.retireAtMs ?? '没开始'}ms 就在上折`
+      + ` ≤ ${RETRY_SEAM_MS}ms —— 这一格只有壳那一路(retryPending)给得出`,
+    )
+    assert(
+      retry.userKept,
+      `⑥ 账本换手(删旧回复 + 截断其后 + 开新 run)那一下,自己那条用户行没被重挂`
+      + `(按下之前盖的戳还在)`,
+    )
+  }
+  assert(
+    retry.churnWatch <= BUDGET.churnAfterEnd,
+    `⑥ 重试这一轮收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删 ${retry.churnWatch} 个节点`
+    + ` ≤ ${BUDGET.churnAfterEnd}`,
+  )
+  /*
+   * ── ⑥ 气泡两档,判据是**按下那一刻它在不在视口里**(正本 §2 规矩 ⑥)────────
+   * 在 —— 一像素不动(人正看着这条回答按的钮,屏幕不该自己跑)。
+   * 不在 —— 旧回答常有一两千像素高,人是滚到底部按的钮;它一折 `scrollHeight`
+   * 塌一大截,**总得有人管**。治前是浏览器随手钳(真机量到 1,419px 的跳变),
+   * 治后是按发送那一条路**有控制地**滑一段到置顶线 —— 所以这一档判的是
+   * 「只滑一段」与「停在置顶线上」,不是「不许动」。
+   */
+  if (retry.retryBubbleVisible) {
+    assert(
+      retry.retryShift <= BUDGET.retryShiftPx,
+      `⑥ 气泡本来就在视口里:重试那一帧起 300ms 位移 ${retry.retryShift.toFixed(1)}px`
+      + ` ≤ ${BUDGET.retryShiftPx}`,
+    )
+  } else {
+    assert(
+      retry.retryRuns <= BUDGET.scrollRuns,
+      `⑥ 气泡本来在视口外:只滑过 ${retry.retryRuns} 段 ≤ ${BUDGET.scrollRuns}`
+      + `(治前是浏览器随手钳一下,量到 1419px 的跳变)`,
+    )
+    /*
+     * **落点判「回到视口里」,不判「正好压在置顶线上」**(09-15 真机纠正的一处量法)。
+     * 正本 §2 规矩 ⑥ 那句话是有条件的:「气泡已在视口内就不动;不在视口内时滑到
+     * 置顶线」—— 而那个条件是**落位那一刻**问的,不是按下那一刻。旧回答上折 180ms
+     * 之后气泡自己就回到了视口里(实测停在 471),于是产品按字面**不再滑** ——
+     * 判它「≈24」等于把两档合成一档,那是门读错了规矩,不是产品跑偏。
+     * 判得住的是这一句:**按下之前它在视口外,落位之后它在视口里**,而且中间
+     * 只滑过一段(上面那一条)。
+     */
+    assert(
+      retry.retryLandedTop !== undefined
+        && retry.retryLandedTop >= -1
+        && retry.retryLandedTop <= (retry.retryViewport ?? 0),
+      `⑥ 落位之后气泡回到视口里(top ${retry.retryLandedTop?.toFixed(1) ?? '?'}`
+      + ` ∈ [0, ${retry.retryViewport ?? '?'}];按下之前它在视口外)`,
+    )
+  }
+  /*
+   * **重试档读数行允许一次反转**(正本 §8 留账第一条写着的那一格):读数行跟着
+   * 正文下缘走,而重试那一下「旧回答上折」与「新一轮首字到」会撞在 400ms 内 ——
+   * 一次先上后下是设计上说得通的,两次就不是。
+   */
+  assert(
+    retry.readoutFlips <= 1,
+    `⑥ 重试档读数行 400ms 内方向反转 ${retry.readoutFlips} 次 ≤ 1`
+    + `(上折与首字撞在一起,§8 留账允许一次)`,
+  )
+
+  console.log('\n[超量] 400 条账本之上,一条 20 万字思考')
+  await openSession(idBig, bigExpect)
+  const big = await runOnce(idBig, `座位门 · 超量 ${MARK_THOUGHT}`, 300_000)
+  readings.big = big
+  report('超量', big)
+  /*
+   * ── 超量这一档的折痕**只报不判**(2026-09-15,prod 真机改判)────────────────
+   * 它是**夹具的前提**不是产品的判据(单 A 立它是为了证明「等待段真的量到了」)。
+   * 这一档的等待段 900ms 全在主线程被占满的那段里:机器闲时壳能挤出一两帧把折痕
+   * 画上(dev 实测恒 2 帧),机器忙时壳给这一轮提交的第一帧**晚于第一个字**落地,
+   * 折痕于是一帧都没画过 —— latch 与采样两边同时说没有,它们一致,不是漏看。
+   * 判它等于判机器忙不忙。而它原本还牵着 ① 的窗口:折痕没来过,落位窗就没了右
+   * 边界、整轮都算进去(prod 实测 ① 因此报 4 段)。窗口现在另有一个不靠折痕的
+   * 答案(`firstContentAt`,判词在 `startSampler` 的 latch 上),所以这一条摘掉
+   * 断言、留下读数。常态与长回那两档的同名断言照旧判红 —— 那两档量得稳。
+   */
+  console.log(
+    `  · (只报不判)超量:等待折痕上没上过屏 = ${big.sawWaiting}`
+    + `(采样录到 ${big.waitingFrames} 帧)—— 这一档的 900ms 静默全落在主线程被`
+    + `压缩 / 扩窗 / 400 条物化占满的那一段里,画不画得出看机器,不看产品`,
+  )
+  assert(
+    big.seatMax > 0,
+    `超量:座位真的建出来了(最高 ${big.seatMax.toFixed(0)}px)`,
+  )
+  assert(
+    big.landing.scrollRuns <= BUDGET.scrollRuns,
+    `超量 ① 发送到首字,滚动只走过 ${big.landing.scrollRuns} 段 ≤ ${BUDGET.scrollRuns}`
+    + `(${JSON.stringify(big.landing.runs)})`,
+  )
+  assert(
+    big.paintedOverlapFrames <= BUDGET.overlapFrames,
+    `超量 ③ 读数行与折痕 / 思考段相交(画出来的)${big.paintedOverlapFrames} 帧`
+    + ` ≤ ${BUDGET.overlapFrames}(整轮 · 最大 ${big.paintedOverlapMax.toFixed(2)}px`
+    + ` · ${big.paintedOverlapSamples} 样;同趟 rAF 口 ${big.overlapFrames} 帧 /`
+    + ` ${big.overlapMax.toFixed(2)}px,只报)`,
+  )
+  /*
+   * ── ④ 在这一档上同样只报不判 ──────────────────────────────────────────
+   * 读数行**跟着正文下缘走**(正本 §8 留账第一条:把它钉在座位底边是另一个拍点,
+   * 本单不做)。20 万字思考那一趟座位早已长满,读数行整段在跟底,收尾那一帧思考
+   * 折回一行时它跟着往上跳 —— 那一下就是一次「先下后上」,治它的是**单 B ④**。
+   * 两档实测:dev 0 次 / prod 1 次(判据是 2px + 400ms,4700 帧里的一次抖);
+   * 而**拆掉座位**跑同一趟是 **3 次** —— 所以这一格今天不是回归,只是量不稳。
+   * 常态那一档两档都是 0,判据留在那里。
+   */
+  console.log(
+    `  · (只报不判)超量 ④(读数行)400ms 内方向反转 ${big.readoutFlips} 次`
+    + (big.flipSamples.length ? `(${big.flipSamples.join(' | ')})` : '')
+    + ` —— 读数行跟着正文下缘走(§8 留账),收尾折叠那一下归单 B ④`,
+  )
+  /*
+   * ── 超量那一趟**只报不判**的两格 ────────────────────────────────────────
+   * ①(整轮滚动段)与 ⑤(整轮长帧)在这一档上都不是单 A 的事:
+   *  · 20 万字思考是座位的 **100 倍**,座位必然长满,长满之后照旧 pinned 跟底
+   *    ——那正是 §5 表 1 的最后一格,拿它当红是把设计当回归;
+   *  · 收尾那一帧思考自动折回一行今天仍是**跳变**(正本 §0 三处病之二,实测一帧
+   *    1.2–1.4s、`scrollTop` 从 16 万掉回 11 万),治它的是**单 B ④**(收尾锚定折叠)。
+   * 抬 BUDGET 是改法、让它恒红只会被人加 `|| true`,所以两格都既不抬也不红:
+   * 把数报出来,退场判据写在这儿 —— 单 B ④ 落地之后 ⑤ 该掉到 0,那时它转正。
+   */
+  console.log(
+    `  · (只报不判)超量整轮滚动 ${big.whole.scrollRuns} 段 —— 座位归 0 之后照旧 pinned 跟底`
+    + `(§5 表 1 最后一格),不是回归`,
+  )
+  /*
+   * ── ② 在这一档上**量不出来**,所以只报不判(09-15 反证实测)────────────
+   * 50MB / 400 条那条会话上,这一轮开张前后主线程被**上下文压缩 + 空闲扩窗 +
+   * 400 条物化**连着占满几秒:整个等待段探针只采到 **2 帧**,最后一帧还在等、
+   * 下一帧已经是几百像素之后 —— 换手那一下根本没有一帧落在中间。
+   *
+   * **这不是座位带来的**:把座位整个拆掉再跑同一趟(反证),等待帧同样是 2、
+   * 长帧同样是 4 个 / 最长 1208ms、②同样量到 407px(带座位 381px)。也就是说
+   * 这一格量的是那几秒的主线程饱和,不是产品在这一下动没动。常态那一档
+   * ② 是 0.0px,判的是同一件事而且量得准,所以判据留在那里。
+   * 退场判据:等待段采样帧数 ≥ 10 的那一天,这一行转正。
+   */
+  console.log(
+    `  · (只报不判)超量 ② 换手位移 ${big.firstTokenShift.toFixed(1)}px —— 等待段只采到`
+    + ` ${big.waitingFrames} 帧(主线程被压缩 / 扩窗 / 400 条物化占满),换手那一下没有一帧`
+    + `落在中间;拆掉座位重跑同一趟读数一样,量的不是产品`,
+  )
+  /* 与常态那一处同一条:先判「量到没量到」,判词写在那儿。 */
+  assert(
+    big.endAt >= 0 && big.endFrames > 1,
+    `[收尾锚定] 超量:收尾那一帧采到了(窗口里 ${big.endFrames} 帧)`,
+  )
+  assert(
+    big.endScrollMin > 0,
+    `[收尾锚定] 超量收尾折叠中 \`scrollTop\` 有余量(最低 ${big.endScrollMin.toFixed(0)} > 0)`
+    + ` —— 上面压着 400 条,锚定补得动;补到 0 才轮到内容动`,
+  )
+  assert(
+    big.churnAfterEnd <= BUDGET.churnAfterEnd,
+    `[收尾锚定] 超量收尾之后 DOM 不再翻腾(新建 / 移除 ${big.churnAfterEnd} 个`
+    + ` ≤ ${BUDGET.churnAfterEnd})`,
+  )
+  assert(
+    big.churnWatch <= BUDGET.churnAfterEnd,
+    `[收尾锚定] 超量收摊之后 ${CHURN_WATCH_MS / 1000}s,那条助手行增删`
+    + ` ${big.churnWatch} 个节点 ≤ ${BUDGET.churnAfterEnd} —— 400 条之上,收尾折叠照样不重挂`,
+  )
+  /*
+   * ── ④ 在超量这一档**转判**(2026-09-15 反证逼出来的)────────────────────────
+   * 它一度是「只报不判」,理由写的是「那一帧长达一秒多,窗口里常常只采到一两帧」。
+   * 09-15 把长回那一支补上真思考段之后,四趟实测这一档的收尾窗恒为 31–36 帧 ——
+   * 采得到。而它是**唯一**量得出这条治法的一档:把 `ThinkingSegment` 那段高度过渡
+   * 与 `fold-intent` 整个拆掉重跑(反证 ④'),常态 / 长回 / 重试三档仍是 0.0px
+   * (那三档的折叠幅度两三千像素,浏览器自己的滚动锚定接得住),**超量当场
+   * 1459.8px** —— 正本 §0 三处病之二的原样。判据落在量得出差别的那一档上,
+   * 不落在恒绿的那三档上:一条恒绿的断言不是守卫。
+   * 采样太薄时 `base` 与自己比恒为 0,所以这一条只会因为**真的动了**而红。
+   */
+  assert(
+    big.endAnchorShift <= BUDGET.endAnchorShiftPx,
+    `[收尾锚定] 超量收尾锚点位移 ${big.endAnchorShift.toFixed(1)}px`
+    + ` ≤ ${BUDGET.endAnchorShiftPx}(窗口 ${big.endFrames} 帧;拆掉高度过渡 +`
+    + ` fold-intent 重跑同一趟是 1459.8px)`,
+  )
+  console.log(
+    `  · (只报不判)超量整轮 >${BUDGET.longFrameMs}ms 长帧 ${big.whole.longFrames} 个,`
+    + `最长 ${big.whole.longestFrameMs}ms —— 20 万字思考首屏与收尾折叠那两帧`,
+  )
+}
+
+/* ── 新后端档(`--next`)────────────────────────────────────────────────────── */
+
+/**
+ * 夹具在子进程里跑(它 import 契约的 `.ts` 源码,要 `tsx`;与 `gate-next-chat-layout.mjs` 的 `seedFixture` 同一手),
+ * 只是参数要逐格覆盖(`NEXT_FIXTURE`),而夹具的命令行只认 `--profile=small` —— 所以子进程里跑一小段脚本直接调
+ * `seedNextStore` / `verifyNextStore`。答 `{ seeded, verified }`(夹具 stdout 的最后一行 JSON)。
+ */
+const SEED_NEXT_SCRIPT = [
+  'const fixture = await import(process.argv[1])',
+  'const seeded = fixture.seedNextStore(process.argv[2], JSON.parse(process.argv[3]))',
+  'const verified = fixture.verifyNextStore(process.argv[2], seeded)',
+  'process.stdout.write(JSON.stringify({ seeded, verified }) + String.fromCharCode(10))',
+].join('\n')
+
+function seedNextFixture(store, options) {
+  const fixture = pathToFileURL(path.join(appRoot, 'scripts/lib/seed-large-ledger-next.mjs')).href
+  const result = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--input-type=module', '-e', SEED_NEXT_SCRIPT, fixture, store, JSON.stringify(options)],
+    { cwd: appRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+  )
+  if (result.status !== 0) throw new Error(`夹具没造出来(退出码 ${result.status}):\n${(result.stderr ?? '').slice(-3000)}`)
+  return JSON.parse(result.stdout.trim().split('\n').pop())
+}
+
+/**
+ * **新后端档的起法**(照 `gate-next-chat-layout.mjs` 的 `main`):产物进门自己的构建目录 → 新格式夹具直写临时 store →
+ * 假 provider → dev 档起门自己的 vite → 拉起桌面(开关 `ONETHING_BACKEND_NEXT=1`,桌面自己拉起新后端;DeepSeek 扩展
+ * 经 `ONETHING_NEXT_DEEPSEEK_BASE` 指到假 provider,它只认 127.0.0.1)→ 契约 `session.setModel` 把两条会话换成
+ * deepseek → `runScenarios`(与旧档同一份)。`finally` 里 `run.closeAll()` 收掉窗、vite、桌面拉起的那台后端与临时目录。
+ */
+async function mainNext() {
+  const args = harness.gateArgs()
+  const buildDir = path.resolve(args.get('build-dir') || path.join(appRoot, 'node_modules/.cache/gate-next-desktop'))
+  const label = `新后端 · ${LANE}`
+  const run = harness.createGateRun()
+  const providerState = { normalServed: 0, longServed: 0, thoughtServed: false, log: [] }
+  let provider
+  const pageErrors = []
+  const pageEvents = []
+  let scenariosAt
+  const readings = { lane: LANE, backend: 'next' }
+
+  try {
+    console.log(`\n[send-flow] 渲染层档位:${LANE} · 新后端档(--next)`)
+    console.log('\n[1/5] 门自己的产物(不碰 dist/ 与 dist-electron/)')
+    const artifacts = harness.prepareArtifacts({ buildDir, build: !args.has('no-build'), renderer: PROD })
+    console.log(`      构建目录:${buildDir}`)
+
+    console.log('[2/5] 新格式夹具直写临时 store(常态 12 条 + 超量真店规模),写完契约 foldAll 自检;起假 provider')
+    const nextStore = await run.tempDir('send-flow-next-store-')
+    const shellStore = await run.tempDir('send-flow-shell-store-')
+    const userDataDir = await run.tempDir('send-flow-udd-')
+    // 桌面拉起的那台后端只认这个 store 的发现文件收尸(`closeAll` 读 `run.stores`;没经预建后端那一步,这里自己登记)。
+    run.stores.push(nextStore)
+    const { seeded } = seedNextFixture(nextStore, NEXT_FIXTURE)
+    const { medium: mainSeed, large: bigSeed } = seeded
+    readings.fixture = { main: mainSeed.messages, big: bigSeed.messages }
+    console.log(
+      `      常态 ${(mainSeed.bytes / 1024).toFixed(0)}KB / ${mainSeed.messages} 条;`
+      + ` 超量 ${(bigSeed.bytes / 1024 / 1024).toFixed(1)}MB / ${bigSeed.messages} 条 /`
+      + ` ${bigSeed.toolCalls} 次工具调用 / ${bigSeed.blobs} 个 blob(收尾压过一次)`,
+    )
+    assert(
+      bigSeed.bytes >= NEXT_FIXTURE_FLOOR.bytes && bigSeed.messages === NEXT_FIXTURE_FLOOR.messages
+        && bigSeed.toolCalls === NEXT_FIXTURE_FLOOR.toolCalls,
+      `夹具:超量那一条是真店规模(${(bigSeed.bytes / 1024 / 1024).toFixed(1)}MB ≥`
+      + ` ${NEXT_FIXTURE_FLOOR.bytes / 1024 / 1024}MB / ${bigSeed.messages} 条 / ${bigSeed.toolCalls} 次工具调用)`,
+    )
+    provider = await startProvider(providerState)
+
+    let devServerUrl
+    if (!PROD) {
+      console.log(`[3/5] 起 vite dev(端口 ${DEV_PORT},**不是用户的 5175**;缓存目录在门的构建目录下)`)
+      ;({ url: devServerUrl } = await run.startViteDev({ port: DEV_PORT, cacheDir: path.join(buildDir, 'vite-cache') }))
+      /*
+       * **门的 vite 不看工作区改动**(10-25 第一趟真机逼出来的):多批并行时别的会话在改 `src/**`,门这台 vite 看见了
+       * 就推 HMR,没有接得住的边界就整页重载 —— 第一趟超量那一段正是这样死的(`TerminalLeaf.tsx` / `registry.ts`
+       * 13:07:40 被改,门 13:07:41 报「Execution context was destroyed」)。这道门量的是**此刻这一份**渲染层,
+       * 中途换代量的是别人的那一笔;所以 watcher 关掉,HMR 客户端照旧连着(渲染层运行时一个字不变),只是不再有更新推来。
+       */
+      await run.vites.at(-1)?.watcher?.close()
+    } else {
+      console.log('[3/5] prod 档:吃门自己构建目录里那份 dist,不起 vite')
+    }
+
+    console.log('[4/5] 拉起桌面(**屏外档** · 独立 --user-data-dir · ONETHING_BACKEND_NEXT=1),两条会话换成 deepseek')
+    const env = {
+      ...harness.nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir, devServerUrl }),
+      ONETHING_NEXT_DEEPSEEK_BASE: `http://127.0.0.1:${provider.address().port}`,
+      ONETHING_NEXT_DEEPSEEK_KEY: 'send-flow-gate-test-key',
+    }
+    const { page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
+    page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
+    // 场景开跑之后页面整页导航 / 渲染进程崩了,都记下来:出了事收尸那一行说得出是哪一种(判词在 vite watcher 那一段)。
+    page.on('framenavigated', (frame) => {
+      if (scenariosAt !== undefined && frame === page.mainFrame()) pageEvents.push(`+${Math.round((Date.now() - scenariosAt) / 1000)}s 整页导航 ${frame.url()}`)
+    })
+    page.on('crash', () => pageEvents.push(`+${scenariosAt === undefined ? '?' : Math.round((Date.now() - scenariosAt) / 1000)}s 渲染进程崩了`))
+    // Diagnostic control: restore the original row containment in this isolated renderer only.
+    if (process.argv.includes('--containment-baseline')) {
+      await page.addStyleTag({ content: '[data-message-id] { content-visibility: auto !important; }' })
+    }
+    await page.addInitScript(LIVE_LEAF_PROBE)
+    await page.evaluate(LIVE_LEAF_PROBE)
+    const connected = await waitFor('渲染层连上新后端', async () => {
+      const value = await page.evaluate(() => window.__d0 ?? null)
+      return value && (value.rpcOk || value.error) ? value : undefined
+    }, 90_000)
+    if (connected.backend !== 'next' || connected.rpcOk !== true) {
+      throw new Error(`连上的不是新后端,或者 RPC 没通:${JSON.stringify(connected)}`)
+    }
+    const record = await waitFor('桌面拉起的那台新后端写出发现文件', () => harness.readNextDiscovery(nextStore))
+    for (const sessionId of [mainSeed.sessionId, bigSeed.sessionId]) {
+      await harness.nextCall(record, 'session', 'setModel', { sessionId, ...NEXT_MODEL })
+    }
+    console.log(`      连上 ${connected.baseUrl};两条会话的模型 → ${NEXT_MODEL.providerId}/${NEXT_MODEL.modelId}`)
+
+    scenariosAt = Date.now()
+    await runScenarios(page, {
+      idMain: mainSeed.sessionId,
+      idBig: bigSeed.sessionId,
+      mainExpect: mainSeed.messages,
+      bigExpect: bigSeed.messages,
+      readings,
+      next: true,
+    })
+  } finally {
+    await run.closeAll()
+    if (provider) {
+      provider.closeAllConnections?.()
+      await new Promise((resolve) => provider.close(resolve))
+    }
+    const leftovers = []
+    if (!PROD && (await portConnects('127.0.0.1', DEV_PORT))) leftovers.push(`vite :${DEV_PORT}`)
+    console.log(`\n[收尸] 窗、vite、桌面拉起的那台新后端、临时目录都收了${leftovers.length ? `;**残留**:${leftovers.join('、')}` : ';残留自查:干净'}`)
+    if (pageEvents.length) console.log(`  · 场景开跑之后页面出过事:${pageEvents.join(' | ')}`)
+  }
+
+  /*
+   * 「记号只认最后那一条」那段判词在新后端上还成立吗 —— 拿收发账核:每轮收尾之后新后端还有辅助请求(翻译扩展
+   * 把回答交辅助模型),它们的最后一条是回答原文、不带记号,该全落在「两帧空手收尾」那一支里。
+   */
+  const tally = {}
+  for (const entry of providerState.log) {
+    const key = `${entry.kind}${entry.served ? '(服务)' : '(空手)'}`
+    tally[key] = (tally[key] ?? 0) + 1
+  }
+  readings.provider = { requests: providerState.log.length, tally }
+  console.log(`\n  · (只报不判)假 provider 收到 ${providerState.log.length} 发:${JSON.stringify(tally)}`)
+  console.log(
+    `  · (只报不判)页面未捕获的异常 ${pageErrors.length} 条`
+    + (pageErrors.length ? `:${pageErrors.slice(0, 2).map((e) => e.split('\n')[0]).join(' | ')}` : ''),
+  )
+  console.log(`\n[send-flow] 读数(${label}):${JSON.stringify(readings)}`)
+  if (failures.length) {
+    console.error(`\n[send-flow] FAILED(${label})—— ${failures.length} 条:\n  ${failures.join('\n  ')}`)
+    process.exit(1)
+  }
+  console.log(`\n[send-flow] ok(${label})—— 座位 + 置顶滑动 + 等待折痕在真机上成立`)
 }
 
 main().catch((error) => {

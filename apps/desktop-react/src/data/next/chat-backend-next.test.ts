@@ -5,7 +5,8 @@ import { Transport } from '@onething/client-next/client-next-transport'
 import type { StreamFrame } from '@onething/contract/contract-define'
 import { sessionContract } from '@onething/contract/session'
 import { foldAll } from '@onething/contract/session-fold'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
+import { pageOf } from '@onething/contract/session-turns'
 import { describe, expect, it } from 'vitest'
 import type { ChatRegistryHooks, ChatRoster, ChatSource } from '../chat-backend'
 import { NextChatBackend } from './chat-backend-next'
@@ -69,7 +70,8 @@ function fakeSessions() {
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const name = String(url).replace(/^.*\/api\/session\//, '')
     const input = JSON.parse(String(init?.body ?? '{}')) as { sessionId: string }
-    if (name === 'get') return new Response(JSON.stringify(foldAll(input.sessionId, BASIC)), { status: 200 })
+    // 起底取最新那一页(笔 11:`session.page`,按契约的 `pageOf` 切整份)。
+    if (name === 'page') return new Response(JSON.stringify(pageOf(foldAll(input.sessionId, BASIC), ROOT_BRANCH_ID, { limit: 24 })), { status: 200 })
     if (name !== 'ledger') return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: name } }), { status: 404 })
     order.push(input.sessionId)
     flying.add(input.sessionId)
