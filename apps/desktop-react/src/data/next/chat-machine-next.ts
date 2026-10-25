@@ -1,4 +1,5 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
+import { modelsContract, type ModelsContract } from '@onething/contract/models'
 import { sessionContract, type PermissionCard, type SessionContract } from '@onething/contract/session'
 import { fold as foldRecord, type FoldedPart, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
@@ -7,8 +8,10 @@ import type { PermissionResponse } from '@shared/ipc/permissions'
 import { createStore } from 'zustand/vanilla'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
+import { filePathOf } from '../../platform/host'
 import { selectEngineBusy, type ChatRegistryHooks, type ChatSource, type ChatSourceState } from '../chat-backend'
 import { reconcileOverlay, userMessageIds, type PendingSend } from '../chat-fold'
+import { fileMimeType, readBase64 } from '../file-attachments'
 import { markFirstScreenLanded, markFirstScreenPending } from '../first-screen'
 import { messageOf } from '../kernel'
 import { pageResultKey, type PageResultReference } from '../page-results'
@@ -17,6 +20,15 @@ import { readSessionBranch, saveSessionBranch } from '../session-view-state'
 import { foldedView, latestBranchOf, type BlobBody, type FullOutput, type LivePart } from './folded-view'
 import { LiveParts } from './live-parts'
 import { nextDecisionOf, permissionLane, respondFailureText, waitingPermissions } from './permission-lane'
+import {
+  needsModelInputs,
+  outgoingAttachments,
+  refusedByModel,
+  sendFailureText,
+  type AttachmentIo,
+  type ModelInputs,
+  type OutgoingAttachment,
+} from './attachments-next'
 import { ToolTails, toolOutputOf } from './tool-tails'
 import { nextApi } from './next-connection'
 
@@ -68,8 +80,8 @@ import { nextApi } from './next-connection'
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
- * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、附件(笔 9:带文件的发送当场失败并说一句)、
- * 「改了再发」(U54 ②,S4-b 不做)。
+ * 上一页(笔 11:`loadOlder` 恒 false,`hasMoreBefore` 恒 false)、「改了再发」(U54 ②,S4-b 不做)。
+ * 附件笔 9 接上了:见 `dispatch` 与 `attachments-next.ts`。
  */
 export interface NextChatMachine extends ChatSource {
   /** 这条会话的一条账本记录(全局流按 `sessionId` 分进来)。 */
@@ -95,6 +107,10 @@ export interface NextChatMachine extends ChatSource {
 export interface NextChatMachineDeps {
   /** `session` 契约的有类型调用。缺省经 `next-connection.ts`;测试拿假 fetch 喂的 `Transport` 换掉它。 */
   readonly api?: () => Promise<ContractClient<SessionContract>>
+  /** `models` 契约(发带图片 / PDF 的消息之前查模型卡收不收得了,笔 9)。缺省经 `next-connection.ts`。 */
+  readonly models?: () => Promise<ContractClient<ModelsContract>>
+  /** 摆附件要用的几口(本机路径、mime、读字节,笔 9)。缺省是宿主的 `getPathForFile` 与 `FileReader`。 */
+  readonly attachmentIo?: AttachmentIo
   /** 按帧合并的推屏。缺省 `requestAnimationFrame`(没有就退到 16ms 的定时器)。 */
   readonly raf?: (run: () => void) => void
   readonly now?: () => number
@@ -159,6 +175,8 @@ export function createNextChatMachine(
   deps: NextChatMachineDeps = {},
 ): NextChatMachine {
   const api = deps.api ?? (() => nextApi(sessionContract))
+  const modelsApi = deps.models ?? (() => nextApi(modelsContract))
+  const attachmentIo: AttachmentIo = deps.attachmentIo ?? { pathOf: filePathOf, mimeOf: fileMimeType, readBase64 }
   const raf = deps.raf ?? defaultRaf
   const now = deps.now ?? Date.now
 
@@ -880,17 +898,48 @@ export function createNextChatMachine(
       return whenIdle()
     }
 
-    /** 真发送 —— 成败都落在那一格 overlay 上,认领由 `reconcileOverlay` 负责(按 `messageId`)。 */
-    async function dispatch(entryId: string, text: string, messageId: string | undefined): Promise<void> {
+    /**
+     * 真发送 —— 成败都落在那一格 overlay 上,认领由 `reconcileOverlay` 负责(按 `messageId`)。
+     *
+     * 附件(笔 9,判词在 `attachments-next.ts`):@ 出来的文件与拖 / 选进来、宿主答得出路径的文件按 `{path}` 引用,
+     * 粘贴的截图这类交字节。带图片或 PDF 时先问一次会话的模型卡(`session.environment` 说用哪一型,`models.list` 说它
+     * 收不收得了),收不了就当场说一句、不发;问不到就照发,让后端判。
+     */
+    async function dispatch(entryId: string, text: string, messageId: string | undefined, segments?: PendingSend['segments'], files?: readonly File[]): Promise<void> {
       // 发往按下发送那一刻屏上那条分支(根分支不带 —— 契约里不给就是根分支)。
       const branchId = entryBranches.get(entryId) ?? shownBranch ?? ROOT_BRANCH_ID
       try {
         const client = await api()
-        await client.commands.send({ sessionId, text, ...(messageId ? { messageId } : {}), ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}) })
+        const attachments = await outgoingAttachments(segments, files, attachmentIo)
+        const refused = needsModelInputs(attachments) ? await refusedForModel(client, attachments) : undefined
+        if (refused) {
+          failEntry(entryId, t('chat.nextAttachmentRefused', { name: refused.name }))
+          return
+        }
+        await client.commands.send({
+          sessionId,
+          text,
+          ...(messageId ? { messageId } : {}),
+          ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}),
+          ...(attachments.length > 0 ? { attachments: attachments.map((attachment) => attachment.input) } : {}),
+        })
       } catch (error) {
-        // 具名错误(`SESSION_NOT_FOUND` …)的 message 就是后端那句原话。
-        failEntry(entryId, messageOf(error))
+        // 附件那几种具名错误换一句人话;别的(`SESSION_NOT_FOUND` …)的 message 就是后端那句原话。
+        failEntry(entryId, sendFailureText(error))
       }
+    }
+
+    /** 会话此刻的模型收不了的第一件附件;问不到模型卡(连不上、目录里没这一型)= undefined,照发。 */
+    async function refusedForModel(client: ContractClient<SessionContract>, attachments: readonly OutgoingAttachment[]): Promise<OutgoingAttachment | undefined> {
+      let inputs: ModelInputs | undefined
+      try {
+        const environment = await client.queries.environment({ sessionId })
+        const list = await (await modelsApi()).queries.list({ providerId: environment.providerId, spaceId: environment.spaceId })
+        inputs = list.models.find((model) => model.providerId === environment.providerId && model.id === environment.modelId)?.inputs
+      } catch {
+        inputs = undefined
+      }
+      return inputs ? refusedByModel(attachments, inputs) : undefined
     }
 
     function failEntry(entryId: string, error: string): void {
@@ -981,12 +1030,7 @@ export function createNextChatMachine(
         entryBranches.set(entry.id, shownBranch ?? ROOT_BRANCH_ID)
         // 号与那条 overlay 同一次 `set`(跟随状态机看到「多了一条」与「这是我发的」是同一帧的事实)。
         set((prev) => ({ overlay: [...prev.overlay, entry], sentTick: prev.sentTick + 1 }))
-        if (files?.length) {
-          // 附件接新后端是笔 9:这一条当场变失败、说清楚为什么,文件留在 overlay 上,不悄悄丢。
-          queueMicrotask(() => failEntry(entry.id, t('chat.nextAttachmentsPending')))
-          return true
-        }
-        void dispatch(entry.id, body, entry.messageId)
+        void dispatch(entry.id, body, entry.messageId, entry.segments, entry.files)
         return true
       },
 
@@ -1027,12 +1071,8 @@ export function createNextChatMachine(
               : item,
           ),
         }))
-        if (entry.files?.length) {
-          queueMicrotask(() => failEntry(entryId, t('chat.nextAttachmentsPending')))
-          return
-        }
-        // 同一个 `messageId`:上一次既然没到账本,这个位置就还空着。
-        void dispatch(entryId, entry.text, entry.messageId)
+        // 同一个 `messageId`:上一次既然没到账本,这个位置就还空着。附件照样跟着(段里 @ 的、overlay 上留着的文件)。
+        void dispatch(entryId, entry.text, entry.messageId, entry.segments, entry.files)
       },
 
       /**

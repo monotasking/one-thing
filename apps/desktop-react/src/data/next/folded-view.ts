@@ -79,7 +79,8 @@ import type { ChatToolResultRef } from '../page-results'
  * 只认从**用户消息**开出去的叉(重试就是这样开的);从回答或从头开出去的(「改了再发」,S4-b 不做)不画控件。
  *
  * ── 这一笔不画什么 ────────────────────────────────────────────────────────
- *  · 删了的消息不画;附件预览是笔 9;图片画成旧形的 blob 引用。
+ *  · 删了的消息不画;助手产的图画成旧形的 blob 引用。用户消息的附件(笔 9)摆成旧形的附件那一格,预览与两种标记按
+ *    `slot` 去问(`next/attachment-preview-next.ts`),这里不读盘。
  */
 
 /** 在飞的一块(`part.chunk` 攒出来的,还没有 `part/end` / `toolCall/call` 落账)。 */
@@ -729,6 +730,23 @@ function projectUser(message: FoldedUserMessage, extras: ViewExtras): ProjectedM
     content: textOf(message.content, extras),
     timestamp: message.time,
     eventSeq: message.seq,
+    ...(message.attachments.length > 0 ? { attachments: message.attachments.map((attachment, index) => attachmentOf(message.id, attachment, index)) } : {}),
+  }
+}
+
+/**
+ * 一件附件(契约 `Attachment { path, name, mime, bytes, sha256 }`,笔 9)→ 旧形的附件那一格(`data/message-attachments` 认的形):
+ * 名字、路径、mime、大小照抄;`slot` 说它是哪条消息的第几个 —— 气泡里的预览按它问 `workspace.attachment`
+ * (`next/attachment-preview-next.ts`),图的字节与「发送后改过」「文件已不在」两种标记都从那里来,不在这里读盘。
+ */
+function attachmentOf(messageId: string, attachment: FoldedUserMessage['attachments'][number], index: number): Record<string, unknown> {
+  return {
+    id: `${messageId}:attachment:${index}`,
+    fileName: attachment.name,
+    filePath: attachment.path,
+    mimeType: attachment.mime,
+    size: attachment.bytes,
+    slot: { messageId, index },
   }
 }
 

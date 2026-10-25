@@ -19,6 +19,25 @@ export interface MessageAttachmentMetadata {
   readonly sourceTitle?: string
   readonly image?: MessageAttachmentImage
   readonly file?: File
+  /**
+   * 它是账本上哪条用户消息的第几个附件(新后端,S4-b 笔 9):气泡里的预览按它问 `workspace.attachment`,
+   * 带「发送后改过」「文件已不在」两种标记。旧后端没有这一格。
+   */
+  readonly slot?: MessageAttachmentSlot
+}
+
+/** 一件附件在账本上的位置(哪条用户消息、第几个,从 0 数)。 */
+export interface MessageAttachmentSlot {
+  readonly messageId: string
+  readonly index: number
+}
+
+function slotOf(value: unknown): MessageAttachmentSlot | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const { messageId, index } = value as { messageId?: unknown; index?: unknown }
+  return typeof messageId === 'string' && messageId && typeof index === 'number' && Number.isInteger(index) && index >= 0
+    ? { messageId, index }
+    : undefined
 }
 
 const NO_ATTACHMENTS: readonly MessageAttachmentMetadata[] = []
@@ -65,6 +84,7 @@ export function messageAttachmentMetadata(message: {
     const mediaType = nonemptyString(attachment.mediaType)
     const sourceUrl = nonemptyString(attachment.sourceUrl)
     const sourceTitle = nonemptyString(attachment.sourceTitle)
+    const slot = slotOf(attachment.slot)
     const size = typeof attachment.size === 'number' && Number.isFinite(attachment.size) && attachment.size >= 0
       ? attachment.size : undefined
     const fileName = nonemptyString(attachment.fileName)
@@ -93,6 +113,7 @@ export function messageAttachmentMetadata(message: {
       ...(sourceTitle ? { sourceTitle } : {}),
       ...(image ? { image } : {}),
       ...(file ? { file } : {}),
+      ...(slot ? { slot } : {}),
     }]
   })
 }

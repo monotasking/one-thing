@@ -187,3 +187,33 @@
 .countHidden {
   opacity: 0;
 }
+
+/*
+ * ── 附件的两种标记(新后端:发送后改过 / 文件已不在,S4-b 笔 9)────────────────
+ * 一句安静的小字,不上状态色(状态色只上图标与点):文件 chip 后面跟一句;图格在底边压一条(盖在图上,读得出来、
+ * 不挡点击);诚实态那一格里是名字下面一行。
+ */
+.fileMarked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  max-width: 100%;
+}
+
+.mark {
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.tileMark {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 0 var(--sp-1);
+  background: var(--glass);
+  color: var(--text-2);
+  font-size: var(--fs-tiny);
+  text-align: center;
+  pointer-events: none;
+}

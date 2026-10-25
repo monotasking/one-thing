@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import type { MouseEvent } from 'react'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { useT } from '../../i18n'
+import { Highlight } from '../../expose/components/Highlight'
 import type { PickView } from '../../references/drawer'
 import s from './Composer.module.css'
 
@@ -102,7 +103,8 @@ export function DrawerPickList({ view, index, rowRef, onPick }: Props) {
                     row.secondary === undefined ? s.pickMono : `${s.pickMono} ${s.pickName}`
                   }
                 >
-                  {row.primary}
+                  {/* 后端判好的命中区间在场就照它高亮(新后端的 `@` 文件,S4-b 笔 9);缺席与从前逐字相同。 */}
+                  {row.primaryRanges ? <Highlight text={row.primary} query="" ranges={row.primaryRanges} /> : row.primary}
                 </span>
                 {row.secondary !== undefined && <span className={s.pickDesc}>{row.secondary}</span>}
                 {row.meta && <span className={s.pickUsage}>{row.meta}</span>}

@@ -475,14 +475,6 @@ describe('chat-machine-next:发送与停止', () => {
     expect(h.machine.getState().overlay[0]).toMatchObject({ status: 'sending' })
   })
 
-  it('带文件的那一条当场失败(附件是笔 9),不发命令', async () => {
-    const h = await opened()
-    h.machine.getState().send('看图', 1, undefined, [new File(['x'], 'a.png', { type: 'image/png' })])
-    await settle()
-    expect(h.backend.named('send')).toEqual([])
-    expect(h.machine.getState().overlay[0]).toMatchObject({ status: 'failed' })
-  })
-
   it('停止:在跑才发 session.abort(停整条会话);闲着是恒等', async () => {
     const { fold } = fixture('basic-turn')
     const h = harness('basic', { get: () => fold, abort: () => ({ aborted: true }) })
@@ -1030,6 +1022,128 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     expect(h.machine.getState().permissions).toEqual({})
     h.machine.getState().showBranch?.('b1')
     expect(Object.keys(h.machine.getState().permissions)).toEqual(['t9'])
+    h.machine.dispose()
+  })
+})
+
+/* ── 笔 9:附件 ─────────────────────────────────────────────────────────── */
+
+describe('chat-machine-next:附件(笔 9)', () => {
+  const pngOnDisk = () => new File(['png'], 'shot.png', { type: 'image/png' })
+  /** overlay 第一格那一条的状态(本地通知那一种没有这一格)。 */
+  const firstStatus = (machine: NextChatMachine) => (machine.getState().overlay[0] as { status?: string } | undefined)?.status
+
+  /** 起底好的一台,附件那几口换成假的:`paths` 说哪个文件在本机有路径,`inputs` 是模型卡上那两格(undefined = 问不到)。 */
+  async function attachmentHarness(handlers: Record<string, Handler>, paths: Map<File, string>, inputs: { image: boolean; document: boolean } | undefined) {
+    const { fold } = fixture('basic-turn')
+    const backend = fakeBackend({ get: () => fold, environment: () => ({ sessionId: 'basic', spaceId: 'default', providerId: 'fake', modelId: 'fake-1' }), ...handlers })
+    const listed: unknown[] = []
+    const models = async () =>
+      ({
+        queries: {
+          list: async (input: unknown) => {
+            listed.push(input)
+            if (!inputs) throw new Error('连不上')
+            return { providers: [], models: [{ providerId: 'fake', id: 'fake-1', inputs }] }
+          },
+        },
+      }) as never
+    const machine = createNextChatMachine('basic', registry(), {
+      api: backend.api,
+      raf: (run) => run(),
+      now: () => 42,
+      models,
+      attachmentIo: {
+        pathOf: (file) => paths.get(file),
+        mimeOf: (file) => file.type || 'application/octet-stream',
+        readBase64: async (file) => `b64:${file.name}`,
+      },
+    })
+    await machine.open()
+    return { machine, backend, listed }
+  }
+
+  const mention = (path: string) => ({ kindId: 'file', value: { kind: 'fileRef', path } })
+
+  it('真发:@ 出来的文件与本机有路径的文件按 {path} 引用,粘贴的截图交字节;只有文本时不问模型卡', async () => {
+    const onDisk = pngOnDisk()
+    const pasted = new File(['png'], 'clip.png', { type: 'image/png' })
+    const h = await attachmentHarness(
+      { send: (input) => ({ messageId: input.messageId, runId: 'r9', steered: false, queued: false }) },
+      new Map([[onDisk, '/Users/me/shot.png']]),
+      { image: true, document: true },
+    )
+    h.machine.getState().send('看看 @/w/a.ts', 2, [mention('/w/a.ts')], [onDisk, pasted])
+    await until(() => h.backend.named('send').length === 1, '发了')
+    expect(h.backend.named('send')[0]?.input.attachments).toEqual([
+      { path: '/w/a.ts' },
+      { path: '/Users/me/shot.png' },
+      { name: 'clip.png', mime: 'image/png', data: 'b64:clip.png' },
+    ])
+    // 带图:问过一次会话的环境与那个空间里那一家的模型卡。
+    expect(h.backend.named('environment')).toEqual([{ name: 'environment', input: { sessionId: 'basic' } }])
+    expect(h.listed).toEqual([{ providerId: 'fake', spaceId: 'default' }])
+    expect(h.machine.getState().overlay[0]).toMatchObject({ status: 'sending' })
+
+    h.machine.getState().send('只有代码 @/w/b.ts', 0, [mention('/w/b.ts')])
+    await until(() => h.backend.named('send').length === 2, '又发了')
+    expect(h.backend.named('send')[1]?.input.attachments).toEqual([{ path: '/w/b.ts' }])
+    expect(h.backend.named('environment')).toHaveLength(1)
+    h.machine.dispose()
+  })
+
+  it('模型卡说收不了图:当场失败、说一句人话、不发;问不到模型卡就照发,让后端判', async () => {
+    const onDisk = pngOnDisk()
+    const refusing = await attachmentHarness({ send: () => ({}) }, new Map([[onDisk, '/Users/me/shot.png']]), { image: false, document: true })
+    refusing.machine.getState().send('看图', 1, undefined, [onDisk])
+    await until(() => firstStatus(refusing.machine) === 'failed', '失败')
+    expect(refusing.backend.named('send')).toEqual([])
+    expect(refusing.machine.getState().overlay[0]).toMatchObject({ error: t('chat.nextAttachmentRefused', { name: 'shot.png' }) })
+    refusing.machine.dispose()
+
+    const unknown = await attachmentHarness({ send: (input) => ({ messageId: input.messageId, runId: 'r9', steered: false, queued: false }) }, new Map([[onDisk, '/Users/me/shot.png']]), undefined)
+    unknown.machine.getState().send('看图', 1, undefined, [onDisk])
+    await until(() => unknown.backend.named('send').length === 1, '照发')
+    unknown.machine.dispose()
+  })
+
+  it('后端拒了附件(具名错误):那一条变失败,说的是人话不是后端带路径的原话;重试照样带着附件', async () => {
+    let refuse = true
+    const h = await attachmentHarness(
+      {
+        send: (input) => {
+          if (refuse) throw { code: 'ATTACHMENT_TOO_LARGE', message: '附件超过 32MB:/Users/me/big.bin' }
+          return { messageId: input.messageId, runId: 'r9', steered: false, queued: false }
+        },
+      },
+      new Map(),
+      { image: true, document: true },
+    )
+    h.machine.getState().send('看 @/w/big.bin', 0, [mention('/w/big.bin')])
+    await until(() => firstStatus(h.machine) === 'failed', '失败')
+    const failed = h.machine.getState().overlay[0]!
+    expect(failed).toMatchObject({ error: t('chat.nextAttachmentTooLarge') })
+    refuse = false
+    h.machine.getState().retry(failed.id)
+    await until(() => h.backend.named('send').length === 2, '重试')
+    expect(h.backend.named('send')[1]?.input.attachments).toEqual([{ path: '/w/big.bin' }])
+    h.machine.dispose()
+  })
+
+  it('用户消息上的附件摆成气泡认的那一形:名字、路径、mime、大小,外加它是哪条消息的第几个(预览按它问)', async () => {
+    const records = [
+      ...fixture('basic-turn').records,
+      record(10, 'message/user', {
+        id: 'm2', branchId: 'main', content: '看图', source: 'user',
+        attachments: [{ path: '/Users/me/shot.png', name: 'shot.png', mime: 'image/png', bytes: 3, sha256: 'a'.repeat(64) }],
+      }),
+    ]
+    const h = harness('basic', { get: () => foldAll('basic', records) })
+    await h.machine.open()
+    const m2 = h.machine.getState().messages.find((m) => m.id === 'm2')
+    expect(m2?.attachments).toEqual([
+      { id: 'm2:attachment:0', fileName: 'shot.png', filePath: '/Users/me/shot.png', mimeType: 'image/png', size: 3, slot: { messageId: 'm2', index: 0 } },
+    ])
     h.machine.dispose()
   })
 })

@@ -3,11 +3,12 @@ import type { ClipboardEvent, DragEvent } from 'react'
 import { useT } from '../../i18n'
 import { ChevronDown, resolveIcon } from '../../components/icons'
 import { DEV_COMMANDS } from '../data'
-import { BUILTIN_COMMANDS, mergeCommands, useCommandsSource } from '../../data/commands-source'
+import { mergeCommands, useBuiltinCommands, useCommandsSource } from '../../data/commands-source'
 import { useMeterSource } from '../../data/meter-source'
 import { useAcpSessionState } from '../../data/acp-session-state-source'
 import { choiceNameOf, claimsOfState } from '../agent-claims'
 import { useSkillsSource } from '../../data/skills-source'
+import { mentionsWaitForComposition } from '../../data/file-mentions-source'
 import {
   ensureCatalog,
   modelMutation,
@@ -268,17 +269,18 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
   /* 命令表是**两条切线共用的一件事实**(抽屉要拿它筛候选,发送要拿它认命令),
    * 所以合表留在编排点:内置那七条是编译期常量,插件与技能两半由抽屉懒拉进各自的
    * store(技能按 cwd)。四张表的先后在 `mergeCommands` 里排定,不在这里排。 */
+  const builtinCommands = useBuiltinCommands()
   const pluginCommands = useCommandsSource((st) => st.pluginCommands)
   const skillCommands = useSkillsSource((st) => st.commands)
   const allCommands = useMemo(
     () =>
       mergeCommands({
-        builtin: BUILTIN_COMMANDS,
+        builtin: builtinCommands,
         skill: skillCommands,
         plugin: pluginCommands,
         dev: DEV_COMMANDS,
       }),
-    [skillCommands, pluginCommands],
+    [builtinCommands, skillCommands, pluginCommands],
   )
 
   /* 切线 D:抽屉里那位打字驱动的住户。它不再收命令表 —— `/` 那个字符下的三种
@@ -599,6 +601,8 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                   placeholder={t(escStop.armed ? 'composer.escStopHint' : 'composer.placeholder')}
                   picking={pick.picking}
                   onToken={pick.onToken}
+                  // 组字期间先不报 token 是数据层那一侧自述的(新后端认拼音;旧那一侧与从前逐字相同)。
+                  quietWhileComposing={mentionsWaitForComposition()}
                   onMove={(delta) => pick.move(delta)}
                   onPick={() => pick.applyPick(pick.index)}
                   onEscape={closeDrawer}

@@ -12,15 +12,16 @@ const MIME_BY_EXTENSION = new Map([
   ['pdf', 'application/pdf'],
 ])
 
-function fileMimeType(file: File): string {
+/** 一个文件的 MIME:系统给了就用,没给按扩展名认图片 / PDF,都不是就是 octet-stream(新后端那一套也读它,S4-b 笔 9)。 */
+export function fileMimeType(file: File): string {
   if (file.type) return file.type
   const dot = file.name.lastIndexOf('.')
   const extension = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : ''
   return MIME_BY_EXTENSION.get(extension) ?? 'application/octet-stream'
 }
 
-/** 预览的 blob URL 不出渲染进程;命令总线接收真实的文件字节。 */
-function readBase64(file: File): Promise<string> {
+/** 预览的 blob URL 不出渲染进程;命令总线接收真实的文件字节(新后端那一套交字节时也读它,S4-b 笔 9)。 */
+export function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     const fail = () => reject(new Error(`无法读取附件「${file.name}」${reader.error?.message ? `：${reader.error.message}` : ''}`))

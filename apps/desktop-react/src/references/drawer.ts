@@ -87,10 +87,14 @@ export function buildPickView(inputs: readonly PickInput[]): PickView {
    * 一句不成立的话,改口就是用户报的那种「突兀」。
    */
   const statuses = inputs.map((i) => i.result.status)
+  // 一种说得出「为什么一条都没有」时(S4-b 笔 9:没有工作目录),说它那一句,不说「无匹配」。
+  const told = inputs.find((i) => i.result.note !== undefined)?.result.note
   const note: MessageKey | null =
     total > 0
       ? null
-      : statuses.some((s) => s === 'idle' || s === 'loading')
+      : told !== undefined
+        ? told
+        : statuses.some((s) => s === 'idle' || s === 'loading')
         ? 'composer.searching'
         : statuses.some((s) => s === 'error')
           ? 'composer.searchFailed'

@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import type { RefObject } from 'react'
 import { t as translate } from '../i18n'
 import {
-  BUILTIN_COMMANDS,
+  builtinCommands,
   executeCommand,
   findCommand,
   mergeCommands,
@@ -117,7 +117,7 @@ export function useComposerSend({
         await ensurePluginCommands()
         entry = findCommand(
           mergeCommands({
-            builtin: BUILTIN_COMMANDS,
+            builtin: builtinCommands(),
             plugin: useCommandsSource.getState().pluginCommands,
             dev: DEV_COMMANDS,
           }),

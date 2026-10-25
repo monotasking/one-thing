@@ -359,3 +359,55 @@ describe('段是真相,文本是投影', () => {
     expect(projectSegmentsToText(sentSegments[0])).toBe(sent[0])
   })
 })
+
+describe('输入法组字期间不报 token(S4-b 笔 9,数据层那一侧自述 `quietWhileComposing`)', () => {
+  /** 一块只记 `onToken` 的输入面。 */
+  function setupTokens(quietWhileComposing?: boolean) {
+    const tokens: Array<string | null> = []
+    const view = render(
+      <ComposerInput
+        apiRef={createRef<ComposerInputHandle>()}
+        placeholder="说点什么"
+        picking={false}
+        onToken={(hit) => tokens.push(hit ? `${hit.trigger}${hit.query}` : null)}
+        quietWhileComposing={quietWhileComposing}
+        onMove={() => undefined}
+        onPick={() => undefined}
+        onEscape={() => undefined}
+        onSend={() => undefined}
+      />,
+    )
+    return { box: view.getByTestId('composer-input'), tokens }
+  }
+
+  it('开着(新后端):`@wj` 还在组字(拼音没选成字)时一次都不报;组字结束(compositionend)那一下按落定的字报一次', () => {
+    const { box, tokens } = setupTokens(true)
+    put(box, '看看 @w')
+    fireEvent.input(box, { isComposing: true })
+    put(box, '看看 @wj')
+    fireEvent.input(box, { isComposing: true })
+    expect(tokens).toEqual([])
+    // 回车把拼音原样落下(要拿拼音首字母挑文件就是这么打的):照落下的那几个字母报。
+    fireEvent.compositionEnd(box)
+    expect(tokens).toEqual(['@wj'])
+  })
+
+  it('开着时,不在组字照旧每一下都报', () => {
+    const { box, tokens } = setupTokens(true)
+    put(box, '看看 @a')
+    fireEvent.input(box)
+    put(box, '看看 @ab')
+    fireEvent.input(box)
+    expect(tokens).toEqual(['@a', '@ab'])
+  })
+
+  it('缺席(旧后端):与从前逐字相同 —— 组字期间每一下照报,compositionend 不多报一次', () => {
+    const { box, tokens } = setupTokens()
+    put(box, '看看 @w')
+    fireEvent.input(box, { isComposing: true })
+    put(box, '看看 @wj')
+    fireEvent.input(box, { isComposing: true })
+    fireEvent.compositionEnd(box)
+    expect(tokens).toEqual(['@w', '@wj'])
+  })
+})

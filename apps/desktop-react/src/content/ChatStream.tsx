@@ -1288,7 +1288,7 @@ const UserBubble = memo(function UserBubble({
     >
       {/* 三个来源一条判据链:现成的段 ▷ 部件 ▷ 正文(判词在 user-message 文件头)。 */}
       <UserMessageBody text={text} parts={parts} segments={segments} />
-      <UserFiles attachments={files} />
+      <UserFiles sessionId={sessionId} attachments={files} />
       {!attachments?.length && attachmentCount > 0 && (
         <span className={s.sentAtt}>
           <ClipIcon className={s.sentAttIcon} strokeWidth={1.8} aria-hidden="true" />

@@ -43,6 +43,7 @@
  *     出现「‹ 2/2 ›」(只此一颗),账本里新分支从那条用户消息开出、父是根分支 → 点「‹」,下一帧就是 1/2、屏上是原回答
  *     (报点击到那一帧的毫秒数)→ 在分支 1 上接着聊一句,账本里那句的 branchId 是根分支 → 流式期间原回答那一行的「重试」
  *     灰着,点了也不发(账本里分支没多)。
+ *  ⑯ 输入框的命令、@ 文件与附件是追加在文件末尾的那一段(`stepComposerCommandsAndAttachments`,排在 ⑮ 之前跑),判词在那里。
  *
  * 读数(交回里要的那两个数):**首屏**(拉起窗 → 两条预建会话都画出来,与点开会话 → 历史上屏两段)与
  * **流式期间的帧**。这一笔还没有第 5 轴的预算(那是笔 3 的 `gate:next-chat-layout`),这里只报不判,
@@ -57,6 +58,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
+import { appendFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -976,7 +978,10 @@ async function main() {
       JSON.stringify(busyRetry),
     )
 
+    // ⑯ 排在 ⑮ 之前:⑮ 最后把设置面开在台上,⑯ 要的是聊天区与输入框。
+    await stepComposerCommandsAndAttachments({ page, cdp, record: respawned, run, nextStore })
     await stepHiddenBGroup({ page, record: respawned })
+    await stepTerminal({ page, cdp, cutProxy, record: respawned, run })
 
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
@@ -1002,7 +1007,7 @@ async function main() {
     `[gate:next-chat] 权限卡:发送 → 卡上屏 ${readings.askCardMs}ms(含假服务商那一轮与一次 pendingPermissions);点「允许一次」→ 下一帧已是「已允许」(${Math.round(readings.askAnswerFrameMs ?? -1)}ms)\n`,
   )
   process.stdout.write(`[gate:next-chat] 分支:点「‹」→ 下一帧已换成分支 1(${Math.round(readings.branchSwitchMs ?? -1)}ms)\n`)
-  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出、插话、压缩折痕、别的会话推来的通知、权限卡、重试与分支都走新后端\n')
+  process.stdout.write('[gate:next-chat] ok —— 列表第一页、打开、发一句、流式、新建、停止、断网补齐、崩溃重拉、工具卡与实时输出、插话、压缩折痕、别的会话推来的通知、权限卡、重试与分支、/compact 与 @ 文件与附件都走新后端\n')
 }
 
 main().catch((error) => {
@@ -1174,40 +1179,395 @@ function formatUsdLikeShell(value) {
 }
 
 /*
- * ⑮ **B 组藏起来**(S4-b 笔 12,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 12、§1 B 组清单;输入框道追加的
- * 一段,main 里只多一行调它)。新后端下能力表 = `backend.status` 答的契约清单(`src/platform/backend-capabilities.ts`),
- * 每张「按能力枚举」的表逐行自述 `requires`:
- *  · Dock 上 B 组的瓦一块都不在(检索、音乐、待办、内存),会话 / 目录 / 改动 / 终端 / 浏览器 / 通知 / 工作区 / 设置 /
- *    所有应用照旧在;
+ * ⑮ **还没接上新后端的面板藏起来**(S4-b 笔 12;10-24 收紧成一条规矩:凡是实现还走旧接口的行,一律自述 `LEGACY_RPC`,
+ * 新后端下不画,接上那天换成真契约 —— 规矩在 `src/platform/backend-capabilities.ts`;输入框道追加的一段,main 里只多一行调它):
+ *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的目录、改动、浏览器、工作区;已接上新后端的会话总览
+ *    与终端、壳本地的通知 / 设置 / 所有应用照旧在;
  *  · 「所有应用」里同样不列它们;
- *  · 设置页导航里没有宠物 / Agent / 检索 / 笔记四页。
- * 探针答的契约清单里确实没有它们要的那几份(门先核这一句,免得「清单里本来就有」时这一段空过)。
+ *  · 设置页导航里只剩壳本地的几页(通用、外观、Dock、打开方式、快捷键)。
+ * 门先核一句:探针答的契约清单里**有** `git` / `workspace` —— 同名契约挂着也不画,画不画看壳里那一块接没接上。
  */
 async function stepHiddenBGroup({ page, record }) {
-  process.stdout.write('\n[+] ⑮ B 组藏起来:Dock、「所有应用」、设置页导航里都没有\n')
+  process.stdout.write('\n[+] ⑮ 还没接上新后端的面板藏起来:Dock、「所有应用」、设置页导航里都没有\n')
   const { contracts } = await nextCall(record, 'backend', 'status', {})
-  const B_CONTRACTS = ['search', 'music', 'todo', 'memory', 'pet', 'acp', 'notes']
-  check(B_CONTRACTS.every((id) => !contracts.includes(id)), `backend.status 答的契约清单里没有 B 组那几份(${contracts.join(' / ')})`)
-  const B_TILES = ['search', 'music', 'todo', 'memory']
-  const KEPT_TILES = ['sessions', 'files', 'diff', 'terminal', 'browser', 'notifications', 'workspace', 'settings', 'apps']
-  const B_PAGES = ['pet', 'agents', 'search', 'notes']
+  check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
+  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'files', 'diff', 'browser', 'workspace']
+  const KEPT_TILES = ['sessions', 'terminal', 'notifications', 'settings', 'apps']
+  const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
+  const KEPT_PAGES = ['general', 'appearance', 'dock', 'open', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
-  const tiles = await shown([...B_TILES, ...KEPT_TILES].map((id) => `dock-tile-${id}`))
-  check(B_TILES.every((id) => !tiles.includes(`dock-tile-${id}`)), `Dock 上 B 组的瓦一块都不在(${B_TILES.join(' / ')})`, tiles.join(' '))
-  check(KEPT_TILES.every((id) => tiles.includes(`dock-tile-${id}`)), `别的瓦照旧在(${KEPT_TILES.join(' / ')})`, tiles.join(' '))
+  const tiles = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `dock-tile-${id}`))
+  check(LEGACY_TILES.every((id) => !tiles.includes(`dock-tile-${id}`)), `Dock 上一块都不在(${LEGACY_TILES.join(' / ')})`, tiles.join(' '))
+  check(KEPT_TILES.every((id) => tiles.includes(`dock-tile-${id}`)), `已接上的与壳本地的照旧在(${KEPT_TILES.join(' / ')})`, tiles.join(' '))
 
   await clickTestId(page, 'dock-tile-apps')
   await waitFor('「所有应用」开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="apps-panel"]'))), 10_000, 20)
-  const rows = await shown([...B_TILES, 'sessions'].map((id) => `apps-row-${id}`))
-  check(rows.length === 1 && rows[0] === 'apps-row-sessions', '「所有应用」里不列 B 组的瓦(会话那一行照旧在)', rows.join(' '))
+  const rows = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `apps-row-${id}`))
+  check(rows.sort().join(' ') === KEPT_TILES.map((id) => `apps-row-${id}`).sort().join(' '), `「所有应用」里只列 ${KEPT_TILES.join(' / ')}`, rows.join(' '))
 
   await clickTestId(page, 'dock-tile-settings')
   await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
   const nav = await page.evaluate(() => Array.from(document.querySelectorAll('[data-testid^="settings-nav-"]')).map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
-  check(B_PAGES.every((id) => !nav.includes(id)) && nav.includes('general') && nav.includes('models'), `设置页导航里没有 ${B_PAGES.join(' / ')} 四页(列着:${nav.join(' / ')})`)
+  check(
+    LEGACY_PAGES.every((id) => !nav.includes(id)) && nav.join(' ') === KEPT_PAGES.join(' '),
+    `设置页导航里只剩壳本地的几页(列着:${nav.join(' / ')})`,
+  )
 
   const probe = await page.evaluate(() => window.__d0 ?? null)
   check(probe?.backend === 'next', '连着的是新后端(这一段量的是新后端下的表)')
 }
 
+/*
+ * ⑯ **输入框:命令、@ 文件、附件**(S4-b 笔 9,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 9、
+ * `workspace.md` §1–§5、`attachments.md` §1;这一笔追加的一段,main 里只多一行调它,排在 ⑮ 之前)。
+ *  · 一条编程会话(工作目录是门的临时目录,模型换成收图的 `fake-counted`)经契约聊 5 轮 → 打开它 → 敲 `/`:抽屉里的内置
+ *    命令只有 `/new` `/cd` `/compact`(旧后端那几条 `/goal` `/kegel` `/pomodoro` `/practice-stop` 不在)→ 输入框里发
+ *    `/compact`:在飞时挂着「正在压缩上下文…」,压完屏上最后一行是压缩折痕、账本记一条 `session/compacted`(reason manual)、
+ *    框里那句清掉;
+ *  · 同一条会话:打 `@wjgl` → 抽屉里是 `docs/文件管理.md`(后端按拼音首字母挑中,高亮照它答的区间)→ 点它落一枚 chip →
+ *    粘贴一张截图(内存里的文件,宿主答不出路径)→ 发送 → 账本里这条用户消息两件附件:第一件是那个文件本身的 `{path}`
+ *    引用,第二件是截图(字节由后端写进会话的 `files/`,再记成引用)→ 气泡里是那枚文件 chip 与那张图(图的字节是
+ *    `workspace.attachment` 答的);
+ *  · 两种标记:经契约发一条带两件 `{path}` 附件的消息,发完改掉一件、删掉一件,再打开那条会话 → 气泡里一件「发送后改过」、
+ *    一件「文件已不在」(气泡挂上时问一次;停靠着不重问,所以这里用一条还没打开过的会话);
+ *  · 聊天会话(没有工作目录)里打 `@`:抽屉里说「这条会话没有工作目录」,不说「无匹配」。
+ * 输入一律经 CDP(`Input.insertText`,只进这扇离屏窗)与 `page.evaluate`。
+ */
+async function stepComposerCommandsAndAttachments({ page, cdp, record, run, nextStore }) {
+  const SHOWN = {
+    compacting: ['正在压缩上下文…', 'Compacting the context…'],
+    noWorkdir: ['这条会话没有工作目录', 'This session has no working directory'],
+    changed: ['发送后改过', 'Changed since sent'],
+    gone: ['文件已不在', 'File is gone'],
+  }
+  /** 拼音首字母 wjgl 挑得中的那个文件(相对工作目录)。 */
+  const MENTIONED = 'docs/文件管理.md'
+  const PASTED = 'gate-clip.png'
+  /** 1×1 的 png(后端按文件头认它是图)。 */
+  const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII='
+  const LEGACY_ONLY = ['/goal', '/kegel', '/pomodoro', '/practice-stop']
+
+  process.stdout.write('\n[+] ⑯ 输入框:/ 只有三条、/compact 出折痕;@ 一个文件 + 粘贴一张图 → 账本两件附件、其中一件是 {path} 引用;气泡的两种标记;聊天会话的 @\n')
+
+  /** 光标放进活动那一层输入框的末尾(真的 focus,只在这扇离屏窗里)。 */
+  const focusComposerEnd = () => page.evaluate(() => {
+    const box = document.querySelector('[data-pane-on] [data-testid="composer-input"]')
+    if (!(box instanceof HTMLElement)) return false
+    box.focus()
+    const range = document.createRange()
+    range.selectNodeContents(box)
+    range.collapse(false)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    return true
+  })
+  /** 活动那一层的抽屉:每行的名字那一格、它里面高亮了哪几段,以及抽屉里那几句说明。 */
+  const drawer = () => page.evaluate(() => {
+    const root = document.querySelector('[data-pane-on] [data-testid="composer-drawer"]')
+    if (!root) return null
+    return {
+      rows: Array.from(root.querySelectorAll('[class*="pickRow"]')).map((row) => {
+        const name = row.querySelector('[class*="pickMono"]')
+        return { name: name?.textContent ?? '', marks: Array.from(name?.querySelectorAll('mark') ?? []).map((mark) => mark.textContent ?? '') }
+      }),
+      notes: Array.from(root.querySelectorAll('[class*="pickEmpty"]')).map((note) => note.textContent ?? ''),
+    }
+  })
+  const boxText = () => page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-input"]')?.textContent ?? null)
+  const clearComposer = () => typeIntoComposer(page, '')
+  const openSession = async (sessionId, label, ready) => {
+    await ensureOverview(page, `session-row-${sessionId}`)
+    await clickTestId(page, `session-row-${sessionId}`)
+    await waitFor(`聊天区换成了「${label}」`, async () => ready(await readPaneMessages(page)))
+  }
+
+  /* ── 一:5 轮之后在输入框里 /compact ─────────────────────────────────── */
+  const workdir = realpathSync(await run.tempDir('next-chat-gate-attach-'))
+  await mkdir(path.join(workdir, 'docs'), { recursive: true })
+  await writeFile(path.join(workdir, MENTIONED), '# 文件管理\n门 ⑯ 的夹具。\n')
+  await writeFile(path.join(workdir, 'README.md'), 'readme\n')
+  const { id: sessionId } = await nextCall(record, 'session', 'create', { title: '辛 · 命令与附件', workdir })
+  await nextCall(record, 'session', 'setModel', { sessionId, providerId: 'fake', modelId: 'fake-counted' })
+  for (let turn = 1; turn <= COMPACT_TURNS; turn += 1) {
+    await nextCall(record, 'session', 'send', { sessionId, text: `第 ${turn} 轮` })
+    await settledTurns(record, sessionId, turn)
+  }
+  await openSession(sessionId, `辛 · ${COMPACT_TURNS} 轮`, (rows) => rows.filter((row) => row.role === 'assistant').length === COMPACT_TURNS)
+
+  await focusComposerEnd()
+  await cdp.send('Input.insertText', { text: '/' })
+  const commandDrawer = await waitFor('敲下 / 之后命令抽屉开了', async () => {
+    const shown = await drawer()
+    return shown && shown.rows.some((row) => row.name === '/compact') ? shown : undefined
+  }, 10_000, 20)
+  const commandNames = commandDrawer.rows.map((row) => row.name).filter((name) => !name.startsWith('/skill:'))
+  check(
+    ['/new', '/cd', '/compact'].every((name) => commandNames.includes(name)) && LEGACY_ONLY.every((name) => !commandNames.includes(name)),
+    `命令抽屉里内置命令只有 /new /cd /compact(${LEGACY_ONLY.join(' ')} 不在)`,
+    commandNames.join(' '),
+  )
+  await clearComposer()
+
+  // 「正在压缩上下文…」那一句只在压缩在飞时挂着:点发送之前装一只观察者,记它出现过没有。
+  await page.evaluate((texts) => {
+    const probe = { pendingSeen: false }
+    window.__gateCompactProbe = probe
+    const look = () => Array.from(document.querySelectorAll('[data-testid="toast-row"]')).some((row) => texts.some((text) => row.textContent?.includes(text)))
+    const observer = new MutationObserver(() => {
+      if (!look()) return
+      probe.pendingSeen = true
+      observer.disconnect()
+    })
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+  }, SHOWN.compacting)
+  const compactsBefore = (await nextCall(record, 'session', 'get', { sessionId })).compactions.length
+  await typeIntoComposer(page, '/compact')
+  const compactClickedAt = Date.now()
+  await clickComposerSend(page)
+  const seam = await waitFor('压缩折痕上屏', () => page.evaluate(() => {
+    const label = document.querySelector('[data-pane-on] [data-testid="compact-seam-label"]')
+    if (!label) return undefined
+    const rows = Array.from(document.querySelectorAll('[data-pane-on] [data-message-id]'))
+    return { label: label.textContent ?? '', lastRow: rows.at(-1)?.getAttribute('data-message-id') ?? '' }
+  }), 30_000, 20)
+  const compactMs = Date.now() - compactClickedAt
+  const compactRecords = (await nextCall(record, 'session', 'ledger', { sessionId })).records.filter((r) => r.type === 'session/compacted')
+  const manual = compactRecords.at(-1)
+  const pendingSeen = await page.evaluate(() => window.__gateCompactProbe?.pendingSeen === true)
+  await waitFor('压完之后框里那句清掉', async () => (await boxText()) === '', 10_000, 20)
+  check(
+    compactsBefore === 0 && compactRecords.length === 1 && manual?.data?.reason === 'manual' && seam.lastRow === `compact:${manual.seq}`,
+    `输入框里发 /compact → 账本一条 session/compacted(reason ${manual?.data?.reason}),屏上最后一行是折痕 compact:${manual?.seq}「${seam.label}」(点发送 → 折痕上屏 ${compactMs}ms)`,
+  )
+  check(pendingSeen, '压缩在飞时挂过「正在压缩上下文…」那一句')
+
+  /* ── 二:@ 一个文件 + 粘贴一张图 ─────────────────────────────────────── */
+  await focusComposerEnd()
+  await cdp.send('Input.insertText', { text: '@wjgl' })
+  const fileDrawer = await waitFor('@wjgl 的候选到位', async () => {
+    const shown = await drawer()
+    return shown?.rows.some((row) => row.name === MENTIONED) ? shown : undefined
+  }, 15_000, 20)
+  const mentionedRow = fileDrawer.rows.find((row) => row.name === MENTIONED)
+  check(
+    mentionedRow.marks.join('') === '文件管理' && !fileDrawer.rows.some((row) => row.name === 'README.md'),
+    `@wjgl 挑中 ${MENTIONED}(拼音首字母),高亮的是后端答的区间「${mentionedRow.marks.join('|')}」;README.md 不在`,
+    fileDrawer.rows.map((row) => row.name).join(' '),
+  )
+  // 点那一行(候选行认的是 mousedown:不让输入框失焦;抽屉里别的种类排在它前面时 ↵ 会落错一行)。
+  await page.evaluate((name) => {
+    const row = Array.from(document.querySelectorAll('[data-pane-on] [data-testid="composer-drawer"] [class*="pickRow"]'))
+      .find((node) => node.querySelector('[class*="pickMono"]')?.textContent === name)
+    row?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  }, MENTIONED)
+  const mentionedPath = path.join(workdir, MENTIONED)
+  const chip = await waitFor('落下一枚文件 chip', () => page.evaluate(() => {
+    const host = document.querySelector('[data-pane-on] [data-testid="composer-input"] [data-ref][data-kind="file"]')
+    return host ? host.getAttribute('data-ref') : undefined
+  }), 10_000, 20)
+  check(JSON.parse(chip).path === mentionedPath, `chip 指着那个文件的绝对路径(${JSON.parse(chip).path})`)
+  await cdp.send('Input.insertText', { text: '看看这份与这张图' })
+  await page.evaluate(({ data, name }) => {
+    const box = document.querySelector('[data-pane-on] [data-testid="composer-input"]')
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([bytes], name, { type: 'image/png' }))
+    box?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
+  }, { data: PNG_1PX, name: PASTED })
+  await waitFor('粘贴的截图进了输入框的附件摞', () => page.evaluate((name) => Boolean(document.querySelector(`[data-pane-on] [aria-label="${name}"]`)), PASTED), 10_000, 20)
+  await clickComposerSend(page)
+  const sentFold = await settledTurns(record, sessionId, COMPACT_TURNS + 1)
+  const sentUser = sentFold.messages.filter((m) => m.role === 'user').at(-1)
+  const [byPath, byBytes] = sentUser?.attachments ?? []
+  const storeRoot = realpathSync(nextStore)
+  check(
+    sentUser?.attachments.length === 2
+      && realpathSync(byPath.path) === realpathSync(mentionedPath)
+      && byBytes.name === PASTED && byBytes.mime === 'image/png'
+      && realpathSync(byBytes.path).startsWith(storeRoot) && byBytes.path.includes(`${sessionId}`) && byBytes.path.includes('/files/'),
+    `账本里这条用户消息两件附件:第一件是 ${MENTIONED} 本身的 {path} 引用,第二件是截图(字节写进会话的 files/:${byBytes ? path.relative(storeRoot, realpathSync(byBytes.path)) : '—'})`,
+    JSON.stringify(sentUser?.attachments ?? null),
+  )
+  const bubble = await waitFor('气泡里是那枚文件 chip 与那张图(图的字节是 workspace.attachment 答的)', () => page.evaluate((id) => {
+    const article = document.querySelector(`[data-pane-on] [data-message-id="${id}"]`)
+    const img = article?.querySelector('[data-testid="user-images"] img')
+    const files = article?.querySelector('[data-testid="user-attachments"]')?.textContent ?? ''
+    const src = img?.getAttribute('src') ?? ''
+    return src.startsWith('data:image/png;base64,') && files.includes('文件管理.md') ? { files, users: document.querySelectorAll('[data-pane-on] article[data-role="user"]').length } : undefined
+  }, sentUser.id), 15_000, 20)
+  check(bubble.users === COMPACT_TURNS + 1, `气泡里一枚文件 chip(${bubble.files})+ 一张图;乐观条被认领(屏上 ${bubble.users} 条用户消息)`)
+
+  /* ── 三:发送后改过 / 文件已不在 ──────────────────────────────────────── */
+  const changedFile = path.join(workdir, 'notes.md')
+  const goneFile = path.join(workdir, 'gone.md')
+  await writeFile(changedFile, '原文\n')
+  await writeFile(goneFile, '将被删掉\n')
+  const { id: markedId } = await nextCall(record, 'session', 'create', { title: '壬 · 附件标记', workdir })
+  await nextCall(record, 'session', 'send', { sessionId: markedId, text: '两件附件', attachments: [{ path: changedFile }, { path: goneFile }] })
+  const markedFold = await settledTurns(record, markedId, 1)
+  const markedUser = markedFold.messages.find((m) => m.role === 'user')
+  await appendFile(changedFile, '发送之后又改了一行\n')
+  await rm(goneFile)
+  await openSession(markedId, '壬 · 附件标记', (rows) => rows.some((row) => row.id === markedUser.id))
+  const marks = await waitFor('气泡里两件附件各带一种标记', () => page.evaluate((id) => {
+    const article = document.querySelector(`[data-pane-on] [data-message-id="${id}"]`)
+    const found = Array.from(article?.querySelectorAll('[data-attachment-mark]') ?? []).map((node) => ({ mark: node.getAttribute('data-attachment-mark'), text: node.textContent ?? '' }))
+    return found.length === 2 ? found : undefined
+  }, markedUser.id), 15_000, 20)
+  check(
+    marks[0].mark === 'changed' && marks[0].text.includes('notes.md') && SHOWN.changed.some((text) => marks[0].text.includes(text))
+      && marks[1].mark === 'gone' && marks[1].text.includes('gone.md') && SHOWN.gone.some((text) => marks[1].text.includes(text)),
+    `改过的那件说「${marks[0].text}」,删掉的那件说「${marks[1].text}」`,
+  )
+
+  /* ── 四:聊天会话里 @ ───────────────────────────────────────────────── */
+  const { id: chatId } = await nextCall(record, 'session', 'create', { title: '癸 · 聊天里 @' })
+  await openSession(chatId, '癸 · 聊天里 @', (rows) => rows.length === 0)
+  await focusComposerEnd()
+  await cdp.send('Input.insertText', { text: '@a' })
+  const chatDrawer = await waitFor('聊天会话里 @ 的抽屉说了那一句', async () => {
+    const shown = await drawer()
+    return shown?.notes.some((note) => SHOWN.noWorkdir.includes(note)) ? shown : undefined
+  }, 10_000, 20)
+  check(chatDrawer.rows.length === 0 && chatDrawer.notes.length === 1, `聊天会话里 @:一条候选都没有,抽屉说「${chatDrawer.notes.join(' / ')}」`)
+  await clearComposer()
+}
+
+/*
+ * ⑰ **终端**(S4-d,正本 `docs/design/rewrite-2026-10/terminal.md` §3「界面接法」;终端道追加的一段,main 里只多一行调它)。
+ * 新建一条编程会话(工作目录是门的临时目录)并点开它,再点 Dock 上的「终端」瓦:
+ *  · 新后端多出一个终端、工作目录是那条会话的目录;叶接上(live)、键盘在 xterm 里;敲 `echo hi` + 回车 → 屏上有一行 `hi`;
+ *  · `clear` 之后断网(与 ⑥ 同一手:CDP offline 拦新请求 + 门的转发代理掐断已经建立的连接)。断网期间门从后端那一侧(不经
+ *    渲染层)往这个终端写一条 `for` 循环:后端的回放里确实有 `cut-1..3`、屏上一行都还没有(流确实断了,探针读到
+ *    `reconnecting`)→ 恢复 → 流 `live` 之后屏上 `cut-1`、`cut-2`、`cut-3` 各恰好一行、按序 —— 终端那时闲着,没有新帧来
+ *    跳号,补回来的只能是重连那一拍按序号的 `terminal.replay`(渲染层确实发过);再敲一句 `echo after-$((2+3))` → `after-5`
+ *    恰好一行;
+ *  · 点那一格 tab 上的 × → 叶没了,新后端的 `terminal.list` 里没有它。
+ * 终端里只跑 `echo` / `clear` / `for` 循环(门的环境钉 `SHELL=/bin/sh`)。屏上的字读 xterm 画出来的行(`.xterm-rows`,只有视口
+ * 里那几行 —— 所以断网之前先 `clear`);输出行与回显的命令行分得开:命令行上是 `cut-$i` / `$((2+3))`,输出行上才是数。
+ */
+async function stepTerminal({ page, cdp, cutProxy, record, run }) {
+  // 这一段追加在 `main()` 那一句调用之后,模块级的 const 在它被调到时才初始化是碰巧 —— 常量放在函数里。
+  const CUT_MS = 1500
+  const CUT_COMMAND = 'for i in 1 2 3; do echo cut-$i; done'
+  const CUT_LINES = ['cut-1', 'cut-2', 'cut-3']
+  process.stdout.write('\n[+] ⑰ 终端:开一格 → echo hi → 断网期间的输出接上之后上屏一次 → 关掉\n')
+
+  /** 那一格终端叶此刻画出来的行(去掉行尾空白;xterm 的 DOM 渲染器把空格画成不换行空格)。 */
+  const screenRows = () => page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-testid="terminal-leaf"] [data-terminal-screen] .xterm-rows > div'))
+      .map((row) => (row.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))
+  const count = (rows, line) => rows.filter((row) => row === line).length
+  /** 报读数时只摆输出行(命令行前面那截提示符里有本机的主机名与用户名,不进门的输出)。 */
+  const cutRows = (rows) => rows.filter((row) => CUT_LINES.includes(row))
+  const pressEnter = async () => {
+    const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '\r' })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+  }
+  /** 往 xterm 里打一行(CDP 只进这个窗口,不动真键盘)。 */
+  const typeLine = async (text) => {
+    await cdp.send('Input.insertText', { text })
+    await pressEnter()
+  }
+  const streamStatus = () => page.evaluate(() => window.__d0?.status)
+
+  const workdir = realpathSync(await run.tempDir('next-chat-gate-terminal-'))
+  const { id: sessionId } = await nextCall(record, 'session', 'create', { title: '子 · 终端', workdir })
+  await ensureOverview(page, `session-row-${sessionId}`)
+  await clickTestId(page, `session-row-${sessionId}`)
+  await waitFor('点开了这条编程会话(列表里它是当前那一行)', () => page.evaluate(
+    (id) => document.querySelector(`[data-testid="session-row-${id}"]`)?.getAttribute('aria-selected') === 'true',
+    sessionId,
+  ))
+
+  const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
+  await clickTestId(page, 'dock-tile-terminal')
+  const opened = await waitFor('新后端多出一个终端', async () => {
+    const fresh = (await nextCall(record, 'terminal', 'list', {})).items.filter((item) => !before.includes(item.terminalId))
+    return fresh.length === 1 ? fresh[0] : undefined
+  }, 15_000)
+  const terminalId = opened.terminalId
+  check(realpathSync(opened.cwd) === workdir && opened.status === 'running', `点「终端」瓦开出一个终端,工作目录是这条会话的目录(${opened.cwd},shell ${opened.shell})`)
+  await waitFor('终端叶接上了(live)', () => page.evaluate(
+    () => document.querySelector('[data-testid="terminal-leaf"]')?.getAttribute('data-terminal-state') === 'live',
+  ), 15_000, 20)
+  const focused = await waitFor('键盘在 xterm 里', () => page.evaluate(
+    () => Boolean(document.activeElement?.closest('[data-testid="terminal-leaf"] [data-terminal-screen]')),
+  ), 10_000, 20)
+  check(focused === true, '终端叶接上了,键盘在 xterm 里(打开什么,焦点进什么)')
+
+  await typeLine('echo hi')
+  const hiRows = await waitFor('屏上出现一行 hi', async () => {
+    const rows = await screenRows()
+    return count(rows, 'hi') >= 1 ? rows : undefined
+  }, 15_000, 20)
+  check(count(hiRows, 'hi') === 1, '敲 echo hi + 回车 → 屏上恰好一行 hi')
+
+  await typeLine('clear')
+  await waitFor('clear 之后 hi 那一行不在视口里了', async () => count(await screenRows(), 'hi') === 0, 10_000, 20)
+
+  const online = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
+  const replayCalls = []
+  const onRequest = (event) => {
+    if (/\/api\/terminal\/replay$/.test(event.request?.url ?? '')) replayCalls.push(event.request.url)
+  }
+  const { lastSeq: beforeCut } = await nextCall(record, 'terminal', 'replay', { terminalId })
+  cdp.on('Network.requestWillBeSent', onRequest)
+  await cdp.send('Network.emulateNetworkConditions', { ...online, offline: true })
+  cutProxy.cut(CUT_MS)
+  const cutAt = Date.now()
+  await waitFor('断网之后流确实断了(探针读到 reconnecting)', async () => (await streamStatus()) === 'reconnecting', CUT_MS - 200, 10)
+  await nextCall(record, 'terminal', 'write', { terminalId, data: `${CUT_COMMAND}\r` })
+  await waitFor('后端那一侧的回放里有 cut-1..3(输出确实在断网期间吐出来了)', async () => {
+    const { chunks } = await nextCall(record, 'terminal', 'replay', { terminalId, afterSeq: beforeCut })
+    const text = chunks.map((chunk) => chunk.text).join('')
+    return CUT_LINES.every((line) => text.includes(`${line}\r\n`)) ? true : undefined
+  }, Math.max(200, CUT_MS - (Date.now() - cutAt) - 150), 20)
+  const duringCut = await screenRows()
+  const stillCut = (await streamStatus()) === 'reconnecting'
+  while (Date.now() - cutAt < CUT_MS) await delay(25)
+  await cdp.send('Network.emulateNetworkConditions', online)
+  const onlineAt = Date.now()
+  check(stillCut && CUT_LINES.every((line) => count(duringCut, line) === 0), '断网期间后端吐了 cut-1..3,屏上一行都还没有(流确实断着)', cutRows(duringCut).join(' | '))
+  await waitFor('恢复后流自己接上(live)', async () => (await streamStatus()) === 'live', 15_000, 10)
+  const reconnectMs = Date.now() - onlineAt
+  const caught = await waitFor('断网期间的那三行补上屏', async () => {
+    const rows = await screenRows()
+    return CUT_LINES.every((line) => count(rows, line) >= 1) ? rows : undefined
+  }, 15_000, 20)
+  cdp.off('Network.requestWillBeSent', onRequest)
+  const order = CUT_LINES.map((line) => caught.indexOf(line))
+  check(
+    CUT_LINES.every((line) => count(caught, line) === 1) && order.every((at, i) => i === 0 || at > order[i - 1]),
+    '接上之后 cut-1、cut-2、cut-3 各恰好一行、按序(不丢不重)',
+    cutRows(caught).join(' | '),
+  )
+  check(replayCalls.length >= 1, `补上来的那一段走的是按序号回放:渲染层发了 terminal.replay ${replayCalls.length} 发(流 live ${reconnectMs}ms 后)`)
+
+  await typeLine('echo after-$((2+3))')
+  const afterRows = await waitFor('屏上出现一行 after-5', async () => {
+    const rows = await screenRows()
+    return count(rows, 'after-5') >= 1 ? rows : undefined
+  }, 15_000, 20)
+  check(count(afterRows, 'after-5') === 1 && CUT_LINES.every((line) => count(afterRows, line) === 1), '接上之后再敲一句:after-5 恰好一行,前面那三行没有被再画一遍')
+
+  const clicked = await page.evaluate(() => {
+    let node = document.querySelector('[data-testid="terminal-leaf"]')
+    while (node && !node.querySelector('[data-tab-close]')) node = node.parentElement
+    const close = node?.querySelector('[data-tab-close]')
+    if (!(close instanceof HTMLElement)) return false
+    close.click()
+    return true
+  })
+  check(clicked, '找到这一格 tab 上那颗 ×')
+  await waitFor('终端叶从屏上消失', () => page.evaluate(() => !document.querySelector('[data-testid="terminal-leaf"]')), 10_000, 20)
+  const closed = await waitFor('新后端的终端列表里没有它了', async () => {
+    const items = (await nextCall(record, 'terminal', 'list', {})).items
+    return items.some((item) => item.terminalId === terminalId) ? undefined : items
+  }, 10_000, 50)
+  check(true, `关掉:叶没了,terminal.list 里没有它(还剩 ${closed.length} 个)`)
+  process.stdout.write(`[gate:next-chat] 终端:断网 ${CUT_MS}ms → 流 live ${reconnectMs}ms,按序号回放 ${replayCalls.length} 发,断网期间三行各上屏一次\n`)
+}

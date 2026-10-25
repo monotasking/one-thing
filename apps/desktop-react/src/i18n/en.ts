@@ -40,6 +40,20 @@ export const en: Record<MessageKey, string> = {
   'command.cdDone': 'Working directory set to {path}',
   'command.compactStarted': 'Compaction requested',
   'command.compactFailed': 'Could not start compaction',
+  /* S4-b step 9: the new backend's /compact (historyCompact.compact returns when done) — the line shown while it runs,
+   * the line after it succeeds, and the human sentences per error code; /cd (session.setWorkdir) error sentences. */
+  'command.nextCompacting': 'Compacting the context…',
+  'command.nextCompactDone': 'Context compacted',
+  'command.nextCompactRunning': 'A run is still going, stop it before compacting',
+  'command.nextCompactNothing': 'The last 4 turns are always kept, nothing to compact yet',
+  'command.nextCompactStale': 'The session just changed, compact again',
+  'command.nextCompactFailed': 'Compaction failed: the summary request failed, or the result is still over the limit',
+  'command.nextCdNotAbsolute': 'The working directory must be an absolute path',
+  'command.nextCdNotFound': 'No such directory',
+  'command.nextCdChat': 'Chat sessions have no working directory; start a coding session for one',
+  'command.nextCdThread': 'A thread follows its project\'s working directory',
+  'command.nextCdProject': 'The project still has threads; delete them before changing the directory',
+  'command.nextCdRunning': 'A run is still going, stop it before changing the directory',
 
   /* ── composer ─────────────────────────────────────────────────────── */
   'composer.placeholder': 'Say something… ( @ files · / commands )',
@@ -102,6 +116,10 @@ export const en: Record<MessageKey, string> = {
   'composer.noMatch': 'No match',
   'composer.searching': 'Searching…',
   'composer.searchFailed': 'That lookup failed — showing the previous results',
+  /* S4-b step 9: new-backend @ files — chat sessions have no working directory; a working directory inside a
+   * sensitive area (~/.ssh and the like) lists no files. */
+  'composer.fileNoWorkdir': 'This session has no working directory',
+  'composer.fileSensitiveWorkdir': 'The working directory is in a sensitive area; no files are listed',
   'composer.skillArg': 'what to do',
   'composer.context': 'Context usage',
   'composer.contextUnknown': 'Context usage unknown',
@@ -801,8 +819,6 @@ export const en: Record<MessageKey, string> = {
   'chat.agentNotice.label': 'Notification from {agent}',
   'chat.agentNotice.title': '{agent}: {title}',
   'chat.agentNotice.untitled': '{agent} sent a notification',
-  /* S4-b step 2: attachments are not wired to the new backend yet (step 9). */
-  'chat.nextAttachmentsPending': 'The new backend does not take attachments yet; this message was not sent',
   /* S4-b step 6a: on the new backend text over 64KB is only a reference in the ledger until it is fetched;
    * the last line is appended to a truncated tool result whose full output is gone (the conversation ended). */
   'chat.nextBlobPending': '(This content is {size} — loading…)',
@@ -826,6 +842,17 @@ export const en: Record<MessageKey, string> = {
   'chat.branch.label': 'Branch {n} of {total}',
   'chat.branch.prev': 'Previous branch',
   'chat.branch.next': 'Next branch',
+  /* S4-b step 9: new-backend attachments — refused before sending (model card) or by the backend (error codes),
+   * and the two marks an attachment gets in the bubble. */
+  'chat.nextAttachmentRefused': 'This model cannot see “{name}”; switch to one that can and send again',
+  'chat.nextAttachmentGone': 'The attachment does not exist or cannot be read',
+  'chat.nextAttachmentIsDirectory': 'The attachment is a directory and cannot be sent',
+  'chat.nextAttachmentTooLarge': 'The attachment is over 32MB',
+  'chat.nextAttachmentTypeUnsupported': 'The model cannot read this kind of file',
+  'chat.nextAttachmentTextTooLarge': 'Text attachments over 256KB: put it in the working directory for the model to read, or split it',
+  'chat.nextAttachmentModelRefused': 'The session\'s current model cannot see this kind of attachment; switch to one that can and send again',
+  'chat.attachment.changed': 'Changed since sent',
+  'chat.attachment.gone': 'File is gone',
   'chat.nextRetryChannel': 'Sessions connected to a channel cannot be retried',
 
   /* ── tool card (C2-a: one card, head row, three streaming stages) ───── */

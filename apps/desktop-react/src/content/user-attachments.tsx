@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { MessageAttachmentMetadata } from '../data/message-attachments'
-import { useAttachmentImage } from '../data/attachment-image'
+import { useAttachmentImage, useAttachmentMark, type AttachmentMark } from '../data/attachment-image'
 import { useT } from '../i18n'
 import { Image as ImageGlyph } from '../components/icons'
 import { ReferenceChip } from '../references/ReferenceChip'
@@ -38,7 +38,17 @@ import s from './user-attachments.module.css'
  *   error        `<img>` 解码失败 —— 同上一格;有落盘路径时点开 = 打开那个文件
  *   超量         五张起折叠;展开态横滚,滚轮纵转横
  * 诚实态里**文件名是看得见的字**:图画不出来的时候,名字是这一格仅剩的信息。
+ *
+ * ── 两种标记(新后端,S4-b 笔 9)──────────────────────────────────────────
+ * 附件是用户文件的**引用**,发送之后文件还会变:预览按 `workspace.attachment` 问,它答得出「发送后改过」与「文件已不在」
+ * (模型那头同样被告知)。图格在底边压一条小字说它,文件引用在那枚 chip 后面跟一句;没有标记(旧后端恒没有)时
+ * 两处的 DOM 与从前逐字相同。判据在数据层(`data/attachment-image.ts` 的 `AttachmentMark`),这里只照它画。
  */
+
+/** 标记那一句(两种标记各一句,不拼)。 */
+function markText(t: ReturnType<typeof useT>, mark: AttachmentMark): string {
+  return t(mark === 'changed' ? 'chat.attachment.changed' : 'chat.attachment.gone')
+}
 
 /** `--umsg-img-thumb` 的 JS 镜像:摞的排布要累计坐标,CSS 排不了。 */
 export const USER_IMG_THUMB = 88
@@ -60,17 +70,32 @@ export function isImageAttachment(a: MessageAttachmentMetadata): boolean {
 }
 
 /** 气泡里的文件 chip(非图附件)。 */
-export function UserFiles({ attachments }: { attachments: readonly MessageAttachmentMetadata[] }) {
+export function UserFiles({ sessionId, attachments }: { sessionId: string; attachments: readonly MessageAttachmentMetadata[] }) {
   if (!attachments.length) return null
   return (
     <span className={s.files} data-testid="user-attachments">
       {attachments.map((a) => (
-        <ReferenceChip
-          key={a.id}
-          kindId={attachmentReferenceKind.id}
-          value={{ kind: 'attachmentRef', name: a.fileName, path: a.filePath } satisfies AttachmentRef}
-        />
+        <UserFileChip key={a.id} sessionId={sessionId} attachment={a} />
       ))}
+    </span>
+  )
+}
+
+/** 一枚文件 chip;有标记(新后端)时后面跟一句,没有时就是那一枚 chip 本身(DOM 与从前逐字相同)。 */
+function UserFileChip({ sessionId, attachment }: { sessionId: string; attachment: MessageAttachmentMetadata }) {
+  const t = useT()
+  const mark = useAttachmentMark(sessionId, attachment)
+  const chip = (
+    <ReferenceChip
+      kindId={attachmentReferenceKind.id}
+      value={{ kind: 'attachmentRef', name: attachment.fileName, path: attachment.filePath } satisfies AttachmentRef}
+    />
+  )
+  if (!mark) return chip
+  return (
+    <span className={s.fileMarked} data-attachment-mark={mark}>
+      {chip}
+      <span className={s.mark}>{markText(t, mark)}</span>
     </span>
   )
 }
@@ -192,6 +217,11 @@ function ImageTile({ sessionId, attachment, shape, onZoom }: {
             decoding="async"
             onError={() => setFailedSrc(src)}
           />
+          {image.mark ? (
+            <span className={s.tileMark} data-attachment-mark={image.mark}>
+              {markText(t, image.mark)}
+            </span>
+          ) : null}
         </ButtonBase>
       </Tooltip>
     )
@@ -202,6 +232,11 @@ function ImageTile({ sessionId, attachment, shape, onZoom }: {
     <>
       <ImageGlyph className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
       <span className={s.name}>{attachment.fileName}</span>
+      {image.mark ? (
+        <span className={s.mark} data-attachment-mark={image.mark}>
+          {markText(t, image.mark)}
+        </span>
+      ) : null}
     </>
   )
   const path = attachment.filePath

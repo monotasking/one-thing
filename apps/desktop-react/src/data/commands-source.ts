@@ -1,8 +1,12 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { SHARED_SLASH_COMMANDS } from '@shared/slash-commands'
 import type { PluginCommandInfo } from '@shared/ipc/plugins'
-import { commandsPort } from './commands-port'
-import { sessionsPort } from './sessions-port'
+import { backendHas, useBackendHas } from '../platform/backend-capabilities'
+import { chooseBackend } from './backends'
+import type { CommandsBackend } from './commands-backend'
+import { LegacyCommandsBackend } from './commands-backend-legacy'
+import { NextCommandsBackend } from './next/commands-next'
 import { t } from '../i18n'
 import type { CommandSpec } from '../composer/types'
 
@@ -28,6 +32,12 @@ import type { CommandSpec } from '../composer/types'
  *     没有那几个面。留账写在 `RUNNABLE_BUILTIN_IDS` 上。
  *  ② **动作类**(`new` / `compact` / `cd`):各自骑现成的口,见 `executeCommand`。
  *  ③ **插件类**:`plugins.executeCommand`,结果按后端原话报。
+ *
+ * ── 两套后端(S4-b 笔 9)──────────────────────────────────────────────────
+ * 内置表是哪几条、插件那一半有没有、`/compact` `/cd` 打到哪,随后端而变,经 `commands-backend.ts` 的接缝走
+ * (旧的 `commands-backend-legacy.ts`、新的 `next/commands-next.ts`,只在 `backends.ts` 挑)。新后端的表每行自述
+ * `requires`(要哪份契约),读表的两口 `builtinCommands` / `useBuiltinCommands` 按 `platform/backend-capabilities.ts`
+ * 筛;旧后端那七条不写这一格,一条都不筛。`BUILTIN_COMMANDS` 这一格照旧是旧后端那七条(编译期常量)。
  *
  * ── 执行的时刻是「发送」,不是「选中」 ───────────────────────────────────
  * 选中一条命令**永远只是插文本**(那正是契约上 `insertText` 存在的理由),
@@ -67,6 +77,11 @@ export interface CommandEntry extends CommandSpec {
   argHint?: string
   /** dev-only 表单演示;真实提问走 composer-interactions 的应答通道。 */
   action?: 'ask-demo'
+  /**
+   * 这一行要哪份契约(新后端的契约 id,S4-b 笔 9)。后端没挂那份契约就不列(`builtinCommands` 筛)。
+   * 缺席 = 什么都不要(旧后端那七条、dev 扳机)。
+   */
+  requires?: string
 }
 
 /**
@@ -109,6 +124,28 @@ export const BUILTIN_COMMANDS: CommandEntry[] = SHARED_SLASH_COMMANDS.map((comma
   allowArgs: command.allowArgs === true,
   argHint: command.allowArgs === true ? argHintOf(command.usage) : undefined,
 }))
+
+/* ── 两套后端(S4-b 笔 9)──────────────────────────────────────────────── */
+
+/** 两个工厂都是模块级常量:`chooseBackend` 按工厂身份造一次。 */
+const legacyCommands = (): CommandsBackend => new LegacyCommandsBackend()
+const nextCommands = (): CommandsBackend => new NextCommandsBackend()
+
+/** 这一侧用哪套实现(挑的判据只在 `backends.ts`;要排在连通之后读)。 */
+export function commandsBackend(): CommandsBackend {
+  return chooseBackend({ legacy: legacyCommands, next: nextCommands })
+}
+
+/** 此刻的内置表:这一侧的那几条,按每行的 `requires` 筛掉后端没挂的(非组件的读法:发送那一刻查表)。 */
+export function builtinCommands(): readonly CommandEntry[] {
+  return commandsBackend().builtin.filter((entry) => backendHas(entry.requires))
+}
+
+/** 同上,组件侧的读法:契约清单落定 / 换了时重算,没变就是同一份。 */
+export function useBuiltinCommands(): readonly CommandEntry[] {
+  const has = useBackendHas()
+  return useMemo(() => commandsBackend().builtin.filter((entry) => has(entry.requires)), [has])
+}
 
 /**
  * 线上形状 → 表里的一行。
@@ -290,16 +327,7 @@ export async function executeCommand(
 
   if (entry.kind === 'plugin') {
     if (!ctx.sessionId) return needsSession()
-    try {
-      const port = await commandsPort()
-      const response = await port.executePluginCommand(entry.name, args, ctx.sessionId)
-      if (!response.success) {
-        return { kind: 'failed', error: response.error || t('command.failed', { name: entry.name }) }
-      }
-      return { kind: 'done', message: response.message }
-    } catch (error) {
-      return { kind: 'failed', error: error instanceof Error ? error.message : String(error) }
-    }
+    return commandsBackend().executePluginCommand(entry.name, args, ctx.sessionId)
   }
 
   switch (entry.id) {
@@ -312,34 +340,15 @@ export async function executeCommand(
     }
     case 'compact': {
       if (!ctx.sessionId) return needsSession()
-      // 压缩的结果会以一张卡落在会话里(账本上的 `session/compacted`),
-      // 所以这里**只发不等** —— 壳没有第二块地方去画「压缩中」。
-      try {
-        const port = await commandsPort()
-        const response = await port.compactContext(ctx.sessionId)
-        if (!response?.success) {
-          return { kind: 'failed', error: response?.error || t('command.compactFailed') }
-        }
-        return { kind: 'done', message: t('command.compactStarted') }
-      } catch (error) {
-        return { kind: 'failed', error: error instanceof Error ? error.message : String(error) }
-      }
+      // 打到哪、等不等、怎么说进行中,各后端自己说(`commands-backend.ts`)。
+      return commandsBackend().compact(ctx.sessionId)
     }
     case 'cd': {
       // 没带路径:说一句用法就完了。**不开原生目录对话框** —— 斜杠命令在浏览器壳里也跑,
       // 那里没有对话框,而假装弹一个再什么都不发生比直说更坏。留账见文件头。
       if (!args) return usage()
       if (!ctx.sessionId) return needsSession()
-      try {
-        const port = await sessionsPort()
-        const response = await port.updateWorkingDirectory(ctx.sessionId, args)
-        if (!response.success) {
-          return { kind: 'failed', error: response.error || t('command.failed', { name: entry.name }) }
-        }
-        return { kind: 'done', message: t('command.cdDone', { path: args }) }
-      } catch (error) {
-        return { kind: 'failed', error: error instanceof Error ? error.message : String(error) }
-      }
+      return commandsBackend().changeWorkdir(ctx.sessionId, args)
     }
     default:
       // 内置里剩下那四条(goal / kegel / pomodoro / practice-stop)与 dev 扳机:
@@ -372,16 +381,8 @@ export const useCommandsSource = create<CommandsSourceState>()((set, get) => {
       inflight ??= (async () => {
         set({ pluginStatus: 'loading' })
         try {
-          const port = await commandsPort()
-          const response = await port.listPluginCommands()
-          if (!response.success) {
-            set({ pluginStatus: 'error', pluginCommands: [] })
-            return
-          }
-          set({
-            pluginStatus: 'ready',
-            pluginCommands: (response.commands ?? []).map(toPluginCommand),
-          })
+          // 这一侧没有插件命令时答空表(新后端),不是失败。
+          set({ pluginStatus: 'ready', pluginCommands: await commandsBackend().listPluginCommands() })
         } catch {
           // 静默降级:抽屉里只剩内置那七条(见文件头)。
           set({ pluginStatus: 'error', pluginCommands: [] })

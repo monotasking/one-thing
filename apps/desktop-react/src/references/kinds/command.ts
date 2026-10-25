@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { BUILTIN_COMMANDS, DEV_COMMANDS_VISIBLE } from '../../data/commands-source'
+import { DEV_COMMANDS_VISIBLE, useBuiltinCommands as useBuiltinTable } from '../../data/commands-source'
 import type { CommandEntry } from '../../data/commands-source'
 import { ASK_DEMO_SPEC, DEV_COMMANDS } from '../../composer/data'
 import { insertComposerReference } from '../../composer/references'
@@ -77,15 +77,18 @@ export const commandDraft = {
 }
 
 /**
- * 内置 + dev。**编译期常量,所以没有取数态可言**(照实答 `ready`):
+ * 内置 + dev。**编译期的表,所以没有取数态可言**(哪一套随后端定、按契约清单筛,两件都在连通那一刻就落定了;
+ * 照实答 `ready`):
  * 抽屉的四态判据据此永远走「问完了」那一支 —— 这与从前命令那一半压根不看 status
  * 是同一个结论,只是今天它是说出来的,不是漏掉的。
  */
 function useBuiltinCommands(ctx: PickContext): PickResult<CommandEntry> {
   const { active, query } = ctx
+  // 内置那几条随后端而变(新后端只有三条,每条按 `requires` 筛;S4-b 笔 9),读表的口在 `commands-source`。
+  const builtin = useBuiltinTable()
   const table = useMemo(
-    () => (DEV_COMMANDS_VISIBLE ? [...BUILTIN_COMMANDS, ...DEV_COMMANDS] : BUILTIN_COMMANDS),
-    [],
+    () => (DEV_COMMANDS_VISIBLE ? [...builtin, ...DEV_COMMANDS] : builtin),
+    [builtin],
   )
   const hits = useMemo(() => (active ? matchCommands(table, query) : []), [active, table, query])
   return { hits, status: 'ready' }

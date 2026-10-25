@@ -86,7 +86,7 @@ describe('用户消息里的图(站在气泡外)', () => {
 
 describe('气泡里的文件 chip', () => {
   it('显示原始名称,点击打开持久化后的实际文件路径', () => {
-    render(<UserFiles attachments={[{ id: 'one', fileName: '报告.pdf', filePath: '/stored/hash-document.pdf' }]} />)
+    render(<UserFiles sessionId="s" attachments={[{ id: 'one', fileName: '报告.pdf', filePath: '/stored/hash-document.pdf' }]} />)
     const file = screen.getByRole('button', { name: '打开 报告.pdf' })
     expect(file.textContent).toBe('报告.pdf')
     fireEvent.click(file)
@@ -94,7 +94,7 @@ describe('气泡里的文件 chip', () => {
   })
 
   it('没有落盘路径也显示名字,只是不可点', () => {
-    render(<UserFiles attachments={[{ id: 'one', fileName: '报告.pdf' }]} />)
+    render(<UserFiles sessionId="s" attachments={[{ id: 'one', fileName: '报告.pdf' }]} />)
     expect(screen.getByText('报告.pdf')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })

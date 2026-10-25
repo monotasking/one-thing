@@ -248,6 +248,11 @@ interface Props {
   /** files / commands 抽屉是否开着 —— 开着时上下键与回车归抽屉,不归输入框 */
   picking: boolean
   onToken: (hit: TokenHit | null) => void
+  /**
+   * 输入法组字期间先不报 token,组字结束那一下再报(S4-b 笔 9)。由数据层那一侧自述
+   * (`data/file-mentions-source.mentionsWaitForComposition`);缺席 = 与从前逐字相同,组字期间照旧每一下都报。
+   */
+  quietWhileComposing?: boolean
   onMove: (delta: number) => void
   onPick: () => void
   onEscape: () => void
@@ -296,6 +301,7 @@ export function ComposerInput({
   placeholder,
   picking,
   onToken,
+  quietWhileComposing = false,
   onMove,
   onPick,
   onEscape,
@@ -524,7 +530,7 @@ export function ComposerInput({
         aria-label={placeholder}
         data-testid="composer-input"
         data-placeholder={placeholder}
-        onInput={() => {
+        onInput={(e) => {
           // 先散提示、再报 token:摘掉那枚节点会改变光标前后的节点结构,
           // 而 `caretToken` 读的正是那个结构。次序反过来就会按摘之前的现场报。
           if (ref.current) dissolveArgGhost(ref.current)
@@ -534,6 +540,16 @@ export function ComposerInput({
            * (判词在它自己那儿):打一行普通的字,这块面板一次都不重渲。
            */
           syncHosts()
+          /*
+           * **输入法还在组字时不报 token**(S4-b 笔 9,`quietWhileComposing` 开着时):`@wen` 里那几个字母是拼音、
+           * 还没选成字,拿它去找文件是拿半截读音当词。组字期间这块面整个归输入法(与 `handleKeyDown` 第一句同一条),
+           * 选完字(`compositionend`)那一下再报一次。没开着的那一侧与从前逐字相同。
+           */
+          if (quietWhileComposing && (e.nativeEvent as InputEvent).isComposing) return
+          onToken(ref.current ? (caretToken(ref.current)?.hit ?? null) : null)
+        }}
+        onCompositionEnd={() => {
+          if (!quietWhileComposing) return
           onToken(ref.current ? (caretToken(ref.current)?.hit ?? null) : null)
         }}
         onKeyDown={handleKeyDown}

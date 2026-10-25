@@ -51,6 +51,8 @@ const FileIcon = resolveIcon('FileText')
 function useFileMentions(ctx: PickContext): PickResult<FileMention> {
   const { active, query, cwd, roots, sessionId } = ctx
   const mentions = useFileMentionsSource((st) => st.mentions)
+  const ranked = useFileMentionsSource((st) => st.ranked)
+  const note = useFileMentionsSource((st) => st.note)
   const status = useFileMentionsSource((st) => st.status)
   const search = useFileMentionsSource((st) => st.search)
   const clear = useFileMentionsSource((st) => st.clear)
@@ -75,12 +77,14 @@ function useFileMentions(ctx: PickContext): PickResult<FileMention> {
   /*
    * 候选到手之后还得在**已到手的那批**里再收一次:去抖窗口里人又多打了两个字,
    * 列表该立刻收窄,而不是等下一次往返。两处收窄用的是同一句判据(`matchFiles`)。
+   * 后端按词挑好排好的那一批(新后端,`ranked`)不再收:它认拼音、认子序列,「标签里含这个词」会把它挑中的筛掉
+   * (S4-b 笔 9,判词在 `data/file-mentions-backend.ts`)。
    */
   const hits = useMemo(
-    () => (active ? matchFiles(mentions, query) : []),
-    [active, mentions, query],
+    () => (active ? (ranked ? mentions : matchFiles(mentions, query)) : []),
+    [active, mentions, ranked, query],
   )
-  return { hits, status }
+  return { hits, status, ...(active && note ? { note } : {}) }
 }
 
 /** 一条候选落稿时算哪一种:候选自己说得清是 `directory` 还是 `file`。 */
@@ -194,6 +198,8 @@ export const fileReferenceKind: ReferenceKind<FileMention, FileRef> = {
      */
     row: (hit) => ({
       primary: hit.label,
+      // 后端判好的命中区间(新后端,在标签里的位置),抽屉照它高亮。
+      ...(hit.ranges ? { primaryRanges: hit.ranges } : {}),
       ...(hit.root ? { secondary: disambiguatedDirName(hit.root) } : {}),
     }),
     kindOf: pathKindOf,

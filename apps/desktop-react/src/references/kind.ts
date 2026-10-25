@@ -82,6 +82,11 @@ export interface PickRoot {
 export interface PickResult<Hit> {
   hits: readonly Hit[]
   status: ReferenceStatus
+  /**
+   * 一条候选都没有、而且这一种说得出**为什么**时那一句(S4-b 笔 9:新后端的 `@` 文件 —— 聊天会话没有工作目录)。
+   * 缺席 = 照四态那张表说(正在找 / 没找成 / 无匹配)。
+   */
+  note?: MessageKey
 }
 
 /**
@@ -93,6 +98,8 @@ export interface PickResult<Hit> {
  */
 export interface RowSpec {
   primary: string
+  /** `primary` 里哪几段是命中(UTF-16 下标,含头不含尾;后端判的,S4-b 笔 9)。缺席 = 不高亮。 */
+  primaryRanges?: readonly { readonly start: number; readonly end: number }[]
   secondary?: string
   meta?: string
 }

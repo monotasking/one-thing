@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import type { FileEntryType, FileSearchEntry, FilesListResponse } from '@shared/ipc/files'
-import { filesPort } from './files-port'
+import type { MessageKey } from '../i18n'
+import { chooseBackend } from './backends'
+import type { FileMentionsBackend } from './file-mentions-backend'
+import { LegacyFileMentionsBackend } from './file-mentions-backend-legacy'
+import { NextFileMentionsBackend } from './next/file-mentions-next'
 
 /**
  * `@` 引用的候选**真数据源**(D3 波二)。
@@ -49,6 +53,11 @@ import { filesPort } from './files-port'
  *
  * 今天 Composer 的文件抽屉**没有画错误的地方**(它只画列表),所以这一批只改
  * 数据不动 UI:留账在此,哪天抽屉长出错误行,`error` 这一格就在手边。
+ *
+ * ── 两套后端(S4-b 笔 9)────────────────────────────────────────────────────
+ * 「一个词问到哪、答回来怎么摆」经 `file-mentions-backend.ts` 的接缝走(旧的问 `files.list`,新的问 `workspace.files`),
+ * 只在 `backends.ts` 挑。新后端答回来的候选是**它按词挑好排好的**(`ranked`,认拼音、带命中区间),抽屉那一头不再按词
+ * 收窄;它还说得出「为什么一条都没有」(聊天会话没有工作目录、工作目录在敏感区里),落在 `note` 那一格,抽屉照它说。
  */
 
 /** 一次补全最多要多少条。 */
@@ -67,6 +76,11 @@ export interface FileMention {
   /** 那一行 / 那枚 chip 上的几个字:在它所在的根之下就是相对路径,否则是整条路径。 */
   label: string
   type: FileEntryType
+  /**
+   * 命中的字在 `label` 里的位置(UTF-16 下标,含头不含尾;新后端按列表挑选挑出来时带,S4-b 笔 9)。在场 = 抽屉照它高亮;
+   * 缺席 = 没有(旧后端)。
+   */
+  ranges?: readonly { readonly start: number; readonly end: number }[]
   /**
    * 它是从哪个**非工作目录**的根里找到的(09-18,正本 `docs/composer-open-dir-mentions-2026-09.md`
    * §2.2 / §3)。工作目录里的条目没有这一格 —— 那是「这条会话的项目」,不需要说出处。
@@ -193,6 +207,10 @@ export interface FileMentionsSourceState {
    */
   query: string
   mentions: FileMention[]
+  /** 这批候选是后端按词挑好排好的(新后端):抽屉不再按词收窄(判词在 `file-mentions-backend.ts`)。 */
+  ranked: boolean
+  /** 一条候选都没有,而且后端说得出为什么(没有工作目录、工作目录在敏感区里):抽屉里说这一句。 */
+  note?: MessageKey
   error?: string
 
   /** 找一批候选。空词也发 —— 刚敲下 `@` 就该出一批,那不是「清空」。 */
@@ -206,7 +224,23 @@ const EMPTY = {
   status: 'idle' as FileMentionsStatus,
   query: '',
   mentions: [] as FileMention[],
+  ranked: false,
+  note: undefined as MessageKey | undefined,
   error: undefined as string | undefined,
+}
+
+/** 两个工厂都是模块级常量:`chooseBackend` 按工厂身份造一次。 */
+const legacyMentions = (): FileMentionsBackend => new LegacyFileMentionsBackend()
+const nextMentions = (): FileMentionsBackend => new NextFileMentionsBackend()
+
+/** 这一侧用哪套实现(挑的判据只在 `backends.ts`)。 */
+function mentionsBackend(): FileMentionsBackend {
+  return chooseBackend({ legacy: legacyMentions, next: nextMentions })
+}
+
+/** 输入法组字期间输入框要不要先不报 token(这一侧自述,判词在 `file-mentions-backend.ts`;要排在连通之后读)。 */
+export function mentionsWaitForComposition(): boolean {
+  return mentionsBackend().waitsForComposition
 }
 
 export const useFileMentionsSource = create<FileMentionsSourceState>()((set) => {
@@ -219,19 +253,9 @@ export const useFileMentionsSource = create<FileMentionsSourceState>()((set) => 
       const q = query.trim()
       const mine = ++token
       set({ status: 'loading' })
-      let response: FilesListResponse
+      let answer: Awaited<ReturnType<FileMentionsBackend['search']>>
       try {
-        const port = await filesPort()
-        response = await port.list({
-          ...(cwd ? { cwd } : {}),
-          query: q,
-          limit: FILE_MENTION_LIMIT,
-          // 接入目录是 per-space 的,而「哪个 space」由会话归属决定
-          // (`FilesListRequest.sessionId` 的契约注释)。没有会话就不带。
-          ...(sessionId ? { sessionId } : {}),
-          // 点名的根(09-18):工作目录在第一格,其后是开着的目录。缺席 = 老口径。
-          ...(roots && roots.length > 0 ? { roots: roots.map((root) => root.path) } : {}),
-        })
+        answer = await mentionsBackend().search(q, cwd, sessionId, roots)
       } catch (error) {
         // 抛出来的那一发与「后端说不成」是同一件事:都得落进 `error`,
         // 而不是变成一条没人接的 rejection + 一个永远停在 loading 的抽屉。
@@ -239,16 +263,16 @@ export const useFileMentionsSource = create<FileMentionsSourceState>()((set) => 
         // **不清 mentions**(律②):旧候选留在屏上,错误与它并陈。
         // `query` 也不动 —— 它的语义是「**产生屏上这批候选**的那个词」,
         // 而这一发一条候选都没产生出来;改成 q 就是让那句话说谎。
-        set({ status: 'error', error: error instanceof Error ? error.message : String(error) })
+        // 后端说不成那一支(旧后端 `success: false`)也走这里:原话在 message 里,没有原话就是缺席。
+        set({ status: 'error', error: error instanceof Error ? error.message || undefined : String(error) })
         return
       }
       if (token !== mine) return
-      if (!response.success) {
-        // 同上:失败**不清候选**,`query` 也不动(它说的是屏上这批候选的出处)。
-        set({ status: 'error', error: response.error })
+      if (answer.kind === 'note') {
+        set({ status: 'ready', mentions: [], ranked: true, note: answer.note, query: q, error: undefined })
         return
       }
-      set({ status: 'ready', mentions: toFileMentions(response, cwd, roots), query: q, error: undefined })
+      set({ status: 'ready', mentions: answer.mentions, ranked: answer.ranked, note: undefined, query: q, error: undefined })
     },
 
     // 已经是空的就**什么都不做**:抽屉每关一次都 set 一份新的空数组,会让每一个

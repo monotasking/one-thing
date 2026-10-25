@@ -81,4 +81,10 @@ describe('四态:那一行说哪句话', () => {
     expect(view.note).toBeNull()
     expect(view.errorNote).toBeNull()
   })
+
+  it('一种说得出「为什么一条都没有」时说它那一句,不说「无匹配」;有候选时那一句不出(S4-b 笔 9)', () => {
+    const told = (hits: string[]): PickInput => ({ ...input('file', hits), result: { hits, status: 'ready', note: 'composer.fileNoWorkdir' } })
+    expect(buildPickView([told([])]).note).toBe('composer.fileNoWorkdir')
+    expect(buildPickView([told(['a.ts'])]).note).toBeNull()
+  })
 })

@@ -129,6 +129,23 @@ export async function openExternalViaHost(url: string): Promise<ClientActionDone
   return bridge({ kind: 'openExternal', url })
 }
 
+/**
+ * **一个文件在本机的路径**(S4-b 笔 9;preload 的 `getPathForFile`,即 Electron 的 `webUtils.getPathForFile`)。
+ * 从磁盘拖进来、选进来的文件答它的绝对路径;内存里的文件(粘贴的截图)、浏览器壳(没有这一格)答 `undefined` ——
+ * 调用方据此决定按路径引用还是交字节。
+ */
+export function filePathOf(file: File): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  const host = (window as unknown as { onethingHost?: { getPathForFile?: unknown } }).onethingHost
+  if (typeof host?.getPathForFile !== 'function') return undefined
+  try {
+    const path = (host.getPathForFile as (file: File) => unknown)(file)
+    return typeof path === 'string' && path ? path : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /* ── 第三格:拉起后端的那个宿主才答得出的事(第④步批 2b)──────────────────────── */
 
 function backendStateBridge(): BackendStateBridge | undefined {

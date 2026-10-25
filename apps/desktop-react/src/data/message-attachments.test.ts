@@ -92,4 +92,15 @@ describe('消息附件元信息:与正文并列,不依赖正文加载', () => {
     expect(metadata[3].fileName).toBeTruthy()
     expect(metadata[3].id).toBe('u1:attachment:3')
   })
+
+  it('新后端的附件带它在账本上的位置(slot):形不对的那一格当没有(S4-b 笔 9)', () => {
+    const metadata = messageAttachmentMetadata({ id: 'm2', attachments: [
+      { id: 'm2:attachment:0', fileName: 'shot.png', filePath: '/Users/me/shot.png', mimeType: 'image/png', size: 3, slot: { messageId: 'm2', index: 0 } },
+      { fileName: 'a.ts', slot: { messageId: 'm2', index: -1 } },
+      { fileName: 'b.ts', slot: { messageId: '', index: 2 } },
+    ] })
+    expect(metadata[0]).toMatchObject({ slot: { messageId: 'm2', index: 0 }, image: { mimeType: 'image/png' } })
+    expect(metadata[1].slot).toBeUndefined()
+    expect(metadata[2].slot).toBeUndefined()
+  })
 })

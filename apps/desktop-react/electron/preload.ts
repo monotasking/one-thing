@@ -8,7 +8,7 @@
  * 见到它就会切到 Electron 传输面(旧壳那张表)。新壳走的是 HTTP/SSE,所以这里挂的是
  * `onethingHost`,渲染层照旧解析到 web 传输面,只是基址与 token 由这一条口交过去。
  */
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { NATIVE_VIEW_CHANNEL } from './native-view-protocol.js'
 import {
   BACKEND_STATE_CHANNEL,
@@ -46,6 +46,13 @@ contextBridge.exposeInMainWorld('onethingHost', {
    * 设置页的状态行、「正在重新连接后端。」、「后端已停止。」横幅读它(`src/data/backend-host-source.ts`)。
    */
   onBackendState,
+  /**
+   * **一个拖进来 / 选进来的文件在本机的路径**(S4-b 笔 9:新后端的附件按 `{path}` 引用,不拷字节)。
+   * `webUtils.getPathForFile` 是 Electron 给渲染层的那一口(`File.path` 已经去掉了);内存里的文件(粘贴的截图)答空串。
+   * 它是一次同步的本地查询,**不是 IPC 通道**(不进 `ipcMain`,`transport:gate` 的钉数不动)。渲染层只经
+   * `src/platform/host.ts` 的 `filePathOf` 用它 —— 浏览器壳没有这一格,判据就是它在不在。
+   */
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   /**
    * 这扇窗跑在哪个平台上。**一个事实,不是一个结论**(W1-b)。
    *

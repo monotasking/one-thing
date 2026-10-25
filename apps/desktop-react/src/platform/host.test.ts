@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { onSystemThemeChanged, systemTheme } from './host'
+import { filePathOf, onSystemThemeChanged, systemTheme } from './host'
 
 /**
  * 宿主能力(C1)—— 只有一格:系统明暗。
@@ -132,5 +132,31 @@ describe('client actions', () => {
       { kind: 'openPath', path: '/b' },
       { kind: 'showOpenDialog', request: { title: 't' } },
     ])
+  })
+})
+
+describe('filePathOf(S4-b 笔 9:新后端的附件按路径引用)', () => {
+  const win = window as unknown as { onethingHost?: unknown }
+  afterEach(() => {
+    delete win.onethingHost
+  })
+  const file = new File(['x'], 'a.png', { type: 'image/png' })
+
+  it('桌面:宿主答得出的路径照交;内存里的文件(宿主答空串)、宿主那一口抛了,都答 undefined', () => {
+    win.onethingHost = { getPathForFile: (f: File) => (f === file ? '/Users/me/a.png' : '') }
+    expect(filePathOf(file)).toBe('/Users/me/a.png')
+    expect(filePathOf(new File(['y'], 'clip.png'))).toBeUndefined()
+    win.onethingHost = {
+      getPathForFile: () => {
+        throw new Error('not a File')
+      },
+    }
+    expect(filePathOf(file)).toBeUndefined()
+  })
+
+  it('浏览器壳(没有这一格):答 undefined,调用方交字节', () => {
+    expect(filePathOf(file)).toBeUndefined()
+    win.onethingHost = {}
+    expect(filePathOf(file)).toBeUndefined()
   })
 })

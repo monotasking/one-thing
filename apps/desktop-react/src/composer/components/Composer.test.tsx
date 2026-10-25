@@ -897,6 +897,49 @@ describe('@ 候选:正在找 / 旧候选留屏 / 无匹配 / 出错', () => {
   })
 })
 
+/*
+ * 新后端的 `@` 文件(S4-b 笔 9):候选是后端按词挑好排好的(`ranked`,认拼音)、带命中区间;一条都没有时后端说得出为什么。
+ * 取数那一半(问 `workspace.files`、拼绝对路径)归 `data/next/file-mentions-next.test.ts`;这一层只验抽屉照着画 —— 所以把
+ * 数据源那一格的答案直接打进 store(`search` 换成不出门的那一口,用完换回去)。
+ */
+describe('@ 候选:后端挑好排好的那一批(S4-b 笔 9)', () => {
+  const realSearch = useFileMentionsSource.getState().search
+  beforeEach(() => {
+    vi.useFakeTimers()
+    useFileMentionsSource.setState({ search: async () => undefined })
+  })
+  afterEach(() => {
+    useFileMentionsSource.setState({ search: realSearch })
+  })
+
+  it('不再按「标签里含这个词」收窄(拼音挑中的照列),命中的字照后端给的区间高亮', async () => {
+    renderComposer()
+    type(inputBox(), '看看 @wjgl')
+    act(() => {
+      useFileMentionsSource.setState({
+        status: 'ready',
+        query: 'wjgl',
+        ranked: true,
+        mentions: [{ path: '/w/docs/文件管理.md', label: 'docs/文件管理.md', type: 'file', ranges: [{ start: 5, end: 9 }] }],
+      })
+    })
+    await settleWithoutClock()
+    const row = screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === 'docs/文件管理.md')
+    expect(Array.from(row.querySelectorAll('mark')).map((mark) => mark.textContent)).toEqual(['文件管理'])
+  })
+
+  it('一条都没有、后端说得出为什么:抽屉里说那一句(这条会话没有工作目录),不说「无匹配」', async () => {
+    renderComposer()
+    type(inputBox(), '看看 @a')
+    act(() => {
+      useFileMentionsSource.setState({ status: 'ready', query: 'a', ranked: true, mentions: [], note: 'composer.fileNoWorkdir' })
+    })
+    await settleWithoutClock()
+    expect(screen.getByText('这条会话没有工作目录')).toBeTruthy()
+    expect(screen.queryByText('无匹配')).toBeNull()
+  })
+})
+
 describe('状态条:执行完不消失,只换成绿点', () => {
   const spec = {
     name: '/review',

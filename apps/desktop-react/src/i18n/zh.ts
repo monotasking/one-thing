@@ -52,6 +52,20 @@ export const zh = {
   /* 压缩是**发出去就完** —— 结果以一张卡落在会话里,壳没有第二块地方画进度。 */
   'command.compactStarted': '已请求压缩上下文',
   'command.compactFailed': '压缩没有发出去',
+  /* S4-b 笔 9:新后端的 `/compact`(`historyCompact.compact`,压完才回)在飞时挂的那一句、压成之后那一句,与没压成
+   * 时按错误码说的人话;`/cd`(`session.setWorkdir`)没换成时按错误码说的人话。 */
+  'command.nextCompacting': '正在压缩上下文…',
+  'command.nextCompactDone': '上下文已压缩',
+  'command.nextCompactRunning': '这一轮还在跑,先停止再压缩',
+  'command.nextCompactNothing': '最近 4 轮原样保留,还没有可压的',
+  'command.nextCompactStale': '会话刚有新动静,再压一次',
+  'command.nextCompactFailed': '压缩没成:写摘要的请求失败,或压完仍超过上限',
+  'command.nextCdNotAbsolute': '工作目录要写绝对路径',
+  'command.nextCdNotFound': '没有这个目录',
+  'command.nextCdChat': '聊天会话没有工作目录;要工作目录就建编程会话',
+  'command.nextCdThread': '线程的工作目录跟着项目,不能单独换',
+  'command.nextCdProject': '项目里还有线程,先删线程再换目录',
+  'command.nextCdRunning': '这一轮还在跑,先停止再换目录',
 
   /* ── 输入框(Composer 形态学:本体行 / 抽屉槽 / 状态条 / ask 形态 / 附件) ── */
   'composer.placeholder': '说点什么…( @ 文件 · / 命令 )',
@@ -137,6 +151,9 @@ export const zh = {
   'composer.searching': '正在找…',
   /* 候选这一发失败:旧候选留屏,这一行与它并陈(律②:错误不抹掉旧答案)。 */
   'composer.searchFailed': '这一发没找成,先看上一批',
+  /* S4-b 笔 9:新后端的 @ 文件 —— 聊天会话没有工作目录;工作目录本身在敏感区里(~/.ssh 这类)时一个文件都不列。 */
+  'composer.fileNoWorkdir': '这条会话没有工作目录',
+  'composer.fileSensitiveWorkdir': '工作目录在敏感区里,不列文件',
   /* `/skill:<名字> [说明]` 里方括号中那个词 —— 选中之后它是输入框里的幽灵占位,
    * 说的是「接着说你要它干什么」。 */
   'composer.skillArg': '说明',
@@ -932,8 +949,6 @@ export const zh = {
   'chat.agentNotice.label': '{agent} 的通知',
   'chat.agentNotice.title': '{agent}:{title}',
   'chat.agentNotice.untitled': '{agent} 发来通知',
-  /* S4-b 笔 2:连新后端时附件还没接上(笔 9),带文件的那一条当场变失败、说这一句。 */
-  'chat.nextAttachmentsPending': '新后端还不收附件,这一条没有发出去',
   /* S4-b 笔 6a:新后端里超过 64KB 的正文只在账本里留一枚引用,取回来之前屏上是这一句;
    * 工具结果截过、完整输出已经清掉(对话结束了)时接在截过的那份后面的一句。 */
   'chat.nextBlobPending': '(这段内容 {size},正在取…)',
@@ -956,6 +971,16 @@ export const zh = {
   'chat.branch.label': '分支 {n} / {total}',
   'chat.branch.prev': '上一个分支',
   'chat.branch.next': '下一个分支',
+  /* S4-b 笔 9:新后端的附件 —— 发出去之前模型卡说收不了、后端按错误码拒的几种,以及气泡里附件的两种标记。 */
+  'chat.nextAttachmentRefused': '这个模型看不了「{name}」,换一个看得了的模型再发',
+  'chat.nextAttachmentGone': '附件不存在或读不了',
+  'chat.nextAttachmentIsDirectory': '附件是目录,不能发',
+  'chat.nextAttachmentTooLarge': '附件超过 32MB',
+  'chat.nextAttachmentTypeUnsupported': '这种文件模型看不了',
+  'chat.nextAttachmentTextTooLarge': '文本附件超过 256KB:放进工作目录让模型自己读,或拆小',
+  'chat.nextAttachmentModelRefused': '会话当前的模型看不了这种附件,换一个看得了的模型再发',
+  'chat.attachment.changed': '发送后改过',
+  'chat.attachment.gone': '文件已不在',
   'chat.nextRetryChannel': '接渠道的会话不能重试',
 
   /* ── 工具卡(C2-a:一种卡 / 头行 / 三段流中态)──────────────────────────
