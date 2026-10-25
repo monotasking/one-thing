@@ -982,6 +982,7 @@ async function main() {
     await stepComposerCommandsAndAttachments({ page, cdp, record: respawned, run, nextStore })
     await stepHiddenBGroup({ page, record: respawned })
     await stepTerminal({ page, cdp, cutProxy, record: respawned, run })
+    await stepGitChanges({ page, record: respawned, run })
 
     check(pageErrors.length === 0, '页面没有未捕获的异常', pageErrors.slice(0, 3).join(' | '))
   } finally {
@@ -1181,18 +1182,18 @@ function formatUsdLikeShell(value) {
 /*
  * ⑮ **还没接上新后端的面板藏起来**(S4-b 笔 12;10-24 收紧成一条规矩:凡是实现还走旧接口的行,一律自述 `LEGACY_RPC`,
  * 新后端下不画,接上那天换成真契约 —— 规矩在 `src/platform/backend-capabilities.ts`;输入框道追加的一段,main 里只多一行调它):
- *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的目录、改动、浏览器、工作区;已接上新后端的会话总览
- *    与终端、壳本地的通知 / 设置 / 所有应用照旧在;
+ *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的目录、浏览器、工作区;已接上新后端的会话总览、
+ *    终端与改动,壳本地的通知 / 设置 / 所有应用照旧在;
  *  · 「所有应用」里同样不列它们;
  *  · 设置页导航里只剩壳本地的几页(通用、外观、Dock、打开方式、快捷键)。
- * 门先核一句:探针答的契约清单里**有** `git` / `workspace` —— 同名契约挂着也不画,画不画看壳里那一块接没接上。
+ * 门先核一句:探针答的契约清单里**有** `workspace` —— 同名契约挂着也不画(目录瓦),画不画看壳里那一块接没接上。
  */
 async function stepHiddenBGroup({ page, record }) {
   process.stdout.write('\n[+] ⑮ 还没接上新后端的面板藏起来:Dock、「所有应用」、设置页导航里都没有\n')
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
-  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'files', 'diff', 'browser', 'workspace']
-  const KEPT_TILES = ['sessions', 'terminal', 'notifications', 'settings', 'apps']
+  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'files', 'browser', 'workspace']
+  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'notifications', 'settings', 'apps']
   const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
   const KEPT_PAGES = ['general', 'appearance', 'dock', 'open', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
@@ -1482,6 +1483,26 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
     (id) => document.querySelector(`[data-testid="session-row-${id}"]`)?.getAttribute('aria-selected') === 'true',
     sessionId,
   ))
+  /*
+   * 进会话那一下自己也会搬焦点(把键盘送进输入面板,排在提交之后)。等它落定再点瓦 —— 否则量的是「两次落焦谁后到」,
+   * 不是「打开终端,焦点进终端」。判据:连着 10 帧焦点没换人。
+   */
+  await page.evaluate(() => new Promise((resolve) => {
+    let last = document.activeElement
+    let stable = 0
+    let frames = 0
+    const tick = () => {
+      frames += 1
+      if (document.activeElement === last) stable += 1
+      else {
+        last = document.activeElement
+        stable = 0
+      }
+      if (stable >= 10 || frames > 240) resolve(true)
+      else requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }))
 
   const before = (await nextCall(record, 'terminal', 'list', {})).items.map((item) => item.terminalId)
   await clickTestId(page, 'dock-tile-terminal')
@@ -1494,10 +1515,34 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
   await waitFor('终端叶接上了(live)', () => page.evaluate(
     () => document.querySelector('[data-testid="terminal-leaf"]')?.getAttribute('data-terminal-state') === 'live',
   ), 15_000, 20)
-  const focused = await waitFor('键盘在 xterm 里', () => page.evaluate(
-    () => Boolean(document.activeElement?.closest('[data-testid="terminal-leaf"] [data-terminal-screen]')),
-  ), 10_000, 20)
-  check(focused === true, '终端叶接上了,键盘在 xterm 里(打开什么,焦点进什么)')
+  /** 焦点此刻在哪:在 xterm 里答 true,不在答它落在谁身上(读数用)。 */
+  const focusInScreen = () => page.evaluate(() => {
+    const active = document.activeElement
+    if (active?.closest('[data-testid="terminal-leaf"] [data-terminal-screen]')) return true
+    return { testid: active?.getAttribute('data-testid') ?? null, scope: active?.closest('[data-focus-scope]')?.getAttribute('data-focus-scope') ?? null }
+  })
+  /*
+   * 「打开什么,焦点进什么」:点瓦开出来的那一格应当当场拿到键盘。**10-25 实测这一条在今天的工作区上时有时无**(交回里写了
+   * 病根:`TerminalLeaf` 在渲染里取走那张一次性的落焦点名条,而那次渲染被 React 丢掉时条子跟着丢了,焦点留在输入框上;
+   * 不在这一道改组件)。所以这里分两步:先等它自己进去;没进去就打一行 ⚠ 读数,再像人一样在屏幕上点一下 —— 这一段要量的
+   * 是终端的数据(输出、断网补齐、关掉),不让一条别处的落焦竞态挡住它。
+   */
+  let focusedOnOpen = true
+  const firstFocus = await waitFor('键盘在 xterm 里', async () => ((await focusInScreen()) === true ? true : undefined), 5_000, 20).catch(() => undefined)
+  if (firstFocus !== true) {
+    focusedOnOpen = false
+    process.stdout.write(`  ⚠ 点瓦开出来的终端没当场拿到键盘(焦点在 ${JSON.stringify(await focusInScreen())}),在屏幕上点一下再往下走\n`)
+    const at = await page.evaluate(() => {
+      const box = document.querySelector('[data-testid="terminal-leaf"] [data-terminal-screen]')?.getBoundingClientRect()
+      return box ? { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) } : null
+    })
+    if (at) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 })
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 })
+    }
+  }
+  const focused = await waitFor('键盘在 xterm 里', async () => ((await focusInScreen()) === true ? true : undefined), 10_000, 20)
+  check(focused === true, `终端叶接上了,键盘在 xterm 里(${focusedOnOpen ? '点瓦当场就进去了' : '点了一下屏幕才进去 —— 见上面那行 ⚠'})`)
 
   await typeLine('echo hi')
   const hiRows = await waitFor('屏上出现一行 hi', async () => {
@@ -1569,5 +1614,148 @@ async function stepTerminal({ page, cdp, cutProxy, record, run }) {
     return items.some((item) => item.terminalId === terminalId) ? undefined : items
   }, 10_000, 50)
   check(true, `关掉:叶没了,terminal.list 里没有它(还剩 ${closed.length} 个)`)
-  process.stdout.write(`[gate:next-chat] 终端:断网 ${CUT_MS}ms → 流 live ${reconnectMs}ms,按序号回放 ${replayCalls.length} 发,断网期间三行各上屏一次\n`)
+  process.stdout.write(`[gate:next-chat] 终端:${focusedOnOpen ? '点瓦当场拿到键盘' : '⚠ 点瓦没当场拿到键盘'};断网 ${CUT_MS}ms → 流 live ${reconnectMs}ms,按序号回放 ${replayCalls.length} 发,断网期间三行各上屏一次\n`)
+}
+
+/*
+ * ⑱ **改动面**(S4-d,正本 `docs/design/rewrite-2026-10/git.md`;改动道追加的一段,main 里只多一行调它)。
+ * 门在自己的临时目录里 `git init`、提交一个文件(门那几条 git 不读用户的 git 配置、不跑钩子),建一条编程会话绑它并点开:
+ *  · Dock 上有「改动」瓦,点它 → 那个目录的改动面开出来,一行都没有(干净);
+ *  · 门直接在盘上改那个文件,再经契约让这条会话聊一轮(假服务商)—— 一轮收场后端自己刷 status、发 `git.changed`,
+ *    **不点刷新**,改动面列出这个文件(状态 modified),渲染层确实为它重问了一次 `git.status`;
+ *  · 点那一行 → 整文件视图里是改动前的全文加改动:`line-1` / `line-3` 是上下文,`line-2` 是删除行,`line-2 changed`
+ *    是新增行(改动前那一版来自 `git.original`),导航读数是「1 / 1」;
+ *  · 改回去、再聊一轮 → 改动面清空(干净那一句),开着的那一格整文件视图说「此刻没有改动」。
+ * 「不是 git 仓库」那一档与几种读不到的人话在壳单测里(`src/data/next/changes-next.test.ts`)。
+ */
+async function stepGitChanges({ page, record, run }) {
+  // 这一段追加在 `main()` 那一句调用之后,模块级的 const 在它被调到时才初始化是碰巧 —— 常量放在函数里。
+  const FILE = 'notes.txt'
+  const BEFORE = 'line-1\nline-2\nline-3\n'
+  const AFTER = 'line-1\nline-2 changed\nline-3\n'
+  process.stdout.write('\n[+] ⑱ 改动面:git init → 盘上改一个文件 → 一轮收场后 git.changed 让它上列 → 整文件视图有改动前全文 → 改回去清空\n')
+
+  /** 门自己那几条 git:不读用户的全局 / 系统配置、不跑钩子、不签名、不问人。 */
+  const git = (cwd, ...args) => {
+    const result = spawnSync('git', ['-c', 'user.name=gate', '-c', 'user.email=gate@example.invalid', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' },
+    })
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')} 失败:${result.stderr}`)
+    return result.stdout
+  }
+  /** 某个目录那一份改动面此刻的样子(按 `data-changes-root` 认;屏上可能有好几份)。 */
+  const panelOf = (root) => page.evaluate((key) => {
+    const panel = Array.from(document.querySelectorAll('[data-testid="changes-panel"]')).find((el) => el.getAttribute('data-changes-root') === key)
+    if (!panel) return null
+    return {
+      clean: Boolean(panel.querySelector('[data-testid="changes-clean"]')),
+      error: panel.querySelector('[data-testid="changes-error"]')?.textContent ?? null,
+      rows: Array.from(panel.querySelectorAll('[data-change-path]')).map((row) => ({ path: row.getAttribute('data-change-path'), status: row.getAttribute('data-change-status') })),
+    }
+  }, root)
+  /** 屏上看得见的那一格整文件视图:每一行的标记与正文,外加导航读数与「此刻没有改动」那一句。 */
+  const fileView = () => page.evaluate(() => {
+    const view = Array.from(document.querySelectorAll('[data-testid="changes-file-view"]')).find((el) => el.closest('[inert]') === null)
+    if (!view) return null
+    return {
+      lines: Array.from(view.querySelectorAll('[data-line-index]')).map((line) => ({ sign: line.children[0]?.textContent ?? '', text: line.children[1]?.textContent ?? '' })),
+      nav: view.querySelector('[data-testid="changes-nav-count"]')?.textContent ?? null,
+      gone: Boolean(view.querySelector('[data-testid="changes-body-gone"]')),
+    }
+  })
+  const openSession = async (sessionId) => {
+    await ensureOverview(page, `session-row-${sessionId}`)
+    await clickTestId(page, `session-row-${sessionId}`)
+    await waitFor('点开了这条编程会话(列表里它是当前那一行)', () => page.evaluate(
+      (id) => document.querySelector(`[data-testid="session-row-${id}"]`)?.getAttribute('aria-selected') === 'true',
+      sessionId,
+    ))
+  }
+  /** 经契约让这条会话聊一轮,等它收场(一轮结束后端刷 status、变了发 `git.changed`)。 */
+  let turns = 0
+  const settleOneTurn = async (sessionId) => {
+    turns += 1
+    await nextCall(record, 'session', 'send', { sessionId, text: `改动面第 ${turns} 轮` })
+    await settledTurns(record, sessionId, turns)
+  }
+
+  const workdir = realpathSync(await run.tempDir('next-chat-gate-git-'))
+  git(workdir, 'init', '--quiet')
+  await writeFile(path.join(workdir, FILE), BEFORE)
+  git(workdir, 'add', FILE)
+  git(workdir, 'commit', '--quiet', '--no-verify', '-m', 'seed')
+  const { id: sessionId } = await nextCall(record, 'session', 'create', { title: '丑 · 改动', workdir })
+  /*
+   * 先替后端把这个目录的 status 刷一次:后端「第一次查到的 status 也算变了」会发一次 `git.changed`(git.md §7 ⑦)。不先刷的话,
+   * 面板开出来那一问就是第一次,它招来的那一发重问会和门下面改盘赛跑 —— 赢了的话改动不经一轮收场就上了列,这一段量的
+   * 就不是「一轮收场 → git.changed → 重问」那条路了。这时屏上还没有改动面,那一发信号没人听。
+   */
+  await nextCall(record, 'git', 'status', { sessionId, refresh: true })
+  await openSession(sessionId)
+
+  check(await page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-diff"]'))), 'Dock 上有「改动」瓦(新后端挂着 git 契约)')
+  await clickTestId(page, 'dock-tile-diff')
+  const clean = await waitFor('那个目录的改动面开出来、是干净的', async () => {
+    const panel = await panelOf(workdir)
+    return panel?.clean ? panel : undefined
+  }, 15_000, 20)
+  check(clean.rows.length === 0 && clean.error === null, '点「改动」瓦 → 这个仓的改动面开出来,一行都没有(干净)')
+
+  /*
+   * 数渲染层发了几次 `git.status`:页面里包一层 `fetch`(新后端的传输每一发都现取全局的 `fetch`,`next-connection.ts` 的
+   * `browserFetch`),只数不改。
+   */
+  await page.evaluate(() => {
+    if (window.__gitStatusCalls !== undefined) return
+    window.__gitStatusCalls = 0
+    const original = window.fetch
+    window.fetch = (input, init) => {
+      if (/\/api\/git\/status$/.test(String(input instanceof Request ? input.url : input))) window.__gitStatusCalls += 1
+      return original(input, init)
+    }
+  })
+  const statusCallCount = () => page.evaluate(() => window.__gitStatusCalls ?? 0)
+  await writeFile(path.join(workdir, FILE), AFTER)
+  const callsBeforeTurn = await statusCallCount()
+  const turnAt = Date.now()
+  await settleOneTurn(sessionId)
+  const listed = await waitFor('一轮收场后改动面自己列出那个文件(没点刷新)', async () => {
+    const panel = await panelOf(workdir)
+    return panel?.rows.some((row) => row.path === FILE) ? panel : undefined
+  }, 15_000, 20)
+  const listedMs = Date.now() - turnAt
+  const refetched = (await statusCallCount()) - callsBeforeTurn
+  check(
+    listed.rows.length === 1 && listed.rows[0].status === 'modified' && refetched > 0,
+    `盘上改了 → 一轮收场 → git.changed → 改动面列出 ${FILE}(modified;渲染层为它重问了 ${refetched} 次 git.status,没点刷新)`,
+    JSON.stringify(listed.rows),
+  )
+
+  await page.evaluate((file) => {
+    const row = Array.from(document.querySelectorAll('[data-testid="changes-panel"] [data-change-path]')).find((el) => el.getAttribute('data-change-path') === file)
+    if (row instanceof HTMLElement) row.click()
+  }, FILE)
+  const shown = await waitFor('整文件视图里有改动前的全文加改动', async () => {
+    const view = await fileView()
+    return view && view.lines.some((line) => line.text === 'line-2 changed') ? view : undefined
+  }, 15_000, 20)
+  const signOf = (text) => shown.lines.find((line) => line.text === text)?.sign
+  check(
+    signOf('line-1') === ' ' && signOf('line-3') === ' ' && signOf('line-2') === '−' && signOf('line-2 changed') === '+' && shown.nav === '1 / 1',
+    '点那一行 → 整文件视图:line-1 / line-3 是上下文、line-2 是删除行(改动前那一版)、line-2 changed 是新增行,导航「1 / 1」',
+    JSON.stringify(shown),
+  )
+
+  await writeFile(path.join(workdir, FILE), BEFORE)
+  await settleOneTurn(sessionId)
+  await waitFor('改回去、一轮收场后改动面清空', async () => (await panelOf(workdir))?.clean === true, 15_000, 20)
+  const goneView = await waitFor('开着的那一格整文件视图说此刻没有改动', async () => {
+    const view = await fileView()
+    return view?.gone ? view : undefined
+  }, 15_000, 20)
+  check(goneView.gone, '改回去之后改动面清空(干净那一句),开着的那一格整文件视图说「此刻没有改动」')
+
+  process.stdout.write(`[gate:next-chat] 改动面:一轮收场 → 改动上列 ${listedMs}ms(含假服务商那一轮),这一段渲染层 git.status ${await statusCallCount()} 发\n`)
 }

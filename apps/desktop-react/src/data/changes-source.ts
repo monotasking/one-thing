@@ -1,25 +1,26 @@
 import { useEffect } from 'react'
-import type { ResourceReadView } from '@shared/ipc/resources'
+import { chooseBackend } from './backends'
+import type { ChangesBackend } from './changes-backend'
+import { legacyChangesBackend, readLegacyGitDiff } from './changes-backend-legacy'
 import { createQueryFamily } from './kernel'
 import type { Query } from './kernel'
-import { onRunEnded } from './chat-source'
-import { gitPort, gitRef } from './git-port'
-import { useExposeStore } from '../expose/store'
+import { NextChangesBackend } from './next/changes-next'
 
 /**
  * 「改动」面的数据层(正本 `apps/desktop-react/docs/changes-panel-2026-09.md` §3.3)。
  *
- * **两条读法,两族 query**,都打在后端 `git:` 资源上 —— 与模型调 `git` 那只工具
- * 是同一条路(音乐 / 浏览器立的那条判例在这里逐字适用:真源不在渲染进程里,
- * 壳与 AI 就不该各走各的路)。
+ * **读数的几族 query、在场账与刷新的分流住在这里,取数与「什么时候旧了」经接缝 `changes-backend.ts`**(S4-d):
+ * 旧后端那一套(`changes-backend-legacy.ts`,`git:` 资源 + 环境会话一轮跑完)、新后端那一套
+ * (`next/changes-next.ts`,契约 `git` + 信号 `git.changed`),只在下面 `changesBackend()` 经 `chooseBackend` 挑。
+ * 组件只认这只文件。
  *
  * ══════════════════════════════════════════════════════════════════════════
  * 状态先行 · ① 生命周期(②③ 两张在 `content/changes/ChangesPanel.tsx` 的组件头上)
  * ══════════════════════════════════════════════════════════════════════════
  *  · 挂载    —— import 这只文件**只建两族空 query**:零往返、零订阅
  *                (与 `browser-source` / `resources/shell-host` 同一条纪律)。
- *                「一轮跑完了」那条订阅由**第一份改动面到场**时接上、
- *                **最后一份离场**时退掉(见 `holdRoot`);
+ *                「改动旧了」那条订阅(接缝的 `watch`)由**第一份改动面到场**时接上、
+ *                **最后一份离场**时退掉(见 `openRoots`);
  *  · 首载    —— 面板第一次可见时 `statusQuery.get(root).ensure()`(幂等:同一个
  *                目录开两块面只问后端一次);选中一行时 `diffQuery` 那一格 `ensure()`;
  *  · 刷新    —— 三条路,一条 poll 都没有(见 `refreshOpenChanges`);
@@ -130,62 +131,25 @@ export interface GitFileView {
   work: GitFileText | null
 }
 
-/* ── 结局 → 一句人话(四支,**不发明文案**)───────────────────────────────── */
+/* ── 用哪一套实现 ──────────────────────────────────────────────────────── */
 
 /**
- * 与 `browser-source.readFailureText` 逐字相同的一句:把四支非 ok 折成 query 的
- * `error`,**每一支带的是后端自己的原话**。壳这边不替它写一句「读不到改动」——
- * 那会把「没权限」「这台机器没有 git」「git 退出码 128 加一段 stderr」三种完全
- * 不同的现场糊成同一句废话。
+ * 这一侧用哪套实现(挑的判据只在 `backends.ts`)。两个工厂都是模块级常量 —— `chooseBackend` 按工厂的身份
+ * 记住造出来的那一份(新实现用到时才造)。取数的那一刻才问:那时连通早就落定了。
  */
-function readFailureText(view: ResourceReadView): string {
-  switch (view.kind) {
-    case 'invalid':
-      return view.message
-    case 'denied':
-      return view.reason
-    case 'failed':
-      return view.error.message
-    default:
-      return ''
-  }
+const legacyChanges = (): ChangesBackend => legacyChangesBackend
+const nextChanges = (): ChangesBackend => new NextChangesBackend()
+function changesBackend(): ChangesBackend {
+  return chooseBackend({ legacy: legacyChanges, next: nextChanges })
 }
 
-/**
- * **这一发是从哪条会话里发起的**。
- *
- * 答案只有一个产地:`expose.envSessionId`(环境会话,带粘性 —— 判词整段在
- * `content/session-projection.ts` 上)。它是后端判读根的钥匙(见 `GitPort.read`),
- * 而且与「哪一条会话跑完一轮才算数」问的是**同一格** —— 两处读同一个字段,
- * 不是巧合:改动面整件事的坐标系就是这条会话。
- *
- * 读不到(还没进过任何会话)= **不带**,让后端按它自己那条缺省落地。
- */
-function originSessionId(): string | undefined {
-  return useExposeStore.getState().envSessionId || undefined
-}
-
-async function readGit<T>(
-  ref: string,
-  name: string,
-  query?: Record<string, unknown>,
-): Promise<T> {
-  const port = await gitPort()
-  await port.ready()
-  const answer = await port.read(ref, name, query, originSessionId())
-  if (answer.kind === 'ok') return answer.value as T
-  throw new Error(readFailureText(answer))
-}
-
-/* ── 两族读数 ────────────────────────────────────────────────────────────── */
+/* ── 几族读数 ────────────────────────────────────────────────────────────── */
 
 /**
  * 一个工作目录此刻改了什么。**键 = 那个工作目录**(不是仓库根:根是答案的一部分,
  * 拿答案当键就得先问一次才知道该问谁)。
  */
-export const statusQuery = createQueryFamily<GitStatusView>('changes.status', (ctx) =>
-  readGit<GitStatusView>(gitRef(ctx.key), 'status'),
-)
+export const statusQuery = createQueryFamily<GitStatusView>('changes.status', (ctx) => changesBackend().status(ctx.key))
 
 /**
  * 一个文件的统一 diff。键是**两段拼起来**的(见 `diffKey`)—— 同一条相对路径在
@@ -193,7 +157,12 @@ export const statusQuery = createQueryFamily<GitStatusView>('changes.status', (c
  */
 export const diffQuery = createQueryFamily<GitDiffView>('changes.diff', (ctx) => {
   const at = splitDiffKey(ctx.key)
-  return readGit<GitDiffView>(gitRef(at.root), 'diff', { path: at.path })
+  /*
+   * **只有旧后端那一侧有这条读法**(S4-d):壳里今天零消费者,所以它没进接缝 —— 新契约的 `diff` 是「工作区相对暂存区」
+   * 或「暂存区相对 HEAD」两段,拼不回这里要的「相对 HEAD 合在一起」那一份原文,硬拼一份是编。新后端下它照旧打旧的
+   * `git:` 资源,`onethingClient()` 当场拒那一句固定的话。真有人要它的那天,先定口径再进接缝。
+   */
+  return readLegacyGitDiff(at.root, at.path)
 })
 
 /**
@@ -205,7 +174,7 @@ export const diffQuery = createQueryFamily<GitDiffView>('changes.diff', (ctx) =>
  */
 export const fileQuery = createQueryFamily<GitFileView>('changes.file', (ctx) => {
   const at = splitDiffKey(ctx.key)
-  return readGit<GitFileView>(gitRef(at.root), 'file', { path: at.path })
+  return changesBackend().file(at.root, at.path)
 })
 
 /**
@@ -296,8 +265,8 @@ function createHoldLedger(onFirst?: () => void, onLast?: () => void): HoldLedger
 /**
  * **屏幕上此刻有哪几份改动面开着**,以及每个根有几份。
  *
- * 它同时是那条订阅的**寿命**:第一份到场时接上「一轮跑完了」,最后一份离场时
- * 退掉 —— 屏幕上一份改动面都没有的时候,这只文件在整台壳上是零负担
+ * 它同时是那条订阅的**寿命**:第一份到场时接上「改动旧了」(接缝的 `watch`:旧后端是环境会话一轮跑完,
+ * 新后端是 `git.changed`),最后一份离场时退掉 —— 屏幕上一份改动面都没有的时候,这只文件在整台壳上是零负担
  * (与 `browser-source.openBrowserSource` 的 refcount 逐字同一个形)。
  *
  * 「谁认识拼贴树谁来填」那条依赖方向没变:`data/` 不 import `workbench/`,
@@ -305,11 +274,11 @@ function createHoldLedger(onFirst?: () => void, onLast?: () => void): HoldLedger
  */
 const openRoots = createHoldLedger(
   () => {
-    unsubscribeRunEnded ??= onRunEnded(onEnvSessionRunEnded)
+    unsubscribeStale ??= changesBackend().watch((repoRoot) => refreshOpenChanges(repoRoot))
   },
   () => {
-    unsubscribeRunEnded?.()
-    unsubscribeRunEnded = undefined
+    unsubscribeStale?.()
+    unsubscribeStale = undefined
   },
 )
 
@@ -319,7 +288,7 @@ const openDiffs = createHoldLedger()
 /** 屏幕上此刻正看着哪几个文件的两版原文(同一条规矩,另一族)。 */
 const openFiles = createHoldLedger()
 
-let unsubscribeRunEnded: (() => void) | undefined
+let unsubscribeStale: (() => void) | undefined
 
 /**
  * **重问所有在场的改动面**(四律第②条:重拉旧内容留屏,骨架只首载)。
@@ -341,22 +310,38 @@ let unsubscribeRunEnded: (() => void) | undefined
  * `data/file-peek-source.useFilePeek` 那句「路径为空时订空串那一格」逐字同源)。
  * 它永远没人 `ensure`,快照恒是出厂那一份 —— 标脏它只会在有人订着的时候换来一发
  * `path: ''` 的真请求。
+ *
+ * `repoRoot` 给了就只动**那个仓里**的几格(新后端的 `git.changed` 说得出是哪个仓旧了);缺省 = 全都动。
  */
-export function refreshOpenChanges(): void {
+export function refreshOpenChanges(repoRoot: string | null = null): void {
   for (const key of statusQuery.keys()) {
+    if (!inRepo(key, repoRoot)) continue
     if (openRoots.has(key)) void statusQuery.get(key).refetch()
     else statusQuery.invalidate(key)
   }
   for (const key of diffQuery.keys()) {
-    if (!splitDiffKey(key).path) continue
+    const at = splitDiffKey(key)
+    if (!at.path || !inRepo(at.root, repoRoot)) continue
     if (openDiffs.has(key)) void diffQuery.get(key).refetch()
     else diffQuery.invalidate(key)
   }
   for (const key of fileQuery.keys()) {
-    if (!splitDiffKey(key).path) continue
+    const at = splitDiffKey(key)
+    if (!at.path || !inRepo(at.root, repoRoot)) continue
     if (openFiles.has(key)) void fileQuery.get(key).refetch()
     else fileQuery.invalidate(key)
   }
+}
+
+/**
+ * 一格的工作目录在不在那个仓里(`repoRoot` 缺省 = 不问,都算)。读过 status 的按答案里的仓根判 —— 工作目录常是仓的
+ * 子目录;还没读过的按路径判。**不建格**:只看 `statusQuery` 里已经有的那几格。
+ */
+function inRepo(workdir: string, repoRoot: string | null): boolean {
+  if (repoRoot === null) return true
+  const known = statusQuery.keys().includes(workdir) ? statusQuery.get(workdir).get().data?.root : undefined
+  if (known !== undefined) return known === repoRoot
+  return workdir === repoRoot || workdir.startsWith(`${repoRoot}/`)
 }
 
 /**
@@ -380,22 +365,11 @@ export function refreshChangesOf(root: string): void {
   }
 }
 
-/**
- * **环境会话一轮跑完 → 重问**(第三条路;前两条是「首次可见 `ensure()`」与
- * 「檐上那颗刷新钮 `refetch()`」)。
- *
- * ── 为什么只认**环境会话** ──────────────────────────────────────────────
- * 改动面画的是**某个工作目录**的事,而「此刻这台屏幕在哪个项目里」这句话的产地
- * 只有一个:`expose.envSessionId`(判词整段在 `content/session-projection.ts` 上
- * —— 它带粘性,焦点落到一片文件叶时不跟着换)。别的会话跑完一轮,多半改的是别的
- * 目录;为它重问一次,换来的是屏幕上这一份莫名其妙地闪一下读数。
- *
- * 两片会话叶并排时伴随面只跟环境会话 —— 既有裁定(正本 §8),这一句是同一条。
+/*
+ * 第三条路(前两条是「首次可见 `ensure()`」与「檐上那颗刷新钮 `refetch()`」)是**改动旧了 → 重问**:接缝的
+ * `watch` 说哪个仓旧了(或全都旧了),上面 `openRoots` 第一份到场时订上,交给 `refreshOpenChanges`。旧后端那一侧
+ * 「只认环境会话一轮跑完」的判词随实现搬到了 `changes-backend-legacy.ts`。
  */
-function onEnvSessionRunEnded(sessionId: string): void {
-  if (sessionId !== originSessionId()) return
-  refreshOpenChanges()
-}
 
 /**
  * **回到出厂**:两族读数归零 + 两本在场账清空(最后一份离场那一下顺带退订)。
@@ -415,9 +389,9 @@ export function openChangeRoots(): string[] {
   return openRoots.keys()
 }
 
-/** 只给测试:那条「一轮跑完了」的订阅此刻接着没有。 */
+/** 只给测试:那条「改动旧了」的订阅此刻接着没有。 */
 export function isChangesUpkeepLive(): boolean {
-  return unsubscribeRunEnded !== undefined
+  return unsubscribeStale !== undefined
 }
 
 /**

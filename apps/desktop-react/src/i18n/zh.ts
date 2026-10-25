@@ -1506,6 +1506,10 @@ export const zh = {
   'diff.statusU': '未跟踪',
   'diff.statusX': '有冲突',
   'diff.statusT': '类型变了',
+  /* 新后端(契约 `git`)的几种读不到,说人话(S4-d)。「不是仓库」不在这里:它是面板的一种状态(`diff.notRepo`)。 */
+  'diff.gitUnavailable': '这台机器上没有能用的 git。装上 git 之后再点重试(macOS 上在终端里跑 xcode-select --install 装命令行开发者工具)',
+  'diff.workdirGone': '这个工作目录已经不在了(被删、改名或不是目录)',
+  'diff.noSession': '没有用这个目录的会话,改动是按会话的工作目录读的',
 
   /* 目录面板(W6-a)。 */
   'files.recentDirs': '最近打开的目录',

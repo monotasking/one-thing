@@ -1297,6 +1297,10 @@ export const en: Record<MessageKey, string> = {
   'diff.statusU': 'Untracked',
   'diff.statusX': 'Conflicted',
   'diff.statusT': 'Type changed',
+  /* What the new backend (contract `git`) can't read, in plain words (S4-d). "Not a repo" is a panel state (`diff.notRepo`), not here. */
+  'diff.gitUnavailable': 'No usable git on this machine. Install git, then retry (on macOS run xcode-select --install in a terminal to get the command line developer tools)',
+  'diff.workdirGone': 'This working directory is gone (deleted, renamed, or not a directory)',
+  'diff.noSession': 'No session uses this directory — changes are read through a session’s working directory',
 
   /* Directory panels (W6-a). */
   'files.recentDirs': 'Recent directories',

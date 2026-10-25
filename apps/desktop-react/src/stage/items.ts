@@ -174,8 +174,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * 要的宽度与一段对话一样(左边一列路径、右边一块不折行的 diff),塞进架子只
    * 看得见三行;**存量记忆压过它**。
    */
-  // 实现还走旧接口:新后端下不画,接上 `git` 那天换掉(S4-d)。
-  { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare', requires: LEGACY_RPC },
+  // 已接上新后端(S4-d,`data/next/changes-next.ts`):说的是 `git` 那份契约。
+  { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare', requires: 'git' },
   /*
    * **「终端」从一块面降格成启动瓦**(T1,方案
    * `apps/desktop-react/docs/terminal-browser-2026-09.md` §2.1-6;与 `files` 那一行
