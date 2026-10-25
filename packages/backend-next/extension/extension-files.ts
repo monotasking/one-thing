@@ -19,6 +19,10 @@ export interface FileHead {
   readonly totalBytes: number
 }
 
+export type RenameOutcome =
+  | { readonly result: 'renamed' | 'source-missing' | 'target-exists' }
+  | { readonly result: 'failed'; readonly reason: string }
+
 export interface FileAccess {
   readText(file: string, options?: { readonly limitBytes?: number }): Promise<string | null>
   readBytes(file: string, limitBytes: number): Promise<Buffer | null>
@@ -27,7 +31,11 @@ export interface FileAccess {
   stat(file: string): Promise<FileStat | null>
   realpath(file: string): Promise<string | null>
   watch(file: string, onChange: () => void): () => void
+  watchDir(dir: string, onChange: () => void): () => void
+  rename(from: string, to: string): Promise<RenameOutcome>
 }
+
+const sameNameIgnoringCase = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
 
 function kindOf(entry: Pick<Dirent, 'isFile' | 'isDirectory' | 'isSymbolicLink'>): FileKind {
   if (entry.isSymbolicLink()) return 'symlink'
@@ -92,6 +100,28 @@ export const nodeFileAccess: FileAccess = {
       return () => watcher.close()
     } catch {
       return () => {}
+    }
+  },
+  watchDir(dir, onChange) {
+    try {
+      const watcher = watch(dir, { persistent: false }, () => onChange())
+      watcher.on('error', () => {})
+      return () => watcher.close()
+    } catch {
+      return () => {}
+    }
+  },
+  async rename(from, to) {
+    const source = await fs.lstat(from).catch(() => null)
+    if (source === null) return { result: 'source-missing' }
+    const existing = await fs.lstat(to).catch(() => null)
+    const caseOnly = existing !== null && existing.ino === source.ino && existing.dev === source.dev && path.dirname(from) === path.dirname(to) && sameNameIgnoringCase(path.basename(from), path.basename(to))
+    if (existing !== null && !caseOnly) return { result: 'target-exists' }
+    try {
+      await fs.rename(from, to)
+      return { result: 'renamed' }
+    } catch (err) {
+      return { result: 'failed', reason: err instanceof Error ? err.message : String(err) }
     }
   },
 }

@@ -1,6 +1,6 @@
 # 工作区:列文件、@文件挑选、读文本与图片、附件预览(10-23)
 
-状态:用户 10-23 拍定范围(交接 U47 A-3),**已落地,未提交**。扩展是原来的 `workspace`(它本来管环境块里的 workdir / permissions / background / date),这一笔给它加了一份契约 `workspace`;核心只长了扩展文件接口的四个只读原语(§6)与一个敏感区判断(`api.permissions.sensitiveAreas`,U53)。10-24 加编程模式的目录清单(U58,§10),核心零改动。
+状态:用户 10-23 拍定范围(交接 U47 A-3),**已落地,未提交**。扩展是原来的 `workspace`(它本来管环境块里的 workdir / permissions / background / date),这一笔给它加了一份契约 `workspace`;核心只长了扩展文件接口的四个只读原语(§6)与一个敏感区判断(`api.permissions.sensitiveAreas`,U53)。10-24 加编程模式的目录清单(U58,§10),核心零改动。10-25 加文件树(§11:按绝对路径列一层、读文件给查看器、同目录改名、订目录变化),核心多两个通用原语 `api.files.rename` / `watchDir`(§6),未提交。
 
 ## 1. 契约 `workspace`(`packages/contract/workspace.ts`)
 
@@ -54,6 +54,8 @@
 ## 6. 核心改了什么
 
 扩展不许 import `node:fs`(`extension-gate`),所以扩展文件接口 `api.files` 补了四个通用的只读原语(`extension/extension-files.ts`):`readHead(file, limit)`(只读前几个字节并答总字节数)、`list(dir)`(一层目录:名字与 file / directory / symlink / other)、`stat(file)`(跟着链接答种类、字节数、修改时间)、`realpath(file)`。读不到一律答 `null`。笔记(`notes.md` N-1)要的「列目录」就是这一个。核心别处没动:契约名册一行、扩展入口转交四个类型。
+
+10-25(文件树,§11)再加两个,都是通用原语:`watchDir(dir, onChange)`(监听一层目录,`fs.watch` 目录本身;目录不在答一个什么都不做的停止函数)与 `rename(from, to)` —— 文件接口上唯一的写口,**从不覆盖**:答 `renamed` / `source-missing` / `target-exists` / `failed`(带系统的原话);目标已有(文件、目录、断了的链接都算)就不动,只差大小写、`lstat` 是同一个文件(同 dev 同 inode、同目录、名字 NFC 后忽略大小写相等)的放行,不分大小写的盘上改大小写就是这样。检查与改名之间别人抢先建了同名文件的那一下挡不住(Node 没有 `renameat2(RENAME_NOREPLACE)`;硬链接 `link` + `unlink` 只对文件管用、目录不行),记在这里。以后谁用:笔记库的树(`notes.md`)、技能目录的重载、agent 文件目录的监听。
 
 10-24(U53)再加一个:`api.permissions.sensitiveAreas()` 答一个判断函数 `covers(真路径)`,背后是权限桌那张表(`PermissionDesk.tableFor` + `canRead`,和 AI 的读权限同一张名单、同一份判断),核心交出判断、扩展不抄名单;装配处把权限桌作为一项集合交给扩展宿主。以后笔记库、别的挑选要藏敏感区也用它。
 
@@ -119,3 +121,51 @@ start-electron(6244 个文件,只有一个中文文件名 `docs/一事系统—�
 **为什么放在 `workspace` 扩展**:它已经是「会话工作目录」这件事的家(列文件、读文件、环境块的 workdir)和界面用的那份契约,也已经拿着敏感区判断;核心封板(`gates.md` 的 core-size),新能力不进核心;另立一只扩展要多一份契约、名册一行,而它的全部知识(工作目录、敏感区)都和这只重复。
 
 **我定的**(用户可感知,按保守的来,可改):① 归档的会话不让目录出现(编程模式缺省不列归档会话,只有归档会话的目录会是一个空组);② 换工作目录换进来的、取消归档的会话也让隐藏的目录重新出现(不只「新建」),免得一个会话挪进隐藏的目录后在侧栏里找不到;③ 路径只做字面归一,不解符号链接(会话的工作目录也是字面存的,解了反而对不上);④ 缺省次序按 `activeAt`。
+
+## 11. 文件树(10-25)
+
+给桌面「目录」瓦(文件树面板)与查看器用。和 §1–§5 的区别:**按绝对路径说话、不要会话**,最近打开的目录、接入的目录都能列,不限于会话工作目录;照旧是 workspace 契约的几条(理由同 §10 末尾:它已经是「人看文件」这件事的家,拿着敏感区判断、图片认法、文本截法,另立一只扩展要把这些抄一遍 —— 扩展之间不许引对方的内部文件)。CLI:`onething-next workspace listDir path=/abs/dir`、`workspace readFile path=/abs/file maxBytes=…`、`workspace rename path=/abs/file name=new.txt`、`workspace watchDir path=/abs/dir`。
+
+| 契约 | 入参 | 答 |
+| --- | --- | --- |
+| 查询 `listDir` | `path` | `{ path, entries, truncated }`;条目 `{ name, path, kind, linkTarget, bytes, modifiedMs }` |
+| 查询 `readFile` | `path`、`maxBytes?` | `{ path, bytes, modifiedMs, binary, text, truncated }` |
+| 查询 `readImage` | `path` | `{ path, mime, bytes, modifiedMs, data }`(base64) |
+| 命令 `rename` | `path`、`name` | `{ path }`(改完的) |
+| 命令 `watchDir` | `path` | `{ watchId, path }` |
+| 命令 `unwatchDir` | `watchId` | `{ removed }` |
+| 信号 `workspace.dirChanged` | | `{ path }`,recover `listDir` |
+
+**路径**:一律绝对路径(`PATH_NOT_ABSOLUTE`;`~` 与相对路径客户端自己解析,和 `addCodingDir` 一样),按字面归一(`path.resolve`,不解符号链接),答出来的路径都在这个字面路径下拼 —— 树的键就是用户看到的那条路径,不变成 `/private/var/…` 这类真路径。
+
+**列一层(`listDir`)**,和旧面板(`packages/backend/file/file-operations.ts` 的 `listOnethingDirectory`)对齐:
+
+- 只列这一层,不往下走(懒加载:展开一个目录问一次)。
+- 名字是 `.git`、`node_modules` 的不列(旧面板就这两个,`WORKSPACE_TREE_SKIPPED`);点开头的、`.gitignore` 写到的**照列**(旧面板不认 `.gitignore`,点开头的由壳淡显)。§2 的挑选另有一张更长的永远跳过名单与 `.gitignore`,那是「挑文件给模型」,这里是「人看目录」,两者有意不同。
+- 排序:目录排前,各组按名字 `localeCompare`(旧面板的写法,大小写混排 `a B c`),比不出先后的再按码元排,保证确定。指向目录的符号链接排在文件那一组(旧面板按 `readdir` 的种类排,链接不算目录)。
+- 每条:`kind` 是条目自己的种类,符号链接如实标 `symlink`;`linkTarget` 说链接指着的是 `file` / `directory` / `other`,断了是 `missing`,不是链接为 `null`;`bytes` 与 `modifiedMs` 跟着链接(旧面板也是 `stat`),读不到为 `null`。目录的 `bytes` 是系统给的目录大小,照给。
+- **敏感区**(U53,`api.permissions.sensitiveAreas()`,和 AI 的读权限、§2 的挑选同一张名单):条目的真位置(上一级目录解开链接后拼上名字)在敏感区里的不列,符号链接解开后指进敏感区的也不列;请求的目录本身解开链接后在敏感区里答 `DIR_SENSITIVE`,连 `readdir` 都不做。按完整路径的 `readFile` / `readImage` 照样读得到(权限只管 AI,不管人)。
+- 一层最多一万条(`WORKSPACE_DIR_ENTRIES_MAX`,排好序的前一万条,`truncated`);名字与种类先全读(`readdir` 一次),只对留下的那些 `stat`,32 个一批并发。
+- 错误:不在 `DIR_NOT_FOUND`,是文件 `NOT_A_DIR`,在但 `readdir` 失败 `DIR_UNREADABLE`(没有权限;macOS 的隐私保护目录也这样)。文件接口的 `list` 读不到一律答 `null`、不分原因,所以「没权限」是推断的:`stat` 说它是目录、`readdir` 却失败。
+
+**读文件(`readFile` / `readImage`)**:
+
+- 文本最多读前 `maxBytes`(缺省 1MB —— 旧后端 `readContent` 的缺省;最多 20MB —— 查看器超过 20MB 就不按文本打开(壳的 `VIEWER_OVERSIZE_BYTES`),再大的请求按 20MB),按 UTF-8 解,截在半个字上去掉那半个字(和 §5 同一个函数);读不全 `truncated`,`bytes` 是总字节数,要后面的就给大一点的 `maxBytes` 再读一次(查看器的「继续加载」本来就是这么做的)。`modifiedMs` 给查看器显示与以后的乐观锁。
+- 二进制(读到的前 8KB 有 0 字节,或文件头是认得出的图片 —— 和 §5、`read` 工具同一条)**不报错**,答 `binary: true`、`text: null`:查看器把它画成「二进制」那一种状态,不是失败。
+- 图片同 §5(png / jpeg / gif / webp 按文件头认,svg 是文本;32MB,先看 `stat` 的大小,超了不读)。
+- 错误:没有 `FILE_NOT_FOUND`,目录或别的 `NOT_A_FILE`,打不开 `FILE_UNREADABLE`。
+
+**改名(`rename`)**:只在同一个目录里改 —— 入参是新**名字**不是新路径,所以挪不出这个目录;名字空的、带 `/` 或 `\0`、`.` 与 `..` 答 `INVALID_NAME`;和原来一样什么都不做照样答。改的是条目本身(符号链接改的是链接)。目标已有答 `TARGET_EXISTS`、绝不覆盖(§6 的原语);源不在 `PATH_NOT_FOUND`;源(它自己的真位置,或链接指着的地方)或目标(上一级解开链接后拼上新名字)落在敏感区里答 `PATH_SENSITIVE`(比如把 `~/notes` 改叫 `.onething-x`,会落进 `~/.onething*`);系统不让改答 `RENAME_FAILED` 带系统的原话。改完把和那个目录有重叠的工作目录的文件表(§4 的缓存)作废,下一次 @ 挑选就是新名字。
+
+**变化通知(`watchDir` / `unwatchDir`)**:
+
+- 订一个目录**这一层**:`listDir` 会答得不一样(条目的名字、种类、大小、修改时间,或者目录本身没了)就发 `workspace.dirChanged { path }`。做法:核心原语 `api.files.watchDir` 收到事件 → 约 100ms(`WORKSPACE_DIR_WATCH_SETTLE_MS`)收一批 → 重读这一层、和上一次的结果(整份 `listDir` 的 JSON,读不出来时是错误码)对 → 不一样才发。所以一批里来再多事件也只读一次、只发一条,事件来了但这一层没变(比如更深处的改动)不发;同一个目录的几次重读排队,不会旧的结果盖掉新的。
+- **补读(B31)**:macOS 上 `fs.watch` 刚建好时会丢事件,进程里加减别的监听时也会丢(libuv 在 macOS 上给目录监听共用一条 FSEvents 流,加减监听时重建它,B31 记的现象与此相符)。所以每次加一个目录的监听、或停掉一个,都在约 100ms 后把**订着的全部目录**重读一遍、和上一次对,变了照样发。监听建好之后才读第一份「上一次」,`watchDir` 等它读完才答 —— 界面的接法是**先 `watchDir`、答了再 `listDir`**,中间漏不了。
+- **订阅计数**:每次 `watchDir` 答一个新的 `watchId`(随机 UUID,后端重启后旧 id 不会撞上新订阅);同一个目录不论订几次只有一份监听,最后一个 `unwatchDir` 了才停,停了就不再占监听与计时器。不认识的 `watchId`(退订过的、重启前的)答 `removed: false`,不报错,所以退订是幂等的。订不了的(不在、不是目录、敏感区、读不出来,错误码同 `listDir`)不留监听。
+- **没人退订的那些**:信号是广播的,后端不知道哪个客户端还活着;窗口崩了、重载了没来得及退订,那几个订阅会留到后端重启。上限一千个订阅(`WORKSPACE_DIR_WATCHES_MAX`,答 `TOO_MANY_WATCHES`,退掉一个又能订)把它兜住;正常用法(展开几十个目录)远到不了。后端重启后订阅全没了,流上的 `ready` 换了 pid,界面要重订。
+- 不监听的目录不花任何东西:没有监听、没有计时器;扩展停用时全部停掉。
+
+**和 §4「不监听文件」不矛盾**:§4 是 @ 挑选的文件表(整棵树、十万个文件,监听要一大把句柄,按时间与按事重扫就够);这里是用户眼前展开着的那几层,一层一份监听,用户看得见的变化要立刻到。
+
+**我定的**(用户看得出来的,按保守的来,可改):① 跳过名单只有 `.git` 与 `node_modules`、`.gitignore` 写到的照列(和旧面板一样);② 排序目录在前、`localeCompare`,指向目录的链接排在文件组(和旧面板一样);③ 一层封顶一万条(旧面板不封顶;为了一个巨型目录不把后端与界面拖住,`truncated` 让界面能说「只列了前一万个」);④ 文本缺省 1MB、最多 20MB;⑤ 二进制不报错;⑥ 改名只在同目录、不覆盖;⑦ 订阅上限一千个、泄漏的订阅留到后端重启。
+

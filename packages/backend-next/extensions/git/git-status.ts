@@ -1,4 +1,5 @@
 import { GIT_STATUS_MAX_ENTRIES, GIT_STATUS_TIMEOUT_MS, type GitBranch, type GitChange, type GitConflict, type GitStatus, type GitStatusEntry } from '@onething/contract/git'
+import { linesOf, parseNumstat, NUMSTAT_ARGS, type SensitiveCheck } from './git-lines.js'
 import type { GitTool } from './git-run.js'
 
 const CHANGE_BY_LETTER: Readonly<Record<string, GitChange>> = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', C: 'copied', T: 'typechange' }
@@ -72,11 +73,17 @@ export function parsePorcelainV2(output: Buffer, maxEntries = GIT_STATUS_MAX_ENT
   return { branch, entries, truncated }
 }
 
-export async function readStatus(tool: GitTool, workdir: string, now: number): Promise<GitStatus> {
+export async function readStatus(tool: GitTool, workdir: string, now: number, sensitive: SensitiveCheck): Promise<GitStatus> {
   const repo = await tool.repoOf(workdir)
-  const outcome = await tool.check(repo.root, STATUS_ARGS, { timeoutMs: GIT_STATUS_TIMEOUT_MS })
+  const options = { timeoutMs: GIT_STATUS_TIMEOUT_MS }
+  const [outcome, staged, unstaged] = await Promise.all([
+    tool.check(repo.root, STATUS_ARGS, options),
+    tool.check(repo.root, [...NUMSTAT_ARGS, '--cached'], options),
+    tool.check(repo.root, NUMSTAT_ARGS, options),
+  ])
   const parsed = parsePorcelainV2(outcome.stdout)
-  return { root: repo.root, workdir: repo.prefix, ...parsed, truncated: parsed.truncated || outcome.overflowed, refreshedAt: now }
+  const lines = await linesOf(tool.api.files, repo.root, parsed.entries, { staged: parseNumstat(staged.stdout), unstaged: parseNumstat(unstaged.stdout) }, sensitive)
+  return { root: repo.root, workdir: repo.prefix, branch: parsed.branch, ...lines, truncated: parsed.truncated || outcome.overflowed, refreshedAt: now }
 }
 
 const fingerprint = (status: GitStatus): string => JSON.stringify([status.root, status.branch, status.entries, status.truncated])
@@ -85,7 +92,12 @@ export class GitStatuses {
   private readonly latest = new Map<string, GitStatus>()
   private readonly queues = new Map<string, Promise<unknown>>()
 
-  constructor(private readonly tool: GitTool, private readonly now: () => number, private readonly changed: (sessionId: string, status: GitStatus) => void) {}
+  constructor(
+    private readonly tool: GitTool,
+    private readonly now: () => number,
+    private readonly sensitive: () => Promise<SensitiveCheck>,
+    private readonly changed: (sessionId: string, status: GitStatus) => void,
+  ) {}
 
   async status(sessionId: string, workdir: string, refresh: boolean): Promise<GitStatus> {
     const cached = this.latest.get(workdir)
@@ -96,7 +108,7 @@ export class GitStatuses {
   refresh(sessionId: string, workdir: string): Promise<GitStatus> {
     const run = async (): Promise<GitStatus> => {
       const previous = this.latest.get(workdir)
-      const next = await readStatus(this.tool, workdir, this.now())
+      const next = await readStatus(this.tool, workdir, this.now(), await this.sensitive())
       this.latest.set(workdir, next)
       if (previous === undefined || fingerprint(previous) !== fingerprint(next)) this.changed(sessionId, next)
       return next

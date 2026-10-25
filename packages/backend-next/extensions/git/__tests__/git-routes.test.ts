@@ -31,13 +31,14 @@ async function waitFor<T>(probe: () => T | Promise<T>, done: (value: T) => boole
 }
 
 describe('git 契约', () => {
-  it('status / diff / original 走 HTTP;chat 会话答 NO_WORKDIR,不在仓库里答 NOT_A_REPO,没有的会话答 SESSION_NOT_FOUND', async () => {
+  it('status(带增删行数与合计)/ diff / original 走 HTTP;chat 会话答 NO_WORKDIR,不在仓库里答 NOT_A_REPO,没有的会话答 SESSION_NOT_FOUND', async () => {
     world = await buildWorld({ http: true, extensions: [gitExtension] })
     const root = await rig.repo({ 'src/a.ts': 'one\ntwo\n' })
     await rig.write(root, 'src/a.ts', 'one\nTWO\n')
     const session = await world.sessions.create({ workdir: path.join(root, 'src') })
     const status = await gitApi().queries.status({ sessionId: session.id })
-    expect(status).toMatchObject({ root, workdir: 'src', entries: [{ path: 'src/a.ts', unstaged: 'modified' }] })
+    expect(status).toMatchObject({ root, workdir: 'src', entries: [{ path: 'src/a.ts', unstaged: 'modified', stagedLines: null, unstagedLines: { added: 1, deleted: 1, binary: false } }] })
+    expect(status.lineTotals).toEqual({ staged: { files: 0, added: 0, deleted: 0, binaryFiles: 0, uncountedFiles: 0 }, unstaged: { files: 1, added: 1, deleted: 1, binaryFiles: 0, uncountedFiles: 0 } })
     expect((await gitApi().queries.diff({ sessionId: session.id, path: 'src/a.ts' })).hunks[0].lines.map((l) => `${l.kind}:${l.text}`)).toEqual(['context:one', 'delete:two', 'add:TWO'])
     expect(await gitApi().queries.original({ sessionId: session.id, path: 'src/a.ts' })).toMatchObject({ exists: true, text: 'one\ntwo\n', version: 'head' })
     const chat = await world.sessions.create({})

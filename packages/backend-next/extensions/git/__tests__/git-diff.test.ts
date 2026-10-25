@@ -66,6 +66,19 @@ describe('真仓库的 diff', () => {
     expect(starred.hunks.flatMap((h) => h.lines).map((l) => l.text)).toEqual(['star', 'star changed'])
     expect((await readDiff(rig.tool, root, { path: ':colon.txt', staged: false, from: null })).hunks).toHaveLength(1)
   })
+
+  it('只读:工作区那一侧的 diff 不顺手刷新并写回索引(git diff 不认 GIT_OPTIONAL_LOCKS,靠 diff.autoRefreshIndex=false),只改了修改时间的文件没有 hunk', async () => {
+    const root = await rig.repo({ 'a.txt': 'a\n', 'b.txt': 'b\n' })
+    const index = path.join(root, '.git', 'index')
+    const later = new Date(Date.now() + 60_000)
+    await fs.utimes(path.join(root, 'a.txt'), later, later)
+    await rig.write(root, 'b.txt', 'b changed\n')
+    const before = await fs.readFile(index)
+    expect((await readDiff(rig.tool, root, { path: 'a.txt', staged: false, from: null })).hunks).toEqual([])
+    expect((await readDiff(rig.tool, root, { path: 'b.txt', staged: false, from: null })).hunks).toHaveLength(1)
+    expect((await fs.readFile(index)).equals(before)).toBe(true)
+    await expect(fs.stat(path.join(root, '.git', 'index.lock'))).rejects.toThrow()
+  })
 })
 
 describe('不跑仓库配置里的外部程序', () => {

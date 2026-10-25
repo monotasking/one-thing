@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
-import { WORKSPACE_FILES_TTL_MS, WORKSPACE_IMAGE_MAX_BYTES, WORKSPACE_TEXT_MAX_BYTES, workspaceContract } from '@onething/contract/workspace'
+import { WORKSPACE_DIR_WATCH_SETTLE_MS, WORKSPACE_FILES_TTL_MS, WORKSPACE_IMAGE_MAX_BYTES, WORKSPACE_TEXT_MAX_BYTES, workspaceContract } from '@onething/contract/workspace'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { pinyinExtension } from '../../pinyin/pinyin-extension.js'
 import { workspaceExtension } from '../workspace-extension.js'
@@ -190,5 +190,79 @@ describe('workspace.attachment', () => {
     await expect(workspace().queries.attachment({ sessionId: chat.id, messageId: 'nope', index: 0 })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' })
     const reply = chat.fold().messages.find((message) => message.role === 'assistant')!
     await expect(workspace().queries.attachment({ sessionId: chat.id, messageId: reply.id, index: 0 })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' })
+  })
+})
+
+describe('文件树:listDir / readFile / readImage / rename / watchDir(按绝对路径,不要会话)', () => {
+  it('家目录里列一层:敏感区(~/.ssh、~/.aws、~/.netrc、~/.onething* 这类)不列,~/.ssh 本身答 DIR_SENSITIVE;按完整路径照样读得到;改名的源或目标在敏感区里答 PATH_SENSITIVE', async () => {
+    await world.dispose()
+    const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'onething-fake-home-')))
+    vi.stubEnv('HOME', home)
+    try {
+      world = await buildWorld({ http: true, extensions: [workspaceExtension, pinyinExtension] })
+      const files: Record<string, string> = { '.ssh/id_rsa': 'PRIVATE KEY', '.aws/credentials': '[default]', '.netrc': 'machine x', '.onething-next/settings.json': '{}', '.zshrc': 'export X=1', 'notes/idea.txt': 'i' }
+      for (const [file, content] of Object.entries(files)) {
+        await fs.mkdir(path.dirname(path.join(home, file)), { recursive: true })
+        await fs.writeFile(path.join(home, file), content)
+      }
+      expect((await workspace().queries.listDir({ path: home })).entries.map((entry) => entry.name)).toEqual(['notes', '.zshrc'])
+      await expect(workspace().queries.listDir({ path: path.join(home, '.ssh') })).rejects.toMatchObject({ code: 'DIR_SENSITIVE' })
+      await expect(workspace().commands.watchDir({ path: path.join(home, '.aws') })).rejects.toMatchObject({ code: 'DIR_SENSITIVE' })
+      expect(await workspace().queries.readFile({ path: path.join(home, '.ssh', 'id_rsa') })).toMatchObject({ text: 'PRIVATE KEY', binary: false, truncated: false })
+      await expect(workspace().commands.rename({ path: path.join(home, '.ssh', 'id_rsa'), name: 'key' })).rejects.toMatchObject({ code: 'PATH_SENSITIVE' })
+      await expect(workspace().commands.rename({ path: path.join(home, 'notes'), name: '.onething-stash' })).rejects.toMatchObject({ code: 'PATH_SENSITIVE' })
+      await expect(workspace().commands.rename({ path: path.join(home, '.zshrc'), name: '.netrc' })).rejects.toMatchObject({ code: 'PATH_SENSITIVE' })
+      expect([await fs.readFile(path.join(home, '.zshrc'), 'utf8'), (await fs.readdir(path.join(home, 'notes')))]).toEqual(['export X=1', ['idea.txt']])
+    } finally {
+      await fs.rm(home, { recursive: true, force: true })
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('任意绝对路径都能列、能读(不只会话工作目录);相对路径答 PATH_NOT_ABSOLUTE', async () => {
+    await fs.mkdir(path.join(outside, 'sub'))
+    await fs.writeFile(path.join(outside, 'readme.md'), '# hi')
+    await fs.writeFile(path.join(outside, 'pic.bin'), PNG)
+    const real = await fs.realpath(outside)
+    expect((await workspace().queries.listDir({ path: real })).entries.map((entry) => [entry.name, entry.kind])).toEqual([['sub', 'directory'], ['pic.bin', 'file'], ['readme.md', 'file']])
+    expect(await workspace().queries.readFile({ path: path.join(real, 'readme.md'), maxBytes: 2 })).toMatchObject({ bytes: 4, text: '# ', truncated: true })
+    expect(await workspace().queries.readFile({ path: path.join(real, 'pic.bin') })).toMatchObject({ binary: true, text: null })
+    expect(await workspace().queries.readImage({ path: path.join(real, 'pic.bin') })).toMatchObject({ mime: 'image/png', data: PNG.toString('base64') })
+    await expect(workspace().queries.listDir({ path: 'relative' })).rejects.toMatchObject({ code: 'PATH_NOT_ABSOLUTE' })
+    await expect(workspace().queries.readFile({ path: 'readme.md' })).rejects.toMatchObject({ code: 'PATH_NOT_ABSOLUTE' })
+  })
+
+  it('改名:成功答新路径,那个工作目录的文件表(@文件挑选的缓存)当场作废;目标已存在答 TARGET_EXISTS', async () => {
+    await write('a.ts', 'a')
+    await write('b.ts', 'b')
+    const session = await world.sessions.create({ workdir: world.workdir })
+    const paths = async () => (await workspace().queries.files({ sessionId: session.id })).items.map((item) => item.path)
+    expect(await paths()).toEqual(['a.ts', 'b.ts'])
+    expect(await workspace().commands.rename({ path: path.join(world.workdir, 'a.ts'), name: 'c.ts' })).toEqual({ path: path.join(world.workdir, 'c.ts') })
+    expect(await paths()).toEqual(['b.ts', 'c.ts'])
+    await expect(workspace().commands.rename({ path: path.join(world.workdir, 'c.ts'), name: 'b.ts' })).rejects.toMatchObject({ code: 'TARGET_EXISTS' })
+    await expect(workspace().commands.rename({ path: path.join(world.workdir, 'c.ts'), name: '../x.ts' })).rejects.toMatchObject({ code: 'INVALID_NAME' })
+  })
+
+  it('watchDir:真目录里新建一个文件,发 workspace.dirChanged { path };退订之后再改不发', async () => {
+    const dir = await fs.realpath(world.workdir)
+    const signals: unknown[] = []
+    world.signals.on('workspace.dirChanged', (payload) => { signals.push(payload) })
+    const settled = async (until: () => boolean, attempts = 200): Promise<void> => {
+      for (let attempt = 0; attempt < attempts && !until(); attempt++) {
+        world.clock.advance(WORKSPACE_DIR_WATCH_SETTLE_MS)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+    }
+    const { watchId, path: watched } = await workspace().commands.watchDir({ path: dir })
+    expect(watched).toBe(dir)
+    await write('new-file.txt', 'n')
+    await settled(() => signals.length > 0)
+    expect(signals).toEqual([{ path: dir }])
+    expect(await workspace().commands.unwatchDir({ watchId })).toEqual({ removed: true })
+    await write('after-unwatch.txt', 'x')
+    await settled(() => false, 15)
+    expect(signals).toEqual([{ path: dir }])
+    expect(await workspace().commands.unwatchDir({ watchId })).toEqual({ removed: false })
   })
 })

@@ -46,7 +46,7 @@ interface PendingDir {
 
 const SCAN_CONCURRENCY = 16
 
-async function mapConcurrently<T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapConcurrently<T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length)
   let next = 0
   const worker = async (): Promise<void> => {
@@ -162,5 +162,9 @@ export class WorkspaceFileLists {
 
   invalidate(workdir: string): void {
     this.listings.delete(workdir)
+  }
+
+  invalidateOverlapping(dir: string): void {
+    for (const workdir of [...this.listings.keys()]) if (isInside(path.resolve(workdir), dir) || isInside(dir, path.resolve(workdir))) this.listings.delete(workdir)
   }
 }

@@ -43,7 +43,7 @@ export async function resolveInWorkdir(files: FileAccess, workdir: string, reque
   return { absolute: real, path: path.relative(path.resolve(workdir), lexical).split(path.sep).join('/'), bytes: stat.bytes }
 }
 
-function textOf(head: FileHead): { readonly text: string; readonly truncated: boolean } {
+export function textOf(head: FileHead): { readonly text: string; readonly truncated: boolean } {
   const truncated = head.totalBytes > head.bytes.length
   const text = head.bytes.toString('utf8')
   return { text: truncated ? text.replace(/�+$/, '') : text, truncated }
@@ -57,7 +57,7 @@ export async function readWorkspaceText(files: FileAccess, workdir: string, requ
   return { path: file.path, bytes: head.totalBytes, ...textOf(head) }
 }
 
-async function readWhole(files: FileAccess, absolute: string, label: string, gone: () => ContractError): Promise<Buffer> {
+export async function readWhole(files: FileAccess, absolute: string, label: string, gone: () => ContractError): Promise<Buffer> {
   const head = await files.readHead(absolute, WORKSPACE_IMAGE_MAX_BYTES)
   if (head === null) throw gone()
   if (head.totalBytes > WORKSPACE_IMAGE_MAX_BYTES) throw new ContractError('TOO_LARGE', `${label} 有 ${head.totalBytes} 字节,超过 ${WORKSPACE_IMAGE_MAX_BYTES / 1024 / 1024}MB`, { bytes: head.totalBytes })

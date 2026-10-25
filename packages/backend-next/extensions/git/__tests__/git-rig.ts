@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -16,6 +16,7 @@ export interface Rig {
   dir(): Promise<string>
   repo(files?: Readonly<Record<string, string | Buffer>>): Promise<string>
   git(cwd: string, ...args: string[]): string
+  gitDiff(cwd: string, ...args: string[]): string
   write(root: string, file: string, content: string | Buffer): Promise<void>
   dispose(): Promise<void>
 }
@@ -41,6 +42,11 @@ export async function buildRig(): Promise<Rig> {
   const git = (cwd: string, ...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', ...args], {
     cwd, encoding: 'utf8', env: { ...process.env, ...ISOLATED_GIT_ENV },
   })
+  const gitDiff = (cwd: string, ...args: string[]): string => {
+    const outcome = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...ISOLATED_GIT_ENV } })
+    if (outcome.status !== 0 && outcome.status !== 1) throw new Error(`git ${args.join(' ')} 退出码 ${outcome.status}:${outcome.stderr}`)
+    return outcome.stdout
+  }
   const write = async (root: string, file: string, content: string | Buffer): Promise<void> => {
     await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true })
     await fs.writeFile(path.join(root, file), content)
@@ -54,6 +60,7 @@ export async function buildRig(): Promise<Rig> {
     tool,
     dir,
     git,
+    gitDiff,
     write,
     repo: async (files = {}) => {
       const root = await dir()

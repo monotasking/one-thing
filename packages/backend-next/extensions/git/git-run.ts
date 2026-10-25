@@ -11,7 +11,7 @@ export const GIT_ENV: Readonly<Record<string, string>> = {
   LC_ALL: 'C',
 }
 
-export const GIT_SAFE_CONFIG: readonly string[] = ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-c', 'color.ui=false']
+export const GIT_SAFE_CONFIG: readonly string[] = ['-c', 'core.fsmonitor=false', '-c', 'diff.autoRefreshIndex=false', '-c', 'core.quotepath=false', '-c', 'color.ui=false']
 
 export interface GitRepo {
   readonly root: string
@@ -27,7 +27,7 @@ export function firstLineOf(bytes: Buffer): string {
 export class GitTool {
   private located: Promise<string> | null = null
 
-  constructor(private readonly api: Pick<ExtensionApi, 'files'>, private readonly runCommand: RunFn, private readonly locate: () => Promise<GitLocation>) {}
+  constructor(readonly api: Pick<ExtensionApi, 'files'>, private readonly runCommand: RunFn, private readonly locate: () => Promise<GitLocation>) {}
 
   private binary(): Promise<string> {
     if (this.located === null) {
