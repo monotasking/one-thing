@@ -69,6 +69,11 @@ export function configureTerminalScreenFactory(next: (() => TerminalScreen) | un
  *
  * 一次性:取过就没了(`take`)。所以「布局恢复时冒出来的终端」不会抢焦点 ——
  * 没人点过它的名。
+ *
+ * ── 渲染里只看、提交之后才取(10-25)────────────────────────────────────
+ * 那一格在**渲染**里读这张条(`hasTerminalFocusRequest`),在**提交之后**才取走(`takeTerminalFocusRequest`,叶的 effect)。
+ * 渲染可能被 React 丢掉重来(并发渲染被更急的更新打断、同一个 Suspense 边界里有兄弟挂起):从前在渲染里就取走,丢掉的
+ * 那一次把条子带走了,真正提交的那一次读到「没人点过名」,键盘留在输入框里 —— 真机门 `gate:next-chat` ⑰ 撞到过。
  */
 const FOCUS_REQUESTS = new Set<string>()
 
@@ -77,7 +82,12 @@ export function requestTerminalFocus(id: string): void {
   FOCUS_REQUESTS.add(id)
 }
 
-/** 取走那张条(一次性)。没被点过名就是 false。 */
+/** 有没有人点过这一格的名(只看,不取 —— 渲染里用它)。 */
+export function hasTerminalFocusRequest(id: string): boolean {
+  return FOCUS_REQUESTS.has(id)
+}
+
+/** 取走那张条(一次性,提交之后调)。没被点过名就是 false。 */
 export function takeTerminalFocusRequest(id: string): boolean {
   return FOCUS_REQUESTS.delete(id)
 }

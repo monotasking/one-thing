@@ -9,7 +9,7 @@ import { usePanelVisibility } from '../visibility'
 import { findReadout } from '../find-readout'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { refId } from '../../workbench/kinds'
-import { createTerminal, takeTerminalFocusRequest, terminalSessionOf } from './registry'
+import { createTerminal, hasTerminalFocusRequest, takeTerminalFocusRequest, terminalSessionOf } from './registry'
 /*
  * **这一行是 import 副作用,不是没用的 import**:`./screen` 在模块末尾把
  * xterm 那份屏幕实现登记进注册表(判词在 `registry.ts` 的 `makeScreen` 上)。
@@ -131,16 +131,20 @@ export function TerminalLeaf({ id }: { id: string }) {
    */
   const [typingInFind, setTypingInFind] = useState(false)
   /*
-   * **「我是刚被人亲手开出来的那一格吗」**——一次性取走那张点名条(判词整段在
+   * **「我是刚被人亲手开出来的那一格吗」**——读那张一次性的点名条(判词整段在
    * `registry.requestTerminalFocus` 上)。用 ref 的惰性初始化算**一次**:
-   * `activateOnMount` 必须在这一格实例的生命里恒定,而且条子只该被取走一次。
+   * `activateOnMount` 必须在这一格实例的生命里恒定。**渲染里只看、提交之后才取走**(下面那条 effect):
+   * 这一次渲染可能被 React 丢掉,在这里取走就会让真正提交的那一次读到「没人点过名」(判词同在那一格上)。
    *
    * 它是 `activateOnMount` 唯一合法的用法:那一格说的是「用户刚亲手开出一层,
    * 挂载即入焦」,而这里的条件正是「用户刚亲手开出这一格」。布局恢复时冒出来的
    * 终端没被点过名,所以不抢焦点。
    */
   const openedByUser = useRef<boolean | undefined>(undefined)
-  if (openedByUser.current === undefined) openedByUser.current = takeTerminalFocusRequest(id)
+  if (openedByUser.current === undefined) openedByUser.current = hasTerminalFocusRequest(id)
+  useEffect(() => {
+    if (openedByUser.current) takeTerminalFocusRequest(id)
+  }, [id])
   const setLiveTitle = useLiveTitleStore((st) => st.setLiveTitle)
 
   /**

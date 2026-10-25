@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { render, screen as dom, waitFor } from '@testing-library/react'
+import { StrictMode, Suspense } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen as dom, waitFor } from '@testing-library/react'
 import { contentKindOf } from '../../../workbench/kinds'
 import { stageLauncherOf } from '../../../stage/launchers'
 import { FOCUS_SCOPES } from '../../../focus/scopes'
@@ -8,7 +9,9 @@ import { configureTerminalPort } from '../../../data/terminal-port'
 import {
   configureTerminalScreenFactory,
   peekTerminalSession,
+  requestTerminalFocus,
   resetTerminalRegistry,
+  takeTerminalFocusRequest,
 } from '../registry'
 import { resetTerminalMemory, rememberTerminalCwd, terminalCwdOf } from '../terminal-memory'
 import { TerminalLeaf } from '../TerminalLeaf'
@@ -144,6 +147,80 @@ describe('状态条三档文案', () => {
     expect(dom.getByTestId('terminal-status').textContent).toContain('130')
     // 屏幕那块 DOM 还挂着 —— 人要看最后那几行。
     expect(dom.getByTestId('terminal-screen-host').childElementCount).toBe(1)
+  })
+})
+
+/**
+ * **开的人点名、被开的那一格挂载时自己取走**(判词在 `registry.requestTerminalFocus` 上)。
+ *
+ * 10-25 真机门里撞到的病:那张一次性的点名条从前在**渲染**里就被取走,而 React 会丢掉一次渲染再重来(并发渲染被更急的
+ * 更新打断、同一个 Suspense 边界里有兄弟挂起)—— 被丢掉的那一次带走了条子,真正提交的那一次读到「没人点过名」,键盘留在
+ * 输入框里。React 19 的 StrictMode 双渲染会沿用第一遍的 hook 状态(ref 还是那一只),照不出这个病,所以「会红」的那一条
+ * 用 Suspense 造一次被丢掉的渲染;StrictMode 那一条守的是修法本身(effect 在 StrictMode 里会跑两遍)。
+ * 反证:把 `TerminalLeaf` 里那一句改回渲染时 `takeTerminalFocusRequest(id)` → 「被丢掉的那一次渲染」那条红。
+ */
+describe('落焦点名条', () => {
+  it('被丢掉的那一次渲染不带走条子:同一个 Suspense 边界里有兄弟挂起,放行之后这一格照样拿到键盘', async () => {
+    configureTerminalPort(portWith(live))
+    const focusScreen = vi.fn()
+    configureTerminalScreenFactory(() => fakeScreen({ focusScreen }))
+    let release: () => void = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let ready = false
+    void pending.then(() => {
+      ready = true
+    })
+    /** 挂起的兄弟:放行之前每一次渲染整个边界都被丢掉(React 19 还会先把兄弟预渲染一遍)。 */
+    function Sibling() {
+      if (!ready) throw pending
+      return null
+    }
+    requestTerminalFocus('t1')
+    render(
+      <Suspense fallback={null}>
+        <TerminalLeaf id="t1" />
+        <Sibling />
+      </Suspense>,
+    )
+    expect(dom.queryByTestId('terminal-leaf')).toBeNull()
+    await act(async () => {
+      release()
+      await pending
+    })
+    await waitFor(() => expect(dom.getByTestId('terminal-leaf')).toBeTruthy(), { timeout: 3_000 })
+    await waitFor(() => expect(focusScreen).toHaveBeenCalled())
+    expect(takeTerminalFocusRequest('t1')).toBe(false)
+  })
+
+  it('<StrictMode> 双渲染下条子不丢:点过名的那一格挂上来就把键盘交给屏幕,提交之后条子才取走', async () => {
+    configureTerminalPort(portWith(live))
+    const focusScreen = vi.fn()
+    configureTerminalScreenFactory(() => fakeScreen({ focusScreen }))
+    requestTerminalFocus('t1')
+    render(
+      <StrictMode>
+        <TerminalLeaf id="t1" />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(focusScreen).toHaveBeenCalled())
+    expect(dom.getByTestId('terminal-leaf').contains(document.activeElement)).toBe(true)
+    expect(takeTerminalFocusRequest('t1')).toBe(false)
+  })
+
+  it('没被点过名的那一格(布局恢复时冒出来的)不抢焦点', async () => {
+    configureTerminalPort(portWith(live))
+    const focusScreen = vi.fn()
+    configureTerminalScreenFactory(() => fakeScreen({ focusScreen }))
+    render(
+      <StrictMode>
+        <TerminalLeaf id="t1" />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(dom.getByTestId('terminal-leaf').dataset.terminalState).toBe('live'))
+    expect(focusScreen).not.toHaveBeenCalled()
+    expect(dom.getByTestId('terminal-leaf').contains(document.activeElement)).toBe(false)
   })
 })
 
