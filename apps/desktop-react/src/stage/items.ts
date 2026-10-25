@@ -1,5 +1,5 @@
 import { EXPOSE_FLOAT_MIN } from '../expose/float-min'
-import { backendHas } from '../platform/backend-capabilities'
+import { backendHas, LEGACY_RPC } from '../platform/backend-capabilities'
 import type { FloatMinSize, StageItemSpec } from './types'
 
 /**
@@ -141,8 +141,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     dockGroup: 'session',
     icon: 'FolderTree',
     defaultPlacement: { kind: 'edge', side: 'left' },
-    // 新世界里目录与文件归工作区那份契约(`workspace`);两种后端下都画(S4-b 笔 12)。
-    requires: 'workspace',
+    // 实现还走旧接口(`LEGACY_RPC`,规矩在 `platform/backend-capabilities.ts`):新后端下不画,接上 `workspace` 那天换掉。
+    requires: LEGACY_RPC,
   },
   /*
    * 「改动」与「终端」这两块瓦上原本各写死一枚徽(一个 2、一个 ✓)。08-31 删掉:
@@ -174,7 +174,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * 要的宽度与一段对话一样(左边一列路径、右边一块不折行的 diff),塞进架子只
    * 看得见三行;**存量记忆压过它**。
    */
-  { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare', requires: 'git' },
+  // 实现还走旧接口:新后端下不画,接上 `git` 那天换掉(S4-d)。
+  { id: 'diff', titleKey: 'item.diff', level: 'space', dockGroup: 'session', icon: 'GitCompare', requires: LEGACY_RPC },
   /*
    * **「终端」从一块面降格成启动瓦**(T1,方案
    * `apps/desktop-react/docs/terminal-browser-2026-09.md` §2.1-6;与 `files` 那一行
@@ -194,6 +195,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     dockGroup: 'session',
     icon: 'Terminal',
     defaultPlacement: { kind: 'edge', side: 'bottom' },
+    // 已接上新后端(S4-d,`data/next/terminal-next.ts`):说的是 `terminal` 那份契约。
     requires: 'terminal',
   },
   /*
@@ -212,10 +214,11 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * 的住处(中央区是拼贴树的地,不是 Placement)。所以不写。
    * 一页网页要的地与一段对话要的地一样大,塞进架子只看得见三行;**存量记忆压过它**。
    */
-  { id: 'browser', titleKey: 'item.browser', level: 'app', dockGroup: 'global', icon: 'Globe' },
+  // 实现还走旧接口(标签页经旧后端的 `browser:` 资源,设置经旧设置域):新后端下不画。
+  { id: 'browser', titleKey: 'item.browser', level: 'app', dockGroup: 'global', icon: 'Globe', requires: LEGACY_RPC },
   // 检索是一块普通的瓦:参与 Placement 全套(⌘P 也只是"按它的打开方式开一下")。
-  // B 组(S4-b 笔 12,`requires` 见 `StageItemSpec`):新后端还没有检索这份契约,在那一侧不画。
-  { id: 'search', titleKey: 'item.search', level: 'space', dockGroup: 'global', icon: 'Search', requires: 'search' },
+  // B 组(S4-b 笔 12,`requires` 见 `StageItemSpec`):实现走旧接口,新后端下不画。
+  { id: 'search', titleKey: 'item.search', level: 'space', dockGroup: 'global', icon: 'Search', requires: LEGACY_RPC },
   // 会话总览同样是一块普通的瓦(08-29 拍板去接管化):它有内容、有落点、有打开方式,
   // 和别的瓦逐字走同一条路 —— 「换一整屏」那种特权形态已经退役。
   /* 出厂摆法 = 左架子(W6-a,设计 §8:浮窗仍是合法落点,但不再是任何面板的出厂档
@@ -231,6 +234,7 @@ export const STAGE_ITEMS: StageItemSpec[] = [
     icon: 'MessagesSquare',
     defaultPlacement: { kind: 'edge', side: 'left' },
     floatMin: EXPOSE_FLOAT_MIN,
+    // 已接上新后端(会话列表有新实现,`data/sessions-backend.ts`):说的是 `session` 那份契约。
     requires: 'session',
   },
   // 未读**不在这张表里**:表是静态声明,未读是当下的事实(住在 services/notify-store)。
@@ -247,7 +251,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
   // 瓦面画的是「色底 + 这枚图标」:**色**承载「我在哪」,**形**承载「这是什么」。
   // 列表还没读到时就只剩这枚图标,那时候确实没有「我在哪」可画。
   // 首字母没有退役,只是退回它本来该在的地方:右键快切表与总览卡上的小色点。
-  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', dockGroup: 'global', icon: 'Layers', requires: 'spaces' },
+  // 工作区面板的建 / 改名 / 删还走旧接口(新后端下空间清单另由 `data/next/spaces-next.ts` 对齐):新后端下不画。
+  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', dockGroup: 'global', icon: 'Layers', requires: LEGACY_RPC },
   /*
    * 音乐(音乐收尾 · 壳半边,2026-09-10)。**一块普通的瓦,走 `panel` 那条既有路**
    * —— 一行声明 + `content/index.tsx` 一行渲染,形态机 / Dock / 拼贴树一个字不动。
@@ -266,16 +271,16 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * `level: 'space'`:S1 的 app 级只给 §2.2 表上那三块(工作区 / 设置 / 所有应用),
    * 其余一律 space —— 缺省 = 保持今天的行为,不顺手替用户改一格。
    */
-  // B 组(S4-b 笔 12):新后端没有音乐这份契约,在那一侧不画。
-  { id: 'music', titleKey: 'item.music', level: 'space', dockGroup: 'global', icon: 'Music', requires: 'music' },
+  // B 组(S4-b 笔 12):实现走旧接口,新后端下不画。
+  { id: 'music', titleKey: 'item.music', level: 'space', dockGroup: 'global', icon: 'Music', requires: LEGACY_RPC },
   // 我的清单(待办 T3,正本 `docs/todo-2026-09.md` §5.4):用户自己的 `todo:note/*`,一块普通的瓦。
-  // B 组(S4-b 笔 12):新后端没有待办这份契约,在那一侧不画。
-  { id: 'todo', titleKey: 'item.todo', level: 'space', dockGroup: 'global', icon: 'ListChecks', requires: 'todo' },
+  // B 组(S4-b 笔 12):实现走旧接口,新后端下不画。
+  { id: 'todo', titleKey: 'item.todo', level: 'space', dockGroup: 'global', icon: 'ListChecks', requires: LEGACY_RPC },
   /*
    * 内存面板。数据针对整个应用,不随会话变化,因此归入 `global` 组;层级使用默认的 `space`。
-   * 它读的是旧后端的 `memory` 域(运行中后端的内存用量);新后端没有这份契约,在那一侧不画(S4-b 笔 12)。
+   * 它读的是旧后端的 `memory` 域(运行中后端的内存用量):实现走旧接口,新后端下不画(S4-b 笔 12)。
    */
-  { id: 'memory', titleKey: 'item.memory', level: 'space', dockGroup: 'global', icon: 'Gauge', requires: 'memory' },
+  { id: 'memory', titleKey: 'item.memory', level: 'space', dockGroup: 'global', icon: 'Gauge', requires: LEGACY_RPC },
   { id: SETTINGS_ITEM_ID, titleKey: 'item.settings', level: 'app', dockGroup: 'global', icon: 'Settings' },
   // 「所有应用」排在最后:它是**管理**入口,不是又一块日常要点的面。
   // 两条特殊都在这一行上,不散在代码里 —— 见 APPS_ITEM_ID 的注释。

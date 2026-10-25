@@ -3,6 +3,7 @@ import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import type { AcpSessionNotice, AcpSessionState } from '@shared/contracts/acp'
 import { useAcpSessionState } from '../../data/acp-session-state-source'
+import { LEGACY_RPC } from '../../platform/backend-capabilities'
 import type { ComposerStrip, StripBarModel } from '../strip'
 import s from '../components/Composer.module.css'
 
@@ -120,6 +121,6 @@ export const agentStrip: ComposerStrip = {
   order: 1,
   useBar: useAgentBar,
   Drawer: AgentStatusDrawer,
-  // B 组(S4-b 笔 12):ACP 是旧后端那一侧的事,新后端没有这份契约,在那一侧这一条不出现。
-  requires: 'acp',
+  // B 组(S4-b 笔 12):ACP 的状态走旧接口(`LEGACY_RPC`,规矩在 `platform/backend-capabilities.ts`),新后端下这一条不出现。
+  requires: LEGACY_RPC,
 }

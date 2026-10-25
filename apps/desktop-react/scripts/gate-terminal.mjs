@@ -81,9 +81,19 @@ import { AxeBuilder } from '@axe-core/playwright'
 import electronBinary from 'electron'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+/**
+ * 主进程那一份。`ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口让门跑一份不在 `dist-electron/` /
+ * `dist/` 里的产物(与 `gate-chat` 同一对口;工作区改动不必覆盖用户正在用的那两份)。给了渲染层目录就是 prod 档;
+ * 旧写法 `ONETHING_GATE_DIST=1` 仍读作「prod 档、吃 `dist/`」。
+ */
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
+const GATE_DIST = process.env.ONETHING_GATE_DIST && process.env.ONETHING_GATE_DIST !== '1' ? process.env.ONETHING_GATE_DIST : 'dist'
+/** 渲染层产物(与 `electron/main.ts` 的 `ONETHING_GATE_DIST` 同一条读法:相对 appRoot 或绝对路径)。 */
+const distIndex = path.resolve(appRoot, GATE_DIST, 'index.html')
 
-const PROD = process.argv.includes('--prod') || process.env.ONETHING_GATE_DIST === '1'
+const PROD = process.argv.includes('--prod') || Boolean(process.env.ONETHING_GATE_DIST)
 const LANE = PROD ? 'prod' : 'dev'
 
 /**
@@ -305,7 +315,7 @@ const loafHarvest = (page, mark) =>
   }, mark)
 
 async function main() {
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(distIndex)) {
     console.error('[terminal-gate] 找不到构建产物 —— 先跑 `npm run app:build`')
     process.exit(1)
   }
@@ -337,6 +347,7 @@ async function main() {
         ...process.env,
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: rendererUrl,
+        ONETHING_GATE_DIST: GATE_DIST,
         ONETHING_GATE_HEADLESS: '1',
       },
     })

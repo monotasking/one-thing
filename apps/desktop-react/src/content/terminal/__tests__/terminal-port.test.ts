@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asDataEvent, asExitEvent } from '../../../data/terminal-port'
+import { asDataEvent, asExitEvent } from '../../../data/terminal-port-legacy'
 
 /**
  * **判形:名字与形都对上才算**(T1;照 `music-port.asResourceEvent` 那条判例)。

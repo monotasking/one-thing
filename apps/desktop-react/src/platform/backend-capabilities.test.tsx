@@ -21,13 +21,18 @@ import {
 
 /**
  * **能力表**(S4-b 笔 12):旧后端全有;新后端只有 `backend.status` 答的那几份契约。Dock 瓦表、「所有应用」、设置页表、
- * 输入框顶条表与召唤一块瓦那一下都读它 —— 新后端下 B 组(检索、音乐、待办、宠物、ACP …)不画、不响。
+ * 输入框顶条表与召唤一块瓦那一下都读它 —— 实现还走旧接口的(自述 `LEGACY_RPC`:B 组,以及目录 / 改动 / 浏览器 /
+ * 工作区、模型服务等几页)在新后端下不画、不响;已接上新后端的(会话总览说 `session`,终端说 `terminal`)照旧画。
  */
 
-/** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份;没有 search / music / todo / memory / pet / acp / notes。 */
+/** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份 —— 有 `git` / `workspace` / `mcp` 也不等于壳里那几块已经会说它们。 */
 const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp']
-const B_TILES = ['search', 'music', 'todo', 'memory']
-const B_PAGES = ['pet', 'agents', 'search', 'notes']
+/** 实现还走旧接口的瓦与页(新后端下不画)。 */
+const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'files', 'diff', 'browser', 'workspace']
+/** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
+const WIRED_TILES = ['sessions', 'terminal']
+const KEPT_TILES = [...WIRED_TILES, 'notifications', 'settings', 'apps']
+const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
 
 beforeEach(() => {
   useStageStore.setState({ ...initialStageState, locale: 'zh' })
@@ -65,24 +70,22 @@ describe('判据', () => {
 })
 
 describe('新后端下 B 组不画、不响', () => {
-  it('Dock 上一块 B 组的瓦都不在,别的瓦照旧在;旧后端下全在', () => {
+  it('Dock 上实现还走旧接口的瓦一块都不在(新后端挂着同名契约也不画),已接上的与壳本地的照旧在;旧后端下全在', () => {
     const { unmount } = render(<AppShell />)
-    for (const id of B_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
+    for (const id of [...LEGACY_TILES, ...KEPT_TILES]) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
     unmount()
     act(() => settleBackendContracts(NEXT_CONTRACTS))
     render(<AppShell />)
-    for (const id of B_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
-    for (const id of ['files', 'diff', 'terminal', 'browser', 'sessions', 'notifications', 'workspace', 'settings', 'apps']) {
-      expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
-    }
+    for (const id of LEGACY_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
+    for (const id of KEPT_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
   })
 
   it('「所有应用」里不列它们;召唤它们(快捷键 / AI 的 toggle)是一个不响的键', () => {
     act(() => settleBackendContracts(NEXT_CONTRACTS))
     render(<AppsPanel />)
-    for (const id of B_TILES) expect(screen.queryByTestId(`apps-row-${id}`)).toBeNull()
+    for (const id of LEGACY_TILES) expect(screen.queryByTestId(`apps-row-${id}`)).toBeNull()
     expect(screen.queryByTestId('apps-row-sessions')).toBeTruthy()
-    expect(STAGE_ITEMS.filter((item) => !itemAvailable(item.id)).map((item) => item.id).sort()).toEqual([...B_TILES].sort())
+    expect(STAGE_ITEMS.filter((item) => !itemAvailable(item.id)).map((item) => item.id).sort()).toEqual([...LEGACY_TILES].sort())
     const before = useStageStore.getState().placements
     summonStageItem('search')
     expect(useStageStore.getState().placements).toBe(before)
@@ -92,12 +95,12 @@ describe('新后端下 B 组不画、不响', () => {
     expect(useStageStore.getState().placements).not.toBe(before)
   })
 
-  it('设置页导航里不列宠物 / Agent / 检索 / 笔记;记着的当前页是其中一页时落回缺省页', () => {
+  it('设置页导航里不列实现还走旧接口的页;记着的当前页是其中一页时落回缺省页', () => {
     act(() => settleBackendContracts(NEXT_CONTRACTS))
     act(() => useSettingsNav.setState({ page: 'pet' }))
     render(<SettingsMock />)
-    for (const id of B_PAGES) expect(screen.queryByTestId(`settings-nav-${id}`)).toBeNull()
-    for (const page of SETTINGS_PAGES.filter((one) => !B_PAGES.includes(one.id))) {
+    for (const id of LEGACY_PAGES) expect(screen.queryByTestId(`settings-nav-${id}`)).toBeNull()
+    for (const page of SETTINGS_PAGES.filter((one) => !LEGACY_PAGES.includes(one.id))) {
       expect(screen.queryByTestId(`settings-nav-${page.id}`)).toBeTruthy()
     }
     expect(screen.getByTestId(`settings-page-${DEFAULT_SETTINGS_PAGE}`)).toBeTruthy()
@@ -105,8 +108,25 @@ describe('新后端下 B 组不画、不响', () => {
     expect(useSettingsNav.getState().page).toBe('pet')
   })
 
-  it('输入框顶条表:ACP 那一条自述要 acp 契约(新后端下不出现),执行状态那一条什么都不要', () => {
+  it('输入框顶条表:ACP 那一条走旧接口(新后端下不出现),执行状态那一条什么都不要', () => {
     const requires = Object.fromEntries(COMPOSER_STRIPS.map((strip) => [strip.id, strip.requires]))
-    expect(requires).toEqual({ status: undefined, agent: 'acp' })
+    expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC })
+  })
+
+  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal),别的不是 LEGACY_RPC 就是什么都不要', () => {
+    const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
+    expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
+      sessions: 'session',
+      terminal: 'terminal',
+    })
+    expect(SETTINGS_PAGES.filter((page) => real(page.requires)).map((page) => page.id)).toEqual([])
+    expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual([])
+  })
+
+  it('反证:已接上的瓦认的是它说的那份契约 —— 新后端没挂 session / terminal 时它们也不画', () => {
+    act(() => settleBackendContracts(NEXT_CONTRACTS.filter((id) => id !== 'session' && id !== 'terminal')))
+    render(<AppShell />)
+    for (const id of WIRED_TILES) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeNull()
+    for (const id of KEPT_TILES.filter((one) => !WIRED_TILES.includes(one))) expect(screen.queryByTestId(`dock-tile-${id}`)).toBeTruthy()
   })
 })

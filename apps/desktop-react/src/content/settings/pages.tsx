@@ -16,6 +16,7 @@ import { Section } from './Section'
 import { KeymapSettings } from '../KeymapSettings'
 import { ProviderSettingsPanel } from '../../providers/components/ProviderSettingsPanel'
 import type { ReactNode } from 'react'
+import { LEGACY_RPC } from '../../platform/backend-capabilities'
 import type { MessageKey } from '../../i18n'
 
 /**
@@ -65,8 +66,10 @@ export interface SettingsPageSpec {
   render: () => ReactNode
   /**
    * **这一页要后端挂着哪份契约**(S4-b 笔 12,判据在 `platform/backend-capabilities.ts`)。缺席 = 什么都不要
-   * (壳本地的偏好,或两种后端下都画)。连着的后端没挂这份契约时导航里不列这一页,记着的当前页落回缺省页 ——
-   * 今天的新后端下宠物、Agent(ACP)、检索、笔记四页就是这么藏起来的;外壳里一个页名都不出现。
+   * (壳本地的偏好)。连着的后端没挂这份契约时导航里不列这一页,记着的当前页落回缺省页;外壳里一个页名都不出现。
+   * 实现还走旧接口的页一律自述 `LEGACY_RPC`(规矩在 `platform/backend-capabilities.ts`),新后端下不列;接上新后端那天
+   * 换成它真在说的那份契约。通用、外观两页里各有一节还走旧接口(「退出后让后端继续运行」、主题),但页里大半是本机偏好,
+   * 页照列 —— 节级的藏不在这张表上。
    */
   requires?: string
 }
@@ -85,13 +88,13 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 通用之后」—— 今天没有音乐页,所以它在这一行。页里自己分两节(谁陪你 / 多久开口一次),
    * 没有宠物的宿主上整页只一句话,所以节由 `PetSettings` 自己画,这里不包 `Section`。
    */
-  { id: 'pet', titleKey: 'settings.pagePet', layout: 'form', render: () => <PetSettings />, requires: 'pet' },
+  { id: 'pet', titleKey: 'settings.pagePet', layout: 'form', render: () => <PetSettings />, requires: LEGACY_RPC },
   /*
    * 模型服务。**整块面直接摆进页里,不再包一层 `Section`** —— 它自己就有檐、
    * 有左栏、有分坑,再罩一个 11px 的节标只会多一层边界。
    * 它是今天唯一的 `fill` 页,理由写在 `layout` 那一格上。
    */
-  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ProviderSettingsPanel />, requires: 'models' },
+  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ProviderSettingsPanel />, requires: LEGACY_RPC },
   /*
    * Agent(ACP A1-b,`docs/design/acp-integration-2026-09.md` §3.8)。**紧跟模型服务**:
    * 模型选择器里「ACP」那一组的行就是这一页的名册,两页说的是「这台产品用谁回答你」
@@ -99,13 +102,13 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * (登录归各家 CLI 自己),所以不塞进模型服务那一页。与它同一个形(左栏 + 详情),
    * 所以同样是 `fill`。
    */
-  { id: 'agents', titleKey: 'settings.pageAgents', layout: 'fill', render: () => <AgentsSettings />, requires: 'acp' },
+  { id: 'agents', titleKey: 'settings.pageAgents', layout: 'fill', render: () => <AgentsSettings />, requires: LEGACY_RPC },
   /*
    * 连接器(MCP 服务器,2026-10-09)。**紧跟 Agent**:模型、agent、连接器三页说的都是
    * 「这台产品靠谁干活」—— 云上的模型、本机的 agent、外部的工具服务。一列行 + 一张表单
    * 对话框,不需要吃满高度,所以是 `form`。
    */
-  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: 'mcp' },
+  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: LEGACY_RPC },
   { id: 'appearance', titleKey: 'settings.pageAppearance', layout: 'form', render: () => <AppearancePage /> },
   { id: 'dock', titleKey: 'settings.sectionDock', layout: 'form', render: () => <DockPage /> },
   { id: 'open', titleKey: 'dock.openWith', layout: 'form', render: () => <OpenPage /> },
@@ -121,7 +124,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'search',
     titleKey: 'settings.sectionSearch',
     layout: 'form',
-    requires: 'search',
+    requires: LEGACY_RPC,
     /*
      * 两节(2026-09-18):语义召回那一节 + **占用空间**。分两节而不是往下接几行,
      * 是因为它们回答的是两个问题(「要不要按意思找」/「这些东西占了多少地方」),
@@ -147,11 +150,12 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 它自己画两节(Obsidian / 其他笔记目录),所以这里**不包 `Section`** ——
    * 一页两节时节标与页标题不是同一句话(同 `pet` 那一行)。
    */
-  { id: 'notes', titleKey: 'settings.pageNotes', layout: 'form', render: () => <NotesSettings />, requires: 'notes' },
+  { id: 'notes', titleKey: 'settings.pageNotes', layout: 'form', render: () => <NotesSettings />, requires: LEGACY_RPC },
   {
     id: 'browser',
     titleKey: 'settings.sectionBrowser',
     layout: 'form',
+    requires: LEGACY_RPC,
     render: () => (
       <Section titleKey="settings.sectionBrowser">
         <BrowserSettings />
@@ -162,6 +166,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'network',
     titleKey: 'settings.sectionNetwork',
     layout: 'form',
+    requires: LEGACY_RPC,
     render: () => (
       <Section titleKey="settings.sectionNetwork">
         <NetworkSettings />
@@ -172,6 +177,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'permissions',
     titleKey: 'settings.sectionPermissions',
     layout: 'form',
+    requires: LEGACY_RPC,
     render: () => (
       <Section titleKey="settings.sectionPermissions">
         <PermissionGrants />
@@ -187,7 +193,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'workspace',
     titleKey: 'item.workspace',
     layout: 'form',
-    requires: 'credentials',
+    requires: LEGACY_RPC,
     render: () => (
       <Section titleKey="item.workspace">
         <CredentialsSettings />
