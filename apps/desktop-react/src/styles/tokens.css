@@ -674,6 +674,22 @@
   --expose-dir-option-h: 42px;
   --expose-dir-list-max-h: min(40vh, calc(var(--expose-dir-option-h) * 7));
   /*
+   * 项目视图(S4-b 笔 5b,样例页「看板 · 候选 A」与线程顶带):
+   *   --project-board-w       看板那一列:会话叶的 28%,夹在 240–320 之间(900 宽的窗里夹到 240)
+   *   --project-row-pad-top / --project-row-pad-bottom  看板一行的上 / 下内边距(样例页原样 6 / 7)
+   *   --project-title-lh      看板一行第一行字的行高(行首记号与它对齐)
+   *   --project-inline-gap    短号与标题、返回钮里箭头前、顶带上状态点与状态字之间那一小格
+   *   --project-back-max-w    「← 项目名」那颗钮最宽多少(项目名长了省略)
+   *   --project-sep-h         返回钮与线程名之间那道竖线的高
+   */
+  --project-board-w: clamp(240px, 28%, 320px);
+  --project-row-pad-top: 6px;
+  --project-row-pad-bottom: 7px;
+  --project-title-lh: 20px;
+  --project-inline-gap: 6px;
+  --project-back-max-w: 220px;
+  --project-sep-h: 14px;
+  /*
    * --surface-host:「我此刻坐在哪一层面上」。由每个 Placement 宿主根声明
    * (浮窗 / 舞台 / 盖层 = --surface-2,边架 = --surface-1),内容面里需要**与宿主同色**
    * 的东西(粘顶节头,09-04 用户令「让它不透明」)读它,不各自猜宿主是谁。缺省 --surface-2。

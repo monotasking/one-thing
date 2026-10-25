@@ -558,6 +558,24 @@ export const en: Record<MessageKey, string> = {
   'sessionSidebar.error.spaceNotFound': 'This space no longer exists.',
   'sessionSidebar.error.spaceDeleting': 'This space is being deleted; nothing can be added to it.',
 
+  /* ── Project view (S4-b step 5b, handoff U59 ①) ── */
+  'projectView.board': 'Threads',
+  'projectView.boardLabel': 'Thread board',
+  'projectView.loading': 'Loading the board…',
+  'projectView.empty': 'No threads yet. Ask the main chat to open one.',
+  'projectView.back': 'Back to {name}',
+  'projectView.projectFallback': 'Project',
+  'projectView.state.waiting': 'Needs your approval',
+  'projectView.state.blocked': 'Blocked',
+  'projectView.state.failed': 'Failed',
+  'projectView.state.running': 'Running',
+  'projectView.state.idle': 'Idle',
+  'projectView.state.completed': 'Done',
+  'projectView.duration.under5': 'under 5 min',
+  'projectView.duration.minutes': '{n} min',
+  'projectView.duration.hours': '{n} h',
+  'projectView.duration.days': '{n} d',
+
   /* ── rail scopes ──────────────────────────────────────────────────── */
   'expose.scopeLabel': 'Projects',
   'expose.scopeAll': 'All',

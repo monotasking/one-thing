@@ -4,7 +4,7 @@ import { sessionContract, type SessionCard, type SessionContract } from '@onethi
 import { emptyFold, fold, type FoldedMeta } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { PAGE_MAX_LIMIT } from '@onething/contract/shapes'
-import { threadsContract, type ThreadsContract } from '@onething/contract/threads'
+import { threadsContract, type ThreadRow, type ThreadsContract } from '@onething/contract/threads'
 import { workspaceContract, type WorkspaceCodingDir, type WorkspaceContract } from '@onething/contract/workspace'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { getLogger } from '../../services/log'
@@ -15,6 +15,7 @@ import type {
   SidebarCard,
   SidebarDir,
   SidebarOutcome,
+  SidebarThreadRow,
   SidebarThreadStatus,
 } from '../sessions-sidebar'
 import { nextApi } from './next-connection'
@@ -112,6 +113,7 @@ export function sidebarCardOf(card: SessionCard): SidebarCard {
     title: card.title,
     workdir: card.workdir === null ? null : normalizeDirPath(card.workdir),
     parentId: card.parentSessionId,
+    ordinal: card.ordinal,
     pinned: card.pinned,
     archived: card.archived,
     channel: card.channel !== null,
@@ -129,6 +131,7 @@ function cardOfMeta(meta: FoldedMeta, lastSeq: number, previous: SidebarCard | u
     title: meta.title,
     workdir: meta.workdir === null ? null : normalizeDirPath(meta.workdir),
     parentId: meta.parentSessionId ?? null,
+    ordinal: meta.ordinal ?? previous?.ordinal ?? null,
     pinned: meta.pinned,
     archived: meta.archived,
     channel: meta.channel !== undefined || (previous?.channel ?? false),
@@ -152,6 +155,7 @@ export function foldSidebarCard(card: SidebarCard | undefined, sessionId: string
         title: card.title,
         workdir: card.workdir,
         ...(card.parentId === null ? {} : { parentSessionId: card.parentId }),
+        ...(card.ordinal === null ? {} : { ordinal: card.ordinal }),
         pinned: card.pinned,
         archived: card.archived,
         createdAt: card.createdAt,
@@ -169,12 +173,48 @@ function failureOf(error: unknown): SidebarOutcome {
   return { ok: false, code: error instanceof ContractError ? error.code : null, message: messageOf(error) }
 }
 
-function threadSignalOf(payload: unknown): { projectId: string; threadId: string; status: SidebarThreadStatus } | null {
+function threadSignalOf(payload: unknown): { projectId: string; threadId: string; status: SidebarThreadStatus; reason: string | null } | null {
   if (typeof payload !== 'object' || payload === null) return null
-  const { projectId, threadId, status } = payload as Record<string, unknown>
+  const { projectId, threadId, status, reason } = payload as Record<string, unknown>
   if (typeof projectId !== 'string' || typeof threadId !== 'string' || typeof status !== 'string') return null
   if (!THREAD_STATUSES.has(status)) return null
-  return { projectId, threadId, status: status as SidebarThreadStatus }
+  return { projectId, threadId, status: status as SidebarThreadStatus, reason: typeof reason === 'string' ? reason : null }
+}
+
+/** 后端看板的一行 → 壳认的一行。纯函数。 */
+export function threadRowOf(row: ThreadRow): SidebarThreadRow {
+  return {
+    id: row.id,
+    ordinal: row.ordinal,
+    title: row.title,
+    status: row.status,
+    reason: row.reason ?? null,
+    summary: row.summary ?? null,
+    since: row.since,
+  }
+}
+
+/**
+ * 一个 `threads.status` 信号就地改那一行(纯函数):状态与原因照信号;卡住 / 完成的起始时刻先记成「此刻」(声明就是此刻
+ * 落账的,随后重拉的看板会给准数),别的状态没有起始时刻;摘要只在完成时留着。没有这一行(线程第一次被看到)就照
+ * 卡片现折一行。
+ */
+export function patchThreadRow(
+  row: SidebarThreadRow | undefined,
+  signal: { threadId: string; status: SidebarThreadStatus; reason: string | null },
+  card: SidebarCard | undefined,
+  now: number,
+): SidebarThreadRow {
+  const declared = signal.status === 'blocked' || signal.status === 'completed'
+  return {
+    id: signal.threadId,
+    ordinal: row?.ordinal ?? card?.ordinal ?? 0,
+    title: row?.title ?? card?.title ?? null,
+    status: signal.status,
+    reason: signal.status === 'blocked' || signal.status === 'failed' ? signal.reason : null,
+    summary: signal.status === 'completed' ? (row?.summary ?? null) : null,
+    since: declared ? (row?.status === signal.status ? row.since : now) : null,
+  }
 }
 
 const INITIAL_STATE: SessionSidebarState = {
@@ -203,6 +243,8 @@ export class NextSessionSidebar implements SessionSidebarBackend {
   #spaceId: string | null = null
   /** 问过看板的项目(每个项目只问一次;补齐时清空重问)。 */
   #boards = new Set<string>()
+  /** 要重拉看板的项目(信号就地改完之后,合并窗里重拉一次补准起始时刻与摘要)。 */
+  #boardTimers = new Map<string, ReturnType<typeof setTimeout>>()
   #disposed = false
 
   constructor(deps: Partial<NextSessionSidebarDeps> = {}) {
@@ -245,6 +287,8 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     for (const off of this.#offs.splice(0)) off()
     if (this.#refetchTimer !== null) clearTimeout(this.#refetchTimer)
     if (this.#dirsTimer !== null) clearTimeout(this.#dirsTimer)
+    for (const timer of this.#boardTimers.values()) clearTimeout(timer)
+    this.#boardTimers.clear()
     this.#refetchTimer = null
     this.#dirsTimer = null
   }
@@ -450,10 +494,10 @@ export class NextSessionSidebar implements SessionSidebarBackend {
   async #fetchBoard(projectId: string): Promise<void> {
     try {
       const board = await (await this.#deps.threads()).queries.board({ sessionId: projectId })
-      const statuses = new Map<string, SidebarThreadStatus>()
-      for (const row of board.threads) statuses.set(row.id, row.status)
+      const rows = new Map<string, SidebarThreadRow>()
+      for (const row of board.threads) rows.set(row.id, threadRowOf(row))
       const threads = new Map(this.store.getState().threads)
-      threads.set(projectId, statuses)
+      threads.set(projectId, rows)
       this.store.setState({ threads })
     } catch (error) {
       // 问不到就当没有线程在要人处理(不亮点);下一次补齐会再问。
@@ -467,6 +511,18 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     this.#boards.clear()
     void this.#load('resync')
     void this.#fetchDirs()
+  }
+
+  /** 合并窗里重拉一个项目的看板(信号之后补准时刻与摘要;线程建 / 改名之后补标题)。 */
+  #scheduleBoard(projectId: string): void {
+    if (this.#boardTimers.has(projectId) || this.#disposed) return
+    this.#boardTimers.set(
+      projectId,
+      setTimeout(() => {
+        this.#boardTimers.delete(projectId)
+        void this.#fetchBoard(projectId)
+      }, this.#deps.dirsWindowMs),
+    )
   }
 
   #scheduleRefetch(): void {
@@ -494,6 +550,7 @@ export class NextSessionSidebar implements SessionSidebarBackend {
         const created = foldSidebarCard(undefined, sessionId, record)
         this.#setCard(created)
         if (created.kind === 'project') this.#askBoards(new Map([[created.id, created]]))
+        if (created.parentId !== null) this.#scheduleBoard(created.parentId)
         if (created.parentId === null && created.kind !== 'chat') this.refreshDirs()
         return
       }
@@ -505,19 +562,24 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     if (record.seq > card.lastSeq + 1) this.#scheduleRefetch()
     this.#setCard(foldSidebarCard(card, sessionId, record))
     if (DIR_RECORDS.has(record.type) && card.kind !== 'chat' && card.parentId === null) this.refreshDirs()
+    // 线程改了名:看板那一行的标题跟着(重拉那个项目的看板,一并对齐别的格)。
+    if (card.parentId !== null && record.type === 'session/renamed') this.#scheduleBoard(card.parentId)
   }
 
   #onThreadStatus(payload: unknown): void {
     const signal = threadSignalOf(payload)
     if (!signal) return
-    const current = this.store.getState().threads
-    const before = current.get(signal.projectId)
-    if (before?.get(signal.threadId) === signal.status) return
-    const statuses = new Map(before ?? [])
-    statuses.set(signal.threadId, signal.status)
-    const threads = new Map(current)
-    threads.set(signal.projectId, statuses)
-    this.store.setState({ threads })
+    const state = this.store.getState()
+    const before = state.threads.get(signal.projectId)
+    const row = before?.get(signal.threadId)
+    if (!row || row.status !== signal.status || row.reason !== signal.reason) {
+      const rows = new Map(before ?? [])
+      rows.set(signal.threadId, patchThreadRow(row, signal, state.cards.get(signal.threadId), Date.now()))
+      const threads = new Map(state.threads)
+      threads.set(signal.projectId, rows)
+      this.store.setState({ threads })
+    }
+    this.#scheduleBoard(signal.projectId)
   }
 
   /* ── 就地改 ─────────────────────────────────────────────────────────── */
@@ -540,7 +602,7 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     this.#gone?.add(sessionId)
     const cards = new Map(state.cards)
     cards.delete(sessionId)
-    let threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadStatus>> = state.threads
+    let threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>> = state.threads
     if (card?.parentId && threads.get(card.parentId)?.has(sessionId)) {
       const statuses = new Map(threads.get(card.parentId))
       statuses.delete(sessionId)

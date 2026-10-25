@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SidebarCard, SidebarDir, SidebarThreadStatus } from '../data/sessions-sidebar'
+import type { SidebarCard, SidebarDir, SidebarThreadRow, SidebarThreadStatus } from '../data/sessions-sidebar'
 import {
   PROJECT_LIGHT,
   chatSections,
@@ -26,6 +26,7 @@ function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
     title: id,
     workdir: null,
     parentId: null,
+    ordinal: null,
     pinned: false,
     archived: false,
     channel: false,
@@ -39,7 +40,8 @@ function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
 const coding = (id: string, dir: string, patch: Partial<SidebarCard> = {}) => card(id, { kind: 'coding', workdir: dir, ...patch })
 const dir = (path: string, patch: Partial<SidebarDir> = {}): SidebarDir => ({ path, addedAt: null, activeAt: at(24), ...patch })
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id)
-const NO_THREADS = new Map<string, ReadonlyMap<string, SidebarThreadStatus>>()
+const NO_THREADS = new Map<string, ReadonlyMap<string, SidebarThreadRow>>()
+const row = (id: string, status: SidebarThreadStatus): SidebarThreadRow => ({ id, ordinal: 1, title: id, status, reason: null, summary: null, since: null })
 
 describe('sidebarModeOf —— 归哪种模式只看种类', () => {
   it('chat 进聊天;coding / project 进编程;带父项目的线程哪儿都不进', () => {
@@ -135,7 +137,7 @@ describe('codingGroups —— 编程按工作目录分组', () => {
   })
 
   it('项目那一行按线程状态亮点,组也跟着亮', () => {
-    const threads = new Map([['proj', new Map<string, SidebarThreadStatus>([['thread-1', 'blocked']])]])
+    const threads = new Map([['proj', new Map([['thread-1', row('thread-1', 'blocked')]])]])
     const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '', threads })
     expect(groups[1].rows[0].light).toBe('attention')
     expect(groups[1].light).toBe('attention')

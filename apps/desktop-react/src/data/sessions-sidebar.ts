@@ -30,6 +30,8 @@ export interface SidebarCard {
   readonly workdir: string | null
   /** 项目里的线程:父项目的 id;别的都是 `null`。 */
   readonly parentId: string | null
+  /** 线程在项目里的短号(T1、T2…,按建立顺序,后端写在 `session/created` 里);别的是 `null`。 */
+  readonly ordinal: number | null
   readonly pinned: boolean
   readonly archived: boolean
   /** 接 IM 的渠道会话(卡片上 `channel` 不为空)。 */
@@ -52,6 +54,24 @@ export interface SidebarDir {
 /** 线程的状态(与后端 `threads` 契约同名六种)。 */
 export type SidebarThreadStatus = 'running' | 'waiting-approval' | 'blocked' | 'completed' | 'failed' | 'idle'
 
+/**
+ * 看板上的一行(S4-b 笔 5b;后端 `threads.board` 那一行的壳形)。状态的来历见 `docs/design/rewrite-2026-10/project.md` §2:
+ * 等同意 / 进行中是核心事实(没有起始时刻),卡住 / 完成是线程自己的声明(`since` 是声明落账的时刻),失败是上一轮的收场。
+ */
+export interface SidebarThreadRow {
+  readonly id: string
+  /** 短号 T<n>。 */
+  readonly ordinal: number
+  readonly title: string | null
+  readonly status: SidebarThreadStatus
+  /** 卡住的原因 / 失败的报错;别的状态是 `null`。 */
+  readonly reason: string | null
+  /** 完成时的摘要;别的状态是 `null`。 */
+  readonly summary: string | null
+  /** 卡住 / 完成那条声明落账的时刻;别的状态是 `null`(后端不给)。 */
+  readonly since: number | null
+}
+
 export interface SessionSidebarState {
   /** `initial` = 第一页还没回来;`ready` = 手上至少有第一页。 */
   readonly phase: 'initial' | 'ready'
@@ -63,8 +83,8 @@ export interface SessionSidebarState {
   readonly cards: ReadonlyMap<string, SidebarCard>
   /** 当前空间的编程目录清单(后端缺省次序);还没拉到 / 刚换空间是 `null`。 */
   readonly dirs: { readonly spaceId: string; readonly items: readonly SidebarDir[] } | null
-  /** 项目 id → 它的线程 id → 状态(项目那一行亮不亮点读它)。 */
-  readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadStatus>>
+  /** 项目 id → 它的线程 id → 看板那一行(项目那一行亮不亮点、项目视图的看板、线程顶栏的状态都读它)。 */
+  readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>>
 }
 
 /**

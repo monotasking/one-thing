@@ -1,0 +1,26 @@
+/*
+ * 会话叶的外框(只在这一程有会话旁的东西时才在场,`session-asides.tsx`)。它替聊天区占住原来那一格:与 `.chatArea`
+ * 同一套「吃满、可以缩」的写法;聊天区装在 `.main` 那一格里照旧 `flex: 1`,右边的东西自己定宽。
+ */
+.frame {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* 聊天区那一格:吃掉右边那几样剩下的宽,而且许缩到比内容窄(长代码行不把看板挤出叶外)。 */
+.main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}

@@ -16,6 +16,7 @@ import { NEW_SESSION_KEY, SESSION_KIND, sessionIdOfRef } from '../session-ref'
 import { dropComposerDraft } from '../../composer/drafts'
 import { disposeComposerStore } from '../../composer/store'
 import { Composer } from '../../composer/components/Composer'
+import { SessionAsideFrame } from '../session-asides-index'
 import type { ContentRef } from '../../workbench/kinds'
 import s from './ChatLeaf.module.css'
 
@@ -102,32 +103,38 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
   }, [syncFromScroll])
 
   return (
-    <div className={s.chatArea} ref={areaRef}>
-      <SessionIdentity contentRef={contentRef} sessionId={sessionId} />
-      {/* 聊天区与输入框**各一界**:消息流炸了还能打字,输入框炸了还能读历史。 */}
-      <ErrorBoundary where="chat">
-        <ChatStream
-          sessionId={sessionId}
-          scrollRef={chatRef}
-          onScroll={onScroll}
-          flashMessageId={flashMessageId}
-        />
-      </ErrorBoundary>
-      <TocPanel sessionId={sessionId} currentIndex={currentIndex} onPick={pickTurn} />
-      {/*
-        * ── 输入框的**落位带**(W5-c 路线 A)────────────────────────────────
-        * 它绝对定位贴着这片叶的底,于是不占一格 flex,正文从玻璃底下流过。
-        * 两个属性各有一个读者,都不是样式:`data-composer-dock` 是外壳那条
-        * 「Dock 停底边时让位」规则的抓手(跨 CSS module 的类名会被哈希,所以按
-        * 属性选,与 `[data-panel-layer]` 同一个先例);`data-testid` 是三道真机门
-        * 的采样点。
-        */}
-      <div className={s.composerDock} ref={dockRef} data-composer-dock data-testid="composer-dock">
-        <ErrorBoundary where="composer">
-          <Composer sessionId={sessionId} owner={refId(contentRef)} />
+    /*
+     * 会话旁边的东西(项目的看板、线程的「← 项目名」……)由各自的模块登记、这里读表(`content/session-asides.tsx`):
+     * 这一程一样都没有时外框原样交回聊天区,DOM 与从前逐字相同。
+     */
+    <SessionAsideFrame sessionId={sessionId}>
+      <div className={s.chatArea} ref={areaRef}>
+        <SessionIdentity contentRef={contentRef} sessionId={sessionId} />
+        {/* 聊天区与输入框**各一界**:消息流炸了还能打字,输入框炸了还能读历史。 */}
+        <ErrorBoundary where="chat">
+          <ChatStream
+            sessionId={sessionId}
+            scrollRef={chatRef}
+            onScroll={onScroll}
+            flashMessageId={flashMessageId}
+          />
         </ErrorBoundary>
+        <TocPanel sessionId={sessionId} currentIndex={currentIndex} onPick={pickTurn} />
+        {/*
+          * ── 输入框的**落位带**(W5-c 路线 A)────────────────────────────────
+          * 它绝对定位贴着这片叶的底,于是不占一格 flex,正文从玻璃底下流过。
+          * 两个属性各有一个读者,都不是样式:`data-composer-dock` 是外壳那条
+          * 「Dock 停底边时让位」规则的抓手(跨 CSS module 的类名会被哈希,所以按
+          * 属性选,与 `[data-panel-layer]` 同一个先例);`data-testid` 是三道真机门
+          * 的采样点。
+          */}
+        <div className={s.composerDock} ref={dockRef} data-composer-dock data-testid="composer-dock">
+          <ErrorBoundary where="composer">
+            <Composer sessionId={sessionId} owner={refId(contentRef)} />
+          </ErrorBoundary>
+        </div>
       </div>
-    </div>
+    </SessionAsideFrame>
   )
 }
 

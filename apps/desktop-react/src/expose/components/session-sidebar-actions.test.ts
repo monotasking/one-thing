@@ -17,7 +17,7 @@ const OK: SidebarOutcome = { ok: true }
 
 function card(patch: Partial<SidebarCard> = {}): SidebarCard {
   return {
-    id: 's1', kind: 'coding', spaceId: 'default', title: '排查 vite', workdir: '/w', parentId: null, pinned: false,
+    id: 's1', kind: 'coding', spaceId: 'default', title: '排查 vite', workdir: '/w', parentId: null, ordinal: null, pinned: false,
     archived: false, channel: false, createdAt: 1, updatedAt: 2, lastSeq: 3, ...patch,
   }
 }

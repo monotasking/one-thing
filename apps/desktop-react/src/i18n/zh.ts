@@ -685,6 +685,25 @@ export const zh = {
   'sessionSidebar.error.spaceNotFound': '这个空间已经不在了。',
   'sessionSidebar.error.spaceDeleting': '这个空间正在删,不能往里加东西。',
 
+  /* ── 项目视图(S4-b 笔 5b,交接 U59 ①;文案照样例页)──────────────────────────────
+   * 看板在项目会话的聊天右边一列;线程会话的聊天顶上一条「← 项目名 | T3 标题」。 */
+  'projectView.board': '线程',
+  'projectView.boardLabel': '线程看板',
+  'projectView.loading': '正在读看板…',
+  'projectView.empty': '还没有线程。在主聊天里让它开一个。',
+  'projectView.back': '回到 {name}',
+  'projectView.projectFallback': '项目',
+  'projectView.state.waiting': '等你同意',
+  'projectView.state.blocked': '卡住',
+  'projectView.state.failed': '失败',
+  'projectView.state.running': '进行中',
+  'projectView.state.idle': '空闲',
+  'projectView.state.completed': '完成',
+  'projectView.duration.under5': '不到 5 分钟',
+  'projectView.duration.minutes': '{n} 分钟',
+  'projectView.duration.hours': '{n} 小时',
+  'projectView.duration.days': '{n} 天',
+
   /* ── 组列表视图 09-04 退役(方向 A:总览与组列表合并成一张树)──────────
    * `list.*` 六条与 `expose.sessionCount*` 两条随 `ListView` 一起删:
    * 没有第二屏了,也没有一处再写「N 会话」(08-30 计数禁令)。 */

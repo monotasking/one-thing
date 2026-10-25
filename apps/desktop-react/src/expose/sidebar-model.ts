@@ -1,4 +1,4 @@
-import type { SidebarCard, SidebarDir, SidebarThreadStatus } from '../data/sessions-sidebar'
+import type { SidebarCard, SidebarDir, SidebarThreadRow, SidebarThreadStatus } from '../data/sessions-sidebar'
 import { dayDistance } from './sections'
 import { relativeTime, type RelativeTimeLabel } from './transitions'
 
@@ -129,6 +129,11 @@ export function chatSections(
   }))
 }
 
+/** 一个项目看板上各行的状态。 */
+export function statusesOf(rows: ReadonlyMap<string, SidebarThreadRow> | undefined): SidebarThreadStatus[] | undefined {
+  return rows ? [...rows.values()].map((row) => row.status) : undefined
+}
+
 /** 一个项目的线程状态 → 那一行亮不亮、亮哪一种(有要你处理的就是 `attention`)。 */
 export function projectLight(statuses: Iterable<SidebarThreadStatus> | undefined): ProjectLight | null {
   if (!statuses) return null
@@ -153,7 +158,7 @@ export function codingGroups(
   options: {
     readonly spaceId: string
     readonly query: string
-    readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadStatus>>
+    readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>>
   },
 ): DirGroup[] {
   const listed = new Set(dirs)
@@ -169,7 +174,7 @@ export function codingGroups(
     if (sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
     if (card.workdir === null || !listed.has(card.workdir)) continue
     const at = card.kind === 'project' ? Math.max(card.updatedAt, threadAt.get(card.id) ?? 0) : card.updatedAt
-    const light = card.kind === 'project' ? projectLight(options.threads.get(card.id)?.values()) : null
+    const light = card.kind === 'project' ? projectLight(statusesOf(options.threads.get(card.id))) : null
     const rows = rowsByDir.get(card.workdir) ?? []
     rows.push({ id: card.id, card, at, light })
     rowsByDir.set(card.workdir, rows)

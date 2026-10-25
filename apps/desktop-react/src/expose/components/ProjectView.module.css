@@ -1,0 +1,217 @@
+/*
+ * 项目视图(S4-b 笔 5b;样例页 `docs/session-list-proposal-2026-10.html` 的「看板 · 候选 A:主聊天右边一列」与线程视图的顶带)。
+ * 几何原样照样例页,数一律经 tokens(`--project-*` 那一节)。
+ */
+
+/* ── 看板:聊天右边一列,一直在 ───────────────────────────────────────────────
+ * 宽随会话叶:占 28%,夹在 240–320 之间(900 宽的窗里会话叶约 640,夹到 240,聊天区还有 400 —— 样例页那一形)。
+ * 一列自己滚,线程多了不撑高聊天区。 */
+.board {
+  flex: none;
+  width: var(--project-board-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border-left: var(--bw-1) solid var(--line-1);
+}
+
+.boardHead {
+  flex: none;
+  height: var(--topbar-h);
+  padding: 0 var(--sp-4);
+}
+
+/* 节名那一档的字(与会话列表的节头同一套:小一档、加重、拉开字距、淡一档的墨)。 */
+.boardHeadLabel {
+  font-size: var(--fs-meta);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.boardList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--expose-row-gap);
+  padding: 0 var(--sp-2) var(--sp-4);
+}
+
+.boardNote {
+  margin: 0;
+  padding: var(--sp-5) var(--sp-3);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* 一行两行字;整行是一颗结构性按钮(`ui/ButtonBase` 只清 UA,皮肤在这里)。 */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--project-row-pad-top) var(--sp-2) var(--project-row-pad-bottom);
+  border-radius: var(--r-1);
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.row:hover {
+  background: var(--st-hover);
+}
+
+.mark {
+  flex: none;
+  width: var(--expose-glyph-w);
+  height: var(--project-title-lh);
+  display: grid;
+  place-items: center;
+}
+
+.check {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--ok);
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rowTitleLine {
+  display: flex;
+  align-items: baseline;
+  gap: var(--project-inline-gap);
+  min-width: 0;
+  line-height: var(--project-title-lh);
+}
+
+.ordinal {
+  flex: none;
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-label);
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-status='completed'] .rowTitle {
+  color: var(--text-2);
+}
+
+/* 状态字 + 细节最多两行(原因长了收成省略号,全文在线程里)。 */
+.rowStatusLine {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.rowStatus {
+  color: var(--text-2);
+}
+
+.row[data-attn] .rowStatus {
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+/* ── 线程顶栏:「← 项目名 | T3 标题」,右边此刻的状态 ───────────────────────────── */
+.band {
+  flex: none;
+  height: var(--topbar-h);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-3);
+  border-bottom: var(--bw-1) solid var(--line-1);
+}
+
+.back {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: var(--project-back-max-w);
+  height: var(--tab-soft-h);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2) 0 var(--project-inline-gap);
+  border-radius: var(--tab-soft-r);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.back:hover {
+  background: var(--tab-soft-hover-face);
+  color: var(--text-1);
+}
+
+.backIcon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.backName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sep {
+  flex: none;
+  width: var(--bw-1);
+  height: var(--project-sep-h);
+  margin: 0 var(--sp-1);
+  background: var(--line-2);
+}
+
+.threadName {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bandStatus {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--project-inline-gap);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.bandStatus .mark {
+  height: var(--expose-glyph-w);
+}

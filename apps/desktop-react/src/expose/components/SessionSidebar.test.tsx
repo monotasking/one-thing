@@ -15,7 +15,7 @@ import { SessionSidebar } from './SessionSidebar'
 const now = Date.now()
 function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
   return {
-    id, kind: 'chat', spaceId: 'default', title: id, workdir: null, parentId: null, pinned: false, archived: false,
+    id, kind: 'chat', spaceId: 'default', title: id, workdir: null, parentId: null, ordinal: null, pinned: false, archived: false,
     channel: false, createdAt: now - 1000, updatedAt: now - 1000, lastSeq: 1, ...patch,
   }
 }
@@ -27,7 +27,7 @@ function fakeBackend(cards: SidebarCard[], dirs: string[]) {
     error: null,
     cards: new Map(cards.map((c) => [c.id, c])),
     dirs: { spaceId: 'default', items: dirs.map((path) => ({ path, addedAt: null, activeAt: now })) },
-    threads: new Map([['proj', new Map([['t1', 'waiting-approval' as const]])]]),
+    threads: new Map([['proj', new Map([['t1', { id: 't1', ordinal: 1, title: '线程', status: 'waiting-approval' as const, reason: null, summary: null, since: null }]])]]),
   }))
   const ok = vi.fn(async (): Promise<SidebarOutcome> => ({ ok: true }))
   return {
