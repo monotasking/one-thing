@@ -44,6 +44,8 @@ const ALL_IDS: readonly FocusScopeId[] = [
   // 一格内嵌浏览器(B2,2026-09-12)。
   'browser',
   'dock',
+  // 项目会话右边那条抽屉(10-25 方案一)。
+  'projectDrawer',
   // 拼贴树里的一片叶(W1)。
   'leaf',
   'stage-layer',
@@ -62,7 +64,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
 ]
 
 describe('FOCUS_SCOPES 封闭表', () => {
-  it('29 格(待办两格是第 28 / 29 格),一格不多一格不少', () => {
+  it('30 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格),一格不多一格不少', () => {
     expect(FOCUS_SCOPE_LIST.map((s) => s.id).sort()).toEqual([...ALL_IDS].sort())
   })
 
@@ -124,6 +126,8 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
     expect(focusScopeAnswersOf('expose').map((a) => a.command)).toEqual([
       'expose.pin',
       'content.new',
+      // 10-25 方案一:列表顶上「搜索 ⌘F」那一行(新会话列表交这一格,旧树不交)。
+      'view.find',
     ])
     // composer 只答那一条(它没有「这一排标签」,所以不答 `tab.*`)。
     expect(focusScopeAnswersOf('composer').map((a) => a.command)).toEqual(['content.new'])

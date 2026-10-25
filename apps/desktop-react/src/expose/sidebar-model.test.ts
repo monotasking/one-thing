@@ -2,18 +2,22 @@ import { describe, expect, it } from 'vitest'
 import type { SidebarCard, SidebarDir, SidebarThreadRow, SidebarThreadStatus } from '../data/sessions-sidebar'
 import {
   PROJECT_LIGHT,
+  PROJECTS_HEAD_ID,
   chatSections,
   codingGroups,
   dirHeadOf,
+  dirsByRecentUse,
+  isHeadId,
   matchesQuery,
   orderDirs,
   projectLight,
+  projectRows,
   rowTimeLabel,
   sidebarModeOf,
   visibleNodes,
 } from './sidebar-model'
 
-/** 新会话列表的分组与排序(S4-b 笔 5;交接 U58,样例页)。全是纯函数。 */
+/** 新会话列表的分组与排序(S4-b 笔 5;交接 U58 / U60,样例页方案一)。全是纯函数。 */
 
 const NOW = new Date(2026, 9, 24, 15, 40).getTime()
 const at = (day: number, h = 12, mi = 0) => new Date(2026, 9, day, h, mi).getTime()
@@ -97,13 +101,14 @@ describe('chatSections —— 聊天按日期分节:置顶 / 今天 / 昨天 / �
   })
 })
 
-describe('codingGroups —— 编程按工作目录分组', () => {
-  const dirs = ['/w/alpha', '/w/beta', '/w/empty']
+describe('codingGroups —— 编程按工作目录分组(组里只有普通编程会话)', () => {
+  const dirs = ['/w/alpha', '/w/beta', '/w/empty', '/w/proj-only']
   const cards = [
     coding('a-old', '/w/alpha', { updatedAt: at(20) }),
     coding('a-new', '/w/alpha', { updatedAt: at(24, 15) }),
     coding('a-pinned', '/w/alpha', { pinned: true, updatedAt: at(5) }),
     card('proj', { kind: 'project', workdir: '/w/beta', updatedAt: at(10) }),
+    card('proj-2', { kind: 'project', workdir: '/w/proj-only', updatedAt: at(9) }),
     coding('b-session', '/w/beta', { updatedAt: at(23) }),
     coding('thread-1', '/w/beta', { parentId: 'proj', updatedAt: at(24, 15, 30) }),
     coding('hidden', '/w/gone'),
@@ -111,46 +116,83 @@ describe('codingGroups —— 编程按工作目录分组', () => {
     card('chat'),
   ]
 
-  it('一个目录一组,次序就是交进来的目录次序;没有行的目录照样成组', () => {
-    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '', threads: NO_THREADS })
-    expect(groups.map((g) => g.dir)).toEqual(['/w/alpha', '/w/beta', '/w/empty'])
+  it('一个目录一组,次序就是交进来的目录次序;没有会话的目录照样成组(只有项目的目录也是,组里空着)', () => {
+    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '' })
+    expect(groups.map((g) => g.dir)).toEqual(['/w/alpha', '/w/beta', '/w/empty', '/w/proj-only'])
     expect(groups[2].rows).toEqual([])
+    expect(groups[3].rows).toEqual([])
   })
 
   it('组里置顶的在最上,其余按最近活动排', () => {
-    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '', threads: NO_THREADS })
+    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '' })
     expect(ids(groups[0].rows)).toEqual(['a-pinned', 'a-new', 'a-old'])
   })
 
-  it('项目是它目录组里的一行,活动算上它的线程;线程自己不进侧栏', () => {
-    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '', threads: NO_THREADS })
-    expect(ids(groups[1].rows)).toEqual(['proj', 'b-session'])
-    expect(groups[1].rows[0].at).toBe(at(24, 15, 30))
-    expect(groups.flatMap((g) => ids(g.rows))).not.toContain('thread-1')
+  it('项目不进任何目录组(U60);线程也不进', () => {
+    const all = codingGroups(cards, dirs, { spaceId: 'default', query: '' }).flatMap((g) => ids(g.rows))
+    expect(all).not.toContain('proj')
+    expect(all).not.toContain('proj-2')
+    expect(all).not.toContain('thread-1')
+    expect(ids(codingGroups(cards, dirs, { spaceId: 'default', query: '' })[1].rows)).toEqual(['b-session'])
   })
 
   it('工作目录不在清单里(移除隐藏的)的会话不出现;归档的不出现', () => {
-    const all = codingGroups(cards, dirs, { spaceId: 'default', query: '', threads: NO_THREADS }).flatMap((g) => ids(g.rows))
+    const all = codingGroups(cards, dirs, { spaceId: 'default', query: '' }).flatMap((g) => ids(g.rows))
     expect(all).not.toContain('hidden')
     expect(all).not.toContain('archived')
     expect(all).not.toContain('chat')
   })
 
-  it('项目那一行按线程状态亮点,组也跟着亮', () => {
-    const threads = new Map([['proj', new Map([['thread-1', row('thread-1', 'blocked')]])]])
-    const groups = codingGroups(cards, dirs, { spaceId: 'default', query: '', threads })
-    expect(groups[1].rows[0].light).toBe('attention')
-    expect(groups[1].light).toBe('attention')
-    expect(groups[0].light).toBeNull()
-  })
-
   it('筛选:目录路径挑中就整组留着;否则只留标题挑中的行,空组不出', () => {
-    const byDir = codingGroups(cards, dirs, { spaceId: 'default', query: 'alpha', threads: NO_THREADS })
+    const byDir = codingGroups(cards, dirs, { spaceId: 'default', query: 'alpha' })
     expect(byDir.map((g) => g.dir)).toEqual(['/w/alpha'])
     expect(byDir[0].rows).toHaveLength(3)
-    const byTitle = codingGroups(cards, dirs, { spaceId: 'default', query: 'b-sess', threads: NO_THREADS })
+    const byTitle = codingGroups(cards, dirs, { spaceId: 'default', query: 'b-sess' })
     expect(byTitle.map((g) => g.dir)).toEqual(['/w/beta'])
     expect(ids(byTitle[0].rows)).toEqual(['b-session'])
+  })
+})
+
+describe('projectRows —— 编程模式最上面那一节「项目」', () => {
+  const cards = [
+    card('p-old', { kind: 'project', workdir: '/w/beta', updatedAt: at(10) }),
+    card('p-new', { kind: 'project', workdir: '/w/unlisted', updatedAt: at(20) }),
+    card('p-pinned', { kind: 'project', workdir: '/w/beta', pinned: true, updatedAt: at(2) }),
+    card('p-archived', { kind: 'project', workdir: '/w/beta', archived: true }),
+    card('p-other-space', { kind: 'project', workdir: '/w/beta', spaceId: 'work' }),
+    coding('t-1', '/w/beta', { parentId: 'p-old', updatedAt: at(24, 15, 30) }),
+    coding('plain', '/w/beta'),
+    card('chat'),
+  ]
+
+  it('一个项目一行(工作目录在不在清单上都列);置顶在上,其余按最近活动,活动算上线程', () => {
+    const rows = projectRows(cards, { spaceId: 'default', query: '', threads: NO_THREADS })
+    expect(ids(rows)).toEqual(['p-pinned', 'p-old', 'p-new'])
+    expect(rows[1].at).toBe(at(24, 15, 30))
+  })
+
+  it('归档的、别的空间的、普通编程会话、线程、聊天都不在这一节', () => {
+    const rows = ids(projectRows(cards, { spaceId: 'default', query: '', threads: NO_THREADS }))
+    for (const id of ['p-archived', 'p-other-space', 't-1', 'plain', 'chat']) expect(rows).not.toContain(id)
+  })
+
+  it('按线程状态亮点', () => {
+    const threads = new Map([['p-old', new Map([['t-1', row('t-1', 'blocked')]])]])
+    const rows = projectRows(cards, { spaceId: 'default', query: '', threads })
+    expect(rows.find((r) => r.id === 'p-old')?.light).toBe('attention')
+    expect(rows.find((r) => r.id === 'p-new')?.light).toBeNull()
+  })
+
+  it('筛选按标题', () => {
+    expect(ids(projectRows(cards, { spaceId: 'default', query: 'p-n', threads: NO_THREADS }))).toEqual(['p-new'])
+  })
+})
+
+describe('dirsByRecentUse —— 「新会话」菜单里目录按最近用过排', () => {
+  it('目录里最近一条普通编程会话的活动在前;没有会话的按它的活动 / 加进来的时刻;同刻按路径', () => {
+    const dirs = [dir('/a', { activeAt: at(1) }), dir('/b', { activeAt: at(1) }), dir('/c', { addedAt: at(22), activeAt: 0 })]
+    const cards = [coding('x', '/a', { updatedAt: at(24) }), coding('y', '/b', { updatedAt: at(3) }), card('p', { kind: 'project', workdir: '/b', updatedAt: at(24, 20) })]
+    expect(dirsByRecentUse(dirs, cards)).toEqual(['/a', '/c', '/b'])
   })
 })
 
@@ -213,10 +255,20 @@ describe('其余几只小函数', () => {
     expect(matchesQuery(null, 'x')).toBe(false)
   })
 
-  it('visibleNodes:收起的节只剩节头;空目录组有一行「在这里开始」', () => {
+  it('visibleNodes:收起的节只剩节头;编程模式项目那一节在最上,空目录组只有组头', () => {
     const chat = chatSections([card('a', { updatedAt: at(24) }), card('b', { updatedAt: at(10) })], { spaceId: 'default', now: NOW, query: '' })
-    expect(visibleNodes('chat', chat, [], { 'chat:earlier': true }).map((n) => n.id)).toEqual(['chat:today', 'a', 'chat:earlier'])
-    const groups = codingGroups([], ['/empty'], { spaceId: 'default', query: '', threads: NO_THREADS })
-    expect(visibleNodes('coding', [], groups, {}).map((n) => n.kind)).toEqual(['head', 'start'])
+    expect(visibleNodes('chat', chat, [], [], { 'chat:earlier': true }).map((n) => n.id)).toEqual(['chat:today', 'a', 'chat:earlier'])
+    const projects = projectRows([card('p', { kind: 'project', workdir: '/w' })], { spaceId: 'default', query: '', threads: NO_THREADS })
+    const groups = codingGroups([coding('s', '/w')], ['/w', '/empty'], { spaceId: 'default', query: '' })
+    expect(visibleNodes('coding', [], projects, groups, {}).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'p', 'dir:/w', 's', 'dir:/empty'])
+    expect(visibleNodes('coding', [], projects, groups, { [PROJECTS_HEAD_ID]: true }).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'dir:/w', 's', 'dir:/empty'])
+    expect(visibleNodes('coding', [], [], groups, {}).map((n) => n.id)[0]).toBe('dir:/w')
+  })
+
+  it('isHeadId:三种节头认得出,会话 id 不算', () => {
+    expect(isHeadId('chat:today')).toBe(true)
+    expect(isHeadId('dir:/w')).toBe(true)
+    expect(isHeadId(PROJECTS_HEAD_ID)).toBe(true)
+    expect(isHeadId('6f2c-session')).toBe(false)
   })
 })

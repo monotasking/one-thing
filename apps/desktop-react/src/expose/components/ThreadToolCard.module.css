@@ -1,0 +1,53 @@
+/*
+ * 「开了线程」那张卡上线程那一行自己的几格(10-25 方案一)。卡、行、头、图标位与忙碌时的呼吸读的是工具卡那一份
+ * (`content/tools/ToolCard.module.css`),这里只有工具卡没有的:短号、标题、状态字、›、选中底。
+ */
+
+/* 行首记号坐在工具图标那一格的位上:与工具卡别的行图标同宽同高(压过记号自己在看板里那一档尺寸)。 */
+.row > .mark {
+  width: var(--fs-body);
+  height: var(--fs-body);
+}
+
+.ordinal {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-label);
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-status='completed'] .title {
+  color: var(--text-2);
+}
+
+.status {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.chev {
+  flex: none;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--text-4);
+}
+
+/* 正在抽屉里看的那一行(状态色只上记号,选中只换底 —— 与列表的选中同一格)。 */
+.row[aria-current='true'] {
+  background: var(--st-sel);
+}
+
+.row[aria-current='true']:hover {
+  background: var(--st-sel-hover);
+}

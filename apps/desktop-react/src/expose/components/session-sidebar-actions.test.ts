@@ -8,7 +8,7 @@ import { useSessionSidebarUi } from '../sidebar-store'
 import { createSidebarActions, type SidebarActionEnv } from './session-sidebar-actions'
 
 /**
- * 新会话列表上的动作(S4-b 笔 5):点了之后数据怎么走 —— 调哪一口写、成了播什么、没成弹什么(按错误码转人话)、
+ * 新会话列表上的动作(S4-b 笔 5;10-25 方案一加「在某目录开项目」):点了之后数据怎么走 —— 调哪一口写、成了播什么、没成弹什么(按错误码转人话)、
  * 新建走哪一条、加目录走系统对话框。数据层与环境都是假的,不起组件树。
  */
 
@@ -130,6 +130,16 @@ describe('createSidebarActions', () => {
     await actions.newCodingIn('/w')
     expect(env.newSession).toHaveBeenLastCalledWith('/w')
     expect(useSessionSidebarUi.getState().collapsed['dir:/w']).toBeUndefined()
+    expect(backend.refreshDirs).toHaveBeenCalledTimes(1)
+  })
+
+  it('在某目录开项目:走同一个建会话入口、带上项目这一种,展开「项目」那一节,建成后重拉目录清单', async () => {
+    const backend = fakeBackend()
+    const env = fakeEnv()
+    useSessionSidebarUi.setState({ collapsed: { 'coding:projects': true } })
+    await createSidebarActions(backend, env).newProjectIn('/w')
+    expect(env.newSession).toHaveBeenLastCalledWith('/w', { sessionKind: 'project' })
+    expect(useSessionSidebarUi.getState().collapsed['coding:projects']).toBeUndefined()
     expect(backend.refreshDirs).toHaveBeenCalledTimes(1)
   })
 

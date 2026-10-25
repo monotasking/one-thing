@@ -98,9 +98,16 @@ import {
   LogIn,
   // A5-b:会话侧栏「从 Agent 导入…」那一行(一只箭头进一格盒:把外面存着的东西收进来)。
   Import,
-  // S4-b 笔 5 新会话列表:项目那一行的看板(三列卡片)、列表底下「添加目录…」(一只文件夹带加号)。
-  Kanban,
+  // S4-b 笔 5 新会话列表:「添加工作目录」那一行(一只文件夹带加号)。
   FolderPlus,
+  // 10-25 方案一侧栏:「新会话」那一行(一支笔落在方框上)、模式钮的「编程」那一段(尖括号带一道斜线)、
+  // 项目那一行(一块分了顶栏与左栏的面板 —— 项目是主聊天加一块看板,样例页的那一枚)。
+  SquarePen,
+  CodeXml,
+  PanelsTopLeft,
+  // 10-25 方案一项目抽屉:顶带右端「看板」开关(一块右边带一栏的面板)、主聊天里「开了线程」那张卡的头(一根分出去的枝)。
+  PanelRight,
+  GitBranch,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -215,6 +222,8 @@ const REGISTRY: Record<string, LucideIcon> = {
   Gauge,
   Sparkles,
   Trash2,
+  // 「开了线程」那张工具卡(线程呈现器按名字认它,10-25 方案一)。
+  GitBranch,
 }
 
 export function resolveIcon(name: string): LucideIcon {
@@ -289,10 +298,16 @@ export {
   CircleUserRound,
   LogIn,
   Import,
-  /* 新会话列表(S4-b 笔 5)的行首字形:编程会话是一枚终端提示符,项目是一块看板;目录与「添加目录…」。 */
+  /* 新会话列表(S4-b 笔 5)的行首字形:编程会话是一枚终端提示符;目录与「添加工作目录」。 */
   Terminal,
-  Kanban,
   Folder,
   FolderPlus,
+  /* 10-25 方案一侧栏:新会话那一行、模式钮的编程段、项目那一行。 */
+  SquarePen,
+  CodeXml,
+  PanelsTopLeft,
+  /* 10-25 方案一项目抽屉:顶带右端的开关、「开了线程」那张卡的头。 */
+  PanelRight,
+  GitBranch,
 }
 export type { LucideIcon }

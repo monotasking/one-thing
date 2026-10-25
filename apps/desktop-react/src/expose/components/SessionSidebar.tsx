@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
-import { Ellipsis, FolderPlus, Kanban, MessageSquare, Pin, Plus, Terminal, type LucideIcon } from '../../components/icons'
+import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { usePanelVisibility } from '../../content/visibility'
 import { sessionRefOf } from '../../content/session-ref'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
@@ -9,10 +9,14 @@ import type { SessionSidebarBackend, SidebarCard } from '../../data/sessions-sid
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
 import { useT, type MessageKey, type TFn } from '../../i18n'
+import { currentKeymapPlatform, useKeymapState } from '../../keymap/store'
+import { effectiveCombos, formatCombo } from '../../keymap/transitions'
+import type { CommandId } from '../../keymap/types'
 import { canRunClientActions } from '../../platform/host'
 import { perfMark } from '../../services/perf'
 import { IconButton } from '../../ui/IconButton'
-import { Menu, MenuItem, MenuNote, MenuSeparator } from '../../ui/Menu'
+import { Kbd } from '../../ui/Kbd'
+import { Menu, MenuItem, MenuNote, MenuSection, MenuSeparator } from '../../ui/Menu'
 import { useContentDrag } from '../../workbench/useContentDrag'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { exposeIntentOf, stepRowIndex } from '../keys'
@@ -22,10 +26,13 @@ import {
   codingGroups,
   dirHeadId,
   dirHeadOf,
+  dirsByRecentUse,
+  isHeadId,
   orderDirs,
+  projectRows,
+  PROJECTS_HEAD_ID,
   rowTimeLabel,
   sidebarModeOf,
-  startNodeId,
   visibleNodes,
   type ChatSection,
   type ChatSectionId,
@@ -46,18 +53,20 @@ import { SessionModeTabs } from './SessionModeTabs'
 import { SessionRow } from './SessionRow'
 import { createSidebarActions } from './session-sidebar-actions'
 import { formatRelativeTime } from './session-time'
-import ev from './ExposeView.module.css'
-import navStyles from './NavRows.module.css'
 import tree from './SessionTree.module.css'
 import s from './SessionSidebar.module.css'
 
 /**
- * **新会话列表**(S4-b 笔 5;交接 U54 ⑥ / **U58**,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §5,
- * 样例页 `docs/session-list-proposal-2026-10.html`)。开关 `ONETHING_BACKEND_NEXT=1` 时会话总览这块瓦画它,
+ * **新会话列表**(S4-b 笔 5;交接 U54 ⑥ / U58 / **U60**,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §5,
+ * 样例页 `docs/ui-proposals-2026-10-25.html` 方案一)。开关 `ONETHING_BACKEND_NEXT=1` 时会话总览这块瓦画它,
  * 关着时照旧是旧的那棵树(选择在 `ExposeView`,判据只在数据层的 `sessionSidebar()`)。
  *
- * 一层分组:顶上「聊天 | 编程」(`SessionModeTabs`,常态坐在檐上),下面一行「新聊天 / 新编程会话…」与「筛选」,
- * 再下面是那一种模式的列表 —— 聊天按日期分节,编程按工作目录分组(分组与排序全在 `sidebar-model.ts` 的纯函数里)。
+ * 一层分组:红绿灯右边一枚「聊天 / 编程」图标分段钮(`SessionModeTabs`,常态坐在檐上);列表顶上几行**功能行**——
+ * 「新会话 ⌘N」(聊天模式叫「新聊天」;编程模式点它先问放在哪个目录,下面还能在某个目录开项目)、「添加工作目录」
+ * (只在编程模式、而且这台客户端开得出系统选目录框时)、「搜索 ⌘F」(点了原地变成输入框);再下面是那一种模式的
+ * 列表 —— 聊天按日期分节;编程最上面一节「项目」(一个项目一行,不进目录组),下面按工作目录分组,组里只有普通
+ * 编程会话(分组与排序全在 `sidebar-model.ts` 的纯函数里)。行高 28、行与行之间零间隙(`--sidebar-row-h` /
+ * `--sidebar-row-gap`,在这块面的根上把旧树那几格改写成它们)。
  * 行、节头、动作表、改名框、导航行、错误行都是旧树那几件(`SessionRow` / `SectionHead` / `SessionActionsMenu` /
  * `SessionRename` / `NavRow` / `ListErrorLine`),新列表只在它们身上加了几格可选参数,不另起一套。
  *
@@ -66,13 +75,15 @@ import s from './SessionSidebar.module.css'
  *     (幂等)并盯当前空间。**两种模式的列表都常驻**,切模式只翻显隐(`content-visibility: hidden` + `inert`),
  *     所以切换当帧、各自的滚动位置留着;卸载只在这块瓦关掉时。
  *  ② UI 生命状态:首载(第一页还没回来,一行「正在读会话…」)/ 有了第一页就上屏、其余页空闲时补(行集增长
- *     不触发滚动)/ 空(聊天:还没有聊天;编程:还没有目录)/ 筛选没中 / 错误(手上有卡片时是列表上方一行
+ *     不触发滚动)/ 空(聊天:还没有聊天;编程:没有项目也没有目录;没有项目时「项目」那一节整节不出;空目录组
+ *     只有组头、组头的 + 常显)/ 筛选没中 / 错误(手上有卡片时是列表上方一行
  *     并存的读数,一张都没有时是整块的「没连上」)/ 超量(600 多张卡:行是 `memo` 的、每格 prop 都稳,
  *     行本身 `content-visibility: auto`,门量过切模式与滚动)。
  *  ③ UI 交互状态:行 rest / hover(CSS)/ 选中(= 聊天区在看的那一条,线程算它的项目)/ 键盘位(柔光环,只在
- *     用键盘走过之后亮)/ 菜单开着(⋯ 常显)/ 改名中;节头 rest / hover / 收起(▸ 常显)/ 收起且组里有项目亮点
- *     (头上替它亮);目录组头悬停出 + 与 ⋯,⋯ 与右键同一张表。写动作的结局:成了就地改那一格(数据层),
- *     没成弹一条通知(`session-sidebar-actions.ts`)。
+ *     用键盘走过之后亮)/ 菜单开着(⋯ 常显)/ 改名中;项目行悬停出完整工作目录;节头 rest / hover / 收起(▸ 常显);
+ *     目录组头的箭头紧跟名字(收起常显朝右、展开悬停才出朝下),悬停出 +(空组常显)与完整路径,动作表走右键 /
+ *     ⇧F10;功能行 rest / hover / 「新会话」的菜单开着 / 搜索行开着(输入框)。写动作的结局:成了就地改那一格
+ *     (数据层),没成弹一条通知(`session-sidebar-actions.ts`)。
  */
 
 /** 聊天节的名字(节头不带计数)。 */
@@ -83,11 +94,10 @@ const CHAT_SECTION_LABEL: Readonly<Record<ChatSectionId, MessageKey>> = {
   earlier: 'sessionSidebar.sectionEarlier',
 }
 
-/** 行首字形:聊天是最弱那一档的气泡;编程会话是提示符,置顶了换成一枚图钉(深一档);项目是看板。 */
+/** 行首字形:聊天是最弱那一档的气泡;编程会话是提示符,置顶了换成一枚图钉(深一档);项目是一块面板(样例页)。 */
 const CHAT_MARK = { icon: MessageSquare, tone: 'faint' } as const
 const CODING_MARK = { icon: Terminal, tone: 'faint' } as const
 const PINNED_MARK = { icon: Pin, tone: 'strong' } as const
-const START_MARK = { icon: Plus, tone: 'faint' } as const
 
 const LIGHT_TONE: Readonly<Record<ProjectLight, 'warn' | 'bad'>> = { attention: 'warn', failed: 'warn' }
 const LIGHT_LABEL: Readonly<Record<ProjectLight, MessageKey>> = {
@@ -96,6 +106,18 @@ const LIGHT_LABEL: Readonly<Record<ProjectLight, MessageKey>> = {
 }
 
 const noop = () => undefined
+
+/** 功能行行尾那一小格:这条命令此刻真绑着的键(用户改过绑就跟着变;解绑了就不画 —— 画一个按不出来的键是在说谎)。 */
+function useComboHint(command: CommandId) {
+  const keymap = useKeymapState()
+  const combo = effectiveCombos(keymap, command)[0] ?? null
+  if (!combo) return undefined
+  return (
+    <Kbd look="plain" className={s.hint}>
+      {formatCombo(combo, currentKeymapPlatform()).join('')}
+    </Kbd>
+  )
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -114,7 +136,7 @@ type MenuState =
   | { readonly kind: 'row'; readonly id: string; readonly x: number; readonly y: number }
   | { readonly kind: 'dir'; readonly dir: string; readonly x: number; readonly y: number }
 
-type DialogState = { readonly kind: 'new' } | { readonly kind: 'move'; readonly id: string } | null
+type DialogState = { readonly kind: 'move'; readonly id: string } | null
 
 export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) {
   const t = useT()
@@ -147,6 +169,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const actions = useMemo(() => createSidebarActions(backend), [backend])
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
+  /** 编程模式「新会话」那张菜单开着没有(它贴在那一行下面,锚是那一行的活矩形)。 */
+  const [newMenuOpen, setNewMenuOpen] = useState(false)
+  const newRowRef = useRef<HTMLButtonElement>(null)
+  const newRowAnchor = useCallback(() => newRowRef.current?.getBoundingClientRect() ?? null, [])
 
   /* ── 投影(纯函数)────────────────────────────────────────────────── */
 
@@ -160,10 +186,8 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
     [listedDirs, remembered, cards],
   )
-  const coding = useMemo(
-    () => codingGroups(cards.values(), dirOrder, { spaceId, query, threads }),
-    [cards, dirOrder, spaceId, query, threads],
-  )
+  const projects = useMemo(() => projectRows(cards.values(), { spaceId, query, threads }), [cards, spaceId, query, threads])
+  const coding = useMemo(() => codingGroups(cards.values(), dirOrder, { spaceId, query }), [cards, dirOrder, spaceId, query])
 
   // 组的先后记在本机(`first-seen`)。拉齐了才记:第一次见到这个空间时按「进列表的时刻」排,半截卡片排不准。
   useEffect(() => {
@@ -201,7 +225,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
 
   /* ── 键盘 ──────────────────────────────────────────────────────────── */
 
-  const nodes = useMemo(() => visibleNodes(mode, chat, coding, collapsed), [mode, chat, coding, collapsed])
+  const nodes = useMemo(() => visibleNodes(mode, chat, projects, coding, collapsed), [mode, chat, projects, coding, collapsed])
   const activeTree = mode === 'chat' ? chatTreeRef : codingTreeRef
   const keyboardActive = focusVisible && activeId !== null ? activeId : null
   const activeNode = keyboardActive === null ? null : (nodes.find((node) => node.id === keyboardActive) ?? null)
@@ -245,14 +269,17 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const openRowMenuAt = useCallback((id: string, point: { x: number; y: number }) => setMenu({ kind: 'row', id, ...point }), [])
   const openDirMenuAt = useCallback((dir: string, point: { x: number; y: number }) => setMenu({ kind: 'dir', dir, ...point }), [])
 
+  // 聊天模式当场建;编程模式先问放在哪个目录(那一行下面一张菜单,⌘N 走同一口)。
   const onNew = useCallback(() => {
     if (useSessionSidebarUi.getState().mode === 'chat') void actions.newChat()
-    else setDialog({ kind: 'new' })
+    else setNewMenuOpen(true)
   }, [actions])
 
   const commands = useMemo(
     () => ({
       'content.new': onNew,
+      // ⌘F = 搜索那一行原地变成输入框(焦点随之进去,判词在 `NavFilter` 那只组件上)。
+      'view.find': () => useSessionSidebarUi.getState().openSearch(),
       'expose.pin': () => {
         const { activeId: id } = useSessionSidebarUi.getState()
         const card = id ? backend.store.getState().cards.get(id) : undefined
@@ -270,7 +297,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     const index = activeNode ? nodes.indexOf(activeNode) : -1
     // 菜单键 / ⇧F10:键盘位那一行的动作表(与右键同一张),开在那一行的左下角。
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-      if (!activeNode || activeNode.kind === 'start') return
+      if (!activeNode) return
       const rect = document.getElementById(domIdOf(activeNode))?.getBoundingClientRect()
       if (!rect) return
       const point = { x: Math.round(rect.left), y: Math.round(rect.bottom) }
@@ -307,7 +334,6 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (intent === 'enter') {
       e.preventDefault()
       if (activeNode.kind === 'head') ui.toggleCollapsed(activeNode.id)
-      else if (activeNode.kind === 'start') void actions.newCodingIn(activeNode.dir)
       else useExposeStore.getState().enterSession(activeNode.id)
     }
   }
@@ -338,12 +364,6 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     [actions, backend],
   )
   const onRenameCancel = useCallback(() => useSessionSidebarUi.getState().stopRename(), [])
-  const onStart = useCallback(
-    (id: string) => {
-      if (id.startsWith('start:')) void actions.newCodingIn(id.slice('start:'.length))
-    },
-    [actions],
-  )
   const onTreePointerOver = useCallback((e: ReactPointerEvent<HTMLElement>) => {
     const row = (e.target as HTMLElement | null)?.closest?.('[data-session-id]')
     const sessionId = row?.getAttribute('data-session-id')
@@ -357,19 +377,18 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     () => ({
       t,
       query,
-      projectMark: { icon: Kanban, tone: 'strong', label: t('sessionSidebar.projectMark') },
+      projectMark: { icon: PanelsTopLeft, tone: 'strong', label: t('sessionSidebar.projectMark') },
       lights: {
         attention: { tone: LIGHT_TONE.attention, label: t(LIGHT_LABEL.attention) },
         failed: { tone: LIGHT_TONE.failed, label: t(LIGHT_LABEL.failed) },
       },
       onEnter: enterRow,
-      onStart,
       onMenu: openRowMenuAt,
       onDragPointerDown,
       onRenameCommit,
       onRenameCancel,
     }),
-    [t, query, enterRow, onStart, openRowMenuAt, onDragPointerDown, onRenameCommit, onRenameCancel],
+    [t, query, enterRow, openRowMenuAt, onDragPointerDown, onRenameCommit, onRenameCancel],
   )
   const menuRowId = menu?.kind === 'row' ? menu.id : null
   /*
@@ -380,13 +399,13 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const sectionOfRow = useMemo(() => {
     const map = new Map<string, string>()
     for (const section of chat) for (const row of section.rows) map.set(row.id, chatHeadId(section.id))
+    for (const row of projects) map.set(row.id, PROJECTS_HEAD_ID)
     for (const group of coding) {
       const head = dirHeadId(group.dir)
       for (const row of group.rows) map.set(row.id, head)
-      if (group.rows.length === 0) map.set(startNodeId(group.dir), head)
     }
     return map
-  }, [chat, coding])
+  }, [chat, projects, coding])
   const flagsCache = useRef(new Map<string, RowFlags>())
   const flagsFor = (head: string): RowFlags => {
     const scoped = (id: string | null) => (id !== null && sectionOfRow.get(id) === head ? id : null)
@@ -413,9 +432,16 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     () => (moveCard ? dirOrder.filter((dir) => dir !== moveCard.workdir) : dirOrder),
     [dirOrder, moveCard],
   )
+  // 「新会话」那张菜单里的目录:按最近用过排(样例页);下面「开项目」那一段只列最前面三个。
+  const recentDirs = useMemo(
+    () => (newMenuOpen && listedDirs ? dirsByRecentUse(listedDirs, cards.values()) : []),
+    [newMenuOpen, listedDirs, cards],
+  )
 
   const showAddDir = canRunClientActions()
   const listQuery = query.trim()
+  const newHint = useComboHint('content.new')
+  const findHint = useComboHint('view.find')
 
   return (
     <FocusScope scope="expose" rootRef={rootRef} restingTarget={restingTarget} onEscape={onEscape} commands={commands}>
@@ -423,19 +449,39 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
         /* eslint-disable-next-line jsx-a11y/no-static-element-interactions --
          * 方向键 / ↵ / ⇧F10 是树的**行内结构键**(不进任何表);挂在作用域根上是事件委托,不是把一个 div 变成
          * 控件 —— 焦点在里面那些真控件上(筛选行 / 树容器),与旧树 `ExposeView` 同判例。 */
-        <div {...scopeProps} className={ev.view} onKeyDown={onTreeKey} data-testid="session-sidebar" data-mode={mode}>
+        <div {...scopeProps} className={s.view} onKeyDown={onTreeKey} data-testid="session-sidebar" data-mode={mode}>
           <AutoFocusSearch />
           <SidebarRetract />
           {!headerInStrip && <SessionModeTabs placement="inline" />}
-          <div className={navStyles.nav} data-testid="expose-nav">
+          {/* 功能行:与会话行同形同高、图标落在同一条竖线上(样例页方案一)。 */}
+          <div className={s.nav} data-testid="expose-nav">
             {mode === 'chat' ? (
-              <NavRow icon={Plus} label={t('sessionSidebar.newChat')} testId="expose-new-session" onClick={onNew} />
+              <NavRow icon={SquarePen} label={t('sessionSidebar.newChat')} hint={newHint} testId="expose-new-session" onClick={onNew} />
             ) : (
-              <NavRow icon={Plus} label={t('sessionSidebar.newCoding')} testId="expose-new-coding-session" onClick={onNew} />
+              <NavRow
+                icon={SquarePen}
+                label={t('sessionSidebar.newSession')}
+                hint={newHint}
+                testId="expose-new-coding-session"
+                buttonRef={newRowRef}
+                menuOpen={newMenuOpen}
+                onClick={onNew}
+              />
+            )}
+            {mode === 'coding' && showAddDir && (
+              <NavRow
+                icon={FolderPlus}
+                label={t('sessionSidebar.addDir')}
+                testId="session-sidebar-add-dir"
+                onClick={() => void actions.pickAndAddDir(spaceId)}
+              />
             )}
             <NavFilter
               searching={searching}
               query={query}
+              label={t('sessionSidebar.search')}
+              hint={findHint}
+              size="sm"
               placeholder={t(mode === 'chat' ? 'sessionSidebar.filterChat' : 'sessionSidebar.filterCoding')}
               onOpen={() => useSessionSidebarUi.getState().openSearch()}
               onQuery={(value) => useSessionSidebarUi.getState().setQuery(value)}
@@ -484,35 +530,34 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               activeId={mode === 'coding' ? keyboardActive : null}
               onPointerOver={onTreePointerOver}
               label={t('sessionSidebar.modeCoding')}
-              after={
-                showAddDir && !listQuery ? (
-                  <div className={s.addDir}>
-                    <NavRow
-                      icon={FolderPlus}
-                      label={t('sessionSidebar.addDir')}
-                      testId="session-sidebar-add-dir"
-                      tone="muted"
-                      onClick={() => void actions.pickAndAddDir(spaceId)}
-                    />
-                  </div>
-                ) : null
-              }
             >
-              {coding.length > 0 ? (
-                coding.map((group) => (
-                  <DirGroupView
-                    key={group.dir}
-                    group={group}
-                    collapsed={Boolean(collapsed[dirHeadId(group.dir)])}
-                    headActive={keyboardActive === dirHeadId(group.dir)}
-                    menuOpen={menu?.kind === 'dir' && menu.dir === group.dir}
-                    onToggle={onToggleHead}
-                    onNewHere={onNewHere}
-                    onMenu={openDirMenuAt}
-                    hands={rowHands}
-                    flags={flagsFor(dirHeadId(group.dir))}
-                  />
-                ))
+              {projects.length > 0 || coding.length > 0 ? (
+                <>
+                  {projects.length > 0 && (
+                    <ProjectSectionView
+                      rows={projects}
+                      collapsed={Boolean(collapsed[PROJECTS_HEAD_ID])}
+                      headActive={keyboardActive === PROJECTS_HEAD_ID}
+                      onToggle={onToggleHead}
+                      hands={rowHands}
+                      flags={flagsFor(PROJECTS_HEAD_ID)}
+                    />
+                  )}
+                  {coding.map((group) => (
+                    <DirGroupView
+                      key={group.dir}
+                      group={group}
+                      collapsed={Boolean(collapsed[dirHeadId(group.dir)])}
+                      headActive={keyboardActive === dirHeadId(group.dir)}
+                      menuOpen={menu?.kind === 'dir' && menu.dir === group.dir}
+                      onToggle={onToggleHead}
+                      onNewHere={onNewHere}
+                      onMenu={openDirMenuAt}
+                      hands={rowHands}
+                      flags={flagsFor(dirHeadId(group.dir))}
+                    />
+                  ))}
+                </>
               ) : (
                 <ListState
                   phase={listedDirs === null && phase === 'ready' ? 'initial' : phase}
@@ -567,18 +612,32 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               <MenuNote>{t('sessionSidebar.removeDirNote')}</MenuNote>
             </Menu>
           )}
+          {newMenuOpen && mode === 'coding' && (
+            <NewSessionMenu
+              anchor={newRowAnchor}
+              dirs={recentDirs}
+              canAddDir={showAddDir}
+              onClose={() => setNewMenuOpen(false)}
+              onNewIn={(dir) => {
+                setNewMenuOpen(false)
+                void actions.newCodingIn(dir)
+              }}
+              onProjectIn={(dir) => {
+                setNewMenuOpen(false)
+                void actions.newProjectIn(dir)
+              }}
+              onAddDir={() => {
+                setNewMenuOpen(false)
+                void actions.pickAndAddDir(spaceId)
+              }}
+            />
+          )}
           <CodingDirDialog
-            open={dialog !== null && (dialog.kind === 'new' || moveCard !== undefined)}
-            variant={dialog?.kind === 'move' ? 'move' : 'new'}
+            open={moveCard !== undefined}
             dirs={dialogDirs}
             sessionTitle={moveCard ? titleOf(moveCard, t) : undefined}
             onClose={() => setDialog(null)}
-            onPick={async (path) => {
-              if (dialog?.kind === 'move' && moveCard) return actions.changeWorkdir(moveCard, path)
-              setDialog(null)
-              await actions.newCodingIn(path)
-              return true
-            }}
+            onPick={async (path) => (moveCard ? actions.changeWorkdir(moveCard, path) : false)}
           />
         </div>
       )}
@@ -614,7 +673,6 @@ function SidebarTree({
   activeId,
   label,
   onPointerOver,
-  after,
   children,
 }: {
   mode: SidebarMode
@@ -623,10 +681,9 @@ function SidebarTree({
   activeId: string | null
   label: string
   onPointerOver: (e: ReactPointerEvent<HTMLElement>) => void
-  after?: ReactNode
   children: ReactNode
 }) {
-  const activeDom = activeId === null ? undefined : activeId.startsWith('chat:') || activeId.startsWith('dir:') ? `expose-section-${activeId}` : `expose-row-${activeId}`
+  const activeDom = activeId === null ? undefined : isHeadId(activeId) ? `expose-section-${activeId}` : `expose-row-${activeId}`
   return (
     <div
       className={`${tree.scroll} ${s.list}`}
@@ -647,7 +704,6 @@ function SidebarTree({
       >
         {children}
       </div>
-      {after}
     </div>
   )
 }
@@ -684,7 +740,6 @@ interface RowHands {
   readonly projectMark: RowMark
   readonly lights: Readonly<Record<ProjectLight, RowLight>>
   readonly onEnter: (sessionId: string) => void
-  readonly onStart: (id: string) => void
   readonly onMenu: (sessionId: string, point: { x: number; y: number }) => void
   readonly onDragPointerDown: (sessionId: string, e: ReactPointerEvent<HTMLElement>) => void
   readonly onRenameCommit: (sessionId: string, title: string) => void
@@ -769,91 +824,140 @@ const DirGroupView = memo(function DirGroupView({
   const { t } = hands
   const headId = dirHeadId(group.dir)
   const head = dirHeadOf(group.dir)
-  // 展开时项目那一行自己亮;收起时头上替组里亮着的项目亮一颗(样例页)。
-  const light = collapsed && group.light ? { tone: LIGHT_TONE[group.light], label: t('sessionSidebar.groupLight') } : null
+  const empty = group.rows.length === 0
   return (
     <div className={tree.section} data-dir={group.dir}>
+      {/*
+       * 组头(方案一):名字用节头的样子从 14 起笔,箭头紧跟名字一小格,右端一枚 +(悬停才出;空组常显 —— 不然空组头
+       * 上什么提示都没有)。完整路径在悬停提示里(组头只写目录名,同名目录靠它分);目录的动作表走右键 / ⇧F10。
+       */}
       <SectionHead
         id={headId}
         label={{ kind: 'text', text: head.parent ? `${head.name}  ${head.parent}` : head.name }}
         expanded={!collapsed}
         active={headActive}
         onToggle={onToggle}
-        light={light}
+        caret="after-label"
+        actionsShown={empty}
+        tip={group.dir}
         menuOpen={menuOpen}
         onMenu={(_id, point) => onMenu(group.dir, point)}
         actions={
-          <>
-            <IconButton
-              icon={Plus}
-              size="xs"
-              tip={false}
-              tabIndex={-1}
-              label={t('sessionSidebar.newIn', { name: head.name })}
-              testId={`dir-head-new-${group.dir}`}
-              onClick={() => onNewHere(group.dir)}
-            />
-            <IconButton
-              icon={Ellipsis}
-              size="xs"
-              tip={false}
-              tabIndex={-1}
-              label={t('sessionSidebar.dirMore', { name: head.name })}
-              testId={`dir-head-menu-${group.dir}`}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                onMenu(group.dir, { x: Math.round(r.left), y: Math.round(r.bottom) })
-              }}
-            />
-          </>
+          <IconButton
+            icon={Plus}
+            size="xs"
+            tip={false}
+            tabIndex={-1}
+            label={t('sessionSidebar.newIn', { name: head.name })}
+            testId={`dir-head-new-${group.dir}`}
+            onClick={() => onNewHere(group.dir)}
+          />
         }
       />
-      {!collapsed && (
+      {!collapsed && !empty && (
         <div className={tree.group} role="group" aria-labelledby={`expose-section-${headId}`}>
-          {group.rows.length === 0 ? (
-            <StartRow dir={group.dir} active={flags.activeId === startNodeId(group.dir)} hands={hands} />
-          ) : (
-            group.rows.map((row) => rowViewOf(row, false, hands, flags))
-          )}
+          {group.rows.map((row) => rowViewOf(row, false, hands, flags))}
         </div>
       )}
     </div>
   )
 })
 
-/** 空目录组下那一行「在这里开始一个会话」(动作行:点了在这个目录里建一条编程会话)。 */
-function StartRow({ dir, active, hands }: { dir: string; active: boolean; hands: RowHands }) {
+/** 编程模式最上面那一节「项目」:一个项目一行,不进任何目录组(U60)。节头与聊天节同一件、同样可收。 */
+const ProjectSectionView = memo(function ProjectSectionView({
+  rows,
+  collapsed,
+  headActive,
+  onToggle,
+  hands,
+  flags,
+}: {
+  rows: readonly SidebarRow[]
+  collapsed: boolean
+  headActive: boolean
+  onToggle: (headId: string) => void
+  hands: RowHands
+  flags: RowFlags
+}) {
   return (
-    <SessionRow
-      id={startNodeId(dir)}
-      title={hands.t('sessionSidebar.startHere')}
-      kind="chat"
-      projectName={null}
-      time=""
-      query=""
-      depth={0}
-      level={2}
-      expandable={false}
-      expanded={false}
-      current={false}
-      openState={null}
-      active={active}
-      menuOpen={false}
-      renaming={false}
-      showProject={false}
-      t={hands.t}
-      onEnter={hands.onStart}
-      onToggleRoom={noop}
-      onDragPointerDown={noop}
-      onRestore={noop}
-      onRenameCommit={noop}
-      onRenameCancel={noop}
-      mark={START_MARK}
-      titleFaint
-      action
-    />
+    <div className={tree.section} data-testid="session-sidebar-projects">
+      <SectionHead
+        id={PROJECTS_HEAD_ID}
+        label={{ kind: 'key', key: 'sessionSidebar.sectionProjects' }}
+        expanded={!collapsed}
+        active={headActive}
+        onToggle={onToggle}
+      />
+      {!collapsed && (
+        <div className={tree.group} role="group" aria-labelledby={`expose-section-${PROJECTS_HEAD_ID}`}>
+          {rows.map((row) => rowViewOf(row, false, hands, flags))}
+        </div>
+      )}
+    </div>
+  )
+})
+
+/**
+ * 编程模式「新会话」那张菜单(样例页方案一):先问放在哪个目录(按最近用过排),下面「或者开一个项目」列最前面
+ * 三个目录各一项「在 X 开项目」。贴在那一行下面、跟着它滚(`anchor` 档)。列表里还没有目录时只有一句说明与
+ * 「添加工作目录」(这台客户端开得出系统选目录框时)。
+ */
+function NewSessionMenu({
+  anchor,
+  dirs,
+  canAddDir,
+  onClose,
+  onNewIn,
+  onProjectIn,
+  onAddDir,
+}: {
+  anchor: () => DOMRect | null
+  dirs: readonly string[]
+  canAddDir: boolean
+  onClose: () => void
+  onNewIn: (dir: string) => void
+  onProjectIn: (dir: string) => void
+  onAddDir: () => void
+}) {
+  const t = useT()
+  return (
+    <Menu
+      x={0}
+      y={0}
+      anchor={anchor}
+      anchorPlace="below-start"
+      label={t('sessionSidebar.newMenuLabel')}
+      minWidth="var(--expose-dir-menu-w)"
+      onClose={onClose}
+    >
+      {dirs.length === 0 ? (
+        <>
+          <MenuNote>{t('sessionSidebar.newMenuNoDirs')}</MenuNote>
+          {canAddDir && <MenuItem onClick={onAddDir}>{t('sessionSidebar.addDir')}</MenuItem>}
+        </>
+      ) : (
+        <>
+          <MenuSection>{t('sessionSidebar.newMenuDirs')}</MenuSection>
+          {dirs.map((dir) => (
+            <MenuItem key={dir} onClick={() => onNewIn(dir)}>
+              {dirHeadOf(dir).name}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuSection>{t('sessionSidebar.newMenuProject')}</MenuSection>
+          {dirs.slice(0, NEW_MENU_PROJECT_DIRS).map((dir) => (
+            <MenuItem key={dir} onClick={() => onProjectIn(dir)}>
+              {t('sessionSidebar.newProjectIn', { name: dirHeadOf(dir).name })}
+            </MenuItem>
+          ))}
+        </>
+      )}
+    </Menu>
   )
 }
+
+/** 「开项目」那一段列几个目录(样例页:最近用过的三个)。 */
+const NEW_MENU_PROJECT_DIRS = 3
 
 /**
  * 一行会话 / 项目。它只把卡片换成 `SessionRow` 认的几格原始值 —— 两层都是 `memo` 的、每格 prop 都稳得住
@@ -882,6 +986,8 @@ const SidebarRowView = memo(function SidebarRowView({
   const { t } = hands
   const project = card.kind === 'project'
   const mark = project ? hands.projectMark : card.kind === 'chat' ? CHAT_MARK : card.pinned ? PINNED_MARK : CODING_MARK
+  // 项目的目录不占地方,悬停时提示里写全路径(样例页方案一)。
+  const tip = project && card.workdir ? card.workdir : undefined
   return (
     <SessionRow
       id={card.id}
@@ -913,6 +1019,7 @@ const SidebarRowView = memo(function SidebarRowView({
       light={light ? hands.lights[light] : null}
       timeShown
       titleFaint={card.title === null}
+      tip={tip}
     />
   )
 })

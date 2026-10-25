@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { presentToolCard } from '../../assemble/present'
+import { toolCardFaceOf } from '../../tools/card-faces'
 import { ToolCard } from '../../tools/ToolCard'
 import { registerSegment, type NodeOf, type SegmentOf, type SegmentViewProps } from '../registry'
 
@@ -11,9 +12,12 @@ function produce(node: NodeOf<'tool-group'>): SegmentOf<'tool-group'> {
   return { kind: 'tool-group', card: presentToolCard(node.calls) }
 }
 
-/** 适配:不产 DOM,只把 `model.card` 递给卡。 */
+/**
+ * 适配:不产 DOM,只把 `model.card` 递给卡。自带卡面的那一族(`card.face`,10-25 方案一)画它登记的那张,
+ * 没登记 / 不认识就照旧是 `ToolCard` —— 卡面是渐进增强,与呈现器的兜底同一条合同。
+ */
 function ToolGroupView({ model, ctx }: SegmentViewProps<SegmentOf<'tool-group'>>) {
-  return createElement(ToolCard, { card: model.card, ctx })
+  return createElement(toolCardFaceOf(model.card.face) ?? ToolCard, { card: model.card, ctx })
 }
 
 /*

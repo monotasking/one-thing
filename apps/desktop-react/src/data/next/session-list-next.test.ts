@@ -2,7 +2,7 @@ import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../expose/types'
 import type { SessionsPushTarget } from '../sessions-backend'
-import { judgeRecord } from './session-list-next'
+import { judgeRecord, NextSessionsBackend, type NextSessionsDeps } from './session-list-next'
 
 /** 新后端列表的推送判据(S4-b 笔 2):删了摘、不认识或卡片变了整表重拉、一轮首尾抬时间。 */
 
@@ -92,5 +92,24 @@ describe('judgeRecord · 就地先落一格(S4-b 笔 5)', () => {
     judgeRecord(t, 'a', rec('session/renamed'))
     const patch = vi.mocked(t.patchLedger).mock.calls.at(-1)?.[0]
     expect(patch?.(before)).toBe(before)
+  })
+})
+
+describe('NextSessionsBackend.create —— 建哪一种(10-25 方案一「在某目录开项目」)', () => {
+  function backendWith(create: ReturnType<typeof vi.fn>) {
+    const api = { commands: { create } } as unknown as Awaited<ReturnType<NextSessionsDeps['api']>>
+    return new NextSessionsBackend({ api: async () => api, stream: () => { throw new Error('这几条用例不订推送') } })
+  }
+
+  it('不说哪一种:只带空间与工作目录(后端的缺省)', async () => {
+    const create = vi.fn(async () => ({ id: 'n1' }))
+    expect(await backendWith(create).create({ spaceId: 'default', projectId: '/w' })).toEqual({ ok: true, sessionId: 'n1' })
+    expect(create).toHaveBeenCalledWith({ spaceId: 'default', workdir: '/w' })
+  })
+
+  it('sessionKind: project → 带上 kind: project', async () => {
+    const create = vi.fn(async () => ({ id: 'p1' }))
+    await backendWith(create).create({ spaceId: 'default', projectId: '/w', sessionKind: 'project' })
+    expect(create).toHaveBeenCalledWith({ spaceId: 'default', workdir: '/w', kind: 'project' })
   })
 })

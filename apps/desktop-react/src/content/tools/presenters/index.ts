@@ -3,6 +3,7 @@ import { bashPresenter } from './bash'
 import { editPresenter } from './edit'
 import { kindPresenter } from './kind'
 import { readPresenter } from './read'
+import { threadsPresenter } from './threads'
 import { webPresenter } from './web'
 
 /**
@@ -26,3 +27,5 @@ registerToolPresenter(readPresenter)
 registerToolPresenter(editPresenter)
 registerToolPresenter(bashPresenter)
 registerToolPresenter(webPresenter)
+// 项目里开线程 / 给线程发话(10-25 方案一)。这一族自带卡面(`face`),组件由项目视图登记 —— 判词在 `./threads.ts`。
+registerToolPresenter(threadsPresenter)

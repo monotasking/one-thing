@@ -17,6 +17,7 @@ import {
 import { IconButton } from '../../ui/IconButton'
 import { OpenDot } from '../../ui/OpenDot'
 import { StatusDot } from '../../ui/StatusDot'
+import { Tooltip } from '../../ui/Tooltip'
 import type { TFn } from '../../i18n'
 import { rowKindOf, type RowGlyph } from '../row-kinds'
 import type { SessionKind } from '../types'
@@ -202,7 +203,7 @@ interface Props {
   /*
    * ── 新会话列表(S4-b 笔 5)加的几格,全是可选;不给时这一行与从前逐字相同 ──────────────
    * 新列表的行由种类说「它是什么」(聊天 / 编程 / 项目 / 置顶的编程会话),不经旧的 `SessionKind` 表,
-   * 所以行首字形由调用方直接递;另有项目那一行的亮点、常显的时间、「在这里开始一个会话」那一种动作行。
+   * 所以行首字形由调用方直接递;另有项目那一行的亮点、常显的时间与悬停提示。
    */
   /**
    * 行首字形(盖过 `kind` 查表那一枚)。`faint` = 最弱那一档(与普通聊天的气泡同一档灰),`strong` = 深一档
@@ -213,13 +214,13 @@ interface Props {
   light?: { readonly tone: 'warn' | 'bad'; readonly label: string } | null
   /** 时间在窄的侧栏形里也画(新列表:卡片只有标题与时间,样例页定的)。 */
   timeShown?: boolean
-  /** 标题用淡一档的墨(还没起标题的占位、动作行)。 */
+  /** 标题用淡一档的墨(还没起标题的占位)。 */
   titleFaint?: boolean
   /**
-   * **动作行**:这一行不是一条会话,是「在这里开始一个会话」那一种点了就办的事。它不带 `data-session-id`
-   * (读 `[data-session-id]` 的人不该数到它)、没有 ⋯、不能拖,取件口是 `session-row-action-<id>`。
+   * 悬停提示(10-25 方案一:项目那一行写它的完整工作目录 —— 项目不进目录组,目录不占地方)。只给少数几行用:
+   * 一行一只 `ui/Tooltip` 是冷开预算否决过的(见下面标题那一格的判词),项目行屈指可数。
    */
-  action?: boolean
+  tip?: string
 }
 
 function SessionRowView({
@@ -251,7 +252,7 @@ function SessionRowView({
   light,
   timeShown,
   titleFaint,
-  action,
+  tip,
 }: Props) {
   // 「键盘走到视口外的行时把它带回来」那条 effect 在 `SessionTree` 上,按
   // `activeId` 一条(文件头病历第 ③ 笔)—— 它本来就只关心**一行**,长在行上
@@ -263,7 +264,7 @@ function SessionRowView({
   const GlyphIcon = mark ? mark.icon : GLYPH_ICON[glyph as RowGlyph]
   const stop = (e: ReactMouseEvent) => e.stopPropagation()
 
-  return (
+  const row = (
     /*
      * 行是 `<div role="treeitem">` **而不是 `<button>`**(设计 §3.1):树的项由
      * 容器接键,不各占一个 Tab 位 —— 469 条会话就是 469 个 Tab 位,那是「键盘可达」
@@ -282,8 +283,8 @@ function SessionRowView({
       role="treeitem"
       id={`expose-row-${id}`}
       className={s.row}
-      data-testid={action ? `session-row-action-${id}` : `session-row-${id}`}
-      data-session-id={action ? undefined : id}
+      data-testid={`session-row-${id}`}
+      data-session-id={id}
       data-depth={depth}
       data-active={active ? 'true' : undefined}
       /* 键盘位的环:载体自述,配方在 styles/global.css(判据就是上面那一格 data-active)。 */
@@ -295,7 +296,7 @@ function SessionRowView({
       aria-selected={current}
       aria-expanded={expandable ? expanded : undefined}
       onClick={() => onEnter(id)}
-      onPointerDown={action ? undefined : (e) => onDragPointerDown(id, e)}
+      onPointerDown={(e) => onDragPointerDown(id, e)}
       onContextMenu={
         onMenu
           ? (e) => {
@@ -433,7 +434,7 @@ function SessionRowView({
        * 是噪音,还会盖在紧挨着的下一行上(与文件树行那颗 ⋯ 逐字同一条判词)。
        * `label` 一个字没省,所以读屏念到的仍然是「更多操作」。
        */}
-      {onMenu && !action && (
+      {onMenu && (
         <div className={s.actions}>
           <IconButton
             icon={Ellipsis}
@@ -454,6 +455,7 @@ function SessionRowView({
       )}
     </div>
   )
+  return tip ? <Tooltip content={tip}>{row}</Tooltip> : row
 }
 
 export const SessionRow = memo(SessionRowView)

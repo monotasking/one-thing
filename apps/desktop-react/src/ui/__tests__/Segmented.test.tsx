@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { CodeXml, MessageSquare } from '../../components/icons'
 import { Segmented } from '../Segmented'
 import { Tabs } from '../Tabs'
 
@@ -245,5 +246,49 @@ describe('Tabs:键盘路', () => {
     expect(onSelect).toHaveBeenCalledWith('z')
     fireEvent.keyDown(tabs[0], { key: ' ' })
     expect(onSelect).toHaveBeenCalledWith('x')
+  })
+})
+
+describe('Segmented:图标段(10-25 方案一侧栏「聊天 / 编程」)', () => {
+  const ICONS = [
+    { value: 'chat', label: '聊天', icon: MessageSquare },
+    { value: 'coding', label: '编程', icon: CodeXml },
+  ]
+
+  it('每一项都带图标:段里只画图标,label 是可访问名;键盘路与文字段相同(一个 Tab 位)', () => {
+    render(<Segmented options={ICONS} value="coding" onChange={() => {}} label="模式" />)
+    const radios = screen.getAllByRole('radio')
+    expect(radios.map((el) => el.getAttribute('aria-label'))).toEqual(['聊天', '编程'])
+    expect(radios.map((el) => el.textContent)).toEqual(['', ''])
+    expect(radios.map((el) => el.querySelector('svg') !== null)).toEqual([true, true])
+    expect(radios.map((el) => el.tabIndex)).toEqual([-1, 0])
+  })
+
+  it('滑块垫在选中那一段底下;换选中只挪它(同一个节点)', () => {
+    const { container, rerender } = render(<Segmented options={ICONS} value="chat" onChange={() => {}} label="模式" />)
+    const thumb = container.querySelector<HTMLElement>('[data-seg-thumb]')
+    expect(thumb?.style.getPropertyValue('--seg-at')).toBe('0')
+    rerender(<Segmented options={ICONS} value="coding" onChange={() => {}} label="模式" />)
+    expect(container.querySelector('[data-seg-thumb]')).toBe(thumb)
+    expect(thumb?.style.getPropertyValue('--seg-at')).toBe('1')
+  })
+
+  it('选中值不在表里:没有滑块', () => {
+    const { container } = render(<Segmented options={ICONS} value={'other' as 'chat'} onChange={() => {}} label="模式" />)
+    expect(container.querySelector('[data-seg-thumb]')).toBeNull()
+  })
+
+  it('点一段交回它的值', () => {
+    const onChange = vi.fn()
+    render(<Segmented options={ICONS} value="chat" onChange={onChange} label="模式" />)
+    fireEvent.click(screen.getByRole('radio', { name: '编程' }))
+    expect(onChange).toHaveBeenCalledWith('coding')
+  })
+
+  it('只有一部分项带图标:照旧是文字段(没有滑块,段里写字)', () => {
+    const mixed = [{ value: 'a', label: 'A', icon: MessageSquare }, { value: 'b', label: 'B' }]
+    const { container } = render(<Segmented options={mixed} value="a" onChange={() => {}} label="g" />)
+    expect(container.querySelector('[data-seg-thumb]')).toBeNull()
+    expect(screen.getAllByRole('radio').map((el) => el.textContent)).toEqual(['A', 'B'])
   })
 })

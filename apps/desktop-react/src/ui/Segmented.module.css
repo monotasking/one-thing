@@ -31,3 +31,53 @@
   color: var(--text-1);
   box-shadow: var(--sh-1);
 }
+
+/*
+ * ── 图标段(每一项都带图标时,见 Segmented.tsx 文件头)────────────────────────
+ * 槽与文字段同一层底(--st-hover);段定宽定高、只画图标;选中的那一段底下垫一块滑块
+ * (与文字段选中时同一种「抬起」:--surface-2 + sh-1),换选中时滑过去。
+ * 槽的圆角 = 段的圆角 + 槽的内边距(同心,两层圆角之间那一圈宽度处处相等)。
+ */
+.iconGroup {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: var(--seg-icon-pad);
+  border-radius: calc(var(--r-1) + var(--seg-icon-pad));
+  background: var(--st-hover);
+}
+
+.thumb {
+  position: absolute;
+  top: var(--seg-icon-pad);
+  left: var(--seg-icon-pad);
+  width: var(--seg-icon-w);
+  height: var(--seg-icon-h);
+  border-radius: var(--r-1);
+  background: var(--surface-2);
+  box-shadow: var(--sh-1);
+  transform: translateX(calc(var(--seg-at) * var(--seg-icon-w)));
+  transition: transform var(--dur-settle) var(--ease);
+}
+
+/* 段是定位元素且排在滑块之后,于是画在滑块上面(不用 z-index)。 */
+.iconSeg {
+  position: relative;
+  width: var(--seg-icon-w);
+  height: var(--seg-icon-h);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-1);
+  color: var(--text-3);
+  transition: color var(--dur) var(--ease);
+}
+
+.iconSeg:hover:not(:disabled),
+.iconSeg[aria-checked='true'] {
+  color: var(--text-1);
+}
+
+.icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}

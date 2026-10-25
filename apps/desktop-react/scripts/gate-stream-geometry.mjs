@@ -1809,7 +1809,7 @@ async function main() {
           const tabs = document.querySelector('[data-testid="session-mode-tabs"]')
           const nav = document.querySelector('[data-testid="expose-nav"]')
           if (hidden(tabs) && hidden(nav)) return 'closed'
-          const other = tabs && !hidden(tabs) ? tabs.querySelector('[role="tab"][aria-selected="false"]') : null
+          const other = tabs && !hidden(tabs) ? tabs.querySelector('[role="radio"][aria-checked="false"]') : null
           if (row && other) {
             other.click()
             return 'switching'

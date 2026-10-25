@@ -1,13 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import type { SessionSidebarBackend, SessionSidebarState, SidebarCard, SidebarThreadRow } from '../../data/sessions-sidebar'
-import { useExposeStore } from '../store'
 
 /**
- * 项目视图(S4-b 笔 5b)在 jsdom 里能钉的那几件:看板按状态排、每行两行字(短号 + 标题 / 状态字 + 原因);信号改了那一行
- * 就地换字(同一个 DOM 节点);点一行进那个线程;线程顶栏「← 项目名 | T<n> 标题」与此刻的状态,点返回进项目;
- * 数据层没起就叫它起。几何、axe 与真后端的往返在真机门 `gate:next-sessions`。
+ * 项目视图的零件(S4-b 笔 5b 立,10-25 方案一搬进抽屉)在 jsdom 里能钉的那几件:看板那一页按状态排、每行两行字
+ * (短号 + 标题 / 状态字 + 原因);信号改了那一行就地换字(同一个 DOM 节点);点一行交给抽屉翻页(不再进线程那一格叶);
+ * 数据层没起就叫它起。抽屉本身在 `ProjectDrawer.test.tsx`,几何、axe 与真后端的往返在真机门 `gate:next-sessions` ⑫。
  */
 
 const holder = vi.hoisted(() => ({ backend: undefined as unknown }))
@@ -16,7 +15,7 @@ vi.mock('../../data/sessions-sidebar', async (importOriginal) => {
   return { ...actual, sessionSidebar: () => holder.backend }
 })
 
-const { ProjectBoard, ThreadBand, useIsProject, useIsThread } = await import('./ProjectView')
+const { BoardList, useIsProject } = await import('./ProjectView')
 
 const NOW = Date.now()
 function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
@@ -58,15 +57,8 @@ function fakeBackend(threads: SidebarThreadRow[] | null) {
   } satisfies SessionSidebarBackend
 }
 
-const enterSession = vi.fn()
-const original = useExposeStore.getState().enterSession
-beforeEach(() => {
-  enterSession.mockReset()
-  useExposeStore.setState({ enterSession })
-})
 afterEach(() => {
   holder.backend = undefined
-  useExposeStore.setState({ enterSession: original })
 })
 
 const THREADS = [
@@ -75,10 +67,10 @@ const THREADS = [
   thread('t3', { ordinal: 3, title: '改接口', status: 'running' }),
 ]
 
-describe('ProjectBoard', () => {
+describe('BoardList(看板那一页的身子)', () => {
   it('按状态排(卡住在上、进行中、完成沉底),每行短号 + 标题 / 状态字 + 细节', () => {
     holder.backend = fakeBackend(THREADS)
-    render(<ProjectBoard sessionId="proj" />)
+    render(<BoardList projectId="proj" onOpen={() => {}} />)
     const board = screen.getByTestId('project-board')
     const ids = [...board.querySelectorAll('[data-testid^="project-board-row-"]')].map((el) => el.getAttribute('data-testid'))
     expect(ids).toEqual(['project-board-row-t2', 'project-board-row-t3', 'project-board-row-t1'])
@@ -96,7 +88,7 @@ describe('ProjectBoard', () => {
   it('信号改了那一行:就地换字、换位,行是同一个 DOM 节点', () => {
     const backend = fakeBackend(THREADS)
     holder.backend = backend
-    render(<ProjectBoard sessionId="proj" />)
+    render(<BoardList projectId="proj" onOpen={() => {}} />)
     const blocked = screen.getByTestId('project-board-row-t2')
     act(() => {
       backend.store.setState((st) => ({
@@ -113,60 +105,42 @@ describe('ProjectBoard', () => {
     expect(ids).toEqual(['project-board-row-t3', 'project-board-row-t1', 'project-board-row-t2'])
   })
 
-  it('点一行进那个线程', () => {
+  it('点一行交给抽屉翻到那个线程(不再进线程那一格叶)', () => {
     holder.backend = fakeBackend(THREADS)
-    render(<ProjectBoard sessionId="proj" />)
+    const onOpen = vi.fn()
+    render(<BoardList projectId="proj" onOpen={onOpen} />)
     fireEvent.click(screen.getByTestId('project-board-row-t3'))
-    expect(enterSession).toHaveBeenCalledWith('t3')
+    expect(onOpen).toHaveBeenCalledWith('t3')
   })
 
   it('看板还没拉到写「正在读」,没有线程写一句提示', () => {
     holder.backend = fakeBackend(null)
-    const { unmount } = render(<ProjectBoard sessionId="proj" />)
+    const { unmount } = render(<BoardList projectId="proj" onOpen={() => {}} />)
     expect(screen.getByTestId('project-board').textContent).toMatch(/正在读看板|Loading the board/)
     unmount()
     holder.backend = fakeBackend([])
-    render(<ProjectBoard sessionId="proj" />)
+    render(<BoardList projectId="proj" onOpen={() => {}} />)
     expect(screen.getByTestId('project-board').textContent).toMatch(/还没有线程|No threads yet/)
   })
 })
 
-describe('ThreadBand', () => {
-  it('「← 项目名 | T<n> 标题」与此刻的状态;点返回进项目', () => {
-    holder.backend = fakeBackend(THREADS)
-    render(<ThreadBand sessionId="t2" />)
-    expect(screen.getByTestId('thread-band-back').textContent).toContain('支付重构')
-    expect(screen.getByTestId('thread-band-title').textContent).toBe('T2 接测试库')
-    expect(screen.getByTestId('thread-band-status').getAttribute('data-status')).toBe('blocked')
-    expect(screen.getByTestId('thread-band-status').textContent).toMatch(/卡住 15 分钟|Blocked 15 min/)
-    fireEvent.click(screen.getByTestId('thread-band-back'))
-    expect(enterSession).toHaveBeenCalledWith('proj')
-  })
-
-  it('不是线程的会话:什么都不画', () => {
-    holder.backend = fakeBackend(THREADS)
-    const { container } = render(<ThreadBand sessionId="proj" />)
-    expect(container.innerHTML).toBe('')
-  })
-})
-
-describe('useIsProject / useIsThread', () => {
+describe('useIsProject', () => {
   function Probe({ id }: { id: string }) {
-    return <span data-testid="probe">{`${useIsProject(id)}|${useIsThread(id)}`}</span>
+    return <span data-testid="probe">{String(useIsProject(id))}</span>
   }
 
   it('按卡片答;数据层没起就叫它起', () => {
     const backend = fakeBackend(THREADS)
     holder.backend = backend
     const { rerender } = render(<Probe id="proj" />)
-    expect(screen.getByTestId('probe').textContent).toBe('true|false')
+    expect(screen.getByTestId('probe').textContent).toBe('true')
     expect(backend.start).toHaveBeenCalled()
     rerender(<Probe id="t1" />)
-    expect(screen.getByTestId('probe').textContent).toBe('false|true')
+    expect(screen.getByTestId('probe').textContent).toBe('false')
   })
 
-  it('新会话列表不在场(旧后端):两样都答 false', () => {
+  it('新会话列表不在场(旧后端):答 false', () => {
     render(<Probe id="proj" />)
-    expect(screen.getByTestId('probe').textContent).toBe('false|false')
+    expect(screen.getByTestId('probe').textContent).toBe('false')
   })
 })

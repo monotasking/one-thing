@@ -176,12 +176,13 @@ export class NextSessionsBackend implements SessionsBackend {
     }
   }
 
-  async create(input: { spaceId: string; projectId: string | null }): Promise<CreateSessionOutcome> {
+  async create(input: { spaceId: string; projectId: string | null; sessionKind?: 'project' }): Promise<CreateSessionOutcome> {
     const api = await this.#deps.api()
     try {
       const created = await api.commands.create({
         spaceId: input.spaceId,
         ...(input.projectId ? { workdir: input.projectId } : {}),
+        ...(input.sessionKind ? { kind: input.sessionKind } : {}),
       })
       return { ok: true, sessionId: created.id }
     } catch (error) {

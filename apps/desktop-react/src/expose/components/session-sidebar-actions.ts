@@ -5,13 +5,14 @@ import { t as translate, type MessageKey, type TFn } from '../../i18n'
 import { notify as pushNotify, type NotifyDraft } from '../../services/notify'
 import { announce as liveAnnounce } from '../../ui/a11y/live-region'
 import { useWorkbenchStore } from '../../workbench/store'
-import { dirHeadId } from '../sidebar-model'
+import { dirHeadId, PROJECTS_HEAD_ID } from '../sidebar-model'
 import { sidebarErrorText } from '../sidebar-errors'
 import { useSessionSidebarUi } from '../sidebar-store'
-import { useExposeStore } from '../store'
+import { useExposeStore, type NewSessionOptions } from '../store'
 
 /**
- * **新会话列表上的每一个动作**(S4-b 笔 5):置顶、改名、换工作目录、归档、删、新建、加目录、移除目录。
+ * **新会话列表上的每一个动作**(S4-b 笔 5;10-25 方案一加「在某目录开项目」):置顶、改名、换工作目录、归档、删、
+ * 新建(聊天 / 编程会话 / 项目)、加目录、移除目录。
  *
  * 一处编排:调数据层的写(失败是返回值)→ 成了的那一下有的要播一句(置顶 / 归档,屏幕上看得出来的就不播)→
  * 没成就弹一条通知,正文按 `sidebar-errors.ts` 那张表转人话(表里没有的退回后端原话)。新建会话不在这里重写:
@@ -26,7 +27,7 @@ export interface SidebarActionEnv {
   readonly t: TFn
   readonly notify: (draft: NotifyDraft) => void
   readonly announce: (text: string) => void
-  readonly newSession: (workdir: string | null) => Promise<string | undefined>
+  readonly newSession: (workdir: string | null, options?: NewSessionOptions) => Promise<string | undefined>
   /** 删之前先把这条会话从开着它的格子里摘掉(判词在 `expose/store.deleteSession` 上)。 */
   readonly closeSession: (sessionId: string) => void
   readonly pickDirectory: (title: string) => Promise<PickDirectoryOutcome>
@@ -38,7 +39,7 @@ const DEFAULT_ENV: SidebarActionEnv = {
     pushNotify(draft)
   },
   announce: liveAnnounce,
-  newSession: (workdir) => useExposeStore.getState().newSession(workdir),
+  newSession: (workdir, options) => useExposeStore.getState().newSession(workdir, options),
   closeSession: (sessionId) => {
     useWorkbenchStore.getState().closeRef(sessionRefOf(sessionId))
   },
@@ -53,6 +54,8 @@ export interface SidebarActions {
   changeWorkdir: (card: SidebarCard, workdir: string) => Promise<boolean>
   newChat: () => Promise<void>
   newCodingIn: (dir: string) => Promise<void>
+  /** 在这个目录里开一个项目(项目会话;它在列表最上面那一节,不进目录组)。 */
+  newProjectIn: (dir: string) => Promise<void>
   addDir: (spaceId: string, path: string) => Promise<boolean>
   /** 系统选目录对话框 → 加进清单。没挑(取消 / 这台客户端没有对话框)什么都不做。 */
   pickAndAddDir: (spaceId: string) => Promise<void>
@@ -126,6 +129,11 @@ export function createSidebarActions(backend: SessionSidebarBackend, env: Sideba
       reveal(dir)
       const id = await env.newSession(dir)
       // 建在一个清单里还没有的目录(「其他位置…」)时,那一组要等清单重拉才出现。
+      if (id) backend.refreshDirs()
+    },
+    newProjectIn: async (dir) => {
+      useSessionSidebarUi.getState().setCollapsed(PROJECTS_HEAD_ID, false)
+      const id = await env.newSession(dir, { sessionKind: 'project' })
       if (id) backend.refreshDirs()
     },
     addDir: async (spaceId, path) => {

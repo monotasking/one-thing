@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
 import type { SessionSidebarBackend, SessionSidebarState, SidebarCard, SidebarOutcome } from '../../data/sessions-sidebar'
 import { useSessionSidebarUi } from '../sidebar-store'
+import { useExposeStore } from '../store'
 import { ExposeView } from './ExposeView'
 import { SessionSidebar } from './SessionSidebar'
 
 /**
- * 新会话列表这块面(S4-b 笔 5)在 jsdom 里能钉的那几件:两种模式的列表都常驻、切模式只翻显隐;编程模式的行形
- * (置顶图钉 / 提示符 / 项目看板念「项目」);项目那一行没有动作表;空目录组的动作行;挂上就叫数据层起并盯空间。
- * 几何与 axe 在真机门 `gate:next-sessions`。旧后端下 `ExposeView` 照旧是旧树。
+ * 新会话列表这块面(S4-b 笔 5;10-25 方案一)在 jsdom 里能钉的那几件:两种模式的列表都常驻、切模式只翻显隐(模式钮是
+ * 图标分段钮);顶上功能行(聊天模式「新聊天」、编程模式「新会话」先问目录、能在某目录开项目;「搜索」原地变输入框);
+ * 编程模式最上面一节「项目」、目录组里只有普通编程会话(置顶图钉 / 提示符),空目录组只有组头且 + 常显;项目那一行
+ * 没有动作表;挂上就叫数据层起并盯空间。几何(行高 28、零间隙、箭头离组名 4、红灯中线)与 axe 在真机门
+ * `gate:next-sessions`。旧后端下 `ExposeView` 照旧是旧树。
  */
 
 const now = Date.now()
@@ -77,19 +80,22 @@ describe('SessionSidebar', () => {
     expect(chat.hasAttribute('data-shown')).toBe(true)
     expect(coding.hasAttribute('inert')).toBe(true)
     const row = screen.getByTestId('session-row-code-1')
-    act(() => void fireEvent.click(screen.getByRole('tab', { name: /编程|Code/ })))
+    act(() => void fireEvent.click(screen.getByRole('radio', { name: /编程|Code/ })))
     expect(coding.hasAttribute('data-shown')).toBe(true)
     expect(chat.hasAttribute('inert')).toBe(true)
     // 切换不重挂行(同一个 DOM 节点)。
     expect(screen.getByTestId('session-row-code-1')).toBe(row)
   })
 
-  it('编程模式:置顶的图钉在组首、提示符、项目念「项目」且没有 ⋯;线程不进;空目录一行动作行', () => {
+  it('编程模式:「项目」一节在最上、项目不进目录组;组里置顶的图钉在组首、提示符;项目念「项目」且没有 ⋯;线程不进;空目录组只有组头', () => {
     useSessionSidebarUi.setState({ mode: 'coding' })
     render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
     const coding = screen.getByTestId('session-sidebar-list-coding')
     const ids = [...coding.querySelectorAll('[data-session-id]')].map((el) => el.getAttribute('data-session-id'))
-    expect(ids).toEqual(['code-2', 'code-1', 'proj'])
+    expect(ids).toEqual(['proj', 'code-2', 'code-1'])
+    const projects = screen.getByTestId('session-sidebar-projects')
+    expect(projects.querySelector('[data-testid="session-row-proj"]')).not.toBeNull()
+    expect(coding.querySelector('[data-dir="/w/beta"] [data-testid="session-row-proj"]')).toBeNull()
     expect(coding.querySelector('[data-testid="session-row-code-2"] [data-row-glyph]')?.getAttribute('data-row-glyph')).toBe('mark')
     expect(coding.querySelector('[data-testid="session-row-code-1"] [data-row-glyph]')?.getAttribute('data-row-glyph')).toBe('none')
     const project = screen.getByTestId('session-row-proj')
@@ -97,7 +103,58 @@ describe('SessionSidebar', () => {
     expect(project.querySelector('[data-testid="session-row-menu-proj"]')).toBeNull()
     expect(project.querySelector('[role="img"]:not([data-row-glyph])')).not.toBeNull()
     expect(coding.querySelector('[data-testid="session-row-t1"]')).toBeNull()
-    expect(coding.querySelector('[data-testid="session-row-action-start:/w/empty"]')).not.toBeNull()
+    // 空目录组:没有动作行,组头的 + 常显、箭头紧跟名字。
+    const emptyHead = screen.getByTestId('expose-section-dir:/w/empty')
+    expect(coding.querySelector('[data-dir="/w/empty"] [role="group"]')).toBeNull()
+    expect(emptyHead.hasAttribute('data-actions-shown')).toBe(true)
+    expect(emptyHead.getAttribute('data-caret')).toBe('after-label')
+    expect(screen.getByTestId('dir-head-new-/w/empty')).toBeTruthy()
+    expect(coding.querySelector('[data-testid^="dir-head-menu-"]')).toBeNull()
+    expect(coding.querySelector('[data-testid^="session-row-action-"]')).toBeNull()
+  })
+
+  it('功能行:聊天模式「新聊天」、没有「添加工作目录」;编程模式「新会话」开一张先问目录的菜单', () => {
+    render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+    expect(screen.getByTestId('expose-new-session').textContent).toMatch(/新聊天|New chat/)
+    expect(screen.queryByTestId('session-sidebar-add-dir')).toBeNull()
+    act(() => void fireEvent.click(screen.getByRole('radio', { name: /编程|Code/ })))
+    const newRow = screen.getByTestId('expose-new-coding-session')
+    expect(newRow.textContent).toMatch(/新会话|New session/)
+    expect(newRow.getAttribute('aria-haspopup')).toBe('menu')
+    expect(newRow.getAttribute('aria-expanded')).toBe('false')
+    act(() => void fireEvent.click(newRow))
+    expect(newRow.getAttribute('aria-expanded')).toBe('true')
+    const items = screen.getAllByRole('menuitem').map((el) => el.textContent)
+    // 目录按最近用过排(alpha 里有今天的会话);下面三个「开项目」。
+    expect(items.slice(0, 3)).toEqual(['alpha', 'beta', 'empty'])
+    expect(items.slice(3).every((text) => /开项目|Start a project/.test(text ?? ''))).toBe(true)
+  })
+
+  it('「在某目录开项目」走那唯一的建会话入口,带上项目这一种', () => {
+    const newSession = vi.fn(async () => undefined)
+    const original = useExposeStore.getState().newSession
+    useExposeStore.setState({ newSession })
+    try {
+      useSessionSidebarUi.setState({ mode: 'coding' })
+      render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+      act(() => void fireEvent.click(screen.getByTestId('expose-new-coding-session')))
+      const item = screen.getAllByRole('menuitem').find((el) => /beta/.test(el.textContent ?? '') && /开项目|project/.test(el.textContent ?? ''))
+      expect(item).toBeTruthy()
+      act(() => void fireEvent.click(item as HTMLElement))
+      expect(newSession).toHaveBeenCalledWith('/w/beta', { sessionKind: 'project' })
+      expect(screen.queryByRole('menu')).toBeNull()
+    } finally {
+      useExposeStore.setState({ newSession: original })
+    }
+  })
+
+  it('「搜索」那一行点了原地变成输入框;静息时行尾写着快捷键', () => {
+    render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+    const searchRow = screen.getByTestId('expose-search-row')
+    expect(searchRow.textContent).toMatch(/搜索|Search/)
+    expect(searchRow.querySelector('kbd')).not.toBeNull()
+    act(() => void fireEvent.click(searchRow))
+    expect(document.querySelector('[data-expose-search]')).not.toBeNull()
   })
 })
 

@@ -96,10 +96,10 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
           // 这一行一个字都不用改。
           home: Boolean(contentKindOf(ref.kind)?.resident),
           /*
-           * 那颗 ⋯(10-09:「给他一个 ⋯ 可以重命名即可」)只长在**身份格**上,而且这一种
+           * 名字点一下就能改(10-25 方案一,接替 10-09 那颗 ⋯)只给**身份格**,而且这一种
            * 自述此刻改得动(`ContentKind.rename`)。判据问的是种类表,不是种类名。
            */
-          more: Boolean(contentKindOf(ref.kind)?.resident) && renamerOf(ref) !== null,
+          renamable: Boolean(contentKindOf(ref.kind)?.resident) && renamerOf(ref) !== null,
           /*
            * 判据是**这片叶上的那个下标**,不是这一格装着谁(C2)—— 同一条会话
            * 可以在一片叶里是预览格、在另一片叶里是普通标签,所以它问不到种类表上。

@@ -1,6 +1,8 @@
 import { useRef } from 'react'
-import type { HTMLAttributes } from 'react'
+import type { CSSProperties, HTMLAttributes } from 'react'
+import type { LucideIcon } from '../components/icons'
 import { useRoving } from './a11y/roving'
+import { Tooltip } from './Tooltip'
 import s from './Segmented.module.css'
 
 /**
@@ -50,11 +52,27 @@ import s from './Segmented.module.css'
  *    它盖不掉任何东西,所以放前面对 `label` 这条路零影响)。
  * `label` 与落点的 `aria-labelledby` 同时在场时以后者为准 —— 可访问名计算的
  * 既定次序,也正是「Field 里的那一格说了算」。
+ *
+ * ── 图标段那一形(10-25 立,方案一侧栏顶上「聊天 / 编程」)───────────────────
+ * 每一项都带 `icon` 时整组换成**图标段**:段里只画那一枚图标,`label` 退成这一段的
+ * 可访问名与悬停提示(`ui/Tooltip`,缺省延迟);选中的那一段底下垫一块滑块,换选中时
+ * 它从旧段**滑**到新段(`--dur-settle`),而不是旧段熄、新段亮。键盘路、受控、整组禁用、
+ * 透传口子与文字段一个字不差 —— 差的只有画法。
+ * 只有一部分项带图标不算这一形(整组要么都是字、要么都是图标:一组里半字半图读不成一句话)。
+ * 文字段的样子一个像素没动。
+ *
+ * 三张状态表(图标形):
+ *  ① 生命周期:随落点挂载;滑块是组里的一格常驻元素,换选中只改它的位置(不重挂)。
+ *  ② UI 生命状态:选中值不在表里时没有滑块(没有哪一段是选中的);整组禁用同文字段。
+ *  ③ UI 交互状态:段 rest(淡一档墨)/ hover(深墨)/ 选中(深墨 + 滑块)/ focus(全局环)/
+ *     禁用(整组 `--btn-disabled-o`)。
  * ──────────────────────────────────────────────────────────────────────
  */
 export interface SegmentedOption<T extends string> {
   value: T
   label: string
+  /** 给了(而且每一项都给了)就是图标段:段里只画这一枚,`label` 是可访问名与悬停提示(见文件头)。 */
+  icon?: LucideIcon
 }
 
 export interface SegmentedProps<T extends string>
@@ -79,6 +97,44 @@ export function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   const group = useRef<HTMLDivElement>(null)
   useRoving(group, { axis: 'horizontal' })
+  const iconic = options.length > 0 && options.every((o) => o.icon !== undefined)
+  if (iconic) {
+    const at = options.findIndex((o) => o.value === value)
+    return (
+      <div
+        ref={group}
+        className={[s.iconGroup, disabled ? s.disabled : '', className ?? ''].filter(Boolean).join(' ')}
+        aria-label={label}
+        {...rest}
+        role="radiogroup"
+        aria-disabled={disabled || undefined}
+      >
+        {/* 滑块排在段之前:段是定位元素、排在后面,于是画在它上面,不用 z-index。`data-seg-thumb` 是真机门量它的取件口。 */}
+        {at >= 0 && <span className={s.thumb} style={{ '--seg-at': at } as CSSProperties} data-seg-thumb="" aria-hidden="true" />}
+        {options.map((o) => {
+          const Icon = o.icon as LucideIcon
+          return (
+            <Tooltip key={o.value} content={o.label}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={o.value === value}
+                aria-label={o.label}
+                data-value={o.value}
+                disabled={disabled}
+                data-roving-item={disabled ? undefined : ''}
+                tabIndex={o.value === value ? 0 : -1}
+                className={s.iconSeg}
+                onClick={() => onChange(o.value)}
+              >
+                <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )
+        })}
+      </div>
+    )
+  }
   return (
     <div
       ref={group}

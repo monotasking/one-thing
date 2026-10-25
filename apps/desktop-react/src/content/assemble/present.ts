@@ -106,11 +106,16 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
     })
   }
 
+  // 自带卡面的那一族(归组已经保证一张卡里只有一族;这里仍按「每一步都说同一个名字」判,说不齐就是 `ToolCard`)。
+  const face = calls.length > 0 ? resolveToolPresenter(calls[0]).face : undefined
+  const uniform = face !== undefined && calls.every((call) => resolveToolPresenter(call).face === face)
+
   return {
     steps,
     entries,
     total: steps.length,
     failed,
+    ...(uniform ? { face } : {}),
     // 一步的卡没有头 —— 一个人做了一件事,上面再压一句概括它的话只是把那件事推远。
     ...(steps.length > 1
       ? {

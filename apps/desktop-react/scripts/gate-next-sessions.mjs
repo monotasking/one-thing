@@ -1,30 +1,33 @@
 #!/usr/bin/env node
 /**
  * `gate:next-sessions` —— S4-b 笔 5「新会话列表」的离屏真机门(正本 `docs/design/rewrite-2026-10/desktop-data-layer.md`
- * §5、§6「笔 5」,交接 U58;体例照 `gate-sessions.mjs`,拉起与收尸用 `scripts/lib/next-desktop-harness.mjs`)。
+ * §5、§6「笔 5」,交接 U58 / **U60**(10-25 方案一,样例页 `docs/ui-proposals-2026-10-25.html`);体例照 `gate-sessions.mjs`,
+ * 拉起与收尸用 `scripts/lib/next-desktop-harness.mjs`)。
  *
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(假服务商),会话总览这块瓦画新会话列表:
- *  ① 檐上「聊天 | 编程」两格:坐在左架子的檐上、红绿灯右边、与灯同一条中线;
+ *  ① 模式钮:红绿灯右边一枚图标分段钮(坐在左架子的檐上、灯右边、与灯同一条中线),两段只画图标、名字念「聊天 /
+ *    编程」,悬停出同一句提示;选中段底下一块滑块,切到编程时滑过去一整段宽(过渡 = `--dur-settle`);
  *  ② 聊天模式按日期分节:置顶 / 今天 / 昨天 / 更早(夹具里改过账本时刻的几条落进对的节),只列聊天会话;
- *  ③ 那条竖线:导航行与每一条会话行的图标列**中心**落在红灯中心那条线上、标题只有一条起笔线、节名从图标列左缘起
- *    (`gate:sessions` ① 的量法,数从 tokens.css 与 electron/main.ts 里现读);
- *  ④ 切到编程:按工作目录分组(手动加的空目录也成组、组里一行「在这里开始一个会话」),组里置顶的在最上;
- *    项目是它目录组里的一行(看板字形),线程不进侧栏;**两种模式各记各的上次打开**(切回聊天,聊天区回到刚才那条);
+ *    顶上功能行两行「新聊天 ⌘N / 搜索 ⌘F」(没有「添加工作目录」),⌘F 与点「搜索」都让那一行原地变成输入框(高不变);
+ *  ③ 那条竖线:功能行与每一条会话行的图标列**中心**落在红灯中心那条线上、标题只有一条起笔线、节名从图标列左缘起
+ *    (`gate:sessions` ① 的量法,数从 tokens.css 与 electron/main.ts 里现读);**行高 28、行与行零间隙**(功能行与会话行);
+ *  ④ 切到编程:功能行三行「新会话 ⌘N / 添加工作目录 / 搜索 ⌘F」;最上面一节「项目」(项目一行,不进任何目录组,悬停出
+ *    完整工作目录);下面按工作目录分组,组里只有普通编程会话、置顶的在最上;组头只写目录名,**箭头紧跟名字 4px**
+ *    (展开时悬停才出、朝下,收起常显、朝右),右端一枚 +(空组常显);没有「在这里开始一个会话」、没有底部「添加目录…」;
+ *    线程不进侧栏;**两种模式各记各的上次打开**(切回聊天,聊天区回到刚才那条);
  *  ⑤ 项目行亮点:往项目的线程里发 `!tool thread_blocked`(假服务商的指令)→ 线程卡住 → 项目那一行亮一颗点
- *    (`threads.status` 信号到),组收起时组头替它亮;
- *  ⑥ 添加目录:系统选目录对话框在**主进程**里换成一只答固定路径的假函数(不真弹对话框),点「添加目录…」→ 新的
- *    一组接在最后、后端的清单里有它;
+ *    (`threads.status` 信号到);
+ *  ⑥ 添加工作目录:系统选目录对话框在**主进程**里换成一只答固定路径的假函数(不真弹对话框),点功能行「添加工作目录」→
+ *    新的一组接在最后、后端的清单里有它;
  *  ⑦ 在目录下新建:点那一组组头的「+」→ 后端多一条带这个工作目录的编程会话、它进了那一组、聊天区换成它;
- *    「新编程会话…」→ 选目录对话框 → 选一个列表里的目录 → 开始;
+ *    「新会话」→ 菜单先问目录(按最近用过排)→ 选一个 → 建在那里;同一张菜单「在某目录开项目」→ 后端多一个项目、
+ *    它进了「项目」那一节;
  *  ⑧ 会话行菜单:改名(原地改名框)/ 置顶 / 归档 / 删除(确认框)各一遍,每一步回头问后端;
- *  ⑨ 组头菜单「从列表移除」→ 那一组不见了、后端清单里也没了(会话不删);
+ *  ⑨ 组头右键「从列表移除」→ 那一组不见了、后端清单里也没了(会话不删);
  *  ⑩ 键盘:焦点进树,↓ 走到第一行,↵ 打开;
- *  ⑪ axe:两种模式的列表与选目录对话框各扫一遍(新面只在新后端下装得出来,`gate:a11y` 起的是旧后端,所以扫描长在这里);
- *  ⑫ 项目视图(笔 5b):项目有两个线程、一个卡住 → 打开项目,看板是聊天右边一列(从顶到底、输入框不伸进去,宽按
- *    `--project-board-w` 的夹子;窗拉到 900 宽时夹到下限)、两行(卡住的在上,状态字与原因对);点卡住那一行 → 进线程,
- *    顶上一条「← 项目名 | T1 标题」、右边是卡住;点「← 项目名」→ 回到项目、看板还在;经 `threads.setStatus` 把线程标成
- *    完成(界面上没有这个入口,样例页也没有,门直接调后端;假服务商的单行 `!tool` 一条会话只认一次,⑤ 已经用掉了)→
- *    看板那一行**就地**换成完成(同一个 DOM 节点、沉到底)、项目那一行的亮点灭;看板与顶带各扫一遍 axe。
+ *  ⑪ axe:两种模式的列表与「新会话」那张菜单各扫一遍(新面只在新后端下装得出来,`gate:a11y` 起的是旧后端,所以扫描长在这里);
+ *  ⑫ 项目行亮点灭:线程标完成(`threads.setStatus`)→ 项目那一行的亮点灭。项目视图本身(5b 的看板 / 线程顶带,10-25 起由
+ *    聊天道换成抽屉)不在这只门里量 —— 那一面归聊天道的门。
  *
  * 纪律(harness 文件头):产物进门自己的构建目录(不碰 `dist/` 与 `dist-electron/`)、屏外档、临时 `--user-data-dir`、
  * 新旧 store 全是临时目录、`file` 档钥匙、假服务商;输入只走 `page.evaluate` / CDP;`finally` 里收掉自己起的一切。
@@ -65,11 +68,17 @@ function token(name, depth = 0) {
   const raw = hit[1].trim()
   const px = /^(\d+(?:\.\d+)?)px$/.exec(raw)
   if (px) return Number(px[1])
+  if (raw === '0') return 0
   const alias = /^var\(--([\w-]+)\)$/.exec(raw)
   if (alias && depth < 4) return token(alias[1], depth + 1)
   throw new Error(`--${name} 读不成 px:${raw}`)
 }
 const CONTENT_LEAD_LEFT = token('content-lead-left')
+const ROW_H = token('sidebar-row-h')
+const ROW_GAP_V = token('sidebar-row-gap')
+const CARET_GAP = token('expose-caret-gap')
+const SEG_W = token('seg-icon-w')
+const SETTLE_MS = Number(/--dur-settle:\s*(\d+)ms/.exec(TOKENS_SRC)?.[1] ?? NaN)
 const GLYPH_W = token('expose-glyph-w')
 const ROW_GAP = token('expose-row-gap-inline')
 const TRAFFIC_LEAD = token('titlebar-traffic-w')
@@ -153,11 +162,14 @@ const readList = (page) =>
   })
 
 const rowIdsOf = (list) => (list?.sections ?? []).flatMap((s) => s.rows.map((r) => r.id).filter(Boolean))
+/** 编程模式里目录组那几节(去掉最上面「项目」那一节)。 */
+const dirSectionsOf = (list) => (list?.sections ?? []).filter((s) => s.id.startsWith('dir:'))
+const dirSectionOf = (list, dir) => dirSectionsOf(list).find((s) => s.id === `dir:${dir}`)
 
-/** 点一格模式(JS 点击;两格是 `ui/Tabs` 的 tab)。 */
+/** 点模式钮的一段(JS 点击;两段是 `ui/Segmented` 图标段的 radio,按值点)。 */
 async function clickMode(page, mode) {
   const ok = await page.evaluate((id) => {
-    const tab = document.querySelector(`[data-testid="session-mode-tabs"] [role="tab"][data-tab-id="${id}"]`)
+    const tab = document.querySelector(`[data-testid="session-mode-tabs"] [role="radio"][data-value="${id}"]`)
     if (!(tab instanceof HTMLElement)) return false
     tab.click()
     return true
@@ -219,9 +231,8 @@ const measureLead = (page) =>
       ]),
     ]
     const headLabels = [...shelf.querySelectorAll('[data-section-id] > span:first-child')].filter(visible).map((el) => round(el.getBoundingClientRect().left))
-    const tab = shelf.querySelector('[data-testid="session-mode-tabs"] [role="tab"]')
+    const tab = shelf.querySelector('[data-testid="session-mode-tabs"] [role="radiogroup"]')
     const tabRect = tab?.getBoundingClientRect() ?? null
-    const tabLabel = tab?.querySelector('span span, span')?.getBoundingClientRect() ?? null
     return {
       shelfLeft: round(clip.left),
       shelfTop: round(clip.top),
@@ -233,72 +244,114 @@ const measureLead = (page) =>
       tabInChrome: Boolean(tab?.closest('[data-pane-chrome]')),
       tabLeft: tabRect ? round(tabRect.left) : null,
       tabCenterY: tabRect ? round(tabRect.top + tabRect.height / 2) : null,
-      tabLabelCenterY: tabLabel ? round(tabLabel.top + tabLabel.height / 2) : null,
     }
   })
 
-/** 看得见的那一个(停靠池里的会话叶也在 DOM 里,但在 `inert` 层里)。 */
-async function clickVisibleTestId(page, testId) {
-  const ok = await page.evaluate((id) => {
-    const el = [...document.querySelectorAll(`[data-testid="${id}"]`)].find((one) => !one.closest('[inert]') && one.getBoundingClientRect().width > 0)
-    if (!(el instanceof HTMLElement)) return false
-    el.click()
-    return true
-  }, testId)
-  if (!ok) throw new Error(`点不到看得见的 [data-testid="${testId}"]`)
-}
-
-/** 屏上那张看板(看得见的那一张):每行的状态、要不要人处理、状态字、细节与整行的字。 */
-const readBoard = (page) =>
-  page.evaluate(() => {
-    const board = [...document.querySelectorAll('[data-testid="project-board"]')].find((el) => !el.closest('[inert]'))
-    if (!board) return null
-    const rows = [...board.querySelectorAll('[data-testid^="project-board-row-"]')].map((row) => {
-      const id = row.getAttribute('data-testid').slice('project-board-row-'.length)
-      return {
-        id,
-        status: row.getAttribute('data-status'),
-        attn: row.hasAttribute('data-attn'),
-        text: row.querySelector(`[data-testid="project-board-status-${id}"]`)?.textContent ?? '',
-        detail: row.querySelector(`[data-testid="project-board-detail-${id}"]`)?.textContent ?? null,
-        label: row.textContent ?? '',
-      }
-    })
-    return { rows }
-  })
-
-/** 项目视图的几何(看得见的那一片会话叶):外框、聊天区、输入框、看板、线程顶带,与顶带上的字。 */
-const measureProjectView = (page) =>
+/**
+ * 行高与行距:看得见的那张列表里每一条会话行的高,以及同一组里相邻两行之间的空隙(上一行底到下一行顶);
+ * 功能行那一组同样量一遍。方案一:都是 28、空隙 0(悬停底色首尾相接)。
+ */
+const measureRowRhythm = (page) =>
   page.evaluate(() => {
     const round = (n) => Math.round(n * 10) / 10
-    const rect = (el) => {
-      if (!el) return null
-      const r = el.getBoundingClientRect()
-      return { left: round(r.left), right: round(r.right), top: round(r.top), bottom: round(r.bottom), width: round(r.width), height: round(r.height) }
+    const list = [...document.querySelectorAll('[data-testid^="session-sidebar-list-"]')].find((el) => !el.hasAttribute('inert'))
+    const groups = [...(list?.querySelectorAll('[role="group"]') ?? [])]
+    const heights = []
+    const gaps = []
+    for (const group of groups) {
+      const rows = [...group.querySelectorAll(':scope > [role="treeitem"]')].map((row) => row.getBoundingClientRect())
+      rows.forEach((r, i) => {
+        heights.push(round(r.height))
+        if (i > 0) gaps.push(round(r.top - rows[i - 1].bottom))
+      })
     }
-    const frame = [...document.querySelectorAll('[data-session-aside-frame]')].find((el) => !el.closest('[inert]') && el.getBoundingClientRect().width > 0)
-    if (!frame) return null
-    const board = frame.querySelector('[data-testid="project-board"]')
-    const band = frame.querySelector('[data-testid="thread-band"]')
-    const dock = frame.querySelector('[data-composer-dock]')
+    const nav = [...document.querySelectorAll('[data-testid="expose-nav"] > *')].map((el) => el.getBoundingClientRect())
     return {
-      windowWidth: window.innerWidth,
-      frame: rect(frame),
-      chat: rect(dock?.parentElement ?? null),
-      composer: rect(dock),
-      board: rect(board),
-      rowWidth: board ? round(board.parentElement.getBoundingClientRect().width) : null,
-      band: rect(band),
-      bandText: band
-        ? {
-            back: band.querySelector('[data-testid="thread-band-back"]')?.textContent ?? '',
-            title: band.querySelector('[data-testid="thread-band-title"]')?.textContent ?? '',
-            status: band.querySelector('[data-testid="thread-band-status"]')?.getAttribute('data-status') ?? null,
-            statusText: band.querySelector('[data-testid="thread-band-status"]')?.textContent ?? '',
-          }
-        : null,
+      heights: [...new Set(heights)],
+      gaps: [...new Set(gaps)],
+      rowCount: heights.length,
+      navHeights: [...new Set(nav.map((r) => round(r.height)))],
+      navGaps: [...new Set(nav.slice(1).map((r, i) => round(r.top - nav[i].bottom)))],
     }
   })
+
+/** 顶上功能行此刻的样子:每一行的取件口、字、行尾的快捷键。 */
+const readNav = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="expose-nav"] > *')].map((el) => {
+      const row = el.matches('[data-testid]') ? el : el.querySelector('[data-testid]')
+      return {
+        testId: row?.getAttribute('data-testid') ?? null,
+        text: (row?.querySelector('span')?.textContent ?? '').trim(),
+        hint: row?.querySelector('kbd')?.textContent ?? null,
+        searchOpen: Boolean(el.querySelector('[data-expose-search]') ?? (el.matches('[data-expose-search]') ? el : null)),
+        height: Math.round(el.getBoundingClientRect().height * 10) / 10,
+      }
+    }),
+  )
+
+/** 模式钮:两段的名字与里面有没有字、滑块此刻的平移与过渡时长、钮的位置。 */
+const readSwitch = (page) =>
+  page.evaluate(() => {
+    const group = document.querySelector('[data-testid="session-mode-tabs"] [role="radiogroup"]')
+    if (!group) return null
+    const thumb = group.querySelector('[data-seg-thumb]')
+    const st = thumb ? getComputedStyle(thumb) : null
+    const matrix = st && st.transform !== 'none' ? new DOMMatrixReadOnly(st.transform) : null
+    const durations = (st?.transitionDuration ?? '').split(',').map((v) => parseFloat(v) * (v.trim().endsWith('ms') ? 1 : 1000))
+    const props = (st?.transitionProperty ?? '').split(',').map((v) => v.trim())
+    return {
+      radios: [...group.querySelectorAll('[role="radio"]')].map((r) => ({
+        value: r.getAttribute('data-value'),
+        label: r.getAttribute('aria-label'),
+        checked: r.getAttribute('aria-checked') === 'true',
+        text: (r.textContent ?? '').trim(),
+        icon: Boolean(r.querySelector('svg')),
+      })),
+      thumbX: matrix ? Math.round(matrix.m41 * 10) / 10 : 0,
+      thumbMs: durations[props.indexOf('transform')] ?? null,
+    }
+  })
+
+/** 一个目录组头:名字右缘到箭头左缘的距离、箭头的显隐与朝向、+ 的位置与显隐。 */
+const readGroupHead = (page, dir) =>
+  page.evaluate((id) => {
+    const head = document.querySelector(`[data-section-id="dir:${id}"]`)
+    if (!head) return null
+    const label = head.querySelector(':scope > span')
+    const caret = head.querySelector('[data-section-caret]')
+    const plus = document.querySelector(`[data-testid="dir-head-new-${id}"]`)
+    const plusBox = plus?.parentElement ?? null
+    const round = (n) => Math.round(n * 10) / 10
+    const caretSt = caret ? getComputedStyle(caret) : null
+    const matrix = caretSt && caretSt.transform !== 'none' ? new DOMMatrixReadOnly(caretSt.transform) : null
+    return {
+      expanded: head.getAttribute('aria-expanded') === 'true',
+      gap: label && caret ? round(caret.getBoundingClientRect().left - label.getBoundingClientRect().right) : null,
+      caretOpacity: caretSt ? Number(caretSt.opacity) : null,
+      // 朝右 = 没转;朝下 = 转了 90°(矩阵的 b 分量是 sin90 = 1)。
+      caretPointsDown: matrix ? Math.round(matrix.b) === 1 : false,
+      plusRightGap: plus ? round(head.getBoundingClientRect().right - plus.getBoundingClientRect().right) : null,
+      plusAfterCaret: plus && caret ? plus.getBoundingClientRect().left > caret.getBoundingClientRect().right : null,
+      plusOpacity: plusBox ? Number(getComputedStyle(plusBox).opacity) : null,
+    }
+  }, dir)
+
+/** 用 CDP 把(看不见的)指针挪到一个元素正中,读悬停提示;挪开。 */
+async function tooltipOf(page, selector) {
+  const box = await page.evaluate((sel) => {
+    const el = [...document.querySelectorAll(sel)].find((one) => !one.closest('[inert]') && one.getBoundingClientRect().width > 0)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }, selector)
+  if (!box) throw new Error(`悬停的目标不在:${selector}`)
+  await page.mouse.move(box.x, box.y)
+  const text = await waitFor(`「${selector}」的悬停提示`, () => page.evaluate(() => document.querySelector('[role="tooltip"]')?.textContent ?? null), 3000, 20)
+  await page.mouse.move(1, 1)
+  await waitFor('提示收起', () => page.evaluate(() => !document.querySelector('[role="tooltip"]')), 3000, 20)
+  return text
+}
 
 async function main() {
   const run = createGateRun()
@@ -356,7 +409,17 @@ async function main() {
     await waitFor('第一页上屏、所有页拉齐', () => page.evaluate(() => performance.getEntriesByName('session-sidebar:all-pages').length > 0), 20_000)
     await shot(page, '01-chat')
 
-    process.stdout.write('\n[4/12] ① 檐上「聊天 | 编程」 ② 聊天模式按日期分节\n')
+    process.stdout.write('\n[4/12] ① 模式钮(图标分段钮)② 聊天模式按日期分节、功能行两行\n')
+    const sw = await readSwitch(page)
+    check(
+      sw && JSON.stringify(sw.radios.map((r) => r.value)) === JSON.stringify(['chat', 'coding']) && sw.radios.every((r) => r.icon && r.text === ''),
+      '模式钮两段:聊天在左、编程在右,段里只有图标、没有字',
+      JSON.stringify(sw?.radios),
+    )
+    check(isMsg(sw.radios[0].label, 'sessionSidebar.modeChat') && isMsg(sw.radios[1].label, 'sessionSidebar.modeCoding'), `两段的名字念「${sw.radios[0].label} / ${sw.radios[1].label}」`)
+    check(sw.radios[0].checked && sw.thumbX === 0, `缺省聊天那一段选中,滑块垫在它底下(平移 ${sw.thumbX})`)
+    const tipCoding = await tooltipOf(page, '[data-testid="session-mode-tabs"] [role="radio"][data-value="coding"]')
+    check(isMsg(tipCoding, 'sessionSidebar.modeCoding'), `悬停「编程」那一段出提示「${tipCoding}」`)
     const chat = await readList(page)
     check(chat.mode === 'chat', `缺省是聊天模式(${chat.mode})`)
     check(
@@ -376,43 +439,115 @@ async function main() {
     const chatIds = rowIdsOf(chat)
     check(![codeA1, codeA2, codeA3, project, thread, thread2].some((id) => chatIds.includes(id)), '编程会话、项目、线程都不进聊天模式')
     check(chat.sections.every((s) => s.rows.every((r) => r.glyph === 'none')), '聊天行都是最弱那一档的气泡字形')
+    const navChat = await readNav(page)
+    check(
+      JSON.stringify(navChat.map((r) => r.testId)) === JSON.stringify(['expose-new-session', 'expose-search-row'])
+        && isMsg(navChat[0].text, 'sessionSidebar.newChat') && isMsg(navChat[1].text, 'sessionSidebar.search'),
+      `聊天模式功能行两行「${navChat.map((r) => r.text).join(' / ')}」,没有「添加工作目录」`,
+    )
+    check(navChat[0].hint && navChat[1].hint, `两行行尾写着快捷键(${navChat[0].hint} / ${navChat[1].hint})`)
+    // ⌘F:焦点在列表里时按下去,「搜索」那一行原地变成输入框,高不变;Esc 收回。
+    await page.evaluate(() => document.querySelector('[data-testid="session-sidebar-list-chat"] [role="tree"]')?.focus())
+    await page.keyboard.press('Meta+f')
+    const navSearching = await waitFor('⌘F 打开搜索框', async () => {
+      const rows = await readNav(page)
+      return rows[1]?.searchOpen ? rows : undefined
+    }, 5000, 20)
+    check(navSearching[1].height === navChat[1].height, `⌘F:「搜索」那一行原地变成输入框,高不变(${navChat[1].height} → ${navSearching[1].height})`)
+    await page.keyboard.press('Escape')
+    await waitFor('Esc 收回搜索框', async () => !(await readNav(page))[1]?.searchOpen, 5000, 20)
+    await clickTestId(page, 'expose-search-row')
+    await waitFor('点「搜索」那一行同样变成输入框', async () => (await readNav(page))[1]?.searchOpen, 5000, 20)
+    await page.keyboard.press('Escape')
+    await waitFor('再收回', async () => !(await readNav(page))[1]?.searchOpen, 5000, 20)
+    check(true, '点「搜索」那一行也原地变成输入框,Esc 收回')
 
-    process.stdout.write('\n[5/12] ③ 那条竖线(红灯中心 = 图标列中心;一条文字起笔线;檐上两格与灯同一条中线)\n')
+    process.stdout.write('\n[5/12] ③ 那条竖线(红灯中心 = 图标列中心;一条文字起笔线;模式钮与灯同一条中线)· 行高 28、零间隙\n')
     check(CONTENT_LEAD_LEFT === TRAFFIC_X + TRAFFIC_LIGHT_RADIUS, `判据两处同源:--content-lead-left ${CONTENT_LEAD_LEFT} = trafficLightPosition.x ${TRAFFIC_X} + ${TRAFFIC_LIGHT_RADIUS}`)
     const leadChat = await measureLead(page)
     const line = leadChat.shelfLeft + CONTENT_LEAD_LEFT
-    process.stdout.write(`  架子左缘 ${leadChat.shelfLeft} · 线 ${line} · 导航图标 ${JSON.stringify(leadChat.navIcons)} · 行图标 ${JSON.stringify([...new Set(leadChat.rowIcons)])}(${leadChat.rowCount} 行)· 标题起笔 ${JSON.stringify(leadChat.titleLefts)} · 节名 ${JSON.stringify(leadChat.headLabels)}\n`)
-    check(leadChat.navIcons.length >= 2 && leadChat.navIcons.every((c) => Math.abs(c - line) <= 1), `导航行的图标中心都在线上(${line})`)
+    process.stdout.write(`  架子左缘 ${leadChat.shelfLeft} · 线 ${line} · 功能行图标 ${JSON.stringify(leadChat.navIcons)} · 行图标 ${JSON.stringify([...new Set(leadChat.rowIcons)])}(${leadChat.rowCount} 行)· 标题起笔 ${JSON.stringify(leadChat.titleLefts)} · 节名 ${JSON.stringify(leadChat.headLabels)}\n`)
+    check(leadChat.navIcons.length >= 2 && leadChat.navIcons.every((c) => Math.abs(c - line) <= 1), `功能行的图标中心都在线上(${line})`)
     check(leadChat.rowIcons.length === leadChat.rowCount && leadChat.rowCount >= 5 && leadChat.rowIcons.every((c) => Math.abs(c - line) <= 1), '每一条会话行的图标列中心都在线上')
     const wantTitle = line + GLYPH_W / 2 + ROW_GAP
-    check(leadChat.titleLefts.length === 1 && Math.abs(leadChat.titleLefts[0] - wantTitle) <= 1, `标题与导航行的字只有一条起笔线 = ${wantTitle}`, JSON.stringify(leadChat.titleLefts))
+    check(leadChat.titleLefts.length === 1 && Math.abs(leadChat.titleLefts[0] - wantTitle) <= 1, `标题与功能行的字只有一条起笔线 = ${wantTitle}`, JSON.stringify(leadChat.titleLefts))
     check(leadChat.headLabels.length === 1 && Math.abs(leadChat.headLabels[0] - (line - GLYPH_W / 2)) <= 1, `节名从图标列左缘(线 − ${GLYPH_W / 2})起`, JSON.stringify(leadChat.headLabels))
-    check(leadChat.tabInChrome && leadChat.shelfTop === 0, '「聊天 | 编程」坐在左架子的檐上(侧栏通顶)')
-    check(leadChat.tabLeft !== null && leadChat.tabLeft >= leadChat.shelfLeft + TRAFFIC_LEAD - 1, `两格在红绿灯让位之后(左缘 ${leadChat.tabLeft} ≥ ${leadChat.shelfLeft + TRAFFIC_LEAD})`)
-    check(leadChat.tabCenterY !== null && Math.abs(leadChat.tabCenterY - TOPBAR_H / 2) <= 1, `两格与红绿灯同一条中线(y ${leadChat.tabCenterY} vs ${TOPBAR_H / 2})`)
+    check(leadChat.tabInChrome && leadChat.shelfTop === 0, '模式钮坐在左架子的檐上(侧栏通顶)')
+    check(leadChat.tabLeft !== null && leadChat.tabLeft >= leadChat.shelfLeft + TRAFFIC_LEAD - 1, `模式钮在红绿灯让位之后(左缘 ${leadChat.tabLeft} ≥ ${leadChat.shelfLeft + TRAFFIC_LEAD})`)
+    check(leadChat.tabCenterY !== null && Math.abs(leadChat.tabCenterY - TOPBAR_H / 2) <= 1, `模式钮与红绿灯同一条中线(y ${leadChat.tabCenterY} vs ${TOPBAR_H / 2})`)
+    const rhythmChat = await measureRowRhythm(page)
+    process.stdout.write(`  行高 ${JSON.stringify(rhythmChat.heights)}(${rhythmChat.rowCount} 行)· 行距 ${JSON.stringify(rhythmChat.gaps)} · 功能行高 ${JSON.stringify(rhythmChat.navHeights)} · 功能行距 ${JSON.stringify(rhythmChat.navGaps)}\n`)
+    check(JSON.stringify(rhythmChat.heights) === JSON.stringify([ROW_H]) && rhythmChat.rowCount >= 5, `会话行一律高 ${ROW_H}`)
+    check(rhythmChat.gaps.every((g) => Math.abs(g - ROW_GAP_V) <= 0.5), `同一节里相邻两行零间隙(悬停底色首尾相接)`, JSON.stringify(rhythmChat.gaps))
+    check(JSON.stringify(rhythmChat.navHeights) === JSON.stringify([ROW_H]) && rhythmChat.navGaps.every((g) => Math.abs(g) <= 0.5), `功能行同样高 ${ROW_H}、零间隙`)
 
-    process.stdout.write('\n[6/12] ④ 切到编程:按工作目录分组、置顶在组首、项目一行、线程不进;两种模式各记各的上次打开\n')
+    process.stdout.write('\n[6/12] ④ 切到编程:模式钮滑块滑过去;功能行三行;「项目」一节在最上;目录组(箭头紧跟名字、右端 +);两种模式各记各的上次打开\n')
     await clickTestId(page, `session-row-${chatToday}`)
     await waitFor('聊天区换成「今天 · 甲」', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === chatToday && r.selected)))
     await clickMode(page, 'coding')
-    await waitFor('三组都在', async () => (await readList(page)).sections.length >= 3, 10_000)
+    const swCoding = await waitFor('滑块滑到编程那一段', async () => {
+      const read = await readSwitch(page)
+      return read?.radios[1].checked && Math.abs(read.thumbX - SEG_W) <= 0.5 ? read : undefined
+    }, 5000, 20)
+    check(swCoding.thumbMs === SETTLE_MS, `切到编程:滑块平移一整段宽 ${SEG_W},过渡 ${swCoding.thumbMs}ms(= --dur-settle ${SETTLE_MS}ms)`)
+    await waitFor('项目一节与三组都在', async () => (await readList(page)).sections.length >= 4, 10_000)
     await shot(page, '02-coding')
     const codingList = await readList(page)
     const dirOf = (id) => id.slice('dir:'.length)
+    check(codingList.sections[0].id === 'coding:projects' && isMsg(codingList.sections[0].label, 'sessionSidebar.sectionProjects'), `最上面一节是「${codingList.sections[0].label}」`)
+    const projectSection = codingList.sections[0].rows
     check(
-      JSON.stringify(codingList.sections.map((s) => dirOf(s.id))) === JSON.stringify([dirA, dirB, dirEmpty].map((d) => d.replace(/\/+$/, ''))),
-      '一个目录一组,先后是进列表的先后(alpha / beta / 手动加的空目录)',
-      codingList.sections.map((s) => `${s.label}`).join(' · '),
+      projectSection.length === 1 && projectSection[0].id === project && isMsg(projectSection[0].mark, 'sessionSidebar.projectMark'),
+      '项目在「项目」那一节里(项目字形,念「项目」)',
+      JSON.stringify(projectSection),
     )
-    check(codingList.sections.every((s) => s.label === path.basename(dirOf(s.id))), '组头只写目录名')
-    const alphaRows = codingList.sections[0].rows
+    check(!dirSectionsOf(codingList).some((s) => s.rows.some((r) => r.id === project)), '项目不进任何目录组')
+    check(
+      JSON.stringify(dirSectionsOf(codingList).map((s) => dirOf(s.id))) === JSON.stringify([dirA, dirB, dirEmpty].map((d) => d.replace(/\/+$/, ''))),
+      '下面一个目录一组,先后是进列表的先后(alpha / 只有项目的 beta / 手动加的空目录)',
+      dirSectionsOf(codingList).map((s) => `${s.label}`).join(' · '),
+    )
+    check(dirSectionsOf(codingList).every((s) => s.label === path.basename(dirOf(s.id))), '组头只写目录名')
+    const alphaRows = dirSectionOf(codingList, dirA).rows
     check(JSON.stringify(alphaRows.map((r) => r.id)) === JSON.stringify([codeA2, codeA3, codeA1]), '组里置顶的在最上,其余按最近活动', alphaRows.map((r) => r.title).join(' / '))
     check(alphaRows[0].glyph === 'mark' && alphaRows[1].glyph === 'none', '置顶的编程会话换成深一档的图钉字形,其余是提示符')
-    const betaRows = codingList.sections[1].rows
-    check(betaRows.length === 1 && betaRows[0].id === project && isMsg(betaRows[0].mark, 'sessionSidebar.projectMark'), '项目是它目录组里的一行(看板字形,念「项目」);线程不进侧栏', JSON.stringify(betaRows))
+    check(dirSectionOf(codingList, dirB).rows.length === 0 && dirSectionOf(codingList, dirEmpty).rows.length === 0, '只有项目的目录与空目录:组里空着')
     check(![thread, thread2].some((id) => rowIdsOf(codingList).includes(id)), '线程不在编程列表里')
-    const emptyRows = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="session-row-action-start:"]')].map((el) => el.textContent?.trim()))
-    check(codingList.sections[2].rows.length === 0 && emptyRows.length === 1 && isMsg(emptyRows[0], 'sessionSidebar.startHere'), '空目录组下一行「在这里开始一个会话」')
+    check(
+      await page.evaluate(() => document.querySelectorAll('[data-testid^="session-row-action-"]').length === 0
+        && [...document.querySelectorAll('[data-testid="session-sidebar-add-dir"]')].every((el) => el.closest('[data-testid="expose-nav"]'))),
+      '没有「在这里开始一个会话」;「添加工作目录」只在顶上功能行里(列表底下没有)',
+    )
+    const navCoding = await readNav(page)
+    check(
+      JSON.stringify(navCoding.map((r) => r.testId)) === JSON.stringify(['expose-new-coding-session', 'session-sidebar-add-dir', 'expose-search-row'])
+        && isMsg(navCoding[0].text, 'sessionSidebar.newSession') && isMsg(navCoding[1].text, 'sessionSidebar.addDir'),
+      `编程模式功能行三行「${navCoding.map((r) => r.text).join(' / ')}」`,
+    )
+    const leadCoding = await measureLead(page)
+    check(leadCoding.navIcons.length === 3 && leadCoding.navIcons.every((c) => Math.abs(c - line) <= 1), '三行功能行的图标中心都在线上')
+    check(leadCoding.rowIcons.every((c) => Math.abs(c - line) <= 1) && leadCoding.headLabels.every((x) => Math.abs(x - (line - GLYPH_W / 2)) <= 1), '编程模式的行图标与组名同样对着那条线(组名从 14 起笔)', JSON.stringify(leadCoding.headLabels))
+    const rhythmCoding = await measureRowRhythm(page)
+    check(JSON.stringify(rhythmCoding.heights) === JSON.stringify([ROW_H]) && rhythmCoding.gaps.every((g) => Math.abs(g - ROW_GAP_V) <= 0.5), `编程模式的行同样高 ${ROW_H}、零间隙`, JSON.stringify(rhythmCoding))
+    const headA = await readGroupHead(page, dirA)
+    process.stdout.write(`  alpha 组头:${JSON.stringify(headA)}\n`)
+    check(Math.abs(headA.gap - CARET_GAP) <= 0.5, `箭头紧跟组名(间距 ${headA.gap},应为 ${CARET_GAP})`)
+    check(headA.expanded && headA.caretOpacity === 0 && headA.caretPointsDown, '展开着:箭头不悬停不出、转成朝下')
+    check(headA.plusAfterCaret && headA.plusOpacity === 0, '组头右端的 + 在箭头之后,不悬停不出')
+    const headEmpty = await readGroupHead(page, dirEmpty)
+    check(headEmpty.plusOpacity === 1, '空目录组的 + 常显')
+    await page.evaluate((id) => document.querySelector(`[data-section-id="dir:${id}"]`)?.click(), dirA)
+    const headCollapsed = await waitFor('alpha 收起', async () => {
+      const read = await readGroupHead(page, dirA)
+      return read && !read.expanded && read.caretOpacity === 1 ? read : undefined
+    }, 5000, 20)
+    check(!headCollapsed.caretPointsDown && Math.abs(headCollapsed.gap - CARET_GAP) <= 0.5, `收起:箭头常显、朝右,仍紧跟组名(${headCollapsed.gap})`)
+    await page.evaluate((id) => document.querySelector(`[data-section-id="dir:${id}"]`)?.click(), dirA)
+    await waitFor('alpha 展开回来', async () => (await readGroupHead(page, dirA))?.expanded, 5000, 20)
+    const tipHead = await tooltipOf(page, `[data-section-id="dir:${dirA}"]`)
+    check(tipHead === dirA, `组头悬停出完整路径(${tipHead})`)
+    const tipProject = await tooltipOf(page, `[data-testid="session-row-${project}"]`)
+    check(tipProject === dirB, `项目那一行悬停出它的完整工作目录(${tipProject})`)
     await clickTestId(page, `session-row-${codeA1}`)
     await waitFor('聊天区换成「编程 · 一」', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === codeA1 && r.selected)))
     await clickMode(page, 'chat')
@@ -421,50 +556,76 @@ async function main() {
     await waitFor('再切回编程,回到「编程 · 一」', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === codeA1 && r.selected)), 10_000)
     check(true, '两种模式各记各的上次打开(聊天 ⇄ 编程来回各回到自己那一条)')
 
-    process.stdout.write('\n[7/12] ⑤ 项目行亮点:线程发 !tool thread_blocked → 卡住 → 项目那一行亮点;组收起时组头替它亮\n')
-    check((await readList(page)).sections[1].rows[0].light === null, '线程卡住之前项目那一行不亮')
+    process.stdout.write('\n[7/12] ⑤ 项目行亮点:线程发 !tool thread_blocked → 卡住 → 项目那一行亮点\n')
+    const projectLight = async () => (await readList(page)).sections.find((s) => s.id === 'coding:projects')?.rows.find((r) => r.id === project)?.light ?? null
+    check((await projectLight()) === null, '线程卡住之前项目那一行不亮')
     await nextCall(record, 'session', 'send', { sessionId: thread, text: `!tool thread_blocked ${JSON.stringify({ reason: '等你决定用哪种存储' })}` })
     await waitFor('后端看板上线程是 blocked', async () => (await nextCall(record, 'threads', 'board', { sessionId: project })).threads.some((t) => t.status === 'blocked'), 20_000, 100)
-    const lit = await waitFor('项目那一行亮点', async () => (await readList(page)).sections[1].rows[0].light, 10_000, 20)
+    const lit = await waitFor('项目那一行亮点', projectLight, 10_000, 20)
     check(isMsg(lit, 'sessionSidebar.lightAttention'), `项目那一行亮一颗点(念「${lit}」)`)
-    await page.evaluate((id) => document.querySelector(`[data-section-id="${id}"]`)?.click(), `dir:${dirB}`)
-    const headLit = await waitFor('组收起后组头亮点', async () => (await readList(page)).sections[1].light, 5000, 20)
-    check(isMsg(headLit, 'sessionSidebar.groupLight'), `组收起时组头替项目亮(念「${headLit}」)`)
     await shot(page, '03-project-light')
-    await page.evaluate((id) => document.querySelector(`[data-section-id="${id}"]`)?.click(), `dir:${dirB}`)
 
-    process.stdout.write('\n[8/12] ⑥ 添加目录(系统对话框在主进程里换成假的)⑦ 在目录下新建\n')
+    process.stdout.write('\n[8/12] ⑥ 添加工作目录(系统对话框在主进程里换成假的)⑦ 在目录下新建、「新会话」菜单、在某目录开项目\n')
     await app.evaluate(({ dialog }, picked) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
     }, dirAdded)
     await clickTestId(page, 'session-sidebar-add-dir')
     const afterAdd = await waitFor('新的一组出现', async () => {
       const list = await readList(page)
-      return list.sections.some((s) => dirOf(s.id) === dirAdded) ? list : undefined
+      return dirSectionOf(list, dirAdded) ? list : undefined
     }, 10_000, 20)
-    check(dirOf(afterAdd.sections.at(-1).id) === dirAdded, '新加的一组接在最后', afterAdd.sections.map((s) => s.label).join(' · '))
+    check(dirOf(dirSectionsOf(afterAdd).at(-1).id) === dirAdded, '新加的一组接在最后', dirSectionsOf(afterAdd).map((s) => s.label).join(' · '))
     const dirsAfterAdd = (await nextCall(record, 'workspace', 'codingDirs', {})).items.map((d) => d.path)
     check(dirsAfterAdd.includes(dirAdded), '后端的清单里有它')
     const before = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
     await clickTestId(page, `dir-head-new-${dirAdded}`)
     const created = await waitFor('后端多一条编程会话', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => !before.has(c.id)), 10_000, 50)
     check(created.kind === 'coding' && created.workdir === dirAdded, `点组头的「+」建出一条编程会话,工作目录是那个目录(${created.workdir})`)
-    await waitFor('它进了那一组、选中了', async () => (await readList(page)).sections.find((s) => dirOf(s.id) === dirAdded)?.rows.some((r) => r.id === created.id && r.selected), 10_000, 20)
+    await waitFor('它进了那一组、选中了', async () => dirSectionOf(await readList(page), dirAdded)?.rows.some((r) => r.id === created.id && r.selected), 10_000, 20)
     check((await readPaneMessages(page)).length === 0, '聊天区换成了它(空的)')
+    const openNewMenu = async () => {
+      await clickTestId(page, 'expose-new-coding-session')
+      return waitFor('「新会话」菜单开出来', () => page.evaluate(() => {
+        const menu = document.querySelector('[role="menu"]')
+        return menu ? [...menu.querySelectorAll('[role="menuitem"]')].map((el) => (el.textContent ?? '').trim()) : null
+      }), 5000, 20)
+    }
+    const menuItems = await openNewMenu()
+    // 进场动画在菜单那张面(`[data-menu-surface]`,`[role="menu"]` 的外层)上:放完再扫 —— 淡入那几帧里 axe 量到的是混过底色的字。
+    await waitFor('菜单进场动画放完', () => page.evaluate(() => {
+      const surface = document.querySelector('[data-menu-surface]')
+      return Boolean(surface) && surface.getAnimations({ subtree: true }).every((a) => a.playState !== 'running')
+    }), 5000, 20)
+    await shot(page, '04-new-session-menu')
+    const dirNames = [dirAdded, dirA, dirB, dirEmpty].map((d) => path.basename(d))
+    process.stdout.write(`  菜单:${menuItems.join(' / ')}\n`)
+    check(menuItems[0] === path.basename(dirAdded) && dirNames.every((name) => menuItems.includes(name)), `先问目录:最近用过的「${menuItems[0]}」排第一,列表里的目录都在`)
+    check(menuItems.filter((text) => msg('sessionSidebar.newProjectIn').some((tpl) => text === tpl.replace('{name}', path.basename(dirAdded)) || text === tpl.replace('{name}', path.basename(dirA)))).length >= 1, '下面有「在某目录开项目」')
+    const axeMenu = await new AxeBuilder({ page }).setLegacyMode(true).include('[role="menu"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    check(axeMenu.violations.length === 0, '「新会话」菜单 axe 零违例', axeMenu.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', '))
     const before2 = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
-    await clickTestId(page, 'expose-new-coding-session')
-    await waitFor('选目录对话框开出来', () => hasTestId(page, 'coding-dir-dialog'), 5000, 20)
-    // 进场动画(遮罩与面板的淡入)放完再扫 —— 半透明那几帧里 axe 量到的是混过底色的字,对比度会假红。
-    await waitFor('对话框进场动画放完', () => page.evaluate(() => (document.querySelector('[data-testid="dialog-scrim"]')?.getAnimations({ subtree: true }) ?? []).every((a) => a.playState !== 'running')), 5000, 20)
-    await shot(page, '04-new-coding-dialog')
-    const axeDialog = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-testid="coding-dir-dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    check(axeDialog.violations.length === 0, '选目录对话框 axe 零违例', axeDialog.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', '))
-    await clickTestId(page, `coding-dir-${dirA}`)
-    await clickTestId(page, 'coding-dir-confirm')
+    await page.evaluate((name) => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((el) => (el.textContent ?? '').trim() === name)?.click(), path.basename(dirA))
     const created2 = await waitFor('后端又多一条', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => !before2.has(c.id)), 10_000, 50)
-    check(created2.workdir === dirA && !(await hasTestId(page, 'coding-dir-dialog')), '「新编程会话…」选了 alpha → 开始:建在 alpha、对话框收起')
+    check(created2.kind === 'coding' && created2.workdir === dirA && !(await page.evaluate(() => Boolean(document.querySelector('[role="menu"]')))), '「新会话」→ 选 alpha:建在 alpha、菜单收起')
+    const before3 = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
+    await openNewMenu()
+    const projectLabels = msg('sessionSidebar.newProjectIn').map((tpl) => tpl.replace('{name}', path.basename(dirA)))
+    await page.evaluate((labels) => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((el) => labels.includes((el.textContent ?? '').trim()))?.click(), projectLabels)
+    const fresh3 = await waitFor('后端多一个项目', async () => {
+      const items = (await nextCall(record, 'session', 'list', {})).items.filter((c) => !before3.has(c.id))
+      return items.length > 0 ? items : undefined
+    }, 10_000, 50)
+    const createdProject = fresh3[0]
+    check(
+      fresh3.length === 1 && createdProject.kind === 'project' && createdProject.workdir === dirA,
+      `「在 ${path.basename(dirA)} 开项目」:后端多一个项目,工作目录是 alpha`,
+      fresh3.map((c) => `${c.kind} · ${c.workdir} · ${c.title}`).join(' | '),
+    )
+    await waitFor('它进了「项目」那一节、选中了', async () => (await readList(page)).sections.find((s) => s.id === 'coding:projects')?.rows.some((r) => r.id === createdProject.id && r.selected), 10_000, 20)
+    check(!dirSectionsOf(await readList(page)).some((s) => s.rows.some((r) => r.id === createdProject.id)), '新项目进了「项目」那一节、不在任何目录组里')
 
     process.stdout.write('\n[9/12] ⑧ 会话行菜单:改名 / 置顶 / 归档 / 删除(每一步回头问后端)\n')
+    const alphaOf = async () => dirSectionOf(await readList(page), dirA)?.rows ?? []
     await rowMenu(page, codeA3, 'expose.menuRename')
     await waitFor('原地改名框出来', () => hasTestId(page, `session-row-rename-${codeA3}`), 5000, 20)
     await page.evaluate((id) => {
@@ -475,12 +636,12 @@ async function main() {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     }, codeA3)
     await waitFor('后端记下新名字', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.id === codeA3)?.title === '编程 · 三(改过)', 10_000, 50)
-    await waitFor('行上换了字', async () => (await readList(page)).sections[0].rows.some((r) => r.id === codeA3 && r.title === '编程 · 三(改过)'), 5000, 20)
+    await waitFor('行上换了字', async () => (await alphaOf()).some((r) => r.id === codeA3 && r.title === '编程 · 三(改过)'), 5000, 20)
     check(true, '改名:后端与行上都是新名字')
     await rowMenu(page, codeA1, 'expose.pin')
     await waitFor('后端记下置顶', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.id === codeA1)?.pinned === true, 10_000, 50)
     const pinnedRows = await waitFor('置顶的进了组首', async () => {
-      const rows = (await readList(page)).sections[0].rows
+      const rows = await alphaOf()
       return rows.slice(0, 2).some((r) => r.id === codeA1) ? rows : undefined
     }, 5000, 20)
     check(pinnedRows.filter((r) => r.glyph === 'mark').length === 2, '置顶:后端记下、行进了组首、字形换成图钉', pinnedRows.map((r) => r.title).join(' / '))
@@ -498,11 +659,15 @@ async function main() {
     await waitFor('行不见了', async () => !rowIdsOf(await readList(page)).includes(codeA1), 5000, 20)
     check(true, '删除:确认之后后端删了、行不见了')
 
-    process.stdout.write('\n[10/12] ⑨ 组头菜单「从列表移除」⑩ 键盘\n')
-    await clickTestId(page, `dir-head-menu-${dirEmpty}`)
+    process.stdout.write('\n[10/12] ⑨ 组头右键「从列表移除」⑩ 键盘\n')
+    await page.evaluate((id) => {
+      const head = document.querySelector(`[data-section-id="dir:${id}"]`)
+      const r = head.getBoundingClientRect()
+      head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }))
+    }, dirEmpty)
     await menuItem(page, 'sessionSidebar.removeDir')
-    await waitFor('那一组不见了', async () => !(await readList(page)).sections.some((s) => dirOf(s.id) === dirEmpty), 5000, 20)
-    check(!(await nextCall(record, 'workspace', 'codingDirs', {})).items.some((d) => d.path === dirEmpty), '从列表移除:那一组不见了、后端清单里也没了')
+    await waitFor('那一组不见了', async () => !dirSectionOf(await readList(page), dirEmpty), 5000, 20)
+    check(!(await nextCall(record, 'workspace', 'codingDirs', {})).items.some((d) => d.path === dirEmpty), '组头右键「从列表移除」:那一组不见了、后端清单里也没了')
     await clickMode(page, 'chat')
     const pressInTree = (key) =>
       page.evaluate((k) => {
@@ -522,100 +687,18 @@ async function main() {
     process.stdout.write('\n[11/12] ⑪ axe:两种模式的列表\n')
     for (const mode of ['chat', 'coding']) {
       await clickMode(page, mode)
-      // 模式两格的底色有一段过渡,放完再扫(与对话框那一扫同一条:半透明那几帧对比度会假红)。
+      // 模式钮的滑块与字色有一段过渡,放完再扫(半透明那几帧对比度会假红)。
       await delay(400)
       const axe = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-testid="session-sidebar"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
       check(axe.violations.length === 0, `${mode} 模式的列表 axe 零违例`, axe.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ""}`).join(" | ")}`).join(', '))
     }
 
-    process.stdout.write('\n[12/12] ⑫ 项目视图:看板一列、两行一个卡住;点进线程有「← 项目名」、点回项目;标完成之后就地换行、项目亮点灭\n')
+    process.stdout.write('\n[12/12] ⑫ 项目行亮点灭:线程标完成之后项目那一行不亮了(信号就地改看板那一行,项目那一行跟着熄)\n')
     await clickMode(page, 'coding')
-    const projectLight = async () => (await readList(page)).sections.find((s) => dirOf(s.id) === dirB)?.rows.find((r) => r.id === project)?.light ?? null
     check(isMsg(await projectLight(), 'sessionSidebar.lightAttention'), '开始之前:线程甲还卡着(⑤ 那一下),项目那一行亮点')
-    await clickTestId(page, `session-row-${project}`)
-    const board = await waitFor('项目的看板两行都到', async () => {
-      const read = await readBoard(page)
-      return read && read.rows.length === 2 ? read : undefined
-    }, 10_000, 20)
-    await shot(page, '05-project-board')
-    const [first, second] = board.rows
-    check(first.id === thread && second.id === thread2, '看板两行,卡住的线程甲在上、空闲的线程乙在下', board.rows.map((r) => `${r.id}:${r.status}`).join(' / '))
-    check(first.status === 'blocked' && first.attn && second.status === 'idle' && !second.attn, '状态对:甲卡住(要人处理,状态字加重)、乙空闲')
-    check(first.label.startsWith('T1线程 · 甲') && second.label.startsWith('T2线程 · 乙'), '每行第一行是短号 + 标题', `${first.label} | ${second.label}`)
-    const blockedText = msg('projectView.state.blocked').map((word, i) => `${word} ${msg('projectView.duration.under5')[i]}`)
-    check(blockedText.includes(first.text) && first.detail === '等你决定用哪种存储', `卡住那一行写「${first.text} · ${first.detail}」(状态字带时长、原因原样)`)
-    check(isMsg(second.text, 'projectView.state.idle') && second.detail === null, `空闲那一行只写「${second.text}」`)
-    const layout = await measureProjectView(page)
-    const clampHit = /--project-board-w:\s*clamp\((\d+)px,\s*(\d+)%,\s*(\d+)px\)/.exec(TOKENS_SRC)
-    if (!clampHit) throw new Error('tokens.css 里 --project-board-w 不是 clamp(…px, …%, …px)')
-    const [boardMin, boardPct, boardMax] = clampHit.slice(1).map(Number)
-    const boardWidthOf = (rowWidth) => Math.min(boardMax, Math.max(boardMin, (rowWidth * boardPct) / 100))
-    process.stdout.write(`  看板 ${JSON.stringify(layout.board)} · 聊天区 ${JSON.stringify(layout.chat)} · 输入框 ${JSON.stringify(layout.composer)} · 那一行宽 ${layout.rowWidth}\n`)
-    const near = (a, b) => Math.abs(a - b) <= 1
-    check(
-      near(layout.board.left, layout.chat.right) && near(layout.board.top, layout.chat.top) && near(layout.board.bottom, layout.chat.bottom) && near(layout.board.right, layout.frame.right),
-      '看板是聊天区右边一列:左边贴着聊天区、从顶到底、右边到叶边',
-    )
-    check(layout.composer.right <= layout.board.left + 1, '输入框不伸进看板那一列')
-    check(near(layout.board.width, boardWidthOf(layout.rowWidth)), `看板宽 = clamp(${boardMin}, ${boardPct}%, ${boardMax}) = ${boardWidthOf(layout.rowWidth)}(量到 ${layout.board.width})`)
-    check(!layout.band, '项目会话顶上没有线程顶带')
-    await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
-      globalThis.__gateBounds = win.getBounds()
-      win.setSize(900, globalThis.__gateBounds.height)
-    })
-    const narrow = await waitFor('窗拉到 900 宽', async () => {
-      const read = await measureProjectView(page)
-      return read && near(read.windowWidth, 900) ? read : undefined
-    }, 5000, 20)
-    await shot(page, '06-project-board-900')
-    check(near(narrow.board.width, boardWidthOf(narrow.rowWidth)) && narrow.chat.width > narrow.board.width, `900 宽:看板 ${narrow.board.width}(夹子算出 ${boardWidthOf(narrow.rowWidth)},那一行宽 ${narrow.rowWidth})、聊天区 ${narrow.chat.width} 仍比它宽`)
-    await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
-      win.setBounds(globalThis.__gateBounds)
-    })
-    await waitFor('窗回到原来的宽', async () => {
-      const read = await measureProjectView(page)
-      return read && near(read.windowWidth, layout.windowWidth) ? read : undefined
-    }, 5000, 20)
-    const axeBoard = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="project-board"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    check(axeBoard.violations.length === 0, '看板 axe 零违例', axeBoard.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', '))
-
-    await clickVisibleTestId(page, `project-board-row-${thread}`)
-    const band = await waitFor('进了线程甲、顶上有线程顶带', async () => {
-      const read = await measureProjectView(page)
-      return read?.band && read.bandText.title.includes('线程 · 甲') ? read : undefined
-    }, 10_000, 20)
-    await shot(page, '07-thread-band')
-    check(band.bandText.back.includes('项目 · 己') && band.bandText.title === 'T1 线程 · 甲', `顶带「← ${band.bandText.back} | ${band.bandText.title}」`)
-    check(band.bandText.status === 'blocked' && blockedText.includes(band.bandText.statusText), `顶带右边是此刻的状态「${band.bandText.statusText}」`)
-    check(near(band.band.bottom, band.chat.top) && near(band.band.left, band.frame.left) && near(band.band.right, band.frame.right) && near(band.band.height, TOPBAR_H), '顶带在聊天区之上、横跨整片叶、一条顶带高')
-    check(!band.board, '线程会话没有看板')
-    check(!rowIdsOf(await readList(page)).includes(thread), '线程照旧不进侧栏')
-    const axeBand = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="thread-band"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    check(axeBand.violations.length === 0, '线程顶带 axe 零违例', axeBand.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', '))
-
-    await clickVisibleTestId(page, 'thread-band-back')
-    await waitFor('回到项目:看板又在、侧栏里项目那一行选中', async () => {
-      const read = await readBoard(page)
-      const list = await readList(page)
-      return read && read.rows.length === 2 && list.sections.some((s) => s.rows.some((r) => r.id === project && r.selected)) ? read : undefined
-    }, 10_000, 20)
-    check(true, '点「← 项目名」回到项目(看板在、项目那一行选中)')
-
-    await page.evaluate((id) => {
-      window.__gateBoardRow = [...document.querySelectorAll(`[data-testid="project-board-row-${id}"]`)].find((el) => !el.closest('[inert]'))
-    }, thread)
+    // 标完成走后端的 `threads.setStatus`(假服务商的单行 `!tool` 一条会话只认一次,⑤ 已经用掉了)。
     const marked = await nextCall(record, 'threads', 'setStatus', { threadId: thread, state: 'completed', summary: '用 SQLite 存。迁移脚本也写好了' })
     check(marked.thread?.status === 'completed', `后端把线程甲记成完成(答 ${marked.thread?.status})`)
-    // 信号只带状态;摘要随后那一次看板重拉补上(数据层文件头),所以等到细节也到。
-    const done = await waitFor('看板那一行换成完成、沉到底、摘要补上', async () => {
-      const read = await readBoard(page)
-      return read && read.rows.length === 2 && read.rows[1].id === thread && read.rows[1].status === 'completed' && read.rows[1].detail ? read : undefined
-    }, 10_000, 20)
-    await shot(page, '08-thread-done')
-    check(isMsg(done.rows[1].text, 'projectView.state.completed') && done.rows[1].detail === '用 SQLite 存。', `完成那一行写「${done.rows[1].text} · ${done.rows[1].detail}」(摘要第一句)`)
-    check(await page.evaluate((id) => [...document.querySelectorAll(`[data-testid="project-board-row-${id}"]`)].find((el) => !el.closest('[inert]')) === window.__gateBoardRow, thread), '那一行是就地换的(同一个 DOM 节点,没有整列重挂)')
     await waitFor('项目那一行的亮点灭了', async () => (await projectLight()) === null, 10_000, 20)
     check(true, '线程标完成之后项目那一行不亮')
     check(pageErrors.length === 0, `页面没有未捕获的异常${pageErrors.length ? `:${pageErrors.slice(0, 2).join(' | ')}` : ''}`)

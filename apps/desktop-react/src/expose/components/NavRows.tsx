@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from 'react'
 import { ChevronDown, Plus, Search, X, resolveIcon, type LucideIcon } from '../../components/icons'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { IconButton } from '../../ui/IconButton'
@@ -343,9 +343,9 @@ export function NavRows() {
 }
 
 /**
- * **一行导航**:行首一枚图标 + 一句话,整行是一颗按钮(新会话、S4-b 笔 5 新会话列表的「新编程会话…」与列表底下的
- * 「添加目录…」)。从上面那只组件里原样拆出来,旧树那一行的 DOM 一个字没变。`tone="muted"`:字淡一档(「添加目录…」
- * 这一种在列表底下的次要入口,样例页)。
+ * **一行导航**:行首一枚图标 + 一句话,整行是一颗按钮(新会话、新会话列表顶上那几行功能行)。从上面那只组件里原样
+ * 拆出来,旧树那一行的 DOM 一个字没变。`tone="muted"`:字淡一档(次要入口)。`hint`:行尾一小格旁注(10-25 方案一
+ * 功能行的「⌘N」);`menuOpen`:这一行开出的菜单正开着(`aria-expanded`,编程模式的「新会话」先问目录)。
  */
 export function NavRow({
   icon: Icon,
@@ -353,6 +353,9 @@ export function NavRow({
   testId,
   busy,
   tone,
+  hint,
+  menuOpen,
+  buttonRef,
   onClick,
 }: {
   icon: LucideIcon
@@ -361,18 +364,26 @@ export function NavRow({
   /** 正在办(建会话的单飞闸):`aria-busy`,不禁灰(律③:进行中反馈由落定那一下给)。 */
   busy?: boolean
   tone?: 'muted'
+  hint?: ReactNode
+  /** 给了就说明这一行开的是一张菜单(`aria-haspopup` + `aria-expanded` 跟着它)。 */
+  menuOpen?: boolean
+  buttonRef?: Ref<HTMLButtonElement>
   onClick: () => void
 }) {
   return (
     <ButtonBase
+      ref={buttonRef}
       className={s.row}
       data-testid={testId}
       data-tone={tone}
       aria-busy={busy || undefined}
+      aria-haspopup={menuOpen === undefined ? undefined : 'menu'}
+      aria-expanded={menuOpen}
       onClick={onClick}
     >
       <Icon className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
       <span className={s.label}>{label}</span>
+      {hint}
     </ButtonBase>
   )
 }
@@ -385,6 +396,9 @@ export function NavFilter({
   searching,
   query,
   placeholder,
+  label,
+  hint,
+  size = 'md',
   onOpen,
   onQuery,
   onKeyDown,
@@ -392,6 +406,15 @@ export function NavFilter({
   searching: boolean
   query: string
   placeholder: string
+  /** 静息那一行的字(缺省「搜索」那一句;新会话列表写「搜索」照样例页)。 */
+  label?: string
+  /** 静息那一行行尾的旁注(10-25 方案一的「⌘F」);带词收回那一形不画(那一行说的是词)。 */
+  hint?: ReactNode
+  /**
+   * 原地换成的输入框那一档:`md` = `--btn-md`(旧树,行高也读它),`sm` = `--btn-sm`(新会话列表,行高 28 读的是同一个
+   * 数)。换形时上下两行不动,靠的是「行高与输入框读同一格」(判词在 tokens.css 上)。
+   */
+  size?: 'sm' | 'md'
   onOpen: () => void
   onQuery: (value: string) => void
   onKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => void
@@ -410,7 +433,7 @@ export function NavFilter({
       <Input
         className={s.searchOpen}
         data-expose-search=""
-        size="md"
+        size={size}
         value={query}
         onValueChange={onQuery}
         onKeyDown={onKeyDown}
@@ -437,7 +460,8 @@ export function NavFilter({
     <div className={query ? s.keptRow : undefined}>
       <ButtonBase className={query ? s.keptMain : s.row} data-testid="expose-search-row" onClick={onOpen}>
         <Search className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
-        <span className={s.label}>{query ? t('expose.filterChip', { query }) : t('expose.searchRow')}</span>
+        <span className={s.label}>{query ? t('expose.filterChip', { query }) : (label ?? t('expose.searchRow'))}</span>
+        {!query && hint}
       </ButtonBase>
       {query && (
         <IconButton

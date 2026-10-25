@@ -185,6 +185,11 @@ export interface ToolCardModel {
   total: number
   /** 失败条数。 */
   failed: number
+  /**
+   * 这一族自带的卡面名(呈现器自述的 `face`;`tools/card-faces.ts`)。缺席 = `ToolCard` 那一张。归组保证一张卡里
+   * 只有一族,所以它是整张卡的事实,不是哪一步的。
+   */
+  face?: string
 }
 
 /**

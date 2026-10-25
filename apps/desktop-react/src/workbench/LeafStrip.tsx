@@ -3,7 +3,6 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, 
 import { Tabs } from '../ui/Tabs'
 import { Field, useFieldControlProps } from '../ui/Field'
 import { Input } from '../ui/Input'
-import { Menu, MenuItem } from '../ui/Menu'
 import { useInlineEdit } from '../ui/inline-edit'
 import { renderTitleTip } from '../content/title-tip'
 import { useHomeDir } from '../data/home-dir'
@@ -153,18 +152,21 @@ export function LeafStrip({
   density,
   testId,
 }: LeafStripProps) {
-  const t = useT()
   const select = useSelectIntoContent(activeId, onSelect)
   const chromeRef = useRef<HTMLDivElement>(null)
   /*
-   * **⋯ 与原地改名**(10-09,正本 `docs/session-strip-2026-10.md`:「顶栏的 title 不要背景色、
-   * 不要下拉,给他一个 ⋯ 可以重命名即可」)。⋯ 只画在声明了 `more` 的格上(身份格 + 种类
-   * 自述改得动,判据在 `leaf-tabs.useLeafTabSpecs`),点开是一张只有「重命名」的小表;
-   * 改名框原地盖在那一格上。两件都只给**在树里**的宿主(有 `chromeId`)—— 改名的状态按叶记。
+   * **点名字原地改名**(10-25 方案一:「顶带左边就是名字……点一下原地变输入框」;它接替 10-09 那颗 ⋯ ——
+   * ⋯ 开出来的小表里只有「重命名」一项,同一项一直也在右键表里,所以拿掉它什么动作都没丢)。名字可以改的格
+   * 自述 `renamable`(身份格 + 种类自述改得动,判据在 `leaf-tabs.useLeafTabSpecs`),选中时再点一下 / ↵ 由
+   * `ui/Tabs` 递成 `onTabRename`;改名框原地盖在那一格上。只给**在树里**的宿主(有 `chromeId`)—— 改名的状态按叶记。
    */
-  const [moreAt, setMoreAt] = useState<{ id: string; x: number; y: number } | null>(null)
   const renaming = useRenamingTab(chromeId)
-  const onTabMore = useCallback((id: string, at: { x: number; y: number }) => setMoreAt({ id, ...at }), [])
+  const onTabRename = useCallback(
+    (id: string) => {
+      if (chromeId) useTabRename.getState().start(chromeId, id)
+    },
+    [chromeId],
+  )
   /*
    * **按下即激活**(W6-b,设计 v3 §4.2 第一行:「idle ──按下──▶ pressed(当场
    * 激活这个标签)」;§9 那张落差表的最后一行「按下不激活,click 才激活 → 按下
@@ -270,22 +272,10 @@ export function LeafStrip({
           onClose={onClose}
           onTabPointerDown={onTabDown}
           onTabMenu={onTabMenu}
-          onTabMore={chromeId ? onTabMore : undefined}
+          onTabRename={chromeId ? onTabRename : undefined}
           onOverflow={onOverflow}
         />
       </div>
-      )}
-      {moreAt && chromeId && (
-        <Menu x={moreAt.x} y={moreAt.y} onClose={() => setMoreAt(null)} label={t('workbench.tabMore')}>
-          <MenuItem
-            onClick={() => {
-              setMoreAt(null)
-              useTabRename.getState().start(chromeId, moreAt.id)
-            }}
-          >
-            {t('workbench.rename')}
-          </MenuItem>
-        </Menu>
       )}
       {renaming && chromeId && tabs.some((tab) => tab.id === renaming) && (
         <TabRename
@@ -457,7 +447,7 @@ function useSelectIntoContent(
 export function tabSpecOf(
   ref: ContentRef,
   titles: Record<string, LiveTitle>,
-  opts: { closable?: boolean; home?: boolean; preview?: string; homeDir?: string | null; more?: boolean } = {},
+  opts: { closable?: boolean; home?: boolean; preview?: string; homeDir?: string | null; renamable?: boolean } = {},
 ): TabSpec {
   const id = refId(ref)
   const kind = contentKindOf(ref.kind)
@@ -502,8 +492,8 @@ export function tabSpecOf(
      * 这只函数照旧只搬运(判词在 `TabSpec.preview` 与 `leaf-tabs.useLeafTabSpecs`)。
      */
     preview: opts.preview,
-    /* 这一格右侧那颗 ⋯(10-09):判据由宿主给(身份格 + 种类自述改得动),这里只搬运。 */
-    more: opts.more,
+    /* 这一格的名字点一下就能改(10-25):判据由宿主给(身份格 + 种类自述改得动),这里只搬运。 */
+    renamable: opts.renamable,
   }
 }
 

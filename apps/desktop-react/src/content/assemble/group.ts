@@ -1,5 +1,6 @@
 import type { AnchoredNode } from './anchor'
 import type { ProjectedToolCall } from '../model/segments'
+import { resolveToolPresenter } from '../tools/presenter'
 import { isWebCall } from '../tools/web-family'
 
 /**
@@ -56,8 +57,19 @@ export type GroupedNode =
   | { node: 'tool-group'; calls: ProjectedToolCall[] }
   | { node: 'research'; calls: ProjectedToolCall[] }
 
-/** 一串连续调用的族属。族一换就断段 —— 两个族不混进同一个段。 */
-type RunKind = 'web' | 'other'
+/**
+ * 一串连续调用的族属。族一换就断段 —— 两个族不混进同一个段。
+ *
+ * 三种:web 族(折成检索段)、**自带卡面的那一族**(呈现器自述的 `face`,10-25 方案一:「开了线程」那张卡 ——
+ * 它与旁边的 read / bash 不并进同一张卡,否则那张卡既不是线程卡也不是工具卡)、其余。
+ */
+type RunKind = 'web' | `face:${string}` | 'other'
+
+function runKindOf(call: ProjectedToolCall): RunKind {
+  if (isWebCall(call)) return 'web'
+  const face = resolveToolPresenter(call).face
+  return face === undefined ? 'other' : `face:${face}`
+}
 
 export function groupNodes(nodes: readonly AnchoredNode[]): GroupedNode[] {
   const out: GroupedNode[] = []
@@ -76,7 +88,7 @@ export function groupNodes(nodes: readonly AnchoredNode[]): GroupedNode[] {
 
   for (const node of nodes) {
     if (node.node === 'tool') {
-      const next: RunKind = isWebCall(node.call) ? 'web' : 'other'
+      const next = runKindOf(node.call)
       if (run.length > 0 && next !== kind) flush()
       kind = next
       run.push(node.call)

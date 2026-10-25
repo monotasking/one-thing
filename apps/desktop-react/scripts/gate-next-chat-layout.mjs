@@ -923,7 +923,7 @@ async function measureModeSwitch(cdp, page, mode) {
     }
     window.addEventListener('click', onClick, true)
   }, mode)
-  await cdpClickSelector(cdp, page, `[data-testid="session-mode-tabs"] [role="tab"][data-tab-id="${mode}"]`)
+  await cdpClickSelector(cdp, page, `[data-testid="session-mode-tabs"] [role="radio"][data-value="${mode}"]`)
   const ms = await waitFor(`切到 ${mode} 那一帧`, () => page.evaluate(() => window.__listModeProbe?.ms ?? null), 10_000, 20)
   return Math.round(ms * 10) / 10
 }
@@ -1019,7 +1019,7 @@ async function measureSessionList({ cdp, page, cards }) {
   const scroll = {}
   for (const mode of ['chat', 'coding']) {
     if ((await page.evaluate(() => document.querySelector('[data-testid="session-sidebar"]')?.getAttribute('data-mode'))) !== mode) {
-      await cdpClickSelector(cdp, page, `[data-testid="session-mode-tabs"] [role="tab"][data-tab-id="${mode}"]`)
+      await cdpClickSelector(cdp, page, `[data-testid="session-mode-tabs"] [role="radio"][data-value="${mode}"]`)
       await delay(400)
     }
     scroll[mode] = await measureListScroll(cdp, page, mode)

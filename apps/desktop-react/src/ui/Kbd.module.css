@@ -12,3 +12,11 @@
   line-height: 1;
   color: var(--text-3);
 }
+
+/* 淡字那一形(`look="plain"`):没有描边与底,界面字体(不是等宽 —— 它读起来是旁注),墨与键帽同一档。 */
+.plain {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-ui);
+}

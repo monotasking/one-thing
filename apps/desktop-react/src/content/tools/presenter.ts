@@ -33,6 +33,11 @@ export type { ProjectedToolCall }
 export interface ToolPresenter {
   /** 认领判据。按 toolName / result 形状说话,不看 UI。 */
   match(call: ProjectedToolCall): boolean
+  /**
+   * **这一族调用自带的卡面叫什么**(10-25 方案一;缺席 = 就是 `ToolCard` 那一张)。只是一个名字(数据):组件登记在
+   * `card-faces.ts`,判词在那只文件头。同一个名字的调用连着来折成一张卡,名字一换就断卡(`assemble/group.ts`)。
+   */
+  face?: string
   /** 卡行数据(A1 + V2)。 */
   row(call: ProjectedToolCall): ToolRowModel
   /**

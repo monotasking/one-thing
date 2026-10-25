@@ -11,11 +11,10 @@ import { dirHeadOf } from '../sidebar-model'
 import s from './SessionSidebar.module.css'
 
 /**
- * **「新编程会话」/「换工作目录」那一问**(S4-b 笔 5,样例页的同名对话框)。
- *
- * 新建跟着列表的模式走(交接 U54 ③):编程模式下点「新编程会话…」先选目录 —— 列表里已有的目录一行一个
- * (目录名 + 完整路径),或「其他位置…」(系统选目录对话框;这台客户端没有对话框时就地换成一只路径输入框,
- * 样例页那一形)。会话行菜单里的「换工作目录…」是同一张表,只是不列它现在那个目录、按钮说「换过去」。
+ * **「换工作目录」那一问**(S4-b 笔 5,样例页的同名对话框):会话行菜单里的「换工作目录…」。列表里已有的目录
+ * 一行一个(目录名 + 完整路径,不列它现在那个),或「其他位置…」(系统选目录对话框;这台客户端没有对话框时就地
+ * 换成一只路径输入框,样例页那一形)。新建编程会话从前也走这一问,10-25 方案一改成「新会话」那一行下面的小菜单
+ * (`SessionSidebar` 的 `NewSessionMenu`)。
  *
  * ── 三张状态表 ──────────────────────────────────────────────────────────
  *  ① 生命周期:`open` 由列表那一层持有;开出来时选中位清空、路径框收起;`ui/Dialog` 管焦点圈禁与 Esc,
@@ -27,17 +26,15 @@ import s from './SessionSidebar.module.css'
  */
 export function CodingDirDialog({
   open,
-  variant,
   dirs,
   sessionTitle,
   onPick,
   onClose,
 }: {
   open: boolean
-  variant: 'new' | 'move'
-  /** 可选的目录(按列表里组的先后;「换」那一形已经去掉了它现在那个)。 */
+  /** 可选的目录(按列表里组的先后;已经去掉了它现在那个)。 */
   dirs: readonly string[]
-  /** 「换」那一形:那条会话的名字(说明里点名)。 */
+  /** 那条会话的名字(说明里点名)。 */
   sessionTitle?: string
   /** 挑定了。答 `true` = 办成了(关),`false` = 没办成(留着)。 */
   onPick: (path: string) => Promise<boolean>
@@ -96,12 +93,11 @@ export function CodingDirDialog({
     else if (outcome.kind === 'unavailable') setOtherOpen(true)
   }
 
-  const move = variant === 'move'
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title={t(move ? 'sessionSidebar.moveTitle' : 'sessionSidebar.newCodingTitle')}
+      title={t('sessionSidebar.moveTitle')}
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
@@ -112,16 +108,14 @@ export function CodingDirDialog({
             data-testid="coding-dir-confirm"
             onClick={() => void commit(target)}
           >
-            {pending
-              ? t('common.working')
-              : t(move ? 'sessionSidebar.moveConfirm' : 'sessionSidebar.newCodingConfirm')}
+            {pending ? t('common.working') : t('sessionSidebar.moveConfirm')}
           </Button>
         </>
       }
     >
       <div className={s.dialog} data-testid="coding-dir-dialog">
         <p className={s.dialogText}>
-          {move ? t('sessionSidebar.moveBody', { name: sessionTitle ?? '' }) : t('sessionSidebar.newCodingBody')}
+          {t('sessionSidebar.moveBody', { name: sessionTitle ?? '' })}
         </p>
         {dirs.length > 0 && (
           <>

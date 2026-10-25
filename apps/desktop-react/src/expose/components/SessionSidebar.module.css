@@ -1,12 +1,48 @@
 /*
- * 新会话列表(S4-b 笔 5;样例页 `docs/session-list-proposal-2026-10.html`)自己那几格。
+ * 新会话列表(S4-b 笔 5;10-25 方案一,样例页 `docs/ui-proposals-2026-10-25.html`)自己那几格。
  * 行、节头、导航行、滚动容器的皮肤都是旧树那几只样式表的(`SessionRow` / `SectionHead` / `NavRows` /
- * `SessionTree.module.css`),这里只有「两张列表叠在一格里」「模式两格摆在哪」与选目录那一问。
+ * `SessionTree.module.css`),这里只有「这块面的根」「两张列表叠在一格里」「模式钮摆在哪」「功能行」与选目录那一问。
  */
 
-/* ── 模式两格 ─────────────────────────────────────────────────────────────
- * 檐上那一形:檐自己已经让出红绿灯那一截(`--topbar-lead`,判词在 EdgeShelf.module.css),这一格紧接着坐,
- * 与灯同一条中线(`ui/Tabs` 的 soft 条与顶带同高、格在条里垂直居中)。 */
+/* ── 这块面的根 ─────────────────────────────────────────────────────────────
+ * 填满所属容器(与旧树 `ExposeView.module.css` 的 `.view` 同形)。差两处:
+ *  · **它是自己那个名字的尺寸容器**(`session-sidebar`),不是 `expose`:旧树在宽的容器里(≥761,浮窗 / 舞台)
+ *    换成「总览形」(行 40、页边距 32),那几条规则全写在 `@container expose (min-width: 761px)` 里。方案一只有
+ *    一种形(行 28),所以这块面不叫那个名字,那几条规则在这里一条都不命中 —— 不用逐条覆写;
+ *  · **在根上把旧树那几格几何改写成方案一的**:行高 28、行与行零间隙(悬停底色首尾相接),导航行与会话行同高。
+ *    自定义属性会继承,所以行、节、导航行那几只样式表一个字不用改。 */
+.view {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: session-sidebar;
+  --expose-row-h: var(--sidebar-row-h);
+  --expose-nav-row-h: var(--sidebar-row-h);
+  --expose-row-gap: var(--sidebar-row-gap);
+}
+
+/* ── 功能行 ───────────────────────────────────────────────────────────────
+ * 列表顶上那几行(新会话 / 添加工作目录 / 搜索):左右与列表同一个页边距(图标列的中心落在红灯中心那条线上),
+ * 行与行贴着;上面离檐一小格、下面与第一节隔一小格(样例页 2 / 6)。 */
+.nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sidebar-nav-pad-top) calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2)) var(--sidebar-nav-pad-bottom);
+}
+
+/* 行尾那一小格快捷键(淡字,`ui/Kbd` 的 plain 形):不参与收缩,标题让它。 */
+.hint {
+  flex: none;
+}
+
+/* ── 模式钮 ───────────────────────────────────────────────────────────────
+ * 檐上那一形:檐自己已经让出红绿灯那一截(`--topbar-lead`,判词在 EdgeShelf.module.css),这枚钮紧接着坐,
+ * 在檐里垂直居中 —— 与灯同一条中线。 */
 .modeStrip {
   flex: 1 1 auto;
   min-width: 0;
@@ -42,13 +78,6 @@
 .list:not([data-shown]) {
   content-visibility: hidden;
   pointer-events: none;
-}
-
-/* 列表底下「添加目录…」:与上一组隔一档节距(样例页),行本身是导航行那一件。 */
-.addDir {
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--expose-sec-lead);
 }
 
 /* ── 选目录那一问 ──────────────────────────────────────────────────────── */

@@ -25,6 +25,11 @@ export interface SessionAside {
   /** 这条会话要不要它。**是一只 hook**(订数据,变了重渲):每一行在每次渲染里都被调,次序随表固定。 */
   readonly useShown: (sessionId: string) => boolean
   readonly Component: ComponentType<{ readonly sessionId: string }>
+  /**
+   * 这样东西在叶檐右端的开关(可选;10-25 方案一:项目会话顶带右端那枚「看板」钮)。只在 `useShown` 答 true 时画,
+   * 画在会话叶自述的 `ContentKind.accessory` 那一格里(`SessionAsideToggles`)—— 叶与会话叶都不认识它是什么。
+   */
+  readonly Toggle?: ComponentType<{ readonly sessionId: string }>
 }
 
 /** 登记表(一个 `const` 持有器;import 不做事,登记由 `session-asides-index.ts` 一行一样地做)。 */
@@ -45,6 +50,31 @@ export function registerSessionAside(aside: SessionAside): () => void {
 function AsideSlot({ aside, sessionId }: { aside: SessionAside; sessionId: string }) {
   const shown = aside.useShown(sessionId)
   return shown ? <aside.Component sessionId={sessionId} /> : null
+}
+
+/** 一样东西的檐上开关:调它的 hook,要就画。 */
+function ToggleSlot({ aside, sessionId }: { aside: SessionAside & { Toggle: ComponentType<{ readonly sessionId: string }> }; sessionId: string }) {
+  const shown = aside.useShown(sessionId)
+  return shown ? <aside.Toggle sessionId={sessionId} /> : null
+}
+
+/**
+ * 会话叶在叶檐右端挂的那几样(`ContentKind.accessory` 的落点):这一程登记了开关的那几样,各自按 `useShown` 画。
+ * 一样都没有时什么都不画(旧后端下顶带与从前逐字相同)。
+ */
+export function SessionAsideToggles({ sessionId }: { sessionId: string }) {
+  const present = registry.filter(
+    (aside): aside is SessionAside & { Toggle: ComponentType<{ readonly sessionId: string }> } =>
+      aside.Toggle !== undefined && aside.available(),
+  )
+  if (present.length === 0) return null
+  return (
+    <>
+      {present.map((aside) => (
+        <ToggleSlot key={aside.id} aside={aside} sessionId={sessionId} />
+      ))}
+    </>
+  )
 }
 
 /**

@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { create } from 'zustand'
-import { registerSessionAside, SessionAsideFrame } from '../session-asides'
+import { registerSessionAside, SessionAsideFrame, SessionAsideToggles } from '../session-asides'
 
 /**
  * 会话叶旁边那张登记表(S4-b 笔 5b):这一程一样都没有时外框原样交回聊天区(旧后端下 DOM 逐字不变);有就顶上一条、
@@ -75,5 +75,27 @@ describe('SessionAsideFrame', () => {
     off()
     rerender(<SessionAsideFrame sessionId="s1">{chat}</SessionAsideFrame>)
     expect(screen.queryByTestId('aside-side')).toBeNull()
+  })
+})
+
+describe('SessionAsideToggles(会话叶在叶檐右端挂的那几样,10-25 方案一)', () => {
+  function Toggle({ sessionId }: { sessionId: string }) {
+    return <span data-testid="aside-toggle">{sessionId}</span>
+  }
+
+  it('只画这一程在场、自带开关、而且这条会话要它的那几样', () => {
+    useShownStore.setState({ shown: false })
+    offs.push(registerSessionAside({ id: 'plain', place: 'side', available: () => true, useShown: () => true, Component: Side }))
+    offs.push(registerSessionAside({ id: 'gone', place: 'side', available: () => false, useShown: () => true, Component: Side, Toggle }))
+    offs.push(registerSessionAside({ id: 'mine', place: 'side', available: () => true, useShown, Component: Side, Toggle }))
+    render(<SessionAsideToggles sessionId="s1" />)
+    expect(screen.queryByTestId('aside-toggle')).toBeNull()
+    act(() => useShownStore.setState({ shown: true }))
+    expect(screen.getAllByTestId('aside-toggle').map((el) => el.textContent)).toEqual(['s1'])
+  })
+
+  it('一样都没有:什么都不画(旧后端下顶带与从前逐字相同)', () => {
+    const { container } = render(<SessionAsideToggles sessionId="s1" />)
+    expect(container.innerHTML).toBe('')
   })
 })

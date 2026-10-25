@@ -658,12 +658,26 @@
      而 §8 只许一条(38 = 图标列左缘 14 + 列宽 16 + **一格** --sp-2)。
      顺带把它挪回 --sp-* 梯上:原来那个 6 是梯外的字面量。 */
   --expose-row-gap-inline: var(--sp-2);
+  /* 目录组头(10-25 方案一)名字与紧跟其后那枚折叠箭头之间(样例页实测 4)。 */
+  --expose-caret-gap: var(--sp-1);
   /*
    * 悬停动作那层**渐变面纱**的长度:标题的尾巴在这一段里被收掉。
    * 它同时是动作层往左伸出去的内边距 —— 两处同一个数不是巧合:面纱有多长,
    * 动作层就得从那么远的地方开始铺,否则渐变要么盖不住字、要么盖到钮身上。
    */
   --expose-veil-w: 26px;
+  /*
+   * 新会话列表 · 方案一(10-25,交接 U60,样例页 `docs/ui-proposals-2026-10-25.html`)。这块面的根把上面那几格
+   * 旧树几何改写成这几格(`SessionSidebar.module.css` 的 `.view`):
+   *   --sidebar-row-h          行高 28:会话行、节里的行、顶上功能行同高;= --btn-sm,于是「搜索」那一行原地换成
+   *                            `ui/Input` 的 sm 档时上下两行不动
+   *   --sidebar-row-gap        行与行之间零间隙(悬停底色首尾相接 —— 用户点名「两块高亮之间间隔太大」)
+   *   --sidebar-nav-pad-top / --sidebar-nav-pad-bottom  功能行那一组上离檐、下离第一节(样例页 2 / 6)
+   */
+  --sidebar-row-h: var(--btn-sm);
+  --sidebar-row-gap: 0px;
+  --sidebar-nav-pad-top: 2px;
+  --sidebar-nav-pad-bottom: 6px;
   /*
    * 新会话列表(S4-b 笔 5,样例页 `docs/session-list-proposal-2026-10.html`):
    *   --expose-dir-menu-w       目录组头那张菜单的宽(完整路径与「只是不显示」那句说明在这个宽里折行)
@@ -674,21 +688,29 @@
   --expose-dir-option-h: 42px;
   --expose-dir-list-max-h: min(40vh, calc(var(--expose-dir-option-h) * 7));
   /*
-   * 项目视图(S4-b 笔 5b,样例页「看板 · 候选 A」与线程顶带):
-   *   --project-board-w       看板那一列:会话叶的 28%,夹在 240–320 之间(900 宽的窗里夹到 240)
+   * 项目视图(S4-b 笔 5b 立;10-25 方案一改成右边一条能收没的抽屉,样例页 `docs/ui-proposals-2026-10-25.html` 方案一):
+   *   --project-drawer-w      抽屉开着时的宽(收着是 0,连一条边框都没有)
+   *   --project-drawer-shift  抽屉里的内容进场时从右边移进来多远(样例页原样 16;收起反过来)
+   *   --project-page-shift    翻到线程页时看板那一页往左让出去多远(样例页原样 28,同时淡出)
+   *   --project-toggle-dot-inset  顶带右端那枚开关右上角那颗「有线程要处理」的点的位置
+   *   --project-drawer-overlay-below  会话叶比这窄时抽屉改成**盖在**主聊天右边(带阴影),不再挤:样例页的门槛是
+   *                           窗宽 1140,这里换成会话叶自己的宽 = 1140 − 侧栏 248 = 892(挤压纪律:判据是这块面自己
+   *                           有多宽,不是窗口)。`@container` 条件里写不了 var(),所以 `session-asides.module.css`
+   *                           里那句条件是它的字面量 —— 两处同一事实,单测钉着(`project-drawer-css.test.ts`)
    *   --project-row-pad-top / --project-row-pad-bottom  看板一行的上 / 下内边距(样例页原样 6 / 7)
    *   --project-title-lh      看板一行第一行字的行高(行首记号与它对齐)
-   *   --project-inline-gap    短号与标题、返回钮里箭头前、顶带上状态点与状态字之间那一小格
-   *   --project-back-max-w    「← 项目名」那颗钮最宽多少(项目名长了省略)
-   *   --project-sep-h         返回钮与线程名之间那道竖线的高
+   *   --project-inline-gap    短号与标题之间那一小格
    */
-  --project-board-w: clamp(240px, 28%, 320px);
+  --project-drawer-w: 360px;
+  --project-drawer-shift: 16px;
+  --project-page-shift: 28px;
+  --project-drawer-overlay-below: 892px;
+  /* 顶带右端那枚开关右上角那颗点离钮的上 / 右边多远(点压在钮的角上)。 */
+  --project-toggle-dot-inset: 4px;
   --project-row-pad-top: 6px;
   --project-row-pad-bottom: 7px;
   --project-title-lh: 20px;
   --project-inline-gap: 6px;
-  --project-back-max-w: 220px;
-  --project-sep-h: 14px;
   /*
    * --surface-host:「我此刻坐在哪一层面上」。由每个 Placement 宿主根声明
    * (浮窗 / 舞台 / 盖层 = --surface-2,边架 = --surface-1),内容面里需要**与宿主同色**
@@ -863,6 +885,8 @@
   --tab-compact-pad: 8px;
   --tab-soft-hover-face: color-mix(in srgb, var(--text-1) 4.5%, transparent);
   --tab-soft-on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
+  /* 身份格的名字悬停时那条淡线离字多远(10-25 方案一「名字下面浮出一条淡线」,样例页原样 5)。 */
+  --tab-name-underline-offset: 5px;
 
   /* ── 两格标签(W6-a,设计 `workbench-tabs-2026-09.md` §6)──────────────────
    * 一个标签最多装两格,每格顶上一条小檐(**格头**):这格的名字 + 一颗「拆开」。
@@ -948,6 +972,14 @@
   /* 分段器族 */
   --seg-pad-y: 4px;
   --seg-pad-x: 12px;
+  /*
+   * 图标段那一形(`ui/Segmented` 的段全带图标时;10-25 方案一侧栏顶上「聊天 / 编程」那一枚):
+   *   --seg-icon-w / --seg-icon-h  一段的宽高(滑块同尺寸,切换时滑过去整整一段宽)
+   *   --seg-icon-pad               槽的内边距(槽的圆角 = 段的圆角 --r-1 + 它,同心)
+   */
+  --seg-icon-w: 28px;
+  --seg-icon-h: 20px;
+  --seg-icon-pad: 2px;
 
   /* 按钮族(--btn-sm 在上面「其它元件」里,两档共用同一个 28) */
   --btn-md: 32px;

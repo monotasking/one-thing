@@ -428,7 +428,7 @@ export interface SessionsSourceState {
    * 这一层不认识形态机,也不弹通知 —— 它只把结果交出去(与 `onSessionsRemoved`
    * 同一条接缝纪律)。
    */
-  create: (projectId: string | null) => Promise<CreateSessionOutcome>
+  create: (projectId: string | null, sessionKind?: 'project') => Promise<CreateSessionOutcome>
   /**
    * 给一条**已经存在**的会话换工作目录(文件面「绑定…」那一条走它)。
    *
@@ -664,7 +664,7 @@ export function deleteKey(sessionId: string): string {
  * (「写完要不要对账、对账怎么等」)只该有一处产地。
  */
 export type SessionWrite =
-  | { kind: 'create'; projectId: string | null }
+  | { kind: 'create'; projectId: string | null; sessionKind?: 'project' }
   | { kind: 'workdir'; sessionId: string; workingDirectory: string }
   /**
    * 置顶 / 取消置顶。成功后**同步重拉**,理由比换目录还硬:后端这一口
@@ -747,7 +747,11 @@ export const sessionMutation: Mutation<SessionWrite, SessionWriteResult> = creat
     if (input.kind === 'create') {
       return {
         kind: 'create',
-        outcome: await sessionsBackend().create({ spaceId: currentSpaceId(), projectId: input.projectId }),
+        outcome: await sessionsBackend().create({
+          spaceId: currentSpaceId(),
+          projectId: input.projectId,
+          ...(input.sessionKind ? { sessionKind: input.sessionKind } : {}),
+        }),
       }
     }
     const port = await sessionsPort()
@@ -987,8 +991,8 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
       await sessionsQuery.refetch()
     },
 
-    create: async (projectId) => {
-      const result = await sessionMutation.run({ kind: 'create', projectId })
+    create: async (projectId, sessionKind) => {
+      const result = await sessionMutation.run({ kind: 'create', projectId, ...(sessionKind ? { sessionKind } : {}) })
       // 对账排在忙态解除之后(kernel 的裁定),但这一口**必须等它**:调用方
       // 紧接着就要拿新会话去夹持焦点序列(见 `create` 的接口注释)。
       await reconcile

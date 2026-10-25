@@ -18,7 +18,7 @@ import { dropRef, pairIntoIndex, unpairTab } from './drop-commit'
 import { useLeafMenuAt, useLeafMenuStore } from './leaf-menu'
 import { useLeafOverflow } from './leaf-overflow'
 import { canDetachTabAt, useCloseLeafTab } from './leaf-tabs'
-import { contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf } from './kinds'
+import { contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf, stripAccessoryOf } from './kinds'
 import { useTabRename } from './tab-rename'
 import { isPinnedAt, previewIndexOf } from './tree'
 import {
@@ -246,8 +246,16 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
       && at < leaf.tabs.length - 1
       && partsOfContent(leaf.tabs[at + 1]) === null
 
+  /*
+   * **活动那一格要在檐右端挂的东西**(10-25 方案一:项目会话那枚「看板」开关)。问的是种类自述
+   * (`ContentKind.accessory`),这只组件一个种类名都不认识;没有就一个节点都不多。
+   */
+  const activeRef = leaf.tabs[leaf.active] ?? null
+  const Accessory = stripAccessoryOf(activeRef)
+
   return (
     <div className={s.actions} data-testid="leaf-actions" data-pane-actions={leaf.id}>
+      {Accessory && activeRef && <Accessory contentRef={activeRef} />}
       {/*
         「够不着的标签 ⋯」。**两节都空就不画**:一颗永远按不动的钮是纯噪音,
         而「有没有够不着的东西」本身就是这一组的一格 UI 生命状态。

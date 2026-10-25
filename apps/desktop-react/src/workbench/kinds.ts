@@ -393,6 +393,14 @@ export interface ContentKind {
    */
   stripHeader?(ref: ContentRef): ComponentType<StripHeaderProps> | undefined
   /**
+   * **这一格在叶檐右端挂的东西**(10-25 方案一:项目会话的顶带右端那枚「看板」开关)。答一个组件 = 这一格是
+   * 叶里的活动格时,叶的动作组(`LeafActions`)在它最前面画它;答 `undefined` = 什么都不挂。
+   *
+   * 与 `stripHeader` 同一条判据:**能力自述、叶读表** —— 叶不认识「项目」「看板」,它只问活动那一格要不要在檐上
+   * 挂一样东西。是函数而不是一个组件,理由也同:一种内容的不同几格可以各答各的(会话那一种按会话问)。
+   */
+  accessory?(ref: ContentRef): ComponentType<StripAccessoryProps> | undefined
+  /**
    * **这一格开着时,提供一个可以被 `@` 的目录根**(09-18,正本
    * `docs/composer-open-dir-mentions-2026-09.md` §2.1)。答绝对路径;缺席 / 答 `null` = 不提供。
    *
@@ -420,6 +428,16 @@ export interface StripHeaderProps {
 /** 这一格有没有自带的头(叶与宿主问这一句,不认识任何一种内容)。 */
 export function stripHeaderOf(ref: ContentRef | null | undefined): ComponentType<StripHeaderProps> | undefined {
   return ref ? REGISTRY.get(ref.kind)?.stripHeader?.(ref) : undefined
+}
+
+/** 檐右端挂的东西拿到的东西:它替哪一格挂着。其余由那一格自己的数据层给。 */
+export interface StripAccessoryProps {
+  readonly contentRef: ContentRef
+}
+
+/** 这一格要不要在叶檐右端挂一样东西(叶的动作组问这一句,不认识任何一种内容)。 */
+export function stripAccessoryOf(ref: ContentRef | null | undefined): ComponentType<StripAccessoryProps> | undefined {
+  return ref ? REGISTRY.get(ref.kind)?.accessory?.(ref) : undefined
 }
 
 /** Vite 的 `import.meta.hot` 里这一批只用得到 `dispose` 一口(照 `content/blocks/registry` 的形)。 */

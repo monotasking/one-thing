@@ -101,6 +101,12 @@ const EXPOSE_ANSWERS: readonly ScopeAnswer[] = [
   answer('expose.pin'),
   /* ⌘N = 新建会话(K2)。判词在 `SESSION_NEW_ANSWERS` 上 —— 同一句话两块面。 */
   answer('content.new', 'keymap.contentNewSession'),
+  /*
+   * ⌘F = 列表顶上「搜索」那一行原地变成输入框(10-25 方案一:那一行行尾写着这个键,画了就得按得出)。
+   * 与终端 / 浏览器 / 查看器答的是同一条命令,说法覆盖成「搜索会话」。旧树不交这一格(`commands` 里没有),
+   * 它那里这个键照旧放行。
+   */
+  answer('view.find', 'keymap.findSessions'),
 ]
 
 /**
@@ -339,6 +345,13 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    */
   browser: { id: 'browser', kind: 'region', labelKey: 'item.browser', answers: BROWSER_ANSWERS },
   dock: { id: 'dock', kind: 'region', labelKey: 'dock.label' },
+  /*
+   * 项目会话右边那条抽屉(10-25 方案一:看板 + 就地看线程)。一条会话一份实例,owner = 那条项目会话的 id。
+   * **三件声明**:落点由实例答(看板页是第一行 / 线程页是返回钮 / 点了「回复」是回复框);认 Esc,两段 ——
+   * 先从线程页翻回看板,再收起抽屉(实例侧 `onEscape`);没有局部键。行为档是 `region`:它不是浮层,是聊天
+   * 旁边一块与聊天并列的面,Tab 走得出去,也没有「点外面就关」。
+   */
+  projectDrawer: { id: 'projectDrawer', kind: 'region', labelKey: 'focus.scope.projectDrawer' },
   /*
    * 拼贴树里的一片叶(W1)。行为档 `region` —— 它是一块能接键盘的面,不是一层
    * Placement 宿主:Tab 走得出去、Esc 不缺省认领(叶没有「关自己」这回事,

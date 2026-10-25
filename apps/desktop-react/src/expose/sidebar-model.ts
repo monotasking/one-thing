@@ -3,18 +3,21 @@ import { dayDistance } from './sections'
 import { relativeTime, type RelativeTimeLabel } from './transitions'
 
 /**
- * **新会话列表的分组与排序**(S4-b 笔 5;交接 U58,样例页 `docs/session-list-proposal-2026-10.html`)。纯函数。
+ * **新会话列表的分组与排序**(S4-b 笔 5;交接 U58 / **U60**,样例页 `docs/ui-proposals-2026-10-25.html` 方案一)。纯函数。
  *
  * 一张列表只留一层分组(用户最难受的是范围栏与时间分节两层叠在一起):
  *  · **聊天模式**:只列聊天会话,按日期分节 —— 置顶 / 今天 / 昨天 / 更早;节里按最近活动排;
- *  · **编程模式**:按工作目录分组,一个目录一组;组里置顶的在最上,其余按最近活动排;项目是它目录组里的一行
- *    (它的活动算上它的线程);线程不进侧栏。哪些目录成组由后端的目录清单说(手动加的 + 有会话的 − 隐藏的),
- *    组的先后见 `DIR_GROUP_ORDER`。
+ *  · **编程模式**:最上面平铺一节「项目」,一个项目一行(它的活动算上它的线程),**不进任何目录组**(U60 推翻了
+ *    U58 的「项目是它目录组里的一行」—— 用户原话:项目就是一个单独的 item,没有分组的概念);下面按工作目录分组,
+ *    一个目录一组,组里只有普通编程会话,置顶的在最上,其余按最近活动排;线程不进侧栏。哪些目录成组由后端的目录
+ *    清单说(手动加的 + 有会话的 − 隐藏的;只有项目的目录照样成组、组里空着,样例页同样),组的先后见
+ *    `DIR_GROUP_ORDER`。
  *
  * 归哪种模式只看种类(`sidebarModeOf`):`chat` 进聊天,`coding` / `project` 进编程,带父项目的线程哪儿都不进。
  * 接 IM 的渠道会话是 `chat` 种 —— 它们没有工作目录,是一段对话,所以进聊天模式,与别的聊天同一张表、同一种行。
  *
- * 样例页上三处候选用户 10-24 选定(与派工单先用的一致),各做成下面一处常量 / 一张小表,换起来只改一行:
+ * 旧样例页(`docs/session-list-proposal-2026-10.html`)上三处候选用户 10-24 选定,U60 照旧,各做成下面一处常量 /
+ * 一张小表,换起来只改一行:
  * 看板位置(本笔不做项目视图,不在这里)、目录组头写法(`DIR_HEAD`)、失败的线程亮不亮点(`PROJECT_LIGHT`);
  * 组的先后(`DIR_GROUP_ORDER`)同样一处。
  */
@@ -80,9 +83,8 @@ export interface ChatSection {
 export interface DirGroup {
   /** 目录的绝对路径(组的身份)。 */
   readonly dir: string
+  /** 组里的普通编程会话(项目不在这里)。 */
   readonly rows: readonly SidebarRow[]
-  /** 组里有没有项目在亮点(组收起来时组头替它们亮)。 */
-  readonly light: ProjectLight | null
 }
 
 /** 筛选:去掉首尾空白、不分大小写的子串。空词 = 不筛。 */
@@ -147,36 +149,57 @@ export function projectLight(statuses: Iterable<SidebarThreadStatus> | undefined
 }
 
 /**
- * 编程模式的组:`dirs` 是已经排好先后的目录(见 `orderDirs`),每个目录一组;没有行的目录照样成组(界面在组里画
- * 「在这里开始一个会话」)。卡片的工作目录不在清单里(被移除隐藏的、或清单还没重拉到的)不出现。
+ * 编程模式最上面那一节「项目」:这个空间里每个没归档的项目一行(不看它的工作目录在不在清单上 —— 项目不进目录组,
+ * 清单管不着它),置顶的在最上,其余按最近活动排;项目的活动算上它的线程(线程没有自己的行,它们的动静落在项目
+ * 那一行上)。筛选按标题。
+ */
+export function projectRows(
+  cards: Iterable<SidebarCard>,
+  options: {
+    readonly spaceId: string
+    readonly query: string
+    readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>>
+  },
+): SidebarRow[] {
+  const all = [...cards]
+  const threadAt = new Map<string, number>()
+  for (const card of all) {
+    if (card.parentId === null || card.archived) continue
+    threadAt.set(card.parentId, Math.max(threadAt.get(card.parentId) ?? 0, card.updatedAt))
+  }
+  const rows: SidebarRow[] = []
+  for (const card of all) {
+    if (card.kind !== 'project' || sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
+    if (!matchesQuery(card.title, options.query)) continue
+    rows.push({
+      id: card.id,
+      card,
+      at: Math.max(card.updatedAt, threadAt.get(card.id) ?? 0),
+      light: projectLight(statusesOf(options.threads.get(card.id))),
+    })
+  }
+  return rows.sort(byPinnedThenActivity)
+}
+
+/**
+ * 编程模式的目录组:`dirs` 是已经排好先后的目录(见 `orderDirs`),每个目录一组,组里只有普通编程会话(项目在
+ * 上面那一节);没有会话的目录照样成组(组头的 + 常显,界面的事)。卡片的工作目录不在清单里(被移除隐藏的、或清单
+ * 还没重拉到的)不出现。
  *
  * 筛选:目录路径挑得中就整组留着;否则只留标题挑得中的行,一行都不剩的组不出。
  */
 export function codingGroups(
   cards: Iterable<SidebarCard>,
   dirs: readonly string[],
-  options: {
-    readonly spaceId: string
-    readonly query: string
-    readonly threads: ReadonlyMap<string, ReadonlyMap<string, SidebarThreadRow>>
-  },
+  options: { readonly spaceId: string; readonly query: string },
 ): DirGroup[] {
   const listed = new Set(dirs)
   const rowsByDir = new Map<string, SidebarRow[]>()
-  /** 项目的活动算上它的线程:线程没有自己的行,它们的动静落在项目那一行上。 */
-  const threadAt = new Map<string, number>()
-  const all = [...cards]
-  for (const card of all) {
-    if (card.parentId === null || card.archived) continue
-    threadAt.set(card.parentId, Math.max(threadAt.get(card.parentId) ?? 0, card.updatedAt))
-  }
-  for (const card of all) {
-    if (sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
+  for (const card of cards) {
+    if (card.kind !== 'coding' || sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
     if (card.workdir === null || !listed.has(card.workdir)) continue
-    const at = card.kind === 'project' ? Math.max(card.updatedAt, threadAt.get(card.id) ?? 0) : card.updatedAt
-    const light = card.kind === 'project' ? projectLight(statusesOf(options.threads.get(card.id))) : null
     const rows = rowsByDir.get(card.workdir) ?? []
-    rows.push({ id: card.id, card, at, light })
+    rows.push({ id: card.id, card, at: card.updatedAt, light: null })
     rowsByDir.set(card.workdir, rows)
   }
   const groups: DirGroup[] = []
@@ -186,14 +209,28 @@ export function codingGroups(
       rows = rows.filter((row) => matchesQuery(row.card.title, options.query))
       if (rows.length === 0) continue
     }
-    groups.push({ dir, rows, light: strongest(rows.map((row) => row.light)) })
+    groups.push({ dir, rows })
   }
   return groups
 }
 
-function strongest(lights: readonly (ProjectLight | null)[]): ProjectLight | null {
-  if (lights.includes('attention')) return 'attention'
-  return lights.includes('failed') ? 'failed' : null
+/**
+ * 编程模式「新会话」那张菜单里目录的先后:**按最近用过排**(样例页)—— 这个目录里最近一条普通编程会话的活动,
+ * 没有会话的按它进清单 / 最近活动的时刻;同一时刻按路径。只排清单上的目录。
+ */
+export function dirsByRecentUse(
+  dirs: readonly SidebarDir[],
+  cards: Iterable<SidebarCard>,
+): string[] {
+  const used = new Map<string, number>()
+  for (const card of cards) {
+    if (card.kind !== 'coding' || card.parentId !== null || card.archived || card.workdir === null) continue
+    used.set(card.workdir, Math.max(used.get(card.workdir) ?? 0, card.updatedAt))
+  }
+  const recency = (dir: SidebarDir) => Math.max(used.get(dir.path) ?? 0, dir.activeAt || 0, dir.addedAt ?? 0)
+  return [...dirs]
+    .sort((a, b) => recency(b) - recency(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((dir) => dir.path)
 }
 
 /**
@@ -248,41 +285,39 @@ export function rowTimeLabel(at: number, now: number, sectioned: boolean): Relat
 
 /* ── 键盘:树上看得见的节点 ─────────────────────────────────────────────── */
 
-/** 树上一个节点(节头 / 会话行 / 「在这里开始一个会话」那一行)。 */
+/** 树上一个节点(节头 / 会话行)。 */
 export type SidebarNode =
   | { readonly kind: 'head'; readonly id: string }
   | { readonly kind: 'row'; readonly id: string; readonly head: string }
-  | { readonly kind: 'start'; readonly id: string; readonly head: string; readonly dir: string }
 
-/** 节头的身份:聊天节是 `chat:<节>`,目录组是 `dir:<路径>`(也是收起记忆的键)。 */
+/**
+ * 节头的身份:聊天节是 `chat:<节>`,编程模式的项目那一节是 `coding:projects`,目录组是 `dir:<路径>`(也是收起记忆的键)。
+ */
 export const chatHeadId = (id: ChatSectionId) => `chat:${id}`
+export const PROJECTS_HEAD_ID = 'coding:projects'
 export const dirHeadId = (dir: string) => `dir:${dir}`
-/** 「在这里开始一个会话」那一行的身份。 */
-export const startNodeId = (dir: string) => `start:${dir}`
+/** 一个节点身份是不是节头(会话 id 不带这三种前缀)。 */
+export const isHeadId = (id: string) => id.startsWith('chat:') || id.startsWith('dir:') || id === PROJECTS_HEAD_ID
 
 /** 一种模式此刻看得见的节点,自上而下(收起的节只剩节头)。键盘走的就是这一串。 */
 export function visibleNodes(
   mode: SidebarMode,
   chat: readonly ChatSection[],
+  projects: readonly SidebarRow[],
   coding: readonly DirGroup[],
   collapsed: Readonly<Record<string, true>>,
 ): SidebarNode[] {
   const out: SidebarNode[] = []
+  const section = (head: string, rows: readonly SidebarRow[]) => {
+    out.push({ kind: 'head', id: head })
+    if (collapsed[head]) return
+    for (const row of rows) out.push({ kind: 'row', id: row.id, head })
+  }
   if (mode === 'chat') {
-    for (const section of chat) {
-      const head = chatHeadId(section.id)
-      out.push({ kind: 'head', id: head })
-      if (collapsed[head]) continue
-      for (const row of section.rows) out.push({ kind: 'row', id: row.id, head })
-    }
+    for (const one of chat) section(chatHeadId(one.id), one.rows)
     return out
   }
-  for (const group of coding) {
-    const head = dirHeadId(group.dir)
-    out.push({ kind: 'head', id: head })
-    if (collapsed[head]) continue
-    if (group.rows.length === 0) out.push({ kind: 'start', id: startNodeId(group.dir), head, dir: group.dir })
-    for (const row of group.rows) out.push({ kind: 'row', id: row.id, head })
-  }
+  if (projects.length > 0) section(PROJECTS_HEAD_ID, projects)
+  for (const group of coding) section(dirHeadId(group.dir), group.rows)
   return out
 }

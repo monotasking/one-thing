@@ -1,7 +1,8 @@
 import { useMemo, type ComponentType } from 'react'
+import { CodeXml, MessageSquare } from '../../components/icons'
 import { useT } from '../../i18n'
 import { sessionSidebar } from '../../data/sessions-sidebar'
-import { Tabs, type TabSpec } from '../../ui/Tabs'
+import { Segmented, type SegmentedOption } from '../../ui/Segmented'
 import type { StripHeaderProps } from '../../workbench/kinds'
 import { useExposeStore } from '../store'
 import { sidebarModeOf, type SidebarMode } from '../sidebar-model'
@@ -9,13 +10,13 @@ import { useSessionSidebarUi } from '../sidebar-store'
 import s from './SessionSidebar.module.css'
 
 /**
- * **「聊天 | 编程」两格**(S4-b 笔 5;交接 U54 ⑥ / U58,样例页侧栏顶上那一组)。
+ * **「聊天 / 编程」模式钮**(S4-b 笔 5 立;10-25 方案一改成图标分段钮,交接 U60,样例页 `docs/ui-proposals-2026-10-25.html`)。
  *
- * 画法就是侧栏檐上那组标签的画法:`ui/Tabs` 的 `soft` 档、小号(`compact`),坐在红绿灯右边同一条中线上 ——
- * 它是会话总览这块瓦**自带的头**(`ContentKind.stripHeader`,登记在 `content/index.tsx` 的 `PANEL_HEADERS`):
- * 这块瓦独占一片叶时(左架子上的常态)叶的标签条不画「会话」那一格,改画这两格;叶里还有别的格时标签条照常,
- * 这两格画在正文顶上(`placement="inline"`,判据是宿主说的 `headerInStrip`,与待办那块瓦同一条)。
- * 两格只有字、没有图标(`ui/Tabs` 那一档没图标的格名字常显)。
+ * 画法是 `ui/Segmented` 的图标段:左格一枚对话气泡、右格一枚尖括号,选中那一格底下一块滑块,切换时滑过去
+ * (`--dur-settle` 150ms);悬停出「聊天」「编程」(`ui/Tooltip` 缺省延迟 300ms)。它坐在红绿灯右边同一条中线上 ——
+ * 是会话总览这块瓦**自带的头**(`ContentKind.stripHeader`,登记在 `content/index.tsx` 的 `PANEL_HEADERS`):
+ * 这块瓦独占一片叶时(左架子上的常态)叶的标签条不画「会话」那一格,改画这枚钮;叶里还有别的格时标签条照常,
+ * 钮画在正文顶上(`placement="inline"`,判据是宿主说的 `headerInStrip`,与待办那块瓦同一条)。
  *
  * 切模式:列表换成那一种(两张列表都常驻,切换只翻显隐,当帧);**那一种上次打开的会话**(本机记着,
  * `sidebar-store.lastOpen`)若还在,就把它换进聊天区 —— 静悄悄地换(`enterSession` 的 `quiet`):键盘留在这两格上,
@@ -45,23 +46,16 @@ export function switchSidebarMode(mode: SidebarMode): void {
 export function SessionModeTabs({ placement }: { placement: 'strip' | 'inline' }) {
   const t = useT()
   const mode = useSessionSidebarUi((st) => st.mode)
-  const items = useMemo<TabSpec[]>(
+  const options = useMemo<Array<SegmentedOption<SidebarMode>>>(
     () => [
-      { id: 'chat', label: t('sessionSidebar.modeChat') },
-      { id: 'coding', label: t('sessionSidebar.modeCoding') },
+      { value: 'chat', label: t('sessionSidebar.modeChat'), icon: MessageSquare },
+      { value: 'coding', label: t('sessionSidebar.modeCoding'), icon: CodeXml },
     ],
     [t],
   )
   return (
     <div className={placement === 'strip' ? s.modeStrip : s.modeInline} data-testid="session-mode-tabs">
-      <Tabs
-        items={items}
-        activeId={mode}
-        look="soft"
-        density="compact"
-        label={t('sessionSidebar.modeLabel')}
-        onSelect={(id) => switchSidebarMode(id === 'coding' ? 'coding' : 'chat')}
-      />
+      <Segmented options={options} value={mode} label={t('sessionSidebar.modeLabel')} onChange={switchSidebarMode} />
     </div>
   )
 }

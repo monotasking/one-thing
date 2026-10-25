@@ -238,7 +238,29 @@
 }
 
 .bar[data-look='soft'] .tabHome .main {
+  font-size: var(--fs-label);
   font-weight: 600;
+}
+
+/*
+ * **名字可以就地改**(`TabSpec.renamable`,10-25 方案一:「悬停时名字下面浮出一条淡线,点一下原地变输入框」)。
+ * 线从一开始就画着、只是透明,悬停只换它的颜色 —— 字一个像素都不动。只在**选中**的那一格上浮出:没选中的那一格
+ * 点一下是「切到它」,在它身上许诺「点了能改」是一句兑现不了的话。光标同理。
+ */
+.bar[data-look='soft'] .tab[data-tab-renamable] .label {
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: var(--bw-1);
+  text-underline-offset: var(--tab-name-underline-offset);
+  transition: text-decoration-color var(--dur) var(--ease);
+}
+
+.bar[data-look='soft'] .tabOn[data-tab-renamable] {
+  cursor: text;
+}
+
+.bar[data-look='soft'] .tabOn[data-tab-renamable]:hover .label {
+  text-decoration-color: var(--line-2);
 }
 
 /*
@@ -289,30 +311,6 @@
 .bar[data-look='soft'][data-density='compact'] .tabOn:hover .close,
 .bar[data-look='soft'][data-density='compact'] .tabOn:focus-visible .close {
   opacity: 1;
-}
-
-/* ⋯(`TabSpec.more`):与 ✕ 同一个热区、同一套悬停,但**常显** —— 它是这一格的入口。 */
-.menu {
-  flex: none;
-  cursor: pointer;
-  width: var(--tab-close-hit);
-  height: var(--tab-close-hit);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--r-1);
-  color: var(--text-3);
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-
-.menu:hover {
-  background: var(--st-active);
-  color: var(--text-1);
-}
-
-.menuIcon {
-  width: var(--tab-close);
-  height: var(--tab-close);
 }
 
 /* ── 条内换序:抬起、让位、折起、滑入、落定(W3-b 裁定 4/5;W6-b 按设计 v3 §4 重做)

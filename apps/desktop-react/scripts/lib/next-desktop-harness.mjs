@@ -357,7 +357,7 @@ export async function revealInSessionList(page, testId) {
     const el = document.querySelector(`[data-testid="${id}"]`)
     if (!el) return 'absent'
     if (!el.closest('[inert]')) return 'shown'
-    const other = document.querySelector('[data-testid="session-mode-tabs"] [role="tab"][aria-selected="false"]')
+    const other = document.querySelector('[data-testid="session-mode-tabs"] [role="radio"][aria-checked="false"]')
     if (!other) return 'absent'
     other.click()
     return 'switching'

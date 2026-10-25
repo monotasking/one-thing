@@ -30,7 +30,15 @@ export interface SessionsBackend {
    * 失败是**返回值**而不是抛出,与 `sessionMutation` 的接缝纪律同一条(判词在那只 mutation 头上):
    * 后端的原话要原样交给调用方去说。拿不到端口那一档照旧抛(调用方那一层把它收成同一种答案)。
    */
-  create: (input: { spaceId: string; projectId: string | null }) => Promise<CreateSessionOutcome>
+  create: (input: {
+    spaceId: string
+    projectId: string | null
+    /**
+     * 建成哪一种(10-25 方案一侧栏「在某目录开项目」):缺席 = 后端的缺省(有工作目录是编程会话,没有是聊天);
+     * `project` = 项目会话(要有工作目录)。只有新后端认识项目,旧实现不读这一格。
+     */
+    sessionKind?: 'project'
+  }) => Promise<CreateSessionOutcome>
 }
 
 /**

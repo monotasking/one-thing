@@ -186,7 +186,7 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
    * 从前它返回 void,现在多这一格是因为惰性建会话那条路要拿着这个 id
    * 接着把那句话发出去 —— 让调用方回头去 store 里捞「当前会话」是在猜。
    */
-  newSession: (projectId: string | null) => Promise<string | undefined>
+  newSession: (projectId: string | null, options?: NewSessionOptions) => Promise<string | undefined>
   /** ⌘N 那一条:落在**当前会话所属的项目**下;没有当前会话就不属于任何项目。 */
   newSessionInCurrentProject: () => Promise<string | undefined>
   /**
@@ -289,6 +289,14 @@ interface NewSessionSeat {
 }
 
 /**
+ * 建会话的可选格(10-25 方案一侧栏「在某目录开项目」):`sessionKind: 'project'` = 建一条项目会话(要带工作目录,
+ * 只有新后端认识);缺席 = 照旧(有工作目录是编程会话,没有是聊天)。别的一切(占位、飞行闸、落焦)与普通新建同一条路。
+ */
+export interface NewSessionOptions {
+  readonly sessionKind?: 'project'
+}
+
+/**
  * **建一条会话:创建那一半**(K2 从 `newSession` 里原样拆出来,次序一个字没动)。
  *
  * 「一次一条」那道飞行闸(`creating`)、失败提示、workdir 警告、兑现预选
@@ -299,6 +307,7 @@ interface NewSessionSeat {
 async function createSession(
   projectId: string | null,
   seat: NewSessionSeat | null,
+  options?: NewSessionOptions,
 ): Promise<string | undefined> {
   if (creating) return undefined
   creating = true
@@ -313,7 +322,7 @@ async function createSession(
   const undoPlaceholder = seat?.reserve() ?? null
   let outcome
   try {
-    outcome = await useSessionsSource.getState().create(projectId)
+    outcome = await useSessionsSource.getState().create(projectId, options?.sessionKind)
   } finally {
     creating = false
   }
@@ -565,7 +574,7 @@ export const useExposeStore = create<ExposeStore>()(
        * 失败:notify(error)(error 档**不自动消失**,人回头还能看见),
        * 形态一格不动 —— 尤其**不碰输入框**:那句还没发出去的话还在人手里。
        */
-      newSession: (projectId) =>
+      newSession: (projectId, options) =>
         /*
          * ⌘N 那条路的座位:**在焦点会话叶原位换成新的**。三格落点分别是
          * `openNewSessionPlaceholder`(占位 + 一口换回去)、`bindNewSessionRef`
@@ -580,7 +589,7 @@ export const useExposeStore = create<ExposeStore>()(
           enter: (sessionId) => {
             get().enterSession(sessionId)
           },
-        }),
+        }, options),
 
       newSessionInCurrentProject: () => get().newSession(currentProjectIdOf(get().envSessionId)),
 

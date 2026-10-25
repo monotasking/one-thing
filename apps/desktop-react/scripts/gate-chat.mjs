@@ -20,6 +20,11 @@
  *     并且屏幕跟着进了它。这一条是完整的真机往返,没有任何降级。
  *  ⑤ **中止**:见下面那段「这一条是降级的」。
  *
+ * 10-25 方案一加一条(壳的 UI,两种后端都适用,这里是旧后端那一半;新后端那一半在 `gate:next-project` ⑩):
+ *
+ *  ⑥ **顶带的名字**:身份格就是名字(没有 ⋯ 那颗钮、13px 半粗、零底色),点一下原地变输入框,↵ 落定 →
+ *     core 的 `sessions.listMeta` 里那条会话换了名字、顶带那一格换了字。
+ *
  * ── ⑤ 为什么是降级的,降在哪 ─────────────────────────────────────────────
  * 「按停止」这个动作要**引擎正在跑**才成立,而这台 core 没有配置任何 provider:
  * 一次 send 之后 run 开张即报错收摊,那个窗口短到没法稳定地在里面点一下按钮。
@@ -398,9 +403,50 @@ async function main() {
     )
     assert(sendMode === 'send', `发送键带着 data-mode,闲时是 send(读到:${sendMode})`)
 
+    console.log('\n[8/8] ⑥ 顶带的名字:点一下原地改名(旧后端照样落账)')
+    const readIdentity = () =>
+      page.evaluate(() => {
+        const tab = document.querySelector('[data-testid="topbar-tabs"] [role="tab"][aria-selected="true"]')
+        const label = [...(tab?.querySelectorAll('span') ?? [])].find(el => el.children.length === 0 && (el.textContent ?? '').trim())
+        const style = label ? getComputedStyle(label) : null
+        return {
+          renamable: tab?.hasAttribute('data-tab-renamable') ?? false,
+          more: document.querySelectorAll('[data-tab-more]').length,
+          text: label?.textContent ?? '',
+          fontSize: style?.fontSize ?? null,
+          fontWeight: style?.fontWeight ?? null,
+          background: tab ? getComputedStyle(tab).backgroundColor : null,
+        }
+      })
+    const identity = await readIdentity()
+    assert(
+      identity.renamable && identity.more === 0 && identity.fontSize === '13px' && Number(identity.fontWeight) >= 600
+        && /rgba\(0, 0, 0, 0\)|transparent/.test(identity.background ?? ''),
+      `身份格就是名字「${identity.text}」:没有 ⋯、${identity.fontSize} / ${identity.fontWeight}、零底色`,
+    )
+    await page.evaluate(() => {
+      const tab = document.querySelector('[data-testid="topbar-tabs"] [role="tab"][aria-selected="true"]')
+      tab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
+      tab.click()
+    })
+    await waitFor('原地改名框出来、焦点在框里', () =>
+      page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'tab-rename-input'),
+    )
+    const RENAMED = 'D3 门 · 顶带改过的名字'
+    // 框一挂上就全选了原名(`ui/inline-edit`),直接打就是换掉它。
+    await page.keyboard.type(RENAMED)
+    await page.keyboard.press('Enter')
+    await waitFor('core 记下新名字', async () => {
+      const list = await rpc(record, 'sessions', 'listMeta')
+      const meta = (list.sessions ?? []).find(one => one.id === createdId)
+      return (meta?.name ?? meta?.title) === RENAMED
+    })
+    await waitFor('顶带那一格换了字', async () => (await readIdentity()).text === RENAMED)
+    assert(true, `点一下名字 → 原地改名 → ↵:core 与顶带都是「${RENAMED}」`)
+
     await app.close()
     app = undefined
-    console.log('\n[d3-gate] ok —— 写面进了账本、活折通了、折叠树与读面逐条相等、建会话真的落了账')
+    console.log('\n[d3-gate] ok —— 写面进了账本、活折通了、折叠树与读面逐条相等、建会话真的落了账、顶带的名字改得动')
     console.log('[d3-gate] 门里没验的:流式生成、以及「真流里按停止那一轮真的停了」')
     console.log('[d3-gate]   —— 两者都要真 provider,属真机手验(⑤ 因此是降级的)。')
   } finally {

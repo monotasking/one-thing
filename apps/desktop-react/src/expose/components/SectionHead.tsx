@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from '../../components/icons'
 import { StatusDot } from '../../ui/StatusDot'
+import { Tooltip } from '../../ui/Tooltip'
 import { MONTH_KEYS, type SectionLabel } from '../sections'
 import { useT } from '../../i18n'
 import s from './SectionHead.module.css'
@@ -50,6 +51,9 @@ export function SectionHead({
   actions,
   menuOpen,
   onMenu,
+  caret = 'end',
+  actionsShown,
+  tip,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
@@ -69,6 +73,18 @@ export function SectionHead({
   menuOpen?: boolean
   /** 右键 = 与 ⋯ 同一张表(动作单产地);不给就不接右键。 */
   onMenu?: (sectionId: string, point: { x: number; y: number }) => void
+  /*
+   * ── 10-25 方案一侧栏的目录组头加的三格,同样全是可选 ──────────────────────────────────────────
+   */
+  /**
+   * 折叠箭头在哪:`end` = 行尾(缺省,旧树与聊天节);`after-label` = 紧跟在名字后面一小格(方案一的目录组头:
+   * 收起时离名字太远是用户点名的病)。两种的显隐规矩相同:收起常显、展开只在悬停 / 键盘位时出现。
+   */
+  caret?: 'end' | 'after-label'
+  /** 动作组常显(空目录组的 +:组头上不然什么提示都没有)。 */
+  actionsShown?: boolean
+  /** 悬停提示(目录组头:完整路径 —— 组头只写目录名,同名目录靠它分)。 */
+  tip?: string
 }) {
   const t = useT()
   const text =
@@ -80,8 +96,9 @@ export function SectionHead({
             year: label.year,
             month: t(MONTH_KEYS[label.month - 1] ?? MONTH_KEYS[0]),
           })
-  const Caret = expanded ? ChevronDown : ChevronRight
-  return (
+  // 名字后面那一形只用一枚朝右的箭头,展开时转 90°(转是过渡出来的,不是换一枚)。
+  const Caret = caret === 'after-label' ? ChevronRight : expanded ? ChevronDown : ChevronRight
+  const head = (
     /*
      * ── 从前这里是一个 `aria-hidden` 的 `<h3>`,那一手 09-04 上午还是对的 ──────
      * 那时它不是树的项,而一个裸的 `<h3>` 在 `role="tree"` 里是「不允许的孩子」
@@ -117,6 +134,8 @@ export function SectionHead({
       aria-selected={false}
       aria-expanded={expanded}
       data-menu-open={menuOpen ? 'true' : undefined}
+      data-caret={caret === 'after-label' ? 'after-label' : undefined}
+      data-actions-shown={actionsShown ? '' : undefined}
       onClick={() => onToggle(id)}
       onContextMenu={
         onMenu
@@ -139,8 +158,9 @@ export function SectionHead({
        * caret 不带名字:开合态由 `aria-expanded` 说,读屏念两遍是噪音。
        */}
       <span className={s.label}>{text}</span>
+      {caret === 'after-label' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" data-section-caret="" />}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
-      <Caret className={s.caret} strokeWidth={2} aria-hidden="true" />
+      {caret === 'end' && <Caret className={s.caret} strokeWidth={2} aria-hidden="true" />}
       {actions && (
         /*
          * 动作组(新会话列表的目录组头):点在这里的每一下都不是「开合这一节」—— 冒泡到头上那一下在这一层截住。
@@ -158,4 +178,5 @@ export function SectionHead({
       )}
     </div>
   )
+  return tip ? <Tooltip content={tip}>{head}</Tooltip> : head
 }

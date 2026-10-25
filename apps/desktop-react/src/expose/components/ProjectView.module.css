@@ -1,35 +1,9 @@
 /*
- * 项目视图(S4-b 笔 5b;样例页 `docs/session-list-proposal-2026-10.html` 的「看板 · 候选 A:主聊天右边一列」与线程视图的顶带)。
- * 几何原样照样例页,数一律经 tokens(`--project-*` 那一节)。
+ * 项目视图的零件(S4-b 笔 5b 立,10-25 方案一搬进右边那条抽屉;样例页 `docs/ui-proposals-2026-10-25.html` 方案一)。
+ * 这里只有看板那一页的身子与行首记号;抽屉的外框、页、头在 `ProjectDrawer.module.css`。数一律经 tokens(`--project-*` 那一节)。
  */
 
-/* ── 看板:聊天右边一列,一直在 ───────────────────────────────────────────────
- * 宽随会话叶:占 28%,夹在 240–320 之间(900 宽的窗里会话叶约 640,夹到 240,聊天区还有 400 —— 样例页那一形)。
- * 一列自己滚,线程多了不撑高聊天区。 */
-.board {
-  flex: none;
-  width: var(--project-board-w);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface-2);
-  border-left: var(--bw-1) solid var(--line-1);
-}
-
-.boardHead {
-  flex: none;
-  height: var(--topbar-h);
-  padding: 0 var(--sp-4);
-}
-
-/* 节名那一档的字(与会话列表的节头同一套:小一档、加重、拉开字距、淡一档的墨)。 */
-.boardHeadLabel {
-  font-size: var(--fs-meta);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--text-3);
-}
-
+/* 看板那一页的身子:自己滚,线程多了不撑高抽屉。 */
 .boardList {
   flex: 1;
   min-height: 0;
@@ -135,83 +109,4 @@
 .row[data-attn] .rowStatus {
   color: var(--text-1);
   font-weight: 500;
-}
-
-/* ── 线程顶栏:「← 项目名 | T3 标题」,右边此刻的状态 ───────────────────────────── */
-.band {
-  flex: none;
-  height: var(--topbar-h);
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-3);
-  border-bottom: var(--bw-1) solid var(--line-1);
-}
-
-.back {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: var(--project-back-max-w);
-  height: var(--tab-soft-h);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-2) 0 var(--project-inline-gap);
-  border-radius: var(--tab-soft-r);
-  font-size: var(--fs-label);
-  color: var(--text-2);
-  transition:
-    background-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
-}
-
-.back:hover {
-  background: var(--tab-soft-hover-face);
-  color: var(--text-1);
-}
-
-.backIcon {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.backName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sep {
-  flex: none;
-  width: var(--bw-1);
-  height: var(--project-sep-h);
-  margin: 0 var(--sp-1);
-  background: var(--line-2);
-}
-
-.threadName {
-  flex: 0 1 auto;
-  min-width: 0;
-  font-size: var(--fs-label);
-  font-weight: 600;
-  color: var(--text-1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bandStatus {
-  flex: none;
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--project-inline-gap);
-  font-size: var(--fs-meta);
-  color: var(--text-2);
-}
-
-.bandStatus .mark {
-  height: var(--expose-glyph-w);
 }

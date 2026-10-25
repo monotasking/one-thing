@@ -125,9 +125,40 @@
 .head:hover .actions,
 .head[data-active='true'] .actions,
 .head[data-menu-open='true'] .actions,
+.head[data-actions-shown] .actions,
 .actions:focus-within {
   opacity: 1;
   pointer-events: auto;
+}
+
+/*
+ * ── 10-25 方案一的目录组头:箭头紧跟名字 ─────────────────────────────────────
+ * 名字不再吃满一行(否则箭头被推到行尾),箭头离名字一小格(`--expose-caret-gap`,样例页实测 4),动作组靠右。
+ * 箭头只用一枚朝右的,展开时转 90°(朝下),收起转回来;显隐规矩与行尾那一形相同(收起常显、展开悬停才出)。
+ */
+.head[data-caret='after-label'] .label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.head[data-caret='after-label'] .caret {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  margin-left: calc(var(--expose-caret-gap) - var(--sp-2));
+  transform: rotate(90deg);
+  transition:
+    transform var(--dur) var(--ease),
+    opacity var(--dur-hover-fade) var(--ease);
+}
+
+.head[data-caret='after-label'][aria-expanded='false'] .caret {
+  transform: none;
+}
+
+.head[data-caret='after-label'] .actions {
+  margin-left: auto;
 }
 
 /*

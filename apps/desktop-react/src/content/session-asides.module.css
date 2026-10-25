@@ -10,11 +10,20 @@
   flex-direction: column;
 }
 
+/*
+ * 聊天区与右边那几样那一行。它同时是一个**尺寸容器**(名字 `session-aside`):右边的东西按会话叶自己的宽决定
+ * 「挤」还是「盖」(项目抽屉,`ProjectDrawer.module.css`),不按窗口。副作用照实说:container-type 蕴含
+ * `contain: layout`,于是这一行成了里面绝对 / 固定定位件的包含块 —— 抽屉的「盖」形要的正是它;聊天区里那几样
+ * 固定定位的浮层(菜单 / 提示 / 弹层)都 portal 到了 body,不受影响。
+ */
 .row {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
+  container-type: inline-size;
+  container-name: session-aside;
 }
 
 /* 聊天区那一格:吃掉右边那几样剩下的宽,而且许缩到比内容窄(长代码行不把看板挤出叶外)。 */

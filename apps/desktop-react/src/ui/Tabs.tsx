@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { Ellipsis, resolveIcon, X } from '../components/icons'
+import { resolveIcon, X } from '../components/icons'
 import { FrameCoalescer } from './frame-coalescer'
 import { StatusDot } from './StatusDot'
 import { Tooltip } from './Tooltip'
@@ -116,11 +116,16 @@ export interface TabSpec {
    */
   preview?: string
   /**
-   * **这一格右侧有一颗常显的 ⋯**(2026-10-09:「给他一个 ⋯ 可以重命名即可」)。宿主给了
-   * `onTabMore` 才画;点它 = `onTabMore(id, 点)`,开什么由宿主定。与 `tip` / `preview`
-   * 同族:数据表驱动的一格事实,`ui/Tabs` 不认识「改名」这回事。
+   * **这一格就是一个名字,点一下原地改名**(10-25 方案一:「顶带左边就是名字……悬停时名字下面浮出一条淡线,
+   * 点一下原地变输入框」;它接替 10-09 那颗常显的 ⋯ —— 那颗 ⋯ 开出来的小表里只有「重命名」一项)。
+   *
+   * 宿主给了 `onTabRename` 才成立。判据是「**按下那一刻它已经是选中的那一格**」:没选中的那一格,点一下照旧是
+   * 「切到它」(宿主的按下即激活先跑,于是 click 时它总是选中的 —— 所以要记的是按下那一刻,不是 click 那一刻);
+   * 已经选中的那一格,点一下 / ↵ / 空格 = `onTabRename(id)`。悬停那条淡线也只画在选中的那一格上(画在没选中的
+   * 格上等于许诺一个点了不兑现的动作)。与 `tip` / `preview` 同族:数据表驱动的一格事实,`ui/Tabs` 不认识
+   * 「改名框」长什么样 —— 开什么由宿主定。
    */
-  more?: boolean
+  renamable?: boolean
 }
 
 /**
@@ -284,8 +289,8 @@ interface TabsProps {
    * 是同一条判例的两半:那边让开,这边接住。
    */
   onTabMenu?: (id: string, at: { x: number; y: number }) => void
-  /** 那颗 ⋯ 被点了(见 `TabSpec.more`)。点 = 这颗 ⋯ 的左下角。 */
-  onTabMore?: (id: string, at: { x: number; y: number }) => void
+  /** 一格 `renamable` 的名字在选中时又被点了 / 按了 ↵(见 `TabSpec.renamable`)。 */
+  onTabRename?: (id: string) => void
   /**
    * **条上此刻有几格没露全**(W7-t / B1)。给了就在名单**真的变了**的时候叫一次
    * (滚动 / 改尺寸 / 换了几格都会重量);不接就是不接 —— 不给这个 prop 时这只
@@ -305,13 +310,19 @@ export function Tabs({
   onClose,
   onTabPointerDown,
   onTabMenu,
-  onTabMore,
+  onTabRename,
   onOverflow,
   look = 'line',
   density = 'regular',
   label,
 }: TabsProps) {
   const bar = useRef<HTMLDivElement>(null)
+  /*
+   * **按下那一刻选中的是谁**(见 `TabSpec.renamable`)。宿主的按下即激活先于 click 跑,click 时读 `activeId`
+   * 永远答「它是选中的」—— 于是第一次点一格没选中的名字也会开改名框。所以在按下那一拍记一格,click 只认它。
+   * 不进状态:它只活在一次按下到松手之间,进状态就是白白多一次重渲。
+   */
+  const pressedActive = useRef<string | null>(null)
   useRoving(bar, { axis: 'horizontal' })
   /*
    * **竖着的滚轮在这条条上算横滚**(W7-t / B1;真机读数:13 格时 4 格整颗看不见,
@@ -423,6 +434,8 @@ export function Tabs({
         // 关不掉的那一条**不画 ✕**(不是画出来再禁灰:一颗按不动的 ✕ 与
         // 「按了没反应」在屏幕上是同一件事)。
         const closable = onClose && tab.closable !== false
+        // 名字可以就地改:这一格自述 + 宿主接了那一口(两样缺一样,它就只是一格普通标签)。
+        const renamable = Boolean(tab.renamable && onTabRename)
         return (
           /*
            * **tab 就是这一层**,不是里面那个按钮(A11y 线 · A2 的一处结构改动)。
@@ -472,16 +485,28 @@ export function Tabs({
              * 的 DOM 与从前逐字相同。皮肤(斜体)整件在 CSS 那一头,这里只声明档。
              */
             data-tab-preview={tab.preview ? '' : undefined}
+            /*
+             * **这一格是一个可以就地改的名字**(见 `TabSpec.renamable`)。只在宿主接了 `onTabRename` 时写:
+             * 别的格 DOM 与从前逐字相同。悬停那条淡线由样式表按它与选中态画。
+             */
+            data-tab-renamable={renamable ? '' : undefined}
             // roving 入组标记 + 初值。选中的那一条由 useRoving 改回 0 ——
             // 不给初值的话,一条八页的 tab 条要按八下 Tab 才走得出去。
             data-roving-item
             tabIndex={on ? 0 : -1}
-            onClick={() => onSelect(tab.id)}
+            onClick={() => {
+              // 按下那一刻它已经是选中的那一格:这一下是「改它的名字」,不是「切到它」(判词在 `pressedActive` 上)。
+              const rename = renamable && pressedActive.current === tab.id
+              pressedActive.current = null
+              if (rename) onTabRename?.(tab.id)
+              else onSelect(tab.id)
+            }}
             onKeyDown={(e) => {
-              // 原生按钮白送的那一格,这里补上。
+              // 原生按钮白送的那一格,这里补上。选中的名字上按 ↵ / 空格与点它同义:改名。
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                onSelect(tab.id)
+                if (renamable && on) onTabRename?.(tab.id)
+                else onSelect(tab.id)
                 return
               }
               // 关这条 tab 的**键盘路**(APG 可删除 tab 的做法)。× 是鼠标的顺手路,
@@ -503,7 +528,11 @@ export function Tabs({
                 onTabMenu(tab.id, { x: Math.round(box.left), y: Math.round(box.bottom) })
               }
             }}
-            onPointerDown={onTabPointerDown ? (e) => onTabPointerDown(tab.id, e) : undefined}
+            onPointerDown={(e) => {
+              // 只认主键(右键 / 中键不是「点名字」);`> 0` 而不是 `!== 0`:合成的按下事件(测试环境)可以不带键位。
+              pressedActive.current = on && !(e.button > 0) ? tab.id : null
+              onTabPointerDown?.(tab.id, e)
+            }}
             onContextMenu={
               onTabMenu
                 ? (e) => {
@@ -543,26 +572,6 @@ export function Tabs({
               */}
               {tab.preview && <span className="visually-hidden">{tab.preview}</span>}
             </span>
-            {/*
-              **这一格的 ⋯**(见 `TabSpec.more`)。与下面那颗 ✕ 同一条无障碍出口:它是**鼠标的
-              顺手路**,`aria-hidden` 且不是控件 —— 键盘那一路是这一格自己的 `Shift+F10` /
-              菜单键(宿主把同一件事放进那张右键表),读屏软件念到的是 tab 本身。
-            */}
-            {tab.more && onTabMore && (
-              <span
-                className={s.menu}
-                aria-hidden="true"
-                data-tab-more=""
-                onClick={(e) => {
-                  e.stopPropagation()
-                  const box = e.currentTarget.getBoundingClientRect()
-                  onTabMore(tab.id, { x: Math.round(box.left), y: Math.round(box.bottom) })
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <Ellipsis className={s.menuIcon} strokeWidth={2} aria-hidden="true" />
-              </span>
-            )}
             {closable && (
               /*
                * × 是**鼠标的顺手路**,不是键盘的路 —— 所以它 `aria-hidden` 且不进

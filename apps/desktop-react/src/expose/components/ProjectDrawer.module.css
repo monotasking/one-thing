@@ -1,0 +1,211 @@
+/*
+ * 项目会话右边那条抽屉(10-25 方案一;样例页 `docs/ui-proposals-2026-10-25.html` 切到「一」)。三张状态表在
+ * `ProjectDrawer.tsx` 文件头。数一律经 tokens:宽与位移在 `--project-*` 那一节,时长借动效表里已有的那几档
+ * (`--dur-land` 形变 180 / `--dur-enter` 出场 140 / `--dur-settle` 收笔 150),动效档在 `motion.css` 里把它们归零。
+ */
+
+/* ── 外壳:宽 0 ↔ 360。收着时连那一条边线都是透明的(「关上就不占地方,连一条边框都没有」)。 ── */
+.drawer {
+  position: relative;
+  flex: none;
+  width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: inset var(--bw-1) 0 0 transparent;
+  transition:
+    width var(--dur-land) var(--ease-out),
+    box-shadow var(--dur-land) var(--ease-out);
+}
+
+.drawer[data-open] {
+  width: var(--project-drawer-w);
+  box-shadow: inset var(--bw-1) 0 0 var(--line-1);
+}
+
+/*
+ * 窄会话叶:**盖**在主聊天右边,不再挤(样例页窗宽 1140 那道门槛换成会话叶自己的宽,判词在 tokens.css
+ * `--project-drawer-overlay-below`)。`@container` 条件里写不了 var(),这个字面量与那一格 token 是同一事实的两处,
+ * `__tests__/project-drawer-css.test.ts` 钉着。层级只比聊天区里那块浮着的输入框高一格(同为 `--z-sticky`,
+ * DOM 在它之后),它压的是这一片会话叶里的东西,不是一层浮层。
+ */
+@container session-aside (width < 892px) {
+  .drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sticky);
+  }
+
+  .drawer[data-open] {
+    box-shadow:
+      var(--sh-3),
+      inset var(--bw-1) 0 0 var(--line-1);
+  }
+}
+
+/* 身子定宽 360,贴着外壳的左边:外壳从 0 长到 360 的那一段里,身子是被「露出来」的,字不跟着折行。 */
+.inner {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--project-drawer-w);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateX(var(--project-drawer-shift));
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    transform var(--dur-land) var(--ease-out);
+}
+
+.drawer[data-open] .inner {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── 两页:看板与线程。翻到线程页时看板往左让出一截并淡掉,线程页从右边整页滑进来。 ── */
+.pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+}
+
+.pages[data-page='thread'] .boardPage {
+  transform: translateX(calc(var(--project-page-shift) * -1));
+  opacity: 0;
+}
+
+/* 翻页的动画只在抽屉本来就开着时放(`data-slide`;判词在组件里)。 */
+.pages[data-slide] .page {
+  transition:
+    transform var(--dur-settle) var(--ease),
+    opacity var(--dur-settle) var(--ease);
+}
+
+@starting-style {
+  .pages[data-slide][data-page='thread'] .threadPage {
+    transform: translateX(100%);
+  }
+}
+
+/* 翻回看板那一段:线程页还挂着(放完动画才卸),朝右边滑出去。 */
+.pages[data-page='board'] .threadPage {
+  transform: translateX(100%);
+}
+
+/* ── 页头:一条顶带高,与主聊天顶上那条带同一条中线。 ── */
+.head {
+  flex: none;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+}
+
+.threadPage .head {
+  padding-left: var(--sp-2);
+  border-bottom: var(--bw-1) solid var(--line-1);
+}
+
+.headTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headOrdinal {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 线程自己的过程:同一只聊天流。它在会话叶里靠 `--chat-bottom-inset` 给浮在下面的输入框让位,这里没有浮着的输入框
+ * (回复框在流的下面、不压在流上),所以那一格只留一口气。
+ */
+.stream {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  --chat-bottom-inset: var(--sp-4);
+}
+
+/* ── 状态块:流的下面、回复框的上面,不跟着流滚。 ── */
+.state {
+  flex: none;
+  margin: 0 var(--sp-3) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+}
+
+.stateHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.stateBody {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.stateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.reply {
+  flex: none;
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+
+/* 回复框占满那一行(`ui/Input` 的外框缺省是行内宽;两格选择器压过它那一格,不靠样式表的先后)。 */
+.reply .replyField {
+  display: flex;
+  width: 100%;
+}
+
+/* ── 顶带右端的开关:右上角那颗点压在钮的角上,不进钮的热区。 ── */
+.toggle {
+  position: relative;
+  display: inline-flex;
+}
+
+.toggleDot {
+  position: absolute;
+  top: var(--project-toggle-dot-inset);
+  right: var(--project-toggle-dot-inset);
+  display: inline-flex;
+  pointer-events: none;
+}

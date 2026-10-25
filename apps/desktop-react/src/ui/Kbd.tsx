@@ -13,6 +13,19 @@ import s from './Kbd.module.css'
  * 不是我们该替它翻译的东西(替它写 aria-label="Command" 只会两句一起念)。
  * ──────────────────────────────────────────────────────────────────────
  */
-export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
-  return <kbd className={className ? `${s.kbd} ${className}` : s.kbd}>{children}</kbd>
+export function Kbd({
+  children,
+  className,
+  look = 'cap',
+}: {
+  children: ReactNode
+  className?: string
+  /**
+   * `cap` = 键帽(缺省,描边 + 底);`plain` = 只有一串淡字(10-25 方案一侧栏功能行行尾的「⌘N」「⌘F」:
+   * 一列行里每行挂一枚键帽太重,那里是一句旁注,不是在教人按键)。
+   */
+  look?: 'cap' | 'plain'
+}) {
+  const cls = [s.kbd, look === 'plain' ? s.plain : '', className ?? ''].filter(Boolean).join(' ')
+  return <kbd className={cls}>{children}</kbd>
 }

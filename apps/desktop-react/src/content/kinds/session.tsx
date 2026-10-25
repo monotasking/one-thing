@@ -12,12 +12,15 @@ import { findSession } from '../../expose/projection'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
+import { sidebarErrorText } from '../../expose/sidebar-errors'
+import { sessionSidebar } from '../../data/sessions-sidebar'
+import { notify } from '../../services/notify'
 import { NEW_SESSION_KEY, SESSION_KIND, sessionIdOfRef } from '../session-ref'
 import { dropComposerDraft } from '../../composer/drafts'
 import { disposeComposerStore } from '../../composer/store'
 import { Composer } from '../../composer/components/Composer'
-import { SessionAsideFrame } from '../session-asides-index'
-import type { ContentRef } from '../../workbench/kinds'
+import { SessionAsideFrame, SessionAsideToggles } from '../session-asides-index'
+import type { ContentRef, StripAccessoryProps } from '../../workbench/kinds'
 import s from './ChatLeaf.module.css'
 
 /**
@@ -261,6 +264,11 @@ function SessionIdentity({
   return null
 }
 
+/** 会话叶在叶檐右端挂的那几样(`ContentKind.accessory` 的落点;判词在 `content/session-asides`)。 */
+function SessionAccessory({ contentRef }: StripAccessoryProps) {
+  return <SessionAsideToggles sessionId={sessionIdOfRef(contentRef) ?? ''} />
+}
+
 /**
  * **播种时摆哪条会话**(`ContentKind.resident.seed` 的落点,裁定 2)。
  *
@@ -341,7 +349,12 @@ registerContentKind(
      * 建不成(后端拒 / 一次创建已经在飞)答 `null`,叶那一头什么都不做。
      */
     /*
-     * **会话可以改名**(10-09:顶栏会话那一格的 ⋯ / 右键「重命名」)。写路与侧栏那只改名框
+     * **叶檐右端挂的东西 = 登记在会话旁边的那几样的开关**(10-25 方案一:项目会话那枚「看板」钮)。会话叶不认识
+     * 它们是什么:读的是 `content/session-asides` 那张表里自带 `Toggle` 的几行,这一程一样都没有时什么都不画。
+     */
+    accessory: () => SessionAccessory,
+    /*
+     * **会话可以改名**(10-09 顶栏会话那一格的 ⋯ → 10-25 方案一「点一下名字原地改」/ 右键「重命名」)。写路与侧栏那只改名框
      * 同一条(`expose/store.commitRename` → `sessions-source.rename`);新会话占位那一格
      * 还没有落账,没有名字可改。
      */
@@ -349,7 +362,25 @@ registerContentKind(
       can: (ref) => Boolean(sessionIdOfRef(ref)),
       commit: (ref, name) => {
         const id = sessionIdOfRef(ref)
-        return id ? useExposeStore.getState().commitRename(id, name) : undefined
+        if (!id) return undefined
+        /*
+         * 新后端下会话的名字归新会话列表那份数据层(`data/sessions-sidebar`,只有新实现、旧后端答 undefined):它的
+         * 写路是 `session.rename`,就地改那一张卡,`session/renamed` 推送随后到,顶带这一格的名字跟着换。旧后端那条
+         * 写路(`expose/store.commitRename` → `sessions-source`)走的是旧端口,新后端下没有那个口 —— 所以这里先问
+         * 新会话列表在不在;不在就是从前那一句,逐字不变。
+         */
+        const sidebar = sessionSidebar()
+        if (!sidebar) return useExposeStore.getState().commitRename(id, name)
+        return sidebar.rename(id, name).then((outcome) => {
+          if (outcome.ok) return
+          notify({
+            level: 'error',
+            source: 'session.rename',
+            title: t('sessionSidebar.failed.rename'),
+            body: sidebarErrorText(outcome, t),
+            detail: outcome.message,
+          })
+        })
       },
     },
     spawn: async () => {

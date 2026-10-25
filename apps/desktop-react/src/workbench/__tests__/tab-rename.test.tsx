@@ -8,11 +8,11 @@ import type { ContentKind, ContentRef } from '../kinds'
 import type { TabSpec } from '../../ui/Tabs'
 
 /**
- * **身份格的 ⋯ 与原地改名**(2026-10-09,用户「顶栏的 title 不要背景色、不要下拉,
- * 给他一个 ⋯ 可以重命名即可」;正本 `docs/session-strip-2026-10.md`)。
+ * **点身份格的名字原地改名**(10-25 方案一「顶带左边就是名字……点一下原地变输入框」;它接替 10-09 那颗 ⋯ ——
+ * 那颗 ⋯ 开出来的小表里只有「重命名」一项,同一项一直也在右键表里)。
  *
- * 用**自造的一种内容**而不是真的会话:这一组守的是机制(种类自述 `rename` → 标签条画 ⋯ /
- * 开小表 / 原地改名框 / 落定交回种类),会话那一行的写路由它自己的用例守。
+ * 用**自造的一种内容**而不是真的会话:这一组守的是机制(种类自述 `rename` → 标签条把那一格标成 `renamable` /
+ * 选中时再点一下开原地改名框 / 落定交回种类),会话那一行的写路由它自己的用例守。
  */
 
 const commit = vi.fn()
@@ -42,41 +42,84 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('ui/Tabs:⋯ 是数据表驱动的一格事实', () => {
+/** 一次真的点击:先按下(标签条在这一拍记「按下时选中的是谁」),再 click。 */
+function press(el: Element) {
+  fireEvent.pointerDown(el, { button: 0 })
+  fireEvent.click(el)
+}
+
+describe('ui/Tabs:名字可以就地改是数据表驱动的一格事实', () => {
   const items: TabSpec[] = [
-    { id: 'a', label: 'alpha', home: true, more: true },
+    { id: 'a', label: 'alpha', home: true, renamable: true },
     { id: 'b', label: 'beta' },
   ]
+  const tabOf = (container: HTMLElement, id: string) => container.querySelector(`[data-tab-id="${id}"]`)!
 
-  it('只画在 `more` 的格上,而且宿主给了 onTabMore 才画', () => {
+  it('只标在 `renamable` 的格上,而且宿主给了 onTabRename 才标;没有 ⋯ 那颗钮了', () => {
     const { container, rerender } = render(
       <Tabs items={items} activeId="a" look="soft" onSelect={() => {}} label="tabs" />,
     )
-    expect(container.querySelectorAll('[data-tab-more]')).toHaveLength(0)
-    const onTabMore = vi.fn()
-    rerender(<Tabs items={items} activeId="a" look="soft" onSelect={() => {}} onTabMore={onTabMore} label="tabs" />)
-    const more = container.querySelectorAll('[data-tab-more]')
-    expect(more).toHaveLength(1)
-    expect(more[0].closest('[data-tab-id]')?.getAttribute('data-tab-id')).toBe('a')
-    fireEvent.click(more[0])
-    expect(onTabMore).toHaveBeenCalledWith('a', expect.objectContaining({ x: expect.any(Number) }))
+    expect(container.querySelectorAll('[data-tab-renamable]')).toHaveLength(0)
+    rerender(<Tabs items={items} activeId="a" look="soft" onSelect={() => {}} onTabRename={() => {}} label="tabs" />)
+    const marked = container.querySelectorAll('[data-tab-renamable]')
+    expect(marked).toHaveLength(1)
+    expect(marked[0].getAttribute('data-tab-id')).toBe('a')
+    expect(container.querySelector('[data-tab-more]')).toBeNull()
   })
 
-  it('⋯ 不是控件(aria-hidden),点它不切标签', () => {
+  it('选中的那一格:点一下 = 改名,不再「切到它」', () => {
     const onSelect = vi.fn()
+    const onTabRename = vi.fn()
     const { container } = render(
-      <Tabs items={items} activeId="b" look="soft" onSelect={onSelect} onTabMore={() => {}} label="tabs" />,
+      <Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
     )
-    const more = container.querySelector('[data-tab-more]')!
-    expect(more.getAttribute('aria-hidden')).toBe('true')
-    fireEvent.click(more)
+    press(tabOf(container, 'a'))
+    expect(onTabRename).toHaveBeenCalledWith('a')
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('没选中的那一格:点一下照旧是切到它(按下即激活之后 click 时它已选中,判据认的是按下那一刻)', () => {
+    const onSelect = vi.fn()
+    const onTabRename = vi.fn()
+    const { container, rerender } = render(
+      <Tabs items={items} activeId="b" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+    )
+    const a = tabOf(container, 'a')
+    fireEvent.pointerDown(a, { button: 0 })
+    // 宿主的按下即激活:按下那一拍它就成了选中的那一格。
+    rerender(<Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />)
+    fireEvent.click(a)
+    expect(onSelect).toHaveBeenCalledWith('a')
+    expect(onTabRename).not.toHaveBeenCalled()
+  })
+
+  it('键盘:选中的名字上按 ↵ = 改名;没选中的格 ↵ 照旧切过去', () => {
+    const onSelect = vi.fn()
+    const onTabRename = vi.fn()
+    const { container } = render(
+      <Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+    )
+    fireEvent.keyDown(tabOf(container, 'a'), { key: 'Enter' })
+    expect(onTabRename).toHaveBeenCalledWith('a')
+    fireEvent.keyDown(tabOf(container, 'b'), { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledWith('b')
+  })
+
+  it('不是从按下开始的 click(程序发的)照旧是「切到它」', () => {
+    const onSelect = vi.fn()
+    const onTabRename = vi.fn()
+    const { container } = render(
+      <Tabs items={items} activeId="a" look="soft" onSelect={onSelect} onTabRename={onTabRename} label="tabs" />,
+    )
+    fireEvent.click(tabOf(container, 'a'))
+    expect(onSelect).toHaveBeenCalledWith('a')
+    expect(onTabRename).not.toHaveBeenCalled()
   })
 })
 
-describe('LeafStrip:⋯ → 「重命名」→ 原地改名框', () => {
+describe('LeafStrip:点一下选中的名字 → 原地改名框', () => {
   const r = ref('draft')
-  const spec: TabSpec = { id: refId(r), label: '草稿', home: true, more: true }
+  const spec: TabSpec = { id: refId(r), label: '草稿', home: true, renamable: true }
 
   function renderStrip() {
     return render(
@@ -92,17 +135,16 @@ describe('LeafStrip:⋯ → 「重命名」→ 原地改名框', () => {
   }
 
   function openRename(container: HTMLElement) {
-    fireEvent.click(container.querySelector('[data-tab-more]')!)
     act(() => {
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
+      press(container.querySelector(`[data-tab-id="${spec.id}"]`)!)
     })
     return screen.getByTestId('tab-rename-input') as HTMLInputElement
   }
 
-  it('小表里只有「重命名」一项', () => {
+  it('没有那张只有一项的小表了:点名字直接开框', () => {
     const { container } = renderStrip()
-    fireEvent.click(container.querySelector('[data-tab-more]')!)
-    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Rename'])
+    openRename(container)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('↵ 落定:去掉首尾空白,交给种类自述的 commit,框收起', () => {
