@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const entry = path.join(repoRoot, 'packages/backend-next/backend-standalone-main.ts')
-const backendEnv = { ...process.env, ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
+const backendEnv = { ...process.env, ONETHING_NEXT_TEST_EXTENSIONS: '1', ONETHING_NEXT_PROVIDER: 'fake', ONETHING_NEXT_MODEL: 'fake-1', ONETHING_NEXT_CREDENTIALS_KEYRING: 'file' }
 
 const PARENT_SCRIPT = `
 const { spawn } = require('node:child_process')

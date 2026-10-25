@@ -8,11 +8,32 @@ import { buildWorld, type World } from '../../../session/__tests__/session-world
 import { REVIEW_SYSTEM, parseVerdict, toolReviewExtension } from '../tool-review-extension.js'
 
 let world: World
-beforeEach(async () => { world = await buildWorld({ extensions: [toolReviewExtension] }) })
+beforeEach(async () => {
+  world = await buildWorld({ extensions: [toolReviewExtension] })
+  await world.settings.patch('tool-review', { enabled: true })
+})
 afterEach(async () => { await world.dispose() })
 
 
 describe('工具前审查扩展', () => {
+  it('缺省关着:模型调工具前不请审查员,也不记结论', async () => {
+    await world.dispose()
+    world = await buildWorld({ extensions: [toolReviewExtension] })
+    expect(world.settings.get('tool-review')).toMatchObject({ enabled: false })
+    await fs.writeFile(path.join(world.workdir, 'a.txt'), 'hello')
+    await world.settings.patch('tool-review', { tools: ['read'] })
+    world.fake.script([
+      { toolCalls: [{ id: 'r0', name: 'read', args: { path: 'a.txt' } }] },
+      { parts: [{ kind: 'text', text: '读到了' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '读 a.txt' })
+    await session.idle()
+    await world.host.settled()
+    expect(world.fake.requests).toHaveLength(2)
+    expect((await session.records()).some((r) => r.type === 'ext/tool-review/verdict')).toBe(false)
+  })
+
   it('审查员答 DANGER:工具被否决、没执行、结论落账、权限卡没出;答 SAFE:照常执行;设置外的工具不审', async () => {
     world.fake.script([
       { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'danger.txt', content: 'x' } }] },
@@ -77,6 +98,7 @@ describe('工具前审查扩展', () => {
     })
     await world.dispose()
     world = await buildWorld({ extensions: [toolReviewExtension, gate] })
+    await world.settings.patch('tool-review', { enabled: true })
     const session = await world.sessions.create({ workdir: world.workdir })
     const { messageId: fork } = await session.send({ text: '先聊一句' })
     await session.idle()

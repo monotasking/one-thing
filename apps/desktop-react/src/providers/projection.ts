@@ -186,6 +186,10 @@ export interface PoolRow {
   source: string
   cooldownUntil?: number
   cooling: boolean
+  /** 停用了:不再用来调模型(行变淡、写「已停用」)。缺席 = 这一侧没有停用这件事。 */
+  disabled?: boolean
+  /** 这家此刻发请求用的就是它。缺席 = 这一侧不说哪一把在用。 */
+  inUse?: boolean
 }
 
 /**

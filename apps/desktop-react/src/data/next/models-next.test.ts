@@ -7,10 +7,11 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { settleBackendKind } from '../../platform/backend-kind'
 import { useNotifyStore } from '../../services/notify-store'
-import { buildProviderGroups, thinkingStateOf } from '../models-view'
+import { buildProviderGroups, defaultSelectionOf, thinkingStateOf } from '../models-view'
 import { useCurrentModelSelection, useModelsSource, useModelWindow, useThinkingState } from '../models-source'
 import type { NextStreamFeed } from './environment-next'
-import { modelsFactsOf, NextModelsBackend, withModelThinking } from './models-next'
+import { modelsFactsOf, NextModelsBackend, providerOptionsOf, withModelThinking, withNewSessionDefault } from './models-next'
+import { useNewSessionModels } from './model-defaults-next'
 import { connectNext, resetNextConnection } from './next-connection'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
 
@@ -40,7 +41,7 @@ function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCa
   ]
 }
 
-const PROVIDERS: ProviderCard[] = [{ id: 'fake', capabilities: { tools: true, reasoning: true, imageOutput: false } }]
+const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false } }]
 
 function fakeServer() {
   const state = {
@@ -160,9 +161,9 @@ function backendOver(server: ReturnType<typeof fakeServer>, feed = fakeFeed()) {
 /* ── 换形 ─────────────────────────────────────────────────────────────── */
 
 describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
-  it('名册、每家列它全部的模型、目录读数与思考阶梯;服务商没有显示名就写 id', () => {
+  it('名册、每家列它全部的模型、目录读数与思考阶梯;组头写服务商卡上的名字', () => {
     const facts = modelsFactsOf({ providers: PROVIDERS, models: cardsOf(() => null) })
-    expect(facts.providers).toEqual([{ id: 'fake', name: 'fake' }])
+    expect(facts.providers).toEqual([{ id: 'fake', name: '假服务商' }])
     expect(facts.prefs.defaultProvider).toBe('')
     expect(facts.prefs.configs.fake).toEqual({ enabled: true, selectedModels: ['fake-1', 'fake-counted'], model: '', thinking: {}, thinkingEffort: {} })
     expect(facts.catalog.fake).toEqual([
@@ -176,7 +177,35 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
       },
     ])
     const groups = buildProviderGroups(facts.providers, facts.prefs, facts.catalog, null)
-    expect(groups.map((g) => [g.id, g.provider, g.models.map((m) => m.model)])).toEqual([['fake', 'fake', ['fake-1', 'fake-counted']]])
+    expect(groups.map((g) => [g.id, g.provider, g.models.map((m) => m.model)])).toEqual([['fake', '假服务商', ['fake-1', 'fake-counted']]])
+  })
+
+  it('同一家的几种接法(family 相同)挨着、共一个组头写家名,主业以外那几位的行上挂它自己的名字;家名取 id 就是家名的那一位', () => {
+    const card = (id: string, name: string, family: string): ProviderCard => ({ id, name, family, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false } })
+    const providers = [card('plan', '某某订阅', 'acme'), card('solo', '单家', 'solo'), card('acme', 'Acme', 'acme')]
+    expect(providerOptionsOf(providers)).toEqual([
+      { id: 'acme', name: 'Acme', section: 'acme' },
+      { id: 'plan', name: 'Acme', section: 'acme', tag: '某某订阅' },
+      { id: 'solo', name: '单家' },
+    ])
+    expect(providerOptionsOf([card('plan', '某某订阅', 'acme')])).toEqual([{ id: 'plan', name: '某某订阅' }])
+    const model = (providerId: string, id: string): ModelCard => ({ ...cardsOf(() => null)[0]!, providerId, id })
+    const facts = modelsFactsOf({ providers, models: [model('plan', 'p1'), model('acme', 'a1'), model('solo', 's1')] })
+    const groups = buildProviderGroups(facts.providers, facts.prefs, facts.catalog, null)
+    expect(groups.map((g) => [g.id, g.provider, g.section ?? null, g.tag ?? null])).toEqual([
+      ['acme', 'Acme', 'acme', null],
+      ['plan', 'Acme', 'acme', '某某订阅'],
+      ['solo', '单家', null, null],
+    ])
+  })
+
+  it('这个工作区记着的新会话那一型补成「默认那一家」;目录里没有那一型就当没记', () => {
+    const facts = modelsFactsOf({ providers: PROVIDERS, models: cardsOf(() => null) })
+    expect(withNewSessionDefault(facts.prefs, undefined)).toBe(facts.prefs)
+    const chosen = withNewSessionDefault(facts.prefs, { providerId: 'fake', modelId: 'fake-counted' })
+    expect(defaultSelectionOf(chosen)).toEqual({ provider: 'fake', model: 'fake-counted' })
+    expect(withNewSessionDefault(facts.prefs, { providerId: 'fake', modelId: 'gone' })).toBe(facts.prefs)
+    expect(withNewSessionDefault(facts.prefs, { providerId: 'nobody', modelId: 'x' })).toBe(facts.prefs)
   })
 
   it('这个空间给它配的档进窄投影,思考态照它写:没配 = 模型缺省(关),配了「高」= 开着、高、用户设过', () => {
@@ -359,9 +388,17 @@ describe('models-source 在新后端下', () => {
     expect(result.current.thinking).toMatchObject({ on: true, level: 'high', explicit: true })
   })
 
-  it('选中即默认在新后端下什么都不做(没有「空间默认模型」这件设置),也不报错', async () => {
-    await useModelsSource.getState().rememberDefault('fake', 'fake-counted')
+  it('选中即默认:记进本机这个工作区那一格(不发请求);草稿态的药丸随之写这一型', async () => {
+    useNewSessionModels.setState({ bySpace: {} })
+    const { result } = renderHook(() => useCurrentModelSelection(''))
+    await waitFor(() => expect(server.calls.list.length).toBeGreaterThan(0))
+    await act(async () => {
+      await useModelsSource.getState().rememberDefault('fake', 'fake-counted')
+    })
     expect(server.calls.setModel).toEqual([])
     expect(useNotifyStore.getState().items).toEqual([])
+    expect(useNewSessionModels.getState().bySpace.default).toEqual({ providerId: 'fake', modelId: 'fake-counted' })
+    await waitFor(() => expect(result.current).toMatchObject({ provider: 'fake', model: 'fake-counted' }))
+    useNewSessionModels.setState({ bySpace: {} })
   })
 })

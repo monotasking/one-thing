@@ -27,13 +27,13 @@ import {
  */
 
 /** 今天的新后端(假服务商那一档)挂着的契约里与壳有关的那几份 —— 有 `git` / `workspace` / `mcp` 也不等于壳里那几块已经会说它们。 */
-const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp']
+const NEXT_CONTRACTS = ['backend', 'session', 'models', 'cost', 'spaces', 'workspace', 'git', 'terminal', 'settings', 'credentials', 'mcp', 'extensions', 'proxy']
 /** 实现还走旧接口的瓦与页(新后端下不画)。 */
 const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser', 'workspace']
 /** 已接上新后端的(说真契约)与壳本地的(什么都不要)。 */
 const WIRED_TILES = ['sessions', 'terminal', 'diff', 'files']
 const KEPT_TILES = [...WIRED_TILES, 'notifications', 'settings', 'apps']
-const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
+const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
 
 beforeEach(() => {
   useStageStore.setState({ ...initialStageState, locale: 'zh' })
@@ -109,6 +109,25 @@ describe('新后端下 B 组不画、不响', () => {
     expect(useSettingsNav.getState().page).toBe('pet')
   })
 
+  it('只有新后端才有的页(`nextOnly`:扩展)旧后端下不列;新后端下照旧看它要的那份契约(S4-c)', () => {
+    expect(SETTINGS_PAGES.filter((page) => page.nextOnly).map((page) => page.id)).toEqual(['extensions'])
+    expect(hasContractIn('all', 'extensions', true)).toBe(false)
+    expect(hasContractIn('all', 'extensions')).toBe(true)
+    expect(hasContractIn(new Set(['extensions']), 'extensions', true)).toBe(true)
+    expect(hasContractIn(new Set(['session']), 'extensions', true)).toBe(false)
+    const { unmount } = render(<SettingsMock />)
+    expect(screen.queryByTestId('settings-nav-extensions')).toBeNull()
+    expect(screen.queryByTestId('settings-nav-connectors')).toBeTruthy()
+    unmount()
+    act(() => settleBackendContracts(NEXT_CONTRACTS))
+    const second = render(<SettingsMock />)
+    expect(screen.queryByTestId('settings-nav-extensions')).toBeTruthy()
+    second.unmount()
+    act(() => settleBackendContracts(NEXT_CONTRACTS.filter((id) => id !== 'extensions')))
+    render(<SettingsMock />)
+    expect(screen.queryByTestId('settings-nav-extensions')).toBeNull()
+  })
+
   it('输入框顶条表:ACP 那一条走旧接口(新后端下不出现),执行状态那一条什么都不要', () => {
     const requires = Object.fromEntries(COMPOSER_STRIPS.map((strip) => [strip.id, strip.requires]))
     expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC })
@@ -122,7 +141,14 @@ describe('新后端下 B 组不画、不响', () => {
       terminal: 'terminal',
       diff: 'git',
     })
-    expect(SETTINGS_PAGES.filter((page) => real(page.requires)).map((page) => page.id)).toEqual([])
+    expect(Object.fromEntries(SETTINGS_PAGES.filter((page) => real(page.requires)).map((page) => [page.id, page.requires]))).toEqual({
+      models: 'models',
+      extensions: 'extensions',
+      connectors: 'mcp',
+      network: 'proxy',
+      permissions: 'settings',
+      workspace: 'credentials',
+    })
     expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual([])
   })
 

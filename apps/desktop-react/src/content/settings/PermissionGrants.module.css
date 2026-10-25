@@ -88,3 +88,29 @@
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
+
+/*
+ * 新后端「放过的命令」那一节(S4-c):一行就是一类命令(`git status`、`ls` …)。它是这一行的**主角**,所以比旧那一节
+ * 的资源串大一档、墨深一档;仍是一行里唯一的弯腰件,右端那颗钮 `flex: none` 不让。
+ */
+.command {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+}
+
+/*
+ * 「不问就用的连接器」与「新会话」两行的左半边:名字 + 一句说明。它吃掉右边钮 / 开关剩下的宽度;说明是一句完整的话,
+ * 窄面上折行而不是截断(截掉半句话就说不清了),右边那一件不弯腰。
+ */
+.text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

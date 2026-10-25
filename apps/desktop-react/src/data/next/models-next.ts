@@ -4,6 +4,7 @@ import { modelsContract, type ModelCard, type ModelsContract, type ProviderCard 
 import { sessionContract, type SessionContract } from '@onething/contract/session'
 import type { SessionEnvironment, ThinkingLevel } from '@onething/contract/stages'
 import type { ThinkingRung } from '../../providers/store'
+import { familyNameOf, familyOrderOf } from '../../providers/model-services'
 import { findSession } from '../../expose/projection'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
@@ -15,6 +16,7 @@ import { EMPTY_PREFS } from '../models-view'
 import type { CatalogModel, ModelSelection, ProviderModelPrefs, ProviderOption, ProviderPrefs } from '../models-view'
 import { useSessionsSource } from '../sessions-source'
 import { NextEnvironments, type NextStreamFeed } from './environment-next'
+import { useNewSessionModel, useNewSessionModels, type NewSessionModel } from './model-defaults-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 
@@ -124,11 +126,45 @@ export function withThinkingConfigured(
 }
 
 /**
- * `models.list` 的答案 → 屏幕的三样。名册与模型都按后端交的次序;服务商没有显示名,组头写它的 id。
- * 每家列它登记着的全部模型(新后端没有「勾过哪些」);开关恒开(新后端没有开关);没有默认那一家。
+ * 名册 → 抽屉认的那张表(S4-c)。名册按**家**排(`familyOrderOf`:同一个 `family` 的几家挨着,哪几家是一家由服务商卡
+ * 自己说,后端各家扩展清单里声明;这里一个服务商的名字都不点)。组头写**家**的名字;一家有几种接法时它们共一个组头(`section` = 家),主业以外那几位的行上
+ * 挂一枚小标签写它自己的名字(「ChatGPT 订阅」)—— 同一型两条路都能走时,行上说得出这一行走的是哪一条(旧后端
+ * 那边是两个组头「OpenAI」「Codex」,用户看得出走订阅还是走钥匙;并成一家之后这件事由标签说)。
+ */
+export function providerOptionsOf(providers: readonly ProviderCard[]): ProviderOption[] {
+  return familyOrderOf(providers).flatMap((members) => {
+    const name = familyNameOf(members)
+    const shared = members.length > 1
+    return members.map((member, index) => ({
+      id: member.id,
+      name: name || member.id,
+      ...(shared ? { section: member.family } : {}),
+      ...(shared && index > 0 ? { tag: member.name || member.id } : {}),
+    }))
+  })
+}
+
+/**
+ * 这个工作区记着的「新会话用哪一型」→ 窄投影里「默认那一家」那两格(`defaultSelectionOf` 读的就是它们):草稿态的
+ * 药丸写它、选中态落在它上面。记着的那一型不在这个工作区的目录里(扩展关了、端点删了)就当没记,原样交回。
+ */
+export function withNewSessionDefault(prefs: ProviderPrefs, remembered: NewSessionModel | undefined): ProviderPrefs {
+  if (!remembered) return prefs
+  const config = prefs.configs[remembered.providerId]
+  if (!config || !config.selectedModels.includes(remembered.modelId)) return prefs
+  return {
+    defaultProvider: remembered.providerId,
+    configs: { ...prefs.configs, [remembered.providerId]: { ...config, model: remembered.modelId } },
+  }
+}
+
+/**
+ * `models.list` 的答案 → 屏幕的三样。名册按家排(`providerOptionsOf`),模型照后端交的次序;组头写家的名字。
+ * 每家列它登记着的全部模型(新后端没有「勾过哪些」);开关恒开(新后端没有开关);「默认那一家」由读的那一刻
+ * 按这个工作区记着的那一型补上(`withNewSessionDefault`),不进这一格。
  */
 export function modelsFactsOf(list: { providers: readonly ProviderCard[]; models: readonly ModelCard[] }): NextModelsFacts {
-  const providers: ProviderOption[] = list.providers.map((provider) => ({ id: provider.id, name: provider.id }))
+  const providers: ProviderOption[] = providerOptionsOf(list.providers)
   const catalog: Record<string, CatalogModel[]> = {}
   const configs: Record<string, ProviderModelPrefs> = {}
   for (const provider of list.providers) {
@@ -271,8 +307,11 @@ export class NextModelsBackend implements ModelsBackend {
     await this.environments.query.get(sessionId).refetch()
   }
 
-  async rememberDefault(): Promise<void> {
-    // 新后端没有「空间默认模型」这件设置:缺省那一对是后端起的时候定的。下一条新会话照旧用它。
+  async rememberDefault(provider: string, model: string): Promise<void> {
+    // 新后端没有「空间默认模型」这件设置:记在本机、按工作区分(`model-defaults-next.ts`),建会话时经
+    // `session.create` 带上(`session-list-next.ts`)。
+    if (!provider || !model) return
+    useNewSessionModels.getState().remember(currentSpaceId(), { providerId: provider, modelId: model })
   }
 
   async setThinking(selection: ModelSelection, rung: ThinkingRung): Promise<void> {
@@ -337,7 +376,12 @@ function nextModelsReads(backend: NextModelsBackend): ModelsReads {
       )
     },
     useProviderOptions: (spaceId) => useFacts(spaceId)?.providers ?? NO_PROVIDERS,
-    useProviderPrefs: (spaceId) => useFacts(spaceId)?.prefs ?? EMPTY_PREFS,
+    useProviderPrefs: (spaceId) => {
+      const current = useCurrentSpaceId()
+      const prefs = useFacts(spaceId)?.prefs
+      const remembered = useNewSessionModel(spaceId ?? current)
+      return useMemo(() => (prefs ? withNewSessionDefault(prefs, remembered) : EMPTY_PREFS), [prefs, remembered])
+    },
     // 新后端一个空间的目录一发全到:交整张(多出来的家不碍事,下游按 provider id 取),身份跟着那一格走。
     useCatalogRecord: (_providerIds, spaceId) => useFacts(spaceId)?.catalog ?? EMPTY_CATALOG,
     useThinkingSaving: (selection) => {

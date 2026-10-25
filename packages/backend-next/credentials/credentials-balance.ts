@@ -49,6 +49,10 @@ export class CredentialsBalance {
     }
   }
 
+  supports(providerId: string): boolean {
+    return this.sources.has(providerId)
+  }
+
   async check(spaceId: string, credentialId: string): Promise<CredentialBalance> {
     const entry = await this.options.pools.of(spaceId).apiKeyEntry(credentialId)
     const source = this.sources.get(entry.providerId)

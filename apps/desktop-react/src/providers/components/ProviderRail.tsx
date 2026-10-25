@@ -83,12 +83,14 @@ export function ProviderRail({
   query: string
   onQuery: (value: string) => void
   onSelect: (familyId: string) => void
-  onAddCustom: () => void
+  /** 脚上「＋ 自定义服务商」。缺席 = 这一侧加不了自定义服务商,那颗钮不画。 */
+  onAddCustom?: () => void
   /**
    * 右键这一行 —— 行级动作的**唯一入口**(09-01「动作单产地」)。
    * 这块组件**照旧不认识 store**:它只把「谁、在哪儿」交上去,菜单由面板来开。
+   * 缺席 = 这一侧的行没有动作,右键不开菜单。
    */
-  onRowMenu: (familyId: string, x: number, y: number) => void
+  onRowMenu?: (familyId: string, x: number, y: number) => void
 }) {
   const t = useT()
   const sections = useMemo<RailSection[]>(
@@ -145,7 +147,7 @@ export function ProviderRail({
         expandLabel: t('providers.railExpand'),
         collapseLabel: t('providers.railCollapse'),
       }}
-      add={{ label: t('providers.addCustom'), onClick: onAddCustom }}
+      add={onAddCustom ? { label: t('providers.addCustom'), onClick: onAddCustom } : undefined}
       testIdPrefix="provider"
     />
   )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { IconButton } from '../../ui/IconButton'
@@ -60,8 +60,9 @@ export function OAuthCard({
   onCancel,
   onOpenAuthPage,
   onSignOut,
+  onLogout,
   onMove,
-  policy,
+  policy = '',
   policyUnavailable = false,
   onRotation,
 }: {
@@ -80,17 +81,22 @@ export function OAuthCard({
   onOpenAuthPage: () => void
   /** 退出**那一个账号**(删本空间那一条)。 */
   onSignOut: (entryId: string) => void
-  /** 调序:池序 = 「用完换下一个」下的优先级。 */
-  onMove: (entryId: string, delta: -1 | 1) => void
+  /**
+   * 只退出登录、账号那一行留着(令牌清掉,行上标「要重新登录」)。给了它,菜单里「退出登录」与「删除这个账号」
+   * 就是两项;缺席 = 这一侧退出就是删掉那一条(`onSignOut`),菜单照旧只有一项「退出」。
+   */
+  onLogout?: (entryId: string) => void
+  /** 调序:池序 = 「用完换下一个」下的优先级。缺席 = 这一侧不能调序,菜单里不画上移 / 下移。 */
+  onMove?: (entryId: string, delta: -1 | 1) => void
   /** 这一池的轮换策略(`poolViewOf` 已补缺省)。 */
-  policy: string
+  policy?: string
   /** 策略是插件给的、而此刻那个插件不在。 */
   policyUnavailable?: boolean
-  /** 写池策略(store 的 `setRotation`,与密钥池同一口)。 */
-  onRotation: (policy: string) => void
+  /** 写池策略(store 的 `setRotation`,与密钥池同一口)。缺席 = 这一侧没有轮换,选择器不画。 */
+  onRotation?: (policy: string) => void
 }) {
   const t = useT()
-  const accounts = status?.accounts ?? []
+  const accounts = useMemo(() => status?.accounts ?? [], [status])
   /** 此刻开着退出确认条的那一行。一次只有一条。 */
   const [confirming, setConfirming] = useState<string | null>(null)
   const providerId = status?.providerId
@@ -134,7 +140,7 @@ export function OAuthCard({
 
   return (
     <Card>
-      {accounts.length >= 2 && (
+      {accounts.length >= 2 && onRotation && (
         <RotationPolicyPicker
           kind="subscription"
           policy={policy}
@@ -159,7 +165,8 @@ export function OAuthCard({
             onAskSignOut={() => setConfirming(account.entryId)}
             onConfirmSignOut={() => onSignOut(account.entryId)}
             onCancelSignOut={() => setConfirming(null)}
-            onMove={(delta) => onMove(account.entryId, delta)}
+            onMove={onMove ? (delta) => onMove(account.entryId, delta) : undefined}
+            onLogout={onLogout ? () => onLogout(account.entryId) : undefined}
           />
         ))}
       </ul>
@@ -200,6 +207,7 @@ function AccountRow({
   onConfirmSignOut,
   onCancelSignOut,
   onMove,
+  onLogout,
 }: {
   t: TFn
   account: OAuthAccountStatus
@@ -213,27 +221,32 @@ function AccountRow({
   onAskSignOut: () => void
   onConfirmSignOut: () => void
   onCancelSignOut: () => void
-  onMove: (delta: -1 | 1) => void
+  onMove?: (delta: -1 | 1) => void
+  /** 只退出登录(见 `OAuthCard` 那一格);给了它,删这一条就叫「删除这个账号」。 */
+  onLogout?: () => void
 }) {
   const [menu, setMenu] = useState(false)
+  const removeLabel = t(onLogout ? 'modelServices.accountRemove' : 'providers.subAccountSignOut')
   const moreRef = useRef<HTMLButtonElement>(null)
   const name = accountRowName(t, account, ordinal)
   const menuLabel = t('providers.subAccountMenuFor', { account: name })
 
   return (
-    <li className={s.accountRow}>
+    <li className={s.accountRow} data-testid={`oauth-account-${account.entryId}`} data-needs-login={account.isExpired ? 'true' : undefined}>
       {/* 不给 label:紧挨着就是账号名与「登录已过期」那句话。 */}
       <StatusDot tone={account.isExpired ? 'warn' : 'ok'} />
       <span className={s.accountIdentity}>
         <span className={s.accountName}>{name}</span>
-        {account.isExpired && <span className={s.meta}>{t('providers.subAccountExpired')}</span>}
+        {account.isExpired && (
+          <span className={s.meta}>{t(onLogout ? 'modelServices.accountNeedsLogin' : 'providers.subAccountExpired')}</span>
+        )}
         {confirming && (
           /* 退出确认与删密钥同一形:一句后果 + 危险色主钮,落在这一行里,不弹窗。 */
           <InlineEditStrip
             className={s.stripBelow}
-            prefix={<span className={s.meta}>{t('providers.subAccountSignOutAsk')}</span>}
+            prefix={<span className={s.meta}>{t(onLogout ? 'modelServices.accountRemoveAsk' : 'providers.subAccountSignOutAsk')}</span>}
             tone="danger"
-            saveLabel={t('providers.subAccountSignOut')}
+            saveLabel={removeLabel}
             savingLabel={t('common.saving')}
             cancelLabel={t('common.cancel')}
             busy={busy}
@@ -246,8 +259,14 @@ function AccountRow({
       {!confirming && (
         <span className={s.trail}>
           {account.isExpired && (
-            <Button size="sm" variant="primary" disabled={flowBusy || busy} onClick={onReauth}>
-              {t('providers.subAccountReauth')}
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={flowBusy || busy}
+              onClick={onReauth}
+              data-testid={`oauth-account-relogin-${account.entryId}`}
+            >
+              {t(onLogout ? 'modelServices.accountRelogin' : 'providers.subAccountReauth')}
             </Button>
           )}
           <IconButton
@@ -278,38 +297,55 @@ function AccountRow({
               setMenu(false)
               onReauth()
             }}
+            testId={`oauth-account-reauth-${account.entryId}`}
           >
             {t('providers.subAccountReauth')}
           </MenuItem>
           <MenuSeparator />
-          {/* 到顶 / 到底那一项**禁灰不消失**(与密钥行同一条:菜单形状不随上下文变)。 */}
-          <MenuItem
-            disabled={first}
-            onClick={() => {
-              setMenu(false)
-              onMove(-1)
-            }}
-          >
-            {t('providers.subAccountMoveUp')}
-          </MenuItem>
-          <MenuItem
-            disabled={last}
-            onClick={() => {
-              setMenu(false)
-              onMove(1)
-            }}
-          >
-            {t('providers.subAccountMoveDown')}
-          </MenuItem>
-          <MenuSeparator />
+          {/* 到顶 / 到底那一项**禁灰不消失**(与密钥行同一条:菜单形状不随上下文变)。这一侧不能调序就整组不画。 */}
+          {onMove && (
+            <MenuItem
+              disabled={first}
+              onClick={() => {
+                setMenu(false)
+                onMove(-1)
+              }}
+            >
+              {t('providers.subAccountMoveUp')}
+            </MenuItem>
+          )}
+          {onMove && (
+            <MenuItem
+              disabled={last}
+              onClick={() => {
+                setMenu(false)
+                onMove(1)
+              }}
+            >
+              {t('providers.subAccountMoveDown')}
+            </MenuItem>
+          )}
+          {onMove && <MenuSeparator />}
+          {onLogout && !account.isExpired && (
+            <MenuItem
+              onClick={() => {
+                setMenu(false)
+                onLogout()
+              }}
+              testId={`oauth-account-logout-${account.entryId}`}
+            >
+              {t('modelServices.accountLogout')}
+            </MenuItem>
+          )}
           <MenuItem
             danger
             onClick={() => {
               setMenu(false)
               onAskSignOut()
             }}
+            testId={`oauth-account-remove-${account.entryId}`}
           >
-            {t('providers.subAccountSignOut')}
+            {removeLabel}
           </MenuItem>
         </Menu>
       )}

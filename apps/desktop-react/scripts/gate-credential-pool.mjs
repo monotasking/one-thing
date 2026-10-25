@@ -40,7 +40,14 @@ import { _electron as electron } from 'playwright'
 import electronBinary from 'electron'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+/**
+ * 主进程与渲染层那两份产物。`ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口让门跑一份不在
+ * `dist-electron/` / `dist/` 里的产物(与 `gate-changes` / `gate-permission` 同一对口;工作区改动不必覆盖用户正在用的那两份)。
+ */
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
+const distDir = path.resolve(appRoot, process.env.ONETHING_GATE_DIST || 'dist')
 
 /** 两把假钥匙。尾号是断言用的锚 —— 池子只回读尾号,原文永远不回来。 */
 const SEED = [
@@ -213,7 +220,7 @@ async function clickText(page, selector, text) {
 }
 
 async function main() {
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(path.join(distDir, 'index.html'))) {
     console.error('[gate:credential-pool] 找不到构建产物 —— 先跑 `npm run app:build`')
     process.exit(1)
   }

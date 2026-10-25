@@ -7,7 +7,11 @@ import type { Spaces } from '@onething/backend-next/space'
 import type { ProviderRegistry } from './provider-call-registry.js'
 import type { ModelThinking } from './provider-call-thinking.js'
 
-export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinking, spaces: Pick<Spaces, 'resolveLive'>): Hono {
+export interface BalanceSupport {
+  supports(providerId: string): boolean
+}
+
+export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinking, spaces: Pick<Spaces, 'resolveLive'>, balances: BalanceSupport): Hono {
   const app = new Hono()
   const cardOf = (spaceId: string, provider: Provider, model: ModelInfo): ModelCard => ({
     providerId: provider.id,
@@ -24,7 +28,10 @@ export function modelsRoutes(providers: ProviderRegistry, thinking: ModelThinkin
     const { providerId: wanted, spaceId: requested } = c.req.valid('json')
     const spaceId = spaces.resolveLive(requested)
     const listed = providers.list(spaceId).filter((provider) => wanted === undefined || provider.id === wanted)
-    const cards: ProviderCard[] = listed.map((provider) => ({ id: provider.id, capabilities: provider.capabilities }))
+    const cards: ProviderCard[] = listed.map((provider) => {
+      const presentation = providers.presentationOf(spaceId, provider.id)
+      return { id: provider.id, name: presentation?.name ?? provider.id, family: presentation?.family ?? provider.id, balance: balances.supports(provider.id), settings: presentation?.settings ?? null, capabilities: provider.capabilities }
+    })
     return c.json({ providers: cards, models: listed.flatMap((provider) => provider.models().map((model) => cardOf(spaceId, provider, model))) })
   })
   app.post('/api/models/setThinking', zValidator('json', modelsContract.commands.setThinking.input, invalidInput), async (c) => {

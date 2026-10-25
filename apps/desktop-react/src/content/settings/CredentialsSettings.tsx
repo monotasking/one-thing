@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Field } from '../../ui/Field'
@@ -45,6 +45,17 @@ export function CredentialsSettings() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [wrongPassphrase, setWrongPassphrase] = useState(false)
+  /* 导出不带订阅登录的那一侧(新后端),导出对话框多说一句;端口自述,这里只问它在不在。 */
+  const [omitsLogins, setOmitsLogins] = useState(false)
+  useEffect(() => {
+    let live = true
+    void credentialsPort().then((port) => {
+      if (live) setOmitsLogins(port.exportOmitsLogins === true)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
 
   function close(): void {
     setMode(null)
@@ -157,6 +168,11 @@ export function CredentialsSettings() {
       >
         <Field
           label={t('credentials.passphraseNote')}
+          hint={
+            mode?.kind === 'export' && omitsLogins ? (
+              <span data-testid="credentials-export-note">{t('credentials.exportOmitsLogins')}</span>
+            ) : undefined
+          }
           error={wrongPassphrase ? t('credentials.wrongPassphrase') : undefined}
         >
           <Input

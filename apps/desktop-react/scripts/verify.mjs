@@ -357,6 +357,12 @@ run('gate:next-sessions', 'npm', ['run', '--silent', 'gate:next-sessions', '--',
  */
 run('gate:next-files', 'npm', ['run', '--silent', 'gate:next-files', '--', '--no-build'])
 /*
+ * `gate:next-settings`(S4-c):新后端档设置页的「扩展」「连接器」「已授权」三页 —— 扩展页列得出且没有任何服务商行、行上开关、
+ * 详情按说明画的表单写回、连接器增删与「调用前先问我」、放过的命令删一条 / 改回先问 / 新会话开关,各页一屏 axe。同族同理由:
+ * 判的是有没有、对不对,一格毫秒判据都没有。复用同一份产物(`--no-build`)。
+ */
+run('gate:next-settings', 'npm', ['run', '--silent', 'gate:next-settings', '--', '--no-build'])
+/*
  * ── 终端与浏览器那两道门(T2,2026-09-12)────────────────────────────────────
  *
  * 进得来的理由与上面那几条同源,判据仍旧是「余量够不够、会不会随机器状况随机

@@ -7,18 +7,27 @@ export class UnknownProviderError extends Error {
   }
 }
 
+export interface ProviderPresentation {
+  readonly name: string
+  readonly family: string
+  readonly settings: string | null
+}
+
 interface RegisteredProvider {
   readonly provider: Provider
   readonly origin: string
+  readonly presentation: ProviderPresentation
 }
 
 export class ProviderRegistry {
   private readonly spaces = new Map<string, Map<string, RegisteredProvider>>()
+  private readonly firstSeen = new Map<string, number>()
 
-  register(spaceId: string, provider: Provider, origin: string): () => void {
+  register(spaceId: string, provider: Provider, origin: string, presentation: ProviderPresentation): () => void {
     const providers = this.spaces.get(spaceId) ?? new Map<string, RegisteredProvider>()
     if (providers.has(provider.id)) throw new Error(`空间 ${spaceId} 里服务商 id 重复:${provider.id}`)
-    providers.set(provider.id, { provider, origin })
+    if (!this.firstSeen.has(provider.id)) this.firstSeen.set(provider.id, this.firstSeen.size)
+    providers.set(provider.id, { provider, origin, presentation })
     this.spaces.set(spaceId, providers)
     return () => {
       if (providers.get(provider.id)?.provider !== provider) return
@@ -41,8 +50,15 @@ export class ProviderRegistry {
     return this.spaces.get(spaceId)?.get(providerId)?.origin ?? null
   }
 
+  presentationOf(spaceId: string, providerId: string): ProviderPresentation | null {
+    return this.spaces.get(spaceId)?.get(providerId)?.presentation ?? null
+  }
+
   list(spaceId: string): readonly Provider[] {
-    return [...(this.spaces.get(spaceId)?.values() ?? [])].map((registered) => registered.provider)
+    const rank = (id: string) => this.firstSeen.get(id) ?? Number.MAX_SAFE_INTEGER
+    return [...(this.spaces.get(spaceId)?.values() ?? [])]
+      .map((registered) => registered.provider)
+      .sort((a, b) => rank(a.id) - rank(b.id))
   }
 
   info(spaceId: string, providerId: string, modelId: string): ModelInfo | null {

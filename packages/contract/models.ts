@@ -5,6 +5,10 @@ export const thinkingLevelSchema = z.enum(['off', 'low', 'medium', 'high'])
 
 export const providerCardSchema = z.object({
   id: z.string(),
+  name: z.string(),
+  family: z.string(),
+  balance: z.boolean(),
+  settings: z.string().nullable(),
   capabilities: z.object({ tools: z.boolean(), reasoning: z.boolean(), imageOutput: z.boolean() }),
 })
 
@@ -33,7 +37,7 @@ export const modelsContract = defineContract('models', '模型目录:每个空�
   },
   queries: {
     list: {
-      description: '列出 spaceId 那个空间(不给是 default)里登记着的服务商与模型:服务商按空间各登记一份,端点、档位这类按空间的设置不同,列出来的就不同;这个空间里没有钥匙或没登录的服务商照样列出来(发请求时才答没有钥匙)。给 providerId 只列那一家。每张模型卡的 thinking 带声明的档位 levels、不发参数时的缺省档 default 与设置里给它配的档 configured(spaceId 那个空间的表里给它配的档,不给是 default;没配或配的档这个模型没声明时是 null,也就是用缺省档)',
+      description: '列出 spaceId 那个空间(不给是 default)里登记着的服务商与模型:服务商按空间各登记一份,端点、档位这类按空间的设置不同,列出来的就不同;这个空间里没有钥匙或没登录的服务商照样列出来(发请求时才答没有钥匙)。给 providerId 只列那一家。每张服务商卡带 name(给人看的名字:登记它的扩展的名字,自配端点是端点的名字)、family(在界面上归哪一家:同一个 family 的几家是同一个服务商的几种接法,比如按 API 钥匙计费与用订阅登录;登记它的扩展清单里声明,没声明就是它自己的 id)、balance(这家登记了查余额,credentials.balance 查得了它的钥匙)与 settings(这家的设置在哪一节:登记它的扩展有设置节时是那一节的 id,否则 null)。每张模型卡的 thinking 带声明的档位 levels、不发参数时的缺省档 default 与设置里给它配的档 configured(spaceId 那个空间的表里给它配的档,不给是 default;没配或配的档这个模型没声明时是 null,也就是用缺省档)',
       input: z.object({ providerId: z.string().min(1).optional(), spaceId: z.string().min(1).optional() }),
       output: z.object({ providers: z.array(providerCardSchema), models: z.array(modelCardSchema) }),
     },

@@ -25,6 +25,13 @@ export interface ProviderOption {
    * 不再查 `@shared` 里的表。缺席 = 独立成家(自定义家、旧后端)。
    */
   family?: ProviderFamilyInfo
+  /**
+   * 抽屉里**共一个组头**的那几家的键(S4-c:新后端一家有几种接法时,比如 OpenAI 的 API 钥匙与 ChatGPT 订阅)。
+   * 挨着的几组 `section` 相同就只画第一组的组头。缺席 = 自成一组(旧后端一律缺席,抽屉逐字照旧)。
+   */
+  section?: string
+  /** 这一家的行上挂的那枚小标签(共组头时说「这一行走的是哪一种接法」)。缺席 = 不挂。 */
+  tag?: string
 }
 
 /**
@@ -69,6 +76,10 @@ export interface ProviderGroup {
   id: string
   provider: string
   models: ModelOption[]
+  /** 与 `ProviderOption.section` 同一格:挨着的几组相同就共一个组头。缺席 = 自成一组。 */
+  section?: string
+  /** 与 `ProviderOption.tag` 同一格:这一组每一行挂的小标签。 */
+  tag?: string
 }
 
 /** 一次选择 = 一对 (provider, model)。`provider` 空串 = 只知道模型名,不知道哪家。 */
@@ -154,6 +165,8 @@ export function buildProviderGroups(
     groups.push({
       id: provider.id,
       provider: provider.name,
+      ...(provider.section !== undefined ? { section: provider.section } : {}),
+      ...(provider.tag !== undefined ? { tag: provider.tag } : {}),
       models: ids.map((id) => {
         // 目录还没到 / 这条不在目录里 = **一格读数都不知道**(窗口、价格、档位)。
         // 不知道就不画,不编。手填模型是目录里的一条(批 2),它的窗口覆盖由后端折进

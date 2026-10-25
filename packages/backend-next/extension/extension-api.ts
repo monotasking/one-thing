@@ -39,6 +39,7 @@ export interface ExtensionStagesApi<T extends ExtensionTier = 'builtin'> {
 
 export interface KeyedProvider {
   readonly providerId: string
+  readonly name?: string
   readonly envVar?: string
   readonly create: (apiKey: string) => Provider
 }
@@ -54,8 +55,14 @@ export interface SpaceProviderRegistration {
   registerWithApiKey(input: KeyedProvider): Promise<() => void>
 }
 
+export interface ProviderPresentation {
+  readonly name: string
+  readonly family: string
+  readonly settings: string | null
+}
+
 export interface ProviderCollection {
-  register(spaceId: string, provider: Provider, origin: string): () => void
+  register(spaceId: string, provider: Provider, origin: string, presentation: ProviderPresentation): () => void
   info(spaceId: string, providerId: string, modelId: string): ModelInfo | null
   originOf(spaceId: string, providerId: string): string | null
 }
@@ -389,6 +396,8 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
 
 export interface ExtensionApiWiring {
   readonly id: string
+  readonly name: string
+  readonly family: string | undefined
   readonly tier: ExtensionTier
   readonly log: Logger
   readonly clock: Clock
@@ -438,7 +447,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
   })
   const providersIn = (spaceId: string, onDispose: (dispose: () => void) => void): SpaceProviderRegistration => ({
     register: (provider) => {
-      const unregister = wiring.collections().providers.register(spaceId, provider, origin)
+      const unregister = wiring.collections().providers.register(spaceId, provider, origin, presentationOf(wiring, provider.id))
       onDispose(unregister)
       return unregister
     },
@@ -526,7 +535,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const subscription = registerOrUndo(() => eachSpace((spaceId, onDispose) => {
           const provider = input.create(collections.logins.accessFor(spaceId, input.providerId, input.flow))
           if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithOAuth:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
-          onDispose(collections.providers.register(spaceId, provider, origin))
+          onDispose(collections.providers.register(spaceId, provider, origin, presentationOf(wiring, provider.id)))
         }), offFlow)
         return () => {
           void subscription.off()
@@ -845,6 +854,10 @@ function settingsApiOf(wiring: ExtensionApiWiring): ExtensionSettingsApi {
   }
 }
 
+function presentationOf(wiring: ExtensionApiWiring, providerId: string, name?: string): ProviderPresentation {
+  return { name: name ?? wiring.name, family: wiring.family ?? providerId, settings: wiring.settingsDeclared ? wiring.id : null }
+}
+
 async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string, input: KeyedProvider, onDispose: (dispose: () => void) => void): Promise<() => void> {
   const collections = wiring.collections()
   const envKey = (): string => (spaceId === DEFAULT_SPACE_ID && input.envVar !== undefined ? process.env[input.envVar] ?? '' : '')
@@ -854,7 +867,7 @@ async function registerKeyedProvider(wiring: ExtensionApiWiring, spaceId: string
     const provider = input.create(apiKey)
     if (provider.id !== input.providerId) throw new ExtensionApiError(`registerWithApiKey:create 造出来的服务商 id 是 ${provider.id},登记的却是 ${input.providerId}`)
     current.apiKey = apiKey
-    current.unregister = collections.providers.register(spaceId, provider, `ext:${wiring.id}`)
+    current.unregister = collections.providers.register(spaceId, provider, `ext:${wiring.id}`, presentationOf(wiring, provider.id, input.name))
   }
   bind(await keyNow())
   onDispose(() => { current.unregister() })

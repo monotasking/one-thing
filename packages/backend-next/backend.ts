@@ -182,7 +182,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(spaceRoutes(spaces), [spacesContract])
   http.mount(sessionRoutes(sessions, picker), [sessionContract])
   http.mount(settingsRoutes(settings, spaces), [settingsContract])
-  http.mount(modelsRoutes(providers, thinking, spaces), [modelsContract])
+  http.mount(modelsRoutes(providers, thinking, spaces, balances), [modelsContract])
   http.mount(inboxRoutes(inbox), [inboxContract])
   http.mount(jobRoutes(jobs, spaces), [jobContract])
   http.mount(credentialsRoutes(credentials, logins, balances, spaces), [credentialsContract])

@@ -588,8 +588,9 @@ async function main() {
     const workdir = await run.tempDir('next-chat-gate-workdir-')
     const { id: yoloId } = await nextCall(respawned, 'session', 'create', { title: '丙 · YOLO 编程', workdir })
     const yolo = await nextCall(respawned, 'session', 'setYolo', { sessionId: yoloId, yolo: true })
-    // 工具前审查(扩展 tool-review)缺省审 bash,审查员是假服务商 —— 它只会回声,结论读不出来就否决(第一趟真跑出来的:
-    // 卡画成「被拒」)。门的临时 store 里关掉它,与 gate:backend-next-process ② / next:smoke 同一手。
+    // 工具前审查(扩展 tool-review)开着时审 bash,审查员是假服务商 —— 它只会回声,结论读不出来就否决(第一趟真跑出来的:
+    // 卡画成「被拒」)。10-25 起它缺省关着;门的临时 store 里照旧显式关一次,不靠缺省值,与 gate:backend-next-process ② /
+    // next:smoke 同一手。
     await nextCall(respawned, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
     check(yolo.yolo === true, `建了一条 YOLO 编程会话 ${yoloId}(工作目录是门的临时目录;临时 store 里关了工具前审查)`)
     await ensureOverview(page, `session-row-${yoloId}`)
@@ -1187,7 +1188,8 @@ function formatUsdLikeShell(value) {
  *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的浏览器、工作区;已接上新后端的会话总览、
  *    终端、改动与目录(S4-d 起说 `workspace`),壳本地的通知 / 设置 / 所有应用照旧在;
  *  · 「所有应用」里同样不列它们;
- *  · 设置页导航里只剩壳本地的几页(通用、外观、Dock、打开方式、快捷键)。
+ *  · 设置页导航里只剩壳本地的几页(通用、外观、Dock、打开方式、快捷键)与接上新后端的几页:「网络」(扩展 proxy 的契约)、
+ *    模型服务、工作区,以及 S4-c 的扩展(`extensions`,只有新后端有)、连接器(`mcp`)、已授权(`settings`),按页表的顺序。
  * 门先核一句:探针答的契约清单里**有** `git` / `workspace` / `terminal` / `session` —— 画不画看壳里那一块接没接上
  * (浏览器、工作区这类还走旧接口的,新后端挂着什么都不画)。
  */
@@ -1197,8 +1199,8 @@ async function stepHiddenBGroup({ page, record }) {
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
   const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser', 'workspace']
   const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'notifications', 'settings', 'apps']
-  const LEGACY_PAGES = ['pet', 'models', 'agents', 'connectors', 'search', 'notes', 'browser', 'network', 'permissions', 'workspace']
-  const KEPT_PAGES = ['general', 'appearance', 'dock', 'open', 'keymap']
+  const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
+  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'dock', 'open', 'network', 'permissions', 'workspace', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
   const tiles = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `dock-tile-${id}`))

@@ -7,6 +7,8 @@ const tierSchema = z.enum(EXTENSION_TIERS)
 
 export const extensionRowSchema = z.object({
   id: z.string(),
+  name: z.string(),
+  provider: z.boolean(),
   tier: tierSchema,
   status: z.enum(['loaded', 'active', 'inactive', 'unmet']),
   reason: z.string().nullable(),
@@ -27,7 +29,7 @@ export const extensionsContract = defineContract('extensions', '装着的扩展:
   },
   queries: {
     list: {
-      description: '每只扩展一行:id、档位、状态(inactive 带原因)、熔断账(state ok / degraded / disabled;每个记过失败的面:连败次数、短路到哪一刻 openUntil,过了这一刻就是半开;最近一次短路或停用的原因)',
+      description: '每只扩展一行:id、清单里的名字 name、是不是服务商 provider(清单自述 provider: true 的扩展:它的用处是登记模型服务商,一家或用户自己配的一类;没写是 false)、档位、状态(inactive 带原因)、熔断账(state ok / degraded / disabled;每个记过失败的面:连败次数、短路到哪一刻 openUntil,过了这一刻就是半开;最近一次短路或停用的原因)',
       input: z.object({}),
       output: z.array(extensionRowSchema),
     },

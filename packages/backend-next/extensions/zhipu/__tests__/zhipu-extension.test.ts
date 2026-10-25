@@ -56,6 +56,16 @@ describe('zhipu 扩展', () => {
     expect(request.url).toBe('https://open.bigmodel.cn/api/paas/v4/chat/completions')
   })
 
+  it('设置 endpoint 一格带给界面的说法:标题与每一档的名字,登记它的服务商卡指向这一节', async () => {
+    const b = await assemble()
+    const schema = b.settings.describe('zhipu').schema as { properties: Record<string, { title?: string; options?: Record<string, string>; enum?: string[] }> }
+    const endpoint = schema.properties.endpoint
+    expect(endpoint.title).toBe('钥匙是在哪开的')
+    expect(endpoint.enum).toEqual(['general', 'coding'])
+    expect(Object.keys(endpoint.options ?? {})).toEqual(endpoint.enum)
+    expect(b.providers.presentationOf('default', 'zhipu')).toMatchObject({ settings: 'zhipu', family: 'zhipu' })
+  })
+
   it('设置改了 endpoint 就用新地址重建实例,下一次请求打到新地址,钥匙不变', async () => {
     const b = await assemble()
     const before = b.providers.get('default', 'zhipu')

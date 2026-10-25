@@ -296,9 +296,12 @@ export function DrawerModelPicker() {
                       {t('composer.pickerLeaveAgent', { name: boundAgentName })}
                     </div>
                   )}
-                  {modelGroups.map((g) => (
-                    <div key={g.id}>
-                      <div className={s.provHead}>{g.provider}</div>
+                  {modelGroups.map((g, groupIndex) => (
+                    <div key={g.id} data-testid={`picker-group-${g.id}`}>
+                      {/* 一家几种接法(`section` 相同、挨着)只画第一组的组头;各行的小标签说走的是哪一种。 */}
+                      {(g.section === undefined || modelGroups[groupIndex - 1]?.section !== g.section) && (
+                        <div className={s.provHead}>{g.provider}</div>
+                      )}
                       {g.models.map((m, index) => {
                         const i = (offsets.get(g.id) ?? 0) + index
                         return (
@@ -307,8 +310,10 @@ export function DrawerModelPicker() {
                             ref={rowRef(i)}
                             className={i === active ? `${s.pickRow} ${s.pickSel}` : s.pickRow}
                             onMouseDown={pick(i)}
+                            data-testid={`picker-row-${g.id}-${m.model}`}
                           >
                             <span className={s.pickMono}>{m.model}</span>
+                            {g.tag && <span className={s.pickTag}>{g.tag}</span>}
                             {/* 窗口大小是**数据**不是文案(与 files-source.formatBytes 同判据):
                                 换一门语言 '200k' 不该变。不知道就不画那一格,不写「未知」。 */}
                             <span>

@@ -1,4 +1,6 @@
 import { spacesRouter } from '@shared/ipc/spaces'
+import { chooseBackend } from './backends'
+import { NextCredentialsPort } from './next/credentials-next'
 import type {
   CredentialsKeyringTier,
   CredentialsLockReason,
@@ -27,6 +29,11 @@ export interface CredentialsPort {
   importCredentials(passphrase: string, data: string): Promise<SpacesImportExportedCredentialsResponse>
   /** `credentials:locked` 的推送面(认过形之后的状态)。返回退订函数。 */
   onLockPush(callback: (status: CredentialsStatusPayload) => void): () => void
+  /**
+   * 导出的文件里**不带订阅登录**(新后端:只带账号不带令牌,换电脑后要重新登录)。导出对话框据此多说一句。
+   * 缺席 = 整份导出(旧后端)。
+   */
+  readonly exportOmitsLogins?: boolean
 }
 
 const TIERS: ReadonlySet<CredentialsKeyringTier> = new Set(['keychain', 'file', 'none'])
@@ -68,6 +75,14 @@ export function configureCredentialsPort(next: CredentialsPort | undefined): voi
   port = next
 }
 
+/**
+ * 两套实现(S4-c):旧后端走 `spaces` 那四条(下面这一只),新后端走契约 `credentials`(`next/credentials-next.ts`)。
+ * 挑哪一套只在 `backends.ts` 判;工厂是模块级常量(`chooseBackend` 按工厂身份记住挑中的那一只)。
+ */
+type ConnectCredentialsPort = () => Promise<CredentialsPort>
+const legacyCredentials = (): ConnectCredentialsPort => realPort
+const nextCredentials = (): ConnectCredentialsPort => async () => new NextCredentialsPort()
+
 async function realPort(): Promise<CredentialsPort> {
   const { onethingClient, whenConnected } = await import('../platform/connection')
   const client = await onethingClient()
@@ -90,6 +105,6 @@ let pending: Promise<CredentialsPort> | undefined
 
 export function credentialsPort(): Promise<CredentialsPort> {
   if (port) return Promise.resolve(port)
-  pending ??= realPort()
+  pending ??= chooseBackend({ legacy: legacyCredentials, next: nextCredentials })()
   return pending
 }

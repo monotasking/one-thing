@@ -86,8 +86,8 @@ export interface RailProps {
     expandLabel: string
     collapseLabel: string
   }
-  /** 脚上那颗新建钮(宽档画字、收起档画图标,两颗读同一句)。 */
-  add: { label: string; onClick: () => void }
+  /** 脚上那颗新建钮(宽档画字、收起档画图标,两颗读同一句)。缺席 = 这条栏没有「新建」,脚整段不画。 */
+  add?: { label: string; onClick: () => void }
   /**
    * 给真机门的**稳定选择器**(CSS Modules 的类名构建后是哈希)。行上挂
    * `${testIdPrefix}-row-<id>`,容器挂 `${testIdPrefix}-rail`,另外三颗钮各一格。
@@ -207,18 +207,20 @@ export function Rail({
       {/* 脚:两种形同一件事。宽档画带字的钮,收起档画一颗图标钮 —— 两颗读**同一句**,
           **永不同屏**(另一颗在它那一档里 display:none,不进无障碍树)。
           jsdom 里两颗都在(那边没有 CSS),所以单测按 testid 取件,不按名字取。 */}
-      <div className={s.foot}>
-        <Button className={s.addCustomText} size="sm" onClick={add.onClick} data-testid={`${testIdPrefix}-add-custom`}>
-          {add.label}
-        </Button>
-        <IconButton
-          className={s.addCustomIcon}
-          icon={Plus}
-          label={add.label}
-          onClick={add.onClick}
-          testId={`${testIdPrefix}-add-custom-icon`}
-        />
-      </div>
+      {add && (
+        <div className={s.foot}>
+          <Button className={s.addCustomText} size="sm" onClick={add.onClick} data-testid={`${testIdPrefix}-add-custom`}>
+            {add.label}
+          </Button>
+          <IconButton
+            className={s.addCustomIcon}
+            icon={Plus}
+            label={add.label}
+            onClick={add.onClick}
+            testId={`${testIdPrefix}-add-custom-icon`}
+          />
+        </div>
+      )}
     </nav>
   )
 }

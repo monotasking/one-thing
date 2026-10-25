@@ -323,6 +323,8 @@ interface MenuItemProps {
    * 方向键该在**做得动的**项之间走。
    */
   disabled?: boolean
+  /** `data-testid` 的短写(给真机门一个稳定的选择器)。 */
+  testId?: string
   children: ReactNode
 }
 
@@ -332,6 +334,7 @@ export function MenuItem({
   danger,
   confirmLabel,
   disabled,
+  testId,
   children,
 }: MenuItemProps) {
   const menuRole = useContext(RoleCtx)
@@ -353,6 +356,7 @@ export function MenuItem({
       data-roving-item
       tabIndex={-1}
       disabled={disabled}
+      data-testid={testId}
       data-confirming={armed && confirming ? 'true' : undefined}
       onClick={() => {
         if (armed && !confirming) {

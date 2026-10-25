@@ -22,7 +22,19 @@ afterEach(async () => {
 })
 
 describe('自动翻译扩展', () => {
-  it('每轮结束后译成目标语言:记 ext/translate/result(messageId = 助手消息)、发 translate.changed、查询读回;原文不动;设置关掉就不译', async () => {
+  it('缺省关着:一轮答完不多请一次模型,也不记译文', async () => {
+    expect(backend.settings.get('translate')).toMatchObject({ enabled: false })
+    fake.script([{ parts: [{ kind: 'text', text: '你好' }] }])
+    const session = await backend.sessions.create({ workdir: root })
+    await session.send({ text: '打个招呼' })
+    await session.idle()
+    await backend.host.settled()
+    expect(fake.requests).toHaveLength(1)
+    expect((await session.records()).some((r) => r.type === 'ext/translate/result')).toBe(false)
+  })
+
+  it('打开之后每轮结束后译成目标语言:记 ext/translate/result(messageId = 助手消息)、发 translate.changed、查询读回;原文不动;设置关掉就不译', async () => {
+    await backend.settings.patch('translate', { enabled: true })
     const signals: unknown[] = []
     backend.signals.on('translate.changed', (payload) => signals.push(payload))
     fake.script([

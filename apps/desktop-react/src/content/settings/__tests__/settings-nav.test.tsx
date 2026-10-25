@@ -22,11 +22,12 @@ afterEach(() => {
 })
 
 describe('设置页导航', () => {
-  it('出厂停在通用页;导航行数 = 页表行数', () => {
+  it('出厂停在通用页;导航行数 = 页表行数(旧后端下只有新后端才有的那几页不列,S4-c `nextOnly`)', () => {
     render(<SettingsMock />)
     expect(screen.getByTestId(`settings-page-${DEFAULT_SETTINGS_PAGE}`)).toBeTruthy()
     for (const page of SETTINGS_PAGES) {
-      expect(screen.getByTestId(`settings-nav-${page.id}`)).toBeTruthy()
+      if (page.nextOnly) expect(screen.queryByTestId(`settings-nav-${page.id}`)).toBeNull()
+      else expect(screen.getByTestId(`settings-nav-${page.id}`)).toBeTruthy()
     }
   })
 
@@ -42,7 +43,7 @@ describe('设置页导航', () => {
     expect(screen.queryByTestId(`settings-page-${DEFAULT_SETTINGS_PAGE}`)).toBeNull()
 
     const current = SETTINGS_PAGES.filter(
-      (page) => screen.getByTestId(`settings-nav-${page.id}`).getAttribute('aria-current') === 'page',
+      (page) => screen.queryByTestId(`settings-nav-${page.id}`)?.getAttribute('aria-current') === 'page',
     )
     expect(current.map((p) => p.id)).toEqual(['models'])
   })

@@ -3,11 +3,12 @@ import path from 'node:path'
 import os from 'node:os'
 import { createStderrLogger } from './logging/logging.js'
 import { assembleBackend, type Backend } from './backend.js'
-import { BUILTIN_EXTENSIONS } from './extensions/builtin-extensions.js'
+import { BUILTIN_EXTENSIONS, TEST_EXTENSIONS } from './extensions/builtin-extensions.js'
 
 const EXIT_WITH_PARENT_FLAG = '--exit-with-parent'
 const PARENT_LIFELINE_FD = 3
 const SHUTDOWN_DEADLINE_MS = 8_000
+const TEST_EXTENSIONS_ENV = 'ONETHING_NEXT_TEST_EXTENSIONS'
 
 function argValue(flag: string): string | undefined {
   const index = process.argv.indexOf(flag)
@@ -19,6 +20,7 @@ const port = Number(argValue('--port') ?? process.env.ONETHING_NEXT_PORT ?? '0')
 const host = argValue('--host') ?? '127.0.0.1'
 const defaults = { providerId: process.env.ONETHING_NEXT_PROVIDER ?? 'deepseek', modelId: process.env.ONETHING_NEXT_MODEL ?? 'deepseek-chat' }
 const log = createStderrLogger('backend-next')
+const extensions = process.env[TEST_EXTENSIONS_ENV] === '1' ? [...TEST_EXTENSIONS, ...BUILTIN_EXTENSIONS] : BUILTIN_EXTENSIONS
 
 const shutdownState = { started: false }
 
@@ -53,7 +55,7 @@ async function shutdown(reason: string): Promise<void> {
 
 const lifeline = process.argv.includes(EXIT_WITH_PARENT_FLAG) ? openParentLifeline() : null
 const assembling: Promise<Backend> = assembleBackend({
-  storeRoot, extensions: BUILTIN_EXTENSIONS, defaults, log, http: { host, port },
+  storeRoot, extensions, defaults, log, http: { host, port },
   onShutdownRequested: () => { void shutdown('backend.shutdown') },
 })
 if (lifeline !== null) watchParentLifeline(lifeline)

@@ -14,7 +14,7 @@ export interface TranslateSettings extends Record<string, unknown> {
 }
 
 export const translateSettingsSchema = z.object({
-  enabled: z.boolean().default(true),
+  enabled: z.boolean().default(false),
   target: z.string().min(1).default('en'),
 })
 
@@ -35,7 +35,7 @@ export const translateExtension = defineExtension({
     id: 'translate',
     name: '自动翻译',
     version: '0.0.0',
-    description: '每轮完整结束后把助手的回答交辅助模型译成设置里的目标语言,记一条 ext/translate/result(messageId = 那条助手消息),发 translate.changed;查询 translate.get 读回。原文不动,设置 enabled 关掉就不译。',
+    description: '每轮完整结束后把助手的回答交辅助模型译成设置里的目标语言,记一条 ext/translate/result(messageId = 那条助手消息),发 translate.changed;查询 translate.get 读回。原文不动。设置 enabled 缺省关着(每轮多请一次模型,要的人自己打开),关着就不译。',
     settings: { version: 1, schema: translateSettingsSchema },
   },
   activate(api) {

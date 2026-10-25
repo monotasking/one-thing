@@ -1,8 +1,10 @@
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import { describe, expect, it, vi } from 'vitest'
+import { ContractError } from '@onething/contract/contract-define'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '../../expose/types'
 import type { SessionsPushTarget } from '../sessions-backend'
 import { judgeRecord, NextSessionsBackend, type NextSessionsDeps } from './session-list-next'
+import { useNewSessionModels } from './model-defaults-next'
 
 /** 新后端列表的推送判据(S4-b 笔 2):删了摘、不认识或卡片变了整表重拉、一轮首尾抬时间。 */
 
@@ -111,5 +113,35 @@ describe('NextSessionsBackend.create —— 建哪一种(10-25 方案一「在�
     const create = vi.fn(async () => ({ id: 'p1' }))
     await backendWith(create).create({ spaceId: 'default', projectId: '/w', sessionKind: 'project' })
     expect(create).toHaveBeenCalledWith({ spaceId: 'default', workdir: '/w', kind: 'project' })
+  })
+})
+
+describe('NextSessionsBackend.create —— 新会话用这个工作区挑过的那一型(S4-c)', () => {
+  function backendWith(create: ReturnType<typeof vi.fn>) {
+    const api = { commands: { create } } as unknown as Awaited<ReturnType<NextSessionsDeps['api']>>
+    return new NextSessionsBackend({ api: async () => api, stream: () => { throw new Error('这几条用例不订推送') } })
+  }
+  afterEach(() => {
+    useNewSessionModels.setState({ bySpace: {} })
+  })
+
+  it('挑过:带上 providerId / modelId;别的工作区挑的不带', async () => {
+    useNewSessionModels.getState().remember('work', { providerId: 'openai', modelId: 'gpt-5.5' })
+    const create = vi.fn(async () => ({ id: 'n1' }))
+    await backendWith(create).create({ spaceId: 'work', projectId: null })
+    expect(create).toHaveBeenCalledWith({ spaceId: 'work', providerId: 'openai', modelId: 'gpt-5.5' })
+    await backendWith(create).create({ spaceId: 'default', projectId: null })
+    expect(create).toHaveBeenLastCalledWith({ spaceId: 'default' })
+  })
+
+  it('后端不认那一型(MODEL_NOT_FOUND):忘掉它、不带模型再建一次', async () => {
+    useNewSessionModels.getState().remember('default', { providerId: 'gone', modelId: 'x' })
+    const create = vi.fn(async (input: { providerId?: string }) => {
+      if (input.providerId) throw new ContractError('MODEL_NOT_FOUND', '没有这一型')
+      return { id: 'n2' }
+    })
+    expect(await backendWith(create).create({ spaceId: 'default', projectId: null })).toEqual({ ok: true, sessionId: 'n2' })
+    expect(create).toHaveBeenLastCalledWith({ spaceId: 'default' })
+    expect(useNewSessionModels.getState().bySpace.default).toBeUndefined()
   })
 })

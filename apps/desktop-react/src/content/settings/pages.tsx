@@ -12,11 +12,12 @@ import { PetSettings } from './PetSettings'
 import { AgentsSettings } from './AgentsSettings'
 import { ConnectorsSettings } from './ConnectorsSettings'
 import { CredentialsSettings } from './CredentialsSettings'
+import { ExtensionsPage } from './ExtensionsPage'
 import { Section } from './Section'
 import { KeymapSettings } from '../KeymapSettings'
-import { ProviderSettingsPanel } from '../../providers/components/ProviderSettingsPanel'
+import { ModelServicesPage } from '../../providers/components/ModelServicesPanel'
 import type { ReactNode } from 'react'
-import { LEGACY_RPC } from '../../platform/backend-capabilities'
+import { LEGACY_RPC, type BackendHas } from '../../platform/backend-capabilities'
 import type { MessageKey } from '../../i18n'
 
 /**
@@ -44,6 +45,7 @@ export type SettingsPageId =
   | 'general'
   | 'pet'
   | 'models'
+  | 'extensions'
   | 'agents'
   | 'connectors'
   | 'appearance'
@@ -72,6 +74,11 @@ export interface SettingsPageSpec {
    * 页照列 —— 节级的藏不在这张表上。
    */
   requires?: string
+  /**
+   * **这一页只有新后端那一套实现**(S4-c 扩展页立;判据 `platform/backend-capabilities.ts` 的 `hasContractIn`)。旧后端答
+   * 「全有」,只靠 `requires` 挡不住它在旧后端下冒出来;自述这一格的页在旧后端下不列,新后端下照旧看 `requires`。
+   */
+  nextOnly?: true
 }
 
 /**
@@ -94,7 +101,14 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 有左栏、有分坑,再罩一个 11px 的节标只会多一层边界。
    * 它是今天唯一的 `fill` 页,理由写在 `layout` 那一格上。
    */
-  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ProviderSettingsPanel />, requires: LEGACY_RPC },
+  { id: 'models', titleKey: 'item.providers', layout: 'fill', render: () => <ModelServicesPage />, requires: 'models' },
+  /*
+   * 扩展(S4-c)。**紧跟模型服务**:onething 的每样功能都是一只扩展,这一页列的是功能那一类(对话规则、上下文压缩、
+   * 自动翻译、连接器……);服务商那一类由扩展清单自述 `provider`,归模型服务那一页管,这里不再列一遍。点一行进那只
+   * 扩展的详情,设置按 `settings.get` 交回的 schema 自动画(`SettingsSchemaForm`)。只有新后端有扩展这件事,所以
+   * `nextOnly`;一列行 + 详情,不需要吃满高度,是 `form`。
+   */
+  { id: 'extensions', titleKey: 'settings.pageExtensions', layout: 'form', render: () => <ExtensionsPage />, requires: 'extensions', nextOnly: true },
   /*
    * Agent(ACP A1-b,`docs/design/acp-integration-2026-09.md` §3.8)。**紧跟模型服务**:
    * 模型选择器里「ACP」那一组的行就是这一页的名册,两页说的是「这台产品用谁回答你」
@@ -108,7 +122,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 「这台产品靠谁干活」—— 云上的模型、本机的 agent、外部的工具服务。一列行 + 一张表单
    * 对话框,不需要吃满高度,所以是 `form`。
    */
-  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: LEGACY_RPC },
+  { id: 'connectors', titleKey: 'settings.pageConnectors', layout: 'form', render: () => <ConnectorsSettings />, requires: 'mcp' },
   { id: 'appearance', titleKey: 'settings.pageAppearance', layout: 'form', render: () => <AppearancePage /> },
   { id: 'dock', titleKey: 'settings.sectionDock', layout: 'form', render: () => <DockPage /> },
   { id: 'open', titleKey: 'dock.openWith', layout: 'form', render: () => <OpenPage /> },
@@ -166,24 +180,19 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'network',
     titleKey: 'settings.sectionNetwork',
     layout: 'form',
-    requires: LEGACY_RPC,
+    /* 出网代理。新后端下说扩展 proxy 的契约(`data/network-settings-backend.ts` 两套实现);旧后端答「全有」,照旧列。 */
+    requires: 'proxy',
     render: () => (
       <Section titleKey="settings.sectionNetwork">
         <NetworkSettings />
       </Section>
     ),
   },
-  {
-    id: 'permissions',
-    titleKey: 'settings.sectionPermissions',
-    layout: 'form',
-    requires: LEGACY_RPC,
-    render: () => (
-      <Section titleKey="settings.sectionPermissions">
-        <PermissionGrants />
-      </Section>
-    ),
-  },
+  /*
+   * 已授权。节由 `PermissionGrants` 自己画(S4-c):旧后端是应用级许可那一节,新后端是放过的命令、不问就用的连接器、
+   * 新会话三节 —— 哪几节在由数据层那一套实现自述(`data/permission-grants-backend.ts`),这里不包 `Section`。
+   */
+  { id: 'permissions', titleKey: 'settings.sectionPermissions', layout: 'form', render: () => <PermissionGrants />, requires: 'settings' },
   /*
    * 工作区(第④步批 0):今天只有凭证一节 —— 导出 / 导入凭证两颗钮与一行档位说明。排在「已授权」
    * 之后、「快捷键」之前:它与「已授权」同是「看一眼就走」的一页,而凭证是跟着工作区走的东西
@@ -193,7 +202,7 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
     id: 'workspace',
     titleKey: 'item.workspace',
     layout: 'form',
-    requires: LEGACY_RPC,
+    requires: 'credentials',
     render: () => (
       <Section titleKey="item.workspace">
         <CredentialsSettings />
@@ -224,7 +233,12 @@ export function isSettingsPageId(value: unknown): value is SettingsPageId {
  * 这一页的声明。认不出的 id 回**缺省页**,不回 undefined —— 屏幕上永远有一页。`has` 给了就再问一句「这一页此刻画不画」
  * (S4-b 笔 12):记着的当前页在连着的后端下不画时同样落回缺省页(记忆本身不改,换回那种后端时它还在)。
  */
-export function settingsPageOf(id: SettingsPageId, has: (requires: string | undefined) => boolean = () => true): SettingsPageSpec {
+export function settingsPageOf(id: SettingsPageId, has: BackendHas = () => true): SettingsPageSpec {
   const page = SETTINGS_PAGES.find((one) => one.id === id)
-  return page && has(page.requires) ? page : SETTINGS_PAGES[0]!
+  return page && settingsPageShown(page, has) ? page : SETTINGS_PAGES[0]!
+}
+
+/** 这一页此刻画不画:它要的那份契约挂没挂、是不是只有新后端才有(导航与 `settingsPageOf` 同一条判据)。 */
+export function settingsPageShown(page: SettingsPageSpec, has: BackendHas): boolean {
+  return has(page.requires, page.nextOnly)
 }

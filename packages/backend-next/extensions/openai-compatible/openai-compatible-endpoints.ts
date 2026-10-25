@@ -62,6 +62,7 @@ export class CompatibleEndpoints {
     try {
       const unregister = await this.providers.registerWithApiKey({
         providerId: endpoint.id,
+        name: endpoint.name,
         ...(endpoint.apiKeyEnv === null ? {} : { envVar: endpoint.apiKeyEnv }),
         create: (apiKey) => new CompatibleEndpointProvider(endpoint, apiKey),
       })

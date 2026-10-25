@@ -114,7 +114,14 @@ import { openFileOpenModeSubmenu } from './lib/file-open-mode-menu.mjs'
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(appRoot, '../..')
 const serverEntry = path.join(repoRoot, 'dist/server/main.js')
-const mainEntry = path.join(appRoot, 'dist-electron/main.cjs')
+/*
+ * `ONETHING_GATE_MAIN=<main.cjs>` / `ONETHING_GATE_DIST=<目录>` 两个口让门跑一份不在 `dist-electron/` 与 `dist/` 里的产物
+ * (与 `gate-chat` 同一条读法;`ONETHING_GATE_DIST` 照旧经环境交给主进程,S4-c 补)。
+ */
+const mainEntry = process.env.ONETHING_GATE_MAIN
+  ? path.resolve(process.env.ONETHING_GATE_MAIN)
+  : path.join(appRoot, 'dist-electron/main.cjs')
+const distIndex = path.resolve(appRoot, process.env.ONETHING_GATE_DIST || 'dist', 'index.html')
 
 /** axe 跑哪几套标签。best-practice 也进 —— 它管的正是「按钮有没有名字」那一族。 */
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']
@@ -753,7 +760,7 @@ async function main() {
     )
     process.exit(1)
   }
-  if (!existsSync(mainEntry) || !existsSync(path.join(appRoot, 'dist/index.html'))) {
+  if (!existsSync(mainEntry) || !existsSync(distIndex)) {
     console.error('[a11y-gate] 找不到构建产物 —— 先跑 `npm run app:build`')
     process.exit(1)
   }

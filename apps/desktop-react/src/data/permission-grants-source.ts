@@ -1,5 +1,8 @@
+import { chooseBackend } from './backends'
 import { createMutation, createQuery, type Mutation } from './kernel'
+import type { PermissionGrantsBackend } from './permission-grants-backend'
 import { permissionGrantsPort } from './permission-grants-port'
+import { NextPermissionGrants } from './next/permission-grants-next'
 import { notify } from '../services/notify'
 import { t } from '../i18n'
 import type { PermissionGrantProjection } from '@shared/ipc/permission-grants'
@@ -141,6 +144,29 @@ export function groupGrantsByApp(
   return groups
 }
 
+/* ── 用哪一套实现(S4-c;接缝在 `permission-grants-backend.ts`)──────────────── */
+
+/** 旧后端那一套:只有应用级许可那一节(冻结)。 */
+const legacyGrantsBackend: PermissionGrantsBackend = { appGrants: true }
+
+/**
+ * 新后端那一份(热更换掉这只模块时要退掉它在流上订的推送;一个 `const` 持有器,不是模块级 `let`)。
+ * `chooseBackend` 自己按工厂身份记住它,这里只为 dispose 再记一份。
+ */
+const builtNext: { current?: NextPermissionGrants } = {}
+
+/** 两个工厂都是模块级常量 —— `chooseBackend` 按工厂的身份记住造出来的那一份(新实现用到时才造)。 */
+const legacyGrants = (): PermissionGrantsBackend => legacyGrantsBackend
+const nextGrants = (): PermissionGrantsBackend => {
+  builtNext.current = new NextPermissionGrants()
+  return builtNext.current
+}
+
+/** 已授权那一页用哪套实现(判据只在 `backends.ts`)。 */
+export function permissionGrantsBackend(): PermissionGrantsBackend {
+  return chooseBackend({ legacy: legacyGrants, next: nextGrants })
+}
+
 /**
  * **HMR 退役**(壳规范「模块级副作用必须配 HMR dispose」,09-01 立法;起因是
  * chat-source 那一案:热更之后旧模块的模块级副作用没死,两个实例同时活着)。
@@ -158,5 +184,7 @@ if (import.meta.hot) {
     permissionGrantsQuery.reset()
     revokeGrantMutation.reset()
     revokeAppGrantsMutation.reset()
+    builtNext.current?.close()
+    builtNext.current = undefined
   })
 }

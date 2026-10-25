@@ -50,21 +50,31 @@ export function settleBackendContracts(contracts: 'all' | readonly string[]): vo
   useBackendCapabilities.setState({ contracts: contracts === 'all' ? 'all' : new Set(contracts) })
 }
 
-/** 纯判据:`requires` 缺席 = 什么都不要(壳本地的事),一律有;否则看那份契约挂没挂。 */
-export function hasContractIn(contracts: BackendContracts, requires: string | undefined): boolean {
-  if (requires === undefined || contracts === 'all') return true
+/**
+ * 纯判据:`requires` 缺席 = 什么都不要(壳本地的事),一律有;否则看那份契约挂没挂。
+ *
+ * `nextOnly`(S4-c 扩展页立):这一行**只有新后端那一套实现**(旧后端没有这件事,`chooseBackend` 只交 `next`)。
+ * 旧后端答的是「全有」,只靠 `requires` 挡不住它在旧后端下冒出来,所以行自述这一格;旧后端(`'all'`)下这种行不画,
+ * 新后端下照旧看 `requires` 那份契约挂没挂。
+ */
+export function hasContractIn(contracts: BackendContracts, requires: string | undefined, nextOnly?: boolean): boolean {
+  if (contracts === 'all') return nextOnly !== true
+  if (requires === undefined) return true
   return contracts.has(requires)
 }
 
+/** 判据的形:一行的 `requires` 与它自述的 `nextOnly`。 */
+export type BackendHas = (requires: string | undefined, nextOnly?: boolean) => boolean
+
 /** 此刻有没有这份契约(取动作的读法:启动表、召唤一块瓦那一下)。 */
-export function backendHas(requires: string | undefined): boolean {
-  return hasContractIn(useBackendCapabilities.getState().contracts, requires)
+export function backendHas(requires: string | undefined, nextOnly?: boolean): boolean {
+  return hasContractIn(useBackendCapabilities.getState().contracts, requires, nextOnly)
 }
 
 /** 组件侧的读法:交回一只判据(清单不换它就不换,照它 memo 的下游不白重算),契约清单落定 / 换了时重渲。 */
-export function useBackendHas(): (requires: string | undefined) => boolean {
+export function useBackendHas(): BackendHas {
   const contracts = useBackendCapabilities((state) => state.contracts)
-  return useCallback((requires: string | undefined) => hasContractIn(contracts, requires), [contracts])
+  return useCallback((requires: string | undefined, nextOnly?: boolean) => hasContractIn(contracts, requires, nextOnly), [contracts])
 }
 
 if (import.meta.hot) {

@@ -1,8 +1,10 @@
 import { create } from 'zustand'
-import type { AppSettings, ProxySettings, TestProxyResponse } from '@shared/ipc/settings'
-import { DEFAULT_NETWORK_SETTINGS } from '@shared/defaults/network'
+import type { ProxySettings, TestProxyResponse } from '@shared/ipc/settings'
+import { chooseBackend } from './backends'
 import { createMutation, createQuery } from './kernel'
-import { networkSettingsPort } from './network-settings-port'
+import type { NetworkSettingsBackend, ProxyView } from './network-settings-backend'
+import { legacyNetworkSettings } from './network-settings-backend-legacy'
+import { NetworkSettingsNext } from './next/network-settings-next'
 import { t, type MessageKey } from '../i18n'
 
 export const PROXY_SAVE_DELAY_MS = 500
@@ -21,15 +23,18 @@ export function proxyValidation(proxy: ProxySettings): MessageKey | undefined {
   return undefined
 }
 
-export function toProxySettings(settings: Pick<AppSettings, 'network'>): ProxySettings {
-  return { ...DEFAULT_NETWORK_SETTINGS.proxy, ...settings.network?.proxy }
+/**
+ * 这一页的读写用哪套实现(挑的判据只在 `backends.ts`)。两个工厂都是模块级常量 —— `chooseBackend` 按工厂的身份
+ * 造一次;接缝与两套实现说什么见 `network-settings-backend.ts`。
+ */
+const legacyNetwork = (): NetworkSettingsBackend => legacyNetworkSettings
+const nextNetwork = (): NetworkSettingsBackend => new NetworkSettingsNext()
+
+function networkSettingsBackend(): NetworkSettingsBackend {
+  return chooseBackend({ legacy: legacyNetwork, next: nextNetwork })
 }
 
-export const networkSettingsQuery = createQuery('networkSettings', async () => {
-  const response = await (await networkSettingsPort()).readSettings()
-  if (!response.success || !response.settings) throw new Error(response.error || t('network.loadFailed'))
-  return toProxySettings(response.settings)
-})
+export const networkSettingsQuery = createQuery<ProxyView>('networkSettings', () => networkSettingsBackend().read())
 
 interface ProxyEditor {
   draft: ProxySettings | undefined
@@ -46,21 +51,12 @@ function sameProxy(a: ProxySettings, b: ProxySettings): boolean {
   return a.enabled === b.enabled && a.url === b.url && (a.bypassRules ?? '') === (b.bypassRules ?? '')
 }
 
-export const saveNetworkProxyMutation = createMutation<ProxySettings, ProxySettings>('networkSettings.save', {
+export const saveNetworkProxyMutation = createMutation<ProxySettings, ProxyView>('networkSettings.save', {
   run: async (proxy) => {
     const invalid = proxyValidation(proxy)
     if (invalid) throw new Error(t(invalid))
-    const port = await networkSettingsPort()
-    // Read immediately before each serialized write; preserve every other setting.
-    const current = await port.readSettings()
-    if (!current.success || !current.settings) throw new Error(current.error || t('network.loadFailed'))
-    const normalized = { ...proxy, url: proxy.url.trim(), bypassRules: proxy.bypassRules?.trim() }
-    const response = await port.saveSettings({
-      ...current.settings,
-      network: { ...current.settings.network, proxy: normalized },
-    })
-    if (!response.success) throw new Error(response.error || t('network.saveFailed'))
-    return response.settings ? toProxySettings(response.settings) : normalized
+    const normalized = { enabled: proxy.enabled, url: proxy.url.trim(), bypassRules: proxy.bypassRules?.trim() }
+    return networkSettingsBackend().save(normalized)
   },
   settle: (saved, submitted) => {
     networkSettingsQuery.patch(saved)
@@ -111,7 +107,7 @@ export const testNetworkProxyMutation = createMutation<void, void>('networkSetti
     useProxyEditor.setState({ testResult: undefined })
     let result: TestProxyResponse
     try {
-      result = await (await networkSettingsPort()).testProxy(proxy)
+      result = await networkSettingsBackend().test(proxy)
     } catch (error) {
       result = { success: false, error: error instanceof Error ? error.message : String(error) }
     }

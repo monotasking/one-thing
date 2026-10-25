@@ -23,8 +23,10 @@ export interface ExtensionSettingsSpec {
 export interface ExtensionManifest {
   readonly id: string
   readonly name: string
+  readonly family?: string
   readonly version: string
   readonly description: string
+  readonly provider?: boolean
   readonly dependencies?: readonly string[]
   readonly stages?: Readonly<Partial<Record<Stage, StageOrder>>>
   readonly requires?: readonly string[]

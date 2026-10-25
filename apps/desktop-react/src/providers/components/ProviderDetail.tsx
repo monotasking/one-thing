@@ -40,18 +40,19 @@ export function ProviderDetail({
   family: ProviderFamilyView
   mode: ProviderMode
   tabs: readonly ModeTab[]
-  enabled: boolean
+  /** 这一家开着没有。缺席 = 这一侧没有「启用这一家」这件事,头上不画那颗开关。 */
+  enabled?: boolean
   /**
    * **这一家的启用开关**此刻在写吗(`family:` 那一格)。
    * 从前这里是整面共享的 `saving` —— 于是勾一个模型也会把这颗开关禁灰。
    */
-  enabledPending: boolean
+  enabledPending?: boolean
   /** 这一家的**自定义定义**此刻在写吗(`custom:` 那一格)。「编辑」钮读它。 */
-  customPending: boolean
-  onToggleEnabled: (next: boolean) => void
+  customPending?: boolean
+  onToggleEnabled?: (next: boolean) => void
   onSelectMode: (providerId: string) => void
-  /** 只有自定义家有「编辑」——别家的名字与地址不是用户定的。 */
-  onEditCustom: () => void
+  /** 只有自定义家有「编辑」——别家的名字与地址不是用户定的。缺席 = 这一侧改不了自定义家,不画「编辑」。 */
+  onEditCustom?: () => void
   /** 模式卡 + 模型目录。由上面递进来 —— 详情不该知道它们是怎么来的。 */
   children?: React.ReactNode
 }) {
@@ -84,20 +85,22 @@ export function ProviderDetail({
           </Tooltip>
           {description && <p className={s.desc}>{description}</p>}
         </div>
-        {family.custom && (
+        {family.custom && onEditCustom && (
           <Button size="sm" onClick={onEditCustom} disabled={customPending}>
             {t('providers.customEdit')}
           </Button>
         )}
-        <div className={s.enable}>
-          <span className={s.enableLabel}>{t('providers.enable')}</span>
-          <Switch
-            checked={enabled}
-            onChange={onToggleEnabled}
-            disabled={enabledPending}
-            label={t('providers.enableFamily', { name: family.label })}
-          />
-        </div>
+        {enabled !== undefined && onToggleEnabled && (
+          <div className={s.enable}>
+            <span className={s.enableLabel}>{t('providers.enable')}</span>
+            <Switch
+              checked={enabled}
+              onChange={onToggleEnabled}
+              disabled={enabledPending}
+              label={t('providers.enableFamily', { name: family.label })}
+            />
+          </div>
+        )}
       </div>
 
       {tabs.length > 1 && (

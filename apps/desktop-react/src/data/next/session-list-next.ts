@@ -13,6 +13,7 @@ import { sidebarErrorText } from '../../expose/sidebar-errors'
 import { t } from '../../i18n'
 import type { CreateSessionOutcome, WorkdirOutcome } from '../sessions-source'
 import { cardToSummary } from './card-summary'
+import { newSessionModelOf, useNewSessionModels } from './model-defaults-next'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 import { syncNextSpaces } from './spaces-next'
@@ -180,15 +181,29 @@ export class NextSessionsBackend implements SessionsBackend {
     }
   }
 
+  /**
+   * `session.create`。带上这个工作区记着的「新会话用哪一型」(`model-defaults-next.ts`;没挑过就不带,后端用它的缺省)。
+   * 记着的那一型后端已经不认(`MODEL_NOT_FOUND`:扩展关了、端点删了)时把这一格忘掉、不带模型再建一次 —— 一型记错了
+   * 不该让人建不出会话。
+   */
   async create(input: { spaceId: string; projectId: string | null; sessionKind?: 'project' }): Promise<CreateSessionOutcome> {
     const api = await this.#deps.api()
+    const base = {
+      spaceId: input.spaceId,
+      ...(input.projectId ? { workdir: input.projectId } : {}),
+      ...(input.sessionKind ? { kind: input.sessionKind } : {}),
+    }
+    const model = newSessionModelOf(input.spaceId)
     try {
-      const created = await api.commands.create({
-        spaceId: input.spaceId,
-        ...(input.projectId ? { workdir: input.projectId } : {}),
-        ...(input.sessionKind ? { kind: input.sessionKind } : {}),
-      })
-      return { ok: true, sessionId: created.id }
+      try {
+        const created = await api.commands.create(model ? { ...base, providerId: model.providerId, modelId: model.modelId } : base)
+        return { ok: true, sessionId: created.id }
+      } catch (error) {
+        if (!model || !(error instanceof ContractError) || error.code !== 'MODEL_NOT_FOUND') throw error
+        useNewSessionModels.getState().forget(input.spaceId)
+        const created = await api.commands.create(base)
+        return { ok: true, sessionId: created.id }
+      }
     } catch (error) {
       // 具名错误(`SPACE_NOT_FOUND` …)的 message 就是后端那句原话,原样交出去;码一并交出去(笔 5:建会话失败
       // 与列表上的写失败经同一张表转人话,`expose/sidebar-errors.ts`)。

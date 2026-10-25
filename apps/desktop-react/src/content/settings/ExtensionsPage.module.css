@@ -1,0 +1,131 @@
+/*
+ * 设置页「扩展」(S4-c):一列扩展 + 一只扩展的详情。
+ *
+ * 一列行装在一个描边盒里(与「已授权」那一页的 `.rows` 同一个形:细线描边、二层面底、行与行之间一条细线),
+ * 一行左边是一颗**结构性交互件**(`ui/ButtonBase`:名字、一句说明、不正常时那一句,右端一枚 ›,整块可点进详情),
+ * 右边是行自己的控件(开关 / 「重新启用」)—— 开关不装进那颗钮里(钮里不许套钮)。
+ *
+ * 颜色纪律:零字面色值;状态色只在 `ui/StatusDot` 那一点上,字不换色、不换底。
+ * 挤压纪律:结构行只截断不换行;一行只有一个弯腰件(左边那块字),› 与右边的控件 `flex: none`。
+ */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tool-row-h);
+}
+
+.row + .row {
+  border-top: 1px solid var(--line-1);
+}
+
+/* 整块可点进详情的那一半。悬停底色只铺在它身上(右边的开关是另一件事)。 */
+.open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--st-hover);
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.summary {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+/* 不正常时那一句:一点 + 一句话,字与说明同色同号(状态色只在点上)。 */
+.condition {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-micro);
+  color: var(--text-2);
+}
+
+.conditionText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-3);
+}
+
+.controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-right: var(--sp-3);
+}
+
+/* 页顶那一行读取状态 / 详情里那一句状态:文字 + 可能一颗钮,允许换行(动作组不是结构行)。 */
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+/* 详情:返回钮 + 两节。节与节之间的间距与设置页的 `.form` 同一档。 */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.words {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.backIcon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}

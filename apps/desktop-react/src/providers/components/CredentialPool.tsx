@@ -9,6 +9,7 @@ import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu'
 import { Reveal, REVEAL_SCOPE } from '../../ui/Reveal'
 import { SecretInput } from '../../ui/SecretInput'
 import { useInlineEdit } from '../../ui/inline-edit'
+import { StatusDot } from '../../ui/StatusDot'
 import { Ellipsis, Pencil } from '../../components/icons'
 import { useT } from '../../i18n'
 import type { TFn } from '../../i18n'
@@ -116,6 +117,9 @@ export function CredentialPool({
   onRemove,
   onMove,
   onRotation,
+  onSetDisabled,
+  onCheckBalance,
+  rowBusy,
   hasQuotaSource = false,
   balanceOf,
 }: {
@@ -125,11 +129,21 @@ export function CredentialPool({
   /** 后端那句原话。原样显示 —— 它是数据,不是文案。 */
   error?: string
   onAdd: (apiKey: string, label: string) => void
-  onReplace: (entryId: string, apiKey: string) => void
-  onRelabel: (entryId: string, label: string) => void
+  /*
+   * 下面这几口**缺席 = 这一侧没有这件事**(能力自述,与 `data/files-backend.ts` 的可选格同一个形):
+   * 菜单里不画那一项、铅笔与轮换选择器不画。旧后端五口全给,屏幕逐字不变。
+   */
+  onReplace?: (entryId: string, apiKey: string) => void
+  onRelabel?: (entryId: string, label: string) => void
   onRemove: (entryId: string) => void
-  onMove: (entryId: string, delta: -1 | 1) => void
-  onRotation: (policy: string) => void
+  onMove?: (entryId: string, delta: -1 | 1) => void
+  onRotation?: (policy: string) => void
+  /** 停用 / 启用这一条(停用的不再用来调模型,行变淡、写「已停用」)。 */
+  onSetDisabled?: (entryId: string, disabled: boolean) => void
+  /** 去服务商那边查一次这把钥匙的余额(点一次查一次;读数经 `balanceOf` 回到这一行)。 */
+  onCheckBalance?: (entryId: string) => void
+  /** 这一条自己的那一发(停用 / 查余额)还在路上:只禁这一行的 ⋯。 */
+  rowBusy?: (entryId: string) => boolean
   /** 这家有余额源(manifest `quotaSource`):轮换多一档「余额多的优先」(批 9 §10)。 */
   hasQuotaSource?: boolean
   /**
@@ -181,9 +195,10 @@ export function CredentialPool({
       if (!value) return
       onAdd(draft, addLabel)
     } else if (edit.kind === 'key') {
-      if (!value) return
+      if (!value || !onReplace) return
       onReplace(edit.id, draft)
     } else if (edit.kind === 'label') {
+      if (!onRelabel) return
       // 与现值相同(含「都是空的」)= 什么都没改,不发。清空是合法的:
       // 备注名可有可无,抹掉它不是把这一条弄坏。
       if (value === baseline.trim()) {
@@ -288,6 +303,11 @@ export function CredentialPool({
             onCommit={commit}
             onCancel={close}
             onMove={onMove}
+            onReplace={onReplace}
+            onRelabel={onRelabel}
+            onSetDisabled={onSetDisabled}
+            onCheckBalance={onCheckBalance}
+            rowBusy={rowBusy?.(row.id) ?? false}
             balance={balanceOf?.(row.id) ?? null}
           />
         ))}
@@ -298,14 +318,16 @@ export function CredentialPool({
         <p className={s.empty}>{t('providers.keyNone')}</p>
       )}
 
-      <RotationPolicyPicker
-        kind="api"
-        policy={pool.policy}
-        hasQuotaSource={hasQuotaSource}
-        disabled={busy || pool.rows.length === 0}
-        unavailable={pool.policyUnavailable}
-        onChange={onRotation}
-      />
+      {onRotation && (
+        <RotationPolicyPicker
+          kind="api"
+          policy={pool.policy}
+          hasQuotaSource={hasQuotaSource}
+          disabled={busy || pool.rows.length === 0}
+          unavailable={pool.policyUnavailable}
+          onChange={onRotation}
+        />
+      )}
 
       {error && <p className={s.warn}>{error}</p>}
     </Card>
@@ -406,6 +428,11 @@ function PoolEntry({
   onCommit,
   onCancel,
   onMove,
+  onReplace,
+  onRelabel,
+  onSetDisabled,
+  onCheckBalance,
+  rowBusy,
   balance,
 }: {
   t: TFn
@@ -424,7 +451,13 @@ function PoolEntry({
   onOpenDelete: () => void
   onCommit: () => void
   onCancel: () => void
-  onMove: (entryId: string, delta: -1 | 1) => void
+  onMove?: (entryId: string, delta: -1 | 1) => void
+  onReplace?: (entryId: string, apiKey: string) => void
+  onRelabel?: (entryId: string, label: string) => void
+  onSetDisabled?: (entryId: string, disabled: boolean) => void
+  onCheckBalance?: (entryId: string) => void
+  /** 这一行自己的那一发在路上。 */
+  rowBusy: boolean
   /** 这条密钥的余额(已格式化);null = 不画。 */
   balance: string | null
 }) {
@@ -436,11 +469,18 @@ function PoolEntry({
   const editLabel = t('providers.keyReplaceFor', { ordinal: row.ordinal })
   const labelLabel = t('providers.keyLabelFor', { ordinal: row.ordinal })
   const deleteLabel = t('providers.keyDeleteFor', { ordinal: row.ordinal })
+  const menuBusy = busy || rowBusy
 
   return (
     /* `data-reveal-scope`(`ui/Reveal`)= 「算不算我在看这一行」的那个作用域。
        铅笔的浮现判据挂在它身上,而不是挂在铅笔自己身上。 */
-    <li className={s.row} {...REVEAL_SCOPE}>
+    <li
+      className={row.disabled ? `${s.row} ${s.rowDisabled}` : s.row}
+      {...REVEAL_SCOPE}
+      data-testid={`pool-row-${row.id}`}
+      data-disabled={row.disabled ? 'true' : undefined}
+      data-in-use={row.inUse ? 'true' : undefined}
+    >
       <span
         className={[s.ordinal, editing === 'key' ? s.ordinalMid : ''].filter(Boolean).join(' ')}
         aria-hidden="true"
@@ -509,6 +549,19 @@ function PoolEntry({
         ) : (
           <span className={s.meta}>
             {row.label}
+            {row.inUse && (
+              <span className={s.inUse} data-testid="pool-row-in-use">
+                {row.label ? ' · ' : ''}
+                <StatusDot tone="ok" size="sm" />
+                {t('modelServices.keyInUse')}
+              </span>
+            )}
+            {row.disabled && (
+              <span>
+                {row.label || row.inUse ? ' · ' : ''}
+                {t('modelServices.keyDisabled')}
+              </span>
+            )}
             {row.cooling && cooldown && (
               <span className={s.cooling}>
                 {row.label ? ' · ' : ''}
@@ -517,7 +570,7 @@ function PoolEntry({
             )}
             {balance && (
               <span className={s.balance}>
-                {row.label || (row.cooling && cooldown) ? ' · ' : ''}
+                {row.label || row.inUse || row.disabled || (row.cooling && cooldown) ? ' · ' : ''}
                 {balance}
               </span>
             )}
@@ -560,25 +613,28 @@ function PoolEntry({
           ) : (
             <>
               {/* ⑤ 铅笔:位置常驻、休止态透明,行 hover / 聚焦才现身。
-                  换密钥是这一行最常做的一件,所以它在菜单之外还有一步直达。 */}
-              <Reveal>
-                <IconButton
-                  size="sm"
-                  icon={Pencil}
-                  label={editLabel}
-                  disabled={busy}
-                  onClick={onOpenKey}
-                />
-              </Reveal>
+                  换密钥是这一行最常做的一件,所以它在菜单之外还有一步直达(这一侧换不了密钥就不画)。 */}
+              {onReplace && (
+                <Reveal>
+                  <IconButton
+                    size="sm"
+                    icon={Pencil}
+                    label={editLabel}
+                    disabled={busy}
+                    onClick={onOpenKey}
+                  />
+                </Reveal>
+              )}
               <IconButton
                 ref={moreRef}
                 size="sm"
                 icon={Ellipsis}
                 label={t('providers.keyMenuFor', { ordinal: row.ordinal })}
-                disabled={busy}
+                disabled={menuBusy}
                 aria-haspopup="menu"
                 aria-expanded={menu}
                 onClick={() => setMenu((open) => !open)}
+                data-testid={`pool-row-menu-${row.id}`}
               />
             </>
           )}
@@ -595,44 +651,76 @@ function PoolEntry({
           label={t('providers.keyMenuFor', { ordinal: row.ordinal })}
           onClose={() => setMenu(false)}
         >
-          <MenuItem
-            onClick={() => {
-              setMenu(false)
-              onOpenKey()
-            }}
-          >
-            {t('providers.keyMenuReplace')}
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              setMenu(false)
-              onOpenLabel()
-            }}
-          >
-            {t('providers.keyMenuRename')}
-          </MenuItem>
-          <MenuSeparator />
+          {/* 一组一组画:这一侧没有的那几项整组不画(组之间才有分隔线)。四组全在时与从前逐项相同。 */}
+          {onReplace && (
+            <MenuItem
+              onClick={() => {
+                setMenu(false)
+                onOpenKey()
+              }}
+            >
+              {t('providers.keyMenuReplace')}
+            </MenuItem>
+          )}
+          {onRelabel && (
+            <MenuItem
+              onClick={() => {
+                setMenu(false)
+                onOpenLabel()
+              }}
+            >
+              {t('providers.keyMenuRename')}
+            </MenuItem>
+          )}
+          {(onReplace || onRelabel) && <MenuSeparator />}
           {/* 到顶 / 到底那一项**禁灰不消失**:一张菜单的形状不该随上下文变 ——
               否则同一张表在第 1 行与第 2 行长得不一样,每次打开都要重新找。 */}
-          <MenuItem
-            disabled={first}
-            onClick={() => {
-              setMenu(false)
-              onMove(row.id, -1)
-            }}
-          >
-            {t('providers.keyMoveUp')}
-          </MenuItem>
-          <MenuItem
-            disabled={last}
-            onClick={() => {
-              setMenu(false)
-              onMove(row.id, 1)
-            }}
-          >
-            {t('providers.keyMoveDown')}
-          </MenuItem>
-          <MenuSeparator />
+          {onMove && (
+            <MenuItem
+              disabled={first}
+              onClick={() => {
+                setMenu(false)
+                onMove(row.id, -1)
+              }}
+            >
+              {t('providers.keyMoveUp')}
+            </MenuItem>
+          )}
+          {onMove && (
+            <MenuItem
+              disabled={last}
+              onClick={() => {
+                setMenu(false)
+                onMove(row.id, 1)
+              }}
+            >
+              {t('providers.keyMoveDown')}
+            </MenuItem>
+          )}
+          {onMove && <MenuSeparator />}
+          {onSetDisabled && (
+            <MenuItem
+              onClick={() => {
+                setMenu(false)
+                onSetDisabled(row.id, !row.disabled)
+              }}
+              testId={`pool-row-toggle-${row.id}`}
+            >
+              {t(row.disabled ? 'modelServices.keyEnable' : 'modelServices.keyDisable')}
+            </MenuItem>
+          )}
+          {onCheckBalance && (
+            <MenuItem
+              onClick={() => {
+                setMenu(false)
+                onCheckBalance(row.id)
+              }}
+              testId={`pool-row-balance-${row.id}`}
+            >
+              {t('modelServices.keyCheckBalance')}
+            </MenuItem>
+          )}
+          {(onSetDisabled || onCheckBalance) && <MenuSeparator />}
           {/* 不用 MenuItem 自带的两段确认:后果那句话要与**这一行**并排读
               (「删的是第 2 条」由行自己说),而菜单此刻已经盖在别的行上了。 */}
           <MenuItem
@@ -641,6 +729,7 @@ function PoolEntry({
               setMenu(false)
               onOpenDelete()
             }}
+            testId={`pool-row-delete-${row.id}`}
           >
             {t('providers.keyMenuDelete')}
           </MenuItem>

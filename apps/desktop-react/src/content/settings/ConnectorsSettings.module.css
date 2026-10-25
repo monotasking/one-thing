@@ -48,6 +48,27 @@
   flex-shrink: 0;
 }
 
+/*
+ * 行底下那一格「调用前先问我」(S4-c,只在这一套后端有这一格时画):左边一句、右边一只开关,与上面那一行同一个横排形。
+ * 左缘让过状态点那一格,与名字同一条起笔线(点的宽度 + 点与字之间那一格 gap,都是 token)。
+ */
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding-left: calc(var(--status-dot-sm) + var(--sp-2));
+}
+
+.optionLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
 /* 行底下那一行反馈 / 页顶那一行读取状态:文字 + 一颗动作钮,允许换行(动作组不是结构行)。 */
 .feedback {
   display: flex;

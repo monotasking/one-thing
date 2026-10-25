@@ -120,6 +120,40 @@ export function AuthFlowScreen({
         </div>
       )}
 
+      {live && flow.kind === 'browser' && flow.callbackPaste && (
+        <>
+          <p className={s.note}>{t('modelServices.signInPasteHint')}</p>
+          <div className={s.row}>
+            <div className={s.codeField}>
+              <Input
+                size="sm"
+                value={flow.code}
+                onValueChange={onCode}
+                disabled={flow.busy}
+                placeholder={t('modelServices.signInPastePlaceholder')}
+                aria-label={t('modelServices.signInPastePlaceholder')}
+                data-testid="auth-flow-callback-input"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    onSubmitCode()
+                  }
+                }}
+              />
+            </div>
+            <Button
+              size="sm"
+              disabled={flow.busy || !flow.code.trim()}
+              onClick={onSubmitCode}
+              data-testid="auth-flow-callback-submit"
+            >
+              {/* ui-consume-allow: spinner-placement — 在这颗「提交」钮的 children 里:忙时换成转圈 + disabled。允许位「按钮内」。 */}
+              {flow.busy ? <Spinner label={t('providers.subCodeSubmit')} /> : t('providers.subCodeSubmit')}
+            </Button>
+          </div>
+        </>
+      )}
+
       {/* 贴码提交失败(不是终局,码可以再贴一次):服务商原话。 */}
       {live && flow.error && <p className={s.error}>{flow.error}</p>}
 

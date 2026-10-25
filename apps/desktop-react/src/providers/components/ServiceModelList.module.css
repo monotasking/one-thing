@@ -1,0 +1,76 @@
+/*
+ * 一种接法的型号表:一行两段。左边身份(型号 id + 读数两行)是这一行唯一的弯腰件(挤压纪律律一:
+ * `min-width: 0`,两行各自截断不折行),但它至少留 `--pv-model-id-min` 宽;右边思考档与「新会话用它」不缩。
+ * 一行放不下「名字的最小宽 + 右边两件」时,右边两件整段折到名字下面一行、贴右(`flex-wrap`),名字始终看得全。
+ * 行的分隔与钥匙池同一档(`--line-1` 一条细线,最后一行不画)。
+ */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-bottom: var(--bw-1) solid var(--line-1);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.identity {
+  flex: 1 1 var(--pv-model-id-min);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modelId {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+}
+
+.readings {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.trail {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* 「新会话默认」:一枚 ok 点 + 一句字。状态色只上点。 */
+.chosen {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-micro);
+  color: var(--text-1);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--sp-2) 0;
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}

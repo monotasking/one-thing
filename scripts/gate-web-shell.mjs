@@ -386,6 +386,7 @@ function nextEnv(store) {
     ...env,
     ONETHING_BACKEND_NEXT: '1',
     ONETHING_NEXT_STORE_PATH: store,
+    ONETHING_NEXT_TEST_EXTENSIONS: '1',
     ONETHING_NEXT_PROVIDER: 'fake',
     ONETHING_NEXT_MODEL: 'fake-1',
     ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',

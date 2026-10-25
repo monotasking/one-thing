@@ -19,6 +19,7 @@ import { openaiExtension } from './openai/openai-extension.js'
 import { openrouterExtension } from './openrouter/openrouter-extension.js'
 import { pinyinExtension } from './pinyin/pinyin-extension.js'
 import { projectInstructionsExtension } from './project-instructions/project-instructions-extension.js'
+import { proxyExtension } from './proxy/proxy-extension.js'
 import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
 import { terminalExtension } from './terminal/terminal-extension.js'
@@ -30,9 +31,13 @@ import { wechatExtension } from './wechat/wechat-extension.js'
 import { workspaceExtension } from './workspace/workspace-extension.js'
 import { zhipuExtension } from './zhipu/zhipu-extension.js'
 
-export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
+export const TEST_EXTENSIONS: readonly ExtensionDefinition[] = [
   fakeProviderExtension,
   fakeOAuthExtension,
+]
+
+export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
+  proxyExtension,
   deepseekExtension,
   kimiExtension,
   qwenExtension,

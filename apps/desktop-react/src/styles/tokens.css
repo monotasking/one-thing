@@ -587,6 +587,10 @@
   /* 设置「宠物」页一张宠物卡的下限宽(P5 §12.4):角落尺寸的形象 + 名字 + 一句人设
    * 排得下两行;再窄一列一张。 */
   --pet-settings-tile-min-w: 220px;
+  /* 扩展详情页「按说明画的表单」(S4-c)里文字框与数字框的宽:文字框装得下一句短设置(「English」「日本語」),
+   * 数字框装得下三位数加上下箭头的余量;行里它们是不弯腰的那一件,左边的名字先截。 */
+  --settings-field-text-w: 200px;
+  --settings-field-number-w: 96px;
   --row-h: 28px;
 
   /* ── L2 会话总览 Exposé 几何(09-04 方向 A「档案」:三块面 + 一张树)───────
@@ -1472,6 +1476,12 @@
    */
   --pv-glyph-icon-size: 14px;
   --pv-glyph-icon-size-md: 22px;
+  /*
+   * 型号表一行里型号名那一段至少要多宽(10-25,`providers/components/ServiceModelList`):放得下最长的
+   * 内置型号名(`gpt-5.1-codex-max` 一类,等宽 12px 约 140)再留一点。行比它加右边两件还窄时,思考档与
+   * 「新会话用它」折到名字下面一行,名字不再被挤成「gpt-5…」。
+   */
+  --pv-model-id-min: 180px;
   /* `--pv-dot` 已删(09-01 批 2c 清尸):名册的状态点批 2b 迁进了 `ui/StatusDot`
    * (它自带 `--status-dot`,同为 6px),这条从此零消费者 —— 只剩
    * ProviderRail.module.css 的一句历史注释还念着它的名字。 */
@@ -1693,6 +1703,8 @@
   --pv-pool-meta-lh: 16.5px;
   --pv-pool-trail-lift: 2px;
   --pv-pool-row-inset: 6px;
+  /* 停用的钥匙行:序号与身份两格的透明度(与 --files-hidden-opacity 同一档淡法)。 */
+  --pv-pool-disabled-opacity: 0.5;
   /* 添加行的备注格:定宽,不参与抢空间。 */
   --pv-pool-label-w: 120px;
   /* 计费档位那一行的标签列。两行档位的选择器要从同一条竖线起笔。 */

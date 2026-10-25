@@ -69,6 +69,8 @@ export type ExtensionStatus = 'loaded' | 'active' | 'inactive' | 'unmet'
 
 export interface ExtensionListRow {
   readonly id: string
+  readonly name: string
+  readonly provider: boolean
   readonly tier: ExtensionTier
   readonly status: ExtensionStatus
   readonly reason: string | null
@@ -205,6 +207,8 @@ export class ExtensionHost {
     }
     const api = createExtensionApi({
       id,
+      name: extension.definition.manifest.name,
+      family: extension.definition.manifest.family,
       tier: extension.tier,
       log: this.log.child(id),
       clock: this.clock,
@@ -467,8 +471,8 @@ export class ExtensionHost {
   }
 
   private rowOf(extension: LoadedExtension): ExtensionListRow {
-    const id = extension.definition.manifest.id
-    return { id, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(id) }
+    const manifest = extension.definition.manifest
+    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id) }
   }
 
   private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, extension: LoadedExtension, ctx: StageContext): StageData[S] {

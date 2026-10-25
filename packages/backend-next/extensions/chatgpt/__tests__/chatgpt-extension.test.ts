@@ -50,6 +50,7 @@ describe('chatgpt 扩展', () => {
   it('激活:登记服务商 chatgpt 与它的登录流程;主机标识第一次激活时生成 urn:uuid:<v4>,存在扩展自己的存储里,再激活不变;它不在凭证池里', async () => {
     const first = await assemble()
     expect([first.providers.has('default', 'chatgpt'), first.logins.providers()]).toEqual([true, ['chatgpt']])
+    expect(first.providers.presentationOf('default', 'chatgpt')).toEqual({ name: 'ChatGPT 订阅', family: 'openai', settings: null })
     const hostFile = path.join(root, 'store', 'ext', 'chatgpt', 'truth', CHATGPT_HOST_ID_FILE)
     const { hostId } = JSON.parse(await fs.readFile(hostFile, 'utf8')) as { hostId: string }
     expect(hostId).toMatch(HOST_ID_SHAPE)

@@ -8,7 +8,7 @@
  *    用户开着的桌面「重启后端」时读的就是那一份)。构建目录缺省在 `node_modules/.cache/` 下,`--build-dir=`
  *    可指到别处;指到仓外时补两条 `node_modules` 软链,`backend-next.cjs` 的 external(`node-pty` …)才找得到;
  *  · **新后端档的环境**:`ONETHING_BACKEND_NEXT=1`、`ONETHING_NEXT_STORE_PATH=<临时目录>`、
- *    `ONETHING_NEXT_PROVIDER=fake`、`ONETHING_NEXT_CREDENTIALS_KEYRING=file`;壳自己那几样(CDP 旗文件、日志)的
+ *    `ONETHING_NEXT_TEST_EXTENSIONS=1`(假服务商只在测试与门里装)、`ONETHING_NEXT_PROVIDER=fake`、`ONETHING_NEXT_CREDENTIALS_KEYRING=file`;壳自己那几样(CDP 旗文件、日志)的
  *    `ONETHING_STORE_PATH` 也指临时目录(旧钥匙串同样 `file`);代理变量摘掉;
  *  · **不抢用户的机器**:屏外档(`ONETHING_GATE_HEADLESS` + `ONETHING_GATE_OFFSCREEN`,不抢焦点、不被 1Hz 节流)、
  *    临时 `--user-data-dir`、CDP 补焦点;输入一律 `page.evaluate` / CDP;
@@ -117,6 +117,7 @@ export function nextGateEnv({ nextStore, shellStore, distDir, devServerUrl }) {
     ...env,
     ONETHING_BACKEND_NEXT: '1',
     ONETHING_NEXT_STORE_PATH: nextStore,
+    ONETHING_NEXT_TEST_EXTENSIONS: '1',
     ONETHING_NEXT_PROVIDER: 'fake',
     ONETHING_NEXT_MODEL: 'fake-1',
     ONETHING_NEXT_CREDENTIALS_KEYRING: 'file',

@@ -183,7 +183,7 @@ describe('熔断账:user / dev', () => {
     await host.settled()
     expect(host.list()[0]?.status).toBe('inactive')
     state.failing = false
-    expect(await host.enable('plugin')).toEqual({ id: 'plugin', tier: 'user', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null } })
+    expect(await host.enable('plugin')).toEqual({ id: 'plugin', name: 'plugin', provider: false, tier: 'user', status: 'active', reason: null, health: { state: 'ok', surfaces: [], reason: null } })
     expect(await healthBook()).toEqual({ version: 1, disabled: {} })
     host.observe('settle', settle(), ctx())
     await host.settled()

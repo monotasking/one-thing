@@ -12,6 +12,7 @@ import { Switch } from '../../ui/Switch'
 import { useAsyncPending, useMutation, useQuery } from '../../data/kernel'
 import {
   connectorDraftValidation,
+  connectorsBackend,
   connectorsQuery,
   connectorsStillSettling,
   draftFromRow,
@@ -20,6 +21,7 @@ import {
   reconnectConnectorMutation,
   removeConnectorMutation,
   saveConnectorMutation,
+  setConnectorAskMutation,
   setConnectorEnabledMutation,
   type ConnectorDraft,
   type ConnectorRow,
@@ -52,9 +54,15 @@ import type { MCPTransportType } from '@shared/mcp/types'
  * 开关:乐观翻、按行 pending(`useAsyncPending` 逐格,律③);重连 / 登录 / 登出:AsyncButton 自带
  * pending;删除:确认对话框 → 乐观摘行;编辑:对话框带着原行,私密格留空 = 保持原样。
  * 失败:行底下一行 alert 带后端原话;保存失败留在对话框里不关。
+ *
+ * ── 新旧两套后端(S4-c)────────────────────────────────────────────────────
+ * 页面不认识哪一套:差别全由数据自述(接缝 `data/mcp-connectors-backend.ts`)。行上带 `ask` 才画「调用前先问我」那只
+ * 开关(新后端);行上带 `oauth` 才画登录 / 登出(旧后端);对话框的接法选项读 `transports`;页头说明与删除确认那一句
+ * 按这一套有没有「本机已知服务自动填」「登录凭证」二选一。
  */
 export function ConnectorsSettings() {
   const t = useT()
+  const backend = connectorsBackend()
   const { data: rows, phase, error, inflight } = useQuery(connectorsQuery)
   const [editing, setEditing] = useState<ConnectorDraft | null>(null)
   const [doomed, setDoomed] = useState<ConnectorRow | null>(null)
@@ -69,7 +77,7 @@ export function ConnectorsSettings() {
 
   return (
     <Section titleKey="settings.sectionConnectors">
-      <div className={shared.sectionNote}>{t('connectors.intro')}</div>
+      <div className={shared.sectionNote}>{t(backend.knownServers ? 'connectors.intro' : 'connectors.introPlain')}</div>
 
       {phase === 'initial' && !error ? (
         <div className={s.feedback} role="status">{t('connectors.loading')}</div>
@@ -123,7 +131,7 @@ export function ConnectorsSettings() {
           </>
         }
       >
-        {t('connectors.removeConfirmBody')}
+        {t(backend.logout ? 'connectors.removeConfirmBody' : 'connectors.removeConfirmBodyPlain')}
       </Dialog>
     </Section>
   )
@@ -171,6 +179,7 @@ function summaryOf(row: ConnectorRow, t: TFn): string {
 function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit: () => void; onRemove: () => void }) {
   const t = useT()
   const toggling = useAsyncPending(setConnectorEnabledMutation, row.id)
+  const asking = useAsyncPending(setConnectorAskMutation, row.id)
   const removing = useAsyncPending(removeConnectorMutation, row.id)
   const needsLogin = row.enabled && row.oauth?.status === 'required'
 
@@ -195,6 +204,18 @@ function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit
           <IconButton icon={Trash2} size="xs" tone="danger" label={t('connectors.remove')} disabled={removing} onClick={onRemove} testId="connector-remove" />
         </div>
       </div>
+
+      {row.ask !== undefined ? (
+        <div className={s.option}>
+          <span className={s.optionLabel}>{t('connectors.askFirst')}</span>
+          <Switch
+            label={t('connectors.askFirstOf', { name: row.name })}
+            checked={row.ask}
+            disabled={asking || removing}
+            onChange={(ask) => { void setConnectorAskMutation.run({ id: row.id, ask }) }}
+          />
+        </div>
+      ) : null}
 
       {row.error && row.enabled ? (
         <div className={s.feedback} role="alert">
@@ -248,6 +269,7 @@ function FieldInput(props: ComponentProps<typeof Input>) {
  */
 function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onClose: () => void }) {
   const t = useT()
+  const transports = connectorsBackend().transports
   const [form, setForm] = useState<ConnectorDraft | null>(draft)
   const saving = useMutation(saveConnectorMutation)
   // 每次打开都从传进来的那份起草;同一份引用打开两次不会重置正在写的内容。
@@ -296,7 +318,7 @@ function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onC
             <Segmented<MCPTransportType>
               label={t('connectors.transport')}
               value={current.transport}
-              options={(['stdio', 'http', 'sse'] as const).map((value) => ({ value, label: t(TRANSPORT_KEYS[value]) }))}
+              options={transports.map((value) => ({ value, label: t(TRANSPORT_KEYS[value]) }))}
               onChange={(transport) => patch({ transport })}
             />
           </Field>

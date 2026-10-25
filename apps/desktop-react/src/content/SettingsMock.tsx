@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { FocusScope } from '../focus/FocusScope'
 import { useBackendHas } from '../platform/backend-capabilities'
 import { ButtonBase } from '../ui/ButtonBase'
-import { SETTINGS_PAGES, settingsPageOf } from './settings/pages'
+import { SETTINGS_PAGES, settingsPageOf, settingsPageShown } from './settings/pages'
 import { useSettingsNav } from './settings/store'
 import { useT } from '../i18n'
 import s from './settings/Settings.module.css'
@@ -41,7 +41,7 @@ export function SettingsMock() {
   const setPage = useSettingsNav((st) => st.setPage)
   /* 连着的后端没挂那份契约的页不列(S4-b 笔 12,`SettingsPageSpec.requires`);记着的那一页不画时落回缺省页。 */
   const backendHas = useBackendHas()
-  const pages = useMemo(() => SETTINGS_PAGES.filter((one) => backendHas(one.requires)), [backendHas])
+  const pages = useMemo(() => SETTINGS_PAGES.filter((one) => settingsPageShown(one, backendHas)), [backendHas])
   const spec = settingsPageOf(page, backendHas)
 
   /*

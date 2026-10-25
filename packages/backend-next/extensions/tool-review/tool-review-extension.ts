@@ -10,7 +10,7 @@ export interface ToolReviewSettings extends Record<string, unknown> {
 }
 
 export const toolReviewSettingsSchema = z.object({
-  enabled: z.boolean().default(true),
+  enabled: z.boolean().default(false),
   tools: z.array(z.string().min(1)).default(['bash', 'write']),
 })
 
@@ -34,7 +34,7 @@ export const toolReviewExtension = defineExtension({
     id: 'tool-review',
     name: '工具前审查',
     version: '0.0.0',
-    description: '模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话(这一轮所在分支上的最后一条用户消息)与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。',
+    description: '模型要调工具时(设置里列的那些,缺省 bash 与 write),先把用户最近的话(这一轮所在分支上的最后一条用户消息)与这次调用交辅助模型审一遍;答 SAFE 放行,答 DANGER 或答不出就否决(toolCall.before 的 veto),结论记 ext/tool-review/verdict。审查请求不过 request.before,参数改不了,放行权仍在权限桌。设置 enabled 缺省关着(每次调工具前多请一次模型,要的人自己打开),关着就不审。',
     settings: { version: 1, schema: toolReviewSettingsSchema },
   },
   activate(api) {

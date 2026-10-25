@@ -38,7 +38,8 @@ export function NetworkSettings() {
     : saving.pending ? t('common.saving')
       : saving.error ? t('network.saveFailed')
         : draft ? t(invalid ? 'network.unsavedInvalid' : 'network.pending')
-          : t(proxy?.enabled ? 'network.enabledStatus' : 'network.disabledStatus')
+          : data.fromEnvironment && data.enabled ? t('network.environmentStatus')
+            : t(proxy?.enabled ? 'network.enabledStatus' : 'network.disabledStatus')
 
   return (
     <div className={s.content} data-testid="network-settings">
