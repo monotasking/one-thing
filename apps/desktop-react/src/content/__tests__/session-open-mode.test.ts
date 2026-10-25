@@ -142,6 +142,36 @@ describe('三档', () => {
     expect(ids()).toEqual([`session:${A}`, `session:${B}`])
     expect(leaf().active).toBe(0)
   })
+
+  /*
+   * **换完那一格就是活动格**(10-25 用户拍「切到它的对话」)。起因:会话 A 那片叶里
+   * 前台是一格文件(整文件视图之类),在列表里点 B,`replace` 档原位把 A 换成 B 却
+   * 不点亮它 —— 屏上照旧是那格文件、看不到 B 的对话,环境会话也因此停在 A,改动 /
+   * 终端 / 目录瓦开的都是 A 的目录。三档换完都点亮那一格,与「已经开着就跳过去」对齐。
+   * 反证:拆掉 `session-open.ts` 里换完之后那句 `activateTab` → 这三条的 active 断言当场红。
+   */
+  it.each(['replace', 'preview'] as const)('`%s`:前台是一格别的内容时,换完那一格会话就是活动格', (which) => {
+    mode(which)
+    // `preview` 档里 A 不转正,于是 A 那一格就是预览位 —— 走的是「原位换预览位」那条路。
+    enterSessionInWorkbench(A)
+    const store = useWorkbenchStore.getState()
+    store.openRef({ kind: 'panel', key: 'notifications' }, { region: CENTER_REGION, leafId: leaf().id })
+    expect(leaf().tabs[leaf().active]).toEqual({ kind: 'panel', key: 'notifications' })
+
+    enterSessionInWorkbench(B)
+    expect(leaf().tabs[leaf().active]).toEqual(sessionRefOf(B))
+    expect(ids()).toContain('panel:notifications')
+  })
+
+  it('保留键那一格被换掉时同样点亮它', () => {
+    mode('replace')
+    const store = useWorkbenchStore.getState()
+    store.openRef({ kind: 'panel', key: 'notifications' }, { region: CENTER_REGION, leafId: leaf().id })
+    expect(leaf().tabs[leaf().active]).toEqual({ kind: 'panel', key: 'notifications' })
+
+    enterSessionInWorkbench(A)
+    expect(leaf().tabs[leaf().active]).toEqual(sessionRefOf(A))
+  })
 })
 
 describe('转正的四条路', () => {

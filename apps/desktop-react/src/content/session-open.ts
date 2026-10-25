@@ -127,6 +127,7 @@ function openIntoSessionLeaf(
     parkSessionSwap(host.id, null, ref)
     store.replaceRef(host.id, host.tabs[seed], ref)
     if (mode === 'preview') store.previewTab(host.id, seed)
+    store.activateTab(host.id, seed)
     return true
   }
   if (mode === 'newTab') {
@@ -138,6 +139,7 @@ function openIntoSessionLeaf(
     if (at !== null) {
       parkSessionSwap(host.id, host.tabs[at], ref)
       store.replaceRef(host.id, host.tabs[at], ref)
+      store.activateTab(host.id, at)
       return true
     }
     // 没有预览位:在**活动格旁边**开一格并标成预览(不是排到末尾 ——
@@ -153,7 +155,14 @@ function openIntoSessionLeaf(
    * `content/session-park.ts` 的「为什么『切走』是显式的」。
    */
   parkSessionSwap(host.id, current, ref)
+  const at = host.tabs.indexOf(current)
   store.replaceRef(host.id, current, ref)
+  /*
+   * **换完点亮那一格**(10-25 用户拍「切到它的对话」):在列表里点一条会话,总要看到它的对话。
+   * 从前三档原位换都不动 `active`,于是那片叶前台是一格文件时,屏上照旧是文件、环境会话停在
+   * 上一条,改动 / 终端 / 目录瓦开的都是上一条的目录。上面保留键与预览位两条路同一句。
+   */
+  if (at >= 0) store.activateTab(host.id, at)
   return true
 }
 
