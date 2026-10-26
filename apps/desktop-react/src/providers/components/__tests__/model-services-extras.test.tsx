@@ -39,6 +39,30 @@ describe('ServiceModelList:卡头一句来处 + 一颗「刷新」', () => {
     expect(screen.getByTestId('service-model-acme-brand-new').textContent).toContain('上下文 — · 最大输出 — · —')
   })
 
+  it('思考那一格只在有得选时画:不思考的、总在思考只有一档的不画;能选的列「跟着模型(缺省档)」加声明的那几档', () => {
+    const think = (levels: Array<'off' | 'low' | 'medium' | 'high'>, fallback: 'off' | 'low' | 'medium' | 'high') => ({ levels, fallback, configured: null })
+    render(
+      <ServiceModelList
+        providerId="acme"
+        models={[
+          { providerId: 'acme', id: 'plain', contextWindow: null, maxOutput: null, price: null, thinking: think(['off'], 'off') },
+          { providerId: 'acme', id: 'always', contextWindow: null, maxOutput: null, price: null, thinking: think(['high'], 'high') },
+          { providerId: 'acme', id: 'graded', contextWindow: null, maxOutput: null, price: null, thinking: think(['low', 'high'], 'high') },
+        ]}
+        subscription={false}
+        newSessionModel={null}
+        pendingOf={() => false}
+        onThinking={vi.fn()}
+        onUseForNewSessions={vi.fn()}
+      />,
+    )
+    const comboOf = (id: string) => screen.getByTestId(`service-model-acme-${id}`).querySelector('[role="combobox"]')
+    expect(comboOf('plain')).toBeNull()
+    expect(comboOf('always')).toBeNull()
+    fireEvent.click(comboOf('graded') as HTMLElement)
+    expect(screen.getAllByRole('option')).toHaveLength(3)
+  })
+
   it('不交 note 与 refresh 就都不画(旧形)', () => {
     render(<ServiceModelList providerId="acme" models={[]} subscription={false} newSessionModel={null} pendingOf={() => false} onThinking={vi.fn()} onUseForNewSessions={vi.fn()} />)
     expect(screen.queryByTestId('service-models-refresh-acme')).toBeNull()
@@ -117,6 +141,48 @@ describe('CustomProviderDialog 的 endpoint 形:只填名字、地址、钥匙',
     )
     expect(screen.getByText('编辑这个端点')).toBeTruthy()
     expect(screen.queryByTestId('custom-provider-key')).toBeNull()
+  })
+})
+
+describe('CustomProviderDialog 的 endpoint 形:思考怎么开', () => {
+  it('一只下拉,缺省「不用思考档」,五种写法用人话写;选了哪一种就随表单交出去;改一个端点时停在它现在那一种', async () => {
+    const onSave = vi.fn(async () => true)
+    const { rerender } = render(<CustomProviderDialog shape="endpoint" open onClose={vi.fn()} onSave={onSave} />)
+    const field = screen.getByTestId('custom-provider-thinking')
+    expect(field.textContent).toContain('思考怎么开')
+    const trigger = field.querySelector('[role="combobox"]') as HTMLElement
+    expect(trigger.textContent).toBe('不用思考档')
+    fireEvent.click(trigger)
+    const options = screen.getAllByRole('option').map((option) => option.textContent)
+    expect(options).toEqual([
+      '不用思考档',
+      'OpenAI 式(reasoning_effort,分关、低、中、高)',
+      '千问式(enable_thinking,只有开关)',
+      '智谱、Kimi、DeepSeek、豆包式(thinking.type,只有开关)',
+      '自己部署的 vLLM、SGLang(chat_template_kwargs,只有开关)',
+    ])
+    fireEvent.click(screen.getByRole('option', { name: '千问式(enable_thinking,只有开关)' }))
+    fireEvent.change(screen.getByTestId('custom-provider-name'), { target: { value: '本机千问' } })
+    fireEvent.change(screen.getByTestId('custom-provider-base-url'), { target: { value: 'http://127.0.0.1:8000/v1' } })
+    fireEvent.change(screen.getByTestId('custom-provider-key'), { target: { value: 'sk-local' } })
+    fireEvent.click(screen.getByTestId('custom-provider-submit'))
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: '本机千问', thinkingWire: 'enable_thinking' })))
+    rerender(
+      <CustomProviderDialog
+        shape="endpoint"
+        open
+        editingId="custom-1"
+        initial={{ name: '中转', description: '', dialect: 'custom-openai', baseUrl: 'https://relay.test/v1', apiKey: '', model: '', modelsUrl: '', headers: [], thinkingWire: 'thinking_type' }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    )
+    expect(screen.getByTestId('custom-provider-thinking').querySelector('[role="combobox"]')?.textContent).toBe('智谱、Kimi、DeepSeek、豆包式(thinking.type,只有开关)')
+  })
+
+  it('旧页那一形(manifest)没有这一格', () => {
+    render(<CustomProviderDialog open onClose={vi.fn()} onSave={vi.fn(async () => true)} />)
+    expect(screen.queryByTestId('custom-provider-thinking')).toBeNull()
   })
 })
 

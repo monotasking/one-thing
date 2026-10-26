@@ -17,7 +17,8 @@ import s from './ServiceModelList.module.css'
  * 新后端一样都没有,所以这里是一张只读的读数表加两格能改的)。
  *
  * 一行两段:左边是身份(型号 id 一行、读数一行 —— 上下文 / 最大输出 / 单价,不知道写破折号,不写 0),右边两件能改的:
- * 「思考」是这个工作区给这一型配的档(缺省 = 模型自带的那一档,选项上写明是哪一档;这一型不思考就不画);
+ * 「思考」是这个工作区给这一型配的档(缺省 = 模型自带的那一档,选项上写明是哪一档;这一型不思考、或者只有一档没得选
+ * (总在思考、不收档位的那几型)就不画);
  * 「新会话用它」是这个工作区以后新建会话用不用它(与模型抽屉里点一行同一格)。不做成多列的表:设置页常被摆进
  * 浮窗,窄到四五百宽时七列表只能横向滚动、型号名被挤成「gpt…」(真机门第一趟截图);两段式里唯一弯腰的是左边
  * 那一段(挤压纪律律一),右边两件不缩。
@@ -116,7 +117,7 @@ export function ServiceModelList({
                   <span className={s.readings}>{readings}</span>
                 </span>
                 <span className={s.trail}>
-                  {levels.some((level) => level !== 'off') && (
+                  {levels.length > 1 && (
                     <Select
                       size="sm"
                       value={model.thinking.configured ?? FALLBACK}

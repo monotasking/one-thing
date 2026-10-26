@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { THINKING_LEVELS } from '@onething/contract/stages'
-import { GeminiVendor } from '../gemini-provider.js'
+import { GEMINI_THINKING_BUDGETS, GeminiVendor } from '../gemini-provider.js'
 
 describe('GeminiVendor 的模型表', () => {
   const models = new GeminiVendor('key').models()
@@ -25,11 +25,17 @@ describe('GeminiVendor 的模型表', () => {
     for (const id of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) expect(levelsOf(id)).toContain('off')
   })
 
-  it('2.5 系列发 thinkingBudget、3.x 发 thinkingLevel', () => {
+  it('2.5 系列发 thinkingBudget(官方 OpenAI 兼容页的换算:低 1024、中 8192、高 24576,关 = 0,能关的只有 flash 两只)、3.x 发 thinkingLevel;没选档位时缺省会想的只带 includeThoughts', () => {
     const provider = new GeminiVendor('key')
-    const thinkingOf = (modelId: string) => provider.encode({ modelId, system: '', tools: [], params: { thinking: 'high' }, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }] }).config?.thinkingConfig
-    expect(thinkingOf('gemini-2.5-flash')).toEqual({ includeThoughts: true, thinkingBudget: 24_576 })
-    expect(thinkingOf('gemini-3.1-pro-preview')).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' })
+    const thinkingOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high') => provider.encode({ modelId, system: '', tools: [], params: thinking === undefined ? {} : { thinking }, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }] }).config?.thinkingConfig
+    expect(GEMINI_THINKING_BUDGETS).toEqual({ off: 0, low: 1_024, medium: 8_192, high: 24_576 })
+    expect(thinkingOf('gemini-2.5-flash', 'off')).toEqual({ thinkingBudget: 0 })
+    expect(thinkingOf('gemini-2.5-flash', 'low')).toEqual({ includeThoughts: true, thinkingBudget: 1_024 })
+    expect(thinkingOf('gemini-2.5-flash', 'high')).toEqual({ includeThoughts: true, thinkingBudget: 24_576 })
+    expect(thinkingOf('gemini-2.5-pro', 'off')).toEqual({ includeThoughts: true, thinkingBudget: 1_024 })
+    expect(thinkingOf('gemini-3.1-pro-preview', 'high')).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' })
+    expect(thinkingOf('gemini-3.1-pro-preview')).toEqual({ includeThoughts: true })
+    expect(thinkingOf('gemini-2.5-flash-lite')).toBeUndefined()
   })
 })
 
@@ -51,5 +57,27 @@ describe('GeminiVendor 的模型列表', () => {
     expect(seen[0]).toMatch(/^http:\/\/gemini-relay\.invalid\/v1beta\/models\?pageSize=1000/)
     expect(['gemini-2.5-flash-image', 'imagen-4.0-generate-001', 'gemini-2.5-flash-preview-tts', 'gemini-embedding-001'].every((id) => vendor.notForChat.some((pattern) => pattern.test(id)))).toBe(true)
     expect(vendor.notForChat.some((pattern) => pattern.test('gemini-2.5-pro'))).toBe(false)
+  })
+
+  it('列表里每型的 thinking 是厂商说的会不会想,照实交出(哪几档、能不能关留给下面几层);型号规则按家族认档', async () => {
+    const vendor = new GeminiVendor('g-key', async () => new Response(JSON.stringify({ models: [
+      { name: 'models/gemini-2.5-flash-preview-09', thinking: true, supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3-pro-preview', thinking: true, supportedActions: ['generateContent'] },
+      { name: 'models/gemini-9-ultra', thinking: true, supportedActions: ['generateContent'] },
+      { name: 'models/learnlm-9', thinking: true, supportedActions: ['generateContent'] },
+      { name: 'models/gemma-9', thinking: false, supportedActions: ['generateContent'] },
+      { name: 'models/gemini-2.0-flash', supportedActions: ['generateContent'] },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const listed = await vendor.listModels(new AbortController().signal)
+    const thinkingOf = (id: string) => listed.find((one) => one.id === id)?.thinking
+    expect(thinkingOf('gemini-2.5-flash-preview-09')).toEqual({ thinks: true })
+    expect(thinkingOf('learnlm-9')).toEqual({ thinks: true })
+    expect(thinkingOf('gemma-9')).toEqual({ thinks: false })
+    expect(thinkingOf('gemini-2.0-flash')).toBeUndefined()
+    const ruled = (id: string) => vendor.thinkingRules.find((rule) => rule.id.test(id))?.thinking
+    expect(ruled('gemini-2.5-flash-preview-09')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
+    expect(ruled('gemini-3-pro-preview')).toEqual({ levels: ['low', 'high'], default: 'high' })
+    expect(ruled('gemini-9-ultra')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(ruled('learnlm-9')).toBeUndefined()
   })
 })

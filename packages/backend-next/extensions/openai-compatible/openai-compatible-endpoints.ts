@@ -27,7 +27,7 @@ export class CompatibleEndpoints {
     return this.plans.map((plan) => {
       const registration = this.registrationProblems.get(plan)
       const problems = registration === undefined ? plan.problems : [...plan.problems, registration]
-      return { id: plan.id, name: plan.name, baseUrl: plan.baseUrl, models: [...plan.modelIds], problem: problems.length === 0 ? null : problems.join(';') }
+      return { id: plan.id, name: plan.name, baseUrl: plan.baseUrl, thinkingWire: plan.thinkingWire, models: [...plan.modelIds], problem: problems.length === 0 ? null : problems.join(';') }
     })
   }
 

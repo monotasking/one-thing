@@ -12,6 +12,7 @@ import { hasDesktopHost, openExternal } from '../../platform/open-external'
 import { createMutation, createQueryFamily, messageOf } from '../kernel'
 import type { Mutation, QueryFamily } from '../kernel'
 import type {
+  EndpointThinkingWire,
   ProviderSettingsBackend,
   ProviderSettingsLive,
   ServiceBalance,
@@ -142,7 +143,7 @@ export function serviceProviderOf(card: ProviderCard, oauth: ReadonlySet<string>
     settings: card.settings,
     enabled: card.enabled,
     baseUrl: option?.baseUrl ?? null,
-    custom: endpoint === undefined ? null : { baseUrl: endpoint.baseUrl },
+    custom: endpoint === undefined ? null : { baseUrl: endpoint.baseUrl, thinkingWire: endpoint.thinkingWire },
     modelList: list === undefined ? null : { source: list.source, fetchedAt: list.fetchedAt, refreshing: list.refreshing, problem: list.problem, httpStatus: list.httpStatus },
   }
 }
@@ -289,7 +290,7 @@ type ProviderWrite =
   | { readonly kind: 'address'; readonly spaceId: string; readonly providerId: string; readonly baseUrl: string | null }
   | { readonly kind: 'enabled'; readonly spaceId: string; readonly familyId: string; readonly providerIds: readonly string[]; readonly enabled: boolean }
   | { readonly kind: 'endpoint-add'; readonly spaceId: string; readonly form: ServiceEndpointForm }
-  | { readonly kind: 'endpoint-update'; readonly spaceId: string; readonly providerId: string; readonly name: string; readonly baseUrl: string }
+  | { readonly kind: 'endpoint-update'; readonly spaceId: string; readonly providerId: string; readonly name: string; readonly baseUrl: string; readonly thinkingWire?: EndpointThinkingWire }
   | { readonly kind: 'endpoint-remove'; readonly spaceId: string; readonly providerId: string }
 
 /** 地址不合格是这一格自己要说的话,不算「没写成」(它不回滚任何东西)。 */
@@ -642,8 +643,11 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     return typeof result === 'string' ? result : null
   }
 
-  async updateEndpoint(spaceId: string, providerId: string, form: Pick<ServiceEndpointForm, 'name' | 'baseUrl'>): Promise<boolean> {
-    return (await this.providerWrites.run({ kind: 'endpoint-update', spaceId, providerId, name: form.name.trim(), baseUrl: form.baseUrl.trim() })) !== undefined
+  async updateEndpoint(spaceId: string, providerId: string, form: Pick<ServiceEndpointForm, 'name' | 'baseUrl'> & Partial<Pick<ServiceEndpointForm, 'thinkingWire'>>): Promise<boolean> {
+    return (await this.providerWrites.run({
+      kind: 'endpoint-update', spaceId, providerId, name: form.name.trim(), baseUrl: form.baseUrl.trim(),
+      ...(form.thinkingWire === undefined ? {} : { thinkingWire: form.thinkingWire }),
+    })) !== undefined
   }
 
   async removeEndpoint(spaceId: string, providerId: string): Promise<void> {
@@ -686,13 +690,15 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     }
     const api = await required(this.#deps.endpoints(), '自定义端点')
     if (input.kind === 'endpoint-add') {
-      const card = await api.commands.add({ name: input.form.name.trim(), baseUrl: input.form.baseUrl.trim(), spaceId: input.spaceId })
+      const card = await api.commands.add({ name: input.form.name.trim(), baseUrl: input.form.baseUrl.trim(), thinkingWire: input.form.thinkingWire, spaceId: input.spaceId })
       const secret = input.form.apiKey.trim()
       // 钥匙进那个端点的池子:有了钥匙后端自己去它的 /models 拉型号。
       if (secret) await (await this.#deps.credentials()).commands.add({ providerId: card.id, secret, spaceId: input.spaceId })
       return card.id
     }
-    if (input.kind === 'endpoint-update') return api.commands.update({ id: input.providerId, name: input.name, baseUrl: input.baseUrl, spaceId: input.spaceId })
+    if (input.kind === 'endpoint-update') {
+      return api.commands.update({ id: input.providerId, name: input.name, baseUrl: input.baseUrl, ...(input.thinkingWire === undefined ? {} : { thinkingWire: input.thinkingWire }), spaceId: input.spaceId })
+    }
     const credentials = await this.#deps.credentials()
     // 先删它的钥匙再删端点:反过来的话,端点没了、钥匙还在池子里,这一页上再也看不到它们。
     const keys = (await credentials.queries.list({ spaceId: input.spaceId })).filter((card) => card.kind !== 'secret' && card.providerId === input.providerId)

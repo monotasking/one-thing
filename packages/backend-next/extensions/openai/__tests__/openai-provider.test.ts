@@ -39,23 +39,25 @@ describe('OpenAIVendor', () => {
     expect(new OpenAIVendor('k').model('gpt-5.5')).toMatchObject({ contextWindow: 1_050_000, pricePerMillionTokens: { input: 5, output: 30 }, inputs: { image: true, document: true } })
   })
 
-  it('请求打到 /v1/responses、store 为 false;思考:缺省档位不发 reasoning,低中高发 effort 带 summary auto,gpt-5.5 关发 effort none,o3 关不掉按 low 发,gpt-4o 什么都不发也不带 include', async () => {
+  it('请求打到 /v1/responses、store 为 false;思考:缺省档位不定 effort、缺省会想的只要 summary auto(不要就拿不回想的内容),缺省不想的(gpt-5.4 一族)什么都不发,低中高发 effort 带 summary auto,gpt-5.5 关发 effort none,o3 关不掉按 low 发,gpt-4o 什么都不发也不带 include', async () => {
     const { vendor, seen } = recordingVendor()
     for (const level of [undefined, 'low', 'medium', 'high', 'off'] as const) await vendor.streamTurn(turn('gpt-5.5', level), sink)
     await vendor.streamTurn(turn('o3', 'off'), sink)
     await vendor.streamTurn(turn('gpt-4o', 'high'), sink)
+    await vendor.streamTurn(turn('gpt-5.4'), sink)
     expect(seen[0].url).toBe('https://api.openai.com/v1/responses')
     expect(seen[0].body).toMatchObject({ model: 'gpt-5.5', instructions: 'sys', store: false, include: ['reasoning.encrypted_content'], stream: true })
     expect(seen.map((s) => s.body.reasoning)).toEqual([
-      undefined,
+      { summary: 'auto' },
       { effort: 'low', summary: 'auto' },
       { effort: 'medium', summary: 'auto' },
       { effort: 'high', summary: 'auto' },
       { effort: 'none' },
       { effort: 'low', summary: 'auto' },
       undefined,
+      undefined,
     ])
-    expect(seen.map((s) => 'reasoning_effort' in s.body)).toEqual([false, false, false, false, false, false, false])
+    expect(seen.map((s) => 'reasoning_effort' in s.body)).toEqual([false, false, false, false, false, false, false, false])
     expect(seen[6].body.include).toBeUndefined()
   })
 
@@ -78,5 +80,21 @@ describe('OpenAIVendor', () => {
     expect(failure).toBeInstanceOf(ProviderHttpError)
     expect((failure as ProviderHttpError).status).toBe(401)
     expect(calls).toEqual([])
+  })
+
+  it('型号规则(官方 reasoning 指南与模型页):现拉回来、资料表里没有的型号按家族认档;-chat / 4 一代不思考,gpt-5 一代与 o 系关不掉,5.1–5.4 能关且缺省不想,5.5 以后能关缺省中档,pro 只有高档', () => {
+    const rules = new OpenAIVendor('k').thinkingRules
+    const thinkingOf = (id: string) => rules.find((rule) => rule.id.test(id))?.thinking
+    expect(thinkingOf('gpt-5-chat-latest')).toEqual({ levels: ['off'], default: 'off' })
+    expect(thinkingOf('gpt-4.1-mini')).toEqual({ levels: ['off'], default: 'off' })
+    expect(thinkingOf('gpt-5-pro')).toEqual({ levels: ['high'], default: 'high' })
+    expect(thinkingOf('gpt-5.5-pro')).toEqual({ levels: ['medium', 'high'], default: 'high' })
+    expect(thinkingOf('gpt-5.1-codex-max')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('gpt-5-mini-2025-08-07')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('gpt-5.3-mini')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'off' })
+    expect(thinkingOf('gpt-5.7')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('gpt-6.2-nova')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('o4-mini')).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+    expect(thinkingOf('davinci-002')).toBeUndefined()
   })
 })

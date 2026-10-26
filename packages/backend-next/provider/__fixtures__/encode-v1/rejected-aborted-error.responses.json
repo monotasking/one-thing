@@ -63,5 +63,8 @@
       },
       "strict": false
     }
-  ]
+  ],
+  "reasoning": {
+    "summary": "auto"
+  }
 }

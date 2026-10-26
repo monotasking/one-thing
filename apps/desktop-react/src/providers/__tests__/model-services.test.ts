@@ -126,7 +126,7 @@ describe('启用、自定义端点、型号表的来处', () => {
   it('一家有一种接法启用着就算启用;停用了的那一家名册副行只写「已停用」、状态点灭;用户自己加的端点进「自定义」那一组', () => {
     const families = serviceFamiliesOf([
       provider('acme', { enabled: false }), provider('acme-plan', { family: 'acme', kind: 'subscription', enabled: false }),
-      provider('custom-1', { name: '本机', custom: { baseUrl: 'http://127.0.0.1:8000/v1' } }),
+      provider('custom-1', { name: '本机', custom: { baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'none' } }),
     ])
     expect(families.map((family) => [family.id, familyEnabledOf(family), familyCustomOf(family)])).toEqual([['acme', false, false], ['custom-1', true, true]])
     const rows = serviceRailRowsOf(families, [], true)

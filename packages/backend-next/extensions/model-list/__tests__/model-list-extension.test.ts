@@ -9,11 +9,13 @@ import { buildWorld, type World } from '../../../session/__tests__/session-world
 import { DEEPSEEK_API_KEY_ENV, deepseekExtension } from '../../deepseek/deepseek-extension.js'
 import { providerOptionsExtension } from '../../provider-options/provider-options-extension.js'
 import { MODEL_LISTS_ENV, modelListExtension } from '../model-list-extension.js'
+import { MODELS_DEV_ENV, MODELS_DEV_FILE } from '../model-list-models-dev.js'
 
 interface FakeVendor {
   readonly baseUrl: string
   readonly seen: Array<{ readonly method: string; readonly url: string; readonly authorization: string | null; readonly body: Record<string, unknown> | null }>
   models: string[]
+  reference: unknown
   close(): Promise<void>
 }
 
@@ -29,7 +31,7 @@ afterEach(async () => {
 
 async function startFakeVendor(models: string[]): Promise<FakeVendor> {
   const seen: FakeVendor['seen'] = []
-  const state = { models }
+  const state: { models: string[]; reference: unknown } = { models, reference: {} }
   const server = http.createServer((req, res) => {
     let raw = ''
     req.on('data', (chunk) => { raw += String(chunk) })
@@ -38,6 +40,11 @@ async function startFakeVendor(models: string[]): Promise<FakeVendor> {
       if (req.method === 'GET' && req.url === '/v1/models') {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ object: 'list', data: state.models.map((id) => ({ id, object: 'model', owned_by: 'vendor' })) }))
+        return
+      }
+      if (req.method === 'GET' && req.url === '/models-dev/api.json') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify(state.reference))
         return
       }
       if (req.method === 'POST' && req.url === '/v1/chat/completions') {
@@ -55,6 +62,8 @@ async function startFakeVendor(models: string[]): Promise<FakeVendor> {
     baseUrl: `http://127.0.0.1:${port}/v1`, seen,
     get models() { return state.models },
     set models(next) { state.models = next },
+    get reference() { return state.reference },
+    set reference(next) { state.reference = next },
     close: () => new Promise((resolve) => { server.close(() => resolve()) }),
   }
 }
@@ -69,7 +78,7 @@ async function until<T>(label: string, read: () => Promise<T | undefined>): Prom
 }
 
 describe('model-list 扩展:模型列表从厂商那边现拉', () => {
-  it('填了服务地址又加了钥匙:列表从那个地址的 /models 拉,资料表里有的用表里的,没有的照样列出、estimated 说哪几格是缺省;新模型能对话,请求打到新地址;刷新拿到厂商新加的;重起之后同一把钥匙直接用存着的、不出网', async () => {
+  it('填了服务地址又加了钥匙:列表从那个地址的 /models 拉,资料表里有的用表里的,没有的照样列出、estimated 说哪几格是缺省、思考档按那一家的型号规则认(没选档就不发);新模型能对话,请求打到新地址;刷新拿到厂商新加的;重起之后同一把钥匙直接用存着的、不出网', async () => {
     vi.stubEnv(DEEPSEEK_API_KEY_ENV, '')
     vi.stubEnv(MODEL_LISTS_ENV, '')
     vendor = await startFakeVendor(['deepseek-chat', 'deepseek-v9'])
@@ -88,7 +97,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
       ['deepseek-chat', 128_000, []],
       ['deepseek-v9', 128_000, ['contextWindow', 'maxOutputTokens', 'price']],
     ])
-    expect(listed.models.find((model) => model.id === 'deepseek-v9')?.thinking).toEqual({ levels: ['off'], default: 'off', configured: null })
+    expect(listed.models.find((model) => model.id === 'deepseek-v9')?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium', configured: null })
 
     const session = await w.sessions.create({ providerId: 'deepseek', modelId: 'deepseek-v9' })
     await session.send({ text: '新模型你好' })
@@ -96,6 +105,8 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     const chat = vendor.seen.find((one) => one.url === '/v1/chat/completions')
     expect(chat?.body).toMatchObject({ model: 'deepseek-v9' })
     expect(chat?.body).not.toHaveProperty('reasoning')
+    expect(chat?.body).not.toHaveProperty('reasoning_effort')
+    expect(chat?.body).not.toHaveProperty('thinking')
     expect((await w.sessions.readLedger(session.id)).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
 
     vendor.models = ['deepseek-chat', 'deepseek-v9', 'deepseek-v10']
@@ -130,5 +141,42 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     expect((await client.of(modelListContract).queries.status({})).providers.find((row) => row.providerId === 'fake')).toMatchObject({ source: 'catalog', problem: 'unsupported' })
     await client.of(providerOptionsContract).commands.setEnabled({ providerId: 'deepseek', enabled: true, spaceId: 'work' })
     await until('启用之后补拉', async () => (vendor!.seen.some((one) => one.url === '/v1/models' && one.authorization === 'Bearer sk-work') ? true : undefined))
+  })
+
+  it('models.dev 兜底(地址由环境变量换成本机假文件):厂商列表没给的上下文、单价、思考档从 models.dev 补;没钥匙、只有资料表时资料表里的型号也先听 models.dev;拉到的只存用到的那几家;一天之内重起不再出网', async () => {
+    vi.stubEnv(DEEPSEEK_API_KEY_ENV, '')
+    vi.stubEnv(MODEL_LISTS_ENV, '')
+    vendor = await startFakeVendor(['deepseek-chat', 'deepseek-v9'])
+    vendor.reference = {
+      deepseek: { id: 'deepseek', models: {
+        'deepseek-v9': { id: 'deepseek-v9', reasoning: true, reasoning_options: [{ type: 'toggle' }, { type: 'effort', values: ['low', 'high', 'max'] }], limit: { context: 1_048_576, output: 393_216 }, cost: { input: 0.15, output: 0.6 }, modalities: { input: ['text', 'image'], output: ['text'] } },
+        'deepseek-reasoner': { id: 'deepseek-reasoner', reasoning: true, limit: { context: 160_000, output: 64_000 }, cost: { input: 0.5, output: 2 } },
+      } },
+      'some-other-vendor': { id: 'some-other-vendor', models: { x: { id: 'x', reasoning: false } } },
+    }
+    vi.stubEnv(MODELS_DEV_ENV, `${vendor.baseUrl.replace(/\/v1$/, '')}/models-dev/api.json`)
+    const w = world = await buildWorld({ http: true, extensions: [providerOptionsExtension, deepseekExtension, modelListExtension] })
+    const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
+    const models = client.of(modelsContract)
+    const card = async (id: string) => (await models.queries.list({ providerId: 'deepseek' })).models.find((model) => model.id === id)
+    await until('没钥匙时资料表里的 deepseek-reasoner 也用上 models.dev 的上下文', async () => ((await card('deepseek-reasoner'))?.contextWindow === 160_000 ? true : undefined))
+    expect(await card('deepseek-reasoner')).toMatchObject({ contextWindow: 160_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 2 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } })
+    expect(vendor.seen.filter((one) => one.url === '/models-dev/api.json')).toHaveLength(1)
+
+    await client.of(providerOptionsContract).commands.setBaseUrl({ providerId: 'deepseek', baseUrl: vendor.baseUrl })
+    await w.credentials.of('default').add({ providerId: 'deepseek', secret: 'sk-relay' })
+    await until('列表换成厂商那一份', async () => ((await card('deepseek-v9')) === undefined ? undefined : true))
+    expect(await card('deepseek-v9')).toEqual({
+      providerId: 'deepseek', id: 'deepseek-v9', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.15, output: 0.6 },
+      tokenizer: expect.any(String), inputs: { image: true, document: false }, source: 'builtin', estimated: [],
+      thinking: { levels: ['off', 'low', 'high'], default: 'high', configured: null },
+    })
+    const saved = await w.storage.extensionSpace('model-list', ['derived']).readJson<{ providers: Record<string, unknown> }>('derived', MODELS_DEV_FILE)
+    expect(Object.keys(saved?.providers ?? {})).toEqual(['deepseek'])
+
+    const reopened = world = await w.reopen()
+    const again = new Client(new Transport({ baseUrl: reopened.address!.baseUrl, token: reopened.address!.token }))
+    expect((await again.of(modelsContract).queries.list({ providerId: 'deepseek' })).models.find((model) => model.id === 'deepseek-v9')?.contextWindow).toBe(1_048_576)
+    expect(vendor.seen.filter((one) => one.url === '/models-dev/api.json')).toHaveLength(1)
   })
 })

@@ -16,7 +16,7 @@ import { Spinner } from '../../ui/Spinner'
 import { Tooltip } from '../../ui/Tooltip'
 import { ChevronRight, X } from '../../components/icons'
 import { isMessageKey, useT } from '../../i18n'
-import type { TFn } from '../../i18n'
+import type { MessageKey, TFn } from '../../i18n'
 import {
   DEFAULT_CUSTOM_DIALECT,
   customHeadersOf,
@@ -24,6 +24,7 @@ import {
   type CustomProviderForm,
 } from '../store'
 import { isServiceAddress } from '../model-services'
+import { ENDPOINT_THINKING_WIRES, type EndpointThinkingWire } from '../../data/provider-settings'
 import s from './CustomProviderDialog.module.css'
 
 /**
@@ -59,9 +60,11 @@ import s from './CustomProviderDialog.module.css'
  * 结果随表单一起在每次打开时清空。
  *
  * ── 两种形(`shape`)───────────────────────────────────────────────────────
- * `manifest`(缺省,旧页)是上面那六格;`endpoint`(新后端那一块面的「自定义端点」)只有三格:名字、地址、钥匙 ——
+ * `manifest`(缺省,旧页)是上面那六格;`endpoint`(新后端那一块面的「自定义端点」)是名字、地址、钥匙与「思考怎么开」——
  * 接口类型恒为 OpenAI 兼容,型号由后端用这把钥匙从这个地址自己拉回来,所以「接口类型 / 自动识别 / 高级 / 默认模型」
- * 都不在场;改一个端点时只改名字与地址(钥匙在详情里那个端点自己的钥匙池里管)。三格的必填与地址的形状在提交时拦。
+ * 都不在场;改一个端点时改名字、地址与思考怎么开(钥匙在详情里那个端点自己的钥匙池里管)。名字、地址、钥匙的必填与
+ * 地址的形状在提交时拦。「思考怎么开」是一只下拉,缺省「不用思考档」:选了端点认的那一种写法,后端给这个端点的型号排上
+ * 思考档、发请求时带对应的字段(选项的人话名查字典 `modelServices.endpointThinking.<写法>`)。
  */
 
 type ProbeView =
@@ -85,6 +88,15 @@ const FALLBACK_DIALECTS: readonly DialectOption[] = [
 ]
 
 const API_KEY_TEMPLATE = '{{apiKey}}'
+
+/** 「思考怎么开」每一种写法的人话名。 */
+const THINKING_WIRE_LABEL: Readonly<Record<EndpointThinkingWire, MessageKey>> = {
+  none: 'modelServices.endpointThinking.none',
+  reasoning_effort: 'modelServices.endpointThinking.reasoning_effort',
+  enable_thinking: 'modelServices.endpointThinking.enable_thinking',
+  thinking_type: 'modelServices.endpointThinking.thinking_type',
+  chat_template_kwargs: 'modelServices.endpointThinking.chat_template_kwargs',
+}
 
 const EMPTY_FORM: CustomProviderForm = {
   name: '',
@@ -180,6 +192,10 @@ export function CustomProviderDialog({
   const options = useMemo(
     () => dialectSelectOptions(t, dialects, form.dialect),
     [t, dialects, form.dialect],
+  )
+  const thinkingOptions = useMemo(
+    () => ENDPOINT_THINKING_WIRES.map((wire) => ({ value: wire, label: t(THINKING_WIRE_LABEL[wire]) })),
+    [t],
   )
 
   function patch(delta: Partial<CustomProviderForm>) {
@@ -344,6 +360,18 @@ export function CustomProviderDialog({
               onValueChange={(apiKey) => patch({ apiKey })}
               aria-label={endpoint ? t('modelServices.endpointKey') : t('providers.customKey')}
               data-testid="custom-provider-key"
+            />
+          </Field>
+        )}
+
+        {endpoint && (
+          <Field label={t('modelServices.endpointThinkingLabel')} hint={t('modelServices.endpointThinkingHint')} data-testid="custom-provider-thinking">
+            <Select
+              size="sm"
+              options={thinkingOptions}
+              value={form.thinkingWire ?? 'none'}
+              onChange={(wire) => patch({ thinkingWire: wire as EndpointThinkingWire })}
+              label={t('modelServices.endpointThinkingLabel')}
             />
           </Field>
         )}

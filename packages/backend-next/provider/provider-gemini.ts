@@ -17,15 +17,7 @@ export const GEMINI_DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.co
 
 export const GEMINI_DEFAULT_MAX_RETRIES = 2
 
-export type GeminiThinkingKnob = 'level' | 'budget'
-
-export const GEMINI_THINKING_LEVELS: Readonly<Record<Exclude<ThinkingLevel, 'off'>, GeminiThinkingLevel>> = {
-  low: GeminiThinkingLevel.LOW,
-  medium: GeminiThinkingLevel.MEDIUM,
-  high: GeminiThinkingLevel.HIGH,
-}
-
-export const GEMINI_THINKING_BUDGETS: Readonly<Record<ThinkingLevel, number>> = { off: 0, low: 2_048, medium: 8_192, high: 24_576 }
+export const GEMINI_THINKING_LEVELS: Readonly<Record<Exclude<ThinkingLevel, 'off'>, GeminiThinkingLevel>> = { low: GeminiThinkingLevel.LOW, medium: GeminiThinkingLevel.MEDIUM, high: GeminiThinkingLevel.HIGH }
 
 export abstract class GeminiProvider extends Provider {
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
@@ -100,15 +92,12 @@ export abstract class GeminiProvider extends Provider {
     return { model: request.modelId, contents: this.encodeMessages(request.messages), config }
   }
 
-  protected thinkingKnob(modelId: string): GeminiThinkingKnob {
-    return modelId.startsWith('gemini-2.5') ? 'budget' : 'level'
+  protected override thinkingBody(level: ThinkingLevel, _modelId: string): Record<string, unknown> {
+    return level === 'off' ? {} : { thinkingConfig: { includeThoughts: true, thinkingLevel: GEMINI_THINKING_LEVELS[level] } }
   }
 
-  protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
-    if (this.thinkingKnob(modelId) === 'budget') {
-      return { thinkingConfig: level === 'off' ? { thinkingBudget: 0 } : { includeThoughts: true, thinkingBudget: GEMINI_THINKING_BUDGETS[level] } }
-    }
-    return level === 'off' ? {} : { thinkingConfig: { includeThoughts: true, thinkingLevel: GEMINI_THINKING_LEVELS[level] } }
+  protected override thinkingShownBody(_modelId: string): Record<string, unknown> {
+    return { thinkingConfig: { includeThoughts: true } }
   }
 
   protected encodeMessages(messages: readonly ModelMessage[]): Content[] {

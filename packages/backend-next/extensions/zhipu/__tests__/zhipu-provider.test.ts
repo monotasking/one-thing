@@ -74,18 +74,39 @@ describe('ZhipuProvider', () => {
     expect(coding.every((m) => m.pricePerMillionTokens.input === 0 && m.pricePerMillionTokens.output === 0)).toBe(true)
   })
 
-  it('思考:缺省档位什么都不发,high 发 thinking { type: enabled },off 发 disabled;glm-5.3 一族强制思考只有一档,选 off 也不发;不发 reasoning_effort', async () => {
+  it('思考(智谱「对话补全」参考:reasoning_effort 只在 GLM-5.2 起支持,缺省 max):缺省档位什么都不发;glm-5.2 能关,开着的两档发 thinking enabled 加 reasoning_effort high / max,关发 disabled;glm-5.3 一族强制思考,低中高发 enabled 加 low / high / max,选 off 夹到 low;5.1 及更早只有开关,不发 reasoning_effort', async () => {
     const captured: Captured[] = []
     const provider = new ZhipuProvider('key', 'general', capturing(captured))
     await provider.streamTurn(request('glm-5.2'), sink)
     await provider.streamTurn(request('glm-5.2', { thinking: 'high' }), sink)
+    await provider.streamTurn(request('glm-5.2', { thinking: 'medium' }), sink)
     await provider.streamTurn(request('glm-5.2', { thinking: 'off' }), sink)
-    await provider.streamTurn(request('glm-5.3', { thinking: 'off' }), sink)
+    await provider.streamTurn(request('glm-5.3', { thinking: 'low' }), sink)
     await provider.streamTurn(request('glm-5.3-flash', { thinking: 'off' }), sink)
-    expect(captured.map((c) => c.body.thinking)).toEqual([undefined, { type: 'enabled' }, { type: 'disabled' }, undefined, undefined])
-    expect(captured.some((c) => 'reasoning_effort' in c.body)).toBe(false)
-    expect(provider.model('glm-5.2')?.thinking).toEqual({ levels: ['off', 'high'], default: 'high' })
-    expect(provider.model('glm-5.3')?.thinking).toEqual({ levels: ['high'], default: 'high' })
+    await provider.streamTurn(request('glm-5.1', { thinking: 'high' }), sink)
+    expect(captured.map((c) => [c.body.thinking, c.body.reasoning_effort])).toEqual([
+      [undefined, undefined],
+      [{ type: 'enabled' }, 'max'],
+      [{ type: 'enabled' }, 'high'],
+      [{ type: 'disabled' }, undefined],
+      [{ type: 'enabled' }, 'low'],
+      [{ type: 'enabled' }, 'low'],
+      [{ type: 'enabled' }, undefined],
+    ])
+    expect(provider.model('glm-5.2')?.thinking).toEqual({ levels: ['off', 'medium', 'high'], default: 'high' })
+    expect(provider.model('glm-5.3')?.thinking).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(provider.model('glm-5.1')?.thinking).toEqual({ levels: ['off', 'high'], default: 'high' })
+  })
+
+  it('型号规则:现拉回来、资料表里没有的 GLM 新型号按家族认档', () => {
+    const thinkingOf = (id: string) => new ZhipuProvider('key', 'general').thinkingRules.find((rule) => rule.id.test(id))?.thinking
+    expect(thinkingOf('glm-5.4')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('glm-6-air')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('glm-5.2-fast-preview')).toEqual({ levels: ['off', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('glm-5-turbo')).toEqual({ levels: ['off', 'high'], default: 'high' })
+    expect(thinkingOf('glm-4.5v')).toEqual({ levels: ['off', 'high'], default: 'high' })
+    expect(thinkingOf('glm-z1-air')).toEqual({ levels: ['high'], default: 'high' })
+    expect(thinkingOf('glm-4-plus')).toBeUndefined()
   })
 
   it('带回思考:按量档只带最后一条用户消息之后的(交错式思考 + 工具时必须回传);编程套餐档保留式思考缺省开着,每一轮都带(上一轮的也带)', () => {
@@ -107,5 +128,9 @@ describe('ZhipuProvider', () => {
       urls.push(captured[0]!.url)
     }
     expect(urls).toEqual(['https://open.bigmodel.cn/api/paas/v4/chat/completions', 'https://open.bigmodel.cn/api/coding/paas/v4/chat/completions'])
+  })
+
+  it('models.dev 里的服务商 id 随档位换:按量 zhipuai、编程套餐 zhipuai-coding-plan', () => {
+    expect((['general', 'coding'] as const).map((tier) => new ZhipuProvider('k', tier).modelsDevProvider)).toEqual(['zhipuai', 'zhipuai-coding-plan'])
   })
 })

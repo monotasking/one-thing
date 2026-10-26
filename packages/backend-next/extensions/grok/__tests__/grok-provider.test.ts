@@ -70,4 +70,14 @@ describe('GrokVendor', () => {
     expect((failure as ProviderHttpError).status).toBe(401)
     expect(calls).toEqual([])
   })
+
+  it('型号规则(xAI reasoning 页):4.5 起只能调强度关不掉、缺省高;4.3 能关缺省低;3-mini 只有低高两档;带 reasoning 字样的 4.20 两只没有档', () => {
+    const thinkingOf = (id: string) => new GrokVendor('k').thinkingRules.find((rule) => rule.id.test(id))?.thinking
+    expect(thinkingOf('grok-4.8')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('grok-5')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('grok-4.3-fast')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'low' })
+    expect(thinkingOf('grok-3-mini')).toEqual({ levels: ['low', 'high'], default: 'low' })
+    expect(thinkingOf('grok-4.20-0309-non-reasoning')).toEqual({ levels: ['off'], default: 'off' })
+    expect(thinkingOf('grok-build-0.2')).toBeUndefined()
+  })
 })

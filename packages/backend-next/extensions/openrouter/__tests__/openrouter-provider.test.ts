@@ -124,7 +124,21 @@ describe('OpenRouterVendor 的模型列表', () => {
     ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
     expect(await vendor.listModels(new AbortController().signal)).toEqual([{
       id: 'acme/thinker-2', contextWindow: 200_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 3, output: 15 },
-      thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true },
+      thinking: { thinks: true, graded: ['low', 'medium', 'high'] }, inputs: { image: true, document: true },
     }])
+  })
+
+  it('模型对象带 reasoning 一格时照它说的认档(OpenRouter 模型列表:supported_efforts、default_effort、default_enabled、mandatory):不强制的能关,缺省关着的缺省是关;强制的没有关;什么都没说的不思考', async () => {
+    const vendor = new OpenRouterVendor('sk-or', async () => new Response(JSON.stringify({ data: [
+      { id: 'acme/hybrid', context_length: 100_000, architecture: { output_modalities: ['text'] }, supported_parameters: ['reasoning'], reasoning: { supported_efforts: ['none', 'low', 'medium', 'high', 'xhigh'], default_effort: 'medium', default_enabled: false, mandatory: false } },
+      { id: 'acme/always', context_length: 100_000, architecture: { output_modalities: ['text'] }, supported_parameters: ['reasoning'], reasoning: { supported_efforts: ['low', 'high'], default_effort: 'high', default_enabled: true, mandatory: true } },
+      { id: 'acme/plain', context_length: 100_000, architecture: { output_modalities: ['text'] }, supported_parameters: ['tools'] },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const listed = await vendor.listModels(new AbortController().signal)
+    expect(listed.map((one) => [one.id, one.thinking])).toEqual([
+      ['acme/hybrid', { thinks: true, graded: ['low', 'medium', 'high'], switchable: true, default: 'off' }],
+      ['acme/always', { thinks: true, graded: ['low', 'high'], switchable: false, default: 'high' }],
+      ['acme/plain', { thinks: false }],
+    ])
   })
 })

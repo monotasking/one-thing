@@ -71,6 +71,9 @@
           }
         ]
       }
-    ]
+    ],
+    "thinkingConfig": {
+      "includeThoughts": true
+    }
   }
 }

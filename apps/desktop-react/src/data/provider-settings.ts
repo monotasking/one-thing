@@ -40,8 +40,8 @@ export interface ServiceProvider {
    * 不能换的(订阅登录走官方地址;自配端点的地址就是它自己的那一格,见 `custom`)、或这台后端不给换,是 null。
    */
   readonly baseUrl: { readonly value: string | null; readonly fallback: string } | null
-  /** 用户自己加的端点(名字、地址、钥匙三格,能改能删);内置的是 null。 */
-  readonly custom: { readonly baseUrl: string } | null
+  /** 用户自己加的端点(名字、地址、钥匙、思考怎么开,能改能删);内置的是 null。 */
+  readonly custom: { readonly baseUrl: string; readonly thinkingWire: EndpointThinkingWire } | null
   /** 型号表从哪来、此刻在不在拉;这台后端不去厂商那边拉(没有那一样)是 null。 */
   readonly modelList: ServiceModelSource | null
 }
@@ -56,12 +56,23 @@ export interface ServiceModelSource {
   readonly httpStatus: number | null
 }
 
+/**
+ * 一个自定义端点「思考怎么开」:不发;OpenAI 的 `reasoning_effort`(关 / 低 / 中 / 高);千问的 `enable_thinking`;
+ * `thinking.type`(智谱、Kimi、DeepSeek、豆包这一路);自己部署的 vLLM / SGLang 的 `chat_template_kwargs.enable_thinking`。
+ * 后端按它给这个端点的型号排思考档、发请求时带对应的字段;选「不发」时这个端点的型号都没有思考档。
+ */
+export const ENDPOINT_THINKING_WIRES = ['none', 'reasoning_effort', 'enable_thinking', 'thinking_type', 'chat_template_kwargs'] as const
+
+export type EndpointThinkingWire = (typeof ENDPOINT_THINKING_WIRES)[number]
+
 /** 加 / 改一个自定义端点时填的那几格。 */
 export interface ServiceEndpointForm {
   readonly name: string
   readonly baseUrl: string
   /** 只在加的时候有:进这个端点的钥匙池。空串 = 先不加钥匙。 */
   readonly apiKey: string
+  /** 思考怎么开(见 `EndpointThinkingWire`)。 */
+  readonly thinkingWire: EndpointThinkingWire
 }
 
 export type ServiceThinkingLevel = 'off' | 'low' | 'medium' | 'high'
@@ -210,7 +221,7 @@ export interface ProviderSettingsBackend {
   /** 加一个自定义端点(名字、地址、钥匙);答新端点的接法 id,没加上答 null。 */
   addEndpoint(spaceId: string, form: ServiceEndpointForm): Promise<string | null>
   /** 改自定义端点的名字或地址;答写成了没有。 */
-  updateEndpoint(spaceId: string, providerId: string, form: Pick<ServiceEndpointForm, 'name' | 'baseUrl'>): Promise<boolean>
+  updateEndpoint(spaceId: string, providerId: string, form: Pick<ServiceEndpointForm, 'name' | 'baseUrl'> & Partial<Pick<ServiceEndpointForm, 'thinkingWire'>>): Promise<boolean>
   /** 删自定义端点(连它的钥匙一起删)。 */
   removeEndpoint(spaceId: string, providerId: string): Promise<void>
   /** 这个工作区的新会话用这一型(与模型抽屉里点一行同一格,`data/next/model-defaults-next.ts`)。 */

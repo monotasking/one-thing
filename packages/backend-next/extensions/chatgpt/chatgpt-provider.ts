@@ -1,5 +1,5 @@
 import type { ModelMessage, ModelThinking } from '@onething/contract/stages'
-import { OpenAIResponsesProvider, type ApiKeySource, type ModelInfo, type ProviderCapabilities, type ProviderStreamRequest, type ResponsesErrorDetail, type ResponsesErrorExplanation } from '@onething/backend-next/extension'
+import { NO_THINKING, OpenAIResponsesProvider, type ApiKeySource, type ListedModel, type ModelInfo, type ProviderCapabilities, type ProviderStreamRequest, type ResponsesErrorDetail, type ResponsesErrorExplanation, type ThinkingRule } from '@onething/backend-next/extension'
 
 export const CHATGPT_PROVIDER_ID = 'chatgpt'
 export const CHATGPT_API_BASE_URL = 'https://api.openai.com/v1'
@@ -19,6 +19,8 @@ export class ChatGPTPlanProvider extends OpenAIResponsesProvider {
   readonly id = CHATGPT_PROVIDER_ID
   override readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
   override readonly notForChat = CHATGPT_NOT_FOR_CHAT
+  override readonly thinkingRules = CHATGPT_THINKING_RULES
+  override readonly modelsDevProvider = 'openai'
 
   constructor(access: ApiKeySource, fetchImpl?: typeof fetch) {
     super({ baseUrl: CHATGPT_API_BASE_URL, apiKey: access, maxRetries: 0, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
@@ -26,6 +28,11 @@ export class ChatGPTPlanProvider extends OpenAIResponsesProvider {
 
   catalog(): readonly ModelInfo[] {
     return CHATGPT_MODELS
+  }
+
+  protected override listedModelOf(raw: Readonly<Record<string, unknown>>): ListedModel | null {
+    const listed = super.listedModelOf(raw)
+    return listed === null ? null : { ...listed, pricePerMillionTokens: PLAN_USAGE }
   }
 
   protected override requestBody(request: ProviderStreamRequest): Record<string, unknown> {
@@ -70,6 +77,7 @@ function planError(error: ResponsesErrorDetail): { readonly sentence: string; re
 
 const EFFORT_ONLY: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'medium' }
 const EFFORT_OR_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
+const EFFORT_OR_NONE_SERVER_DEFAULT_NONE: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'off' }
 const READS_IMAGES_AND_FILES = { image: true, document: true } as const
 const PLAN_USAGE = { input: 0, output: 0 } as const
 
@@ -78,4 +86,12 @@ const CHATGPT_MODELS: readonly ModelInfo[] = [
   { id: 'gpt-6-astra', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_ONLY, inputs: READS_IMAGES_AND_FILES },
   { id: 'gpt-6-sol', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
   { id: 'gpt-6-luna', contextWindow: 1_050_000, maxOutputTokens: 128_000, pricePerMillionTokens: PLAN_USAGE, thinking: EFFORT_OR_NONE, inputs: READS_IMAGES_AND_FILES },
+]
+
+export const CHATGPT_THINKING_RULES: readonly ThinkingRule[] = [
+  { id: /-chat(-latest)?$|-instant\b|^gpt-[34]|^chatgpt-/, thinking: NO_THINKING },
+  { id: /^gpt-6-(sol|luna)$/, thinking: EFFORT_OR_NONE },
+  { id: /codex|^gpt-5(-|$)|^gpt-([6-9]|\d{2,})|^o\d/, thinking: EFFORT_ONLY },
+  { id: /^gpt-5\.[1-4](?!\d)/, thinking: EFFORT_OR_NONE_SERVER_DEFAULT_NONE },
+  { id: /^gpt-5\.\d+/, thinking: EFFORT_OR_NONE },
 ]

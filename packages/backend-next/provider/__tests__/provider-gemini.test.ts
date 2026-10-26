@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelContentPart, ModelMessage } from '@onething/contract/stages'
 import { GeminiProvider, type ModelInfo, type ProviderSink, type ProviderStreamRequest } from '../provider.js'
-import { GEMINI_THINKING_BUDGETS, GEMINI_THINKING_LEVELS } from '../provider-gemini.js'
+import { GEMINI_THINKING_LEVELS } from '../provider-gemini.js'
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUg=='
 const PDF_BASE64 = 'JVBERi0xLjQKJcOkw7zDtsOf'
@@ -284,33 +284,27 @@ describe('GeminiProvider 的思考档位', () => {
   const provider = new TestProvider({ apiKey: 'k' })
   const thinkingOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high') => provider.encode(request({ modelId, params: thinking === undefined ? {} : { thinking } })).config?.thinkingConfig
 
-  it('映射表:3.x 档位名按字面,低 LOW、中 MEDIUM、高 HIGH;2.5 预算关 0、低 2048、中 8192、高 24576', () => {
+  it('映射表:档位名按字面,低 LOW、中 MEDIUM、高 HIGH', () => {
     expect(GEMINI_THINKING_LEVELS).toEqual({ low: 'LOW', medium: 'MEDIUM', high: 'HIGH' })
-    expect(GEMINI_THINKING_BUDGETS).toEqual({ off: 0, low: 2_048, medium: 8_192, high: 24_576 })
   })
 
-  it('3.x(发 thinkingLevel):低 / 中 / 高各一档且带 includeThoughts;常开的模型要 off 夹到最低档 LOW', () => {
+  it('协议的标准写法发 thinkingLevel:低 / 中 / 高各一档且带 includeThoughts;常开的模型要 off 夹到最低档 LOW', () => {
     expect(thinkingOf('gemini-3-test', 'low')).toEqual({ includeThoughts: true, thinkingLevel: 'LOW' })
     expect(thinkingOf('gemini-3-test', 'medium')).toEqual({ includeThoughts: true, thinkingLevel: 'MEDIUM' })
     expect(thinkingOf('gemini-3-test', 'high')).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' })
     expect(thinkingOf('gemini-3-test', 'off')).toEqual({ includeThoughts: true, thinkingLevel: 'LOW' })
   })
 
-  it('2.5(发 thinkingBudget):能关的 flash 关是预算 0 且不带 includeThoughts,低中高是三个预算;关不掉的 pro 要 off 夹到低档预算', () => {
-    expect(thinkingOf('gemini-2.5-flash-test', 'off')).toEqual({ thinkingBudget: 0 })
-    expect(thinkingOf('gemini-2.5-flash-test', 'low')).toEqual({ includeThoughts: true, thinkingBudget: 2_048 })
-    expect(thinkingOf('gemini-2.5-flash-test', 'medium')).toEqual({ includeThoughts: true, thinkingBudget: 8_192 })
-    expect(thinkingOf('gemini-2.5-flash-test', 'high')).toEqual({ includeThoughts: true, thinkingBudget: 24_576 })
-    expect(thinkingOf('gemini-2.5-pro-test', 'off')).toEqual({ includeThoughts: true, thinkingBudget: 2_048 })
+  it('没选档位时按模型缺省:缺省会想的只带 includeThoughts 把想的内容要回来、不定档;缺省不想的与不思考的模型什么都不发', () => {
+    expect(thinkingOf('gemini-3-test')).toEqual({ includeThoughts: true })
+    expect(thinkingOf('gemini-2.5-flash-test')).toEqual({ includeThoughts: true })
+    expect(thinkingOf('plain')).toBeUndefined()
+    expect(thinkingOf('plain', 'high')).toBeUndefined()
   })
 
-  it('不给档位、模型只有一档都不发 thinkingConfig;模型不认识时照用户给的发,要 off 时 3.x 什么都不发、2.5 发预算 0', () => {
-    expect(thinkingOf('gemini-3-test')).toBeUndefined()
-    expect(thinkingOf('gemini-2.5-flash-test')).toBeUndefined()
-    expect(thinkingOf('plain', 'high')).toBeUndefined()
+  it('模型不认识时照用户给的发,要 off 时什么都不发', () => {
     expect(thinkingOf('gemini-3-unknown', 'high')).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' })
     expect(thinkingOf('gemini-3-unknown', 'off')).toBeUndefined()
-    expect(thinkingOf('gemini-2.5-unknown', 'off')).toEqual({ thinkingBudget: 0 })
+    expect(thinkingOf('gemini-3-unknown')).toBeUndefined()
   })
 })
-

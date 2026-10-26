@@ -17,6 +17,7 @@ class TestProvider extends AnthropicMessagesProvider {
     return [
       { id: 'm', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: true } },
       { id: 'switchable', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }, inputs: { image: true, document: true } },
+      { id: 'quiet', contextWindow: 1_000_000, maxOutputTokens: 128_000, pricePerMillionTokens: { input: 1, output: 5 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off' }, inputs: { image: true, document: true } },
     ]
   }
 }
@@ -74,7 +75,8 @@ describe('AnthropicMessagesProvider', () => {
     expect(seen[0].url).toBe('https://example.test/v1/messages')
     expect([seen[0].headers.get('x-api-key'), seen[0].headers.get('anthropic-version')]).toEqual(['k', '2023-06-01'])
     expect(seen[0].body).toMatchObject({ model: 'm', max_tokens: 128_000, system: 'sys', temperature: 0.2, stream: true })
-    expect(seen[0].body.thinking).toBeUndefined()
+    expect(seen[0].body.thinking).toEqual({ type: 'adaptive', display: 'summarized' })
+    expect(seen[0].body.output_config).toBeUndefined()
     expect(seen[0].body.tools).toEqual([{ name: 'read', description: 'd', input_schema: { type: 'object' } }])
     expect(seen[0].body.messages).toEqual([
       { role: 'user', content: [{ type: 'text', text: '读' }, { type: 'text', text: '<system-reminder>\nworkdir: /w\n</system-reminder>' }] },
@@ -157,7 +159,7 @@ describe('AnthropicMessagesProvider', () => {
     ])
   })
 
-  it('思考档位:常开的模型要 off 就夹到最低档;可关的模型 off 写 disabled;不给档位就不发;带 signature 的思考块原样传回', async () => {
+  it('思考档位:常开的模型要 off 就夹到最低档;可关的模型 off 写 disabled;不给档位时缺省会想的只要摘要不定 effort、缺省不想的什么都不发;带 signature 的思考块原样传回', async () => {
     const bodies: Record<string, unknown>[] = []
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k', fetch: async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)))
@@ -173,10 +175,12 @@ describe('AnthropicMessagesProvider', () => {
     await provider.streamTurn({ ...base, modelId: 'switchable', params: { thinking: 'off' } }, sinkRecorder().sink)
     await provider.streamTurn({ ...base, modelId: 'switchable', params: { thinking: 'high' } }, sinkRecorder().sink)
     await provider.streamTurn({ ...base, modelId: 'switchable', params: {} }, sinkRecorder().sink)
+    await provider.streamTurn({ ...base, modelId: 'quiet', params: {} }, sinkRecorder().sink)
     expect(bodies.map((b) => [b.thinking, b.output_config])).toEqual([
       [{ type: 'adaptive', display: 'summarized' }, { effort: 'low' }],
       [{ type: 'disabled' }, undefined],
       [{ type: 'adaptive', display: 'summarized' }, { effort: 'high' }],
+      [{ type: 'adaptive', display: 'summarized' }, undefined],
       [undefined, undefined],
     ])
     expect((bodies[0].messages as Array<{ role: string; content: unknown[] }>)[1]).toEqual({ role: 'assistant', content: [{ type: 'thinking', thinking: '想过了', signature: 'sig' }, { type: 'text', text: '答' }] })

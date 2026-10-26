@@ -269,14 +269,15 @@ describe('OpenAIResponsesProvider', () => {
     expect(provider.encode(request({ modelId: 'unknown', params: { thinking: 'off' } }))).not.toHaveProperty('reasoning')
   })
 
-  it('思考档位:low / medium / high 直传并要摘要;常开的模型要 off 夹到最低档;不给档位、模型只有一档都不带;模型不认识的照用户给的发', () => {
+  it('思考档位:low / medium / high 直传并要摘要;常开的模型要 off 夹到最低档;不给档位时缺省会想的只要摘要不定 effort;不思考的模型不带;模型不认识的照用户给的发', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test/v1', apiKey: 'k' })
     const reasoningOf = (modelId: string, thinking?: 'off' | 'low' | 'medium' | 'high') => provider.encode(request({ modelId, params: thinking === undefined ? {} : { thinking } })).reasoning
     expect(reasoningOf('switchable', 'low')).toEqual({ effort: 'low', summary: 'auto' })
     expect(reasoningOf('switchable', 'medium')).toEqual({ effort: 'medium', summary: 'auto' })
     expect(reasoningOf('switchable', 'high')).toEqual({ effort: 'high', summary: 'auto' })
     expect(reasoningOf('thinker', 'off')).toEqual({ effort: 'low', summary: 'auto' })
-    expect(reasoningOf('switchable')).toBeUndefined()
+    expect(reasoningOf('switchable')).toEqual({ summary: 'auto' })
+    expect(reasoningOf('unknown')).toBeUndefined()
     expect(reasoningOf('plain', 'high')).toBeUndefined()
     expect(reasoningOf('unknown', 'low')).toEqual({ effort: 'low', summary: 'auto' })
   })

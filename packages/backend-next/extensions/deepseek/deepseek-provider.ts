@@ -1,12 +1,14 @@
 import type { Usage } from '@onething/contract/session-records'
-import type { ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type Tokenizer } from '@onething/backend-next/extension'
+import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
+import { NO_THINKING, OpenAIChatProvider, type ListedModel, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule, type Tokenizer } from '@onething/backend-next/extension'
 
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 
 export class DeepSeekProvider extends OpenAIChatProvider {
   readonly id = 'deepseek'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly thinkingRules = DEEPSEEK_THINKING_RULES
+  override readonly modelsDevProvider = 'deepseek'
 
   constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrl: string = DEEPSEEK_BASE_URL, baseUrlOverride: string | null = null) {
     super({ baseUrl, baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
@@ -19,16 +21,28 @@ export class DeepSeekProvider extends OpenAIChatProvider {
     ]
   }
 
+  protected override listedModelOf(raw: Readonly<Record<string, unknown>>): ListedModel | null {
+    const listed = super.listedModelOf(raw)
+    const effort = raw.effort as { readonly supported_levels?: unknown; readonly default_level?: unknown } | null | undefined
+    if (listed === null || !Array.isArray(effort?.supported_levels)) return listed
+    const offered = new Set(effort.supported_levels.flatMap((value) => (typeof value === 'string' && Object.hasOwn(LEVEL_OF_EFFORT, value) ? [LEVEL_OF_EFFORT[value]] : [])))
+    const graded = (['low', 'medium', 'high'] as const).filter((level) => offered.has(level))
+    if (graded.length === 0) return { ...listed, thinking: { thinks: false } }
+    const wanted = typeof effort.default_level === 'string' && Object.hasOwn(LEVEL_OF_EFFORT, effort.default_level) ? LEVEL_OF_EFFORT[effort.default_level] : undefined
+    return { ...listed, thinking: { thinks: true, graded, switchable: true, ...(wanted === undefined ? {} : { default: wanted }) } }
+  }
+
   override tokenizer(): Tokenizer {
     return DEEPSEEK_CHAR_RATIO
   }
 
   protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
-    return { reasoning: { effort: DEEPSEEK_EFFORT[level] } }
+    if (level === 'off') return { thinking: { type: 'disabled' } }
+    return { thinking: { type: 'enabled' }, reasoning_effort: DEEPSEEK_EFFORT[level] }
   }
 
   protected override reasoningReplay(): ReasoningReplay {
-    return 'turn'
+    return 'all'
   }
 
   protected override parseUsage(raw: Record<string, unknown> | null | undefined): Usage {
@@ -43,7 +57,15 @@ export class DeepSeekProvider extends OpenAIChatProvider {
   }
 }
 
-const DEEPSEEK_EFFORT: Readonly<Record<ThinkingLevel, string>> = { off: 'none', low: 'low', medium: 'high', high: 'max' }
+const DEEPSEEK_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'high', high: 'max' }
+
+const LEVEL_OF_EFFORT: Readonly<Record<string, Exclude<ThinkingLevel, 'off'>>> = { minimal: 'low', low: 'low', medium: 'medium', high: 'medium', xhigh: 'high', max: 'high', ultra: 'high' }
+
+const SWITCHABLE_WITH_EFFORT: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
+
+export const DEEPSEEK_THINKING_RULES: readonly ThinkingRule[] = [
+  { id: /^deepseek-/, thinking: SWITCHABLE_WITH_EFFORT },
+]
 
 const HAN = /\p{Script=Han}/u
 

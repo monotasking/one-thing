@@ -27,5 +27,9 @@
         }
       }
     }
-  ]
+  ],
+  "thinking": {
+    "type": "adaptive",
+    "display": "summarized"
+  }
 }

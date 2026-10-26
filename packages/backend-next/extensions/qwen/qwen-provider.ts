@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay } from '@onething/backend-next/extension'
+import { NO_THINKING, OpenAIChatProvider, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule } from '@onething/backend-next/extension'
 
 export type QwenEndpoint = 'cn' | 'intl' | 'coding'
 
@@ -10,17 +10,35 @@ export const QWEN_BASE_URLS: Readonly<Record<QwenEndpoint, string>> = {
   coding: 'https://coding.dashscope.aliyuncs.com/v1',
 }
 
-const QWEN_MAX_THINKING: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'high' }
+const GRADED_THINKING: ModelThinking = { levels: ['off', 'low', 'medium', 'high'], default: 'high' }
+const GRADED_ALWAYS_THINKING: ModelThinking = { levels: ['low', 'medium', 'high'], default: 'high' }
 const ON_BY_DEFAULT_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'high' }
 const OFF_BY_DEFAULT_THINKING: ModelThinking = { levels: ['off', 'high'], default: 'off' }
+const ALWAYS_THINKING: ModelThinking = { levels: ['high'], default: 'high' }
+
+export const QWEN_THINKING_RULES: readonly ThinkingRule[] = [
+  { id: /-instruct|^qwen3-coder|^qwen-(max|vl|coder|mt|long)|^qwen2/, thinking: NO_THINKING },
+  { id: /^qwen3\.([8-9]|\d{2,})-\d+(\.\d+)?t-/, thinking: GRADED_ALWAYS_THINKING },
+  { id: /^qwen3\.([8-9]|\d{2,})/, thinking: GRADED_THINKING },
+  { id: /-thinking|^qwq|^qvq|^qwen3\.\d+-max-preview/, thinking: ALWAYS_THINKING },
+  { id: /^qwen3\.\d+/, thinking: ON_BY_DEFAULT_THINKING },
+  { id: /^qwen3-max|^qwen-(plus|flash|turbo)/, thinking: OFF_BY_DEFAULT_THINKING },
+  { id: /^qwen3-/, thinking: ON_BY_DEFAULT_THINKING },
+]
 const IMAGE_INPUT = { image: true, document: false } as const
 const TEXT_INPUT = { image: false, document: false } as const
 
-const QWEN_MAX_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'medium', high: 'xhigh' }
+const QWEN_EFFORT_FAMILY = /^qwen3\.([8-9]|\d{2,})/
+
+const QWEN_BUDGET: Readonly<Record<'low' | 'medium', number>> = { low: 4_096, medium: 16_384 }
+
+export const QWEN_MODELS_DEV: Readonly<Record<QwenEndpoint, string>> = { cn: 'alibaba-cn', intl: 'alibaba', coding: 'alibaba-coding-plan-cn' }
+
+const QWEN_EFFORT: Readonly<Record<Exclude<ThinkingLevel, 'off'>, string>> = { low: 'low', medium: 'medium', high: 'xhigh' }
 
 const QWEN_CN_MODELS: readonly ModelInfo[] = [
-  { id: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.77744, output: 5.33231 }, thinking: QWEN_MAX_THINKING, inputs: IMAGE_INPUT },
-  { id: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.11875, output: 0.40073 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 1.77744, output: 5.33231 }, thinking: GRADED_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.11875, output: 0.40073 }, thinking: GRADED_THINKING, inputs: IMAGE_INPUT },
   { id: 'qwen3.7-max', contextWindow: 1_000_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 2.5, output: 7.5 }, thinking: ON_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
   { id: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 3 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
   { id: 'qwen3.7-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.02962, output: 0.1185 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
@@ -29,8 +47,8 @@ const QWEN_CN_MODELS: readonly ModelInfo[] = [
 ]
 
 const QWEN_INTL_MODELS: readonly ModelInfo[] = [
-  { id: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 2, output: 6 }, thinking: QWEN_MAX_THINKING, inputs: IMAGE_INPUT },
-  { id: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.15, output: 0.47 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.8-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 2, output: 6 }, thinking: GRADED_THINKING, inputs: IMAGE_INPUT },
+  { id: 'qwen3.8-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.15, output: 0.47 }, thinking: GRADED_THINKING, inputs: IMAGE_INPUT },
   { id: 'qwen3.7-max', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 2.5, output: 7.5 }, thinking: ON_BY_DEFAULT_THINKING, inputs: TEXT_INPUT },
   { id: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.4, output: 1.6 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
   { id: 'qwen3.7-flash', contextWindow: 1_000_000, maxOutputTokens: 131_072, pricePerMillionTokens: { input: 0.03, output: 0.13 }, thinking: ON_BY_DEFAULT_THINKING, inputs: IMAGE_INPUT },
@@ -55,9 +73,12 @@ export class QwenProvider extends OpenAIChatProvider {
   readonly id = 'qwen'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
   override readonly notForChat = QWEN_NOT_FOR_CHAT
+  override readonly thinkingRules = QWEN_THINKING_RULES
+  override readonly modelsDevProvider: string
 
   constructor(apiKey: string, readonly tier: QwenEndpoint, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
     super({ baseUrl: QWEN_BASE_URLS[tier], baseUrlOverride, apiKey, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
+    this.modelsDevProvider = QWEN_MODELS_DEV[tier]
   }
 
   catalog(): readonly ModelInfo[] {
@@ -66,12 +87,13 @@ export class QwenProvider extends OpenAIChatProvider {
 
   protected override thinkingBody(level: ThinkingLevel, modelId: string): Record<string, unknown> {
     if (level === 'off') return { enable_thinking: false }
-    if (modelId === 'qwen3.8-max') return { enable_thinking: true, reasoning_effort: QWEN_MAX_EFFORT[level] }
-    return { enable_thinking: true }
+    if (QWEN_EFFORT_FAMILY.test(modelId)) return { enable_thinking: true, reasoning_effort: QWEN_EFFORT[level] }
+    const graded = this.model(modelId)?.thinking.levels.some((one) => one === 'low' || one === 'medium') === true
+    return { enable_thinking: true, ...(graded && level !== 'high' ? { thinking_budget: QWEN_BUDGET[level] } : {}) }
   }
 
   protected override reasoningReplay(modelId: string): ReasoningReplay {
-    return modelId === 'qwen3.8-max' || modelId === 'qwen3.8-flash' ? 'all' : 'none'
+    return QWEN_EFFORT_FAMILY.test(modelId) ? 'all' : 'none'
   }
 
   protected override parseUsage(raw: Record<string, unknown> | null | undefined): Usage {

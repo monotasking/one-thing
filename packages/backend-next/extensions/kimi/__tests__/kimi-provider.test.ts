@@ -106,6 +106,26 @@ describe('KimiProvider', () => {
     expect(provider.model('kimi-k2.7-code')?.thinking).toEqual({ levels: ['high'], default: 'high' })
   })
 
+  it('型号规则与列表:list-models 的 supports_reasoning 照实交出会不会想(哪几档留给下面几层);规则认得 K3 一代分低中高、K2.6 起只有开关、code 与套餐常开', async () => {
+    const provider = new KimiProvider('key', 'cn', async () => new Response(JSON.stringify({ object: 'list', data: [
+      { id: 'kimi-k3.1-pro', object: 'model', context_length: 1_048_576, supports_reasoning: true },
+      { id: 'kimi-k2.8', object: 'model', supports_reasoning: true },
+      { id: 'kimi-latest', object: 'model', supports_reasoning: false },
+      { id: 'kimi-mystery', object: 'model', supports_reasoning: true },
+      { id: 'kimi-k2.9-code', object: 'model' },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const listed = await provider.listModels(new AbortController().signal)
+    const thinkingOf = (id: string) => listed.find((one) => one.id === id)?.thinking
+    expect(thinkingOf('kimi-k3.1-pro')).toEqual({ thinks: true })
+    expect(thinkingOf('kimi-latest')).toEqual({ thinks: false })
+    expect(thinkingOf('kimi-k2.9-code')).toBeUndefined()
+    const ruled = (id: string) => provider.thinkingRules.find((rule) => rule.id.test(id))?.thinking
+    expect(ruled('kimi-k3.1-pro')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(ruled('kimi-k2.8')).toEqual({ levels: ['off', 'high'], default: 'high' })
+    expect(ruled('kimi-k2.9-code')).toEqual({ levels: ['high'], default: 'high' })
+    expect(ruled('kimi-mystery')).toBeUndefined()
+  })
+
   it('带回思考:保留式思考始终开着的 kimi-k3、kimi-k2.7-code 一族与套餐的 k3 每一轮都带;其余型号只带最后一条用户消息之后的(本轮工具循环)', () => {
     const everyTurn = ['上一轮的思考', '本轮第一步的思考', '本轮第二步的思考']
     const thisTurn = [undefined, '本轮第一步的思考', '本轮第二步的思考']
@@ -137,5 +157,9 @@ describe('KimiProvider', () => {
       urls.push(captured[0]!.url)
     }
     expect(urls).toEqual(['https://api.moonshot.cn/v1/chat/completions', 'https://api.moonshot.ai/v1/chat/completions', 'https://api.kimi.com/coding/v1/chat/completions'])
+  })
+
+  it('models.dev 里的服务商 id 随档位换:国内开放平台 moonshotai-cn、海外 moonshotai、编程套餐 kimi-code-plan-cn', () => {
+    expect((['cn', 'global', 'coding'] as const).map((tier) => new KimiProvider('k', tier).modelsDevProvider)).toEqual(['moonshotai-cn', 'moonshotai', 'kimi-code-plan-cn'])
   })
 })

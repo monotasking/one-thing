@@ -32,6 +32,9 @@
           }
         ]
       }
-    ]
+    ],
+    "thinkingConfig": {
+      "includeThoughts": true
+    }
   }
 }

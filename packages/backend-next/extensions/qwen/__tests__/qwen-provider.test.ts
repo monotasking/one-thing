@@ -110,6 +110,24 @@ describe('QwenProvider', () => {
     expect(provider.model('qwen3-max')?.thinking).toEqual({ levels: ['off', 'high'], default: 'off' })
   })
 
+  it('qwen3.8 一族(max、flash、27b 这几只,百炼「深度思考」页:通过 reasoning_effort 调节思考力度)都分低中高三档;型号规则认得现拉回来的新型号', async () => {
+    const captured: Captured[] = []
+    const provider = new QwenProvider('key', 'cn', capturing(captured))
+    await provider.streamTurn(request('qwen3.8-flash', { thinking: 'medium' }), sink)
+    expect([captured[0].body.enable_thinking, captured[0].body.reasoning_effort]).toEqual([true, 'medium'])
+    const thinkingOf = (id: string) => provider.thinkingRules.find((rule) => rule.id.test(id))?.thinking
+    expect(thinkingOf('qwen3.8-27b')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('qwen3.9-plus')).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('qwen3.8-2.4t-a95b')).toEqual({ levels: ['low', 'medium', 'high'], default: 'high' })
+    expect(thinkingOf('qwen3.7-max-preview')).toEqual({ levels: ['high'], default: 'high' })
+    expect(thinkingOf('qwen3.6-flash')).toEqual({ levels: ['off', 'high'], default: 'high' })
+    expect(thinkingOf('qwen-plus')).toEqual({ levels: ['off', 'high'], default: 'off' })
+    expect(thinkingOf('qwen3-235b-a22b-thinking-2507')).toEqual({ levels: ['high'], default: 'high' })
+    expect(thinkingOf('qwen3-235b-a22b-instruct-2507')).toEqual({ levels: ['off'], default: 'off' })
+    expect(thinkingOf('qwen3-coder-flash')).toEqual({ levels: ['off'], default: 'off' })
+    expect(thinkingOf('qwen3-32b')).toEqual({ levels: ['off', 'high'], default: 'high' })
+  })
+
   it('带回思考:qwen3.8-max 与 qwen3.8-flash 每一轮的助手思考都带(上一轮的也带);别的型号一条都不带', () => {
     for (const endpoint of ['cn', 'intl'] as const) {
       const provider = new QwenProvider('key', endpoint)
@@ -135,5 +153,14 @@ describe('QwenProvider', () => {
       urls.push(captured[0]!.url)
     }
     expect(urls).toEqual(['https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions', 'https://coding.dashscope.aliyuncs.com/v1/chat/completions'])
+  })
+
+  it('models.dev 里的服务商 id 随档位换:国内 alibaba-cn、海外 alibaba、Coding Plan alibaba-coding-plan-cn;models.dev 说有思考预算的混合型号低、中两档另发 thinking_budget,高不限', async () => {
+    expect((['cn', 'intl', 'coding'] as const).map((tier) => new QwenProvider('k', tier).modelsDevProvider)).toEqual(['alibaba-cn', 'alibaba', 'alibaba-coding-plan-cn'])
+    const captured: Captured[] = []
+    const provider = new QwenProvider('key', 'cn', capturing(captured))
+    provider.adoptModelList([{ id: 'qwen3.7-plus', contextWindow: 1_000_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0, output: 0 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'high' }, inputs: { image: true, document: false } }])
+    for (const level of ['low', 'medium', 'high', 'off'] as const) await provider.streamTurn(request('qwen3.7-plus', { thinking: level }), sink)
+    expect(captured.map((c) => [c.body.enable_thinking, c.body.thinking_budget, c.body.reasoning_effort])).toEqual([[true, 4_096, undefined], [true, 16_384, undefined], [true, undefined, undefined], [false, undefined, undefined]])
   })
 })

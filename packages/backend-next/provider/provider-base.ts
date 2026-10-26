@@ -15,12 +15,14 @@ export interface ModelInfo {
   readonly estimated?: readonly ModelFact[]
 }
 
+export type ListedThinking = { readonly thinks?: boolean; readonly graded?: readonly Exclude<ThinkingLevel, 'off'>[]; readonly switchable?: boolean; readonly default?: ThinkingLevel }
+
 export interface ListedModel {
   readonly id: string
   readonly contextWindow?: number
   readonly maxOutputTokens?: number
   readonly pricePerMillionTokens?: { readonly input: number; readonly output: number }
-  readonly thinking?: ModelThinking
+  readonly thinking?: ListedThinking
   readonly inputs?: { readonly image: boolean; readonly document: boolean }
 }
 
@@ -30,6 +32,15 @@ export interface ProviderEndpoint {
 }
 
 export const NO_THINKING: ModelThinking = { levels: ['off'], default: 'off' }
+
+export interface ThinkingRule {
+  readonly id: RegExp
+  readonly thinking: ModelThinking
+}
+
+export function thinkingByRule(rules: readonly ThinkingRule[], modelId: string): ModelThinking | undefined {
+  return rules.find((rule) => rule.id.test(modelId))?.thinking
+}
 
 export interface ResolvedThinking {
   readonly level: ThinkingLevel
@@ -101,6 +112,8 @@ export abstract class Provider {
   abstract catalog(): readonly ModelInfo[]
   abstract streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult>
   readonly notForChat: readonly RegExp[] = []
+  readonly thinkingRules: readonly ThinkingRule[] = []
+  readonly modelsDevProvider: string | null = null
   private listed: readonly ModelInfo[] | null = null
 
   models(): readonly ModelInfo[] {
@@ -160,9 +173,14 @@ export abstract class Provider {
     return {}
   }
 
+  protected thinkingShownBody(_modelId: string): Record<string, unknown> {
+    return {}
+  }
+
   protected thinkingFor(request: ProviderStreamRequest): Record<string, unknown> {
     const resolved = resolveThinkingLevel(request.params.thinking, this.model(request.modelId))
-    return resolved !== null && resolved.explicit ? this.thinkingBody(resolved.level, request.modelId) : {}
+    if (resolved === null || (!resolved.explicit && resolved.level === 'off')) return {}
+    return resolved.explicit ? this.thinkingBody(resolved.level, request.modelId) : this.thinkingShownBody(request.modelId)
   }
 }
 

@@ -13,6 +13,8 @@ export interface AnthropicMessagesProviderOptions {
 
 export const ANTHROPIC_MAX_TOKENS_WHEN_MODEL_UNKNOWN = 8_192
 
+const SUMMARIZED_ADAPTIVE_THINKING = { type: 'adaptive', display: 'summarized' } as const
+
 interface OpenBlock {
   readonly partIndex: number
   readonly kind: 'text' | 'reasoning' | 'tool_input'
@@ -81,9 +83,13 @@ export abstract class AnthropicMessagesProvider extends Provider {
     return body
   }
 
-  protected override thinkingBody(level: ThinkingLevel): Record<string, unknown> {
+  protected override thinkingBody(level: ThinkingLevel, _modelId: string): Record<string, unknown> {
     if (level === 'off') return { thinking: { type: 'disabled' } }
-    return { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: level } }
+    return { thinking: SUMMARIZED_ADAPTIVE_THINKING, output_config: { effort: level } }
+  }
+
+  protected override thinkingShownBody(): Record<string, unknown> {
+    return { thinking: SUMMARIZED_ADAPTIVE_THINKING }
   }
 
   encode(request: ProviderStreamRequest): Record<string, unknown> {

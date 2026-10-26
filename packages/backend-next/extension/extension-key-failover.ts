@@ -19,6 +19,8 @@ export class KeyFailoverProvider extends Provider {
   readonly id: string
   readonly capabilities: ProviderCapabilities
   override readonly notForChat: readonly RegExp[]
+  override readonly thinkingRules: Provider['thinkingRules']
+  override readonly modelsDevProvider: string | null
   private adopted: { readonly list: ModelList } | null = null
   private readonly caughtUp = new WeakMap<Provider, { readonly list: ModelList }>()
 
@@ -27,6 +29,8 @@ export class KeyFailoverProvider extends Provider {
     this.id = template.id
     this.capabilities = template.capabilities
     this.notForChat = template.notForChat
+    this.thinkingRules = template.thinkingRules
+    this.modelsDevProvider = template.modelsDevProvider
   }
 
   catalog(): readonly ModelInfo[] {

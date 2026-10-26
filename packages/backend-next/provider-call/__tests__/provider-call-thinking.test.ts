@@ -176,7 +176,7 @@ describe('每一轮按模型用表里那一档', () => {
     expect(project.environment().thinking).toBeNull()
   })
 
-  it('编出来的请求带着这一档:OpenAI Chat 协议类发 reasoning_effort,Anthropic Messages 协议类发 adaptive + output_config.effort;没行的模型两家都不发思考参数', async () => {
+  it('编出来的请求带着这一档:OpenAI Chat 协议类发 reasoning_effort,Anthropic Messages 协议类发 adaptive + output_config.effort;没行的模型不定档(Anthropic 缺省会想的只要摘要,好把想的内容拿回来)', async () => {
     const bodies: Record<string, Array<Record<string, unknown>>> = { 'wire-openai': [], 'wire-anthropic': [] }
     const w = world = await buildWorld({ http: true, extensions: [wireExtension(bodies)] })
     const turn = async (providerId: string, modelId: string) => {
@@ -189,7 +189,7 @@ describe('每一轮按模型用表里那一档', () => {
     const thinkingFields = (body: Record<string, unknown>) => ({ reasoning_effort: body.reasoning_effort, thinking: body.thinking, output_config: body.output_config })
 
     expect(thinkingFields(await turn('wire-openai', 'thinker'))).toEqual({ reasoning_effort: undefined, thinking: undefined, output_config: undefined })
-    expect(thinkingFields(await turn('wire-anthropic', 'switchable'))).toEqual({ reasoning_effort: undefined, thinking: undefined, output_config: undefined })
+    expect(thinkingFields(await turn('wire-anthropic', 'switchable'))).toEqual({ reasoning_effort: undefined, thinking: { type: 'adaptive', display: 'summarized' }, output_config: undefined })
 
     await models(w).commands.setThinking({ providerId: 'wire-openai', modelId: 'thinker', level: 'low' })
     await models(w).commands.setThinking({ providerId: 'wire-anthropic', modelId: 'switchable', level: 'medium' })

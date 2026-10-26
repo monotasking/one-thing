@@ -127,3 +127,17 @@ describe('KeyFailoverProvider:一次请求里按先后换钥匙', () => {
     expect(h.failover.capabilities).toBe(first.capabilities)
   })
 })
+
+describe('KeyFailoverProvider 交出模板的自述', () => {
+  it('不给聊天用的 id 规则与按型号认思考档的规则原样照模板交出(模型列表合并时读的是包着的这一层)', () => {
+    class Ruled extends Scripted {
+      override readonly notForChat = [/embed/]
+      override readonly thinkingRules = [{ id: /^m/, thinking: { levels: ['off', 'high'] as const, default: 'high' as const } }]
+    }
+    const template = new Ruled(async () => DONE)
+    const failover = new KeyFailoverProvider(template, { attempts: async () => [], failed: async () => {}, succeeded: async () => {} }, noopLogger)
+    expect(failover.notForChat).toBe(template.notForChat)
+    expect(failover.thinkingRules).toBe(template.thinkingRules)
+  })
+})
+

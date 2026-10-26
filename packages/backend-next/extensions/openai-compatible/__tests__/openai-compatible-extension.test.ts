@@ -8,6 +8,7 @@ import { openaiCompatibleContract } from '@onething/contract/openai-compatible'
 import { providerOptionsContract } from '@onething/contract/provider-options'
 import type { ThinkingLevel } from '@onething/contract/stages'
 import { createStderrLogger } from '@onething/backend-next/logging'
+import { CompatibleEndpointProvider } from '../openai-compatible-provider.js'
 import { assembleBackend, type Backend } from '../../../backend.js'
 import { deepseekExtension } from '../../deepseek/deepseek-extension.js'
 import { MODEL_LISTS_ENV, modelListExtension } from '../../model-list/model-list-extension.js'
@@ -94,8 +95,8 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
       ] }),
     ])
     expect((await endpointsClient(b).queries.endpoints({})).endpoints).toEqual([
-      { id: 'local-a', name: '端点 local-a', baseUrl: 'http://local-a.test/v1', models: ['local-a-m'], problem: null },
-      { id: 'local-b', name: '端点 local-b', baseUrl: 'http://local-b.test/v1', models: ['plain', 'thinker'], problem: null },
+      { id: 'local-a', name: '端点 local-a', baseUrl: 'http://local-a.test/v1', thinkingWire: 'none', models: ['local-a-m'], problem: null },
+      { id: 'local-b', name: '端点 local-b', baseUrl: 'http://local-b.test/v1', thinkingWire: 'none', models: ['plain', 'thinker'], problem: null },
     ])
     expect([b.providers.originOf('default', 'local-a'), b.providers.originOf('default', 'local-b')]).toEqual(['ext:openai-compatible', 'ext:openai-compatible'])
     expect(b.providers.get('default', 'local-a').models()).toEqual([{ id: 'local-a-m', contextWindow: 32_000, maxOutputTokens: 4_096, pricePerMillionTokens: { input: 0, output: 0 }, thinking: { levels: ['off'], default: 'off' }, inputs: { image: false, document: false } }])
@@ -119,6 +120,31 @@ describe('openai-compatible 扩展:设置 → 服务商', () => {
     expect((await send(b, 'wire-effort', 't', 'high')).body.reasoning_effort).toBe('high')
     expect((await send(b, 'wire-effort', 't', 'low')).body.reasoning_effort).toBe('low')
     expect((await send(b, 'wire-effort', 't')).body).not.toHaveProperty('reasoning_effort')
+  })
+
+  it('四种思考写法(选了档才发):OpenAI 式 reasoning_effort、千问式 enable_thinking、thinking.type、vLLM / SGLang 的 chat_template_kwargs;手写里没写档的模型按写法有档;思考字读 reasoning_content,没有再读 reasoning', async () => {
+    const b = await assemble()
+    await setEndpoints(b, [
+      endpoint('w-effort', { thinkingWire: 'reasoning_effort' }),
+      endpoint('w-qwen', { thinkingWire: 'enable_thinking' }),
+      endpoint('w-type', { thinkingWire: 'thinking_type' }),
+      endpoint('w-vllm', { thinkingWire: 'chat_template_kwargs' }),
+    ])
+    await endpointsClient(b).queries.endpoints({})
+    expect(b.providers.get('default', 'w-effort').model('w-effort-m')?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
+    expect(b.providers.get('default', 'w-qwen').model('w-qwen-m')?.thinking).toEqual({ levels: ['off', 'high'], default: 'high' })
+    expect(b.providers.get('default', 'w-type').capabilities.reasoning).toBe(true)
+    const fields = (body: Record<string, unknown>) => ({ reasoning_effort: body.reasoning_effort, enable_thinking: body.enable_thinking, thinking: body.thinking, chat_template_kwargs: body.chat_template_kwargs })
+    const none = { reasoning_effort: undefined, enable_thinking: undefined, thinking: undefined, chat_template_kwargs: undefined }
+    expect(fields((await send(b, 'w-effort', 'w-effort-m', 'off')).body)).toEqual({ ...none, reasoning_effort: 'none' })
+    expect(fields((await send(b, 'w-effort', 'w-effort-m', 'medium')).body)).toEqual({ ...none, reasoning_effort: 'medium' })
+    expect(fields((await send(b, 'w-qwen', 'w-qwen-m', 'high')).body)).toEqual({ ...none, enable_thinking: true })
+    expect(fields((await send(b, 'w-qwen', 'w-qwen-m', 'off')).body)).toEqual({ ...none, enable_thinking: false })
+    expect(fields((await send(b, 'w-type', 'w-type-m', 'high')).body)).toEqual({ ...none, thinking: { type: 'enabled' } })
+    expect(fields((await send(b, 'w-type', 'w-type-m', 'off')).body)).toEqual({ ...none, thinking: { type: 'disabled' } })
+    expect(fields((await send(b, 'w-vllm', 'w-vllm-m', 'high')).body)).toEqual({ ...none, chat_template_kwargs: { enable_thinking: true } })
+    expect(fields((await send(b, 'w-vllm', 'w-vllm-m')).body)).toEqual(none)
+    expect(b.providers.get('default', 'w-type').models().find((one) => one.id === 'w-type-m')).toBeDefined()
   })
 
   it('改设置按差集走:没改的端点实例不动;改了 baseUrl 的注销重登、下一次请求打到新地址;新端点登记;删掉的注销;扩展停用后全部注销', async () => {
@@ -208,7 +234,7 @@ describe('openai-compatible 扩展:只填名字、地址、钥匙', () => {
     const client = new Client(new Transport({ baseUrl: b.address()!.baseUrl, token: b.address()!.token, fetch: backendFetch }))
     const models = client.of(modelsContract)
     const card = await api.commands.add({ name: '  本机 vLLM ', baseUrl: 'http://vllm.test/v1/' })
-    expect(card).toEqual({ id: expect.stringMatching(/^custom-[0-9a-f]{8}$/), name: '本机 vLLM', baseUrl: 'http://vllm.test/v1', models: [], problem: null })
+    expect(card).toEqual({ id: expect.stringMatching(/^custom-[0-9a-f]{8}$/), name: '本机 vLLM', baseUrl: 'http://vllm.test/v1', thinkingWire: 'none', models: [], problem: null })
     expect((await models.queries.list({ providerId: card.id })).providers[0]).toMatchObject({ name: '本机 vLLM', enabled: true })
     expect((await client.of(providerOptionsContract).queries.list({})).providers.find((one) => one.providerId === card.id)).toEqual({ providerId: card.id, enabled: true, baseUrl: null })
     await b.credentials.of('default').add({ providerId: card.id, secret: 'sk-vllm' })
@@ -221,13 +247,32 @@ describe('openai-compatible 扩展:只填名字、地址、钥匙', () => {
     for (let i = 0; i < 400 && (await ids())[0] !== 'llama-moved'; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     expect(await ids()).toEqual(['llama-moved'])
     expect(listed.at(-1)).toBe('https://moved.test/v1/models Bearer sk-vllm')
+    expect((await models.queries.list({ providerId: card.id })).models[0].thinking).toMatchObject({ levels: ['off'], default: 'off' })
+    expect(await api.commands.update({ id: card.id, thinkingWire: 'chat_template_kwargs' })).toMatchObject({ name: '挪了的', thinkingWire: 'chat_template_kwargs' })
+    for (let i = 0; i < 400 && (await models.queries.list({ providerId: card.id })).models[0]?.thinking.levels.length !== 2; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    expect((await models.queries.list({ providerId: card.id })).models.map((model) => [model.id, model.thinking.levels, model.thinking.default])).toEqual([['llama-moved', ['off', 'high'], 'high']])
+    expect((await api.commands.add({ name: '豆包', baseUrl: 'https://ark.test/api/v3', thinkingWire: 'thinking_type' })).thinkingWire).toBe('thinking_type')
     await expect(api.commands.update({ id: card.id, name: '  ' })).rejects.toMatchObject({ code: 'NAME_EMPTY' })
     await expect(api.commands.add({ name: 'x', baseUrl: 'ftp://x.test' })).rejects.toMatchObject({ code: 'BASE_URL_INVALID' })
     await expect(api.commands.update({ id: 'custom-00000000', name: 'x' })).rejects.toMatchObject({ code: 'ENDPOINT_NOT_FOUND' })
     await expect(client.of(providerOptionsContract).commands.setBaseUrl({ providerId: card.id, baseUrl: 'https://elsewhere.test/v1' })).rejects.toMatchObject({ code: 'BASE_URL_FIXED' })
     expect(await api.commands.remove({ id: card.id })).toEqual({ id: card.id })
     expect(b.providers.has('default', card.id)).toBe(false)
-    expect((await api.queries.endpoints({})).endpoints).toEqual([])
+    expect((await api.queries.endpoints({})).endpoints.map((one) => one.name)).toEqual(['豆包'])
     await expect(api.commands.remove({ id: card.id })).rejects.toMatchObject({ code: 'ENDPOINT_NOT_FOUND' })
+  })
+})
+
+describe('CompatibleEndpointProvider 读思考', () => {
+  it('思考字先读 reasoning_content,没有再读 reasoning(vLLM 新版把字段改名成 reasoning)', async () => {
+    const chunks = [{ delta: { reasoning: '先想' } }, { delta: { reasoning_content: '再想' } }, { delta: { content: '答' } }]
+    const provider = new CompatibleEndpointProvider({ id: 'vllm', name: 'vLLM', baseUrl: 'http://vllm.test/v1', apiKeyEnv: null, thinkingWire: 'chat_template_kwargs', models: [] }, 'k', async () => new Response(`${chunks.map((choice) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`).join('')}data: [DONE]\n\n`, { status: 200 }))
+    const events: string[] = []
+    await provider.streamTurn({ modelId: 'qwen3-32b', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, {
+      partStart: (index, kind) => { events.push(`start ${index} ${kind}`) },
+      chunk: (index, text) => { events.push(`chunk ${index} ${text}`) },
+      partEnd: (index, text) => { events.push(`end ${index} ${text}`) },
+    })
+    expect(events).toEqual(['start 0 reasoning', 'chunk 0 先想', 'chunk 0 再想', 'end 0 先想再想', 'start 1 text', 'chunk 1 答', 'end 1 答'])
   })
 })

@@ -13,7 +13,7 @@ describe('DeepSeekProvider', () => {
     expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 5, cachedInputTokens: 60, reasoningTokens: 2 })
   })
 
-  it('思考档位:reasoner 三档映射到 reasoning.effort(低 low、中 high、高 max);chat 没有档位什么都不发', async () => {
+  it('思考档位(官方 Thinking Mode 页的 OpenAI 格式):开着的档发 thinking { type: enabled } 加 reasoning_effort(低 low、中 high、高 max),关发 thinking { type: disabled };reasoner 常开、要关夹到最低档;chat 没有档位什么都不发;没选档位什么都不发', async () => {
     const bodies: Record<string, unknown>[] = []
     const provider = new DeepSeekProvider('key', async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)))
@@ -21,13 +21,52 @@ describe('DeepSeekProvider', () => {
     })
     const base = { system: '', tools: [], signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
+    provider.adoptModelList([...provider.catalog(), { id: 'deepseek-v9-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0, output: 0 }, thinking: provider.thinkingRules[0].thinking, inputs: { image: false, document: false } }])
     await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'low' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'medium' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'high' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'off' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-chat', params: { thinking: 'high' } }, sink)
-    expect(bodies.map((b) => b.reasoning)).toEqual([{ effort: 'low' }, { effort: 'high' }, { effort: 'max' }, { effort: 'low' }, undefined])
+    await provider.streamTurn({ ...base, modelId: 'deepseek-v9-flash', params: { thinking: 'off' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-v9-flash', params: {} }, sink)
+    const thinkingOf = (body: Record<string, unknown>) => ({ thinking: body.thinking, reasoning_effort: body.reasoning_effort, reasoning: body.reasoning })
+    expect(bodies.map(thinkingOf)).toEqual([
+      { thinking: { type: 'enabled' }, reasoning_effort: 'low', reasoning: undefined },
+      { thinking: { type: 'enabled' }, reasoning_effort: 'high', reasoning: undefined },
+      { thinking: { type: 'enabled' }, reasoning_effort: 'max', reasoning: undefined },
+      { thinking: { type: 'enabled' }, reasoning_effort: 'low', reasoning: undefined },
+      { thinking: undefined, reasoning_effort: undefined, reasoning: undefined },
+      { thinking: { type: 'disabled' }, reasoning_effort: undefined, reasoning: undefined },
+      { thinking: undefined, reasoning_effort: undefined, reasoning: undefined },
+    ])
     expect(provider.model('deepseek-reasoner')?.thinking).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+  })
+
+  it('带工具的请求要把之前每一轮的 reasoning_content 都带回去(官方:不带回 400),所以每一轮的助手思考都带', () => {
+    const provider = new DeepSeekProvider('key')
+    const body = provider.encode({
+      modelId: 'deepseek-reasoner', system: '', tools: [], params: {}, signal: new AbortController().signal,
+      messages: [
+        { id: 'u1', role: 'user', content: [{ kind: 'text', text: 'a' }] },
+        { id: 'a1', role: 'assistant', content: [{ kind: 'reasoning', text: '想过' }, { kind: 'text', text: '答' }] },
+        { id: 'u2', role: 'user', content: [{ kind: 'text', text: 'b' }] },
+      ],
+    })
+    expect((body.messages as Array<Record<string, unknown>>)[1]).toEqual({ role: 'assistant', content: '答', reasoning_content: '想过' })
+  })
+
+  it('型号列表里带 effort.supported_levels 的照厂商说的交出(官方 /models 页:low / high / max,缺省 high → 低、中、高三档,缺省中;OpenAI 格式里 thinking 都能关);列表没说的型号按 deepseek- 打头的规则认四档', async () => {
+    const provider = new DeepSeekProvider('key', async () => new Response(JSON.stringify({ object: 'list', data: [
+      { id: 'deepseek-flash', object: 'model', owned_by: 'deepseek', context_window: 1_048_576, max_output_tokens: 393_216, effort: { supported_levels: ['low', 'high', 'max'], default_level: 'high' } },
+      { id: 'deepseek-lite', object: 'model', owned_by: 'deepseek', effort: { supported_levels: ['low'], default_level: 'low' } },
+      { id: 'deepseek-v9', object: 'model', owned_by: 'deepseek' },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(await provider.listModels(new AbortController().signal)).toEqual([
+      { id: 'deepseek-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, thinking: { thinks: true, graded: ['low', 'medium', 'high'], switchable: true, default: 'medium' } },
+      { id: 'deepseek-lite', thinking: { thinks: true, graded: ['low'], switchable: true, default: 'low' } },
+      { id: 'deepseek-v9' },
+    ])
+    expect(provider.thinkingRules.find((rule) => rule.id.test('deepseek-v9'))?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium' })
   })
 
   it('token 计数按官方公布的比例:一个汉字 0.6、其余字符 0.3', () => {

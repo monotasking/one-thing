@@ -1,5 +1,5 @@
-export { Provider, ProviderHttpError, NO_THINKING, resolveThinkingLevel, abortError, positiveNumber } from './provider-base.js'
-export type { ApiKeySource, ListedModel, ModelFact, ModelInfo, ProviderEndpoint, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, ResolvedThinking, Tokenizer, ToolInputPart } from './provider-base.js'
+export { Provider, ProviderHttpError, NO_THINKING, resolveThinkingLevel, thinkingByRule, abortError, positiveNumber } from './provider-base.js'
+export type { ApiKeySource, ListedModel, ListedThinking, ModelFact, ModelInfo, ProviderEndpoint, ProviderCapabilities, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, ResolvedThinking, ThinkingRule, Tokenizer, ToolInputPart } from './provider-base.js'
 export { OpenAIChatProvider } from './provider-openai-chat.js'
 export type { OpenAIChatProviderOptions, ReasoningReplay } from './provider-openai-chat.js'
 export { OpenAIResponsesProvider } from './provider-openai-responses.js'

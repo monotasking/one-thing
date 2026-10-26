@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import type { ModelListProblem, ModelListRow } from '@onething/contract/model-list'
 import { ProviderHttpError, type ExtensionApi, type ExtensionStorageSpace, type ListedModel, type Provider } from '@onething/backend-next/extension'
-import { adoptListed } from './model-list-merge.js'
+import { adoptListed, type ReferenceLookup } from './model-list-merge.js'
+import { listedModelSchema } from './model-list-shapes.js'
 
 export const MODEL_LIST_TIMEOUT_MS = 20_000
 export const MODEL_LIST_FILE = 'model-lists.json'
-export const MODEL_LIST_FILE_VERSION = 1
+export const MODEL_LIST_FILE_VERSION = 2
 
 type ModelListStatus = Omit<ModelListRow, 'providerId'>
 
@@ -15,18 +16,8 @@ export interface ModelListFetcherOptions {
   readonly changed: (spaceId: string, providerId: string) => void
   readonly now: () => number
   readonly log: ExtensionApi['log']
+  readonly reference?: (provider: Provider) => ReferenceLookup | undefined
 }
-
-const thinkingLevel = z.enum(['off', 'low', 'medium', 'high'])
-
-const listedModelSchema = z.object({
-  id: z.string().min(1),
-  contextWindow: z.number().positive().optional(),
-  maxOutputTokens: z.number().positive().optional(),
-  pricePerMillionTokens: z.object({ input: z.number().nonnegative(), output: z.number().nonnegative() }).optional(),
-  thinking: z.object({ levels: z.array(thinkingLevel).min(1), default: thinkingLevel }).optional(),
-  inputs: z.object({ image: z.boolean(), document: z.boolean() }).optional(),
-})
 
 const cachedListSchema = z.object({ key: z.string(), fetchedAt: z.number(), models: z.array(listedModelSchema) })
 
@@ -90,8 +81,8 @@ export class ModelListFetcher {
     const slot = slotOf(lists, provider.id)
     slot.provider = provider
     const cached = lists.cached.get(provider.id)
-    if (cached !== undefined && cached.key === provider.listingKey() && adoptListed(provider, cached.models)) {
-      slot.status = { ...CATALOG_ONLY, source: 'vendor', fetchedAt: cached.fetchedAt }
+    if (adoptListed(provider, cached?.key === provider.listingKey() ? cached.models : null, this.referenceOf(provider))) {
+      slot.status = { ...CATALOG_ONLY, source: 'vendor', fetchedAt: cached?.fetchedAt ?? null }
       return
     }
     slot.status = provider.keyMissing() ? { ...CATALOG_ONLY, problem: 'no-credentials' } : CATALOG_ONLY
@@ -110,6 +101,18 @@ export class ModelListFetcher {
         const provider = slot.provider
         if (provider === null || slot.fetching !== null || !this.options.enabled(id, providerId)) continue
         if (lists.cached.get(providerId)?.key !== provider.listingKey()) void this.refresh(id, providerId)
+      }
+    }
+  }
+
+  remerge(): void {
+    for (const [spaceId, lists] of this.spaces) {
+      for (const [providerId, slot] of lists.slots) {
+        const provider = slot.provider
+        if (provider === null) continue
+        const cached = lists.cached.get(providerId)
+        adoptListed(provider, slot.status.source === 'vendor' && cached?.key === provider.listingKey() ? cached.models : null, this.referenceOf(provider))
+        this.options.changed(spaceId, providerId)
       }
     }
   }
@@ -156,10 +159,14 @@ export class ModelListFetcher {
     }
     if (lists.slots.get(provider.id)?.provider !== provider || this.closing.signal.aborted) return
     const fetchedAt = this.options.now()
-    const adopted = adoptListed(provider, listed)
+    const adopted = adoptListed(provider, listed, this.referenceOf(provider))
     lists.cached.set(provider.id, { key, fetchedAt, models: [...listed] })
     this.settle(spaceId, provider, adopted ? { ...CATALOG_ONLY, source: 'vendor', fetchedAt } : { ...CATALOG_ONLY, fetchedAt, problem: 'empty' })
     await this.save(spaceId, lists)
+  }
+
+  private referenceOf(provider: Provider): ReferenceLookup | undefined {
+    return this.options.reference?.(provider)
   }
 
   private settle(spaceId: string, provider: Provider, status: ModelListStatus): void {

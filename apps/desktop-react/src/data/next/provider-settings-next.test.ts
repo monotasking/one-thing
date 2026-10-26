@@ -38,14 +38,14 @@ describe('换形', () => {
       { providers: [card('acme'), card('custom-1', { enabled: false }), card('acme-plan', { family: 'acme' })], models: [{ ...model('custom-1', 'm9'), contextWindow: 128_000, estimated: ['contextWindow', 'maxOutputTokens', 'price'] }] },
       new Set(['acme-plan']),
       {
-        endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', models: [], problem: null }],
+        endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'enable_thinking', models: [], problem: null }],
         options: [{ providerId: 'acme', enabled: true, baseUrl: { value: 'https://relay.test/v1', fallback: 'https://api.acme.test' } }, { providerId: 'custom-1', enabled: false, baseUrl: null }],
         lists: [{ providerId: 'acme', source: 'vendor', fetchedAt: 9, refreshing: false, problem: null, httpStatus: null }],
       },
     )
     expect(catalog.providers.map((one) => [one.id, one.enabled, one.baseUrl, one.custom, one.modelList?.source ?? null])).toEqual([
       ['acme', true, { value: 'https://relay.test/v1', fallback: 'https://api.acme.test' }, null, 'vendor'],
-      ['custom-1', false, null, { baseUrl: 'http://127.0.0.1:8000/v1' }, null],
+      ['custom-1', false, null, { baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'enable_thinking' }, null],
       ['acme-plan', true, null, null, null],
     ])
     expect([catalog.customEndpoints, catalog.toggles]).toEqual([true, true])
@@ -374,15 +374,15 @@ describe('NextProviderSettings 这一家的几口写', () => {
       commands: { refresh: async (input: { providerId?: string }) => { calls.push(`refresh ${input.providerId}`); return { providers: [] } } },
     } as unknown as ContractClient<ModelListContract>
     const endpoints = {
-      queries: { endpoints: async () => ({ endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', models: [], problem: null }] }) },
+      queries: { endpoints: async () => ({ endpoints: [{ id: 'custom-1', name: '本机', baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'none', models: [], problem: null }] }) },
       commands: {
-        add: async (input: { name: string; baseUrl: string }) => {
-          calls.push(`endpoint.add ${input.name} ${input.baseUrl}`)
-          return { id: 'custom-2', name: input.name, baseUrl: input.baseUrl, models: [], problem: null }
+        add: async (input: { name: string; baseUrl: string; thinkingWire?: string }) => {
+          calls.push(`endpoint.add ${input.name} ${input.baseUrl} ${input.thinkingWire}`)
+          return { id: 'custom-2', name: input.name, baseUrl: input.baseUrl, thinkingWire: input.thinkingWire ?? 'none', models: [], problem: null }
         },
-        update: async (input: { id: string; name: string; baseUrl: string }) => {
-          calls.push(`endpoint.update ${input.id} ${input.name} ${input.baseUrl}`)
-          return { id: input.id, name: input.name, baseUrl: input.baseUrl, models: [], problem: null }
+        update: async (input: { id: string; name: string; baseUrl: string; thinkingWire?: string }) => {
+          calls.push(`endpoint.update ${input.id} ${input.name} ${input.baseUrl} ${input.thinkingWire}`)
+          return { id: input.id, name: input.name, baseUrl: input.baseUrl, thinkingWire: input.thinkingWire ?? 'none', models: [], problem: null }
         },
         remove: async (input: { id: string }) => {
           calls.push(`endpoint.remove ${input.id}`)
@@ -411,17 +411,19 @@ describe('NextProviderSettings 这一家的几口写', () => {
     expect(await backend.setBaseUrl('default', 'acme', '   ')).toBe('saved')
     await backend.refreshModels('default', 'acme')
     expect(calls.slice(2)).toEqual(['setBaseUrl acme ftp://x', 'setBaseUrl acme https://relay.test/v1', 'setBaseUrl acme null', 'refresh acme'])
-    expect(backend.catalog.get('default').get().data?.providers.find((one) => one.id === 'custom-1')?.custom).toEqual({ baseUrl: 'http://127.0.0.1:8000/v1' })
+    expect(backend.catalog.get('default').get().data?.providers.find((one) => one.id === 'custom-1')?.custom).toEqual({ baseUrl: 'http://127.0.0.1:8000/v1', thinkingWire: 'none' })
   })
 
-  it('自定义端点:加 = 先建端点、再把钥匙放进它的池子,答新 id;改名改地址一发;删 = 先删它的钥匙、再删端点', async () => {
+  it('自定义端点:加 = 先建端点(带思考怎么开)、再把钥匙放进它的池子,答新 id;改名改地址改思考写法一发(不给思考写法就不改它);删 = 先删它的钥匙、再删端点', async () => {
     const { backend, calls } = fakeServices()
-    expect(await backend.addEndpoint('default', { name: ' 中转 ', baseUrl: ' https://relay.test/v1 ', apiKey: ' sk-relay ' })).toBe('custom-2')
+    expect(await backend.addEndpoint('default', { name: ' 中转 ', baseUrl: ' https://relay.test/v1 ', apiKey: ' sk-relay ', thinkingWire: 'thinking_type' })).toBe('custom-2')
+    expect(await backend.updateEndpoint('default', 'custom-1', { name: '本机 vLLM', baseUrl: 'http://127.0.0.1:9000/v1', thinkingWire: 'chat_template_kwargs' })).toBe(true)
     expect(await backend.updateEndpoint('default', 'custom-1', { name: '本机 vLLM', baseUrl: 'http://127.0.0.1:9000/v1' })).toBe(true)
     await backend.removeEndpoint('default', 'custom-1')
     expect(calls).toEqual([
-      'endpoint.add 中转 https://relay.test/v1', 'credentials.add custom-2 sk-relay',
-      'endpoint.update custom-1 本机 vLLM http://127.0.0.1:9000/v1',
+      'endpoint.add 中转 https://relay.test/v1 thinking_type', 'credentials.add custom-2 sk-relay',
+      'endpoint.update custom-1 本机 vLLM http://127.0.0.1:9000/v1 chat_template_kwargs',
+      'endpoint.update custom-1 本机 vLLM http://127.0.0.1:9000/v1 undefined',
       'credentials.remove k1', 'endpoint.remove custom-1',
     ])
   })

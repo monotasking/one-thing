@@ -18,6 +18,7 @@ import type { AppSettings } from '@shared/ipc/settings'
 import type { SpaceCredentialsSummary, SpaceProviderCredentialSummary } from '@shared/ipc/spaces'
 import { providerSettingsPort } from '../data/provider-settings-port'
 import type { OAuthPush, ProviderSettingsPort } from '../data/provider-settings-port'
+import type { EndpointThinkingWire } from '../data/provider-settings'
 import type { ProviderQuotaPushPayload } from '@shared/contracts/quota'
 import { hasDesktopHost, openExternal } from '../platform/open-external'
 import { createMutation } from '../data/kernel'
@@ -88,6 +89,8 @@ export interface CustomProviderForm {
    * 身上摘掉)。手改「接口类型」会把它清掉 —— 这张表是对着那条线探出来的。
    */
   adapter?: CustomAdapterSpec
+  /** 新后端的自定义端点「思考怎么开」(只有 `endpoint` 那一形的对话框画这一格);缺席 = 不用思考档。 */
+  thinkingWire?: EndpointThinkingWire
 }
 
 /** 一家自定义服务商的方言:`dialect` 优先;没有就按旧的 `apiType` 读(老数据不迁移)。 */

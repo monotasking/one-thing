@@ -96,6 +96,10 @@ export abstract class OpenAIResponsesProvider extends Provider {
     return model !== null && model.thinking.levels.includes('off') ? { reasoning: { effort: 'none' } } : {}
   }
 
+  protected override thinkingShownBody(): Record<string, unknown> {
+    return { reasoning: { summary: 'auto' } }
+  }
+
   private declaresReasoning(modelId: string): boolean {
     const model = this.model(modelId)
     return model !== null && model.thinking.levels.some((level) => level !== 'off')

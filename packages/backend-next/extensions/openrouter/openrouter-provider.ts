@@ -1,11 +1,12 @@
 import type { ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, OpenAIChatProvider, positiveNumber, type ListedModel, type ModelInfo, type ProviderCapabilities } from '@onething/backend-next/extension'
+import { NO_THINKING, OpenAIChatProvider, positiveNumber, type ListedModel, type ListedThinking, type ModelInfo, type ProviderCapabilities } from '@onething/backend-next/extension'
 
 export const OPENROUTER_ATTRIBUTION_HEADERS: Readonly<Record<string, string>> = { 'HTTP-Referer': 'https://onething.app', 'X-Title': 'onething' }
 
 export class OpenRouterVendor extends OpenAIChatProvider {
   readonly id = 'openrouter'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
+  override readonly modelsDevProvider = 'openrouter'
 
   constructor(apiKey: string, fetchImpl?: typeof fetch, baseUrlOverride: string | null = null) {
     super({ baseUrl: 'https://openrouter.ai/api/v1', baseUrlOverride, apiKey, defaultHeaders: OPENROUTER_ATTRIBUTION_HEADERS, ...(fetchImpl ? { fetch: fetchImpl } : {}) })
@@ -22,13 +23,12 @@ export class OpenRouterVendor extends OpenAIChatProvider {
     const perToken = { input: perMillion(pricing.prompt), output: perMillion(pricing.completion) }
     const topProvider = (raw.top_provider ?? {}) as { readonly max_completion_tokens?: unknown }
     const maxOutputTokens = positiveNumber(topProvider.max_completion_tokens) ?? listed.maxOutputTokens
-    const reasons = Array.isArray(raw.supported_parameters) && raw.supported_parameters.includes('reasoning')
     return {
       ...listed,
       ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
       ...(perToken.input === null || perToken.output === null ? {} : { pricePerMillionTokens: { input: perToken.input, output: perToken.output } }),
       inputs: { image: inputs.includes('image'), document: inputs.includes('file') },
-      ...(reasons ? { thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } } : {}),
+      thinking: listedThinkingOf(raw),
     }
   }
 
@@ -54,4 +54,26 @@ export class OpenRouterVendor extends OpenAIChatProvider {
 function perMillion(perToken: unknown): number | null {
   const value = typeof perToken === 'string' ? Number(perToken) : perToken
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value * 1_000_000 * 1e6) / 1e6 : null
+}
+
+const LEVEL_OF_EFFORT: Readonly<Record<string, Exclude<ThinkingLevel, 'off'>>> = { minimal: 'low', low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' }
+
+interface ListedReasoning {
+  readonly supported_efforts?: unknown
+  readonly default_effort?: unknown
+  readonly default_enabled?: unknown
+  readonly mandatory?: unknown
+}
+
+function listedThinkingOf(raw: Readonly<Record<string, unknown>>): ListedThinking {
+  const described = typeof raw.reasoning === 'object' && raw.reasoning !== null ? raw.reasoning as ListedReasoning : null
+  const parameters = Array.isArray(raw.supported_parameters) ? raw.supported_parameters : []
+  if (described === null && !parameters.includes('reasoning')) return { thinks: false }
+  const efforts = Array.isArray(described?.supported_efforts) ? described.supported_efforts : []
+  const offered = new Set(efforts.flatMap((effort) => (typeof effort === 'string' && Object.hasOwn(LEVEL_OF_EFFORT, effort) ? [LEVEL_OF_EFFORT[effort]] : [])))
+  const graded = (['low', 'medium', 'high'] as const).filter((level) => offered.size === 0 || offered.has(level))
+  const switchable = typeof described?.mandatory === 'boolean' ? !described.mandatory : undefined
+  const effort = typeof described?.default_effort === 'string' && Object.hasOwn(LEVEL_OF_EFFORT, described.default_effort) ? LEVEL_OF_EFFORT[described.default_effort] : undefined
+  const wanted = switchable === true && described?.default_enabled === false ? 'off' : effort
+  return { thinks: true, graded, ...(switchable === undefined ? {} : { switchable }), ...(wanted === undefined ? {} : { default: wanted }) }
 }

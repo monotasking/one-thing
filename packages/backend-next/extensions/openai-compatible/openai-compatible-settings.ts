@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { compatibleThinkingWireSchema, type CompatibleThinkingWire } from '@onething/contract/openai-compatible'
+import type { ModelThinking } from '@onething/contract/stages'
 import { NO_THINKING, type ModelInfo } from '@onething/backend-next/extension'
 
 export const OPENAI_COMPATIBLE_SETTINGS_VERSION = 1
@@ -21,7 +23,7 @@ const endpointEntrySchema = z.object({
   name: z.string(),
   baseUrl: z.string(),
   apiKeyEnv: z.string().min(1).optional(),
-  thinkingWire: z.enum(['none', 'reasoning_effort']).default('none'),
+  thinkingWire: compatibleThinkingWireSchema.default('none'),
   models: z.array(modelEntrySchema).default([]),
 })
 
@@ -64,6 +66,7 @@ export interface EndpointPlan {
   readonly id: string
   readonly name: string
   readonly baseUrl: string
+  readonly thinkingWire: CompatibleThinkingWire
   readonly modelIds: readonly string[]
   readonly signature: string
   readonly endpoint: CompatibleEndpoint | null
@@ -73,13 +76,23 @@ export interface EndpointPlan {
 const FREE: ModelInfo['pricePerMillionTokens'] = { input: 0, output: 0 }
 const TEXT_ONLY: ModelInfo['inputs'] = { image: false, document: false }
 
-function modelInfoOf(entry: EndpointEntry['models'][number]): ModelInfo {
+const SWITCH: ModelThinking = { levels: ['off', 'high'], default: 'high' }
+
+export const WIRE_THINKING: Readonly<Record<CompatibleThinkingWire, ModelThinking | null>> = {
+  none: null,
+  reasoning_effort: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' },
+  enable_thinking: SWITCH,
+  thinking_type: SWITCH,
+  chat_template_kwargs: SWITCH,
+}
+
+function modelInfoOf(entry: EndpointEntry['models'][number], wire: CompatibleThinkingWire): ModelInfo {
   return {
     id: entry.id,
     contextWindow: entry.contextWindow,
     maxOutputTokens: entry.maxOutputTokens,
     pricePerMillionTokens: entry.pricePerMillionTokens ?? FREE,
-    thinking: entry.thinking ?? NO_THINKING,
+    thinking: entry.thinking ?? WIRE_THINKING[wire] ?? NO_THINKING,
     inputs: entry.inputs ?? TEXT_ONLY,
   }
 }
@@ -112,8 +125,8 @@ export function planEndpoints(entries: readonly EndpointEntry[]): EndpointPlan[]
       baseUrl: entry.baseUrl,
       apiKeyEnv: entry.apiKeyEnv ?? null,
       thinkingWire: entry.thinkingWire,
-      models: entry.models.map(modelInfoOf),
+      models: entry.models.map((model) => modelInfoOf(model, entry.thinkingWire)),
     }
-    return { id: entry.id, name: entry.name, baseUrl: entry.baseUrl, modelIds: entry.models.map((model) => model.id), signature: JSON.stringify(entry), endpoint, problems }
+    return { id: entry.id, name: entry.name, baseUrl: entry.baseUrl, thinkingWire: entry.thinkingWire, modelIds: entry.models.map((model) => model.id), signature: JSON.stringify(entry), endpoint, problems }
   })
 }

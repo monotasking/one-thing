@@ -66,8 +66,8 @@ const NO_CREDENTIALS: readonly never[] = []
  * 不交就不画:轮换策略(新后端没有可选的策略:出错就按先后换下一把,是后端的规矩不是设置)/ 手填型号 / 改上下文窗口 /
  * 订阅用量。换密钥 / 改备注 / 上下移与旧页一样。头上那颗开关是「在这个工作区启用」(按工作区记,一家的几种接法一起开关;
  * 名册行右键同一个动作);用钥匙接的内置服务商有一格「服务地址(选填)」(中转站),订阅登录的没有;型号表是后端从厂商那边
- * 现拉的(卡头一句说从哪拉的、什么时候,拉不到为什么),卡头一颗「刷新」;左栏底下「＋ 自定义端点」只填名字、地址、钥匙,
- * 端点的地址在详情里改、名字在「编辑这个端点」里改,删在名册行的右键菜单里(连它的钥匙一起删)。新后端有、旧页没有的几样
+ * 现拉的(卡头一句说从哪拉的、什么时候,拉不到为什么),卡头一颗「刷新」;左栏底下「＋ 自定义端点」填名字、地址、钥匙与思考怎么开,
+ * 端点的地址在详情里改、名字与思考怎么开在「编辑这个端点」里改,删在名册行的右键菜单里(连它的钥匙一起删)。新后端有、旧页没有的几样
  * 件上多了一口:停用一把钥匙、查余额、「正在用」(后端说的,一把出错换到下一把时它跟着挪)、一把钥匙或一个账号上次出错的
  * 原因与时刻、退出登录与删除账号分成两项、浏览器跳不回来时贴回调地址、每型的思考档、新会话用哪一型。
  *
@@ -235,11 +235,11 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
           onClose={() => setEndpointDialog({ open: false })}
           onSave={async (form) => {
             if (endpointDialog.editingId) {
-              const saved = await backend.updateEndpoint(spaceId, endpointDialog.editingId, { name: form.name, baseUrl: form.baseUrl })
+              const saved = await backend.updateEndpoint(spaceId, endpointDialog.editingId, { name: form.name, baseUrl: form.baseUrl, thinkingWire: form.thinkingWire ?? 'none' })
               if (saved) setEndpointDialog({ open: false })
               return saved
             }
-            const created = await backend.addEndpoint(spaceId, { name: form.name, baseUrl: form.baseUrl, apiKey: form.apiKey })
+            const created = await backend.addEndpoint(spaceId, { name: form.name, baseUrl: form.baseUrl, apiKey: form.apiKey, thinkingWire: form.thinkingWire ?? 'none' })
             if (created === null) return false
             setEndpointDialog({ open: false })
             setSelectedId(created)
@@ -251,9 +251,9 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
   )
 }
 
-/** 改一个自定义端点时对话框的底本:名字与地址(钥匙在它自己的钥匙池里管,这里空着)。 */
+/** 改一个自定义端点时对话框的底本:名字、地址与思考怎么开(钥匙在它自己的钥匙池里管,这里空着)。 */
 function endpointFormOf(member: ServiceProvider): CustomProviderForm {
-  return { name: member.name, description: '', dialect: DEFAULT_CUSTOM_DIALECT, baseUrl: member.custom?.baseUrl ?? '', apiKey: '', model: '', modelsUrl: '', headers: [] }
+  return { name: member.name, description: '', dialect: DEFAULT_CUSTOM_DIALECT, baseUrl: member.custom?.baseUrl ?? '', apiKey: '', model: '', modelsUrl: '', headers: [], thinkingWire: member.custom?.thinkingWire ?? 'none' }
 }
 
 /**

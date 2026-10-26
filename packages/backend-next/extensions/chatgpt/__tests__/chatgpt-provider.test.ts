@@ -169,4 +169,10 @@ describe('ChatGPTPlanProvider', () => {
     expect((await rejection(unauthorized.provider.streamTurn(turn(), sink))).status).toBe(401)
     expect([unauthorized.seen.length, unauthorized.access.rejections]).toEqual([1, 1])
   })
+
+  it('按账号拉回来的型号单价一律记 0(订阅额度内,不让 models.dev 那一层的按量单价盖过来);models.dev 里对 openai', async () => {
+    const provider = new ChatGPTPlanProvider(new RotatingAccess(), async () => new Response(JSON.stringify({ object: 'list', data: [{ id: 'gpt-6.2-nova', object: 'model' }] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(await provider.listModels(new AbortController().signal)).toEqual([{ id: 'gpt-6.2-nova', pricePerMillionTokens: { input: 0, output: 0 } }])
+    expect(provider.modelsDevProvider).toBe('openai')
+  })
 })

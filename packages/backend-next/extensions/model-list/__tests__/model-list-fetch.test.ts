@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { NO_THINKING, Provider, ProviderHttpError, type ListedModel, type ModelInfo, type ProviderCapabilities, type ProviderStreamResult } from '@onething/backend-next/extension'
 import { ExtensionStorageSpace } from '@onething/backend-next/storage'
 import { noopLogger } from '@onething/backend-next/logging'
-import { MODEL_LIST_FILE, ModelListFetcher } from '../model-list-fetch.js'
+import { MODEL_LIST_FILE, MODEL_LIST_FILE_VERSION, ModelListFetcher } from '../model-list-fetch.js'
 
 const KNOWN: ModelInfo = { id: 'known', contextWindow: 64_000, maxOutputTokens: 4_000, pricePerMillionTokens: { input: 1, output: 2 }, thinking: { levels: ['off', 'high'], default: 'high' }, inputs: { image: true, document: false } }
 
@@ -72,7 +72,7 @@ describe('ModelListFetcher:每个空间一家服务商一份现拉的模型列�
     const provider = new ListingProvider('k1')
     subject.attach('default', provider)
     expect(ids(provider)).toEqual(['known'])
-    await subject.openSpace('default', await storageWith({ version: 1, lists: { vendor: { key: 'k1', fetchedAt: 1_234, models: [{ id: 'known' }, { id: 'cached-new' }] } } }))
+    await subject.openSpace('default', await storageWith({ version: MODEL_LIST_FILE_VERSION, lists: { vendor: { key: 'k1', fetchedAt: 1_234, models: [{ id: 'known' }, { id: 'cached-new' }] } } }))
     expect(provider.calls).toBe(0)
     expect(ids(provider)).toEqual(['known', 'cached-new'])
     expect(subject.status('default', 'vendor')).toEqual({ source: 'vendor', fetchedAt: 1_234, refreshing: false, problem: null, httpStatus: null })
@@ -80,7 +80,7 @@ describe('ModelListFetcher:每个空间一家服务商一份现拉的模型列�
 
   it('钥匙或地址变了(listingKey 对不上):登记时去拉,滤掉嵌入、与资料表合并、存盘、发两次 changed(开始拉、拉完)', async () => {
     const { subject, changes } = fetcher()
-    const storage = await storageWith({ version: 1, lists: { vendor: { key: 'old', fetchedAt: 1, models: [{ id: 'stale' }] } } })
+    const storage = await storageWith({ version: MODEL_LIST_FILE_VERSION, lists: { vendor: { key: 'old', fetchedAt: 1, models: [{ id: 'stale' }] } } })
     await subject.openSpace('default', storage)
     const provider = new ListingProvider('new')
     provider.answer = async () => [{ id: 'known' }, { id: 'fresh' }, { id: 'text-embedding-3' }]
@@ -91,7 +91,7 @@ describe('ModelListFetcher:每个空间一家服务商一份现拉的模型列�
     expect(provider.model('known')).toEqual(KNOWN)
     expect(provider.model('fresh')).toEqual({ id: 'fresh', contextWindow: 128_000, maxOutputTokens: 8_192, pricePerMillionTokens: { input: 0, output: 0 }, thinking: NO_THINKING, inputs: { image: false, document: false }, estimated: ['contextWindow', 'maxOutputTokens', 'price'] })
     expect(subject.status('default', 'vendor')).toMatchObject({ source: 'vendor', fetchedAt: 5_000, problem: null, refreshing: false })
-    expect(await storage.readJson('derived', MODEL_LIST_FILE)).toEqual({ version: 1, lists: { vendor: { key: 'new', fetchedAt: 5_000, models: [{ id: 'known' }, { id: 'fresh' }, { id: 'text-embedding-3' }] } } })
+    expect(await storage.readJson('derived', MODEL_LIST_FILE)).toEqual({ version: MODEL_LIST_FILE_VERSION, lists: { vendor: { key: 'new', fetchedAt: 5_000, models: [{ id: 'known' }, { id: 'fresh' }, { id: 'text-embedding-3' }] } } })
     expect(changes).toEqual(['default/vendor', 'default/vendor'])
   })
 
