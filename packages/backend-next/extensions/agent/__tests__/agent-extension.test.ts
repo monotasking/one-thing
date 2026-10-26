@@ -86,6 +86,17 @@ describe('agent 定义扩展', () => {
     })
   })
 
+  it('agent.forSession:会话按种类定出那一格,答那一格此刻用的那只(内置的 builtin 为真);激活了目录里的就答它', async () => {
+    const agent = client.of(agentContract)
+    const coding = await backend.sessions.create({ workdir: root })
+    const chat = await backend.sessions.create({})
+    expect(await agent.queries.forSession({ sessionId: coding.id })).toEqual({ kind: 'coding', name: 'coding', builtin: true })
+    expect(await agent.queries.forSession({ sessionId: chat.id })).toEqual({ kind: 'chat', name: 'chat', builtin: true })
+    await agent.commands.activate({ kind: 'coding', name: 'coder' })
+    expect(await agent.queries.forSession({ sessionId: coding.id })).toEqual({ kind: 'coding', name: 'coder', builtin: false })
+    await expect(agent.queries.forSession({ sessionId: 'ghost' })).rejects.toMatchObject({ code: 'SESSION_NOT_FOUND' })
+  })
+
   it('激活到 coding 那一格的 agent 决定模型、system 开头一段与工具面;会话账本里定了模型的优先;那一格传 null 回到内置 coding;新文件靠 reload,改文件自动重读', async () => {
     const agent = client.of(agentContract)
     await expect(agent.commands.activate({ kind: 'coding', name: 'nope' })).rejects.toMatchObject({ code: 'AGENT_NOT_FOUND' })

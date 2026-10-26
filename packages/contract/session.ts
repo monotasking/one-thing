@@ -73,6 +73,24 @@ export const permissionCardSchema = z.object({
 
 export type PermissionCard = z.infer<typeof permissionCardSchema>
 
+export const toolCatalogItemSchema = z.object({
+  name: z.string(),
+  kind: z.enum(['tool', 'set']),
+  tier: z.enum(['resident', 'on-demand']),
+  description: z.string(),
+  origin: z.string(),
+  members: z.array(z.string()),
+  onSurface: z.boolean(),
+  loaded: z.boolean(),
+})
+
+export type ToolCatalogItem = z.infer<typeof toolCatalogItemSchema>
+
+export interface EnvironmentSources {
+  readonly system: readonly { readonly id: string; readonly text: string; readonly by: string }[]
+  readonly turn: readonly { readonly key: string; readonly by: string }[]
+}
+
 export const partChunkSignalSchema = z.object({
   sessionId: z.string(),
   runId: z.string(),
@@ -204,6 +222,16 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       description: '会话环境:下一次 TurnSetup 读的那一份',
       input: sessionIdInput,
       output: z.custom<SessionEnvironment>(),
+    },
+    environmentSources: {
+      description: '下一次请求会带上的说明原文与来源:system 是拼好的 system 各段(按发出去的次序,含核心按工具面加的工具用法段 tools),turn 是每轮块的 key(原文在 environment 的 promptTurn);by 是放进去的一方 —— ext:<扩展 id>(跑 environment 变换时记下,同一个 id 两只扩展都追加时记后一只),核心自己加的是 core。turnSetup 一轮里临时换掉的 system 不算',
+      input: sessionIdInput,
+      output: z.custom<EnvironmentSources>(),
+    },
+    tools: {
+      description: '工具目录(界面的 @ 菜单与「这一轮带了什么」用):登记表里的每只工具,加上含按需工具的集合,按名字排。tier 是常驻还是按需(集合里有按需工具就算按需);description 是给模型看的说明(集合是空串);origin 是登记它的一方(core 或 ext:<扩展 id>);members 是集合展开出的工具 id(工具是空数组);onSurface 是它此刻在这个会话的工具面上(集合要成员全在);loaded 是这个会话点名加载过它或含它的集合(集合要按需成员全加载过)。loadable 为假时这个会话不能按需加载(agent 的工具挑选里没有 tools_load,或登记表里没有按需工具):点名照样记下,但不进工具面',
+      input: sessionIdInput,
+      output: z.object({ loadable: z.boolean(), items: z.array(toolCatalogItemSchema) }),
     },
     pendingPermissions: {
       description: '待答的权限卡;alwaysLabel 不为 null 的卡多一个选项「以后不再问」(按钮上写 alwaysLabel,答 always)',

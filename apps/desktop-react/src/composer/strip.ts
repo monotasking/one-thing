@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { StatusDotTone } from '../ui/StatusDot'
 
 /**
  * 输入框顶上的一条「条 + 抽屉」(正本 `docs/todo-2026-09.md` §5.2)。
@@ -36,6 +37,8 @@ export type StripIndicator =
   | { readonly kind: 'progress'; readonly value: number }
   /** 一条通知的级别记号(A2-c,agent 会话横条):图标 + 状态色,状态色只上图标不换底。 */
   | { readonly kind: 'notice'; readonly severity: 'info' | 'warning' | 'error' }
+  /** 一颗状态点(10-26,后台命令那一条:有在跑的是 `ok`,全都退出了是 `idle`)。画法归 `ui/StatusDot`。 */
+  | { readonly kind: 'dot'; readonly tone: StatusDotTone }
 
 export interface StripBarModel {
   readonly indicator: StripIndicator

@@ -88,12 +88,14 @@ export class BackgroundCommands {
     return { stopped: true, command: entry.row }
   }
 
-  async clear(sessionId: string): Promise<{ stopped: number; removed: number }> {
-    const entries = [...(this.bySession.get(sessionId)?.values() ?? [])]
+  async clear(sessionId: string, exitedOnly = false): Promise<{ stopped: number; removed: number }> {
+    const kept = this.bySession.get(sessionId)
+    const entries = [...(kept?.values() ?? [])].filter((entry) => !exitedOnly || entry.row.status === 'exited')
     const running = entries.filter((entry) => entry.row.status === 'running')
     for (const entry of running) entry.launch.kill()
     await Promise.all(running.map((entry) => entry.settled))
-    this.bySession.delete(sessionId)
+    for (const entry of entries) kept?.delete(entry.row.number)
+    if (kept?.size === 0) this.bySession.delete(sessionId)
     await Promise.all(entries.map((entry) => fs.rm(entry.row.outputFile, { force: true }).catch((err: unknown) => {
       this.options.log.warn('background output file could not be removed', { sessionId, number: entry.row.number, err })
     })))

@@ -6,7 +6,7 @@
  * 新会话列表本身归 `gate:next-sessions`(它的 ⑫ 只留项目行亮点灭那一条,项目视图那一面归这只门)。
  *
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(假服务商)。预建一个项目与两个线程(甲 卡住、乙 空闲),然后:
- *  ① 打开项目:没记过的项目抽屉开着、停在看板;**挤**形(会话叶 ≥ 892):抽屉宽 = `--project-drawer-w`、左边贴着主聊天、
+ *  ① 打开项目:没记过的项目抽屉开着、停在看板;**挤**形(会话叶 ≥ 892):抽屉宽 = `--side-drawer-w`、左边贴着主聊天、
  *    右边到叶边,主聊天让出这么宽;顶带右端那枚开关按下着、右上角亮点(甲卡住);
  *  ② 收起:开关一点 → 抽屉宽 0、那一条边线透明、整格 inert,主聊天长回整片叶宽;主聊天的 DOM 节点没换;
  *  ③ 开线程显示成工具卡:往项目主聊天发 `!tool thread_open`(指令让新线程自己 `thread_blocked`)→ 主聊天里一张
@@ -58,8 +58,8 @@ function tokenPx(name) {
   if (!hit) throw new Error(`tokens.css 里 --${name} 不是 px`)
   return Number(hit[1])
 }
-const DRAWER_W = tokenPx('project-drawer-w')
-const OVERLAY_BELOW = tokenPx('project-drawer-overlay-below')
+const DRAWER_W = tokenPx('side-drawer-w')
+const OVERLAY_BELOW = tokenPx('side-drawer-overlay-below')
 const LABEL_FS = tokenPx('fs-label')
 
 const DICTS = ['zh', 'en'].map((lang) => readFileSync(path.join(appRoot, `src/i18n/${lang}.ts`), 'utf-8'))
@@ -269,7 +269,7 @@ async function main() {
     const squeezed = await settleDrawer(page)
     await shot(page, '01-drawer-open')
     check(squeezed.open && !squeezed.inert && squeezed.page === 'board', '抽屉开着、停在看板那一页', `open=${squeezed.open} page=${squeezed.page}`)
-    check(near(squeezed.drawer.width, DRAWER_W), `抽屉宽 = --project-drawer-w ${DRAWER_W}(量到 ${squeezed.drawer.width})`)
+    check(near(squeezed.drawer.width, DRAWER_W), `抽屉宽 = --side-drawer-w ${DRAWER_W}(量到 ${squeezed.drawer.width})`)
     check(
       squeezed.position !== 'absolute' && near(squeezed.drawer.left, squeezed.main.right) && near(squeezed.drawer.right, squeezed.frame.right)
         && near(squeezed.drawer.top, squeezed.main.top) && near(squeezed.drawer.bottom, squeezed.main.bottom),

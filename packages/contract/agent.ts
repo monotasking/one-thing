@@ -41,6 +41,11 @@ export const agentContract = defineContract('agent', 'agent 定义:agent 分五�
       input: z.object({ spaceId: z.string().min(1).optional() }),
       output: z.object({ dir: z.string(), active: agentActiveSchema, agents: z.array(agentCardSchema) }),
     },
+    forSession: {
+      description: '一个会话此刻用哪只 agent:kind 是按会话定出的那一格,name 是那只的名字,builtin 为真是内置那只(激活的那只用不了而回退的也算内置)',
+      input: z.object({ sessionId: z.string().min(1) }),
+      output: z.object({ kind: agentKindSchema, name: z.string(), builtin: z.boolean() }),
+    },
   },
   signals: {},
   errors: {

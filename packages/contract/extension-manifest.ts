@@ -33,6 +33,7 @@ export interface ExtensionManifest {
   readonly storage?: ExtensionStorageSpec
   readonly settings?: ExtensionSettingsSpec
   readonly channels?: readonly string[]
+  readonly environment?: { readonly system?: Readonly<Record<string, string>>; readonly turn?: Readonly<Record<string, string>> }
 }
 
 export const EXTENSION_ID_PATTERN = /^[a-z][a-z0-9-]*$/

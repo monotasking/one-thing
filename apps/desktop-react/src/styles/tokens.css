@@ -692,23 +692,36 @@
   --expose-dir-option-h: 42px;
   --expose-dir-list-max-h: min(40vh, calc(var(--expose-dir-option-h) * 7));
   /*
-   * 项目视图(S4-b 笔 5b 立;10-25 方案一改成右边一条能收没的抽屉,样例页 `docs/ui-proposals-2026-10-25.html` 方案一):
-   *   --project-drawer-w      抽屉开着时的宽(收着是 0,连一条边框都没有)
-   *   --project-drawer-shift  抽屉里的内容进场时从右边移进来多远(样例页原样 16;收起反过来)
+   * 聊天右边那条抽屉的外壳(`ui/SideDrawer`;10-25 方案一的项目抽屉立的形,10-26 第二个消费者「这一轮给 AI 带了什么」
+   * 出现时抬进库,样例页 `docs/ui-proposals-2026-10-25.html` 方案一):
+   *   --side-drawer-w      抽屉开着时的宽(收着是 0,连一条边框都没有)
+   *   --side-drawer-shift  抽屉里的内容进场时从右边移进来多远(样例页原样 16;收起反过来)
+   *   --side-drawer-overlay-below  会话叶比这窄时抽屉改成**盖在**聊天右边(带阴影),不再挤:样例页的门槛是
+   *                           窗宽 1140,这里换成会话叶自己的宽 = 1140 − 侧栏 248 = 892(挤压纪律:判据是这块面自己
+   *                           有多宽,不是窗口)。`@container` 条件里写不了 var(),所以 `ui/SideDrawer.module.css`
+   *                           里那句条件是它的字面量 —— 两处同一事实,单测钉着(`ui/__tests__/side-drawer-css.test.ts`)
+   */
+  --side-drawer-w: 360px;
+  --side-drawer-shift: 16px;
+  --side-drawer-overlay-below: 892px;
+  /*
+   * 上下文明细抽屉(10-26,`content/session-context/`,外壳是上面那一节):
+   *   --session-context-source-max  一行里「来自 X」那一格最宽多少(它不弯腰,长了截断;弯腰的是名字)
+   *   --session-context-text-max    点开的原文最高多少(再长自己滚,不把整条抽屉撑长)
+   *   --session-context-who-key-w   「谁在回答」那张表左边那一列的宽
+   */
+  --session-context-source-max: 120px;
+  --session-context-text-max: 240px;
+  --session-context-who-key-w: 64px;
+  /*
+   * 项目视图(S4-b 笔 5b 立;10-25 方案一改成右边一条能收没的抽屉,外壳是上面那一节):
    *   --project-page-shift    翻到线程页时看板那一页往左让出去多远(样例页原样 28,同时淡出)
    *   --project-toggle-dot-inset  顶带右端那枚开关右上角那颗「有线程要处理」的点的位置
-   *   --project-drawer-overlay-below  会话叶比这窄时抽屉改成**盖在**主聊天右边(带阴影),不再挤:样例页的门槛是
-   *                           窗宽 1140,这里换成会话叶自己的宽 = 1140 − 侧栏 248 = 892(挤压纪律:判据是这块面自己
-   *                           有多宽,不是窗口)。`@container` 条件里写不了 var(),所以 `session-asides.module.css`
-   *                           里那句条件是它的字面量 —— 两处同一事实,单测钉着(`project-drawer-css.test.ts`)
    *   --project-row-pad-top / --project-row-pad-bottom  看板一行的上 / 下内边距(样例页原样 6 / 7)
    *   --project-title-lh      看板一行第一行字的行高(行首记号与它对齐)
    *   --project-inline-gap    短号与标题之间那一小格
    */
-  --project-drawer-w: 360px;
-  --project-drawer-shift: 16px;
   --project-page-shift: 28px;
-  --project-drawer-overlay-below: 892px;
   /* 顶带右端那枚开关右上角那颗点离钮的上 / 右边多远(点压在钮的角上)。 */
   --project-toggle-dot-inset: 4px;
   --project-row-pad-top: 6px;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
-import type { SessionBlob, SessionBudget, SessionStatus } from '@onething/contract/session'
+import type { EnvironmentSources, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
@@ -20,7 +20,7 @@ import { SessionEnvironmentState, type ThinkingOf } from './session-environment.
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
-import { landingProblem, landingRejection, modelHistoryOf } from './session-model-view.js'
+import { composeSystem, landingProblem, landingRejection, modelHistoryOf } from './session-model-view.js'
 import { NOTICE_SIGNAL, fileNoticeTargetsOf, permissionNoticeOf, relayTargetsOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
 import { Run, setupTurn, type RunAbortedBy, type RunRead, type RunResult } from './session-run.js'
@@ -250,6 +250,20 @@ export class Session {
 
   environment(): SessionEnvironment {
     return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo(), background: this.deps.background.facts(this.id) })
+  }
+
+  environmentSources(): EnvironmentSources {
+    const environment = this.environment()
+    const by = this.environmentState.sources()
+    const { attribution } = composeSystem(environment.systemPrompt, environment.promptSystem, this.deps.toolkit.usage(environment.tools))
+    return {
+      system: attribution.system.map(({ name, text }) => ({ id: name, text, by: by.get(environment.systemPrompt.mode === 'replace' ? 'systemPrompt' : `promptSystem.${name}`) ?? 'core' })),
+      turn: environment.promptTurn.map(({ key }) => ({ key, by: by.get(`promptTurn.${key}`) ?? 'core' })),
+    }
+  }
+
+  tools(): { loadable: boolean; items: readonly ToolCatalogItem[] } {
+    return this.deps.toolkit.catalog(this.environment().tools, this.state.meta.loadedTools ?? [])
   }
 
   async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {

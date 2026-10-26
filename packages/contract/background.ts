@@ -33,8 +33,8 @@ export const backgroundContract = defineContract('background', '后台命令:bas
       output: z.object({ stopped: z.boolean(), command: backgroundCommandSchema }),
     },
     clear: {
-      description: '清掉一个会话的全部后台命令:在跑的先停掉,然后删掉全部条目与它们的输出文件;答停了几条、删了几条',
-      input: sessionInput,
+      description: '清掉一个会话的后台命令:在跑的先停掉,然后删掉条目与它们的输出文件;给 exitedOnly: true 只清已经退出的(在跑的不动);答停了几条、删了几条',
+      input: sessionInput.extend({ exitedOnly: z.boolean().optional() }).strict(),
       output: z.object({ stopped: z.number(), removed: z.number() }),
     },
   },

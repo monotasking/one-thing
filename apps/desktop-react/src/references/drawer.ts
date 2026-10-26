@@ -63,11 +63,14 @@ export interface PickInput {
 export function buildPickView(inputs: readonly PickInput[]): PickView {
   const groups: PickGroup[] = []
   let offset = 0
+  /* `always` 说的是「这一列只有我这一组时,组头说整列是什么」:别的组有行的时候(10-26 `@` 下多了「工具」一组),
+   * 空着的那一组只剩一个孤零零的组头,不画。 */
+  const anyHits = inputs.some((input) => input.kind.source && input.result.hits.length > 0)
   for (const { kind, result } of inputs) {
     const source = kind.source
     if (!source) continue
     const hits = result.hits
-    if (hits.length === 0 && !source.group?.always) continue
+    if (hits.length === 0 && (!source.group?.always || anyHits)) continue
     const entries = hits.map((hit) => ({ row: source.row(hit), hit }))
     groups.push({
       kindId: kind.id,

@@ -16,6 +16,8 @@ export class ExtensionConflictError extends Error {
 
 export type WrittenBy = Map<string, string>
 
+const appendedKey = (item: unknown): string => String((item as { id?: unknown; key?: unknown } | null)?.id ?? (item as { key?: unknown } | null)?.key ?? item)
+
 export function mergePatch<S extends Stage>(
   stage: S,
   current: StageData[S],
@@ -35,6 +37,7 @@ export function mergePatch<S extends Stage>(
       if (!Array.isArray(value)) throw new ExtensionPatchError(extensionId, stage, field, '只能追加,要给数组')
       if (value.length === 0) continue
       next[field] = [...(next[field] as readonly unknown[]), ...value]
+      for (const item of value as readonly unknown[]) writtenBy.set(`${field}.${appendedKey(item)}`, extensionId)
       changed.push(field)
       continue
     }

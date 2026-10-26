@@ -103,6 +103,8 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     return c.json({ records: await (await open(input.sessionId)).records({ after: input.after ?? 0 }) })
   })
   app.post('/api/session/environment', zValidator('json', queries.environment.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environment()))
+  app.post('/api/session/environmentSources', zValidator('json', queries.environmentSources.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environmentSources()))
+  app.post('/api/session/tools', zValidator('json', queries.tools.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).tools()))
   app.post('/api/session/pendingPermissions', zValidator('json', queries.pendingPermissions.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).pendingPermissions().map((p) => ({ ...p, effects: [...p.effects] }))))
   app.post('/api/session/inFlight', zValidator('json', queries.inFlight.input, invalidInput), async (c) => {
     const input = c.req.valid('json')

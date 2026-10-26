@@ -1,0 +1,239 @@
+/*
+ * 上下文明细抽屉的身子(10-26;三张状态表在 `SessionContextDrawer.tsx` 文件头,外壳是 `ui/SideDrawer`)。数一律经 tokens
+ * (`--session-context-*` 那一节);一行恰有一个弯腰件(名字),来源与占比不弯腰(挤压纪律律一),结构行只截断不换行。
+ */
+
+/* ── 页头:一条顶带高,与主聊天顶上那条带同一条中线。 ── */
+.head {
+  flex: none;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 身子自己滚(超量);滚到头不带着聊天区滚。 */
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-2) var(--sp-4) var(--sp-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lead {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+.usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.usageLine {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.usageValue {
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 一节:节名(写叫什么)+ 可选的「?」+ 这一节占多少。 ── */
+.section {
+  display: flex;
+  flex-direction: column;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: var(--ls-section);
+  color: var(--text-3);
+}
+
+.sectionTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.none {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+/* ── 谁在回答:两列的小表。 ── */
+.who {
+  display: grid;
+  grid-template-columns: var(--session-context-who-key-w) minmax(0, 1fr);
+  row-gap: var(--sp-1);
+  column-gap: var(--sp-3);
+  margin: 0;
+  font-size: var(--fs-label);
+}
+
+.whoRow {
+  display: contents;
+}
+
+.whoKey {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.whoValue {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 一块:箭头、名字(弯腰件)、来自谁、占比;能展开的整行是一颗结构性按钮。 ── */
+.item {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-1);
+  font-size: var(--fs-label);
+  color: var(--text-1);
+  text-align: left;
+  transition: background-color var(--dur) var(--ease);
+}
+
+button.row:hover {
+  background: var(--st-hover);
+}
+
+/* 不能展开的那一种:箭头那一格空出来,名字与上下几行对齐。 */
+.rowStatic {
+  padding-left: calc(var(--sp-2) + var(--icon-xs) + var(--sp-2));
+}
+
+.chevron {
+  flex: none;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  color: var(--text-4);
+  transition: transform var(--dur-settle) var(--ease);
+}
+
+.row[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source {
+  flex: none;
+  max-width: var(--session-context-source-max);
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowShare {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 点开的原文:AI 看到的那几个字原样(保留换行),封顶自己滚。 */
+.text {
+  max-height: var(--session-context-text-max);
+  margin: var(--sp-1) 0 var(--sp-2) calc(var(--sp-2) + var(--icon-xs) + var(--sp-2));
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+  border-radius: var(--r-1);
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 1.6;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 工具:按来源一组。 ── */
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.group + .group {
+  margin-top: var(--sp-2);
+}
+
+.sourceHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  min-height: var(--row-h);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.groupName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

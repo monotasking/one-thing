@@ -1,0 +1,66 @@
+/*
+ * 聊天右边那条抽屉的外壳(`ui/SideDrawer`;三张状态表在 `SideDrawer.tsx` 文件头)。数一律经 tokens:宽与位移在
+ * `--side-drawer-*` 那一节,时长借动效表里已有的两档(`--dur-land` 形变 180 / `--dur-enter` 出场 140),动效档在
+ * `motion.css` 里把它们归零。
+ */
+
+/* ── 外壳:宽 0 ↔ --side-drawer-w。收着时连那一条边线都是透明的。 ── */
+.drawer {
+  position: relative;
+  flex: none;
+  width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: inset var(--bw-1) 0 0 transparent;
+  transition:
+    width var(--dur-land) var(--ease-out),
+    box-shadow var(--dur-land) var(--ease-out);
+}
+
+.drawer[data-open] {
+  width: var(--side-drawer-w);
+  box-shadow: inset var(--bw-1) 0 0 var(--line-1);
+}
+
+/*
+ * 窄会话叶:**盖**在聊天右边,不再挤(判词在 tokens.css `--side-drawer-overlay-below`)。`@container` 条件里写不了
+ * var(),这个字面量与那一格 token 是同一事实的两处,`ui/__tests__/side-drawer-css.test.ts` 钉着。层级只比聊天区里那块
+ * 浮着的输入框高一格(同为 `--z-sticky`,DOM 在它之后),它压的是这一片会话叶里的东西,不是一层浮层。
+ */
+@container session-aside (width < 892px) {
+  .drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sticky);
+  }
+
+  .drawer[data-open] {
+    box-shadow:
+      var(--sh-3),
+      inset var(--bw-1) 0 0 var(--line-1);
+  }
+}
+
+/* 身子定宽,贴着外壳的左边:外壳从 0 长到满宽的那一段里,身子是被「露出来」的,字不跟着折行。 */
+.inner {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--side-drawer-w);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateX(var(--side-drawer-shift));
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    transform var(--dur-land) var(--ease-out);
+}
+
+.drawer[data-open] .inner {
+  opacity: 1;
+  transform: none;
+}

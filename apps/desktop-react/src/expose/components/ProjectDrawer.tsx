@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { ChevronLeft, PanelRight, X } from '../../components/icons'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
-import { LAND_MS, SETTLE_MS } from '../../components/motion'
+import { SETTLE_MS } from '../../components/motion'
 import { PermissionPill } from '../../composer/components/PermissionPill'
 import { ChatStream } from '../../content/ChatStream'
 import { sendChatMessage } from '../../data/chat-source'
@@ -16,6 +16,7 @@ import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
+import { SideDrawer } from '../../ui/SideDrawer'
 import { StatusDot } from '../../ui/StatusDot'
 import { Tooltip } from '../../ui/Tooltip'
 import { threadLabel, threadLineOf } from '../project-board-model'
@@ -43,13 +44,13 @@ import s from './ProjectDrawer.module.css'
  * ── ① 生命周期 ─────────────────────────────────────────────────────────────
  *  · 挂载:会话叶外框在场(新后端)且这条会话是项目时,外框挂上这只抽屉;中央区 / 分屏 / 架子 / 浮窗里的会话叶同一件,
  *    抽屉跟着会话叶走,换宿主不重挂(外框不变)。换会话 = 会话叶那一格重挂,它跟着。
- *  · 开 / 收不挂卸外壳:外壳(`<aside>`,宽 0 ↔ 360 的那一格)一直在;**身子**(两页)只在开着、以及收起之后那一段
- *    收的动画(`--dur-land` 的 JS 镜像 `LAND_MS`)里挂着,收完卸掉 —— 线程页里那片聊天流不该在看不见的时候还订着一台机器。
+ *  · 开 / 收不挂卸外壳:外壳是库件 `ui/SideDrawer`(宽 0 ↔ 360 的那一格,一直在);**身子**(两页)只在开着、以及收起
+ *    之后那一段收的动画里挂着,收完卸掉(件自己管)—— 线程页里那片聊天流不该在看不见的时候还订着一台机器。
  *  · 翻页:看板页一直挂着;线程页在翻到某个线程时挂上,翻回看板之后留一段翻页动画(`SETTLE_MS`)再卸。换一个线程 =
  *    线程页按线程 id 重挂(那片聊天流本来就是另一条会话)。
  *  · 线程页中间是线程自己的过程:**同一只 `ChatStream`**,它自己经 `chat-source` 登记表给那条线程会话取一台机器
  *    (挂上时租、卸下时还,停靠池里留着,再翻回来不重载);不写第二个渲染器。
- *  · 两种形:会话叶 ≥ `--project-drawer-overlay-below`(892)时**挤**(抽屉占 360,主聊天让出这么宽、正文列重新居中);
+ *  · 两种形:会话叶 ≥ `--side-drawer-overlay-below`(892)时**挤**(抽屉占 360,主聊天让出这么宽、正文列重新居中);
  *    更窄时**盖**(抽屉绝对定位压在主聊天右边、带 `--sh-3` 的影子,主聊天一个像素都不让)。判据是会话叶自己的宽
  *    (`@container session-aside`),形一换只换样式,DOM 不动。
  *  · 记账:开没开、停在哪一页按会话记在本机(`expose/project-drawer.ts`);没记过的会话按「开着、停在看板」算。
@@ -103,20 +104,6 @@ const setThreadStatus = createMutation<{ threadId: string; state: 'completed' | 
 // 那一发的「在飞」账是这个模块实例的(热更换掉这只模块时清掉,复用它自己那一口 `reset`)。
 if (import.meta.hot) import.meta.hot.dispose(() => setThreadStatus.reset())
 
-/** 开着的时候是它;收起之后还留 `ms` 毫秒(收的动画放完)再答 false。 */
-function useHeldWhile(on: boolean, ms: number): boolean {
-  const [held, setHeld] = useState(on)
-  useEffect(() => {
-    if (on) {
-      setHeld(true)
-      return
-    }
-    const timer = setTimeout(() => setHeld(false), ms)
-    return () => clearTimeout(timer)
-  }, [on, ms])
-  return on || held
-}
-
 /** 此刻翻到的那个线程;翻回看板之后还留 `ms` 毫秒(翻页动画放完)。 */
 function useHeldThread(thread: string | null, ms: number): string | null {
   const [held, setHeld] = useState(thread)
@@ -145,7 +132,6 @@ export function ProjectDrawer({ sessionId }: { sessionId: string }) {
    */
   const known = useSidebar((st) => (view.thread ? st.cards.has(view.thread) || Boolean(st.threads.get(sessionId)?.has(view.thread)) : false))
   const thread = view.open && view.thread !== null && known ? view.thread : null
-  const bodyShown = useHeldWhile(view.open, LAND_MS)
   const pageThread = useHeldThread(thread, SETTLE_MS)
   /*
    * 翻页的动画只在抽屉**本来就开着**时放:收着的时候从主聊天点一个线程,抽屉直接开在那一页上(样例页同一手),
@@ -195,38 +181,27 @@ export function ProjectDrawer({ sessionId }: { sessionId: string }) {
   return (
     <FocusScope scope="projectDrawer" owner={sessionId} rootRef={rootRef} inert={!view.open} onEscape={onEscape} restingTarget={restingTarget}>
       {({ scopeProps }) => (
-        <aside
-          {...scopeProps}
-          className={s.drawer}
-          data-testid="project-drawer"
-          data-open={view.open || undefined}
-          aria-label={t('projectView.boardLabel')}
-          inert={!view.open}
-        >
-          <div className={s.inner}>
-            {bodyShown && (
-              <div className={s.pages} data-page={thread ? 'thread' : 'board'} data-slide={slide || undefined}>
-                <section className={`${s.page} ${s.boardPage}`} data-drawer-page="board" inert={thread !== null}>
-                  <header className={s.head}>
-                    <h2 className={s.headTitle}>{t('projectView.board')}</h2>
-                    <IconButton icon={X} size="sm" label={t('projectView.drawerHide')} testId="project-drawer-close" onClick={close} />
-                  </header>
-                  <BoardList projectId={sessionId} onOpen={openThread} />
-                </section>
-                {pageThread && (
-                  <ThreadPage
-                    key={pageThread}
-                    projectId={sessionId}
-                    threadId={pageThread}
-                    current={thread === pageThread}
-                    onBack={back}
-                    onClose={close}
-                  />
-                )}
-              </div>
+        <SideDrawer {...scopeProps} open={view.open} data-testid="project-drawer" aria-label={t('projectView.boardLabel')}>
+          <div className={s.pages} data-page={thread ? 'thread' : 'board'} data-slide={slide || undefined}>
+            <section className={`${s.page} ${s.boardPage}`} data-drawer-page="board" inert={thread !== null}>
+              <header className={s.head}>
+                <h2 className={s.headTitle}>{t('projectView.board')}</h2>
+                <IconButton icon={X} size="sm" label={t('projectView.drawerHide')} testId="project-drawer-close" onClick={close} />
+              </header>
+              <BoardList projectId={sessionId} onOpen={openThread} />
+            </section>
+            {pageThread && (
+              <ThreadPage
+                key={pageThread}
+                projectId={sessionId}
+                threadId={pageThread}
+                current={thread === pageThread}
+                onBack={back}
+                onClose={close}
+              />
             )}
           </div>
-        </aside>
+        </SideDrawer>
       )}
     </FocusScope>
   )

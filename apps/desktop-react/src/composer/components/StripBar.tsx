@@ -1,5 +1,6 @@
 import { ButtonBase } from '../../ui/ButtonBase'
 import { Progress } from '../../ui/Progress'
+import { StatusDot } from '../../ui/StatusDot'
 import { ChevronDown, CircleAlert, Info, TriangleAlert } from '../../components/icons'
 import { Tooltip } from '../../ui/Tooltip'
 import type { StripBarModel } from '../strip'
@@ -36,6 +37,7 @@ export function StripBar({ bar, open, onToggle }: {
     >
       {indicator.kind === 'spinner' && <span className={s.spinner} aria-hidden="true" />}
       {indicator.kind === 'done' && <span className={s.doneDot} aria-hidden="true" />}
+      {indicator.kind === 'dot' && <StatusDot tone={indicator.tone} />}
       {glyph && (
         <glyph.Icon
           className={`${s.noticeGlyph} ${glyph.className}`}

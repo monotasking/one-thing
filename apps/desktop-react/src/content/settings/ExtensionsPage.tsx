@@ -11,6 +11,7 @@ import {
 import { extensionsBackend } from '../../data/extensions-source'
 import { focusElement } from '../../focus/target'
 import { isMessageKey, resolveLang, useT, type TFn } from '../../i18n'
+import { extensionDisplayName } from '../../data/extension-name'
 import { useStageStore } from '../../stage/store'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
@@ -82,12 +83,6 @@ export function ExtensionsPage() {
 }
 
 /* ── 字典 ──────────────────────────────────────────────────────────────── */
-
-/** 一只扩展在界面上叫什么:字典里有就用字典(中英成对),没有就用清单里的名字。 */
-function nameOf(t: TFn, row: Pick<ExtensionRowFacts, 'id' | 'name'>): string {
-  const key = `extension.${row.id}.name`
-  return isMessageKey(key) ? t(key) : row.name || row.id
-}
 
 /** 字典里那只扩展的某一句(`summary` / `usage`);没有答 undefined。 */
 function sentenceOf(t: TFn, id: string, which: 'summary' | 'usage'): string | undefined {
@@ -216,7 +211,7 @@ function ExtensionRow({
 }) {
   const t = useT()
   const timeOf = useTimeOf()
-  const name = nameOf(t, row)
+  const name = extensionDisplayName(t, row)
   const summary = sentenceOf(t, row.id, 'summary')
   const condition = conditionWords(t, row.condition, timeOf, Date.now())
   return (
@@ -304,7 +299,7 @@ function ExtensionDetail({ backend, id, onBack }: { backend: ExtensionsBackend; 
   }, [rows, row, onBack])
 
   if (!row) return null
-  const name = nameOf(t, row)
+  const name = extensionDisplayName(t, row)
   const summary = sentenceOf(t, row.id, 'summary')
   const condition = conditionWords(t, row.condition, timeOf, Date.now())
   const reason = row.condition.kind === 'ok' ? null : row.condition.reason

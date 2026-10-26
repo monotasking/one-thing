@@ -75,6 +75,7 @@ export interface ExtensionListRow {
   readonly status: ExtensionStatus
   readonly reason: string | null
   readonly health: ExtensionHealthRow
+  readonly environment?: ExtensionManifest['environment']
 }
 
 interface LoadedExtension {
@@ -307,11 +308,10 @@ export class ExtensionHost {
     return current
   }
 
-  transformSync<S extends 'environment'>(stage: S, data: StageData[S], ctx: StageContext): StageData[S] {
+  transformSync<S extends 'environment'>(stage: S, data: StageData[S], ctx: StageContext, writtenBy: WrittenBy = new Map()): StageData[S] {
     const spec = STAGES[stage]
     const surface: ExtensionSurface = `transform:${stage}`
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
-    const writtenBy: WrittenBy = new Map()
     for (const { id, fn, extension } of this.handlers(stage, 'transforms')) {
       if (this.health.admit(id, surface) !== 'run') continue
       const started = this.clock.now()
@@ -472,7 +472,7 @@ export class ExtensionHost {
 
   private rowOf(extension: LoadedExtension): ExtensionListRow {
     const manifest = extension.definition.manifest
-    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id) }
+    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id), ...(manifest.environment === undefined ? {} : { environment: manifest.environment }) }
   }
 
   private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, extension: LoadedExtension, ctx: StageContext): StageData[S] {

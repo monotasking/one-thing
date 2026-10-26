@@ -1148,7 +1148,8 @@ async function stepModelsAndMeter({ page, record, readings }) {
   const meter = await waitFor('读数卡上「上下文」与「花费」两行都有数,环知道窗口', () => page.evaluate((shown) => {
     const panel = document.querySelector('[data-pane-on] [data-testid="composer-panel"]')
     const card = panel?.parentElement?.querySelector('[class*="meterCard"]') ?? document.querySelector('[data-pane-on] [class*="meterCard"]')
-    const ring = document.querySelector('[data-pane-on] [role="img"][class*="ctxRing"]')
+    // 新后端下圆环是一颗钮(点一下钉住卡、卡上多一颗「明细」,10-26);名字照旧在 aria-label 上。
+    const ring = document.querySelector('[data-pane-on] [class*="ctxRing"][aria-label]')
     if (!card || !ring) return undefined
     const rows = Array.from(card.querySelectorAll('[class*="meterRow"]')).map((row) => ({
       key: row.querySelector('[class*="meterKey"]')?.textContent ?? '',

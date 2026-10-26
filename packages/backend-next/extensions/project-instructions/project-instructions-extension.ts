@@ -10,6 +10,7 @@ export const projectInstructionsExtension = defineExtension({
     name: '项目说明',
     version: '0.0.0',
     description: '系统提示的 project 段:工作目录根下 AGENTS.md(没有就 CLAUDE.md)的全文,封顶 16KB;文件改了段就变(整个缓存前缀重置一次),换目录就换;子目录的说明文件不读。它大而稳,所以进系统提示而不是每轮的环境块(request-composition.md §2)。',
+    environment: { system: { [PROJECT_SYSTEM_SEGMENT]: '项目说明' } },
   },
   activate(api) {
     const blocks = new Map<string, string | null>()

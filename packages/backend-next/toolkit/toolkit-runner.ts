@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import type { ToolCatalogItem } from '@onething/contract/session'
 import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
@@ -131,6 +132,23 @@ export class Toolkit {
 
   private onDemandOnly(ids: readonly string[]): readonly string[] {
     return ids.filter((id) => this.tools.get(id)?.tool.tier === 'on-demand')
+  }
+
+  catalog(surface: readonly string[], loaded: readonly string[]): { loadable: boolean; items: readonly ToolCatalogItem[] } {
+    const on = new Set(surface)
+    const named = new Set(loaded)
+    const loadedIds = new Set(this.resolve(loaded).tools)
+    const item = (name: string, kind: ToolCatalogItem['kind'], description: string, origin: string, members: readonly string[]): ToolCatalogItem => {
+      const ids = kind === 'set' ? members : [name]
+      const onDemand = this.onDemandOnly(ids)
+      return {
+        name, kind, tier: onDemand.length > 0 ? 'on-demand' : 'resident', description, origin, members: [...members],
+        onSurface: ids.length > 0 && ids.every((id) => on.has(id)), loaded: named.has(name) || (onDemand.length > 0 && onDemand.every((id) => loadedIds.has(id))),
+      }
+    }
+    const tools = this.sorted().map(({ tool, origin }) => item(tool.id, 'tool', tool.spec().description, origin, []))
+    const sets = [...this.sets.values()].map(({ set, origin }) => item(set.id, 'set', '', origin, this.resolve([set.id]).tools)).filter((entry) => entry.tier === 'on-demand')
+    return { loadable: on.has(this.loader.id), items: [...tools, ...sets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }
   }
 
   surface(ids?: readonly string[]): readonly ToolSpec[] {

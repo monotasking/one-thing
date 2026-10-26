@@ -41,6 +41,7 @@ function stableJson(value: unknown): string {
 
 export class SessionEnvironmentState {
   private last: SessionEnvironment | null = null
+  private lastSources: ReadonlyMap<string, string> = new Map()
   private recomputes = 0
 
   constructor(private readonly options: SessionEnvironmentStateOptions) {}
@@ -58,6 +59,10 @@ export class SessionEnvironmentState {
 
   recomputeCount(): number {
     return this.recomputes
+  }
+
+  sources(): ReadonlyMap<string, string> {
+    return this.lastSources
   }
 
   private compute(inputs: EnvironmentInputs, inputsHash: string): SessionEnvironment {
@@ -83,13 +88,15 @@ export class SessionEnvironmentState {
       promptSystem: appendable(),
       promptTurn: appendable(),
     }
+    const writtenBy = new Map<string, string>()
     const transformed = this.options.stages.transformSync('environment', base, {
       sessionId: inputs.meta.id,
       spaceId: inputs.meta.spaceId,
       runId: null,
       signal: new AbortController().signal,
       log: this.options.log,
-    })
+    }, writtenBy)
+    this.lastSources = new Map([...writtenBy].map(([field, id]) => [field, `ext:${id}`]))
     const surface = this.options.toolkit.withLoaded(transformed.tools, inputs.loadedTools)
     if (surface.unknown.length > 0) this.options.log.warn('loaded tools are no longer registered', { sessionId: inputs.meta.id, unknown: surface.unknown })
     const ledgerFacts = {

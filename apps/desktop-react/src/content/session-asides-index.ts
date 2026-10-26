@@ -4,5 +4,7 @@
  */
 // S4-b 笔 5b → 10-25 方案一:项目会话右边那条能收没的抽屉(看板 + 就地看线程)、顶带右端的开关、主聊天里的线程工具卡。
 import '../expose/components/project-asides'
+// 10-26:聊天右边那条「上下文明细」抽屉(读数环 →「明细」开出来)。
+import './session-context/session-context-asides'
 
 export { SessionAsideFrame, SessionAsideToggles } from './session-asides'

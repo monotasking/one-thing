@@ -353,6 +353,12 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    */
   projectDrawer: { id: 'projectDrawer', kind: 'region', labelKey: 'focus.scope.projectDrawer' },
   /*
+   * 聊天右边那条「上下文明细」抽屉(10-26,读数环 →「明细」开出来)。一条会话一份实例,owner = 那条会话的 id。
+   * **三件声明**:落点是收起钮(实例答);认 Esc = 收起(实例侧 `onEscape`);没有局部键。行为档 `region`,与项目抽屉
+   * 同一条判词:它是聊天旁边一块并列的面,Tab 走得出去,没有「点外面就关」。
+   */
+  sessionContext: { id: 'sessionContext', kind: 'region', labelKey: 'sessionContext.title' },
+  /*
    * 拼贴树里的一片叶(W1)。行为档 `region` —— 它是一块能接键盘的面,不是一层
    * Placement 宿主:Tab 走得出去、Esc 不缺省认领(叶没有「关自己」这回事,
    * 关一格 tab 是 ⌘W 那条**显式**的键)。

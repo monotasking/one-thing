@@ -12,6 +12,9 @@ export function backgroundRoutes(background: BackgroundCommands): Hono {
     const input = c.req.valid('json')
     return c.json(await background.stop(input.sessionId, input.number))
   })
-  app.post('/api/background/clear', zValidator('json', commands.clear.input, invalidInput), async (c) => c.json(await background.clear(c.req.valid('json').sessionId)))
+  app.post('/api/background/clear', zValidator('json', commands.clear.input, invalidInput), async (c) => {
+    const input = c.req.valid('json')
+    return c.json(await background.clear(input.sessionId, input.exitedOnly === true))
+  })
   return app
 }

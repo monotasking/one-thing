@@ -131,12 +131,12 @@ describe('新后端下 B 组不画、不响', () => {
     expect(screen.queryByTestId('settings-nav-extensions')).toBeNull()
   })
 
-  it('输入框顶条表:ACP 那一条走旧接口(新后端下不出现),执行状态那一条什么都不要', () => {
+  it('输入框顶条表:ACP 那一条走旧接口(新后端下不出现),执行状态那一条什么都不要,后台命令那一条要 background(10-26)', () => {
     const requires = Object.fromEntries(COMPOSER_STRIPS.map((strip) => [strip.id, strip.requires]))
-    expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC })
+    expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC, background: 'background' })
   })
 
-  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git、目录 workspace),别的不是 LEGACY_RPC 就是什么都不要', () => {
+  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git、目录 workspace、后台命令 background),别的不是 LEGACY_RPC 就是什么都不要', () => {
     const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
     expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
       files: 'workspace',
@@ -155,7 +155,7 @@ describe('新后端下 B 组不画、不响', () => {
       usage: 'cost',
       workspace: 'credentials',
     })
-    expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual([])
+    expect(COMPOSER_STRIPS.filter((strip) => real(strip.requires)).map((strip) => strip.id)).toEqual(['background'])
   })
 
   it('反证:已接上的瓦认的是它说的那份契约 —— 新后端没挂 session / terminal / git / workspace / spaces 时它们也不画', () => {

@@ -47,6 +47,12 @@ describe('装配:组就是种类', () => {
     expect(view.note).toBe('composer.noMatch')
   })
 
+  it('自述 `always` 的那一组空着、别的组有行时不画(只剩一个组头是噪音,10-26)', () => {
+    const view = buildPickView([input('file', [], 'ready', { key: 'composer.headFiles', always: true }), input('tool', ['mcp:echo'])])
+    expect(view.groups.map((g) => g.kindId)).toEqual(['tool'])
+    expect(view.note).toBeNull()
+  })
+
   it('扁平序 = 各组顺次相连(键盘位与 applyPick 的下标都按它算)', () => {
     const view = buildPickView([input('command', ['/new', '/cd']), input('skill', ['/skill:a'])])
     expect(view.groups.map((g) => g.offset)).toEqual([0, 2])

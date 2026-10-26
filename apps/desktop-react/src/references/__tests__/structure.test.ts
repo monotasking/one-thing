@@ -134,6 +134,7 @@ describe('② 注册表', () => {
     expect(referenceKindList().map((k) => k.id)).toEqual([
       'file',
       'dir',
+      'tool',
       'command',
       'skill',
       'plugin',
@@ -245,7 +246,7 @@ describe('③ 陌生能力演练:@ 一条会话', () => {
     const ids = referencePickKinds()
       .filter((k) => k.source!.trigger === '@')
       .map((k) => k.id)
-    expect(ids).toEqual(['file', 'session'])
+    expect(ids).toEqual(['file', 'tool', 'session'])
 
     const view = buildPickView([
       {

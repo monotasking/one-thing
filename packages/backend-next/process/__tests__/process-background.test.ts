@@ -123,6 +123,29 @@ describe('后台命令登记表', () => {
     expect(await background.clear('nobody')).toEqual({ stopped: 0, removed: 0 })
   })
 
+  it('clear exitedOnly:只删已经退出的条目与输出文件,在跑的不停不删、编号不动;一条都不剩时整个会话清空', async () => {
+    const running = fakeCommand('a', 'sleep 30', 101)
+    const done = fakeCommand('a', 'true', 102)
+    const first = await startWithFile(running)
+    const second = await startWithFile(done)
+    done.exit({ exitCode: 0, signal: null })
+    await waitFor(() => background.list('a')[1].status === 'exited')
+    const changes: string[] = []
+    background.onChanged((sessionId) => { changes.push(sessionId) })
+    expect(await background.clear('a', true)).toEqual({ stopped: 0, removed: 1 })
+    expect(running.kills()).toBe(0)
+    expect(background.list('a').map((row) => [row.number, row.status])).toEqual([[1, 'running']])
+    await expect(fs.access(first.outputFile)).resolves.toBeUndefined()
+    await expect(fs.access(second.outputFile)).rejects.toThrow()
+    expect(changes).toEqual(['a'])
+    expect(await background.clear('a', true)).toEqual({ stopped: 0, removed: 0 })
+    running.exit({ exitCode: 1, signal: null })
+    await waitFor(() => background.list('a')[0].status === 'exited')
+    expect(await background.clear('a', true)).toEqual({ stopped: 0, removed: 1 })
+    expect(background.list('a')).toEqual([])
+    expect(background.start(fakeCommand('a', 'next', 103).launch).number).toBe(3)
+  })
+
   it('dispose:杀掉全部在跑的,等它们退出', async () => {
     const commands = [fakeCommand('a', 'x', 1), fakeCommand('b', 'y', 2)]
     for (const command of commands) background.start(command.launch)

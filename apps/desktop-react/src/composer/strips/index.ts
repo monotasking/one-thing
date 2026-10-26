@@ -2,12 +2,13 @@ import type { ComposerStrip, StripBarModel } from '../strip'
 import { useBackendHas } from '../../platform/backend-capabilities'
 import { statusStrip } from './status'
 import { agentStrip } from './agent'
+import { backgroundStrip } from './background'
 
 /**
  * 输入框顶条的登记表。**顺序固定**:每条的 `useBar` 是 hook,Composer 每次渲染按这张表的
  * 顺序逐条调用 —— 表是模块级常量、运行时不增不减,hook 的调用次序因此恒定。
  */
-export const COMPOSER_STRIPS: readonly ComposerStrip[] = [statusStrip, agentStrip]
+export const COMPOSER_STRIPS: readonly ComposerStrip[] = [statusStrip, agentStrip, backgroundStrip]
   .slice()
   .sort((a, b) => a.order - b.order)
 

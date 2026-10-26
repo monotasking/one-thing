@@ -28,6 +28,8 @@
 import './kinds/file'
 /* 目录:与文件同一次取数的两种结果,所以它**没有**自己那一列(判词在它文件头)。 */
 import './kinds/dir'
+/* 按需工具(10-26):`@` 下文件之后的一组,选中就加载(判词在它文件头)。排在文件后面:`@` 最常引的是文件,回车不该先撞上一只加载了就卸不掉的工具。 */
+import './kinds/tool'
 import './kinds/command'
 import './kinds/skill'
 import './kinds/plugin'

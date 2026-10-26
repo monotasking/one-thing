@@ -1,11 +1,16 @@
 import { useShallow } from 'zustand/react/shallow'
 import { useT } from '../../i18n'
 import type { TFn } from '../../i18n'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import type { Ref, RefObject } from 'react'
 import { quotaQuery, useMeterView, useQuotaFacts } from '../../data/meter-source'
 import { useComposerSessionId } from '../session-context'
 import type { MeterView, QuotaFacts } from '../../data/meter-source'
 import { Tooltip } from '../../ui/Tooltip'
+import { Button } from '../../ui/Button'
+import { ButtonBase } from '../../ui/ButtonBase'
+import { useFloatDismiss, useFloatOwner } from '../../ui/float'
+import { FocusScope } from '../../focus/FocusScope'
 import {
   quotaAmountText,
   quotaBalanceOf,
@@ -76,7 +81,18 @@ export function withAgentUsage(view: MeterView, usage: AgentUsage | null): Meter
  * **拿不到的数是缺席,不是 0**。窗口不知道时环画成一串点(不是一圈空环 ——
  * 那与 0% 长得一样);卡上那些算不出来的行直接不出现。
  */
-export function ContextRing({ onEnter, onLeave }: { onEnter: () => void; onLeave: () => void }) {
+export function ContextRing({ onEnter, onLeave, onPress, pressed = false, ringRef }: {
+  onEnter: () => void
+  onLeave: () => void
+  /**
+   * 给了它,圆环是一颗钮:点一下把读数卡钉住(卡上多一颗「明细」,10-26)。不给 = 老样子,只是悬停出卡的把手。
+   * 给不给由编排点问数据层(这台后端答不答得出明细),这一件不认识新旧。
+   */
+  onPress?: () => void
+  /** 卡此刻钉着没有(`aria-expanded`)。 */
+  pressed?: boolean
+  ringRef?: Ref<HTMLButtonElement>
+}) {
   const t = useT()
   /* 这块面板对着哪条会话 —— 由 `Composer` 下发(W5-c-2/3)。 */
   const sessionId = useComposerSessionId()
@@ -92,37 +108,14 @@ export function ContextRing({ onEnter, onLeave }: { onEnter: () => void; onLeave
    * 只换**底圈**的颜色,悬停即见原因。判据在 `providers/quota.ts` 一处。 */
   const quotaWarn = quotaWarns(quotaFacts?.quota)
 
-  return (
-    <span
-      className={s.ctxRing}
-      data-quota-warn={quotaWarn ? '' : undefined}
-      /* 压缩中:弧脉动(皮肤在 CSS 里,这里只说事实)。压完 / 失败这一格自己消失 ——
-       * 判据是账本上那条 marker 的 status,不需要谁来「关掉」它。 */
-      data-compacting={compacting.on ? '' : undefined}
-      /* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex --
-       * 刻意的。这个圆环是「悬停出读数明细」的那个把手,role="img" 说的是它**画的是什么**
-       * (一圈用量),tabIndex=0 给的是**键盘用户同样的那一眼**(onFocus/onBlur 与
-       * onMouseEnter/onMouseLeave 一一对应)。规则说非交互元素不该可 tab —— 一般对,
-       * 但那正好会把键盘用户唯一的入口拆掉。不改成 role="button":它不执行任何动作,
-       * 报成按钮是对读屏软件说谎。 */
-      tabIndex={0}
-      role="img"
-      /* 读屏软件听见的也得是实话:不知道用量时说的是「未知」,不是「0%」;
-       * 压缩中那一句也要说出来 —— 脉动是给眼睛看的,读屏软件得听见同一件事。 */
-      aria-label={
-        compacting.on
-          ? pct === null
-            ? t('composer.contextUnknownCompacting')
-            : t('composer.contextCompacting')
-          : pct === null
-            ? t('composer.contextUnknown')
-            : t('composer.context')
-      }
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
-      onFocus={onEnter}
-      onBlur={onLeave}
-    >
+  const label = compacting.on
+    ? pct === null
+      ? t('composer.contextUnknownCompacting')
+      : t('composer.contextCompacting')
+    : pct === null
+      ? t('composer.contextUnknown')
+      : t('composer.context')
+  const svg = (
       <svg
         width={RING_BOX}
         height={RING_BOX}
@@ -157,6 +150,55 @@ export function ContextRing({ onEnter, onLeave }: { onEnter: () => void; onLeave
           />
         )}
       </svg>
+  )
+
+  if (onPress) {
+    /* 结构件(裸钮三类判第③类):一圈读数,皮肤是这一行自己的;悬停 / 聚焦照旧出卡,点一下钉住。 */
+    return (
+      <ButtonBase
+        ref={ringRef}
+        className={`${s.ctxRing} ${s.ctxRingButton}`}
+        data-quota-warn={quotaWarn ? '' : undefined}
+        data-compacting={compacting.on ? '' : undefined}
+        aria-label={label}
+        aria-expanded={pressed}
+        aria-haspopup="dialog"
+        data-testid="composer-context-ring"
+        onMouseEnter={onEnter}
+        onMouseLeave={onLeave}
+        onFocus={onEnter}
+        onBlur={onLeave}
+        onClick={onPress}
+      >
+        {svg}
+      </ButtonBase>
+    )
+  }
+
+  return (
+    <span
+      className={s.ctxRing}
+      data-quota-warn={quotaWarn ? '' : undefined}
+      /* 压缩中:弧脉动(皮肤在 CSS 里,这里只说事实)。压完 / 失败这一格自己消失 ——
+       * 判据是账本上那条 marker 的 status,不需要谁来「关掉」它。 */
+      data-compacting={compacting.on ? '' : undefined}
+      /* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex --
+       * 刻意的。这个圆环是「悬停出读数明细」的那个把手,role="img" 说的是它**画的是什么**
+       * (一圈用量),tabIndex=0 给的是**键盘用户同样的那一眼**(onFocus/onBlur 与
+       * onMouseEnter/onMouseLeave 一一对应)。规则说非交互元素不该可 tab —— 一般对,
+       * 但那正好会把键盘用户唯一的入口拆掉。不改成 role="button":它不执行任何动作,
+       * 报成按钮是对读屏软件说谎。 */
+      tabIndex={0}
+      role="img"
+      /* 读屏软件听见的也得是实话:不知道用量时说的是「未知」,不是「0%」;
+       * 压缩中那一句也要说出来 —— 脉动是给眼睛看的,读屏软件得听见同一件事。 */
+      aria-label={label}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+      onFocus={onEnter}
+      onBlur={onLeave}
+    >
+      {svg}
     </span>
   )
 }
@@ -331,7 +373,8 @@ export function meterRowsOf(
   return rows
 }
 
-export function MeterCard({ open }: { open: boolean }) {
+/** 卡上的几行与卡底那行灰字(悬停出来的卡与钉住的卡读同一份)。`open` = 卡此刻在屏上(那一眼问一次配额)。 */
+function useMeterCard(open: boolean): { rows: MeterRow[]; failure: string | null } {
   const t = useT()
   /* 与环同一条会话(W5-c-3):卡是环悬停出来的那一张,分子分母必须同源。 */
   const sessionId = useComposerSessionId()
@@ -346,8 +389,13 @@ export function MeterCard({ open }: { open: boolean }) {
     if (open && quotaKey) quotaQuery.get(quotaKey).invalidate()
   }, [open, quotaKey])
 
+  return { rows, failure }
+}
+
+function MeterRows({ rows, failure }: { rows: MeterRow[]; failure: string | null }) {
+  const t = useT()
   return (
-    <div className={open ? `${s.meterCard} ${s.meterOn}` : s.meterCard}>
+    <>
       {rows.map((r) =>
         r.wide ? (
           <div key={r.id ?? r.key} className={s.meterRow}>
@@ -375,6 +423,60 @@ export function MeterCard({ open }: { open: boolean }) {
           <span className={s.quotaFoot}>{t('meter.quotaFailed')}</span>
         </Tooltip>
       )}
+    </>
+  )
+}
+
+export function MeterCard({ open }: { open: boolean }) {
+  const card = useMeterCard(open)
+  return (
+    <div className={open ? `${s.meterCard} ${s.meterOn}` : s.meterCard}>
+      <MeterRows rows={card.rows} failure={card.failure} />
     </div>
+  )
+}
+
+/**
+ * **钉住的读数卡**(10-26):点读数环钉住,卡上多一颗「明细」(打开聊天右边的「上下文明细」抽屉)。它是一块附属浮层:
+ * 不压遮罩,点外面就收(点环本身算在卡里 —— 环是它的主人,再点一下是收起而不是「先收再开」),Esc 收起,焦点进卡里那颗
+ * 钮、收起时回到环上(响应链 `popover` 作用域白送)。悬停出来的那张卡在钉住时不画,两张不叠。
+ */
+export function MeterPop({ ringRef, onClose, onDetails }: {
+  ringRef: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+  onDetails: () => void
+}) {
+  const t = useT()
+  const card = useMeterCard(true)
+  const ref = useRef<HTMLDivElement>(null)
+  useFloatDismiss(ref, onClose)
+  useFloatOwner(ringRef, ref)
+  return (
+    <FocusScope
+      scope="popover"
+      rootRef={ref}
+      activateOnMount
+      restingTarget={() => ref.current?.querySelector<HTMLElement>('[data-testid="composer-context-details"]') ?? null}
+      onEscape={() => {
+        onClose()
+        return true
+      }}
+    >
+      {({ scopeProps }) => (
+        <div
+          {...scopeProps}
+          className={`${s.meterCard} ${s.meterOn}`}
+          role="dialog"
+          aria-label={t('composer.context')}
+          tabIndex={-1}
+          data-testid="composer-context-card"
+        >
+          <MeterRows rows={card.rows} failure={card.failure} />
+          <Button size="sm" variant="ghost" className={s.contextDetails} onClick={onDetails} data-testid="composer-context-details">
+            {t('sessionContext.open')}
+          </Button>
+        </div>
+      )}
+    </FocusScope>
   )
 }

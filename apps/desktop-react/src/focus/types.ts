@@ -68,6 +68,8 @@ export type FocusScopeId =
   | 'dock'
   // 项目会话右边那条抽屉(10-25 方案一)。一条项目会话一份实例,owner = 那条会话的 id。
   | 'projectDrawer'
+  // 聊天右边那条「上下文明细」抽屉(10-26)。一条会话一份实例,owner = 那条会话的 id。
+  | 'sessionContext'
   // 拼贴树里的一片叶(W1)。同一个 id 会有**好几份实例**:叶根一份(owner = 叶 id,
   // 它拿 ⌘W、也是跟焦的落点),每一格 tab 的内容层各一份(owner = refId,
   // 只为「看不见的那一格从活动路径上摘掉」而存在)。

@@ -61,10 +61,11 @@ const ALL_IDS: readonly FocusScopeId[] = [
   'dialog',
   'menu',
   'palette',
+  'sessionContext',
 ]
 
 describe('FOCUS_SCOPES 封闭表', () => {
-  it('30 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格),一格不多一格不少', () => {
+  it('31 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格,上下文明细是第 31 格),一格不多一格不少', () => {
     expect(FOCUS_SCOPE_LIST.map((s) => s.id).sort()).toEqual([...ALL_IDS].sort())
   })
 

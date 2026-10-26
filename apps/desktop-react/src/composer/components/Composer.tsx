@@ -5,6 +5,8 @@ import { ChevronDown, resolveIcon } from '../../components/icons'
 import { DEV_COMMANDS } from '../data'
 import { mergeCommands, useBuiltinCommands, useCommandsSource } from '../../data/commands-source'
 import { useMeterSource } from '../../data/meter-source'
+import { sessionContextBackend } from '../../data/session-context'
+import { openSessionContext } from '../../content/session-context/session-context-drawer'
 import { useAcpSessionState } from '../../data/acp-session-state-source'
 import { choiceNameOf, claimsOfState } from '../agent-claims'
 import { useSkillsSource } from '../../data/skills-source'
@@ -44,7 +46,7 @@ import { ComposerInput } from './ComposerInput'
 import type { ComposerInputHandle } from './ComposerInput'
 import { DrawerModelPicker } from './DrawerModelPicker'
 import { DrawerPickList } from './DrawerPickList'
-import { ContextRing, MeterCard } from './MeterCard'
+import { ContextRing, MeterCard, MeterPop } from './MeterCard'
 import { PermissionPill } from './PermissionPill'
 import { StripBar } from './StripBar'
 import { findComposerStrip, useComposerStripBars } from '../strips'
@@ -268,6 +270,14 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [meterOpen, setMeterOpen] = useState(false)
+  /*
+   * 读数卡钉住(10-26):这台后端答得出「上下文明细」时圆环是一颗钮,点一下钉住卡、卡上多一颗「明细」(开聊天右边那条抽屉)。
+   * 答不出(旧后端)或还是草稿(没有会话)时圆环照旧只是悬停的把手 —— 判据是数据层交没交那一格,这里没有新旧分支。
+   */
+  const [meterPinned, setMeterPinned] = useState(false)
+  const ringRef = useRef<HTMLButtonElement>(null)
+  const canShowDetails = sessionId !== '' && sessionContextBackend().context !== undefined
+  useEffect(() => setMeterPinned(false), [sessionId])
 
   /* 命令表是**两条切线共用的一件事实**(抽屉要拿它筛候选,发送要拿它认命令),
    * 所以合表留在编排点:内置那七条是编译期常量,插件与技能两半由抽屉懒拉进各自的
@@ -502,7 +512,17 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
       {({ scopeProps }) => (
     <div className={s.wrap}>
       <div className={s.anchor}>
-        <MeterCard open={meterOpen} />
+        <MeterCard open={meterOpen && !meterPinned} />
+        {meterPinned && (
+          <MeterPop
+            ringRef={ringRef}
+            onClose={() => setMeterPinned(false)}
+            onDetails={() => {
+              setMeterPinned(false)
+              openSessionContext(sessionId)
+            }}
+          />
+        )}
         <AttachmentStack />
 
         {/*
@@ -765,6 +785,9 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                         void refreshMeter(sessionId)
                       }}
                       onLeave={() => setMeterOpen(false)}
+                      onPress={canShowDetails ? () => setMeterPinned((pinned) => !pinned) : undefined}
+                      pressed={meterPinned}
+                      ringRef={ringRef}
                     />
 
                     {/*

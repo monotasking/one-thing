@@ -367,6 +367,10 @@ describe('不变量:段 → 句子 → 段,往返不变', () => {
       { kind: 'linkRef', href: 'https://e.com/spec' },
       { kind: 'linkRef', href: 'https://e.com/spec', title: 'RFC 9110 §15' },
     ],
+    tool: [
+      { kind: 'tool', name: 'mcp:github' },
+      { kind: 'tool', name: 'mcp__github__issues_list' },
+    ],
   }
 
   it('出站写标签的每一种都覆盖到了(加一种忘了写样本 → 这一条红)', () => {
