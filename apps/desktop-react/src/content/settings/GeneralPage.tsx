@@ -3,6 +3,7 @@ import { Section } from './Section'
 import { Segmented } from '../../ui/Segmented'
 import { Switch } from '../../ui/Switch'
 import { AsyncButton } from '../../ui/AsyncButton'
+import { HelpTip } from '../../ui/HelpTip'
 import { useMutation, useQuery } from '../../data/kernel'
 import {
   BACKEND_UPTIME_TICK_MS,
@@ -21,8 +22,8 @@ import s from './Settings.module.css'
 
 /**
  * 设置 ·「通用」页。语言 + 工作目录占位 + 后端那几行(第④步批 2b:「退出后继续运行」开关、后端状态行与
- * 「重启后端」;批 4 加一行「网关跟着后端运行」的说明;只在看得见后端进程的客户端上画,判据 `canSeeBackendProcess()`
- * 一处 —— 浏览器壳不画)。
+ * 「重启后端」;批 4 加过一行「网关跟着后端运行」的说明,10-26 按文案规矩并进那只开关旁的「?」:退出后微信会不会断,
+ * 正是那只开关管的事;只在看得见后端进程的客户端上画,判据 `canSeeBackendProcess()` 一处 —— 浏览器壳不画)。
  *
  * 从 `SettingsMock.tsx` 原样搬来的一节(2026-09-13 分页),**逻辑一行没改**。
  * 选项表只存 key,渲染时才翻译 —— 表是常量,文案是当下的语言,两件事分开。
@@ -79,16 +80,19 @@ function BackendRows() {
 
   const line = backendStatusLine(state, now)
   const notOwned = state?.ownedByDesktop === false
-  const keepRunningHint = saving.error
+  const keepRunningProblem = saving.error
     ? t('backend.keepRunningSaveFailed')
-    : keepRunning.error && keepRunning.data === undefined ? t('backend.keepRunningLoadFailed') : t('backend.keepRunningHint')
+    : keepRunning.error && keepRunning.data === undefined ? t('backend.keepRunningLoadFailed') : null
 
   return (
     <>
       <div className={s.settingRow} data-testid="backend-keep-running">
         <div>
-          <div className={s.settingRowLabel}>{t('backend.keepRunning')}</div>
-          <div className={s.settingRowHint}>{keepRunningHint}</div>
+          <div className={`${s.settingRowLabel} ${s.withHelp}`}>
+            {t('backend.keepRunning')}
+            <HelpTip content={t('backend.keepRunningHelp')} />
+          </div>
+          {keepRunningProblem ? <div className={s.settingRowHint}>{keepRunningProblem}</div> : null}
         </div>
         <Switch
           label={t('backend.keepRunning')}
@@ -96,14 +100,6 @@ function BackendRows() {
           disabled={keepRunning.data === undefined || saving.pending}
           onChange={(on) => { void saveKeepRunningMutation.run(on) }}
         />
-      </div>
-
-      {/* 网关跟着后端运行(第④步批 4):开关在不在这里,先把「退出时会一起断」这件事说清。 */}
-      <div className={s.settingRow} data-testid="gateway-runs-in-backend">
-        <div>
-          <div className={s.settingRowLabel}>{t('gateway.title')}</div>
-          <div className={s.settingRowHint}>{t('gateway.runsInBackend')}</div>
-        </div>
       </div>
 
       {line ? (

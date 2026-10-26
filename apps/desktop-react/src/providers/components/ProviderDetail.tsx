@@ -1,4 +1,5 @@
 import { Button } from '../../ui/Button'
+import { HelpTip } from '../../ui/HelpTip'
 import { Segmented } from '../../ui/Segmented'
 import { Switch } from '../../ui/Switch'
 import { Tooltip } from '../../ui/Tooltip'
@@ -49,10 +50,10 @@ export function ProviderDetail({
    */
   enabledPending?: boolean
   /**
-   * 开关旁那句字与开关的读屏名。缺席 = 旧页那一句「启用」;新后端那一块面说「在这个工作区启用」——
-   * 停用是按工作区记的,这句话要把范围说清。
+   * 开关旁那句字、开关的读屏名与开关旁那枚「?」里的一句。缺席 = 旧页那一句「启用」;新后端那一块面也只写「启用」,
+   * 停用是按工作区记的这件事收进「?」(10-26 文案规矩),读屏名照旧说全「在这个工作区启用 X」。
    */
-  enableLabel?: { readonly text: string; readonly aria: string }
+  enableLabel?: { readonly text: string; readonly aria: string; readonly help?: string }
   /** 这一家的**自定义定义**此刻在写吗(`custom:` 那一格)。「编辑」钮读它。 */
   customPending?: boolean
   onToggleEnabled?: (next: boolean) => void
@@ -99,6 +100,7 @@ export function ProviderDetail({
         {enabled !== undefined && onToggleEnabled && (
           <div className={s.enable}>
             <span className={s.enableLabel}>{enableLabel?.text ?? t('providers.enable')}</span>
+            {enableLabel?.help ? <HelpTip content={enableLabel.help} /> : null}
             <Switch
               checked={enabled}
               onChange={onToggleEnabled}

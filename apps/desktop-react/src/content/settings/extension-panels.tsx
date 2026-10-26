@@ -6,7 +6,6 @@ import { AgentRulesPanel } from './AgentRulesPanel'
 import { WechatPanel } from './WechatPanel'
 import { TimerPanel } from './TimerPanel'
 import { openTasks, showTasksScreen } from '../../tasks/tasks-view'
-import shared from './Settings.module.css'
 
 /**
  * **扩展详情页的自画面登记表**(S4-c)。
@@ -16,7 +15,7 @@ import shared from './Settings.module.css'
  * 那个模块 + 这一行,详情页与外壳一个字不改。登记了自画面的扩展,列表行上也不画开关 —— 它的开关归它自己那块面管。
  *
  * 头两行是「这只扩展在设置里已经有自己的一整页」:连接器(增删、开关、先不先问在「连接器」页)与网络代理(开关与地址在
- * 「网络代理」页)。这里只说一句、给一颗去那一页的钮,不再画第二份。
+ * 「网络代理」页)。这里只给一颗去那一页的钮(钮上的字就说清去哪,10-26 文案规矩不再配一句说明),不再画第二份。
  * 10-26 起多了几行自己的面:对话规则(五种会话各启用哪条、规则文件)、微信(扫码登录、在线、白名单、退出)、定时器(有哪些、下次几点、
  * 增删改)、翻译审校(起一次)—— 它们的设置是一整列东西或要扫码,按说明自动画的表单画不出来。
  */
@@ -27,8 +26,8 @@ export interface ExtensionPanel {
 }
 
 export const EXTENSION_PANELS: readonly ExtensionPanel[] = [
-  { extension: 'mcp', render: () => <PageLink page="connectors" note="connectors.manageNote" action="connectors.manage" /> },
-  { extension: 'proxy', render: () => <PageLink page="network" note="extension.proxy.panelNote" action="extension.proxy.panelAction" /> },
+  { extension: 'mcp', render: () => <PageLink page="connectors" action="connectors.manage" /> },
+  { extension: 'proxy', render: () => <PageLink page="network" action="extension.proxy.panelAction" /> },
   { extension: 'agent', render: () => <AgentRulesPanel /> },
   { extension: 'wechat', render: () => <WechatPanel /> },
   { extension: 'timer', render: () => <TimerPanel /> },
@@ -40,14 +39,13 @@ export function extensionPanelOf(id: string): ExtensionPanel | undefined {
 }
 
 /**
- * 「它在设置里有自己的一页」:一句话 + 去那一页的钮。跳页走 `openSettingsPage`(动态 import:设置页表 → 扩展页 → 这里 →
+ * 「它在设置里有自己的一页」:一颗去那一页的钮。跳页走 `openSettingsPage`(动态 import:设置页表 → 扩展页 → 这里 →
  * 设置 store → 设置页表会成环,同 `AgentsSettings` 那一处)。
  */
-function PageLink({ page, note, action }: { page: SettingsPageId; note: MessageKey; action: MessageKey }) {
+function PageLink({ page, action }: { page: SettingsPageId; action: MessageKey }) {
   const t = useT()
   return (
-    <div className={shared.settingRow}>
-      <div className={shared.settingRowLabel}>{t(note)}</div>
+    <div>
       <Button data-testid={`extension-open-${page}`} onClick={() => void import('./store').then((m) => m.openSettingsPage(page))}>
         {t(action)}
       </Button>
@@ -55,12 +53,11 @@ function PageLink({ page, note, action }: { page: SettingsPageId; note: MessageK
   )
 }
 
-/** 「在任务里新建一次」:任务面那一种任务的「新建」屏(翻译审校今天走这里;起、确认、看结果都在任务面)。 */
+/** 「在任务里新建」:任务面那一种任务的「新建」屏(翻译审校今天走这里;起、确认、看结果都在任务面)。 */
 function StartTaskLink({ kind }: { kind: string }) {
   const t = useT()
   return (
-    <div className={shared.settingRow}>
-      <div className={shared.settingRowLabel}>{t('extensionPanel.startTask')}</div>
+    <div>
       <Button
         data-testid={`extension-start-${kind}`}
         onClick={() => {

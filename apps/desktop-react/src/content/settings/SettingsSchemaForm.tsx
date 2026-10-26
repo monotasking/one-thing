@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAsyncPending, type AsyncSource } from '../../data/kernel'
+import { HelpTip } from '../../ui/HelpTip'
 import { Input } from '../../ui/Input'
 import { Segmented } from '../../ui/Segmented'
 import { Select } from '../../ui/Select'
@@ -145,8 +146,14 @@ function FieldRow({
     <div className={s.entry} data-testid="settings-field" data-setting-key={field.key}>
       <div className={shared.settingRow}>
         <div className={s.words}>
-          <div className={shared.settingRowLabel}>{field.label}</div>
-          {field.hint ? <div className={shared.settingRowHint}>{field.hint}</div> : null}
+          {field.help ? (
+            <div className={`${shared.settingRowLabel} ${shared.withHelp}`}>
+              {field.label}
+              <HelpTip content={field.help} />
+            </div>
+          ) : (
+            <div className={shared.settingRowLabel}>{field.label}</div>
+          )}
         </div>
         {control}
       </div>

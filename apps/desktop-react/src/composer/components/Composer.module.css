@@ -485,6 +485,13 @@
   color: var(--text-3);
 }
 
+/* 关不掉思考的型:节标后面跟一枚「?」说为什么没有「关」。 */
+.thinkHeadWithHelp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
 .thinkLadder {
   display: flex;
   gap: 0;

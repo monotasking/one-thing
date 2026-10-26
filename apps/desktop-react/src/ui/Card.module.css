@@ -53,6 +53,19 @@
   text-overflow: ellipsis;
 }
 
+/* 标题带「?」时(`help`):标题与问号一起吸剩余空间,问号紧跟标题;标题自己不再吸(否则会把问号顶到檐右)。 */
+.titleWithHelp {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.titleWithHelp > .title {
+  flex: 0 1 auto;
+}
+
 /* 标题右侧那一格弱色注(UsageCard 的缓存时刻 / CredentialPool 的读数)。 */
 .note {
   flex: none;

@@ -1,9 +1,10 @@
 /*
  * 设置页「扩展」(S4-c):一列扩展 + 一只扩展的详情。
  *
- * 一列行装在一个描边盒里(与「已授权」那一页的 `.rows` 同一个形:细线描边、二层面底、行与行之间一条细线),
- * 一行左边是一颗**结构性交互件**(`ui/ButtonBase`:名字、一句说明、不正常时那一句,右端一枚 ›,整块可点进详情),
- * 右边是行自己的控件(开关 / 「重新启用」)—— 开关不装进那颗钮里(钮里不许套钮)。
+ * 一列行装在一个描边盒里(与「已授权」那一页的 `.rows` 同一个形:细线描边、二层面底、行与行之间一条细线)。
+ * 一行最底下垫着一颗铺满整行的**结构性交互件**(`ui/ButtonBase`,`.open`:整行可点进详情,自己不装字);名字、名字旁那枚「?」、
+ * 不正常时那一句、右端一枚 ›、行自己的控件(开关 / 「重新启用」)叠在它上面。名字与 › 不收指针(点上去落到底下那颗钮),「?」与
+ * 控件收 —— 「?」得紧跟名字,而钮里不许套钮,所以「?」不能装进那颗钮里,只能这样叠(10-26 文案规矩把说明收进「?」时改的形)。
  *
  * 颜色纪律:零字面色值;状态色只在 `ui/StatusDot` 那一点上,字不换色、不换底。
  * 挤压纪律:结构行只截断不换行;一行只有一个弯腰件(左边那块字),› 与右边的控件 `flex: none`。
@@ -19,26 +20,22 @@
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-height: var(--tool-row-h);
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .row + .row {
   border-top: 1px solid var(--line-1);
 }
 
-/* 整块可点进详情的那一半。悬停底色只铺在它身上(右边的开关是另一件事)。 */
+/* 整行可点进详情的那颗钮:垫在最底下、铺满整行,悬停底色铺在它身上(叠在上面的字是透明的)。 */
 .open {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  text-align: start;
-  color: inherit;
+  position: absolute;
+  inset: 0;
   cursor: pointer;
 }
 
@@ -47,32 +44,40 @@
 }
 
 .text {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  pointer-events: none;
 }
 
-.text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
 }
 
 .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-label);
   color: var(--text-1);
 }
 
-.summary {
-  font-size: var(--fs-micro);
-  color: var(--text-3);
+/* 名字旁那枚「?」:字那一层不收指针,它要收(悬停才看得到说明)。 */
+.help {
+  pointer-events: auto;
 }
 
-/* 不正常时那一句:一点 + 一句话,字与说明同色同号(状态色只在点上)。 */
+/* 不正常时那一句:一点 + 一句话(状态色只在点上)。 */
 .condition {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--sp-2);
   font-size: var(--fs-micro);
@@ -87,18 +92,20 @@
 }
 
 .chevron {
+  position: relative;
   flex: none;
+  pointer-events: none;
   width: var(--icon-sm);
   height: var(--icon-sm);
   color: var(--text-3);
 }
 
 .controls {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding-right: var(--sp-3);
 }
 
 /* 页顶那一行读取状态 / 详情里那一句状态:文字 + 可能一颗钮,允许换行(动作组不是结构行)。 */

@@ -136,17 +136,18 @@ describe('启用、自定义端点、型号表的来处', () => {
     ])
   })
 
-  it('型号表那一句:没接上说接上之后会拉;拉到了说从哪拉的、什么时候;拉不到说为什么,再说此刻列的是上次的还是内置的;一型都没有就不说「先用」;这台后端不拉就不说', () => {
+  it('模型卡上的两句:正在获取、取不到为什么(再说此刻列的是上次的还是内置的;一型都没有就不说「先用」)画出来;没接上会从哪获取、从哪获取的与什么时候、这家不给列表收进「?」;这台后端不拉就两句都空', () => {
     const vendor = (extra: Partial<NonNullable<ServiceProvider['modelList']>>) => provider('acme', { name: 'Acme', modelList: { source: 'vendor', fetchedAt: new Date(2026, 9, 25, 14, 3).getTime(), refreshing: false, problem: null, httpStatus: null, ...extra } })
     const now = new Date(2026, 9, 25, 18, 0).getTime()
-    expect(modelListNoteOf(t, provider('acme', { name: 'Acme' }), false, 3, now)).toBe('modelServices.listNeedsKey{"name":"Acme"}')
-    expect(modelListNoteOf(t, provider('plan', { name: '订阅', kind: 'subscription' }), false, 3, now)).toBe('modelServices.listNeedsLogin{"name":"订阅"}')
-    expect(modelListNoteOf(t, vendor({}), true, 3, now)).toBe('modelServices.listFromVendor{"name":"Acme","time":"time.clock{\\"hh\\":\\"14\\",\\"mm\\":\\"03\\"}"}')
-    expect(modelListNoteOf(t, vendor({ refreshing: true }), true, 3, now)).toBe('modelServices.listRefreshing{"name":"Acme"}')
-    expect(modelListNoteOf(t, vendor({ problem: 'unreachable' }), true, 3, now)).toBe('modelServices.listWithFallback{"reason":"modelServices.listUnreachable{\\"name\\":\\"Acme\\"}","fallback":"modelServices.listKeepLast"}')
-    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'failed', httpStatus: 500 }), true, 3, now)).toBe('modelServices.listWithFallback{"reason":"modelServices.listFailed{\\"name\\":\\"Acme\\",\\"status\\":500}","fallback":"modelServices.listKeepBuiltin"}')
-    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'rejected', httpStatus: 401 }), true, 0, now)).toBe('modelServices.listRejected{"name":"Acme"}')
-    expect(modelListNoteOf(t, provider('acme', { modelList: null }), true, 3, now)).toBe('')
+    expect(modelListNoteOf(t, provider('acme', { name: 'Acme' }), false, 3, now)).toEqual({ status: '', help: 'modelServices.listNeedsKey{"name":"Acme"}' })
+    expect(modelListNoteOf(t, provider('plan', { name: '订阅', kind: 'subscription' }), false, 3, now)).toEqual({ status: '', help: 'modelServices.listNeedsLogin{"name":"订阅"}' })
+    expect(modelListNoteOf(t, vendor({}), true, 3, now)).toEqual({ status: '', help: 'modelServices.listFromVendor{"name":"Acme","time":"time.clock{\\"hh\\":\\"14\\",\\"mm\\":\\"03\\"}"}' })
+    expect(modelListNoteOf(t, vendor({ refreshing: true }), true, 3, now)).toEqual({ status: 'modelServices.listRefreshing{"name":"Acme"}', help: '' })
+    expect(modelListNoteOf(t, vendor({ problem: 'unreachable' }), true, 3, now)).toEqual({ status: 'modelServices.listWithFallback{"reason":"modelServices.listUnreachable{\\"name\\":\\"Acme\\"}","fallback":"modelServices.listKeepLast"}', help: '' })
+    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'failed', httpStatus: 500 }), true, 3, now)).toEqual({ status: 'modelServices.listWithFallback{"reason":"modelServices.listFailed{\\"name\\":\\"Acme\\",\\"status\\":500}","fallback":"modelServices.listKeepBuiltin"}', help: '' })
+    expect(modelListNoteOf(t, vendor({ source: 'catalog', problem: 'rejected', httpStatus: 401 }), true, 0, now)).toEqual({ status: 'modelServices.listRejected{"name":"Acme"}', help: '' })
+    expect(modelListNoteOf(t, vendor({ problem: 'unsupported' }), true, 3, now)).toEqual({ status: '', help: 'modelServices.listUnsupported{"name":"Acme"}' })
+    expect(modelListNoteOf(t, provider('acme', { modelList: null }), true, 3, now)).toEqual({ status: '', help: '' })
   })
 
   it('服务地址只认 http / https 网址', () => {

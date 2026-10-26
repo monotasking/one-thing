@@ -334,7 +334,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
       return (
         <div className={s.state}>
           <span className={s.stateTitle}>{t('expose.disconnectedTitle')}</span>
-          <span className={s.stateHint}>{t('expose.disconnectedHint', { error })}</span>
+          <span className={s.stateHint}>{error}</span>
         </div>
       )
     }

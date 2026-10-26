@@ -24,7 +24,8 @@ export interface SettingsFieldSpec {
   readonly key: string
   readonly kind: SettingsFieldKind
   readonly label: string
-  readonly hint?: string
+  /** 这一格要给用户解释的一句,收进名字旁的「?」(10-26 文案规矩);缺席 = 不画「?」。 */
+  readonly help?: string
   /** `choice` 的选项(按 schema 的顺序)。 */
   readonly options?: readonly SettingsFieldOption[]
   /** `number` 的上下限与是不是整数。 */
@@ -36,7 +37,7 @@ export interface SettingsFieldSpec {
 /** 一格的说法。`label` 缺席 = 这一格不画。 */
 export interface SettingsFieldWords {
   readonly label?: string
-  readonly hint?: string
+  readonly help?: string
   /** 一个选项的说法;答 undefined 退回 schema 里那一项的 `title`,再退回值本身。 */
   readonly option?: (value: string) => string | undefined
 }
@@ -88,7 +89,7 @@ export function settingsFieldsOf(
     if (!kind) continue
     const said = words(key, prop)
     if (!said.label) continue
-    const base = { key, kind, label: said.label, ...(said.hint ? { hint: said.hint } : {}) }
+    const base = { key, kind, label: said.label, ...(said.help ? { help: said.help } : {}) }
     if (kind === 'choice') {
       const options = enumOf(prop)!.map((one) => ({ value: one.value, label: said.option?.(one.value) ?? one.title ?? one.value }))
       fields.push({ ...base, options })

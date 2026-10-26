@@ -732,10 +732,12 @@ function oauth(over: Partial<Parameters<typeof OAuthCard>[0]> = {}) {
 }
 
 describe('OAuthCard', () => {
-  it('没登录:一颗真的登录钮 + 说明这是什么', () => {
+  it('没登录:一颗真的登录钮 + 旁边一枚「?」说这是什么(说明不摆在卡上,10-26 文案规矩)', async () => {
     render(oauth())
     expect((screen.getByRole('button', { name: '登录' }) as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.getByText(/不另收 API 费/)).toBeTruthy()
+    expect(screen.queryByText(/不另收 API 费/)).toBeNull()
+    fireEvent.mouseOver(screen.getByRole('button', { name: '说明' }))
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(/不另收 API 费/)
   })
 
   it('设备码流:大字码 + 验证网址 + 等待句 + 取消', () => {

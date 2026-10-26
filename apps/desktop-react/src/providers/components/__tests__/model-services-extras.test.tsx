@@ -9,15 +9,16 @@ import { ServiceModelList } from '../ServiceModelList'
 
 /**
  * 「模型服务」新后端那一块面补的四样(刷新型号表、服务地址、自定义端点、在这个工作区启用)在旧页那几件上**按能力画**:
- * 不交那一口就不画那一项;旧页照旧交的那几口画面逐字不变(存量用例守着)。
+ * 不交那一口就不画那一项;旧页照旧交的那几口画面逐字不变(存量用例守着)。新后端那一块面的说明句(列表从哪来、服务地址
+ * 留空怎样、端点三格怎么填)收在标签旁的「?」里(10-26 文案规矩):屏上只有那枚「?」,说明的字不在屏上。
  */
 
 beforeEach(() => {
   useStageStore.setState({ locale: 'zh' })
 })
 
-describe('ServiceModelList:卡头一句来处 + 一颗「刷新」', () => {
-  it('交了 note 就画那一句,交了 refresh 就画「刷新」并在点的时候叫它;不知道的读数画破折号', () => {
+describe('ServiceModelList:卡头一句状态 + 「?」里一句来处 + 一颗「刷新」', () => {
+  it('交了 note 就画那一句,交了 help 就只画一枚「?」(悬停才浮出那一句),交了 refresh 就画「刷新」并在点的时候叫它;不知道的读数画破折号', async () => {
     const onRefresh = vi.fn()
     const action = createMutation<void, void>('test.refresh', { run: async () => {} })
     render(
@@ -29,11 +30,16 @@ describe('ServiceModelList:卡头一句来处 + 一颗「刷新」', () => {
         pendingOf={() => false}
         onThinking={vi.fn()}
         onUseForNewSessions={vi.fn()}
-        note="型号是从 Acme 拉的,14:03 更新。"
-        refresh={{ action, pendingKey: 'list:acme', label: '刷新 Acme 的型号', onRefresh }}
+        note="连不上 Acme,没取到模型。"
+        help="模型从 Acme 获取,14:03 更新。"
+        refresh={{ action, pendingKey: 'list:acme', label: '刷新 Acme 的模型', onRefresh }}
       />,
     )
-    expect(screen.getByText('型号是从 Acme 拉的,14:03 更新。')).toBeTruthy()
+    expect(screen.getByText('连不上 Acme,没取到模型。')).toBeTruthy()
+    expect(screen.queryByText('模型从 Acme 获取,14:03 更新。')).toBeNull()
+    const tip = screen.getByRole('button', { name: '说明' })
+    fireEvent.mouseOver(tip)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('模型从 Acme 获取,14:03 更新。')
     fireEvent.click(screen.getByTestId('service-models-refresh-acme'))
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('service-model-acme-brand-new').textContent).toContain('上下文 — · 最大输出 — · —')
@@ -63,14 +69,15 @@ describe('ServiceModelList:卡头一句来处 + 一颗「刷新」', () => {
     expect(screen.getAllByRole('option')).toHaveLength(3)
   })
 
-  it('不交 note 与 refresh 就都不画(旧形)', () => {
+  it('不交 note、help 与 refresh 就都不画(旧形)', () => {
     render(<ServiceModelList providerId="acme" models={[]} subscription={false} newSessionModel={null} pendingOf={() => false} onThinking={vi.fn()} onUseForNewSessions={vi.fn()} />)
     expect(screen.queryByTestId('service-models-refresh-acme')).toBeNull()
+    expect(screen.queryByRole('button', { name: '说明' })).toBeNull()
   })
 })
 
-describe('BaseUrlRow:新后端那一块面说「服务地址(选填)」', () => {
-  it('交了 text 就用那几句,占位符是官方地址;改了才能存,存的是去掉首尾空白的那一串;交了 error 就地画那一句', () => {
+describe('BaseUrlRow:新后端那一块面说「服务地址」,留空怎样收进「?」', () => {
+  it('交了 text 就用那几句(说明只在「?」里),占位符是官方地址;改了才能存,存的是去掉首尾空白的那一串;交了 error 就地画那一句', () => {
     const onSave = vi.fn()
     const action = createMutation<void, void>('test.address', { run: async () => {} })
     const { rerender } = render(
@@ -81,11 +88,13 @@ describe('BaseUrlRow:新后端那一块面说「服务地址(选填)」', () => 
         stored=""
         fallback="https://api.acme.test"
         pending={{ action, key: 'address:acme' }}
-        text={{ label: '服务地址(选填)', hint: '留空就用官方地址;用中转站时填它给的地址。', save: '保存服务地址' }}
+        text={{ label: '服务地址', help: '留空就用官方地址;用中转站时填它给的地址。', save: '保存服务地址' }}
         onSave={onSave}
       />,
     )
-    expect(screen.getByText('服务地址(选填)')).toBeTruthy()
+    expect(screen.getByText('服务地址')).toBeTruthy()
+    expect(screen.queryByText('留空就用官方地址;用中转站时填它给的地址。')).toBeNull()
+    expect(screen.getByRole('button', { name: '说明' })).toBeTruthy()
     const input = screen.getByPlaceholderText('https://api.acme.test') as HTMLInputElement
     const save = screen.getByLabelText('保存服务地址') as HTMLButtonElement
     expect(save.disabled).toBe(true)
@@ -100,7 +109,7 @@ describe('BaseUrlRow:新后端那一块面说「服务地址(选填)」', () => 
         stored=""
         fallback="https://api.acme.test"
         pending={{ action, key: 'address:acme' }}
-        text={{ label: '服务地址(选填)', hint: '留空就用官方地址;用中转站时填它给的地址。', save: '保存服务地址' }}
+        text={{ label: '服务地址', help: '留空就用官方地址;用中转站时填它给的地址。', save: '保存服务地址' }}
         error="要填 http:// 或 https:// 开头的网址。"
         onSave={onSave}
       />,
@@ -109,14 +118,16 @@ describe('BaseUrlRow:新后端那一块面说「服务地址(选填)」', () => 
   })
 })
 
-describe('CustomProviderDialog 的 endpoint 形:只填名字、地址、钥匙', () => {
-  it('加的时候三格,没有接口类型 / 自动识别 / 高级 / 默认模型;三格都必填、地址要是 http(s) 网址;改的时候没有钥匙那一格', async () => {
+describe('CustomProviderDialog 的 endpoint 形:只填名字、地址、密钥', () => {
+  it('加的时候三格,没有接口类型 / 自动识别 / 高级 / 默认模型;三格的说明只在「?」里;三格都必填、地址要是 http(s) 网址;改的时候没有密钥那一格', async () => {
     const onSave = vi.fn(async () => true)
     const { rerender } = render(<CustomProviderDialog shape="endpoint" open onClose={vi.fn()} onSave={onSave} />)
     expect(screen.getByText('添加自定义端点')).toBeTruthy()
     expect(screen.queryByText('接口类型')).toBeNull()
     expect(screen.queryByTestId('custom-provider-advanced')).toBeNull()
     expect(screen.queryByTestId('custom-provider-probe')).toBeNull()
+    expect(screen.queryByText('填到 /v1 这一级,不带 /chat/completions。')).toBeNull()
+    expect(screen.getAllByRole('button', { name: '说明' })).toHaveLength(3)
     fireEvent.click(screen.getByTestId('custom-provider-submit'))
     expect(await screen.findByText('名字必填')).toBeTruthy()
     fireEvent.change(screen.getByTestId('custom-provider-name'), { target: { value: '中转' } })
@@ -125,7 +136,7 @@ describe('CustomProviderDialog 的 endpoint 形:只填名字、地址、钥匙',
     expect(await screen.findByText('要填 http:// 或 https:// 开头的网址。')).toBeTruthy()
     fireEvent.change(screen.getByTestId('custom-provider-base-url'), { target: { value: 'https://relay.test/v1' } })
     fireEvent.click(screen.getByTestId('custom-provider-submit'))
-    expect(await screen.findByText('钥匙必填')).toBeTruthy()
+    expect(await screen.findByText('密钥必填')).toBeTruthy()
     fireEvent.change(screen.getByTestId('custom-provider-key'), { target: { value: 'sk-relay' } })
     fireEvent.click(screen.getByTestId('custom-provider-submit'))
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: '中转', baseUrl: 'https://relay.test/v1', apiKey: 'sk-relay' })))
@@ -144,12 +155,12 @@ describe('CustomProviderDialog 的 endpoint 形:只填名字、地址、钥匙',
   })
 })
 
-describe('CustomProviderDialog 的 endpoint 形:思考怎么开', () => {
+describe('CustomProviderDialog 的 endpoint 形:思考参数', () => {
   it('一只下拉,缺省「不用思考档」,五种写法用人话写;选了哪一种就随表单交出去;改一个端点时停在它现在那一种', async () => {
     const onSave = vi.fn(async () => true)
     const { rerender } = render(<CustomProviderDialog shape="endpoint" open onClose={vi.fn()} onSave={onSave} />)
     const field = screen.getByTestId('custom-provider-thinking')
-    expect(field.textContent).toContain('思考怎么开')
+    expect(field.textContent).toContain('思考参数')
     const trigger = field.querySelector('[role="combobox"]') as HTMLElement
     expect(trigger.textContent).toBe('不用思考档')
     fireEvent.click(trigger)
@@ -187,8 +198,8 @@ describe('CustomProviderDialog 的 endpoint 形:思考怎么开', () => {
 })
 
 describe('ProviderRowMenu:不交「启用 / 停用」那一口就不画那一项;删除的后果那一句可以换', () => {
-  it('自定义端点的行:编辑 / 删除;确认那一句说钥匙一起删', () => {
-    render(<ProviderRowMenu familyId="custom-1" label="中转" custom enabled x={0} y={0} onClose={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} deleteConfirmLabel="删除后,它的钥匙一起删掉。" />)
+  it('自定义端点的行:编辑 / 删除;确认那一句说密钥一起删', () => {
+    render(<ProviderRowMenu familyId="custom-1" label="中转" custom enabled x={0} y={0} onClose={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} deleteConfirmLabel="删除后,它的密钥一起删掉。" />)
     const items = screen.getAllByRole('menuitem').map((item) => item.textContent)
     expect(items).toEqual(['编辑这一家', '删除这一家…'])
   })

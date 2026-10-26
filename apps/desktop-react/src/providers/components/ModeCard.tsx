@@ -293,8 +293,11 @@ export function BaseUrlRow({
   onSave: (baseUrl: string) => void
   /** 保存钮的忙态读哪一格。缺席 = 旧页设置写路上 `baseUrl:<id>` 那一格。 */
   pending?: { readonly action: AsyncSource; readonly key: string }
-  /** 这一格的几句字。缺席 = 旧页那几句(「高级 · Base URL」一族);新后端那一块面说「服务地址」。 */
-  text?: { readonly label: string; readonly hint: string; readonly save: string; readonly required?: string }
+  /**
+   * 这一格的几句字。缺席 = 旧页那几句(「高级 · Base URL」一族,说明画在下面);新后端那一块面说「服务地址」,
+   * 说明收进标签旁的「?」(`help`,10-26 文案规矩)。
+   */
+  text?: { readonly label: string; readonly help: string; readonly save: string; readonly required?: string }
   /** 上一次保存没成的原因(就地画在这一格下面);缺席 = 没有。 */
   error?: string
 }) {
@@ -312,7 +315,7 @@ export function BaseUrlRow({
   // 一格说明最多一句(设计正本 provider-settings-rework §2):默认地址已经是输入框的
   // 占位符,这里只说「留空怎样」;档位算地址的三家说档位那一句 —— 它更要紧(钱)。
   const hint = text
-    ? text.hint
+    ? undefined
     : custom
       ? t('providers.customBaseUrlHint')
       : dialOwned
@@ -326,6 +329,7 @@ export function BaseUrlRow({
       layout="inline"
       label={text?.label ?? t('providers.baseUrl')}
       hint={hint}
+      {...(text ? { help: text.help } : {})}
       error={empty ? (text?.required ?? t('providers.customBaseUrlRequired')) : error}
     >
       <BaseUrlInput

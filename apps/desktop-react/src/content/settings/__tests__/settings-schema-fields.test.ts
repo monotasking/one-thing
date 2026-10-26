@@ -27,7 +27,7 @@ const LABELS: Record<string, string> = { enabled: '开', maxChars: '最长', tar
 
 function words(key: string, prop: { title?: unknown; description?: unknown }): SettingsFieldWords {
   if (LABELS[key]) return { label: LABELS[key], option: (value) => (value === 'cn' ? '国内版' : undefined) }
-  if (typeof prop.title === 'string') return { label: prop.title, ...(typeof prop.description === 'string' ? { hint: prop.description } : {}) }
+  if (typeof prop.title === 'string') return { label: prop.title, ...(typeof prop.description === 'string' ? { help: prop.description } : {}) }
   return {}
 }
 
@@ -48,7 +48,7 @@ describe('settingsFieldsOf', () => {
       { value: 'coding', label: 'coding' },
     ])
     expect(fields.find((field) => field.key === 'tier')?.options).toEqual([{ value: 'a', label: '甲' }, { value: 'b', label: 'b' }])
-    expect(fields.find((field) => field.key === 'wake')).toMatchObject({ label: 'Wake the lead', hint: 'Off by default.' })
+    expect(fields.find((field) => field.key === 'wake')).toMatchObject({ label: 'Wake the lead', help: 'Off by default.' })
   })
 
   it('没有 properties 的 schema 答空表', () => {

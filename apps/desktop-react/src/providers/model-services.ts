@@ -134,24 +134,34 @@ export function serviceRailRowsOf(families: readonly ServiceFamily[], credential
 }
 
 /**
- * 型号表那张卡头下面那一句:型号是从哪拉的、什么时候;拉不到时说为什么,再说此刻列的是什么(上次拉到的 / 内置的型号表)。
- * 没接上的那一种接法说「加上钥匙(登录)后会从那边拉」;`modelCount` 是此刻列着几型(一型都没有就不说「先用内置的」)。
+ * 模型那张卡上的两句(10-26 文案规矩:此刻要让人看见的画出来,想知道时才看的收进「?」)。
+ *  · `status` 画在卡头下面:正在获取;取不到时说为什么,再说此刻列的是什么(上次获取的 / 内置的列表);
+ *  · `help` 进卡标题旁的「?」:列表是从哪获取的、什么时候;没接上的那一种接法说「加上密钥(登录)后会从那边获取」;
+ *    这家不提供列表。
+ * `modelCount` 是此刻列着几型(一型都没有就不说「先用内置的」)。两句都空 = 卡上什么都不多。
  */
-export function modelListNoteOf(t: TFn, member: ServiceProvider, connected: boolean, modelCount: number, now: number): string {
+export interface ModelListNote {
+  readonly status: string
+  readonly help: string
+}
+
+export function modelListNoteOf(t: TFn, member: ServiceProvider, connected: boolean, modelCount: number, now: number): ModelListNote {
   const name = member.name
   const list: ServiceModelSource | null = member.modelList
-  if (list === null) return ''
-  if (list.refreshing) return t('modelServices.listRefreshing', { name })
+  const status = (text: string): ModelListNote => ({ status: text, help: '' })
+  const help = (text: string): ModelListNote => ({ status: '', help: text })
+  if (list === null) return help('')
+  if (list.refreshing) return status(t('modelServices.listRefreshing', { name }))
   const fallback = modelCount === 0 ? '' : list.source === 'vendor' ? t('modelServices.listKeepLast') : t('modelServices.listKeepBuiltin')
-  const withFallback = (reason: string): string => (fallback ? t('modelServices.listWithFallback', { reason, fallback }) : reason)
-  if (!connected || list.problem === 'no-credentials') return member.kind === 'subscription' ? t('modelServices.listNeedsLogin', { name }) : t('modelServices.listNeedsKey', { name })
+  const withFallback = (reason: string): ModelListNote => status(fallback ? t('modelServices.listWithFallback', { reason, fallback }) : reason)
+  if (!connected || list.problem === 'no-credentials') return help(member.kind === 'subscription' ? t('modelServices.listNeedsLogin', { name }) : t('modelServices.listNeedsKey', { name }))
   if (list.problem === 'rejected') return withFallback(t('modelServices.listRejected', { name }))
   if (list.problem === 'unreachable') return withFallback(t('modelServices.listUnreachable', { name }))
   if (list.problem === 'failed') return withFallback(t('modelServices.listFailed', { name, status: list.httpStatus ?? '?' }))
   if (list.problem === 'empty') return withFallback(t('modelServices.listEmpty', { name }))
-  if (list.problem === 'unsupported') return t('modelServices.listUnsupported', { name })
-  if (list.source === 'vendor' && list.fetchedAt !== null) return t('modelServices.listFromVendor', { name, time: formatRelativeTime(relativeTime(list.fetchedAt, now), t) })
-  return ''
+  if (list.problem === 'unsupported') return help(t('modelServices.listUnsupported', { name }))
+  if (list.source === 'vendor' && list.fetchedAt !== null) return help(t('modelServices.listFromVendor', { name, time: formatRelativeTime(relativeTime(list.fetchedAt, now), t) }))
+  return help('')
 }
 
 /** 「N 家已接入」的 N:至少有一种接法接上了的家。 */

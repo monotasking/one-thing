@@ -714,7 +714,7 @@ function ListState({ phase, error, hasCards, empty }: { phase: 'initial' | 'read
     return (
       <div className={tree.state}>
         <span className={tree.stateTitle}>{t('expose.disconnectedTitle')}</span>
-        <span className={tree.stateHint}>{t('expose.disconnectedHint', { error })}</span>
+        <span className={tree.stateHint}>{error}</span>
       </div>
     )
   }

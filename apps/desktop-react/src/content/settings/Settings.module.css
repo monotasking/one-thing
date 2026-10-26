@@ -123,6 +123,20 @@
   color: var(--text-3);
 }
 
+/* 节标带「?」时(`Section` 的 `help`):节标与问号同一行,那条细线画在这一行上,节标自己那条让出来。 */
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.sectionHead > .sectionTitle {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
 /*
  * 设置面的一行:**横排**(左边是它是什么,右边是关于它的那一个决定)。
  *
@@ -142,6 +156,13 @@
 .settingRowLabel {
   font-size: var(--fs-label);
   color: var(--text-1);
+}
+
+/* 行名后面跟一枚「?」(10-26 文案规矩:解释收进问号):名字与问号一行,问号紧跟名字。 */
+.withHelp {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 
 .settingRowHint {

@@ -22,7 +22,7 @@
  *     线程的流里有思考那一行、点开有全文;
  *  ⑥ 思考 → 调工具 → 再请求:编程会话(同一型、YOLO)里发一句「工具问」→ 想完调 read → 工具结果回来后的那一发把这一轮的
  *     reasoning_content 带回去(假厂商一次 400 都没答)→ 这一轮收场 completed → 打开会话,思考上屏、没有错误卡;
- *  ⑦ 自定义端点能开思考:「＋ 自定义端点」对话框里「思考怎么开」选「千问式」→ 端点现拉回来的型号有开 / 关两档 → 型号表上选「高」→
+ *  ⑦ 自定义端点能开思考:「＋ 自定义端点」对话框里「思考参数」选「千问式」→ 端点现拉回来的型号有开 / 关两档 → 型号表上选「高」→
  *     发一句 → 假厂商收到 enable_thinking true;
  *  全程页面零报错;假厂商只收到这几样请求;门的环境里没有任何真钥匙,models.dev 指的是本机假文件。
  *
@@ -360,7 +360,7 @@ async function main() {
     await openSettingsPage(page, 'models')
     await waitFor('模型服务的新面画出来', () => page.evaluate(() => document.querySelector('[data-testid="providers-panel"]')?.getAttribute('data-backend-shape') === 'services' && document.querySelectorAll('[data-testid^="provider-row-"]').length > 0), 20_000)
     await selectFamily(page, 'deepseek')
-    await waitFor('「服务地址(选填)」那一格', () => hasTestId(page, 'service-address-deepseek'), 10_000)
+    await waitFor('「服务地址」那一格', () => hasTestId(page, 'service-address-deepseek'), 10_000)
     await typeInto(page, '[data-testid="service-address-deepseek"] input', `${vendor.origin}/ds/v1`)
     await clickAria(page, msg('modelServices.baseUrlSave'))
     await waitFor('后端记下了这个地址', async () => (await nextCall(record, 'providerOptions', 'list', {})).providers.find((one) => one.providerId === 'deepseek')?.baseUrl?.value === `${vendor.origin}/ds/v1`, 10_000)
@@ -501,7 +501,7 @@ async function main() {
     check(alerts === 0, `会话里看得到思考(${toolThoughts.length} 段),没有错误卡`)
     await shot(page, '07-thinking-tool-loop')
 
-    process.stdout.write('\n[9/10] ⑦ 自定义端点:「思考怎么开」选「千问式」→ 型号有开 / 关两档 → 选「高」→ 请求带 enable_thinking true\n')
+    process.stdout.write('\n[9/10] ⑦ 自定义端点:「思考参数」选「千问式」→ 型号有开 / 关两档 → 选「高」→ 请求带 enable_thinking true\n')
     await openSettingsPage(page, 'models')
     await waitFor('左栏底下「＋ 自定义端点」就位', () => hasTestId(page, 'provider-add-custom'), 20_000, 50)
     const railBefore = await railRows(page)
@@ -518,7 +518,7 @@ async function main() {
     const endpointId = await waitFor('左栏多一行自定义端点', async () => (await railRows(page)).find((id) => !railBefore.includes(id) && id.startsWith('custom-')), 15_000)
     await waitFor('它的型号从 /custom/v1/models 拉回来', async () => (await modelRows(page, endpointId)).includes('gate-hybrid-1'), 20_000)
     const endpoint = (await nextCall(record, 'openaiCompatible', 'endpoints', {})).endpoints.find((one) => one.id === endpointId)
-    check(endpoint?.thinkingWire === 'enable_thinking', `后端记下了思考怎么开:${endpoint?.thinkingWire}`)
+    check(endpoint?.thinkingWire === 'enable_thinking', `后端记下了思考参数:${endpoint?.thinkingWire}`)
     const hybrid = (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')
     check(JSON.stringify(hybrid?.thinking.levels) === JSON.stringify(['off', 'high']), `端点现拉回来的型号有档:${JSON.stringify(hybrid?.thinking)}`)
     await page.evaluate((selector) => document.querySelector(selector)?.click(), `[data-testid="service-model-${endpointId}-gate-hybrid-1"] [role="combobox"]`)

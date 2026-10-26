@@ -5,6 +5,7 @@ import { Check } from '../../components/icons'
 import { sessionSidebar, type SessionSidebarState, type SidebarThreadRow } from '../../data/sessions-sidebar'
 import { useT, type MessageKey, type TFn } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
+import { HelpTip } from '../../ui/HelpTip'
 import { StatusDot } from '../../ui/StatusDot'
 import {
   boardRows,
@@ -188,7 +189,10 @@ export function BoardList({ projectId, onOpen }: { projectId: string; onOpen: (t
       {sorted === null ? (
         <p className={s.boardNote}>{t('projectView.loading')}</p>
       ) : sorted.length === 0 ? (
-        <p className={s.boardNote}>{t('projectView.empty')}</p>
+        <p className={s.boardNote}>
+          {t('projectView.empty')}
+          <HelpTip content={t('projectView.emptyHelp')} className={s.emptyHelp} />
+        </p>
       ) : (
         sorted.map((row) => <BoardRow key={row.id} row={row} now={now} t={t} onOpen={onOpen} />)
       )}

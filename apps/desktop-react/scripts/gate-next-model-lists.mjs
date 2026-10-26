@@ -5,14 +5,14 @@
  * 开关 `ONETHING_BACKEND_NEXT=1`,桌面自己拉起新后端;门在 127.0.0.1 上起一台**假的厂商**,两组路径:
  * `/relay/v1/{models,chat/completions}`(当 DeepSeek 的中转站)与 `/custom/v1/{models,chat/completions}`(当自定义端点)。
  *
- *  ① 服务地址:DeepSeek 那一家「服务地址(选填)」填假厂商的 /relay/v1 → 存上(后端 providerOptions.list 也是它);
+ *  ① 服务地址:DeepSeek 那一家「服务地址」填假厂商的 /relay/v1 → 存上(后端 providerOptions.list 也是它);
  *  ② 型号表来自厂商:再加一把钥匙 → 假厂商收到一次 GET /relay/v1/models(带这把钥匙)→ 型号表里出现资料表没有的
  *     deepseek-v9-gate,卡头那一句说「从 DeepSeek 拉的」;厂商加一型 → 点「刷新」→ deepseek-v10-gate 出现;
  *  ③ 新模型能选、能对话:deepseek-v10-gate「新会话用它」→ 新会话就是它 → 发一句 → 假厂商收到 POST /relay/v1/chat/completions
  *     (model 是它、钥匙是那一把)→ 回答上屏;请求打到填的地址,从没去过官方地址;
  *  ④ 自定义端点:左栏「＋ 自定义端点」→ 名字 / 地址 / 钥匙三格 → 左栏多一行、型号从 /custom/v1/models 自己拉回来(嵌入那一型
  *     滤掉);
- *  ⑤ 按工作区停用:另建一个工作区 work;在当前工作区(default)关掉 DeepSeek「在这个工作区启用」→ default 的模型列表与模型
+ *  ⑤ 按工作区停用:另建一个工作区 work;在当前工作区(default)关掉 DeepSeek 头上那只「启用」(读屏名「在这个工作区启用 DeepSeek」)→ default 的模型列表与模型
  *     抽屉里都没有 DeepSeek,work 的照旧有;再打开 → 回来;
  *  全程页面零报错;假厂商只收到这几样请求。
  *
@@ -162,6 +162,27 @@ async function closeSettings(page) {
   await waitFor('设置收起', async () => !(await hasTestId(page, 'settings-panel')), 10_000)
 }
 
+/**
+ * 读某一块里那枚「?」(`ui/HelpTip`)的说明:在它身上派一次 mouseover(React 的 onMouseEnter 由它合成;不动真光标),
+ * 等 `role="tooltip"` 浮出、读字,再派 mouseout 收起。
+ */
+async function readHelpTip(page, scope) {
+  const labels = msg('common.help')
+  const hovered = await page.evaluate(({ sel, names }) => {
+    const tip = [...document.querySelectorAll(`${sel} button[aria-label]`)].find((el) => names.includes(el.getAttribute('aria-label')))
+    if (!(tip instanceof HTMLElement)) return false
+    tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    return true
+  }, { sel: scope, names: labels })
+  if (!hovered) throw new Error(`${scope} 里没有「?」`)
+  const text = await waitFor('「?」的说明浮出来', () => page.evaluate(() => document.querySelector('[role="tooltip"]')?.textContent || undefined), 5_000, 20)
+  await page.evaluate(({ sel, names }) => {
+    const tip = [...document.querySelectorAll(`${sel} button[aria-label]`)].find((el) => names.includes(el.getAttribute('aria-label')))
+    tip?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+  }, { sel: scope, names: labels })
+  return text
+}
+
 const modelRows = (page, providerId) => page.evaluate((id) => [...document.querySelectorAll(`[data-testid^="service-model-${id}-"]`)].map((el) => el.getAttribute('data-testid').slice(`service-model-${id}-`.length)), providerId)
 
 async function main() {
@@ -200,7 +221,7 @@ async function main() {
     await openSettingsPage(page, 'models')
     await waitFor('模型服务的新面画出来', () => page.evaluate(() => document.querySelector('[data-testid="providers-panel"]')?.getAttribute('data-backend-shape') === 'services' && document.querySelectorAll('[data-testid^="provider-row-"]').length > 0), 20_000)
     await selectFamily(page, 'deepseek')
-    await waitFor('「服务地址(选填)」那一格', () => hasTestId(page, 'service-address-deepseek'), 10_000)
+    await waitFor('「服务地址」那一格', () => hasTestId(page, 'service-address-deepseek'), 10_000)
     const relay = `${vendor.origin}/relay/v1`
     await typeInto(page, '[data-testid="service-address-deepseek"] input', `${relay}/`)
     await clickAria(page, msg('modelServices.baseUrlSave'))
@@ -219,8 +240,11 @@ async function main() {
     await waitFor('型号表里出现资料表没有的 deepseek-v9-gate', async () => (await modelRows(page, 'deepseek')).includes('deepseek-v9-gate'), 20_000)
     const listed = vendor.seen.filter((one) => one.path === '/relay/v1/models')
     check(listed.length >= 1 && listed.every((one) => one.authorization === 'Bearer sk-gate-relay-0001'), `列表来自假厂商:GET /relay/v1/models ${listed.length} 次,带的是刚加的那把钥匙`)
-    const note = await page.evaluate(() => document.querySelector('[data-testid="service-models-deepseek"]')?.textContent ?? '')
-    check(msg('modelServices.listFromVendor').some((template) => note.includes(template.split('{name}')[0])) && note.includes('DeepSeek'), '卡头那一句说型号是从 DeepSeek 拉的', note.slice(0, 120))
+    const fromVendor = msg('modelServices.listFromVendor').map((template) => template.split('{name}')[0])
+    const cardText = await page.evaluate(() => document.querySelector('[data-testid="service-models-deepseek"]')?.textContent ?? '')
+    check(!fromVendor.some((head) => cardText.includes(head)), '「从 DeepSeek 获取」那一句不摆在卡上(10-26 文案规矩:收进「?」)', cardText.slice(0, 120))
+    const tip = await readHelpTip(page, '[data-testid="service-models-deepseek"]')
+    check(fromVendor.some((head) => tip.includes(head)) && tip.includes('DeepSeek'), '卡标题旁的「?」里说模型是从 DeepSeek 获取的', tip.slice(0, 120))
     const status = (await nextCall(record, 'modelList', 'status', {})).providers.find((one) => one.providerId === 'deepseek')
     check(status?.source === 'vendor' && status.problem === null, `后端 modelList.status:source ${status?.source}`)
     await shot(page, '01-deepseek-relay-listed')

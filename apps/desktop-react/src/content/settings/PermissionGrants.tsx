@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useStageStore } from '../../stage/store'
 import { AsyncButton } from '../../ui/AsyncButton'
+import { HelpTip } from '../../ui/HelpTip'
 import { Switch } from '../../ui/Switch'
 import { Tooltip } from '../../ui/Tooltip'
 import { splitPath } from '../../ui/PathText'
@@ -224,8 +225,7 @@ function CommandRulesSection({ slot }: { slot: PermissionRulesSlot }) {
   }, [slot])
   const groups = data?.commandRules ?? []
   return (
-    <Section titleKey="permissions.commandsTitle">
-      <div className={s.empty}>{t('permissions.commandsHint')}</div>
+    <Section titleKey="permissions.commandsTitle" help={t('permissions.commandsHelp')}>
       {error ? <div className={s.empty}>{`${t('permissions.rulesLoadFailed')} · ${error}`}</div> : null}
       {groups.length === 0 ? (
         phase === 'initial' ? null : <div className={s.empty}>{t('permissions.commandsEmpty')}</div>
@@ -290,7 +290,6 @@ function AutoConnectorsSection({ slot }: { slot: AutoConnectorsSlot }) {
           <div key={row.id} className={shared.settingRow} data-testid="auto-connector" data-connector-id={row.id}>
             <div className={s.text}>
               <div className={shared.settingRowLabel}>{row.name}</div>
-              <div className={shared.settingRowHint}>{t('permissions.connectorAutoHint')}</div>
             </div>
             <AsyncButton
               action={slot.askAgain}
@@ -319,8 +318,10 @@ function NewSessionsSection({ slot }: { slot: PermissionRulesSlot }) {
     <Section titleKey="permissions.newSessionsTitle">
       <div className={shared.settingRow}>
         <div className={s.text}>
-          <div className={shared.settingRowLabel}>{t('permissions.defaultYolo')}</div>
-          <div className={shared.settingRowHint}>{t('permissions.defaultYoloHint')}</div>
+          <div className={`${shared.settingRowLabel} ${shared.withHelp}`}>
+            {t('permissions.defaultYolo')}
+            <HelpTip content={t('permissions.defaultYoloHelp')} />
+          </div>
         </div>
         <Switch
           label={t('permissions.defaultYolo')}

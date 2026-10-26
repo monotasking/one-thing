@@ -109,7 +109,7 @@ export function ListErrorLine({ error }: { error: string }) {
       <span>
         {t('expose.disconnectedTitle')}
         {' · '}
-        {t('expose.disconnectedHint', { error })}
+        {error}
       </span>
     </p>
   )

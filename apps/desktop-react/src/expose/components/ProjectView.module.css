@@ -22,6 +22,12 @@
   text-align: center;
 }
 
+/* 看板空着时那一句后面的「?」(怎么开线程,10-26 文案规矩收进问号):跟在字后面,与字同一条中线。 */
+.emptyHelp {
+  margin-left: var(--sp-1);
+  vertical-align: middle;
+}
+
 /* 一行两行字;整行是一颗结构性按钮(`ui/ButtonBase` 只清 UA,皮肤在这里)。 */
 .row {
   display: flex;

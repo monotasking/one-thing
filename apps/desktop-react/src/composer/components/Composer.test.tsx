@@ -318,11 +318,11 @@ describe('抽屉:一个槽,后来者顶替先来者', () => {
     vi.useFakeTimers()
     renderComposer()
     fireEvent.click(modelPill())
-    expect(screen.getByLabelText('搜模型或 Provider…')).toBeTruthy()
+    expect(screen.getByLabelText('搜索模型或服务商…')).toBeTruthy()
 
     type(inputBox(), '看看 @model')
     expect(state().drawerKind).toEqual(pickDrawer('@'))
-    expect(screen.queryByLabelText('搜模型或 Provider…')).toBeNull()
+    expect(screen.queryByLabelText('搜索模型或服务商…')).toBeNull()
     expect(screen.getByText('引用文件')).toBeTruthy()
 
     await settleMentions()
@@ -354,7 +354,7 @@ describe('抽屉:一个槽,后来者顶替先来者', () => {
      * 焦点留在药丸上,打字打不进搜索行。R2 之前这是一条
      * `useEffect(() => ref.current?.focus(), [])`,现在是一句声明。
      */
-    expect(document.activeElement).toBe(screen.getByLabelText('搜模型或 Provider…'))
+    expect(document.activeElement).toBe(screen.getByLabelText('搜索模型或服务商…'))
   })
 
   /**
@@ -1278,7 +1278,7 @@ describe('模型抽屉打开时对准当前模型', () => {
   const roster = [{ id: 'deepseek', name: 'DeepSeek' }, { id: 'xai', name: 'Grok' }]
   const rows = () => screen.getAllByRole('button').filter((button) => /pickRow/.test(button.className))
   const activeRow = () => rows().find((button) => /pickSel/.test(button.className))!
-  const search = () => screen.getByRole('textbox', { name: '搜模型或 Provider…' })
+  const search = () => screen.getByRole('textbox', { name: '搜索模型或服务商…' })
 
   function stageModels() {
     providersQuery.patch(roster)
@@ -1902,10 +1902,10 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs()).toEqual(['关不思考,最快', '高认真想', '最大想到底'])
+    expect(rungs()).toEqual(['关', '高', '最大'])
   })
 
-  it('gpt-5 那一形(不可关)→ 阶梯上**没有**「关」', () => {
+  it('gpt-5 那一形(不可关)→ 阶梯上**没有**「关」,为什么没有收进「思考」旁的「?」', () => {
     stage('gpt-5', {
       thinkingLevels: ['minimal', 'low', 'medium', 'high'],
       thinkingToggleable: false,
@@ -1916,6 +1916,7 @@ describe('庚:模型选择器带思考档位', () => {
     fireEvent.click(pill())
     expect(rungs().some((text) => text.startsWith('关'))).toBe(false)
     expect(rungs()).toHaveLength(4)
+    expect(screen.getByTestId('model-detail-card').querySelector('button[aria-label="说明"]')).toBeTruthy()
   })
 
   it('kimi k3 那一形(一档 + 可关)→ 关 / 最大', () => {
@@ -1927,7 +1928,7 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs()).toEqual(['关不思考,最快', '最大想到底'])
+    expect(rungs()).toEqual(['关', '最大'])
   })
 
   it('qwen3.5 那一形(能开关但一档都没有)→ 只有开 / 关', () => {
@@ -1939,7 +1940,7 @@ describe('庚:模型选择器带思考档位', () => {
     })
     renderComposer()
     fireEvent.click(pill())
-    expect(rungs()).toEqual(['关不思考,最快', '开按这一型的缺省想'])
+    expect(rungs()).toEqual(['关', '开'])
   })
 
   it('不思考的型 → 一句实话,一个控件都不画', () => {
@@ -1947,7 +1948,7 @@ describe('庚:模型选择器带思考档位', () => {
     renderComposer()
     fireEvent.click(pill())
     expect(ladder()).toBeNull()
-    expect(screen.getByText('这一型不思考')).toBeTruthy()
+    expect(screen.getByText('不支持思考')).toBeTruthy()
   })
 
   /* ── ② 点一档写进去的是什么 ───────────────────────────────────────────── */
@@ -2066,7 +2067,7 @@ describe('庚:模型选择器带思考档位', () => {
     //    「这棵子树没被重建」,重建的话赋上去的值当然也就没了。
     scroll.scrollTop = 120
 
-    fireEvent.keyDown(screen.getByLabelText('搜模型或 Provider…'), { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByLabelText('搜索模型或服务商…'), { key: 'ArrowDown' })
 
     expect(container.querySelector('[class*="pickScroll"]')).toBe(scroll)
     expect(scroll.scrollTop).toBe(120)
@@ -2332,7 +2333,7 @@ describe('庚:模型选择器带思考档位', () => {
       expect(rowButtons).toHaveLength(2)
       const selected = () => rowButtons.find((b) => /pickSel/.test(b.className))?.textContent ?? ''
       expect(selected()).toContain('Pi')
-      const input = screen.getByLabelText('搜模型或 Provider…')
+      const input = screen.getByLabelText('搜索模型或服务商…')
       fireEvent.keyDown(input, { key: 'ArrowUp' })
       expect(selected()).toContain('deepseek-flash')
       fireEvent.keyDown(input, { key: 'ArrowUp' })

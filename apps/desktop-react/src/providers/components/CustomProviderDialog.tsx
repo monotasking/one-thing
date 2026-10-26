@@ -60,11 +60,12 @@ import s from './CustomProviderDialog.module.css'
  * 结果随表单一起在每次打开时清空。
  *
  * ── 两种形(`shape`)───────────────────────────────────────────────────────
- * `manifest`(缺省,旧页)是上面那六格;`endpoint`(新后端那一块面的「自定义端点」)是名字、地址、钥匙与「思考怎么开」——
+ * `manifest`(缺省,旧页)是上面那六格;`endpoint`(新后端那一块面的「自定义端点」)是名字、地址、密钥与「思考参数」——
  * 接口类型恒为 OpenAI 兼容,型号由后端用这把钥匙从这个地址自己拉回来,所以「接口类型 / 自动识别 / 高级 / 默认模型」
  * 都不在场;改一个端点时改名字、地址与思考怎么开(钥匙在详情里那个端点自己的钥匙池里管)。名字、地址、钥匙的必填与
- * 地址的形状在提交时拦。「思考怎么开」是一只下拉,缺省「不用思考档」:选了端点认的那一种写法,后端给这个端点的型号排上
- * 思考档、发请求时带对应的字段(选项的人话名查字典 `modelServices.endpointThinking.<写法>`)。
+ * 地址的形状在提交时拦。「思考参数」是一只下拉,缺省「不用思考档」:选了端点认的那一种写法,后端给这个端点的型号排上
+ * 思考档、发请求时带对应的字段(选项的人话名查字典 `modelServices.endpointThinking.<写法>`)。endpoint 形三格的说明都收进
+ * 标签旁的「?」(10-26 文案规矩),不摆在框下面。
  */
 
 type ProbeView =
@@ -339,7 +340,7 @@ export function CustomProviderDialog({
 
         <Field
           label={endpoint ? t('modelServices.endpointBaseUrl') : t('providers.customBaseUrl')}
-          hint={endpoint ? t('modelServices.endpointBaseUrlHint') : t('providers.customBaseUrlHint')}
+          {...(endpoint ? { help: t('modelServices.endpointBaseUrlHelp') } : { hint: t('providers.customBaseUrlHint') })}
         >
           <FieldInput
             size="sm"
@@ -352,7 +353,7 @@ export function CustomProviderDialog({
         </Field>
 
         {!(endpoint && editingId) && (
-          <Field label={endpoint ? t('modelServices.endpointKey') : t('providers.customKey')} hint={endpoint ? t('modelServices.endpointKeyHint') : undefined}>
+          <Field label={endpoint ? t('modelServices.endpointKey') : t('providers.customKey')} {...(endpoint ? { help: t('modelServices.endpointKeyHelp') } : {})}>
             <FieldInput
               size="sm"
               type="password"
@@ -365,7 +366,7 @@ export function CustomProviderDialog({
         )}
 
         {endpoint && (
-          <Field label={t('modelServices.endpointThinkingLabel')} hint={t('modelServices.endpointThinkingHint')} data-testid="custom-provider-thinking">
+          <Field label={t('modelServices.endpointThinkingLabel')} help={t('modelServices.endpointThinkingHelp')} data-testid="custom-provider-thinking">
             <Select
               size="sm"
               options={thinkingOptions}

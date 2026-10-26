@@ -177,7 +177,7 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
             ? {
                 enabled: familyEnabledOf(family),
                 enabledPending,
-                enableLabel: { text: t('modelServices.enableInSpace'), aria: t('modelServices.enableInSpaceFor', { name: family.name }) },
+                enableLabel: { text: t('providers.enable'), aria: t('modelServices.enableInSpaceFor', { name: family.name }), help: t('modelServices.enableInSpaceHelp') },
                 onToggleEnabled: () => toggleFamily(family),
               }
             : {})}
@@ -273,7 +273,7 @@ function AddressCard({ backend, spaceId, member }: { backend: ProviderSettingsBa
           stored={member.custom.baseUrl}
           fallback=""
           pending={{ action: backend.providerWrites, key: backend.providerKey('endpoint', member.id) }}
-          text={{ label: t('modelServices.endpointBaseUrl'), hint: t('modelServices.endpointBaseUrlHint'), save: t('modelServices.baseUrlSave'), required: t('modelServices.endpointBaseUrlRequired') }}
+          text={{ label: t('modelServices.endpointBaseUrl'), help: t('modelServices.endpointBaseUrlHelp'), save: t('modelServices.baseUrlSave'), required: t('modelServices.endpointBaseUrlRequired') }}
           {...(error === undefined ? {} : { error })}
           onSave={(baseUrl) => {
             if (!isServiceAddress(baseUrl)) {
@@ -296,7 +296,7 @@ function AddressCard({ backend, spaceId, member }: { backend: ProviderSettingsBa
         stored={member.baseUrl.value ?? ''}
         fallback={member.baseUrl.fallback}
         pending={{ action: backend.providerWrites, key: backend.providerKey('address', member.id) }}
-        text={{ label: t('modelServices.baseUrl'), hint: t('modelServices.baseUrlHint'), save: t('modelServices.baseUrlSave') }}
+        text={{ label: t('modelServices.baseUrl'), help: t('modelServices.baseUrlHelp'), save: t('modelServices.baseUrlSave') }}
         {...(error === undefined ? {} : { error })}
         onSave={(baseUrl) => {
           void backend.setBaseUrl(spaceId, member.id, baseUrl).then((result) => {
@@ -338,7 +338,7 @@ function KeyPool({ backend, spaceId, member }: { backend: ProviderSettingsBacken
 
 /**
  * 档位卡:那一节设置里带标题的枚举键(「钥匙是在哪开的」)。一格一个下拉(与旧页计费档位那一行同一个形:选项名
- * 都是整句,设置页常被摆进窄浮窗,分段器会把它们折成两行);下面一句说明(选错的代价,后端那只扩展写的)。
+ * 都是整句,设置页常被摆进窄浮窗,分段器会把它们折成两行);那一句说明(选错的代价,后端那只扩展写的)收进标题旁的「?」。
  * 改了就写那一格,目录随之换成那一档的型号。一格都没有就整张不画。
  */
 function TierCard({ backend, spaceId, section }: { backend: ProviderSettingsBackend; spaceId: string; section: string }) {
@@ -361,15 +361,15 @@ function TierCard({ backend, spaceId, section }: { backend: ProviderSettingsBack
 function TierRow({ tier, pending, onChange }: { tier: ServiceTier; pending: boolean; onChange: (value: string) => void }) {
   const options = tier.options.map((option) => ({ value: option.value, label: option.label }))
   return (
-    <Field label={tier.title} hint={tier.note || undefined}>
+    <Field label={tier.title} {...(tier.note ? { help: tier.note } : {})}>
       <Select size="sm" options={options} value={tier.value} onChange={onChange} disabled={pending} label={tier.title} />
     </Field>
   )
 }
 
 /**
- * 一种接法的型号表。卡头下面一句说型号从哪来(`modelListNoteOf`);接上了(有钥匙或登录着)且这一家有型号列表接口时
- * 卡头画「刷新」。
+ * 一种接法的型号表。卡头下面一句只在此刻要让人看见时才有(正在获取 / 取不到为什么);列表从哪来、什么时候进卡标题旁的
+ * 「?」(`modelListNoteOf`,10-26 文案规矩)。接上了(有钥匙或登录着)且这一家有型号列表接口时卡头画「刷新」。
  */
 function MemberModels({ backend, spaceId, member, connected }: { backend: ProviderSettingsBackend; spaceId: string; member: ServiceProvider; connected: boolean }) {
   const t = useT()
@@ -388,7 +388,8 @@ function MemberModels({ backend, spaceId, member, connected }: { backend: Provid
       pendingOf={(modelId) => backend.thinkingWrites.isPending(backend.modelKey(member.id, modelId))}
       onThinking={(modelId, level) => void backend.setThinking(spaceId, member.id, modelId, level)}
       onUseForNewSessions={(modelId) => backend.useForNewSessions(spaceId, member.id, modelId)}
-      {...(note ? { note } : {})}
+      {...(note.status ? { note: note.status } : {})}
+      {...(note.help ? { help: note.help } : {})}
       {...(refreshable
         ? {
             refresh: {

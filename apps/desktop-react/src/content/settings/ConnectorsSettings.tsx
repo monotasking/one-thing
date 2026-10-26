@@ -46,7 +46,7 @@ import type { MCPTransportType } from '@shared/mcp/types'
  * 换宿主(设置页只有 form 一种落点)不另算。
  *
  * ── UI 生命状态 ───────────────────────────────────────────────────────────
- * initial(没数据):只画说明与「正在读取」,「添加」禁灰;ready-empty:一句「还没有连接器」+ 添加;
+ * initial(没数据):只画「正在读取」,「添加」禁灰;ready-empty:一句「还没有连接器」+ 添加;
  * ready:列表;error:列表留着(律②)+ 一行 alert + 重试;超量(几十行):纵向长表,不折叠,
  * 添加钮在表尾随表走。
  *
@@ -57,8 +57,8 @@ import type { MCPTransportType } from '@shared/mcp/types'
  *
  * ── 新旧两套后端(S4-c)────────────────────────────────────────────────────
  * 页面不认识哪一套:差别全由数据自述(接缝 `data/mcp-connectors-backend.ts`)。行上带 `ask` 才画「调用前先问我」那只
- * 开关(新后端);行上带 `oauth` 才画登录 / 登出(旧后端);对话框的接法选项读 `transports`;页头说明与删除确认那一句
- * 按这一套有没有「本机已知服务自动填」「登录凭证」二选一。
+ * 开关(新后端);行上带 `oauth` 才画登录 / 登出(旧后端);对话框的连接方式选项读 `transports`;节标旁「?」里那句说明与删除确认
+ * 那一句按这一套有没有「本机已知服务自动填」「登录凭证」二选一。
  */
 export function ConnectorsSettings() {
   const t = useT()
@@ -76,8 +76,7 @@ export function ConnectorsSettings() {
   }, [settling])
 
   return (
-    <Section titleKey="settings.sectionConnectors">
-      <div className={shared.sectionNote}>{t(backend.knownServers ? 'connectors.intro' : 'connectors.introPlain')}</div>
+    <Section titleKey="settings.sectionConnectors" help={t(backend.knownServers ? 'connectors.intro' : 'connectors.introPlain')}>
 
       {phase === 'initial' && !error ? (
         <div className={s.feedback} role="status">{t('connectors.loading')}</div>
@@ -326,7 +325,7 @@ function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onC
             <>
               <Field
                 label={t('connectors.commandLine')}
-                hint={editingExisting && !current.commandLine ? t('connectors.keepHint') : t('connectors.commandLineHint')}
+                {...(editingExisting && !current.commandLine ? { hint: t('connectors.keepHint') } : {})}
               >
                 <FieldInput
                   value={current.commandLine}
@@ -336,10 +335,10 @@ function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onC
                   onValueChange={(commandLine) => patch({ commandLine })}
                 />
               </Field>
-              <Field label={t('connectors.cwd')} hint={editingExisting ? t('connectors.keepHint') : t('connectors.cwdHint')}>
-                <FieldInput value={current.cwd} autoComplete="off" spellCheck={false} onValueChange={(cwd) => patch({ cwd })} />
+              <Field label={t('connectors.cwd')} {...(editingExisting ? { hint: t('connectors.keepHint') } : {})}>
+                <FieldInput value={current.cwd} autoComplete="off" spellCheck={false} placeholder={t('connectors.optional')} onValueChange={(cwd) => patch({ cwd })} />
               </Field>
-              <Field label={t('connectors.env')} hint={editingExisting ? t('connectors.keepHint') : t('connectors.envHint')}>
+              <Field label={t('connectors.env')} {...(editingExisting ? { hint: t('connectors.keepHint') } : {})}>
                 <FieldInput value={current.env} autoComplete="off" spellCheck={false} placeholder="API_KEY=…; OTHER=…" onValueChange={(env) => patch({ env })} />
               </Field>
             </>

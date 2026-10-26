@@ -22,7 +22,7 @@ import { useAsyncPending } from '../../data/kernel'
 import { formatQuantity } from '../../format/quantity'
 import { formatPrice } from '../../providers/projection'
 import type { ThinkingRung } from '../../providers/store'
-import { filterProviders, thinkingLabel, THINKING_NOTE_KEY } from '../transitions'
+import { filterProviders, thinkingLabel } from '../transitions'
 import { useComposerStoreOf } from '../store'
 import { useComposerSessionId } from '../session-context'
 import { useListSelection } from '../../ui/a11y/list-selection'
@@ -48,6 +48,7 @@ import { useAcpSessionState } from '../../data/acp-session-state-source'
 import type { AgentRowStatus } from '../agent-rows'
 import { ProviderGlyph } from '../../providers/components/ProviderGlyph'
 import { Tooltip } from '../../ui/Tooltip'
+import { HelpTip } from '../../ui/HelpTip'
 import type { MessageKey } from '../../i18n'
 import type { ACPAgentState, ACPSessionOption } from '@shared/ipc/acp'
 import s from './Composer.module.css'
@@ -738,7 +739,15 @@ function ThinkingLadder({
 
   return (
     <div className={s.thinkBlock}>
-      <div className={s.thinkHead}>{t('composer.thinkLabel')}</div>
+      {/* 关不掉思考的型没有「关」那一档;为什么没有,收进「?」(10-26 文案规矩),不在阶梯下面再摆一句。 */}
+      {thinking.toggleable ? (
+        <div className={s.thinkHead}>{t('composer.thinkLabel')}</div>
+      ) : (
+        <div className={`${s.thinkHead} ${s.thinkHeadWithHelp}`}>
+          {t('composer.thinkLabel')}
+          <HelpTip content={t('composer.thinkAlwaysOnHelp')} />
+        </div>
+      )}
       <RadioGroup
         className={s.thinkLadder}
         label={t('composer.thinkLabel')}
@@ -750,11 +759,9 @@ function ThinkingLadder({
         {rungs.map((rung) => (
           <Radio key={rung} value={rung} className={s.thinkRung}>
             <span className={s.thinkRungName}>{thinkingLabel(t, rung, thinking.levelLabels)}</span>
-            <span className={s.thinkRungNote}>{t(THINKING_NOTE_KEY[rung])}</span>
           </Radio>
         ))}
       </RadioGroup>
-      {!thinking.toggleable && <div className={s.modelCardNote}>{t('composer.thinkAlwaysOn')}</div>}
     </div>
   )
 }

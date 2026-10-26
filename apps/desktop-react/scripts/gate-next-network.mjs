@@ -332,7 +332,11 @@ async function main() {
       return state.source === 'settings' && state.url === setProxy.url ? state : undefined
     }, 10_000, 20)
     check(saved.enabled && saved.bypass === 'localhost', 'proxy.state 答 source settings、开着、不走代理的地址原样留着', JSON.stringify(saved))
-    const fileSection = JSON.parse(readFileSync(path.join(nextStore, 'settings.json'), 'utf8')).proxy
+    const readFileSection = () => JSON.parse(readFileSync(path.join(nextStore, 'settings.json'), 'utf8')).proxy
+    const fileSection = await waitFor('settings.json 写进页上那一份', async () => {
+      const section = readFileSection()
+      return section?.value?.source === 'settings' && section.value.url === setProxy.url ? section : undefined
+    }, 5_000, 50).catch(() => readFileSection())
     check(fileSection?.value?.source === 'settings' && fileSection.value.url === setProxy.url, 'settings.json 里 proxy 那一节是页上填的那一份', JSON.stringify(fileSection))
     await waitFor('状态行回到「已保存 · 代理已启用」', () => pageSays(page, 'network.enabledStatus'), 10_000, 20)
     check(true, '状态行回到「已保存 · 代理已启用」')

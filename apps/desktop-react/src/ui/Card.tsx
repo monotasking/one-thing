@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react'
+import { HelpTip } from './HelpTip'
 import s from './Card.module.css'
 
 /**
@@ -79,6 +80,11 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'>
    */
   notePlacement?: 'inline' | 'below'
   /**
+   * 这张卡要给用户解释的一句(10-26 文案规矩):不摆在卡上,收进标题右边那枚「?」(`ui/HelpTip`),悬停 / 聚焦才看到。
+   * 只在有标题时画;「?」紧跟标题、不进标题的 `<h*>`(进去了读屏念标题时会连「说明」一起念)。
+   */
+  help?: string
+  /**
    * 檐右端那一撮动作(刷新钮 / ⋯ / 一对开关)。两档 note 之下**都在檐右**。
    * 塞进来的应当是 `ui/Button` / `ui/IconButton` —— 卡自己不收任何事件。
    */
@@ -97,6 +103,7 @@ export function Card({
   title,
   note,
   notePlacement = 'inline',
+  help,
   actions,
   titleAs: Title = 'h3',
   pad = 'md',
@@ -128,7 +135,14 @@ export function Card({
       {/* 空槽不渲染 DOM —— 理由见文件头「生命状态」。 */}
       {hasHead ? (
         <div className={s.head}>
-          {title == null ? null : <Title className={s.title}>{title}</Title>}
+          {title == null ? null : help ? (
+            <div className={s.titleWithHelp}>
+              <Title className={s.title}>{title}</Title>
+              <HelpTip content={help} />
+            </div>
+          ) : (
+            <Title className={s.title}>{title}</Title>
+          )}
           {inlineNote ? <span className={s.note}>{note}</span> : null}
           {hasActions ? <div className={s.actions}>{actions}</div> : null}
         </div>

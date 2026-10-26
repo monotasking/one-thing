@@ -1,6 +1,7 @@
 import { useEffect, type ComponentProps } from 'react'
 import { Button } from '../../ui/Button'
 import { Field, useFieldControlProps } from '../../ui/Field'
+import { HelpTip } from '../../ui/HelpTip'
 import { Input } from '../../ui/Input'
 import { Switch } from '../../ui/Switch'
 import { useMutation, useQuery } from '../../data/kernel'
@@ -44,9 +45,9 @@ export function NetworkSettings() {
   return (
     <div className={s.content} data-testid="network-settings">
       <div className={shared.settingRow}>
-        <div>
-          <div className={shared.settingRowLabel}>{t('network.enable')}</div>
-          <div className={shared.settingRowHint}>{t('network.hint')}</div>
+        <div className={`${shared.settingRowLabel} ${shared.withHelp}`}>
+          {t('network.enable')}
+          <HelpTip content={t('network.enableHelp')} />
         </div>
         <Switch
           label={t('network.enable')}
@@ -55,7 +56,7 @@ export function NetworkSettings() {
           onChange={(enabled) => editNetworkProxy({ enabled }, true)}
         />
       </div>
-      <Field label={t('network.url')} hint={t('network.urlHint')} error={invalid ? t(invalid) : undefined}>
+      <Field label={t('network.url')} help={t('network.urlHelp')} error={invalid ? t(invalid) : undefined}>
         <ProxyInput
           value={proxy?.url ?? ''}
           disabled={!data}
@@ -70,10 +71,11 @@ export function NetworkSettings() {
           }}
         />
       </Field>
-      <Field label={t('network.bypass')} hint={t('network.bypassHint')}>
+      <Field label={t('network.bypass')} help={t('network.bypassHelp')}>
         <ProxyInput
           value={proxy?.bypassRules ?? ''}
           disabled={!data}
+          placeholder={t('network.bypassPlaceholder')}
           autoComplete="off"
           spellCheck={false}
           onValueChange={(bypassRules) => editNetworkProxy({ bypassRules })}
@@ -105,7 +107,7 @@ export function NetworkSettings() {
         >
           {t(testing.pending ? 'network.testing' : 'network.test')}
         </Button>
-        <span className={shared.sectionNote}>{t('network.testHint')}</span>
+        <HelpTip content={t('network.testHelp')} />
       </div>
       {testResult ? (
         <div className={s.feedback} role={testResult.success ? 'status' : 'alert'}>

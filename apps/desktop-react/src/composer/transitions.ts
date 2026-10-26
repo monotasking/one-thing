@@ -287,7 +287,7 @@ export function filterProviders(groups: readonly ProviderGroup[], query: string)
 }
 
 /**
- * 思考档 → 字典键。**一张表,两个消费者**(药丸写字、右栏阶梯画档名与注)——
+ * 思考档 → 字典键。**一张表,两个消费者**(药丸写字、右栏阶梯画档名)——
  * 两处各拼一次 `'composer.think' + 首字母大写` 就是两处会漂,而漂开的表现是
  * 「某一档在药丸上有名字、在阶梯上是一串键名」,没有任何一道门会发现。
  *
@@ -303,17 +303,6 @@ export const THINKING_LABEL_KEY: Record<ThinkingRung, MessageKey> = {
   high: 'composer.thinkHigh',
   xhigh: 'composer.thinkXhigh',
   max: 'composer.thinkMax',
-}
-
-export const THINKING_NOTE_KEY: Record<ThinkingRung, MessageKey> = {
-  off: 'composer.thinkNoteOff',
-  on: 'composer.thinkNoteOn',
-  minimal: 'composer.thinkNoteMinimal',
-  low: 'composer.thinkNoteLow',
-  medium: 'composer.thinkNoteMedium',
-  high: 'composer.thinkNoteHigh',
-  xhigh: 'composer.thinkNoteXhigh',
-  max: 'composer.thinkNoteMax',
 }
 
 export function thinkingLabel(t: (key: MessageKey) => string, rung: ThinkingRung,

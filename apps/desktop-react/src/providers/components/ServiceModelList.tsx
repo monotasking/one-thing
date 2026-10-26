@@ -55,6 +55,7 @@ export function ServiceModelList({
   onThinking,
   onUseForNewSessions,
   note,
+  help,
   refresh,
 }: {
   providerId: string
@@ -67,8 +68,10 @@ export function ServiceModelList({
   pendingOf: (modelId: string) => boolean
   onThinking: (modelId: string, level: ServiceThinkingLevel | null) => void
   onUseForNewSessions: (modelId: string) => void
-  /** 型号表从哪来的那一句;缺席 = 不画那一行。 */
+  /** 此刻要让人看见的那一句(正在获取 / 取不到为什么);缺席 = 不画那一行。 */
   note?: string
+  /** 想知道时才看的那一句(列表从哪来、什么时候),收进标题旁的「?」;缺席 = 不画「?」。 */
+  help?: string
   /** 「刷新」那一口(忙态读 `action` 的 `pendingKey` 那一格);缺席 = 不画那颗钮。 */
   refresh?: { readonly action: AsyncSource; readonly pendingKey: string; readonly label: string; readonly onRefresh: () => void }
 }) {
@@ -78,6 +81,7 @@ export function ServiceModelList({
       title={t('providers.colModel')}
       note={note}
       notePlacement="below"
+      {...(help ? { help } : {})}
       actions={
         refresh ? (
           <AsyncButton

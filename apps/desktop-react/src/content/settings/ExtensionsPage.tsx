@@ -17,6 +17,7 @@ import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
+import { HelpTip } from '../../ui/HelpTip'
 import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { extensionPanelOf } from './extension-panels'
@@ -35,17 +36,22 @@ import s from './ExtensionsPage.module.css'
  * `data/next/extensions-next.ts`)。
  *
  * ── 一行写什么 ────────────────────────────────────────────────────────────
- * 名字、一句人话说明、**只在不正常时才写**的状态(先停一会儿 / 已停用 / 这台电脑上用不了 / 没在运行),以及 —— 只有自己那一节
+ * 名字、**只在不正常时才写**的状态(先停一会儿 / 已停用 / 这台电脑上用不了 / 没在运行),以及 —— 只有自己那一节
  * 设置里带一格 `enabled` 的扩展才有的 —— 一只开关(新后端没有「停用整只扩展」的接口,所以开关是那一节设置自述的,不是名单)。
- * 名字与说明先查字典(`extension.<id>.name` / `.summary`,内置扩展中英成对),字典里没有才用清单里的名字(装的扩展)。
+ * 名字先查字典(`extension.<id>.name`,内置扩展中英成对),字典里没有才用清单里的名字(装的扩展)。名字说不清它做什么的那几只,
+ * 字典里还有一句 `extension.<id>.summary`,收进名字旁的「?」(10-26 文案规矩:解释不摆在界面上);名字已经说清的不配这一句。
  * 点一行进那只扩展的详情;开关与「重新启用」是行上自己的控件,不进详情。登记了自画面的扩展(连接器、网络代理 —— 它们在设置里
  * 各有一整页)行上不画开关,详情里给一颗去那一页的钮。
  *
+ * 行的形:那颗「打开」钮铺满整行、垫在最底下(`.open`,绝对定位、自己没有字,读屏名是「打开「X」」),名字、「?」、状态、
+ * 箭头、开关叠在它上面 —— 名字与箭头不收指针(点上去落到底下那颗钮),「?」与开关收。这样「?」能紧跟名字,又不是钮里套钮。
+ *
  * ── 详情写什么 ────────────────────────────────────────────────────────────
- * 顶上:名字(节标)、说明、开关(同列表那一只)、不正常时那一句与后端原话、停用了就一颗「重新启用」。下面「设置」一节,三选一:
- * 登记了自画面(`extension-panels.tsx`,今天只有连接器)就画它;否则按 `settings.get` 交回的说明自动画**常用的几格**
+ * 顶上:名字(节标,说明在节标旁的「?」)、「启用」与开关(同列表那一只)、不正常时那一句与后端原话、停用了就一颗「重新启用」。
+ * 下面「设置」一节(这一节的设置是各工作区共用还是只管当前工作区,收进节标旁的「?」),三选一:
+ * 登记了自画面(`extension-panels.tsx`)就画它;否则按 `settings.get` 交回的说明自动画**常用的几格**
  * (`SettingsSchemaForm`,哪几格画的判据在 `settings-schema-fields.ts`:有一句给人看的名字的才画,技术参数走缺省值);
- * 一格都没有时,字典里有那只扩展的用法(`extension.<id>.usage`,例如只能从命令行用的几只)就说那一句,否则「没有要你设的」。
+ * 一格都没有时「没有要你设的」。
  *
  * ── 三张状态表 ────────────────────────────────────────────────────────────
  * 生命周期:设置页只有 form 一种落点;列表与详情是这一页里的两屏(本地一格 `openId`,离开这一页回来落在列表)。进详情:焦点送到
@@ -84,13 +90,13 @@ export function ExtensionsPage() {
 
 /* ── 字典 ──────────────────────────────────────────────────────────────── */
 
-/** 字典里那只扩展的某一句(`summary` / `usage`);没有答 undefined。 */
-function sentenceOf(t: TFn, id: string, which: 'summary' | 'usage'): string | undefined {
-  const key = `extension.${id}.${which}`
+/** 字典里那只扩展的那一句说明(进「?」);名字已经说清的扩展没有这一句,答 undefined。 */
+function summaryOf(t: TFn, id: string): string | undefined {
+  const key = `extension.${id}.summary`
   return isMessageKey(key) ? t(key) : undefined
 }
 
-/** 表单一格的说法:字典(`extensionSetting.<节>.<键>`)优先,装的扩展用 schema 自带的 `title` / `description`。 */
+/** 表单一格的说法:字典(`extensionSetting.<节>.<键>`,说明在 `.help`)优先,装的扩展用 schema 自带的 `title` / `description`。 */
 function fieldWordsOf(t: TFn, sectionId: string) {
   return (key: string, prop: SchemaProperty): SettingsFieldWords => {
     const base = `extensionSetting.${sectionId}.${key}`
@@ -99,11 +105,11 @@ function fieldWordsOf(t: TFn, sectionId: string) {
       return isMessageKey(optionKey) ? t(optionKey) : undefined
     }
     if (isMessageKey(base)) {
-      const hintKey = `${base}.hint`
-      return { label: t(base), ...(isMessageKey(hintKey) ? { hint: t(hintKey) } : {}), option }
+      const helpKey = `${base}.help`
+      return { label: t(base), ...(isMessageKey(helpKey) ? { help: t(helpKey) } : {}), option }
     }
     if (typeof prop.title === 'string' && prop.title.trim()) {
-      return { label: prop.title, ...(typeof prop.description === 'string' ? { hint: prop.description } : {}), option }
+      return { label: prop.title, ...(typeof prop.description === 'string' ? { help: prop.description } : {}), option }
     }
     return {}
   }
@@ -164,7 +170,6 @@ function ExtensionList({ backend, onOpen, focusId }: { backend: ExtensionsBacken
   const rows = data ?? []
   return (
     <Section titleKey="settings.pageExtensions">
-      <div className={shared.sectionNote}>{t('extensions.intro')}</div>
       {phase === 'initial' && !error ? (
         <div className={s.feedback} role="status">{t('extensions.loading')}</div>
       ) : null}
@@ -212,23 +217,24 @@ function ExtensionRow({
   const t = useT()
   const timeOf = useTimeOf()
   const name = extensionDisplayName(t, row)
-  const summary = sentenceOf(t, row.id, 'summary')
+  const summary = summaryOf(t, row.id)
   const condition = conditionWords(t, row.condition, timeOf, Date.now())
   return (
     <div className={s.row} data-testid="extension-row" data-extension-id={row.id} data-extension-condition={row.condition.kind}>
-      <ButtonBase ref={buttonRef} className={s.open} onClick={onOpen} data-testid="extension-open" aria-label={t('extensions.openOf', { name })}>
-        <span className={s.text}>
+      <ButtonBase ref={buttonRef} className={s.open} onClick={onOpen} data-testid="extension-open" aria-label={t('extensions.openOf', { name })} />
+      <span className={s.text}>
+        <span className={s.nameLine}>
           <span className={s.name}>{name}</span>
-          {summary ? <span className={s.summary}>{summary}</span> : null}
-          {condition ? (
-            <span className={s.condition}>
-              <StatusDot tone={condition.tone} size="sm" />
-              <span className={s.conditionText}>{condition.text}</span>
-            </span>
-          ) : null}
+          {summary ? <HelpTip content={summary} className={s.help} /> : null}
         </span>
-        <ChevronRight className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
-      </ButtonBase>
+        {condition ? (
+          <span className={s.condition}>
+            <StatusDot tone={condition.tone} size="sm" />
+            <span className={s.conditionText}>{condition.text}</span>
+          </span>
+        ) : null}
+      </span>
+      <ChevronRight className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
       <RowControls backend={backend} row={row} name={name} spaceId={spaceId} />
     </div>
   )
@@ -300,10 +306,12 @@ function ExtensionDetail({ backend, id, onBack }: { backend: ExtensionsBackend; 
 
   if (!row) return null
   const name = extensionDisplayName(t, row)
-  const summary = sentenceOf(t, row.id, 'summary')
+  const summary = summaryOf(t, row.id)
   const condition = conditionWords(t, row.condition, timeOf, Date.now())
   const reason = row.condition.kind === 'ok' ? null : row.condition.reason
   const tier = row.tier === 'user' ? t('extensions.tierUser') : row.tier === 'dev' ? t('extensions.tierDev') : null
+  const switchable = !extensionPanelOf(row.id) && row.enabled !== null
+  const scopeHelp = !extensionPanelOf(row.id) && row.settings ? t(row.settings.scope === 'space' ? 'extensions.scopeSpace' : 'extensions.scopeGlobal') : undefined
 
   return (
     <div className={s.detail} data-testid="extension-detail" data-extension-id={row.id}>
@@ -313,14 +321,16 @@ function ExtensionDetail({ backend, id, onBack }: { backend: ExtensionsBackend; 
           {t('settings.pageExtensions')}
         </Button>
       </div>
-      <Section title={name}>
-        <div className={shared.settingRow}>
-          <div className={s.words}>
-            <div className={shared.settingRowLabel}>{summary ?? name}</div>
-            {tier ? <div className={shared.settingRowHint}>{tier}</div> : null}
+      <Section title={name} {...(summary ? { help: summary } : {})}>
+        {switchable || tier || row.condition.kind === 'stopped' ? (
+          <div className={shared.settingRow}>
+            <div className={s.words}>
+              {switchable ? <div className={shared.settingRowLabel}>{t('extensions.enable')}</div> : null}
+              {tier ? <div className={shared.settingRowHint}>{tier}</div> : null}
+            </div>
+            <RowControls backend={backend} row={row} name={name} spaceId={spaceId} />
           </div>
-          <RowControls backend={backend} row={row} name={name} spaceId={spaceId} />
-        </div>
+        ) : null}
         {condition ? (
           <div className={s.feedback} role="status" data-testid="extension-condition">
             <StatusDot tone={condition.tone} size="sm" />
@@ -328,21 +338,20 @@ function ExtensionDetail({ backend, id, onBack }: { backend: ExtensionsBackend; 
           </div>
         ) : null}
       </Section>
-      <Section titleKey="extensions.settingsTitle">
+      <Section titleKey="extensions.settingsTitle" {...(scopeHelp ? { help: scopeHelp } : {})}>
         <ExtensionSettings backend={backend} row={row} spaceId={spaceId} />
       </Section>
     </div>
   )
 }
 
-/** 详情页「设置」那一节的身子:自画面 → 按说明画的表单 → 用法那一句 → 「没有要你设的」。 */
+/** 详情页「设置」那一节的身子:自画面 → 按说明画的表单 → 「没有要你设的」。 */
 function ExtensionSettings({ backend, row, spaceId }: { backend: ExtensionsBackend; row: ExtensionRowFacts; spaceId: string }) {
   const t = useT()
   const panel = extensionPanelOf(row.id)
-  const usage = sentenceOf(t, row.id, 'usage')
   if (panel) return <>{panel.render()}</>
-  if (!row.settings) return <div className={shared.sectionNote}>{usage ?? t('extensions.nothingToSet')}</div>
-  return <SectionForm backend={backend} row={row} spaceId={spaceId} scope={row.settings.scope} usage={usage} />
+  if (!row.settings) return <div className={shared.sectionNote}>{t('extensions.nothingToSet')}</div>
+  return <SectionForm backend={backend} row={row} spaceId={spaceId} scope={row.settings.scope} />
 }
 
 function SectionForm({
@@ -350,13 +359,11 @@ function SectionForm({
   row,
   spaceId,
   scope,
-  usage,
 }: {
   backend: ExtensionsBackend
   row: ExtensionRowFacts
   spaceId: string
   scope: 'global' | 'space'
-  usage: string | undefined
 }) {
   const t = useT()
   const query = backend.section(row.id, spaceId)
@@ -377,12 +384,6 @@ function SectionForm({
 
   if (error && !data) return <div className={s.feedback} role="alert">{`${t('extensions.settingsLoadFailed')} · ${error}`}</div>
   if (!data) return null
-  if (fields.length === 0) return <div className={shared.sectionNote}>{usage ?? t('extensions.nothingToSet')}</div>
-  return (
-    <>
-      <div className={shared.sectionNote}>{t(scope === 'space' ? 'extensions.scopeSpace' : 'extensions.scopeGlobal')}</div>
-      {usage ? <div className={shared.sectionNote}>{usage}</div> : null}
-      <SettingsSchemaForm fields={fields} value={data.value} source={backend.patchSetting} pendingKeyOf={(key) => settingKey(row.id, key)} commit={commit} />
-    </>
-  )
+  if (fields.length === 0) return <div className={shared.sectionNote}>{t('extensions.nothingToSet')}</div>
+  return <SettingsSchemaForm fields={fields} value={data.value} source={backend.patchSetting} pendingKeyOf={(key) => settingKey(row.id, key)} commit={commit} />
 }

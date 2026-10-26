@@ -5,6 +5,7 @@ import { IconButton } from '../../ui/IconButton'
 import { InlineEditStrip } from '../../ui/InlineEditStrip'
 import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu'
 import { Spinner } from '../../ui/Spinner'
+import { HelpTip } from '../../ui/HelpTip'
 import { StatusDot } from '../../ui/StatusDot'
 import { Ellipsis } from '../../components/icons'
 import { useT } from '../../i18n'
@@ -137,9 +138,10 @@ export function OAuthCard({
           <Button size="sm" variant="primary" disabled={flow.busy} onClick={() => onSignIn()}>
             {flow.busy ? <Spinner label={t('providers.subSignIn')} /> : t('providers.subSignIn')}
           </Button>
+          {/* 「订阅额度跑模型、不另收 API 费」是在解释订阅这件事,收进「?」(10-26 文案规矩)。 */}
+          <HelpTip content={t('providers.subIntro')} />
         </div>
         {flow.error && <p className={s.error}>{flow.error}</p>}
-        <p className={s.note}>{t('providers.subIntro')}</p>
       </Card>
     )
   }

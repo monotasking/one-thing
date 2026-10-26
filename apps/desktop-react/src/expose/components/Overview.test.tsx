@@ -113,10 +113,10 @@ describe('三块面的装配', () => {
 })
 
 describe('会话侧的四种空态', () => {
-  it('读不到时说的是「没连上 core」,并带上那句错误原文', async () => {
+  it('读不到时说的是「没连上后端」,并带上那句错误原文', async () => {
     await seedSessionsFailure('连不上')
     render(<ExposeView />)
-    expect(screen.getByText('没连上 core')).toBeTruthy()
+    expect(screen.getByText('没连上后端')).toBeTruthy()
     expect(screen.getByText(/连不上/)).toBeTruthy()
   })
 
@@ -149,7 +149,7 @@ describe('错误与列表并存(律②的另一半)', () => {
     render(<ExposeView />)
     expect(rowIds().length).toBeGreaterThan(0)
     const line = screen.getByRole('status')
-    expect(line.textContent).toContain('没连上 core')
+    expect(line.textContent).toContain('没连上后端')
     expect(line.textContent).toContain('core 掉了')
   })
 
