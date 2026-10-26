@@ -28,7 +28,7 @@ interface WireBody {
 
 const EMPTY_ASSISTANT = 'Invalid assistant message: content or tool_calls must be set'
 
-const deepseek = { toolLoop: false, failFollowUpOnce: false, cutFollowUpOnce: false, bodies: [] as WireBody[], rejected: [] as string[], calls: 0 }
+const deepseek = { toolLoop: false, parallel: false, failFollowUpOnce: false, cutFollowUpOnce: false, bodies: [] as WireBody[], rejected: [] as string[], calls: 0 }
 
 const cutAfter = (frames: readonly unknown[]): Response => {
   const encoder = new TextEncoder()
@@ -76,6 +76,10 @@ function answer(body: WireBody): Response {
   if (followUp) return sse([delta({ reasoning_content: '读到了' }), delta({ content: 'a 等于 1' }, 'stop')])
   deepseek.calls += 1
   const call = { index: 0, id: `call_${deepseek.calls}`, type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: 'a.txt' }) } }
+  if (deepseek.parallel) {
+    const second = { index: 1, id: `call_${deepseek.calls}_b`, type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: 'b.txt' }) } }
+    return sse([delta({ reasoning_content: '两份一起读' }), delta({ tool_calls: [call] }), delta({ tool_calls: [second] }), delta({}, 'tool_calls')])
+  }
   return sse([delta({ reasoning_content: '先读一下 a.txt' }), delta({ tool_calls: [call] }), delta({}, 'tool_calls')])
 }
 
@@ -83,7 +87,7 @@ beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-deepseek-ext-'))
   authorizations.length = 0
   requestedModels.length = 0
-  Object.assign(deepseek, { toolLoop: false, failFollowUpOnce: false, cutFollowUpOnce: false, bodies: [], rejected: [], calls: 0 })
+  Object.assign(deepseek, { toolLoop: false, parallel: false, failFollowUpOnce: false, cutFollowUpOnce: false, bodies: [], rejected: [], calls: 0 })
   vi.stubEnv(DEEPSEEK_API_KEY_ENV, 'sk-from-env')
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const headers = input instanceof Request ? input.headers : new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
@@ -207,6 +211,25 @@ describe('思考模式下的工具循环(假 DeepSeek 照真接口查:带工具�
     expect(toolCallMessages(retryBodies[0]).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt'])
     expect(toolCallMessages(retryBodies[1]).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt', '先读一下 a.txt'])
     expect(deepseek.rejected).toEqual(['simulated'])
+  })
+
+  it('一次请求里同时调了两个工具:工具结果回来后的那一发只有一条助手消息、带着两个调用与这一轮的思考,一轮跑通', async () => {
+    deepseek.toolLoop = true
+    deepseek.parallel = true
+    const workdir = path.join(root, 'work')
+    await fs.mkdir(workdir)
+    await fs.writeFile(path.join(workdir, 'a.txt'), 'const a = 1')
+    await fs.writeFile(path.join(workdir, 'b.txt'), 'const b = 2')
+    const b = await assemble()
+    const session = await b.sessions.create({ workdir })
+
+    await session.send({ text: '两份一起读' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(deepseek.rejected).toEqual([])
+    const followUp = toolCallMessages(deepseek.bodies.at(-1))
+    expect(followUp).toHaveLength(1)
+    expect(followUp[0].tool_calls).toHaveLength(2)
+    expect(followUp[0].reasoning_content).toBe('两份一起读')
   })
 
   it('工具结果回来后的那一发只想了一半连接就断了(只留下一段思考):接着发下一句,历史里没有那条既没正文也没工具调用的助手消息,厂商不答「content or tool_calls must be set」,一轮跑通', async () => {

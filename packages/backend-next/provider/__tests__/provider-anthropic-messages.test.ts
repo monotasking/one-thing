@@ -105,6 +105,22 @@ describe('AnthropicMessagesProvider', () => {
     ])
   })
 
+  it('编码:一次回答里同时调了两个工具(两个调用在前、两份结果在后):一条 assistant 带两个 tool_use,紧跟一条 user 带两份 tool_result', () => {
+    const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
+    const body = provider.encode({ modelId: 'm', system: '', tools: [], params: {}, signal: new AbortController().signal, messages: [
+      { id: 'u', role: 'user', content: [{ kind: 'text', text: '读两个' }] },
+      { id: 'a', role: 'assistant', content: [
+        { kind: 'tool_use', id: 'c1', name: 'read', input: { path: 'a' } }, { kind: 'tool_use', id: 'c2', name: 'read', input: { path: 'b' } },
+        { kind: 'tool_result', toolUseId: 'c1', content: 'A', isError: false }, { kind: 'tool_result', toolUseId: 'c2', content: 'B', isError: false },
+      ] },
+    ] })
+    expect(body.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: '读两个' }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'read', input: { path: 'a' } }, { type: 'tool_use', id: 'c2', name: 'read', input: { path: 'b' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'A', is_error: false }, { type: 'tool_result', tool_use_id: 'c2', content: 'B', is_error: false }] },
+    ])
+  })
+
   it('编码:工具面为空时请求体不带 tools 字段;有工具才带', () => {
     const provider = new TestProvider({ baseUrl: 'https://example.test', apiKey: 'k' })
     const base = { modelId: 'm', system: '', params: {}, signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }

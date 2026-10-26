@@ -46,6 +46,25 @@ describe('模型历史里的思考', () => {
     expect(kindsOfAnswer(records)).toEqual([])
   })
 
+  it('一次请求里同时调了两个工具:两个调用排在一起、结果跟在后面,不在两个调用中间插结果(否则编码出两条助手消息,第二条没带思考)', () => {
+    const records = [
+      ...opened,
+      { seq: 6, time: 1005, type: 'part/end', data: { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'reasoning', content: '两条一起查', startedAt: 1004, endedAt: 1005 } },
+      { seq: 7, time: 1006, type: 'request/response', data: { runId: 'r1', requestIndex: 0, usage: { inputTokens: 10, outputTokens: 5 }, finish: 'tool_calls' } },
+      { seq: 8, time: 1007, type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 't1', toolId: 'bash', args: { command: 'ls' } } },
+      { seq: 9, time: 1008, type: 'toolCall/call', data: { runId: 'r1', requestIndex: 0, id: 't2', toolId: 'bash', args: { command: 'git log -3' } } },
+      { seq: 10, time: 1009, type: 'toolCall/result', data: { runId: 'r1', id: 't1', result: { text: 'apps' }, ok: true, decision: 'allow' } },
+      { seq: 11, time: 1010, type: 'toolCall/result', data: { runId: 'r1', id: 't2', result: { text: 'abc' }, ok: true, decision: 'allow' } },
+      { seq: 12, time: 1011, type: 'request/recipe', data: { runId: 'r1', requestIndex: 1, providerId: 'deepseek', modelId: 'deepseek-flash', systemHash: 'sys', messages: [{ seq: 3, contentHash: 'h3' }], environmentHash: 'env1' } },
+      { seq: 13, time: 1012, type: 'part/end', data: { runId: 'r1', requestIndex: 1, partIndex: 0, kind: 'reasoning', content: '都看到了', startedAt: 1011, endedAt: 1012 } },
+      { seq: 14, time: 1013, type: 'part/end', data: { runId: 'r1', requestIndex: 1, partIndex: 1, kind: 'text', content: '结论', startedAt: 1012, endedAt: 1013 } },
+      { seq: 15, time: 1014, type: 'request/response', data: { runId: 'r1', requestIndex: 1, usage: { inputTokens: 10, outputTokens: 5 }, finish: 'stop' } },
+      { seq: 16, time: 1015, type: 'run/end', data: { runId: 'r1', outcome: 'completed' } },
+      continued(17),
+    ]
+    expect(kindsOfAnswer(records)).toEqual([['reasoning', 'tool_use', 'tool_use', 'tool_result', 'tool_result', 'reasoning', 'text']])
+  })
+
   it('想完写了正文的那一段:思考与正文都在', () => {
     const records = [
       ...opened,

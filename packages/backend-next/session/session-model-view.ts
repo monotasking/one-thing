@@ -174,36 +174,33 @@ function userHistoryMessage(message: FoldedUserMessage): HistoryMessage {
 
 function assistantHistoryMessage(id: string, parts: readonly FoldedPart[]): HistoryMessage {
   const content: HistoryPart[] = []
-  for (const part of parts) {
-    if (part.kind === 'text') content.push(textPart(part.content))
-    else if (part.kind === 'reasoning') content.push(reasoningPart(part.content, part.annotations ?? {}))
-    else if (part.kind === 'image') content.push(typeof part.content === 'string' ? textPart(part.content) : { kind: 'image_ref', ref: refOf(part.content) })
-    else if (part.kind === 'tool') {
-      content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
-      if (part.status === 'done' && part.result) {
-        content.push(toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false))
-      }
-    }
+  for (const response of byRequest(parts)) {
+    const said = response.map(saidPart)
+    if (said.some((part) => part.kind !== 'reasoning' && part.kind !== 'reasoning_blob')) content.push(...said, ...response.flatMap(toolResultsOf))
   }
-  return { id, role: 'assistant', content: withoutUnansweredReasoning(content) }
+  return { id, role: 'assistant', content }
 }
 
-function withoutUnansweredReasoning(content: readonly HistoryPart[]): HistoryPart[] {
-  const out: HistoryPart[] = []
-  let segment: HistoryPart[] = []
-  const flush = (): void => {
-    const answered = segment.some((part) => part.kind !== 'reasoning' && part.kind !== 'reasoning_blob')
-    out.push(...(answered ? segment : []))
-    segment = []
+function byRequest(parts: readonly FoldedPart[]): FoldedPart[][] {
+  const responses: FoldedPart[][] = []
+  for (const part of parts) {
+    const last = responses.at(-1)
+    if (last !== undefined && last[0].requestIndex === part.requestIndex) last.push(part)
+    else responses.push([part])
   }
-  for (const part of content) {
-    if (part.kind === 'tool_result' || part.kind === 'tool_result_blob') {
-      flush()
-      out.push(part)
-    } else segment.push(part)
-  }
-  flush()
-  return out
+  return responses
+}
+
+function saidPart(part: FoldedPart): HistoryPart {
+  if (part.kind === 'tool') return { kind: 'tool_use', id: part.id, name: part.toolId, input: part.args }
+  if (part.kind === 'reasoning') return reasoningPart(part.content, part.annotations ?? {})
+  if (part.kind === 'image' && typeof part.content !== 'string') return { kind: 'image_ref', ref: refOf(part.content) }
+  return textPart(part.content)
+}
+
+function toolResultsOf(part: FoldedPart): HistoryPart[] {
+  if (part.kind !== 'tool' || part.status !== 'done' || !part.result) return []
+  return [toolResultPart(part.id, 'text' in part.result ? part.result.text : part.result, part.ok === false)]
 }
 
 function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart {
