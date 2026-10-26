@@ -13,7 +13,7 @@ export interface ModelCompareInput extends Record<string, unknown> {
 
 const JUDGE_SYSTEM = 'You compare answers that different models gave to the same message. Write a short comparison: where they agree, where they differ, and which one is more accurate or more useful and why. Refer to each answer by its provider/model.'
 
-export function modelCompareWorkflow(sessionId: string, models: readonly ModelRef[]): Workflow {
+export function modelCompareWorkflow(sessionId: string, models: readonly ModelRef[], fromMessageId?: string | null): Workflow {
   return {
     id: MODEL_COMPARE_WORKFLOW_ID,
     title: '分叉对比模型',
@@ -22,7 +22,7 @@ export function modelCompareWorkflow(sessionId: string, models: readonly ModelRe
       compare: {
         kind: 'fanout',
         session: { id: sessionId },
-        from: 'latest',
+        from: fromMessageId === undefined ? 'latest' : { messageId: fromMessageId },
         runs: models.map((model) => ({ message: '{{input.prompt}}', override: { providerId: model.providerId, modelId: model.modelId }, title: `${model.providerId}/${model.modelId}` })),
         next: 'judge',
       },

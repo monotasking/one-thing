@@ -570,6 +570,25 @@ describe('fanout 节点', () => {
     await opened.idle()
   })
 
+  it('from 给了分叉点:{ messageId } 从那条消息处开,{ messageId: null } 从会话开头开(分支的历史是空的);根分支一条没多', async () => {
+    const w = await open()
+    const session = await sessionWithOneTurn(w)
+    const userMessage = (await w.sessions.fold(session.id)).messages[0].id
+    const flowFrom = (from: { readonly messageId: string | null }): Workflow => ({ id: 'compare', start: 'compare', nodes: { compare: { kind: 'fanout', session: { id: session.id }, from, runs: [{ message: '甲' }, { message: '乙' }], next: null } } })
+    const atUser = await w.jobs.commands.start(flowFrom({ messageId: userMessage }), undefined, { by: 'user', spaceId: 'default' })
+    await waitStatus(w, atUser.id, 'completed')
+    const fromStart = await w.jobs.commands.start(flowFrom({ messageId: null }), undefined, { by: 'user', spaceId: 'default' })
+    await waitStatus(w, fromStart.id, 'completed')
+    const folded = await w.sessions.fold(session.id)
+    const atUserBranches = fanoutStarted(await recordsOf(w, atUser.id)).branchIds
+    const fromStartBranches = fanoutStarted(await recordsOf(w, fromStart.id)).branchIds
+    expect(atUserBranches.map((id) => folded.branches[id])).toEqual(atUserBranches.map((id) => ({ id, parentBranchId: ROOT_BRANCH_ID, fromMessageId: userMessage })))
+    expect(fromStartBranches.map((id) => folded.branches[id])).toEqual(fromStartBranches.map((id) => ({ id, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null })))
+    expect((await jobOf(w, atUser.id)).outputs.compare).toEqual(atUserBranches.map((branchId, i) => expect.objectContaining({ branchId, text: `echo(2): ${['甲', '乙'][i]}` })))
+    expect((await jobOf(w, fromStart.id)).outputs.compare).toEqual(fromStartBranches.map((branchId, i) => expect.objectContaining({ branchId, text: `echo(1): ${['甲', '乙'][i]}` })))
+    expect(folded.messages.filter((m) => m.branchId === ROOT_BRANCH_ID)).toHaveLength(2)
+  })
+
   it('根分支还没有消息:node-started 后当场 failed,写明没处分叉,不开分支', async () => {
     const w = await open()
     const session = await w.sessions.create()

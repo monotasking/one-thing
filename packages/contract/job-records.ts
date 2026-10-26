@@ -59,7 +59,7 @@ export interface WorkflowFanoutRun {
 export interface WorkflowFanoutNode {
   readonly kind: 'fanout'
   readonly session: { readonly id: string }
-  readonly from?: 'latest'
+  readonly from?: 'latest' | { readonly messageId: string | null }
   readonly runs: readonly WorkflowFanoutRun[]
   readonly next: WorkflowEdge
 }

@@ -3,7 +3,7 @@ import { DEFAULT_SPACE_ID } from './spaces.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
-  type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionKind,
+  type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionKind,
   type SessionOrigin, type ToolResult, type Usage,
 } from './session-records.js'
 
@@ -72,6 +72,7 @@ export interface FoldedAssistantMessage {
   readonly status: AssistantStatus
   readonly parts: readonly FoldedPart[]
   readonly usage: Usage | null
+  readonly finish?: RequestFinish
   readonly requests: number
   readonly readThrough: readonly number[]
   readonly error: { readonly name: string; readonly message: string } | null
@@ -217,7 +218,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
         ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), readThrough: withReadPoint(m.readThrough, record.data.requestIndex, record.data.readThrough ?? record.seq - 1),
       }))
     case 'request/response':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), usage: addUsage(m.usage, record.data.usage) }))
+      return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), usage: addUsage(m.usage, record.data.usage), finish: record.data.finish }))
     case 'request/error':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, requests: Math.max(m.requests, record.data.requestIndex + 1), error: { name: record.data.error.name, message: record.data.error.message } }))
     case 'part/end':

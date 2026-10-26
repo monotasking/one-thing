@@ -626,3 +626,144 @@ describe('folded-view:分支(笔 7)', () => {
     expect(latestBranchOf(later)).toBe('main')
   })
 })
+
+/* ── 10-26:收场通知、改了再发、扩展记录(译文、对比卡)─────────────────────────────── */
+
+/** basic-turn 的那一轮最后一次请求以 `finish` 收场(其余照金样)。 */
+function finishedWith(finish: string, outcome = 'completed') {
+  return foldAll('basic', records('basic-turn').map((r) => {
+    if (r.type === 'request/response') return { ...r, data: { ...r.data, finish, usage: { inputTokens: 10, outputTokens: 5, reasoningTokens: 5 } } } as SealedSessionRecord
+    if (r.type === 'run/end') return { ...r, data: { ...r.data, outcome } } as SealedSessionRecord
+    return r
+  }))
+}
+
+describe('folded-view:收场通知(10-26)', () => {
+  it('一轮正常收场、最后一次请求以输出达到上限收的:回答挂旧形的 stop(output-limit,用量照账本;新后端不记上限,maxTokens 缺席);正常收场、中止的一轮都不挂', () => {
+    const cut = foldedView(finishedWith('length')).messages.find((m) => m.id === 'r1')
+    expect(cut?.stop).toEqual({ kind: 'output-limit', reason: 'length', outputTokens: 5, reasoningTokens: 5 })
+    expect(foldedView(finishedWith('stop')).messages.find((m) => m.id === 'r1')?.stop).toBeUndefined()
+    expect(foldedView(finishedWith('length', 'aborted')).messages.find((m) => m.id === 'r1')?.stop).toBeUndefined()
+  })
+})
+
+/** basic-turn 之后又聊了一轮(m2 → r2),都在根分支上。 */
+function twoTurns() {
+  return [
+    ...records('basic-turn'),
+    rec(10, 'message/user', { id: 'm2', branchId: 'main', content: '第二句', attachments: [], source: 'user' }),
+    rec(11, 'run/start', { runId: 'r2', branchId: 'main', userMessageId: 'm2', providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+    rec(12, 'part/end', { runId: 'r2', requestIndex: 0, partIndex: 0, kind: 'text', content: '第二答', startedAt: 5011, endedAt: 5012 }),
+    rec(13, 'run/end', { runId: 'r2', outcome: 'completed' }),
+  ]
+}
+
+/** 在 `branchId` 上发一句、答一句(改了再发 / 对比开出来的分支上那一轮)。 */
+function turnOn(seq: number, branchId: string, userId: string, runId: string, text: string, source = 'user') {
+  return [
+    rec(seq, 'message/user', { id: userId, branchId, content: text, attachments: [], source }),
+    rec(seq + 1, 'run/start', { runId, branchId, userMessageId: userId, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+    rec(seq + 2, 'part/end', { runId, requestIndex: 0, partIndex: 0, kind: 'text', content: `答:${text}`, startedAt: 5000 + seq, endedAt: 5001 + seq }),
+    rec(seq + 3, 'run/end', { runId, outcome: 'completed' }),
+  ]
+}
+
+describe('folded-view:改了再发(10-26)', () => {
+  it('起了一轮的用户消息挂 turnStart,分叉点进 forkPoints:第一句是会话开头(null),后面的句子是它前面那条回答', () => {
+    const view = foldedView(foldAll('basic', twoTurns()))
+    const byId = new Map(view.messages.map((m) => [m.id, m]))
+    expect([byId.get('m1')?.turnStart, byId.get('m2')?.turnStart, byId.get('r1')?.turnStart]).toEqual([true, true, undefined])
+    expect([...view.forkPoints]).toEqual([['m1', null], ['m2', 'r1']])
+  })
+
+  it('改第二句:从 r1 开的分支 e1 上第一句是改过的话;原来那句与改过的那句在这一处是两个版本(原来的在前),两边各看各的', () => {
+    const session = foldAll('basic', [
+      ...twoTurns(),
+      rec(14, 'branch/created', { branchId: 'e1', parentBranchId: 'main', fromMessageId: 'r1' }),
+      ...turnOn(15, 'e1', 'm2b', 'r3', '第二句改'),
+    ])
+    const onMain = foldedView(session)
+    expect(onMain.messages.map((m) => m.id)).toEqual(['m1', 'r1', 'm2', 'r2'])
+    expect(onMain.messages[2]?.branches).toEqual({ index: 0, ids: ['main', 'e1'] })
+    expect(onMain.messages[0]?.branches).toBeUndefined()
+    const onEdit = foldedView(session, [], { branchId: 'e1' })
+    expect(onEdit.messages.map((m) => [m.id, m.content])).toEqual([['m1', '你好'], ['r1', '你好!'], ['m2b', '第二句改'], ['r3', '答:第二句改']])
+    expect(onEdit.messages[2]?.branches).toEqual({ index: 1, ids: ['main', 'e1'] })
+    expect(onEdit.forkPoints.get('m2b')).toBe('r1')
+  })
+
+  it('改第一句:从会话开头开(fromMessageId null);同一处的重试也算一个版本,几个版本按开出来的先后', () => {
+    const session = foldAll('basic', [
+      ...twoTurns(),
+      rec(14, 'branch/created', { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'm1' }),
+      rec(15, 'run/start', { runId: 'r9', branchId: 'b1', userMessageId: 'm1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+      rec(16, 'run/end', { runId: 'r9', outcome: 'completed' }),
+      rec(17, 'branch/created', { branchId: 'e1', parentBranchId: 'main', fromMessageId: null }),
+      ...turnOn(18, 'e1', 'm1b', 'r3', '你好呀'),
+    ])
+    expect(foldedView(session).messages[0]?.branches).toEqual({ index: 0, ids: ['main', 'b1', 'e1'] })
+    expect(foldedView(session, [], { branchId: 'b1' }).messages[0]?.branches).toEqual({ index: 1, ids: ['main', 'b1', 'e1'] })
+    const onEdit = foldedView(session, [], { branchId: 'e1' })
+    expect(onEdit.messages.map((m) => m.id)).toEqual(['m1b', 'r3'])
+    expect(onEdit.messages[0]?.branches).toEqual({ index: 2, ids: ['main', 'b1', 'e1'] })
+  })
+
+  it('从根分支最后一条开、根分支那一处后面什么都没有的(对比的缺省分叉点):根分支不算一个版本', () => {
+    const session = foldAll('basic', [
+      ...records('basic-turn'),
+      rec(10, 'branch/created', { branchId: 'c1', parentBranchId: 'main', fromMessageId: 'r1', title: 'fake/fake-1' }),
+      rec(11, 'branch/created', { branchId: 'c2', parentBranchId: 'main', fromMessageId: 'r1', title: 'fake/fake-counted' }),
+      ...turnOn(12, 'c1', 'q1', 'a1', '再问'),
+      ...turnOn(16, 'c2', 'q2', 'a2', '再问'),
+    ])
+    expect(foldedView(session, [], { branchId: 'c2' }).messages[2]?.branches).toEqual({ index: 1, ids: ['c1', 'c2'] })
+    expect(foldedView(session).messages.some((m) => m.branches !== undefined)).toBe(false)
+  })
+})
+
+describe('folded-view:扩展记在账本里的记录(10-26)', () => {
+  it('译文挂在那条回答上(ext/translate/result 的 messageId = runId);没有这种记录就没有这一格;同一份折账摆两遍是同一个对象', () => {
+    expect(foldedView(folded('basic-turn')).messages.some((m) => m.translation !== undefined)).toBe(false)
+    const session = foldAll('basic', [
+      ...records('basic-turn'),
+      rec(10, 'ext/translate/result', { messageId: 'r1', runId: 'r1', target: 'en', text: 'Hello!' }),
+    ])
+    const reply = foldedView(session).messages.find((m) => m.id === 'r1')
+    expect(reply?.translation).toEqual({ target: 'en', text: 'Hello!' })
+    expect(foldedView(session).messages.find((m) => m.id === 'r1')).toBe(reply)
+  })
+
+  it('对比卡挂在分叉点之后那一句上(原来那句与各家分支上那句都挂):各家的状态读那条分支上那一轮;收场之后带对比那一段', () => {
+    const base = [
+      ...twoTurns(),
+      rec(14, 'ext/model-compare/started', { jobId: 'j1', fromMessageId: 'r1', models: [{ providerId: 'fake', modelId: 'fake-1' }, { providerId: 'fake', modelId: 'fake-counted' }] }),
+      rec(15, 'branch/created', { branchId: 'c1', parentBranchId: 'main', fromMessageId: 'r1', title: 'fake/fake-1' }),
+      rec(16, 'branch/created', { branchId: 'c2', parentBranchId: 'main', fromMessageId: 'r1', title: 'fake/fake-counted' }),
+      rec(17, 'ext/model-compare/forked', { jobId: 'j1', branchIds: ['c1', 'c2'] }),
+      rec(18, 'message/user', { id: 'q1', branchId: 'c1', content: '第二句', attachments: [], source: 'job:j1' }),
+      rec(19, 'run/start', { runId: 'a1', branchId: 'c1', userMessageId: 'q1', providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+    ]
+    const running = foldedView(foldAll('basic', base))
+    const slot = running.messages.find((m) => m.id === 'm2')
+    expect(slot?.compare).toEqual({
+      runs: [{
+        jobId: 'j1',
+        status: 'running',
+        verdict: null,
+        entries: [
+          { providerId: 'fake', modelId: 'fake-1', branchId: 'c1', status: 'streaming' },
+          { providerId: 'fake', modelId: 'fake-counted', branchId: 'c2', status: 'pending' },
+        ],
+      }],
+    })
+    expect(slot?.branches).toEqual({ index: 0, ids: ['main', 'c1', 'c2'] })
+    const done = foldAll('basic', [
+      ...base,
+      rec(20, 'run/end', { runId: 'a1', outcome: 'completed' }),
+      rec(21, 'ext/model-compare/ended', { jobId: 'j1', status: 'completed', verdict: '甲更好。' }),
+    ])
+    const onC1 = foldedView(done, [], { branchId: 'c1' }).messages.find((m) => m.id === 'q1')
+    expect(onC1?.compare).toMatchObject({ runs: [{ status: 'completed', verdict: '甲更好。', entries: [{ status: 'completed' }, { status: 'completed' }] }] })
+    expect(foldedView(done).messages.find((m) => m.id === 'm1')?.compare).toBeUndefined()
+  })
+})

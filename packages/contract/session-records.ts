@@ -142,11 +142,13 @@ export type RequestRecipe = Rec<'request/recipe', {
   readonly budget?: RequestBudget
   readonly readThrough?: number
 }>
+export type RequestFinish = 'stop' | 'tool_calls' | 'length' | 'error'
+
 export type RequestResponse = Rec<'request/response', {
   readonly runId: string
   readonly requestIndex: number
   readonly usage: Usage
-  readonly finish: 'stop' | 'tool_calls' | 'length' | 'error'
+  readonly finish: RequestFinish
 }>
 export type RequestError = Rec<'request/error', {
   readonly runId: string

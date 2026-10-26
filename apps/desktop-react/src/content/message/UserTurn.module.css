@@ -1,0 +1,124 @@
+/*
+ * 一轮起头那句话上的两件事(判词在 UserTurn.tsx)。动作那一排的皮借 MessageChrome.module.css 的 `.actions` /
+ * `.ghost`(与回答下那一排同一张皮),这里只补用户那一侧的不同:靠右、浮层开着时常亮。
+ */
+
+/* 气泡下那一行:动作在左、分支切换在右,整行靠右(用户那一侧)。 */
+.foot {
+  display: flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.actions {
+  justify-content: flex-end;
+}
+
+.actions[data-open] {
+  opacity: 1;
+}
+
+/*
+ * 钮上的字比回答下那一排深一档:`--text-3` 在应用底纸上量出来是 4.2:1,小字过不了 AA(axe 量过);
+ * 悬停那一档(`.ghost:hover`,0,3,0)照旧压过这里。
+ */
+.actions .ghostInk {
+  color: var(--text-2);
+}
+
+/* ── 编辑框:占气泡那一格,宽到气泡能到的最宽 ─────────────────────────── */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-self: flex-end;
+  inline-size: 80%;
+}
+
+.editorField textarea {
+  max-block-size: var(--edit-box-max-h);
+}
+
+.editorBar {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+/* ── 选模型浮层 ─────────────────────────────────────────────────────── */
+.picker {
+  display: flex;
+  flex-direction: column;
+  inline-size: var(--compare-pick-w);
+  padding: var(--sp-2);
+  gap: var(--sp-2);
+}
+
+.pickTitle {
+  padding-inline: var(--sp-1);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.pickList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-block-size: var(--compare-pick-max-h);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pickGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.pickGroupName {
+  padding: var(--sp-1);
+  font-size: var(--fs-micro);
+  color: var(--text-2);
+}
+
+.pickRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1);
+  border-radius: var(--r-1);
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+  cursor: pointer;
+}
+
+.pickRow:hover {
+  background: var(--st-hover);
+}
+
+.pickName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickEmpty {
+  padding: var(--sp-1);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.pickBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.pickReading {
+  font-size: var(--fs-micro);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}

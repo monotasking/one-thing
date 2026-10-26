@@ -76,6 +76,7 @@
         "inputTokens": 26,
         "outputTokens": 6
       },
+      "finish": "stop",
       "requests": 2,
       "readThrough": [
         4,
@@ -176,6 +177,7 @@
         "inputTokens": 118,
         "outputTokens": 14
       },
+      "finish": "stop",
       "requests": 3,
       "readThrough": [
         14,

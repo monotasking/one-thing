@@ -1,0 +1,50 @@
+/*
+ * 回答下面那一段译文(判词在 TranslationNote.tsx)。头一行是小一号的字,正文比原文低一档墨 —— 两段字并排时,
+ * 一眼分得出哪段是回答、哪段是译文。字的墨不低于 --text-2:再淡一档小字就过不了对比度(axe 量过)。
+ */
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.head {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  margin-inline-start: calc(var(--sp-2) * -1);
+  border-radius: var(--r-1);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.head:hover {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.label {
+  font-weight: 500;
+}
+
+.target {
+  color: var(--text-2);
+}
+
+.chevron {
+  width: var(--fs-label);
+  height: var(--fs-label);
+  transition: transform var(--dur) var(--ease);
+}
+
+.head[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}
+
+.body {
+  color: var(--text-2);
+}

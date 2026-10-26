@@ -105,6 +105,7 @@
         "inputTokens": 2550,
         "outputTokens": 22
       },
+      "finish": "stop",
       "requests": 3,
       "readThrough": [],
       "error": null,

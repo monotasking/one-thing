@@ -80,6 +80,14 @@ export interface InlineEditOptions {
   onCancel: () => void
   /** 失焦即取消。缺省 `false` —— 理由见文件头。 */
   cancelOnBlur?: boolean
+  /**
+   * 多行那一形(10-26 改了再发的编辑框立):`⇧↵` 换行、`↵` 落定。缺省 `false`(单行,`↵` 一律落定)。
+   */
+  multiline?: boolean
+  /**
+   * 一进来选中全文(缺省)还是把光标放在末尾。改一句已经写好的话时人要的是接着改,全选会让第一下按键把整句盖掉。
+   */
+  selectOnFocus?: boolean
 }
 
 /** 摊到那件控件上的那几格。**摊在自己的 props 之后**,免得被同名的覆盖掉。 */
@@ -95,6 +103,8 @@ export function useInlineEdit({
   onCommit,
   onCancel,
   cancelOnBlur = false,
+  multiline = false,
+  selectOnFocus = true,
 }: InlineEditOptions): InlineEditProps {
   // 回调走 ref:消费方几乎一定是现写的箭头函数,进依赖就等于每次重渲都把
   // 光标重新拽回开头(而那正是「打到一半跳走了」那一类报障)。
@@ -124,11 +134,15 @@ export function useInlineEdit({
     const el = document.getElementById(controlId)
     if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) return
     el.focus()
-    el.select()
+    if (selectOnFocus) el.select()
+    else el.setSelectionRange(el.value.length, el.value.length)
     focused.current = true
-  }, [controlId])
+  }, [controlId, selectOnFocus])
 
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
+    // 输入法正在组字时那一下 ↵ 是在选字,不是落定(中文输入的常态)。
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Enter' && multiline && event.shiftKey) return
     if (event.key === 'Enter') {
       event.preventDefault()
       commitRef.current()
@@ -138,7 +152,7 @@ export function useInlineEdit({
       event.preventDefault()
       cancelRef.current()
     }
-  }, [])
+  }, [multiline])
 
   const onFocus = useCallback(() => {
     focused.current = true

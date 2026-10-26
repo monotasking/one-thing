@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { Client } from '@onething/client-next/client-next-client'
 import { Transport } from '@onething/client-next/client-next-transport'
+import { modelCompareContract } from '@onething/contract/model-compare'
 import { sessionContract } from '@onething/contract/session'
 import { foldAll, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
@@ -1319,5 +1320,99 @@ describe('chat-machine-next:按页取(笔 11)', () => {
     expect(h.backend.named('page').map((c) => c.input.branchId)).toEqual(['gone', undefined])
     expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
     h.machine.dispose()
+  })
+})
+
+/* ── 10-26:改了再发、换几个模型对比 ──────────────────────────────────────── */
+
+/** basic-turn 之后又聊了一轮(m2 → r2)。 */
+function twoTurnRecords(): SealedSessionRecord[] {
+  return [
+    ...fixture('basic-turn').records,
+    record(10, 'message/user', { id: 'm2', branchId: 'main', content: '第二句', attachments: [{ path: '/tmp/a.txt', name: 'a.txt', mime: 'text/plain', bytes: 3, sha256: 'x' }], source: 'user' }),
+    runStart(11, 'r2', 'm2'),
+    record(12, 'part/end', { runId: 'r2', requestIndex: 0, partIndex: 0, kind: 'text', content: '第二答', startedAt: 2011, endedAt: 2012 }),
+    record(13, 'run/end', { runId: 'r2', outcome: 'completed' }),
+  ]
+}
+
+/** 假的 `modelCompare` 契约(只认 start),记下每一发。 */
+function fakeCompare(answer: () => unknown) {
+  const starts: Array<Record<string, unknown>> = []
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const input = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+    starts.push(input)
+    try {
+      return new Response(JSON.stringify(answer()), { status: 200 })
+    } catch (error) {
+      const { code, message } = error as { code: string; message: string }
+      return new Response(JSON.stringify({ error: { code, message } }), { status: 400 })
+    }
+  }
+  const client = new Client(new Transport({ baseUrl: 'http://127.0.0.1:1', token: 't', fetch }))
+  return { api: async () => client.of(modelCompareContract), starts }
+}
+
+describe('chat-machine-next:改了再发(10-26)', () => {
+  it('改第二句:从它之前那条回答开分支,分支折进来才换过去;改过的话作为 overlay 发进新分支,原来那句的附件按路径带上;原来那句留在根分支', async () => {
+    const h = harness('basic', {
+      get: () => foldAll('basic', twoTurnRecords()),
+      branch: () => ({ branchId: 'e1' }),
+      send: (input) => ({ messageId: input.messageId, runId: 'r3', steered: false, queued: false }),
+    })
+    await h.machine.open()
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!', 'user:第二句', 'assistant:第二答'])
+    const editing = h.machine.getState().editMessage!('m2', '第二句改')
+    await until(() => h.backend.named('branch').length === 1, '开了分支')
+    expect(h.backend.named('branch')[0]?.input).toEqual({ sessionId: 'basic', fromMessageId: 'r1' })
+    // 分支还没折进来:屏上照旧是根分支、没有 overlay。
+    await settle()
+    expect(h.machine.getState().overlay).toEqual([])
+    h.machine.handleRecord(record(14, 'branch/created', { branchId: 'e1', parentBranchId: 'main', fromMessageId: 'r1' }))
+    h.flush()
+    expect(await editing).toBe(true)
+    expect(texts(h.machine)).toEqual(['user:你好', 'assistant:你好!'])
+    expect(h.machine.getState().overlay.map((entry) => (entry.kind === 'pending' ? entry.text : null))).toEqual(['第二句改'])
+    await until(() => h.backend.named('send').length === 1, '发进新分支')
+    expect(h.backend.named('send')[0]?.input).toMatchObject({ sessionId: 'basic', text: '第二句改', branchId: 'e1', attachments: [{ path: '/tmp/a.txt' }] })
+    expect(readSessionBranch('basic')).toBe('e1')
+    h.machine.dispose()
+  })
+
+  it('改第一句:分叉点是会话开头(fromMessageId null);这条分支在跑时不开分支、说一句;后端拒了说一句、答 false', async () => {
+    const h = harness('basic', {
+      get: () => fixture('basic-turn').fold,
+      branch: () => {
+        throw { code: 'SESSION_RUNNING', message: '后端原话' }
+      },
+    })
+    await h.machine.open()
+    expect(await h.machine.getState().editMessage!('m1', '你好呀')).toBe(false)
+    expect(h.backend.named('branch')[0]?.input).toEqual({ sessionId: 'basic', fromMessageId: null })
+    expect(useNotifyStore.getState().items.map((item) => item.title)).toContain(t('chat.edit.busy'))
+    h.machine.handleRecord(record(10, 'message/user', { id: 'm9', branchId: 'main', content: '再说', attachments: [], source: 'user' }))
+    h.machine.handleRecord(runStart(11, 'r9', 'm9'))
+    h.flush()
+    expect(selectEngineBusy(h.machine.getState())).toBe(true)
+    expect(await h.machine.getState().editMessage!('m1', '你好呀')).toBe(false)
+    expect(h.backend.named('branch')).toHaveLength(1)
+    h.machine.dispose()
+  })
+})
+
+describe('chat-machine-next:换几个模型对比(10-26)', () => {
+  it('这一句的原话交给 modelCompare.start,分叉点是它之前那条(第二句是 r1);起成了屏幕不动;少于两个模型不发', async () => {
+    const compare = fakeCompare(() => ({ jobId: 'j1' }))
+    const backend = fakeBackend({ get: () => foldAll('basic', twoTurnRecords()) })
+    const frames: Array<() => void> = []
+    const machine = createNextChatMachine('basic', registry(), { api: backend.api, compare: compare.api, raf: (run) => frames.push(run), now: () => 42 })
+    await machine.open()
+    const models = [{ providerId: 'fake', modelId: 'fake-1' }, { providerId: 'fake', modelId: 'fake-counted' }]
+    expect(await machine.getState().compareModels!('m2', models.slice(0, 1))).toBe(false)
+    expect(compare.starts).toEqual([])
+    expect(await machine.getState().compareModels!('m2', models)).toBe(true)
+    expect(compare.starts).toEqual([{ sessionId: 'basic', prompt: '第二句', models, fromMessageId: 'r1' }])
+    expect(texts(machine)).toEqual(['user:你好', 'assistant:你好!', 'user:第二句', 'assistant:第二答'])
+    machine.dispose()
   })
 })

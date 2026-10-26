@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { TOC_HOVER_MS } from '../components/motion'
 import { whenFirstScreen } from '../data/first-screen'
-import { useSessionChapters, useSessionMarkers, useSessionsSource } from '../data/sessions-source'
+import { tocBackend } from '../data/toc-backend'
 import { useT } from '../i18n'
 import { PianoKeys } from './PianoKeys'
 import { selectToc, useTocStore } from './store'
@@ -52,10 +52,9 @@ export function TocPanel({ sessionId, currentIndex, onPick }: Props) {
    * 「rail 整个不在场」,没有骨架也没有错误行,所以 `phase` / `inflight`
    * 在这块面上没有落点(判据表见 data/sessions-source.ts 文件头 ②)。
    */
-  const chapterSource = useSessionChapters(sessionId).data
-  const markerSource = useSessionMarkers(sessionId).data
-  const ensureChapters = useSessionsSource((st) => st.ensureChapters)
-  const ensureMarkers = useSessionsSource((st) => st.ensureMarkers)
+  const toc = tocBackend()
+  const chapterSource = toc.reads.useChapters(sessionId)
+  const markerSource = toc.reads.useMarkers(sessionId)
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -91,8 +90,7 @@ export function TocPanel({ sessionId, currentIndex, onPick }: Props) {
     let idleHandle: number | undefined
     const run = () => {
       if (cancelled) return
-      void ensureChapters(sessionId)
-      void ensureMarkers(sessionId)
+      toc.ensure(sessionId)
     }
     void whenFirstScreen(sessionId).then(() => {
       if (cancelled) return
@@ -107,14 +105,15 @@ export function TocPanel({ sessionId, currentIndex, onPick }: Props) {
       if (idleHandle !== undefined) (window as IdleWindow).cancelIdleCallback?.(idleHandle)
       if (handle !== undefined) window.clearTimeout(handle)
     }
-  }, [sessionId, ensureChapters, ensureMarkers])
+  }, [sessionId, toc])
 
   const markers = useMemo(() => markerSource ?? [], [markerSource])
+  /* 章那一格 `null` = 这台后端没有章(新后端,§1「目录 rail 只列用户消息」):rail 只画键,不画章节隙。 */
   const chapters = useMemo(
-    () => tocChapters(chapterSource ?? [], markers),
+    () => (chapterSource === null ? null : tocChapters(chapterSource ?? [], markers)),
     [chapterSource, markers],
   )
-  const keys = useMemo(() => tocKeys(chapters, markers.length), [chapters, markers.length])
+  const keys = useMemo(() => tocKeys(chapters ?? [], markers.length), [chapters, markers.length])
   const labels = useMemo(() => markers.map((marker) => marker.preview), [markers])
 
   // ⌘⇧O 已收编进 keymap 注册表('toc.toggle'),这里不再挂第二个 window keydown。
@@ -138,8 +137,8 @@ export function TocPanel({ sessionId, currentIndex, onPick }: Props) {
     onPick(index)
   }
 
-  // 空态:没有章、或者没有键 —— 两者缺一就没有目录可看,rail 整个不在场。
-  if (chapters.length === 0 || keys.length === 0) return null
+  // 空态:没有章(有章这件事的后端)、或者没有键 —— 两者缺一就没有目录可看,rail 整个不在场。
+  if ((chapters !== null && chapters.length === 0) || keys.length === 0) return null
 
   return (
     <nav

@@ -156,3 +156,33 @@ describe('Esc 的座位:外面那层不许把这一下收走', () => {
     expect(onCancel).not.toHaveBeenCalled()
   })
 })
+
+describe('useInlineEdit:多行那一形与输入法(10-26)', () => {
+  function Area({ onCommit, multiline, selectOnFocus }: { onCommit: () => void; multiline?: boolean; selectOnFocus?: boolean }) {
+    const [value, setValue] = useState('第一行')
+    const edit = useInlineEdit({ controlId: 'area', onCommit, onCancel: vi.fn(), multiline, selectOnFocus })
+    return <textarea id="area" data-testid="area" value={value} onChange={(e) => setValue(e.target.value)} {...edit} />
+  }
+  const area = () => screen.getByTestId('area') as HTMLTextAreaElement
+
+  it('多行:⇧↵ 不落定、不按下 default(交给 textarea 换行);↵ 照旧落定', () => {
+    const onCommit = vi.fn()
+    render(<Area onCommit={onCommit} multiline />)
+    expect(fireEvent.keyDown(area(), { key: 'Enter', shiftKey: true })).toBe(true)
+    expect(onCommit).not.toHaveBeenCalled()
+    fireEvent.keyDown(area(), { key: 'Enter' })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+  })
+
+  it('输入法组字时那一下 ↵ 是在选字:不落定(单行那一形也一样)', () => {
+    const onCommit = vi.fn()
+    render(<Area onCommit={onCommit} />)
+    fireEvent.keyDown(area(), { key: 'Enter', isComposing: true })
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+
+  it('selectOnFocus: false —— 一进来光标落在末尾,不全选', () => {
+    render(<Area onCommit={vi.fn()} selectOnFocus={false} />)
+    expect([area().selectionStart, area().selectionEnd]).toEqual([3, 3])
+  })
+})

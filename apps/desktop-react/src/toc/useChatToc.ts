@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { TOC_FLASH_MS } from '../components/motion'
 import { useChatSourceOf } from '../data/chat-source'
-import { useSessionMarkers } from '../data/sessions-source'
+import { tocBackend } from '../data/toc-backend'
 import { peekChatWindowStart, reachChatWindow, useChatWindowVersion } from '../content/chat-window'
 import { geometryPortOf } from '../content/viewport/geometry-port'
 import { useLocateMessage } from '../content/locate-message'
@@ -235,7 +235,7 @@ export function useChatToc(
   )
 
   // 键与锚点同源:两边都是这条会话的用户消息锚点列(TocPanel 读的是同一份)。
-  const markerSource = useSessionMarkers(sessionId).data
+  const markerSource = tocBackend().reads.useMarkers(sessionId)
   const anchorIds = useMemo(
     () => (markerSource ?? []).map((marker) => marker.id),
     [markerSource],

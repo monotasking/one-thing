@@ -91,6 +91,7 @@
         "outputTokens": 10,
         "cachedInputTokens": 16
       },
+      "finish": "stop",
       "requests": 2,
       "readThrough": [],
       "error": null,

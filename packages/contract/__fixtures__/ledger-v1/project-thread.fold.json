@@ -70,6 +70,7 @@
         "inputTokens": 30,
         "outputTokens": 8
       },
+      "finish": "stop",
       "requests": 1,
       "readThrough": [],
       "error": null,

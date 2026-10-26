@@ -84,7 +84,7 @@ export function chapterOfTurn(index: number, chapters: TocChapter[]): number {
  * 出参按 startIndex 升序:章节隙是靠相邻键的 chapterIdx 变化画出来的,
  * 章序乱了隙就画在错的地方。
  */
-export function tocChapters(chapters: SessionChapter[], markers: SessionMarker[]): TocChapter[] {
+export function tocChapters(chapters: readonly SessionChapter[], markers: readonly SessionMarker[]): TocChapter[] {
   const at = new Map(markers.map((marker, index) => [marker.id, index]))
   return chapters
     .map((chapter) => {

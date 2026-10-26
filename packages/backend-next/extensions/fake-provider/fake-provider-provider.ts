@@ -100,6 +100,7 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   if (directive?.kind === 'system') return { parts: [{ kind: 'text', text: request.system }] }
   if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
   if (directive?.kind === 'stream') return { parts: [{ kind: 'text', text: STREAM_DIGITS.repeat(Math.ceil(directive.chars / STREAM_DIGITS.length)).slice(0, directive.chars), chunkSize: 1, paceMs: directive.paceMs }] }
+  if (directive?.kind === 'cutoff') return cutoffResponse(directive, request)
   const calledAlready = request.messages.some((m) => m.role === 'assistant' && m.content.some((p) => p.kind === 'tool_use'))
   if (directive?.kind === 'tool' && !calledAlready) return { toolCalls: [{ id: `fake-call-${texts.length}`, name: directive.name, args: directive.args }] }
   return echo
@@ -117,14 +118,30 @@ interface StreamDirective {
   readonly paceMs: number
 }
 
+interface CutoffDirective {
+  readonly kind: 'cutoff'
+  readonly chars: number | null
+}
+
 const STREAM_DIGITS = '0123456789'
 
-function parseDirective(text: string): { kind: 'hang' } | { kind: 'system' } | StreamDirective | ToolDirective | null {
+const CUTOFF_THOUGHT = '先把问题拆开,一步一步往下推,'.repeat(4)
+
+function cutoffResponse(directive: CutoffDirective, request: ProviderStreamRequest): FakeScriptedResponse {
+  const inputTokens = countChars(request)
+  if (directive.chars === null) return { parts: [{ kind: 'reasoning', text: CUTOFF_THOUGHT }], finish: 'length', usage: { inputTokens, outputTokens: CUTOFF_THOUGHT.length, reasoningTokens: CUTOFF_THOUGHT.length } }
+  const text = STREAM_DIGITS.repeat(Math.ceil(directive.chars / STREAM_DIGITS.length)).slice(0, directive.chars)
+  return { parts: [{ kind: 'text', text }], finish: 'length', usage: { inputTokens, outputTokens: directive.chars } }
+}
+
+function parseDirective(text: string): { kind: 'hang' } | { kind: 'system' } | StreamDirective | CutoffDirective | ToolDirective | null {
   const trimmed = text.trim()
   if (trimmed === '!hang') return { kind: 'hang' }
   if (trimmed === '!system') return { kind: 'system' }
   const stream = /^!stream\s+(\d+)\s+(\d+)$/.exec(trimmed)
   if (stream !== null) return { kind: 'stream', chars: Number(stream[1]), paceMs: Number(stream[2]) }
+  const cutoff = /^!cutoff\s+(?:(\d+)|thinking)$/.exec(trimmed)
+  if (cutoff !== null) return { kind: 'cutoff', chars: cutoff[1] === undefined ? null : Number(cutoff[1]) }
   return toolDirective(trimmed)
 }
 

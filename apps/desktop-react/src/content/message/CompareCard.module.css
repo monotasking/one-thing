@@ -1,0 +1,100 @@
+/*
+ * 一次模型对比的卡(判词在 CompareCard.tsx)。卡的面与边归 `ui/Card`,占满消息列 —— 对比结果是要读的一段字,不挤在
+ * 用户那一侧。这里只排卡里的几行;状态色只上点(验收第一轴),字一律静音档。
+ */
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-meta);
+}
+
+.title {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.state {
+  color: var(--text-2);
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  margin-inline: calc(var(--sp-2) * -1);
+  border-radius: var(--r-1);
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+  text-align: start;
+  transition: background var(--dur) var(--ease);
+}
+
+.entry:hover:not(:disabled) {
+  background: var(--st-hover);
+}
+
+.entry[aria-current] {
+  background: var(--st-sel);
+}
+
+.entry:disabled {
+  cursor: default;
+}
+
+.model {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.word {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-micro);
+}
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-block-start: var(--sp-2);
+  border-block-start: var(--bw-1) solid var(--line-1);
+}
+
+.verdictHead {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  margin-inline-start: calc(var(--sp-2) * -1);
+  border-radius: var(--r-1);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.verdictHead:hover {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.chevron {
+  width: var(--fs-label);
+  height: var(--fs-label);
+  transition: transform var(--dur) var(--ease);
+}
+
+.verdictHead[aria-expanded='false'] .chevron {
+  transform: rotate(-90deg);
+}

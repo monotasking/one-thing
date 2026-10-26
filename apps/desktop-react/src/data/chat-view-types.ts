@@ -154,6 +154,61 @@ export function projectedBranchesOf(message: ProjectedMessage): ProjectedBranche
   return raw as ProjectedBranches
 }
 
+/**
+ * **这条回答的译文**(新后端扩展「自动翻译」记在账本里的 `ext/translate/result`)。聊天区在回答下面画一行可展开的译文。
+ * 走索引签名那一格 `translation`(理由同 `branches`),读的人经 `projectedTranslationOf` 认形;没开那只扩展就永远缺席。
+ */
+export interface ProjectedTranslation {
+  /** 译成哪种语言(设置里写的那个,原样)。 */
+  target: string
+  text: string
+}
+
+export function projectedTranslationOf(message: ProjectedMessage): ProjectedTranslation | undefined {
+  const raw = message.translation as Partial<ProjectedTranslation> | undefined
+  return raw && typeof raw.text === 'string' && typeof raw.target === 'string' ? (raw as ProjectedTranslation) : undefined
+}
+
+/** 一次「换几个模型对比」里的一家:哪个模型、它那条分支(分支还没开出来时缺席)、那一轮此刻怎样。 */
+export interface ProjectedCompareEntry {
+  providerId: string
+  modelId: string
+  branchId?: string
+  /** `pending` = 还没看到这一轮(分支没开出来、或这一轮不在手里)。 */
+  status: 'pending' | 'streaming' | 'completed' | 'failed'
+}
+
+/** 一次对比(扩展「分叉对比模型」记在账本里的三条折出来的)。 */
+export interface ProjectedCompareRun {
+  jobId: string
+  /** `running` = 还没收场(各家在答,或在写对比)。 */
+  status: 'running' | 'completed' | 'failed' | 'cancelled'
+  entries: readonly ProjectedCompareEntry[]
+  /** 对比那一段;还没写出来是 null。 */
+  verdict: string | null
+}
+
+/**
+ * **从这一句起的几次对比**:挂在一轮起头那条用户消息上(那一处就是对比的分叉点之后的第一句),走索引签名那一格 `compare`,
+ * 读的人经 `projectedCompareOf` 认形。旧后端永远缺席。
+ */
+export interface ProjectedCompare {
+  runs: readonly ProjectedCompareRun[]
+}
+
+export function projectedCompareOf(message: ProjectedMessage): ProjectedCompare | undefined {
+  const raw = message.compare as Partial<ProjectedCompare> | undefined
+  return raw && Array.isArray(raw.runs) && raw.runs.length > 0 ? (raw as ProjectedCompare) : undefined
+}
+
+/**
+ * **这条用户消息能「改了再发」/「换几个模型对比」**:它起了一轮、是这条会话自己发的(新后端;插进上一轮里的话与别的会话
+ * 推来的话不算)。走索引签名那一格 `turnStart`,读的人经 `projectedTurnStartOf` 认形。旧后端永远缺席。
+ */
+export function projectedTurnStartOf(message: ProjectedMessage): boolean {
+  return message.turnStart === true
+}
+
 /** 屏幕上的一条消息。 */
 export interface ProjectedMessage {
   id: string

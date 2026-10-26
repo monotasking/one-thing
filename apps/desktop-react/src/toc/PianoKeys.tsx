@@ -15,7 +15,8 @@ const CHAPTER_KIND_KEY: Record<TocChapter['kind'], MessageKey> = {
 
 interface Props {
   keys: TocKey[]
-  chapters: TocChapter[]
+  /** `null` = 没有章(新后端):键排成一列,不画章节隙。 */
+  chapters: TocChapter[] | null
   /** 每一轮的用户消息文本,下标与 TocKey.index 对齐 */
   labels: string[]
   open: boolean
@@ -54,14 +55,16 @@ export function PianoKeys({
       <div className={s.backdrop} aria-hidden="true" />
 
       <div className={s.rows}>
-        {chapters.map((chapter, chapterIdx) => (
-          <Fragment key={`${chapter.startIndex}:${chapter.title}`}>
-            <div className={s.gap}>
-              {/* kind 如实呈现:任务与问答是后端分好的两种段,不合并成一种。 */}
-              <span className={s.chapterKind}>{t(CHAPTER_KIND_KEY[chapter.kind])}</span>
-              <span className={s.chapter}>{chapter.title}</span>
-            </div>
-            {keysOfChapter(keys, chapterIdx).map((key) => {
+        {(chapters ?? [null]).map((chapter, chapterIdx) => (
+          <Fragment key={chapter ? `${chapter.startIndex}:${chapter.title}` : 'keys'}>
+            {chapter && (
+              <div className={s.gap}>
+                {/* kind 如实呈现:任务与问答是后端分好的两种段,不合并成一种。 */}
+                <span className={s.chapterKind}>{t(CHAPTER_KIND_KEY[chapter.kind])}</span>
+                <span className={s.chapter}>{chapter.title}</span>
+              </div>
+            )}
+            {(chapter ? keysOfChapter(keys, chapterIdx) : keys).map((key) => {
               const cls = [
                 s.row,
                 key.index === currentIndex ? s.current : '',

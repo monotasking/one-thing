@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type ReactElement,
   type RefCallback,
@@ -16,7 +17,16 @@ import { OrphanPermissions } from './permission/PermissionSlot'
 import { readSessionScrollAnchor, type ScrollAnchor } from '../data/session-view-state'
 import { CHAT_WINDOW_STEP, growChatWindow, useChatWindowStart } from './chat-window'
 import { sessionRefIdOf } from './session-ref'
-import { projectedBranchesOf, type LedgerNotice, type ProjectedBranches, type ProjectedMessage } from '../data/chat-view-types'
+import {
+  projectedBranchesOf,
+  projectedCompareOf,
+  projectedTranslationOf,
+  projectedTurnStartOf,
+  type LedgerNotice,
+  type ProjectedBranches,
+  type ProjectedCompare,
+  type ProjectedMessage,
+} from '../data/chat-view-types'
 import { ReferenceHost } from '../references/host-context'
 import type { ResolvedSegment } from '../references/segment'
 import { useT, type TFn } from '../i18n'
@@ -37,6 +47,10 @@ import { MessageActions } from './message/MessageActions'
 import { BranchSwitch } from './message/BranchSwitch'
 import { MessageChrome } from './message/MessageChrome'
 import { StopNotice } from './message/StopNotice'
+import { TranslationNote } from './message/TranslationNote'
+import { TurnEditor, UserTurnActions } from './message/UserTurn'
+import { CompareCard } from './message/CompareCard'
+import turn from './message/UserTurn.module.css'
 import { AgentNoticeLine, LedgerNoticeLine } from './message/AgentNoticeRow'
 import { useSessionAgentNotices, type AgentNotice } from '../data/agent-notices-source'
 import { TailSlot, TailSpacer } from './message/TailSlot'
@@ -453,6 +467,8 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
             rowRef={rowRef}
             intrinsicHeight={intrinsic}
             branches={projectedBranchesOf(message)}
+            turnStart={projectedTurnStartOf(message)}
+            compare={projectedCompareOf(message)}
           />
         )
         /*
@@ -1078,6 +1094,7 @@ const MessageRow = memo(function MessageRow({
   // 装配是纯函数 + 按消息引用 memo,所以这一句在非活跃消息上是一次 WeakMap 命中。
   const prose = role === 'assistant' || role === 'system'
   const segments = prose ? assembleMessage(message) : EMPTY_SEGMENTS
+  const translation = projectedTranslationOf(message)
   // `sessionId` 进 ctx(U2):段里唯一按会话动手的那件事(压缩折痕失败态的重试)
   // 要知道打给谁,而「当前会话」在会话多开时说不清这件事 —— 判据与 MessageActions
   // 收 sessionId 逐字同源。它对其余每一种段都是一格没人读的字段,零行为变化。
@@ -1131,6 +1148,15 @@ const MessageRow = memo(function MessageRow({
           */}
           <MessageSourceFoot segments={segments} messageId={message.id} ctx={ctx} />
           {/*
+            * 这条回答的译文(新后端扩展「自动翻译」记在账本里的,10-26):一轮收场之后才来,所以软着陆。
+            * 判据只有 `projectedTranslationOf(message)` —— 没开那只扩展就永远缺席,这一行不挂。
+            */}
+          {role === 'assistant' && !streaming && translation && (
+            <div className={s.lateRow}>
+              <TranslationNote sessionId={sessionId} messageId={message.id} translation={translation} />
+            </div>
+          )}
+          {/*
             * 这一轮**出错收场**(`run/end outcome:error` → 投影的 `errorDetails`)。
             * `stop-reasons.ts` 把 error 从收场通知里摘掉,理由是「它走 errorDetails
             * 那条路上错误卡」—— 可错误卡上面那一格只认 `role === 'error'`,assistant
@@ -1156,7 +1182,7 @@ const MessageRow = memo(function MessageRow({
             消息外缘的那一行:**一格常驻的动作格**(复制 / 重试),悬停或焦点进来
             才浮现。动作行常驻在 DOM 里(只动 opacity)—— 条件渲染会让它浮现时把
             下文推下去。只有 assistant 有动作:system(压缩卡)不是"一条回答",
-            没有重跑一说;user 的动作是编辑重发,那是另一件事(留账)。
+            没有重跑一说;user 的动作(改了再发、对比模型)在 `UserBubble` 那一行,判词在 `message/UserTurn.tsx`。
           */}
           {/*
             收场通知(2026-09-09):这一轮**为什么提前结束**。它与动作行同时在场 ——
@@ -1246,6 +1272,8 @@ const UserBubble = memo(function UserBubble({
   rowRef,
   intrinsicHeight,
   branches,
+  turnStart,
+  compare,
 }: {
   t: TFn
   sessionId: string
@@ -1267,13 +1295,28 @@ const UserBubble = memo(function UserBubble({
   intrinsicHeight?: number
   /** 这条消息处分了叉(新后端的分支,S4-b 笔 7):气泡下画「‹ 2 / 3 ›」。缺席 = 没分叉(旧后端永远缺席)。 */
   branches?: ProjectedBranches
+  /**
+   * 它起了一轮、是这条会话自己发的(新后端,10-26):气泡下多一排「编辑 / 对比模型」(机器交得出那一口才画那一颗),
+   * 「编辑」把气泡原地换成编辑框。旧后端永远缺席。
+   */
+  turnStart?: boolean
+  /** 从这一句起过的几次「换几个模型对比」(新后端,10-26):气泡下各一张对比卡。缺席 = 没有。 */
+  compare?: ProjectedCompare
 }) {
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
+  /*
+   * 改了再发的编辑态是这一行自己的事(发出去之后屏幕换到新分支,这一行本来就不在屏上了)。
+   * 两颗钮各问机器一句「交不交得出」:旧后端两口都缺席,这一排整个不画;接渠道的会话不许开分支,同样不画。
+   */
+  const [editing, setEditing] = useState(false)
+  const canEdit = useChatSourceOf(sessionId, (st) => st.editMessage !== undefined && st.retryHidden !== true)
+  const canCompare = useChatSourceOf(sessionId, (st) => st.compareModels !== undefined && st.retryHidden !== true)
   // 两口动作也跟着这条会话走 —— overlay 是「这条会话的屏幕」上的车道。
   const retry = useChatSourceOf(sessionId, (st) => st.retry)
   const dismiss = useChatSourceOf(sessionId, (st) => st.dismiss)
   const landed = status === 'landed'
   const failed = status === 'failed'
+  const actionable = landed && turnStart === true && messageId !== undefined && (canEdit || canCompare)
   const images = attachments?.filter(isImageAttachment) ?? []
   const files = attachments?.filter((a) => !isImageAttachment(a)) ?? []
   const hasBody = Boolean(segments?.length || parts?.length || text?.trim())
@@ -1338,13 +1381,30 @@ const UserBubble = memo(function UserBubble({
       {images.length > 0 ? (
         <div className={u.withImages}>
           <UserImages sessionId={sessionId} images={images} pending={!landed && !failed} />
-          {showBubble && bubble}
+          {editing && messageId !== undefined ? <TurnEditor sessionId={sessionId} messageId={messageId} initial={text ?? ''} onClose={() => setEditing(false)} /> : showBubble && bubble}
         </div>
+      ) : editing && messageId !== undefined ? (
+        <TurnEditor sessionId={sessionId} messageId={messageId} initial={text ?? ''} onClose={() => setEditing(false)} />
       ) : (
         bubble
       )}
-      {/* 分叉那条用户消息下的切换(判词在 `message/BranchSwitch.tsx`);只有落了账的才会分叉。 */}
-      {landed && branches ? <BranchSwitch sessionId={sessionId} branches={branches} /> : null}
+      {/*
+        * 气泡下那一行(10-26 起合成一行):「编辑 / 对比模型」那一排动作(判词在 `message/UserTurn.tsx`)与分叉那条用户消息下的
+        * 切换(判词在 `message/BranchSwitch.tsx`)。只有落了账的才会分叉、才有动作;编辑时这一行让给编辑框自己那一排钮。
+        */}
+      {landed && !editing && (actionable || branches) ? (
+        <div className={turn.foot}>
+          {actionable && messageId !== undefined ? (
+            <UserTurnActions sessionId={sessionId} messageId={messageId} canEdit={canEdit} canCompare={canCompare} onEdit={() => setEditing(true)} />
+          ) : null}
+          {branches ? <BranchSwitch sessionId={sessionId} branches={branches} /> : null}
+        </div>
+      ) : null}
+      {landed && compare
+        ? compare.runs.map((run) => (
+            <CompareCard key={run.jobId} sessionId={sessionId} run={run} currentBranchId={branches ? branches.ids[branches.index] : undefined} />
+          ))
+        : null}
     </article>
   )
 })

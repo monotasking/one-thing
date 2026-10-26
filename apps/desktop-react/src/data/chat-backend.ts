@@ -197,6 +197,17 @@ export interface ChatSourceState {
    */
   showBranch?: (branchId: string) => void
   /**
+   * **改了再发**(新后端,10-26):这条用户消息换成 `text`、从它之前那条重新来 —— 开一条新分支、往新分支发改过的话,屏幕换到
+   * 新分支(原来那条留在原分支上,「‹ 1 / 2 ›」切得回去)。答 true = 分支开成了、话交出去了;false = 被闸挡住或后端拒了(已说过)。
+   * 旧后端没有分支,缺席 —— 用户消息上不画「编辑」。
+   */
+  editMessage?: (messageId: string, text: string) => Promise<boolean>
+  /**
+   * **换几个模型对比**(新后端装着「分叉对比模型」扩展时,10-26):这一句交给 `models` 里每个模型各答一遍,每家一条分支(从它之前
+   * 那条开),答完再写一段对比。答 true = 起成了;false = 被闸挡住或后端拒了(已说过)。缺席 = 这台后端没有这件事。
+   */
+  compareModels?: (messageId: string, models: readonly { providerId: string; modelId: string }[]) => Promise<boolean>
+  /**
    * 答一张权限卡。`decision` 的五档与 `Permission.Response` 逐字同形。
    *
    * 三条纪律,每条都有出处:

@@ -31,7 +31,7 @@ interface FanoutBranch {
   readonly run: WorkflowFanoutRun
 }
 
-type FanoutStarted = { readonly kind: 'fanout'; readonly nodeId: string; readonly sessionId: string; readonly fromMessageId: string; readonly branches: readonly FanoutBranch[] }
+type FanoutStarted = { readonly kind: 'fanout'; readonly nodeId: string; readonly sessionId: string; readonly fromMessageId: string | null; readonly branches: readonly FanoutBranch[] }
 
 type StartedNode =
   | { readonly kind: 'run'; readonly nodeId: string; readonly sessionId: string; readonly runId: string; readonly text: string }
@@ -279,9 +279,9 @@ export class JobInterpreter {
   private async startFanout(jobId: string, nodeId: string, node: WorkflowFanoutNode, values: TemplateValues): Promise<StartedNode> {
     const sessionId = node.session.id
     const branches = node.runs.map((run): FanoutBranch => ({ branchId: randomUUID(), runId: randomUUID(), text: renderTemplate(run.message, values), run }))
-    let fromMessageId: string
+    let fromMessageId: string | null
     try {
-      fromMessageId = await this.forkPointOf(sessionId)
+      fromMessageId = await this.forkPointOf(sessionId, node.from ?? 'latest')
     } catch (err) {
       await this.options.ledgers.append(jobId, { type: 'job/node-started', data: { nodeId, kind: 'fanout', runId: null, sessionId } })
       await this.endNode(jobId, { nodeId, outcome: 'failed', reason: messageOf(err) })
@@ -293,8 +293,9 @@ export class JobInterpreter {
     return { kind: 'fanout', nodeId, sessionId, fromMessageId, branches }
   }
 
-  private async forkPointOf(sessionId: string): Promise<string> {
+  private async forkPointOf(sessionId: string, from: NonNullable<WorkflowFanoutNode['from']>): Promise<string | null> {
     if (!this.options.sessions.exists(sessionId)) throw new Error(`会话 ${sessionId} 不存在`)
+    if (from !== 'latest') return from.messageId
     const latest = messagesOnBranch(await this.options.sessions.fold(sessionId), ROOT_BRANCH_ID).filter((message) => !message.deleted).at(-1)
     if (latest === undefined) throw new Error(`会话 ${sessionId} 的根分支还没有消息,没处分叉`)
     return latest.id

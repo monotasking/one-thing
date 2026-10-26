@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport, type ContractClient } from '@onething/client-next/client-next'
 import { jobContract } from '@onething/contract/job'
-import { modelCompareContract } from '@onething/contract/model-compare'
+import { MODEL_COMPARE_RECORD, modelCompareContract } from '@onething/contract/model-compare'
 import { sessionContract } from '@onething/contract/session'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
@@ -95,6 +95,51 @@ describe('分叉对比模型扩展', () => {
     await expect(compare.queries.get({ jobId: 'ghost' })).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' })
     const { job } = await jobs.commands.start({ workflow: { id: 'model-compare', start: 'w', nodes: { w: { kind: 'wait', on: { kind: 'confirm' }, next: null } } } })
     await expect(compare.queries.get({ jobId: job.id })).rejects.toMatchObject({ code: 'NOT_MODEL_COMPARE_JOB' })
+  })
+
+  it('给分叉点:fromMessageId 是一条消息就从它那里开(换几个模型答它后面那一句),null 从会话开头开;不在这个会话里的答 MESSAGE_NOT_FOUND、不起 Job;空会话从开头开不答 SESSION_EMPTY', async () => {
+    const { w, compare, jobs, sessions } = await open()
+    const sessionId = await chattedSession(w)
+    const [question, answer] = (await sessions.queries.get({ sessionId })).messages.map((m) => m.id)
+    await expect(compare.commands.start({ sessionId, prompt: 'x', models: TWO_MODELS, fromMessageId: 'ghost' })).rejects.toMatchObject({ code: 'MESSAGE_NOT_FOUND' })
+    expect((await jobs.queries.list({})).items).toEqual([])
+
+    const fromAnswer = await compare.commands.start({ sessionId, prompt: '再问一句', models: TWO_MODELS, fromMessageId: answer })
+    await waitFor(async () => (await compare.queries.get({ jobId: fromAnswer.jobId })).status === 'completed')
+    const fromStart = await compare.commands.start({ sessionId, prompt: '先聊一句', models: TWO_MODELS, fromMessageId: null })
+    await waitFor(async () => (await compare.queries.get({ jobId: fromStart.jobId })).status === 'completed')
+    expect((await compare.queries.get({ jobId: fromAnswer.jobId })).answers.map((one) => one.text)).toEqual(['echo(2): 再问一句', 'echo(2): 再问一句'])
+    expect((await compare.queries.get({ jobId: fromStart.jobId })).answers.map((one) => one.text)).toEqual(['echo(1): 先聊一句', 'echo(1): 先聊一句'])
+    const branches = Object.values((await sessions.queries.get({ sessionId })).branches).filter((branch) => branch.id !== ROOT_BRANCH_ID)
+    expect(branches.map((branch) => branch.fromMessageId)).toEqual([answer, answer, null, null])
+    expect(question).not.toBe(answer)
+
+    const empty = await w.sessions.create()
+    const { jobId } = await compare.commands.start({ sessionId: empty.id, prompt: '你好', models: TWO_MODELS, fromMessageId: null })
+    await waitFor(async () => (await compare.queries.get({ jobId })).status === 'completed')
+  })
+
+  it('会话账本里记三条:started(分叉点、模型)、forked(分支 id 与模型同序)、ended(结局与对比那一段);没给分叉点时 started 记的是根分支最后一条;取消的 Job 记 cancelled、verdict 为 null', async () => {
+    const { w, compare, jobs, sessions } = await open()
+    const sessionId = await chattedSession(w)
+    const latest = (await sessions.queries.get({ sessionId })).messages.at(-1)?.id
+    const { jobId } = await compare.commands.start({ sessionId, prompt: '比一比', models: TWO_MODELS })
+    await waitFor(async () => (await w.sessions.readLedger(sessionId)).some((r) => r.type === MODEL_COMPARE_RECORD.ended))
+    const records = (await w.sessions.readLedger(sessionId)).filter((r) => r.type.startsWith('ext/model-compare/'))
+    const fanout = (await jobs.queries.get({ jobId })).job
+    const branchIds = Object.values((await sessions.queries.get({ sessionId })).branches).filter((branch) => branch.id !== ROOT_BRANCH_ID).map((branch) => branch.id)
+    expect(records.map((r) => [r.type, r.data])).toEqual([
+      [MODEL_COMPARE_RECORD.started, { jobId, fromMessageId: latest, models: TWO_MODELS }],
+      [MODEL_COMPARE_RECORD.forked, { jobId, branchIds }],
+      [MODEL_COMPARE_RECORD.ended, { jobId, status: 'completed', verdict: (await compare.queries.get({ jobId })).verdict }],
+    ])
+    expect(fanout.status).toBe('completed')
+
+    const hung = await compare.commands.start({ sessionId, prompt: '!hang', models: TWO_MODELS, fromMessageId: latest })
+    await waitFor(async () => (await w.sessions.status(sessionId)).runningBranches.length === 2)
+    await jobs.commands.cancel({ jobId: hung.jobId })
+    await waitFor(async () => (await w.sessions.readLedger(sessionId)).some((r) => r.type === MODEL_COMPARE_RECORD.ended && (r.data as { jobId: string }).jobId === hung.jobId))
+    expect((await w.sessions.readLedger(sessionId)).filter((r) => r.type === MODEL_COMPARE_RECORD.ended).at(-1)?.data).toEqual({ jobId: hung.jobId, status: 'cancelled', verdict: null })
   })
 
   it('Job 落在会话所在的空间:work 里的会话起的对比 Job 带 spaceId work,两条分支与裁判那次辅助请求都按 work 发', async () => {

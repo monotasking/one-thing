@@ -1,15 +1,17 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
+import { modelCompareContract, type ModelCompareContract } from '@onething/contract/model-compare'
 import { modelsContract, type ModelsContract } from '@onething/contract/models'
 import { sessionContract, type PermissionCard, type SessionContract } from '@onething/contract/session'
-import { fold as foldRecord, type FoldedPart, type FoldedSession } from '@onething/contract/session-fold'
+import { fold as foldRecord, type FoldedPart, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { onChain } from '@onething/contract/session-branch'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import type { SessionPage } from '@onething/contract/session-turns'
 import type { Ref } from '@onething/contract/shapes'
 import type { PermissionResponse } from '@shared/ipc/permissions'
 import { createStore } from 'zustand/vanilla'
-import { t } from '../../i18n'
+import { t, type MessageKey } from '../../i18n'
 import { notify } from '../../services/notify'
+import { backendHas } from '../../platform/backend-capabilities'
 import { filePathOf } from '../../platform/host'
 import { selectEngineBusy, type ChatRegistryHooks, type ChatSource, type ChatSourceState } from '../chat-backend'
 import { reconcileOverlay, userMessageIds, type PendingSend } from '../chat-fold'
@@ -92,8 +94,13 @@ import { nextApi } from './next-connection'
  *
  * 状态机一张表(谁触发 → 做什么)写在 `pump` 上。
  *
+ * 11. **改了再发、换几个模型对比**(10-26):两件都从这一句**之前那条**开分支(分叉点由 `folded-view.ts` 摆放时一起算出,
+ *     `forkPoints`;这一句是已装载那一段的第一句时先往上翻)。改了再发 = `session.branch` → 等那条分支折进手里 → 换过去 →
+ *     像发一句新话那样挂 overlay、发进那条分支(原来那句的附件按路径带上);换几个模型对比 = `modelCompare.start`(后端挂了
+ *     那份契约才交这一口),起成了屏幕不动,对比卡与各家分支从账本折出来。这条分支在跑时两件都挡住、说一句。
+ *
  * ── 这一笔明确不做的(状态里照样有那几格,交空 / 恒等)────────────────────
- * 「改了再发」(U54 ②,S4-b 不做)。附件笔 9 接上了(见 `dispatch` 与 `attachments-next.ts`);上一页笔 11 接上了
+ * 附件笔 9 接上了(见 `dispatch` 与 `attachments-next.ts`);上一页笔 11 接上了
  * (`hasMoreBefore` / `loadingOlder` / `olderTick` 三格是真的)。
  */
 export interface NextChatMachine extends ChatSource {
@@ -122,6 +129,8 @@ export interface NextChatMachineDeps {
   readonly api?: () => Promise<ContractClient<SessionContract>>
   /** `models` 契约(发带图片 / PDF 的消息之前查模型卡收不收得了,笔 9)。缺省经 `next-connection.ts`。 */
   readonly models?: () => Promise<ContractClient<ModelsContract>>
+  /** `modelCompare` 契约(换几个模型对比,10-26)。缺省经 `next-connection.ts`;后端没挂这份契约时机器不交 `compareModels`。 */
+  readonly compare?: () => Promise<ContractClient<ModelCompareContract>>
   /** 摆附件要用的几口(本机路径、mime、读字节,笔 9)。缺省是宿主的 `getPathForFile` 与 `FileReader`。 */
   readonly attachmentIo?: AttachmentIo
   /** 按帧合并的推屏。缺省 `requestAnimationFrame`(没有就退到 16ms 的定时器)。 */
@@ -134,6 +143,9 @@ export const NEXT_ABORT_SETTLE_MS = 3000
 
 /** 重试的应答回来了、新那一轮过这么久还没上屏,就撤掉 `retryPending` 闩并说一句(与旧机器的 `RETRY_SETTLE_MS` 同值)。 */
 export const NEXT_RETRY_SETTLE_MS = 3000
+
+/** 改了再发:开出来的分支最多等这么久折进手里再换过去(推送一般几毫秒就到;到点没到也照换,折进来那一帧屏幕自己跟上)。 */
+export const NEXT_EDIT_BRANCH_WAIT_MS = 2000
 
 /**
  * **一页拉几条消息**(笔 11;`session.page` 的 `limit`,后端按轮凑够它就停、轮不拆)。与旧机器的 `CHAT_PAGE_LIMIT`、
@@ -201,6 +213,7 @@ export function createNextChatMachine(
 ): NextChatMachine {
   const api = deps.api ?? (() => nextApi(sessionContract))
   const modelsApi = deps.models ?? (() => nextApi(modelsContract))
+  const compareApi = deps.compare ?? (() => nextApi(modelCompareContract))
   const attachmentIo: AttachmentIo = deps.attachmentIo ?? { pathOf: filePathOf, mimeOf: fileMimeType, readBase64 }
   const raf = deps.raf ?? defaultRaf
   const now = deps.now ?? Date.now
@@ -274,6 +287,12 @@ export function createNextChatMachine(
   let retryWatch: ReturnType<typeof setTimeout> | undefined
   /** overlay 里每一格发往哪条分支(重试那一格照旧发往那条)。 */
   const entryBranches = new Map<string, string>()
+  /** 改了再发那一格带着原来那句的附件(按路径引用;重试那一格照旧带着)。 */
+  const entryRefs = new Map<string, readonly { path: string }[]>()
+  /** 屏上能改了再发 / 换几个模型对比的那几句的分叉点(上一次 compose 摆出来的,`foldedView` 的 `forkPoints`)。 */
+  let forkPoints: ReadonlyMap<string, string | null> = new Map()
+  /** 等一条刚开出来的分支折进手里的人(改了再发)。 */
+  const branchWaiters = new Map<string, Array<() => void>>()
   /** 起底 / 补齐的防串号闸,也是 `dispose` 作废在飞回调的那一手。 */
   let openSeq = 0
   let opening: Promise<void> | undefined
@@ -318,6 +337,12 @@ export function createNextChatMachine(
       // 活性读数按 runId 记(在飞块、工具尾巴都是);屏上那一条可能是拆开那一轮的最后一段(`<runId>#<请求号>`)。
       activeRunId = view.activeRunId
       shownRuns = view.shownRuns
+      forkPoints = view.forkPoints
+      for (const [branchId, waiters] of branchWaiters) {
+        if (!(branchId in fold.branches)) continue
+        branchWaiters.delete(branchId)
+        for (const wake of waiters) wake()
+      }
       const prevNotices = get().ledgerNotices
       // 车道与消息同一次 `set`:工具卡翻成「等授权」与卡出现是同一帧的事。
       const permissions = laneNow()
@@ -414,6 +439,122 @@ export function createNextChatMachine(
       }
       const failure = messageOf(error)
       notify({ level: 'error', source: 'chat.retry', title: t('notify.retryFailed'), body: failure, detail: failure })
+    }
+
+    /* ── 改了再发、换几个模型对比(10-26)────────────────────────────────── */
+
+    /** 一条刚开出来的分支折进手里(或到点)才 resolve:换过去之前等它,免得改过的那一句先画在原来那条分支的末尾。 */
+    function whenBranchFolded(branchId: string): Promise<void> {
+      if (!fold || branchId in fold.branches) return Promise.resolve()
+      return new Promise((resolve) => {
+        const wake = (): void => {
+          clearTimeout(timer)
+          const rest = (branchWaiters.get(branchId) ?? []).filter((one) => one !== wake)
+          if (rest.length > 0) branchWaiters.set(branchId, rest)
+          else branchWaiters.delete(branchId)
+          resolve()
+        }
+        const timer = setTimeout(wake, NEXT_EDIT_BRANCH_WAIT_MS)
+        branchWaiters.set(branchId, [...(branchWaiters.get(branchId) ?? []), wake])
+      })
+    }
+
+    /**
+     * 这一句的分叉点(它之前那条消息的 id,会话开头是 null)。它是已装载那一段的第一句、之前那条在更早那一页时先往上翻,翻到
+     * 摆得出它为止;翻不到(或这一句本来就不能改了再发)答 undefined。
+     */
+    async function forkPointOf(messageId: string): Promise<string | null | undefined> {
+      for (let hunted = 0; ; hunted += 1) {
+        if (forkPoints.has(messageId)) return forkPoints.get(messageId)
+        if (hunted >= NEXT_PAGE_HUNT_LIMIT || disposed || !(await pageBack())) return undefined
+      }
+    }
+
+    /** 这一句此刻能不能从它那里重来:有这句、这条会话没接渠道、这条分支没在跑。挡住时说一句(`busyKey`)、答 undefined。 */
+    function turnSource(messageId: string, busyKey: MessageKey): FoldedUserMessage | undefined {
+      if (!sessionId || !fold || disposed) return undefined
+      if (get().retryHidden) return undefined
+      if (selectEngineBusy(get())) {
+        notify({ level: 'warn', source: 'chat.branch', title: t(busyKey) })
+        return undefined
+      }
+      const source = fold.messages.find((message) => message.id === messageId)
+      return source?.role === 'user' && !source.deleted ? source : undefined
+    }
+
+    /** 开分支 / 起对比被后端拒了:这条分支还有一轮在跑、接渠道的会话各说一句人话,别的照抄后端原话。 */
+    function branchRefused(error: unknown, busyKey: MessageKey, failedKey: MessageKey): void {
+      const code = (error as { code?: unknown } | null)?.code
+      if (code === 'SESSION_RUNNING') {
+        notify({ level: 'warn', source: 'chat.branch', title: t(busyKey) })
+        return
+      }
+      if (code === 'CHANNEL_NO_BRANCH') {
+        notify({ level: 'warn', source: 'chat.branch', title: t('chat.edit.channel') })
+        return
+      }
+      const failure = messageOf(error)
+      notify({ level: 'error', source: 'chat.branch', title: t(failedKey), body: failure, detail: failure })
+    }
+
+    /**
+     * **改了再发**:从这一句之前那条开一条分支(会话开头是 null,契约 `session.branch`),等它折进手里,换过去,再像发一句新话那样
+     * 挂一格 overlay、发进那条分支 —— 认领、失败重试、气泡都是发送那一套。原来那一句的附件按路径原样带上。
+     */
+    async function editTurn(messageId: string, text: string): Promise<boolean> {
+      const body = text.trim()
+      const source = body ? turnSource(messageId, 'chat.edit.busy') : undefined
+      if (!source) return false
+      const fromMessageId = await forkPointOf(messageId)
+      if (fromMessageId === undefined || disposed) return false
+      let branchId: string
+      try {
+        branchId = (await (await api()).commands.branch({ sessionId, fromMessageId })).branchId
+      } catch (error) {
+        if (!disposed) branchRefused(error, 'chat.edit.busy', 'notify.editFailed')
+        return false
+      }
+      await whenBranchFolded(branchId)
+      if (disposed) return false
+      wantBranch = branchId
+      const refs = source.attachments.map((attachment) => ({ path: attachment.path }))
+      const entry: PendingSend = {
+        id: nextEntryId(),
+        kind: 'pending',
+        messageId: crypto.randomUUID(),
+        text: body,
+        attachments: refs.length,
+        status: 'sending',
+        seenUserIds: userMessageIds(get().messages),
+      }
+      entryBranches.set(entry.id, branchId)
+      if (refs.length > 0) entryRefs.set(entry.id, refs)
+      set((prev) => ({ overlay: [...prev.overlay, entry], sentTick: prev.sentTick + 1 }))
+      compose()
+      void dispatch(entry.id, body, entry.messageId)
+      return true
+    }
+
+    /**
+     * **换几个模型对比**:这一句的原话交给每个模型各答一遍(契约 `modelCompare.start`,分叉点是它之前那条)。起成了屏幕不动 ——
+     * 各家的分支与对比卡从账本里那三条记录折出来(`ext-view-model-compare.ts`)。这一句是一枚引用(超过 64KB)而全文还没取回来时不起。
+     */
+    async function compareTurn(messageId: string, models: readonly { providerId: string; modelId: string }[]): Promise<boolean> {
+      const source = models.length >= 2 ? turnSource(messageId, 'chat.compare.busy') : undefined
+      if (!source) return false
+      const content = source.content
+      const blob = typeof content === 'string' ? undefined : blobBodies.get(content.ref.hash)
+      const prompt = typeof content === 'string' ? content : blob && 'text' in blob ? blob.text : ''
+      if (!prompt.trim()) return false
+      const fromMessageId = await forkPointOf(messageId)
+      if (fromMessageId === undefined || disposed) return false
+      try {
+        await (await compareApi()).commands.start({ sessionId, prompt, models: models.map((model) => ({ providerId: model.providerId, modelId: model.modelId })), fromMessageId })
+        return true
+      } catch (error) {
+        if (!disposed) branchRefused(error, 'chat.compare.busy', 'notify.compareFailed')
+        return false
+      }
     }
 
     function schedulePush(): void {
@@ -1129,12 +1270,13 @@ export function createNextChatMachine(
           failEntry(entryId, t('chat.nextAttachmentRefused', { name: refused.name }))
           return
         }
+        const inputs = [...attachments.map((attachment) => attachment.input), ...(entryRefs.get(entryId) ?? [])]
         await client.commands.send({
           sessionId,
           text,
           ...(messageId ? { messageId } : {}),
           ...(branchId !== ROOT_BRANCH_ID ? { branchId } : {}),
-          ...(attachments.length > 0 ? { attachments: attachments.map((attachment) => attachment.input) } : {}),
+          ...(inputs.length > 0 ? { attachments: inputs } : {}),
         })
       } catch (error) {
         // 附件那几种具名错误换一句人话;别的(`SESSION_NOT_FOUND` …)的 message 就是后端那句原话。
@@ -1203,6 +1345,10 @@ export function createNextChatMachine(
       retryTarget = undefined
       clearRetryWatch()
       entryBranches.clear()
+      entryRefs.clear()
+      forkPoints = new Map()
+      for (const waiters of branchWaiters.values()) for (const wake of waiters) wake()
+      branchWaiters.clear()
       askCards.clear()
       askChecked.clear()
       askCovering = undefined
@@ -1324,6 +1470,8 @@ export function createNextChatMachine(
         })()
         return true
       },
+      editMessage: (messageId, text) => editTurn(messageId, text),
+      ...(backendHas('modelCompare') ? { compareModels: (messageId: string, models: readonly { providerId: string; modelId: string }[]) => compareTurn(messageId, models) } : {}),
       /** 换一条分支看:点下去的那一帧就换(当场 compose,不等推屏那一帧),本机记住。折账里没有这条就是恒等。 */
       showBranch: (branchId) => {
         if (!fold || disposed || !(branchId in fold.branches) || branchId === wantBranch) return
@@ -1367,6 +1515,7 @@ export function createNextChatMachine(
 
       dismiss: (entryId) => {
         entryBranches.delete(entryId)
+        entryRefs.delete(entryId)
         set((prev) => ({ overlay: prev.overlay.filter((entry) => entry.id !== entryId) }))
       },
 

@@ -101,6 +101,22 @@ describe('每次请求的读点(readThrough)', () => {
   })
 })
 
+describe('收场原因(finish)', () => {
+  const assistantOf = (records: readonly SealedSessionRecord[]) => foldAll('t', records).messages.find((m) => m.role === 'assistant')
+
+  it('还没有应答时缺席;每来一条 request/response 换成它的 finish,一轮多次请求以最后一次为准', () => {
+    const records = readLedger('basic-turn')
+    const response = records.find((r) => r.type === 'request/response')
+    if (response?.type !== 'request/response') throw new Error('夹具里应当有 request/response')
+    expect(assistantOf(records.filter((r) => r.seq < response.seq))).not.toHaveProperty('finish')
+    expect(assistantOf(records)).toMatchObject({ finish: 'stop' })
+    const first = { ...response, data: { ...response.data, finish: 'tool_calls' as const } }
+    const last = { ...response, seq: response.seq + 0.5, data: { ...response.data, requestIndex: 1, finish: 'length' as const } }
+    const twice = records.flatMap((r) => (r === response ? [first, last] : [r]))
+    expect(assistantOf(twice)).toMatchObject({ finish: 'length', requests: 2 })
+  })
+})
+
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value)

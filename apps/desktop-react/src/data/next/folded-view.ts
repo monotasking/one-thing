@@ -15,8 +15,9 @@ import { isRef, type Inline, type Ref } from '@onething/contract/shapes'
 import type { TurnBlock } from '@onething/contract/stages'
 import { formatBytes } from '../../format/quantity'
 import { t, type MessageKey } from '../../i18n'
-import type { LedgerNotice, ProjectedBranches, ProjectedMessage, ProjectedTurnContext } from '../chat-view-types'
+import type { LedgerNotice, ProjectedBranches, ProjectedMessage, ProjectedMessageStop, ProjectedTurnContext } from '../chat-view-types'
 import type { ChatToolResultRef } from '../page-results'
+import { EXT_MESSAGE_VIEWS, extRecordsOf, type ExtMessageView } from './ext-views'
 import type { LoadedRange } from './session-pages'
 
 /**
@@ -73,11 +74,19 @@ import type { LoadedRange } from './session-pages'
  *    哪条消息之前)。
  * 失败(`run/end failed`,含后端重拉补记的那一句)不用另摆:最后一段的 `errorDetails` 就是后端原话,聊天区画错误卡。
  *
- * ── 分支(笔 7)──────────────────────────────────────────────────────────
+ * ── 分支(笔 7;10-26 补改了再发与换几个模型对比)──────────────────────────────
  * 摆的是**一条分支**(`ViewExtras.branchId`,缺席 = 根分支):契约 `branchTimeline` / `messagesOnBranch` 的那条分支链,与
- * 后端组模型历史同一个函数。摆放按 (折账对象, 分支) 记一次。分了叉的那条用户消息(有分支从它开出去)挂一格 `branches`:
- * 从这里分出去的几条(第一条是它本来所在的那条,其余按开出来的先后)与此刻看的是第几条,聊天区照它画「‹ 2 / 3 ›」。
- * 只认从**用户消息**开出去的叉(重试就是这样开的);从回答或从头开出去的(「改了再发」,S4-b 不做)不画控件。
+ * 后端组模型历史同一个函数。摆放按 (折账对象, 分支) 记一次。这一句在这一处有几个版本的(重试从它开出去的,或改了再发、
+ * 换几个模型对比从它之前那条开出去的)挂一格 `branches`:几个版本(原来那条在前,其余按开出来的先后)与此刻看的是第几个,
+ * 聊天区照它画「‹ 2 / 3 ›」(判据整段在 `versionsAt`)。起了一轮、是这条会话自己发的用户消息挂 `turnStart`(能改了再发、
+ * 能换几个模型对比),它之前那条消息的 id 进 `forkPoints`(机器开分支用)。
+ *
+ * ── 扩展记在账本里的记录(10-26)──────────────────────────────────────────
+ * 只经登记表 `ext-views.ts`:每只扩展一行,说它的记录挂在回答上(键 runId,挂在那一轮的最后一段)还是挂在一轮起头那句上
+ * (键是分叉点),挂成 `ProjectedMessage` 的哪一格。这里一只扩展的名字都不点。
+ *
+ * ── 收场通知(10-26)────────────────────────────────────────────────────────
+ * 一轮正常收场而最后一次请求以输出达到上限收的,最后一段挂旧形的 `stop`(`stopOf`),聊天区照旧后端那一行说。
  *
  * ── 部分折账(笔 11)──────────────────────────────────────────────────────
  * 机器手里可能只是几页(`session.page` 拼起来的,`session-pages.ts`):最新那一页、翻上来的几页、流上后来到的记录。
@@ -160,6 +169,11 @@ export interface FoldedView {
    * 按折账对象记,与摆放同一份。
    */
   readonly shownRuns: ReadonlySet<string>
+  /**
+   * 屏上每条能「改了再发」/「换几个模型对比」的用户消息(`turnStart`)的分叉点:它之前那条消息的 id,会话开头是 null;
+   * 部分折账里它是已装载那一段的第一句、之前还有消息时不在表里(分叉点在更早那一页)。按折账对象记,与摆放同一份。
+   */
+  readonly forkPoints: ReadonlyMap<string, string | null>
 }
 
 /** 压缩折痕那条旧形标记的 id 开头(后面跟 `session/compacted` 的 seq)。 */
@@ -219,6 +233,7 @@ export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], e
   const layout = layoutOf(fold, extras.branchId ?? ROOT_BRANCH_ID, extras.loaded)
   const byRun = groupLiveByRun(live)
   const asks = asksOf(fold.permissions)
+  const ext = extIndexOf(fold)
   const messages: ProjectedMessage[] = []
   const missing = new Map<string, Ref>()
   for (const slot of layout.slots) {
@@ -233,15 +248,15 @@ export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], e
     if (slot.kind === 'user') {
       const base = project(slot.message, deps, [], asks, extras)
       const withContext = slot.blocks ? withTurnContext(base, slot.blocks, extras, missing) : base
-      messages.push(slot.branches ? withBranches(withContext, slot.branches) : withContext)
+      messages.push(withFields(withContext, turnFieldsOf(slot, ext)))
       continue
     }
     const runLive = slot.message.status === 'streaming' ? (byRun.get(slot.message.id) ?? []) : []
-    messages.push(
-      slot.segment === null
-        ? project(slot.message, deps, runLive, asks, extras)
-        : projectSegment(slot.message, slot.segment, deps, runLive, asks, extras),
-    )
+    const projected = slot.segment === null
+      ? project(slot.message, deps, runLive, asks, extras)
+      : projectSegment(slot.message, slot.segment, deps, runLive, asks, extras)
+    // 扩展挂在回答上的那几格(译文……)挂在这一轮的收尾那一段上。
+    messages.push(slot.segment === null || slot.segment.last ? withFields(projected, answerFieldsOf(slot.message.id, ext)) : projected)
   }
   const missingBlobs = missing.size === 0 ? NO_REFS : [...missing.values()]
   return {
@@ -250,6 +265,7 @@ export function foldedView(fold: FoldedSession, live: Iterable<LivePart> = [], e
     missingBlobs,
     ledgerNotices: layout.notices,
     shownRuns: layout.shownRuns,
+    forkPoints: layout.forkPoints,
   }
 }
 
@@ -274,7 +290,16 @@ interface BlockPair {
 }
 
 type Slot =
-  | { readonly kind: 'user'; readonly message: FoldedUserMessage; readonly blocks?: BlockPair; readonly branches?: ProjectedBranches }
+  | {
+    readonly kind: 'user'
+    readonly message: FoldedUserMessage
+    readonly blocks?: BlockPair
+    readonly branches?: ProjectedBranches
+    /** 它起了一轮、是这条会话自己发的(能「改了再发」/「换几个模型对比」)。 */
+    readonly turnStart: boolean
+    /** 它之前那条消息的 id(会话开头是 null);undefined = 不知道(部分折账里之前那条在更早那一页)。 */
+    readonly forkKey: string | null | undefined
+  }
   /** `segment: null` = 这一轮没拆,整条一格(id 就是 runId)。 */
   | { readonly kind: 'run'; readonly message: FoldedAssistantMessage; readonly segment: Segment | null }
   | { readonly kind: 'seam'; readonly compaction: FoldedCompaction; readonly count: number }
@@ -285,10 +310,12 @@ interface Layout {
   readonly activeMessageId?: string
   readonly activeRunId?: string
   readonly shownRuns: ReadonlySet<string>
+  readonly forkPoints: ReadonlyMap<string, string | null>
 }
 
 const NO_NOTICES: readonly LedgerNotice[] = Object.freeze([])
 const NO_RUNS: ReadonlySet<string> = new Set()
+const NO_FORK_POINTS: ReadonlyMap<string, string | null> = new Map()
 /**
  * 摆放只看折账、分支与已装载那一段之前的事实,按 (折账对象, 分支) 记、那一格(`loaded`)按对象身份比(两条记录之间
  * 每帧推屏都命中;来一条记录换一个折账对象,重排一次;切分支是同一份折账上的另一格,切回来还是那一份)。
@@ -326,6 +353,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
   const visible = fold.messages.filter((m) => onBranch(m) && !m.deleted)
   const forks = forksOf(fold.branches)
   const chain = chainOf(fold.branches, branchId)
+  const starters = turnStartersOf(fold.messages)
   const placedIds = new Set(timeline.map((entry) => entry.message.id))
   // 契约的时间线不摆为它预铸的那一轮还没起的排队消息(这一轮的模型看不到它),屏上照样要有:按账本次序跟在最后。
   const unplaced: TimelineUser[] = visible.flatMap((m) => (m.role === 'user' && !placedIds.has(m.id) ? [{ kind: 'user' as const, message: m, at: m.seq }] : []))
@@ -403,14 +431,22 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
   let activeMessageId: string | undefined
   let activeRunId: string | undefined
   const shown = new Map<string, number>()
+  const forkPoints = new Map<string, string | null>()
+  // 屏上前一条消息(一轮的各段都是那一轮);部分折账里已装载那一段之前还有消息时,第一句之前那条不知道。
+  let previous: FoldedMessage | null | undefined = loaded !== undefined && loaded.messagesBefore > 0 ? undefined : null
   for (const group of groups) {
     if ('user' in group) {
       const { message } = group.user
       flushBefore(group.user.at)
-      const branches = branchesAt(message, forks, chain)
-      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}) })
+      const branches = versionsAt(message, previous, fold, forks, chain, loaded === undefined)
+      const forkKey = previous === undefined ? undefined : (previous?.id ?? null)
+      const turnStart = starters.has(message.id) && message.origin.sessionId === fold.meta.id && message.queuedFor === undefined
+      if (turnStart && forkKey !== undefined) forkPoints.set(message.id, forkKey)
+      emit({ kind: 'user', message, ...(blocks.has(message.id) ? { blocks: blocks.get(message.id) } : {}), ...(branches ? { branches } : {}), turnStart, forkKey })
+      previous = message
       continue
     }
+    previous = group.run.message
     const { message, from, to, at, time } = group.run
     flushBefore(at)
     const index = shown.get(message.id) ?? 0
@@ -440,6 +476,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
     ...(activeMessageId !== undefined ? { activeMessageId, activeRunId } : {}),
     // 每一轮至少摆出一段(最后一段总画),所以排过的轮就是在屏上的轮。
     shownRuns: shown.size === 0 ? NO_RUNS : new Set(shown.keys()),
+    forkPoints: forkPoints.size === 0 ? NO_FORK_POINTS : forkPoints,
   }
   byBranch.set(branchId, { loaded, layout })
   return layout
@@ -447,50 +484,175 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
 
 /* ── 分支(笔 7)──────────────────────────────────────────────────────── */
 
-/** 从每条消息开出去的分支(按开出来的先后),按 `fold.branches` 对象身份记(只有 `branch/created` 换它)。 */
-const forkCache = new WeakMap<FoldedSession['branches'], ReadonlyMap<string, readonly FoldedBranch[]>>()
+/** 一条分支从哪开出去的:一条消息的 id,或会话开头(null)。 */
+type Forks = ReadonlyMap<string | null, readonly FoldedBranch[]>
 
-function forksOf(branches: FoldedSession['branches']): ReadonlyMap<string, readonly FoldedBranch[]> {
+/** 从每一处开出去的分支(按开出来的先后),按 `fold.branches` 对象身份记(只有 `branch/created` 换它)。 */
+const forkCache = new WeakMap<FoldedSession['branches'], Forks>()
+
+function forksOf(branches: FoldedSession['branches']): Forks {
   const hit = forkCache.get(branches)
   if (hit) return hit
-  const forks = new Map<string, FoldedBranch[]>()
+  const forks = new Map<string | null, FoldedBranch[]>()
   // 折账按记录次序往对象上加分支,对象的键序就是开出来的先后。
   for (const branch of Object.values(branches)) {
-    if (branch.fromMessageId === null || branch.parentBranchId === null) continue
+    if (branch.parentBranchId === null) continue
     forks.set(branch.fromMessageId, [...(forks.get(branch.fromMessageId) ?? []), branch])
   }
   forkCache.set(branches, forks)
   return forks
 }
 
-/** 这条分支连同它的祖先(看这条分支时屏上那几段各属于谁)。 */
+/** 这条分支连同它的祖先,从它自己往上排(看这条分支时屏上那几段各属于谁)。 */
 function chainOf(branches: FoldedSession['branches'], branchId: string): ReadonlySet<string> {
   const chain = new Set<string>()
   for (let at: string | null = branchId; at !== null && !chain.has(at); at = branches[at]?.parentBranchId ?? null) chain.add(at)
   return chain
 }
 
-/**
- * 这条用户消息分没分叉:有分支从它开出去(父分支就是它所在的那条)才算。几条的次序 = 它本来所在的那条在前、其余按开出来
- * 的先后;此刻看的那条 = 在这条分支链上的那一个子分支,都不在就是它本来所在的那条。
- */
-function branchesAt(message: FoldedUserMessage, forks: ReadonlyMap<string, readonly FoldedBranch[]>, chain: ReadonlySet<string>): ProjectedBranches | undefined {
-  const children = forks.get(message.id)?.filter((branch) => branch.parentBranchId === message.branchId)
-  if (!children || children.length === 0) return undefined
-  const ids = [message.branchId, ...children.map((branch) => branch.id)]
-  const index = ids.findIndex((id, at) => at > 0 && chain.has(id))
-  return { index: index < 0 ? 0 : index, ids }
+/** 起过一轮的那几条用户消息(各轮的 `userMessageId`),按消息数组身份记。 */
+const starterCache = new WeakMap<readonly FoldedMessage[], ReadonlySet<string>>()
+
+function turnStartersOf(messages: readonly FoldedMessage[]): ReadonlySet<string> {
+  const hit = starterCache.get(messages)
+  if (hit) return hit
+  const starters = new Set<string>()
+  for (const message of messages) if (message.role === 'assistant') starters.add(message.userMessageId)
+  starterCache.set(messages, starters)
+  return starters
 }
 
-const branchesCache = new WeakMap<ProjectedMessage, { key: string; message: ProjectedMessage }>()
+/** 一条分支自己的第一条消息(没删的,seq 最小);手里没有就是 undefined。 */
+function firstOwnOf(fold: FoldedSession, branchId: string, afterSeq = 0): FoldedMessage | undefined {
+  let first: FoldedMessage | undefined
+  for (const message of fold.messages) {
+    if (message.branchId === branchId && !message.deleted && message.seq > afterSeq && (first === undefined || message.seq < first.seq)) first = message
+  }
+  return first
+}
 
-/** 分了叉的用户消息挂上 `branches`(按底下那条消息的身份 + 这一格的内容记,切回来还是同一个对象)。 */
-function withBranches(base: ProjectedMessage, branches: ProjectedBranches): ProjectedMessage {
-  const key = `${branches.index}:${branches.ids.join(',')}`
-  const hit = branchesCache.get(base)
+/**
+ * **这一句在这一处有几个版本**(笔 7 立,10-26 补「改了再发」与「换几个模型对比」开出来的那一种)。一处的版本 = 从这里岔开的几条
+ * 分支,画成这条用户消息下的「‹ 2 / 3 ›」。两种岔法:
+ *  · **重试**:从这条用户消息开(含它),新分支上是同一句、另一个回答;
+ *  · **改了再发 / 换几个模型对比**:从**它之前那条消息**开(会话开头是 null),新分支上第一句是改过的话(或同一句换一个模型答)。
+ *    认它靠分叉点是一条回答或会话开头 —— 从回答之后接着的只能是一句新的话,不会是重试。
+ * 两种合成一组:原来那条在前(它在分叉点之后的第一句是一条用户消息时才算一个版本 —— 「换几个模型对比」从根分支最后一条开的,
+ * 根分支上那一处后面什么都没有),其余按开出来的先后;各版本自己第一句上的重试也算这一处的版本。此刻看的那个 = 这条分支链上
+ * 离此刻最近的那一个成员。
+ *
+ * `previous` 是屏上它之前那条消息(会话开头是 null);undefined = 不知道(部分折账里之前那条在更早那一页),这时只认重试那一种。
+ * 别的分支的历史在部分折账里不在手里:原来那条后面有没有一句、别的版本第一句上有没有重试,手里没有就不算(原来那条照算一个版本)。
+ */
+function versionsAt(message: FoldedUserMessage, previous: FoldedMessage | null | undefined, fold: FoldedSession, forks: Forks, chain: ReadonlySet<string>, full: boolean): ProjectedBranches | undefined {
+  const retriesOf = (user: FoldedMessage): readonly FoldedBranch[] => (forks.get(user.id) ?? []).filter((branch) => branch.parentBranchId === user.branchId)
+  if (previous === undefined || previous?.role === 'user') {
+    const children = retriesOf(message)
+    return children.length === 0 ? undefined : pickVersion([message.branchId, ...children.map((branch) => branch.id)], chain)
+  }
+  const forkId = previous?.id ?? null
+  const forkBranch = previous?.branchId ?? ROOT_BRANCH_ID
+  const edits = (forks.get(forkId) ?? []).filter((branch) => branch.parentBranchId === forkBranch)
+  const own = fold.branches[message.branchId]
+  const isEdit = message.branchId !== forkBranch && own?.fromMessageId === forkId && own.parentBranchId === forkBranch
+  const after = isEdit ? firstOwnOf(fold, forkBranch, previous?.seq ?? 0) : message
+  const original: FoldedMessage | null | undefined = after === undefined ? (full ? null : undefined) : after.role === 'user' ? after : null
+  const heads: FoldedMessage[] = [message]
+  if (original) heads.push(original)
+  for (const branch of edits) {
+    const head = firstOwnOf(fold, branch.id)
+    if (head?.role === 'user') heads.push(head)
+  }
+  const candidates = new Set<string>(edits.map((branch) => branch.id))
+  for (const head of heads) for (const branch of retriesOf(head)) candidates.add(branch.id)
+  const base = isEdit ? forkBranch : message.branchId
+  candidates.delete(base)
+  const ids = [...(original === null ? [] : [base]), ...Object.values(fold.branches).filter((branch) => candidates.has(branch.id)).map((branch) => branch.id)]
+  return ids.length < 2 ? undefined : pickVersion(ids, chain)
+}
+
+function pickVersion(ids: readonly string[], chain: ReadonlySet<string>): ProjectedBranches {
+  for (const id of chain) {
+    const index = ids.indexOf(id)
+    if (index >= 0) return { index, ids }
+  }
+  return { index: 0, ids }
+}
+
+/* ── 挂在消息上的几格(分叉、能不能改了再发、扩展的那几格)──────────────────── */
+
+/** 扩展记录的索引(登记表 `ext-views.ts` 的每一行算一次),按折账对象记(每来一条记录换一份;两条记录之间每帧推屏都命中)。 */
+const extCache = new WeakMap<FoldedSession, ReadonlyMap<ExtMessageView, ReadonlyMap<string | null, object>>>()
+
+function extIndexOf(fold: FoldedSession): ReadonlyMap<ExtMessageView, ReadonlyMap<string | null, object>> {
+  const hit = extCache.get(fold)
+  if (hit) return hit
+  const index = new Map<ExtMessageView, ReadonlyMap<string | null, object>>()
+  for (const view of EXT_MESSAGE_VIEWS) {
+    const records = extRecordsOf(fold, view.ext)
+    if (records.length > 0) index.set(view, view.index(records, fold))
+  }
+  extCache.set(fold, index)
+  return index
+}
+
+type Fields = Readonly<Record<string, unknown>>
+
+/** 一轮起头那条用户消息上的几格:分叉(`branches`)、能不能改了再发(`turnStart`)、挂在分叉点上的扩展格(对比卡……)。 */
+function turnFieldsOf(slot: Extract<Slot, { kind: 'user' }>, ext: ReadonlyMap<ExtMessageView, ReadonlyMap<string | null, object>>): Fields | undefined {
+  const fields: Record<string, unknown> = {}
+  if (slot.branches) fields.branches = slot.branches
+  if (slot.turnStart) fields.turnStart = true
+  if (slot.forkKey !== undefined) {
+    for (const [view, byKey] of ext) {
+      if (view.on !== 'turn') continue
+      const value = byKey.get(slot.forkKey)
+      if (value) fields[view.field] = value
+    }
+  }
+  return Object.keys(fields).length === 0 ? undefined : fields
+}
+
+/** 一轮回答上的扩展格(译文……),键是 runId。 */
+function answerFieldsOf(runId: string, ext: ReadonlyMap<ExtMessageView, ReadonlyMap<string | null, object>>): Fields | undefined {
+  let fields: Record<string, unknown> | undefined
+  for (const [view, byKey] of ext) {
+    if (view.on !== 'answer') continue
+    const value = byKey.get(runId)
+    if (value) (fields ??= {})[view.field] = value
+  }
+  return fields
+}
+
+/** 对象的号(按身份,记一格的键用);分叉那一格每次摆放都是新对象,按内容记。 */
+const objectIds = new WeakMap<object, number>()
+let nextObjectId = 0
+
+function fieldKey(name: string, value: unknown): string {
+  if (name === 'branches') {
+    const branches = value as ProjectedBranches
+    return `${branches.index}:${branches.ids.join(',')}`
+  }
+  if (typeof value !== 'object' || value === null) return String(value)
+  let id = objectIds.get(value)
+  if (id === undefined) {
+    nextObjectId += 1
+    id = nextObjectId
+    objectIds.set(value, id)
+  }
+  return `#${id}`
+}
+
+const fieldsCache = new WeakMap<ProjectedMessage, { key: string; message: ProjectedMessage }>()
+
+/** 挂上那几格(按底下那条消息的身份 + 这几格的内容记:没变就还是上一次那个对象,切分支切回来也是)。 */
+function withFields(base: ProjectedMessage, fields: Fields | undefined): ProjectedMessage {
+  if (!fields) return base
+  const key = Object.entries(fields).map(([name, value]) => `${name}=${fieldKey(name, value)}`).join('|')
+  const hit = fieldsCache.get(base)
   if (hit && hit.key === key) return hit.message
-  const message: ProjectedMessage = { ...base, branches }
-  branchesCache.set(base, { key, message })
+  const message: ProjectedMessage = { ...base, ...fields }
+  fieldsCache.set(base, { key, message })
   return message
 }
 
@@ -639,7 +801,7 @@ const SEGMENT_MEMO_CAP = 256
 function projectSegment(message: FoldedAssistantMessage, segment: Segment, deps: Deps, live: readonly LivePart[], asks: Asks, extras: ViewExtras): ProjectedMessage {
   const parts = message.parts.filter((part) => part.requestIndex >= segment.from && part.requestIndex < segment.to)
   const own = live.filter((part) => part.requestIndex >= segment.from && part.requestIndex < segment.to)
-  const key = `${message.status}|${segment.last ? (message.error?.message ?? message.rejectedReason ?? '') : ''}|${segment.time}|${messageKey(message, deps, own, asks, extras)}`
+  const key = `${message.status}|${segment.last ? `${message.error?.message ?? message.rejectedReason ?? ''}|${message.finish ?? ''}` : ''}|${segment.time}|${messageKey(message, deps, own, asks, extras)}`
   const hit = segmentMemo.get(segment.id)
   if (hit && hit.key === key && hit.parts.length === parts.length && hit.parts.every((part, index) => part === parts[index])) return hit.message
   const projected = projectAssistant(message, own, asks, extras, { id: segment.id, parts, last: segment.last, time: segment.time, first: segment.id === message.id })
@@ -844,6 +1006,25 @@ function projectAssistant(message: FoldedAssistantMessage, live: readonly LivePa
     ...(toolCalls.length > 0 ? { toolCalls, steps } : {}),
     ...(running ? { isStreaming: true as const } : {}),
     ...(error !== undefined ? { errorDetails: error } : {}),
+    ...(last ? stopOf(message) : {}),
+  }
+}
+
+/**
+ * **这一轮为什么提前结束**(收场通知那一行,`content/message/StopNotice.tsx`):一轮正常收场(`completed`)、而它最后一次请求
+ * 是以输出达到上限收的(`request/response.finish === 'length'`,契约折账的 `finish`)。用量是这一轮各次请求加起来的(`usage`),
+ * 「思考把上限花光了」那一句的判据(没有正文、推理 token 不少于输出 token)由收场通知自己判。新后端不记请求的输出上限,
+ * 所以 `maxTokens` 缺席 —— 收场通知说不带数字的那一句。别的收场原因(工具调用、出错)不是这一行的事。
+ */
+function stopOf(message: FoldedAssistantMessage): { stop?: ProjectedMessageStop } {
+  if (message.status !== 'completed' || message.finish !== 'length') return {}
+  return {
+    stop: {
+      kind: 'output-limit',
+      reason: 'length',
+      ...(message.usage ? { outputTokens: message.usage.outputTokens } : {}),
+      ...(message.usage?.reasoningTokens !== undefined ? { reasoningTokens: message.usage.reasoningTokens } : {}),
+    },
   }
 }
 

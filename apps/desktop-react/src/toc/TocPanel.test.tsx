@@ -18,12 +18,19 @@ import {
 const ensureChapters = vi.fn()
 const ensureMarkers = vi.fn()
 
-vi.mock('../data/sessions-source', () => ({
-  useSessionChapters: () => ({ data: undefined }),
-  useSessionMarkers: () => ({ data: undefined }),
-  useSessionsSource: (select: (state: unknown) => unknown) =>
-    select({ ensureChapters, ensureMarkers }),
-}))
+/*
+ * 素材经目录的数据层接缝(`data/toc-backend.ts`)取;这里换成一只假的,它的 `ensure` 就是旧后端那一套做的两件事
+ * (`toc-backend-legacy.ts`:章与键各取一次)。判的仍是**时机**。
+ */
+const fakeToc = {
+  ensure: (sessionId: string) => {
+    ensureChapters(sessionId)
+    ensureMarkers(sessionId)
+  },
+  reads: { useMarkers: () => undefined, useChapters: () => undefined },
+}
+
+vi.mock('../data/toc-backend', () => ({ tocBackend: () => fakeToc }))
 
 const { TocPanel } = await import('./TocPanel')
 
