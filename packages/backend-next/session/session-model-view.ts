@@ -185,7 +185,25 @@ function assistantHistoryMessage(id: string, parts: readonly FoldedPart[]): Hist
       }
     }
   }
-  return { id, role: 'assistant', content }
+  return { id, role: 'assistant', content: withoutUnansweredReasoning(content) }
+}
+
+function withoutUnansweredReasoning(content: readonly HistoryPart[]): HistoryPart[] {
+  const out: HistoryPart[] = []
+  let segment: HistoryPart[] = []
+  const flush = (): void => {
+    const answered = segment.some((part) => part.kind !== 'reasoning' && part.kind !== 'reasoning_blob')
+    out.push(...(answered ? segment : []))
+    segment = []
+  }
+  for (const part of content) {
+    if (part.kind === 'tool_result' || part.kind === 'tool_result_blob') {
+      flush()
+      out.push(part)
+    } else segment.push(part)
+  }
+  flush()
+  return out
 }
 
 function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart {

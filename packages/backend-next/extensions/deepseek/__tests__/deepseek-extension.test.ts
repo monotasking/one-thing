@@ -26,7 +26,21 @@ interface WireBody {
   readonly thinking?: { readonly type?: string }
 }
 
-const deepseek = { toolLoop: false, failFollowUpOnce: false, bodies: [] as WireBody[], rejected: [] as string[], calls: 0 }
+const EMPTY_ASSISTANT = 'Invalid assistant message: content or tool_calls must be set'
+
+const deepseek = { toolLoop: false, failFollowUpOnce: false, cutFollowUpOnce: false, bodies: [] as WireBody[], rejected: [] as string[], calls: 0 }
+
+const cutAfter = (frames: readonly unknown[]): Response => {
+  const encoder = new TextEncoder()
+  let sent = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent < frames.length) controller.enqueue(encoder.encode(`data: ${JSON.stringify(frames[sent++])}\n\n`))
+      else controller.error(new TypeError('terminated'))
+    },
+  })
+  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+}
 
 const sse = (frames: readonly unknown[]): Response => new Response(`${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')}data: [DONE]\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } })
 const delta = (fields: Record<string, unknown>, finish: string | null = null) => ({ choices: [{ index: 0, delta: fields, finish_reason: finish }] })
@@ -40,6 +54,15 @@ function answer(body: WireBody): Response {
   const withTools = (body.tools?.length ?? 0) > 0
   const unpaired = body.messages.some((message) => message.role === 'assistant' && (message.tool_calls?.length ?? 0) > 0 && typeof message.reasoning_content !== 'string')
   const followUp = body.messages.at(-1)?.role === 'tool'
+  const empty = body.messages.some((message) => message.role === 'assistant' && (message.content === null || message.content === undefined || message.content === '') && (message.tool_calls?.length ?? 0) === 0)
+  if (empty) {
+    deepseek.rejected.push('empty')
+    return refusal(EMPTY_ASSISTANT)
+  }
+  if (followUp && deepseek.cutFollowUpOnce) {
+    deepseek.cutFollowUpOnce = false
+    return cutAfter([delta({ reasoning_content: '想到一半' })])
+  }
   if (followUp && deepseek.failFollowUpOnce) {
     deepseek.failFollowUpOnce = false
     deepseek.rejected.push('simulated')
@@ -60,7 +83,7 @@ beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-deepseek-ext-'))
   authorizations.length = 0
   requestedModels.length = 0
-  Object.assign(deepseek, { toolLoop: false, failFollowUpOnce: false, bodies: [], rejected: [], calls: 0 })
+  Object.assign(deepseek, { toolLoop: false, failFollowUpOnce: false, cutFollowUpOnce: false, bodies: [], rejected: [], calls: 0 })
   vi.stubEnv(DEEPSEEK_API_KEY_ENV, 'sk-from-env')
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const headers = input instanceof Request ? input.headers : new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
@@ -184,5 +207,23 @@ describe('思考模式下的工具循环(假 DeepSeek 照真接口查:带工具�
     expect(toolCallMessages(retryBodies[0]).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt'])
     expect(toolCallMessages(retryBodies[1]).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt', '先读一下 a.txt'])
     expect(deepseek.rejected).toEqual(['simulated'])
+  })
+
+  it('工具结果回来后的那一发只想了一半连接就断了(只留下一段思考):接着发下一句,历史里没有那条既没正文也没工具调用的助手消息,厂商不答「content or tool_calls must be set」,一轮跑通', async () => {
+    deepseek.toolLoop = true
+    const workdir = path.join(root, 'work')
+    await fs.mkdir(workdir)
+    await fs.writeFile(path.join(workdir, 'a.txt'), 'const a = 1')
+    const b = await assemble()
+    const session = await b.sessions.create({ workdir })
+
+    deepseek.cutFollowUpOnce = true
+    await session.send({ text: '读一下 a.txt' })
+    expect((await session.idle())?.outcome).toBe('failed')
+    expect((await b.sessions.readLedger(session.id)).some((record) => record.type === 'part/end' && record.data.kind === 'reasoning' && record.data.content === '想到一半')).toBe(true)
+
+    await session.send({ text: 'continue' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(deepseek.rejected).toEqual([])
   })
 })
