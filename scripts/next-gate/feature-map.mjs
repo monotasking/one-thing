@@ -4,8 +4,8 @@ import path from 'node:path'
 import { BACKEND_NEXT, CONTRACT, EXTENSIONS_DIR, byCodeUnit, isMain, listExtensionIds, listSourceFiles, repoRoot } from './lib/next-structure.mjs'
 import { GATES } from './run-all.mjs'
 
-const MAP_FILE = 'skills/feature/feature-map.md'
-const DESCRIPTIONS_FILE = 'skills/feature/feature-descriptions.json'
+const MAP_FILE = '.agents/skills/feature/feature-map.md'
+const DESCRIPTIONS_FILE = '.agents/skills/feature/feature-descriptions.json'
 
 function exportedNames(source) {
   const names = []

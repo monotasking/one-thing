@@ -28,4 +28,4 @@
 8g. **`backlog.md`**:留账 —— S1.5 / S2 做完还没做的事,分「现在修 / 等对应批次 / 接受的现状」三组,做完就删(10-18)。
 8. **`data-flow.md`**:摸底证据(附录 A–H);方案部分已被否,只有证据有效。
 
-开发流程的 skill 在仓库根 `skills/`(`feature` / `bugfix` / `review`);代码在 `packages/backend-next`、`packages/contract`,门是 `bun run next:gate`。
+开发流程的 skill 在仓库根 `.agents/skills/`(`.claude/skills` 是指向它的链接)(`feature` / `bugfix` / `review`);代码在 `packages/backend-next`、`packages/contract`,门是 `bun run next:gate`。

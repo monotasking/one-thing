@@ -1,6 +1,6 @@
 # 实现导读(S0-3 时点,写给不熟 TypeScript 的人)
 
-这一页讲**今天代码里真有的东西**:住在哪、长什么样、一条消息怎么走完。代码里零注释(U19),所以「为什么」在 `handoff.md` 与 `stages.md`,「是什么」在这里和 `skills/feature/feature-map.md`。摘录的代码与仓库一字不差,但只摘关键的几段。
+这一页讲**今天代码里真有的东西**:住在哪、长什么样、一条消息怎么走完。代码里零注释(U19),所以「为什么」在 `handoff.md` 与 `stages.md`,「是什么」在这里和 `.agents/skills/feature/feature-map.md`。摘录的代码与仓库一字不差,但只摘关键的几段。
 
 ## 0. 先认十来个记号
 
@@ -43,7 +43,7 @@
 | `apps/cli-next/` | CLI `onething-next`:`backend start\|stop\|status`、`chat`,其余子命令由契约名册生成;机器优先。只经 SDK。 | 客户端 |
 | `extensions/<id>/` | 内置扩展,今天四只:`fake-provider`(测试用)、`deepseek`、`workspace`(环境块 `workdir` / `date`)、`project-instructions`(系统提示的 `project` 段)。名册 `extensions/builtin-extensions.ts`。 | 扩展 |
 
-每个目录的入口是 `<目录>/<目录>.ts`,文件名都以目录名打头,所以 `rg session-run` 只会命中一处。全部功能的入口交出什么、哪些不变量有测试,看生成的 `skills/feature/feature-map.md`。
+每个目录的入口是 `<目录>/<目录>.ts`,文件名都以目录名打头,所以 `rg session-run` 只会命中一处。全部功能的入口交出什么、哪些不变量有测试,看生成的 `.agents/skills/feature/feature-map.md`。
 
 ## 2. 磁盘上只有一样东西:账本
 

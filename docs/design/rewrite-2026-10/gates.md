@@ -38,9 +38,9 @@
 
 收紧:`bun run core:size --write-baseline` 按当前代码重写基线,和让核心变小的那一笔一起提交。`--list`(`next:check` 也会透传)打全表不判:每块行数 / 基线、每个入口的 class 清单。`--self-test` 在夹具上自证:与基线相同 0 处、多一只 class 1 处、多一个目录 1 处、一块超 1.2 倍 1 处、各块都没超但总数超 1.1 倍 1 处、少了 class 加行数减少 0 处且 4 条可收紧。
 
-红了怎么办:门里没有豁免名单,也不加。先按交接 §8 与 `skills/feature/SKILL.md` §2b 那张表判它能不能是扩展;能,就挪进 `extensions/<id>/`。真要核心的一笔(通用原语或阶段字段,交接 §12.5 的边界之内),回排期 `schedule.md` 改表、写明为什么,批了之后再 `--write-baseline`,与那一笔一起提交。不许为了过门把基线手改大。
+红了怎么办:门里没有豁免名单,也不加。先按交接 §8 与 `.agents/skills/feature/SKILL.md` §2b 那张表判它能不能是扩展;能,就挪进 `extensions/<id>/`。真要核心的一笔(通用原语或阶段字段,交接 §12.5 的边界之内),回排期 `schedule.md` 改表、写明为什么,批了之后再 `--write-baseline`,与那一笔一起提交。不许为了过门把基线手改大。
 
-**功能地图** `bun run next:feature-map`(`feature-map.mjs`):从代码现读生成 `skills/feature/feature-map.md`(核心功能的入口导出名与测试名、扩展清单的 description、契约文件与记录类型、门与命令);`--check` 由 `next:gate` 跑,与代码不一致就红;`feature-descriptions.json` 缺某个核心功能或契约文件的一句话也红。
+**功能地图** `bun run next:feature-map`(`feature-map.mjs`):从代码现读生成 `.agents/skills/feature/feature-map.md`(核心功能的入口导出名与测试名、扩展清单的 description、契约文件与记录类型、门与命令);`--check` 由 `next:gate` 跑,与代码不一致就红;`feature-descriptions.json` 缺某个核心功能或契约文件的一句话也红。
 
 **成绩表** `bun run next:scorecard`(`scorecard.mjs`):从提交历史生成 `docs/audit/extension-scorecard-2026-10.md` —— 标题带 `[Tn]` 的提交算题目,每题记扩展目录内外各动了什么、核心改了几行;标题以「(S1-x 原语)」收尾的提交算为试车补的原语,单独一表;`--check` 由 `next:gate` 跑,与历史不一致就红(S1-e)。
 
