@@ -56,6 +56,18 @@
   color: var(--text-1);
 }
 
+/* 带「?」说明时标签那一行:标签在左,「?」在这一项的右上角(竖排贴右缘;横排紧跟标签,控件在同一行右边)。 */
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.stack > .labelRow {
+  justify-content: space-between;
+}
+
 /* 说明。它是一**句话**,所以有行距、允许换行 —— 表单行里的字不适用
  * 「结构行只截断」那条(那条管的是一行一件的结构行,不是段落)。 */
 .hint {

@@ -13,6 +13,7 @@ export const zh = {
   'common.closeTab': '关闭 {label}',
   'common.confirm': '确定',
   'common.cancel': '取消',
+  'common.help': '说明',
   /** 外壳的一级标题。只念不看(.visually-hidden)—— 一张没有 h1 的页,
    * 读屏软件的「按标题跳」那一手从第一步就落空。 */
   'a11y.appTitle': 'onething 工作台',

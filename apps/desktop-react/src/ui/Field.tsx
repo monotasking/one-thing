@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, useMemo } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
+import { HelpTip } from './HelpTip'
 import s from './Field.module.css'
 
 /**
@@ -136,6 +137,11 @@ export interface FieldProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   size?: 'sm' | 'md'
   /** 弱色说明。 */
   hint?: ReactNode
+  /**
+   * 这一项需要解释的概念(10-26 文案规矩):不摆在界面上,收进标签那一行右上角的「?」,悬停 / 聚焦才看到。
+   * 常识性的东西不给;能写成一个更准的标签就别用它。
+   */
+  help?: string
   /** 错误。**危险色只上字不上底**;在场时控件同时拿到 aria-invalid。 */
   error?: ReactNode
   className?: string
@@ -148,6 +154,7 @@ export function Field({
   layout = 'stack',
   size = 'md',
   hint,
+  help,
   error,
   className,
   children,
@@ -185,13 +192,22 @@ export function Field({
        * 它因此不是这一行的 flex 项 —— 横排里不吃 gap、不占位,几何逐像素不变。
        * 字号/颜色对一个被裁到 1px 的框毫无意义,叠着只是多一份说谎的声明。
        */}
-      <label
-        className={labelHidden ? 'visually-hidden' : s.label}
-        id={labelId}
-        htmlFor={controlId}
-      >
-        {label}
-      </label>
+      {help != null && !labelHidden ? (
+        <div className={s.labelRow}>
+          <label className={s.label} id={labelId} htmlFor={controlId}>
+            {label}
+          </label>
+          <HelpTip content={help} />
+        </div>
+      ) : (
+        <label
+          className={labelHidden ? 'visually-hidden' : s.label}
+          id={labelId}
+          htmlFor={controlId}
+        >
+          {label}
+        </label>
+      )}
       <FieldContext.Provider value={control}>{children}</FieldContext.Provider>
       {/* 空槽不渲染 DOM —— 理由见文件头「生命状态」。 */}
       {hasHint ? (

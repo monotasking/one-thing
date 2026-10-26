@@ -11,6 +11,7 @@ export const en: Record<MessageKey, string> = {
   'common.closeTab': 'Close {label}',
   'common.confirm': 'Confirm',
   'common.cancel': 'Cancel',
+  'common.help': 'Help',
   'a11y.appTitle': 'onething workspace',
 
   /* ── top bar ──────────────────────────────────────────────────────── */
