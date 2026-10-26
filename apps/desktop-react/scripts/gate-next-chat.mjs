@@ -1185,11 +1185,13 @@ function formatUsdLikeShell(value) {
 /*
  * ⑮ **还没接上新后端的面板藏起来**(S4-b 笔 12;10-24 收紧成一条规矩:凡是实现还走旧接口的行,一律自述 `LEGACY_RPC`,
  * 新后端下不画,接上那天换成真契约 —— 规矩在 `src/platform/backend-capabilities.ts`;输入框道追加的一段,main 里只多一行调它):
- *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的浏览器、工作区;已接上新后端的会话总览、
- *    终端、改动与目录(S4-d 起说 `workspace`),壳本地的通知 / 设置 / 所有应用照旧在;
+ *  · Dock 上一块都不在:B 组(检索、音乐、待办、内存)与实现还走旧接口的浏览器;已接上新后端的会话总览、
+ *    终端、改动与目录(S4-d 起说 `workspace`)、工作区(10-26 起说 `spaces`)、任务(10-26,只有新后端有,说 `job`),
+ *    壳本地的通知 / 设置 / 所有应用照旧在;
  *  · 「所有应用」里同样不列它们;
  *  · 设置页导航里只剩壳本地的几页(通用、外观、Dock、打开方式、快捷键)与接上新后端的几页:「网络」(扩展 proxy 的契约)、
- *    模型服务、工作区,以及 S4-c 的扩展(`extensions`,只有新后端有)、连接器(`mcp`)、已授权(`settings`),按页表的顺序。
+ *    模型服务、工作区,以及 S4-c 的扩展(`extensions`,只有新后端有)、连接器(`mcp`)、已授权(`settings`)、10-26 的用量(`cost`,
+ *    只有新后端有),按页表的顺序。
  * 门先核一句:探针答的契约清单里**有** `git` / `workspace` / `terminal` / `session` —— 画不画看壳里那一块接没接上
  * (浏览器、工作区这类还走旧接口的,新后端挂着什么都不画)。
  */
@@ -1197,10 +1199,10 @@ async function stepHiddenBGroup({ page, record }) {
   process.stdout.write('\n[+] ⑮ 还没接上新后端的面板藏起来:Dock、「所有应用」、设置页导航里都没有\n')
   const { contracts } = await nextCall(record, 'backend', 'status', {})
   check(['git', 'workspace', 'terminal', 'session'].every((id) => contracts.includes(id)), `backend.status 答的契约清单里挂着 git / workspace / terminal / session(${contracts.join(' / ')})`)
-  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser', 'workspace']
-  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'notifications', 'settings', 'apps']
+  const LEGACY_TILES = ['search', 'music', 'todo', 'memory', 'browser']
+  const KEPT_TILES = ['sessions', 'terminal', 'diff', 'files', 'workspace', 'tasks', 'notifications', 'settings', 'apps']
   const LEGACY_PAGES = ['pet', 'agents', 'search', 'notes', 'browser']
-  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'dock', 'open', 'network', 'permissions', 'workspace', 'keymap']
+  const KEPT_PAGES = ['general', 'models', 'extensions', 'connectors', 'appearance', 'dock', 'open', 'network', 'permissions', 'usage', 'workspace', 'keymap']
   const shown = (ids) => page.evaluate((list) => list.filter((id) => document.querySelector(`[data-testid="${id}"]`)), ids)
 
   const tiles = await shown([...LEGACY_TILES, ...KEPT_TILES].map((id) => `dock-tile-${id}`))

@@ -1,0 +1,163 @@
+/*
+ * 设置页「用量」:分段器一行、合计三格、每天的柱子、分项表。零字面色值、零字面尺寸(量都在 tokens.css 的「用量」一节)。
+ * 柱子是一个系列、一种颜色(强调色),底端贴着基线、顶端圆角;柱与柱之间留一道缝。分项表的表头与行同一个栅格模板(单产地)。
+ */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+}
+
+.statLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.statValue {
+  font-size: var(--fs-headline);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statSub {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chartBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.chartHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.chartTitle {
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.axisMax {
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--usage-bar-gap);
+  height: var(--usage-chart-h);
+  padding-bottom: var(--bw-1);
+  border-bottom: var(--bw-1) solid var(--line-1);
+}
+
+/* 一天一格:整格高都是悬停的命中区(比柱子大),柱子贴底。 */
+.slot {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.barFill {
+  width: 100%;
+  min-height: 0;
+  border-radius: var(--usage-bar-r) var(--usage-bar-r) 0 0;
+  background: var(--accent);
+}
+
+.slot:hover .barFill {
+  background: var(--accent-deep);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--usage-col-num) var(--usage-col-num) var(--usage-col-num);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tool-row-h);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.grid + .grid {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+.head {
+  min-height: var(--btn-sm);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}

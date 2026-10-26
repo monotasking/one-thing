@@ -231,6 +231,8 @@ const REGISTRY: Record<string, LucideIcon> = {
   Trash2,
   // 「开了线程」那张工具卡(线程呈现器按名字认它,10-25 方案一)。
   GitBranch,
+  // 任务面的 Dock 图标(10-26)。
+  Workflow,
 }
 
 export function resolveIcon(name: string): LucideIcon {

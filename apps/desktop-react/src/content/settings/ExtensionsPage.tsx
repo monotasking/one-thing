@@ -19,6 +19,7 @@ import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { extensionPanelOf } from './extension-panels'
+import { takeExtensionLink, useExtensionLink } from './extension-link'
 import { Section } from './Section'
 import { SettingsSchemaForm } from './SettingsSchemaForm'
 import { settingsFieldsOf, type SchemaProperty, type SettingsFieldWords } from './settings-schema-fields'
@@ -65,6 +66,13 @@ export function ExtensionsPage() {
     cameFrom.current = id
     setOpenId(id)
   }, [])
+  /* 别处深链进来(`extension-link.ts`):打开那只扩展的详情,读一次就清掉。 */
+  const linked = useExtensionLink((st) => st.extension)
+  useEffect(() => {
+    if (linked === null) return
+    const id = takeExtensionLink()
+    if (id !== null) open(id)
+  }, [linked, open])
   if (!backend) return null
   return openId ? (
     <ExtensionDetail backend={backend} id={openId} onBack={back} />

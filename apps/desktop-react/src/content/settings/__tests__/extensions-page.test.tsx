@@ -38,6 +38,7 @@ function setup() {
     row('auto-title', { health: { state: 'degraded', reason: '答不出', surfaces: [{ surface: 'observe:settle', failures: 3, openUntil: Date.now() + 60_000 }] } }),
     row('translate'),
     row('timer'),
+    row('model-compare'),
     row('mcp'),
     row('code-stats', { name: '代码统计', tier: 'user' }),
   ]
@@ -68,7 +69,7 @@ describe('ExtensionsPage', () => {
   it('① 只列功能类扩展;名字与说明从字典来,装的扩展用清单的名字', async () => {
     setup()
     await mount()
-    expect(screen.getAllByTestId('extension-row').map((el) => el.getAttribute('data-extension-id'))).toEqual(['auto-title', 'translate', 'timer', 'mcp', 'code-stats'])
+    expect(screen.getAllByTestId('extension-row').map((el) => el.getAttribute('data-extension-id'))).toEqual(['auto-title', 'translate', 'timer', 'model-compare', 'mcp', 'code-stats'])
     expect(rowOf('translate').textContent).toContain(t('extension.translate.name'))
     expect(rowOf('translate').textContent).toContain(t('extension.translate.summary'))
     expect(rowOf('code-stats').textContent).toContain('代码统计')
@@ -123,8 +124,8 @@ describe('ExtensionsPage', () => {
   it('⑤ 只能从命令行用的说一句用法;连接器给一颗去连接器页的钮', async () => {
     setup()
     await mount()
-    await act(async () => void fireEvent.click(rowOf('timer').querySelector('[data-testid="extension-open"]')!))
-    await waitFor(() => expect(screen.getByTestId('extension-detail').textContent).toContain(t('extension.timer.usage')))
+    await act(async () => void fireEvent.click(rowOf('model-compare').querySelector('[data-testid="extension-open"]')!))
+    await waitFor(() => expect(screen.getByTestId('extension-detail').textContent).toContain(t('extension.model-compare.usage')))
     await act(async () => void fireEvent.click(screen.getByTestId('extension-back')))
     await act(async () => void fireEvent.click(rowOf('mcp').querySelector('[data-testid="extension-open"]')!))
     expect(await screen.findByTestId('extension-open-connectors')).toBeTruthy()

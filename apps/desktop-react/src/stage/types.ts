@@ -167,6 +167,11 @@ export interface StageItemSpec {
    * 存档是旧后端那一程留下的,换回旧后端时它还在原处。
    */
   requires?: string
+  /**
+   * **这块瓦只有新后端那一套实现**(10-26 任务面立;判据 `platform/backend-capabilities.ts` 的 `hasContractIn`,与设置页表
+   * 那一格同名同义)。旧后端答「全有」,只靠 `requires` 挡不住它在旧后端下冒出来;自述这一格的瓦在旧后端下不画。
+   */
+  nextOnly?: true
 }
 
 /**

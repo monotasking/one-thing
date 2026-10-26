@@ -1,0 +1,52 @@
+/* 翻译审校:新建那张表、结果那一块(原文 / 译文 / 终稿)。长文块内换行、不截断。 */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.error {
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.blockTitle {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.blockText {
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  font-size: var(--fs-label);
+  line-height: 1.6;
+  color: var(--text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.blockEmpty {
+  color: var(--text-3);
+}

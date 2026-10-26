@@ -1,0 +1,354 @@
+/*
+ * 任务面:头是常驻的一行(标题 / 返回 + 动作),身是可滚的一列(三节任务 + 定时;或详情 / 新建那一屏)。三种落点(舞台 / 浮窗 /
+ * 架子)共用这一份,不写与落点有关的尺寸。零字面色值;状态色只在点上。「等你确认」那一块描强调色的边,是这块面里唯一的强调。
+ * 结构行只截断不换行;产出块内换行、限高自己滚。
+ */
+
+.panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-bottom: var(--bw-1) solid var(--line-1);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.buttonIcon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-2) var(--sp-3) var(--sp-4);
+}
+
+.none {
+  margin: 0;
+  padding: var(--sp-5) var(--sp-3);
+  text-align: center;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.noneInline {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.sectionTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.groupLabel {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  letter-spacing: var(--ls-section);
+  color: var(--text-3);
+}
+
+/* 「等你确认」那一节:标签用正文色,一眼先看到它。 */
+.groupEmphasis .groupLabel {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.inlineAction {
+  flex: none;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.groupEmphasis .list {
+  border-color: var(--accent);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tool-row-h);
+}
+
+.row + .row,
+.timerRow + .timerRow {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+.open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--st-hover);
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.name,
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.meta {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.chevron {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-3);
+}
+
+.controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-right: var(--sp-3);
+}
+
+.timerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tool-row-h);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+/* ── 详情 / 新建那一屏 ─────────────────────────────────────────────────── */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding-top: var(--sp-2);
+}
+
+.screenTitle {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.detailHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.reason {
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.sectionLabel {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  letter-spacing: var(--ls-section);
+  color: var(--text-3);
+}
+
+.confirmBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: var(--bw-1) solid var(--accent);
+  border-radius: var(--r-2);
+  background: var(--accent-soft);
+}
+
+.confirmTitle {
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.outputBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.output {
+  max-height: var(--tasks-output-max-h);
+  overflow-y: auto;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-1);
+  background: var(--surface-1);
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+  color: var(--text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.steps,
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.steps {
+  gap: var(--sp-2);
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--btn-sm);
+}
+
+.stepName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.stepState {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.stepAction {
+  flex: none;
+}
+
+.historyRow {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  font-size: var(--fs-meta);
+}
+
+.historyTime {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.historyText {
+  min-width: 0;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.historyReason {
+  color: var(--text-3);
+}

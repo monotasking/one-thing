@@ -14,6 +14,7 @@ import { MusicPanel } from './MusicPanel'
 import { MemoryPanel } from './memory/MemoryPanel'
 import { TodoPanel } from './todo/TodoPanel'
 import { TodoStripHeader } from './todo/TodoHeader'
+import { TasksPanel } from '../tasks/TasksPanel'
 import type { ComponentType } from 'react'
 import type { StripHeaderProps } from '../workbench/kinds'
 import {
@@ -21,6 +22,7 @@ import {
   NOTIFICATIONS_ITEM_ID,
   SESSIONS_ITEM_ID,
   SETTINGS_ITEM_ID,
+  TASKS_ITEM_ID,
   WORKSPACE_ITEM_ID,
 } from '../stage/items'
 
@@ -70,6 +72,8 @@ const RENDERERS: Record<string, () => ReactNode> = {
   // 内存面板:按进程与缓存显示内存占用。
   memory: MemoryPanel,
   [NOTIFICATIONS_ITEM_ID]: NotificationsPanel,
+  // 任务面(10-26):流程与定时。与通知同理走 `panel` 这条路。
+  [TASKS_ITEM_ID]: TasksPanel,
   [SESSIONS_ITEM_ID]: ExposeView,
   /*
    * **`providers` 那一行撤了**(2026-09-13,用户裁定「把模型设置移到设置中去」)。

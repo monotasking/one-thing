@@ -6,11 +6,12 @@ import { onNextConnectionChange, whenNextConnected } from './next-connection'
 /**
  * **新后端的那一条全局推送流**(S4-b 笔 2;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §3)。
  *
- * 新后端只有一条 `/api/stream`,不带 `?session`,广播所有会话。帧三种:`record`(某条会话的账本记录)、
- * `signal`(按名字的信号:`part.chunk`、`tool.output`、`session.notice` …)、`ready`(后端把这条流登记好了)。
- * 这只类只做三件事,**不认识任何一种记录、任何一个信号**:
+ * 新后端只有一条 `/api/stream`,不带 `?session`,广播所有会话。帧四种:`record`(某条会话的账本记录)、
+ * `signal`(按名字的信号:`part.chunk`、`tool.output`、`session.notice` …)、`job`(某个流程的账本记录)、
+ * `ready`(后端把这条流登记好了)。这只类只做四件事,**不认识任何一种记录、任何一个信号**:
  *  · 记录按会话分发给 `onRecord` 的订阅者(它们自己按 `sessionId` 找收件人);
  *  · 信号按名字分发给 `onSignal(name)` 的订阅者;
+ *  · 流程的记录分发给 `onJob` 的订阅者(10-26 任务面立;它们自己按 `jobId` 找收件人);
  *  · 每收到一次 `ready` 告诉 `onReady` 的订阅者(`first` = 这只流第一次接上),`ready()` 等的就是它。
  * 断了按退避重连,状态(与旧壳推送枢纽同名的五格)经 `status()` / `onStatusChange` 交给
  * `platform/connection.ts`,那边原样接到 `connectionStatus()`。
@@ -34,6 +35,8 @@ export type NextStreamStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' |
 
 export type NextRecordListener = (sessionId: string, record: SealedSessionRecord) => void
 export type NextSignalListener = (payload: unknown) => void
+/** 流程账本的一条记录(形状归契约 `job-records`,这里不认识)。 */
+export type NextJobListener = (jobId: string, record: unknown) => void
 export type NextReadyListener = (info: { readonly first: boolean }) => void
 
 /** 重连退避:第 n 次失败等第 n 格(超出取最后一格)。接上一次就归零。 */
@@ -56,6 +59,7 @@ export class NextStream {
   readonly #records = new Set<NextRecordListener>()
   readonly #signals = new Map<string, Set<NextSignalListener>>()
   readonly #readies = new Set<NextReadyListener>()
+  readonly #jobs = new Set<NextJobListener>()
   readonly #statusListeners = new Set<(status: NextStreamStatus) => void>()
   /** 等「下一次 ready」的人(`ready()` 在流还没活着时交出去的那些 promise)。 */
   #readyWaiters: Array<() => void> = []
@@ -94,6 +98,13 @@ export class NextStream {
     set.add(listener)
     this.#start()
     return () => void set.delete(listener)
+  }
+
+  /** 听所有流程的账本记录。 */
+  onJob(listener: NextJobListener): () => void {
+    this.#jobs.add(listener)
+    this.#start()
+    return () => void this.#jobs.delete(listener)
   }
 
   /** 每次接上(含重连)那一拍。 */
@@ -211,8 +222,11 @@ export class NextStream {
       const set = this.#signals.get(frame.name)
       if (!set) return
       for (const listener of [...set]) safely(() => listener(frame.payload))
+      return
     }
-    // `job` 帧这一笔没有人听。
+    if (frame.kind === 'job') {
+      for (const listener of [...this.#jobs]) safely(() => listener(frame.jobId, frame.record))
+    }
   }
 
   #setStatus(next: NextStreamStatus): void {

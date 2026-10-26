@@ -1,5 +1,5 @@
 import { EXPOSE_FLOAT_MIN } from '../expose/float-min'
-import { backendHas, LEGACY_RPC } from '../platform/backend-capabilities'
+import { backendHas, LEGACY_RPC, type BackendHas } from '../platform/backend-capabilities'
 import type { FloatMinSize, StageItemSpec } from './types'
 
 /**
@@ -53,6 +53,12 @@ export const SETTINGS_ITEM_ID = 'settings'
  * 08-31 用户否决了原来那张「色底 + 首字母」的脸:字当图标与这套风格不符。
  */
 export const WORKSPACE_ITEM_ID = 'workspace'
+
+/**
+ * 任务面这块瓦的 id(10-26)。被内容表、任务面的深链口(`tasks/tasks-view.openTasks`)与「有任务在等你」那颗点
+ * (`tasks/tasks-attention.ts`)三处引用,不许各写各的字面量。
+ */
+export const TASKS_ITEM_ID = 'tasks'
 
 /**
  * 「所有应用」这块管理瓦的 id。与上面四个同一条理由不许各写各的字面量:
@@ -241,6 +247,12 @@ export const STAGE_ITEMS: StageItemSpec[] = [
   // Dock 渲染时才把两者对上 —— 表里写死一个 dot 就等于让声明冒充状态。
   { id: NOTIFICATIONS_ITEM_ID, titleKey: 'item.notifications', level: 'space', dockGroup: 'global', icon: 'Bell' },
   /*
+   * 任务(10-26):流程一条条列着,走到哪一步、能暂停 / 继续 / 取消、「等你确认」就地确认;下面一节定时。一块普通的瓦,走 `panel`
+   * 那条路(`content/index.tsx` 一行)。图标是「一串连起来的几步」。有任务在等你确认时瓦上亮一颗点(`stage/tile-dots.ts`)。只有
+   * 新后端有流程(契约 `job`),所以 `nextOnly`。
+   */
+  { id: TASKS_ITEM_ID, titleKey: 'item.tasks', level: 'space', dockGroup: 'global', icon: 'Workflow', requires: 'job', nextOnly: true },
+  /*
    * **「模型服务」那一行撤了**(2026-09-13,用户裁定「把模型设置移到设置中去」)。
    * 它从一块瓦降格成**设置页里的一页**(`content/settings/pages.tsx` 的 `models`),
    * 而设置页为此分了页 —— 从前这里写着「把一块两栏的面塞进单列表单等于让两种版式
@@ -251,8 +263,8 @@ export const STAGE_ITEMS: StageItemSpec[] = [
   // 瓦面画的是「色底 + 这枚图标」:**色**承载「我在哪」,**形**承载「这是什么」。
   // 列表还没读到时就只剩这枚图标,那时候确实没有「我在哪」可画。
   // 首字母没有退役,只是退回它本来该在的地方:右键快切表与总览卡上的小色点。
-  // 工作区面板的建 / 改名 / 删还走旧接口(新后端下空间清单另由 `data/next/spaces-next.ts` 对齐):新后端下不画。
-  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', dockGroup: 'global', icon: 'Layers', requires: LEGACY_RPC },
+  // 已接上新后端(10-26,工作区端口两套实现 `data/spaces-port.ts`):建、改名、删说的是 `spaces` 那份契约。
+  { id: WORKSPACE_ITEM_ID, titleKey: 'item.workspace', level: 'app', dockGroup: 'global', icon: 'Layers', requires: 'spaces' },
   /*
    * 音乐(音乐收尾 · 壳半边,2026-09-10)。**一块普通的瓦,走 `panel` 那条既有路**
    * —— 一行声明 + `content/index.tsx` 一行渲染,形态机 / Dock / 拼贴树一个字不动。
@@ -321,8 +333,9 @@ export function findItem(id: string | null): StageItemSpec | undefined {
  * **这块瓦此刻画不画**(S4-b 笔 12):它自述的那份契约挂没挂(判据在 `platform/backend-capabilities.ts`)。
  * 不认识的 id 答「画」—— 那一格不归这里管(退役的瓦由 `exists` / 迁移收)。
  */
-export function itemAvailable(id: string, has: (requires: string | undefined) => boolean = backendHas): boolean {
-  return has(findItem(id)?.requires)
+export function itemAvailable(id: string, has: BackendHas = backendHas): boolean {
+  const item = findItem(id)
+  return has(item?.requires, item?.nextOnly)
 }
 
 export function floatMinOfItem(id: string | null): FloatMinSize | undefined {

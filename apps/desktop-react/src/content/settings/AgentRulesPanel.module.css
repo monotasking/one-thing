@@ -1,0 +1,114 @@
+/*
+ * 「对话规则」详情:上半五行(会话种类 + 一只下拉),下半规则文件(头一行、路径、一列规则)。
+ * 一列规则装在描边盒里(与扩展列表同一个形);状态色只在点上,字不换色。结构行只截断不换行。
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.kinds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.select {
+  flex: none;
+  width: var(--agent-rules-select-w);
+}
+
+.feedback {
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.filesHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-top: var(--sp-2);
+}
+
+.filesTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.dir {
+  margin-top: calc(var(--sp-3) * -1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tool-row-h);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.row + .row {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.name,
+.meta,
+.problemText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.meta {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.problem {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--text-2);
+}

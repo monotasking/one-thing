@@ -7,7 +7,7 @@ import type { Mutation } from '../data/kernel'
 import { notify } from '../services/notify'
 import { t } from '../i18n'
 import type { MessageKey } from '../i18n'
-import { spacesPort } from '../data/spaces-port'
+import { LEGACY_SPACES_ABILITIES, SPACE_REMOVE_INCOMPLETE, spacesPort, type SpacesAbilities } from '../data/spaces-port'
 import { projectWorkspaces } from './projection'
 import {
   DEFAULT_SPACE_ID,
@@ -76,6 +76,7 @@ const REMOVE_REJECTION: Record<string, MessageKey> = {
   DEFAULT_SPACE: 'workspace.removeDefault',
   NOT_EMPTY: 'workspace.removeNotEmpty',
   NOT_FOUND: 'workspace.removeMissing',
+  [SPACE_REMOVE_INCOMPLETE]: 'workspace.removeIncomplete',
 }
 
 /** 四个写口各自那句「没成」。产地只有这一张表 —— 四处各写一遍就是四处会漂。 */
@@ -121,6 +122,9 @@ async function call<T extends { success: boolean; error?: string }>(
 
 /** 写操作的共同收尾:重读列表(后端是唯一事实源,不在本地拼状态)。 */
 async function reload(): Promise<void> {
+  // 这一套端口能做到哪几件(读一次就定了;端口是这一程连的那台后端的事实)。
+  const abilities = await spacesPort().then((port) => port.abilities ?? LEGACY_SPACES_ABILITIES, () => undefined)
+  if (abilities && useWorkspaceStore.getState().abilities !== abilities) useWorkspaceStore.setState({ abilities })
   const response = await call(
     (port) => port.list(),
     (error) => ({ success: false, error }),
@@ -165,7 +169,7 @@ export const workspaceKey = {
 
 /** 一次工作区写要带的全部东西。四口一个联合,`kind` 同时是分派与格子的产地。 */
 export type WorkspaceWrite =
-  | { kind: 'create'; name: string }
+  | { kind: 'create'; name: string; copyFrom?: string }
   | { kind: 'rename'; id: string; name: string }
   | { kind: 'recolor'; id: string; swatch: WorkspaceSwatch }
   | { kind: 'remove'; id: string }
@@ -230,7 +234,11 @@ export const workspaceMutation: Mutation<WorkspaceWrite, WorkspaceWriteDone> = c
       case 'create': {
         const response = await call(
           (port) =>
-            port.create({ name: input.name, color: nextSwatch(useWorkspaceStore.getState().spaces) }),
+            port.create({
+              name: input.name,
+              ...((port.abilities ?? LEGACY_SPACES_ABILITIES).recolor ? { color: nextSwatch(useWorkspaceStore.getState().spaces) } : {}),
+              ...(input.copyFrom ? { copyFrom: input.copyFrom } : {}),
+            }),
           (error) => ({ success: false, error }),
         )
         // 「后端说没成」与「这一发抛了」在这条原语里是同一件事:都得走 onError。
@@ -289,13 +297,15 @@ export interface WorkspaceState {
   error?: string
   /** 这台壳记住的当前工作区。见文件头。 */
   currentId: string
+  /** 连着的这一套能做到哪几件(换色 / 照搬设置新建 / 删除连会话)。端口还没问到是 undefined,界面按旧那一套画。 */
+  abilities: SpacesAbilities | undefined
 
   /** 读一次列表。幂等(已经在读就不重入);失败退兜底表并如实标注。 */
   load(): Promise<void>
   /** 切到某个工作区。**这是切换的唯一入口**,三处入口都调它。 */
   switchTo(id: string): void
-  /** 建一个并切过去。名字空白 = 不建(调用方负责先问)。回新空间的 id,失败回 null。 */
-  createWorkspace(name: string): Promise<string | null>
+  /** 建一个并切过去。名字空白 = 不建(调用方负责先问)。`copyFrom` 只在 `abilities.copyFrom` 时给。回新空间的 id,失败回 null。 */
+  createWorkspace(name: string, copyFrom?: string): Promise<string | null>
   rename(id: string, name: string): Promise<boolean>
   recolor(id: string, swatch: WorkspaceSwatch): Promise<boolean>
   /** 删一个。当前那一个不许删(总览上根本不给这一档),默认空间由后端拒。 */
@@ -315,6 +325,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         status: 'idle',
         error: undefined,
         currentId: DEFAULT_SPACE_ID,
+        abilities: undefined,
 
         load: async () => {
           if (loading) return loading
@@ -345,10 +356,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
          * 砸了就照原样回(通知已经在 onError 里发过,这里不再报第二遍,列表也不重拉)
          * → 成了就等这一口对账落地,再把承诺兑现给调用方。
          */
-        createWorkspace: async (name) => {
+        createWorkspace: async (name, copyFrom) => {
           const trimmed = name.trim()
           if (!trimmed) return null
-          const done = await workspaceMutation.run({ kind: 'create', name: trimmed })
+          const done = await workspaceMutation.run({ kind: 'create', name: trimmed, ...(copyFrom ? { copyFrom } : {}) })
           if (!done) return null
           await reconcile
           return done.createdId ?? null
@@ -393,6 +404,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             status: 'idle',
             error: undefined,
             currentId: DEFAULT_SPACE_ID,
+            abilities: undefined,
           })
         },
       }

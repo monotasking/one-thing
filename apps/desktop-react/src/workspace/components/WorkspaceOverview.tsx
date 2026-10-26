@@ -5,6 +5,8 @@ import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { Input } from '../../ui/Input'
+import { HelpTip } from '../../ui/HelpTip'
+import { Select } from '../../ui/Select'
 import { useConfirm } from '../../ui/Dialog'
 import { useInlineEdit } from '../../ui/inline-edit'
 import { useMutation } from '../../data/kernel'
@@ -48,6 +50,12 @@ export function WorkspaceOverview() {
   const rename = useWorkspaceStore((st) => st.rename)
   const recolor = useWorkspaceStore((st) => st.recolor)
   const remove = useWorkspaceStore((st) => st.remove)
+  /*
+   * 连着的这一套能做到哪几件(`data/spaces-port.ts` 的 `SpacesAbilities`):换色、新建时照搬设置、删除连会话。还没问到时按旧那一套画
+   * (换色在、照搬不在)—— 界面不问连的是哪一种后端,只问这一格。
+   */
+  const abilities = useWorkspaceStore((st) => st.abilities)
+  const canRecolor = abilities?.recolor ?? true
   const confirm = useConfirm()
 
   /*
@@ -84,6 +92,8 @@ export function WorkspaceOverview() {
   /** 新建那张卡此刻是不是在收名字。 */
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
+  /** 新建时照搬哪个工作区的设置(空串 = 不照搬)。只在 `abilities.copyFrom` 时画那一格。 */
+  const [copyFrom, setCopyFrom] = useState('')
 
   useEffect(() => {
     void load()
@@ -127,10 +137,12 @@ export function WorkspaceOverview() {
    */
   const commitCreate = async () => {
     const name = newName
+    const from = copyFrom
     setCreating(false)
     setNewName('')
+    setCopyFrom('')
     const placement = useStageStore.getState().placements[WORKSPACE_ITEM_ID]
-    const id = await createWorkspace(name)
+    const id = await createWorkspace(name, from || undefined)
     if (!id) return
     if (placement) useStageStore.getState().openAs(WORKSPACE_ITEM_ID, placement)
     // 等这一帧把新卡画出来再去找它。
@@ -149,7 +161,7 @@ export function WorkspaceOverview() {
   const askRemove = async (view: WorkspaceView) => {
     const first = await confirm({
       title: t('workspace.removeTitle', { name: view.name }),
-      description: t('workspace.removeConsequence'),
+      description: t(abilities?.removeTakesSessions ? 'workspace.removeConsequenceSessions' : 'workspace.removeConsequence'),
       confirmLabel: t('workspace.removeNext'),
     })
     if (!first) return
@@ -164,13 +176,12 @@ export function WorkspaceOverview() {
   return (
     <div className={s.panel} data-testid="workspace-overview">
       <div className={s.head}>
-        <h2 className={s.title}>{t('item.workspace')}</h2>
+        {/* 「每个工作区各有一套什么」是概念的解释:收进标题右上角的「?」,悬停才看到(10-26 文案规矩)。 */}
+        <div className={s.titleRow}>
+          <h2 className={s.title}>{t('item.workspace')}</h2>
+          <HelpTip content={t('workspace.scopeNote')} />
+        </div>
         {status === 'error' && <p className={s.headError}>{error ?? t('workspace.loadFailed')}</p>}
-        {/*
-          本批唯一那句注脚,也是这一批最要紧的一句实话:切换改变的是这台壳记住的
-          当前工作区,引擎那一侧还没有跟着换。留账见 workspace/apply.ts 文件头。
-        */}
-        <p className={s.note}>{t('workspace.scopeNote')}</p>
       </div>
 
       <div className={s.cards}>
@@ -250,17 +261,19 @@ export function WorkspaceOverview() {
               >
                 {t('workspace.rename')}
               </Button>
-              <Button
-                className={s.op}
-                disabled={flying?.recolor}
-                data-testid={`workspace-recolor-${view.id}`}
-                onClick={() => {
-                  setEditing(null)
-                  setColoring(coloring === view.id ? null : view.id)
-                }}
-              >
-                {t('workspace.recolor')}
-              </Button>
+              {canRecolor && (
+                <Button
+                  className={s.op}
+                  disabled={flying?.recolor}
+                  data-testid={`workspace-recolor-${view.id}`}
+                  onClick={() => {
+                    setEditing(null)
+                    setColoring(coloring === view.id ? null : view.id)
+                  }}
+                >
+                  {t('workspace.recolor')}
+                </Button>
+              )}
               {/* 当前卡与默认空间都不给这一档 —— 理由见文件头的三条硬规矩。 */}
               {!view.isCurrent && !view.isDefault && (
                 <Button
@@ -288,8 +301,23 @@ export function WorkspaceOverview() {
                 onCancel={() => {
                   setCreating(false)
                   setNewName('')
+                  setCopyFrom('')
                 }}
               />
+              {abilities?.copyFrom && (
+                <div className={s.copyFrom} data-testid="workspace-copy-from">
+                  <Select
+                    size="sm"
+                    label={t('workspace.copyFrom')}
+                    value={copyFrom}
+                    onChange={setCopyFrom}
+                    options={[
+                      { value: '', label: t('workspace.copyFromNone') },
+                      ...views.map((view) => ({ value: view.id, label: t('workspace.copyFromOne', { name: view.name }) })),
+                    ]}
+                  />
+                </div>
+              )}
             </div>
           </div>
         ) : (

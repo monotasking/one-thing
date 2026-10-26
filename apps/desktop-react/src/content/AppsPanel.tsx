@@ -38,7 +38,7 @@ export function AppsPanel() {
   const setItemHidden = useStageStore((st) => st.setItemHidden)
   /* 连着的后端没挂那份契约的瓦不列(S4-b 笔 12,`StageItemSpec.requires`)—— 与 Dock 同一条判据。 */
   const backendHas = useBackendHas()
-  const items = useMemo(() => STAGE_ITEMS.filter((item) => backendHas(item.requires)), [backendHas])
+  const items = useMemo(() => STAGE_ITEMS.filter((item) => backendHas(item.requires, item.nextOnly)), [backendHas])
   const hiddenCount = items.filter((item) => isItemHidden(hiddenItems, item.id)).length
 
   return (

@@ -2,7 +2,8 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import { spacesContract, type SpaceCard, type SpacesContract } from '@onething/contract/spaces'
 import type { SpaceRecord } from '@shared/ipc/spaces'
 import { useWorkspaceStore } from '../../workspace/store'
-import { nextApi } from './next-connection'
+import { SPACE_REMOVE_INCOMPLETE, type SpacesAbilities, type SpacesPort } from '../spaces-port'
+import { nextApi, whenNextConnected } from './next-connection'
 
 /**
  * **新后端下「有哪些空间」这一格**(S4-b 笔 3 的空间兜底;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6)。
@@ -43,4 +44,69 @@ export async function syncNextSpaces(
 ): Promise<void> {
   const cards = await (await api()).queries.list({})
   useWorkspaceStore.setState({ spaces: spaceRecordsOf(cards), status: 'ready', error: undefined })
+}
+
+/* ── 工作区端口的新后端那一套(10-26:建、改名、删接上新后端)──────────────────── */
+
+/** 新后端能做到的三件(`SpacesAbilities` 的判词在 `../spaces-port.ts`)。 */
+export const NEXT_SPACES_ABILITIES: SpacesAbilities = { recolor: false, copyFrom: true, removeTakesSessions: true }
+
+/** 新后端删除被拒的码 → 端口词表里那几个码(界面按它们挑人话;对照不上的原样带回去)。 */
+const REMOVE_CODES: Readonly<Record<string, string>> = {
+  DEFAULT_SPACE_UNDELETABLE: 'DEFAULT_SPACE',
+  SPACE_NOT_FOUND: 'NOT_FOUND',
+  SPACE_DELETE_INCOMPLETE: SPACE_REMOVE_INCOMPLETE,
+}
+
+function failureOf(error: unknown): { success: false; error: string; code?: string } {
+  const code = (error as { code?: unknown } | null)?.code
+  return { success: false, error: error instanceof Error ? error.message : String(error), ...(typeof code === 'string' ? { code } : {}) }
+}
+
+function recordOf(card: SpaceCard): SpaceRecord {
+  return { id: card.id, name: card.name, createdAt: card.createdAt }
+}
+
+/**
+ * 工作区端口(`../spaces-port.ts`)的新后端那一套:契约 `spaces` 的 `list` / `create`(可带 `copyFrom`)/ `rename` / `delete`。
+ * 后端答的具名错误一律折成端口的 `{ success: false, error, code }`(那只端口的写路本来就是这个形);删除的码对照成端口词表。
+ * 没有色这一格:`update` 只认名字,只给色就答一句「做不到」(界面在 `recolor: false` 时不画换色,走不到这里)。
+ */
+export function nextSpacesPort(api: () => Promise<ContractClient<SpacesContract>> = () => nextApi(spacesContract)): SpacesPort {
+  return {
+    abilities: NEXT_SPACES_ABILITIES,
+    ready: () => whenNextConnected(),
+    list: async () => {
+      try {
+        return { success: true, spaces: spaceRecordsOf(await (await api()).queries.list({})) }
+      } catch (error) {
+        return failureOf(error)
+      }
+    },
+    create: async (request) => {
+      try {
+        const card = await (await api()).commands.create({ name: request.name, ...(request.copyFrom ? { copyFrom: request.copyFrom } : {}) })
+        return { success: true, space: recordOf(card) }
+      } catch (error) {
+        return failureOf(error)
+      }
+    },
+    update: async (request) => {
+      if (request.name === undefined) return { success: false, error: 'recolor is not supported' }
+      try {
+        return { success: true, space: recordOf(await (await api()).commands.rename({ spaceId: request.id, name: request.name })) }
+      } catch (error) {
+        return failureOf(error)
+      }
+    },
+    remove: async (id) => {
+      try {
+        await (await api()).commands.delete({ spaceId: id })
+        return { success: true, removed: true }
+      } catch (error) {
+        const failure = failureOf(error)
+        return { ...failure, ...(failure.code && REMOVE_CODES[failure.code] ? { code: REMOVE_CODES[failure.code] } : {}) }
+      }
+    },
+  }
 }

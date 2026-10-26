@@ -11,6 +11,7 @@ import { ConfirmHost } from '../../ui/Dialog'
 import { useWorkspaceStore } from '../store'
 import { startPerSpaceLayout, stopPerSpaceLayout } from '../layout-scope'
 import { DEFAULT_SPACE_ID } from '../types'
+import { TOOLTIP_DELAY_MS } from '../../components/motion'
 
 /**
  * 工作区总览 —— 它是一块**普通的 Dock 内容**,所以这一份用例从 `renderContent`
@@ -84,9 +85,15 @@ describe('卡的状态', () => {
     expect(useWorkspaceStore.getState().currentId).toBe('ws-lenovo')
   })
 
-  it('那句注脚在场 —— 切换换的是什么,全靠它说清', async () => {
+  it('那句注脚收进标题右上角的「?」(10-26 文案规矩)—— 悬停 / 聚焦才看到,不摆在面上', async () => {
     await renderOverview()
-    expect(screen.getByText(/每个工作区各有一套会话、模型服务与凭证/)).toBeTruthy()
+    expect(screen.queryByText(/每个工作区各有一套会话、模型服务与凭证/)).toBeNull()
+    const tip = screen.getByRole('button', { name: '说明' })
+    await act(async () => {
+      fireEvent.mouseOver(tip)
+      await new Promise((resolve) => setTimeout(resolve, TOOLTIP_DELAY_MS + 20))
+    })
+    expect(screen.getByRole('tooltip').textContent).toMatch(/每个工作区各有一套会话、模型服务与凭证/)
   })
 })
 
@@ -351,5 +358,42 @@ describe('建一个工作区', () => {
     await createOne()
     expect(useStageStore.getState().placements[WORKSPACE_ITEM_ID]).toEqual(before)
     expect(useWorkspaceStore.getState().currentId).toBe(DEFAULT_SPACE_ID)
+  })
+})
+
+describe('连着的这一套能做到哪几件(10-26:工作区接新后端)', () => {
+  const NEXT_LIKE = { recolor: false, copyFrom: true, removeTakesSessions: true }
+
+  it('不能换色就不画「换色」;删除第一段说清会连同会话一起删', async () => {
+    installPort({ abilities: NEXT_LIKE })
+    await renderOverview()
+    await waitFor(() => expect(useWorkspaceStore.getState().abilities).toEqual(NEXT_LIKE))
+    expect(screen.queryByTestId('workspace-recolor-ws-lenovo')).toBeNull()
+    act(() => void fireEvent.click(screen.getByTestId('workspace-remove-ws-personal')))
+    await waitFor(() => expect(screen.getByText('里面的会话会一起删掉。')).toBeTruthy())
+  })
+
+  it('能照搬设置时新建卡多一格「复制设置」,选了谁就带着谁去建(不再带色)', async () => {
+    const create = vi.fn(async () => ({ success: true, space: { id: 'ws-copy', name: '副本', createdAt: 400 } }))
+    installPort({ abilities: NEXT_LIKE, create })
+    await renderOverview()
+    await waitFor(() => expect(useWorkspaceStore.getState().abilities).toEqual(NEXT_LIKE))
+    fireEvent.click(screen.getByTestId('workspace-create'))
+    expect(screen.getByTestId('workspace-copy-from')).toBeTruthy()
+    fireEvent.click(screen.getByRole('combobox', { name: '复制设置' }))
+    await act(async () => void fireEvent.click(await screen.findByRole('option', { name: '复制「Lenovo 工作」的设置' })))
+    fireEvent.change(screen.getByTestId('workspace-name-input'), { target: { value: '副本' } })
+    await act(async () => {
+      fireEvent.keyDown(screen.getByTestId('workspace-name-input'), { key: 'Enter' })
+    })
+    expect(create).toHaveBeenCalledWith({ name: '副本', copyFrom: 'ws-lenovo' })
+  })
+
+  it('旧后端那一套(不自述)照旧:有「换色」、没有「复制设置」、删除说「还有会话删不掉」', async () => {
+    installPort()
+    await renderOverview()
+    expect(screen.getByTestId('workspace-recolor-ws-lenovo')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('workspace-create'))
+    expect(screen.queryByTestId('workspace-copy-from')).toBeNull()
   })
 })

@@ -117,6 +117,22 @@ describe('NextStream', () => {
     stream.close()
   })
 
+  it('流程的记录交给 onJob 的订阅者(带 jobId),不进会话记录的订阅者', async () => {
+    const server = fakeServer()
+    const stream = streamOver(server)
+    const jobs: Array<[string, unknown]> = []
+    const records: string[] = []
+    stream.onJob((jobId, record) => jobs.push([jobId, record]))
+    stream.onRecord((sessionId) => records.push(sessionId))
+    const body = await server.body(0)
+    body.push({ kind: 'ready', pid: 1 })
+    body.push({ kind: 'job', jobId: 'j1', record: { seq: 2, type: 'job/waiting' } })
+    await until(() => jobs.length === 1, '流程记录')
+    expect(jobs).toEqual([['j1', { seq: 2, type: 'job/waiting' }]])
+    expect(records).toEqual([])
+    stream.close()
+  })
+
   it('一个订阅者炸掉不拖累下一个,也不把读循环带走', async () => {
     const server = fakeServer()
     const stream = streamOver(server)

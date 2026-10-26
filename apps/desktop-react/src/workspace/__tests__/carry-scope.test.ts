@@ -265,7 +265,8 @@ describe('Dock 分隔线的分组:逐字同今天(拍点 1)', () => {
       // 顺手重排 Dock」。
       // 2026-09-17:「我的清单」(`todo`,待办 T3)一格插在音乐之后;别的成员与次序一个字没动。
       // 内存面板(`memory`)排在待办之后,其余顺序不变。
-      'browser', 'search', 'sessions', 'notifications',
+      // 2026-10-26:「任务」(`tasks`,只有新后端有)一格插在通知之后;别的成员与次序一个字没动。
+      'browser', 'search', 'sessions', 'notifications', 'tasks',
       'workspace', 'music', 'todo', 'memory', 'settings', 'apps',
     ])
   })

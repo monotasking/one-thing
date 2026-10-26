@@ -14,7 +14,7 @@ import { copyText } from '../../services/clipboard'
 import { openBrowser } from '../browser-launcher'
 import { useT } from '../../i18n'
 import type { TFn } from '../../i18n'
-import { QrCode } from './QrCode'
+import { QrCode } from '../../ui/QrCode'
 import s from '../MusicPanel.module.css'
 
 /**
@@ -66,7 +66,7 @@ import s from '../MusicPanel.module.css'
  * ── ③ UI 交互状态 ───────────────────────────────────────────────────────
  *  · rest / hover / focus 随库件(Button / AsyncButton / Input / SecretInput / Field);
  *  · pending 逐格(见上);disabled:`env` 未知时装钮停用、凭据两格没填满时保存停用;
- *  · 二维码不是控件 —— 不可聚焦、不响应指针(判词在 `QrCode.tsx`)。
+ *  · 二维码不是控件 —— 不可聚焦、不响应指针(判词在 `ui/QrCode.tsx`)。
  */
 
 /** 向导此刻画哪一格。`ready` 只在留屏那 1.5 秒里出现。 */
@@ -409,12 +409,12 @@ function LoginWaiting({
 
   return (
     <div className={s.loginWait}>
-      <QrCode value={url} label={t('music.setup.qrLabel')} />
+      <QrCode value={url} label={t('music.setup.qrLabel')} testId="music-login-qr" />
       <div className={s.loginSide}>
         <p className={s.wizardHint}>{t('music.setup.scanHint')}</p>
         {/*
           * 地址的**文字形态**留着,而且可选可复制:读屏用户扫不了码,他要的是这条
-          * 地址本身(判词在 `QrCode.tsx`)。`break-all` 归 CSS —— 一条登录地址长得
+          * 地址本身(判词在 `ui/QrCode.tsx`)。`break-all` 归 CSS —— 一条登录地址长得
           * 装不下一行,截断它等于把它毁掉。
           */}
         <p className={s.loginUrl} data-testid="music-login-url">

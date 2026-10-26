@@ -1,0 +1,44 @@
+/* 「控件 · 输入」板配方的多行那一档(皮与 Input.module.css 同源;几何全部来自 tokens.css)。 */
+.field {
+  display: flex;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  color: var(--text-1);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.field:hover:not(.disabled) {
+  border-color: var(--line-2);
+}
+
+.invalid,
+.invalid:hover:not(.disabled) {
+  border-color: var(--danger);
+}
+
+.disabled {
+  opacity: var(--btn-disabled-o);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-2) var(--input-pad-x);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.input::placeholder {
+  color: var(--text-4);
+}
+
+.input:disabled {
+  color: var(--text-3);
+  cursor: default;
+}

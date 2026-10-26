@@ -97,6 +97,7 @@ function echoResponse(request: ProviderStreamRequest): FakeScriptedResponse {
   const lines = directiveLines(last)
   if (lines !== null) return lineResponse(lines, request, texts.length) ?? echo
   const directive = parseDirective(last)
+  if (directive?.kind === 'system') return { parts: [{ kind: 'text', text: request.system }] }
   if (directive?.kind === 'hang') return { parts: [{ kind: 'text', text: '我想想……', chunkSize: 2 }], hangUntilAbort: true }
   if (directive?.kind === 'stream') return { parts: [{ kind: 'text', text: STREAM_DIGITS.repeat(Math.ceil(directive.chars / STREAM_DIGITS.length)).slice(0, directive.chars), chunkSize: 1, paceMs: directive.paceMs }] }
   const calledAlready = request.messages.some((m) => m.role === 'assistant' && m.content.some((p) => p.kind === 'tool_use'))
@@ -118,9 +119,10 @@ interface StreamDirective {
 
 const STREAM_DIGITS = '0123456789'
 
-function parseDirective(text: string): { kind: 'hang' } | StreamDirective | ToolDirective | null {
+function parseDirective(text: string): { kind: 'hang' } | { kind: 'system' } | StreamDirective | ToolDirective | null {
   const trimmed = text.trim()
   if (trimmed === '!hang') return { kind: 'hang' }
+  if (trimmed === '!system') return { kind: 'system' }
   const stream = /^!stream\s+(\d+)\s+(\d+)$/.exec(trimmed)
   if (stream !== null) return { kind: 'stream', chars: Number(stream[1]), paceMs: Number(stream[2]) }
   return toolDirective(trimmed)

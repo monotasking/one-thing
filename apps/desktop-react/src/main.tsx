@@ -44,6 +44,7 @@ import { sessionShownIn } from './content/session-ref'
 import { startAgentNotices } from './data/agent-notices-source'
 import { startCredentialsLock } from './data/credentials-lock-source'
 import { startBackendHost } from './data/backend-host-source'
+import { startTaskAttention } from './tasks/tasks-attention'
 import { startStage } from './stage/store'
 import { startSessionProjection } from './content/session-projection'
 import { installCrashHandlers } from './services/crash'
@@ -155,11 +156,11 @@ interface StartupItem {
 }
 
 /**
- * 启动表本体。会话列表与模型两种后端下都起(实现经 `data/backends.ts` 挑);下面六项**只有旧实现**,走的是旧后端的
- * `/api/rpc` 信封(`LEGACY_RPC`)—— 新后端不挂它,所以在那一侧不起(S4-b 笔 2 起的「只在旧后端下起」那一支,今天由
- * 这张表说):agent 名册(U48:会话不指定 agent)、主题(U48 ①:主题以后进新后端的设置)、壳侧资源登记(B 组:
- * AI 操作工作台)、agent 提醒(B 组:ACP)、凭证锁、工作区列表(新后端下空间清单由 `data/next/spaces-next.ts` 对齐)。
- * 哪一项换上新实现,就把它的 `requires` 改成那份契约的 id。
+ * 启动表本体。会话列表、模型与工作区列表两种后端下都起(实现经 `data/backends.ts` 挑);agent 名册、主题、壳侧资源、
+ * agent 提醒几项**只有旧实现**,走的是旧后端的 `/api/rpc` 信封(`LEGACY_RPC`)—— 新后端不挂它,所以在那一侧不起(S4-b
+ * 笔 2 起的「只在旧后端下起」那一支,今天由这张表说):agent 名册(U48:会话不指定 agent)、主题(U48 ①:主题以后进新后端
+ * 的设置)、壳侧资源登记(B 组:AI 操作工作台)、agent 提醒(B 组:ACP)。末尾一项是任务面那颗「有事等你」的点(只有新后端
+ * 有流程,旧后端下它的数据层答 undefined、什么都不起)。哪一项换上新实现,就把它的 `requires` 改成那份契约的 id。
  */
 const STARTUP: readonly StartupItem[] = [
   // D1:会话数据源在这里启动一次(拉 listMeta + 订 SSE)。放在挂载之前是因为
@@ -207,5 +208,8 @@ const STARTUP: readonly StartupItem[] = [
   // 总览上一句「读不到」加后端原话(与 agent 名册那条同一口径)。
   // **当前是哪个工作区**不在这一步:它读的是 localStorage,上面 startWorkspaceApply()
   // 早就贴好了 —— 后端没有「当前空间」这个概念(契约见 data/spaces-port.ts)。
-  { requires: LEGACY_RPC, start: () => void useWorkspaceStore.getState().load() },
+  // 10-26 起两种后端下都起(端口两套实现,`data/spaces-port.ts`):说的是 `spaces` 那份契约。
+  { requires: 'spaces', start: () => void useWorkspaceStore.getState().load() },
+  // 有任务在等你确认:Dock 上「任务」瓦亮点 + 一条提醒(10-26)。只有新后端有流程;旧后端下数据层答 undefined,这一句什么都不起。
+  { requires: 'job', start: () => startTaskAttention() },
 ]

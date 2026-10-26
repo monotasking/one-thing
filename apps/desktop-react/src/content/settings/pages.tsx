@@ -13,6 +13,7 @@ import { AgentsSettings } from './AgentsSettings'
 import { ConnectorsSettings } from './ConnectorsSettings'
 import { CredentialsSettings } from './CredentialsSettings'
 import { ExtensionsPage } from './ExtensionsPage'
+import { UsagePage } from './UsagePage'
 import { Section } from './Section'
 import { KeymapSettings } from '../KeymapSettings'
 import { ModelServicesPage } from '../../providers/components/ModelServicesPanel'
@@ -56,6 +57,7 @@ export type SettingsPageId =
   | 'browser'
   | 'network'
   | 'permissions'
+  | 'usage'
   | 'workspace'
   | 'keymap'
 
@@ -193,6 +195,11 @@ export const SETTINGS_PAGES: readonly SettingsPageSpec[] = [
    * 新会话三节 —— 哪几节在由数据层那一套实现自述(`data/permission-grants-backend.ts`),这里不包 `Section`。
    */
   { id: 'permissions', titleKey: 'settings.sectionPermissions', layout: 'form', render: () => <PermissionGrants />, requires: 'settings' },
+  /*
+   * 用量(10-26):近几天的 token 与花费,按服务商 / 按模型分项。与「已授权」同是「看一眼就走」的一页,排在它后面。只有新后端有跨会话的
+   * 用量读数(契约 `cost` 的 `usage`),所以 `nextOnly`;节由 `UsagePage` 自己画(两节:读数与分项)。
+   */
+  { id: 'usage', titleKey: 'settings.pageUsage', layout: 'form', render: () => <UsagePage />, requires: 'cost', nextOnly: true },
   /*
    * 工作区(第④步批 0):今天只有凭证一节 —— 导出 / 导入凭证两颗钮与一行档位说明。排在「已授权」
    * 之后、「快捷键」之前:它与「已授权」同是「看一眼就走」的一页,而凭证是跟着工作区走的东西

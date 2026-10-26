@@ -36,6 +36,7 @@
     "gate:next-key-pool": "node scripts/gate-next-key-pool.mjs",
     "gate:next-network": "node scripts/gate-next-network.mjs",
     "gate:next-settings": "node scripts/gate-next-settings.mjs",
+    "gate:next-manage": "node scripts/gate-next-manage.mjs",
     "gate:next-backend-version": "node scripts/gate-next-backend-version.mjs",
     "gate:next-permission-switch": "node scripts/gate-next-permission-switch.mjs",
     "gate:companions": "node scripts/gate-companions.mjs",

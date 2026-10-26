@@ -19,17 +19,19 @@ beforeEach(() => {
 })
 
 const row = (id: string) => screen.getByTestId(`apps-row-${id}`)
+/** 这些用例跑在旧后端那一档(能力表答「全有」):只有新后端才有的瓦(`nextOnly`,10-26 的「任务」)不列,那一条由 `backend-capabilities.test.tsx` 钉。 */
+const LISTED = STAGE_ITEMS.filter((item) => !item.nextOnly)
 const switchIn = (id: string) => within(row(id)).getByRole('switch')
 
 describe('所有应用', () => {
   it('列全每一块可打开的面', () => {
     render(<AppsPanel />)
-    for (const item of STAGE_ITEMS) expect(row(item.id)).toBeTruthy()
+    for (const item of LISTED) expect(row(item.id)).toBeTruthy()
   })
 
   it('开关的语义是「显示在 Dock」:默认全开', () => {
     render(<AppsPanel />)
-    for (const item of STAGE_ITEMS) {
+    for (const item of LISTED) {
       expect(switchIn(item.id).getAttribute('aria-checked')).toBe('true')
     }
   })

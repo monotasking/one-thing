@@ -1,0 +1,10 @@
+/* 码本身。白底是它**自己的**底(见 QrCode.tsx:反色的码扫不出来),
+ * 所以这一圈内边距也画成白的 —— 那是静区的物理落点。 */
+.qr {
+  flex: none;
+  width: var(--qr-size);
+  height: var(--qr-size);
+  border-radius: var(--r-2);
+  background: var(--qr-paper);
+  box-shadow: var(--sh-1);
+}

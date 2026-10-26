@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { qrMatrix } from './qr'
-import s from '../MusicPanel.module.css'
+import s from './QrCode.module.css'
 
 /**
- * **一张能扫的码**(2026-09-18,接入向导第 ③ 步;矩阵怎么算在 `./qr.ts`)。
+ * **一张能扫的码**(2026-09-18 接入向导第 ③ 步立在音乐面里,10-26 微信扫码登录成了第二个消费方,于是进 `ui/`;
+ * 矩阵怎么算在 `./qr.ts`)。边长默认 `--qr-size`,调用方要别的尺寸就给 `className`。
  *
  * ── 深色主题下**不反色** ─────────────────────────────────────────────────
  * 二维码不是一张可以跟着主题走的图:取景框认的是「深块 + 浅底」这个方向,反过来
@@ -24,15 +25,15 @@ import s from '../MusicPanel.module.css'
  *    不是「这张码的状态」。
  * ③ UI 交互状态:没有 —— 它不是控件,不可聚焦、不响应指针。
  */
-export function QrCode({ value, label }: { value: string; label: string }) {
+export function QrCode({ value, label, className, testId }: { value: string; label: string; className?: string; testId?: string }) {
   const matrix = useMemo(() => (value ? qrMatrix(value) : null), [value])
   if (!matrix) return null
   return (
     <svg
-      className={s.qr}
+      className={className ? `${s.qr} ${className}` : s.qr}
       role="img"
       aria-label={label}
-      data-testid="music-login-qr"
+      data-testid={testId}
       viewBox={`0 0 ${matrix.size} ${matrix.size}`}
       /* `shape-rendering` 让相邻的方块之间不抗锯齿 —— 缝里那一线半透明会在缩放到
        * 非整数倍时糊掉模块边界,而模块边界正是读码器要找的东西。 */

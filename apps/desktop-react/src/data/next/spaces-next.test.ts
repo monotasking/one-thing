@@ -7,7 +7,8 @@ import { currentSpaceId } from '../../workspace/current'
 import { useWorkspaceStore } from '../../workspace/store'
 import type { NextStream } from './next-stream'
 import { NextSessionsBackend } from './session-list-next'
-import { spaceRecordsOf, syncNextSpaces } from './spaces-next'
+import { SPACE_REMOVE_INCOMPLETE } from '../spaces-port'
+import { nextSpacesPort, spaceRecordsOf, syncNextSpaces } from './spaces-next'
 
 /**
  * 空间兜底(S4-b 笔 3):壳记着的旧后端空间 id 不在新后端的 `spaces.list` 里时,「当前空间」落回新后端的缺省空间
@@ -120,5 +121,44 @@ describe('NextSessionsBackend —— 空间先就位,再交全库账', () => {
     const backend = new NextSessionsBackend({ api: sessionsApi, stream, spaces: async () => { throw new Error('boom') } })
     expect((await backend.fetchSessions()).map((s) => s.id)).toEqual(['a', 'b'])
     expect(currentSpaceId()).toBe(LEGACY_SPACE)
+  })
+})
+
+describe('工作区端口的新后端那一套(10-26)', () => {
+  function fakeSpaces(fail?: { code: string; message: string }) {
+    const calls: Array<[string, unknown]> = []
+    const api = {
+      queries: { list: async () => [card('default', { name: '默认' }), card('gone', { deleting: true })] },
+      commands: {
+        create: async (input: unknown) => (calls.push(['create', input]), card('ws-new', { name: '新的', createdAt: 5 })),
+        rename: async (input: unknown) => (calls.push(['rename', input]), card('ws-new', { name: '改了' })),
+        delete: async (input: unknown) => {
+          calls.push(['delete', input])
+          if (fail) throw Object.assign(new Error(fail.message), { code: fail.code })
+          return { deleted: true }
+        },
+      },
+    } as unknown as ContractClient<SpacesContract>
+    return { api: async () => api, calls }
+  }
+
+  it('自述能做的三件;列表去掉正在删的;建可带 copyFrom;改名只认名字', async () => {
+    const fake = fakeSpaces()
+    const port = nextSpacesPort(fake.api)
+    expect(port.abilities).toEqual({ recolor: false, copyFrom: true, removeTakesSessions: true })
+    expect(await port.list()).toEqual({ success: true, spaces: [{ id: 'default', name: '默认', createdAt: 1 }] })
+    expect(await port.create({ name: '新的', copyFrom: 'default' })).toEqual({ success: true, space: { id: 'ws-new', name: '新的', createdAt: 5 } })
+    expect(fake.calls[0]).toEqual(['create', { name: '新的', copyFrom: 'default' }])
+    expect((await port.update({ id: 'ws-new', name: '改了' })).success).toBe(true)
+    expect(fake.calls[1]).toEqual(['rename', { spaceId: 'ws-new', name: '改了' }])
+    expect((await port.update({ id: 'ws-new', color: 'blue' })).success).toBe(false)
+    expect(await port.remove('ws-new')).toEqual({ success: true, removed: true })
+  })
+
+  it('删除被拒的码对照成端口词表(缺省空间 / 不在了 / 没删完),原话照带', async () => {
+    for (const [code, mapped] of [['DEFAULT_SPACE_UNDELETABLE', 'DEFAULT_SPACE'], ['SPACE_NOT_FOUND', 'NOT_FOUND'], ['SPACE_DELETE_INCOMPLETE', SPACE_REMOVE_INCOMPLETE], ['SPACE_DELETING', 'SPACE_DELETING']] as const) {
+      const port = nextSpacesPort(fakeSpaces({ code, message: `原话 ${code}` }).api)
+      expect(await port.remove('x')).toEqual({ success: false, error: `原话 ${code}`, code: mapped })
+    }
   })
 })

@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
 import { useStageStore } from '../stage/store'
-import { useBackendHas } from '../platform/backend-capabilities'
+import { useBackendHas, type BackendHas } from '../platform/backend-capabilities'
 import {
   GLOBAL_ITEMS,
   NOTIFICATIONS_ITEM_ID,
@@ -8,6 +8,7 @@ import {
   WORKSPACE_ITEM_ID,
 } from '../stage/items'
 import { useUnreadCount } from '../services/notify-store'
+import { useTileDots } from '../stage/tile-dots'
 import { WorkspaceMenuRows } from '../workspace/components/WorkspaceMenuRows'
 import { useWorkspacePalette } from '../workspace/components/palette-hub'
 import { currentWorkspace } from '../workspace/projection'
@@ -46,9 +47,9 @@ type Tile =
  */
 function tilesFor(
   hiddenItems: readonly string[],
-  has: (requires: string | undefined) => boolean,
+  has: BackendHas,
 ): { tiles: Tile[]; sepAfter: number } {
-  const shown = (items: StageItemSpec[]) => items.filter((i) => !isItemHidden(hiddenItems, i.id) && has(i.requires))
+  const shown = (items: StageItemSpec[]) => items.filter((i) => !isItemHidden(hiddenItems, i.id) && has(i.requires, i.nextOnly))
   const session = shown(SESSION_ITEMS)
   return {
     tiles: [
@@ -143,6 +144,7 @@ export function Dock() {
   const setItemHidden = useStageStore((st) => st.setItemHidden)
   // 未读是**当下的事实**,所以在这里对上静态的 items 表(items.ts 里那条注释同一件事)。
   const unread = useUnreadCount()
+  const tileDots = useTileDots((st) => st.dots)
   /*
    * 当前工作区同理是**当下的事实**,不在 items 表里:表是静态声明。
    * 列表**不在这里拉** —— 它与会话 / agent / 模型三份数据源一样在 main.tsx 里
@@ -270,7 +272,7 @@ export function Dock() {
                   testId={`dock-tile-${tile.item.id}`}
                   icon={tile.item.icon}
                   badge={tile.item.badge}
-                  dot={tile.item.id === NOTIFICATIONS_ITEM_ID && unread > 0}
+                  dot={(tile.item.id === NOTIFICATIONS_ITEM_ID && unread > 0) || tileDots[tile.item.id] === true}
                   /* 工作区那块瓦画的是**当前工作区的色底 + 这块瓦自己的图标**。
                    * 色承载「我在哪」(它同时就是那条常驻指示),形承载「这是什么」——
                    * 两件事各归各的,一个都不少。
