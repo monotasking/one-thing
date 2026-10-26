@@ -37,6 +37,7 @@
     "gate:next-network": "node scripts/gate-next-network.mjs",
     "gate:next-settings": "node scripts/gate-next-settings.mjs",
     "gate:next-backend-version": "node scripts/gate-next-backend-version.mjs",
+    "gate:next-permission-switch": "node scripts/gate-next-permission-switch.mjs",
     "gate:companions": "node scripts/gate-companions.mjs",
     "gate:permission": "node scripts/gate-permission.mjs",
     "gate:files": "node scripts/gate-files.mjs",

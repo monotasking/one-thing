@@ -185,15 +185,23 @@
   margin-top: var(--sp-3);
 }
 
+/* 回复那一行:回复框 + 右边那颗权限药丸(10-26;药丸不弯腰,它自己 `flex: none`)。 */
 .reply {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--sp-2);
   padding: 0 var(--sp-3) var(--sp-3);
 }
 
-/* 回复框占满那一行(`ui/Input` 的外框缺省是行内宽;两格选择器压过它那一格,不靠样式表的先后)。 */
+/*
+ * 回复框吃满药丸之外的那一截(`ui/Input` 的外框缺省是行内宽;两格选择器压过它那一格,不靠样式表的先后)。
+ * 它是这一行唯一弯腰的件(挤压律一):`min-width: 0` 解开 flex 项的自动最小尺寸,占位符在框里截断。
+ */
 .reply .replyField {
   display: flex;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* ── 顶带右端的开关:右上角那颗点压在钮的角上,不进钮的热区。 ── */

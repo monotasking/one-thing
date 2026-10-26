@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { ChevronLeft, PanelRight, X } from '../../components/icons'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
 import { LAND_MS, SETTLE_MS } from '../../components/motion'
+import { PermissionPill } from '../../composer/components/PermissionPill'
 import { ChatStream } from '../../content/ChatStream'
 import { sendChatMessage } from '../../data/chat-source'
 import { createMutation } from '../../data/kernel'
@@ -72,7 +73,8 @@ import s from './ProjectDrawer.module.css'
  *  · 「‹」「×」:`ui/IconButton` 的那几态;「回复」:点了焦点进回复框;「标为完成」「重新打开」:`AsyncButton`,在飞时
  *    换字 + 禁用(按线程分格,一行在飞不禁别的),失败弹一条错误通知(带后端原话),状态由后端的信号说了算(不乐观改)。
  *  · 回复框:rest / focus(文本载体)/ 有字;↵ 发出(输入法组字中的 ↵ 不算),发出去就清空,发不出去(那台机器忙着
- *    收上一句)字留着。
+ *    收上一句)字留着。右边一颗权限药丸(10-26,`composer/components/PermissionPill`):线程跟着项目,写项目此刻那一档,
+ *    `aria-disabled`、点不动,悬停说去项目的主聊天里切;它的几态在它自己的文件头。
  *  · Esc(焦点在抽屉里时):先从线程页翻回看板(焦点落在刚才那一行),再收起抽屉(焦点还给打开它之前那一处)。
  *  · 动效:宽 180ms 减速(`--dur-land` + `--ease-out`),身子同时淡入(`--dur-enter`)并从右边移进 16px;翻页 150ms
  *    (`--dur-settle`);动效档「无」全归零(那几个 token 在 `motion.css` 的档里)。
@@ -365,6 +367,8 @@ function ThreadReply({ threadId, name }: { threadId: string; name: string }) {
         placeholder={t('projectView.replyPlaceholder', { name })}
         aria-label={t('projectView.replyLabel', { name })}
       />
+      {/* 权限药丸(10-26):线程没有自己的开关,写的是项目此刻那一档、点不动(悬停说去项目的主聊天里切)。 */}
+      <PermissionPill sessionId={threadId} />
     </div>
   )
 }

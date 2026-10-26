@@ -134,6 +134,13 @@ export const zh = {
   'composer.agentMode': '模式:{name}',
   'composer.agentModeTip': '模式:{name}。点开可以换',
   'composer.agentModeReadonlyTip': '模式:{name}。这台 agent 的模式只能在它自己那边改',
+  /* 权限药丸(10-26):这条会话动手之前先不先问你。悬停只写它叫什么(10-26 文案规矩)。 */
+  'composer.permissionName': '权限',
+  'composer.permission': '权限:{state}',
+  'composer.permissionAsk': '先问我',
+  'composer.permissionDirect': '直接动手',
+  'composer.permissionFollowsProject': '跟着项目:在项目的主聊天里切',
+  'composer.permissionFailed': '没能换成「{state}」',
   'composer.agentModeLabel': '模式',
   'composer.agentModeReadonly': '这台 agent 的模式暂时只能在它自己那边改。',
   'composer.agentModelNote': '这里改的是 {name} 自己用哪个模型',

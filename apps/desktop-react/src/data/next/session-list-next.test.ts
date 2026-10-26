@@ -114,6 +114,27 @@ describe('NextSessionsBackend.create —— 建哪一种(10-25 方案一「在�
     await backendWith(create).create({ spaceId: 'default', projectId: '/w', sessionKind: 'project' })
     expect(create).toHaveBeenCalledWith({ spaceId: 'default', workdir: '/w', kind: 'project' })
   })
+
+  it('建好之后先跑完 afterCreate(草稿态切过的权限开关在那里兑现)再交出 id', async () => {
+    const order: string[] = []
+    const create = vi.fn(async () => {
+      order.push('create')
+      return { id: 'n3' }
+    })
+    const api = { commands: { create } } as unknown as Awaited<ReturnType<NextSessionsDeps['api']>>
+    const backend = new NextSessionsBackend({
+      api: async () => api,
+      stream: () => { throw new Error('这几条用例不订推送') },
+      afterCreate: async (sessionId) => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        order.push(`after:${sessionId}`)
+      },
+    })
+    const outcome = await backend.create({ spaceId: 'default', projectId: null })
+    order.push('returned')
+    expect(outcome).toEqual({ ok: true, sessionId: 'n3' })
+    expect(order).toEqual(['create', 'after:n3', 'returned'])
+  })
 })
 
 describe('NextSessionsBackend.create —— 新会话用这个工作区挑过的那一型(S4-c)', () => {

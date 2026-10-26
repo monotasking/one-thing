@@ -15,7 +15,7 @@ import type { ModelsBackend, ModelsReads, SessionModelFact } from '../models-bac
 import { EMPTY_PREFS } from '../models-view'
 import type { CatalogModel, ModelSelection, ProviderModelPrefs, ProviderOption, ProviderPrefs } from '../models-view'
 import { useSessionsSource } from '../sessions-source'
-import { NextEnvironments, type NextStreamFeed } from './environment-next'
+import { NextEnvironments, nextEnvironments, type NextStreamFeed } from './environment-next'
 import { useNewSessionModel, useNewSessionModels, type NewSessionModel } from './model-defaults-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
@@ -54,12 +54,15 @@ export interface NextModelsDeps {
   readonly models: () => Promise<ContractClient<ModelsContract>>
   readonly session: () => Promise<ContractClient<SessionContract>>
   readonly stream: () => NextStreamFeed
+  /** 会话环境那一族用哪一只。缺省全进程那一只(权限药丸读的是同一份);不给就自己造一只(测试)。 */
+  readonly environments?: () => NextEnvironments
 }
 
 const DEFAULT_DEPS: NextModelsDeps = {
   models: () => nextApi(modelsContract),
   session: () => nextApi(sessionContract),
   stream: nextStream,
+  environments: nextEnvironments,
 }
 
 /** 一个空间的目录事实,已经换成屏幕的形状。 */
@@ -241,7 +244,7 @@ export class NextModelsBackend implements ModelsBackend {
     this.lists = createQueryFamily<NextModelsFacts>('models.next.list', async (ctx) =>
       modelsFactsOf(await (await deps.models()).queries.list({ spaceId: ctx.key })),
     )
-    this.environments = new NextEnvironments(deps.session)
+    this.environments = deps.environments?.() ?? new NextEnvironments(deps.session)
     this.thinkingMutation = createMutation<ThinkingWrite, ModelCard>('models.next.thinking', {
       key: (input) => thinkingKey(input.spaceId, input.providerId, input.modelId),
       optimistic: (input) =>

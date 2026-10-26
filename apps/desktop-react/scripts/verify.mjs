@@ -363,6 +363,12 @@ run('gate:next-files', 'npm', ['run', '--silent', 'gate:next-files', '--', '--no
  */
 run('gate:next-settings', 'npm', ['run', '--silent', 'gate:next-settings', '--', '--no-build'])
 /*
+ * `gate:next-permission-switch`(10-26):新后端档输入框那颗权限药丸 —— 草稿态读设置的缺省、切过的那一档建会话时兑现、
+ * 普通会话点切与键盘切、切了之后 bash 问不问、别处切了跟着变、线程跟着项目点不动、axe。同族同理由:判的是有没有、对不对,
+ * 一格毫秒判据都没有。复用同一份产物(`--no-build`)。
+ */
+run('gate:next-permission-switch', 'npm', ['run', '--silent', 'gate:next-permission-switch', '--', '--no-build'])
+/*
  * ── 终端与浏览器那两道门(T2,2026-09-12)────────────────────────────────────
  *
  * 进得来的理由与上面那几条同源,判据仍旧是「余量够不够、会不会随机器状况随机

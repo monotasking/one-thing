@@ -45,6 +45,7 @@ import type { ComposerInputHandle } from './ComposerInput'
 import { DrawerModelPicker } from './DrawerModelPicker'
 import { DrawerPickList } from './DrawerPickList'
 import { ContextRing, MeterCard } from './MeterCard'
+import { PermissionPill } from './PermissionPill'
 import { StripBar } from './StripBar'
 import { findComposerStrip, useComposerStripBars } from '../strips'
 import { isStripDrawer } from '../types'
@@ -129,6 +130,8 @@ const StopIcon = resolveIcon('Square')
  *   · **模式粒**(A2-c):rest / hover / focus 与药丸同一套(`ButtonBase` + `.modePill`);
  *     没有 pending —— 它只是一个入口,改模式的那一发在右卡那一格上挂忙态;只读的模式
  *     (agent 只报了 `modes`)照样可点,`data-mode-settable="false"`,右卡说为什么改不了;
+ *   · **权限药丸**(10-26,`PermissionPill`):模型药丸的兄弟,皮与模式粒同一套、不弯腰;它的三张状态表在它自己的
+ *     文件头(这一层只摆它的位置,数据层没有这只开关时它自己不画);
  *   · **`disabled` 全文件 0 处,是刻意的**:没有一个控件会因为「在飞」而变灰。
  *     空话不禁发送键(按下去什么都不发,话还在框里),忙时它换的是脸不是可用性。
  */
@@ -720,6 +723,10 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                       {pillLevel && <span className={s.modelPillLevel}>{pillLevel}</span>}
                       <ChevronDown className={s.pillChev} strokeWidth={2} aria-hidden="true" />
                     </ButtonBase>
+
+                    {/* 权限药丸(10-26):这条会话动手之前先不先问你。这台后端没有这只开关时它自己什么都不画
+                        (三张状态表在它自己的文件头)。 */}
+                    <PermissionPill sessionId={sessionId} />
 
                     {/*
                       * **模式粒**(A2-c):agent 会话里、agent 报了模式才出现。它是药丸的

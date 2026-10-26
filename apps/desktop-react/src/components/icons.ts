@@ -109,6 +109,11 @@ import {
   // 10-25 方案一项目抽屉:顶带右端「看板」开关(一块右边带一栏的面板)、主聊天里「开了线程」那张卡的头(一根分出去的枝)。
   PanelRight,
   GitBranch,
+  // 10-26 输入框的权限药丸:「先问我」是一面带勾的盾(动手前有人把关),「直接动手」是一面划掉的盾(不再拦你)。
+  ShieldCheck,
+  ShieldOff,
+  // 10-26 任务面的 Dock 图标:一串连起来的几步。
+  Workflow,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -312,5 +317,8 @@ export {
   /* 10-25 方案一项目抽屉:顶带右端的开关、「开了线程」那张卡的头。 */
   PanelRight,
   GitBranch,
+  /* 10-26 输入框的权限药丸:先问我 / 直接动手。 */
+  ShieldCheck,
+  ShieldOff,
 }
 export type { LucideIcon }
