@@ -80,7 +80,7 @@
  *  · **短会话**经契约 `session.create` 建(同样是编程会话、工作目录是门的临时目录、带标题);
  *  · **假 provider 照用门自己的 `startProvider`**:新后端的 DeepSeek 扩展认 `ONETHING_NEXT_DEEPSEEK_BASE`
  *    (只认 `http://127.0.0.1:<端口>`)与 `ONETHING_NEXT_DEEPSEEK_KEY`,两条会话经 `session.setModel` 换到
- *    `deepseek/deepseek-chat`(思考走 `reasoning_content`,OpenAI Chat 协议那一层不看模型档位,照收)。
+ *    `deepseek/deepseek-flash`(思考走 `reasoning_content`,OpenAI Chat 协议那一层不看模型档位,照收)。
  *    记号的判据在新后端下仍成立(冒烟实测过请求形):环境块是一条 `role: 'system'`,不落在最后一条 user 里;
  *    工具那一支的 `role: 'tool'` 照旧逐发 0 / 1 / 2;超量那条会话末尾压过一次,历史里没有旧的 `tool`;
  *    两条会话都带标题,自动起名不发;**自动翻译**(缺省开)每轮收场后多打一发,它的 user 是助手的回答、
@@ -129,7 +129,7 @@ const NEXT_BUILD = !process.argv.includes('--no-build')
 const NEXT_FIXTURE = path.join(appRoot, 'scripts/lib/seed-large-ledger-next.mjs')
 /** 新后端那一家:DeepSeek 扩展,base 指门自己的假 provider;钥匙是随便一个测试串(假 provider 不看它)。 */
 const NEXT_PROVIDER_ID = 'deepseek'
-const NEXT_MODEL_ID = 'deepseek-chat'
+const NEXT_MODEL_ID = 'deepseek-flash'
 const NEXT_FAKE_KEY = 'sk-stream-geometry-gate-fake'
 /**
  * dev 档的 vite 端口。**不是 5175**(用户自己的 `app:dev` 占着),也避开

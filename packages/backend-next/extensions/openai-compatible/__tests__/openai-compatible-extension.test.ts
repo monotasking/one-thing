@@ -52,7 +52,7 @@ afterEach(async () => {
 
 async function assemble(withLists = false): Promise<Backend> {
   backend = await assembleBackend({
-    storeRoot: path.join(root, 'store'), extensions: [...(withLists ? [providerOptionsExtension] : []), deepseekExtension, openaiCompatibleExtension, ...(withLists ? [modelListExtension] : [])], defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' },
+    storeRoot: path.join(root, 'store'), extensions: [...(withLists ? [providerOptionsExtension] : []), deepseekExtension, openaiCompatibleExtension, ...(withLists ? [modelListExtension] : [])], defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' },
     http: {}, log: createStderrLogger('test', (line) => { logLines.push(line) }),
   })
   return backend

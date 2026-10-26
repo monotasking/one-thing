@@ -40,7 +40,7 @@
  *  `scripts/lib/next-desktop-harness.mjs`:产物打进门自己的构建目录、缺省与那道门同一个,不碰 `dist/` 与
  *  `dist-electron/`;桌面自己拉起新后端),夹具换新格式的 `scripts/lib/seed-large-ledger-next.mjs`(常态那一条是
  *  中会话按 12 条造、超量那一条是大会话的缺省档),假 provider 照用这里的 `startProvider`、经新后端 DeepSeek 扩展的
- *  `ONETHING_NEXT_DEEPSEEK_BASE` 指过来,两条会话经契约 `session.setModel` 换成 `deepseek-chat`。页面上的操作、
+ *  `ONETHING_NEXT_DEEPSEEK_BASE` 指过来,两条会话经契约 `session.setModel` 换成 `deepseek-flash`。页面上的操作、
  *  采样与判据与旧档是同一份(`runScenarios`);只有重试那一支照新后端的语义改写,判词在那几条断言上。
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -143,8 +143,8 @@ const NEXT_FIXTURE = {
 }
 /** 「真店规模」那句话的硬底线(与 `gate-next-chat-layout.mjs` 的 `FIXTURE_FLOOR` 同数):不够就不是要量的那个量级。 */
 const NEXT_FIXTURE_FLOOR = { bytes: 50 * 1024 * 1024, messages: 400, toolCalls: 900 }
-/** 新后端档里两条会话换成的模型:DeepSeek 扩展的 `deepseek-chat`(它的流照样认 `delta.reasoning_content`)。 */
-const NEXT_MODEL = { providerId: 'deepseek', modelId: 'deepseek-chat' }
+/** 新后端档里两条会话换成的模型:DeepSeek 扩展资料表里的 `deepseek-flash`(它的流照样认 `delta.reasoning_content`)。 */
+const NEXT_MODEL = { providerId: 'deepseek', modelId: 'deepseek-flash' }
 
 /* ── 假 provider 的记号(与 gate-perf 同一手:请求里带哪个记号决定答什么)──── */
 const MARK_NORMAL = '@@seat-normal@@'

@@ -1,6 +1,6 @@
 import type { Usage } from '@onething/contract/session-records'
 import type { ModelThinking, ThinkingLevel } from '@onething/contract/stages'
-import { NO_THINKING, OpenAIChatProvider, type ListedModel, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule, type Tokenizer } from '@onething/backend-next/extension'
+import { OpenAIChatProvider, type ListedModel, type ModelInfo, type ProviderCapabilities, type ReasoningReplay, type ThinkingRule, type Tokenizer } from '@onething/backend-next/extension'
 
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 
@@ -16,8 +16,8 @@ export class DeepSeekProvider extends OpenAIChatProvider {
 
   catalog(): readonly ModelInfo[] {
     return [
-      { id: 'deepseek-chat', contextWindow: 128_000, maxOutputTokens: 8_192, pricePerMillionTokens: { input: 0.27, output: 1.1 }, thinking: NO_THINKING, inputs: { image: false, document: false } },
-      { id: 'deepseek-reasoner', contextWindow: 128_000, maxOutputTokens: 65_536, pricePerMillionTokens: { input: 0.55, output: 2.19 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' }, inputs: { image: false, document: false } },
+      { id: 'deepseek-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.15, output: 0.6 }, thinking: SWITCHABLE_WITH_EFFORT, inputs: { image: true, document: false } },
+      { id: 'deepseek-v4-pro', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0.66, output: 1.98 }, thinking: SWITCHABLE_WITH_EFFORT, inputs: { image: false, document: false } },
     ]
   }
 

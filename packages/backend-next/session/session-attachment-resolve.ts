@@ -44,6 +44,10 @@ async function resolvePart(part: HistoryPart, io: ResolveIO): Promise<readonly M
   if (part.kind === 'attachment') return resolveAttachment(part.attachment, io)
   if (part.kind === 'image_ref') return [await imageOf(part.ref, io)]
   if (part.kind === 'text_blob') return [{ kind: 'text', text: (await io.readBlob(part.ref.hash)).toString('utf8') }]
+  if (part.kind === 'reasoning_blob') {
+    const { kind: _blob, ref, ...signed } = part
+    return [{ kind: 'reasoning', text: (await io.readBlob(ref.hash)).toString('utf8'), ...signed }]
+  }
   if (part.kind === 'tool_result_blob') return [{ kind: 'tool_result', toolUseId: part.toolUseId, content: (await io.readBlob(part.ref.hash)).toString('utf8'), isError: part.isError }]
   return [part]
 }

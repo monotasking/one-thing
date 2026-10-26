@@ -8,7 +8,7 @@ import { SessionEnvironmentState, type EnvironmentInputs } from '../session-envi
 const meta = (patch: Partial<FoldedMeta> = {}): FoldedMeta => ({
   id: 's', kind: 'chat', spaceId: 'default', title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false, archived: false, deleted: false, createdAt: 1, updatedAt: 1, ledgerVersion: 1, ...patch,
 })
-const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, background: [], ...patch })
+const inputs = (patch: Partial<EnvironmentInputs> = {}): EnvironmentInputs => ({ meta: meta(), ext: {}, defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' }, extensionsRevision: 'r1', sessionRevision: 0, tools: [], loadedTools: [], yolo: false, background: [], ...patch })
 const noOnDemandTools = { withLoaded: (picked: readonly string[]) => ({ tools: picked, unknown: [] }) }
 const noThinking = (): null => null
 
@@ -28,7 +28,7 @@ describe('SessionEnvironmentState', () => {
     expect(state.recomputeCount()).toBe(1)
     state.current(inputs({ meta: meta({ workdir: '/a' }) }))
     expect(state.recomputeCount()).toBe(2)
-    expect(changes).toEqual(['deepseek-chat', 'deepseek-chat'])
+    expect(changes).toEqual(['deepseek-flash', 'deepseek-flash'])
   })
 
   it('缺省来自设置;扩展能改模型;账本里用户选的模型永远赢', async () => {

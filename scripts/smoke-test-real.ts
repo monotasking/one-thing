@@ -175,7 +175,7 @@ function createProvider(): Provider {
   if (deepseekApiKey) {
     return createDeepSeekProvider({
       apiKey: deepseekApiKey,
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+      model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
       baseURL: process.env.DEEPSEEK_BASE_URL,
     })
   }

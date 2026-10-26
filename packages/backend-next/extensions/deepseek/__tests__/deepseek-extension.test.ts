@@ -8,15 +8,66 @@ import { DEEPSEEK_API_KEY_ENV, deepseekExtension } from '../deepseek-extension.j
 let root: string
 let backend: Backend | null = null
 const authorizations: Array<string | null> = []
+const requestedModels: Array<string | null> = []
+const SERVED_MODELS = ['deepseek-flash', 'deepseek-v4-pro']
+const REASONING_NOT_PASSED_BACK = 'The `reasoning_content` in the thinking mode must be passed back to the API.'
+
+interface WireMessage {
+  readonly role: string
+  readonly content?: unknown
+  readonly reasoning_content?: unknown
+  readonly tool_calls?: readonly unknown[]
+}
+
+interface WireBody {
+  readonly model?: string
+  readonly messages: readonly WireMessage[]
+  readonly tools?: readonly unknown[]
+  readonly thinking?: { readonly type?: string }
+}
+
+const deepseek = { toolLoop: false, failFollowUpOnce: false, bodies: [] as WireBody[], rejected: [] as string[], calls: 0 }
+
+const sse = (frames: readonly unknown[]): Response => new Response(`${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')}data: [DONE]\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+const delta = (fields: Record<string, unknown>, finish: string | null = null) => ({ choices: [{ index: 0, delta: fields, finish_reason: finish }] })
+const refusal = (message: string): Response => new Response(JSON.stringify({ error: { message, type: 'invalid_request_error', param: null, code: 'invalid_request_error' } }), { status: 400, headers: { 'content-type': 'application/json' } })
+
+function answer(body: WireBody): Response {
+  const model = body.model ?? null
+  requestedModels.push(model)
+  if (model !== null && !SERVED_MODELS.includes(model)) return refusal('Model Not Exist')
+  const thinks = body.thinking?.type !== 'disabled'
+  const withTools = (body.tools?.length ?? 0) > 0
+  const unpaired = body.messages.some((message) => message.role === 'assistant' && (message.tool_calls?.length ?? 0) > 0 && typeof message.reasoning_content !== 'string')
+  const followUp = body.messages.at(-1)?.role === 'tool'
+  if (followUp && deepseek.failFollowUpOnce) {
+    deepseek.failFollowUpOnce = false
+    deepseek.rejected.push('simulated')
+    return refusal(REASONING_NOT_PASSED_BACK)
+  }
+  if (thinks && withTools && unpaired) {
+    deepseek.rejected.push('strict')
+    return refusal(REASONING_NOT_PASSED_BACK)
+  }
+  if (!deepseek.toolLoop) return sse([delta({ content: 'ok' })])
+  if (followUp) return sse([delta({ reasoning_content: '读到了' }), delta({ content: 'a 等于 1' }, 'stop')])
+  deepseek.calls += 1
+  const call = { index: 0, id: `call_${deepseek.calls}`, type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: 'a.txt' }) } }
+  return sse([delta({ reasoning_content: '先读一下 a.txt' }), delta({ tool_calls: [call] }), delta({}, 'tool_calls')])
+}
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-deepseek-ext-'))
   authorizations.length = 0
+  requestedModels.length = 0
+  Object.assign(deepseek, { toolLoop: false, failFollowUpOnce: false, bodies: [], rejected: [], calls: 0 })
   vi.stubEnv(DEEPSEEK_API_KEY_ENV, 'sk-from-env')
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const headers = input instanceof Request ? input.headers : new Headers(init?.headers as ConstructorParameters<typeof Headers>[0])
     authorizations.push(headers.get('authorization'))
-    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'ok' } }] })}\n\ndata: [DONE]\n\n`, { status: 200 })
+    const body = JSON.parse(String(init?.body ?? '{"messages":[]}')) as WireBody
+    deepseek.bodies.push(body)
+    return answer(body)
   })
 })
 afterEach(async () => {
@@ -30,13 +81,13 @@ afterEach(async () => {
 const storeRoot = () => path.join(root, 'store')
 
 async function assemble(): Promise<Backend> {
-  backend = await assembleBackend({ storeRoot: storeRoot(), extensions: [deepseekExtension], defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, http: false })
+  backend = await assembleBackend({ storeRoot: storeRoot(), extensions: [deepseekExtension], defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' }, http: false })
   return backend
 }
 
 async function authorizationOfNextRequest(b: Backend): Promise<string | null> {
   const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-  await b.providers.get('default', 'deepseek').streamTurn({ modelId: 'deepseek-chat', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+  await b.providers.get('default', 'deepseek').streamTurn({ modelId: 'deepseek-flash', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
   return authorizations.at(-1) ?? null
 }
 
@@ -78,5 +129,60 @@ describe('deepseek 扩展的钥匙', () => {
     await b.credentials.of('default').remove(card.id)
     await waitForNewInstance(b, restored)
     expect(await authorizationOfNextRequest(b)).toBe('Bearer sk-from-env')
+  })
+})
+
+describe('会话记着已下线的型号', () => {
+  it('没挑过模型的会话走缺省的 deepseek-flash,照常答;记着 deepseek-chat 的会话厂商答 400 Model Not Exist:这一轮收场 failed,错误是一句人话(这个模型已经不能用了、请换一个模型),厂商原话留在 request/error 里,会话的模型不动', async () => {
+    const b = await assemble()
+    expect(b.models.info('default', 'deepseek', 'deepseek-flash')).not.toBeNull()
+    const fresh = await b.sessions.create({})
+    await fresh.send({ text: '你好' })
+    await fresh.idle()
+    expect(requestedModels.at(-1)).toBe('deepseek-flash')
+    expect((await b.sessions.readLedger(fresh.id)).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
+
+    const stale = await b.sessions.create({ providerId: 'deepseek', modelId: 'deepseek-chat' })
+    await stale.send({ text: '还在吗' })
+    await stale.idle()
+    expect(requestedModels.at(-1)).toBe('deepseek-chat')
+    const ledger = await b.sessions.readLedger(stale.id)
+    expect(ledger.find((record) => record.type === 'request/error')).toMatchObject({ data: { error: { name: 'ProviderHttpError', status: 400, message: expect.stringContaining('Model Not Exist') } } })
+    expect(ledger.at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'failed', error: { name: 'ModelUnavailableError', message: 'deepseek-chat 这个模型已经不能用了:DeepSeek 说没有这个模型,多半是下线了。请换一个模型再发,输入框旁的模型选择器就能换。' } } })
+    expect(stale.fold().meta).toMatchObject({ providerId: 'deepseek', modelId: 'deepseek-chat' })
+    expect(ledger.some((record) => record.type === 'session/model-changed')).toBe(false)
+  })
+})
+
+describe('思考模式下的工具循环(假 DeepSeek 照真接口查:带工具的请求里,带工具调用的助手消息没带 reasoning_content 就答 400)', () => {
+  const toolCallMessages = (body: WireBody | undefined) => (body?.messages ?? []).filter((message) => message.role === 'assistant' && (message.tool_calls?.length ?? 0) > 0)
+
+  it('先想、调工具、再请求:工具结果回来后的那一发带回这一轮的思考,一轮跑通;出过「must be passed back」那个 400 的一轮点重试能接着跑通,上一轮的思考是从账本里读出来带回去的', async () => {
+    deepseek.toolLoop = true
+    const workdir = path.join(root, 'work')
+    await fs.mkdir(workdir)
+    await fs.writeFile(path.join(workdir, 'a.txt'), 'const a = 1')
+    const b = await assemble()
+    const session = await b.sessions.create({ workdir })
+
+    await session.send({ text: '读一下 a.txt' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect(deepseek.rejected).toEqual([])
+    expect(toolCallMessages(deepseek.bodies.at(-1)).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt'])
+
+    deepseek.failFollowUpOnce = true
+    await session.send({ text: '再读一遍' })
+    expect((await session.idle())?.outcome).toBe('failed')
+    expect((await b.sessions.readLedger(session.id)).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'failed', error: { message: expect.stringContaining('must be passed back') } } })
+
+    const bodiesBefore = deepseek.bodies.length
+    const failedTurn = session.fold().messages.filter((message) => message.role === 'user').at(-1)!
+    const retried = await session.retry(failedTurn.id)
+    expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
+    const retryBodies = deepseek.bodies.slice(bodiesBefore)
+    expect(retryBodies).toHaveLength(2)
+    expect(toolCallMessages(retryBodies[0]).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt'])
+    expect(toolCallMessages(retryBodies[1]).map((message) => message.reasoning_content)).toEqual(['先读一下 a.txt', '先读一下 a.txt'])
+    expect(deepseek.rejected).toEqual(['simulated'])
   })
 })

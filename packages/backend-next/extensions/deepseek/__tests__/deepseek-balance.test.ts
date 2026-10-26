@@ -70,7 +70,7 @@ afterEach(async () => {
 
 async function assemble(): Promise<Backend> {
   backend = await assembleBackend({
-    storeRoot: path.join(root, 'store'), extensions: [deepseekExtension, claudeExtension], defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' },
+    storeRoot: path.join(root, 'store'), extensions: [deepseekExtension, claudeExtension], defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' },
     http: {}, log: createStderrLogger('test', (line) => { logLines.push(line) }),
   })
   return backend
@@ -145,7 +145,7 @@ describe('deepseek 查余额', () => {
     vi.stubEnv(DEEPSEEK_API_KEY_ENV, KEY)
     const b = await assemble()
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
-    await b.providers.get('default', 'deepseek').streamTurn({ modelId: 'deepseek-chat', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
+    await b.providers.get('default', 'deepseek').streamTurn({ modelId: 'deepseek-flash', system: '', messages: [{ id: 'u', role: 'user', content: [{ kind: 'text', text: 'x' }] }], tools: [], params: {}, signal: new AbortController().signal }, sink)
     expect(seen).toEqual([expect.objectContaining({ method: 'POST', url: '/chat/completions', authorization: `Bearer ${KEY}` })])
     await b.dispose()
     backend = null

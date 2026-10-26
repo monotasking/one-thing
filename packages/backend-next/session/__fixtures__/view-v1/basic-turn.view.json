@@ -24,6 +24,10 @@
     "role": "assistant",
     "content": [
       {
+        "kind": "reasoning",
+        "text": "用户在打招呼"
+      },
+      {
         "kind": "text",
         "text": "你好!"
       }

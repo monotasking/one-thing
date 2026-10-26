@@ -833,10 +833,10 @@ try {
       const compatConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [compatEndpoint(`http://127.0.0.1:${compatPort}/v1`)] } }))
       const compatCards = cli('openaiCompatible', 'endpoints')
       const compatModels = cli('models', 'list', 'providerId=local-fake').lines[0]
-      check('⑬ settings patch 把 127.0.0.1 上的假 OpenAI Chat 端点配成 local-fake:openaiCompatible endpoints 一张卡 problem null,models list 有 local-fake/m1(单价 0、不会思考)与 m2(低中高三档、缺省中、没配档)',
-        compatStarted.code === 0 && compatConfigured.code === 0 && JSON.stringify(compatCards.lines[0]?.endpoints) === JSON.stringify([{ id: 'local-fake', name: '冒烟假端点', baseUrl: `http://127.0.0.1:${compatPort}/v1`, models: ['m1', 'm2'], problem: null }])
+      check('⑬ settings patch 把 127.0.0.1 上的假 OpenAI Chat 端点配成 local-fake:openaiCompatible endpoints 一张卡(思考写法 reasoning_effort)problem null,models list 有 local-fake/m1(单价 0、没写思考档的照这个端点的写法认关低中高四档、缺省中)与 m2(自己写的低中高三档、缺省中、没配档)',
+        compatStarted.code === 0 && compatConfigured.code === 0 && JSON.stringify(compatCards.lines[0]?.endpoints) === JSON.stringify([{ id: 'local-fake', name: '冒烟假端点', baseUrl: `http://127.0.0.1:${compatPort}/v1`, thinkingWire: 'reasoning_effort', models: ['m1', 'm2'], problem: null }])
           && JSON.stringify(compatModels?.models?.map((model) => [model.providerId, model.id, model.pricePerMillionTokens, model.thinking])) === JSON.stringify([
-            ['local-fake', 'm1', { input: 0, output: 0 }, { levels: ['off'], default: 'off', configured: null }],
+            ['local-fake', 'm1', { input: 0, output: 0 }, { levels: ['off', 'low', 'medium', 'high'], default: 'medium', configured: null }],
             ['local-fake', 'm2', { input: 0, output: 0 }, { levels: ['low', 'medium', 'high'], default: 'medium', configured: null }],
           ]),
         `${compatConfigured.raw}\n${compatCards.raw}\n${JSON.stringify(compatModels)}`)

@@ -3,7 +3,7 @@ import type { ModelContentPart, ModelMessage, PartKind, RequestAfter, RequestAtt
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { ModelInfo, ProviderStreamResult, ProviderToolCall, Tokenizer, ToolInputPart } from '@onething/backend-next/provider'
+import { ProviderHttpError, type ModelInfo, type ProviderStreamResult, type ProviderToolCall, type Tokenizer, type ToolInputPart } from '@onething/backend-next/provider'
 import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
 import type { ProviderRegistry } from './provider-call-registry.js'
 
@@ -25,6 +25,19 @@ const FALLBACK_METHOD = 'chars/4'
 const IMAGE_TOKENS_EACH = 1_600
 const DOCUMENT_TOKENS_PER_UNIT = 3_000
 const DOCUMENT_UNIT_BYTES = 100 * 1024
+const NOT_ABOUT_THE_MODEL = new Set([401, 402, 403, 429])
+const MODEL_GONE_MARKERS: readonly RegExp[] = [
+  /model[_\s-]?not[_\s-]?(found|exists?)\b/i,
+  /not found the model|no such model|is not a valid model/i,
+  /\bmodels?\b[\s`'"/:]*[\w.:/@-]+[`'"]?\s+(does not exist|(is )?not found|is no longer available|(is|was|has been) (deprecated|retired|discontinued|decommissioned|removed))/i,
+  /not_found_error[^\n]{0,80}?\bmodel\b/i,
+  /模型[^,。,;;\n]{0,20}(不存在|已下线|已停用|已退役)/,
+]
+
+export function isModelGone(err: unknown): err is ProviderHttpError {
+  if (!(err instanceof ProviderHttpError) || NOT_ABOUT_THE_MODEL.has(err.status) || err.status >= 500) return false
+  return MODEL_GONE_MARKERS.some((marker) => marker.test(`${err.code ?? ''} ${err.message}`))
+}
 
 export interface ModelStreamRecorder {
   recipe(request: RequestBefore, budget: RequestBudget): Promise<void>
@@ -165,7 +178,7 @@ export class ModelCalls {
       const error = err instanceof Error ? { name: err.name, message: err.message, ...(hasStatus(err) ? { status: err.status } : {}) } : { name: 'Error', message: String(err) }
       await recorder.error(input.index, error)
       stages.observe('request.after', { ...request, purpose: 'turn', usage: { inputTokens: 0, outputTokens: 0 }, finish: 'error', error: { name: error.name, message: error.message } }, ctx)
-      throw err
+      throw this.explained(err, ctx.spaceId, request.providerId, request.modelId)
     }
     for (const [partIndex, part] of [...openParts.entries()]) pendingEnds.push(endPart(partIndex, part.text, false))
     await Promise.all(pendingEnds)
@@ -182,11 +195,18 @@ export class ModelCalls {
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: (_index: number, content: string) => { texts.push(content) } }
     const params = input.params ?? {}
     const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: [], params, signal: input.signal ?? new AbortController().signal }, sink)
+      .catch((err: unknown) => { throw this.explained(err, ctx.spaceId, input.providerId, input.modelId) })
     this.options.stages.observe('request.after', {
       runId: ctx.runId ?? '', index: -1, providerId: input.providerId, modelId: input.modelId, purpose: input.purpose, params,
       usage: result.usage, finish: result.finish, error: null,
     }, ctx)
     return { text: texts.join(''), usage: result.usage, finish: result.finish }
+  }
+
+  private explained(err: unknown, spaceId: string, providerId: string, modelId: string): unknown {
+    if (!isModelGone(err)) return err
+    const vendor = this.options.providers.presentationOf(spaceId, providerId)?.name ?? providerId
+    return Object.assign(new Error(`${modelId} 这个模型已经不能用了:${vendor} 说没有这个模型,多半是下线了。请换一个模型再发,输入框旁的模型选择器就能换。`), { name: 'ModelUnavailableError' })
   }
 }
 

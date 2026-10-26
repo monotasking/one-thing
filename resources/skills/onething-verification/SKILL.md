@@ -66,7 +66,7 @@ JSON output schema:
 {
   "schemaVersion": 1,
   "ok": true,
-  "provider": { "id": "deepseek", "model": "deepseek-chat" },
+  "provider": { "id": "deepseek", "model": "deepseek-flash" },
   "toolCallCount": 1,
   "finalText": "现在是...",
   "assertions": { "toolCallReceived": true, "finalTextReceived": true }

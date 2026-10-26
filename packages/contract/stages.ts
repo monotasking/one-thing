@@ -103,6 +103,7 @@ export type HistoryPart =
   | { readonly kind: 'image_ref'; readonly ref: Ref }
   | { readonly kind: 'attachment'; readonly attachment: Attachment }
   | { readonly kind: 'text_blob'; readonly ref: Ref }
+  | { readonly kind: 'reasoning_blob'; readonly ref: Ref; readonly signature?: string; readonly encryptedContent?: string; readonly thoughtSignature?: string }
   | { readonly kind: 'tool_use'; readonly id: string; readonly name: string; readonly input: unknown }
   | { readonly kind: 'tool_result'; readonly toolUseId: string; readonly content: string; readonly isError: boolean }
   | { readonly kind: 'tool_result_blob'; readonly toolUseId: string; readonly ref: Ref; readonly isError: boolean }

@@ -18,7 +18,7 @@ function argValue(flag: string): string | undefined {
 const storeRoot = path.resolve(argValue('--store') ?? process.env.ONETHING_NEXT_STORE_PATH ?? path.join(os.homedir(), '.onething-next'))
 const port = Number(argValue('--port') ?? process.env.ONETHING_NEXT_PORT ?? '0')
 const host = argValue('--host') ?? '127.0.0.1'
-const defaults = { providerId: process.env.ONETHING_NEXT_PROVIDER ?? 'deepseek', modelId: process.env.ONETHING_NEXT_MODEL ?? 'deepseek-chat' }
+const defaults = { providerId: process.env.ONETHING_NEXT_PROVIDER ?? 'deepseek', modelId: process.env.ONETHING_NEXT_MODEL ?? 'deepseek-flash' }
 const log = createStderrLogger('backend-next')
 const extensions = process.env[TEST_EXTENSIONS_ENV] === '1' ? [...TEST_EXTENSIONS, ...BUILTIN_EXTENSIONS] : BUILTIN_EXTENSIONS
 

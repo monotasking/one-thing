@@ -173,7 +173,7 @@ describe('一轮对话', () => {
     expect(world.fake.requests).toHaveLength(0)
   })
 
-  it('思考块带 signature 时原样回放给模型(没签名的不回放);环境的 thinking 进请求参数,null 就不带', async () => {
+  it('思考块都进历史:带 signature 的连签名一起,没签名的只带文字(回不回放、回放哪几格由各家协议自己定);环境的 thinking 进请求参数,null 就不带', async () => {
     await world.dispose()
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'thinker', name: '想', version: '0', description: '' },
@@ -192,7 +192,7 @@ describe('一轮对话', () => {
     await session.send({ text: '二' })
     await session.idle()
     const assistant = world.fake.requests[1]?.messages.find((m) => m.role === 'assistant')
-    expect(assistant?.content).toEqual([{ kind: 'reasoning', text: '想过了', signature: 'sig' }, { kind: 'text', text: '答' }])
+    expect(assistant?.content).toEqual([{ kind: 'reasoning', text: '想过了', signature: 'sig' }, { kind: 'reasoning', text: '没签名' }, { kind: 'text', text: '答' }])
 
     const deep = path.join(world.workdir, 'deep')
     await fs.mkdir(deep)
@@ -203,7 +203,7 @@ describe('一轮对话', () => {
     expect(world.fake.requests.at(-1)?.params.thinking).toBe('high')
   })
 
-  it('思考块带 encryptedContent 时也原样回放给模型,与 signature 并列、各自可选;两样都没有的不回放', async () => {
+  it('思考块带 encryptedContent 时也原样进历史,与 signature 并列、各自可选;两样都没有的只带文字', async () => {
     world.fake.script([
       { parts: [
         { kind: 'reasoning', text: '加密的', annotations: { encryptedContent: 'enc' } },
@@ -222,8 +222,28 @@ describe('一轮对话', () => {
     expect(assistant?.content).toEqual([
       { kind: 'reasoning', text: '加密的', encryptedContent: 'enc' },
       { kind: 'reasoning', text: '两样都有', signature: 'sig', encryptedContent: 'enc-2' },
+      { kind: 'reasoning', text: '什么都没有' },
       { kind: 'text', text: '答' },
     ])
+  })
+
+  it('一轮里先想(没签名,像 DeepSeek / Kimi / 智谱 / 千问那样只有文字)、再调工具:工具结果回来后的那一发,历史里这一轮的思考排在工具调用前面;下一轮的历史里也还在', async () => {
+    await fs.writeFile(path.join(world.workdir, 'a.txt'), 'const a = 1')
+    world.fake.script([
+      { parts: [{ kind: 'reasoning', text: '先读一下 a.txt' }], toolCalls: [{ id: 't1', name: 'read', args: { path: 'a.txt' } }] },
+      { parts: [{ kind: 'reasoning', text: '读到了' }, { kind: 'text', text: 'a 等于 1' }] },
+      { parts: [{ kind: 'text', text: '再答' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '读一下 a.txt' })
+    expect((await session.idle())?.outcome).toBe('completed')
+    const followUp = world.fake.requests[1]?.messages.find((m) => m.role === 'assistant')
+    expect(followUp?.content.map((part) => part.kind)).toEqual(['reasoning', 'tool_use', 'tool_result'])
+    expect(followUp?.content[0]).toEqual({ kind: 'reasoning', text: '先读一下 a.txt' })
+    await session.send({ text: '再说一遍' })
+    await session.idle()
+    const history = world.fake.requests[2]?.messages.find((m) => m.role === 'assistant')
+    expect(history?.content.filter((part) => part.kind === 'reasoning')).toEqual([{ kind: 'reasoning', text: '先读一下 a.txt' }, { kind: 'reasoning', text: '读到了' }])
   })
 
   it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {

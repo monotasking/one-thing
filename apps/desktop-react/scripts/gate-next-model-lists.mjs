@@ -71,7 +71,7 @@ async function shot(page, name) {
 
 function startFakeVendor() {
   const seen = []
-  const models = { relay: ['deepseek-chat', 'deepseek-v9-gate'], custom: ['gate-local-1', 'bge-m3'] }
+  const models = { relay: ['deepseek-flash', 'deepseek-v9-gate'], custom: ['gate-local-1', 'bge-m3'] }
   const server = http.createServer((req, res) => {
     let raw = ''
     req.on('data', (chunk) => { raw += String(chunk) })
@@ -224,7 +224,7 @@ async function main() {
     const status = (await nextCall(record, 'modelList', 'status', {})).providers.find((one) => one.providerId === 'deepseek')
     check(status?.source === 'vendor' && status.problem === null, `后端 modelList.status:source ${status?.source}`)
     await shot(page, '01-deepseek-relay-listed')
-    vendor.models.relay = ['deepseek-chat', 'deepseek-v9-gate', 'deepseek-v10-gate']
+    vendor.models.relay = ['deepseek-flash', 'deepseek-v9-gate', 'deepseek-v10-gate']
     const before = vendor.seen.filter((one) => one.path === '/relay/v1/models').length
     await clickTestId(page, 'service-models-refresh-deepseek')
     await waitFor('点了刷新:deepseek-v10-gate 出现', async () => (await modelRows(page, 'deepseek')).includes('deepseek-v10-gate'), 15_000)

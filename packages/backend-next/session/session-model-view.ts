@@ -176,10 +176,8 @@ function assistantHistoryMessage(id: string, parts: readonly FoldedPart[]): Hist
   const content: HistoryPart[] = []
   for (const part of parts) {
     if (part.kind === 'text') content.push(textPart(part.content))
-    else if (part.kind === 'reasoning') {
-      const reasoning = reasoningPart(part.content, part.annotations ?? {})
-      if (reasoning !== null) content.push(reasoning)
-    } else if (part.kind === 'image') content.push(typeof part.content === 'string' ? textPart(part.content) : { kind: 'image_ref', ref: refOf(part.content) })
+    else if (part.kind === 'reasoning') content.push(reasoningPart(part.content, part.annotations ?? {}))
+    else if (part.kind === 'image') content.push(typeof part.content === 'string' ? textPart(part.content) : { kind: 'image_ref', ref: refOf(part.content) })
     else if (part.kind === 'tool') {
       content.push({ kind: 'tool_use', id: part.id, name: part.toolId, input: part.args })
       if (part.status === 'done' && part.result) {
@@ -190,15 +188,14 @@ function assistantHistoryMessage(id: string, parts: readonly FoldedPart[]): Hist
   return { id, role: 'assistant', content }
 }
 
-function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart | null {
+function reasoningPart(value: Inline | Ref, annotations: Readonly<Record<string, unknown>>): HistoryPart {
   const { signature, encryptedContent, thoughtSignature } = annotations
-  if (typeof signature !== 'string' && typeof encryptedContent !== 'string' && typeof thoughtSignature !== 'string') return null
-  return {
-    kind: 'reasoning', text: inlineToText(value),
+  const signed = {
     ...(typeof signature === 'string' ? { signature } : {}),
     ...(typeof encryptedContent === 'string' ? { encryptedContent } : {}),
     ...(typeof thoughtSignature === 'string' ? { thoughtSignature } : {}),
   }
+  return typeof value === 'string' ? { kind: 'reasoning', text: value, ...signed } : { kind: 'reasoning_blob', ref: refOf(value), ...signed }
 }
 
 function textPart(value: Inline | Ref): HistoryPart {
@@ -214,10 +211,3 @@ function toolResultPart(toolUseId: string, value: Inline | Ref, isError: boolean
 function refOf(value: Exclude<Inline | Ref, string>): Ref {
   return 'ref' in value ? value.ref : value
 }
-
-function inlineToText(value: Inline | Ref): string {
-  if (typeof value === 'string') return value
-  if ('ref' in value) return `[blob ${value.ref.hash}]`
-  return `[blob ${value.hash}]`
-}
-

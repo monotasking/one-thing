@@ -81,7 +81,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
   it('填了服务地址又加了钥匙:列表从那个地址的 /models 拉,资料表里有的用表里的,没有的照样列出、estimated 说哪几格是缺省、思考档按那一家的型号规则认(没选档就不发);新模型能对话,请求打到新地址;刷新拿到厂商新加的;重起之后同一把钥匙直接用存着的、不出网', async () => {
     vi.stubEnv(DEEPSEEK_API_KEY_ENV, '')
     vi.stubEnv(MODEL_LISTS_ENV, '')
-    vendor = await startFakeVendor(['deepseek-chat', 'deepseek-v9'])
+    vendor = await startFakeVendor(['deepseek-flash', 'deepseek-v9'])
     const w = world = await buildWorld({ http: true, extensions: [providerOptionsExtension, deepseekExtension, modelListExtension] })
     const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
     const lists = client.of(modelListContract)
@@ -94,7 +94,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     const models = client.of(modelsContract)
     const listed = await models.queries.list({ providerId: 'deepseek' })
     expect(listed.models.map((model) => [model.id, model.contextWindow, model.estimated])).toEqual([
-      ['deepseek-chat', 128_000, []],
+      ['deepseek-flash', 1_048_576, []],
       ['deepseek-v9', 128_000, ['contextWindow', 'maxOutputTokens', 'price']],
     ])
     expect(listed.models.find((model) => model.id === 'deepseek-v9')?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium', configured: null })
@@ -109,23 +109,23 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     expect(chat?.body).not.toHaveProperty('thinking')
     expect((await w.sessions.readLedger(session.id)).at(-1)).toMatchObject({ type: 'run/end', data: { outcome: 'completed' } })
 
-    vendor.models = ['deepseek-chat', 'deepseek-v9', 'deepseek-v10']
+    vendor.models = ['deepseek-flash', 'deepseek-v9', 'deepseek-v10']
     const refreshed = await lists.commands.refresh({ providerId: 'deepseek' })
     expect(refreshed.providers.find((row) => row.providerId === 'deepseek')).toMatchObject({ source: 'vendor', refreshing: false, problem: null })
-    expect((await models.queries.list({ providerId: 'deepseek' })).models.map((model) => model.id)).toEqual(['deepseek-chat', 'deepseek-v10', 'deepseek-v9'])
+    expect((await models.queries.list({ providerId: 'deepseek' })).models.map((model) => model.id)).toEqual(['deepseek-flash', 'deepseek-v10', 'deepseek-v9'])
     await expect(lists.commands.refresh({ providerId: 'ghost' })).rejects.toMatchObject({ code: 'PROVIDER_NOT_FOUND' })
 
     const fetchedBefore = vendor.seen.filter((one) => one.url === '/v1/models').length
     const reopened = world = await w.reopen()
     const again = new Client(new Transport({ baseUrl: reopened.address!.baseUrl, token: reopened.address!.token }))
-    expect((await again.of(modelsContract).queries.list({ providerId: 'deepseek' })).models.map((model) => model.id)).toEqual(['deepseek-chat', 'deepseek-v10', 'deepseek-v9'])
+    expect((await again.of(modelsContract).queries.list({ providerId: 'deepseek' })).models.map((model) => model.id)).toEqual(['deepseek-flash', 'deepseek-v10', 'deepseek-v9'])
     expect(vendor.seen.filter((one) => one.url === '/v1/models').length).toBe(fetchedBefore)
   })
 
   it('在一个空间停用的那一家不去拉;没钥匙的那一家不出网、状态 no-credentials;没有列表接口的(假服务商)状态 unsupported 照旧列资料表', async () => {
     vi.stubEnv(DEEPSEEK_API_KEY_ENV, '')
     vi.stubEnv(MODEL_LISTS_ENV, '')
-    vendor = await startFakeVendor(['deepseek-chat'])
+    vendor = await startFakeVendor(['deepseek-flash'])
     const w = world = await buildWorld({ http: true, extensions: [providerOptionsExtension, deepseekExtension, modelListExtension] })
     const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
     await w.spaces.create({ id: 'work', name: '工作' })
@@ -146,11 +146,11 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
   it('models.dev 兜底(地址由环境变量换成本机假文件):厂商列表没给的上下文、单价、思考档从 models.dev 补;没钥匙、只有资料表时资料表里的型号也先听 models.dev;拉到的只存用到的那几家;一天之内重起不再出网', async () => {
     vi.stubEnv(DEEPSEEK_API_KEY_ENV, '')
     vi.stubEnv(MODEL_LISTS_ENV, '')
-    vendor = await startFakeVendor(['deepseek-chat', 'deepseek-v9'])
+    vendor = await startFakeVendor(['deepseek-flash', 'deepseek-v9'])
     vendor.reference = {
       deepseek: { id: 'deepseek', models: {
         'deepseek-v9': { id: 'deepseek-v9', reasoning: true, reasoning_options: [{ type: 'toggle' }, { type: 'effort', values: ['low', 'high', 'max'] }], limit: { context: 1_048_576, output: 393_216 }, cost: { input: 0.15, output: 0.6 }, modalities: { input: ['text', 'image'], output: ['text'] } },
-        'deepseek-reasoner': { id: 'deepseek-reasoner', reasoning: true, limit: { context: 160_000, output: 64_000 }, cost: { input: 0.5, output: 2 } },
+        'deepseek-v4-pro': { id: 'deepseek-v4-pro', reasoning: true, limit: { context: 160_000, output: 64_000 }, cost: { input: 0.5, output: 2 } },
       } },
       'some-other-vendor': { id: 'some-other-vendor', models: { x: { id: 'x', reasoning: false } } },
     }
@@ -159,8 +159,8 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
     const models = client.of(modelsContract)
     const card = async (id: string) => (await models.queries.list({ providerId: 'deepseek' })).models.find((model) => model.id === id)
-    await until('没钥匙时资料表里的 deepseek-reasoner 也用上 models.dev 的上下文', async () => ((await card('deepseek-reasoner'))?.contextWindow === 160_000 ? true : undefined))
-    expect(await card('deepseek-reasoner')).toMatchObject({ contextWindow: 160_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 2 }, thinking: { levels: ['low', 'medium', 'high'], default: 'medium' } })
+    await until('没钥匙时资料表里的 deepseek-v4-pro 也用上 models.dev 的上下文', async () => ((await card('deepseek-v4-pro'))?.contextWindow === 160_000 ? true : undefined))
+    expect(await card('deepseek-v4-pro')).toMatchObject({ contextWindow: 160_000, maxOutputTokens: 64_000, pricePerMillionTokens: { input: 0.5, output: 2 }, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'medium' } })
     expect(vendor.seen.filter((one) => one.url === '/models-dev/api.json')).toHaveLength(1)
 
     await client.of(providerOptionsContract).commands.setBaseUrl({ providerId: 'deepseek', baseUrl: vendor.baseUrl })

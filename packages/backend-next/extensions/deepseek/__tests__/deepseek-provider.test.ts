@@ -2,18 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { DeepSeekProvider } from '../deepseek-provider.js'
 
 describe('DeepSeekProvider', () => {
-  it('两个模型带上下文窗口、输出上限与单价;缓存命中按 prompt_cache_hit_tokens 记', async () => {
+  it('资料表是现役的两个模型(官方 2026-07-24 下线了 deepseek-chat 与 deepseek-reasoner):上下文、输出上限、单价、收不收图片照官方与 models.dev;缓存命中按 prompt_cache_hit_tokens 记', async () => {
     const provider = new DeepSeekProvider('key', async () => new Response(
       `data: ${JSON.stringify({ choices: [{ delta: { content: 'hi' } }] })}\n\ndata: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 5, prompt_cache_hit_tokens: 60, completion_tokens_details: { reasoning_tokens: 2 } } })}\n\ndata: [DONE]\n\n`,
       { status: 200 },
     ))
-    expect(provider.models().map((m) => m.id)).toEqual(['deepseek-chat', 'deepseek-reasoner'])
-    expect(provider.model('deepseek-chat')?.contextWindow).toBe(128_000)
-    const result = await provider.streamTurn({ modelId: 'deepseek-chat', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
+    expect(provider.models().map((m) => [m.id, m.contextWindow, m.maxOutputTokens, m.pricePerMillionTokens, m.inputs])).toEqual([
+      ['deepseek-flash', 1_048_576, 393_216, { input: 0.15, output: 0.6 }, { image: true, document: false }],
+      ['deepseek-v4-pro', 1_048_576, 393_216, { input: 0.66, output: 1.98 }, { image: false, document: false }],
+    ])
+    expect(provider.model('deepseek-chat')).toBeNull()
+    expect(provider.model('deepseek-reasoner')).toBeNull()
+    const result = await provider.streamTurn({ modelId: 'deepseek-flash', system: '', messages: [], tools: [], params: {}, signal: new AbortController().signal }, { partStart: () => {}, chunk: () => {}, partEnd: () => {} })
     expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 5, cachedInputTokens: 60, reasoningTokens: 2 })
   })
 
-  it('思考档位(官方 Thinking Mode 页的 OpenAI 格式):开着的档发 thinking { type: enabled } 加 reasoning_effort(低 low、中 high、高 max),关发 thinking { type: disabled };reasoner 常开、要关夹到最低档;chat 没有档位什么都不发;没选档位什么都不发', async () => {
+  it('思考档位(官方 Thinking Mode 页的 OpenAI 格式):两型都能关、低中高三档、缺省中;开着的档发 thinking { type: enabled } 加 reasoning_effort(低 low、中 high、高 max),关发 thinking { type: disabled };没选档位什么都不发', async () => {
     const bodies: Record<string, unknown>[] = []
     const provider = new DeepSeekProvider('key', async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)))
@@ -22,11 +26,11 @@ describe('DeepSeekProvider', () => {
     const base = { system: '', tools: [], signal: new AbortController().signal, messages: [{ id: 'u', role: 'user' as const, content: [{ kind: 'text' as const, text: 'x' }] }] }
     const sink = { partStart: () => {}, chunk: () => {}, partEnd: () => {} }
     provider.adoptModelList([...provider.catalog(), { id: 'deepseek-v9-flash', contextWindow: 1_048_576, maxOutputTokens: 393_216, pricePerMillionTokens: { input: 0, output: 0 }, thinking: provider.thinkingRules[0].thinking, inputs: { image: false, document: false } }])
-    await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'low' } }, sink)
-    await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'medium' } }, sink)
-    await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'high' } }, sink)
-    await provider.streamTurn({ ...base, modelId: 'deepseek-reasoner', params: { thinking: 'off' } }, sink)
-    await provider.streamTurn({ ...base, modelId: 'deepseek-chat', params: { thinking: 'high' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: { thinking: 'low' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: { thinking: 'medium' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-v4-pro', params: { thinking: 'high' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-v4-pro', params: { thinking: 'off' } }, sink)
+    await provider.streamTurn({ ...base, modelId: 'deepseek-flash', params: {} }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-v9-flash', params: { thinking: 'off' } }, sink)
     await provider.streamTurn({ ...base, modelId: 'deepseek-v9-flash', params: {} }, sink)
     const thinkingOf = (body: Record<string, unknown>) => ({ thinking: body.thinking, reasoning_effort: body.reasoning_effort, reasoning: body.reasoning })
@@ -34,18 +38,20 @@ describe('DeepSeekProvider', () => {
       { thinking: { type: 'enabled' }, reasoning_effort: 'low', reasoning: undefined },
       { thinking: { type: 'enabled' }, reasoning_effort: 'high', reasoning: undefined },
       { thinking: { type: 'enabled' }, reasoning_effort: 'max', reasoning: undefined },
-      { thinking: { type: 'enabled' }, reasoning_effort: 'low', reasoning: undefined },
+      { thinking: { type: 'disabled' }, reasoning_effort: undefined, reasoning: undefined },
       { thinking: undefined, reasoning_effort: undefined, reasoning: undefined },
       { thinking: { type: 'disabled' }, reasoning_effort: undefined, reasoning: undefined },
       { thinking: undefined, reasoning_effort: undefined, reasoning: undefined },
     ])
-    expect(provider.model('deepseek-reasoner')?.thinking).toEqual({ levels: ['low', 'medium', 'high'], default: 'medium' })
+    const switchable = { levels: ['off', 'low', 'medium', 'high'], default: 'medium' }
+    expect([provider.model('deepseek-flash')?.thinking, provider.model('deepseek-v4-pro')?.thinking]).toEqual([switchable, switchable])
+    expect(provider.thinkingRules[0].thinking).toEqual(switchable)
   })
 
   it('带工具的请求要把之前每一轮的 reasoning_content 都带回去(官方:不带回 400),所以每一轮的助手思考都带', () => {
     const provider = new DeepSeekProvider('key')
     const body = provider.encode({
-      modelId: 'deepseek-reasoner', system: '', tools: [], params: {}, signal: new AbortController().signal,
+      modelId: 'deepseek-v4-pro', system: '', tools: [], params: {}, signal: new AbortController().signal,
       messages: [
         { id: 'u1', role: 'user', content: [{ kind: 'text', text: 'a' }] },
         { id: 'a1', role: 'assistant', content: [{ kind: 'reasoning', text: '想过' }, { kind: 'text', text: '答' }] },

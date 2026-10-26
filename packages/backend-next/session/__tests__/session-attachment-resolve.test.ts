@@ -156,16 +156,32 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
     expect(JSON.stringify(second.messages)).not.toContain('[blob')
   })
 
-  it('解析步单测:text_blob 与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
-    const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')]])
+  it('超过 64KB 的思考(没签名的那种)账本里是 { ref },下一次请求里是思考全文,不是占位', async () => {
+    world = await buildWorld()
+    const longThought = `想${'想'.repeat(INLINE_LIMIT_BYTES / 3 + 10)}完`
+    world.fake.script([{ parts: [{ kind: 'reasoning', text: longThought, chunkSize: 4_096 }, { kind: 'text', text: '答' }] }])
+    const session = await world.sessions.create({})
+    await session.send({ text: '想一想' })
+    await session.idle()
+    const thought = (await session.records()).find((record) => record.type === 'part/end' && (record.data as { kind: string }).kind === 'reasoning')
+    expect(typeof (thought?.data as { content: unknown }).content).toBe('object')
+    await session.send({ text: '下一句' })
+    await session.idle()
+    const replayed = world.fake.requests[1].messages.find((message) => message.role === 'assistant')?.content ?? []
+    expect(replayed.filter((part) => part.kind === 'reasoning')).toEqual([{ kind: 'reasoning', text: longThought }])
+    expect(JSON.stringify(replayed)).not.toContain('[blob')
+  })
+
+  it('解析步单测:text_blob、reasoning_blob(签名原样带上)与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
+    const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')], ['h3', Buffer.from('外置的思考')]])
     const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, reference: null }
     const messages: HistoryMessage[] = [
       { id: 'u', role: 'user', content: [{ kind: 'text_blob', ref: { hash: 'h1', bytes: 15 } }] },
-      { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },
+      { id: 'a', role: 'assistant', content: [{ kind: 'reasoning_blob', ref: { hash: 'h3', bytes: 15 }, signature: 'sig' }, { kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },
     ]
     expect(await resolveAttachments(messages, io)).toEqual([
       { id: 'u', role: 'user', content: [{ kind: 'text', text: '外置的正文' }] },
-      { id: 'a', role: 'assistant', content: [{ kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result', toolUseId: 't', content: '外置的工具输出', isError: false }, { kind: 'text', text: '好' }] },
+      { id: 'a', role: 'assistant', content: [{ kind: 'reasoning', text: '外置的思考', signature: 'sig' }, { kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result', toolUseId: 't', content: '外置的工具输出', isError: false }, { kind: 'text', text: '好' }] },
     ])
   })
 

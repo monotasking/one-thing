@@ -7,7 +7,8 @@ import type { PartChunk } from '@onething/contract/stages'
 import { defineExtension } from '@onething/backend-next/extension'
 import { SIGNAL_BATCH_MS } from '@onething/backend-next/signal'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
-import { PART_CHUNK_SIGNAL, type PartChunkSignal } from '../provider-call-stream.js'
+import { ProviderHttpError } from '@onething/backend-next/provider'
+import { PART_CHUNK_SIGNAL, isModelGone, type PartChunkSignal } from '../provider-call-stream.js'
 
 let world: World | null = null
 afterEach(async () => {
@@ -167,5 +168,33 @@ describe('part.chunk 源头 16ms 合批', () => {
     expect(truncated.length).toBeLessThan(60)
     expect(chunksOf(frames, sent.runId).map((chunk) => chunk.text).join('')).toBe(truncated)
     expect(lastChunkAt(frames, sent.runId)).toBeLessThan(partEndAt(frames))
+  })
+})
+
+describe('厂商说没有这个模型', () => {
+  const http = (status: number, body: string, code: string | null = null) => new ProviderHttpError('v', status, body, code)
+
+  it('几种协议里「没有这个模型 / 已经下线」的回法都认得出', () => {
+    expect([
+      http(400, '400 Model Not Exist', 'invalid_request_error'),
+      http(404, '404 The model `gpt-9` does not exist or you do not have access to it.', 'model_not_found'),
+      http(404, '404 {"type":"error","error":{"type":"not_found_error","message":"model: claude-3-opus-20240229"}}'),
+      http(404, 'models/gemini-1.0-pro is not found for API version v1beta, or is not supported for generateContent.'),
+      http(404, 'Not found the model kimi-x or Permission denied'),
+      http(400, '模型不存在,请检查模型代码。', '1211'),
+      http(400, 'The model deepseek-chat has been deprecated'),
+    ].map(isModelGone)).toEqual([true, true, true, true, true, true, true])
+  })
+
+  it('钥匙、额度、限流、服务端出错、别的 400 与不是 HTTP 的错都不算', () => {
+    expect([
+      http(401, 'Invalid API key: model not found'),
+      http(402, 'Insufficient Balance for model deepseek-flash'),
+      http(429, 'Rate limit reached for model gpt-5'),
+      http(503, 'model not found'),
+      http(400, 'The model tried to call a tool that was not found'),
+      http(400, 'reasoning_content in the thinking mode must be passed back to the API'),
+      new Error('Model Not Exist'),
+    ].map(isModelGone)).toEqual([false, false, false, false, false, false, false])
   })
 })

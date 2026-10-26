@@ -122,7 +122,7 @@ const NEXT_FIXTURE = path.join(appRoot, 'scripts/lib/seed-large-ledger-next.mjs'
  */
 const NEXT_FIXTURE_OPTIONS = { fillers: 0, medium: { messages: 12, toolCalls: 6 } }
 /** 新后端的 DeepSeek 扩展认的两个环境变量(`extensions/deepseek/deepseek-extension.ts`;base 只认 127.0.0.1)。 */
-const NEXT_DEEPSEEK = { providerId: 'deepseek', modelId: 'deepseek-chat', key: 'sk-gate-tail-jitter' }
+const NEXT_DEEPSEEK = { providerId: 'deepseek', modelId: 'deepseek-flash', key: 'sk-gate-tail-jitter' }
 const VIEWPORT = { width: 1280, height: 800 }
 /** **钉死 dpr**:整份读数以设备像素计,dpr 不对结论就不对。 */
 const DPR = Number(process.env.ONETHING_TAIL_DPR ?? 2)
@@ -2267,9 +2267,9 @@ function printProviderLog(log) {
  *    24 条,笔 11),所以真店档开量时列里是 28 格左右而不是旧档那几百格 —— 那是产品今天的形,不是夹具没起来;
  *    ③ 要的前提「开量时列已经填满视口」照样成立(那一页就有好几屏);
  *  · **假 provider** 照用 `startProvider`:新后端的 DeepSeek 扩展认 `ONETHING_NEXT_DEEPSEEK_BASE`(只认 127.0.0.1)
- *    与 `ONETHING_NEXT_DEEPSEEK_KEY`,再经契约 `session.setModel` 把两条会话换成 `deepseek / deepseek-chat`。
+ *    与 `ONETHING_NEXT_DEEPSEEK_KEY`,再经契约 `session.setModel` 把两条会话换成 `deepseek / deepseek-flash`。
  *    `reasoning_content` 由 `provider/provider-openai-chat.ts` 的基类逐增量读,与模型声明的思考档无关(档位只改
- *    请求体),所以思考那一段用 `deepseek-chat` 照样上屏,不必换 `deepseek-reasoner`;
+ *    请求体),所以思考那一段用资料表里的 `deepseek-flash` 照样上屏;
  *  · **假 provider 认记号的那段判据在新后端下仍成立**,三条理由:①会话都**建时带标题**(夹具那条本来就有),
  *    `auto-title` 只给没标题的会话起名 —— 不然收场后会多一发带着用户原话(也就带着记号)的起名请求;
  *    ②`burst` 那张工具卡在聊天会话里**当场被拒**(没有工作目录,`toolkit-runner` 在权限桌与 `tool-review`

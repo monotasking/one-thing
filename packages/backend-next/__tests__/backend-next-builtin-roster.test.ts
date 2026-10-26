@@ -25,7 +25,7 @@ describe('内置名册', () => {
 
   it('只装用户名册:模型目录里没有 fake 打头的服务商;ChatGPT 订阅与 OpenAI 归同一家', async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'next-builtin-roster-'))
-    backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: BUILTIN_EXTENSIONS, defaults: { providerId: 'deepseek', modelId: 'deepseek-chat' }, http: false })
+    backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: BUILTIN_EXTENSIONS, defaults: { providerId: 'deepseek', modelId: 'deepseek-flash' }, http: false })
     const listed = backend.providers.list('default').map((provider) => provider.id)
     expect(listed.filter((id) => id.startsWith('fake'))).toEqual([])
     expect(listed).toEqual(expect.arrayContaining(['openai', 'chatgpt', 'deepseek']))
