@@ -3,8 +3,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { COMPACTED_MESSAGE_ID_PREFIX } from '@onething/contract/stages'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
-import { clampMaxTokens, historyCompactExtension } from '../history-compact-extension.js'
-import { estimateTokens } from '../history-compact-gauge.js'
+import { clampMaxTokens, DEFAULT_MAX_OUTPUT_TOKENS, historyCompactExtension } from '../history-compact-extension.js'
 import { isSummary, splitTurns } from '../history-compact-turns.js'
 
 const SCENARIO_TIMEOUT_MS = 20_000
@@ -124,13 +123,14 @@ describe('上下文压缩扩展', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     expect(summaryRequests()).toHaveLength(0)
   })
 
-  it('估算器、夹法与分轮:中文 1.8 字一个 token、其余 4 字;窗口塞不下就不填;环境块归后面那一轮,摘要归引言', () => {
-    expect(estimateTokens('')).toBe(0)
-    expect(estimateTokens('abcd'.repeat(10))).toBe(10)
-    expect(estimateTokens('一二三四五六七八九')).toBe(5)
-    expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 500 })).toBe(1_000)
-    expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 6_500 })).toBe(476)
-    expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, inputTokens: 7_500 })).toBeNull()
+  it('夹法:缺省预留 64K 且不超过窗口 × (1 − 阈值);上游给了就照给;窗口塞不下就不填;环境块归后面那一轮,摘要归引言', () => {
+    expect(DEFAULT_MAX_OUTPUT_TOKENS).toBe(65_536)
+    expect(clampMaxTokens({ contextWindow: 1_048_576, maxOutputTokens: 393_216, threshold: 0.8, inputTokens: 656_504 })).toBe(65_536)
+    expect(clampMaxTokens({ contextWindow: 128_000, maxOutputTokens: 131_072, threshold: 0.8, inputTokens: 0 })).toBe(25_600)
+    expect(clampMaxTokens({ contextWindow: 1_048_576, maxOutputTokens: 393_216, threshold: 0.8, inputTokens: 656_504, requested: 200_000 })).toBe(200_000)
+    expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, threshold: 0.5, inputTokens: 500 })).toBe(1_000)
+    expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, threshold: 0.5, inputTokens: 6_500 })).toBe(476)
+    expect(clampMaxTokens({ contextWindow: 8_000, maxOutputTokens: 1_000, threshold: 0.5, inputTokens: 7_500 })).toBeNull()
     const t = (id: string, role: 'system' | 'user' | 'assistant') => ({ id, role, content: [{ kind: 'text' as const, text: id }] })
     const split = splitTurns([t(`${COMPACTED_MESSAGE_ID_PREFIX}3`, 'user'), t('r1#environment', 'system'), t('u1', 'user'), t('r1', 'assistant'), t('r2#environment', 'system'), t('u2', 'user')], new Set(['u1', 'r1', 'u2']))
     expect(split.lead.map((m) => m.id)).toEqual([`${COMPACTED_MESSAGE_ID_PREFIX}3`])

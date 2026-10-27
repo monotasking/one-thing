@@ -66,24 +66,23 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     const times = asks.map((m) => formatLocalTime(m.time))
     const ids = asks.map((m) => m.id)
     expect(summary.split('\n')).toEqual([
-      '此前 5 轮已滚出上下文。',
+      '此前 4 轮已滚出上下文。',
       '这些轮仍在账本里,可按消息 id 读(每行末尾的 #<id>)。',
       `- [${times[0]}] 用户: 第1轮 ${'y'.repeat(75)}… → 助手: ok1 #${ids[0]}`,
       `- [${times[1]}] 用户: 第2轮 → 助手: ok2 #${ids[1]}`,
       `- [${times[2]}] 用户: 第3轮 → 助手: ok3 (工具 1 次) #${ids[2]}`,
       `- [${times[3]}] 用户: 第4轮 → 助手: ok4 #${ids[3]}`,
-      `- [${times[4]}] 用户: 第5轮 → 助手: ok5 #${ids[4]}`,
     ])
-    expect(new Set(times.slice(0, 5)).size).toBe(5)
+    expect(new Set(times.slice(0, 4)).size).toBe(4)
     const compacted = (await session.records()).filter((r) => r.type === 'session/compacted').map((r) => r.data)
-    const turn5 = fold.messages.filter((m) => m.role === 'assistant')[4]
-    expect(compacted).toEqual([{ throughMessageId: turn5.id, summary, by: 'ext:history-compact' }])
+    const turn4 = fold.messages.filter((m) => m.role === 'assistant')[3]
+    expect(compacted).toEqual([{ throughMessageId: turn4.id, summary, by: 'ext:history-compact' }])
     expect(await ownRecords(session)).toEqual([])
 
     const afterCompact = world.fake.requests.at(-1)!
     const users = afterCompact.messages.filter((m) => m.role === 'user').map(text)
     expect(users[0]).toBe(summary)
-    expect(users.slice(1).map((u) => u.split('\n')[0])).toEqual(['第6轮', '第7轮', '第8轮', '第9轮'])
+    expect(users.slice(1).map((u) => u.split('\n')[0])).toEqual(['第5轮', '第6轮', '第7轮', '第8轮', '第9轮'])
     const usage = (await session.records()).filter((r) => r.type === 'request/response').at(-1)?.data as { usage: { inputTokens: number } }
     expect(usage.usage.inputTokens).toBeLessThanOrEqual(8_000 * 0.4)
     expect(auxPurposes()).toEqual([])
@@ -128,8 +127,8 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     const [summary, ...more] = await summaries(session)
     expect(more).toEqual([])
     const lines = summary.split('\n')
-    expect(lines[0]).toBe('此前 5 轮已滚出上下文。')
-    expect(lines.slice(2).map((line) => line.split(' 用户: ')[1]?.split(' → ')[0])).toEqual([`第1轮 ${'y'.repeat(75)}…`, '第2轮', '第3轮', '第4轮', '第5轮'])
+    expect(lines[0]).toBe('此前 4 轮已滚出上下文。')
+    expect(lines.slice(2).map((line) => line.split(' 用户: ')[1]?.split(' → ')[0])).toEqual([`第1轮 ${'y'.repeat(75)}…`, '第2轮', '第3轮', '第4轮'])
     expect(summary).not.toContain('分支')
   })
 
@@ -182,7 +181,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
 
   it('滚到只剩最近 4 轮时在低线之上、高线之下:照常发,目录照记 —— 低线是目标不是要求', async () => {
     const session = await world.sessions.create({ kind: 'project', workdir: world.workdir })
-    expect(await bigLastTurn(session, 2_042)).toEqual({ outcome: 'completed', sentForLast: 1 })
+    expect(await bigLastTurn(session, 1_800)).toEqual({ outcome: 'completed', sentForLast: 1 })
     const [summary, ...more] = await summaries(session)
     expect(more).toEqual([])
     expect(summary.split('\n')).toHaveLength(4)

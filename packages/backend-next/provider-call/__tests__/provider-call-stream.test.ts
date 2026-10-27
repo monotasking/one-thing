@@ -9,6 +9,7 @@ import { SIGNAL_BATCH_MS } from '@onething/backend-next/signal'
 import { buildWorld, type World } from '../../session/__tests__/session-world.js'
 import { ProviderHttpError } from '@onething/backend-next/provider'
 import { PART_CHUNK_SIGNAL, isModelGone, type PartChunkSignal } from '../provider-call-stream.js'
+import { charsPerTokenFallback, countRequestTokens } from '@onething/contract/token-count'
 
 let world: World | null = null
 afterEach(async () => {
@@ -196,5 +197,23 @@ describe('厂商说没有这个模型', () => {
       http(400, 'reasoning_content in the thinking mode must be passed back to the API'),
       new Error('Model Not Exist'),
     ].map(isModelGone)).toEqual([false, false, false, false, false, false, false])
+  })
+})
+
+describe('上下文计数', () => {
+  it('投影 = 上一次真实输入 + 新加内容的同源估算;发回给模型的思考也计进去', async () => {
+    world = await buildWorld()
+    const session = await world.sessions.create({ id: 'tokens' })
+    world.fake.script([{ parts: [{ kind: 'reasoning', text: '想'.repeat(400) }, { kind: 'text', text: '好' }] }])
+    await session.send({ text: '第一句' })
+    await session.idle()
+    const last = world.fake.requests.at(-1)!
+    const count = { system: '', tools: [], count: charsPerTokenFallback }
+    const without = countRequestTokens({ ...count, messages: last.messages })
+    const withReasoning = countRequestTokens({
+      ...count,
+      messages: [...last.messages, { id: 'reasoning-1', role: 'assistant' as const, content: [{ kind: 'reasoning' as const, text: 'R'.repeat(4_000) }] }],
+    })
+    expect(withReasoning - without).toBeGreaterThan(1_000)
   })
 })

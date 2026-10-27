@@ -1,5 +1,6 @@
 import type { BudgetSegment, RequestBudget, Usage } from '@onething/contract/session-records'
 import type { ModelContentPart, ModelMessage, PartKind, RequestAfter, RequestAttribution, RequestBefore, RequestParams, ToolSpec } from '@onething/contract/stages'
+import { IMAGE_TOKENS_EACH, charsPerTokenFallback, countRequestTokens, documentTokensOf } from '@onething/contract/token-count'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -20,11 +21,7 @@ export interface ModelStreamInput {
   readonly attribution?: RequestAttribution
 }
 
-const FALLBACK_CHARS_PER_TOKEN = 4
 const FALLBACK_METHOD = 'chars/4'
-const IMAGE_TOKENS_EACH = 1_600
-const DOCUMENT_TOKENS_PER_UNIT = 3_000
-const DOCUMENT_UNIT_BYTES = 100 * 1024
 const NOT_ABOUT_THE_MODEL = new Set([401, 402, 403, 429])
 const MODEL_GONE_MARKERS: readonly RegExp[] = [
   /model[_\s-]?not[_\s-]?(found|exists?)\b/i,
@@ -192,7 +189,15 @@ export class ModelCalls {
   async complete(input: CompleteInput, ctx: StageContext): Promise<{ text: string; usage: Usage; finish: ProviderStreamResult['finish'] }> {
     const provider = this.options.providers.get(ctx.spaceId, input.providerId)
     const texts: string[] = []
-    const sink = { partStart: () => {}, chunk: () => {}, partEnd: (_index: number, content: string) => { texts.push(content) } }
+    // `Completion.text` 是**回答正文**:思考 / 工具参数是模型的过程,不是答案。小模型(尤其
+    // 被当辅助模型用的思考款)会先吐 reasoning 再吐 text,从前这里把两段拼在一起,标题 /
+    // 翻译 / 审查就拿到了「我们需要回答……」那类思考。按 part 的种类只收 text。
+    const kinds = new Map<number, PartKind>()
+    const sink = {
+      partStart: (index: number, kind: PartKind) => { kinds.set(index, kind) },
+      chunk: () => {},
+      partEnd: (index: number, content: string) => { if ((kinds.get(index) ?? 'text') === 'text') texts.push(content) },
+    }
     const params = input.params ?? {}
     const result = await provider.streamTurn({ modelId: input.modelId, system: input.system, messages: input.messages, tools: [], params, signal: input.signal ?? new AbortController().signal }, sink)
       .catch((err: unknown) => { throw this.explained(err, ctx.spaceId, input.providerId, input.modelId) })
@@ -215,22 +220,16 @@ function hasStatus(err: unknown): err is Error & { status: number } {
 }
 
 function buildBudget(request: RequestBefore, attribution: RequestAttribution | undefined, tokenizer: Tokenizer | null, calibration: number): { budget: RequestBudget; rawTokens: number } {
-  const count = tokenizer === null ? (text: string): number => Math.ceil(text.length / FALLBACK_CHARS_PER_TOKEN) : (text: string): number => tokenizer.count(text)
-  let rawTokens = 0
+  const count = tokenizer === null ? charsPerTokenFallback : (text: string): number => tokenizer.count(text)
   const segment = (group: BudgetSegment['group'], name: string, text: string, origin?: string): BudgetSegment => {
-    const raw = count(text)
-    rawTokens += raw
-    return { group, name, chars: text.length, tokens: Math.ceil(raw * calibration), ...(origin === undefined ? {} : { origin }) }
+    return { group, name, chars: text.length, tokens: Math.ceil(count(text) * calibration), ...(origin === undefined ? {} : { origin }) }
   }
   const systemParts = attribution !== undefined && attribution.system.map((s) => s.text).join('\n\n') === request.system
     ? attribution.system
     : [{ name: 'system', text: request.system }]
   const segments: BudgetSegment[] = systemParts.map((part) => segment('system', part.name, part.text))
   for (const tool of request.tools) segments.push(segment('tools', tool.name, JSON.stringify({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema }), tool.origin))
-  const estimated = (name: string, chars: number, raw: number): BudgetSegment => {
-    rawTokens += raw
-    return { group: 'attachments', name, chars, tokens: Math.ceil(raw * calibration) }
-  }
+  const estimated = (name: string, chars: number, raw: number): BudgetSegment => ({ group: 'attachments', name, chars, tokens: Math.ceil(raw * calibration) })
   const history = new Map<string, string[]>()
   const attachments: BudgetSegment[] = []
   for (const message of request.messages) {
@@ -239,13 +238,13 @@ function buildBudget(request: RequestBefore, attribution: RequestAttribution | u
     else history.set(message.role, [...(history.get(message.role) ?? []), text])
     for (const part of message.content) {
       if (part.kind === 'image') attachments.push(estimated(part.name, part.data.length, IMAGE_TOKENS_EACH))
-      else if (part.kind === 'document') attachments.push(estimated(part.name, part.data.length, documentTokens(part.data)))
+      else if (part.kind === 'document') attachments.push(estimated(part.name, part.data.length, documentTokensOf(part.data)))
     }
   }
   for (const [role, texts] of history) segments.push(segment('history', role, texts.join('\n')))
   segments.push(...attachments)
   return {
-    rawTokens,
+    rawTokens: countRequestTokens({ system: request.system, systemParts: systemParts.map((part) => part.text), messages: request.messages, tools: request.tools, count }),
     budget: {
       method: tokenizer?.method ?? FALLBACK_METHOD,
       segments,
@@ -262,8 +261,4 @@ function contentText(content: readonly ModelContentPart[]): string {
 
 function isAttachmentBytes(part: ModelContentPart): boolean {
   return part.kind === 'image' || part.kind === 'document'
-}
-
-function documentTokens(data: string): number {
-  return Math.ceil((Buffer.byteLength(data, 'base64') / DOCUMENT_UNIT_BYTES) * DOCUMENT_TOKENS_PER_UNIT)
 }

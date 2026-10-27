@@ -1,7 +1,6 @@
 import { branchTimeline } from '@onething/contract/session-branch'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import type { Gauge } from './history-compact-gauge.js'
 import { KEEP_LAST_TURNS, compactedMessage, isSummary, landableOf, messageText, rollOut, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
 
 export const SUMMARY_MAX_TOKENS = 8_192
@@ -29,15 +28,15 @@ export interface SummaryInput {
   readonly contextWindow: number
   readonly maxOutputTokens: number
   readonly threshold: number
-  readonly fallbackFixed: number
+  readonly project: (messages: readonly ModelMessage[]) => number
 }
 
-export async function compactBySummary(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<Compaction | undefined> {
-  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < input.contextWindow * input.threshold) return undefined
-  return compactBySummaryNow(api, gauge, input)
+export async function compactBySummary(api: ExtensionApi, input: SummaryInput): Promise<Compaction | undefined> {
+  if (input.project(input.messages) < input.contextWindow * input.threshold) return undefined
+  return compactBySummaryNow(api, input)
 }
 
-export async function compactBySummaryNow(api: ExtensionApi, gauge: Gauge, input: SummaryInput): Promise<Compaction> {
+export async function compactBySummaryNow(api: ExtensionApi, input: SummaryInput): Promise<Compaction> {
   const line = input.contextWindow * input.threshold
   const { lead, turns } = splitTurns(input.messages, landableOf(branchTimeline(await api.sessions.get(input.sessionId), input.branchId)))
   const { rolled, kept, throughMessageId } = rollOut(turns, rollableCount(turns, input.threshold))
@@ -59,6 +58,6 @@ export async function compactBySummaryNow(api: ExtensionApi, gauge: Gauge, input
     throw new Error(`压缩失败:摘要请求没有成功(${err instanceof Error ? err.message : String(err)})`)
   }
   if (summary.length === 0) throw new Error('压缩失败:摘要请求回了空内容')
-  if (gauge.project(input.sessionId, [compactedMessage(labeled(summary)), ...keptMessages], input.fallbackFixed) >= line) throw new Error(`压缩失败:压缩后最近 ${KEEP_LAST_TURNS} 轮加摘要仍超出模型窗口的 ${Math.round(input.threshold * 100)}%,请新开会话`)
+  if (input.project([compactedMessage(labeled(summary)), ...keptMessages]) >= line) throw new Error(`压缩失败:压缩后最近 ${KEEP_LAST_TURNS} 轮加摘要仍超出模型窗口的 ${Math.round(input.threshold * 100)}%,请新开会话`)
   return { throughMessageId, summary: labeled(summary) }
 }

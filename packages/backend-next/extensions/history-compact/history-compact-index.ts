@@ -3,7 +3,6 @@ import { branchTimeline, type TimelineUser } from '@onething/contract/session-br
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
-import { estimateMessages, type Gauge } from './history-compact-gauge.js'
 import type { IndexLines } from './history-compact-settings.js'
 import { KEEP_LAST_TURNS, attachmentLabel, compactedMessage, landableOf, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
 
@@ -112,7 +111,7 @@ export interface IndexInput {
   readonly messages: readonly ModelMessage[]
   readonly contextWindow: number
   readonly lines: IndexLines
-  readonly fallbackFixed: number
+  readonly project: (messages: readonly ModelMessage[]) => number
 }
 
 interface RollCandidate {
@@ -121,30 +120,29 @@ interface RollCandidate {
   readonly projected: number
 }
 
-export async function compactByIndex(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<Compaction | undefined> {
-  if (gauge.project(input.sessionId, input.messages, input.fallbackFixed) < input.contextWindow * input.lines.threshold) return undefined
-  const candidates = await rollCandidates(api, gauge, input)
+export async function compactByIndex(api: ExtensionApi, input: IndexInput): Promise<Compaction | undefined> {
+  if (input.project(input.messages) < input.contextWindow * input.lines.threshold) return undefined
+  const candidates = await rollCandidates(api, input)
   const targetLine = input.contextWindow * input.lines.target
   return accepted(input, candidates.find((c) => c.projected <= targetLine) ?? candidates[candidates.length - 1])
 }
 
-export async function compactByIndexNow(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<Compaction> {
-  const candidates = await rollCandidates(api, gauge, input)
+export async function compactByIndexNow(api: ExtensionApi, input: IndexInput): Promise<Compaction> {
+  const candidates = await rollCandidates(api, input)
   return accepted(input, candidates[candidates.length - 1])
 }
 
-async function rollCandidates(api: ExtensionApi, gauge: Gauge, input: IndexInput): Promise<RollCandidate[]> {
+async function rollCandidates(api: ExtensionApi, input: IndexInput): Promise<RollCandidate[]> {
   const fold = await api.sessions.get(input.sessionId)
   const timeline = branchTimeline(fold, input.branchId)
   const { turns } = splitTurns(input.messages, landableOf(timeline))
   const rollable = rollableCount(turns, input.lines.threshold)
   const sessionTurns = turnsOf(timeline)
   const summary = await priorSummary(api, input.sessionId, sessionTurns)
-  const turnEstimates = turns.map((t) => estimateMessages(t.messages))
   return Array.from({ length: rollable }, (_, i): RollCandidate => {
     const text = renderIndex(buildIndex(sessionTurns, turnsThrough(sessionTurns, turns[i].throughMessageId), summary))
-    const keptEstimate = turnEstimates.slice(i + 1).reduce((n, e) => n + e, 0)
-    return { throughMessageId: turns[i].throughMessageId, summary: text, projected: gauge.projectEstimate(input.sessionId, estimateMessages([compactedMessage(text)]) + keptEstimate, input.fallbackFixed) }
+    const messages = [compactedMessage(text), ...turns.slice(i + 1).flatMap((turn) => turn.messages)]
+    return { throughMessageId: turns[i].throughMessageId, summary: text, projected: input.project(messages) }
   })
 }
 
