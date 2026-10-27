@@ -851,6 +851,52 @@ function SidebarTree({
    */
 
   /*
+   * ── 排序动画(FLIP,2026-10-27)────────────────────────────────────────────
+   * 发一条消息 / 换一次排序,行会换位置。瞬移看起来像「列表崩了一下」,而滑过去
+   * 人能看到「它上去了」。
+   *
+   * 做法是经典的 FLIP:渲染前记每行的 `offsetTop`,渲染后比 —— 位置变了的先
+   * `translateY(旧 - 新)` 挪回旧位置,下一帧放开过渡回到 0。
+   * 三条硬约束:
+   *  · **只动 `transform`**(不碰布局,见 ui-state skill 第 10 条);
+   *  · **新出现 / 消失的行不滑**(`before === undefined` 直接跳过)—— 进场从别处
+   *    飞过来是错的语言;
+   *  · **首次挂载不滑**(表空 → 全算「新出现」)。
+   */
+  const prevTops = useRef(new Map<string, number>())
+
+  useLayoutEffect(() => {
+    const tree = treeRef.current
+    if (!tree) return
+    const rows = [...tree.querySelectorAll<HTMLElement>('[data-session-id]')]
+    const next = new Map<string, number>()
+    for (const row of rows) {
+      const id = row.dataset.sessionId
+      if (!id) continue
+      const top = row.offsetTop
+      next.set(id, top)
+      const before = prevTops.current.get(id)
+      if (before === undefined || before === top) continue
+      const dy = before - top
+      row.style.transition = 'none'
+      row.style.transform = `translateY(${dy}px)`
+      requestAnimationFrame(() => {
+        row.style.transition = 'transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1)'
+        row.style.transform = ''
+      })
+      row.addEventListener(
+        'transitionend',
+        () => {
+          row.style.transition = ''
+          row.style.transform = ''
+        },
+        { once: true },
+      )
+    }
+    prevTops.current = next
+  })
+
+  /*
    * hover 那块膜的落点。**已选中的那条不叠 hover 底**(2026-10-27 用户):
    * 「我在哪儿」不该被「我要去哪儿」盖住 —— 那两句话指的是同一个地方时,
    * 再亮一层只会让人以为选中变了。⋯ 按钮照常出现(它不走这条路)。

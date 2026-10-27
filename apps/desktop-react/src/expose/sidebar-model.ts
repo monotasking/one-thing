@@ -25,6 +25,20 @@ import { relativeTime, type RelativeTimeLabel } from './transitions'
 export type SidebarMode = 'chat' | 'coding'
 
 /** 一张卡片归哪种模式;线程(带父项目)不进侧栏,答 `null`。 */
+/**
+ * **列表拿哪一格当「最近活动」**(2026-10-27)。
+ *
+ * 读 `lastUserMessageAt`,不是 `updatedAt`:后者会被账本里**任何**一条记录推高
+ * (`run/end`、`permission/waived`、改名……),于是 AI 每回一句,那条会话就在组内
+ * 重排一次、还可能跨过「今天 / 昨天」的边界(用户:「AI 在回复的过程中它也会来回
+ * 上下排序」)。
+ *
+ * 没发过消息(新建)按 `createdAt` 兜底 —— 它不该掉到最底下。
+ */
+export function activityOf(card: SidebarCard): number {
+  return card.lastUserMessageAt ?? card.createdAt
+}
+
 export function sidebarModeOf(card: SidebarCard): SidebarMode | null {
   if (card.parentId !== null) return null
   return card.kind === 'chat' ? 'chat' : 'coding'
@@ -117,12 +131,12 @@ export function chatSections(
   for (const card of cards) {
     if (sidebarModeOf(card) !== 'chat' || !visibleIn(card, options.spaceId)) continue
     if (!matchesQuery(card.title, options.query)) continue
-    const row: SidebarRow = { id: card.id, card, at: card.updatedAt, light: null }
+    const row: SidebarRow = { id: card.id, card, at: activityOf(card), light: null }
     if (card.pinned) {
       buckets.pinned.push(row)
       continue
     }
-    const days = dayDistance(card.updatedAt, options.now)
+    const days = dayDistance(activityOf(card), options.now)
     buckets[days <= 0 ? 'today' : days === 1 ? 'yesterday' : 'earlier'].push(row)
   }
   return CHAT_SECTION_IDS.filter((id) => buckets[id].length > 0).map((id) => ({
@@ -174,7 +188,7 @@ export function projectRows(
     rows.push({
       id: card.id,
       card,
-      at: Math.max(card.updatedAt, threadAt.get(card.id) ?? 0),
+      at: Math.max(activityOf(card), threadAt.get(card.id) ?? 0),
       light: projectLight(statusesOf(options.threads.get(card.id))),
     })
   }
@@ -199,7 +213,7 @@ export function codingGroups(
     if (card.kind !== 'coding' || sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
     if (card.workdir === null || !listed.has(card.workdir)) continue
     const rows = rowsByDir.get(card.workdir) ?? []
-    rows.push({ id: card.id, card, at: card.updatedAt, light: null })
+    rows.push({ id: card.id, card, at: activityOf(card), light: null })
     rowsByDir.set(card.workdir, rows)
   }
   const groups: DirGroup[] = []
@@ -225,7 +239,7 @@ export function dirsByRecentUse(
   const used = new Map<string, number>()
   for (const card of cards) {
     if (card.kind !== 'coding' || card.parentId !== null || card.archived || card.workdir === null) continue
-    used.set(card.workdir, Math.max(used.get(card.workdir) ?? 0, card.updatedAt))
+    used.set(card.workdir, Math.max(used.get(card.workdir) ?? 0, activityOf(card)))
   }
   const recency = (dir: SidebarDir) => Math.max(used.get(dir.path) ?? 0, dir.activeAt || 0, dir.addedAt ?? 0)
   return [...dirs]

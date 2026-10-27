@@ -36,6 +36,9 @@ function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
     channel: false,
     createdAt: at(1),
     updatedAt: at(24, 9),
+    /* 排序/分组读的是 `lastUserMessageAt`(2026-10-27 起)。夹具里它默认跟着
+     * `updatedAt` 走 —— 用例改日期时只改 `updatedAt`,不必逐处补第二格。 */
+    lastUserMessageAt: patch.updatedAt ?? at(24, 9),
     lastSeq: 1,
     ...patch,
   }

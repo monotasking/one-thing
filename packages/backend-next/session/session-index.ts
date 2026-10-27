@@ -15,7 +15,7 @@ export function cardOf(row: SessionIndexRow): SessionCard {
   const { meta } = row
   return {
     id: meta.id, kind: meta.kind, spaceId: meta.spaceId, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
-    providerId: meta.providerId, modelId: meta.modelId, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastSeq: row.lastSeq,
+    providerId: meta.providerId, modelId: meta.modelId, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastUserMessageAt: meta.lastUserMessageAt ?? null, lastSeq: row.lastSeq,
   }
 }
 

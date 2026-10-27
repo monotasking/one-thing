@@ -119,6 +119,8 @@ export function sidebarCardOf(card: SessionCard): SidebarCard {
     channel: card.channel !== null,
     createdAt: card.createdAt ?? 0,
     updatedAt: card.updatedAt ?? card.createdAt ?? 0,
+    /* 没发过消息就是 null —— 排序按 `createdAt` 兜底,分组按「今天」兜底。 */
+    lastUserMessageAt: card.lastUserMessageAt ?? null,
     lastSeq: card.lastSeq,
   }
 }
@@ -137,6 +139,7 @@ function cardOfMeta(meta: FoldedMeta, lastSeq: number, previous: SidebarCard | u
     channel: meta.channel !== undefined || (previous?.channel ?? false),
     createdAt: meta.createdAt ?? previous?.createdAt ?? 0,
     updatedAt: meta.updatedAt ?? previous?.updatedAt ?? 0,
+    lastUserMessageAt: meta.lastUserMessageAt ?? previous?.lastUserMessageAt ?? null,
     lastSeq,
   }
 }

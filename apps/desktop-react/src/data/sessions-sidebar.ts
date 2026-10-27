@@ -37,7 +37,15 @@ export interface SidebarCard {
   /** 接 IM 的渠道会话(卡片上 `channel` 不为空)。 */
   readonly channel: boolean
   readonly createdAt: number
+  /** 账本最后被写的时刻。**它回答「有人动过这条账」,不回答「人最近说了话」**。 */
   readonly updatedAt: number
+  /**
+   * **用户最后一次发消息的时刻**(2026-10-27)。列表的排序与「今天 / 昨天」分组读它 ——
+   * `updatedAt` 会被 `run/end`、`permission/waived`、改名这些推高,于是 AI 每回一句,
+   * 前端就把那条会话在组内重排一次(用户:「AI 在回复的过程中它也会来回上下排序」)。
+   * 从没发过消息的为 `null`。
+   */
+  readonly lastUserMessageAt?: number | null
   /** 折到的最后一条账本记录的 seq(推送接不接得上、页与推送谁新,都按它判)。 */
   readonly lastSeq: number
 }

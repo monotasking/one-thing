@@ -55,6 +55,13 @@ export const sessionCardSchema = z.object({
   deleted: z.boolean(),
   createdAt: z.number().nullable(),
   updatedAt: z.number().nullable(),
+  /*
+   * **用户最后一次发消息的时刻**(2026-10-27)。列表的排序与「今天 / 昨天」分组都读它 ——
+   * `updatedAt` 会被账本里任何一条记录推高(`run/end`、`permission/waived`、改名……),
+   * 于是 AI 每回复一次,前端就把那条会话在组内重排一次。
+   * 从没发过消息的为 `null`(新建会话按 `createdAt` 兜底)。
+   */
+  lastUserMessageAt: z.number().nullable().optional(),
   lastSeq: z.number(),
   match: pickMatchSchema.optional(),
 })
