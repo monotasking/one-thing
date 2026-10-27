@@ -27,6 +27,7 @@ import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
 import { terminalExtension } from './terminal/terminal-extension.js'
 import { timerExtension } from './timer/timer-extension.js'
+import { toolCallExtension } from './tool-call/tool-call-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
 import { translateExtension } from './translate/translate-extension.js'
 import { translateReviewExtension } from './translate-review/translate-review-extension.js'
@@ -60,6 +61,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   gitExtension,
   projectInstructionsExtension,
   costExtension,
+  toolCallExtension,
   autoTitleExtension,
   translateExtension,
   toolReviewExtension,

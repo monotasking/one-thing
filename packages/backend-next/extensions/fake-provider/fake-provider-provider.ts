@@ -19,11 +19,14 @@ export interface FakeScriptedResponse {
   readonly fail?: { readonly name: string; readonly message: string }
 }
 
+export type FakeResponder = (request: ProviderStreamRequest) => FakeScriptedResponse | undefined
+
 export class FakeProvider extends Provider {
   readonly id = 'fake'
   readonly capabilities: ProviderCapabilities = { tools: true, reasoning: true, imageOutput: false }
   readonly requests: ProviderStreamRequest[] = []
   private readonly queue: FakeScriptedResponse[] = []
+  private responder: FakeResponder | null = null
 
   constructor(private readonly clock: FakeClock) {
     super()
@@ -31,6 +34,14 @@ export class FakeProvider extends Provider {
 
   script(responses: readonly FakeScriptedResponse[]): void {
     this.queue.push(...responses)
+  }
+
+  /**
+   * 按请求决定回答(测试用):返回 `undefined` 的请求照旧走 `script` 队列 / 回显。
+   * 并发请求(主回复与辅助模型)用脚本队列排不出确定次序时,用这一口按 system 之类的事实分流。
+   */
+  respond(responder: FakeResponder | null): void {
+    this.responder = responder
   }
 
   catalog(): readonly ModelInfo[] {
@@ -46,7 +57,7 @@ export class FakeProvider extends Provider {
 
   async streamTurn(request: ProviderStreamRequest, sink: ProviderSink): Promise<ProviderStreamResult> {
     this.requests.push(request)
-    const scripted = this.queue.shift() ?? echoResponse(request)
+    const scripted = this.responder?.(request) ?? this.queue.shift() ?? echoResponse(request)
     if (scripted.fail) {
       const error = new Error(scripted.fail.message)
       error.name = scripted.fail.name

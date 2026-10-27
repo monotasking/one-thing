@@ -1,0 +1,180 @@
+/* 「工具调用模型」详情:总配置一块、按扩展一块;每个消费者一条可展开的行。 */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.feedback {
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+}
+
+.block {
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-bottom: var(--bw-1) solid var(--line-1);
+}
+
+.title {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.hint {
+  margin-top: 2px;
+  font-size: var(--fs-hint);
+  color: var(--text-3);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 220px);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--tool-row-h);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.row + .row {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+.rowWords {
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.rowHint {
+  margin-top: 1px;
+  font-size: var(--fs-hint);
+  color: var(--text-3);
+}
+
+.control {
+  width: 100%;
+}
+
+.note {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-hint);
+  color: var(--text-3);
+}
+
+.note:first-child {
+  padding-top: var(--sp-3);
+}
+
+.consumers {
+  display: flex;
+  flex-direction: column;
+}
+
+.consumer + .consumer {
+  border-top: var(--bw-1) solid var(--line-1);
+}
+
+.consumerHead {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--tool-row-h);
+  padding: var(--sp-2) var(--sp-3);
+  text-align: left;
+  color: var(--text-1);
+}
+
+.consumerHead:hover {
+  background: var(--st-hover);
+}
+
+.consumerHead:focus-visible {
+  outline: var(--focus-ring-w) solid var(--focus-ring-color);
+  outline-offset: calc(-1 * var(--focus-ring-w));
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+.consumerLabel {
+  font-size: var(--fs-label);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.consumerSummary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-hint);
+  color: var(--text-3);
+}
+
+.source {
+  font-size: var(--fs-hint);
+  color: var(--text-3);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-1);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.consumerBody {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--sp-3) var(--sp-3) calc(var(--sp-3) + 24px);
+}
+
+.consumerFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-top: var(--sp-2);
+}
+
+.consumerFoot .note {
+  padding: 0;
+}
+
+@container settings (max-width: 560px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .consumerHead {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+
+  .consumerSummary {
+    display: none;
+  }
+}

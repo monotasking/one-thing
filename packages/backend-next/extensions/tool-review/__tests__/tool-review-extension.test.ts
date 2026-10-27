@@ -5,11 +5,12 @@ import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension } from '@onething/backend-next/extension'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
+import { toolCallExtension } from '../../tool-call/tool-call-extension.js'
 import { REVIEW_SYSTEM, parseVerdict, toolReviewExtension } from '../tool-review-extension.js'
 
 let world: World
 beforeEach(async () => {
-  world = await buildWorld({ extensions: [toolReviewExtension] })
+  world = await buildWorld({ extensions: [toolCallExtension, toolReviewExtension] })
   await world.settings.patch('tool-review', { enabled: true })
 })
 afterEach(async () => { await world.dispose() })
@@ -128,4 +129,21 @@ describe('工具前审查扩展', () => {
     expect(parseVerdict('DANGER')).toEqual({ safe: false, reason: '审查员判为危险' })
     expect(parseVerdict('我觉得还行吧')).toEqual({ safe: false, reason: '审查结论不可读:我觉得还行吧' })
   })
+
+  it('启用了工具调用模型时,审查请求的 provider / model / 思考档由它决定', async () => {
+    await world.settings.patch('tool-call', { providerId: 'fake', modelId: 'fake-counted', thinking: 'low' }, 'default')
+    world.fake.script([
+      { toolCalls: [{ id: 'w1', name: 'write', args: { path: 'a.txt', content: 'x' } }] },
+      { parts: [{ kind: 'text', text: 'SAFE' }] },
+      { parts: [{ kind: 'text', text: '写了' }] },
+    ])
+    const session = await world.sessions.create({ workdir: world.workdir })
+    await session.send({ text: '写 a.txt' })
+    await session.idle()
+    await world.host.settled()
+    const review = world.fake.requests.find((request) => request.system === REVIEW_SYSTEM)
+    expect(review?.modelId).toBe('fake-counted')
+    expect(review?.params.thinking).toBe('low')
+  })
+
 })

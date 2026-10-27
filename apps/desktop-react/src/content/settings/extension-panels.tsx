@@ -5,6 +5,7 @@ import type { SettingsPageId } from './pages'
 import { AgentRulesPanel } from './AgentRulesPanel'
 import { WechatPanel } from './WechatPanel'
 import { TimerPanel } from './TimerPanel'
+import { ToolCallPanel } from './ToolCallPanel'
 import { openTasks, showTasksScreen } from '../../tasks/tasks-view'
 
 /**
@@ -31,6 +32,7 @@ export const EXTENSION_PANELS: readonly ExtensionPanel[] = [
   { extension: 'agent', render: () => <AgentRulesPanel /> },
   { extension: 'wechat', render: () => <WechatPanel /> },
   { extension: 'timer', render: () => <TimerPanel /> },
+  { extension: 'tool-call', render: () => <ToolCallPanel /> },
   { extension: 'translate-review', render: () => <StartTaskLink kind="translate-review" /> },
 ]
 
