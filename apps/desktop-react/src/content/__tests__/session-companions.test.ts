@@ -20,6 +20,7 @@ import { diffRef } from '../kinds/diff-ref'
 import { fileRef } from '../viewer/open-target'
 import {
   companionEnvOf,
+  companionScopeOf,
   scheduleCompanionSwap,
   startCompanionUpkeep,
   stopCompanionUpkeep,
@@ -32,9 +33,10 @@ import type { PaneNode } from '../../workbench/tree'
  * `apps/desktop-react/docs/session-continuity-2026-09.md` §3)。
  *
  * 收 / 放 / 继承那四条规则在 `workbench/__tests__/companions.test.ts`(那一组里
- * 一个「目录」「文件」的字都没有)。这一组只问**这一侧**答的那两句:
- *  ① 进场那条会话的 workdir 是哪一个(`companionEnvOf` 读的是会话名册);
- *  ② 换的那一拍排在微任务里,一拍里连换两次只跑一遍(起点是第一个 from)。
+ * 一个「目录」「文件」的字都没有)。这一组问**这一侧**答的三句:
+ *  ① 进场那条会话的 workdir / 作用域是哪一个(`companionEnvOf` 读的是会话名册);
+ *  ② 同一个 workdir 切会话不收不放,不同 workdir 才收放(2026-10-27);
+ *  ③ 换的那一拍排在微任务里,一拍里连换两次只跑一遍(起点是第一个 from)。
  */
 
 const A = 'os-provider'
@@ -88,55 +90,38 @@ afterEach(() => {
   useSessionsSource.getState().reset()
 })
 
-describe('companionEnvOf:workdir 从会话名册上取', () => {
-  it('绑了工作目录的会话答那个目录,没绑的答 null', () => {
-    expect(companionEnvOf(A)).toEqual({ sessionId: A, workdir: ONETHING_DIR })
-    expect(companionEnvOf(OTHER).workdir).toBe(TRANSREADER_DIR)
+describe('companionEnvOf:workdir 与作用域', () => {
+  it('绑了工作目录的会话答那个目录;**同一个 workdir 共用一个 scope**', () => {
+    expect(companionEnvOf(A)).toEqual({
+      sessionId: A,
+      workdir: ONETHING_DIR,
+      scope: companionScopeOf(A, ONETHING_DIR),
+    })
+    expect(companionEnvOf(B).scope).toBe(companionEnvOf(A).scope)
+    expect(companionEnvOf(OTHER).scope).toBe(companionScopeOf(OTHER, TRANSREADER_DIR))
     // 名册上没有它(刚删 / 还没到)= 没有 workdir,于是什么都不继承。
-    expect(companionEnvOf('ghost')).toEqual({ sessionId: 'ghost', workdir: null })
-    expect(companionEnvOf('')).toEqual({ sessionId: '', workdir: null })
+    expect(companionEnvOf('ghost')).toEqual({ sessionId: 'ghost', workdir: null, scope: 'session:ghost' })
+    expect(companionEnvOf('')).toEqual({ sessionId: '', workdir: null, scope: '' })
   })
 })
 
-describe('scheduleCompanionSwap:排在微任务里', () => {
-  it('目录跟着换会话走:甲的收进账,乙拿到它自己 workdir 的那一棵', async () => {
+describe('scheduleCompanionSwap:按作用域收放', () => {
+  it('同一个 workdir 的会话:**不收不放**,目录与文件原地不动', async () => {
     const host = leafIdOfSessionLeaf()
-    useWorkbenchStore.getState().openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+    const store = useWorkbenchStore.getState()
+    store.openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+    store.openRef(fileRef(`${ONETHING_DIR}/a.ts`), { region: CENTER_REGION, leafId: host })
+    const before = ids()
 
     scheduleCompanionSwap(A, B)
-    // **同步的那一拍什么都没发生** —— 那正是「排在微任务里」的可观测形。
-    expect(ids()).toContain(refId(dirRef(ONETHING_DIR)))
+    expect(ids()).toEqual(before)
     await settle()
-
-    expect(useWorkbenchStore.getState().sessionCompanions[A].seats.map((seat) => seat.ref))
-      .toEqual([dirRef(ONETHING_DIR)])
-    // 乙也在同一个仓里,所以继承出来的正好是同一棵 —— 这条同时钉着「同 workdir 只放一份」。
-    expect(ids().filter((id) => id === refId(dirRef(ONETHING_DIR)))).toHaveLength(1)
+    // scope 一样,账本一格都不写 —— 那几格本来就是这个工作目录的。
+    expect(useWorkbenchStore.getState().sessionCompanions).toEqual({})
+    expect(ids()).toEqual(before)
   })
 
-  /*
-   * 「改动」面(正本 `apps/desktop-react/docs/changes-panel-2026-09.md` §3.1)。
-   * C3 那句留账「`diff` 单例瓦留口」在这一条上还清:它与目录那一种走**同一条**
-   * 路(`companion.seed`),所以这一条与上面那一条形状逐字相同,只换一种内容 ——
-   * 而那正是「加一种伴随面 = 它自己那一格 `seed`,骨架零改动」的可观测形。
-   *
-   * **反证**:`content/kinds/diff.tsx` 的 `seed` 改成恒 `null` → 这一条当场红
-   * (乙那边一格都不开)。
-   */
-  it('改动面也继承:离场那条开着改动面 → 进场那条拿到**它自己 workdir** 的那一份', async () => {
-    const host = leafIdOfSessionLeaf()
-    useWorkbenchStore.getState().openRef(diffRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
-
-    scheduleCompanionSwap(A, OTHER)
-    await settle()
-
-    // 甲那一份收进账;乙拿到的是**它自己那个仓**的改动面,不是甲那个。
-    expect(useWorkbenchStore.getState().sessionCompanions[A].seats.map((seat) => seat.ref))
-      .toEqual([diffRef(ONETHING_DIR)])
-    expect(ids()).toEqual([refId(sessionRefOf('')), refId(diffRef(TRANSREADER_DIR))])
-  })
-
-  it('文件不继承:切过去只剩目录', async () => {
+  it('不同 workdir:甲的收进账,乙**不自动**开目录 / 文件(seed 已退役)', async () => {
     const host = leafIdOfSessionLeaf()
     const store = useWorkbenchStore.getState()
     store.openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
@@ -144,7 +129,42 @@ describe('scheduleCompanionSwap:排在微任务里', () => {
 
     scheduleCompanionSwap(A, OTHER)
     await settle()
-    expect(ids()).toEqual([refId(sessionRefOf('')), refId(dirRef(TRANSREADER_DIR))])
+
+    const ledger = useWorkbenchStore.getState().sessionCompanions
+    expect(ledger[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref))
+      .toEqual([dirRef(ONETHING_DIR), fileRef(`${ONETHING_DIR}/a.ts`)])
+    // 乙的 workdir 没有别的东西可继承 —— 这正是「新建 / 切过去不要自动开目录」。
+    expect(ids()).toEqual([refId(sessionRefOf(''))])
+  })
+
+  it('切回旧 workdir:那几格按记录原位放回来', async () => {
+    const host = leafIdOfSessionLeaf()
+    const store = useWorkbenchStore.getState()
+    store.openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+    store.openRef(fileRef(`${ONETHING_DIR}/a.ts`), { region: CENTER_REGION, leafId: host })
+    const before = ids()
+
+    scheduleCompanionSwap(A, OTHER)
+    await settle()
+    scheduleCompanionSwap(OTHER, A)
+    await settle()
+
+    expect(ids()).toEqual(before)
+  })
+
+  it('改动面同理:不同 workdir 不自动开,切回去才回来', async () => {
+    const host = leafIdOfSessionLeaf()
+    useWorkbenchStore.getState().openRef(diffRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+
+    scheduleCompanionSwap(A, OTHER)
+    await settle()
+    expect(ids()).toEqual([refId(sessionRefOf(''))])
+    expect(useWorkbenchStore.getState().sessionCompanions[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref))
+      .toEqual([diffRef(ONETHING_DIR)])
+
+    scheduleCompanionSwap(OTHER, A)
+    await settle()
+    expect(ids()).toContain(refId(diffRef(ONETHING_DIR)))
   })
 
   it('一拍里连换两次:中间那条会话没人看见过,只跑一遍', async () => {
@@ -156,11 +176,11 @@ describe('scheduleCompanionSwap:排在微任务里', () => {
     await settle()
 
     const ledger = useWorkbenchStore.getState().sessionCompanions
-    // 起点是这一批的第一个 from —— 甲名下记着那棵目录树。
-    expect(ledger[A].seats.map((seat) => seat.ref)).toEqual([dirRef(ONETHING_DIR)])
-    // 中间那条**一个字都没记**:它从来没在屏幕上出现过。
-    expect(B in ledger).toBe(false)
-    expect(ids()).toEqual([refId(sessionRefOf('')), refId(dirRef(TRANSREADER_DIR))])
+    // 起点是这一批的第一个 from —— 甲那个 workdir 名下有那棵目录树。
+    expect(ledger[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref)).toEqual([dirRef(ONETHING_DIR)])
+    // 中间那条**没有多出一格账**:它与甲同一个 workdir,共用这一格。
+    expect(Object.keys(ledger)).toEqual([companionScopeOf(A, ONETHING_DIR)])
+    expect(ids()).toEqual([refId(sessionRefOf(''))])
   })
 
   it('from === to 压根不排', async () => {
@@ -172,30 +192,67 @@ describe('scheduleCompanionSwap:排在微任务里', () => {
 })
 
 describe('startCompanionUpkeep:会话被删 → 记录一起删', () => {
-  it('一发真的 `deleted` 走完整条路,那条会话的记录当场没了', async () => {
+  it('没有 workdir 的会话:删掉后它自己那份记录当场没了', async () => {
     await useSessionsSource.getState().start()
     const host = leafIdOfSessionLeaf()
     useWorkbenchStore.getState().openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
-    scheduleCompanionSwap(A, B)
+    // 随手记没有工作目录,作用域就是它自己的会话 id。
+    scheduleCompanionSwap('lo-notes', A)
     await settle()
-    expect(A in useWorkbenchStore.getState().sessionCompanions).toBe(true)
+    expect('session:lo-notes' in useWorkbenchStore.getState().sessionCompanions).toBe(true)
+
+    startCompanionUpkeep()
+    emitLifecycle?.({ type: 'deleted', sessionId: 'lo-notes', cascadedSessionIds: ['lo-notes'] })
+    expect('session:lo-notes' in useWorkbenchStore.getState().sessionCompanions).toBe(false)
+  })
+
+  it('同一个 workdir 还有别的会话时,那份记录不删', async () => {
+    await useSessionsSource.getState().start()
+    const host = leafIdOfSessionLeaf()
+    useWorkbenchStore.getState().openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+    scheduleCompanionSwap(A, OTHER)
+    await settle()
+    const scope = companionScopeOf(A, ONETHING_DIR)
+    expect(scope in useWorkbenchStore.getState().sessionCompanions).toBe(true)
 
     startCompanionUpkeep()
     emitLifecycle?.({ type: 'deleted', sessionId: A, cascadedSessionIds: [A] })
-    expect(A in useWorkbenchStore.getState().sessionCompanions).toBe(false)
+    // B 还在同一个 workdir,目录树继续归这个工作目录。
+    expect(scope in useWorkbenchStore.getState().sessionCompanions).toBe(true)
   })
 
   it('退役之后不再收 —— 模块级订阅的寿命是这个模块实例', async () => {
     await useSessionsSource.getState().start()
     const host = leafIdOfSessionLeaf()
     useWorkbenchStore.getState().openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
-    scheduleCompanionSwap(A, B)
+    scheduleCompanionSwap('lo-notes', A)
     await settle()
 
     startCompanionUpkeep()
     stopCompanionUpkeep()
-    emitLifecycle?.({ type: 'deleted', sessionId: A, cascadedSessionIds: [A] })
-    expect(A in useWorkbenchStore.getState().sessionCompanions).toBe(true)
+    emitLifecycle?.({ type: 'deleted', sessionId: 'lo-notes', cascadedSessionIds: ['lo-notes'] })
+    expect('session:lo-notes' in useWorkbenchStore.getState().sessionCompanions).toBe(true)
+  })
+})
+
+describe('工作目录变了:作用域跟着换', () => {
+  it('同一会话换到新 workdir:旧 workdir 收进账,新 workdir 从空开始', async () => {
+    await useSessionsSource.getState().start()
+    useExposeStore.setState({ envSessionId: A })
+    startCompanionUpkeep()
+    const host = leafIdOfSessionLeaf()
+    useWorkbenchStore.getState().openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
+
+    const next = useSessionsSource.getState().sessions.map((session) =>
+      session.id === A ? { ...session, projectId: '/Users/dev/code/another' } : session,
+    )
+    useSessionsSource.setState({ sessions: next })
+    await settle()
+
+    expect(useWorkbenchStore.getState().sessionCompanions[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref))
+      .toEqual([dirRef(ONETHING_DIR)])
+    // 新 workdir 没有记录,也不按种类继承 —— 一格都不开。
+    expect(ids()).toEqual([refId(sessionRefOf(''))])
   })
 })
 

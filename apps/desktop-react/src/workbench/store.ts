@@ -144,23 +144,32 @@ export interface WorkbenchFurniture {
    */
   recentRoots: string[]
   /**
-   * **每条会话的伴随面记录**(C3,设计 `session-continuity-2026-09.md` §3.2)。
+   * **每个伴随面作用域的记录**(C3,设计 `session-continuity-2026-09.md` §3.2;
+   * 2026-10-27 改成按作用域记)。
    *
-   * 键 = 会话 id;值 = 「它离场时挂着哪几格目录 / 文件、各在哪、最后看的是哪一格」。
+   * 键 = 作用域(有 workdir 的会话按 workdir 共用,没有的按会话 id;拼法只在
+   * `content/session-companions.ts` 的 `companionScopeOf`);值 = 「它离场时挂着
+   * 哪几格目录 / 文件 / 改动面、各在哪、最后看的是哪一格」。同一个 workdir 下的
+   * 所有会话因此共用一份 —— 切过去不重开,关一格也关的是这个工作目录的那一格。
    * 判词、形状与那几件纯函数在 `./companions.ts` 上。
    *
    * ── 它为什么是**家具**,而且**落盘** ────────────────────────────────────
    * `per-space.ts` 那句判据「它是不是**用户在这个空间里摆好的东西**」对它答的是
-   * **是**:「我在甲会话里翻着那棵目录树、停在那个文件上」正是他摆出来的东西,
+   * **是**:「我在这个工作目录里翻着那棵目录树、停在那个文件上」正是他摆出来的东西,
    * 而用户报的原话就是「切回去还能回到我看到哪个文件」——那句话跨一次重启同样成立
    * (与预览格那一格恰好相反:那一格的语义是「随手翻翻」,所以 `pick` 把它剥掉)。
    * 于是它与 `regions` 同一本账、同一次换装:换工作区 = 伴随面连同记录一起收放,
    * 与 dock-scope 的「全局瓦携带」互不相干(设计 §3.4 末条)。
    *
    * ── 「没有这一格」与「记着一张空表」是两句话 ──────────────────────────
-   * 前者 = 这条会话**从来没被收过**,进场时按**种类**继承(§3.3);
-   * 后者 = 它上次离场时伴随面被关光了,进场时**什么都不开**(§3.4「关掉一格
-   * 伴随面 = 切回来不会再冒出来」)。所以收那一下即使一格都没收到也照写一条空记录。
+   * 前者 = 这个作用域**从来没被收过**,进场时什么都不开;后者 = 它上次离场时伴随面
+   * 被关光了,进场时同样什么都不开。收那一下即使一格都没收到也照写一条空记录 ——
+   * 它挡住的是「以后按种类继承」那一条路。今天三种伴随面都不自述 `seed`,
+   * 所以「没记录」也不会自动开目录(2026-10-27 用户拍:新建会话不要自动开目录)。
+   *
+   * ── 旧档案 ─────────────────────────────────────────────────────────────
+   * 换成作用域键之前,这本账的键是会话 id。运行期第一次把某条旧会话当目标时会把它
+   * 那条旧记录认领到新作用域上(`swapCompanions` 里那段兼容),不再另开一次迁移。
    */
   sessionCompanions: CompanionLedger
 }
@@ -363,29 +372,37 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
    */
   setTabPinned(leafId: string, index: number, on: boolean): void
   /**
-   * **切会话那一拍:离场收、进场放**(C3,设计 §3.3)。全壳唯一一只。
+   * **切作用域那一拍:离场收、进场放**(C3,设计 §3.3;2026-10-27 改成按作用域)。
+   * 全壳唯一一只。
+   *
+   * `from` / `to` 都是**作用域键**,不是会话 id:同一个 workdir 的两条会话 scope
+   * 相同,这里直接当空动作 —— 目录 / 文件 / 改动面原地不动,这才是「同一个工作目录
+   * 的会话共享」。不同 workdir 才收放。
    *
    * 收 = 把树上所有**没被钉住**的伴随面连坐标记进 `sessionCompanions[from]`
    * (一格都没收到也照记一条空的 —— 那与「从来没记过」不是一句话),再从树上摘掉;
-   * 放 = `to` 有记录就逐格放回原区域原位次并点亮记着的那一格,没记录就**继承种类
-   * 不继承内容**(离场开着目录 → 给它开一格**它自己 workdir** 的目录;文件不继承;
-   * 没 workdir 就什么都不开)。**焦点一个字不动。**
+   * 放 = `to` 有记录就逐格放回原区域原位次并点亮记着的那一格,没记录就按种类
+   * 继承(今天三种伴随面都不自述 `seed`,所以实际什么都不开)。**焦点一个字不动。**
    *
    * `env` 由发起那一拍注入(`content/session-companions.ts` 从会话名册上取)——
    * 「那条会话的工作目录是什么」这件事住在数据源那一侧,与 `sweepRefs(alive)`
-   * 逐字同一条理由。
+   * 逐字同一条理由。`env.scope` 也是由那一侧算好的不透明键。
    *
    * 幂等:`from === to` 空动作;一格都没动、账也逐字没变时**引用恒等**(不 set)。
    */
   swapCompanions(from: string, to: string, env: CompanionEnv): void
   /**
-   * **这几条会话没了 —— 记录一起没**(设计 §3.4)。一条都没删到时引用恒等。
+   * **这几个作用域的记录没了**(设计 §3.4)。一条都没删到时引用恒等。
+   *
+   * 参数是作用域键(不是会话 id)。删会话那一拍只传「会话自己那一份」(没有
+   * workdir 的聊天);工作目录的上下文是**这个工作目录的 workspace**,最后一条
+   * 会话删了也留着,那一条判断在 `content/session-companions.ts` 的删会话接线里。
    *
    * 接的是「**真的被删**」那条接缝,不是「离开这个工作区」:后者只是把家具连同
    * 这张账一起收进 `byWorkspace`,切回去还要原样摊开(判词在
    * `data/sessions-source.onSessionsDeleted` 上)。
    */
-  forgetCompanions(sessionIds: readonly string[]): void
+  forgetCompanions(scopes: readonly string[]): void
   /** 记一条「最近打开过的目录」。已经在表上的提到最前;最多留 20 条。 */
   rememberRoot(path: string): void
   setFocusLeaf(leafId: string): void
@@ -1710,8 +1727,22 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             ? pruneRegions(withoutCompanionSeats(s.regions, taken.seats))
             : s.regions
 
-          // ② 进场放:有记录按记录,没记录按种类继承(`to` 是空串 = 什么都不放)。
-          const record = to ? s.sessionCompanions[to] : undefined
+          /*
+           * ② 进场放:有记录按记录,没记录按种类继承(`to` 是空串 = 什么都不放)。
+           *
+           * 旧档案的键还是会话 id:目标作用域上还没有记录时,把 `env.sessionId` 那条
+           * 旧记录认领过来(然后把旧键删掉)。只发生一次,不另开迁移版本。
+           */
+          let ledger = s.sessionCompanions
+          let record = to ? ledger[to] : undefined
+          if (to && record === undefined && env.sessionId && env.sessionId !== to) {
+            const legacy = ledger[env.sessionId]
+            if (legacy) {
+              record = legacy
+              ledger = { ...ledger }
+              delete ledger[env.sessionId]
+            }
+          }
           const incoming = to
             ? (record ? record.seats : inheritedCompanionSeats(taken.seats, env))
             : []
@@ -1729,21 +1760,21 @@ export const useWorkbenchStore = create<WorkbenchState>()(
            *
            *  · 记 `from`(一格都没收到也照写一条空的 —— 判词在 `sessionCompanions` 上);
            *  · **`to` 那一条当场销掉**。这一句不是打扫,是**不变量**:一条记录只
-           *    描述**此刻不在场**的那条会话,在场的那条由**树**自己说。
+           *    描述**此刻不在场**的作用域,在场的那一份由**树**自己说。
            *    留着它的下场是一次真的双份 —— 甲离场时记下目录 X,切回甲(X 放回来),
            *    关掉 X 改开目录 Y,然后**退出应用**:树上落盘的是 Y,而账上那条
            *    还写着 X。下次启动第一拍把 X 也放回来,屏幕上同时挂着 X 和 Y,
            *    而用户只开过一棵。
            */
-          let ledger = from
-            ? withCompanionRecord(
-              s.sessionCompanions,
+          if (from) {
+            ledger = withCompanionRecord(
+              ledger,
               from,
               taken.seats.length === 0 && taken.active === null
                 ? EMPTY_COMPANION_RECORD
                 : { seats: taken.seats, active: taken.active },
             )
-            : s.sessionCompanions
+          }
           if (to) ledger = withoutCompanionRecords(ledger, [to])
 
           // ④ 空表不动:树没动、账也逐字没变 → 一个字不写(不惊动任何订阅者)。
@@ -1751,9 +1782,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(
           set({ regions, sessionCompanions: ledger, ...fullPatch(s, regions) })
         },
 
-        forgetCompanions: (sessionIds) =>
+        forgetCompanions: (scopes) =>
           set((s) => {
-            const next = withoutCompanionRecords(s.sessionCompanions, sessionIds)
+            const next = withoutCompanionRecords(s.sessionCompanions, scopes)
             return next === s.sessionCompanions ? s : { sessionCompanions: next }
           }),
 

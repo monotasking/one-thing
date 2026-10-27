@@ -11,11 +11,16 @@
  * 之下成不成立 —— 那正是单测量不到的那一半。
  *
  * 一屏,四问:
- *  ① **切走时收干净** —— 甲挂着目录树与文件查看器,切到乙之后屏幕上一格都不剩
- *    (乙自己那棵目录树是**继承种类**开出来的,根是**乙的** workdir,不是甲的);
+ *  ① **切走时收干净** —— 甲挂着目录树与文件查看器,切到乙(不同 workdir)之后
+ *    屏幕上一格都不剩;**乙不自动开目录**(2026-10-27 起 `dir` / `diff` 都不再
+ *    自述 `seed`,新建 / 切到没打开过的会话不从别的会话继承种类);
  *  ② **切回来原位** —— 目录与文件都回到原来那片叶的原来那个位次;
  *  ③ **活动格对** —— 切回来露脸的那一格,就是离开时露脸的那一格;
  *  ④ **钉住的不收** —— 钉住之后再切一轮,它一动不动。
+ *
+ * 同一个 workdir 的两条会话不在这只门里(它要另一条会话与甲同目录):那条判据在
+ * `src/content/__tests__/session-companions.test.ts` 的「同一个 workdir 的会话:
+ * 不收不放」一例,门这一层量的是真排版下的收 / 放。
  *
  * ── 这道门**说不出**什么 ──────────────────────────────────────────────────
  * 「回到第几行」。滚动位与展开态住在各自的数据源里(`viewer-source.scrolls` /
@@ -270,12 +275,12 @@ async function main() {
     )
     const activeBefore = opened.active
 
-    console.log('\n[3/5] 切到乙 —— ①收干净,而且乙拿到的是**它自己**的目录')
+    console.log('\n[3/5] 切到乙 —— ①收干净,而且**不自动开目录**')
     await enterSession(page, idB)
     const onB = await readTabs(page)
-    assert(!onB.ids.includes(`file:${fileA}`), '① 甲那格文件查看器收走了(文件不继承)')
+    assert(!onB.ids.includes(`file:${fileA}`), '① 甲那格文件查看器收走了')
     assert(!onB.ids.includes(`dir:${dirA}`), '① 甲那棵目录树收走了')
-    assert(onB.ids.includes(`dir:${dirB}`), `① 乙拿到的是它自己 workdir 的那一棵(${dirB})`)
+    assert(!onB.ids.includes(`dir:${dirB}`), `① 乙没有自动开目录(${dirB})`)
 
     console.log('\n[4/5] 切回甲 —— ②原位 ③活动格对')
     await enterSession(page, idA)
@@ -329,7 +334,7 @@ async function main() {
     console.error(`\n[companions-gate] FAILED —— ${failures.length} 条:\n  ${failures.join('\n  ')}`)
     process.exit(1)
   }
-  console.log('\n[companions-gate] ok —— 伴随面按会话收放:切走收干净、切回原位、活动格对、钉住的不动')
+  console.log('\n[companions-gate] ok —— 伴随面按作用域收放:不同 workdir 收干净且不自动开、切回原位、活动格对、钉住的不动')
 }
 
 main().catch((error) => {

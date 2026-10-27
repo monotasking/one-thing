@@ -3,7 +3,7 @@ import { baseNameOf, isHomeRelativePath } from '../../data/files-source'
 import { FilesPanel } from '../FilesPanel'
 import { disambiguatedDirName } from '../files/dir-names'
 import { HomeRootResolver } from '../files/HomeRootResolver'
-import { DIR_KIND, dirRef } from './dir-ref'
+import { DIR_KIND } from './dir-ref'
 import type { ContentRef } from '../../workbench/kinds'
 
 /**
@@ -74,22 +74,18 @@ registerContentKind(
      */
     focusInto: 'files',
     /*
-     * **它是伴随面**(C3,设计 `session-continuity-2026-09.md` §3)。用户原话:
-     * 「切会话时上一条会话挂着的目录要留着;切回去还能回到我看到哪个文件」。
+     * **它是伴随面**(C3,设计 `session-continuity-2026-09.md` §3;2026-10-27 改)。
+     * 用户原话:「切会话时上一条会话挂着的目录要留着;切回去还能回到我看到哪个文件」,
+     * 后来补一句:「同一个 workdir 的 session,目录和文件应该是共享的」。
      *
-     * `seed` 是「没记录时按**种类**继承」那一句(§3.3 / 拍点 2):离场那条会话
-     * 开着目录树 → 给进场那条开一格**它自己 workdir** 的目录树。开的是 `dirRef`
-     * 而不是 `openDirectoryPanel` —— 后者还要算落点、记一笔最近目录,而这一下
-     * 的落点是**离场那一格坐的地方**(判词在 `workbench/companions.ts`),
-     * 「最近打开过」也不该被一次自动继承污染。
+     * 共享本身不靠这一格 `seed`,靠账本的键:有 workdir 的会话共用一个作用域,
+     * 切到另一个同 workdir 的会话时根本不收不放(`workbench/store.swapCompanions`)。
      *
-     * 会话没绑工作目录 = 答 `null` = **什么都不开**(§3.3 末句)。退到 `~` 那条
-     * 路是「点那块瓦」才有的语义(它要一次后端往返展开 `~`,而这一下是同步的);
-     * 自动继承时给人开一格主目录树是一次没人要过的打开。
+     * **不自述 `seed`** 是 2026-10-27 用户拍的那一条:新建 / 切到没打开过的会话时
+     * 不要自动给人开一棵目录树。`from` 那一格属于别的工作目录,凭什么替 `to` 决定
+     * 「你应该看这个目录」—— 要开由人自己点「目录」瓦。
      */
-    companion: {
-      seed: (env) => (env.workdir ? dirRef(env.workdir) : null),
-    },
+    companion: {},
   },
   import.meta.hot,
 )

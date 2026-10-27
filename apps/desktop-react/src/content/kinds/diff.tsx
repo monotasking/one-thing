@@ -2,7 +2,7 @@ import { registerContentKind } from '../../workbench/kinds'
 import { baseNameOf } from '../../data/files-source'
 import { ChangesPanel } from '../changes/ChangesPanel'
 import { disambiguatedDirName } from '../files/dir-names'
-import { DIFF_KIND, diffRef } from './diff-ref'
+import { DIFF_KIND } from './diff-ref'
 import type { ContentRef } from '../../workbench/kinds'
 
 /**
@@ -57,20 +57,16 @@ registerContentKind(
     focusInto: 'diff',
     /*
      * **它是伴随面**(C3 留账「`diff` 单例瓦留口」在这一行还清;设计
-     * `session-continuity-2026-09.md` §3)。
+     * `session-continuity-2026-09.md` §3;2026-10-27 改)。
      *
-     * `seed` 是「没记录时按**种类**继承」那一句:离场那条会话开着改动面 → 给进场
-     * 那条开一格**它自己 workdir** 的改动面。开的是 `diffRef` 而不是启动瓦那条路
-     * —— 后者还要算落点,而这一下的落点是**离场那一格坐的地方**(判词在
-     * `workbench/companions.ts`)。
+     * 同一个 workdir 的会话共享同一份改动面(账本按 workdir 作用域记,
+     * `workbench/store.swapCompanions`),所以切会话本身不需要重新开一格。
      *
-     * 会话没绑工作目录 = 答 `null` = **什么都不开**。与 `dir.companion.seed` 那句
-     * 判词同源,而且在这一种上更硬:主目录多半不是一个 git 仓库,自动给人开一格
-     * 「这里不是仓库」是一次没人要过的打开。
+     * **不自述 `seed`**:新建 / 切到没打开过的会话时不自动开改动面。主目录多半不是
+     * 一个 git 仓库,自动给人开一格「这里不是仓库」是一次没人要过的打开;要开由人
+     * 自己点「改动」瓦。
      */
-    companion: {
-      seed: (env) => (env.workdir ? diffRef(env.workdir) : null),
-    },
+    companion: {},
   },
   import.meta.hot,
 )

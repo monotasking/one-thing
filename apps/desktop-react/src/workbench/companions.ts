@@ -63,7 +63,13 @@ export interface CompanionRecord {
   readonly active: ContentRefId | null
 }
 
-/** 会话 id → 那条会话的伴随面记录。住在 workbench 的 per-space 家具里,落盘。 */
+/**
+ * 作用域 → 那一份伴随面记录。住在 workbench 的 per-space 家具里,落盘。
+ *
+ * 键不是会话 id:有 workdir 的会话按 workdir 共用一格(同一个工作目录下的所有会话
+ * 共享目录 / 文件 / 改动面),没有 workdir 的才按会话 id。拼法只在
+ * `content/session-companions.companionScopeOf` 一处,核心层把它当不透明字符串。
+ */
 export type CompanionLedger = Record<string, CompanionRecord>
 
 /** 空记录 —— 「这条会话什么都没开着」与「从来没记过」是两句不同的话(见 store)。 */
@@ -143,12 +149,12 @@ export function withCompanionSeats(
 /* ── ③ 继承:种类跟过去,内容不跟 ───────────────────────────────────────── */
 
 /**
- * **没记录时给进场会话开什么**(设计 §3.3 / 拍点 2)。
+ * **没记录时给进场作用域开什么**(设计 §3.3 / 拍点 2;2026-10-27 改)。
  *
  * 拿离场那一拍收下来的**种类**(去重、保持阅读序)逐个问它自己:
- * 「给这条会话开哪一格?」——目录那一种答「它自己 workdir 的那棵树」,
- * 文件那一种不答(那是上一条会话在看的文件,与进场这条无关),
- * 会话没绑 workdir 时目录那一种也答不出 → 什么都不开。
+ * 「给这个作用域开哪一格?」答 `null` / 不自述 `seed` 的就什么都不开。
+ * 今天 `dir` / `file` / `diff` 三种都不自述 `seed` —— 新建 / 切到没打开过的会话
+ * 不自动开目录;共享靠作用域键(同 workdir 不进入这条收放)。
  *
  * 落点用**那一种离场时坐的第一格**的坐标:同一个地方,换成它自己的内容。
  * 这只函数一个种类名都不点 —— 它只把 `seat.ref.kind` 递回注册表。

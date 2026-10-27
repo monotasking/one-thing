@@ -28,7 +28,11 @@ const treeRef = (key: string): ContentRef => ({ kind: 'tree', key })
 const sheet = (key: string): ContentRef => ({ kind: 'sheet', key })
 const board = (key: string): ContentRef => ({ kind: 'board', key })
 
-const env = (sessionId: string, workdir: string | null): CompanionEnv => ({ sessionId, workdir })
+const env = (sessionId: string, workdir: string | null): CompanionEnv => ({
+  sessionId,
+  workdir,
+  scope: workdir ? `workdir:${workdir}` : `session:${sessionId}`,
+})
 
 beforeEach(() => {
   resetContentKinds()
@@ -133,16 +137,16 @@ describe('swapCompanions:边角', () => {
     expect(st().sessionCompanions.A.seats.map((seat) => seat.ref)).toEqual([sheet('/a/one.txt')])
   })
 
-  it('两条会话同一个 workdir:各记各的,树上同一格只放一份', () => {
+  it('两条会话同一个 workdir(同一个 scope):空动作,树与账都不动', () => {
     const leaf = hostLeaf()
     st().openRef(treeRef('/same'), { region: CENTER_REGION, leafId: leaf })
-    // 甲离场 → 乙继承同一个 workdir(于是两条记的是同一格内容)。
-    st().swapCompanions('A', 'B', env('B', '/same'))
-    expect(centerIds()).toEqual([refId(home('main')), refId(treeRef('/same'))])
-    st().swapCompanions('B', 'A', env('A', '/same'))
+    const regions = st().regions
+    const ledger = st().sessionCompanions
 
-    expect(st().sessionCompanions.B.seats.map((seat) => seat.ref)).toEqual([treeRef('/same')])
-    // 甲的记录放回来,树上仍旧只有一格(不变量 1:一个内容在一个区域里只出现一次)。
+    st().swapCompanions('workdir:/same', 'workdir:/same', env('B', '/same'))
+
+    expect(st().regions).toBe(regions)
+    expect(st().sessionCompanions).toBe(ledger)
     expect(centerIds()).toEqual([refId(home('main')), refId(treeRef('/same'))])
   })
 

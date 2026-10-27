@@ -123,6 +123,15 @@ export interface CompanionEnv {
   readonly sessionId: string
   /** 这条会话绑的工作目录。没绑 = null(那时该开的东西开不出来,**就不开**)。 */
   readonly workdir: string | null
+  /**
+   * **这一条会话的伴随面记在哪一格**。有工作目录的会话按工作目录共用一个键(同一个
+   * workdir 下的所有会话共享目录 / 文件 / 改动面),没有工作目录的会话按会话 id 各记一份。
+   *
+   * 键由内容层算(`content/session-companions.ts` 的 `companionScopeOf`),核心层只把它
+   * 当不透明字符串用 —— 与「能力自述、别人读表」同一条:核心不知道 scope 的拼法,更不
+   * 知道工作目录是什么。
+   */
+  readonly scope: string
 }
 
 /** 一种内容「我是伴随面」的自述(判词在 `ContentKind.companion` 上)。 */
@@ -136,6 +145,10 @@ export interface ContentCompanion {
    * **没记录时按种类继承**:给进场会话开哪一格。答 `null` = 开不出来(那条会话
    * 没有 workdir),缺席 = **这一种不继承**(文件查看器:那是上一条会话在看的
    * 文件,与进场这条无关)。
+   *
+   * 今天 `dir` / `diff` / `file` 三种都**不**自述这一格:同一个 workdir 的会话共享
+   * 同一份伴随面,切过去不重新打开;不同 workdir 的会话从空上下文开始。留着这一口是
+   * 给将来「确实要按会话预置一格」的内容用的。
    */
   seed?(env: CompanionEnv): ContentRef | null
 }
@@ -393,6 +406,20 @@ export interface ContentKind {
    */
   stripHeader?(ref: ContentRef): ComponentType<StripHeaderProps> | undefined
   /**
+   * **这条头钉在檐上,不退回正文顶上**(2026-10-26,用户「模式切换（聊天 / 编程）在红绿灯
+   * 那里,打开目录之后就被挤到下面了,请始终固定在顶上」)。
+   *
+   * `stripHeader` 那一格今天只有一档:头**独占**一片叶时画在檐上,叶里有两格以上时标签条
+   * 照常、内容自己把头画在正文顶上。会话总览那枚「聊天 / 编程」钮正好撞在这一档上 ——
+   * 用户在左架子里开一个目录(叶里变成两格),它就掉到第二行去了。
+   *
+   * 答 `true` = 即使叶里还有别的格,这条头也照旧画在檐上(排在标签条前面);每一格**照旧
+   * 有自己那格标签**(头说的是「这块瓦的模式」,标签说的是「切到这块瓦」,两件事)。
+   * 答 `false` / 缺席 = 今天的行为。与 `stripHeader` 同一条判据:**能力自述、叶读表** ——
+   * 叶不认识「会话」「聊天模式」,它只问这一种内容要不要钉住。
+   */
+  stripHeaderPinned?(ref: ContentRef): boolean
+  /**
    * **这一格在叶檐右端挂的东西**(10-25 方案一:项目会话的顶带右端那枚「看板」开关)。答一个组件 = 这一格是
    * 叶里的活动格时,叶的动作组(`LeafActions`)在它最前面画它;答 `undefined` = 什么都不挂。
    *
@@ -428,6 +455,11 @@ export interface StripHeaderProps {
 /** 这一格有没有自带的头(叶与宿主问这一句,不认识任何一种内容)。 */
 export function stripHeaderOf(ref: ContentRef | null | undefined): ComponentType<StripHeaderProps> | undefined {
   return ref ? REGISTRY.get(ref.kind)?.stripHeader?.(ref) : undefined
+}
+
+/** 这一格的头要不要**始终**画在檐上(叶问这一句,不认识任何一种内容)。 */
+export function stripHeaderPinnedOf(ref: ContentRef | null | undefined): boolean {
+  return ref ? (REGISTRY.get(ref.kind)?.stripHeaderPinned?.(ref) ?? false) : false
 }
 
 /** 檐右端挂的东西拿到的东西:它替哪一格挂着。其余由那一格自己的数据层给。 */
