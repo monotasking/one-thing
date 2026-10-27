@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>「正在跑」的四个进阶动画（2026-10-26）</title>
+<style>
+/*
+ * 「正在跑」的四个进阶做法(2026-10-26,用户「转环太单调」)。
+ *
+ * 上一版只有一枚匀速细环 —— 信息量太少。这一版四个都在**同一格(16px)**里,但各自多一层:
+ *
+ *   1 双环反向   —— 外环顺时针、内环逆时针,两段弧、两个速度;
+ *   2 光弧扫掠   —— conic 渐变(前缘实、尾迹渐隐),像彗星;
+ *   3 环 + 心点  —— 环在转,中心的点在呼吸(两层节奏);
+ *   4 三点绕行   —— 三枚点沿圆周跑,带透明度尾迹。
+ *
+ * 全部只动 `transform` / `opacity`(conic 那一个连渐变一起转,不是逐帧重算),
+ * 动效档 none 时各有静态形。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --accent: #7c6fa0;
+  --warn: #b58a3d;
+  --st-hover: rgba(43, 42, 38, 0.06);
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-1: 6px;
+  --r-2: 10px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --row-h: 28px;
+  --glyph-w: 16px;
+  --row-gap: 8px;
+  --dur: 120ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --accent: #a99bd0;
+    --st-hover: rgba(236, 235, 231, 0.06);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 920px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 26px; color: var(--text-2); max-width: 62em; }
+
+/* ── 行 ─────────────────────────────────────────────────────────────────── */
+.rows { border: 1px solid var(--line-1); border-radius: var(--r-2); background: var(--surface-1); overflow: hidden; }
+.row {
+  display: grid;
+  grid-template-columns: var(--glyph-w) minmax(0, 1fr) 16px;
+  align-items: center; column-gap: var(--row-gap);
+  height: var(--row-h); padding: 0 8px; margin: 0 4px; border-radius: var(--r-1);
+  color: var(--text-2);
+}
+.row:hover { background: var(--st-hover); color: var(--text-1); }
+.row .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-4); }
+.row .ic svg { display: block; width: 12px; height: 12px; }
+.row .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); line-height: 1; }
+.row .status { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ── 1 双环反向 ──────────────────────────────────────────────────────────── */
+.dual { position: relative; width: 14px; height: 14px; display: block; }
+.dual::before,
+.dual::after {
+  content: ''; position: absolute; border-radius: 50%;
+  border: 1.5px solid transparent;
+}
+.dual::before {
+  inset: 0;
+  border-top-color: var(--accent);
+  border-right-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  animation: spinCW 0.9s linear infinite;
+}
+.dual::after {
+  inset: 4px;
+  border-bottom-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  animation: spinCW 1.4s linear infinite reverse;
+}
+@keyframes spinCW { to { transform: rotate(360deg); } }
+
+/* ── 2 光弧扫掠(conic 渐变,整块跟着转) ──────────────────────────────────── */
+.comet {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--accent) 10%, transparent) 150deg,
+    color-mix(in srgb, var(--accent) 55%, transparent) 290deg,
+    var(--accent) 345deg,
+    transparent 360deg
+  );
+  /* 挖掉中心 → 一条环,前缘实、尾迹渐隐。整块 `rotate`,不逐帧重算渐变。 */
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  /*
+   * **匀速 1s 一圈**(2026-10-26 定稿)。试过「先慢后快」的两段换挡:节奏是有了,但一排里
+   * 几条同时跑时会各自换挡、彼此打架,而这条指示器不需要「有故事」—— 它只要说「还没完」。
+   * 「不单调」交给**形状**(前实后虚的尾迹),不交给速度。
+   */
+  animation: spinCW 1s linear infinite;
+}
+
+/* ── 3 环 + 心点(两层节奏) ─────────────────────────────────────────────── */
+.ringdot { position: relative; width: 14px; height: 14px; display: block; }
+.ringdot::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  animation: spinCW 0.9s linear infinite;
+}
+.ringdot::after {
+  content: ''; position: absolute; inset: 5.5px; border-radius: 50%;
+  background: var(--accent);
+  animation: heartBeat 1.4s var(--ease) infinite;
+}
+@keyframes heartBeat {
+  0%, 100% { transform: scale(0.55); opacity: 0.35; }
+  45% { transform: scale(1); opacity: 1; }
+}
+
+/* ── 4 三点绕行(带尾迹) ────────────────────────────────────────────────── */
+.orbit { position: relative; display: block; width: 14px; height: 14px; animation: spinCW 2.2s linear infinite; }
+.orbit i {
+  position: absolute; left: 50%; top: 50%;
+  width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%;
+  background: var(--accent);
+  transform: rotate(var(--a)) translateY(-5.5px);
+  opacity: var(--o);
+}
+.orbit i:nth-child(1) { --a: 0deg;   --o: 1; }
+.orbit i:nth-child(2) { --a: 120deg; --o: 0.55; }
+.orbit i:nth-child(3) { --a: 240deg; --o: 0.28; }
+
+/* ── 块 ─────────────────────────────────────────────────────────────────── */
+section.plan { margin: 0 0 38px; }
+.plan > header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.badge { font-size: 11px; color: var(--text-3); border: 1px solid var(--line-1); border-radius: 999px; padding: 1px 8px; }
+.why { margin: 0 0 12px; color: var(--text-2); max-width: 62em; }
+
+.stage {
+  display: grid; grid-template-columns: minmax(0,1fr) 110px; gap: 16px; align-items: center;
+  padding: 12px; border: 1px solid var(--line-1); border-radius: var(--r-2); background: var(--surface-2);
+}
+.big {
+  width: 110px; height: 110px; display: flex; align-items: center; justify-content: center;
+  background: var(--surface-1); border: 1px solid var(--line-1); border-radius: var(--r-1);
+}
+/* 放大版:同一份标记整块放大 */
+.big .dual, .big .comet, .big .ringdot, .big .orbit { width: 36px; height: 36px; }
+.big .dual::before { border-width: 3.5px; }
+.big .dual::after { inset: 10px; border-width: 3.5px; }
+.big .comet { -webkit-mask: radial-gradient(circle at 50% 50%, transparent 10.8px, #000 11.8px);
+              mask: radial-gradient(circle at 50% 50%, transparent 10.8px, #000 11.8px); }
+.big .ringdot::before { border-width: 3.5px; }
+.big .ringdot::after { inset: 14px; }
+.big .orbit i { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; transform: rotate(var(--a)) translateY(-14px); }
+
+ul.spec { margin: 10px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 62em; }
+ul.spec li { margin: 3px 0; }
+ul.spec code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-1); }
+
+.notes { margin: 10px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 62em; }
+.notes li { margin: 4px 0; }
+
+/* 动效档 = none */
+.halt .dual::before, .halt .dual::after,
+.halt .comet, .halt .ringdot::before, .halt .ringdot::after, .halt .orbit { animation: none; }
+.halt .ringdot::after { transform: scale(0.8); opacity: 0.8; }
+.halt .orbit { transform: rotate(25deg); }
+
+.foot { margin-top: 26px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>「正在跑」的四个进阶动画 <span style="font-size:12px;color:var(--text-3);font-weight:400;border:1px solid var(--line-1);border-radius:999px;padding:1px 9px;vertical-align:middle">定稿 · 光弧(匀速 1s)</span></h1>
+  <p class="lede">
+    都在行右端那一格(16px)里,都比「一枚匀速细环」多一层信息:第二个环、尾迹、呼吸、或者绕行的点。
+  </p>
+
+  <!-- 1 -->
+  <section class="plan">
+    <header><h2>1 · 双环反向</h2><span class="badge">两层速度</span></header>
+    <p class="why">外环顺时针 0.9s、内环逆时针 1.4s —— 两段弧方向相反,转动时像齿轮咬合。形状仍是「环」,但不再是一条匀速的线。</p>
+    <div class="stage">
+      <div class="rows"><div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">指标页的缓存策略</span>
+        <span class="status"><span class="dual" aria-label="正在回复"></span></span>
+      </div></div>
+      <div class="big"><span class="dual"></span></div>
+    </div>
+    <ul class="spec">
+      <li>占 <b>14px</b>;外环 1.5px、内环 1.5px(内缩 4px)</li>
+      <li>两个 <code>rotate</code>,无重绘;方向相反省掉「单调」感</li>
+      <li>代价:14px 的格子里塞两圈,最小字号下略密</li>
+    </ul>
+  </section>
+
+  <!-- 2 -->
+  <section class="plan">
+    <header><h2>2 · 光弧扫掠</h2><span class="badge">定稿 · 匀速 1s</span></header>
+    <p class="why">
+      一条 <code>conic-gradient</code> 做的环:前缘最实,往后逐渐变淡 —— 像一颗彗星在绕圈。
+      整块旋转,渐变不逐帧重算。<b>匀速,1s 一圈</b> —— 「不单调」由形状(前实后虚的尾迹)承担,
+      不由速度承担:一排几条同时跑时,各自换挡会彼此打架。
+    </p>
+    <div class="stage">
+      <div class="rows"><div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">指标页的缓存策略</span>
+        <span class="status"><span class="comet" aria-label="正在回复"></span></span>
+      </div></div>
+      <div class="big"><span class="comet"></span></div>
+    </div>
+    <ul class="spec">
+      <li>占 <b>14px</b>;环宽 = <code>mask</code> 挖洞(4.2 → 4.6px 的硬边)</li>
+      <li>一个 <code>rotate</code>;conic 渐变是静态图,不重算;两段 <code>linear</code> 换挡</li>
+      <li>代价:边缘靠 1px 的渐变过渡,低分屏上要试;它是最「亮」的一个</li>
+    </ul>
+  </section>
+
+  <!-- 3 -->
+  <section class="plan">
+    <header><h2>3 · 环 + 心点</h2><span class="badge">两层节奏</span></header>
+    <p class="why">环在转(0.9s),中心的 3px 点在呼吸(1.4s)—— 两个不同周期叠在一起,看起来「有内容在动」。</p>
+    <div class="stage">
+      <div class="rows"><div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">指标页的缓存策略</span>
+        <span class="status"><span class="ringdot" aria-label="正在回复"></span></span>
+      </div></div>
+      <div class="big"><span class="ringdot"></span></div>
+    </div>
+    <ul class="spec">
+      <li>占 <b>14px</b>;环 1.5px + 中心 3px 点</li>
+      <li>一个 <code>rotate</code> + 一个 <code>scale/opacity</code></li>
+      <li>代价:中心的点会让它读起来像「录音」;两个周期不同步,偶尔会显得乱</li>
+    </ul>
+  </section>
+
+  <!-- 4 -->
+  <section class="plan">
+    <header><h2>4 · 三点绕行</h2><span class="badge">带尾迹</span></header>
+    <p class="why">三枚 3px 点沿圆周排布(0°/120°/240°,透明度 1 / 0.55 / 0.28),整组 2.2s 转一圈 —— 第三枚最淡,读作前两枚的尾巴。</p>
+    <div class="stage">
+      <div class="rows"><div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">指标页的缓存策略</span>
+        <span class="status"><span class="orbit" aria-label="正在回复"><i></i><i></i><i></i></span></span>
+      </div></div>
+      <div class="big"><span class="orbit"><i></i><i></i><i></i></span></div>
+    </div>
+    <ul class="spec">
+      <li>占 <b>14px</b>;三点每个 3px,绕半径 5.5px</li>
+      <li>一个 <code>rotate</code>(整组),三点自身不动</li>
+      <li>代价:最小的一档(16px 格)下三点会糊成一小团</li>
+    </ul>
+  </section>
+
+  <!-- 混排 -->
+  <section class="plan">
+    <header><h2>混着看:四条都在跑</h2><span class="badge">音量对比</span></header>
+    <p class="why">同一屏里四条都在跑。从上到下:双环 / 光弧 / 环+心点 / 三点绕行 —— 挑一个,整列统一。</p>
+    <div class="rows">
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">1 · 双环反向</span>
+        <span class="status"><span class="dual"></span></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">2 · 光弧扫掠</span>
+        <span class="status"><span class="comet"></span></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">3 · 环 + 心点</span>
+        <span class="status"><span class="ringdot"></span></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">4 · 三点绕行</span>
+        <span class="status"><span class="orbit"><i></i><i></i><i></i></span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 动效关 -->
+  <section class="plan">
+    <header><h2>动效档 = none 时</h2><span class="badge">形状要还在</span></header>
+    <p class="why">四个都停下,但形状留着:双环留两段弧、光弧留一段尾迹、环+心点留一个实心点、三点留在 25° 上。</p>
+    <div class="rows halt">
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">1 · 静止的双环</span>
+        <span class="status"><span class="dual"></span></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">2 · 静止的光弧</span>
+        <span class="status"><span class="comet"></span></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">3 · 静止的环+心点</span>
+        <span class="status"><span class="ringdot"></span></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="title">4 · 静止的三点绕行</span>
+        <span class="status"><span class="orbit"><i></i><i></i><i></i></span></span>
+      </div>
+    </div>
+  </section>
+
+  <ul class="notes">
+    <li><b>共同约束</b>:≤ 16px(状态列一格)、只动 <code>transform</code>/<code>opacity</code>、<code>aria-label="正在回复"</code>、
+      与「等你处理」互斥(那档不动)。</li>
+    <li><b>一排多条同时跑</b>:2(光弧)最亮但会连成一条扫动的带子;1(双环)最稳;3(心点)像一排录音;4(三点)最细。</li>
+    <li>我的建议:<b>1 双环</b> —— 它仍然是「环」,与上一版视觉连续,只是多了第二层;要更「活」就选 2。</li>
+  </ul>
+
+  <p class="foot">数值来源:<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。页面自包含,不联网。</p>
+</div>
+</body>
+</html>

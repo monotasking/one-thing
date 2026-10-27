@@ -13,6 +13,7 @@
     "deleted": false,
     "createdAt": 4001,
     "updatedAt": 4014,
+    "lastUserMessageAt": 4002,
     "ledgerVersion": 1,
     "loadedTools": [
       "github",

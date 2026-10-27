@@ -7,6 +7,7 @@ import { CENTER_REGION, edgeRegion } from '../regions'
 import { registerContentKind, refId, resetContentKinds } from '../kinds'
 import { useWorkbenchStore } from '../store'
 import { useStageStore } from '../../stage/store'
+import { initialStageState } from '../../stage/transitions'
 import { t } from '../../i18n'
 import { pairContentKind } from '../../content/kinds/pair'
 import { DEFAULT_PANEL_VISIBILITY } from '../../content/visibility'
@@ -112,11 +113,19 @@ function seed(): PaneLeafNode {
    * 而一条只搬树不管宿主的捷径不会 —— 这一格就是两条路会不会分叉的**照妖镜**。
    * 反证实测:把菜单那一项换成 `workbench.moveRef` 之后,这一格当场红。
    */
-  useStageStore.setState((st) => ({
+  /*
+   * 架子从**出厂那一份**重摆,不是在上一份上改两格:`ShelfState.occupied` 是投影写的
+   * 派生字段,上一条用例(`it.each` 跑四边)留下的 `true` 会让这一条的预算少算对面
+   * 那条架子,于是「能不能钉」当场翻面 —— 实测就是这个夹具坑掉的。
+   */
+  useStageStore.setState({
     floats: {},
     floatOrder: [],
-    shelves: { ...st.shelves, right: { ...st.shelves.right, collapsed: true } },
-  }))
+    shelves: {
+      ...initialStageState.shelves,
+      right: { ...initialStageState.shelves.right, collapsed: true },
+    },
+  })
   return leaf
 }
 

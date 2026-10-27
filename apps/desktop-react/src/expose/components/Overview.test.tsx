@@ -78,7 +78,12 @@ describe('三块面的装配', () => {
     // 时间列与项目签:**基准规则里就不在场**,宽档那一组才把它们放回来。
     const row = css('SessionRow.module.css')
     expect(row).toMatch(/\.project \{\s*display: none/)
-    expect(row).toMatch(/\.time \{\s*display: none/)
+    /*
+     * 时间那一格 2026-10-27 整段删了(用户:「时间放在 preview 中」)—— 所以这一档
+     * 不再断言它被藏起来,而是断言它**真的不在了**:留一条 `.time { display: none }`
+     * 会让人以为窄档还在用它。
+     */
+    expect(row).not.toMatch(/\.time\b/)
     expect(row).toMatch(
       /@container expose \(min-width: 761px\)[\s\S]*\.project \{\s*display: block/,
     )
@@ -101,7 +106,7 @@ describe('三块面的装配', () => {
     expect(css).toMatch(/width: var\(--expose-row-glyph\)/)
     expect(css).toMatch(/width: var\(--expose-glyph-w\)/)
     expect(css).toMatch(/var\(--expose-indent\)/)
-    expect(css).toMatch(/width: var\(--expose-time-w\)/)
+    expect(css).toMatch(/width: var\(--expose-glyph-w\)/)
     /*
      * 组件文件里零字面色值 / px / ms。**容器查询那一行除外** —— `@container`
      * 的条件里不能写 var(),阈值只能是字面量(名字在 tokens.css,两处互相点名)。
@@ -232,6 +237,6 @@ describe('范围是筛选器:换一档,树跟着换', () => {
     // 侧栏 / 选择器仍叫 transreader,但**行上**没有项目名了。
     expect(
       [...document.querySelectorAll('[data-session-id]')].map((el) => el.textContent),
-    ).toEqual(['菜单栏翻译窗周四', 'Flask 端口冲突8月9日'])
+    ).toEqual(['菜单栏翻译窗', 'Flask 端口冲突'])
   })
 })

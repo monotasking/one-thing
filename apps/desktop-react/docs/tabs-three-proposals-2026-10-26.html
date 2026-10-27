@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>标签条三套做法（2026-10-26 v2）</title>
+<style>
+/*
+ * 标签条三套做法比稿(2026-10-26,第二版)。
+ *
+ * 三条要求把它们拴在同一根轴上:
+ *   ① 选中与未选中**同宽**;
+ *   ② ✕ 不管选没选中,**只在 hover / 键盘聚焦**时出现;
+ *   ③ 两种模式:**图标 + 文字** / **只有图标**。
+ *
+ * 第一版被用户当场挑出三处格内几何的毛病,这一版三套一起修:
+ *   ① ✕ 没在末尾   →  ✕ **绝对定位在格子右缘**,不再跟着文字跑;
+ *   ② tab 很宽、文字很短 → 宽度**跟内容走**:甲取「整排最宽那一格」,乙各自贴合,丙按两列算;
+ *   ③ 图标与文字没居中 → 格内那组(图标 / 名字 / 未保存丸)在**整格**里居中。
+ *
+ * 三套的差别因此只剩**宽度由谁定**:
+ *   甲 整排同宽        —— 量一遍最宽的那一格,全排用同一个数(整齐,像表格);
+ *   乙 各自贴合内容    —— 每格就是自己的内容宽(紧凑,不浪费,但一排里宽窄不一);
+ *   丙 图标列对齐      —— 图标那一列定宽、名字那一列随内容(像 macOS 侧栏,图标齐、字长短不一)。
+ *
+ * 色与形原样抄 `src/styles/palette.css` / `src/styles/tokens.css`;每块底下的读数是**量出来**的。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --accent: #7c6fa0;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+  --warn: #b58a3d;
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --r-1: 6px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --icon-xs: 12px;
+  --dur: 120ms;
+  --dur-enter: 140ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 檐与格,数值同 tokens.css 的 soft 档 */
+  --strip-face: var(--surface-0);
+  --tab-soft-h: 26px;
+  --tab-soft-bar-h: 40px;
+  --tab-soft-r: 7px;
+  --tab-soft-gap: 2px;
+  --tab-soft-inset: 6px;
+  --tab-pad-x: 8px;          /* 格内左右呼吸(对称 —— 内容才真的居中) */
+  --tab-close-hit: 18px;     /* ✕ 的热区,不参与布局 */
+  --tab-soft-hover-face: color-mix(in srgb, var(--text-1) 4.5%, transparent);
+  --tab-soft-on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --accent: #a99bd0;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 40px 32px 96px;
+  background: var(--surface-1);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-label);
+  line-height: 1.55;
+}
+
+.page { max-width: 980px; margin: 0 auto; }
+
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 8px; color: var(--text-2); max-width: 62em; }
+.req {
+  margin: 0 0 36px; padding: 10px 14px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1);
+  background: var(--surface-2); color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+.req b { color: var(--text-1); font-weight: 600; }
+
+section.plan { margin: 0 0 44px; }
+section.plan > header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.badge {
+  font-size: 11px; color: var(--text-3);
+  border: 1px solid var(--line-1); border-radius: 999px; padding: 1px 8px;
+}
+.why { margin: 0 0 14px; color: var(--text-2); max-width: 62em; }
+
+.controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 12px; }
+.seg {
+  display: inline-flex; padding: 2px; gap: 2px;
+  background: var(--st-hover); border-radius: var(--r-1);
+}
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: var(--fs-meta); color: var(--text-3);
+  padding: 3px 10px; border-radius: 4px;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.hint { color: var(--text-3); font-size: var(--fs-meta); }
+
+/* ── 檐:与产品里那条同形(40 高、线不占盒高) ─────────────────────────────── */
+.chrome {
+  display: flex;
+  align-items: center;
+  gap: var(--tab-soft-gap);
+  height: var(--tab-soft-bar-h);
+  padding-inline: var(--tab-soft-inset);
+  background: var(--strip-face);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  border-radius: var(--r-1) var(--r-1) 0 0;
+}
+/* 尾巴那一格:宿主自己的钮(收起 / ⋯),三套一样,不参与比较。 */
+.tail { margin-left: auto; display: flex; gap: 6px; padding-inline: 4px; }
+.tail i { display: block; width: 18px; height: 18px; border-radius: 4px; background: var(--st-hover); }
+
+/* ── 一格:三套共用这套格内几何 ───────────────────────────────────────────
+ *  · 左右内边距对称(`--tab-pad-x`),所以「居中的那一组」是真的在整格里居中;
+ *  · 内容那一组是 `.main`(图标 / 名字 / 未保存丸),`margin-inline: auto` 把它推到中间;
+ *  · ✕ **绝对定位在右缘**,不参与布局 —— 于是 hover / 有没有它,宽度一个像素都不动;
+ *  · `.main` 的 `max-width` 给它留出 ✕ 的地(18 + 4),名字再长也是省略号,不会压到 ✕ 上。
+ */
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--tab-soft-h);
+  padding: 0 var(--tab-pad-x);
+  border-radius: var(--tab-soft-r);
+  color: var(--text-3);
+  cursor: default;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+              width var(--dur-enter) var(--ease);
+}
+.tab:hover, .tab.hover { background: var(--tab-soft-hover-face); color: var(--text-2); }
+.tab.on { background: var(--tab-soft-on-face); color: var(--text-1); }
+.tab.on:hover, .tab.on.hover { background: var(--tab-soft-on-face); }
+
+.tab .main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: calc(100% - var(--tab-close-hit));
+  margin-inline: auto;
+}
+.tab .ic { flex: none; width: var(--icon-xs); height: var(--icon-xs); display: block; }
+/* **`display: block` 是这一句的全部意思**:`<svg>` 缺省是行内元素,会与文字基线对齐 ——
+ * 12px 的图标装在一个 12px 的盒子里,而行高继承的是 1.55×12=18.6,于是图形整体被
+ * 压下去约 3px(盒对盒量不出来,量墨迹才看得见)。这一句之后图形才真的落在盒中线。 */
+.tab .ic svg { display: block; width: 100%; height: 100%; }
+.tab .lb {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-meta);
+  /* 行高收到 1:默认 1.55 时盒子里上下各垫一截,盒子居中而**墨迹**偏低,
+   * 与图标并排看就是「图标偏上、字偏下」。收成 1 之后墨迹中心落在盒中线上。 */
+  line-height: 1;
+}
+.tab .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.tab .x {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--tab-close-hit); height: var(--tab-close-hit);
+  border-radius: 4px; color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.tab .x svg { width: 12px; height: 12px; }
+.tab .x:hover { background: var(--st-active); color: var(--text-1); }
+/* ② 只有 hover / 聚焦时露出来 —— 选中不再常显。 */
+.tab:hover .x, .tab.hover .x, .tab:focus-visible .x { opacity: 1; }
+
+/* 图标档:只剩图标,**✕ 照旧在右缘**(与文字档同一个落点 —— 关闭按钮永远在末尾),
+ * 图标在「扣掉 ✕ 之后的那段」里居中。所以格宽 = 图标 + ✕ 的呼吸,不是 12 那么窄。 */
+.chrome[data-mode='icon'] .tab {
+  justify-content: center;
+  padding-inline: 0 calc(var(--tab-close-hit) + 2px);
+}
+.chrome[data-mode='icon'] .tab .main { max-width: none; }
+.chrome[data-mode='icon'] .tab .lb { display: none; }
+/* 图标档里未保存丸别和图标并排(那会把图标挤离中线);挂到右上角,一格能装两件事。 */
+.chrome[data-mode='icon'] .tab .dot { position: absolute; right: 3px; top: 3px; }
+
+/* ══ 甲:整排同宽 ════════════════════════════════════════════════════════
+ * 宽度不是硬编码的 140,而是**量出来的「最宽那一格」**(脚本写 `--row-w`):
+ * 一排里每一格同一个数,短名字那一格内容居中,于是「整排对齐」与「不浪费」同时成立。
+ * 好处是扫视时图标与字都落在同一条左缘上;代价是一个长名字会把整排撑宽。 */
+.a[data-mode='text'] .tab { width: var(--row-w, 120px); }
+/* 量宽那一拍:先把每格放回它自然宽,量完再写死 `--row-w`(判词在脚本的 layoutRowW 上)。 */
+.a.measuring .tab { width: max-content !important; }
+.a[data-mode='icon'] .tab { width: 40px; }  /* 12 图标 + 18 ✕ + 两侧呼吸 */
+
+/* ══ 乙:各自贴合内容 ═══════════════════════════════════════════════════
+ * 每格就是自己内容那么宽,没有下限 —— 最短的格(「会话」)只占总格的那一小截。
+ * 没有统一左缘可扫,但一排里一个像素都不浪费。 */
+.b[data-mode='text'] .tab { width: max-content; }
+.b[data-mode='icon'] .tab { width: 36px; }
+
+/* ══ 丙:图标列对齐 ═════════════════════════════════════════════════════
+ * 两列 grid:图标列定宽、名字列随内容 —— 图标竖着对齐(像 macOS 侧栏),字长短不一。
+ * 换档只换名字列(0fr),元素一个不少,所以切档是一段滑进去而不是跳。 */
+.c .tab {
+  display: grid;
+  grid-template-columns: var(--icon-xs) max-content;
+  column-gap: 6px;
+  /* 左对齐:图标落在同一条竖线上(macOS 侧栏那种)。居中会让图标跟着名字长短横跳 ——
+   * 那正是三套里另外两套的样子,丙要说的是另一句话。 */
+  justify-content: start;
+  padding-inline: var(--tab-pad-x);
+}
+.c .tab .main { display: contents; }
+.c .tab .ic { grid-column: 1; }
+.c .tab .lb { grid-column: 2; }
+.c .tab .dot { grid-column: 2; position: absolute; right: calc(var(--tab-close-hit) + 6px); top: 50%; transform: translateY(-50%); }
+/* 丙的图标档:两列仍然在(图标列 12 + 名字列 0),动作列那 18 由 `.x` 绝对定位占着,
+ * 所以宽度 = 12 + 6 + 18 + 两侧呼吸。格宽不靠 `justify-content` 算。 */
+.c[data-mode='icon'] .tab { grid-template-columns: var(--icon-xs) 0fr; width: 42px; padding-inline: 6px; column-gap: 0; justify-content: start; }
+.c[data-mode='icon'] .tab .lb { opacity: 0; }
+.c .tab .lb { opacity: 1; transition: opacity var(--dur) var(--ease); }
+.c[data-mode='icon'] .tab .dot { display: none; }
+
+/* ── 读数 ─────────────────────────────────────────────────────────────── */
+.readout {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 0 0 var(--r-1) var(--r-1);
+  background: var(--surface-2);
+  border: 1px solid var(--line-1); border-top: 0;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+.readout b { color: var(--text-1); font-weight: 600; }
+.readout .ok { color: #6f8f4e; }
+.readout .bad { color: #c4483d; }
+
+.notes { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); }
+.notes li { margin: 2px 0; }
+.notes code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+
+.foot { margin-top: 40px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>标签条三套做法</h1>
+  <p class="lede">同一条檐、同一份数据,三种「宽度由谁定」的办法。三块都能点、都能 hover、都能切档。</p>
+  <p class="req">
+    三条要求:<b>①选中 / 未选中同宽</b> · <b>②✕ 不管选没选中,只在 hover 或键盘聚焦时出现</b> ·
+    <b>③两种模式——图标 + 文字 / 只有图标</b>。<br>
+    三条格内几何:<b>✕ 贴右缘</b> · <b>图标与文字在格内居中</b> · <b>宽度跟内容走,不再硬编码 140</b>。<br>
+    每块底下那行读数是<b>量出来</b>的:每一格在「未选中 / 选中 / hover」三个状态下各量一次,三个数相等才打 ✓。
+  </p>
+
+  <section class="plan" data-plan="a">
+    <header><h2>甲 · 整排同宽</h2><span class="badge">最整齐</span></header>
+    <p class="why">
+      宽度 = <b>整排里最宽那一格</b>(脚本量一遍写进 <code>--row-w</code>),不是写死的 140 ——
+      短名字那一格内容居中,所以「整排对齐」与「不浪费」同时成立,而不会出现「140 里放两个字」。
+      两种模式是一格全局偏好(<code>reading</code> 加一根轴)。
+    </p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="模式">
+        <button data-mode="text" class="on">图标 + 文字</button>
+        <button data-mode="icon">只有图标</button>
+      </div>
+      <span class="hint">点格子切换选中 · 指针放到任意一格上看 ✕(贴右缘)</span>
+    </div>
+    <div class="chrome a" data-mode="text"></div>
+    <div class="readout"></div>
+    <ul class="notes">
+      <li>宽度:<b>整排同一个数</b>(最大那一格的内容宽),选中、hover、有没有 ✕ 都不动它。</li>
+      <li>✕:<b>绝对定位在右缘</b>,hover 才显形;选中不常显。</li>
+      <li>内容:图标 / 名字 / 未保存丸一组建中,左右内边距对称。</li>
+      <li>代价:一个长名字会把整排撑宽(整排都得跟着它)。</li>
+      <li>动到的文件:<code>reading/types.ts</code> + 设置页一行 + <code>Tabs.module.css</code> + 一小段量宽脚本。</li>
+    </ul>
+  </section>
+
+  <section class="plan" data-plan="b">
+    <header><h2>乙 · 各自贴合内容</h2><span class="badge">最紧凑</span></header>
+    <p class="why">
+      每格就是自己内容那么宽,没有下限 —— 最短的一格只占总格那一小截,一个像素都不浪费。
+      代价是一排里宽窄不一,扫视时没有统一左缘可看。✕ 同样绝对定位在右缘。
+    </p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="模式">
+        <button data-mode="text" class="on">图标 + 文字</button>
+        <button data-mode="icon">只有图标</button>
+      </div>
+      <span class="hint">点格子切换选中 · 指针放到任意一格上看 ✕</span>
+    </div>
+    <div class="chrome b" data-mode="text"></div>
+    <div class="readout"></div>
+    <ul class="notes">
+      <li>宽度:<b>由内容定</b>,选中只换底色与字色 —— 同一格三态同一个数。</li>
+      <li>✕:绝对定位在右缘,<b>不占宽</b>;不可关的格天然同宽。</li>
+      <li>内容:图标 / 名字 / 未保存丸一组建中。</li>
+      <li>代价:一排里宽窄不一;每多一个字,那一格就更宽一点。</li>
+      <li>动到的文件:<code>Tabs.module.css</code> + 宿主自述一格(模式按叶记)。</li>
+    </ul>
+  </section>
+
+  <section class="plan" data-plan="c">
+    <header><h2>丙 · 图标列对齐</h2><span class="badge">最好扫视</span></header>
+    <p class="why">
+      两列:图标列定宽、名字列随内容 —— 图标竖着对齐(macOS 侧栏那种),字长短不一。
+      切到图标档时名字列收成 0,图标原地不动,所以切换是一段滑进去而不是跳。
+    </p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="模式">
+        <button data-mode="text" class="on">图标 + 文字</button>
+        <button data-mode="icon">只有图标</button>
+      </div>
+      <span class="hint">点格子切换选中 · 指针放到任意一格上看 ✕ · 切档看名字列收进去</span>
+    </div>
+    <div class="chrome c" data-mode="text"></div>
+    <div class="readout"></div>
+    <ul class="notes">
+      <li>宽度:<b>两列算出来的</b>(图标列 + 名字列),选中 / 未选中同构;图标档名字列 0。</li>
+      <li>✕:绝对定位在右缘,不占宽;不可关的格留空。</li>
+      <li>内容:图标落在同一条竖线上,名字跟着内容长短走。</li>
+      <li>代价:动一次 <code>ui/Tabs</code> 的格内 DOM(两件套变两列)。</li>
+      <li>动到的文件:<code>Tabs.tsx</code> 的一格结构 + <code>Tabs.module.css</code> 的 soft 档整段。</li>
+    </ul>
+  </section>
+
+  <p class="foot">三块用的是同一份数据与同一组 token;差异只在「宽度由谁定」。数值来源:<code>src/styles/tokens.css</code> 的 soft 档与 <code>palette.css</code>。</p>
+</div>
+
+<script>
+/* ── 数据:名字长短刻意拉开,宽度的差异才看得出来 ─────────────────────────── */
+const TABS = [
+  { id: 'sessions', label: '会话', icon: 'message', closable: false },
+  { id: 'dir', label: 'yitiansong', icon: 'folder', closable: true },
+  { id: 'term', label: 'zsh', icon: 'terminal', closable: true, dirty: true },
+  { id: 'file', label: 'tokens.css', icon: 'file', closable: true },
+]
+
+const ICONS = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+}
+
+const svg = (name) =>
+  `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg></span>`
+const closeSvg = () =>
+  `<span class="x" role="button" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS.x}</svg></span>`
+
+/** 每块自己的一份状态:选中的是哪一格、当前是哪一档。 */
+const state = {
+  a: { sel: 'dir', mode: 'text', tabs: TABS.slice() },
+  b: { sel: 'dir', mode: 'text', tabs: TABS.slice() },
+  c: { sel: 'dir', mode: 'text', tabs: TABS.slice() },
+}
+
+function tabHtml(tab, sel) {
+  const on = tab.id === sel ? ' on' : ''
+  /* 不可关的格不画 ✕(它没有「关掉」这件事;宽度不靠它占位 —— ✕ 不参与布局)。 */
+  const close = tab.closable ? closeSvg() : ''
+  const dirty = tab.dirty ? '<span class="dot" aria-hidden="true"></span>' : ''
+  return `<div class="tab${on}" data-id="${tab.id}" tabindex="0" role="tab" aria-selected="${tab.id === sel}">` +
+    `<span class="main">${svg(tab.icon)}<span class="lb">${tab.label}</span>${dirty}</span>${close}</div>`
+}
+
+function render(kind) {
+  const s = state[kind]
+  const el = document.querySelector(`.chrome.${kind}`)
+  el.dataset.mode = s.mode
+  el.innerHTML = s.tabs.map((t) => tabHtml(t, s.sel)).join('') + '<span class="tail"><i></i><i></i></span>'
+  el.querySelectorAll('.tab').forEach((node) => {
+    node.addEventListener('click', (e) => {
+      if (e.target.closest('.x')) {
+        const id = node.dataset.id
+        const tab = s.tabs.find((t) => t.id === id)
+        if (!tab || !tab.closable) return
+        s.tabs = s.tabs.filter((t) => t.id !== id)
+        if (s.sel === id) s.sel = s.tabs[0]?.id ?? null
+        render(kind)
+        return
+      }
+      s.sel = node.dataset.id
+      render(kind)
+    })
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        s.sel = node.dataset.id
+        render(kind)
+      }
+    })
+  })
+  if (kind === 'a') layoutRowW()
+  readout(kind)
+}
+
+/* ── 甲:量一遍最宽那一格,写回 `--row-w` ─────────────────────────────────
+ * 先让每格回到 max-content 量自然宽,取最大,再写死这个数 —— 于是「整排同宽」不是
+ * 硬编码的 140,而是这批内容真的需要的那一格宽。 */
+function layoutRowW() {
+  const el = document.querySelector('.chrome.a')
+  el.style.removeProperty('--row-w')
+  if (state.a.mode !== 'text') return
+  const tabs = [...el.querySelectorAll('.tab')]
+  if (!tabs.length) return
+  el.classList.add('measuring')
+  const widths = tabs.map((t) => t.getBoundingClientRect().width)
+  el.classList.remove('measuring')
+  el.style.setProperty('--row-w', `${Math.ceil(Math.max(...widths))}px`)
+}
+
+/* ── 量:同一格在「未选中 / 选中 / hover」下的宽,三数相等才算过 ───────────── */
+function measure(kind) {
+  const el = document.querySelector(`.chrome.${kind}`)
+  return [...el.querySelectorAll('.tab')].map((node) => {
+    const wasOn = node.classList.contains('on')
+    const wasHover = node.classList.contains('hover')
+    node.classList.remove('on', 'hover')
+    const wOff = node.getBoundingClientRect().width
+    node.classList.add('on')
+    const wOn = node.getBoundingClientRect().width
+    node.classList.remove('on')
+    node.classList.add('hover')
+    const wHover = node.getBoundingClientRect().width
+    node.classList.remove('hover')
+    if (wasOn) node.classList.add('on')
+    if (wasHover) node.classList.add('hover')
+    const r = (n) => Math.round(n * 10) / 10
+    const same = Math.abs(wOff - wOn) < 0.5 && Math.abs(wOff - wHover) < 0.5
+    return { id: node.dataset.id, wOff: r(wOff), wOn: r(wOn), wHover: r(wHover), same }
+  })
+}
+
+function readout(kind) {
+  const rows = measure(kind)
+  const box = document.querySelector(`[data-plan="${kind}"] .readout`)
+  const lines = rows.map((r) => {
+    const mark = r.same ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'
+    return `${r.id.padEnd(9)} 未选中 ${String(r.wOff).padStart(6)} · 选中 ${String(r.wOn).padStart(6)} · hover ${String(r.wHover).padStart(6)}  ${mark}`
+  })
+  const allSame = rows.every((r) => r.same)
+  const widths = rows.map((r) => r.wOff)
+  const spread = Math.max(...widths) - Math.min(...widths)
+  box.innerHTML = `${lines.join('\n')}\n<b>${allSame ? '三态等宽 ✓' : '三态不等宽 ✗'}</b>` +
+    `  ·  一排里宽窄差 ${Math.round(spread * 10) / 10}px  (单位 px;选中 / hover 只换底色与字色)`
+}
+
+/* ── 接线 ─────────────────────────────────────────────────────────────── */
+for (const kind of ['a', 'b', 'c']) {
+  render(kind)
+  const seg = document.querySelector(`[data-plan="${kind}"] .seg`)
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mode]')
+    if (!btn) return
+    state[kind].mode = btn.dataset.mode
+    seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn))
+    render(kind)
+  })
+}
+
+/* 视口变了(档位 / 字体)重量一次。 */
+let raf = 0
+addEventListener('resize', () => {
+  cancelAnimationFrame(raf)
+  raf = requestAnimationFrame(() => {
+    layoutRowW()
+    ;['a', 'b', 'c'].forEach(readout)
+  })
+})
+</script>
+</body>
+</html>

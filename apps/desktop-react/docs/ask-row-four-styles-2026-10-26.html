@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>「等你处理」的四种画法（2026-10-26）</title>
+<style>
+/*
+ * 「等你处理」这一行怎么画(2026-10-26,用户「等我处理的 ui 很奇怪,给我一些其他的选项」)。
+ *
+ * 现在那一版:标题、图标、右端全染 warn 色 —— 整行都在喊,而它其实只是**一件事要你做**。
+ * 四个选项都守住同一条前提(标题位置换成那句话、会话名退到 preview),区别只在**用多少颜色**:
+ *
+ *   1 胶囊前缀   —— 「权限」「提问」做成 11px 胶囊,正文不染色;
+ *   2 正文加粗 + 右侧「回答」按钮 —— 正文用最深的墨,可点的按钮直接摆在右端;
+ *   3 左侧色条   —— 行左缘一条 2px warn,其余全不动;
+ *   4 只有图标变色 —— 最克制的一版,一行只多了一点颜色;
+ *   5 组合(推荐) —— 1 + 2:胶囊说明「这是什么」,按钮说明「你能做什么」。
+ *
+ * 色与形原样抄 `src/styles/palette.css` / `src/styles/tokens.css`。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --accent: #7c6fa0;
+  --warn: #b58a3d;
+  --warn-deep: #8a6524;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-1: 6px;
+  --r-2: 10px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --row-h: 28px;
+  --glyph-w: 16px;
+  --row-gap: 8px;
+  --dur: 120ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --sh-2: 0 8px 24px rgba(43, 42, 38, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --accent: #a99bd0;
+    --warn: #d0a45e;
+    --warn-deep: #e2bb7e;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 980px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 10px; color: var(--text-2); max-width: 62em; }
+.now {
+  margin: 0 0 28px; padding: 12px 16px; border-left: 3px solid var(--warn);
+  background: var(--surface-2); border-radius: 0 var(--r-1) var(--r-1) 0; color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+.now b { color: var(--text-1); }
+
+/* ── 行(与真列表同形) ─────────────────────────────────────────────────── */
+.rows { border: 1px solid var(--line-1); border-radius: var(--r-2); background: var(--surface-1); overflow: hidden; }
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--glyph-w) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--row-gap);
+  height: var(--row-h);
+  padding: 0 8px; margin: 0 4px;
+  border-radius: var(--r-1);
+  color: var(--text-2);
+}
+.row .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-4); }
+.row .ic svg { display: block; width: 12px; height: 12px; }
+.row .body { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.row .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); line-height: 1; }
+.row .tail { display: flex; align-items: center; gap: 4px; }
+.row .time { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.row:hover .time { opacity: 1; }
+.row:hover { background: var(--st-hover); }
+
+/* 胶囊(方案 1 / 5) */
+.pill {
+  flex: none;
+  height: 16px; padding: 0 6px;
+  display: inline-flex; align-items: center;
+  border-radius: 4px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn-deep);
+}
+
+/* 按钮(方案 2 / 5) */
+.answer {
+  flex: none;
+  appearance: none; cursor: pointer;
+  height: 18px; padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line-1));
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-1); font: inherit; font-size: 11px;
+  display: inline-flex; align-items: center;
+  white-space: nowrap;
+  opacity: 0; transform: translateX(-2px);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.row:hover .answer, .row:focus-within .answer { opacity: 1; transform: none; }
+.answer:hover { background: color-mix(in srgb, var(--warn) 12%, var(--surface-2)); }
+
+/*
+ * 1 胶囊前缀:标题位置是那句话,前面一枚「权限 / 提问」胶囊。正文用最深的墨 ——
+ *   颜色只在那一枚胶囊上,行不发光。
+ */
+.v1 .row .title { color: var(--text-1); }
+
+/* 2 正文加粗 + 右端「回答」:可点的东西直接摆出来,颜色同样克制。 */
+.v2 .row .title { color: var(--text-1); font-weight: 600; }
+.v2 .row .ic { color: var(--warn); }
+
+/* 3 左侧色条:整行只在左缘多一条 2px 的提示线,其余与普通行一致。 */
+.v3 .row::before {
+  content: '';
+  position: absolute; left: 0; top: 5px; bottom: 5px; width: 2px;
+  border-radius: 1px; background: var(--warn);
+}
+.v3 .row .title { color: var(--text-1); }
+
+/* 4 只有图标变色:最克制的一版。 */
+.v4 .row .title { color: var(--text-1); }
+.v4 .row .ic { color: var(--warn); }
+.v4 .row .status { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+/* ── 每块的框 ───────────────────────────────────────────────────────────── */
+section.plan { margin: 0 0 38px; }
+.plan > header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.badge { font-size: 11px; color: var(--text-3); border: 1px solid var(--line-1); border-radius: 999px; padding: 1px 8px; }
+.why { margin: 0 0 12px; color: var(--text-2); max-width: 62em; }
+
+.frames { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.frame { border: 1px solid var(--line-1); border-radius: var(--r-1); overflow: hidden; background: var(--surface-2); }
+.frame .lab { padding: 4px 10px; font-size: 11px; color: var(--text-3); border-bottom: 1px solid var(--line-1); }
+.frame .rows { border: 0; border-radius: 0; }
+.frame.hov .row { background: var(--st-hover); }
+.frame.hov .row .time { opacity: 1; }
+.frame.hov .row .answer { opacity: 1; transform: none; }
+
+ul.spec { margin: 10px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 62em; }
+ul.spec li { margin: 3px 0; }
+ul.spec code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-1); }
+
+.notes { margin: 10px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 62em; }
+.notes li { margin: 4px 0; }
+.foot { margin-top: 26px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>「等你处理」的四种画法</h1>
+  <p class="lede">
+    前提不变：<b>标题位置换成那句话</b>（会话名退到 preview）。变的是——<b>用多少颜色</b>。
+    每块左边是常态、右边是 hover（时间与可点的东西在那时才出现）。
+  </p>
+  <div class="now">
+    现在这一版：标题、左端图标、右端状态三处全染 warn 色 —— <b>整行都在喊</b>。
+    而它其实只是「一件事要你做」。
+  </div>
+
+  <!-- 1 -->
+  <section class="plan v1">
+    <header><h2>1 · 胶囊前缀</h2><span class="badge">颜色只在一枚胶囊上</span></header>
+    <p class="why">标题位置是那句话,前面一枚 11px 胶囊写「权限」/「提问」。正文用最深的墨,行不发光。</p>
+    <div class="frames">
+      <div class="frame"><div class="lab">常态</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+          <span class="body"><span class="pill">权限</span><span class="title">运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span></span>
+        </div>
+      </div></div>
+      <div class="frame hov"><div class="lab">hover</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+          <span class="body"><span class="pill">权限</span><span class="title">运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span></span>
+        </div>
+      </div></div>
+    </div>
+    <ul class="spec">
+      <li>颜色：胶囊底 <code>warn 16%</code>、字 <code>warn-deep</code>;正文 <code>text-1</code>。</li>
+      <li>好：一眼看出「这是什么类型的事」;不喊。</li>
+      <li>代价：胶囊占 30–34px,标题能少两个字。</li>
+    </ul>
+  </section>
+
+  <!-- 2 -->
+  <section class="plan v2">
+    <header><h2>2 · 正文加粗 + 右端「回答」</h2><span class="badge">能点的直接摆出来</span></header>
+    <p class="why">正文用最深的墨并加粗;hover 时右端滑出一颗「回答」小按钮 —— 一行里既有「什么事」也有「怎么做」。</p>
+    <div class="frames">
+      <div class="frame"><div class="lab">常态</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="10"/></svg></span>
+          <span class="body"><span class="title">用哪个索引？</span></span>
+          <span class="tail"><span class="time">昨天</span><button class="answer">回答</button></span>
+        </div>
+      </div></div>
+      <div class="frame hov"><div class="lab">hover</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="10"/></svg></span>
+          <span class="body"><span class="title">用哪个索引？</span></span>
+          <span class="tail"><span class="time">昨天</span><button class="answer">回答</button></span>
+        </div>
+      </div></div>
+    </div>
+    <ul class="spec">
+      <li>颜色：只有左端图标是 warn;正文 <code>text-1</code> 加粗;按钮描边用 <code>warn 45%</code>。</li>
+      <li>好：这一行**可操作**这件事不用猜;点它能直达那个问题。</li>
+      <li>代价：按钮占 44px（hover 才出现,所以平时只影响标题的最后几个字）。</li>
+    </ul>
+  </section>
+
+  <!-- 3 -->
+  <section class="plan v3">
+    <header><h2>3 · 左侧色条</h2><span class="badge">最不打扰</span></header>
+    <p class="why">整行只在左缘多一条 2px 的 warn 线,正文正常墨色。它读起来像「这一条被标了记」。</p>
+    <div class="frames">
+      <div class="frame"><div class="lab">常态</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+          <span class="body"><span class="title">请求权限 · 运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span></span>
+        </div>
+      </div></div>
+      <div class="frame hov"><div class="lab">hover</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+          <span class="body"><span class="title">请求权限 · 运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span></span>
+        </div>
+      </div></div>
+    </div>
+    <ul class="spec">
+      <li>颜色：一条 2px 线;正文、图标、状态都不动。</li>
+      <li>好：与列表里其它行几乎同一个音量;扫视时靠那条线定位。</li>
+      <li>代价：**最弱** —— 一排很多条时不容易第一眼看到（它不动、也不变色）。</li>
+    </ul>
+  </section>
+
+  <!-- 4 -->
+  <section class="plan v4">
+    <header><h2>4 · 只有图标变色</h2><span class="badge">最克制</span></header>
+    <p class="why">标题位置是那句话,正文正常墨色,只有左端那枚图标换成 warn 色,右端一枚 8px 点。</p>
+    <div class="frames">
+      <div class="frame"><div class="lab">常态</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+          <span class="body"><span class="title">请求权限 · 运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span></span>
+          <span class="status"></span>
+        </div>
+      </div></div>
+      <div class="frame hov"><div class="lab">hover</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+          <span class="body"><span class="title">请求权限 · 运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span></span>
+          <span class="status"></span>
+        </div>
+      </div></div>
+    </div>
+    <ul class="spec">
+      <li>颜色：图标 + 一枚 8px 点。</li>
+      <li>好：列表整体最安静;「等你」与「正在跑」的差别是「动不动」。</li>
+      <li>代价：标题里那句「请求权限 · 」得靠文字自己说 —— 扫视靠读,不靠看。</li>
+    </ul>
+  </section>
+
+  <!-- 5 -->
+  <section class="plan v1">
+    <header><h2>5 · 组合（推荐）</h2><span class="badge">1 + 2</span></header>
+    <p class="why">胶囊说明「这是什么」（权限 / 提问）,右端按钮说明「你能做什么」（回答 / 批准）。正文不染色 —— 一行只有两处轻提示。</p>
+    <div class="frames">
+      <div class="frame"><div class="lab">常态</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+          <span class="body"><span class="pill">权限</span><span class="title">运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span><button class="answer">批准</button></span>
+        </div>
+      </div></div>
+      <div class="frame hov"><div class="lab">hover</div><div class="rows">
+        <div class="row">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+          <span class="body"><span class="pill">权限</span><span class="title">运行 npm test</span></span>
+          <span class="tail"><span class="time">11:47</span><button class="answer">批准</button></span>
+        </div>
+      </div></div>
+    </div>
+    <div class="rows" style="margin-top:10px;border:1px solid var(--line-1);border-radius:var(--r-1)">
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <span class="body"><span class="title">指标页的缓存策略</span></span>
+        <span class="tail"><span class="time">14:32</span></span>
+        <span class="status" style="width:12px;height:12px;border-radius:50%;border:1.5px solid color-mix(in srgb, var(--accent) 22%, transparent);border-top-color:var(--accent);animation:ringSpin .9s linear infinite"></span>
+      </div>
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="10"/></svg></span>
+        <span class="body"><span class="pill">提问</span><span class="title">用哪个索引？</span></span>
+        <span class="tail"><span class="time">昨天</span><button class="answer">回答</button></span>
+      </div>
+    </div>
+    <ul class="spec">
+      <li>颜色：胶囊（warn 16% 底）+ 按钮描边（warn 45%）;正文与图标都不染色。</li>
+      <li>好：一句「什么事」+ 一个「怎么做」,两个问题一次答完;整行不喊。</li>
+      <li>代价：胶囊 + 按钮共占约 78px,hover 时标题最后两个字被压（省略号）。</li>
+    </ul>
+  </section>
+
+  <ul class="notes">
+    <li><b>四个选项的共同点</b>:标题位置都是那句话、行高 28、宽度不变、不动画 ——
+      动的是「正在跑」的转环,不动的是「等你」。</li>
+    <li><b>会话名</b>仍然在 preview 的第一行下方(「原会话:…」),没有丢。</li>
+    <li>如果一排里常有 3 条以上在等你:选 <b>3 或 4</b>(最安静);如果希望一眼能操作:选 <b>2 或 5</b>。</li>
+  </ul>
+
+  <p class="foot">数值来源:<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。页面自包含,不联网。</p>
+</div>
+</body>
+</html>

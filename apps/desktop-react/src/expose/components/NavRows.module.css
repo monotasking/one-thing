@@ -27,6 +27,20 @@
  * 一行导航。**形与会话行逐格同源**:同高、同内边距、同圆角、同一层悬停薄膜。
  * 底座是 `ui/ButtonBase`(只清 UA),所以这里画的都是这一件自己的皮肤。
  */
+/* 行尾那一小格快捷键:平时不画,hover / 键盘走到时才出现(与行内时间同一条规矩)。 */
+.hintSlot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.row:hover .hintSlot,
+.row:focus-visible .hintSlot {
+  opacity: 1;
+}
+
 .row {
   display: flex;
   align-items: center;
@@ -44,9 +58,10 @@
   transition: background-color var(--dur) var(--ease);
 }
 
-.row:hover {
-  background: var(--st-hover);
-}
+/*
+ * **不再自己画 hover 底**(2026-10-27):交给 `.navVeil`(`SessionSidebar.module.css`)
+ * —— 那是一块会滑的薄膜,和会话行同一套。每行自己 `:hover` 是「一格一亮一格一灭」。
+ */
 
 /* 次要入口(新会话列表底下的「添加目录…」,S4-b 笔 5):字与图标各淡一档(样例页)。 */
 .row[data-tone='muted'] {

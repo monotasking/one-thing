@@ -198,6 +198,11 @@ function clippedTabIds(bar: HTMLElement): string[] {
  */
 function fitSoftTabs(bar: HTMLElement, activeId: string | null): string[] {
   const tabs = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]'))
+  /*
+   * **先读后写,一次都不交替**(2026-10-27,切会话时 588ms 长任务里这一族是热点:
+   * `getComputedStyle` / `offsetWidth` / `clientWidth` 读在写之后就会**强制同步布局**)。
+   * 所以顺序是:把三样要读的一次读完 → 再统一写。
+   */
   const avail = bar.clientWidth
   const gap = parseFloat(getComputedStyle(bar).columnGap) || 0
   for (const el of tabs) el.removeAttribute('data-tab-out')
@@ -247,12 +252,17 @@ function fitSoftTabs(bar: HTMLElement, activeId: string | null): string[] {
 export type TabsLook = 'line' | 'soft'
 
 /**
- * **`soft` 档的号**(2026-10-09)。`regular` = 每格固定 `--tab-w`;`compact` = 小号:
- * 宽随内容(上限 `--tab-w-compact`)、没选中的格只画图标(名字在 Tooltip / 读屏名里)、
- * ✕ 只在悬停时显形。给的是**窄处的檐**(侧栏头:红绿灯右边那一小截),宿主自述,
- * 这件库件不认识侧栏。`line` 档不读它。
+ * **`soft` 档的两种画法**(2026-10-26,定稿 `docs/tabs-design-final-v2-2026-10-26.html`)。
+ *
+ *   `'text'`  图标 + 文字:一格宽贴内容(88–160),✕ 悬停时浮在右缘、**不占宽**;
+ *   `'icon'`  只有图标:一格 32、图标居中、**不画 ✕**(关闭走右键菜单 / ⌘W),
+ *             悬停出一枚名字提示 —— 只画图标时,认格全靠它。
+ *
+ * 由**宿主自述**(`PaneHostChrome.tabFace`),这件库件不认识「左架子」「顶栏」:
+ * 同一个 `<Tabs>` 在左架子上画图标档、在浮窗里画文字档,是宿主给的两格不同的话。
+ * `line` 档不读它。
  */
-export type TabsDensity = 'regular' | 'compact'
+export type TabFace = 'text' | 'icon'
 
 interface TabsProps {
   items: TabSpec[]
@@ -261,8 +271,8 @@ interface TabsProps {
   onClose?: (id: string) => void
   /** 外观档。缺省 `line`(见 `TabsLook`)。 */
   look?: TabsLook
-  /** `soft` 档的号。缺省 `regular`(见 `TabsDensity`)。 */
-  density?: TabsDensity
+  /** `soft` 档的画法。缺省 `text`(见 `TabFace`)。 */
+  face?: TabFace
   /**
    * 谁摆 Tabs 谁决定「按住一个 tab 意味着什么」。Tabs 自己不认识拖拽 ——
    * 它只把按下这件事连同 id 递出去,拖不拖得动、拖出去变成什么,是宿主的语法。
@@ -313,7 +323,7 @@ export function Tabs({
   onTabRename,
   onOverflow,
   look = 'line',
-  density = 'regular',
+  face = 'text',
   label,
 }: TabsProps) {
   const bar = useRef<HTMLDivElement>(null)
@@ -424,7 +434,7 @@ export function Tabs({
       ref={bar}
       className={s.bar}
       data-look={look}
-      data-density={density === 'compact' ? 'compact' : undefined}
+      data-face={face === 'icon' ? 'icon' : undefined}
       role="tablist"
       aria-label={label}
     >
@@ -436,7 +446,7 @@ export function Tabs({
         const closable = onClose && tab.closable !== false
         // 名字可以就地改:这一格自述 + 宿主接了那一口(两样缺一样,它就只是一格普通标签)。
         const renamable = Boolean(tab.renamable && onTabRename)
-        return (
+        const tabEl = (
           /*
            * **tab 就是这一层**,不是里面那个按钮(A11y 线 · A2 的一处结构改动)。
            *
@@ -615,6 +625,23 @@ export function Tabs({
             )}
           </div>
         )
+        /*
+         * **图标档的名字提示走 `ui/Tooltip`**(2026-10-26)。这一档里 `.label` 是
+         * `display: none`(没有可见的名字可以挂),而整格就是那个锚点 —— 悬停哪儿都算。
+         *
+         * 必须是 portal 的那一件,不能就地画一个 `::after`:架子(`.shelf`)与标签条都带
+         * `overflow`,就地画的浮层在左架子拖窄之后会被右缘齐边裁掉(用户截图:
+         * `start-electron` 只剩 `start-ele`)。`ui/Tooltip` portal 到 body,还自带
+         * 「顶上放不下就翻到下面」和 300ms 延迟。
+         */
+        if (face === 'icon' && tab.label) {
+          return (
+            <Tooltip key={tab.id} content={tab.label}>
+              {tabEl}
+            </Tooltip>
+          )
+        }
+        return tabEl
       })}
     </div>
   )

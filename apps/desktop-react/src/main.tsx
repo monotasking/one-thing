@@ -46,6 +46,8 @@ import { startCredentialsLock } from './data/credentials-lock-source'
 import { startBackendHost } from './data/backend-host-source'
 import { startTaskAttention } from './tasks/tasks-attention'
 import { startStage } from './stage/store'
+import { startSessionStatus } from './data/session-status'
+import { startSpinClock } from './ui/spin-clock'
 import { startSessionProjection } from './content/session-projection'
 import { installCrashHandlers } from './services/crash'
 import { startPerfProbe } from './services/perf'
@@ -95,6 +97,16 @@ startPerSpaceLayout()
 // 为什么是显式一句而不是模块副作用:这只文件里那条存量 import 环会让模块作用域
 // 里的接线读到 TDZ(病历写在 stage/store.ts 末尾那段与 workspace/layout-scope.ts)。
 startStage()
+
+// 「哪条会话在跑 / 在等你」的跨会话读数:侧栏那一行只读表,订阅归这里(幂等)。
+startSessionStatus()
+
+/*
+ * 「所有正在运行的圈同一个相位」(2026-10-27)。CSS animation 从各元素挂载那一刻计时,
+ * 两颗圈挂载时刻差多少相位就差多少;这里用一个时钟写 `--spin-angle`,大家只读它。
+ * 幂等;`prefers-reduced-motion` 与后台标签时它自己停。
+ */
+startSpinClock()
 
 startWorkbench()
 

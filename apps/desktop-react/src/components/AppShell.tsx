@@ -557,6 +557,13 @@ export function AppShell() {
           */}
           <div className={s.frame}>
             <EdgeShelf side="left" />
+            {/*
+              * **三列并列**(2026-10-26 用户:「把中间拆成中跟右」)。
+              * 从前这里是两列:左架子 | (顶栏 + 主区网格[中 | 右])—— 右架子住在主区网格里,
+              * 顶栏横跨「中 + 右」。现在右架子与左架子同席:它自己是 `.frame` 的第三列、通顶,
+              * 顶栏只横在中列上方。于是三块地互斥地分宽度,右边那条再宽也只是把中间挤窄,
+              * 不会画到中间上去(它的顶也从窗口顶起,有自己的檐)。
+              */}
             <div className={s.column}>
               {/* 顶栏**就是**主区这一列的顶带(09-01 用户看真机后的裁定:红绿灯与 header 同一行;
                 * 10-09 起它只横在主区上方,灯在左架子展开时住进架子的檐)。系统标题栏已摘,
@@ -578,7 +585,7 @@ export function AppShell() {
                   不是网格项,网格轨道一格都不动。
                 */}
                 <h1 className="visually-hidden">{t('a11y.appTitle')}</h1>
-                {SHELF_SIDES.filter((side) => side !== 'left').map((side) => (
+                {SHELF_SIDES.filter((side) => side === 'bottom').map((side) => (
                   <EdgeShelf key={side} side={side} />
                 ))}
                 <div className={s.center}>
@@ -589,6 +596,7 @@ export function AppShell() {
                 </div>
               </main>
             </div>
+            <EdgeShelf side="right" />
           </div>
 
           {/* **真全屏**(W2,拍点 ② 接替「盖」)。一块内容铺满整扇窗口。

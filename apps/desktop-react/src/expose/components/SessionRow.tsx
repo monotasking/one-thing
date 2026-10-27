@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronRight,
   Ellipsis,
+  ShieldCheck,
+  X,
   MessageSquare,
   SquareCheck,
   Users,
@@ -19,6 +21,7 @@ import { OpenDot } from '../../ui/OpenDot'
 import { StatusDot } from '../../ui/StatusDot'
 import { Tooltip } from '../../ui/Tooltip'
 import type { TFn } from '../../i18n'
+import type { SessionPresence } from '../../data/session-status'
 import { rowKindOf, type RowGlyph } from '../row-kinds'
 import type { SessionKind } from '../types'
 import { Highlight } from './Highlight'
@@ -128,7 +131,6 @@ interface Props {
   /** 项目名(已由 `projectNameOf` 归一);`null` = 无项目。 */
   projectName: string | null
   /** 相对时间的成品句子(父层一次算好,见文件头病历)。 */
-  time: string
   /** 当前搜索词。空串 = 没在搜,`Highlight` 原样返回一片文本(零 `<mark>`)。 */
   query: string
   depth: 0 | 1
@@ -213,7 +215,20 @@ interface Props {
   /** 标题后面那颗状态点(项目那一行:有线程要你处理 / 失败了)。`null` / 不给 = 不画。 */
   light?: { readonly tone: 'warn' | 'bad'; readonly label: string } | null
   /** 时间在窄的侧栏形里也画(新列表:卡片只有标题与时间,样例页定的)。 */
-  timeShown?: boolean
+  /**
+   * **这一条此刻在干什么**(2026-10-26):在跑 = 匀速光弧;等你批准 / 等你回答 = 一枚徽章,
+   * 而且**标题换成那句话**。缺席 = 安静。
+   *
+   * 它占的是**常驻的 16px 一格**(`.presence`),所以有没有它、是哪种,行的宽高与
+   * 标题的截断点都不动 —— 那是这一单的基本要求。
+   */
+  presence?: SessionPresence | null
+  /**
+   * **指针进来 / 出去**(2026-10-26,悬停预览卡)。行只把「我这一条的矩形」递出去,
+   * 要不要弹、弹多久、弹在哪儿,是列表那一层的语法。
+   */
+  onHoverStart?: (rect: DOMRect) => void
+  onHoverEnd?: () => void
   /** 标题用淡一档的墨(还没起标题的占位)。 */
   titleFaint?: boolean
   /**
@@ -228,7 +243,6 @@ function SessionRowView({
   title,
   kind,
   projectName,
-  time,
   query,
   depth,
   level,
@@ -250,7 +264,9 @@ function SessionRowView({
   onRenameCancel,
   mark,
   light,
-  timeShown,
+  presence,
+  onHoverStart,
+  onHoverEnd,
   titleFaint,
   tip,
 }: Props) {
@@ -260,6 +276,11 @@ function SessionRowView({
   //
   // 新列表递了 `mark` 就用它(`faint` 那一档借普通聊天那一档的名字 `none`,CSS 照旧按它调淡;`strong` 记成
   // `mark`,与房间 / 代理同一档墨),否则照旧按 `kind` 查表。
+  /*
+   * **「等你」时标题换成那句话**(2026-10-26 用户:「请求权限的时候,或者说需要用户回答某些问题,
+   * 他应该把 title 换为这个信息」)。在跑的时候标题照旧是会话名 —— 那件事不需要挤掉名字。
+   * 会话名没有丢:悬停提示与 preview 里都还在。
+   */
   const glyph = mark ? (mark.tone === 'faint' ? 'none' : 'mark') : rowKindOf(kind).glyph
   const GlyphIcon = mark ? mark.icon : GLYPH_ICON[glyph as RowGlyph]
   const stop = (e: ReactMouseEvent) => e.stopPropagation()
@@ -290,13 +311,37 @@ function SessionRowView({
       /* 键盘位的环:载体自述,配方在 styles/global.css(判据就是上面那一格 data-active)。 */
       data-focus-ring="active"
       data-menu-open={menuOpen ? 'true' : undefined}
-      data-time-shown={timeShown ? '' : undefined}
       data-title-faint={titleFaint ? '' : undefined}
       aria-level={level}
       aria-selected={current}
       aria-expanded={expandable ? expanded : undefined}
       onClick={() => onEnter(id)}
       onPointerDown={(e) => onDragPointerDown(id, e)}
+      onPointerEnter={(e) => {
+        onHoverStart?.(e.currentTarget.getBoundingClientRect())
+        /*
+         * **薄膜的落点由行自己报**(2026-10-27)。
+         *
+         * 试过在树容器上用 `onPointerOver` + `closest('[role="treeitem"]')`,实测
+         * 不可靠:`.actions` 是绝对定位浮层,指针划到行尾那一段时事件的目标会变成
+         * 它,而它挂在**另一行**的几何上,于是薄膜停在上一行的位置不动。
+         * 行自己最清楚「我在哪儿」—— 用 `offsetTop`(布局坐标,不受滚动影响)
+         * 直接写给自己那棵树里那块膜。
+         */
+        const row = e.currentTarget
+        const tree = row.closest<HTMLElement>('[role="tree"]')
+        const veil = tree?.querySelector<HTMLElement>('[data-hover-veil]')
+        if (!tree || !veil) return
+        /* 当前会话那条不亮(那两句话指的是同一个地方)。 */
+        if (row.getAttribute('aria-selected') === 'true') {
+          veil.removeAttribute('data-on')
+          return
+        }
+        veil.style.transform = `translate3d(0, ${row.offsetTop}px, 0)`
+        veil.style.height = `${row.offsetHeight}px`
+        veil.setAttribute('data-on', '')
+      }}
+      onPointerLeave={() => onHoverEnd?.()}
       onContextMenu={
         onMenu
           ? (e) => {
@@ -410,7 +455,19 @@ function SessionRowView({
       {/* 项目那一行的亮点(新列表):状态色只上点,不换底(验收第 1 轴)。坐在标题之后、时间之前(样例页)。 */}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
 
-      <span className={s.time}>{time}</span>
+      {/*
+        **这一条此刻在干什么**(2026-10-26):一格**常驻的** 16px。
+        没有状态时它也是一个 16px 的空格 —— 所以状态出现 / 消失 / 换一种,**行的宽高与
+        标题的截断点都不动**(这一单的基本要求:状态变、几何不变)。
+        画法(四档,2026-10-27 用户拍板):在跑 = 匀速光弧;等你批准 = 盾徽章;
+        上一轮失败 = 叉徽章;上一轮被中止 = 一条哑色短横。四档都占同一格 16px。
+      */}
+      <span className={s.presence} data-kind={presence?.kind} aria-hidden={presence ? undefined : true}>
+        {presence?.kind === 'running' && <span className={s.comet} />}
+        {presence?.kind === 'permission' && <ShieldCheck className={s.presenceIcon} strokeWidth={1.9} aria-hidden="true" />}
+        {presence?.kind === 'failed' && <X className={s.presenceIcon} strokeWidth={2.2} aria-hidden="true" />}
+        {presence?.kind === 'aborted' && <span className={s.abortedBar} />}
+      </span>
 
       {/*
        * 悬停动作:**一颗 ⋯,常驻 DOM、只动 opacity**(无位移原则,同旧卡那只

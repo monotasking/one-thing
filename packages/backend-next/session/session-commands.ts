@@ -366,7 +366,13 @@ export class Session {
   }
 
   private requireNoThreads(): void {
-    const threads = (this.deps.index?.list() ?? []).filter((row) => row.meta.parentSessionId === this.id && !row.meta.deleted)
+    /*
+     * **按序号排**,不用索引给的顺序(2026-10-27):那句报错要念成 T1、T2…,
+     * 而索引的顺序是「列表怎么排」(按用户最后说话),两件事不该互相借。
+     */
+    const threads = (this.deps.index?.list() ?? [])
+      .filter((row) => row.meta.parentSessionId === this.id && !row.meta.deleted)
+      .sort((a, b) => (a.meta.ordinal ?? 0) - (b.meta.ordinal ?? 0))
     if (threads.length === 0) return
     const named = threads.map((row) => `T${row.meta.ordinal ?? '?'}(${row.meta.id})`).join('、')
     throw new ContractError('SESSION_HAS_CHILDREN', `项目 ${this.id} 里还有没删的线程:${named};先删线程`, { threads: threads.map((row) => row.meta.id) })

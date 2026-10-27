@@ -30,9 +30,16 @@
  * 行与行贴着;上面离檐一小格、下面与第一节隔一小格(样例页 2 / 6)。 */
 .nav {
   flex: none;
+  position: relative;   /* 功能行那块薄膜的定位参考系。 */
   display: flex;
   flex-direction: column;
-  padding: var(--sidebar-nav-pad-top) calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2)) var(--sidebar-nav-pad-bottom);
+  /*
+   * 右内边距单独给:功能行右端那一格(快捷键)要与**头带的开关**、**行内的时间**落在
+   * 同一条竖线上。左边那条是「图标列中心对着红灯中心」的对齐线,右边没有那条线,
+   * 只能按行内内容的右缘量(2026-10-26 量出来是 18)。
+   */
+  padding: var(--sidebar-nav-pad-top) calc(var(--sp-2) + var(--sp-2) + 2px) var(--sidebar-nav-pad-bottom)
+    calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2));
 }
 
 /* 行尾那一小格快捷键(淡字,`ui/Kbd` 的 plain 形):不参与收缩,标题让它。 */
@@ -44,18 +51,51 @@
  * 檐上那一形:檐自己已经让出红绿灯那一截(`--topbar-lead`,判词在 EdgeShelf.module.css),这枚钮紧接着坐,
  * 在檐里垂直居中 —— 与灯同一条中线。 */
 .modeStrip {
-  flex: 1 1 auto;
+  /*
+   * 2026-10-26:**不吃剩余宽度**。它从前是 `flex: 1 1 auto`(独占标签条时撑满整条),
+   * 而叶里多开一格之后它与标签条并排 —— 那时撑满会把标签条挤到右端、连名字一起挤没。
+   * 它只占自己内容那么宽,后面剩多少都给标签条。
+   */
+  flex: none;
   min-width: 0;
   display: flex;
   align-items: center;
 }
 
-/* 正文顶上那一形(叶里还有别的格时):左边与列表同一条线(盒子从图标列左边一格起)。 */
+/*
+ * ── 工具条(2026-10-26)────────────────────────────────────────────────────
+ * 一行里左右各有东西:左端是「对整个列表的操作」(搜索 / 新建),右端是模式开关。
+ * 这样开关在右边(用户第三次拍板)却不再孤悬 —— 它与左边那两颗同属「这张列表的操作」。
+ */
+.toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  /* 只有右端那一件(左端留给用户要放的东西,先空着)。 */
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  /* 右内边距 18:开关右缘落在会话行**盒子**的右缘上(行用了 `margin-inline: -8`)。 */
+  padding: var(--sp-1) calc(var(--sp-2) + var(--sp-2) + 2px) var(--sp-1) var(--expose-glyph-w);
+}
+
+/* 模式开关那一行 —— **列表的第一行**,不是面板头上一条悬空的带子。
+ *
+ * 2026-10-26 用户两次推翻它的落点:
+ *   ① 「放右边更顺手」→ 我推到右上角。数字上它确实与功能行的快捷键同一条竖线(都 373),
+ *      可那不是人眼找的对齐线:右边没有任何东西与它成行,读起来像一个悬空的控件;
+ *   ② 「switch 放哪儿都不合适,它应该跟下面的 icon 对齐」—— 人眼找的是**行首那条线**:
+ *      每一行的图标都从同一个 x 起笔。
+ *
+ * 所以它现在就是一行普通功能行:左缘与图标列同一条线,上下呼吸与功能行同一档。
+ * 它不再「占一条带」,而是与「新建会话 / 添加工作目录 / 搜索」读成同一列。
+ */
 .modeInline {
   flex: none;
   display: flex;
   align-items: center;
-  padding: 0 calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2));
+  justify-content: flex-start;
+  /* 工具条那一行里的右端:它只负责「靠右」,内边距归工具条(见 `.toolbar`)。 */
+  padding: 0;
 }
 
 /* ── 两张列表叠在一格里 ────────────────────────────────────────────────────
@@ -74,6 +114,47 @@
   grid-area: 1 / 1;
   min-height: 0;
 }
+
+/*
+ * ── 两块薄膜(2026-10-27)────────────────────────────────────────────────
+ * 从前的底画在**每一行**上(`.row:hover` / `.row[aria-selected]`)。两个毛病:
+ *  ① 指针快划时是「一格一亮、一格一灭」的闪;
+ *  ② 选中那条被指针划到时又叠一层 `--st-sel-hover`,「我在哪儿」被「我要去哪儿」
+ *     盖住。
+ * 现在**只有 hover 一块**,长在列表容器里、`z-index: 0`(行内容在 1):它跟指针跑,
+ * `transform` 160ms,只动合成层、不碰布局(列表这边刚因为重排卡过一次,不能再添一份)。
+ *
+ * **选中底不在这里** —— 它是行自己的 `background`(`SessionRow.module.css`):元素在
+ * 哪底就在哪,没有第二块东西要同步。指针落在已选中的那一行上时,hover 这块不亮。
+ */
+.hoverVeil {
+  position: absolute;
+  /*
+   * **与行同界**(2026-10-27:从前是 `left/right: 2px`,而行的 border box 贴满容器,
+   * 于是膜比行窄 4px —— 两块底的圆角落在不同的 x 上,看起来就是「圆角不一样」)。
+   * 行的 padding 在内侧,背景铺满 border box,膜也一样。
+   */
+  left: 0;
+  right: 0;
+  top: 0;
+  /* 高度由 JS 按目标行写(`offsetHeight`),这里的缺省只是兜底。 */
+  height: var(--expose-row-h);
+  /* 圆角与行同一格:选中底是行自己的 background,两块底必须同一个半径。 */
+  border-radius: var(--r-1);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: var(--st-hover);
+  transition:
+    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 120ms var(--ease);
+  will-change: transform;
+}
+
+.hoverVeil[data-on] {
+  opacity: 1;
+}
+
 
 .list:not([data-shown]) {
   content-visibility: hidden;
@@ -170,4 +251,31 @@
 
 .dirOther {
   margin-top: var(--sp-2);
+}
+
+
+/*
+ * **功能行共用的那块薄膜**(2026-10-27)。与会话行那块(`.hoverVeil`)同一套写法:
+ * 绝对定位、只动 `transform`,160ms —— 指针在「新会话 / 添加目录 / 搜索」之间移动时,
+ * 底是滑过去的,不是一格一格闪。
+ */
+.navVeil {
+  position: absolute;
+  left: calc(var(--content-lead-left) - var(--expose-glyph-w) / 2 - var(--sp-2) + 2px);
+  right: calc(var(--sp-2) + var(--sp-2) + 2px - 2px);
+  top: 0;
+  height: var(--expose-nav-row-h);
+  border-radius: var(--r-1);
+  background: var(--st-hover);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 120ms var(--ease);
+  will-change: transform;
+}
+
+.navVeil[data-on] {
+  opacity: 1;
 }

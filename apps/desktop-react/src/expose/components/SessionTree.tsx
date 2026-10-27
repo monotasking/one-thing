@@ -296,8 +296,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
                   title={row.session.title}
                   kind={row.session.kind}
                   projectName={showProject ? projectNames(row.session.projectId) : null}
-                  time={timeOf(row.session.updatedAt)}
-                  query={query}
+                                    query={query}
                   depth={row.depth}
                   level={row.level}
                   expandable={row.expandable}

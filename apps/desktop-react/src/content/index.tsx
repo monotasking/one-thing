@@ -7,7 +7,6 @@ import { SettingsMock } from './SettingsMock'
 import { SearchPanel } from '../search/components/SearchPanel'
 import { NotificationsPanel } from './NotificationsPanel'
 import { ExposeView } from '../expose/components/ExposeView'
-import { sessionsStripHeader } from '../expose/components/SessionModeTabs'
 import { WorkspaceOverview } from '../workspace/components/WorkspaceOverview'
 import { AppsPanel } from './AppsPanel'
 import { MusicPanel } from './MusicPanel'
@@ -103,12 +102,11 @@ const RENDERERS: Record<string, () => ReactNode> = {
 export const PANEL_HEADERS: Readonly<Partial<Record<string, ComponentType<StripHeaderProps>>>> = {
   todo: TodoStripHeader,
   /*
-   * 会话总览:新会话列表的「聊天 | 编程」(S4-b 笔 5)。只有新会话列表在场(新后端)时才有头,旧后端下答
-   * `undefined`、标签条照常画「会话」那一格 —— 所以是一只取值器,每次问都现答(问的人排在连通之后)。
+   * **会话总览那一行撤了**(2026-10-26 用户两次拍板:「把 switch 放在 session 里面」+「放在右边更顺手」)。
+   * 它从前是这块瓦的「檐上的头」—— 叶檐不画标签、改画那枚「聊天 | 编程」分段器。
+   * 现在 switch 住进**这块面自己的头部**(`SessionSidebar` 的 `.view` 顶)并靠右,叶檐照常画「会话」那一格,
+   * 于是:①檐上少一件家具(最窄 240 时能多放两格 tab);②切模式不用跑到窗口左上角。
    */
-  get [SESSIONS_ITEM_ID]() {
-    return sessionsStripHeader()
-  },
 }
 
 /**

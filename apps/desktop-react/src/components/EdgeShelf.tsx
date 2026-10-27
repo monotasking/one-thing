@@ -22,7 +22,7 @@ import { ButtonBase } from '../ui/ButtonBase'
 import { PointerTrack } from '../ui/drag'
 import { IconButton } from '../ui/IconButton'
 import { Menu, MenuItem, MenuSection, MenuSeparator } from '../ui/Menu'
-import { ChevronsDown, ChevronsLeft, ChevronsRight, ChevronsUp } from './icons'
+import { ChevronsLeft, ChevronsRight, ChevronsUp, PanelBottom, PanelLeft, PanelRight } from './icons'
 import type { LucideIcon } from './icons'
 import { FLASH_MS } from './motion'
 import type { ShelfSide, Viewport } from '../stage/types'
@@ -42,10 +42,18 @@ const SIDE_CLASS: Record<ShelfSide, string> = {
 }
 
 /** 收起箭头永远指向**这条架子自己那条边** —— 「往那边收」是它的动作方向。 */
+/*
+ * 檐上那颗「收起」的图标(2026-10-26 用户:「红绿灯右边那个收缩的按钮变成 set bar 的 icon,
+ * 现在这个箭头我不喜欢」)。
+ *
+ * 用**面板图**而不是双箭头:双箭头说的是「往这边推」,而这一下做的是「把这条侧栏收起来」——
+ * 面板图直接把「一条侧栏」画出来,与它收起来之后剩下的那条细梁是同一个形状语言
+ * (`PanelLeft` 左边那条实心竖条 = 收起来的那条梁)。
+ */
 const COLLAPSE_ICON: Record<ShelfSide, LucideIcon> = {
-  left: ChevronsLeft,
-  right: ChevronsRight,
-  bottom: ChevronsDown,
+  left: PanelLeft,
+  right: PanelRight,
+  bottom: PanelBottom,
 }
 
 /* 细梁上的展开把手:方向 = 收起的反向(往主区里长) */
@@ -151,6 +159,8 @@ export function EdgeShelf({ side }: Props) {
    * parity 测试逐项钉着这一条。
    */
   const shelfRail = useStageStore((st) => st.shelfRail)
+  const shelfTabFace = useStageStore((st) => st.shelfTabFace)
+  const paneTabFace = useStageStore((st) => st.paneTabFace)
   const setShelfRail = useStageStore((st) => st.setShelfRail)
   const shelfToFloat = useStageStore((st) => st.shelfToFloat)
 
@@ -295,8 +305,12 @@ export function EdgeShelf({ side }: Props) {
    */
   const host = useMemo<PaneHostChrome>(
     () => ({
-      /* 左架子的檐坐在红绿灯右边那一小截里(10-09 侧栏通顶):用小号标签。 */
-      compactTabs: side === 'left',
+      /*
+       * **檐上标签按区域两格偏好**(2026-10-26 定稿 v2):左架子一格、其余三边一格。
+       * 左架子窄、要放得下更多格 → 缺省「只有图标」;顶栏 / 浮窗宽、要认得出是哪一格
+       * → 缺省「图标 + 文字」。宿主自述,`ui/Tabs` 不认识「左架子」。
+       */
+      tabFace: side === 'left' ? shelfTabFace : paneTabFace,
       actions: (
         <IconButton
           icon={COLLAPSE_ICON[side]}
@@ -328,7 +342,11 @@ export function EdgeShelf({ side }: Props) {
         </>
       ),
     }),
-    [shelfToFloat, t, name, side, toggleCollapsed, closeShelf, shelfRail, setShelfRail],
+    /*
+     * 依赖里必须有那两格偏好:它们进的是 `host` 对象,而 `PaneLeaf` 只在 `host` 换身份时
+     * 才重渲 —— 漏了它们,设置里点一下 store 变了、屏幕上纹丝不动(这一版实测踩到过一次)。
+     */
+    [shelfToFloat, t, name, side, toggleCollapsed, closeShelf, shelfRail, setShelfRail, shelfTabFace, paneTabFace],
   )
 
   // 空架子不渲染 —— 也就不占一丝布局。

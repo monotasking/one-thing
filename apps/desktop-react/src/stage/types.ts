@@ -221,6 +221,19 @@ export interface ShelfState {
    * 缺席读作空 —— 换工作区那一拍,几何先摊开、投影随后补上。
    */
   tabs?: string[]
+  /**
+   * **投影:这条边上有没有东西**(2026-10-26)。
+   *
+   * `tabs` 只收**瓦**(`panel:<id>`),而架子上放的东西远不止瓦 —— 文件、目录、会话、
+   * 终端都能进架子,它们的 ref 不是 panel,`panelIdsOf` 一律答 null。
+   * 于是「这条边此刻占多厚」(`transitions.shelfExtentOf`)从前一律读 `tabs.length`,
+   * 把「右架子里开着一个文件」读成**空架子** —— 共同预算因此不把它算进去:
+   * 左架子可以拖到 880,中列被压到 360(低于 480 的下限),屏幕上就是「中间被挤穿/盖住」。
+   *
+   * 所以「有没有」自己一格,由投影器数**树上所有内容**(瓦 / 文件 / 目录 / 会话一视同仁)。
+   * 缺席读作 `tabs` 非空(旧档案与单测的兜底)。
+   */
+  occupied?: boolean
   /** 投影:第一片叶此刻活动的那块瓦(单叶架子上这就是全部真相)。 */
   activeId?: string | null
   /**
@@ -377,6 +390,17 @@ export type DockDisplay = 'always' | 'autohide'
  * 它是**偏好**不是家具:不进 `STAGE_FURNITURE_KEYS`,跨工作区共享。
  */
 export type ShelfRail = 'shown' | 'hidden'
+
+/**
+ * **檐上标签的两种画法**(2026-10-26,`docs/tabs-design-final-v2-2026-10-26.html`)。
+ *
+ *   `'icon'`  只有图标:一格 32 宽、图标居中、**不画 ✕**(关闭走右键菜单 / ⌘W),悬停出名字提示;
+ *   `'text'`  图标 + 文字:一格宽贴内容(88–160),✕ 悬停时浮在右缘。
+ *
+ * 它按**区域**存两格(`shelfTabFace` / `paneTabFace`):左架子窄、要放得下更多格,
+ * 顶栏与浮窗宽、要认得出是哪一格 —— 两个不同的取舍,不该共用一格。
+ */
+export type TabFace = 'icon' | 'text'
 
 /** 四条边。Dock 永远是浮层,所以「停靠」只决定贴哪儿,不决定谁让位。 */
 export type DockEdge = 'bottom' | 'top' | 'left' | 'right'

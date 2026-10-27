@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>方案 A 详细设计 · 会话格即模式（2026-10-26）</title>
+<style>
+/*
+ * 方案 A 的详细设计(2026-10-26)。
+ *
+ * 一句话:**会话总览那一格自己就是模式开关** —— 图标随模式换(气泡 / 尖括号),
+ * 右键切模式,⌘⇧1 / ⌘⇧2 直达;檐上不再有独立的分段器。
+ *
+ * 这一页是可交互规格:①状态矩阵 ②活檐(可点/可右键/可切宽) ③右键菜单实样
+ * ④三档宽度 ⑤图标切换动画 ⑥切换后的连锁 ⑦落地清单 ⑧风险。
+ *
+ * 色与形原样抄 `src/styles/palette.css` / `src/styles/tokens.css`。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --accent: #7c6fa0;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+  --light-r: #ff5f57;
+  --light-y: #febc2e;
+  --light-g: #28c840;
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --r-1: 6px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --icon-xs: 12px;
+  --dur: 120ms;
+  --dur-enter: 140ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --strip-face: var(--surface-0);
+  --bar-h: 40px;
+  --lead: 80px;
+  --inset: 6px;
+  --tab-icon-w: 32px;
+  --tab-gap: 2px;
+  --collapse-w: 18px;
+  --hover-face: color-mix(in srgb, var(--text-1) 4.5%, transparent);
+  --on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --accent: #a99bd0;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+    --strip-face: #1b1a18;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 980px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 8px; color: var(--text-2); max-width: 62em; }
+.one { margin: 0 0 30px; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--surface-2);
+       border-radius: 0 var(--r-1) var(--r-1) 0; color: var(--text-1); }
+
+h2 { margin: 34px 0 10px; font-size: 15px; font-weight: 600; }
+h3 { margin: 20px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-1); }
+p.note { margin: 6px 0 12px; color: var(--text-2); max-width: 62em; }
+
+/* ── 檐(所有演示共用) ─────────────────────────────────────────────────── */
+.shelf {
+  position: relative; width: 400px;
+  border-right: 1px solid var(--line-1); background: var(--surface-1);
+  transition: width var(--dur-enter) var(--ease);
+  overflow: hidden;
+}
+.chrome {
+  position: relative; display: flex; align-items: center; gap: var(--tab-gap);
+  height: var(--bar-h); padding-inline: var(--inset);
+  padding-inline-start: var(--lead);
+  background: var(--strip-face);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+.lights { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.lights i:nth-child(1) { background: var(--light-r); }
+.lights i:nth-child(2) { background: var(--light-y); }
+.lights i:nth-child(3) { background: var(--light-g); }
+
+.tabs { flex: 1; min-width: 0; display: flex; gap: var(--tab-gap); overflow: hidden; }
+.tab {
+  position: relative; flex: none;
+  height: 26px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0;
+  color: var(--text-3); cursor: default;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+              width var(--dur-enter) var(--ease), padding var(--dur-enter) var(--ease);
+}
+.tab[data-icon] { width: var(--tab-icon-w); }
+.tab[data-text] { width: max-content; min-width: 88px; max-width: 160px; padding: 0 8px; }
+.tab:hover { background: var(--hover-face); color: var(--text-2); }
+.tab.on { background: var(--on-face); color: var(--text-1); }
+.tab.on:hover { background: var(--on-face); }
+.tab.home { color: var(--text-2); }
+.tab.home.on { color: var(--text-1); }
+.tab .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); line-height: 1; }
+.tab svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+
+/* 会话格:模式图标两个叠着,交叉淡入 —— 切模式时不是跳,是换。 */
+.modeIcon { position: relative; width: var(--icon-xs); height: var(--icon-xs); flex: none; }
+.modeIcon svg { position: absolute; inset: 0; transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.modeIcon svg[data-off] { opacity: 0; transform: scale(0.86); }
+
+.trail { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.collapse {
+  width: var(--collapse-w); height: var(--collapse-w);
+  display: inline-flex; align-items: center; justify-content: center;
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  border-radius: 4px; color: var(--text-3);
+}
+.collapse:hover { background: var(--st-hover); color: var(--text-1); }
+
+/* ── 状态矩阵 ───────────────────────────────────────────────────────────── */
+.matrix { display: grid; grid-template-columns: 120px repeat(4, 1fr); gap: 1px; background: var(--line-1);
+          border: 1px solid var(--line-1); border-radius: var(--r-1); overflow: hidden; font-size: var(--fs-meta); }
+.matrix > div { background: var(--surface-2); padding: 10px; display: flex; align-items: center; justify-content: center; }
+.matrix .hd { color: var(--text-3); font-weight: 500; justify-content: flex-start; }
+.matrix .row { color: var(--text-2); justify-content: flex-start; }
+.matrix .cell { min-height: 46px; }
+.matrix .cell.on-cell { background: color-mix(in srgb, var(--text-1) 3%, var(--surface-2)); }
+
+/* ── 交互表 ─────────────────────────────────────────────────────────────── */
+table.spec { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); }
+table.spec th, table.spec td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line-1); vertical-align: top; }
+table.spec th { color: var(--text-3); font-weight: 500; }
+table.spec code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+
+/* ── 菜单 ───────────────────────────────────────────────────────────────── */
+.menuDemo {
+  position: relative; margin: 12px 0 0; padding: 4px; width: 220px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1); background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(43, 42, 38, 0.14); font-size: var(--fs-meta);
+}
+.menuDemo .mi { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 5px 8px; border-radius: 4px; color: var(--text-1); cursor: pointer; }
+.menuDemo .mi:hover { background: var(--st-hover); }
+.menuDemo .mi .right { display: flex; align-items: center; gap: 8px; color: var(--text-3); }
+.menuDemo .mi .tick { color: var(--accent); }
+.menuDemo .mi .kbd { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; }
+.menuDemo .sep { height: 1px; margin: 4px 6px; background: var(--line-1); }
+.menuDemo .sec { padding: 4px 8px 2px; color: var(--text-3); font-size: 11px; }
+.menuDemo .dim { color: var(--text-3); }
+
+/* ── 读数与说明 ─────────────────────────────────────────────────────────── */
+.readout {
+  margin: 10px 0 0; padding: 8px 12px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1); background: var(--surface-2);
+  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-2); white-space: pre-wrap;
+}
+.readout b { color: var(--text-1); font-weight: 600; }
+
+ul.notes { margin: 8px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 62em; }
+ul.notes li { margin: 4px 0; }
+ul.notes code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--st-hover); border-radius: var(--r-1); }
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: var(--fs-meta); color: var(--text-3);
+  padding: 3px 10px; border-radius: 4px;
+}
+.seg button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.hint { color: var(--text-3); font-size: var(--fs-meta); }
+
+.demoBtn {
+  appearance: none; border: 1px solid var(--line-1); background: var(--surface-2);
+  color: var(--text-1); font: inherit; font-size: var(--fs-meta);
+  padding: 4px 12px; border-radius: var(--r-1); cursor: pointer;
+}
+.demoBtn:hover { background: var(--hover-face); }
+#demoBig .modeIcon { width: 24px; height: 24px; }
+#demoBig .modeIcon svg { transition: opacity 120ms var(--ease), transform 120ms var(--ease); }
+#demoBig .modeIcon svg[data-off] { opacity: 0; transform: scale(0.86); }
+
+.foot { margin-top: 30px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>方案 A · 会话格即模式</h1>
+  <p class="one">
+    会话总览那一格<b>自己就是模式开关</b>:图标随模式换(<b>气泡</b> = 聊天,<b>尖括号</b> = 编程),
+    右键切,⌘⇧1 / ⌘⇧2 直达。檐上从此没有独立的分段器 —— 家具从 98 降到 <b>38</b>,
+    最窄 240 的架子能摆 <b>3 格</b>。
+  </p>
+
+  <!-- ① ─────────────────────────────────────────────────────────────── -->
+  <h2>① 状态矩阵:会话格只有两件事会变</h2>
+  <p class="note">「聊天 / 编程」× 「未选中 / 选中」× 「静态 / hover」。图标是唯一的模式信号,其余全是现有的状态语汇(底与墨)。</p>
+  <div class="matrix" id="matrix"></div>
+
+  <!-- ② ─────────────────────────────────────────────────────────────── -->
+  <h2>② 活檐:点它、右键它、拖动宽度</h2>
+  <p class="note">这一条就是真东西(除红绿灯是画的)。点会话格 = 切过去;右键会话格 = 模式两行;右键别的格 = 该格的动作单(不变)。</p>
+  <div class="controls">
+    <div class="seg" id="wseg">
+      <button data-w="240" class="on">240(最窄)</button>
+      <button data-w="320">320</button>
+      <button data-w="400">400</button>
+    </div>
+    <div class="seg" id="fseg">
+      <button data-f="icon" class="on">图标档</button>
+      <button data-f="text">图标 + 文字</button>
+    </div>
+    <span class="hint">右键会话格切模式</span>
+  </div>
+  <div class="shelf" id="live" style="width:240px"></div>
+  <div class="readout" id="liveOut"></div>
+
+  <!-- ③ ─────────────────────────────────────────────────────────────── -->
+  <h2>③ 右键菜单:第一组就是模式</h2>
+  <p class="note">
+    它长在**会话那一格**的右键表里(动作单产地 = 右键上下文菜单)。下面这张是真表的排法,点前两行看会话格跟着换。
+  </p>
+  <div class="menuDemo" id="menuDemo"></div>
+
+  <!-- ④ ─────────────────────────────────────────────────────────────── -->
+  <h2>④ 三种宽度下它长什么样</h2>
+  <p class="note">家具只有「收起」一件(38)。剩下的全给 tab —— 同一份偏好下,窄架子能多放 2 格。</p>
+  <div class="shelf" id="w240" style="width:240px"></div>
+  <div class="shelf" id="w320" style="width:320px;margin-top:8px"></div>
+  <div class="shelf" id="w400" style="width:400px;margin-top:8px"></div>
+
+  <!-- ⑤ ─────────────────────────────────────────────────────────────── -->
+  <h2>⑤ 切换模式:图标交叉淡入,不跳</h2>
+  <p class="note">
+    两个图标一直叠着,只换 <code>opacity</code> 与一点点缩放(120ms、<code>--ease</code>)。格宽不变 ——
+    图标档 32、文字档按内容。这也是「模式不再是滑块」之后仍然有「切换感」的全部来源。
+  </p>
+  <div class="controls">
+    <button class="demoBtn" id="demoToggle">切一次模式</button>
+    <span class="hint">放大 2 倍的会话格(真机 32×26)</span>
+  </div>
+  <div style="width:64px;height:52px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;background:var(--surface-2);border:1px solid var(--line-1);color:var(--text-1)" id="demoBig"></div>
+
+  <!-- ⑥ ─────────────────────────────────────────────────────────────── -->
+  <h2>⑥ 交互规格</h2>
+  <table class="spec">
+    <tr><th style="width:150px">手势</th><th>行为</th><th style="width:170px">与今天的关系</th></tr>
+    <tr><td>单击会话格</td><td>切到会话总览(选中它)。</td><td>不变</td></tr>
+    <tr><td>右键会话格 <span style="color:var(--text-3)">/ ⇧F10</span></td><td>菜单第一组「模式」两行(聊天 ✓ / 编程),下面是这一格原有的项(关闭、点会话时 ▸、宿主那几项)。</td><td>右键表多一组</td></tr>
+    <tr><td><code>⌘⇧1</code> / <code>⌘⇧2</code></td><td>直达聊天 / 编程。焦点留在原地,读屏播一句「模式:编程」。</td><td>新增两条叶命令</td></tr>
+    <tr><td>双击名字</td><td>原地改名(现状)。</td><td>不变</td></tr>
+    <tr><td>拖走会话格</td><td>整格移到别的叶 / 撕成浮窗 —— 模式跟着这一格走(它存的是全局一格)。</td><td>不变</td></tr>
+    <tr><td>切模式之后</td><td>列表换(两张列表常驻,只翻显隐,当帧);「这一种上次打开的会话」若还在,静悄悄换进聊天区,不抢焦点。</td><td>沿用 <code>switchSidebarMode</code></td></tr>
+    <tr><td>hover 会话格</td><td>提示写名字 + 当前模式:「会话 · 聊天」;图标档也一样(portal 的 Tooltip)。</td><td>提示文案加一格</td></tr>
+  </table>
+
+  <!-- ⑦ ─────────────────────────────────────────────────────────────── -->
+  <h2>⑦ 落地:一格自述 + 一只图标组件</h2>
+  <ul class="notes">
+    <li><code>workbench/kinds.ts</code> 加两格自述:<code>tabIcon?(ref)</code>(答一个组件)、<code>tabMenuRows?(ref)</code>(答菜单节点)。
+      核心层**不认识**「会话」,只问这一格要不要换图标 / 要不要加菜单行。</li>
+    <li><code>workbench/leaf-tabs.ts</code> 把它透传进 <code>TabSpec.iconNode</code> / <code>tabMenuRows</code>;<code>ui/Tabs</code> 加一格 <code>iconNode</code>(优先于字符串 icon)。</li>
+    <li><code>expose/components/SessionModeTabs.tsx</code> 拆成两件:<code>SessionsModeIcon</code>(订阅 <code>useSessionSidebarUi.mode</code>,画气泡 / 尖括号,交叉淡入)、<code>SessionsModeMenu</code>(两行 checked)。
+      **重渲由组件自己管** —— 模式一变图标自己换,标签条不动。</li>
+    <li><code>workbench/LeafActions.tsx</code> 在「点会话时 ▸」那一块旁边渲染 <code>tabMenuRows</code>。</li>
+    <li>删掉 <code>stripHeaderPinned</code> 与 <code>.modeStrip</code> 那条檐上布局(方案 A 不再需要「钉住的头」)。</li>
+    <li><code>keymap/commands.ts</code> + <code>focus/scopes.ts</code>:两条叶命令 <code>sessions.modeChat</code> / <code>sessions.modeCoding</code>,出厂绑 ⌘⇧1 / ⌘⇧2。</li>
+    <li>i18n:沿用 <code>sessionSidebar.modeChat</code> / <code>modeCoding</code>;新增提示里那句「· 聊天」。</li>
+  </ul>
+
+  <h3>它为什么不能靠「换 tab 的字符串图标」</h3>
+  <p class="note">
+    字符串图标(<code>TabSpec.icon</code>)是纯数据,模式一变没有人会让标签条重渲;而让 <code>leaf-tabs</code>
+    去订阅会话的 store,就是核心层认识「会话」。所以走组件(<code>tabIcon</code>):
+    **订阅留在内容自己家里**,标签条只负责把节点摆进那一格。
+  </p>
+
+  <!-- ⑧ ─────────────────────────────────────────────────────────────── -->
+  <h2>⑧ 风险与缓解</h2>
+  <ul class="notes">
+    <li><b>可发现性</b>:新模式只有右键与快捷键。缓解:①会话格 hover 的提示写「会话 · 聊天(右键切)」;②空态/首次进入时在格下浮一次气泡提示;③设置页保留「会话模式」一行(与右键同一格 store)。</li>
+    <li><b>图标语义</b>:气泡 vs 尖括号是两台家电的通用语汇(聊天 / 代码),但第一次见仍需一句话 —— 由提示承担。</li>
+    <li><b>文字档下名字不变</b>:格子只换图标、不换名字,宽度因此不跳(名字加后缀会让整排重排)。</li>
+    <li><b>拖走那一格</b>:模式是全局一格,拖走只是把开关搬到别处 —— 语义成立,不需要迁移。</li>
+  </ul>
+
+  <p class="foot">数值来源:<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。页面自包含,不联网。</p>
+</div>
+
+<script>
+const I = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  chevronsLeft: '<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+}
+const svg = (n, extra = '') =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" ${extra}>${I[n]}</svg>`
+
+/* 会话格的图标:两个叠着,靠 data-off 交叉淡入。 */
+function modeIcon(mode) {
+  return `<span class="modeIcon">
+    ${svg('message', mode === 'chat' ? '' : 'data-off')}
+    ${svg('code', mode === 'coding' ? '' : 'data-off')}
+  </span>`
+}
+
+/* ── 渲染一条檐 ───────────────────────────────────────────────────────── */
+const state = { mode: 'chat', sel: 'sess', face: 'icon', w: 240 }
+
+function tabsFor(face, sel) {
+  const list = [
+    { id: 'sess', name: '会话 · ' + (state.mode === 'chat' ? '聊天' : '编程'), home: true },
+    { id: 'dir', name: 'yitiansong', icon: 'folder' },
+    { id: 'term', name: 'zsh', icon: 'terminal' },
+    { id: 'file', name: 'tokens.css', icon: 'file' },
+  ]
+  const per = face === 'icon' ? 34 : 90
+  const avail = state.w - 80 - 38 - 12
+  const fit = Math.max(1, Math.min(4, Math.floor(avail / per)))
+  return list.slice(0, fit)
+}
+
+function tabHtml(t, face, sel) {
+  const on = t.id === sel ? ' on' : ''
+  const home = t.home ? ' home' : ''
+  const attr = face === 'icon' ? 'data-icon' : 'data-text'
+  const glyph = t.home ? modeIcon(state.mode) : svg(t.icon)
+  const label = face === 'text' ? `<span class="lbl">${t.name.split(' · ')[0]}</span>` : ''
+  return `<button class="tab${on}${home}" ${attr} data-tab="${t.id}" title="${t.name}">${glyph}${label}</button>`
+}
+
+function renderInto(el, face, sel, w) {
+  const tabs = tabsFor(face, sel)
+  el.innerHTML = `<div class="chrome">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="tabs">${tabs.map((t) => tabHtml(t, face, sel)).join('')}</div>
+      <div class="trail"><button class="collapse" title="收起左架子">${svg('chevronsLeft')}</button></div>
+    </div>`
+}
+
+/* ① 状态矩阵 */
+function renderMatrix() {
+  const cols = ['未选中', '未选中 + hover', '选中', '选中 + hover']
+  const rows = [
+    { label: '聊天', mode: 'chat', on: false },
+    { label: '编程', mode: 'coding', on: false },
+  ]
+  let html = `<div class="hd"></div>${cols.map((c) => `<div class="hd">${c}</div>`).join('')}`
+  for (const r of rows) {
+    html += `<div class="row">${r.label}</div>`
+    for (let i = 0; i < 4; i += 1) {
+      const on = i >= 2
+      const hover = i % 2 === 1
+      const bg = on ? 'background:color-mix(in srgb, var(--text-1) 8%, transparent);' : ''
+      const hv = hover ? 'background:color-mix(in srgb, var(--text-1) 4.5%, transparent);' : ''
+      const color = on ? 'var(--text-1)' : hover ? 'var(--text-2)' : 'var(--text-3)'
+      html += `<div class="cell"><span style="display:inline-flex;width:32px;height:26px;border-radius:7px;align-items:center;justify-content:center;color:${color};${on ? hv + bg : hv}">
+        ${modeIcon(r.mode)}</span></div>`
+    }
+  }
+  document.getElementById('matrix').innerHTML = html
+}
+
+/* ② 活檐 + ④ 三档宽度 */
+function renderLive() {
+  const el = document.getElementById('live')
+  el.style.width = `${state.w}px`
+  renderInto(el, state.face, state.sel, state.w)
+  const per = state.face === 'icon' ? 34 : 90
+  const avail = state.w - 80 - 38 - 12
+  const fit = Math.max(0, Math.floor(avail / per))
+  document.getElementById('liveOut').innerHTML =
+    `架子 <b>${state.w}</b> · 家具 <b>38</b>(收起) · 让位 80 · 内衬 12\n` +
+    `剩给 tab <b>${avail}</b>px → 能放 <b>${fit}</b> 格(图标档每格 34 / 文字档每格约 90)` +
+    (fit > 4 ? ' · 示例最多摆 4 格' : '')
+}
+
+function renderWidths() {
+  for (const w of [240, 320, 400]) {
+    const el = document.getElementById(`w${w}`)
+    const saved = state.w
+    state.w = w
+    renderInto(el, 'icon', state.sel, w)
+    state.w = saved
+  }
+}
+
+/* ③ 菜单 */
+function renderMenu() {
+  const row = (label, mode, kbd) => `
+    <div class="mi" data-mode="${mode}">
+      <span>${label}</span>
+      <span class="right"><span class="tick">${state.mode === mode ? '✓' : ''}</span><span class="kbd">${kbd}</span></span>
+    </div>`
+  document.getElementById('menuDemo').innerHTML = `
+    <div class="sec">模式</div>
+    ${row('聊天', 'chat', '⌘⇧1')}
+    ${row('编程', 'coding', '⌘⇧2')}
+    <div class="sep"></div>
+    <div class="mi"><span class="dim">点会话时 ▸</span><span class="right">›</span></div>
+    <div class="mi"><span class="dim">关闭这一格</span><span class="right"><span class="kbd">⌘W</span></span></div>`
+}
+
+function renderBig() {
+  document.getElementById('demoBig').innerHTML = modeIcon(state.mode)
+}
+
+function rerender() {
+  renderLive()
+  renderBig()
+  renderWidths()
+  renderMenu()
+}
+
+/* 接线 */
+renderMatrix()
+rerender()
+
+document.getElementById('wseg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-w]')
+  if (!b) return
+  state.w = Number(b.dataset.w)
+  document.querySelectorAll('#wseg button').forEach((x) => x.classList.toggle('on', x === b))
+  rerender()
+})
+document.getElementById('fseg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-f]')
+  if (!b) return
+  state.face = b.dataset.f
+  document.querySelectorAll('#fseg button').forEach((x) => x.classList.toggle('on', x === b))
+  rerender()
+})
+document.getElementById('live').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab]')
+  if (!t) return
+  state.sel = t.dataset.tab
+  rerender()
+})
+document.getElementById('live').addEventListener('contextmenu', (e) => {
+  const t = e.target.closest('[data-tab="sess"]')
+  if (!t) return
+  e.preventDefault()
+  // 真产品里开的是菜单；这一页把它摆在 ③ 那块,滚过去看
+  document.getElementById('menuDemo').animate(
+    [{ outline: '2px solid var(--accent)' }, { outline: '2px solid transparent' }],
+    { duration: 700, easing: 'ease-out' },
+  )
+})
+document.getElementById('demoToggle').addEventListener('click', () => {
+  state.mode = state.mode === 'chat' ? 'coding' : 'chat'
+  rerender()
+})
+
+document.getElementById('menuDemo').addEventListener('click', (e) => {
+  const mi = e.target.closest('[data-mode]')
+  if (!mi) return
+  state.mode = mi.dataset.mode
+  rerender()
+})
+</script>
+</body>
+</html>

@@ -10,7 +10,13 @@
  * **底线归这一层**(2026-10-09):`joined` 档没有底线 —— 活动标签与叶连成一块,那就是
  * 分界。`soft` 档的标签是字、不与叶连体,檐与叶之间要一条细线才分得开;画在檐上而不是
  * `ui/Tabs` 的条上,是因为条只占檐的左边一截,线要贯穿整条檐(动作组底下也要有)。
- * 顶栏那一档(`TopBarTabs.module.css`)把它摘掉:顶栏自己那条底线已经画过了。 */
+ * 顶栏那一档(`TopBarTabs.module.css`)把它摘掉:顶栏自己那条底线已经画过了。
+ *
+ * **这条线不占盒高**(2026-10-26,与 `TopBar.module.css` 的 `.bar` 同一条判例):檐没有
+ * 定高,写 `border-bottom` 时它是「内容 40 + 线 1 = 41」,而顶栏那边是「40 里含线」
+ * (内容 39)—— 两处都以为自己在 40 的带上居中,实际一中线 20、一中线 19.5,横线在
+ * 交界处还差一整行。换成 inset 阴影之后檐也是 40,线画在内容最下 1px 之内,与顶栏
+ * 那条落在同一行。子元素(`.tabs` / `.bar`)都不画底,盖不住它。 */
 .chrome {
   /* 原地改名框盖在一格标签上(`.rename`),参考系是这条檐。 */
   position: relative;
@@ -19,7 +25,7 @@
   align-items: stretch;
   min-width: 0;
   background: var(--strip-face);
-  border-bottom: var(--bw-1) solid var(--line-1);
+  box-shadow: inset 0 calc(-1 * var(--bw-1)) 0 var(--line-1);
 }
 
 .tabs {
@@ -39,6 +45,18 @@
   align-items: center;
   /* 与标签条同高:这条檐换画法不许改几何(底线归 `.chrome`)。 */
   min-height: var(--tab-soft-bar-h);
+}
+
+/*
+ * ── 钉住的那条头与标签条并排(2026-10-26)────────────────────────────────
+ * 独占檐时头吃满整条(`flex: 1`,上面那条)。叶里还有别的格时它让位:只占自己
+ * 内容那么宽,剩下的宽度交给后面的标签条 —— 「模式钮钉在红绿灯右边」说的就是它
+ * 永远排在檐的最前面,而不是「它自己就是整条檐」。
+ * 判据是头自己的属性(`data-strip-pinned`,由 `LeafStrip` 按「后面还有没有标签」写),
+ * 不是 CSS 去数兄弟 —— 数兄弟会把「有头没标签」那一形也算进去。
+ */
+.header[data-strip-pinned] {
+  flex: none;
 }
 
 .tabs > * {
@@ -88,4 +106,20 @@
 .rename > * {
   flex: 1;
   min-width: 0;
+}
+
+/*
+ * 顶栏 / 架子檐上的就地改名框(2026-10-26 用户:「输入框样式非常丑陋」)。
+ *
+ * 它盖在那一格标签上,**就该长得像那一格标签**:高与格一致、圆角与格一致、
+ * 边框透明;不要 `ui/Input` 缺省那张「白色小卡片」的描边与 10px 圆角。
+ * 落焦时的环仍由 `ui/Input` 的 `data-focus-ring="text"` 配方给(「正在编辑」看得见)。
+ */
+.renameInput {
+  width: 100%;
+  height: var(--tab-soft-h);
+  border-color: transparent;
+  border-radius: var(--tab-soft-r);
+  background: var(--surface-2);
+  font-size: var(--fs-meta);
 }

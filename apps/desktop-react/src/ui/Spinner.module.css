@@ -10,7 +10,8 @@
   border: var(--spinner-w) solid var(--line-2);
   border-top-color: transparent;
   border-radius: var(--r-full);
-  animation: var(--kf-spin) var(--dur-spin) linear infinite;
+  /* 相位由 `ui/spin-clock` 的全局时钟写(`--spin-angle`),与屏幕上其余几颗圈同相位(2026-10-27)。 */
+  transform: rotate(var(--spin-angle, 0deg));
 }
 
 .sm {
@@ -26,7 +27,9 @@
 /* 降级不是「关掉反馈」:环还在,只是不转,也不再靠缺口说话。 */
 @media (prefers-reduced-motion: reduce) {
   .ring {
-    animation: none;
+    /* 角度由 `ui/spin-clock` 的时钟写;那支时钟在 reduced-motion 下**不进循环**,
+     * 所以这里只剩「不再靠缺口说话」那一半(2026-10-27)。 */
+    transform: none;
     border-top-color: var(--line-2);
     opacity: var(--btn-disabled-o);
   }

@@ -48,6 +48,13 @@
 .sideLeft [data-pane-chrome] {
   padding-inline-start: var(--topbar-lead);
   -webkit-app-region: drag;
+  /*
+   * **檐底下不画那条横线**(2026-10-26 用户:「红绿灯跟下面内容之间的这条横线去掉」)。
+   * 檐(`--strip-face`)与面板内容(`--surface-1/2`)本来就是两档底色,线是多余的;
+   * 去掉之后上方那一行(红绿灯 + switch)与列表读成一块。只写在左架子上:
+   * 顶栏 / 浮窗 / 分屏叶的檐各自由自己的宿主决定画不画。
+   */
+  box-shadow: none;
 }
 
 .sideLeft [data-pane-chrome] [role='tab'],

@@ -13,6 +13,7 @@
     "deleted": false,
     "createdAt": 7001,
     "updatedAt": 7033,
+    "lastUserMessageAt": 7031,
     "ledgerVersion": 1
   },
   "branches": {

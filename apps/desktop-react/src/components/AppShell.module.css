@@ -44,7 +44,29 @@
 
 .column {
   flex: 1;
-  min-width: 0;
+  /*
+   * **中央区下限的兜底**(2026-10-26,用户报「右架子拖宽把中间覆盖掉」)。
+   *
+   * 从前这里是 `min-width: 0` —— 那个 0 的意思是「允许被挤到 0」,而挤不挤得住
+   * 全靠 JS 那份预算。预算一旦算错(比如把放了文件 / 目录的架子当成空架子),
+   * 架子就能一路拖过中线,中列被压穿:输入框和发送键当场消失在架子底下。
+   *
+   * 改成读 `--center-min-w`(与 `CENTER_MIN_W` 同一事实)之后,**压穿在物理上不可能**:
+   * 中列不许小于这个数,架子只能自己收缩。`min(…, 100%)` 是给窄窗留的活路。
+   */
+  min-width: min(var(--center-min-w), 100%);
+  /*
+   * **中列画出来的东西不许越界**(2026-10-26,用户报「右架子拖宽会盖住中间的一部分」)。
+   *
+   * flex 只保证**格子**不重叠,不保证**格子里画出来的东西**不越界:中列被挤窄时,
+   * 里面任何一处没跟着收缩的东西(最典型是贴底那块悬浮的输入框带)就会画到中列的
+   * 框外面,于是看起来被右架子盖住 —— 反过来也成立:它其实盖在架子上。
+   *
+   * `clip` 而不是 `hidden`:两者都裁,但 `hidden` 会把这一格变成**滚动容器**
+   * (哪怕不滚),焦点在里面滚动时整列会跟着跳;`clip` 只裁不建容器。
+   * 浮窗 / 菜单 / Tooltip 都是 portal 到 body 的,不经过这一格,裁不到它们。
+   */
+  overflow: clip;
   display: flex;
   flex-direction: column;
 }
@@ -96,11 +118,12 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* 右架子 2026-10-26 搬到 `.frame` 那一层当第三列,这里只剩「中 + 下」。 */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas:
-    'center      shelfRight'
-    'shelfBottom shelfBottom';
+    'center'
+    'shelfBottom';
 }
 
 /* position: relative:09-01 盖搬走(改盖满整扇窗 → fixed 挂壳根)之后,这一句的

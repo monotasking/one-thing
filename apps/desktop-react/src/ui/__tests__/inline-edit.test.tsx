@@ -16,10 +16,12 @@ import { FocusDispatchHarness } from '../../test/focus-harness'
 
 function Host({
   cancelOnBlur,
+  blurGraceMs,
   onCommit,
   onCancel,
 }: {
   cancelOnBlur?: boolean
+  blurGraceMs?: number
   onCommit: () => void
   onCancel: () => void
 }) {
@@ -30,6 +32,7 @@ function Host({
     onCommit: () => onCommit(),
     onCancel: () => onCancel(),
     cancelOnBlur,
+    blurGraceMs,
   })
   return (
     <input
@@ -47,6 +50,20 @@ function probe(): HTMLInputElement {
 }
 
 describe('useInlineEdit:原地编辑那一格的手势', () => {
+  it('**失焦即恢复**(2026-10-26 用户判「刻意失焦不取消」为错误)', () => {
+    const onCancel = vi.fn()
+    render(<Host cancelOnBlur onCommit={vi.fn()} onCancel={onCancel} />)
+    fireEvent.blur(probe())
+    expect(onCancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('**保护窗以内的 blur 不算人点走的**(响应链归还那一下)', () => {
+    const onCancel = vi.fn()
+    render(<Host cancelOnBlur blurGraceMs={400} onCommit={vi.fn()} onCancel={onCancel} />)
+    fireEvent.blur(probe())
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
   it('↵ 落定,并按下 default —— 全局派发器据此让路', () => {
     const onCommit = vi.fn()
     render(<Host onCommit={onCommit} onCancel={vi.fn()} />)

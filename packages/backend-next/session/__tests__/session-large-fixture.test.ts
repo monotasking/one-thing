@@ -37,6 +37,12 @@ describe('桌面门的新账本夹具', () => {
     expect(seeded.cards).toBeGreaterThan(30)
 
     const index = await SessionIndex.load(new Storage({ root: store, log: noopLogger }))
+    /*
+     * 夹具里的 `sessions-index.json` 是**旧版本**落盘的:2026-10-27 把索引版本升到 4
+     * (加了 `lastUserMessageAt` 这一格),所以第一次 reconcile 必然整份重扫 ——
+     * 那不是浪费,是「老行里没有这一格,只能从账本重算」。第二次才是 0。
+     */
+    expect(await index.reconcile()).toBeGreaterThan(0)
     expect(await index.reconcile()).toBe(0)
 
     const indexBefore = await fs.readFile(path.join(store, 'sessions-index.json'), 'utf8')

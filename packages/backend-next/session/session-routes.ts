@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError, type QueryInput } from '@onething/contract/contract-define'
-import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
+import { sessionContract, type SessionCard, type SessionContract, type SessionStatus } from '@onething/contract/session'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { pageOf } from '@onething/contract/session-turns'
 import { PICK_TIERS, clampPageLimit, type Page, type PickMatch } from '@onething/contract/shapes'
@@ -105,7 +105,21 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
   app.post('/api/session/environment', zValidator('json', queries.environment.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environment()))
   app.post('/api/session/environmentSources', zValidator('json', queries.environmentSources.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environmentSources()))
   app.post('/api/session/tools', zValidator('json', queries.tools.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).tools()))
-  app.post('/api/session/pendingPermissions', zValidator('json', queries.pendingPermissions.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).pendingPermissions().map((p) => ({ ...p, effects: [...p.effects] }))))
+    /*
+   * **一批会话的状态**(2026-10-27,会话列表每一行那一格用)。判据不在这里:每一条都问
+   * 同一个 `SessionHandle.status()`,与扩展 api 的 `sessions.status` 同源 —— 批量只是为了
+   * 让列表一次拿全,不出现 N+1。查不到的 id 安静跳过:列表里刚删掉的那条不该让整页失败。
+   */
+  app.post('/api/session/statuses', zValidator('json', queries.statuses.input, invalidInput), async (c) => {
+    const { sessionIds } = c.req.valid('json')
+    const out: Record<string, SessionStatus> = {}
+    for (const sessionId of sessionIds) {
+      if (!sessions.exists(sessionId)) continue
+      out[sessionId] = (await sessions.open(sessionId)).status()
+    }
+    return c.json(out)
+  })
+app.post('/api/session/pendingPermissions', zValidator('json', queries.pendingPermissions.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).pendingPermissions().map((p) => ({ ...p, effects: [...p.effects] }))))
   app.post('/api/session/inFlight', zValidator('json', queries.inFlight.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
     const inFlight = (await open(input.sessionId)).inFlight(input.branchId)

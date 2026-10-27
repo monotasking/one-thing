@@ -14,7 +14,7 @@ import {
 import { useFullSlot } from './full-slot'
 import { useKeptContents } from './kept-contents'
 import { centerStripOnTopBar } from './layout'
-import { flattenContent, partsOfContent, refId, stripHeaderOf } from './kinds'
+import { flattenContent, partsOfContent, refId, stripHeaderOf, stripHeaderPinnedOf } from './kinds'
 import { LeafActions } from './LeafActions'
 import { openLeafMenuAt } from './leaf-menu'
 import { LeafStrip } from './LeafStrip'
@@ -28,6 +28,7 @@ import { regionOfLeafIn, useWorkbenchStore } from './store'
 import { useTabDrag } from './useTabDrag'
 import type { ContentRef } from './kinds'
 import type { PaneLeafNode } from './tree'
+import type { TabFace } from '../ui/Tabs'
 import s from './PaneLeaf.module.css'
 
 /**
@@ -135,7 +136,11 @@ export interface PaneHostChrome {
    * 侧栏通顶,它的标签坐在红绿灯右边那一小截里)。宿主自述一格,檐只把它递给
    * `ui/Tabs` 的 `density`;缺席 = 常规号,其余宿主一个像素不变。
    */
-  compactTabs?: boolean
+  /**
+   * 这片叶檐上的标签画哪一档(`ui/Tabs` 的 `face`)。宿主自述 —— 叶不认识「左架子」
+   * 「顶栏」,它只把这格原样交给标签条。缺席 = 图标 + 文字。
+   */
+  tabFace?: TabFace
 }
 
 export const PaneLeaf = memo(function PaneLeaf({
@@ -208,7 +213,18 @@ export const PaneLeaf = memo(function PaneLeaf({
    * 条那一半与内容那一半读的是同一个 `headerRef`,两边不可能各说各的。
    */
   const soleRef = leaf.tabs.length === 1 ? leaf.tabs[0] : null
-  const headerRef = stripInLeaf && soleRef && stripHeaderOf(soleRef) ? soleRef : null
+  const soleHeader = stripInLeaf && soleRef && stripHeaderOf(soleRef) ? soleRef : null
+  /*
+   * **钉住的那条头**(2026-10-26,用户「模式切换始终固定在上面」)。`stripHeaderPinned`
+   * 是内容自己答的一格(判词在 `kinds.ts` 上):会话总览那枚「聊天 / 编程」钮不能因为叶里
+   * 多开了一格目录就掉到正文顶上去。取**第一格**自述钉住的,与活动格无关 —— 它是这块瓦的
+   * 开关,不是「此刻那一格」的装饰。
+   */
+  const pinnedHeader =
+    stripInLeaf && !soleHeader
+      ? (leaf.tabs.find((tab) => stripHeaderPinnedOf(tab) && stripHeaderOf(tab)) ?? null)
+      : null
+  const headerRef = soleHeader ?? pinnedHeader
 
   /**
    * **宿主此刻把这块地露出来了吗**(2026-09-12「收起 ≠ 关闭」)。
@@ -488,6 +504,7 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       activeId={active ? refId(active) : null}
       label={t('workbench.leafTabs')}
       chromeId={leaf.id}
+      headerTabId={headerRef ? refId(headerRef) : undefined}
       onSelect={onSelect}
       onClose={onClose}
       onTabPointerDown={onTabPointerDown}
@@ -495,7 +512,7 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       onOverflow={onOverflow}
       onChromePointerDown={host?.onChromePointerDown}
       onChromeContextMenu={onChromeContextMenu}
-      density={host?.compactTabs ? 'compact' : undefined}
+      face={host?.tabFace}
       actions={
         <>
           <LeafActions leaf={leaf} hostMenuRows={host?.menuRows} />

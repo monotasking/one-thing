@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>标签条定稿 v2（2026-10-26）</title>
+<style>
+/*
+ * 标签条定稿 v2(2026-10-26)。在 v1 上改了两件事(用户):
+ *   ① **图标档不画 ✕** —— 关闭走右键菜单(以及 ⌘W);hover 出一枚名字提示,不然认不出是哪一格。
+ *   ② **档位按区域设置** —— 左架子一格、其他区域(顶栏 / 浮窗 / 其余架子)一格,
+ *      两处可以不同:左架子默认「只有图标」,别处默认「图标 + 文字」。
+ *
+ * ── 不变的那句话 ──────────────────────────────────────────────────────────
+ *   **宽度跟内容走;✕ 不占宽;图标永远在它该在的正中。**
+ *   · 文字档:宽 = 内容(下限 88 / 上限 160),图标贴左、名字紧跟,✕ 浮在右缘;
+ *   · 图标档:一枚方形格(32),图标居中;没有 ✕,所以宽度天然不跳。
+ *
+ * 色与形原样抄 `src/styles/palette.css` / `src/styles/tokens.css`。
+ */
+:root {
+  color-scheme: light;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --line-1: #e6e4de;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+  --warn: #b58a3d;
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --r-1: 6px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --icon-xs: 12px;
+  --dur: 120ms;
+  --dur-enter: 140ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --strip-face: #f5f4f1;
+  --tab-h: 26px;
+  --bar-h: 40px;
+  --tab-r: 7px;
+  --tab-gap: 2px;
+  --tab-pad: 8px;
+  --tab-min: 88px;
+  --tab-max: 160px;
+  --tab-icon-w: 32px;
+  --close-hit: 18px;
+  --hover-face: color-mix(in srgb, var(--text-1) 4.5%, transparent);
+  --on-face: color-mix(in srgb, var(--text-1) 8%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --line-1: #3a3833;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+    --strip-face: #1b1a18;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.55;
+}
+.page { max-width: 980px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 18px; color: var(--text-2); max-width: 62em; }
+
+.rules {
+  margin: 0 0 10px; padding: 12px 16px; list-style: none;
+  border: 1px solid var(--line-1); border-radius: var(--r-1); background: var(--surface-2);
+  color: var(--text-2); font-size: var(--fs-meta);
+}
+.rules li { margin: 3px 0; }
+.rules b { color: var(--text-1); font-weight: 600; }
+.rules .no { color: var(--text-3); }
+.rules code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+
+.stage {
+  margin: 18px 0 0; padding: 16px 18px 14px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1); background: var(--surface-2);
+}
+.stage-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.stage-head b { font-size: var(--fs-label); }
+.stage-head .role { color: var(--text-3); font-size: var(--fs-meta); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--st-hover); border-radius: var(--r-1); }
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: var(--fs-meta); color: var(--text-3);
+  padding: 3px 10px; border-radius: 4px;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg button.on { background: var(--surface-1); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.hint { color: var(--text-3); font-size: var(--fs-meta); }
+
+/* ── 檐 ─────────────────────────────────────────────────────────────────── */
+.chrome {
+  display: flex; align-items: center; gap: var(--tab-gap);
+  /* 提示浮在格子下方:横裁用 clip,竖向留 visible(与产品同一条判例)。 */
+  overflow-x: clip;
+  overflow-y: visible;
+  height: var(--bar-h); padding-inline: 6px;
+  background: var(--strip-face);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+  border-radius: var(--r-1) var(--r-1) 0 0;
+}
+/* 左架子那一形:一条窄檐(演示「同一排里放不下就横滚」的那一档不在这里演)。 */
+.chrome.shelf { max-width: 420px; }
+.tail { margin-left: auto; display: flex; gap: 6px; padding-inline: 4px; }
+.tail i { display: block; width: 18px; height: 18px; border-radius: 4px; background: var(--st-hover); }
+
+/* ── 一格 ───────────────────────────────────────────────────────────────── */
+.tab {
+  position: relative;
+  display: flex; align-items: center; gap: 6px;
+  height: var(--tab-h);
+  padding: 0 var(--tab-pad);
+  border-radius: var(--tab-r);
+  color: var(--text-3);
+  cursor: default;
+  width: max-content;
+  min-width: var(--tab-min);
+  max-width: var(--tab-max);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+              width var(--dur-enter) var(--ease), min-width var(--dur-enter) var(--ease);
+}
+.tab:hover, .tab.hover { background: var(--hover-face); color: var(--text-2); }
+.tab.on { background: var(--on-face); color: var(--text-1); }
+.tab.on:hover, .tab.on.hover { background: var(--on-face); }
+
+.tab .main {
+  display: flex; align-items: center; gap: 6px;
+  min-width: 0;
+  max-width: calc(100% - 20px);
+}
+.tab .ic { flex: none; width: var(--icon-xs); height: var(--icon-xs); display: block; }
+/* `<svg>` 缺省是行内元素,会被行高顶下去约 3px —— 这一句之后图形才真的居中。 */
+.tab .ic svg { display: block; width: 100%; height: 100%; }
+.tab .lb {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-meta);
+  line-height: 1;
+}
+.tab .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+
+/* ✕:绝对定位在右缘,不参与布局 —— 有没有它、hover 没 hover,宽度一个像素都不动。 */
+.tab .x {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--close-hit); height: var(--close-hit);
+  border-radius: 4px; color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.tab .x svg { display: block; width: 12px; height: 12px; }
+.tab .x:hover { background: var(--st-active); color: var(--text-1); }
+.tab:hover .x, .tab.hover .x, .tab:focus-visible .x { opacity: 1; }
+
+/* ── 图标档:一枚方形格,没有 ✕ ──────────────────────────────────────────
+ * 关闭走**右键菜单**(以及 ⌘W):小格里没有第二个位置放 ✕,而「宽度不跳」比
+ * 「✕ 在右边」更重要;鼠标那一路由右键接管,与列表 / 导航行的动作单同一条规矩。
+ * hover 出一枚名字提示 —— 只画图标时,认格全靠它。 */
+.chrome[data-mode='icon'] .tab {
+  width: var(--tab-icon-w);
+  min-width: var(--tab-icon-w);
+  padding: 0;
+  justify-content: center;
+}
+.chrome[data-mode='icon'] .tab .main { max-width: none; }
+.chrome[data-mode='icon'] .tab .lb { display: none; }
+.chrome[data-mode='icon'] .tab .x { display: none; }
+.chrome[data-mode='icon'] .tab .dot { position: absolute; right: 3px; top: 3px; }
+
+/* 图标档的名字提示:悬停 200ms 浮在格子下方。它必须能溢出到格子外面 —— 产品里
+ * `.bar` 的横裁是 `overflow-x: clip`(不是 hidden),否则竖向会被连带裁成一道线。 */
+.chrome[data-mode='icon'] .tab::after {
+  content: attr(data-name);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--text-1);
+  color: var(--strip-face);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease) 200ms;
+  z-index: 20;
+}
+.chrome[data-mode='icon'] .tab:hover::after,
+.chrome[data-mode='icon'] .tab.hover::after { opacity: 1; }
+
+/* ── 右键菜单 ───────────────────────────────────────────────────────────── */
+.menu {
+  position: fixed; z-index: 60; min-width: 148px;
+  padding: 4px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1);
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(43, 42, 38, 0.14);
+  font-size: var(--fs-meta);
+}
+.menu[hidden] { display: none; }
+.menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  width: 100%; padding: 5px 8px;
+  appearance: none; border: 0; border-radius: 4px; background: transparent;
+  font: inherit; text-align: left; color: var(--text-1); cursor: pointer;
+}
+.menu button:hover:not(:disabled) { background: var(--st-hover); }
+.menu button:disabled { color: var(--text-3); cursor: default; }
+.menu .kbd { color: var(--text-3); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; }
+
+/* ── 读数 ───────────────────────────────────────────────────────────────── */
+.readout {
+  margin: 12px 0 0; padding: 8px 12px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1);
+  background: var(--surface-1);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px; color: var(--text-2); white-space: pre-wrap;
+}
+.readout b { color: var(--text-1); font-weight: 600; }
+.readout .ok { color: #6f8f4e; }
+.readout .bad { color: #c4483d; }
+
+.notes { margin: 20px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 62em; }
+.notes li { margin: 4px 0; }
+.notes code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+.foot { margin-top: 28px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>标签条定稿 v2</h1>
+  <p class="lede">
+    宽度跟内容走,✕ 不占宽,图标永远在正中。**图标档不画 ✕**(关闭走右键菜单 / ⌘W,悬停出名字),
+    两种档位**按区域设置**。
+  </p>
+
+  <ul class="rules">
+    <li><b>①</b> 选中 / 未选中<b>同宽</b> —— 选中只换底色与字色。</li>
+    <li><b>②</b> 文字档:✕ 只在 hover / 键盘聚焦时出现,浮在右缘,<b>不占宽</b>。</li>
+    <li><b>③</b> 图标档:<b>不画 ✕</b>。关闭 = 右键菜单(或 ⌘W);悬停 200ms 出名字提示,不然认不出是哪一格。</li>
+    <li><b>④</b> 档位<b>按区域</b>:左架子一格、其他区域(顶栏 / 浮窗 / 其余架子)一格,两处可以不同。</li>
+    <li class="no">✗ 否掉「每格硬宽 140」——短名字旁边空一大截。</li>
+    <li class="no">✗ 否掉「图标档的 ✕ 挤在图标右边」——图标被迫偏左。</li>
+  </ul>
+
+  <div class="stage" data-region="shelf">
+    <div class="stage-head">
+      <b>左架子</b><span class="role">左架子上的叶檐</span>
+      <div class="seg" role="group" aria-label="左架子的标签档">
+        <button data-mode="icon" class="on">只有图标</button>
+        <button data-mode="text">图标 + 文字</button>
+      </div>
+      <span class="hint">默认只有图标 · 右键任意一格出菜单(这里能关)</span>
+    </div>
+    <div class="chrome shelf" data-mode="icon"></div>
+    <div class="readout"></div>
+  </div>
+
+  <div class="stage" data-region="pane">
+    <div class="stage-head">
+      <b>其他区域</b><span class="role">顶栏 / 浮窗 / 其余架子</span>
+      <div class="seg" role="group" aria-label="其他区域的标签档">
+        <button data-mode="text" class="on">图标 + 文字</button>
+        <button data-mode="icon">只有图标</button>
+      </div>
+      <span class="hint">默认图标 + 文字 · 右键同样能关</span>
+    </div>
+    <div class="chrome pane" data-mode="text"></div>
+    <div class="readout"></div>
+  </div>
+
+  <ul class="notes">
+    <li><b>两个区域各一份档位</b>:左架子那格默认 <code>icon</code>,其他区域默认 <code>icon-text</code>。
+        它们回答的是两个不同的取舍 —— 左架子窄、要放得下更多格;顶栏与浮窗宽、要认得出是哪一格。</li>
+    <li><b>图标档怎么关</b>:右键那一格 → 菜单里的「关闭标签」;键盘仍是 ⌘W。菜单与文字档的右键是**同一张**
+        (判词:动作单产地 = 右键上下文菜单),差别只是文字档多一条鼠标路(✕)。</li>
+    <li><b>不可关的格</b>(常驻会话)在菜单里那一行是灰的,与文字档里不画 ✕ 说的是同一件事。</li>
+    <li><b>落到产品里</b>:<code>ui/Tabs.module.css</code> 的 soft 档加这一档;档位由宿主自述
+        (<code>PaneHostChrome.tabMode</code>),两份偏好存进 <code>stage</code> 的设置
+        (「左架子标签」「其他区域标签」),设置页各一行。</li>
+  </ul>
+
+  <p class="foot">数值来源:<code>src/styles/tokens.css</code> 的 soft 档与 <code>palette.css</code>。页面自包含,不联网。</p>
+</div>
+
+<div class="menu" id="menu" hidden></div>
+
+<script>
+/* 名字长短刻意拉开,「宽度跟内容走」才看得出来。 */
+const makeTabs = () => ([
+  { id: 'sessions', label: '会话', icon: 'message', closable: false },
+  { id: 'dir', label: 'yitiansong', icon: 'folder', closable: true },
+  { id: 'term', label: 'zsh', icon: 'terminal', closable: true, dirty: true },
+  { id: 'file', label: 'tokens.css', icon: 'file', closable: true },
+])
+
+const ICONS = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+}
+
+const svg = (name) =>
+  `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg></span>`
+const closeSvg = () =>
+  `<span class="x" role="button" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${ICONS.x}</svg></span>`
+
+/* 两个区域各一份状态:选中的是哪一格、当前哪一档、还有哪几格。 */
+const REGIONS = {
+  shelf: { sel: 'dir', mode: 'icon', tabs: makeTabs() },
+  pane: { sel: 'dir', mode: 'text', tabs: makeTabs() },
+}
+
+const chromeOf = (region) => document.querySelector(`[data-region="${region}"] .chrome`)
+
+function tabHtml(tab, sel) {
+  const on = tab.id === sel ? ' on' : ''
+  /* 文字档才有 ✕;图标档一个都不画(关闭走右键菜单 / ⌘W)。 */
+  const close = tab.closable ? closeSvg() : ''
+  const dirty = tab.dirty ? '<span class="dot" aria-hidden="true"></span>' : ''
+  return `<div class="tab${on}" data-id="${tab.id}" data-name="${tab.label}" tabindex="0" role="tab" aria-selected="${tab.id === sel}">` +
+    `<span class="main">${svg(tab.icon)}<span class="lb">${tab.label}</span>${dirty}</span>${close}</div>`
+}
+
+/* 结构 / 状态分两件事画:选中与切档不重建 DOM,✕ 才不会闪(判词见 v1 的病历)。 */
+function build(region) {
+  const s = REGIONS[region]
+  const el = chromeOf(region)
+  el.innerHTML = s.tabs.map((t) => tabHtml(t, s.sel)).join('') + '<span class="tail"><i></i><i></i></span>'
+  el.querySelectorAll('.tab').forEach((node) => {
+    node.addEventListener('click', (e) => {
+      if (e.target.closest('.x')) {
+        closeTab(region, node.dataset.id)
+        return
+      }
+      s.sel = node.dataset.id
+      paint(region)
+    })
+    node.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      openMenu(region, node.dataset.id, e.clientX, e.clientY)
+    })
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        s.sel = node.dataset.id
+        paint(region)
+      }
+    })
+  })
+}
+
+function paint(region) {
+  const s = REGIONS[region]
+  const el = chromeOf(region)
+  el.dataset.mode = s.mode
+  el.querySelectorAll('.tab').forEach((node) => {
+    const on = node.dataset.id === s.sel
+    node.classList.toggle('on', on)
+    node.setAttribute('aria-selected', String(on))
+  })
+  readout(region)
+}
+
+function closeTab(region, id) {
+  const s = REGIONS[region]
+  const tab = s.tabs.find((t) => t.id === id)
+  if (!tab || !tab.closable) return
+  s.tabs = s.tabs.filter((t) => t.id !== id)
+  if (s.sel === id) s.sel = s.tabs[0]?.id ?? null
+  build(region)
+  paint(region)
+}
+
+/* ── 右键菜单:图标档唯一的鼠标关闭路 ───────────────────────────────────────
+ * 与文字档那张是同一张(两条路:✕ 或这里),菜单第一行永远是「关闭标签」,
+ * 不可关的格那一行灰着 —— 与文字档里不画 ✕ 说的是同一件事。 */
+const menu = document.getElementById('menu')
+
+function openMenu(region, id, x, y) {
+  const tab = REGIONS[region].tabs.find((t) => t.id === id)
+  if (!tab) return
+  menu.innerHTML =
+    `<button data-action="close" ${tab.closable ? '' : 'disabled'}>关闭标签` +
+    `<span class="kbd">${tab.closable ? '⌘W' : '常驻'}</span></button>` +
+    `<button data-action="dismiss">取消</button>`
+  menu.hidden = false
+  const w = menu.offsetWidth
+  const h = menu.offsetHeight
+  menu.style.left = `${Math.min(x, innerWidth - w - 8)}px`
+  menu.style.top = `${Math.min(y, innerHeight - h - 8)}px`
+  menu.onclick = (e) => {
+    const btn = e.target.closest('button[data-action]')
+    if (!btn || btn.disabled) return
+    if (btn.dataset.action === 'close') closeTab(region, id)
+    hideMenu()
+  }
+}
+
+function hideMenu() {
+  menu.hidden = true
+  menu.onclick = null
+}
+
+addEventListener('pointerdown', (e) => {
+  if (!menu.hidden && !menu.contains(e.target)) hideMenu()
+})
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideMenu()
+})
+
+/*
+ * 量:每一格在「未选中 / 选中 / hover」下的宽 —— 三数相等才算过。
+ * **在离屏克隆里量**(v1 的病历:在可见格上切 hover 类会让 ✕ 闪,连旁边那几格一起闪)。
+ */
+function readout(region) {
+  const el = chromeOf(region)
+  const ghost = el.cloneNode(true)
+  ghost.style.cssText =
+    'position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none;display:flex'
+  document.body.appendChild(ghost)
+  const rows = [...ghost.querySelectorAll('.tab')].map((node) => {
+    const wasOn = node.classList.contains('on')
+    node.classList.remove('on', 'hover')
+    const wOff = node.getBoundingClientRect().width
+    node.classList.add('on')
+    const wOn = node.getBoundingClientRect().width
+    node.classList.remove('on')
+    node.classList.add('hover')
+    const wHover = node.getBoundingClientRect().width
+    node.classList.remove('hover')
+    if (wasOn) node.classList.add('on')
+    const same = Math.abs(wOff - wOn) < 0.5 && Math.abs(wOff - wHover) < 0.5
+    const r = (n) => String(Math.round(n * 10) / 10).padStart(6)
+    return {
+      line: `${node.dataset.id.padEnd(9)} 未选中 ${r(wOff)} · 选中 ${r(wOn)} · hover ${r(wHover)}  ${same ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'}`,
+      same,
+    }
+  })
+  ghost.remove()
+  const allSame = rows.every((r) => r.same)
+  document.querySelector(`[data-region="${region}"] .readout`).innerHTML =
+    `${rows.map((r) => r.line).join('\n')}\n<b>${allSame ? '三态等宽 ✓' : '三态不等宽 ✗'}</b>  (单位 px;选中 / hover 只换底色与字色)`
+}
+
+/* ── 接线 ─────────────────────────────────────────────────────────────── */
+for (const region of ['shelf', 'pane']) {
+  build(region)
+  paint(region)
+  document.querySelector(`[data-region="${region}"] .seg`).addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-mode]')
+    if (!btn) return
+    REGIONS[region].mode = btn.dataset.mode
+    document.querySelectorAll(`[data-region="${region}"] .seg button`).forEach((b) => b.classList.toggle('on', b === btn))
+    paint(region)
+  })
+}
+
+let raf = 0
+addEventListener('resize', () => {
+  cancelAnimationFrame(raf)
+  raf = requestAnimationFrame(() => {
+    readout('shelf')
+    readout('pane')
+  })
+})
+</script>
+</body>
+</html>

@@ -69,7 +69,13 @@ const CARD_RECORDS = new Set([
 ])
 
 /** 一轮的开头与收场:这两种记录把那张卡的「最近活动」往前抬(就地一格,不重拉)。 */
-const ACTIVITY_RECORDS = new Set(['message/user', 'run/end'])
+/*
+ * **只有「用户发消息」算活动**(2026-10-27,与后端 `session-index.list()` 同一把尺)。
+ * 从前这里还有 `run/end` —— 助手回完一条就把会话顶到最上面,而用户当时可能正在
+ * 另一条会话里说话,屏幕上就是列表来回跳。后端排序已经改成读 `lastUserMessageAt`,
+ * 前端这一格必须跟着收窄,否则「本地先动一下、重拉又弹回去」。
+ */
+const ACTIVITY_RECORDS = new Set(['message/user'])
 
 /** 一条 `session/created` 用契约 `fold` 折出的卡片(与后端 `session-index.ts` 的 `cardOf` 同形)。 */
 function cardOfCreated(sessionId: string, record: SealedSessionRecord): SessionCard {

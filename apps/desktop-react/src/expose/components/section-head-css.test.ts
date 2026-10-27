@@ -11,22 +11,24 @@ const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const read = (rel: string) => strip(readFileSync(path.join(__dirname, rel), 'utf-8'))
 const block = (css: string, selector: string) => css.slice(css.indexOf(selector)).split('}')[0]
 
-describe('粘顶节头不透明', () => {
-  it('.head 的底读 --surface-host,tokens 给缺省', () => {
-    expect(block(read('SectionHead.module.css'), '.head {')).toMatch(/background:\s*var\(--surface-host\)/)
-    expect(read('../../styles/tokens.css')).toMatch(/--surface-host:\s*var\(--surface-2\)/)
+/*
+ * **节头改成普通 item**(2026-10-27 用户:「整个 sessions 的 item,hover 动画和 active
+ * 动画都要和 session item 一样」)。
+ *
+ * 从前这一节钉的是「粘顶 + 不透明底 + hover 时叠一层膜」:粘顶的不透明底会盖住
+ * `z-index: 0` 的列表薄膜,所以它只能自己画一层**不滑**的底。用户要动画一致,
+ * 那条约束就撤了 —— 现在它和会话行一样,底由列表薄膜画(`SessionSidebar.module.css`
+ * 的 `.hoverVeil`),自己也就不该再铺一层会挡住它的面。
+ */
+describe('节头当普通 item 用', () => {
+  it('自己不铺底、不粘顶:底交给列表薄膜', () => {
+    const head = block(read('SectionHead.module.css'), '.head {')
+    expect(head).not.toMatch(/background(-color)?:/)
+    expect(head).not.toMatch(/position:\s*sticky/)
   })
-  /*
-   * 09-04 用户报「group 的 hover 看不到几乎」:那时悬停只提一档墨色。膜必须是
-   * **叠上去的一层图层**而不是换底色 —— --st-hover 是半透明的墨,拿它当 background
-   * 会把上面那条「不透明」当场顶掉(行又透出来)。两句断言正是这一对约束。
-   */
-  it('悬停有标准薄膜,而且底仍然不透明(膜是叠的图层,不是换掉的底色)', () => {
-    const css = read('SectionHead.module.css')
-    const hover = block(css, '.head:hover {')
-    expect(hover).toMatch(/background-image:\s*linear-gradient\(var\(--st-hover\),\s*var\(--st-hover\)\)/)
-    // 膜不许写成 `background:` / `background-color:` —— 那会顶掉 .head 的宿主底色。
-    expect(hover).not.toMatch(/background(-color)?:/)
+
+  it('没有自己的 hover 底色(那会给出一层不滑的膜)', () => {
+    expect(read('SectionHead.module.css')).not.toMatch(/\.head:hover\s*\{/)
   })
 
   /*
@@ -52,10 +54,15 @@ describe('粘顶节头不透明', () => {
    * 「上面那一行被节头占着」,键盘走到视口外的行会被停在节头底下(环在、行看不见)。
    * 两种形各有各的节头高,所以这一对**要逐档对上**。
    */
-  it('两种形各自那个节头高,滚动边界逐档跟着它走', () => {
+  /*
+   * **组头与会话行同高**(2026-10-27 用户:「组头的高度和普通 item 不一样,调成一样」)。
+   * 从前这里钉的是 `--expose-sec-h`(26,比行矮 2)—— 那 2px 让两块薄膜扫下来一眼
+   * 就看出来不齐。现在两个都读 `--sidebar-row-h` 这一族真正的产地。
+   */
+  it('组头与会话行同高,滚动边界逐档跟着它走', () => {
     const head = read('SectionHead.module.css')
     const tree = read('SessionTree.module.css')
-    expect(block(head, '.head {')).toMatch(/height:\s*var\(--expose-sec-h\)/)
+    expect(block(head, '.head {')).toMatch(/height:\s*var\(--sidebar-row-h\)/)
     expect(block(tree, '.scroll {')).toMatch(
       /scroll-padding-top:\s*calc\(var\(--expose-sec-h\) \+ var\(--expose-row-gap\)\)/,
     )

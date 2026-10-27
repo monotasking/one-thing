@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>会话行 · 尾巴重设计（2026-10-27）</title>
+<style>
+:root{
+  --surface-0:#f5f4f1; --surface-1:#faf9f7; --surface-2:#ffffff;
+  --line-1:#e6e3dc; --line-2:#d9d5cc;
+  --text-1:#2b2a26; --text-2:#57544d; --text-3:#8a877f; --text-4:#b0aca3;
+  --accent:#3d6fd6; --warn:#c98a20; --warn-deep:#a06a12; --danger:#c2533f;
+  --row-h:28px; --glyph:16px; --presence:16px; --action:24px; --pad:6px; --gap:8px;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; padding:40px 32px 80px; background:var(--surface-0); color:var(--text-1);
+  font:13px/1.55 -apple-system,"SF Pro Text","PingFang SC",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+h1{font-size:19px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--text-3);font-size:12px;margin:0 0 32px}
+h2{font-size:13px;font-weight:600;margin:36px 0 12px;color:var(--text-2)}
+p.note{color:var(--text-3);font-size:12px;margin:8px 0 0;max-width:640px}
+
+/* ── 架子 ─────────────────────────────────────────────── */
+.shelf{
+  width:279px;background:var(--surface-1);border:1px solid var(--line-1);
+  border-radius:8px;padding:8px 0;position:relative;
+}
+.shelf-head{
+  padding:0 14px 8px;font-size:11px;font-weight:600;color:var(--text-3);
+  letter-spacing:.04em;text-transform:uppercase;
+}
+.list{padding:0 2px}
+
+/* ── 一行 ─────────────────────────────────────────────── */
+.row{
+  height:var(--row-h);display:flex;align-items:center;
+  padding:0 var(--pad);border-radius:6px;position:relative;cursor:default;
+  color:var(--text-1);
+}
+.row:hover,.row.is-hover{background:color-mix(in srgb, var(--text-1) 6%, transparent)}
+.row.is-active{background:color-mix(in srgb, var(--text-1) 9%, transparent)}
+
+.glyph{width:var(--glyph);height:var(--glyph);flex:none;color:var(--text-3);display:grid;place-items:center}
+.title{
+  flex:1;min-width:0;margin-left:var(--gap);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* 状态格:常驻 16px。有没有状态都占这一格 —— 状态变、几何不变。 */
+.presence{
+  width:var(--presence);height:var(--presence);flex:none;
+  margin-left:var(--gap);display:grid;place-items:center;position:relative;
+}
+.comet{
+  width:14px;height:14px;border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0deg,
+    color-mix(in srgb,var(--accent) 10%,transparent) 150deg,
+    color-mix(in srgb,var(--accent) 55%,transparent) 290deg,
+    var(--accent) 345deg,transparent 360deg);
+  -webkit-mask:radial-gradient(circle at 50% 50%,transparent 5.4px,#000 6px);
+  mask:radial-gradient(circle at 50% 50%,transparent 5.4px,#000 6px);
+  animation:spin 1s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.badge{
+  width:16px;height:16px;border-radius:50%;display:grid;place-items:center;
+  font-size:10px;font-weight:600;line-height:1;
+}
+.badge.perm{background:color-mix(in srgb,var(--warn) 30%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn-deep)}
+.badge.failed{background:color-mix(in srgb,var(--danger) 16%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 32%,transparent);color:var(--danger)}
+.badge.aborted{background:transparent;box-shadow:none;color:var(--text-4)}
+.badge.aborted::before{content:"";width:14px;height:1px;border-radius:1px;background:var(--text-4)}
+
+/* 动作格:常驻 24px 占位,**只动 opacity** —— hover 时标题一个像素都不动。 */
+.action{
+  width:var(--action);height:22px;flex:none;display:grid;place-items:center;
+  opacity:0;transition:opacity 120ms ease;border:0;background:none;padding:0;
+  border-radius:5px;color:var(--text-3);cursor:pointer;
+}
+.row:hover .action,.row.is-hover .action,.row.menu-open .action{opacity:1}
+.action:hover{background:color-mix(in srgb,var(--text-1) 8%,transparent);color:var(--text-1)}
+
+/* ── preview:延迟 400ms 出现,和行之间有一条 10px 的透明桥 ───────────────── */
+.preview{
+  position:absolute;left:calc(100% + 12px);top:-6px;width:268px;z-index:40;
+  background:var(--surface-2);border:1px solid var(--line-2);border-radius:10px;
+  box-shadow:0 8px 28px rgba(0,0,0,.13),0 1px 3px rgba(0,0,0,.06);
+  padding:12px 14px;opacity:0;visibility:hidden;transform:translateY(2px);
+  transition:opacity 120ms ease,transform 120ms ease,visibility 0s 160ms;
+  pointer-events:none;
+}
+.preview::before{content:"";position:absolute;left:-12px;top:0;bottom:0;width:12px}
+.row:hover .preview,.row.is-hover .preview{
+  opacity:1;visibility:visible;transform:none;pointer-events:auto;
+  transition-delay:400ms,400ms,400ms;
+}
+.preview .p-title{font-weight:600;margin-bottom:8px;line-height:1.35}
+.preview .p-state{display:inline-flex;align-items:center;gap:6px;font-size:11px;
+  color:var(--text-2);margin-bottom:8px}
+.preview .p-dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.preview dl{display:grid;grid-template-columns:52px 1fr;gap:2px 8px;margin:0;font-size:11.5px}
+.preview dt{color:var(--text-3)}
+.preview dd{margin:0;color:var(--text-1)}
+
+/* ── 菜单:打开时**把 preview 压掉**(用户 2026-10-27 指出的冲突)──────────── */
+.menu{
+  position:absolute;right:2px;top:calc(100% + 4px);min-width:176px;z-index:60;
+  background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;
+  box-shadow:0 10px 30px rgba(0,0,0,.15),0 1px 3px rgba(0,0,0,.06);
+  padding:4px;display:none;
+}
+.row.menu-open .menu{display:block}
+/* 一条规矩:浮层一次只允许一个。菜单开着,preview 立刻收起来。 */
+.row.menu-open .preview{opacity:0;visibility:hidden;transition-delay:0s}
+.menu button{
+  display:flex;width:100%;align-items:center;gap:8px;padding:5px 8px;border:0;
+  background:none;border-radius:5px;font:inherit;font-size:12px;color:var(--text-1);
+  text-align:start;cursor:pointer;
+}
+.menu button:hover{background:color-mix(in srgb,var(--text-1) 7%,transparent)}
+.menu .sep{height:1px;background:var(--line-1);margin:4px 6px}
+.menu .danger{color:var(--danger)}
+
+/* ── 说明用的标尺 ─────────────────────────────────────── */
+.ruler{position:relative;width:279px;margin-top:6px;height:18px;font-size:10px;color:var(--text-4)}
+.two{display:flex;gap:48px;flex-wrap:wrap;align-items:flex-start}
+.caption{font-size:11px;color:var(--text-3);margin-top:8px}
+kbd{font:inherit;font-size:11px;background:var(--surface-2);border:1px solid var(--line-1);
+  border-radius:4px;padding:1px 5px}
+</style>
+</head>
+<body>
+
+<h1>会话行 · 尾巴重设计</h1>
+<p class="sub">2026-10-27 · 279×28 · 时间不上行 · 状态与 ⋯ 分居两端 · 菜单与 preview 互斥</p>
+
+<div class="two">
+
+  <!-- ── 左:四档状态 ───────────────────────────────── -->
+  <div>
+    <h2>四档状态（都占同一个 16px 格）</h2>
+    <div class="shelf">
+      <div class="shelf-head">Sessions</div>
+      <div class="list">
+
+        <div class="row is-hover" data-demo="running">
+          <span class="glyph">💬</span>
+          <span class="title">指标页的缓存策略</span>
+          <span class="presence"><span class="comet"></span></span>
+          <button class="action">⋯</button>
+          <div class="preview">
+            <div class="p-title">指标页的缓存策略</div>
+            <div class="p-state"><span class="p-dot"></span>正在跑 · 3 分钟</div>
+            <dl>
+              <dt>时间</dt><dd>今天 17:26</dd>
+              <dt>目录</dt><dd>~/code/start-electron</dd>
+              <dt>模型</dt><dd>deepseek-flash</dd>
+            </dl>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="glyph">⌨︎</span>
+          <span class="title">用哪个索引？</span>
+          <span class="presence"><span class="badge perm">2</span></span>
+          <button class="action">⋯</button>
+        </div>
+
+        <div class="row">
+          <span class="glyph">💬</span>
+          <span class="title">请求授权 · 运行 npm test</span>
+          <span class="presence"><span class="badge failed">✕</span></span>
+          <button class="action">⋯</button>
+        </div>
+
+        <div class="row">
+          <span class="glyph">💬</span>
+          <span class="title">重构 drop-tokens 的断言</span>
+          <span class="presence"><span class="badge aborted"></span></span>
+          <button class="action">⋯</button>
+        </div>
+
+        <div class="row">
+          <span class="glyph">💬</span>
+          <span class="title">安静的一条（没有状态）</span>
+          <span class="presence"></span>
+          <button class="action">⋯</button>
+        </div>
+
+      </div>
+    </div>
+    <div class="caption">五条同宽同高：状态出现 / 消失 / 换一种，标题的截断点都不动。</div>
+  </div>
+
+  <!-- ── 右:hover 与菜单 ───────────────────────────── -->
+  <div style="position:relative">
+    <h2>hover：⋯ 淡入，标题不动</h2>
+    <div class="shelf">
+      <div class="shelf-head">Sessions</div>
+      <div class="list">
+        <div class="row is-hover">
+          <span class="glyph">💬</span>
+          <span class="title">指标页的缓存策略</span>
+          <span class="presence"><span class="comet"></span></span>
+          <button class="action">⋯</button>
+        </div>
+      </div>
+    </div>
+    <div class="caption">⋯ 常驻占位、只动 opacity → 标题一个像素都不位移。</div>
+
+    <h2 style="margin-top:28px">点开 ⋯：菜单出现，preview 收起</h2>
+    <div class="shelf">
+      <div class="shelf-head">Sessions</div>
+      <div class="list">
+        <div class="row is-hover menu-open">
+          <span class="glyph">💬</span>
+          <span class="title">指标页的缓存策略</span>
+          <span class="presence"><span class="comet"></span></span>
+          <button class="action">⋯</button>
+          <div class="preview">
+            <div class="p-title">指标页的缓存策略</div>
+            <div class="p-state"><span class="p-dot"></span>正在跑</div>
+          </div>
+          <div class="menu">
+            <button>重命名…</button>
+            <button>固定到顶部</button>
+            <button>在右架子打开</button>
+            <div class="sep"></div>
+            <button class="danger">归档</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="caption"><strong>浮层一次只允许一个</strong>：菜单开着的时候，preview 不出现。</div>
+  </div>
+
+</div>
+
+<h2>尺寸账</h2>
+<div class="shelf" style="padding:14px 16px;width:auto;max-width:660px">
+  <div style="font-size:12px;line-height:2;color:var(--text-2)">
+    <div><kbd>6</kbd> 行内边距 &nbsp;→&nbsp; <kbd>16</kbd> glyph &nbsp;→&nbsp; <kbd>8</kbd> &nbsp;→&nbsp; <strong>标题（弹性，现在 195px，原 151px）</strong> &nbsp;→&nbsp; <kbd>8</kbd> &nbsp;→&nbsp; <kbd>16</kbd> 状态 &nbsp;→&nbsp; <kbd>8</kbd> &nbsp;→&nbsp; <kbd>24</kbd> ⋯ &nbsp;→&nbsp; <kbd>6</kbd></div>
+    <div style="margin-top:6px;color:var(--text-3)">删掉行内时间（56px）与它和 ⋯ 的重叠（44px）之后，标题净增 <strong>44px</strong>。</div>
+  </div>
+</div>
+
+<h2>为什么时间不上行</h2>
+<p class="note">
+列表已经按「今天 / 昨天 / 更早」分过组，粗粒度的时间分组答过了；精确到分钟的那一格，人只在「要不要打开这一条」时才会看——
+而那时候指针已经在行上，preview 卡片也正好出来，时间就在卡片里。行内留 56px 给一个平时看不见的东西，是这一行最贵的一笔浪费。
+</p>
+
+<h2>可交互</h2>
+<p class="note">
+上面第一组是静态示意（标了 <code>is-hover</code>）。想试真 hover：把鼠标移到任意一行上等 400ms——preview 从右侧滑出；
+点行尾的 <code>⋯</code>，菜单出现、preview 立刻收起。
+</p>
+
+<script>
+/* 真交互:点 ⋯ 开菜单(同时把这一行的 preview 压掉),点外面关。 */
+document.querySelectorAll('.row').forEach(row => {
+  const act = row.querySelector('.action')
+  if (!act) return
+  act.addEventListener('click', e => {
+    e.stopPropagation()
+    const open = row.classList.contains('menu-open')
+    document.querySelectorAll('.row.menu-open').forEach(r => r.classList.remove('menu-open'))
+    if (!open) row.classList.add('menu-open')
+  })
+})
+document.addEventListener('click', () => {
+  document.querySelectorAll('.row.menu-open').forEach(r => r.classList.remove('menu-open'))
+})
+</script>
+</body>
+</html>

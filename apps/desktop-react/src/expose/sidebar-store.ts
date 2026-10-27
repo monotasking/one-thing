@@ -43,6 +43,17 @@ export interface SessionSidebarUi extends SidebarFurniture {
   startRename: (sessionId: string) => void
   stopRename: () => void
   setActive: (id: string | null, focusVisible: boolean) => void
+  /**
+   * **「把预览卡全收掉」的信号**(2026-10-27)。它是个只增不减的计数:每一行订阅它,
+   * 一变就把自己那张卡收起。
+   *
+   * 为什么不能只靠每行自己的 `active` 变化:鼠标停在 A 上、点了 A 之外的任何地方
+   * (另一行、搜框、架子空白),A 的 `active` 是 true → 不变 → 它自己不知道该收;
+   * 而停在 A 上点 A 时,行会重渲、指针重新落回来,400ms 后卡片又冒出来。
+   * 一个全局信号把「谁让开的」和「什么时候必须收」解耦。
+   */
+  previewCloseToken: number
+  closePreviews: () => void
 }
 
 const sameOrder = (a: readonly string[] | undefined, b: readonly string[]) =>
@@ -60,6 +71,7 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
       renamingId: null,
       activeId: null,
       focusVisible: false,
+      previewCloseToken: 0,
       setMode: (mode) => {
         if (get().mode !== mode) set({ mode, activeId: null, focusVisible: false })
       },
@@ -100,6 +112,8 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
       },
       stopRename: () => set({ renamingId: null }),
       setActive: (activeId, focusVisible) => set({ activeId, focusVisible }),
+      /* 只做个加法:订阅者拿它当「换频道」的号,不关心具体值。 */
+      closePreviews: () => set({ previewCloseToken: get().previewCloseToken + 1 }),
     }),
     {
       name: 'onething.session-sidebar',

@@ -79,10 +79,18 @@
   flex: none;
 }
 
+/* **`display: block` 是这一句的全部意思**(2026-10-26):`<svg>` 缺省是行内元素,会与
+ * 文字基线对齐 —— 12px 的图标装在 12px 的盒子里、行高却是继承来的 1.55,图形整体被
+ * 顶下去约 3px。盒对盒量不出来(盒子是对的),量**墨迹**才看得见。 */
+.icon svg { display: block; }
+
 .label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* 行高收到 1:默认 1.55 时盒子里上下各垫一截,盒子居中而**墨迹**偏低,
+   * 与图标并排看就是「图标偏上、字偏下」。 */
+  line-height: 1;
 }
 
 /*
@@ -182,16 +190,49 @@
   border-bottom: none;
 }
 
+/*
+ * ── 文字档:宽度贴内容(2026-10-26 定稿)──────────────────────────────
+ * 每格 `max-content`,下限 `--tab-w-min`(88)、上限 `--tab-max-w`(160)。
+ *
+ * 上一版是每格硬宽 140:短名字(「会话」)旁边空一大截(用户「tab 很宽,文字很短」)。
+ * 上一版还是 `width` + `flex: none`,条比一格窄时溢出、✕ 被右端那两颗钮裁掉
+ * (用户「关闭按钮被收起和显示遮掉」)—— 这里 `flex: 0 1 auto` 允许它在条放不下时缩,
+ * 缩到哪由 `.label` 的省略号守。
+ */
 .bar[data-look='soft'] .tab,
 .bar[data-look='soft'] .tab[data-tab-wide] {
-  width: var(--tab-w);
-  max-width: none;
+  width: max-content;
+  min-width: var(--tab-w-min);
+  max-width: var(--tab-max-w);
+  flex: 0 1 auto;
   height: var(--tab-soft-h);
-  padding: 0 var(--tab-soft-pad-end) 0 var(--tab-soft-pad-start);
+  padding: 0 var(--tab-pad-x);
   border-radius: var(--tab-soft-r);
 }
 
-/* 放不下的整格让出去(`fitSoftTabs`,名单交给宿主那颗 ⋯);条不横滚,不露半截。 */
+/*
+ * **✕ 绝对定位在右缘,不占宽**(定稿第二条):有没有它、hover 没 hover,这一格的宽
+ * 一个像素都不动。内容那一组给它让出右边那 20px(`.main` 的 padding),所以名字再长
+ * 也不会压到 ✕ 上;短名字时 ✕ 落在右侧那段空白里。
+ */
+.bar[data-look='soft'] .tab .close {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.bar[data-look='soft'] .tab .main {
+  flex: 1;
+  min-width: 0;
+  padding-inline-end: calc(var(--tab-close-hit) - 2px);
+}
+
+/* 选中不再常显 ✕(定稿第二条:不管选没选中,只在 hover / 聚焦时出现)。 *//*
+ * 放不下的整格让出去(`fitSoftTabs`,名单交给宿主那颗 ⋯);条不横滚,不露半截。
+ * 这一档没有任何就地的溢出件(悬停提示走 portal 的 `ui/Tooltip`),所以横裁照旧
+ * 用最朴素的 `hidden` 就够 —— 它连带把竖向也算成 `auto`,而这里没有竖向要露的东西。
+ */
 .bar[data-look='soft'] {
   overflow-x: hidden;
 }
@@ -210,11 +251,6 @@
   background: var(--tab-soft-on-face);
   color: var(--text-1);
   box-shadow: none;
-}
-
-/* 选中格的 ✕ 常显(拍板第 5 条:「只在悬停 / 选中时显形」)。 */
-.bar[data-look='soft'] .tabOn .close {
-  opacity: 1;
 }
 
 /*
@@ -264,54 +300,50 @@
 }
 
 /*
- * ── 小号(`data-density='compact'`,2026-10-09)────────────────────────────────
- * 给窄处的檐(侧栏头:红绿灯右边那一小截)。宽随内容、上限 `--tab-w-compact`;
- * **没选中的格只画图标**(名字留在读屏名里 —— `.label` 收成视觉隐藏,不是删掉);
- * ✕ 只在悬停时显形(选中格不常显:这一号里一颗常驻的 ✕ 会吃掉名字的一半)。
+ * ── 图标档(`data-face='icon'`,2026-10-26 定稿)────────────────────────────
+ * 一枚方形格:图标居中、**不画 ✕**。关闭走右键菜单(以及 ⌘W)—— 小格里没有第二个
+ * 位置放 ✕,而「宽度不跳」比「✕ 在右边」更重要;鼠标那一路由右键接管,与列表 /
+ * 导航行的动作单同一条规矩。
+ *
+ * 只画图标时认不出是哪一格 —— 认格有两条路:hover 看右键菜单里的名字,或者把这一处
+ * 切成「图标 + 文字」。**不要在这里自己画浮层**:hover 出来的任何深色小块在屏幕上都像
+ * 一条黑线(2026-10-26 用户报「hover 的时候有一道黑色的下划线」)。
  */
-.bar[data-look='soft'][data-density='compact'] {
-  height: var(--tab-soft-bar-h);
+.bar[data-look='soft'][data-face='icon'] .tab {
+  width: var(--tab-icon-w);
+  min-width: var(--tab-icon-w);
+  padding: 0;
+  justify-content: center;
 }
 
-.bar[data-look='soft'][data-density='compact'] .tab,
-.bar[data-look='soft'][data-density='compact'] .tab[data-tab-wide] {
-  width: auto;
-  max-width: var(--tab-w-compact);
-  height: var(--tab-compact-h);
-  padding: 0 var(--tab-compact-pad);
+.bar[data-look='soft'][data-face='icon'] .tab .main {
+  flex: none;
+  min-width: 0;
+  padding-inline-end: 0;
+  justify-content: center;
 }
 
-.bar[data-look='soft'][data-density='compact'] .tab:not(.tabOn) .label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* 没有图标的格(`data-tab-bare`)名字常显:它没有图标可以替名字站岗。 */
-.bar[data-look='soft'][data-density='compact'] .tab[data-tab-bare]:not(.tabOn) .label {
-  position: static;
-  width: auto;
-  height: auto;
-  overflow: hidden;
-  clip-path: none;
-  text-overflow: ellipsis;
-}
-
-.bar[data-look='soft'][data-density='compact'] .tab:not(.tabOn) .close {
+.bar[data-look='soft'][data-face='icon'] .tab .label,
+.bar[data-look='soft'][data-face='icon'] .tab .close {
   display: none;
 }
 
-.bar[data-look='soft'][data-density='compact'] .tabOn .close {
-  opacity: 0;
+/* 未保存丸挂在格角上(与图标并排会把它挤离中线)。 */
+.bar[data-look='soft'][data-face='icon'] .tab .dirty {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  display: inline-flex;
 }
 
-.bar[data-look='soft'][data-density='compact'] .tabOn:hover .close,
-.bar[data-look='soft'][data-density='compact'] .tabOn:focus-visible .close {
-  opacity: 1;
-}
+/*
+ * 图标档的名字提示**不在这一层画**(2026-10-26 两次病历):
+ *   · 第一版是一条黑线 —— `.bar` 的 `overflow-x: hidden` 把竖向也裁成 `auto`;
+ *   · 改成 `overflow-x: clip` 之后,左架子拖窄时它被 `.shelf { overflow: hidden }`
+ *     从右缘齐边切掉(`start-electron` 只剩 `start-ele`)。
+ * 就地浮层在任何一层 `overflow` 面前都靠不住。现在它走 `ui/Tabs.tsx` 里那只
+ * `ui/Tooltip`(portal 到 body、自带边界翻转),这一层一格都不留。
+ */
 
 /* ── 条内换序:抬起、让位、折起、滑入、落定(W3-b 裁定 4/5;W6-b 按设计 v3 §4 重做)
  * 这几格属性由 `ui/tab-reorder.ts` 直接写在 DOM 上(**一帧不经过 React**,与

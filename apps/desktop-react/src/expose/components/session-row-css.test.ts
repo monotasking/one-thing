@@ -41,16 +41,15 @@ describe('SessionRow 悬停动作不占行内空间', () => {
     expect(block('.time {')).not.toMatch(/opacity/)
   })
 
-  it('显形靠自己那条渐变面纱,两档薄膜各一条,右端压着宿主那层不透明的面', () => {
+  /*
+   * **动作层不再自带渐变底**(2026-10-27,用户截图:「hover 一行,只有尾部那块有
+   * 背景色」)。那两层是「行自己画底色」时代的必需品(半透明的墨收不掉字),
+   * 底色换成列表薄膜之后,它们就成了叠在膜上的第二层墨 —— 同色叠两遍,尾部比整行深。
+   * 现在只钉两件事:动作层**不许有背景**,而「面纱有多长 = 往左伸多远」那条仍然成立。
+   */
+  it('动作层不带背景(底由列表薄膜画),内缩仍读同一个长度', () => {
     const actions = block('.actions {')
-    // 上层 = 薄膜,下层 = 不透明的宿主面:半透明的墨单独收不掉字。
-    expect(actions).toMatch(/var\(--st-hover\)\s*var\(--expose-veil-w\)/)
-    expect(actions).toMatch(/var\(--surface-host\)\s*var\(--expose-veil-w\)/)
-    // 当前会话那一行换第二档薄膜(两档,与行的底色同源)。
-    expect(css).toMatch(
-      /\.row\[aria-selected='true'\] \.actions[\s\S]*?var\(--st-sel-hover\)\s*var\(--expose-veil-w\)/,
-    )
-    // 面纱有多长 = 动作层往左伸多远:一个数两处用。
+    expect(actions).not.toMatch(/background(-image)?:/)
     expect(actions).toMatch(/padding-inline-start:\s*var\(--expose-veil-w\)/)
   })
 

@@ -12,7 +12,7 @@ import { useT } from '../i18n'
 import { contentKindOf, mayCloseContent, parseRefId, partsOfContent, refId, renamerOf } from './kinds'
 import { useRenamingTab, useTabRename } from './tab-rename'
 import type { LiveTitle } from '../stage/live-title'
-import type { TabSpec, TabsDensity, TabsOverflow } from '../ui/Tabs'
+import type { TabFace, TabSpec, TabsOverflow } from '../ui/Tabs'
 import type { ContentRef } from './kinds'
 import s from './LeafStrip.module.css'
 
@@ -129,8 +129,15 @@ interface LeafStripProps {
   onOverflow?: (state: TabsOverflow) => void
   /** 中央叶用它给自己那条檐留取件口(`data-pane-chrome`);别的宿主不给。 */
   chromeId?: string
-  /** 标签的号(`ui/Tabs` 的 `density`):宿主自述(`PaneHostChrome.compactTabs`),缺席 = 常规。 */
-  density?: TabsDensity
+  /**
+   * **这条头代表哪一格**(2026-10-26,「钉住的头」)。单格时不必给:那一格就是唯一一格。
+   * 叶里多格而某一种内容自述 `stripHeaderPinned` 时,头与标签条并排 —— 头说的是
+   * 「这块瓦的模式」,标签说的是「切到这块瓦」,所以**每格照旧有自己的标签**;
+   * 这一格只在「头独占檐」那一形里给拖拽认格用(见 `data-tab-id`)。
+   */
+  headerTabId?: string
+  /** 标签的画法(`ui/Tabs` 的 `face`):宿主自述(`PaneHostChrome.tabFace`),缺席 = 图标 + 文字。 */
+  face?: TabFace
   /** 门与用例的取件口。 */
   testId?: string
 }
@@ -149,7 +156,8 @@ export function LeafStrip({
   onChromePointerDown,
   onChromeContextMenu,
   chromeId,
-  density,
+  headerTabId,
+  face,
   testId,
 }: LeafStripProps) {
   const select = useSelectIntoContent(activeId, onSelect)
@@ -207,8 +215,24 @@ export function LeafStrip({
     },
     [onTabPointerDown, select],
   )
-  /** 头那一档里「这片叶唯一那一格」是谁(拖拽按它认格,见下面 `data-tab-id` 那一段)。 */
-  const headerTab = header ? (tabs.find((tab) => tab.id === activeId) ?? tabs[0]) : undefined
+  /** 头代表的那一格(拖拽按它认格,见下面 `data-tab-id` 那一段)。 */
+  const headerTab = header
+    ? (tabs.find((tab) => tab.id === headerTabId) ?? tabs.find((tab) => tab.id === activeId) ?? tabs[0])
+    : undefined
+  /**
+   * **头与标签并存的排法**(2026-10-26)。
+   *
+   * 第一版让头**代替**它自己那一格的 tab(理由写的是「同一个东西说两遍」),用户当场
+   * 报回来:「session 和 dir 同时打开,我选了目录,就没办法回到 sessions 面板了」——
+   * 会话总览那格从条上消失了,檐上只剩标题条与目录格,人手上再没有一个看得见、点得到
+   * 的「回会话总览」。而那头(聊天 / 编程)说的是**这块瓦的模式**,不是「切到这块瓦」,
+   * 两件事本来就不该合成一件。所以:头归头,**每一格照旧有自己那格 tab**。
+   *
+   * 只有一格时檐上只有那条头(`tabs` 只有一格时那格的 tab 也不画) —— 与从前逐字相同;
+   * 多格时头排在标签条前面(`data-strip-pinned`),标签条里一格不少。
+   */
+  const restTabs = headerTab && tabs.length === 1 ? [] : tabs
+  const restActiveId = activeId
   return (
     <div
       ref={chromeRef}
@@ -219,10 +243,12 @@ export function LeafStrip({
       onPointerDown={onChromePointerDown}
       onContextMenu={onChromeContextMenu}
     >
-      {header ? (
+      {header && (
         /*
           **内容自带的头占掉标签那一块**(待办 B 形 U1)。叶里只有这一格时才会走到这里
           (判据在 `PaneLeaf`),所以不画标签不会藏掉任何一格;宿主的钮与叶的动作组照旧在右端。
+          **2026-10-26 起它也可能是「钉住的那条头」**:会话总览那枚模式钮即使叶里还有别的格
+          也照旧画在这儿(`stripHeaderPinned`),那时它与标签条并排、排在前面(`data-strip-pinned`)。
         */
         /*
           **这条头就是这片叶那唯一一格**(U1-fix,2026-09-18 用户报「没有 tab 了,拖不进 tab header」)。
@@ -241,7 +267,12 @@ export function LeafStrip({
         <div
           className={s.header}
           data-strip-header=""
-          data-tab-id={headerTab?.id}
+          data-strip-pinned={restTabs.length > 0 ? '' : undefined}
+          /*
+           * **独占时才自述是哪一格**(拖拽按 `[data-tab-id]` 认格)。并排时那一格自己
+           * 有一格真 tab 挂在标签条上,这一格再挂一遍 = 同一格在落点地图上出现两次。
+           */
+          data-tab-id={restTabs.length === 0 ? headerTab?.id : undefined}
           data-tab-slots={headerTab?.slots && headerTab.slots > 1 ? String(headerTab.slots) : undefined}
           onPointerDown={(event) => {
             if (!headerTab || !(event.target instanceof Element)) return
@@ -252,7 +283,8 @@ export function LeafStrip({
         >
           {header}
         </div>
-      ) : (
+      )}
+      {restTabs.length > 0 && (
       <div className={s.tabs}>
         {/*
           **四个宿主一套标签语言**(W3-b 裁定 1;09-05 用户看真机后选甲)。
@@ -263,11 +295,11 @@ export function LeafStrip({
           `soft`(标签是字不是卡片,正本 `docs/session-strip-2026-10.md`),接替连体的 `joined`。
         */}
         <Tabs
-          items={tabs as TabSpec[]}
-          activeId={activeId}
+          items={restTabs as TabSpec[]}
+          activeId={restActiveId}
           label={label}
           look="soft"
-          density={density}
+          face={face}
           onSelect={select}
           onClose={onClose}
           onTabPointerDown={onTabDown}
@@ -352,7 +384,15 @@ function TabRenameInput({
   placeholder: string
 }) {
   const field = useFieldControlProps()
-  const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel })
+  /*
+   * **失焦即恢复**(2026-10-26 用户:「点别处它的输入框还在,我讨厌它不恢复原来的样子」——
+   * 上一版那句「刻意失焦不取消」被判为错误)。
+   *
+   * 保护窗 400ms 的理由与 `SessionRename` 同一件:点开改名那一刻,菜单 / 焦点链会做一次
+   * **结构性归还**,刚挂上的框会先收到一次 blur;那不是人点走的,不该把编辑吃掉
+   * (判词在 `ui/inline-edit` 的 `blurGraceMs` 上)。
+   */
+  const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel, cancelOnBlur: true, blurGraceMs: 400 })
   return (
     <Input
       {...field}
@@ -362,6 +402,7 @@ function TabRenameInput({
       onValueChange={onChange}
       placeholder={placeholder}
       data-testid="tab-rename-input"
+      className={s.renameInput}
     />
   )
 }

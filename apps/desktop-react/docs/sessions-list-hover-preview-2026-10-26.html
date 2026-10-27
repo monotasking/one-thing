@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>会话列表 · 等宽行 + hover 预览（2026-10-26）</title>
+<style>
+/*
+ * 会话列表重做(2026-10-26)。用户的要求一条一条落到这一页上:
+ *
+ *   ① 聊天 / 编程的 switch 留在**这块面自己的头上**,**保持分段器的样子**;
+ *   ② 每一行**等宽等高**:图标列 / 标题 / 状态列固定,时间与快捷键**不参与布局**;
+ *   ③ 快捷键**只在 hover 时**出现(功能行右端那一格);
+ *   ④ 时间默认不画,**hover 时**从行右端淡入;
+ *   ⑤ 额外信息(时间、分支、模型、消息数)交给一枚 **preview 卡片**,悬停 400ms 后浮出;
+ *   ⑥ 状态**只有两种:在跑 / 不在跑** —— 在跑 = 匀速扫掠光弧(定稿);未读、出错不在这一行;
+ *   ⑦ 编程模式下,**项目 = 一行 item**(它只有一条聊天);**普通工作目录 = 可收起的组头**;
+ *   ⑧ 「等你处理」时**标题换成那句话**,行内不加状态记号。
+ *
+ * 色与形原样抄 `src/styles/palette.css` / `src/styles/tokens.css`。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --line-2: #d3d0c8;
+  --accent: #7c6fa0;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+  --ok: #6f8f4e;
+  --warn: #b58a3d;
+  --danger: #c4483d;
+  --info: #4f7f96;
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-1: 6px;
+  --r-2: 10px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --icon-xs: 12px;
+  --row-h: 28px;
+  --glyph-w: 16px;          /* 图标列:中心落在红灯中心那条线上 */
+  --row-gap: 8px;
+  --dur: 120ms;
+  --dur-enter: 140ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --sh-2: 0 8px 24px rgba(43, 42, 38, 0.14);
+  --hover-face: var(--st-hover);
+  --sel-face: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --line-2: #4a473f;
+    --accent: #a99bd0;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 26px; color: var(--text-2); max-width: 64em; }
+
+.stage { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 28px; align-items: start; }
+
+/* ── 侧栏 ───────────────────────────────────────────────────────────────── */
+.sidebar {
+  position: relative;
+  height: 620px;
+  display: flex; flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--line-1); border-radius: var(--r-2);
+  overflow: hidden;
+}
+
+/* ① switch:分段器原样,坐在面板头上(不搬去檐上) */
+.head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px 8px;
+  /* **switch 靠右上**(2026-10-26 用户「放右边更顺手」):右手到右上角路径最短,
+   * 而且它与右端的动作区同侧 —— 眼睛与手都只跑一趟。 */
+  justify-content: flex-end;
+}
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--st-hover); border-radius: var(--r-1); }
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 26px; height: 22px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.07); }
+.seg button svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+.head .spacer { flex: 1; }
+
+/* 功能行:与会话行同宽、同高、图标落在同一条竖线上 */
+.nav { flex: none; display: flex; flex-direction: column; padding: 2px 12px 6px; }
+.fn {
+  position: relative;
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0, 1fr) auto;
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 8px; margin-inline: -8px;
+  border-radius: var(--r-1);
+  color: var(--text-2); cursor: default;
+}
+.fn:hover { background: var(--hover-face); color: var(--text-1); }
+.fn .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); }
+.fn:hover .ic { color: var(--text-2); }
+.fn .ic svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+.fn .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); }
+/* ③ 快捷键只在 hover 时出现 */
+.fn .kbd {
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-3);
+  opacity: 0; transition: opacity var(--dur) var(--ease);
+}
+.fn:hover .kbd { opacity: 1; }
+
+/* 列表 */
+.lists { flex: 1; min-height: 0; overflow: auto; padding: 2px 12px 12px; }
+.lists::-webkit-scrollbar { width: 8px; }
+.lists::-webkit-scrollbar-thumb { background: var(--st-active); border-radius: 4px; }
+
+.groupHead {
+  position: relative;
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0, 1fr) auto;
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 8px; margin-inline: -8px;
+  border-radius: var(--r-1);
+  color: var(--text-3); font-size: 11px; letter-spacing: 0.02em;
+  cursor: default;
+}
+.groupHead:hover { color: var(--text-2); }
+.groupHead .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-4); display: block; }
+/* 折叠箭头:与行的图标列同宽,展开时转 90°。 */
+.groupHead .chevron { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); transition: transform var(--dur) var(--ease); }
+.groupHead[data-collapsed='1'] .chevron { transform: rotate(0deg); }
+.groupHead[data-collapsed]:not([data-collapsed='1']) .chevron { transform: rotate(90deg); }
+.groupHead .chevron svg { display: block; width: 12px; height: 12px; }
+.groupHead .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+/* 目录组头:标题后面一颗「在这里新建聊天」,hover 才出现(与时间同一条规矩)。 */
+.groupHead .newChat {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 16px; height: 16px; margin-inline-start: 4px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  vertical-align: middle;
+  color: var(--text-3);
+  opacity: 0; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.groupHead:hover .newChat { opacity: 1; }
+.groupHead .newChat:hover { background: var(--st-active); color: var(--text-1); }
+.groupHead .newChat svg { display: block; width: 11px; height: 11px; }
+
+.groupHead .actions { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.groupHead:hover .actions { opacity: 1; }
+.groupHead .actions button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 18px; height: 18px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3);
+}
+.groupHead .actions button:hover { background: var(--st-active); color: var(--text-1); }
+.groupHead .actions svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+
+/* ── 一行会话:等宽等高的三列 ───────────────────────────────────────────── */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--glyph-w) minmax(0, 1fr) 16px;
+  align-items: center;
+  column-gap: var(--row-gap);
+  height: var(--row-h);
+  padding: 0 8px; margin-inline: -8px;
+  border-radius: var(--r-1);
+  color: var(--text-2); cursor: default;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.row:hover { background: var(--hover-face); color: var(--text-1); }
+.row.on { background: var(--sel-face); color: var(--text-1); }
+.row .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-4); }
+.row:hover .ic { color: var(--text-3); }
+.row .ic svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+
+/* 标题:唯一会截断的那一列 */
+.row .title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-meta); line-height: 1;
+}
+
+/* ⑥ 状态:行内第三列,常驻。四档各自有形状 —— 不靠颜色单独说事 */
+.row .status { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.row .status i { display: block; width: 8px; height: 8px; border-radius: 50%; }
+/*
+ * **正在跑 = 一枚扫掠光弧**(2026-10-26 定稿:用户从四个里选了光弧,并确认**匀速**)。
+ *
+ * 形状:一条 `conic-gradient` 环 —— 前缘最实,往后渐隐(彗星)。中心用 `mask` 挖掉,得到环宽。
+ * 转速:**匀速 1s 一圈**。「不单调」由形状承担,不由速度承担 ——
+ * 试过「先慢后快」的两段换挡:节奏是有了,但一排几条同时跑时各自换挡、彼此打架。
+ */
+.row .status .comet {
+  display: block;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--accent) 10%, transparent) 150deg,
+    color-mix(in srgb, var(--accent) 55%, transparent) 290deg,
+    var(--accent) 345deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  animation: cometSweep 1s linear infinite;
+}
+
+@keyframes cometSweep {
+  to { transform: rotate(360deg); }
+}
+.row .status i.unread { background: var(--accent); }
+.row .status i.error { background: var(--danger); }
+.row .status i.none { background: transparent; }
+/* 「等你处理」:整行用提示色说这件事 —— 标题、图标、右端那枚问号/盾都是同一句话。 */
+.row[data-status='ask'] .title { color: var(--warn); font-weight: 500; }
+.row[data-status='ask'] .ic,
+.row[data-status='ask'] .status svg { color: var(--warn); }
+.row .status svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+
+/* ④ 时间:默认不画,hover 时从右端浮出来 —— **绝对定位,不参与布局**(行宽因此恒定) */
+.row .time {
+  position: absolute;
+  /* 状态列占右缘 8..24,时间落在它左边。 */
+  right: 30px; top: 0; bottom: 0;
+  display: flex; align-items: center;
+  padding-inline: 24px 0;
+  font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+  background: linear-gradient(to right, transparent, var(--surface-1) 26%);
+}
+.row:hover .time {
+  opacity: 1;
+  /* 底必须与这一行此刻的底**同一个颜色**(hover 底是半透明墨叠在 surface-1 上,
+   * 所以这里算一个不透明的混合值)—— 否则时间那块会像贴了一块更亮的纸。 */
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--text-1) 6%, var(--surface-1)) 26%);
+}
+.row.on .time {
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 10%, var(--surface-1)) 26%);
+}
+.row.on:hover .time {
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 12%, var(--surface-1)) 26%);
+}
+/* 状态**永远在** —— 它在跑的时候,指针划过去也看得见。
+ * 时间因此落在状态左边(`right: 30px`),两者不抢同一块地。 */
+
+/* 项目里的线程行:内容缩进一格,**宽度不变** —— 用内边距而不是外边距,
+ * 否则它比同组的会话窄一截,「每行等宽」当场破功。 */
+.row.thread { padding-left: 24px; }
+
+/* ── 项目 = 一行 item(不是一个组头)──────────────────────────────────────
+ * 它与会话行**同一个网格、同一条 28 高**,所以竖线穿过整块面。
+ * 右端那一格是它自己的:展开箭头常驻,hover 时换成两颗项目动作(看板 / ⋯)。
+ * 普通工作目录不是 item —— 它只是「这些会话是在那儿开的」,见 `.groupHead`。
+ */
+.row.project .swatch { width: 8px; height: 8px; border-radius: 2px; display: block; }
+.row.project .title { font-weight: 600; color: var(--text-1); }
+/*
+ * 项目行 = 一行 item(2026-10-26,用户:「项目只有一个聊天」)。
+ * 它没有「展开」这回事 —— 项目在侧栏里就是那一条主聊天,线程归项目视图。
+ * 右端 hover 时浮出两颗动作(看板 / ⋯);时间沿用会话行那条规则(hover 才现)。
+ * 时间与动作都**贴右、绝对定位**,所以 hover 前后行宽不变。
+ */
+.row.project .swatch { width: 8px; height: 8px; border-radius: 2px; display: block; }
+.row.project .title { font-weight: 600; color: var(--text-1); }
+.row.project .tail {
+  position: absolute; right: 8px; top: 0; bottom: 0;
+  display: flex; align-items: center;
+  padding-inline-start: 24px;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--text-1) 6%, var(--surface-1)) 30%);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.row.project:hover .tail { opacity: 1; }
+.row.project .time { right: 54px; }        /* 动作两颗占 8..52,时间落在它们左边 */
+.row.project:hover .time { opacity: 1; }   /* 与动作并排出现,不再让位 */
+.row.project .acts { display: flex; gap: 2px; }
+.row.project .acts button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 18px; height: 18px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3);
+}
+.row.project .acts button:hover { background: var(--st-active); color: var(--text-1); }
+.row.project .acts svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+
+/* ── ⑤ preview 卡片 ───────────────────────────────────────────────────────
+ * **`position: fixed` 而不是 absolute**(2026-10-26 用户「preview 被遮挡了」):
+ * 它要浮在侧栏右缘之外,而侧栏是 `overflow: hidden`(滚动 + 圆角),absolute 的
+ * 卡片一律被齐边裁掉。真产品里它是 portal 到 body 的浮层,这里用 fixed 表达同一件事。 */
+.preview {
+  position: fixed;
+  z-index: 300;
+  width: 268px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  box-shadow: var(--sh-2);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition: opacity var(--dur-enter) var(--ease), transform var(--dur-enter) var(--ease);
+}
+.preview.show { opacity: 1; transform: none; }
+.preview .pvTitle { color: var(--text-1); font-size: var(--fs-label); font-weight: 600; margin-bottom: 2px;
+                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .pvMeta { display: grid; grid-template-columns: 56px minmax(0,1fr); gap: 4px 10px; margin-top: 8px; }
+.preview .pvMeta dt { color: var(--text-3); }
+.preview .pvMeta dd { margin: 0; color: var(--text-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .pvMeta dd .mono { font-family: var(--font-mono); font-size: 11.5px; }
+.preview .pvStatus { display: inline-flex; align-items: center; gap: 6px; color: var(--text-1); }
+.preview .pvStatus i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+.preview .pvStatus .comet { width: 12px; height: 12px; display: block;
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 3.6px, #000 4px);
+  mask: radial-gradient(circle at 50% 50%, transparent 3.6px, #000 4px); }
+.preview .pvAsk {
+  margin-top: 10px; padding: 8px 10px;
+  border-left: 2px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  border-radius: 0 4px 4px 0;
+  color: var(--text-1);
+}
+.preview .pvAskFrom { margin-top: 4px; color: var(--text-3); font-size: 11px; }
+.preview .pvLast { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-1);
+                   color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ── 右侧说明 ───────────────────────────────────────────────────────────── */
+.doc h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.doc h3 { margin: 20px 0 6px; font-size: 13px; font-weight: 600; }
+.doc p { margin: 0 0 10px; color: var(--text-2); font-size: var(--fs-meta); }
+.doc code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-1); }
+.doc table { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); margin: 6px 0 14px; }
+.doc th, .doc td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-1); vertical-align: top; }
+.doc th { color: var(--text-3); font-weight: 500; }
+.doc td b { color: var(--text-1); }
+
+/* 项目 vs 目录:两张小样并排 */
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 12px; }
+.vs > div { border: 1px solid var(--line-1); border-radius: var(--r-1); padding: 8px 10px; background: var(--surface-2); }
+.vs h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--text-3); letter-spacing: .02em; }
+
+.foot { margin-top: 26px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>会话列表 · 等宽行 + hover 预览</h1>
+  <p class="lede">
+    聊天 / 编程的 switch 留在面板头上(分段器原样);每行等宽等高;时间与快捷键只在 hover 时出现;
+    额外信息交给右侧那枚 preview 卡片;状态在行内。编程模式下,<b>项目</b>是一行(它只有一条聊天),
+    <b>普通工作目录</b>才是一条组头。
+  </p>
+
+  <div class="stage">
+    <!-- 侧栏 -->
+    <div class="sidebar" id="sidebar">
+      <div class="head">
+        <div class="seg" id="switch" role="group" aria-label="模式">
+          <button data-mode="chat" class="on" title="聊天"></button>
+          <button data-mode="coding" title="编程"></button>
+        </div>
+      </div>
+      <div class="nav" id="nav"></div>
+      <div class="lists" id="lists"></div>
+    </div>
+
+    <!-- 说明 -->
+    <div class="doc">
+      <h2>这一版定的四件事</h2>
+
+      <h3>① switch 回到面板头上</h3>
+      <p>
+        分段器原样不动(两枚图标 + 选中底 + 2px 内衬),只是从檐上搬进这块面的第一行。
+        檐上因此只剩 tab —— 最窄 240 时能多放两格。
+      </p>
+
+      <h3>② 每行等宽等高</h3>
+      <p>
+        三列固定:<code>16px 图标列 · 标题(唯一会截断) · 16px 状态列</code>,行高 28。
+        时间与快捷键<b>绝对定位</b>,所以 hover 前后行宽一个像素都不变 —— 列表不会因为指针划过而抖。
+      </p>
+
+      <h3>③ + ④ 快捷键与时间都在 hover 时出现</h3>
+      <p>
+        功能行右端的 ⌘ 键徽标平时不画;会话行右端的时间平时不画 —— 都在 hover 时淡入(120ms)。
+        状态点<b>不</b>跟着让位:它挪到左边去,「这条在跑」在任何时候都看得见。
+      </p>
+
+      <h3>功能行按模式拆开</h3>
+      <table>
+        <tr><th style="width:96px">模式</th><th>功能行</th><th>「新会话」在哪</th></tr>
+        <tr><td><b>聊天</b></td><td>新会话 ⌘N · 搜索 ⌘F</td><td>功能行第一行</td></tr>
+        <tr><td><b>编程</b></td><td>新建项目 ⌘⇧N · 添加工作目录 ⌘⇧O · 搜索 ⌘F</td><td><b>目录组头</b>标题后面那颗 ＋(项目行没有 —— 见下)</td></tr>
+      </table>
+      <p>
+        编程模式里「新会话」必须知道<b>在哪儿</b>新建,所以它不在顶上,而是贴在「那个地方」上:
+        <b>普通工作目录</b>的标题后面 hover 出一颗 ＋。
+      </p>
+      <p>
+        <b>项目没有「新建聊天」</b>(2026-10-26 用户指出):一个项目只有<b>那一条主聊天</b> ——
+        项目行动作因此只剩「看板 / ⋯」;要再聊一轮,那是在项目里开一条线程,归项目视图,不进这张列表。
+      </p>
+
+      <h3>⑤ preview 卡片</h3>
+      <p>
+        悬停 400ms 后浮在行右侧:标题、状态、<b>时间(相对 + 绝对)</b>、<b>分支</b>、模型、消息数、项目名,末尾两行摘要。
+        卡片是 portal 的浮层(与 Tooltip 同一条路),不吃行宽、不随滚动错位。
+      </p>
+
+      <h3>⑥ 状态只有两种:在跑 / 不在跑</h3>
+      <p>
+        <b>未读、出错不在这行显示</b> —— 它们分别归未读计数与会话内的错误条,不该把这条列表染成一张状态图。
+        这一行只回答一件事:它<b>此刻在不在跑</b>。
+      </p>
+      <table>
+        <tr><th style="width:88px">这一行</th><th>行内怎么画</th><th>可访问名</th></tr>
+        <tr><td><b>在跑</b></td><td>右端 14px 扫掠光弧 · <b>匀速 1s 一圈</b>(定稿)</td><td>正在回复</td></tr>
+        <tr><td><b>不在跑</b></td><td>空(那一格不占位)</td><td>—</td></tr>
+      </table>
+      <p>
+        「等你处理」<b>不是第三种状态</b> —— 它换的是标题(下一节),行内不加任何记号。
+      </p>
+
+      <h3>标题什么时候不是标题</h3>
+      <p>
+        这一行在<b>等你</b>的时候(请求权限、或者要你回答一个问题),<b>标题位置换成那句话</b>:
+        「请求权限 · 运行 npm test」「等你回答 · 用哪个索引?」。
+        左端图标**不变**(那一列说的是「这是什么内容」),右端**空** —— 「等你」不是一个状态点。
+      </p>
+      <table>
+        <tr><th style="width:88px">这一行此刻</th><th>标题显示</th><th>左端</th><th>右端</th></tr>
+        <tr><td><b>等你处理</b></td><td>那句话(问什么 / 要批什么)</td><td>消息 / 分支(不变)</td><td>空</td></tr>
+        <tr><td>其它一切</td><td>会话名</td><td>消息 / 分支</td><td>在跑 = 转环;否则空</td></tr>
+      </table>
+      <p>
+        会话名没有丢 —— preview 的第一行是那句话,下面小字写「原会话:…」。
+        一行只说一件事;此刻重要的那件是<b>你要做点什么</b>,不是「我是谁」。
+      </p>
+
+      <h3>整张列表怎么组织</h3>
+      <p>模式决定**怎么排**,不决定**排什么**。排的永远是同一个东西:一条会话(或一个项目 = 它的那条会话)。</p>
+      <table>
+        <tr><th style="width:96px">模式</th><th>排法</th><th>组头</th><th>可收起</th></tr>
+        <tr><td><b>聊天</b></td><td>按时间分节:今天 / 昨天 / 更早</td><td>日期</td><td>是</td></tr>
+        <tr><td><b>编程</b></td><td>项目(单条)与普通工作目录(多会话)混排</td><td>只有目录有组头;项目自己就是一行</td><td>目录是</td></tr>
+      </table>
+
+      <h3>四种对象,四张交互表</h3>
+      <table>
+        <tr><th style="width:96px">对象</th><th>单击</th><th>hover</th><th>右键</th></tr>
+        <tr><td><b>会话行</b></td><td>打开这条会话</td><td>时间 + preview 卡片</td><td>会话动作(重命名 / 归档 / 移动…)</td></tr>
+        <tr><td><b>项目行</b></td><td>打开项目的主聊天</td><td>时间 + 看板 / ⋯</td><td>项目动作(重命名 / 归档 / 在 Finder 中显示…)</td></tr>
+        <tr><td><b>日期组头</b></td><td>收起 / 展开这一节</td><td>折叠箭头</td><td>—</td></tr>
+        <tr><td><b>目录组头</b></td><td>收起 / 展开这一组</td><td>折叠箭头 + 标题后的 ＋ 新建聊天</td><td>目录动作(新建聊天 / 在 Finder 中显示)</td></tr>
+      </table>
+      <p>
+        共同点:四种对象**同一个网格**、同一条 28 高、图标列同宽 —— 所以竖线穿过整块面;
+        区别只在「点下去发生什么」与「右端那一格放什么」。
+      </p>
+
+      <h3>⑦ 项目 vs 普通工作目录</h3>
+      <div class="vs">
+        <div>
+          <h4>项目 = 一条聊天</h4>
+          <p style="margin:0 0 6px">
+            项目在主聊天之外没有别的东西要列(线程归项目视图),所以它在侧栏里就是<b>一行 item</b>:
+            色标 + 项目名,点它进那条聊天;hover 出「时间 + 看板 / ⋯」。
+            <b>没有成员行、没有展开箭头</b>。
+          </p>
+        </div>
+        <div>
+          <h4>普通工作目录 = 一组会话</h4>
+          <p style="margin:0 0 6px">
+            它自己不是「一个东西」,只是「这些会话是在那儿开的」。所以是一条<b>组头</b>
+            (路径末段,完整路径在悬停提示里)+ 若干会话行;<b>可以收起</b>(点组头),
+            标题后面 hover 出「＋ 新建聊天」。
+          </p>
+        </div>
+      </div>
+
+      <p>
+        共同点:两者与所有会话行**同一个网格**(图标列 / 标题 / 右端),行高都是 28 ——
+        所以竖线穿过整块面。区别只有一句:<b>项目有自己那一行,目录没有</b>。
+      </p>
+
+      <h3>落地要动的地方</h3>
+      <p>
+        <code>SessionSidebar</code>(头部放 switch、功能行的 kbd 改 hover)、
+        <code>SessionRow</code>(三列网格、时间改绝对定位、状态列)、
+        新增 <code>SessionPreview</code>(portal 卡片,数据从 <code>session-time</code> + 会话卡片的通用字段取)、
+        <code>SectionHead</code>(只服务日期与目录;项目改用普通行)。
+      </p>
+    </div>
+  </div>
+
+  <p class="foot">数值来源:<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。页面自包含,不联网。</p>
+</div>
+
+<script>
+/* ── 图标 ─────────────────────────────────────────────────────────────── */
+const I = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  board: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+}
+const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`
+
+/* ── 数据 ─────────────────────────────────────────────────────────────── */
+/*
+ * **这一行只有两种状态:在跑 / 不在跑**(2026-10-26 用户:「未读、出错这种状态不在 session
+ * item 上显示,他只有运行和不运行两种状态」)。
+ *
+ * 所以状态列只认 `run`:在跑 = 一枚转环,其余一律空。
+ * 「等你处理」**不是一个状态点** —— 它换的是**标题**(见 `rowHtml`),行内不加任何记号;
+ * 未读与出错也不在这行显示(它们分别归未读计数与会话内的错误条)。
+ */
+const STATE_LABEL = { run: '正在回复', 等你处理: '等你处理' }
+
+const CHAT = {
+  '今天': [
+    { id: 'c1', title: '指标页的缓存策略', time: '14:32', status: 'run', model: 'claude-sonnet', msgs: 42, last: '先把 stale-while-revalidate 那一档拆出来，再谈回源…' },
+    { id: 'c2', title: '这个正则为什么漏了结尾', time: '13:05', status: 'unread', model: 'gpt-5', msgs: 18, last: '锚点写成 $ 而输入末尾有换行，改 \\z 或先 trim。' },
+    { id: 'c3', title: '周报草稿：三件做完的事', time: '11:47', status: 'ask', model: 'claude-sonnet', msgs: 9,
+      ask: { kind: 'permission', text: '请求权限 · 运行 npm test', detail: '「周报草稿」想运行 `npm test`（读取包脚本并跑一遍测试）。批准后它会继续。' },
+      last: '一、标签条重做；二、预览卡片；三……' },
+    { id: 'c4', title: '对比一下两家 embedding 的价格', time: '10:12', status: null, model: 'gpt-5', msgs: 6, last: '请求失败：429（额度），已回滚到上一档。' },
+  ],
+  '昨天': [
+    { id: 'c5', title: '把 composer 的抽屉收起来', time: '昨天 18:40', status: null, model: 'claude-sonnet', msgs: 27, last: '抽屉不该在第一次发送时自己关。' },
+    { id: 'c6', title: '解释一下这段 Rust 生命周期', time: '昨天 15:22', status: null, model: 'gpt-5', msgs: 14, last: "fn foo<'a>(x: &'a str) -> &'a str" },
+  ],
+}
+
+const CODING = [
+  /*
+   * **项目 = 一条聊天**(2026-10-26 用户:「项目只有一个聊天」)。
+   * 所以它在侧栏里就是**一行 item**,没有「组头 + 成员」那一层;线程不进侧栏
+   * (它们是项目里开出来的分支对话,归项目视图)。
+   */
+  {
+    kind: 'project', id: 'p-onething', name: 'onething', color: 'var(--accent)', branch: 'main',
+    chat: { id: 'p1c', title: '主聊天', time: '14:32', status: 'run', model: 'claude-sonnet', msgs: 88,
+            last: '先把会话列表这一版落下来,再看檐上那两件家具。' },
+  },
+  {
+    kind: 'project', id: 'p-castlabs', name: 'castlabs-electron', color: 'var(--info)', branch: 'fix/abi-145',
+    chat: { id: 'p2c', title: '主聊天', time: '昨天', status: null, model: 'gpt-5', msgs: 22,
+            last: 'better-sqlite3 按 Node 22 编的,换 N-API 那一条再试。' },
+  },
+  /*
+   * **普通工作目录不是一条聊天** —— 它只是「这些会话是在那儿开的」。
+   * 所以它保留 group head(淡色、路径末段、无动作),下面挂若干会话行。
+   */
+  {
+    kind: 'dir', path: '/Users/yitiansong/data/code/scratch',
+    sessions: [
+      { id: 'd1', title: '试一下新的检索排序', time: '昨天', status: 'ask', model: 'gpt-5', msgs: 12,
+        ask: { kind: 'question', text: '等你回答 · 用哪个索引？', detail: '「试一下新的检索排序」问：BM25 与向量检索各建一份，还是先只做 BM25？' },
+        last: 'BM25 的 k1 调大一点看看。' },
+      { id: 'd2', title: '临时：解析这个 JSON', time: '10-24', status: null, model: 'claude-sonnet', msgs: 4, last: '里面有一层是字符串包着 JSON。' },
+    ],
+  },
+  {
+    kind: 'dir', path: '/Users/yitiansong/Documents/notes',
+    sessions: [
+      { id: 'd3', title: '读书笔记：注意力机制', time: '10-22', status: null, model: 'claude-sonnet', msgs: 21, last: 'QKV 那一段的图重画一遍。' },
+    ],
+  },
+]
+
+/* ── 状态 ─────────────────────────────────────────────────────────────── */
+const state = { mode: 'chat', sel: 'c1' }
+/* 折叠了哪些组(按组名 / 路径当键;真产品里按「日期」与「目录路径」各记一格偏好)。 */
+const collapsed = new Set()
+
+/* ── 渲染 ─────────────────────────────────────────────────────────────── */
+const head = document.getElementById('switch')
+const nav = document.getElementById('nav')
+const lists = document.getElementById('lists')
+
+head.querySelectorAll('button').forEach((b) => {
+  b.innerHTML = svg(b.dataset.mode === 'chat' ? 'message' : 'code')
+  b.addEventListener('click', () => {
+    state.mode = b.dataset.mode
+    state.sel = state.mode === 'chat' ? 'c1' : 't1'
+    render()
+  })
+})
+
+function fnRow(icon, name, kbd) {
+  return `<div class="fn"><span class="ic">${svg(icon)}</span><span class="name">${name}</span><span class="kbd">${kbd}</span></div>`
+}
+
+/* 状态那一格只有一件东西:**在跑 = 扫掠光弧**,不在跑 = 空(整格不占位)。 */
+function statusMark(st) {
+  return st === 'run' ? '<span class="comet"></span>' : ''
+}
+
+function rowHtml(r, opts = {}) {
+  const st = r.status || 'none'
+  const on = r.id === state.sel ? ' on' : ''
+  /*
+   * **「等你处理」时,标题换成那句话**(2026-10-26 用户:「请求权限的时候,或者说需要用户
+   * 回答某些问题,他应该把 title 换为这个信息」)。这一行此刻要说的不是「我是谁」,
+   * 是「你要做一件事」—— 会话名退到 preview 里(第二行)。
+   */
+  const ask = r.ask
+  const titleText = ask ? ask.text : (opts.name || r.title)
+  const spoken = ask ? '等你处理' : st === 'run' ? '正在回复' : ''
+  const label = spoken ? ` aria-label="${titleText}，${spoken}"` : ` aria-label="${titleText}"`
+  if (opts.project) {
+    /*
+     * 项目行:图标列是**项目色标**,标题是项目名,右端 hover 出「时间 + 两颗动作」。
+     * 它与会话行**同一个网格、同一条 28 高** —— 项目在列表里就是一个条目,不是组头。
+     */
+    return `<div class="row project${on}" data-id="${r.id}" data-status="${st}" data-project="1" ${label} tabindex="0">
+        <span class="ic"><i class="swatch" style="background:${opts.color}"></i></span>
+        <span class="title">${titleText}</span>
+        <span class="status">${statusMark(st)}</span>
+        <span class="time">${r.time}</span>
+        <span class="tail">
+          <span class="acts">
+            <button title="在看板里打开" data-act="board">${svg('board')}</button>
+            <button title="项目动作" data-act="more">${svg('more')}</button>
+          </span>
+        </span>
+      </div>`
+  }
+  /* 左端那一列说的是「这是什么内容」,不是「它什么状态」—— 所以 ask 也画消息气泡。 */
+  const icon = opts.icon || 'message'
+  const statusGlyph = statusMark(st)
+  return `<div class="row${on}" data-id="${r.id}" data-status="${st}" ${label} tabindex="0">
+      <span class="ic">${svg(icon)}</span>
+      <span class="title">${titleText}</span>
+      <span class="status">${statusGlyph}</span>
+      <span class="time">${r.time}</span>
+    </div>`
+}
+
+function render() {
+  head.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode))
+  /* **两种模式的功能行不一样**(2026-10-26,用户「按钮要拆开,分清哪个属于哪个模式」):
+   *   · 聊天模式:新会话、搜索;
+   *   · 编程模式:新建项目、添加工作目录、搜索 —— 「新会话」不再放在这里,
+   *     它挪到项目行 / 目录组头上(在那儿新建,落在那里)。 */
+  nav.innerHTML = state.mode === 'chat'
+    ? fnRow('plus', '新会话', '⌘N') + fnRow('search', '搜索', '⌘F')
+    : fnRow('plus', '新建项目', '⌘⇧N') +
+      fnRow('folderPlus', '添加工作目录', '⌘⇧O') +
+      fnRow('search', '搜索', '⌘F')
+
+  if (state.mode === 'chat') {
+    lists.innerHTML = Object.entries(CHAT)
+      .map(([day, rows]) => {
+        const closed = collapsed.has(day)
+        return `
+        <div class="groupHead" data-group="${day}" data-collapsed="${closed ? '1' : ''}">
+          <span class="chevron">${svg('chevronRight')}</span>
+          <span class="path" style="font-family:var(--font-ui);font-size:11px">${day}</span><span></span>
+        </div>
+        ${closed ? '' : rows.map((r) => rowHtml(r)).join('')}`
+      })
+      .join('')
+  } else {
+    /*
+     * 编程模式的列表是**扁平的 item 序列**:
+     *   · 项目 = 一行 item(色标 + 名字 + 展开箭头),它的线程与主聊天在展开时缩进在下面;
+     *   · 普通工作目录 = 一条 group head(淡色、无动作、不可展开)—— 它只是「这些会话
+     *     是在那儿开的」,不是一件东西。两者的差别就写在「有没有你自己的那一行」上。
+     */
+    lists.innerHTML = CODING.map((g) => {
+      if (g.kind === 'project') {
+        /* 一行 = 一个项目 = 它的那条主聊天(无线程、无展开)。 */
+        return rowHtml(g.chat, { project: true, color: g.color, name: g.name })
+      }
+      /*
+       * **普通工作目录可以收起来**(2026-10-26):它是一组会话,不是一条 —— 收起来只留组头。
+       * 收起状态记在本地(`collapsed`),跨会话保持。组头第一列是折叠箭头(与行的图标列同宽)。
+       */
+      const closed = collapsed.has(g.path)
+      return `<div class="groupHead" data-group="${g.path}" data-collapsed="${closed ? '1' : ''}" title="${g.path}">
+          <span class="chevron">${svg('chevronRight')}</span>
+          <span class="path">${g.path.split('/').pop()}<button class="newChat" title="在这里新建聊天" data-newchat="${g.path}">${svg('plus')}</button></span>
+          <span></span>
+        </div>
+        ${closed ? '' : g.sessions.map((r) => rowHtml(r, { icon: 'message' })).join('')}`
+    }).join('')
+  }
+  wire()
+}
+
+/* ── preview 卡片 ─────────────────────────────────────────────────────── */
+const preview = document.createElement('div')
+preview.className = 'preview'
+document.body.appendChild(preview)
+let hoverTimer = 0
+
+function findRow(id) {
+  for (const [day, rows] of Object.entries(CHAT)) {
+    const hit = rows.find((r) => r.id === id)
+    if (hit) return { ...hit, group: day }
+  }
+  for (const g of CODING) {
+    if (g.kind === 'project' && g.chat.id === id) {
+      return { ...g.chat, project: g.name, projectBranch: g.branch, projectChat: g.chat.title }
+    }
+    for (const r of g.sessions || []) {
+      if (r.id === id) return { ...r, dir: g.path }
+    }
+  }
+  return null
+}
+
+function showPreview(rowEl, data) {
+  const st = data.status || 'none'
+  preview.innerHTML = `
+    <div class="pvTitle">${data.ask ? data.ask.text : data.title}</div>
+    ${st === 'run' || data.ask ? `<div class="pvStatus">${st === 'run' ? '<span class="comet"></span>' : '<i style="background:var(--warn)"></i>'}${st === 'run' ? '正在回复' : '等你处理'}</div>` : ''}
+    ${data.ask ? `<div class="pvAsk">${data.ask.detail}</div><div class="pvAskFrom">原会话：${data.title}</div>` : ''}
+    <dl class="pvMeta">
+      <dt>时间</dt><dd>${data.time}${/^\d/.test(data.time) ? ' · 今天' : ''}</dd>
+      ${data.projectBranch ? `<dt>分支</dt><dd class="mono">${data.projectBranch}</dd>` : ''}
+      ${data.branch ? `<dt>分支</dt><dd class="mono">${data.branch}</dd>` : ''}
+      <dt>模型</dt><dd class="mono">${data.model}</dd>
+      <dt>消息</dt><dd>${data.msgs} 条</dd>
+      ${data.project ? `<dt>项目</dt><dd>${data.project}</dd>` : ''}
+      ${data.projectChat ? `<dt>聊天</dt><dd>${data.projectChat}</dd>` : ''}
+      ${data.dir ? `<dt>目录</dt><dd class="mono" style="font-size:11px">${data.dir}</dd>` : ''}
+    </dl>
+    <div class="pvLast">${data.last}</div>`
+  const r = rowEl.getBoundingClientRect()
+  const w = preview.offsetWidth || 268
+  const h = preview.offsetHeight || 190
+  /* 优先放右边;右边放不下就翻到左边 —— 与 Tooltip 同一套边界规则。 */
+  const left = r.right + 10 + w <= innerWidth ? r.right + 10 : Math.max(8, r.left - w - 10)
+  preview.style.left = `${left}px`
+  preview.style.top = `${Math.max(8, Math.min(innerHeight - h - 12, r.top - 12))}px`
+  preview.classList.add('show')
+}
+
+function hidePreview() {
+  clearTimeout(hoverTimer)
+  preview.classList.remove('show')
+}
+
+/* ── 接线 ─────────────────────────────────────────────────────────────── */
+function wire() {
+  /* 组头:点一下收起 / 展开(日期组与目录组同一手)。 */
+  lists.querySelectorAll('.groupHead').forEach((head) => {
+    head.addEventListener('click', (e) => {
+      if (e.target.closest('[data-newchat]')) return
+      const key = head.dataset.group || head.innerText.trim()
+      if (collapsed.has(key)) collapsed.delete(key)
+      else collapsed.add(key)
+      render()
+    })
+  })
+  lists.querySelectorAll('.row').forEach((row) => {
+    row.addEventListener('click', () => {
+      state.sel = row.dataset.id
+      lists.querySelectorAll('.row').forEach((r) => r.classList.toggle('on', r.dataset.id === state.sel))
+    })
+    row.addEventListener('pointerenter', () => {
+      const data = findRow(row.dataset.id)
+      if (!data) return
+      clearTimeout(hoverTimer)
+      hoverTimer = setTimeout(() => showPreview(row, data), 400)
+    })
+    row.addEventListener('pointerleave', hidePreview)
+  })
+  lists.addEventListener('scroll', hidePreview, { passive: true })
+}
+
+render()
+</script>
+</body>
+</html>

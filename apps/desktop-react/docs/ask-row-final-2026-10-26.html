@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>「等你处理」定稿：提问用徽章、权限用卡片（2026-10-26）</title>
+<style>
+/*
+ * 「等你处理」的定稿形态(2026-10-26)。
+ *
+ * 两条基本约束:
+ *   ① **action 不上 session item** —— 「批准 / 拒绝 / 选哪个」不摆在行上。行是入口,
+ *      点进去做;preview 里给全貌。所以这一页一个按钮都没有。
+ *   ② **样例必须看排版** —— 所以这一页给的是**完整的列表**(上下都有普通行),
+ *      以及 420 / 240 两个宽度,而不是一支孤立的行。
+ *
+ * 两种 ask 用两种形态,因为它们的**风险不同**:
+ *   · 提问  = 行 + 右端一枚「?」徽章(安静,标题换成那句问题);
+ *   · 权限  = 一张卡片(高 50:小字「请求权限」+ 大字那件事)—— 它阻塞的是一次有后果的操作,
+ *     值得占两行的位置。
+ *
+ * 网格(所有行共用):`16px 图标列 · 标题 · auto 右端`,行高 28;卡片行 50,左右缩进与行一致。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --line-2: #d3d0c8;
+  --accent: #7c6fa0;
+  --warn: #b58a3d;
+  --warn-deep: #8a6524;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-subtle: rgba(43, 42, 38, 0.03);
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-1: 6px;
+  --r-2: 10px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --row-h: 28px;
+  --glyph-w: 16px;
+  --row-gap: 8px;
+  --pad-x: 8px;
+  --dur: 120ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --sh-2: 0 8px 24px rgba(43, 42, 38, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --line-2: #4a473f;
+    --accent: #a99bd0;
+    --warn: #d0a45e;
+    --warn-deep: #e2bb7e;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-subtle: rgba(236, 235, 231, 0.03);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 1120px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 8px; color: var(--text-2); max-width: 64em; }
+.reqs { margin: 0 0 24px; padding: 10px 14px; list-style: none;
+        border: 1px solid var(--line-1); border-radius: var(--r-1); background: var(--surface-2);
+        font-size: var(--fs-meta); color: var(--text-2); }
+.reqs li { margin: 3px 0; }
+.reqs b { color: var(--text-1); }
+
+.stage { display: grid; grid-template-columns: 420px 240px minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 1100px) { .stage { grid-template-columns: 420px minmax(0,1fr); } }
+
+.colTitle { margin: 0 0 6px; font-size: 11px; color: var(--text-3); letter-spacing: .04em; }
+
+/* ── 侧栏 ───────────────────────────────────────────────────────────────── */
+.sidebar {
+  display: flex; flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--line-1); border-radius: var(--r-2);
+  overflow: hidden;
+}
+.head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px 8px;
+  /* **switch 靠右上**(2026-10-26 用户「放右边更顺手」):右手到右上角路径最短,
+   * 而且它与右端的动作区同侧 —— 眼睛与手都只跑一趟。 */
+  justify-content: flex-end;
+}
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--st-hover); border-radius: var(--r-1); }
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 26px; height: 22px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text-3);
+}
+.seg button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.07); }
+.seg button svg { display: block; width: 12px; height: 12px; }
+
+.nav { flex: none; display: flex; flex-direction: column; padding: 2px 12px 6px; }
+.fn {
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0,1fr) auto;
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 var(--pad-x); margin-inline: -8px; border-radius: var(--r-1);
+  color: var(--text-2);
+}
+.fn:hover { background: var(--st-hover); color: var(--text-1); }
+.fn .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); }
+.fn .ic svg { display: block; width: 12px; height: 12px; }
+.fn .name { font-size: var(--fs-meta); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lists { flex: 1; min-height: 0; padding: 2px 12px 12px; }
+
+/* 组头(日期 / 目录):与行同网格、同高 */
+.groupHead {
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0,1fr) auto;
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 var(--pad-x); margin-inline: -8px; border-radius: var(--r-1);
+  color: var(--text-3); font-size: 11px;
+}
+.groupHead .chev { display: inline-flex; }
+.groupHead .chev svg { display: block; width: 12px; height: 12px; }
+.groupHead .path { font-family: var(--font-mono); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groupHead .newChat { width: 16px; height: 16px; opacity: 0; color: var(--text-3); }
+.groupHead:hover .newChat { opacity: 1; }
+
+/* ── 行 ─────────────────────────────────────────────────────────────────── */
+.row {
+  position: relative;
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0,1fr) auto;
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 var(--pad-x); margin-inline: -8px; border-radius: var(--r-1);
+  color: var(--text-2);
+}
+.row:hover { background: var(--st-hover); color: var(--text-1); }
+.row .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-4); }
+.row .ic svg { display: block; width: 12px; height: 12px; }
+.row .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); line-height: 1; }
+.row .tail { display: flex; align-items: center; gap: 4px; }
+.row .time { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.row:hover .time { opacity: 1; }
+
+/* 项目行:色标 + 名字 */
+.row.project .swatch { width: 8px; height: 8px; border-radius: 2px; display: block; }
+.row.project .title { font-weight: 600; color: var(--text-1); }
+
+/* 在跑:匀速光弧(定稿) */
+.comet {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg,
+    color-mix(in srgb, var(--accent) 10%, transparent) 150deg,
+    color-mix(in srgb, var(--accent) 55%, transparent) 290deg,
+    var(--accent) 345deg, transparent 360deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── 提问:行 + 右端「?」徽章 ────────────────────────────────────────────── */
+.row.askQ .title { color: var(--text-1); }
+.row.askQ .ic { color: var(--warn); }
+.badge {
+  width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn-deep);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
+}
+.badge svg { display: block; width: 10px; height: 10px; }
+
+/* ── 权限:卡片(高 50,左右与行同缩进)──────────────────────────────────── */
+.card {
+  position: relative;
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0,1fr) auto;
+  align-items: center; gap: var(--row-gap);
+  min-height: 50px; padding: 6px var(--pad-x); margin: 2px -8px;
+  border-radius: var(--r-1);
+  background: color-mix(in srgb, var(--warn) 6%, var(--surface-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 20%, transparent);
+  color: var(--text-2);
+  transition: background var(--dur) var(--ease);
+}
+.card:hover { background: color-mix(in srgb, var(--warn) 10%, var(--surface-1)); }
+.card .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--warn); }
+.card .ic svg { display: block; width: 12px; height: 12px; }
+.card .kicker { font-size: 10.5px; color: var(--warn-deep); letter-spacing: .02em; display: block; }
+.card .title { display: block; margin-top: 2px; font-size: var(--fs-meta); color: var(--text-1); line-height: 1.25;
+               min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .tail { display: flex; align-items: center; color: var(--text-3); }
+.card .tail svg { display: block; width: 12px; height: 12px; }
+
+/* 240 宽时:标题允许折成两行(最多两行),高度由内容决定 —— 一行仍是 50,两行自然长高。
+ * 不写死 min-height:同一条卡片在宽窄两档里该长得一样高,除非它真的需要两行。 */
+.sidebar.narrow .card .title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ── 右栏:规格 ─────────────────────────────────────────────────────────── */
+.doc h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.doc h3 { margin: 18px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-3); letter-spacing: .04em; }
+.doc p { margin: 0 0 8px; color: var(--text-2); font-size: var(--fs-meta); }
+.doc code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-1); }
+.doc table { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); margin: 6px 0 12px; }
+.doc th, .doc td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-1); vertical-align: top; }
+.doc th { color: var(--text-3); font-weight: 500; }
+.doc td b { color: var(--text-1); }
+
+/* 网格示意 */
+.gridDemo { position: relative; margin: 8px 0 12px; }
+.gridDemo .line { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.gridDemo .line.l1 { left: 20px; }
+.gridDemo .line.l2 { left: 44px; }
+
+.foot { margin-top: 26px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>「等你处理」：提问用徽章、权限用卡片 <span style="font-size:12px;color:var(--warn-deep);font-weight:400;border:1px solid var(--line-1);border-radius:999px;padding:1px 9px;vertical-align:middle">已被「状态变、几何不变」那一版取代</span></h1>
+  <p style="margin:0 0 10px;padding:10px 14px;border-left:3px solid var(--warn);background:var(--surface-2);border-radius:0 6px 6px 0;font-size:12px;color:var(--text-2)">
+    这一版把权限做成 <b>50 高的卡片</b>，违反后来那条基本要求（<b>状态变、宽高与位置不变</b>）——
+    卡片一出现，下面的行全往下挪。以 <code>ask-row-stable-2026-10-26.html</code> 为准：所有状态都是 28 高的一行。
+  </p>
+  <p class="lede">
+    两种 ask 的风险不一样，所以形态不一样；两者都**不带 action**——行是入口，做在会话里。
+  </p>
+  <ul class="reqs">
+    <li><b>①</b> 批准 / 拒绝 / 选项这类 action <b>不上 session item</b>。行只负责「告诉你有件事」，点进去做。</li>
+    <li><b>②</b> 样例必须连**排版**一起看：下面是完整列表（上下都有普通行）+ 两个宽度，不是一支孤立的行。</li>
+  </ul>
+
+  <div class="stage">
+    <div>
+      <p class="colTitle">420 · 完整列表（编程模式）</p>
+      <div class="sidebar" id="wide"></div>
+    </div>
+    <div>
+      <p class="colTitle">240 · 最窄</p>
+      <div class="sidebar narrow" id="narrow"></div>
+    </div>
+    <div class="doc">
+      <h2>两种形态</h2>
+
+      <h3>提问 · 行 + 徽章</h3>
+      <p>
+        行高仍是 <b>28</b>。标题换成那句问题，右端一枚 <b>16px 圆徽章</b>（warn 18% 底 + <code>?</code>）。
+        徽章落在状态列上——「不在跑」本来那一格是空的，正好给它。
+      </p>
+
+      <h3>权限 · 卡片</h3>
+      <p>
+        高 <b>50</b>：小字「请求权限」（10.5px、warn-deep）+ 大字那件事（12px、text-1），右端一个 chevron。
+        它阻塞的是一次**有后果的操作**，值得占两行的位置；卡片底是 warn 6%，描边 warn 20%——比徽章重一档，正好对上风险差。
+      </p>
+
+      <h3>排版：三列同一套网格</h3>
+      <table>
+        <tr><th style="width:76px">元素</th><th>左</th><th>中</th><th>右</th></tr>
+        <tr><td>普通行</td><td>16 图标列</td><td>标题</td><td>auto（时间 / 光弧）</td></tr>
+        <tr><td>提问行</td><td>16 图标列（warn）</td><td>那句问题</td><td>auto（<b>?</b> 徽章）</td></tr>
+        <tr><td>权限卡</td><td>16 图标列（warn）</td><td>两行文字</td><td>auto（chevron）</td></tr>
+        <tr><td>组头</td><td>16 chevron</td><td>组名</td><td>auto（＋）</td></tr>
+      </table>
+      <p>
+        左右缩进一律 <code>8px</code>、列距 <code>8px</code>、图标列 <code>16px</code> ——
+        所以**竖线穿过整块面**：图标中心、文字起笔、右端那一格的右缘，四条线在三张形态上完全一致。
+        卡片只比行高 22px，左右边界与行**逐像素对齐**（`margin-inline: -8px` 抵消列表内边距）。
+      </p>
+
+      <h3>240 宽时</h3>
+      <p>
+        提问行：徽章不变，标题截断（够用——问题全文在 preview 里）。<br>
+        权限卡：标题允许折成**两行**（<code>-webkit-line-clamp: 2</code>），高度由内容决定 ——
+        一行的文案仍是 50，两行的文案自然长高。宁可让它更高，也不让「运行 npm test」被截成一个词。
+      </p>
+
+      <h3>action 去哪了</h3>
+      <p>
+        点提问行 / 点卡片 = <b>进入那条会话，并聚焦到那个问题或权限请求</b>（composer 上方那块）。
+        行本身不提供「批准 / 拒绝」——它们是会话里的动作，不是列表的动作；列表只负责让你看见与进去。
+      </p>
+      <p>
+        preview 卡片里给全貌：完整请求、是谁发起的、点「进去处理」。
+      </p>
+    </div>
+  </div>
+
+  <p class="foot">数值来源：<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。页面自包含，不联网。</p>
+</div>
+
+<script>
+/* ── 图标 ─────────────────────────────────────────────────────────────── */
+const I = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  help: '<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+}
+const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`
+const badge = () => `<span class="badge" role="img" aria-label="正在等你回答">${svg('help')}</span>`
+
+/* ── 列表数据(编程模式,上下都有普通行)────────────────────────────────── */
+function groupHead(name) {
+  return `<div class="groupHead">
+    <span class="chev">${svg('chevron')}</span>
+    <span class="path">${name}</span>
+    <span class="newChat">${svg('plus')}</span>
+  </div>`
+}
+
+function row({ title, kind = 'session', run = false, time = '', project }) {
+  const icon = kind === 'project'
+    ? '<i class="swatch" style="width:8px;height:8px;border-radius:2px;display:block;background:var(--accent)"></i>'
+    : svg('message')
+  const cls = kind === 'project' ? 'row project' : 'row'
+  return `<div class="${cls}">
+    <span class="ic">${icon}</span>
+    <span class="title">${title}</span>
+    <span class="tail">
+      ${run ? '<span class="comet" role="img" aria-label="正在回复"></span>' : `<span class="time">${time}</span>`}
+    </span>
+  </div>`
+}
+
+/* 提问行:标题是那句问题,右端徽章 */
+function askRow(question) {
+  return `<div class="row askQ">
+    <span class="ic">${svg('message')}</span>
+    <span class="title">${question}</span>
+    <span class="tail">${badge()}</span>
+  </div>`
+}
+
+/* 权限卡:两行文字,右端 chevron —— 没有任何按钮 */
+function permCard(what) {
+  return `<div class="card" role="button" tabindex="0" aria-label="请求权限：${what}">
+    <span class="ic">${svg('shield')}</span>
+    <span style="min-width:0">
+      <span class="kicker">请求权限</span>
+      <span class="title">${what}</span>
+    </span>
+    <span class="tail">${svg('arrowRight')}</span>
+  </div>`
+}
+
+function listHtml() {
+  return `
+    <div class="head">
+      <div class="seg" role="group" aria-label="模式">
+        <button title="聊天">${svg('message')}</button>
+        <button class="on" title="编程">${svg('code')}</button>
+      </div>
+    </div>
+    <div class="nav">
+      <div class="fn"><span class="ic">${svg('plus')}</span><span class="name">新建项目</span><span></span></div>
+      <div class="fn"><span class="ic">${svg('folderPlus')}</span><span class="name">添加工作目录</span><span></span></div>
+      <div class="fn"><span class="ic">${svg('search')}</span><span class="name">搜索</span><span></span></div>
+    </div>
+    <div class="lists">
+      ${row({ title: 'onething', kind: 'project', run: true })}
+      ${permCard('运行 npm test')}
+      ${groupHead('scratch')}
+      ${askRow('用哪个索引？')}
+      ${row({ title: '临时：解析这个 JSON' })}
+      ${groupHead('notes')}
+      ${row({ title: '读书笔记：注意力机制' })}
+    </div>`
+}
+
+document.getElementById('wide').innerHTML = listHtml()
+document.getElementById('narrow').innerHTML = listHtml()
+</script>
+</body>
+</html>

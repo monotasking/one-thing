@@ -25,7 +25,23 @@ export interface FoldedMeta {
   readonly archived: boolean
   readonly deleted: boolean
   readonly createdAt: number | null
+  /**
+   * **账本最后一条记录的时间**。它回答「这条会话的账本最近被写过」,
+   * **不回答「人最近在这儿说了话」** —— 后者是 `lastUserMessageAt`。
+   */
   readonly updatedAt: number | null
+  /**
+   * **最后一次「用户发消息」的时间**(2026-10-27,用户拍板用它做列表排序)。
+   *
+   * 存在的理由是 `updatedAt` 的语义太宽:它被账本里**任何**一条记录推高 ——
+   * `run/start`、`permission/asked`、`session/renamed`、甚至 YOLO 自动放行工具时那条
+   * `permission/waived`。用户在两条会话之间来回干活时,屏幕上是列表**一直上下跳**:
+   * 他没有在 A 里说话,A 却因为「工具被放行了一次」顶到了最上面。
+   *
+   * 缺席(`undefined`)= 改造之前落盘的索引行,读作 `null`;`null` = 这条会话还没有
+   * 用户消息(新建还没开口),排序时按 `createdAt` 兜底。
+   */
+  readonly lastUserMessageAt?: number | null
   readonly ledgerVersion: number
 }
 
@@ -136,7 +152,7 @@ export function emptyFold(sessionId: string): FoldedSession {
   return {
     meta: {
       id: sessionId, kind: 'chat', spaceId: DEFAULT_SPACE_ID, title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false,
-      archived: false, deleted: false, createdAt: null, updatedAt: null, ledgerVersion: 0,
+      archived: false, deleted: false, createdAt: null, updatedAt: null, lastUserMessageAt: null, ledgerVersion: 0,
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
     messages: [],
@@ -154,7 +170,13 @@ export function foldAll(sessionId: string, records: readonly SealedSessionRecord
 
 export function fold(state: FoldedSession, record: SealedSessionRecord, options: FoldOptions = {}): FoldedSession {
   const next = foldOne(state, record, options)
-  return { ...next, lastSeq: record.seq, meta: { ...next.meta, updatedAt: record.time } }
+  const meta = { ...next.meta, updatedAt: record.time }
+  /*
+   * **只有「用户发消息」才推进排序用的那一格**(2026-10-27)。`updatedAt` 照旧记
+   * 「账本最后被写」的时刻(它在别处有用,比如诊断),但列表排序读的是这一格。
+   */
+  if (record.type === 'message/user') meta.lastUserMessageAt = record.time
+  return { ...next, lastSeq: record.seq, meta }
 }
 
 function foldOne(state: FoldedSession, record: SealedSessionRecord, options: FoldOptions): FoldedSession {

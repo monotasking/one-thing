@@ -1,4 +1,4 @@
-import { leavesOf } from '../workbench/tree'
+import { leavesOf, refIdsOf } from '../workbench/tree'
 import { edgeRegion, floatRegion } from '../workbench/regions'
 import { panelIdOf, panelRef } from './panel-ref'
 import { SHELF_SIDES } from './transitions'
@@ -183,6 +183,15 @@ export function projectResidency(
     const base = prev.shelves[side]
     shelves[side] = {
       ...base,
+      /*
+       * **有没有东西** = 树上有没有**内容**,与「里面是不是瓦」无关(判词在 `ShelfState.occupied`)。
+       * 文件 / 目录 / 会话进架子时 `tabs`(那只只收瓦)是空的,从前因此被预算当成空架子。
+       *
+       * 判据不能写成 `tree !== undefined`:一条**刚建出来还没放东西**的叶子树也会让那一格
+       * 答 true,于是对面那条拖不宽(用例 `leaf-actions-drag-parity` 当场抓到)。
+       * `refIdsOf` 数的是树上**所有**内容。
+       */
+      occupied: tree ? refIdsOf(tree).length > 0 : false,
       tabs: tree ? panelIdsOf(tree) : [],
       // 「活动的那一个」= 第一片叶此刻活动的那格瓦(单叶架子上这就是全部真相)。
       visible: tree ? visiblePanelIdsOf(tree) : [],
@@ -236,6 +245,7 @@ export function sameProjection(
     const y = b.shelves[side]
     if (!y) return false
     if (x.activeId !== y.activeId) return false
+    if ((x.occupied ?? (x.tabs ?? []).length > 0) !== (y.occupied ?? (y.tabs ?? []).length > 0)) return false
     if (!sameIds(x.tabs ?? [], y.tabs ?? [])) return false
     if (!sameIds(x.visible ?? [], y.visible ?? [])) return false
     if (x.thickness !== y.thickness || x.collapsed !== y.collapsed) return false

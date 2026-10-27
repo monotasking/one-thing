@@ -14,7 +14,17 @@
   display: flex;
   align-items: center;
   padding: 0 var(--sp-4) 0 0;
-  border-bottom: 1px solid var(--line-1);
+  /*
+   * **底线不占盒高**(2026-10-26)。全局是 `box-sizing: border-box`(`styles/global.css`),
+   * 写 `border-bottom` 的话这 1px 是从 `--topbar-h` 的 40 里吃掉的 —— 带子的内容区只剩
+   * 39,里面那格 26 高的标签中线落在 19.5;而红绿灯的中心是 20(`electron/main.ts` 的
+   * `trafficLightPosition.y: 14` + 灯高 12),左架子的檐那边又是「内容 40 + 线 1」。
+   * 于是一边中线差半格、两条横线在交界处差一整行。
+   * inset 阴影画在**内容最下 1px 之内**:带子照旧 40 高,标签中线真的是 20,
+   * 线与左架子那一条落在同一行(`LeafStrip.module.css` 的 `.chrome` 同一条判据)。
+   * 子元素底色都透明(`.band` / `.group` / 顶栏档的 `[data-pane-chrome]`),盖不住它。
+   */
+  box-shadow: inset 0 calc(-1 * var(--bw-1)) 0 var(--line-1);
   background: var(--strip-face);
   -webkit-app-region: drag;
   /* 标签组是绝对定位的(`workbench/TopBarTabs.module.css` 的 `.group`),

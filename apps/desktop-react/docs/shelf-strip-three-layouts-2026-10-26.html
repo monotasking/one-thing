@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>左架子檐上三套布局（2026-10-26）</title>
+<style>
+/*
+ * 左架子檐上三套布局比稿(2026-10-26)。正文档:同一份对话里的三条方案。
+ *
+ * ── 现状 ────────────────────────────────────────────────────────────────
+ *   [红绿灯让位 80][模式钮(聊天 | 编程) 60][tab 条 ………][收起 « 38]
+ * 按有红绿灯的真机算,左架子拖到最窄 240 时家具吃掉 80 + 60 + 38 + 12(内衬)= 190,
+ * 只剩 50px —— 一格图标 tab(32 + gap)都放不满两格。
+ *
+ * ── 三案各自拿掉什么 ─────────────────────────────────────────────────────
+ *   A 模式钮搬进「会话」那一格(图标随模式变,右键切)      → 家具 38
+ *   B 收起钮离开檐(改成架子右缘中点浮出的把手 + 双击檐)  → 家具 60
+ *   C 两件都降级(模式 = 两枚裸图标;收起进 ⋯ 菜单)        → 家具 48 + 18
+ *
+ * 色与形原样抄 `src/styles/palette.css` / `src/styles/tokens.css`;每块底下那行读数是**算出来**的。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --line-1: #e6e4de;
+  --accent: #7c6fa0;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+  --light-r: #ff5f57;
+  --light-y: #febc2e;
+  --light-g: #28c840;
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --r-1: 6px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --icon-xs: 12px;
+  --dur: 120ms;
+  --dur-enter: 140ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --strip-face: var(--surface-0);
+  --bar-h: 40px;
+  --lead: 80px;          /* 红绿灯让位:trafficLightPosition.x 16 + 三颗灯 52 + 呼吸 12 */
+  --inset: 6px;
+  --tab-icon-w: 32px;
+  --tab-gap: 2px;
+  --mode-w: 60px;
+  --collapse-w: 18px;
+  --more-w: 18px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --line-1: #3a3833;
+    --accent: #a99bd0;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+    --strip-face: #1b1a18;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 1000px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 18px; color: var(--text-2); max-width: 64em; }
+
+.now {
+  margin: 0 0 30px; padding: 12px 16px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1); background: var(--surface-2);
+  font-size: var(--fs-meta); color: var(--text-2);
+}
+.now code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+
+section.plan { margin: 0 0 46px; }
+.plan > header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.badge { font-size: 11px; color: var(--text-3); border: 1px solid var(--line-1); border-radius: 999px; padding: 1px 8px; }
+.why { margin: 0 0 12px; color: var(--text-2); max-width: 64em; }
+
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--st-hover); border-radius: var(--r-1); }
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: var(--fs-meta); color: var(--text-3);
+  padding: 3px 10px; border-radius: 4px;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.seg button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.hint { color: var(--text-3); font-size: var(--fs-meta); }
+
+/* ── 模拟的左架子(檐 + 一点正文) ───────────────────────────────────────── */
+.shelf {
+  position: relative;
+  width: 400px;
+  min-width: 12px;
+  border-right: 1px solid var(--line-1);
+  background: var(--surface-1);
+  transition: width var(--dur-enter) var(--ease);
+  overflow: hidden;
+}
+.shelf[data-collapsed] { width: 12px; }
+.shelf[data-collapsed] .chrome > *:not(.lights) { opacity: 0; pointer-events: none; }
+/* 把手不在 `.chrome` 里(它是架子右缘的一件),收起态照旧点得到。 */
+
+.chrome {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--tab-gap);
+  height: var(--bar-h);
+  padding-inline: var(--inset) var(--inset);
+  /* 让位是**内边距**:灯画在网页之上,可点的东西必须摆到它右边。 */
+  padding-inline-start: var(--lead);
+  background: var(--strip-face);
+  box-shadow: inset 0 -1px 0 var(--line-1);
+}
+/* 三颗红绿灯:真机上是原生视图,这里画出来是为了左右边界量得准。 */
+.lights { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.lights i:nth-child(1) { background: var(--light-r); }
+.lights i:nth-child(2) { background: var(--light-y); }
+.lights i:nth-child(3) { background: var(--light-g); }
+
+/* 正文的占位几条:只为把架子撑起来,不参与比较。 */
+.body { padding: 10px 12px; display: grid; gap: 8px; }
+.body span { display: block; height: 10px; border-radius: 3px; background: var(--st-hover); }
+.body span:nth-child(3n) { width: 62%; }
+
+/* ── 檐上的件 ───────────────────────────────────────────────────────────── */
+.mode {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-1);
+  background: var(--st-hover);
+}
+.mode button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 26px; height: 22px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.mode button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.mode button:hover:not(.on) { color: var(--text-2); }
+
+/* 方案 C 的那一对:裸图标,没有底、没有滑块。 */
+.modeBare { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.modeBare button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 22px; height: 22px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3);
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.modeBare button.on { color: var(--accent); }
+.modeBare button:hover { background: var(--st-hover); }
+.divider { flex: none; width: 1px; height: 16px; background: var(--line-1); }
+
+.tabs { flex: 1; min-width: 0; display: flex; gap: var(--tab-gap); overflow: hidden; }
+.tab {
+  flex: none;
+  width: var(--tab-icon-w); height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 7px; color: var(--text-3); cursor: default;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.tab:hover { background: var(--st-hover); color: var(--text-2); }
+.tab.on { background: color-mix(in srgb, var(--text-1) 8%, transparent); color: var(--text-1); }
+.tab svg { display: block; width: var(--icon-xs); height: var(--icon-xs); }
+
+.collapse, .more {
+  flex: none;
+  width: var(--collapse-w); height: var(--collapse-w);
+  display: inline-flex; align-items: center; justify-content: center;
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  border-radius: 4px; color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.collapse:hover, .more:hover { background: var(--st-hover); color: var(--text-1); }
+.trail { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+
+/*
+ * 方案 B 的「边缘把手」:贴在架子右缘中点,指针进到那 8px 才浮出一条 3px 竖杠。
+ * 与架子厚度把手同一套语言(它本来就在那条边上)。
+ */
+.grip {
+  position: absolute;
+  top: 50%; right: 0;
+  transform: translateY(-50%);
+  width: 8px; height: 64px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+}
+.grip::before {
+  content: '';
+  width: 3px; height: 32px; border-radius: 2px;
+  background: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.grip:hover::before { opacity: 0.55; }
+.shelf[data-collapsed] .grip::before { opacity: 0.35; }
+
+/* ── 读数 ───────────────────────────────────────────────────────────────── */
+.readout {
+  margin: 12px 0 0; padding: 8px 12px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1);
+  background: var(--surface-2);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px; color: var(--text-2); white-space: pre-wrap;
+}
+.readout b { color: var(--text-1); font-weight: 600; }
+.readout .ok { color: #6f8f4e; }
+.readout .bad { color: #c4483d; }
+
+.notes { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); font-size: var(--fs-meta); max-width: 64em; }
+.notes li { margin: 4px 0; }
+.notes code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--text-1); }
+
+/* ── 菜单(三块共用):动作单产地 = 右键上下文菜单 ────────────────────────── */
+.menu {
+  position: fixed; z-index: 60; min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--line-1); border-radius: var(--r-1);
+  background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(43, 42, 38, 0.14);
+  font-size: var(--fs-meta);
+}
+.menu[hidden] { display: none; }
+.menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  width: 100%; padding: 5px 8px;
+  appearance: none; border: 0; border-radius: 4px; background: transparent;
+  font: inherit; text-align: left; color: var(--text-1); cursor: pointer;
+}
+.menu button:hover { background: var(--st-hover); }
+.menu .kbd { color: var(--text-3); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; }
+.menu .tick { color: var(--accent); }
+.menu .sep { height: 1px; margin: 4px 6px; background: var(--line-1); }
+
+table.cmp { width: 100%; border-collapse: collapse; margin: 26px 0 0; font-size: var(--fs-meta); }
+table.cmp th, table.cmp td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line-1); }
+table.cmp th { color: var(--text-3); font-weight: 500; }
+table.cmp td b { color: var(--text-1); }
+.foot { margin-top: 24px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>左架子檐上三套布局</h1>
+  <p class="lede">同一块檐、同一组宽度,三种「把家具搬走」的办法。三块都能拖宽、能点、能右键。</p>
+
+  <div class="now">
+    <b>现状</b>:<code>[灯 80][模式钮 60][tab 条][收起 « 38]</code><br>
+    有红绿灯的真机上,左架子拖到最窄 <b>240</b> 时:让位 80 + 模式钮 60 + 收起 38 + 内衬 12 = <b>190</b>,
+    只剩 50px —— 两格图标 tab(32 + 2)都放不满。<b>檐上那两件家具吃掉了最窄架子的 40%。</b>
+  </div>
+
+  <!-- ══ A ══════════════════════════════════════════════════════════════ -->
+  <section class="plan" data-plan="a">
+    <header><h2>方案 A · 模式钮搬进「会话」那一格</h2><span class="badge">省 60</span></header>
+    <p class="why">
+      分段器整件去掉:会话那一格的图标<b>就是</b>当前模式(聊天 = 气泡 / 编程 = 尖括号),
+      右键它切模式,⌘⇧1 / ⌘⇧2 直达。檐上只剩「tab + 收起」两类东西。
+    </p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="架子宽度">
+        <button data-w="240" class="on">240(最窄)</button>
+        <button data-w="320">320</button>
+        <button data-w="400">400</button>
+      </div>
+      <span class="hint">右键「会话」那一格 = 聊天 / 编程</span>
+    </div>
+    <div class="shelf" data-w="240"></div>
+    <div class="readout"></div>
+    <ul class="notes">
+      <li><b>摆放</b>:<code>[灯][tab 条 ………………][收起]</code>;模式由会话格的图标表达。</li>
+      <li><b>去掉</b>:模式分段器那两枚图标 + 滑块底(60px)。<b>换成</b>:会话格图标的两种形态 + 右键两行 + 两个快捷键。</li>
+      <li><b>代价</b>:模式不再「一眼看见两边」,要从图标推断;切换多一步(右键 / 快捷键)。</li>
+    </ul>
+  </section>
+
+  <!-- ══ B ══════════════════════════════════════════════════════════════ -->
+  <section class="plan" data-plan="b">
+    <header><h2>方案 B · 收起钮离开檐</h2><span class="badge">省 38</span></header>
+    <p class="why">
+      右端不再放常驻按钮:把指针放到架子<b>右缘中点</b>,浮出一条 3px 竖杠,点它收起;
+      或者<b>双击檐的空白处</b>(与浮窗双击标题栏是同一条手势语言)。tab 条因此吃到右缘。
+    </p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="架子宽度">
+        <button data-w="240" class="on">240(最窄)</button>
+        <button data-w="320">320</button>
+        <button data-w="400">400</button>
+      </div>
+      <span class="hint">把指针移到架子右缘 → 竖杠;点它收起,再点展开;双击檐也收起</span>
+    </div>
+    <div class="shelf" data-w="240"></div>
+    <div class="readout"></div>
+    <ul class="notes">
+      <li><b>摆放</b>:<code>[灯][模式钮][tab 条 ………………………→ 右缘]</code>,右端空着。</li>
+      <li><b>去掉</b>:收起钮 <code>«</code>(18 + 两侧呼吸 ≈ 38)。<b>换成</b>:右缘把手(hover 才现)+ 双击檐 + 快捷键 ⌘⇧B。</li>
+      <li><b>代价</b>:可发现性下降 —— 新用户第一次不知道往哪点(缓解:首次进入时竖杠淡入一次)。</li>
+    </ul>
+  </section>
+
+  <!-- ══ C ══════════════════════════════════════════════════════════════ -->
+  <section class="plan" data-plan="c">
+    <header><h2>方案 C · 两件都降级</h2><span class="badge">两类变一类</span></header>
+    <p class="why">
+      模式钮从「分段器」降成<b>两枚裸图标</b>(当前那枚染主题色,没有滑块、没有底),中间一条分隔线;
+      收起钮从檐上消失,进右端那颗 ⋯(与右键同一张表)。檐上只剩「模式 + tab + ⋯」。
+    </p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="架子宽度">
+        <button data-w="240" class="on">240(最窄)</button>
+        <button data-w="320">320</button>
+        <button data-w="400">400</button>
+      </div>
+      <span class="hint">点两枚图标切模式;点 ⋯ 开菜单(收起 / 只看图标 / 关闭全部)</span>
+    </div>
+    <div class="shelf" data-w="240"></div>
+    <div class="readout"></div>
+    <ul class="notes">
+      <li><b>摆放</b>:<code>[灯][💬|&lt;/&gt;][│][tab 条 …………][⋯]</code>。</li>
+      <li><b>去掉</b>:收起 <code>«</code>(进 ⋯);模式分段器的外壳(滑块、圆角底)。<b>换成</b>:两枚裸图标 + ⋯ 菜单一行 + ⌘⇧B。</li>
+      <li><b>代价</b>:收起变两步;⋯ 常驻又多占 18。收益是视觉噪音明显下降。</li>
+    </ul>
+  </section>
+
+  <table class="cmp">
+    <thead><tr><th>檐上元素</th><th>家具占宽</th><th>最窄 240 剩给 tab</th><th>能放几格(32+2)</th><th>去掉的 icon</th></tr></thead>
+    <tbody>
+      <tr><td>现状</td><td>60 + 38 = <b>98</b></td><td>50</td><td><b>1</b></td><td>—</td></tr>
+      <tr><td><b>A</b></td><td>38</td><td>110</td><td><b class="ok">3</b></td><td>模式分段器(改由会话格图标表达)</td></tr>
+      <tr><td><b>B</b></td><td>60</td><td>88</td><td><b class="ok">2</b></td><td>收起 «(改边缘把手 + 双击)</td></tr>
+      <tr><td><b>C</b></td><td>48 + 18 = 66</td><td>82</td><td><b class="ok">2</b></td><td>收起 «(进 ⋯);模式分段器外壳</td></tr>
+    </tbody>
+  </table>
+
+  <p class="foot">
+    三案共同约束:檐上每件可点的自己声明 <code>no-drag</code>;檐的空白处仍是拖窗把手;
+    ⋯ 与右键必须是同一张表。数值来源:<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。
+  </p>
+</div>
+
+<div class="menu" id="menu" hidden></div>
+
+<script>
+/* ── 图标 ─────────────────────────────────────────────────────────────── */
+const I = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  chevronsLeft: '<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+}
+const icon = (n, size = 12) =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`
+
+/* 家具占宽(三案的差别就在这一张表上)。 */
+const FURNITURE = { a: 38, b: 60, c: 48 + 18 }
+const FURNITURE_LABEL = { a: '收起 38', b: '模式钮 60', c: '模式 48 + ⋯ 18' }
+const PER_TAB = 34   /* 32 + gap 2 */
+
+/* ── 三块各自的状态 ───────────────────────────────────────────────────── */
+const S = {
+  a: { w: 240, mode: 'chat', sel: 'dir', collapsed: false },
+  b: { w: 240, mode: 'chat', sel: 'dir', collapsed: false },
+  c: { w: 240, mode: 'chat', sel: 'dir', collapsed: false },
+}
+
+const shelfOf = (k) => document.querySelector(`[data-plan="${k}"] .shelf`)
+
+/* 这一块此刻能摆几格(与读数同一个算式;示例最多摆 4 格)。 */
+function fitCount(k) {
+  const s = S[k]
+  const avail = s.w - 80 - FURNITURE[k] - 12
+  return Math.max(1, Math.min(4, Math.floor((avail + 2) / PER_TAB)))
+}
+
+function tabsOf(k, s) {
+  const all = [
+    { id: 'dir', icon: 'folder', name: 'yitiansong' },
+    { id: 'sess', icon: s.mode === 'chat' ? 'message' : 'code', name: '会话' },
+    { id: 'term', icon: 'terminal', name: 'zsh' },
+    { id: 'file', icon: 'file', name: 'tokens.css' },
+  ]
+  return all.slice(0, fitCount(k))
+}
+
+function chromeA(s) {
+  const tabs = tabsOf('a', s)
+  return `
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="tabs">${tabs.map((t) => `
+      <button class="tab${t.id === s.sel ? ' on' : ''}" data-tab="${t.id}" data-title="${t.name}" title="${t.name}">${icon(t.icon)}</button>`).join('')}
+    </div>
+    <div class="trail"><button class="collapse" data-act="collapse" title="收起左架子">${icon('chevronsLeft')}</button></div>`
+}
+
+function chromeB(s) {
+  return `
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="mode" role="group" aria-label="模式">
+      <button data-mode="chat" class="${s.mode === 'chat' ? 'on' : ''}" title="聊天">${icon('message')}</button>
+      <button data-mode="coding" class="${s.mode === 'coding' ? 'on' : ''}" title="编程">${icon('code')}</button>
+    </div>
+    <div class="tabs">${tabsOf('b', s).map((t) => `
+      <button class="tab${t.id === s.sel ? ' on' : ''}" data-tab="${t.id}" title="${t.name}">${icon(t.icon)}</button>`).join('')}
+    </div>
+  `
+}
+
+function chromeC(s) {
+  return `
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="modeBare" role="group" aria-label="模式">
+      <button data-mode="chat" class="${s.mode === 'chat' ? 'on' : ''}" title="聊天">${icon('message')}</button>
+      <button data-mode="coding" class="${s.mode === 'coding' ? 'on' : ''}" title="编程">${icon('code')}</button>
+    </div>
+    <span class="divider"></span>
+    <div class="tabs">${tabsOf('c', s).map((t) => `
+      <button class="tab${t.id === s.sel ? ' on' : ''}" data-tab="${t.id}" title="${t.name}">${icon(t.icon)}</button>`).join('')}
+    </div>
+    <div class="trail"><button class="more" data-act="menu" title="更多">${icon('more')}</button></div>`
+}
+
+const DRAW = { a: chromeA, b: chromeB, c: chromeC }
+
+function render(k) {
+  const s = S[k]
+  const el = shelfOf(k)
+  el.style.width = s.collapsed ? '12px' : `${s.w}px`
+  el.toggleAttribute('data-collapsed', s.collapsed)
+  el.innerHTML = `<div class="chrome">${DRAW[k](s)}</div>` +
+    (k === 'b' ? '<div class="grip" data-act="toggle" title="收起 / 展开左架子"></div>' : '') +
+    `<div class="body"><span></span><span></span><span></span><span></span><span></span></div>`
+  readout(k)
+}
+
+/* ── 读数:家具占多少、剩给 tab 多少、能放几格 ───────────────────────────── */
+
+function readout(k) {
+  const s = S[k]
+  const box = document.querySelector(`[data-plan="${k}"] .readout`)
+  if (s.collapsed) {
+    box.innerHTML = `已收起 —— 檐上一个像素都不占(宽度 12 = 细梁)。`
+    return
+  }
+  const avail = s.w - 80 - FURNITURE[k] - 12
+  const fit = Math.max(0, Math.floor((avail + 2) / PER_TAB))
+  box.innerHTML =
+    `架子 <b>${s.w}</b> · 家具 <b>${FURNITURE[k]}</b>(${FURNITURE_LABEL[k]})` +
+    ` · 让位 80 · 内衬 12\n` +
+    `剩给 tab <b>${avail}</b>px → 能放 <b class="${fit >= 2 ? 'ok' : 'bad'}">${fit}</b> 格(每格 34)` +
+    (fit > 4 ? ' · 示例只摆 4 格' : '')
+}
+
+/* ── 三块各自接线 ─────────────────────────────────────────────────────── */
+function wire(k) {
+  const el = shelfOf(k)
+  el.addEventListener('click', (e) => {
+    const s = S[k]
+    const tab = e.target.closest('[data-tab]')
+    if (tab) { s.sel = tab.dataset.tab; render(k); return }
+    const mode = e.target.closest('[data-mode]')
+    if (mode) { s.mode = mode.dataset.mode; render(k); return }
+    const act = e.target.closest('[data-act]')
+    if (!act) return
+    if (act.dataset.act === 'collapse') { s.collapsed = true; render(k); return }
+    if (act.dataset.act === 'toggle') { s.collapsed = !s.collapsed; render(k); return }
+    if (act.dataset.act === 'menu') {
+      openMenu(act, [
+        { label: '收起左架子', kbd: '⌘⇧B', run: () => { s.collapsed = true; render(k) } },
+        { label: '只看图标', tick: true, run: () => {} },
+        { label: '关闭全部', run: () => {} },
+      ])
+    }
+  })
+  /* 方案 A:右键会话那一格 = 聊天 / 编程 */
+  el.addEventListener('contextmenu', (e) => {
+    const tab = e.target.closest('[data-tab]')
+    if (!tab) return
+    if (k !== 'a' || tab.dataset.tab !== 'sess') return
+    e.preventDefault()
+    const s = S[k]
+    openMenu(tab, [
+      { label: '聊天', tick: s.mode === 'chat', kbd: '⌘⇧1', run: () => { s.mode = 'chat'; render(k) } },
+      { label: '编程', tick: s.mode === 'coding', kbd: '⌘⇧2', run: () => { s.mode = 'coding'; render(k) } },
+    ], { x: e.clientX, y: e.clientY })
+  })
+  /* 方案 B:双击檐的空白处收起 */
+  el.addEventListener('dblclick', (e) => {
+    if (k !== 'b') return
+    if (e.target.closest('button, [data-act]')) return
+    S[k].collapsed = !S[k].collapsed
+    render(k)
+  })
+}
+
+/* ── 菜单 ─────────────────────────────────────────────────────────────── */
+const menu = document.getElementById('menu')
+function openMenu(anchor, items, at) {
+  menu.innerHTML = items
+    .map((it, i) => `${it.sep ? '<div class="sep"></div>' : ''}
+      <button data-i="${i}"><span>${it.label}</span>
+      <span>${it.tick ? '<span class="tick">✓</span>' : ''}<span class="kbd">${it.kbd ?? ''}</span></span></button>`)
+    .join('')
+  menu.hidden = false
+  const r = anchor.getBoundingClientRect()
+  const x = at?.x ?? r.left
+  const y = at?.y ?? r.bottom + 4
+  menu.style.left = `${Math.min(x, innerWidth - menu.offsetWidth - 8)}px`
+  menu.style.top = `${Math.min(y, innerHeight - menu.offsetHeight - 8)}px`
+  menu.onclick = (e) => {
+    const btn = e.target.closest('button[data-i]')
+    if (!btn) return
+    hideMenu()
+    items[Number(btn.dataset.i)].run()
+  }
+}
+function hideMenu() { menu.hidden = true; menu.onclick = null }
+addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target)) hideMenu() })
+addEventListener('keydown', (e) => { if (e.key === 'Escape') hideMenu() })
+
+/* ── 宽度档 ───────────────────────────────────────────────────────────── */
+for (const k of ['a', 'b', 'c']) {
+  render(k)
+  wire(k)
+  document.querySelector(`[data-plan="${k}"] .seg`).addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-w]')
+    if (!btn) return
+    S[k].w = Number(btn.dataset.w)
+    S[k].collapsed = false
+    document.querySelectorAll(`[data-plan="${k}"] .seg button`).forEach((b) => b.classList.toggle('on', b === btn))
+    render(k)
+  })
+}
+</script>
+</body>
+</html>

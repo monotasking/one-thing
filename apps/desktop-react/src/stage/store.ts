@@ -46,6 +46,7 @@ import type {
   ShelfRail,
   ShelfSide,
   StageItemSpec,
+  TabFace,
   StageSettings,
   StageState,
   Viewport,
@@ -59,6 +60,15 @@ interface StageStore extends StageState, StageSettings, PerSpaceState<T.StageFur
    * 四条边共用;判词全文在 `types.ts` 的 `ShelfRail` 上。缺省 `'shown'`。
    */
   shelfRail: ShelfRail
+  /**
+   * **檐上标签按区域的两格画法**(2026-10-26,定稿 v2)。
+   *  · `shelfTabFace` —— 左架子的檐,缺省 `'icon'`(窄、要放得下更多格);
+   *  · `paneTabFace` —— 顶栏 / 浮窗 / 其余架子,缺省 `'text'`(宽、要认得出是哪一格)。
+   *
+   * 两格都是**偏好**不是家具:不进 `STAGE_FURNITURE_KEYS`,跨工作区共享(与 `shelfRail` 同一条)。
+   */
+  shelfTabFace: TabFace
+  paneTabFace: TabFace
 
   /** 落点由 resolveOpen 解析(记忆 > 全局默认档);要点名落点的走 openAs。 */
   clickDockIcon: (id: string) => void
@@ -165,6 +175,8 @@ interface StageStore extends StageState, StageSettings, PerSpaceState<T.StageFur
   setDockDisplay: (d: DockDisplay) => void
   /** 收起后画不画细梁把手。三处入口(细梁右键 / 架子 ⋯ 菜单 / 设置页)调的都是这一只。 */
   setShelfRail: (r: ShelfRail) => void
+  setShelfTabFace: (f: TabFace) => void
+  setPaneTabFace: (f: TabFace) => void
   setDockEdge: (e: DockEdge) => void
   setDockAlign: (a: DockAlign) => void
   setDockSize: (z: DockSize) => void
@@ -559,6 +571,8 @@ export const useStageStore = create<StageStore>()(
       items: STAGE_ITEMS,
       dockDisplay: 'always',
       shelfRail: 'shown',
+      shelfTabFace: 'icon',
+      paneTabFace: 'text',
 
       /**
        * **点 Dock 瓦 = 召唤**(W7-p 裁定 6,审计 A 的 A7/A8)。
@@ -741,6 +755,8 @@ export const useStageStore = create<StageStore>()(
         set((s) => T.setShelfThickness(s, side, thickness, viewport())),
       setDockDisplay: (dockDisplay) => set({ dockDisplay }),
       setShelfRail: (shelfRail) => set({ shelfRail }),
+      setShelfTabFace: (shelfTabFace) => set({ shelfTabFace }),
+      setPaneTabFace: (paneTabFace) => set({ paneTabFace }),
       setDockEdge: (dockEdge) => set({ dockEdge }),
       setDockAlign: (dockAlign) => set({ dockAlign }),
       setDockSize: (dockSize) => set({ dockSize }),
@@ -802,6 +818,9 @@ export const useStageStore = create<StageStore>()(
          * 「不是 hidden 就是 shown」两档全覆盖。
          */
         merged.shelfRail = merged.shelfRail === 'hidden' ? 'hidden' : 'shown'
+        /* 同一条白名单:两档全盖,缺席 / 脏值都落回缺省(左架子 icon、别处 text)。 */
+        merged.shelfTabFace = merged.shelfTabFace === 'text' ? 'text' : 'icon'
+        merged.paneTabFace = merged.paneTabFace === 'icon' ? 'icon' : 'text'
         /*
          * 档案里的浮窗矩形当场重钳一遍(09-04 §4)。
          *
@@ -830,6 +849,8 @@ export const useStageStore = create<StageStore>()(
       partialize: (s) => ({
         dockDisplay: s.dockDisplay,
         shelfRail: s.shelfRail,
+        shelfTabFace: s.shelfTabFace,
+        paneTabFace: s.paneTabFace,
         dockEdge: s.dockEdge,
         dockAlign: s.dockAlign,
         dockSize: s.dockSize,

@@ -21,7 +21,6 @@ function renderRow(over: Partial<React.ComponentProps<typeof SessionRow>> = {}) 
     title: '会话总览 Exposé 设计',
     kind: 'chat' as SessionKind,
     projectName: 'start-electron',
-    time: '14:32',
     query: '',
     depth: 0,
     // 09-04:层级由模型给(节头占第 1 级,顶层会话从第 2 级起)——
@@ -240,6 +239,7 @@ describe('项目名与时间', () => {
 
   it('无项目的会话不画一格空 chip', () => {
     renderRow({ projectName: null })
-    expect(row().textContent).toBe('会话总览 Exposé 设计14:32')
+    /* 时间不上行(2026-10-27):行里只有标题,时间在 preview 卡片里。 */
+    expect(row().textContent).toBe('会话总览 Exposé 设计')
   })
 })

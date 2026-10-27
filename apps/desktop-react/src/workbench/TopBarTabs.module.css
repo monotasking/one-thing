@@ -59,7 +59,11 @@
 
 /* 檐本身(`LeafStrip` 的 `.chrome`)在这一档里吃满组高与组宽、底色透出顶栏、**不画
  * 自己那条底线**(顶栏的底线已经画过了,两条叠着就是一条粗线)。格在檐里垂直居中,
- * 中线 = 顶栏中线 = 红绿灯中心(2026-10-09「一条线」)。 */
+ * 中线 = 顶栏中线 = 红绿灯中心(2026-10-09「一条线」)。
+ *
+ * 底线 2026-10-26 起由 border 换成 inset 阴影(不占盒高,判据在 `LeafStrip.module.css`
+ * 的 `.chrome` 上),所以这一档要摘的是**阴影那一句**;`border-bottom` 那一句留着防
+ * 檐哪天再长回 border —— 两句都摘,底线才是真的没有。 */
 .group [data-pane-chrome] {
   flex: 1;
   min-width: 0;
@@ -67,6 +71,7 @@
   align-items: stretch;
   background: transparent;
   border-bottom: none;
+  box-shadow: none;
 }
 
 /* 非焦点组那一格字色改写(W3-b 裁定 2 的 `--tab-joined-ink`)随 `joined` 档一起退役:

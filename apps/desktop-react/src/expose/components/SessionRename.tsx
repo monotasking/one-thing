@@ -146,7 +146,21 @@ function SessionRenameInput({
   placeholder: string
 }) {
   const field = useFieldControlProps()
-  const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel })
+  const edit = useInlineEdit({
+    controlId: field.id,
+    onCommit,
+    onCancel,
+    /*
+     * **失焦即恢复**(2026-10-26 用户:「点别处它的输入框还在,我讨厌它不恢复原来的样子」——
+     * 上一版那句「刻意失焦不取消」被用户判为错误)。
+     *
+     * 但直接打开会踩回 A2 的真机病:点「重命名…」那一下,菜单卸载做的**结构性归还**
+     * 把焦点交给聊天输入框,刚挂上的框当场 blur → 一帧里整件吃掉。所以配一道保护窗:
+     * 挂载后 400ms 以内的 blur 不算人点走的(判词在 `ui/inline-edit` 的 `blurGraceMs` 上)。
+     */
+    cancelOnBlur: true,
+    blurGraceMs: 400,
+  })
   return (
     <Input
       {...field}

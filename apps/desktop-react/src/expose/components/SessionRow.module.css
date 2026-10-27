@@ -53,24 +53,22 @@
 }
 
 /*
- * ── hover ≠ active:两个状态,两条产地(09-01 用户裁定)────────────────────
- * hover 是**纯视觉、不进 JS**:由这条 `:hover` 画,鼠标经过一个字都不写状态机。
- * active(键盘位)由 store 的 focusId 派生成 `[data-active]`,只有键盘与显式点击
- * 改得动它。两者可以同屏,叠在同一行时用 --st-sel-hover。
+ * ── 底:一半外来,一半自己的(2026-10-27 收敛)────────────────────────────
+ *
+ *  · **hover 底来自列表那块膜**(`SessionSidebar.module.css` 的 `.hoverVeil`):
+ *    它要跟指针**滑**过去,这是跨行的动作,行自己画不了。
+ *  · **选中底是行自己的 `background`**:用户一句话点破了它 ——「这个元素移到上面,
+ *    它不应该跟着动吗」。对:选中是**这一行的状态**,元素在哪底就在哪,天生一体。
+ *    做成独立的膜再由 JS 追 `offsetTop`,等于每出现一种新布局都要补一次同步,
+ *    漏一次就是「颜色挂在不相干的会话旁边」。
+ *
+ * 切换时靠 `background-color` 的过渡:旧行 120ms 淡出、新行 120ms 淡入 —— 这就是
+ * 用户选的 A(不位移,只淡入淡出)。
  */
-.row:hover {
-  background: var(--st-hover);
-}
-
-/* 当前会话 = selected 词汇:accent 10% 晕(不是焦点环 —— 那是键盘位的语言)。 */
 .row[aria-selected='true'] {
   background: var(--st-sel);
+  transition: background-color 120ms var(--ease);
 }
-
-.row[aria-selected='true']:hover {
-  background: var(--st-sel-hover);
-}
-
 /*
  * 形态字形。**每一行都有这一格**(09-13 对齐律 §8 第 2 条)。
  *
@@ -146,9 +144,27 @@
   min-width: 0;
 }
 
-/* `ui/Input` 的外壳:占满那一格。高度归它自己的 `sm` 档,这里不碰。 */
+/*
+ * 就地改名框(2026-10-26 用户:「输入框样式非常丑陋」)。
+ *
+ * 它现在**就是这一行本身**,不再是一张盖在行上的白色小卡片:
+ *   · 高与行一致、圆角与行一致(行是 `--r-1`,而 `ui/Input` 的缺省是 `--r-2`);
+ *   · 边框透明 —— 那圈描边在淡色行里就是「另一件东西」;落焦时按 `ui/Input` 的
+ *     `data-focus-ring="text"` 配方出环,所以「正在编辑」照样一眼看见;
+ *   · 底色取行所在的面(`--surface-1`),字色与字号跟标题同一档。
+ */
 .renameInput {
   width: 100%;
+  height: var(--expose-row-h);
+  border-color: transparent;
+  border-radius: var(--r-1);
+  background: var(--surface-1);
+  padding-inline: var(--sp-1);
+  font-size: var(--fs-label);
+}
+
+.renameInput:hover:not(.disabled) {
+  border-color: transparent;
 }
 
 .caret {
@@ -196,16 +212,17 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur-hover-fade) var(--ease);
-  background-image:
-    linear-gradient(to right, transparent, var(--st-hover) var(--expose-veil-w)),
-    linear-gradient(to right, transparent, var(--surface-host) var(--expose-veil-w));
-}
-
-/* 当前会话那一行的面纱换一档薄膜(两档,与行的底色同源)。 */
-.row[aria-selected='true'] .actions {
-  background-image:
-    linear-gradient(to right, transparent, var(--st-sel-hover) var(--expose-veil-w)),
-    linear-gradient(to right, transparent, var(--surface-host) var(--expose-veil-w));
+  /*
+   * **不再自带渐变底**(2026-10-27,用户截图:「hover 一行,只有尾部那块有背景色」)。
+   *
+   * 这两层从前是必须的:行自己画底色(`--st-hover` / `--st-sel-hover`),而 `.actions`
+   * 是绝对定位浮在上面,不铺一层渐变把标题尾巴收掉,字就从按钮底下透出来。
+   * 现在底色换成列表那块薄膜(`SessionSidebar.module.css` 的 `.hoverVeil`),这层
+   * 渐变就成了**叠在膜上的第二层墨** —— 同色叠两遍,尾部自然比整行深一档。
+   *
+   * 标题不会透出来:`padding-inline-start: var(--expose-veil-w)` 那一格本来就把
+   * 内容挡在外面,渐变只负责「视觉上化开」,那件事现在由膜的边缘做了。
+   */
 }
 
 /*
@@ -263,43 +280,151 @@
   white-space: nowrap;
 }
 
-/* 时间:定宽右对齐 + 等宽数字,所以一列数字上下对齐、行与行之间不跳。
-   **侧栏形整格不在场** —— 按时间分节的列表里,「哪一天」已经由节头说了。 */
-.time {
-  display: none;
-  flex: none;
-  width: var(--expose-time-w);
-  text-align: end;
-  font-size: var(--fs-nano);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-
 /*
- * ── 新会话列表(S4-b 笔 5)的三格 ─────────────────────────────────────────────
- * 新列表只留一层分组,而编程模式的分组是目录、不是日子,「这条什么时候动的」没人替它说 —— 所以时间在侧栏形里
- * 也画(样例页:卡片只有标题与时间),宽随内容、字号与样例页同档。没起标题的占位与「在这里开始一个会话」那一种
- * 动作行用淡一档的墨(`--text-3`,与时间同档)。这两样落在**选中**底上对比度不到 4.5(`gate:next-sessions` 的 axe
- * 量出来的:#78756d 在 #f3f2f6 上 4.12),所以选中那一行把它们提一档到 `--text-2`。项目那一行的亮点只是一颗点
- * (状态色只上点)。
+ * ── 时间不上行(2026-10-27 用户拍板:「时间放在 preview 中」)──────────────────
+ *
+ * 从前这一格是「定宽占位、hover 才显形」的 56px。它有两个问题:
+ *  1. 平时看不见却占着 56px,标题因此被挤到 151px;
+ *  2. 它和行尾的 ⋯ 还**重叠**(时间 221..277 对 ⋯ 237..281)。
+ *
+ * 现在整格删掉:精确到分钟的时间只在 preview 卡片里出现(那本来就是「要不要打开这一条」
+ * 的那一刻),列表这一层只留「今天 / 昨天 / 更早」的分组。
  */
-.row[data-time-shown] .time {
-  display: block;
-  width: auto;
-  font-size: var(--fs-micro);
-}
-
 .row[data-title-faint] .title {
   color: var(--text-3);
 }
 
-.row[aria-selected='true'][data-title-faint] .title,
-.row[aria-selected='true'][data-time-shown] .time {
+.row[aria-selected='true'][data-title-faint] .title {
   color: var(--text-2);
 }
 
 .light {
   flex: none;
+}
+
+/*
+ * ── 「这一条此刻在干什么」那一格(2026-10-26)──────────────────────────────
+ * **常驻 16px**:没有状态时也是一个空格。状态出现 / 消失 / 换一种,这一行的宽高与
+ * 标题的截断点都不动 —— 这一单的基本要求是「状态变、几何不变」。
+ *
+ * 在跑 = 匀速光弧(前缘实、尾迹虚,1s 一圈);等你 = 一枚 16px 徽章。
+ * 两种 ask 只靠图标与浓度区分(批准 = 盾,更实;回答 = 问号),不靠改变行高。
+ */
+.presence {
+  flex: none;
+  width: var(--expose-glyph-w);
+  height: var(--expose-glyph-w);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /*
+   * **状态与 ⋯ 二选一**(2026-10-27 用户:「hover 的时候点点点要把状态覆盖掉,
+   * 它们应该是二选一,不是同时显示」)。
+   *
+   * 结构上这两格本来就叠着(⋯ 绝对定位、正好压在这一格上),但状态一直是
+   * `opacity: 1` —— 于是 hover 时圆环/徽章和三个点一起画在同一处,读起来是一坨。
+   * 现在 hover 把状态让掉。**只动 opacity**:这一格常驻 16px,几何一格不动。
+   */
+  transition: opacity 120ms var(--ease);
+}
+
+.row:hover .presence,
+.row[data-active='true'] .presence,
+.row[data-menu-open='true'] .presence {
+  opacity: 0;
+}
+
+.presenceIcon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.comet {
+  display: block;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  border-radius: 50%;
+  /*
+   * 浓度(2026-10-27 用户:「有点太明显了,再淡一点」)。三档一起降:尾端从**实色**
+   * 改成 62%,中段 55% → 34%,起手 10% → 8%。
+   * 尾端不再用 `var(--accent)`,是为了让「这一圈有多重」只在这一处调得动 ——
+   * 主题色(#007ACC 那种饱和蓝)直接上屏,14px 的圈会像一颗贴纸。
+   */
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--accent) 8%, transparent) 150deg,
+    color-mix(in srgb, var(--accent) 34%, transparent) 290deg,
+    color-mix(in srgb, var(--accent) 62%, transparent) 345deg,
+    transparent 360deg
+  );
+  /* 环宽 = 图标半径减一档描边:14 / 2 − 1 = 6 → 洞 5.4,边 6(B 站那两个数就是它算出来的)。 */
+  --comet-hole: calc(var(--icon-sm) / 2 - var(--sp-1));
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent var(--comet-hole), #000 calc(var(--comet-hole) + var(--bw-1) * 0.4));
+  mask: radial-gradient(circle at 50% 50%, transparent var(--comet-hole), #000 calc(var(--comet-hole) + var(--bw-1) * 0.4));
+  /*
+   * **转动用全仓那一套**(2026-10-27 用户:「让这个转动的动画一致」)。
+   * 关键帧与时长都读 `styles/motion.css` / `tokens.css` 的公共那两格
+   * (`--kf-spin` / `--dur-spin`),与 `ui/Spinner`、composer 那颗 spinner、
+   * 宠物那几处转圈是**同一段 keyframes、同一个速度**。
+   *
+   * 这里从前自己写了一段 `@keyframes cometSpin 1s` —— 正是 motion.css 文件头
+   * 记的病历里那种「同一段 keyframes 被两个文件各写一遍」,而且速度还和别处
+   * 不一样(1s 对 700ms),屏幕上就是两个转速不同的圈。
+   */
+  /* 相位由 `ui/spin-clock` 的全局时钟写,不自转(2026-10-27)。 */
+  transform: rotate(var(--spin-angle, 0deg));
+}
+
+/* 等你批准:盾徽章(底色更实);等你回答:问号徽章。 */
+.presence[data-kind='permission'] .presenceIcon {
+  color: var(--warn-deep);
+}
+
+/* 上一轮失败:叉。与盾同一档浓度 —— 都是「要你看一眼」,只是不等人。 */
+.presence[data-kind='failed'] .presenceIcon {
+  color: var(--warn-deep);
+}
+
+.presence[data-kind='permission']::before {
+  content: '';
+  position: absolute;
+  width: var(--expose-glyph-w);
+  height: var(--expose-glyph-w);
+  border-radius: 50%;
+}
+
+.presence[data-kind='permission'],
+.presence[data-kind='failed'] {
+  position: relative;
+}
+
+.presence[data-kind='permission']::before {
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+  box-shadow: inset 0 0 0 var(--bw-1) color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+/* 上一轮被中止:一条短横,哑色。比叉轻 —— 常常是用户自己按停的,
+ * 那不是错,只是「上一轮没走完」。 */
+.abortedBar {
+  display: block;
+  width: var(--icon-sm);
+  height: var(--bw-1);
+  border-radius: var(--bw-1);
+  background: var(--text-3);
+}
+
+.presence[data-kind='permission'] .presenceIcon,
+.presence[data-kind='failed'] .presenceIcon {
+  position: relative;
+  z-index: 1;
+}
+
+/* 动效档关掉时:光弧停成一段尾迹(形状还在,不会被读成「没在跑」)。 */
+@media (prefers-reduced-motion: reduce) {
+  .comet {
+    animation: none;
+  }
 }
 
 /*
@@ -332,9 +457,6 @@
    * `< 480` 规则同一条纪律)。
    */
   .project {
-    display: block;
-  }
-  .time {
     display: block;
   }
 }

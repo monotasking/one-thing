@@ -542,6 +542,6 @@ describe('空间', () => {
     world = await world.reopen()
     expect((await listCards({ spaceId: 'default' })).items.map((card) => [card.id, card.spaceId])).toEqual([['old-one', 'default']])
     expect((await world.sessions.open('old-one')).fold().meta.spaceId).toBe('default')
-    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(3)
+    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(4)
   })
 })

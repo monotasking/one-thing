@@ -6,6 +6,14 @@
 .scroll {
   flex: 1;
   min-height: 0;
+  /*
+   * **与 `.chatArea` 同一条**(2026-10-26):flex 项的 `min-width` 缺省 `auto`,
+   * 而这一格里有 `white-space: nowrap` 的表格 / 代码块 —— 它们把 min-content
+   * 撑到 790,于是中列 480 时整条滚动区跟着撑宽、画到右架子上。
+   * `min-height: 0` 早就有,横那条漏了。有了这一句,超宽的表才真的在**块内**横滚
+   * (Table 那条注释「溢出交给壳的块内横滚」从今天起才成立)。
+   */
+  min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   /* 滚动条进出不挤动居中内容:两侧各留恒定槽位(08-29 用户报折叠组时 UI 左右晃) */

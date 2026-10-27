@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>会话列表 · 薄膜 / active 切换 / 排序（2026-10-27）</title>
+<style>
+:root{
+  --surface-0:#f5f4f1; --surface-1:#faf9f7; --surface-2:#ffffff; --line-1:#e6e3dc; --line-2:#d9d5cc;
+  --text-1:#2b2a26; --text-2:#57544d; --text-3:#8a877f;
+  --accent:#007ACC; --warn:#c98a20;
+  --row-h:28px; --shelf-w:279px;
+  --veil:rgba(43,42,38,.06); --veil-active:rgba(0,122,204,.12);
+}
+*{box-sizing:border-box}
+body{margin:0;padding:40px 32px 90px;background:var(--surface-0);color:var(--text-1);
+  font:13px/1.55 -apple-system,"SF Pro Text","PingFang SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1{font-size:19px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--text-3);font-size:12px;margin:0 0 28px}
+h2{font-size:12px;font-weight:600;margin:26px 0 9px;color:var(--text-2)}
+p.cap{font-size:11.5px;color:var(--text-3);margin:9px 0 0;max-width:300px;line-height:1.6}
+kbd{font:inherit;font-size:11px;background:var(--surface-2);border:1px solid var(--line-1);border-radius:4px;padding:1px 5px}
+.btns{display:flex;gap:8px;margin-bottom:14px}
+button.act{font:inherit;font-size:12px;padding:5px 10px;border-radius:6px;border:1px solid var(--line-2);
+  background:var(--surface-2);color:var(--text-1);cursor:pointer}
+button.act:hover{background:color-mix(in srgb,var(--text-1) 5%,var(--surface-2))}
+
+.shelf{width:var(--shelf-w);background:var(--surface-1);border:1px solid var(--line-1);border-radius:8px;padding:8px 0;overflow:hidden}
+.head{padding:0 14px 8px;font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;text-transform:uppercase}
+.list{position:relative;padding:0 2px}
+
+/* 两块薄膜：hover 跟指针，active 跟选中 */
+.veil,.aveil{position:absolute;left:2px;right:2px;top:0;height:var(--row-h);border-radius:6px;
+  z-index:0;pointer-events:none;opacity:0;transform:translate3d(0,0,0);
+  transition:transform 160ms cubic-bezier(.22,.61,.36,1),opacity 120ms ease;will-change:transform}
+.veil{background:var(--veil)}
+.aveil{background:var(--veil-active);transition-duration:220ms,140ms}
+.veil.on,.aveil.on{opacity:1}
+
+.row{height:var(--row-h);display:flex;align-items:center;padding:0 6px;border-radius:6px;
+  position:relative;z-index:1;cursor:default;color:var(--text-1)}
+.row .glyph{width:16px;flex:none;color:var(--text-3);display:grid;place-items:center;font-size:12px}
+.row .title{flex:1;min-width:0;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .act{width:24px;flex:none;display:grid;place-items:center;opacity:0;color:var(--text-3)}
+.row.hot .act{opacity:1}
+.row[aria-selected="true"] .title{font-weight:600}
+.sec{height:26px;display:flex;align-items:center;padding:0 8px;color:var(--text-3);
+  font-size:11px;font-weight:600;letter-spacing:.03em;position:relative;z-index:1}
+
+/* 排序动画：行只会被 transform 拖走，动画结束清掉 */
+.row.moving{transition:transform 240ms cubic-bezier(.22,.61,.36,1)}
+</style>
+</head>
+<body>
+
+<h1>会话列表 · 三件事</h1>
+<p class="sub">hover 薄膜 · active 切换滑动 · 排序重排位移</p>
+
+<div class="btns">
+  <button class="act" id="bump">让「指标页」跳到最上面（模拟新消息）</button>
+  <button class="act" id="bump2">让「微信」跳到最上面</button>
+</div>
+
+<div class="shelf">
+  <div class="head">Sessions</div>
+  <div class="list" id="list">
+    <div class="veil" id="veil"></div>
+    <div class="aveil" id="aveil"></div>
+    <div class="sec">Today</div>
+    <div class="row" data-id="a"><span class="glyph">💬</span><span class="title">How to learn English</span><span class="act">⋯</span></div>
+    <div class="row" data-id="b"><span class="glyph">💬</span><span class="title">如何高效学习英文</span><span class="act">⋯</span></div>
+    <div class="row" data-id="c" aria-selected="true"><span class="glyph">⌨︎</span><span class="title">websocket</span><span class="act">⋯</span></div>
+    <div class="sec">Earlier</div>
+    <div class="row" data-id="d"><span class="glyph">💬</span><span class="title">微信 · o9cq800X</span><span class="act">⋯</span></div>
+    <div class="row" data-id="e"><span class="glyph">💬</span><span class="title">指标页的缓存策略</span><span class="act">⋯</span></div>
+    <div class="row" data-id="f"><span class="glyph">⌨︎</span><span class="title">请求授权 · 运行 npm test</span><span class="act">⋯</span></div>
+  </div>
+</div>
+
+<p class="cap" style="max-width:640px">
+  <strong>试试：</strong>鼠标上下移动 → 薄膜跟着滑；停在 <em>websocket</em>（已选中的那条）上 → <strong>不再叠一层 hover 底</strong>（它的 ⋯ 照常出现）；
+  点另一行 → 蓝色选中底滑过去（220ms）；按上面两个按钮 → 行重排时一起滑到新位置（240ms）。
+</p>
+
+<h2 style="margin-top:34px">三条规矩</h2>
+<div class="shelf" style="width:auto;max-width:660px;padding:16px">
+  <div style="font-size:12px;line-height:2;color:var(--text-2)">
+    <div><strong>① active 盖过 hover</strong>：指针落在已选中的那一行上，hover 薄膜不亮 —— 「我在哪儿」不该被「我要去哪儿」遮住。⋯ 按钮照常出现。</div>
+    <div><strong>② active 切换滑动</strong>：蓝色选中底是一块常驻薄膜，换选中时 <kbd>220ms</kbd> 滑过去；比 hover 薄膜慢一点（160ms），因为它是「落定」而不是「跟随」。</div>
+    <div><strong>③ 排序用 FLIP</strong>：重排时记旧位置 → 改 DOM → 记新位置 → 先 <code>translateY(旧−新)</code> 再过渡到 0（240ms）。行只动 <code>transform</code>，不重排布局。</div>
+  </div>
+</div>
+
+<script>
+const list  = document.getElementById('list')
+const veil  = document.getElementById('veil')
+const aveil = document.getElementById('aveil')
+const rows  = () => [...list.querySelectorAll('.row')]
+
+const topIn = (el) => Math.round(el.getBoundingClientRect().top - list.getBoundingClientRect().top)
+
+/* ── hover 薄膜 ─────────────────────────────── */
+function hoverOn(el) {
+  /* ① active 那条不叠 hover */
+  if (el.getAttribute('aria-selected') === 'true') { veil.classList.remove('on'); return }
+  veil.style.transform = `translate3d(0,${topIn(el)}px,0)`
+  veil.classList.add('on')
+}
+list.addEventListener('pointerenter', e => { const r = e.target.closest('.row'); if (r) hoverOn(r) }, true)
+list.addEventListener('pointerover', e => { const r = e.target.closest('.row'); if (r) hoverOn(r) })
+list.addEventListener('pointerleave', () => {
+  veil.classList.remove('on')
+  rows().forEach(r => r.classList.remove('hot'))
+})
+list.addEventListener('pointerover', e => {
+  const r = e.target.closest('.row')
+  rows().forEach(x => x.classList.toggle('hot', x === r))
+})
+
+/* ── active 切换 ────────────────────────────── */
+function select(el) {
+  rows().forEach(r => r.removeAttribute('aria-selected'))
+  el.setAttribute('aria-selected', 'true')
+  aveil.style.transform = `translate3d(0,${topIn(el)}px,0)`
+  aveil.classList.add('on')
+  hoverOn(el)   /* 选中的那条 hover 底要立刻让位 */
+}
+
+/* 初始位置 */
+requestAnimationFrame(() => {
+  const cur = list.querySelector('[aria-selected="true"]')
+  if (cur) { aveil.style.transform = `translate3d(0,${topIn(cur)}px,0)`; aveil.classList.add('on') }
+})
+
+list.addEventListener('click', e => {
+  const r = e.target.closest('.row')
+  if (r) select(r)
+})
+
+/* ── 排序 FLIP ──────────────────────────────── */
+function reorderTo(id) {
+  const before = new Map(rows().map(r => [r.dataset.id, r.getBoundingClientRect().top]))
+  const target = list.querySelector(`.row[data-id="${id}"]`)
+  const firstRow = rows()[0]
+  firstRow.parentElement.insertBefore(target, firstRow)   /* 挪到最上面 */
+  const after = rows()
+  /* 先把每行瞬移回旧位置，再放开过渡 */
+  for (const r of after) {
+    const dy = (before.get(r.dataset.id) ?? 0) - r.getBoundingClientRect().top
+    if (!dy) continue
+    r.classList.remove('moving')
+    r.style.transform = `translateY(${dy}px)`
+  }
+  requestAnimationFrame(() => {
+    for (const r of after) {
+      if (!r.style.transform) continue
+      r.classList.add('moving')
+      r.style.transform = ''
+    }
+  })
+  /* 排序后两块薄膜重新落位 */
+  setTimeout(() => {
+    const cur = list.querySelector('[aria-selected="true"]')
+    if (cur) aveil.style.transform = `translate3d(0,${topIn(cur)}px,0)`
+    veil.classList.remove('on')
+  }, 0)
+}
+
+document.getElementById('bump').onclick  = () => reorderTo('e')
+document.getElementById('bump2').onclick = () => reorderTo('d')
+</script>
+</body>
+</html>

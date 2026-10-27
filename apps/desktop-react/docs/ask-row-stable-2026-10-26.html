@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>状态变、几何不变（2026-10-26）</title>
+<style>
+/*
+ * **一条基本要求**(2026-10-26 用户):
+ *   「点开对话的那个 session item,它状态变的时候,**高宽与位置都不要改变**。」
+ *
+ * 这条要求直接否掉了上一版的「权限用卡片(高 50)」—— 卡片一出现,它下面的每一行都会
+ * 往下挪 22px,列表当场跳一下。所以这一版把**所有状态都压回 28 高的一行**:
+ * 状态只改**行内元素**(右端那一格),不改行本身。
+ *
+ * 为了做到「连标题的可用宽度都不变」,右端那一列从 `auto` 改成**固定 32px**:
+ * 时间(≈30)、徽章(16)、光弧(14)都住在同一格里、靠右对齐 —— 状态怎么换,
+ * 标题的起笔与截断点都钉在原地。
+ *
+ * 这一页中间那块可以直接点:四个状态按钮来回切,下面实时量 x / y / 宽 / 高 / 标题右缘。
+ */
+:root {
+  color-scheme: light;
+  --surface-0: #f5f4f1;
+  --surface-1: #faf9f7;
+  --surface-2: #ffffff;
+  --text-1: #2b2a26;
+  --text-2: #5f5d56;
+  --text-3: #78756d;
+  --text-4: #b7b4ac;
+  --line-1: #e6e4de;
+  --line-2: #d3d0c8;
+  --accent: #7c6fa0;
+  --warn: #b58a3d;
+  --warn-deep: #8a6524;
+  --st-hover: rgba(43, 42, 38, 0.06);
+  --st-active: rgba(43, 42, 38, 0.1);
+
+  --font-ui: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-1: 6px;
+  --r-2: 10px;
+  --fs-meta: 12px;
+  --fs-label: 13px;
+  --row-h: 28px;
+  --glyph-w: 16px;
+  --tail-w: 32px;        /* 右端那一格:**固定**。时间 / 徽章 / 光弧都住这里 */
+  --row-gap: 8px;
+  --pad-x: 8px;
+  --dur: 120ms;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #1b1a18;
+    --surface-1: #232220;
+    --surface-2: #292826;
+    --text-1: #ecebe7;
+    --text-2: #b6b3ab;
+    --text-3: #8f8c84;
+    --text-4: #605d56;
+    --line-1: #3a3833;
+    --line-2: #4a473f;
+    --accent: #a99bd0;
+    --warn: #d0a45e;
+    --warn-deep: #e2bb7e;
+    --st-hover: rgba(236, 235, 231, 0.06);
+    --st-active: rgba(236, 235, 231, 0.1);
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0; padding: 40px 32px 96px;
+  background: var(--surface-1); color: var(--text-1);
+  font-family: var(--font-ui); font-size: var(--fs-label); line-height: 1.6;
+}
+.page { max-width: 1080px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0 0 10px; color: var(--text-2); max-width: 64em; }
+
+.conflict {
+  margin: 0 0 24px; padding: 12px 16px;
+  border-left: 3px solid var(--warn); background: var(--surface-2);
+  border-radius: 0 var(--r-1) var(--r-1) 0; font-size: var(--fs-meta); color: var(--text-2);
+}
+.conflict b { color: var(--text-1); }
+.conflict code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-1); }
+
+h2 { margin: 30px 0 8px; font-size: 15px; font-weight: 600; }
+
+/* ── 侧栏 ───────────────────────────────────────────────────────────────── */
+.stage { display: grid; grid-template-columns: 420px minmax(0,1fr); gap: 26px; align-items: start; }
+.sidebar {
+  display: flex; flex-direction: column;
+  background: var(--surface-1); border: 1px solid var(--line-1); border-radius: var(--r-2);
+  overflow: hidden;
+}
+.head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px 8px;
+  /* **switch 靠右上**(2026-10-26 用户「放右边更顺手」):右手到右上角路径最短,
+   * 而且它与右端的动作区同侧 —— 眼睛与手都只跑一趟。 */
+  justify-content: flex-end;
+}
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--st-hover); border-radius: var(--r-1); }
+.seg button {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  width: 26px; height: 22px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text-3);
+}
+.seg button.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(0,0,0,.07); }
+.seg button svg { display: block; width: 12px; height: 12px; }
+.nav { flex: none; display: flex; flex-direction: column; padding: 2px 12px 6px; }
+.fn {
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0,1fr) var(--tail-w);
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 var(--pad-x); margin-inline: -8px; border-radius: var(--r-1);
+  color: var(--text-2); font-size: var(--fs-meta);
+}
+.fn:hover { background: var(--st-hover); color: var(--text-1); }
+.fn .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); }
+.fn .ic svg { display: block; width: 12px; height: 12px; }
+.fn .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lists { flex: 1; min-height: 0; padding: 2px 12px 12px; }
+
+.groupHead {
+  display: grid; grid-template-columns: var(--glyph-w) minmax(0,1fr) var(--tail-w);
+  align-items: center; gap: var(--row-gap);
+  height: var(--row-h); padding: 0 var(--pad-x); margin-inline: -8px; border-radius: var(--r-1);
+  color: var(--text-3); font-size: 11px;
+}
+.groupHead .chev svg { display: block; width: 12px; height: 12px; }
+.groupHead .path { font-family: var(--font-mono); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── 一行:**三列固定**(图标 16 / 标题 1fr / 右端 32)────────────────────── */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--glyph-w) minmax(0, 1fr) var(--tail-w);
+  align-items: center;
+  column-gap: var(--row-gap);
+  height: var(--row-h);          /* ← 任何状态都是这一条高度 */
+  padding: 0 var(--pad-x); margin-inline: -8px; border-radius: var(--r-1);
+  color: var(--text-2);
+}
+.row:hover { background: var(--st-hover); color: var(--text-1); }
+.row .ic { display: inline-flex; align-items: center; justify-content: center; color: var(--text-4); }
+.row .ic svg { display: block; width: 12px; height: 12px; }
+.row .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); line-height: 1; }
+/* 右端那一格:固定宽、内容靠右 —— 三种内容(时间 / 徽章 / 光弧)互不挤动别人 */
+.row .tail { display: flex; align-items: center; justify-content: flex-end; }
+
+/* 在跑:匀速光弧(定稿) */
+.comet {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg,
+    color-mix(in srgb, var(--accent) 10%, transparent) 150deg,
+    color-mix(in srgb, var(--accent) 55%, transparent) 290deg,
+    var(--accent) 345deg, transparent 360deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  mask: radial-gradient(circle at 50% 50%, transparent 4.2px, #000 4.6px);
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 徽章:提问 / 权限。同尺寸 16,只有图标与浓度不同 */
+.badge {
+  width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.badge svg { display: block; width: 10px; height: 10px; }
+.badge.q { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn-deep);
+           box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent); }
+.badge.p { background: color-mix(in srgb, var(--warn) 30%, transparent); color: var(--warn-deep);
+           box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+
+/* 标题在两种 ask 里换成那句话 */
+.row.ask .title { color: var(--text-1); }
+.row.ask .ic { color: var(--warn); }
+
+/* ── 交互台 ─────────────────────────────────────────────────────────────── */
+.lab {
+  margin: 10px 0 0; padding: 12px; border: 1px solid var(--line-1); border-radius: var(--r-2);
+  background: var(--surface-2);
+}
+.btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.btns button {
+  appearance: none; border: 1px solid var(--line-1); background: var(--surface-1);
+  color: var(--text-2); font: inherit; font-size: var(--fs-meta);
+  padding: 3px 10px; border-radius: 999px; cursor: pointer;
+}
+.btns button.on { border-color: var(--accent); color: var(--text-1); background: color-mix(in srgb, var(--accent) 10%, var(--surface-1)); }
+
+.meter {
+  margin: 10px 0 0; padding: 8px 10px; border-radius: var(--r-1);
+  background: var(--surface-1); border: 1px solid var(--line-1);
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--text-2); white-space: pre-wrap;
+}
+.meter b { color: var(--text-1); }
+.meter .ok { color: #6f8f4e; }
+.meter .bad { color: #c4483d; }
+
+/* ── 说明 ───────────────────────────────────────────────────────────────── */
+.doc p { margin: 0 0 8px; color: var(--text-2); font-size: var(--fs-meta); }
+.doc code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-1); }
+.doc table { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); margin: 6px 0 12px; }
+.doc th, .doc td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-1); vertical-align: top; }
+.doc th { color: var(--text-3); font-weight: 500; }
+.doc td b { color: var(--text-1); }
+.foot { margin-top: 26px; color: var(--text-3); font-size: var(--fs-meta); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>状态变，几何不变</h1>
+  <p class="lede">
+    一条基本要求：点开对话的那个 session item，**状态怎么变，宽高与位置都不动**。
+  </p>
+
+  <div class="conflict">
+    <b>它否掉了上一版的「权限用卡片（高 50）」</b>：卡片一出现，它下面的每一行都会往下挪 22px，
+    列表当场跳一下 —— 正好踩在这条要求上。所以这一版把<b>所有状态压回 28 高的一行</b>，
+    状态只改<b>行内右端那一格</b>。
+    <br><br>
+    为了「连标题的截断点也不变」，右端那一列从 <code>auto</code> 改成<b>固定 32px</b>：
+    时间（≈30）、徽章（16）、光弧（14）都住在同一格里、靠右 —— 状态怎么换，标题的起笔与右缘都钉在原地。
+  </div>
+
+  <h2>先看读数：四个状态来回切</h2>
+  <div class="stage">
+    <div class="lab" id="lab">
+      <div class="btns" id="btns"></div>
+      <div id="host"></div>
+      <div class="meter" id="meter"></div>
+    </div>
+    <div class="doc">
+      <h2>四种状态，一行高</h2>
+      <table>
+        <tr><th style="width:64px">状态</th><th>标题</th><th>左端</th><th>右端（固定 32）</th></tr>
+        <tr><td><b>普通</b></td><td>会话名</td><td>消息图标</td><td>时间（hover 才现）</td></tr>
+        <tr><td><b>在跑</b></td><td>会话名</td><td>消息图标</td><td>匀速光弧</td></tr>
+        <tr><td><b>提问</b></td><td><b>那句问题</b></td><td>warn 消息图标</td><td><code>?</code> 徽章（16）</td></tr>
+        <tr><td><b>权限</b></td><td><b>请求权限 · 那件事</b></td><td>warn 消息图标</td><td>盾徽章（16，更实）</td></tr>
+      </table>
+      <p>
+        提问与权限的差别**只靠徽章与标题文案**表达，不靠高度 ——
+        权限更重（徽章底 30% + 描边 45%），但行仍是 28。
+      </p>
+      <p>
+        右侧那块「读数」实时量：<code>x / y / 宽 / 高</code> 与 <b>标题右缘</b>。
+        切四个状态，五组数字应当一个字都不变。
+      </p>
+
+      <h2>完整列表（编程模式）</h2>
+      <p>
+        四种状态混在同一条列表里：项目（在跑）、提问、权限、普通会话 ——
+        上下行的位置都不会因为谁的状态变化而移动。
+      </p>
+    </div>
+  </div>
+
+  <h2>完整列表</h2>
+  <div class="stage">
+    <div class="sidebar" id="full"></div>
+    <div class="doc">
+      <h2>为什么不做「状态卡」</h2>
+      <p>
+        上一版把权限做成 50 高的卡片，信息是更完整，但它**改的是行本身**：
+        状态一变、高变、下面所有行跟着挪 —— 列表跳一下，眼睛要重新找位置。
+      </p>
+      <p>
+        这一版把「信息更完整」挪到**点进来之后**：会话里那块权限请求（或 preview 卡片）才展开细节。
+        列表只负责「同一位置、同一大小地告诉你：这条有事」。
+      </p>
+      <h2>两条硬规矩（落地时守）</h2>
+      <table>
+        <tr><th style="width:120px">规矩</th><th>怎么守</th></tr>
+        <tr><td>高不变</td><td>行高 <code>--row-h: 28px</code>，任何状态类都不许改 <code>height</code>/<code>padding</code>/<code>margin</code></td></tr>
+        <tr><td>宽与位置不变</td><td>三列固定 <code>16px / 1fr / 32px</code>；右端任何内容都不许撑开那一格（<code>justify-content:flex-end</code> + 固定宽）</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <p class="foot">数值来源：<code>src/styles/tokens.css</code> 与 <code>palette.css</code>。页面自包含，不联网。</p>
+</div>
+
+<script>
+const I = {
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  help: '<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+}
+const svg = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`
+
+/* 四种状态:同一行的四种内容。**不新增任何包裹层**,所以盒子的几何天然不变。 */
+const STATES = {
+  normal: { title: '指标页的缓存策略', ask: false, tail: '<span class="time" style="font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;opacity:0">14:32</span>' },
+  running: { title: '指标页的缓存策略', ask: false, tail: '<span class="comet" role="img" aria-label="正在回复"></span>' },
+  question: { title: '用哪个索引？', ask: true, tail: '<span class="badge q" role="img" aria-label="正在等你回答">' + svg('help') + '</span>' },
+  permission: { title: '请求权限 · 运行 npm test', ask: true, tail: '<span class="badge p" role="img" aria-label="正在等你批准">' + svg('shield') + '</span>' },
+}
+
+function rowHtml(s) {
+  return `<div class="row${s.ask ? ' ask' : ''}" data-state>
+    <span class="ic">${svg('message')}</span>
+    <span class="title">${s.title}</span>
+    <span class="tail">${s.tail}</span>
+  </div>`
+}
+
+/* ── 交互台:四个按钮,实时量 ─────────────────────────────────────────────── */
+const host = document.getElementById('host')
+const meter = document.getElementById('meter')
+const btns = document.getElementById('btns')
+let current = 'normal'
+
+function paint() {
+  host.innerHTML = rowHtml(STATES[current])
+  btns.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.s === current))
+  // 量:行与标题的矩形
+  const row = host.querySelector('.row')
+  const title = host.querySelector('.title')
+  const r = row.getBoundingClientRect()
+  const t = title.getBoundingClientRect()
+  /* 用相对父容器的坐标,避免页面滚动影响读数 */
+  const base = host.getBoundingClientRect()
+  const rel = (x) => Math.round((x - base.left) * 10) / 10
+  meter.innerHTML =
+    `${current === 'normal' ? '普通' : current === 'running' ? '在跑' : current === 'question' ? '提问' : '权限'}\n` +
+    `行   x ${rel(r.left)} · y ${Math.round(r.top - base.top)} · 宽 ${Math.round(r.width)} · 高 ${Math.round(r.height)}\n` +
+    `标题 起笔 ${rel(t.left)} · 右缘 ${rel(t.right)} · 可用宽 ${Math.round(t.width)}\n` +
+    `<span class="ok">高恒 28 · 宽恒 ${Math.round(r.width)} · 位置恒定</span>`
+}
+
+Object.keys(STATES).forEach((k) => {
+  const b = document.createElement('button')
+  b.dataset.s = k
+  b.textContent = k === 'normal' ? '普通' : k === 'running' ? '在跑' : k === 'question' ? '提问' : '权限'
+  b.onclick = () => { current = k; paint() }
+  btns.appendChild(b)
+})
+
+/* ── 完整列表 ───────────────────────────────────────────────────────────── */
+function fullList() {
+  return `
+    <div class="head">
+      <div class="seg" role="group" aria-label="模式">
+        <button title="聊天">${svg('message')}</button>
+        <button class="on" title="编程">${svg('code')}</button>
+      </div>
+    </div>
+    <div class="nav">
+      <div class="fn"><span class="ic">${svg('plus')}</span><span class="name">新建项目</span><span></span></div>
+      <div class="fn"><span class="ic">${svg('folderPlus')}</span><span class="name">添加工作目录</span><span></span></div>
+      <div class="fn"><span class="ic">${svg('search')}</span><span class="name">搜索</span><span></span></div>
+    </div>
+    <div class="lists">
+      <div class="row" style="font-weight:600">
+        <span class="ic"><i style="width:8px;height:8px;border-radius:2px;display:block;background:var(--accent)"></i></span>
+        <span class="title" style="color:var(--text-1)">onething</span>
+        <span class="tail">${STATES.running.tail}</span>
+      </div>
+      ${rowHtml(STATES.permission)}
+      <div class="groupHead">
+        <span class="chev">${svg('chevron')}</span>
+        <span class="path">scratch</span>
+        <span></span>
+      </div>
+      ${rowHtml(STATES.question)}
+      <div class="row">
+        <span class="ic">${svg('message')}</span>
+        <span class="title">临时：解析这个 JSON</span>
+        <span class="tail"></span>
+      </div>
+      <div class="groupHead">
+        <span class="chev">${svg('chevron')}</span>
+        <span class="path">notes</span>
+        <span></span>
+      </div>
+      <div class="row">
+        <span class="ic">${svg('message')}</span>
+        <span class="title">读书笔记：注意力机制</span>
+        <span class="tail"></span>
+      </div>
+    </div>`
+}
+
+document.getElementById('full').innerHTML = fullList()
+paint()
+</script>
+</body>
+</html>

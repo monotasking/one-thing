@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react'
 import { ChevronDown, Plus, Search, X, resolveIcon, type LucideIcon } from '../../components/icons'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { IconButton } from '../../ui/IconButton'
@@ -347,6 +347,22 @@ export function NavRows() {
  * 拆出来,旧树那一行的 DOM 一个字没变。`tone="muted"`:字淡一档(次要入口)。`hint`:行尾一小格旁注(10-25 方案一
  * 功能行的「⌘N」);`menuOpen`:这一行开出的菜单正开着(`aria-expanded`,编程模式的「新会话」先问目录)。
  */
+/**
+ * **功能行那块薄膜的落点**(2026-10-27)。`NavRow` 与 `NavFilter` 共用 —— 两处各写
+ * 一遍迟早分叉(第一版就漏了搜索行:它 hover 时膜不跟,留在上一个按钮的位置)。
+ *
+ * 行自己报而不是靠容器上的事件委托:行最清楚自己在哪儿,`offsetTop` 是布局坐标、
+ * 不受滚动影响。清除挂在 `.nav` 那一层的 `onPointerLeave` 上。
+ */
+function placeNavVeil(e: ReactPointerEvent<HTMLElement>): void {
+  const row = e.currentTarget
+  const veil = row.closest('[data-testid="expose-nav"]')?.querySelector<HTMLElement>('[data-nav-veil]')
+  if (!veil) return
+  veil.style.transform = `translate3d(0, ${row.offsetTop}px, 0)`
+  veil.style.height = `${row.offsetHeight}px`
+  veil.setAttribute('data-on', '')
+}
+
 export function NavRow({
   icon: Icon,
   label,
@@ -380,10 +396,21 @@ export function NavRow({
       aria-haspopup={menuOpen === undefined ? undefined : 'menu'}
       aria-expanded={menuOpen}
       onClick={onClick}
+      /*
+       * **薄膜落点由行自己报**(2026-10-27,用户:「这几个按钮的 hover 也要跟 item 一样有
+       * 薄膜」)。与会话行同一个写法:行最清楚自己在哪儿,`offsetTop` 是布局坐标、
+       * 不受滚动影响;直接写给这一格里的那块膜,绕开事件委托。
+       */
+      onPointerEnter={placeNavVeil}
     >
       <Icon className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
       <span className={s.label}>{label}</span>
-      {hint}
+      {/*
+        * **快捷键只在 hover 时出现**(2026-10-26 用户:「按键似乎是常驻显示的」)。
+        * 包一层是为了让「显不显」由这一行自己的样式表管(提示节点由调用方经 i18n 给,
+        * 它的类在别的样式表里)。
+        */}
+      {hint ? <span className={s.hintSlot}>{hint}</span> : null}
     </ButtonBase>
   )
 }
@@ -458,10 +485,17 @@ export function NavFilter({
    */
   return (
     <div className={query ? s.keptRow : undefined}>
-      <ButtonBase className={query ? s.keptMain : s.row} data-testid="expose-search-row" onClick={onOpen}>
+      <ButtonBase
+        className={query ? s.keptMain : s.row}
+        data-testid="expose-search-row"
+        /* 带词那一档是**输入框形态**,不是一行;那时光标在里面,不该再落一块薄膜。 */
+        onPointerEnter={query ? undefined : placeNavVeil}
+        onClick={onOpen}
+      >
         <Search className={s.glyph} strokeWidth={1.75} aria-hidden="true" />
         <span className={s.label}>{query ? t('expose.filterChip', { query }) : (label ?? t('expose.searchRow'))}</span>
-        {!query && hint}
+        {/* 搜索行的快捷键与其余功能行同一条规矩:**hover 才出现**(包一层 `hintSlot`)。 */}
+        {!query && hint ? <span className={s.hintSlot}>{hint}</span> : null}
       </ButtonBase>
       {query && (
         <IconButton

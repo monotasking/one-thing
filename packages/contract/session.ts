@@ -238,6 +238,11 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: sessionIdInput,
       output: z.array(permissionCardSchema),
     },
+    statuses: {
+      description: '一批会话此刻的状态(会话列表每一行那一格用):running 是「有一条分支正在跑这一轮」,pendingPermissions 是「几张授权卡在等你」,lastRunOutcome 是上一轮的结局(completed / failed / aborted;从没跑过为 null)。status 方法与它逐字同源(session-commands 的 status()),批量只为省请求:一条会话一发的版本见扩展 api 的 sessions.status。查不到的 id 不在结果里(不报错 —— 列表里刚删掉的那条不该让整页失败)。上限 200 条',
+      input: z.object({ sessionIds: z.array(z.string().min(1)).max(200) }),
+      output: z.custom<Record<string, SessionStatus>>(),
+    },
     inFlight: {
       description: '一条分支(branchId 不给 = 根分支)在飞那一轮还没结束的块(断线重连补半截回复):每块的 text 是已经经 part.chunk 发出去的文字(还攒在 16ms 批里没发的不算),seq 是最后发出的那一批的 seq;之后到的 part.chunk 帧 seq 不大于它的丢掉、正好大一的接上,拼起来就是全文。还没发出过一批的块不列;块结束后不再列(全文在账本里:文字与思考在 part/end,工具参数在 toolCall/call)',
       input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),

@@ -1,10 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
-import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
+import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, Search, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { usePanelVisibility } from '../../content/visibility'
 import { sessionRefOf } from '../../content/session-ref'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
+import { refreshSessionStatuses, usePresenceOf } from '../../data/session-status'
+import { PREVIEW_DELAY_MS, SessionPreview } from './SessionPreview'
 import type { SessionSidebarBackend, SidebarCard } from '../../data/sessions-sidebar'
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
@@ -153,6 +155,17 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const complete = useStore(backend.store, (st) => st.complete)
   const error = useStore(backend.store, (st) => st.error)
   const cards = useStore(backend.store, (st) => st.cards)
+  /*
+   * **首屏先把状态问一次**(2026-10-27)。列表摊开之后各行的光弧 / 徽章才有东西可画 ——
+   * 不先问,第一帧全是安静的,直到某条会话恰好记了一条 `run/*`。
+   * 只问**屏幕上这批**(最多 200 条,`refreshSessionStatuses` 自己封顶):状态是装饰,
+   * 不值得为它在冷载时发一轮全量请求。
+   */
+  const cardIdsKey = useMemo(() => [...cards.keys()].join('\u0000'), [cards])
+  useEffect(() => {
+    if (!cardIdsKey) return
+    void refreshSessionStatuses(cardIdsKey.split('\u0000'))
+  }, [cardIdsKey])
   const dirs = useStore(backend.store, (st) => st.dirs)
   const threads = useStore(backend.store, (st) => st.threads)
 
@@ -203,9 +216,20 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (of) useSessionSidebarUi.getState().rememberOpen(of, currentSessionId)
   }, [currentSessionId, cards])
 
-  // 选中 = 聊天区在看的那一条;看的是线程时选中它的项目(线程不进侧栏)。
+  /*
+   * 选中 = 聊天区在看的那一条。
+   *
+   * **先看它自己在不在列表里**(2026-10-27,用户:「我在 bugfix 这个会话里,active 却
+   * 落在另一个 item 上」)。原来这里无条件取 `parentId` —— 那条规矩来自「线程不进
+   * 侧栏,所以选中它的项目」;但现在项目下的线程**就在列表里**(`start-electron` 那一组
+   * 底下那几行),于是你在 bugfix 里打字、列表亮的却是父项目,而 bugfix 自己一声不响。
+   *
+   * 判据:**这条会话自己能上屏,就选它自己**;它不在(项目还没展开、或它被折叠起来)
+   * 才退到父项目 —— 那时也确实是那个组在你眼前。
+   */
   const selectedId = useMemo(() => {
     if (!currentSessionId) return null
+    if (cards.has(currentSessionId)) return currentSessionId
     return cards.get(currentSessionId)?.parentId ?? currentSessionId
   }, [currentSessionId, cards])
 
@@ -226,6 +250,35 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   /* ── 键盘 ──────────────────────────────────────────────────────────── */
 
   const nodes = useMemo(() => visibleNodes(mode, chat, projects, coding, collapsed), [mode, chat, projects, coding, collapsed])
+  /*
+   * **收起态的指纹**(2026-10-27,用户:「组收起来之后 active 的颜色还在那儿」)。
+   *
+   * 选中那块膜的定位挂在 `useLayoutEffect([selectedId, treeRef])` 上 —— 收起一个组
+   * 不改 `selectedId`、也不换 `treeRef`,所以那一格**根本不会重跑**,膜就留在原处:
+   * 底下的行已经不在了,颜色却还挂在屏幕上,压到下一个组上。
+   * 把「哪些组收着」揉成一个字符串递下去,收起 / 展开都会让 effect 重算一次。
+   */
+  const collapseKey = useMemo(
+    () => Object.entries(collapsed).filter(([, v]) => v).map(([k]) => k).sort().join('|'),
+    [collapsed],
+  )
+  /*
+   * **列表顺序的指纹**(2026-10-27,用户:发一条消息之后组跑到上面,「active 在哪儿放着
+   * 呢」)。选中那块膜的定位只认 `selectedId` / 折叠态 —— 而**重排**这两样一个都不改:
+   * 行被挪到别的 y 坐标上,膜还钉在旧的 y 上,于是它挂在一条不相干的会话旁边。
+   *
+   * 顺序一变就重算一次。`selectedId` 没变、只是位置变了,这正是之前所有「膜不跟」的
+   * bug 的同一个根:**effect 的依赖里没有「布局变了」这件事**。
+   */
+  const listOrderKey = useMemo(
+    () =>
+      [chat, projects, coding]
+        .flatMap((part) =>
+          Array.isArray(part) ? part.flatMap((p) => ('rows' in p ? p.rows.map((r) => r.id) : [])) : [],
+        )
+        .join('|'),
+    [chat, projects, coding],
+  )
   const activeTree = mode === 'chat' ? chatTreeRef : codingTreeRef
   const keyboardActive = focusVisible && activeId !== null ? activeId : null
   const activeNode = keyboardActive === null ? null : (nodes.find((node) => node.id === keyboardActive) ?? null)
@@ -240,6 +293,11 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const enterRow = useCallback((sessionId: string) => {
     useSessionSidebarUi.getState().setActive(sessionId, false)
     useExposeStore.getState().enterSession(sessionId)
+    /*
+     * **一进另一条会话就把预览卡收掉**(2026-10-27,用户:「切换了一个会话,preview 还在」)。
+     * 走全局信号而不是各行的 `active`:指针可能停在这一行没动,行自己察觉不到。
+     */
+    useSessionSidebarUi.getState().closePreviews()
   }, [])
 
   const restingTarget = useCallback(() => {
@@ -452,9 +510,38 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
         <div {...scopeProps} className={s.view} onKeyDown={onTreeKey} data-testid="session-sidebar" data-mode={mode}>
           <AutoFocusSearch />
           <SidebarRetract />
-          {!headerInStrip && <SessionModeTabs placement="inline" />}
+          {/*
+            * **工具条**(2026-10-26 用户第三次拍板:「switch 必须放在右边」)。
+            *
+            * 上一版把 switch 推在右上角,右边没有任何东西与它成行,读起来像一个悬空的控件;
+            * 再上一版推去左边对齐图标列,又变成「它为什么站在这儿」。
+            * 这一版按他的要求留在右边,并在**同一行的左端**配了两颗「对整个列表的操作」
+            * (搜索、新建)——一行里左右有呼应,功能行于是只剩「添加工作目录」这类**建东西**的行。
+            */}
+          <div className={s.toolbar} data-testid="session-toolbar">
+            {/* 左端**留空**(2026-10-26 用户:「switch 左边我有其他东西要放」);这一行只放右端的模式开关。 */}
+            <SessionModeTabs placement="inline" />
+          </div>
           {/* 功能行:与会话行同形同高、图标落在同一条竖线上(样例页方案一)。 */}
-          <div className={s.nav} data-testid="expose-nav">
+          <div
+            className={s.nav}
+            data-testid="expose-nav"
+            /*
+             * **离开这一格就把膜收掉**(2026-10-27,用户:「鼠标都移走了,hover 为什么还在」)。
+             * 落点在每行的 `onPointerEnter` 里报,清除必须挂在这一层 —— 行自己
+             * `onPointerLeave` 在「行 → 行」之间移动时会先灭后亮,闪一下。
+             */
+            onPointerLeave={(e) => {
+              e.currentTarget.querySelector<HTMLElement>('[data-nav-veil]')?.removeAttribute('data-on')
+            }}
+          >
+            {/*
+              **功能行也用同一块薄膜**(2026-10-27 用户:「New session / add working folder /
+              search 这些按钮的 hover 也要跟 item 一样有薄膜动画」)。
+              它们不在滚动树里,所以单独一块:同一套写法(绝对定位 + `translate3d`,
+              行自己 `onPointerEnter` 报落点),只是基准是这一格。
+            */}
+            <div className={s.navVeil} data-nav-veil="" aria-hidden="true" />
             {mode === 'chat' ? (
               <NavRow icon={SquarePen} label={t('sessionSidebar.newChat')} hint={newHint} testId="expose-new-session" onClick={onNew} />
             ) : (
@@ -503,6 +590,9 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               mode="chat"
               shown={mode === 'chat'}
               treeRef={chatTreeRef}
+              selectedId={selectedId}
+              collapseKey={collapseKey}
+              orderKey={listOrderKey}
               activeId={mode === 'chat' ? keyboardActive : null}
               onPointerOver={onTreePointerOver}
               label={t('sessionSidebar.modeChat')}
@@ -527,6 +617,9 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               mode="coding"
               shown={mode === 'coding'}
               treeRef={codingTreeRef}
+              selectedId={selectedId}
+              collapseKey={collapseKey}
+              orderKey={listOrderKey}
               activeId={mode === 'coding' ? keyboardActive : null}
               onPointerOver={onTreePointerOver}
               label={t('sessionSidebar.modeCoding')}
@@ -670,6 +763,9 @@ function SidebarTree({
   mode,
   shown,
   treeRef,
+  selectedId,
+  collapseKey,
+  orderKey,
   activeId,
   label,
   onPointerOver,
@@ -678,12 +774,119 @@ function SidebarTree({
   mode: SidebarMode
   shown: boolean
   treeRef: RefObject<HTMLDivElement | null>
+  /** 当前会话(那行 `aria-selected`),选中那块膜的落点。 */
+  selectedId: string | null
+  /** 收起态的指纹;它一变就要重新给选中那块膜定位(行可能已经不在了)。 */
+  collapseKey: string
+  /** 列表顺序的指纹;它一变(发消息重排、新建、删除)就要重新给选中那块膜定位。 */
+  orderKey: string
   activeId: string | null
   label: string
   onPointerOver: (e: ReactPointerEvent<HTMLElement>) => void
   children: ReactNode
 }) {
   const activeDom = activeId === null ? undefined : isHeadId(activeId) ? `expose-section-${activeId}` : `expose-row-${activeId}`
+  /*
+   * ── 两块薄膜(2026-10-27)────────────────────────────────────────────────
+   *  · `hoverVeil` 跟指针跑:一块 28px 高的底从上一行**滑**到下一行(160ms),
+   *    而不是每行自己的 `:hover` 那样「一格一亮一格一灭」;
+   *  · `activeVeil` 是选中那一块,换选中时**滑过去**(220ms) —— 它比 hover 慢一档,
+   *    因为它是「落定」,不是「跟随」。
+   *
+   * 两者都只动 `transform`(合成层),不碰布局 —— 这一点是硬要求:列表这边刚刚
+   * 因为重排卡过一次(切会话时 588ms 长任务),hover 动画不能再添一份布局开销。
+   */
+  const hoverVeil = useRef<HTMLDivElement>(null)
+  /* hover 那块:跟指针。只动 transform。 */
+  const moveHoverVeil = useCallback(
+    (el: Element | null) => {
+      const tree = treeRef.current
+      const veil = hoverVeil.current
+      if (!tree || !veil) return
+      if (!el) {
+        veil.removeAttribute('data-on')
+        return
+      }
+      const rect = el.getBoundingClientRect()
+      /*
+       * **看不见的行不落位**(2026-10-27,用户:「组收起来之后,active 的颜色会覆盖到
+       * 别的元素上」)。收起的那一组里,行要么被卸载、要么 `display: none` —— 后者
+       * `getBoundingClientRect()` 全是 0,`top` 于是算成 0 或一个乱值,膜就被摆到
+       * 列表顶上,盖在别的组上面。宽高为 0 = 没有可覆盖的地方,直接收起。
+       */
+      if (rect.width === 0 || rect.height === 0) {
+        veil.removeAttribute('data-on')
+        return
+      }
+      /*
+       * **加回滚动量**(2026-10-27,用户截图:膜比目标行低了两行)。
+       * 两个 rect 相减是**视口**里的差,而这块膜是 `position: absolute` 长在
+       * **滚动内容**里的 —— 列表滚过 48px 之后,视口差只有 108,内容坐标却是
+       * 108 + 48。少了这一项,膜就停在下面两行的位置上。
+       */
+      const top = Math.round(rect.top - tree.getBoundingClientRect().top + tree.scrollTop)
+      veil.style.transform = `translate3d(0, ${top}px, 0)`
+      /*
+       * **高度跟着那条走**(2026-10-27)。节头 26、会话行 28 —— 从前这块膜写死
+       * `--expose-row-h`,悬停到节头上时会多出 2px 盖到下一行,看起来像「膜没对准」。
+       * 一次 hover 只写一次高度,不是每帧,代价可以忽略。
+       */
+      veil.style.height = `${Math.round(rect.height)}px`
+      /* CSS 读的是 `[data-on]`(两格选中膜共用同一条规则),不是 class。 */
+      veil.setAttribute('data-on', '')
+    },
+    [treeRef],
+  )
+
+  /* 选中那块:换一行 = 旧格淡出、新格淡入。不位移。**跟的是当前会话**(`aria-selected`),不是键盘位。 */
+  /*
+   * **选中底已经不在这一层了**(2026-10-27,用户:「active 不就该是这个元素自己的吗」)。
+   *
+   * 它曾经是两块绝对定位的膜,由 JS 追着「当前会话那一行」的 `offsetTop` 跑 ——
+   * 于是每出现一种新情况(收起组、发消息重排、滚动)就要补一次依赖,而漏掉一次
+   * 屏幕上就是「颜色挂在一条不相干的会话旁边」。
+   *
+   * 现在它回到 `.row[aria-selected='true']` 的 background:元素在哪,底就在哪,
+   * 天生一体、无同步可做。切换时旧行淡出、新行淡入(各 120ms),就是选的 A 方案。
+   */
+
+  /*
+   * hover 那块膜的落点。**已选中的那条不叠 hover 底**(2026-10-27 用户):
+   * 「我在哪儿」不该被「我要去哪儿」盖住 —— 那两句话指的是同一个地方时,
+   * 再亮一层只会让人以为选中变了。⋯ 按钮照常出现(它不走这条路)。
+   */
+  const handlePointerOver = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      onPointerOver(e)
+      /*
+       * **节头也要亮**(2026-10-27 用户:「工作目录里第一个 session item 没有薄膜」)——
+       * 那个位置上坐的是 `Projects` 那一行**节头**,它是 `role="treeitem"`,但**没有
+       * `data-session-id`**(它不是会话)。从前这里只认 `[data-session-id]`,于是它
+       * hover 时只有自己那颗箭头按钮亮,没有一点「膜」。
+       */
+      const row = (e.target as HTMLElement | null)?.closest?.('[role="treeitem"]')
+      const veil = hoverVeil.current
+      /*
+       * **当前会话那条不亮 hover 膜**。判据读行上的 `aria-selected`(渲染结果)。
+       * 这里除了不移动,还**把不透明度写成 inline 0** —— 只靠撤 `data-on` 那一下
+       * 实测拦不住(会有别的 pointerover 把它又点亮),inline 优先级最高,是硬保证。
+       */
+      if (!row || row.getAttribute('aria-selected') === 'true') {
+        moveHoverVeil(null)
+        if (veil) veil.style.opacity = '0'
+        return
+      }
+      if (veil) veil.style.opacity = ''
+      moveHoverVeil(row)
+    },
+    [moveHoverVeil, onPointerOver],
+  )
+
+  const handlePointerLeave = useCallback(() => {
+    moveHoverVeil(null)
+    leaveSessionRow()
+  }, [moveHoverVeil])
+
   return (
     <div
       className={`${tree.scroll} ${s.list}`}
@@ -699,9 +902,11 @@ function SidebarTree({
         tabIndex={0}
         aria-label={label}
         aria-activedescendant={activeDom}
-        onPointerOver={onPointerOver}
-        onPointerLeave={leaveSessionRow}
+        onPointerOver={handlePointerOver}
+        onPointerLeave={handlePointerLeave}
       >
+        {/* 一块底:跟指针滑动的那块。**选中底不在这里** —— 它是行自己的 background。 */}
+        <div ref={hoverVeil} className={s.hoverVeil} aria-hidden="true" data-hover-veil="" />
         {children}
       </div>
     </div>
@@ -887,6 +1092,9 @@ const ProjectSectionView = memo(function ProjectSectionView({
         expanded={!collapsed}
         active={headActive}
         onToggle={onToggle}
+        /* 箭头贴名字后面(2026-10-26 用户:「右箭头应该贴在 projects 文本的后面,而且只有 hover 才看到」)。
+         * `SectionHead` 的 `.caret` 本来就是 `opacity: 0`,悬停 / 键盘走到 / 收起时才现 —— 与目录组头同一形。 */
+        caret="after-label"
       />
       {!collapsed && (
         <div className={tree.group} role="group" aria-labelledby={`expose-section-${PROJECTS_HEAD_ID}`}>
@@ -986,15 +1194,92 @@ const SidebarRowView = memo(function SidebarRowView({
   const { t } = hands
   const project = card.kind === 'project'
   const mark = project ? hands.projectMark : card.kind === 'chat' ? CHAT_MARK : card.pinned ? PINNED_MARK : CODING_MARK
-  // 项目的目录不占地方,悬停时提示里写全路径(样例页方案一)。
-  const tip = project && card.workdir ? card.workdir : undefined
+  /*
+   * **项目行不挂悬停提示**(2026-10-27 用户:「project 的 tooltip 给关掉」)。
+   * 从前这里给 project 挂了 `workdir` 的全路径(项目行里目录不占地方,提示补上)。
+   * 现在项目行是一个**分组头**:它自己不带可读的状态,悬停信息交给下方那几条线程,
+   * 一片浮出来的路径反而是噪音。
+   */
+  const tip = undefined
+  /*
+   * **这一条此刻在干什么**(2026-10-26):在跑 / 等你批准 / 等你回答 —— 读数来自全局事件流
+   * (`data/session-presence`),**一个钩子只订这一条会话那一格**,不订整张表。
+   */
+  const presence = usePresenceOf(card.id)
+  /*
+   * **悬停预览卡**(2026-10-26):指针停 400ms 才弹 —— 一路划过列表不该放烟花。
+   * 状态住在这一行里(它本来就是一个 memo 组件),弹与收只重渲这一行。
+   */
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /*
+   * **切会话之后的一段静默期**(2026-10-27)。只清 `anchor` 不够:点击会把指针重新落回
+   * 这一行(列表重渲、行位移都会再触发一次 `pointerenter`),400ms 后卡片自己又冒出来 ——
+   * 用户看到的就是「点了它还在」。所以在切换之后压一小段,期间 `onHoverStart` 直接不理。
+   * 500ms 比 PREVIEW_DELAY_MS(400)长一档:把「刚切完就重新弹」这一轮整个盖住。
+   */
+  const hoverSuppressedUntil = useRef(0)
+  const onHoverStart = useCallback((rect: DOMRect) => {
+    if (Date.now() < hoverSuppressedUntil.current) return
+    if (previewTimer.current) clearTimeout(previewTimer.current)
+    previewTimer.current = setTimeout(() => setAnchor(rect), PREVIEW_DELAY_MS)
+  }, [])
+  /*
+   * **离开行不立刻收**(2026-10-26):指针要从行走到卡片上,那 10px 的空隙里必然会先
+   * 触发一次「行 leave」。所以收起推迟 180ms —— 指针若进了卡片或桥,下面那两口会把它
+   * 取消掉;没进,180ms 后它自己消失(与「扫过一行不该弹卡片」同一条节奏)。
+   */
+  const onHoverEnd = useCallback(() => {
+    if (previewTimer.current) clearTimeout(previewTimer.current)
+    previewTimer.current = setTimeout(() => setAnchor(null), 180)
+  }, [])
+  /*
+   * **切换会话 = 收起预览卡**(2026-10-27,用户:「当我在切换 session 的时候,也要把这个
+   * session preview 给关掉」)。
+   *
+   * 为什么光靠 hover 收不住:指针停在 A 那一行不动,但焦点已经跳到 B —— A 的 preview
+   * 仍钉在屏幕上,而它描述的那条会话已经不是你在看的那条了。`active` 一变(不管是这一行
+   * 被选中还是被取消选中)就把卡片收掉。
+   *
+   * 不担心「刚点开又弹回来」:指针没动就不会再触发 `onHoverStart`,那 400ms 的定时器
+   * 不会重排。
+   */
+  /*
+   * **全局收卡信号**(2026-10-27)。两个来源都归到这里:
+   *  · `active` —— 键盘位换了(`⌘1/⌘2`、上下键),或这一行自己被选中/取消;
+   *  · `previewCloseToken` —— `enterRow` 等任何「换会话」的入口。
+   * 收的同时压一小段静默期:点击会让指针重新落回行上,不压就是「刚收起又弹出来」。
+   */
+  const closeToken = useSessionSidebarUi((st) => st.previewCloseToken)
+  useEffect(() => {
+    hoverSuppressedUntil.current = Date.now() + 500
+    if (previewTimer.current) {
+      clearTimeout(previewTimer.current)
+      previewTimer.current = null
+    }
+    setAnchor(null)
+  }, [active, closeToken])
+
+  const onPreviewEnter = useCallback(() => {
+    if (previewTimer.current) {
+      clearTimeout(previewTimer.current)
+      previewTimer.current = null
+    }
+  }, [])
+  useEffect(
+    () => () => {
+      if (previewTimer.current) clearTimeout(previewTimer.current)
+    },
+    [],
+  )
   return (
+    <>
     <SessionRow
       id={card.id}
       title={titleOf(card, t)}
+      presence={presence}
       kind="chat"
       projectName={null}
-      time={time}
       query={hands.query}
       depth={0}
       level={2}
@@ -1017,9 +1302,33 @@ const SidebarRowView = memo(function SidebarRowView({
       onRenameCancel={hands.onRenameCancel}
       mark={mark}
       light={light ? hands.lights[light] : null}
-      timeShown
       titleFaint={card.title === null}
       tip={tip}
+      onHoverStart={onHoverStart}
+      onHoverEnd={onHoverEnd}
     />
+    {/*
+      **浮层一次只允许一个**(2026-10-27,用户报「菜单和 preview 同时出现」)。
+      菜单开着的时候不画 preview —— 两片浮层叠在一起,鼠标在菜单上、卡片还在旁边亮着,
+      既分不清哪片接指针,也挡住了菜单下面那几行。
+    */}
+    {/*
+      两个条件:
+       · `!menuOpen` —— 浮层一次只允许一个(菜单开着时 preview 收起);
+       · `!project`  —— **项目行不出预览卡**(2026-10-27 用户:「project 的 preview 先关掉」)。
+         项目行是分组头,卡片里那几项(时间 / 目录 / 模型 / 渠道)说的是「这条会话」,
+         对它没有意义。
+    */}
+    {!menuOpen && !project && (
+    <SessionPreview
+      card={card}
+      presence={presence}
+      anchor={anchor}
+      time={time}
+      onEnter={onPreviewEnter}
+      onLeave={onHoverEnd}
+    />
+    )}
+    </>
   )
 })

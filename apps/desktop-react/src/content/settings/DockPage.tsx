@@ -11,6 +11,7 @@ import type {
   DockMagnifyLevel,
   DockSize,
   ShelfRail,
+  TabFace,
 } from '../../stage/types'
 import s from './Settings.module.css'
 
@@ -35,6 +36,16 @@ const DOCK_OPTIONS: Array<{ value: DockDisplay; labelKey: MessageKey }> = [
 const SHELF_RAIL_OPTIONS: Array<{ value: ShelfRail; labelKey: MessageKey }> = [
   { value: 'shown', labelKey: 'settings.shelfRailShown' },
   { value: 'hidden', labelKey: 'settings.shelfRailHidden' },
+]
+
+/**
+ * 檐上标签的两种画法(2026-10-26 定稿 v2)。**两行**:左架子一格、其他区域一格 ——
+ * 两个不同的取舍(左架子窄、要放得下更多格;顶栏与浮窗宽、要认得出是哪一格),
+ * 不该共用一格设置。
+ */
+const TAB_FACE_OPTIONS: Array<{ value: TabFace; labelKey: MessageKey }> = [
+  { value: 'icon', labelKey: 'settings.tabFaceIcon' },
+  { value: 'text', labelKey: 'settings.tabFaceText' },
 ]
 
 const EDGE_OPTIONS: Array<{ value: DockEdge; labelKey: MessageKey }> = [
@@ -72,6 +83,10 @@ export function DockPage() {
   const setDockDisplay = useStageStore((st) => st.setDockDisplay)
   const shelfRail = useStageStore((st) => st.shelfRail)
   const setShelfRail = useStageStore((st) => st.setShelfRail)
+  const shelfTabFace = useStageStore((st) => st.shelfTabFace)
+  const setShelfTabFace = useStageStore((st) => st.setShelfTabFace)
+  const paneTabFace = useStageStore((st) => st.paneTabFace)
+  const setPaneTabFace = useStageStore((st) => st.setPaneTabFace)
   const dockEdge = useStageStore((st) => st.dockEdge)
   const setDockEdge = useStageStore((st) => st.setDockEdge)
   const dockAlign = useStageStore((st) => st.dockAlign)
@@ -113,6 +128,32 @@ export function DockPage() {
           value={shelfRail}
           onChange={setShelfRail}
           label={t('settings.shelfRail')}
+        />
+      </div>
+
+      <div className={s.settingRow}>
+        <div>
+          <div className={s.settingRowLabel}>{t('settings.tabFaceShelf')}</div>
+          <div className={s.settingRowHint}>{t('settings.tabFaceShelfHint')}</div>
+        </div>
+        <Segmented
+          options={opts(TAB_FACE_OPTIONS)}
+          value={shelfTabFace}
+          onChange={setShelfTabFace}
+          label={t('settings.tabFaceShelf')}
+        />
+      </div>
+
+      <div className={s.settingRow}>
+        <div>
+          <div className={s.settingRowLabel}>{t('settings.tabFacePane')}</div>
+          <div className={s.settingRowHint}>{t('settings.tabFacePaneHint')}</div>
+        </div>
+        <Segmented
+          options={opts(TAB_FACE_OPTIONS)}
+          value={paneTabFace}
+          onChange={setPaneTabFace}
+          label={t('settings.tabFacePane')}
         />
       </div>
 

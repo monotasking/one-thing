@@ -1245,7 +1245,14 @@ export function usableExtent(side: ShelfSide, viewport: Viewport): number {
  * 空架子自己 `return null` 不进布局 = 0;收起来的只剩一条细梁;展开的才是厚度。
  */
 export function shelfExtentOf(shelf: ShelfState): number {
-  if ((shelf.tabs ?? []).length === 0) return 0
+  /*
+   * **「有没有东西」不能只看 `tabs`**(2026-10-26,用户报「右架子把中间覆盖掉」的病根):
+   * `tabs` 只收瓦,而架子上开着的常常是文件 / 目录 / 会话 —— 那些时候 `tabs` 是空的,
+   * 从前这里答 0(「这条边不占位」),于是共同预算把右架子当没开:
+   * 左架子能拖到 880、中列被压到 360(低于 480 的下限),屏幕上就是「中间被挤穿」。
+   */
+  const occupied = shelf.occupied ?? (shelf.tabs ?? []).length > 0
+  if (!occupied) return 0
   return shelf.collapsed ? SHELF_RAIL : shelf.thickness
 }
 

@@ -121,17 +121,37 @@ describe('落点几何:token 登记与判据镜像必须相等', () => {
   })
 
   /**
-   * **每格固定宽**(2026-10-09:「tab 的宽度不要随个数而变化」)。宽两档(`data-tab-wide`)
-   * 在 `soft` 档里也读同一格 `--tab-w` —— 这一条守着有人把「随内容」悄悄加回来。
+   * **文字档的宽贴内容**(2026-10-26 定稿 v2):`max-content`,夹在
+   * `--tab-w-min`(88)与 `--tab-max-w`(160)之间。
+   *
+   * 这条守着两件事:① 别把「每格硬宽 140」加回来(短名字旁边空一大截,用户「tab 很宽,
+   * 文字很短」);② 别把「可收缩」丢掉(条比一格还窄时溢出,✕ 被右端那两颗钮裁掉)。
+   * `line` 档不读它,那一条由 `Tabs` 自己的缺省档管。
    */
-  it('soft 档每格读 --tab-w,宽档也不例外', () => {
+  it('soft 文字档的宽:max-content + 88/160 的上下限', () => {
     const css = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
     const rule = /\.bar\[data-look='soft'\] \.tab,\s*\.bar\[data-look='soft'\] \.tab\[data-tab-wide\] \{[^}]*\}/.exec(css)
-    expect(rule, 'soft 档有那条定宽规则').toBeTruthy()
-    expect(rule?.[0]).toMatch(/width:\s*var\(--tab-w\)/)
+    expect(rule, 'soft 档有那条宽度规则').toBeTruthy()
+    expect(rule?.[0]).toMatch(/width:\s*max-content/)
+    expect(rule?.[0]).toMatch(/min-width:\s*var\(--tab-w-min\)/)
+    expect(rule?.[0]).toMatch(/max-width:\s*var\(--tab-max-w\)/)
+    expect(pxOf('tab-w-min')).toBeGreaterThan(0)
+  })
+
+  /** **图标档那一格**(32):定了档就得在 tokens 里登记,不然它悄悄退回文字档的宽。 */
+  it('soft 图标档:一格 32,不画 ✕', () => {
+    const css = readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), '../../ui/Tabs.module.css'),
+      'utf-8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = /\.bar\[data-look='soft'\]\[data-face='icon'\] \.tab \{[^}]*\}/.exec(css)
+    expect(rule, 'soft 档有图标那一档').toBeTruthy()
+    expect(rule?.[0]).toMatch(/width:\s*var\(--tab-icon-w\)/)
+    expect(css).toMatch(/\.bar\[data-look='soft'\]\[data-face='icon'\] \.tab \.close \{/)
+    expect(pxOf('tab-icon-w')).toBeGreaterThan(0)
   })
 
   /**

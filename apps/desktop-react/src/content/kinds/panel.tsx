@@ -1,6 +1,6 @@
 import { registerContentKind } from '../../workbench/kinds'
 import { PANEL_KIND } from '../../stage/panel-ref'
-import { findItem } from '../../stage/items'
+import { findItem, SESSIONS_ITEM_ID } from '../../stage/items'
 import { PANEL_HEADERS, renderContent } from '../index'
 import { t } from '../../i18n'
 import type { ContentRef } from '../../workbench/kinds'
@@ -61,6 +61,15 @@ registerContentKind(
     render: (ref, visibility) => renderContent(ref.key, visibility),
     // 自带的头也是逐瓦的事实:查 `PANEL_HEADERS` 那张表,查不到就照常画标签。
     stripHeader: (ref: ContentRef) => PANEL_HEADERS[ref.key],
+    /*
+     * **会话总览那枚「聊天 / 编程」钮钉在檐上**(2026-10-26,用户「打开目录之后它就被挤到
+     * 下面,请始终固定在顶上」)。它是这条瓦的**模式开关** —— 换了模式换的是这块瓦的列表,
+     * 不是「某一片叶此刻敢不敢露出头」,所以叶里开没开第二格与它无关。
+     *
+     * 只点名这一块瓦:别的自带头(待办、项目的看板)在叶里有多格时照旧退回正文顶上 ——
+     * 那几块的头说的是「这一格内容自己的事」,跟着格走才是对的。
+     */
+    stripHeaderPinned: (ref: ContentRef) => ref.key === SESSIONS_ITEM_ID,
   },
   import.meta.hot,
 )

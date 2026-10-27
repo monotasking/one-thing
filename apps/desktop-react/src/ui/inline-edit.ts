@@ -81,6 +81,19 @@ export interface InlineEditOptions {
   /** 失焦即取消。缺省 `false` —— 理由见文件头。 */
   cancelOnBlur?: boolean
   /**
+   * **失焦保护窗**(毫秒)。`cancelOnBlur` 打开之后,挂载后这么短的时间里的 blur
+   * **不算人点走的**。
+   *
+   * 为什么需要它(真机病历,`expose/components/SessionRename.tsx` 文件头那一大段):
+   * 「点重命名…」那一下,菜单卸载会做一次**响应链的结构性归还**(关掉什么,焦点回
+   * 打开它的地方) —— 焦点落到聊天输入框,刚挂上来的输入框当场 blur。那是**程序**
+   * 把焦点拿走的,不是人点走的;没有这道窗,「失焦即取消」会把整件事在一帧里吃掉
+   * (屏幕上一只框都没出现过)。
+   *
+   * 缺省 0 = 不设保护窗(密钥行那类不在响应链里的消费者照旧)。
+   */
+  blurGraceMs?: number
+  /**
    * 多行那一形(10-26 改了再发的编辑框立):`⇧↵` 换行、`↵` 落定。缺省 `false`(单行,`↵` 一律落定)。
    */
   multiline?: boolean
@@ -103,6 +116,7 @@ export function useInlineEdit({
   onCommit,
   onCancel,
   cancelOnBlur = false,
+  blurGraceMs = 0,
   multiline = false,
   selectOnFocus = true,
 }: InlineEditOptions): InlineEditProps {
@@ -118,6 +132,8 @@ export function useInlineEdit({
    * 一块没在编辑的面上按 Esc 不该被一个开在别处的原地编辑截胡。
    */
   const focused = useRef(false)
+  /* 挂载那一刻(`blurGraceMs` 的参照,判词见选项上的注释)。 */
+  const mountedAt = useRef(typeof performance === 'undefined' ? 0 : performance.now())
 
   useEffect(
     () =>
@@ -160,8 +176,10 @@ export function useInlineEdit({
 
   const onBlur = useCallback(() => {
     focused.current = false
+    /* 保护窗以内的 blur 是**程序**拿走的焦点(响应链归还),不是人点走的。 */
+    if (blurGraceMs > 0 && performance.now() - mountedAt.current < blurGraceMs) return
     cancelRef.current()
-  }, [])
+  }, [blurGraceMs])
 
   const onBlurOnly = useCallback(() => {
     focused.current = false

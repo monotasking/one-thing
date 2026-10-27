@@ -19,7 +19,8 @@ export function cardOf(row: SessionIndexRow): SessionCard {
   }
 }
 
-const SESSION_INDEX_VERSION = 3
+/* v4:2026-10-27 加了 `lastUserMessageAt`(排序键),老索引作废重建。 */
+const SESSION_INDEX_VERSION = 4
 
 interface SessionIndexFile {
   readonly version: number
@@ -40,8 +41,30 @@ export class SessionIndex {
     return new SessionIndex(storage, rows)
   }
 
+  /**
+   * **列表排序:按「用户最后一次发消息」,不是「账本最后一次被写」**(2026-10-27)。
+   *
+   * 病历:用户在两条会话之间来回处理事情,列表一直上下跳 —— 因为在 A 里没说话,A 也会
+   * 因为一条 `permission/waived`(工具被自动放行)或 `session/renamed` 而顶到最上面。
+   * 判据:`FoldedMeta.lastUserMessageAt`(只有 `message/user` 会推进它)。
+   *
+   * 还没开口的会话(新建)按 `createdAt` 兜底,否则它会掉到列表最底下 —— 而它正是
+   * 人最可能要写第一句的那一条。
+   */
   list(): SessionIndexRow[] {
-    return Object.values(this.rows).sort((a, b) => (b.meta.updatedAt ?? 0) - (a.meta.updatedAt ?? 0))
+    const key = (row: SessionIndexRow): number =>
+      row.meta.lastUserMessageAt ?? row.meta.createdAt ?? 0
+    /*
+     * 平局两把尺,依次:`updatedAt`(同一毫秒建出来的一批会话,「最近被碰过的」在前)、
+     * 最后 `id`(`Object.values` 的顺序随插入序变,两把都平的时候得有个铁定的次序,
+     * 否则同一份数据每次渲染可能换序 —— 那正是用户抱怨的「上下跳」)。
+     */
+    return Object.values(this.rows).sort(
+      (a, b) =>
+        key(b) - key(a) ||
+        (b.meta.updatedAt ?? 0) - (a.meta.updatedAt ?? 0) ||
+        a.meta.id.localeCompare(b.meta.id),
+    )
   }
 
   get(sessionId: string): SessionIndexRow | null {

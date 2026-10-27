@@ -12,24 +12,44 @@
  * 在一张按时间分节的列表里是六个一模一样的装饰。
  */
 .head {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
+  /*
+   * **不再粘顶**(2026-10-27 用户:「整个 sessions 的 item,hover 动画和 active 动画
+   * 都要和 session item 一样」)。
+   *
+   * 粘顶和「用列表那块薄膜」是**互斥**的:sticky 元素自己建一层层叠上下文,它的
+   * 不透明底(挡滚过的行)会盖住 `z-index: 0` 的薄膜 —— 要么节头看得见膜但会透出
+   * 滚过的行,要么粘顶但 hover 只能自己画一层不滑的底色。用户要的是**动画一致**,
+   * 所以选择让它和行一样当普通 item:滚动时节名会跟着走。
+   */
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  height: var(--expose-sec-h);
+  /*
+   * **和会话行同一个数**(2026-10-27 用户:「组头的高度和普通 item 不一样,调成一样」)。
+   * 读 `--sidebar-row-h` 而不是 `--expose-sec-h`:后者在 tokens 里写成
+   * `var(--expose-row-h)`,而那一格在侧栏根上被改写过(32 → 28),实测没有跟着走 ——
+   * 组头于是停在 32,比行高 4px,两块薄膜扫下来一眼就看出来不齐。
+   * `--sidebar-row-h` 是这一族**真正的产地**(`--expose-row-h` 在侧栏里也是它的别名)。
+   */
+  height: var(--sidebar-row-h);
   /* 上边距读一格**可被上游改写的** token:第一节不该在列表顶上再让 10
      (那是「节与节之间」的呼吸,顶上已经有滚动容器的内边距),所以
      `SessionTree.module.css` 的 `.section:first-child` 把 --expose-sec-lead
      重定义成 --sp-1。自定义属性会继承,于是这一条规则一个字都不用改 ——
      「第一节让多少」是**列表**的事,不是节头自己该知道的事。 */
   margin: var(--expose-sec-lead) 0 0;
+  /*
+   * **节名靠最左**(2026-10-27 用户:「group 没有 icon,对齐到标题反而奇怪;把工作目录
+   * 那条置在最左侧,不要给它留 icon 的空间」)。
+   *
+   * 半小时前这里是 32(会话行标题那条线)。那是因为我把「宽度不一样」读成了「文字
+   * 位置不一样」——其实两边的**可点区域**一直同宽(都是整行),真正别扭的是:节头
+   * 前面**没有字形**,却空出 16+8 那一格,看上去像少画了一个图标。
+   * 现在回到 8:节名从行的左内边距起笔,和会话行的**字形**共一条竖向起点。
+   */
   padding-inline: var(--sp-2);
   border-radius: var(--r-1);
-  /* 09-04 用户令「让它不透明」:粘顶时行从底下滚过不许透出来。颜色不是自己的,是
-     宿主那一层的(--surface-host),浮窗/舞台与边架各自声明,这里不猜。 */
-  background: var(--surface-host);
+  /* 底交给列表薄膜(2026-10-27):这里自己铺一层不透明的面,就会把 z-index: 0 的膜挡掉。 */
   font-size: var(--fs-meta);
   font-weight: 650;
   color: var(--text-3);
@@ -56,10 +76,7 @@
  * 背景不参与排版,无位移原则一格不动,而膜的浓度仍是全壳那一格 token。
  * 代价照记:背景**图层**不可插值,所以膜是当场出现的(墨色那一档仍走 --dur)。
  */
-.head:hover {
-  background-image: linear-gradient(var(--st-hover), var(--st-hover));
-  color: var(--text-2);
-}
+/* hover 由列表那块薄膜画(`SessionSidebar.module.css` 的 .hoverVeil)—— 它也会滑。 */
 
 /*
  * 键盘活动项:字色跟着抬一档。**环不在这里画** —— 它是载体 `active` 那一格

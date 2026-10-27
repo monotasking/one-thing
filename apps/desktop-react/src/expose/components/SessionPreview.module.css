@@ -1,0 +1,102 @@
+/*
+ * 悬停预览卡(2026-10-26)。它是 portal 到 body 的浮层 —— 定位由组件按锚点矩形给,
+ * 这里只管形:白面、一圈线、一层浮层影,与 `ui/Tooltip` 同一族,但装得下更多行。
+ */
+.card {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  width: 268px;
+  padding: var(--sp-3) var(--sp-3);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  box-shadow: var(--sh-2);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  /* 指针要能落上来(否则它只是一张图,鼠标一离开行就没了 —— 2026-10-26 用户报的正是这个)。 */
+  pointer-events: auto;
+  /* 进场用全仓那一段(唯一产地 `styles/motion.css`),不自写关键帧。 */
+  animation: var(--kf-float-in) var(--dur-enter) var(--ease-out);
+}
+
+/* 行与卡片之间那 10px:透明、只接指针(判词在组件的「桥」那一段)。 */
+.bridge {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  pointer-events: auto;
+}
+
+.title {
+  margin: 0 0 var(--sp-1);
+  color: var(--text-1);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 状态那一行:与行内那枚标记同一个语汇(在跑 / 等你)。 */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--text-1);
+}
+
+.stateMark {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  border-radius: 50%;
+  display: block;
+}
+
+.state[data-kind='running'] .stateMark {
+  /* 浓度与会话行那颗光弧同档(2026-10-27):尾端不取实色,取 62%。 */
+  border: var(--bw-1) solid color-mix(in srgb, var(--accent) 18%, transparent);
+  border-top-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  /* 与全仓 spinner / 会话行光弧同一段 keyframes、同一个速度(2026-10-27)。 */
+  /* 相位由 `ui/spin-clock` 的全局时钟写,不自转(2026-10-27)。 */
+  transform: rotate(var(--spin-angle, 0deg));
+}
+
+.state[data-kind='permission'] .stateMark,
+.state[data-kind='question'] .stateMark {
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+  box-shadow: inset 0 0 0 var(--bw-1) color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-2);
+  margin: var(--sp-2) 0 0;
+}
+
+.meta dt {
+  color: var(--text-3);
+  margin: 0;
+}
+
+.meta dd {
+  margin: 0;
+  color: var(--text-1);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-nano);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+  .state[data-kind='running'] .stateMark {
+    animation: none;
+  }
+}

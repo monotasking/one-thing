@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>会话列表 · hover 薄膜滑动（2026-10-27）</title>
+<style>
+:root{
+  --surface-0:#f5f4f1; --surface-1:#faf9f7; --surface-2:#ffffff;
+  --line-1:#e6e3dc; --text-1:#2b2a26; --text-2:#57544d; --text-3:#8a877f;
+  --accent:#007ACC; --warn:#c98a20; --warn-deep:#a06a12;
+  --row-h:28px; --shelf-w:279px; --veil:rgba(43,42,38,.06); --veil-strong:rgba(43,42,38,.1);
+}
+*{box-sizing:border-box}
+body{margin:0;padding:40px 32px 80px;background:var(--surface-0);color:var(--text-1);
+  font:13px/1.55 -apple-system,"SF Pro Text","PingFang SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1{font-size:19px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--text-3);font-size:12px;margin:0 0 30px}
+h2{font-size:13px;font-weight:600;margin:0 0 10px;color:var(--text-2)}
+.two{display:flex;gap:64px;flex-wrap:wrap}
+.cap{font-size:11px;color:var(--text-3);margin-top:10px;max-width:280px;line-height:1.6}
+kbd{font:inherit;font-size:11px;background:var(--surface-2);border:1px solid var(--line-1);
+  border-radius:4px;padding:1px 5px}
+
+.shelf{width:var(--shelf-w);background:var(--surface-1);border:1px solid var(--line-1);
+  border-radius:8px;padding:8px 0;position:relative;overflow:hidden}
+.head{padding:0 14px 8px;font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.04em;text-transform:uppercase}
+.list{position:relative;padding:0 2px}
+
+/* ── 行 ─────────────────────────────── */
+.row{height:var(--row-h);display:flex;align-items:center;padding:0 6px;border-radius:6px;
+  position:relative;z-index:1;cursor:default;color:var(--text-1)}
+.row .glyph{width:16px;flex:none;color:var(--text-3);display:grid;place-items:center;font-size:12px}
+.row .title{flex:1;min-width:0;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .act{width:24px;flex:none;display:grid;place-items:center;opacity:0;color:var(--text-3)}
+.row.hot .act{opacity:1}
+.row[aria-selected="true"]{background:var(--veil-strong)}   /* 选中是常驻的另一件事 */
+
+/* ── A：现在这一版 —— 每行自己的 :hover，瞬切 ── */
+.list.instant .row:hover{background:var(--veil)}
+.list.instant.hide-hover .row:hover{background:none}
+
+/* ── B：一块薄膜滑过去 ── */
+.veil{
+  position:absolute;left:2px;right:2px;top:0;height:var(--row-h);border-radius:6px;
+  background:var(--veil);z-index:0;opacity:0;pointer-events:none;
+  transform:translate3d(0,0,0);
+  transition:transform 160ms cubic-bezier(.22,.61,.36,1),opacity 120ms ease;
+  will-change:transform;
+}
+.list.slide .row:hover{background:none}
+.veil.on{opacity:1}
+
+/* section 头不参与 */
+.sec{height:26px;display:flex;align-items:center;padding:0 8px;color:var(--text-3);
+  font-size:11px;font-weight:600;letter-spacing:.03em;position:relative;z-index:1}
+</style>
+</head>
+<body>
+
+<h1>会话列表 · hover 薄膜</h1>
+<p class="sub">2026-10-27 · 指针在 item 之间移动时，高亮块滑过去，不是一格一格闪</p>
+
+<div class="two">
+
+  <!-- A -->
+  <div>
+    <h2>A · 现在（瞬切）</h2>
+    <div class="shelf">
+      <div class="head">Sessions</div>
+      <div class="list instant" id="instant">
+        <div class="sec">Today</div>
+        <div class="row"><span class="glyph">💬</span><span class="title">How to learn English</span><span class="act">⋯</span></div>
+        <div class="row"><span class="glyph">💬</span><span class="title">如何高效学习英文</span><span class="act">⋯</span></div>
+        <div class="row" aria-selected="true"><span class="glyph">⌨︎</span><span class="title">websocket</span><span class="act">⋯</span></div>
+        <div class="sec">Earlier</div>
+        <div class="row"><span class="glyph">💬</span><span class="title">微信 · o9cq800X</span><span class="act">⋯</span></div>
+        <div class="row"><span class="glyph">💬</span><span class="title">指标页的缓存策略</span><span class="act">⋯</span></div>
+        <div class="row"><span class="glyph">⌨︎</span><span class="title">请求授权 · 运行 npm test</span><span class="act">⋯</span></div>
+      </div>
+    </div>
+    <p class="cap">指针上下移动时，两块底**各自瞬亮瞬灭** —— 快划时看到的是闪烁。</p>
+  </div>
+
+  <!-- B -->
+  <div>
+    <h2>B · 薄膜滑过去</h2>
+    <div class="shelf">
+      <div class="head">Sessions</div>
+      <div class="list slide" id="slide">
+        <div class="veil" id="veil"></div>
+        <div class="sec">Today</div>
+        <div class="row"><span class="glyph">💬</span><span class="title">How to learn English</span><span class="act">⋯</span></div>
+        <div class="row"><span class="glyph">💬</span><span class="title">如何高效学习英文</span><span class="act">⋯</span></div>
+        <div class="row" aria-selected="true"><span class="glyph">⌨︎</span><span class="title">websocket</span><span class="act">⋯</span></div>
+        <div class="sec">Earlier</div>
+        <div class="row"><span class="glyph">💬</span><span class="title">微信 · o9cq800X</span><span class="act">⋯</span></div>
+        <div class="row"><span class="glyph">💬</span><span class="title">指标页的缓存策略</span><span class="act">⋯</span></div>
+        <div class="row"><span class="glyph">⌨︎</span><span class="title">请求授权 · 运行 npm test</span><span class="act">⋯</span></div>
+      </div>
+    </div>
+    <p class="cap">一块 28px 高的薄膜跟着指针**滑**到下一行（160ms，只动 <code>transform</code>）；离开列表时淡出。选中那条是另一块常驻的底，两者互不干扰。</p>
+  </div>
+
+</div>
+
+<h2 style="margin-top:36px">这里的三条规矩</h2>
+<div class="shelf" style="width:auto;max-width:660px;padding:16px">
+  <div style="font-size:12px;line-height:2;color:var(--text-2)">
+    <div><kbd>28</kbd> 薄膜高度固定 = 行高 —— 所以只动 <code>translateY</code>，进合成层，不触发布局。</div>
+    <div><kbd>160ms</kbd> <code>cubic-bezier(.22,.61,.36,1)</code>：起步快、落位缓，像被指针拖着走。</div>
+    <div>盖不过标题：薄膜 <code>z-index: 0</code>，行内容 <code>z-index: 1</code>。</div>
+    <div>节头（Today / Earlier）不亮，指针滑过它们时薄膜停在最后一行不动。</div>
+    <div>列表滚动时薄膜跟着行一起走（它绝对定位在列表容器里，不是 viewport）。</div>
+  </div>
+</div>
+
+<script>
+const list = document.getElementById('slide')
+const veil = document.getElementById('veil')
+const rows = [...list.querySelectorAll('.row')]
+
+function move(el) {
+  const lb = list.getBoundingClientRect()
+  const rb = el.getBoundingClientRect()
+  veil.style.transform = `translate3d(0, ${Math.round(rb.top - lb.top)}px, 0)`
+  veil.classList.add('on')
+  rows.forEach(r => r.classList.toggle('hot', r === el))
+}
+rows.forEach(r => r.addEventListener('pointerenter', () => move(r)))
+list.addEventListener('pointerleave', () => {
+  veil.classList.remove('on')
+  rows.forEach(r => r.classList.remove('hot'))
+})
+/* A 也标一下 ⋯，对齐观感 */
+document.querySelectorAll('#instant .row').forEach(r => {
+  r.addEventListener('pointerenter', () => r.classList.add('hot'))
+  r.addEventListener('pointerleave', () => r.classList.remove('hot'))
+})
+</script>
+</body>
+</html>

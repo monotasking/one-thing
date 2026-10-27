@@ -127,7 +127,8 @@
   border: var(--spinner-w) solid var(--line-1);
   border-top-color: var(--accent);
   border-radius: var(--r-full);
-  animation: var(--kf-spin) var(--dur-spin) linear infinite;
+  /* 相位由 `ui/spin-clock` 的全局时钟写,不自转(2026-10-27)。 */
+  transform: rotate(var(--spin-angle, 0deg));
 }
 
 /* 关键帧 spin 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。
