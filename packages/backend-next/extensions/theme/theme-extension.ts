@@ -1,9 +1,9 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { ContractError } from '@onething/contract/contract-define'
-import { THEME_ERRORS, themeContract, type ThemeColors, type ThemeMode, type ThemeState } from '@onething/contract/theme'
+import { THEME_ACCENT_PRESETS, THEME_ERRORS, themeContract, type ThemeColors, type ThemeMode, type ThemeState } from '@onething/contract/theme'
 import { defineExtension, invalidInput, type ExtensionDefinition } from '@onething/backend-next/extension'
-import { accentOverrides } from './theme-accent.js'
+import { ACCENT_PRESET_COLORS, accentOverrides } from './theme-accent.js'
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, findBuiltinTheme, themeHasMode, themeSummaryOf, themeVariables } from './theme-catalog.js'
 import { THEME_SETTINGS_VERSION, themeSettingsSchema, type ThemeSettings } from './theme-settings.js'
 
@@ -35,7 +35,7 @@ export const themeExtension: ExtensionDefinition = defineExtension({
     const settings = (): ThemeSettings => api.settings.get<ThemeSettings>()
     api.settings.onChange(() => api.signals.emit('theme.changed', stateOf(settings())))
     const routes = new Hono()
-    routes.post('/api/theme/list', zValidator('json', themeContract.queries.list.input, invalidInput), (c) => c.json({ themes: BUILTIN_THEMES.map(themeSummaryOf) }))
+    routes.post('/api/theme/list', zValidator('json', themeContract.queries.list.input, invalidInput), (c) => c.json({ themes: BUILTIN_THEMES.map(themeSummaryOf), accents: THEME_ACCENT_PRESETS.map((id) => ({ id, ...ACCENT_PRESET_COLORS[id] })) }))
     routes.post('/api/theme/state', zValidator('json', themeContract.queries.state.input, invalidInput), (c) => c.json(stateOf(settings())))
     routes.post('/api/theme/colors', zValidator('json', themeContract.queries.colors.input, invalidInput), (c) => c.json(colorsOf(settings(), c.req.valid('json').mode)))
     routes.post('/api/theme/set', zValidator('json', themeContract.commands.set.input, invalidInput), async (c) => {

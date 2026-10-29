@@ -51,9 +51,12 @@ describe('从没存过时', () => {
     expect(await theme.queries.state({})).toEqual({ preference: 'system', lightThemeId: 'flexoki', darkThemeId: 'flexoki', accent: 'theme' })
   })
 
-  it('列表是十八套内置主题,和旧后端一样', async () => {
+  it('列表是十八套内置主题,和旧后端一样;另带七种强调色预设在两档的颜色', async () => {
     const { theme } = await open()
-    expect((await theme.queries.list({})).themes).toEqual(golden.list)
+    const listed = await theme.queries.list({})
+    expect(listed.themes).toEqual(golden.list)
+    expect(listed.accents.map((row) => row.id)).toEqual(['blue', 'purple', 'green', 'orange', 'pink', 'cyan', 'red'])
+    expect(listed.accents[1]).toEqual({ id: 'purple', ...ACCENT_PRESET_COLORS.purple })
   })
 
   it('两档颜色表都和旧后端的 flexoki 逐键相等', async () => {
