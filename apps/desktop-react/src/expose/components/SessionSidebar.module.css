@@ -146,8 +146,8 @@
   opacity: 0;
   background: var(--st-hover);
   transition:
-    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    opacity 120ms var(--ease);
+    transform var(--dur-nav-veil) cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity var(--dur) var(--ease);
   will-change: transform;
 }
 
@@ -271,8 +271,8 @@
   z-index: 0;
   opacity: 0;
   transition:
-    transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    opacity 120ms var(--ease);
+    transform var(--dur-nav-veil) cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity var(--dur) var(--ease);
   will-change: transform;
 }
 

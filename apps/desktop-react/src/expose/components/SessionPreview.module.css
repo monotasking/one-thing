@@ -2,7 +2,7 @@
  * 悬停预览卡(2026-10-26)。它是 portal 到 body 的浮层 —— 定位由组件按锚点矩形给,
  * 这里只管形:白面、一圈线、一层浮层影,与 `ui/Tooltip` 同一族,但装得下更多行。
  */
-.card {
+.preview {
   position: fixed;
   z-index: var(--z-dropdown);
   width: 268px;
@@ -93,7 +93,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card {
+  .preview {
     animation: none;
   }
   .state[data-kind='running'] .stateMark {

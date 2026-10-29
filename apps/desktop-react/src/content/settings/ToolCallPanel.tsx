@@ -14,6 +14,7 @@ import {
 import { ChevronDown, ChevronRight } from '../../components/icons'
 import { useT, type TFn } from '../../i18n'
 import { Button } from '../../ui/Button'
+import { ButtonBase } from '../../ui/ButtonBase'
 import { Select, type SelectOption } from '../../ui/Select'
 import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
@@ -321,8 +322,7 @@ function ConsumerRow({
 
   return (
     <div className={s.consumer} data-testid={`tool-call-consumer-${consumer.id}`}>
-      <button
-        type="button"
+      <ButtonBase
         className={s.consumerHead}
         aria-expanded={expanded}
         onClick={onToggle}
@@ -332,7 +332,7 @@ function ConsumerRow({
         <span className={s.consumerLabel}>{consumer.label}</span>
         <span className={s.consumerSummary}>{`${where} · ${thinkingLabel}`}</span>
         <span className={s.source}>{sourceLabel}</span>
-      </button>
+      </ButtonBase>
       {expanded ? (
         <div className={s.consumerBody}>
           {consumer.description !== null ? <div className={s.note}>{consumer.description}</div> : null}

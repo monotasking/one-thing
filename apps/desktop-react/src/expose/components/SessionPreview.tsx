@@ -106,7 +106,7 @@ export function SessionPreview({
       )}
       <div
         ref={ref}
-        className={s.card}
+        className={s.preview}
         role="tooltip"
         data-testid="session-preview"
         onPointerEnter={onEnter}

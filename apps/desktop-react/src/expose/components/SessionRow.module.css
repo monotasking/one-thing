@@ -67,7 +67,7 @@
  */
 .row[aria-selected='true'] {
   background: var(--st-sel);
-  transition: background-color 120ms var(--ease);
+  transition: background-color var(--dur) var(--ease);
 }
 /*
  * 形态字形。**每一行都有这一格**(09-13 对齐律 §8 第 2 条)。
@@ -343,7 +343,7 @@
    * `opacity: 1` —— 于是 hover 时圆环/徽章和三个点一起画在同一处,读起来是一坨。
    * 现在 hover 把状态让掉。**只动 opacity**:这一格常驻 16px,几何一格不动。
    */
-  transition: opacity 120ms var(--ease);
+  transition: opacity var(--dur) var(--ease);
 }
 
 .row:hover .presence,

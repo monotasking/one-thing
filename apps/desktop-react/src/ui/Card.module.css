@@ -64,6 +64,7 @@
 
 .titleWithHelp > .title {
   flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* 标题右侧那一格弱色注(UsageCard 的缓存时刻 / CredentialPool 的读数)。 */

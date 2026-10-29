@@ -111,11 +111,6 @@
   background: var(--st-hover);
 }
 
-.consumerHead:focus-visible {
-  outline: var(--focus-ring-w) solid var(--focus-ring-color);
-  outline-offset: calc(-1 * var(--focus-ring-w));
-}
-
 .chevron {
   width: 14px;
   height: 14px;

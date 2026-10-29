@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown } from '../../components/icons'
 import { Button } from '../../ui/Button'
+import { ButtonBase } from '../../ui/ButtonBase'
+import { Tooltip } from '../../ui/Tooltip'
 import { Diff } from '../../content/blocks/kinds/diff/Diff'
 import { parseUnifiedDiff, type ParsedDiff } from '../../content/blocks/kinds/diff/parse'
 import type { Ask } from './fixtures'
@@ -37,21 +39,20 @@ export function PermissionRequest({ ask }: { ask: Ask }) {
     <div className={s.region}>
       {hasDiff ? (
         <>
-          <button
-            type="button"
+          <ButtonBase
             className={s.head}
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
-            <span className={s.path} title={ask.path}>
-              {ask.path}
-            </span>
+            <Tooltip content={ask.path}>
+              <span className={s.path}>{ask.path}</span>
+            </Tooltip>
             <span className={s.stat}>
               <span className={s.statAdd}>+{ask.add}</span>
               <span className={s.statDel}>−{ask.del}</span>
             </span>
             <ChevronDown className={s.caret} data-open={open || undefined} aria-hidden="true" />
-          </button>
+          </ButtonBase>
           {open && <DiffBlock diff={ask.diff!} file={ask.path ?? ''} />}
         </>
       ) : (

@@ -21,4 +21,3 @@
 # —— 一块空占位本来就没有内容宽度要守,补上即结清。今天 3 条。
 src/components/StageOverlay.module.css .title
 src/content/NotificationsPanel.module.css .spacer
-src/content/blocks/kinds/diff/Diff.module.css .text
