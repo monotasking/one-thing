@@ -12,7 +12,7 @@
   flex: none;
   padding: 0;
   border: none;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-item);
   background: transparent;
   color: var(--text-3);
   /* 四态各换一格,三个属性同吃 --dur:换档时一起听(动效档纪律)。 */

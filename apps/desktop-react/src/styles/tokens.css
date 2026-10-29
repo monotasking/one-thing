@@ -22,10 +22,10 @@
   --r-3: calc(var(--radius-root) * 1.4);
   --r-full: 999px;
   --r-item: calc(var(--radius-root) * 0.6);
-  --r-ctl: calc(var(--radius-root) * 0.6);
+  --r-ctl: calc(var(--radius-root) * 0.8);
   --r-field: calc(var(--radius-root) * 0.8);
-  --r-check: calc(var(--radius-root) * 0.6);
-  --r-pop: var(--radius-root);
+  --r-check: calc(var(--radius-root) * 0.4);
+  --r-pop: calc(var(--radius-root) * 0.8);
   --r-modal: calc(var(--radius-root) * 1.4);
 
   --ctl-h-sm: 32px;
@@ -37,7 +37,7 @@
   --ctl-fw: 500;
   --field-fs: var(--fs-label);
   --field-gap: var(--sp-2);
-  --item-h: 30px;
+  --item-h: var(--ctl-h-sm);
   --item-px: var(--sp-2);
   --item-gap: var(--sp-2);
   --item-fs: 14px;

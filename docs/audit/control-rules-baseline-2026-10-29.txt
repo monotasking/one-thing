@@ -33,7 +33,6 @@
 --icon-sm
 --icon-xs
 --item-fs
---item-h
 --menu-section-h
 --menu-w
 --open-dot
