@@ -601,6 +601,7 @@
    * 数字框装得下三位数加上下箭头的余量;行里它们是不弯腰的那一件,左边的名字先截。 */
   --settings-field-text-w: 200px;
   --settings-field-number-w: 96px;
+  --settings-font-select-w: 200px;
   --row-h: 28px;
 
   /* ── L2 会话总览 Exposé 几何(09-04 方向 A「档案」:三块面 + 一张树)───────
@@ -2479,10 +2480,15 @@
   --pr-lh: 1.75;
   --pr-flow-k: 1.25;
   --pr-flow: calc(var(--pr-flow-k) * 1em);
-  --pr-col: 46rem;
-  --pr-font-body: var(--font-ui);
+  --pr-measure: 80;
+  --pr-ch: 0.6;
+  --pr-col: calc(var(--pr-measure) * var(--pr-ch) * var(--pr-fs));
+  --pr-font-latin: 'Schibsted Grotesk';
+  --pr-font-cjk: 'Noto Sans SC';
+  --pr-font-fallback: system-ui, -apple-system, sans-serif;
+  --pr-font-body: var(--pr-font-latin), var(--pr-font-cjk), var(--pr-font-fallback);
   --pr-font-heading: var(--pr-font-body);
-  --pr-font-mono: var(--font-mono);
+  --pr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --pr-gap: var(--pr-flow);
   --pr-h2-top: calc(var(--pr-flow) * 1.4);
   --pr-h2-btm: 1em;
@@ -2496,35 +2502,155 @@
 :root[data-reading-fs='14'] {
   --pr-fs: 14px;
 }
+
 :root[data-reading-fs='15'] {
   --pr-fs: 15px;
 }
+
 :root[data-reading-fs='16'] {
   --pr-fs: 16px;
 }
-:root[data-reading-fs='17'] {
-  --pr-fs: 17px;
+
+:root[data-reading-fs='18'] {
+  --pr-fs: 18px;
 }
 
-:root[data-reading-density='compact'] {
+:root[data-reading-leading='tight'] {
   --pr-lh: 1.6;
+}
+
+:root[data-reading-leading='regular'] {
+  --pr-lh: 1.75;
+}
+
+:root[data-reading-leading='loose'] {
+  --pr-lh: 1.9;
+}
+
+:root[data-reading-flow='compact'] {
   --pr-flow-k: 1;
 }
-:root[data-reading-density='comfortable'] {
-  --pr-lh: 1.75;
+
+:root[data-reading-flow='regular'] {
   --pr-flow-k: 1.25;
 }
-:root[data-reading-density='relaxed'] {
-  --pr-lh: 1.9;
+
+:root[data-reading-flow='airy'] {
   --pr-flow-k: 2;
 }
 
-:root[data-reading-col='standard'] {
-  --pr-col: 46rem;
+:root[data-reading-measure='60'] {
+  --pr-measure: 60;
 }
-:root[data-reading-col='wide'] {
-  --pr-col: 56rem;
+
+:root[data-reading-measure='70'] {
+  --pr-measure: 70;
 }
-:root[data-reading-col='full'] {
+
+:root[data-reading-measure='80'] {
+  --pr-measure: 80;
+}
+
+:root[data-reading-measure='90'] {
+  --pr-measure: 90;
+}
+
+:root[data-reading-measure='full'] {
   --pr-col: 100%;
+}
+
+:root[data-reading-body-font='geist'] {
+  --pr-font-latin: 'Geist';
+}
+
+:root[data-reading-body-font='inter'] {
+  --pr-font-latin: 'Inter';
+}
+
+:root[data-reading-body-font='dm-sans'] {
+  --pr-font-latin: 'DM Sans';
+}
+
+:root[data-reading-body-font='ibm-plex-sans'] {
+  --pr-font-latin: 'IBM Plex Sans';
+}
+
+:root[data-reading-body-font='lora'] {
+  --pr-font-latin: 'Lora';
+}
+
+:root[data-reading-body-font='merriweather'] {
+  --pr-font-latin: 'Merriweather';
+}
+
+:root[data-reading-body-font='noto-serif'] {
+  --pr-font-latin: 'Noto Serif';
+}
+
+:root[data-reading-body-font='schibsted'] {
+  --pr-font-latin: 'Schibsted Grotesk';
+}
+
+:root[data-reading-cjk-font='noto-sans-sc'] {
+  --pr-font-cjk: 'Noto Sans SC';
+}
+
+:root[data-reading-cjk-font='pingfang'] {
+  --pr-font-cjk: 'PingFang SC', 'Noto Sans SC';
+}
+
+:root[data-reading-cjk-font='songti'] {
+  --pr-font-cjk: 'Songti SC', 'Noto Sans SC';
+}
+
+:root[data-reading-heading-font='body'] {
+  --pr-font-heading: var(--pr-font-body);
+}
+
+:root[data-reading-heading-font='geist'] {
+  --pr-font-heading: 'Geist', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='inter'] {
+  --pr-font-heading: 'Inter', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='dm-sans'] {
+  --pr-font-heading: 'DM Sans', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='ibm-plex-sans'] {
+  --pr-font-heading: 'IBM Plex Sans', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='lora'] {
+  --pr-font-heading: 'Lora', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='merriweather'] {
+  --pr-font-heading: 'Merriweather', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='noto-serif'] {
+  --pr-font-heading: 'Noto Serif', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-heading-font='schibsted'] {
+  --pr-font-heading: 'Schibsted Grotesk', var(--pr-font-cjk), var(--pr-font-fallback);
+}
+
+:root[data-reading-mono-font='jetbrains-mono'] {
+  --pr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-reading-mono-font='geist-mono'] {
+  --pr-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-reading-mono-font='ibm-plex-mono'] {
+  --pr-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-reading-mono-font='system'] {
+  --pr-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }

@@ -26,10 +26,11 @@ function cssRule(css: string, selector: string) {
 }
 
 describe('聊天正文的排版引擎是 shadcn 的 typeset.css', () => {
-  it('typeset.css 随仓库带着,是 shadcn 原文去掉注释,许可证放在旁边', () => {
+  it('typeset.css 随仓库带着,是 shadcn 原文去掉注释与焦点环,许可证放在旁边', () => {
     expect(typeset).toContain('@layer components')
     expect(typeset).toContain('.typeset')
     expect(typeset).not.toContain('/*')
+    expect(typeset).not.toMatch(/:focus|outline/)
     const license = path.resolve(__dirname, '../../styles/typeset.LICENSE.md')
     expect(existsSync(license)).toBe(true)
     expect(readFileSync(license, 'utf-8')).toContain('MIT License')

@@ -102,7 +102,7 @@ export const CompareCard = memo(function CompareCard({
               <span>{t('chat.compare.verdict')}</span>
               <ChevronDown className={s.chevron} strokeWidth={1.9} aria-hidden="true" />
             </FoldTrigger>
-            <FoldBody className={chat.row} data-testid="chat-compare-verdict">
+            <FoldBody className={`${chat.row} typeset`} data-testid="chat-compare-verdict">
               {verdict.map(({ block, offset }, index) => (
                 <BlockView key={blockKey(origin, index, block, offset)} block={block} ctx={{ messageId: origin, streaming: false, sessionId }} />
               ))}

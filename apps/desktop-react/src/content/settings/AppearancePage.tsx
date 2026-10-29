@@ -1,68 +1,104 @@
 import { Section } from './Section'
 import { ThemeSettings } from './ThemeSettings'
+import { ReadingSample } from './ReadingSample'
+import { Button } from '../../ui/Button'
+import { HelpTip } from '../../ui/HelpTip'
 import { Segmented } from '../../ui/Segmented'
+import { Select, type SelectOption } from '../../ui/Select'
 import { useReadingStore, effectiveMotionTier } from '../../reading/store'
 import { useSystemReducedMotion } from '../../reading/useSystemReducedMotion'
+import { BODY_FONT_FAMILIES, bodyFontPreview, cjkFontPreview, monoFontPreview } from '../../reading/fonts'
+import {
+  READING_BODY_FONTS,
+  TYPOGRAPHY_DEFAULTS,
+  type MotionTier,
+  type ReadingCjkFont,
+  type ReadingFlow,
+  type ReadingFontSize,
+  type ReadingLeading,
+  type ReadingMeasure,
+  type ReadingMonoFont,
+} from '../../reading/types'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
-import type { MotionTier, ReadingColumn, ReadingDensity, ReadingFontSize } from '../../reading/types'
 import s from './Settings.module.css'
 
-/**
- * 设置 ·「外观」页。两节:**主题**(2026-09-13 新)+ **阅读**(08-31 的四根轴,
- * 从 `SettingsMock.tsx` 原样搬来,逻辑一行没改)。
- *
- * 阅读那一节的节名从「外观 · 阅读」改成「阅读」:它已经住在外观页里,
- * 「外观 · 外观 · 阅读」是重复。改的只有字典里那一格值,键没动。
- *
- * ── 阅读四根**正交**的轴 ─────────────────────────────────────────────────
- * 档值即写进 DOM 的属性值(`src/reading/types.ts` 是那张表的另一半),这里只配
- * 文案。四枚分段器都是**即点即生效**:没有「保存」按钮,因为没有一次改动是需要
- * 确认的 —— 改错了再点回来就是,而版式的对错只有看着才知道。
- * 它们**只管聊天正文列**,不动外壳与面板(那是「界面」不是「读物」,判据写在
- * `styles/tokens.css` 的阅读轴一节)。
- */
-const READING_FS_OPTIONS: Array<{ value: ReadingFontSize; labelKey: MessageKey }> = [
+type Labelled<T extends string> = Array<{ value: T; labelKey: MessageKey }>
+
+const FONT_SIZE_OPTIONS: Labelled<ReadingFontSize> = [
   { value: '14', labelKey: 'settings.readingFsSm' },
   { value: '15', labelKey: 'settings.readingFsMd' },
   { value: '16', labelKey: 'settings.readingFsLg' },
-  { value: '17', labelKey: 'settings.readingFsXl' },
+  { value: '18', labelKey: 'settings.readingFsXl' },
 ]
 
-const READING_DENSITY_OPTIONS: Array<{ value: ReadingDensity; labelKey: MessageKey }> = [
-  { value: 'compact', labelKey: 'settings.readingDensityCompact' },
-  { value: 'comfortable', labelKey: 'settings.readingDensityComfortable' },
-  { value: 'relaxed', labelKey: 'settings.readingDensityRelaxed' },
+const LEADING_OPTIONS: Labelled<ReadingLeading> = [
+  { value: 'tight', labelKey: 'settings.readingLeadingTight' },
+  { value: 'regular', labelKey: 'settings.readingLeadingRegular' },
+  { value: 'loose', labelKey: 'settings.readingLeadingLoose' },
 ]
 
-const READING_COL_OPTIONS: Array<{ value: ReadingColumn; labelKey: MessageKey }> = [
-  { value: 'standard', labelKey: 'settings.readingColStandard' },
-  { value: 'wide', labelKey: 'settings.readingColWide' },
-  { value: 'full', labelKey: 'settings.readingColFull' },
+const FLOW_OPTIONS: Labelled<ReadingFlow> = [
+  { value: 'compact', labelKey: 'settings.readingFlowCompact' },
+  { value: 'regular', labelKey: 'settings.readingFlowRegular' },
+  { value: 'airy', labelKey: 'settings.readingFlowAiry' },
 ]
 
-const MOTION_OPTIONS: Array<{ value: MotionTier; labelKey: MessageKey }> = [
+const MEASURE_OPTIONS: Labelled<ReadingMeasure> = [
+  { value: '60', labelKey: 'settings.readingMeasure60' },
+  { value: '70', labelKey: 'settings.readingMeasure70' },
+  { value: '80', labelKey: 'settings.readingMeasure80' },
+  { value: '90', labelKey: 'settings.readingMeasure90' },
+  { value: 'full', labelKey: 'settings.readingMeasureFull' },
+]
+
+const CJK_FONT_OPTIONS: Labelled<ReadingCjkFont> = [
+  { value: 'noto-sans-sc', labelKey: 'settings.readingCjkNotoSans' },
+  { value: 'pingfang', labelKey: 'settings.readingCjkPingFang' },
+  { value: 'songti', labelKey: 'settings.readingCjkSongti' },
+]
+
+const MONO_FONT_OPTIONS: Array<{ value: ReadingMonoFont; label: string } | { value: ReadingMonoFont; labelKey: MessageKey }> = [
+  { value: 'jetbrains-mono', label: 'JetBrains Mono' },
+  { value: 'geist-mono', label: 'Geist Mono' },
+  { value: 'ibm-plex-mono', label: 'IBM Plex Mono' },
+  { value: 'system', labelKey: 'settings.readingMonoSystem' },
+]
+
+const MOTION_OPTIONS: Labelled<MotionTier> = [
   { value: 'standard', labelKey: 'settings.motionStandard' },
   { value: 'calm', labelKey: 'settings.motionCalm' },
   { value: 'none', labelKey: 'settings.motionNone' },
 ]
 
+const BODY_FONT_OPTIONS: SelectOption[] = READING_BODY_FONTS.map((font) => ({
+  value: font,
+  label: BODY_FONT_FAMILIES[font],
+  previewFont: bodyFontPreview(font),
+}))
+
+const TYPOGRAPHY_KEYS = Object.keys(TYPOGRAPHY_DEFAULTS) as Array<keyof typeof TYPOGRAPHY_DEFAULTS>
+
 export function AppearancePage() {
   const t = useT()
-  const readingFs = useReadingStore((st) => st.fontSize)
-  const setReadingFs = useReadingStore((st) => st.setFontSize)
-  const readingDensity = useReadingStore((st) => st.density)
-  const setReadingDensity = useReadingStore((st) => st.setDensity)
-  const readingCol = useReadingStore((st) => st.column)
-  const setReadingCol = useReadingStore((st) => st.setColumn)
-  const setMotion = useReadingStore((st) => st.setMotion)
-  // 动效那一枚高亮的是**生效档**,不是存着的那个:系统开着「减弱动态效果」而用户
-  // 还没表过态时,面上就该显示「无」—— 显示「标准」而屏幕上不动是在骗人。
+  const st = useReadingStore()
   const systemReduced = useSystemReducedMotion()
-  const motion = useReadingStore((st) => effectiveMotionTier(st, systemReduced))
+  const motion = effectiveMotionTier(st, systemReduced)
+  const atDefaults = TYPOGRAPHY_KEYS.every((key) => st[key] === TYPOGRAPHY_DEFAULTS[key])
 
-  const opts = <T extends string>(table: Array<{ value: T; labelKey: MessageKey }>) =>
-    table.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+  const opts = <T extends string>(table: Labelled<T>) => table.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+
+  const cjkOptions: SelectOption[] = CJK_FONT_OPTIONS.map((o) => ({
+    value: o.value,
+    label: t(o.labelKey),
+    previewFont: cjkFontPreview(o.value),
+  }))
+  const headingOptions: SelectOption[] = [{ value: 'body', label: t('settings.readingHeadingSameAsBody') }, ...BODY_FONT_OPTIONS]
+  const monoOptions: SelectOption[] = MONO_FONT_OPTIONS.map((o) => ({
+    value: o.value,
+    label: 'label' in o ? o.label : t(o.labelKey),
+    previewFont: monoFontPreview(o.value),
+  }))
 
   return (
     <>
@@ -73,35 +109,81 @@ export function AppearancePage() {
       <Section titleKey="settings.sectionReading">
         <div className={s.settingRow}>
           <div className={s.settingRowLabel}>{t('settings.readingFs')}</div>
-          <Segmented
-            options={opts(READING_FS_OPTIONS)}
-            value={readingFs}
-            onChange={setReadingFs}
-            label={t('settings.readingFs')}
-          />
+          <Segmented options={opts(FONT_SIZE_OPTIONS)} value={st.fontSize} onChange={st.setFontSize} label={t('settings.readingFs')} />
         </div>
 
         <div className={s.settingRow}>
-          <div>
-            <div className={s.settingRowLabel}>{t('settings.readingDensity')}</div>
-            <div className={s.settingRowHint}>{t('settings.readingDensityHint')}</div>
+          <div className={s.settingRowLabel}>{t('settings.readingLeading')}</div>
+          <Segmented options={opts(LEADING_OPTIONS)} value={st.leading} onChange={st.setLeading} label={t('settings.readingLeading')} />
+        </div>
+
+        <div className={s.settingRow}>
+          <div className={s.settingRowLabel}>{t('settings.readingFlow')}</div>
+          <Segmented options={opts(FLOW_OPTIONS)} value={st.flow} onChange={st.setFlow} label={t('settings.readingFlow')} />
+        </div>
+
+        <div className={s.settingRow}>
+          <div className={`${s.settingRowLabel} ${s.withHelp}`}>
+            {t('settings.readingMeasure')}
+            <HelpTip content={t('settings.readingMeasureHelp')} />
           </div>
-          <Segmented
-            options={opts(READING_DENSITY_OPTIONS)}
-            value={readingDensity}
-            onChange={setReadingDensity}
-            label={t('settings.readingDensity')}
+          <Segmented options={opts(MEASURE_OPTIONS)} value={st.measure} onChange={st.setMeasure} label={t('settings.readingMeasure')} />
+        </div>
+
+        <div className={s.settingRow}>
+          <div className={s.settingRowLabel}>{t('settings.readingBodyFont')}</div>
+          <Select
+            size="sm"
+            className={s.fontSelect}
+            label={t('settings.readingBodyFont')}
+            value={st.bodyFont}
+            options={BODY_FONT_OPTIONS}
+            onChange={(next) => st.setBodyFont(next as typeof st.bodyFont)}
           />
         </div>
 
         <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingCol')}</div>
-          <Segmented
-            options={opts(READING_COL_OPTIONS)}
-            value={readingCol}
-            onChange={setReadingCol}
-            label={t('settings.readingCol')}
+          <div className={s.settingRowLabel}>{t('settings.readingCjkFont')}</div>
+          <Select
+            size="sm"
+            className={s.fontSelect}
+            label={t('settings.readingCjkFont')}
+            value={st.cjkFont}
+            options={cjkOptions}
+            onChange={(next) => st.setCjkFont(next as typeof st.cjkFont)}
           />
+        </div>
+
+        <div className={s.settingRow}>
+          <div className={s.settingRowLabel}>{t('settings.readingHeadingFont')}</div>
+          <Select
+            size="sm"
+            className={s.fontSelect}
+            label={t('settings.readingHeadingFont')}
+            value={st.headingFont}
+            options={headingOptions}
+            onChange={(next) => st.setHeadingFont(next as typeof st.headingFont)}
+          />
+        </div>
+
+        <div className={s.settingRow}>
+          <div className={s.settingRowLabel}>{t('settings.readingMonoFont')}</div>
+          <Select
+            size="sm"
+            className={s.fontSelect}
+            label={t('settings.readingMonoFont')}
+            value={st.monoFont}
+            options={monoOptions}
+            onChange={(next) => st.setMonoFont(next as typeof st.monoFont)}
+          />
+        </div>
+
+        <ReadingSample />
+
+        <div className={s.readingReset}>
+          <Button size="sm" disabled={atDefaults} onClick={st.resetTypography}>
+            {t('settings.readingReset')}
+          </Button>
         </div>
 
         <div className={s.settingRow}>
@@ -109,12 +191,7 @@ export function AppearancePage() {
             <div className={s.settingRowLabel}>{t('settings.motion')}</div>
             <div className={s.settingRowHint}>{t('settings.motionHint')}</div>
           </div>
-          <Segmented
-            options={opts(MOTION_OPTIONS)}
-            value={motion}
-            onChange={setMotion}
-            label={t('settings.motion')}
-          />
+          <Segmented options={opts(MOTION_OPTIONS)} value={motion} onChange={st.setMotion} label={t('settings.motion')} />
         </div>
       </Section>
     </>

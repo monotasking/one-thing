@@ -16,13 +16,6 @@ import s from '../FileViewer.module.css'
  * → 同一个 `BlockView`。**没有第二套 markdown 渲染**,所以「加一个块」在聊天和
  * 在文件查看器里同一天生效(§3.1 铁律 1 的字面兑现)。
  *
- * ── 节奏表也是同一份 ────────────────────────────────────────────────────
- * 容器直接吃 `ChatStream.module.css` 的 `.row` —— 那张「隔多远(前,后)=
- * max(前的下缘, 后的上缘)」的邻接表长在那个类上。**抄一份到这里是错的**:
- * 两份同特异性的规则谁赢取决于两个 CSS Module 的打包先后(那正是 ChatStream 的
- * ⓪ 清零那一段记下来的坑),而且改了一处必然忘另一处。于是列宽、字号、
- * 密度三档阅读轴在查看器里**免费生效**,一个变量都不用接。
- *
  * ── 一处与设计稿的出入,以壳为准(记档)────────────────────────────────
  * claude design 的查看器稿给引用块画了一条 2px 左线。**壳不跟** —— 引用块的定稿
  * 是同日拍板的 quote-C「大引号纯排版、无左线」(tokens.css 的 --quote-* 三格)。
@@ -48,7 +41,7 @@ export function MarkdownCanvas({ path, source }: { path: string; source: string 
   const baseDir = path.slice(0, path.lastIndexOf('/'))
 
   return (
-    <div className={`${s.prose} ${chat.row}`} data-testid="viewer-markdown">
+    <div className={`${s.prose} ${chat.row} typeset`} data-testid="viewer-markdown">
       {parsed.map(({ block, offset }, index) => (
         <BlockView
           key={blockKey(origin, index, block, offset)}

@@ -42,7 +42,7 @@ export const TranslationNote = memo(function TranslationNote({
           <span className={s.target}>{translation.target}</span>
           <ChevronDown className={s.chevron} strokeWidth={1.9} aria-hidden="true" />
         </FoldTrigger>
-        <FoldBody className={`${chat.row} ${s.body}`} data-testid="chat-translation-body">
+        <FoldBody className={`${chat.row} typeset ${s.body}`} data-testid="chat-translation-body">
           {blocks.map(({ block, offset }, index) => (
             <BlockView key={blockKey(origin, index, block, offset)} block={block} ctx={{ messageId: origin, streaming: false, sessionId }} />
           ))}

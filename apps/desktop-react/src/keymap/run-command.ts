@@ -9,6 +9,7 @@ import { CENTER_REGION } from '../workbench/regions'
 import { reorderTab } from '../workbench/drop-commit'
 import { projectWorkspaces, workspaceAtSlot } from '../workspace/projection'
 import { notify } from '../services/notify'
+import { openSettingsPage } from '../content/settings/store'
 import { t } from '../i18n'
 import {
   TOGGLE_COMMAND_PREFIX,
@@ -127,6 +128,10 @@ export function runShellCommand(id: string): boolean {
     return true
   }
   // 同上:只开面板,切到哪个工作区是面板里那一下 ↵。
+  if (id === 'reading.typography') {
+    openSettingsPage('appearance')
+    return true
+  }
   if (id === 'workspace.palette') {
     useWorkspacePalette.getState().toggle()
     return true

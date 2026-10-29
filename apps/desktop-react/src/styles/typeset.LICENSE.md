@@ -1,4 +1,4 @@
-src/styles/typeset.css is shadcn/typeset, copied from https://ui.shadcn.com/typeset.css on 2026-10-29 with its comments removed.
+src/styles/typeset.css is shadcn/typeset, copied from https://ui.shadcn.com/typeset.css on 2026-10-29 with its comments removed and its link focus ring removed (focus rings in this shell come only from src/styles/global.css).
 
 MIT License
 

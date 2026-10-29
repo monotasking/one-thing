@@ -64,3 +64,12 @@ describe('runShellCommand:注册表里的每一条都落得下去', () => {
     expect(Array.isArray(HOOK_ONLY_COMMANDS)).toBe(true)
   })
 })
+
+describe('排版命令', () => {
+  it('reading.typography 把设置翻到外观页', async () => {
+    const { useSettingsNav } = await import('../../content/settings/store')
+    useSettingsNav.getState().setPage('general')
+    expect(runShellCommand('reading.typography')).toBe(true)
+    expect(useSettingsNav.getState().page).toBe('appearance')
+  })
+})

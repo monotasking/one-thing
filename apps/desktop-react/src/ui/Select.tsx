@@ -32,7 +32,11 @@ import s from './Select.module.css'
 export interface SelectOption {
   value: string
   label: string
+  previewFont?: string
 }
+
+const fontOf = (option: SelectOption | undefined) =>
+  option?.previewFont ? { fontFamily: option.previewFont } : undefined
 
 interface SelectProps {
   options: SelectOption[]
@@ -97,7 +101,9 @@ export function Select({
           }
         }}
       >
-        <span className={s.value}>{current?.label}</span>
+        <span className={s.value} style={fontOf(current)}>
+          {current?.label}
+        </span>
         <ChevronDown className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
       </button>
 
@@ -126,7 +132,7 @@ export function Select({
                   setOpen(false)
                 }}
               >
-                {o.label}
+                {o.previewFont ? <span style={fontOf(o)}>{o.label}</span> : o.label}
               </MenuItem>
             ))}
           </div>

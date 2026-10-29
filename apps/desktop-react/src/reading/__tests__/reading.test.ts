@@ -6,28 +6,30 @@ import { applyReadingAxes, startReadingAxes, stopReadingAxesForTest } from '../a
 import {
   DEFAULT_READING_AXES,
   MOTION_TIERS,
-  READING_COLUMNS,
-  READING_DENSITIES,
+  READING_BODY_FONTS,
+  READING_CJK_FONTS,
+  READING_FLOWS,
   READING_FONT_SIZES,
+  READING_HEADING_FONTS,
+  READING_LEADINGS,
+  READING_MEASURES,
+  READING_MONO_FONTS,
+  READING_PERSIST_VERSION,
+  TYPOGRAPHY_DEFAULTS,
   clampReadingAxes,
   migrateReadingAxes,
   motionTier,
 } from '../types'
 
-/**
- * 阅读轴的三条门:**档表 → 属性 → CSS 里真有那一档**、**存盘活得过重开**、
- * **动效档的「用户选过没有」那条判据**。
- *
- * 屏幕上到底排成什么样是真机门的事(jsdom 不排版)。这里证的是链路:
- * 存盘里那四个字符串会原样变成 documentElement 上的四个属性,而 tokens.css /
- * motion.css 里对着每一个档值都真的有一条规则 —— 少一条就是「选了没反应」。
- */
-
 const stylesDir = path.resolve(__dirname, '../../styles')
 const tokensCss = readFileSync(path.join(stylesDir, 'tokens.css'), 'utf-8')
 const motionCss = readFileSync(path.join(stylesDir, 'motion.css'), 'utf-8')
 
-/** 每个用例都从"没人调过"重新开始 —— store 是模块级单例,存盘是共享的。 */
+function ruleFor(selector: string) {
+  const at = tokensCss.indexOf(`${selector} {`)
+  return at < 0 ? '' : tokensCss.slice(at, tokensCss.indexOf('}', at))
+}
+
 beforeEach(() => {
   localStorage.clear()
   useReadingStore.setState({ ...DEFAULT_READING_AXES })
@@ -39,154 +41,179 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('档表:每一个档值在 CSS 里都真有一条规则', () => {
-  it.each(READING_FONT_SIZES)('字号档 %s', (value) => {
-    expect(tokensCss).toContain(`:root[data-reading-fs='${value}']`)
+describe('每一档在 CSS 里都真有一条规则', () => {
+  const tables = [
+    ['data-reading-fs', READING_FONT_SIZES],
+    ['data-reading-leading', READING_LEADINGS],
+    ['data-reading-flow', READING_FLOWS],
+    ['data-reading-measure', READING_MEASURES],
+    ['data-reading-body-font', READING_BODY_FONTS],
+    ['data-reading-cjk-font', READING_CJK_FONTS],
+    ['data-reading-heading-font', READING_HEADING_FONTS],
+    ['data-reading-mono-font', READING_MONO_FONTS],
+  ] as const
+
+  it.each(tables)('%s 的每一个档值都有自己的规则', (attr, values) => {
+    for (const value of values) expect(ruleFor(`:root[${attr}='${value}']`)).not.toBe('')
   })
 
-  it.each(READING_DENSITIES)('密度档 %s', (value) => {
-    expect(tokensCss).toContain(`:root[data-reading-density='${value}']`)
-  })
-
-  it.each(READING_COLUMNS)('列宽档 %s', (value) => {
-    expect(tokensCss).toContain(`:root[data-reading-col='${value}']`)
-  })
-
-  it('动效档:calm 与 none 各有一块;standard 刻意没有(它就是原值)', () => {
+  it('动效档:calm 与 none 各有一块,standard 就是原值所以没有', () => {
     expect(motionCss).toContain(":root[data-motion-tier='calm']")
     expect(motionCss).toContain(":root[data-motion-tier='none']")
     expect(MOTION_TIERS).toEqual(['standard', 'calm', 'none'])
   })
 
-  it('三档密度各自只定行高与段距,正好是 typeset 的紧 / 标准 / 松三档', () => {
-    const expected = { compact: ['1.6', '1'], comfortable: ['1.75', '1.25'], relaxed: ['1.9', '2'] }
-    for (const density of READING_DENSITIES) {
-      const at = tokensCss.indexOf(`:root[data-reading-density='${density}']`)
-      const block = tokensCss.slice(at, tokensCss.indexOf('}', at))
-      const [leading, flow] = expected[density]
-      expect(block).toContain(`--pr-lh: ${leading};`)
-      expect(block).toContain(`--pr-flow-k: ${flow};`)
-      expect(block.match(/--[\w-]+:/g)).toHaveLength(2)
-    }
+  it('字号四档与 typeset 相同:14 / 15 / 16 / 18', () => {
+    expect(READING_FONT_SIZES).toEqual(['14', '15', '16', '18'])
+    for (const value of READING_FONT_SIZES) expect(ruleFor(`:root[data-reading-fs='${value}']`)).toContain(`--pr-fs: ${value}px;`)
+  })
+
+  it('行高三档是 typeset 的紧 1.6 / 标准 1.75 / 松 1.9', () => {
+    expect(ruleFor(":root[data-reading-leading='tight']")).toContain('--pr-lh: 1.6;')
+    expect(ruleFor(":root[data-reading-leading='regular']")).toContain('--pr-lh: 1.75;')
+    expect(ruleFor(":root[data-reading-leading='loose']")).toContain('--pr-lh: 1.9;')
+  })
+
+  it('段距三档是 typeset 的紧凑 1em / 标准 1.25em / 舒展 2em', () => {
+    expect(ruleFor(":root[data-reading-flow='compact']")).toContain('--pr-flow-k: 1;')
+    expect(ruleFor(":root[data-reading-flow='regular']")).toContain('--pr-flow-k: 1.25;')
+    expect(ruleFor(":root[data-reading-flow='airy']")).toContain('--pr-flow-k: 2;')
+  })
+
+  it('行宽按字号折成固定的长度,输入框与目录条读到的是同一个数;满幅是 100%', () => {
+    expect(tokensCss).toContain('--pr-col: calc(var(--pr-measure) * var(--pr-ch) * var(--pr-fs));')
+    expect(ruleFor(":root[data-reading-measure='full']")).toContain('--pr-col: 100%;')
+  })
+
+  it('标题字体缺省跟着正文走,中文部分始终跟着中文字体', () => {
+    expect(ruleFor(":root[data-reading-heading-font='body']")).toContain('--pr-font-heading: var(--pr-font-body);')
+    expect(ruleFor(":root[data-reading-heading-font='geist']")).toContain('var(--pr-font-cjk)')
   })
 })
 
-describe('贴到 documentElement:存的那四个字符串原样变成四个属性', () => {
-  it('默认档', () => {
+describe('贴到 documentElement:每根轴一个属性', () => {
+  it('缺省就是改版前的样子:15px、标准行高与段距、80 字宽、Schibsted Grotesk 加思源黑体、JetBrains Mono', () => {
     applyReadingAxes(DEFAULT_READING_AXES, false)
     const root = document.documentElement
     expect(root.getAttribute('data-reading-fs')).toBe('15')
-    expect(root.getAttribute('data-reading-density')).toBe('comfortable')
-    expect(root.getAttribute('data-reading-col')).toBe('standard')
+    expect(root.getAttribute('data-reading-leading')).toBe('regular')
+    expect(root.getAttribute('data-reading-flow')).toBe('regular')
+    expect(root.getAttribute('data-reading-measure')).toBe('80')
+    expect(root.getAttribute('data-reading-body-font')).toBe('schibsted')
+    expect(root.getAttribute('data-reading-cjk-font')).toBe('noto-sans-sc')
+    expect(root.getAttribute('data-reading-heading-font')).toBe('body')
+    expect(root.getAttribute('data-reading-mono-font')).toBe('jetbrains-mono')
     expect(root.getAttribute('data-motion-tier')).toBe('standard')
   })
 
-  it('换档就换属性,一次一趟', () => {
-    applyReadingAxes({ ...DEFAULT_READING_AXES, fontSize: '16', density: 'compact', column: 'full' }, false)
+  it('换一档就换对应的那一个属性', () => {
+    applyReadingAxes({ ...DEFAULT_READING_AXES, fontSize: '18', leading: 'loose', measure: 'full', bodyFont: 'lora' }, false)
     const root = document.documentElement
-    expect(root.getAttribute('data-reading-fs')).toBe('16')
-    expect(root.getAttribute('data-reading-density')).toBe('compact')
-    expect(root.getAttribute('data-reading-col')).toBe('full')
+    expect(root.getAttribute('data-reading-fs')).toBe('18')
+    expect(root.getAttribute('data-reading-leading')).toBe('loose')
+    expect(root.getAttribute('data-reading-measure')).toBe('full')
+    expect(root.getAttribute('data-reading-body-font')).toBe('lora')
   })
 
-  it('探针把生效档说出来(真机门读的就是它)', () => {
+  it('探针把生效的动效档与排版档说出来,真机门读的就是它', () => {
     const probe = applyReadingAxes({ ...DEFAULT_READING_AXES, motion: 'calm', motionChosen: true }, true)
     expect(probe.applied).toBe(true)
     expect(probe.motion).toBe('calm')
-    expect(window.__reading?.motion).toBe('calm')
+    expect(window.__reading?.typography?.['data-reading-fs']).toBe('15')
   })
 })
 
 describe('动效档:用户选过就听用户的,没选过就听系统的', () => {
-  it('没选过 + 系统没要求 = 存着的那一档', () => {
+  it('没选过而且系统没要求时用存着的那一档', () => {
     expect(motionTier({ ...DEFAULT_READING_AXES, motion: 'standard' }, false)).toBe('standard')
   })
 
-  it('没选过 + 系统要求减弱 = 无', () => {
+  it('没选过而系统要求减弱时是无', () => {
     expect(motionTier({ ...DEFAULT_READING_AXES, motion: 'standard' }, true)).toBe('none')
   })
 
-  it('**选过**就压过系统 —— 明说要标准时,系统的减弱开关不再改写它', () => {
-    expect(motionTier({ ...DEFAULT_READING_AXES, motion: 'standard', motionChosen: true }, true)).toBe(
-      'standard',
-    )
+  it('选过就压过系统,系统的减弱开关不再改写它', () => {
+    expect(motionTier({ ...DEFAULT_READING_AXES, motion: 'standard', motionChosen: true }, true)).toBe('standard')
   })
 
-  it('setMotion 同时记下「亲手选过」', () => {
+  it('setMotion 同时记下亲手选过,系统要求减弱时面上仍显示用户选的那一档', () => {
     expect(useReadingStore.getState().motionChosen).toBe(false)
     useReadingStore.getState().setMotion('calm')
     expect(useReadingStore.getState().motionChosen).toBe(true)
-    // 系统此刻要求减弱,但用户已经表过态 —— 面上仍该显示 calm。
     expect(effectiveMotionTier(useReadingStore.getState(), true)).toBe('calm')
   })
 })
 
-describe('存盘:活得过重开,读不懂的值退回默认', () => {
-  it('改一档就落盘', () => {
+describe('存盘与迁移', () => {
+  it('改一档就落盘,存盘版本是 3', () => {
     useReadingStore.getState().setFontSize('16')
-    useReadingStore.getState().setColumn('wide')
-    const raw = localStorage.getItem('onething.reading')
-    expect(raw, '换档之后应当落盘').toBeTruthy()
-    const saved = JSON.parse(raw!)
+    useReadingStore.getState().setMeasure('90')
+    const saved = JSON.parse(localStorage.getItem('onething.reading') ?? 'null')
+    expect(saved.version).toBe(READING_PERSIST_VERSION)
     expect(saved.state.fontSize).toBe('16')
-    expect(saved.state.column).toBe('wide')
+    expect(saved.state.measure).toBe('90')
   })
 
-  it('存盘里的野值被钳回默认,不炸也不留', () => {
-    const clamped = clampReadingAxes({
-      fontSize: '99' as never,
-      density: 'cozy' as never,
-      column: undefined,
-      motion: 'wild' as never,
-      motionChosen: 'yes' as never,
-    })
+  it('恢复默认只动排版那几项,动效档留着', () => {
+    const store = useReadingStore.getState()
+    store.setFontSize('18')
+    store.setBodyFont('lora')
+    store.setMotion('none')
+    useReadingStore.getState().resetTypography()
+    const after = readingAxes(useReadingStore.getState())
+    expect(after).toEqual({ ...TYPOGRAPHY_DEFAULTS, motion: 'none', motionChosen: true })
+  })
+
+  it('存盘里认不出的值钳回默认,缺席也是默认', () => {
+    const clamped = clampReadingAxes({ fontSize: '99' as never, leading: 'wide' as never, bodyFont: 'comic' as never, motion: 'wild' as never, motionChosen: 'yes' as never })
     expect(clamped).toEqual(DEFAULT_READING_AXES)
-  })
-
-  it('存盘缺席 = 全默认', () => {
     expect(clampReadingAxes(undefined)).toEqual(DEFAULT_READING_AXES)
   })
 
-  it('v1 存盘的字号按同一格搬到 v2:旧「标准」14 → 新「标准」15,别的轴不动', () => {
-    const v1 = { fontSize: '14', density: 'compact', column: 'wide', motion: 'calm', motionChosen: true }
-    expect(migrateReadingAxes(v1, 1)).toEqual({ ...v1, fontSize: '15' })
-    expect(['13', '14', '15', '16'].map((fontSize) => (migrateReadingAxes({ fontSize }, 1) as { fontSize: string }).fontSize)).toEqual(['14', '15', '16', '17'])
+  it('v2 存盘的密度拆成行高与段距,列宽换成字宽,17px 搬到 18px', () => {
+    const v2 = { fontSize: '17', density: 'compact', column: 'wide', motion: 'calm', motionChosen: true }
+    expect(migrateReadingAxes(v2, 2)).toEqual({ fontSize: '18', leading: 'tight', flow: 'compact', measure: '90', motion: 'calm', motionChosen: true })
+    expect(migrateReadingAxes({ density: 'comfortable', column: 'standard' }, 2)).toMatchObject({ leading: 'regular', flow: 'regular', measure: '80' })
+    expect(migrateReadingAxes({ density: 'relaxed', column: 'full' }, 2)).toMatchObject({ leading: 'loose', flow: 'airy', measure: 'full' })
   })
 
-  it('已经是 v2 的存盘、认不出的值与非对象原样交回(野值留给 merge 那一道钳)', () => {
-    expect(migrateReadingAxes({ fontSize: '15' }, 2)).toEqual({ fontSize: '15' })
-    expect(migrateReadingAxes({ fontSize: '99' }, 1)).toEqual({ fontSize: '99' })
+  it('v1 存盘先按同一格搬字号再走 v2 那一步:旧的标准 14 落到新的标准 15', () => {
+    expect(migrateReadingAxes({ fontSize: '14', density: 'comfortable', column: 'standard' }, 1)).toMatchObject({ fontSize: '15', leading: 'regular', flow: 'regular', measure: '80' })
+    expect(['13', '14', '15', '16'].map((fontSize) => (migrateReadingAxes({ fontSize }, 1) as { fontSize: string }).fontSize)).toEqual(['14', '15', '16', '18'])
+  })
+
+  it('已经是 v3 的存盘、认不出的旧值与非对象原样交回,野值留给 merge 那一道钳', () => {
+    expect(migrateReadingAxes({ fontSize: '15', leading: 'loose' }, 3)).toEqual({ fontSize: '15', leading: 'loose' })
+    expect(migrateReadingAxes({ fontSize: '99', density: 'cozy' }, 2)).toEqual({ fontSize: '99' })
     expect(migrateReadingAxes(null, 1)).toBeNull()
   })
 })
 
-describe('开工:贴一次 + 订两条来源', () => {
+describe('开工:贴一次,然后跟着 store 与系统偏好走', () => {
   it('startReadingAxes 当场把当下的档贴上', () => {
-    useReadingStore.setState({ ...DEFAULT_READING_AXES, fontSize: '14', density: 'relaxed' })
+    useReadingStore.setState({ ...DEFAULT_READING_AXES, fontSize: '14', flow: 'airy' })
     const probe = startReadingAxes()
     expect(probe.applied).toBe(true)
     expect(document.documentElement.getAttribute('data-reading-fs')).toBe('14')
-    expect(document.documentElement.getAttribute('data-reading-density')).toBe('relaxed')
+    expect(document.documentElement.getAttribute('data-reading-flow')).toBe('airy')
   })
 
-  it('订上之后,设置面改一档屏幕跟着换 —— 不必再手动贴一次', () => {
+  it('订上之后设置面改一档屏幕就跟着换,不必再手动贴一次', () => {
     startReadingAxes()
-    useReadingStore.getState().setDensity('compact')
-    expect(document.documentElement.getAttribute('data-reading-density')).toBe('compact')
+    useReadingStore.getState().setLeading('tight')
+    expect(document.documentElement.getAttribute('data-reading-leading')).toBe('tight')
     useReadingStore.getState().setMotion('none')
     expect(document.documentElement.getAttribute('data-motion-tier')).toBe('none')
   })
 
-  it('幂等:开两次不会订两份(第二次的订阅换掉第一次)', () => {
+  it('开两次不会订两份,第二次的订阅换掉第一次', () => {
     startReadingAxes()
     startReadingAxes()
-    useReadingStore.getState().setColumn('full')
-    expect(document.documentElement.getAttribute('data-reading-col')).toBe('full')
+    useReadingStore.getState().setMonoFont('system')
+    expect(document.documentElement.getAttribute('data-reading-mono-font')).toBe('system')
   })
 
-  it('readingAxes 只交出四轴,不夹带 action', () => {
-    expect(Object.keys(readingAxes(useReadingStore.getState())).sort()).toEqual(
-      ['column', 'density', 'fontSize', 'motion', 'motionChosen'].sort(),
-    )
+  it('readingAxes 只交出各轴的值,不夹带 action', () => {
+    expect(Object.keys(readingAxes(useReadingStore.getState())).sort()).toEqual(Object.keys(DEFAULT_READING_AXES).sort())
   })
 })

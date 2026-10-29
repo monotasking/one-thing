@@ -456,6 +456,7 @@ export const KEYMAP_COMMANDS: KeymapCommand[] = [
   ...WORKSPACE_SLOT_COMMANDS,
   // TOC 面板不是 StageItem,但它的开关同样是命令类快捷键(08-29 全称拍板:都可设置)
   appCommand('toc.toggle', 'toc.title'),
+  appCommand('reading.typography', 'settings.readingTypography'),
   /*
    * 真全屏(W2)。它是**应用级**而不是跟随焦点的:按下去时焦点可能在任何地方
    * (侧栏、输入框、总览),而它要的目标是「焦点叶的活动 tab」—— 那是 store 答

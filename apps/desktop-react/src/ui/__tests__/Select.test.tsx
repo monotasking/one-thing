@@ -96,3 +96,24 @@ describe('Select:开合与选中', () => {
     expect(screen.queryByRole('listbox')).toBe(null)
   })
 })
+
+describe('Select:选项可以用自己的字体画出来', () => {
+  const FONTS = [
+    { value: 'a', label: 'Alpha', previewFont: 'serif' },
+    { value: 'b', label: 'Beta' },
+  ]
+
+  it('触发器上的当前项用它自己的字体', () => {
+    render(<Select options={FONTS} value="a" onChange={() => {}} label="m" />)
+    const value = screen.getByText('Alpha')
+    expect(value.style.fontFamily).toBe('serif')
+  })
+
+  it('面板里带字体的那一项用它的字体,不带的保持菜单的字体', () => {
+    render(<Select options={FONTS} value="b" onChange={() => {}} label="m" />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'm' }))
+    const [alpha, beta] = screen.getAllByRole('option')
+    expect(alpha.querySelector<HTMLElement>('[style]')?.style.fontFamily).toBe('serif')
+    expect(beta.querySelector('[style]')).toBe(null)
+  })
+})

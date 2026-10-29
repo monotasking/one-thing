@@ -183,6 +183,28 @@
   color: var(--text-3);
 }
 
+.settingRow > .fontSelect {
+  flex: none;
+  width: var(--settings-font-select-w);
+}
+
+.readingSample {
+  display: flex;
+  flex-direction: column;
+  gap: var(--msg-gap);
+  width: 100%;
+  max-width: var(--pr-col);
+  padding: var(--sp-5) var(--sp-4);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-0);
+}
+
+.readingReset {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /*
  * 工作目录那一行的占位块。`min-width: 0` 是搬家时补上的那一格收缩下界(律一)
  * —— 它 `flex: 1` 却没有解开下界,从 08-30 起就挂在 squeeze 基线上;一块空占位

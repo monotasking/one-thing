@@ -61,13 +61,6 @@
   padding-inline: var(--sp-4);
 }
 
-/*
- * 聊天正文列。宽度由**阅读轴**说了算(--pr-col,三档:46rem / 56rem / 满幅)。
- * 08-31 用户拍板:Composer 跟着走 —— 它的 `.wrap` 也读 --pr-col,左右内缩同为
- * --sp-4,于是两条列在三档下逐像素齐平;那个写死的 --chat-col 从此零消费者,已删。
- * 消息与消息之间的 --msg-gap 不属于阅读轴:那是「一次发言与下一次发言」的距离,
- * 不是纸面上的行文节奏。
- */
 .column {
   /* 横向那四格(宽 / 上限 / 居中 / 左右内距)在 `.columnGeometry` 里,见上面那段
    * 判词 —— 列尾那一层 overlay 读的是同一格,抄两份迟早分叉。 */
@@ -224,6 +217,7 @@
   --typeset-font-body: var(--pr-font-body);
   --typeset-font-heading: var(--pr-font-heading);
   --typeset-font-mono: var(--pr-font-mono);
+  --font-mono: var(--pr-font-mono);
   --color-foreground: var(--text-1);
   --color-muted-foreground: var(--text-3);
   --color-muted: var(--st-hover);
