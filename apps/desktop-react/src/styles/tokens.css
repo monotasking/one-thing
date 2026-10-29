@@ -33,14 +33,14 @@
   --ctl-h-lg: 40px;
   --ctl-px: var(--sp-3);
   --ctl-gap: var(--sp-1);
-  --ctl-fs: 13px;
-  --ctl-fw: 600;
+  --ctl-fs: 14px;
+  --ctl-fw: 500;
   --field-fs: var(--fs-label);
   --field-gap: var(--sp-2);
   --item-h: 30px;
   --item-px: var(--sp-2);
   --item-gap: var(--sp-2);
-  --item-fs: 13.5px;
+  --item-fs: 14px;
   --elev-pop: var(--sh-2);
   --elev-modal: var(--sh-3);
   --state-disabled-o: 0.45;
