@@ -3,14 +3,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-1);
+  gap: var(--ctl-gap);
   flex: none;
-  height: var(--btn-sm);
-  padding: 0 var(--btn-pad-x);
+  height: var(--ctl-h-sm);
+  padding: 0 var(--ctl-px);
   border: 1px solid transparent;
-  border-radius: var(--r-1);
-  font-size: var(--fs-meta);
-  font-weight: var(--btn-weight);
+  border-radius: var(--r-ctl);
+  font-size: var(--ctl-fs);
+  font-weight: var(--ctl-fw);
   /* opacity 也在表里:`:disabled` 换的就是它,而「按下去之后钮变灰」正是
    * 异步动作最先出现的那一格反馈(AsyncButton)。不给它过渡,那一下是硬切 ——
    * 极快回来的请求会闪一记灰。三个属性同吃 --dur,动效档一起听。 */
@@ -19,7 +19,7 @@
 }
 
 .md {
-  height: var(--btn-md);
+  height: var(--ctl-h-md);
 }
 
 /* 丸变体只换圆角,不换尺寸 —— 所以同一行里丸和方的基线一致。 */
@@ -67,12 +67,12 @@
 
 /* 图标按钮:正方、无内边距、不画边框(边框留 1px transparent 占位,尺寸不变)。 */
 .iconOnly {
-  width: var(--btn-sm);
+  width: var(--ctl-h-sm);
   padding: 0;
 }
 
 .md.iconOnly {
-  width: var(--btn-md);
+  width: var(--ctl-h-md);
 }
 
 .ghost.iconOnly {

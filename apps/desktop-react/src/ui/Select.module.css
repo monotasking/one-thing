@@ -6,7 +6,7 @@
   composes: field from './Input.module.css';
   justify-content: space-between;
   width: 100%;
-  font-size: var(--fs-label);
+  font-size: var(--field-fs);
   text-align: left;
 }
 

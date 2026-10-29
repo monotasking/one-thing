@@ -2,7 +2,7 @@
 .field {
   display: flex;
   border: var(--bw-1) solid var(--line-1);
-  border-radius: var(--input-radius, var(--r-input));
+  border-radius: var(--input-radius, var(--r-field));
   background: var(--surface-2);
   color: var(--text-1);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
@@ -24,12 +24,12 @@
 .input {
   flex: 1;
   min-width: 0;
-  padding: var(--sp-2) var(--input-pad-x);
+  padding: var(--sp-2) var(--ctl-px);
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: var(--fs-label);
+  font-size: var(--field-fs);
   line-height: 1.5;
   resize: vertical;
 }

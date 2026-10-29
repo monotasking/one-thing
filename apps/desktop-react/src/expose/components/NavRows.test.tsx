@@ -599,7 +599,12 @@ describe('导航行的量:token 纪律与那条对齐线', () => {
   it('导航行高与 ui/Input 的 md 档同源,而它又与会话行同高(拍板 1 的对账)', () => {
     const tokens = css('../../styles/tokens.css')
     expect(tokens).toMatch(/--expose-nav-row-h:\s*var\(--btn-md\)/)
-    const btnMd = /--btn-md:\s*([0-9.]+)px/.exec(tokens)?.[1]
+    const resolvePx = (name: string): string | undefined => {
+      const value = new RegExp(`${name}:\\s*([^;]+);`).exec(tokens)?.[1].trim()
+      const ref = value ? /^var\((--[\w-]+)\)$/.exec(value)?.[1] : undefined
+      return ref ? resolvePx(ref) : value ? /^([0-9.]+)px$/.exec(value)?.[1] : undefined
+    }
+    const btnMd = resolvePx('--btn-md')
     const rowH = /--expose-row-h:\s*([0-9.]+)px/.exec(tokens)?.[1]
     expect(btnMd, '--btn-md 不见了').toBeDefined()
     expect(rowH, '--expose-row-h 不见了').toBeDefined()

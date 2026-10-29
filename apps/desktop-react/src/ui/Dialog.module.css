@@ -22,9 +22,9 @@
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-5);
-  border-radius: var(--r-3);
+  border-radius: var(--r-modal);
   background: var(--surface-2);
-  box-shadow: var(--sh-3);
+  box-shadow: var(--elev-modal);
   animation: var(--kf-dialog-panel-in) var(--dur-enter) var(--ease-out);
 }
 

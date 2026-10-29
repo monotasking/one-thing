@@ -16,18 +16,34 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* 圆角 */
-  --r-1: 6px;
-  --r-2: 10px;
-  --r-3: 14px;
+  --radius-root: 10px;
+  --r-1: calc(var(--radius-root) * 0.6);
+  --r-2: var(--radius-root);
+  --r-3: calc(var(--radius-root) * 1.4);
   --r-full: 999px;
-  /*
-   * 输入框那一档(2026-10-28 用户:「我觉得 10 有点多,调整到 8 试试」)。
-   * 单独立一格而不是改 `--r-2`:r-2 是「卡 / 面板」档,全仓 53 处消费(卡片、菜单、
-   * Toast、Popover、各种面),跟着改会把它们一起拉方;而输入框只有 `ui/Input` 与
-   * `ui/TextArea` 两处(`ui/Select` 的触发器 composes 前者,一并跟随)。
-   * 这一格的消费方是「一格可以打字的盒子」,不是「一块面」。
-   */
-  --r-input: 8px;
+  --r-item: calc(var(--radius-root) * 0.6);
+  --r-ctl: calc(var(--radius-root) * 0.6);
+  --r-field: calc(var(--radius-root) * 0.8);
+  --r-check: calc(var(--radius-root) * 0.6);
+  --r-pop: var(--radius-root);
+  --r-modal: calc(var(--radius-root) * 1.4);
+
+  --ctl-h-sm: 28px;
+  --ctl-h-md: 32px;
+  --ctl-h-lg: 38px;
+  --ctl-px: var(--sp-3);
+  --ctl-gap: var(--sp-1);
+  --ctl-fs: 13px;
+  --ctl-fw: 600;
+  --field-fs: var(--fs-label);
+  --field-gap: var(--sp-2);
+  --item-h: 30px;
+  --item-px: var(--sp-2);
+  --item-gap: var(--sp-2);
+  --item-fs: 13.5px;
+  --elev-pop: var(--sh-2);
+  --elev-modal: var(--sh-3);
+  --state-disabled-o: 0.45;
 
   /* ── 描边宽度 ──────────────────────────────────────────────────────────
    * 线有多粗只有三档:发丝(结构分隔)/ 描边(控件边框)/ 标记(状态条与指示器)。
@@ -595,7 +611,7 @@
   --acp-import-list-max-h: 320px;
 
   /* 其它元件 */
-  --btn-sm: 28px;
+  --btn-sm: var(--ctl-h-sm);
   /* 快捷键行右侧键位面的下限宽:未绑定与 ⌘⇧P 共用一个坑,换绑时行不动。 */
   --key-slot-w: 96px;
   /* 设置页左导航那一栏的宽(2026-09-13 分页)。最长那一行是「内置浏览器」/
@@ -846,15 +862,15 @@
    * ────────────────────────────────────────────────────────────────────── */
   /* 菜单族 */
   --menu-w: 176px;
-  --menu-pad: 4px;
-  --menu-item-h: 30px;
-  --menu-item-pad-x: 8px;
-  --menu-item-gap: 8px;
+  --menu-pad: var(--sp-1);
+  --menu-item-h: var(--item-h);
+  --menu-item-pad-x: var(--item-px);
+  --menu-item-gap: var(--item-gap);
   --menu-check: var(--icon-xs);
   --menu-section-h: 22px;
   --menu-section-ls: 0.06em;
-  --menu-sep-my: 4px;
-  --fs-menu: 13.5px;
+  --menu-sep-my: var(--sp-1);
+  --fs-menu: var(--item-fs);
   /*
    * **菜单体的封顶**(A6,09-13;起因:真店 24 个项目让会话侧栏的范围菜单长到
    * 一屏装不下)。壳规「浮层 / 抽屉列表必有最大高度约束 + 选中项 scrollIntoView」
@@ -1025,8 +1041,8 @@
   --fs-hero: 48px;
 
   /* 分段器族 */
-  --seg-pad-y: 4px;
-  --seg-pad-x: 12px;
+  --seg-pad-y: var(--sp-1);
+  --seg-pad-x: var(--ctl-px);
   /*
    * 图标段那一形(`ui/Segmented` 的段全带图标时;10-25 方案一侧栏顶上「聊天 / 编程」那一枚):
    *   --seg-icon-w / --seg-icon-h  一段的宽高(滑块同尺寸,切换时滑过去整整一段宽)
@@ -1036,11 +1052,9 @@
   --seg-icon-h: 20px;
   --seg-icon-pad: 2px;
 
-  /* 按钮族(--btn-sm 在上面「其它元件」里,两档共用同一个 28) */
-  --btn-md: 32px;
-  --btn-pad-x: 12px;
-  --btn-weight: 600;
-  --btn-disabled-o: 0.45;
+  --btn-md: var(--ctl-h-md);
+  --btn-pad-x: var(--ctl-px);
+  --btn-disabled-o: var(--state-disabled-o);
 
   /*
    * 图标钮族(ui/IconButton,09-01 第 18 件)。三档不是三种审美,是三种**位子**:
@@ -1059,7 +1073,7 @@
   --icon-btn-glyph-xs: 12px;
 
   /* 键帽族 */
-  --kbd-pad-x: 4px;
+  --kbd-pad-x: var(--sp-1);
 
   /* ── L1.5 批 2a:视觉词汇族(StatusDot / GroupHead / Card / Field)──────
    * 这一批立的四件只增两枚量,其余(内边距 / 圆角 / 边宽 / 字号 / 色)全部
@@ -1104,11 +1118,6 @@
    * 数来自规范画布:Controls 板(控件·按钮/输入/选择)、Elevation 板(浮层三件套)、
    * Feedback 板(loading 两层)。板上没有的那几个在下面逐条注明推导依据。
    * ────────────────────────────────────────────────────────────────────── */
-  /* 输入框族。板上是「高 34 一档」,本批按拍板改三档 —— 高度沿用按钮族的
-   * --btn-sm 28 / --btn-md 32,只补一个 lg;所以输入框和按钮同行时基线一致。 */
-  --input-lg: 38px;
-  --input-pad-x: 12px;
-  --input-gap: 8px;
   --input-icon: var(--icon-sm);
 
   /* 勾选族(Controls 板:Checkbox 16 / Radio 16 / Switch 20×36) */
