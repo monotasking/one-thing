@@ -15,7 +15,11 @@
    * 异步动作最先出现的那一格反馈(AsyncButton)。不给它过渡,那一下是硬切 ——
    * 极快回来的请求会闪一记灰。三个属性同吃 --dur,动效档一起听。 */
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
-    border-color var(--dur) var(--ease), opacity var(--dur) var(--ease);
+    border-color var(--dur) var(--ease), opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.btn:active:not(:disabled):not([aria-haspopup]) {
+  transform: translateY(var(--press-shift));
 }
 
 .md {
@@ -33,7 +37,7 @@
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--accent-deep);
+  background: color-mix(in srgb, var(--accent) 80%, transparent);
 }
 
 .outline {
@@ -61,6 +65,20 @@
 }
 
 .ghost:hover:not(:disabled) {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.outline[aria-haspopup][aria-expanded='true'] {
+  background: var(--st-hover);
+  border-color: var(--line-2);
+}
+
+.secondary[aria-haspopup][aria-expanded='true'] {
+  background: var(--st-active);
+}
+
+.ghost[aria-haspopup][aria-expanded='true'] {
   background: var(--st-hover);
   color: var(--text-1);
 }

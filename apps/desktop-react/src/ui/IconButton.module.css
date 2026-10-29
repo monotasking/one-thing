@@ -17,7 +17,7 @@
   color: var(--text-3);
   /* 四态各换一格,三个属性同吃 --dur:换档时一起听(动效档纪律)。 */
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
-    opacity var(--dur) var(--ease);
+    opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 /* ── 三档尺寸 ─────────────────────────────────────────────────────────── */
@@ -54,6 +54,15 @@
  */
 .btn:active:not(:disabled) {
   background: var(--st-active);
+  color: var(--text-1);
+}
+
+.btn:active:not(:disabled):not([aria-haspopup]) {
+  transform: translateY(var(--press-shift));
+}
+
+.btn[aria-haspopup][aria-expanded='true'] {
+  background: var(--st-hover);
   color: var(--text-1);
 }
 

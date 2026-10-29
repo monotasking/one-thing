@@ -46,7 +46,8 @@
   --elev-modal: none;
   --pop-line: color-mix(in srgb, var(--text-1) 10%, transparent);
   --modal-scrim: rgba(0, 0, 0, 0.1);
-  --state-disabled-o: 0.45;
+  --state-disabled-o: 0.5;
+  --press-shift: 1px;
 
   /* ── 描边宽度 ──────────────────────────────────────────────────────────
    * 线有多粗只有三档:发丝(结构分隔)/ 描边(控件边框)/ 标记(状态条与指示器)。

@@ -503,7 +503,9 @@ export function Gallery() {
           </Section>
 
           <Section name="Menu">
-            <Button onClick={(e) => setMenuAt({ x: e.clientX, y: e.clientY })}>open menu</Button>
+            <Button aria-haspopup="menu" aria-expanded={menuAt !== null} onClick={(e) => setMenuAt({ x: e.clientX, y: e.clientY })}>
+              open menu
+            </Button>
             {menuAt && (
               <Menu x={menuAt.x} y={menuAt.y} onClose={() => setMenuAt(null)} label="Gallery menu">
                 <MenuSection>OPEN WITH</MenuSection>
