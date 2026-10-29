@@ -10,6 +10,7 @@
   border: 1px solid var(--input-line, var(--line-1));
   border-radius: var(--input-radius, var(--r-field));
   background: var(--input-face, var(--surface-2));
+  box-shadow: var(--input-shadow, var(--elev-ctl));
   color: var(--text-1);
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
@@ -44,6 +45,7 @@
  * 比稿时有过第三形 `fill`(常态一档底),没有留下 —— 多一档只是多一种要维护的观感。
  */
 .bare {
+  --input-shadow: none;
   --input-radius: var(--r-1);
   --input-px: var(--sp-2);
   --input-face: transparent;

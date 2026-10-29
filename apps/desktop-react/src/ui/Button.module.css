@@ -38,6 +38,7 @@
 
 .ghost {
   border-color: var(--line-1);
+  box-shadow: var(--elev-ctl);
   color: var(--text-2);
 }
 
@@ -56,6 +57,7 @@
  */
 .danger {
   border-color: var(--line-1);
+  box-shadow: var(--elev-ctl);
   color: var(--danger);
 }
 
@@ -77,6 +79,7 @@
 
 .ghost.iconOnly {
   border-color: transparent;
+  box-shadow: none;
   color: var(--text-3);
 }
 

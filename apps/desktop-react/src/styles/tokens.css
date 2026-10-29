@@ -41,8 +41,11 @@
   --item-px: var(--sp-2);
   --item-gap: var(--sp-2);
   --item-fs: 14px;
-  --elev-pop: var(--sh-2);
-  --elev-modal: var(--sh-3);
+  --elev-ctl: 0 1px 2px 0 rgba(43, 42, 38, 0.05);
+  --elev-pop: 0 4px 6px -1px rgba(43, 42, 38, 0.1), 0 2px 4px -2px rgba(43, 42, 38, 0.1);
+  --elev-modal: none;
+  --pop-line: color-mix(in srgb, var(--text-1) 10%, transparent);
+  --modal-scrim: rgba(0, 0, 0, 0.1);
   --state-disabled-o: 0.45;
 
   /* ── 描边宽度 ──────────────────────────────────────────────────────────

@@ -15,7 +15,7 @@
   padding: var(--menu-pad);
   border-radius: var(--r-pop);
   background: var(--surface-2);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--pop-line);
   box-shadow: var(--elev-pop);
   /* 面自己不滚:滚的是体。这一格挡住「头部槽被列表顶出面外」那一形。 */
   display: flex;

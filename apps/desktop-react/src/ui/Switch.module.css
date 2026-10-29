@@ -7,6 +7,7 @@
   padding: var(--switch-pad);
   border-radius: var(--r-full);
   background: var(--line-2);
+  box-shadow: var(--elev-ctl);
   transition: background var(--dur) var(--ease);
 }
 

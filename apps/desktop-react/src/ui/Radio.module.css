@@ -28,6 +28,7 @@
   width: var(--check-size);
   height: var(--check-size);
   border: var(--check-border) solid var(--line-2);
+  box-shadow: var(--elev-ctl);
   border-radius: var(--r-full);
   background: var(--surface-2);
   transition: border-color var(--dur) var(--ease), border-width var(--dur) var(--ease);

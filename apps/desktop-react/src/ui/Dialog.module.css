@@ -6,7 +6,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay);
-  background: var(--scrim);
+  background: var(--modal-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -24,6 +24,7 @@
   padding: var(--sp-5);
   border-radius: var(--r-modal);
   background: var(--surface-2);
+  border: var(--bw-1) solid var(--pop-line);
   box-shadow: var(--elev-modal);
   animation: var(--kf-dialog-panel-in) var(--dur-enter) var(--ease-out);
 }

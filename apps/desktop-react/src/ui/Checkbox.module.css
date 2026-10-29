@@ -8,6 +8,7 @@
   height: var(--check-size);
   border: var(--check-border) solid var(--line-2);
   border-radius: var(--r-check);
+  box-shadow: var(--elev-ctl);
   background: var(--surface-2);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }

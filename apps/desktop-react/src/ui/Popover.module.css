@@ -7,7 +7,7 @@
   z-index: var(--z-dropdown);
   border-radius: var(--r-pop);
   background: var(--surface-2);
-  border: var(--bw-1) solid var(--line-1);
+  border: var(--bw-1) solid var(--pop-line);
   box-shadow: var(--elev-pop);
   /* 它不遮任何东西,但自己得能滚:内容比视口还高时(超长路径 + 四行元信息),
    * 浮层内部滚,而不是把视口顶出一条横向滚轴。 */

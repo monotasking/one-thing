@@ -2,6 +2,7 @@
 .field {
   display: flex;
   border: var(--bw-1) solid var(--line-1);
+  box-shadow: var(--elev-ctl);
   border-radius: var(--input-radius, var(--r-field));
   background: var(--surface-2);
   color: var(--text-1);
