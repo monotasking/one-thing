@@ -30,6 +30,8 @@ function ruleFor(selector: string) {
   return at < 0 ? '' : tokensCss.slice(at, tokensCss.indexOf('}', at))
 }
 
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
 beforeEach(() => {
   localStorage.clear()
   useReadingStore.setState({ ...DEFAULT_READING_AXES })
@@ -198,19 +200,51 @@ describe('开工:贴一次,然后跟着 store 与系统偏好走', () => {
     expect(document.documentElement.getAttribute('data-reading-flow')).toBe('airy')
   })
 
-  it('订上之后设置面改一档屏幕就跟着换,不必再手动贴一次', () => {
+  it('订上之后设置面改一档屏幕就跟着换,不必再手动贴一次', async () => {
     startReadingAxes()
     useReadingStore.getState().setLeading('tight')
+    await nextFrame()
     expect(document.documentElement.getAttribute('data-reading-leading')).toBe('tight')
     useReadingStore.getState().setMotion('none')
+    await nextFrame()
     expect(document.documentElement.getAttribute('data-motion-tier')).toBe('none')
   })
 
-  it('开两次不会订两份,第二次的订阅换掉第一次', () => {
+  it('改一档时属性留到下一帧开头才贴,点击处理与 React 提交里不逼整页重排', async () => {
+    startReadingAxes()
+    useReadingStore.getState().setFontSize('18')
+    expect(document.documentElement.getAttribute('data-reading-fs')).toBe('15')
+    await nextFrame()
+    expect(document.documentElement.getAttribute('data-reading-fs')).toBe('18')
+  })
+
+  it('同一帧里连改几档只贴一次', async () => {
+    startReadingAxes()
+    const setAttribute = vi.spyOn(document.documentElement, 'setAttribute')
+    useReadingStore.getState().resetTypography()
+    useReadingStore.getState().setFontSize('16')
+    useReadingStore.getState().setFlow('airy')
+    await nextFrame()
+    expect(setAttribute.mock.calls.filter(([name]) => name === 'data-reading-fs')).toEqual([['data-reading-fs', '16']])
+    expect(document.documentElement.getAttribute('data-reading-flow')).toBe('airy')
+  })
+
+  it('停下来时还没贴的那一帧一起取消', async () => {
+    startReadingAxes()
+    useReadingStore.getState().setFontSize('18')
+    stopReadingAxesForTest()
+    await nextFrame()
+    expect(document.documentElement.getAttribute('data-reading-fs')).toBe(null)
+  })
+
+  it('开两次不会订两份,第二次的订阅换掉第一次', async () => {
     startReadingAxes()
     startReadingAxes()
+    const setAttribute = vi.spyOn(document.documentElement, 'setAttribute')
     useReadingStore.getState().setMonoFont('system')
+    await nextFrame()
     expect(document.documentElement.getAttribute('data-reading-mono-font')).toBe('system')
+    expect(setAttribute.mock.calls.filter(([name]) => name === 'data-reading-mono-font')).toHaveLength(1)
   })
 
   it('readingAxes 只交出各轴的值,不夹带 action', () => {

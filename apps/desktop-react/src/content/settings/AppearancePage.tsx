@@ -80,6 +80,20 @@ const BODY_FONT_OPTIONS: SelectOption[] = READING_BODY_FONTS.map((font) => ({
 const TYPOGRAPHY_KEYS = Object.keys(TYPOGRAPHY_DEFAULTS) as Array<keyof typeof TYPOGRAPHY_DEFAULTS>
 
 export function AppearancePage() {
+  return (
+    <>
+      <Section titleKey="settings.sectionTheme">
+        <ThemeSettings />
+      </Section>
+
+      <Section titleKey="settings.sectionReading">
+        <ReadingSettings />
+      </Section>
+    </>
+  )
+}
+
+function ReadingSettings() {
   const t = useT()
   const st = useReadingStore()
   const systemReduced = useSystemReducedMotion()
@@ -102,98 +116,92 @@ export function AppearancePage() {
 
   return (
     <>
-      <Section titleKey="settings.sectionTheme">
-        <ThemeSettings />
-      </Section>
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingFs')}</div>
+        <Segmented options={opts(FONT_SIZE_OPTIONS)} value={st.fontSize} onChange={st.setFontSize} label={t('settings.readingFs')} />
+      </div>
 
-      <Section titleKey="settings.sectionReading">
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingFs')}</div>
-          <Segmented options={opts(FONT_SIZE_OPTIONS)} value={st.fontSize} onChange={st.setFontSize} label={t('settings.readingFs')} />
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingLeading')}</div>
+        <Segmented options={opts(LEADING_OPTIONS)} value={st.leading} onChange={st.setLeading} label={t('settings.readingLeading')} />
+      </div>
+
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingFlow')}</div>
+        <Segmented options={opts(FLOW_OPTIONS)} value={st.flow} onChange={st.setFlow} label={t('settings.readingFlow')} />
+      </div>
+
+      <div className={s.settingRow}>
+        <div className={`${s.settingRowLabel} ${s.withHelp}`}>
+          {t('settings.readingMeasure')}
+          <HelpTip content={t('settings.readingMeasureHelp')} />
         </div>
+        <Segmented options={opts(MEASURE_OPTIONS)} value={st.measure} onChange={st.setMeasure} label={t('settings.readingMeasure')} />
+      </div>
 
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingLeading')}</div>
-          <Segmented options={opts(LEADING_OPTIONS)} value={st.leading} onChange={st.setLeading} label={t('settings.readingLeading')} />
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingBodyFont')}</div>
+        <Select
+          size="sm"
+          className={s.fontSelect}
+          label={t('settings.readingBodyFont')}
+          value={st.bodyFont}
+          options={BODY_FONT_OPTIONS}
+          onChange={(next) => st.setBodyFont(next as typeof st.bodyFont)}
+        />
+      </div>
+
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingCjkFont')}</div>
+        <Select
+          size="sm"
+          className={s.fontSelect}
+          label={t('settings.readingCjkFont')}
+          value={st.cjkFont}
+          options={cjkOptions}
+          onChange={(next) => st.setCjkFont(next as typeof st.cjkFont)}
+        />
+      </div>
+
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingHeadingFont')}</div>
+        <Select
+          size="sm"
+          className={s.fontSelect}
+          label={t('settings.readingHeadingFont')}
+          value={st.headingFont}
+          options={headingOptions}
+          onChange={(next) => st.setHeadingFont(next as typeof st.headingFont)}
+        />
+      </div>
+
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingMonoFont')}</div>
+        <Select
+          size="sm"
+          className={s.fontSelect}
+          label={t('settings.readingMonoFont')}
+          value={st.monoFont}
+          options={monoOptions}
+          onChange={(next) => st.setMonoFont(next as typeof st.monoFont)}
+        />
+      </div>
+
+      <ReadingSample />
+
+      <div className={s.readingReset}>
+        <Button size="sm" disabled={atDefaults} onClick={st.resetTypography}>
+          {t('settings.readingReset')}
+        </Button>
+      </div>
+
+      <div className={s.settingRow}>
+        <div>
+          <div className={s.settingRowLabel}>{t('settings.motion')}</div>
+          <div className={s.settingRowHint}>{t('settings.motionHint')}</div>
         </div>
-
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingFlow')}</div>
-          <Segmented options={opts(FLOW_OPTIONS)} value={st.flow} onChange={st.setFlow} label={t('settings.readingFlow')} />
-        </div>
-
-        <div className={s.settingRow}>
-          <div className={`${s.settingRowLabel} ${s.withHelp}`}>
-            {t('settings.readingMeasure')}
-            <HelpTip content={t('settings.readingMeasureHelp')} />
-          </div>
-          <Segmented options={opts(MEASURE_OPTIONS)} value={st.measure} onChange={st.setMeasure} label={t('settings.readingMeasure')} />
-        </div>
-
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingBodyFont')}</div>
-          <Select
-            size="sm"
-            className={s.fontSelect}
-            label={t('settings.readingBodyFont')}
-            value={st.bodyFont}
-            options={BODY_FONT_OPTIONS}
-            onChange={(next) => st.setBodyFont(next as typeof st.bodyFont)}
-          />
-        </div>
-
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingCjkFont')}</div>
-          <Select
-            size="sm"
-            className={s.fontSelect}
-            label={t('settings.readingCjkFont')}
-            value={st.cjkFont}
-            options={cjkOptions}
-            onChange={(next) => st.setCjkFont(next as typeof st.cjkFont)}
-          />
-        </div>
-
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingHeadingFont')}</div>
-          <Select
-            size="sm"
-            className={s.fontSelect}
-            label={t('settings.readingHeadingFont')}
-            value={st.headingFont}
-            options={headingOptions}
-            onChange={(next) => st.setHeadingFont(next as typeof st.headingFont)}
-          />
-        </div>
-
-        <div className={s.settingRow}>
-          <div className={s.settingRowLabel}>{t('settings.readingMonoFont')}</div>
-          <Select
-            size="sm"
-            className={s.fontSelect}
-            label={t('settings.readingMonoFont')}
-            value={st.monoFont}
-            options={monoOptions}
-            onChange={(next) => st.setMonoFont(next as typeof st.monoFont)}
-          />
-        </div>
-
-        <ReadingSample />
-
-        <div className={s.readingReset}>
-          <Button size="sm" disabled={atDefaults} onClick={st.resetTypography}>
-            {t('settings.readingReset')}
-          </Button>
-        </div>
-
-        <div className={s.settingRow}>
-          <div>
-            <div className={s.settingRowLabel}>{t('settings.motion')}</div>
-            <div className={s.settingRowHint}>{t('settings.motionHint')}</div>
-          </div>
-          <Segmented options={opts(MOTION_OPTIONS)} value={motion} onChange={st.setMotion} label={t('settings.motion')} />
-        </div>
-      </Section>
+        <Segmented options={opts(MOTION_OPTIONS)} value={motion} onChange={st.setMotion} label={t('settings.motion')} />
+      </div>
     </>
   )
 }

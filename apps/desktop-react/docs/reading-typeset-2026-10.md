@@ -8,9 +8,9 @@
 
 ## 1. 引擎:shadcn typeset.css
 
-- 文件:`src/styles/typeset.css`,出处与 MIT 许可证在旁边的 `typeset.LICENSE.md`。是 shadcn 原文,**去掉了注释与链接的焦点环**
-  (`a:focus-visible` 那一条)—— 这台壳的焦点环只有 `src/styles/global.css` 一处产地,`ui:consume` 的 `focus-ring-handwritten`
-  硬闸会抓。`main.tsx` 在 `global.css` 之后引它。
+- 文件:`src/styles/typeset.css`,出处与 MIT 许可证在旁边的 `typeset.LICENSE.md`。声明与规则次序是 shadcn 原文,改了三处:
+  ① 去掉注释;② 去掉链接的焦点环(`a:focus-visible` 那一条)—— 这台壳的焦点环只有 `src/styles/global.css` 一处产地,
+  `ui:consume` 的 `focus-ring-handwritten` 硬闸会抓;③ **选择器改写**,见下一节。`main.tsx` 在 `global.css` 之后引它。
 - 它住在 `@layer components` 里,用 `.typeset` 类开启。**不分层的 CSS Module 规则永远压过它**,所以块件自己的样式不用和它比特异性。
 - 它只认六个变量:`--typeset-font-body/heading/mono`、`--typeset-size`、`--typeset-leading`、`--typeset-flow`。消息框
   (`ChatStream.module.css` 的 `.row`)把阅读设置接到这六个变量上,再把它用到的颜色变量(`--color-foreground` 等)接到我们的
@@ -19,6 +19,27 @@
   分隔线 = flow × 2.4。编辑视图(`EditableDoc`)不走 typeset,`tokens.css` 里那组 `--pr-h2-top` 等变量用的是同一套公式,
   `typeset-engine.test.ts` 逐条对照。
 - 标题字号与行高(h1 1.75em/1.3、h2 1.25em/1.4、h3 1.125em/1.45)在 `Heading.module.css` 里与 typeset 逐字相同,聊天与编辑视图长得一样。
+
+### 选择器为什么要改写
+
+shadcn 原文的每一条规则都挂在同一个前缀上:`.typeset *:not(:where(.not-typeset, [data-not-typeset], .not-typeset *,
+[data-not-typeset] *, .typeset [data-slot], .typeset [data-slot] *))`,后面再接 `&:where(p)` 之类。这个形状让 Chromium 没法按标签
+把规则分桶,每一个元素都要把七十多条规则过一遍,而且 `:not()` 里的 `X *` 每条都要逐个祖先往上查。聊天正文里绝大多数元素恰好是
+它要跳过的组件内部(代码块的高亮 span、工具卡),于是每次整页重算样式都白付这一笔。
+
+真店规模夹具(50.9MB、400 条消息、900 张工具卡,全部挂上后 41,283 个元素)上,`--spin-angle` 每帧写一次 `<html>` 触发的整页
+重算(见 §4)量出来:原文 ≈ 470ms 一帧,把 typeset 整张表关掉 ≈ 90–104ms。
+
+改写成 `@scope (.typeset) to ([data-slot], .not-typeset, [data-not-typeset]) { p { … } h2 { … } … }`:「在 `.typeset` 里、
+不在组件里」由 `@scope` 说,规则本身只剩标签,能分桶;`:where()` 一并去掉。去掉 `:where()` 会让 typeset 自己的规则之间有了
+特异性高低,逐对核过:原文里后写的规则恰好都是更具体的那一条(`li > p` 在 `p` 之后、`ul ul` 在 `ul` 之后、`hr + h2` 在
+`h2 + *` 之后、首个子元素清零在最后),所以每一对的赢家不变。实测同一状态下改写后 ≈ 102–124ms,与关掉整张表没有差别。
+
+等价性是在浏览器里量的,不是推的:同一夹具上 40,666 个元素 × 27 个计算样式,改写前后**零差别**;再加一块覆盖 typeset 全部元素的
+合成片段(h1–h6、各种列表与任务列表、dl、details、kbd / mark / sup / del、表格、脚注、`hr + h2`、组件内部、`.not-typeset`),
+142 个元素 × 49 个计算样式加列表 marker,唯一的差别是「组件里面又嵌了一块 `.typeset`」:原文让里面那块退回浏览器缺省样式,
+`@scope` 把它当成新的一块排版区照常排。今天的界面里没有这种嵌法(译文在一个普通 `div` 里,对比卡没有 `data-slot`)。
+以后从 shadcn 更新这份文件,要照同样三步改写再提交。
 
 ### 组件不吃 typeset 的排版
 
@@ -86,6 +107,9 @@ typeset 对带 `data-slot` 的元素不排版。消息里的组件一律挂 `dat
   没选的字体不花加载;下拉一打开,八种字体名各用自己的字体画,这时才取那几支。`reading-fonts.test.ts` 钉着「能选的字体都随包带着」。
   10-29 加这九家时,上游 Noto Sans SC 的分片和 Schibsted 的一条 unicode-range 已经变了;为了不动缺省字体,这一次只把九家新规则接在
   旧规则后面,下次整份重跑脚本会把这三家一起刷新,要先看一眼缺省字体的样子再提交。
+- 改一档时属性**留到下一帧开头才贴**(`requestAnimationFrame`,同一帧里改几档只贴一次):设置面上的分段器在 React 提交里会把焦点
+  交给选中那一格,`focus()` 会逼浏览器当场重算样式;属性要是先贴上去,这一下就变成整页重排,而且同一帧里还要再排一次。实测 dev
+  里点击处理从 35–46ms 降到 3–4ms。
 - 首帧就是最终的样子:`startReadingAxes()` 在 `main.tsx` 里排在 `createRoot` 之前贴一次,然后订 store 与系统减弱偏好两条来源
   (老 Safari 只有 `addListener`,两条路都写)。
 
@@ -151,4 +175,22 @@ typeset 对带 `data-slot` 的元素不排版。消息里的组件一律挂 `dat
 
 ## 4. 量测
 
-待步骤 6 填:真店规模夹具上改一档的最长帧(dev 与 prod 各一份)、各档的截图(明暗两种)、这一节的 a11y 扫描、240 宽架子里的形。
+夹具:`scripts/lib/seed-large-ledger.mjs` 缺省一份(50.9MB / 400 条消息 / 900 张工具卡),旧后端 `dist/server` 跑在临时 store 上,
+浏览器壳 1280×820,设置浮窗开着「外观」页,点「字号」从标准到特大再回来,各四次。读数用 Event Timing(点击从按下到下一次上屏)
+与 Long Animation Frames(≥50ms 的帧)。
+
+| 状态 | 档 | 点击端到端 | 点击处理 | 最长帧 |
+| --- | --- | --- | --- | --- |
+| 刚打开会话(尾部 24 条挂着) | dev | 80–88ms | 3.3–4.1ms | 没有 ≥50ms 的帧 |
+| 刚打开会话(尾部 24 条挂着) | prod | 40–48ms | 1.2–2.3ms | 没有 ≥50ms 的帧 |
+| 400 条全挂上(往上翻到头) | dev | 330–360ms | 6–20ms | 183ms |
+| 400 条全挂上(往上翻到头) | prod | 208–288ms | 1.6–12.8ms | 124ms |
+
+改之前(原文选择器 + 订阅里当场贴属性 + 整页订 store),dev 尾部状态点击端到端 112–136ms、点击处理 35–46ms、每次一帧 62–73ms;
+全挂上时这一帧 430–460ms。
+
+**全挂上那一行的大头不是排版设置**:`ui/spin-clock.ts`(10-27)在 `main.tsx` 开机就起,每一帧往 `<html>` 写一次 `--spin-angle`,
+不管屏幕上有没有转圈,这一下就是一次整页样式重算。尾部状态它一帧 ≈ 30ms,全挂上 ≈ 80–104ms(prod / dev),点击端到端里的
+78–165ms「输入延迟」就是在等它那一帧。这件事归转圈时钟,不在这一批里改。
+
+截图、a11y 扫描、240 宽架子里的形:待补。

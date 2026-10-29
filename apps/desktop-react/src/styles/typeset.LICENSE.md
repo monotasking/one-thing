@@ -1,4 +1,4 @@
-src/styles/typeset.css is shadcn/typeset, copied from https://ui.shadcn.com/typeset.css on 2026-10-29 with its comments removed and its link focus ring removed (focus rings in this shell come only from src/styles/global.css).
+src/styles/typeset.css is shadcn/typeset, copied from https://ui.shadcn.com/typeset.css on 2026-10-29 with its comments removed, its link focus ring removed (focus rings in this shell come only from src/styles/global.css), and its selectors rewritten for speed: the `.typeset *:not(:where(...))` prefix became `@scope (.typeset) to ([data-slot], .not-typeset, [data-not-typeset])` and the `:where()` wrappers were dropped, keeping every declaration and the rule order.
 
 MIT License
 

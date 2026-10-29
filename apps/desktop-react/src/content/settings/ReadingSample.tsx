@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useT } from '../../i18n'
 import { blockKey } from '../assemble/key'
 import { BlockView } from '../blocks/BlockView'
@@ -8,7 +8,7 @@ import s from './Settings.module.css'
 
 const SAMPLE_MESSAGE_ID = 'reading-sample'
 
-export function ReadingSample() {
+export const ReadingSample = memo(function ReadingSample() {
   const t = useT()
   const answer = t('settings.readingSampleAnswer')
   const blocks = useMemo(() => parseMarkdown(answer), [answer])
@@ -27,4 +27,4 @@ export function ReadingSample() {
       </div>
     </div>
   )
-}
+})

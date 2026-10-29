@@ -16,8 +16,8 @@ function readingRoot() {
 }
 
 function typesetRule(selector: string) {
-  const at = typeset.indexOf(`&:where(${selector})`)
-  return typeset.slice(at, typeset.indexOf('}', at))
+  const at = typeset.indexOf(`\n    ${selector} {`)
+  return at < 0 ? '' : typeset.slice(at, typeset.indexOf('}', at))
 }
 
 function cssRule(css: string, selector: string) {
@@ -34,6 +34,13 @@ describe('聊天正文的排版引擎是 shadcn 的 typeset.css', () => {
     const license = path.resolve(__dirname, '../../styles/typeset.LICENSE.md')
     expect(existsSync(license)).toBe(true)
     expect(readFileSync(license, 'utf-8')).toContain('MIT License')
+  })
+
+  it('排版规则用 @scope 限在 typeset 之内、组件之外,不用每条规则都要逐个祖先去查的通配前缀', () => {
+    expect(typeset).toContain('@scope (.typeset) to ([data-slot], .not-typeset, [data-not-typeset]) {')
+    expect(typeset).not.toContain('*:not(')
+    expect(typeset).not.toContain(':where(')
+    expect(typesetRule('p')).toContain('margin-block-start: var(--typeset-flow)')
   })
 
   it('入口在全局样式之后引入 typeset.css', () => {

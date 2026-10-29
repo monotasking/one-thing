@@ -55,9 +55,22 @@ let unwatchMedia: (() => void) | undefined
 
 export function startReadingAxes(): ReadingProbe {
   const push = () => applyReadingAxes(readingAxes(useReadingStore.getState()), systemPrefersReducedMotion())
+  let frame = 0
+  const pushNextFrame = () => {
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      push()
+    })
+  }
 
   unsubscribe?.()
-  unsubscribe = useReadingStore.subscribe(push)
+  const unsubscribeStore = useReadingStore.subscribe(pushNextFrame)
+  unsubscribe = () => {
+    unsubscribeStore()
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+  }
 
   unwatchMedia?.()
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
