@@ -51,17 +51,16 @@
   /* 字号 */
   --fs-display: 22px;
   --fs-headline: 18px;
-  --fs-title: 16px;
+  --fs-title: 17px;
   --fs-chat: 15px;
-  --fs-body: 14px;
+  --fs-body: 15px;
   --lh-ui: 1.5;
-  --fs-label: 13px;
-  --fs-meta: 12px;
-  --fs-micro: 11px;
-  /* L2 总览用的三级细字号(卡标题 13.5 / 快捷键条 10.5 / mono 元信息 10) */
-  --fs-card: 13.5px;
-  --fs-hint: 10.5px;
-  --fs-nano: 10px;
+  --fs-label: 14px;
+  --fs-meta: 13px;
+  --fs-micro: 12px;
+  --fs-card: 14.5px;
+  --fs-hint: 11.5px;
+  --fs-nano: 11px;
 
   /* 节标的字距。小字全大写体量的标题靠它撑开,不靠加粗 —— 只此一处。 */
   --ls-section: 0.06em;
@@ -821,7 +820,7 @@
   --toc-label-gap: 12px; /* 文本与键之间 */
   --toc-pad: 12px; /* 背景板比行栈四周各大出多少 */
   --toc-max-h: 60vh; /* 键多过视口时,滚的是目录自己 */
-  --fs-chapter: 9.5px; /* 章节小标签 */
+  --fs-chapter: 10.5px; /* 章节小标签 */
 
   /* ── 聊天里一轮起头那句的两件事(改了再发 / 换几个模型对比)与回答下面的译文(10-26)──────────
    *   --edit-box-max-h      改了再发那只编辑框最多长多高(再长就在框里滚)
@@ -846,7 +845,7 @@
   --menu-section-h: 22px;
   --menu-section-ls: 0.06em;
   --menu-sep-my: 4px;
-  --fs-menu: 12.5px;
+  --fs-menu: 13.5px;
   /*
    * **菜单体的封顶**(A6,09-13;起因:真店 24 个项目让会话侧栏的范围菜单长到
    * 一屏装不下)。壳规「浮层 / 抽屉列表必有最大高度约束 + 选中项 scrollIntoView」
@@ -1804,7 +1803,7 @@
   /* 详情浮层的宽度。它是**附属浮层**不是对话框,所以它有自己的一格。 */
   --files-detail-pop-w: 340px;
   /* 面包屑与底部提示条:mono 10.5 —— 比 --fs-nano(10)大半档,比 --fs-micro 小半档。 */
-  --files-meta-fs: 10.5px;
+  --files-meta-fs: 11.5px;
 
   /* ── 「改动」面几何(changes-panel-2026-09.md §3.4)──────────────────────
    * 这一节只有**三格**,因为这块面刻意与文件面共用几何:行高、缩进、meta 字号、
@@ -2366,9 +2365,9 @@
   --umsg-img-stack-h: 100px;
 
   /* Composer 用到、既有字号梯里没有的四档 */
-  --fs-pill: 11.5px;
-  --fs-code: 12.5px;
-  --fs-tiny: 9.5px;
+  --fs-pill: 12.5px;
+  --fs-code: 13.5px;
+  --fs-tiny: 10.5px;
   --fs-ext: 7.5px;
 
   /* ── 设置与管理接新后端(10-26)────────────────────────────────────────────
