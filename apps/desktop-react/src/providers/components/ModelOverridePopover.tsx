@@ -501,7 +501,7 @@ export function ModelOverridePopover({
             </span>
             <Button
               size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={pending}
               onClick={applySuggestion}
               data-testid="model-override-suggest-apply"

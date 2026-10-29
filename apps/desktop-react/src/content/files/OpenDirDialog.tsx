@@ -60,7 +60,7 @@ export function OpenDirDialog() {
       title={t('files.openDirTitle')}
       footer={
         <>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => setOpen(false)}>
             {t('common.cancel')}
           </Button>
           <Button variant="primary" disabled={path.trim().length === 0} onClick={submit}>

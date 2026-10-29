@@ -86,12 +86,12 @@ export function AcpImportDialog() {
     step.kind === 'sessions' ? (
       <>
         {candidates.length > 1 && (
-          <Button variant="ghost" onClick={() => useAcpImport.getState().showAgents()} data-testid="acp-import-back">
+          <Button variant="outline" onClick={() => useAcpImport.getState().showAgents()} data-testid="acp-import-back">
             {t('acpImport.back')}
           </Button>
         )}
         {agent && (
-          <Button variant="ghost" onClick={() => pickDirectoryFor(agent)} data-testid="acp-import-change-dir">
+          <Button variant="outline" onClick={() => pickDirectoryFor(agent)} data-testid="acp-import-change-dir">
             {t('acpImport.changeDir')}
           </Button>
         )}

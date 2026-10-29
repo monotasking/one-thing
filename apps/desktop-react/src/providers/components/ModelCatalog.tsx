@@ -299,7 +299,7 @@ export function ModelCatalog({
           </span>
           <AsyncButton
             size="sm"
-            variant="ghost"
+            variant="outline"
             action={write}
             pendingKey={settingsKey.suggest(providerId)}
             pendingLabel={t('common.saving')}

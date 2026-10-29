@@ -36,25 +36,35 @@
   background: var(--accent-deep);
 }
 
-.ghost {
+.outline {
   border-color: var(--line-1);
   box-shadow: var(--elev-ctl);
   color: var(--text-2);
 }
 
-.ghost:hover:not(:disabled) {
+.outline:hover:not(:disabled) {
   background: var(--st-hover);
   border-color: var(--line-2);
 }
 
-/*
- * danger:几何与 ghost 逐字相同(边框 / 高度 / 内边距一格不动),只把**字**换成
- * 危险色;hover 才补一层浅底 —— 与 `IconButton.module.css` 的 `.danger` 同一副
- * 配方。**永不实底红**:实底红是「这是主动作」的语汇,而危险动作恰恰不该被
- * 做成一屏上最显眼的那颗(四轴第一条:状态色只上图标 / 文字,永不换底)。
- * hover 的边线跟着走一格 danger —— ghost 那一格换的是 --line-2(「更实了一点」),
- * 危险钮换的是同一件事,只是它的「更实」就是它自己的颜色。
- */
+.secondary {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--st-active);
+}
+
+.ghost {
+  color: var(--text-2);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
 .danger {
   border-color: var(--line-1);
   box-shadow: var(--elev-ctl);
@@ -77,12 +87,14 @@
   width: var(--ctl-h-md);
 }
 
+.outline.iconOnly,
 .ghost.iconOnly {
   border-color: transparent;
   box-shadow: none;
   color: var(--text-3);
 }
 
+.outline.iconOnly:hover:not(:disabled),
 .ghost.iconOnly:hover:not(:disabled) {
   background: var(--st-hover);
   border-color: transparent;

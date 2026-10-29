@@ -99,7 +99,7 @@ export function InlineEditStrip({
         {busy && <Spinner size="sm" />}
         {busy ? savingLabel : saveLabel}
       </Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+      <Button size="sm" variant="outline" disabled={busy} onClick={onCancel}>
         {cancelLabel}
       </Button>
     </span>

@@ -45,7 +45,7 @@ interface AsyncButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
   pendingKey?: string
   /** 忙起来之后钮上说的那句话。**必给**,而且必须经 i18n —— 组件里不落字面文案。 */
   pendingLabel: ReactNode
-  variant?: 'primary' | 'ghost'
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost'
   size?: 'sm' | 'md'
   pill?: boolean
   children: ReactNode

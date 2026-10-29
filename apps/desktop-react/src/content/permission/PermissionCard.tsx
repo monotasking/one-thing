@@ -225,10 +225,10 @@ function PermissionCardFoot({
 
 /** kind 决定颜色与次序(判词在文件头「发问方自带选项时」)。 */
 const CHOICE_ORDER: Record<PermissionChoice['kind'], number> = { once: 0, always: 1, reject: 2, 'reject-always': 3 }
-const CHOICE_VARIANT: Record<PermissionChoice['kind'], 'primary' | 'ghost' | 'danger'> = {
+const CHOICE_VARIANT: Record<PermissionChoice['kind'], 'primary' | 'outline' | 'danger'> = {
   once: 'primary',
-  always: 'ghost',
-  reject: 'ghost',
+  always: 'outline',
+  reject: 'outline',
   'reject-always': 'danger',
 }
 

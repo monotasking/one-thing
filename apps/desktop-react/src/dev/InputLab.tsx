@@ -55,7 +55,7 @@ export function InputLab() {
             <Button
               key={v.id}
               size="sm"
-              variant={variant === v.id ? 'primary' : 'ghost'}
+              variant={variant === v.id ? 'primary' : 'outline'}
               onClick={() => setVariant(v.id)}
             >
               {v.id}

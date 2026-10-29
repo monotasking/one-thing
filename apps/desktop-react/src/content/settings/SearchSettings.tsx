@@ -316,7 +316,7 @@ function ModelAction({ t, model, enabled, busy }: {
   }
   return (
     <Button
-      variant={model === 'absent' ? 'primary' : 'ghost'}
+      variant={model === 'absent' ? 'primary' : 'outline'}
       disabled={busy}
       onClick={() => void downloadSemanticModelMutation.run()}
       data-testid="search-semantic-model-download"

@@ -147,7 +147,7 @@ function BackgroundList({ slot, sessionId }: { slot: BackgroundCommandsSlot; ses
         <div className={s.foot}>
           <AsyncButton
             size="sm"
-            variant="ghost"
+            variant="outline"
             action={slot.clearExited}
             pendingKey={sessionId}
             pendingLabel={t('background.clearing')}

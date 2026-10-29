@@ -304,7 +304,7 @@ export function ChangesPanel({ root }: { root: string }) {
             <p className={s.notice} role="alert" data-testid="changes-error">
               <TriangleAlert className={s.noticeIcon} strokeWidth={1.75} aria-hidden="true" />
               <span className={s.noticeText}>{status.error}</span>
-              <Button size="sm" variant="ghost" onClick={onRefresh}>
+              <Button size="sm" variant="outline" onClick={onRefresh}>
                 {t('diff.retry')}
               </Button>
             </p>

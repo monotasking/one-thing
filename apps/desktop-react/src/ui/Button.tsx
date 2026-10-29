@@ -2,15 +2,10 @@ import type { ButtonHTMLAttributes, Ref, ReactNode } from 'react'
 import s from './Button.module.css'
 
 /**
- * 规范画布「按钮族」的唯一实现:三个变体 × 两档高度,别的都是这几格的组合。
- * primary = accent 实底(一屏只该有一个);ghost = 描边空底(其余全部);
- * danger = 描边空底 + **危险色只上字**(见下)。
- * sm 28 / md 32、r-1、字重 600、disabled 只降透明度到 0.45 不换色。
- *
  * ── `danger` 档为什么长这样(09-01 批 3.5 补口)──────────────────────────
  * 配方与 `ui/IconButton` 的 `tone='danger'` **同语汇**:危险色只上字,
  * hover 才补一层浅底,**永不实底红**(四轴第一条:状态色只上图标 / 文字)。
- * 几何仍是 ghost 那一份(边框 / 高度 / 内边距逐字相同)—— 危险不改变一颗钮
+ * 危险不改变一颗钮
  * 占多大地方,只改变它说话的颜色。所以 `danger` 不是第二个 primary:
  * 一屏可以有好几颗危险钮,而 primary 只该有一颗。
  * 起因:批 3 把 AskForm 的「拒绝」迁进 `ui/Button` 时,本地那句
@@ -45,7 +40,7 @@ import s from './Button.module.css'
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** 那颗 `<button>` 本身。 */
   ref?: Ref<HTMLButtonElement>
-  variant?: 'primary' | 'ghost' | 'danger'
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
   size?: 'sm' | 'md'
   /** 丸形:只影响圆角 */
   pill?: boolean
@@ -55,7 +50,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({
-  variant = 'ghost',
+  variant = 'outline',
   size = 'sm',
   pill,
   iconOnly,

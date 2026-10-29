@@ -15,10 +15,10 @@ import { Button } from '../Button'
  * 所以这里测的是**哪一档挂上了**——这正是「配方产地单一」在 JS 侧唯一能测的那一面。
  */
 describe('Button:变体档位', () => {
-  it('缺省是 ghost —— 一屏只该有一颗 primary,所以 primary 必须显式要', () => {
+  it('缺省是描边 outline —— 一屏只该有一颗 primary,所以 primary 必须显式要', () => {
     render(<Button>a</Button>)
     const cls = screen.getByRole('button').className
-    expect(cls).toMatch(/ghost/)
+    expect(cls).toMatch(/outline/)
     expect(cls).not.toMatch(/primary/)
     expect(cls).not.toMatch(/danger/)
   })

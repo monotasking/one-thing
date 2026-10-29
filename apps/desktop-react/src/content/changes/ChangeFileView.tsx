@@ -248,7 +248,7 @@ export function ChangeFileView({ root, path, owner }: ChangeFileViewProps) {
           <p className={s.notice} role="alert" data-testid="changes-body-error">
             <TriangleAlert className={s.noticeIcon} strokeWidth={1.75} aria-hidden="true" />
             <span className={s.noticeText}>{snapshot.error}</span>
-            <Button size="sm" variant="ghost" onClick={() => void fileQueryOf(root, path).refetch()}>
+            <Button size="sm" variant="outline" onClick={() => void fileQueryOf(root, path).refetch()}>
               {t('diff.retry')}
             </Button>
           </p>

@@ -472,7 +472,7 @@ export function MeterPop({ ringRef, onClose, onDetails }: {
           data-testid="composer-context-card"
         >
           <MeterRows rows={card.rows} failure={card.failure} />
-          <Button size="sm" variant="ghost" className={s.contextDetails} onClick={onDetails} data-testid="composer-context-details">
+          <Button size="sm" variant="outline" className={s.contextDetails} onClick={onDetails} data-testid="composer-context-details">
             {t('sessionContext.open')}
           </Button>
         </div>

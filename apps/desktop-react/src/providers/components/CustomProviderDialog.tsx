@@ -399,7 +399,7 @@ export function CustomProviderDialog({
                 </span>
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   className={s.probeRun}
                   disabled={probe.applied}
                   onClick={applyProbe}
@@ -467,7 +467,7 @@ export function CustomProviderDialog({
                     />
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       className={s.insertKey}
                       onClick={() => patchLine(item.key, { value: `${item.value}${API_KEY_TEMPLATE}` })}
                     >

@@ -100,7 +100,7 @@ function Pill({ label, onJump, children }: { label: string; onJump: () => void; 
       {/* 托底是一层单独的皮(理由在 .module.css 的 `.backing` 上):写在钮的
         * className 上会被 ghost 档的 hover 当场换掉,悬停一下丸就透了。 */}
       <div className={s.backing}>
-        <Button pill variant="ghost" aria-label={label} data-testid="chat-follow-pill" onClick={onJump}>
+        <Button pill variant="outline" aria-label={label} data-testid="chat-follow-pill" onClick={onJump}>
           {children}
         </Button>
       </div>

@@ -458,7 +458,7 @@ export function PetStage({
                   {menu.actions?.map((action) => (
                     <Button
                       key={action.id}
-                      variant="ghost"
+                      variant="outline"
                       className={s.menuAction}
                       disabled={action.disabled}
                       data-testid={`pet-menu-${action.id}`}

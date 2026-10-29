@@ -185,7 +185,7 @@ function EnvStep({ t, state }: { t: TFn; state: MusicRuntimeState }) {
         <AsyncButton
           action={probeOp}
           pendingLabel={t('music.setup.probing')}
-          variant="ghost"
+          variant="outline"
           size="sm"
           data-testid="music-setup-recheck"
           onClick={() => void probeOp.run({})}
@@ -440,7 +440,7 @@ function LoginWaiting({
           </Button>
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={cancelling}
             data-testid="music-login-cancel"
             onClick={onCancel}
