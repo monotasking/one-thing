@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>sessions 列表 · 三个方向 v2(两模式 + 项目唯一主对话)</title>
+<style>
+  /* 只用壳的真实 token 值(light):palette.css + tokens.css。
+     字体用系统栈;真机是 Schibsted Grotesk + Noto Sans SC。 */
+  :root {
+    --paper: #e9e7e2;
+    --panel: #faf9f7;
+    --card: #ffffff;
+    --ink1: #2b2a26;
+    --ink2: #5f5d56;
+    --ink3: #78756d;
+    --ink4: #b7b4ac;
+    --line1: #e6e4de;
+    --line2: #d3d0c8;
+    --accent: #7c6fa0;
+    --ok: #6f8f4e;
+    --warn: #b58a3d;
+    --bad: #c4483d;
+    --info: #4f7f96;
+    --hover: rgba(43, 42, 38, 0.06);
+    --sel: rgba(124, 111, 160, 0.10);
+    --sel-hover: rgba(124, 111, 160, 0.16);
+    --r1: 6px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: 'Schibsted Grotesk', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 20% -10%, #f2f0ea 0%, transparent 60%), var(--paper);
+    color: var(--ink1);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    padding: 40px 32px 72px;
+  }
+  .page { max-width: 1180px; margin: 0 auto; }
+  .kicker { font-size: 11px; letter-spacing: .08em; color: var(--ink3); font-weight: 650; }
+  h1 { margin: 6px 0 6px; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { margin: 0; font-size: 13px; color: var(--ink2); max-width: 860px; line-height: 1.65; }
+  .sub b { color: var(--ink1); font-weight: 600; }
+
+  .pageswitch {
+    display: inline-flex; gap: 2px; padding: 2px; margin-top: 18px;
+    border: 1px solid var(--line2); border-radius: 999px; background: var(--card);
+  }
+  .pageswitch button {
+    height: 26px; padding: 0 14px; border: 0; border-radius: 999px;
+    background: transparent; font: inherit; font-size: 12px; color: var(--ink3); cursor: pointer;
+  }
+  .pageswitch button.on { background: rgba(124, 111, 160, .12); color: var(--ink1); font-weight: 600; }
+  .switch-hint { margin-left: 10px; font-size: 11px; color: var(--ink4); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 26px; font-size: 11px; color: var(--ink3); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .dot.info { background: var(--info); }
+  .dot.warn { background: var(--warn); }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--bad); }
+  .dot.idle { background: var(--ink4); }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 302px); gap: 30px; }
+  .cap { height: 100px; }
+  .cap h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .cap h2 .no {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line2);
+    font: 10.5px/1 var(--mono); color: var(--ink2); background: var(--card);
+  }
+  .cap p { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--ink3); }
+
+  .frame {
+    width: 302px; height: 648px; background: var(--panel);
+    border: 1px solid var(--line2); border-radius: 14px; overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 48px rgba(43, 42, 38, 0.10);
+  }
+  .chrome { flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line1); }
+  .lights { display: flex; gap: 6px; }
+  .lights i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #dd8b80; }
+  .lights i:nth-child(2) { background: #ddb86f; }
+  .lights i:nth-child(3) { background: #9fbe8b; }
+  .chrome .who { margin-left: 8px; font-size: 10.5px; color: var(--ink4); }
+
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .mbody { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .mbody.on { display: flex; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 10px; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .foot { flex: none; border-top: 1px solid var(--line1); padding: 6px 8px; }
+
+  .seg { flex: none; display: flex; height: 28px; padding: 2px; margin: 8px 8px 2px; border: 1px solid var(--line1); background: var(--card); border-radius: 999px; }
+  .seg b { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--ink3); cursor: pointer; }
+  .seg b[data-on] { background: rgba(124, 111, 160, .12); color: var(--ink1); font-weight: 600; }
+
+  .navrow { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--r1); color: var(--ink2); font-size: 12px; }
+  .navrow:hover { background: var(--hover); }
+  .navrow .ic { width: 16px; height: 16px; flex: none; color: var(--ink3); }
+  .navrow .kbd { margin-left: auto; font: 10px var(--mono); color: var(--ink4); }
+
+  .sec { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; margin-top: 10px; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; color: var(--ink3); user-select: none; }
+  .sec:first-child { margin-top: 4px; }
+  .sec .chev { margin-left: auto; color: var(--ink4); }
+
+  .row { position: relative; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: var(--r1); font-size: 12.5px; color: var(--ink1); min-width: 0; }
+  .row:hover { background: var(--hover); }
+  .row[data-sel] { background: var(--sel); }
+  .row[data-sel]:hover { background: var(--sel-hover); }
+  .row .g { width: 16px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--ink3); }
+  .row .g svg { width: 14px; height: 14px; }
+  .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .meta { flex: none; display: flex; align-items: center; gap: 5px; margin-left: 2px; }
+  .tag { font: 10px/1.5 var(--mono); color: var(--ink3); background: var(--card); border: 1px solid var(--line1); border-radius: 3px; padding: 0 4px; max-width: 98px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .time { font: 10.5px var(--mono); color: var(--ink4); }
+  .chev { width: 12px; height: 12px; color: var(--ink4); flex: none; transition: transform 120ms cubic-bezier(.4,0,.2,1); }
+  [data-open] > .row .chev, [data-open] > .ghead .chev { transform: rotate(90deg); }
+  .kids { display: none; }
+  [data-open] > .kids { display: block; }
+
+  .row[data-project] .g { color: var(--accent); }
+  .row[data-project] .ti { font-weight: 550; }
+  .row[data-main] .ti { font-weight: 600; }
+
+  .threads { margin: 1px 0 3px 22px; border-left: 1px solid var(--line1); padding-left: 5px; }
+  .trow { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 5px; font-size: 12px; color: var(--ink2); }
+  .trow:hover { background: var(--hover); }
+  .trow .no { width: 17px; flex: none; font: 10px var(--mono); color: var(--ink4); }
+  .trow .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink1); }
+  .trow .st { flex: none; font-size: 10px; color: var(--ink3); }
+  .trow .st.warn { color: var(--warn); }
+  .trow .st.ok { color: var(--ok); }
+  .trow .st.info { color: var(--info); }
+  .plus { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; color: var(--ink4); }
+  .ghost { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; color: var(--ink3); border-radius: var(--r1); }
+  .ghost:hover { background: var(--hover); color: var(--ink2); }
+
+  .ghead { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: var(--r1); margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--ink1); }
+  .ghead:hover { background: var(--hover); }
+  .ghead .g { width: 16px; display: flex; justify-content: center; color: var(--ink3); flex: none; }
+  .ghead .g svg { width: 14px; height: 14px; }
+  .ghead .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ghead .sum { flex: none; display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--ink3); }
+  .grp[data-open] > .ghead .g { color: var(--accent); }
+  .grp .kids { margin-left: 14px; }
+  .grp .kids .row { height: 29px; }
+  .grp .kids .trow { margin-left: 2px; }
+
+  .toolbar { flex: none; display: flex; gap: 6px; padding: 8px 8px 4px; }
+  .search { flex: 1; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--line1); border-radius: 8px; background: var(--card); color: var(--ink4); font-size: 11.5px; }
+  .iconbtn { width: 28px; height: 28px; border: 1px solid var(--line1); border-radius: 8px; background: var(--card); display: flex; align-items: center; justify-content: center; color: var(--ink2); }
+  .wsstrip { flex: none; display: flex; gap: 6px; padding: 4px 8px 2px; overflow: hidden; }
+  .wschip { display: inline-flex; align-items: center; gap: 5px; height: 23px; padding: 0 8px; border: 1px solid var(--line1); border-radius: 999px; background: var(--card); font-size: 10.5px; color: var(--ink2); white-space: nowrap; }
+  .lane { margin-top: 12px; }
+  .lane h4 { margin: 0 0 3px; padding: 0 8px; display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; color: var(--ink3); }
+  .lane h4 .n { margin-left: auto; font: 10px var(--mono); color: var(--ink4); font-weight: 500; }
+  .card2 { margin: 0 0 6px; padding: 8px 8px 7px; border: 1px solid var(--line1); border-radius: 8px; background: var(--card); }
+  .card2 .l1 { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .card2 .l1 .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card2 .why { margin: 3px 0 0 12px; font-size: 10.5px; line-height: 1.5; color: var(--ink2); }
+  .card2 .ctx { margin: 4px 0 0 12px; font: 9.5px var(--mono); color: var(--ink4); }
+  .card2 .acts { display: flex; gap: 6px; margin: 7px 0 0 12px; }
+  .btn { height: 22px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 5px; background: var(--card); font-size: 10.5px; color: var(--ink2); display: inline-flex; align-items: center; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .lane .row { height: 30px; }
+  .done { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; margin-top: 12px; border-top: 1px solid var(--line1); color: var(--ink3); font-size: 11px; }
+
+  .notes { margin: 14px 2px 0; padding: 0; list-style: none; }
+  .notes li { font-size: 11px; line-height: 1.65; color: var(--ink2); padding-left: 12px; position: relative; }
+  .notes li::before { content: ''; position: absolute; left: 0; top: 8px; width: 5px; height: 1px; background: var(--ink4); }
+  .notes li b { font-weight: 600; color: var(--ink1); }
+
+  .sect2 { margin-top: 54px; }
+  .sect2 h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+  .sect2 .lead { font-size: 12px; color: var(--ink3); margin: 0 0 18px; line-height: 1.7; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; background: var(--card); border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--line1); }
+  th { font-size: 10.5px; font-weight: 650; letter-spacing: .05em; color: var(--ink3); background: #fbfaf7; }
+  tr:last-child td { border-bottom: 0; }
+  td b { font-weight: 600; }
+  .pill { display: inline-block; font: 10px var(--mono); padding: 1px 5px; border-radius: 3px; border: 1px solid var(--line1); color: var(--ink3); background: var(--panel); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 20px; }
+  .rule { border: 1px solid var(--line2); border-radius: 10px; background: var(--card); padding: 14px 16px; }
+  .rule h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; }
+  .rule ol { margin: 0; padding-left: 16px; font-size: 11.5px; color: var(--ink2); line-height: 1.7; }
+  .footnote { margin-top: 22px; font-size: 11px; color: var(--ink3); line-height: 1.7; }
+  .footnote b { color: var(--ink2); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="kicker">ONETHING · SESSIONS LIST · v2 · 2026-10-25</div>
+  <h1>会话列表的三个方向(两模式 + 项目唯一主对话)</h1>
+  <p class="sub">
+    前提:<b>聊天 / 编程两种模式</b>;编程模式下,<b>项目</b>是一个允许开线程的容器,<b>一个项目 group 有且仅有一个主对话</b>(开线程、做任务都由它负责);
+    其余是<b>普通 coding 会话</b>,单行、无线程。三个方向可点:项目行、组头、折叠节;顶部可切模式。
+  </p>
+  <div class="pageswitch" id="pageSwitch">
+    <button data-mode="coding" class="on">编程</button>
+    <button data-mode="chat">聊天</button>
+  </div>
+  <span class="switch-hint">切模式看同一份结构在两个模式下的形(页面级开关只是预览用)</span>
+
+  <div class="legend">
+    <span><i class="dot info"></i>进行中</span>
+    <span><i class="dot warn"></i>卡住 / 要你</span>
+    <span><i class="dot bad"></i>失败</span>
+    <span><i class="dot ok"></i>完成</span>
+    <span><i class="dot idle"></i>空闲</span>
+    <span style="color:var(--ink4)">· 主对话 = 项目里唯一能开线程的那一个(行上带 ＋)</span>
+  </div>
+
+  <div class="grid">
+    <!-- ══════════════════ A ══════════════════ -->
+    <section class="sample">
+      <div class="cap">
+        <h2><span class="no">A</span>时间流 · 会话优先</h2>
+        <p>一条时间流。项目是行内可摊开的一格:先主对话、再线程;普通 coding 会话就是普通一行。</p>
+      </div>
+      <div class="frame">
+        <div class="chrome"><span class="lights"><i></i><i></i><i></i></span><span class="who">onething</span></div>
+        <div class="body">
+          <div class="seg" data-seg><b data-mode="coding" data-on>编程</b><b data-mode="chat">聊天</b></div>
+
+          <div class="mbody on" data-body="coding">
+            <div class="scroll">
+              <div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>新会话</div>
+              <div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg>搜索<span class="kbd">⌘⇧F</span></div>
+              <div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4h10M3 8h10M3 12h6"/></svg>全部<span class="kbd">▾</span></div>
+
+              <div class="sec">今天</div>
+              <div class="expa" data-open>
+                <div class="row" data-project data-toggle>
+                  <span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="4.4" height="9" rx="1.2"/><rect x="9.1" y="2.5" width="4.4" height="5.6" rx="1.2"/></svg></span>
+                  <span class="ti">支付回调重写</span>
+                  <span class="meta"><i class="dot warn"></i><i class="dot info"></i><i class="dot ok"></i><i class="dot idle"></i></span>
+                  <svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
+                </div>
+                <div class="kids">
+                  <div class="threads">
+                    <div class="trow" data-main style="height:28px;color:var(--ink1);font-weight:600">
+                      <span class="no"></span>
+                      <span class="ti">主对话</span>
+                      <span class="plus"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg></span>
+                    </div>
+                    <div class="trow"><span class="no">T1</span><span class="ti">补集成测试</span><span class="st info">进行中</span></div>
+                    <div class="trow"><span class="no">T3</span><span class="ti">修复重试幂等</span><span class="st warn">卡住 15 分</span></div>
+                    <div class="trow"><span class="no">T2</span><span class="ti">重命名回调模块</span><span class="st ok">完成</span></div>
+                    <div class="trow"><span class="no">T4</span><span class="ti">对齐错误码</span><span class="st">空闲</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="row" data-sel><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">流式响应为什么会卡住</span><span class="meta"><span class="tag">start-electron</span></span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">修 CI 的 flaky 测试</span><span class="meta"><span class="tag">onething</span></span></div>
+
+              <div class="sec">昨天</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">检索面拆成两步</span><span class="meta"><span class="tag">start-electron</span></span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">光标位置在换行后漂移</span><span class="meta"><span class="tag">editor-kit</span></span></div>
+
+              <div class="expa">
+                <div class="sec" data-toggle style="margin-top:10px">8 月<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></div>
+                <div class="kids"><div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">重做检索评分</span><span class="meta"><span class="tag">start-electron</span></span></div></div>
+              </div>
+            </div>
+            <div class="foot"><div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>新建项目 / 新建 coding 会话</div></div>
+          </div>
+
+          <div class="mbody" data-body="chat">
+            <div class="scroll">
+              <div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>新会话</div>
+              <div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg>搜索<span class="kbd">⌘⇧F</span></div>
+
+              <div class="sec">置顶</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">上下文压缩的边界</span><span class="meta"><i class="dot idle"></i></span></div>
+              <div class="sec">今天</div>
+              <div class="row" data-sel><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">为什么要用事件溯源</span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">周报草稿</span></div>
+              <div class="sec">昨天</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">周末计划</span></div>
+              <div class="sec">8 月</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">重做检索评分</span></div>
+            </div>
+            <div class="foot"><div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>新会话</div></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li><b>项目</b>:一行,摊开后第一行是<b>主对话</b>(带 ＋,线程从它开),下面才是线程。</li>
+        <li><b>普通 coding</b>:普通一行,行尾目录签;聊天模式没有项目/线程,退回纯时间轴。</li>
+        <li><b>代价</b>:结构不可见;600 条时旧项目会沉底。</li>
+      </ul>
+    </section>
+
+    <!-- ══════════════════ B ══════════════════ -->
+    <section class="sample">
+      <div class="cap">
+        <h2><span class="no">B</span>结构 · 项目优先</h2>
+        <p>项目是一个容器组:组头给状态读数,组内<b>唯一一个主对话</b>负责开线程;普通 coding 不成组。</p>
+      </div>
+      <div class="frame">
+        <div class="chrome"><span class="lights"><i></i><i></i><i></i></span><span class="who">onething</span></div>
+        <div class="body">
+          <div class="seg" data-seg><b data-mode="coding" data-on>编程</b><b data-mode="chat">聊天</b></div>
+
+          <div class="mbody on" data-body="coding">
+            <div class="scroll">
+              <div class="toolbar" style="padding-top:2px"><div class="search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg>搜索项目、会话</div><div class="iconbtn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg></div></div>
+
+              <div class="sec">项目 · 1</div>
+              <div class="grp" data-open>
+                <div class="ghead" data-toggle>
+                  <span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="2.5" width="4.4" height="9" rx="1.2"/><rect x="9.1" y="2.5" width="4.4" height="5.6" rx="1.2"/></svg></span>
+                  <span class="nm">支付回调重写</span>
+                  <span class="sum"><i class="dot warn"></i>1 需要你</span>
+                  <svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
+                </div>
+                <div class="kids">
+                  <div class="row" data-main data-sel>
+                    <span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span>
+                    <span class="ti">主对话</span>
+                    <span class="meta"><span class="time">10:31</span><span class="plus"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg></span></span>
+                  </div>
+                  <div class="trow"><span class="no">T1</span><span class="ti">补集成测试</span><span class="st info">进行中</span></div>
+                  <div class="trow"><span class="no">T3</span><span class="ti">修复重试幂等</span><span class="st warn">卡住 15 分</span></div>
+                  <div class="trow"><span class="no">T2</span><span class="ti">重命名回调模块</span><span class="st ok">完成</span></div>
+                  <div class="trow"><span class="no">T4</span><span class="ti">对齐错误码</span><span class="st">空闲</span></div>
+                </div>
+              </div>
+
+              <div class="sec">普通 coding 会话 · 4</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">流式响应为什么会卡住</span><span class="meta"><span class="tag">start-electron</span><span class="time">10:24</span></span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">检索面拆成两步</span><span class="meta"><span class="tag">start-electron</span><span class="time">09:12</span></span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">修 CI 的 flaky 测试</span><span class="meta"><span class="tag">onething</span><span class="time">昨天</span></span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">光标位置在换行后漂移</span><span class="meta"><span class="tag">editor-kit</span><span class="time">昨天</span></span></div>
+            </div>
+            <div class="foot"><div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>新建项目 / 新建 coding 会话</div></div>
+          </div>
+
+          <div class="mbody" data-body="chat">
+            <div class="scroll">
+              <div class="toolbar" style="padding-top:2px"><div class="search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg>搜索会话</div><div class="iconbtn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg></div></div>
+              <div class="sec">置顶</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">上下文压缩的边界</span><span class="meta"><i class="dot idle"></i></span></div>
+              <div class="sec">今天</div>
+              <div class="row" data-sel><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">为什么要用事件溯源</span><span class="meta"><span class="time">11:02</span></span></div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">周报草稿</span><span class="meta"><span class="time">09:40</span></span></div>
+              <div class="sec">昨天</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">周末计划</span><span class="meta"><span class="time">昨天</span></span></div>
+              <div class="sec">8 月</div>
+              <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">重做检索评分</span><span class="meta"><span class="time">8 月 12 日</span></span></div>
+            </div>
+            <div class="foot"><div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>新会话</div></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li><b>项目</b>:容器组,组内只有<b>一个主对话</b>(＋ 在它身上);线程是它的子行。</li>
+        <li><b>普通 coding</b>:单行、不成组,只带目录签与时间;聊天模式没有结构,退回时间轴。</li>
+        <li><b>代价</b>:折叠会藏消息 —— 必须让“要你 / 有动静”的组自动展开上浮。</li>
+      </ul>
+    </section>
+
+    <!-- ══════════════════ C ══════════════════ -->
+    <section class="sample">
+      <div class="cap">
+        <h2><span class="no">C</span>行动 · 状态优先</h2>
+        <p>按“谁在等我”分列。主对话与线程一视同仁地按状态入列,项目退成顶部状态条。</p>
+      </div>
+      <div class="frame">
+        <div class="chrome"><span class="lights"><i></i><i></i><i></i></span><span class="who">onething</span></div>
+        <div class="body">
+          <div class="seg" data-seg><b data-mode="coding" data-on>编程</b><b data-mode="chat">聊天</b></div>
+
+          <div class="mbody on" data-body="coding">
+            <div class="scroll">
+              <div class="toolbar" style="padding-top:2px"><div class="search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg>搜索</div><div class="iconbtn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg></div></div>
+              <div class="wsstrip">
+                <span class="wschip"><i class="dot warn"></i>支付回调重写 · 1 需要你</span>
+                <span class="wschip"><i class="dot info"></i>coding · 4</span>
+              </div>
+
+              <div class="lane">
+                <h4>需要你<span class="n">2</span></h4>
+                <div class="card2">
+                  <div class="l1"><i class="dot warn"></i><span class="ti">修复重试幂等</span></div>
+                  <p class="why">卡住 15 分钟:要你定用 redis 还是内存。</p>
+                  <div class="ctx">支付回调重写 · T3</div>
+                  <div class="acts"><button class="btn primary">去处理</button><button class="btn">回到主对话</button></div>
+                </div>
+                <div class="card2">
+                  <div class="l1"><i class="dot warn"></i><span class="ti">主对话</span></div>
+                  <p class="why">要你批准 <code style="font:9.5px var(--mono)">rm -rf dist</code>。</p>
+                  <div class="ctx">支付回调重写 · 主对话</div>
+                  <div class="acts"><button class="btn primary">批准</button><button class="btn">拒绝</button></div>
+                </div>
+              </div>
+
+              <div class="lane">
+                <h4>进行中<span class="n">1</span></h4>
+                <div class="row"><span class="g"><i class="dot info"></i></span><span class="ti">补集成测试</span><span class="meta"><span class="time">3 分</span></span></div>
+                <div style="padding:0 8px;margin-top:-2px;font:9.5px var(--mono);color:var(--ink4)">支付回调重写 · T1</div>
+              </div>
+
+              <div class="lane">
+                <h4>最近<span class="n">4</span></h4>
+                <div class="row" data-sel><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">流式响应为什么会卡住</span><span class="meta"><span class="time">10:24</span></span></div>
+                <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">检索面拆成两步</span><span class="meta"><span class="time">09:12</span></span></div>
+                <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">修 CI 的 flaky 测试</span><span class="meta"><span class="time">昨天</span></span></div>
+                <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 5.5l3 2.5-3 2.5M9 11h3"/></svg></span><span class="ti">光标位置在换行后漂移</span><span class="meta"><span class="time">昨天</span></span></div>
+              </div>
+
+              <div class="done"><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>已完成 · 12</div>
+            </div>
+            <div class="foot"><div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>进入看板 / 全部会话</div></div>
+          </div>
+
+          <div class="mbody" data-body="chat">
+            <div class="scroll">
+              <div class="toolbar" style="padding-top:2px"><div class="search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg>搜索</div><div class="iconbtn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg></div></div>
+              <div class="lane">
+                <h4>置顶<span class="n">1</span></h4>
+                <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">上下文压缩的边界</span></div>
+              </div>
+              <div class="lane">
+                <h4>最近<span class="n">3</span></h4>
+                <div class="row" data-sel><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">为什么要用事件溯源</span><span class="meta"><span class="time">11:02</span></span></div>
+                <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">周报草稿</span><span class="meta"><span class="time">09:40</span></span></div>
+                <div class="row"><span class="g"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3.5h10v7H8l-2.5 2v-2H3z"/></svg></span><span class="ti">周末计划</span><span class="meta"><span class="time">昨天</span></span></div>
+              </div>
+              <div class="done"><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>更早</div>
+            </div>
+            <div class="foot"><div class="navrow"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>全部聊天</div></div>
+          </div>
+        </div>
+      </div>
+      <ul class="notes">
+        <li><b>项目</b>:顶部状态条(可点=筛);主对话与线程都按状态进列,不重复整组。</li>
+        <li><b>普通 coding</b>:与聊天共用“最近”,用代码字形区分;聊天模式退化为置顶 + 最近。</li>
+        <li><b>代价</b>:时间感弱;聊天模式里这一向没有增量(状态轴只对 coding 有料)。</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- ══════════ 规则 ══════════ -->
+  <div class="sect2">
+    <h2>两模式 × 两种容器:排布规则</h2>
+    <p class="lead">
+      <span class="pill">聊天模式</span> 只有普通会话,按时间分节。
+      <span class="pill">编程模式</span> 有两种东西:<b>项目</b>(唯一主对话 + 若干线程)与 <b>普通 coding 会话</b>(单行,无线程)。
+      三个方向对这四件事的处理如下。
+    </p>
+    <table>
+      <thead>
+        <tr><th style="width:128px">问题</th><th style="width:32%">A · 时间流</th><th style="width:32%">B · 结构</th><th style="width:32%">C · 行动</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><b>主排序轴</b></td><td>活动时间(项目 = 主对话与线程取最大)</td><td>先“要你 / 活动”,组内按时间</td><td>状态:要你 → 进行中 → 最近 → 完成</td></tr>
+        <tr><td><b>项目放哪</b></td><td>时间流一行,就地展开</td><td>一个容器组,组内先主对话后线程</td><td>顶部状态条 + 主对话/线程各自进列</td></tr>
+        <tr><td><b>唯一主对话</b></td><td>展开后第一行,带 ＋ 记号</td><td>组内第一行,选中态常驻,＋ 在行尾</td><td>与线程同级,按状态出现在列里</td></tr>
+        <tr><td><b>普通 coding 会话</b></td><td>普通一行 + 目录签</td><td>独立一节「普通 coding 会话」,不成组</td><td>进“最近”,代码字形区分</td></tr>
+        <tr><td><b>聊天模式</b></td><td>纯时间轴(无项目/线程)</td><td>没有结构 → 退回时间轴</td><td>退化为置顶 + 最近(状态轴无料)</td></tr>
+        <tr><td><b>“需要你”可见性</b></td><td>项目行上的 warn 点,要展开才知道</td><td>组头读数 + 自动展开 + 上浮</td><td>一等公民:独立列 + 动作按钮</td></tr>
+        <tr><td><b>600 条时的形</b></td><td>时间分节 + 置顶 + 搜索</td><td>组是折叠单位,屏上 8–12 组</td><td>“最近”只留 4–8 条</td></tr>
+        <tr><td><b>最像什么</b></td><td>微信 / Slack 会话流</td><td>VS Code 资源管理器 / Linear Projects</td><td>Gmail 优先收件箱 / CI dashboard</td></tr>
+      </tbody>
+    </table>
+
+    <div class="three">
+      <div class="rule">
+        <h3>A 的硬规则</h3>
+        <ol>
+          <li>项目行只在所在时间节出现一次;线程与主对话不单独占顶层行。</li>
+          <li>展开后的第一行永远是主对话,线程从第二行起;主对话是唯一带 ＋ 的行。</li>
+          <li>置顶压过一切;项目与普通 coding 同一张置顶表。</li>
+        </ol>
+      </div>
+      <div class="rule">
+        <h3>B 的硬规则</h3>
+        <ol>
+          <li>项目组内<b>恰好一行主对话</b>(模型保证),线程是它的子行;不另设“项目名行”。</li>
+          <li>组排序:有“需要你”的组 → 当前会话所在组 → 其余按活动;组内时间。</li>
+          <li>折叠时出现新“需要你”/新活动 → 自动展开一次并上浮;普通 coding 永不折叠。</li>
+        </ol>
+      </div>
+      <div class="rule">
+        <h3>C 的硬规则</h3>
+        <ol>
+          <li>主对话与线程都是“可行动对象”,按最需要人的状态各进一列,只出现一次。</li>
+          <li>“最近”只放无状态、非完成的;完成收进一条折叠读数。</li>
+          <li>项目状态条是筛选器,不是容器;聊天模式不用这一向。</li>
+        </ol>
+      </div>
+    </div>
+
+    <p class="footnote">
+      <b>推荐</b>:B 做主列表(项目=容器、唯一主对话=入口,和模型完全同构);A 作为“时间视图”切换;
+      C 不塞进侧栏,而是 ⌘E 总览/看板那一屏。聊天模式在 B 里退回时间轴,不做第二套结构。
+    </p>
+  </div>
+</div>
+<script>
+  document.querySelectorAll('[data-toggle]').forEach(function (el) {
+    el.addEventListener('click', function (e) {
+      e.stopPropagation()
+      var host = el.closest('.expa, .grp')
+      if (host) host.toggleAttribute('data-open')
+    })
+  })
+  function setMode(sample, mode) {
+    sample.querySelectorAll('[data-body]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-body') === mode) })
+    sample.querySelectorAll('.seg b').forEach(function (b) { b.toggleAttribute('data-on', b.getAttribute('data-mode') === mode) })
+  }
+  document.querySelectorAll('.sample').forEach(function (sample) {
+    sample.querySelectorAll('.seg b').forEach(function (b) {
+      b.addEventListener('click', function () { setMode(sample, b.getAttribute('data-mode')) })
+    })
+  })
+  var pageSwitch = document.getElementById('pageSwitch')
+  pageSwitch.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-mode]'); if (!btn) return
+    var mode = btn.getAttribute('data-mode')
+    pageSwitch.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === btn) })
+    document.querySelectorAll('.sample').forEach(function (s) { setMode(s, mode) })
+  })
+</script>
+</body>
+</html>
