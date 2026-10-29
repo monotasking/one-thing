@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { MessageSquare, Plus, Search } from '../components/icons'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -35,6 +35,8 @@ export function InputLab() {
   const [dir, setDir] = useState('/Users/yitiansong/data/code/start-electron')
   const [drawerQuery, setDrawerQuery] = useState('')
   const [draft, setDraft] = useState('')
+  const dirId = useId()
+  const apiId = useId()
 
   const current = VARIANTS.find((v) => v.id === variant)
 
@@ -163,16 +165,20 @@ export function InputLab() {
       <section className={s.section}>
         <h2 className={s.h2}>5 · 表单行（field 的正当用途）</h2>
         <p className={s.sub}>标签在上、说明在下、错误只换边色 —— 这一形不该跟着「行内」一起变。</p>
-        <label className={s.formRow}>
-          <span className={s.formLabel}>工作目录</span>
-          <Input variant={variant} value={dir} onValueChange={setDir} />
+        <div className={s.formRow}>
+          <label htmlFor={dirId} className={s.formLabel}>
+            工作目录
+          </label>
+          <Input id={dirId} variant={variant} value={dir} onValueChange={setDir} />
           <span className={s.formHint}>留空则用当前项目</span>
-        </label>
-        <label className={s.formRow}>
-          <span className={s.formLabel}>API 地址</span>
-          <Input variant={variant} value="https://" onValueChange={() => {}} invalid aria-label="API 地址" />
+        </div>
+        <div className={s.formRow}>
+          <label htmlFor={apiId} className={s.formLabel}>
+            API 地址
+          </label>
+          <Input id={apiId} variant={variant} value="https://" onValueChange={() => {}} invalid />
           <span className={s.formError}>这个地址不完整</span>
-        </label>
+        </div>
       </section>
 
       <section className={s.section}>
