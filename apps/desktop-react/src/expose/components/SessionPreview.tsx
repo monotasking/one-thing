@@ -117,7 +117,7 @@ export function SessionPreview({
 
       {presence && (
         <div className={s.state} data-kind={presence.kind}>
-          <span className={s.stateMark} aria-hidden="true" />
+          <span className={s.stateMark} data-spin="" aria-hidden="true" />
           {presence.kind === 'running'
             ? t('sessionPreview.stateRunning')
             : presence.kind === 'permission'

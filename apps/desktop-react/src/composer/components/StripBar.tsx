@@ -35,7 +35,7 @@ export function StripBar({ bar, open, onToggle }: {
       aria-expanded={open}
       onClick={onToggle}
     >
-      {indicator.kind === 'spinner' && <span className={s.spinner} aria-hidden="true" />}
+      {indicator.kind === 'spinner' && <span className={s.spinner} data-spin="" aria-hidden="true" />}
       {indicator.kind === 'done' && <span className={s.doneDot} aria-hidden="true" />}
       {indicator.kind === 'dot' && <StatusDot tone={indicator.tone} />}
       {glyph && (

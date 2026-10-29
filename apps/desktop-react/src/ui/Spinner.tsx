@@ -33,6 +33,7 @@ export function Spinner({ size = 'sm', label, className }: SpinnerProps) {
   return (
     <span
       className={cls}
+      data-spin=""
       role={label ? 'status' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

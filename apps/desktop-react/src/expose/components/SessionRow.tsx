@@ -463,7 +463,7 @@ function SessionRowView({
         上一轮失败 = 叉徽章;上一轮被中止 = 一条哑色短横。四档都占同一格 16px。
       */}
       <span className={s.presence} data-kind={presence?.kind} aria-hidden={presence ? undefined : true}>
-        {presence?.kind === 'running' && <span className={s.comet} />}
+        {presence?.kind === 'running' && <span className={s.comet} data-spin="" />}
         {presence?.kind === 'permission' && <ShieldCheck className={s.presenceIcon} strokeWidth={1.9} aria-hidden="true" />}
         {presence?.kind === 'failed' && <X className={s.presenceIcon} strokeWidth={2.2} aria-hidden="true" />}
         {presence?.kind === 'aborted' && <span className={s.abortedBar} />}

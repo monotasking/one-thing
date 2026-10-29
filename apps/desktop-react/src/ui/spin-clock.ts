@@ -16,7 +16,9 @@
  * 同一个变量、同一个时刻 → 相位天然一致,不依赖谁先挂载。
  *
  * 代价说清楚:这是个 JS 驱动的东西,不是纯 CSS 动画。
- *  · 一帧只写**一个**自定义属性,读它的只有屏幕上那几颗圈(通常 1–3 个);
+ *  · **只写在转圈的元素自己身上**(带 `data-spin` 的那几颗,通常 1–3 个),不写 `<html>`(2026-10-28):
+ *    自定义属性会继承,写在根上等于每帧让全文档几千个节点重算样式 —— 实测 10 秒里样式重算占了 4.5 秒、
+ *    渲染进程 CPU 常年 100% 以上(当时渲染进程原生内存冲到 6.6G,疑与此有关)。转圈的元素要带上 `data-spin` 属性才转;
  *  · `prefers-reduced-motion: reduce` 时**不进循环** —— 角度停在 0,圈不转
  *    (与 CSS 那几处 `animation: none` 同一条规矩:安静不等于坏掉);
  *  · 页面不可见(`hidden`)时也停,后台标签不该烧 rAF。
@@ -27,12 +29,16 @@ const TURN_MS = 1000
 
 const ANGLE_PROPERTY = '--spin-angle'
 
+/** 转圈的元素带这个属性,时钟只往它们身上写角度。 */
+const SPIN_SELECTOR = '[data-spin]'
+
 let frame: number | null = null
 let startedAt = 0
 
 function tick(now: number): void {
   const angle = ((now - startedAt) / TURN_MS) * 360
-  document.documentElement.style.setProperty(ANGLE_PROPERTY, `${angle % 360}deg`)
+  const value = `${angle % 360}deg`
+  for (const el of document.querySelectorAll<HTMLElement>(SPIN_SELECTOR)) el.style.setProperty(ANGLE_PROPERTY, value)
   frame = requestAnimationFrame(tick)
 }
 
