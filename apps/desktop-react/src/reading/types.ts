@@ -7,7 +7,7 @@
  */
 
 /** 字号档。值即 px 数 —— CSS 那边 `--pr-fs: 14px` 是它加个单位。 */
-export const READING_FONT_SIZES = ['13', '14', '15', '16'] as const
+export const READING_FONT_SIZES = ['14', '15', '16', '17'] as const
 export type ReadingFontSize = (typeof READING_FONT_SIZES)[number]
 
 /** 密度档:留白的节奏。em 系,随字号等比缩放(见 styles/tokens.css 阅读轴一节)。 */
@@ -43,11 +43,20 @@ export interface ReadingAxes {
 }
 
 export const DEFAULT_READING_AXES: ReadingAxes = {
-  fontSize: '14',
+  fontSize: '15',
   density: 'comfortable',
   column: 'standard',
   motion: 'standard',
   motionChosen: false,
+}
+
+const FONT_SIZE_V1_TO_V2: Readonly<Record<string, ReadingFontSize>> = { '13': '14', '14': '15', '15': '16', '16': '17' }
+
+export function migrateReadingAxes(persisted: unknown, version: number): unknown {
+  if (version >= 2 || typeof persisted !== 'object' || persisted === null) return persisted
+  const fontSize = (persisted as { fontSize?: unknown }).fontSize
+  if (typeof fontSize !== 'string' || !(fontSize in FONT_SIZE_V1_TO_V2)) return persisted
+  return { ...persisted, fontSize: FONT_SIZE_V1_TO_V2[fontSize] }
 }
 
 /** 存盘里读回来的值可能是任何东西(手改过、旧版本、别的应用)。不认识就退回默认。 */

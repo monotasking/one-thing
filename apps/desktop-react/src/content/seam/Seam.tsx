@@ -71,10 +71,6 @@ export interface SeamProps extends HTMLAttributes<HTMLDivElement> {
 /**
  * 折痕的根:三列 grid + 那一格状态。
  *
- * `data-prose="object"` **自带**:折痕按物件档留白(与错误卡同一档,节奏表在
- * `content/ChatStream.module.css`)—— 它上下都该有一口气,而不是像一段字那样贴着。
- * 这是折痕这种形态的属性,不是每个消费方各记一次的事。
- *
  * `style` 原样透传,`--seam-fill`(k/N 的比值)就从那里进来:自定义属性的值是
  * 算出来的比值,不是字面量(Token 纪律管的是写死的量)。
  */
@@ -83,7 +79,7 @@ export function Seam({ className, children, ref, ...rest }: SeamProps) {
     <div
       ref={ref}
       className={className ? `${s.seam} ${className}` : s.seam}
-      data-prose="object"
+      data-slot="seam"
       {...rest}
     >
       {children}

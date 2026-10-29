@@ -65,7 +65,7 @@
  * 聊天正文列。宽度由**阅读轴**说了算(--pr-col,三档:46rem / 56rem / 满幅)。
  * 08-31 用户拍板:Composer 跟着走 —— 它的 `.wrap` 也读 --pr-col,左右内缩同为
  * --sp-4,于是两条列在三档下逐像素齐平;那个写死的 --chat-col 从此零消费者,已删。
- * 消息与消息之间的 --sp-6 不属于阅读轴:那是「一次发言与下一次发言」的距离,
+ * 消息与消息之间的 --msg-gap 不属于阅读轴:那是「一次发言与下一次发言」的距离,
  * 不是纸面上的行文节奏。
  */
 .column {
@@ -77,7 +77,7 @@
   padding-block: var(--sp-6) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-6);
+  gap: var(--msg-gap);
 }
 
 /*
@@ -164,13 +164,13 @@
  * ── 为什么只淡入不够(这一条判例的直接起因)──────────────────────────────
  * 从前它只在折痕自己的皮肤里淡入(`ContextDeltaSeam.module.css` 的
  * `.seam { animation: var(--kf-settle) … }`),**高度是瞬间到位的**:一行标签的高
- * 外加 `.column` 那格 `--sp-6`(32px)的行距,一帧之内全部长出来,把用户自己那一行
+ * 外加 `.column` 那格 `--msg-gap` 的行距,一帧之内全部长出来,把用户自己那一行
  * 往上顶一大截。淡入盖不住位移 —— 人眼看见的是「跳」,不是「淡」。所以三个量
  * (高度 / 行距 / 不透明度)必须**一起**走同一条过渡。
  *
  * ── 为什么落在这个文件,不在折痕自己的皮肤里 ──────────────────────────────
- * 行距 `--sp-6` 是 `.column` 的 `gap`,那一格的产地在这个文件;负 margin 要与它同
- * 产地才不会分叉(改了 gap 而忘了改这里 = 起手那一下多出或少掉一截)。
+ * 行距 `--msg-gap` 是 `.column` 的 `gap`;负 margin 读同一格才不会分叉(改了 gap 而
+ * 这里还写着旧数 = 起手那一下多出或少掉一截)。
  *
  * ── 为什么是 @starting-style 而不是 FLIP ─────────────────────────────────
  * FLIP 要「改之前」的几何,而这一行是**挂载**出来的:挂载那一刻没有「改前」高度可量。
@@ -203,7 +203,7 @@
 @starting-style {
   .rowLate {
     height: 0;
-    margin-block-start: calc(-1 * var(--sp-6));
+    margin-block-start: calc(-1 * var(--msg-gap));
     opacity: 0;
   }
 }
@@ -217,133 +217,51 @@
   color: var(--text-3);
 }
 
-/* ── 节奏表:段与段之间隔多远 ───────────────────────────────────────────────
- *
- * 从前这里是一句 `gap: var(--sp-4)` —— **一律 16px**,不管两边是什么。于是标题与
- * 它领的那段离得和两段正文一样远,代码块与正文也一样远;整条消息读起来是一串
- * 等距的条,没有轻重。换轨换的就是这件事:间距由**相邻的两件东西各自是什么**决定。
- *
- * ── 这张表在算什么 ────────────────────────────────────────────────────────
- * 排版书上的写法是给每件东西一个上缘和一个下缘,相邻时**取大的那个**(margin
- * collapsing)。`.row` 是 flex 容器,flex 里外边距**不合并**,写上下缘会变成两个
- * 数相加。所以这里改用等价的写法:只写「后一件的上缘」,值直接就是那个 max。
- *
- *   隔多远(前, 后) = max(前的下缘, 后的上缘)
- *
- *   下缘:正文 / 列表 / 引用 = --pr-gap · h2 = --pr-h2-btm · h3 = --pr-h3-btm
- *         物件(代码 / 表 / 图 / diff / 工具卡 / 检索段) = --pr-obj
- *   上缘:正文 / 列表 / 引用 = 0 · h1 h2 = --pr-h2-top · h3 = --pr-h3-top
- *         物件 = --pr-obj
- *
- * 把 max 摊平成规则,只需要两组:先按**前一件**写(它的下缘),再按**后一件**写
- * (它的上缘)。两组特异性相同(都是 0-2-0),所以**后写的赢** —— 而按上面那张
- * 表,凡是后一件有说法的场合,它的值必然就是那个 max(标题的上缘比任何下缘都大;
- * 物件的上缘 --pr-obj 也比一切文字下缘大)。顺序即语义,**不许对调这两组**。
- *
- * ── 第三组:同类相接(08-31 真机回访加的)────────────────────────────────
- * 上面那两组说的都是「一件东西自己的缘有多宽」,而缘是**单侧**的属性 —— 它说不出
- * 「这两件是同一件东西的两截」。连续两段思考正是这种情形:流把同一股思考切成两截,
- * 按段距(--pr-gap)排等于在中间宣布「这里发生过别的事」。所以有第三组规则,判据
- * 是**两侧同时**报同一个身份(0-3-0,压过前两组,顺序上仍排在最后好让人一眼看到
- * 它是例外而不是通例)。今天只有思考段一条;将来若有第二条,加在这一组里。
- *
- * ── 谁是「物件」由 data-prose='object' 说 ─────────────────────────────────
- * 挂这个属性的是:块壳的 object 形(代码 / 表 / 图 / diff / 兜底)、工具卡、
- * 工具组、检索段、消息尾来源条、错误卡。它们的共同点是「一件东西」而不是
- * 「纸上的一段字」—— 判据与 BlockShell 的 presentation 是同一条。
- * 思考段报 data-prose='thought':对外(挨着正文 / 物件时)它就是**字**,吃默认档;
- * 报身份只为了让第三组说得出「思考挨着思考」这句话。什么都没报的(光标)吃默认档。
- * ────────────────────────────────────────────────────────────────────────── */
-
-/*
- * ⓪ 先把浏览器自带的那份节奏清零。
- *
- * `<p>` / `<h2>` / `<ul>` / `<blockquote>` 在 UA 样式表里各自带着 `margin-block: 1em`
- * 之类的默认值,而本仓的 global.css 只重置了 box-sizing 与 body,没有全局清边距。
- * 不清零的话,这张表算出来的间距会被**悄悄加上**一截 UA 边距 —— 08-31 真机实测:
- * 段落到代码块本该是 .85em(11.9px),量出来是 25.9px,多出来的 14px 正是 `<p>` 的
- * `margin-block-end: 1em`。表说了不算,那这张表就没有意义。
- *
- * 清零写在**这里**而不是各块自己的 module 里:`.paragraph { margin-block: 0 }` 与
- * 下面那些规则同特异性(0-1-0),谁赢取决于两个 CSS Module 的打包先后 —— 那是
- * 构建顺序,不是设计。同一个文件里就没有这个问题:⓪ 在前,①②③ 在后,后写的赢。
- *
- * 这条清零只覆盖**直接子层**。块里面还嵌着块的地方(引用里的段落、列表项里的段落
- * 与代码块),UA 边距不在此列 —— 那由各自的 module 自己清,和这里是同一个办法、
- * 同一条「清零在前、邻接在后」的顺序纪律(见 kinds/list/List.module.css 的
- * `.item > *`、kinds/quote/Quote.module.css 的 `.quote .quote`)。
- */
-.row > * {
-  margin-block: 0;
+.row {
+  --typeset-size: var(--pr-fs);
+  --typeset-leading: var(--pr-lh);
+  --typeset-flow: var(--pr-flow);
+  --typeset-font-body: var(--pr-font-body);
+  --typeset-font-heading: var(--pr-font-heading);
+  --typeset-font-mono: var(--pr-font-mono);
+  --color-foreground: var(--text-1);
+  --color-muted-foreground: var(--text-3);
+  --color-muted: var(--st-hover);
+  --color-border: var(--line-1);
+  --color-ring: var(--focus-ring-color);
+  --color-primary: var(--accent);
+  --radius: var(--r-1);
+  font-size: var(--pr-fs);
+  text-autospace: normal;
+  text-wrap: pretty;
 }
 
-/* ① 默认:前一件的下缘 = 一次呼吸 */
-.row > * + * {
-  margin-block-start: var(--pr-gap);
+.row > [data-slot]:not([data-slot='quote'], [data-slot='math'], [data-slot='thought']) {
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-ui);
 }
 
-/* ② 前一件说了算 —— 标题下缘比段距近(标题属于它下面那段),物件下缘比段距远 */
-.row > [data-prose='h1'] + *,
-.row > [data-prose='h2'] + * {
-  margin-block-start: var(--pr-h2-btm);
+.row > :where([data-slot]) {
+  margin-block-end: 0;
 }
 
-.row > [data-prose='h3'] + * {
-  margin-block-start: var(--pr-h3-btm);
+.row > :where([data-slot]):not(:first-child) {
+  margin-block-start: calc(var(--pr-flow-k) * var(--pr-fs));
 }
 
-.row > [data-prose='object'] + * {
-  margin-block-start: var(--pr-obj);
+.row > [data-slot='chrome'] {
+  margin-block-start: var(--sp-2);
 }
 
-/* 分隔线(--- → divider 块)两侧各留 --pr-hr:它标记「一段话说完了」,
- * 比段距多一档。前缘这条在 ②(前一件说了算),后缘那条在 ③。 */
-.row > [data-prose='hr'] + * {
-  margin-block-start: var(--pr-hr);
-}
-
-/* ③ 后一件说了算(必须排在 ② 之后,见上面「顺序即语义」) */
-.row > * + [data-prose='h1'],
-.row > * + [data-prose='h2'] {
-  margin-block-start: var(--pr-h2-top);
-}
-
-.row > * + [data-prose='h3'] {
-  margin-block-start: var(--pr-h3-top);
-}
-
-.row > * + [data-prose='object'] {
-  margin-block-start: var(--pr-obj);
-}
-
-.row > * + [data-prose='hr'] {
-  margin-block-start: var(--pr-hr);
-}
-
-/*
- * ④ 同类相接 —— 两侧同时报同一个身份时,它们是**同一件东西的两截**。
- * 判据 0-3-0,压过 ②③;排在最后是为了让人一眼看出它是例外,不是通例。
- */
-.row > [data-prose='thought'] + [data-prose='thought'] {
+.row > [data-slot='thought'] + [data-slot='thought'] {
   margin-block-start: var(--pr-think);
 }
 
-/*
- * ── 一条消息**里面**事后出现的那一件:软着陆(2026-09-15 单 B ⑤)────────────
- *
- * 与上面那条 `.rowLate` 是同一件事的两个尺度:那一条管的是**消息与消息之间**
- * 事后多出来的一行(上下文更新折痕),这一条管的是**一条消息里面**事后多出来的
- * 一件(收场通知 —— 收尾那一帧才知道这一轮为什么提前结束)。
- *
- * 三量一起过渡的理由逐字同上:淡入盖不住位移。差别只有塌掉的**那一格间距**从
- * `.column` 的 gap(`--sp-6`)换成节奏表给它的段距(`--pr-gap`)—— 它是 `.row`
- * 的直接子项,吃的是那张表。
- *
- * **排在节奏表之后**是有意的:`@starting-style` 里那句 `margin-block-start: 0`
- * 要压过 `.row > * + *`(两条都是 0-2-0,同一个文件里后写的赢)。跨文件靠
- * 打包先后决定胜负那条坑(⓪ 那一段的判词)在这里同样成立,所以这一条**必须**
- * 待在这个文件里,不能搬进 `MessageChrome.module.css`。
- */
+.row > [data-slot='tool'] + [data-slot='tool'] {
+  margin-block-start: calc(var(--pr-flow-k) * 0.64 * var(--pr-fs));
+}
+
 .lateRow {
   interpolate-size: allow-keywords;
   height: auto;
@@ -407,7 +325,7 @@
  *     会在收缩时被压掉一截,而它的高正是这条链唯一的产出;
  *  ③ **把 `.column` 那一格 gap 抵消掉**:座位的高就是座位的高,上面再加一口气
  *     就是把气口算了两遍(与 `.rowLate` 起手那一句负 margin 同一手、同一个产地
- *     —— 行距 `--sp-6` 是 `.column` 的 gap,抵消它的数必须与它同产地)。
+ *     —— 行距 `--msg-gap` 是 `.column` 的 gap,抵消它的数必须读同一格)。
  *
  * 它**不吃节奏表**:那张表管的是 `.row` 的直接子项(一条消息里段与段之间),
  * 而座位是 `.column` 的孩子、与消息平级。
@@ -415,7 +333,7 @@
 .seat {
   flex: none;
   height: 0;
-  margin-block-start: calc(-1 * var(--sp-6));
+  margin-block-start: calc(-1 * var(--msg-gap));
   pointer-events: none;
   /*
    * ── 这里**没有** `overflow-anchor: none`,而且那是量出来的,不是忘了写 ────────
@@ -444,7 +362,7 @@
    * 15px 的提问和 14px 的回答,两种字号在一列里对读者是纯噪音。 */
   font-size: var(--pr-fs);
   line-height: var(--pr-lh);
-  /* 正文按纯文本画,换行照实保留(富渲染是后批)。 */
+  text-box: trim-both text;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

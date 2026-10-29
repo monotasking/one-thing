@@ -84,8 +84,7 @@ export function ResearchSegment({
   // 把一个正在长的数摆成结论是骗人;等它收场再说。
   if (episode.running) {
     return (
-      // data-prose:节奏表的钩子 —— 检索段按物件档留白(content/ChatStream.module.css)。
-      <div ref={boxRef} className={s.episode} data-research-id={id} data-research-live data-prose="object">
+      <div ref={boxRef} className={s.episode} data-research-id={id} data-research-live data-slot="research">
         <ResearchLive t={t} episode={episode} />
       </div>
     )
@@ -97,7 +96,7 @@ export function ResearchSegment({
       className={s.episode}
       data-research-id={id}
       data-open={open || undefined}
-      data-prose="object"
+      data-slot="research"
     >
       <Fold open={open} onOpenChange={(next) => setOpen(toggle(next))}>
         {/* 收起行:结构件(caret + 一行灰字 + 右端读数),行为归 `ui/Fold`,皮肤留本地。 */}

@@ -98,7 +98,7 @@ function ThreadCardBody({ card, projectId }: ToolCardFaceProps & { projectId: st
     focusProjectDrawer(projectId, 'auto')
   }
   return (
-    <div className={skin.toolCard} data-tool-card="true" data-multi="" data-prose="object" data-testid="thread-tool-card">
+    <div className={skin.toolCard} data-tool-card="true" data-multi="" data-slot="tool" data-testid="thread-tool-card">
       <div className={`${skin.row} ${skin.head}`} data-tool-tone={live ? 'busy' : 'ok'} data-testid="thread-tool-card-head">
         <GitBranch className={skin.toolIcon} strokeWidth={1.75} aria-hidden="true" />
         <span className={skin.headText}>{t(opened ? 'chat.tool.threads.opened' : 'chat.tool.threads.sent')}</span>

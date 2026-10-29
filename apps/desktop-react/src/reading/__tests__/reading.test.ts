@@ -10,6 +10,7 @@ import {
   READING_DENSITIES,
   READING_FONT_SIZES,
   clampReadingAxes,
+  migrateReadingAxes,
   motionTier,
 } from '../types'
 
@@ -57,22 +58,15 @@ describe('档表:每一个档值在 CSS 里都真有一条规则', () => {
     expect(MOTION_TIERS).toEqual(['standard', 'calm', 'none'])
   })
 
-  it('密度档是**九个量一起**换的 —— 少写一个就会串档', () => {
-    const names = [
-      '--pr-lh',
-      '--pr-gap',
-      '--pr-h2-top',
-      '--pr-h2-btm',
-      '--pr-h3-top',
-      '--pr-h3-btm',
-      '--pr-li',
-      '--pr-obj',
-      '--pr-hr',
-    ]
+  it('三档密度各自只定行高与段距,正好是 typeset 的紧 / 标准 / 松三档', () => {
+    const expected = { compact: ['1.6', '1'], comfortable: ['1.75', '1.25'], relaxed: ['1.9', '2'] }
     for (const density of READING_DENSITIES) {
       const at = tokensCss.indexOf(`:root[data-reading-density='${density}']`)
       const block = tokensCss.slice(at, tokensCss.indexOf('}', at))
-      for (const name of names) expect(block, `${density} 缺 ${name}`).toContain(`${name}:`)
+      const [leading, flow] = expected[density]
+      expect(block).toContain(`--pr-lh: ${leading};`)
+      expect(block).toContain(`--pr-flow-k: ${flow};`)
+      expect(block.match(/--[\w-]+:/g)).toHaveLength(2)
     }
   })
 })
@@ -81,7 +75,7 @@ describe('贴到 documentElement:存的那四个字符串原样变成四个属�
   it('默认档', () => {
     applyReadingAxes(DEFAULT_READING_AXES, false)
     const root = document.documentElement
-    expect(root.getAttribute('data-reading-fs')).toBe('14')
+    expect(root.getAttribute('data-reading-fs')).toBe('15')
     expect(root.getAttribute('data-reading-density')).toBe('comfortable')
     expect(root.getAttribute('data-reading-col')).toBe('standard')
     expect(root.getAttribute('data-motion-tier')).toBe('standard')
@@ -152,14 +146,26 @@ describe('存盘:活得过重开,读不懂的值退回默认', () => {
   it('存盘缺席 = 全默认', () => {
     expect(clampReadingAxes(undefined)).toEqual(DEFAULT_READING_AXES)
   })
+
+  it('v1 存盘的字号按同一格搬到 v2:旧「标准」14 → 新「标准」15,别的轴不动', () => {
+    const v1 = { fontSize: '14', density: 'compact', column: 'wide', motion: 'calm', motionChosen: true }
+    expect(migrateReadingAxes(v1, 1)).toEqual({ ...v1, fontSize: '15' })
+    expect(['13', '14', '15', '16'].map((fontSize) => (migrateReadingAxes({ fontSize }, 1) as { fontSize: string }).fontSize)).toEqual(['14', '15', '16', '17'])
+  })
+
+  it('已经是 v2 的存盘、认不出的值与非对象原样交回(野值留给 merge 那一道钳)', () => {
+    expect(migrateReadingAxes({ fontSize: '15' }, 2)).toEqual({ fontSize: '15' })
+    expect(migrateReadingAxes({ fontSize: '99' }, 1)).toEqual({ fontSize: '99' })
+    expect(migrateReadingAxes(null, 1)).toBeNull()
+  })
 })
 
 describe('开工:贴一次 + 订两条来源', () => {
   it('startReadingAxes 当场把当下的档贴上', () => {
-    useReadingStore.setState({ ...DEFAULT_READING_AXES, fontSize: '13', density: 'relaxed' })
+    useReadingStore.setState({ ...DEFAULT_READING_AXES, fontSize: '14', density: 'relaxed' })
     const probe = startReadingAxes()
     expect(probe.applied).toBe(true)
-    expect(document.documentElement.getAttribute('data-reading-fs')).toBe('13')
+    expect(document.documentElement.getAttribute('data-reading-fs')).toBe('14')
     expect(document.documentElement.getAttribute('data-reading-density')).toBe('relaxed')
   })
 

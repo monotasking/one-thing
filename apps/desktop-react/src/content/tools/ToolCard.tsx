@@ -239,7 +239,6 @@ export const ToolCard = memo(function ToolCard({
      * 就是那张卡。一步与多步在这里是同一个元素、同一批类名 —— 第二次调用到达时
      * React 在同一位置见到的还是它,打补丁不重挂(09-01 P2 那条真机判例)。
      *
-     * `data-prose` 两支都有:工具那件东西按物件档留白(content/ChatStream.module.css)。
      * 色调**不在卡上** —— 一张卡里可以同时有 busy / ok / bad 三行,挂在卡上会让
      * 后代选择器把每一行都染成同一色。它在各行自己身上。
      */
@@ -249,7 +248,7 @@ export const ToolCard = memo(function ToolCard({
       data-tool-card="true"
       data-multi={multi || undefined}
       data-open={(multi && open) || undefined}
-      data-prose="object"
+      data-slot="tool"
     >
       {card.head && (
         <ToolCardHeadRow t={t} head={card.head} open={open} onToggle={toggleOpen} />

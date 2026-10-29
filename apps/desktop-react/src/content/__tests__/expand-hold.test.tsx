@@ -386,8 +386,9 @@ describe('出场:事后出现的那一行三量一起过渡', () => {
   it('起手那一格由顶层 @starting-style 给(挂载那一刻没有「改前」高度可量)', () => {
     const at = css.match(/@starting-style\s*\{\s*\.rowLate\s*\{([^}]*)\}/)
     expect(at?.[1]).toContain('height: 0')
-    expect(at?.[1]).toContain('margin-block-start: calc(-1 * var(--sp-6))')
+    expect(at?.[1]).toContain('margin-block-start: calc(-1 * var(--msg-gap))')
     expect(at?.[1]).toContain('opacity: 0')
+    expect(css.match(/\.column\s*\{([^}]*)\}/)?.[1]).toContain('gap: var(--msg-gap)')
   })
 
   it('折痕自己的皮肤里没有出场动效了 —— 出场是「那一行」的事', () => {

@@ -32,11 +32,11 @@ const css = rulesOf('../Divider.module.css')
 const ctx = { messageId: 'm', live: false } as unknown as BlockCtx
 
 describe('分隔线块', () => {
-  it('画出来的是 <hr data-prose="hr"> —— 语义与节奏钩子都在标签上', () => {
+  it('分隔线画成一个 <hr>,上下的间距由排版引擎按标签给', () => {
     const { container } = render(<BlockView block={{ kind: 'divider' }} ctx={ctx} />)
     const hr = container.querySelector('hr')
     expect(hr).not.toBeNull()
-    expect(hr?.getAttribute('data-prose')).toBe('hr')
+    expect(hr?.hasAttribute('data-slot')).toBe(false)
   })
 
   it('UA 的 margin-inline 已清 —— 否则 flex 列里这条线宽 0(08-31 真机报障)', () => {

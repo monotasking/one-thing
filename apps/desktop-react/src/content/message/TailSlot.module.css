@@ -23,7 +23,7 @@
  *     这一格都是同一个高。「落定那一帧几何上什么都不发生」靠的就是这一行。
  *  ② **`flex: none`**:列是 flex,不钉死的话这块「高度写死、里面是空的」的孩子会在
  *     收缩时被压掉一截(与座位垫块 `.seat` 同一条判词、同一个理由)。
- *  ③ **抵消 `.column` 的一格 gap,再按段距还回来**:`--sp-6` 是「一次发言与下一次
+ *  ③ **抵消 `.column` 的一格 gap,再按段距还回来**:`--msg-gap` 是「一次发言与下一次
  *     发言」的距离,而这一格是**这一轮的尾巴**,不是下一次发言;它离上面那一件应当
  *     是一段**段距**(`--pr-gap`,正文那一档),所以这里是「减掉列的 gap、加上段距」。
  *     两个数都取自它们各自的唯一产地 —— 与 `.seat` / `.rowLate` 那两处负 margin 同判。
@@ -31,7 +31,7 @@
 .spacer {
   flex: none;
   block-size: var(--tail-slot-h);
-  margin-block-start: calc(var(--pr-gap) - var(--sp-6));
+  margin-block-start: calc(var(--pr-gap) - var(--msg-gap));
 }
 
 /*

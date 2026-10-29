@@ -23,10 +23,10 @@ import s from './Settings.module.css'
  * `styles/tokens.css` 的阅读轴一节)。
  */
 const READING_FS_OPTIONS: Array<{ value: ReadingFontSize; labelKey: MessageKey }> = [
-  { value: '13', labelKey: 'settings.readingFsSm' },
-  { value: '14', labelKey: 'settings.readingFsMd' },
-  { value: '15', labelKey: 'settings.readingFsLg' },
-  { value: '16', labelKey: 'settings.readingFsXl' },
+  { value: '14', labelKey: 'settings.readingFsSm' },
+  { value: '15', labelKey: 'settings.readingFsMd' },
+  { value: '16', labelKey: 'settings.readingFsLg' },
+  { value: '17', labelKey: 'settings.readingFsXl' },
 ]
 
 const READING_DENSITY_OPTIONS: Array<{ value: ReadingDensity; labelKey: MessageKey }> = [

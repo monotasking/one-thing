@@ -235,6 +235,13 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
     ])
   })
 
+  it('每一条消息都是一块 typeset 排版区', async () => {
+    const { container } = await mountLedger(SIMPLE)
+    const rows = [...container.querySelectorAll('[data-message-id]')]
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(row.classList.contains('typeset')).toBe(true)
+  })
+
   it('单卡形:正文 → 工具卡,次序与换轨前相同', async () => {
     const { container } = await mountLedger(SIMPLE)
     const row = container.querySelector('[data-message-id="a1"]')!
@@ -279,68 +286,6 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
     const lastCard = card[card.length - 1]
     expect(lastCard, '单卡形里应当有一张工具卡').toBeTruthy()
     expect(lastCard.parentElement, '工具卡的父节点应当就是消息框').toBe(lastRow)
-  })
-})
-
-describe('节奏表契约', () => {
-  const css = readFileSync(path.resolve(__dirname, '../ChatStream.module.css'), 'utf-8')
-  /** 注释里也写着 gap,所以先把注释抹掉再查。 */
-  const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  const rowBlock = code.slice(code.indexOf('.row {'), code.indexOf('}', code.indexOf('.row {')))
-
-  it('.row 上不许再有 gap —— 「一律 16」的产地已经拆掉', () => {
-    expect(rowBlock).not.toMatch(/(^|[;{\s])(gap|row-gap)\s*:/)
-  })
-
-  /*
-   * 这一条是 08-31 真机量出来的病:`<p>` / `<h2>` / `<ul>` / `<blockquote>` 在 UA
-   * 样式表里各带 `margin-block: 1em`,而本仓没有全局清边距。不清零的话节奏表算出来
-   * 的间距会被悄悄加上一截 —— 实测段落到代码块本该 11.9px,量出来 25.9px。
-   * 清零规则还必须**排在**邻接表之前:两者同特异性(0-1-0),后写的赢。
-   */
-  it('⓪ 先清掉浏览器自带的块边距,且它排在邻接表之前', () => {
-    const resetAt = code.search(/\.row > \*\s*\{[^}]*margin-block:\s*0/)
-    expect(resetAt, '缺少 `.row > * { margin-block: 0 }`').toBeGreaterThan(-1)
-    const tableAt = code.indexOf('.row > * + *')
-    expect(tableAt).toBeGreaterThan(resetAt)
-  })
-
-  it('邻接表五条规则齐全:默认 / 前一件说了算 / 后一件说了算', () => {
-    // 默认:任意相邻两件 = 段距
-    expect(code).toMatch(/\.row > \* \+ \*\s*\{[^}]*margin-block-start:\s*var\(--pr-gap\)/)
-    // 前一件说了算(标题下缘 / 物件下缘)
-    expect(code).toMatch(/\.row > \[data-prose='h2'\] \+ \*\s*\{[^}]*var\(--pr-h2-btm\)/)
-    expect(code).toMatch(/\.row > \[data-prose='h3'\] \+ \*\s*\{[^}]*var\(--pr-h3-btm\)/)
-    expect(code).toMatch(/\.row > \[data-prose='object'\] \+ \*\s*\{[^}]*var\(--pr-obj\)/)
-    // 后一件说了算(标题上缘 / 物件上缘)—— 必须排在「前一件」那几条**之后**,
-    // 同特异性下后来者胜,这正是 max() 语义的落地方式。
-    const prevSide = code.indexOf(".row > [data-prose='object'] + *")
-    const nextSide = code.indexOf(".row > * + [data-prose='object']")
-    expect(prevSide).toBeGreaterThan(-1)
-    expect(nextSide).toBeGreaterThan(prevSide)
-    expect(code).toMatch(/\.row > \* \+ \[data-prose='h3'\]\s*\{[^}]*var\(--pr-h3-top\)/)
-  })
-
-  it('聊天列的宽度由阅读轴说了算(--pr-col),不再是写死的 --chat-col', () => {
-    /* P1h:横向那四格搬进 `.columnGeometry`,`.column` 用 `composes` 取 ——
-     * 列尾那一层 overlay 读的是同一格,抄两份迟早分叉(判词在那个文件里)。 */
-    expect(code).toMatch(/\.columnGeometry\s*\{[^}]*max-width:\s*var\(--pr-col\)/)
-    expect(code).toMatch(/\.column\s*\{[^}]*composes:\s*columnGeometry/)
-  })
-
-  /*
-   * 08-31 真机回访 · 报障一。④ 是**同类相接**那一组:判据是两侧同时报同一个身份,
-   * 而不是某一件东西自己的缘 —— 所以它压过 ②③,也因此必须排在它们之后
-   * (0-3-0 本来就赢,排在后面是让人一眼看出它是例外)。
-   */
-  it('④ 同类相接:两段思考之间吃 --pr-think,且排在 ②③ 之后', () => {
-    expect(code).toMatch(
-      /\.row > \[data-prose='thought'\] \+ \[data-prose='thought'\]\s*\{[^}]*margin-block-start:\s*var\(--pr-think\)/,
-    )
-    const objectNextSide = code.indexOf(".row > * + [data-prose='object']")
-    const sameKind = code.indexOf(".row > [data-prose='thought'] + [data-prose='thought']")
-    expect(objectNextSide).toBeGreaterThan(-1)
-    expect(sameKind).toBeGreaterThan(objectNextSide)
   })
 })
 

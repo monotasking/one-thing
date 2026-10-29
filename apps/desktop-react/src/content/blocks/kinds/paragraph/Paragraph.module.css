@@ -1,16 +1,4 @@
-/*
- * 段落 —— 这几行是从 ChatStream.module.css 的 `.body` **逐字搬过来的**:
- * 换的是结构(正文改由块渲染器画),不是它长什么样。
- *
- * 行内三件(行内码 / 链接 / 角标)的样式在 `blocks/inline/InlineRun.module.css`:
- * 它们在标题、列表项、单元格里也要长成一样,所以不归段落管。
- */
-
-/* 字号与行高由**阅读轴**说了算(--pr-fs / --pr-lh,见 styles/tokens.css 的阅读轴
- * 一节)。从前是写死的 --fs-chat / 1.7 —— 那正好是新档位里的「大 × 宽松」。 */
 .paragraph {
-  font-size: var(--pr-fs);
-  line-height: var(--pr-lh);
   color: var(--text-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -10,6 +10,7 @@
  */
 
 .flow {
+  font-family: var(--pr-font-body);
   font-size: var(--pr-fs);
   line-height: var(--pr-lh);
   color: var(--text-1);
@@ -77,6 +78,14 @@
 /* 列表项:整行都是命中区,悬停底从勾选框左边铺到行尾,上下各探出半个行距盖住缝。 */
 .item {
   position: relative;
+}
+
+.item > * {
+  margin-block: 0;
+}
+
+.item + .item {
+  margin-block-start: var(--pr-li);
 }
 
 .item::before {

@@ -82,8 +82,7 @@ export function CompactSeam({ marker, ctx }: { marker: CompactMarker; ctx: Block
     <Seam
       ref={rootRef}
       /* 三态的**唯一**开关:线怎么画、标签什么色,全挂在这一格上(基座那边一条
-         `[data-state=…]` 一句话),组件里不拼 className 字符串。
-         `data-prose="object"` 由基座自带 —— 折痕按物件档留白是这种形态的属性。 */
+         `[data-state=…]` 一句话),组件里不拼 className 字符串。 */
       data-state={SEAM_STATE[marker.status]}
       data-testid="compact-seam"
       style={fill === undefined ? undefined : ({ '--seam-fill': String(fill) } as CSSProperties)}

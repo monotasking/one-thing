@@ -49,15 +49,12 @@ export function List({ model, ctx }: { model: ListModel; ctx: BlockCtx }) {
       </li>
     )
   })
-  // data-prose:节奏表的钩子(见 content/ChatStream.module.css)。列表是「一段字」,
-  // 与段落同档;项与项之间那一档更近的间距(--pr-li)在 List.module.css 里。
-  // 项**内**的块与块之间同样是 --pr-li,理由也写在那个文件里。
   return model.ordered ? (
-    <ol className={s.list} data-prose="text">
+    <ol className={s.list}>
       {items}
     </ol>
   ) : (
-    <ul className={s.list} data-prose="text">
+    <ul className={s.list}>
       {items}
     </ul>
   )

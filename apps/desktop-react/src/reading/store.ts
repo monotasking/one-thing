@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import {
   DEFAULT_READING_AXES,
   clampReadingAxes,
+  migrateReadingAxes,
   motionTier,
   type MotionTier,
   type ReadingAxes,
@@ -38,8 +39,9 @@ export const useReadingStore = create<ReadingStore>()(
     }),
     {
       name: 'onething.reading',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      migrate: (persisted, version) => migrateReadingAxes(persisted, version) as ReadingStore,
       // 合并处钳一次档值:存盘可能来自旧版本、也可能被人手改过。
       // 与 stage/store 的 merge 同一条理由(迁移会被在飞实例的写盘绕过)。
       merge: (persisted, current) => ({

@@ -141,10 +141,10 @@ describe('思考段:收尾那一下是高度过渡,不是跳回去', () => {
     expect(src).not.toMatch(/useNoteUserExpand/)
   })
 
-  it('`data-prose` / `data-testid` 仍与 role=button 在同一个元素上(取件口没搬家)', () => {
+  it('`data-slot` / `data-testid` 仍与 role=button 在同一个元素上(取件口没搬家)', () => {
     const trigger = /<FoldTrigger([\s\S]*?)>/.exec(src)?.[1] ?? ''
     expect(trigger).toMatch(/ref=\{boxRef\}/)
-    expect(trigger).toMatch(/data-prose="thought"/)
+    expect(trigger).toMatch(/data-slot="thought"/)
     expect(trigger).toMatch(/data-testid="chat-thought"/)
   })
 })

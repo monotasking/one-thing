@@ -89,18 +89,11 @@ export function BlockShell({
     return labelKey && isBlockActionRunnable(action) ? [{ action, labelKey }] : []
   })
 
-  /*
-   * `data-prose="object"` 是**节奏表的钩子**(表在 content/ChatStream.module.css):
-   * 物件块上下留白比文字节奏多一档(--pr-obj)。它挂在**壳**上而不是各块自己身上,
-   * 正是壳这条分界的意义 —— 「object 该留多少白」是公共的第七件事,块作者
-   * 没有做错的机会。flow 那一支不挂:壳在那条路上一个 DOM 节点都不加,
-   * 节奏钩子由块自己的根元素报(见 Paragraph / Heading / List / Quote)。
-   */
   return (
     <section
       className={s.block}
       data-block-kind={model.kind}
-      data-prose="object"
+      data-slot="block"
       /*
        * **几何政策上到 DOM**(R4b)。`reserve` = 这一型在流式期间先立骨架、内容后到,
        * 壳因此要给它「内容后到不许把下面踹一脚」的那几条(见 BlockShell.module.css

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 // 本地 woff2,不连 fonts.googleapis.com —— 构建产物离线可用(见 assets/fonts/fonts.css)。
 import './assets/fonts/fonts.css'
 import './styles/global.css'
+import './styles/typeset.css'
 import App from './App'
 import { whenConnected } from './platform/connection'
 import { backendHas, LEGACY_RPC } from './platform/backend-capabilities'

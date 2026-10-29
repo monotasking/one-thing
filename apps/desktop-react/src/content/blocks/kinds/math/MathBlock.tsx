@@ -51,7 +51,7 @@ export function MathBlock({ model }: { model: MathModel }) {
    */
   if (rendered.status === 'pending') {
     return (
-      <div className={`${s.block} ${s.source}`} data-prose="text">
+      <div className={`${s.block} ${s.source}`} data-slot="math">
         <SourceView source={model.source} />
       </div>
     )
@@ -59,7 +59,7 @@ export function MathBlock({ model }: { model: MathModel }) {
 
   if (rendered.status === 'error') {
     return (
-      <div className={`${s.block} ${s.failed}`} data-prose="text">
+      <div className={`${s.block} ${s.failed}`} data-slot="math">
         <FailureLine t={t} message={rendered.message} />
         <SourceView source={model.source} />
       </div>
@@ -72,7 +72,7 @@ export function MathBlock({ model }: { model: MathModel }) {
    * (那一下会让整条聊天流出现横滚条)。
    */
   return (
-    <div className={s.block} data-prose="text">
+    <div className={s.block} data-slot="math">
       <MathHtml html={rendered.html} display className={s.rendered} />
     </div>
   )

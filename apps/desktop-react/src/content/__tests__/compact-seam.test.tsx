@@ -203,10 +203,10 @@ describe('失败:provider 那句原话,加一颗行内重试', () => {
   })
 })
 
-describe('折痕按物件档留白 —— 节奏表的钩子在', () => {
-  it('root 报 data-prose="object"(与错误卡同一档)', () => {
+describe('折痕在消息里是一个组件', () => {
+  it('折痕的根自报 data-slot="seam",排版引擎不改它里面的样子,只在它上方留一个段距', () => {
     render(<CompactSeam marker={marker({ status: 'compacting', compactedMessageCount: 0 })} ctx={CTX} />)
-    expect(seam().getAttribute('data-prose')).toBe('object')
+    expect(seam().getAttribute('data-slot')).toBe('seam')
   })
 })
 

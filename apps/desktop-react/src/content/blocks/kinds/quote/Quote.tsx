@@ -23,10 +23,8 @@ type QuoteModel = Extract<BlockModel, { kind: 'quote' }>
  *    自己就说得出「我在另一条引用里面」。
  */
 export function Quote({ model, ctx }: { model: QuoteModel; ctx: BlockCtx }) {
-  // `data-prose="text"` 让它**参与节奏表**(与段落同档,见 content/ChatStream.module.css)。
-  // 定稿换的是引用自己长什么样,不是它与前后邻居隔多远 —— 那张表一个值都没动。
   return (
-    <blockquote className={s.quote} data-prose="text">
+    <blockquote className={s.quote} data-slot="quote">
       {model.blocks.map((block, index) => (
         <BlockView key={index} block={block} ctx={ctx} />
       ))}

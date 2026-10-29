@@ -54,6 +54,7 @@ export function MessageChrome({
     <div
       className={s.chrome}
       data-testid="chat-chrome"
+      data-slot="chrome"
       /*
        * 此刻哪一张脸在前。**`none` 是 G 线 P1 之后的新词** —— 从前它是 `readout`
        * (读数那张在前),而那张脸已经搬去尾槽了,再写 `readout` 就是说谎。

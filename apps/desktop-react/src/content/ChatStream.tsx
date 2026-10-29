@@ -1066,7 +1066,7 @@ const MessageRow = memo(function MessageRow({
 }: RowProps) {
   const role = message.role
   const intrinsicStyle = useIntrinsicStyle(intrinsicHeight)
-  const className = [s.row, flash && s.flash, retiring && s.rowRetiring]
+  const className = [s.row, 'typeset', flash && s.flash, retiring && s.rowRetiring]
     .filter(Boolean)
     .join(' ')
   /*
@@ -1114,10 +1114,8 @@ const MessageRow = memo(function MessageRow({
       {/* 用户那一条**不走这一行**了(09-14):它与在飞那几格同为 `UserBubble`,
           否则落账那一拍元素类型一换,同 key 也保不住那个 DOM 节点。 */}
 
-      {/* data-prose:节奏表的钩子 —— 错误卡是一件东西,按物件档留白(节奏表在
-          ChatStream.module.css)。 */}
       {role === 'error' && (
-        <div className={s.errorCard} role="alert" data-prose="object">
+        <div className={s.errorCard} role="alert" data-slot="error">
           <span className={s.errorTitle}>{t('chat.errorCard')}</span>
           {/* 后端说的那句话原样显示 —— 不改写、不总结。 */}
           <span className={s.errorBody}>{message.errorDetails || message.content}</span>
@@ -1166,7 +1164,7 @@ const MessageRow = memo(function MessageRow({
             */}
           {role === 'assistant' && !streaming && message.errorDetails && (
             <div className={s.lateRow}>
-              <div className={s.errorCard} role="alert" data-prose="object">
+              <div className={s.errorCard} role="alert" data-slot="error">
                 <span className={s.errorTitle}>{t('chat.errorCard')}</span>
                 <span className={s.errorBody}>{message.errorDetails}</span>
               </div>
@@ -1368,7 +1366,7 @@ const UserBubble = memo(function UserBubble({
      */
     <article
       ref={rowRef}
-      className={[s.row, flash && s.flash].filter(Boolean).join(' ')}
+      className={[s.row, 'typeset', flash && s.flash].filter(Boolean).join(' ')}
       style={intrinsicStyle}
       data-message-id={messageId}
       data-role="user"
@@ -1393,7 +1391,7 @@ const UserBubble = memo(function UserBubble({
         * 切换(判词在 `message/BranchSwitch.tsx`)。只有落了账的才会分叉、才有动作;编辑时这一行让给编辑框自己那一排钮。
         */}
       {landed && !editing && (actionable || branches) ? (
-        <div className={turn.foot}>
+        <div className={turn.foot} data-slot="chrome">
           {actionable && messageId !== undefined ? (
             <UserTurnActions sessionId={sessionId} messageId={messageId} canEdit={canEdit} canCompare={canCompare} onEdit={() => setEditing(true)} />
           ) : null}
@@ -1415,7 +1413,7 @@ const UserBubble = memo(function UserBubble({
  */
 function agentNoticeRow(notice: AgentNotice): ReactElement {
   return (
-    <article key={notice.id} className={`${s.row} ${s.rowLate}`} data-agent-notice={notice.id}>
+    <article key={notice.id} className={`${s.row} typeset ${s.rowLate}`} data-agent-notice={notice.id}>
       <AgentNoticeLine notice={notice} />
     </article>
   )
@@ -1424,7 +1422,7 @@ function agentNoticeRow(notice: AgentNotice): ReactElement {
 /** 别的会话推来的通知那一行的壳(S4-b 笔 6b):与 agent 提醒同一个壳、同一个报法,里面那一句点一下去来源会话。 */
 function ledgerNoticeRow(notice: LedgerNotice): ReactElement {
   return (
-    <article key={notice.id} className={`${s.row} ${s.rowLate}`} data-agent-notice={notice.id} data-ledger-notice="">
+    <article key={notice.id} className={`${s.row} typeset ${s.rowLate}`} data-agent-notice={notice.id} data-ledger-notice="">
       <LedgerNoticeLine notice={notice} />
     </article>
   )
@@ -1491,7 +1489,7 @@ function routeSeamRow(
     <article
       key={`${message.id}#route`}
       ref={rowRef}
-      className={`${s.row} ${s.rowLate}`}
+      className={`${s.row} typeset ${s.rowLate}`}
       style={intrinsicStyleOf(intrinsicHeight)}
       data-route-of={message.id}
     >
@@ -1517,7 +1515,7 @@ function contextSeamRow(
     <article
       key={`${message.id}#context`}
       ref={rowRef}
-      className={`${s.row} ${s.rowLate}`}
+      className={`${s.row} typeset ${s.rowLate}`}
       style={intrinsicStyleOf(intrinsicHeight)}
       data-context-of={message.id}
     >

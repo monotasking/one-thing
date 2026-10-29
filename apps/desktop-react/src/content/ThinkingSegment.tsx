@@ -62,9 +62,8 @@ import type { TextBlock } from './text/text-stream'
  * 两态的字拼起来仍然逐字等于原文(`blocks` 与 `tail` 首尾相接、一个字符不丢),
  * 这一条由单测钉,不由人眼看。
  *
- * `data-prose="thought"` 与 `data-testid="chat-thought"` 仍在**同一个元素**上:
- * 节奏表(ChatStream.module.css 的 ④「同类相接」)、`gate:focus` 与 `gate:a11y`
- * 的取件口都认它,换了载体就是换了取件口。
+ * `data-slot="thought"` 与 `data-testid="chat-thought"` 仍在**同一个元素**上:
+ * 消息里的排版规则、`gate:focus` 与 `gate:a11y` 的取件口都认它,换了载体就是换了取件口。
  */
 
 /**
@@ -164,13 +163,7 @@ export function ThinkingSegment({
         ref={boxRef}
         className={expanded ? `${s.thought} ${s.thoughtOpen}` : s.thought}
         aria-label={t('chat.thought')}
-        /*
-         * 节奏表的钩子(表在 content/ChatStream.module.css)。思考段从前不报身份,
-         * 吃默认档「它是字」—— 对「思考 → 正文」那一侧是对的,对「思考 → 思考」
-         * 那一侧不对:同一股思考流被流切成的两截,按段距排等于宣布中间发生过别的事。
-         * 报了身份,表才说得出「同类相接要紧」这句话(那里的 ④)。
-         */
-        data-prose="thought"
+        data-slot="thought"
         data-testid="chat-thought"
       >
         {expanded ? (

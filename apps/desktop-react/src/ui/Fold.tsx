@@ -161,8 +161,8 @@ export interface FoldTriggerProps extends HTMLAttributes<HTMLElement> {
    *
    * 起因:思考段收尾那一下要给**这一块自己**做高度过渡(`ui/flip-height`),而那只
    * 原语要的正是这个 DOM 节点。三条不走的路,理由各写一句:①包一层 `<div ref>` ——
-   * 那会让 `data-prose="thought"` 从 `.row` 的**直接子项**变成孙辈,节奏表(邻接选择器)
-   * 当场失效;②把 `data-prose` / `data-testid` 搬到外层 —— 那两个属性与
+   * 那会让 `data-slot="thought"` 从 `.row` 的**直接子项**变成孙辈,节奏表(邻接选择器)
+   * 当场失效;②把 `data-slot` / `data-testid` 搬到外层 —— 那两个属性与
    * `role="button"` / `aria-expanded` 在**同一个元素**上是 `gate:focus` / `gate:a11y`
    * 的取件口,搬走就是换了取件口;③在消费方 `querySelector` 一次 —— 那是拿 DOM 当
    * 通道,而这里本来就有一个正经通道。

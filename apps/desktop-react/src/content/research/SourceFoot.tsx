@@ -59,9 +59,7 @@ export function MessageSourceFoot({
   }
 
   return (
-    // data-prose:节奏表的钩子 —— 尾来源条是消息尾注,按物件档与正文拉开
-    // (content/ChatStream.module.css)。
-    <div ref={boxRef} className={s.footBox} data-testid="research-foot" data-prose="object">
+    <div ref={boxRef} className={s.footBox} data-testid="research-foot" data-slot="research">
       <div className={s.foot}>
         {foots.map((foot) => (
           /* 一枚**药丸**(favicon 堆 + 一句读数),视觉本该定制 ——
