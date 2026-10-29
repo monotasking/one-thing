@@ -87,3 +87,32 @@
 .settled {
   animation: var(--kf-settle) var(--dur-enter) var(--ease-out);
 }
+
+.listBench {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  width: 100%;
+  align-items: flex-start;
+}
+
+.listCol {
+  flex: 1 1 0;
+  min-width: min(100%, var(--dialog-w));
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.listSurface {
+  padding: var(--sp-3);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+}
+
+.listFootLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-label);
+  color: var(--text-2);
+}

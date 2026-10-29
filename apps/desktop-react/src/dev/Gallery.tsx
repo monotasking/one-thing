@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Copy, Search, X, resolveIcon } from '../components/icons'
+import { ChevronRight, Copy, Pencil, Search, Trash2, X, resolveIcon } from '../components/icons'
 import { AsyncButton } from '../ui/AsyncButton'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -16,6 +16,8 @@ import { ConfirmHost, Dialog, useConfirm } from '../ui/Dialog'
 import { InlineEditStrip } from '../ui/InlineEditStrip'
 import { Input } from '../ui/Input'
 import { Kbd } from '../ui/Kbd'
+import { ListRow, ListRowGroup } from '../ui/ListRow'
+import type { ListRowGroupLook } from '../ui/ListRow'
 import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '../ui/Menu'
 import { Radio, RadioGroup } from '../ui/Radio'
 import { Reveal, REVEAL_SCOPE } from '../ui/Reveal'
@@ -261,6 +263,57 @@ function GalleryInlineEditInput({
   const field = useFieldControlProps()
   const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel, cancelOnBlur: true })
   return <Input {...field} {...edit} size="sm" value={value} onValueChange={onChange} />
+}
+
+function ListRowSamples({ look }: { look: ListRowGroupLook }) {
+  const [enabled, setEnabled] = useState(true)
+  const [ask, setAsk] = useState(false)
+  const [open, setOpen] = useState(false)
+  return (
+    <ListRowGroup look={look} label={`ListRow ${look}`}>
+      <ListRow
+        media={<StatusDot tone="ok" size="sm" />}
+        title="门回显"
+        description="Local command · 1 tools · Connected"
+        actions={
+          <>
+            <Switch label="Enable 门回显" checked={enabled} onChange={setEnabled} />
+            <IconButton icon={Pencil} size="xs" label="Edit" onClick={() => {}} />
+            <IconButton icon={Trash2} size="xs" tone="danger" label="Remove" onClick={() => {}} />
+          </>
+        }
+      >
+        <span className={s.listFootLabel}>Ask me before each call</span>
+        <Switch label="Ask me before each call" checked={ask} onChange={setAsk} />
+      </ListRow>
+      <ListRow
+        media={<StatusDot tone="warn" size="sm" />}
+        title="daily-digest"
+        description="0 9 * * * · Asia/Shanghai · 明天 09:00 · 启动任务「日报」"
+        actions={
+          <>
+            <Button variant="ghost">编辑</Button>
+            <Button variant="ghost">删除</Button>
+          </>
+        }
+      />
+      <ListRow title="Network proxy" meta={<ChevronRight aria-hidden="true" />} onClick={() => {}} />
+      <ListRow
+        media={<StatusDot tone="info" size="sm" />}
+        title="模型下载完成"
+        description="bge-small-zh · 112.8 MB"
+        meta="14:02"
+        expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      />
+      <ListRow
+        media={<StatusDot tone="off" size="sm" />}
+        title="一个名字非常非常长、长到一行放不下的连接器,标题只占一行,多出来的用省略号收尾"
+        description="说明最多两行:这一段故意写得很长,用来看说明在第二行结束时被截断的样子,而右边的动作永远不被挤走,也不换行,左边的点永远对着标题那一行的中线。"
+        actions={<Button variant="ghost">移除</Button>}
+      />
+    </ListRowGroup>
+  )
 }
 
 export function Gallery() {
@@ -579,6 +632,19 @@ export function Gallery() {
               <GroupHead label="openai/" note="filtered open — cannot collapse while searching" collapsed={false} disabled onToggle={() => {}} />
             </div>
             <Note>静态 / 可折叠(▾▸ + aria-expanded)/ 禁用;note 是文字读数,不是计数徽</Note>
+          </Section>
+
+          <Section name="ListRow">
+            <div className={s.listBench}>
+              {(['gaps', 'divided', 'boxed'] as const).map((look) => (
+                <div key={look} className={s.listCol} data-list-look={look}>
+                  <Note>{look}</Note>
+                  <div className={s.listSurface}>
+                    <ListRowSamples look={look} />
+                  </div>
+                </div>
+              ))}
+            </div>
           </Section>
 
           <Section name="Card">

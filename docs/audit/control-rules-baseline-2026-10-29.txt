@@ -32,9 +32,11 @@
 --icon-btn-md
 --icon-btn-sm
 --icon-btn-xs
+--icon-md
 --icon-sm
 --icon-xs
 --item-fs
+--lh-ui
 --menu-section-h
 --menu-w
 --open-dot
@@ -45,6 +47,8 @@
 --qr-size
 --r-full
 --radius-root
+--row-gap-sm
+--row-title-lh
 --seg-icon-h
 --seg-icon-pad
 --seg-icon-w
