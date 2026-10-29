@@ -1,0 +1,229 @@
+/*
+ * 审批区 —— 工具卡里的一段。判词在 `PermissionRequest.tsx` 文件头。
+ *
+ * 三件事:① 没有面(零 border / radius / shadow / 背景,只有顶上一条发丝线);
+ * ② 一根竖线(左内衬吃到行的文字左缘);③ 一个焦点(整段只有一颗实底钮)。
+ */
+
+.region {
+  border-top: var(--bw-1) solid var(--line-1);
+  /* 左:16(卡的内衬)+ 14(行首图标)+ 12(行的 gap)= 行里文字的左缘。 */
+  padding: var(--sp-3) var(--sp-4) var(--sp-3)
+    calc(var(--sp-4) + var(--fs-body) + var(--sp-3));
+}
+
+/* ── 檐 = 折叠钮 ──────────────────────────────────────────────────────── */
+/*
+ * 这一整行可点:地址、读数、一枚箭头。**默认展开** —— 让人先点一下才见到要批
+ * 准的东西,是把这颗钮的意义反过来;收起是**看过之后**的动作。
+ *
+ * 它是 disclosure,不是又一颗按钮:带 aria-expanded,Tab 能到,Space / ↵ 能切。
+ * 收起来之后这一张卡就只剩这一行(答案那两格不会跟着收)。
+ */
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.head:hover .path {
+  color: var(--text-2);
+}
+
+/* 箭头:与路径同一档灰,展开时转 180°(只有 transform,不推布局)。 */
+.caret {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline-start: var(--sp-1);
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease);
+}
+
+.caret[data-open] {
+  transform: rotate(180deg);
+}
+
+.head:hover .caret {
+  color: var(--text-1);
+}
+
+/* 路径:这一屏上唯一一次完整的地址(行上只有 basename)。中间省略,保住文件名。 */
+.path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 读数:两枚色字,与 diff 块檐上那两枚同语汇(不是徽章:没有底、没有边)。 */
+.stat {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.statAdd {
+  color: var(--ok);
+}
+
+.statDel {
+  color: var(--danger);
+}
+
+/* ── 改动预览:一张没有边框的浅色纸 ───────────────────────────────────── */
+.preview {
+  margin-top: var(--sp-2);
+  border-radius: var(--r-2);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+/*
+ * 十二行封顶,长的自己滚(纵向是长改动,横向是长行)。
+ *
+ * ── 横滚时行号为什么不"贴上去" ────────────────────────────────────────
+ * `CodeLines` 的行号列是 `position: sticky; left: 0`,它本来就该在横滚时钉住;
+ * 看着像"贴上去",是因为它和正文之间没有界线。这一格补一条**轨道右缘**:
+ * 行号列与代码之间一条发丝线,于是横滚时看到的是"左边一根固定的窄条、右边的
+ * 内容在它下面滑",而不是"数字盖在字上"。
+ */
+.rows {
+  display: block;
+  --code-face: var(--surface-1);
+  --code-fs: var(--fs-meta);
+  --code-line-h: 18px;
+  /* 行号轨道右缘的位置,与 `CodeLines` 自己那条 `--code-gutter-w` 同一个算式。 */
+  --rail-x: calc(var(--code-mark-w) + var(--code-num-w) * 2 + var(--sp-1) + var(--code-num-gap));
+  /* 一条固定的竖线:横滚时它不动、行号列钉在它左边、代码在它下面滑过去。 */
+  background-image: linear-gradient(
+    to right,
+    transparent calc(var(--rail-x) - 1px),
+    var(--line-1) calc(var(--rail-x) - 1px),
+    var(--line-1) var(--rail-x),
+    transparent var(--rail-x)
+  );
+  /* 纵向不滚(行数在数据上切好了),只有长行横向滚。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 「还有 N 行」:只报数。 */
+.rest {
+  padding: var(--sp-1) var(--sp-2);
+  border-top: var(--bw-1) solid var(--line-1);
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+
+/* ── 页脚:答案是右对齐的一组,左端留给「更多」 ─────────────────────── */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.answers {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+
+/*
+ * 「更多允许方式」与那两颗钮**同高**:一行 12px 的小字挨着 32px 的按钮时,
+ * 两者的文字基线会差半颗字。给它 --btn-md 的高度,基线就落回同一条。
+ */
+.link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: var(--btn-md);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--text-1);
+}
+
+/* 排队:轮不到这一面答,所以一个键都没有。 */
+.queued {
+  margin: var(--sp-3) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+
+/* 菜单里那一句「记多久」:项内第二段小字。 */
+.menuWhy {
+  margin-inline-start: var(--sp-2);
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+
+/* ── 没有 diff 的那几种,各按自己是什么画 ─────────────────────────────── */
+
+/* 命令:等宽、折行。**不给横滚** —— 命令是一个整体,`&& npm run build` 那半截
+ * 藏到屏幕外就等于没批准它。三行封顶,再长就截断(全宽的版本在抽屉里)。 */
+.command {
+  margin: 0;
+  padding: var(--sp-2);
+  border-radius: var(--r-1);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* 标题就是一条 JSON(`read {…}` / `mcp__github__create_issue {…}`):等宽实说,
+ * 两行封顶。**不解析、不美化成"读 CLAUDE.md"** —— 那是壳在替后端编事实。 */
+.raw {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* `mcp_consent`:服务器问的那句人话,按正文排。 */
+.sentence {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+}

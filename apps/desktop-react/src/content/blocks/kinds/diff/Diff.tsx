@@ -38,7 +38,23 @@ type DiffModel = Extract<BlockModel, { kind: 'diff' }>
  * 所以是**宿主说**的一格,不是这只块自己猜的。判词见 `CodeLines.module.css`
  * 规矩③:行高取整之后逐行 containment 才不留缝。
  */
-export function Diff({ model, skip }: { model: DiffModel; skip?: boolean }) {
+export function Diff({
+  model,
+  skip,
+  wrap,
+}: {
+  model: DiffModel
+  skip?: boolean
+  /**
+   * 折行而不是横滚。与 `skip` 同一条:**宿主说**的一格,不是这块自己猜。
+   *
+   * 什么时候要它:宽面(抽屉、文件面)横滚是对的 —— 一行代码保持一行,读得出
+   * 缩进;而一张「准了就会写下去」的审批卡不行:那里没有横滚的余地,人必须在
+   * 这一格**读完**要批准的东西,横滚 = 把后半行藏起来。折行时 `CodeLines` 的
+   * 行号列也不再粘左(没有横滚就没有要粘的东西)。
+   */
+  wrap?: boolean
+}) {
   /*
    * 高亮用哪门语言,由**文件名**说(`model.file`;markdown 的 ```diff 围栏没有
    * 文件名这回事,那时就是素文本)。表是 `data/languages.ts` 那一张,这里不抄
@@ -47,9 +63,9 @@ export function Diff({ model, skip }: { model: DiffModel; skip?: boolean }) {
   const lang = model.file ? langOfPath(model.file) : null
 
   return (
-    <div className={s.diff}>
+    <div className={s.diff} data-wrap={wrap || undefined}>
       {model.hunks.map((hunk, index) => (
-        <Hunk key={index} hunk={hunk} lang={lang} skip={skip} />
+        <Hunk key={index} hunk={hunk} lang={lang} skip={skip} wrap={wrap} />
       ))}
     </div>
   )
@@ -72,7 +88,17 @@ export function Diff({ model, skip }: { model: DiffModel; skip?: boolean }) {
  * 流,不是一份能编译的源码,所以极端情况下(删掉的那行有个没闭合的引号)染色会跑偏
  * 一小段。两者都是**只影响颜色**的偏差:字一个都不会变,行一条都不会少。
  */
-function Hunk({ hunk, lang, skip }: { hunk: DiffHunk; lang: string | null; skip?: boolean }) {
+function Hunk({
+  hunk,
+  lang,
+  skip,
+  wrap,
+}: {
+  hunk: DiffHunk
+  lang: string | null
+  skip?: boolean
+  wrap?: boolean
+}) {
   const source = useMemo(() => hunk.lines.map((entry) => entry.text).join('\n'), [hunk])
   const highlighted = useHighlight(source, lang)
   const lines = useMemo(() => hunkCodeLines(hunk, highlighted), [hunk, highlighted])
@@ -80,7 +106,7 @@ function Hunk({ hunk, lang, skip }: { hunk: DiffHunk; lang: string | null; skip?
   return (
     <div className={s.hunk}>
       {hunk.header !== undefined && <div className={s.hunkHead}>{hunk.header}</div>}
-      <CodeLines lines={lines} numbers="both" signs skip={skip} />
+      <CodeLines lines={lines} numbers="both" signs skip={skip} wrap={wrap} />
     </div>
   )
 }

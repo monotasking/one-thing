@@ -1,0 +1,300 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: var(--sp-6) var(--sp-4) var(--sp-8);
+  min-height: 100vh;
+  background: var(--surface-1);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+  max-width: var(--pr-col);
+  margin: 0 auto;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-headline);
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-micro);
+  line-height: 1.6;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: var(--pr-col);
+  margin: 0 auto;
+}
+
+.prose {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-chat);
+  line-height: 1.65;
+}
+
+/* ── 工具卡:与产品里那张同款外框 ─────────────────────────────────────── */
+.toolCard {
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  box-shadow: var(--sh-1);
+  overflow: hidden;
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 48px;
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-label);
+}
+
+.toolIcon {
+  flex: none;
+  width: var(--fs-body);
+  height: var(--fs-body);
+  color: var(--text-2);
+}
+
+.toolName {
+  flex: none;
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.toolSummary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolRight {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 这一段进出:入场淡入(不位移),退场 120ms 淡出 ───────────────────── */
+.regionSlot {
+  animation: regionIn var(--dur) var(--ease);
+}
+
+.regionSlot[data-leaving] {
+  opacity: 0;
+  transition: opacity 120ms var(--ease);
+}
+
+@keyframes regionIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── 时间线 ───────────────────────────────────────────────────────────── */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: var(--pr-col);
+  margin: 0 auto;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-1);
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+}
+
+.stepChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--btn-sm);
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.stepChip:hover {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.stepChip[data-past] {
+  color: var(--text-2);
+}
+
+/* 当前这一拍:描边而不是实底 —— 一屏只该有一个实底(那是「允许」那颗钮)。 */
+.stepChip[data-on] {
+  border-color: var(--line-2);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.stepNum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-nano);
+}
+
+.stepChip[data-on] .stepNum {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.branch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-inline-start: var(--sp-3);
+  padding-inline-start: var(--sp-3);
+  border-inline-start: var(--bw-1) solid var(--line-1);
+}
+
+.branchLabel {
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+
+.branchChip {
+  height: var(--btn-sm);
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.branchChip:hover {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.branchChip[data-on] {
+  border-color: var(--line-2);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-inline-start: auto;
+}
+
+.ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--btn-sm);
+  height: var(--btn-sm);
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.ctrl:hover {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.why {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: 1.6;
+}
+
+.outcome {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+
+.outcome b {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+/* 窄面:把聊天列收到 420,看折行。 */
+.page[data-narrow] .chat {
+  max-width: 420px;
+}
+
+/* ── 一张样例:小标题 + 说明 + 一张工具卡 ────────────────────────────── */
+.case {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.caseHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.caseTitle {
+  flex: none;
+  color: var(--text-1);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.caseNote {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+}
