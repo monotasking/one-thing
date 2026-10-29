@@ -117,3 +117,20 @@ describe('Select:选项可以用自己的字体画出来', () => {
     expect(beta.querySelector('[style]')).toBe(null)
   })
 })
+
+describe('Select:选项可以带一枚色块', () => {
+  const COLORS = [
+    { value: 'a', label: 'Alpha', swatch: 'red' },
+    { value: 'b', label: 'Beta' },
+  ]
+
+  it('触发器与面板里带色块的那一项前面画一枚点,读屏不念它', () => {
+    render(<Select options={COLORS} value="a" onChange={() => {}} label="m" />)
+    const dot = screen.getByRole('combobox', { name: 'm' }).querySelector<HTMLElement>('[aria-hidden="true"][style]')
+    expect(dot?.style.background).toBe('red')
+    fireEvent.click(screen.getByRole('combobox', { name: 'm' }))
+    const [alpha, beta] = screen.getAllByRole('option')
+    expect(alpha.querySelector<HTMLElement>('[aria-hidden="true"][style]')?.style.background).toBe('red')
+    expect(beta.querySelector('[aria-hidden="true"][style]')).toBe(null)
+  })
+})

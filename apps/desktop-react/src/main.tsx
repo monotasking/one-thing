@@ -12,7 +12,8 @@ import { useSessionsSource } from './data/sessions-source'
 import { useAgentsSource } from './data/agents-source'
 import { useModelsSource } from './data/models-source'
 import { useWorkspaceStore } from './workspace/store'
-import { restoreThemeSnapshot, startThemeSource } from './theme/theme-source'
+import { restoreThemeSnapshot } from './theme/theme-source'
+import { startThemeColors } from './theme/theme-start'
 import { startShellResources } from './resources/shell-host'
 import { startReadingAxes } from './reading/apply'
 import { startWorkspaceApply } from './workspace/apply'
@@ -190,7 +191,7 @@ const STARTUP: readonly StartupItem[] = [
   { requires: LEGACY_RPC, start: () => void useAgentsSource.getState().start() },
   // D2:颜色从主题管道来。同样是异步的 —— 变量表到之前,palette.css 的静态值
   // 先顶着(浏览器直开 / 没连上 core 时它就是最终值,见 theme-source 文件头)。
-  { requires: LEGACY_RPC, start: () => void startThemeSource() },
+  { requires: 'theme', start: () => void startThemeColors() },
   /*
    * **这扇壳把自己交给 core**(原子 K2b-2b,`docs/design/atom-2026-09.md` §5 /
    * §10.2)。它排在这里而不是模块作用域里,理由与上面几条逐字相同:登记要一个

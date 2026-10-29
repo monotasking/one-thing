@@ -23,6 +23,18 @@ export interface ThemeSettingsView {
   darkThemeId: string
   /** `themes.getAll` 交回来的整张名册(过滤在 `themesFor`,不在这里)。 */
   themes: ThemeMeta[]
+  accent?: AccentView
+}
+
+export interface AccentSwatch {
+  readonly id: string
+  readonly light: string
+  readonly dark: string
+}
+
+export interface AccentView {
+  readonly value: string
+  readonly swatches: readonly AccentSwatch[]
 }
 
 /**

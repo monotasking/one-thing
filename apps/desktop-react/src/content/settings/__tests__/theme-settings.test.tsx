@@ -3,11 +3,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { ThemeSettings } from '../ThemeSettings'
 import { configureThemeSettingsPort, type ThemeSettingsPort } from '../../../data/theme-settings-port'
 import {
+  configureThemeSettingsBackendForTest,
   resetThemeSettingsSourceForTest,
   themeSettingsQuery,
 } from '../../../data/theme-settings-source'
+import type { ThemeSettingsBackend } from '../../../data/theme-settings-backend'
+import type { ThemeSettingsView } from '../../../data/theme-settings-model'
 import type { AppSettings } from '@shared/ipc/settings'
 import type { ThemeMeta } from '@shared/ipc/themes'
+import { t } from '../../../i18n'
 
 vi.mock('../../../theme/theme-source', async () => {
   const actual = await vi.importActual<typeof import('../../../theme/theme-source')>(
@@ -68,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   configureThemeSettingsPort(undefined)
+  configureThemeSettingsBackendForTest(undefined)
   resetThemeSettingsSourceForTest()
 })
 
@@ -165,5 +170,59 @@ describe('主题这一节', () => {
     expect(
       within(screen.getByTestId('theme-light-row')).getByRole('combobox').textContent,
     ).toContain('Daylight')
+  })
+})
+
+describe('强调色这一行', () => {
+  function accentBackend(view: Partial<ThemeSettingsView> = {}) {
+    const accents: string[] = []
+    const current = { value: 'theme' }
+    const backend: ThemeSettingsBackend = {
+      read: async () => ({
+        mode: 'light',
+        lightThemeId: 'flexoki',
+        darkThemeId: 'flexoki',
+        themes: [{ id: 'flexoki', name: 'Flexoki', type: 'full', source: 'builtin', colorScheme: 'both', previewColors: { bg: '#fff', sidebar: '#eee', accent: '#205EA6', text: '#000' } }],
+        accent: { value: current.value, swatches: [{ id: 'purple', light: '#5E409D', dark: '#8B7EC8' }, { id: 'green', light: '#66800B', dark: '#879A39' }] },
+        ...view,
+      }),
+      setMode: async () => undefined,
+      setLightTheme: async () => undefined,
+      setDarkTheme: async () => undefined,
+      setAccent: async (accent) => {
+        accents.push(accent)
+        current.value = accent
+      },
+      listen: async () => () => undefined,
+    }
+    configureThemeSettingsBackendForTest(backend)
+    return { accents }
+  }
+
+  it('后端说得出强调色时才有这一行;跟随主题排第一,预设各带色块', async () => {
+    accentBackend()
+    render(<ThemeSettings />)
+    const row = await screen.findByTestId('theme-accent-row')
+    expect(within(row).getByRole('combobox').textContent).toContain(t('settings.themeAccentTheme'))
+    await act(async () => void fireEvent.click(within(row).getByRole('combobox')))
+    const options = await screen.findAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual([t('settings.themeAccentTheme'), t('settings.themeAccentPurple'), t('settings.themeAccentGreen')])
+    const swatches = options.map((option) => (option.querySelector('[aria-hidden="true"][style]') as HTMLElement | null)?.style.background)
+    expect(swatches).toEqual(['rgb(32, 94, 166)', 'rgb(94, 64, 157)', 'rgb(102, 128, 11)'])
+  })
+
+  it('选一种预设就发一次写,行上当场显示新的那一种', async () => {
+    const { accents } = accentBackend()
+    render(<ThemeSettings />)
+    await screen.findByTestId('theme-accent-row')
+    await pick('theme-accent-row', t('settings.themeAccentPurple'))
+    expect(accents).toEqual(['purple'])
+    expect(within(screen.getByTestId('theme-accent-row')).getByRole('combobox').textContent).toContain(t('settings.themeAccentPurple'))
+  })
+
+  it('旧后端说不出强调色,这一行不画', async () => {
+    render(<ThemeSettings />)
+    await waitFor(() => expect(themeSettingsQuery.get().data).toBeTruthy())
+    expect(screen.queryByTestId('theme-accent-row')).toBeNull()
   })
 })

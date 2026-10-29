@@ -13,7 +13,7 @@ import { themeSnapshotStore } from './theme-snapshot'
  *     `--ui-*` 翻译成新壳自己的名字;
  *  ③ 结构值(圆角 / 间距 / 字号 / 影 / 层级)归新壳自有常量,与主题无关。
  *
- * 于是明暗、7 种 accent、自定义主题、插件覆盖全部**免费获得** —— 新壳一行主题
+ * 于是明暗、自定义主题、插件覆盖全部**免费获得** —— 新壳一行主题
  * 计算都没有,共享主题层一个字也没改。
  *
  * ## 为什么是 `<style>` 而不是 `documentElement.style`(D2 裁量)
@@ -262,36 +262,30 @@ export function onThemeApplied(listener: (decision: ThemeDecision) => void): () 
 async function applyDecision(decision: ThemeDecision): Promise<ThemeProbe> {
   const port = await themePort()
   const response = await port.applyTheme(decision.themeId, decision.mode)
-  if (!response.success || !response.cssVariables) {
-    probe.error = response.error || 'themes.apply 未成功'
-    return probe
-  }
-  const count = applyThemeVariables(response.cssVariables, decision.mode)
+  if (!response.success || !response.cssVariables) return noteThemeFailure(response.error || 'themes.apply 未成功')
+  lastDecision = decision
+  return commitThemeColors(decision, response.cssVariables)
+}
+
+export function noteThemeFailure(message: string): ThemeProbe {
+  probe.error = message
+  return probe
+}
+
+export function commitThemeColors(decision: ThemeDecision, cssVariables: Record<string, string>): ThemeProbe {
+  const count = applyThemeVariables(cssVariables, decision.mode)
   probe.applied = count > 0
   probe.count = count
   probe.themeId = decision.themeId
   probe.mode = decision.mode
   probe.source = 'core'
   probe.error = undefined
-  lastDecision = decision
-  // 存一份给下次开机(判词在文件头)。**贴成了才存** —— 一张贴不上去的表
-  // (空表 / 整表都被护栏挡掉)存下来只会让下一次开机白读一趟。
-  // 存的是 core 给的原表,不是过滤后的行:护栏在 `applyThemeVariables` 里,
-  // 快照走的是同一只函数,所以下次读回来照样过一遍同一道闸。
-  if (count > 0) {
-    themeSnapshotStore.write({
-      themeId: decision.themeId,
-      mode: decision.mode,
-      cssVariables: response.cssVariables,
-    })
-  }
-  // 一声通知,给「把 CSS 变量读成 JS 值」的那一族(见 `onThemeApplied`)。
-  // 一个监听炸了不许拦住别的 —— 这是通知,不是一条链。
+  if (count > 0) themeSnapshotStore.write({ themeId: decision.themeId, mode: decision.mode, cssVariables })
   for (const listener of [...themeAppliedListeners]) {
     try {
       listener(decision)
     } catch {
-      /* 订阅方自己的事 */
+      continue
     }
   }
   return probe

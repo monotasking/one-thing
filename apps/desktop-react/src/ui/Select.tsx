@@ -33,10 +33,14 @@ export interface SelectOption {
   value: string
   label: string
   previewFont?: string
+  swatch?: string
 }
 
 const fontOf = (option: SelectOption | undefined) =>
   option?.previewFont ? { fontFamily: option.previewFont } : undefined
+
+const swatchOf = (option: SelectOption | undefined) =>
+  option?.swatch ? <span className={s.swatch} style={{ background: option.swatch }} aria-hidden="true" /> : null
 
 interface SelectProps {
   options: SelectOption[]
@@ -102,6 +106,7 @@ export function Select({
         }}
       >
         <span className={s.value} style={fontOf(current)}>
+          {swatchOf(current)}
           {current?.label}
         </span>
         <ChevronDown className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
@@ -132,6 +137,7 @@ export function Select({
                   setOpen(false)
                 }}
               >
+                {swatchOf(o)}
                 {o.previewFont ? <span style={fontOf(o)}>{o.label}</span> : o.label}
               </MenuItem>
             ))}

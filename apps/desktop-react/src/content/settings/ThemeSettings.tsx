@@ -3,13 +3,16 @@ import { Segmented } from '../../ui/Segmented'
 import { Select } from '../../ui/Select'
 import { useQuery } from '../../data/kernel'
 import {
+  setAccentMutation,
   setDarkThemeMutation,
   setLightThemeMutation,
   setThemeModeMutation,
   startThemeSettingsSource,
   themeSettingsQuery,
 } from '../../data/theme-settings-source'
-import { themesFor, type ThemeMode } from '../../data/theme-settings-model'
+import { themesFor, type ThemeMode, type ThemeSettingsView } from '../../data/theme-settings-model'
+import { useAppliedColorMode } from '../../theme/use-applied-color-mode'
+import type { SelectOption } from '../../ui/Select'
 import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import s from './Settings.module.css'
@@ -25,10 +28,6 @@ import s from './Settings.module.css'
  * ── 三行都即点即生效,没有保存钮 ──────────────────────────────────────────
  * 与阅读四轴同一条纪律:没有一次改动是需要确认的 —— 改错了再点回来就是,而
  * 颜色的对错只有看着才知道。
- *
- * ── **不做** accent ───────────────────────────────────────────────────────
- * `general.colorTheme` 那七档没有出现在这一节里:用户没要。加它要先回答「它与
- * 主题自带的 accent 谁赢」,那是一次拍板不是一格控件。
  *
  * ══════════════════════════════════════════════════════════════════════════
  * 三张状态表(施工前先按它自审整面)
@@ -60,9 +59,33 @@ const MODE_OPTIONS: Array<{ value: ThemeMode; labelKey: MessageKey }> = [
   { value: 'dark', labelKey: 'settings.themeModeDark' },
 ]
 
+const ACCENT_LABELS: Readonly<Record<string, MessageKey>> = {
+  blue: 'settings.themeAccentBlue',
+  purple: 'settings.themeAccentPurple',
+  green: 'settings.themeAccentGreen',
+  orange: 'settings.themeAccentOrange',
+  pink: 'settings.themeAccentPink',
+  cyan: 'settings.themeAccentCyan',
+  red: 'settings.themeAccentRed',
+}
+
+function accentOptions(view: ThemeSettingsView, mode: 'light' | 'dark', t: ReturnType<typeof useT>): SelectOption[] {
+  const themeId = mode === 'dark' ? view.darkThemeId : view.lightThemeId
+  const own = view.themes.find((row) => row.id === themeId)?.previewColors?.accent
+  return [
+    { value: 'theme', label: t('settings.themeAccentTheme'), ...(own ? { swatch: own } : {}) },
+    ...(view.accent?.swatches ?? []).map((swatch) => ({
+      value: swatch.id,
+      label: ACCENT_LABELS[swatch.id] ? t(ACCENT_LABELS[swatch.id]!) : swatch.id,
+      swatch: swatch[mode],
+    })),
+  ]
+}
+
 export function ThemeSettings() {
   const t = useT()
   const { data, error } = useQuery(themeSettingsQuery)
+  const appliedMode = useAppliedColorMode()
 
   useEffect(() => {
     void themeSettingsQuery.ensure()
@@ -114,6 +137,19 @@ export function ThemeSettings() {
           onChange={(next) => void setDarkThemeMutation.run(next)}
         />
       </div>
+
+      {data?.accent ? (
+        <div className={s.settingRow} data-testid="theme-accent-row">
+          <div className={s.settingRowLabel}>{t('settings.themeAccent')}</div>
+          <Select
+            size="sm"
+            label={t('settings.themeAccent')}
+            value={data.accent.value}
+            options={accentOptions(data, appliedMode, t)}
+            onChange={(next) => void setAccentMutation.run(next)}
+          />
+        </div>
+      ) : null}
 
       {/* 错误与旧值**并陈**(律②):拉不到不把那三行抹掉。 */}
       {error ? (
