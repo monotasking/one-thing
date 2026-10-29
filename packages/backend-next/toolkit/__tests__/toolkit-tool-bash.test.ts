@@ -46,14 +46,22 @@ function context(patch: Partial<ToolContext> = {}): Run {
 
 const bash = (args: Record<string, unknown>, run: Run = context()): Promise<string> => bashTool.run(bashTool.parse(args), run.ctx).then(text)
 
-describe('bash 在伪终端里跑(bash.md §2–§4)', () => {
-  it('§7.1 伪终端:test -t 1 为真,终端 40 行 × 120 列,TERM / PAGER / GIT_PAGER 设好;实时输出是带颜色的原样字节,给模型的结果没有颜色代码,\\r 进度条只剩最后一帧', async () => {
+describe('bash 经管道跑(bash.md §2–§4)', () => {
+  it('§7.1 管道不是伪终端:test -t 1 为假,COLUMNS / LINES 是 120 / 40,TERM / PAGER / GIT_PAGER 设好;实时输出是原样字节(\\n 换成 \\r\\n),给模型的结果没有颜色代码,\\r 进度条只剩最后一帧;stderr 也收进来', async () => {
     const run = context()
-    const result = await bash({ command: "test -t 1 && echo tty; printf '\\033[31mred\\033[0m plain\\n'; for i in 1 2 3; do printf '\\rprogress %d%%' $((i*33)); done; echo; stty size; echo \"$TERM $PAGER $GIT_PAGER\"" }, run)
-    expect(result).toBe('tty\nred plain\nprogress 99%\n40 120\nxterm-256color cat cat\n[exit 0]')
+    const result = await bash({ command: "test -t 1 || echo pipe; printf '\\033[31mred\\033[0m plain\\n'; for i in 1 2 3; do printf '\\rprogress %d%%' $((i*33)); done; echo; echo \"$COLUMNS $LINES\"; echo \"$TERM $PAGER $GIT_PAGER\"; echo oops >&2" }, run)
+    expect(result).toBe('pipe\nred plain\nprogress 99%\n120 40\nxterm-256color cat cat\noops\n[exit 0]')
     expect(run.live.join('')).toContain('\u001b[31mred\u001b[0m plain\r\n')
     expect(run.live.join('')).toContain('\rprogress 33%\rprogress 66%\rprogress 99%')
     expect(await fs.readFile(path.join(root, 'scratch', 's', 'c1.log'), 'utf8')).toBe(result)
+  })
+
+  it('跑很多次也不攒文件描述符(10-28:伪终端那一版每次漏一个 /dev/ptmx,跑满系统上限后所有命令 posix_spawnp failed)', async () => {
+    const openFds = async (): Promise<number> => (await fs.readdir('/dev/fd')).length
+    await bash({ command: 'true' })
+    const before = await openFds()
+    for (let i = 0; i < 30; i++) await bash({ command: 'echo hi; echo err >&2' })
+    expect(await openFds()).toBeLessThanOrEqual(before + 2)
   })
 
   it('桌面拉起后端时带的 ELECTRON_RUN_AS_NODE 不传给命令:命令里起的 Electron 应用(code 之类)不会被当成纯 node 跑', async () => {
