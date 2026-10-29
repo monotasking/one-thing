@@ -172,6 +172,7 @@ describe('动效档:JS 镜像的那一列与 motion.css 的档位块相等', () 
   it('calm 只减半那五个装饰时长,--dur 与 --dur-release 一个都不动', () => {
     for (const name of [
       '--dur-enter',
+      '--dur-pop',
       '--dur-exit',
       '--dur-hover-fade',
       '--dur-flash',
@@ -186,6 +187,7 @@ describe('动效档:JS 镜像的那一列与 motion.css 的档位块相等', () 
     const decorative = [
       '--dur',
       '--dur-enter',
+      '--dur-pop',
       '--dur-exit',
       '--dur-release',
       '--dur-flash',

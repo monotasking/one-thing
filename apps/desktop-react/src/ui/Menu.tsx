@@ -4,7 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from '
 import { Check, ChevronRight } from '../components/icons'
 import { FocusScope } from '../focus/FocusScope'
 import { focusRovingEdge, useRoving } from './a11y/roving'
-import { useFloatDismiss, useFloatOwner, useFloatPosition } from './float'
+import { floatSideAttrs, useFloatDismiss, useFloatOwner, useFloatPosition } from './float'
 import type { FloatAnchor } from './float'
 import s from './Menu.module.css'
 
@@ -13,7 +13,7 @@ import s from './Menu.module.css'
  * 面 --surface-2 / r-2、项 r-1 / 高 30 / 字 12.5、投影 sh-2、层级 --z-dropdown。
  *
  * 它只负责「一个菜单该怎么行为」:定位并 clamp 进视口、Esc 关、点外关、
- * 入场只淡入(不位移)。菜单里放什么由消费方决定 —— Menu 不认识任何业务。
+ * 入场动效。菜单里放什么由消费方决定 —— Menu 不认识任何业务。
  * 前三件的实现与判例都在 `ui/float`(Popover 与它共用同一份)。
  *
  * 用 portal 挂到 body 不是洁癖:Dock 条上有 backdrop-filter,而 backdrop-filter
@@ -61,7 +61,7 @@ import s from './Menu.module.css'
  *    渲染它,`ui/float` 的监听随之全拆,幂等)。没有 loading / error 两格:
  *    菜单不取数,内容是消费方现给的。
  * ② **交互状态**:项随 `MenuItem`(rest / hover / active / disabled / 两段确认);
- *    面本身只有一格入场淡入,没有 hover 也没有 pressed。
+ *    面本身只有一格入场,没有 hover 也没有 pressed。
  * ③ **页面与数据状态**:empty = 消费方一项都没给(面仍在场、只有内衬与头部槽;
  *    这时 ↓ 不动焦点,`focusRovingEdge` 答 false 所以键不被吞);
  *    **超量** = 项多到超过 `--menu-max-h`,菜单体自己滚、选中项开场即在视野里,
@@ -222,6 +222,7 @@ export function Menu({
             {...scopeProps}
             className={s.menu}
             data-menu-surface=""
+            {...floatSideAttrs(floatAnchor, pos.flipped)}
             style={{ left: `${pos.left}px`, top: `${pos.top}px`, ...(minWidth ? { minWidth } : {}) }}
             onContextMenu={(e) => e.preventDefault()}
           >
@@ -396,9 +397,6 @@ export function MenuSeparator() {
  * 子树里」。子表要是 portal 到 body,点它一下在父菜单眼里就是「点了外面」——
  * 父表当场关掉,子表跟着一起没了,屏幕上是「点了一下什么都没发生」。
  * 所以子表是父菜单 DOM 的**真孩子**,只是 `position: fixed` 自己摆位置。
- * 父菜单那格 `animation` 只动 opacity(不动 transform),不会给 fixed 造包含块 ——
- * 这一句是那条「fixed 的包含块被祖先 transform/filter 抢走」判例的反面:
- * 这里恰好没有,所以孩子读的仍是视口坐标。
  *
  * ── 三张状态表 ────────────────────────────────────────────────────────────
  * ① 生命周期:挂载 = 父表画出这一项;卸载 = 父表关掉(子表随之没,不必自己收)。
@@ -442,9 +440,8 @@ export function Submenu({
    * layout effect 在绘制前把位置算对。
    */
   const anchor = (): DOMRect | null => rowRef.current?.getBoundingClientRect() ?? null
-  const pos = useFloatPosition(panelRef, { kind: 'rect', get: anchor, place: 'right-start' }, {
-    active: open,
-  })
+  const subAnchor: FloatAnchor = { kind: 'rect', get: anchor, place: 'right-start' }
+  const pos = useFloatPosition(panelRef, subAnchor, { active: open })
 
   return (
     <div className={s.sub} role="presentation">
@@ -496,6 +493,7 @@ export function Submenu({
               {...scopeProps}
               className={s.menu}
               data-menu-surface=""
+              {...floatSideAttrs(subAnchor, pos.flipped)}
               style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
               onContextMenu={(e) => e.preventDefault()}
             >

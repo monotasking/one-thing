@@ -360,6 +360,17 @@ function coverKeyOf(r: DOMRect | null): string {
   return r ? `${r.left}:${r.top}:${r.width}:${r.height}` : ''
 }
 
+export interface FloatSideAttrs {
+  'data-side'?: 'bottom' | 'right' | 'left'
+  'data-align': 'start' | 'end'
+}
+
+export function floatSideAttrs(anchor: FloatAnchor, flipped: boolean): FloatSideAttrs {
+  if (anchor.kind === 'point') return { 'data-align': 'start' }
+  if (anchor.place === 'right-start') return { 'data-side': flipped ? 'left' : 'right', 'data-align': 'start' }
+  return { 'data-side': 'bottom', 'data-align': anchor.place === 'below-end' ? 'end' : 'start' }
+}
+
 /**
  * 浮层摆在哪儿。返回值直接进 style。
  *

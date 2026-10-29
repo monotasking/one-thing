@@ -1,5 +1,3 @@
-/* 关键帧 menuIn 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。 */
-
 /*
  * ── 两层不是洁癖,是「头部槽不许跟着滚」+「role 只许装 menuitem」(A6)──────
  * `.menu` 是**浮出面**(位置、底、边、影、内衬、入场),`.list` 是**菜单体**
@@ -21,8 +19,32 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  /* 入场只淡入:菜单已经在光标处了,再从别处飞过来就是骗人 */
-  animation: var(--kf-menu-in) var(--dur-enter) var(--ease-out);
+  transform-origin: top left;
+  animation: var(--kf-pop-in) var(--dur-pop) var(--ease-out);
+}
+
+.menu[data-side='bottom'] {
+  --pop-from-x: 0px;
+  --pop-from-y: calc(var(--pop-enter-shift) * -1);
+}
+
+.menu[data-side='right'] {
+  --pop-from-x: calc(var(--pop-enter-shift) * -1);
+  --pop-from-y: 0px;
+}
+
+.menu[data-side='left'] {
+  --pop-from-x: var(--pop-enter-shift);
+  --pop-from-y: 0px;
+  transform-origin: top right;
+}
+
+.menu[data-align='end'] {
+  transform-origin: top right;
+}
+
+.menu:has([aria-haspopup='menu'][aria-expanded='true']) {
+  animation-iteration-count: 0;
 }
 
 /*

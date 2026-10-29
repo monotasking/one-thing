@@ -16,7 +16,7 @@ import { ConfirmHost, Dialog, useConfirm } from '../ui/Dialog'
 import { InlineEditStrip } from '../ui/InlineEditStrip'
 import { Input } from '../ui/Input'
 import { Kbd } from '../ui/Kbd'
-import { Menu, MenuItem, MenuSection, MenuSeparator } from '../ui/Menu'
+import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '../ui/Menu'
 import { Radio, RadioGroup } from '../ui/Radio'
 import { Reveal, REVEAL_SCOPE } from '../ui/Reveal'
 import { SecretInput } from '../ui/SecretInput'
@@ -513,6 +513,10 @@ export function Gallery() {
                 <MenuItem checked={false} onClick={() => setMenuAt(null)}>Pinned</MenuItem>
                 <MenuSeparator />
                 <MenuItem onClick={() => setMenuAt(null)}>Settings…</MenuItem>
+                <Submenu label="Move to">
+                  <MenuItem onClick={() => setMenuAt(null)}>Left pane</MenuItem>
+                  <MenuItem onClick={() => setMenuAt(null)}>Right pane</MenuItem>
+                </Submenu>
                 {/* 禁灰档:形状恒定,做不动的那一项留在原位(09-02 批 12)。 */}
                 <MenuItem disabled onClick={() => setMenuAt(null)}>Move up</MenuItem>
               </Menu>

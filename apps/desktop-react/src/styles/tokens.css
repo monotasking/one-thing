@@ -48,6 +48,8 @@
   --modal-scrim: rgba(0, 0, 0, 0.1);
   --state-disabled-o: 0.5;
   --press-shift: 1px;
+  --pop-enter-shift: 8px;
+  --pop-enter-scale: 0.95;
 
   /* ── 描边宽度 ──────────────────────────────────────────────────────────
    * 线有多粗只有三档:发丝(结构分隔)/ 描边(控件边框)/ 标记(状态条与指示器)。
@@ -106,10 +108,11 @@
   --icon-md: 16px;
   --icon-lg: 18px;
 
-  /* 手势:全局唯一 var(--dur) var(--ease);浮层入场例外 --dur-enter --ease-out */
+  /* 手势:全局唯一 var(--dur) var(--ease);浮层入场例外 --dur-enter / --dur-pop --ease-out */
   --dur: 120ms;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --dur-enter: 140ms;
+  --dur-pop: 100ms;
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   /* 两头都软的 S(smoothstep 的贝塞尔形)。什么时候用它:一段**形变**要读成
    * 「鼓起来」而不是「弹一下」的时候。判据是可以算的 —— 一段缓动最快那一瞬比

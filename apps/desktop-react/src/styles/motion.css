@@ -113,8 +113,9 @@
    * 那一刻重播,而那正是病 1(已经在屏上的行被按回 0 再淡一次)。判词全文在
    * `content/tools/ToolCard.module.css` 的 `.row[data-reveal='busy']` 上方。 */
 
-  /* 位移入场(唯一一处) */
+  /* 位移入场 */
   --kf-toast-in: toastIn;
+  --kf-pop-in: popIn;
 
   /* 读数与状态 */
   --kf-toast-life: toastLife;
@@ -297,7 +298,7 @@
   }
 }
 
-/* ── 位移入场:全系统唯一一处(Toast,规范画布原话)────────────────────── */
+/* ── 位移入场 ──────────────────────────────────────────────────────────── */
 
 @keyframes toastIn {
   from {
@@ -307,6 +308,17 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translate(var(--pop-from-x, 0), var(--pop-from-y, 0)) scale(var(--pop-enter-scale));
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -715,6 +727,7 @@
 
 :root[data-motion-tier='calm'] {
   --dur-enter: 70ms;
+  --dur-pop: 50ms;
   --dur-dock-lens: 70ms;
   --dur-exit: 60ms;
   --dur-hover-fade: 150ms;
@@ -730,6 +743,7 @@
   --dur: 0ms;
   --dur-line-changed: 0ms;
   --dur-enter: 0ms;
+  --dur-pop: 0ms;
   --dur-exit: 0ms;
   --dur-release: 0ms;
   --dur-flash: 0ms;

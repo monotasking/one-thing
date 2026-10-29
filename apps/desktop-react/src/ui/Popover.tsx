@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { ReactNode, RefObject } from 'react'
 import { FocusScope } from '../focus/FocusScope'
-import { useFloatDismiss, useFloatOwner, useFloatPosition } from './float'
+import { floatSideAttrs, useFloatDismiss, useFloatOwner, useFloatPosition } from './float'
 import type { FloatAnchor } from './float'
 import s from './Popover.module.css'
 
@@ -107,6 +107,7 @@ export function Popover({
         <div
           {...scopeProps}
           className={s.pop}
+          {...floatSideAttrs(floatAnchor, pos.flipped)}
           style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
           role="dialog"
           /* ⚠ 这里**故意没有** aria-modal:理由写在文件头 ②。 */
