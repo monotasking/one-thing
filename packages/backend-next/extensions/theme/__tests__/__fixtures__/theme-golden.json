@@ -1,0 +1,348 @@
+{
+  "list": [
+    {
+      "id": "flexoki",
+      "name": "Flexoki",
+      "colorScheme": "both",
+      "preview": {
+        "background": "#343331",
+        "sidebar": "#282726",
+        "accent": "#4385BE",
+        "text": "#E9E7DC"
+      }
+    },
+    {
+      "id": "dracula",
+      "name": "Dracula",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#343746",
+        "sidebar": "#21222C",
+        "accent": "#BD93F9",
+        "text": "#E1E1DB"
+      }
+    },
+    {
+      "id": "nord",
+      "name": "Nord",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#3B4252",
+        "sidebar": "#2E3440",
+        "accent": "#88C0D0",
+        "text": "#F7FBFF"
+      }
+    },
+    {
+      "id": "tokyo-night",
+      "name": "Tokyo Night",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#292E42",
+        "sidebar": "#16161E",
+        "accent": "#7AA2F7",
+        "text": "#C9D2F8"
+      }
+    },
+    {
+      "id": "catppuccin",
+      "name": "Catppuccin Mocha",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#1E1E2E",
+        "sidebar": "#11111B",
+        "accent": "#CBA6F7",
+        "text": "#C6CEEC"
+      }
+    },
+    {
+      "id": "catppuccin-latte",
+      "name": "Catppuccin Latte",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#EFF1F5",
+        "sidebar": "#E6E9EF",
+        "accent": "#8839EF",
+        "text": "#1F2037"
+      }
+    },
+    {
+      "id": "solarized-light",
+      "name": "Solarized Light",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#FDF6E3",
+        "sidebar": "#EEE8D5",
+        "accent": "#268BD2",
+        "text": "#083643"
+      }
+    },
+    {
+      "id": "solarized-dark",
+      "name": "Solarized Dark",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#073642",
+        "sidebar": "#002B36",
+        "accent": "#268BD2",
+        "text": "#DAE9E8"
+      }
+    },
+    {
+      "id": "gruvbox-light",
+      "name": "Gruvbox Light",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#FBF1C7",
+        "sidebar": "#EBDBB2",
+        "accent": "#076678",
+        "text": "#312D2C"
+      }
+    },
+    {
+      "id": "gruvbox-dark",
+      "name": "Gruvbox Dark",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#3C3836",
+        "sidebar": "#282828",
+        "accent": "#83A598",
+        "text": "#F7E7BD"
+      }
+    },
+    {
+      "id": "one-light",
+      "name": "One Light",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#FAFAFA",
+        "sidebar": "#F0F0F0",
+        "accent": "#4078F2",
+        "text": "#32333B"
+      }
+    },
+    {
+      "id": "one-dark",
+      "name": "One Dark",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#2C323C",
+        "sidebar": "#21252B",
+        "accent": "#61AFEF",
+        "text": "#E0E4EA"
+      }
+    },
+    {
+      "id": "github-light",
+      "name": "GitHub Light",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#FFFFFF",
+        "sidebar": "#F6F8FA",
+        "accent": "#0969DA",
+        "text": "#32373D"
+      }
+    },
+    {
+      "id": "github-dark",
+      "name": "GitHub Dark",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#161B22",
+        "sidebar": "#010409",
+        "accent": "#58A6FF",
+        "text": "#BFC7CE"
+      }
+    },
+    {
+      "id": "rose-pine",
+      "name": "Rosé Pine",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#1F1D2E",
+        "sidebar": "#191724",
+        "accent": "#C4A7E7",
+        "text": "#D4D3E8"
+      }
+    },
+    {
+      "id": "paper-ink",
+      "name": "纸墨 Paper Ink",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#faf6ea",
+        "sidebar": "#ece4d0",
+        "accent": "#a63c26",
+        "text": "#302C22"
+      }
+    },
+    {
+      "id": "after-rain-rainbow",
+      "name": "雨后彩虹 Rainbow After Rain",
+      "colorScheme": "light",
+      "preview": {
+        "background": "#fafcfc",
+        "sidebar": "#ecf3f4",
+        "accent": "#2f6e88",
+        "text": "#25333B"
+      }
+    },
+    {
+      "id": "after-rain-night",
+      "name": "雨后夜晚 Night After Rain",
+      "colorScheme": "dark",
+      "preview": {
+        "background": "#234152",
+        "sidebar": "#1b3443",
+        "accent": "#7cc4dc",
+        "text": "#ECF8FF"
+      }
+    }
+  ],
+  "tables": {
+    "flexoki:light": {
+      "count": 654,
+      "sha256": "905929fc4bdbcb2b72399bfb40c36822ffbe16d1417b7b048a4bcb475440453b"
+    },
+    "flexoki:dark": {
+      "count": 654,
+      "sha256": "a1275e9a548c451890565d08ea28320fde3c8a42ba84d3c6618eae937bb490b2"
+    },
+    "dracula:light": {
+      "count": 648,
+      "sha256": "0368d9976bcc71e9775cf70908d78e2b85be91ea5344eaa283c242c09a2d6cc1"
+    },
+    "dracula:dark": {
+      "count": 648,
+      "sha256": "e4bdf45be82f9c6bba7d36cb7607ee9e758bd2c6f9200198838597c0e1d3a126"
+    },
+    "nord:light": {
+      "count": 644,
+      "sha256": "c16fcf7e64109328baff363ced096d89a609dd6b80f915269e03732cf535ee4e"
+    },
+    "nord:dark": {
+      "count": 644,
+      "sha256": "888d66f98e8df6023b7a930272611d824c60e6891cbf566a8dc16bb0e31c0487"
+    },
+    "tokyo-night:light": {
+      "count": 648,
+      "sha256": "c254d097ec8c72b24a09509b82b48a1e9545b93b51157a4b7290c3d8f1113de8"
+    },
+    "tokyo-night:dark": {
+      "count": 648,
+      "sha256": "a7116938152278dad42a918cc95e2bacab8dddb0caa7a37a8659d42a17e89e68"
+    },
+    "catppuccin:light": {
+      "count": 648,
+      "sha256": "4c93c678444d3230f37396bdde752dec26d077921f33b9850d7bc17becc29015"
+    },
+    "catppuccin:dark": {
+      "count": 648,
+      "sha256": "4a0ccae10b4cf7198f0a66d7abe7d796645be5cd5693677baa3991358701eb31"
+    },
+    "catppuccin-latte:light": {
+      "count": 648,
+      "sha256": "58fd4bd252988c6b32b7c0c309824a446d59ee7815b1740ee8811d6fa7521311"
+    },
+    "catppuccin-latte:dark": {
+      "count": 648,
+      "sha256": "cf0b3dbd5b0affda20b524aa7f74e62beacf8bbc4ae5472ed3e730409fb28c86"
+    },
+    "solarized-light:light": {
+      "count": 648,
+      "sha256": "56c017b362721789095255648e339cdb4245efffd886aacc321027aa170acc3d"
+    },
+    "solarized-light:dark": {
+      "count": 648,
+      "sha256": "702950db8c48df74d7038448a24d0a2c61199492e194aa88faf233308031a4a7"
+    },
+    "solarized-dark:light": {
+      "count": 648,
+      "sha256": "7c9dbb639e2b32e96b246cae8a55b7a206ac37a828af26f46ed067adb33d8caf"
+    },
+    "solarized-dark:dark": {
+      "count": 648,
+      "sha256": "dcc1eca8f480c7ebd54d3a16945e85963e12769c1690db33054de4a37b4f3cf0"
+    },
+    "gruvbox-light:light": {
+      "count": 648,
+      "sha256": "d11accd16d6e7fdd1436295851ed4962b0dcced6f34518e7d76c60fdba5abef0"
+    },
+    "gruvbox-light:dark": {
+      "count": 648,
+      "sha256": "1a1bff5a6ea575e2f413fc1c0a61f715fd9c699a63c8aa93d2223b94650ed84e"
+    },
+    "gruvbox-dark:light": {
+      "count": 648,
+      "sha256": "03702e1f4e308000a0c2320b2d3d1e057e3ac027bf4ebaa58e748ba94b00d8c2"
+    },
+    "gruvbox-dark:dark": {
+      "count": 648,
+      "sha256": "41018da6557062219f97ed2018ac41754e9000e0d9ba160f0807008cb5c160aa"
+    },
+    "one-light:light": {
+      "count": 648,
+      "sha256": "76fdafabf106a0b281af8806647c108201c7f778535d201abd875f072bae9133"
+    },
+    "one-light:dark": {
+      "count": 648,
+      "sha256": "2cbeeb442468b536dba2d589fab898a35c0632e6c08366928f7acf597776ca92"
+    },
+    "one-dark:light": {
+      "count": 648,
+      "sha256": "4dbc8bc2c1aa7ee6a73ff698ecec651cad7d5a6e430d4b1c75738cfd7c8ccdd2"
+    },
+    "one-dark:dark": {
+      "count": 648,
+      "sha256": "13a141e48037d411bc086e19a25be11e7b731077f5efe24a70c863ca496dd8b7"
+    },
+    "github-light:light": {
+      "count": 648,
+      "sha256": "85c1c1244dfce9f502d20b023336fbd35455e641d783ad5a9cde2c7345d1fbad"
+    },
+    "github-light:dark": {
+      "count": 648,
+      "sha256": "24b0f4d9101b76c2ecea2988f12da933fcf5b99064656bcf4592524743ed9df0"
+    },
+    "github-dark:light": {
+      "count": 648,
+      "sha256": "ed9bb40436e2023917b89135dc83135d00b4680241ab07e2c0e8e6d7d0eb64bb"
+    },
+    "github-dark:dark": {
+      "count": 648,
+      "sha256": "6c158740f162461d31981e0b9e2793818962d93331ad1cb0ad1995457d3d7134"
+    },
+    "rose-pine:light": {
+      "count": 648,
+      "sha256": "e6cf498aab799438c12c62e4319df73e4a25657ce0c9ab22f32a0273b7935fad"
+    },
+    "rose-pine:dark": {
+      "count": 648,
+      "sha256": "75a64c5afa525f4cc235a2e8a33451100f227bece2eb7b634610e75fabe9acdd"
+    },
+    "paper-ink:light": {
+      "count": 654,
+      "sha256": "cd31de12f4161fc3260efe862a3e35b9e8a878d1ed094661093f9d5f2a292e01"
+    },
+    "paper-ink:dark": {
+      "count": 654,
+      "sha256": "474aadd1667470bb1755f3df9989990be32ae8143c0d739d8cacfd97640392fe"
+    },
+    "after-rain-rainbow:light": {
+      "count": 654,
+      "sha256": "b7f1dd61f785635bcbf673c5cec11c31ff1f110a4770eba392c4494a0bc3327a"
+    },
+    "after-rain-rainbow:dark": {
+      "count": 654,
+      "sha256": "51af4c35123a8f6b2e6a3f85b17ab775ec8dd32d24a9c0d1ec249b17600ecae4"
+    },
+    "after-rain-night:light": {
+      "count": 654,
+      "sha256": "14d6c7b1c7be0b0f3c8e8e3e310a67bb9e5cc59f9ca3230b1dee31e01f427672"
+    },
+    "after-rain-night:dark": {
+      "count": 654,
+      "sha256": "4494f63be7073bcc0a810e184adf1e119b51ea19e84b06b762a4328d0e96f3c0"
+    }
+  }
+}
