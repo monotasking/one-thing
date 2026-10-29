@@ -172,6 +172,7 @@ run('lint', 'npm', ['run', '--silent', 'lint'])
 // 产物),与 lint 同一个价位,所以排在这里而不是和真机门作伴。
 run('squeeze-gate', 'npm', ['run', '--silent', 'squeeze-gate'])
 run('motion-gate', 'npm', ['run', '--silent', 'motion-gate'])
+run('control-rules:gate', 'npm', ['run', '--silent', 'control-rules:gate'])
 run('test', 'npm', ['run', '--silent', 'test'])
 run('build', 'npm', ['run', '--silent', 'app:build'])
 checkOfflineFonts()

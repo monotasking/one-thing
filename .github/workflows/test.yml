@@ -207,6 +207,9 @@ jobs:
       - name: Renderer UI boundary gate
         run: npm --prefix apps/desktop-react run ui:consume
 
+      - name: Renderer control rules gate
+        run: npm --prefix apps/desktop-react run control-rules:gate
+
       - name: log:gate
         run: bun run log:gate
 

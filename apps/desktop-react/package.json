@@ -65,6 +65,8 @@
     "motion-gate": "node scripts/motion-gate.mjs",
     "ui-consume-check": "node scripts/ui-consume-check.mjs",
     "ui:consume": "node scripts/ui-consume-gate.mjs",
+    "control-rules:gate": "node scripts/control-rules-gate.mjs",
+    "control-rules:check": "node scripts/control-rules-check.mjs",
     "verify": "node scripts/verify.mjs",
     "smoke:core": "node scripts/smoke-core-boot.mjs",
     "gate:credentials": "node scripts/gate-credentials.mjs",
