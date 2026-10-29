@@ -165,7 +165,7 @@
  */
 .renameInput {
   width: 100%;
-  height: var(--expose-row-h);
+  --input-h: var(--expose-row-h);
   padding-inline: 0;
   /* 透明的边**也占 1px**:`bare` 只把颜色设成 transparent,宽度还是 1 ——
    * 静息标题没有这 1px,所以编辑时会再右移一格(用户:「位置仍会往右移动,
@@ -465,7 +465,7 @@
    * (40)—— 编辑态比行矮 8px,一进一出整行都跳。
    */
   .renameInput {
-    height: var(--list-row-h);
+    --input-h: var(--list-row-h);
   }
   /* 字形在这一档回到 16(裁决 6 的原形):宽档不缺那点地方。 */
   .glyph,

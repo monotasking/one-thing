@@ -437,10 +437,6 @@ export function NavFilter({
   label?: string
   /** 静息那一行行尾的旁注(10-25 方案一的「⌘F」);带词收回那一形不画(那一行说的是词)。 */
   hint?: ReactNode
-  /**
-   * 原地换成的输入框那一档:`md` = `--btn-md`(旧树,行高也读它),`sm` = `--btn-sm`(新会话列表,行高 28 读的是同一个
-   * 数)。换形时上下两行不动,靠的是「行高与输入框读同一格」(判词在 tokens.css 上)。
-   */
   size?: 'sm' | 'md'
   onOpen: () => void
   onQuery: (value: string) => void
@@ -448,14 +444,6 @@ export function NavFilter({
 }) {
   const t = useT()
   if (searching) {
-    /*
-     * 输入框那一档。**它自己就是那一行** —— md 档高 `--btn-md`,而
-     * `--expose-nav-row-h` 读的就是那一格(判词写在 tokens.css 上),
-     * 所以换形时上下两行一个像素都不动:「原地变成输入框」的字面实现。
-     * 这里**不从消费侧改它的高**:两个单类选择器特异性相同,谁赢由样式表
-     * 先后决定,那是一条会随 import 次序漂的规则(SectionHead 那条
-     * `composes` 判例同因)。要它们同高就让 token 读同一个数。
-     */
     return (
       <Input
         /*

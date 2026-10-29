@@ -596,20 +596,10 @@ describe('导航行的量:token 纪律与那条对齐线', () => {
     expect(scroll).not.toMatch(/both-edges/)
   })
 
-  it('导航行高与 ui/Input 的 md 档同源,而它又与会话行同高(拍板 1 的对账)', () => {
-    const tokens = css('../../styles/tokens.css')
-    expect(tokens).toMatch(/--expose-nav-row-h:\s*var\(--btn-md\)/)
-    const resolvePx = (name: string): string | undefined => {
-      const value = new RegExp(`${name}:\\s*([^;]+);`).exec(tokens)?.[1].trim()
-      const ref = value ? /^var\((--[\w-]+)\)$/.exec(value)?.[1] : undefined
-      return ref ? resolvePx(ref) : value ? /^([0-9.]+)px$/.exec(value)?.[1] : undefined
-    }
-    const btnMd = resolvePx('--btn-md')
-    const rowH = /--expose-row-h:\s*([0-9.]+)px/.exec(tokens)?.[1]
-    expect(btnMd, '--btn-md 不见了').toBeDefined()
-    expect(rowH, '--expose-row-h 不见了').toBeDefined()
-    // 「与会话行同形同高」是一条**对账**:两个数分了叉,换形那一拍就会跳一格。
-    expect(rowH).toBe(btnMd)
+  it('导航行与会话行同高,搜索行原地换成的输入框经 --input-h 取导航行高,换形时上下两行不动', () => {
+    expect(css('../../styles/tokens.css')).toMatch(/--expose-nav-row-h:\s*var\(--expose-row-h\)/)
+    expect(css('NavRows.module.css')).toMatch(/\.searchOpen\s*\{[^}]*--input-h:\s*var\(--expose-nav-row-h\)/)
+    expect(css('../../ui/Input.module.css')).toMatch(/\.md\s*\{\s*height:\s*var\(--input-h,/)
   })
 
   it('组件文件零字面色值 / px(容器查询的阈值除外 —— 那里不能写 var())', () => {

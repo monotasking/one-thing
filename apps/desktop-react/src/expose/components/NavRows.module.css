@@ -145,9 +145,6 @@
 }
 
 /*
- * 搜索开着的那一档。`ui/Input` 的根落在这个类上,这里只说它在这一列里怎么排
- * (**不改它的高** —— 两个单类选择器特异性相同,谁赢由样式表先后决定;
- * 同高靠 token 读同一个数,判词在 NavRows.tsx 与 tokens.css 上)。
  *
  * 名字**不叫 `.field`**:`ui:consume` 的 `shared-vocab-css` 盯的是「同一个视觉
  * 词汇有几个产地」,而 `field` 正在那张待收编清单上(`ui/Input` 自己那一份才是
@@ -156,6 +153,7 @@
 .searchOpen {
   flex: none;
   min-width: 0;
+  --input-h: var(--expose-nav-row-h);
 }
 
 /* ── 宽档(≥ 761):侧栏在场,顶上不需要第二个范围控件 ────────────────────

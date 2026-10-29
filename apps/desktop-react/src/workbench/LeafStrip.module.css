@@ -125,7 +125,7 @@
  */
 .renameInput {
   width: 100%;
-  height: var(--tab-soft-h);
+  --input-h: var(--tab-soft-h);
   --input-radius: var(--tab-soft-r);
   background: var(--surface-2);
   padding-inline: var(--tab-soft-pad-start) var(--tab-soft-pad-end);

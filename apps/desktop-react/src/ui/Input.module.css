@@ -5,7 +5,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--field-gap);
-  height: var(--ctl-h-md);
+  height: var(--input-h, var(--ctl-h-md));
   padding: 0 var(--input-px, var(--ctl-px));
   border: 1px solid var(--input-line, var(--line-1));
   border-radius: var(--input-radius, var(--r-field));
@@ -16,15 +16,15 @@
 }
 
 .sm {
-  height: var(--ctl-h-sm);
+  height: var(--input-h, var(--ctl-h-sm));
 }
 
 .md {
-  height: var(--ctl-h-md);
+  height: var(--input-h, var(--ctl-h-md));
 }
 
 .lg {
-  height: var(--ctl-h-lg);
+  height: var(--input-h, var(--ctl-h-lg));
 }
 
 /* hover 只升一档边线,不涂底 —— 输入框的底永远是抬升面。 */

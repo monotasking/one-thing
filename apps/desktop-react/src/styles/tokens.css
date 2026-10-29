@@ -28,9 +28,9 @@
   --r-pop: var(--radius-root);
   --r-modal: calc(var(--radius-root) * 1.4);
 
-  --ctl-h-sm: 28px;
-  --ctl-h-md: 32px;
-  --ctl-h-lg: 38px;
+  --ctl-h-sm: 32px;
+  --ctl-h-md: 36px;
+  --ctl-h-lg: 40px;
   --ctl-px: var(--sp-3);
   --ctl-gap: var(--sp-1);
   --ctl-fs: 13px;
@@ -673,15 +673,7 @@
   /* 侧栏形的行高。比总览形矮一档(40 → 32):240px 的架子里一屏能多装四行,
      而行里少了项目签,32 已经装得下 13px 的标题加上下呼吸。 */
   --expose-row-h: 32px;
-  /*
-   * 三行导航的行高。它**读 `--btn-md` 而不是 `--expose-row-h`**,理由是一条
-   * 结构约束:搜索行点开之后**原地**换成 `ui/Input`,而那件的 md 档高就是
-   * `--btn-md` —— 导航行不跟着它,换形那一拍上下两行就会跳一格。
-   * 拍板 1 要的「与会话行同形同高」因此是一条**对账**而不是一次引用:
-   * `--expose-row-h` 与 `--btn-md` 必须是同一个数,由
-   * `nav-rows-css.test.ts` 那条逐数比对钉着(两边分叉当场红)。
-   */
-  --expose-nav-row-h: var(--btn-md);
+  --expose-nav-row-h: var(--expose-row-h);
   /* 组头:**和行同高**(2026-10-27 用户:「组头的高度和普通 item 不一样,调成一样」)。
      从前它是 26,比会话行(28)矮 2px —— 那 2px 是「结构线比内容轻」的表达,但代价是
      两块薄膜跟着差 2px、扫下来一行行不齐。现在两边同高,「哪一坨是分组」由字号与
@@ -708,12 +700,11 @@
   /*
    * 新会话列表 · 方案一(10-25,交接 U60,样例页 `docs/ui-proposals-2026-10-25.html`)。这块面的根把上面那几格
    * 旧树几何改写成这几格(`SessionSidebar.module.css` 的 `.view`):
-   *   --sidebar-row-h          行高 28:会话行、节里的行、顶上功能行同高;= --btn-sm,于是「搜索」那一行原地换成
-   *                            `ui/Input` 的 sm 档时上下两行不动
+   *   --sidebar-row-h          行高 28:会话行、节里的行、顶上功能行同高
    *   --sidebar-row-gap        行与行之间零间隙(悬停底色首尾相接 —— 用户点名「两块高亮之间间隔太大」)
    *   --sidebar-nav-pad-top / --sidebar-nav-pad-bottom  功能行那一组上离檐、下离第一节(样例页 2 / 6)
    */
-  --sidebar-row-h: var(--btn-sm);
+  --sidebar-row-h: 28px;
   --sidebar-row-gap: 0px;
   --sidebar-nav-pad-top: 2px;
   --sidebar-nav-pad-bottom: 6px;
