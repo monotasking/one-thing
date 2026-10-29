@@ -40,6 +40,23 @@ const FAMILIES = [
     keepNamed: ['latin', 'latin-ext'],
     cjkFrom: CJK_KEEP_FROM,
   },
+  ...[
+    ['Geist', 'geist', 'wght@400;500;600;700'],
+    ['Inter', 'inter', 'wght@400;500;600;700'],
+    ['DM Sans', 'dm-sans', 'wght@400;500;600;700'],
+    ['IBM Plex Sans', 'ibm-plex-sans', 'wght@400;500;600;700'],
+    ['Lora', 'lora', 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,600'],
+    ['Merriweather', 'merriweather', 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,600'],
+    ['Noto Serif', 'noto-serif', 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,600'],
+    ['Geist Mono', 'geist-mono', 'wght@400;500'],
+    ['IBM Plex Mono', 'ibm-plex-mono', 'wght@400;500', { perWeightFiles: true }],
+  ].map(([name, slug, axes, extra]) => ({
+    name,
+    slug,
+    url: `https://fonts.googleapis.com/css2?family=${name.replaceAll(' ', '+')}:${axes}&display=swap`,
+    keepNamed: ['latin', 'latin-ext'],
+    ...extra,
+  })),
 ]
 
 async function css(url) {
@@ -61,11 +78,12 @@ function parse(sheet) {
       ? comments[comments.length - 1].replace(/[/*]/g, '').trim()
       : ''
     const weight = (block.match(/font-weight:\s*(\d+)/) ?? [])[1]
+    const style = (block.match(/font-style:\s*(\w+)/) ?? [])[1] ?? 'normal'
     const url = (block.match(/url\((https:[^)]+)\)/) ?? [])[1]
     const range = (block.match(/unicode-range:\s*([^;]+);/) ?? [])[1] ?? ''
     if (!weight || !url) continue
     const sliceIdx = Number((url.match(/\.(\d+)\.woff2$/) ?? [])[1])
-    out.push({ named, weight, url, range, sliceIdx: Number.isFinite(sliceIdx) ? sliceIdx : null })
+    out.push({ named, weight, style, url, range, sliceIdx: Number.isFinite(sliceIdx) ? sliceIdx : null })
   }
   return out
 }
@@ -92,14 +110,16 @@ async function main() {
       const tag = face.named || `cjk-${face.sliceIdx}`
       let file = seen.get(face.url)
       if (!file) {
-        file = `${fam.slug}-${tag}.woff2`
+        const italic = face.style === 'italic' ? '-italic' : ''
+        const weight = fam.perWeightFiles ? `-${face.weight}` : ''
+        file = `${fam.slug}-${tag}${italic}${weight}.woff2`
         const buf = Buffer.from(await (await fetch(face.url, { headers: { 'user-agent': UA } })).arrayBuffer())
         await writeFile(path.join(OUT, file), buf)
         seen.set(face.url, file)
         files += 1
         bytes += buf.length
       }
-      rules.push({ family: fam.name, weight: face.weight, file, range: face.range, tag })
+      rules.push({ family: fam.name, weight: face.weight, style: face.style, file, range: face.range, tag })
     }
     console.log(`  → ${seen.size} 个唯一文件服务 ${kept.length} 条 @font-face(可变字体,字重共用一支)`)
   }
@@ -112,6 +132,9 @@ async function main() {
  * · Schibsted Grotesk 400/500/600/700、JetBrains Mono 400/500:
  *   只留 latin + latin-ext。西里尔 / 希腊 / 越南语分片全丢 —— 这块壳的界面语言
  *   只有中英两门(src/i18n),等哪天真加了再补那几片。
+ * · 阅读设置里可选的字体(10-29):Geist / Inter / DM Sans / IBM Plex Sans 400–700,
+ *   Lora / Merriweather / Noto Serif 400–700 加斜体 400 / 600,Geist Mono / IBM Plex Mono
+ *   400 / 500,同样只留 latin + latin-ext。@font-face 用到才取文件,没选的字体不花加载。
  * · Noto Sans SC 400/500/700:上游把 CJK 切成 101 片,**按使用频次编号,越大越常用**
  *   (119 = latin+标点+最常用汉字)。这里只留 100–119 这 20 片 =
  *   **3441 个最常用汉字**,与 GB/T 2312 一级字(3755)基本同一档。
@@ -123,8 +146,8 @@ async function main() {
  *   为那 1% 的冷字付 4 倍仓库体积,不值。
  * · **一支可变字体服务所有字重**:上游对同一个(家族, 分片)的每个字重返回的是
  *   **同一个 URL**(wght 轴的可变字体),@font-face 的 font-weight 只是把它钉在
- *   某个实例上。所以磁盘上是 26 个文件、78 条规则,不是 78 个文件 ——
- *   照字重各存一份等于把同样的字节抄三遍。
+ *   某个实例上。所以文件数远少于规则数,照字重各存一份等于把同样的字节抄几遍
+ *   (IBM Plex Mono 不是可变字体,只有它按字重各一个文件)。
  * · font-display: swap:字体没到先用回退栈画,不留空白期(FOIT)。
  * ──────────────────────────────────────────────────────────────────────
  *
@@ -135,7 +158,7 @@ async function main() {
     .map(
       (r) => `@font-face {
   font-family: '${r.family}';
-  font-style: normal;
+  font-style: ${r.style};
   font-weight: ${r.weight};
   font-display: swap;
   src: url('./${r.file}') format('woff2');${r.range ? `\n  unicode-range: ${r.range};` : ''}
