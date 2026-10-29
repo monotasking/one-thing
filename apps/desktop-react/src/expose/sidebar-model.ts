@@ -36,7 +36,20 @@ export type SidebarMode = 'chat' | 'coding'
  * 没发过消息(新建)按 `createdAt` 兜底 —— 它不该掉到最底下。
  */
 export function activityOf(card: SidebarCard): number {
-  return card.lastUserMessageAt ?? card.createdAt
+  /*
+   * **兜底必须是 `updatedAt`,不是 `createdAt`**(2026-10-28,用户:「有时按发送时间、
+   * 有时按创建时间,同一个列表里两把尺」)。
+   *
+   * 卡片这一格可能缺席:首屏整表重拉来的卡片与推送就地折出来的卡片**不是同一份**,
+   * 一边带、一边不带。原来这里退到 `createdAt`,于是同一个列表里:
+   *   · 刚发过消息的那几条(推送带来的,有这一格)→ 按发送时间;
+   *   · 其余的(首屏 list 来的,没这一格)→ 按创建时间。
+   * 两套判据混在一起,看起来就是「排序在两种规则之间跳」。
+   *
+   * 退到 `updatedAt` 之后,缺席的那些至少与「最近被写过」同序 —— 是**一种**行为,
+   * 而不是两种。等卡片这一格到处都有值,这个兜底就自然退化成不命中。
+   */
+  return card.lastUserMessageAt ?? card.updatedAt
 }
 
 export function sidebarModeOf(card: SidebarCard): SidebarMode | null {
