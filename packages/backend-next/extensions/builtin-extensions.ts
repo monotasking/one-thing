@@ -26,6 +26,7 @@ import { proxyExtension } from './proxy/proxy-extension.js'
 import { qwenExtension } from './qwen/qwen-extension.js'
 import { threadsExtension } from './threads/threads-extension.js'
 import { terminalExtension } from './terminal/terminal-extension.js'
+import { themeExtension } from './theme/theme-extension.js'
 import { timerExtension } from './timer/timer-extension.js'
 import { toolCallExtension } from './tool-call/tool-call-extension.js'
 import { toolReviewExtension } from './tool-review/tool-review-extension.js'
@@ -57,6 +58,7 @@ export const BUILTIN_EXTENSIONS: readonly ExtensionDefinition[] = [
   modelListExtension,
   workspaceExtension,
   terminalExtension,
+  themeExtension,
   pinyinExtension,
   gitExtension,
   projectInstructionsExtension,
