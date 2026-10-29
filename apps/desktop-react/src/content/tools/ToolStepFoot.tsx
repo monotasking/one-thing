@@ -91,7 +91,7 @@ function OpenTerminalButton({ terminalId }: { terminalId: string }) {
   }, [gone, terminalId])
 
   const button = (
-    <Button
+    <Button variant="ghost"
       className={gone ? s.footGone : undefined}
       data-tool-terminal={terminalId}
       aria-disabled={gone || undefined}

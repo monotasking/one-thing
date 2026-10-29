@@ -270,7 +270,7 @@ export function ModelCatalog({
               `AsyncButton` 吃这一坑的 query —— 忙态是读来的,不是这里记的一份;
               防闪的 150ms 闸在库件里。失败不弹 toast:错误就地画在表头下面那一行。
             */}
-            <AsyncButton
+            <AsyncButton variant="ghost"
               size="sm"
               action={refresh}
               pendingLabel={t('providers.catalogLoading')}
@@ -278,7 +278,7 @@ export function ModelCatalog({
             >
               {t('providers.catalogRefresh')}
             </AsyncButton>
-            <Button size="sm" onClick={() => setAdding((open) => !open)} aria-expanded={adding}>
+            <Button variant="secondary" size="sm" onClick={() => setAdding((open) => !open)} aria-expanded={adding}>
               {t('providers.addModel')}
             </Button>
           </>

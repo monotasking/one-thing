@@ -612,7 +612,7 @@ function PoolEntry({
                它走的是与 API key 行**同一条**确认条。 */
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={busy}
               aria-label={deleteLabel}
               onClick={onOpenDelete}

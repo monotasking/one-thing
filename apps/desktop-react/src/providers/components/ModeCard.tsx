@@ -345,7 +345,7 @@ export function BaseUrlRow({
       {/* 钮上写「保存」,**读屏软件听到的是「保存 Base URL」** —— 同一块面上
           还有密钥池那颗「保存」,只念两个字的话它们在读屏里是同一颗钮。
           可见文字仍是那句话的一部分(WCAG「名字里要含可见文字」)。 */}
-      <AsyncButton
+      <AsyncButton variant="primary"
         size="sm"
         action={pending?.action ?? settingsMutation}
         pendingKey={pending?.key ?? settingsKey.baseUrl(providerId)}

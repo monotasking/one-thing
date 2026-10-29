@@ -103,7 +103,7 @@ export function ConnectorsSettings() {
       ) : null}
 
       <div className={s.actions}>
-        <Button disabled={!rows} onClick={() => setEditing(emptyConnectorDraft())} data-testid="connectors-add">
+        <Button variant="secondary" disabled={!rows} onClick={() => setEditing(emptyConnectorDraft())} data-testid="connectors-add">
           {t('connectors.add')}
         </Button>
       </div>
@@ -219,7 +219,7 @@ function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit
       {row.error && row.enabled ? (
         <div className={s.feedback} role="alert">
           {row.error}
-          <AsyncButton
+          <AsyncButton variant="ghost"
             action={reconnectConnectorMutation}
             pendingLabel={t('connectors.statusConnecting')}
             onClick={() => { void reconnectConnectorMutation.run(row.id) }}
@@ -234,7 +234,7 @@ function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit
           {t('connectors.loginHint')}
           {row.oauth?.authorizationUrl ? (
             canRunClientActions() ? (
-              <Button onClick={() => { void openExternalViaHost(row.oauth!.authorizationUrl!) }}>{t('connectors.login')}</Button>
+              <Button variant="ghost" onClick={() => { void openExternalViaHost(row.oauth!.authorizationUrl!) }}>{t('connectors.login')}</Button>
             ) : (
               <span className={s.url}>{t('connectors.loginUrlNote', { url: row.oauth.authorizationUrl })}</span>
             )
@@ -244,7 +244,7 @@ function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit
 
       {row.oauth?.status === 'authorized' ? (
         <div className={s.feedback}>
-          <AsyncButton
+          <AsyncButton variant="ghost"
             action={logoutConnectorMutation}
             pendingLabel={t('connectors.logout')}
             onClick={() => { void logoutConnectorMutation.run(row.id) }}
@@ -296,7 +296,7 @@ function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onC
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <AsyncButton
+          <AsyncButton variant="primary"
             action={saveConnectorMutation}
             pendingLabel={t('connectors.saving')}
             disabled={!current || !!invalid}

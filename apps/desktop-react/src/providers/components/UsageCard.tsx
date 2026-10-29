@@ -47,7 +47,7 @@ export function UsageCard({
       actions={
         /* ui-consume-allow: spinner-placement — 它在这颗「刷新」钮的 children 里:
            忙时整颗钮换成转圈 + disabled(律③)。允许位「按钮内」。 */
-        <Button size="sm" disabled={loading} onClick={onRefresh}>
+        <Button variant="ghost" size="sm" disabled={loading} onClick={onRefresh}>
           {loading ? <Spinner label={t('providers.usageRefresh')} /> : t('providers.usageRefresh')}
         </Button>
       }

@@ -125,7 +125,7 @@ function PlanDrawerBody({ sessionId, filePath, document }: {
       </div>
       {filePath && (
         <div className={s.footer}>
-          <Button size="sm" onClick={() => openFileInCurrentTarget(filePath)}>
+          <Button variant="ghost" size="sm" onClick={() => openFileInCurrentTarget(filePath)}>
             {t('todo.openSource')}
           </Button>
         </div>

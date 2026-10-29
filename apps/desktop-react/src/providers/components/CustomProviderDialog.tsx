@@ -467,7 +467,7 @@ export function CustomProviderDialog({
                     />
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       className={s.insertKey}
                       onClick={() => patchLine(item.key, { value: `${item.value}${API_KEY_TEMPLATE}` })}
                     >

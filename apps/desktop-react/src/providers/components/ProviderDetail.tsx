@@ -93,7 +93,7 @@ export function ProviderDetail({
           {description && <p className={s.desc}>{description}</p>}
         </div>
         {family.custom && onEditCustom && (
-          <Button size="sm" onClick={onEditCustom} disabled={customPending}>
+          <Button variant="ghost" size="sm" onClick={onEditCustom} disabled={customPending}>
             {t('providers.customEdit')}
           </Button>
         )}

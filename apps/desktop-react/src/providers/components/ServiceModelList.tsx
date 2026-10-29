@@ -86,7 +86,7 @@ export function ServiceModelList({
         refresh ? (
           <AsyncButton
             size="sm"
-            variant="outline"
+            variant="ghost"
             action={refresh.action}
             pendingKey={refresh.pendingKey}
             pendingLabel={t('modelServices.listRefreshPending')}
@@ -142,7 +142,7 @@ export function ServiceModelList({
                   ) : (
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => onUseForNewSessions(model.id)}
                       aria-label={t('modelServices.useForNewSessionsFor', { model: model.id })}
                       data-testid={`service-model-use-${model.id}`}

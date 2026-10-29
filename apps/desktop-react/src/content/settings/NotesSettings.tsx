@@ -321,7 +321,7 @@ function FoldersSection({ t }: { t: TFn }) {
         : <div className={s.folderError} data-testid="notes-folder-error">{t(rejection)}</div>}
 
       <div>
-        <Button disabled={savingFolders || checking} onClick={add} data-testid="notes-folder-add">
+        <Button variant="secondary" disabled={savingFolders || checking} onClick={add} data-testid="notes-folder-add">
           {t('notes.folderAdd')}
         </Button>
       </div>

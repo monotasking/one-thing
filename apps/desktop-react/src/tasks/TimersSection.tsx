@@ -33,7 +33,7 @@ function TimersBody({ backend, spaceId }: { backend: TimersBackend; spaceId: str
     <section className={s.group} data-testid="tasks-timers">
       <div className={s.sectionTop}>
         <h3 className={s.groupLabel}>{t('tasks.sectionTimers')}</h3>
-        <Button className={s.inlineAction} data-testid="tasks-manage-timers" onClick={() => openSettingsExtension('timer')}>
+        <Button variant="ghost" className={s.inlineAction} data-testid="tasks-manage-timers" onClick={() => openSettingsExtension('timer')}>
           {t('tasks.manageTimers')}
         </Button>
       </div>

@@ -190,7 +190,7 @@ function ReadingSettings() {
       <ReadingSample />
 
       <div className={s.readingReset}>
-        <Button size="sm" disabled={atDefaults} onClick={st.resetTypography}>
+        <Button variant="ghost" size="sm" disabled={atDefaults} onClick={st.resetTypography}>
           {t('settings.readingReset')}
         </Button>
       </div>

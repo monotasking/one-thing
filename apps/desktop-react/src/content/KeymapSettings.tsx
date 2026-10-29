@@ -320,7 +320,7 @@ export function KeymapSettings() {
             </ButtonBase>
           </div>
           {hasOverride(keymap, command.id) && (
-            <Button
+            <Button variant="ghost"
               aria-label={t('keymap.resetOf', { name })}
               onClick={() => {
                 reset(command.id)

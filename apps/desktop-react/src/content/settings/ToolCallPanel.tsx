@@ -390,7 +390,7 @@ function ConsumerRow({
           <div className={s.consumerFoot}>
             <span className={s.note}>{t('toolCall.consumerEffective', { where })}</span>
             {active ? (
-              <Button size="sm" disabled={saving} onClick={() => save({ providerId: '', modelId: '', thinking: 'inherit' })}>
+              <Button variant="ghost" size="sm" disabled={saving} onClick={() => save({ providerId: '', modelId: '', thinking: 'inherit' })}>
                 {t('toolCall.reset')}
               </Button>
             ) : null}

@@ -393,7 +393,7 @@ export function ModelCatalogRow({
         ) : (
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={pending}
             onClick={() => onSetCurrent(row.id)}
             className={s.setCurrent}

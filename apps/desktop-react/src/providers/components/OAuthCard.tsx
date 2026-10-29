@@ -187,7 +187,7 @@ export function OAuthCard({
       {/* 多账号:现在有几个,加账号就是再走一次同一条登录流(追加,不盖掉谁)。 */}
       <div className={s.row}>
         <span className={s.meta}>{t('providers.subAccounts', { count: accounts.length })}</span>
-        <Button size="sm" variant="outline" disabled={flow.busy || busy} onClick={() => onSignIn()}>
+        <Button size="sm" variant="secondary" disabled={flow.busy || busy} onClick={() => onSignIn()}>
           {t('providers.subAddAccount')}
         </Button>
       </div>

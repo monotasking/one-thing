@@ -2,16 +2,6 @@ import type { ButtonHTMLAttributes, Ref, ReactNode } from 'react'
 import s from './Button.module.css'
 
 /**
- * ── `danger` 档为什么长这样(09-01 批 3.5 补口)──────────────────────────
- * 配方与 `ui/IconButton` 的 `tone='danger'` **同语汇**:危险色只上字,
- * hover 才补一层浅底,**永不实底红**(四轴第一条:状态色只上图标 / 文字)。
- * 危险不改变一颗钮
- * 占多大地方,只改变它说话的颜色。所以 `danger` 不是第二个 primary:
- * 一屏可以有好几颗危险钮,而 primary 只该有一颗。
- * 起因:批 3 把 AskForm 的「拒绝」迁进 `ui/Button` 时,本地那句
- * `:hover { color: var(--danger) }` 因为库件没有这一档而退役(记成缺口 B),
- * 这一档就是那笔账的落点。
- *
  * 三个开关,各只管一件事,不互相耦合:
  * - pill    只换圆角 → r-full(总览的「＋ Project」、Quick Look 的「进入 ↵」)
  * - iconOnly只换成正方 + 去边框去内边距(组头那个 ＋)

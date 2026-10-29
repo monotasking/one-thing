@@ -191,7 +191,7 @@ function ContactRow({ backend, id, t }: { backend: WechatBackend; id: string; t:
   return (
     <div className={s.row} data-testid="wechat-contact" data-contact={id}>
       <span className={s.contact}>{id}</span>
-      <AsyncButton action={backend.removeContact} pendingKey={id} pendingLabel={t('wechat.removing')} onClick={() => void backend.removeContact.run(id)}>
+      <AsyncButton variant="ghost" action={backend.removeContact} pendingKey={id} pendingLabel={t('wechat.removing')} onClick={() => void backend.removeContact.run(id)}>
         {t('wechat.remove')}
       </AsyncButton>
     </div>

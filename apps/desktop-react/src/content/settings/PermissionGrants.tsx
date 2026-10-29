@@ -201,7 +201,7 @@ function GrantRow({
       <span className={s.effect}>{effect}</span>
       <span className={s.resource}>{resource}</span>
       <span className={s.meta}>{`${scope} · ${dateOf(grant.createdAt)}`}</span>
-      <AsyncButton
+      <AsyncButton variant="ghost"
         action={revokeGrantMutation}
         // 逐格忙态(律③):撤这一条不禁掉别的行。
         pendingKey={revokeKey(grant.id)}
@@ -255,7 +255,7 @@ function CommandRuleGroupView({ t, group, slot }: { t: TFn; group: CommandRuleGr
       {group.classes.map((cls) => (
         <div key={cls} className={s.row} data-command-rule={cls}>
           <span className={s.command}>{cls}</span>
-          <AsyncButton
+          <AsyncButton variant="ghost"
             action={slot.removeRule}
             pendingKey={commandRuleKey(group.workdir, cls)}
             pendingLabel={t('permissions.revoking')}
@@ -291,7 +291,7 @@ function AutoConnectorsSection({ slot }: { slot: AutoConnectorsSlot }) {
             <div className={s.text}>
               <div className={shared.settingRowLabel}>{row.name}</div>
             </div>
-            <AsyncButton
+            <AsyncButton variant="ghost"
               action={slot.askAgain}
               pendingKey={row.id}
               pendingLabel={t('permissions.saving')}

@@ -195,7 +195,7 @@ export function FileDetailPopover({
             * 「在飞」不是「不可用」,禁了会让键盘用户在往返中途掉出焦点序。
             * 连点由那道二次闸吃掉。零新像素 —— 这一格只上无障碍语义。
             */}
-          <Button
+          <Button variant="ghost"
             aria-busy={revealing || undefined}
             onClick={() => {
               if (revealing) return

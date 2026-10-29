@@ -239,7 +239,7 @@ export function BrowserSettings() {
           ) : null}
 
           <div className={s.actions}>
-            <Button
+            <Button variant="secondary"
               disabled={savingProfiles}
               onClick={() => save(addBrowserProfile(table, ''))}
               data-testid="browser-profile-add"

@@ -286,7 +286,7 @@ function ThreadState({ row, t, onReply }: { row: SidebarThreadRow; t: TFn; onRep
           {writable && (
             <AsyncButton
               size="sm"
-              variant="outline"
+              variant="ghost"
               action={setThreadStatus}
               pendingKey={row.id}
               pendingLabel={t('projectView.marking')}
@@ -302,7 +302,7 @@ function ThreadState({ row, t, onReply }: { row: SidebarThreadRow; t: TFn; onRep
         <div className={s.stateActions}>
           <AsyncButton
             size="sm"
-            variant="outline"
+            variant="ghost"
             action={setThreadStatus}
             pendingKey={row.id}
             pendingLabel={t('projectView.reopening')}

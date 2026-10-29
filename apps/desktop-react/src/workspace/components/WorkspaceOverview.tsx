@@ -253,7 +253,7 @@ export function WorkspaceOverview() {
               * 不占 28px 定高),所以本地把 height / padding / border / 字号收回,
               * 只让库件管交互态与 disabled。 */}
             <div className={s.ops}>
-              <Button
+              <Button variant="ghost"
                 className={s.op}
                 disabled={flying?.rename}
                 data-testid={`workspace-rename-${view.id}`}
@@ -262,7 +262,7 @@ export function WorkspaceOverview() {
                 {t('workspace.rename')}
               </Button>
               {canRecolor && (
-                <Button
+                <Button variant="ghost"
                   className={s.op}
                   disabled={flying?.recolor}
                   data-testid={`workspace-recolor-${view.id}`}
@@ -276,7 +276,7 @@ export function WorkspaceOverview() {
               )}
               {/* 当前卡与默认空间都不给这一档 —— 理由见文件头的三条硬规矩。 */}
               {!view.isCurrent && !view.isDefault && (
-                <Button
+                <Button variant="ghost"
                   className={`${s.op} ${s.opDanger}`}
                   disabled={flying?.remove}
                   data-testid={`workspace-remove-${view.id}`}
@@ -335,7 +335,7 @@ export function WorkspaceOverview() {
            * 顺序说明:`commitCreate` 是先 `setCreating(false)` 再 `await
            * createWorkspace`,所以写在飞的那一程,屏幕上站着的正是这张卡。
            */
-          <AsyncButton
+          <AsyncButton variant="secondary"
             className={s.newCard}
             action={workspaceMutation}
             pendingKey={workspaceKey.create()}

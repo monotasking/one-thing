@@ -100,7 +100,7 @@ function ListScreen({ backend }: { backend: TasksBackend }) {
         <h2 className={s.title}>{t('item.tasks')}</h2>
         <span className={s.spacer} />
         {starters.length > 0 ? (
-          <Button
+          <Button variant="secondary"
             ref={newButton}
             data-testid="tasks-new"
             aria-haspopup="menu"
@@ -234,7 +234,7 @@ function StartScreen({ kind }: { kind: string }) {
   return (
     <>
       <div className={s.head}>
-        <Button ref={back} data-testid="tasks-back" onClick={() => showTasksScreen({ kind: 'list' })}>
+        <Button variant="ghost" ref={back} data-testid="tasks-back" onClick={() => showTasksScreen({ kind: 'list' })}>
           <ChevronLeft className={s.buttonIcon} strokeWidth={1.75} aria-hidden="true" />
           {t('item.tasks')}
         </Button>

@@ -46,7 +46,7 @@ export function TaskDetailView({ backend, jobId, onBack }: { backend: TasksBacke
   return (
     <>
       <div className={s.head} data-testid="task-detail" data-task-id={jobId} data-task-status={data?.card.status} data-task-waiting={data?.card.waitingFor ?? undefined}>
-        <Button ref={back} data-testid="tasks-back" onClick={onBack}>
+        <Button variant="ghost" ref={back} data-testid="tasks-back" onClick={onBack}>
           <ChevronLeft className={s.buttonIcon} strokeWidth={1.75} aria-hidden="true" />
           {t('item.tasks')}
         </Button>
@@ -211,7 +211,7 @@ function StepRow({ step, index, t }: { step: TaskStep; index: number; t: TFn }) 
         <span className={s.stepName}>{`${t('tasks.stepN', { n: index })} · ${t(stepKindKey(step.kind))}`}</span>
         <span className={s.stepState}>{t(stepStateKey(step.state))}</span>
         {sessionId ? (
-          <Button className={s.stepAction} data-testid="task-step-session" onClick={() => enterSessionInWorkbench(sessionId)}>
+          <Button variant="ghost" className={s.stepAction} data-testid="task-step-session" onClick={() => enterSessionInWorkbench(sessionId)}>
             {t('tasks.openSession')}
           </Button>
         ) : null}

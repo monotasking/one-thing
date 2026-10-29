@@ -150,7 +150,7 @@ export function ReasoningProfileEditor({ value, inherited, disabled, onWrite }: 
       </details>
       {invalid && <p id={errorId} role="alert" className={s.reasoningError}>{t('providers.reasoningInvalid')}</p>}
       <div className={s.foot}>
-        <Button disabled={disabled} onClick={save}>{t('providers.reasoningSave')}</Button>
+        <Button variant="primary" disabled={disabled} onClick={save}>{t('providers.reasoningSave')}</Button>
         <Button disabled={disabled || !value} onClick={() => onWrite(null)}>{t('providers.reasoningReset')}</Button>
       </div>
     </details>

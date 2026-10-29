@@ -222,7 +222,7 @@ function AuthPageRow({ t, url, onOpen }: { t: TFn; url: string; onOpen: () => vo
         <Button size="sm" onClick={onOpen} data-testid="auth-flow-open">
           {t('providers.subOpen')}
         </Button>
-        <Button size="sm" onClick={() => copy(url)} data-testid="auth-flow-copy-url">
+        <Button variant="ghost" size="sm" onClick={() => copy(url)} data-testid="auth-flow-copy-url">
           {copied ? t('providers.subCopied') : t('providers.subCopy')}
         </Button>
       </div>
@@ -246,7 +246,7 @@ function UserCodeRow({ t, code }: { t: TFn; code: string }) {
         >
           {code}
         </ButtonBase>
-        <Button size="sm" onClick={() => copy(code)} data-testid="auth-flow-copy-code">
+        <Button variant="ghost" size="sm" onClick={() => copy(code)} data-testid="auth-flow-copy-code">
           {copied ? t('providers.subCopied') : t('providers.subCopy')}
         </Button>
       </div>

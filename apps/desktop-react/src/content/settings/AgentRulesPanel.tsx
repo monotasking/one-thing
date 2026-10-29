@@ -75,11 +75,11 @@ function RulesBody({ backend, spaceId, t }: { backend: AgentRulesBackend; spaceI
         </span>
         <div className={s.actions}>
           {desktop ? (
-            <Button data-testid="agent-rules-reveal" onClick={() => void reportPath(revealLocalPath(data.dir), t)}>
+            <Button variant="ghost" data-testid="agent-rules-reveal" onClick={() => void reportPath(revealLocalPath(data.dir), t)}>
               {t('agentRules.openFolder')}
             </Button>
           ) : null}
-          <AsyncButton action={backend.reload} pendingLabel={t('agentRules.reloading')} data-testid="agent-rules-reload" onClick={() => void backend.reload.run()}>
+          <AsyncButton variant="ghost" action={backend.reload} pendingLabel={t('agentRules.reloading')} data-testid="agent-rules-reload" onClick={() => void backend.reload.run()}>
             {t('agentRules.reload')}
           </AsyncButton>
         </div>
@@ -161,9 +161,9 @@ function RuleRow({ rule, desktop, t }: { rule: AgentRuleCard; desktop: boolean; 
       </div>
       {file ? (
         <div className={s.actions}>
-          <Button data-testid="agent-rule-view" onClick={() => openFileAt(file)}>{t('agentRules.view')}</Button>
+          <Button variant="ghost" data-testid="agent-rule-view" onClick={() => openFileAt(file)}>{t('agentRules.view')}</Button>
           {desktop ? (
-            <Button data-testid="agent-rule-edit" onClick={() => void reportPath(openLocalPath(file), t)}>{t('agentRules.edit')}</Button>
+            <Button variant="ghost" data-testid="agent-rule-edit" onClick={() => void reportPath(openLocalPath(file), t)}>{t('agentRules.edit')}</Button>
           ) : null}
         </div>
       ) : null}

@@ -66,15 +66,12 @@
 }
 
 .danger {
-  border-color: var(--line-1);
-  box-shadow: var(--elev-ctl);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
   color: var(--danger);
 }
 
 .danger:hover:not(:disabled) {
-  background: var(--st-hover);
-  border-color: var(--danger);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 /* 图标按钮:正方、无内边距、不画边框(边框留 1px transparent 占位,尺寸不变)。 */

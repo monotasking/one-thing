@@ -293,7 +293,7 @@ export function AgentsSettings() {
           >
             {t('agents.detect')}
           </AsyncButton>
-          <AsyncButton
+          <AsyncButton variant="ghost"
             size="sm"
             action={refreshRegistryMutation}
             pendingLabel={t('agents.refreshing')}
@@ -426,7 +426,7 @@ function AgentDetail({
       <section className={shared.section}>
         {source === 'user' ? (
           <div className={s.actions}>
-            <Button onClick={() => void remove()} data-testid="agent-remove">
+            <Button variant="ghost" onClick={() => void remove()} data-testid="agent-remove">
               {t('agents.remove')}
             </Button>
           </div>
@@ -470,7 +470,7 @@ function ProcessRow({ t, state }: { t: TFn; state: ACPAgentState }) {
             {latched ? t('agents.processGaveUp') : processFactOf(t, state)}
           </span>
           {latched && (
-            <AsyncButton
+            <AsyncButton variant="ghost"
               size="sm"
               action={reconnectAgentMutation}
               pendingKey={id}
@@ -659,7 +659,7 @@ function PermissionSection({ t, state }: { t: TFn; state: ACPAgentState }) {
       <div className={s.actions}>
         {/* 动态 import:`./store` 读 `pages.tsx` 的页表,而页表静态 import 这一页 —— 静态边会
             成环,真机上 `DEFAULT_SETTINGS_PAGE` 在初始化之前被读(gate:acp-shell 首屏量出来的)。 */}
-        <Button
+        <Button variant="ghost"
           onClick={() => void import('./store').then((m) => m.openSettingsPage('permissions'))}
           data-testid="agent-view-grants"
         >
@@ -793,7 +793,7 @@ function AdvancedSection({ t, state }: { t: TFn; state: ACPAgentState }) {
               </div>
             ))}
             <div className={s.actions}>
-              <Button size="sm" onClick={() => edit({ env: [...current.env, { key: '', value: '' }] })}>
+              <Button variant="secondary" size="sm" onClick={() => edit({ env: [...current.env, { key: '', value: '' }] })}>
                 {t('agents.envAdd')}
               </Button>
             </div>

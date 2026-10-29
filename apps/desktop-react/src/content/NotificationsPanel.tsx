@@ -176,13 +176,13 @@ export function NotificationsPanel() {
           label={t('notify.filterLabel')}
         />
         <span className={s.spacer} />
-        <Button onClick={copyAll} disabled={items.length === 0}>
+        <Button variant="ghost" onClick={copyAll} disabled={items.length === 0}>
           {copied === null ? t('notify.copyAll') : t(copied ? 'common.copied' : 'common.copyFailed')}
         </Button>
-        <Button onClick={markAllRead} disabled={items.length === 0}>
+        <Button variant="ghost" onClick={markAllRead} disabled={items.length === 0}>
           {t('notify.markAllRead')}
         </Button>
-        <Button onClick={clear} disabled={items.length === 0}>
+        <Button variant="ghost" onClick={clear} disabled={items.length === 0}>
           {t('notify.clear')}
         </Button>
       </div>

@@ -93,7 +93,7 @@ function TimerBody({ backend, spaceId, t }: { backend: TimersBackend; spaceId: s
       ) : null}
       {draft === null ? (
         <div>
-          <Button data-testid="timer-add" onClick={() => setDraft({ original: null, id: '', cron: '', timezone: '' })}>
+          <Button variant="secondary" data-testid="timer-add" onClick={() => setDraft({ original: null, id: '', cron: '', timezone: '' })}>
             {t('timers.add')}
           </Button>
         </div>
@@ -117,8 +117,8 @@ function TimerRow({ timer, t, onEdit, onRemove, busy }: { timer: TimerView; t: T
         ))}
       </div>
       <div className={s.actions}>
-        <Button disabled={busy} data-testid="timer-edit" onClick={onEdit}>{t('timers.edit')}</Button>
-        <Button disabled={busy} data-testid="timer-remove" onClick={onRemove}>{t('timers.remove')}</Button>
+        <Button variant="ghost" disabled={busy} data-testid="timer-edit" onClick={onEdit}>{t('timers.edit')}</Button>
+        <Button variant="ghost" disabled={busy} data-testid="timer-remove" onClick={onRemove}>{t('timers.remove')}</Button>
       </div>
     </div>
   )

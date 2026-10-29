@@ -93,7 +93,7 @@ export function TodoPanel() {
             {notes.data && list.length === 0 && (
               <div className={s.empty}>
                 <p>{t('todo.empty')}</p>
-                <Button size="sm" disabled={creating.pending} onClick={() => void createNote()}>{t('todo.newList')}</Button>
+                <Button variant="secondary" size="sm" disabled={creating.pending} onClick={() => void createNote()}>{t('todo.newList')}</Button>
               </div>
             )}
 

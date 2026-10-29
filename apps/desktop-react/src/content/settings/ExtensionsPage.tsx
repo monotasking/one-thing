@@ -316,7 +316,7 @@ function ExtensionDetail({ backend, id, onBack }: { backend: ExtensionsBackend; 
   return (
     <div className={s.detail} data-testid="extension-detail" data-extension-id={row.id}>
       <div>
-        <Button ref={backRef} onClick={onBack} data-testid="extension-back">
+        <Button variant="ghost" ref={backRef} onClick={onBack} data-testid="extension-back">
           <ChevronLeft className={s.backIcon} strokeWidth={1.75} aria-hidden="true" />
           {t('settings.pageExtensions')}
         </Button>

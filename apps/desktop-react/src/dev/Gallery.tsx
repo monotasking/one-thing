@@ -316,8 +316,10 @@ export function Gallery() {
           <h1 className={s.head}>src/ui</h1>
 
           <Section name="Button">
-            <Button>ghost sm</Button>
-            <Button size="md">ghost md</Button>
+            <Button>outline sm</Button>
+            <Button size="md">outline md</Button>
+            <Button variant="secondary">secondary</Button>
+            <Button variant="ghost">ghost</Button>
             <Button variant="primary">primary sm</Button>
             <Button variant="primary" size="md">primary md</Button>
             <Button pill variant="primary">pill</Button>

@@ -48,7 +48,7 @@ function PageLink({ page, action }: { page: SettingsPageId; action: MessageKey }
   const t = useT()
   return (
     <div>
-      <Button data-testid={`extension-open-${page}`} onClick={() => void import('./store').then((m) => m.openSettingsPage(page))}>
+      <Button variant="ghost" data-testid={`extension-open-${page}`} onClick={() => void import('./store').then((m) => m.openSettingsPage(page))}>
         {t(action)}
       </Button>
     </div>
@@ -60,7 +60,7 @@ function StartTaskLink({ kind }: { kind: string }) {
   const t = useT()
   return (
     <div>
-      <Button
+      <Button variant="ghost"
         data-testid={`extension-start-${kind}`}
         onClick={() => {
           showTasksScreen({ kind: 'start', taskKind: kind })
