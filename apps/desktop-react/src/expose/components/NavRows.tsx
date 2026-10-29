@@ -458,6 +458,13 @@ export function NavFilter({
      */
     return (
       <Input
+        /*
+         * `bare`:行内那一形(2026-10-28)。静息时它是一行,点开之后**还是那一行** ——
+         * 同圆角(r-1)、同内衬(8)、同图标(16),只多出插入符与聚焦描边。
+         * 从前这里落回 `field`(白底 + 1px 边 + r-2 + 内衬 12 + 图标 14),
+         * 点开那一下同时变五样,用户的原话是「完全像是换了个 ui」。
+         */
+        variant="bare"
         className={s.searchOpen}
         data-expose-search=""
         size={size}

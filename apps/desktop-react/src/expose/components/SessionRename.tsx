@@ -166,6 +166,10 @@ function SessionRenameInput({
       {...field}
       {...edit}
       size="sm"
+      /* 行内那一形(2026-10-28):无底、无边、r-1 —— 与它所在的那一行同几何。
+       * 这一件只剩宿主的两格:高(行高)与字号;底与内衬都交给行本身 ——
+       * 它是**就地替换标题**,不是盖在行上的浮层。 */
+      variant="bare"
       className={s.renameInput}
       value={value}
       onValueChange={onChange}

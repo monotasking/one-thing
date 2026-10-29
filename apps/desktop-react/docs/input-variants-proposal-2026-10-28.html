@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="zh-CN" data-variant="field">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Input 比稿 · 三种形（field / bare / inset）</title>
+<style>
+  /* ── 纸面与墨色:照壳的 palette.css / tokens.css 抄形,数取自真 token ──────────
+   * 这张页是**比稿**,不是壳的正本;正本仍是 src/ui/Input.module.css。
+   */
+  :root {
+    color-scheme: light;
+    --paper: #faf9f7;
+    --surface-0: #f6f5f2;
+    --surface-2: #ffffff;
+    --surface-3: #ffffff;
+    --line-1: #e6e4de;
+    --line-2: #d3d0c8;
+    --text-1: #2b2a26;
+    --text-2: #5f5c55;
+    --text-3: #78756d;
+    --text-4: #a8a49b;
+    --accent: #7c6fa0;
+    --on-accent: #ffffff;
+    --st-hover: rgba(43, 42, 38, 0.06);
+    --st-active: rgba(43, 42, 38, 0.1);
+    --st-sel: rgba(124, 111, 160, 0.10);
+    --danger: #b3453c;
+    --sh-2: 0 8px 24px rgba(43, 42, 38, 0.14);
+
+    /* 结构 —— 与 tokens.css 同一批数 */
+    --r-1: 6px;
+    --r-2: 10px;
+    --r-3: 14px;
+    --r-full: 999px;
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --fs-label: 13px;
+    --fs-meta: 12px;
+    --fs-micro: 11px;
+    --btn-sm: 28px;
+    --btn-md: 32px;
+    --input-lg: 38px;
+    --input-pad-x: 12px;
+    --input-icon: 14px;
+    --expose-glyph: 16px;
+    --expose-nav-row-h: 28px;
+    --expose-row-h: 30px;
+    --tab-soft-r: 7px;
+    --dur: 120ms;
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* 焦点环:壳 2026-10-28 之后的 text 档 —— 1px accent 描边(压在 1px 边线上) */
+    --focus-ring-w: 1px;
+    --focus-ring-color: var(--accent);
+    --focus-ring-offset: -1px;
+    --focus-ring-edge: var(--accent);
+
+    --font: -apple-system, "PingFang SC", "Helvetica Neue", "Noto Sans CJK SC", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--text-1);
+    font: 13px/1.5 var(--font);
+    padding: 0 0 80px;
+  }
+
+  /* ── 顶栏 ────────────────────────────────────────────────────────────── */
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--paper) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line-1);
+    padding: var(--sp-4) var(--sp-6, 24px) var(--sp-3);
+  }
+  h1 { font-size: 16px; margin: 0 0 2px; font-weight: 650; }
+  .lede { margin: 0 0 var(--sp-3); color: var(--text-2); font-size: var(--fs-meta); }
+  .switches { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+  .switches button {
+    font: inherit; font-size: var(--fs-meta);
+    height: 28px; padding: 0 12px;
+    border: 1px solid var(--line-1);
+    background: var(--surface-2); color: var(--text-2);
+    border-radius: var(--r-full);
+    cursor: pointer;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+  }
+  .switches button:hover { background: var(--st-hover); }
+  .switches button[aria-pressed="true"] {
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+  }
+  .switches .sep { width: 1px; height: 18px; background: var(--line-1); margin: 0 var(--sp-1); }
+  .hint { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-micro); }
+
+  /* ── 段落 ────────────────────────────────────────────────────────────── */
+  main { padding: var(--sp-5, 20px) 24px 0; max-width: 1180px; }
+  section { margin-bottom: 40px; }
+  h2 {
+    font-size: 13px; font-weight: 650; margin: 0 0 4px;
+    display: flex; align-items: baseline; gap: var(--sp-2);
+  }
+  h2 .n { color: var(--text-4); font-weight: 500; font-variant-numeric: tabular-nums; }
+  section > p { margin: 0 0 var(--sp-3); color: var(--text-2); font-size: var(--fs-meta); max-width: 74ch; }
+  .grid { display: grid; gap: var(--sp-4); align-items: start; }
+  .cols2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .cols3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card {
+    border: 1px solid var(--line-1);
+    border-radius: var(--r-2);
+    background: var(--surface-0);
+    padding: var(--sp-3);
+    min-width: 0;
+  }
+  .card > .cap {
+    font-size: var(--fs-micro); color: var(--text-3);
+    text-transform: uppercase; letter-spacing: .04em;
+    margin-bottom: var(--sp-2);
+    display: flex; justify-content: space-between; gap: var(--sp-2);
+  }
+  .card > .cap b { color: var(--text-2); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .note { color: var(--text-3); font-size: var(--fs-micro); margin: var(--sp-2) 0 0; }
+  .readout { font-variant-numeric: tabular-nums; color: var(--text-3); font-size: var(--fs-micro); }
+
+  /* ══════════════════════════════════════════════════════════════════════
+   * 输入框本体 —— 三种形只有这一组变量在变。
+   *   --ir    圆角
+   *   --ipx   左右内衬
+   *   --iic   图标尺寸
+   *   --ibg   底
+   *   --ibd   边
+   * ══════════════════════════════════════════════════════════════════════ */
+  .ib {
+    display: flex; align-items: center; gap: var(--sp-2);
+    min-width: 0; width: 100%;
+    height: var(--btn-md);
+    padding: 0 var(--ipx, var(--input-pad-x));
+    border: 1px solid var(--ibd, var(--line-1));
+    border-radius: var(--ir, var(--r-2));
+    background: var(--ibg, var(--surface-2));
+    color: var(--text-1);
+    font-size: var(--fs-label);
+    transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+  }
+  .ib.sm { height: var(--btn-sm); }
+  .ib.md { height: var(--btn-md); }
+  .ib.lg { height: var(--input-lg); }
+  .ib .ic { flex: none; width: var(--iic, var(--input-icon)); height: var(--iic, var(--input-icon)); color: var(--text-3); }
+  .ib .ph { flex: 1; min-width: 0; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ib .val { flex: 1; min-width: 0; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* field —— 现在的那一形(表单里的一格) */
+  [data-variant="field"] .ib, .ib[data-force="field"] {
+    --ir: 10px; --ipx: 12px; --iic: 14px;
+    --ibg: var(--surface-2); --ibd: var(--line-1);
+  }
+  [data-variant="field"] .ib:hover, .ib[data-force="field"]:hover { --ibd: var(--line-2); }
+
+  /* bare —— 新增:行内那一形。无底无边,圆角跟行,内衬 8 */
+  [data-variant="bare"] .ib, .ib[data-force="bare"] {
+    --ir: 6px; --ipx: 8px; --iic: 16px;
+    --ibg: transparent; --ibd: transparent;
+  }
+  [data-variant="bare"] .ib:hover, .ib[data-force="bare"]:hover { --ibg: var(--st-hover); }
+  [data-variant="bare"] .ib:active, .ib[data-force="bare"]:active { --ibg: var(--st-active); }
+
+  /* inset —— 可选:嵌在一块面里,靠父面区分,不给底也不给边 */
+  [data-variant="inset"] .ib, .ib[data-force="inset"] {
+    --ir: 6px; --ipx: 8px; --iic: 16px;
+    --ibg: transparent; --ibd: transparent;
+  }
+  [data-variant="inset"] .ib:focus-within, .ib[data-force="inset"]:focus-within { outline: none; }
+
+  /* fill —— 无边框填充:靠一档底色把自己从面上分出来 */
+  [data-variant="fill"] .ib, .ib[data-force="fill"] {
+    --ir: 6px; --ipx: 8px; --iic: 16px;
+    --ibg: var(--st-hover); --ibd: transparent;
+  }
+  [data-variant="fill"] .ib:hover, .ib[data-force="fill"]:hover { --ibg: var(--st-active); }
+
+  /* underline —— 只有一条底边(命令输入 / 就地编辑那一族) */
+  [data-variant="underline"] .ib, .ib[data-force="underline"] {
+    --ir: 0px; --ipx: 4px; --iic: 16px;
+    --ibg: transparent; --ibd: transparent;
+  }
+  [data-variant="underline"] .ib, .ib[data-force="underline"] { border-width: 0 0 1px; border-bottom-color: var(--line-1); }
+  [data-variant="underline"] .ib:hover, .ib[data-force="underline"]:hover { border-bottom-color: var(--line-2); }
+  [data-variant="underline"] .ib.is-focus, .ib[data-force="underline"].is-focus {
+    border-bottom-color: var(--accent);
+    outline-width: 0;
+  }
+
+  /* pill —— 胶囊:搜索专供 */
+  [data-variant="pill"] .ib, .ib[data-force="pill"] {
+    --ir: var(--r-full); --ipx: 14px; --iic: 14px;
+    --ibg: var(--surface-2); --ibd: var(--line-1);
+  }
+  [data-variant="pill"] .ib:hover, .ib[data-force="pill"]:hover { --ibd: var(--line-2); }
+
+  /* 聚焦:壳里这条由 global.css 的 text 载体画,这里照抄一版 */
+  .ib.is-focus {
+    outline: var(--focus-ring-w) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+    border-color: var(--focus-ring-edge);
+  }
+  /* bare / inset 档没有边线可言,聚焦只剩那圈 1px 描边 */
+  [data-variant="bare"] .ib.is-focus, .ib[data-force="bare"].is-focus,
+  [data-variant="inset"] .ib.is-focus, .ib[data-force="inset"].is-focus {
+    outline: var(--focus-ring-w) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+    border-color: transparent;
+  }
+  .ib.is-invalid { --ibd: var(--danger); }
+  .ib.is-disabled { opacity: 0.45; }
+  .ib.is-disabled .ph, .ib.is-disabled .val { color: var(--text-3); }
+
+  /* ── 上下文:会话侧栏的实体件(照真壳的几何) ───────────────────────────── */
+  .rail {
+    width: 100%; padding: var(--sp-2) 8px var(--sp-1);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .row {
+    display: flex; align-items: center; gap: var(--sp-2);
+    height: var(--expose-nav-row-h); padding-inline: var(--sp-2);
+    border-radius: var(--r-1); color: var(--text-1);
+    font-size: var(--fs-label);
+    transition: background var(--dur) var(--ease);
+  }
+  .row:hover { background: var(--st-hover); }
+  .row .ic { flex: none; width: var(--expose-glyph); height: var(--expose-glyph); color: var(--text-2); }
+  .row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .kbd { flex: none; color: var(--text-4); font-size: var(--fs-micro); }
+
+  /* 标签格(改名框的宿主) */
+  .tabstrip { display: flex; gap: 2px; padding: var(--sp-2); background: var(--surface-0); border-radius: var(--r-2); }
+  .tab {
+    height: 26px; padding: 0 10px; display: flex; align-items: center;
+    border-radius: var(--tab-soft-r); background: transparent;
+    color: var(--text-2); font-size: var(--fs-meta);
+  }
+  .tab.on { background: var(--surface-2); color: var(--text-1); box-shadow: 0 1px 2px rgba(43,42,38,.06); }
+  .tab.renaming { padding: 0; }
+  .tab.renaming .ib { height: 26px; }
+
+  /* 一行一条,用于"会话行就地改名" */
+  .sessrow {
+    display: flex; align-items: center; gap: var(--sp-2);
+    height: var(--expose-row-h); padding-inline: var(--sp-2);
+    border-radius: var(--r-1); background: var(--st-hover);
+    font-size: var(--fs-label);
+  }
+  .sessrow .ib { height: 26px; }
+
+  /* 抽屉的深色底 */
+  .drawerface { background: var(--surface-0); border: 1px solid var(--line-1); border-radius: var(--r-2); padding: var(--sp-2); }
+
+  /* 表单行(Field 的竖排形) */
+  .formrow { display: flex; flex-direction: column; gap: var(--sp-1); }
+  .formrow > label { font-size: var(--fs-meta); color: var(--text-1); }
+  .formrow > .hintline { font-size: var(--fs-micro); color: var(--text-3); }
+
+  /* 读数表 */
+  table { border-collapse: collapse; width: 100%; font-size: var(--fs-meta); }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line-1); }
+  th { color: var(--text-3); font-weight: 500; font-size: var(--fs-micro); }
+  td code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-micro); color: var(--text-2); }
+
+  /* 决策点 */
+  .decisions { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .decision { border: 1px solid var(--line-1); border-radius: var(--r-2); background: var(--surface-2); padding: var(--sp-3); }
+  .decision h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-meta); }
+  .decision p { margin: 0; color: var(--text-2); font-size: var(--fs-meta); }
+  .decision .opt { margin-top: var(--sp-2); font-size: var(--fs-micro); color: var(--text-3); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Input 比稿 · 三种形</h1>
+  <p class="lede">
+    同一件 <code>ui/Input</code>，只换「形」这一维 —— 圆角、内衬、图标尺寸、底与边全部由形给出，消费方不写 CSS。
+    下面的会话侧栏、标签格、抽屉、表单行都照真壳的几何做。
+  </p>
+  <div class="switches">
+    <button data-variant="field" aria-pressed="true">field（现在）</button>
+    <button data-variant="bare" aria-pressed="false">bare（新增）</button>
+    <button data-variant="inset" aria-pressed="false">inset（可选）</button>
+    <span class="sep"></span>
+    <button data-variant="fill" aria-pressed="false">fill（去边框填充）</button>
+    <button data-variant="underline" aria-pressed="false">underline（下划线）</button>
+    <button data-variant="pill" aria-pressed="false">pill（胶囊）</button>
+    <span class="sep"></span>
+    <button id="light-all" aria-pressed="false">全部点亮（聚焦态）</button>
+  </div>
+  <p class="hint">
+    点上面的按钮换「形」，全页同时换；第 1 节的三格各自钉死一种形，不跟着变。
+    聚焦环用的是壳 2026-10-28 之后的 text 档：1px accent 描边（offset −1px，压在 1px 边线上）。
+  </p>
+</header>
+
+<main>
+
+  <!-- ══ 1 · 三种形 ══════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">1</span>三种形并排（同一内容、同一三档尺寸）</h2>
+    <p>三格分别钉死 field / bare / inset，不受顶栏切换影响。看的是三件事：底与边、圆角、图标与内衬。</p>
+    <div class="grid cols3">
+
+      <div class="card">
+        <div class="cap"><b>field</b><span class="readout">r-2 · 内衬 12 · 图标 14</span></div>
+        <div class="grid" style="gap:8px">
+          <div class="ib sm" data-force="field"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib md" data-force="field"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib lg" data-force="field"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+        </div>
+        <p class="note">抬升面 + 1px 边；hover 只升边线。表单里的那一格。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>bare</b><span class="readout">r-1 · 内衬 8 · 图标 16</span></div>
+        <div class="grid" style="gap:8px">
+          <div class="ib sm" data-force="bare"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib md" data-force="bare"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib lg" data-force="bare"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+        </div>
+        <p class="note">无底无边，hover 上薄膜。行里的那一形 —— 与它旁边那行同高同圆角同内衬。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>inset</b><span class="readout">r-1 · 内衬 8 · 图标 16</span></div>
+        <div class="grid" style="gap:8px">
+          <div class="ib sm" data-force="inset"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib md" data-force="inset"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib lg" data-force="inset"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+        </div>
+        <p class="note">与 bare 同形，区别只在语义：它嵌在一块面里（比如 composer 面板内部），焦点环仍画。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>fill</b><span class="readout">r-1 · 内衬 8 · 无边框</span></div>
+        <div class="grid" style="gap:8px">
+          <div class="ib sm" data-force="fill"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib md" data-force="fill"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib lg" data-force="fill"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+        </div>
+        <p class="note">不画框，靠一档底色分出来；hover 再深一档。Raycast / Linear 那一族。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>underline</b><span class="readout">无圆角 · 只有 1px 底边</span></div>
+        <div class="grid" style="gap:8px">
+          <div class="ib sm" data-force="underline"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib md" data-force="underline"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib lg" data-force="underline"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+        </div>
+        <p class="note">聚焦只把底边换成 accent（这一形在比稿里不画整圈环，实际落地要讨论 a11y）。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>pill</b><span class="readout">r-full · 内衬 14</span></div>
+        <div class="grid" style="gap:8px">
+          <div class="ib sm" data-force="pill"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib md" data-force="pill"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+          <div class="ib lg" data-force="pill"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索会话、消息</span></div>
+        </div>
+        <p class="note">胶囊只用于搜索这一族；表单格里不该长成这样。</p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══ 2 · 会话搜索行 ══════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">2</span>会话搜索行：静息 → 点开</h2>
+    <p>这是这几轮所有报障的现场：行是 r-1 / 无底 / 内衬 8 / 图标 16，点开换成 field 之后七格里有六格变了。</p>
+    <div class="grid cols2">
+      <div class="card">
+        <div class="cap"><b>现状</b><span class="readout">静息行 r-1 → 点开 field r-2</span></div>
+        <div class="rail">
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M8 3v10M3 8h10"/></svg><span class="label">新会话</span></div>
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="label">搜索</span><span class="kbd">⌘F</span></div>
+          <div class="ib sm" data-force="field"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">筛选会话、节、消息</span></div>
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"/></svg><span class="label">今天</span></div>
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg><span class="label">昨天</span></div>
+        </div>
+        <p class="note">点开那一下：白底、10px 圆角、内衬 12、图标缩到 14 —— 同时变四样。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>bare</b><span class="readout">静息行 r-1 → 点开 bare r-1</span></div>
+        <div class="rail">
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M8 3v10M3 8h10"/></svg><span class="label">新会话</span></div>
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="label">搜索</span><span class="kbd">⌘F</span></div>
+          <div class="ib sm" data-force="bare"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">筛选会话、节、消息</span></div>
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"/></svg><span class="label">今天</span></div>
+          <div class="row"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg><span class="label">昨天</span></div>
+        </div>
+        <p class="note">点开之后<b>还是那一行</b>：同高、同圆角、同内衬、同图标，多出来的只有插入符与聚焦描边。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 3 · 就地改名 ════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">3</span>就地改名：宿主是谁，圆角就是谁</h2>
+    <p>今天两处改名框各自覆盖 <code>border-radius</code>（会话行 <code>--r-1</code>、标签格 <code>--tab-soft-r</code>）。换成 bare + 一格 <code>--input-radius</code> 之后，覆盖可以整段删掉。</p>
+    <div class="grid cols2">
+      <div class="card">
+        <div class="cap"><b>会话行</b><span class="readout">宿主 r-1 → 改名框 r-1</span></div>
+        <div class="rail">
+          <div class="sessrow" style="background:transparent">
+            <svg class="ic" style="width:14px;height:14px;color:var(--text-3)" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg>
+            <div class="ib" data-force="bare" style="--ir:var(--r-1)"><span class="val">项目里那条会话的名字</span></div>
+          </div>
+          <div class="sessrow" style="background:transparent">
+            <svg class="ic" style="width:14px;height:14px;color:var(--text-3)" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg>
+            <div class="ib is-focus" data-force="bare" style="--ir:var(--r-1)"><span class="val">正在改的这一条</span></div>
+          </div>
+        </div>
+        <p class="note">第二行是聚焦态：1px accent 描边，圆角跟行。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>标签格</b><span class="readout">宿主 --tab-soft-r → 改名框同值</span></div>
+        <div class="tabstrip">
+          <div class="tab">聊天</div>
+          <div class="tab on renaming">
+            <div class="ib" data-force="bare" style="--ir:var(--tab-soft-r)"><span class="val">笔记</span></div>
+          </div>
+          <div class="tab">文件</div>
+        </div>
+        <p class="note">同一件组件，只由宿主给一格 <code>--input-radius</code> —— 不再从外面覆盖 <code>border-radius</code>（那是一场特异性赌局）。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 4 · 抽屉 / 表单 ═════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">4</span>抽屉搜索 与 表单行</h2>
+    <p>左边那一形今天在 composer 抽屉里是自绘的（<code>.modelSearch</code>，r-1、无边框）；右边是 field 的正当用途，一个字都不用改。</p>
+    <div class="grid cols2">
+      <div class="card">
+        <div class="cap"><b>抽屉搜索</b><span class="readout">bare</span></div>
+        <div class="drawerface">
+          <div class="ib sm" data-force="bare"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.5 13.5"/></svg><span class="ph">搜索模型</span></div>
+          <div class="rail" style="padding:8px 0 0">
+            <div class="row"><span class="label">claude-fable-5</span></div>
+            <div class="row"><span class="label">deepseek-chat</span></div>
+          </div>
+        </div>
+        <p class="note">抽屉的底是 <code>--surface-0</code>，bare 无底正好读得清；hover 上薄膜。</p>
+      </div>
+
+      <div class="card">
+        <div class="cap"><b>表单行</b><span class="readout">field（零变化）</span></div>
+        <div class="formrow">
+          <label>工作目录</label>
+          <div class="ib" data-force="field"><span class="val">/Users/yitiansong/data/code/start-electron</span></div>
+          <span class="hintline">留空则用当前项目</span>
+        </div>
+        <div class="formrow" style="margin-top:12px">
+          <label>API 地址</label>
+          <div class="ib is-invalid" data-force="field"><span class="val">https://</span></div>
+          <span class="hintline" style="color:var(--danger)">这个地址不完整</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 5 · 状态 ════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">5</span>状态（当前形：<span id="cur-variant" style="color:var(--accent)">field</span>）</h2>
+    <p>rest / hover（指针移上去看）/ focus / invalid / disabled。焦点环是 1px accent 描边，画在盒边内 1px、正好压在 1px 边线上。</p>
+    <div class="grid cols3">
+      <div class="card"><div class="cap"><b>rest</b></div><div class="ib"><span class="ph">占位文字</span></div></div>
+      <div class="card"><div class="cap"><b>hover</b><span class="readout">指针移上去</span></div><div class="ib"><span class="ph">占位文字</span></div></div>
+      <div class="card"><div class="cap"><b>focus</b></div><div class="ib is-focus"><span class="val">正在输入</span></div></div>
+      <div class="card"><div class="cap"><b>invalid</b></div><div class="ib is-invalid"><span class="val">填错了</span></div></div>
+      <div class="card"><div class="cap"><b>disabled</b></div><div class="ib is-disabled"><span class="ph">不可改</span></div></div>
+      <div class="card"><div class="cap"><b>invalid + focus</b></div><div class="ib is-invalid is-focus"><span class="val">填错了还在改</span></div></div>
+    </div>
+  </section>
+
+  <!-- ══ 6 · 读数 ════════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">6</span>三形的几何（与壳里 token 的对应）</h2>
+    <div class="card" style="background:var(--surface-2)">
+      <table>
+        <thead>
+          <tr><th>维度</th><th>field（现在）</th><th>bare（提案）</th><th>inset（可选）</th><th>token / 产地</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>底</td><td>--surface-2 白</td><td>透明，hover 上 --st-hover</td><td>透明</td><td><code>palette.css</code></td></tr>
+          <tr><td>边</td><td>1px --line-1，hover 升 --line-2</td><td>1px 透明（占位，换态不跳）</td><td>1px 透明</td><td><code>--line-1 / --line-2</code></td></tr>
+          <tr><td>圆角</td><td>--r-2 = 10px</td><td>--r-1 = 6px（可被宿主 --input-radius 覆盖）</td><td>同 bare</td><td><code>tokens.css:19-21</code></td></tr>
+          <tr><td>左右内衬</td><td>--input-pad-x = 12px</td><td>--sp-2 = 8px</td><td>--sp-2 = 8px</td><td><code>tokens.css:1100</code></td></tr>
+          <tr><td>图标槽</td><td>--input-icon = 14px</td><td>--expose-glyph = 16px</td><td>16px</td><td><code>tokens.css:1102 / 632</code></td></tr>
+          <tr><td>高</td><td colspan="3" style="text-align:center">sm 28 / md 32 / lg 38（三形相同；bare 另可 height:100% 跟宿主行）</td><td><code>--btn-sm / --btn-md / --input-lg</code></td></tr>
+          <tr><td>焦点</td><td colspan="3" style="text-align:center">1px accent 描边，offset −1px（压在边线上）；bare/inset 没有边线，只剩那圈</td><td><code>global.css</code> text 档</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ══ 7 · 决策点 ══════════════════════════════════════════════════════ -->
+  <section>
+    <h2><span class="n">7</span>需要拍的三格</h2>
+    <div class="decisions">
+      <div class="decision">
+        <h3>① bare 的存在感</h3>
+        <p>完全无皮（hover 才上薄膜），还是留一条极淡的常态底（--st-hover 的一半）？</p>
+        <p class="opt">本页画的是「完全无皮」。</p>
+      </div>
+      <div class="decision">
+        <h3>② 圆角跟谁</h3>
+        <p>bare 固定 --r-1，还是读一格 --input-radius 让宿主指定（改名框要跟标签格的 --tab-soft-r）？</p>
+        <p class="opt">本页第 3 节画的是后者：宿主设一格，消费方零 CSS。</p>
+      </div>
+      <div class="decision">
+        <h3>③ 高度</h3>
+        <p>bare 仍由 sm/md/lg 定，还是允许 height:100% 跟随宿主行（解掉 --expose-nav-row-h 读 --btn-md 那条隐式耦合）？</p>
+        <p class="opt">本页第 2 节用的是 size="sm"（28），与行同高。</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  const buttons = [...document.querySelectorAll('.switches button[data-variant]')]
+  const langLabel = document.getElementById('cur-variant')
+  const light = document.getElementById('light-all')
+  let lit = false
+
+  function setVariant(v) {
+    document.documentElement.dataset.variant = v
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.variant === v))
+    langLabel.textContent = v
+  }
+  for (const b of buttons) b.addEventListener('click', () => setVariant(b.dataset.variant))
+
+  light.addEventListener('click', () => {
+    lit = !lit
+    light.setAttribute('aria-pressed', String(lit))
+    for (const el of document.querySelectorAll('.ib:not([data-force])')) el.classList.toggle('is-focus', lit)
+  })
+</script>
+</body>
+</html>

@@ -41,6 +41,21 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' 
   value: string
   onValueChange: (v: string) => void
   size?: 'sm' | 'md' | 'lg'
+  /**
+   * 形。缺省 `field` = 表单里那一格(白底 + 1px 边 + r-2)。
+   *
+   * `bare` 是**行内**那一形(2026-10-28 用户拍板保留的两个形之一):透明底、无边、
+   * r-1、内衬 8、图标槽 16 —— 与它旁边那些会话行 / 导航行同一套几何,所以
+   * 「点开搜索」不再看起来像换了个控件。hover 与落焦各上一档薄膜(用户:「先保持」)。
+   *
+   * 比稿时还有过第三形 `fill`(常态一档底色),**没有留下**:搜索那一族由 `bare`
+   * 一个形覆盖,再多一档就只是多一种要维护的观感。
+   *
+   * 两个形共用同一份皮与状态规则(`Input.module.css` 的 `.field`,形只赋值);
+   * 焦点载体、`invalid`、`disabled` 一个字都不变。圆角读 `--input-radius`,
+   * 宿主想跟自己的格走(改名框跟标签格)就在身上设一格。
+   */
+  variant?: 'field' | 'bare'
   /** 边色转 danger。说明文字由调用方画在下面 —— 输入框只表达「这里错了」。 */
   invalid?: boolean
   /** 左槽:图标。给了就占位,不给一个像素都不占。 */
@@ -67,6 +82,7 @@ export function Input({
   value,
   onValueChange,
   size = 'md',
+  variant = 'field',
   invalid,
   prefix,
   suffix,
@@ -78,6 +94,7 @@ export function Input({
   const cls = [
     s.field,
     s[size],
+    variant === 'field' ? '' : s[variant],
     invalid ? s.invalid : '',
     disabled ? s.disabled : '',
     className ?? '',

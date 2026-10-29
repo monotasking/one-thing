@@ -1,0 +1,202 @@
+/*
+ * Input 试验台的版面。上下文里的行 / 侧栏 / 抽屉都照真壳的几何摆
+ * (数取自 tokens.css;这里是 dev 页,不参与产品版式)。
+ */
+.page {
+  min-height: 100vh;
+  padding: 24px 24px 96px;
+  background: var(--surface-0);
+  color: var(--text-1);
+  font-size: var(--fs-label);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  margin: -24px -24px 0;
+  padding: var(--sp-4) 24px var(--sp-3);
+  background: color-mix(in srgb, var(--surface-0) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.barHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-headline);
+  font-weight: 650;
+}
+
+.tag {
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+.lede {
+  margin: var(--sp-1) 0 var(--sp-3);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+
+.switch {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.note {
+  margin: var(--sp-2) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+
+.section {
+  margin-top: 40px;
+  max-width: 720px;
+}
+
+.h2 {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-meta);
+  font-weight: 650;
+}
+
+.sub {
+  margin: 0 0 var(--sp-3);
+  color: var(--text-2);
+  font-size: var(--fs-micro);
+  max-width: 68ch;
+}
+
+.sub code {
+  font-family: var(--font-mono);
+  color: var(--text-2);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-items: stretch;
+}
+
+/* ── 会话侧栏那几行(与会话行的几何同源)──────────────────────────────── */
+.rail {
+  width: 380px;
+  max-width: 100%;
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+  border-radius: var(--r-2);
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--expose-nav-row-h);
+  padding-inline: var(--sp-2);
+  border-radius: var(--r-1);
+  color: var(--text-1);
+  font-size: var(--fs-label);
+}
+
+.row:hover {
+  background: var(--st-hover);
+}
+
+.glyph {
+  flex: none;
+  width: var(--expose-glyph-w);
+  height: var(--expose-glyph-w);
+  color: var(--text-2);
+}
+
+.rowLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 就地改名:圆角跟宿主那一格 ─────────────────────────────────────── */
+.sessRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 380px;
+  max-width: 100%;
+  height: var(--expose-row-h);
+  padding-inline: var(--sp-2);
+  border-radius: var(--r-1);
+  background: var(--st-hover);
+}
+
+.sessRowLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+
+.rename {
+  --input-radius: var(--r-1);
+  border-width: 0;
+  padding-inline: 0;
+  /* 与 SessionRow 的 `.renameInput` 同一条:高跟行 */
+  height: var(--expose-row-h);
+  /* 与 `SessionRow.module.css` 的 `.renameInput` 同一条:坐在行里的输入框不另画底,
+   * 行自己会亮。双写类名压过 `.bare:hover`(理由见那边)。 */
+  --input-face: transparent;
+  --input-line-hover: transparent;
+}
+
+.rename.rename:hover:not(.disabled) {
+  --input-face: transparent;
+  --input-line-hover: transparent;
+}
+
+/* ── 表单行 ─────────────────────────────────────────────────────────── */
+.formRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-4);
+}
+
+.formLabel {
+  font-size: var(--fs-meta);
+  color: var(--text-1);
+}
+
+.formHint {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+}
+
+.formError {
+  font-size: var(--fs-micro);
+  color: var(--danger);
+}
+
+/* ── 抽屉 ───────────────────────────────────────────────────────────── */
+.drawer {
+  width: 380px;
+  max-width: 100%;
+  padding: var(--sp-2);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-0);
+}

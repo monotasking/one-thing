@@ -379,6 +379,8 @@ export function Gallery() {
             <Input size="lg" value={text} onValueChange={setText} aria-label="Input lg" />
             <Input value="" onValueChange={() => {}} placeholder="Placeholder" aria-label="Input placeholder" />
             <Input value={text} onValueChange={setText} prefix={<Search />} aria-label="Input with prefix" />
+            {/* 行内那一形(2026-10-28):透明底 / r-1 / 内衬 8 / 图标 16 —— 与它旁边那行同几何 */}
+            <Input variant="bare" value={text} onValueChange={setText} prefix={<Search />} aria-label="Input bare" />
             <Input value={text} onValueChange={setText} invalid aria-label="Input invalid" />
             <Input value={text} onValueChange={setText} disabled aria-label="Input disabled" />
           </Section>

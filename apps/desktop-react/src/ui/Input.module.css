@@ -1,15 +1,18 @@
 /* 「控件 · 输入」板配方。几何全部来自 tokens.css,这里一个字面值都没有。 */
+/* 几何走五格局部变量:形(field / bare)只赋值,皮只有这一条 ——
+ * 与 `ui/Field` 的 `.md/.sm` 同一个体例(档只改它自己那几格)。 */
 .field {
   display: inline-flex;
   align-items: center;
   gap: var(--input-gap);
   height: var(--btn-md);
-  padding: 0 var(--input-pad-x);
-  border: 1px solid var(--line-1);
-  border-radius: var(--r-2);
-  background: var(--surface-2);
+  padding: 0 var(--input-px, var(--input-pad-x));
+  border: 1px solid var(--input-line, var(--line-1));
+  border-radius: var(--input-radius, var(--r-input));
+  background: var(--input-face, var(--surface-2));
   color: var(--text-1);
-  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 .sm {
@@ -26,7 +29,59 @@
 
 /* hover 只升一档边线,不涂底 —— 输入框的底永远是抬升面。 */
 .field:hover:not(.disabled) {
-  border-color: var(--line-2);
+  border-color: var(--input-line-hover, var(--line-2));
+  background: var(--input-face-hover, var(--input-face, var(--surface-2)));
+}
+
+/*
+ * ── 形(2026-10-28 用户拍板:留 field + bare 两形)──────────────────────────
+ * `field` 是缺省,不占一个类;`bare` 只把上面那五格换成另一组值 —— 皮、状态、
+ * 焦点载体(`data-focus-ring="text"`)、`invalid` / `disabled` 全部复用,
+ * 一个像素的规则都不重复。
+ *   bare  行内那一形:无底无边,hover / 落焦上薄膜(用户:「先保持」)。
+ *         给搜索行、抽屉搜索、以及任何「长在一行里」的输入。
+ * 圆角读 `--input-radius`,宿主想跟自己的格走就在身上设一格(改名框跟标签格)。
+ * 比稿时有过第三形 `fill`(常态一档底),没有留下 —— 多一档只是多一种要维护的观感。
+ */
+.bare {
+  --input-radius: var(--r-1);
+  --input-px: var(--sp-2);
+  --input-face: transparent;
+  --input-line: transparent;
+  --input-line-hover: transparent;
+  --input-icon-size: var(--icon-md);
+}
+
+/*
+ * **聚焦不另上一层薄膜**(2026-10-28,用户拿真机截图问「这怎么多出一层底」)。
+ * bare 长在两种地方:
+ *   · 搜索行 —— 它**替代**了那一行,聚焦时行本身没有底,所以 hover 那一层就是它的底;
+ *   · 就地改名框 —— 它**坐在**那一行里,行自己已经有底/hover 薄膜,再叠一层就成了
+ *     「行里还有一个小框」。
+ * 两处都要的是「与旁边那一行看起来是同一件东西」,所以薄膜只在指针悬停时出现
+ * (那时人也确实在想「这一格我可以点」);聚焦的可见性交给 text 载体的描边,不靠底。
+ */
+.bare:hover:not(.disabled) {
+  --input-face: var(--st-hover);
+}
+
+/*
+ * 行内那一形的**文字高度**不撑满(2026-10-28,用户:「现在会往下移动」)。
+ *
+ * `.input` 缺省 `height: 100%`:框有多高它就多高,而这件在浏览器里是 replaced
+ * 元素,单行文字按**内容盒**居中 —— 于是它和同一行里那个 `span` 标题(按 line-height
+ * 的 line box 居中)差 2px:28 高的行里,静息标题的墨迹中心在 12.75,编辑态在 14.75。
+ * 真机截图量出来的就是这个 2px。
+ *
+ * 改成 `auto` 之后高度 = line-height(19.5),`.field` 的 `align-items: center`
+ * 把它居中 —— 两支的 line box 于是完全同位置,逐像素对齐(实测墨迹 bbox 与静息
+ * 完全相同)。代价是上下可点区域从「行高」缩到「一行字」,对行内那一形(搜索行、
+ * 就地改名框)没有损失:那里本来就是整行可点。
+ *
+ * `field` 不动:表单里的输入框要的是「整格都能点」,不是「和旁边的字对齐」。
+ */
+.bare .input {
+  height: auto;
 }
 
 /*
@@ -54,6 +109,11 @@
   flex: 1;
   min-width: 0;
   height: 100%;
+  /* UA 给 `<input>` 的 `1px 2px` 不许留:外层 `.field` 已经有自己的内衬,
+   * 再叠一层会让**文字比框的起点右移 2px、下移 1px** —— 行内那几形(搜索行、
+   * 就地改名框)与旁边的行并排时,编辑前后的字就不在同一处起笔了
+   * (2026-10-28 用户:「切换为 rename 元素之后位置会改变」)。 */
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
@@ -76,14 +136,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--input-icon);
-  height: var(--input-icon);
+  width: var(--input-icon-size, var(--input-icon));
+  height: var(--input-icon-size, var(--input-icon));
   color: var(--text-3);
 }
 
 .slot > svg {
-  width: var(--input-icon);
-  height: var(--input-icon);
+  width: var(--input-icon-size, var(--input-icon));
+  height: var(--input-icon-size, var(--input-icon));
 }
 
 /*

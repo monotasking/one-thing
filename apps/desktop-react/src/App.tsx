@@ -1,5 +1,6 @@
 import { AppShell } from './components/AppShell'
 import { Gallery } from './dev/Gallery'
+import { InputLab } from './dev/InputLab'
 import { MusicLab } from './dev/MusicLab'
 import { PetLab } from './dev/PetLab'
 import { TodoLab } from './dev/TodoLab'
@@ -22,9 +23,23 @@ export default function App() {
   const todoLab = params?.has('todo-lab') ?? false
   // ?pet-lab:宠物实验台(活动与话语由开关喂,不接后端)。
   const petLab = params?.has('pet-lab') ?? false
+  // ?input-lab:一个组件的候选形在真实上下文里比(真组件,可点可打字)。
+  const inputLab = params?.has('input-lab') ?? false
   return (
     <>
-      {petLab ? <PetLab /> : todoLab ? <TodoLab /> : musicLab ? <MusicLab /> : gallery ? <Gallery /> : <AppShell />}
+      {petLab ? (
+        <PetLab />
+      ) : todoLab ? (
+        <TodoLab />
+      ) : musicLab ? (
+        <MusicLab />
+      ) : inputLab ? (
+        <InputLab />
+      ) : gallery ? (
+        <Gallery />
+      ) : (
+        <AppShell />
+      )}
       {perfHudEnabled() ? <PerfHud /> : null}
     </>
   )

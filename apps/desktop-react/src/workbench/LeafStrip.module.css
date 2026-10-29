@@ -114,12 +114,32 @@
  * 它盖在那一格标签上,**就该长得像那一格标签**:高与格一致、圆角与格一致、
  * 边框透明;不要 `ui/Input` 缺省那张「白色小卡片」的描边与 10px 圆角。
  * 落焦时的环仍由 `ui/Input` 的 `data-focus-ring="text"` 配方给(「正在编辑」看得见)。
+ *
+ * 2026-10-28:无边框交给 `variant="bare"`;圆角改成**宿主指定**的那一格
+ * (`--input-radius`)—— 这是那格座位的第一批真实消费者。
+ *
+ * **字形与内衬逐格抄标签那一份**(2026-10-28 用户:「input 的样式和 title 的样式
+ * 不一样」):字号 `--fs-meta`、字重 500、行高 1(标签那条判词的原话是「默认 1.55
+ * 时墨迹偏低」,输入框照抄才落在同一条线上)、左右内衬 9 / 4(标签是不对称的)。
+ * 白底必须留着:这一层是 `position: absolute` 盖在标签矩形上,底下那一格还在。
  */
 .renameInput {
   width: 100%;
   height: var(--tab-soft-h);
-  border-color: transparent;
-  border-radius: var(--tab-soft-r);
+  --input-radius: var(--tab-soft-r);
   background: var(--surface-2);
+  padding-inline: var(--tab-soft-pad-start) var(--tab-soft-pad-end);
   font-size: var(--fs-meta);
+  font-weight: 500;
+  line-height: 1;
+}
+
+/*
+ * 改名时把那一格的内容藏起来(2026-10-28 用户:「会有重影」)。
+ * 覆盖层是不透明的,但标签里的图标、省略号、活动指示条仍可能从边缘露出来 ——
+ * 藏掉比逐格对齐更稳,而且改名期间那一格的文字本来也不该被读两遍。
+ * 输入框在 `.rename` 那层(chrome 的直接子节点),不受这条影响。
+ */
+.chrome [data-tab-renaming] > * {
+  visibility: hidden;
 }

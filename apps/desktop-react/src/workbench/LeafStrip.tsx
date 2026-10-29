@@ -350,6 +350,13 @@ function TabRename({
     const c = chrome.getBoundingClientRect()
     const r = tab.getBoundingClientRect()
     setBox({ left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height })
+    /*
+     * 给那一格打个标记:CSS 据此把它的内容藏起来(判词在 `LeafStrip.module.css` 的
+     * `[data-tab-renaming]`)。覆盖层是白底,但图标 / 省略号 / 活动指示条仍可能从边缘
+     * 露出来 —— 用户看到的是「重影」。
+     */
+    tab.setAttribute('data-tab-renaming', '')
+    return () => tab.removeAttribute('data-tab-renaming')
   }, [chromeRef, id])
   const stop = () => useTabRename.getState().stop()
   const commit = () => {
@@ -398,6 +405,9 @@ function TabRenameInput({
       {...field}
       {...edit}
       size="sm"
+      /* 行内那一形:无边框;圆角由下面 `.renameInput` 的 `--input-radius` 指定
+       * (跟标签格走,不是 `bare` 缺省的 `--r-1`)。 */
+      variant="bare"
       value={value}
       onValueChange={onChange}
       placeholder={placeholder}

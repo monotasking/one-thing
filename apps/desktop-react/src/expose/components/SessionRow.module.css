@@ -147,24 +147,42 @@
 /*
  * 就地改名框(2026-10-26 用户:「输入框样式非常丑陋」)。
  *
- * 它现在**就是这一行本身**,不再是一张盖在行上的白色小卡片:
- *   · 高与行一致、圆角与行一致(行是 `--r-1`,而 `ui/Input` 的缺省是 `--r-2`);
- *   · 边框透明 —— 那圈描边在淡色行里就是「另一件东西」;落焦时按 `ui/Input` 的
- *     `data-focus-ring="text"` 配方出环,所以「正在编辑」照样一眼看见;
- *   · 底色取行所在的面(`--surface-1`),字色与字号跟标题同一档。
+ * 它现在**就是这一行本身**,不再是一张盖在行上的白色小卡片。
+ *
+ * 无边框与圆角这两格 2026-10-28 交给 `variant="bare"`(行内那一形):它的缺省
+ * 就是「透明边 + `--r-1`」,和这一行逐格同值 —— 所以这里不再写 `border-*`,
+ * 与 `ui/Input` 只剩宿主的两格:高、字号。
+ *
+ * **底与内衬也交给行**(2026-10-28 用户:「编辑的时候跟没编辑不一样」):这一处不是
+ * 盖在行上的浮层,而是**就地替换了行里的标题** —— 底下没有第二份字要盖,再铺一层
+ * `--surface-1` 就等于把「这一行」切成「行 + 里面一个小框」。内衬 0 是为了让编辑时
+ * 的字从静息标题同一个 x 起笔(图标后那一格)。
+ *
+ * 连 `bare` 自带的 hover 薄膜也**在这一处关掉**(用户拿真机截图问「这怎么多出一层底」):
+ * 行自己会亮(hover 有薄膜、选中态有底),输入框再亮一层就成了「行里还有一个更亮的块」。
+ * 搜索行不一样 —— 它**替代**了那一行,行没有别的底,所以那边保留。
+ * 落焦时按 `ui/Input` 的 `data-focus-ring="text"` 配方出描边,「正在编辑」照样一眼看见。
  */
 .renameInput {
   width: 100%;
   height: var(--expose-row-h);
-  border-color: transparent;
-  border-radius: var(--r-1);
-  background: var(--surface-1);
-  padding-inline: var(--sp-1);
+  padding-inline: 0;
+  /* 透明的边**也占 1px**:`bare` 只把颜色设成 transparent,宽度还是 1 ——
+   * 静息标题没有这 1px,所以编辑时会再右移一格(用户:「位置仍会往右移动,
+   * 幅度小很多了」,剩下的就是它)。这一形不需要那条边,直接收成 0;
+   * 聚焦的描边是 outline,不吃边框宽度。 */
+  border-width: 0;
   font-size: var(--fs-label);
+  /* 这一格是「形」给的两格值,宿主要的是「什么都不画」。
+   * 双写类名是为了压过 `.bare:hover` 的那一格(两边同为 0,2,0,同分时谁赢只看
+   * 样式表先后;这一处不能赌那个顺序)。 */
+  --input-face: transparent;
+  --input-line-hover: transparent;
 }
 
-.renameInput:hover:not(.disabled) {
-  border-color: transparent;
+.renameInput.renameInput:hover:not(.disabled) {
+  --input-face: transparent;
+  --input-line-hover: transparent;
 }
 
 .caret {
@@ -440,6 +458,14 @@
     height: var(--list-row-h);
     /* 与上面那条同因:占位尺寸必须等于**这一档**的真行高,否则滚动条跳。 */
     contain-intrinsic-size: auto var(--list-row-h);
+  }
+  /*
+   * 改名框跟着**这一档**的行高走(2026-10-28 用户:「切换为 rename 元素的大小和
+   * 位置会改变」)。它原来读 `--expose-row-h`(32),而总览形的行是 `--list-row-h`
+   * (40)—— 编辑态比行矮 8px,一进一出整行都跳。
+   */
+  .renameInput {
+    height: var(--list-row-h);
   }
   /* 字形在这一档回到 16(裁决 6 的原形):宽档不缺那点地方。 */
   .glyph,

@@ -2,7 +2,7 @@
 .field {
   display: flex;
   border: var(--bw-1) solid var(--line-1);
-  border-radius: var(--r-2);
+  border-radius: var(--input-radius, var(--r-input));
   background: var(--surface-2);
   color: var(--text-1);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
