@@ -918,11 +918,9 @@
    * ui/ 组件只许引用这里,业务组件连引用都不需要 —— 它们只消费组件。
    * ────────────────────────────────────────────────────────────────────── */
   /* 菜单族 */
-  --menu-w: 176px;
+  --menu-w: 128px;
+  --menu-shortcut-ls: 0.1em;
   --menu-pad: var(--sp-1);
-  --menu-check: var(--icon-xs);
-  --menu-section-h: 22px;
-  --menu-section-ls: 0.06em;
   --menu-sep-my: var(--sp-1);
   --fs-menu: var(--menu-item-fs);
   /*

@@ -129,6 +129,16 @@ import {
   ChartBar,
   ChartLine,
   ChartPie,
+  User,
+  CreditCard,
+  LogOut,
+  Share,
+  Archive,
+  Trash,
+  Scissors,
+  Layout,
+  Activity,
+  Mail,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -255,6 +265,17 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  User,
+  CreditCard,
+  Settings,
+  LogOut,
+  Share,
+  Archive,
+  Trash,
+  Scissors,
+  Layout,
+  Activity,
+  Mail,
   ChartBar,
   ChartLine,
   ChartPie,

@@ -53,7 +53,6 @@
 --item-title-lh
 --lh-ui
 --menu-item-fs
---menu-section-h
 --menu-w
 --open-dot
 --progress-h
@@ -121,7 +120,6 @@ src/ui/Drawer.module.css font-weight 600
 src/ui/Drawer.module.css width 88%
 src/ui/Field.module.css line-height 1.5
 src/ui/IconButton.module.css border-radius 50%
-src/ui/Menu.module.css height 1px
 src/ui/Menu.module.css line-height 1.5
 src/ui/PathText.module.css font-weight 600
 src/ui/PathText.module.css opacity 0.72

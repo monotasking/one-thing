@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Kbd } from '../ui/Kbd'
 import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '../ui/Menu'
 import { announce } from '../ui/a11y/live-region'
 import { COPY_FEEDBACK_MS } from '../components/motion'
-import { formatCombo, platformOf } from '../keymap/transitions'
+import { comboText, platformOf } from '../keymap/transitions'
 import { copyText } from '../services/clipboard'
 import { useT } from '../i18n'
 import type { TFn } from '../i18n'
@@ -125,7 +124,7 @@ export function FileActionsMenu({
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const platform = platformOf(typeof navigator === 'undefined' ? '' : navigator.userAgent)
-  const detailKeys = formatCombo({ meta: true, key: 'i' }, platform)
+  const detailKeys = comboText({ meta: true, key: 'i' }, platform)
 
   const file = target.type === 'file'
   /**
@@ -186,16 +185,13 @@ export function FileActionsMenu({
     >
       <MenuSection>{target.name}</MenuSection>
       <MenuItem
+        shortcut={file ? t(FILE_OPEN_MODE_LABELS[mode]) : undefined}
         onClick={() => {
           activate()
           onClose()
         }}
       >
-        <span className={s.menuLine}>
-          <span className={s.menuMain}>{openLabel}</span>
-          {/* 右缘那一格说的是**当下的打开方式**(文件才有意义 —— 目录没有查看器)。 */}
-          {file && <span className={s.menuTrail}>{t(FILE_OPEN_MODE_LABELS[mode])}</span>}
-        </span>
+        {openLabel}
       </MenuItem>
       {/*
        * 「编辑」= 打开它并把铅笔按下去。它从查看器头上搬来的(裁定:头只留身份),
@@ -213,9 +209,7 @@ export function FileActionsMenu({
             onClose()
           }}
         >
-          <span className={s.menuLine}>
-            <span className={s.menuMain}>{t(editingThis ? 'viewer.editDone' : 'viewer.edit')}</span>
-          </span>
+          {t(editingThis ? 'viewer.editDone' : 'viewer.edit')}
         </MenuItem>
       )}
 
@@ -239,9 +233,7 @@ export function FileActionsMenu({
             onClose()
           }}
         >
-          <span className={s.menuLine}>
-            <span className={s.menuMain}>{t('files.menuHide')}</span>
-          </span>
+          {t('files.menuHide')}
         </MenuItem>
       )}
       {file && openState !== null && (
@@ -253,9 +245,7 @@ export function FileActionsMenu({
             closeFileEverywhere(target.path)
           }}
         >
-          <span className={s.menuLine}>
-            <span className={s.menuMain}>{t('files.menuClose')}</span>
-          </span>
+          {t('files.menuClose')}
         </MenuItem>
       )}
       {file && (
@@ -266,9 +256,7 @@ export function FileActionsMenu({
               onClose()
             }}
           >
-            <span className={s.menuLine}>
-              <span className={s.menuMain}>{t('files.menuOpenRight')}</span>
-            </span>
+            {t('files.menuOpenRight')}
           </MenuItem>
           <MenuItem
             onClick={() => {
@@ -276,9 +264,7 @@ export function FileActionsMenu({
               onClose()
             }}
           >
-            <span className={s.menuLine}>
-              <span className={s.menuMain}>{t('files.menuOpenBelow')}</span>
-            </span>
+            {t('files.menuOpenBelow')}
           </MenuItem>
         </>
       )}
@@ -306,9 +292,7 @@ export function FileActionsMenu({
                 onClose()
               }}
             >
-              <span className={s.menuLine}>
-                <span className={s.menuMain}>{t(mode2.labelKey)}</span>
-              </span>
+              {t(mode2.labelKey)}
             </MenuItem>
           ))}
         </>
@@ -351,9 +335,7 @@ export function FileActionsMenu({
                   onClose()
                 }}
               >
-                <span className={s.menuLine}>
-                  <span className={s.menuMain}>{t(FILE_OPEN_MODE_LABELS[option])}</span>
-                </span>
+                {t(FILE_OPEN_MODE_LABELS[option])}
               </MenuItem>
             ))}
           </Submenu>
@@ -362,19 +344,13 @@ export function FileActionsMenu({
 
       <MenuSeparator />
       <MenuItem
+        shortcut={detailKeys}
         onClick={() => {
           onClose()
           onDetail()
         }}
       >
-        <span className={s.menuLine}>
-          <span className={s.menuMain}>{t('files.detailAction')}</span>
-          <span className={s.menuKeys}>
-            {detailKeys.map((cap) => (
-              <Kbd key={cap}>{cap}</Kbd>
-            ))}
-          </span>
-        </span>
+        {t('files.detailAction')}
       </MenuItem>
       {onRename && canRenameFiles() && (
         <MenuItem
@@ -383,9 +359,7 @@ export function FileActionsMenu({
             onRename()
           }}
         >
-          <span className={s.menuLine}>
-            <span className={s.menuMain}>{t('files.menuRename')}</span>
-          </span>
+          {t('files.menuRename')}
         </MenuItem>
       )}
       <MenuItem
@@ -397,11 +371,7 @@ export function FileActionsMenu({
           })
         }}
       >
-        <span className={s.menuLine}>
-          <span className={copied ? `${s.menuMain} ${s.menuDone}` : s.menuMain}>
-            {t(copied ? 'files.copiedPath' : 'files.copyPath')}
-          </span>
-        </span>
+        <span className={copied ? s.menuDone : undefined}>{t(copied ? 'files.copiedPath' : 'files.copyPath')}</span>
       </MenuItem>
       {/*
         * reveal 走 `revealMutation`(7d)。**这一条上没有 aria-busy**:点完菜单
@@ -416,9 +386,7 @@ export function FileActionsMenu({
           void revealMutation.run(target.path)
         }}
       >
-        <span className={s.menuLine}>
-          <span className={s.menuMain}>{t('files.reveal')}</span>
-        </span>
+        {t('files.reveal')}
       </MenuItem>
     </Menu>
   )

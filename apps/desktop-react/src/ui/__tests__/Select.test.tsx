@@ -189,10 +189,10 @@ describe('Select:照 vega 的分组、禁用项、占位字、无效态', () => 
   })
 
   it('勾在右边:选项右让 32,勾 16 钉在右 8,上下 6', () => {
-    expect(cssBlock(menuCss, ".list[role='listbox'] .item {")).toMatch(/padding-right:\s*var\(--sp-6\)/)
-    expect(cssBlock(menuCss, ".list[role='listbox'] .item {")).toMatch(/padding-block:\s*var\(--sp-1-5\)/)
-    expect(cssBlock(menuCss, ".list[role='listbox'] .check {")).toMatch(/position:\s*absolute/)
-    expect(cssBlock(menuCss, ".list[role='listbox'] .check {")).toMatch(/right:\s*var\(--sp-2\)/)
-    expect(cssBlock(menuCss, ".list[role='listbox'] .check {")).toMatch(/width:\s*var\(--icon-md\)/)
+    expect(cssBlock(menuCss, '.item:has(> .check) {')).toMatch(/padding-right:\s*var\(--sp-6\)/)
+    expect(cssBlock(menuCss, '.item {')).toMatch(/padding:\s*var\(--sp-1-5\) var\(--menu-item-pad-x\)/)
+    expect(cssBlock(menuCss, '.check {')).toMatch(/position:\s*absolute/)
+    expect(cssBlock(menuCss, '.check {')).toMatch(/right:\s*var\(--sp-2\)/)
+    expect(cssBlock(menuCss, '.check {')).toMatch(/width:\s*var\(--icon-md\)/)
   })
 })

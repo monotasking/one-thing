@@ -140,3 +140,23 @@ icon / description / disabled),另有 `emptyText`(没有匹配时那一句,库�
 那一步的事)。选项很多的下拉(按服务商列出全部型号那几格)是它的候选,换不换要看那一步的状态表,这一步不动。
 
 **样例台** `?vega=combobox`:vega 的例子除 In Popup 外逐个搬。
+
+## 菜单 Menu 照 vega 的 DropdownMenu(10-30)
+
+`src/ui/Menu.tsx` 仍是复合 children(项里装什么由消费方定),行与组标签照 vega 补齐:
+- `MenuItem` 多三格:`icon`(16 的图标在字前,间距 8)、`shortcut`(vega 的 DropdownMenuShortcut:贴右、12 号、加宽字距 0.1em、
+  浅色)、`inset`(左边让出 32,和带图标的行对齐);`checked` 照旧,另加 `checkbox` —— 有它报 `menuitemcheckbox`
+  (vega 的 CheckboxItem),没有仍是 `menuitemradio`。
+- 勾一律在右:行右让 32、16 的勾钉在右 8,跟正文同色(vega 的勾选项与单选项都是这样;从前我们勾在左、强调色)。
+- 行:上下 6、左右 8、行高 20(= 32 高)、圆角 6、14 号;组标签 `MenuSection`:上下 6 左右 8、12 号中等浅色(= 28 高,
+  从前是 22 高的小号字加字距),可 `inset`;分隔线横跨面板的内边距(vega 的 `-mx-1`);面板最窄 128(从前 176);
+  子菜单的箭头 16、贴右。
+- **与 vega 不同**:危险项悬停仍是普通的浅底、只换字色 —— vega 的危险项悬停是 10% 红底,壳规第 1 轴「状态色永不换底」
+  只给 Button 的 danger 档开了例外。
+
+**改了哪里**:125 处菜单行全部自动换上新样子;文件右键菜单与工作区菜单里手排的键帽(`Kbd`)和右缘读数换成 `shortcut`
+(纯文字,mac 上 ⌘I,别处 Ctrl+I —— `keymap/transitions` 新的 `comboText`);文件菜单「打开方式」子菜单那格右缘读数改成同一副
+快捷键字样。工作区菜单的单选勾、检索面过滤片菜单的勾随之移到右边。
+
+**样例台** `?vega=menu`:Basic、With Icons、With Shortcuts、With Submenu、With Checkboxes、With Radio Group、With Inset、
+With Destructive Items 八个例子。

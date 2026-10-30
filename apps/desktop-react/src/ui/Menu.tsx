@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from 're
 import { createPortal } from 'react-dom'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react'
 import { Check, ChevronRight } from '../components/icons'
+import type { LucideIcon } from '../components/icons'
 import { FocusScope } from '../focus/FocusScope'
 import { focusRovingEdge, useRoving } from './a11y/roving'
 import { floatSideAttrs, useFloatDismiss, useFloatOwner, useFloatPosition } from './float'
@@ -261,9 +262,9 @@ export function Menu({
  * `role="presentation"`:它在 menu / listbox 里是**布局**,不是一项 ——
  * 不摘掉隐式角色,读屏软件会把它当成菜单树里的一个不明成员念出来。
  */
-export function MenuSection({ children }: { children: ReactNode }) {
+export function MenuSection({ children, inset }: { children: ReactNode; inset?: boolean }) {
   return (
-    <div className={s.section} role="presentation">
+    <div className={s.section} role="presentation" data-inset={inset ? '' : undefined}>
       {children}
     </div>
   )
@@ -328,6 +329,10 @@ interface MenuItemProps {
   disabled?: boolean
   /** `data-testid` 的短写(给真机门一个稳定的选择器)。 */
   testId?: string
+  icon?: LucideIcon
+  shortcut?: ReactNode
+  inset?: boolean
+  checkbox?: boolean
   children: ReactNode
 }
 
@@ -338,6 +343,10 @@ export function MenuItem({
   confirmLabel,
   disabled,
   testId,
+  icon: Icon,
+  shortcut,
+  inset,
+  checkbox,
   children,
 }: MenuItemProps) {
   const menuRole = useContext(RoleCtx)
@@ -351,7 +360,7 @@ export function MenuItem({
       className={[s.item, checked ? s.itemOn : '', danger ? s.itemDanger : '']
         .filter(Boolean)
         .join(' ')}
-      role={listbox ? 'option' : radio ? 'menuitemradio' : 'menuitem'}
+      role={listbox ? 'option' : radio ? (checkbox ? 'menuitemcheckbox' : 'menuitemradio') : 'menuitem'}
       aria-selected={listbox ? Boolean(checked) : undefined}
       aria-checked={!listbox && radio ? checked : undefined}
       // roving tabindex 的入组标记。初值 -1,由 useRoving 每次渲染后重排 ——
@@ -361,6 +370,7 @@ export function MenuItem({
       disabled={disabled}
       data-testid={testId}
       data-confirming={armed && confirming ? 'true' : undefined}
+      data-inset={inset ? '' : undefined}
       onClick={() => {
         if (armed && !confirming) {
           setConfirming(true)
@@ -371,12 +381,14 @@ export function MenuItem({
       }}
       onBlur={() => setConfirming(false)}
     >
+      {Icon ? <Icon className={s.icon} aria-hidden="true" /> : null}
+      <span className={s.itemLabel}>{armed && confirming ? confirmLabel : children}</span>
+      {shortcut != null ? <span className={s.shortcut}>{shortcut}</span> : null}
       {radio && (
         <span className={s.check} aria-hidden="true">
           {checked && <Check className={s.checkIcon} strokeWidth={2} />}
         </span>
       )}
-      <span className={s.itemLabel}>{armed && confirming ? confirmLabel : children}</span>
     </button>
   )
 }

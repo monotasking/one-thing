@@ -36,9 +36,3 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-.keys {
-  flex: none;
-  display: flex;
-  gap: var(--sp-1);
-}

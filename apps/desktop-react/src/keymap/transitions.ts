@@ -240,6 +240,10 @@ export function formatCombo(combo: Combo, platform: KeymapPlatform): string[] {
   return caps
 }
 
+export function comboText(combo: Combo, platform: KeymapPlatform): string {
+  return formatCombo(combo, platform).join(platform === 'mac' ? '' : '+')
+}
+
 /* ── 注册表查询 ───────────────────────────────────────────────────────────── */
 
 /**

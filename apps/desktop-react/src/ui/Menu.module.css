@@ -69,13 +69,15 @@
 }
 
 .section {
-  height: var(--menu-section-h);
-  display: flex;
-  align-items: center;
-  padding: 0 var(--menu-item-pad-x);
-  font-size: var(--fs-nano);
-  letter-spacing: var(--menu-section-ls);
+  padding: var(--sp-1-5) var(--menu-item-pad-x);
+  font-size: var(--fs-micro);
+  font-weight: var(--ctl-fw);
+  line-height: var(--select-label-lh);
   color: var(--text-3);
+}
+
+.section[data-inset] {
+  padding-left: var(--sp-6);
 }
 
 /*
@@ -100,17 +102,27 @@
  * 而放得下两行的项(名册行:头像 + 名 + 一句描述)不会被裁掉下半截。
  * 菜单族的项高仍然只有这一个数,变的只是「至少这么高」而不是「就这么高」。 */
 .item {
+  position: relative;
   width: 100%;
   min-height: var(--menu-item-h);
   display: flex;
   align-items: center;
   gap: var(--menu-item-gap);
-  padding: 0 var(--menu-item-pad-x);
+  padding: var(--sp-1-5) var(--menu-item-pad-x);
   border-radius: var(--r-item);
   font-size: var(--fs-menu);
+  line-height: var(--ctl-lh);
   color: var(--text-1);
   text-align: left;
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.item[data-inset] {
+  padding-left: var(--sp-6);
+}
+
+.item:has(> .check) {
+  padding-right: var(--sp-6);
 }
 
 .item:hover:not(:disabled) {
@@ -160,23 +172,34 @@
  * 的字是白搭的第二遍。可感知的变化只有一件 —— 选中项的**文字**回到正文色,
  * 勾仍是 accent。
  */
-.itemOn .checkIcon {
-  color: var(--accent-deep);
-}
-
 /* 勾位永远占着:选中态切换不动布局 */
 .check {
-  width: var(--menu-check);
-  height: var(--menu-check);
-  flex: none;
+  position: absolute;
+  right: var(--sp-2);
+  width: var(--icon-md);
+  height: var(--icon-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .checkIcon {
-  width: var(--menu-check);
-  height: var(--menu-check);
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.icon {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.shortcut {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-micro);
+  letter-spacing: var(--menu-shortcut-ls);
+  color: var(--text-3);
 }
 
 .itemLabel {
@@ -189,8 +212,8 @@
 }
 
 .sep {
-  height: 1px;
-  margin: var(--menu-sep-my) 0;
+  height: var(--bw-1);
+  margin: var(--menu-sep-my) calc(var(--menu-pad) * -1);
   background: var(--line-1);
 }
 
@@ -203,10 +226,10 @@
 
 /* ▸ 永远占着位:开合切换不动一个像素的布局(与勾位同一条)。 */
 .subArrow {
-  width: var(--menu-check);
-  height: var(--menu-check);
+  width: var(--icon-md);
+  height: var(--icon-md);
   flex: none;
-  color: var(--text-3);
+  margin-left: auto;
 }
 
 /* 行首那一枚 + 文字。与 `MenuItem` 里消费方自己拼的那一形逐像素相同。 */
@@ -218,28 +241,9 @@
 }
 
 .subIcon {
-  width: var(--menu-check);
-  height: var(--menu-check);
+  width: var(--icon-md);
+  height: var(--icon-md);
   flex: none;
-}
-
-.list[role='listbox'] .item {
-  position: relative;
-  padding-block: var(--sp-1-5);
-  padding-right: var(--sp-6);
-}
-
-.list[role='listbox'] .check {
-  position: absolute;
-  right: var(--sp-2);
-  width: var(--icon-md);
-  height: var(--icon-md);
-}
-
-.list[role='listbox'] .checkIcon {
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: currentColor;
 }
 
 .list[role='listbox'] .itemLabel {

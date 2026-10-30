@@ -29,7 +29,7 @@
   margin: 0;
   font-size: var(--fs-micro);
   font-weight: 700;
-  letter-spacing: var(--menu-section-ls);
+  letter-spacing: 0.06em;
   color: var(--text-3);
 }
 

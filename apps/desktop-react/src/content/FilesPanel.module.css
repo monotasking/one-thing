@@ -481,18 +481,11 @@
   white-space: nowrap;
 }
 
-/* 右缘那一格:当前打开方式 / 「还没接上」的注。它比正文淡一档,不抢读。 */
 .menuTrail {
   flex: none;
-  font-size: var(--fs-nano);
-  color: var(--text-4);
-}
-
-.menuKeys {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+  font-size: var(--fs-micro);
+  letter-spacing: var(--menu-shortcut-ls);
+  color: var(--text-3);
 }
 
 /* 「已复制路径」那一拍:字转 accent,不换布局(所以按下去那一行不会跳)。 */

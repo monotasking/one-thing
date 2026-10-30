@@ -1,8 +1,7 @@
 import { MenuItem, MenuSeparator } from '../../ui/Menu'
-import { Kbd } from '../../ui/Kbd'
 import { useT } from '../../i18n'
 import { currentKeymapPlatform, useKeymapState } from '../../keymap/store'
-import { effectiveCombos, formatCombo, workspaceSlotCommandId } from '../../keymap/transitions'
+import { comboText, effectiveCombos, workspaceSlotCommandId } from '../../keymap/transitions'
 import { useWorkspaceStore, useWorkspaceViews } from '../store'
 import sw from '../swatch.module.css'
 import s from './WorkspaceMenuRows.module.css'
@@ -50,6 +49,7 @@ export function WorkspaceMenuRows({ onOpenOverview, onCreate, onDone }: Props) {
           <MenuItem
             key={view.id}
             checked={view.isCurrent}
+            shortcut={combo ? comboText(combo, platform) : undefined}
             onClick={() => {
               switchTo(view.id)
               onDone()
@@ -58,13 +58,6 @@ export function WorkspaceMenuRows({ onOpenOverview, onCreate, onDone }: Props) {
             <span className={s.row}>
               <span className={`${s.swatch} ${sw[view.swatch]}`} aria-hidden="true" />
               <span className={s.name}>{view.name}</span>
-              {combo && (
-                <span className={s.keys}>
-                  {formatCombo(combo, platform).map((cap) => (
-                    <Kbd key={cap}>{cap}</Kbd>
-                  ))}
-                </span>
-              )}
             </span>
           </MenuItem>
         )

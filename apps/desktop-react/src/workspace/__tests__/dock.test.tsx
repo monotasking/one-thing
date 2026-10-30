@@ -147,7 +147,7 @@ describe('序号注记', () => {
   it('读的是注册表**当下**的绑定:出厂不绑 → 零键帽,绑上就画', async () => {
     await renderDock()
     act(() => void fireEvent.contextMenu(tile()))
-    expect(screen.queryByText('1')).toBeNull()
+    expect(screen.queryAllByText(/(^|\+|⌥)1$/)).toHaveLength(0)
 
     act(() => void fireEvent.keyDown(document.body, { key: 'Escape' }))
     act(() => {
@@ -161,7 +161,7 @@ describe('序号注记', () => {
      * 别处画 Ctrl),而 jsdom 的 UA 不是 mac —— 拿 ⌘ 当选择器就是让用例
      * 依赖跑在哪台机器上(与「不拿翻译过的 aria-label 当选择器」同一条判据)。
      */
-    expect(screen.getAllByText('1').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/(^|\+|⌥)1$/).length).toBeGreaterThan(0)
   })
 })
 

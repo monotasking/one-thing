@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '../Menu'
+import { Copy } from '../../components/icons'
 import { FocusScope } from '../../focus/FocusScope'
 import { focusTree } from '../../focus/registry'
 import { FocusDispatchHarness } from '../../test/focus-harness'
@@ -432,5 +435,53 @@ describe('Submenu 的落位', () => {
     expect(panel.style.left).toBe('300px')
     expect(panel.style.top).toBe('200px')
     spy.mockRestore()
+  })
+})
+
+const menuCss = `\n${readFileSync(path.join(__dirname, '../Menu.module.css'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '')}`
+const menuBlock = (selector: string) => menuCss.slice(menuCss.indexOf(`\n${selector}`) + 1).split('}')[0]
+
+describe('Menu 照 vega 的 DropdownMenu', () => {
+  it('行可带图标与快捷键;勾选项报 menuitemcheckbox;缩进那一行打标记', () => {
+    render(
+      <Menu x={10} y={10} onClose={() => {}} label="m">
+        <MenuSection inset>组</MenuSection>
+        <MenuItem icon={Copy} shortcut="⌘C" onClick={() => {}}>
+          复制
+        </MenuItem>
+        <MenuItem checkbox checked onClick={() => {}}>
+          状态栏
+        </MenuItem>
+        <MenuItem inset onClick={() => {}}>
+          粘贴
+        </MenuItem>
+      </Menu>,
+    )
+    const copy = screen.getByRole('menuitem', { name: /复制/ })
+    expect(copy.firstElementChild?.tagName.toLowerCase()).toBe('svg')
+    expect(copy.lastElementChild?.textContent).toBe('⌘C')
+    expect(screen.getByRole('menuitemcheckbox', { name: '状态栏' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menuitem', { name: '粘贴' }).hasAttribute('data-inset')).toBe(true)
+    expect(screen.getByText('组').hasAttribute('data-inset')).toBe(true)
+  })
+
+  it('行上下 6 左右 8、行高 20;勾钉在右 8 且让出 32;缩进 32;快捷键 12 号加宽字距浅色贴右', () => {
+    expect(menuBlock('.item {')).toMatch(/padding:\s*var\(--sp-1-5\) var\(--menu-item-pad-x\)/)
+    expect(menuBlock('.item {')).toMatch(/line-height:\s*var\(--ctl-lh\)/)
+    expect(menuBlock('.item:has(> .check) {')).toMatch(/padding-right:\s*var\(--sp-6\)/)
+    expect(menuBlock('.check {')).toMatch(/right:\s*var\(--sp-2\)/)
+    expect(menuBlock('.item[data-inset] {')).toMatch(/padding-left:\s*var\(--sp-6\)/)
+    expect(menuBlock('.shortcut {')).toMatch(/margin-left:\s*auto/)
+    expect(menuBlock('.shortcut {')).toMatch(/letter-spacing:\s*var\(--menu-shortcut-ls\)/)
+    expect(menuBlock('.shortcut {')).toMatch(/color:\s*var\(--text-3\)/)
+  })
+
+  it('组标签 12 号中等浅色上下 6;分隔线横跨面板内边距;最窄 128', () => {
+    expect(menuBlock('.section {')).toMatch(/font-size:\s*var\(--fs-micro\)/)
+    expect(menuBlock('.section {')).toMatch(/font-weight:\s*var\(--ctl-fw\)/)
+    expect(menuBlock('.section {')).toMatch(/padding:\s*var\(--sp-1-5\) var\(--menu-item-pad-x\)/)
+    expect(menuBlock('.sep {')).toMatch(/margin:\s*var\(--menu-sep-my\) calc\(var\(--menu-pad\) \* -1\)/)
+    const tokens = readFileSync(path.join(__dirname, '../../styles/tokens.css'), 'utf-8')
+    expect(tokens).toMatch(/--menu-w:\s*128px/)
   })
 })
