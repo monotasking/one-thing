@@ -1,3 +1,4 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, useState } from 'react'
 import { useAsyncPending, useMutation, useQuery } from '../../data/kernel'
 import type { TimerEntry, TimersBackend, TimerView } from '../../data/timers-backend'
@@ -15,6 +16,7 @@ import { StatusDot } from '../../ui/StatusDot'
 import { useCurrentSpaceId } from '../../workspace/current'
 import shared from './Settings.module.css'
 import s from './TimerPanel.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 扩展页「定时器」那只扩展的详情(10-26;登记在 `extension-panels.tsx`,数据层 `data/timers-backend.ts`)。按自动画的表单画不出来:
@@ -64,7 +66,7 @@ function TimerBody({ backend, spaceId, t }: { backend: TimersBackend; spaceId: s
   }
 
   if (!data) {
-    if (error) return <div className={s.feedback} role="alert">{`${t('timers.loadFailed')} · ${error}`}</div>
+    if (error) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('timers.loadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
     return phase === 'initial' ? <div className={shared.sectionNote} role="status">{t('timers.loading')}</div> : null
   }
   return (
@@ -191,7 +193,7 @@ function DraftForm({
         <DraftInput value={draft.timezone} onChange={(timezone) => setDraft({ ...draft, timezone })} testId="timer-form-timezone" placeholder={t('timers.timezoneLocal')} />
       </Field>
       {problem ? <div className={s.feedback} role="alert">{t(problem)}</div> : null}
-      {saveError && !problem ? <div className={s.feedback} role="alert">{`${t('timers.saveFailed')} · ${saveError}`}</div> : null}
+      {saveError && !problem ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('timers.saveFailed')}</AlertTitle><AlertDescription>{saveError}</AlertDescription></Alert> : null}
       <div className={s.formActions}>
         <Button disabled={saving} onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
         <AsyncButton variant="primary" action={backend.save} pendingKey={spaceId} pendingLabel={t('timers.saving')} data-testid="timer-save" onClick={() => void save()}>

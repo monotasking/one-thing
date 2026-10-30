@@ -1,3 +1,4 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, useMemo } from 'react'
 import { AGENT_RULE_KINDS, ruleUsableFor, type AgentRuleCard, type AgentRuleKind, type AgentRulesBackend } from '../../data/agent-rules-backend'
 import { agentRulesBackend } from '../../data/agent-rules-source'
@@ -17,6 +18,7 @@ import { useCurrentSpaceId } from '../../workspace/current'
 import { openFileAt } from '../viewer/open-target'
 import shared from './Settings.module.css'
 import s from './AgentRulesPanel.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 扩展页「对话规则」那只扩展的详情(10-26;登记在 `extension-panels.tsx`,数据层 `data/agent-rules-backend.ts`)。
@@ -56,7 +58,7 @@ function RulesBody({ backend, spaceId, t }: { backend: AgentRulesBackend; spaceI
   const files = useMemo(() => (data?.rules ?? []).filter((rule) => !rule.builtin), [data])
 
   if (!data) {
-    if (error) return <div className={s.feedback} role="alert">{`${t('agentRules.loadFailed')} · ${error}`}</div>
+    if (error) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('agentRules.loadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
     return phase === 'initial' ? <div className={shared.sectionNote} role="status">{t('agentRules.loading')}</div> : null
   }
   const desktop = canRunClientActions()
@@ -66,7 +68,7 @@ function RulesBody({ backend, spaceId, t }: { backend: AgentRulesBackend; spaceI
         {AGENT_RULE_KINDS.map((kind) => (
           <KindRow key={kind} backend={backend} kind={kind} active={data.active[kind]} rules={files} spaceId={spaceId} t={t} />
         ))}
-        {activateError ? <div className={s.feedback} role="alert">{`${t('agentRules.activateFailed')} · ${activateError}`}</div> : null}
+        {activateError ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('agentRules.activateFailed')}</AlertTitle><AlertDescription>{activateError}</AlertDescription></Alert> : null}
       </div>
 
       <div className={s.filesHead}>

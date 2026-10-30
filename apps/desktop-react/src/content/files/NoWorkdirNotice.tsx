@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { TriangleAlert } from '../../components/icons'
+import { Alert, AlertAction, AlertDescription } from '../../ui/Alert'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
-import { ButtonBase } from '../../ui/ButtonBase'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { Input } from '../../ui/Input'
 import { useInlineEdit } from '../../ui/inline-edit'
@@ -13,20 +13,14 @@ import { pickDirectoryNative } from '../../data/dialog-port'
 import s from '../FilesPanel.module.css'
 
 /**
- * 无工作目录告知条。**一条带子,不是一块面**:它说一句事实,并给出唯一那个
- * 能改变这件事实的动作。
+ * 无工作目录告知条:它说一句事实,并给出唯一那个能改变这件事实的动作。
  *
  * 「绑定…」先开**系统目录选择器**(`dialog` RPC 域,2026-09-24):挑到了直接绑;
  * 用户取消就什么都不做。这台宿主没有对话框(浏览器壳连的独立 server)才展开下面
  * 那一行路径输入 —— 后端 `updateWorkingDirectory` 本来收的就是一条路径。
  * 对话框挑的路径绑不上时也落到那一行:路径填好、错话跟在后面,改一个字就能重试。
  *
- * ── 两件库件量过之后**没有迁**(09-02 批 9d,逐条记规范修正)────────────────
- *  · 告知条 → `ui/Card`:**不迁**。量下来五处非零差,而且每一处都是语义差不是
- *    抄漏 —— 卡是 `flex-direction: column` + 四边 `--sp-3` 内边距 + `--r-2` 圆角 +
- *    四边边线 + `--surface-2` 底;这条带子是横排、定高 `--files-notice-h`、
- *    左右 `--sp-3` 上下 0、只有一条下边线、warn 8% 晕底。把它塞进卡里不是迁移,
- *    是把一条带子改画成一块面(这个文件头第一句话说的就是它不是一块面)。
+ * ── 绑定行的库件(09-02 批 9d / 批 10)───────────────────────────────────
  *  · 绑定行 → `ui/Field`:9d **不迁**、批 10 **迁了**。9d 记的三条(竖排 /
  *    必给可见标签 / 错误折行)说的都是库件当时缺的形;同一个缺口在
  *    WorkspaceOverview 与 AddModelRow 又各撞一次之后,编排裁定给库件开档:
@@ -105,18 +99,22 @@ export function NoWorkdirNotice({ sessionId, t }: { sessionId: string; t: TFn })
 
   if (!editing) {
     return (
-      <div className={s.notice} data-testid="files-no-workdir">
-        <TriangleAlert className={s.noticeIcon} strokeWidth={1.75} aria-hidden="true" />
-        <span className={s.noticeText}>{t('files.rootFallback')}</span>
-        {/*
-          * 没有当前会话就没有可绑的对象 —— 那时只说事实,不画一颗按不响的钮。连着的后端不许给没有工作目录的
-          * 会话后补一个时(新后端:那就是聊天会话,`canAddWorkdirLater`)同样只说事实。
-          */}
-        {sessionId && canAddWorkdirLater() && (
-          <ButtonBase className={s.noticeAction} onClick={() => void bind()}>
-            {t('files.bind')}
-          </ButtonBase>
-        )}
+      <div className={s.notice}>
+        <Alert role="status" data-testid="files-no-workdir">
+          <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+          <AlertDescription>{t('files.rootFallback')}</AlertDescription>
+          {/*
+            * 没有当前会话就没有可绑的对象 —— 那时只说事实,不画一颗按不响的钮。连着的后端不许给没有工作目录的
+            * 会话后补一个时(新后端:那就是聊天会话,`canAddWorkdirLater`)同样只说事实。
+            */}
+          {sessionId && canAddWorkdirLater() && (
+            <AlertAction>
+              <Button variant="link" size="sm" onClick={() => void bind()}>
+                {t('files.bind')}
+              </Button>
+            </AlertAction>
+          )}
+        </Alert>
       </div>
     )
   }

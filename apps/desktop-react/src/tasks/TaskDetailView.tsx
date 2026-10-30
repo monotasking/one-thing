@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft } from '../components/icons'
+import { ChevronLeft, CircleAlert } from '../components/icons'
 import { useAsyncPending, useMutation, useQuery } from '../data/kernel'
 import { taskEnded, type TaskDetail, type TaskStep, type TasksBackend } from '../data/tasks-backend'
 import { focusElement } from '../focus/target'
@@ -15,6 +15,7 @@ import { taskKindOf } from './task-kinds'
 import { eventSentence, statusKey, statusTone, stepKindKey, stepStateKey, stepStateTone, titleOf } from './task-words'
 import { useClockOf, useTimeOf } from './use-time-of'
 import s from './TasksPanel.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../ui/Alert'
 
 /**
  * **任务面的详情屏**(10-26;外壳在 `TasksPanel.tsx`)。从上到下:
@@ -53,7 +54,7 @@ export function TaskDetailView({ backend, jobId, onBack }: { backend: TasksBacke
       </div>
       <div className={s.body}>
         {!data && phase === 'initial' && !error ? <p className={s.none} role="status">{t('tasks.loading')}</p> : null}
-        {!data && error ? <div className={s.feedback} role="alert">{`${t('tasks.loadFailed')} · ${error}`}</div> : null}
+        {!data && error ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('tasks.loadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
         {data ? <DetailBody backend={backend} detail={data} t={t} /> : null}
       </div>
     </>
@@ -143,7 +144,7 @@ function Actions({ backend, detail, title, t }: { backend: TasksBackend; detail:
           </AsyncButton>
         ) : null}
       </div>
-      {error ? <div className={s.feedback} role="alert">{`${t('tasks.actionFailed')} · ${error}`}</div> : null}
+      {error ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('tasks.actionFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
     </>
   )
 }
@@ -168,7 +169,7 @@ function ConfirmBlock({ backend, detail, title, t }: { backend: TasksBackend; de
       <Field label={t('tasks.note')} help={t('tasks.noteHelp')}>
         <NoteBox value={note} onChange={setNote} />
       </Field>
-      {error ? <div className={s.feedback} role="alert">{`${t('tasks.actionFailed')} · ${error}`}</div> : null}
+      {error ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('tasks.actionFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
       <div className={s.actions}>
         <Button
           disabled={cancelling}

@@ -1,3 +1,4 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '../../data/kernel'
 import { TRANSLATE_REVIEW_KIND, type TranslateReviewBackend } from '../../data/translate-review-backend'
@@ -10,6 +11,7 @@ import { Input } from '../../ui/Input'
 import { TextArea } from '../../ui/TextArea'
 import type { TaskKindSpec, TaskStarterProps } from '../task-kinds'
 import s from './translate-review-task.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * **翻译审校**在任务面里的那一行(10-26;登记在 `../task-kinds.ts`,数据层 `data/translate-review-backend.ts`)。
@@ -52,7 +54,7 @@ function StarterBody({ backend, spaceId, onStarted, onCancel }: TaskStarterProps
       <Field label={t('translateReview.target')}>
         <TargetBox value={shownTarget} onChange={setTarget} />
       </Field>
-      {error ? <div className={s.error} role="alert">{`${t('translateReview.startFailed')} · ${error}`}</div> : null}
+      {error ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('translateReview.startFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
       <div className={s.actions}>
         <Button onClick={onCancel}>{t('common.cancel')}</Button>
         <AsyncButton

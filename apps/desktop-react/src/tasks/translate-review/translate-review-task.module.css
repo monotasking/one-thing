@@ -12,11 +12,6 @@
   gap: var(--sp-2);
 }
 
-.error {
-  font-size: var(--fs-meta);
-  color: var(--text-2);
-}
-
 .result {
   display: flex;
   flex-direction: column;

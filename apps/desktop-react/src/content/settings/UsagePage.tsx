@@ -1,3 +1,4 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { formatUsd } from '../../composer/transitions'
 import { useQueryHeld } from '../../data/kernel'
@@ -12,6 +13,7 @@ import { Tooltip } from '../../ui/Tooltip'
 import { Section } from './Section'
 import shared from './Settings.module.css'
 import s from './UsagePage.module.css'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 设置页「用量」(10-26;只有新后端有跨会话的用量读数,页表那一行 `nextOnly`;数据层 `data/usage-backend.ts`)。
@@ -76,10 +78,14 @@ function UsageBody({
         </div>
         {phase === 'initial' && !error && !data ? <div className={shared.sectionNote} role="status">{t('usage.loading')}</div> : null}
         {error ? (
-          <div className={s.feedback} role="alert">
-            <span>{`${t('usage.loadFailed')} · ${error}`}</span>
-            <Button disabled={inflight} onClick={() => void query.refetch()}>{t('usage.retry')}</Button>
-          </div>
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>{t('usage.loadFailed')}</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+            <AlertAction>
+              <Button disabled={inflight} onClick={() => void query.refetch()}>{t('usage.retry')}</Button>
+            </AlertAction>
+          </Alert>
         ) : null}
         {empty ? <div className={shared.sectionNote} data-testid="usage-empty">{t('usage.empty')}</div> : null}
         {data && !empty ? (

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from 'react'
-import { Pencil, Trash2 } from '../../components/icons'
+import { CircleAlert, Pencil, Trash2 } from '../../components/icons'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -33,6 +33,7 @@ import { useT, type MessageKey, type TFn } from '../../i18n'
 import { Section } from './Section'
 import s from './ConnectorsSettings.module.css'
 import type { MCPTransportType } from '@shared/mcp/types'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 设置页「连接器」(MCP 服务器)(2026-10-09,用户令「设置也增加 mcp(连接器)配置」)。
@@ -83,10 +84,14 @@ export function ConnectorsSettings() {
         <div className={s.feedback} role="status">{t('connectors.loading')}</div>
       ) : null}
       {error ? (
-        <div className={s.feedback} role="alert">
-          {t('connectors.loadFailed')} · {error}
-          <Button disabled={inflight} onClick={() => { void connectorsQuery.refetch() }}>{t('connectors.retry')}</Button>
-        </div>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>{t('connectors.loadFailed')}</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button disabled={inflight} onClick={() => { void connectorsQuery.refetch() }}>{t('connectors.retry')}</Button>
+          </AlertAction>
+        </Alert>
       ) : null}
 
       {rows && rows.length === 0 ? (

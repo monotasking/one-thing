@@ -37,6 +37,7 @@ import { browserBodyPhase, type BrowserBodyPhase } from './start-backdrop'
 import { browserRef } from './browser-ref'
 import { takeBrowserFocusRequest } from './focus-request'
 import s from './BrowserLeaf.module.css'
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 /**
  * **一格内嵌浏览器**(B2,方案 §2.2-4)。
@@ -310,7 +311,11 @@ export function BrowserLeaf({ id }: { id: string }) {
   if (!bridge) {
     return (
       <div className={s.leaf} data-testid="browser-leaf" data-tab-id={id} data-browser-state="no-host">
-        <p className={s.notice}>{t('browser.noHost')}</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t('browser.noHost')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       </div>
     )
   }
@@ -327,10 +332,16 @@ export function BrowserLeaf({ id }: { id: string }) {
   if (tabs.data && !row) {
     return (
       <div className={s.leaf} data-testid="browser-leaf" data-tab-id={id} data-browser-state="missing">
-        <p className={s.notice}>{t('browser.gone')}</p>
-        <Button onClick={() => closeBrowserLeaf(id)} data-testid="browser-gone-close">
-          {t('common.close')}
-        </Button>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t('browser.gone')}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button size="md" onClick={() => closeBrowserLeaf(id)} data-testid="browser-gone-close">
+              {t('common.close')}
+            </Button>
+          </EmptyContent>
+        </Empty>
       </div>
     )
   }

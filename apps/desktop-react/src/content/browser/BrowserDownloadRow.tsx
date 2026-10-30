@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { X } from '../../components/icons'
+import { Alert, AlertAction, AlertDescription } from '../../ui/Alert'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { IconButton } from '../../ui/IconButton'
 import { useT } from '../../i18n'
@@ -64,24 +65,33 @@ export function BrowserDownloadRow({ notice }: { notice: BrowserDownloadNotice }
         : t('browser.downloadFailed', { name: notice.filename })
 
   return (
-    <div className={s.row} data-testid="browser-download" data-download-state={notice.state}>
-      <span className={s.text}>{text}</span>
-      {notice.state === 'done' && (
-        <ButtonBase className={s.action} disabled={busy} onClick={reveal} data-testid="browser-download-reveal">
-          {t('browser.downloadReveal')}
-        </ButtonBase>
-      )}
-      {/* 定位没成:后端原话就地一句并陈,旧内容一像素不动(零 Toast)。 */}
-      {problem && <span className={s.problem}>{problem}</span>}
-      {notice.state !== 'started' && (
-        <IconButton
-          icon={X}
-          label={t('browser.downloadDismiss')}
-          size="xs"
-          onClick={() => dismissBrowserDownload(notice.tabId, notice.path)}
-          testId="browser-download-dismiss"
-        />
-      )}
+    <div className={s.row}>
+      <Alert role="status" data-testid="browser-download" data-download-state={notice.state}>
+        <AlertDescription>
+          {text}
+          {notice.state === 'done' && (
+            <>
+              {' '}
+              <ButtonBase className={s.inlineLink} disabled={busy} onClick={reveal} data-testid="browser-download-reveal">
+                {t('browser.downloadReveal')}
+              </ButtonBase>
+            </>
+          )}
+        </AlertDescription>
+        {/* 定位没成:后端原话就地一句并陈,旧内容一像素不动(零 Toast)。 */}
+        {problem && <AlertDescription>{problem}</AlertDescription>}
+        {notice.state !== 'started' && (
+          <AlertAction>
+            <IconButton
+              icon={X}
+              label={t('browser.downloadDismiss')}
+              size="xs"
+              onClick={() => dismissBrowserDownload(notice.tabId, notice.path)}
+              testId="browser-download-dismiss"
+            />
+          </AlertAction>
+        )}
+      </Alert>
     </div>
   )
 }

@@ -32,6 +32,7 @@ import { ChangeFileView } from './ChangeFileView'
 import { ChangeList } from './ChangeList'
 import { ChangesHeader } from './ChangesHeader'
 import s from './ChangesPanel.module.css'
+import { Alert, AlertAction, AlertDescription } from '../../ui/Alert'
 
 /**
  * **一份改动面**(「改动」面,正本 `apps/desktop-react/docs/changes-panel-2026-09.md`
@@ -301,13 +302,17 @@ export function ChangesPanel({ root }: { root: string }) {
            * 上一次读到的行留着,人至少还看得见刚才那一份。
            */}
           {status.error && (
-            <p className={s.notice} role="alert" data-testid="changes-error">
-              <TriangleAlert className={s.noticeIcon} strokeWidth={1.75} aria-hidden="true" />
-              <span className={s.noticeText}>{status.error}</span>
-              <Button size="sm" variant="outline" onClick={onRefresh}>
-                {t('diff.retry')}
-              </Button>
-            </p>
+            <div className={s.notice}>
+              <Alert variant="destructive" data-testid="changes-error">
+                <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+                <AlertDescription>{status.error}</AlertDescription>
+                <AlertAction>
+                  <Button size="sm" variant="outline" onClick={onRefresh}>
+                    {t('diff.retry')}
+                  </Button>
+                </AlertAction>
+              </Alert>
+            </div>
           )}
 
           {status.phase === 'initial' && !status.error ? (

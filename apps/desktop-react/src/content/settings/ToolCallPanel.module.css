@@ -6,11 +6,6 @@
   gap: var(--sp-3);
 }
 
-.feedback {
-  font-size: var(--fs-meta);
-  color: var(--text-2);
-}
-
 .block {
   border: var(--bw-1) solid var(--line-1);
   border-radius: var(--r-2);

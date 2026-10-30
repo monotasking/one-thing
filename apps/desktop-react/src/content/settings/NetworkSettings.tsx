@@ -1,5 +1,7 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, type ComponentProps } from 'react'
 import { Button } from '../../ui/Button'
+import { ButtonBase } from '../../ui/ButtonBase'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { HelpTip } from '../../ui/HelpTip'
 import { Input } from '../../ui/Input'
@@ -17,6 +19,7 @@ import {
 import { useT } from '../../i18n'
 import shared from './Settings.module.css'
 import s from './NetworkSettings.module.css'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 function ProxyInput(props: ComponentProps<typeof Input>) {
   const field = useFieldControlProps()
@@ -89,16 +92,25 @@ export function NetworkSettings() {
         {status}
       </div>
       {error ? (
-        <div className={s.feedback} role="alert">
-          {t('network.loadFailed')} · {error}
-          <Button disabled={inflight} onClick={() => { void networkSettingsQuery.refetch() }}>{t('network.retry')}</Button>
-        </div>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>{t('network.loadFailed')}</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button disabled={inflight} onClick={() => { void networkSettingsQuery.refetch() }}>{t('network.retry')}</Button>
+          </AlertAction>
+        </Alert>
       ) : null}
       {saving.error ? (
-        <div className={s.feedback} role="alert">
-          {saving.error}
-          <Button disabled={saving.pending || !!invalid} onClick={() => { void flushNetworkProxy() }}>{t('network.retrySave')}</Button>
-        </div>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>
+            {saving.error}{' '}
+            <ButtonBase className={s.inlineLink} disabled={saving.pending || !!invalid} onClick={() => { void flushNetworkProxy() }}>
+              {t('network.retrySave')}
+            </ButtonBase>
+          </AlertDescription>
+        </Alert>
       ) : null}
       <div className={s.actions}>
         <Button

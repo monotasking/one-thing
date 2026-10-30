@@ -18,6 +18,7 @@ import { ChangeMap } from './ChangeMap'
 import { splitPath } from './ChangeList'
 import type { GitChangedFile, GitFileText } from '../../data/changes-source'
 import s from './ChangesPanel.module.css'
+import { Alert, AlertAction, AlertDescription } from '../../ui/Alert'
 
 /**
  * **一个文件的整文件改动视图**(2026-09-13 批 ③-b 立;批⑤ 改成**自足**)。
@@ -245,13 +246,17 @@ export function ChangeFileView({ root, path, owner }: ChangeFileViewProps) {
 
         {/* 错误:一条通知行 + 后端原话 + 一颗重试。**旧内容不清**(律②)。 */}
         {snapshot.error && (
-          <p className={s.notice} role="alert" data-testid="changes-body-error">
-            <TriangleAlert className={s.noticeIcon} strokeWidth={1.75} aria-hidden="true" />
-            <span className={s.noticeText}>{snapshot.error}</span>
-            <Button size="sm" variant="outline" onClick={() => void fileQueryOf(root, path).refetch()}>
-              {t('diff.retry')}
-            </Button>
-          </p>
+          <div className={s.notice}>
+            <Alert variant="destructive" data-testid="changes-body-error">
+              <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
+              <AlertDescription>{snapshot.error}</AlertDescription>
+              <AlertAction>
+                <Button size="sm" variant="outline" onClick={() => void fileQueryOf(root, path).refetch()}>
+                  {t('diff.retry')}
+                </Button>
+              </AlertAction>
+            </Alert>
+          </div>
         )}
 
         {gone ? (

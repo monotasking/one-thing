@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus } from '../components/icons'
+import { ChevronLeft, ChevronRight, CircleAlert, Plus } from '../components/icons'
 import { useAsyncPending, useQuery } from '../data/kernel'
 import { taskEnded, type TaskCard, type TasksBackend } from '../data/tasks-backend'
 import { tasksBackend } from '../data/tasks-source'
@@ -21,6 +21,7 @@ import { showTasksScreen, useTasksView } from './tasks-view'
 import { useTimeOf } from './use-time-of'
 import s from './TasksPanel.module.css'
 import { Empty, EmptyHeader, EmptyTitle } from '../ui/Empty'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '../ui/Alert'
 
 /**
  * **任务面**(10-26;Dock 上「任务」那块瓦的内容,`stage/items.ts` 那一行 `nextOnly`)。数据层:任务 `data/tasks-backend.ts`、
@@ -141,10 +142,14 @@ function ListScreen({ backend }: { backend: TasksBackend }) {
       <div className={s.body}>
         {phase === 'initial' && !error && !data ? <p className={s.none} role="status">{t('tasks.loading')}</p> : null}
         {error ? (
-          <div className={s.feedback} role="alert">
-            <span>{`${t('tasks.loadFailed')} · ${error}`}</span>
-            <Button disabled={inflight} onClick={() => void query.refetch()}>{t('tasks.retry')}</Button>
-          </div>
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertTitle>{t('tasks.loadFailed')}</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+            <AlertAction>
+              <Button disabled={inflight} onClick={() => void query.refetch()}>{t('tasks.retry')}</Button>
+            </AlertAction>
+          </Alert>
         ) : null}
         {data && data.length === 0 ? (
           <Empty data-testid="tasks-empty">

@@ -1,3 +1,4 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, useState } from 'react'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Card } from '../../ui/Card'
@@ -33,6 +34,7 @@ import {
 import { MemoryTrend } from './MemoryTrend'
 import s from './MemoryPanel.module.css'
 import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
+import { Alert, AlertDescription } from '../../ui/Alert'
 
 /**
  * 内存面板(Dock 上的「内存」)。数据来自 `memory.report` 接口,与 `bun run memory:report` 相同。
@@ -105,8 +107,18 @@ export function MemoryPanel() {
       </header>
 
       <div className={s.body}>
-        {error ? <p className={s.error} role="alert">{t('memory.readFailed', { reason: error })}</p> : null}
-        {trim.error ? <p className={s.error} role="alert">{t('memory.releaseFailed', { reason: trim.error })}</p> : null}
+        {error ? (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertDescription>{t('memory.readFailed', { reason: error })}</AlertDescription>
+          </Alert>
+        ) : null}
+        {trim.error ? (
+          <Alert variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertDescription>{t('memory.releaseFailed', { reason: trim.error })}</AlertDescription>
+          </Alert>
+        ) : null}
 
         {!data ? (
           phase === 'initial' || !error ? <p className={s.none}>{t('memory.loading')}</p> : null

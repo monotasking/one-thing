@@ -11,7 +11,7 @@ import {
   type ToolCallSettingsFact,
   type ToolCallThinkingChoice,
 } from '../../data/next/tool-call-next'
-import { ChevronDown, ChevronRight } from '../../components/icons'
+import { ChevronDown, ChevronRight, CircleAlert } from '../../components/icons'
 import { useT, type TFn } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { ButtonBase } from '../../ui/ButtonBase'
@@ -20,6 +20,7 @@ import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
 import shared from './Settings.module.css'
 import s from './ToolCallPanel.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 「工具调用模型」扩展的详情面(登记在 `extension-panels.tsx`)。
@@ -107,13 +108,13 @@ export function ToolCallPanel() {
   }, [facts, saving, spaceId])
 
   if (facts === null) {
-    if (error !== null) return <div className={shared.sectionNote} role="alert">{`${t('toolCall.loadFailed')} · ${error}`}</div>
+    if (error !== null) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('toolCall.loadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
     return <div className={shared.sectionNote} role="status">{t('toolCall.loading')}</div>
   }
 
   return (
     <div className={s.panel} data-testid="tool-call-panel">
-      {error !== null ? <div className={s.feedback} role="alert">{`${t('toolCall.saveFailed')} · ${error}`}</div> : null}
+      {error !== null ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('toolCall.saveFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
       <DefaultsBlock facts={facts} saving={saving} t={t} save={saveDefaults} />
       <ConsumersBlock facts={facts} saving={saving} t={t} open={open} setOpen={setOpen} save={saveConsumer} />
     </div>

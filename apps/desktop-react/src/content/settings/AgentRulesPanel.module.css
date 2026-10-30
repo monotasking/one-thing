@@ -20,11 +20,6 @@
   width: var(--agent-rules-select-w);
 }
 
-.feedback {
-  font-size: var(--fs-meta);
-  color: var(--text-2);
-}
-
 .filesHead {
   display: flex;
   align-items: center;

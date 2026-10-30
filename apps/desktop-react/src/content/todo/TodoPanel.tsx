@@ -9,6 +9,7 @@ import {
   type TodoNoteSummary,
 } from '../../data/todo-source'
 import { FocusScope } from '../../focus/FocusScope'
+import { CircleAlert } from '../../components/icons'
 import { useT } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { useScrollMemory } from '../../ui/scroll-memory'
@@ -20,6 +21,7 @@ import { TodoDocView } from './TodoDocView'
 import { TodoHeader } from './TodoHeader'
 import { todoScrollPorts, useTodoEditorDocument } from './todo-document'
 import s from './TodoPanel.module.css'
+import { Alert, AlertAction, AlertTitle } from '../../ui/Alert'
 
 /** 这块面的内容引用(头要它;瓦 id 的唯一产地是 `stage/items.ts`,这里只是拼一个 ref)。 */
 const TODO_PANEL_REF = { kind: PANEL_KIND, key: 'todo' } as const
@@ -84,10 +86,15 @@ export function TodoPanel() {
         {({ scopeProps }) => (
           <div {...scopeProps} className={s.main} tabIndex={-1} data-focus-ring="none">
             {notes.error && (
-              <p className={s.notice}>
-                {t('todo.readFailed')}{' '}
-                <Button size="sm" onClick={() => void todoNotesQuery.refetch()}>{t('todo.retry')}</Button>
-              </p>
+              <div className={s.notice}>
+                <Alert variant="destructive">
+                  <CircleAlert aria-hidden="true" />
+                  <AlertTitle>{t('todo.readFailed')}</AlertTitle>
+                  <AlertAction>
+                    <Button size="sm" onClick={() => void todoNotesQuery.refetch()}>{t('todo.retry')}</Button>
+                  </AlertAction>
+                </Alert>
+              </div>
             )}
 
             {notes.data && list.length === 0 && (
@@ -117,10 +124,13 @@ function NoteBody({ note }: { note: TodoNoteSummary }) {
   return (
     <div ref={scrollRef} className={s.body} onScroll={onScroll} data-todo-body="">
       {error && !document && (
-        <p className={s.notice}>
-          {t('todo.readFailed')}{' '}
-          <Button size="sm" onClick={() => void todoDocumentFamily.get(ref).refetch()}>{t('todo.retry')}</Button>
-        </p>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>{t('todo.readFailed')}</AlertTitle>
+          <AlertAction>
+            <Button size="sm" onClick={() => void todoDocumentFamily.get(ref).refetch()}>{t('todo.retry')}</Button>
+          </AlertAction>
+        </Alert>
       )}
       {document && (
         <TodoDocView document={document} density="panel" owner={todoNoteViewKey(note.id)} reveal={reveal} onRevealed={consumeReveal} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from '../../components/icons'
+import { ChevronLeft, ChevronRight, CircleAlert } from '../../components/icons'
 import { useAsyncPending, useQuery } from '../../data/kernel'
 import {
   settingKey,
@@ -28,6 +28,7 @@ import { SettingsSchemaForm } from './SettingsSchemaForm'
 import { settingsFieldsOf, type SchemaProperty, type SettingsFieldWords } from './settings-schema-fields'
 import shared from './Settings.module.css'
 import s from './ExtensionsPage.module.css'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 设置页「扩展」(S4-c,新页;只有新后端有,页表那一行 `nextOnly`)。
@@ -175,10 +176,14 @@ function ExtensionList({ backend, onOpen, focusId }: { backend: ExtensionsBacken
         <div className={s.feedback} role="status">{t('extensions.loading')}</div>
       ) : null}
       {error ? (
-        <div className={s.feedback} role="alert">
-          {`${t('extensions.loadFailed')} · ${error}`}
-          <Button disabled={inflight} onClick={() => void rowsQuery.refetch()}>{t('extensions.retry')}</Button>
-        </div>
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>{t('extensions.loadFailed')}</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button disabled={inflight} onClick={() => void rowsQuery.refetch()}>{t('extensions.retry')}</Button>
+          </AlertAction>
+        </Alert>
       ) : null}
       {data && rows.length === 0 ? (
         <Empty variant="outline">
@@ -402,7 +407,7 @@ function SectionForm({
     [backend, row.id, scope, spaceId],
   )
 
-  if (error && !data) return <div className={s.feedback} role="alert">{`${t('extensions.settingsLoadFailed')} · ${error}`}</div>
+  if (error && !data) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('extensions.settingsLoadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
   if (!data) return null
   if (fields.length === 0) return <div className={shared.sectionNote}>{t('extensions.nothingToSet')}</div>
   return <SettingsSchemaForm fields={fields} value={data.value} source={backend.patchSetting} pendingKeyOf={(key) => settingKey(row.id, key)} commit={commit} />

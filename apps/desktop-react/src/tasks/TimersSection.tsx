@@ -1,3 +1,4 @@
+import { CircleAlert } from '../components/icons'
 import { useEffect } from 'react'
 import { useQuery } from '../data/kernel'
 import type { TimersBackend, TimerView } from '../data/timers-backend'
@@ -9,6 +10,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } f
 import { StatusDot } from '../ui/StatusDot'
 import { useTimeOf } from './use-time-of'
 import s from './TasksPanel.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../ui/Alert'
 
 /**
  * 任务面列表屏最下面那一节「定时」(10-26;数据层 `data/timers-backend.ts`)。每条:名字、什么时候到点(那一串写法)、下次几点、
@@ -38,7 +40,7 @@ function TimersBody({ backend, spaceId }: { backend: TimersBackend; spaceId: str
           {t('tasks.manageTimers')}
         </Button>
       </div>
-      {error && !data ? <div className={s.feedback} role="alert">{`${t('tasks.timersFailed')} · ${error}`}</div> : null}
+      {error && !data ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('tasks.timersFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
       {data && data.length === 0 ? <p className={s.noneInline}>{t('tasks.timersEmpty')}</p> : null}
       {data && data.length > 0 ? (
         <ItemGroup>

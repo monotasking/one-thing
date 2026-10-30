@@ -80,6 +80,15 @@
   --empty-desc-fs: var(--ctl-fs);
   --empty-desc-lh: 1.625;
   --link-underline-offset: 4px;
+  --alert-px: var(--sp-4);
+  --alert-py: var(--sp-3);
+  --alert-row-gap: 2px;
+  --alert-col-gap: var(--item-gap-sm);
+  --alert-lh: 1.4286;
+  --alert-action-room: 72px;
+  --alert-action-top: 10px;
+  --alert-action-right: var(--sp-3);
+  --alert-link-offset: 3px;
   --elev-ctl: 0 1px 2px 0 rgba(43, 42, 38, 0.05);
   --elev-pop: 0 4px 6px -1px rgba(43, 42, 38, 0.1), 0 2px 4px -2px rgba(43, 42, 38, 0.1);
   --elev-modal: none;
@@ -1837,8 +1846,6 @@
    * 选中 = 底色,打开 = 圆点。W5-b 从 `--files-open-dot` 改成不带面名的名字 ——
    * 它现在有两个消费面(文件树行、会话行),值一个像素没动。 */
   --open-dot: 5px;
-  /* 无工作目录告知条的一格身量(它是一条带子,不是一块面)。 */
-  --files-notice-h: 22px;
   /* 懒展开时那两条骨架短横:高 9,两条不等长才读成「一段还没到的内容」。 */
   --files-skel-h: 9px;
   --files-skel-w1: 62%;

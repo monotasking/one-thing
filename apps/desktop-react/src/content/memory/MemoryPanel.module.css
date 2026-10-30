@@ -57,12 +57,6 @@
   color: var(--text-3);
 }
 
-.error {
-  margin: 0;
-  font-size: var(--fs-meta);
-  color: var(--danger);
-}
-
 .meta {
   margin: 0;
   font-size: var(--fs-meta);

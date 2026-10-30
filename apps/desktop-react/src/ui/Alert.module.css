@@ -1,0 +1,79 @@
+.alert {
+  position: relative;
+  display: grid;
+  row-gap: var(--alert-row-gap);
+  width: 100%;
+  padding: var(--alert-py) var(--alert-px);
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: var(--ctl-fs);
+  line-height: var(--alert-lh);
+  text-align: left;
+}
+
+.alert:has(> .action) {
+  padding-right: var(--alert-action-room);
+}
+
+.alert:has(> svg) {
+  grid-template-columns: auto 1fr;
+  column-gap: var(--alert-col-gap);
+}
+
+.alert > svg {
+  grid-row: span 2;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: currentColor;
+  transform: translateY(var(--item-media-nudge));
+}
+
+.alert:has(> svg) > .title {
+  grid-column-start: 2;
+}
+
+.alert[data-variant='destructive'] {
+  color: var(--danger);
+}
+
+.alert[data-variant='destructive'] > .description {
+  color: color-mix(in srgb, var(--danger) 90%, transparent);
+}
+
+.title {
+  font-weight: var(--ctl-fw);
+}
+
+.description {
+  font-size: var(--ctl-fs);
+  color: var(--text-3);
+  text-wrap: pretty;
+}
+
+.description p {
+  margin: 0;
+}
+
+.description p:not(:last-child) {
+  margin-bottom: var(--sp-4);
+}
+
+.title a,
+.description a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--alert-link-offset);
+}
+
+.title a:hover,
+.description a:hover {
+  color: var(--text-1);
+}
+
+.action {
+  position: absolute;
+  top: var(--alert-action-top);
+  right: var(--alert-action-right);
+}

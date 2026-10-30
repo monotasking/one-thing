@@ -22,3 +22,13 @@
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
+
+.inlineLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--alert-link-offset);
+}
+
+.inlineLink:hover:not(:disabled) {
+  color: var(--text-1);
+}

@@ -1,3 +1,4 @@
+import { CircleAlert } from '../../components/icons'
 import { useEffect, useMemo, useState } from 'react'
 import { useAsyncPending, useMutation, useQuery } from '../../data/kernel'
 import type { WechatBackend, WechatTicket, WechatView } from '../../data/wechat-backend'
@@ -14,6 +15,7 @@ import { Switch } from '../../ui/Switch'
 import { useWorkspaceViews } from '../../workspace/store'
 import shared from './Settings.module.css'
 import s from './WechatPanel.module.css'
+import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
 /**
  * 扩展页「微信」那只扩展的详情(10-26;登记在 `extension-panels.tsx`,数据层 `data/wechat-backend.ts`)。
@@ -46,7 +48,7 @@ function WechatBody({ backend, t }: { backend: WechatBackend; t: TFn }) {
     void ticketQuery.ensure()
   }, [status, ticketQuery])
   if (!data) {
-    if (error) return <div className={s.feedback} role="alert">{`${t('wechat.loadFailed')} · ${error}`}</div>
+    if (error) return <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('wechat.loadFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
     return phase === 'initial' ? <div className={shared.sectionNote} role="status">{t('wechat.loading')}</div> : null
   }
   return (
@@ -130,7 +132,7 @@ function SignIn({ backend, ticket, error, t }: { backend: WechatBackend; ticket:
           {t(ticket ? 'wechat.newCode' : 'wechat.signIn')}
         </AsyncButton>
       </div>
-      {error ? <div className={s.feedback} role="alert">{`${t('wechat.codeFailed')} · ${error}`}</div> : null}
+      {error ? <Alert variant="destructive"><CircleAlert aria-hidden="true" /><AlertTitle>{t('wechat.codeFailed')}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
       {ticket && !expired ? (
         <div className={s.qrRow} data-testid="wechat-qr">
           <QrCode value={ticket.qrcode} label={t('wechat.qrLabel')} testId="wechat-qr-code" />

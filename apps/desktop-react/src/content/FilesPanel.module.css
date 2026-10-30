@@ -127,56 +127,12 @@
 }
 
 /* ── 告知条:没绑工作目录 ─────────────────────────────────────────────── */
-/*
- * warn 的**晕底**而不是实色:它是一句提醒,不是一次报错 —— 实色会在一屏安静的
- * 树上炸出一条横杠。8% 是「看得见但不喊」的那一档。
- */
 .notice {
   flex: none;
-  height: var(--files-notice-h);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-3);
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
-  border-bottom: var(--bw-1) solid var(--line-1);
-}
-
-.noticeIcon {
-  flex: none;
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-  color: var(--warn);
-}
-
-/* 这一行里唯一的弯腰件。 */
-.noticeText {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-nano);
-  color: var(--text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.noticeAction {
-  flex: none;
-  background: none;
-  padding: 0;
-  font-size: var(--fs-nano);
-  font-weight: 600;
-  color: var(--accent-deep);
-  border-radius: var(--r-1);
-}
-
-.noticeAction:hover {
-  text-decoration: underline;
+  padding: var(--sp-2) var(--sp-2) 0;
 }
 
 /*
- * 输入行:它比告知条高一档(装得下一个输入框),所以它不吃 --files-notice-h。
- *
  * **横排那一层归 `ui/Field` 的 `layout="inline"` 档**(09-02 批 10):
  * display / align-items / flex-wrap / gap 四条由库件给(常规档 gap 逐字仍是
  * --sp-2),这里只留下这条带子自己的皮肤 —— 不参与伸缩、内边距、warn 8% 的晕底、
@@ -391,7 +347,6 @@
 .more:focus-visible {
   opacity: 1;
 }
-
 
 /* ── 三种「还没有内容」──────────────────────────────────────────────── */
 /* 骨架:两条不等长的短横。它们**各占一整行**,理由写在文件头那条硬约束里。 */

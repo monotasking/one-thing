@@ -78,20 +78,6 @@
   text-overflow: ellipsis;
 }
 
-/* 两句降级文案(没有宿主 / 找不到这一页)。居中一句话 + 至多一颗钮。 */
-.notice {
-  margin: auto;
-  padding: var(--sp-4);
-  max-width: 40ch;
-  text-align: center;
-  font-size: var(--fs-meta);
-  color: var(--text-3);
-}
-
-.notice + * {
-  margin: 0 auto auto;
-}
-
 /*
  * 身份丸(B3-b)。**读数不是控件** —— 它说「这一格 tab 跑在哪个身份上」,
  * 换身份是 ⋯ 那张表里的一条动作。所以它不是按钮:没有 hover 态、不进 Tab 序。

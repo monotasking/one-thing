@@ -97,37 +97,9 @@
 }
 
 /* ── 通知行(错误)───────────────────────────────────────────────────── */
-/*
- * danger 的**晕底**而不是实色:一条实色横杠会在一屏安静的列表上炸开。
- * 8% 是「看得见但不喊」的那一档(与文件面那条告知条同一个配方,换一枚色)。
- */
 .notice {
   flex: none;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-  border-bottom: var(--bw-1) solid var(--line-1);
-}
-
-.noticeIcon {
-  flex: none;
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-  color: var(--danger);
-}
-
-/* 这一行里唯一的弯腰件。后端原话可能很长,而它是**数据**,不折行只截断。 */
-.noticeText {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-micro);
-  color: var(--text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: var(--sp-2) var(--sp-2) 0;
 }
 
 /* ── 两种空态(不是仓库 / 干净)────────────────────────────────────────── */
@@ -566,4 +538,3 @@
  * 屏外**真的**不排版:按 hunk 包盒时,一个三百行的 hunk 只要有一行在视口里,整块
  * 三百行都得排。解药撤了,病历留着 —— dpr-2 缝数由 `gate:changes` 每次量一遍。
  */
-
