@@ -6,6 +6,7 @@ import { useT, type TFn } from '../../i18n'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { useConfirm } from '../../ui/Dialog'
 import { HelpTip } from '../../ui/HelpTip'
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '../../ui/Item'
 import { QrCode } from '../../ui/QrCode'
 import { Select } from '../../ui/Select'
 import { StatusDot } from '../../ui/StatusDot'
@@ -177,11 +178,11 @@ function Allowlist({ backend, view, t }: { backend: WechatBackend; view: WechatV
       {view.allowlist.length === 0 ? (
         <div className={shared.sectionNote} data-testid="wechat-allowlist-empty">{t('wechat.allowlistEmpty')}</div>
       ) : (
-        <div className={s.list} data-testid="wechat-allowlist">
+        <ItemGroup data-testid="wechat-allowlist">
           {view.allowlist.map((id) => (
             <ContactRow key={id} backend={backend} id={id} t={t} />
           ))}
-        </div>
+        </ItemGroup>
       )}
     </div>
   )
@@ -189,11 +190,15 @@ function Allowlist({ backend, view, t }: { backend: WechatBackend; view: WechatV
 
 function ContactRow({ backend, id, t }: { backend: WechatBackend; id: string; t: TFn }) {
   return (
-    <div className={s.row} data-testid="wechat-contact" data-contact={id}>
-      <span className={s.contact}>{id}</span>
-      <AsyncButton variant="ghost" action={backend.removeContact} pendingKey={id} pendingLabel={t('wechat.removing')} onClick={() => void backend.removeContact.run(id)}>
-        {t('wechat.remove')}
-      </AsyncButton>
-    </div>
+    <Item variant="outline" size="sm" data-testid="wechat-contact" data-contact={id}>
+      <ItemContent>
+        <ItemTitle className={s.contact}>{id}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <AsyncButton action={backend.removeContact} pendingKey={id} pendingLabel={t('wechat.removing')} onClick={() => void backend.removeContact.run(id)}>
+          {t('wechat.remove')}
+        </AsyncButton>
+      </ItemActions>
+    </Item>
   )
 }

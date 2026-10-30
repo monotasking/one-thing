@@ -1,64 +1,8 @@
 /*
  * 设置页「连接器」(MCP)那一页(2026-10-09)。
  *
- * 行形**不在这里**:一行连接器用的是设置页自己那份 `Settings.module.css` 的 `.settingRow` 一族
- * (左边是它是什么,右边是关于它的那几个决定)。这里只有它多出来的几样:一列行的间距、
- * 行左半边「状态点 + 两行字」的排法、右半边几颗控件的排法、行底下那一行反馈、对话框里的表单列。
- *
  * 颜色纪律:零字面色值;状态色只在 `ui/StatusDot` 那一点上,不换底。
  */
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
-/* 一行 = 结构行 + 可能跟在底下的一行反馈(错误 / 要登录)。 */
-.row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.identity {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-/* 名字与摘要:单行截断,不换行(挤压纪律:结构行只截断)。 */
-.text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-shrink: 0;
-}
-
-/*
- * 行底下那一格「调用前先问我」(S4-c,只在这一套后端有这一格时画):左边一句、右边一只开关,与上面那一行同一个横排形。
- * 左缘让过状态点那一格,与名字同一条起笔线(点的宽度 + 点与字之间那一格 gap,都是 token)。
- */
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  padding-left: calc(var(--status-dot-sm) + var(--sp-2));
-}
 
 .optionLabel {
   min-width: 0;

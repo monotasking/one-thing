@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { useConfirm } from '../../ui/Dialog'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { Input } from '../../ui/Input'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../../ui/Item'
 import { StatusDot } from '../../ui/StatusDot'
 import { useCurrentSpaceId } from '../../workspace/current'
 import shared from './Settings.module.css'
@@ -69,10 +70,14 @@ function TimerBody({ backend, spaceId, t }: { backend: TimersBackend; spaceId: s
     <div className={s.panel} data-testid="timer-panel">
       {data.length === 0 && !draft ? <div className={shared.sectionNote}>{t('timers.empty')}</div> : null}
       {data.length > 0 ? (
-        <div className={s.list}>
+        <ItemGroup>
           {data.map((timer) =>
             draft?.original === timer.id ? (
-              <DraftForm key={timer.id} backend={backend} spaceId={spaceId} draft={draft} setDraft={setDraft} taken={data.map((one) => one.id)} write={write} t={t} />
+              <Item key={timer.id} variant="outline" size="sm">
+                <ItemContent>
+                  <DraftForm backend={backend} spaceId={spaceId} draft={draft} setDraft={setDraft} taken={data.map((one) => one.id)} write={write} t={t} />
+                </ItemContent>
+              </Item>
             ) : (
               <TimerRow
                 key={timer.id}
@@ -84,12 +89,14 @@ function TimerBody({ backend, spaceId, t }: { backend: TimersBackend; spaceId: s
               />
             ),
           )}
-        </div>
+        </ItemGroup>
       ) : null}
       {draft?.original === null ? (
-        <div className={s.list}>
-          <DraftForm backend={backend} spaceId={spaceId} draft={draft} setDraft={setDraft} taken={data.map((one) => one.id)} write={write} t={t} />
-        </div>
+        <Item variant="outline" size="sm">
+          <ItemContent>
+            <DraftForm backend={backend} spaceId={spaceId} draft={draft} setDraft={setDraft} taken={data.map((one) => one.id)} write={write} t={t} />
+          </ItemContent>
+        </Item>
       ) : null}
       {draft === null ? (
         <div>
@@ -107,20 +114,22 @@ function TimerRow({ timer, t, onEdit, onRemove, busy }: { timer: TimerView; t: T
   const when = timer.nextAt !== null ? t('tasks.nextAt', { time: timeOf(timer.nextAt) }) : timer.problems.length > 0 ? null : t('tasks.noNext')
   const meta = [timer.cron, timer.timezone, when, timer.workflowTitle !== null ? t('tasks.startsTask', { title: timer.workflowTitle || t('tasks.untitled') }) : null].filter(Boolean).join(' · ')
   return (
-    <div className={s.row} data-testid="timer-entry" data-timer-id={timer.id}>
-      <StatusDot tone={timer.problems.length > 0 ? 'warn' : timer.nextAt !== null ? 'ok' : 'off'} size="sm" />
-      <div className={s.text}>
-        <span className={s.name}>{timer.id}</span>
-        <span className={s.meta} data-testid="timer-entry-meta">{meta}</span>
+    <Item variant="outline" size="sm" data-testid="timer-entry" data-timer-id={timer.id}>
+      <ItemMedia variant="icon">
+        <StatusDot tone={timer.problems.length > 0 ? 'warn' : timer.nextAt !== null ? 'ok' : 'off'} size="sm" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{timer.id}</ItemTitle>
+        <ItemDescription data-testid="timer-entry-meta">{meta}</ItemDescription>
         {timer.problems.map((problem) => (
-          <span key={problem} className={s.meta} data-testid="timer-entry-problem">{problem}</span>
+          <ItemDescription key={problem} data-testid="timer-entry-problem">{problem}</ItemDescription>
         ))}
-      </div>
-      <div className={s.actions}>
-        <Button variant="ghost" disabled={busy} data-testid="timer-edit" onClick={onEdit}>{t('timers.edit')}</Button>
-        <Button variant="ghost" disabled={busy} data-testid="timer-remove" onClick={onRemove}>{t('timers.remove')}</Button>
-      </div>
-    </div>
+      </ItemContent>
+      <ItemActions>
+        <Button disabled={busy} data-testid="timer-edit" onClick={onEdit}>{t('timers.edit')}</Button>
+        <Button disabled={busy} data-testid="timer-remove" onClick={onRemove}>{t('timers.remove')}</Button>
+      </ItemActions>
+    </Item>
   )
 }
 

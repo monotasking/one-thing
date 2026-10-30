@@ -2,6 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import { useStageStore } from '../../stage/store'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { HelpTip } from '../../ui/HelpTip'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
 import { Switch } from '../../ui/Switch'
 import { Tooltip } from '../../ui/Tooltip'
 import { splitPath } from '../../ui/PathText'
@@ -135,7 +136,7 @@ function GroupFrame({ name, action, children }: { name: ReactNode; action?: Reac
         {name}
         {action}
       </div>
-      <div className={s.rows}>{children}</div>
+      <ItemGroup>{children}</ItemGroup>
     </section>
   )
 }
@@ -197,21 +198,27 @@ function GrantRow({
   const resource = resourceLine(grant.pattern)
   const scope = t(grant.scope === 'session' ? 'permissions.scopeSession' : 'permissions.scopeWorkspace')
   return (
-    <div className={s.row} data-grant-id={grant.id}>
-      <span className={s.effect}>{effect}</span>
-      <span className={s.resource}>{resource}</span>
-      <span className={s.meta}>{`${scope} · ${dateOf(grant.createdAt)}`}</span>
-      <AsyncButton variant="ghost"
-        action={revokeGrantMutation}
-        // 逐格忙态(律③):撤这一条不禁掉别的行。
-        pendingKey={revokeKey(grant.id)}
-        pendingLabel={t('permissions.revoking')}
-        aria-label={t('permissions.revokeOne', { what: `${effect} ${resource}`.trim() })}
-        onClick={() => void revokeGrantMutation.run(grant.id)}
-      >
-        {t('permissions.revoke')}
-      </AsyncButton>
-    </div>
+    <Item variant="outline" size="sm" data-grant-id={grant.id}>
+      <ItemContent>
+        <ItemTitle>{effect}</ItemTitle>
+        <ItemDescription className={s.resource}>{resource}</ItemDescription>
+      </ItemContent>
+      <ItemContent>
+        <ItemDescription className={s.meta}>{`${scope} · ${dateOf(grant.createdAt)}`}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <AsyncButton
+          action={revokeGrantMutation}
+          // 逐格忙态(律③):撤这一条不禁掉别的行。
+          pendingKey={revokeKey(grant.id)}
+          pendingLabel={t('permissions.revoking')}
+          aria-label={t('permissions.revokeOne', { what: `${effect} ${resource}`.trim() })}
+          onClick={() => void revokeGrantMutation.run(grant.id)}
+        >
+          {t('permissions.revoke')}
+        </AsyncButton>
+      </ItemActions>
+    </Item>
   )
 }
 
@@ -253,19 +260,23 @@ function CommandRuleGroupView({ t, group, slot }: { t: TFn; group: CommandRuleGr
       }
     >
       {group.classes.map((cls) => (
-        <div key={cls} className={s.row} data-command-rule={cls}>
-          <span className={s.command}>{cls}</span>
-          <AsyncButton variant="ghost"
-            action={slot.removeRule}
-            pendingKey={commandRuleKey(group.workdir, cls)}
-            pendingLabel={t('permissions.revoking')}
-            aria-label={t('permissions.ruleRemoveOf', { what: cls, dir: group.workdir })}
-            data-testid="command-rule-remove"
-            onClick={() => void slot.removeRule.run({ workdir: group.workdir, cls })}
-          >
-            {t('permissions.ruleRemove')}
-          </AsyncButton>
-        </div>
+        <Item key={cls} variant="outline" size="sm" data-command-rule={cls}>
+          <ItemContent>
+            <ItemTitle className={s.command}>{cls}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <AsyncButton
+              action={slot.removeRule}
+              pendingKey={commandRuleKey(group.workdir, cls)}
+              pendingLabel={t('permissions.revoking')}
+              aria-label={t('permissions.ruleRemoveOf', { what: cls, dir: group.workdir })}
+              data-testid="command-rule-remove"
+              onClick={() => void slot.removeRule.run({ workdir: group.workdir, cls })}
+            >
+              {t('permissions.ruleRemove')}
+            </AsyncButton>
+          </ItemActions>
+        </Item>
       ))}
     </GroupFrame>
   )
@@ -286,23 +297,27 @@ function AutoConnectorsSection({ slot }: { slot: AutoConnectorsSlot }) {
       {rows.length === 0 ? (
         phase === 'initial' ? null : <div className={s.empty}>{t('permissions.connectorsEmpty')}</div>
       ) : (
-        rows.map((row) => (
-          <div key={row.id} className={shared.settingRow} data-testid="auto-connector" data-connector-id={row.id}>
-            <div className={s.text}>
-              <div className={shared.settingRowLabel}>{row.name}</div>
-            </div>
-            <AsyncButton variant="ghost"
-              action={slot.askAgain}
-              pendingKey={row.id}
-              pendingLabel={t('permissions.saving')}
-              aria-label={t('permissions.askAgainOf', { name: row.name })}
-              data-testid="auto-connector-ask"
-              onClick={() => void slot.askAgain.run(row.id)}
-            >
-              {t('permissions.askAgain')}
-            </AsyncButton>
-          </div>
-        ))
+        <ItemGroup>
+          {rows.map((row) => (
+            <Item key={row.id} variant="outline" size="sm" data-testid="auto-connector" data-connector-id={row.id}>
+              <ItemContent>
+                <ItemTitle>{row.name}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <AsyncButton
+                  action={slot.askAgain}
+                  pendingKey={row.id}
+                  pendingLabel={t('permissions.saving')}
+                  aria-label={t('permissions.askAgainOf', { name: row.name })}
+                  data-testid="auto-connector-ask"
+                  onClick={() => void slot.askAgain.run(row.id)}
+                >
+                  {t('permissions.askAgain')}
+                </AsyncButton>
+              </ItemActions>
+            </Item>
+          ))}
+        </ItemGroup>
       )}
     </Section>
   )

@@ -9,6 +9,7 @@ import { notify } from '../../services/notify'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { HelpTip } from '../../ui/HelpTip'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
 import { PathText } from '../../ui/PathText'
 import { Select } from '../../ui/Select'
 import { StatusDot } from '../../ui/StatusDot'
@@ -90,11 +91,11 @@ function RulesBody({ backend, spaceId, t }: { backend: AgentRulesBackend; spaceI
       {files.length === 0 ? (
         <div className={shared.sectionNote} data-testid="agent-rules-empty">{t('agentRules.empty')}</div>
       ) : (
-        <div className={s.list}>
+        <ItemGroup>
           {files.map((rule) => (
             <RuleRow key={rule.name} rule={rule} desktop={desktop} t={t} />
           ))}
-        </div>
+        </ItemGroup>
       )}
     </div>
   )
@@ -142,10 +143,10 @@ function RuleRow({ rule, desktop, t }: { rule: AgentRuleCard; desktop: boolean; 
   const meta = [t('agentRules.usedFor', { kinds }), rule.modelId ? t('agentRules.model', { model: rule.modelId }) : null].filter(Boolean).join(' · ')
   const file = rule.file
   return (
-    <div className={s.row} data-testid="agent-rule" data-rule={rule.name}>
-      <div className={s.text}>
-        <span className={s.name}>{rule.name}</span>
-        <span className={s.meta}>{meta}</span>
+    <Item variant="outline" size="sm" data-testid="agent-rule" data-rule={rule.name}>
+      <ItemContent>
+        <ItemTitle>{rule.name}</ItemTitle>
+        <ItemDescription>{meta}</ItemDescription>
         {rule.problems.map((problem) => (
           <span key={problem} className={s.problem} data-testid="agent-rule-problem">
             <StatusDot tone="warn" size="sm" />
@@ -158,16 +159,16 @@ function RuleRow({ rule, desktop, t }: { rule: AgentRuleCard; desktop: boolean; 
             <span className={s.problemText}>{t('agentRules.unknownTools', { tools: rule.unknown.join(t('agentRules.listSep')) })}</span>
           </span>
         ) : null}
-      </div>
+      </ItemContent>
       {file ? (
-        <div className={s.actions}>
-          <Button variant="ghost" data-testid="agent-rule-view" onClick={() => openFileAt(file)}>{t('agentRules.view')}</Button>
+        <ItemActions>
+          <Button data-testid="agent-rule-view" onClick={() => openFileAt(file)}>{t('agentRules.view')}</Button>
           {desktop ? (
-            <Button variant="ghost" data-testid="agent-rule-edit" onClick={() => void reportPath(openLocalPath(file), t)}>{t('agentRules.edit')}</Button>
+            <Button data-testid="agent-rule-edit" onClick={() => void reportPath(openLocalPath(file), t)}>{t('agentRules.edit')}</Button>
           ) : null}
-        </div>
+        </ItemActions>
       ) : null}
-    </div>
+    </Item>
   )
 }
 

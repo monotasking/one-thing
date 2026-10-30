@@ -15,9 +15,9 @@ import { extensionDisplayName } from '../../data/extension-name'
 import { useStageStore } from '../../stage/store'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
-import { ButtonBase } from '../../ui/ButtonBase'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { HelpTip } from '../../ui/HelpTip'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
 import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { extensionPanelOf } from './extension-panels'
@@ -181,7 +181,7 @@ function ExtensionList({ backend, onOpen, focusId }: { backend: ExtensionsBacken
       ) : null}
       {data && rows.length === 0 ? <div className={shared.sectionNote}>{t('extensions.empty')}</div> : null}
       {rows.length > 0 ? (
-        <div className={s.list} data-testid="extensions-list">
+        <ItemGroup data-testid="extensions-list">
           {rows.map((row) => (
             <ExtensionRow
               key={row.id}
@@ -195,7 +195,7 @@ function ExtensionList({ backend, onOpen, focusId }: { backend: ExtensionsBacken
               }}
             />
           ))}
-        </div>
+        </ItemGroup>
       ) : null}
     </Section>
   )
@@ -220,23 +220,36 @@ function ExtensionRow({
   const summary = summaryOf(t, row.id)
   const condition = conditionWords(t, row.condition, timeOf, Date.now())
   return (
-    <div className={s.row} data-testid="extension-row" data-extension-id={row.id} data-extension-condition={row.condition.kind}>
-      <ButtonBase ref={buttonRef} className={s.open} onClick={onOpen} data-testid="extension-open" aria-label={t('extensions.openOf', { name })} />
-      <span className={s.text}>
-        <span className={s.nameLine}>
-          <span className={s.name}>{name}</span>
-          {summary ? <HelpTip content={summary} className={s.help} /> : null}
-        </span>
+    <Item
+      variant="outline"
+      size="sm"
+      data-testid="extension-row"
+      data-extension-id={row.id}
+      data-extension-condition={row.condition.kind}
+      onClick={onOpen}
+      label={t('extensions.openOf', { name })}
+      buttonRef={buttonRef}
+      buttonTestId="extension-open"
+    >
+      <ItemContent>
+        <ItemTitle>
+          {name}
+          {summary ? <HelpTip content={summary} /> : null}
+        </ItemTitle>
         {condition ? (
-          <span className={s.condition}>
-            <StatusDot tone={condition.tone} size="sm" />
-            <span className={s.conditionText}>{condition.text}</span>
-          </span>
+          <ItemDescription>
+            <span className={s.condition}>
+              <StatusDot tone={condition.tone} size="sm" />
+              <span className={s.conditionText}>{condition.text}</span>
+            </span>
+          </ItemDescription>
         ) : null}
-      </span>
-      <ChevronRight className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
-      <RowControls backend={backend} row={row} name={name} spaceId={spaceId} />
-    </div>
+      </ItemContent>
+      <ItemActions>
+        <RowControls backend={backend} row={row} name={name} spaceId={spaceId} />
+        <ChevronRight className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
+      </ItemActions>
+    </Item>
   )
 }
 

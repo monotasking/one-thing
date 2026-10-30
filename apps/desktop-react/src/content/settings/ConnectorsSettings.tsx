@@ -6,6 +6,7 @@ import { Dialog } from '../../ui/Dialog'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '../../ui/Item'
 import { Segmented } from '../../ui/Segmented'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { Switch } from '../../ui/Switch'
@@ -88,9 +89,9 @@ export function ConnectorsSettings() {
         </div>
       ) : null}
 
-      {rows ? (
-        <div className={s.list} data-testid="connectors-list">
-          {rows.length === 0 ? <div className={shared.sectionNote}>{t('connectors.empty')}</div> : null}
+      {rows && rows.length === 0 ? <div className={shared.sectionNote}>{t('connectors.empty')}</div> : null}
+      {rows && rows.length > 0 ? (
+        <ItemGroup data-testid="connectors-list">
           {rows.map((row) => (
             <ConnectorRowView
               key={row.id}
@@ -99,7 +100,7 @@ export function ConnectorsSettings() {
               onRemove={() => setDoomed(row)}
             />
           ))}
-        </div>
+        </ItemGroup>
       ) : null}
 
       <div className={s.actions}>
@@ -171,10 +172,6 @@ function summaryOf(row: ConnectorRow, t: TFn): string {
   return parts.join(' · ')
 }
 
-/**
- * 一行连接器。左边是它是什么(状态点 + 名字 + 摘要),右边是关于它的那几个决定
- * (开关、编辑、删除)—— 与设置页别处 `.settingRow` 同一个形。
- */
 function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit: () => void; onRemove: () => void }) {
   const t = useT()
   const toggling = useAsyncPending(setConnectorEnabledMutation, row.id)
@@ -183,29 +180,27 @@ function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit
   const needsLogin = row.enabled && row.oauth?.status === 'required'
 
   return (
-    <div className={s.row} data-testid="connector-row" data-connector-id={row.id} data-connector-status={row.status}>
-      <div className={shared.settingRow}>
-        <div className={s.identity}>
-          <StatusDot tone={toneOf(row)} size="sm" label={t(statusKeyOf(row))} />
-          <div className={s.text}>
-            <div className={shared.settingRowLabel}>{row.name}</div>
-            <div className={shared.settingRowHint}>{summaryOf(row, t)}</div>
-          </div>
-        </div>
-        <div className={s.controls}>
-          <Switch
-            label={t('connectors.enable', { name: row.name })}
-            checked={row.enabled}
-            disabled={toggling || removing}
-            onChange={(enabled) => { void setConnectorEnabledMutation.run({ id: row.id, enabled }) }}
-          />
-          <IconButton icon={Pencil} size="xs" label={t('connectors.edit')} disabled={removing} onClick={onEdit} testId="connector-edit" />
-          <IconButton icon={Trash2} size="xs" tone="danger" label={t('connectors.remove')} disabled={removing} onClick={onRemove} testId="connector-remove" />
-        </div>
-      </div>
+    <Item variant="outline" size="sm" data-testid="connector-row" data-connector-id={row.id} data-connector-status={row.status}>
+      <ItemMedia variant="icon">
+        <StatusDot tone={toneOf(row)} size="sm" label={t(statusKeyOf(row))} />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{row.name}</ItemTitle>
+        <ItemDescription>{summaryOf(row, t)}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Switch
+          label={t('connectors.enable', { name: row.name })}
+          checked={row.enabled}
+          disabled={toggling || removing}
+          onChange={(enabled) => { void setConnectorEnabledMutation.run({ id: row.id, enabled }) }}
+        />
+        <IconButton icon={Pencil} size="xs" label={t('connectors.edit')} disabled={removing} onClick={onEdit} testId="connector-edit" />
+        <IconButton icon={Trash2} size="xs" tone="danger" label={t('connectors.remove')} disabled={removing} onClick={onRemove} testId="connector-remove" />
+      </ItemActions>
 
       {row.ask !== undefined ? (
-        <div className={s.option}>
+        <ItemFooter>
           <span className={s.optionLabel}>{t('connectors.askFirst')}</span>
           <Switch
             label={t('connectors.askFirstOf', { name: row.name })}
@@ -213,47 +208,47 @@ function ConnectorRowView({ row, onEdit, onRemove }: { row: ConnectorRow; onEdit
             disabled={asking || removing}
             onChange={(ask) => { void setConnectorAskMutation.run({ id: row.id, ask }) }}
           />
-        </div>
+        </ItemFooter>
       ) : null}
 
       {row.error && row.enabled ? (
-        <div className={s.feedback} role="alert">
+        <ItemFooter className={s.feedback} role="alert">
           {row.error}
-          <AsyncButton variant="ghost"
+          <AsyncButton
             action={reconnectConnectorMutation}
             pendingLabel={t('connectors.statusConnecting')}
             onClick={() => { void reconnectConnectorMutation.run(row.id) }}
           >
             {t('connectors.reconnect')}
           </AsyncButton>
-        </div>
+        </ItemFooter>
       ) : null}
 
       {needsLogin ? (
-        <div className={s.feedback} role="status">
+        <ItemFooter className={s.feedback} role="status">
           {t('connectors.loginHint')}
           {row.oauth?.authorizationUrl ? (
             canRunClientActions() ? (
-              <Button variant="ghost" onClick={() => { void openExternalViaHost(row.oauth!.authorizationUrl!) }}>{t('connectors.login')}</Button>
+              <Button onClick={() => { void openExternalViaHost(row.oauth!.authorizationUrl!) }}>{t('connectors.login')}</Button>
             ) : (
               <span className={s.url}>{t('connectors.loginUrlNote', { url: row.oauth.authorizationUrl })}</span>
             )
           ) : null}
-        </div>
+        </ItemFooter>
       ) : null}
 
       {row.oauth?.status === 'authorized' ? (
-        <div className={s.feedback}>
-          <AsyncButton variant="ghost"
+        <ItemFooter className={s.feedback}>
+          <AsyncButton
             action={logoutConnectorMutation}
             pendingLabel={t('connectors.logout')}
             onClick={() => { void logoutConnectorMutation.run(row.id) }}
           >
             {t('connectors.logout')}
           </AsyncButton>
-        </div>
+        </ItemFooter>
       ) : null}
-    </div>
+    </Item>
   )
 }
 
