@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Search } from '../../components/icons'
-import { Kbd } from '../../ui/Kbd'
 import { FocusScope } from '../../focus/FocusScope'
 import { useListSelection } from '../../ui/a11y/list-selection'
-import { ButtonBase } from '../../ui/ButtonBase'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList, CommandShortcut } from '../../ui/Command'
 import { useAsyncPending } from '../../data/kernel'
 import { useT } from '../../i18n'
 import { currentKeymapPlatform, useKeymapState } from '../../keymap/store'
-import { effectiveCombos, formatCombo, workspaceSlotCommandId } from '../../keymap/transitions'
+import { comboText, effectiveCombos, workspaceSlotCommandId } from '../../keymap/transitions'
 import { filterWorkspaces } from '../projection'
 import { useWorkspaceStore, useWorkspaceViews, workspaceKey, workspaceMutation } from '../store'
 import type { WorkspaceView } from '../types'
@@ -154,7 +152,7 @@ export function WorkspacePalette() {
            * (焦点始终在输入框,列表不接管焦点 —— 这正是命令面板的常规做法,
            * 与 composer 的候选抽屉同一手)。规则看不到那条「焦点恒在输入框」的前提,
            * 所以它在这里是误报。 */
-          <div
+          <Command
             {...scopeProps}
             /* 面板拿焦点只是为了让键盘落进来,不该画环(同 ui/Dialog)。 */
             data-focus-ring="none"
@@ -166,13 +164,12 @@ export function WorkspacePalette() {
             onKeyDown={onKeyDown}
           >
             {/* 文本载体:输入本体不画环,环与边线归这一行(整块面就是那个字段)。 */}
-            <div className={s.head} data-focus-ring="text">
-              <Search className={s.headIcon} strokeWidth={1.75} aria-hidden="true" />
-              <input
+            <div className={s.head}>
+              <CommandInput
                 ref={input}
-                className={s.input}
+                className={s.searchBox}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onValueChange={setQuery}
                 placeholder={t('workspace.paletteSearch')}
                 aria-label={t('workspace.paletteSearch')}
                 aria-controls="workspace-palette-list"
@@ -181,7 +178,7 @@ export function WorkspacePalette() {
               <span className={s.headHint}>{t('workspace.paletteHint')}</span>
             </div>
 
-            <div className={s.list} id="workspace-palette-list" role="listbox" aria-label={t('workspace.paletteLabel')}>
+            <CommandList className={s.list} id="workspace-palette-list" aria-label={t('workspace.paletteLabel')}>
               {hits.map((view, i) => {
                 const combo =
                   view.slot === null
@@ -189,13 +186,10 @@ export function WorkspacePalette() {
                     : /* 一条命令可以有好几个键面(K0);这一行画**第一个**。 */
                       (effectiveCombos(keymap, workspaceSlotCommandId(view.slot))[0] ?? null)
                 return (
-                  <ButtonBase
+                  <CommandItem
                     key={view.id}
-                    role="option"
                     ref={rowRef(i)}
-                    aria-selected={i === cursor}
-                    tabIndex={-1}
-                    className={i === cursor ? `${s.row} ${s.rowOn}` : s.row}
+                    active={i === cursor}
                     data-testid={`workspace-palette-row-${view.id}`}
                     /* 点击 = 显式意图,可以改键盘位;鼠标**经过**不行(hover 走 CSS)。 */
                     onClick={() => {
@@ -207,26 +201,16 @@ export function WorkspacePalette() {
                     <span className={s.name}>{view.name}</span>
                     {/* 当前那一条也标出来 —— 面板里看不见「我在哪」的话,↵ 就是一次盲跳。 */}
                     {view.isCurrent && <span className={s.current}>{t('workspace.current')}</span>}
-                    {combo && (
-                      <span className={s.keys}>
-                        {formatCombo(combo, platform).map((cap) => (
-                          <Kbd key={cap}>{cap}</Kbd>
-                        ))}
-                      </span>
-                    )}
-                  </ButtonBase>
+                    {combo && <CommandShortcut>{comboText(combo, platform)}</CommandShortcut>}
+                  </CommandItem>
                 )
               })}
 
               {offerCreate && (
-                <ButtonBase
-                  role="option"
+                <CommandItem
                   ref={rowRef(hits.length)}
-                  aria-selected={cursor === hits.length}
-                  tabIndex={-1}
-                  className={
-                    cursor === hits.length ? `${s.row} ${s.rowNew} ${s.rowOn}` : `${s.row} ${s.rowNew}`
-                  }
+                  active={cursor === hits.length}
+                  className={s.rowNew}
                   data-testid="workspace-palette-create"
                   onClick={() => {
                     selectRow(hits.length)
@@ -234,18 +218,18 @@ export function WorkspacePalette() {
                   }}
                 >
                   {t('workspace.createNamed', { name: query.trim() })}
-                </ButtonBase>
+                </CommandItem>
               )}
 
-              {rowCount === 0 && <p className={s.empty}>{t('workspace.paletteNoHit')}</p>}
-            </div>
+              {rowCount === 0 && <CommandEmpty>{t('workspace.paletteNoHit')}</CommandEmpty>}
+            </CommandList>
 
             <div className={s.foot}>
               <span>{t('workspace.footMove')}</span>
               <span>{t('workspace.footSwitch')}</span>
               <span>{t('workspace.footClose')}</span>
             </div>
-          </div>
+          </Command>
         )}
       </FocusScope>
     </div>,

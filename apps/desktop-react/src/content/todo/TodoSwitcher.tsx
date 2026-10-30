@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Plus, Search } from '../../components/icons'
+import { Check, Plus } from '../../components/icons'
 import { useQueryHeld } from '../../data/kernel'
 import { todoSearchFamily, type TodoNoteSummary, type TodoSearchHits } from '../../data/todo-source'
 import { FocusScope } from '../../focus/FocusScope'
 import { useT } from '../../i18n'
 import { useListSelection } from '../../ui/a11y/list-selection'
-import { ButtonBase } from '../../ui/ButtonBase'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '../../ui/Command'
 import { useFloatDismiss, useFloatPosition } from '../../ui/float'
 import { useTodoPanelState } from './panel-state'
 import { useTodoPreferences } from './preferences'
@@ -144,7 +144,7 @@ export function TodoSwitcher({ anchor, notes, activeId, onClose, onOpenList, onC
       {({ scopeProps }) => (
         /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions --
          * ↑↓ 与 ↵ 是整块面的语法,焦点恒在输入框(命令面板的常规做法,判例 WorkspacePalette)。 */
-        <div
+        <Command
           {...scopeProps}
           className={s.panel}
           style={{ left: `${pos.left}px`, top: `${pos.top}px`, ['--todo-switcher-anchor-w' as string]: `${width}px` }}
@@ -155,53 +155,45 @@ export function TodoSwitcher({ anchor, notes, activeId, onClose, onOpenList, onC
           data-testid="todo-switcher"
           onKeyDown={onKeyDown}
         >
-          <div className={s.head} data-focus-ring="text">
-            <Search className={s.headIcon} strokeWidth={1.75} aria-hidden="true" />
-            <input
-              ref={input}
-              className={s.input}
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              placeholder={t('todo.search')}
-              aria-label={t('todo.search')}
-              aria-controls="todo-switcher-list"
-              data-testid="todo-switcher-input"
-            />
-          </div>
+          <CommandInput
+            ref={input}
+            value={query}
+            onValueChange={setQuery}
+            placeholder={t('todo.search')}
+            aria-label={t('todo.search')}
+            aria-controls="todo-switcher-list"
+            data-testid="todo-switcher-input"
+          />
 
-          <div className={s.list} id="todo-switcher-list" role="listbox" aria-label={t('todo.search')}>
+          <CommandList className={s.list} id="todo-switcher-list" aria-label={t('todo.search')}>
             {term && !listsHit && !itemsPending && (
-              <p className={s.note}>{t('todo.noHit', { query: term })}</p>
+              <CommandEmpty>{t('todo.noHit', { query: term })}</CommandEmpty>
             )}
             {groups.map((group, g) => (
-              <div key={group.label || `g${g}`} role="group" aria-label={group.label || undefined}>
-                {group.label && <div className={s.groupLabel} aria-hidden="true">{group.label}</div>}
+              <CommandGroup key={group.label || `g${g}`} heading={group.label || undefined}>
                 {group.rows.map(row => {
                   const i = index++
                   const on = i === active
                   return (
-                    <ButtonBase
+                    <CommandItem
                       key={rowKey(row)}
-                      role="option"
                       ref={rowRef(i)}
-                      aria-selected={on}
-                      tabIndex={-1}
-                      className={on ? `${s.row} ${s.rowOn}` : s.row}
+                      active={on}
                       data-testid={`todo-switcher-row-${rowKey(row)}`}
                       onClick={() => { select(i); open(row) }}
                     >
                       <RowBody row={row} term={term} current={row.kind === 'list' && row.note.id === activeId} />
-                    </ButtonBase>
+                    </CommandItem>
                   )
                 })}
-              </div>
+              </CommandGroup>
             ))}
             {term && search.error && !search.hits && <p className={s.note}>{t('todo.searchFailed')}</p>}
             {term && search.hits && search.hits.more > 0 && (
               <p className={s.note}>{t('todo.moreHits', { count: search.hits.more })}</p>
             )}
-          </div>
-        </div>
+          </CommandList>
+        </Command>
       )}
     </FocusScope>,
     document.body,

@@ -30,31 +30,13 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--line-1);
-}
-
-.headIcon {
-  flex: none;
-  width: var(--fs-body);
-  height: var(--fs-body);
-  color: var(--text-3);
 }
 
 /* 面板自己画输入,不用 ui/Input:那件是**表单字段**(有边、有底、有焦点环),
  * 而这里整块面就是那个字段 —— 再套一层边框会画出「盒中盒」。 */
-.input {
+.searchBox {
   flex: 1;
   min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-1);
-  font-family: var(--font-ui);
-  font-size: var(--fs-body);
-}
-
-.input::placeholder {
-  color: var(--text-3);
 }
 
 .headHint {
@@ -65,24 +47,7 @@
 
 /* ── 命中列 ─────────────────────────────────────────────────────────── */
 .list {
-  padding: var(--sp-1);
   max-height: 44vh;
-  overflow-y: auto;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2) var(--sp-3);
-  border: none;
-  border-radius: var(--r-1);
-  background: transparent;
-  color: var(--text-1);
-  font-family: var(--font-ui);
-  font-size: var(--fs-label);
-  cursor: pointer;
 }
 
 /*
@@ -94,18 +59,6 @@
  * 而 scrollIntoView 会在鼠标一动没动的情况下补一发 mouseenter(二次污染)。
  * 三条配方与 composer 抽屉(.pickRow / .pickSel)逐字同源。
  */
-.row:hover {
-  background: var(--st-hover);
-}
-
-.rowOn {
-  background: var(--st-sel);
-}
-
-.rowOn:hover {
-  background: var(--st-sel-hover);
-}
-
 .rowNew {
   color: var(--accent);
   font-weight: 600;
@@ -137,25 +90,11 @@
   color: var(--text-3);
 }
 
-.keys {
-  flex: none;
-  display: flex;
-  gap: var(--sp-1);
-}
-
-.empty {
-  margin: 0;
-  padding: var(--sp-3);
-  font-size: var(--fs-label);
-  color: var(--text-3);
-}
-
 /* ── 脚注 ───────────────────────────────────────────────────────────── */
 .foot {
   display: flex;
   gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-4);
-  border-top: 1px solid var(--line-1);
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
   font-size: var(--fs-micro);
   color: var(--text-4);
 }

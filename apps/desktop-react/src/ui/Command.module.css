@@ -1,0 +1,124 @@
+.command {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: var(--sp-1);
+  border-radius: var(--r-3);
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.inputWrap {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2);
+  border: var(--bw-1) solid var(--command-input-face);
+  border-radius: var(--r-2);
+  background: var(--command-input-face);
+}
+
+.inputIcon {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  opacity: var(--state-disabled-o);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ctl-fs);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.list {
+  min-height: 0;
+  max-height: var(--command-list-max-h);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--sp-1);
+}
+
+.empty {
+  padding: var(--sp-5) 0;
+  font-size: var(--ctl-fs);
+  line-height: var(--ctl-lh);
+  text-align: center;
+}
+
+.group {
+  padding: var(--sp-1);
+  overflow: hidden;
+}
+
+.heading {
+  padding: var(--sp-1-5) var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--select-label-lh);
+  font-weight: var(--ctl-fw);
+  color: var(--text-3);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1-5) var(--sp-2);
+  border-radius: var(--r-item);
+  color: var(--text-1);
+  font-size: var(--ctl-fs);
+  line-height: var(--ctl-lh);
+  text-align: left;
+}
+
+.item:hover:not(:disabled) {
+  background: var(--st-hover);
+}
+
+.item[data-selected] {
+  background: var(--st-sel);
+}
+
+.item[data-selected]:hover {
+  background: var(--st-sel-hover);
+}
+
+.item:disabled {
+  opacity: var(--state-disabled-o);
+}
+
+.item > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  pointer-events: none;
+}
+
+.separator {
+  height: var(--bw-1);
+  margin: 0 calc(var(--sp-1) * -1);
+  background: var(--line-1);
+}
+
+.shortcut {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-micro);
+  letter-spacing: var(--menu-shortcut-ls);
+  color: var(--text-3);
+}

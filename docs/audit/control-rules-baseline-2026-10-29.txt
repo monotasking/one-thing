@@ -14,6 +14,7 @@
 --combobox-chip-h
 --combobox-chips-input-min-w
 --combobox-list-max-h
+--command-list-max-h
 --ctl-fs
 --ctl-fw
 --ctl-h-lg

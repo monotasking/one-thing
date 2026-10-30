@@ -592,6 +592,8 @@
   --badge-h: 20px;
   --card-title-fs: 16px;
   --table-row-hover: color-mix(in srgb, var(--st-hover) 50%, transparent);
+  --command-input-face: color-mix(in srgb, var(--line-1) 30%, transparent);
+  --command-list-max-h: 288px;
   --badge-offset: -5px;
   --dot-size: 4px;
   --dot-offset: -8px;

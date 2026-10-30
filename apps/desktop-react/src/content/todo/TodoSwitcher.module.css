@@ -21,75 +21,12 @@
   animation: var(--kf-menu-in) var(--dur-enter) var(--ease-out);
 }
 
-.head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: var(--bw-1) solid var(--line-1);
-}
-
-.headIcon {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--text-3);
-}
-
 /* 整块面就是那个字段,再套 ui/Input 会画出盒中盒(判例 WorkspacePalette.module.css)。 */
-.input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-1);
-  font-family: var(--font-ui);
-  font-size: var(--fs-label);
-}
-
-.input::placeholder {
-  color: var(--text-3);
-}
-
 .list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--sp-1);
-}
-
-.groupLabel {
-  padding: var(--sp-2) var(--sp-3) var(--sp-1);
-  font-size: var(--fs-micro);
-  color: var(--text-3);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-1);
-  color: var(--text-1);
-  font-family: var(--font-ui);
-  font-size: var(--fs-label);
-  text-align: start;
-  cursor: pointer;
-}
-
-.row:hover {
-  background: var(--st-hover);
-}
-
-.rowOn {
-  background: var(--st-sel);
-}
-
-.rowOn:hover {
-  background: var(--st-sel-hover);
 }
 
 .rowIcon {

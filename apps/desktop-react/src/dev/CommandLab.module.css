@@ -1,0 +1,7 @@
+.box {
+  width: 100%;
+  max-width: 448px;
+  margin: 0 auto;
+  border: 1px solid var(--line-1);
+  box-shadow: var(--elev-pop);
+}

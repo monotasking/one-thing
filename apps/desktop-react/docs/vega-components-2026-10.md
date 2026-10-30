@@ -261,3 +261,26 @@ TableHead / TableCell / TableCaption,都是原生表格元素,读屏拿得到表
 做成表要先定「展开行」那一形,vega 的 Table 没有。
 
 **样例台** `?vega=table`:Basic(带表题)、With Footer、With Badges(含一行选中)。
+
+## 命令面板 Command 与导航列表(10-30)
+
+新增 `src/ui/Command.tsx`:Command(根:四周 4、圆角 14、浮层面)/ CommandInput(32 高的浅底输入框,左边 16 的放大镜半透明,
+圆角 10)/ CommandList(listbox,最高 288 自己滚)/ CommandGroup(四周 4,`heading` 是 12 号中等浅色的组标题,组的名字取自它)/
+CommandItem(option,上下 6 左右 8、圆角 6、14 号、16 的图标)/ CommandEmpty(上下 24 居中)/ CommandSeparator(横跨根的内边距)/
+CommandShortcut(贴右、12 号、加宽字距、浅色)。
+
+**与 vega 不同**:vega 的 Command 是 cmdk —— 它自己过滤、自己管选中、鼠标经过就改选中。这里的 Command 只管结构与样子:过滤由
+各面自己做(它们本来就各有各的数据源),键盘位由各面经 `ui/a11y/list-selection` 给到 `CommandItem` 的 `active`;鼠标经过只画
+悬停底、不改键盘位(壳的「hover ≠ active」法:键盘位 `--st-sel`、悬停 `--st-hover`,两条产地)。
+
+**用在哪**:工作区调色板(⌘⇧W 那块)与待办的列表切换换成它 —— 输入框、列表、组标题、行、空态、键位都换成 Command 的件,
+工作区行尾的 `Kbd` 键帽换成 CommandShortcut 的纯文字(`comboText`)。面板自己的定位、遮罩、页脚、建议行的强调色照旧。
+
+**不用在哪 / 没做的**:
+- 编程目录对话框是「对话框里的一张可选列表」,不是搜索面板,没换。
+- 检索面板有自己的分页、多选、预览三件,正本 `docs/search-panel-2026-09.md` 的十二条规矩管着,这一步不动它。
+- vega 的 Sidebar 是一整套侧栏布局(收起 / 浮出 / 子菜单);我们的会话侧栏有用户三次截图画线裁定的对齐律(图标列中心对红灯中心),
+  照搬会推翻那套裁定,所以没换。侧栏空态是一行字(侧栏窄,Empty 的 48 内边距放不下),也没换。
+- 待办切换与工作区调色板的真机门(`gate:todo`、`gate:a11y`)是旧后端门,这个 worktree 没有旧 server 产物,没跑;单测全过。
+
+**样例台** `?vega=command`:建议 / 设置两组、带图标与快捷键、一项禁用、可打字过滤、无匹配出空态。
