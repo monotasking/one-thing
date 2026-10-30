@@ -35,6 +35,11 @@
 --icon-md
 --icon-sm
 --icon-xs
+--item-gap-md
+--item-gap-sm
+--item-image-md
+--item-image-xs
+--item-title-lh
 --lh-ui
 --menu-item-fs
 --menu-section-h
@@ -47,8 +52,6 @@
 --qr-size
 --r-full
 --radius-root
---row-gap-sm
---row-title-lh
 --seg-icon-h
 --seg-icon-pad
 --seg-icon-w
