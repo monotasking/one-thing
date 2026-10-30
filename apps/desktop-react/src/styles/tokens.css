@@ -37,10 +37,10 @@
   --ctl-fw: 500;
   --field-fs: var(--fs-label);
   --field-gap: var(--sp-2);
-  --item-h: var(--ctl-h-sm);
-  --item-px: var(--sp-2);
-  --item-gap: var(--sp-2);
-  --item-fs: 14px;
+  --menu-item-h: var(--ctl-h-sm);
+  --menu-item-pad-x: var(--sp-2);
+  --menu-item-gap: var(--sp-2);
+  --menu-item-fs: 14px;
   --row-px-sm: var(--sp-3);
   --row-py-sm: 10px;
   --row-gap-sm: 10px;
@@ -879,14 +879,11 @@
   /* 菜单族 */
   --menu-w: 176px;
   --menu-pad: var(--sp-1);
-  --menu-item-h: var(--item-h);
-  --menu-item-pad-x: var(--item-px);
-  --menu-item-gap: var(--item-gap);
   --menu-check: var(--icon-xs);
   --menu-section-h: 22px;
   --menu-section-ls: 0.06em;
   --menu-sep-my: var(--sp-1);
-  --fs-menu: var(--item-fs);
+  --fs-menu: var(--menu-item-fs);
   /*
    * **菜单体的封顶**(A6,09-13;起因:真店 24 个项目让会话侧栏的范围菜单长到
    * 一屏装不下)。壳规「浮层 / 抽屉列表必有最大高度约束 + 选中项 scrollIntoView」

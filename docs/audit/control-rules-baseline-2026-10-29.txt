@@ -35,8 +35,8 @@
 --icon-md
 --icon-sm
 --icon-xs
---item-fs
 --lh-ui
+--menu-item-fs
 --menu-section-h
 --menu-w
 --open-dot
