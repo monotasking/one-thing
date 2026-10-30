@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { HTMLAttributes, ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import { ButtonBase } from './ButtonBase'
 import s from './Item.module.css'
 
@@ -25,67 +25,75 @@ export function ItemSeparator({ className }: { className?: string }) {
   return <div aria-hidden="true" className={join(s.separator, className)} />
 }
 
-export interface ItemProps extends Omit<HTMLAttributes<HTMLElement>, 'onClick'> {
+interface ItemBase extends Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> {
   variant?: ItemVariant
   size?: ItemSize
-  onClick?: () => void
   children: ReactNode
 }
 
-export function Item({ variant = 'default', size = 'md', onClick, className, children, ...rest }: ItemProps) {
+interface StaticItemProps extends ItemBase {
+  onClick?: never
+  label?: never
+  buttonRef?: never
+  buttonTestId?: never
+}
+
+interface PressableItemProps extends ItemBase {
+  onClick: () => void
+  label: string
+  buttonRef?: Ref<HTMLButtonElement>
+  buttonTestId?: string
+}
+
+export type ItemProps = StaticItemProps | PressableItemProps
+
+export function Item(props: ItemProps) {
   const inGroup = useContext(InGroup)
-  const look = { 'data-variant': variant, 'data-size': size, className: join(s.item, className) }
-  if (onClick) {
-    const button = (
-      <ButtonBase {...rest} {...look} data-pressable="" onClick={onClick}>
-        {children}
-      </ButtonBase>
-    )
-    return inGroup ? <div role="listitem">{button}</div> : button
-  }
+  const { variant = 'default', size = 'md', onClick, label, buttonRef, buttonTestId, className, children, ...rest } =
+    props as ItemBase & Partial<Omit<PressableItemProps, keyof ItemBase>>
   return (
-    <div {...rest} {...look} role={inGroup ? 'listitem' : undefined}>
+    <div
+      {...rest}
+      role={inGroup ? 'listitem' : undefined}
+      data-variant={variant}
+      data-size={size}
+      data-pressable={onClick ? '' : undefined}
+      className={join(s.item, className)}
+    >
+      {onClick ? (
+        <ButtonBase ref={buttonRef} className={s.cover} aria-label={label} data-testid={buttonTestId} onClick={onClick} />
+      ) : null}
       {children}
     </div>
   )
 }
 
-export function ItemMedia({
-  variant = 'default',
-  className,
-  children,
-}: {
-  variant?: ItemMediaVariant
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <span data-variant={variant} className={join(s.media, className)}>
-      {children}
-    </span>
-  )
+type PartProps = HTMLAttributes<HTMLElement> & { children: ReactNode }
+
+export function ItemMedia({ variant = 'default', className, ...rest }: PartProps & { variant?: ItemMediaVariant }) {
+  return <div {...rest} data-variant={variant} className={join(s.media, className)} />
 }
 
-export function ItemContent({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={join(s.content, className)}>{children}</span>
+export function ItemContent({ className, ...rest }: PartProps) {
+  return <div {...rest} className={join(s.content, className)} />
 }
 
-export function ItemTitle({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={join(s.title, className)}>{children}</span>
+export function ItemTitle({ className, ...rest }: PartProps) {
+  return <div {...rest} className={join(s.title, className)} />
 }
 
-export function ItemDescription({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={join(s.description, className)}>{children}</span>
+export function ItemDescription({ className, ...rest }: PartProps) {
+  return <p {...rest} className={join(s.description, className)} />
 }
 
-export function ItemActions({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={join(s.actions, className)}>{children}</span>
+export function ItemActions({ className, ...rest }: PartProps) {
+  return <div {...rest} className={join(s.actions, className)} />
 }
 
-export function ItemHeader({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={join(s.header, className)}>{children}</span>
+export function ItemHeader({ className, ...rest }: PartProps) {
+  return <div {...rest} className={join(s.header, className)} />
 }
 
-export function ItemFooter({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={join(s.footer, className)}>{children}</span>
+export function ItemFooter({ className, ...rest }: PartProps) {
+  return <div {...rest} className={join(s.footer, className)} />
 }

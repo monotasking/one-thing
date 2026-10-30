@@ -101,7 +101,7 @@ describe('Item 在组里与组外', () => {
           </ItemContent>
         </Item>
         <ItemSeparator />
-        <Item onClick={() => {}}>
+        <Item onClick={() => {}} label="Sent">
           <ItemContent>
             <ItemTitle>Sent</ItemTitle>
           </ItemContent>
@@ -130,18 +130,42 @@ describe('Item 交互状态', () => {
     expect(css).not.toMatch(/\.item:hover/)
   })
 
-  it('可按的行是一颗按钮:点一下调 onClick,悬停出 --st-hover 的底', () => {
+  it('可按的行:整行底下铺一颗带名字的按钮,点一下调 onClick,悬停出 --st-hover 的底', () => {
     const onClick = vi.fn()
     render(
-      <Item onClick={onClick}>
+      <Item onClick={onClick} label="打开 Inbox">
         <ItemContent>
-          <ItemTitle>Title Only (Link)</ItemTitle>
+          <ItemTitle>Inbox</ItemTitle>
         </ItemContent>
       </Item>,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Title Only (Link)' }))
+    fireEvent.click(screen.getByRole('button', { name: '打开 Inbox' }))
     expect(onClick).toHaveBeenCalledTimes(1)
     expect(block('.item[data-pressable]:hover {')).toMatch(/background:\s*var\(--st-hover\)/)
+    expect(block('.cover {')).toMatch(/inset:\s*0/)
+  })
+
+  it('可按的行里还能放按钮:那颗按钮是兄弟不是孩子,点它不触发整行', () => {
+    const onRow = vi.fn()
+    const onShare = vi.fn()
+    render(
+      <Item onClick={onRow} label="With Actions (Link)">
+        <ItemContent>
+          <ItemTitle>With Actions (Link)</ItemTitle>
+        </ItemContent>
+        <ItemActions>
+          <button type="button" onClick={onShare}>Share</button>
+        </ItemActions>
+      </Item>,
+    )
+    const share = screen.getByRole('button', { name: 'Share' })
+    expect(share.closest('button')).toBe(share)
+    expect(share.parentElement?.closest('button')).toBeNull()
+    fireEvent.click(share)
+    expect(onShare).toHaveBeenCalledTimes(1)
+    expect(onRow).not.toHaveBeenCalled()
+    expect(block('.item[data-pressable] > :not(.cover) {')).toMatch(/pointer-events:\s*none/)
+    expect(css).toMatch(/\.item\[data-pressable\] :is\([^)]*button[^)]*\):not\(\.cover\) \{\s*pointer-events:\s*auto/)
   })
 })
 

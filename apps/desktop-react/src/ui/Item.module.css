@@ -55,8 +55,27 @@
   background: var(--item-muted-bg);
 }
 
+.item[data-pressable] {
+  position: relative;
+}
+
 .item[data-pressable]:hover {
   background: var(--st-hover);
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.item[data-pressable] > :not(.cover) {
+  position: relative;
+  pointer-events: none;
+}
+
+.item[data-pressable] :is(a, button, input, select, textarea, [role='switch'], [tabindex]):not(.cover) {
+  pointer-events: auto;
 }
 
 .media {
@@ -74,6 +93,11 @@
 .item:has(.description) > .media {
   align-self: flex-start;
   transform: translateY(var(--item-media-nudge));
+}
+
+.media[data-variant='icon'] {
+  min-width: var(--item-icon);
+  min-height: var(--item-icon);
 }
 
 .media[data-variant='icon'] > svg {
@@ -132,6 +156,7 @@
 }
 
 .description {
+  margin: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

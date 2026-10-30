@@ -927,12 +927,12 @@ function DefaultLinkItems() {
   return (
     <Example title="asChild">
       <ItemGroup>
-        <Item onClick={noop}>
+        <Item onClick={noop} label="Title Only (Link)">
             <ItemContent>
               <ItemTitle>Title Only (Link)</ItemTitle>
             </ItemContent>
           </Item>
-        <Item onClick={noop}>
+        <Item onClick={noop} label="Title + Description (Link)">
             <ItemContent>
               <ItemTitle>Title + Description (Link)</ItemTitle>
               <ItemDescription>
@@ -940,7 +940,7 @@ function DefaultLinkItems() {
               </ItemDescription>
             </ItemContent>
           </Item>
-        <Item onClick={noop}>
+        <Item onClick={noop} label="Media + Title (Link)">
             <ItemMedia variant="icon">
               <Inbox />
             </ItemMedia>
@@ -948,7 +948,7 @@ function DefaultLinkItems() {
               <ItemTitle>Media + Title (Link)</ItemTitle>
             </ItemContent>
           </Item>
-        <Item onClick={noop}>
+        <Item onClick={noop} label="Media + Title + Description (Link)">
             <ItemMedia variant="icon">
               <Inbox />
             </ItemMedia>
@@ -959,7 +959,7 @@ function DefaultLinkItems() {
               </ItemDescription>
             </ItemContent>
           </Item>
-        <Item>
+        <Item onClick={noop} label="With Actions (Link)">
             <ItemContent>
               <ItemTitle>With Actions (Link)</ItemTitle>
               <ItemDescription>
@@ -981,12 +981,12 @@ function OutlineLinkItems() {
   return (
     <Example title="Outline - asChild">
       <ItemGroup>
-        <Item variant="outline" onClick={noop}>
+        <Item variant="outline" onClick={noop} label="Title Only (Link)">
             <ItemContent>
               <ItemTitle>Title Only (Link)</ItemTitle>
             </ItemContent>
           </Item>
-        <Item variant="outline" onClick={noop}>
+        <Item variant="outline" onClick={noop} label="Title + Description (Link)">
             <ItemContent>
               <ItemTitle>Title + Description (Link)</ItemTitle>
               <ItemDescription>
@@ -994,7 +994,7 @@ function OutlineLinkItems() {
               </ItemDescription>
             </ItemContent>
           </Item>
-        <Item variant="outline" onClick={noop}>
+        <Item variant="outline" onClick={noop} label="Media + Title (Link)">
             <ItemMedia variant="icon">
               <Inbox />
             </ItemMedia>
@@ -1002,7 +1002,7 @@ function OutlineLinkItems() {
               <ItemTitle>Media + Title (Link)</ItemTitle>
             </ItemContent>
           </Item>
-        <Item variant="outline" onClick={noop}>
+        <Item variant="outline" onClick={noop} label="Media + Title + Description (Link)">
             <ItemMedia variant="icon">
               <Inbox />
             </ItemMedia>
@@ -1013,7 +1013,7 @@ function OutlineLinkItems() {
               </ItemDescription>
             </ItemContent>
           </Item>
-        <Item variant="outline">
+        <Item variant="outline" onClick={noop} label="With Actions (Link)">
             <ItemContent>
               <ItemTitle>With Actions (Link)</ItemTitle>
               <ItemDescription>
@@ -1035,12 +1035,12 @@ function MutedLinkItems() {
   return (
     <Example title="Muted - asChild">
       <ItemGroup>
-        <Item variant="muted" onClick={noop}>
+        <Item variant="muted" onClick={noop} label="Title Only (Link)">
             <ItemContent>
               <ItemTitle>Title Only (Link)</ItemTitle>
             </ItemContent>
           </Item>
-        <Item variant="muted" onClick={noop}>
+        <Item variant="muted" onClick={noop} label="Title + Description (Link)">
             <ItemContent>
               <ItemTitle>Title + Description (Link)</ItemTitle>
               <ItemDescription>
@@ -1048,7 +1048,7 @@ function MutedLinkItems() {
               </ItemDescription>
             </ItemContent>
           </Item>
-        <Item variant="muted" onClick={noop}>
+        <Item variant="muted" onClick={noop} label="Media + Title (Link)">
             <ItemMedia variant="icon">
               <Inbox />
             </ItemMedia>
@@ -1056,7 +1056,7 @@ function MutedLinkItems() {
               <ItemTitle>Media + Title (Link)</ItemTitle>
             </ItemContent>
           </Item>
-        <Item variant="muted" onClick={noop}>
+        <Item variant="muted" onClick={noop} label="Media + Title + Description (Link)">
             <ItemMedia variant="icon">
               <Inbox />
             </ItemMedia>
@@ -1067,7 +1067,7 @@ function MutedLinkItems() {
               </ItemDescription>
             </ItemContent>
           </Item>
-        <Item variant="muted">
+        <Item variant="muted" onClick={noop} label="With Actions (Link)">
             <ItemContent>
               <ItemTitle>With Actions (Link)</ItemTitle>
               <ItemDescription>
