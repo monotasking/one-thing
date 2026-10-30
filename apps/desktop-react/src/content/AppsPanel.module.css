@@ -41,61 +41,6 @@
   font-size: var(--fs-micro);
 }
 
-.list {
-  display: flex;
-  flex-direction: column;
-}
-
-/* 行间只有一条发线,没有卡片外壳 —— 账页的读法是「一眼扫下来」,
- * 每行再包一个盒子会把扫读变成逐块辨认。 */
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-height: var(--row-h);
-  padding-block: var(--sp-2);
-  border-block-end: 1px solid var(--line-1);
-}
-
-.row:last-child {
-  border-block-end: none;
-}
-
-/* 名字本身就是打开这块面的门,所以它是一颗真按钮 —— 撑满剩余宽度,
- * 让整行左半边都可点(费茨定律:一个 200px 宽的目标比一个 60px 的好点)。 */
-.open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-2);
-  margin-inline-start: calc(var(--sp-2) * -1);
-  border-radius: var(--r-2);
-  color: var(--text-1);
-  text-align: start;
-  transition: background var(--dur) var(--ease);
-}
-
-.open:hover {
-  background: var(--st-hover);
-}
-
-.icon {
-  flex: none;
-  width: var(--fs-body);
-  height: var(--fs-body);
-  color: var(--text-2);
-}
-
-.name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--fs-label);
-}
-
 /* 「常驻 Dock」:说明那颗开关为什么按不动。它是一句话不是一枚徽 ——
  * 徽说「有几个」,这里要说的是「为什么」。墨色理由见上面那段对比度账。 */
 .note {

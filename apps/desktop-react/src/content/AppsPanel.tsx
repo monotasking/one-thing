@@ -5,7 +5,7 @@ import { openStageItem } from '../stage/open-item'
 import { STAGE_ITEMS } from '../stage/items'
 import { isItemHidden } from '../stage/transitions'
 import { resolveIcon } from '../components/icons'
-import { ButtonBase } from '../ui/ButtonBase'
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '../ui/Item'
 import { Switch } from '../ui/Switch'
 import { useT } from '../i18n'
 import s from './AppsPanel.module.css'
@@ -58,35 +58,40 @@ export function AppsPanel() {
         )}
       </div>
 
-      <ul className={s.list}>
+      <ItemGroup>
         {items.map((item) => {
           const name = t(item.titleKey)
           const Icon = resolveIcon(item.icon)
           const hidden = isItemHidden(hiddenItems, item.id)
           const locked = item.alwaysInDock === true
           return (
-            <li key={item.id} className={s.row} data-testid={`apps-row-${item.id}`}>
-              {/* 名字本身就是那道门:清单里点一块面 = 打开它(与点 Dock 瓦同一条路,
-                * 所以藏起来的面照样打得开)。 */}
-              <ButtonBase
-                className={s.open}
-                onClick={() => openStageItem(item.id)}
-                aria-label={t('apps.open', { name })}
-              >
-                <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />
-                <span className={s.name}>{name}</span>
-              </ButtonBase>
-              {locked && <span className={s.note}>{t('apps.alwaysInDock')}</span>}
-              <Switch
-                checked={!hidden}
-                disabled={locked}
-                onChange={(on) => setItemHidden(item.id, !on)}
-                label={t('apps.showRow', { name })}
-              />
-            </li>
+            <Item
+              key={item.id}
+              variant="outline"
+              size="sm"
+              data-testid={`apps-row-${item.id}`}
+              onClick={() => openStageItem(item.id)}
+              label={t('apps.open', { name })}
+            >
+              <ItemMedia variant="icon">
+                <Icon strokeWidth={1.75} aria-hidden="true" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{name}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                {locked && <span className={s.note}>{t('apps.alwaysInDock')}</span>}
+                <Switch
+                  checked={!hidden}
+                  disabled={locked}
+                  onChange={(on) => setItemHidden(item.id, !on)}
+                  label={t('apps.showRow', { name })}
+                />
+              </ItemActions>
+            </Item>
           )
         })}
-      </ul>
+      </ItemGroup>
     </div>
   )
 }

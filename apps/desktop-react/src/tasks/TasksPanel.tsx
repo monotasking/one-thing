@@ -8,8 +8,8 @@ import { useT, type TFn } from '../i18n'
 import { useBackendHas } from '../platform/backend-capabilities'
 import { AsyncButton } from '../ui/AsyncButton'
 import { Button } from '../ui/Button'
-import { ButtonBase } from '../ui/ButtonBase'
 import { useConfirm } from '../ui/Dialog'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../ui/Item'
 import { Menu, MenuItem } from '../ui/Menu'
 import { StatusDot } from '../ui/StatusDot'
 import { useCurrentSpaceId } from '../workspace/current'
@@ -174,11 +174,11 @@ function TaskGroup({
   return (
     <section className={emphasis ? `${s.group} ${s.groupEmphasis}` : s.group} data-testid={`tasks-group-${titleKey.slice('tasks.section'.length).toLowerCase()}`}>
       <h3 className={s.groupLabel}>{t(titleKey)}</h3>
-      <div className={s.list}>
+      <ItemGroup>
         {cards.map((card) => (
           <TaskRow key={card.id} card={card} backend={backend} buttonRef={rowRef(card.id)} t={t} />
         ))}
-      </div>
+      </ItemGroup>
     </section>
   )
 }
@@ -190,35 +190,48 @@ function TaskRow({ card, backend, buttonRef, t }: { card: TaskCard; backend: Tas
   const title = titleOf(t, card)
   const needsYou = card.status === 'waiting' && card.waitingFor === 'confirm'
   return (
-    <div className={s.row} data-testid="task-row" data-task-id={card.id} data-task-status={card.status} data-task-waiting={card.waitingFor ?? undefined}>
-      <ButtonBase ref={buttonRef} className={s.open} data-testid="task-open" aria-label={t('tasks.openOf', { title })} onClick={() => showTasksScreen({ kind: 'detail', jobId: card.id })}>
+    <Item
+      variant="outline"
+      size="sm"
+      data-testid="task-row"
+      data-task-id={card.id}
+      data-task-status={card.status}
+      data-task-waiting={card.waitingFor ?? undefined}
+      onClick={() => showTasksScreen({ kind: 'detail', jobId: card.id })}
+      label={t('tasks.openOf', { title })}
+      buttonRef={buttonRef}
+      buttonTestId="task-open"
+    >
+      <ItemMedia variant="icon">
         <StatusDot tone={statusTone(card)} size="sm" />
-        <span className={s.text}>
-          <span className={s.name}>{title}</span>
-          <span className={s.meta}>
-            {t(statusKey(card))}
-            {card.updatedAt !== null ? ` · ${timeOf(card.updatedAt)}` : ''}
-          </span>
-        </span>
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{title}</ItemTitle>
+        <ItemDescription>
+          {t(statusKey(card))}
+          {card.updatedAt !== null ? ` · ${timeOf(card.updatedAt)}` : ''}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        {needsYou ? (
+          <>
+            <Button
+              disabled={cancelling}
+              data-testid="task-reject"
+              onClick={async () => {
+                if (await confirmAsk({ title: t('tasks.rejectTitle', { title }), description: t('tasks.rejectBody'), confirmLabel: t('tasks.reject') })) void backend.cancel.run(card.id)
+              }}
+            >
+              {t('tasks.reject')}
+            </Button>
+            <AsyncButton variant="primary" action={backend.confirm} pendingKey={card.id} pendingLabel={t('tasks.confirming')} data-testid="task-confirm" onClick={() => void backend.confirm.run({ jobId: card.id })}>
+              {t('tasks.confirm')}
+            </AsyncButton>
+          </>
+        ) : null}
         <ChevronRight className={s.chevron} strokeWidth={1.75} aria-hidden="true" />
-      </ButtonBase>
-      {needsYou ? (
-        <div className={s.controls}>
-          <Button
-            disabled={cancelling}
-            data-testid="task-reject"
-            onClick={async () => {
-              if (await confirmAsk({ title: t('tasks.rejectTitle', { title }), description: t('tasks.rejectBody'), confirmLabel: t('tasks.reject') })) void backend.cancel.run(card.id)
-            }}
-          >
-            {t('tasks.reject')}
-          </Button>
-          <AsyncButton variant="primary" action={backend.confirm} pendingKey={card.id} pendingLabel={t('tasks.confirming')} data-testid="task-confirm" onClick={() => void backend.confirm.run({ jobId: card.id })}>
-            {t('tasks.confirm')}
-          </AsyncButton>
-        </div>
-      ) : null}
-    </div>
+      </ItemActions>
+    </Item>
   )
 }
 

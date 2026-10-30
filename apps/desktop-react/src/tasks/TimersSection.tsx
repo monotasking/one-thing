@@ -5,6 +5,7 @@ import { timersBackend } from '../data/timers-source'
 import { useT, type TFn } from '../i18n'
 import { openSettingsExtension } from '../content/settings/extension-link'
 import { Button } from '../ui/Button'
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../ui/Item'
 import { StatusDot } from '../ui/StatusDot'
 import { useTimeOf } from './use-time-of'
 import s from './TasksPanel.module.css'
@@ -40,11 +41,11 @@ function TimersBody({ backend, spaceId }: { backend: TimersBackend; spaceId: str
       {error && !data ? <div className={s.feedback} role="alert">{`${t('tasks.timersFailed')} · ${error}`}</div> : null}
       {data && data.length === 0 ? <p className={s.noneInline}>{t('tasks.timersEmpty')}</p> : null}
       {data && data.length > 0 ? (
-        <div className={s.list}>
+        <ItemGroup>
           {data.map((timer) => (
             <TimerRow key={timer.id} timer={timer} t={t} />
           ))}
-        </div>
+        </ItemGroup>
       ) : null}
     </section>
   )
@@ -56,13 +57,15 @@ function TimerRow({ timer, t }: { timer: TimerView; t: TFn }) {
   const when = timer.nextAt !== null ? t('tasks.nextAt', { time: timeOf(timer.nextAt) }) : problem ? null : t('tasks.noNext')
   const meta = [timer.cron, when, timer.workflowTitle !== null ? t('tasks.startsTask', { title: timer.workflowTitle || t('tasks.untitled') }) : null].filter(Boolean).join(' · ')
   return (
-    <div className={s.timerRow} data-testid="timer-row" data-timer-id={timer.id} data-next-at={timer.nextAt ?? undefined}>
-      <StatusDot tone={problem ? 'warn' : timer.nextAt !== null ? 'ok' : 'off'} size="sm" />
-      <span className={s.text}>
-        <span className={s.name}>{timer.id}</span>
-        <span className={s.meta}>{meta}</span>
-        {problem ? <span className={s.meta}>{problem}</span> : null}
-      </span>
-    </div>
+    <Item variant="outline" size="sm" data-testid="timer-row" data-timer-id={timer.id} data-next-at={timer.nextAt ?? undefined}>
+      <ItemMedia variant="icon">
+        <StatusDot tone={problem ? 'warn' : timer.nextAt !== null ? 'ok' : 'off'} size="sm" />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{timer.id}</ItemTitle>
+        <ItemDescription>{meta}</ItemDescription>
+        {problem ? <ItemDescription>{problem}</ItemDescription> : null}
+      </ItemContent>
+    </Item>
   )
 }
