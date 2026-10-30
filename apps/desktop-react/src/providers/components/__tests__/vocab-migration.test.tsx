@@ -284,7 +284,7 @@ describe('Card 收编:分区错误边界的错误卡(批 2c)', () => {
     throw new Error('炸了')
   }
 
-  it('错误卡的外框是 ui/Card 的 pad=lg 档,role 与 testid 经透传落在同一个根上', () => {
+  it('错误卡的外框是 ui/Card 的 md 档,role 与 testid 经透传落在同一个根上', () => {
     render(
       <ErrorBoundary where="files">
         <Bomb />
@@ -292,8 +292,7 @@ describe('Card 收编:分区错误边界的错误卡(批 2c)', () => {
     )
     const card = screen.getByTestId('error-card-files')
     expect(card.classList.contains(cardCss.card)).toBe(true)
-    expect(card.classList.contains(cardCss.padLg)).toBe(true)
-    expect(card.classList.contains(cardCss.padMd)).toBe(false)
+    expect(card.getAttribute('data-size')).toBe('md')
     expect(card.classList.contains(cardCss.bordered)).toBe(true)
     // 透传的两件事都在**同一个**节点上 —— 没有为了挂 role 再包一层 div。
     expect(card.getAttribute('role')).toBe('alert')
@@ -387,11 +386,11 @@ describe('Card 收编:详情栏那几张卡', () => {
         onRotation={() => {}}
       />,
     ],
-  ])('%s 的外框是 ui/Card 的默认档(pad=md + 有边线)', (_name, node) => {
+  ])('%s 的外框是 ui/Card 的默认档(sm + 有边线)', (_name, node) => {
     const { container } = render(node)
     const card = container.querySelector(`.${cardCss.card}`)
     expect(card).toBeTruthy()
-    expect(card?.classList.contains(cardCss.padMd)).toBe(true)
+    expect(card?.getAttribute('data-size')).toBe('sm')
     expect(card?.classList.contains(cardCss.bordered)).toBe(true)
     // 卡不长交互态:它不是控件,身上不许出现按钮语义。
     expect(card?.getAttribute('role')).toBeNull()

@@ -449,7 +449,7 @@ function ProviderModelCard({ selection }: { selection: ModelSelection | null }) 
     readings.contextLength === null && readings.pricing === null && !thinking.supported
 
   return (
-    <Card className={s.modelCard} pad="md" bordered={false} data-testid="model-detail-card">
+    <Card className={s.modelCard} bordered={false} data-testid="model-detail-card">
       {/*
         * 模型名**不走 Card 的 `title` 槽**:那一槽会渲染一个真的 `<h2|h3|h4>`,
         * 而这块面浮在输入框上、上文没有任何标题层级 —— 凭空长一个标题就是在
@@ -537,7 +537,7 @@ function AgentOptionsCard({ agentId, agentName }: { agentId: string; agentName: 
   const nothing = claims !== null && !claims.mode && !claims.model && !claims.thought && claims.rest.length === 0
 
   return (
-    <Card className={s.modelCard} pad="md" bordered={false} data-testid="agent-options-card">
+    <Card className={s.modelCard} bordered={false} data-testid="agent-options-card">
       {/* 卡头写 agent 的名字(名册那一句),不写 id —— 用户认的是「Pi」,不是 `pi`。 */}
       <div className={s.modelCardName}>{agentName}</div>
       {!claims && snapshot.phase === 'initial' && !snapshot.error && (

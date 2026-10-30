@@ -29,8 +29,7 @@ function InsideCard() {
   const [framework, setFramework] = useState('next')
   return (
     <Card
-      className={s.panel}
-      pad="lg"
+      className={s.panel} size="md"
       title="Create project"
       note="Fill in the form below to create a new project."
       notePlacement="below"

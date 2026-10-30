@@ -1,0 +1,14 @@
+.panel {
+  width: 100%;
+  max-width: 384px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.full {
+  width: 100%;
+}

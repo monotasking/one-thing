@@ -16,7 +16,7 @@
 /* 竖排(缺省形):标签在上、控件居中、附注在下,一格一行。 */
 .stack {
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--field-stack-gap);
 }
 
 /*
@@ -28,31 +28,34 @@
   flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--field-gap);
+  gap: var(--field-stack-gap);
 }
 
 /*
  * 档(`size`)。**一个旋钮同时定间距与附注字号** —— 它们说的是同一件事:
  * 这一行有多紧。拆成两个旋钮就会长出「间距很松、字却很小」这种没人想要的组合,
  * 而消费方也就得逐处拍两次板 —— 那正是「各写各的」。
- *   md(缺省)= 常规档:间距 --sp-2、标签 --fs-meta、错误 --fs-micro(= 竖排今天的值)
- *   sm       = 紧凑档:间距 --sp-1、标签 --fs-micro、错误 --fs-nano
- * hint 两档都是 --fs-nano:它已经在字号阶的最下面一级,再降就不是弱化是看不见。
+ *   md(缺省)= vega 的 Field:上下 12、标签 14 号中等、说明与错误 14 号
+ *   sm       = 紧凑档:上下 8、标签 / 说明 / 错误 12 号
  */
 .md {
   --field-gap: var(--sp-2);
-  --field-label-fs: var(--fs-meta);
-  --field-error-fs: var(--fs-micro);
+  --field-stack-gap: var(--sp-3);
+  --field-label-fs: var(--ctl-fs);
+  --field-note-fs: var(--ctl-fs);
 }
 
 .sm {
   --field-gap: var(--sp-1);
+  --field-stack-gap: var(--sp-2);
   --field-label-fs: var(--fs-micro);
-  --field-error-fs: var(--fs-nano);
+  --field-note-fs: var(--fs-micro);
 }
 
 .label {
   font-size: var(--field-label-fs);
+  font-weight: var(--ctl-fw);
+  line-height: var(--item-title-lh);
   color: var(--text-1);
 }
 
@@ -71,9 +74,9 @@
 /* 说明。它是一**句话**,所以有行距、允许换行 —— 表单行里的字不适用
  * 「结构行只截断」那条(那条管的是一行一件的结构行,不是段落)。 */
 .hint {
-  font-size: var(--fs-nano);
-  color: var(--text-2);
-  line-height: 1.5;
+  font-size: var(--field-note-fs);
+  line-height: var(--lh-ui);
+  color: var(--text-3);
 }
 
 /*
@@ -83,7 +86,7 @@
  */
 .error {
   margin: 0;
-  font-size: var(--field-error-fs);
+  font-size: var(--field-note-fs);
   color: var(--danger);
 }
 

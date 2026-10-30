@@ -91,8 +91,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'>
   actions?: ReactNode
   /** 标题的标签名。缺省 h3;迁移时各面保持原级,别让无障碍树跳级。 */
   titleAs?: 'h2' | 'h3' | 'h4'
-  /** `'md'`(缺省)= --sp-3,并集里五处的值;`'lg'` = --sp-4,错误卡那一档。 */
-  pad?: 'md' | 'lg'
+  size?: 'sm' | 'md'
   /** 缺省 true(并集里今天六处全有边线)。 */
   bordered?: boolean
   className?: string
@@ -106,7 +105,7 @@ export function Card({
   help,
   actions,
   titleAs: Title = 'h3',
-  pad = 'md',
+  size = 'sm',
   bordered = true,
   className,
   children,
@@ -114,7 +113,6 @@ export function Card({
 }: CardProps) {
   const cls = [
     s.card,
-    pad === 'lg' ? s.padLg : s.padMd,
     bordered ? s.bordered : '',
     className ?? '',
   ]
@@ -124,30 +122,32 @@ export function Card({
   const inlineNote = notePlacement === 'inline' && note != null
   const belowNote = notePlacement === 'below' && note != null
   const hasActions = actions != null
-  // 檐的在场判据是**三格的并**:动作独自在场时檐照样要画(总览那种「只有一行
-  // 动作、没有标题」的卡),否则动作会掉进卡身里跟着内容走。
-  const hasHead = title != null || inlineNote || hasActions
+  const hasHead = title != null || inlineNote || hasActions || belowNote
 
   return (
     // `className` 显式在前:皮肤是这件算出来的那一串,`rest` 里已经没有它
     //(它被上面解构走了),所以透传不可能把皮肤覆盖掉。
-    <div className={cls} {...rest}>
+    <div className={cls} data-size={size} {...rest}>
       {/* 空槽不渲染 DOM —— 理由见文件头「生命状态」。 */}
       {hasHead ? (
-        <div className={s.head}>
-          {title == null ? null : help ? (
-            <div className={s.titleWithHelp}>
-              <Title className={s.title}>{title}</Title>
-              <HelpTip content={help} />
+        <div className={s.head} data-actions={hasActions ? '' : undefined}>
+          {title != null || inlineNote ? (
+            <div className={s.titleRow}>
+              {title == null ? null : help ? (
+                <div className={s.titleWithHelp}>
+                  <Title className={s.title}>{title}</Title>
+                  <HelpTip content={help} />
+                </div>
+              ) : (
+                <Title className={s.title}>{title}</Title>
+              )}
+              {inlineNote ? <span className={s.note}>{note}</span> : null}
             </div>
-          ) : (
-            <Title className={s.title}>{title}</Title>
-          )}
-          {inlineNote ? <span className={s.note}>{note}</span> : null}
+          ) : null}
+          {belowNote ? <p className={s.noteBelow}>{note}</p> : null}
           {hasActions ? <div className={s.actions}>{actions}</div> : null}
         </div>
       ) : null}
-      {belowNote ? <p className={s.noteBelow}>{note}</p> : null}
       {children}
     </div>
   )

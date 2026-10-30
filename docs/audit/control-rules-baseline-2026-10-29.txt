@@ -8,6 +8,7 @@
 --badge-size
 --bw-1
 --bw-3
+--card-title-fs
 --check-icon
 --check-size
 --combobox-chip-h
@@ -122,11 +123,8 @@
 --viz-gap
 --viz-meter
 src/ui/Badge.module.css font-weight 600
-src/ui/Card.module.css font-weight 600
-src/ui/Card.module.css line-height 1.6
 src/ui/Drawer.module.css font-weight 600
 src/ui/Drawer.module.css width 88%
-src/ui/Field.module.css line-height 1.5
 src/ui/IconButton.module.css border-radius 50%
 src/ui/Menu.module.css line-height 1.5
 src/ui/PathText.module.css font-weight 600

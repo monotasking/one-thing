@@ -127,8 +127,7 @@ export function MemoryPanel() {
             <Overview t={t} data={data} lastTrim={lastTrim} />
 
             <Card
-              className={s.section}
-              pad="lg"
+              className={s.section} size="md"
               title={t('memory.trend')}
               note={t('memory.trendWindow')}
             >
@@ -137,7 +136,7 @@ export function MemoryPanel() {
 
             <Processes t={t} groups={groupByCategory(data.processes)} />
 
-            <Card className={s.section} pad="lg" title={t('memory.holders')} note={t('memory.holdersHint')} notePlacement="below">
+            <Card className={s.section} size="md" title={t('memory.holders')} note={t('memory.holdersHint')} notePlacement="below">
               <ul className={s.holders}>
                 {data.holders.map(holder => <HolderRow key={holder.id} t={t} holder={holder} />)}
               </ul>
@@ -157,7 +156,7 @@ function Overview({ t, data, lastTrim }: { t: TFn; data: MemoryReportResponse; l
   const [value, unit] = splitBytes(data.totalBytes)
   const groups = groupByCategory(data.processes)
   return (
-    <Card className={s.section} pad="lg" aria-label={t('memory.overview')}>
+    <Card className={s.section} size="md" aria-label={t('memory.overview')}>
       <div className={s.heroRow}>
         <div className={s.heroBlock}>
           <span className={s.heroLabel}>{t('memory.totalLabel')}</span>
@@ -246,7 +245,7 @@ function Processes({ t, groups }: { t: TFn; groups: CategoryGroup[] }) {
   const largest = groups.reduce((max, group) => Math.max(max, ...group.processes.map(row => row.bytes ?? 0)), 0)
   const count = groups.reduce((sum, group) => sum + group.processes.length, 0)
   return (
-    <Card className={s.section} pad="lg" title={t('memory.processes')} note={t('memory.processCount', { count })}>
+    <Card className={s.section} size="md" title={t('memory.processes')} note={t('memory.processCount', { count })}>
       {groups.length === 0 ? (
         <Empty>
           <EmptyHeader>

@@ -590,6 +590,7 @@
   --dock-sep-w: var(--bw-1);
   --badge-size: 16px;
   --badge-h: 20px;
+  --card-title-fs: 16px;
   --badge-offset: -5px;
   --dot-size: 4px;
   --dot-offset: -8px;

@@ -1,5 +1,6 @@
 import { AlertLab } from './AlertLab'
 import { BasicsLab } from './BasicsLab'
+import { CardLab } from './CardLab'
 import { ComboboxLab } from './ComboboxLab'
 import { DialogLab } from './DialogLab'
 import { EmptyLab } from './EmptyLab'
@@ -21,6 +22,7 @@ const LABS = {
   menu: MenuLab,
   dialog: DialogLab,
   basics: BasicsLab,
+  card: CardLab,
 } as const
 
 export function VegaLab({ name }: { name: string }) {

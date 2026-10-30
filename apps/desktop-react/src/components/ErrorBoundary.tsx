@@ -80,8 +80,7 @@ export class ErrorBoundary extends Component<Props, State> {
       // `role="alert"` 与 `data-testid` 经透传口子原样落到根 div 上:
       // 「这是一条警报」是**落点**的事实,不是卡的事实(理由见 ui/Card 头)。
       // 剩下的落点皮肤(外边距 / 自己吃溢出 / 顶头对齐 / 可缩)在 `.card` 里。
-      <Card
-        pad="lg"
+      <Card size="md"
         className={s.errorCard}
         role="alert"
         data-testid={`error-card-${this.props.where}`}

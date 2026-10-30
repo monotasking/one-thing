@@ -593,7 +593,7 @@ export function Gallery() {
               </Card>
             </div>
             <div className={s.cell}>
-              <Card title="Crash" pad="lg" bordered={false} titleAs="h4">
+              <Card title="Crash" size="md" bordered={false} titleAs="h4">
                 pad lg, no border, h4.
               </Card>
             </div>

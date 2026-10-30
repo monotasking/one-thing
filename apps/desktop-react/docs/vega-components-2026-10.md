@@ -210,3 +210,22 @@ vega 用输入框边线色,我们暖纸底上的 `--line-1` 太浅,白球会看�
 转 45°、压进面板 2);离锚点 5(从前 8,三角补上了那段空)。
 
 **样例台** `?vega=basics`:变体 × 尺寸、图标起头 / 收尾、方形图标钮、Badge 变体、Switch 两档、Kbd、Tooltip。
+
+## 卡片 Card 与表单项 Field(10-30)
+
+**Card** 仍是属性式(`title` / `note` / `notePlacement` / `help` / `actions` / `titleAs` / `bordered`,40 处在用),骨架照 vega 的
+Card / CardHeader / CardTitle / CardDescription / CardAction 改:
+- `pad` 换成 `size`:缺省 `sm`(vega 的 sm 档,内边距与块间距 16,从前是 12 / 8)、`md`(vega 的缺省档,24;从前的 `pad="lg"`
+  三处 —— 内存面三张卡、分区错误卡 —— 换成它)。
+- 头部是网格:标题行(标题 + 「?」+ 行内读数)、下方说明(`notePlacement="below"`,从前在头部外面,现在是 CardDescription
+  的位置)、右上角动作跨两行;头部内间距 4。
+- 标题 sm 档 14 号、md 档 16 号,中等(从前 14 号粗体);说明 14 号浅色(从前 12 号次灰);圆角 14(从前 10);有边线时加一层浅影。
+
+**Field** 的 md 档(缺省)照 vega 的 Field:标签、控件、说明、错误之间 12(从前 4);标签 14 号中等(从前 13 号常规);说明与
+错误 14 号、说明浅色(从前 10 / 12 号)。sm 档是我们自己的紧凑档(vega 没有):间距 8、字 12 号。横排(`layout="inline"`)
+的间距跟着同一格。输入框里前缀图标那段间距读的是另一格 `--field-gap`,不受这次影响。
+
+vega 的 FieldSet / FieldLegend / FieldGroup / 选项卡式的 FieldLabel 今天业务里没有对应的地方需要(设置页一节一节是我们的
+Section),这一步不立件;问答卡的选项条要换成选项卡式那一形时再做。
+
+**样例台** `?vega=card`:Login、Default Size、Small Size。
