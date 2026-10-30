@@ -477,8 +477,9 @@ describe('账号菜单(在播放列表抽屉的檐上)', () => {
       fireEvent.click(screen.getByRole('menuitem', { name: '退出登录' }))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    // 抽屉本身就是一格 dialog;确认框是叠在它上面的第二格。
-    expect(screen.getAllByRole('dialog')).toHaveLength(2)
+    // 抽屉本身就是一格 dialog;确认框是叠在它上面的一格 alertdialog。
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '取消' }))
       await new Promise((resolve) => setTimeout(resolve, 0))

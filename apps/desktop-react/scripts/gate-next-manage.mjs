@@ -173,17 +173,17 @@ async function pickOption(page, scopeSelector, comboName, optionTexts) {
   await page.evaluate((texts) => [...document.querySelectorAll('[role="option"]')].find((el) => texts.includes(el.textContent?.trim()))?.click(), candidates)
 }
 
-/** 确认框(`ui/Dialog` 的 ConfirmHost)里点那颗按钮(按字典里那个键的中英两句认)。答对话框里的字。 */
+/** 确认框(`ui/Dialog` 的 ConfirmHost,画成 `ui/AlertDialog`)里点那颗按钮(按字典里那个键的中英两句认)。答对话框里的字。 */
 async function answerConfirm(page, buttonKey) {
   const labels = msg(buttonKey)
-  const body = await waitFor('确认框开出来', () => page.evaluate(() => document.querySelector('[role="dialog"][aria-modal="true"]')?.textContent ?? null), 5_000, 20)
+  const body = await waitFor('确认框开出来', () => page.evaluate(() => document.querySelector('[role="alertdialog"][aria-modal="true"]')?.textContent ?? null), 5_000, 20)
   const clicked = await page.evaluate((texts) => {
-    const button = [...document.querySelectorAll('[role="dialog"][aria-modal="true"] button')].find((el) => texts.includes(el.textContent?.trim()))
+    const button = [...document.querySelectorAll('[role="alertdialog"][aria-modal="true"] button')].find((el) => texts.includes(el.textContent?.trim()))
     button?.click()
     return Boolean(button)
   }, labels)
   if (!clicked) throw new Error(`确认框里没有「${labels.join(' / ')}」那颗钮:${body}`)
-  await waitFor('确认框收起(或换成下一段)', () => page.evaluate((text) => document.querySelector('[role="dialog"][aria-modal="true"]')?.textContent !== text, body), 5_000, 20)
+  await waitFor('确认框收起(或换成下一段)', () => page.evaluate((text) => document.querySelector('[role="alertdialog"][aria-modal="true"]')?.textContent !== text, body), 5_000, 20)
   return body
 }
 

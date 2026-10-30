@@ -818,7 +818,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
     await act(async () => {
       answer = askViewerClose('/repo/a.ts')
     })
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByRole('button', { name: '取消' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: '不保存' })).toBeTruthy()
     // 还没答 —— 确认之前那一格一定还在。
@@ -844,7 +844,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
     await act(async () => {
       answer = askViewerClose('/repo/a.ts')
     })
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
     await expect(answer).resolves.toBe('cancel')
     expect(inst()?.file).toBeTruthy()
@@ -860,7 +860,7 @@ describe('轻编辑:右键「编辑」→ 等宽文本 → ⌘S', () => {
       </>,
     )
     await expect(askViewerClose('/repo/a.ts')).resolves.toBe('close')
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   /*

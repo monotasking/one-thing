@@ -1,9 +1,8 @@
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
-import { Dialog } from '../../ui/Dialog'
 import type { TFn } from '../../i18n'
 import { viewerSaveMutation } from '../../data/viewer-source'
-import s from './FileViewer.module.css'
+import { AlertDialog } from '../../ui/AlertDialog'
 
 /**
  * **关掉的时候有没存的改动就先问**(09-02 批 9b 从 `FileViewer` 拆出,一行未改)。
@@ -56,15 +55,22 @@ export function ViewerCloseConfirm({
   onSaved,
 }: ViewerCloseConfirmProps) {
   return (
-    <Dialog open={open} onClose={onCancel} title={t('viewer.confirmTitle')}
+    <AlertDialog
+      open={open}
+      onClose={onCancel}
+      title={t('viewer.confirmTitle')}
+      description={t('viewer.confirmBody', { name })}
       footer={
         <>
-          <Button onClick={onCancel}>{t('common.cancel')}</Button>
-          <Button className={s.dangerBtn} onClick={onDiscard}>
+          <Button variant="outline" size="md" onClick={onCancel}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" size="md" onClick={onDiscard}>
             {t('viewer.discard')}
           </Button>
           <AsyncButton
             variant="primary"
+            size="md"
             action={viewerSaveMutation}
             pendingKey={saveKey}
             pendingLabel={t('common.saving')}
@@ -79,8 +85,6 @@ export function ViewerCloseConfirm({
           </AsyncButton>
         </>
       }
-    >
-      <p className={s.confirmText}>{t('viewer.confirmBody', { name })}</p>
-    </Dialog>
+    />
   )
 }

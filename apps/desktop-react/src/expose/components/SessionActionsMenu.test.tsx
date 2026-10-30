@@ -160,7 +160,7 @@ describe('删除:唯一允许的确认(数据会没)', () => {
     })
     // 次序:菜单先卸载,确认框才开(两层浮层叠着 Esc 该退哪一层说不清)。
     expect(props.onClose).toHaveBeenCalledTimes(1)
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('alertdialog')
     expect(dialog.textContent).toContain('删除会话')
     expect(dialog.textContent).toContain('重构 provider 抽象')
     // 有逃生口(`ui/Dialog` 的硬规矩:禁止只有「确定」的死胡同)。

@@ -1,0 +1,112 @@
+.scrim {
+  composes: scrim from './Dialog.module.css';
+}
+
+.panel {
+  position: relative;
+  z-index: var(--z-modal);
+  width: var(--alert-dialog-w);
+  max-width: calc(100% - var(--sp-6));
+  display: grid;
+  gap: var(--sp-5);
+  padding: var(--sp-5);
+  border-radius: var(--r-modal);
+  background: var(--surface-2);
+  border: var(--bw-1) solid var(--pop-line);
+  box-shadow: var(--elev-modal);
+  color: var(--text-1);
+  font-size: var(--ctl-fs);
+  line-height: var(--ctl-lh);
+  animation: var(--kf-pop-in) var(--dur-pop) var(--ease-out);
+}
+
+.panel[data-size='sm'] {
+  width: var(--alert-dialog-w-sm);
+}
+
+.header {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  place-items: start;
+  gap: var(--sp-1-5);
+  text-align: left;
+}
+
+.header[data-media] {
+  grid-template-columns: auto 1fr;
+  column-gap: var(--sp-5);
+}
+
+.header[data-media] .media {
+  grid-row: span 2;
+}
+
+.header[data-media] .title,
+.header[data-media] .description {
+  grid-column-start: 2;
+}
+
+.panel[data-size='sm'] .header {
+  place-items: center;
+  text-align: center;
+}
+
+.panel[data-size='sm'] .header[data-media] {
+  grid-template-columns: none;
+  grid-template-rows: auto auto 1fr;
+}
+
+.panel[data-size='sm'] .header[data-media] .media {
+  grid-row: auto;
+}
+
+.panel[data-size='sm'] .header[data-media] .title,
+.panel[data-size='sm'] .header[data-media] .description {
+  grid-column-start: auto;
+}
+
+.media {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--alert-dialog-media);
+  height: var(--alert-dialog-media);
+  margin-bottom: var(--sp-2);
+  border-radius: var(--r-ctl);
+  background: var(--st-hover);
+}
+
+.media > svg {
+  width: var(--alert-dialog-media-icon);
+  height: var(--alert-dialog-media-icon);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-headline);
+  font-weight: var(--ctl-fw);
+  color: var(--text-1);
+}
+
+.description {
+  margin: 0;
+  font-size: var(--ctl-fs);
+  color: var(--text-3);
+  text-wrap: balance;
+}
+
+.description a {
+  text-decoration: underline;
+  text-underline-offset: var(--alert-link-offset);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.panel[data-size='sm'] .footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}

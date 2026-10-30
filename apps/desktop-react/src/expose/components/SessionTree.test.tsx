@@ -687,7 +687,7 @@ describe('A2 动作面:右键那张表 → 真的落地', () => {
       fireEvent.click(menuRow('删除…'))
       await Promise.resolve()
     })
-    expect(screen.getByRole('dialog').textContent).toContain('重构 provider 抽象')
+    expect(screen.getByRole('alertdialog').textContent).toContain('重构 provider 抽象')
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '删除' }))

@@ -695,28 +695,6 @@
   color: var(--accent-deep);
 }
 
-/* ── 关闭确认 ─────────────────────────────────────────────────────────── */
-.confirmText {
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
-}
-
-/*
- * 「不保存」那颗:danger **描边**,不是实底 —— 一屏只该有一个实底(那是
- * 「保存并关闭」)。ui/Button 今天没有 danger 变体,所以这里按它的 className
- * 透传口就地染色,而不是去改那件公共组件(别批在动它)。
- */
-.dangerBtn {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
-}
-
-.dangerBtn:hover {
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-}
-
 /* ── 「打开方式」菜单里那几行 ─────────────────────────────────────────── */
 .menuLine {
   display: flex;

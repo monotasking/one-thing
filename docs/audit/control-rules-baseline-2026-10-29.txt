@@ -1,4 +1,8 @@
 --alert-action-room
+--alert-dialog-media
+--alert-dialog-media-icon
+--alert-dialog-w
+--alert-dialog-w-sm
 --alert-row-gap
 --badge-size
 --bw-1
@@ -14,6 +18,7 @@
 --ctl-h-md
 --ctl-h-sm
 --ctl-lh
+--dialog-title-lh
 --dialog-w
 --dots-dot
 --dots-gap
@@ -114,8 +119,6 @@
 src/ui/Badge.module.css font-weight 600
 src/ui/Card.module.css font-weight 600
 src/ui/Card.module.css line-height 1.6
-src/ui/Dialog.module.css font-weight 600
-src/ui/Dialog.module.css line-height 1.6
 src/ui/Drawer.module.css font-weight 600
 src/ui/Drawer.module.css width 88%
 src/ui/Field.module.css line-height 1.5

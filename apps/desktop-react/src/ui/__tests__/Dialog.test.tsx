@@ -115,11 +115,11 @@ describe('useConfirm:promise 化的一问一答', () => {
     render(<Harness onDone={done} />)
     fireEvent.click(screen.getByText('ask'))
 
-    expect(screen.getByRole('dialog').textContent).toContain('Sure?')
+    expect(screen.getByRole('alertdialog').textContent).toContain('Sure?')
     fireEvent.click(screen.getByText(en['common.confirm']))
 
     await vi.waitFor(() => expect(done).toHaveBeenCalledWith(true))
-    expect(screen.queryByRole('dialog')).toBe(null)
+    expect(screen.queryByRole('alertdialog')).toBe(null)
   })
 
   it('点取消 resolve(false)', async () => {
@@ -154,7 +154,7 @@ describe('useConfirm:promise 化的一问一答', () => {
     fireEvent.click(screen.getByText('b'))
 
     await vi.waitFor(() => expect(first).toHaveBeenCalledWith(false))
-    expect(screen.getByRole('dialog').textContent).toContain('B')
+    expect(screen.getByRole('alertdialog').textContent).toContain('B')
     expect(second).not.toHaveBeenCalled()
   })
 })

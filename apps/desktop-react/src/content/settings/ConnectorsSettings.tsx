@@ -34,6 +34,7 @@ import { Section } from './Section'
 import s from './ConnectorsSettings.module.css'
 import type { MCPTransportType } from '@shared/mcp/types'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
+import { AlertDialog } from '../../ui/AlertDialog'
 
 /**
  * 设置页「连接器」(MCP 服务器)(2026-10-09,用户令「设置也增加 mcp(连接器)配置」)。
@@ -122,15 +123,19 @@ export function ConnectorsSettings() {
 
       <ConnectorDialog draft={editing} onClose={() => setEditing(null)} />
 
-      <Dialog
+      <AlertDialog
         open={doomed !== null}
         onClose={() => setDoomed(null)}
         title={t('connectors.removeConfirmTitle', { name: doomed?.name ?? '' })}
+        description={t(backend.logout ? 'connectors.removeConfirmBody' : 'connectors.removeConfirmBodyPlain')}
         footer={
           <>
-            <Button onClick={() => setDoomed(null)}>{t('common.cancel')}</Button>
+            <Button variant="outline" size="md" onClick={() => setDoomed(null)}>
+              {t('common.cancel')}
+            </Button>
             <Button
               variant="danger"
+              size="md"
               data-testid="connectors-remove-confirm"
               onClick={() => {
                 if (doomed) void removeConnectorMutation.run(doomed.id)
@@ -141,9 +146,7 @@ export function ConnectorsSettings() {
             </Button>
           </>
         }
-      >
-        {t(backend.logout ? 'connectors.removeConfirmBody' : 'connectors.removeConfirmBodyPlain')}
-      </Dialog>
+      />
     </Section>
   )
 }

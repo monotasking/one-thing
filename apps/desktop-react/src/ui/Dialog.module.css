@@ -1,12 +1,9 @@
-/* 与 StageOverlay 同一组关键帧:系统里只有一种浮层入场,不给对话框单造一条。
- * 关键帧 dialogScrimIn / dialogPanelIn 住在 styles/motion.css
- * (全仓唯一的 @keyframes 产地)。 */
-
 .scrim {
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay);
   background: var(--modal-scrim);
+  backdrop-filter: blur(var(--modal-blur));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17,34 +14,62 @@
   position: relative;
   z-index: var(--z-modal);
   width: var(--dialog-w);
-  max-width: 100%;
+  max-width: calc(100% - var(--sp-6));
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-5);
   padding: var(--sp-5);
   border-radius: var(--r-modal);
   background: var(--surface-2);
   border: var(--bw-1) solid var(--pop-line);
   box-shadow: var(--elev-modal);
+  color: var(--text-1);
+  font-size: var(--ctl-fs);
+  line-height: var(--ctl-lh);
   animation: var(--kf-pop-in) var(--dur-pop) var(--ease-out);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
 }
 
 .title {
   margin: 0;
-  font-size: var(--fs-title);
-  font-weight: 600;
+  font-size: var(--ctl-fs);
+  font-weight: var(--ctl-fw);
+  line-height: var(--dialog-title-lh);
+  color: var(--text-1);
+}
+
+.description {
+  margin: 0;
+  font-size: var(--ctl-fs);
+  color: var(--text-3);
+}
+
+.description a {
+  text-decoration: underline;
+  text-underline-offset: var(--alert-link-offset);
+}
+
+.description a:hover {
   color: var(--text-1);
 }
 
 .body {
-  font-size: var(--fs-label);
-  line-height: 1.6;
-  color: var(--text-2);
+  min-width: 0;
 }
 
-/* 逃生口在左、确定在右;两个都是兄弟节点,不嵌套。 */
 .footer {
   display: flex;
   justify-content: flex-end;
   gap: var(--sp-2);
+}
+
+.close {
+  position: absolute;
+  top: calc(var(--sp-4) - var(--bw-1));
+  right: calc(var(--sp-4) - var(--bw-1));
 }

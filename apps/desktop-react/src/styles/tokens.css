@@ -1198,7 +1198,13 @@
   --select-swatch-size: 10px;
 
   /* 对话框(Elevation 板:宽 400 / 480 / 600 三档,本批只落最小档) */
-  --dialog-w: 400px;
+  --dialog-w: 448px;
+  --dialog-title-lh: 1;
+  --alert-dialog-w: 512px;
+  --alert-dialog-w-sm: 320px;
+  --alert-dialog-media: 64px;
+  --alert-dialog-media-icon: 32px;
+  --modal-blur: 4px;
 
   /* 抽屉(`ui/Drawer`,主持人抽屉 H0 从音乐面的播放列表抽屉抬上来,值一格没改,2026-09-27)。
    * ≥ 560 的那一档从右边滑出这么宽(通高),< 560 那一档从底下升起这么高;哪一档由消费方

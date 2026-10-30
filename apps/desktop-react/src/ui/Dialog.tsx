@@ -4,7 +4,10 @@ import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import { useT } from '../i18n'
 import { FocusScope } from '../focus/FocusScope'
+import { X } from '../components/icons'
+import { AlertDialog } from './AlertDialog'
 import { Button } from './Button'
+import { IconButton } from './IconButton'
 import s from './Dialog.module.css'
 
 /**
@@ -62,12 +65,16 @@ interface DialogProps {
   children?: ReactNode
   /** 底部动作区:一排兄弟节点的按钮(禁止把按钮嵌进按钮)。 */
   footer?: ReactNode
+  description?: ReactNode
+  showClose?: boolean
   /** 没有可见标题时的无障碍名。 */
   label?: string
 }
 
-export function Dialog({ open, onClose, title, children, footer, label }: DialogProps) {
+export function Dialog({ open, onClose, title, children, footer, label, description, showClose = true }: DialogProps) {
+  const t = useT()
   const titleId = useId()
+  const descriptionId = useId()
 
   if (!open) return null
 
@@ -107,15 +114,28 @@ export function Dialog({ open, onClose, title, children, footer, label }: Dialog
              * 没有才退回调用方给的 aria-label。两者只该有一个生效。 */
             aria-labelledby={title ? titleId : undefined}
             aria-label={title ? undefined : label}
+            aria-describedby={description ? descriptionId : undefined}
             tabIndex={-1}
           >
-            {title && (
-              <h2 className={s.title} id={titleId}>
-                {title}
-              </h2>
-            )}
+            {title || description ? (
+              <div className={s.header}>
+                {title ? (
+                  <h2 className={s.title} id={titleId}>
+                    {title}
+                  </h2>
+                ) : null}
+                {description ? (
+                  <p className={s.description} id={descriptionId}>
+                    {description}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {children && <div className={s.body}>{children}</div>}
             {footer && <div className={s.footer}>{footer}</div>}
+            {showClose ? (
+              <IconButton icon={X} size="md" label={t('common.close')} className={s.close} onClick={onClose} />
+            ) : null}
           </div>
         )}
       </FocusScope>
@@ -176,21 +196,22 @@ export function ConfirmHost() {
   const cancel = useCallback(() => settle(false), [settle])
 
   return (
-    <Dialog
+    <AlertDialog
       open={request !== null}
       onClose={cancel}
       title={request?.title}
       label={request?.title ? undefined : t('common.confirm')}
+      description={request?.description}
       footer={
         <>
-          <Button onClick={cancel}>{request?.cancelLabel ?? t('common.cancel')}</Button>
-          <Button variant="primary" onClick={() => settle(true)}>
+          <Button variant="outline" size="md" onClick={cancel}>
+            {request?.cancelLabel ?? t('common.cancel')}
+          </Button>
+          <Button variant="primary" size="md" onClick={() => settle(true)}>
             {request?.confirmLabel ?? t('common.confirm')}
           </Button>
         </>
       }
-    >
-      {request?.description}
-    </Dialog>
+    />
   )
 }

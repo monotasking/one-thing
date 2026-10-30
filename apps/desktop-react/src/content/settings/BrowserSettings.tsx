@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from '../../components/icons'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
-import { Dialog } from '../../ui/Dialog'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
 import { Select } from '../../ui/Select'
@@ -30,6 +29,7 @@ import { useT } from '../../i18n'
 import type { TFn } from '../../i18n'
 import shared from './Settings.module.css'
 import s from './BrowserSettings.module.css'
+import { AlertDialog } from '../../ui/AlertDialog'
 
 /**
  * 设置页「内置浏览器」那一节(B2′ 起;B3-b 加「身份」与「搜索引擎」两块)。
@@ -255,15 +255,19 @@ export function BrowserSettings() {
         哪一格、什么会消失、它的标签页会被关掉。后果由主进程折
         (`electron/browser/profiles.ts`:先关 tab 再清分区),壳这边只写名册。
       */}
-      <Dialog
+      <AlertDialog
         open={doomed !== null}
         onClose={() => setDoomed(null)}
         title={t('browser.profileDeleteTitle', { name: doomed?.name ?? '' })}
+        description={t('browser.profileDeleteBody')}
         footer={
           <>
-            <Button onClick={() => setDoomed(null)}>{t('common.cancel')}</Button>
+            <Button variant="outline" size="md" onClick={() => setDoomed(null)}>
+              {t('common.cancel')}
+            </Button>
             <Button
               variant="danger"
+              size="md"
               onClick={() => {
                 if (table && doomed) save(removeBrowserProfile(table, doomed.id))
                 setDoomed(null)
@@ -274,9 +278,7 @@ export function BrowserSettings() {
             </Button>
           </>
         }
-      >
-        {t('browser.profileDeleteBody')}
-      </Dialog>
+      />
     </>
   )
 }

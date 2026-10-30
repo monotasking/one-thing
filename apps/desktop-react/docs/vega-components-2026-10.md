@@ -160,3 +160,27 @@ icon / description / disabled),另有 `emptyText`(没有匹配时那一句,库�
 
 **样例台** `?vega=menu`:Basic、With Icons、With Shortcuts、With Submenu、With Checkboxes、With Radio Group、With Inset、
 With Destructive Items 八个例子。
+
+## 对话框 Dialog 与确认框 AlertDialog(10-30)
+
+`src/ui/Dialog.tsx` 仍是属性式(`title` / `children` / `footer`),补上 vega 的两格:`description`(标题下一句浅色说明,经
+`aria-describedby` 关联)与右上角的关闭钮(`showClose` 缺省开,vega 的 showCloseButton 也是缺省开)。数:宽 448(vega 的
+max-w-md,从前 400)、内边距 24、块间距 24(从前 12)、圆角 14、标题 14 号中等行高 1(vega 的 DialogTitle 只写了字重,
+字号跟面板的 text-sm 走 —— 从前是 17 号粗体)、说明 14 号浅色、正文颜色是正文色(从前是次一档灰)、遮罩加 4 的背景模糊。
+关闭钮离外缘 16(我们的面板是 1 像素边框,vega 是不占位的 ring,所以往回收一像素)。
+
+新增 `src/ui/AlertDialog.tsx`:要用户拍板的那一问(删除、不保存就关、确认一类)。`role="alertdialog"`,点遮罩**不关**
+(只有按钮与 Esc),开出来焦点落在页脚第一颗钮(约定把「取消」放第一颗,同 Radix);标题 18 号中等、说明 14 号浅色
+(`text-wrap: balance`)、标题与说明间 6;宽 512,`size="sm"` 时 320、整块居中、页脚两颗钮各占一半;可带 `media`
+(64 见方的浅底格,里面 32 的图标,缺省档在标题左边跨两行、sm 档在标题上方)。页脚的钮由调用方给:取消用 outline、
+确定用 primary(要删东西时 danger),都是 md(36 高,vega 对话框里的钮是 default 档)。
+
+**改了哪里**:`useConfirm` 的宿主(会话删除、音乐退出登录等所有经它问的)、查看器「关闭前要不要保存」、浏览器设置「删档案」、
+连接器「移除」四处确认换成 AlertDialog;查看器那颗「不保存」从就地染的红描边换成 Button 的 danger 档。其余八处 Dialog
+(自定义服务商、凭证、编程目录、打开目录、导入外部会话等)自动换上新样子,外加右上角的关闭钮。
+
+**没做**:vega 关闭时的淡出 + 缩小。很多消费方写的是 `{open && <Dialog open />}`,父级一卸载就没有「关着的那一拍」可播;
+要做得先让 Dialog 自己持有退场那一拍,留到 Button / 动效那一步。
+
+**样例台** `?vega=dialog`:Dialog 的 With Form、No Close Button,AlertDialog 的 Basic、Small、With Media、Small With Media、
+Destructive。

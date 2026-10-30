@@ -139,6 +139,7 @@ import {
   Layout,
   Activity,
   Mail,
+  Bluetooth,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -265,6 +266,7 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  Bluetooth,
   User,
   CreditCard,
   Settings,

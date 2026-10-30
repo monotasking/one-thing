@@ -650,9 +650,9 @@ async function main() {
     await waitFor('行不见了', async () => !rowIdsOf(await readList(page)).includes(codeA3), 5000, 20)
     check(true, '归档:后端缺省列表不列它、行不见了')
     await rowMenu(page, codeA1, 'expose.menuDelete')
-    await waitFor('确认框开出来', () => page.evaluate(() => Boolean(document.querySelector('[role="dialog"]'))), 5000, 20)
+    await waitFor('确认框开出来', () => page.evaluate(() => Boolean(document.querySelector('[role="alertdialog"]'))), 5000, 20)
     await page.evaluate((labels) => {
-      const button = [...document.querySelectorAll('[role="dialog"] button')].find((el) => labels.includes((el.textContent ?? '').trim()))
+      const button = [...document.querySelectorAll('[role="alertdialog"] button')].find((el) => labels.includes((el.textContent ?? '').trim()))
       button?.click()
     }, msg('expose.deleteConfirmAction'))
     await waitFor('后端删了它', async () => !(await nextCall(record, 'session', 'list', {})).items.some((c) => c.id === codeA1), 10_000, 50)
