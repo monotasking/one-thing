@@ -357,9 +357,8 @@
  * 「零结果」判据 —— 但它们在 ↑↓ 序列的末位(键盘也要能新建)。 */
 .sep {
   grid-column: 1 / -1;
-  height: var(--bw-1);
+  width: auto;
   margin: var(--sp-2) var(--sp-3) var(--sp-1);
-  background: var(--line-1);
 }
 
 /* 动作行与结果行同一套骨架(整宽 / 同一份 padding / 左缘那条选中线常态占位),

@@ -48,3 +48,38 @@ warn 8% 晕底),改动面的出错行同一个配方。按「所有的都照 sha
 **样例台**(`?vega=alert`):vega 的五组例子逐段搬。今天还缺 vega 的两件,先用相近的顶上,补齐时换回:「With Actions」的 Undo 是
 `Button size="xs"`(这里用 sm)、Badge 是 `variant="secondary"`(这里用 tone ok)—— 两件在 Button / Badge 那一步补;
 「Inside Card」的 Card 是我们的属性式 Card,Card 的部件化在 Card / Field 那一步。
+
+## 分隔线 Separator(10-30)
+
+`src/ui/Separator.tsx`:横的一像素满宽、竖的一像素撑满高,`--line-1` 色。缺省只作装饰(`role="none"`);`decorative={false}`
+时是 `role="separator"`,竖的那条报 `aria-orientation`,与 Radix 一致。**与 vega 不同的一处**:选择器全包在 `:where()` 里,
+特异性是零 —— vega 靠 tailwind-merge 让消费方的类赢,这里靠零特异性,消费方写一个类就能改长短、外边距、颜色
+(Dock 那条短竖线就是这样)。带左右外边距的横线要自己写 `width: auto`(满宽加外边距会撑出去,vega 也一样)。
+
+**用在哪**:列表项之间(ItemSeparator 现在就是 Separator 加上下 8)、会话总览侧栏固定档与项目之间、检索结果与动作行之间
+(那条在 listbox 里,不是装饰)、Dock 的分组线。**不用在哪**:菜单里的分隔线等菜单那一步(vega 的菜单分隔线是自己的一件);
+正文里的 `<hr>`、面包屑的斜杠与「·」是文字,不是分隔线;会话里的折痕线会动,是另一件东西。
+
+## 开关钮 Toggle 与 ToggleGroup(10-30)
+
+`src/ui/Toggle.tsx`:一颗按下去就「开着」的钮,variant default / outline,size sm / md / lg(高 32 / 36 / 40,最小宽同高),
+左右 10、图标起头那侧 8(sm 6)、字 14 中等、圆角 8、图标 16;开着与悬停同一层浅底(`--st-hover`),outline 一圈细框加一层
+浅影。自持(`defaultPressed`)与受控(`pressed` + `onPressedChange`)两种用法。同 Separator,状态 / 变体 / 尺寸的选择器包在
+`:where()` 里,消费方的类盖得过(样例台的 64 见方字重选择就靠这个)。
+
+`src/ui/ToggleGroup.tsx`:ToggleGroup + ToggleGroupItem,`type="single"` 每项是 radio(`aria-checked`),再点开着的那项交回空值;
+`type="multiple"` 每项报 `aria-pressed`。一组只占一个 Tab 位、方向键在项之间走(`ui/a11y/roving`)。组上的 variant / size
+压过项自己的。间距 `spacing` 按 4 的倍数,**vega 的缺省是 2**(源码如此,所以它所有例子都是分开的几颗钮);`spacing={0}`
+时贴成一条:项左右 8、只有两端圆角、outline 相邻处只留一道线、整组一层浅影。
+
+**改了哪里**:
+- IconButton 的 `pressed`(开着)从强调色晕底 + 强调色图标改成 vega Toggle 那层浅底 + 正文色 —— 推翻了 IconButton 文件头
+  「强调色留给开着」那一句;用到它的是密码框的眼睛、输入框的用量钉、查看器的铅笔、音乐的喜欢。
+- 浏览器起始页的四枚搜索引擎从圆丸换成单选的 ToggleGroup(outline、sm):方向键在四枚之间走,点已选中的那枚不再发请求。
+
+**没改的**:查看器状态栏的 Vim 与几个开关是状态栏里的小字链接(第 ③ 类行内动作),不是 32 高的钮;输入框里问答卡的选项
+是整条的选择卡,等 Field 那一步的 choice card;工作区色板是色块;检索面的过滤片(FilterChip)等检索 / 命令面板那一步一起看。
+Segmented(22 处)长得就是 vega 的 TabsList(浅槽 + 抬起的选中段),留到 Tabs 那一档对数,不换成 ToggleGroup。
+
+**样例台**(`?vega=separator`、`?vega=toggle`、`?vega=toggle-group`):vega 的例子逐段搬。Toggle 的「With Button Text / Icon」
+两组里 Button 还没有 lg 与方形图标尺寸,那几行先用 md 与 IconButton,Button 那一步补齐。

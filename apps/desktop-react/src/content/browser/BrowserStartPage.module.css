@@ -63,52 +63,16 @@
   text-align: center;
 }
 
-/* 四枚丸一行,窄面上换行 —— 它们是一组彼此独立的选择,不是一条结构行。 */
 .engines {
-  display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--sp-2);
 }
 
-/*
- * 一枚引擎丸。**结构性交互件**(`ui:consume` 的 bare-button 第三类):它有自己
- * 的形(丸 + 一枚字符 + 简称),所以不走 `ui/Button`;但也不裸着 —— 组件那一侧
- * 用的是 `ui/ButtonBase`(清 UA、零像素),焦点环仍走全局 `:focus-visible`。
- * 配方画在这里,与 `ui/FilterChip` 的片身同一套几何语汇。
- */
-.engine {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: var(--btn-sm);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-full);
-  background: var(--surface-2);
-  font-size: var(--fs-micro);
-  color: var(--text-2);
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
-}
-
-.engine:hover {
-  background-image: linear-gradient(var(--st-hover), var(--st-hover));
-  color: var(--text-1);
-}
-
-/* 选中的那一枚:描边加重 + 一层极淡的选中膜。同屏可以与 hover 叠。 */
-.engine[data-on] {
-  border-color: var(--accent);
-  background-image: linear-gradient(var(--st-sel), var(--st-sel));
-  color: var(--text-1);
-}
-
-/* 那一枚字符(G / B / 百 / D)。它是装饰,`aria-hidden`,名字由 aria-label 说。 */
 .token {
   font-weight: 600;
   color: var(--text-3);
 }
 
-.engine[data-on] .token {
+[data-state='on'] > .token {
   color: var(--text-1);
 }

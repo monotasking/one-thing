@@ -5,6 +5,7 @@ import { resolveItemKind } from '../items'
 import type { SearchItemView } from '../items'
 import type { SearchItem } from '../sequence'
 import s from './SearchPanel.module.css'
+import { Separator } from '../../ui/Separator'
 
 /**
  * **一块** = 一个能力的命中(检索面终稿 §0 ①)。
@@ -129,7 +130,7 @@ export function SearchActionRows({
   if (items.length === 0) return null
   return (
     <>
-      <div className={s.sep} role="separator" />
+      <Separator decorative={false} className={s.sep} />
       {items.map(item => {
         const kind = resolveItemKind(item.kind)
         if (kind === undefined) return null

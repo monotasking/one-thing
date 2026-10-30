@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import { ButtonBase } from './ButtonBase'
 import s from './Item.module.css'
+import { Separator } from './Separator'
 
 export type ItemVariant = 'default' | 'outline' | 'muted'
 export type ItemSize = 'md' | 'sm' | 'xs'
@@ -22,7 +23,7 @@ export function ItemGroup({ className, children, ...rest }: HTMLAttributes<HTMLD
 }
 
 export function ItemSeparator({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={join(s.separator, className)} />
+  return <Separator orientation="horizontal" className={join(s.separator, className)} />
 }
 
 interface ItemBase extends Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> {

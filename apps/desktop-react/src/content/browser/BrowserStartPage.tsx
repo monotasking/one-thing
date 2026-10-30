@@ -1,5 +1,5 @@
 import { Search } from '../../components/icons'
-import { ButtonBase } from '../../ui/ButtonBase'
+import { ToggleGroup, ToggleGroupItem } from '../../ui/ToggleGroup'
 import { useT } from '../../i18n'
 import { useQuery } from '../../data/kernel'
 import {
@@ -45,8 +45,8 @@ import s from './BrowserStartPage.module.css'
  * | 交互 | 结果 |
  * | --- | --- |
  * | 点一枚引擎丸 | 把它存成缺省搜索引擎(`settings.browser.searchEngine`)。**不跳转** —— 人点它是在挑「等下我搜的时候去哪儿」,不是「现在带我去谷歌首页」 |
- * | 已经选中的那一枚 | 照样可点(恒等),但 `aria-pressed` 说得出它是选中的 |
- * | 键盘 | 四枚丸各是一个 `<button>`,天生在 Tab 序里;焦点环走全局 `:focus-visible` |
+ * | 已经选中的那一枚 | 再点不发请求;`aria-checked` 说得出它是选中的 |
+ * | 键盘 | 一组只占一个 Tab 位,←→ 在四枚之间走(`ui/ToggleGroup`);焦点环走全局 `:focus-visible` |
  * | 写路 pending | 不禁、不转圈:这一下是**乐观**的(`setBrowserSearchEngineMutation` 当场把屏上那一格换过去),而它的全部可见结果就是哪一枚亮着 |
  *
  * ── 焦点落在地址栏,不落在这里 ────────────────────────────────────────────
@@ -88,23 +88,30 @@ export function BrowserStartPage({ backdrop = false }: { backdrop?: boolean } = 
         字形与提示语留下并减淡(样式在 `[data-backdrop]` 上),仍是一块底,不是一块面。
       */}
       {!backdrop && (
-      <div className={s.engines} role="group" aria-label={t('browser.startEngineSection')}>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={current}
+        onValueChange={(id) => {
+          if (id) void setBrowserSearchEngineMutation.run(id)
+        }}
+        className={s.engines}
+        aria-label={t('browser.startEngineSection')}
+      >
         {BROWSER_SEARCH_ENGINES.map((engine) => (
-          <ButtonBase
+          <ToggleGroupItem
             key={engine.id}
-            className={s.engine}
-            data-on={engine.id === current || undefined}
-            aria-pressed={engine.id === current}
+            value={engine.id}
             aria-label={t('browser.startEngine', { name: engine.name })}
             data-testid="browser-start-engine"
             data-engine-id={engine.id}
-            onClick={() => void setBrowserSearchEngineMutation.run(engine.id)}
           >
             <span className={s.token} aria-hidden="true">{engine.token}</span>
             {engine.shortName}
-          </ButtonBase>
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
       )}
     </div>
   )

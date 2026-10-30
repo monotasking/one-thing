@@ -28,6 +28,7 @@ import { DOCK_AXIS, OPEN_PLACEMENT_CHOICES } from '../stage/types'
 import type { DockEdge, DockMagnifyLevel, DockSize, StageItemSpec } from '../stage/types'
 import type { LabelSide } from './DockTile'
 import s from './Dock.module.css'
+import { Separator } from '../ui/Separator'
 
 /** 瓷砖在条上的线性次序 —— 磁性放大按这个次序索引,分隔线不占位。 */
 type Tile =
@@ -315,7 +316,7 @@ export function Dock() {
               return (
                 <Fragment key={`group-${i}`}>
                   {node}
-                  <span className={s.sep} aria-hidden="true" />
+                  <Separator orientation={axis === 'y' ? 'horizontal' : 'vertical'} className={s.sep} />
                 </Fragment>
               )
             }

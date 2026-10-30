@@ -1,0 +1,63 @@
+.stackLg {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.stackSm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stackList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.heading {
+  font-weight: 500;
+  line-height: 1;
+}
+
+.muted {
+  color: var(--text-3);
+}
+
+.mutedXs {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.strong {
+  font-weight: 500;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 20px;
+  font-size: 14px;
+}
+
+.menu {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.dl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.dl dd {
+  margin: 0;
+}

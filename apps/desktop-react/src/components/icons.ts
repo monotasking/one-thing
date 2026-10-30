@@ -119,6 +119,13 @@ import {
   ShieldOff,
   // 10-26 任务面的 Dock 图标:一串连起来的几步。
   Workflow,
+  Bold,
+  Italic,
+  Underline,
+  Bookmark,
+  Star,
+  ArrowDown,
+  TrendingUp,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -245,6 +252,13 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  Bold,
+  Italic,
+  Underline,
+  Bookmark,
+  Star,
+  ArrowDown,
+  TrendingUp,
   Brain,
   Inbox,
   ArrowUpRight,

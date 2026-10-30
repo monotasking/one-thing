@@ -1,0 +1,14 @@
+:where(.separator) {
+  flex-shrink: 0;
+  background: var(--line-1);
+}
+
+:where(.separator[data-orientation='horizontal']) {
+  width: 100%;
+  height: var(--bw-1);
+}
+
+:where(.separator[data-orientation='vertical']) {
+  width: var(--bw-1);
+  align-self: stretch;
+}

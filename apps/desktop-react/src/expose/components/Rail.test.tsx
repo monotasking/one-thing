@@ -38,7 +38,7 @@ describe('侧栏是一张读表画出来的范围表', () => {
       'expose-scope-project:/Users/dev/code/start-electron',
       'expose-scope-project:/Users/dev/code/transreader',
     ])
-    expect(rail().querySelectorAll('[role="presentation"]').length).toBe(1)
+    expect(rail().querySelectorAll('[role="none"]').length).toBe(1)
   })
 
   it('collab / loose 只在非空时出现 —— 一条协作都没有就不摆那一格', () => {

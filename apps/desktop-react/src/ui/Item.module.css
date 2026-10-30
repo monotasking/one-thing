@@ -15,10 +15,7 @@
 }
 
 .separator {
-  flex: none;
-  height: var(--bw-1);
   margin: var(--item-separator-my) 0;
-  background: var(--line-1);
 }
 
 .item {

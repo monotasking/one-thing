@@ -187,7 +187,7 @@ describe('起始页', () => {
     // 四枚引擎丸,选中的是设置里那一格。
     const engines = screen.getAllByTestId('browser-start-engine')
     expect(engines.length).toBe(4)
-    expect(engines.find((el) => el.dataset.on !== undefined)?.dataset.engineId).toBe('google')
+    expect(engines.find((el) => el.dataset.state === 'on')?.dataset.engineId).toBe('google')
   })
 
   it('去过地址的那一格画占位格,起始页不在', async () => {
@@ -227,7 +227,7 @@ describe('起始页', () => {
     await act(async () => { render(<BrowserLeaf id="t1" />) })
     await settle()
     expect(
-      screen.getAllByTestId('browser-start-engine').find((el) => el.dataset.on !== undefined)?.dataset
+      screen.getAllByTestId('browser-start-engine').find((el) => el.dataset.state === 'on')?.dataset
         .engineId,
     ).toBe('baidu')
 

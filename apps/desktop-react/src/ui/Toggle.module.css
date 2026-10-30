@@ -1,0 +1,64 @@
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ctl-gap);
+  height: var(--ctl-h-md);
+  min-width: var(--ctl-h-md);
+  padding: 0 var(--toggle-px);
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--ctl-fs);
+  font-weight: var(--ctl-fw);
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.toggle > :where(svg) {
+  flex-shrink: 0;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  pointer-events: none;
+}
+
+.toggle:where(:hover:not(:disabled), [data-state='on']) {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.toggle:where(:disabled) {
+  opacity: var(--state-disabled-o);
+  pointer-events: none;
+}
+
+.toggle:where([data-variant='outline']) {
+  border: var(--bw-1) solid var(--line-1);
+  box-shadow: var(--elev-ctl);
+}
+
+.toggle:where([data-size='sm']) {
+  height: var(--ctl-h-sm);
+  min-width: var(--ctl-h-sm);
+}
+
+.toggle:where([data-size='lg']) {
+  height: var(--ctl-h-lg);
+  min-width: var(--ctl-h-lg);
+}
+
+.toggle:where(:has(> [data-icon='inline-start'])) {
+  padding-left: var(--toggle-px-icon);
+}
+
+.toggle:where(:has(> [data-icon='inline-end'])) {
+  padding-right: var(--toggle-px-icon);
+}
+
+.toggle:where([data-size='sm']:has(> [data-icon='inline-start'])) {
+  padding-left: var(--toggle-px-icon-sm);
+}
+
+.toggle:where([data-size='sm']:has(> [data-icon='inline-end'])) {
+  padding-right: var(--toggle-px-icon-sm);
+}

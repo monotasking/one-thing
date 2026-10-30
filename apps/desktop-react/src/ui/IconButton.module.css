@@ -66,18 +66,9 @@
   color: var(--text-1);
 }
 
-/*
- * `pressed`(aria-pressed=true)是**开着**,不是按住:accent 晕底 + accent 字色,
- * 与查看器铅笔那一档逐字同一副配方(它从前是自绘的,现在归这里)。
- */
 .on {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent-deep);
-}
-
-.on:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent-deep);
+  background: var(--st-hover);
+  color: var(--text-1);
 }
 
 .btn:disabled {

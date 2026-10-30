@@ -1,0 +1,76 @@
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filled[data-state='on'] > svg {
+  fill: currentColor;
+}
+
+.bare[data-state='on'] {
+  background: transparent;
+}
+
+.bare[data-state='on'] > svg {
+  fill: var(--text-1);
+  stroke: var(--text-1);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+}
+
+.select {
+  width: 128px;
+}
+
+.weight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+}
+
+.weightSample {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.weightName {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.light {
+  font-weight: 300;
+}
+
+.normal {
+  font-weight: 400;
+}
+
+.medium {
+  font-weight: 500;
+}
+
+.bold {
+  font-weight: 700;
+}

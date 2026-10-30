@@ -79,7 +79,7 @@ describe('Item 生命状态', () => {
     expect(screen.getByText('View all incoming messages.').className).toMatch(/description/)
     expect(screen.getByRole('button', { name: 'Action' }).parentElement?.className).toMatch(/actions/)
     expect(screen.getByText('12 comments').className).toMatch(/footer/)
-    expect(screen.getByRole('list', { name: '组' }).lastElementChild?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByRole('list', { name: '组' }).lastElementChild?.getAttribute('role')).toBe('none')
   })
 })
 
@@ -109,11 +109,7 @@ describe('Item 在组里与组外', () => {
       </ItemGroup>,
     )
     const list = screen.getByRole('list', { name: '消息' })
-    expect([...list.children].map((c) => c.getAttribute('role') ?? c.getAttribute('aria-hidden'))).toEqual([
-      'listitem',
-      'true',
-      'listitem',
-    ])
+    expect([...list.children].map((c) => c.getAttribute('role'))).toEqual(['listitem', 'none', 'listitem'])
   })
 })
 

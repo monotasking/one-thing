@@ -89,6 +89,9 @@
   --alert-action-top: 10px;
   --alert-action-right: var(--sp-3);
   --alert-link-offset: 3px;
+  --toggle-px: 10px;
+  --toggle-px-icon: var(--sp-2);
+  --toggle-px-icon-sm: 6px;
   --elev-ctl: 0 1px 2px 0 rgba(43, 42, 38, 0.05);
   --elev-pop: 0 4px 6px -1px rgba(43, 42, 38, 0.1), 0 2px 4px -2px rgba(43, 42, 38, 0.1);
   --elev-modal: none;

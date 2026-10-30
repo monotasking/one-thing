@@ -18,6 +18,7 @@ import { useContentDrag } from '../../workbench/useContentDrag'
 import { dirRef } from '../../content/kinds/dir-ref'
 import type { ProjectScope } from '../types'
 import s from './Rail.module.css'
+import { Separator } from '../../ui/Separator'
 
 /**
  * 侧栏 —— **范围**的唯一选择面(设计 §1.3)。
@@ -134,7 +135,7 @@ export function Rail() {
     >
       {fixed.map(renderItem)}
       {/* 固定档与项目之间一条发丝线。它不是一个 option,所以对读屏是 presentation。 */}
-      {projects.length > 0 && <div className={s.sep} role="presentation" />}
+      {projects.length > 0 && <Separator className={s.sep} />}
       {projects.map(renderItem)}
     </div>
   )

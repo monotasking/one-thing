@@ -73,10 +73,8 @@
 }
 
 .sep {
-  flex: none;
-  height: var(--bw-1);
+  width: auto;
   margin: var(--sp-2) var(--sp-2);
-  background: var(--line-1);
 }
 
 /*
