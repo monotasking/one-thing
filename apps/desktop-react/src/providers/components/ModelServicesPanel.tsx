@@ -41,6 +41,7 @@ import { ProviderRowMenu } from './ProviderRowMenu'
 import { ProviderSettingsPanel } from './ProviderSettingsPanel'
 import { ServiceModelList } from './ServiceModelList'
 import s from './ProviderSettingsPanel.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 /**
  * **设置 ·「模型服务」那一页**:新后端下画 `ModelServicesPanel`,旧后端下画旧的那块面(一个字没改)。
@@ -207,7 +208,11 @@ export function ModelServicesPanel({ backend }: { backend: ProviderSettingsBacke
           <MemberModels backend={backend} spaceId={spaceId} member={member} connected={!known || memberConnected(member, credentials)} />
         </ProviderDetail>
       ) : (
-        <p className={s.detailState}>{t('providers.railEmpty')}</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t('providers.railEmpty')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       )}
       {rowMenu && menuFamily && (
         <ProviderRowMenu

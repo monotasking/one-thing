@@ -17,6 +17,7 @@ import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
 import { HelpTip } from '../../ui/HelpTip'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
 import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
@@ -179,7 +180,13 @@ function ExtensionList({ backend, onOpen, focusId }: { backend: ExtensionsBacken
           <Button disabled={inflight} onClick={() => void rowsQuery.refetch()}>{t('extensions.retry')}</Button>
         </div>
       ) : null}
-      {data && rows.length === 0 ? <div className={shared.sectionNote}>{t('extensions.empty')}</div> : null}
+      {data && rows.length === 0 ? (
+        <Empty variant="outline">
+          <EmptyHeader>
+            <EmptyTitle>{t('extensions.empty')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : null}
       {rows.length > 0 ? (
         <ItemGroup data-testid="extensions-list">
           {rows.map((row) => (

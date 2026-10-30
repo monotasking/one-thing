@@ -208,14 +208,6 @@
   width: 62%;
 }
 
-.empty {
-  margin: 0;
-  padding: var(--sp-6) 0;
-  text-align: center;
-  font-size: var(--fs-meta);
-  color: var(--text-3);
-}
-
 .footer {
   flex: none;
   height: var(--ql-footer-h);

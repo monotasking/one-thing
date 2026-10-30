@@ -258,6 +258,7 @@ async function main() {
 
     process.stdout.write('\n[7/8] ④ 连接器加一台、「调用前先问我」能切\n')
     await openSettingsPage(page, 'connectors')
+    await waitFor('「添加连接器」能点(列表读到之前它是禁着的)', () => page.evaluate(() => document.querySelector('[data-testid="connectors-add"]')?.hasAttribute('disabled') === false), 10_000, 20)
     await clickTestId(page, 'connectors-add')
     await waitFor('对话框开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="connectors-form"]'))), 5_000, 20)
     await fillDialogInput(page, 0, '门回显')

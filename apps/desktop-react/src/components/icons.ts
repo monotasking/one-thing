@@ -1,6 +1,8 @@
 import {
   Brain,
   Inbox,
+  ArrowUpRight,
+  CircleDashed,
   Gauge,
   ListChecks,
   ImagePlus,
@@ -245,6 +247,8 @@ export function resolveIcon(name: string): LucideIcon {
 export {
   Brain,
   Inbox,
+  ArrowUpRight,
+  CircleDashed,
   ListChecks,
   Image,
   ImagePlus,

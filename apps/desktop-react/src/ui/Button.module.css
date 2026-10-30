@@ -18,6 +18,13 @@
     border-color var(--dur) var(--ease), opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
+:where(.btn) > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  pointer-events: none;
+}
+
 .btn:active:not(:disabled):not([aria-haspopup]) {
   transform: translateY(var(--press-shift));
 }
@@ -76,6 +83,15 @@
 
 .secondary[aria-haspopup][aria-expanded='true'] {
   background: var(--st-active);
+}
+
+.link {
+  color: var(--accent);
+  text-underline-offset: var(--link-underline-offset);
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 .ghost[aria-haspopup][aria-expanded='true'] {

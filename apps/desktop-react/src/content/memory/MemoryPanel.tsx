@@ -32,6 +32,7 @@ import {
 } from './memory-model'
 import { MemoryTrend } from './MemoryTrend'
 import s from './MemoryPanel.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 /**
  * 内存面板(Dock 上的「内存」)。数据来自 `memory.report` 接口,与 `bun run memory:report` 相同。
@@ -235,7 +236,11 @@ function Processes({ t, groups }: { t: TFn; groups: CategoryGroup[] }) {
   return (
     <Card className={s.section} pad="lg" title={t('memory.processes')} note={t('memory.processCount', { count })}>
       {groups.length === 0 ? (
-        <p className={s.none}>{t('memory.noProcesses')}</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t('memory.noProcesses')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className={s.groups}>
           {groups.map(group => (

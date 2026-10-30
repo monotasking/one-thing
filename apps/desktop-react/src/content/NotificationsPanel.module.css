@@ -35,15 +35,6 @@
   padding: var(--sp-2);
 }
 
-/* 空态:居中一行灰字,别的什么都不画(与检索面板同一条判例)。 */
-.none {
-  margin: 0;
-  padding: var(--sp-5) var(--sp-3);
-  text-align: center;
-  font-size: var(--fs-meta);
-  color: var(--text-3);
-}
-
 .group {
   margin-bottom: var(--sp-3);
 }

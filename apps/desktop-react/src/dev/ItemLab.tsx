@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Inbox } from '../components/icons'
 import { Button } from '../ui/Button'
 import {
@@ -14,25 +13,9 @@ import {
   ItemTitle,
 } from '../ui/Item'
 import s from './ItemLab.module.css'
+import { Example, ExampleWrapper } from './VegaExample'
 
 const noop = () => {}
-
-function ExampleWrapper({ children }: { children: ReactNode }) {
-  return (
-    <div className={s.page}>
-      <div className={s.grid}>{children}</div>
-    </div>
-  )
-}
-
-function Example({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className={s.example} data-example={title}>
-      <div className={s.exampleTitle}>{title}</div>
-      <div className={s.exampleContent}>{children}</div>
-    </div>
-  )
-}
 
 export function ItemLab() {
   return (

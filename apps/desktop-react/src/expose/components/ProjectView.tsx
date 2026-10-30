@@ -17,6 +17,7 @@ import {
   type ThreadLine,
 } from '../project-board-model'
 import s from './ProjectView.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 /**
  * **项目视图的零件**(S4-b 笔 5b 立,10-25 方案一改成抽屉;正本 `docs/design/rewrite-2026-10/project.md` §1–§3,
@@ -189,10 +190,14 @@ export function BoardList({ projectId, onOpen }: { projectId: string; onOpen: (t
       {sorted === null ? (
         <p className={s.boardNote}>{t('projectView.loading')}</p>
       ) : sorted.length === 0 ? (
-        <p className={s.boardNote}>
-          {t('projectView.empty')}
-          <HelpTip content={t('projectView.emptyHelp')} className={s.emptyHelp} />
-        </p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>
+              {t('projectView.empty')}
+              <HelpTip content={t('projectView.emptyHelp')} className={s.emptyHelp} />
+            </EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         sorted.map((row) => <BoardRow key={row.id} row={row} now={now} t={t} onOpen={onOpen} />)
       )}

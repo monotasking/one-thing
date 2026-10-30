@@ -70,19 +70,6 @@
   color: var(--danger);
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-5) var(--sp-4);
-}
-
-.emptyTitle {
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--text-1);
-}
-
 /* 详情头:36 方图标 / 名 + 来处 + 一句说明。 */
 .head {
   display: flex;

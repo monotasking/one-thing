@@ -1,7 +1,7 @@
 import { AppShell } from './components/AppShell'
 import { Gallery } from './dev/Gallery'
 import { InputLab } from './dev/InputLab'
-import { ItemLab } from './dev/ItemLab'
+import { VegaLab } from './dev/VegaLab'
 import { MusicLab } from './dev/MusicLab'
 import { PetLab } from './dev/PetLab'
 import { TodoLab } from './dev/TodoLab'
@@ -26,7 +26,7 @@ export default function App() {
   const petLab = params?.has('pet-lab') ?? false
   // ?input-lab:一个组件的候选形在真实上下文里比(真组件,可点可打字)。
   const inputLab = params?.has('input-lab') ?? false
-  const itemLab = params?.has('item-lab') ?? false
+  const vegaLab = params?.get('vega') ?? null
   return (
     <>
       {petLab ? (
@@ -37,8 +37,8 @@ export default function App() {
         <MusicLab />
       ) : inputLab ? (
         <InputLab />
-      ) : itemLab ? (
-        <ItemLab />
+      ) : vegaLab !== null ? (
+        <VegaLab name={vegaLab} />
       ) : gallery ? (
         <Gallery />
       ) : (

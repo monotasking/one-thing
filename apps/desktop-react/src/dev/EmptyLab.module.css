@@ -1,0 +1,12 @@
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.mutedLink {
+  color: var(--text-3);
+}
+
+.search {
+  width: 75%;
+}

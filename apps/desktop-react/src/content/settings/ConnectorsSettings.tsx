@@ -6,6 +6,7 @@ import { Dialog } from '../../ui/Dialog'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
 import { Input } from '../../ui/Input'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '../../ui/Item'
 import { Segmented } from '../../ui/Segmented'
 import { StatusDot, type StatusDotTone } from '../../ui/StatusDot'
@@ -30,7 +31,6 @@ import {
 import { canRunClientActions, openExternalViaHost } from '../../platform/host'
 import { useT, type MessageKey, type TFn } from '../../i18n'
 import { Section } from './Section'
-import shared from './Settings.module.css'
 import s from './ConnectorsSettings.module.css'
 import type { MCPTransportType } from '@shared/mcp/types'
 
@@ -89,7 +89,13 @@ export function ConnectorsSettings() {
         </div>
       ) : null}
 
-      {rows && rows.length === 0 ? <div className={shared.sectionNote}>{t('connectors.empty')}</div> : null}
+      {rows && rows.length === 0 ? (
+        <Empty variant="outline">
+          <EmptyHeader>
+            <EmptyTitle>{t('connectors.empty')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : null}
       {rows && rows.length > 0 ? (
         <ItemGroup data-testid="connectors-list">
           {rows.map((row) => (

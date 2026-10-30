@@ -16,6 +16,7 @@ import { rowKindOf } from '../row-kinds'
 import type { SessionPreviewMessage } from '../types'
 import { useSessionTime } from './session-time'
 import s from './QuickLook.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 /** kind 徽的字面:一个字就够,鼠标不用悬停也认得出这是哪一类会话。 */
 /*
@@ -214,7 +215,11 @@ export function QuickLook({ sessionId }: Props) {
                 </div>
               ) : null
             ) : messages.length === 0 ? (
-              <p className={s.empty}>{t('quicklook.empty')}</p>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t('quicklook.empty')}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
             ) : (
               messages.map((message) => (
                 <div

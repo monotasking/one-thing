@@ -14,6 +14,7 @@ import { announce } from '../ui/a11y/live-region'
 import { useT } from '../i18n'
 import type { MessageKey, TFn } from '../i18n'
 import s from './NotificationsPanel.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../ui/Empty'
 
 /**
  * 通知中心 = 一块**普通的 Dock 内容**(id 'notifications'),所以它能上舞台 / 变浮窗 /
@@ -189,7 +190,11 @@ export function NotificationsPanel() {
 
       <div className={s.body}>
         {groups.length === 0 ? (
-          <p className={s.none}>{t('notify.empty')}</p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t('notify.empty')}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           groups.map((group, i) => (
             <section key={`${group.bucket}-${i}`} className={s.group}>

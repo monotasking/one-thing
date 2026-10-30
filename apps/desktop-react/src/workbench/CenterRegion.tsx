@@ -17,6 +17,7 @@ import s from './CenterRegion.module.css'
  * 这一行管的是「不经过 main.tsx 的宿主」(用例、将来的第二个壳)。
  */
 import '../content/kinds'
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '../ui/Empty'
 
 /**
  * **中央区那棵树的宿主**(W1,设计 §1.3)。
@@ -81,15 +82,20 @@ export function CenterRegion() {
 function CenterEmpty() {
   const t = useT()
   return (
-    <div className={s.empty} data-testid="center-empty">
-      <p className={s.emptyText}>{t('workbench.centerEmpty')}</p>
-      <Button
-        variant="primary"
-        onClick={() => void useExposeStore.getState().newSessionInCurrentProject()}
-        data-testid="center-empty-new"
-      >
-        {t('workbench.centerEmptyNew')}
-      </Button>
-    </div>
+    <Empty className={s.empty} data-testid="center-empty">
+      <EmptyHeader>
+        <EmptyTitle>{t('workbench.centerEmpty')}</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button
+          variant="primary"
+          size="md"
+          onClick={() => void useExposeStore.getState().newSessionInCurrentProject()}
+          data-testid="center-empty-new"
+        >
+          {t('workbench.centerEmptyNew')}
+        </Button>
+      </EmptyContent>
+    </Empty>
   )
 }

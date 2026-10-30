@@ -11,6 +11,7 @@ import { resolvePreviewRenderer } from '../preview'
 import { originText } from '../transitions'
 import type { SearchRow } from '../types'
 import s from './SearchPanel.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 /** 后端的原话只进日志(09-05 裁定:预览栏不露内部串)。 */
 const log = getLogger('search.preview')
@@ -127,7 +128,11 @@ export function SearchPreview({
   if (items.length === 0) {
     return (
       <div className={s.preview} data-preview="empty">
-        <p className={s.previewNote}>{t('search.previewEmpty')}</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t('search.previewEmpty')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       </div>
     )
   }
@@ -179,7 +184,11 @@ export function SearchPreview({
     }
     return (
       <div className={s.preview} data-preview="empty">
-        <p className={s.previewNote}>{t('search.previewNone')}</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t('search.previewNone')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       </div>
     )
   }

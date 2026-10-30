@@ -65,6 +65,7 @@ import type { UserContentPart } from './user-message'
 import { FocusScope } from '../focus/FocusScope'
 import { FollowPill } from './FollowPill'
 import s from './ChatStream.module.css'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '../ui/Empty'
 
 const ClipIcon = resolveIcon('Paperclip')
 const RetryIcon = resolveIcon('RotateCcw')
@@ -643,16 +644,28 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
         >
           <div className={s.column}>
             {/* 三种空态各说各话,一种都不回退到假数据(与 D1 同一条纪律)。 */}
-            {!sessionId && <p className={s.empty}>{t('chat.noSession')}</p>}
+            {!sessionId && (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t('chat.noSession')}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            )}
             {sessionId && status === 'loading' && <p className={s.empty}>{t('chat.loading')}</p>}
             {sessionId && status === 'error' && (
-              <p className={s.empty}>
-                {t('chat.error')}
-                <span className={s.errorText}>{error}</span>
-              </p>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t('chat.error')}</EmptyTitle>
+                  <EmptyDescription className={s.errorText}>{error}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             )}
             {sessionId && status === 'ready' && messages.length === 0 && overlay.length === 0 && (
-              <p className={s.empty}>{t('chat.empty')}</p>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t('chat.empty')}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
             )}
 
             {/*

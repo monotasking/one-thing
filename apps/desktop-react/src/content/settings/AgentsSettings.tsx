@@ -42,6 +42,7 @@ import type { MessageKey, TFn } from '../../i18n'
 import type { ACPAgentConfig, ACPAgentState, ACPAuthenticateResponse, AcpAuthMethod } from '@shared/ipc/acp'
 import shared from './Settings.module.css'
 import s from './AgentsSettings.module.css'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 
 const log = getLogger('settings.agents')
 
@@ -315,10 +316,12 @@ export function AgentsSettings() {
           // key = agent id:换一台 = 高级区的草稿、复制那一格的名字一并归零,不串到下一台上。
           <AgentDetail key={selected.config.id} t={t} state={selected} rows={rows} onPick={setPicked} />
         ) : rows.length === 0 ? (
-          <div className={s.empty}>
-            <p className={s.emptyTitle}>{t('agents.emptyTitle')}</p>
-            <p className={shared.sectionNote}>{t('agents.emptyHint')}</p>
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t('agents.emptyTitle')}</EmptyTitle>
+              <EmptyDescription>{t('agents.emptyHint')}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <p className={s.state}>{t('agents.pickOne')}</p>
         )}

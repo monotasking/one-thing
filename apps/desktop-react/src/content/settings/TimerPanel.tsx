@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { useConfirm } from '../../ui/Dialog'
 import { Field, useFieldControlProps } from '../../ui/Field'
 import { Input } from '../../ui/Input'
+import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../../ui/Item'
 import { StatusDot } from '../../ui/StatusDot'
 import { useCurrentSpaceId } from '../../workspace/current'
@@ -68,7 +69,13 @@ function TimerBody({ backend, spaceId, t }: { backend: TimersBackend; spaceId: s
   }
   return (
     <div className={s.panel} data-testid="timer-panel">
-      {data.length === 0 && !draft ? <div className={shared.sectionNote}>{t('timers.empty')}</div> : null}
+      {data.length === 0 && !draft ? (
+        <Empty variant="outline">
+          <EmptyHeader>
+            <EmptyTitle>{t('timers.empty')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : null}
       {data.length > 0 ? (
         <ItemGroup>
           {data.map((timer) =>

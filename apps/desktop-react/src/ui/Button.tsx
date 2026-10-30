@@ -30,7 +30,7 @@ import s from './Button.module.css'
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** 那颗 `<button>` 本身。 */
   ref?: Ref<HTMLButtonElement>
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'link'
   size?: 'sm' | 'md'
   /** 丸形:只影响圆角 */
   pill?: boolean

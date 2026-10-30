@@ -20,6 +20,7 @@ import { statusKey, statusTone, titleOf } from './task-words'
 import { showTasksScreen, useTasksView } from './tasks-view'
 import { useTimeOf } from './use-time-of'
 import s from './TasksPanel.module.css'
+import { Empty, EmptyHeader, EmptyTitle } from '../ui/Empty'
 
 /**
  * **任务面**(10-26;Dock 上「任务」那块瓦的内容,`stage/items.ts` 那一行 `nextOnly`)。数据层:任务 `data/tasks-backend.ts`、
@@ -145,7 +146,13 @@ function ListScreen({ backend }: { backend: TasksBackend }) {
             <Button disabled={inflight} onClick={() => void query.refetch()}>{t('tasks.retry')}</Button>
           </div>
         ) : null}
-        {data && data.length === 0 ? <p className={s.none} data-testid="tasks-empty">{t('tasks.empty')}</p> : null}
+        {data && data.length === 0 ? (
+          <Empty data-testid="tasks-empty">
+            <EmptyHeader>
+              <EmptyTitle>{t('tasks.empty')}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : null}
         <TaskGroup titleKey="tasks.sectionWaiting" cards={groups.waiting} backend={backend} rowRef={rowRef} t={t} emphasis />
         <TaskGroup titleKey="tasks.sectionActive" cards={groups.active} backend={backend} rowRef={rowRef} t={t} />
         <TaskGroup titleKey="tasks.sectionEnded" cards={groups.ended} backend={backend} rowRef={rowRef} t={t} />
