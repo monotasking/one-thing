@@ -1,0 +1,243 @@
+.group,
+.chips {
+  composes: field from './Input.module.css';
+}
+
+.group[data-focus-scope] {
+  width: auto;
+  height: var(--ctl-h-md);
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1) 0 var(--sp-2-5);
+}
+
+.chips[data-focus-scope] {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--ctl-h-md);
+  gap: var(--sp-1-5);
+  padding: var(--sp-1-5) var(--sp-2-5);
+}
+
+.chips[data-focus-scope]:has(.chip) {
+  padding-inline: var(--sp-1-5);
+}
+
+.invalid[data-focus-scope] {
+  border-color: var(--danger);
+}
+
+.disabled[data-focus-scope] {
+  opacity: var(--state-disabled-o);
+}
+
+.input,
+.chipsInput {
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ctl-fs);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+}
+
+.chipsInput {
+  flex: 1;
+  min-width: var(--combobox-chips-input-min-w);
+}
+
+.input::placeholder,
+.chipsInput::placeholder {
+  color: var(--text-4);
+}
+
+.trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-btn-xs);
+  height: var(--icon-btn-xs);
+  border-radius: var(--r-1);
+  color: var(--text-3);
+}
+
+.trigger:hover:not(:disabled) {
+  background: var(--st-hover);
+}
+
+.trigger > svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  pointer-events: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  height: var(--combobox-chip-h);
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-item);
+  background: var(--st-hover);
+  color: var(--text-1);
+  font-size: var(--fs-micro);
+  font-weight: var(--ctl-fw);
+  white-space: nowrap;
+}
+
+.chip[data-removable] {
+  padding-right: 0;
+}
+
+.chipRemove {
+  margin-left: calc(var(--sp-1) * -1);
+  opacity: var(--state-disabled-o);
+}
+
+.chipRemove:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.content {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--bw-1) solid var(--pop-line);
+  border-radius: var(--r-pop);
+  background: var(--surface-2);
+  box-shadow: var(--elev-pop);
+  transform-origin: top left;
+  --pop-from-x: 0px;
+  --pop-from-y: calc(var(--pop-enter-shift) * -1);
+  animation: var(--kf-pop-in) var(--dur-pop) var(--ease-out);
+}
+
+.content:not([data-flipped]) {
+  margin-top: var(--sp-1-5);
+}
+
+.content[data-flipped] {
+  margin-top: calc(var(--sp-1-5) * -1);
+}
+
+.list {
+  max-height: var(--combobox-list-max-h);
+  padding: var(--sp-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--sp-1);
+}
+
+.content[data-empty] .list {
+  padding: 0;
+}
+
+.empty {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-2) 0;
+  color: var(--text-3);
+  font-size: var(--ctl-fs);
+  text-align: center;
+}
+
+.label {
+  padding: var(--sp-1-5) var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--select-label-lh);
+  color: var(--text-3);
+}
+
+.separator {
+  height: var(--bw-1);
+  margin: var(--sp-1) calc(var(--sp-1) * -1);
+  background: var(--line-1);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1-5) var(--sp-6) var(--sp-1-5) var(--sp-2);
+  border-radius: var(--r-item);
+  color: var(--text-1);
+  font-size: var(--ctl-fs);
+  line-height: var(--ctl-lh);
+  text-align: left;
+}
+
+.item:hover:not(:disabled) {
+  background: var(--st-hover);
+}
+
+.item[data-active] {
+  background: var(--st-sel);
+}
+
+.item[data-active]:hover {
+  background: var(--st-sel-hover);
+}
+
+.item:disabled {
+  opacity: var(--state-disabled-o);
+}
+
+.item > svg {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  pointer-events: none;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--ctl-fw);
+  line-height: var(--item-title-lh);
+}
+
+.description {
+  font-size: var(--fs-micro);
+  line-height: var(--select-label-lh);
+  color: var(--text-3);
+}
+
+.indicator {
+  position: absolute;
+  right: var(--sp-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.indicator > svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}

@@ -113,3 +113,30 @@ Select 自己多了 `placeholder`、`invalid`、`size`(sm 32 / md 36,vega 没有
 
 **样例台** `?vega=select`:vega 的十三个例子逐个搬(In Dialog 用我们的 Dialog;样例台不挂壳的焦点派发器,所以在样例台里 Esc
 关不了面板,真机里是好的)。
+
+## 可搜索的下拉 Combobox(10-30)
+
+`src/ui/Combobox.tsx`:一只输入框 + 浮出的候选,打字就按名字过滤。与 Select 同一套数据表(`options` 平表或分组、每项可带
+icon / description / disabled),另有 `emptyText`(没有匹配时那一句,库件不落字面文案)、`placeholder`、`invalid`、`disabled`、
+`autoHighlight`。单选:`value: string`,`showClear` 时右侧一颗清除钮(那时不画箭头,同 vega),选中即收起、输入框回显名字,
+点到外面时没选中的打字内容退回已选项。多选(`multiple`):`value: string[]`,已选的画成纸片(高 22、12 号中等、浅底,
+`showRemove` 缺省有 ×),选中追加一片且面板不收,输入框空着按退格删最后一片。
+
+**数**:输入组高 36、左 10 右 4;纸片框最矮 36、四周 6 / 10(有纸片时左右 6)、片间 6;面板离输入框 6(翻到上方时同样留 6),
+单选时比输入框宽 28、多选时与纸片框同宽,列表四周 4、最高 252;空态那句上下 8、14 号浅色;选项与 Select 一样
+(上下 6、左 8、右让 32、勾在右 8)。
+
+**键盘与焦点(与 vega 的行为一致,接法按壳规)**:焦点始终在输入框里,键盘位走 `ui/a11y/list-selection`,用
+`aria-activedescendant` 指给读屏;↓ / ↑ 打开并移动键盘位,↵ 选键盘位那一项,Esc 先收面板。键盘位的底是 `--st-sel`、
+鼠标悬停是 `--st-hover`,两件事各自一产地(壳的「hover ≠ active」法)。Esc 要走响应链,所以 Combobox 在
+`focus/scopes.ts` 登记了一格 `combobox` 作用域(region 档,不遮原生视图):面板开着时它认领 Esc,关着时交给外层 ——
+否则在设置浮窗里按 Esc 会先把浮窗关掉。点选项、清除钮、纸片 × 都在按下时阻止抢焦点,焦点留在输入框;箭头钮经作用域的
+`activate()` 送焦点,不直接 `.focus()`(壳规 I3)。
+
+**与 vega 不同的地方**:没做「Combobox in Popup」(按钮弹出、搜索框在面板里)—— 那是命令面板一族,归 Command 那一步;
+没做按值以外的自定义选项渲染(vega 的 itemToStringValue + 任意 children),两行项走 `description`。
+
+**用在哪**:今天业务里还没有「输入框 + 候选」的地方需要它(几处调色板式的搜索 —— 工作区、待办切换、编程目录 —— 是 Command
+那一步的事)。选项很多的下拉(按服务商列出全部型号那几格)是它的候选,换不换要看那一步的状态表,这一步不动。
+
+**样例台** `?vega=combobox`:vega 的例子除 In Popup 外逐个搬。

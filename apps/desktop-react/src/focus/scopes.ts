@@ -318,6 +318,7 @@ export const FOCUS_SCOPES: Readonly<Record<FocusScopeId, FocusScopeSpec>> = {
    * 交给外层。没有局部键 —— 点一下是按钮自己的 Enter / Space。
    */
   pet: { id: 'pet', kind: 'region', labelKey: 'focus.scope.pet' },
+  combobox: { id: 'combobox', kind: 'region', labelKey: 'focus.scope.combobox' },
   /*
    * 一份可编辑的待办文档(`docs/todo-editor-2026-09.md` §6.0)。落点 = 文档容器(实例侧声明);
    * Esc 不声明 —— 编辑区自己接(退出编辑),不编辑时 Esc 归外层(抽屉关自己)。

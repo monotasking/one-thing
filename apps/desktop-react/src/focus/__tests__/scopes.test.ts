@@ -36,6 +36,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
   'music',
   // 栖位里的宠物(宠物 P0,2026-09-17)。
   'pet',
+  'combobox',
   // 一份可编辑的待办文档(待办 T1,2026-09-17)与「我的清单」面板(T3)。
   'todo',
   'todoLists',
@@ -65,7 +66,7 @@ const ALL_IDS: readonly FocusScopeId[] = [
 ]
 
 describe('FOCUS_SCOPES 封闭表', () => {
-  it('31 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格,上下文明细是第 31 格),一格不多一格不少', () => {
+  it('32 格(待办两格是第 28 / 29 格,项目抽屉是第 30 格,上下文明细是第 31 格,可搜索的下拉是第 32 格),一格不多一格不少', () => {
     expect(FOCUS_SCOPE_LIST.map((s) => s.id).sort()).toEqual([...ALL_IDS].sort())
   })
 

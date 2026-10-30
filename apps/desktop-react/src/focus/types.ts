@@ -56,6 +56,7 @@ export type FocusScopeId =
   | 'music'
   // 栖位里的宠物(宠物 P0)。一个栖位一份实例;落点是宠物按钮,选项亮出时认 Esc。
   | 'pet'
+  | 'combobox'
   // 一份可编辑的待办文档(计划抽屉 / 清单面板)。编辑中认领编辑键(⌘B / ⌘Z / ⌘↑ …),
   // 判词在 `content/todo/editor-claims.ts`。
   | 'todo'

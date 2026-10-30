@@ -35,6 +35,7 @@
   --ctl-gap: var(--sp-1);
   --ctl-fs: 14px;
   --ctl-fw: 500;
+  --ctl-lh: 1.4286;
   --field-fs: var(--fs-label);
   --field-gap: var(--sp-2);
   --menu-item-h: var(--ctl-h-sm);
@@ -84,7 +85,7 @@
   --alert-py: var(--sp-3);
   --alert-row-gap: 2px;
   --alert-col-gap: var(--item-gap-sm);
-  --alert-lh: 1.4286;
+  --alert-lh: var(--ctl-lh);
   --alert-action-room: 72px;
   --alert-action-top: 10px;
   --alert-action-right: var(--sp-3);
@@ -93,6 +94,10 @@
   --toggle-px-icon: var(--sp-2);
   --toggle-px-icon-sm: var(--sp-1-5);
   --select-label-lh: 1.333;
+  --combobox-chip-h: 22px;
+  --combobox-chips-input-min-w: 64px;
+  --combobox-list-max-h: 252px;
+  --combobox-extra-w: 28px;
   --elev-ctl: 0 1px 2px 0 rgba(43, 42, 38, 0.05);
   --elev-pop: 0 4px 6px -1px rgba(43, 42, 38, 0.1), 0 2px 4px -2px rgba(43, 42, 38, 0.1);
   --elev-modal: none;

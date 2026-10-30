@@ -566,6 +566,7 @@ export const zh = {
   'focus.scope.menu': '菜单',
   'focus.scope.palette': '工作区快切',
   'focus.scope.pet': '宠物',
+  'focus.scope.combobox': '可搜索的下拉',
 
   /* ── 浏览器面(壳,不是页面内容;B2:content/browser/BrowserLeaf.tsx)── */
   'browser.address': '地址',

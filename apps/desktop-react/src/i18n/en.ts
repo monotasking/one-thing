@@ -500,6 +500,7 @@ export const en: Record<MessageKey, string> = {
   'focus.scope.menu': 'Menu',
   'focus.scope.palette': 'Workspace switcher',
   'focus.scope.pet': 'Pet',
+  'focus.scope.combobox': 'Combobox',
 
   /* ── browser shell (B2: content/browser/BrowserLeaf.tsx) ──────────── */
   'browser.address': 'Address',
