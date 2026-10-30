@@ -1,6 +1,7 @@
 import { AlertLab } from './AlertLab'
 import { EmptyLab } from './EmptyLab'
 import { ItemLab } from './ItemLab'
+import { SelectLab } from './SelectLab'
 import { SeparatorLab } from './SeparatorLab'
 import { ToggleGroupLab, ToggleLab } from './ToggleLab'
 
@@ -11,6 +12,7 @@ const LABS = {
   separator: SeparatorLab,
   toggle: ToggleLab,
   'toggle-group': ToggleGroupLab,
+  select: SelectLab,
 } as const
 
 export function VegaLab({ name }: { name: string }) {

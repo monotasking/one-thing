@@ -83,3 +83,33 @@ Segmented(22 处)长得就是 vega 的 TabsList(浅槽 + 抬起的选中段),留
 
 **样例台**(`?vega=separator`、`?vega=toggle`、`?vega=toggle-group`):vega 的例子逐段搬。Toggle 的「With Button Text / Icon」
 两组里 Button 还没有 lg 与方形图标尺寸,那几行先用 md 与 IconButton,Button 那一步补齐。
+
+## 下拉选择 Select 与原生下拉 NativeSelect(10-30)
+
+`src/ui/Select.tsx` 仍是**数据表驱动**(09-01 库自审:选项是封闭集合就走 `options` 表,不收 children),把 vega 那几个部件
+收成表上的字段:`options` 可以是一张平表,也可以是一组 `{ label, options }`(vega 的 SelectGroup + SelectLabel,组与组之间
+自动一条 SelectSeparator);每项可带 `icon`、`description`(vega「Subscription Plan」那种两行项)、`disabled`;
+Select 自己多了 `placeholder`、`invalid`、`size`(sm 32 / md 36,vega 没有 lg,删了),其余属性透到触发器上
+(Field 摊来的 id / aria 关联因此直接生效)。
+
+**数**:触发器左 10 右 8、上下 8、间距 6、箭头 16 浅色、占位字浅色,`invalid` 时红框并报 `aria-invalid`;宽度不再写死满宽
+—— 单独放时按内容宽(vega 的 `w-fit`),放进竖排 Field 时被撑满(vega Field 的 `*:w-full`),各设置行自己的类照旧定宽。
+面板:与触发器同宽、最窄 144,不留外边距;每组四周 4,组标签上下 6 左右 8、12 号浅色;分隔线上下 4;选项上下 6、左 8、
+右让 32,勾 16 钉在右 8(vega 的 Select 勾在右,菜单的勾在左),禁用项半透明且点不动。勾跟正文同色。
+「勾在右、上下 6」写在 `ui/Menu` 的 listbox 档上,所以检索面的过滤片菜单(同样是 listbox)也跟着变。
+
+**与 vega 不同的地方**:
+- 面板缺省贴在触发器下方(vega 的 popper 档);vega 缺省的 item-aligned(让选中项盖在触发器上)没有做。
+- 面板宽度封顶 320(选项名是目录名这类数据,09-04 用户报过无限变宽),比触发器窄时才起作用。
+- 触发器的底沿用 Input 的面(`--surface-2`),vega 是透明 —— 等 Input / Field 那一步一起对。
+- 禁用时不换成 not-allowed 手势:壳规「禁用的钮不给可点的手势」(`ButtonBase` 的测试守着)压过 vega 的 `cursor-not-allowed`。
+- 没有按字母跳到选项(Radix 的 typeahead)。
+
+**改了哪里**:35 处 Select 全部自动换上新样子,API 只加不改;外观页「浅色 / 深色主题、强调色」三格从撑满一行变成按内容宽贴右
+(标签不再被挤成两行),其余各页宽度由各自的类定,只差内边距、间距与箭头。
+
+`src/ui/NativeSelect.tsx`:原生 `<select>` 套上同一副皮(左 10、右让 32、箭头 16 钉在右 10),NativeSelectOption / OptGroup
+用系统画布色。今天业务里没有原生下拉,只在样例台 vega 的「Inline with Input & NativeSelect」里用到。
+
+**样例台** `?vega=select`:vega 的十三个例子逐个搬(In Dialog 用我们的 Dialog;样例台不挂壳的焦点派发器,所以在样例台里 Esc
+关不了面板,真机里是好的)。

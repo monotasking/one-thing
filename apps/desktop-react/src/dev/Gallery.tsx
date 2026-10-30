@@ -417,9 +417,6 @@ export function Gallery() {
               <Select options={MODELS} value={model} onChange={setModel} label="Model md" />
             </div>
             <div className={s.cell}>
-              <Select options={MODELS} value={model} onChange={setModel} size="lg" label="Model lg" />
-            </div>
-            <div className={s.cell}>
               <Select options={MODELS} value={model} onChange={setModel} disabled label="Model disabled" />
             </div>
           </Section>

@@ -222,3 +222,28 @@
   height: var(--menu-check);
   flex: none;
 }
+
+.list[role='listbox'] .item {
+  position: relative;
+  padding-block: var(--sp-1-5);
+  padding-right: var(--sp-6);
+}
+
+.list[role='listbox'] .check {
+  position: absolute;
+  right: var(--sp-2);
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.list[role='listbox'] .checkIcon {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: currentColor;
+}
+
+.list[role='listbox'] .itemLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--menu-item-gap);
+}

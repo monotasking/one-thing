@@ -1,0 +1,54 @@
+.wrapper {
+  position: relative;
+  width: fit-content;
+}
+
+.wrapper:has(select:disabled) {
+  opacity: var(--state-disabled-o);
+}
+
+.select {
+  width: 100%;
+  min-width: 0;
+  height: var(--ctl-h-md);
+  padding: var(--sp-1) var(--sp-6) var(--sp-1) var(--sp-2-5);
+  appearance: none;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-field);
+  background: var(--surface-2);
+  box-shadow: var(--elev-ctl);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--ctl-fs);
+  user-select: none;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.select[data-size='sm'] {
+  height: var(--ctl-h-sm);
+}
+
+.select:disabled {
+  pointer-events: none;
+}
+
+.select[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.icon {
+  position: absolute;
+  top: 50%;
+  right: var(--sp-2-5);
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.option {
+  background: Canvas;
+  color: CanvasText;
+}

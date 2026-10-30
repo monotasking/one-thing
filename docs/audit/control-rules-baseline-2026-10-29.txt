@@ -63,6 +63,7 @@
 --seg-icon-h
 --seg-icon-pad
 --seg-icon-w
+--select-label-lh
 --select-menu-max-h
 --select-menu-max-w
 --select-swatch-size
@@ -74,10 +75,13 @@
 --slider-knob
 --slider-track-h
 --sp-1
+--sp-1-5
 --sp-2
+--sp-2-5
 --sp-3
 --sp-4
 --sp-5
+--sp-6
 --sp-8
 --spinner-md
 --spinner-sm
@@ -100,8 +104,6 @@
 --tab-w-min
 --tab-wide-max
 --toast-w
---toggle-px
---toggle-px-icon-sm
 --tooltip-w
 --topbar-h
 --unread-size

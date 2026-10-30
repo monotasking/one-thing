@@ -1,13 +1,14 @@
-/*
- * 「触发器同输入框」不是抄一遍配方,是 composes 同一条 —— 改 Input 这里跟着改。
- * 三档高度也一并复用,所以 Select 和 Input 并排时基线一致。
- */
 .trigger {
   composes: field from './Input.module.css';
+}
+
+.trigger[data-size] {
   justify-content: space-between;
-  width: 100%;
-  font-size: var(--field-fs);
+  gap: var(--sp-1-5);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-2-5);
+  font-size: var(--ctl-fs);
   text-align: left;
+  white-space: nowrap;
 }
 
 .sm {
@@ -18,46 +19,100 @@
   composes: md from './Input.module.css';
 }
 
-.lg {
-  composes: lg from './Input.module.css';
-}
-
 .disabled {
   composes: disabled from './Input.module.css';
-  cursor: default;
+}
+
+.invalid {
+  composes: invalid from './Input.module.css';
 }
 
 .value {
-  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.trigger[data-placeholder] .value {
+  color: var(--text-3);
+}
+
+.chevron {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.icon {
+  flex: none;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  pointer-events: none;
+}
+
+.text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chevron {
-  flex: none;
-  width: var(--input-icon);
-  height: var(--input-icon);
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--ctl-fw);
+  line-height: var(--item-title-lh);
+}
+
+.description {
+  font-size: var(--fs-micro);
+  line-height: var(--select-label-lh);
   color: var(--text-3);
 }
 
-/* 板上唯一为选择族单列的那条:选项多过这个高度,滚的是面板自己。 */
-.list {
-  /* 宽也封顶:选项名是数据(项目目录名),不是文案,没有上限 —— 09-04 用户报
-     「项目下拉框随名字无限增长」。超出的名字由 Menu 的 .itemLabel 省略号收场。 */
+.content {
+  --menu-pad: 0;
   max-width: var(--select-menu-max-w);
+}
+
+.viewport {
   max-height: var(--select-menu-max-h);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
+.group {
+  padding: var(--sp-1);
+  scroll-margin-block: var(--sp-1);
+}
+
+.label {
+  padding: var(--sp-1-5) var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--select-label-lh);
+  color: var(--text-3);
+}
+
+.separator {
+  height: var(--bw-1);
+  margin: var(--sp-1) 0;
+  background: var(--line-1);
+  pointer-events: none;
+}
+
 .swatch {
-  display: inline-block;
+  flex: none;
   width: var(--select-swatch-size);
   height: var(--select-swatch-size);
-  margin-inline-end: var(--sp-2);
   border-radius: var(--r-full);
-  vertical-align: middle;
   box-shadow: inset 0 0 0 var(--bw-1) var(--line-1);
 }

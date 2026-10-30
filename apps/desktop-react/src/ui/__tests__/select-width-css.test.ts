@@ -14,8 +14,8 @@ const tokens = strip(readFileSync(path.join(__dirname, '../../styles/tokens.css'
 const block = (css: string, selector: string) => css.slice(css.indexOf(selector)).split('}')[0]
 
 describe('Select 面板宽度封顶', () => {
-  it('.list 有 max-width,且量入 tokens', () => {
-    expect(block(select, '.list {')).toMatch(/max-width:\s*var\(--select-menu-max-w\)/)
+  it('.content 有 max-width,且量入 tokens', () => {
+    expect(block(select, '.content {')).toMatch(/max-width:\s*var\(--select-menu-max-w\)/)
     expect(tokens).toMatch(/--select-menu-max-w:\s*\d+px/)
   })
   it('菜单项名只截断不换行,且 min-width:0 让它真能缩', () => {
@@ -24,5 +24,9 @@ describe('Select 面板宽度封顶', () => {
     expect(label).toMatch(/overflow:\s*hidden/)
     expect(label).toMatch(/text-overflow:\s*ellipsis/)
     expect(label).toMatch(/white-space:\s*nowrap/)
+    const text = block(select, '.text {')
+    expect(text).toMatch(/min-width:\s*0/)
+    expect(text).toMatch(/text-overflow:\s*ellipsis/)
+    expect(text).toMatch(/white-space:\s*nowrap/)
   })
 })

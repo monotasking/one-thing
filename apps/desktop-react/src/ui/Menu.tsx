@@ -129,6 +129,7 @@ interface MenuProps {
    * 仍是「点了外面」)。消费方今天只有 `ui/Select`(交触发器)。
    */
   owner?: RefObject<Element | null> | Element | null
+  className?: string
 }
 
 export function Menu({
@@ -145,6 +146,7 @@ export function Menu({
   header,
   onEscape,
   owner,
+  className,
 }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   /** 菜单体(那格 `role`)。roving / 封顶 / 落点三件都认它,不是外面那张面。 */
@@ -220,7 +222,7 @@ export function Menu({
         {({ scopeProps }) => (
           <div
             {...scopeProps}
-            className={s.menu}
+            className={className ? `${s.menu} ${className}` : s.menu}
             data-menu-surface=""
             {...floatSideAttrs(floatAnchor, pos.flipped)}
             style={{ left: `${pos.left}px`, top: `${pos.top}px`, ...(minWidth ? { minWidth } : {}) }}

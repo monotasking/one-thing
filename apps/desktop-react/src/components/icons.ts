@@ -126,6 +126,9 @@ import {
   Star,
   ArrowDown,
   TrendingUp,
+  ChartBar,
+  ChartLine,
+  ChartPie,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -252,6 +255,9 @@ export function resolveIcon(name: string): LucideIcon {
 }
 
 export {
+  ChartBar,
+  ChartLine,
+  ChartPie,
   Bold,
   Italic,
   Underline,

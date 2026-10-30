@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { Select } from '../Select'
@@ -132,5 +134,65 @@ describe('Select:选项可以带一枚色块', () => {
     const [alpha, beta] = screen.getAllByRole('option')
     expect(alpha.querySelector<HTMLElement>('[aria-hidden="true"][style]')?.style.background).toBe('red')
     expect(beta.querySelector('[aria-hidden="true"][style]')).toBe(null)
+  })
+})
+
+const readCss = (file: string) =>
+  `\n${readFileSync(path.join(__dirname, file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '')}`
+const selectCss = readCss('../Select.module.css')
+const menuCss = readCss('../Menu.module.css')
+const cssBlock = (css: string, selector: string) => css.slice(css.indexOf(`\n${selector}`) + 1).split('}')[0]
+
+describe('Select:照 vega 的分组、禁用项、占位字、无效态', () => {
+  const groups = [
+    { label: 'Fruits', options: [{ value: 'apple', label: 'Apple' }, { value: 'banana', label: 'Banana', disabled: true }] },
+    { label: 'Vegetables', options: [{ value: 'carrot', label: 'Carrot' }] },
+  ]
+
+  it('分组:每组一个 role group,由组标签起名;组与组之间一条分隔线', () => {
+    render(<Select options={groups} value="" onChange={() => {}} label="Food" />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Food' }))
+    const found = screen.getAllByRole('group')
+    expect(found.map((group) => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Fruits', 'Vegetables'])
+    expect(found[1].previousElementSibling?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('禁用项画得出、点不动', () => {
+    const onChange = vi.fn()
+    render(<Select options={groups} value="" onChange={onChange} label="Food" />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Food' }))
+    const banana = screen.getByRole('option', { name: 'Banana' })
+    expect(banana).toHaveProperty('disabled', true)
+    fireEvent.click(banana)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('没有当前项时画占位字;无效时报 aria-invalid;Field 摊来的 id 落在触发器上', () => {
+    render(<Select options={groups} value="" onChange={() => {}} placeholder="Select a fruit" invalid id="fruit" />)
+    const trigger = screen.getByRole('combobox')
+    expect(trigger.textContent).toBe('Select a fruit')
+    expect(trigger.hasAttribute('data-placeholder')).toBe(true)
+    expect(trigger.getAttribute('aria-invalid')).toBe('true')
+    expect(trigger.id).toBe('fruit')
+  })
+
+  it('触发器左 10 右 8、间距 6、箭头 16;面板不留外边距,每组四周 4,组标签 12 号浅色', () => {
+    const trigger = cssBlock(selectCss, '.trigger[data-size] {')
+    expect(trigger).toMatch(/padding:\s*var\(--sp-2\) var\(--sp-2\) var\(--sp-2\) var\(--sp-2-5\)/)
+    expect(trigger).toMatch(/gap:\s*var\(--sp-1-5\)/)
+    expect(cssBlock(selectCss, '.chevron {')).toMatch(/width:\s*var\(--icon-md\)/)
+    expect(cssBlock(selectCss, '.trigger[data-placeholder] .value {')).toMatch(/color:\s*var\(--text-3\)/)
+    expect(cssBlock(selectCss, '.content {')).toMatch(/--menu-pad:\s*0/)
+    expect(cssBlock(selectCss, '.group {')).toMatch(/padding:\s*var\(--sp-1\)/)
+    expect(cssBlock(selectCss, '.label {')).toMatch(/font-size:\s*var\(--fs-micro\)/)
+    expect(cssBlock(selectCss, '.separator {')).toMatch(/margin:\s*var\(--sp-1\) 0/)
+  })
+
+  it('勾在右边:选项右让 32,勾 16 钉在右 8,上下 6', () => {
+    expect(cssBlock(menuCss, ".list[role='listbox'] .item {")).toMatch(/padding-right:\s*var\(--sp-6\)/)
+    expect(cssBlock(menuCss, ".list[role='listbox'] .item {")).toMatch(/padding-block:\s*var\(--sp-1-5\)/)
+    expect(cssBlock(menuCss, ".list[role='listbox'] .check {")).toMatch(/position:\s*absolute/)
+    expect(cssBlock(menuCss, ".list[role='listbox'] .check {")).toMatch(/right:\s*var\(--sp-2\)/)
+    expect(cssBlock(menuCss, ".list[role='listbox'] .check {")).toMatch(/width:\s*var\(--icon-md\)/)
   })
 })
