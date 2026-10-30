@@ -9,6 +9,7 @@ import { ItemLab } from './ItemLab'
 import { MenuLab } from './MenuLab'
 import { SelectLab } from './SelectLab'
 import { SeparatorLab } from './SeparatorLab'
+import { TableLab } from './TableLab'
 import { ToggleGroupLab, ToggleLab } from './ToggleLab'
 
 const LABS = {
@@ -25,6 +26,7 @@ const LABS = {
   basics: BasicsLab,
   card: CardLab,
   accordion: AccordionLab,
+  table: TableLab,
 } as const
 
 export function VegaLab({ name }: { name: string }) {

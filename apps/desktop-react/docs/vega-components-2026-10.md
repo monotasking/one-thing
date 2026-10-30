@@ -247,3 +247,17 @@ Section),这一步不立件;问答卡的选项条要换成选项卡式那一形�
 放进去整块抽屉要高一倍;那一块更接近 Table / 树,留给 Table 那一步一起看。
 
 **样例台** `?vega=accordion`:Basic、Multiple、With Borders、In Card、With Disabled。
+
+## 表格 Table(10-30)
+
+`src/ui/Table.tsx`:Table(外面一层可横向滚的容器 + 原生 `<table>`)/ TableHeader / TableBody / TableFooter / TableRow /
+TableHead / TableCell / TableCaption,都是原生表格元素,读屏拿得到表、列头、行、单元格与表题。数照 vega:14 号行高 20;
+表头 40 高、左右 8、中等字;单元格四周 8;行与行之间一条线,表体最后一行没有;行悬停与 `aria-expanded` 打开的行是半浅底、
+`data-state="selected"` 是浅底;页脚上一条线、半浅底、中等字;表题在表下方、上留 16、浅色。
+
+**用在哪**:用量页的「明细」(从前是 div 拼的 `role="table"` 网格)换成它,外框圆角照旧由用量页给,首末列各多 12 的内边距
+对齐卡片里的字。**不用在哪**:型号目录是一行一个型号、带能力图标与建议钮的行,没有列头,不是表;通知是一条一条推来的动态,
+内存面的进程是分组加小条形图的读数 —— 这三处留给各自的列表 / 读数件。会话上下文抽屉的明细也没换:它是可展开的两层数据,
+做成表要先定「展开行」那一形,vega 的 Table 没有。
+
+**样例台** `?vega=table`:Basic(带表题)、With Footer、With Badges(含一行选中)。

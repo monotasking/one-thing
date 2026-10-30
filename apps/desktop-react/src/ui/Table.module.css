@@ -1,0 +1,68 @@
+.container {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  caption-side: bottom;
+  border-collapse: collapse;
+  font-size: var(--ctl-fs);
+  line-height: var(--ctl-lh);
+}
+
+.row {
+  border-bottom: var(--bw-1) solid var(--line-1);
+  transition: background var(--dur) var(--ease);
+}
+
+.row:hover,
+.row:has([aria-expanded='true']) {
+  background: var(--table-row-hover);
+}
+
+.row[data-state='selected'] {
+  background: var(--st-hover);
+}
+
+.body > .row:last-child {
+  border-bottom: 0;
+}
+
+.footer {
+  border-top: var(--bw-1) solid var(--line-1);
+  background: var(--table-row-hover);
+  font-weight: var(--ctl-fw);
+}
+
+.footer > .row:last-child {
+  border-bottom: 0;
+}
+
+.head {
+  height: var(--ctl-h-lg);
+  padding: 0 var(--sp-2);
+  color: var(--text-1);
+  font-weight: var(--ctl-fw);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.cell {
+  padding: var(--sp-2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.head:has([role='checkbox']),
+.cell:has([role='checkbox']) {
+  padding-right: 0;
+}
+
+.caption {
+  margin-top: var(--sp-4);
+  color: var(--text-3);
+  font-size: var(--ctl-fs);
+}

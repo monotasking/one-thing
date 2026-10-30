@@ -591,6 +591,7 @@
   --badge-size: 16px;
   --badge-h: 20px;
   --card-title-fs: 16px;
+  --table-row-hover: color-mix(in srgb, var(--st-hover) 50%, transparent);
   --badge-offset: -5px;
   --dot-size: 4px;
   --dot-offset: -8px;
@@ -2451,7 +2452,6 @@
   --usage-chart-h: 120px;
   --usage-bar-gap: 2px;
   --usage-bar-r: 4px;
-  --usage-col-num: 88px;
   --agent-rules-select-w: 200px;
   --tasks-output-max-h: 240px;
 }

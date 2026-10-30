@@ -14,6 +14,7 @@ import { Section } from './Section'
 import shared from './Settings.module.css'
 import s from './UsagePage.module.css'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/Table'
 
 /**
  * 设置页「用量」(10-26;只有新后端有跨会话的用量读数,页表那一行 `nextOnly`;数据层 `data/usage-backend.ts`)。
@@ -207,21 +208,27 @@ function DailyChart({
 
 function BreakdownTable({ rows, t }: { rows: readonly UsageRow[]; t: TFn }) {
   return (
-    <div className={s.table} role="table" aria-label={t('usage.breakdown')} data-testid="usage-breakdown">
-      <div className={`${s.grid} ${s.head}`} role="row">
-        <span role="columnheader">{t('usage.colName')}</span>
-        <span role="columnheader" className={s.num}>{t('usage.cost')}</span>
-        <span role="columnheader" className={s.num}>{t('usage.tokens')}</span>
-        <span role="columnheader" className={s.num}>{t('usage.requests')}</span>
-      </div>
-      {rows.map((row) => (
-        <div key={row.key} className={s.grid} role="row" data-testid="usage-row" data-usage-key={row.key}>
-          <span role="cell" className={s.name}>{row.label}</span>
-          <span role="cell" className={s.num}>{usd(row.usd)}</span>
-          <span role="cell" className={s.num}>{formatQuantity(tokensOf(row))}</span>
-          <span role="cell" className={s.num}>{row.requests}</span>
-        </div>
-      ))}
+    <div className={s.table} data-testid="usage-breakdown">
+      <Table aria-label={t('usage.breakdown')}>
+        <TableHeader>
+          <TableRow>
+            <TableHead className={s.first}>{t('usage.colName')}</TableHead>
+            <TableHead className={s.num}>{t('usage.cost')}</TableHead>
+            <TableHead className={s.num}>{t('usage.tokens')}</TableHead>
+            <TableHead className={`${s.num} ${s.last}`}>{t('usage.requests')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.key} data-testid="usage-row" data-usage-key={row.key}>
+              <TableCell className={`${s.first} ${s.name}`}>{row.label}</TableCell>
+              <TableCell className={s.num}>{usd(row.usd)}</TableCell>
+              <TableCell className={s.num}>{formatQuantity(tokensOf(row))}</TableCell>
+              <TableCell className={`${s.num} ${s.last}`}>{row.requests}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </div>
   )
 }
