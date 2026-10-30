@@ -181,7 +181,7 @@ function ExtensionList({ backend, onOpen, focusId }: { backend: ExtensionsBacken
           <AlertTitle>{t('extensions.loadFailed')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
           <AlertAction>
-            <Button disabled={inflight} onClick={() => void rowsQuery.refetch()}>{t('extensions.retry')}</Button>
+            <Button size="xs" disabled={inflight} onClick={() => void rowsQuery.refetch()}>{t('extensions.retry')}</Button>
           </AlertAction>
         </Alert>
       ) : null}

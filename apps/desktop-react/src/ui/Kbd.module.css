@@ -2,21 +2,38 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--sp-1);
   flex: none;
+  height: var(--kbd-h);
+  min-width: var(--kbd-h);
   padding: 0 var(--kbd-pad-x);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-1);
-  background: var(--surface-0);
-  font-family: var(--font-mono);
+  border-radius: var(--r-item);
+  background: var(--st-hover);
+  font-family: var(--font-ui);
   font-size: var(--fs-micro);
+  font-weight: var(--ctl-fw);
   line-height: 1;
   color: var(--text-3);
+  pointer-events: none;
+  user-select: none;
+}
+
+.kbd > svg {
+  width: var(--icon-xs-glyph);
+  height: var(--icon-xs-glyph);
+}
+
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 
 /* 淡字那一形(`look="plain"`):没有描边与底,界面字体(不是等宽 —— 它读起来是旁注),墨与键帽同一档。 */
 .plain {
+  height: auto;
+  min-width: 0;
   padding: 0;
-  border: 0;
   background: none;
-  font-family: var(--font-ui);
+  font-weight: inherit;
 }

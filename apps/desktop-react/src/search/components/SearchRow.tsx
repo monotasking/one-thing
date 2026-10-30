@@ -1,4 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
+import { Badge } from '../../ui/Badge'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { Highlight } from '../../expose/components/Highlight'
 import type { MessageKey, TFn } from '../../i18n'
@@ -108,9 +109,9 @@ export function SearchRow({
         * 内层负责弯腰 —— text-overflow 只在块容器上生效,而胶囊为了居中
         * 是 inline-flex,直接挂在它身上的省略号永远不会出现。
         */}
-      <span className={s.chip}>
+      <Badge variant="outline" className={s.chip}>
         <span className={s.chipText}>{badgeText(row, t)}</span>
-      </span>
+      </Badge>
       <span className={s.text}>
         {/*
           * 没有标题的那一行(后端把占位名归了空)画一句**壳自己的**「未命名会话」,

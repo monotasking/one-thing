@@ -28,10 +28,11 @@ interface SwitchProps {
   /** 无障碍名。组件里不落字面文案,所以它必须由调用方经 i18n 传进来。 */
   label?: string
   className?: string
+  size?: 'sm' | 'md'
 }
 
-export function Switch({ checked, onChange, disabled, label, className }: SwitchProps) {
-  const cls = [s.track, checked ? s.on : '', className ?? ''].filter(Boolean).join(' ')
+export function Switch({ checked, onChange, disabled, label, className, size = 'md' }: SwitchProps) {
+  const cls = [s.track, size === 'sm' ? s.sm : '', checked ? s.on : '', className ?? ''].filter(Boolean).join(' ')
   return (
     <button
       type="button"

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Copy, Search, X, resolveIcon } from '../components/icons'
 import { AsyncButton } from '../ui/AsyncButton'
-import { Badge } from '../ui/Badge'
+import { CountBadge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Field, useFieldControlProps } from '../ui/Field'
@@ -541,9 +541,9 @@ export function Gallery() {
           </Section>
 
           <Section name="Badge">
-            <Badge tone="danger">3</Badge>
-            <Badge tone="ok">✓</Badge>
-            <Badge tone="unread">12</Badge>
+            <CountBadge tone="danger">3</CountBadge>
+            <CountBadge tone="ok">✓</CountBadge>
+            <CountBadge tone="unread">12</CountBadge>
           </Section>
 
           {/*

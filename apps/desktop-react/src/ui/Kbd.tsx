@@ -27,5 +27,13 @@ export function Kbd({
   look?: 'cap' | 'plain'
 }) {
   const cls = [s.kbd, look === 'plain' ? s.plain : '', className ?? ''].filter(Boolean).join(' ')
-  return <kbd className={cls}>{children}</kbd>
+  return (
+    <kbd className={cls} data-kbd="">
+      {children}
+    </kbd>
+  )
+}
+
+export function KbdGroup({ children, className }: { children: ReactNode; className?: string }) {
+  return <kbd className={className ? `${s.group} ${className}` : s.group}>{children}</kbd>
 }

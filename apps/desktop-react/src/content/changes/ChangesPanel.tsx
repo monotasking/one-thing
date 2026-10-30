@@ -307,7 +307,7 @@ export function ChangesPanel({ root }: { root: string }) {
                 <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
                 <AlertDescription>{status.error}</AlertDescription>
                 <AlertAction>
-                  <Button size="sm" variant="outline" onClick={onRefresh}>
+                  <Button size="xs" variant="outline" onClick={onRefresh}>
                     {t('diff.retry')}
                   </Button>
                 </AlertAction>

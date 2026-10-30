@@ -90,7 +90,7 @@ export function ConnectorsSettings() {
           <AlertTitle>{t('connectors.loadFailed')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
           <AlertAction>
-            <Button disabled={inflight} onClick={() => { void connectorsQuery.refetch() }}>{t('connectors.retry')}</Button>
+            <Button size="xs" disabled={inflight} onClick={() => { void connectorsQuery.refetch() }}>{t('connectors.retry')}</Button>
           </AlertAction>
         </Alert>
       ) : null}

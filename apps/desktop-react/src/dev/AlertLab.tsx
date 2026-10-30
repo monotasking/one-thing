@@ -161,7 +161,7 @@ export function AlertLab() {
             <Icon />
             <AlertTitle>The selected emails have been marked as spam.</AlertTitle>
             <AlertAction>
-              <Button variant="primary" size="sm">
+              <Button variant="primary" size="xs">
                 Undo
               </Button>
             </AlertAction>
@@ -173,7 +173,7 @@ export function AlertLab() {
               This is a very long alert title that demonstrates how the component handles extended text content.
             </AlertDescription>
             <AlertAction>
-              <Badge tone="ok">Badge</Badge>
+              <Badge variant="secondary">Badge</Badge>
             </AlertAction>
           </Alert>
         </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { resolveIcon, Plus } from './icons'
-import { Badge } from '../ui/Badge'
+import { CountBadge } from '../ui/Badge'
 import { ButtonBase } from '../ui/ButtonBase'
 import type { StageBadge } from '../stage/types'
 import { TOOLTIP_DELAY_MS } from './motion'
@@ -150,9 +150,9 @@ export function DockTile({
         <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />
         {/* 徽的配方在 ui/Badge,贴在哪由这里说了算 —— 所以定位是本地类。 */}
         {badge && (
-          <Badge tone={badge.tone} className={s.badgeAt}>
+          <CountBadge tone={badge.tone} className={s.badgeAt}>
             {badgeText}
-          </Badge>
+          </CountBadge>
         )}
         {/* 未读点。位置与徽同一个角(右上),所以它不吃 DOT_CLASS 那张按边翻向的表 ——
             那张表管的是**运行点**,它贴的是朝外那一侧。 */}

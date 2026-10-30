@@ -251,7 +251,7 @@ export function ChangeFileView({ root, path, owner }: ChangeFileViewProps) {
               <TriangleAlert strokeWidth={1.75} aria-hidden="true" />
               <AlertDescription>{snapshot.error}</AlertDescription>
               <AlertAction>
-                <Button size="sm" variant="outline" onClick={() => void fileQueryOf(root, path).refetch()}>
+                <Button size="xs" variant="outline" onClick={() => void fileQueryOf(root, path).refetch()}>
                   {t('diff.retry')}
                 </Button>
               </AlertAction>

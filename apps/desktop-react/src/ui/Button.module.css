@@ -6,7 +6,7 @@
   gap: var(--ctl-gap);
   flex: none;
   height: var(--ctl-h-sm);
-  padding: 0 var(--ctl-px);
+  padding: 0 var(--sp-2-5);
   border: 1px solid transparent;
   border-radius: var(--r-ctl);
   font-size: var(--ctl-fs);
@@ -29,8 +29,43 @@
   transform: translateY(var(--press-shift));
 }
 
+.xs {
+  height: var(--ctl-h-xs);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-micro);
+}
+
+:where(.xs) > svg {
+  width: var(--icon-xs-glyph);
+  height: var(--icon-xs-glyph);
+}
+
 .md {
   height: var(--ctl-h-md);
+  gap: var(--sp-1-5);
+}
+
+.lg {
+  height: var(--ctl-h-lg);
+  gap: var(--sp-1-5);
+}
+
+.btn:has(> [data-icon='inline-start']) {
+  padding-left: var(--sp-1-5);
+}
+
+.btn:has(> [data-icon='inline-end']) {
+  padding-right: var(--sp-1-5);
+}
+
+.md:has(> [data-icon='inline-start']),
+.lg:has(> [data-icon='inline-start']) {
+  padding-left: var(--sp-2);
+}
+
+.md:has(> [data-icon='inline-end']),
+.lg:has(> [data-icon='inline-end']) {
+  padding-right: var(--sp-2);
 }
 
 /* 丸变体只换圆角,不换尺寸 —— 所以同一行里丸和方的基线一致。 */
@@ -50,7 +85,7 @@
 .outline {
   border-color: var(--line-1);
   box-shadow: var(--elev-ctl);
-  color: var(--text-2);
+  color: var(--text-1);
 }
 
 .outline:hover:not(:disabled) {
@@ -68,7 +103,7 @@
 }
 
 .ghost {
-  color: var(--text-2);
+  color: var(--text-1);
 }
 
 .ghost:hover:not(:disabled) {
@@ -114,8 +149,16 @@
   padding: 0;
 }
 
+.xs.iconOnly {
+  width: var(--ctl-h-xs);
+}
+
 .md.iconOnly {
   width: var(--ctl-h-md);
+}
+
+.lg.iconOnly {
+  width: var(--ctl-h-lg);
 }
 
 .outline.iconOnly,

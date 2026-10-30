@@ -83,7 +83,7 @@ function UsageBody({
             <AlertTitle>{t('usage.loadFailed')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
             <AlertAction>
-              <Button disabled={inflight} onClick={() => void query.refetch()}>{t('usage.retry')}</Button>
+              <Button size="xs" disabled={inflight} onClick={() => void query.refetch()}>{t('usage.retry')}</Button>
             </AlertAction>
           </Alert>
         ) : null}

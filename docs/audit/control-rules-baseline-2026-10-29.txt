@@ -4,6 +4,7 @@
 --alert-dialog-w
 --alert-dialog-w-sm
 --alert-row-gap
+--badge-h
 --badge-size
 --bw-1
 --bw-3
@@ -17,6 +18,7 @@
 --ctl-h-lg
 --ctl-h-md
 --ctl-h-sm
+--ctl-h-xs
 --ctl-lh
 --dialog-title-lh
 --dialog-w
@@ -51,11 +53,13 @@
 --icon-md
 --icon-sm
 --icon-xs
+--icon-xs-glyph
 --item-gap-md
 --item-gap-sm
 --item-image-md
 --item-image-xs
 --item-title-lh
+--kbd-h
 --lh-ui
 --menu-item-fs
 --menu-w
@@ -98,7 +102,6 @@
 --status-dot-sm
 --switch-h
 --switch-knob
---switch-pad
 --switch-w
 --tab-gap
 --tab-h
@@ -111,6 +114,8 @@
 --tab-w-min
 --tab-wide-max
 --toast-w
+--tooltip-arrow
+--tooltip-arrow-r
 --tooltip-w
 --topbar-h
 --unread-size
@@ -132,4 +137,3 @@ src/ui/Tabs.module.css font-weight 500
 src/ui/Tabs.module.css font-weight 600
 src/ui/TextArea.module.css line-height 1.5
 src/ui/Toast.module.css line-height 1.5
-src/ui/Tooltip.module.css line-height 1.5

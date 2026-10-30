@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { ChevronLeft, ChevronRight, X } from '../../components/icons'
 import { SKELETON_DELAY_MS } from '../../components/motion'
 import { useDelayedFlag } from '../../components/useDelayedFlag'
+import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { Tooltip } from '../../ui/Tooltip'
@@ -141,12 +142,16 @@ export function QuickLook({ sessionId }: Props) {
               {/* 两枚 chip 都会被 22ch 截断,全名靠提示补;同上,native title= 换 ui/Tooltip。 */}
               {session.model && (
                 <Tooltip content={t('quicklook.modelTitle', { model: session.model })}>
-                  <span className={s.chip}>{session.model}</span>
+                  <Badge variant="outline" className={s.metaTag}>
+                    <span className={s.metaTagText}>{session.model}</span>
+                  </Badge>
                 </Tooltip>
               )}
               {session.agentId && (
                 <Tooltip content={t('quicklook.agentTitle', { agent: session.agentId })}>
-                  <span className={s.chip}>{session.agentId}</span>
+                  <Badge variant="outline" className={s.metaTag}>
+                    <span className={s.metaTagText}>{session.agentId}</span>
+                  </Badge>
                 </Tooltip>
               )}
               {session.messageCount !== null && (

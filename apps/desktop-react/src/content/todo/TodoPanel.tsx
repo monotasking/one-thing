@@ -91,7 +91,7 @@ export function TodoPanel() {
                   <CircleAlert aria-hidden="true" />
                   <AlertTitle>{t('todo.readFailed')}</AlertTitle>
                   <AlertAction>
-                    <Button size="sm" onClick={() => void todoNotesQuery.refetch()}>{t('todo.retry')}</Button>
+                    <Button size="xs" onClick={() => void todoNotesQuery.refetch()}>{t('todo.retry')}</Button>
                   </AlertAction>
                 </Alert>
               </div>
@@ -128,7 +128,7 @@ function NoteBody({ note }: { note: TodoNoteSummary }) {
           <CircleAlert aria-hidden="true" />
           <AlertTitle>{t('todo.readFailed')}</AlertTitle>
           <AlertAction>
-            <Button size="sm" onClick={() => void todoDocumentFamily.get(ref).refetch()}>{t('todo.retry')}</Button>
+            <Button size="xs" onClick={() => void todoDocumentFamily.get(ref).refetch()}>{t('todo.retry')}</Button>
           </AlertAction>
         </Alert>
       )}

@@ -97,7 +97,7 @@ export function NetworkSettings() {
           <AlertTitle>{t('network.loadFailed')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
           <AlertAction>
-            <Button disabled={inflight} onClick={() => { void networkSettingsQuery.refetch() }}>{t('network.retry')}</Button>
+            <Button size="xs" disabled={inflight} onClick={() => { void networkSettingsQuery.refetch() }}>{t('network.retry')}</Button>
           </AlertAction>
         </Alert>
       ) : null}

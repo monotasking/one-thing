@@ -184,3 +184,29 @@ max-w-md,从前 400)、内边距 24、块间距 24(从前 12)、圆角 14、标�
 
 **样例台** `?vega=dialog`:Dialog 的 With Form、No Close Button,AlertDialog 的 Basic、Small、With Media、Small With Media、
 Destructive。
+
+## 按钮 Button、徽 Badge、开关 Switch、键帽 Kbd、提示 Tooltip(10-30)
+
+**Button**:尺寸补齐 vega 的四档 —— `xs` 24(左右 8、12 号字、12 的图标)、`sm` 32(缺省,我们的缺省仍是 sm;vega 的
+default 是 36 = 我们的 md)、`md` 36、`lg` 40;左右一律 10(从前 12),间距 sm / xs 4、md / lg 6;图标标了
+`data-icon="inline-start | inline-end"` 时那一侧收到 6(md / lg 8);`iconOnly` 四档方形 24 / 32 / 36 / 40。outline 与 ghost
+的字从次一档灰改成正文色(vega 是 foreground)。Alert 右上角的重试钮按 vega 例子换成 xs。
+
+**IconButton 没动**:它的 18 / 22 / 28 / 44 四档是壳里行尾、标签、檐上的紧凑钮,vega 最小的图标钮是 24,照搬会把树行、
+标签条整体撑开;需要 vega 尺寸的地方用 `Button iconOnly` 加上面四档。
+
+**Badge**:原来那颗只有 Dock 瓦在用的计数丸改名 `CountBadge`(数字 / 未读),`Badge` 换成 vega 的标签徽:高 20、左右 8、
+12 号中等、全圆角、可带 12 的图标;六个变体 default(强调色底)/ secondary(浅底)/ destructive / outline(细框)/ ghost /
+link。**destructive 不上红底**:壳规第 1 轴状态色只上字,只给 Button 开过例外,所以它是浅底红字。检索结果行首的类别徽、
+快速预览的模型 / agent 徽换成 `Badge variant="outline"`(从前是 10 号等宽字的方胶囊);`--search-chip-min` / `-h` 两格随之退役。
+
+**Switch**:缺省 32×18.4、球 16、内缩 1(从前 36×20、内缩 2);新增 `size="sm"` 24×14、球 12。关着的底仍是 `--line-2`:
+vega 用输入框边线色,我们暖纸底上的 `--line-1` 太浅,白球会看不见。
+
+**Kbd**:去掉描边与等宽字,换成 vega 的浅底小块 —— 20 见方起、圆角 6、左右 4、12 号中等浅色、不接指针;新增 `KbdGroup`
+(间距 4)。放进 Tooltip 时反色(提示色 20% 的底、提示色的字)。
+
+**Tooltip**:上下 6、左右 12(从前 4 / 8)、圆角 8、12 号行高 16、内容一行排开间距 6,加 vega 的小三角(10 见方、圆角 2、
+转 45°、压进面板 2);离锚点 5(从前 8,三角补上了那段空)。
+
+**样例台** `?vega=basics`:变体 × 尺寸、图标起头 / 收尾、方形图标钮、Badge 变体、Switch 两档、Kbd、Tooltip。

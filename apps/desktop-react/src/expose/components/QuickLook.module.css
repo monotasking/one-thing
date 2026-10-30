@@ -63,17 +63,13 @@
   min-width: 0;
 }
 
-/* 模型徽 / agent 徽:与卡面上那颗同一个配方(空心 chip、等宽、截断)。 */
-.chip {
+.metaTag {
   min-width: 0;
   max-width: 22ch;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--line-1);
-  border-radius: var(--r-full);
-  font-family: var(--font-mono);
-  font-size: var(--fs-nano);
-  line-height: var(--kind-badge);
-  color: var(--text-4);
+}
+
+.metaTagText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import s from './Badge.module.css'
 
 /**
@@ -19,7 +19,7 @@ import s from './Badge.module.css'
  */
 export type BadgeTone = 'danger' | 'ok' | 'unread'
 
-export function Badge({
+export function CountBadge({
   tone,
   className,
   children,
@@ -29,4 +29,19 @@ export function Badge({
   children: ReactNode
 }) {
   return <span className={`${s.badge} ${s[tone]}${className ? ` ${className}` : ''}`}>{children}</span>
+}
+
+export type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline' | 'ghost' | 'link'
+
+export function Badge({
+  variant = 'default',
+  className,
+  children,
+  ...rest
+}: HTMLAttributes<HTMLSpanElement> & { variant?: BadgeVariant }) {
+  return (
+    <span {...rest} data-variant={variant} className={className ? `${s.label} ${className}` : s.label}>
+      {children}
+    </span>
+  )
 }

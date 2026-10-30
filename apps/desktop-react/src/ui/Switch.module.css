@@ -33,3 +33,9 @@
 .on .knob {
   transform: translateX(calc(var(--switch-w) - var(--switch-knob) - var(--switch-pad) * 2));
 }
+
+.sm {
+  --switch-w: var(--switch-w-sm);
+  --switch-h: var(--switch-h-sm);
+  --switch-knob: var(--switch-knob-sm);
+}

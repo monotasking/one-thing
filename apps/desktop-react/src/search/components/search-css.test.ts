@@ -45,8 +45,9 @@ describe('行首徽:胶囊 hug 内容,列宽交给容器', () => {
     expect(block('.chip')).not.toMatch(/(?<!-)\bwidth:/)
   })
 
-  it('短徽保住今天那颗胶囊的形(min-width 走 token)', () => {
-    expect(block('.chip')).toMatch(/min-width:\s*var\(--search-chip-min\)/)
+  it('徽的样子归组件库:行首是 ui/Badge 的 outline 档,这里只管摆放', () => {
+    const row = readFileSync(resolve(process.cwd(), 'src/search/components/SearchRow.tsx'), 'utf8')
+    expect(row).toMatch(/<Badge variant="outline" className=\{s\.chip\}>/)
   })
 
   it('长到离谱时有底(max-width 走 token)—— 徽列不许把标题挤没', () => {
@@ -125,8 +126,7 @@ describe('token 侧:定宽那一格已经换成上下限', () => {
     expect(tokens).not.toMatch(/--search-chip-w:/)
   })
 
-  it('--search-chip-min / --search-chip-max 都在', () => {
-    expect(tokens).toMatch(/--search-chip-min:\s*\d/)
+  it('--search-chip-max 在(徽的高与下限归 ui/Badge)', () => {
     expect(tokens).toMatch(/--search-chip-max:\s*\d/)
   })
 })

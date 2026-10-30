@@ -31,7 +31,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** 那颗 `<button>` 本身。 */
   ref?: Ref<HTMLButtonElement>
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'link'
-  size?: 'sm' | 'md'
+  size?: 'xs' | 'sm' | 'md' | 'lg'
   /** 丸形:只影响圆角 */
   pill?: boolean
   /** 只有一个图标的方形按钮 */
@@ -52,7 +52,7 @@ export function Button({
   const cls = [
     s.btn,
     s[variant],
-    size === 'md' ? s.md : '',
+    size === 'sm' ? '' : s[size],
     pill ? s.pill : '',
     iconOnly ? s.iconOnly : '',
     className ?? '',

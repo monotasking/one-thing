@@ -109,7 +109,7 @@ export function NoWorkdirNotice({ sessionId, t }: { sessionId: string; t: TFn })
             */}
           {sessionId && canAddWorkdirLater() && (
             <AlertAction>
-              <Button variant="link" size="sm" onClick={() => void bind()}>
+              <Button variant="link" size="xs" onClick={() => void bind()}>
                 {t('files.bind')}
               </Button>
             </AlertAction>

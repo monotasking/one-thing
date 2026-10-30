@@ -38,3 +38,69 @@
   background: var(--danger);
   color: var(--on-danger);
 }
+
+.label {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  width: fit-content;
+  height: var(--badge-h);
+  padding: 0 var(--sp-2);
+  overflow: hidden;
+  border: var(--bw-1) solid transparent;
+  border-radius: var(--r-full);
+  font-size: var(--fs-micro);
+  font-weight: var(--ctl-fw);
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.label > svg {
+  width: var(--icon-xs-glyph);
+  height: var(--icon-xs-glyph);
+  pointer-events: none;
+}
+
+.label:has(> [data-icon='inline-start']) {
+  padding-left: var(--sp-1-5);
+}
+
+.label:has(> [data-icon='inline-end']) {
+  padding-right: var(--sp-1-5);
+}
+
+.label[data-variant='default'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.label[data-variant='secondary'] {
+  background: var(--st-hover);
+  color: var(--text-1);
+}
+
+.label[data-variant='destructive'] {
+  background: var(--st-hover);
+  color: var(--danger);
+}
+
+.label[data-variant='outline'] {
+  border-color: var(--line-1);
+  color: var(--text-1);
+}
+
+.label[data-variant='ghost']:hover {
+  background: var(--st-hover);
+  color: var(--text-3);
+}
+
+.label[data-variant='link'] {
+  color: var(--accent);
+  text-underline-offset: var(--link-underline-offset);
+}
+
+.label[data-variant='link']:hover {
+  text-decoration: underline;
+}

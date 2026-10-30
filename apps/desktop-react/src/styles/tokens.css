@@ -28,6 +28,7 @@
   --r-pop: calc(var(--radius-root) * 0.8);
   --r-modal: calc(var(--radius-root) * 1.4);
 
+  --ctl-h-xs: 24px;
   --ctl-h-sm: 32px;
   --ctl-h-md: 36px;
   --ctl-h-lg: 40px;
@@ -91,6 +92,7 @@
   --alert-action-right: var(--sp-3);
   --alert-link-offset: 3px;
   --toggle-px: var(--sp-2-5);
+  --icon-xs-glyph: 12px;
   --toggle-px-icon: var(--sp-2);
   --toggle-px-icon-sm: var(--sp-1-5);
   --select-label-lh: 1.333;
@@ -587,6 +589,7 @@
   --dock-sep-h: 36px;
   --dock-sep-w: var(--bw-1);
   --badge-size: 16px;
+  --badge-h: 20px;
   --badge-offset: -5px;
   --dot-size: 4px;
   --dot-offset: -8px;
@@ -946,6 +949,9 @@
    * 09-01 提示体借的是 `--menu-w`(176):那是菜单的宽,借来当提示的上限
    * 是**临时**,借到今天就退役 —— 菜单宽窄是菜单的事,改它不该动提示。 */
   --tooltip-w: 320px;
+  --tooltip-offset: 5px;
+  --tooltip-arrow: 10px;
+  --tooltip-arrow-r: 2px;
 
   /* Tabs 族 */
   --tab-h: 36px;
@@ -1126,6 +1132,7 @@
 
   /* 键帽族 */
   --kbd-pad-x: var(--sp-1);
+  --kbd-h: 20px;
 
   /* ── L1.5 批 2a:视觉词汇族(StatusDot / GroupHead / Card / Field)──────
    * 这一批立的四件只增两枚量,其余(内边距 / 圆角 / 边宽 / 字号 / 色)全部
@@ -1177,10 +1184,13 @@
   --check-border: var(--bw-2);
   --check-icon: 11px;
   --radio-ring: 5px; /* 板上「Radio 用环不用点」= 选中态就是一圈 5px 的 accent 边 */
-  --switch-w: 36px;
-  --switch-h: 20px;
-  --switch-pad: 2px;
+  --switch-w: 32px;
+  --switch-h: 18.4px;
+  --switch-pad: var(--bw-1);
   --switch-knob: 16px;
+  --switch-w-sm: 24px;
+  --switch-h-sm: 14px;
+  --switch-knob-sm: 12px;
 
   /* 过滤片(`ui/FilterChip`)。**比 Switch 矮一格、比行首那颗徽高一格**:
    * 它与检索面的行在同一屏上,片条比行矮才读得出「这是条件不是内容」。 */
@@ -1528,8 +1538,7 @@
    *
    * 徽从前是**定宽 34px**(按「会话」/ 四字母扩展名定的),09-01 真机报障
    * NOTEBOOK 撑破边框 —— 徽上的字是**数据**(无扩展名时是整个文件名大写),
-   * 没有可枚举的词表。所以这两格现在是**下限与上限**,不是那一个定值:
-   *  · --search-chip-min:短徽保住今天那颗胶囊的形(逐像素同旧值);
+   * 没有可枚举的词表。10-30 起徽是 ui/Badge 的 outline 档(照 vega),这里只留上限:
    *  · --search-chip-max:长到离谱时的底,超出由徽内那层弯腰(省略号)。
    * 「所有行的原文从同一条竖线起笔」这条读法一格没丢,只是执行者换了 ——
    * 它现在由列表那张网的 max-content 轨道保证(见 SearchPanel.module.css 的 .body),
@@ -1537,9 +1546,7 @@
    *
    * --search-mark 是选中行左缘那条 accent 线,常态也占位(透明),所以选中不位移。
    * ────────────────────────────────────────────────────────────────────── */
-  --search-chip-min: 34px;
   --search-chip-max: 96px;
-  --search-chip-h: 16px;
   --search-mark: var(--bw-3);
   --search-origin-w: 220px;
 

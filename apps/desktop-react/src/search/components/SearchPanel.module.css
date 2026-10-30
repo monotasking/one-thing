@@ -132,34 +132,9 @@
   color: var(--text-3);
 }
 
-/* 空心小徽:1px 边框 + 圆角 + 灰字 + 等宽小字号。src/ui/Badge 的三个 tone 都是实心丸
- * (徽标 / 未读数),没有空心形态 —— 硬塞第四个 tone 会污染那三条配方,
- * 所以这一颗是本面板的局部样式,不往 src/ui 新增组件。
- *
- * ── 09-01 报障:NOTEBOOK 撑破边框 ────────────────────────────────────────
- * 病根是 `width: var(--search-chip-w)`(34px,按 CHAT / MSG / MD 这类四字符徽定的)。
- * 徽上的字**是数据不是文案**:第三种徽的字来自路径(扩展名,没有扩展名就是整个
- * 文件名大写),`notebook` → NOTEBOOK 八个字符,一个可枚举的词表根本不存在。
- * 所以修法是结构性的三件:
- *  · 胶囊 hug 内容(min-width 保住短徽今天的形,padding 走 token,**不写死宽**);
- *  · 列宽交给容器那张网的 max-content 轨道 —— 全列按最宽的那颗对齐;
- *  · 极端长名仍然要有底 —— max-width 封顶,超出由里面那层弯腰(省略号)。
- *    当前见过的词表(CHAT/MSG/MD/TS/NOTEBOOK…)都在封顶之内,不该看到省略号。 */
 .chip {
   justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--search-chip-min);
   max-width: var(--search-chip-max);
-  height: var(--search-chip-h);
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-1);
-  font-family: var(--font-mono);
-  font-size: var(--fs-nano);
-  line-height: 1;
-  color: var(--text-3);
 }
 
 /* 弯腰的那一层。text-overflow 只在块容器上生效,而胶囊为了居中是 inline-flex ——

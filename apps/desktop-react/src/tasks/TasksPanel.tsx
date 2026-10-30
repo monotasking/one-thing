@@ -147,7 +147,7 @@ function ListScreen({ backend }: { backend: TasksBackend }) {
             <AlertTitle>{t('tasks.loadFailed')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
             <AlertAction>
-              <Button disabled={inflight} onClick={() => void query.refetch()}>{t('tasks.retry')}</Button>
+              <Button size="xs" disabled={inflight} onClick={() => void query.refetch()}>{t('tasks.retry')}</Button>
             </AlertAction>
           </Alert>
         ) : null}

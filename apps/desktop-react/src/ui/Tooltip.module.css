@@ -9,6 +9,9 @@
   z-index: var(--z-tooltip);
   /* 身量由内容定,不随 left 挤窄:`position: fixed` 的盒子没写宽度时,可用宽是
    * 「视口宽 − left」—— 锚点离右边线近的那几颗图标钮,提示会被挤成一条竖着的字柱。 */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
   width: max-content;
   /* 上限借 `--menu-w`(176)是 09-01 的临时借用,09-12 退役:176 装不下一条路径,
    * 「Open /Users/…/lenovo-scripts」内容宽 199,第一行只剩「Open」,路径整段从
@@ -17,18 +20,45 @@
   /* 路径 / URL 没有空格,`break-word` 那一套找不到断点,字就伸出底外面 ——
    * `anywhere` 允许任意字符处断,字永远在底里。 */
   overflow-wrap: anywhere;
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-1);
+  padding: var(--sp-1-5) var(--sp-3);
+  border-radius: var(--r-ctl);
   background: var(--tooltip-bg);
   color: var(--tooltip-text);
   font-size: var(--fs-micro);
-  line-height: 1.5;
+  line-height: var(--select-label-lh);
   pointer-events: none;
-  transform: translate(-50%, calc(-100% - var(--sp-2)));
+  transform: translate(-50%, calc(-100% - var(--tooltip-offset)));
   animation: var(--kf-tip-in) var(--dur-enter) var(--ease-out);
 }
 
 /* 顶不下时翻到下方:同一枚间距,只换方向。 */
 .below {
-  transform: translate(-50%, var(--sp-2));
+  transform: translate(-50%, var(--tooltip-offset));
+}
+
+.tip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: var(--tooltip-arrow);
+  height: var(--tooltip-arrow);
+  border-radius: var(--tooltip-arrow-r);
+  background: inherit;
+  transform: translate(-50%, calc(-50% - var(--tooltip-arrow-r))) rotate(45deg);
+}
+
+.below::after {
+  top: auto;
+  bottom: 100%;
+  transform: translate(-50%, calc(50% + var(--tooltip-arrow-r))) rotate(45deg);
+}
+
+.tip:has([data-kbd]) {
+  padding-right: var(--sp-1-5);
+}
+
+.tip [data-kbd] {
+  background: color-mix(in srgb, var(--tooltip-text) 20%, transparent);
+  color: var(--tooltip-text);
 }
