@@ -11,10 +11,11 @@ import {
   type ToolCallSettingsFact,
   type ToolCallThinkingChoice,
 } from '../../data/next/tool-call-next'
-import { ChevronDown, ChevronRight, CircleAlert } from '../../components/icons'
+import { CircleAlert } from '../../components/icons'
 import { useT, type TFn } from '../../i18n'
 import { Button } from '../../ui/Button'
-import { ButtonBase } from '../../ui/ButtonBase'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../ui/Accordion'
+import { Badge } from '../../ui/Badge'
 import { Select, type SelectOption } from '../../ui/Select'
 import { Switch } from '../../ui/Switch'
 import { useCurrentSpaceId } from '../../workspace/current'
@@ -232,12 +233,6 @@ function ConsumersBlock({
   save: (consumer: ToolCallConsumer, patch: Partial<ToolCallConsumer['override']>) => void
 }) {
   const { consumers, settings } = facts
-  const toggle = (id: string): void => {
-    const next = new Set(open)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setOpen(next)
-  }
   return (
     <section className={s.block}>
       <header className={s.head}>
@@ -247,7 +242,12 @@ function ConsumersBlock({
         </div>
       </header>
       {consumers.length === 0 ? <div className={s.note}>{t('toolCall.noConsumers')}</div> : (
-        <div className={s.consumers}>
+        <Accordion
+          type="multiple"
+          className={s.consumers}
+          value={[...open]}
+          onValueChange={(next) => setOpen(new Set(next))}
+        >
           {consumers.map((consumer) => (
             <ConsumerRow
               key={consumer.id}
@@ -255,14 +255,12 @@ function ConsumersBlock({
               settings={settings}
               providers={facts.providers}
               models={facts.models}
-              expanded={open.has(consumer.id)}
               saving={saving}
               t={t}
-              onToggle={() => toggle(consumer.id)}
               save={(patch) => save(consumer, patch)}
             />
           ))}
-        </div>
+        </Accordion>
       )}
     </section>
   )
@@ -273,20 +271,16 @@ function ConsumerRow({
   settings,
   providers,
   models,
-  expanded,
   saving,
   t,
-  onToggle,
   save,
 }: {
   consumer: ToolCallConsumer
   settings: ToolCallSettingsFact
   providers: ProviderCard[]
   models: ModelCard[]
-  expanded: boolean
   saving: boolean
   t: TFn
-  onToggle: () => void
   save: (patch: Partial<ToolCallConsumer['override']>) => void
 }) {
   const override = consumer.override
@@ -322,83 +316,77 @@ function ConsumerRow({
   const active = override.providerId !== '' || override.modelId !== '' || override.thinking !== 'inherit'
 
   return (
-    <div className={s.consumer} data-testid={`tool-call-consumer-${consumer.id}`}>
-      <ButtonBase
-        className={s.consumerHead}
-        aria-expanded={expanded}
-        onClick={onToggle}
-        data-testid={`tool-call-consumer-toggle-${consumer.id}`}
-      >
-        {expanded ? <ChevronDown className={s.chevron} /> : <ChevronRight className={s.chevron} />}
-        <span className={s.consumerLabel}>{consumer.label}</span>
-        <span className={s.consumerSummary}>{`${where} · ${thinkingLabel}`}</span>
-        <span className={s.source}>{sourceLabel}</span>
-      </ButtonBase>
-      {expanded ? (
-        <div className={s.consumerBody}>
-          {consumer.description !== null ? <div className={s.note}>{consumer.description}</div> : null}
-          <Row label={t('toolCall.provider')}>
-            <Select
-              label={t('toolCall.provider')}
-              size="sm"
-              className={s.control}
-              options={providerOptions}
-              value={override.providerId}
-              disabled={saving}
-              onChange={(providerId) => {
-                // 跟默认时用总的模型来夹思考档;选了服务商就用它的第一型。
-                const first = providerId === ''
-                  ? models.find((one) => one.providerId === settings.providerId && one.id === settings.modelId)
-                  : models.find((one) => one.providerId === providerId)
-                save({
-                  providerId,
-                  modelId: providerId === '' ? '' : first?.id ?? '',
-                  thinking: clampChoice(first, override.thinking),
-                })
-              }}
-            />
-          </Row>
-          <Row
+    <AccordionItem value={consumer.id} data-testid={`tool-call-consumer-${consumer.id}`}>
+      <AccordionTrigger data-testid={`tool-call-consumer-toggle-${consumer.id}`}>
+        <span className={s.consumerLine}>
+          <span className={s.consumerLabel}>{consumer.label}</span>
+          <span className={s.consumerSummary}>{`${where} · ${thinkingLabel}`}</span>
+          <Badge variant="outline">{sourceLabel}</Badge>
+        </span>
+      </AccordionTrigger>
+      <AccordionContent className={s.consumerBody}>
+        {consumer.description !== null ? <div className={s.note}>{consumer.description}</div> : null}
+        <Row label={t('toolCall.provider')}>
+          <Select
+            label={t('toolCall.provider')}
+            size="sm"
+            className={s.control}
+            options={providerOptions}
+            value={override.providerId}
+            disabled={saving}
+            onChange={(providerId) => {
+              // 跟默认时用总的模型来夹思考档;选了服务商就用它的第一型。
+              const first = providerId === ''
+                ? models.find((one) => one.providerId === settings.providerId && one.id === settings.modelId)
+                : models.find((one) => one.providerId === providerId)
+              save({
+                providerId,
+                modelId: providerId === '' ? '' : first?.id ?? '',
+                thinking: clampChoice(first, override.thinking),
+              })
+            }}
+          />
+        </Row>
+        <Row
+          label={t('toolCall.model')}
+          hint={override.providerId !== '' && providerModels.length === 0
+            ? t('toolCall.noModels')
+            : override.providerId !== '' && override.modelId === '' && providerModels.length > 0 ? t('toolCall.pickModel') : undefined}
+        >
+          <Select
             label={t('toolCall.model')}
-            hint={override.providerId !== '' && providerModels.length === 0
-              ? t('toolCall.noModels')
-              : override.providerId !== '' && override.modelId === '' && providerModels.length > 0 ? t('toolCall.pickModel') : undefined}
-          >
-            <Select
-              label={t('toolCall.model')}
-              size="sm"
-              className={s.control}
-              options={modelOptions}
-              value={override.modelId}
-              disabled={saving || (override.providerId !== '' && providerModels.length === 0)}
-              onChange={(modelId) => {
-                const next = models.find((one) => one.providerId === providerForModels && one.id === modelId)
-                save({ modelId, thinking: clampChoice(next, override.thinking) })
-              }}
-            />
-          </Row>
-          <Row label={t('toolCall.thinking')} hint={thinkingInvalid ? t('toolCall.thinkingInvalid') : t('toolCall.thinkingConsumerHint')}>
-            <Select
-              label={t('toolCall.thinking')}
-              size="sm"
-              className={s.control}
-              options={thinkingOptions}
-              value={override.thinking}
-              disabled={saving}
-              onChange={(thinking) => save({ thinking: thinking as ToolCallThinkingChoice })}
-            />
-          </Row>
-          <div className={s.consumerFoot}>
-            <span className={s.note}>{t('toolCall.consumerEffective', { where })}</span>
-            {active ? (
-              <Button variant="ghost" size="sm" disabled={saving} onClick={() => save({ providerId: '', modelId: '', thinking: 'inherit' })}>
-                {t('toolCall.reset')}
-              </Button>
-            ) : null}
-          </div>
+            size="sm"
+            className={s.control}
+            options={modelOptions}
+            value={override.modelId}
+            disabled={saving || (override.providerId !== '' && providerModels.length === 0)}
+            onChange={(modelId) => {
+              const next = models.find((one) => one.providerId === providerForModels && one.id === modelId)
+              save({ modelId, thinking: clampChoice(next, override.thinking) })
+            }}
+          />
+        </Row>
+        <Row label={t('toolCall.thinking')} hint={thinkingInvalid ? t('toolCall.thinkingInvalid') : t('toolCall.thinkingConsumerHint')}>
+          <Select
+            label={t('toolCall.thinking')}
+            size="sm"
+            className={s.control}
+            options={thinkingOptions}
+            value={override.thinking}
+            disabled={saving}
+            onChange={(thinking) => save({ thinking: thinking as ToolCallThinkingChoice })}
+          />
+        </Row>
+        <div className={s.consumerFoot}>
+          <span className={s.note}>{t('toolCall.consumerEffective', { where })}</span>
+          {active ? (
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => save({ providerId: '', modelId: '', thinking: 'inherit' })}>
+              {t('toolCall.reset')}
+            </Button>
+          ) : null}
         </div>
-      ) : null}
-    </div>
+      </AccordionContent>
+    </AccordionItem>
   )
 }
 

@@ -1,3 +1,4 @@
+import { AccordionLab } from './AccordionLab'
 import { AlertLab } from './AlertLab'
 import { BasicsLab } from './BasicsLab'
 import { CardLab } from './CardLab'
@@ -23,6 +24,7 @@ const LABS = {
   dialog: DialogLab,
   basics: BasicsLab,
   card: CardLab,
+  accordion: AccordionLab,
 } as const
 
 export function VegaLab({ name }: { name: string }) {

@@ -229,3 +229,21 @@ vega 的 FieldSet / FieldLegend / FieldGroup / 选项卡式的 FieldLabel 今天
 Section),这一步不立件;问答卡的选项条要换成选项卡式那一形时再做。
 
 **样例台** `?vega=card`:Login、Default Size、Small Size。
+
+## 折叠 Collapsible 与手风琴 Accordion(10-30)
+
+**Collapsible = 我们已有的 `ui/Fold`**:vega 的 Collapsible 只是 Radix 原件的透传(没有一个像素的样子),`ui/Fold`
+(Fold / FoldTrigger / FoldBody,09-09 立的折叠基座)做的是同一件事 —— 只管开合与读屏,样子归消费方。不另立一份,也不改名
+(17 处在用:思考段、压缩折痕、上下文 chip、权限卡、翻译注……)。
+
+新增 `src/ui/Accordion.tsx`:Accordion(`type="single" | "multiple"`,single 可 `collapsible`;受控 `value` / `onValueChange`
+或自持 `defaultValue`)/ AccordionItem(`value`、`disabled`)/ AccordionTrigger / AccordionContent。数照 vega:项与项之间一条线、
+最后一项没有;触发行上下 16、14 号中等、悬停下划线,右边 16 的箭头浅色、收着朝下开着朝上;正文 14 号、下面留 16,里面的链接
+带下划线、段落间 16。读屏:触发钮包在 h3 里、报 `aria-expanded` 并指向正文,正文是 `role="region"`、名字来自触发钮。
+收起的正文**不挂载**(同 Radix 的缺省),所以开合不做高度过渡(vega 的 accordion-down / up 关键帧没搬)。
+
+**用在哪**:工具调用页「按扩展设置」那串可展开的行(从前是手写的左箭头 + 整行悬停底),换成多开的 Accordion;行尾的来源
+读数换成 `Badge variant="outline"`。**不用在哪**:会话上下文抽屉的明细行是 28 高的数据行,vega 的手风琴行高 52,
+放进去整块抽屉要高一倍;那一块更接近 Table / 树,留给 Table 那一步一起看。
+
+**样例台** `?vega=accordion`:Basic、Multiple、With Borders、In Card、With Disabled。
