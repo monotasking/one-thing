@@ -117,7 +117,7 @@ async function rowMenu(page, credentialId, labels, shotName = null) {
 }
 
 /** 页上这一家钥匙池的行:按 DOM 序的 id、谁标「正在用」、出错那一句。 */
-const poolRows = (page) => page.evaluate(() => [...document.querySelectorAll('li[data-testid^="pool-row-"]')].map((el) => {
+const poolRows = (page) => page.evaluate(() => [...document.querySelectorAll('[role="listitem"][data-testid^="pool-row-"]')].map((el) => {
   const id = el.getAttribute('data-testid').slice('pool-row-'.length)
   return { id, inUse: el.getAttribute('data-in-use') === 'true', failure: el.querySelector(`[data-testid="pool-row-failure-${id}"]`)?.textContent ?? null }
 }))
@@ -139,7 +139,7 @@ async function openKeyPool(page) {
   await openSettingsPage(page, 'models')
   await waitFor('模型服务的新面画出来', () => page.evaluate(() => document.querySelector('[data-testid="providers-panel"]')?.getAttribute('data-backend-shape') === 'services'), 20_000)
   await clickTestId(page, `provider-row-${PROVIDER}`)
-  await waitFor('详情换成假钥匙服务商、钥匙池画出来', () => page.evaluate(() => document.querySelectorAll('li[data-testid^="pool-row-"]').length > 0), 10_000)
+  await waitFor('详情换成假钥匙服务商、钥匙池画出来', () => page.evaluate(() => document.querySelectorAll('[role="listitem"][data-testid^="pool-row-"]').length > 0), 10_000)
 }
 
 async function closeSettings(page) {

@@ -5,6 +5,7 @@ import { Field, useFieldControlProps } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
 import { InlineEditStrip } from '../../ui/InlineEditStrip'
 import { Input } from '../../ui/Input'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
 import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu'
 import { Reveal, REVEAL_SCOPE } from '../../ui/Reveal'
 import { SecretInput } from '../../ui/SecretInput'
@@ -230,13 +231,13 @@ export function CredentialPool({
         </Button>
       }
     >
-      <ul className={s.list}>
+      <ItemGroup>
         {/* ③ 添加放**列表顶部**:新的那一条从哪儿来,眼睛就在哪儿等它。 */}
         {edit?.kind === 'add' && (
-          <li className={s.row}>
+          <Item variant="outline" size="sm" className={s.row}>
             {/* 序号那一格留空但占位 —— 输入条才与下面每一行从同一条竖线起笔。 */}
             <span className={s.ordinal} aria-hidden="true" />
-            <span className={s.identity}>
+            <ItemContent>
               <InlineEditStrip
                 saveLabel={t('providers.keyAddSubmit')}
                 savingLabel={t('common.saving')}
@@ -281,8 +282,8 @@ export function CredentialPool({
                   />
                 </Field>
               </InlineEditStrip>
-            </span>
-          </li>
+            </ItemContent>
+          </Item>
         )}
 
         {pool.rows.map((row) => (
@@ -311,7 +312,7 @@ export function CredentialPool({
             balance={balanceOf?.(row.id) ?? null}
           />
         ))}
-      </ul>
+      </ItemGroup>
 
       {/* 正在添加时这一句让位 —— 此刻「还没有」已经不是实情了。 */}
       {pool.rows.length === 0 && edit?.kind !== 'add' && (
@@ -475,7 +476,9 @@ function PoolEntry({
   return (
     /* `data-reveal-scope`(`ui/Reveal`)= 「算不算我在看这一行」的那个作用域。
        铅笔的浮现判据挂在它身上,而不是挂在铅笔自己身上。 */
-    <li
+    <Item
+      variant="outline"
+      size="sm"
       className={row.disabled ? `${s.row} ${s.rowDisabled}` : s.row}
       {...REVEAL_SCOPE}
       data-testid={`pool-row-${row.id}`}
@@ -489,7 +492,7 @@ function PoolEntry({
         {row.ordinal}
       </span>
 
-      <span className={s.identity}>
+      <ItemContent className={s.identity}>
         {editing === 'key' ? (
           /* ④ 旧值同行:旧尾号缩成左端一格前缀,输入框顶替第 1 行,副行不动。 */
           <InlineEditStrip
@@ -519,9 +522,9 @@ function PoolEntry({
             </Field>
           </InlineEditStrip>
         ) : (
-          <span className={s.mask}>
+          <ItemTitle className={s.mask}>
             {oauth ? (row.oauthAccount ?? t('providers.keyOAuthEntry')) : (row.preview ?? '')}
-          </span>
+          </ItemTitle>
         )}
 
         {editing === 'label' ? (
@@ -548,7 +551,7 @@ function PoolEntry({
             </Field>
           </InlineEditStrip>
         ) : (
-          <span className={s.meta}>
+          <ItemDescription className={s.meta}>
             {row.label}
             {/* 分隔符放在 inline-flex 那一格外面:flex 项首尾的空白会被吞掉,写在里面就成了「备用· ● 正在用」。 */}
             {row.inUse && row.label ? ' · ' : ''}
@@ -583,7 +586,7 @@ function PoolEntry({
                 {balance}
               </span>
             )}
-          </span>
+          </ItemDescription>
         )}
 
         {editing === 'delete' && (
@@ -601,18 +604,17 @@ function PoolEntry({
             onCancel={onCancel}
           />
         )}
-      </span>
+      </ItemContent>
 
       {/* 输入条在场时动作槽整个**不画**(不是禁):那一格此刻已经有两颗真钮了,
           再留一颗同名的等于对读屏软件把同一句话说两遍。 */}
       {editing === null && (
-        <span className={s.trail}>
+        <ItemActions className={s.trail}>
           {oauth ? (
             /* ② 只有一个动作(删除)→ 常驻画一颗钮,不收菜单、不画铅笔。
                它走的是与 API key 行**同一条**确认条。 */
             <Button
               size="sm"
-              variant="ghost"
               disabled={busy}
               aria-label={deleteLabel}
               onClick={onOpenDelete}
@@ -647,7 +649,7 @@ function PoolEntry({
               />
             </>
           )}
-        </span>
+        </ItemActions>
       )}
 
       {menu && (
@@ -744,7 +746,7 @@ function PoolEntry({
           </MenuItem>
         </Menu>
       )}
-    </li>
+    </Item>
   )
 }
 

@@ -322,7 +322,7 @@ describe('CredentialPool', () => {
 
   it('② 动作多则收进 ⋯:休止态每行只有一颗 ⋯ 与一颗(占位的)铅笔,没有第三颗', () => {
     const { container } = render(credentialPool())
-    const rows = container.querySelectorAll('li')
+    const rows = container.querySelectorAll('[role="listitem"]')
     expect(rows).toHaveLength(2)
     // 一行恰两颗钮:铅笔 + ⋯。上移 / 下移 / 删除都进了菜单。
     expect(rows[0].querySelectorAll('button')).toHaveLength(2)
@@ -334,8 +334,8 @@ describe('CredentialPool', () => {
   it('尾号与备注名**不再是钮** —— 一段身份文字不该同时是一颗按钮', () => {
     render(credentialPool())
     const mask = screen.getByText('…8c1d')
-    expect(mask.tagName).toBe('SPAN')
-    expect(screen.getByText('个人').tagName).toBe('SPAN')
+    expect(mask.closest('button')).toBeNull()
+    expect(screen.getByText('个人').closest('button')).toBeNull()
   })
 
   it('冷却读数写在那一条上', () => {
@@ -387,7 +387,7 @@ describe('CredentialPool', () => {
 
   it('④ 序号在改密钥时换成对齐输入条的中线,改备注时不换', () => {
     const { container } = render(credentialPool())
-    const ordinal = () => container.querySelector('li')!.firstElementChild!
+    const ordinal = () => container.querySelector('[role="listitem"]')!.firstElementChild!
     expect(ordinal().className).not.toContain(poolCss.ordinalMid)
     fireEvent.click(screen.getByRole('button', { name: '给第 1 条换一把密钥' }))
     expect(ordinal().className).toContain(poolCss.ordinalMid)
@@ -477,8 +477,8 @@ describe('CredentialPool', () => {
     expect(add.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(add)
     expect(add.getAttribute('aria-expanded')).toBe('true')
-    // 顶部:添加那一条是列表的第一个 li,原来的第 1 条排在它下面。
-    const rows = container.querySelectorAll('li')
+    // 顶部:添加那一条是列表的第一行,原来的第 1 条排在它下面。
+    const rows = container.querySelectorAll('[role="listitem"]')
     expect(rows).toHaveLength(3)
     expect(rows[0].querySelector('input')).toBeTruthy()
     expect(rows[1].textContent).toContain('…8c1d')
@@ -863,7 +863,7 @@ describe('OAuthCard', () => {
     const { container } = render(oauth({ status: status('a', 'b'), onRotation }))
     const picker = screen.getByLabelText('轮换策略')
     // 在账号列表**上方**。
-    const list = container.querySelector('ul')!
+    const list = container.querySelector('[role="list"]')!
     expect(picker.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(picker.textContent).toContain('用完换下一个')
     expect(screen.getByText('按顺序使用,额度用完自动换下一个,恢复后换回。')).toBeTruthy()

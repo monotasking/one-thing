@@ -3,6 +3,7 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { IconButton } from '../../ui/IconButton'
 import { InlineEditStrip } from '../../ui/InlineEditStrip'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../../ui/Item'
 import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu'
 import { Spinner } from '../../ui/Spinner'
 import { HelpTip } from '../../ui/HelpTip'
@@ -157,7 +158,7 @@ export function OAuthCard({
           onChange={onRotation}
         />
       )}
-      <ul className={s.accountList}>
+      <ItemGroup>
         {accounts.map((account, index) => (
           <AccountRow
             key={account.entryId}
@@ -178,7 +179,7 @@ export function OAuthCard({
             note={noteOf?.(account.entryId) ?? null}
           />
         ))}
-      </ul>
+      </ItemGroup>
 
       {/* 后端记下的上一次登录流的错。它是「登着但上次出过事」,值得说,不值得报警。 */}
       {status?.lastError && <p className={s.meta}>{status.lastError}</p>}
@@ -244,16 +245,24 @@ function AccountRow({
   const menuLabel = t('providers.subAccountMenuFor', { account: name })
 
   return (
-    <li className={s.accountRow} data-testid={`oauth-account-${account.entryId}`} data-needs-login={account.isExpired ? 'true' : undefined}>
+    <Item
+      variant="outline"
+      size="sm"
+      className={s.accountRow}
+      data-testid={`oauth-account-${account.entryId}`}
+      data-needs-login={account.isExpired ? 'true' : undefined}
+    >
       {/* 不给 label:紧挨着就是账号名与「登录已过期」那句话。 */}
-      <StatusDot tone={account.isExpired ? 'warn' : 'ok'} />
-      <span className={s.accountIdentity}>
-        <span className={s.accountName}>{name}</span>
+      <ItemMedia variant="icon">
+        <StatusDot tone={account.isExpired ? 'warn' : 'ok'} />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{name}</ItemTitle>
         {account.isExpired && (
-          <span className={s.meta}>{t(onLogout ? 'modelServices.accountNeedsLogin' : 'providers.subAccountExpired')}</span>
+          <ItemDescription>{t(onLogout ? 'modelServices.accountNeedsLogin' : 'providers.subAccountExpired')}</ItemDescription>
         )}
         {!account.isExpired && note && (
-          <span className={s.meta} data-testid={`oauth-account-note-${account.entryId}`}>{note}</span>
+          <ItemDescription data-testid={`oauth-account-note-${account.entryId}`}>{note}</ItemDescription>
         )}
         {confirming && (
           /* 退出确认与删密钥同一形:一句后果 + 危险色主钮,落在这一行里,不弹窗。 */
@@ -269,10 +278,10 @@ function AccountRow({
             onCancel={onCancelSignOut}
           />
         )}
-      </span>
+      </ItemContent>
 
       {!confirming && (
-        <span className={s.trail}>
+        <ItemActions>
           {account.isExpired && (
             <Button
               size="sm"
@@ -294,7 +303,7 @@ function AccountRow({
             aria-expanded={menu}
             onClick={() => setMenu((open) => !open)}
           />
-        </span>
+        </ItemActions>
       )}
 
       {menu && (
@@ -364,6 +373,6 @@ function AccountRow({
           </MenuItem>
         </Menu>
       )}
-    </li>
+    </Item>
   )
 }

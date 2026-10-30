@@ -1,5 +1,6 @@
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '../../ui/Item'
 import { Card } from '../../ui/Card'
 import { Select } from '../../ui/Select'
 import { StatusDot } from '../../ui/StatusDot'
@@ -103,7 +104,7 @@ export function ServiceModelList({
       {models.length === 0 ? (
         <p className={s.empty}>{t('providers.catalogEmpty')}</p>
       ) : (
-        <ul className={s.list}>
+        <ItemGroup>
           {models.map((model) => {
             const chosen = newSessionModel === model.id
             const levels = model.thinking.levels
@@ -113,14 +114,16 @@ export function ServiceModelList({
               subscription ? t('providers.priceIncluded') : model.price === null ? t('providers.unknownValue') : `${formatPrice(model.price.input)} / ${formatPrice(model.price.output)}`,
             ].join(' · ')
             return (
-              <li key={model.id} className={s.row} data-testid={`service-model-${providerId}-${model.id}`}>
-                <span className={s.identity}>
-                  <Tooltip content={model.id}>
-                    <span className={s.modelId}>{model.id}</span>
-                  </Tooltip>
-                  <span className={s.readings}>{readings}</span>
-                </span>
-                <span className={s.trail}>
+              <Item key={model.id} variant="outline" size="sm" data-testid={`service-model-${providerId}-${model.id}`}>
+                <ItemContent className={s.identity}>
+                  <ItemTitle>
+                    <Tooltip content={model.id}>
+                      <span className={s.modelId}>{model.id}</span>
+                    </Tooltip>
+                  </ItemTitle>
+                  <ItemDescription className={s.readings}>{readings}</ItemDescription>
+                </ItemContent>
+                <ItemActions className={s.trail}>
                   {levels.length > 1 && (
                     <Select
                       size="sm"
@@ -142,7 +145,6 @@ export function ServiceModelList({
                   ) : (
                     <Button
                       size="sm"
-                      variant="ghost"
                       onClick={() => onUseForNewSessions(model.id)}
                       aria-label={t('modelServices.useForNewSessionsFor', { model: model.id })}
                       data-testid={`service-model-use-${model.id}`}
@@ -150,11 +152,11 @@ export function ServiceModelList({
                       {t('modelServices.useForNewSessions')}
                     </Button>
                   )}
-                </span>
-              </li>
+                </ItemActions>
+              </Item>
             )
           })}
-        </ul>
+        </ItemGroup>
       )}
     </Card>
   )
