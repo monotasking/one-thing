@@ -1103,8 +1103,9 @@
   --fs-hero: 48px;
 
   /* 分段器族 */
+  --seg-pad: calc(var(--sp-1) - var(--bw-1));
   --seg-pad-y: var(--sp-1);
-  --seg-pad-x: var(--ctl-px);
+  --seg-pad-x: var(--sp-2);
   /*
    * 图标段那一形(`ui/Segmented` 的段全带图标时;10-25 方案一侧栏顶上「聊天 / 编程」那一枚):
    *   --seg-icon-w / --seg-icon-h  一段的宽高(滑块同尺寸,切换时滑过去整整一段宽)

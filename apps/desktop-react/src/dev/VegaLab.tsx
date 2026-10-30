@@ -8,6 +8,7 @@ import { DialogLab } from './DialogLab'
 import { EmptyLab } from './EmptyLab'
 import { ItemLab } from './ItemLab'
 import { MenuLab } from './MenuLab'
+import { SegmentedLab } from './SegmentedLab'
 import { SelectLab } from './SelectLab'
 import { SeparatorLab } from './SeparatorLab'
 import { TableLab } from './TableLab'
@@ -29,6 +30,7 @@ const LABS = {
   accordion: AccordionLab,
   table: TableLab,
   command: CommandLab,
+  segmented: SegmentedLab,
 } as const
 
 export function VegaLab({ name }: { name: string }) {

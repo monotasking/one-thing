@@ -1,22 +1,35 @@
 .group {
   display: inline-flex;
-  padding: var(--sp-1);
-  border-radius: var(--r-ctl);
-  background: var(--st-hover);
-  gap: var(--sp-1);
   flex: none;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  height: var(--ctl-h-md);
+  padding: var(--seg-pad);
+  border-radius: var(--r-2);
+  background: var(--st-hover);
+  color: var(--text-2);
 }
 
 .seg {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: calc(100% - var(--bw-1));
   padding: var(--seg-pad-y) var(--seg-pad-x);
-  border-radius: var(--r-item);
+  border: var(--bw-1) solid transparent;
+  border-radius: var(--r-ctl);
   font-size: var(--ctl-fs);
+  font-weight: var(--ctl-fw);
+  line-height: var(--ctl-lh);
+  white-space: nowrap;
   color: var(--text-2);
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 .seg:hover:not(:disabled) {
-  background: var(--st-hover);
+  color: var(--text-1);
 }
 
 /* 整组禁用:配方与 Button / Switch 同一条(--btn-disabled-o),
@@ -42,6 +55,7 @@
   position: relative;
   display: inline-flex;
   flex: none;
+  width: fit-content;
   padding: var(--seg-icon-pad);
   border-radius: calc(var(--r-item) + var(--seg-icon-pad));
   background: var(--st-hover);

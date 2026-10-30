@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { CodeXml, MessageSquare } from '../../components/icons'
@@ -290,5 +292,40 @@ describe('Segmented:图标段(10-25 方案一侧栏「聊天 / 编程」)', () =
     const { container } = render(<Segmented options={mixed} value="a" onChange={() => {}} label="g" />)
     expect(container.querySelector('[data-seg-thumb]')).toBeNull()
     expect(screen.getAllByRole('radio').map((el) => el.textContent)).toEqual(['A', 'B'])
+  })
+})
+
+const read = (file: string) => `\n${readFileSync(path.join(__dirname, file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '')}`
+const segCss = read('../Segmented.module.css')
+const tokens = read('../../styles/tokens.css')
+const block = (css: string, selector: string) => css.slice(css.indexOf(`\n${selector}`) + 1).split('}')[0]
+const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(tokens)?.[1].trim()
+
+describe('Segmented:文字段照 vega 的 TabsList', () => {
+  it('槽高 36、内边 3、圆角 10、选项之间不留缝、只占内容那么宽', () => {
+    const group = block(segCss, '.group {')
+    expect(group).toMatch(/height:\s*var\(--ctl-h-md\)/)
+    expect(group).toMatch(/padding:\s*var\(--seg-pad\)/)
+    expect(token('seg-pad')).toBe('calc(var(--sp-1) - var(--bw-1))')
+    expect(group).toMatch(/border-radius:\s*var\(--r-2\)/)
+    expect(group).toMatch(/width:\s*fit-content/)
+    expect(group).not.toMatch(/(^|[^-])gap:/)
+  })
+
+  it('选项:比槽矮 1、左右 8、一圈透明细边、圆角 8、14 号中等字、不折行', () => {
+    const seg = block(segCss, '.seg {')
+    expect(seg).toMatch(/height:\s*calc\(100% - var\(--bw-1\)\)/)
+    expect(token('seg-pad-x')).toBe('var(--sp-2)')
+    expect(seg).toMatch(/border:\s*var\(--bw-1\) solid transparent/)
+    expect(seg).toMatch(/border-radius:\s*var\(--r-ctl\)/)
+    expect(seg).toMatch(/font-weight:\s*var\(--ctl-fw\)/)
+    expect(seg).toMatch(/white-space:\s*nowrap/)
+  })
+
+  it('没选中的字用次一档字色(正文色六成在浅槽上不过 AA);悬停只把字加深,不铺底', () => {
+    expect(block(segCss, '.seg {')).toMatch(/color:\s*var\(--text-2\)/)
+    const hover = block(segCss, '.seg:hover:not(:disabled) {')
+    expect(hover).toMatch(/color:\s*var\(--text-1\)/)
+    expect(hover).not.toMatch(/background/)
   })
 })
