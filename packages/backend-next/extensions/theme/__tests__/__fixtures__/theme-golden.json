@@ -93,10 +93,10 @@
       "name": "Gruvbox Light",
       "colorScheme": "light",
       "preview": {
-        "background": "#FBF1C7",
-        "sidebar": "#EBDBB2",
+        "background": "#F2E5BC",
+        "sidebar": "#E8DBB2",
         "accent": "#076678",
-        "text": "#312D2C"
+        "text": "#292524"
       }
     },
     {
@@ -201,8 +201,8 @@
   ],
   "tables": {
     "flexoki:light": {
-      "count": 654,
-      "sha256": "905929fc4bdbcb2b72399bfb40c36822ffbe16d1417b7b048a4bcb475440453b"
+      "count": 664,
+      "sha256": "56fb4a7ae2850e93891fcbe8993089b30b8e7040e4ec07456f2f061c764d193a"
     },
     "flexoki:dark": {
       "count": 654,
@@ -265,12 +265,12 @@
       "sha256": "dcc1eca8f480c7ebd54d3a16945e85963e12769c1690db33054de4a37b4f3cf0"
     },
     "gruvbox-light:light": {
-      "count": 648,
-      "sha256": "d11accd16d6e7fdd1436295851ed4962b0dcced6f34518e7d76c60fdba5abef0"
+      "count": 658,
+      "sha256": "cae1391fc7e53ac8c99a5b76bbc245335d8643f2bf943b145229fbc27f67b5b9"
     },
     "gruvbox-light:dark": {
-      "count": 648,
-      "sha256": "1a1bff5a6ea575e2f413fc1c0a61f715fd9c699a63c8aa93d2223b94650ed84e"
+      "count": 658,
+      "sha256": "517a556514f5d0a3a9fff5cfdf053bf2c8f97a05667a0d70a823d350eb304bab"
     },
     "gruvbox-dark:light": {
       "count": 648,

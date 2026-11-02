@@ -34,7 +34,7 @@
 | `--info` | 提示 | `#0E6C77` | `#56C2CC` |
 | `--scrim` | 遮罩 | 墨 32% | 黑 55% |
 
-悬停、按下、选中仍是墨或强调色的透明叠加(`--st-hover` 6%、`--st-active` 10%、`--st-sel` 强调色 10%),所以在哪一层面上都成立。
+悬停、按下、选中仍是墨或强调色的透明叠加(`--st-hover` 6%、`--st-active` 10%、`--st-sel` 强调色 10%;主题角色表带 `selTint` 时选中改叠那个颜色),所以在哪一层面上都成立。
 
 ## 新拆出来的 token
 
@@ -42,10 +42,31 @@
 - `--surface-thumb`:深色下卡片比槽暗,选中项不能再借卡片色。
 - 角色表多了 `ink3`、`line2`、`warn`、`info`、`scrim`。带角色表的主题里 `--text-3` 从前只能与 `--text-2` 同值;`--warn` / `--info` 从前主题管不到,深色下也是浅色的值;`--scrim` 从前是墨 40%,深色下成了一层发白的雾。
 
+## 按 base46 重映射:Flexoki 与 Gruvbox Light 的浅色档
+
+内置主题不走 Lua,`theme.bg` 是手写的映射表。拿 NvChad base46 v3.0 的同名主题一比,Flexoki 差得最远:页面用了作者的边框色 `#E6E4D9`(base46 是 `#FFFCF0`),再被管线兑墨压到侧栏 `#D8D6CC`,浮层到 `#C2C0B8`,所以整屏发灰。Gruvbox Light 的底色饱和度与 base46 相同,怪在另外两处:青色强调 10% 叠在黄底上成了橄榄,管线兑墨又算出 `#EDE3BA` 贴着主题自己的 `#EBDBB2`。
+
+两套都改成角色表,值取自 base46,不经管线的面层护栏。映射规则与旧后端 `base46ShellRoles` 相同,另加 `shelf` 让侧栏也用 `darker_black`:
+
+| 角色 | base46 | Flexoki 浅色 | Gruvbox Light |
+| --- | --- | --- | --- |
+| `canvas` / `card` | `black` | `#FFFCF0` | `#F2E5BC` |
+| `inset` / `shelf` | `darker_black` | `#F7F4E9` | `#E8DBB2` |
+| `raised` / `strip` | `black2` | `#F2EFE4` | `#E3D6AD` |
+| `line` | `line` | `#D6D4CA` | `#DED1A8` |
+
+三处不照 base46,有意为之:
+
+- **字色不进角色表**:这两套 base46 的 `base05` 与 `white` 同值,照搬的话正文与次要字就分不开了。字色仍走主题的 `text` 映射与管线。
+- **`ink3` 单独给一格**(`#62605C` / `#5A5348`):管线兑出来的第三档字压在选中行上不到 4.5。
+- **选中色 `selTint`**(`#1C1B1A` / `#282828`,两套调色板里最深的墨):base46 的选中不用强调色(`CursorLine` 与 `TelescopeSelection` 是 `black2`,`NvimTreeCursorLine` 是 `black`),只差一档面层。壳里 `--st-sel` 要在每一层面上都成立,所以用墨的 10% / 16% 叠加代替,色相留在底色上。
+
+深色档一个值都没变,`flexoki:dark` 的金样照旧;`gruvbox-light:dark` 的金样跟着定义变了,但这套主题没有深色档,选不到它。守卫在 `packages/backend-next/extensions/theme/__tests__/theme-base46-mapping.test.ts`。其余带 base46 版本的浅色主题还没有这样改。
+
 ## 落在哪
 
 主题文件 `packages/backend-next/extensions/theme/builtin/onething.json`,缺省主题(`DEFAULT_THEME_ID`)换成它。它带明暗两份角色表(`shellRoles.light` / `.dark`),
-值原样到桥,不经主题管线的面层护栏。别的 18 套主题没有这几个新角色,桥退回原来的取法,颜色表与旧后端逐键相等(golden 测试照旧)。
+值原样到桥,不经主题管线的面层护栏。别的 18 套主题没有这几个新角色,桥退回原来的取法;除下面「按 base46 重映射」那两套的浅色档,颜色表与旧后端逐键相等(golden 测试照旧)。
 
 顺带改了所有主题都读的两处:`--sh-*` 与 `--elev-*` 的阴影按明暗取值(深色下从前几乎看不见);`palette.css` 的静态兜底换成新色值。
 

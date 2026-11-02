@@ -92,13 +92,13 @@
 
   /* ── 态强度:唯一的合成点 ─────────────────────────────────────────────────
    * 主题表里**前景色没有 -rgb 变体**(`-rgb` 只有 accent / bg / status 等 12 键),
-   * 所以薄膜用 color-mix 现合成;选中态用现成的 --accent-rgb。
+   * 所以薄膜用 color-mix 现合成;选中态缺省用现成的 --accent-rgb,主题角色表带了 selTint 就换成它。
    * 强度数字(6% / 10% / 10% / 16%)来自规范画布,住在这一个文件里 ——
    * 等价于旧系统「档位住在主题层」的治理。 */
   --st-hover: color-mix(in srgb, var(--text-1) 6%, transparent);
   --st-active: color-mix(in srgb, var(--text-1) 10%, transparent);
-  --st-sel: rgba(var(--accent-rgb), 0.1);
-  --st-sel-hover: rgba(var(--accent-rgb), 0.16);
+  --st-sel: color-mix(in srgb, var(--role-sel-tint, rgb(var(--accent-rgb))) 10%, transparent);
+  --st-sel-hover: color-mix(in srgb, var(--role-sel-tint, rgb(var(--accent-rgb))) 16%, transparent);
 
   /* ── 字面 rgba 的那一族:主题化版本 ───────────────────────────────────────
    * 静态 palette 里它们是写死的 rgba(前景墨 / 白纸的某个透明度)。这里按同一

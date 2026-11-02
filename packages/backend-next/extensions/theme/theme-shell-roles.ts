@@ -20,9 +20,10 @@ export interface ThemeShellRoles {
   warn?: string
   info?: string
   scrim?: string
+  selTint?: string
 }
 
-export type ThemeShellRolesByMode = Record<ThemeMode, ThemeShellRoles>
+export type ThemeShellRolesByMode = Record<ThemeMode, Partial<ThemeShellRoles>>
 
 const SHELL_ROLE_VAR_MAP: Record<keyof ThemeShellRoles, string> = {
   canvas: '--role-canvas',
@@ -44,6 +45,7 @@ const SHELL_ROLE_VAR_MAP: Record<keyof ThemeShellRoles, string> = {
   warn: '--role-warn',
   info: '--role-info',
   scrim: '--role-scrim',
+  selTint: '--role-sel-tint',
 }
 
 const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\)|transparent)$/

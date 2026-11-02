@@ -7,6 +7,12 @@
 
   "defs": {
     "paper": { "dark": "#100F0F", "light": "#FFFCF0" },
+    "pageBg": { "dark": "#282726", "light": "#FFFCF0" },
+    "panelBg": { "dark": "#343331", "light": "#FFFCF0" },
+    "insetBg": { "dark": "#343331", "light": "#F7F4E9" },
+    "focusBg": { "dark": "#403E3C", "light": "#F7F4E9" },
+    "raisedBg": { "dark": "#403E3C", "light": "#F2EFE4" },
+    "floatingBg": { "dark": "#575653", "light": "#EBE8DD" },
     "base50": { "dark": "#1C1B1A", "light": "#F2F0E5" },
     "base100": { "dark": "#282726", "light": "#E6E4D9" },
     "base150": { "dark": "#343331", "light": "#DAD8CE" },
@@ -42,44 +48,44 @@
     "accentRgb": { "dark": "67, 133, 190", "light": "32, 94, 166" },
 
     "bg": {
-      "app": "base100",
-      "sidebar": "base150",
-      "chat": "base100",
-      "panel": "base150",
-      "elevated": "base200",
-      "floating": "base300",
+      "app": "pageBg",
+      "sidebar": "insetBg",
+      "chat": "pageBg",
+      "panel": "panelBg",
+      "elevated": "raisedBg",
+      "floating": "floatingBg",
       "message": {
         "user": { "dark": "linear-gradient(135deg, #403E3C 0%, #343331 100%)", "light": "linear-gradient(135deg, #E6E4D9 0%, #F2F0E5 100%)" },
-        "userSolid": "base200",
+        "userSolid": "raisedBg",
         "ai": "transparent",
-        "system": "base150",
+        "system": "insetBg",
         "error": { "dark": "rgba(209, 77, 65, 0.12)", "light": "#FCEDEB" },
         "hover": { "dark": "rgba(255, 255, 255, 0.03)", "light": "rgba(0, 0, 0, 0.02)" }
       },
-      "toolCall": "base150",
-      "toolCallHover": "base200",
-      "toolResult": "base150",
-      "input": "base150",
-      "inputFocus": "base200",
+      "toolCall": "insetBg",
+      "toolCallHover": "raisedBg",
+      "toolResult": "insetBg",
+      "input": "panelBg",
+      "inputFocus": "focusBg",
       "btn": {
         "primary": "accent",
         "primaryHover": { "dark": "#5A9BD4", "light": "#3272BA" },
         "secondary": "base300",
         "secondaryHover": "base400",
         "ghost": "transparent",
-        "ghostHover": "base200",
+        "ghostHover": "raisedBg",
         "danger": "red",
         "dangerHover": { "dark": "#AF3029", "light": "#D14D41" }
       },
       "code": {
-        "inline": "base200",
-        "block": "base150",
-        "header": "base200"
+        "inline": "raisedBg",
+        "block": "panelBg",
+        "header": "focusBg"
       },
-      "menu": "base200",
-      "menuItemHover": "base300",
+      "menu": "raisedBg",
+      "menuItemHover": "floatingBg",
       "tooltip": { "dark": "#CECDC3", "light": "#282726" },
-      "modal": "base150",
+      "modal": "panelBg",
       "selected": { "dark": "rgba(67, 133, 190, 0.15)", "light": "rgba(32, 94, 166, 0.1)" },
       "selectedHover": { "dark": "rgba(67, 133, 190, 0.2)", "light": "rgba(32, 94, 166, 0.15)" },
       "highlight": { "dark": "rgba(208, 162, 21, 0.2)", "light": "#F9E6BC" },
@@ -213,5 +219,21 @@
       "info": "cyan",
       "infoLight": { "dark": "rgba(58, 169, 159, 0.15)", "light": "rgba(36, 131, 123, 0.15)" }
     }
+  },
+
+  "shellRoles": {
+    "light": {
+      "canvas": "#FFFCF0",
+      "inset": "#F7F4E9",
+      "card": "#FFFCF0",
+      "raised": "#F2EFE4",
+      "strip": "#F2EFE4",
+      "tabHover": "transparent",
+      "line": "#D6D4CA",
+      "shelf": "#F7F4E9",
+      "ink3": "#62605C",
+      "selTint": "#1C1B1A"
+    },
+    "dark": {}
   }
 }

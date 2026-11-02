@@ -75,8 +75,8 @@
   --st-sel-hover: rgba(27, 98, 201, 0.16);
   /* 薄膜落在 surface-2 上的实色版:渐变/透明叠层没法做 background-color 过渡 */
   --surface-2-hover: color-mix(in srgb, var(--text-1) 6%, var(--surface-2));
-  --surface-2-sel: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
-  --surface-2-sel-hover: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  --surface-2-sel: color-mix(in srgb, var(--role-sel-tint, var(--accent)) 10%, var(--surface-2));
+  --surface-2-sel-hover: color-mix(in srgb, var(--role-sel-tint, var(--accent)) 16%, var(--surface-2));
   /* 滚动条:拇指是前景墨的低透明度圆条,轨道透明让纸面自己透出来 */
   --scrollbar-thumb: color-mix(in srgb, var(--text-1) 18%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--text-1) 32%, transparent);

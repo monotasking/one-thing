@@ -11,13 +11,13 @@ function digestOf(variables: Record<string, string>): { count: number; sha256: s
 
 const INHERITED_THEMES = BUILTIN_THEMES.filter((theme) => theme.id !== DEFAULT_THEME_ID)
 
-describe('搬来的十八套主题与旧后端逐字相同', () => {
-  it('顺序、名字、明暗档与预览四色都和旧后端一样', () => {
+describe('搬来的十八套主题钉在金样上:flexoki 与 gruvbox-light 的浅色档按 base46 重映射,其余与旧后端逐字相同', () => {
+  it('顺序、名字、明暗档与预览四色都和金样一样', () => {
     expect(INHERITED_THEMES.map(themeSummaryOf)).toEqual(golden.list)
   })
 
   it.each(INHERITED_THEMES.flatMap((theme) => THEME_MODES.map((mode) => [theme.id, mode] as const)))(
-    '%s 的 %s 档颜色表与旧后端算出来的逐键相等',
+    '%s 的 %s 档颜色表与金样逐键相等',
     (id, mode) => {
       const theme = findBuiltinTheme(id)
       expect(theme).toBeDefined()

@@ -51,7 +51,7 @@ describe('从没存过时', () => {
     expect(await theme.queries.state({})).toEqual({ preference: 'system', lightThemeId: 'onething', darkThemeId: 'onething', accent: 'theme' })
   })
 
-  it('列表第一项是 onething,后面十八套和旧后端一样;另带七种强调色预设在两档的颜色', async () => {
+  it('列表第一项是 onething,后面十八套和金样一样;另带七种强调色预设在两档的颜色', async () => {
     const { theme } = await open()
     const listed = await theme.queries.list({})
     expect(listed.themes[0]?.id).toBe('onething')
@@ -60,7 +60,7 @@ describe('从没存过时', () => {
     expect(listed.accents[1]).toEqual({ id: 'purple', ...ACCENT_PRESET_COLORS.purple })
   })
 
-  it('选了 flexoki 时两档颜色表都和旧后端的 flexoki 逐键相等', async () => {
+  it('选了 flexoki 时两档颜色表都和金样逐键相等', async () => {
     const { theme } = await open()
     await theme.commands.set({ lightThemeId: 'flexoki', darkThemeId: 'flexoki' })
     for (const mode of ['light', 'dark'] as const) {

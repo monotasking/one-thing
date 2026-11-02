@@ -456,7 +456,7 @@ export interface Theme {
   theme: ThemeColors
   highlights?: ThemeHighlights
   ui?: ThemeUITokens
-  shellRoles?: ThemeShellRoles | ThemeShellRolesByMode
+  shellRoles?: Partial<ThemeShellRoles> | ThemeShellRolesByMode
 }
 
 export interface ThemeMeta {

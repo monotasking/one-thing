@@ -7,10 +7,11 @@
   "colorScheme": "light",
 
   "defs": {
-    "bg": "#FBF1C7",
-    "bg0": "#FBF1C7",
-    "bg1": "#EBDBB2",
-    "bg2": "#D5C4A1",
+    "bg": "#F2E5BC",
+    "bg0": "#F2E5BC",
+    "bg1": "#E8DBB2",
+    "bgRaised": "#E3D6AD",
+    "bg2": "#D8CBA2",
     "bg3": "#BDAE93",
     "bg4": "#A89984",
     "fg": "#3C3836",
@@ -47,7 +48,7 @@
       "sidebar": "bg1",
       "chat": "bg0",
       "panel": "bg0",
-      "elevated": "bg1",
+      "elevated": "bgRaised",
       "floating": "bg2",
       "message": {
         "user": "bg1",
@@ -186,12 +187,12 @@
     },
 
     "effects": {
-      "gradientUserBubble": "linear-gradient(135deg, #EBDBB2 0%, #FBF1C7 100%)",
+      "gradientUserBubble": "linear-gradient(135deg, #E8DBB2 0%, #F2E5BC 100%)",
       "gradientAiBubble": "linear-gradient(135deg, transparent 0%, transparent 100%)",
       "gradientAccent": "linear-gradient(135deg, #076678 0%, #458588 100%)",
       "overlayHover": "rgba(60, 56, 54, 0.05)",
       "overlayActive": "rgba(60, 56, 54, 0.1)",
-      "overlayDisabled": "rgba(251, 241, 199, 0.5)",
+      "overlayDisabled": "rgba(242, 229, 188, 0.5)",
       "blurBackdrop": "24px"
     },
 
@@ -205,5 +206,18 @@
       "info": "aquaBright",
       "infoLight": "rgba(66, 123, 88, 0.1)"
     }
+  },
+
+  "shellRoles": {
+    "canvas": "#F2E5BC",
+    "inset": "#E8DBB2",
+    "card": "#F2E5BC",
+    "raised": "#E3D6AD",
+    "strip": "#E3D6AD",
+    "tabHover": "transparent",
+    "line": "#DED1A8",
+    "shelf": "#E8DBB2",
+    "ink3": "#5A5348",
+    "selTint": "#282828"
   }
 }
