@@ -40,7 +40,7 @@
 
 /* 选中段抬起一层:换底 + sh-1,不动尺寸 */
 .segOn {
-  background: var(--surface-2);
+  background: var(--surface-thumb);
   color: var(--text-1);
   box-shadow: var(--sh-1);
 }
@@ -68,7 +68,7 @@
   width: var(--seg-icon-w);
   height: var(--seg-icon-h);
   border-radius: var(--r-item);
-  background: var(--surface-2);
+  background: var(--surface-thumb);
   box-shadow: var(--sh-1);
   transform: translateX(calc(var(--seg-at) * var(--seg-icon-w)));
   transition: transform var(--dur-settle) var(--ease);

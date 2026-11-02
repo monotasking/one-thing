@@ -23,18 +23,12 @@
  * 它们是**形**不是**色**,来源是规范画布,与主题无关(§0 第 ③ 段)。
  * ────────────────────────────────────────────────────────────────────────── */
 :root[data-theme-bridge] {
-  /* ── 面四层梯 ──────────────────────────────────────────────────────────────
-   * 按**角色**对位,不按明度对位。flexoki 亮档里越浮的纸越暗(app #E6E4D9 →
-   * sidebar #DAD8CE → panel #D8D6CC → floating #C2C0B8),与静态 palette 的
-   * 「越浮越白」方向相反 —— 那是主题自己的语义,跟着它走才叫「色值从主题管道来」。
-   * 梯子本身是单调的,四档不会挤在一起。 */
-  /* 主题带了角色表(`--role-*`,`packages/backend/theme/shell-roles.ts`)
-   * 就**原样用它** —— 那是主题源文件直接给的色,没经过任何派生与护栏;没带才退回
-   * 旧取法。今天带角色表的是 base46 主题(照 NvChad 自己怎么用 base_30 取值)。 */
   --surface-0: var(--role-canvas, var(--ui-surface-app-bg)); /* 应用底纸 */
   --surface-1: var(--role-inset, var(--ui-surface-sidebar-bg)); /* 侧栏 / 次级面 */
   --surface-2: var(--role-card, var(--ui-surface-panel-bg)); /* 内容面(不投影) */
   --surface-3: var(--role-raised, var(--ui-surface-floating-bg)); /* 浮层(投影) */
+  --surface-shelf: var(--role-shelf, var(--surface-2));
+  --surface-thumb: var(--role-thumb, var(--surface-2));
   /* 标签条那一格(`--role-strip` / `--role-tab-hover`)2026-10-09 起不再映射:顶栏与
    * 叶檐与叶同一张纸(tokens.css `--strip-face` 的判词),标签的悬停 / 选中底是墨的两档
    * 浓度(`--tab-soft-*-face`),不借主题的整色。 */
@@ -72,7 +66,7 @@
    * Flexoki 深档是 1.43:1 —— 数字很低,但那正是「水印」该有的样子,
    * 要改的是拿它写正文的用法,不是这个值。
    * ──────────────────────────────────────────────────────────────────────── */
-  --text-3: var(--role-ink-2, color-mix(in srgb, var(--ui-text-primary-fg) 70%, var(--ui-surface-panel-bg)));
+  --text-3: var(--role-ink-3, var(--role-ink-2, color-mix(in srgb, var(--ui-text-primary-fg) 70%, var(--ui-surface-panel-bg))));
   --text-4: var(--role-ink-weak, var(--ui-text-faint-fg)); /* 最淡的一档;placeholder/disabled 另有其键,新壳不用 */
 
   /* ── 线两档 ────────────────────────────────────────────────────────────── */
@@ -83,7 +77,7 @@
    * 「前景墨 × 固定浓度」的派生:任何主题进来,线永远追着它自己的墨走,
    * 浓度是新壳的规范值(淡线 12% / 深线 22%),色相自动继承主题。 */
   --line-1: var(--role-line, color-mix(in srgb, var(--text-1) 12%, var(--surface-2)));
-  --line-2: color-mix(in srgb, var(--text-1) 22%, var(--surface-2));
+  --line-2: var(--role-line-2, color-mix(in srgb, var(--text-1) 22%, var(--surface-2)));
 
   /* ── accent 与状态色 ──────────────────────────────────────────────────────
    * --accent-deep 在静态 palette 里是「按下去更重」的那一档;主题给的是
@@ -109,7 +103,7 @@
   /* ── 字面 rgba 的那一族:主题化版本 ───────────────────────────────────────
    * 静态 palette 里它们是写死的 rgba(前景墨 / 白纸的某个透明度)。这里按同一
    * 语义、同一透明度从主题色现推,换主题跟着走。 */
-  --scrim: color-mix(in srgb, var(--text-1) 40%, transparent);
+  --scrim: var(--role-scrim, color-mix(in srgb, var(--text-1) 40%, transparent));
   --glass: color-mix(in srgb, var(--role-raised, var(--ui-surface-floating-bg)) 55%, transparent); /* Dock 毛玻璃 */
   --dock-sep: color-mix(in srgb, var(--text-1) 14%, transparent);
   --accent-soft: rgba(var(--accent-rgb), 0.12);

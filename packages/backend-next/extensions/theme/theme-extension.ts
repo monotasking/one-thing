@@ -28,7 +28,7 @@ export const themeExtension: ExtensionDefinition = defineExtension({
     id: 'theme',
     name: '界面配色',
     version: '0.0.0',
-    description: '界面配色:设置 theme 那一节全局一份(scope global):{ preference, lightThemeId, darkThemeId, accent }。preference 是 system / light / dark,明暗由客户端判(system 时看系统),后端只按客户端说的那一档算。主题是内置的 18 套(flexoki 缺省,配色计算从旧后端原样搬来,36 张颜色表与旧后端逐键相等),不读用户的主题文件夹。accent 是 theme 时用主题自带的强调色;是 blue / purple / green / orange / pink / cyan / red 时把主题的强调色换成那一种(浅色用深一档、深色用亮一档),按钮、焦点、选中这些由强调色派生的颜色跟着重算。契约 theme:list 查询(主题、明暗档与预览四色)、state 查询、colors 查询(按 light / dark 答整张 CSS 变量表;设置里的主题不在了就落回 flexoki)、set 命令(只改给了的格;主题不存在或没有那一档就拒),设置一变(经 set 或手改设置文件)发 theme.changed。',
+    description: '界面配色:设置 theme 那一节全局一份(scope global):{ preference, lightThemeId, darkThemeId, accent }。preference 是 system / light / dark,明暗由客户端判(system 时看系统),后端只按客户端说的那一档算。主题是内置的 19 套(onething 缺省;其余 18 套的配色计算从旧后端原样搬来,36 张颜色表与旧后端逐键相等),不读用户的主题文件夹。accent 是 theme 时用主题自带的强调色;是 blue / purple / green / orange / pink / cyan / red 时把主题的强调色换成那一种(浅色用深一档、深色用亮一档),按钮、焦点、选中这些由强调色派生的颜色跟着重算。契约 theme:list 查询(主题、明暗档与预览四色)、state 查询、colors 查询(按 light / dark 答整张 CSS 变量表;设置里的主题不在了就落回 flexoki)、set 命令(只改给了的格;主题不存在或没有那一档就拒),设置一变(经 set 或手改设置文件)发 theme.changed。',
     settings: { version: THEME_SETTINGS_VERSION, scope: 'global', schema: themeSettingsSchema },
   },
   activate(api) {

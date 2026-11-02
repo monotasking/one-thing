@@ -1,4 +1,4 @@
-import type { ThemeShellRoles } from './theme-shell-roles.js'
+import type { ThemeShellRoles, ThemeShellRolesByMode } from './theme-shell-roles.js'
 
 export type ColorValue = string | { dark: string; light: string }
 
@@ -456,7 +456,7 @@ export interface Theme {
   theme: ThemeColors
   highlights?: ThemeHighlights
   ui?: ThemeUITokens
-  shellRoles?: ThemeShellRoles
+  shellRoles?: ThemeShellRoles | ThemeShellRolesByMode
 }
 
 export interface ThemeMeta {

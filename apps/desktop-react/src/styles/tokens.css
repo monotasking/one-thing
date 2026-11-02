@@ -100,8 +100,8 @@
   --combobox-chips-input-min-w: 64px;
   --combobox-list-max-h: 252px;
   --combobox-extra-w: 28px;
-  --elev-ctl: 0 1px 2px 0 rgba(43, 42, 38, 0.05);
-  --elev-pop: 0 4px 6px -1px rgba(43, 42, 38, 0.1), 0 2px 4px -2px rgba(43, 42, 38, 0.1);
+  --elev-ctl: 0 1px 2px 0 light-dark(rgba(26, 26, 24, 0.05), rgba(0, 0, 0, 0.3));
+  --elev-pop: 0 4px 6px -1px light-dark(rgba(26, 26, 24, 0.1), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(26, 26, 24, 0.1), rgba(0, 0, 0, 0.4));
   --elev-modal: none;
   --pop-line: color-mix(in srgb, var(--text-1) 10%, transparent);
   --modal-scrim: rgba(0, 0, 0, 0.1);
@@ -258,9 +258,9 @@
   --cursor-r: 1px;
 
   /* 投影 */
-  --sh-1: 0 1px 3px rgba(43, 42, 38, 0.08);
-  --sh-2: 0 8px 24px rgba(43, 42, 38, 0.14);
-  --sh-3: 0 20px 48px rgba(43, 42, 38, 0.22);
+  --sh-1: 0 1px 3px light-dark(rgba(26, 26, 24, 0.1), rgba(0, 0, 0, 0.4));
+  --sh-2: 0 8px 24px light-dark(rgba(26, 26, 24, 0.12), rgba(0, 0, 0, 0.45));
+  --sh-3: 0 20px 48px light-dark(rgba(26, 26, 24, 0.18), rgba(0, 0, 0, 0.55));
 
   /* 层级 */
   --z-sticky: 10;

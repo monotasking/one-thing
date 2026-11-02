@@ -92,7 +92,7 @@ describe('节头当普通 item 用', () => {
       const css = read(`../../components/${host}.module.css`)
       const blocks = css.split('}').filter((b) => b.includes('--surface-host:'))
       expect(blocks.length, host).toBe(1)
-      const n = blocks[0].match(/--surface-host:\s*var\(--surface-([12])\)/)?.[1]
+      const n = blocks[0].match(/--surface-host:\s*var\(--surface-(1|2|shelf)\)/)?.[1]
       expect(n, host).toBeDefined()
       // 声明所在的块自己就得铺着同一层面 —— 09-04「背景色很奇怪」:边架把它声明在
       // surface-1 的外壳上,而内容底 .body 是 surface-2,节头就成了一块异色。

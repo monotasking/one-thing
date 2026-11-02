@@ -12,6 +12,7 @@ import gruvboxLight from './builtin/gruvbox-light.json' with { type: 'json' }
 import nord from './builtin/nord.json' with { type: 'json' }
 import oneDark from './builtin/one-dark.json' with { type: 'json' }
 import oneLight from './builtin/one-light.json' with { type: 'json' }
+import onething from './builtin/onething.json' with { type: 'json' }
 import paperInk from './builtin/paper-ink.json' with { type: 'json' }
 import rosePine from './builtin/rose-pine.json' with { type: 'json' }
 import solarizedDark from './builtin/solarized-dark.json' with { type: 'json' }
@@ -26,9 +27,10 @@ import { generateSkinVariables } from './theme-skin.js'
 import type { Theme } from './theme-types.js'
 import { resolveThemeUI } from './theme-ui-styles.js'
 
-export const DEFAULT_THEME_ID = 'flexoki'
+export const DEFAULT_THEME_ID = 'onething'
 
 export const BUILTIN_THEMES: readonly Theme[] = [
+  onething,
   flexoki,
   dracula,
   nord,
@@ -90,6 +92,6 @@ export function themeVariables(theme: Theme, mode: ThemeMode, tokenOverrides: Re
   return {
     ...generateCSSVariables(colors, highlights, ui),
     ...generateSkinVariables(undefined),
-    ...generateShellRoleVariables(theme.shellRoles),
+    ...generateShellRoleVariables(theme.shellRoles, mode),
   }
 }

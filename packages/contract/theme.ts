@@ -77,7 +77,7 @@ export const themeContract = defineContract('theme', '界面配色(扩展 theme 
       output: z.object({ themes: z.array(themeSummarySchema), accents: z.array(themeAccentSwatchSchema) }),
     },
     state: {
-      description: '此刻的配色设置。从没存过时是缺省:偏好 system,浅色 flexoki,深色 flexoki,强调色 theme',
+      description: '此刻的配色设置。从没存过时是缺省:偏好 system,浅色 onething,深色 onething,强调色 theme',
       input: z.object({}),
       output: themeStateSchema,
     },

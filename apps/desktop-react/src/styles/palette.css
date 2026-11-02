@@ -2,13 +2,15 @@
  * L1 是写死值;之后由 theme-bridge 换掉「值的来源」,变量名保持不变。
  * ────────────────────────────────────────────────────────────────────────── */
 :root {
-  --surface-0: #f5f4f1;
-  --surface-1: #faf9f7;
+  --surface-0: #fafaf8;
+  --surface-1: #f3f3f1;
   --surface-2: #ffffff;
   --surface-3: #ffffff;
+  --surface-shelf: #f3f3f1;
+  --surface-thumb: #ffffff;
 
-  --text-1: #2b2a26;
-  --text-2: #5f5d56;
+  --text-1: #1a1a18;
+  --text-2: #454541;
   /* ── --text-3:调深到过 AA ────────────────────────────────────────────────
    * 从前是 #94918a,压在 --surface-2(#ffffff)上只有 **3.15:1** —— 低于 WCAG AA
    * 正文的 4.5。这一档不是装饰:通知中心的时间、检索面的路径、文件面的字节数、
@@ -35,17 +37,17 @@
    * `color-mix(--ui-text-primary-fg 70%, --ui-surface-panel-bg)`(照 --line-1/--line-2
    * 的先例「从主题的墨现场兑」),36 组主题标定与浓度取值的账写在 theme-bridge.css。
    * ────────────────────────────────────────────────────────────────────── */
-  --text-3: #78756d;
-  --text-4: #b7b4ac;
+  --text-3: #56564f;
+  --text-4: #66665f;
 
-  --line-1: #e6e4de;
-  --line-2: #d3d0c8;
+  --line-1: #e6e6e2;
+  --line-2: #d2d2cd;
 
-  --accent: #7c6fa0;
-  --accent-deep: #655887;
+  --accent: #1b62c9;
+  --accent-deep: #1652a8;
 
-  --ok: #6f8f4e;
-  --danger: #c4483d;
+  --ok: #1b7349;
+  --danger: #bf2f28;
   /* ── --warn:第三种语义色(08-30 通知系统批批准开例)────────────────────────
    * 在这之前语义色只有两档(ok / danger),因为界面上只有「成好了」与「坏掉了」。
    * 通知系统引进了第三种命运——**warn 弹 8s、不拦路、进存档**,它既不是成功也不是
@@ -58,19 +60,19 @@
    * 全仓唯一一个**不过桥**的语义色:换主题时它不跟着变。补桥的前提是主题侧先长出
    * warning token,那一步不在本批范围内。
    * ────────────────────────────────────────────────────────────────────────── */
-  --warn: #b58a3d;
+  --warn: var(--role-warn, #8f5b00);
   /* ── --info:第四档语义色 ────────────────────────────────────────────────
    * 通知系统的四档命运里 info 一直没有自己的颜色,借 --text-3 冒充 —— 那是
    * 「最淡的字」,不是「一条提示」。取冷蓝:与 accent(紫)在色相上拉开,
    * 明度与 ok/warn/danger 同档。
    * theme-bridge 留账:与 --warn 同一情形 —— 主题下发的 --ui-* 表里没有 info
    * 这一族,硬桥只能编一个,所以它暂时不过桥。 */
-  --info: #4f7f96;
+  --info: var(--role-info, #0e6c77);
 
-  --st-hover: rgba(43, 42, 38, 0.06);
-  --st-active: rgba(43, 42, 38, 0.1);
-  --st-sel: rgba(124, 111, 160, 0.1);
-  --st-sel-hover: rgba(124, 111, 160, 0.16);
+  --st-hover: rgba(26, 26, 24, 0.06);
+  --st-active: rgba(26, 26, 24, 0.1);
+  --st-sel: rgba(27, 98, 201, 0.1);
+  --st-sel-hover: rgba(27, 98, 201, 0.16);
   /* 薄膜落在 surface-2 上的实色版:渐变/透明叠层没法做 background-color 过渡 */
   --surface-2-hover: color-mix(in srgb, var(--text-1) 6%, var(--surface-2));
   --surface-2-sel: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
@@ -79,14 +81,14 @@
   --scrollbar-thumb: color-mix(in srgb, var(--text-1) 18%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--text-1) 32%, transparent);
 
-  --scrim: rgba(43, 42, 38, 0.4);
+  --scrim: rgba(26, 26, 24, 0.32);
 
   /* 派生:Dock 毛玻璃、分隔线、标签反色、钉住态底色 */
   --glass: rgba(255, 255, 255, 0.55);
-  --dock-sep: rgba(43, 42, 38, 0.14);
-  --tooltip-bg: #2b2a26;
-  --tooltip-text: #faf9f7;
-  --accent-soft: rgba(124, 111, 160, 0.12);
+  --dock-sep: rgba(26, 26, 24, 0.14);
+  --tooltip-bg: #1a1a18;
+  --tooltip-text: #fafaf8;
+  --accent-soft: rgba(27, 98, 201, 0.12);
   --on-accent: #ffffff;
 
   /* ── 代位圆片的六对渐变(「脸」) ───────────────────────────────────────
@@ -121,18 +123,18 @@
    * --focus-ring-color(tokens.css 焦点环配方四格之一)。这一格今天只服务
    * 「借强调色涂一层淡的」那五处(SnapHint 的边 / PaneLeaf 当前格的内嵌线 /
    * BrowserLeaf 的底 / 设置页键位槽的边 / 总览当前卡的外圈)。 */
-  --accent-ring: rgba(124, 111, 160, 0.18);
-  --tint-accent: rgba(124, 111, 160, 0.12);
-  --tint-ok: rgba(111, 143, 78, 0.12);
-  --tint-danger: rgba(196, 72, 61, 0.12);
+  --accent-ring: rgba(27, 98, 201, 0.18);
+  --tint-accent: rgba(27, 98, 201, 0.12);
+  --tint-ok: rgba(27, 115, 73, 0.1);
+  --tint-danger: rgba(191, 47, 40, 0.1);
   /* --warn 的 12% 版,与上面两条同一条配方(见 --warn 处的开例说明)。
    * 它**今天没有消费者**,和 --tint-ok 一样 —— 这不是漏网:「状态色只上图标、
    * 不换底」是全系统总律,所以本批的 warn 一处底都没有。tint 族是成套定义的
    * 一层语义底,缺一档反而会逼出下一个人就地兑一个手写的琥珀。 */
-  --tint-warn: rgba(181, 138, 61, 0.12);
+  --tint-warn: color-mix(in srgb, var(--warn) 12%, transparent);
   /* info 的 12% 版,与上面三条同配方。今天没有消费者 —— 同 --tint-ok/--tint-warn,
    * tint 族成套定义,缺一档会逼下一个人就地手兑。 */
-  --tint-info: rgba(79, 127, 150, 0.12);
+  --tint-info: color-mix(in srgb, var(--info) 12%, transparent);
   --on-danger: #ffffff;
   /* --on-* 补齐:实底上的前景。从前只有 --on-accent / --on-danger,Badge 在
    * --ok 的绿底上只能借 --on-accent。四档语义色各自成套。 */
