@@ -6,6 +6,7 @@
     --typeset-size: 1em;
     --typeset-leading: 1.75;
     --typeset-flow: 1.25em;
+    --typeset-heading-gap: 1em;
   }
 }
 
@@ -87,7 +88,7 @@
     }
 
     h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + * {
-      margin-block-start: 1em;
+      margin-block-start: var(--typeset-heading-gap);
     }
     :is(h1, h2, h3, h4) :is(code) {
       font-size: 0.9em;

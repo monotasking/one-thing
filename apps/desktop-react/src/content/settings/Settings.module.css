@@ -86,6 +86,11 @@
   overscroll-behavior: contain;
 }
 
+.page[data-layout='form'] {
+  container-type: size;
+  container-name: settings-page;
+}
+
 .page[data-layout='fill'] {
   overflow: hidden;
   display: flex;
@@ -184,20 +189,51 @@
 }
 
 .settingRow > .fontSelect {
+  flex: 0 1 var(--settings-reading-axis-w);
+  min-width: 0;
+}
+
+.readingPreview {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
   flex: none;
-  width: var(--settings-font-select-w);
+  padding-bottom: var(--sp-2);
+  background: var(--surface-0);
 }
 
 .readingSample {
-  display: flex;
-  flex-direction: column;
-  gap: var(--msg-gap);
   width: 100%;
-  max-width: var(--pr-col);
-  padding: var(--sp-5) var(--sp-4);
+  max-width: calc(var(--pr-col) + 2 * var(--sp-4) + 2 * var(--bw-1));
+  height: min(var(--settings-reading-sample-h), 45cqh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-4);
   border: var(--bw-1) solid var(--line-1);
   border-radius: var(--r-2);
   background: var(--surface-0);
+}
+
+.readingAxisLabel {
+  flex: none;
+  white-space: nowrap;
+}
+
+.readingAxis {
+  flex: 0 1 var(--settings-reading-axis-w);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.readingAxisValue {
+  flex: none;
+  width: var(--settings-reading-value-w);
+  text-align: end;
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
 }
 
 .readingReset {

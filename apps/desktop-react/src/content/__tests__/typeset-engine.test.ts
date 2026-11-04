@@ -12,7 +12,8 @@ const heading = read('../blocks/kinds/heading/Heading.module.css')
 
 function readingRoot() {
   const at = tokens.indexOf(':root {\n  --pr-fs:')
-  return tokens.slice(at, tokens.indexOf('}', at))
+  const derived = tokens.indexOf(':root,\n[data-reading-preview]')
+  return tokens.slice(at, tokens.indexOf('}', derived))
 }
 
 function typesetRule(selector: string) {
@@ -95,9 +96,12 @@ describe('不走 typeset 的地方用同一套公式', () => {
     expect(root).toContain('--pr-h2-top: calc(var(--pr-flow) * 1.4)')
     expect(typesetRule('h3')).toContain('margin-block-start: var(--typeset-flow)')
     expect(root).toContain('--pr-h3-top: var(--pr-flow)')
-    expect(typesetRule('h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + *')).toContain('margin-block-start: 1em')
-    expect(root).toContain('--pr-h2-btm: 1em')
-    expect(root).toContain('--pr-h3-btm: 1em')
+    expect(typesetRule('h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + *')).toContain('margin-block-start: var(--typeset-heading-gap)')
+    expect(typeset).toContain('--typeset-heading-gap: 1em;')
+    expect(root).toContain('--pr-heading-gap: calc(var(--pr-heading-gap-k) * 1em)')
+    expect(root).toContain('--pr-heading-gap-k: 1;')
+    expect(root).toContain('--pr-h2-btm: var(--pr-heading-gap)')
+    expect(root).toContain('--pr-h3-btm: var(--pr-heading-gap)')
     expect(typesetRule('li')).toContain('margin-block-start: 0.5em')
     expect(root).toContain('--pr-li: 0.5em')
     expect(root).toContain('--pr-gap: var(--pr-flow)')

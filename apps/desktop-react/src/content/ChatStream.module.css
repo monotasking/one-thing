@@ -214,6 +214,7 @@
   --typeset-size: var(--pr-fs);
   --typeset-leading: var(--pr-lh);
   --typeset-flow: var(--pr-flow);
+  --typeset-heading-gap: var(--pr-heading-gap);
   --typeset-font-body: var(--pr-font-body);
   --typeset-font-heading: var(--pr-font-heading);
   --typeset-font-mono: var(--pr-font-mono);
@@ -242,6 +243,10 @@
 
 .row > :where([data-slot]):not(:first-child) {
   margin-block-start: calc(var(--pr-flow-k) * var(--pr-fs));
+}
+
+.row > :is(h1, h2, h3, h4, h5, h6) + :where([data-slot]):not(:first-child, [data-slot='chrome']) {
+  margin-block-start: calc(var(--pr-heading-gap-k) * var(--pr-fs));
 }
 
 .row > [data-slot='chrome'] {

@@ -1,3 +1,4 @@
+import { memo, useCallback, useState } from 'react'
 import { Section } from './Section'
 import { ThemeSettings } from './ThemeSettings'
 import { ReadingSample } from './ReadingSample'
@@ -5,52 +6,34 @@ import { Button } from '../../ui/Button'
 import { HelpTip } from '../../ui/HelpTip'
 import { Segmented } from '../../ui/Segmented'
 import { Select, type SelectOption } from '../../ui/Select'
+import { Slider } from '../../ui/Slider'
 import { useReadingStore, effectiveMotionTier } from '../../reading/store'
+import { useStageStore } from '../../stage/store'
 import { useSystemReducedMotion } from '../../reading/useSystemReducedMotion'
 import { BODY_FONT_FAMILIES, bodyFontPreview, cjkFontPreview, monoFontPreview } from '../../reading/fonts'
 import {
   READING_BODY_FONTS,
+  READING_CJK_PER_LATIN,
+  READING_FLOW,
+  READING_FONT_SIZE,
+  READING_HEADING_GAP,
+  READING_LEADING,
+  READING_MEASURE_FULL,
+  READING_MEASURE_STOPS,
   TYPOGRAPHY_DEFAULTS,
+  measureToStop,
+  stopToMeasure,
   type MotionTier,
   type ReadingCjkFont,
-  type ReadingFlow,
-  type ReadingFontSize,
-  type ReadingLeading,
-  type ReadingMeasure,
+  type ReadingMetrics,
   type ReadingMonoFont,
+  type ReadingRange,
 } from '../../reading/types'
-import { useT } from '../../i18n'
+import { resolveLang, useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import s from './Settings.module.css'
 
 type Labelled<T extends string> = Array<{ value: T; labelKey: MessageKey }>
-
-const FONT_SIZE_OPTIONS: Labelled<ReadingFontSize> = [
-  { value: '14', labelKey: 'settings.readingFsSm' },
-  { value: '15', labelKey: 'settings.readingFsMd' },
-  { value: '16', labelKey: 'settings.readingFsLg' },
-  { value: '18', labelKey: 'settings.readingFsXl' },
-]
-
-const LEADING_OPTIONS: Labelled<ReadingLeading> = [
-  { value: 'tight', labelKey: 'settings.readingLeadingTight' },
-  { value: 'regular', labelKey: 'settings.readingLeadingRegular' },
-  { value: 'loose', labelKey: 'settings.readingLeadingLoose' },
-]
-
-const FLOW_OPTIONS: Labelled<ReadingFlow> = [
-  { value: 'compact', labelKey: 'settings.readingFlowCompact' },
-  { value: 'regular', labelKey: 'settings.readingFlowRegular' },
-  { value: 'airy', labelKey: 'settings.readingFlowAiry' },
-]
-
-const MEASURE_OPTIONS: Labelled<ReadingMeasure> = [
-  { value: '60', labelKey: 'settings.readingMeasure60' },
-  { value: '70', labelKey: 'settings.readingMeasure70' },
-  { value: '80', labelKey: 'settings.readingMeasure80' },
-  { value: '90', labelKey: 'settings.readingMeasure90' },
-  { value: 'full', labelKey: 'settings.readingMeasureFull' },
-]
 
 const CJK_FONT_OPTIONS: Labelled<ReadingCjkFont> = [
   { value: 'noto-sans-sc', labelKey: 'settings.readingCjkNotoSans' },
@@ -93,14 +76,157 @@ export function AppearancePage() {
   )
 }
 
+function MetricRow({
+  testId,
+  labelKey,
+  helpKey,
+  range,
+  value,
+  format,
+  onSlide,
+  onSlideCancel,
+  onCommit,
+}: {
+  testId: string
+  labelKey: MessageKey
+  helpKey?: MessageKey
+  range: ReadingRange
+  value: number
+  format: (value: number) => string
+  onSlide: (value: number) => void
+  onSlideCancel: () => void
+  onCommit: (value: number) => void
+}) {
+  const t = useT()
+  return (
+    <div className={s.settingRow}>
+      {helpKey ? (
+        <div className={`${s.settingRowLabel} ${s.readingAxisLabel} ${s.withHelp}`}>
+          {t(labelKey)}
+          <HelpTip content={t(helpKey)} />
+        </div>
+      ) : (
+        <div className={`${s.settingRowLabel} ${s.readingAxisLabel}`}>{t(labelKey)}</div>
+      )}
+      <div className={s.readingAxis}>
+        <Slider
+          value={value}
+          min={range.min}
+          max={range.max}
+          step={range.step}
+          label={t(labelKey)}
+          format={format}
+          knob="always"
+          testId={testId}
+          onSlide={onSlide}
+          onSlideCancel={onSlideCancel}
+          onCommit={onCommit}
+        />
+        <span className={s.readingAxisValue}>{format(value)}</span>
+      </div>
+    </div>
+  )
+}
+
 function ReadingSettings() {
   const t = useT()
-  const st = useReadingStore()
-  const systemReduced = useSystemReducedMotion()
-  const motion = effectiveMotionTier(st, systemReduced)
-  const atDefaults = TYPOGRAPHY_KEYS.every((key) => st[key] === TYPOGRAPHY_DEFAULTS[key])
+  const lang = resolveLang(useStageStore((state) => state.locale))
+  const fontSize = useReadingStore((state) => state.fontSize)
+  const leading = useReadingStore((state) => state.leading)
+  const flow = useReadingStore((state) => state.flow)
+  const headingGap = useReadingStore((state) => state.headingGap)
+  const measure = useReadingStore((state) => state.measure)
+  const [draft, setDraft] = useState<Partial<ReadingMetrics>>({})
+  const clearDraft = useCallback(() => setDraft({}), [])
+  const metrics: ReadingMetrics = { fontSize, leading, flow, headingGap, measure, ...draft }
+  const store = useReadingStore.getState()
 
-  const opts = <T extends string>(table: Labelled<T>) => table.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+  const commit = <V,>(apply: (value: V) => void, value: V) => {
+    apply(value)
+    clearDraft()
+  }
+  const times = (value: number) => t('settings.readingTimes', { n: value.toFixed(2) })
+  const measureText = (stop: number) => {
+    const next = stopToMeasure(stop)
+    if (next === READING_MEASURE_FULL) return t('settings.readingMeasureFull')
+    return t('settings.readingMeasureChars', { n: lang === 'zh' ? Math.round(next * READING_CJK_PER_LATIN) : next })
+  }
+
+  return (
+    <>
+      <ReadingSample metrics={metrics} />
+
+      <MetricRow
+        testId="reading-font-size"
+        labelKey="settings.readingFs"
+        range={READING_FONT_SIZE}
+        value={metrics.fontSize}
+        format={(value) => t('settings.readingPx', { n: value })}
+        onSlide={(value) => setDraft({ fontSize: value })}
+        onSlideCancel={clearDraft}
+        onCommit={(value) => commit(store.setFontSize, value)}
+      />
+
+      <MetricRow
+        testId="reading-leading"
+        labelKey="settings.readingLeading"
+        range={READING_LEADING}
+        value={metrics.leading}
+        format={(value) => value.toFixed(2)}
+        onSlide={(value) => setDraft({ leading: value })}
+        onSlideCancel={clearDraft}
+        onCommit={(value) => commit(store.setLeading, value)}
+      />
+
+      <MetricRow
+        testId="reading-flow"
+        labelKey="settings.readingFlow"
+        helpKey="settings.readingFlowHelp"
+        range={READING_FLOW}
+        value={metrics.flow}
+        format={times}
+        onSlide={(value) => setDraft({ flow: value })}
+        onSlideCancel={clearDraft}
+        onCommit={(value) => commit(store.setFlow, value)}
+      />
+
+      <MetricRow
+        testId="reading-heading-gap"
+        labelKey="settings.readingHeadingGap"
+        helpKey="settings.readingHeadingGapHelp"
+        range={READING_HEADING_GAP}
+        value={metrics.headingGap}
+        format={times}
+        onSlide={(value) => setDraft({ headingGap: value })}
+        onSlideCancel={clearDraft}
+        onCommit={(value) => commit(store.setHeadingGap, value)}
+      />
+
+      <MetricRow
+        testId="reading-measure"
+        labelKey="settings.readingMeasure"
+        helpKey="settings.readingMeasureHelp"
+        range={READING_MEASURE_STOPS}
+        value={measureToStop(metrics.measure)}
+        format={measureText}
+        onSlide={(value) => setDraft({ measure: stopToMeasure(value) })}
+        onSlideCancel={clearDraft}
+        onCommit={(value) => commit(store.setMeasure, stopToMeasure(value))}
+      />
+
+      <ReadingFontRows />
+      <ReadingFooter />
+    </>
+  )
+}
+
+const ReadingFontRows = memo(function ReadingFontRows() {
+  const t = useT()
+  const bodyFont = useReadingStore((state) => state.bodyFont)
+  const cjkFont = useReadingStore((state) => state.cjkFont)
+  const headingFont = useReadingStore((state) => state.headingFont)
+  const monoFont = useReadingStore((state) => state.monoFont)
+  const store = useReadingStore.getState()
 
   const cjkOptions: SelectOption[] = CJK_FONT_OPTIONS.map((o) => ({
     value: o.value,
@@ -117,37 +243,14 @@ function ReadingSettings() {
   return (
     <>
       <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingFs')}</div>
-        <Segmented options={opts(FONT_SIZE_OPTIONS)} value={st.fontSize} onChange={st.setFontSize} label={t('settings.readingFs')} />
-      </div>
-
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingLeading')}</div>
-        <Segmented options={opts(LEADING_OPTIONS)} value={st.leading} onChange={st.setLeading} label={t('settings.readingLeading')} />
-      </div>
-
-      <div className={s.settingRow}>
-        <div className={s.settingRowLabel}>{t('settings.readingFlow')}</div>
-        <Segmented options={opts(FLOW_OPTIONS)} value={st.flow} onChange={st.setFlow} label={t('settings.readingFlow')} />
-      </div>
-
-      <div className={s.settingRow}>
-        <div className={`${s.settingRowLabel} ${s.withHelp}`}>
-          {t('settings.readingMeasure')}
-          <HelpTip content={t('settings.readingMeasureHelp')} />
-        </div>
-        <Segmented options={opts(MEASURE_OPTIONS)} value={st.measure} onChange={st.setMeasure} label={t('settings.readingMeasure')} />
-      </div>
-
-      <div className={s.settingRow}>
         <div className={s.settingRowLabel}>{t('settings.readingBodyFont')}</div>
         <Select
           size="sm"
           className={s.fontSelect}
           label={t('settings.readingBodyFont')}
-          value={st.bodyFont}
+          value={bodyFont}
           options={BODY_FONT_OPTIONS}
-          onChange={(next) => st.setBodyFont(next as typeof st.bodyFont)}
+          onChange={(next) => store.setBodyFont(next as typeof bodyFont)}
         />
       </div>
 
@@ -157,9 +260,9 @@ function ReadingSettings() {
           size="sm"
           className={s.fontSelect}
           label={t('settings.readingCjkFont')}
-          value={st.cjkFont}
+          value={cjkFont}
           options={cjkOptions}
-          onChange={(next) => st.setCjkFont(next as typeof st.cjkFont)}
+          onChange={(next) => store.setCjkFont(next as typeof cjkFont)}
         />
       </div>
 
@@ -169,9 +272,9 @@ function ReadingSettings() {
           size="sm"
           className={s.fontSelect}
           label={t('settings.readingHeadingFont')}
-          value={st.headingFont}
+          value={headingFont}
           options={headingOptions}
-          onChange={(next) => st.setHeadingFont(next as typeof st.headingFont)}
+          onChange={(next) => store.setHeadingFont(next as typeof headingFont)}
         />
       </div>
 
@@ -181,14 +284,24 @@ function ReadingSettings() {
           size="sm"
           className={s.fontSelect}
           label={t('settings.readingMonoFont')}
-          value={st.monoFont}
+          value={monoFont}
           options={monoOptions}
-          onChange={(next) => st.setMonoFont(next as typeof st.monoFont)}
+          onChange={(next) => store.setMonoFont(next as typeof monoFont)}
         />
       </div>
+    </>
+  )
+})
 
-      <ReadingSample />
+const ReadingFooter = memo(function ReadingFooter() {
+  const t = useT()
+  const st = useReadingStore()
+  const systemReduced = useSystemReducedMotion()
+  const motion = effectiveMotionTier(st, systemReduced)
+  const atDefaults = TYPOGRAPHY_KEYS.every((key) => st[key] === TYPOGRAPHY_DEFAULTS[key])
 
+  return (
+    <>
       <div className={s.readingReset}>
         <Button variant="ghost" size="sm" disabled={atDefaults} onClick={st.resetTypography}>
           {t('settings.readingReset')}
@@ -200,8 +313,13 @@ function ReadingSettings() {
           <div className={s.settingRowLabel}>{t('settings.motion')}</div>
           <div className={s.settingRowHint}>{t('settings.motionHint')}</div>
         </div>
-        <Segmented options={opts(MOTION_OPTIONS)} value={motion} onChange={st.setMotion} label={t('settings.motion')} />
+        <Segmented
+          options={MOTION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+          value={motion}
+          onChange={st.setMotion}
+          label={t('settings.motion')}
+        />
       </div>
     </>
   )
-}
+})

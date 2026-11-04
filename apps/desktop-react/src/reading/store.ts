@@ -11,18 +11,16 @@ import {
   type ReadingAxes,
   type ReadingBodyFont,
   type ReadingCjkFont,
-  type ReadingFlow,
-  type ReadingFontSize,
   type ReadingHeadingFont,
-  type ReadingLeading,
   type ReadingMeasure,
   type ReadingMonoFont,
 } from './types'
 
 interface ReadingStore extends ReadingAxes {
-  setFontSize: (v: ReadingFontSize) => void
-  setLeading: (v: ReadingLeading) => void
-  setFlow: (v: ReadingFlow) => void
+  setFontSize: (v: number) => void
+  setLeading: (v: number) => void
+  setFlow: (v: number) => void
+  setHeadingGap: (v: number) => void
   setMeasure: (v: ReadingMeasure) => void
   setBodyFont: (v: ReadingBodyFont) => void
   setCjkFont: (v: ReadingCjkFont) => void
@@ -39,6 +37,7 @@ export const useReadingStore = create<ReadingStore>()(
       setFontSize: (fontSize) => set({ fontSize }),
       setLeading: (leading) => set({ leading }),
       setFlow: (flow) => set({ flow }),
+      setHeadingGap: (headingGap) => set({ headingGap }),
       setMeasure: (measure) => set({ measure }),
       setBodyFont: (bodyFont) => set({ bodyFont }),
       setCjkFont: (cjkFont) => set({ cjkFont }),
@@ -60,6 +59,7 @@ export const useReadingStore = create<ReadingStore>()(
         fontSize: s.fontSize,
         leading: s.leading,
         flow: s.flow,
+        headingGap: s.headingGap,
         measure: s.measure,
         bodyFont: s.bodyFont,
         cjkFont: s.cjkFont,
@@ -77,6 +77,7 @@ export function readingAxes(state: ReadingStore): ReadingAxes {
     fontSize: state.fontSize,
     leading: state.leading,
     flow: state.flow,
+    headingGap: state.headingGap,
     measure: state.measure,
     bodyFont: state.bodyFont,
     cjkFont: state.cjkFont,

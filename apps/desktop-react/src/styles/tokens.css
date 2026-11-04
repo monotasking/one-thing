@@ -460,20 +460,18 @@
    *
    * ① `--code-fs`:等宽字比正文小一号(`--pr-fs − 1`)—— 同一号数下等宽字看着
    *    比比例字重,减一档两者的视觉重量才齐。这是搬过来的,不是新定的:代码块
-   *    与查看器从前各写一遍 `calc(var(--pr-fs) - 1px)`。
+   *    与查看器从前各写一遍 `calc(var(--pr-fs) - 1px)`。声明在阅读那一节,设置页的预览要就地重算它。
    * ② `--code-line-h`:**整数行高**(09-13 用户拍板「行高统一成整数 px token」)。
    *    值 = 今天那个 1.6 倍行高**四舍五入到整数**,所以四档字号各自落在
    *    19 / 21 / 22 / 24(今天是 19.2 / 20.8 / 22.4 / 24)。
    *    整数是**逐行 `content-visibility` 的前提**:分数行高下每一行各自 containment,
    *    2 倍屏上相邻两行的绘制边界会错开半个物理像素,于是行与行之间留出一道缝
    *    (病历见提交 `592103be9`)。`round()` 只写一次、四档自动跟着 —— 把四个数
-   *    手抄在四个 `[data-reading-fs]` 块里等于四份要同步的账。
+   *    手抄在四个 `[data-reading-fs]` 块里等于四份要同步的账。声明同样在阅读那一节。
    * ③ `--code-num-w` / `--code-num-gap`:行号列的宽与它到代码的距离。
    *    30 装得下五位数行号(99999),12 是那道距离 —— 两个数加起来 42,正是
    *    退役的 `--viewer-gutter` 那一格,所以查看器的起笔线一个像素没动。
    * ──────────────────────────────────────────────────────────────────────── */
-  --code-fs: calc(var(--pr-fs) - 1px);
-  --code-line-h: round(calc(var(--code-fs) * 1.6), 1px);
   --code-num-w: 30px;
   --code-num-gap: var(--sp-3);
   /*
@@ -698,7 +696,9 @@
    * 数字框装得下三位数加上下箭头的余量;行里它们是不弯腰的那一件,左边的名字先截。 */
   --settings-field-text-w: 200px;
   --settings-field-number-w: 96px;
-  --settings-font-select-w: 200px;
+  --settings-reading-axis-w: 256px;
+  --settings-reading-value-w: 64px;
+  --settings-reading-sample-h: 320px;
   --row-h: 28px;
 
   /* ── L2 会话总览 Exposé 几何(09-04 方向 A「档案」:三块面 + 一张树)───────
@@ -2556,84 +2556,32 @@
   --pr-fs: 15px;
   --pr-lh: 1.75;
   --pr-flow-k: 1.25;
-  --pr-flow: calc(var(--pr-flow-k) * 1em);
+  --pr-heading-gap-k: 1;
   --pr-measure: 80;
   --pr-ch: 0.6;
-  --pr-col: calc(var(--pr-measure) * var(--pr-ch) * var(--pr-fs));
   --pr-font-latin: 'Schibsted Grotesk';
   --pr-font-cjk: 'Noto Sans SC';
   --pr-font-fallback: system-ui, -apple-system, sans-serif;
   --pr-font-body: var(--pr-font-latin), var(--pr-font-cjk), var(--pr-font-fallback);
   --pr-font-heading: var(--pr-font-body);
   --pr-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --pr-li: 0.5em;
+}
+
+:root,
+[data-reading-preview] {
+  --pr-flow: calc(var(--pr-flow-k) * 1em);
+  --pr-heading-gap: calc(var(--pr-heading-gap-k) * 1em);
+  --pr-col: calc(var(--pr-measure) * var(--pr-ch) * var(--pr-fs));
   --pr-gap: var(--pr-flow);
   --pr-h2-top: calc(var(--pr-flow) * 1.4);
-  --pr-h2-btm: 1em;
+  --pr-h2-btm: var(--pr-heading-gap);
   --pr-h3-top: var(--pr-flow);
-  --pr-h3-btm: 1em;
-  --pr-li: 0.5em;
+  --pr-h3-btm: var(--pr-heading-gap);
   --pr-obj: var(--pr-flow);
   --pr-think: calc(var(--pr-flow) * 0.4);
-}
-
-:root[data-reading-fs='14'] {
-  --pr-fs: 14px;
-}
-
-:root[data-reading-fs='15'] {
-  --pr-fs: 15px;
-}
-
-:root[data-reading-fs='16'] {
-  --pr-fs: 16px;
-}
-
-:root[data-reading-fs='18'] {
-  --pr-fs: 18px;
-}
-
-:root[data-reading-leading='tight'] {
-  --pr-lh: 1.6;
-}
-
-:root[data-reading-leading='regular'] {
-  --pr-lh: 1.75;
-}
-
-:root[data-reading-leading='loose'] {
-  --pr-lh: 1.9;
-}
-
-:root[data-reading-flow='compact'] {
-  --pr-flow-k: 1;
-}
-
-:root[data-reading-flow='regular'] {
-  --pr-flow-k: 1.25;
-}
-
-:root[data-reading-flow='airy'] {
-  --pr-flow-k: 2;
-}
-
-:root[data-reading-measure='60'] {
-  --pr-measure: 60;
-}
-
-:root[data-reading-measure='70'] {
-  --pr-measure: 70;
-}
-
-:root[data-reading-measure='80'] {
-  --pr-measure: 80;
-}
-
-:root[data-reading-measure='90'] {
-  --pr-measure: 90;
-}
-
-:root[data-reading-measure='full'] {
-  --pr-col: 100%;
+  --code-fs: calc(var(--pr-fs) - 1px);
+  --code-line-h: round(calc(var(--code-fs) * 1.6), 1px);
 }
 
 :root[data-reading-body-font='geist'] {
