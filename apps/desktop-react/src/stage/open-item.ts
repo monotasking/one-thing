@@ -38,6 +38,7 @@ export function summonStageItem(id: string): void {
     const ref = launcher.dragRef?.() ?? residentRefOf(launcher)
     // 已经开着 → 四态(展开架子 / 置顶浮窗 / 点名 tab / 送焦点 / 收起来)。
     if (ref && useStageStore.getState().summonRef(ref) !== null) return
+    useWorkbenchStore.getState().exitFullIfOpen()
     launcher.open()
     return
   }

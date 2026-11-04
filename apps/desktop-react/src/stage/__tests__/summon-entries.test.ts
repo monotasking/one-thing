@@ -13,7 +13,7 @@ import { refId } from '../../workbench/kinds'
  * 所以这只用例得把它们装上;别的组不需要,但装上对它们也是恒等的。
  */
 import '../../content/kinds'
-import { registerStageLauncher, resetStageLaunchers } from '../launchers'
+import { registerStageLauncher, resetStageLaunchers, stageLauncherOf } from '../launchers'
 import { registerContentKind, resetContentKinds } from '../../workbench/kinds'
 import { edgeRegion } from '../../workbench/regions'
 import { makeLeaf } from '../../workbench/tree'
@@ -337,6 +337,7 @@ describe('瓦这个入口与内容那个入口是同一台机器', () => {
  */
 describe('A9 全屏中召唤别的瓦', () => {
   it('先退全屏(原住处原样留着),那块瓦再按四态开出来', () => {
+    expect(stageLauncherOf('notifications')).toBeUndefined()
     seedStage({
       shelves: {
         ...initialStageState.shelves,
@@ -346,19 +347,13 @@ describe('A9 全屏中召唤别的瓦', () => {
     useWorkbenchStore.getState().enterFull(panelRef('diff'))
     expect(useWorkbenchStore.getState().full).not.toBeNull()
 
-    summonStageItem('browser')
+    summonStageItem('notifications')
 
     expect(useWorkbenchStore.getState().full).toBeNull()
     // 裁定 2:全屏不摘树,所以 diff 的原住处(右架子)原样留着。
     expect(useStageStore.getState().shelves.right.tabs).toEqual(['diff'])
     expect(useStageStore.getState().memory.diff).toBeUndefined()
-    /*
-     * 被召唤的那块瓦按第一态开出来 —— 落点走 `resolveOpen` 的解析序,
-     * `browser` 既没有记忆也没有出厂档,所以落在全局默认档(浮窗)。
-     * 用它而不用 `files`:后者是**启动瓦**,`summonStageItem` 对它走的是另一支
-     * (先问它代表哪格内容),那一支与 A9 要量的东西无关。
-     */
-    expect(useStageStore.getState().placements.browser?.kind).toBe('float')
+    expect(useStageStore.getState().placements.notifications?.kind).toBe('float')
   })
 
   it('召唤的正是**正在全屏**的那一块 —— 收起来(第四态在全屏这一形上的样子)', () => {
@@ -368,10 +363,33 @@ describe('A9 全屏中召唤别的瓦', () => {
         right: { ...initialStageState.shelves.right, tabs: ['diff'], activeId: 'diff', collapsed: false },
       },
     })
-    useWorkbenchStore.getState().enterFull(panelRef('diff'))
+    useStageStore.getState().openAs('diff', { kind: 'full' })
+    expect(useWorkbenchStore.getState().full).not.toBeNull()
     summonStageItem('diff')
     expect(useWorkbenchStore.getState().full).toBeNull()
     // 退出即回原住处 —— 它从来没离开过。
+    expect(useStageStore.getState().shelves.right.tabs).toEqual(['diff'])
+  })
+
+  it('启动瓦开新的一格之前也先退全屏', () => {
+    const fullSeenByOpen: unknown[] = []
+    const unregister = registerStageLauncher('a9-launcher', {
+      open: () => { fullSeenByOpen.push(useWorkbenchStore.getState().full) },
+      dragRef: () => null,
+    })
+    seedStage({
+      shelves: {
+        ...initialStageState.shelves,
+        right: { ...initialStageState.shelves.right, tabs: ['diff'], activeId: 'diff', collapsed: false },
+      },
+    })
+    useWorkbenchStore.getState().enterFull(panelRef('diff'))
+
+    summonStageItem('a9-launcher')
+    unregister()
+
+    expect(fullSeenByOpen).toEqual([null])
+    expect(useWorkbenchStore.getState().full).toBeNull()
     expect(useStageStore.getState().shelves.right.tabs).toEqual(['diff'])
   })
 })
