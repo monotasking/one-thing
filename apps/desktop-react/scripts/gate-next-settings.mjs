@@ -151,10 +151,82 @@ async function fillDialogInput(page, index, value) {
 
 const focusedTestId = (page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null)
 
+const NARROW_PANEL_WIDTHS = [240, 320, 400, 560]
+const WIDE_PANEL_WIDTHS = [561, 600, 1000]
+const MEASURE_PANEL_HEIGHT = 320
+const SCROLL_PROBE_PX = 40
+const EDGE_TOLERANCE_PX = 0.5
+
+const nearly = (a, b) => Math.abs(a - b) <= EDGE_TOLERANCE_PX
+
+const settingsPageIds = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
+
+const measureSettingsInHost = (page, width) => page.evaluate(({ panelWidth, panelHeight, probe }) => {
+  const panel = document.querySelector('[data-testid="settings-panel"]')
+  const host = panel.parentElement
+  host.style.width = `${panelWidth}px`
+  host.style.height = `${panelHeight}px`
+  const nav = panel.querySelector('nav')
+  const content = panel.querySelector('[data-testid^="settings-page-"]')
+  const box = (el) => {
+    const { left, right, top, bottom, width: w, height: h } = el.getBoundingClientRect()
+    return { left, right, top, bottom, width: w, height: h }
+  }
+  const scrolls = (el, axis) => {
+    const overflow = getComputedStyle(el)[axis === 'scrollTop' ? 'overflowY' : 'overflowX']
+    if (overflow !== 'auto' && overflow !== 'scroll') return false
+    const before = el[axis]
+    el[axis] = before + probe
+    const moved = el[axis] !== before
+    el[axis] = before
+    return moved
+  }
+  return {
+    layout: content.getAttribute('data-layout'),
+    panel: box(panel),
+    nav: box(nav),
+    content: box(content),
+    navDirection: getComputedStyle(nav).flexDirection,
+    navTokenWidth: parseFloat(getComputedStyle(panel).getPropertyValue('--settings-nav-w')),
+    navScrollsAcross: scrolls(nav, 'scrollLeft'),
+    contentScrollsDown: scrolls(content, 'scrollTop'),
+    descendantScrollsDown: [...content.querySelectorAll('*')].some((el) => scrolls(el, 'scrollTop')),
+  }
+}, { panelWidth: width, panelHeight: MEASURE_PANEL_HEIGHT, probe: SCROLL_PROBE_PX })
+
+const clearSettingsHostSize = (page) => page.evaluate(() => {
+  const host = document.querySelector('[data-testid="settings-panel"]').parentElement
+  host.style.removeProperty('width')
+  host.style.removeProperty('height')
+})
+
+const describeSettingsPanel = ({ nav, content }) => `导航 ${nav.width}×${nav.height},内容区 ${content.width}×${content.height}`
+
+const stackedNarrowLayout = ({ panel, nav, content, navDirection }, width) => (
+  navDirection === 'row'
+  && nearly(nav.width, width)
+  && nearly(nav.top, panel.top)
+  && nearly(nav.bottom, content.top)
+  && nearly(content.left, panel.left)
+  && nearly(content.width, width)
+  && nearly(content.bottom, panel.bottom)
+)
+
+const sideBySideWideLayout = ({ panel, nav, content, navDirection, navTokenWidth }, width) => (
+  navDirection === 'column'
+  && nearly(nav.width, navTokenWidth)
+  && nearly(nav.top, panel.top)
+  && nearly(nav.height, panel.height)
+  && nearly(content.left, nav.right)
+  && nearly(content.width, width - navTokenWidth)
+  && nearly(content.top, panel.top)
+  && nearly(content.height, panel.height)
+)
+
 async function main() {
   const run = createGateRun()
   try {
-    process.stdout.write('\n[1/8] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
+    process.stdout.write('\n[1/9] 门自己的产物(不碰 dist/ 与 dist-electron/)\n')
     const artifacts = prepareArtifacts({ buildDir, build: !args.has('no-build') })
     process.stdout.write(`  构建目录:${buildDir}\n`)
 
@@ -167,12 +239,12 @@ async function main() {
     const env = { ...nextGateEnv({ nextStore, shellStore, distDir: artifacts.distDir }), HOME: fakeHome }
     const mcpScript = writeMcpScript(scripts)
 
-    process.stdout.write('\n[2/8] 预建(独立起一台新后端):两类放过的命令记在临时工作目录下\n')
+    process.stdout.write('\n[2/9] 预建(独立起一台新后端):两类放过的命令记在临时工作目录下\n')
     const seeder = await run.startStandaloneBackend({ entry: artifacts.backendNextEntry, nextStore, env })
     await nextCall(seeder.record, 'settings', 'patch', { id: 'permissions', patch: { commandRules: { [workdir]: ['git status', 'ls'] } } })
     await seeder.stop()
 
-    process.stdout.write('\n[3/8] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)\n')
+    process.stdout.write('\n[3/9] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1)\n')
     const { app, page } = await run.launchDesktop({ mainEntry: artifacts.mainEntry, env, userDataDir })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.stack ?? error)))
@@ -188,7 +260,7 @@ async function main() {
     })
     await waitFor('Dock 上的「设置」瓦就位', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="dock-tile-settings"]'))), 20_000)
 
-    process.stdout.write('\n[4/8] ① 扩展页列得出,而且没有任何服务商行\n')
+    process.stdout.write('\n[4/9] ① 扩展页列得出,而且没有任何服务商行\n')
     await clickTestId(page, 'dock-tile-settings')
     await waitFor('设置开出来', () => page.evaluate(() => Boolean(document.querySelector('[data-testid="settings-panel"]'))), 10_000, 20)
     const nav = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="settings-nav-"]')].map((el) => el.getAttribute('data-testid').slice('settings-nav-'.length)))
@@ -213,7 +285,7 @@ async function main() {
     await shot(page, '01-extensions')
     await axeSettings(page, '扩展列表')
 
-    process.stdout.write('\n[5/8] ② 行上的开关能切(缺省值不假设)\n')
+    process.stdout.write('\n[5/9] ② 行上的开关能切(缺省值不假设)\n')
     check((await rowSwitch(page, 'timer')) === null, '定时器那一行没有开关(它那一节设置里没有 enabled)')
     const translateBefore = (await call('settings', 'get', { id: 'translate' })).value.enabled
     check(typeof translateBefore === 'boolean' && (await rowSwitch(page, 'translate')) === String(translateBefore), `自动翻译那一行的开关与后端那一格一致(此刻 ${translateBefore})`)
@@ -227,7 +299,7 @@ async function main() {
       check(true, `切一下:后端 enabled 变成 ${want},行上开关跟着翻`)
     }
 
-    process.stdout.write('\n[6/8] ③ 点进带设置的扩展:表单画出来,改一格读回来是新值\n')
+    process.stdout.write('\n[6/9] ③ 点进带设置的扩展:表单画出来,改一格读回来是新值\n')
     await clickIn(page, '[data-testid="extension-row"][data-extension-id="auto-title"] [data-testid="extension-open"]', '自动标题那一行')
     await waitFor('详情上屏', () => page.evaluate(() => document.querySelector('[data-testid="extension-detail"]')?.getAttribute('data-extension-id') === 'auto-title'), 10_000, 20)
     check((await focusedTestId(page)) === 'extension-back', '进详情:焦点在「‹ 扩展」那颗钮上')
@@ -256,7 +328,7 @@ async function main() {
     check(true, `项目线程表单里的开关切了:后端 wakeLeadOnBlocked ${wakeBefore} → ${!wakeBefore}`)
     await clickTestId(page, 'extension-back')
 
-    process.stdout.write('\n[7/8] ④ 连接器加一台、「调用前先问我」能切\n')
+    process.stdout.write('\n[7/9] ④ 连接器加一台、「调用前先问我」能切\n')
     await openSettingsPage(page, 'connectors')
     await waitFor('「添加连接器」能点(列表读到之前它是禁着的)', () => page.evaluate(() => document.querySelector('[data-testid="connectors-add"]')?.hasAttribute('disabled') === false), 10_000, 20)
     await clickTestId(page, 'connectors-add')
@@ -280,7 +352,7 @@ async function main() {
     await shot(page, '03-connectors')
     await axeSettings(page, '连接器')
 
-    process.stdout.write('\n[8/8] ⑤ 已授权页:删一条放过的命令、改回先问、新会话开关;⑥ 连接器删掉\n')
+    process.stdout.write('\n[8/9] ⑤ 已授权页:删一条放过的命令、改回先问、新会话开关;⑥ 连接器删掉\n')
     await openSettingsPage(page, 'permissions')
     const listed = await waitFor('放过的命令列出来', async () => {
       const value = await page.evaluate(() => ({
@@ -317,8 +389,44 @@ async function main() {
     check(!(await page.evaluate(() => Boolean(document.querySelector('[data-testid="connector-row"]')))), '删掉 → 行没了、设置里一台都不剩')
     await shot(page, '05-connectors-empty')
 
+    process.stdout.write('\n[9/9] ⑦ 窄档:面板 ≤560 宽时导航在上横滚、内容区在下占满;再宽照旧左右两栏\n')
+    await openSettingsPage(page, 'extensions')
+    for (const width of WIDE_PANEL_WIDTHS) {
+      const wide = await measureSettingsInHost(page, width)
+      check(sideBySideWideLayout(wide, width), `${width} 宽:导航定宽在左、内容区吃剩下的`, describeSettingsPanel(wide))
+    }
+    for (const width of NARROW_PANEL_WIDTHS) {
+      const narrow = await measureSettingsInHost(page, width)
+      await shot(page, `06-settings-${width}`)
+      check(stackedNarrowLayout(narrow, width), `${width} 宽:导航在上、内容区在下占满`, describeSettingsPanel(narrow))
+      check(narrow.navScrollsAcross, `${width} 宽:导航能横向滚`)
+      check(narrow.contentScrollsDown, `${width} 宽:表单页的内容区能滚`)
+    }
+    await openSettingsPage(page, 'models')
+    for (const width of WIDE_PANEL_WIDTHS) {
+      const wide = await measureSettingsInHost(page, width)
+      check(wide.layout === 'fill' && sideBySideWideLayout(wide, width), `${width} 宽:吃满高度的那一页同样在导航右边`, describeSettingsPanel(wide))
+    }
+    for (const width of NARROW_PANEL_WIDTHS) {
+      const narrow = await measureSettingsInHost(page, width)
+      await shot(page, `07-settings-fill-${width}`)
+      check(narrow.layout === 'fill' && stackedNarrowLayout(narrow, width), `${width} 宽:吃满高度的那一页同样在导航下面占满`, describeSettingsPanel(narrow))
+      check(narrow.descendantScrollsDown, `${width} 宽:吃满高度的那一页自己能滚`)
+    }
+    const pageIds = await settingsPageIds(page)
+    for (const width of NARROW_PANEL_WIDTHS) {
+      const blank = []
+      for (const id of pageIds) {
+        await openSettingsPage(page, id)
+        const narrow = await measureSettingsInHost(page, width)
+        if (!stackedNarrowLayout(narrow, width)) blank.push(`${id}:${describeSettingsPanel(narrow)}`)
+      }
+      check(blank.length === 0, `${width} 宽:导航里的 ${pageIds.length} 页内容区都占满`, blank.join(' | '))
+    }
+    await clearSettingsHostSize(page)
+
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
-    process.stdout.write(`\n[gate:next-settings] ok —— ${results.length} 条断言:扩展页列得出且没有服务商行、行上开关、详情表单写回、连接器增删与「先问我」、已授权三节都走新后端\n`)
+    process.stdout.write(`\n[gate:next-settings] ok —— ${results.length} 条断言:扩展页列得出且没有服务商行、行上开关、详情表单写回、连接器增删与「先问我」、已授权三节都走新后端、窄档内容区不塌\n`)
   } finally {
     await run.closeAll()
   }
