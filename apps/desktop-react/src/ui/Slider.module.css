@@ -61,7 +61,8 @@
 
 .slider:hover .knob,
 .slider:focus-visible .knob,
-.slider[data-sliding] .knob {
+.slider[data-sliding] .knob,
+.slider[data-knob='always'] .knob {
   transform: translateX(-50%) scale(1);
 }
 

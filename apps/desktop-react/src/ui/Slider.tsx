@@ -59,7 +59,10 @@ export function Slider({
   label,
   format,
   disabled = false,
+  knob = 'hover',
   testId,
+  onSlide,
+  onSlideCancel,
   onCommit,
 }: {
   /** 这一格的数。`undefined` = 读不到(整条画成停用)。 */
@@ -73,7 +76,10 @@ export function Slider({
   /** 数 → 说给读屏听的那句话(`aria-valuetext`)。缺席 = 只报数。 */
   format?: (value: number) => string
   disabled?: boolean
+  knob?: 'hover' | 'always'
   testId?: string
+  onSlide?: (value: number) => void
+  onSlideCancel?: () => void
   /** 落定。拖拽中**不叫** —— 每一帧发一次请求是把杆变成一台复读机。 */
   onCommit: (value: number) => void
 }) {
@@ -83,7 +89,10 @@ export function Slider({
   const last = useRef(0)
 
   const clamp = useCallback(
-    (raw: number) => Math.min(max, Math.max(min, Math.round(raw / step) * step)),
+    (raw: number) => {
+      const decimals = (String(step).split('.')[1] ?? '').length
+      return Math.min(max, Math.max(min, Number((Math.round(raw / step) * step).toFixed(decimals))))
+    },
     [min, max, step],
   )
 
@@ -118,12 +127,14 @@ export function Slider({
       const before = value
       last.current = valueAt(e.clientX, box)
       paint(last.current)
+      onSlide?.(last.current)
       setSliding(true)
 
       PointerTrack.open(el, e.pointerId, {
         move: (ev) => {
           last.current = valueAt(ev.clientX, box)
           paint(last.current)
+          onSlide?.(last.current)
         },
         end: () => {
           setSliding(false)
@@ -133,10 +144,11 @@ export function Slider({
           // 画回按下那一刻:活值与 props 那份此刻相等,屏幕上等于这一下没发生过。
           paint(before)
           setSliding(false)
+          onSlideCancel?.()
         },
       })
     },
-    [disabled, value, valueAt, paint, onCommit],
+    [disabled, value, valueAt, paint, onCommit, onSlide, onSlideCancel],
   )
 
   const known = value ?? min
@@ -158,6 +170,7 @@ export function Slider({
       aria-disabled={inert || undefined}
       aria-orientation="horizontal"
       data-sliding={sliding || undefined}
+      data-knob={knob}
       data-testid={testId}
       style={{ '--slider-fill': `${fill}%` } as React.CSSProperties}
       onPointerDown={onPointerDown}
