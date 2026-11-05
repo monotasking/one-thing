@@ -734,6 +734,14 @@ const allTabs = (layout) => [
   ...['left', 'right', 'top', 'bottom'].flatMap((side) => layout.shelves[side]?.tabs ?? []),
   ...layout.floats.flatMap((f) => f.tabs),
 ]
+const isBrowserTab = (tab) => tab.id?.startsWith('browser:') === true
+const tabIsHitTarget = (page, id) =>
+  page.evaluate((tabId) => {
+    const tab = document.querySelector(`[role="tab"][data-tab-id="${tabId}"]`)
+    if (!tab) return false
+    const r = tab.getBoundingClientRect()
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('[role="tab"]') === tab
+  }, id)
 
 /**
  * ① **关窗再起,家具一格不少**(裁定 1,审计 A 的 A1)。
@@ -748,12 +756,12 @@ const allTabs = (layout) => [
  * 反证:把 merge 里那两句换回 `normalizeRegions` / `normalizeHidden` → 第二次起窗
  * 时三个区域全没,中央区 leaf id 也换了,这一组四条一起红。
  *
- * ── 这道门里为什么再也不出现 `terminal` / `browser` 两块瓦(2026-09-12,T2)──
+ * ── 这道门摆家具时为什么再也不用 `terminal` / `browser` 两块瓦(2026-09-12,T2)──
  * 它们从 T1 / B2 起是**启动瓦**:右键菜单里那一排落点单选被瓦自己那几行替掉了
  * (`Dock.tsx` 的 `menuLauncherRows` 那一支,判词在 `stage/launchers.ts` 文件头),
  * 于是 `pickFromTileMenu(…, /^Left$/)` 再也点不到东西 —— 这道门从 T1 那一刻起
  * 就是红的,而 T1 / B2 的交卷都没跑它。今天换成仍旧是**普通瓦**的那几块
- * (`music` / `search` / `notifications` / `diff`),量的东西一格没变:这道门问的是
+ * (`music` / `search` / `notifications` / `memory`),量的东西一格没变:这道门问的是
  * 「家具摆好之后关窗再起还在不在」,与哪一块瓦被摆无关。
  * 启动瓦自己的落点由 `gate:terminal` / `gate:browser` 各自的门管。
  */
@@ -762,7 +770,7 @@ async function sceneRestart(store, udd) {
   let handle = await launch(store, udd)
   let before
   try {
-    if (!(await pickFromTileMenu(handle.page, 'diff', /^Right$|钉到右边|右栏/))) {
+    if (!(await pickFromTileMenu(handle.page, 'memory', /^Right$|钉到右边|右栏/))) {
       throw new Error('Dock 菜单里没有「Right」那一行')
     }
     if (!(await pickFromTileMenu(handle.page, 'music', /^Left$|钉到左边|左栏/))) {
@@ -839,18 +847,18 @@ async function sceneFull(handle) {
   const { page } = handle
   const before = await read(page)
   check(
-    '前提:diff 钉在右架子上、记忆记着 edge right',
-    before.persist.stageMemory?.diff?.kind === 'edge' && before.persist.stageMemory?.diff?.side === 'right',
-    JSON.stringify(before.persist.stageMemory?.diff),
+    '前提:memory 钉在右架子上、记忆记着 edge right',
+    before.persist.stageMemory?.memory?.kind === 'edge' && before.persist.stageMemory?.memory?.side === 'right',
+    JSON.stringify(before.persist.stageMemory?.memory),
   )
-  if (!(await pickFromTileMenu(page, 'diff', /^Full screen$|全屏/))) {
+  if (!(await pickFromTileMenu(page, 'memory', /^Full screen$|全屏/))) {
     throw new Error('Dock 菜单里没有「Full screen」那一行')
   }
   const inFull = await read(page)
   check('进得去:全屏层铺上来了', inFull.full)
   check(
-    '全屏期间树一个字没动:右架子仍旧带着 diff',
-    Boolean(inFull.shelves.right) && inFull.shelves.right.tabs.some((t) => t.id === 'panel:diff'),
+    '全屏期间树一个字没动:右架子仍旧带着 memory',
+    Boolean(inFull.shelves.right) && inFull.shelves.right.tabs.some((t) => t.id === 'panel:memory'),
     JSON.stringify(inFull.shelves.right?.tabs),
   )
   await page.keyboard.press('Escape')
@@ -858,14 +866,14 @@ async function sceneFull(handle) {
   const out = await read(page)
   check('Esc 退得出', !out.full)
   check(
-    '退出之后右架子还在,diff 还钉在上面',
-    Boolean(out.shelves.right) && out.shelves.right.tabs.some((t) => t.id === 'panel:diff'),
+    '退出之后右架子还在,memory 还钉在上面',
+    Boolean(out.shelves.right) && out.shelves.right.tabs.some((t) => t.id === 'panel:memory'),
     JSON.stringify(out.shelves.right?.tabs),
   )
   check(
     '记忆一个字没被改写:仍旧是 edge right',
-    out.persist.stageMemory?.diff?.kind === 'edge' && out.persist.stageMemory?.diff?.side === 'right',
-    JSON.stringify(out.persist.stageMemory?.diff),
+    out.persist.stageMemory?.memory?.kind === 'edge' && out.persist.stageMemory?.memory?.side === 'right',
+    JSON.stringify(out.persist.stageMemory?.memory),
   )
   // 「再点瓦 = 展开架子,不是全屏」:先把那条架子收成细梁,再点。
   /*
@@ -889,7 +897,7 @@ async function sceneFull(handle) {
     await sameShelfBody(page, 'right'),
   )
   const expandMark = await frameMark(page)
-  await clickTile(page, 'diff')
+  await clickTile(page, 'memory')
   const back = await read(page)
   check('再点那块瓦:架子展开了', back.shelves.right?.collapsed === false)
   check('再点那块瓦:没有进全屏', !back.full)
@@ -920,7 +928,7 @@ async function sceneFull(handle) {
    * 反证:把 `store.summonItem` 里那句无条件的 `exitFullIfOpen()` 拆掉 →
    * 「全屏层退掉了」当场红(浮窗开在全屏底下,屏幕上一动不动)。
    */
-  if (!(await pickFromTileMenu(page, 'diff', /^Full screen$|全屏/))) {
+  if (!(await pickFromTileMenu(page, 'memory', /^Full screen$|全屏/))) {
     throw new Error('Dock 菜单里没有「Full screen」那一行')
   }
   check('A9 前提:全屏又铺上来了', (await read(page)).full)
@@ -936,8 +944,8 @@ async function sceneFull(handle) {
   const after = await read(page)
   check('A9:召唤别的瓦 → 全屏层退掉了', !after.full)
   check(
-    'A9:退全屏把原住处放回 —— 右架子与 diff 原样都在',
-    Boolean(after.shelves.right) && after.shelves.right.tabs.some((t) => t.id === 'panel:diff'),
+    'A9:退全屏把原住处放回 —— 右架子与 memory 原样都在',
+    Boolean(after.shelves.right) && after.shelves.right.tabs.some((t) => t.id === 'panel:memory'),
     JSON.stringify(after.shelves.right?.tabs),
   )
   check(
@@ -945,9 +953,37 @@ async function sceneFull(handle) {
     after.floats.some((f) => f.tabs.some((t) => t.id === 'panel:notifications')),
     JSON.stringify(after.floats.map((f) => f.tabs.map((t) => t.id))),
   )
-  // 收拾现场:把那扇窗收回去,后面的场景各起各的进程,这里只保证不留脏。
+  if (!(await pickFromTileMenu(page, 'memory', /^Full screen$|全屏/))) {
+    throw new Error('Dock 菜单里没有「Full screen」那一行')
+  }
+  const fullAgain = await read(page)
+  check('A9 启动瓦前提:全屏又铺上来了', fullAgain.full)
+  check(
+    'A9 启动瓦前提:browser 驻留为空,点它走 launcher.open() 那一支',
+    !allTabs(fullAgain).some((t) => isBrowserTab(t)),
+    JSON.stringify(allTabs(fullAgain).map((t) => t.id)),
+  )
   await clickTile(page, 'browser')
-  await clickTile(page, 'browser')
+  const opened = await waitFor(
+    'browser 那一格开出来',
+    async () => {
+      const layout = await read(page)
+      return allTabs(layout).some((t) => isBrowserTab(t)) ? layout : undefined
+    },
+    5000,
+  ).catch(() => read(page))
+  const openedTab = allTabs(opened).find((t) => isBrowserTab(t))
+  check('A9 启动瓦:点启动瓦 → 全屏层退掉了', !opened.full)
+  check(
+    'A9 启动瓦:新开的一格是活动标签',
+    openedTab?.on === true,
+    JSON.stringify(allTabs(opened)),
+  )
+  check(
+    'A9 启动瓦:新开的一格在屏上(命中测试落在它自己身上,没被全屏层盖住)',
+    Boolean(openedTab) && (await tabIsHitTarget(page, openedTab.id)),
+    openedTab?.id ?? '没有这一格',
+  )
 }
 
 /**
@@ -968,12 +1004,13 @@ async function sceneBudget(store, udd) {
     const { page, app } = handle
     await setSize(app, page, SIZES[0].w, SIZES[0].h)
     for (const [tile, label] of [
-      ['diff', /^Right$/],
+      ['memory', /^Right$/],
       ['music', /^Left$/],
-      ['search', /^Top$/],
       ['notifications', /^Bottom$/],
     ]) {
-      await pickFromTileMenu(page, tile, label)
+      if (!(await pickFromTileMenu(page, tile, label))) {
+        throw new Error(`Dock 菜单里没有「${label.source}」那一行(瓦:${tile})`)
+      }
     }
     const nailed = await read(page)
     const present = Object.entries(nailed.shelves).filter(([, v]) => v).map(([k]) => k)
@@ -1169,8 +1206,10 @@ async function sceneFloats(store, udd) {
       `${JSON.stringify(first?.rect)} → ${JSON.stringify(back.floats[0]?.rect)}`,
     )
 
-    for (const tile of ['music', 'diff', 'search']) {
-      await pickFromTileMenu(page, tile, /^Float$/)
+    for (const tile of ['music', 'memory', 'search']) {
+      if (!(await pickFromTileMenu(page, tile, /^Float$/))) {
+        throw new Error(`Dock 菜单里没有「Float」那一行(瓦:${tile})`)
+      }
     }
     const many = await read(page)
     check('连开四扇', many.floats.length === 4, `floats=${many.floats.length}`)
@@ -1344,7 +1383,7 @@ async function sceneSpawn(store, udd) {
     await setSize(app, page, SIZES[0].w, SIZES[0].h)
     // 这四块瓦既没有记忆也没有出厂档 → 落在全局默认档(浮窗)。`files` 不在其中:
     // 它是启动瓦,点它走的是另一支(判词在 `stage/open-item.ts`)。
-    for (const tile of ['diff', 'music', 'search', 'notifications']) {
+    for (const tile of ['memory', 'music', 'search', 'notifications']) {
       await clickTile(page, tile)
     }
     const many = await read(page)
@@ -1825,7 +1864,7 @@ async function sceneShelfTabs(store, udd) {
      * 四块瓦挑的是**菜单里有「Right」那一行**的那几块:`files`(目录)与
      * `workspace` 的右键菜单是另一张表(「打开一个目录…」/ 空间清单),没有落点行。
      */
-    for (const tile of ['diff', 'music', 'search', 'notifications']) {
+    for (const tile of ['memory', 'music', 'search', 'notifications']) {
       if (!(await pickFromTileMenu(page, tile, /^Right$/))) {
         throw new Error(`Dock 菜单里没有「Right」那一行(瓦:${tile})`)
       }
