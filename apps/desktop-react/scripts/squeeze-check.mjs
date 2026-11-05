@@ -5,7 +5,7 @@
  * 律一(docs/design/react-shell-squeeze-rules-2026-08.md):一行里可伸缩的文本件
  * 必须**同时**有 `min-width: 0` 和一条截断策略;不承担伸缩的件一律 `flex: none`。
  *
- * 这个脚本只查其中最机械、也最常漏的那半句:**声明块里出现了 `flex: 1` /
+ * 律一这边只查其中最机械、也最常漏的那半句:**声明块里出现了 `flex: 1` /
  * `flex-grow`,同一个块里却没有 `min-width` / `min-height`**。
  * 为什么这半句值得单独立一条门:flex 项的 `min-width` 默认是 `auto` =
  * 「不许缩到 min-content 以下」。一个能拉伸却不能收缩的文本件,窄下来就会
@@ -73,12 +73,14 @@ function blocks(css, lineOffset = 0) {
   return out
 }
 
+const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ' '))
+
 export function findViolations() {
   const hits = []
   for (const file of walk(srcDir)) {
     const css = readFileSync(file, 'utf-8')
     // 注释里的示例代码不算数(本仓的 CSS 注释很长,里面常引用写法)。
-    const stripped = css.replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ' '))
+    const stripped = stripComments(css)
     for (const block of blocks(stripped, 1)) {
       if (!GROWS.test(block.body)) continue
       if (UNLOCKS.test(block.body)) continue
@@ -88,8 +90,70 @@ export function findViolations() {
   return hits.sort()
 }
 
+function subjectClasses(selector) {
+  return selector
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\((?:[^()]|\([^()]*\))*\)/g, '')
+    .split(',')
+    .filter((part) => !part.includes('::'))
+    .flatMap((part) => part.trim().split(/[\s>+~]+/).at(-1).match(/\.[\w-]+/g) ?? [])
+}
+
+function containerOwners(css) {
+  const owners = new Map()
+  for (const { selector, body } of blocks(css)) {
+    for (const [, longhand, value] of body.matchAll(/(?:^|[;\s])container(-name|-type)?\s*:\s*([^;]+)/g)) {
+      const text = value.trim()
+      if (text === 'none' || text === 'normal') continue
+      const names = longhand === '-type' ? [] : text.split('/')[0].trim().split(/\s+/)
+      for (const cls of subjectClasses(selector)) owners.set(cls, [...(owners.get(cls) ?? []), ...names])
+    }
+  }
+  return owners
+}
+
+function containerQueries(css) {
+  return [...css.matchAll(/@container\s*([^{]*)\{/g)].map((head) => {
+    const start = head.index + head[0].length
+    let end = start
+    for (let depth = 1; depth > 0 && end < css.length; end += 1) {
+      if (css[end] === '{') depth += 1
+      if (css[end] === '}') depth -= 1
+    }
+    return {
+      name: /^(?!not\b)[\w-]+(?=\s|$)/.exec(head[1].trim())?.[0],
+      body: css.slice(start, end - 1),
+      firstLine: css.slice(0, start).split('\n').length,
+    }
+  })
+}
+
+export function selfContainerQueriesIn(source) {
+  const css = stripComments(source)
+  const owners = containerOwners(css)
+  const hits = []
+  for (const { name, body, firstLine } of containerQueries(css)) {
+    for (const { selector, line } of blocks(body, firstLine)) {
+      const own = subjectClasses(selector).find((cls) => owners.get(cls) && (!name || owners.get(cls).includes(name)))
+      if (own) hits.push(`${line} @container${name ? ` ${name}` : ''} ${own}`)
+    }
+  }
+  return hits
+}
+
+export function findSelfContainerQueries() {
+  return walk(srcDir)
+    .flatMap((file) =>
+      selfContainerQueriesIn(readFileSync(file, 'utf-8')).map((hit) => `${path.relative(appRoot, file)}:${hit}`),
+    )
+    .sort()
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const hits = findViolations()
   for (const hit of hits) console.log(hit)
   console.log(`\n[squeeze-check] ${hits.length} 条:flex 会拉伸、却没解开收缩下界`)
+  const selfQueries = findSelfContainerQueries()
+  for (const hit of selfQueries) console.log(hit)
+  console.log(`[squeeze-check] ${selfQueries.length} 条:@container 选中了容器自己`)
 }
