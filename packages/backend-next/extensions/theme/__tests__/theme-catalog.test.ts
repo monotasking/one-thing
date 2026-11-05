@@ -38,3 +38,9 @@ describe('主题的明暗档', () => {
     expect(themeHasMode(findBuiltinTheme('github-light')!, 'dark')).toBe(false)
   })
 })
+
+describe('架子在浅色档不另起一档', () => {
+  it.each(BUILTIN_THEMES.filter((theme) => themeHasMode(theme, 'light')).map((theme) => theme.id))('%s 跟卡片同色', (id) => {
+    expect(themeVariables(findBuiltinTheme(id)!, 'light')['--role-shelf']).toBeUndefined()
+  })
+})

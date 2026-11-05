@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface-1);
+  background: var(--surface-shelf);
   border: 0 solid var(--line-1);
 }
 

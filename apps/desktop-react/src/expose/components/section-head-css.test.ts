@@ -99,4 +99,10 @@ describe('节头当普通 item 用', () => {
       expect(blocks[0], host).toMatch(new RegExp(`background:\\s*var\\(--surface-${n}\\)`))
     }
   })
+
+  it('架子的外壳与身子是同一层面,收起后的细梁不会多出一档底色', () => {
+    const css = read('../../components/EdgeShelf.module.css')
+    expect(css).toMatch(/\.shelf \{[^}]*background:\s*var\(--surface-shelf\)/)
+    expect(css).toMatch(/\.body \{[^}]*background:\s*var\(--surface-shelf\)/)
+  })
 })

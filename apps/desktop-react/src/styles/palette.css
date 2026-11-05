@@ -6,7 +6,7 @@
   --surface-1: #f3f3f1;
   --surface-2: #ffffff;
   --surface-3: #ffffff;
-  --surface-shelf: #f3f3f1;
+  --surface-shelf: var(--surface-2);
   --surface-thumb: #ffffff;
 
   --text-1: #1a1a18;

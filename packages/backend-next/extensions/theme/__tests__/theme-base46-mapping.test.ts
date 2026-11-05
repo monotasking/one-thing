@@ -29,10 +29,13 @@ describe.each(BASE46_LIGHT)('$id 的浅色档', (expected) => {
     expect(role('canvas')).toBe(expected.black)
     expect(role('card')).toBe(expected.black)
     expect(role('inset')).toBe(expected.darkerBlack)
-    expect(role('shelf')).toBe(expected.darkerBlack)
     expect(role('raised')).toBe(expected.black2)
     expect(role('strip')).toBe(expected.black2)
     expect(role('line')).toBe(expected.line)
+  })
+
+  it('架子不另起一档,跟卡片同色', () => {
+    expect(variables['--role-shelf']).toBeUndefined()
   })
 
   it('主题文件自己的页面与侧栏映射和角色表说同一句话', () => {

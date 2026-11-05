@@ -6,8 +6,8 @@
 
 ## 四条规矩
 
-1. **越浮越亮,两档同一个方向**:侧栏 < 画布 < 卡片 ≤ 浮层。层次靠明度和一条细线,不靠把卡片压暗。
-2. **内容是主角,外框退后**:画布接近白但不刺眼,侧栏再退一档;中性色几乎不带色相(chroma 很低),颜色只留给有意义的东西。
+1. **越浮越亮,两档同一个方向**:画布 < 卡片 ≤ 浮层。层次靠明度和一条细线,不靠把卡片压暗。架子在浅色档与卡片同色,在 Onething 的深色档比画布再退一档(见「架子的底色」)。
+2. **内容是主角**:画布接近白但不刺眼;中性色几乎不带色相(chroma 很低),颜色只留给有意义的东西。
 3. **颜色有含义才出现**:强调色只给主操作、选中、焦点、链接;四种状态色各管一种状态;文字层次只靠四档中性墨。
 4. **对比度由测试判,不靠眼睛**:`packages/backend-next/extensions/theme/__tests__/theme-onething.test.ts` 钉住方向、四档字和强调色、状态色压在每一层面及其悬停底上不低于 4.5。
 
@@ -15,7 +15,7 @@
 
 | token | 含义 | 浅色 | 深色 |
 | --- | --- | --- | --- |
-| `--surface-shelf` | 侧栏 | `#F3F3F1` | `#121211` |
+| `--surface-shelf` | 架子(左、右、下三条边),含红绿灯那一行 | 同 `--surface-2` | `#121211` |
 | `--surface-1` | 内嵌:代码块、diff、终端 | `#F3F3F1` | `#121211` |
 | `--surface-0` | 画布:聊天区、设置页身子 | `#FAFAF8` | `#181817` |
 | `--surface-2` | 卡片:工具卡、设置卡、对话框、菜单 | `#FFFFFF` | `#20201F` |
@@ -38,7 +38,7 @@
 
 ## 新拆出来的 token
 
-- `--surface-shelf`:从前侧栏与卡片共用 `--surface-2`,卡片要亮、侧栏要退,两件事没法用一格说。
+- `--surface-shelf`:架子铺什么底。主题角色表不带 `shelf` 时就是 `--surface-2`,今天只有 Onething 的深色档带。
 - `--surface-thumb`:深色下卡片比槽暗,选中项不能再借卡片色。
 - 角色表多了 `ink3`、`line2`、`warn`、`info`、`scrim`。带角色表的主题里 `--text-3` 从前只能与 `--text-2` 同值;`--warn` / `--info` 从前主题管不到,深色下也是浅色的值;`--scrim` 从前是墨 40%,深色下成了一层发白的雾。
 
@@ -46,12 +46,12 @@
 
 内置主题不走 Lua,`theme.bg` 是手写的映射表。拿 NvChad base46 v3.0 的同名主题一比,Flexoki 差得最远:页面用了作者的边框色 `#E6E4D9`(base46 是 `#FFFCF0`),再被管线兑墨压到侧栏 `#D8D6CC`,浮层到 `#C2C0B8`,所以整屏发灰。Gruvbox Light 的底色饱和度与 base46 相同,怪在另外两处:青色强调 10% 叠在黄底上成了橄榄,管线兑墨又算出 `#EDE3BA` 贴着主题自己的 `#EBDBB2`。
 
-两套都改成角色表,值取自 base46,不经管线的面层护栏。映射规则与旧后端 `base46ShellRoles` 相同,另加 `shelf` 让侧栏也用 `darker_black`:
+两套都改成角色表,值取自 base46,不经管线的面层护栏。映射规则与旧后端 `base46ShellRoles` 相同:
 
 | 角色 | base46 | Flexoki 浅色 | Gruvbox Light |
 | --- | --- | --- | --- |
 | `canvas` / `card` | `black` | `#FFFCF0` | `#F2E5BC` |
-| `inset` / `shelf` | `darker_black` | `#F7F4E9` | `#E8DBB2` |
+| `inset` | `darker_black` | `#F7F4E9` | `#E8DBB2` |
 | `raised` / `strip` | `black2` | `#F2EFE4` | `#E3D6AD` |
 | `line` | `line` | `#D6D4CA` | `#DED1A8` |
 
@@ -62,6 +62,14 @@
 - **选中色 `selTint`**(`#1C1B1A` / `#282828`,两套调色板里最深的墨):base46 的选中不用强调色(`CursorLine` 与 `TelescopeSelection` 是 `black2`,`NvimTreeCursorLine` 是 `black`),只差一档面层。壳里 `--st-sel` 要在每一层面上都成立,所以用墨的 10% / 16% 叠加代替,色相留在底色上。
 
 深色档一个值都没变,`flexoki:dark` 的金样照旧;`gruvbox-light:dark` 的金样跟着定义变了,但这套主题没有深色档,选不到它。守卫在 `packages/backend-next/extensions/theme/__tests__/theme-base46-mapping.test.ts`。其余带 base46 版本的浅色主题还没有这样改。
+
+## 架子的底色(2026-11-05)
+
+11-02 把架子从 `--surface-2` 拆成更暗的 `--surface-shelf`,用户在亮色下报红绿灯那一行与右架子发灰。真机离屏量 Flexoki 浅色:架子 `#F7F4E9`,画布与卡片 `#FFFCF0`;下架子同样。这一拆还留了第二个毛病:架子里的面板(文件面板这类)自己铺 `--surface-2`,于是檐一截、身子一截,两档底色。
+
+所以 Flexoki、Gruvbox Light、Onething 的浅色档都去掉 `shelf`,架子回到卡片色,与其余主题的取法相同。架子的外壳 `.shelf` 也改读 `--surface-shelf`,收起后那条细梁与展开时同色,这一格在深色档也生效。`inset` 不动,代码块、表头这些内嵌面仍然比纸退一档。守卫:`theme-catalog.test.ts` 判每套主题的浅色档都不带 `shelf`,`section-head-css.test.ts` 判外壳与身子读同一格。
+
+**没动的**:输入框等 `raised` 面在 Flexoki 与 Gruvbox Light 的浅色档仍比画布暗(`#F2EFE4` / `#E3D6AD`,取自 base46 的 `black2`);终端内容区在所有浅色主题下都是 `palette.css` 写死的 `#ffffff`,不跟主题。
 
 ## 落在哪
 
