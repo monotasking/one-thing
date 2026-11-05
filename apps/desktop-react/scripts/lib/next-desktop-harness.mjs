@@ -355,14 +355,14 @@ export async function rowsShown(page, ids) {
 
 /**
  * 这一格在新会话列表里露没露出来(S4-b 笔 5):两种模式(聊天 / 编程)各一张列表、都常驻 DOM,不在场的那一张
- * 带 `inert`。要找的那一行在另一种模式里时,点一下另一格模式(人会这么点)再看。答 `shown` / `switching` / `absent`。
+ * 没有 `data-shown`。要找的那一行在另一种模式里时,点一下另一格模式(人会这么点)再看。答 `shown` / `switching` / `absent`。
  * 旧树没有模式两格,行也从不在 `inert` 里 —— 恒答 `shown` 或 `absent`。
  */
 export async function revealInSessionList(page, testId) {
   return page.evaluate((id) => {
     const el = document.querySelector(`[data-testid="${id}"]`)
     if (!el) return 'absent'
-    if (!el.closest('[inert]')) return 'shown'
+    if (!el.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])')) return 'shown'
     const other = document.querySelector('[data-testid="session-mode-tabs"] [role="radio"][aria-checked="false"]')
     if (!other) return 'absent'
     other.click()

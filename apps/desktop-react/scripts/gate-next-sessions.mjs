@@ -133,12 +133,12 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(shotsDir, `${name}.png`) })
 }
 
-/** 屏上那张列表此刻的样子:模式、各节(头 + 行)、哪一行选中。只读看得见的那一张(不在 inert 里的)。 */
+/** 屏上那张列表此刻的样子:模式、各节(头 + 行)、哪一行选中。只读看得见的那一张(带 `data-shown` 的)。 */
 const readList = (page) =>
   page.evaluate(() => {
     const root = document.querySelector('[data-testid="session-sidebar"]')
     if (!root) return null
-    const list = [...root.querySelectorAll('[data-testid^="session-sidebar-list-"]')].find((el) => !el.closest('[inert]') && !el.hasAttribute('inert'))
+    const list = [...root.querySelectorAll('[data-testid^="session-sidebar-list-"]')].find((el) => !el.closest('[inert]') && el.hasAttribute('data-shown'))
     const sections = [...(list?.querySelectorAll('[data-section-id]') ?? [])].map((head) => {
       const section = head.parentElement
       const rows = [...(section?.querySelectorAll('[role="treeitem"][data-session-id]') ?? [])].map((row) => ({
@@ -208,7 +208,7 @@ const measureLead = (page) =>
     const clip = shelf.getBoundingClientRect()
     const round = (n) => Math.round(n * 10) / 10
     const visible = (el) => {
-      if (el.closest('[inert]')) return false
+      if (el.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])')) return false
       const st = getComputedStyle(el)
       const r = el.getBoundingClientRect()
       return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.top >= clip.top && r.bottom <= clip.bottom
@@ -254,7 +254,7 @@ const measureLead = (page) =>
 const measureRowRhythm = (page) =>
   page.evaluate(() => {
     const round = (n) => Math.round(n * 10) / 10
-    const list = [...document.querySelectorAll('[data-testid^="session-sidebar-list-"]')].find((el) => !el.hasAttribute('inert'))
+    const list = [...document.querySelectorAll('[data-testid^="session-sidebar-list-"]')].find((el) => el.hasAttribute('data-shown'))
     const groups = [...(list?.querySelectorAll('[role="group"]') ?? [])]
     const heights = []
     const gaps = []
@@ -340,7 +340,7 @@ const readGroupHead = (page, dir) =>
 /** 用 CDP 把(看不见的)指针挪到一个元素正中,读悬停提示;挪开。 */
 async function tooltipOf(page, selector) {
   const box = await page.evaluate((sel) => {
-    const el = [...document.querySelectorAll(sel)].find((one) => !one.closest('[inert]') && one.getBoundingClientRect().width > 0)
+    const el = [...document.querySelectorAll(sel)].find((one) => !one.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])') && one.getBoundingClientRect().width > 0)
     if (!el) return null
     const r = el.getBoundingClientRect()
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }

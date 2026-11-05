@@ -52,6 +52,17 @@ function fakeBackend(cards: SidebarCard[], dirs: string[]) {
   } satisfies SessionSidebarBackend
 }
 
+function spyOnRowTops() {
+  let reads = 0
+  const spy = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(this: HTMLElement) {
+    reads += 1
+    const tree = this.closest('[role="tree"]')
+    const rows = tree ? [...tree.querySelectorAll('[data-session-id]')] : []
+    return rows.indexOf(this) * 28
+  })
+  return { count: () => reads, restore: () => spy.mockRestore() }
+}
+
 const CARDS = [
   card('chat-a', { title: '聊天甲' }),
   card('code-1', { kind: 'coding', workdir: '/w/alpha', title: '编程一' }),
@@ -76,18 +87,50 @@ describe('SessionSidebar', () => {
     expect(backend.watchSpace).toHaveBeenCalledWith('default')
   })
 
-  it('两种模式的列表都常驻;切模式只翻显隐(不在场的那张 inert)', () => {
+  it('两种模式的列表都常驻;切模式只翻显隐', () => {
     render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
     const chat = screen.getByTestId('session-sidebar-list-chat')
     const coding = screen.getByTestId('session-sidebar-list-coding')
     expect(chat.hasAttribute('data-shown')).toBe(true)
-    expect(coding.hasAttribute('inert')).toBe(true)
+    expect(coding.hasAttribute('data-shown')).toBe(false)
     const row = screen.getByTestId('session-row-code-1')
     act(() => void fireEvent.click(screen.getByRole('radio', { name: /编程|Code/ })))
     expect(coding.hasAttribute('data-shown')).toBe(true)
-    expect(chat.hasAttribute('inert')).toBe(true)
+    expect(chat.hasAttribute('data-shown')).toBe(false)
     // 切换不重挂行(同一个 DOM 节点)。
     expect(screen.getByTestId('session-row-code-1')).toBe(row)
+  })
+
+  it('切模式不碰两张列表的 inert,也不读行的位置', () => {
+    const backend = fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])
+    render(<SessionSidebar backend={backend} />)
+    const chat = screen.getByTestId('session-sidebar-list-chat')
+    const coding = screen.getByTestId('session-sidebar-list-coding')
+    const reads = spyOnRowTops()
+    act(() => void fireEvent.click(screen.getByRole('radio', { name: /编程|Code/ })))
+    act(() => void fireEvent.click(screen.getByRole('radio', { name: /聊天|Chat/ })))
+    expect(reads.count()).toBe(0)
+    expect(chat.hasAttribute('inert')).toBe(false)
+    expect(coding.hasAttribute('inert')).toBe(false)
+    reads.restore()
+  })
+
+  it('列表顺序变了才量行的位置,挪了位的行从旧位置滑过去', () => {
+    const older = card('older', { updatedAt: now - 5000, createdAt: now - 5000 })
+    const newer = card('newer', { updatedAt: now - 1000 })
+    const backend = fakeBackend([older, newer], [])
+    const reads = spyOnRowTops()
+    render(<SessionSidebar backend={backend} />)
+    const before = reads.count()
+    expect(before).toBeGreaterThan(0)
+    act(() => backend.store.setState({ error: 'x' }))
+    expect(reads.count()).toBe(before)
+    const bumped = { ...older, updatedAt: now }
+    act(() => backend.store.setState({ error: null, cards: new Map([[newer.id, newer], [bumped.id, bumped]]) }))
+    expect(reads.count()).toBeGreaterThan(before)
+    expect(screen.getByTestId('session-row-newer').style.transform).toBe('translateY(-28px)')
+    expect(screen.getByTestId('session-row-older').style.transform).toBe('translateY(28px)')
+    reads.restore()
   })
 
   it('编程模式:「项目」一节在最上、项目不进目录组;组里置顶的图钉在组首、提示符;项目念「项目」且没有 ⋯;线程不进;空目录组只有组头', () => {

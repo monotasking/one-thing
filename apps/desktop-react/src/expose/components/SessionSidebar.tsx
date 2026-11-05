@@ -57,6 +57,7 @@ import { SessionActionsMenu } from './SessionActionsMenu'
 import { SessionModeTabs } from './SessionModeTabs'
 import { SessionRow } from './SessionRow'
 import { createSidebarActions } from './session-sidebar-actions'
+import { useWarmHiddenList } from './session-sidebar-warm-list'
 import { formatRelativeTime } from './session-time'
 import tree from './SessionTree.module.css'
 import s from './SessionSidebar.module.css'
@@ -77,7 +78,7 @@ import s from './SessionSidebar.module.css'
  *
  * ── 三张状态表 ──────────────────────────────────────────────────────────
  *  ① 生命周期:随会话总览这块瓦挂载(左架子 / 浮窗 / 舞台同一件,`ExposeView` 是唯一入口);挂上就叫数据层起
- *     (幂等)并盯当前空间。**两种模式的列表都常驻**,切模式只翻显隐(`content-visibility: hidden` + `inert`),
+ *     (幂等)并盯当前空间。**两种模式的列表都常驻**,切模式只翻显隐(`content-visibility: hidden`),
  *     所以切换当帧、各自的滚动位置留着;卸载只在这块瓦关掉时。
  *  ② UI 生命状态:首载(第一页还没回来,一行「正在读会话…」)/ 有了第一页就上屏、其余页空闲时补(行集增长
  *     不触发滚动)/ 空(聊天:还没有聊天;编程:没有项目也没有目录;没有项目时「项目」那一节整节不出;空目录组
@@ -111,6 +112,8 @@ const LIGHT_LABEL: Readonly<Record<ProjectLight, MessageKey>> = {
 }
 
 const noop = () => undefined
+
+const nodeOrderKey = (nodes: readonly SidebarNode[]) => nodes.map((node) => node.id).join('\u0000')
 
 /** 功能行行尾那一小格:这条命令此刻真绑着的键(用户改过绑就跟着变;解绑了就不画 —— 画一个按不出来的键是在说谎)。 */
 function useComboHint(command: CommandId) {
@@ -252,36 +255,11 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
 
   /* ── 键盘 ──────────────────────────────────────────────────────────── */
 
-  const nodes = useMemo(() => visibleNodes(mode, chat, projects, coding, collapsed), [mode, chat, projects, coding, collapsed])
-  /*
-   * **收起态的指纹**(2026-10-27,用户:「组收起来之后 active 的颜色还在那儿」)。
-   *
-   * 选中那块膜的定位挂在 `useLayoutEffect([selectedId, treeRef])` 上 —— 收起一个组
-   * 不改 `selectedId`、也不换 `treeRef`,所以那一格**根本不会重跑**,膜就留在原处:
-   * 底下的行已经不在了,颜色却还挂在屏幕上,压到下一个组上。
-   * 把「哪些组收着」揉成一个字符串递下去,收起 / 展开都会让 effect 重算一次。
-   */
-  const collapseKey = useMemo(
-    () => Object.entries(collapsed).filter(([, v]) => v).map(([k]) => k).sort().join('|'),
-    [collapsed],
-  )
-  /*
-   * **列表顺序的指纹**(2026-10-27,用户:发一条消息之后组跑到上面,「active 在哪儿放着
-   * 呢」)。选中那块膜的定位只认 `selectedId` / 折叠态 —— 而**重排**这两样一个都不改:
-   * 行被挪到别的 y 坐标上,膜还钉在旧的 y 上,于是它挂在一条不相干的会话旁边。
-   *
-   * 顺序一变就重算一次。`selectedId` 没变、只是位置变了,这正是之前所有「膜不跟」的
-   * bug 的同一个根:**effect 的依赖里没有「布局变了」这件事**。
-   */
-  const listOrderKey = useMemo(
-    () =>
-      [chat, projects, coding]
-        .flatMap((part) =>
-          Array.isArray(part) ? part.flatMap((p) => ('rows' in p ? p.rows.map((r) => r.id) : [])) : [],
-        )
-        .join('|'),
-    [chat, projects, coding],
-  )
+  const chatNodes = useMemo(() => visibleNodes('chat', chat, projects, coding, collapsed), [chat, projects, coding, collapsed])
+  const codingNodes = useMemo(() => visibleNodes('coding', chat, projects, coding, collapsed), [chat, projects, coding, collapsed])
+  const nodes = mode === 'chat' ? chatNodes : codingNodes
+  const chatOrderKey = useMemo(() => nodeOrderKey(chatNodes), [chatNodes])
+  const codingOrderKey = useMemo(() => nodeOrderKey(codingNodes), [codingNodes])
   const activeTree = mode === 'chat' ? chatTreeRef : codingTreeRef
   const keyboardActive = focusVisible && activeId !== null ? activeId : null
   const activeNode = keyboardActive === null ? null : (nodes.find((node) => node.id === keyboardActive) ?? null)
@@ -593,9 +571,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               mode="chat"
               shown={mode === 'chat'}
               treeRef={chatTreeRef}
-              selectedId={selectedId}
-              collapseKey={collapseKey}
-              orderKey={listOrderKey}
+              orderKey={chatOrderKey}
               activeId={mode === 'chat' ? keyboardActive : null}
               onPointerOver={onTreePointerOver}
               label={t('sessionSidebar.modeChat')}
@@ -620,9 +596,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
               mode="coding"
               shown={mode === 'coding'}
               treeRef={codingTreeRef}
-              selectedId={selectedId}
-              collapseKey={collapseKey}
-              orderKey={listOrderKey}
+              orderKey={codingOrderKey}
               activeId={mode === 'coding' ? keyboardActive : null}
               onPointerOver={onTreePointerOver}
               label={t('sessionSidebar.modeCoding')}
@@ -759,15 +733,13 @@ function SidebarRetract() {
 /* ── 一种模式的那棵树 ──────────────────────────────────────────────────── */
 
 /**
- * 一种模式的列表(滚动容器 + `role="tree"`)。两种都常驻:不在场的那一种 `content-visibility: hidden` + `inert`
+ * 一种模式的列表(滚动容器 + `role="tree"`)。两种都常驻:不在场的那一种 `content-visibility: hidden`
  * (不画、不进无障碍树、不收焦点、滚动位置留着),切模式就是翻这一格。
  */
 function SidebarTree({
   mode,
   shown,
   treeRef,
-  selectedId,
-  collapseKey,
   orderKey,
   activeId,
   label,
@@ -777,11 +749,6 @@ function SidebarTree({
   mode: SidebarMode
   shown: boolean
   treeRef: RefObject<HTMLDivElement | null>
-  /** 当前会话(那行 `aria-selected`),选中那块膜的落点。 */
-  selectedId: string | null
-  /** 收起态的指纹;它一变就要重新给选中那块膜定位(行可能已经不在了)。 */
-  collapseKey: string
-  /** 列表顺序的指纹;它一变(发消息重排、新建、删除)就要重新给选中那块膜定位。 */
   orderKey: string
   activeId: string | null
   label: string
@@ -789,6 +756,8 @@ function SidebarTree({
   children: ReactNode
 }) {
   const activeDom = activeId === null ? undefined : isHeadId(activeId) ? `expose-section-${activeId}` : `expose-row-${activeId}`
+  const listRef = useRef<HTMLDivElement>(null)
+  useWarmHiddenList(listRef, shown, orderKey)
   /*
    * ── 两块薄膜(2026-10-27)────────────────────────────────────────────────
    *  · `hoverVeil` 跟指针跑:一块 28px 高的底从上一行**滑**到下一行(160ms),
@@ -897,7 +866,7 @@ function SidebarTree({
       )
     }
     prevTops.current = next
-  })
+  }, [orderKey, treeRef])
 
   /*
    * hover 那块膜的落点。**已选中的那条不叠 hover 底**(2026-10-27 用户):
@@ -938,10 +907,10 @@ function SidebarTree({
 
   return (
     <div
+      ref={listRef}
       className={`${tree.scroll} ${s.list}`}
       data-testid={`session-sidebar-list-${mode}`}
       data-shown={shown ? '' : undefined}
-      inert={!shown}
     >
       <div
         ref={treeRef}

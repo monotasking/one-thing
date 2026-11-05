@@ -124,6 +124,10 @@ function itemsOf(container: HTMLElement, selector: string): HTMLElement[] {
   )
 }
 
+function writeTabIndexIfChanged(el: HTMLElement, value: 0 | -1): void {
+  if (el.getAttribute('tabindex') !== String(value)) el.tabIndex = value
+}
+
 function currentIndexOf(items: HTMLElement[]): number {
   const active = typeof document === 'undefined' ? null : document.activeElement
   const focused = items.findIndex((el) => el === active)
@@ -150,7 +154,7 @@ export function useRoving(ref: RefObject<HTMLElement | null>, options: RovingOpt
     const items = itemsOf(container, itemSelector)
     const current = currentIndexOf(items)
     items.forEach((el, i) => {
-      el.tabIndex = i === current ? 0 : -1
+      writeTabIndexIfChanged(el, i === current ? 0 : -1)
     })
 
     const onKeyDown = (e: KeyboardEvent) => {

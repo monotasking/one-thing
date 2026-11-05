@@ -857,14 +857,12 @@ function renderTable(r) {
 const LIST_BUDGET = { modeSwitchMs: 16, scrollLongFrameMs: 50 }
 const LIST_TRANSITIONAL = {
   /*
-   * dev 档,10-25 三趟(负载 13–50、窗在 120Hz 主屏、帧间隔中位 8.3ms):切模式最慢 33 / 35 / 26ms(第三趟是节那一层只拿
-   * 落在自己节里的 id 之后:13 / 21 / 24 / 22 / 26 / 21ms);prod 同一份代码最慢 11–14ms(五趟里一趟负载尖峰下 24ms,
-   * 重跑 14ms);滚动两档都达标(最长帧 dev 17 / prod 18ms)。dev 的 React 比 prod 贵三四倍,切模式那一下的同步提交在 dev
-   * 上越过了一帧。
+   * dev 档,11-05 三趟(负载 5–9、窗在 120Hz 主屏、帧间隔中位 8.3ms):切模式最慢 30.8 / 21.1 / 22.5ms;prod 同一份代码
+   * 最慢 9.3 / 9.1 / 9.4ms;滚动两档都达标。dev 的 React 比 prod 贵三四倍,切模式那一下的同步提交在 dev 上越过了一帧。
    */
   dev: {
     modeSwitchMs: {
-      reading: '三趟最慢 33 / 35 / 26ms(prod 最慢 11–14ms)',
+      reading: '三趟最慢 30.8 / 21.1 / 22.5ms(prod 最慢 9.3 / 9.1 / 9.4ms)',
       exit: '切模式那一下只翻两张列表的显隐与模式两格(列表那两棵子树整棵跳过重渲)之后,dev 量到 ≤ 16ms 删行',
     },
   },

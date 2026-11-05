@@ -99,8 +99,8 @@
 }
 
 /* ── 两张列表叠在一格里 ────────────────────────────────────────────────────
- * 两种模式的列表都常驻(切换当帧、滚动位置各自留着):同一格里叠着,不在场的那一张不画、不接指针
- * (`inert` 由组件给:不进无障碍树、不收焦点)。`content-visibility: hidden` 保着它的排版状态,
+ * 两种模式的列表都常驻(切换当帧、滚动位置各自留着):同一格里叠着,不在场的那一张不画、不接指针、
+ * 不进无障碍树、不收焦点。`content-visibility: hidden` 保着它的排版状态,
  * 翻回来不重排、不丢滚动位置 —— 与架子「收起 ≠ 关闭」同一手。 */
 .lists {
   flex: 1 1 auto;
@@ -158,7 +158,12 @@
 
 .list:not([data-shown]) {
   content-visibility: hidden;
+  visibility: hidden;
   pointer-events: none;
+}
+
+.list[data-warming]:not([data-shown]) {
+  content-visibility: visible;
 }
 
 /* ── 选目录那一问 ──────────────────────────────────────────────────────── */

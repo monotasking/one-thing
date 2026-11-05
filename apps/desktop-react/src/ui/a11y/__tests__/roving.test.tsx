@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useReducer, useRef } from 'react'
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { nextRovingIndex, useRoving } from '../roving'
@@ -20,6 +20,26 @@ function Group({ axis }: { axis: 'horizontal' | 'vertical' }) {
           {label}
         </button>
       ))}
+    </div>
+  )
+}
+
+function RerenderableGroup() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [, rerender] = useReducer((value: number) => value + 1, 0)
+  useRoving(ref, { axis: 'horizontal' })
+  return (
+    <div>
+      <button type="button" onClick={rerender}>
+        重渲
+      </button>
+      <div ref={ref} data-testid="group">
+        {['一', '二'].map((label) => (
+          <button key={label} type="button" data-roving-item>
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -57,6 +77,21 @@ describe('nextRovingIndex', () => {
 })
 
 describe('useRoving', () => {
+  it('重渲时 tabIndex 没变就不写:写焦点元素的 tabindex 会让浏览器同步排版', async () => {
+    render(<RerenderableGroup />)
+    const group = screen.getByTestId('group')
+    const writes: MutationRecord[] = []
+    const observer = new MutationObserver((records) => writes.push(...records))
+    observer.observe(group, { subtree: true, attributes: true, attributeFilter: ['tabindex'] })
+    fireEvent.click(screen.getByText('重渲'))
+    await Promise.resolve()
+    writes.push(...observer.takeRecords())
+    observer.disconnect()
+    expect(writes).toEqual([])
+    expect(screen.getByText('一').tabIndex).toBe(0)
+    expect(screen.getByText('二').tabIndex).toBe(-1)
+  })
+
   it('整组一个 Tab 位,初始落在 aria-selected 的那一项上', () => {
     render(<Group axis="horizontal" />)
     expect(tabIndexes()).toEqual([-1, 0, -1])
