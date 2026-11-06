@@ -8,8 +8,9 @@ import type { SessionSummary } from '../../expose/types'
 import { t } from '../../i18n'
 import { settleBackendKind } from '../../platform/backend-kind'
 import { fileQueryOf, refreshChangesOf, resetChangesSource, statusQuery, useChangesLive, useFileLive } from '../changes-source'
+import type { SidebarCard } from '../sessions-sidebar'
 import { useSessionsSource } from '../sessions-source'
-import { changedFileOf, headTextOf, NextChangesBackend, statusViewOf, type NextChangesFeed } from './changes-next'
+import { changedFileOf, headTextOf, NextChangesBackend, sidebarSessionFor, statusViewOf, type NextChangesFeed } from './changes-next'
 import { connectNext, resetNextConnection } from './next-connection'
 import { nextStream, type NextReadyListener, type NextSignalListener } from './next-stream'
 
@@ -213,6 +214,24 @@ describe('watch:什么时候旧了', () => {
     expect(stale).toEqual(['/repo', null])
     off()
     expect(feed.listeners()).toBe(0)
+  })
+})
+
+describe('sidebarSessionFor:会话列表第一页里没有这个目录时,到新会话列表的全表里找', () => {
+  const card = (id: string, workdir: string | null) => ({ id, workdir }) as SidebarCard
+
+  it('交出工作目录就是这个目录的那条会话', () => {
+    const cards = new Map([
+      ['c1', card('c1', null)],
+      ['c2', card('c2', '/repo/b')],
+      ['c3', card('c3', '/repo/a')],
+    ])
+    expect(sidebarSessionFor(cards, '/repo/a')).toBe('c3')
+  })
+
+  it('没有用这个目录的会话、或新会话列表还没起来时答 undefined', () => {
+    expect(sidebarSessionFor(new Map([['c1', card('c1', '/repo/b')]]), '/repo/a')).toBeUndefined()
+    expect(sidebarSessionFor(undefined, '/repo/a')).toBeUndefined()
   })
 })
 

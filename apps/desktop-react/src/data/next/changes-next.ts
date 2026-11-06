@@ -10,6 +10,7 @@ import { workspaceContract, type WorkspaceContract } from '@onething/contract/wo
 import { t } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import type { ChangesBackend } from '../changes-backend'
+import type { SidebarCard } from '../sessions-sidebar'
 import type { GitChangedFile, GitFileStatus, GitFileText, GitFileView, GitStatusView } from '../changes-source'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
@@ -20,7 +21,7 @@ import { nextStream, type NextStream } from './next-stream'
  * `git` 摆成旧的那几个形(`GitStatusView` / `GitFileView`):
  *
  *  · **按会话问**:契约的工作目录按会话定,而改动面一格的键是**工作目录**。这一格交给哪条会话:环境会话的工作目录就是
- *    它就用环境会话,否则会话列表里第一条工作目录是它的;一条都没有答「没有用这个目录的会话」;
+ *    它就用环境会话,否则会话列表里第一条工作目录是它的,再没有就在新会话列表的全表里找;一条都没有答「没有用这个目录的会话」;
  *  · **status** → 每次都 `refresh: true`(面板问的永远是此刻的盘,与旧后端每读一次跑一次 git 同一个口径;一轮结束时
  *    后端自己已经刷过,再刷一次也只是一次 `git status`)。契约列整个仓库,`workdir` 是会话工作目录相对仓库根的那一段
  *    —— 只留那一段下面的(与旧后端按 pathspec 列同一个口径),`scope` 照实交。一行的状态与旧后端同一条取法:有冲突是
@@ -48,15 +49,25 @@ export interface NextChangesDeps {
 }
 
 /**
- * 缺省的那一问:环境会话优先,再看会话列表。**两只模块都是用到时才取**(动态 import)—— 这只文件经 `changes-source`
+ * 缺省的那一问:环境会话优先,再看会话列表,最后看新会话列表的全表。**三只模块都是用到时才取**(动态 import)—— 这只文件经 `changes-source`
  * 很早就被 import,而先于会话列表去求值 `sessions-source` 会撞 `expose/store` 那条 TDZ(判词在 `data/backends.ts`)。
  */
 async function sessionForWorkdir(workdir: string): Promise<string | undefined> {
-  const [{ useSessionsSource }, { useExposeStore }] = await Promise.all([import('../sessions-source'), import('../../expose/store')])
+  const [{ useSessionsSource }, { useExposeStore }, { sessionSidebar }] = await Promise.all([
+    import('../sessions-source'),
+    import('../../expose/store'),
+    import('../sessions-sidebar'),
+  ])
   const sessions = useSessionsSource.getState().sessions
   const env = useExposeStore.getState().envSessionId
   if (env && sessions.find((session) => session.id === env)?.projectId === workdir) return env
-  return sessions.find((session) => session.projectId === workdir)?.id
+  return sessions.find((session) => session.projectId === workdir)?.id ?? sidebarSessionFor(sessionSidebar()?.store.getState().cards, workdir)
+}
+
+export function sidebarSessionFor(cards: ReadonlyMap<string, SidebarCard> | undefined, workdir: string): string | undefined {
+  if (!cards) return undefined
+  for (const card of cards.values()) if (card.workdir === workdir) return card.id
+  return undefined
 }
 
 const DEFAULT_DEPS: NextChangesDeps = {
