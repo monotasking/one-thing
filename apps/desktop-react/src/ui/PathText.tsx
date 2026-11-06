@@ -37,6 +37,7 @@ interface PathTextProps {
   layout?: 'inline' | 'stacked'
   /** 这条路径指的是目录:stacked 时名字行带尾随 `/`。 */
   dir?: boolean
+  keepSegments?: boolean
 }
 
 /**
@@ -91,9 +92,22 @@ function withBreaks(text: string) {
   ))
 }
 
-export function PathText({ path, home, layout = 'inline', dir = false }: PathTextProps) {
+function keptSegments(text: string) {
+  const parts = text.split('/')
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      <span className={s.segment}>
+        {part}
+        {i < parts.length - 1 && '/'}
+      </span>
+      <wbr />
+    </Fragment>
+  ))
+}
+
+export function PathText({ path, home, layout = 'inline', dir = false, keepSegments = false }: PathTextProps) {
   const shown = abbreviateHome(path, home)
-  if (layout === 'inline') return <>{withBreaks(shown)}</>
+  if (layout === 'inline') return <>{keepSegments ? keptSegments(shown) : withBreaks(shown)}</>
   const split = splitPath(shown)
   // 目录的名字带回尾巴上那个斜杠 —— 屏幕上「b/」与「b」是两件东西。
   const name = dir ? `${split.name}/` : split.name

@@ -23,3 +23,8 @@
   display: block;
   opacity: 0.72;
 }
+
+.segment {
+  display: inline-block;
+  max-width: 100%;
+}

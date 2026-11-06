@@ -103,6 +103,7 @@
   --elev-ctl: 0 1px 2px 0 light-dark(rgba(26, 26, 24, 0.05), rgba(0, 0, 0, 0.3));
   --elev-pop: 0 4px 6px -1px light-dark(rgba(26, 26, 24, 0.1), rgba(0, 0, 0, 0.4)), 0 2px 4px -2px light-dark(rgba(26, 26, 24, 0.1), rgba(0, 0, 0, 0.4));
   --elev-modal: none;
+  --elev-float: inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.07)), 0 1px 2px light-dark(rgba(26, 26, 24, 0.06), rgba(0, 0, 0, 0.35)), 0 8px 20px -6px light-dark(rgba(26, 26, 24, 0.16), rgba(0, 0, 0, 0.5)), 0 24px 56px -12px light-dark(rgba(26, 26, 24, 0.26), rgba(0, 0, 0, 0.65));
   --pop-line: color-mix(in srgb, var(--text-1) 10%, transparent);
   --modal-scrim: rgba(0, 0, 0, 0.1);
   --state-disabled-o: 0.5;
@@ -777,6 +778,8 @@
    *   --sidebar-row-gap        行与行之间零间隙(悬停底色首尾相接 —— 用户点名「两块高亮之间间隔太大」)
    *   --sidebar-nav-pad-top / --sidebar-nav-pad-bottom  功能行那一组上离檐、下离第一节(样例页 2 / 6)
    */
+  --session-preview-w: 400px;
+  --float-enter-scale: 0.97;
   --sidebar-row-h: 28px;
   --sidebar-row-gap: 0px;
   --sidebar-nav-pad-top: 2px;
