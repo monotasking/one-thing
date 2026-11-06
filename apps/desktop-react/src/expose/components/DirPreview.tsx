@@ -112,7 +112,7 @@ function DirPreviewCard({ dir, recent, anchor, onEnter, onLeave }: DirPreviewFac
             {canRunClientActions() && <OpenButton dir={dir} />}
           </div>
           <div className={s.path} data-testid="dir-preview-path">
-            <PathText path={dir} home={home} />
+            <PathText path={dir} home={home} keepSegments />
           </div>
         </div>
         {recent && (
