@@ -10,6 +10,7 @@ export function backendRoutes(backend: Backend, onShutdownRequested: (() => void
     pid: process.pid,
     startedAt: backend.startedAt,
     storeRoot: backend.storage.root,
+    sessionsRoot: backend.storage.pathOf('sessions'),
     extensions: backend.host.list(),
     contracts: backend.http.contracts().map((contract) => contract.id),
   }))

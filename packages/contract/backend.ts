@@ -30,6 +30,7 @@ export const backendContract = defineContract('backend', `后端进程本身:状
         pid: z.number(),
         startedAt: z.number(),
         storeRoot: z.string(),
+        sessionsRoot: z.string(),
         extensions: z.array(extensionRowSchema),
         contracts: z.array(z.string()),
       }),
