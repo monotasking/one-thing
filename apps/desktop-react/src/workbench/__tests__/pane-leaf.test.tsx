@@ -189,11 +189,10 @@ describe('一格一檐:叶檐就是 tab 条', () => {
     expect(chrome.getAttribute('data-single')).toBeNull()
   })
 
-  it('单 tab 的悬停不许抹掉它的脸(2026-09-14 报障:只有一格时 hover 与檐同色)', () => {
-    // jsdom 不算 CSS Module 的层叠,这条只能读源文本:活动 tab 的底是它的「选中」,
-    // 从前那条 `[data-single] [role=tab]:hover { background: transparent }` 特异性压过活动态,
-    // 悬上去整格沉进檐里。判词在 LeafStrip.module.css 那一节。
+  it('单 tab 不画标签的底,静止与悬停一个样', () => {
     const css = readFileSync(resolve(__dirname, '../LeafStrip.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.chrome\[data-single\]\s*\{[^}]*--tab-soft-on-face:\s*transparent;/)
+    expect(css).toMatch(/\.chrome\[data-single\]\s*\{[^}]*--tab-soft-hover-face:\s*transparent;/)
     expect(css).not.toMatch(/\[data-single\][^{]*:hover\s*\{/)
     // `soft` 档的格在檐里**垂直居中**(中线 = 顶栏中线;连体那条「贴底」前提随 joined 退役)。
     expect(css).toMatch(/\.tabs\s*\{[^}]*align-items:\s*center;/)
