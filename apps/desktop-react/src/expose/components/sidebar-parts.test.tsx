@@ -75,18 +75,17 @@ describe('SectionHead:箭头紧跟名字 / 动作常显 / 悬停提示', () => {
     expect(head.querySelector('[data-section-caret]')).toBe(caret)
   })
 
-  it('actionsShown 落成一格属性;tip 给了悬停出提示', () => {
-    vi.useFakeTimers()
-    try {
-      render(<SectionHead {...base} expanded actionsShown tip="/w/a" />)
-      const head = screen.getByTestId('expose-section-dir:/w/a')
-      expect(head.hasAttribute('data-actions-shown')).toBe(true)
-      fireEvent.mouseEnter(head)
-      act(() => void vi.advanceTimersByTime(400))
-      expect(screen.getByRole('tooltip').textContent).toBe('/w/a')
-    } finally {
-      vi.useRealTimers()
-    }
+  it('actionsShown 落成一格属性;指针进出组头时把组头的矩形交给悬停回调,不再自己画提示', () => {
+    const onHoverStart = vi.fn()
+    const onHoverEnd = vi.fn()
+    render(<SectionHead {...base} expanded actionsShown onHoverStart={onHoverStart} onHoverEnd={onHoverEnd} />)
+    const head = screen.getByTestId('expose-section-dir:/w/a')
+    expect(head.hasAttribute('data-actions-shown')).toBe(true)
+    fireEvent.pointerEnter(head)
+    expect(onHoverStart).toHaveBeenCalledWith(head.getBoundingClientRect())
+    fireEvent.pointerLeave(head)
+    expect(onHoverEnd).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 })
 

@@ -143,6 +143,7 @@ import {
   Calendar,
   Smile,
   Calculator,
+  Clock,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -381,5 +382,6 @@ export {
   /* 10-26 输入框的权限药丸:先问我 / 直接动手。 */
   ShieldCheck,
   ShieldOff,
+  Clock,
 }
 export type { LucideIcon }

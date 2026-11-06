@@ -353,6 +353,31 @@ async function tooltipOf(page, selector) {
   return text
 }
 
+async function dirPreviewOf(page, dir) {
+  const box = await page.evaluate((d) => {
+    const el = [...document.querySelectorAll(`[data-section-id="dir:${d}"]`)].find((one) => !one.closest('[inert]') && one.getBoundingClientRect().width > 0)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }, dir)
+  if (!box) throw new Error(`组头不在:${dir}`)
+  await page.mouse.move(box.x, box.y)
+  const card = await waitFor(`「${dir}」的目录预览卡`, () => page.evaluate(() => {
+    const el = document.querySelector('[data-testid="dir-preview"]')
+    if (!el || el.querySelector('[data-pending]')) return null
+    return {
+      label: el.getAttribute('aria-label'),
+      path: el.querySelector('[data-testid="dir-preview-path"]')?.textContent ?? null,
+      recent: el.querySelector('[data-testid="dir-preview-recent"]')?.textContent ?? '',
+      branch: el.querySelector('[data-testid="dir-preview-branch"]')?.textContent ?? null,
+      open: Boolean(el.querySelector('[data-testid="dir-preview-open"]')),
+    }
+  }), 3000, 20)
+  await page.mouse.move(1, 1)
+  await waitFor('目录预览卡收起', () => page.evaluate(() => !document.querySelector('[data-testid="dir-preview"]')), 3000, 20)
+  return card
+}
+
 async function main() {
   const run = createGateRun()
   try {
@@ -544,8 +569,11 @@ async function main() {
     check(!headCollapsed.caretPointsDown && Math.abs(headCollapsed.gap - CARET_GAP) <= 0.5, `收起:箭头常显、朝右,仍紧跟组名(${headCollapsed.gap})`)
     await page.evaluate((id) => document.querySelector(`[data-section-id="dir:${id}"]`)?.click(), dirA)
     await waitFor('alpha 展开回来', async () => (await readGroupHead(page, dirA))?.expanded, 5000, 20)
-    const tipHead = await tooltipOf(page, `[data-section-id="dir:${dirA}"]`)
-    check(tipHead === dirA, `组头悬停出完整路径(${tipHead})`)
+    const cardHead = await dirPreviewOf(page, dirA)
+    check(
+      cardHead.label === path.basename(dirA) && cardHead.path === dirA && cardHead.recent.includes('编程 · 三') && !cardHead.branch,
+      `组头悬停浮出目录预览卡:目录名、完整路径、组里最近那条会话;不是仓库就没有分支那一行(${JSON.stringify(cardHead)})`,
+    )
     const tipProject = await tooltipOf(page, `[data-testid="session-row-${project}"]`)
     check(tipProject === dirB, `项目那一行悬停出它的完整工作目录(${tipProject})`)
     await clickTestId(page, `session-row-${codeA1}`)

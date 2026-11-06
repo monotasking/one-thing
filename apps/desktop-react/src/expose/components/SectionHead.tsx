@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from '../../components/icons'
 import { StatusDot } from '../../ui/StatusDot'
-import { Tooltip } from '../../ui/Tooltip'
 import { MONTH_KEYS, type SectionLabel } from '../sections'
 import { useT } from '../../i18n'
 import s from './SectionHead.module.css'
@@ -53,7 +52,8 @@ export function SectionHead({
   onMenu,
   caret = 'end',
   actionsShown,
-  tip,
+  onHoverStart,
+  onHoverEnd,
 }: {
   /** 分节 id(`pinned` / `today` / `month:2026-08` …)。DOM id 与 testid 都由它拼。 */
   id: string
@@ -74,7 +74,7 @@ export function SectionHead({
   /** 右键 = 与 ⋯ 同一张表(动作单产地);不给就不接右键。 */
   onMenu?: (sectionId: string, point: { x: number; y: number }) => void
   /*
-   * ── 10-25 方案一侧栏的目录组头加的三格,同样全是可选 ──────────────────────────────────────────
+   * ── 10-25 方案一侧栏的目录组头加的几格,同样全是可选 ──────────────────────────────────────────
    */
   /**
    * 折叠箭头在哪:`end` = 行尾(缺省,旧树与聊天节);`after-label` = 紧跟在名字后面一小格(方案一的目录组头:
@@ -83,8 +83,8 @@ export function SectionHead({
   caret?: 'end' | 'after-label'
   /** 动作组常显(空目录组的 +:组头上不然什么提示都没有)。 */
   actionsShown?: boolean
-  /** 悬停提示(目录组头:完整路径 —— 组头只写目录名,同名目录靠它分)。 */
-  tip?: string
+  onHoverStart?: (rect: DOMRect) => void
+  onHoverEnd?: () => void
 }) {
   const t = useT()
   const text =
@@ -137,6 +137,8 @@ export function SectionHead({
       data-caret={caret === 'after-label' ? 'after-label' : undefined}
       data-actions-shown={actionsShown ? '' : undefined}
       onClick={() => onToggle(id)}
+      onPointerEnter={onHoverStart ? (e) => onHoverStart(e.currentTarget.getBoundingClientRect()) : undefined}
+      onPointerLeave={onHoverEnd}
       onContextMenu={
         onMenu
           ? (e) => {
@@ -178,5 +180,5 @@ export function SectionHead({
       )}
     </div>
   )
-  return tip ? <Tooltip content={tip}>{head}</Tooltip> : head
+  return head
 }

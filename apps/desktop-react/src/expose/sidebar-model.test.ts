@@ -8,6 +8,7 @@ import {
   dirHeadOf,
   dirsByRecentUse,
   isHeadId,
+  latestRowOf,
   matchesQuery,
   orderDirs,
   projectLight,
@@ -188,6 +189,19 @@ describe('projectRows —— 编程模式最上面那一节「项目」', () => 
 
   it('筛选按标题', () => {
     expect(ids(projectRows(cards, { spaceId: 'default', query: 'p-n', threads: NO_THREADS }))).toEqual(['p-new'])
+  })
+})
+
+describe('latestRowOf —— 目录组里最近的一条会话', () => {
+  it('按最近活动挑,不取第一行,因为置顶的排在最前面', () => {
+    const pinned = { id: 'p', card: card('p', { pinned: true }), at: at(20), light: null }
+    const fresh = { id: 'f', card: card('f'), at: at(24, 15), light: null }
+    const older = { id: 'o', card: card('o'), at: at(23), light: null }
+    expect(latestRowOf([pinned, fresh, older])?.id).toBe('f')
+  })
+
+  it('空目录组答 null', () => {
+    expect(latestRowOf([])).toBeNull()
   })
 })
 

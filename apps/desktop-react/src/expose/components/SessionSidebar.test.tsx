@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
+import { resetChangesSource } from '../../data/changes-source'
+import { configureGitPort } from '../../data/git-port'
 import type { SessionSidebarBackend, SessionSidebarState, SidebarCard, SidebarOutcome } from '../../data/sessions-sidebar'
 import { useSessionSidebarUi } from '../sidebar-store'
 import { useExposeStore } from '../store'
 import { ExposeView } from './ExposeView'
+import { PREVIEW_DELAY_MS } from './SessionPreview'
 import { SessionSidebar } from './SessionSidebar'
 
 /**
@@ -111,6 +114,34 @@ describe('SessionSidebar', () => {
     expect(screen.getByTestId('dir-head-new-/w/empty')).toBeTruthy()
     expect(coding.querySelector('[data-testid^="dir-head-menu-"]')).toBeNull()
     expect(coding.querySelector('[data-testid^="session-row-action-"]')).toBeNull()
+  })
+
+  it('目录组头悬停一会儿浮出目录预览卡,带组里最近的会话;空目录组的卡没有那一行;开着右键菜单时卡收起', () => {
+    vi.useFakeTimers()
+    configureGitPort({ ready: async () => undefined, read: async () => ({ kind: 'ok', value: { repo: false } }) as never })
+    try {
+      useSessionSidebarUi.setState({ mode: 'coding' })
+      render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+      act(() => void vi.advanceTimersByTime(1000))
+      const head = screen.getByTestId('expose-section-dir:/w/alpha')
+      fireEvent.pointerEnter(head)
+      expect(screen.queryByTestId('dir-preview')).toBeNull()
+      act(() => void vi.advanceTimersByTime(PREVIEW_DELAY_MS))
+      expect(screen.getByTestId('dir-preview').getAttribute('aria-label')).toBe('alpha')
+      expect(screen.getByTestId('dir-preview-recent').textContent).toContain('编程二')
+      fireEvent.contextMenu(head, { clientX: 10, clientY: 10 })
+      expect(screen.queryByTestId('dir-preview')).toBeNull()
+      act(() => void vi.advanceTimersByTime(1000))
+      const empty = screen.getByTestId('expose-section-dir:/w/empty')
+      fireEvent.pointerEnter(empty)
+      act(() => void vi.advanceTimersByTime(PREVIEW_DELAY_MS))
+      expect(screen.getByTestId('dir-preview').getAttribute('aria-label')).toBe('empty')
+      expect(screen.queryByTestId('dir-preview-recent')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      configureGitPort(undefined)
+      resetChangesSource()
+    }
   })
 
   it('功能行:聊天模式「新聊天」、没有「添加工作目录」;编程模式「新会话」开一张先问目录的菜单', () => {

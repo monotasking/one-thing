@@ -241,6 +241,12 @@ export function codingGroups(
   return groups
 }
 
+export function latestRowOf(rows: readonly SidebarRow[]): SidebarRow | null {
+  let latest: SidebarRow | null = null
+  for (const row of rows) if (latest === null || row.at > latest.at) latest = row
+  return latest
+}
+
 /**
  * 编程模式「新会话」那张菜单里目录的先后:**按最近用过排**(样例页)—— 这个目录里最近一条普通编程会话的活动,
  * 没有会话的按它进清单 / 最近活动的时刻;同一时刻按路径。只排清单上的目录。

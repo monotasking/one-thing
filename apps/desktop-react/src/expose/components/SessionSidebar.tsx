@@ -30,6 +30,7 @@ import {
   dirHeadOf,
   dirsByRecentUse,
   isHeadId,
+  latestRowOf,
   orderDirs,
   projectRows,
   PROJECTS_HEAD_ID,
@@ -47,6 +48,7 @@ import {
 import { useSessionSidebarUi } from '../sidebar-store'
 import { useExposeStore } from '../store'
 import { CodingDirDialog } from './CodingDirDialog'
+import { DirPreview } from './DirPreview'
 import { NavFilter, NavRow } from './NavRows'
 import { AutoFocusSearch, ListErrorLine } from './Overview'
 import { usePreviewHover } from './preview-hover'
@@ -1077,11 +1079,13 @@ const DirGroupView = memo(function DirGroupView({
   const headId = dirHeadId(group.dir)
   const head = dirHeadOf(group.dir)
   const empty = group.rows.length === 0
+  const hover = usePreviewHover(headActive)
+  const recent = hover.anchor ? latestRowOf(group.rows) : null
   return (
     <div className={tree.section} data-dir={group.dir}>
       {/*
        * 组头(方案一):名字用节头的样子从 14 起笔,箭头紧跟名字一小格,右端一枚 +(悬停才出;空组常显 —— 不然空组头
-       * 上什么提示都没有)。完整路径在悬停提示里(组头只写目录名,同名目录靠它分);目录的动作表走右键 / ⇧F10。
+       * 上什么提示都没有)。完整路径在悬停预览卡里(组头只写目录名,同名目录靠它分);目录的动作表走右键 / ⇧F10。
        */}
       <SectionHead
         id={headId}
@@ -1091,7 +1095,8 @@ const DirGroupView = memo(function DirGroupView({
         onToggle={onToggle}
         caret="after-label"
         actionsShown={empty}
-        tip={group.dir}
+        onHoverStart={hover.onHoverStart}
+        onHoverEnd={hover.onHoverEnd}
         menuOpen={menuOpen}
         onMenu={(_id, point) => onMenu(group.dir, point)}
         actions={
@@ -1110,6 +1115,15 @@ const DirGroupView = memo(function DirGroupView({
         <div className={tree.group} role="group" aria-labelledby={`expose-section-${headId}`}>
           {group.rows.map((row) => rowViewOf(row, false, hands, flags))}
         </div>
+      )}
+      {!menuOpen && (
+        <DirPreview
+          dir={group.dir}
+          recent={recent ? { title: titleOf(recent.card, t), time: formatRelativeTime(rowTimeLabel(recent.at, flags.now, false), t) } : null}
+          anchor={hover.anchor}
+          onEnter={hover.onPreviewEnter}
+          onLeave={hover.onHoverEnd}
+        />
       )}
     </div>
   )
