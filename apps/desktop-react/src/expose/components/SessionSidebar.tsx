@@ -6,7 +6,7 @@ import { usePanelVisibility } from '../../content/visibility'
 import { sessionRefOf } from '../../content/session-ref'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
 import { refreshSessionStatuses, usePresenceOf } from '../../data/session-status'
-import { PREVIEW_DELAY_MS, SessionPreview } from './SessionPreview'
+import { SessionPreview } from './SessionPreview'
 import type { SessionSidebarBackend, SidebarCard } from '../../data/sessions-sidebar'
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
@@ -49,6 +49,7 @@ import { useExposeStore } from '../store'
 import { CodingDirDialog } from './CodingDirDialog'
 import { NavFilter, NavRow } from './NavRows'
 import { AutoFocusSearch, ListErrorLine } from './Overview'
+import { usePreviewHover } from './preview-hover'
 import { SectionHead } from './SectionHead'
 import { SessionActionsMenu } from './SessionActionsMenu'
 import { SessionModeTabs } from './SessionModeTabs'
@@ -1252,72 +1253,7 @@ const SidebarRowView = memo(function SidebarRowView({
    * (`data/session-presence`),**一个钩子只订这一条会话那一格**,不订整张表。
    */
   const presence = usePresenceOf(card.id)
-  /*
-   * **悬停预览卡**(2026-10-26):指针停 400ms 才弹 —— 一路划过列表不该放烟花。
-   * 状态住在这一行里(它本来就是一个 memo 组件),弹与收只重渲这一行。
-   */
-  const [anchor, setAnchor] = useState<DOMRect | null>(null)
-  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /*
-   * **切会话之后的一段静默期**(2026-10-27)。只清 `anchor` 不够:点击会把指针重新落回
-   * 这一行(列表重渲、行位移都会再触发一次 `pointerenter`),400ms 后卡片自己又冒出来 ——
-   * 用户看到的就是「点了它还在」。所以在切换之后压一小段,期间 `onHoverStart` 直接不理。
-   * 500ms 比 PREVIEW_DELAY_MS(400)长一档:把「刚切完就重新弹」这一轮整个盖住。
-   */
-  const hoverSuppressedUntil = useRef(0)
-  const onHoverStart = useCallback((rect: DOMRect) => {
-    if (Date.now() < hoverSuppressedUntil.current) return
-    if (previewTimer.current) clearTimeout(previewTimer.current)
-    previewTimer.current = setTimeout(() => setAnchor(rect), PREVIEW_DELAY_MS)
-  }, [])
-  /*
-   * **离开行不立刻收**(2026-10-26):指针要从行走到卡片上,那 10px 的空隙里必然会先
-   * 触发一次「行 leave」。所以收起推迟 180ms —— 指针若进了卡片或桥,下面那两口会把它
-   * 取消掉;没进,180ms 后它自己消失(与「扫过一行不该弹卡片」同一条节奏)。
-   */
-  const onHoverEnd = useCallback(() => {
-    if (previewTimer.current) clearTimeout(previewTimer.current)
-    previewTimer.current = setTimeout(() => setAnchor(null), 180)
-  }, [])
-  /*
-   * **切换会话 = 收起预览卡**(2026-10-27,用户:「当我在切换 session 的时候,也要把这个
-   * session preview 给关掉」)。
-   *
-   * 为什么光靠 hover 收不住:指针停在 A 那一行不动,但焦点已经跳到 B —— A 的 preview
-   * 仍钉在屏幕上,而它描述的那条会话已经不是你在看的那条了。`active` 一变(不管是这一行
-   * 被选中还是被取消选中)就把卡片收掉。
-   *
-   * 不担心「刚点开又弹回来」:指针没动就不会再触发 `onHoverStart`,那 400ms 的定时器
-   * 不会重排。
-   */
-  /*
-   * **全局收卡信号**(2026-10-27)。两个来源都归到这里:
-   *  · `active` —— 键盘位换了(`⌘1/⌘2`、上下键),或这一行自己被选中/取消;
-   *  · `previewCloseToken` —— `enterRow` 等任何「换会话」的入口。
-   * 收的同时压一小段静默期:点击会让指针重新落回行上,不压就是「刚收起又弹出来」。
-   */
-  const closeToken = useSessionSidebarUi((st) => st.previewCloseToken)
-  useEffect(() => {
-    hoverSuppressedUntil.current = Date.now() + 500
-    if (previewTimer.current) {
-      clearTimeout(previewTimer.current)
-      previewTimer.current = null
-    }
-    setAnchor(null)
-  }, [active, closeToken])
-
-  const onPreviewEnter = useCallback(() => {
-    if (previewTimer.current) {
-      clearTimeout(previewTimer.current)
-      previewTimer.current = null
-    }
-  }, [])
-  useEffect(
-    () => () => {
-      if (previewTimer.current) clearTimeout(previewTimer.current)
-    },
-    [],
-  )
+  const { anchor, onHoverStart, onHoverEnd, onPreviewEnter } = usePreviewHover(active)
   return (
     <>
     <SessionRow
