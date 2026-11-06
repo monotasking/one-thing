@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
+import { PREVIEW_DELAY_MS } from '../../components/motion'
 import { resetChangesSource } from '../../data/changes-source'
 import { configureGitPort } from '../../data/git-port'
 import type { SessionSidebarBackend, SessionSidebarState, SidebarCard, SidebarOutcome } from '../../data/sessions-sidebar'
 import { useSessionSidebarUi } from '../sidebar-store'
 import { useExposeStore } from '../store'
 import { ExposeView } from './ExposeView'
-import { PREVIEW_DELAY_MS } from './SessionPreview'
 import { SessionSidebar } from './SessionSidebar'
 
 /**

@@ -1,37 +1,10 @@
 .preview {
-  position: fixed;
-  z-index: var(--z-dropdown);
+  composes: float from './preview-float.module.css';
   width: var(--session-preview-w);
-  border: var(--bw-1) solid var(--pop-line);
-  border-radius: var(--r-3);
-  background: var(--surface-2);
-  box-shadow: var(--elev-float);
-  color: var(--text-2);
-  font-size: var(--fs-meta);
-  pointer-events: auto;
-  transition:
-    opacity var(--dur-enter) var(--ease-out),
-    transform var(--dur-enter) var(--ease-out);
-}
-
-@starting-style {
-  .preview {
-    opacity: 0;
-    transform: scale(var(--float-enter-scale));
-  }
-}
-
-.preview[data-closing] {
-  opacity: 0;
-  transform: scale(var(--float-enter-scale));
-  pointer-events: none;
-  transition-duration: var(--dur-exit);
 }
 
 .bridge {
-  position: fixed;
-  z-index: var(--z-dropdown);
-  pointer-events: auto;
+  composes: bridge from './preview-float.module.css';
 }
 
 .head {

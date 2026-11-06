@@ -295,5 +295,6 @@ export const MUSIC_SPIN_DOWN_MS = 1600 // --dur-music-spin-down:靠惯性停下�
 export const MUSIC_LOGIN_POLL_MS = 2_500
 
 
+export const PREVIEW_DELAY_MS = 400
 export const PREVIEW_LEAVE_GRACE_MS = 180
 export const PREVIEW_REOPEN_QUIET_MS = 500

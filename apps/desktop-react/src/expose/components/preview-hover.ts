@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PREVIEW_LEAVE_GRACE_MS, PREVIEW_REOPEN_QUIET_MS } from '../../components/motion'
+import { EXIT_MS_BY_TIER, PREVIEW_DELAY_MS, PREVIEW_LEAVE_GRACE_MS, PREVIEW_REOPEN_QUIET_MS, currentMotionTier } from '../../components/motion'
 import { useSessionSidebarUi } from '../sidebar-store'
-import { PREVIEW_DELAY_MS } from './SessionPreview'
 
 export interface PreviewHover {
   readonly anchor: DOMRect | null
@@ -38,4 +37,33 @@ export function usePreviewHover(active: boolean): PreviewHover {
   }, [active, closeToken, cancel])
   useEffect(() => cancel, [cancel])
   return { anchor, onHoverStart, onHoverEnd, onPreviewEnter: cancel }
+}
+
+export interface PreviewAnchor {
+  readonly anchor: DOMRect | null
+  readonly closing: boolean
+}
+
+export function usePreviewAnchor(anchor: DOMRect | null): PreviewAnchor {
+  const [scrolledAway, setScrolledAway] = useState<DOMRect | null>(null)
+  const live = anchor !== null && anchor !== scrolledAway ? anchor : null
+  const [held, setHeld] = useState(live)
+
+  useEffect(() => {
+    if (live !== null) {
+      setHeld(live)
+      return
+    }
+    const timer = setTimeout(() => setHeld(null), EXIT_MS_BY_TIER[currentMotionTier()])
+    return () => clearTimeout(timer)
+  }, [live])
+
+  useEffect(() => {
+    if (!anchor) return
+    const hide = () => setScrolledAway(anchor)
+    window.addEventListener('scroll', hide, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', hide, { capture: true })
+  }, [anchor])
+
+  return { anchor: live ?? held, closing: live === null }
 }

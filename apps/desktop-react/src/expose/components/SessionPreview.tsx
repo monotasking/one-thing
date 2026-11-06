@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Folder } from '../../components/icons'
-import { COPY_FEEDBACK_MS, EXIT_MS_BY_TIER, currentMotionTier } from '../../components/motion'
+import { COPY_FEEDBACK_MS } from '../../components/motion'
 import type { ChatSourceState } from '../../data/chat-backend'
 import { chatSources, useChatSourceOf } from '../../data/chat-source'
 import { useHomeDir } from '../../data/home-dir'
@@ -19,9 +19,8 @@ import { ButtonBase } from '../../ui/ButtonBase'
 import { PathText, abbreviateHome } from '../../ui/PathText'
 import { Tooltip } from '../../ui/Tooltip'
 import { dirHeadOf } from '../sidebar-model'
+import { usePreviewAnchor } from './preview-hover'
 import s from './SessionPreview.module.css'
-
-export const PREVIEW_DELAY_MS = 400
 
 const KIND_LABEL = {
   chat: 'sessionPreview.kindChat',
@@ -133,19 +132,6 @@ function SessionFolderButton({ path, home }: { path: string; home: string | null
       </Button>
     </Tooltip>
   )
-}
-
-function useHeldAnchor(anchor: DOMRect | null): DOMRect | null {
-  const [held, setHeld] = useState(anchor)
-  useEffect(() => {
-    if (anchor !== null) {
-      setHeld(anchor)
-      return
-    }
-    const timer = setTimeout(() => setHeld(null), EXIT_MS_BY_TIER[currentMotionTier()])
-    return () => clearTimeout(timer)
-  }, [anchor])
-  return anchor ?? held
 }
 
 interface PreviewPlacement {
@@ -278,17 +264,7 @@ function PreviewCard({ card, presence, time, onEnter, onLeave, anchor, closing }
 }
 
 export function SessionPreview({ anchor, ...facts }: PreviewFacts & { anchor: DOMRect | null }) {
-  const [scrolledAway, setScrolledAway] = useState<DOMRect | null>(null)
-  const live = anchor !== null && anchor !== scrolledAway ? anchor : null
-  const held = useHeldAnchor(live)
-
-  useEffect(() => {
-    if (!anchor) return
-    const hide = () => setScrolledAway(anchor)
-    window.addEventListener('scroll', hide, { capture: true, passive: true })
-    return () => window.removeEventListener('scroll', hide, { capture: true })
-  }, [anchor])
-
-  if (!held) return null
-  return <PreviewCard {...facts} anchor={held} closing={live === null} />
+  const shown = usePreviewAnchor(anchor)
+  if (!shown.anchor) return null
+  return <PreviewCard {...facts} anchor={shown.anchor} closing={shown.closing} />
 }
