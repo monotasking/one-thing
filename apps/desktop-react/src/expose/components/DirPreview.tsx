@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Clock, Folder, GitBranch } from '../../components/icons'
 import { statusQuery, useChangesLive, type GitStatusView } from '../../data/changes-source'
@@ -11,6 +11,7 @@ import { Button } from '../../ui/Button'
 import { useFloatPosition, type FloatPosition } from '../../ui/float'
 import { PathText } from '../../ui/PathText'
 import { dirHeadOf } from '../sidebar-model'
+import { usePreviewAnchor } from './preview-hover'
 import s from './DirPreview.module.css'
 
 export interface DirPreviewRecent {
@@ -78,22 +79,25 @@ function BranchLine({ dir }: { dir: string }) {
   )
 }
 
-function DirPreviewCard({ dir, recent, anchor, onEnter, onLeave }: DirPreviewFacts & { anchor: DOMRect }) {
+function DirPreviewCard({ dir, recent, anchor, closing, onEnter, onLeave }: DirPreviewFacts & { anchor: DOMRect; closing: boolean }) {
   const home = useHomeDir()
   const ref = useRef<HTMLDivElement>(null)
   const pos = useFloatPosition(ref, { kind: 'rect', get: () => spacedAround(anchor), place: 'right-start' })
-  const bridge = bridgeOf(anchor, pos)
+  const bridge = closing ? null : bridgeOf(anchor, pos)
   const name = dirHeadOf(dir).name
+  const originY = anchor.top + anchor.height / 2 - pos.top
 
   return createPortal(
     <>
-      <div
-        className={s.bridge}
-        style={{ left: bridge.left, top: bridge.top, width: bridge.width, height: bridge.height }}
-        onPointerEnter={onEnter}
-        onPointerLeave={onLeave}
-        aria-hidden="true"
-      />
+      {bridge && (
+        <div
+          className={s.bridge}
+          style={{ left: bridge.left, top: bridge.top, width: bridge.width, height: bridge.height }}
+          onPointerEnter={onEnter}
+          onPointerLeave={onLeave}
+          aria-hidden="true"
+        />
+      )}
       <div
         ref={ref}
         className={s.preview}
@@ -101,7 +105,8 @@ function DirPreviewCard({ dir, recent, anchor, onEnter, onLeave }: DirPreviewFac
         aria-label={name}
         data-testid="dir-preview"
         data-side={pos.flipped ? 'left' : 'right'}
-        style={{ left: pos.left, top: pos.top }}
+        data-closing={closing || undefined}
+        style={{ left: pos.left, top: pos.top, transformOrigin: `${pos.flipped ? 'right' : 'left'} ${originY}px` }}
         onPointerEnter={onEnter}
         onPointerLeave={onLeave}
       >
@@ -134,16 +139,7 @@ function DirPreviewCard({ dir, recent, anchor, onEnter, onLeave }: DirPreviewFac
 }
 
 export function DirPreview({ anchor, ...facts }: DirPreviewFacts & { anchor: DOMRect | null }) {
-  const [scrolledAway, setScrolledAway] = useState<DOMRect | null>(null)
-  const live = anchor !== null && anchor !== scrolledAway ? anchor : null
-
-  useEffect(() => {
-    if (!anchor) return
-    const hide = () => setScrolledAway(anchor)
-    window.addEventListener('scroll', hide, { capture: true, passive: true })
-    return () => window.removeEventListener('scroll', hide, { capture: true })
-  }, [anchor])
-
-  if (!live) return null
-  return <DirPreviewCard {...facts} anchor={live} />
+  const shown = usePreviewAnchor(anchor)
+  if (!shown.anchor) return null
+  return <DirPreviewCard {...facts} anchor={shown.anchor} closing={shown.closing} />
 }

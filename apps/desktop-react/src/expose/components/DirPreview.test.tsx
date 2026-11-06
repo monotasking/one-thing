@@ -121,6 +121,19 @@ describe('DirPreview:目录组头的悬停预览卡', () => {
     expect(screen.getByTestId('dir-preview-recent')).toBeTruthy()
   })
 
+  it('指针走了:卡先标成正在退场(没有桥、不接指针),退场时长过了才卸下', async () => {
+    const props = { dir: DIR, recent: RECENT, onEnter: () => {}, onLeave: () => {} }
+    const { rerender } = render(<DirPreview {...props} anchor={new DOMRect(0, 100, 240, 28)} />)
+    const card = screen.getByTestId('dir-preview')
+    expect(card.hasAttribute('data-closing')).toBe(false)
+    expect(document.querySelectorAll('[aria-hidden="true"][style*="width"]').length).toBe(1)
+    rerender(<DirPreview {...props} anchor={null} />)
+    expect(screen.getByTestId('dir-preview')).toBe(card)
+    expect(card.hasAttribute('data-closing')).toBe(true)
+    expect(document.querySelectorAll('[aria-hidden="true"][style*="width"]').length).toBe(0)
+    await waitFor(() => expect(screen.queryByTestId('dir-preview')).toBeNull())
+  })
+
   it('浏览器壳打不开本机目录:不画打开按钮,别的照画', async () => {
     host.clientActions = false
     show()

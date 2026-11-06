@@ -1,22 +1,11 @@
 .preview {
-  position: fixed;
-  z-index: var(--z-dropdown);
+  composes: float from './preview-float.module.css';
   width: var(--dir-preview-w);
-  border: var(--bw-1) solid var(--pop-line);
-  border-radius: var(--r-3);
-  background: var(--surface-2);
-  box-shadow: var(--elev-pop);
-  color: var(--text-2);
-  font-size: var(--fs-meta);
   line-height: var(--lh-ui);
-  pointer-events: auto;
-  animation: var(--kf-float-in) var(--dur-enter) var(--ease-out);
 }
 
 .bridge {
-  position: fixed;
-  z-index: var(--z-dropdown);
-  pointer-events: auto;
+  composes: bridge from './preview-float.module.css';
 }
 
 .head {
@@ -105,10 +94,4 @@
 .main + .meta::before {
   content: '·';
   margin-inline-end: var(--sp-1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .preview {
-    animation: none;
-  }
 }
