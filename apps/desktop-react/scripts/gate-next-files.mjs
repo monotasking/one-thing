@@ -182,13 +182,13 @@ async function enterSession(page, id) {
   }
   await ensureOverview(page, `session-row-${id}`)
   const ok = await page.evaluate((testId) => {
-    const row = [...document.querySelectorAll(`[data-testid="${testId}"]`)].find((el) => !el.closest('[inert]'))
+    const row = [...document.querySelectorAll(`[data-testid="${testId}"]`)].find((el) => !el.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])'))
     if (!(row instanceof HTMLElement)) return false
     row.click()
     return true
   }, `session-row-${id}`)
   if (!ok) throw new Error(`点不到会话 ${id}`)
-  await waitFor(`会话列表里 ${id} 那一行选中`, () => page.evaluate((testId) => [...document.querySelectorAll(`[data-testid="${testId}"]`)].some((el) => !el.closest('[inert]') && el.getAttribute('aria-selected') === 'true'), `session-row-${id}`), 10_000, 20)
+  await waitFor(`会话列表里 ${id} 那一行选中`, () => page.evaluate((testId) => [...document.querySelectorAll(`[data-testid="${testId}"]`)].some((el) => !el.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])') && el.getAttribute('aria-selected') === 'true'), `session-row-${id}`), 10_000, 20)
   await waitFor('那一条的输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 10_000, 20)
 }
 

@@ -167,7 +167,7 @@ const readBoard = (page) =>
 /** 侧栏里项目那一行的亮点(念出来的那句;不亮 = null)。 */
 const projectLightOf = (page, projectId) =>
   page.evaluate((id) => {
-    const row = [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert]'))
+    const row = [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])'))
     return row?.querySelector('[role="img"][aria-label]:not([data-row-glyph])')?.getAttribute('aria-label') ?? null
   }, projectId)
 
@@ -477,7 +477,7 @@ async function main() {
     await waitFor('后端记下新名字', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => c.id === project)?.title === '项目 · 己(改过)', 10_000, 50)
     await waitFor('顶带与侧栏那一行都换了字', async () => {
       const title = await readTitle()
-      const row = await page.evaluate((id) => [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert]'))?.textContent ?? '', project)
+      const row = await page.evaluate((id) => [...document.querySelectorAll(`[data-testid="session-row-${id}"]`)].find((el) => !el.closest('[inert], [data-testid^="session-sidebar-list-"]:not([data-shown])'))?.textContent ?? '', project)
       return title.text === '项目 · 己(改过)' && row.includes('项目 · 己(改过)')
     }, 10_000, 30)
     check(true, '↵ 落定:后端、顶带、侧栏那一行都是新名字')
