@@ -14,6 +14,8 @@ import {
   openNewSessionPlaceholder,
 } from '../content/session-open'
 import { sessionRefOf } from '../content/session-ref'
+import { sessionGroupsOf } from '../content/session-pairs'
+import { useSessionGroupsStore } from '../content/session-groups'
 import { activateScopeAfterCommit } from '../focus/after-commit'
 import { findSession } from './projection'
 import { notify } from '../services/notify'
@@ -80,7 +82,12 @@ export const EXPOSE_PER_SPACE: PerSpaceSpec<ExposeStore, ExposeFurniture> = {
  * 一个记在模块里的时间会让今天的会话在跨过午夜之后仍然待在「今天」那一节。
  */
 function facts(): T.ListFacts {
-  return { sessions: currentSessions(), now: Date.now() }
+  return {
+    sessions: currentSessions(),
+    now: Date.now(),
+    // 分屏那一对在列表里只占一行(纯函数 `collapseSessionPairs`,渲染层读同一份)。
+    pairs: sessionGroupsOf(useWorkbenchStore.getState().regions, useSessionGroupsStore.getState().groups),
+  }
 }
 
 interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
@@ -188,7 +195,7 @@ interface ExposeStore extends ExposeState, PerSpaceState<ExposeFurniture> {
    */
   newSession: (projectId: string | null, options?: NewSessionOptions) => Promise<string | undefined>
   /** ⌘N 那一条:落在**当前会话所属的项目**下;没有当前会话就不属于任何项目。 */
-  newSessionInCurrentProject: () => Promise<string | undefined>
+  newSessionInCurrentProject: (options?: NewSessionOptions) => Promise<string | undefined>
   /**
    * **只建,不摆**(K2:⌘T 在一片会话叶上那条路)。
    *
@@ -282,8 +289,12 @@ function currentProjectIdOf(envSessionId: string | null): string | null {
 interface NewSessionSeat {
   /** 建之前先在屏幕上占好位。答一口「建不成就换回去」(没占到位 = null)。 */
   reserve(): (() => void) | null
-  /** 建成的那一刻:把占位那一格原位绑成真 id(叶不重挂)。 */
-  bind(sessionId: string): void
+  /**
+   * 建成的那一刻:把占位那一格原位绑成真 id(叶不重挂)。
+   * `carryDraft` = 把保留键那一格里人当场打的字交给新 id(`false`:首开草稿态
+   * 那句发送已经把稿用掉了,判词在 `NewSessionOptions.carryDraft`)。
+   */
+  bind(sessionId: string, carryDraft: boolean): void
   /** 收尾:让它成为当前会话、焦点进输入面板。 */
   enter(sessionId: string): void
 }
@@ -294,6 +305,17 @@ interface NewSessionSeat {
  */
 export interface NewSessionOptions {
   readonly sessionKind?: 'project'
+  /**
+   * **绑真 id 时把保留键那格的草稿交给它**(缺省 true)。
+   *
+   * 「新会话」是先在屏幕上摆一格 `session:new` 再去建,人当场就能打字;建成之后
+   * 那一格换成 `session:<id>`,输入面板重挂一次 —— 缺省要把那份稿带过去,否则
+   * 刚打的字当场消失(用户报的「新建会话后,之前的数据变为空数据」)。
+   *
+   * **首开草稿态发送那一路传 false**:那句话已经交给新会话了,再带回来就是
+   * 发完又在框里留一份同样的字(`composer/sink.startSession` 是唯一调用点)。
+   */
+  readonly carryDraft?: boolean
 }
 
 /**
@@ -338,8 +360,8 @@ async function createSession(
     })
     return undefined
   }
-  // 那一格保留键当场绑成真 id(原位,叶不重挂)。
-  seat?.bind(outcome.sessionId)
+  // 那一格保留键当场绑成真 id(原位,叶不重挂)。草稿交接由 `carryDraft` 说。
+  seat?.bind(outcome.sessionId, options?.carryDraft !== false)
   if (outcome.workdirError) {
     // 会话建成但没归进项目(第二步落目录被后端拒了)。warn 不拦路:
     // 人还能聊,只是外部 agent 这类要目录的活会拒启 —— 后端原话给全。
@@ -491,6 +513,7 @@ export const useExposeStore = create<ExposeStore>()(
         useWorkbenchStore.getState().closeRef(sessionRefOf(sessionId))
         // 改名框正开在这一条上就顺手收掉:那条会话马上就不在了。
         if (get().renamingId === sessionId) set(T.stopRename)
+        useSessionGroupsStore.getState().forget(sessionId)
         return useSessionsSource.getState().remove(sessionId)
       },
       enterSession: (sessionId, options) => {
@@ -528,7 +551,7 @@ export const useExposeStore = create<ExposeStore>()(
          */
         if (!quiet && (where === null || where === 'center')) focusComposerAfterCommit()
         /*
-         * 进了会话,目录(钢琴键)成了「此刻要看的东西」。
+         * 进了会话,消息流成了「此刻要看的东西」。
          *
          * **首页消息那一发已经删掉了**(2026-09-10 工单 5 ⑧):`ensureMessages`
          * 拉的是 `sessions.getMessagesPage`,而那条读法交的是**整份抄本的尾 20
@@ -583,15 +606,16 @@ export const useExposeStore = create<ExposeStore>()(
          */
         createSession(projectId, {
           reserve: openNewSessionPlaceholder,
-          bind: (sessionId) => {
-            bindNewSessionRef(sessionId)
+          bind: (sessionId, carryDraft) => {
+            bindNewSessionRef(sessionId, { carryDraft })
           },
           enter: (sessionId) => {
             get().enterSession(sessionId)
           },
         }, options),
 
-      newSessionInCurrentProject: () => get().newSession(currentProjectIdOf(get().envSessionId)),
+      newSessionInCurrentProject: (options) =>
+        get().newSession(currentProjectIdOf(get().envSessionId), options),
 
       /*
        * 只建不摆(K2)。**项目判据与上面那一条逐字相同** —— 它们是同一句话的

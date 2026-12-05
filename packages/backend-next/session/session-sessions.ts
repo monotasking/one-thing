@@ -14,6 +14,8 @@ import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
 import { recoverReplyNotices } from './session-relays.js'
+import { runOneShot } from './session-oneshot.js'
+import type { OneShotInput, OneShotResult } from '@onething/backend-next/extension'
 
 export interface CreateSessionInput {
   readonly id?: string
@@ -112,6 +114,11 @@ export class Sessions implements NoticeBoard {
 
   async appendRecord(id: string, record: ExtRecord): Promise<number> {
     return (await this.require(id)).appendExt(record)
+  }
+
+  /** 跑一轮不带会话的 loop（扩展 API `api.sessions.runOneShot` 的实现）。 */
+  async runOneShot(input: OneShotInput): Promise<OneShotResult> {
+    return runOneShot(this.deps, input)
   }
 
   async fold(id: string): Promise<FoldedSession> {

@@ -47,6 +47,16 @@ export interface ScrollPort {
   stickToBottom(cause: GeometryCause): void
   /** 「下面还有多少没露脸」。**不带守卫** —— 与 `follow.ts` 的 `scrolled` 同一个式子。 */
   gapNow(): number
+  /**
+   * **滚动视口此刻多高**(`clientHeight`)。
+   *
+   * 它回答的是**视口看见多少**,与 `scrollHeight` 无关:底部内衬(padding)算在
+   * `clientHeight` **里面**,所以输入框长高只改 `scrollHeight`,
+   * 这一格纹丝不动。裁决层拿它分辨「视口真的变矮了」与「只是让位的那一段变高了」
+   * —— 两件事在 RO 那一批里长得一模一样(`containerChanged`),要做的事正好相反
+   * (判词在 `ViewportAnchor.onResize` 的「只改了内衬」那一支)。
+   */
+  clientHeight(): number
   /** 内容列此刻多高(`getBoundingClientRect().height`)。 */
   columnHeight(): number
   /** 这一件此刻落在视口的哪一档。**P2-a 没有调用方**,它是 §13.2.2 裁决表的入参。 */
@@ -128,8 +138,8 @@ export interface ResizeBatch {
 /**
  * 座位那一格的**属性名**(正本 `docs/send-flow-2026-09.md` §3)。
  *
- * 它**不带 `data-message-id`** —— 那个属性是 TOC / `locate-message` 找消息的唯一
- * 接缝,给一块空白挂上去,钢琴键就会落到一块空白上(与上下文更新那一行同一条判例)。
+ * 它**不带 `data-message-id`** —— 那个属性是 `locate-message` 找消息的唯一
+ * 接缝,给一块空白挂上去,落点就会落到一块空白上。
  * 量几何的那几处按这个名字把它剔出去:座位不是「这一轮长了多高」的一部分。
  */
 const SEAT_ATTR = 'data-seat'
@@ -137,7 +147,7 @@ const SEAT_ATTR = 'data-seat'
 /**
  * **列尾那格空位**的属性名(G 线 P1h,正本 `docs/stream-geometry-2026-09.md` §12)。
  *
- * 与 `SEAT_ATTR` 同一条判词:它**不带 `data-message-id`**(TOC / `locate-message`
+ * 与 `SEAT_ATTR` 同一条判词:它**不带 `data-message-id`**(`locate-message`
  * 的取件口只认消息),量几何的那几处按这个名字把它剔出去 —— 它是整列末尾常驻的
  * 一格,不是「这一轮长了多高」的一部分,也不是「人正在读的那一块」。
  *
@@ -152,9 +162,9 @@ const TAIL_ATTR = 'data-tail-spacer'
  *
  * 它是一个**格数**不是一段长度,所以既不进 tokens 也不进 `components/motion.ts`
  * (与 `ANCHOR_RESETTLE_ROUNDS` / `CHAT_NEAR_TOP_SCREENS` 同一族)。
- * 这一轮在列尾最多占五格:自己那条气泡、上下文更新那一行、偶尔一张压缩折痕、
- * 助手那一行,再加列尾那块座位垫块与它后面那一格尾槽(G 线 P1 多出来的那一格,
- * 这个数因此从 6 升到 7)—— 留一格富余。数不到就是「这一刻没有座位可算」,
+ * 这一轮在列尾最多占四格:自己那条气泡、偶尔一张压缩折痕、助手那一行,再加列尾
+ * 那块座位垫块与它后面那一格尾槽(G 线 P1 多出来的那一格,这个数因此从 6 升到 7)
+ * —— 留一格富余。数不到就是「这一刻没有座位可算」,
  * 答 `undefined`,不退回去扫全表(扫全表就是每帧按整份账本计价)。
  */
 const SEAT_SCAN = 7
@@ -271,6 +281,10 @@ export class DomScrollPort implements ScrollPort {
     return el.scrollHeight - el.clientHeight - el.scrollTop
   }
 
+  clientHeight(): number {
+    return this.#scroll()?.clientHeight ?? 0
+  }
+
   columnHeight(): number {
     return this.#column()?.getBoundingClientRect().height ?? 0
   }
@@ -300,7 +314,7 @@ export class DomScrollPort implements ScrollPort {
   /** **全仓唯一**那一句 `el.scrollTop = …`。 */
   #write(el: HTMLElement, top: number, behavior?: ScrollBehavior): void {
     /*
-     * 平滑那一档交给浏览器(jsdom 里没有 `scrollTo`,守一手 —— 与 `useChatToc`
+     * 平滑那一档交给浏览器(jsdom 里没有 `scrollTo`,守一手 —— 与 `useMessageLocate`
      * 从前那句 `if (typeof el.scrollTo === 'function')` 同判)。
      */
     if (behavior === 'smooth' && typeof el.scrollTo === 'function') el.scrollTo({ top, behavior })
@@ -367,8 +381,8 @@ export class DomScrollPort implements ScrollPort {
      * ── 从**列尾往回数**,不是 `querySelectorAll`(2026-09-15)────────────────
      * `column.querySelectorAll('[data-role="user"]')` 是一次**整棵子树**的前序遍历
      * ——400 条消息的会话上,那就是把 09-01 那笔「每帧按整份账本计价」的账又记一遍。
-     * 这一轮就住在列尾:自己那条气泡与它后面那几行(上下文更新行 / 压缩折痕 /
-     * 助手那一行),往回数几格就够。`SEAT_SCAN` 给的是上限 —— 数不到就答
+     * 这一轮就住在列尾:自己那条气泡与它后面那几行(压缩折痕 / 助手那一行),
+     * 往回数几格就够。`SEAT_SCAN` 给的是上限 —— 数不到就答
      * `undefined`(没有座位),而不是退回去扫全表。
      */
     const kids = column.children
@@ -579,6 +593,10 @@ export class FakeScrollPort implements ScrollPort {
   gapNow(): number {
     const g = this.geometry
     return g.scrollHeight - g.clientHeight - g.scrollTop
+  }
+
+  clientHeight(): number {
+    return this.geometry.clientHeight
   }
 
   columnHeight(): number {

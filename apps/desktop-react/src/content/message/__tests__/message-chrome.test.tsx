@@ -152,33 +152,21 @@ describe('① / ② 同一个位置,永远只有一个在', () => {
    * 而「它在场」这件事一个字没变:下面仍然按 `chat-readout` / `chat-stop` 取它,
    * 只是多问一句「它长在尾槽那一格里」。`data-face` 从 `readout` 改成 `none`。
    */
-  it('流式中:读数行亮着(在尾槽里),动作行在自己那一格里暗着(inert)', async () => {
+  it('流式中:尾槽读数行已退役,动作行在自己那一格里暗着(inert)', async () => {
     await mount(streamingLedger())
-    expect(screen.getByTestId('chat-readout')).toBeTruthy()
-    expect(screen.getByTestId('chat-stop')).toBeTruthy()
-    // 它住在列尾那一格,**不在**这条消息里 —— 那正是 G 线 P1 治的那件事。
-    expect(screen.getByTestId('chat-readout').closest('[data-tail-slot]')).toBeTruthy()
-    expect(screen.getByTestId('chat-readout').closest('[data-message-id]')).toBeNull()
+    expect(screen.queryByTestId('chat-readout')).toBeNull()
+    expect(screen.queryByTestId('chat-stop')).toBeNull()
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
     expect(screen.getByTestId('chat-chrome').getAttribute('data-face')).toBe('none')
     // 动作行在 DOM 里(这一格的高由它说了算),但这一刻不许被 Tab 走到、不许被念到。
     const actions = screen.getByTestId('chat-actions')
     expect(actions.closest('[inert]')).toBeTruthy()
   })
 
-  it('读数行说的那句话是「正在生成 · {耗时}」(单位由 formatDuration 带出来)', async () => {
-    await mount(streamingLedger(Date.now() - 2_000))
-    expect(screen.getByTestId('chat-readout').textContent).toMatch(/^正在生成 · \d+\.\ds停止$/)
-    // 阈值以内 = 在流那一档,读数行不说静默也不说「可能卡住了」。
-    expect(screen.getByTestId('chat-readout').getAttribute('data-tone')).toBe('live')
-  })
-
-  it('完成后:读数行退场,动作行接位(复制 / 重试)', async () => {
+  it('完成后:动作行接位(复制 / 重试)', async () => {
     await mount(settledLedger())
-    // 读数行**真的卸载**(它身上挂着一只 100ms 的表,常驻就是按会话长度计价)——
-    // G 线 P1 之后卸的是尾槽里那一份,而那一格的**高照占**(token `--tail-slot-h`),
-    // 所以它的进出一格几何都不改。判词在 `message/TailSlot.tsx`。
     expect(screen.queryByTestId('chat-readout')).toBeNull()
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('idle')
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
     expect(screen.getByTestId('chat-chrome').getAttribute('data-face')).toBe('actions')
     const actions = screen.getByTestId('chat-actions')
     expect(actions.closest('[inert]')).toBeNull()
@@ -216,21 +204,6 @@ describe('③ 幽灵:常驻占位,只动 opacity', () => {
 })
 
 describe('④⑤⑥ 三颗钮真的接在那三条线上', () => {
-  it('停止走 composerSink().abort() —— 同一条通道,不新开', async () => {
-    let aborted = 0
-    configureComposerSink({
-      send: () => true,
-      notice: () => undefined,
-      abort: () => {
-        aborted += 1
-      },
-      startSession: async () => undefined,
-    })
-    await mount(streamingLedger())
-    fireEvent.click(screen.getByTestId('chat-stop'))
-    expect(aborted).toBe(1)
-  })
-
   it('重试发出 command:retry-message,带的是这条消息的 id', async () => {
     await mount(settledLedger())
     await act(async () => {

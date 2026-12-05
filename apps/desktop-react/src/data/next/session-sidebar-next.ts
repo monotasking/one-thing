@@ -116,6 +116,8 @@ export function sidebarCardOf(card: SessionCard): SidebarCard {
     ordinal: card.ordinal,
     pinned: card.pinned,
     archived: card.archived,
+    providerId: card.lastProviderId ?? card.providerId,
+    modelId: card.lastModelId ?? card.modelId,
     channel: card.channel !== null,
     createdAt: card.createdAt ?? 0,
     updatedAt: card.updatedAt ?? card.createdAt ?? 0,
@@ -136,6 +138,8 @@ function cardOfMeta(meta: FoldedMeta, lastSeq: number, previous: SidebarCard | u
     ordinal: meta.ordinal ?? previous?.ordinal ?? null,
     pinned: meta.pinned,
     archived: meta.archived,
+    providerId: meta.providerId ?? previous?.providerId ?? null,
+    modelId: meta.modelId ?? previous?.modelId ?? null,
     channel: meta.channel !== undefined || (previous?.channel ?? false),
     createdAt: meta.createdAt ?? previous?.createdAt ?? 0,
     updatedAt: meta.updatedAt ?? previous?.updatedAt ?? 0,
@@ -161,11 +165,16 @@ export function foldSidebarCard(card: SidebarCard | undefined, sessionId: string
         ...(card.ordinal === null ? {} : { ordinal: card.ordinal }),
         pinned: card.pinned,
         archived: card.archived,
+        providerId: card.providerId ?? null,
+        modelId: card.modelId ?? null,
         createdAt: card.createdAt,
         updatedAt: card.updatedAt,
       }
     : base.meta
-  return cardOfMeta(fold({ ...base, meta }, record).meta, record.seq, card)
+  const folded = cardOfMeta(fold({ ...base, meta }, record).meta, record.seq, card)
+  return record.type === 'run/start'
+    ? { ...folded, providerId: record.data.providerId, modelId: record.data.modelId }
+    : folded
 }
 
 function dirOf(item: WorkspaceCodingDir): SidebarDir {

@@ -8,6 +8,8 @@ import type { ModelInfo } from '@onething/backend-next/provider'
 export const ATTACHMENT_MAX_BYTES = 32 * 1024 * 1024
 export const ATTACHMENT_TEXT_INLINE_MAX_BYTES = 256 * 1024
 export const SESSION_FILES_DIR = 'files'
+export const ATTACHMENT_OTHER_MIME = 'application/octet-stream'
+export const ATTACHMENT_OTHER_TEXT_MAX_BYTES = 16 * 1024
 
 export type AttachmentInput =
   | { readonly path: string }
@@ -130,7 +132,7 @@ async function checkPath(file: string): Promise<{ attachment: Attachment; bytesT
   const stat = await fs.stat(file).catch(() => null)
   if (stat === null) throw new ContractError('ATTACHMENT_NOT_FOUND', `附件不存在:${file}`, details)
   if (stat.isDirectory()) throw new ContractError('ATTACHMENT_IS_DIRECTORY', `附件是目录:${file}`, details)
-  if (!stat.isFile()) throw new ContractError('ATTACHMENT_TYPE_UNSUPPORTED', `这种文件模型看不了:${file} 不是普通文件`, details)
+  if (!stat.isFile()) throw new ContractError('ATTACHMENT_TYPE_UNSUPPORTED', `附件不是普通文件:${file}(设备、管道、套接字这类不收)`, details)
   rejectTooLarge(stat.size, file, details)
   const bytes = await fs.readFile(file).catch(() => null)
   if (bytes === null) throw new ContractError('ATTACHMENT_NOT_FOUND', `附件读不了:${file}`, details)
@@ -148,8 +150,7 @@ function checkData(input: { readonly name: string; readonly mime: string; readon
 
 function inspect(bytes: Buffer, name: string, claimedMime: string | undefined, details: Readonly<Record<string, string>>): Omit<Attachment, 'path'> {
   rejectTooLarge(bytes.length, name, details)
-  const detected = detectMime(bytes, name, claimedMime)
-  if (detected === null) throw new ContractError('ATTACHMENT_TYPE_UNSUPPORTED', `这种文件模型看不了:${name}(只收图片 png / jpeg / gif / webp、PDF 与文本)`, details)
+  const detected = detectMime(bytes, name, claimedMime) ?? { mime: ATTACHMENT_OTHER_MIME, kind: null }
   if (detected.kind === 'text' && bytes.length > ATTACHMENT_TEXT_INLINE_MAX_BYTES) {
     throw new ContractError('ATTACHMENT_TEXT_TOO_LARGE', `文本附件 ${name} 有 ${bytes.length} 字节,超过 256KB:coding 会话把它放进工作目录让模型用 read 读,chat 会话拆小再发`, { ...details, bytes: bytes.length })
   }

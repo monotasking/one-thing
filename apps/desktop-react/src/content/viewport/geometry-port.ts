@@ -5,14 +5,14 @@ import { NOOP_GEOMETRY_REPORT, type GeometryReport } from '../geometry-report'
  *
  * ── 为什么要它 ────────────────────────────────────────────────────────────
  * `GeometryReportContext.Provider` 摆在 `ChatStream` 里(值由那只薄 hook 现做),
- * 而 `toc/useChatToc` 住在**会话叶**上 —— 它是 `ChatStream` 的兄弟兼父级的邻居,
- * 结构上够不着那条 context。可它要报的那一件(点钢琴键 / 点检索命中落到某条消息)
+ * 而 `content/use-message-locate` 住在**会话叶**上 —— 它是 `ChatStream` 的兄弟兼父级的邻居,
+ * 结构上够不着那条 context。可它要报的那一件(点检索命中落到某条消息)
  * 恰恰是 `jump` 那个动词。
  *
  * 三条路里选了这一条:
  *  · 把 Provider 提到会话叶上 —— 那要把 `useViewportAnchor` 整只搬出 `ChatStream`,
  *    是 P2-d 的改动面,这一单不动骨架;
- *  · 给 TOC 自己再写一发滚动 —— 那正是这一单要收编掉的病(§13.1.4 ③);
+ *  · 给它自己再写一发滚动 —— 那正是这一单要收编掉的病(§13.1.4 ③);
  *  · **按 `sessionId` 登记同一只对象**,两条路交出的是**同一个实例**。选它。
  *
  * ── 它不是第二条通道 ──────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ import { NOOP_GEOMETRY_REPORT, type GeometryReport } from '../geometry-report'
  * 成立 —— 变的只是**够不够得着**,不是**有几种报法**。
  *
  * ── 为什么按 `sessionId` ──────────────────────────────────────────────────
- * 会话多开之后同一时刻屏上有好几片聊天区,每片一只锚定器;`useChatToc(sessionId, …)`
+ * 会话多开之后同一时刻屏上有好几片聊天区,每片一只锚定器;`useMessageLocate(sessionId, …)`
  * 手上正好有这个 id,而它与 `ChatStream` 的 `sessionId` 是**同一份事实**。
  *
  * ── 寿命 ──────────────────────────────────────────────────────────────────

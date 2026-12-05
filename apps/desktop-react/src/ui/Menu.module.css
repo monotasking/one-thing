@@ -194,6 +194,35 @@
   height: var(--icon-md);
 }
 
+/*
+ * 图标托底(2026-11-24):链接动作菜单那一版比稿选的 B。
+ * 一枚 20px 的浅底小方块,让「开 / 默认开 / 复制」在扫视时先分形再读字。
+ * 尺寸用 `--icon-md + --sp-1`,不落新字面量;底色与 hover 都从墨色兑出来。
+ */
+.iconBox {
+  flex: none;
+  width: calc(var(--icon-md) + var(--sp-1));
+  height: calc(var(--icon-md) + var(--sp-1));
+  border-radius: var(--r-1);
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--text-1) 6%, transparent);
+  color: var(--text-2);
+}
+
+.iconBox[data-icon-tone='accent'] {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.item:hover:not(:disabled) .iconBox {
+  background: color-mix(in srgb, var(--text-1) 10%, transparent);
+}
+
+.item:hover:not(:disabled) .iconBox[data-icon-tone='accent'] {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--accent));
+}
+
 .shortcut {
   flex: none;
   margin-left: auto;

@@ -12,7 +12,7 @@ import type { SearchRow } from '../types'
  *
  * 那一下**只留一格待办**,不在这里去找 DOM:换会话之后聊天区要重开一次折叠、
  * 折出来的消息还要渲染成节点,而这一帧那棵树还是上一条会话的。待办由
- * `toc/useChatToc` 在锚点真的出现时消掉(判据是折叠落地,不是猜一个延迟)——
+ * `content/use-message-locate` 在锚点真的出现时消掉(判据是折叠落地,不是猜一个延迟)——
  * 理由与整条链写在 `content/locate-message.ts` 头上。这里只是把那一句从面板的
  * `activate()` 里搬过来,一个字没改。
  */

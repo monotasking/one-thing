@@ -1,4 +1,5 @@
 import { asToolResultRef, type PageResultReference } from '../../data/page-results'
+import { languageIdOfExtension } from '../../data/languages'
 import type { ProjectedToolCall } from '../model/segments'
 
 /**
@@ -181,39 +182,9 @@ export function langFromPath(path: string | undefined): string | null {
   if (!path) return null
   const match = /\.([a-z0-9]+)$/i.exec(basename(path))
   if (!match) return null
-  return EXTENSION_LANG[match[1].toLowerCase()] ?? null
+  return languageIdOfExtension(match[1])
 }
 
-/**
- * 扩展名表。**列成明表而不是「拿扩展名当语言」**:`.ts` 的语言是 `typescript`,
- * `.mjs` 的是 `javascript` —— 直接把扩展名当语言的话,高亮器一半查不到,
- * 而且失败得很安静(素文本,没人发现)。
- */
-const EXTENSION_LANG: Record<string, string> = {
-  ts: 'typescript',
-  tsx: 'tsx',
-  mts: 'typescript',
-  cts: 'typescript',
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  jsx: 'jsx',
-  json: 'json',
-  md: 'markdown',
-  css: 'css',
-  html: 'html',
-  vue: 'vue',
-  py: 'python',
-  rs: 'rust',
-  go: 'go',
-  sh: 'bash',
-  bash: 'bash',
-  zsh: 'bash',
-  yml: 'yaml',
-  yaml: 'yaml',
-  toml: 'toml',
-  sql: 'sql',
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

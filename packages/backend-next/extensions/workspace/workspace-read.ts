@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
 import type { Attachment } from '@onething/contract/shapes'
@@ -89,7 +88,6 @@ export interface AttachmentPreview {
   readonly text: string | null
   readonly data: string | null
   readonly truncated: boolean
-  readonly changed: boolean
 }
 
 export async function readAttachment(files: FileAccess, attachment: Attachment): Promise<AttachmentPreview> {
@@ -100,12 +98,8 @@ export async function readAttachment(files: FileAccess, attachment: Attachment):
     const head = await files.readHead(attachment.path, WORKSPACE_TEXT_MAX_BYTES)
     if (head === null) throw gone()
     const { text, truncated } = textOf(head)
-    return { ...base, bytes: head.totalBytes, text, data: null, truncated, changed: truncated || changedSince(attachment, head.bytes) }
+    return { ...base, bytes: head.totalBytes, text, data: null, truncated }
   }
   const bytes = await readWhole(files, attachment.path, attachment.name, gone)
-  return { ...base, bytes: bytes.length, text: null, data: bytes.toString('base64'), truncated: false, changed: changedSince(attachment, bytes) }
-}
-
-function changedSince(attachment: Attachment, bytes: Buffer): boolean {
-  return bytes.length !== attachment.bytes || createHash('sha256').update(bytes).digest('hex') !== attachment.sha256
+  return { ...base, bytes: bytes.length, text: null, data: bytes.toString('base64'), truncated: false }
 }

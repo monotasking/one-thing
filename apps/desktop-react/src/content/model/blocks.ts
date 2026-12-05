@@ -52,13 +52,13 @@ export type BlockModel =
    * 升成 `BlockModel[][]` 之后,项内是什么由**同一张注册表**画(铁律 1:嵌套 =
    * 注册表复用),和引用块的 `blocks: BlockModel[]` 是同一个答案。
    *
-   * **嵌套列表仍然拍平一层**(子列表的项提升成同层后续项)—— 那是既有拍板,
-   * 与这一格无关:词汇现在装得下子树了,但那条裁定要不要翻是另一件事。
+   * 子列表也是项内的一个 `list` 块(2026-11-26 起)—— 层级是真 DOM 嵌套,
+   * 顺序、记号类型、有序起点各归各层;从前那条「拍平一层」的裁定已翻。
    */
   | { kind: 'list'; ordered: boolean; items: ListItemModel[] }
   | { kind: 'quote'; blocks: BlockModel[] }
   /** `closed:false` = 流式中还没闭合的围栏(§6 的流式契约靠它成立)。 */
-  | { kind: 'code'; lang: string | null; source: string; file?: string; closed: boolean }
+  | { kind: 'code'; lang: string | null; source: string; file?: string; closed: boolean; numbers?: 'single' }
   | { kind: 'table'; caption?: string; head: InlineNode[][]; rows: InlineNode[][][] }
   | { kind: 'figure'; figKind: string; source: string; title?: string }
   /**
@@ -98,11 +98,40 @@ export type BlockModel =
    */
   | { kind: 'diff'; file?: string; source: string; hunks: DiffHunk[]; stat: { add: number; del: number } }
   /**
+   * bash 的终端抽屉:Shell / cwd / `$ command` / 输出 / 退出状态。
+   * 它不是 code 的一种语言 —— 结构是终端自己的。
+   */
+  | {
+      kind: 'terminal'
+      command: string
+      cwd?: string
+      output: string
+      status?: { text: string; tone: 'ok' | 'bad' }
+    }
+  /**
+   * web_search / web_open 的来源清单。标题、URL、域名是工具结果里的三格事实。
+   */
+  | { kind: 'sources'; items: readonly { title: string; url: string; domain?: string }[] }
+  /**
    * `---` 分隔线(mdast `thematicBreak`,08-31 真机报障后补画法 —— 此前它落
    * source-fallback,一条横线被画成带「复制源码」的代码块)。零参数:它没有内容,
    * 只有存在;节奏量 `--pr-hr` 在 tokens.css 里早就备好,今天起有了消费者。
    */
   | { kind: 'divider' }
+  /**
+   * 文档开头的 YAML frontmatter —— 渲染成**属性表**(Obsidian 把这一块叫
+   * Properties)。
+   *
+   * 它不是一个 markdown 语法节点:`---` 开头的三行在 CommonMark 里会被读成
+   * 「分隔线 + setext 标题」,所以识别发生在 `parseMarkdown` 进入 mdast 之前
+   * (`markdown/frontmatter.ts`),识别出来就换成这一块,原文一个字不丢地留在
+   * `source` 里 —— 「查看源码」与降级要看到作者写的那几行,不是 YAML 被解析
+   * 之后的一份投影。
+   *
+   * `entries` 保持 frontmatter 里的书写顺序(YAML 映射本身是有序的),不排序:
+   * 属性表的顺序是作者排的,壳没有第二意见。
+   */
+  | { kind: 'properties'; entries: PropertyEntry[]; source: string }
   /**
    * 一切失败的归宿。`reason` 是**机器口径的一个词**(`render-error` /
    * `unknown-kind:foo` / `tool-default`),不是界面文案 —— 它和错误边界的 `where`
@@ -113,12 +142,39 @@ export type BlockModel =
 /**
  * 图从哪儿来 —— **从第一天就是联合,不是一根字符串**(正本 §1)。
  *
- * 今天只有一员:作者在 markdown 里写下的那个地址。P2 的账本图片(生图流、附件
- * 缩略)走 `{ kind: 'blob'; blob: BlobRef }` —— 那时加的是这里一员 +
- * `blocks/asset/resolve.ts` 一支,图片组件一个字不改。写成 `url: string` 的话,
- * 到 P2 就得改这一格的型,而那正是「加功能改骨架」。
+ * 两员:
+ *  · `url` —— 作者在 markdown 里写下的那个地址(`![](a.png)`);
+ *  · `embed` —— Obsidian 的嵌入(`![[a.png]]`,2026-11-26):`target` 是**一个名字**,
+ *    不是一条地址。它可能带目录(库相对),也可能只是一个文件名 —— 按名找哪个文件
+ *    是**库自己的规则**(从 `.obsidian/app.json` 的 `attachmentFolderPath` 算起,
+ *    见 `data/obsidian-embed.ts`),不是在这里拼路径。
+ *
+ * P2 的账本图片(生图流、附件缩略)再走 `{ kind: 'blob'; blob: BlobRef }` —— 加的是
+ * 这里一员 + `blocks/asset/resolve.ts` 一支。写成 `url: string` 的话,到 P2 就得
+ * 改这一格的型,而那正是「加功能改骨架」。
  */
-export type ImageRef = { kind: 'url'; url: string }
+export type ImageRef = { kind: 'url'; url: string } | { kind: 'embed'; target: string }
+
+/**
+ * 一条属性(frontmatter 的一个键)。
+ *
+ * 值分成四档,不是一根字符串:布尔要画成勾选框、列表要画成一组片、数字要按数字
+ * 排版 —— 全塞进 `text` 的话,渲染器只能猜「这个字符串是不是 `true`」,而猜错
+ * 一次就是一条属性被画成了另一个意思。
+ *
+ * 认不出的值(嵌套对象、嵌套列表)由解析侧折成一段诚实的文本(`JSON.stringify`),
+ * 不在这里开第五档 —— 开一档就需要一个画法,而今天没有。
+ */
+export type PropertyValue =
+  | { type: 'text'; text: string }
+  | { type: 'number'; text: string }
+  | { type: 'boolean'; value: boolean }
+  | { type: 'list'; items: string[] }
+
+export interface PropertyEntry {
+  readonly key: string
+  readonly value: PropertyValue
+}
 
 export type BlockKind = BlockModel['kind']
 
@@ -126,15 +182,15 @@ export type BlockKind = BlockModel['kind']
 export const SOURCE_FALLBACK_KIND = 'source-fallback' satisfies BlockKind
 
 /**
- * 列表的一项(待办 E1,正本 `apps/desktop-react/docs/todo-editor-2026-09.md` §2)。
+ * 列表的一项。
  *
- * 从前一项只是 `BlockModel[]`:勾选状态丢了,拍平之后也不知道原来在第几层。
- * **拍平的裁定不翻** —— 屏幕上仍然没有 `<ul>` 套 `<ul>`,只是每项按 `depth` 缩进。
+ * 一项是**一串块**:段落、围栏、表、引用、子列表都在里面,顺序与源文本一致。
+ * 子列表是一个 `{ kind: 'list' }` 块(2026-11-26 起) —— 所以层级是真的 DOM 嵌套
+ * (`<ul>` 套 `<ul>`),记号的类型与有序列表的起点各自归各层,不再靠 `depth` 缩进。
+ * 正本 `apps/desktop-react/docs/todo-editor-2026-09.md` §2 的模型那一格跟着改了。
  */
 export interface ListItemModel {
   readonly blocks: BlockModel[]
   /** `- [ ]` / `- [x]`;null = 不是任务项。 */
   readonly checked: boolean | null
-  /** 拍平前的嵌套层级,0 起。 */
-  readonly depth: number
 }

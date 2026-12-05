@@ -83,3 +83,38 @@
 /* 原来这里还有一枚 .chip / .chipIcon —— 顶栏的模型章。08-30 退役(模型选择在
  * composer 上,顶栏那枚是同一件事说两遍),它的位子换成了 AgentChip,
  * 后者自带样式(components/AgentChip.module.css)。 */
+
+/* ── 架子收 / 展钮搬进顶栏之后的那两格(2026-11-16)──────────────────────
+ * 左边那一格只在左架子**收着**时存在(`TopBarShelfToggles` 自己判),
+ * 所以它多出来的一点内衬只在那一刻把标签带往右推:顶栏上原本的标签、尾格
+ * 动作组与这两颗钮各自是 flex 项,谁也不盖谁。
+ * `no-drag` 必须写在这一格上 —— `.bar` 整条是拖窗区,一颗可点的钮漏了这句
+ * 就会「点它变成拖窗」,而且屏幕上一点异样都没有(判例在 TopBar.tsx 文件头)。
+ */
+.lead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-inline-start: var(--sp-2);
+  -webkit-app-region: no-drag;
+}
+
+.lead button {
+  -webkit-app-region: no-drag;
+}
+
+/* 尾格里那两颗(右架子收着时的开合 + 下侧面板的开合)。tail 自己已经声明
+ * `no-drag`,这一格是留给「以后尾格拆开」时的同一句话,也顺手给两颗钮之间
+ * 那一格 gap —— 它们与叶动作组之间仍由 `.trailing` 的 gap 分开。 */
+.shelfToggles {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  -webkit-app-region: no-drag;
+}
+
+.shelfToggles button {
+  -webkit-app-region: no-drag;
+}

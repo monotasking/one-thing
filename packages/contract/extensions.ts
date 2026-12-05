@@ -20,6 +20,19 @@ export const extensionRowSchema = z.object({
   environment: z.object({ system: z.record(z.string(), z.string()).optional(), turn: z.record(z.string(), z.string()).optional() }).optional(),
 })
 
+export const extensionTimingRowSchema = z.object({
+  id: z.string(),
+  surface: z.string(),
+  budgetMs: z.number().nullable(),
+  calls: z.number(),
+  totalMs: z.number(),
+  maxMs: z.number(),
+  lastMs: z.number(),
+  overBudget: z.number(),
+  waitTotalMs: z.number().nullable(),
+  waitMaxMs: z.number().nullable(),
+})
+
 export const extensionsContract = defineContract('extensions', '装着的扩展:档位(由装载来源定:内置名册 builtin、npm 账本 user、file: 软链 dev,清单不能自报)、状态与熔断账。面 surface 是 transform:<阶段> / observe:<阶段> / http(这只扩展挂的契约路由);同一面连续 3 次失败(抛错、超预算、路由答 5xx)记一振。builtin 只把那一面短路 60 秒,到点半开(下一次照常跑,成了清账,又败再短路),永不停用;user / dev 在每轮都跑的面(environment、turnSetup、request.*、part.*、settle)三振整只停用,在用户主动触发的面(http、toolCall.*)三振只短路那一面;user 的停用落盘 <store>/extension-health.json,下次启动照旧停用,dev 不落盘。一次成功清零那一面。', {
   commands: {
     enable: {
@@ -33,6 +46,11 @@ export const extensionsContract = defineContract('extensions', '装着的扩展:
       description: '每只扩展一行:id、清单里的名字 name、是不是服务商 provider(清单自述 provider: true 的扩展:它的用处是登记模型服务商,一家或用户自己配的一类;没写是 false)、档位、状态(inactive 带原因)、熔断账(state ok / degraded / disabled;每个记过失败的面:连败次数、短路到哪一刻 openUntil,过了这一刻就是半开;最近一次短路或停用的原因);清单声明了往会话环境里放哪几段 system(段 id)与每轮块(key)的,environment 是它们的名字',
       input: z.object({}),
       output: z.array(extensionRowSchema),
+    },
+    timings: {
+      description: '这台后端启动以来每只扩展在每个面(transform:<阶段> / observe:<阶段>)上的执行耗时,按总耗时从大到小:调用次数 calls、总耗时 totalMs、最长一次 maxMs、最近一次 lastMs(毫秒,两位小数)、超预算次数 overBudget(超了就不再等,所以那几次记的是预算本身)、这一面的预算 budgetMs(view 不限时是 null)。transform 阻塞这一轮,耗时直接加在用户等待上;observe 不阻塞,但同一只扩展的 observe 排一条队,waitTotalMs / waitMaxMs 是在队里等了多久(transform 没有队,是 null)。只算真跑了的调用,熔断中被跳过的不算;只在内存里,重启清零。单次耗时达到预算一半(不限时的面是 1 秒)且没超预算的,另记一条 info 日志 extension slow',
+      input: z.object({}),
+      output: z.array(extensionTimingRowSchema),
     },
   },
   signals: {

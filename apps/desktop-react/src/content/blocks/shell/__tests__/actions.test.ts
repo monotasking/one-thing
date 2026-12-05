@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  blockActionIconName,
   blockActionLabelKey,
   isBlockActionRunnable,
   runBlockAction,
@@ -124,5 +125,27 @@ describe('run:执行器把 `{shell, script}` 交给壳', () => {
     expect(warns).toHaveLength(1)
     // 后端/运行时说的那句原话照抄进 args,不改写(与错误消息卡同一条纪律)。
     expect(warns[0].args.join(' ')).toContain('开不出终端')
+  })
+})
+
+/**
+ * 檐上的钮只有形没有字(2026-11-25),所以**形与名必须一一对上**:
+ * 名字给 `IconButton` 的 label(aria-label + Tooltip),形给屏幕上那一颗 12px 图标。
+ * 两条分开测,是因为它们回答两个问题:「读屏念得出来吗」「眼睛认得出来吗」——
+ * 只测名字时,图标写错成同一个形也全绿。
+ */
+describe('icon:每颗钮都有自己的一副面孔', () => {
+  it('五个动词各给一个形', () => {
+    expect(blockActionIconName({ verb: 'copy', what: 'source', text: 'x' }, false)).toBe('Copy')
+    expect(blockActionIconName({ verb: 'download', what: 'png', filename: 'a.png' }, false)).toBe(
+      'Download',
+    )
+    expect(blockActionIconName({ verb: 'zoom' }, false)).toBe('Maximize2')
+    expect(blockActionIconName({ verb: 'run', shell: 'bash', script: 'ls' }, false)).toBe('Play')
+  })
+
+  it('查看源码:关着是眼睛,开着是划掉的眼睛(与 label 的 hideSource 同步)', () => {
+    expect(blockActionIconName({ verb: 'view-source' }, false)).toBe('Eye')
+    expect(blockActionIconName({ verb: 'view-source' }, true)).toBe('EyeOff')
   })
 })

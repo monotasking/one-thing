@@ -17,8 +17,8 @@
  * 被 inline 进这一个 bundle(~10MB)。这条链因此多出四件事,每一件都是**不做就
  * 运行时炸**的那种,不是优化:
  *
- *  ① `?raw` loader —— 产品层有 8 处 `import x from './y.md?raw'`(music/radio-render、
- *     toc/render、goals/render、toolkit/builtin/variable),那是 vite 的语法,
+ *  ① `?raw` loader —— 产品层有 7 处 `import x from './y.md?raw'`(music/radio-render、
+ *     goals/render、toolkit/builtin/variable,那是 vite 的语法,
  *     esbuild 不认。这里补一个 12 行插件把它读成字符串。
  *
  *  ② `import.meta.url` 的 CJS 替身 —— `terminal/terminal-pty-backend.ts:46` 与
@@ -43,7 +43,7 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 import { build } from 'esbuild'
-import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
@@ -193,6 +193,8 @@ export function backendEsbuildOptions({ outdir, repoRoot: root }) {
 export const BACKEND_NEXT_ENTRY = 'packages/backend-next/backend-standalone-main.ts'
 export const BACKEND_NEXT_NAME = 'backend-next'
 const BACKEND_NEXT_PARSER_MODULE = 'packages/backend-next/toolkit/tools/toolkit-tool-bash-grammar.ts'
+const BACKEND_NEXT_TEXTS_MODULE = 'packages/backend-next/extension/extension-texts.ts'
+const BACKEND_NEXT_EXTENSIONS_DIR = 'packages/backend-next/extensions'
 
 export function backendNextEsbuildOptions({ outdir, repoRoot: root }) {
   return shellEsbuildOptions({
@@ -201,7 +203,6 @@ export function backendNextEsbuildOptions({ outdir, repoRoot: root }) {
   })
 }
 
-/** 把新后端解析器自述的那几只 wasm 拷到 `outdir`(与 `backend-next.cjs` 同目录),答拷了哪几个文件名。 */
 export async function copyBackendNextAssets({ outdir, repoRoot: root }) {
   const parserModule = path.join(root, BACKEND_NEXT_PARSER_MODULE)
   const { tsImport } = await import('tsx/esm/api')
@@ -213,6 +214,20 @@ export async function copyBackendNextAssets({ outdir, repoRoot: root }) {
     const name = path.posix.basename(specifier)
     await copyFile(resolveFromParser.resolve(specifier), path.join(outdir, name))
     copied.push(name)
+  }
+  const { BUNDLED_TEXTS_DIR } = await tsImport(pathToFileURL(path.join(root, BACKEND_NEXT_TEXTS_MODULE)).href, import.meta.url)
+  const textsOut = path.join(outdir, BUNDLED_TEXTS_DIR)
+  await rm(textsOut, { recursive: true, force: true })
+  const extensionsDir = path.join(root, BACKEND_NEXT_EXTENSIONS_DIR)
+  for (const entry of await readdir(extensionsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const texts = (await readdir(path.join(extensionsDir, entry.name))).filter(name => name.endsWith('.md'))
+    if (texts.length === 0) continue
+    await mkdir(path.join(textsOut, 'extensions', entry.name), { recursive: true })
+    for (const name of texts) {
+      await copyFile(path.join(extensionsDir, entry.name, name), path.join(textsOut, 'extensions', entry.name, name))
+      copied.push(path.posix.join(BUNDLED_TEXTS_DIR, 'extensions', entry.name, name))
+    }
   }
   return copied
 }

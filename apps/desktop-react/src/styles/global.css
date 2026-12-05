@@ -5,7 +5,7 @@
  *    组件只许 useT()(纯函数 / 投影用 t())。什么算界面文案、什么是模拟用户数据,
  *    边界写在 src/i18n/index.ts 顶部。
  * 两条都可机械验证。第二条的查法(注释与 it() 用例名是中文,是本仓风格,不在规矩内):
- *   grep -rn '[一-龥]' src/components src/ui src/expose/components src/toc --include='*.tsx' \
+ *   grep -rn '[一-龥]' src/components src/ui src/expose/components --include='*.tsx' \
  *     | grep -v '\*' | grep -v '//' | grep -v '\.test\.'
  *   应当为空 —— 有输出就是有人把文案写回了组件里。
  * ────────────────────────────────────────────────────────────────────────── */
@@ -354,27 +354,76 @@ button:disabled {
 }
 
 /*
- * 滚动条(08-29 拍):全局一种形态 —— 轨道透明(纸面自透,不画白色轨道带),
- * 拇指 4px 墨色圆条(10px 命中区,3px 透明边 + content-box 裁出视觉细条),hover 加深。
- * 用 webkit 伪元素而不是 scrollbar-color:后者一旦设置,Chrome 会忽略伪元素定制。
+ * 滚动条(08-29 拍形态,11-25 拍显隐,2026-12-04 改悬浮)。
+ *
+ * **原生滚动条不再画,也不占宽度**:`width / height: 0` 让 UA 不生成滚动条盒。
+ * 这不是「藏起来」—— 拇指改由 `components/scroll-indicator.ts` 画在滚动口边缘
+ * (静态样子在 `scroll-indicator.module.css` 的 `.root` / `.thumb`)。
+ *
+ * 为什么不用 `::-webkit-scrollbar` 定制:Chromium 只要看见伪元素定制,就切回
+ * **经典滚动条** —— 固定占掉一条槽(本机 10px),`scrollbar-gutter` 也跟着把
+ * 那一条槽一直留着,永远做不到「贴边 + 不占宽度」。宽度收成 0 之后,那些
+ * `scrollbar-gutter: stable…` 声明仍原样留着(它们描述的是「别让滚动条出没挤动
+ * 内容」,今天这个约束由 0 宽的槽自然满足),但不再吃任何正文宽度。
+ *
+ * 显隐仍归那只文件:默认隐、正在滚的那个容器显,停手 `SCROLLBAR_IDLE_MS` 后收。
+ * 颜色仍只有 `--scrollbar-thumb` / `--scrollbar-thumb-hover` 两个产地。
  */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 0;
+  height: 0;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+
+/* ── 「这件事正在发生」的那束光,做成字自己的一层色(2026-11-28)──────────────
+ *
+ * 两个消费者:思考段收起态那一行(`content/SegmentView.module.css`,正在想时显示
+ * 最新一截)、一轮回复的折叠条(`content/message/TurnReply.module.css`,「已处理 12s」)。
+ * 两处说的是同一句话 —— **它在动** —— 所以配方只有这一份,色与位置由消费方用两格
+ * 自定义属性说(见下)。写在全局,是因为它是**属性触发的配方**而不是某个组件的皮:
+ * 与上面焦点环那一族同一条判据,消费方只自述处境(`data-thinking-shimmer`)。
+ *
+ * 形:文字自己是一条循环平铺的渐变 —— 亮的那一段沿字走,字始终在本色上。
+ * **不是**在字上盖一层会动的光带(思考段 09-14 那一版就是那样):盖上去的光在深色
+ * 底上像一层塑料膜,而 `background-clip: text` 让光**只在笔画里**走。
+ *
+ * 平铺那一格 `--thinking-shimmer-tile` 是**一段固定长度**而不是百分比:思考行是
+ * 一行里最长的字(≤240 字,`flex: none` 不收缩),按百分比算的话可见的那一小截里
+ * 光会一掠而过、其余时间什么都没有;固定一格让字无论多长都以同一个速度走光。
+ * 它同时是 `animation` 的位移终点(见 `styles/motion.css` 的 `thinkingShimmer`),
+ * 所以循环回到起点时严丝合缝。
+ *
+ * 不动的那两种情形,同一份降级:**回到本色、不画渐变** —— 一束停在半路的光会让人
+ * 以为卡住了,而「它还在想」这件事由那句话本身说得出来。
+ * ────────────────────────────────────────────────────────────────────────── */
+[data-thinking-shimmer] {
+  /* 消费方可以只覆盖这两格;缺省按次要文字给,免得忘了设就整段透明。 */
+  --shimmer-rest: var(--text-3);
+  --shimmer-peak: var(--text-1);
+  --thinking-shimmer-tile: 8em;
+  background-image: linear-gradient(
+    90deg,
+    var(--shimmer-rest) 0 38%,
+    var(--shimmer-peak) 50%,
+    var(--shimmer-rest) 62% 100%
+  );
+  background-size: var(--thinking-shimmer-tile) 100%;
+  background-repeat: repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: var(--kf-thinking-shimmer) var(--dur-thinking-shimmer) linear infinite;
 }
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border: 3px solid transparent;
-  background-clip: content-box;
-  border-radius: var(--r-full);
+
+@media (prefers-reduced-motion: reduce) {
+  [data-thinking-shimmer] {
+    background-image: none;
+    color: var(--shimmer-rest);
+    animation: none;
+  }
 }
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-  background-clip: content-box;
-}
-::-webkit-scrollbar-corner {
-  background: transparent;
+
+:root[data-motion-tier='none'] [data-thinking-shimmer] {
+  background-image: none;
+  color: var(--shimmer-rest);
+  animation: none;
 }

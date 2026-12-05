@@ -28,18 +28,17 @@ export const bashPresenter: ToolPresenter = {
     const exit = detailNumber(call, 'exitCode')
     return baseToolRow(call, {
       icon: 'Terminal',
+      workingLabel: { key: 'chat.tool.working.command' },
+      workingCountLabel: { key: 'chat.tool.count.command' },
+      workingSummaryLabel: { one: 'chat.tool.summary.command.one', many: 'chat.tool.summary.command.many' },
       // 头行里这一步就叫首词:`bash` 的行名**本身是动词**,回落规则会把它念成
       // 「bash rg」。自述掉这一格,card.ts 里就不必认得 bash 是谁(§6.1)。
       // 没有命令(参数还没到 / 拿不到)时不设 —— 那时头行念「bash」才是实话。
       ...(head ? { name: head, headLabel: head, title: flat } : {}),
       ...(rest.length > 0 ? { summary: truncate(rest.join(' '), 72) } : {}),
-      ...(exit !== undefined && call.status === 'completed'
-        ? {
-            outcome:
-              exit === 0
-                ? ({ key: 'chat.tool.exitOk' } as const)
-                : ({ key: 'chat.tool.exitCode', vars: { code: exit } } as const),
-          }
+      // 成功不打卡:exit 0 是终端的默认结局,不占工具行右端;只报非 0。
+      ...(exit !== undefined && exit !== 0 && call.status === 'completed'
+        ? { outcome: { key: 'chat.tool.exitCode', vars: { code: exit } } as const }
         : {}),
     })
   },
@@ -66,9 +65,19 @@ export const bashPresenter: ToolPresenter = {
   },
 
   detail: (call) => {
-    const source = toolOutputText(call)
-    // 输出是终端的原话:不推语言(它不是任何一门语言),也不在这里截 —— 限高折叠
-    // 是**壳**的六件公共事之一(§4.1),块自己截会截出第二套规矩。
-    return source === undefined ? [] : [{ kind: 'code', lang: null, source, closed: true }]
+    const output = toolOutputText(call)
+    if (output === undefined) return []
+    const command = argString(call, 'command', 'CommandLine') ?? ''
+    const cwd = argString(call, 'cwd', 'workdir')
+    const exit = detailNumber(call, 'exitCode')
+    return [{
+      kind: 'terminal',
+      command,
+      ...(cwd ? { cwd } : {}),
+      output,
+      ...(exit !== undefined
+        ? { status: { text: exit === 0 ? 'Success' : `Exit ${exit}`, tone: exit === 0 ? 'ok' : 'bad' } }
+        : {}),
+    }]
   },
 }

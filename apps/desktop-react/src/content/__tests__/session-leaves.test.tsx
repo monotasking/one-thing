@@ -241,13 +241,22 @@ describe('两条会话同时在屏:各画各的,各收各的流', () => {
   it('A 流式期间 B 那棵树一个字都不动(末帧 = 各自冷加载的样子)', async () => {
     await mountTwoLeaves()
     await push(() => emitStream({ sessionId: A, chunk: stamped('a1', 0, '甲答') as never }))
-    await waitFor(() => expect(screen.getByText('甲答')).toBeTruthy())
-    expect(screen.queryByText('乙答')).toBeNull()
+    /*
+     * 两处与 2026-11-28 的流式正文有关,都不是「时序玄学」:
+     *  ① 正文按词包 span 淡入,`getByText` 只读**直接文字子节点**,一句被切成
+     *     两个 span 之后就匹配不到了 —— 所以这里量整棵 body 的文字;
+     *  ② 超时放宽到 3s:节奏缓冲故意让屏幕晚于到达(两字的小消息 ~1s),而它是
+     *     真时间,不是 fake timer。测的是「两条会话互不串味」,不是「多久上屏」;
+     *     后者由 `content/text/__tests__/pace-buffer.test.ts` 用手动时钟逐帧量。
+     */
+    const bodyText = () => document.body.textContent ?? ''
+    await waitFor(() => expect(bodyText()).toContain('甲答'), { timeout: 3000 })
+    expect(bodyText()).not.toContain('乙答')
 
     await push(() => emitStream({ sessionId: B, chunk: stamped('b1', 0, '乙答') as never }))
-    await waitFor(() => expect(screen.getByText('乙答')).toBeTruthy())
+    await waitFor(() => expect(bodyText()).toContain('乙答'), { timeout: 3000 })
     // 两条各自的正文都在,而且没有互相串味。
-    expect(screen.getByText('甲答')).toBeTruthy()
+    expect(bodyText()).toContain('甲答')
     expect(chatSources.get(A)!.getState().messages.map((m) => m.id)).toEqual(['ua', 'a1'])
     expect(chatSources.get(B)!.getState().messages.map((m) => m.id)).toEqual(['ub', 'b1'])
   })
@@ -294,6 +303,18 @@ describe('输入框属于会话叶:有几片叶就有几块,别的内容一块�
     await mountTwoLeaves()
     expect(docks()).toHaveLength(2)
     expect(new Set(docks().map(hostOf))).toEqual(new Set([`session:${A}`, `session:${B}`]))
+  })
+
+  it('还没绑会话的空叶:输入框停在舞台中央,角色扶着它,消息流不再另说一句', async () => {
+    await act(async () => {
+      render(<CenterRegion />)
+    })
+    const dock = screen.getByTestId('composer-dock')
+    // 空舞台 = 输入框先停在叶子中下方(42%),消息一到由 CSS 落回底边。
+    expect(dock.hasAttribute('data-composer-empty')).toBe(true)
+    expect(screen.getByTestId('composer-companion')).toBeTruthy()
+    // 舞台上已经有输入框和角色,「还没有选中会话」那句让给舞台。
+    expect(screen.queryByText('还没有选中会话')).toBeNull()
   })
 
   it('非会话那一格里一块都没有(而且总数一块没多)', async () => {

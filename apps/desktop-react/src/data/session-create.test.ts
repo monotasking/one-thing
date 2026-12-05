@@ -137,6 +137,15 @@ describe('sessions-source.create:两发请求,次序即语义', () => {
     expect(updateWorkingDirectory).toHaveBeenCalledWith(NEW_ID, ONETHING_DIR)
   })
 
+  it('建成那一拍记下「刚建成的会话」—— 空舞台判据据此不等账本冷载', async () => {
+    landOnServer()
+    expect(useSessionsSource.getState().justCreatedIds.has(NEW_ID)).toBe(false)
+
+    await useSessionsSource.getState().create(null)
+
+    expect(useSessionsSource.getState().justCreatedIds.has(NEW_ID)).toBe(true)
+  })
+
   it('建完**同步**重拉:回来的那一刻新会话已经在列表与分组里', async () => {
     landOnServer(ONETHING_DIR)
     await useSessionsSource.getState().create(ONETHING_DIR)

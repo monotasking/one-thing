@@ -85,6 +85,7 @@ export interface FoldedAssistantMessage {
   readonly providerId: string
   readonly modelId: string
   readonly environmentBlocks: readonly TurnBlock[]
+  readonly environmentTurn?: readonly TurnBlock[]
   readonly status: AssistantStatus
   readonly parts: readonly FoldedPart[]
   readonly usage: Usage | null
@@ -227,6 +228,7 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return { ...state, messages: [...state.messages, {
         role: 'assistant', id: record.data.runId, seq: record.seq, time: record.time, branchId: record.data.branchId,
         userMessageId: record.data.userMessageId, origin: originOrRoot(record.data.origin, state.meta.id, record.data.userMessageId), providerId: record.data.providerId, modelId: record.data.modelId, environmentBlocks: record.data.environment.blocks,
+        ...(record.data.environment.turn === undefined ? {} : { environmentTurn: record.data.environment.turn }),
         status: 'streaming', parts: [], usage: null, requests: 0, readThrough: [], error: null, rejectedReason: null, deleted: false,
       }] }
     case 'run/rejected':

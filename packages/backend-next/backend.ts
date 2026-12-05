@@ -39,6 +39,7 @@ export interface AssembleOptions {
   readonly http?: { readonly host?: string; readonly port?: number; readonly token?: string } | false
   readonly onShutdownRequested?: () => void
   readonly toolScratchRoot?: string
+  readonly textsRoot?: string
 }
 
 export class Backend {
@@ -99,7 +100,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const storage = new Storage({ root: options.storeRoot, log, now })
   await storage.ensureLayout()
   const signals = new SignalBus()
-  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [], signals, store: storage })
+  const host = new ExtensionHost({ clock, log, capabilities: options.profile ?? [], signals, store: storage, textsRoot: options.textsRoot })
   host.load(options.extensions, 'builtin')
   const settings = await Settings.open(storage, { clock, log: log.child('settings'), signals })
   settings.register(PERMISSION_SETTINGS_ID, PERMISSION_SETTINGS)
@@ -118,7 +119,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     settings: { get: (spaceId) => (settings.isSpaceOpen(spaceId) ? settings.get<ModelSettings>(MODEL_SETTINGS_ID, spaceId) : null), patch: (spaceId, patch) => settings.patch(MODEL_SETTINGS_ID, patch, spaceId) },
   })
   const permissions = new PermissionDesk({
-    clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write'],
+    clock, log: log.child('permission'), autoAllowEffects: ['fs_read', 'session_write', 'net_fetch'], readOnlyEffects: ['fs_read', 'net_fetch'],
     machine: { home: os.homedir(), platform: process.platform, storePath: options.storeRoot },
     settings: { get: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID), patch: (patch) => settings.patch(PERMISSION_SETTINGS_ID, patch) },
   })

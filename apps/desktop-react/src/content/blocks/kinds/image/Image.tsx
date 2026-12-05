@@ -8,6 +8,10 @@ import { resolveAssetRef } from '../../asset/resolve'
 import { allowHost } from '../../asset/remote-policy'
 import { knownSize, rememberSize } from '../../asset/dimensions'
 import { useMediaImage } from '../../../../data/media-image'
+import { useLocalImage } from '../../../../data/local-image'
+import { useObsidianEmbed } from '../../../../data/obsidian-embed'
+import { fileUrlOf } from '../../../../data/viewer-kinds'
+import { imageRefAddress, imageRefAlt } from '../../asset/image-ref'
 import { displayAlt } from './alt'
 import s from './Image.module.css'
 
@@ -33,6 +37,14 @@ type ImageModel = Extract<BlockModel, { kind: 'image' }>
  * 那一行。尺寸表按 **`ref.url`** 记,不按 src:src 是一串几 MB 的 data URL,
  * 拿它当 Map 键是自找的,而 `media://<id><ext>` 本身就唯一指一个文件。
  *
+ * ── 本机图:两条来路,后端有的那条优先(2026-11-26)─────────────────────
+ * 资产层对本机路径给两样东西:`src`(`file://`)与 `path`(绝对路径)。`file://`
+ * 只在打包壳(file:// 起源)里取得到 —— dev 服务器与浏览器壳都是 http 起源,
+ * Chromium 不许它们读本地文件。所以「这一台有没有后端读图那一格」在场时,经
+ * `useLocalImage` 把路径交给后端读字节(`workspace.readImage` → data URL),`file://`
+ * 退成它读不到时的老路;那一格缺席(旧后端)时**同步**走老路 —— 屏幕与从前逐字相同。
+ * 尺寸表照旧按 `file://` 那条 `src` 记:data URL 几 MB,拿它当 Map 的键是自找的。
+ *
  * ── 为什么解析结果不进 state ──────────────────────────────────────────
  * `resolveAssetRef` 是同步纯函数,每次渲染现算 —— 放进 state 就得维护「地址变了要
  * 重算」「放行表变了要重算」两条同步,而它们正是两处会忘的地方。state 里只留两件
@@ -44,9 +56,20 @@ export function BlockImage({ model, ctx }: { model: ImageModel; ctx: BlockCtx })
   const [, bump] = useState(0)
   const resolution = resolveAssetRef(model.ref, { baseDir: ctx.baseDir })
   const src = resolution.status === 'ready' ? resolution.src : undefined
-  // hook 不许条件调用:不是媒体库图就传 undefined,它什么都不读。
+  // hook 不许条件调用:不是媒体库图 / 不是本机路径就传 undefined,它什么都不读。
   const media = useMediaImage(resolution.status === 'media' ? resolution.fileName : undefined)
-  const alt = displayAlt(model.alt)
+  /*
+   * Obsidian 嵌入(`![[x.png]]`):名字 → 绝对路径要读库的本地配置(`.obsidian`),
+   * 那是一次异步(`data/obsidian-embed.ts`)。解出来的路径随后走**本机图那一套**
+   * (字节由后端读,`file://` 是老路)—— 嵌入不是第二种图,只是地址换了个说法。
+   */
+  const embed = useObsidianEmbed(
+    resolution.status === 'embed' ? ctx.baseDir : undefined,
+    resolution.status === 'embed' ? resolution.target : undefined,
+  )
+  const embedPath = embed.status === 'ready' ? embed.path : undefined
+  const local = useLocalImage(embedPath ?? (resolution.status === 'ready' ? resolution.path : undefined))
+  const alt = displayAlt(imageRefAlt(model.ref, model.alt))
 
   if (resolution.status === 'gated') {
     return (
@@ -71,7 +94,7 @@ export function BlockImage({ model, ctx }: { model: ImageModel; ctx: BlockCtx })
       <HonestLine
         t={t}
         alt={alt}
-        address={model.ref.url}
+        address={imageRefAddress(model.ref)}
         messageKey={resolution.reason === 'no-base' ? 'block.image.noBase' : 'block.image.badScheme'}
       />
     )
@@ -79,16 +102,46 @@ export function BlockImage({ model, ctx }: { model: ImageModel; ctx: BlockCtx })
 
   if (resolution.status === 'media') {
     if (media.status === 'unavailable') {
-      return <HonestLine t={t} alt={alt} address={model.ref.url} messageKey="block.image.loadFailed" />
+      return <HonestLine t={t} alt={alt} address={imageRefAddress(model.ref)} messageKey="block.image.loadFailed" />
     }
     /*
      * key 用 `ref.url`:取的路上(src 缺席)与取到之后是**同一次挂载** —— 占位盒不换
      * 节点,`<img>` 在同一个框里长出来,中间没有一帧拆掉重建的空档。
      */
-    return <LoadedImage key={model.ref.url} t={t} src={media.src} sizeKey={model.ref.url} alt={alt} address={model.ref.url} />
+    const address = imageRefAddress(model.ref)
+    return <LoadedImage key={address} t={t} src={media.src} sizeKey={address} alt={alt} address={address} />
   }
 
-  return <LoadedImage key={src} t={t} src={src ?? ''} sizeKey={src ?? ''} alt={alt} address={model.ref.url} />
+  /*
+   * 嵌入的两条尽头:没找到(库配置 / 同目录 / 库根都没有这个文件)= 一行诚实态;
+   * 还在解 = 落到下面那个占位盒(解出来之前它就是一个占位盒,与「字节还在路上」
+   * 同一个形)。
+   */
+  if (resolution.status === 'embed' && (embed.status === 'missing' || embed.status === 'unavailable')) {
+    return (
+      <HonestLine
+        t={t}
+        alt={alt}
+        address={resolution.target}
+        messageKey={ctx.baseDir ? 'block.image.embedMissing' : 'block.image.noBase'}
+      />
+    )
+  }
+
+  /*
+   * **本机路径那一档**(2026-11-26;嵌入解出来的路径也走这里):后端读得出字节就用
+   * 那只 data URL —— `file://` 只在打包壳里取得到,dev 服务器与浏览器壳是 http 起源,
+   * 浏览器不许它读本地文件。后端没有这一格(旧后端)、不认这种图、读不到,一律退回
+   * `file://`:与从前逐字相同,失败与否交给 `<img>` 自己的 onError 落那一行诚实态。
+   */
+  const fileSrc = embedPath ? fileUrlOf(embedPath) : src
+  const localSrc = local.status === 'ready' ? local.src : local.status === 'loading' ? undefined : fileSrc
+  /*
+   * key:嵌入按**目标名**发(解出来之前与之后是同一次挂载),别的按 `file://` 那条
+   * `src` 发。尺寸表照旧按文件那条 URL 记 —— 一条几 MB 的 data URL 不该当 Map 的键。
+   */
+  const mountKey = resolution.status === 'embed' ? `embed:${resolution.target}` : src
+  return <LoadedImage key={mountKey} t={t} src={localSrc} sizeKey={fileSrc ?? ''} alt={alt} address={imageRefAddress(model.ref)} />
 }
 
 /**
@@ -182,7 +235,7 @@ function HonestLine({
   t: TFn
   alt: string
   address: string
-  messageKey: 'block.image.noBase' | 'block.image.badScheme' | 'block.image.loadFailed'
+  messageKey: 'block.image.noBase' | 'block.image.badScheme' | 'block.image.loadFailed' | 'block.image.embedMissing'
 }) {
   return (
     <span className={s.failureLine} role="note">

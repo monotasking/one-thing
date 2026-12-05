@@ -1,4 +1,5 @@
 import { formatRefTag } from '@shared/references/ref-tag'
+import { imageRefMarkdown } from '../../asset/image-ref'
 import type { BlockModel } from '../../../model/blocks'
 import { inlineText, type InlineNode } from '../../../model/inline'
 
@@ -119,11 +120,9 @@ function nodeToMarkdown(node: InlineNode): string {
     case 'link':
       return `[${cellToMarkdown(node.children)}](${node.href})`
     case 'image':
-      // 原样重组成 markdown 图片 —— 复制一张带图的表得到的应该还是一张能贴回去的表,
-      // 而不是一段丢了图的字(与 blockSourceText 的 image 支同一条重组)。
-      return node.title === undefined
-        ? `![${node.alt}](${node.ref.url})`
-        : `![${node.alt}](${node.ref.url} "${node.title}")`
+      // 原样重组成 markdown 图片(嵌入还成 `![[…]]`)—— 复制一张带图的表得到的应该是
+      // 还是一张能贴回去的表,而不是一段丢了图的字(与 blockSourceText 同一条重组)。
+      return imageRefMarkdown(node.ref, node.alt, node.title)
     case 'math':
       /*
        * 还原成一段能贴回 markdown 的行内公式(与 image 那一支同一条「复制回去还是

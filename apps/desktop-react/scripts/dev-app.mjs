@@ -86,7 +86,7 @@ catch (error) { await server.close().catch(() => {}); throw error }
 const electron = spawn(electronPath, [path.join(appRoot, 'dist-electron/main.cjs')], {
   cwd: appRoot,
   stdio: 'inherit',
-  env: { ...process.env, ONETHING_REACT_DEV_SERVER_URL: url },
+  env: { ...process.env, ONETHING_REACT_DEV_SERVER_URL: url, ONETHING_NEXT_TEXTS_DIR: path.resolve(appRoot, '../../packages/backend-next') },
 })
 
 /*

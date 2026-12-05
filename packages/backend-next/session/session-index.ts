@@ -9,13 +9,16 @@ export interface SessionIndexRow {
   readonly meta: FoldedMeta
   readonly lastSeq: number
   readonly byteLength: number
+  /** 最后一次真正跑过一轮的服务商 / 型号（列表图标读它；老索引没有 = 用 meta 的）。 */
+  readonly lastProviderId?: string | null
+  readonly lastModelId?: string | null
 }
 
 export function cardOf(row: SessionIndexRow): SessionCard {
   const { meta } = row
   return {
     id: meta.id, kind: meta.kind, spaceId: meta.spaceId, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
-    providerId: meta.providerId, modelId: meta.modelId, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastUserMessageAt: meta.lastUserMessageAt ?? null, lastSeq: row.lastSeq,
+    providerId: meta.providerId, modelId: meta.modelId, lastProviderId: row.lastProviderId ?? null, lastModelId: row.lastModelId ?? null, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastUserMessageAt: meta.lastUserMessageAt ?? null, lastSeq: row.lastSeq,
   }
 }
 
@@ -98,14 +101,24 @@ export class SessionIndex {
     const previous = this.rows[info.sessionId]
     const state = { ...emptyFold(info.sessionId), meta: previous?.meta ?? emptyFold(info.sessionId).meta }
     const meta = fold(state, info.record).meta
-    this.rows = { ...this.rows, [info.sessionId]: { meta, lastSeq: info.seq, byteLength: info.byteLength } }
+    const last = info.record.type === 'run/start'
+      ? { lastProviderId: info.record.data.providerId, lastModelId: info.record.data.modelId }
+      : { lastProviderId: previous?.lastProviderId ?? null, lastModelId: previous?.lastModelId ?? null }
+    this.rows = { ...this.rows, [info.sessionId]: { meta, lastSeq: info.seq, byteLength: info.byteLength, ...last } }
     await this.write()
   }
 
   private async rescan(id: string, file: string): Promise<SessionIndexRow> {
     const { records, goodLength } = parseLedgerText(await fs.readFile(file, 'utf8'))
     const sealed = records as SealedSessionRecord[]
-    return { meta: foldMeta(id, sealed), lastSeq: sealed.length > 0 ? sealed[sealed.length - 1].seq : 0, byteLength: goodLength }
+    const lastRun = [...sealed].reverse().find(record => record.type === 'run/start')
+    return {
+      meta: foldMeta(id, sealed),
+      lastSeq: sealed.length > 0 ? sealed[sealed.length - 1].seq : 0,
+      byteLength: goodLength,
+      lastProviderId: lastRun?.type === 'run/start' ? lastRun.data.providerId : null,
+      lastModelId: lastRun?.type === 'run/start' ? lastRun.data.modelId : null,
+    }
   }
 
   private write(): Promise<void> {

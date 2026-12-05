@@ -87,7 +87,7 @@ export interface Combo {
  *    架子上的瓦全收回 Dock,那是有后果的写操作,不该被一个盲按的键直接触发
  *    (与 agent.menu 那条纪律同源);收起来的架子按同一个键就回来了。
  *    从前这里只有 `shelf.right.toggle` 一条,而且出厂没绑键。
- *  - `toc.toggle` —— 目录面板收 / 展;
+ *  - ~~`toc.toggle`~~ —— **11-14 退役**:会话目录 rail 从聊天里移除,这条命令一起下场;
  *  - ~~`agent.menu`~~ —— **10-09 退役**(用户「助手从 ui 上先去掉」):顶栏那枚 agent 切换器
  *    下场,开它菜单的这条命令一起删;那条「只开菜单、不轮换」的纪律照旧是换人类命令的法,
  *    哪天切换器回来(样例里它在输入框,与模型并成一颗胶囊)再加回这一行。
@@ -106,7 +106,6 @@ export interface Combo {
 export type CommandId =
   | `toggle:${string}`
   | `shelf.${ShelfSide}.toggle`
-  | 'toc.toggle'
   | 'workspace.palette'
   | 'reading.typography'
   | `workspace.slot:${number}`

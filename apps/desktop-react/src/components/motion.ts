@@ -32,7 +32,6 @@ export const DOCK_WAKE_DWELL_MS = 180
 // --dur-skeleton-delay:载入骨架的出场延迟。比这更快回来的请求根本不该闪一下骨架
 // (规范:150ms 内到手就当作「立刻」)。
 export const SKELETON_DELAY_MS = 150
-export const TOC_HOVER_MS = 150 // --dur-toc-hover:悬停多久才把目录长出来
 /**
  * Esc 停止的二次确认窗口(08-31 拍板:对齐 Vue 壳 InputBox 的双击口径)。
  * 第一下只是「预备」(占位符说一句),窗口内再按才真的停 —— Esc 在退层链的
@@ -68,6 +67,16 @@ export const PLAN_JUST_DONE_MS = 1400
  * 比人「停下来看一眼」的反应短得多(松手到切走之间一定量得到)。
  */
 export const SCROLL_ANCHOR_SETTLE_MS = 120
+
+/**
+ * 滚动条「滚动时显形、停手后收起」的收条延迟(11-25 用户拍:滚动条平时隐、滚动时显)。
+ *
+ * 这也是**读认窗口不是动画**:它答的是「人还在滚吗」,动效档(none)不清零它,
+ * 与上面 SCROLL_ANCHOR_SETTLE_MS 同族,所以没有 CSS token。800ms 的量级:比一次
+ * 惯性滚动的尾巴长一档,让拇指在松手后停得住一眼;又不至于久到挡住下一屏。
+ * 消费者只有一个:`components/scroll-indicator.ts`。
+ */
+export const SCROLLBAR_IDLE_MS = 800
 
 /**
  * --dur-dock-lens:Dock 磁性放大的**镜头开合**时长 —— 手落进条里那格

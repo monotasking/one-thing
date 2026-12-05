@@ -1,6 +1,4 @@
-import { createElement } from 'react'
 import { textLatest, textPreview, textToFrame } from '../../assemble/text'
-import { ThinkingSegment } from '../../ThinkingSegment'
 import {
   registerSegment,
   type NodeOf,
@@ -56,14 +54,12 @@ function produce(node: NodeOf<'reasoning'>, ctx: ProduceCtx): SegmentOf<'thinkin
  * **传的是 `thinking` 不是 `live`**(P1b 裁定 D):这一件问的是「这一块思考还在不在
  * 进行」,而 `live` 说的是「这条消息还在流」。
  */
-function ThinkingView({ model }: SegmentViewProps<SegmentOf<'thinking'>>) {
-  return createElement(ThinkingSegment, {
-    blocks: model.blocks,
-    tail: model.tail,
-    thinking: model.thinking,
-    preview: model.preview,
-    latest: model.latest,
-  })
+function ThinkingView() {
+  /*
+   * 思考状态只住在 working group 的头行里(设计 A):卡外不再画「思考中…」。
+   * 没有工具调用时就没有 working group,这一轮不额外补一条状态行。
+   */
+  return null
 }
 
 /*

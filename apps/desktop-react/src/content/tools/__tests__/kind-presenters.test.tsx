@@ -151,7 +151,7 @@ describe('diff:changes 在场就是那一块 diff,不管类别', () => {
     )
     const blocks = resolveToolPresenter(call).detail(call)
     expect(blocks[0]).toMatchObject({ kind: 'diff', stat: { add: 2, del: 1 } })
-    expect(blocks[1]).toMatchObject({ kind: 'code', source: 'ok' })
+    expect(blocks[1]).toMatchObject({ kind: 'terminal', command: 'sed -i s/beta/BETA/ rich.txt', output: 'ok' })
   })
 
   it('edit 类只画一块(不重复加)', () => {
@@ -173,6 +173,9 @@ describe('diff:changes 在场就是那一块 diff,不管类别', () => {
 
 async function draw(calls: ProjectedToolCall[]) {
   const view = render(<ToolCard card={presentToolCard(calls)} ctx={ctx} />)
+  // 单发也默认收起;这一组测的是卡脚,展开头行把行露出来。
+  const head = view.container.querySelector('[data-tool-head]') as HTMLElement | null
+  if (head) await act(async () => { fireEvent.click(head) })
   await act(async () => undefined)
   return view
 }

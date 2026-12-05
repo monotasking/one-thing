@@ -4,14 +4,19 @@ import { useT } from '../../i18n'
 import { useSessionsList, useSessionsSource } from '../../data/sessions-source'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
 import { buildListModel, treeNodeDomId } from '../list-model'
+import { collapseSessionPairs } from '../list-pairs'
 import { projectNameOf } from '../projection'
 import { useExposeStore } from '../store'
 import { SectionHead } from './SectionHead'
 import { SessionRow } from './SessionRow'
-import { useSessionTime } from './session-time'
 import { useContentDrag } from '../../workbench/useContentDrag'
 import { openStateOf, useWorkbenchStore } from '../../workbench/store'
+import type { ContentRef } from '../../workbench/kinds'
 import { sessionRefOf } from '../../content/session-ref'
+import { sessionPairRefOfRowId } from '../../content/session-pairs'
+import { openSessionGroup } from '../../content/session-open'
+import { unmergeSessionGroup } from '../../content/session-groups'
+import { useSessionGroups } from '../../content/session-groups'
 import { SessionActionsMenu } from './SessionActionsMenu'
 import { acpAgentsQuery } from '../../data/acp-agents-source'
 import { forkAgentOf } from '../../data/acp-sessions-source'
@@ -51,7 +56,6 @@ import s from './SessionTree.module.css'
  */
 export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | null> }) {
   const t = useT()
-  const timeOf = useSessionTime()
   /*
    * 只订阅画面真正消费的那几格,**不整仓订阅**(08-30 真机画像第二记):
    * `useExposeStore()` 不带 selector 时,store 每 notify 一次这里就整棵重渲一次 ——
@@ -68,6 +72,17 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
   const renamingId = useExposeStore((st) => st.renamingId)
   const currentSessionId = useExposeStore((st) => st.currentSessionId)
   const sessions = useSessionsSource((st) => st.sessions)
+  /*
+   * **分屏的两条会话在列表里只占一行**(2026-11-17 用户:「这两条 session 在
+   * sessions 的 sidebar 上没有合并」)。折叠是纯函数,`buildListModel` 看到的
+   * 名册里只剩一条左格会话;渲染时按 `byRow` 把两个名字拼在那一行上。
+   * 键盘序列那边的同一条折叠在 `transitions.listModelOf`。
+   */
+  const sessionPairs = useSessionGroups()
+  const collapsed = useMemo(() => collapseSessionPairs(sessions, sessionPairs), [sessions, sessionPairs])
+  /* 回调与拖拽都读这一格:列表一变不换身份,行的 memo 才立得住。 */
+  const collapsedRef = useRef(collapsed)
+  collapsedRef.current = collapsed
   /*
    * 「读到哪一步了」读的是列表那一格 query 的快照。两个读数**正交**,各画各的:
    *  · `phase === 'initial'` = 从来没有过列表 → 只有这时候画「正在读」;
@@ -113,18 +128,26 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
    */
   const model = useMemo(
     () =>
-      buildListModel({ sessions, scope, query, expandedRooms, collapsedSections, now: Date.now() }),
-    [sessions, scope, query, expandedRooms, collapsedSections],
+      buildListModel({ sessions: collapsed.sessions, scope, query, expandedRooms, collapsedSections, now: Date.now() }),
+    [collapsed.sessions, scope, query, expandedRooms, collapsedSections],
   )
 
   /*
    * 四只**身份恒定**的回调(见 SessionRow 文件头那段病历):动作走 `getState()`
    * (store 的动作引用本来就稳定,不必进依赖表),id 由行自己交回来。
    */
-  const onEnter = useCallback(
-    (sessionId: string) => useExposeStore.getState().enterSession(sessionId),
-    [],
-  )
+  const onEnter = useCallback((rowId: string) => {
+    /*
+     * **合并项 = 这一组作为一个 session**(2026-11-18)。点它把 A+B 整组摆回来;
+     * 不把行 id 当成一条会话去进门(那会被正常 replace 拆掉一半)。
+     */
+    const pair = collapsedRef.current.byRow.get(rowId)
+    if (pair?.kind === 'split') {
+      openSessionGroup(pair.ids)
+      return
+    }
+    useExposeStore.getState().enterSession(rowId)
+  }, [])
   const onToggleRoom = useCallback(
     (sessionId: string) => useExposeStore.getState().toggleRoom(sessionId),
     [],
@@ -141,13 +164,16 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
    *  · 落定做什么 —— 走缺省那条 `dropRef`:真往树里插一格。
    * 浮影也不必再手写:名字与图标问种类表(`title` 会答这条会话的真名)。
    */
-  const dragSessionId = useRef<string | null>(null)
-  const startSessionDrag = useContentDrag({
-    ref: () => (dragSessionId.current ? sessionRefOf(dragSessionId.current) : null),
-  })
+  const dragRef = useRef<ContentRef | null>(null)
+  const startSessionDrag = useContentDrag({ ref: () => dragRef.current })
+  /*
+   * 拖的坐标要从**行 id**翻回内容:合并那两行拖的是整格分屏(两格标签),
+   * 不是左格那一条会话。`collapsed` 走上面那格 ref。
+   */
   const onDragPointerDown = useCallback(
     (sessionId: string, e: ReactPointerEvent<HTMLElement>) => {
-      dragSessionId.current = sessionId
+      const pair = collapsedRef.current.byRow.get(sessionId)
+      dragRef.current = (pair && sessionPairRefOfRowId(pair.refId)) ?? sessionRefOf(sessionId)
       startSessionDrag(e)
     },
     [startSessionDrag],
@@ -255,7 +281,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
   /** 项目 chip 只在「全部」范围出现(设计 §1.1);别的范围里它是句废话。 */
   const showProject = scope.kind === 'all'
   const searching = query.trim().length > 0
-  const activeId = focusVisible && focusId ? focusId : null
+  const activeId = focusVisible && focusId ? (collapsed.rowOfSession.get(focusId) ?? focusId) : null
 
   /*
    * 键盘走到视口外的行时把它带回来 —— **一条 effect,不是每行一条**
@@ -289,34 +315,42 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
               role="group"
               aria-labelledby={`expose-section-${section.id}`}
             >
-              {section.rows.map((row) => (
-                <SessionRow
-                  key={row.id}
-                  id={row.id}
-                  title={row.session.title}
-                  kind={row.session.kind}
-                  projectName={showProject ? projectNames(row.session.projectId) : null}
-                                    query={query}
-                  depth={row.depth}
-                  level={row.level}
-                  expandable={row.expandable}
-                  expanded={row.expanded}
-                  current={row.id === currentSessionId}
-                  openState={openStateOfSession(row.id)}
-                  active={row.id === activeId}
-                  menuOpen={row.id === menu?.id}
-                  renaming={row.id === renamingId}
-                  showProject={showProject}
-                  t={t}
-                  onEnter={onEnter}
-                  onToggleRoom={onToggleRoom}
-                  onDragPointerDown={onDragPointerDown}
-                  onRestore={onRestore}
-                  onMenu={onMenu}
-                  onRenameCommit={onRenameCommit}
-                  onRenameCancel={onRenameCancel}
-                />
-              ))}
+              {section.rows.map((row) => {
+                const pair = collapsed.byRow.get(row.id)
+                const current = pair ? pair.ids.includes(currentSessionId) : row.id === currentSessionId
+                const menuOpen = pair ? pair.ids.includes(menu?.id ?? '') : row.id === menu?.id
+                const renaming = pair ? pair.ids.includes(renamingId ?? '') : row.id === renamingId
+                return (
+                  <SessionRow
+                    key={row.id}
+                    id={row.id}
+                    sessionId={row.id}
+                    title={row.session.title}
+                    splitTitle={pair ? { left: pair.primary.title, right: pair.other.title } : undefined}
+                    kind={row.session.kind}
+                    projectName={showProject ? projectNames(row.session.projectId) : null}
+                    query={query}
+                    depth={row.depth}
+                    level={row.level}
+                    expandable={row.expandable}
+                    expanded={row.expanded}
+                    current={current}
+                    openState={openStateOfSession(pair?.kind === 'pair' ? pair.refId : row.id)}
+                    active={row.id === activeId}
+                    menuOpen={menuOpen}
+                    renaming={renaming}
+                    showProject={showProject}
+                    t={t}
+                    onEnter={onEnter}
+                    onToggleRoom={onToggleRoom}
+                    onDragPointerDown={onDragPointerDown}
+                    onRestore={onRestore}
+                    onMenu={onMenu}
+                    onRenameCommit={onRenameCommit}
+                    onRenameCancel={onRenameCancel}
+                  />
+                )
+              })}
             </div>
           )}
         </div>
@@ -353,6 +387,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
     )
   }
 
+  const menuUnmerge = menu ? collapsed.byRow.get(menu.id) : undefined
   return (
     /*
      * `data-testid="expose-overview-scroll"` 留在**滚动容器**上(工作区门按它问
@@ -388,6 +423,7 @@ export function SessionTree({ treeRef }: { treeRef: RefObject<HTMLDivElement | n
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
+          onUnmerge={menuUnmerge?.kind === 'split' ? () => unmergeSessionGroup(menuUnmerge.ids) : undefined}
         />
       )}
     </div>

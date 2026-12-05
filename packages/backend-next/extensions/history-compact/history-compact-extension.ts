@@ -45,6 +45,7 @@ export const historyCompactExtension = defineExtension({
     id: 'history-compact',
     name: '上下文压缩',
     version: '0.0.0',
+    texts: ['history-compact-summary-system.md'],
     description: '三件事。① 压缩闸(view 变换,同步):用上一次请求服务商报回的真实输入 token 校准估算,预计这次要发的历史越过设置的阈值(缺省窗口的 80%)就压:原样保留最近 4 轮,之前的(含上一份摘要、工具调用与结果、环境块)交会话自己的模型写成四节摘要,落点交回核心;摘要请求没有固定超时只认中止;请求失败、回空、压完仍超线,这一轮就失败,不带着没压的历史继续发。压法按会话种类在设置 strategy 里配,缺省 chat / coding 用上面的摘要、project 用目录:目录不请模型,越线时从最旧的轮滚出,一次滚到低线 target(缺省窗口的 50%,不低于高线时取 max(0.3, 高线 − 0.2))以下、至少留最近 4 轮(留 4 轮仍在低线之上但低于高线也照发),目录每次都由程序从折账重算(只取这一轮所在分支上的消息,别的分支里的轮不进目录)、不另落账:落点之前(含)的每一轮一行(时间、用户与助手各自第一行、工具次数,行末 #<那一轮用户消息的 id>),最多 50 行、更早的只记一句数,所以再压时旧行原样保留、新行追加;这条分支上有过模型写的摘要时(只认落点在这条分支上的,别的分支压的不算),落点最靠后那份摘掉的轮写成一行「此前 N 轮的摘要」、计进总数,之后的轮照常一轮一行;剩 4 轮仍不低于高线,这一轮就失败。两种压法的落点都只落在这条分支上真有的消息上:别的会话推来的通知、环境块跟着它后面那一轮走,不做落点。② 手动压一次(契约 historyCompact.compact):不看阈值,这个会话本来用哪种压法就用哪种,把这条分支最近 4 轮之前的全部压掉(目录一次滚到只剩 4 轮);经核心的 api.sessions.history 取这条分支下一轮的模型历史、api.sessions.compact 落账(session/compacted 带 reason manual,带上取历史时的 seq,核心据此分辨「会话刚有新动静」与程序错);会话有轮在跑、只有 4 轮或更少、压缩失败、压到一半会话有了新动静(COMPACT_STALE,核心原样答出)各答具名错误,失败什么都不记;同一会话的手动压缩排队一个一个做;扩展停用时还在飞的摘要请求中止。③ 夹 maxTokens(request.before 变换):没人给时预留 min(64K, 模型输出上限, 窗口 × (1 − 压缩阈值)),再按核心的校准计数把窗口余量留够;上游给了 maxTokens(比如用户填过最大输出)就照给,同样按真实余量收小。计数只有核心那一份(上一次请求的真实输入 + 之后新加内容的估算,思考也算),扩展自己不再估算。',
     settings: { version: HISTORY_COMPACT_SETTINGS_VERSION, schema: historyCompactSettingsSchema, migrate: migrateHistoryCompactSettings },
   },

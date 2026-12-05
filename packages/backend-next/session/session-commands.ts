@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
-import type { EnvironmentSources, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
+import type { EnvironmentSources, RequestPreview, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
@@ -16,11 +16,13 @@ import type { SignalBus } from '@onething/backend-next/signal'
 import type { Toolkit } from '@onething/backend-next/toolkit'
 import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
+import { changedBlocks } from './session-context-update.js'
 import { SessionEnvironmentState, type ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
-import { composeSystem, landingProblem, landingRejection, modelHistoryOf } from './session-model-view.js'
+import { composeSystem, landingProblem, landingRejection, lastShownEnvironment, modelHistoryOf } from './session-model-view.js'
+import { requestPreviewOf } from './session-request-preview.js'
 import { NOTICE_SIGNAL, fileNoticeTargetsOf, permissionNoticeOf, relayTargetsOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
 import { Run, setupTurn, type RunAbortedBy, type RunRead, type RunResult } from './session-run.js'
@@ -260,6 +262,13 @@ export class Session {
       system: attribution.system.map(({ name, text }) => ({ id: name, text, by: by.get(environment.systemPrompt.mode === 'replace' ? 'systemPrompt' : `promptSystem.${name}`) ?? 'core' })),
       turn: environment.promptTurn.map(({ key }) => ({ key, by: by.get(`promptTurn.${key}`) ?? 'core' })),
     }
+  }
+
+  requestPreview(branchId: string = ROOT_BRANCH_ID): RequestPreview {
+    this.requireBranch(branchId)
+    const environment = this.environment()
+    const blocks = changedBlocks(lastShownEnvironment(this.state, branchId), environment.promptTurn)
+    return requestPreviewOf(environment, blocks, this.deps.toolkit.surface(environment.tools), this.deps.toolkit.usage(environment.tools))
   }
 
   tools(): { loadable: boolean; items: readonly ToolCatalogItem[] } {
@@ -576,7 +585,7 @@ export class Session {
       branchId: place.branchId, userMessageId: userMessage.id, origin: place.origin,
       providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
       environmentHash: environment.inputsHash,
-      environment: { blocks: [...environment.promptTurn, ...setup.promptEphemeral] },
+      environment: { turn: environment.promptTurn, blocks: [...changedBlocks(lastShownEnvironment(this.state, place.branchId), environment.promptTurn), ...setup.promptEphemeral] },
     })
     for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
     return { setup, environment, recorder }

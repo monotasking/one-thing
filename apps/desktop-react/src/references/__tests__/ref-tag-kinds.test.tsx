@@ -8,6 +8,8 @@ const openFile = vi.hoisted(() => vi.fn())
 const openDir = vi.hoisted(() => vi.fn())
 const openSkillNamed = vi.hoisted(() => vi.fn((name: string) => Promise.resolve(Boolean(name))))
 const openBrowser = vi.hoisted(() => vi.fn((url?: string) => Promise.resolve(Boolean(url))))
+const openExternal = vi.hoisted(() => vi.fn((url: string) => { void url }))
+const copyText = vi.hoisted(() => vi.fn(async (text: string) => { void text; return true }))
 const notified = vi.hoisted(() => vi.fn())
 
 // 那四条打开路各自拖着一整片 store。这里量的是「叫对了谁、递对了什么」——
@@ -19,7 +21,12 @@ vi.mock('../../content/skill-open', () => ({
   openSkillNamed: (name: string) => openSkillNamed(name),
 }))
 vi.mock('../../content/browser-launcher', () => ({ openBrowser: (url?: string) => openBrowser(url) }))
+vi.mock('../../platform/open-external', () => ({
+  openExternal: (url: string) => openExternal(url),
+  hasDesktopHost: () => true,
+}))
 vi.mock('../../services/notify', () => ({ notify: notified }))
+vi.mock('../../services/clipboard', () => ({ copyText: (text: string) => copyText(text) }))
 
 import '..'
 import { InlineRun } from '../../content/blocks/inline/InlineRun'
@@ -64,9 +71,9 @@ function inlineOf(src: string): InlineNode[] {
   return paragraph?.inline ?? []
 }
 
-function renderTags(src: string, sessionId?: string) {
+function renderTags(src: string, sessionId?: string, cwd?: string) {
   return render(
-    <ReferenceHost sessionId={sessionId}>
+    <ReferenceHost sessionId={sessionId} {...(cwd ? { cwd } : {})}>
       <InlineRun nodes={inlineOf(src)} />
     </ReferenceHost>,
   )
@@ -77,6 +84,8 @@ beforeEach(() => {
   openDir.mockClear()
   openSkillNamed.mockClear()
   openBrowser.mockClear()
+  openExternal.mockClear()
+  copyText.mockClear()
   notified.mockClear()
   resetComposerReferenceSink()
 })
@@ -141,6 +150,31 @@ describe('文件:`<ref type="file" …/>` 的四格定位', () => {
       col: 3,
       symbol: 'parseToken',
     })
+  })
+
+  /*
+   * 2026-11-27 真机报障:右键一枚路径 chip **什么都不发生**,只把文字选中了
+   * (「右键会选中其中的 - - 之间的文本,没有出现子菜单」)。这一种从前没有
+   * `actions`;现在它读 `content/local-file-actions` 那张表。
+   *
+   * 这些用例跑在 jsdom 里(没有 `window.onethingHost`)= 浏览器壳那一档,
+   * 所以表里要本机客户端的两行(html 的「在浏览器中打开」、定位)不摆。
+   */
+  it('右键 = 文件自己那张动作表(浏览器壳里只剩打开与复制)', async () => {
+    renderTags('<ref type="file" path="/a/b.ts" line="12"/>')
+    fireEvent.contextMenu(screen.getByRole('button'))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+    fireEvent.click(screen.getByTestId('ref-action-0'))
+    // 菜单里的「打开」不丢这一枚引用自己说的落点。
+    await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith('/a/b.ts', { line: 12 }))
+  })
+
+  it('复制那一行:写的是原文路径,菜单不关(就地反馈)', async () => {
+    renderTags('<ref type="file" path="~/Desktop/a.html"/>')
+    fireEvent.contextMenu(screen.getByRole('button'))
+    fireEvent.click(screen.getByTestId('ref-action-1'))
+    await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith('~/Desktop/a.html'))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
   })
 })
 
@@ -257,6 +291,37 @@ describe('出处:http(s) 开内置浏览器,其余交系统', () => {
     renderTags(tagText('reference', { href: 'https://e.com/spec' }))
     fireEvent.click(screen.getByRole('button'))
     await vi.waitFor(() => expect(openBrowser).toHaveBeenCalledWith('https://e.com/spec'))
+  })
+
+  /**
+   * 2026-11-24:右键那张动作表。两行都在(http(s) 两种开法都成立),选「默认浏览器」
+   * 那一下**只**走系统,不去开内置浏览器。
+   */
+  it('右键 = 三种动作都在;选默认浏览器那一下不碰内置浏览器', async () => {
+    renderTags(tagText('reference', { href: 'https://e.com/spec' }))
+    fireEvent.contextMenu(screen.getByRole('button'))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    fireEvent.click(screen.getByTestId('ref-action-1'))
+    await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith('https://e.com/spec'))
+    expect(openBrowser).not.toHaveBeenCalled()
+  })
+
+  it('复制那一行:写剪贴板,菜单不关(就地反馈)', async () => {
+    renderTags(tagText('reference', { href: 'https://e.com/spec' }))
+    fireEvent.contextMenu(screen.getByRole('button'))
+    fireEvent.click(screen.getByTestId('ref-action-2'))
+    await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith('https://e.com/spec'))
+    // 菜单还开着 —— 关掉就没地方落「已复制」。
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+  })
+
+  it('非 http(s) 摆得出系统与复制两行(内置浏览器开不了它)', async () => {
+    renderTags(tagText('reference', { href: 'mailto:a@b.test' }))
+    fireEvent.contextMenu(screen.getByRole('button'))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+    fireEvent.click(screen.getByTestId('ref-action-0'))
+    await vi.waitFor(() => expect(openExternal).toHaveBeenCalledWith('mailto:a@b.test'))
+    expect(openBrowser).not.toHaveBeenCalled()
   })
 
   it('没有 href = 认不出', () => {
@@ -520,11 +585,46 @@ describe('行内码:整格是一枚引用就画成 chip', () => {
     expect(openDir).toHaveBeenCalledWith('/Users/me/proj/src/')
   })
 
+  /*
+   * 相对路径(11-25):用户拿真回复报到的那一格 —— 行内码里写 `scratchpad/a.html`,
+   * 点了什么都不发生。宿主递下会话工作目录之后,它与绝对路径那一格同形:chip、
+   * 标签是 basename、点开走拼好的绝对路径。没有基准时一个字都不变(下一条)。
+   */
+  it('有了会话工作目录,行内码里的相对路径也画成 chip、点得开', () => {
+    const view = renderTags('看 `scratchpad/a.html` 这里', 's1', '/Users/me/proj')
+    const chip = view.container.querySelector('[data-ref-kind="fileRef"]') as HTMLElement
+    expect(chip).toBeTruthy()
+    expect(chip.textContent).toBe('a.html')
+    expect(view.container.querySelector('code')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button'))
+    expect(openFile).toHaveBeenCalledWith('/Users/me/proj/scratchpad/a.html', {})
+  })
+
+  it('没有会话工作目录:相对路径照旧是一格码(不猜基准)', () => {
+    const view = renderTags('看 `scratchpad/a.html` 这里')
+    const code = view.container.querySelector('code') as HTMLElement
+    expect(code.textContent).toBe('scratchpad/a.html')
+    expect(view.container.querySelector('button')).toBeNull()
+  })
+
   it('普通的一格码照旧是一格码 —— 一个字不动、不可点', () => {
     const view = renderTags('跑 `npm run dev` 就行')
     const code = view.container.querySelector('code') as HTMLElement
     expect(code.textContent).toBe('npm run dev')
     expect(view.container.querySelector('button')).toBeNull()
+  })
+
+  /*
+   * 11-27 用户拿真文档报的那一格:路径里带通配与花括号,从前被认成一份文件,
+   * chip 只显示 basename,于是屏幕上只剩 `*}.json`。它是**代码**,整格原样画。
+   */
+  it('路径里带通配 / 花括号:整格原样是码,不吞字', () => {
+    const source = '~/.onething/project-dirs/{index,data/*}.json'
+    const view = renderTags(`写 \`${source}\` 这里`)
+    const code = view.container.querySelector('code') as HTMLElement
+    expect(code.textContent).toBe(source)
+    expect(view.container.querySelector('[data-ref-kind]')).toBeNull()
   })
 
   it('围栏里的路径仍是代码 —— 那是代码,不是提及', () => {

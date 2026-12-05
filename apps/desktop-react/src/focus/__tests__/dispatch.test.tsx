@@ -231,9 +231,9 @@ describe('⑥⑦ 局部先接,没接住放行全局', () => {
     focusTree.register('root', null).activate()
     // 改绑要经 act:派发器的 effect 依赖 overrides,不让 React 提交完就按,
     // 监听器手里还是旧那份表(这条本身就是一次「怎么算改绑生效了」的判例)。
-    act(() => useKeymapStore.setState({ overrides: { 'toc.toggle': [{ meta: true, key: 'y' }] } }))
+    act(() => useKeymapStore.setState({ overrides: { 'reading.typography': [{ meta: true, key: 'y' }] } }))
     fireEvent.keyDown(document.body, { key: 'y', metaKey: true })
-    expect(runCommand).toHaveBeenCalledWith('toc.toggle')
+    expect(runCommand).toHaveBeenCalledWith('reading.typography')
   })
 })
 
@@ -299,12 +299,12 @@ describe('⑧ 认领:壳不碰,原样交给里面那台程序(K0)', () => {
     expect(e.defaultPrevented).toBe(false)
   })
 
-  it('没被认领的 Ctrl 组合照旧走候选(Ctrl+E 认领了,Ctrl+O 没有)', () => {
+  it('没被认领的 Ctrl 组合照旧走候选(Ctrl+E 认领了,Ctrl+Shift+W 没有)', () => {
     render(<Harness run={runCommand} />)
     terminalPath()
-    // ⌘⇧O = 目录面板;Win 档写作 Ctrl+Shift+O,终端一格都没认领它。
-    fireEvent.keyDown(document.body, { key: 'o', ctrlKey: true, shiftKey: true })
-    expect(runCommand).toHaveBeenCalledWith('toc.toggle')
+    // ⌘⇧W = 工作区面板;Win 档写作 Ctrl+Shift+W,终端一格都没认领它。
+    fireEvent.keyDown(document.body, { key: 'w', ctrlKey: true, shiftKey: true })
+    expect(runCommand).toHaveBeenCalledWith('workspace.palette')
   })
 })
 

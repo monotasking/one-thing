@@ -36,6 +36,35 @@ export const PROVIDER_ICONS: Readonly<Record<string, string>> = {
 }
 
 /** 这一家有图标吗。没有(自定义家 / 认不出的 id)答 undefined,消费方回落首字母。 */
+/**
+ * 订阅半边与独立家共用同一枚图标：`grok-oauth` 是 grok、`claude-code` 是 claude、
+ * `kimi-code` 是 kimi、`codex` 是 openai。会话卡片只记 `providerId`，设置里记的是
+ * 家族 id —— 这张别名表让两处读到同一枚官方图标。
+ */
+const FAMILY_ALIAS: Readonly<Record<string, string>> = {
+  'grok-oauth': 'grok',
+  'claude-code': 'claude',
+  'kimi-code': 'kimi',
+  codex: 'openai',
+}
+
 export function providerIconOf(familyId: string): string | undefined {
-  return PROVIDER_ICONS[familyId]
+  return PROVIDER_ICONS[FAMILY_ALIAS[familyId] ?? familyId]
+}
+
+/**
+ * 品牌原色（`--fb-provider-*`）。没有登记的家（自定义 / 黑色系）答 undefined，
+ * 由 `currentColor` 跟着主题走 —— 黑图标在暗色底上会消失，那不是「原色」。
+ */
+const PROVIDER_BRAND_COLORS: Readonly<Record<string, string>> = {
+  openai: 'var(--fb-provider-openai)',
+  claude: 'var(--fb-provider-claude)',
+  deepseek: 'var(--fb-provider-deepseek)',
+  gemini: 'var(--fb-provider-gemini)',
+  openrouter: 'var(--fb-provider-openrouter)',
+  zhipu: 'var(--fb-provider-zhipu)',
+}
+
+export function providerBrandColorOf(familyId: string): string | undefined {
+  return PROVIDER_BRAND_COLORS[FAMILY_ALIAS[familyId] ?? familyId]
 }

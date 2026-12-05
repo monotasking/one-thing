@@ -211,9 +211,9 @@ describe('routeKey —— 局部先接,没接住放行应用层', () => {
      */
     const t = tree(scopeNode('r', 'root', null), scopeNode('v', 'viewer', 'r'))
     expect(routeKey(t, ['r', 'v'], KEY_F, FIND, 'mac')).toBeNull()
-    expect(routeKey(t, ['r', 'v'], KEY_F, [...FIND, 'toc.toggle'], 'mac')).toEqual({
+    expect(routeKey(t, ['r', 'v'], KEY_F, [...FIND, 'reading.typography'], 'mac')).toEqual({
       target: 'root',
-      command: 'toc.toggle',
+      command: 'reading.typography',
     })
   })
 

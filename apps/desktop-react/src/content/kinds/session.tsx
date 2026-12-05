@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { refId, registerContentKind } from '../../workbench/kinds'
 import { CENTER_REGION } from '../../workbench/regions'
 import { ErrorBoundary } from '../../components/ErrorBoundary'
 import { FrameCoalescer } from '../../ui/frame-coalescer'
 import { ChatStream } from '../ChatStream'
-import { TocPanel } from '../../toc/TocPanel'
-import { useChatToc } from '../../toc/useChatToc'
+import { useMessageLocate } from '../use-message-locate'
+import { useChatSourceOf } from '../../data/chat-source'
+import { ComposerCompanion } from './ComposerCompanion'
+import { composerStageOf } from './composer-stage'
 import { currentSessions, useSessionsSource } from '../../data/sessions-source'
-import { findSession } from '../../expose/projection'
+import { findSession, projectNameOf } from '../../expose/projection'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
@@ -51,8 +53,8 @@ import s from './ChatLeaf.module.css'
  * W5-a 时这一层读的是 `expose.currentSessionId`(全应用一份);本批换成
  * **这一格自己的 key** —— 叶就是「哪条会话」的产地,两片叶各说各的。反过来,
  * 「当前会话」变成了**投影**:焦点叶的会话是哪条,那一格就是哪条
- * (`content/session-projection.ts`)。方向反了过来,而底下三件(消息流 /
- * 目录接缝 / 目录 rail)一个字都没改 —— 它们从 W5-a 起就只认收到的那个 id。
+ * (`content/session-projection.ts`)。方向反了过来,而底下两件(消息流 /
+ * 落点高亮)一个字都没改 —— 它们从 W5-a 起就只认收到的那个 id。
  *
  * ── 输入框是这一种内容自己的器官(W5-c 路线 A)────────────────────────────
  * 从前它是外壳挂在整个中央区底部的一块浮层,显不显示与那一格装的是什么内容
@@ -80,9 +82,9 @@ import s from './ChatLeaf.module.css'
  *     藏起来时留着但不可交互(整片叶 `content-visibility: hidden` + inert),
  *     这一格被关掉时连它那份 store 一起释放(见下面 `ContentKind.dispose`)。
  *  ② UI 生命状态:空 / 载入中 / 就绪 / 错误全部由 `ChatStream` 自己说;
- *     目录 rail 在没有锚点时整条不在场;输入框自己那三张表在 `Composer` 的文件头。
- *  ③ UI 交互状态:这一层不画任何控件 —— 它只摆三件半(消息流 / 目录 / 输入框
- *     那一格落位带),交互状态全在它包着的那几件上。
+ *     输入框自己那三张表在 `Composer` 的文件头。
+ *  ③ UI 交互状态:这一层不画任何控件 —— 它只摆两件半(消息流 / 落点高亮 /
+ *     输入框那一格落位带),交互状态全在它包着的那几件上。
  */
 function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
   /*
@@ -90,21 +92,81 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
    * ——「还没绑会话」那一态,与从前 `currentSessionId === ''` 逐字同义。
    */
   const sessionId = sessionIdOfRef(contentRef) ?? ''
-  // 聊天滚动容器只有一个 ref,两个消费者:TOC 当前键 与 目录跳转。
+  // 聊天滚动容器只有一个 ref,一个消费者:检索面点命中时的落点。
   const chatRef = useRef<HTMLDivElement>(null)
   /* 两个几何读数的量点(W5-c:整只 hook 从 `AppShell` 搬来,判词在它自己头上)。 */
   const areaRef = useRef<HTMLDivElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
   useComposerGeometry(areaRef, dockRef)
-  const { currentIndex, flashMessageId, syncFromScroll, pickTurn } = useChatToc(sessionId, chatRef)
+  const flashMessageId = useMessageLocate(sessionId, chatRef)
   /*
-   * 09-01 用户裁定退役了「滚动降淡」之后,这条监听只剩这一件事。
-   * 它仍然套一层 `useCallback`:`ChatStream` 把它挂在滚动容器上,身份一变就重挂一次监听。
+   * **空舞台**:输入框停在叶子中下方、角色扶着上沿的那一态。
+   *
+   * 判据只有一个 —— 这条会话**确实**一条消息都没有(或者这片叶还没绑会话):
+   *  · `sessionId === ''` 是「还没绑会话」的保留键,它一辈子是 empty;
+   *  · 账本 `ready` 且 `messages` / `overlay` 都空;
+   *  · **冷载期间**若是会话摘要明说 0 条、或者这条会话是刚建成的(必然空),
+   *    也当场算空 —— 否则输入框会先在底边站一帧、等账本答完再滑上去(用户报的
+   *    「打开时从下到上」;新后端没有 `messageCount`,`justCreated` 就是那一格
+   *    缺席的补充)。其余摘要没算过(`null`)时仍以账本为准:一条有内容的会话
+   *    不该先跑上去。
+   *
+   * 选择器返回布尔,store 只在真假翻转时推一次重渲,不是每条消息都拉着整片叶重算。
    */
-  const onScroll = useCallback(() => {
-    syncFromScroll()
-  }, [syncFromScroll])
-
+  /*
+   * 会话摘要里的条数:0 是**一条真消息都没有**(缺席才是「后端没算过」)。用它
+   * 可以在账本冷载之前就答出「这是不是一条空会话」——新会话、刚清空的会话不必
+   * 先在最底边站一帧,等冷载答完再往上跑。
+   */
+  const summaryCount = useSessionsSource((st) => findSession(st.sessions, sessionId)?.messageCount ?? null)
+  /*
+   * **刚建成的会话**(本次进程):它必然一条消息都没有 —— 这个事实在 `create`
+   * 成功那一拍就记下了(`data/sessions-source.ts` 的 `justCreatedIds`)。
+   * 为什么需要它:新后端的会话卡片没有 `messageCount`(恒 null),而下面那条
+   * 判据在摘要说不出话时只能「先站底边,等账本 ready」—— 新建会话因此会在
+   * 底边与中间之间跳一次(真机 408 → 753 → 408),用户看见的就是闪烁。
+   */
+  const justCreated = useSessionsSource((st) => st.justCreatedIds.has(sessionId))
+  const status = useChatSourceOf(sessionId, (state) => state.status)
+  const composerStage = useChatSourceOf(sessionId, (state) =>
+    composerStageOf({
+      sessionId,
+      status: state.status,
+      hasContent: state.messages.length > 0 || state.overlay.length > 0,
+      summaryCount,
+      justCreated,
+    }),
+  )
+  /*
+   * **打开这一屏不算一次动画**。空舞台的判据要等会话摘要或账本冷载答上来;那一拍
+   * 若已经把 CSS 过渡打开,输入框就会从底边滑到中间 —— 用户报的正是这个。
+   *
+   * 所以过渡不是一个常开的属性:先等「这一屏的判据已经确定」(stageKnown)且再
+   * 过两帧(让第一帧的定位先落地),才把 `data-composer-animate` 挂到 dock 上。
+   * 判据确定之前/的第一拍,位置变化是**直切**;之后(发送、收到、清空)才是动画。
+   * 直接写 DOM 属性而不是 state:它只给 CSS 看,不值得为它多一次整叶重渲。
+   */
+  const stageKnown = sessionId === '' || justCreated || status === 'ready' || status === 'error' || summaryCount === 0
+  useLayoutEffect(() => {
+    // 换会话 = 重新开一屏:旧那一屏的过渡开关不能带过来。
+    dockRef.current?.removeAttribute('data-composer-animate')
+  }, [sessionId])
+  useEffect(() => {
+    const dock = dockRef.current
+    if (!dock) return
+    if (!stageKnown) {
+      dock.removeAttribute('data-composer-animate')
+      return
+    }
+    let inner = 0
+    const outer = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => dock.setAttribute('data-composer-animate', ''))
+    })
+    return () => {
+      window.cancelAnimationFrame(outer)
+      window.cancelAnimationFrame(inner)
+    }
+  }, [stageKnown, sessionId])
   return (
     /*
      * 会话旁边的东西(项目的看板、线程的「← 项目名」……)由各自的模块登记、这里读表(`content/session-asides.tsx`):
@@ -118,11 +180,10 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
           <ChatStream
             sessionId={sessionId}
             scrollRef={chatRef}
-            onScroll={onScroll}
             flashMessageId={flashMessageId}
+            composerStage={composerStage}
           />
         </ErrorBoundary>
-        <TocPanel sessionId={sessionId} currentIndex={currentIndex} onPick={pickTurn} />
         {/*
           * ── 输入框的**落位带**(W5-c 路线 A)────────────────────────────────
           * 它绝对定位贴着这片叶的底,于是不占一格 flex,正文从玻璃底下流过。
@@ -131,10 +192,22 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
           * 属性选,与 `[data-panel-layer]` 同一个先例);`data-testid` 是三道真机门
           * 的采样点。
           */}
-        <div className={s.composerDock} ref={dockRef} data-composer-dock data-testid="composer-dock">
+        <div
+          className={s.composerDock}
+          ref={dockRef}
+          data-composer-dock
+          data-composer-empty={composerStage || undefined}
+          data-testid="composer-dock"
+        >
           <ErrorBoundary where="composer">
             <Composer sessionId={sessionId} owner={refId(contentRef)} />
           </ErrorBoundary>
+          {/*
+            * 空舞台那只角色。它**一直挂在这里**、由 `data-composer-empty` 决定
+            * 显不显:消息一到,它和输入框一起往下走、同时淡出 —— 只在 True→False
+            * 那一帧才挂 / 卸的话,它会当场消失,「抱着输入框落下去」那一下就没有了。
+            */}
+          <ComposerCompanion />
         </div>
       </div>
     </SessionAsideFrame>
@@ -153,7 +226,7 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
  *                   40%)`)—— 「正文永远露出上半截」这句话只有知道一共有多高才成立。
  *
  * ── 搬家改了什么、没改什么 ────────────────────────────────────────────────
- * 落点从 `.center` 换成 `.chatArea`:**三个消费者(消息流内衬、跟随丸、目录键列)
+ * 落点从 `.center` 换成 `.chatArea`:**两个消费者(消息流内衬、跟随丸)
  * 都在 `.chatArea` 之内**,变量靠继承走,它们一个字不改。`--center-h` 的语义
  * 因此从「中央区多高」收窄成「这片叶多高」—— 而那正是那条上限该有的意思
  * (中央区单叶时两者逐像素相同;分屏时上限跟着自己这半格缩,是对的)。
@@ -189,6 +262,13 @@ function SessionLeaf({ contentRef }: { contentRef: ContentRef }) {
  * 不必另外观察那一格:它长高 dock 必然跟着长高,已经在观察之列;抽屉开合改的是
  * dock 的高而不是这个差值,量出来原值,写回去是恒等。每次量都现查,那一格换了
  * 节点(输入框重挂)也读得到。
+ *
+ * ── 这个数**只决定「能滚到哪」,不决定「要跟到哪」**(2026-11-16)──────────────
+ * 它长高,滚动容器的 `padding-block-end` 跟着长,`scrollHeight` 变大而
+ * `clientHeight` 一格不动 —— 也就是「滚到头时能多滚多少」变多了,不是人离开了底。
+ * 裁决层据此把这种批次整批放过(判词在 `ViewportAnchor.onResize` 的「变的只是
+ * 底部内衬」那一支):输入框多一行 / 删一行,**正文一像素都不动**,它只是被那块
+ * 浮着的玻璃多盖住一截。
  */
 function composerReserveOf(dock: HTMLElement): number {
   const dockRect = dock.getBoundingClientRect()
@@ -255,12 +335,19 @@ function SessionIdentity({
   const sessions = useSessionsSource((st) => st.sessions)
   // 会话标题是**数据**(用户或后端给这条会话起的名),不翻译;
   // 只有「这一格还没绑会话」时的兜底名才是界面文案。
-  const text = findSession(sessions, sessionId)?.title ?? tr('topbar.newSession')
+  const session = findSession(sessions, sessionId)
+  const text = session?.title ?? tr('topbar.newSession')
+  /*
+   * **面包屑的前一段 = 项目名**(2026-11-26)。`projectId` 是归一过的工作目录,
+   * 项目名是路径末段(`projectNameOf`);聊天会话没有目录,这一格就是缺席。
+   * 与 `text` 同一趟发出去:项目换了(会话换工作目录)标签跟着重画。
+   */
+  const crumb = session?.projectId ? projectNameOf(session.projectId) : undefined
   const id = refId(contentRef)
   useEffect(() => {
-    useLiveTitleStore.getState().setLiveTitle(id, { text })
+    useLiveTitleStore.getState().setLiveTitle(id, { text, ...(crumb === undefined ? {} : { crumb }) })
     return () => useLiveTitleStore.getState().setLiveTitle(id, null)
-  }, [id, text])
+  }, [id, text, crumb])
   return null
 }
 
@@ -320,6 +407,16 @@ registerContentKind(
       const id = sessionIdOfRef(ref) ?? ''
       const named = id ? findSession(currentSessions(), id)?.title : undefined
       return { text: named ?? t('topbar.newSession') }
+    },
+    /*
+     * **title 前面那一段 = 项目名**(2026-11-26)。静态这一格只保证**第一帧**就有
+     * (活标题那一份由 `SessionIdentity` 随后发同一段):名册还没到 / 这一格还没绑
+     * 会话时答缺席,标签只画 title,不编一个项目出来。
+     */
+    tabCrumb: (ref) => {
+      const id = sessionIdOfRef(ref) ?? ''
+      const projectDir = id ? findSession(currentSessions(), id)?.projectId : null
+      return projectDir ? projectNameOf(projectDir) : undefined
     },
     icon: () => 'MessagesSquare',
     render: (ref) => <SessionLeaf contentRef={ref} />,

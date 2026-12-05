@@ -18,8 +18,9 @@ import { AppShell } from '../AppShell'
  *     才生效,摆到旁边去的 no-drag 是个不生效的安慰剂;
  *  ② **内容盒**:`.bar` 不许有左内衬 —— app-region 只按内容盒算,靠 padding 让位
  *     等于「让出来的地方仍然可拖」,而那一段恰恰是最不该拖的(红绿灯在那儿);
- *  ③ **逐件 no-drag**:这条带上每一件可点的东西都要自己声明,漏一件的表现是
- *     「点它变成拖窗」,且**静默**——没有报错、没有 lint、只有用户来报。
+ *  ③ **每一件可点的都被 no-drag 盖住**:漏一件的表现是「点它变成拖窗」,
+ *     且**静默**——没有报错、没有 lint、只有用户来报。2026-11-28 起标签的
+ *     no-drag 归**标签条自己的视口**(逐格声明会让横滚出去的格跨到隔壁 header 上)。
  *
  * 顺带钉住全屏层那几句(W2:它顶替了「盖」)——fixed、不让顶栏(它自己有一条
  * 28px 檐带)、以及 `--topbar-lead` 三档提到壳根之后「两条带子读同一个变量」。
@@ -68,30 +69,36 @@ describe('顶栏兼顶带:拖拽区', () => {
   it('带是 drag,带上每一件可点的都是 no-drag(漏一件=点它变拖窗,且静默)', () => {
     const css = cssCode('TopBar.module.css')
     expect(block(css, '.bar')).toMatch(/-webkit-app-region:\s*drag/)
-    for (const sel of ['.traffic', '.trailing']) {
+    for (const sel of ['.traffic', '.trailing', '.lead', '.shelfToggles']) {
       expect(block(css, sel), `${sel} 少了 no-drag`).toMatch(/-webkit-app-region:\s*no-drag/)
     }
     /*
      * W1-b:会话名钮退役,它的位子换成了**中央区各片叶的标签组**(设计 §2.2 D 稿)。
      * 那一组住在另一份样式表里(`workbench/TopBarTabs.module.css`),但它是这条
-     * 拖拽带的子孙,所以那一句 no-drag 归这条判例管 —— 少了它,点标签 = 拖窗。
+     * 拖拽带的子孙,所以它的 no-drag 归这条判例管 —— 少了它,点标签 = 拖窗。
      *
-     * **落点是 tab 自己,不是那一组**:组铺满整段跨度,tab 只占左边一小截;
-     * 写在组上等于把「组里剩下的空白仍是拖窗区」整条抹掉(真机门当场抓到过)。
+     * **落点不是 tab,是标签条自己的视口**(2026-11-28,正本在
+     * `workbench/LeafStrip.module.css` 的 `.chrome [data-look='soft']`)。逐格声明
+     * no-drag 时,横滚到条外面的格会带着**未裁剪**的盒跨到别的 header 上,把
+     * 聊天顶栏一起扣掉 —— 用户报的正是「chat header 和有架子的 header 都拖不动」。
+     */
+    const stripCss = readFileSync(
+      path.resolve(componentsDir, '../workbench/LeafStrip.module.css'),
+      'utf-8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '')
+    const strip = block(stripCss, ".chrome [data-look='soft']")
+    expect(strip, '标签条自己的视口少了 no-drag').toMatch(/-webkit-app-region:\s*no-drag/)
+    expect(strip).toMatch(/width:\s*fit-content/)
+    expect(strip).toMatch(/max-width:\s*100%/)
+    /*
+     * 而**逐格 tab 不再声明 no-drag**,带子与那一组也不许:红绿灯那 80px 与右端
+     * 动作组之外的空白仍然要能拖窗(设计 §2.2 原话)。
      */
     const tabsCss = readFileSync(
       path.resolve(componentsDir, '../workbench/TopBarTabs.module.css'),
       'utf-8',
     ).replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(
-      block(tabsCss, ".group [data-pane-chrome] [role='tab']"),
-      'tab 少了 no-drag',
-    ).toMatch(/-webkit-app-region:\s*no-drag/)
-    /*
-     * 而**带子与那一组都不许**声明 no-drag:红绿灯那 80px 与右端动作组之外的空白
-     * 仍然要能拖窗(设计 §2.2 原话)。顺手在这两层写一句,这条带就再也拖不动了
-     * —— 而且屏幕上一个像素都看不出来。
-     */
+    expect(tabsCss).not.toMatch(/-webkit-app-region/)
     expect(block(tabsCss, '.band')).not.toMatch(/-webkit-app-region/)
     expect(block(tabsCss, '.group')).not.toMatch(/-webkit-app-region/)
   })

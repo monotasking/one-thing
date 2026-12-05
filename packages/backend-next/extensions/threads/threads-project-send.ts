@@ -54,7 +54,7 @@ export class ProjectSendTool extends Tool<ProjectSendArgs> {
 
 export function projectLabel(card: Pick<SessionCard, 'id' | 'title'>): string {
   const title = card.title === null ? '' : oneLine(card.title)
-  return title.length === 0 ? `项目 ${card.id}` : title
+  return title.length === 0 ? `project ${card.id}` : title
 }
 
 export function projectOf(cards: readonly SessionCard[], ref: string): SessionCard {

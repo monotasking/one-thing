@@ -272,11 +272,11 @@ describe('⑥ 零重挂:二合一 / 拆开 / 换比例', () => {
     expect(document.querySelector('[data-pane-tab="doc:a"]')).toBeTruthy()
     expect(document.querySelector('[data-pane-tab="doc:b"]')).toBeTruthy()
     /*
-     * 格头上各一颗 ✕(**只关这一格**),而「拆开」只有一颗、长在两格中间的缝上
-     * (W7-t / B7,设计 §6:格头 = 身份 + 关闭;拆开作用在整格标签上)。
-     * **反证**:把两颗 ✕ 换回两颗「拆开」→ 下面第二句读到 3,当场红。
+     * **两半不再有自己的格头 / ✕**(2026-11-17 用户:title 与 header 都在正常的
+     * header 上,不在主区域聊天区里各建一个);「拆开」仍只有一颗、长在两格中间
+     * 的缝上。**反证**:把格头与两颗 ✕ 加回来 → 下面第一句读到 2,当场红。
      */
-    expect(screen.getAllByLabelText(/^关闭/)).toHaveLength(2)
+    expect(screen.queryAllByLabelText(/^关闭/)).toHaveLength(0)
     expect(screen.getAllByLabelText('拆开')).toHaveLength(1)
   })
 })

@@ -1,0 +1,55 @@
+import { z } from 'zod'
+import { defineContract } from './contract-define.js'
+
+export const skillScopeSchema = z.enum(['user', 'project'])
+
+export type SkillScope = z.infer<typeof skillScopeSchema>
+
+export const skillCardSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  location: z.string(),
+  scope: skillScopeSchema,
+  shadowed: z.boolean(),
+  license: z.string().nullable(),
+  compatibility: z.string().nullable(),
+  metadata: z.record(z.string(), z.string()),
+  allowedTools: z.string().nullable(),
+})
+
+export type SkillCard = z.infer<typeof skillCardSchema>
+
+export const skillProblemSchema = z.object({
+  location: z.string(),
+  level: z.enum(['warning', 'error']),
+  message: z.string(),
+})
+
+export type SkillProblem = z.infer<typeof skillProblemSchema>
+
+export const skillsListingSchema = z.object({ skills: z.array(skillCardSchema), problems: z.array(skillProblemSchema) })
+
+export type SkillsListing = z.infer<typeof skillsListingSchema>
+
+const workdirInput = z.object({ workdir: z.string().min(1).optional() })
+
+export const skillsContract = defineContract('skills', 'skill(扩展 skills 的,格式以 Agent Skills 开放规范 agentskills.io 为准):用户层扫 ~/.agents/skills 与 ~/.claude/skills,项目层扫 <工作目录>/.agents/skills 与 <工作目录>/.claude/skills,每个目录下直接含 SKILL.md 的子目录是一只 skill。', {
+  commands: {
+    refresh: {
+      description: '重扫一遍:用户层、已经打开过的每个工作目录,加上入参里的 workdir;有变化的让会话环境重算。答 workdir 那一份清单,形状同 list',
+      input: workdirInput,
+      output: skillsListingSchema,
+    },
+  },
+  queries: {
+    list: {
+      description: '这个工作目录(不给 = 只看用户层)下能用的 skill 与诊断。skills 先列用户层再列项目层,同一层按扫到的先后(.agents 先于 .claude,目录名按字典序);每只答 frontmatter 里的名字、说明、SKILL.md 的路径(location)、层、shadowed(用户层被项目层同名的盖掉了,模型看不到它)、选填字段 license / compatibility / metadata / allowedTools(allowed-tools 原文,不生效)。problems 是诊断:error 是没加载(读不到、没有 frontmatter、YAML 解析不了、description 缺了或是空的、文件超过 1MB),warning 是照样加载了但不合规范(名字与目录名不同、超长、用了小写字母数字连字符以外的字符,description 超过 1024 字,compatibility 超过 500 字,metadata 不是字符串表)或被同名的盖掉了',
+      input: workdirInput,
+      output: skillsListingSchema,
+    },
+  },
+  signals: {},
+  errors: {},
+})
+
+export type SkillsContract = typeof skillsContract

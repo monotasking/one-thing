@@ -42,9 +42,9 @@
   justify-content: center;
 }
 
-/* ── 格头:这一格的名字 + 一颗「拆开」───────────────────────────────────────
- * 它**不是标签条**:一格里只有一格内容,没有可切的东西。所以它是一条身份带,
- * 与 `LeafStrip` 的单 tab 那一形说的是同一句话,只是更窄(28)。 */
+/* ── 拆不出两格时那一句注(2026-11-17 起两半不再有自己的格头)───────────────
+ * 名字留在整格标签的 header 上;这里只剩「这一格读不出来」的兜底排版 ——
+ * 沿用旧格头的高与内边距,不让它变成一块无盒的裸字。 */
 .head {
   flex: none;
   height: var(--pair-head-h);
@@ -55,16 +55,6 @@
   border-bottom: var(--bw-1) solid var(--border-1);
   color: var(--text-2);
   font-size: var(--fs-micro);
-}
-
-/* 名字:**一行一个弯腰件,只截断不换行**(挤压纪律)。截断配 Tooltip 全名。 */
-.name {
-  flex: 1;
-  min-width: 0;
-  max-width: var(--pair-title-max);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* 身:一格槽,身子由 `workbench/content-slots` 挂进来。 */

@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs'
+import { promises as fs, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,11 +9,19 @@ import { fakeProviderExtension, type FakeProviderExports } from '../../fake-prov
 import { agentContract, type AgentKind } from '@onething/contract/agent'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { threadsExtension } from '../../threads/threads-extension.js'
-import { BUILTIN_AGENTS, CHANNEL_INSTRUCTIONS, CHAT_INSTRUCTIONS, CODING_INSTRUCTIONS, PROJECT_INSTRUCTIONS, THREAD_INSTRUCTIONS } from '../agent-builtin-definitions.js'
+import { BUILTIN_AGENT_TEXTS, builtinAgents } from '../agent-builtin-definitions.js'
 import { parseAgentFile, type AgentDefinition } from '../agent-definition.js'
 import { agentExtension } from '../agent-extension.js'
 import { agentKindOf, selectAgent } from '../agent-selection.js'
 import { migrateAgentSettings } from '../agent-settings.js'
+
+const builtinTextFile = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').trimEnd()
+const BUILTIN_AGENTS = builtinAgents({ get: builtinTextFile })
+const CHAT_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.chat)
+const CODING_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.coding)
+const PROJECT_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.project)
+const THREAD_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.thread)
+const CHANNEL_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.channel)
 
 let root: string
 let backend: Backend
@@ -76,11 +84,11 @@ describe('agent 定义扩展', () => {
       dir: agentsDir(),
       active: { chat: null, coding: null, project: null, thread: null, channel: null },
       agents: [
-        { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, tools: [], unknown: [], instructions: CHAT_INSTRUCTIONS, problems: [] },
-        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, tools: ['local', 'deliver', 'tools_load'], unknown: [], instructions: CODING_INSTRUCTIONS, problems: [] },
-        { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, tools: ['project', 'read', 'deliver', 'tools_load'], unknown: ['project'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
-        { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, tools: ['local', 'thread', 'deliver', 'tools_load'], unknown: ['thread'], instructions: THREAD_INSTRUCTIONS, problems: [] },
-        { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, tools: ['projects'], unknown: ['projects'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
+        { name: 'chat', builtin: true, file: null, kinds: ['chat'], providerId: null, modelId: null, tools: ['web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CHAT_INSTRUCTIONS, problems: [] },
+        { name: 'coding', builtin: true, file: null, kinds: ['coding'], providerId: null, modelId: null, tools: ['local', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'web_fetch', 'web_search'], instructions: CODING_INSTRUCTIONS, problems: [] },
+        { name: 'project', builtin: true, file: null, kinds: ['project'], providerId: null, modelId: null, tools: ['project', 'read', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'project', 'web_fetch', 'web_search'], instructions: PROJECT_INSTRUCTIONS, problems: [] },
+        { name: 'thread', builtin: true, file: null, kinds: ['thread'], providerId: null, modelId: null, tools: ['local', 'thread', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'thread', 'web_fetch', 'web_search'], instructions: THREAD_INSTRUCTIONS, problems: [] },
+        { name: 'channel', builtin: true, file: null, kinds: ['channel'], providerId: null, modelId: null, tools: ['projects', 'web_search', 'web_fetch', 'deep_search'], unknown: ['deep_search', 'projects', 'web_fetch', 'web_search'], instructions: CHANNEL_INSTRUCTIONS, problems: [] },
         { name: 'coder', builtin: false, file: path.join(agentsDir(), 'coder.md'), kinds: ALL_KINDS, providerId: 'fake', modelId: 'fake-counted', tools: ['read', 'write'], unknown: [], instructions: '你是写代码的助手,只改要改的那几行。', problems: [] },
       ],
     })
@@ -314,18 +322,18 @@ describe('agent 定义扩展', () => {
     const broken: AgentDefinition = { ...mine, name: 'broken', problems: ['kind 不认识:x'] }
     const files = new Map([['mine', mine], ['broken', broken]])
     const pick = (kind: AgentKind, name: string | null) => selectAgent({ kind, active: { chat: null, coding: null, project: null, thread: null, channel: null, [kind]: name }, files, builtins: BUILTIN_AGENTS })
-    const codingPick = ['local', 'deliver', 'tools_load']
-    const threadPick = ['local', 'thread', 'deliver', 'tools_load']
+    const codingPick = ['local', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
+    const threadPick = ['local', 'thread', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search']
     expect(pick('coding', 'mine')).toEqual({ definition: mine, tools: codingPick, fallback: null })
     expect(pick('coding', null)).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, fallback: null })
-    expect(pick('chat', 'mine')).toEqual({ definition: BUILTIN_AGENTS.chat, tools: [], fallback: { name: 'mine', reason: 'kind-mismatch' } })
+    expect(pick('chat', 'mine')).toEqual({ definition: BUILTIN_AGENTS.chat, tools: ['web_search', 'web_fetch', 'deep_search'], fallback: { name: 'mine', reason: 'kind-mismatch' } })
     expect(pick('coding', 'broken')).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, fallback: { name: 'broken', reason: 'invalid' } })
     expect(pick('coding', 'gone')).toEqual({ definition: BUILTIN_AGENTS.coding, tools: codingPick, fallback: { name: 'gone', reason: 'missing' } })
     expect(pick('thread', null)).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, fallback: null })
     expect(pick('thread', 'mine')).toEqual({ definition: BUILTIN_AGENTS.thread, tools: threadPick, fallback: { name: 'mine', reason: 'kind-mismatch' } })
-    expect(pick('project', null)).toEqual({ definition: BUILTIN_AGENTS.project, tools: ['project', 'read', 'deliver', 'tools_load'], fallback: null })
-    expect(pick('channel', null)).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['projects'], fallback: null })
-    expect(pick('channel', 'mine')).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['projects'], fallback: { name: 'mine', reason: 'kind-mismatch' } })
+    expect(pick('project', null)).toEqual({ definition: BUILTIN_AGENTS.project, tools: ['project', 'read', 'deliver', 'tools_load', 'web_search', 'web_fetch', 'deep_search'], fallback: null })
+    expect(pick('channel', null)).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['projects', 'web_search', 'web_fetch', 'deep_search'], fallback: null })
+    expect(pick('channel', 'mine')).toEqual({ definition: BUILTIN_AGENTS.channel, tools: ['projects', 'web_search', 'web_fetch', 'deep_search'], fallback: { name: 'mine', reason: 'kind-mismatch' } })
   })
 
   it('parseAgentFile:没有 frontmatter 时名字取文件名、全文是指令、五种都能用;字段缺省为空;tools 与 kind 逗号分开,kind 里不认识的词进 problems', () => {

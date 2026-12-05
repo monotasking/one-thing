@@ -51,7 +51,7 @@ describe('命令表', () => {
     const bound = KEYMAP_COMMANDS.filter((c) => c.defaultCombos.length > 0).map((c) => c.id)
     /*
      * 检索 ⌘P、总览 ⌘E、三条架子 ⌘⌥←/→/↓(09-01 用户放权后新绑;⌘⌥↑ 随顶架子 09-24 退役)、
-     * 工作区面板 ⌘⇧W、工作区序号 ⌘1/2/3、目录 ⌘⇧O、agent 切换器 ⌘J、新建会话 ⌘N、
+     * 工作区面板 ⌘⇧W、工作区序号 ⌘1/2/3、agent 切换器 ⌘J、新建会话 ⌘N、
      * 真全屏 ⌘⇧↩(W2 / 拍点 ④)、标签换序 ⌘⌥⇧←/→(W7-c 裁定 3 —— 规格点名的
      * ⌘⌥←/→ 被架子那一族占着,判词写在 `DEFAULT_COMBOS` 上)、
      * **终端 Ctrl+\`**(T1 —— 它不是一条新命令,`toggle:terminal` 那一族本来就是
@@ -71,7 +71,6 @@ describe('命令表', () => {
       'shelf.right.toggle',
       'shelf.bottom.toggle',
       'workspace.palette',
-      'toc.toggle',
       'workbench.toggleFull',
       'workbench.moveTabLeft',
       'workbench.moveTabRight',
@@ -141,9 +140,6 @@ describe('命令表', () => {
     ])
     expect(findCommand(toggleCommandId(SESSIONS_ITEM_ID))?.defaultCombos).toEqual([
       { meta: true, key: 'e' },
-    ])
-    expect(findCommand('toc.toggle')?.defaultCombos).toEqual([
-      { meta: true, shift: true, key: 'o' },
     ])
     // **一条命令两个出厂键**(K0):文件树的详情是 ⌘I 与 ⌘↵。
     expect(findCommand('files.detail')?.defaultCombos).toEqual([

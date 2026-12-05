@@ -91,16 +91,18 @@ contextBridge.exposeInMainWorld('onethingHost', {
    * 它与浏览器无关:帧上带 `viewId`,主进程按 id 路由,第二种原生视图(PDF 阅读器)
    * 复用同一条通道。所以这一格叫 `nativeView` 而不是 `browser`。
    *
-   * **`send` 而不是 `invoke`**:五个动词没有一个要回执(`frame` 是每帧都在发的,
-   * 要回执就是每帧一次 Promise 往返;`occlude` 的回执是那张 `snapshot` 推送)。
-   * 主进程那一侧因此是 `ipcMain.on`,`transport:gate` 的钉数 1 → 2,基线文件那一行
-   * 写明理由。
+   * **`send` 而不是 `invoke`**:多数动词不要回执(`frame` 是每帧都在发的,要回执
+   * 就是每帧一次 Promise 往返;`occlude` 的回执是那张 `snapshot` 推送)。`view-read`
+   * / `view-run` 要回执,但回执是带 `requestId` 的 `view-result` 推送,走同一条
+   * `send` / `on`。主进程那一侧因此是 `ipcMain.on`,`transport:gate` 的钉数 1 → 2,
+   * 基线文件那一行写明理由。
    *
    * `on` 返回退订,形与 `onFullScreenChange` 逐字相同:订阅者卸载时必须调用,
    * 否则热更 / 重挂之后旧回调还挂在 ipcRenderer 上。
    */
   nativeView: {
     nativePopup: true,
+    viewData: true,
     send: (message: NativeViewRequest): void => { ipcRenderer.send(NATIVE_VIEW_CHANNEL, message) },
     on: (handler: (message: NativeViewPush) => void): (() => void) => {
       const listener = (_event: unknown, message: NativeViewPush) => handler(message)

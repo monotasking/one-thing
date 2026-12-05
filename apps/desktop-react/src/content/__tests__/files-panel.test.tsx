@@ -386,13 +386,13 @@ describe('行:二形标识(字标 | 图标)', () => {
     const dir = row(`${ROOT}/packages`)
     const md = row(`${ROOT}/README.md`)
     expect(dir.getAttribute('data-file-form')).toBe('icon')
-    expect(dir.getAttribute('data-file-icon')).toBe('Folder')
+    expect(dir.getAttribute('data-file-icon')).toBe('FolderClosed')
     expect(dir.getAttribute('data-file-tone')).toBe('dir')
-    // 定稿改判:.md 不再是「一张带尖括号的纸」,而是一枚品牌字标。
+    // 判据仍是「字标那一形」,但内置图标包给了 .md 官方 Markdown logo,画的是图。
     expect(md.getAttribute('data-file-form')).toBe('brand')
     expect(md.getAttribute('data-file-brand')).toBe('md')
     expect(md.getAttribute('data-file-icon')).toBeNull()
-    expect(md.textContent).toContain('MD')
+    expect(md.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/)
 
     fireEvent.click(screen.getByText('packages'))
     await waitFor(() =>
@@ -403,13 +403,13 @@ describe('行:二形标识(字标 | 图标)', () => {
     expect(row(`${ROOT}/packages/core/engine.ts`).getAttribute('data-file-brand')).toBe('ts')
   })
 
-  it('字标的底色与字色**一个字面值都没有** —— 只有两条 var() 引用', async () => {
+  it('有官方 logo 的语言画 logo;没有包的脸时才落回字标方章', async () => {
     installPort()
     renderFiles()
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy())
-    const badge = row(`${ROOT}/README.md`).querySelector('span[style]')
-    expect(badge?.getAttribute('style')).toContain('var(--fb-md-bg)')
-    expect(badge?.getAttribute('style')).toContain('var(--fb-md-fg)')
+    const md = row(`${ROOT}/README.md`)
+    expect(md.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(md.querySelector('[data-ext]')).toBeNull()
   })
 
   it('隐藏文件整行标出来(淡显靠这一格,不靠正则散在组件里)', async () => {
@@ -442,8 +442,9 @@ describe('行:二形标识(字标 | 图标)', () => {
     })
     renderFiles()
     await waitFor(() => expect(screen.getByText('README.md')).toBeTruthy())
-    // 行上只有字标那两个字母 + 名字,一个数都没有。
-    expect(row(`${ROOT}/README.md`).textContent).toBe('MDREADME.md')
+    // 行上只有名字,一个数都没有;字标那两个字母走 `::before`(屏幕上看得见,
+    // 但不进 DOM 文本 —— 复制与 textContent 都只拿名字)。
+    expect(row(`${ROOT}/README.md`).textContent).toBe('README.md')
   })
 
   it('行尾那枚常驻 reveal 钮已退役(它的活儿在详情浮层与行菜单里)', async () => {

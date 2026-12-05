@@ -94,7 +94,7 @@ afterEach(async () => {
 describe('按下即开槽', () => {
   it('按下之前:尾槽空着,旧回答也没在折', async () => {
     const { container } = await mount()
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('idle')
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
     expect(screen.queryByTestId('chat-streaming')).toBeNull()
     expect(container.querySelector('[data-message-id="a1"]')?.className).not.toMatch(/Retiring/)
   })
@@ -111,8 +111,8 @@ describe('按下即开槽', () => {
     })
     // 账本一个字都还没变 —— 这正是那段真空。
     expect(source().getState().retryPending?.messageId).toBe('a1')
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('run')
-    expect(screen.getByTestId('chat-streaming')).toBeTruthy()
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
+    expect(screen.queryByTestId('chat-streaming')).toBeNull()
     const row = container.querySelector('[data-message-id="a1"]')
     expect(row?.className).toMatch(/Retiring/)
   })
@@ -142,9 +142,8 @@ describe('按下即开槽', () => {
     })
     const retiring = container.querySelector('[data-message-id="a1"]')
     expect(retiring?.querySelector('[data-testid="chat-streaming"]')).toBeNull()
-    const cursor = screen.getByTestId('chat-streaming')
-    expect(cursor.closest('[data-message-id]')).toBeNull()
-    expect(cursor.closest('[data-tail-slot]')).toBeTruthy()
+    expect(screen.queryByTestId('chat-streaming')).toBeNull()
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
     // 那一行 `data-retry-of` 退役了:同一句话不许在屏幕上说两遍。
     expect(container.querySelector('[data-retry-of]')).toBeNull()
     // `WaitingSeam` 整件退役(P1b 裁定 B):全仓零消费者。
@@ -160,8 +159,8 @@ describe('按下即开槽', () => {
     await act(async () => {
       source().getState().regenerate('a1')
     })
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('run')
-    expect(screen.getByTestId('chat-streaming')).toBeTruthy()
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
+    expect(screen.queryByTestId('chat-streaming')).toBeNull()
     expect(screen.queryByTestId('chat-readout')).toBeNull()
   })
 })

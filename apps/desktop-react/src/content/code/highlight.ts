@@ -3,12 +3,19 @@ import type { HighlighterCore, ThemedToken } from 'shiki/types'
 /**
  * 语法高亮 —— **shiki,懒加载,素文本先行**。
  *
- * ── 主题:vitesse-light ───────────────────────────────────────────────
- * 内置主题里挑的一个,选它的理由是它的底色与前景都偏暖、对比压得住 —— 贴壳的暖纸,
- * 不像 github-light 那样冷白刺眼。**这是临时落点**:主题 → 壳 token 的映射是后续
- * 拍板件(那之后代码块的颜色会跟着主题桥走,而不是自带一份配色)。在那之前,
- * shiki 吐出来的行内色是**数据**(每个 token 一个颜色),不是样式表里的字面值 ——
- * 「颜色零字面值」那条铁律管的是容器,不管这份数据。
+ * ── 主题:vitesse 两档,跟着应用的明暗走 ───────────────────────────────
+ * 内置主题里挑的一对(light / dark 同族),选它的理由是它的底色与前景都偏暖、
+ * 对比压得住 —— 贴壳的暖纸,不像 github-light 那样冷白刺眼。
+ *
+ * 2026-11-25 之前这里只有 vitesse-light 一档,分词的调用点也没有 mode 这一格:
+ * 深色主题下代码块是一块亮纸。现在两套主题一起载入(只多一份主题表,不碰
+ * grammar 那份重头),`highlight()` 按调用方给的 mode 取色;调用方的 mode 来自
+ * `useAppliedColorMode()`(主题桥已经落定的那一格),所以换主题 / 跟随系统时
+ * 代码块与壳一起翻面,不需要重新建高亮器。
+ *
+ * **整张主题桥的映射仍是后续拍板件**:在那之前,shiki 吐出来的行内色是**数据**
+ * (每个 token 一个颜色),不是样式表里的字面值 —— 「颜色零字面值」那条铁律
+ * 管的是容器,不管这份数据。
  *
  * ── 为什么不走 BlockShell 的 `def.loader` ──────────────────────────────
  * 壳的 loader 会挂起(Suspense)到库拉回来为止,期间画骨架。那对 mermaid 是对的
@@ -53,7 +60,7 @@ async function createHighlighter(): Promise<Highlighter> {
   ])
   return createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
-    themes: [import('shiki/themes/vitesse-light.mjs')],
+    themes: [import('shiki/themes/vitesse-light.mjs'), import('shiki/themes/vitesse-dark.mjs')],
     /*
      * 语言表**不在这里** —— 它是 `data/languages.ts` 那一张(09-01 合表:
      * 「扩展名 → 语言 id」与「语言 id → grammar」从前分在两个文件里,漏加一处
@@ -70,7 +77,16 @@ async function createHighlighter(): Promise<Highlighter> {
   })
 }
 
-export const HIGHLIGHT_THEME = 'vitesse-light'
+/** 明暗各一档。键就是 `useAppliedColorMode()` 交出来的那一格。 */
+export const HIGHLIGHT_THEMES = {
+  light: 'vitesse-light',
+  dark: 'vitesse-dark',
+} as const
+
+export type HighlightMode = keyof typeof HIGHLIGHT_THEMES
+
+/** 保留旧名(light 那一档):壳里还有按单主题读它的地方/测试替身。 */
+export const HIGHLIGHT_THEME = HIGHLIGHT_THEMES.light
 
 /** 一行 = 一串带色 token。素文本时返回 undefined(调用方照原样画字符串)。 */
 export type HighlightedLines = readonly (readonly ThemedToken[])[]
@@ -85,17 +101,25 @@ export type HighlightedLines = readonly (readonly ThemedToken[])[]
 const CACHE = new Map<string, HighlightedLines>()
 const CACHE_MAX = 64
 
-export function highlight(source: string, lang: string | null): HighlightedLines | undefined {
+export function highlight(
+  source: string,
+  lang: string | null,
+  mode: HighlightMode = 'light',
+): HighlightedLines | undefined {
   if (!highlighter || !lang) return undefined
   const resolved = highlighter.getLoadedLanguages().includes(lang) ? lang : undefined
   if (!resolved) return undefined
 
-  const key = `${resolved}\u0000${source}`
+  // mode 进 key:同一段源码在明暗两档下是两份 token,不能互相顶掉。
+  const key = `${mode}\u0000${resolved}\u0000${source}`
   const hit = CACHE.get(key)
   if (hit) return hit
 
   try {
-    const { tokens } = highlighter.codeToTokens(source, { lang: resolved, theme: HIGHLIGHT_THEME })
+    const { tokens } = highlighter.codeToTokens(source, {
+      lang: resolved,
+      theme: HIGHLIGHT_THEMES[mode],
+    })
     if (CACHE.size >= CACHE_MAX) CACHE.clear()
     CACHE.set(key, tokens)
     return tokens

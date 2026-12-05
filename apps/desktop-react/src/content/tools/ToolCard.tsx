@@ -3,7 +3,7 @@ import { CARD_FLIP_MS, currentMotionTier } from '../../components/motion'
 import { useLiveClock } from '../../components/useLiveClock'
 import { resolveIcon } from '../../components/icons'
 import { formatDuration } from '../../format/quantity'
-import { useT, type MessageKey, type TFn } from '../../i18n'
+import { plural, useT, type MessageKey, type TFn } from '../../i18n'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { useFlipHeight } from '../../ui/flip-height'
 import { Tooltip } from '../../ui/Tooltip'
@@ -18,7 +18,6 @@ import type {
   ToolStepModel,
 } from '../model/segments'
 import {
-  cardProgressRatio,
   isBusyRevealed,
   isLiveStep,
   pickSlotIndex,
@@ -110,9 +109,24 @@ import { useHomeDir } from '../../data/home-dir'
 export const ToolCard = memo(function ToolCard({
   card,
   ctx,
+  headerless = false,
+  forceOpen = false,
+  bare = false,
+  expandAggregates = false,
+  flipHeight = true,
 }: {
   card: ToolCardModel
   ctx: BlockCtx
+  /** working group 自己带头行时，这一层只画工具行。 */
+  headerless?: boolean
+  /** group 展开时强制把行露出来（行自己的开合仍归它自己）。 */
+  forceOpen?: boolean
+  /** 只画行，不再套一层卡壳（group 的外壳已经在了）。 */
+  bare?: boolean
+  /** working group 展开时直接摊开逐条调用，不再先折成 `bash ×4`。 */
+  expandAggregates?: boolean
+  /** 高度过渡；working group 里按样例直切。 */
+  flipHeight?: boolean
 }) {
   const t = useT()
   /*
@@ -123,6 +137,7 @@ export const ToolCard = memo(function ToolCard({
   const report = useGeometryReport()
   const [open, setOpen] = useState(false)
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(EMPTY_KEYS)
+  const expanded = forceOpen || open
   const cardRef = useRef<HTMLDivElement | null>(null)
 
   /*
@@ -194,22 +209,34 @@ export const ToolCard = memo(function ToolCard({
    */
   const visible = useMemo(() => {
     const ids = new Set<string>()
+    /*
+     * **默认收起**:working group 只露头行,一行工具都不露(单发也是)。
+     * 审批槽在行外,该出现时照样出现(见下面的 PermissionSlot)。
+     */
+    if (!expanded) return ids
     for (const entry of card.entries) {
-      const aggregated = multi && open && entry.count > 1
+      const aggregated = multi && expanded && !expandAggregates && entry.count > 1
       for (const step of entry.children) {
         const id = step.row.callId
-        if (aggregated ? openKeys.has(aggregateKey(entry)) : open || !multi || step === slot) {
+        if (aggregated ? openKeys.has(aggregateKey(entry)) : expanded || !multi || step === slot) {
           ids.add(id)
         }
       }
     }
-    // 快步骤门:还没够格露 busy 形的步不露面 —— 除非它就是活槽位
-    // (那时卡上一行都没有,空着比闪更糟)。
-    for (const step of card.steps) {
-      if (!isBusyRevealed(step, now) && step !== slot) ids.delete(step.row.callId)
+    /*
+     * 快步骤门:还没够格露 busy 形的步不露面 —— 除非它就是活槽位
+     * (那时卡上一行都没有,空着比闪更糟)。
+     *
+     * 用户**亲手展开**时这一门不生效:他要看的是这一卡的全部步,不是
+     * 壳替他筛掉的那些。门挡的是收起态的自动露面。
+     */
+    if (!expanded) {
+      for (const step of card.steps) {
+        if (!isBusyRevealed(step, now) && step !== slot) ids.delete(step.row.callId)
+      }
     }
     return ids
-  }, [card.entries, card.steps, multi, open, openKeys, slot, now])
+  }, [card.entries, card.steps, multi, expanded, expandAggregates, openKeys, slot, now])
 
   /*
    * FLIP 的触发条件:**结构**变了才量高。
@@ -218,10 +245,10 @@ export const ToolCard = memo(function ToolCard({
    * 所以这里把「谁在、谁看得见、谁开着」拼成一个字符串当依赖 —— 它变了才是第 8 条
    * 说的那种「结构变化」。
    */
-  const structure = `${multi}|${open}|${card.steps.length}|${[...visible].join(',')}|${[...openKeys].sort().join(',')}`
+  const structure = `${multi}|${expanded}|${card.steps.length}|${[...visible].join(',')}|${[...openKeys].sort().join(',')}`
   /* 09-12:机制搬去 `ui/flip-height`(第二个消费者 = composer 候选抽屉),
    * 这里剩下的只有这一族自己的三格配方 —— 账本、时长 token 与它的 JS 镜像。 */
-  useFlipHeight(cardRef, structure, { book: cardHeights, durVar: '--dur-card-flip', durMs: CARD_FLIP_MS })
+  useFlipHeight(cardRef, structure, { book: cardHeights, durVar: '--dur-card-flip', durMs: CARD_FLIP_MS, enabled: flipHeight })
 
   /*
    * 底缘那条进度条(§6.2「执行中」列,C2-b)。
@@ -230,7 +257,6 @@ export const ToolCard = memo(function ToolCard({
    * 的底缘,不占布局(§6.5 第 2 条几何锁:画不画都不动卡高,所以它也不进上面
    * 那个 `structure` —— 它不是「结构变化」,量高会白白多一次强排版)。
    */
-  const ratio = cardProgressRatio(card.steps)
   const sessionId = ctx.sessionId
 
   return (
@@ -244,14 +270,15 @@ export const ToolCard = memo(function ToolCard({
      */
     <div
       ref={cardRef}
-      className={s.toolCard}
+      className={bare ? `${s.toolCard} ${s.bare}` : s.toolCard}
       data-tool-card="true"
+      data-headerless={headerless || undefined}
       data-multi={multi || undefined}
-      data-open={(multi && open) || undefined}
+      data-open={(multi && expanded) || undefined}
       data-slot="tool"
     >
-      {card.head && (
-        <ToolCardHeadRow t={t} head={card.head} open={open} onToggle={toggleOpen} />
+      {!headerless && card.head && (
+        <ToolCardHeadRow t={t} head={card.head} running={card.running} thinking={card.thinking} open={open} onToggle={toggleOpen} steps={card.steps} now={now} />
       )}
       <div className={s.list}>
         {card.entries.map((entry) => (
@@ -260,7 +287,9 @@ export const ToolCard = memo(function ToolCard({
             t={t}
             entry={entry}
             ctx={ctx}
-            aggregated={multi && open && entry.count > 1}
+            aggregated={multi && expanded && !expandAggregates && entry.count > 1}
+            showAggregate={!expandAggregates}
+            hideArguments={headerless}
             aggregateOpen={openKeys.has(aggregateKey(entry))}
             onToggleAggregate={toggleKey}
             visible={visible}
@@ -293,18 +322,6 @@ export const ToolCard = memo(function ToolCard({
             toolCallId={step.row.callId}
           />
         ))}
-      {ratio !== undefined && (
-        <div
-          className={s.tbar}
-          data-tool-progress="true"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={1}
-          aria-valuenow={ratio}
-        >
-          <div className={s.tbarFill} style={{ width: `${(ratio * 100).toFixed(1)}%` }} />
-        </div>
-      )}
     </div>
   )
 })
@@ -337,6 +354,8 @@ function ToolCardEntryRows({
   entry,
   ctx,
   aggregated,
+  showAggregate,
+  hideArguments,
   aggregateOpen,
   onToggleAggregate,
   visible,
@@ -348,6 +367,8 @@ function ToolCardEntryRows({
   entry: ToolCardEntry
   ctx: BlockCtx
   aggregated: boolean
+  showAggregate: boolean
+  hideArguments: boolean
   aggregateOpen: boolean
   onToggleAggregate: (key: string) => void
   visible: ReadonlySet<string>
@@ -358,7 +379,7 @@ function ToolCardEntryRows({
   const key = aggregateKey(entry)
   return (
     <>
-      {entry.count > 1 && (
+      {showAggregate && entry.count > 1 && (
         <AggregateRow
           t={t}
           entry={entry}
@@ -375,6 +396,7 @@ function ToolCardEntryRows({
           hidden={!visible.has(step.row.callId)}
           child={aggregated}
           drawerOpen={openKeys.has(drawerKey(step))}
+          hideArguments={hideArguments}
           onToggleDrawer={onToggleDrawer}
           // 收场了的行拿到的「此刻」恒为 0:它的 memo 因此在 10Hz 的时钟下一次都不算。
           now={isLiveStep(step) ? now : 0}
@@ -396,46 +418,105 @@ const CaretIcon = resolveIcon('ChevronRight')
  *
  * 它是**结构件**(视觉本该定制),三类判的第三类:皮肤留本地、清 UA 归 ButtonBase。
  */
-function ToolCardHeadRow({
+export function ToolCardHeadRow({
   t,
   head,
+  running,
+  thinking,
   open,
   onToggle,
+  steps,
+  now,
+  showCaret = true,
 }: {
   t: TFn
   head: ToolCardHead
+  running?: boolean
+  thinking?: boolean
   open: boolean
   onToggle: () => void
+  steps: readonly ToolStepModel[]
+  now: number
+  showCaret?: boolean
 }) {
+  /*
+   * **进行中**由整条消息的流状态说了算,不是「当前这一刻有没有工具在跑」。
+   * 工具跑完、模型还在思考 / 写正文时,这条消息仍在进行 —— 头行不许提前变成
+   * 「用时 Xs」。只有消息收场后才换成完成态。
+   */
+  const active = running === true || head.live
+  const liveStep = steps.find(isLiveStep)
+  /*
+   * 工具正在执行时,头行必须说那个工具 —— 哪怕这条消息的最后一个节点还是思考段
+   * (工具调用可能先于后到的 reasoning 落在序列里)。「思考中」只在没有任何工具
+   * 在跑的间隙成立。
+   */
+  const nowThinking = active && thinking === true && liveStep === undefined
+  const startedAt = liveStep ? stepStartedAt(liveStep.call) : undefined
+  const elapsed = startedAt !== undefined && now > 0 ? Math.max(0, now - startedAt) : undefined
+  const primary = nowThinking
+    ? t('chat.tool.thinking')
+    : active
+      ? head.action
+        ? t(head.action.key, head.action.vars)
+        : t('chat.tool.waiting')
+      : head.durationMs !== undefined
+        ? t('chat.tool.workedFor', { time: formatDuration(head.durationMs) })
+        : t('chat.tool.completed')
+
+  const summary = head.counts?.map((one) => ({
+    ...one,
+    text: t(plural(one.count, one.summaryOne, one.summaryMany), {
+      ...one.summaryVars,
+      count: one.count,
+    }),
+  }))
+  // 进行中也读同一句计数摘要:工具一出现,数字当场往上加。
+  const detail = summary?.length ? summary : undefined
+  // 完成态的标题已经写着「用时 Xs」,右端不再重复一遍;只有真在跑工具时才放活耗时。
+  const rightMs = active && !nowThinking ? elapsed : undefined
+  const tone = active ? 'busy' : head.failed > 0 ? 'bad' : 'ok'
   return (
     <ButtonBase
-      className={`${s.row} ${s.head}`}
+      className={`${s.row} ${s.head} ${s.workingHead}`}
       data-tool-head="true"
-      data-tool-tone={head.live ? 'busy' : head.failed > 0 ? 'bad' : 'ok'}
+      data-tool-tone={tone}
       aria-expanded={open}
       onClick={onToggle}
     >
-      <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />
-      <span className={s.stack}>
-        {head.icons.map((icon) => {
-          const Icon = resolveIcon(icon)
-          return <Icon key={icon} className={s.toolIcon} strokeWidth={1.75} aria-hidden="true" />
-        })}
-      </span>
-      <span className={s.headText}>{head.text}</span>
-      <span className={s.toolRight}>
+      <span className={s.headTop}>
+        <span
+          className={s.workingTitle}
+          data-tool-head-shimmer="true"
+          data-shimmer-text={primary}
+          data-shimmer={active ? '' : undefined}
+        >
+          <span className={s.workingTitleText} data-tool-head-title="true">{primary}</span>
+        </span>
         {head.failed > 0 && (
-          <span className={s.failed}>{t('chat.toolGroup.failed', { n: head.failed })}</span>
+          <span className={s.toolRight}>
+            <span className={s.failed}>{t('chat.toolGroup.failed', { n: head.failed })}</span>
+          </span>
         )}
-        {head.durationMs !== undefined && (
-          <span className={s.toolDuration}>{formatDuration(head.durationMs)}</span>
-        )}
+        {showCaret && <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />}
       </span>
+      {detail !== undefined && (
+        <span className={s.workingDetail} data-tool-head-detail="true">
+          {detail.map((one, index) => (
+            <span className={s.summaryPart} key={`${one.key}:${one.count}`} data-tool-summary={one.key}>
+              {index > 0 && <span className={s.countSep}>·</span>}
+              {one.text}
+            </span>
+          ))}
+          {rightMs !== undefined && (
+            <span className={s.toolDuration}>{formatDuration(rightMs)}</span>
+          )}
+        </span>
+      )}
     </ButtonBase>
   )
 }
 
-/** 聚合行「read ×3」—— 同判,结构件。 */
 function AggregateRow({
   t,
   entry,
@@ -482,6 +563,7 @@ const ToolStepRow = memo(function ToolStepRow({
   hidden,
   child,
   drawerOpen,
+  hideArguments,
   onToggleDrawer,
   now,
 }: {
@@ -490,6 +572,7 @@ const ToolStepRow = memo(function ToolStepRow({
   hidden: boolean
   child: boolean
   drawerOpen: boolean
+  hideArguments: boolean
   onToggleDrawer: (key: string) => void
   now: number
 }) {
@@ -594,9 +677,10 @@ const ToolStepRow = memo(function ToolStepRow({
         onClick={expandable ? toggle : undefined}
       >
         {face}
+        <CaretIcon className={s.rowCaret} data-disabled={expandable ? undefined : ''} strokeWidth={2} aria-hidden="true" />
       </ButtonBase>
       {drawerOpen && !hidden && (
-        <ToolDrawer call={call} ctx={ctx} live={live} progress={progress} />
+        <ToolDrawer call={call} ctx={ctx} live={live} progress={progress} hideArguments={hideArguments} />
       )}
       {/* 卡脚(ACP A2-c):工具自报的位置与终端。跟着行的可见性走 —— 收起的多步卡里
         * 只有活槽位那一行有脚;两格都缺席时它画 null。判词与三张状态表在组件头上。 */}
@@ -637,12 +721,7 @@ function ToolRowFace({
    *  · 有**进度**就说进度(输出尾行 → 工具那一句),那是它此刻真的在干的事;
    *  · 都没有就是今天那一份(presenter 算出来的参数摘要)。
    */
-  const summary =
-    stall !== 'none'
-      ? t(streaming ? 'chat.tool.stallArgs' : 'chat.tool.stallData', {
-          n: stallSeconds(silentMs),
-        })
-      : progressSummary(progress) ?? row.summary
+  const summary = progressSummary(progress) ?? row.summary
 
   return (
     <>
@@ -660,7 +739,6 @@ function ToolRowFace({
         </span>
       )}
       <span className={s.toolRight}>
-        {stall === 'hard' && <span className={s.stallHard}>{t('chat.tool.stallStuck')}</span>}
         {/*
           * **这里不转圈**(09-02 批 6 兑现禁令)。判的是这一格算不算「状态栏」:
           * 不算 —— 它是一行工具自己的右端读数,长在聊天正文流里,不是壳的状态栏。

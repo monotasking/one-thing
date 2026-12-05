@@ -1,12 +1,17 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { notify } from '../services/notify'
 import { ButtonBase } from '../ui/ButtonBase'
 import { PathText } from '../ui/PathText'
+import { FileGlyphMark } from '../content/FileGlyph'
 import { Tooltip } from '../ui/Tooltip'
+import { Menu, MenuItem } from '../ui/Menu'
+import { COPY_FEEDBACK_MS } from '../components/motion'
 import { useHomeDir } from '../data/home-dir'
 import { useReferenceHost } from './host-context'
 import { referenceKindOf } from './registry'
+import type { ChipAction } from './kind'
+import type { MessageKey } from '../i18n'
 
 /**
  * **一枚引用画出来的样子** —— 全壳唯一那一只(正本 §2)。
@@ -37,7 +42,18 @@ import { referenceKindOf } from './registry'
  * **不用 `disabled` 挡重复点**:一颗拿着焦点的按钮变 disabled,浏览器会把焦点
  * 丢回 `<body>` —— 那正是响应链 I1 禁的那一形。改用一格 ref 当闸:pending 期间
  * 再点是恒等,焦点一动不动。
+ *
+ * ── 右键:一种引用说得出「还能怎么开」时才有菜单(2026-11-24)────────────
+ * 左键那一下由 `kind.open` 说(默认怎么开);右键这张表由 `kind.actions` 说
+ * (**还能怎么开**)。两件事都是自述,这只文件照旧一个种类名都不认得 —— 它只把
+ * `ChipAction[]` 画成 `ui/Menu` 的几行。出处引用因此有了「在内置浏览器打开 /
+ * 在默认浏览器打开」两种选法(markdown 行内链接用的是同一份 `content/link-open`)。
+ *
+ * 键盘那一路与 `workbench/Tabs` 的页签菜单同一条:`ContextMenu` 键与 `Shift+F10`
+ * 把菜单开在 chip 下缘。没有 `actions` 的引用右键什么都不发生(不弹浏览器自己
+ * 那张「复制 / 检查」的菜单 —— 壳里没有那个面)。
  */
+/* 2026-11-25:图标与文字共用行内 baseline(`.ref` 是 display:inline)。 */
 export function ReferenceChip({ kindId, value }: { kindId: string; value: unknown }) {
   const t = useT()
   // 家目录:一格宿主事实,拿到之前是 null = 路径不缩(判词在 `data/home-dir`)。
@@ -45,37 +61,72 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
   // 这一枚长在谁身上(哪条会话)。判词整段在 `host-context.tsx`。
   const host = useReferenceHost()
   const [pending, setPending] = useState(false)
+  const [menuAt, setMenuAt] = useState<{
+    x: number
+    y: number
+    actions: readonly ChipAction[]
+  } | null>(null)
+  /** 复制那一类的就地反馈:哪一行、现在是哪句话。菜单不关,过一拍换回来。 */
+  const [feedback, setFeedback] = useState<{ index: number; key: MessageKey } | null>(null)
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const busy = useRef(false)
   const kind = referenceKindOf(kindId)
   const spec = kind?.render?.(value)
 
+  useEffect(() => () => clearTimeout(feedbackTimer.current), [])
+
+  /**
+   * 跑一次「开 / 右键里的一行」。同步答 boolean 的不闪;pending 那一格与点击
+   * 共用同一道闸 —— 菜单里再点一下与 chip 上再点一下是同一件事。
+   */
+  const fire = useCallback(
+    (outcome: boolean | Promise<boolean>) => {
+      const failed = () => {
+        if (!spec?.failKey) return
+        // 路全落空。说一句话就够 —— 没有详情可看,也不该赖着不走。
+        notify({
+          level: 'warn',
+          source: spec.failSource ?? 'chat.reference',
+          title: t(spec.failKey, spec.tooltipArgs),
+        })
+      }
+      if (typeof outcome === 'boolean') {
+        if (!outcome) failed()
+        return
+      }
+      busy.current = true
+      setPending(true)
+      void outcome
+        .then((ok) => {
+          if (!ok) failed()
+        })
+        // 开那一下自己抛了也是「没开成」—— 不许留下一条无人接的 rejection。
+        .catch(() => failed())
+        .finally(() => {
+          busy.current = false
+          setPending(false)
+        })
+    },
+    [spec, t],
+  )
+
   const click = useCallback(() => {
     if (busy.current || !kind?.open) return
-    const failed = () => {
-      if (!spec?.failKey) return
-      // 路全落空。说一句话就够 —— 没有详情可看,也不该赖着不走。
-      notify({
-        level: 'warn',
-        source: spec.failSource ?? 'chat.reference',
-        title: t(spec.failKey, spec.tooltipArgs),
-      })
-    }
-    const outcome = kind.open(value, host)
-    if (typeof outcome === 'boolean') {
-      if (!outcome) failed()
-      return
-    }
-    busy.current = true
-    setPending(true)
-    void outcome
-      .then((ok) => {
-        if (!ok) failed()
-      })
-      .finally(() => {
-        busy.current = false
-        setPending(false)
-      })
-  }, [kind, spec, value, host, t])
+    fire(kind.open(value, host))
+  }, [kind, value, host, fire])
+
+  /** 这一枚有没有右键菜单;有就开在给定的那一点并答 true。 */
+  const openMenu = useCallback(
+    (x: number, y: number) => {
+      const actions = kind?.actions?.(value, host) ?? []
+      if (actions.length === 0) return false
+      clearTimeout(feedbackTimer.current)
+      setFeedback(null)
+      setMenuAt({ x, y, actions })
+      return true
+    },
+    [kind, value, host],
+  )
 
   // 认得出却画不出来在登记那一刻就抛了(registry),所以这一句只会在
   // 「这台上没登记过这一种」时成立 —— 那时什么都不画,而不是画半个空壳。
@@ -83,8 +134,10 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
 
   const body = (
     <>
-      {spec.icon && (
-        <spec.icon className={spec.iconClassName} strokeWidth={1.75} aria-hidden="true" />
+      {spec.glyph ? (
+        <FileGlyphMark glyph={spec.glyph} className={spec.iconClassName} size="inline" />
+      ) : (
+        spec.icon && <spec.icon className={spec.iconClassName} strokeWidth={1.75} aria-hidden="true" />
       )}
       {spec.mark && <span aria-hidden="true">{spec.mark}</span>}
       {spec.labelClassName ? <span className={spec.labelClassName}>{spec.label}</span> : spec.label}
@@ -121,6 +174,49 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
     return tip ? <Tooltip content={tip}>{plain}</Tooltip> : plain
   }
 
+  const menu = menuAt ? (
+    <Menu x={menuAt.x} y={menuAt.y} onClose={() => setMenuAt(null)}>
+      {menuAt.actions.map((action, index) => {
+        const shown = feedback?.index === index ? feedback : null
+        return (
+          <MenuItem
+            key={`${action.labelKey}-${index}`}
+            testId={`ref-action-${index}`}
+            icon={action.icon}
+            iconBox
+            iconTone={action.iconTone}
+            onClick={() => {
+              /*
+               * 有就地反馈的那一行(复制)**不关菜单**:关掉就没地方落「已复制」
+               * 了。开浏览器那两行照旧点完就关 —— 它们没有就地反馈可言。
+               */
+              if (action.feedback) {
+                const keys = action.feedback
+                void Promise.resolve(action.run(host))
+                  .then((ok) => {
+                    setFeedback({ index, key: ok ? keys.done : keys.failed })
+                  })
+                  .catch(() => {
+                    setFeedback({ index, key: keys.failed })
+                  })
+                  .finally(() => {
+                    clearTimeout(feedbackTimer.current)
+                    feedbackTimer.current = setTimeout(() => setFeedback(null), COPY_FEEDBACK_MS)
+                  })
+                return
+              }
+              setMenuAt(null)
+              if (busy.current) return
+              fire(action.run(host))
+            }}
+          >
+            {shown ? t(shown.key) : t(action.labelKey)}
+          </MenuItem>
+        )
+      })}
+    </Menu>
+  ) : null
+
   const button = (
     <ButtonBase
       className={spec.className}
@@ -131,10 +227,27 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
       aria-label={hint}
       aria-busy={pending || undefined}
       onClick={click}
+      onContextMenu={(event) => {
+        if (!openMenu(event.clientX, event.clientY)) return
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (!openMenu(rect.left, rect.bottom)) return
+        event.preventDefault()
+        event.stopPropagation()
+      }}
     >
       {body}
     </ButtonBase>
   )
 
-  return tip ? <Tooltip content={tip}>{button}</Tooltip> : button
+  return (
+    <>
+      {tip ? <Tooltip content={tip}>{button}</Tooltip> : button}
+      {menu}
+    </>
+  )
 }

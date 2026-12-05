@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAppliedColorMode } from '../../theme/use-applied-color-mode'
 import { highlight, loadHighlighter, type HighlightedLines } from './highlight'
 
 /**
@@ -15,9 +16,15 @@ import { highlight, loadHighlighter, type HighlightedLines } from './highlight'
  * 所以调用方永远只有一种兜底:`undefined` = 照原样画字。
  *
  * `lang` 为 null(认不出的语言 / 没有语言)时连高亮器都不拉:那趟往返白跑。
+ *
+ * ── 明暗也是这一闸的一格(2026-11-25)──────────────────────────────────
+ * mode 从主题桥已经落定的那一格读(`useAppliedColorMode`),它一变这个 hook 就
+ * 重渲一次,而结果本来就是每次渲染现算的 —— 不需要另建高亮器,也不需要清缓存
+ * (缓存键带着 mode)。三处消费者(代码块 / 查看器 / diff)因此一起跟着壳翻面。
  */
 export function useHighlight(source: string, lang: string | null): HighlightedLines | undefined {
   const [ready, setReady] = useState(false)
+  const mode = useAppliedColorMode()
 
   useEffect(() => {
     if (!lang) return
@@ -30,5 +37,5 @@ export function useHighlight(source: string, lang: string | null): HighlightedLi
     }
   }, [lang])
 
-  return ready ? highlight(source, lang) : undefined
+  return ready ? highlight(source, lang, mode) : undefined
 }

@@ -390,45 +390,55 @@ describe('一轮对话', () => {
     expect(world.models.inFlight(reply.id)).toEqual([])
   })
 
-  it('环境块:每轮一条 system 消息放在那轮用户消息之前,内容是轮开始时的全部块含本轮一次性块;发过的留在历史里不改;环境变了只有新一轮的块是新值;run/start 记快照', async () => {
+  it('环境块只在变化时发:第一轮全发含本轮一次性块;没变的那一轮没有环境块;变了的格照发,消失的格发 (removed);一次性块不进下一轮的比较;发过的留在历史里不改;run/start 记 turn 全量与 blocks 发出去的', async () => {
     await world.dispose()
     let turns = 0
+    const facts = { date: true, invalidate: (): void => {} }
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'env-blocks', name: '环境块', version: '0', description: '' },
       activate: (api) => {
-        api.stages.transform('environment', (env) => ({ promptTurn: [{ key: 'workdir', text: env.workdir ?? '-' }, { key: 'date', text: '2026-10-16' }] }))
+        facts.invalidate = () => api.environment.invalidate()
+        api.stages.transform('environment', (env) => ({ promptTurn: [{ key: 'workdir', text: env.workdir ?? '-' }, ...(facts.date ? [{ key: 'date', text: '2026-10-16' }] : [])] }))
         api.stages.transform('turnSetup', () => (turns++ === 0 ? { promptEphemeral: [{ key: 'attached', text: 'a.png' }] } : {}))
       },
     })] })
     const session = await world.sessions.create({ workdir: world.workdir })
-    await session.send({ text: '一' })
-    await session.idle()
     const text = (m: { content: readonly unknown[] }): string => (m.content[0] as { text: string }).text
+    const say = async (words: string): Promise<void> => {
+      await session.send({ text: words })
+      await session.idle()
+    }
+    await say('一')
     const first = world.fake.requests[0].messages
     expect(first.map((m) => m.role)).toEqual(['system', 'user'])
     expect(text(first[0])).toBe(`<system-reminder>\nworkdir: ${world.workdir}\ndate: 2026-10-16\nattached: a.png\n</system-reminder>`)
-    await session.send({ text: '二' })
-    await session.idle()
+    await say('二')
     const second = world.fake.requests[1].messages
-    expect(second.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'system', 'user'])
+    expect(second.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
     expect(text(second[0])).toBe(text(first[0]))
-    expect(text(second[3])).toBe(`<system-reminder>\nworkdir: ${world.workdir}\ndate: 2026-10-16\n</system-reminder>`)
     const moved = path.join(world.workdir, 'sub')
     await session.appendMeta({ type: 'session/workdir-changed', data: { workdir: moved } })
-    await session.send({ text: '三' })
-    await session.idle()
+    await say('三')
     const third = world.fake.requests[2].messages
-    expect(third.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'system', 'user', 'assistant', 'system', 'user'])
-    expect(third.slice(0, 5).map(text)).toEqual(second.slice(0, 5).map(text))
-    expect(text(third[6])).toBe(`<system-reminder>\nworkdir: ${moved}\ndate: 2026-10-16\n</system-reminder>`)
-    const starts = (await session.records()).filter((r) => r.type === 'run/start').map((r) => (r.data as { environment: { blocks: readonly unknown[] } }).environment.blocks)
+    expect(third.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user', 'assistant', 'system', 'user'])
+    expect(third.slice(0, 4).map(text)).toEqual(second.map(text))
+    expect(text(third[5])).toBe(`<system-reminder>\nworkdir: ${moved}\n</system-reminder>`)
+    facts.date = false
+    facts.invalidate()
+    await say('四')
+    const fourth = world.fake.requests[3].messages
+    expect(fourth.slice(0, 7).map(text)).toEqual(third.map(text))
+    expect(text(fourth[8])).toBe('<system-reminder>\ndate: (removed)\n</system-reminder>')
+    const starts = (await session.records()).filter((r) => r.type === 'run/start').map((r) => (r.data as { environment: unknown }).environment)
     expect(starts).toEqual([
-      [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }, { key: 'attached', text: 'a.png' }],
-      [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }],
-      [{ key: 'workdir', text: moved }, { key: 'date', text: '2026-10-16' }],
+      { turn: [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }], blocks: [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }, { key: 'attached', text: 'a.png' }] },
+      { turn: [{ key: 'workdir', text: world.workdir }, { key: 'date', text: '2026-10-16' }], blocks: [] },
+      { turn: [{ key: 'workdir', text: moved }, { key: 'date', text: '2026-10-16' }], blocks: [{ key: 'workdir', text: moved }] },
+      { turn: [{ key: 'workdir', text: moved }], blocks: [{ key: 'date', text: '(removed)' }] },
     ])
     const lastBudget = (await session.budget())!.budget
     expect(lastBudget.segments.filter((s) => s.group === 'environment')).toHaveLength(3)
+    expect((await session.requestPreview()).environment).toBeNull()
   })
 
   it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {

@@ -23,7 +23,7 @@ import { useExposeStore } from '../../expose/store'
 import { useBindWorkdir } from '../../content/files/bind-workdir'
 import { baseNameOf } from '../../data/files-source'
 import { composerSink, useComposerBusy } from '../sink'
-import { readComposerDraft, saveComposerDraft } from '../drafts'
+import { readComposerDraft, saveComposerDraft, saveComposerDraftText } from '../drafts'
 import type { ComposerDraft } from '../drafts'
 import { composerStoreFor, revokeAllAttachments, useComposerStoreOf } from '../store'
 import { ComposerSessionContext } from '../session-context'
@@ -158,10 +158,10 @@ export interface ComposerProps {
  * **这块面板按自己那两格 prop 记账,不跟着父组件重渲**(2026-09-21,闪烁探针
  * `scripts/probe-composer-flicker.mjs` 量出来的)。
  *
- * 病历:`content/kinds/session.tsx` 的 `SessionLeaf` 同时摆着消息流、目录 rail
- * 与这一格落位带,而**目录的当前键是它自己的 state**(`useChatToc` 里那个
- * `useState(0)`,滚动时由 `syncFromScroll` 写)。于是**人一滚,当前键一换,
- * 整片叶重渲,这块面板跟着重渲一遍** —— 探针在真机上数到的账:超量夹具上
+ * 病历:`content/kinds/session.tsx` 的 `SessionLeaf` 同时摆着消息流、落点高亮
+ * 与这一格落位带,而**落点高亮是它自己的 state**(那时住在 `useChatToc` 里那个
+ * `useState(0)`,滚动时由 `syncFromScroll` 写;那段目录同步已经随目录 rail 退役)。
+ * 于是**人一滚,当前键一换,整片叶重渲,这块面板跟着重渲一遍** —— 探针在真机上数到的账:超量夹具上
  * 快滚 4.3s 提交 94 次、一路滚到顶 160 次、一分钟杂滚 428 次、6 万字思考流式
  * 期间 314 次(判据是 React 给面板里那只隐藏 `<input type=file>` 写 `type` 的
  * 次数 —— 节点身份自始至终没变,所以那是**重渲**不是重挂)。同一份夹具上短会话
@@ -630,6 +630,16 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                   onPick={() => pick.applyPick(pick.index)}
                   onEscape={closeDrawer}
                   onSend={doSend}
+                  /*
+                   * **框里此刻这行字跟着每一次改动落盘**(2026-11-27 用户报障:
+                   * 热更时打到一半的字没了)。上面那两条 layout effect 只在
+                   * 「正常拆掉」时存稿,而 dev 的整页 reload / Electron 重启
+                   * 一帧卸载都不跑 —— 判词写在 `composer/drafts.ts` 文件头。
+                   *
+                   * 走 `LIVE` 那一口而不是 `saveComposerDraft`:整份稿里挂着附件
+                   * 的对象 URL(出了这扇窗就是死链),这一格只救字。
+                   */
+                  onDraftChange={() => saveComposerDraftText(sessionId, inputRef.current?.html() ?? '')}
                 />
 
                 <input

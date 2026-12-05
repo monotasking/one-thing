@@ -12,7 +12,13 @@ import { SourceView } from './SourceView'
 import { ZoomOverlay } from './ZoomOverlay'
 import { COPY_FEEDBACK_MS } from '../../../components/motion'
 import { announce } from '../../../ui/a11y/live-region'
-import { blockActionLabelKey, isBlockActionRunnable, runBlockAction, type ZoomContent } from './actions'
+import {
+  blockActionIconName,
+  blockActionLabelKey,
+  isBlockActionRunnable,
+  runBlockAction,
+  type ZoomContent,
+} from './actions'
 import { blockRunPort } from './run-port'
 import { clampMeasurer } from './clamp-measurer'
 import { readBlockLoader } from './loader'
@@ -116,6 +122,7 @@ export function BlockShell({
               t={t}
               actions={actions}
               ctx={ctx}
+              sourceOpen={sourceOpen}
               front={def.frontActions ?? 2}
               onToggleSource={toggleSource}
               onZoom={setZoom}
@@ -187,6 +194,7 @@ function BlockActions({
   t,
   actions,
   ctx,
+  sourceOpen,
   front: budget,
   onToggleSource,
   onZoom,
@@ -195,6 +203,8 @@ function BlockActions({
   actions: LabelledAction[]
   /** 现场:`run` 要把「哪条会话 / 哪个目录」补进请求里(见下面 `runScript`)。 */
   ctx: BlockCtx
+  /** 「查看源码」现在是开着还是关着 —— 那颗钮的图标跟着换一面。 */
+  sourceOpen: boolean
   /** 露出预算(块可以把它压到 1 —— 图卡定稿只留「放大」)。 */
   front: 1 | 2
   onToggleSource: () => void
@@ -241,21 +251,27 @@ function BlockActions({
       {front.map((entry, index) => {
         const key = `${entry.action.verb}:${index}`
         const fed = copied?.key === key
+        /*
+         * 钮上**只有形,没有字**(2026-11-25)。名字仍在两处说得出口:
+         * `label` 是 `ui/IconButton` 的必填格 —— 它同时写进 aria-label 与 Tooltip,
+         * 于是「悬到才看见那句话」不是把信息藏起来,读屏走的还是同一句。
+         * 复制反馈也换在**同一副面孔**上:成功 → ✓,失败 → 三角警示;那 1.5 秒里
+         * 提示文字跟着换成「已复制 / 没能复制」(与播报同一句,不另造一份文案)。
+         */
+        const iconName = fed
+          ? copied.ok
+            ? 'Check'
+            : 'TriangleAlert'
+          : blockActionIconName(entry.action, sourceOpen)
         return (
-          /*
-           * 三类判的第三类:**檐上的静默微型动作**(fs-micro / text-4 / 无边框
-           * 无底),视觉本该定制 —— 与批 3 把「加载更多」判进基座是同一形,
-           * 不是 `ui/Button` 那种 28 高带描边的文字钮。所以皮肤留在本地,
-           * 清 UA 归 `ui/ButtonBase`。
-           */
-          <ButtonBase
+          <IconButton
             key={key}
-            className={s.action}
+            icon={resolveIcon(iconName)}
+            size="xs"
+            label={t(fed ? (copied.ok ? 'common.copied' : 'common.copyFailed') : entry.labelKey)}
             data-copied={fed ? '' : undefined}
             onClick={() => run(entry.action, key)}
-          >
-            {fed ? t(copied.ok ? 'common.copied' : 'common.copyFailed') : t(entry.labelKey)}
-          </ButtonBase>
+          />
         )
       })}
       {rest.length > 0 && (

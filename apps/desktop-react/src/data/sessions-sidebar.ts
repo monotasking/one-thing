@@ -34,6 +34,9 @@ export interface SidebarCard {
   readonly ordinal: number | null
   readonly pinned: boolean
   readonly archived: boolean
+  /** 这一条最后用的服务商（卡片上的 `providerId`；没选过 / 还没跑过为 null）。 */
+  readonly providerId?: string | null
+  readonly modelId?: string | null
   /** 接 IM 的渠道会话(卡片上 `channel` 不为空)。 */
   readonly channel: boolean
   readonly createdAt: number

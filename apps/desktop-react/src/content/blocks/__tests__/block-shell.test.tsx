@@ -195,7 +195,7 @@ describe('檐与动作组', () => {
       />,
     )
     expect(screen.getByText('tool-default')).toBeTruthy()
-    expect(screen.getByText('复制源码')).toBeTruthy()
+    expect(screen.getByLabelText('复制源码')).toBeTruthy()
 
     const flow = render(
       <BlockView block={{ kind: 'paragraph', inline: [{ type: 'text', text: '一段字' }] }} ctx={ctx} />,
@@ -215,7 +215,7 @@ describe('檐与动作组', () => {
       ],
     }
     render(<BlockShell def={def} model={codeModel} ctx={ctx} />)
-    expect(screen.getByText('复制源码')).toBeTruthy()
+    expect(screen.getByLabelText('复制源码')).toBeTruthy()
     expect(screen.queryByLabelText('更多动作')).toBeNull()
   })
 
@@ -251,8 +251,10 @@ describe('檐与动作组', () => {
           ctx={ctx}
         />,
       )
-      const labels = [...container.querySelectorAll('header button')].map((el) => el.textContent)
-      // 两颗都在檐上(露出预算缺省 2),所以没有 ⋯ 菜单。
+      const labels = [...container.querySelectorAll('header button')].map((el) =>
+        el.getAttribute('aria-label'),
+      )
+      // 两颗都在檐上(露出预算缺省 2),所以没有 ⋯ 菜单。钮上不写字,名字在 aria-label / tip。
       expect(labels).toEqual(['运行', '复制源码'])
       expect(screen.queryByLabelText('更多动作')).toBeNull()
     } finally {
@@ -264,7 +266,9 @@ describe('檐与动作组', () => {
     const { container } = render(
       <BlockView block={{ kind: 'code', lang: 'bash', source: 'ls -l', closed: true }} ctx={ctx} />,
     )
-    const labels = [...container.querySelectorAll('header button')].map((el) => el.textContent)
+    const labels = [...container.querySelectorAll('header button')].map((el) =>
+      el.getAttribute('aria-label'),
+    )
     expect(labels).toEqual(['复制源码'])
   })
 
@@ -278,7 +282,7 @@ describe('檐与动作组', () => {
           ctx={{ messageId: 'a1', streaming: false, sessionId: 's-1', baseDir: '/tmp/doc' }}
         />,
       )
-      fireEvent.click(screen.getByText('运行'))
+      fireEvent.click(screen.getByLabelText('运行'))
       expect(run).toHaveBeenCalledWith({
         shell: 'bash',
         // 提示符在块那一层就剥掉了(`runnable.runnableScriptOf`)。
@@ -296,11 +300,11 @@ describe('檐与动作组', () => {
     render(<BlockShell def={def} model={codeModel} ctx={ctx} />)
     expect(screen.getByTestId('bomb-ok')).toBeTruthy()
 
-    fireEvent.click(screen.getByText('查看源码'))
+    fireEvent.click(screen.getByLabelText('查看源码'))
     expect(screen.getByText('const answer = 42')).toBeTruthy()
     expect(screen.queryByTestId('bomb-ok')).toBeNull()
 
-    fireEvent.click(screen.getByText('收起源码'))
+    fireEvent.click(screen.getByLabelText('收起源码'))
     expect(screen.getByTestId('bomb-ok')).toBeTruthy()
   })
 })

@@ -16,6 +16,12 @@ import type { WorkspaceDirWatches } from './workspace-tree-watch.js'
 
 const { commands, queries } = workspaceContract
 
+const MEDIA_MAX_BYTES = 128 * 1024 * 1024
+const MEDIA_MIME: Readonly<Record<string, string>> = {
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/x-m4v', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac',
+}
+
 export interface WorkspaceRouteParts {
   readonly lists: WorkspaceFileLists
   readonly codingDirs: WorkspaceCodingDirs
@@ -67,6 +73,21 @@ export function workspaceRoutes(api: ExtensionApi, { lists, codingDirs, watches,
     return c.json(await readTreeFile(api.files, input.path, input.maxBytes))
   })
   routes.post('/api/workspace/readImage', zValidator('json', queries.readImage.input, invalidInput), async (c) => c.json(await readTreeImage(api.files, c.req.valid('json').path)))
+  routes.get('/api/workspace/media', async (c) => {
+    const target = c.req.query('path')
+    if (!target) return c.text('path required', 400)
+    if (!path.isAbsolute(target)) return c.text('path must be absolute', 400)
+    const stat = await api.files.stat(target)
+    if (stat === null || stat.kind !== 'file') return c.text('not found', 404)
+    if (stat.bytes > MEDIA_MAX_BYTES) return c.text('too large', 413)
+    const bytes = await api.files.readBytes(target, MEDIA_MAX_BYTES).catch(() => null)
+    if (bytes === null) return c.text('not found', 404)
+    const ext = path.extname(target).slice(1).toLowerCase()
+    c.header('content-type', MEDIA_MIME[ext] ?? 'application/octet-stream')
+    c.header('content-length', String(bytes.length))
+    c.header('cache-control', 'no-store')
+    return c.body(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+  })
   routes.post('/api/workspace/stat', zValidator('json', queries.stat.input, invalidInput), async (c) => c.json(await statPath(api.files, c.req.valid('json').path)))
   routes.post('/api/workspace/home', zValidator('json', queries.home.input, invalidInput), (c) => c.json({ path: os.homedir() }))
   routes.post('/api/workspace/rename', zValidator('json', commands.rename.input, invalidInput), async (c) => {

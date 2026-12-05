@@ -6,7 +6,7 @@ import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type Hist
 import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
 import { renderSystemReminder } from './session-context-update.js'
-import type { SessionRecorder } from './session-recorder.js'
+import type { RunRecorder } from './session-recorder.js'
 
 export interface ComposedSystem {
   readonly system: string
@@ -22,7 +22,7 @@ const TOOL_USAGE_SEGMENT_ORDER = 0
 
 export interface ModelViewOptions {
   readonly stages: ExtensionHost
-  readonly recorder: SessionRecorder
+  readonly recorder: RunRecorder
   readonly fold: () => FoldedSession
   readonly setup: TurnSetup
   readonly environment: SessionEnvironment
@@ -85,13 +85,25 @@ function toolUsageSegment(usage: readonly { id: string; usage: string }[]): Syst
   return { id: TOOL_USAGE_SEGMENT_ID, text: `<tool-usage>\n${sections.join('\n\n')}\n</tool-usage>`, order: TOOL_USAGE_SEGMENT_ORDER }
 }
 
+function environmentShownBefore(entries: readonly TimelineEntry[]): Map<string, FoldedAssistantMessage> {
+  const shown = new Map<string, FoldedAssistantMessage>()
+  for (const { message } of entries) {
+    if (message.role === 'assistant' && message.environmentBlocks.length > 0 && !shown.has(message.userMessageId)) shown.set(message.userMessageId, message)
+  }
+  return shown
+}
+
+export function lastShownEnvironment(fold: FoldedSession, branchId: string): readonly TurnBlock[] | null {
+  const { entries } = applyCompaction(branchTimeline(fold, branchId), fold)
+  const shown = environmentShownBefore(entries)
+  const latest = entries.filter((entry) => entry.kind === 'user' && shown.has(entry.message.id)).at(-1)
+  return latest === undefined ? null : (shown.get(latest.message.id)?.environmentTurn ?? null)
+}
+
 export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMessage[] {
   const compacted = applyCompaction(branchTimeline(fold, branchId), fold)
   const notices = fold.notices.filter(onBranchChain(fold, branchId)).filter((notice) => notice.seq > compacted.afterSeq)
-  const blocksByUser = new Map<string, { runId: string; blocks: readonly TurnBlock[] }>()
-  for (const { message } of compacted.entries) {
-    if (message.role === 'assistant' && message.environmentBlocks.length > 0 && !blocksByUser.has(message.userMessageId)) blocksByUser.set(message.userMessageId, { runId: message.id, blocks: message.environmentBlocks })
-  }
+  const shown = environmentShownBefore(compacted.entries)
   const out: HistoryMessage[] = []
   let shownNotices = 0
   const showNoticesBefore = (at: number): void => {
@@ -106,8 +118,8 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
       continue
     }
     showNoticesBefore(piece.user.at)
-    const snapshot = blocksByUser.get(piece.user.message.id)
-    if (snapshot !== undefined) out.push({ id: `${snapshot.runId}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(snapshot.blocks) }] })
+    const snapshot = shown.get(piece.user.message.id)
+    if (snapshot !== undefined) out.push({ id: `${snapshot.id}#environment`, role: 'system', content: [{ kind: 'text', text: renderSystemReminder(snapshot.environmentBlocks) }] })
     out.push(userHistoryMessage(piece.user.message))
   }
   return out

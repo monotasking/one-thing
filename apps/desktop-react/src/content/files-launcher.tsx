@@ -6,6 +6,7 @@ import { useWorkbenchStore } from '../workbench/store'
 import { FILES_ITEM_ID, notifyDirOpenFailed, openDirectoryPanel, sessionDirOf } from './dir-open'
 import { DIR_KIND, dirRef } from './kinds/dir-ref'
 import { requestDirectory } from './files/open-dir-hub'
+import type { RegionId } from '../workbench/regions'
 
 /**
  * **「打开一份目录」那个动作已经不在这只文件里**(2026-09-12 review 打回)。
@@ -48,14 +49,14 @@ export { FILES_ITEM_ID, openDirectoryPanel, sessionDirOf } from './dir-open'
  * 那一格只有后端展得开,所以这条路是异步的(`files-source.setRoot` 是它唯一的
  * 产地,连同「根是从哪来的」那三档一起)。
  */
-export async function openSessionDirectory(): Promise<void> {
+export async function openSessionDirectory(region?: RegionId): Promise<void> {
   const cwd = sessionDirOf()
   const files = useFilesSource.getState()
   await files.setRoot(cwd)
   const root = useFilesSource.getState().root
   // `setRoot` 交回的根已经是绝对路径(`~` 在它那一步就展开了),所以这一下不会
   // 答 false —— 但「失败要有人说话」是这条路的纪律,不是这一刻的概率。
-  if (root && !(await openDirectoryPanel(root))) notifyDirOpenFailed(root)
+  if (root && !(await openDirectoryPanel(root, region))) notifyDirOpenFailed(root)
 }
 
 /**
@@ -108,6 +109,11 @@ registerStageLauncher(
   FILES_ITEM_ID,
   {
     open: () => void openSessionDirectory(),
+    /*
+     * 空架子的应用清单把「这一下开在哪」递进来(2026-11-25)。创建那一半仍旧是
+     * 上面同一只(`setRoot` → `openDirectoryPanel`),只多一格显式落点。
+     */
+    openIn: (region) => void openSessionDirectory(region),
     /*
      * 拖它拖出去的是**当前会话那个目录**。会话没绑目录时答 `null` = 此刻拖不出来
      * (`~` 要一次后端往返才展得开,而起拖是同步的一下)—— 拒绝比拖出一格

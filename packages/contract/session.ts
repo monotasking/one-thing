@@ -3,7 +3,7 @@ import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
 import type { RequestBudget, RunOutcome, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionPage } from './session-turns.js'
-import type { SessionEnvironment } from './stages.js'
+import type { SessionEnvironment, ThinkingLevel } from './stages.js'
 import { pickMatchSchema, type Page } from './shapes.js'
 
 export type ToolOutput = { readonly text: string } | { readonly cleared: true }
@@ -50,6 +50,9 @@ export const sessionCardSchema = z.object({
   channel: sessionChannelSchema.nullable(),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
+  /** 最后一次真正跑过一轮的服务商 / 型号（列表图标读它；老卡片没有这一格 = 用 providerId）。 */
+  lastProviderId: z.string().nullable().optional(),
+  lastModelId: z.string().nullable().optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   deleted: z.boolean(),
@@ -96,6 +99,16 @@ export type ToolCatalogItem = z.infer<typeof toolCatalogItemSchema>
 export interface EnvironmentSources {
   readonly system: readonly { readonly id: string; readonly text: string; readonly by: string }[]
   readonly turn: readonly { readonly key: string; readonly by: string }[]
+}
+
+export interface RequestPreview {
+  readonly providerId: string
+  readonly modelId: string
+  readonly thinking: ThinkingLevel | null
+  readonly system: string
+  readonly tools: readonly { readonly name: string; readonly description: string; readonly inputSchema: unknown }[]
+  readonly environment: string | null
+  readonly text: string
 }
 
 export const partChunkSignalSchema = z.object({
@@ -235,6 +248,11 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: sessionIdInput,
       output: z.custom<EnvironmentSources>(),
     },
+    requestPreview: {
+      description: '下一次请求开头那一截的成品,和发出去的逐字相同:system 是拼好的整段;tools 是工具面上每只工具发给模型的名字、说明与参数 schema,按发出去的次序;environment 是挂在下一条用户消息前面的环境块(<system-reminder>):轮级块里和这条分支(branchId 不给 = 根分支 main)上一次发给模型的相比变了的格,消失的格写 (removed),第一轮与压缩之后第一轮全发;没有块是 null;providerId / modelId / thinking 是谁来答;text 是把这几样按发送次序连成的一份,给人看、复制、导出用。对话历史不在这里。只在发送那一刻才定的也不在这里:turnSetup 临时换的 system、临时加的块(promptEphemeral)、按发言人换的模型,request.before 改的请求参数',
+      input: z.object({ sessionId: z.string().min(1), branchId: z.string().min(1).optional() }),
+      output: z.custom<RequestPreview>(),
+    },
     tools: {
       description: '工具目录(界面的 @ 菜单与「这一轮带了什么」用):登记表里的每只工具,加上含按需工具的集合,按名字排。tier 是常驻还是按需(集合里有按需工具就算按需);description 是给模型看的说明(集合是空串);origin 是登记它的一方(core 或 ext:<扩展 id>);members 是集合展开出的工具 id(工具是空数组);onSurface 是它此刻在这个会话的工具面上(集合要成员全在);loaded 是这个会话点名加载过它或含它的集合(集合要按需成员全加载过)。loadable 为假时这个会话不能按需加载(agent 的工具挑选里没有 tools_load,或登记表里没有按需工具):点名照样记下,但不进工具面',
       input: sessionIdInput,
@@ -313,7 +331,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     ATTACHMENT_NOT_FOUND: '附件不存在或读不了',
     ATTACHMENT_IS_DIRECTORY: '附件是目录',
     ATTACHMENT_TOO_LARGE: '附件超过 32MB',
-    ATTACHMENT_TYPE_UNSUPPORTED: '这种文件模型看不了',
+    ATTACHMENT_TYPE_UNSUPPORTED: '附件不是普通文件(设备、管道、套接字这类不收)',
     ATTACHMENT_TEXT_TOO_LARGE: '文本附件超过 256KB:放进工作目录让模型用 read 读,或拆小',
     ATTACHMENT_UNSUPPORTED_BY_MODEL: '会话当前的模型看不了这种附件(图片或 PDF):换一个看得了的模型再发',
     BLOB_NOT_FOUND: '这个会话的账本里没有引用过这个哈希(没引用过的、别的会话的都答这个),或引用了但文件已不在',

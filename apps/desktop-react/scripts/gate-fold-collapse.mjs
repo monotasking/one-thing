@@ -63,7 +63,7 @@
  * **按此刻离底多远重判跟随档**。于是这一格转成断言。
  *
  * ══ 场景与两档 ════════════════════════════════════════════════════════════
- * 四族可折叠的东西:3 千字思考段 / 6 万字思考段 / 多步工具卡 / 上下文更新折痕,
+ * 三族可折叠的东西:3 千字思考段 / 6 万字思考段 / 多步工具卡,
  * 各 × {贴底, 上翻半屏后}。
  *
  * **短会话是主场,真店是对照组** —— 正本 §0 末尾那句「`gate:send-flow` 为什么一直
@@ -72,9 +72,9 @@
  *
  * **压缩折痕没进这道门**:它要一次真的压缩(账本上一条带 `context-compact` 正文的
  * system 消息),假 provider 造不出来,直写账本又要把压缩协议在夹具里再实现一遍。
- * 它与上下文更新折痕**共用同一段代码**(两者都是 `<Fold anchored open=… onOpenChange=
- * {(next) => setOpen(report({ el: rootRef.current, … }))}>` 包着同一只 `Seam`),
- * 那一格由 `src/content/__tests__/geometry-report.test.tsx` 逐字咬住。留账在正本 §16。
+ * 它的展开走的是同一个口(`<Fold anchored open=… onOpenChange={(next) =>
+ * setOpen(report({ el: rootRef.current, … }))}>`),那一格由
+ * `src/content/__tests__/geometry-report.test.tsx` 逐字咬住。留账在正本 §16。
  *
  * ══ 纪律 ══════════════════════════════════════════════════════════════════
  * 屏外档 `ONETHING_GATE_OFFSCREEN=1`(老那一档把整扇窗节流到 1Hz,量的会是节流器);
@@ -173,7 +173,7 @@ function assert(condition, message) {
   }
 }
 
-/* ══ 假 provider(只有上下文更新折痕那一档要它真回一句)══════════════════════ */
+/* ══ 假 provider(每一档都要一台真能回话的)════════════════════════════════════ */
 
 function startProvider() {
   const server = http.createServer((req, res) => {
@@ -926,15 +926,6 @@ const TARGETS = [
      * 聚合行开合走的是同一条报的路(`toggleKey`),所以这一档量的仍然是工具卡那一族。
      */
     also: '[data-tool-aggregate]',
-  },
-  {
-    id: 'ctxseam',
-    label: '上下文更新折痕',
-    /** 它要一轮**真的**回合(`TurnContextLedger` 只在一条会话的第一轮给整块)。 */
-    send: true,
-    selector: '[data-testid="context-delta-seam"]',
-    which: 'last',
-    handle: '[data-testid="context-delta-label"]',
   },
 ]
 

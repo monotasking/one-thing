@@ -17,7 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   (`node_modules/.bun`),根目录就没有 `@onething/*`;`apps/desktop-react` 不是 workspace 成员、靠向上解析,隔离式下
   esbuild 直接报 `Could not resolve @onething/backend/...`。
 - **Node 版本**:`.nvmrc` = `24`(Electron 41 内嵌的就是 Node 24 / ABI 145,开发机与桌面运行时同一个大版本);
-  `engines.node` = `>=22.13 <26`,22.13 是 `node:sqlite` 不用 `--experimental` 标志的第一个版本。
+  `engines.node` = `>=22.22 <26`,22.22 是新后端文件监听库 chokidar 6 要求的最低版本(22.13 起 `node:sqlite` 已不用 `--experimental` 标志)。
   `postinstall` 只做 `fix:node-pty-perms`,`test` 直接 `vitest run`(所有原生模块都是 N-API,不需要重编)。
 - **钥匙串:凭证主密钥归后端,`security` 带 3 秒硬超时**(第④步批 0)。凭证池用后端自己的主密钥加密
   (`packages/backend/credentials/credentials-master-key.ts`),档位看 `ONETHING_CREDENTIALS_KEYRING`:不设时 macOS 是

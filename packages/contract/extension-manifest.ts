@@ -33,6 +33,7 @@ export interface ExtensionManifest {
   readonly storage?: ExtensionStorageSpec
   readonly settings?: ExtensionSettingsSpec
   readonly channels?: readonly string[]
+  readonly texts?: readonly string[]
   readonly environment?: { readonly system?: Readonly<Record<string, string>>; readonly turn?: Readonly<Record<string, string>> }
 }
 

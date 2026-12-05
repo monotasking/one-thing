@@ -166,7 +166,7 @@ export interface SessionChapter {
 
 /**
  * 一条用户消息的**锚点**(`sessions.getUserMarkers` 的 `UserMessageMarker`)。
- * 钢琴键一键对一条 —— 键是「我说过的话」的目录,不是全部消息的目录。
+ * 会话目录已经退役,这一族数据留给仍按消息 id 定位的消费者。
  */
 export interface SessionMarker {
   id: string

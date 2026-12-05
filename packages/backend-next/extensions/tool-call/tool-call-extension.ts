@@ -67,6 +67,8 @@ export interface ToolCallModelExports extends Record<string, unknown> {
   /** 消费者激活时登记自己;返回退订。第一次不带登记直接调用也认,但面板会晚一步看到它。 */
   register(consumer: ToolCallConsumerDescriptor): () => void
   complete(input: ToolCallCompletionRequest): Promise<Completion>
+  /** 这个空间给某个消费者定下的 provider / model / 思考档(空串 = 跟会话模型)。 */
+  effective(spaceId: string, consumerId: string): { readonly providerId: string; readonly modelId: string; readonly thinking: ThinkingLevel }
 }
 
 interface EffectiveModel {
@@ -229,6 +231,10 @@ export const toolCallExtension = defineExtension({
 
     return {
       register,
+      effective: (spaceId: string, consumerId: string) => {
+        const settings = api.settings.in(spaceId).get<ToolCallSettings>()
+        return settings.enabled ? effectiveToolCallModel(settings, consumerId) : { providerId: '', modelId: '', thinking: settings.thinking }
+      },
       complete: async (input: ToolCallCompletionRequest): Promise<Completion> => {
         // 「必须告诉 tool call」:类型上必填,运行期也挡一道,免得 JS 调用方悄悄绕过。
         if (input.consumer === undefined || input.consumer.id.trim().length === 0) {

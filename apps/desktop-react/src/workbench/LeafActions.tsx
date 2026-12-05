@@ -16,7 +16,6 @@ import { announce } from '../ui/a11y/live-region'
 import { useT } from '../i18n'
 import { dropRef, pairIntoIndex, unpairTab } from './drop-commit'
 import { useLeafMenuAt, useLeafMenuStore } from './leaf-menu'
-import { useLeafOverflow } from './leaf-overflow'
 import { canDetachTabAt, useCloseLeafTab } from './leaf-tabs'
 import { contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf, stripAccessoryOf } from './kinds'
 import { useTabRename } from './tab-rename'
@@ -40,7 +39,7 @@ import s from './LeafActions.module.css'
 
 /**
  * **一片叶的动作组**(W1-b 从 `PaneLeaf` 抽出来;W7-c 做减法之后只剩两件事:
- * 檐右端那颗「够不着的标签 ⋯」,与**标签动作表**本身)。
+ * 檐右端那颗「隐藏的标签 ⋯」,与**标签动作表**本身)。
  *
  * ── W7-c 删掉了什么,为什么(用户 09-05「按钮太多、菜单太多」)────────────
  *  · **「分屏」那颗钮**没了。它是这张表从 W1-b 起唯一的开口,而这张表说的是
@@ -59,7 +58,7 @@ import s from './LeafActions.module.css'
  *    一格普通标签上「拆开」根本没有对象 —— 那是**这张表在这一格上不存在这一项**。
  *    (分屏四项在中央区不画,走的是同一条判据。)
  *
- * 于是顶栏右端只剩两件:这一组(常态下只有那颗 ⋯,而它两节都空时连自己都不画)
+ * 于是顶栏右端只剩两件:这一组(常态下只有那颗 ⋯,而没有隐藏的标签时连自己都不画)
  * 与 `AgentChip`。
  *
  * ── 第二个宿主:架子 / 浮窗那片叶的檐(W4)──────────────────────────────
@@ -69,11 +68,10 @@ import s from './LeafActions.module.css'
  * 几件搬进**这张表**——由宿主自述一段 `PaneHostChrome.menuRows` 递进来,所以
  * 「叶菜单按宿主类型多几项」这件事只有一格事实,而这只组件一个宿主名都不认识。
  *
- * ── 「够不着的标签 ⋯」:一颗钮、一张表、两节(W7-t / B1)────────────────────
- * 「看不见的」(条太窄被滚出视野)与「隐藏的」(收进隐藏表)是同一句话的两种
- * 成因 —— **这一格此刻点不到**,而用户要做的事一模一样。所以它们不是两颗 ⋯:
- * 一颗钮、一张表、两节,哪一节空就不画哪一节。看不见的那一节的名单由标签条
- * 自己量(`ui/Tabs` 的 `onOverflow` → `workbench/leaf-overflow`);这一组只画表。
+ * ── 「隐藏的标签 ⋯」:一颗钮、一张表、一节(2026-12-03)────────────────────
+ * 从前这里还列「看不见的」(条太窄被滚出视野)。用户 2026-12-03 要求把空间全给
+ * tab、并把溢出那个 ⋯ 去掉 —— 滚出视野的格靠横向滚轮 / 触控板够得着,不再需要
+ * 一个按钮中转。所以这一组只在**真的有隐藏的标签**时画 ⋯;条溢出一格都不画。
  *
  * ── 「隐藏的标签」只列**本区域**藏起来的那些(W4;W1-a 的留账)─────────
  * 「回哪儿去」这件事本来就记在 `returnTo.region` 上,按它分组是它自己的读法
@@ -95,11 +93,11 @@ import s from './LeafActions.module.css'
  *
  * ── 三张状态表 ──────────────────────────────────────────────────────────
  * ① 生命周期:挂载 = 中央区有叶(恒有);**换住户**(焦点叶换人)不重挂,只换
- *    `leaf` 这一格 prop —— 「够不着的标签」那张菜单的开合因此活过一次焦点叶切换
+ *    `leaf` 这一格 prop —— 「隐藏的标签」那张菜单的开合因此活过一次焦点叶切换
  *    (它是「这个动作组此刻开着哪张菜单」,不是「那片叶的状态」);动作表那张
  *    的开合根本不在这只组件里(`workbench/leaf-menu` 那一格 store);
  *    卸载 = 整台壳卸载。
- * ② UI 生命状态:**有够不着的标签**(看不见的 ∪ 隐藏的;⋯ 才画 —— 一颗永远按不动
+ * ② UI 生命状态:**有隐藏的标签**(⋯ 才画 —— 一颗永远按不动
  *    的钮是纯噪音)/ **两格并排**(表里多「拆开」一项)/ **多叶区域**(架子 / 浮窗:
  *    表里多「分屏 ▸」一节)/ **宿主自带几项**(架子 / 浮窗:表尾多它们那一节)/
  *    只有一格 tab(二合一两项禁灰而不消失)/ **这一格挪不走**(中央区最后一格
@@ -118,24 +116,9 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
   const splitLeaf = useWorkbenchStore((st) => st.splitLeaf)
   const restoreHidden = useWorkbenchStore((st) => st.restoreHidden)
   const hidden = useMemo(() => hiddenInRegion(allHidden, region), [allHidden, region])
-  const activateTab = useWorkbenchStore((st) => st.activateTab)
   const closeAt = useCloseLeafTab(leaf)
-  /*
-   * **条上有几格没露全**(W7-t / B1)。量它的是标签条自己(`ui/Tabs` 是那个横滚
-   * 容器),这里只读结果 —— 判词与两头的分工写在 `workbench/leaf-overflow.ts` 上。
-   * 名单是 refId,要在这条条上找回下标才能激活它。
-   */
-  const overflow = useLeafOverflow(leaf.id)
-  const offscreen = useMemo(
-    () =>
-      (overflow?.ids ?? [])
-        .map((id) => ({ id, at: leaf.tabs.findIndex((ref) => refId(ref) === id) }))
-        .filter((row) => row.at >= 0),
-    [overflow, leaf.tabs],
-  )
-
   /**
-   * 「够不着的标签 ⋯」那张开在哪一点(null = 没开)。它只有这一个开口,所以留在本地
+   * 「隐藏的标签 ⋯」那张开在哪一点(null = 没开)。它只有这一个开口,所以留在本地
    * —— 与动作表恰好相反,而那正是「有没有第二个开口」这条判据在两处的两个答案。
    */
   const [reachAt, setReachAt] = useState<{ x: number; y: number } | null>(null)
@@ -257,15 +240,15 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
     <div className={s.actions} data-testid="leaf-actions" data-pane-actions={leaf.id}>
       {Accessory && activeRef && <Accessory contentRef={activeRef} />}
       {/*
-        「够不着的标签 ⋯」。**两节都空就不画**:一颗永远按不动的钮是纯噪音,
-        而「有没有够不着的东西」本身就是这一组的一格 UI 生命状态。
-        W7-c 之后它是这一组**唯一**一颗钮 —— 顶栏右端的两件之一。
+        「隐藏的标签 ⋯」。**没有隐藏的就不画**:一颗永远按不动的钮是纯噪音。
+        条溢出不再在这里开一个入口(2026-12-03 用户):滚出视野的格靠横向滚轮 /
+        触控板够得着,不为它多一颗 ⋯。
       */}
-      {(hidden.length > 0 || offscreen.length > 0) && (
+      {hidden.length > 0 && (
         <IconButton
           icon={Ellipsis}
           size="xs"
-          label={t('workbench.reachTabs')}
+          label={t('workbench.hiddenTabs')}
           testId={`pane-hidden:${leaf.id}`}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect()
@@ -275,38 +258,11 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
       )}
 
       {reachAt && (
-        <Menu x={reachAt.x} y={reachAt.y} onClose={() => setReachAt(null)} label={t('workbench.reachTabs')}>
+        <Menu x={reachAt.x} y={reachAt.y} onClose={() => setReachAt(null)} label={t('workbench.hiddenTabs')}>
           {/*
-            ── 第一节:**看不见的**(条太窄,它被滚出了视野)────────────────
-            选一格 = 激活它 **+ 滚进视野**。滚那一下由标签条自己做
-            (`TabsOverflow.reveal`)—— 同一个 refId 可以在两片叶里各开一格,
-            外面按 id 现查 DOM 分不出该滚哪一条。
+            **隐藏的**(收进了隐藏表)。判词见 `hiddenInRegion` —— 只列本区域。
+            条溢出那一节 2026-12-03 删掉了(空间全给 tab,溢出靠横向滚)。
           */}
-          {offscreen.length > 0 && (
-            <>
-              <MenuSection>{t('workbench.offscreenTabs')}</MenuSection>
-              {offscreen.map((row) => {
-                const ref = leaf.tabs[row.at]
-                return (
-                  <MenuItem
-                    key={row.id}
-                    onClick={() => {
-                      activateTab(leaf.id, row.at)
-                      overflow?.reveal(row.id)
-                      setReachAt(null)
-                    }}
-                  >
-                    <span className={s.menuLine}>
-                      <span className={s.menuMain}>
-                        {contentKindOf(ref.kind)?.title(ref).text ?? ref.key}
-                      </span>
-                    </span>
-                  </MenuItem>
-                )
-              })}
-            </>
-          )}
-          {/* ── 第二节:**隐藏的**(收进了隐藏表)。判词见 `hiddenInRegion`。 ── */}
           {hidden.length > 0 && (
             <>
               <MenuSection>{t('workbench.hiddenTabs')}</MenuSection>

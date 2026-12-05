@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { TAB_SELECT_SLOTS, tabSelectCommandId } from '../keymap/tab-commands'
 import { canSpawnContent, refId, restoreContent, spawnContent } from './kinds'
 import { useCloseLeafTab } from './leaf-tabs'
+import { navigateBack, navigateForward, useCanBack, useCanForward } from './navigate-history'
 import { seatOfRefIn } from './tree'
 import { useWorkbenchStore } from './store'
 import type { CommandId } from '../keymap/types'
@@ -20,7 +21,10 @@ import type { PaneLeafNode } from './tree'
  * 还看得住;K2 起它是十四条(新标签 / 新建这一种 / 重开 / 上下一格 / 九格直达
  * / 关),抄两遍就是「两个产地迟早分叉」的教科书形状。
  *
- * 「基础件先行」那条纪律在非视觉件上的读法就是这一句:行为也有产地。
+ * 2026-11-28 又添两条:**后退 / 前进**(`nav.back` / `nav.forward`)。它们是
+ * **第三个响应者** —— 检索面答「这次检索的上一步」、浏览器叶答「上一页」,
+ * 别处按 ⌘[ / ⌘] 落到这里 = 走 `navigate-history` 那本账(顶栏那对 `< >` 的
+ * 同一个落点)。没有可去的地方就**不交 handler**(K3 判例:哑键比空响动诚实)。
  *
  * ── 表里一个种类名都没有 ────────────────────────────────────────────────
  * 「能不能再开一格同类」问的是 `ContentKind.spawn`,「关掉的那一格怎么重开」问
@@ -122,10 +126,15 @@ export type LeafCommands = Partial<Record<CommandId, (() => void) | undefined>>
  * 「新建这一种内容」与「同类再开一格」摆法相同(都是这一排里的下一格)。两个
  * 键仍然是两条命令 —— 区别活在**别的响应者**身上:会话总览与 composer 只答
  * `content.new`(新会话),不答 `tab.new`(它们没有「这一排」)。
+ *
+ * 后退 / 前进那两行**只在有地方可去时才在表里**:判断来自 `navigate-history`
+ * 的 `useCanBack` / `useCanForward`,它们已经排除了「指向的东西都关掉了」那种空走。
  */
 export function useLeafCommands(leaf: PaneLeafNode): LeafCommands {
   const closeAt = useCloseLeafTab(leaf)
   const reopenable = useWorkbenchStore((st) => (st.closedTabs[leaf.id]?.length ?? 0) > 0)
+  const canBack = useCanBack()
+  const canForward = useCanForward()
   const active = leaf.tabs[leaf.active] ?? null
   const count = leaf.tabs.length
   return useMemo(() => {
@@ -142,10 +151,12 @@ export function useLeafCommands(leaf: PaneLeafNode): LeafCommands {
       'tab.reopen': reopenable ? () => void reopenClosedTab(leaf.id) : undefined,
       'tab.next': activateAt(nextTabIndex(count, leaf.active)),
       'tab.prev': activateAt(prevTabIndex(count, leaf.active)),
+      'nav.back': canBack ? () => void navigateBack() : undefined,
+      'nav.forward': canForward ? () => void navigateForward() : undefined,
     }
     for (let slot = 1; slot <= TAB_SELECT_SLOTS; slot += 1) {
       table[tabSelectCommandId(slot)] = activateAt(tabIndexForSlot(count, slot))
     }
     return table
-  }, [active, closeAt, count, leaf.active, leaf.id, reopenable])
+  }, [active, canBack, canForward, closeAt, count, leaf.active, leaf.id, reopenable])
 }

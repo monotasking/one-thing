@@ -19,7 +19,7 @@
  *     账本 ≈ 0.5MB —— 与用户报障那条会话的可见正文量级相当;重档不进门,它是另一档)
  *     再在它们之间来回切 8 次。①量的是「几百张卡的首屏」、②量的是「面板换人」,
  *     **都不含「整棵消息树换一份」**—— 那正是这一格补的现场(病根三条见
- *     clamp-measurer.ts / useChatToc.ts / assemble/index.ts)。
+ *     clamp-measurer.ts / useMessageLocate.ts / assemble/index.ts)。
  *     **真判据是强制排版次数,不是时间**(09-03 二修):改前改后的「按下→上屏」
  *     p95 落在同一段抖动带里(154–238ms vs 154–204ms),拿它当红绿会闪红闪绿;
  *     `forcedLayouts()` 数的是 trace 里 `Layout` 事件带着非空 `args.beginData.stackTrace`

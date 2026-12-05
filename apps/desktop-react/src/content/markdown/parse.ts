@@ -5,6 +5,7 @@ import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly'
 import { gfmStrikethroughCjkFriendly } from 'micromark-extension-cjk-friendly-gfm-strikethrough'
 import { gfm } from 'micromark-extension-gfm'
 import { math } from 'micromark-extension-math'
+import { readFrontmatter } from './frontmatter'
 import { normalizeMathDelimiters } from './math-delimiters'
 import { mdastToBlocks, type ParsedBlock } from './to-blocks'
 
@@ -71,11 +72,21 @@ export function parseMarkdownTree(text: string) {
 
 export function parseMarkdown(text: string): ParsedBlock[] {
   if (!text) return []
-  const tree = fromMarkdown(normalizeMathDelimiters(text), {
+  /*
+   * ── frontmatter 先切走,正文照旧 ──────────────────────────────────────
+   * 它不是 markdown 语法(CommonMark 会把开头那三行读成「分隔线 + setext 标题」),
+   * 所以判断放在进 mdast 之前;切不走就一个字不改地交给下面那条老路。
+   * 正文块的源偏移要加上切点(身份号按源偏移派生),而正文自己那份 source 仍是
+   * 原文的非归一文本 —— 偏移回读与从前逐字同义。
+   */
+  const head = readFrontmatter(text)
+  const body = head ? text.slice(head.end) : text
+  const tree = fromMarkdown(normalizeMathDelimiters(body), {
     extensions: EXTENSIONS,
     mdastExtensions: MDAST_EXTENSIONS,
   })
-  return mdastToBlocks(tree.children, text)
+  const blocks = mdastToBlocks(tree.children, body, head?.end ?? 0)
+  return head ? [{ block: head.block, offset: 0, end: head.end }, ...blocks] : blocks
 }
 
 export type { ParsedBlock }

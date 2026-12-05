@@ -72,6 +72,12 @@ describe('切分表', () => {
     ])
   })
 
+  it('路径里带通配 / 花括号的是代码,不是一次文件提及 —— 整句原样留在正文里(11-27)', () => {
+    expect(segmentUserMessage('跑 @~/.onething/{index,data/*}.json 这把')).toEqual([
+      { kind: 'text', text: '跑 @~/.onething/{index,data/*}.json 这把' },
+    ])
+  })
+
   it('~/ 开头也认(展不展开是打开那条路的事,这里不碰)', () => {
     expect(segmentUserMessage('@~/notes/a.md')).toEqual([
       { kind: 'fileRef', path: '~/notes/a.md' },

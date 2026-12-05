@@ -18,10 +18,11 @@ import { forgetBrowserTabSettled, resetBrowserSettled } from './browser-settled'
 import { getLogger } from '../services/log'
 
 /**
- * 内嵌浏览器的数据层(B2 · 壳半边)。**地址栏上每一颗按钮都走资源路**
+ * 内嵌浏览器的数据层(B2 · 壳半边)。旧后端下**地址栏上每一颗按钮都走资源路**
  * (`resources.do`),与模型调 `browser` 那只工具是同一条 —— 音乐面板
  * (ca67f35a)立的那条判例在这里逐字适用:真源不在渲染进程里,壳与 AI 就
- * 不该各走各的路。
+ * 不该各走各的路。新后端下没有那套壳侧资源,人用的这一半走主进程的本地视图口
+ * (`browser-host-port.ts`);AI 那一侧还没接(U48 ⑤)。
  *
  * ══════════════════════════════════════════════════════════════════════════
  * 状态先行 · ① 生命周期(施工纪律第一条;②③ 两张在 `content/browser/
@@ -541,8 +542,17 @@ let unsubscribe: (() => void) | undefined
 export async function openBrowserSource(): Promise<void> {
   openCount += 1
   if (openCount > 1) return
-  const port = await browserPort()
-  await port.ready()
+  let port: Awaited<ReturnType<typeof browserPort>>
+  try {
+    port = await browserPort()
+    await port.ready()
+  } catch (error) {
+    // 这台宿主没有内嵌浏览器(web 壳):叶自己画 no-host,这里什么都不装。
+    log.warn('browser source did not start', {
+      reason: error instanceof Error ? error.message : String(error),
+    })
+    return
+  }
   // 等 ready 的这一段里叶又被关掉了:这一发作废。
   if (openCount === 0) return
   unsubscribe?.()

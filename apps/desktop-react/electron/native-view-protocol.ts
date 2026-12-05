@@ -9,6 +9,11 @@
  * 长出第二条 IPC,它只会多几个 id。把词汇表放进 `browser/` 就是在教下一个人
  * 「原生视图 = 浏览器」,那正是「按能力枚举」的形状。
  *
+ * 它也不是「只画不答」的:每片视图自己答得出读与做(`view-read` / `view-run`)。
+ * 那是**视图自己的数据**,与后端的数据分开 —— 后端数据仍然只走 HTTP/SSE。新
+ * 后端下内置浏览器的人用那一半就走这一对(旧后端下它走 `resources` 域,与 AI
+ * 同一条路);等 AI 那一侧接的时候按 U48 ⑤ 单独设计。
+ *
  * ## 为什么它不在 `@shared/ipc`
  *
  * `@shared/ipc` 是**跨进程数据面**的契约(RPC 信封、会话事件);这一条是**窗口系统**
@@ -149,6 +154,16 @@ export type NativeViewRequest =
   | { readonly verb: 'find'; readonly viewId: string; readonly text: string; readonly forward: boolean }
   /** 收起查找:清掉高亮与选区。壳那一行关掉、这一格 tab 的视图摘掉时各发一次。 */
   | { readonly verb: 'findStop'; readonly viewId: string }
+  /**
+   * **这片视图的数据面:一条读、一条做。**
+   *
+   * 它过的是「视图自己答得出」的那一份(浏览器是列 tab、开一格、去一个地址),
+   * 不是后端的数据 —— 后端数据仍然只走 HTTP/SSE。`viewId` 是视图自己的坐标
+   * (浏览器是 tab id);命名空间级的两条(列 tab、开一格)没有实例坐标,报 `null`。
+   * `requestId` 由发起方铸,回执按它对号。
+   */
+  | { readonly verb: 'view-read'; readonly requestId: string; readonly viewId: string | null; readonly name: string; readonly query?: unknown }
+  | { readonly verb: 'view-run'; readonly requestId: string; readonly viewId: string | null; readonly op: string; readonly params?: unknown }
 
 /**
  * 主进程 → 渲染进程(`webContents.send`,**不占** `transport:gate` 的 ipcMain 钉数
@@ -191,11 +206,26 @@ export type NativeViewPush =
    */
   | { readonly kind: 'window-blur' }
   | { readonly kind: 'popup-result'; readonly requestId: string; readonly itemId?: string }
+  /** `view-read` / `view-run` 的回执。失败只带名字与一句人话,堆栈不过进程边界。 */
+  | {
+    readonly kind: 'view-result'
+    readonly requestId: string
+    readonly result:
+      | { readonly ok: true; readonly value: unknown }
+      | { readonly ok: false; readonly error: { readonly name: string; readonly message: string } }
+  }
+  /** 视图自己产生的一条事实(浏览器是 opened / closed / navigated / …)。 */
+  | { readonly kind: 'view-event'; readonly viewId: string; readonly name: string; readonly payload: unknown }
 
 /** preload 挂出来的那两口(`window.onethingHost.nativeView`)。 */
 export interface NativeViewBridge {
   /** Capability negotiation also permits a renderer to outlive an older main process. */
   readonly nativePopup?: boolean
+  /**
+   * 主进程答不答 `view-read` / `view-run`。旧的 main 没有这一格 —— 渲染层热更得比
+   * 主进程快时(dev 泳道就是这样),别拿一条没人接的请求去等十秒。
+   */
+  readonly viewData?: boolean
   send(message: NativeViewRequest): void
   /** 返回退订。订阅者卸载时必须调用,否则重挂之后旧回调还挂在 ipcRenderer 上。 */
   on(handler: (message: NativeViewPush) => void): () => void

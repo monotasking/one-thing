@@ -745,14 +745,14 @@ async function main() {
      * ── **落位与跟随档**(G 线 P2-c;正本 `docs/stream-geometry-2026-09.md` §18.2)──
      *
      * 从前这三条只判「在树上 + 点亮了」,**一个位移读数都没有**(勘察记在正本
-     * §13.1.4 ③)。而这一发滚动从前**不经过跟随状态机**:`useChatToc` 直接
+     * §13.1.4 ③)。而这一发滚动从前**不经过跟随状态机**:`useMessageLocate` 直接
      * `el.scrollTo({behavior:'smooth'})`,而状态机那一支的判据是「`scrollTop` 比上一次
      * 小没小」—— 往下跳时读成「没往回走」于是**不翻档**,落到一条离底还有半屏的消息
      * 上之后状态机仍是 `pinned`,下一段 delta 一到 RO 就把人拽回底。
      *
      * 收编之后那一发经 `ScrollPort.setTop(top, 'jump', {behavior})`,落位之后由
      * `ViewportAnchor.reportJump` **当场重判一次档**。这里量的就是那两件:
-     *  · **落位** —— 那条消息的顶边贴着滚动口上缘(`useChatToc` 算的就是这个落点);
+     *  · **落位** —— 那条消息的顶边贴着滚动口上缘(`useMessageLocate` 算的就是这个落点);
      *  · **档** —— 落在底就 pinned(丸不在场),落在中间就 browsing(丸在场)。
      *
      * 读数取「**画出来的**」那一口(rAF 里再排一发宏任务,正本 §9.7 / §10 / §11),

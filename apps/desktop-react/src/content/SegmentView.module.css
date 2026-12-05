@@ -88,7 +88,6 @@
  *
  * 行高读上面那格 `--thought-lh`(同一个元素上声明的,判词写在那儿)——
  * 从此没有「两处同一个数」这回事。
- * `position: relative` 是给扫光那层 `::after` 的定位参考系。
  */
 .thoughtPreview {
   position: relative;
@@ -130,6 +129,13 @@
 /*
  * ── 还在流:右端对齐、裁掉左边(G 线 P1)────────────────────────────────────
  *
+ * 这一格同时是**扫光的原点**(2026-11-28):配方(`[data-thinking-shimmer]`,`styles/
+ * global.css`)按背景的原点铺,而流式期间里面那个 span 右端对齐、左缘一路往左长
+ * —— 挂在 span 上的话光会跟着字一起往左滑,出字越快滑得越快。挂在这一格(定宽,
+ * 原点不动),光就稳稳走过屏上那段字。色的两格也在这一格上给:静止是它原本的
+ * `--text-4`,光走到时亮到 `--text-2`(比 `.thought:hover` 那一档再亮一格 ——
+ * 光走到哪儿,哪儿就是此刻该读的字)。
+ *
  * 两句话一起才成立:
  *  · `flex: none` —— **不许收缩**。收缩回整格宽就没有「溢出」可言,左边自然也就
  *    没东西可裁(这是第一版写 `margin-inline-start: auto` 时栽的那一格:自动外边距
@@ -144,47 +150,13 @@
  */
 .thoughtPreview[data-live] {
   justify-content: flex-end;
+  /* 扫光的两格色(原点与判词在上面那一段)。 */
+  --shimmer-rest: var(--text-4);
+  --shimmer-peak: var(--text-2);
 }
 
 .thoughtPreview[data-live] .thoughtLine {
   flex: none;
-}
-
-/*
- * 扫光:**与等待折痕是同一束光**(`--kf-seam-sweep` / `--dur-seam-sweep`)。
- * 复用而不是新造一段关键帧 —— 它们说的是同一件事「这件事正在发生」,而
- * `@keyframes` 的唯一产地是 `styles/motion.css`(动效执法第二条)。
- * 束宽 38% 与那段关键帧的终点 265% 是**一对数**,判词在 `seam/Seam.module.css`。
- */
-.thoughtPreview[data-live]::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: 38%;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  opacity: 0.16;
-  pointer-events: none;
-  animation: var(--kf-seam-sweep) var(--dur-seam-sweep) var(--ease-soft) infinite alternate;
-}
-
-/*
- * 不动的那两种情形,同一份降级:光束停下、摊平成一条均匀的淡光(不是消失 ——
- * 「它还在想」这件事仍然要说得出来)。两条规则内容一模一样,因为 CSS 没法把媒体
- * 查询与属性选择器并进同一个条件里(与 `.cursor` / 折痕基座同一手)。
- */
-@media (prefers-reduced-motion: reduce) {
-  .thoughtPreview[data-live]::after {
-    animation: none;
-    inline-size: 100%;
-    opacity: 0.1;
-  }
-}
-
-:root[data-motion-tier='none'] .thoughtPreview[data-live]::after {
-  animation: none;
-  inline-size: 100%;
-  opacity: 0.1;
 }
 
 /* 展开态的正文可圈选(从前是 `.thoughtOpen .thoughtBody` 那条覆写;块只在展开态
@@ -201,10 +173,8 @@
 /* ── 压缩折痕自己的那一件:行内重试 ─────────────────────────────────────────
  *
  * 折痕的**形**(线 / 标签 / 正文盒子 / 底把手)09-09 整段搬去了 content 级基座
- * `content/seam/`(那一批同时把「上下文更新」也改成了折痕),这里只留下压缩折痕
- * **自己**的那一颗钮 —— 它不是折痕的一部分,是这一种折痕在失败态才有的动作。
- * 判据与「DeltaRow 的皮肤归 ContextDeltaSeam 自己的 module」逐字相同:
- * **折痕皮肤归基座,内容皮肤归那一件**。
+ * `content/seam/`,这里只留下压缩折痕**自己**的那一颗钮 —— 它不是折痕的一部分,
+ * 是这一种折痕在失败态才有的动作。判据:**折痕皮肤归基座,内容皮肤归那一件**。
  * ────────────────────────────────────────────────────────────────────────── */
 
 /* ③ 类微型文字动作(ButtonBase 保本地皮肤,不是 ui/Button)。 */

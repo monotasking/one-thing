@@ -397,7 +397,7 @@ async function main() {
     await shot(page, '06-at-tools-loaded')
     await typeIntoComposer(page, '')
 
-    process.stdout.write('\n[6/6] ③ 上下文明细:读数环 → 明细 → 抽屉五节、来源、原文;axe;一句没发过的会话\n')
+    process.stdout.write('\n[6/6] ③ 上下文明细:读数环 → 明细 → 抽屉五节、来源、原文、全文;axe;一句没发过的会话\n')
     timings.drawer = await openContextDrawer(page)
     const view = await waitFor('抽屉五节都画出来(工具那一节有 MCP 那一组)', async () => {
       const value = await readContextDrawer(page)
@@ -421,6 +421,26 @@ async function main() {
     await shot(page, '07-context-drawer')
     const axe = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="session-context"]').withTags(axeTags).analyze()
     check(axe.violations.length === 0, 'axe:上下文明细抽屉开着时零违例', axeDetail(axe))
+    const partsNode = await page.evaluateHandle(() => document.querySelector('[data-pane-on] [data-testid="session-context-section-system"]'))
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="session-context-mode"] [data-value="full"]')?.click())
+    const full = await waitFor('点「全文」:屏上那份与后端 requestPreview 逐字相同', async () => {
+      const shown = await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="session-context-full-text"]')?.textContent ?? undefined)
+      if (shown === undefined) return undefined
+      const answer = (await nextCall(record, 'session', 'requestPreview', { sessionId: sessionA })).text
+      return shown === answer ? shown : undefined
+    }, 15_000, 50)
+    check(true, `全文与后端 requestPreview 逐字相同(${full.length} 字)`)
+    check(full.includes('<project-instructions>') && full.includes('先读再改,改完跑测试。') && full.includes(MCP_TOOL) && full.includes('<system-reminder>'), '全文里有项目说明、MCP 那只工具和环境块')
+    const fullActions = await page.evaluate(() => ['session-context-full-copy', 'session-context-full-export'].map((id) => document.querySelector(`[data-pane-on] [data-testid="${id}"]`)?.disabled))
+    check(fullActions.every((disabled) => disabled === false), `复制、导出两颗钮可点(disabled=${fullActions.join(',')})`)
+    check(await partsNode.evaluate((node) => node?.isConnected === true && node.closest('[hidden]') !== null), '分块那一面藏着、没有卸载')
+    await shot(page, '07b-context-full')
+    const axeFull = await new AxeBuilder({ page }).setLegacyMode(true).include('[data-pane-on] [data-testid="session-context"]').withTags(axeTags).analyze()
+    check(axeFull.violations.length === 0, 'axe:全文开着时零违例', axeDetail(axeFull))
+    await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="session-context-mode"] [data-value="parts"]')?.click())
+    await waitFor('切回「分块」', () => partsNode.evaluate((node) => node?.isConnected === true && node.closest('[hidden]') === null), 10_000, 20)
+    check(true, '切回分块:还是原来那一个 DOM 节点')
+    await partsNode.dispose()
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="session-context-close"]')?.click())
     await waitFor('收起钮收得掉', async () => (await readContextDrawer(page)) === null, 10_000, 20)
     check(true, '收起钮收起了抽屉')
@@ -436,7 +456,7 @@ async function main() {
 
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
     process.stdout.write(`\n  读数:点发送 → 后台命令那一条上屏 ${timings.barShown}ms;停止 → 那一行变已退出 ${timings.stop}ms;点「明细」→ 抽屉开着 ${timings.drawer}ms\n`)
-    process.stdout.write(`\n[gate:next-session-extras] ok —— ${results.length} 条断言:后台命令看得见、看得了输出、停得了、清得掉;@ 点名加载按需工具、下一次请求工具面多了它;上下文明细五节、来源、原文都走新后端\n`)
+    process.stdout.write(`\n[gate:next-session-extras] ok —— ${results.length} 条断言:后台命令看得见、看得了输出、停得了、清得掉;@ 点名加载按需工具、下一次请求工具面多了它;上下文明细五节、来源、原文、全文都走新后端\n`)
   } finally {
     await run.closeAll()
   }

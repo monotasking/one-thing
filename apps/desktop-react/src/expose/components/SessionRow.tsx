@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import type {
+  CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react'
@@ -9,7 +10,7 @@ import {
   ChevronRight,
   Ellipsis,
   ShieldCheck,
-  X,
+  TriangleAlert,
   MessageSquare,
   SquareCheck,
   Users,
@@ -19,6 +20,7 @@ import {
 import { IconButton } from '../../ui/IconButton'
 import { OpenDot } from '../../ui/OpenDot'
 import { StatusDot } from '../../ui/StatusDot'
+import { providerBrandColorOf, providerIconOf } from '../../providers/provider-icons'
 import { Tooltip } from '../../ui/Tooltip'
 import type { TFn } from '../../i18n'
 import type { SessionPresence } from '../../data/session-status'
@@ -124,12 +126,51 @@ function firstChar(title: string): string {
   return Array.from(title.trim())[0] ?? '·'
 }
 
+/**
+ * 会话行那一格服务商图标。**根必须是 `<div>`** —— 行里第一个 `<span>` 是完整标题
+ * (`gate-data` 按 `querySelector('span')` 读),`ProviderGlyph` 的根是 span,
+ * 放在标题前会把它顶掉。这里只取同一份官方资源,用 mask 上色(与设置一致)。
+ */
+function ProviderMark({ providerId, label }: { providerId: string; label: string }) {
+  const icon = providerIconOf(providerId)
+  const brand = providerBrandColorOf(providerId)
+  const color = brand ? { color: brand } : {}
+  if (!icon) {
+    return <div className={s.providerInitial} data-provider-icon={providerId} aria-hidden="true" style={color}>{firstChar(label)}</div>
+  }
+  return (
+    <div
+      className={s.providerMark}
+      data-provider-icon={providerId}
+      aria-hidden="true"
+      style={{ '--provider-icon': `url("${icon}")`, ...color } as unknown as CSSProperties}
+    />
+  )
+}
+
 interface Props {
+  /** 行的动作身份:点它 / 拖它作用在这一格上(合并项 = 那一格两格标签的 refId)。 */
   id: string
+  /**
+   * **这一行代表的那条会话**(合并项 = 左格)。菜单 / 改名 / 悬停预取都落在这条上,
+   * `data-session-id` 也写它 —— 合并项不是一条会话,拿它的 refId 去预取会查无此人。
+   * 缺席 = 与 `id` 同一条(普通行)。
+   */
+  sessionId?: string
   title: string
+  /**
+   * **合并项的两个名字左右分开**(2026-11-18 用户:「合并 item 要一个 item 左右分开」)。
+   * 给了它就替代单行标题:`A | B` 各占一半;`title` 仍是读屏 / 改名 / Tooltip 用的
+   * 完整一句话。缺席 = 普通一行。
+   */
+  splitTitle?: { readonly left: string; readonly right: string }
   kind: SessionKind
   /** 项目名(已由 `projectNameOf` 归一);`null` = 无项目。 */
   projectName: string | null
+  /** 这一条最后用的服务商（行首图标；项目行不传）。 */
+  providerId?: string | null
+  /** 合并项右半那一条的服务商（左半用行首那一枚）。 */
+  splitRightProvider?: string | null
   /** 相对时间的成品句子(父层一次算好,见文件头病历)。 */
   /** 当前搜索词。空串 = 没在搜,`Highlight` 原样返回一片文本(零 `<mark>`)。 */
   query: string
@@ -240,9 +281,13 @@ interface Props {
 
 function SessionRowView({
   id,
+  sessionId: sessionIdProp,
   title,
+  splitTitle,
   kind,
   projectName,
+  providerId,
+  splitRightProvider,
   query,
   depth,
   level,
@@ -281,6 +326,12 @@ function SessionRowView({
    * 他应该把 title 换为这个信息」)。在跑的时候标题照旧是会话名 —— 那件事不需要挤掉名字。
    * 会话名没有丢:悬停提示与 preview 里都还在。
    */
+  const sessionId = sessionIdProp ?? id
+  /*
+   * 中止不上行(2026-11-28 用户:「aborted 也不要」):`presenceOf` 仍把中止折成
+   * `{ kind: 'aborted' }`(preview 那份文字要用),但行上**没有记号**,等于安静。
+   */
+  const shown = presence && presence.kind !== 'aborted' ? presence : null
   const glyph = mark ? (mark.tone === 'faint' ? 'none' : 'mark') : rowKindOf(kind).glyph
   const GlyphIcon = mark ? mark.icon : GLYPH_ICON[glyph as RowGlyph]
   const stop = (e: ReactMouseEvent) => e.stopPropagation()
@@ -304,8 +355,9 @@ function SessionRowView({
       role="treeitem"
       id={`expose-row-${id}`}
       className={s.row}
-      data-testid={`session-row-${id}`}
-      data-session-id={id}
+      data-testid={`session-row-${sessionId}`}
+      data-session-id={sessionId}
+      data-row-id={id}
       data-depth={depth}
       data-active={active ? 'true' : undefined}
       /* 键盘位的环:载体自述,配方在 styles/global.css(判据就是上面那一格 data-active)。 */
@@ -318,28 +370,12 @@ function SessionRowView({
       onClick={() => onEnter(id)}
       onPointerDown={(e) => onDragPointerDown(id, e)}
       onPointerEnter={(e) => {
-        onHoverStart?.(e.currentTarget.getBoundingClientRect())
         /*
-         * **薄膜的落点由行自己报**(2026-10-27)。
-         *
-         * 试过在树容器上用 `onPointerOver` + `closest('[role="treeitem"]')`,实测
-         * 不可靠:`.actions` 是绝对定位浮层,指针划到行尾那一段时事件的目标会变成
-         * 它,而它挂在**另一行**的几何上,于是薄膜停在上一行的位置不动。
-         * 行自己最清楚「我在哪儿」—— 用 `offsetTop`(布局坐标,不受滚动影响)
-         * 直接写给自己那棵树里那块膜。
+         * 行只报「指针进了我这条」；**薄膜落点归列表那一层**（`SidebarTree` 的
+         * `handlePointerOver`）。这里从前也写一遍膜，两个产地各自算 offsetTop，
+         * 指针跨行时就会从上一行滑到新行 —— 用户报的「阴影从 1 移到 3」就是它。
          */
-        const row = e.currentTarget
-        const tree = row.closest<HTMLElement>('[role="tree"]')
-        const veil = tree?.querySelector<HTMLElement>('[data-hover-veil]')
-        if (!tree || !veil) return
-        /* 当前会话那条不亮(那两句话指的是同一个地方)。 */
-        if (row.getAttribute('aria-selected') === 'true') {
-          veil.removeAttribute('data-on')
-          return
-        }
-        veil.style.transform = `translate3d(0, ${row.offsetTop}px, 0)`
-        veil.style.height = `${row.offsetHeight}px`
-        veil.setAttribute('data-on', '')
+        onHoverStart?.(e.currentTarget.getBoundingClientRect())
       }}
       onPointerLeave={() => onHoverEnd?.()}
       onContextMenu={
@@ -347,7 +383,7 @@ function SessionRowView({
           ? (e) => {
               e.preventDefault()
               // 点锚(光标坐标)——「点锚不跟滚」那一档,与文件树行的右键同一条裁定。
-              onMenu(id, { x: e.clientX, y: e.clientY })
+              onMenu(sessionId, { x: e.clientX, y: e.clientY })
             }
           : undefined
       }
@@ -371,6 +407,10 @@ function SessionRowView({
         // 新列表里会念出来的那一枚(项目):它说的是这一行**是什么**,读屏要听得到。
         <div className={s.glyph} role="img" aria-label={mark.label} data-row-glyph={glyph}>
           <mark.icon className={s.glyphIcon} strokeWidth={1.75} aria-hidden="true" />
+        </div>
+      ) : providerId ? (
+        <div className={s.glyph} aria-hidden="true" data-row-glyph={glyph}>
+          <ProviderMark providerId={providerId} label={title} />
         </div>
       ) : (
         <div className={s.glyph} aria-hidden="true" data-row-glyph={glyph}>
@@ -405,12 +445,32 @@ function SessionRowView({
        */}
       {renaming ? (
         <SessionRename
-          sessionId={id}
+          sessionId={sessionId}
           title={title}
           t={t}
           onCommit={onRenameCommit}
           onCancel={onRenameCancel}
         />
+      ) : splitTitle ? (
+        /*
+         * **一个 item 左右分开**(2026-11-18)。两个名字各占一半,中间一道细线;
+         * 整行仍然是一个 treeitem:点哪一半都是切整组。
+         */
+        <span className={s.splitTitle}>
+          <span className={s.splitHalf}>
+            <span className={s.splitText}>
+              {query ? <Highlight text={splitTitle.left} query={query} /> : splitTitle.left}
+            </span>
+          </span>
+          <span className={s.splitHalf}>
+            {splitRightProvider && (
+              <ProviderMark providerId={splitRightProvider} label={splitTitle.right} />
+            )}
+            <span className={s.splitText}>
+              {query ? <Highlight text={splitTitle.right} query={query} /> : splitTitle.right}
+            </span>
+          </span>
+        </span>
       ) : (
         <span className={s.title}>
           {query ? <Highlight text={title} query={query} /> : title}
@@ -425,7 +485,7 @@ function SessionRowView({
           tabIndex={-1}
           className={s.caret}
           label={t(expanded ? 'expose.collapseRoom' : 'expose.expandRoom', { name: title })}
-          testId={`session-row-caret-${id}`}
+          testId={`session-row-caret-${sessionId}`}
           onClick={(e) => {
             // 展开不是「进这条会话」:这一下必须在行的 onClick 之前截住。
             stop(e)
@@ -459,14 +519,15 @@ function SessionRowView({
         **这一条此刻在干什么**(2026-10-26):一格**常驻的** 16px。
         没有状态时它也是一个 16px 的空格 —— 所以状态出现 / 消失 / 换一种,**行的宽高与
         标题的截断点都不动**(这一单的基本要求:状态变、几何不变)。
-        画法(四档,2026-10-27 用户拍板):在跑 = 匀速光弧;等你批准 = 盾徽章;
-        上一轮失败 = 叉徽章;上一轮被中止 = 一条哑色短横。四档都占同一格 16px。
+        画法(2026-10-27 用户拍板;2026-11-28 去掉中止那一档):在跑 = 匀速光弧;
+        等你批准 = 盾徽章;上一轮失败 = 叉徽章。**上一轮被中止什么都不画** ——
+        用户 2026-11-28:「aborted 也不要」,中止常常是他自己按停的,不需要一个记号。
+        有记号的三档都占同一格 16px,取消后仍是那一格空着,几何不变。
       */}
-      <span className={s.presence} data-kind={presence?.kind} aria-hidden={presence ? undefined : true}>
-        {presence?.kind === 'running' && <span className={s.comet} data-spin="" />}
-        {presence?.kind === 'permission' && <ShieldCheck className={s.presenceIcon} strokeWidth={1.9} aria-hidden="true" />}
-        {presence?.kind === 'failed' && <X className={s.presenceIcon} strokeWidth={2.2} aria-hidden="true" />}
-        {presence?.kind === 'aborted' && <span className={s.abortedBar} />}
+      <span className={s.presence} data-kind={shown?.kind} aria-hidden={shown ? undefined : true}>
+        {shown?.kind === 'running' && <span className={s.comet} data-spin="" />}
+        {shown?.kind === 'permission' && <ShieldCheck className={s.presenceIcon} strokeWidth={1.9} aria-hidden="true" />}
+        {shown?.kind === 'failed' && <TriangleAlert className={s.presenceIcon} strokeWidth={2} aria-hidden="true" />}
       </span>
 
       {/*
@@ -499,13 +560,13 @@ function SessionRowView({
             tip={false}
             tabIndex={-1}
             label={t('expose.rowMenu')}
-            testId={`session-row-menu-${id}`}
+            testId={`session-row-menu-${sessionId}`}
             onClick={(e) => {
               stop(e)
               const r = e.currentTarget.getBoundingClientRect()
               // 钮的左下角。点锚(不跟滚)—— 与右键那一口同一格形状,
               // 越出视口那一下由 `ui/float` 的 clamp 收回来。
-              onMenu(id, { x: Math.round(r.left), y: Math.round(r.bottom) })
+              onMenu(sessionId, { x: Math.round(r.left), y: Math.round(r.bottom) })
             }}
           />
         </div>

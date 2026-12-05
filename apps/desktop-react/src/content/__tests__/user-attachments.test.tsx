@@ -98,4 +98,22 @@ describe('气泡里的文件 chip', () => {
     expect(screen.getByText('报告.pdf')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
+
+  it('有路径的视频写成一行 [名字](路径),不再是那枚 chip(新后端把它记成 octet-stream,按扩展名认)', () => {
+    render(<UserFiles sessionId="s" attachments={[{
+      id: 'one',
+      fileName: 'CleanShot 2026-12-03 at 10.28.31.mp4',
+      filePath: '/Users/me/CleanShot 2026-12-03 at 10.28.31.mp4',
+      mimeType: 'application/octet-stream',
+    }]} />)
+    expect(screen.getByTestId('user-video').textContent)
+      .toBe('[CleanShot 2026-12-03 at 10.28.31.mp4](/Users/me/CleanShot 2026-12-03 at 10.28.31.mp4)')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('还没有路径那一格(在飞 / 旧后端)照旧是 chip', () => {
+    render(<UserFiles sessionId="s" attachments={[{ id: 'one', fileName: 'clip.mp4', mediaType: 'video' }]} />)
+    expect(screen.getByText('clip.mp4')).toBeTruthy()
+    expect(screen.queryByTestId('user-video')).toBeNull()
+  })
 })

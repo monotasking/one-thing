@@ -7,7 +7,7 @@ import { MODEL_COMPARE_RECORD, modelCompareAnswerSchema, modelCompareContract, t
 import { messagesOnBranch } from '@onething/contract/session-branch'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension, invalidInput, type ExtensionApi } from '@onething/backend-next/extension'
-import { MODEL_COMPARE_WORKFLOW_ID, modelCompareWorkflow, type ModelCompareInput, type ModelRef } from './model-compare-workflow.js'
+import { MODEL_COMPARE_JUDGE_TEXT, MODEL_COMPARE_WORKFLOW_ID, modelCompareWorkflow, type ModelCompareInput, type ModelRef } from './model-compare-workflow.js'
 
 const MODEL_COMPARE_STARTER = 'ext:model-compare'
 
@@ -56,6 +56,7 @@ export const modelCompareExtension = defineExtension({
     id: 'model-compare',
     name: '分叉对比模型',
     version: '0.0.0',
+    texts: [MODEL_COMPARE_JUDGE_TEXT],
     description: '试车题 T10,分支原语:modelCompare.start 按 model-compare-workflow.ts 拼一张两节点的图起一个 Job —— compare(fanout:在分叉点 —— 缺省是会话根分支最后一条消息,给了 fromMessageId 就是那条(null 是从会话开头)—— 每个模型开一条分支,标题「服务商/模型」,消息是 {{input.prompt}},所以 prompt 里的 {{…}} 不展开;各分支并行各跑一轮,模型由 override 指定)→ judge(call:把 compare 的输出按 JSON 排进 prompt,请缺省模型写一段对比)。Job 落在会话所在的空间(judge 那次辅助请求用那个空间的服务商与钥匙)。起之前查会话在、没给分叉点时根分支有消息(SESSION_EMPTY)、给了的分叉点在且没删(MESSAGE_NOT_FOUND)、每个模型登记过(MODEL_NOT_FOUND)。modelCompare.get 从 Job 的节点输出读回各家回答与对比,不是本扩展起的 Job 答 NOT_MODEL_COMPARE_JOB。分叉点那条分支一条不动。会话账本里记三条:起 Job 之后 ext/model-compare/started(分叉点、模型),观察到 fanout 节点开出分支时 ext/model-compare/forked(分支 id,与模型同序),观察到 Job 收场时 ext/model-compare/ended(结局与对比那一段);只认本扩展起的对比 Job。',
   },
   activate(api) {
@@ -69,7 +70,7 @@ export const modelCompareExtension = defineExtension({
       const missing = models.filter((model) => api.models.info(model.providerId, model.modelId, { sessionId }) === null)
       if (missing.length > 0) throw new ContractError('MODEL_NOT_FOUND', `这些模型没登记:${missing.map((model) => `${model.providerId}/${model.modelId}`).join('、')}`, { models: missing })
       const input: ModelCompareInput = { prompt }
-      const job = await api.jobs.start(modelCompareWorkflow(sessionId, models, fromMessageId), input, { title: titleOf(prompt, models), spaceId: api.sessions.spaceOf(sessionId) })
+      const job = await api.jobs.start(modelCompareWorkflow(api.texts.get(MODEL_COMPARE_JUDGE_TEXT), sessionId, models, fromMessageId), input, { title: titleOf(prompt, models), spaceId: api.sessions.spaceOf(sessionId) })
       const started: ModelCompareStarted = { jobId: job.id, fromMessageId: fromMessageId === undefined ? messagesOnBranch(folded, ROOT_BRANCH_ID).filter((message) => !message.deleted).at(-1)?.id ?? null : fromMessageId, models }
       await api.ledger.append(sessionId, { type: MODEL_COMPARE_RECORD.started, data: started })
       return c.json({ jobId: job.id })

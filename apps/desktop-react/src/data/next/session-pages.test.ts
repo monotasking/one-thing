@@ -114,7 +114,7 @@ describe('session-pages:大夹具(400 条消息 / 900 次工具调用 / 收尾�
     expect(seam).toEqual(full)
   })
 
-  it('最新那一页的第一轮:上下文更新折痕跟之前最后一轮的环境块比(与整份那一条相等)', () => {
+  it('最新那一页的第一轮:上下文更新跟之前最后一轮的环境块比(与整份那一条相等)', () => {
     const first = pageFrom(whole, ROOT_BRANCH_ID, 24)
     expect(first.blocksBefore).not.toBeNull()
     const view = foldedView(first.fold, [], { loaded: cursorOf(first) })

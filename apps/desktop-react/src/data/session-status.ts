@@ -21,12 +21,15 @@ import { nextStream } from './next/next-stream'
  * 后端那边它出自 `SessionHandle.status()`(与扩展 api 的 `sessions.status` 同源),
  * 界面这一侧只经 `session.statuses` 一条批量命令拿它 —— **判据一个字都不在这里**。
  *
- * ── 四档(用户 2026-10-27 拍板:只显示这四种)──────────────────────────
+ * ── 四档(用户 2026-10-27 拍板:只折这四种;2026-11-28 行上只画三种)──────
  *
  *   `running`    有一轮在跑           → 光弧
  *   `permission` 有授权卡在等你       → 盾徽章(+ 张数)
  *   `failed`     上一轮失败           → 叉徽章
- *   `aborted`    上一轮被中止         → 一条哑色短横
+ *   `aborted`    上一轮被中止         → **行上不画**(用户 2026-11-28:「aborted 也不要」)
+ *
+ * 折出 `aborted` 仍然有用:preview 那一栏会写「上一轮已中止」。行上的画法见
+ * `expose/components/SessionRow.tsx`,那里把它当安静。
  *
  * `completed` 与「从没跑过」都**不显示**:会话行只在「要你看」和「正在动」时说话。
  * 「等你回答某个提问」不在这里 —— 那是 job 的 `waiting`,等 job 映射接上再说。

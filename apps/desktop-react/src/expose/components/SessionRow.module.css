@@ -108,6 +108,27 @@
   height: var(--expose-row-glyph);
 }
 
+/* 服务商图标（会话行那一格）。同设置里的官方单色 svg，用 mask 跟 currentColor。 */
+.providerMark {
+  width: var(--expose-row-glyph);
+  height: var(--expose-row-glyph);
+  flex: none;
+  background: currentColor;
+  mask: var(--provider-icon) center / contain no-repeat;
+}
+.providerInitial {
+  width: var(--expose-row-glyph);
+  height: var(--expose-row-glyph);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-full);
+  background: var(--st-hover);
+  font-size: var(--fs-nano);
+  line-height: 1;
+  color: var(--text-2);
+}
+
 /* 私聊的首字牌:一个圆,字压在正中。 */
 .initial {
   width: var(--expose-row-glyph);
@@ -131,6 +152,42 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/*
+ * **合并项:一个 item 左右分开**(2026-11-18 用户口径)。
+ * 两半各占一半,中间一条细线;整行仍是一个 treeitem —— 点哪半都切整组。
+ */
+.splitTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  /* 两半之间**只有空白**（用户 2026-11-24：「中间以空白隔开」）。
+   * 间隔跟着会话面板的宽走：窄架 8、常规 12、宽档 16。 */
+  gap: var(--sp-2);
+  font-size: var(--fs-label);
+  color: var(--text-1);
+}
+.splitHalf {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.splitText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container session-sidebar (min-width: 360px) {
+  .splitTitle { gap: var(--sp-3); }
+}
+@container session-sidebar (min-width: 520px) {
+  .splitTitle { gap: var(--sp-4); }
 }
 
 /*
@@ -420,16 +477,6 @@
 .presence[data-kind='permission']::before {
   background: color-mix(in srgb, var(--warn) 30%, transparent);
   box-shadow: inset 0 0 0 var(--bw-1) color-mix(in srgb, var(--warn) 45%, transparent);
-}
-
-/* 上一轮被中止:一条短横,哑色。比叉轻 —— 常常是用户自己按停的,
- * 那不是错,只是「上一轮没走完」。 */
-.abortedBar {
-  display: block;
-  width: var(--icon-sm);
-  height: var(--bw-1);
-  border-radius: var(--bw-1);
-  background: var(--text-3);
 }
 
 .presence[data-kind='permission'] .presenceIcon,

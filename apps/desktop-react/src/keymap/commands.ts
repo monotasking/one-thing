@@ -193,14 +193,10 @@ export const TERMINAL_SUMMON_COMBOS: PlatformCombos = {
  * 预占它不算替用户做主,不给它才是。
  * ⌘⇧W 给工作区命令面板、⌘1/2/3 给前三个工作区的直达(08-31 切换器 v1 拍板)。
  *
- * ── ⌘⇧O 撞键已解(08-31 用户裁定)─────────────────────────────────────────
- * 那次撞车是这样来的:目录面板的 ⌘⇧O 在先(08-29),工作区命令面板的 ⌘⇧O 是
- * 08-31 拍板点名的键。出厂表这一层**没有冲突检查**,而 `lookupCommands` 按
- * `KEYMAP_COMMANDS` 的次序取命中 —— 于是次序成了裁决,`toc.toggle` 的出厂键
- * 当下按不响。裁定走的是「工作区面板改一个键」那条:**⌘⇧W**,⌘⇧O 原样还给目录。
+ * ── ⌘⇧O 空着 ───────────────────────────────────────────────────────────
+ * 它曾给会话目录(08-29),目录 rail 退役之后这个键位出厂空着。
  *
- * **K0 起出厂表自己也要过冲突规则**(`comboConflictBetween`,全表用例钉着):
- * 从前「出厂表没有冲突检查」这句话本身就是那次撞车的土壤。
+ * **K0 起出厂表自己也要过冲突规则**(`comboConflictBetween`,全表用例钉着)。
  *
  * 工作区**总览**没有、也不再要独立快捷键:单击那块瓦即达,快切面板里还有一条
  * 「打开总览」的入口。两个入口够了,第三个只是在花键位预算。
@@ -235,7 +231,7 @@ const DEFAULT_COMBOS: Partial<Record<CommandId, readonly Combo[]>> = {
    * 设置页两行、以及一对迟早分叉的落点。所以这里只给那一行补一个**出厂键位**。
    *
    * ── 键位:主修饰键 + 反引号 ──────────────────────────────────────────
-   * 出厂全表零冲突(带 ⌥ 的只有架子那四条,带 ⇧ 的只有 ⌘⇧O / ⌘⇧W / ⌘⇧↩,
+   * 出厂全表零冲突(带 ⌥ 的只有架子那四条,带 ⇧ 的只有 ⌘⇧W / ⌘⇧↩,
    * 反引号这个位子没有第二个人占),而且它是 VS Code / Windows Terminal 一族
    * 三十年的手势。
    *
@@ -253,11 +249,10 @@ const DEFAULT_COMBOS: Partial<Record<CommandId, readonly Combo[]>> = {
    */
   'toggle:terminal': byPlatform(TERMINAL_SUMMON_COMBOS),
   [toggleCommandId(SESSIONS_ITEM_ID)]: [{ meta: true, key: 'e' }],
-  'toc.toggle': [{ meta: true, shift: true, key: 'o' }],
 
   /*
    * 真全屏(W2 / 拍点 ④,09-04 用户已拍 `⌘⇧↩`)。**全表零冲突**:出厂表里带 shift
-   * 的只有 `⌘⇧O`(目录)与 `⌘⇧W`(工作区面板),回车这个位子没有第二个人占。
+   * 的只有 `⌘⇧W`(工作区面板),回车这个位子没有第二个人占。
    * 不取 `⌘⇧F` 的理由写在设计 §4.5 上:它与「在文件中查找」的通用习惯撞。
    */
   'workbench.toggleFull': [{ meta: true, shift: true, key: 'enter' }],
@@ -454,8 +449,6 @@ export const KEYMAP_COMMANDS: KeymapCommand[] = [
   ...SHELF_TOGGLE_COMMANDS,
   appCommand('workspace.palette', 'workspace.paletteLabel'),
   ...WORKSPACE_SLOT_COMMANDS,
-  // TOC 面板不是 StageItem,但它的开关同样是命令类快捷键(08-29 全称拍板:都可设置)
-  appCommand('toc.toggle', 'toc.title'),
   appCommand('reading.typography', 'settings.readingTypography'),
   /*
    * 真全屏(W2)。它是**应用级**而不是跟随焦点的:按下去时焦点可能在任何地方

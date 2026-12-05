@@ -7,6 +7,7 @@ import type { RequestBudget } from '@onething/contract/session-records'
 import type { HistoryMessage, ModelMessage } from '@onething/contract/stages'
 import { historyCompactExtension } from '../../extensions/history-compact/history-compact-extension.js'
 import { resolveAttachments } from '../session-attachment-resolve.js'
+import { ATTACHMENT_OTHER_TEXT_MAX_BYTES } from '../session-attachments.js'
 import { buildWorld, type World } from './session-world.js'
 
 let world: World | null = null
@@ -56,6 +57,35 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
     const [image, document] = content
     expect(image.kind === 'image' ? Buffer.from(image.data, 'base64') : null).toEqual(PNG)
     expect(document.kind === 'document' ? Buffer.from(document.data, 'base64') : null).toEqual(PDF)
+  })
+
+  it('类型不在三类里的不拒:记成 application/octet-stream;发给模型是 <attachment name path mime bytes truncated> 加前 16KB 文本(在字边界截),有 0 字节的只给名字与路径', async () => {
+    world = await buildWorld()
+    const script = '#!/bin/bash\necho 启动\n'
+    const command = await writeFile(world, 'launch.command', script)
+    const makefile = await writeFile(world, 'Makefile', 'all:\n\techo hi\n')
+    const long = '中'.repeat(6_000)
+    const unknown = await writeFile(world, 'big.unknown', long)
+    const zip = await writeFile(world, 'archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]))
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    const { messageId } = await session.send({
+      text: '看',
+      attachments: [{ path: command }, { path: makefile }, { path: unknown }, { path: zip }, { name: 'fake.png', mime: 'image/png', data: Buffer.from('hello').toString('base64') }],
+    })
+    expect((await session.idle())?.outcome).toBe('completed')
+
+    const attachments = (await session.records()).flatMap((record) => (record.type === 'message/user' ? record.data.attachments : []))
+    expect(attachments.map((attachment) => attachment.mime)).toEqual(Array(5).fill('application/octet-stream'))
+    const stored = attachments[4].path
+    const kept = '中'.repeat(Math.floor(ATTACHMENT_OTHER_TEXT_MAX_BYTES / 3))
+    expect(sentMessage(world, 0, messageId)?.content).toEqual([
+      { kind: 'text', text: `<attachment name="launch.command" path="${command}" mime="application/octet-stream" bytes="${Buffer.byteLength(script)}" truncated="false">\n${script}\n</attachment>\n` },
+      { kind: 'text', text: `<attachment name="Makefile" path="${makefile}" mime="application/octet-stream" bytes="14" truncated="false">\nall:\n\techo hi\n\n</attachment>\n` },
+      { kind: 'text', text: `<attachment name="big.unknown" path="${unknown}" mime="application/octet-stream" bytes="${Buffer.byteLength(long)}" truncated="true">\n${kept}\n</attachment>\n` },
+      { kind: 'text', text: `<attachment name="archive.zip" path="${zip}" mime="application/octet-stream" bytes="6" binary="true" />\n` },
+      { kind: 'text', text: `<attachment name="fake.png" path="${stored}" mime="application/octet-stream" bytes="5" truncated="false">\nhello\n</attachment>\n` },
+      { kind: 'text', text: '看' },
+    ])
   })
 
   it('每次请求都按路径重读并比 sha256:两轮字节相同;改了文件第三轮带「已改过」行与新内容;删了文件第四轮是「已不存在」行;四轮都 completed', async () => {
@@ -182,6 +212,19 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
     expect(await resolveAttachments(messages, io)).toEqual([
       { id: 'u', role: 'user', content: [{ kind: 'text', text: '外置的正文' }] },
       { id: 'a', role: 'assistant', content: [{ kind: 'reasoning', text: '外置的思考', signature: 'sig' }, { kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result', toolUseId: 't', content: '外置的工具输出', isError: false }, { kind: 'text', text: '好' }] },
+    ])
+  })
+
+  it('视频(按扩展名认)只发一行 markdown 链接 [名字](绝对路径):不发字节,也不发那枚 binary="true" 空标签', async () => {
+    world = await buildWorld()
+    const clip = await writeFile(world, 'CleanShot 2026-12-03 at 10.28.31.mp4', Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]))
+    const session = await world.sessions.create(SEES_ATTACHMENTS)
+    const { messageId } = await session.send({ text: '分析这个视频。', attachments: [{ path: clip }] })
+    expect((await session.idle())?.outcome).toBe('completed')
+    const content = sentMessage(world, 0, messageId)?.content ?? []
+    expect(content).toEqual([
+      { kind: 'text', text: `[CleanShot 2026-12-03 at 10.28.31.mp4](${clip})\n` },
+      { kind: 'text', text: '分析这个视频。' },
     ])
   })
 

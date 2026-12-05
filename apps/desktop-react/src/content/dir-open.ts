@@ -77,7 +77,11 @@ function regionForLauncher(ref: ContentRef): RegionId {
 
 /**
  * **打开一份目录面板**(启动瓦、右键最近项、「打开目录…」、消息气泡里的目录 chip、
- * 技能目录五处共用的唯一一只)。
+ * 技能目录、空架子的应用清单六处共用的唯一一只)。
+ *
+ * 第六个调用方(2026-11-25)多带一格 `region`:从某条空架子的清单里点「目录」,
+ * 那一格就该落在**那条架子**里。它是显式落点,压过记忆 > 天生的次序;其余调用方
+ * 不递,行为逐字不变。
  *
  * 四件事,次序即语义:**展开 `~`** → 归一 → 记一笔最近目录 → 摆过去。摆那一句走
  * `stage.placeRef`(它同时改树与形态机,而且经 `orchestrate` 那格缓冲 ——
@@ -101,28 +105,34 @@ function regionForLauncher(ref: ContentRef): RegionId {
  * 失败由调用方说话(chip 走它那格 `failKey`,启动瓦 / 「打开目录…」走
  * `notifyDirOpenFailed`),这里一个异常都不往外扔。
  */
-export function openDirectoryPanel(rawPath: string): Promise<boolean> {
+export function openDirectoryPanel(rawPath: string, region?: RegionId): Promise<boolean> {
   if (!rawPath) return Promise.resolve(false)
   if (!isHomeRelativePath(rawPath)) {
-    placeDirectory(rawPath)
+    placeDirectory(rawPath, region)
     return Promise.resolve(true)
   }
   return resolveHomePath(rawPath).then(
     (abs) => {
-      placeDirectory(abs)
+      placeDirectory(abs, region)
       return true
     },
     () => false,
   )
 }
 
-/** 摆一份**已是绝对路径**的目录面板。只有 `openDirectoryPanel` 调它。 */
-function placeDirectory(abs: string): void {
+/**
+ * 摆一份**已是绝对路径**的目录面板。只有 `openDirectoryPanel` 调它。
+ *
+ * `region` 给了 = **显式落点**(空架子那张应用清单点「目录」时递进来),缺席 =
+ * 这块瓦自己的记忆 > 天生。与 `openIn` 那一格是同一条判据:显式手势压过记忆,
+ * 而创建设置根那一整套一个字不变。
+ */
+function placeDirectory(abs: string, region?: RegionId): void {
   // 身份归一(尾斜杠不是身份的一部分,判词在 `normalizeDirPath` 上)。
   const path = normalizeDirPath(abs)
   const ref = dirRef(path)
   useWorkbenchStore.getState().rememberRoot(path)
-  useStageStore.getState().placeRef(ref, regionForLauncher(ref))
+  useStageStore.getState().placeRef(ref, region ?? regionForLauncher(ref))
 }
 
 /**

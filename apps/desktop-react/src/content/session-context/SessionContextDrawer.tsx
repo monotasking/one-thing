@@ -14,8 +14,10 @@ import { ButtonBase } from '../../ui/ButtonBase'
 import { HelpTip } from '../../ui/HelpTip'
 import { IconButton } from '../../ui/IconButton'
 import { Meter } from '../../ui/Meter'
+import { Segmented } from '../../ui/Segmented'
 import { SideDrawer } from '../../ui/SideDrawer'
 import { closeSessionContext, escapeSessionContext, useSessionContextOpen } from './session-context-drawer'
+import { SessionContextFullText, SessionContextFullTextActions } from './SessionContextFullText'
 import s from './SessionContextDrawer.module.css'
 
 /**
@@ -183,7 +185,7 @@ function Usage({ sessionId, view, t }: { sessionId: string; view: SessionContext
   )
 }
 
-function Body({ sessionId, slot, t }: { sessionId: string; slot: SessionContextSlot; t: TFn }) {
+function Parts({ sessionId, slot, t }: { sessionId: string; slot: SessionContextSlot; t: TFn }) {
   const read = slot.useContext(sessionId, true)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const toggle = useCallback((id: string) => {
@@ -221,6 +223,34 @@ function Body({ sessionId, slot, t }: { sessionId: string; slot: SessionContextS
       <Section title={t('sessionContext.history')} share={shareText(view.historyTokens, total)} testId="session-context-section-history">
         <Rows rows={view.history} total={total} expanded={expanded} onToggle={toggle} t={t} />
       </Section>
+    </>
+  )
+}
+
+type ContextMode = 'parts' | 'full'
+
+function Body({ sessionId, slot, t }: { sessionId: string; slot: SessionContextSlot; t: TFn }) {
+  const [mode, setMode] = useState<ContextMode>('parts')
+  const preview = slot.useRequestPreview(sessionId, mode === 'full')
+  return (
+    <>
+      <div className={s.modes}>
+        <Segmented<ContextMode>
+          options={[
+            { value: 'parts', label: t('sessionContext.viewParts') },
+            { value: 'full', label: t('sessionContext.viewFull') },
+          ]}
+          value={mode}
+          onChange={setMode}
+          label={t('sessionContext.viewLabel')}
+          data-testid="session-context-mode"
+        />
+        {mode === 'full' && <SessionContextFullTextActions sessionId={sessionId} read={preview} t={t} />}
+      </div>
+      <div className={s.pane} hidden={mode !== 'parts'}>
+        <Parts sessionId={sessionId} slot={slot} t={t} />
+      </div>
+      {mode === 'full' && <SessionContextFullText read={preview} t={t} />}
     </>
   )
 }

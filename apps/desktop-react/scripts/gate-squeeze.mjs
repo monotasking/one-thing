@@ -2106,7 +2106,6 @@ async function checkLeafChrome(page) {
   const pair = await page.evaluate(() => {
     const el = document.querySelector('[data-testid^="pair-splitter:"]')
     const r = el?.getBoundingClientRect() ?? null
-    const heads = Array.from(document.querySelectorAll('[data-pair-head]'))
     const tab = document.querySelector('[data-testid="topbar"] [role="tab"][aria-selected="true"]')
     const label = tab?.querySelector('[class*="label"]')
     /*
@@ -2149,42 +2148,6 @@ async function checkLeafChrome(page) {
       labelOneLine: label
         ? label.getBoundingClientRect().height < 1.6 * Number.parseFloat(getComputedStyle(label).fontSize)
         : false,
-      /*
-       * 格头:一行、名字截断得动、「拆开」在框里。
-       * **`headH` 是声明值,不是猜的**(W6-c):设计 §6 写的 28 住在
-       * `--pair-head-h` 里,门读那一格再与实测比 —— 把 28 抄进门里,哪天 token
-       * 改了门会替一份过期的规格说话。
-       */
-      headH: Math.round(
-        parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pair-head-h')) || 0,
-      ),
-      heads: heads.map((head) => {
-        const box = head.getBoundingClientRect()
-        const name = head.querySelector('[class*="name"]')
-        const btn = head.querySelector('button')
-        const nb = btn?.getBoundingClientRect() ?? null
-        return {
-          h: Math.round(box.height),
-          nameClipped: name ? getComputedStyle(name).textOverflow === 'ellipsis' : false,
-          /* W7-t / B7:那颗 ✕ **关不掉就不画** —— 在不在场自己是一格事实。 */
-          hasBtn: Boolean(btn),
-          btnName: btn?.getAttribute('aria-label') ?? '',
-          btnInside: nb ? nb.right <= box.right + 1 && nb.left >= box.left - 1 : false,
-          /*
-           * **一行**(W6-c):两件缺一不可 —— 这一行不许换行(`flex-wrap`),
-           * 而且里面每一件都得**竖着落在这条 28px 的带子里**。只量高度是不够的:
-           * 高度是 `height:` 钉死的,内容换行只会溢出到带子外面,那一格高度读数
-           * 逐字不变 —— 门会当场说绿。
-           */
-          noWrap: getComputedStyle(head).flexWrap !== 'wrap',
-          inside: [name, btn]
-            .filter(Boolean)
-            .every((el) => {
-              const r = el.getBoundingClientRect()
-              return r.top >= box.top - 1 && r.bottom <= box.bottom + 1
-            }),
-        }
-      }),
     }
   })
   const bar = pair.bar
@@ -2198,7 +2161,7 @@ async function checkLeafChrome(page) {
   }
   seen.push(
     `两格标签 ${pair.tabW}px(--tab-w ${pair.tabMax};`
-      + `对照的常规格 ${pair.plainW}px)| 格头 ${pair.heads.map((h) => h.h).join('/')}`,
+      + `对照的常规格 ${pair.plainW}px)`,
   )
   /*
    * ── 2026-10-09:两格标签与常规格**同宽**(`soft` 档每格固定 `--tab-w`)────────
@@ -2220,32 +2183,6 @@ async function checkLeafChrome(page) {
   if (pair.labelOverflows && !pair.labelClipped) {
     problems.push('两格标签的标题挤不下,却不是省略号收场(设计 §6:长了各自截断)')
   }
-  if (pair.heads.length !== 2) {
-    problems.push(`格头不是两条(实测 ${pair.heads.length})`)
-  } else {
-    /*
-     * ── W7-t / B7:格头上那颗钮从「拆开」换成 **✕(只关这一格)** ─────────────
-     * 判据因此多一格「在不在场」:那颗 ✕ **关不掉就不画**(`canClosePairSide` ——
-     * 与 `ui/Tabs` 那颗逐字同一条:一颗按不动的 ✕ 与「按了没反应」在屏幕上是同一
-     * 件事),所以「每格必有一颗钮」是**错的规格**。改成:在场的那些必须在框里、
-     * 与名字零重叠,而且**至少有一格在场**(两格都关不掉这一形在这道门的夹具里
-     * 不成立 —— 并的是两个文件)。「拆开」退到缝中点那颗小把手,由 ⑥ 收尾那一步验。
-     */
-    if (!pair.heads.some((head) => head.hasBtn)) {
-      problems.push('两格格头上一颗 ✕ 都没有(夹具里并的是两个关得掉的文件)')
-    }
-    for (const [i, head] of pair.heads.entries()) {
-      if (!head.nameClipped) problems.push(`格头 ${i} 的名字不截断`)
-      if (head.hasBtn && !head.btnInside) problems.push(`格头 ${i} 的 ✕ 被挤出框`)
-      /* ── W6-c:格头 28px 一行不换行 ───────────────────────────────── */
-      if (pair.headH > 0 && Math.abs(head.h - pair.headH) > 1) {
-        problems.push(`格头 ${i} 的高不是声明的 ${pair.headH}(实测 ${head.h})`)
-      }
-      if (!head.noWrap) problems.push(`格头 ${i} 声明了 flex-wrap: wrap(结构行只截断不换行)`)
-      if (!head.inside) problems.push(`格头 ${i} 里有件竖着掉出了这条 ${head.h}px 的带子(换行了)`)
-    }
-  }
-  seen.push(`格头声明高 ${pair.headH}`)
   /*
    * ── ⑤ **分隔杆推到两头,窄的那一格仍旧有最小格宽**(W6-c,律四)────────────
    *
@@ -2276,23 +2213,10 @@ async function checkLeafChrome(page) {
       if (!box || panes.length !== 2) return null
       const total = box.getBoundingClientRect().width
       const widths = panes.map((el) => el.getBoundingClientRect().width)
-      const heads = Array.from(document.querySelectorAll('[data-pair-head]')).map((head) => {
-        const hb = head.getBoundingClientRect()
-        const name = head.querySelector('[class*="name"]')
-        const btn = head.querySelector('button')
-        const nb = btn?.getBoundingClientRect() ?? null
-        const rb = name?.getBoundingClientRect() ?? null
-        return {
-          // 没有那颗 ✕(这一格关不掉)= 没有可被挤出去的东西,不是一条红。
-          btnInside: nb ? nb.right <= hb.right + 1 && nb.left >= hb.left - 1 : true,
-          // 名字与钮**零重叠**(律四的原话)—— 最窄那一档才量得到。
-          clear: nb && rb ? rb.right <= nb.left + 1 : true,
-        }
-      })
       const now = Number(
         document.querySelector('[data-testid^="pair-splitter:"]')?.getAttribute('aria-valuenow'),
       )
-      return { total: Math.round(total), widths: widths.map((w) => Math.round(w)), heads, now }
+      return { total: Math.round(total), widths: widths.map((w) => Math.round(w)), now }
     })
     if (!band) {
       problems.push(`杆推到 ${key} 之后两格读不出来`)
@@ -2306,10 +2230,6 @@ async function checkLeafChrome(page) {
       problems.push(
         `杆推到 ${key}:窄的那一格 ${min} < 最小格宽 ${Math.round(band.total * 0.2)}(比例 ${band.now}%)`,
       )
-    }
-    for (const [i, head] of band.heads.entries()) {
-      if (!head.btnInside) problems.push(`杆推到 ${key}:格头 ${i} 的 ✕ 被挤出框`)
-      if (!head.clear) problems.push(`杆推到 ${key}:格头 ${i} 的名字与 ✕ 重叠`)
     }
   }
   seen.push(`杆到两头 ${clampSeen.join(' · ')}`)
@@ -2335,20 +2255,15 @@ async function checkLeafChrome(page) {
     const btns = Array.from(document.querySelectorAll('[data-testid^="pair-unpair:"]'))
     const box = document.querySelector('[data-testid^="pair:"]')?.getBoundingClientRect() ?? null
     const one = btns[0]?.getBoundingClientRect() ?? null
-    const inHead = btns.some((el) => el.closest('[data-pair-head]'))
     return {
       count: btns.length,
-      inHead,
       // 「在缝上」= 它横向落在两格中线附近(缝自己就在那里)。
       onSeam: box && one ? Math.abs(one.left + one.width / 2 - (box.left + box.width / 2)) < box.width : false,
-      closes: Array.from(document.querySelectorAll('[data-testid^="pair-close:"]')).length,
     }
   })
-  seen.push(`拆开 ${seam.count} 颗(在格头里:${seam.inHead})· 格头 ✕ ${seam.closes} 颗`)
+  seen.push(`拆开 ${seam.count} 颗`)
   if (seam.count !== 1) problems.push(`「拆开」不是一颗(实测 ${seam.count} 颗)`)
-  if (seam.inHead) problems.push('「拆开」长在格头里 —— 它作用在整格标签上,不属于任何一格')
   if (seam.count === 1 && !seam.onSeam) problems.push('「拆开」没长在两格中间那条缝上')
-  if (seam.closes < 1) problems.push('格头上一颗 ✕ 都没有(B7:关这一格是格头自己的事)')
 
   await page.evaluate(() => {
     const btn = document.querySelector('[data-testid^="pair-unpair:"]')

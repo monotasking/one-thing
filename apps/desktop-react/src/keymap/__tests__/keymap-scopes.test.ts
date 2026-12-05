@@ -234,14 +234,14 @@ describe('共键与认领:合法,但不许静默', () => {
   })
 
   it('用户把某条命令改绑到 ⌘I:共键**说得出口**(而不是静默盖住文件树那一条)', () => {
-    const state = { overrides: { 'toc.toggle': [{ meta: true, key: 'i' }] as Combo[] } }
-    expect(sharedChordOf(state, 'toc.toggle')).toEqual(['files.detail'])
+    const state = { overrides: { 'reading.typography': [{ meta: true, key: 'i' }] as Combo[] } }
+    expect(sharedChordOf(state, 'reading.typography')).toEqual(['files.detail'])
     /*
      * 共键**不是错误**:局部先接、没接住放行,两者可以共存(⌘I 在文件树里开详情,
      * 在别处仍然是那条全局命令)。规则拦的是「一个键上两条全局命令」与「两条
      * 可能同时在场的命令」,这一对两条都不是。
      */
-    expect(effectiveCombos(state, 'toc.toggle')).toEqual([{ meta: true, key: 'i' }])
+    expect(effectiveCombos(state, 'reading.typography')).toEqual([{ meta: true, key: 'i' }])
   })
 
   it('每一条 answer 的 labelKey 说得出人话(设置页的「谁答」列读它)', () => {

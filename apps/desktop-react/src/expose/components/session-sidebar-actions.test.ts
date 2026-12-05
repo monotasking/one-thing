@@ -120,7 +120,7 @@ describe('createSidebarActions', () => {
     expect(useSessionSidebarUi.getState().lastOpen.chat).toBeNull()
   })
 
-  it('新建:聊天不带目录;编程带目录,展开那一组,建成后重拉目录清单', async () => {
+  it('新建:聊天不带目录;编程带目录,**不展开那一组**(2026-11-14),建成后重拉目录清单', async () => {
     const backend = fakeBackend()
     const env = fakeEnv()
     useSessionSidebarUi.setState({ collapsed: { 'dir:/w': true } })
@@ -129,7 +129,8 @@ describe('createSidebarActions', () => {
     expect(env.newSession).toHaveBeenLastCalledWith(null)
     await actions.newCodingIn('/w')
     expect(env.newSession).toHaveBeenLastCalledWith('/w')
-    expect(useSessionSidebarUi.getState().collapsed['dir:/w']).toBeUndefined()
+    // 收着就收着:新会话由列表那一头的 live 规则摊出来,不靠把整组撑开。
+    expect(useSessionSidebarUi.getState().collapsed['dir:/w']).toBe(true)
     expect(backend.refreshDirs).toHaveBeenCalledTimes(1)
   })
 

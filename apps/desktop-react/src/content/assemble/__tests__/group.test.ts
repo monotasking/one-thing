@@ -51,20 +51,37 @@ describe('归组判据:相邻成组,别的节点打断', () => {
     ])
   })
 
-  it('正文一插进来就是两组(人读到的确实是两段)', () => {
+  it('正文打断普通工具:前后各一组,顺序不挪', () => {
     const out = groupNodes([tool('c1'), tool('c2'), text('说一句'), tool('c3'), tool('c4')])
     expect(out.map((node) => node.node)).toEqual(['tool-group', 'text', 'tool-group'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['c1', 'c2'])
+    expect((out[2] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['c3', 'c4'])
   })
 
-  it('被打断之后各剩一次 = 两组各一次(画出来是两张单卡)', () => {
+  it('正文夹在中间就是两组,不合并到正文之后', () => {
     const out = groupNodes([tool('c1'), text('说一句'), tool('c2')])
     expect(out.map((node) => node.node)).toEqual(['tool-group', 'text', 'tool-group'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['c1'])
+    expect((out[2] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['c2'])
   })
 
-  it('思考段同样是打断 —— 判据是「中间有别的节点」,不是「中间有正文」', () => {
+  it('思考段不打断:思考前后的调用仍是同一组', () => {
     const reasoning: AnchoredNode = { node: 'reasoning', text: '想', placement: 'inline' }
     const out = groupNodes([tool('c1'), reasoning, tool('c2')])
-    expect(out.map((node) => node.node)).toEqual(['tool-group', 'reasoning', 'tool-group'])
+    expect(out.map((node) => node.node)).toEqual(['tool-group', 'reasoning'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['c1', 'c2'])
+  })
+
+  it('只有空白的正文不打断:它画不出任何东西,切开只会留下两张挨着的表', () => {
+    const out = groupNodes([tool('c1'), text('\n\n'), tool('c2')])
+    expect(out.map((node) => node.node)).toEqual(['tool-group', 'text'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['c1', 'c2'])
+  })
+
+  it('图片打断:它画在屏上,不切开就会被排到后面那几次调用之后', () => {
+    const image = { node: 'image', blob: { hash: 'h', bytes: 1 } } as AnchoredNode
+    const out = groupNodes([tool('c1'), image, tool('c2')])
+    expect(out.map((node) => node.node)).toEqual(['tool-group', 'image', 'tool-group'])
   })
 
   it('非工具节点原样穿过去,顺序一个都不动', () => {
@@ -73,16 +90,18 @@ describe('归组判据:相邻成组,别的节点打断', () => {
   })
 })
 
-describe('检索段:web 族连着来的折成 research(P4)', () => {
+describe('所有工具(含 web / 线程卡)都并进同一个 working group', () => {
   const web = (id: string, name: 'web_search' | 'web_open' = 'web_search'): AnchoredNode =>
     ({ node: 'tool', call: call(id, name) }) as AnchoredNode
 
-  it('单发也成段 —— 一次搜索照样带回一份来源清单', () => {
+  it('单发 web 也进同一个 group,不再单独成 research 段', () => {
     const out = groupNodes([web('w1')])
-    expect(out).toEqual([{ node: 'research', calls: [expect.objectContaining({ id: 'w1' })] }])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ node: 'tool-group' })
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['w1'])
   })
 
-  it('族内混序算一段:search → open → open → search 是一次检索,不是四件事', () => {
+  it('web 族混序全部收进同一组,顺序不变', () => {
     const out = groupNodes([
       web('w1', 'web_search'),
       web('w2', 'web_open'),
@@ -90,8 +109,7 @@ describe('检索段:web 族连着来的折成 research(P4)', () => {
       web('w4', 'web_search'),
     ])
     expect(out).toHaveLength(1)
-    expect(out[0]).toMatchObject({ node: 'research' })
-    expect((out[0] as { calls: { id: string }[] }).calls.map((c) => c.id)).toEqual([
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual([
       'w1',
       'w2',
       'w3',
@@ -99,24 +117,40 @@ describe('检索段:web 族连着来的折成 research(P4)', () => {
     ])
   })
 
-  it('非 web 工具打断 —— 中间读了个文件,那是两段检索夹着一次读', () => {
+  it('web 与普通工具混排也是同一组,不再互相打断', () => {
     const out = groupNodes([web('w1'), tool('c1', 'read'), web('w2')])
-    expect(out.map((node) => node.node)).toEqual(['research', 'tool-group', 'research'])
+    expect(out.map((node) => node.node)).toEqual(['tool-group'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual([
+      'w1',
+      'c1',
+      'w2',
+    ])
   })
 
-  it('正文打断照旧(与普通组同一条判据:中间有别的节点)', () => {
+  it('正文把同一条消息切成前后两组,正文留在原位', () => {
     const out = groupNodes([web('w1'), web('w2'), text('说一句'), web('w3')])
-    expect(out.map((node) => node.node)).toEqual(['research', 'text', 'research'])
+    expect(out.map((node) => node.node)).toEqual(['tool-group', 'text', 'tool-group'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['w1', 'w2'])
+    expect((out[2] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual(['w3'])
   })
 
-  it('两族相邻不混段:read、read、search 是一个 tool-group + 一段检索', () => {
+  it('普通工具与 web 相邻也是同一组', () => {
     const out = groupNodes([tool('c1', 'read'), tool('c2', 'read'), web('w1')])
-    expect(out.map((node) => node.node)).toEqual(['tool-group', 'research'])
+    expect(out.map((node) => node.node)).toEqual(['tool-group'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual([
+      'c1',
+      'c2',
+      'w1',
+    ])
   })
 
-  it('检索之后剩一次普通调用 = 一组一次(画出来是单卡),不并进检索段', () => {
+  it('web 之后的普通调用也并回同一组', () => {
     const out = groupNodes([web('w1'), tool('c1', 'read')])
-    expect(out.map((node) => node.node)).toEqual(['research', 'tool-group'])
+    expect(out.map((node) => node.node)).toEqual(['tool-group'])
+    expect((out[0] as { calls: { id: string }[] }).calls.map((call) => call.id)).toEqual([
+      'w1',
+      'c1',
+    ])
   })
 })
 
@@ -193,8 +227,12 @@ describe('卡内同名连续聚合:数据层折,渲染层只画', () => {
    * §6.1:一步的卡里只有那一行 —— 一个人做了一件事,上面再压一句概括它的话
    * 只是把那件事推远。多步才有头行。
    */
-  it('一步的卡没有头行,多步才有', () => {
-    expect(presentToolCard([call('c1')]).head).toBeUndefined()
+  it('一次调用也有头行(working group),多步同样有', () => {
+    expect(presentToolCard([call('c1')]).head).toMatchObject({
+      text: 'read',
+      failed: 0,
+      live: false,
+    })
     // 这批夹具没有参数,所以 presenter 说不出行名,行名 = 工具名 —— 摘要句
     // 于是只说工具名一次(`entryText` 那条「名与工具名相同就不说两遍」)。
     expect(presentToolCard([call('c1'), call('c2', 'bash')]).head).toMatchObject({

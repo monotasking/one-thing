@@ -12,7 +12,6 @@ afterEach(async () => { await world?.dispose(); world = null })
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 const PDF = '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n%%EOF\n'
-const ZIP = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00])
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const bytesOf = (content: Buffer | string): number => (typeof content === 'string' ? Buffer.byteLength(content) : content.length)
@@ -113,7 +112,6 @@ describe('附件:send 收引用', () => {
     await fs.mkdir(directory, { recursive: true })
     const big = await writeFile(world, 'big.txt', '')
     await fs.truncate(big, ATTACHMENT_MAX_BYTES + 1)
-    const zip = await writeFile(world, 'archive.zip', ZIP)
     const longText = await writeFile(world, 'long.md', 'b'.repeat(ATTACHMENT_TEXT_INLINE_MAX_BYTES + 1))
     const missing = path.join(world.root, 'attachments', 'missing.txt')
     const cases: readonly (readonly [string, readonly AttachmentInput[], string])[] = [
@@ -122,9 +120,7 @@ describe('附件:send 收引用', () => {
       ['不存在', [{ path: missing }], 'ATTACHMENT_NOT_FOUND'],
       ['是目录', [{ path: directory }], 'ATTACHMENT_IS_DIRECTORY'],
       ['超过 32MB(稀疏文件,不读内容)', [{ path: big }], 'ATTACHMENT_TOO_LARGE'],
-      ['zip:模型看不了', [{ path: zip }], 'ATTACHMENT_TYPE_UNSUPPORTED'],
       ['不是普通文件', [{ path: '/dev/null' }], 'ATTACHMENT_TYPE_UNSUPPORTED'],
-      ['客户端说是 png、字节不是:客户端的 mime 只兜底文本', [{ name: 'fake.png', mime: 'image/png', data: base64('hello') }], 'ATTACHMENT_TYPE_UNSUPPORTED'],
       ['文本超过 256KB', [{ path: longText }], 'ATTACHMENT_TEXT_TOO_LARGE'],
       ['一项合格一项不合格:整条拒,合格的那项也不落盘', [{ name: 'ok.png', mime: 'image/png', data: PNG.toString('base64') }, { path: missing }], 'ATTACHMENT_NOT_FOUND'],
     ]

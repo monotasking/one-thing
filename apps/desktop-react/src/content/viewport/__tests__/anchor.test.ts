@@ -210,6 +210,51 @@ describe('跟底:座位那两格判据', () => {
     anchor.onResize(container, 's1')
     expect(port.writes).toEqual([{ top: 800, cause: 'tail-growth' }])
   })
+
+  /*
+   * ── 只改了底部内衬(输入框长高 / 变矮):正文一像素都不动 ────────────────
+   *
+   * 病历(2026-11-16 用户报):「composer 行数增高减少的时候,它会影响我现在
+   * 这个视图的位置」。内衬变高只让 `scrollHeight` 变大,`clientHeight` 一格没变
+   * —— 这一批里没有任何东西长出来,也没有视口变矮。贴底那一支从前照旧跟,
+   * 于是输入框多一行正文就整块被往上推一行(删掉又落回来)。
+   */
+  it('内衬变高(视口高没变)→ 不贴底:还判贴底,但一个像素都不写', () => {
+    const { port, anchor, follows } = setup({ geometry: { scrollTop: 700 } })
+    anchor.beginObserving()
+    expect(port.gapNow()).toBe(0)
+    // 输入框多一行:`padding-block-end` 长 40,内容列一格没变。
+    port.geometry.scrollHeight = 1040
+    anchor.onResize(container, 's1')
+    expect(port.writes).toEqual([])
+    // 这一个 gap 是「滚到头时能多滚多少」,不是「人离开了底」。
+    expect(port.gapNow()).toBe(40)
+    expect(follows).toEqual([])
+  })
+
+  it('内衬缩回去(浏览器把 scrollTop 钳回新的底)→ 同样一个像素都不写', () => {
+    const { port, anchor, follows } = setup({ geometry: { scrollTop: 700 } })
+    anchor.beginObserving()
+    port.geometry.scrollHeight = 1040
+    anchor.onResize(container, 's1')
+    // 删掉那一行:总高缩回去,浏览器把位置钳回 700(这是那条路的全部后果)。
+    port.geometry.scrollHeight = 1000
+    port.scrollTo(700)
+    anchor.onResize(container, 's1')
+    expect(port.writes).toEqual([])
+    expect(follows).toEqual([])
+  })
+
+  it('内衬变高之后真有内容长出来 → 贴底接回去(那一条老路没动)', () => {
+    const { port, anchor, follows } = setup({ geometry: { scrollTop: 700 } })
+    anchor.beginObserving()
+    port.geometry.scrollHeight = 1040
+    anchor.onResize(container, 's1')
+    port.geometry.scrollHeight = 1240
+    anchor.onResize(grew(1240), 's1')
+    expect(port.writes).toEqual([{ top: 940, cause: 'tail-growth' }])
+    expect(follows).toEqual([])
+  })
 })
 
 describe('丸:长出来的那一截在不在视口下面', () => {
@@ -667,7 +712,7 @@ describe('收起到一半被打断', () => {
 /**
  * **人说了要去哪**(G 线 P2-c;正本 §18.2 那张三态表)。
  *
- * 三处生产者(钢琴键 / 检索命中 / 来源条)从前各写各的滚动位、一处都不经过跟随
+ * 两处生产者(检索命中 / 来源条)从前各写各的滚动位、一处都不经过跟随
  * 状态机 —— 往下跳时那一支读成「没往回走」于是不翻档。这一组钉的就是收编之后
  * 那一句:**落位之后显式重判一次档,问的是落点的 gap,不是此刻的。**
  */

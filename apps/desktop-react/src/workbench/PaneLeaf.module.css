@@ -35,24 +35,9 @@
   box-shadow: inset 0 0 0 var(--bw-1) var(--accent-ring);
 }
 
-/* ── 悬停顶栏上它那一组标签 → 这片叶亮一圈(W1-b,设计 §2.2)────────────────
- * 「联动靠空间与光,不靠文字」—— 用户看过第一版后指出「跟 Chat 的联动很少,
- * 不知道这一排是这个 Chat 的」。这一格属性由顶栏那一侧就地写(理由写在
- * `TopBarTabs.tsx` 的 `hint` 上:它是纯视觉、无语义的提示,进 React 状态会让
- * 每一片叶在鼠标划过顶栏时重渲一遍)。
- * 与焦点边**共用同一个伪元素**:两者不会同时需要两圈边,后声明的这一条在同屏时
- * 覆盖焦点那一圈 —— 手指指着哪一片,哪一片就亮,这正是它要说的话。 */
-.leaf[data-pane-hint]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  box-shadow: inset 0 0 0 var(--bw-2) var(--accent-soft);
-}
-
 /* 叶檐那条带子的画法在 `./LeafStrip.module.css`(W1-a 修批搬出去,W1-b 又随
  * 「中央区的檐就是窗口顶栏」搬去了 `TopBarTabs`)。这只文件从此只管叶自己的
- * 两层:焦点/悬停那一圈,和身。 */
+ * 两层:焦点那一圈,和身。 */
 
 /* ── 身:每一格 tab 各一层,keep-alive ──────────────────────────────────── */
 .body {

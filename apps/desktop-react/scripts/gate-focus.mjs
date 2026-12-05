@@ -2645,10 +2645,11 @@ async function main() {
       })
       await delay(600)
       const pair = await page.evaluate(() => {
-        const left = document.querySelector('[data-pair-side="left"] [data-pair-head]')
+        /* 两半不再有自己的格头(2026-11-17):身份取内容层那一格 `data-pane-tab`。 */
+        const left = document.querySelector('[data-pair-side="left"] [data-pane-tab]')
         return {
           sides: document.querySelectorAll('[data-pair-side]').length,
-          leftId: left?.getAttribute('data-pair-head') ?? null,
+          leftId: left?.getAttribute('data-pane-tab') ?? null,
         }
       })
       if (!joined || pair.sides !== 2) {
@@ -2657,7 +2658,7 @@ async function main() {
         // 夹具没摆成「左格是会话」——这一场就没有分辨力,宁可跳过也不留一条假绿。
         skip('B11', `左格不是会话(读到 ${pair.leftId ?? '—'})—— 夹具没摆成有分辨力的样子`)
       } else {
-        assert(Boolean(pair.leftId), '左格说得出自己是谁(格头带着它的 refId)', String(pair.leftId))
+        assert(Boolean(pair.leftId), '左格说得出自己是谁(内容层带着它的 refId)', String(pair.leftId))
         /*
          * ② 先把焦点停在**这两格外面**,再拆。
          *

@@ -41,7 +41,7 @@ export type AnchoredNode =
   | { node: 'text'; text: string }
   | { node: 'reasoning'; text: string; placement: 'top' | 'inline' }
   | { node: 'image'; blob: BlobRef }
-  | { node: 'tool'; call: ProjectedToolCall }
+  | { node: 'tool'; call: ProjectedToolCall; turnIndex?: number }
 
 /** core 只认 `type` / `turnIndex` 两格;本壳还要读内容,所以这里声明的是全形。 */
 interface AnchorPart {
@@ -74,11 +74,11 @@ export function anchorMessage(message: ProjectedMessage): AnchoredNode[] {
     nodes.push({ node: 'text', text: pendingText })
     pendingText = ''
   }
-  const pushCall = (call: ProjectedToolCall | undefined) => {
+  const pushCall = (call: ProjectedToolCall | undefined, turnIndex?: number) => {
     if (!call || claimed.has(call.id)) return
     claimed.add(call.id)
     flushText()
-    nodes.push({ node: 'tool', call })
+    nodes.push({ node: 'tool', call, ...(turnIndex !== undefined ? { turnIndex } : {}) })
   }
 
   for (const part of anchoredParts(message)) {
@@ -100,10 +100,10 @@ export function anchorMessage(message: ProjectedMessage): AnchoredNode[] {
         }
         break
       case 'data-steps':
-        for (const step of stepsForTurn(message, part.turnIndex)) pushCall(callOfStep(step, callById))
+        for (const step of stepsForTurn(message, part.turnIndex)) pushCall(callOfStep(step, callById), part.turnIndex)
         break
       case 'tool-call':
-        for (const call of part.toolCalls ?? []) pushCall(call)
+        for (const call of part.toolCalls ?? []) pushCall(call, part.turnIndex)
         break
       // provider-data 之类的不透明 part 不进屏幕 —— 它是给 provider 带回去的,
       // 不是给人看的。默认分支照单全收地跳过,不当成错误。

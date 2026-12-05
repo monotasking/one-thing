@@ -1,14 +1,16 @@
 import { createFileToken, expandFileTokens } from '@shared/prompts/prompt-references'
-import { resolveIcon } from '../../components/icons'
 import type { FileMention } from '../../data/file-mentions-source'
 import { basename } from '../../content/tools/result'
 import { openDirectoryPanel } from '../../content/dir-open'
 import { isHomeRelativePath } from '../../data/files-source'
 import { registerReferenceKind } from '../registry'
+import { DIRECTORY_GLYPH } from '../../data/file-icons'
 import {
   isDirectoryPath,
+  joinPosix,
   looksLikeDirPath,
   parseCodePathRef,
+  parseRelativeCodePathRef,
   PATH_REF_PATTERN,
   pathRefOf,
 } from './path-ref'
@@ -31,7 +33,6 @@ import type { ReferenceKind } from '../kind'
  * 抽屉那一行仍旧念不带尾斜杠的目录(呈现层的既有拍点,未动)。
  */
 
-const DirIcon = resolveIcon('Folder')
 
 /**
  * 尾巴上补一个 `/`(已经有了就一个字不动)。
@@ -73,6 +74,7 @@ export const dirReferenceKind: ReferenceKind<FileMention, DirRef> = {
       pattern: PATH_REF_PATTERN,
       toRef: (m) => {
         const hit = pathRefOf(m)
+        if (!hit) return null
         if (!isDirectoryPath(hit.path)) return null
         return { ref: { kind: 'dirRef' as const, path: hit.path }, start: hit.start, end: hit.end }
       },
@@ -83,10 +85,19 @@ export const dirReferenceKind: ReferenceKind<FileMention, DirRef> = {
      * 把 `/api/users/` 这类路由形挡住(`LOCAL_DIR_ROOTS` 那张表上写着理由)。
      */
     code: {
-      toRef: (text) => {
-        const hit = parseCodePathRef(text)
-        if (!hit || !looksLikeDirPath(hit)) return null
-        return { kind: 'dirRef' as const, path: hit.path }
+      toRef: (text, ctx) => {
+        const abs = parseCodePathRef(text)
+        if (abs) return looksLikeDirPath(abs) ? { kind: 'dirRef' as const, path: abs.path } : null
+        /*
+         * **相对目录**(11-25):尾斜杠仍旧是唯一的判据(壳没有 stat),位置后缀
+         * 一票否决。拼出来的绝对路径补回尾巴上那个 `/` —— 归一 `..` 会把段尾的
+         * 空段吃掉,而「这是目录」这件事在 chip 上就是靠它说的。
+         */
+        if (!ctx.baseDir) return null
+        const rel = parseRelativeCodePathRef(text)
+        if (!rel || !rel.path.endsWith('/')) return null
+        const path = `${joinPosix(ctx.baseDir, rel.path).replace(/\/+$/, '')}/`
+        return { kind: 'dirRef' as const, path }
       },
     },
   },
@@ -123,7 +134,7 @@ export const dirReferenceKind: ReferenceKind<FileMention, DirRef> = {
   render: (ref) => ({
     className: s.ref,
     dataKind: 'dirRef',
-    icon: DirIcon,
+    glyph: DIRECTORY_GLYPH,
     iconClassName: s.refIcon,
     // 缺省:目录名带回尾巴上那个斜杠 —— 屏幕上「b/」与「b」是两件东西。
     // 写的人给了称呼就用他的,而且**不补斜杠**:他写的不是一条路径。

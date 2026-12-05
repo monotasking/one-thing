@@ -3,6 +3,7 @@ import { parseMarkdown } from '../../markdown/parse'
 import { blockKey } from '../../assemble/key'
 import { BlockView } from '../../blocks/BlockView'
 import chat from '../../ChatStream.module.css'
+import { ReferenceHost } from '../../../references/host-context'
 import { registerViewer, disposeRegistrations } from '../registry'
 import type { ViewerBodyProps, ViewerViewMode } from '../registry'
 import { CodeCanvas, splitLines } from './code'
@@ -37,19 +38,26 @@ export function MarkdownCanvas({ path, source }: { path: string; source: string 
    * 手写取目录而不是 `node:path.dirname`:这是渲染层,壳也跑在浏览器里(web 档),
    * 而这条 path 永远是 posix 的一条绝对路径(文件面自己的词汇)。没有斜杠时得到
    * 空串,`resolveAssetRef` 读作「没有文档位置」—— 与不传是同一件事。
+   *
+   * 它同时是**正文里相对路径链接**的基准(11-26):`[另一篇](sub/note.md)` 这类
+   * 行内链接由 `InlineLink` 解,而它读的是 `ReferenceHost` 的 `cwd` —— 所以在
+   * 这里把同一格递下去。**同一个事实只算一次**(这份文档在哪个目录),块级资产与
+   * 行内链接各读各的会分叉成「图解得开、链接解不开」。
    */
   const baseDir = path.slice(0, path.lastIndexOf('/'))
 
   return (
-    <div className={`${s.prose} ${chat.row} typeset`} data-testid="viewer-markdown">
-      {parsed.map(({ block, offset }, index) => (
-        <BlockView
-          key={blockKey(origin, index, block, offset)}
-          block={block}
-          ctx={{ messageId: origin, streaming: false, baseDir: baseDir || undefined }}
-        />
-      ))}
-    </div>
+    <ReferenceHost cwd={baseDir || undefined}>
+      <div className={`${s.prose} ${chat.row} typeset`} data-testid="viewer-markdown">
+        {parsed.map(({ block, offset }, index) => (
+          <BlockView
+            key={blockKey(origin, index, block, offset)}
+            block={block}
+            ctx={{ messageId: origin, streaming: false, baseDir: baseDir || undefined }}
+          />
+        ))}
+      </div>
+    </ReferenceHost>
   )
 }
 

@@ -10,6 +10,12 @@ import { ConfirmHost, useConfirmHub } from '../../ui/Dialog'
 import { useExposeStore } from '../store'
 import { openSessionIds } from './__fixtures__/open-sessions'
 import { useWorkbenchStore } from '../../workbench/store'
+import { useSessionGroupsStore } from '../../content/session-groups'
+import { CENTER_REGION } from '../../workbench/regions'
+import { makeLeaf } from '../../workbench/tree'
+import { pairRefOf } from '../../content/kinds/pair-ref'
+import { sessionRefOf } from '../../content/session-ref'
+import { pairContentKind } from '../../content/kinds/pair'
 import { initialExposeState } from '../transitions'
 import { togglePinAndAnnounce } from './pin-announce'
 import { FocusDispatchHarness } from '../../test/focus-harness'
@@ -52,6 +58,7 @@ beforeEach(() => {
   useExposeStore.setState({ ...initialExposeState, view: { mode: 'overview' } })
   // W5-b:「进了哪条会话」落在树上,所以每条用例都从一棵干净的树起步。
   useWorkbenchStore.getState().reset()
+  useSessionGroupsStore.setState({ groups: [] })
 })
 
 afterEach(() => {
@@ -142,6 +149,46 @@ function stubPort(
 }
 
 describe('树的角色与结构', () => {
+  it('多叶分屏的两条 session 在旧列表里合成一个左右分开的 item', () => {
+    const tree = {
+      kind: 'split' as const,
+      id: 'split-center',
+      dir: 'row' as const,
+      ratio: 50,
+      a: makeLeaf('left', [sessionRefOf('os-provider')]),
+      b: makeLeaf('right', [sessionRefOf('os-compact')]),
+    }
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: tree },
+      hidden: [],
+      focusLeafId: 'left',
+    })
+    render(<ExposeView />)
+    expect(rows()).toContain('os-provider')
+    expect(rows()).not.toContain('os-compact')
+    const text = screen.getByTestId('session-row-os-provider').textContent ?? ''
+    expect(text).toContain('重构 provider 抽象')
+    expect(text).toContain('上下文压缩早触发排查')
+  })
+
+  it('分屏的两条会话在旧列表里只占一行,行上写着两个名字(2026-11-17)', () => {
+    // 真的那一种自己注册(模块级副作用);列表只读它的 `composite.parts`。
+    void pairContentKind
+    const pair = pairRefOf({ kind: 'session', key: 'os-provider' }, { kind: 'session', key: 'os-compact' })
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: makeLeaf('leaf-pair', [pair], 0) },
+      hidden: [],
+      focusLeafId: 'leaf-pair',
+    })
+    render(<ExposeView />)
+    // 两格只占左格那一行;右格不再单独出现。
+    expect(rows()).toContain('os-provider')
+    expect(rows()).not.toContain('os-compact')
+    const text = screen.getByTestId('session-row-os-provider').textContent ?? ''
+    expect(text).toContain('重构 provider 抽象')
+    expect(text).toContain('上下文压缩早触发排查')
+  })
+
   it('容器是 tree、有名字、是**唯一**那个 Tab 位;行谁都不可聚焦', () => {
     render(<ExposeView />)
     expect(tree().getAttribute('role')).toBe('tree')

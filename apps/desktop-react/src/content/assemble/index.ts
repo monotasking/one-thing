@@ -6,7 +6,7 @@ import type { SegmentModel } from '../model/segments'
 import '../segments'
 import { claimSegment, segmentDefForNode } from '../segments/registry'
 import { anchorMessage } from './anchor'
-import { groupNodes } from './group'
+import { endsWithThinking, groupNodes, holdsLastNode } from './group'
 
 /**
  * 装配管线 —— **一条消息 → 一串段**(§2)。
@@ -135,9 +135,14 @@ function runPipeline(message: ProjectedMessage): SegmentModel[] {
    * 下标由这里算、经 `ProduceCtx.isLast` 递给每一个 `produce`:「序列上最后一件」是
    * **序列**的事实,只有循环看得见整条序列;读不读它是那一型自己的事。
    */
-  const nodes = groupNodes(anchorMessage(message))
+  const anchored = anchorMessage(message)
+  const lastAnchored = anchored[anchored.length - 1]
+  const nodes = groupNodes(anchored)
   // 这条消息还在不在流 —— 一条消息一个值,循环外算一次,逐节点递同一个。
   const live = message.isStreaming === true
+  // working group 的头行要知道「此刻是不是真的在思考」:还在流,且最后一件是 reasoning。
+  // 与思考段自己的 `thinking` 判据同源,不另造一条。
+  const thinking = live && endsWithThinking(anchored)
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index]
     const segment = segmentDefForNode(node).produce(node, {
@@ -148,7 +153,8 @@ function runPipeline(message: ProjectedMessage): SegmentModel[] {
        */
       id: `${message.id}#${segments.length}`,
       live,
-      isLast: index === nodes.length - 1,
+      isLast: holdsLastNode(node, lastAnchored),
+      thinking,
     })
     if (segment) segments.push(segment)
   }

@@ -1,7 +1,5 @@
-import { useTocStore } from '../toc/store'
 import { useStageStore } from '../stage/store'
 import { summonStageItem } from '../stage/open-item'
-import { useExposeStore } from '../expose/store'
 import { useWorkspacePalette } from '../workspace/components/palette-hub'
 import { useWorkspaceStore } from '../workspace/store'
 import { focusLeafOf, useWorkbenchStore } from '../workbench/store'
@@ -31,10 +29,9 @@ import type { CommandId } from './types'
  *
  * ── 「取动作而不是订阅」在这里从口径变成了结构 ────────────────────────────
  * 原来那张表里已经有五条写着「取动作而不是订阅」(`session.new` / 工作区序号 /
- * `toc.toggle` / 全屏 / 换序),另外四条(`shelf.*` / `toc.toggle` 的开关本体 /
- * `agent.menu` / `workspace.palette`)是订阅来的 —— 而它们订阅的**全都是普通
- * zustand store 上的 action**(`useStageStore` / `useTocStore` /
- * `useWorkspacePalette`,后两只各是一个布尔的家)。`getState()` 一样拿得到,而且
+ * 全屏 / 换序),另外几条(`shelf.*` / `agent.menu` / `workspace.palette`)是
+ * 订阅来的 —— 而它们订阅的**全都是普通 zustand store 上的 action**
+ * (`useStageStore` / `useWorkspacePalette`,后者是一个布尔的家)。`getState()` 一样拿得到,而且
  * 拿到的引用是稳的。所以**这一批一条都没有留在 hook 里**:
  *
  *   `HOOK_ONLY_COMMANDS` = 空。
@@ -50,8 +47,8 @@ import type { CommandId } from './types'
 /**
  * **还留在 `useKeymapCommandRunner` 里跑的命令**(拿不到脱离 React 的动作口)。
  *
- * 今天是空的 —— 四条曾经靠订阅拿动作的命令(`shelf.*` / `toc.toggle` /
- * `agent.menu` / `workspace.palette`)背后都是普通 zustand store,`getState()`
+ * 今天是空的 —— 曾经靠订阅拿动作的命令(`shelf.*` / `agent.menu` /
+ * `workspace.palette`)背后都是普通 zustand store,`getState()`
  * 一样拿得到。留着这一格是为了**让「有例外」这件事有个说得出名字的地方**:
  * 空表和「没有这回事」在测试里不是一件事。
  */
@@ -117,14 +114,6 @@ export function runShellCommand(id: string): boolean {
   const shelfSide = shelfSideOfCommand(id)
   if (shelfSide) {
     useStageStore.getState().toggleShelfCollapsed(shelfSide)
-    return true
-  }
-  if (id === 'toc.toggle') {
-    /*
-     * 目录的展开态按会话记(W5-a),所以这条全局键得说清楚是**哪一条**的目录。
-     * 当前会话由投影当场读,不缓存一份 —— 缓存了就会在换会话之后开错那一条的目录。
-     */
-    useTocStore.getState().togglePanel(useExposeStore.getState().currentSessionId)
     return true
   }
   // 同上:只开面板,切到哪个工作区是面板里那一下 ↵。

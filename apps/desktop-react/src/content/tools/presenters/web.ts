@@ -29,6 +29,9 @@ export const webPresenter: ToolPresenter = {
     const count = resultCount(call)
     return baseToolRow(call, {
       icon: 'Globe',
+      workingLabel: { key: 'chat.tool.working.web' },
+      workingCountLabel: { key: 'chat.tool.count.web' },
+      workingSummaryLabel: { one: 'chat.tool.summary.web.one', many: 'chat.tool.summary.web.many' },
       ...(label ? { name: truncate(label, 64), title: url ?? query } : {}),
       ...(count !== undefined && call.status === 'completed'
         ? { outcome: { key: 'chat.tool.results', vars: { n: count } } as const }
@@ -54,11 +57,39 @@ export const webPresenter: ToolPresenter = {
   },
 
   detail: (call) => {
+    const items = sourceItemsOf(call)
+    if (items.length > 0) return [{ kind: 'sources', items }]
     const source = toolOutputText(call)
-    // 结果摘要是**已经排好版的纯文本**(工具自己拼的列表),不是任何一门语言 ——
-    // 所以 lang 为空:高亮它只会把标题染成关键字色。
+    // 没有结构化来源时退到工具自己的文本;有来源就画来源清单。
     return source === undefined ? [] : [{ kind: 'code', lang: null, source, closed: true }]
   },
+}
+
+function sourceItemsOf(call: ProjectedToolCall): { title: string; url: string; domain?: string }[] {
+  const details = toolDetails(call)
+  if (!details) return []
+  const raw: unknown[] = []
+  for (const key of ['results', 'pages']) {
+    const value = details[key]
+    if (Array.isArray(value)) raw.push(...value)
+  }
+  for (const value of Array.isArray(details.searches) ? details.searches : []) {
+    if (value && typeof value === 'object' && Array.isArray((value as { results?: unknown[] }).results)) {
+      raw.push(...(value as { results: unknown[] }).results)
+    }
+  }
+  const out: { title: string; url: string; domain?: string }[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as { title?: unknown; url?: unknown; source?: unknown }
+    if (typeof row.url !== 'string' || !row.url || seen.has(row.url)) continue
+    seen.add(row.url)
+    const title = typeof row.title === 'string' && row.title ? row.title : row.url
+    const domain = domainOf(row.url) ?? (typeof row.source === 'string' ? row.source : undefined)
+    out.push({ title, url: row.url, ...(domain ? { domain } : {}) })
+  }
+  return out
 }
 
 /** 结果条数:工具自己写的那几种数组,认哪个算哪个;都没有就没有。 */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { appendable, type SessionEnvironment, type ToolCallBefore, type TurnBlock } from '@onething/contract/stages'
-import { createManualClock } from '@onething/backend-next/clock'
-import { noopLogger } from '@onething/backend-next/logging'
+import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
+import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransformError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
 
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
@@ -204,5 +204,77 @@ describe('ExtensionHost.observe', () => {
     expect(seen).toEqual([])
     await h.settled()
     expect(seen).toEqual(['a:r1', 'a:r2'])
+  })
+})
+
+describe('ExtensionHost 计时', () => {
+  const turnSetup = () => ({ runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() })
+  const settle = (runId: string) => ({ runId, outcome: 'completed' as const, lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 })
+
+  function timedHost(definitions: ExtensionDefinition[], clock: ManualClock) {
+    const lines: Array<{ level: string; msg: string; [key: string]: unknown }> = []
+    const h = new ExtensionHost({ clock, log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line)) }) })
+    h.load(definitions, 'builtin')
+    const slow = () => lines.filter((line) => line.msg === 'extension slow').map(({ ext, surface, ms, budgetMs, waitMs, sessionId, runId }) => ({ ext, surface, ms, budgetMs, waitMs, sessionId, runId }))
+    return { h, slow }
+  }
+
+  it('transform 每次都计时;达到预算一半的记一条 extension slow,不到的不记;超预算的记次数但不另记慢', async () => {
+    const clock = createManualClock()
+    const { h, slow } = timedHost([
+      ext('quick', (api) => { api.stages.transform('turnSetup', () => { clock.advance(10); return undefined }) }),
+      ext('heavy', (api) => { api.stages.transform('turnSetup', () => { clock.advance(1_500); return undefined }) }),
+      ext('stuck', (api) => { api.stages.transform('turnSetup', () => new Promise(() => {})) }),
+    ], clock)
+    await h.activateAll()
+    const pending = h.transform('turnSetup', turnSetup(), ctx())
+    await new Promise((resolve) => setImmediate(resolve))
+    clock.advance(2_000)
+    await pending
+    const rows = h.timingRows()
+    expect(rows.map(({ id, surface, calls, totalMs, overBudget, budgetMs, waitTotalMs }) => ({ id, surface, calls, totalMs, overBudget, budgetMs, waitTotalMs }))).toEqual([
+      { id: 'stuck', surface: 'transform:turnSetup', calls: 1, totalMs: 2_000, overBudget: 1, budgetMs: 2_000, waitTotalMs: null },
+      { id: 'heavy', surface: 'transform:turnSetup', calls: 1, totalMs: 1_500, overBudget: 0, budgetMs: 2_000, waitTotalMs: null },
+      { id: 'quick', surface: 'transform:turnSetup', calls: 1, totalMs: 10, overBudget: 0, budgetMs: 2_000, waitTotalMs: null },
+    ])
+    expect(slow()).toEqual([{ ext: 'heavy', surface: 'transform:turnSetup', ms: 1_500, budgetMs: 2_000, waitMs: null, sessionId: 's', runId: 'r' }])
+  })
+
+  it('environment 的同步变换也计时:到 25ms 记慢,超 50ms 只记超预算', async () => {
+    const clock = createManualClock()
+    const { h, slow } = timedHost([
+      ext('warm', (api) => { api.stages.transform('environment', () => { clock.advance(30); return undefined }) }),
+      ext('hot', (api) => { api.stages.transform('environment', () => { clock.advance(51); return undefined }) }),
+    ], clock)
+    await h.activateAll()
+    h.transformSync('environment', environment(), ctx())
+    expect(h.timingRows().map(({ id, totalMs, overBudget }) => ({ id, totalMs, overBudget }))).toEqual([
+      { id: 'hot', totalMs: 51, overBudget: 1 },
+      { id: 'warm', totalMs: 30, overBudget: 0 },
+    ])
+    expect(slow().map(({ ext, ms }) => ({ ext, ms }))).toEqual([{ ext: 'warm', ms: 30 }])
+  })
+
+  it('observe 记执行耗时与排队等待:同一只扩展连着两次,第二次等的就是第一次跑的时长', async () => {
+    const clock = createManualClock()
+    const { h, slow } = timedHost([
+      ext('busy', (api) => { api.stages.observe('settle', async () => { clock.advance(3_000) }) }),
+    ], clock)
+    await h.activateAll()
+    h.observe('settle', settle('r1'), ctx())
+    h.observe('settle', settle('r2'), ctx())
+    await h.settled()
+    expect(h.timingRows()).toEqual([
+      { id: 'busy', surface: 'observe:settle', budgetMs: 5_000, calls: 2, totalMs: 6_000, maxMs: 3_000, lastMs: 3_000, overBudget: 0, waitTotalMs: 3_000, waitMaxMs: 3_000 },
+    ])
+    expect(slow().map(({ ext, ms, waitMs }) => ({ ext, ms, waitMs }))).toEqual([{ ext: 'busy', ms: 3_000, waitMs: 0 }, { ext: 'busy', ms: 3_000, waitMs: 3_000 }])
+  })
+
+  it('熔断中被跳过的调用不计时', async () => {
+    const clock = createManualClock()
+    const { h } = timedHost([ext('flaky', (api) => { api.stages.transform('turnSetup', () => { throw new Error('boom') }) })], clock)
+    await h.activateAll()
+    for (let i = 0; i < 5; i++) await h.transform('turnSetup', turnSetup(), ctx())
+    expect(h.timingRows().map(({ id, calls }) => ({ id, calls }))).toEqual([{ id: 'flaky', calls: 3 }])
   })
 })

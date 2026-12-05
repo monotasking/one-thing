@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>组件提升七步</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root {
+  --page: #faf9f7;
+  --ink: #2b2a26;
+  --ink-2: #5f5d56;
+  --ink-3: #8a877e;
+  --rule: #e6e4de;
+  --chip-on: #ece9f5;
+  --chip-on-ink: #4f4473;
+  --chip-on-line: #b9b0d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1d1c1a;
+    --ink: #ecebe7;
+    --ink-2: #c3c0b8;
+    --ink-3: #9a978e;
+    --rule: #3a3833;
+    --chip-on: #3a3450;
+    --chip-on-ink: #e3ddf7;
+    --chip-on-line: #6d6390;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: 'Schibsted Grotesk', system-ui, -apple-system, 'PingFang SC', sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+}
+main { max-width: 760px; margin: 0 auto; padding: 48px 16px 96px; }
+h1 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.3; }
+h2 { margin: 48px 0 12px; font-size: 18px; font-weight: 600; }
+.lede { margin: 8px 0 28px; color: var(--ink-2); }
+.ui-btn {
+  font: inherit; font-size: 13px; color: var(--ink); background: transparent;
+  border: 1px solid var(--rule); border-radius: 8px; padding: 4px 10px; cursor: pointer;
+}
+.ui-btn:hover { border-color: var(--ink-3); }
+.ctl { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.chips .ui-btn[aria-pressed='true'] { background: var(--chip-on); color: var(--chip-on-ink); border-color: var(--chip-on-line); }
+.cap { margin: 0; font-size: 16px; font-weight: 500; }
+.look { margin: 2px 0 12px; color: var(--ink-2); font-size: 14px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0 0 14px; font-size: 13px; color: var(--ink-2); }
+.tools label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.why { margin: 18px 0 0; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; }
+.why p { margin: 0 0 8px; }
+.why p:last-child { margin: 0; }
+.why .k { color: var(--ink-3); font-size: 13px; margin-right: 6px; }
+ol.method { padding-left: 22px; margin: 0; }
+ol.method li { margin: 0 0 10px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+.stage {
+  --canvas: #f5f4f1; --panel: #fff; --line: #e6e4de; --line2: #d3d0c7;
+  --t1: #2b2a26; --t2: #5f5d56; --t3: #8a877e;
+  --acc: #7c6fa0; --dan: #c4483d;
+  --hov: rgba(43, 42, 38, .06); --act: rgba(43, 42, 38, .1);
+  position: relative; background: var(--canvas); border-radius: 12px; padding: 20px;
+  color: var(--t1); display: grid; gap: 18px; line-height: 1.4;
+}
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; max-width: 400px; }
+.frow { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; font-size: 14px; }
+.flab { color: var(--t3); }
+.inp, .sel {
+  display: flex; align-items: center; gap: 8px; height: var(--h); padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-in); background: var(--panel); box-shadow: var(--sh-ctl);
+  font: inherit; font-size: var(--in-fs); color: var(--t1);
+  transition: height .2s, border-radius .2s, box-shadow .2s;
+}
+.inp input { all: unset; flex: 1; min-width: 0; font: inherit; color: inherit; }
+.sel { justify-content: space-between; cursor: pointer; width: 100%; }
+.ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.inp .ico, .sel .ico { color: var(--t3); }
+.foot { display: flex; justify-content: flex-end; gap: 8px; }
+.ladder { display: flex; flex-wrap: wrap; gap: 8px; }
+.b {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px;
+  height: var(--h); padding: 0 var(--px); border: 1px solid transparent; border-radius: var(--r-btn);
+  font-family: inherit; font-size: var(--fs); font-weight: var(--fw); cursor: pointer; color: var(--t2);
+  transition: background-color .12s, border-color .12s, box-shadow .2s, height .2s, padding .2s, border-radius .2s, font-size .2s;
+}
+.b:disabled { opacity: var(--dis); cursor: default; }
+.v-primary { background: var(--acc); color: #fff; }
+.v-primary:hover:not(:disabled) { background: var(--acc-hover); }
+.v-secondary, .v-outline, .v-ghost, .v-danger { border-color: var(--line); }
+.v-danger { color: var(--dan); }
+.v-secondary:hover:not(:disabled), .v-outline:hover:not(:disabled), .v-ghost:hover:not(:disabled) { background: var(--hov); border-color: var(--line2); }
+.v-danger:hover:not(:disabled) { background: var(--hov); border-color: var(--dan); }
+[data-ladder] .v-secondary { border-color: transparent; background: var(--hov); color: var(--t1); }
+[data-ladder] .v-secondary:hover:not(:disabled) { background: var(--act); border-color: transparent; }
+[data-ladder] .v-outline { background: var(--panel); color: var(--t1); box-shadow: var(--sh-ctl); }
+[data-ladder] .v-outline:hover:not(:disabled) { background: #f2f1ed; border-color: var(--line); }
+[data-ladder] .v-ghost { border-color: transparent; color: var(--t1); }
+[data-ladder] .v-ghost:hover:not(:disabled) { background: var(--hov); border-color: transparent; }
+[data-ladder] .v-danger { background: var(--dan); border-color: transparent; color: #fff; }
+[data-ladder] .v-danger:hover:not(:disabled) { background: var(--dan-hover); border-color: transparent; }
+.menuwrap { position: relative; min-height: 232px; }
+.menu {
+  position: absolute; top: calc(var(--h) + 6px); left: 0; min-width: 200px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--sh-menu);
+  display: grid; transform-origin: top left; transition: border-radius .2s, box-shadow .2s;
+}
+.mi { all: unset; display: flex; align-items: center; gap: 8px; height: var(--item-h); padding: 0 8px; border-radius: var(--r-item); font-size: var(--menu-fs); color: var(--t1); cursor: pointer; }
+.mi:hover { background: var(--hov); }
+.mi .ico { color: var(--t3); }
+.mi.red, .mi.red .ico { color: var(--dan); }
+.msep { height: 1px; background: var(--line); margin: 4px -4px; }
+.tag {
+  position: absolute; z-index: 5; font: 11px/1.4 ui-monospace, Menlo, monospace;
+  background: #2b2a26; color: #fff; padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none;
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>一个组件是怎么变好的</h1>
+  <p class="lede">同一组按钮、输入框、下拉和菜单,从我们现在的样子出发,一次加一条规则。规则是累加的:第 3 步包含第 1、2 步。配色是我们默认主题的近似值,字体是我们在用的 Schibsted Grotesk。</p>
+
+  <div class="ctl">
+    <button class="ui-btn" id="prev" aria-label="上一步">←</button>
+    <div class="chips" id="chips"></div>
+    <button class="ui-btn" id="next" aria-label="下一步">→</button>
+  </div>
+  <p class="cap" id="cap"></p>
+  <p class="look" id="look"></p>
+  <div class="tools">
+    <button class="ui-btn" id="hold">按住看原来</button>
+    <label><input type="checkbox" id="measure"> 标注尺寸</label>
+    <span>鼠标放到按钮上能看悬停,点「更多操作」能开合菜单</span>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="panel">
+      <div class="frow"><span class="flab">名称</span><div class="inp" data-m="输入框"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input value="周报整理" aria-label="名称"></div></div>
+      <div class="frow"><span class="flab">模型</span><button class="sel" data-m="下拉">deepseek-chat<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      <div class="foot"><button class="b v-secondary">取消</button><button class="b v-primary" data-m="按钮">保存</button></div>
+    </div>
+    <div class="ladder">
+      <button class="b v-primary">发送</button>
+      <button class="b v-secondary">导出</button>
+      <button class="b v-outline">复制</button>
+      <button class="b v-ghost">更多</button>
+      <button class="b v-danger">删除</button>
+      <button class="b v-outline" disabled>禁用</button>
+    </div>
+    <div class="menuwrap">
+      <button class="b v-outline" id="mbtn">更多操作 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu" id="menu" role="menu" data-m="菜单">
+        <button class="mi" role="menuitem"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2 2 0 0 1 2.8 2.8L7.5 18.1 3 19.5l1.4-4.5Z"/></svg>重命名</button>
+        <button class="mi" role="menuitem"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制链接</button>
+        <button class="mi" role="menuitem"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l-1 7 4 3v2H6v-2l4-3Z"/></svg>置顶</button>
+        <div class="msep" role="separator"></div>
+        <button class="mi red" role="menuitem"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="why" id="why"></div>
+
+  <h2>换到别的组件上也一样:五步方法</h2>
+  <ol class="method">
+    <li><strong>先量现状,不凭感觉。</strong>把高度、字号字重、圆角、阴影、每个状态的颜色一项项量出来。量完问题会自己冒出来,比如按钮 13 号、菜单 13.5 号、输入框 14 号,2px 之内三个字号。</li>
+    <li><strong>找一个做得好的参照,看它背后的规则,不看具体的数。</strong>值得搬的是「所有控件共用一条尺寸梯子」这条规则,而不是「36px」这个数。数字只是规则的一个结果。</li>
+    <li><strong>一次只加一条规则,看它改变了什么。</strong>每加一条都要能指出画面哪里变好了;指不出来的那条就不要。</li>
+    <li><strong>按先后顺序加。</strong>先定尺寸和字(控件有多大),再定圆角和阴影(控件怎么从背景里分出来),然后是强调梯子(一屏里谁重谁轻),最后才是状态和动效(动起来是什么感觉)。反过来做,底下的尺寸一改,上面的就得重调。</li>
+    <li><strong>规则落成全局变量,不落在单个组件里。</strong>改的是 <code>tokens.css</code> 里的「控件高度」「控件字号」「圆角根」这类变量,所有组件跟着变。值写在每个组件自己文件里,时间一长就会各自漂开,这正是我们件库现在的样子。</li>
+  </ol>
+</main>
+<script>
+const STEPS = [
+  {
+    chip: '0 现在',
+    cap: '现在的样子',
+    look: '按钮 32 高、13 号粗字、圆角 6;输入框圆角 8;菜单面板圆角 10、一大团阴影;除了主按钮全是描边框。',
+    why: '第一步永远是量。勾上「标注尺寸」,把每个件的高、字、圆角读出来,写在纸上。你会发现很多数彼此差一点点:差一点点最难受,因为眼睛能感觉到不齐,又说不出哪里不齐。',
+    bad: '不量就改,只能凭感觉一个个调,调完一个件又和旁边的件对不上。',
+    set: {},
+  },
+  {
+    chip: '1 尺寸',
+    cap: '一条尺寸梯子:控件高 32 → 36,按钮左右留白 12 → 16',
+    look: '看按钮和输入框:同一行等高,留白跟着高度一起变大,不再挤。',
+    why: '控件高度决定点击目标的大小和画面的呼吸感。所有控件共用 32 / 36 / 40 三档,同一行里自然等高、底边对齐。36 是鼠标点得舒服又不浪费地方的默认档;左右留白要跟着高度一起涨,字和边框之间才不挤。',
+    bad: '按钮 32、输入框 28、下拉 36 放在同一行,底边高低错落,像三个不同产品拼在一起。',
+    set: { h: 36, px: 16 },
+  },
+  {
+    chip: '2 字',
+    cap: '控件只用一档字:13 号粗 600 → 14 号中等 500,菜单项 13.5 → 14',
+    look: '看按钮上的字:小而粗显得紧,换成和正文同一档、粗细适中,就松下来了。',
+    why: '控件上的字是标签,不是标题,它和正文同一档就不会喧宾夺主。字号小又加粗,笔画会挤在一起,中文尤其明显;中等粗细(500)已经足够和正文区分。字号的种类越少,层级越清楚。',
+    bad: '13、13.5、14、15 四个字号挨着用,眼睛分不出谁更重要,只觉得「有点乱」。',
+    set: { fs: 14, fw: 500, menuFs: 14, itemH: 32 },
+  },
+  {
+    chip: '3 圆角',
+    cap: '圆角同一个根:按钮 6 → 8 与输入框一致,菜单面板 10 → 8,菜单项 6',
+    look: '看按钮和输入框并排时的角,再看菜单:外框比里面的项圆一点点,像同心圆。',
+    why: '圆角是形状语言。从一个根推出几档(项 6、控件 8、对话框 10),同一类东西用同一个角。外面的框比里面的东西略圆,内外看起来是同心的;反过来,里面的件会显得要撑破外框。',
+    bad: '按钮 6、输入框 8 并排,两个角明显不一样;菜单面板 10 套着 6 的菜单项,中间空出的弧度不均匀。',
+    set: { rBtn: 8, rPanel: 8 },
+  },
+  {
+    chip: '4 阴影',
+    cap: '三档阴影:控件 无 → 极轻一层,菜单 大团光晕 → 紧贴的两层',
+    look: '看描边按钮和输入框的底边多了一丝影子;菜单的影子收紧了,边缘变干净。',
+    why: '阴影回答的是「这个东西离页面有多高」。控件只高一点点,用极轻的一层;菜单浮在上面,中等;对话框最高,最重。用两层(一层贴着边、一层稍散),并把扩散设成负数,影子收在物体正下方,不往两侧漫,边缘就干净。只靠描边的话,所有东西都在同一个平面上,分不出哪个能点。',
+    bad: '菜单用 24px 模糊、14% 的一大团阴影,像蒙了一层雾;按钮全靠 1px 线,整屏看起来像一张表格。',
+    set: { shCtl: '0 1px 2px rgba(43,42,38,.05)', shMenu: '0 4px 6px -1px rgba(43,42,38,.1), 0 2px 4px -2px rgba(43,42,38,.1)' },
+  },
+  {
+    chip: '5 梯子',
+    cap: '强调梯子:主 > 次要(浅灰实底)> 描边(白底细线)> 幽灵(平时没有框)',
+    look: '看第二行:不再是一排描边小框,谁重谁轻一眼分得出;删除改成了实底红。',
+    why: '一屏只有一个最重要的动作,其余按重要程度往下排:强调色实底 > 浅灰实底 > 白底描边 > 平时隐形。越常用、越次要的动作越安静,眼睛才知道先看哪里。删除用实底红,是因为它需要被一眼认出来,不是因为它重要。',
+    bad: '除了主按钮都是描边框:导出、复制、更多、删除一样重,只能靠读字来分辨。这就是截图里「满屏描边」的来源。',
+    set: { ladder: true },
+  },
+  {
+    chip: '6 状态',
+    cap: '状态统一算:悬停 = 原色的 90%,禁用 = 整体 50%',
+    look: '把鼠标放到「保存」「删除」「导出」上:变化方式是一样的,不是各挑各的颜色。',
+    why: '悬停、按下、禁用这些状态,如果每个组件各挑颜色,整体就不像一套东西。用同一种变换(原色的 90%、整体 50%),以后任何新组件只要说出自己的原色,状态就自动是对的。',
+    bad: '主按钮悬停变成深紫,幽灵按钮悬停加底又加深边框,禁用这里 0.45、那里 0.5:单看都行,放在一起就不统一。',
+    set: { accHover: 'color-mix(in oklab, #7c6fa0 90%, #fff)', danHover: 'color-mix(in oklab, #c4483d 90%, #fff)', dis: 0.5 },
+  },
+  {
+    chip: '7 动效',
+    cap: '进场交代方向:菜单只淡入 → 从按钮方向滑出 8px、从 95% 放大',
+    look: '点「更多操作」开合几次:菜单像是从按钮里长出来的。',
+    why: '浮层出现的那一下,眼睛需要知道它从哪来。从触发它的按钮那一侧滑出一点、从 95% 放大到 100%,就讲清了「它属于这个按钮」。幅度要小(8px、5%)、时间要短(150ms),否则就成了表演。',
+    bad: '只淡入:菜单像凭空出现在那里;幅度太大、太慢:每次开菜单都得等它演完。',
+    set: { motion: true },
+  },
+]
+const BASE = { h: 32, px: 12, fs: 13, fw: 600, inFs: 14, menuFs: 13.5, itemH: 30, rBtn: 6, rIn: 8, rPanel: 10, rItem: 6, shCtl: 'none', shMenu: '0 8px 24px rgba(43,42,38,.14)', ladder: false, accHover: '#695d8b', danHover: '#c4483d', dis: 0.45, motion: false }
+const stage = document.getElementById('stage')
+const menu = document.getElementById('menu')
+const box = document.getElementById('measure')
+let step = 0
+let shown = 0
+let menuOpen = true
+const conf = (n) => STEPS.slice(0, n + 1).reduce((acc, s) => Object.assign(acc, s.set), { ...BASE })
+function paint(n) {
+  const c = conf(n)
+  const vars = {
+    '--h': c.h + 'px', '--px': c.px + 'px', '--fs': c.fs + 'px', '--fw': c.fw, '--in-fs': c.inFs + 'px',
+    '--menu-fs': c.menuFs + 'px', '--item-h': c.itemH + 'px', '--r-btn': c.rBtn + 'px', '--r-in': c.rIn + 'px',
+    '--r-panel': c.rPanel + 'px', '--r-item': c.rItem + 'px', '--sh-ctl': c.shCtl, '--sh-menu': c.shMenu,
+    '--acc-hover': c.accHover, '--dan-hover': c.danHover, '--dis': c.dis,
+  }
+  for (const k in vars) stage.style.setProperty(k, vars[k])
+  if (c.ladder) stage.setAttribute('data-ladder', '')
+  else stage.removeAttribute('data-ladder')
+  shown = n
+  setTimeout(measure, 230)
+}
+function playMenu() {
+  const motion = conf(shown).motion
+  menu.animate(
+    motion ? [{ opacity: 0, transform: 'translateY(-8px) scale(.95)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }],
+    { duration: motion ? 150 : 140, easing: 'cubic-bezier(0,0,.2,1)' },
+  )
+}
+function go(n) {
+  step = Math.max(0, Math.min(STEPS.length - 1, n))
+  const s = STEPS[step]
+  document.getElementById('cap').textContent = s.cap
+  document.getElementById('look').textContent = s.look
+  document.getElementById('why').innerHTML = ''
+  for (const [k, text] of [['为什么', s.why], ['做错了会怎样', s.bad]]) {
+    const p = document.createElement('p')
+    const tag = document.createElement('span')
+    tag.className = 'k'
+    tag.textContent = k
+    p.append(tag, text)
+    document.getElementById('why').append(p)
+  }
+  document.querySelectorAll('#chips .ui-btn').forEach((b, i) => b.setAttribute('aria-pressed', String(i === step)))
+  paint(step)
+  if (step === STEPS.length - 1 && menuOpen) playMenu()
+}
+function measure() {
+  stage.querySelectorAll('.tag').forEach((t) => t.remove())
+  if (!box.checked) return
+  const s = stage.getBoundingClientRect()
+  stage.querySelectorAll('[data-m]').forEach((el) => {
+    if (el === menu && !menuOpen) return
+    const r = el.getBoundingClientRect()
+    const cs = getComputedStyle(el)
+    const t = document.createElement('span')
+    t.className = 'tag'
+    const radius = parseFloat(cs.borderTopLeftRadius)
+    const font = Math.round(parseFloat(cs.fontSize) * 10) / 10
+    t.textContent = el === menu
+      ? `菜单 · 圆角 ${radius}`
+      : `${el.dataset.m} · 高 ${Math.round(r.height)} · 字 ${font}${el.classList.contains('b') ? '/' + cs.fontWeight : ''} · 圆角 ${radius}`
+    t.style.left = (el === menu ? r.right - s.left + 8 : r.left - s.left) + 'px'
+    t.style.top = (el === menu ? r.top - s.top : r.bottom - s.top + 3) + 'px'
+    stage.appendChild(t)
+  })
+}
+const chips = document.getElementById('chips')
+STEPS.forEach((s, i) => {
+  const b = document.createElement('button')
+  b.className = 'ui-btn'
+  b.textContent = s.chip
+  b.onclick = () => go(i)
+  chips.appendChild(b)
+})
+document.getElementById('prev').onclick = () => go(step - 1)
+document.getElementById('next').onclick = () => go(step + 1)
+const hold = document.getElementById('hold')
+hold.addEventListener('pointerdown', () => paint(0))
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) hold.addEventListener(ev, () => { if (shown !== step) paint(step) })
+document.getElementById('mbtn').onclick = () => {
+  menuOpen = !menuOpen
+  menu.style.visibility = menuOpen ? 'visible' : 'hidden'
+  if (menuOpen) playMenu()
+  measure()
+}
+box.onchange = measure
+window.addEventListener('resize', measure)
+document.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') return
+  if (e.key === 'ArrowRight') go(step + 1)
+  if (e.key === 'ArrowLeft') go(step - 1)
+})
+go(0)
+</script>
+</body>
+</html>

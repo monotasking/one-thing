@@ -28,6 +28,7 @@
 | | S2-b | T11 定时、T9 固定流程(带人工确认),用 Job 写;T6 goal 与 T8 委派不做(10-18 退役,U31 / U30)(**已做,10-18**) | 2 | |
 | | S2-c | `branch` 原语 + T10 分叉对比(**已做,10-18**) | 2 | |
 | | S2-d | 成绩表更新、核心封板(核心入口导出的 class 数与行数记档)(**已做,10-18**) | 0.5 | ★ 用户审第二次(待) |
+| | S2-e | 核心原语:无会话 run(`api.sessions.runOneShot`),deep-search 扩展消费(**11-25 用户拍 A**) | 0.5 | ★ 已拍 |
 | S3 长功能 | S3-1 | 日用必需:另两只协议类、用户常用的几家服务商、凭证池与钥匙串、MCP、用量 | 10 | |
 | | S3-2 | 外部 agent 与事件:ACP、微信事件源 + 路由 workflow、YAML 装载器、`user` / `dev` 档与第三方加载 | 7 | |
 | | S3-3 | 检索索引、笔记、接入目录、技能(**10-18 用户拍定先不做**;10-23 U46:检索索引不做,搜索收窄成聊天内查找与列表挑选;笔记按 `notes.md` 重做;**P-1 列表挑选 10-23 已做**:核心加 `pick/`(匹配与读法包登记表,封板后第一个新核心目录,基线随它重写)+ 扩展 `pinyin` + `session.list` 的 `query`,正本 `picking.md`) | 6 | |
@@ -197,6 +198,8 @@
 - **S2-d**(0.5 天)成绩表更新;核心封板:`scripts/next-gate/core-size.mjs` 数核心入口导出的 class 与核心行数记档,`core:gate` 零命中。★ 用户审第二次:只看核心目录与成绩表。此后 S3 每一笔都在 `extensions/<id>/`。
 
 > **状态:S2-d 已做(10-18,0295be165)**:成绩表 53dd6e4d6(15 题:T1–T5、T7、T9–T15,T6 / T8 退役);`core-size` 门进 `next:gate`(八道),基线 = S2 末:15 个核心目录、50 只 class、核心 7558 行(含核心契约 1475 行);多目录 / 多 class / 行数超 1.2 倍(总 1.1 倍)红。**S2 全部已做**,完成标志在冒烟 ⑧ 命中。★ 用户审第二次待做:看 `packages/backend-next/{job,inbox,session}/` 与 `docs/audit/extension-scorecard-2026-10.md`、`docs/audit/core-size-baseline-2026-10.json`。
+
+> **追加(2026-11-25,S2-e,用户拍 A)**:核心增加原语 `api.sessions.runOneShot` —— 复用 `Run` / `localExecutor` / 工具与权限，但用 `OneShotRecorder`（内存账本）与内存 blob，不建会话、不落盘、不跑真会话的 settle 观察者。`deep-search` 扩展改为消费它，不再建研究子会话。这一笔属于「通用原语」，不是能力；核心行数因此上涨（`extension`、`session` 与总行数三格），按本排期重写 `docs/audit/core-size-baseline-2026-10.json`，不加豁免。
 - S2 完成标志加一条(CLI 可跑):`run` 节点中途 `kill -9`,重启后 `onething-next job get <id> --json` 的状态是 `interrupted`,会话账本里工具只跑了一次。
 
 ## 4. S3 长功能(约 23 天 + 按需)

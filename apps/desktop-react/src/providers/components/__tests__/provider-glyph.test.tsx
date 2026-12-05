@@ -27,6 +27,8 @@ describe('ProviderGlyph', () => {
     expect(mark.classList.contains(css.mark)).toBe(true)
     // 图标地址走自定义属性进 CSS —— mask 的配方在样式表里,这里只递地址。
     expect(mark.getAttribute('style')).toContain(providerIconOf('deepseek'))
+    // 官方品牌色（数据节 --fb-provider-*），不是随主题走的 --text-*。
+    expect(box.getAttribute('style')).toContain('--fb-provider-deepseek')
   })
 
   it('没图标:回落首字母', () => {

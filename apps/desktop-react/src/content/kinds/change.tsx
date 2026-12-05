@@ -1,7 +1,9 @@
 import { registerContentKind, refId } from '../../workbench/kinds'
 import { baseNameOf } from '../../data/files-source'
-import { tabIconOf } from '../../data/file-icons'
+import { fileGlyphOf, tabIconOf } from '../../data/file-icons'
 import { ChangeFileView } from '../changes/ChangeFileView'
+import { FileGlyphMark } from '../FileGlyph'
+import { fileTabLabelOf } from '../file-tab-title'
 import { CHANGE_KIND, changePartsOf } from './change-ref'
 import type { ContentRef } from '../../workbench/kinds'
 
@@ -37,6 +39,11 @@ import type { ContentRef } from '../../workbench/kinds'
  *    那两族 query 里(那是缓存,不是这一格的),停在第几块随组件走;
  *  · **没有 `beforeClose`** —— 它是只读的一块面,关掉不丢任何东西。
  */
+
+function pathOfChange(ref: ContentRef): string {
+  const at = changePartsOf(ref)
+  return at ? `${at.root}/${at.path}` : ref.key
+}
 
 registerContentKind(
   {
@@ -76,6 +83,17 @@ registerContentKind(
      * 不画 `GitCompare`:那是「改动」这件事的图标,而这一格是「这个文件」。
      */
     icon: (ref: ContentRef) => tabIconOf(baseNameOf(changePartsOf(ref)?.path ?? ref.key)),
+    /*
+     * 标签上的名字与图标都按**文件**来(2026-11-25),与 `file` 那一种逐字同一套:
+     * 同名时从公共目录往下画相对路径,图标用引用 chip 那一枚类型字标。
+     */
+    tabTitle: (ref: ContentRef, open: readonly ContentRef[]) =>
+      fileTabLabelOf(pathOfChange(ref), open.filter((one) => one.kind === CHANGE_KIND).map(pathOfChange)),
+    tabIcon: (ref: ContentRef) => {
+      const path = pathOfChange(ref)
+      return <FileGlyphMark glyph={fileGlyphOf(baseNameOf(path))} size="inline" />
+    },
+    tabFull: true,
     render: (ref: ContentRef) => {
       const at = changePartsOf(ref)
       // 拆不出两段的 ref 根本不该活到这里(`exists` 在水合那一刻就剔掉了);

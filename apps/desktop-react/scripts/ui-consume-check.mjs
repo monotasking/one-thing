@@ -106,8 +106,8 @@ function waived(lines, rule, line) {
  * 「把选中位交给鼠标」的写法。判的是**改选中位**的 setter 名族。
  *
  * 刻意**不**收 `onHover` / `setHover` 这一族:一个名字里就写着 hover 的 setter,
- * 按名字说的就是一个 hover 状态,不是选中位 —— TOC 琴键(toc/PianoKeys.tsx)
- * 正是这一形:`hoverIndex` 与 `currentIndex` 本来就是两个独立状态,它合规。
+ * 按名字说的就是一个 hover 状态,不是选中位 —— `hoverIndex` 与 `currentIndex`
+ * 本来就是两个独立状态,它合规。
  * 代价是「把 setPickIndex 改名叫 onHover 再挂上去」绕得过这条 —— 那一格由
  * 规则 ①-b 兜:手写走行本身就已经违例,而收敛进的原语根本没有 hover 入口。
  */

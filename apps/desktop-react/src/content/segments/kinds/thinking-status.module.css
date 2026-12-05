@@ -1,0 +1,29 @@
+/* 思考状态行 —— 只报「在思考」,不渲染任何推理正文。 */
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--fs-body);
+  margin: var(--sp-2) 0;
+  padding-inline-start: var(--sp-1);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+  animation: thinkingPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes thinkingPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; }
+}

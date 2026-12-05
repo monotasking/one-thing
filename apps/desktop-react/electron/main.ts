@@ -454,7 +454,11 @@ function startWindowServices(window: BrowserWindow): () => Promise<void> {
       warn: (msg, fields, error) => log.warn(msg, fields, error),
     })
     shellResources = resources
-    provider.attach((refPath, event, payload) => { resources.emit(provider.spec.scheme, refPath, event, payload) })
+    provider.attach((refPath, event, payload) => {
+      resources.emit(provider.spec.scheme, refPath, event, payload)
+      // 新后端下没有壳侧资源登记;人用的那一半从同一条事实直接推给渲染层。
+      browserHost?.emitViewEvent(refPath, event, payload)
+    })
     void coreClient().then(client => client ? resources.start(client) : undefined).catch((error: unknown) => {
       log.error('subsystem startup failed', { subsystem: 'browser-shell', blocking: false }, error)
     })

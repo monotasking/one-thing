@@ -3,9 +3,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /*
- * 09-04 用户令「让它不透明」:粘顶节头要有底,行从底下滚过不许透出来。
- * 底色不是节头自己的,是它坐着的那一层宿主面(--surface-host):四个 Placement 宿主根
- * 各自声明,节头只读。jsdom 不排版,守在样式表源文本上(剥注释后判)。
+ * 09-04 用户令「让它不透明」:粘顶节头要有底,行从底下滚过不许透出来 —— 那条随
+ * 2026-10-27「节头当普通 item」一起撤了。今天钉的是:节头不画底,悬停只提字色。
+ * jsdom 不排版,守在样式表源文本上(剥注释后判)。
  */
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const read = (rel: string) => strip(readFileSync(path.join(__dirname, rel), 'utf-8'))
@@ -13,22 +13,24 @@ const block = (css: string, selector: string) => css.slice(css.indexOf(selector)
 
 /*
  * **节头改成普通 item**(2026-10-27 用户:「整个 sessions 的 item,hover 动画和 active
- * 动画都要和 session item 一样」)。
+ * 动画都要和 session item 一样」),**悬停只提字色**(2026-11-28 用户:「sessions 的
+ * group 不要 hover,只文字有一个高亮效果」)。
  *
- * 从前这一节钉的是「粘顶 + 不透明底 + hover 时叠一层膜」:粘顶的不透明底会盖住
- * `z-index: 0` 的列表薄膜,所以它只能自己画一层**不滑**的底。用户要动画一致,
- * 那条约束就撤了 —— 现在它和会话行一样,底由列表薄膜画(`SessionSidebar.module.css`
- * 的 `.hoverVeil`),自己也就不该再铺一层会挡住它的面。
+ * 它不粘顶、不铺底,所以也不会挡列表那块 z-index: 0 的薄膜;而组头本身**不接**
+ * 那块膜(判据在 `SessionSidebar.tsx` 的 `handlePointerOver`),反馈只剩字色一档。
  */
 describe('节头当普通 item 用', () => {
-  it('自己不铺底、不粘顶:底交给列表薄膜', () => {
+  it('自己不铺底、不粘顶', () => {
     const head = block(read('SectionHead.module.css'), '.head {')
     expect(head).not.toMatch(/background(-color)?:/)
     expect(head).not.toMatch(/position:\s*sticky/)
   })
 
-  it('没有自己的 hover 底色(那会给出一层不滑的膜)', () => {
-    expect(read('SectionHead.module.css')).not.toMatch(/\.head:hover\s*\{/)
+  it('悬停只提字色,不画整行底', () => {
+    const css = read('SectionHead.module.css')
+    const hover = block(css, '.head:hover')
+    expect(hover).toMatch(/color:\s*var\(--text-2\)/)
+    expect(hover).not.toMatch(/background(-color|-image)?:/)
   })
 
   /*

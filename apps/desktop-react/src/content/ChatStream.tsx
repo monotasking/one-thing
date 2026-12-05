@@ -13,6 +13,8 @@ import {
   type RefObject,
 } from 'react'
 import { chatSources, loadOlderChatMessages, useChatSourceOf } from '../data/chat-source'
+import { useSessionsSource } from '../data/sessions-source'
+import { sessionCwdOf } from '../data/files-source'
 import { OrphanPermissions } from './permission/PermissionSlot'
 import { readSessionScrollAnchor, type ScrollAnchor } from '../data/session-view-state'
 import { CHAT_WINDOW_STEP, growChatWindow, useChatWindowStart } from './chat-window'
@@ -33,10 +35,9 @@ import { useT, type TFn } from '../i18n'
 import { resolveIcon } from '../components/icons'
 import { CARD_FLIP_MS, currentMotionTier } from '../components/motion'
 import { ButtonBase } from '../ui/ButtonBase'
-import { assembleMessage, segmentKey } from './assemble'
+import { assembleMessage } from './assemble'
 import { RowElementBook } from './row-elements'
 import { RowHeightObserver, rowHeightsOf } from './row-heights'
-import { ContextDeltaSeam, hasContextDelta } from './ContextDeltaSeam'
 import { Seam, SeamLabel, SeamLine } from './seam/Seam'
 import { DomScrollPort, type ScrollPort } from './viewport/scroll-port'
 import { useViewportAnchor } from './viewport/use-viewport-anchor'
@@ -53,9 +54,10 @@ import { CompareCard } from './message/CompareCard'
 import turn from './message/UserTurn.module.css'
 import { AgentNoticeLine, LedgerNoticeLine } from './message/AgentNoticeRow'
 import { useSessionAgentNotices, type AgentNotice } from '../data/agent-notices-source'
-import { TailSlot, TailSpacer } from './message/TailSlot'
+import { TailSpacer } from './message/TailSlot'
 import { MessageSourceFoot } from './research/SourceFoot'
-import { SegmentView } from './SegmentView'
+import { TurnReply } from './message/TurnReply'
+import { WorkingGroupHead } from './message/WorkingGroup'
 import { UserMessageBody } from './user-message'
 import { UserFiles, UserImages, isImageAttachment } from './user-attachments'
 import u from './user-attachments.module.css'
@@ -81,11 +83,18 @@ interface Props {
    * 于是同一个组件可以并排开两片,各看各的。空串 = 还没有会话(空态)。
    */
   sessionId: string
-  /** 滚动容器的 ref:TOC 要靠它量坐标、滚过去 */
+  /** 滚动容器的 ref:检索面点到某条消息时要靠它量坐标、滚过去 */
   scrollRef?: RefObject<HTMLDivElement | null>
-  onScroll?: () => void
   /** 正在高亮淡出的那条消息 id;null = 没有 */
   flashMessageId?: string | null
+  /**
+   * **空舞台在场**(输入框停在叶子中央、角色扶着它)。由会话叶判(见
+   * `content/kinds/session.tsx`):这条会话确实一条消息都没有。
+   *
+   * 在场时消息流**不画**「还没有选中会话」那句 —— 舞台上已经有输入框和角色,
+   * 再摆一句话就是两块东西抢着说同一件事。其余两态(loading / error)照旧说。
+   */
+  composerStage?: boolean
 }
 
 /**
@@ -95,10 +104,8 @@ interface Props {
  * 组件不推导任何结构(轮次、段落归属、工具卡挂在谁身上,全在折叠产物里)。
  *
  * ── 锚点约定 ──────────────────────────────────────────────────────────
- * 每条消息外框上挂 `data-message-id`。这是 TOC 与聊天区之间**唯一**的接缝:
- * 钢琴键的键来自 `sessions.getUserMarkers`(用户消息 id),落点就按这个属性找。
- * D1 时键的下标(真锚点列)与页面上的锚点(mock 轮次)并不同源,那条尾巴在
- * 这一批收掉了 —— 两边现在说的是**同一个 id**。
+ * 每条消息外框上挂 `data-message-id`。这是「落到某条消息」与聊天区之间**唯一**
+ * 的接缝:`locate-message` 拿着检索命中给的消息 id,落点就按这个属性找。
  *
  * ── 内容怎么画,不在这个文件里 ────────────────────────────────────────
  * assistant / system 那一支不再自己拼 JSX:一条消息经**装配管线**
@@ -108,7 +115,7 @@ interface Props {
  * 今天画出来的东西与从前逐字相同(纯文本正文 + 思考块 + 一行工具摘要):
  * P0 交付的是结构,markdown / 高亮 / diff / 工具三件套是后批(§9)。
  */
-export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: Props) {
+export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage }: Props) {
   const t = useT()
   /*
    * 七格全部经 `useChatSourceOf(sessionId, …)`:读的是**这条会话自己那台机器**,
@@ -131,6 +138,12 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
   const olderTick = useChatSourceOf(sessionId, (st) => st.olderTick)
   /* agent 经宿主工具面发来的提醒(ACP A2-c)—— 不进账本,按 `at` 插进消息之间。 */
   const agentNotices = useSessionAgentNotices(sessionId)
+  /*
+   * **这条会话的工作目录**(11-25):正文里的相对路径(行内码 / 行内链接)拿它当
+   * 基准,`ReferenceHost` 递下去。判据只有一处 —— `files-source` 的 `sessionCwdOf`,
+   * 与抽屉、文件树读的是同一句;这里按**这条**会话问,不是「当前会话」。
+   */
+  const cwd = useSessionsSource((st) => sessionCwdOf(st.sessions, sessionId))
   /*
    * 别的会话推到这条会话账本里的通知(新后端,S4-b 笔 6b)—— 在账本里、按 seq 排,所以数据层已经说清每条排在
    * 哪条消息之前;这一层只照那一格摆。旧后端的机器不写这一格(缺席 = 一条都没有)。
@@ -269,14 +282,10 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
    * 跟随镜像也得跟着漏出去(它们是锚定器的内脏)。
    */
   /*
-   * 滚动那一路上串着两件事:**扩窗**(翻到窗口顶部附近就当场补一批,不等空闲)
-   * 与摆这片叶的人自己那口(目录同步)。串在这里而不是塞进锚定器 ——
-   * 它的自述是「跟随事件的六种产地全在我这儿」,扩窗不是跟随事件。
+   * 滚动那一路上串着**扩窗**(翻到窗口顶部附近就当场补一批,不等空闲)。
+   * 串在这里而不是塞进锚定器 —— 它的自述是「跟随事件的六种产地全在我这儿」,
+   * 扩窗不是跟随事件。
    */
-  const onScrollOutward = useCallback(() => {
-    expandOnScroll()
-    onScroll?.()
-  }, [expandOnScroll, onScroll])
 
   /**
    * **按下重试那一刻,这一轮就算开张了**(单 B ⑥,正本 §2 规矩 ⑥「按下即开槽」)。
@@ -302,7 +311,6 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
     jumpToBottom,
     onScrollWithFollow,
     report: geometryReport,
-    seatActive,
     noteRowHeight,
   } = useViewportAnchor({
     scrollRef,
@@ -315,7 +323,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
     retryingId,
     // 冻结线的第二格(G 线 P4-b ②):列尾那一行由 `messages` 末位说。
     tailMessageId: tailMessage?.id,
-    onScroll: onScrollOutward,
+    onScroll: expandOnScroll,
   })
   /** 这一轮那条活消息(= 账本最后一条,且它就是在跑的那一条)。 */
   const activeMessage = tailMessage !== undefined && tailMessage.id === activeMessageId
@@ -385,8 +393,8 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
   }, [rowHeights, scrollRef])
 
   /*
-   * **key 与顺序与从前 `flatMap` 那一版逐字相同**:用户消息一行(有上下文更新时
-   * 后面跟一道折痕),其余每条一行 `MessageRow`。
+   * **key 与顺序与从前 `flatMap` 那一版逐字相同**:用户消息一行,其余每条一行
+   * `MessageRow`。
    */
   const ledgerRowElements: ReactElement[] = []
   /*
@@ -435,24 +443,18 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
     const flash = message.id === flashMessageId
     if (message.role === 'user') {
       /*
-       * 输入清单 = 这一格元素读到的全部值:消息对象(正文 / 部件 / 附件 / 上下文更新
-       * 都从它身上取)、`flash`、有没有那道折痕、`t`、`sessionId`。折痕那一格是从消息
-       * 算出来的,列进来是把「这一格的形状」写成一目了然的一格,而不是靠读者去推。
+       * 输入清单 = 这一格元素读到的全部值:消息对象(正文 / 部件 / 附件都从它身上取)、
+       * `flash`、`t`、`sessionId`。
        */
-      const seam = hasContextDelta(message.turnContext)
       /*
-       * 行高账那四格(G 线 P4-b ①):气泡一行、折痕一行,各有各的 ref 与挂载时的估计。
-       * 折痕那一行按 `<消息 id>#context` 记 —— 与它的 React key 同一个字符串。
+       * 行高账那两格(G 线 P4-b ①):气泡那一行自己的 ref 与挂载时的估计。
        * 它们在这一本行元素账的寿命里恒定(判词在上面 `rowBooksRef` 那段)。
        */
       const rowRef = rowHeights?.refFor(message.id)
       const intrinsic = rowHeights?.heightAtMount(message.id)
-      const seamId = `${message.id}#context`
-      const seamRef = seam ? rowHeights?.refFor(seamId) : undefined
-      const seamIntrinsic = seam ? rowHeights?.heightAtMount(seamId) : undefined
       const rows = rowBooks.ledger.take(
         message.id,
-        [message, flash, seam, t, sessionId, rowRef, intrinsic, seamRef, seamIntrinsic],
+        [message, flash, t, sessionId, rowRef, intrinsic],
         () => {
         const row = (
           <UserBubble
@@ -472,23 +474,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
             compare={projectedCompareOf(message)}
           />
         )
-        /*
-         * ── 上下文更新那一道折痕(U5,09-09 裁定)────────────────────────────────
-         * `turnContext` 是**宿主在这一回合开始时补给模型的上下文** —— 是回合的事,
-         * 不是用户说的话。数据照旧存在用户消息上(它是发给模型的那条消息的一部分,
-         * 账本一个字不动),**呈现**却不该挂在气泡下面:挂在那里读起来像
-         * 「用户还说了这些」。所以它是用户那一行**之后**、下一行**之前**的独立一行,
-         * 与压缩折痕同属「系统在两回合之间做的事」这一族。
-         *
-         * 它**不带 `data-message-id`** —— 那个属性是 TOC / `locate-message` 找消息的
-         * 唯一接缝,多一个不是消息的元素挂上去,钢琴键就会落到一行折痕上。
-         * 它报的是 `data-context-of`:这道折痕说的是**哪条消息**那一回合的事。
-         *
-         * 一条消息的几行**平铺**进这张表而不是包一层 `<Fragment key>`:后者会把
-         * MessageRow 挪进一层新的键空间,而这一行的整篇 memo 短路(60 万 token 会话
-         * 3–4fps 那笔账)全靠它的 key 与位置一格不动。
-         */
-        return seam ? [row, contextSeamRow(message, seamRef, seamIntrinsic)] : [row]
+        return [row]
         },
       )
       for (const row of rows) ledgerRowElements.push(row)
@@ -505,7 +491,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
     const intrinsic = rowHeights?.heightAtMount(message.id)
     /*
      * 切家那一道折痕(批 6 提示行)的行高账,按 `<消息 id>#route` 记 —— 与它的
-     * React key 同一个字符串(判词同上下文更新那一行)。
+     * React key 同一个字符串(判词同上面用户那一行)。
      */
     const routed = message.route !== undefined
     const routeId = `${message.id}#route`
@@ -513,13 +499,14 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
     const routeIntrinsic = routed ? rowHeights?.heightAtMount(routeId) : undefined
     const rows = rowBooks.ledger.take(
       message.id,
-      [message, streaming, flash, retiring, t, sessionId, rowRef, intrinsic, routeRef, routeIntrinsic],
+      [message, streaming, flash, retiring, t, sessionId, cwd, rowRef, intrinsic, routeRef, routeIntrinsic],
       () => {
         const row = (
           <MessageRow
             key={message.id}
             t={t}
             sessionId={sessionId}
+            baseDir={cwd || undefined}
             message={message}
             streaming={streaming}
             flash={flash}
@@ -531,7 +518,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
         /*
          * ── 切家那一道折痕(批 6 提示行,§10 拍点 7)────────────────────────────
          * 这一轮没发给用户选的那一家(订阅额度用完 → 同家 API),回答**之前**独立
-         * 一行说一句。平铺进表、不包 Fragment 的理由同上下文更新那一行。
+         * 一行说一句。平铺进表、不包 Fragment 的理由同这条列开头的判词。
          */
         return routed ? [routeSeamRow(message, t, routeRef, routeIntrinsic), row] : [row]
       },
@@ -585,6 +572,17 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
   rowBooks.overlay.end()
 
   /*
+   * 发完消息、assistant 还没在账本上出现的那一小段:working group 也要当场在。
+   * 判据是「有一条正在发送的 overlay,且还没有活 assistant」—— 它只活到 run/start
+   * 把 activeMessageId 交出来为止,之后由那条 assistant 消息自己的 TurnReply 接上。
+   */
+  const activeAssistantReady =
+    activeMessageId !== undefined && messages.some((message) => message.id === activeMessageId && message.isStreaming === true)
+  const awaitingAssistant =
+    !activeAssistantReady &&
+    overlay.some((entry) => entry.kind === 'pending' && entry.status === 'sending')
+
+  /*
    * ── 消息流是响应链上的一格 `region`(09-03 R2)──────────────────────────────
    * 它自己**一条键都不认**:没有局部键表、不声明 `onEscape`(所以根本不进 Esc
    * 候选表)。接树买到的是另外两件:①它成了「焦点此刻在哪块面」的一个合法答案 ——
@@ -601,7 +599,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
      * 长在 markdown 行内树的最里面 —— 中间每一层都不认识引用。判词整段在
      * `references/host-context.tsx`。
      */
-    <ReferenceHost sessionId={sessionId}>
+    <ReferenceHost sessionId={sessionId} {...(cwd ? { cwd } : {})}>
     {/*
      * **`chat` 是一族带 owner 的作用域**(W5-b 裁定 6,照 `scopes.ts` 的 `leaf`
      * 样板):会话多开之后同一个 scope id 会有好几份实例,而
@@ -643,15 +641,21 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
           data-follow={follow.mode}
         >
           <div className={s.column}>
-            {/* 三种空态各说各话,一种都不回退到假数据(与 D1 同一条纪律)。 */}
-            {!sessionId && (
+            {/* 空态各说各话,一种都不回退到假数据(与 D1 同一条纪律)。 */}
+            {!sessionId && !composerStage && (
               <Empty>
                 <EmptyHeader>
                   <EmptyTitle>{t('chat.noSession')}</EmptyTitle>
                 </EmptyHeader>
               </Empty>
             )}
-            {sessionId && status === 'loading' && <p className={s.empty}>{t('chat.loading')}</p>}
+            {/*
+              * 空舞台在场时不再说「正在读会话…」:新建会话的输入框和角色已经
+              * 占着这一屏,再闪一句载入读数就是用户报的「新建会话闪一下」——
+              * 而这条会话刚刚建出来,本来就没有东西可读(`composerStage` 的
+              * 判据见 `content/kinds/composer-stage.ts`)。
+              */}
+            {sessionId && status === 'loading' && !composerStage && <p className={s.empty}>{t('chat.loading')}</p>}
             {sessionId && status === 'error' && (
               <Empty>
                 <EmptyHeader>
@@ -660,14 +664,6 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
                 </EmptyHeader>
               </Empty>
             )}
-            {sessionId && status === 'ready' && messages.length === 0 && overlay.length === 0 && (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>{t('chat.empty')}</EmptyTitle>
-                </EmptyHeader>
-              </Empty>
-            )}
-
             {/*
               * ── 顶端那一行读数(2026-09-10 工单 5 ⑥;09-21 P1e 改一档)───────────
               * 三档一句话:正在取 → 「正在取更早的…」;本地窗口还没摆完 **或**
@@ -709,8 +705,8 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
               * React 在同一个父数组里按 key 认出「还是它」,DOM 节点原样留着,落账
               * 那一拍只改 `data-pending` 与那一格不透明度。
               *
-              * 上下文更新那道折痕是**跟在某条消息后面的一行**,它与消息同属这张表:
-              * 一条消息在账上记的是**一组**元素(一行或两行),平铺进来。
+              * 账本里的每一行都是在飞那一格之外的「已经落账」的元素,它们同属这张表:
+              * 一条消息在账上记的是**一组**元素(今天恒为一行),平铺进来。
               * 元素从行元素账里取而不是现造(G 线 P4-a ①,见上面 `ledgerRowElements`)
               * —— 顺序与 key 与那一版 `flatMap` 逐字相同。
               */}
@@ -721,6 +717,13 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
                * 在同一张表里 —— 判词见这张表开头那一段。
                */
               ...overlayRowElements,
+              ...(awaitingAssistant
+                ? [
+                    <article key="pending-working" className={`${s.row} typeset`} data-pending-turn="">
+                      <WorkingGroupHead process={EMPTY_SEGMENTS} streaming hasFinal={false} />
+                    </article>,
+                  ]
+                : []),
               /*
                * ── 座位垫块(正本 §3;几何在 `content/seat.ts`)──────────────────
                * **列尾一块让位给内容的空白**:发送那一帧自己的话滑到置顶线,底下
@@ -728,7 +731,7 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
                * 于是「跟底」在座位长满之前什么都不用做,视口一像素不动。
                *
                * 它是消息列的孩子,却**不是一条消息**:不带 `data-message-id`(不进
-               * TOC / `locate-message`)、`aria-hidden`(它不是一件要念的东西)、
+               * `locate-message`)、`aria-hidden`(它不是一件要念的东西)、
                * 不吃指针。高度写在 `style.height` 上而不是一个 React prop:那是一个
                * **量出来的数**,每一帧都可能不同,过 React 就是每一帧一次提交。
                *
@@ -782,20 +785,6 @@ export function ChatStream({ sessionId, scrollRef, onScroll, flashMessageId }: P
           * DOM 顺序 **消息流 → 这一层 → 丸**,于是 Tab 顺序是 消息列 → 停止 →
           * composer;`browsing` 时这一层 `inert`、丸在场,两者永不同时可达。
           */}
-        {sessionId && status === 'ready' && (
-          <TailSlot
-            sessionId={sessionId}
-            running={tailRunning}
-            /*
-             * 起点 = 这条助手消息的 `timestamp`(账本上 `run/start` 自己带的时刻)。
-             * 重试那段真空里没有活消息 → `undefined` → 那一层只画那枚光标,
-             * 不画一个编出来的读数(判词在 `TailSlot` 的 prop 上)。
-             */
-            startedAt={activeMessage?.timestamp}
-            lastActivityAt={lastActivityAt}
-            pinned={follow.mode === 'pinned'}
-          />
-        )}
         {/*
           * 丸是**滚动容器的兄弟**,不是它的孩子 —— 装在滚动容器里的绝对定位件会
           * 跟着内容一起滚走。它落在 `.chatArea` 里(那是 AppShell 给的定位参考系),
@@ -1015,6 +1004,15 @@ interface RowProps {
    * 它是一个原始值、逐行恒定,所以 `memo` 的浅比照旧短路。
    */
   sessionId: string
+  /**
+   * **这条会话的工作目录**(11-26)—— 正文里相对路径的基准。行内码 / 行内链接走
+   * `ReferenceHost` 那一格,块级资产(markdown 图片的 `![](../x.png)`)读这一格
+   * (`BlockCtx.baseDir`)。两处读的是**同一个产地**(`sessions-source` 的
+   * `sessionCwdOf`),只是一个是 Context、一个是 props。
+   *
+   * 可缺席 = 这条会话没有工作目录(纯聊天),那时相对路径照旧落「没有文档位置」。
+   */
+  baseDir?: string
   message: ProjectedMessage
   /**
    * 这一条还在跑吗。G 线 P1 之后它**只剩一个读者**:外缘那一行的动作格该不该暗着
@@ -1070,6 +1068,7 @@ function hasVisibleProse(segments: readonly SegmentModel[]): boolean {
 const MessageRow = memo(function MessageRow({
   t,
   sessionId,
+  baseDir,
   message,
   streaming,
   flash,
@@ -1112,8 +1111,8 @@ const MessageRow = memo(function MessageRow({
   // 要知道打给谁,而「当前会话」在会话多开时说不清这件事 —— 判据与 MessageActions
   // 收 sessionId 逐字同源。它对其余每一种段都是一格没人读的字段,零行为变化。
   const ctx = useMemo(
-    () => ({ messageId: message.id, streaming, sessionId }),
-    [message.id, streaming, sessionId],
+    () => ({ messageId: message.id, streaming, sessionId, ...(baseDir ? { baseDir } : {}) }),
+    [message.id, streaming, sessionId, baseDir],
   )
 
   return (
@@ -1147,10 +1146,24 @@ const MessageRow = memo(function MessageRow({
             * 「这一轮在等第一个字」今天由 `ChatStream` 顶层判一次、交给尾槽画一次,
             * 这一行因此对它没有话要说。
             */}
-          {segments.map((segment, index) => {
-            const key = segmentKey(message.id, index, segment)
-            return <SegmentView key={key} segment={segment} segmentKey={key} ctx={ctx} />
-          })}
+          {/*
+            * ── 一轮回复的排布:过程区 + 最终回答(2026-11-28)────────────────────
+            * 「哪几段收进过程区」是装配产物的事实(`message/turn-split.ts` 读段表的
+            * `prose` 那一问),不是这一层逐段判的。所有段**仍然是这一列的直接子项**
+            * —— 收起靠的是折叠条 `aria-expanded` 驱动的一条范围规则,不是把它们包进
+            * 一层 div(那会当场改掉 `.row` 的节奏表)。判词在 `TurnReply.tsx` 文件头。
+            *
+            * `groupable`:只有 assistant 是一轮回复。系统消息(压缩折痕)整条就是
+            * 它自己那段内容,不该凭空多出一条「过程」折叠条。
+            */}
+          <TurnReply
+            messageId={message.id}
+            segments={segments}
+            streaming={streaming}
+            startedAt={message.timestamp}
+            ctx={ctx}
+            groupable={role === 'assistant'}
+          />
           {/*
             消息尾来源条(§5.3 四件套之四):这条回复的依据在哪。它是**消息**的
             尾注,不是某个段的一部分 —— 所以由这一层摆,而不是 SegmentView。
@@ -1373,7 +1386,7 @@ const UserBubble = memo(function UserBubble({
 
   return (
     /*
-     * `article[data-role="user"]` 是 DOM 契约(门在数它、TOC 按 `data-message-id`
+     * `article[data-role="user"]` 是 DOM 契约(门在数它、`data-message-id`
      * 找它)。在飞那一格**也是它** —— 不然落账那一拍元素形一换,同 key 也保不住
      * 那个节点。`data-pending` 是「此刻是哪一档」的产地(落账之后它就不在了)。
      */
@@ -1449,21 +1462,6 @@ function NoticeRow({ t }: { t: TFn }) {
 }
 
 /**
- * ── 上下文更新那一道折痕(U5,09-09 裁定)────────────────────────────────
- * `turnContext` 是**宿主在这一回合开始时补给模型的上下文** —— 是回合的事,
- * 不是用户说的话。数据照旧存在用户消息上(它是发给模型的那条消息的一部分,
- * 账本一个字不动),**呈现**却不该挂在气泡下面:挂在那里读起来像
- * 「用户还说了这些」。所以它是用户那一行**之后**、下一行**之前**的独立一行,
- * 与压缩折痕同属「系统在两回合之间做的事」这一族。
- *
- * 它**不带 `data-message-id`** —— 那个属性是 TOC / `locate-message` 找消息的
- * 唯一接缝,多一个不是消息的元素挂上去,钢琴键就会落到一行折痕上。
- * 它报的是 `data-context-of`:这道折痕说的是**哪条消息**那一回合的事。
- *
- * `.rowLate` = **事后出现的行**(判词在 `ChatStream.module.css`):这一行不是随
- * 消息一起来的,它在回合开张之后才补上,所以高度 / 行距 / 不透明度三量一起软着陆。
- */
-/**
  * ── 重试那一路的空折痕:**G 线 P1 删了**(2026-09-20)────────────────────────
  *
  * 09-15 单 B ⑥ 给重试那一路单开了一行 `article[data-retry-of]`,里面画一道在扫的
@@ -1482,12 +1480,13 @@ function NoticeRow({ t }: { t: TFn }) {
  * §9.2 / §10 拍点 7)────────────────────────────────────────────────────────
  * 订阅额度用完,这一轮被接力给了同家的 API 半边(`message.route`,投影从账本上这一轮
  * 最后一条 `request/header.route` 折出来,流中就在)。它是「系统在这一轮开头做的一件
- * 事」,与上下文更新同一族,所以画成同一种形:折痕基座,恒 `settled`,**不折叠**
+ * 事」,与压缩折痕同一族,所以画成同一种形:折痕基座,恒 `settled`,**不折叠**
  * (一句话说完,没有可展开的正文)、不可点、不进消息正文。
  *
  * 位置是**这条回答之前**的独立一行:切家发生在回答开始之前(发送前那一种)或者回答
  * 重来之前(重试那一种,失败那一遍的段已被账本作废),读起来是「接下来这一段按 API
- * 计费」。不带 `data-message-id`(同上下文更新那一行的判词),报的是 `data-route-of`。
+ * 计费」。不带 `data-message-id` —— 那个属性是 `locate-message` 找消息的唯一接缝,
+ * 多一个不是消息的元素挂上去,落点就会落到一行折痕上。它报的是 `data-route-of`。
  *
  * `.rowLate`:重试那一种必然事后出现(流到一半才换家),发送前那一种也要等
  * `request/header` 落账才有 —— 都是「回合开张之后才补上的行」,三量软着陆。
@@ -1514,32 +1513,6 @@ function routeSeamRow(
         </SeamLabel>
         <SeamLine />
       </Seam>
-    </article>
-  )
-}
-
-function contextSeamRow(
-  message: ProjectedMessage,
-  /** 行高账那两格(G 线 P4-b ①):这一行也挂着 `content-visibility: auto`,跳渲时同样只占估计。 */
-  rowRef: RefCallback<HTMLElement> | undefined,
-  intrinsicHeight: number | undefined,
-) {
-  return (
-    <article
-      key={`${message.id}#context`}
-      ref={rowRef}
-      className={`${s.row} typeset ${s.rowLate}`}
-      style={intrinsicStyleOf(intrinsicHeight)}
-      data-context-of={message.id}
-    >
-      {/*
-        * **这一行不扫了**(G 线 P1,正本 §2 拍点 2:「等待指示只留一处:尾部」;
-        * P1b 之后连尾部那一处也不扫了 —— 扫光那张脸整件退役,见 §8 裁定 B)。
-        * 09-15 那版让它在等第一个字时翻成 `running` 替 `WaitingSeam` 扫一道,
-        * 于是屏上有两处在等 —— 用户 09-20 报的第一件就是「发送后屏上有两处在等的
-        * 动画」。上下文更新本身是**已经发生完**的事,它恒 `settled`。
-        */}
-      <ContextDeltaSeam turnContext={message.turnContext} />
     </article>
   )
 }

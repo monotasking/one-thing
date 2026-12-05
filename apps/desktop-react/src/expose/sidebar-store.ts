@@ -23,7 +23,24 @@ interface SidebarFurniture {
   dirOrder: Record<string, readonly string[]>
 }
 
-export interface SessionSidebarUi extends SidebarFurniture {
+/**
+ * **收起的一节里粘住的那几条**(2026-11-14,正本判词在 `sidebar-model` 的 `SectionWindow`)。
+ *
+ * 它必须是**状态**,不能是投影:用户要的是「折叠那一刻在跑的 + 收起期间新冒出来的,之后跑完 / 说完 /
+ * 不再新了都别撤」。所以收起那一刻拍一张快照(`kept`),再记下收起的时刻(`collapsedAt`,
+ * 用来认「收起之后才建出来的会话」);收起期间只往 `kept` 里**加**,不删;展开或再收起时整组重算。
+ * 这两格跟着这一次收展走,不落盘(重启后一组照旧是收着的,里面一条不留 —— 没人收展过,没有快照)。
+ */
+export interface SidebarCollapsedKeep {
+  /** 节头键 → 收起时粘住的会话 id(顺序即加进来的先后,渲染按投影顺序取)。 */
+  kept: Record<string, readonly string[]>
+  /** 节头键 → 收起那一刻(毫秒;判「收起期间新建」用)。 */
+  collapsedAt: Record<string, number>
+}
+
+export interface SessionSidebarUi extends SidebarFurniture, SidebarCollapsedKeep {
+  /** 节头键 → 展开时多点了几次「显示更多」(每次多摊 `SECTION_ROWS` 行)。 */
+  more: Record<string, number>
   query: string
   searching: boolean
   renamingId: string | null
@@ -34,8 +51,21 @@ export interface SessionSidebarUi extends SidebarFurniture {
   setMode: (mode: SidebarMode) => void
   rememberOpen: (mode: SidebarMode, sessionId: string) => void
   forgetOpen: (sessionId: string) => void
-  toggleCollapsed: (key: string) => void
-  setCollapsed: (key: string, collapsed: boolean) => void
+  /**
+   * 开合一节。**收起时**可以交一份快照(`keep` = 那一刻正在跑的那几条,由调用方算 —— 它手上有投影);
+   * 展开时把这一节的粘住集合与「显示更多」批数一起清掉(下一次展开从 `SECTION_ROWS` 重新开始)。
+   */
+  toggleCollapsed: (key: string, keep?: readonly string[]) => void
+  setCollapsed: (key: string, collapsed: boolean, keep?: readonly string[]) => void
+  /** 收起期间又出现了该粘住的(跑起来的 / 新建的):只加不删。 */
+  keepInCollapsed: (add: Readonly<Record<string, readonly string[]>>) => void
+  /**
+   * 收着、却没有「收起那一刻」的那些节(重启后从存档里恢复的收展状态):补一个**现在**当基线。
+   * 不补的话基线读作 0,「收起之后新建」把整组都算进去 —— 一重启,收起的组里冒出全部会话。
+   */
+  seedCollapsedAt: (heads: readonly string[]) => void
+  /** 这一节多摊一批。 */
+  loadMore: (key: string) => void
   rememberDirOrder: (spaceId: string, order: readonly string[]) => void
   setQuery: (query: string) => void
   openSearch: () => void
@@ -88,15 +118,56 @@ export const useSessionSidebarUi = create<SessionSidebarUi>()(
           },
         })
       },
-      toggleCollapsed: (key) => get().setCollapsed(key, !get().collapsed[key]),
-      setCollapsed: (key, collapsed) => {
-        const current = get().collapsed
-        if (Boolean(current[key]) === collapsed) return
-        const next = { ...current }
-        if (collapsed) next[key] = true
-        else delete next[key]
-        set({ collapsed: next })
+      kept: {},
+      collapsedAt: {},
+      more: {},
+      toggleCollapsed: (key, keep) => get().setCollapsed(key, !get().collapsed[key], keep),
+      setCollapsed: (key, collapsed, keep = []) => {
+        const state = get()
+        if (Boolean(state.collapsed[key]) === collapsed) return
+        const next = { ...state.collapsed }
+        const more = { ...state.more }
+        const kept = { ...state.kept }
+        const collapsedAt = { ...state.collapsedAt }
+        if (collapsed) {
+          next[key] = true
+          kept[key] = [...keep]
+          collapsedAt[key] = Date.now()
+        } else {
+          delete next[key]
+          // 展开 = 重来:粘住的那几条与「显示更多」的批数都不再算数。
+          delete kept[key]
+          delete collapsedAt[key]
+        }
+        delete more[key]
+        set({ collapsed: next, kept, collapsedAt, more })
       },
+      keepInCollapsed: (add) => {
+        const state = get()
+        const kept = { ...state.kept }
+        let changed = false
+        for (const [key, ids] of Object.entries(add)) {
+          if (!state.collapsed[key] || ids.length === 0) continue
+          const have = new Set(kept[key] ?? [])
+          const fresh = ids.filter((id) => !have.has(id))
+          if (fresh.length === 0) continue
+          kept[key] = [...(kept[key] ?? []), ...fresh]
+          changed = true
+        }
+        if (changed) set({ kept })
+      },
+      seedCollapsedAt: (heads) => {
+        const collapsedAt = { ...get().collapsedAt }
+        const at = Date.now()
+        let changed = false
+        for (const head of heads) {
+          if (!get().collapsed[head] || collapsedAt[head] !== undefined) continue
+          collapsedAt[head] = at
+          changed = true
+        }
+        if (changed) set({ collapsedAt })
+      },
+      loadMore: (key) => set({ more: { ...get().more, [key]: (get().more[key] ?? 0) + 1 } }),
       rememberDirOrder: (spaceId, order) => {
         if (sameOrder(get().dirOrder[spaceId], order)) return
         set({ dirOrder: { ...get().dirOrder, [spaceId]: [...order] } })

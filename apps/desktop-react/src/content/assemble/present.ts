@@ -8,6 +8,7 @@ import type {
 import { headIcons, headText, isLiveStep } from '../tools/card'
 import { resolveToolPresenter } from '../tools/presenter'
 import { truncate } from '../tools/row'
+import { titleTipText } from '../model/title-tip'
 // 注册 barrel:import 它**就是**「这台上认识哪几个工具」。放在这里而不是应用入口,
 // 是因为查表发生在这里 —— 谁要查表,谁负责保证表是装好的(与 BlockView 同款)。
 import '../tools/presenters'
@@ -59,7 +60,7 @@ export function presentToolStep(call: ProjectedToolCall): ToolStepModel {
  * 一张卡的呈现(§6.1「一件事一张脸」)。
  *
  * ── 一次调用与连续调用是**同一个模型** ────────────────────────────────
- * C2-a 起没有「单发」那一支了:`steps.length === 1` 时 `head` 缺席,卡里只有那一行。
+ * C2-a 起没有「单发」那一支了;working group 起单发也有 `head`(收起时只露头行)。
  * 从前这里产的 `ToolGroupModel` 带着 `names` / `total` 两格专供计数句(「执行了 7 步 ·
  * read / edit / bash」),那句旁白随头行一起退役 —— 头行画的是**这几步本身**。
  *
@@ -110,14 +111,62 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
   const face = calls.length > 0 ? resolveToolPresenter(calls[0]).face : undefined
   const uniform = face !== undefined && calls.every((call) => resolveToolPresenter(call).face === face)
 
+  /*
+   * working group 的头部读数。**只描述已经发生的事**:
+   *  · `action` / `detail` 是当前那一步的短动作与目标,没有「总共几步」;
+   *  · `rail` 是 steps 的镜像,不含未来步骤;
+   *  · `counts` 只统计已经出现的步骤。
+   * 不做完成比例 —— 工具数是边做边决定的,最终回答之前没有「完成」这个事实。
+   */
+  const liveStep = steps.find((step) => isLiveStep(step))
+  /*
+   * 步骤轨**按类型**画,不是按调用次数:同一类工具连着跑十次仍然只有一个图标
+   * (Screenshot A 的四格)。状态取这一类里最需要被看见的那一格:
+   * 还在跑 > 失败 > 完成。
+   */
+  const rail: { icon: string; status: ToolRowModel['status'] }[] = []
+  for (const step of steps) {
+    const icon = step.row.icon
+    const status = step.row.status
+    const hit = rail.find((one) => one.icon === icon)
+    if (!hit) {
+      rail.push({ icon, status })
+      continue
+    }
+    if (isLiveStatus(status)) hit.status = status
+    else if (hit.status !== 'executing' && hit.status !== 'input-streaming' && isFailedStatus(status)) {
+      hit.status = status
+    }
+  }
+  const counts: (NonNullable<ToolRowModel['workingCountLabel']> & {
+    count: number
+    summaryOne: NonNullable<ToolRowModel['workingSummaryLabel']>['one']
+    summaryMany: NonNullable<ToolRowModel['workingSummaryLabel']>['many']
+    summaryVars?: NonNullable<ToolRowModel['workingSummaryLabel']>['vars']
+  })[] = []
+  for (const step of steps) {
+    const label = step.row.workingCountLabel
+    const summary = step.row.workingSummaryLabel
+    if (!label || !summary) continue
+    const key = `${label.key}:${JSON.stringify(label.vars ?? {})}`
+    const hit = counts.find((one) => `${one.key}:${JSON.stringify(one.vars ?? {})}` === key)
+    if (hit) hit.count += 1
+    else counts.push({ ...label, count: 1, summaryOne: summary.one, summaryMany: summary.many, ...(summary.vars ? { summaryVars: summary.vars } : {}) })
+  }
+  const action = liveStep?.row.workingLabel
+  const detail = liveStep
+    ? titleTipText(liveStep.row.title) ?? liveStep.row.summary ?? liveStep.row.name
+    : undefined
+
   return {
     steps,
     entries,
     total: steps.length,
     failed,
     ...(uniform ? { face } : {}),
-    // 一步的卡没有头 —— 一个人做了一件事,上面再压一句概括它的话只是把那件事推远。
-    ...(steps.length > 1
+    // working group:**一次调用也有头**。收起时头行写「当前工具 / Worked for」,
+    // 点开才是那一行;这与应用「工具调用默认收起」的规则一致。
+    ...(steps.length > 0
       ? {
           head: {
             icons: headIcons(entries),
@@ -125,6 +174,10 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
             failed,
             ...(durationTotal !== undefined ? { durationMs: durationTotal } : {}),
             live: steps.some(isLiveStep),
+            ...(action ? { action } : {}),
+            ...(detail ? { detail } : {}),
+            rail,
+            counts,
           },
         }
       : {}),
@@ -140,3 +193,11 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
  * 不代表它们是同一个问题。
  */
 const FAILED_STATUSES = new Set(['failed', 'cancelled'])
+
+function isLiveStatus(status: ToolRowModel['status']): boolean {
+  return status === 'executing' || status === 'input-streaming'
+}
+
+function isFailedStatus(status: ToolRowModel['status']): boolean {
+  return FAILED_STATUSES.has(status)
+}

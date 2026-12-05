@@ -3,7 +3,6 @@ import { act, render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { buildContextCompactContent } from '@shared/engine/context-compact-content'
 import { SegmentView } from '../../SegmentView'
-import { ThinkingSegment } from '../../ThinkingSegment'
 import { CompactSeam } from '../../CompactSeam'
 import { ToolCard } from '../../tools/ToolCard'
 import { ResearchSegment } from '../../research/ResearchSegment'
@@ -119,8 +118,7 @@ function searchCall(): ProjectedToolCall {
 }
 
 describe('SegmentView 与直接渲组件逐节点相同', () => {
-  it('thinking —— 递的是 `thinking` 不是 `live`', async () => {
-    // live 为真而这块思考已不是最后一件:两格不同值,递错一格就会在 data-live 上露出来。
+  it('thinking —— working group 设计 A 起,View 什么都不画', async () => {
     const { blocks, tail } = textToFrame('sv-think', '第一行想法\n第二行想法\n还在写', true)
     const segment: SegmentModel = {
       kind: 'thinking',
@@ -131,15 +129,27 @@ describe('SegmentView 与直接渲组件逐节点相同', () => {
       preview: textPreview(blocks, tail),
       latest: textLatest(blocks, tail),
     }
-    await expectSameDom(segment, 'sv-1:0:thinking', (
-      <ThinkingSegment
-        blocks={segment.blocks}
-        tail={segment.tail}
-        thinking={segment.thinking}
-        preview={segment.preview}
-        latest={segment.latest}
-      />
-    ))
+    const viaView = await html(<SegmentView segment={segment} segmentKey="sv-1:0:thinking" ctx={CTX} />)
+    expect(viaView.roots).toBe(0)
+    expect(viaView.html).toBe('')
+  })
+
+  it('thinking 进行中 —— 卡外不画状态行,状态只由 working group 头行说', async () => {
+    const { blocks, tail } = textToFrame('sv-think', '第一行想法\n第二行想法', true)
+    const segment: SegmentModel = {
+      kind: 'thinking',
+      blocks,
+      tail,
+      live: true,
+      thinking: true,
+      preview: textPreview(blocks, tail),
+      latest: textLatest(blocks, tail),
+    }
+    const viaView = await html(<SegmentView segment={segment} segmentKey="sv-1:0:thinking" ctx={CTX} />)
+    expect(viaView.roots).toBe(0)
+    expect(viaView.html).toBe('')
+    expect(viaView.html).not.toContain('第一行想法')
+    expect(viaView.html).not.toContain('第二行想法')
   })
 
   it('rich-text —— 一串块、不加包裹层,块 key 挂在段 key 下', async () => {

@@ -30,24 +30,19 @@
 /*
  * ── 骨架:图标 + 名字,行内,不折行,超长省略 ─────────────────────────────
  *
- * **两条让它不长高的量**(09-14 真机挖出来的,判词留在这里):
- *  ① `line-height` 收成 `--refchip-lh`(1.25 而不是正文的 1.65)——
- *     chip 的盒必须**比它所在的那一行矮**,否则插一枚引用会把整条行盒撑高
- *     (实测输入框 24 → 25.49px,而且那一下 1.5px 的变化会让 composer 那只
- *     `ResizeObserver` 在同一帧里再报一轮,屏上当场弹一条
- *     「ResizeObserver loop completed with undelivered notifications」)。
- *  ② `vertical-align: middle` —— chip 比正文矮一档,居中读起来比压在基线上稳
- *     (`content/user-message.module.css` 那份旧皮的原判词,一个字没改);
- *     而且**这一族没有可用的基线**:`.refName` 带 `overflow: hidden`,一个
- *     overflow 非 visible 的 flex 项的基线是它的下外边距缘 —— 拿 `baseline`
- *     对齐等于拿盒底当基线,那正是 ① 那 1.5px 的来处。
+ * **两条对齐判据**(2026-11-25):
+ *  ① 引用文字与外面正文**同一个 baseline**:所以这里用 `display:inline`,
+ *     不用 inline-flex —— inline-flex 的基线由第一个 flex 项给,有图标时
+ *     会变成图标盒的底边,chip 文字就跟正文错开。
+ *  ② 图标在 Y 轴居中:`.refIcon` 用 `vertical-align:middle`。
+ *
+ * 名字不再 ellipsis:`overflow:hidden` 会把基线改成盒底、也会裁下伸部;现在
+ * 行高 1.25(20px)让 `g` 完整显示,名字再长也整段露出。
  */
 .ref {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--refchip-gap);
+  display: inline;
   max-width: 100%;
-  vertical-align: middle;
+  vertical-align: 0.0625em; /* 整条链接上提 1px */
   white-space: nowrap;
   /* 与正文**同字体同字号**:`font: inherit` 一句话把 UA 给 <button> 的那一套
    * (13px / system-ui)整个让开,只留字重与行高两格自己说。
@@ -56,7 +51,7 @@
    * 23.8px = 正文那一档,行盒照旧被撑高 0.7px)。 */
   font: inherit;
   font-weight: var(--refchip-weight);
-  line-height: var(--refchip-lh);
+  line-height: inherit;
   color: var(--accent-deep);
   /* 不可点那一形是一枚 <span>;可点那一形由下面那条 `:is(button)` 接手。 */
   cursor: default;
@@ -67,20 +62,26 @@
 }
 
 .refIcon {
-  flex: none;
+  display: inline-block;
   width: var(--refchip-icon);
   height: var(--refchip-icon);
+  margin-right: var(--refchip-gap);
   /* 图标比字弱一档:它是路标,读的人认的是名字。 */
   opacity: var(--refchip-icon-dim);
+  vertical-align: middle;
+  /* 图标字形的墨迹在 1em 盒里会比文字中心高半像素(TS 那种满方章最明显)。
+   * 只做视觉下移,不动盒子与行高。 */
+  transform: translateY(0.5px);
 }
 
-/* 结构行只截断不换行(挤压纪律)。`min-width: 0` 是 flex 子项能缩到省略号的那一格。 */
+/* 名字:1.25(20px)行高让 `g` 的下伸部完整落在盒内。
+ * `vertical-align: middle` 与图标同一档:两个 inline-block 的中心对齐,
+ * 图标才不会比名字高/低半格。 */
 .refName {
-  min-width: 0;
-  max-width: var(--refchip-name-max);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: inline-block;
   white-space: nowrap;
+  line-height: 1.25;
+  vertical-align: middle;
 }
 
 /*
@@ -91,26 +92,29 @@
  * 「省略」是「说谎」。淡一档:它是定位不是身份,人先读的是文件名。
  */
 .refSuffix {
-  flex: none;
+  display: inline;
   opacity: var(--refchip-suffix-dim);
   white-space: nowrap;
+  vertical-align: baseline;
 }
 
 /*
- * 细下划线只画在**可点**那一形的名字上(判词在文件头 ②)。
- * 静止 35% 透明由 `color-mix` 从 `currentColor` 兑出来 —— 于是技能换一种颜色
- * 时线跟着换,不必再开一格 token。
+ * **可点那一形的悬停回应**(2026-11-24,与正文里的行内链接同一套皮):
+ * 不画下划线,指针到了铺一层 8% 的强调色薄底。负 margin 吃掉内边距,静止时
+ * 宽度与普通文字一致,悬停也不推动正文。
+ *
+ * 在这之前「可点」靠一条 35% 的细下划线说;现在靠图标 + 悬停底色说。
+ * 所有可点的引用(文件 / 目录 / 技能 / 出处)共用这一格,不各写一份。
  */
-.ref:is(button) .refName {
-  text-decoration: underline;
-  text-decoration-color: var(--refchip-line);
-  text-decoration-thickness: var(--refchip-line-w);
-  text-underline-offset: var(--refchip-line-offset);
-  transition: text-decoration-color var(--dur) var(--ease);
+.ref:is(button) {
+  padding: 0 0.2em;
+  margin: 0 -0.2em;
+  border-radius: 4px;
+  transition: background var(--dur) var(--ease);
 }
 
-.ref:is(button):hover .refName {
-  text-decoration-color: currentColor;
+.ref:is(button):hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 /*
@@ -138,7 +142,8 @@
 .token {
   display: inline-flex;
   align-items: center;
-  vertical-align: middle;
+  /* 整枚 chip 与正文可视中心对齐:16px 字体实测 -0.14em。 */
+  vertical-align: -0.14em;
   padding: var(--refchip-token-pad-y) var(--refchip-token-pad-x);
   border-radius: var(--r-1);
   background: var(--refchip-token-bg);

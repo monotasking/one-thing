@@ -10,6 +10,7 @@ import { lastReplyExcerpt, lastUserExcerpt } from '../../data/session-excerpt'
 import type { SidebarCard } from '../../data/sessions-sidebar'
 import type { SessionPresence } from '../../data/session-status'
 import { useT, type MessageKey } from '../../i18n'
+import { sessionTitleOf } from './session-title'
 import { canRunClientActions, openLocalPath } from '../../platform/host'
 import { copyText } from '../../services/clipboard'
 import { notify } from '../../services/notify'
@@ -185,7 +186,7 @@ function PreviewCard({ card, presence, time, onEnter, onLeave, anchor, closing }
   }, [anchor, you, reply])
 
   const kindLabel = `${t(KIND_LABEL[card.kind] ?? 'sessionPreview.kindChat')}${card.ordinal !== null ? ` T${card.ordinal}` : ''}`
-  const title = card.title ?? t(card.kind === 'chat' ? 'sessionSidebar.untitledChat' : 'sessionSidebar.untitledCoding')
+  const title = sessionTitleOf(card, t)
   const waiting = card.lastUserMessageAt != null && (status === 'idle' || status === 'loading') && you === '' && reply === ''
   const bridge =
     pos && !closing

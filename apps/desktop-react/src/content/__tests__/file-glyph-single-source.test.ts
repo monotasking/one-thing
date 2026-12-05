@@ -29,6 +29,12 @@ const PAINTERS = new Set(['content/FileGlyph.tsx', 'data/file-icons.ts'])
 /** 画法层的原语:色值变量的两口,加上那个判别联合的两个标签。 */
 const PAINT_PRIMITIVES = ['brandVars', 'toneVar']
 
+/**
+ * **判据的产地**,不是画法:它们 `glyphOf` 之后把结果交给 `ReferenceChip` /
+ * `InlineLink`,自己不画 DOM、不拆联合。第二支用例放行它们。
+ */
+const GLYPH_PRODUCERS = new Set(['content/link-open.ts', 'references/kinds/file.ts'])
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name)
@@ -67,7 +73,7 @@ describe('类型标识:判据一处、画法一处,行组件零改', () => {
     const offenders: string[] = []
     for (const file of walk(srcRoot)) {
       const rel = path.relative(srcRoot, file)
-      if (PAINTERS.has(rel)) continue
+      if (PAINTERS.has(rel) || GLYPH_PRODUCERS.has(rel)) continue
       const source = readFileSync(file, 'utf-8')
       if (!source.includes('glyphOf(')) continue
       if (!source.includes('<FileGlyphMark')) offenders.push(rel)

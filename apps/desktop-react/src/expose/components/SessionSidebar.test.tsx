@@ -5,7 +5,15 @@ import { PREVIEW_DELAY_MS } from '../../components/motion'
 import { resetChangesSource } from '../../data/changes-source'
 import { configureGitPort } from '../../data/git-port'
 import type { SessionSidebarBackend, SessionSidebarState, SidebarCard, SidebarOutcome } from '../../data/sessions-sidebar'
+import { useSessionStatus } from '../../data/session-status'
 import { useSessionSidebarUi } from '../sidebar-store'
+import { pairRefOf } from '../../content/kinds/pair-ref'
+import { sessionRefOf } from '../../content/session-ref'
+import { pairContentKind } from '../../content/kinds/pair'
+import { CENTER_REGION } from '../../workbench/regions'
+import { makeLeaf } from '../../workbench/tree'
+import { useWorkbenchStore } from '../../workbench/store'
+import { useSessionGroupsStore } from '../../content/session-groups'
 import { useExposeStore } from '../store'
 import { ExposeView } from './ExposeView'
 import { SessionSidebar } from './SessionSidebar'
@@ -22,7 +30,10 @@ const now = Date.now()
 function card(id: string, patch: Partial<SidebarCard> = {}): SidebarCard {
   return {
     id, kind: 'chat', spaceId: 'default', title: id, workdir: null, parentId: null, ordinal: null, pinned: false, archived: false,
-    channel: false, createdAt: now - 1000, updatedAt: now - 1000, lastSeq: 1, ...patch,
+    channel: false, createdAt: now - 1000, updatedAt: now - 1000,
+    /* 「新会话」的判据是这一格缺席 / null(还没人说过一句话),所以夹具缺省让它跟着 `updatedAt` 走;
+     * 要造新会话就显式写 null(后面的展开会盖掉这一格)。 */
+    lastUserMessageAt: patch.updatedAt ?? now - 1000, lastSeq: 1, ...patch,
   }
 }
 
@@ -73,10 +84,16 @@ const CARDS = [
 
 beforeEach(() => {
   useSessionSidebarUi.setState({ mode: 'chat', query: '', searching: false, collapsed: {}, activeId: null, focusVisible: false, renamingId: null })
+  useWorkbenchStore.getState().reset()
+  useSessionGroupsStore.setState({ groups: [] })
 })
 
 afterEach(() => {
+  useWorkbenchStore.getState().reset()
+  useSessionGroupsStore.setState({ groups: [] })
   useSessionSidebarUi.setState({ mode: 'chat' })
+  useSessionStatus.getState().reset()
+  useExposeStore.setState({ currentSessionId: '' })
 })
 
 describe('SessionSidebar', () => {
@@ -85,6 +102,46 @@ describe('SessionSidebar', () => {
     render(<SessionSidebar backend={backend} />)
     expect(backend.start).toHaveBeenCalled()
     expect(backend.watchSpace).toHaveBeenCalledWith('default')
+  })
+
+  it('分屏的合并项:两条会话只占一行,行上写着两个名字(点它 = 切整格)', () => {
+    // 真的那一种自己注册(模块级副作用);列表只读它的 `composite.parts`。
+    void pairContentKind
+    const pair = pairRefOf({ kind: 'session', key: 'chat-a' }, { kind: 'session', key: 'chat-b' })
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: makeLeaf('leaf-pair', [pair], 0) },
+      hidden: [],
+      focusLeafId: 'leaf-pair',
+    })
+    const backend = fakeBackend([card('chat-a', { title: '聊天甲' }), card('chat-b', { title: '聊天乙' })], [])
+    render(<SessionSidebar backend={backend} />)
+    const row = screen.getByTestId('session-row-chat-a')
+    expect(row.textContent).toContain('聊天甲')
+    expect(row.textContent).toContain('聊天乙')
+    // 第二格不再单独占一行:两格是一格分屏。
+    expect(screen.queryByTestId('session-row-chat-b')).toBeNull()
+  })
+
+  it('多叶分屏:两条 session 在新列表里合成一个左右分开的 item', () => {
+    const tree = {
+      kind: 'split' as const,
+      id: 'split-center',
+      dir: 'row' as const,
+      ratio: 50,
+      a: makeLeaf('left', [sessionRefOf('chat-a')]),
+      b: makeLeaf('right', [sessionRefOf('chat-b')]),
+    }
+    useWorkbenchStore.setState({
+      regions: { [CENTER_REGION]: tree },
+      hidden: [],
+      focusLeafId: 'left',
+    })
+    const backend = fakeBackend([card('chat-a', { title: '聊天甲' }), card('chat-b', { title: '聊天乙' })], [])
+    render(<SessionSidebar backend={backend} />)
+    const row = screen.getByTestId('session-row-chat-a')
+    expect(row.textContent).toContain('聊天甲')
+    expect(row.textContent).toContain('聊天乙')
+    expect(screen.queryByTestId('session-row-chat-b')).toBeNull()
   })
 
   it('两种模式的列表都常驻;切模式只翻显隐', () => {
@@ -99,6 +156,84 @@ describe('SessionSidebar', () => {
     expect(chat.hasAttribute('data-shown')).toBe(false)
     // 切换不重挂行(同一个 DOM 节点)。
     expect(screen.getByTestId('session-row-code-1')).toBe(row)
+  })
+
+  /** 一组编程会话(`/w/alpha`),时刻从旧到新排好。 */
+  const groupCards = (...specs: { id: string; ago: number }[]) =>
+    specs.map((spec) => card(spec.id, { kind: 'coding', workdir: '/w/alpha', updatedAt: now - spec.ago, lastUserMessageAt: now - spec.ago }))
+
+  const idsInCoding = () =>
+    [...screen.getByTestId('session-sidebar-list-coding').querySelectorAll('[data-session-id]')].map((el) => el.getAttribute('data-session-id'))
+
+  /** 点组头 = 真的那一下收 / 展(SectionHead 的 onClick → `toggleHead`)。 */
+  const clickHead = (head: string) => act(() => void fireEvent.click(screen.getByTestId(`expose-section-${head}`)))
+
+  it('展开:一节先摊 8 行 + 一行「显示更多」,点了再多摊一批(2026-11-14)', () => {
+    const cards = Array.from({ length: 10 }, (_, i) => card(`s${i}`, { kind: 'coding', workdir: '/w/alpha', updatedAt: now - i * 1000 }))
+    useSessionSidebarUi.setState({ mode: 'coding' })
+    render(<SessionSidebar backend={fakeBackend(cards, ['/w/alpha'])} />)
+    expect(idsInCoding()).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's7'])
+    // 这一行读的是字典里的两句(「显示更多 · 还有 N 条」)—— 这里只钉它把剩下的条数报出来了。
+    expect(screen.getByTestId('expose-more-dir:/w/alpha').textContent).toContain('2')
+    act(() => void fireEvent.click(screen.getByTestId('expose-more-dir:/w/alpha')))
+    expect(idsInCoding()).toHaveLength(10)
+    expect(screen.queryByTestId('expose-more-dir:/w/alpha')).toBeNull()
+  })
+
+  it('收起:默认一条都不摊;折叠那一刻正在跑的摊着,而且跑完之后不撤', () => {
+    const cards = groupCards({ id: 'quiet', ago: 10_000 }, { id: 'run', ago: 30_000 })
+    useSessionSidebarUi.setState({ mode: 'coding' })
+    useSessionStatus.setState({ byId: { run: { running: true, runningBranches: [], pendingPermissions: 0, lastRunOutcome: null } } })
+    render(<SessionSidebar backend={fakeBackend(cards, ['/w/alpha'])} />)
+    clickHead('dir:/w/alpha')
+    expect(idsInCoding()).toEqual(['run'])
+    // 跑完了:粘住,不消失。
+    act(() => useSessionStatus.setState({ byId: {} }))
+    expect(idsInCoding()).toEqual(['run'])
+    // 再收 / 展一次才重算:展开全摊 → 再收起,这次一条都不在跑 → 一条不留。
+    clickHead('dir:/w/alpha')
+    expect(idsInCoding()).toHaveLength(2)
+    clickHead('dir:/w/alpha')
+    expect(idsInCoding()).toEqual([])
+  })
+
+  it('收起期间新建的会话摊在收起组里;说上话了也不撤;再收展才收起来', () => {
+    const backend = fakeBackend(groupCards({ id: 'old', ago: 60_000 }), ['/w/alpha'])
+    useSessionSidebarUi.setState({ mode: 'coding' })
+    render(<SessionSidebar backend={backend} />)
+    clickHead('dir:/w/alpha')
+    expect(idsInCoding()).toEqual([])
+    const fresh = card('code-new', { kind: 'coding', workdir: '/w/alpha', title: '新会话', createdAt: Date.now() })
+    act(() => backend.store.setState({ cards: new Map([...backend.store.getState().cards, [fresh.id, fresh]]) }))
+    expect(idsInCoding()).toEqual(['code-new'])
+    // 说了第一句话(`lastUserMessageAt` 落下来)也不撤。
+    act(() => backend.store.setState({ cards: new Map([...backend.store.getState().cards, [fresh.id, { ...fresh, lastUserMessageAt: Date.now() }]]) }))
+    expect(idsInCoding()).toEqual(['code-new'])
+    // 再收 / 展一次:这条已经不是「收起期间新建的」了,回到真收起。
+    clickHead('dir:/w/alpha')
+    clickHead('dir:/w/alpha')
+    expect(idsInCoding()).toEqual([])
+  })
+
+  it('收起的一节里,聊天区此刻打开的那条摊着;选中换到另一条就换那一条(2026-11-14)', () => {
+    const cards = groupCards({ id: 'one', ago: 10_000 }, { id: 'two', ago: 20_000 })
+    useSessionSidebarUi.setState({ mode: 'coding' })
+    render(<SessionSidebar backend={fakeBackend(cards, ['/w/alpha'])} />)
+    clickHead('dir:/w/alpha')
+    expect(idsInCoding()).toEqual([])
+    act(() => useExposeStore.setState({ currentSessionId: 'one' }))
+    expect(idsInCoding()).toEqual(['one'])
+    act(() => useExposeStore.setState({ currentSessionId: 'two' }))
+    expect(idsInCoding()).toEqual(['two'])
+  })
+
+  it('收起的一节里粘住的 id 不在了(会话被删)就画空,不留空行', () => {
+    const backend = fakeBackend(groupCards({ id: 'gone', ago: 10_000 }), ['/w/alpha'])
+    useSessionSidebarUi.setState({ mode: 'coding' })
+    render(<SessionSidebar backend={backend} />)
+    clickHead('dir:/w/alpha')
+    // 收起那一刻没人在跑、也不是新建的 → 一条不留。
+    expect(idsInCoding()).toEqual([])
   })
 
   it('切模式不碰两张列表的 inert,也不读行的位置', () => {
@@ -125,12 +260,37 @@ describe('SessionSidebar', () => {
     expect(before).toBeGreaterThan(0)
     act(() => backend.store.setState({ error: 'x' }))
     expect(reads.count()).toBe(before)
-    const bumped = { ...older, updatedAt: now }
+    // 发了一条新消息:排序读的是 `lastUserMessageAt`,它跟着一起抬。
+    const bumped = { ...older, updatedAt: now, lastUserMessageAt: now }
     act(() => backend.store.setState({ error: null, cards: new Map([[newer.id, newer], [bumped.id, bumped]]) }))
     expect(reads.count()).toBeGreaterThan(before)
     expect(screen.getByTestId('session-row-newer').style.transform).toBe('translateY(-28px)')
     expect(screen.getByTestId('session-row-older').style.transform).toBe('translateY(28px)')
     reads.restore()
+  })
+
+  /*
+   * 2026-11-25 用户:「收起一个 group,别的 group 也像在收」—— FLIP 排序动画(orderKey 一变就跑)
+   * 把「行进出」也当成了「换位置」:收起的组上面少了几行,下面每一行都 `translateY` 滑上去,
+   * 看上去就是那一整组也在收。排序动画只该服务「同一批行换位置」。
+   */
+  it('收起一组不让别的组的行滑过去(行进出不是重排)', () => {
+    const cards = [
+      card('a1', { kind: 'coding', workdir: '/w/alpha', updatedAt: now - 3000, lastUserMessageAt: now - 3000 }),
+      card('a2', { kind: 'coding', workdir: '/w/alpha', updatedAt: now - 2000, lastUserMessageAt: now - 2000 }),
+      card('b1', { kind: 'coding', workdir: '/w/beta', updatedAt: now - 1000, lastUserMessageAt: now - 1000 }),
+    ]
+    useSessionSidebarUi.setState({ mode: 'coding' })
+    const reads = spyOnRowTops()
+    try {
+      render(<SessionSidebar backend={fakeBackend(cards, ['/w/alpha', '/w/beta'])} />)
+      clickHead('dir:/w/alpha')
+      expect(idsInCoding()).toEqual(['b1'])
+      // 活下来的那一行当场落到新位置,不播那 240ms 的滑行。
+      expect(screen.getByTestId('session-row-b1').style.transform).toBe('')
+    } finally {
+      reads.restore()
+    }
   })
 
   it('编程模式:「项目」一节在最上、项目不进目录组;组里置顶的图钉在组首、提示符;项目念「项目」且没有 ⋯;线程不进;空目录组只有组头', () => {
@@ -239,3 +399,4 @@ describe('ExposeView 挑哪一张', () => {
     expect(screen.getByTestId('expose-tree')).toBeTruthy()
   })
 })
+

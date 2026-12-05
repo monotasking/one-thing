@@ -3,6 +3,10 @@ import { registerBlock } from '../../registry'
 import { resolveAssetRef } from '../../asset/resolve'
 import { knownSize } from '../../asset/dimensions'
 import { peekMediaImage } from '../../../../data/media-image'
+import { peekLocalImage } from '../../../../data/local-image'
+import { peekObsidianEmbed } from '../../../../data/obsidian-embed'
+import { fileUrlOf } from '../../../../data/viewer-kinds'
+import { imageRefAddress, imageRefAlt, imageRefName } from '../../asset/image-ref'
 import { displayAlt } from './alt'
 import { BlockImage } from './Image'
 
@@ -55,12 +59,28 @@ registerBlock({
          */
         if (resolution.status === 'media') {
           const src = peekMediaImage(resolution.fileName)
-          if (!src || !knownSize(model.ref.url)) return undefined
+          if (!src || !knownSize(imageRefAddress(model.ref))) return undefined
           return { src, alt: displayAlt(model.alt) }
+        }
+        /*
+         * Obsidian 嵌入:名字解出来的那条绝对路径在 `data/obsidian-embed.ts` 的缓存里。
+         * 还没解出来 = 取件口回 undefined(执行器什么都不做),与「还没加载完」同一条。
+         */
+        if (resolution.status === 'embed') {
+          const path = peekObsidianEmbed(ctx.baseDir, resolution.target)
+          if (!path) return undefined
+          const src = fileUrlOf(path)
+          if (!knownSize(src)) return undefined
+          return { src: peekLocalImage(path) ?? src, alt: displayAlt(imageRefAlt(model.ref, model.alt)) }
         }
         if (resolution.status !== 'ready') return undefined
         if (!knownSize(resolution.src)) return undefined
-        return { src: resolution.src, alt: displayAlt(model.alt) }
+        /*
+         * 本机图:后端读过就以 data URL 进浮层(`file://` 在 dev / 浏览器壳里取不到,
+         * 放大会是一块空白);没读过就退回它 —— 与图块本体同一条判据。
+         */
+        const src = resolution.path ? peekLocalImage(resolution.path) ?? resolution.src : resolution.src
+        return { src, alt: displayAlt(model.alt) }
       },
     },
     { verb: 'view-source' },
@@ -68,10 +88,12 @@ registerBlock({
 }, import.meta.hot)
 
 /**
- * 檐上那格 meta:远程显宿主,本地显文件名。同步、纯 —— 檐画在渲染之前,
- * 这里只看地址这一根字符串,不问放行表、不问加载到哪一步。
+ * 檐上那格 meta:远程显宿主,本地显文件名,嵌入显名字。同步、纯 —— 檐画在渲染之前,
+ * 这里只看地址那一根字符串,不问放行表、不问加载到哪一步。
  */
 function imageMeta(model: ImageModel): string | undefined {
+  // 嵌入显名字(作者写的那一条):路径此刻未必解得开,名字一定在。
+  if (model.ref.kind === 'embed') return imageRefName(model.ref) || undefined
   const url = model.ref.url
   // 媒体库图显文件名(`<id><ext>`)—— 与本地图同一格口径;名字由资产层认,不在这里再切一遍。
   const resolution = resolveAssetRef(model.ref, {})

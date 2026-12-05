@@ -69,6 +69,34 @@ export function blockActionLabelKey(action: BlockAction, sourceOpen: boolean): M
 }
 
 /**
+ * 檐上那颗钮画哪个图标 —— 与 `blockActionLabelKey` 是同一张封闭词表的两半。
+ *
+ * ── 钮上为什么不写字(2026-11-25)─────────────────────────────────────────
+ * 檐是「左身份 · 右动作」一行:一句「复制 Markdown」压在钮上,一行就有两个字长的
+ * 词,檐立刻从卡片边变成工具条,而同一颗复制钮在三块之间还会因为文案长短挪位子。
+ * 所以文字**全部挪进 Tooltip**(`ui/IconButton` 的 `label` 同时是 aria-label 与
+ * 提示体 —— 说给眼睛和说给读屏的是同一句),钮本身只剩一个 12px 的形。
+ *
+ * 返回**名字**而不是组件:这张表仍是纯数据(与 `banners/icons` 那族同一条),
+ * 查表落在壳里(`resolveIcon`),测试也不必拉起 lucide。
+ */
+export function blockActionIconName(action: BlockAction, sourceOpen: boolean): string {
+  switch (action.verb) {
+    case 'copy':
+      return 'Copy'
+    case 'view-source':
+      // 已展开时给「收起来」那一面(眼睛划掉),与标签的 hideSource 对齐。
+      return sourceOpen ? 'EyeOff' : 'Eye'
+    case 'download':
+      return 'Download'
+    case 'zoom':
+      return 'Maximize2'
+    case 'run':
+      return 'Play'
+  }
+}
+
+/**
  * 有执行器吗。没有就不露出 —— 点了没反应比没这个钮更糟。
  *
  * download / zoom 的判据落在**取件口在不在**(`svg`)而不是「P3 到了没有」:

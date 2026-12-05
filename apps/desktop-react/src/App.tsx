@@ -5,6 +5,9 @@ import { VegaLab } from './dev/VegaLab'
 import { MusicLab } from './dev/MusicLab'
 import { PetLab } from './dev/PetLab'
 import { TodoLab } from './dev/TodoLab'
+import { SessionMergeStateLab } from './dev/SessionMergeStateLab'
+import { SessionMergeInteractiveLab } from './dev/SessionMergeInteractiveLab'
+import { WorkingLab } from './dev/WorkingLab'
 import { PerfHud, perfHudEnabled } from './dev/PerfHud'
 
 /**
@@ -24,13 +27,25 @@ export default function App() {
   const todoLab = params?.has('todo-lab') ?? false
   // ?pet-lab:宠物实验台(活动与话语由开关喂,不接后端)。
   const petLab = params?.has('pet-lab') ?? false
+  // ?session-merge-state-lab:合并 session item 的状态样例。
+  const sessionMergeStateLab = params?.has('session-merge-state-lab') ?? false
+  // ?session-merge-interactive-lab:合并 session item 的可交互样例。
+  const sessionMergeInteractiveLab = params?.has('session-merge-interactive-lab') ?? false
+  // ?working-lab:working group 全流程实验台(真 ToolCard,假数据)。
+  const workingLab = params?.has('working-lab') ?? false
   // ?input-lab:一个组件的候选形在真实上下文里比(真组件,可点可打字)。
   const inputLab = params?.has('input-lab') ?? false
   const vegaLab = params?.get('vega') ?? null
   return (
     <>
-      {petLab ? (
+      {workingLab ? (
+        <WorkingLab />
+      ) : petLab ? (
         <PetLab />
+      ) : sessionMergeStateLab ? (
+        <SessionMergeStateLab />
+      ) : sessionMergeInteractiveLab ? (
+        <SessionMergeInteractiveLab />
       ) : todoLab ? (
         <TodoLab />
       ) : musicLab ? (

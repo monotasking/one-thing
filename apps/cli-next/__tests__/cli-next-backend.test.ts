@@ -44,8 +44,8 @@ describe('后端进程用 node 跑(U43)', { timeout: 60_000 }, () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cli-next-old-node-'))
     try {
       const oldNode = path.join(dir, 'node')
-      await fs.writeFile(oldNode, `#!/bin/sh\nprintf '%s' '{"execPath":"${oldNode}","node":"22.18.0","bun":null,"envProxy":false}'\n`, { mode: 0o755 })
-      expect(runtimeRefusal(oldNode)).toMatchObject({ error: { code: 'BACKEND_RUNTIME', message: expect.stringMatching(/22\.18\.0.*不认 --use-env-proxy/) } })
+      await fs.writeFile(oldNode, `#!/bin/sh\nprintf '%s' '{"execPath":"${oldNode}","node":"22.22.0","bun":null,"envProxy":false}'\n`, { mode: 0o755 })
+      expect(runtimeRefusal(oldNode)).toMatchObject({ error: { code: 'BACKEND_RUNTIME', message: expect.stringMatching(/22\.22\.0.*不认 --use-env-proxy/) } })
     } finally {
       await fs.rm(dir, { recursive: true, force: true })
     }

@@ -90,13 +90,29 @@ export const DIR_GROUP_ORDER: DirGroupOrder = 'first-seen'
 
 /* ── 行与节 ─────────────────────────────────────────────────────────────── */
 
+/**
+ * 两条会话并成一格之后,列表里的一行(分屏的「合并项」)。
+ *
+ * `refId` 是那一格标签自己的 ref(点它 = 切整格);`ids` 的顺序就是左右。
+ * 这只是**列表的输入**:哪两条会话此刻并着由 `content/session-pairs` 从拼贴台
+ * 读出来,这里只负责把两张卡片折成一行。
+ */
+export interface SidebarPair {
+  readonly refId: string
+  readonly ids: readonly [string, string]
+}
+
 export interface SidebarRow {
+  /** 行的身份:普通会话是会话 id,合并项是那一格标签的 refId。 */
   readonly id: string
+  /** 这一行的主卡片(合并项里是左格)。 */
   readonly card: SidebarCard
   /** 排序与时间那一格用的时刻:会话是它自己的最近活动,项目再算上它的线程。 */
   readonly at: number
   /** 项目那一行亮不亮点(别的行恒为 `null`)。 */
   readonly light: ProjectLight | null
+  /** 两条会话合并成的一行;缺席 = 普通一行。 */
+  readonly pair?: { readonly refId: string; readonly other: SidebarCard }
 }
 
 export type ChatSectionId = 'pinned' | 'today' | 'yesterday' | 'earlier'
@@ -125,6 +141,75 @@ function visibleIn(card: SidebarCard, spaceId: string): boolean {
   return !card.archived && card.spaceId === spaceId
 }
 
+/* ── 合并项(两条会话并排)──────────────────────────────────────────────── */
+
+interface PairBuild {
+  readonly pair: SidebarPair
+  readonly primary: SidebarCard
+  readonly other: SidebarCard
+}
+
+/**
+ * 找出这一批卡片里**能折成一行**的 pair。`accept` 由调用方说「这一对在这张
+ * 列表里算不算数」(聊天模式要求两边都是聊天、编程模式要求同一个目录),这里
+ * 只做两件通用的事:两张卡片都在、同一对只收一次。
+ */
+function pairBuilds(
+  byId: ReadonlyMap<string, SidebarCard>,
+  pairs: ReadonlyMap<string, SidebarPair> | undefined,
+  accept: (primary: SidebarCard, other: SidebarCard) => boolean,
+): Map<string, PairBuild> {
+  const out = new Map<string, PairBuild>()
+  if (!pairs) return out
+  const seen = new Set<string>()
+  for (const pair of pairs.values()) {
+    if (seen.has(pair.refId)) continue
+    seen.add(pair.refId)
+    const primary = byId.get(pair.ids[0])
+    const other = byId.get(pair.ids[1])
+    if (!primary || !other || !accept(primary, other)) continue
+    // 一条会话同时出现在两处时(同一对开在两条叶里)只折第一处;另一处照常单列。
+    if (out.has(primary.id) || out.has(other.id)) continue
+    out.set(primary.id, { pair, primary, other })
+  }
+  return out
+}
+
+/** 已被某个合并项带走的「第二格」id —— 迭代到它时不再单列。 */
+function pairOtherIds(builds: ReadonlyMap<string, PairBuild>): Set<string> {
+  const ids = new Set<string>()
+  for (const build of builds.values()) ids.add(build.other.id)
+  return ids
+}
+
+/** 这一行里装着哪几条会话(合并项两条,别的行一条)。 */
+export function rowMembersOf(row: SidebarRow): readonly string[] {
+  return row.pair ? [row.card.id, row.pair.other.id] : [row.card.id]
+}
+
+/** 这一行是不是**代表**这条会话(选中 / 改名 / 菜单 / 粘住都按它判)。 */
+export function rowContainsSession(row: SidebarRow, sessionId: string | null | undefined): boolean {
+  if (!sessionId) return false
+  return row.id === sessionId || rowMembersOf(row).includes(sessionId)
+}
+
+/** 合并项那一行;活动时刻取两条里较新的,置顶取两边任一。 */
+function pairRowOf(build: PairBuild): SidebarRow {
+  const pinned = build.primary.pinned || build.other.pinned
+  return {
+    id: build.pair.refId,
+    card: pinned === build.primary.pinned ? build.primary : { ...build.primary, pinned },
+    at: Math.max(activityOf(build.primary), activityOf(build.other)),
+    light: null,
+    pair: { refId: build.pair.refId, other: build.other },
+  }
+}
+
+/** 合并项在筛选里按**两边任一**标题命中。 */
+function rowMatches(row: SidebarRow, query: string): boolean {
+  return row.pair ? matchesQuery(row.card.title, query) || matchesQuery(row.pair.other.title, query) : matchesQuery(row.card.title, query)
+}
+
 /** 按「置顶在前、其余最近活动在前」排(同时刻按 id,结果稳定)。 */
 function byPinnedThenActivity(a: SidebarRow, b: SidebarRow): number {
   if (a.card.pinned !== b.card.pinned) return a.card.pinned ? -1 : 1
@@ -138,10 +223,41 @@ function byPinnedThenActivity(a: SidebarRow, b: SidebarRow): number {
  */
 export function chatSections(
   cards: Iterable<SidebarCard>,
-  options: { readonly spaceId: string; readonly now: number; readonly query: string },
+  options: {
+    readonly spaceId: string
+    readonly now: number
+    readonly query: string
+    /** 「哪几条会话此刻并着」(`content/session-pairs` 从拼贴台读出来)。 */
+    readonly pairs?: ReadonlyMap<string, SidebarPair>
+  },
 ): ChatSection[] {
+  const all = [...cards]
+  const byId = new Map(all.map((card) => [card.id, card]))
+  const builds = pairBuilds(
+    byId,
+    options.pairs,
+    (primary, other) =>
+      sidebarModeOf(primary) === 'chat'
+      && sidebarModeOf(other) === 'chat'
+      && visibleIn(primary, options.spaceId)
+      && visibleIn(other, options.spaceId),
+  )
+  const others = pairOtherIds(builds)
   const buckets: Record<ChatSectionId, SidebarRow[]> = { pinned: [], today: [], yesterday: [], earlier: [] }
-  for (const card of cards) {
+  for (const card of all) {
+    if (others.has(card.id)) continue
+    const build = builds.get(card.id)
+    if (build) {
+      const row = pairRowOf(build)
+      if (!rowMatches(row, options.query)) continue
+      if (row.card.pinned) {
+        buckets.pinned.push(row)
+        continue
+      }
+      const days = dayDistance(row.at, options.now)
+      buckets[days <= 0 ? 'today' : days === 1 ? 'yesterday' : 'earlier'].push(row)
+      continue
+    }
     if (sidebarModeOf(card) !== 'chat' || !visibleIn(card, options.spaceId)) continue
     if (!matchesQuery(card.title, options.query)) continue
     const row: SidebarRow = { id: card.id, card, at: activityOf(card), light: null }
@@ -218,11 +334,45 @@ export function projectRows(
 export function codingGroups(
   cards: Iterable<SidebarCard>,
   dirs: readonly string[],
-  options: { readonly spaceId: string; readonly query: string },
+  options: {
+    readonly spaceId: string
+    readonly query: string
+    /** 「哪几条会话此刻并着」(`content/session-pairs` 从拼贴台读出来)。 */
+    readonly pairs?: ReadonlyMap<string, SidebarPair>
+  },
 ): DirGroup[] {
+  const all = [...cards]
+  const byId = new Map(all.map((card) => [card.id, card]))
   const listed = new Set(dirs)
+  const builds = pairBuilds(
+    byId,
+    options.pairs,
+    (primary, other) =>
+      primary.kind === 'coding'
+      && other.kind === 'coding'
+      && sidebarModeOf(primary) === 'coding'
+      && sidebarModeOf(other) === 'coding'
+      && visibleIn(primary, options.spaceId)
+      && visibleIn(other, options.spaceId)
+      // 只有同一个目录里的两条才能折成一行:跨目录合并会让其中一条凭空换组。
+      && primary.workdir !== null
+      && primary.workdir === other.workdir
+      && listed.has(primary.workdir),
+  )
+  const others = pairOtherIds(builds)
   const rowsByDir = new Map<string, SidebarRow[]>()
-  for (const card of cards) {
+  for (const card of all) {
+    if (others.has(card.id)) continue
+    const build = builds.get(card.id)
+    if (build) {
+      const row = pairRowOf(build)
+      const dir = row.card.workdir
+      if (dir === null) continue
+      const rows = rowsByDir.get(dir) ?? []
+      rows.push(row)
+      rowsByDir.set(dir, rows)
+      continue
+    }
     if (card.kind !== 'coding' || sidebarModeOf(card) !== 'coding' || !visibleIn(card, options.spaceId)) continue
     if (card.workdir === null || !listed.has(card.workdir)) continue
     const rows = rowsByDir.get(card.workdir) ?? []
@@ -233,7 +383,7 @@ export function codingGroups(
   for (const dir of dirs) {
     let rows = (rowsByDir.get(dir) ?? []).sort(byPinnedThenActivity)
     if (options.query.trim() && !matchesQuery(dir, options.query)) {
-      rows = rows.filter((row) => matchesQuery(row.card.title, options.query))
+      rows = rows.filter((row) => rowMatches(row, options.query))
       if (rows.length === 0) continue
     }
     groups.push({ dir, rows })
@@ -322,6 +472,8 @@ export function rowTimeLabel(at: number, now: number, sectioned: boolean): Relat
 export type SidebarNode =
   | { readonly kind: 'head'; readonly id: string }
   | { readonly kind: 'row'; readonly id: string; readonly head: string }
+  /** 展开被截断时那一行「显示更多」(不属于任何会话)。 */
+  | { readonly kind: 'more'; readonly id: string; readonly head: string }
 
 /**
  * 节头的身份:聊天节是 `chat:<节>`,编程模式的项目那一节是 `coding:projects`,目录组是 `dir:<路径>`(也是收起记忆的键)。
@@ -329,22 +481,78 @@ export type SidebarNode =
 export const chatHeadId = (id: ChatSectionId) => `chat:${id}`
 export const PROJECTS_HEAD_ID = 'coding:projects'
 export const dirHeadId = (dir: string) => `dir:${dir}`
-/** 一个节点身份是不是节头(会话 id 不带这三种前缀)。 */
+/** 一个节点身份是不是节头(会话 id 不带这三种前缀,「显示更多」行是 `more:` 开头)。 */
 export const isHeadId = (id: string) => id.startsWith('chat:') || id.startsWith('dir:') || id === PROJECTS_HEAD_ID
 
-/** 一种模式此刻看得见的节点,自上而下(收起的节只剩节头)。键盘走的就是这一串。 */
+/**
+ * **一节展开时先摊几行**(2026-11-14 用户:「展开就是展示一个固定的条数,不是要展示所有」)。
+ * 一个目录里堆了几十条会话时,整组铺满屏幕会把别的组顶出去;先摊一批,「显示更多」每次再多摊这么多。
+ */
+export const SECTION_ROWS = 8
+
+/**
+ * 一节此刻摊哪几行、怎么摊。
+ *
+ * **展开**:前 `cap` 行(`cap` = `SECTION_ROWS` ×(1 + 「显示更多」点过几次));还有剩下的就画一行「显示更多」。
+ * **收起**:默认**一行都不摊**,只摊两类:
+ *  ① `kept` 里那几条 —— **粘住**的:折叠那一刻正在跑的(快照),加上收起期间跑起来的、新建的。跑完了、
+ *     说上话了、不再是「新的」了都**不撤**,直到用户下一次收 / 展这一节才重算(2026-11-14:「它的行为不要
+ *     改变,除非用户再次触发展开和收缩」);
+ *  ② `selected` 那一条 —— 聊天区**此刻打开的那条**(2026-11-14:「我正在选中的,如果收缩了,它也是要能够
+ *     看到的」)。它不粘、跟着选中走:选到哪条这一节就摊哪条 —— 这是**看哪条**这件事的直答,没有快照可言。
+ * `kept` 那两格状态由调用方(`sidebar-store` 的 `kept` / `collapsedAt`)持有,这里只算。
+ */
+export interface SectionWindow {
+  /** 展开时摊几行(`显示更多` 往上加)。 */
+  readonly cap: number
+  /** 收起时粘住的那几条(只在收 / 展那一刻重算)。 */
+  readonly kept: ReadonlySet<string>
+  /** 聊天区此刻打开的那条(它在这一节里就摊着;跟着选中走)。 */
+  readonly selected?: string | null
+}
+
+const EMPTY_ROWS: readonly SidebarRow[] = []
+const NOTHING_KEPT: ReadonlySet<string> = new Set()
+const DEFAULT_WINDOW: SectionWindow = { cap: SECTION_ROWS, kept: NOTHING_KEPT }
+
+/** 「显示更多」那一行的节点身份(它不是会话,也不进任何一组的会话行集)。 */
+export const moreId = (head: string) => `more:${head}`
+
+/** 一节此刻摊在屏上的行(判词见 `SectionWindow`)。 */
+export function shownRows(rows: readonly SidebarRow[], collapsed: boolean, window: SectionWindow = DEFAULT_WINDOW): readonly SidebarRow[] {
+  if (collapsed) {
+    const { kept, selected } = window
+    if (kept.size === 0 && !selected) return EMPTY_ROWS
+    return rows.filter((row) =>
+      rowContainsSession(row, selected)
+      || [...kept].some((id) => rowContainsSession(row, id)),
+    )
+  }
+  return rows.length > window.cap ? rows.slice(0, window.cap) : rows
+}
+
+/**
+ * 一种模式此刻看得见的节点,自上而下。键盘走的就是这一串。
+ *
+ * 收起:节头 + `shownRows` 粘住的那几条。展开:节头 + 前 `cap` 行;被截断时**再加一行「显示更多」**
+ * (`kind: 'more'`,键盘能走到、↵ 加载下一批)。
+ */
 export function visibleNodes(
   mode: SidebarMode,
   chat: readonly ChatSection[],
   projects: readonly SidebarRow[],
   coding: readonly DirGroup[],
   collapsed: Readonly<Record<string, true>>,
+  windowOf: (head: string) => SectionWindow = () => DEFAULT_WINDOW,
 ): SidebarNode[] {
   const out: SidebarNode[] = []
   const section = (head: string, rows: readonly SidebarRow[]) => {
     out.push({ kind: 'head', id: head })
-    if (collapsed[head]) return
-    for (const row of rows) out.push({ kind: 'row', id: row.id, head })
+    const closed = Boolean(collapsed[head])
+    const window = windowOf(head)
+    const shown = shownRows(rows, closed, window)
+    for (const row of shown) out.push({ kind: 'row', id: row.id, head })
+    if (!closed && shown.length < rows.length) out.push({ kind: 'more', id: moreId(head), head })
   }
   if (mode === 'chat') {
     for (const one of chat) section(chatHeadId(one.id), one.rows)

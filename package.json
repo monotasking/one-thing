@@ -10,9 +10,9 @@
 		"onething": "./bin/onething.mjs"
 	},
 	"type": "module",
-	"//engines": "地板 22.13 = `node:sqlite` 免 --experimental 标志的第一个版本(检索方案 S5 要在 server 侧用它,不再引第三方原生 sqlite);天花板 <26 = 只承诺已经真跑过的大版本。`.nvmrc` 钉 24 —— Electron 41 内嵌的就是 Node 24.14,开发机与桌面运行时同一个大版本,`.node` 二进制不必两套。",
+	"//engines": "地板 22.22 = 新后端的文件监听库 chokidar 6 要求的最低版本(12-04 从 22.13 提上来;22.13 是 `node:sqlite` 免 --experimental 标志的第一个版本,检索方案 S5 要在 server 侧用它,不再引第三方原生 sqlite);天花板 <26 = 只承诺已经真跑过的大版本。`.nvmrc` 钉 24 —— Electron 41 内嵌的就是 Node 24.14,开发机与桌面运行时同一个大版本,`.node` 二进制不必两套。",
 	"engines": {
-		"node": ">=22.13 <26"
+		"node": ">=22.22 <26"
 	},
 	"//workspaces": "逐个列包,绝不写 packages/* 或 apps/* glob(apps/mobile 带 expo + react-native 全套依赖)。且 @onething/* 永不进本文件的 dependencies —— 一进去 electron-vite 的 externalizeDepsPlugin 就会把它们 externalize,而 exports 指向 .ts 源,asar 里没有可执行文件。",
 	"workspaces": [
@@ -90,6 +90,7 @@
 		"next:feature-map": "node scripts/next-gate/feature-map.mjs",
 		"next:scorecard": "node scripts/next-gate/scorecard.mjs",
 		"next:view-goldens": "bun scripts/next-gate/view-goldens.ts",
+		"next:prompt-goldens": "vitest run --config vitest.next.config.ts -u packages/backend-next/session/__tests__/session-prompt-goldens.test.ts",
 		"next:backend": "node --use-env-proxy --import tsx packages/backend-next/backend-standalone-main.ts",
 		"next:cli": "bun apps/cli-next/bin/onething-next.mjs",
 		"test:next": "vitest run --config vitest.next.config.ts",

@@ -285,7 +285,8 @@ export function useViewportAnchor(options: {
     if (el) {
       const rect = el.getBoundingClientRect()
       block = {
-        height: rect.height,
+        // 「要补多少」缺省就问这颗元素;报的人量得出更大一段时自己给(`UserToggle.height`)。
+        height: change.height ?? rect.height,
         top: rect.top,
         anchor: { alive: () => el.isConnected, top: () => el.getBoundingClientRect().top },
       }
@@ -298,9 +299,9 @@ export function useViewportAnchor(options: {
    *
    * **量在这儿**:裁决那一层零 DOM,所以「这一件该落到哪个 `scrollTop`」由这只 hook
    * 算完再递进去。两种点名法(判词在 `GeometryJump` 上):调用方给得出 `top` 就用它
-   * (钢琴键 / 检索命中已经量过),给 `el` 就按它此刻的矩形算 —— 换算是「元素在文档
+   * (检索命中已经量过),给 `el` 就按它此刻的矩形算 —— 换算是「元素在文档
    * 里的位置 = 它的视口 top − 容器的视口 top + 容器此刻的 scrollTop」,与从前
-   * `useChatToc` 里那一句逐字同一条式子。
+   * `useMessageLocate` 里那一句逐字同一条式子。
    *
    * `block` 三档:`start` 落在视口上缘、`center` 落在正中、`nearest` 本来就在视口里
    * 时是恒等(那是 `scrollIntoView({block:'nearest'})` 的语义,照搬)。
@@ -334,7 +335,7 @@ export function useViewportAnchor(options: {
   const report = useMemo<GeometryReport>(() => ({ toggle, jump }), [toggle, jump])
   /*
    * **同一只对象也登记到按会话的口上**(`geometry-port.ts`,判词在那儿):
-   * `toc/useChatToc` 住在会话叶上、够不着这条 context,而它要报的正是 `jump`。
+   * `content/use-message-locate` 住在会话叶上、够不着这条 context,而它要报的正是 `jump`。
    */
   useEffect(() => registerGeometryPort(sessionId, report), [sessionId, report])
   const onScrollWithFollow = useCallback(() => {

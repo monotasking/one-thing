@@ -28,13 +28,13 @@ const facts = (budget: SessionBudget | null): NextContextFacts => ({
       { id: 'tools', text: '<tool-usage>…</tool-usage>', by: 'core' },
       { id: 'project', text: '<project-instructions>\n先读再改\n</project-instructions>', by: 'ext:project-instructions' },
     ],
-    turn: [{ key: 'workdir', by: 'ext:workspace' }, { key: 'date', by: 'ext:workspace' }, { key: 'skills', by: 'ext:skills' }],
+    turn: [{ key: 'cwd', by: 'ext:workspace' }, { key: 'date', by: 'ext:workspace' }, { key: 'skills', by: 'ext:skills' }],
   },
   budget,
   extensions: [
     { id: 'agent', name: 'agent 定义', environment: { system: { agent: '对话规则' } } },
     { id: 'project-instructions', name: '项目说明', environment: { system: { project: '项目说明' } } },
-    { id: 'workspace', name: '工作区', environment: { turn: { workdir: '工作目录', date: '日期' } } },
+    { id: 'workspace', name: '工作区', environment: { turn: { cwd: '当前目录', date: '日期' } } },
     { id: 'mcp', name: 'MCP 服务器' },
   ] as unknown as NextContextFacts['extensions'],
   rules: { name: 'coding', builtin: true },
@@ -64,7 +64,7 @@ const BUDGET: SessionBudget = {
   },
 }
 
-const ENVIRONMENT = { promptTurn: [{ key: 'workdir', text: '/repo(macOS,zsh)' }, { key: 'date', text: '2026-10-26' }, { key: 'skills', text: 'review' }] } as unknown as SessionEnvironment
+const ENVIRONMENT = { promptTurn: [{ key: 'cwd', text: '/repo(macOS,zsh)' }, { key: 'date', text: '2026-10-26' }, { key: 'skills', text: 'review' }] } as unknown as SessionEnvironment
 
 const CATALOG: ToolCatalog = {
   loadable: true,
@@ -92,11 +92,11 @@ describe('sessionContextViewOf', () => {
   it('每轮块:原文在环境里;一块估多少 = 那一行的字数 × 最后那份现况的 token / 字;整节是全部现况之和;清单没声明的用 key、来源不认识的写扩展 id', () => {
     const view = sessionContextViewOf(facts(BUDGET), ENVIRONMENT, CATALOG, t)
     expect(view.turn.map((row) => [row.name, row.source, row.text])).toEqual([
-      ['工作目录', t('extension.workspace.name'), '/repo(macOS,zsh)'],
+      ['当前目录', t('extension.workspace.name'), '/repo(macOS,zsh)'],
       ['日期', t('extension.workspace.name'), '2026-10-26'],
       ['skills', 'skills', 'review'],
     ])
-    expect(view.turn[0].tokens).toBe(Math.ceil('workdir: /repo(macOS,zsh)'.length * 0.5))
+    expect(view.turn[0].tokens).toBe(Math.ceil('cwd: /repo(macOS,zsh)'.length * 0.5))
     expect(view.turnTokens).toBe(75)
   })
 
@@ -132,9 +132,16 @@ describe('sessionContextViewOf', () => {
 
 describe('NextSessionContext', () => {
   function setup() {
-    const calls = { sources: 0, budget: 0, list: 0, agent: 0 }
+    const calls = { sources: 0, budget: 0, list: 0, agent: 0, preview: 0 }
+    const preview = { text: '第一版', gate: null as Promise<void> | null }
     const session = {
       queries: {
+        requestPreview: async () => {
+          calls.preview += 1
+          const text = preview.text
+          if (preview.gate) await preview.gate
+          return { text }
+        },
         environmentSources: async () => {
           calls.sources += 1
           return facts(null).sources
@@ -160,7 +167,7 @@ describe('NextSessionContext', () => {
       toolCatalog: () => catalog,
     })
     const hook = renderHook(({ active }) => backend.context.useContext('s', active), { initialProps: { active: false } })
-    return { calls, feed, backend, hook }
+    return { calls, feed, backend, hook, preview }
   }
 
   it('收着不问;开着问一次(说明、预算、扩展清单并行;没挂 agent 不问对话规则),交出五块', async () => {
@@ -184,5 +191,39 @@ describe('NextSessionContext', () => {
     await waitFor(() => expect(calls.sources).toBe(3))
     act(() => feed.ready(false))
     await waitFor(() => expect(calls.sources).toBe(4))
+  })
+
+  it('全文:收着不问;开着问一次,交出后端拼好的那一份', async () => {
+    const { calls, backend } = setup()
+    const full = renderHook(({ active }) => backend.context.useRequestPreview('s', active), { initialProps: { active: false } })
+    expect(full.result.current).toEqual({ phase: 'initial', text: undefined, error: undefined })
+    expect(calls.preview).toBe(0)
+    full.rerender({ active: true })
+    await waitFor(() => expect(full.result.current).toEqual({ phase: 'ready', text: '第一版', error: undefined }))
+    expect(calls.preview).toBe(1)
+  })
+
+  it('全文:说明变了、一轮收场、加载了工具、流重连都重读;重读期间旧字留在屏上', async () => {
+    const { calls, feed, backend, preview } = setup()
+    const full = renderHook(() => backend.context.useRequestPreview('s', true))
+    await waitFor(() => expect(full.result.current.text).toBe('第一版'))
+    let release = () => {}
+    preview.text = '第二版'
+    preview.gate = new Promise<void>((resolve) => { release = resolve })
+    act(() => feed.signal('session.environment-changed', { sessionId: 's' }))
+    await waitFor(() => expect(calls.preview).toBe(2))
+    expect(full.result.current).toEqual({ phase: 'ready', text: '第一版', error: undefined })
+    act(() => release())
+    await waitFor(() => expect(full.result.current.text).toBe('第二版'))
+    preview.gate = null
+    act(() => feed.record('s', 'run/end'))
+    await waitFor(() => expect(calls.preview).toBe(3))
+    act(() => feed.record('s', 'tools/loaded'))
+    await waitFor(() => expect(calls.preview).toBe(4))
+    act(() => feed.ready(false))
+    await waitFor(() => expect(calls.preview).toBe(5))
+    act(() => feed.signal('session.environment-changed', { sessionId: 'other' }))
+    act(() => feed.record('other', 'tools/loaded'))
+    expect(calls.preview).toBe(5)
   })
 })

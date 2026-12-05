@@ -6,8 +6,22 @@
  */
 
 .table {
-  width: 100%;
-  border-collapse: collapse;
+  /*
+   * ── 表**不收缩**(2026-11-25)──────────────────────────────────────────
+   * `width: max-content` = 列宽只由内容说了算,容器窄的时候整张表溢出到壳的
+   * 横滚里,而不是把某一列压窄、把字挤成一列豆腐块;`min-width: 100%` 保住
+   * 「容器够宽时铺满」这一条(否则窄表的右边会空出一截,像没画完)。
+   * 与单元格的 `white-space: nowrap` 是同一条政策的两个半边:
+   * 一个说「一行字不断」,一个说「一列宽不压」。
+   *
+   * `separate` + `border-spacing: 0` 是首列冷冻的前提:collapse 模式下
+   * 粘住的单元格会把边框留在原地(横滚时那一列与表头错位);separate 下边框
+   * 跟着单元格走。表只画横线,所以把 spacing 归零之后看起来与 collapse 逐像素相同。
+   */
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
   /* 与代码块同一条:比正文小一号(阅读轴 --pr-fs − 1)。表是密排的,
    * 同号字会让它比周围的正文显得更重。 */
   font-size: calc(var(--pr-fs) - 1px);
@@ -22,7 +36,37 @@
   border-bottom: 1px solid var(--line-1);
   /* 单元格不自动换行:表宽由内容说了算,溢出交给壳的块内横滚。 */
   white-space: nowrap;
-  transition: background var(--dur-hover-fade) var(--ease);
+  /*
+   * 一格底色**只有一个产地**:`--cell-tint`。行 hover 与列感应都只是往这格
+   * 写一个色,自己不再碰 `background` —— 否则下面首列那两层(不透明脸 + 色调)
+   * 就要为每种状态各同步一遍,而漏一处就是横滚时底色断在首列。
+   */
+  --cell-tint: transparent;
+  background-color: var(--cell-tint);
+  transition: background-color var(--dur-hover-fade) var(--ease);
+}
+
+/*
+ * ── 首列冷冻(横滚时行头不跟着跑)────────────────────────────────────────
+ *
+ * 宽表横滚过去之后,「这一行是什么」只剩最左那一格还看得见 —— 不冻的话读者要
+ * 在滚动中记住行号/名字,那是表的常见用法里最贵的一件小事。
+ *
+ * 两层底色是必需的:滚动容器里粘住的格子若透出背景,横滚过去的正文会从它底下
+ * 穿过(与代码块行号列那条「不透明脸 + 行色调」同一条,病历在
+ * `CodeLines.module.css`)。`background-color` 铺块的脸,`background-image`
+ * 叠这一格自己的色调 —— 行 hover / 列感应因此不会把不透明底掀掉。
+ *
+ * 不给右缘描一条线:全域只画横线的禁令在这里同样成立,首列与右侧的边界由
+ * 行底边与留白交代。
+ */
+.th:first-child,
+.td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--surface-2);
+  background-image: linear-gradient(var(--cell-tint), var(--cell-tint));
 }
 
 .th {
@@ -64,7 +108,7 @@
 
 /* 无斑马。行 hover 是读表真正需要的那条横向引导。 */
 .row:hover .td {
-  background: var(--st-hover);
+  --cell-tint: var(--st-hover);
 }
 
 /* ── 列头的 ⧉ 复制列:静默,列被感应到才亮 ──────────────────────────── */
@@ -116,7 +160,7 @@
 .table[data-hover-col='9'] :is(.th, .td):nth-child(10),
 .table[data-hover-col='10'] :is(.th, .td):nth-child(11),
 .table[data-hover-col='11'] :is(.th, .td):nth-child(12) {
-  background: var(--st-hover);
+  --cell-tint: var(--st-hover);
 }
 
 .table[data-hover-col='0'] .th:nth-child(1) .colCopy,

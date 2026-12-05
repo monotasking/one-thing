@@ -8,9 +8,11 @@ import type { BlockContent, Code, List, ListItem, Paragraph, PhrasingContent, Ro
  */
 import type { Math as MathFlow } from 'mdast-util-math'
 import type { BlockModel, ListItemModel } from '../model/blocks'
-import type { InlineNode } from '../model/inline'
+import { inlineText, type InlineNode } from '../model/inline'
 import { routeFence } from './fence'
 import { toInline } from './to-inline'
+import { splitWikiEmbeds, type WikiEmbedPiece } from './wiki-embed'
+import { imageRefOfHref } from './image-target'
 
 /**
  * **mdast → BlockModel**(§3.2 的翻译表,块那一半)。
@@ -23,9 +25,12 @@ import { toInline } from './to-inline'
  * ── 翻译表之外一律 source-fallback ────────────────────────────────────
  * 表里有的:paragraph / heading(1-3)/ list / code / table(GFM)/ blockquote /
  * thematicBreak,外加一处**提升**:独占一段的 image 从行内升成 `image` 块(§1)。
- * 表里没有的(html 块、脚注定义、`---` 分隔线、frontmatter、将来的新语法)统统落
- * `source-fallback`,原文可见 —— 这不是兜底的客气话,是全系统的失败语义(§3.1)。
- * 于是「解析器认出了一个我们还没画法的东西」永远不会变成一段白屏。
+ * 表里没有的(html 块、脚注定义、将来的新语法)统统落 `source-fallback`,原文
+ * 可见 —— 这不是兜底的客气话,是全系统的失败语义(§3.1)。于是「解析器认出了
+ * 一个我们还没画法的东西」永远不会变成一段白屏。
+ *
+ * frontmatter 不在这一张表里:它不是 mdast 节点,识别发生在进 mdast 之前
+ * (`frontmatter.ts`),切出来的正文挂着偏移基数交回这里。
  */
 
 /** 一个块 + 它在源文本里的起始偏移。偏移是 key 的产地(§6),所以随块一起出厂。 */
@@ -37,11 +42,20 @@ export interface ParsedBlock {
   end: number
 }
 
-export function mdastToBlocks(nodes: readonly RootContent[], source: string): ParsedBlock[] {
+export function mdastToBlocks(
+  nodes: readonly RootContent[],
+  source: string,
+  /**
+   * 源偏移的基数:mdast 给的位置永远是**它拿到的这段文本**里的位置。
+   * frontmatter 被切走之后,正文是源文本的一个后缀,位置要整体加上切点;
+   * 没有 frontmatter 时是 0,与从前逐字相同。
+   */
+  offsetBase = 0,
+): ParsedBlock[] {
   const out: ParsedBlock[] = []
   for (const node of nodes) {
-    const offset = node.position?.start.offset ?? 0
-    const end = node.position?.end.offset ?? source.length
+    const offset = (node.position?.start.offset ?? 0) + offsetBase
+    const end = (node.position?.end.offset ?? source.length) + offsetBase
     out.push({ block: translate(node, source), offset, end })
   }
   return out
@@ -131,7 +145,9 @@ function translateRefTagBlock(value: string): BlockModel | undefined {
 }
 
 /**
- * 段落 —— 外加**两处提升**:「独占一段的图」与「独占一段的块公式」(正本 §1、§3)。
+ * 段落 —— 外加**三处提升**:「独占一段的图」、「独占一段的块公式」(正本 §1、§3),
+ * 以及 11-26 的「独占一段的 Obsidian 嵌入」(`![[x.png]]`,它是文字节点,由
+ * `wiki-embed.ts` 切开之后再判)。
  *
  * mdast 里 image 永远是行内节点(phrasing),所以「一张图是一件东西」这句话在翻译
  * 表里只有一个落点:**这一段除了一张图之外只剩空白**。判据落在这一处,别处一个字
@@ -162,11 +178,42 @@ function translateParagraph(node: Paragraph, source: string): BlockModel {
       title: only.title ?? undefined,
     }
   }
+  /*
+   * **独占一段的「指向一张图的链接」**(2026-11-27):`[系统架构图](assets/x.png)`
+   * 与 `![](x.png)` 同一条归宿 —— 用户要看见图,不是一枚点开才有图的链接。
+   * 链接文字进 alt。
+   */
+  if (only?.type === 'link') {
+    const ref = imageRefOfHref(only.url)
+    if (ref) return { kind: 'image', ref, alt: inlineText(toInline(only.children, source)) }
+  }
+  /*
+   * **独占一段的 Obsidian 嵌入**(2026-11-26):mdast 里它是一段文字,`![[x.png]]`
+   * 在 `to-inline` 那一层才被切成行内图。判据与上面那张图逐字同一条 —— 这一段除
+   * 它之外只剩空白。判据落在**切完之后**而不是切之前,是因为「一段里只有一条嵌入」
+   * 只有按字切过才看得出来。
+   */
+  if (only?.type === 'text') {
+    const embed = onlyWikiEmbed(only.value)
+    if (embed) {
+      return { kind: 'image', ref: { kind: 'embed', target: embed.target }, alt: embed.tail ?? '' }
+    }
+  }
   if (only?.type === 'inlineMath' && isDisplayDelimiter(source, only.position?.start.offset)) {
     // 写成一行的块公式在源文本里已经首尾俱全 —— 它没有「还在流」的中间态可言。
     return { kind: 'math', source: only.value, closed: true }
   }
   return { kind: 'paragraph', inline: toInline(node.children, source) }
+}
+
+/**
+ * 一段文字里**只有**一条嵌入(其余全是空白)时把那条交出来,否则 undefined。
+ * 两张嵌入并排、嵌入夹着字,都不提升 —— 理由与「两张图一段」那一条逐字相同。
+ */
+function onlyWikiEmbed(value: string): Extract<WikiEmbedPiece, { type: 'embed' }> | undefined {
+  const pieces = splitWikiEmbeds(value).filter((piece) => piece.type === 'embed' || piece.text.trim() !== '')
+  const only = pieces.length === 1 ? pieces[0] : undefined
+  return only?.type === 'embed' ? only : undefined
 }
 
 /** 这个行内公式的定界符是块那一档(`$$` / `\[`)吗。 */
@@ -235,37 +282,29 @@ const CLOSING_MATH = /\n[ \t>]*(\$\$+|\\\])[ \t]*$/
  * 连带的一处诚实变化:一项里连续两段字从前被 `\n` 接成一棵行内树(看起来是一项里
  * 的软换行),现在是**两个 paragraph 块** —— 源文本里它们本来就是两段。
  *
- * ── 嵌套仍然拍平一层,这条裁定不动 ──────────────────────────────────
- * 词汇现在装得下子树了,但「子列表的项提升成同一张列表的后续项」是既有拍板:
- * 内容一个字不丢,层级关系丢了(二级项在屏幕上与一级项同缩进)。要翻它是另一批的事,
- * 不是这一批顺手改的东西。
+ * ── 子列表是项内的一个 `list` 块(2026-11-26,用户拍 A)────────────────
+ * 从前子列表被**拍平**:子项提升成同一张列表的后续项、按 `depth` 缩进。两处会走样 ——
+ * 子列表之后的本项内容被抬到子项之前(顺序错),子项的记号类型与编号也被父列表吞掉
+ * (`1. a / - a1 / 2. b` 在屏幕上变成 1./2./3.)。现在子列表按翻译表本身翻译成
+ * `list` 块,留在 `item.blocks` 的原位:顺序、记号、起点、层级全由源文本说话,
+ * 谁来画仍由同一张注册表说了算(铁律 1)。代价是屏幕上真的出现 `<ul>` 套 `<ul>`
+ * —— 那条「拍平、不出现嵌套列表」的旧裁定由此翻掉。
  */
 function translateList(node: List, source: string): BlockModel {
-  const items: ListItemModel[] = []
-  for (const child of node.children) {
-    collectListItem(child, source, items, 0)
+  return {
+    kind: 'list',
+    ordered: node.ordered === true,
+    items: node.children.map((child) => translateListItem(child, source)),
   }
-  return { kind: 'list', ordered: node.ordered === true, items }
 }
 
-function collectListItem(item: ListItem, source: string, out: ListItemModel[], depth: number): void {
-  const own: BlockModel[] = []
-  const nested: List[] = []
-
-  for (const child of item.children) {
-    if (child.type === 'list') {
-      nested.push(child)
-      continue
-    }
-    // 项内一律走翻译表本身 —— 包括「表里没有的落 source-fallback」这条总纪律。
+function translateListItem(item: ListItem, source: string): ListItemModel {
+  return {
+    // 项内一律走翻译表本身 —— 包括子列表与「表里没有的落 source-fallback」这条总纪律。
     // 项里没有第二套规则,也就没有第二处会跟主表分叉的地方。
-    own.push(translate(child, source))
-  }
-
-  // GFM 任务项:mdast 的 `checked` 是 true / false / null(null = 不是任务项)。
-  out.push({ blocks: own, checked: typeof item.checked === 'boolean' ? item.checked : null, depth })
-  for (const list of nested) {
-    for (const child of list.children) collectListItem(child, source, out, depth + 1)
+    blocks: item.children.map((child) => translate(child, source)),
+    // GFM 任务项:mdast 的 `checked` 是 true / false / null(null = 不是任务项)。
+    checked: typeof item.checked === 'boolean' ? item.checked : null,
   }
 }
 

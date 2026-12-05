@@ -80,9 +80,16 @@ export interface SessionContextRead {
   readonly error: string | undefined
 }
 
+export interface RequestPreviewRead {
+  readonly phase: 'initial' | 'ready' | 'error'
+  readonly text: string | undefined
+  readonly error: string | undefined
+}
+
 export interface SessionContextSlot {
   /** 这条会话此刻的明细;`active` 为假时不问(抽屉收着)。是一只 hook。 */
   readonly useContext: (sessionId: string, active: boolean) => SessionContextRead
+  readonly useRequestPreview: (sessionId: string, active: boolean) => RequestPreviewRead
 }
 
 export interface SessionContextBackend {

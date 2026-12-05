@@ -262,6 +262,17 @@ interface Props {
    * 一拍里人可能已经又打了一个字。
    */
   onSend: (text: string, segments: ResolvedSegment[]) => void
+  /**
+   * **框里那行字变了**(2026-11-27 用户报障:热更时打到一半的字没了)。
+   *
+   * 每一次真的改到这块 DOM 之后叫一声 —— `onInput`(打字 / 粘贴 / 退格)、
+   * `insert` 与 `appendReference`(落一枚 chip)、`clear`(发出去之后清空)。
+   * 铺稿(`restore`)不叫:那一下的字本来就是从草稿表里来的。
+   *
+   * 这一层只报「变了」,一个字都不认识草稿表与会话 —— 记到哪一格是上面那一层的事
+   * (`Composer` 那句 `saveComposerDraftText`)。
+   */
+  onDraftChange?: () => void
 }
 
 /**
@@ -306,6 +317,7 @@ export function ComposerInput({
   onPick,
   onEscape,
   onSend,
+  onDraftChange,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   /* 这块可编辑区住在输入面板那一格作用域里,所以拿到的是它的句柄。 */
@@ -361,6 +373,7 @@ export function ComposerInput({
     clear: () => {
       if (ref.current) ref.current.innerHTML = ''
       syncHosts()
+      onDraftChange?.()
     },
     html: () => ref.current?.innerHTML ?? '',
     /*
@@ -432,6 +445,7 @@ export function ComposerInput({
       sel?.removeAllRanges()
       sel?.addRange(range)
       syncHosts()
+      onDraftChange?.()
       /*
        * 插完一枚 chip 之后光标回到这块可编辑区 —— **作用域内部**的一次移动,
        * 所以走树的 `activate()`(它把焦点送到这块面声明的落点上,而在 write
@@ -455,6 +469,7 @@ export function ComposerInput({
       sel?.removeAllRanges()
       sel?.addRange(range)
       syncHosts()
+      onDraftChange?.()
       /*
        * 焦点进这块面 —— 人刚刚说的是「把这一页交给对话」,下一件事就是打字。
        * 走树的 `activate()` 而不是 `el.focus()`:这是一次**跨作用域**的搬焦点
@@ -540,6 +555,10 @@ export function ComposerInput({
            * (判词在它自己那儿):打一行普通的字,这块面板一次都不重渲。
            */
           syncHosts()
+          /* 字变了就报一声(上面那一层把它记进草稿表):热更 / 整页重载之后
+           * 这块框里还是这行字。排在组字那一句**之前** —— 组字中的半截拼音
+           * 也是「框里此刻的字」,重载发生在组字中间时它才是真的。 */
+          onDraftChange?.()
           /*
            * **输入法还在组字时不报 token**(S4-b 笔 9,`quietWhileComposing` 开着时):`@wen` 里那几个字母是拼音、
            * 还没选成字,拿它去找文件是拿半截读音当词。组字期间这块面整个归输入法(与 `handleKeyDown` 第一句同一条),

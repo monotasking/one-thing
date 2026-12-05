@@ -50,14 +50,14 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
     const command = "printf 'ready\\n'; sleep 1.5; exit 3"
     const { pid, outputFile } = await startInBackground(session, command)
     expect(outputFile).toBe(path.join(world.root, 'tool-scratch', session.id, 'bg-1.log'))
-    expect(blockOf(session.environment())).toBe(`#1「${command}」在跑不到 1 分钟,进程号 ${pid},输出 ${outputFile}`)
+    expect(blockOf(session.environment())).toBe(`#1 "${command}" running < 1 min, pid ${pid}, output ${outputFile}`)
     world.clock.advance(3 * 60_000)
-    expect(blockOf(session.environment())).toBe(`#1「${command}」在跑 3 分钟,进程号 ${pid},输出 ${outputFile}`)
+    expect(blockOf(session.environment())).toBe(`#1 "${command}" running 3 min, pid ${pid}, output ${outputFile}`)
     const changed: SessionEnvironment[] = []
     world.signals.on<{ sessionId: string }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(session.environment()) })
     await waitFor(() => world.background.list(session.id)[0]?.status === 'exited')
-    await waitFor(() => changed.some((environment) => blockOf(environment)?.includes('已退出') === true))
-    const exitedLine = `#1「${command}」已退出(exit 3),进程号 ${pid},输出 ${outputFile}`
+    await waitFor(() => changed.some((environment) => blockOf(environment)?.includes('exited') === true))
+    const exitedLine = `#1 "${command}" exited (exit 3), pid ${pid}, output ${outputFile}`
     expect(blockOf(session.environment())).toBe(exitedLine)
     expect(await fs.readFile(outputFile, 'utf8')).toBe('ready\n')
     world.fake.script([{ parts: [{ kind: 'text', text: '看到了' }] }])
@@ -78,8 +78,8 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
     }
     const lines = String(blockOf(session.environment())).split('\n')
     expect(lines).toHaveLength(10)
-    expect(lines[0]).toBe('#2「cmd 2」在跑不到 1 分钟,进程号 1002,输出 /tmp/bg-2.log')
-    expect(lines[9]).toBe(`#11「echo ${'x'.repeat(74)}…」在跑不到 1 分钟,进程号 1011,输出 /tmp/bg-11.log`)
+    expect(lines[0]).toBe('#2 "cmd 2" running < 1 min, pid 1002, output /tmp/bg-2.log')
+    expect(lines[9]).toBe(`#11 "echo ${'x'.repeat(74)}…" running < 1 min, pid 1011, output /tmp/bg-11.log`)
     expect(await world.background.stop(session.id, 11)).toMatchObject({ stopped: true })
   })
 

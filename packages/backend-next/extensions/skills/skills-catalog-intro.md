@@ -1,0 +1,1 @@
+Skills are written procedures for specific tasks. When a task matches a skill's description, read its SKILL.md with the read tool before acting, and follow it. Relative paths inside a skill are relative to the directory of its SKILL.md.

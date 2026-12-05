@@ -42,19 +42,14 @@
    * (设计 §2.2 原话)整条抹掉:单叶那一形下,顶栏从灯到 AgentChip 之间**没有
    * 一处拖得动**,而屏幕上一个像素都看不出来。
    *
-   * 所以 no-drag 只落在**真正可点的那几件**上(下面那条 `[role='tab']`,
-   * 以及尾格自己那一句)。它们仍然是拖拽带同一分支的子孙 —— 判例 ② 满足;
+   * 所以 no-drag **不写在这一层**,也不写在每一格 tab 上:它写在**标签条自己的
+   * 视口**上(`LeafStrip.module.css` 的 `.chrome [data-look='soft']`)。
    * 组里剩下的空白继续把顶栏那句 drag 透下来。
+   *
+   * 2026-11-28 为什么把逐 tab 那一句挪走:`no-drag` 的盒按**未裁剪**的 border box
+   * 减,横滚出去的格会跨到别的 header 上,把聊天顶栏一起扣掉。判词与真机读数
+   * 在 `LeafStrip.module.css` 那一格上;这里不再给 tab 单独声明 app-region。
    */
-}
-
-/* 真正可点的那一件:一条 tab。`-webkit-app-region` **不继承**,但 Chromium 算
- * 拖拽区是按祖先声明来的(声明 drag 的把边框盒加进去,声明 no-drag 的减出去),
- * 所以写在这一层就够 —— tab 里面的名字、未保存丸、✕ 全在它的盒子里。
- *
- * 身份格的 ▾ 与 ✕ 一样长在 tab 的盒子里,不必再声明。 */
-.group [data-pane-chrome] [role='tab'] {
-  -webkit-app-region: no-drag;
 }
 
 /* 檐本身(`LeafStrip` 的 `.chrome`)在这一档里吃满组高与组宽、底色透出顶栏、**不画

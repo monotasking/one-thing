@@ -1,3 +1,5 @@
+import { downloadTextFile } from '../services/download'
+
 /**
  * **键位组文件落地的那两下**(K5):把一段文本交给浏览器下载、给导出的文件起
  * 一个名字。读文件那一侧不在这里 —— 它是一枚 `<input type="file">`,住在设置页
@@ -26,17 +28,5 @@ export function keymapProfileFileName(name: string): string {
  * 回布尔,让调用方说得出话。
  */
 export function downloadJsonFile(filename: string, text: string): boolean {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') return false
-  if (typeof URL.createObjectURL !== 'function') return false
-  try {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = filename
-    anchor.click()
-    URL.revokeObjectURL(url)
-    return true
-  } catch {
-    return false
-  }
+  return downloadTextFile(filename, text, 'application/json')
 }

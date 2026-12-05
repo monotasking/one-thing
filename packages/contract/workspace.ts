@@ -102,11 +102,11 @@ export const workspaceContract = defineContract('workspace', '工作区:列会�
       output: z.object({ path: z.string(), mime: workspaceImageMimeSchema, bytes: z.number(), data: z.string() }),
     },
     attachment: {
-      description: `附件预览:读会话里一条用户消息的第 index 个附件(从 0 数)记着的那个文件 —— 和模型看附件时一样按附件记录里的绝对路径读,不要求在工作目录里,chat 会话也行。kind 按记录的 mime 分:图片(png / jpeg / gif / webp)与 PDF(document)答 data(base64,超过 ${WORKSPACE_IMAGE_MAX_BYTES / 1024 / 1024}MB 答 TOO_LARGE),别的是文本、答 text(最多前 ${WORKSPACE_TEXT_MAX_BYTES / 1024}KB,truncated);changed:文件在发送之后被改过(字节数或 sha256 和记录的不一样);文件不在了答 ATTACHMENT_FILE_GONE。消息不在、已删或不是用户消息答 MESSAGE_NOT_FOUND,没有第 index 个附件答 ATTACHMENT_NOT_FOUND`,
+      description: `附件预览:读会话里一条用户消息的第 index 个附件(从 0 数)记着的那个文件 —— 和模型看附件时一样按附件记录里的绝对路径读,不要求在工作目录里,chat 会话也行。kind 按记录的 mime 分:图片(png / jpeg / gif / webp)与 PDF(document)答 data(base64,超过 ${WORKSPACE_IMAGE_MAX_BYTES / 1024 / 1024}MB 答 TOO_LARGE),别的是文本、答 text(最多前 ${WORKSPACE_TEXT_MAX_BYTES / 1024}KB,truncated);文件不在了答 ATTACHMENT_FILE_GONE。消息不在、已删或不是用户消息答 MESSAGE_NOT_FOUND,没有第 index 个附件答 ATTACHMENT_NOT_FOUND`,
       input: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1), index: z.number().int().nonnegative() }),
       output: z.object({
         name: z.string(), mime: z.string(), bytes: z.number(), kind: z.enum(['text', 'image', 'document']),
-        text: z.string().nullable(), data: z.string().nullable(), truncated: z.boolean(), changed: z.boolean(),
+        text: z.string().nullable(), data: z.string().nullable(), truncated: z.boolean(),
       }),
     },
     listDir: {

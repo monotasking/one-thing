@@ -86,7 +86,7 @@ describe('mcp 扩展:真 stdio 子进程', () => {
     process.kill(first, 'SIGKILL')
     expect(await waitUntil(async () => (await card(mcp, 'gate'))?.status === 'disconnected', 5_000)).toBe(true)
     expect(await card(mcp, 'gate')).toMatchObject({ status: 'disconnected', error: expect.stringContaining('连接断了'), tools: [] })
-    expect(session.environment().promptTurn.find((block) => block.key === 'mcp')?.text).toMatch(/^gate 断开\(连接断了/)
+    expect(session.environment().promptTurn.find((block) => block.key === 'mcp')?.text).toMatch(/^gate: disconnected \(连接断了/)
 
     expect((await mcp.commands.reconnect({ id: 'gate' })).server).toMatchObject({ status: 'connected', tools: ['mcp__gate__gate_echo'] })
     const second = (await pids(pidFile))[1]
@@ -107,6 +107,6 @@ describe('mcp 扩展:真 stdio 子进程', () => {
     expect(await waitUntil(async () => (await card(mcp, 'gate'))?.status === 'connected' && (await card(mcp, 'broken'))?.status === 'disconnected', 10_000)).toBe(true)
     expect(await card(mcp, 'broken')).toMatchObject({ status: 'disconnected', error: expect.stringContaining('ENOENT'), tools: [] })
     const session = await w.sessions.create({})
-    expect(session.environment().promptTurn.find((block) => block.key === 'mcp')?.text).toMatch(/^broken 断开\(.*ENOENT.*\)\ngate 已连接,1 个工具\(集合 mcp:gate\):mcp__gate__gate_echo$/)
+    expect(session.environment().promptTurn.find((block) => block.key === 'mcp')?.text).toMatch(/^broken: disconnected \(.*ENOENT.*\)\ngate: connected, 1 tool \(set mcp:gate\): mcp__gate__gate_echo$/)
   }, 30_000)
 })

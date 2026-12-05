@@ -25,6 +25,9 @@ export const readPresenter: ToolPresenter = {
     const lines = toolDetails(call)?.isBinary === true ? undefined : detailNumber(call, 'lineCount')
     return baseToolRow(call, {
       icon: 'FileText',
+      workingLabel: { key: 'chat.tool.working.read' },
+      workingCountLabel: { key: 'chat.tool.count.read' },
+      workingSummaryLabel: { one: 'chat.tool.summary.read.one', many: 'chat.tool.summary.read.many' },
       // 行上是 basename,全路径进 `title`;**路径形自述**(09-13)——
       // 悬停时画成「名字一行 + 目录一行」,家目录缩成 `~`。
       ...(path ? { name: basename(path), title: { path } } : {}),
@@ -62,6 +65,7 @@ export const readPresenter: ToolPresenter = {
         // 同一个组件、同一条檐(铁律 1)。
         ...(path ? { file: path } : {}),
         closed: true,
+        numbers: 'single',
       },
     ]
   },

@@ -30,12 +30,12 @@ Attachment { path: string; name: string; mime: string; bytes: number; sha256: st
 
 - `path` 绝对路径,是**唯一的读取依据**;`name` 文件名,给界面与模型看;`mime` 以后端按文件头嗅探为准(图片、PDF),嗅不出的按扩展名,客户端给的只作兜底;`bytes` 与 `sha256` 在发送时算,是来历与变更检测,**不是**读取依据。
 - `send` 的输入 `attachments: ({ path } | { name, mime, data })[]`:有路径的记路径;没有路径的(剪贴板截图、拖进来的内存数据,`data` 是 base64)后端写**一次**到 `sessions/<id>/files/<sha256 前 12 位>-<name>`,再记成路径引用。那是唯一副本,不是拷贝;同样的字节再发一次不重写。
-- `send` 当场拒的(具名错误,不开轮):单个文件超过 32MB;是目录;不存在或读不了;`~` 不展开、相对路径不收(客户端自己解析);模型看不了的类型(§2 第三类);文本内联超过 256KB(§2)。
+- `send` 当场拒的(具名错误,不开轮):单个文件超过 32MB;是目录;不存在或读不了;`~` 不展开、相对路径不收(客户端自己解析);不是普通文件(设备、管道、套接字);文本内联超过 256KB(§2)。
 - `message/user.attachments: Attachment[]`,取代 `Ref[]`。界面 / CLI 显示名字与大小,点开按路径打开;缩略图界面自己按路径读,后端不出缩略图。
 
 ## 2. 三类附件、两条路
 
-按 `mime` 分三类:**图片**(png / jpeg / gif / webp)、**文档**(pdf)、**文本**(`text/*`、json / csv / md / yaml / 代码,按扩展名表)。其余二进制(zip、docx、xlsx、音视频)`send` 拒:「这种文件模型看不了」。转成文本或 PDF 是以后一只扩展的事,不在这次。
+按 `mime` 分三类:**图片**(png / jpeg / gif / webp)、**文档**(pdf)、**文本**(`text/*`、json / csv / md / yaml / 代码,按扩展名表)。其余的(扩展名不在表里的文本如 `launch.command`、`Makefile`,以及 zip、docx、音视频这类二进制)**不拒**(2026-11-14 改,此前拒「这种文件模型看不了」):记成 `mime: application/octet-stream`,发给模型时一律走内联,编成一个文本段 `<attachment name=… path="绝对路径" mime=… bytes="总字节" truncated="true|false">前 16KB 的文本</attachment>`(`ATTACHMENT_OTHER_TEXT_MAX_BYTES`,在 UTF-8 字边界截);前 16KB 里有 0 字节就当二进制,不放正文,只有 `<attachment … binary="true" />`。**视频**例外(2026-12-03):扩展名是 mp4 / mov / m4v / webm / mkv / avi 的,不发字节也不发那枚空标签,只有一行 markdown 链接 `[名字](绝对路径)` —— 模型看不了视频内容,要看得用工具按那个路径读。转成文本或 PDF 仍是以后一只扩展的事。
 
 两条路,由会话种类与路径决定,核心一个判断:
 
@@ -60,7 +60,8 @@ Attachment { path: string; name: string; mime: string; bytes: number; sha256: st
 
 | 情况 | 哪一步 | 结果 |
 | --- | --- | --- |
-| 文件不存在 / 是目录 / 超 32MB / 类型看不了 / 文本超 256KB | `send` | 具名错误,不记消息、不开轮 |
+| 文件不存在 / 是目录 / 不是普通文件 / 超 32MB / 文本超 256KB | `send` | 具名错误,不记消息、不开轮 |
+| 类型不在三类里(没扩展名、扩展名不认识、二进制) | resolve | 不拒;名字、路径、前 16KB 文本编成 `<attachment>` 段(二进制只有名字与路径;视频只有一行 markdown 链接,§2) |
 | 当前模型收不了图 / PDF | `send` | 具名错误,提示换模型 |
 | 发送后文件改了 | resolve | 「已改过」一行 + 当前内容;轮照常 |
 | 发送后文件删了 | resolve | 「已不存在」一行;轮照常 |

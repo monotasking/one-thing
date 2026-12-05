@@ -32,19 +32,25 @@ const HostContext = createContext<ReferenceOpenContext>(EMPTY)
 /**
  * 宿主自述「我这一片是哪条会话」。
  *
- * 值经 `useMemo` 按 `sessionId` 定身份 —— 每次渲染现造一个新对象会把所有
+ * 值经 `useMemo` 按 `sessionId` / `cwd` 定身份 —— 每次渲染现造一个新对象会把所有
  * 消费者推着重渲一遍,而这块面里 chip 可以有几百枚(超量格)。
+ *
+ * `cwd` 是**相对路径的基准**(11-25):由宿主自己算好递进来(唯一产地是
+ * `data/files-source` 的 `sessionCwdOf`),这一层不读 store —— 它只说「宿主告诉了
+ * 我什么」。缺席 = 这一片没有工作目录,相对路径照旧不认。
  */
 export function ReferenceHost({
   sessionId,
+  cwd,
   children,
 }: {
   sessionId?: string
+  cwd?: string
   children: ReactNode
 }) {
   const value = useMemo<ReferenceOpenContext>(
-    () => (sessionId ? { sessionId } : EMPTY),
-    [sessionId],
+    () => ({ ...(sessionId ? { sessionId } : {}), ...(cwd ? { cwd } : {}) }),
+    [sessionId, cwd],
   )
   return <HostContext.Provider value={value}>{children}</HostContext.Provider>
 }

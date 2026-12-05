@@ -6,7 +6,6 @@ import { focusIntoRef } from '../focus-into'
 import { closePairSide, canClosePairSide, unpairTab } from '../drop-commit'
 import { tabSpecOf } from '../LeafStrip'
 import { useCloseLeafTab } from '../leaf-tabs'
-import { useLeafOverflowStore } from '../leaf-overflow'
 import {
   refId,
   registerContentKind,
@@ -29,7 +28,8 @@ import type { ContentRef } from '../kinds'
  *
  * 这一组守的是**「能力自述、别人读表」在这一批里的六处落地**,每一条都配一句
  * 反证(拆掉哪一格它当场红):
- *  · B1  溢出名单是标签条自己的形(`ui/Tabs.onOverflow`),叶动作组只读表;
+ *  · B1  溢出名单是标签条自己的形(`ui/Tabs.onOverflow`,通用 API;产品侧的 ⋯
+ *        2026-12-03 起只列「隐藏的」,不再列「看不见的」);
  *  · B3  「激活这一格,焦点落哪儿」是**内容自述**(`ContentKind.focusInto`),
  *        `focus-into` 里一个种类名都没有;
  *  · B6  「更宽的上限」也是内容自述(`ContentKind.tabWide` → `TabSpec.wide`);
@@ -71,7 +71,6 @@ beforeEach(() => {
   registerContentKind(pairContentKind)
   useWorkbenchStore.getState().reset()
   useLiveTitleStore.setState({ titles: {} })
-  useLeafOverflowStore.setState({ byLeaf: {} })
   startWorkbench()
 })
 
@@ -181,8 +180,27 @@ describe('B6:更宽的上限也是内容自述', () => {
   })
 })
 
+describe('B8:面包屑的上一级也是内容自述(2026-11-26)', () => {
+  it('`tabSpecOf` 把 `ContentKind.tabCrumb` 变成 `TabSpec.crumb`,活标题盖过它', () => {
+    registerContentKind({
+      id: 'crumbed',
+      singleton: false,
+      title: () => ({ text: '会话标题' }),
+      icon: () => 'File',
+      tabCrumb: () => 'start-electron',
+      render: () => null,
+    })
+    const ref: ContentRef = { kind: 'crumbed', key: 'x' }
+    expect(tabSpecOf(ref, {}).crumb).toBe('start-electron')
+    // 活标题那一份(项目换了 / 名册后来才到)优先 —— 与 `label` 同一条「活的盖静的」。
+    expect(tabSpecOf(ref, { [refId(ref)]: { text: '会话标题', crumb: 'another-project' } }).crumb).toBe(
+      'another-project',
+    )
+  })
+})
+
 describe('B1:溢出名单是标签条自己的形', () => {
-  it('条还没排出盒(jsdom)→ 一格都不报:不画一颗永远按不动的 ⋯', () => {
+  it('条还没排出盒(jsdom)→ 一格都不报(没有可以交出去的名单)', () => {
     const seen: TabsOverflow[] = []
     render(
       <Tabs
@@ -194,23 +212,6 @@ describe('B1:溢出名单是标签条自己的形', () => {
     )
     // jsdom 里所有矩形恒 0 → `clippedTabIds` 答空 → 与 `seen` 的初值相同,不报。
     expect(seen).toHaveLength(0)
-  })
-
-  it('注册表:同一份名单不重复写(引用恒等),`forget` 摘干净', () => {
-    const reveal = () => {}
-    const store = useLeafOverflowStore.getState()
-    store.report('leaf-1', { ids: ['a', 'b'], reveal })
-    const first = useLeafOverflowStore.getState().byLeaf['leaf-1']
-    store.report('leaf-1', { ids: ['a', 'b'], reveal })
-    /*
-     * **反证**:把 `report` 里那句 `sameIds(...) && now.reveal === ...` 拆掉 →
-     * 下面这句读到两个不同的对象,而屏幕上那颗 ⋯ 会跟着条的每一次滚动重渲。
-     */
-    expect(useLeafOverflowStore.getState().byLeaf['leaf-1']).toBe(first)
-    store.report('leaf-1', { ids: ['a'], reveal })
-    expect(useLeafOverflowStore.getState().byLeaf['leaf-1']?.ids).toEqual(['a'])
-    store.forget('leaf-1')
-    expect(useLeafOverflowStore.getState().byLeaf['leaf-1']).toBeUndefined()
   })
 
   /*

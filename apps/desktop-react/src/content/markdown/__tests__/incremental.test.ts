@@ -66,6 +66,24 @@ describe('未闭合围栏三态', () => {
  *  · 解析成表就画表;
  *  · 表头 + 半截分隔行时**把分隔行补齐**再解析,提前一步认出它(table-tail.ts)。
  */
+/**
+ * frontmatter 与流式:收尾行没到之前它**不是**属性表(交给 CommonMark 的样子),
+ * 收尾行一到才成块。这里钉两件事 —— 成块之后的正文偏移与全量路逐字相同,
+ * 以及「末帧 == 冷加载」这条老约束对它同样成立。
+ */
+describe('frontmatter:收尾之后才成块', () => {
+  it('未闭合时不产 properties;闭合后与全量解析同块同偏移', () => {
+    const s = stream()
+    expect(s.parse('m', '---\ntitle: x', true).blocks.map((block) => block.kind)).not.toContain('properties')
+
+    const doc = '---\ntitle: x\n---\n\n正文'
+    const live = s.parse('m', doc, true)
+    const cold = parseFrame(doc)
+    expect(live.blocks.map((block) => block.kind)).toEqual(['properties', 'paragraph'])
+    expect(live.offsets).toEqual(cold.offsets)
+  })
+})
+
 describe('正在长的表:画表,不画源码', () => {
   it('分隔行一到齐就是表(不再按 code 逐行长)', () => {
     const s = stream()

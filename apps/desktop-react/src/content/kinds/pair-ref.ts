@@ -25,6 +25,9 @@ import type { ContentRef } from '../../workbench/kinds'
 /** 种类名。登记在 `./pair.tsx`。 */
 export const PAIR_KIND = 'pair'
 
+/** 两格标题中间那个记号(`A ⫽ B`)。标签条不画它之后,会话列表的合并项接着用它。 */
+export const PAIR_JOIN = ' ⫽ '
+
 /** 两格之间那个分隔符(见文件头的转义那一条)。 */
 const SEP = '|'
 const SEP_ESCAPED = '%7C'

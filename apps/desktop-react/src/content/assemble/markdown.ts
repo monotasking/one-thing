@@ -65,6 +65,18 @@ export function markdownToFrame(messageId: string, text: string, live: boolean):
   return blockStream.frame(messageId, body, true)
 }
 
+/**
+ * 丢掉这条缓存身份上的两份帧(块流 + 旧路解析)。
+ *
+ * 流式期的正文住**第二条车道**:段用 `segmentKey` 做身份、缓冲器发布的前缀做
+ * 文本(见 `segments/kinds/rich-text.ts`)。落定之后那条车道没人再读,而这条
+ * 车道上的账挂在模块级单例里 —— 交给消费方在收尾时丢一次,不让它活到 HMR。
+ */
+export function forgetMarkdownFrame(messageId: string): void {
+  markdownStream.forget(messageId)
+  blockStream.forget(messageId)
+}
+
 export type { MarkdownFrame }
 
 /*

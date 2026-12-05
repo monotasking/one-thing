@@ -7,12 +7,18 @@ import {
   DIRECTORY_OPEN_GLYPH,
   FILE_BRANDS,
   FILE_TONES,
+  ICON_SLOTS,
+  LINK_MAIL_GLYPH,
+  LINK_UNKNOWN_GLYPH,
+  LINK_WEB_GLYPH,
   UNKNOWN_FILE_GLYPH,
   brandVars,
   extensionOf,
   fileGlyphOf,
   glyphOf,
+  iconGlyphOf,
   isHiddenName,
+  slotOfGlyph,
   toneVar,
 } from './file-icons'
 import type { FileBrand, FileTone } from './file-icons'
@@ -38,7 +44,7 @@ describe('二形:brand 字标 | lucide 图标', () => {
     expect(fileGlyphOf('README.md')).toEqual({ kind: 'brand', brand: 'md', label: 'MD' })
     // JSON 印的是花括号,不是四个字母 —— 那是它在定稿上的画法。
     expect(fileGlyphOf('tsconfig.json')).toEqual({ kind: 'brand', brand: 'json', label: '{ }' })
-    expect(fileGlyphOf('a.wasm')).toEqual({ kind: 'brand', brand: 'bin', label: 'BIN' })
+    expect(fileGlyphOf('a.wasm')).toEqual({ kind: 'icon', icon: 'Binary', tone: 'plain' })
 
     expect(fileGlyphOf('logo.png')).toEqual({ kind: 'icon', icon: 'Image', tone: 'media' })
     expect(fileGlyphOf('dist.tar.gz')).toEqual({ kind: 'icon', icon: 'FileArchive', tone: 'archive' })
@@ -53,11 +59,11 @@ describe('二形:brand 字标 | lucide 图标', () => {
 })
 
 describe('目录', () => {
-  it('合着是 Folder,展开换 FolderOpen —— 两态是两枚图标,不是同一枚转个角度', () => {
+  it('合着是 FolderClosed,展开换 FolderOpen —— 两态是两枚图标,不是同一枚转个角度', () => {
     expect(glyphOf('packages', 'directory')).toEqual(DIRECTORY_GLYPH)
     expect(glyphOf('packages', 'directory', true)).toEqual(DIRECTORY_OPEN_GLYPH)
-    expect(DIRECTORY_GLYPH).toEqual({ kind: 'icon', icon: 'Folder', tone: 'dir' })
-    expect(DIRECTORY_OPEN_GLYPH.icon).toBe('FolderOpen')
+    expect(DIRECTORY_GLYPH).toEqual({ kind: 'icon', icon: 'FolderClosed', tone: 'dir', slot: ICON_SLOTS.folder })
+    expect(DIRECTORY_OPEN_GLYPH).toMatchObject({ icon: 'FolderOpen', slot: ICON_SLOTS.folderOpen })
   })
 
   it('目录不看扩展名 —— 一个叫 `assets.ts` 的目录仍然是目录,不画 TS 字标', () => {
@@ -66,27 +72,30 @@ describe('目录', () => {
 })
 
 describe('图标族:同族同形,异族异色', () => {
-  it('官方色表上没有的那些语言仍然认得出「这是源码」,只是不冒充字标', () => {
-    expect(fileGlyphOf('a.js')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'js' })
-    expect(fileGlyphOf('lib.rs')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'rust' })
-    expect(fileGlyphOf('main.go')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'go' })
-    expect(fileGlyphOf('Main.java')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'jvm' })
-    expect(fileGlyphOf('App.vue')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'web' })
-    expect(fileGlyphOf('main.cpp')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'code' })
+  it('常见语言各有字标:JS / Rust / Go / Java / Vue / C++ 不再共用一张源码纸', () => {
+    expect(fileGlyphOf('a.js')).toEqual({ kind: 'brand', brand: 'js', label: 'JS' })
+    expect(fileGlyphOf('lib.rs')).toEqual({ kind: 'brand', brand: 'rs', label: 'RS' })
+    expect(fileGlyphOf('main.go')).toEqual({ kind: 'brand', brand: 'go', label: 'GO' })
+    expect(fileGlyphOf('Main.java')).toEqual({ kind: 'brand', brand: 'jvm', label: 'JVM' })
+    expect(fileGlyphOf('App.vue')).toEqual({ kind: 'brand', brand: 'vue', label: 'VUE' })
+    expect(fileGlyphOf('main.cpp')).toEqual({ kind: 'brand', brand: 'cpp', label: 'C++' })
+    expect(fileGlyphOf('Main.kt')).toEqual({ kind: 'brand', brand: 'kt', label: 'KT' })
+    expect(fileGlyphOf('index.html')).toEqual({ kind: 'brand', brand: 'html', label: 'HTM' })
   })
 
-  it('这几族的色两两不同 —— 「一族一色」如果撞了就不成立了', () => {
-    const tones = ['a.js', 'a.rb', 'a.rs', 'a.go', 'a.java', 'a.vue'].map((n) => {
+  it('字标族两两不同 —— 「一语言一格」如果撞了就不成立了', () => {
+    const brands = ['a.js', 'a.rb', 'a.rs', 'a.go', 'a.java', 'a.vue'].map((n) => {
       const glyph = fileGlyphOf(n)
-      return glyph.kind === 'icon' ? glyph.tone : glyph.brand
+      return glyph.kind === 'brand' ? glyph.brand : glyph.icon
     })
-    expect(new Set(tones).size).toBe(tones.length)
+    expect(new Set(brands).size).toBe(brands.length)
   })
 
   it('非语言族各一枚图标:读物 / 数据 / 表格 / 图 / 声 / 影 / 压缩 / 非 POSIX 脚本', () => {
     expect(fileGlyphOf('notes.txt')).toEqual({ kind: 'icon', icon: 'FileText', tone: 'doc' })
-    expect(fileGlyphOf('ci.yaml')).toEqual({ kind: 'icon', icon: 'FileBraces', tone: 'data' })
-    expect(fileGlyphOf('Cargo.toml')).toEqual({ kind: 'icon', icon: 'FileBraces', tone: 'data' })
+    expect(fileGlyphOf('ci.xml')).toEqual({ kind: 'icon', icon: 'FileBraces', tone: 'data' })
+    expect(fileGlyphOf('ci.yaml')).toEqual({ kind: 'brand', brand: 'yaml', label: 'YML' })
+    expect(fileGlyphOf('Cargo.toml')).toEqual({ kind: 'brand', brand: 'toml', label: 'TML' })
     expect(fileGlyphOf('rows.csv')).toEqual({ kind: 'icon', icon: 'FileSpreadsheet', tone: 'data' })
     expect(fileGlyphOf('logo.svg')).toEqual({ kind: 'icon', icon: 'Image', tone: 'media' })
     expect(fileGlyphOf('bell.mp3')).toEqual({ kind: 'icon', icon: 'FileMusic', tone: 'media' })
@@ -122,7 +131,7 @@ describe('认不出来的那一格', () => {
   it('没有扩展名 / 扩展名不在表里 = `···` 字标,**不是错误**', () => {
     expect(fileGlyphOf('CHANGELOG')).toEqual(UNKNOWN_FILE_GLYPH)
     expect(fileGlyphOf('data.qqq')).toEqual(UNKNOWN_FILE_GLYPH)
-    expect(UNKNOWN_FILE_GLYPH).toEqual({ kind: 'brand', brand: 'unknown', label: '···' })
+    expect(UNKNOWN_FILE_GLYPH).toEqual({ kind: 'icon', icon: 'File', tone: 'plain' })
   })
 
   it('点开头的隐藏文件没有扩展名 —— `.gitignore` 的 ext 是空串,靠整名表认', () => {
@@ -139,6 +148,33 @@ describe('认不出来的那一格', () => {
       brand: 'json',
       label: '{ }',
     })
+  })
+})
+
+describe('只放得下图标的位置:字标退成 lucide', () => {
+  it('引用 chip / 行内码用 iconGlyphOf;槽位仍是 file.brand.<brand>,包照样盖得住', () => {
+    expect(iconGlyphOf('a.ts')).toEqual({ kind: 'icon', icon: 'FileCode', tone: 'js', slot: 'file.brand.ts' })
+    expect(iconGlyphOf('README.md')).toEqual({ kind: 'icon', icon: 'FileText', tone: 'doc', slot: 'file.brand.md' })
+    expect(iconGlyphOf('logo.png')).toEqual(fileGlyphOf('logo.png'))
+  })
+})
+
+describe('槽位:目录、链接与文件类型', () => {
+  it('目录与链接有显式槽位;文件类型从判别联合算,包可以一路覆盖到某一种文件', () => {
+    expect(slotOfGlyph(DIRECTORY_GLYPH)).toBe('folder')
+    expect(slotOfGlyph(DIRECTORY_OPEN_GLYPH)).toBe('folder.open')
+    expect(slotOfGlyph(LINK_WEB_GLYPH)).toBe('link.web')
+    expect(slotOfGlyph(LINK_MAIL_GLYPH)).toBe('link.mail')
+    expect(slotOfGlyph(LINK_UNKNOWN_GLYPH)).toBe('link.unknown')
+    expect(slotOfGlyph(glyphOf('a.ts', 'file'))).toBe('file.brand.ts')
+    expect(slotOfGlyph(glyphOf('a.js', 'file'))).toBe('file.brand.js')
+    expect(slotOfGlyph(glyphOf('a.xlsx', 'file'))).toBe('file.ext.xlsx')
+    expect(slotOfGlyph(glyphOf('a.docx', 'file'))).toBe('file.ext.docx')
+    expect(slotOfGlyph(glyphOf('package.json', 'file'))).toBe('file.name.package-json')
+    expect(slotOfGlyph(glyphOf('a.sql', 'file'))).toBe('file.ext.sql')
+    expect(LINK_WEB_GLYPH.icon).toBe('Earth')
+    expect(LINK_MAIL_GLYPH.icon).toBe('Mail')
+    expect(LINK_UNKNOWN_GLYPH.icon).toBe('Link2Off')
   })
 })
 
@@ -162,11 +198,13 @@ describe('图标只有名字,组件在 REGISTRY 里', () => {
     const { resolveIcon } = await import('../components/icons')
     const fallback = resolveIcon('__definitely-not-an-icon__')
     const probes = [
-      'a.js', 'a.rb', 'a.rs', 'a.go', 'a.java', 'a.vue', 'a.cpp',
-      'a.txt', 'a.yaml', 'a.csv', 'a.png', 'a.mp3', 'a.mp4', 'a.zip', 'a.bat',
-      'Dockerfile', 'bun.lock', 'LICENSE',
+      'a.txt', 'a.xml', 'a.csv', 'a.png', 'a.mp3', 'a.mp4', 'a.zip', 'a.bat',
+      'a.ex', 'Dockerfile', 'bun.lock', 'LICENSE',
     ]
-    const names = new Set<string>([DIRECTORY_GLYPH.icon, DIRECTORY_OPEN_GLYPH.icon])
+    const names = new Set<string>([
+      DIRECTORY_GLYPH.icon, DIRECTORY_OPEN_GLYPH.icon,
+      LINK_WEB_GLYPH.icon, LINK_MAIL_GLYPH.icon, LINK_UNKNOWN_GLYPH.icon,
+    ])
     for (const probe of probes) {
       const glyph = fileGlyphOf(probe)
       expect(glyph.kind, `${probe} 该走图标那一形`).toBe('icon')
@@ -176,6 +214,11 @@ describe('图标只有名字,组件在 REGISTRY 里', () => {
       expect(resolveIcon(name), `${name} 不在 components/icons.ts 的 REGISTRY 里`).not.toBe(
         fallback,
       )
+    }
+    // 字标在只放得下图标的场合会退成同族 lucide,那些名字也得在册。
+    for (const brand of FILE_BRANDS) {
+      const icon = iconGlyphOf(`file.${brand}`).icon
+      expect(resolveIcon(icon), `${brand} → ${icon} 不在 REGISTRY 里`).not.toBe(fallback)
     }
   })
 })

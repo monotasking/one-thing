@@ -5,7 +5,7 @@
       "classes": []
     },
     "credentials": {
-      "lines": 1276,
+      "lines": 1437,
       "classes": [
         "CredentialsBalance",
         "CredentialsLogin",
@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 1827,
+      "lines": 2227,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -44,7 +44,7 @@
       ]
     },
     "http-server": {
-      "lines": 252,
+      "lines": 281,
       "classes": [
         "HttpServer"
       ]
@@ -56,7 +56,7 @@
       ]
     },
     "job": {
-      "lines": 991,
+      "lines": 993,
       "classes": [
         "JobRunner"
       ]
@@ -78,14 +78,14 @@
       ]
     },
     "process": {
-      "lines": 414,
+      "lines": 419,
       "classes": [
         "BackgroundCommands",
         "Processes"
       ]
     },
     "provider": {
-      "lines": 959,
+      "lines": 1149,
       "classes": [
         "AnthropicMessagesProvider",
         "GeminiProvider",
@@ -97,7 +97,7 @@
       ]
     },
     "provider-call": {
-      "lines": 359,
+      "lines": 426,
       "classes": [
         "ModelCalls",
         "ModelThinking",
@@ -106,7 +106,7 @@
       ]
     },
     "session": {
-      "lines": 2101,
+      "lines": 2615,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -118,8 +118,7 @@
         "SessionIndex",
         "SessionLedger",
         "SessionRecorder",
-        "Sessions",
-        "Steering"
+        "Sessions"
       ]
     },
     "settings": {
@@ -142,7 +141,7 @@
       ]
     },
     "storage": {
-      "lines": 360,
+      "lines": 385,
       "classes": [
         "BlobStore",
         "ExtensionStorageError",
@@ -154,7 +153,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1456,
+      "lines": 1508,
       "classes": [
         "BashTool",
         "FileTool",
@@ -167,7 +166,7 @@
       ]
     }
   },
-  "rootLines": 273,
-  "contractLines": 2076,
-  "totalLines": 13911
+  "rootLines": 278,
+  "contractLines": 2439,
+  "totalLines": 15724
 }

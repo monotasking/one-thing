@@ -105,9 +105,9 @@ describe('session.environmentSources:说明原文与来源', () => {
     expect(sources.system.find((segment) => segment.id === 'project')?.text).toBe('<project-instructions>\n# 规矩\n先读再改\n</project-instructions>')
     expect(sources.system.find((segment) => segment.id === 'tools')?.text).toMatch(/^<tool-usage>/)
     expect([...sources.turn].sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+      { key: 'cwd', by: 'ext:workspace' },
       { key: 'date', by: 'ext:workspace' },
       { key: 'late', by: 'ext:late-system' },
-      { key: 'workdir', by: 'ext:workspace' },
     ])
     const environment = await sessions.queries.environment({ sessionId: id })
     expect(environment.promptTurn.map((block) => block.key)).toEqual(sources.turn.map((block) => block.key))
@@ -122,7 +122,7 @@ describe('session.environmentSources:说明原文与来源', () => {
     const rows = await extensions.queries.list({})
     const declared = new Map(rows.map((row) => [`ext:${row.id}`, row.environment]))
     expect(declared.get('ext:probe-tools')).toBeUndefined()
-    expect(declared.get('ext:workspace')).toEqual({ turn: { workdir: '工作目录', background: '后台命令', date: '日期' } })
+    expect(declared.get('ext:workspace')).toEqual({ turn: { cwd: '当前目录', background: '后台命令', date: '日期' } })
     const seen: string[] = []
     for (const sessionId of [coding, project]) {
       await waitFor(async () => (await sessions.queries.environmentSources({ sessionId })).system.some((segment) => segment.id === 'project'))
@@ -136,7 +136,7 @@ describe('session.environmentSources:说明原文与来源', () => {
         seen.push(block.key)
       }
     }
-    expect([...new Set(seen)].sort()).toEqual(['agent', 'date', 'project', 'threads', 'workdir'])
+    expect([...new Set(seen)].sort()).toEqual(['agent', 'cwd', 'date', 'project', 'threads'])
   })
 })
 

@@ -1,5 +1,6 @@
 import type { RefTag } from '@shared/references/ref-tag'
 import type { LucideIcon } from '../components/icons'
+import type { FileGlyph } from '../data/file-icons'
 import type { MessageKey, MessageVars } from '../i18n'
 import type { AskSpec } from '../composer/types'
 
@@ -133,6 +134,8 @@ export interface ChipSpec {
   suffixClassName?: string
   /** 图标那一族。 */
   icon?: LucideIcon
+  /** 文件 / 目录 / 链接那一族:交给 `FileGlyphMark` 画(图标包能覆盖)。与 `icon` 二选一。 */
+  glyph?: FileGlyph
   iconClassName?: string
   /** 字符记号那一族(◇ 这种)。与 `icon` 可以并存,今天没有人两样都要。 */
   mark?: string
@@ -171,6 +174,31 @@ export interface ChipSpec {
 }
 
 /**
+ * **右键一枚引用时那张动作表里的一行**(2026-11-24)。
+ *
+ * 它是**自述**:哪一种引用有哪几件可做的事由那一种自己说,`ReferenceChip` 只把
+ * 表画成菜单 —— 那只文件里出现任何种类名都是骨架破了(见 `structure.test.ts`)。
+ *
+ * 缺席 = 这一枚没有右键菜单(左键那一下仍旧由 `open` 说,两件事互不替代)。
+ */
+export interface ChipAction {
+  /** 菜单上那一行。走字典 —— 它是文案,不是数据。 */
+  labelKey: MessageKey
+  /** 那一行前面那枚图标。缺席 = 不画图标。 */
+  icon?: LucideIcon
+  /** 图标托底那一格用强调色(复制一类的「另一类动作」)。 */
+  iconTone?: 'accent'
+  /**
+   * **就地反馈**(复制一类):有它 = 这一下不关菜单,那一行临时换成
+   * 「已复制 / 没能复制」,过 `COPY_FEEDBACK_MS` 换回来。
+   * 缺席 = 点完就关(开浏览器那两行)。
+   */
+  feedback?: { done: MessageKey; failed: MessageKey }
+  /** 同 `open`:同步做完答 boolean,要等一发交 promise(答 false 走 `failKey`)。 */
+  run(ctx: ReferenceOpenContext): boolean | Promise<boolean>
+}
+
+/**
  * **点这一枚的时候,它长在谁身上**(B2)。
  *
  * 由宿主递进来(`references/host-context`),不是这一枚自己知道的事 —— 同一枚
@@ -180,6 +208,12 @@ export interface ChipSpec {
 export interface ReferenceOpenContext {
   /** 这一枚长在哪条会话里。缺席 = 不在任何一条会话里(独立渲染的一段 markdown)。 */
   sessionId?: string
+  /**
+   * **这条会话的工作目录**(11-25)。相对路径的行内链接靠它拼绝对路径 —— 与
+   * `ReferenceCodeContext.baseDir` 是同一个事实、同一个产地,拿不到就缺席
+   * (含义见那一格)。
+   */
+  cwd?: string
 }
 
 /** 抽屉宿主交给候选的那几口动作(选中这一条不落 chip 的那一族要用)。 */
@@ -293,8 +327,30 @@ export interface ReferenceDraft<Hit, Ref> {
  *    的知识,注册表不许知道 —— 所以那一句写在 `toRef` 的第一行(`path-ref.ts`)。
  */
 export interface ReferenceCodeParse<Ref> {
-  /** 一格行内码的全文 → 这一枚引用。答 null = 不是我。 */
-  toRef(text: string): Ref | null
+  /**
+   * 一格行内码的全文 → 这一枚引用。答 null = 不是我。
+   *
+   * `ctx` 是**那一格长在哪儿的事实**(11-25):今天只有一格 `baseDir` —— 会话
+   * 工作目录,相对路径靠它才拼得出绝对路径。不需要它的种类就别收第二个参数
+   * (TypeScript 允许少收),于是「哪些种类读了宿主事实」在这一行上是自明的。
+   */
+  toRef(text: string, ctx: ReferenceCodeContext): Ref | null
+}
+
+/**
+ * 一格行内码识别时的**宿主事实**(11-25)。
+ *
+ * 与 `ReferenceOpenContext` 分开:识别只关心「相对路径相对谁」,不关心是哪条
+ * 会话、点开要打给谁。两件事都由宿主给,但读它们的是链上不同的两拍。
+ */
+export interface ReferenceCodeContext {
+  /**
+   * 这一格所在会话的工作目录(绝对路径,判据的唯一产地是
+   * `data/files-source` 的 `sessionCwdOf` / `useSessionCwd`)。缺席 = 这一拍没有
+   * 基准(独立渲染的一段 markdown、没有工作目录的会话)—— 相对路径照旧不认,
+   * 宁可画成一行码,也不拿页面 URL 去猜一个谁也没写过的路径。
+   */
+  baseDir?: string
 }
 
 /** 从**出站句子**里认出来的那一半。 */
@@ -401,6 +457,14 @@ export interface ReferenceKind<Hit = any, Ref = any> {
    * 第二个参数,TypeScript 允许少收。
    */
   open?(ref: Ref, ctx: ReferenceOpenContext): boolean | Promise<boolean>
+  /**
+   * **右键这一枚时那张动作表**(2026-11-24)。缺席 / 空表 = 没有右键菜单。
+   *
+   * 左键那一下不因为有了它而改变:`open` 说「默认怎么开」,这一格说「还能怎么开」。
+   * 今天唯一的用户是出处引用(`kinds/link.ts`)—— 「在内置浏览器打开 / 在默认浏览器
+   * 打开」两行;行内 markdown 链接读的是同一份 `content/link-open`,两个宿主不分叉。
+   */
+  actions?(ref: Ref, ctx: ReferenceOpenContext): readonly ChipAction[]
   /**
    * **这一枚引用把哪个资源摆在了助手面前**(09-18,正本
    * `docs/composer-open-dir-mentions-2026-09.md` §2.5.0)。答资源地址;缺席 / `null` = 不算。

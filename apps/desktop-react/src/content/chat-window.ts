@@ -26,12 +26,12 @@ import type { ScrollAnchor } from '../data/session-view-state'
  * 布局 effect)成立的前提:它只需要处理「上面长出来了多少」这一个方向。
  *
  * ── 谁写它 ────────────────────────────────────────────────────────────────
- * 四条路,全在 `content/ChatStream.tsx` 与 `toc/useChatToc.ts` 两处:
+ * 四条路,全在 `content/ChatStream.tsx` 与 `content/use-message-locate.ts` 两处:
  *  ① **进场种一格**(`seedWindowStart`)—— 缺省尾窗;进场要落回锚点时把窗口
  *     一次性扩到那条(判词在 `seedWindowStart` 上);
  *  ② **空闲往前补**(`CHAT_WINDOW_STEP` 一批,`requestIdleCallback` + `startTransition`);
  *  ③ **人翻到窗口顶部附近**(离顶 < 2 屏)—— 不等空闲,当场补一批;
- *  ④ **要落到某一条**(钢琴键 / 检索命中 / `locate-message`)—— `reachChatWindow`
+ *  ④ **要落到某一条**(检索命中 / `locate-message`)—— `reachChatWindow`
  *     先把窗口够到它,那一条下一次提交才有 DOM。
  *
  * ── 寿命:一次挂载一格,卸载就忘 ──────────────────────────────────────────
@@ -85,7 +85,7 @@ export function tailWindowStart(total: number): number {
  * 把窗口够到第 `index` 条:起点只许往小走,并且在它上面留一段回旋余地。
  *
  * **已经在窗口里就一格不动** —— 回旋余地是为「够过去」准备的,不是每问一次就
- * 往前多摆十二条(那会让「点一枚已经在屏上的钢琴键」白造一批 DOM)。
+ * 往前多摆十二条(那会让「点一条已经在屏上的消息」白造一批 DOM)。
  */
 export function windowStartFor(start: number, index: number): number {
   if (index >= start) return start
@@ -120,7 +120,7 @@ export function seedWindowStart(
 
 interface WindowEntry {
   start: number
-  /** 改了几次 —— 订阅方(`useChatToc` 的落点重试)只关心「又扩了一次」。 */
+  /** 改了几次 —— 订阅方(`useMessageLocate` 的落点重试)只关心「又扩了一次」。 */
   version: number
 }
 
@@ -195,7 +195,7 @@ export type WindowReach =
  *
  * 判据只有一个:那条消息**在不在这份数据里**。在,就一定能渲出来(窗口是数据的
  * 后缀,够过去就有);不在,如实答 `absent` —— 调用方据此说那句「这条消息不在
- * 这棵树上」,而不是滚到一个差不多的位置(判例照抄 `useChatToc.useScrollToMessage`)。
+ * 这棵树上」,而不是滚到一个差不多的位置(判例照抄 `useMessageLocate` 的落点重试)。
  */
 export function reachChatWindow(
   sessionId: string,
@@ -272,9 +272,9 @@ export function useChatWindowStart(
 }
 
 /**
- * **窗口又扩了一次**(唯一消费者 `toc/useChatToc.ts`)。
+ * **窗口又扩了一次**(唯一消费者 `content/use-message-locate.ts`)。
  *
- * 目录 / 检索的落点要等那一条真的渲出来才滚得过去,而「渲出来了」在这一侧的
+ * 检索的落点要等那一条真的渲出来才滚得过去,而「渲出来了」在这一侧的
  * 表现就是窗口变了一次。它只订版本号不订起点:那边不关心窗口摆在哪,只关心
  * 「该再试一次了」。
  */

@@ -55,9 +55,10 @@ export type { ViewerFile } from './viewer-kinds'
  *
  * ── 读与写经接缝(S4-d)──────────────────────────────────────────────────
  * 读一段、写回、图的字节从哪来,都问 `files-source.filesBackend()`(接缝 `files-backend.ts`)。
- * 旧后端那一套与搬家前逐字相同:图是 `file://`、同步就位;新后端那一套交 `pictureSource`
- * (`workspace.readImage` 读出的 `data:` 地址),于是图那一条多一拍「在读」(`pending`),
- * 后端不认的格式退回 `file://`;新后端没有写口,不交 `save`(菜单据此不画「编辑」)。
+ * 两套后端都交 `pictureSource`(新后端是 `workspace.readImage`,旧后端经 markdown 域的
+ * `resolveAsset`,见 `legacy-picture-source.ts`),于是图那一条多一拍「在读」(`pending`),
+ * 拿到的是一条 `data:` 地址;后端不认的格式 / 读不到退回 `file://`(打包壳里能取到)。
+ * 新后端没有写口,不交 `save`(菜单据此不画「编辑」)。
  */
 
 /* ── ① 文件的事实 ──────────────────────────────────────────────────────── */
@@ -379,6 +380,13 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
    */
   const revs = new Map<string, number>()
 
+  /** blob 的 src 要还回去,否则每看一段视频就漏一份内存。 */
+  function releaseBlob(file: ViewerFile | null): void {
+    if ((file?.kind === 'image' || file?.kind === 'media') && file.src.startsWith('blob:') && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(file.src)
+    }
+  }
+
   /** 就地改一份实例。实例不在 = 什么都不做(不凭空造回一份被关掉的)。 */
   function patch(path: string, fn: (live: ViewerInstance) => ViewerInstance): void {
     set((st) => {
@@ -423,19 +431,20 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
       rev: revs.get(path),
       mtimeMs: response.mtimeMs,
     })
-    // svg 走的是这条路(它要源码):src 也由后端读的那一套,在这里换(判词在 `withPicture`)。
-    return withPicture(file)
+    // svg 走的是这条路(它要源码):src 也由后端读的那一套,在这里换(判词在 `withBackendSource`)。
+    return withBackendSource(file)
   }
 
   /**
    * 图那一路由后端读字节的那一套,这一拍要先问一次(带令牌,与 `run` 同一条竞速):
    * 期间这一份 `pending`,回来才换屏。`keepView` = 刷新(不弹回顶上)。
    */
-  async function runPicture(path: string, direct: ViewerFile, keepView: boolean): Promise<void> {
+  async function runBackendSource(path: string, direct: ViewerFile, keepView: boolean): Promise<void> {
     const mine = bump(path)
     patch(path, (live) => ({ ...live, pending: path }))
-    const file = await withPicture(direct)
+    const file = await withBackendSource(direct)
     if (tokens.get(path) !== mine) return
+    releaseBlob(get().instances[path]?.file ?? null)
     patch(path, (live) => ({ ...live, file, pending: null }))
     if (!keepView) set((st) => ({ scrolls: { ...st.scrolls, [path]: 0 } }))
   }
@@ -489,8 +498,8 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
        * 于是这条路**同步就位**:没有 pending 那一帧,屏幕上直接换成它。
        */
       const direct = directFileOf(path, revs.get(path))
-      if (direct && needsPicture(direct)) {
-        await runPicture(path, direct, false)
+      if (direct && needsBackendSource(direct)) {
+        await runBackendSource(path, direct, false)
         return
       }
       if (direct) {
@@ -529,8 +538,8 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
       const direct = directFileOf(path, nextRev)
       if (direct) {
         revs.set(path, nextRev)
-        if (needsPicture(direct)) {
-          await runPicture(path, direct, true)
+        if (needsBackendSource(direct)) {
+          await runBackendSource(path, direct, true)
           return
         }
         bump(path)
@@ -551,6 +560,7 @@ export const useViewerSource = create<ViewerSourceState>()((set, get) => {
     },
 
     dispose: (path) => {
+      releaseBlob(get().instances[path]?.file ?? null)
       bump(path)
       tokens.delete(path)
       revs.delete(path)
@@ -641,21 +651,26 @@ export function hasViewerInstance(path: string): boolean {
   return useViewerSource.getState().instances[path] !== undefined
 }
 
-/** 这一份是图、而这一套的图要由后端读字节(接缝交了 `pictureSource`)。 */
-function needsPicture(file: ViewerFile): boolean {
-  return file.kind === 'image' && filesBackend().pictureSource !== undefined
+/** 这一份的字节要由后端读(图:`pictureSource`;播放条:`mediaSource`)。 */
+function needsBackendSource(file: ViewerFile): boolean {
+  const backend = filesBackend()
+  return (file.kind === 'image' && backend.pictureSource !== undefined)
+    || (file.kind === 'media' && backend.mediaSource !== undefined)
 }
 
 /**
- * 图的 src 换成后端读出来的那一条(新后端那一套交了 `pictureSource`):后端不认这种图(答 `null`)就留着
- * `file://`;读不到定成 error 型,由查看器的诚实态说那句原话。别的型、没有这一格的那一套原样交回。
+ * src 换成后端读出来的那一条(新后端那一套):图交 data URL、播放条交流出来的 blob URL。
+ * 后端答 `null` 就留着 `file://`;读不到定成 error 型,由查看器的诚实态说那句原话。
+ * 别的型、没有这一格的那一套原样交回。
  */
-async function withPicture(file: ViewerFile): Promise<ViewerFile> {
-  if (!needsPicture(file)) return file
+async function withBackendSource(file: ViewerFile): Promise<ViewerFile> {
+  if (!needsBackendSource(file)) return file
   const backend = filesBackend()
   try {
-    const src = backend.pictureSource ? await backend.pictureSource(file.path) : null
-    return src === null || file.kind !== 'image' ? file : { ...file, src }
+    const src = file.kind === 'image'
+      ? (backend.pictureSource ? await backend.pictureSource(file.path) : null)
+      : (backend.mediaSource ? await backend.mediaSource(file.path) : null)
+    return src === null || (file.kind !== 'image' && file.kind !== 'media') ? file : { ...file, src }
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error)
     return specOf('error').build({

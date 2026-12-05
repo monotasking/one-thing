@@ -6,6 +6,11 @@
   border-bottom: 1px solid var(--line-1);
   overflow-x: auto;
   overscroll-behavior: contain;
+  /*
+   * **条上不画滚动条**(2026-11-26)。它会占掉一条带子的高:顶栏 40 里 10 给横条,
+   * 格就从红绿灯中线被顶上去。标签溢出时仍旧能横滚(触控板 / 竖滚轮映射 / 活动格
+   * 自动进视野),只是那根条自己不占地方、也不上屏。
+   */
   scrollbar-width: none;
 }
 
@@ -41,6 +46,20 @@
  */
 .tab[data-tab-wide] {
   max-width: var(--tab-wide-max);
+}
+
+/*
+ * **不截断的那一档**(2026-11-25)。文件标签要看见完整文件名;同名时宿主
+ * 已经改成相对路径,但文件名那一段不能被省略号吃掉。所以这一格取消上限、
+ * 不让省略号动手 —— 条放不下就由条自己横向滚。
+ */
+.tab[data-tab-full] {
+  max-width: none;
+}
+
+.tab[data-tab-full] .label {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 /*
@@ -91,6 +110,26 @@
   /* 行高收到 1:默认 1.55 时盒子里上下各垫一截,盒子居中而**墨迹**偏低,
    * 与图标并排看就是「图标偏上、字偏下」。 */
   line-height: 1;
+}
+
+/*
+ * **title 前面那一段 = 面包屑的上一级**(2026-11-26)。今天只有会话用得上(项目名)。
+ * **项目要完整**(2026-11-26 用户原话):它不参与收缩、也不吃省略号 —— 名字有多长
+ * 就画多长。整格宽度上限因此在有面包屑时放开(`data-tab-crumbed`),让位的是
+ * title 那一段(它自己仍封在 `--tab-max-w`)。
+ * 颜色比 title 淡一档(祖先不是当前所在),分隔符再淡一档。
+ */
+.crumb {
+  flex: none;
+  white-space: nowrap;
+  line-height: 1;
+  color: var(--text-3);
+}
+
+.crumbSep {
+  flex: none;
+  line-height: 1;
+  color: var(--text-4);
 }
 
 /*
@@ -188,6 +227,14 @@
   align-items: center;
   gap: var(--tab-soft-gap);
   border-bottom: none;
+  /*
+   * **超量横滚,不把格藏起来**(2026-11-26)。这一档从前是「放不下的整格让出去,
+   * 名单进叶动作组的 ⋯」;现在格一律留在条上直接横滚,滚到就得着。
+   * **滚动条本身不上屏、不占地方**(上面 `.bar` 那一句),否则它会把格从带子中线上
+   * 顶上去;够得着靠触控板、竖滚轮映射、活动格自动进视野,以及 ⋯ 里那几格。
+   */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /*
@@ -204,10 +251,91 @@
   width: max-content;
   min-width: var(--tab-w-min);
   max-width: var(--tab-max-w);
-  flex: 0 1 auto;
+  /*
+   * **不参与收缩**(2026-11-26)。从前是 `flex: 0 1 auto`(条窄了靠名字省略号让位);
+   * 这一档现在横滚,放不下就该滚,不该把每一格挤短 —— 而且「名字迟到」那一格长开时,
+   * 右边的格要**右移**,不能靠把自己缩窄来吸收。
+   */
+  flex: none;
   height: var(--tab-soft-h);
   padding: 0 var(--tab-pad-x);
   border-radius: var(--tab-soft-r);
+  /*
+   * **名字迟到的那一格长开时,宽度要一帧一帧地走**(2026-11-26)。空名字那一格
+   * (下面 `data-tab-untitled`)的 `min-width` / `max-width` 都收在 0,名字到了把
+   * 这两格数放开;宽度本身由 `width: max-content` 夹出来,所以过渡的是两格约束,
+   * 不是 `auto` —— 右邻居因此跟着一格一格右移,而不是跳一格。
+   * 底与字色那两条原本在基类 `.tab` 上,这一句会把它们整句盖掉,所以复写一遍。
+   */
+  transition:
+    min-width var(--dur-settle) var(--ease),
+    max-width var(--dur-settle) var(--ease),
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+/*
+ * **有面包屑的那一格:整格宽度贴内容,title 自己封顶**(2026-11-26)。
+ * 项目名必须完整,所以整格不能吃 `--tab-max-w`(160 会把项目截成省略号);
+ * 而 title 那一段仍封在 `--tab-max-w`:会话名再长也只是它自己末尾省略,
+ * 不会把整格拉成一条。条放不下就横滚(判词在 `.bar` / soft 那两段)。
+ */
+.bar[data-look='soft'] .tab[data-tab-crumbed] {
+  max-width: none;
+}
+
+.bar[data-look='soft'] .tab[data-tab-crumbed] .label {
+  max-width: var(--tab-max-w);
+}
+
+/* 全名那一档在 soft 里也要压过上面的上限,并且不参与收缩(否则又会被挤短)。 */
+.bar[data-look='soft'] .tab[data-tab-full] {
+  max-width: none;
+  flex: none;
+}
+
+/*
+ * ── **还没有名字的那一格**(2026-11-26)──────────────────────────────────
+ * 会话的标题由第一条消息之后才生成(`agent-loop` 的起标题那一路),在那之前
+ * `ContentKind.title` 给的是空串,于是这一格的 `TabSpec.label` 也是空串。空名字
+ * **一格都不占**,**也不画图标**(用户 2026-11-26:「没有 title 图标也不要!」):
+ * 它就是那张数据表上的一格,屏幕上别的标签整体前移过来。
+ *
+ * 名字到了,`min-width` / `max-width` 从 0 回到上面那两格数,上面那条 transition
+ * 让它长开;右边的格跟着右移,名字自己另有一段淡入(下面 `data-tab-appear`)。
+ * 0 宽时 `overflow: hidden` 兜住里面的东西 —— 图标 / ✕ 一个像素都不许漏出来。
+ */
+.bar[data-look='soft'] .tab[data-tab-untitled] {
+  min-width: 0;
+  max-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* 名字 / 图标 / ✕ / 未保存丸都不在「没有名字」这一档里出现。 */
+.bar[data-look='soft'] .tab[data-tab-untitled] .main,
+.bar[data-look='soft'] .tab[data-tab-untitled] .close {
+  display: none;
+}
+
+/*
+ * **名字出现**(见 `Tabs.tsx` 里 `data-tab-appear` 的那一段):淡入 + 从左边四像素
+ * 滑进来。只挂在这一格上、只在「空串 → 有字」那一拍挂,所以打开窗口、改名、切会话
+ * 都不会放。
+ */
+.bar[data-look='soft'] .tab[data-tab-appear] .label {
+  animation: tab-label-in var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes tab-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--sp-1) * -1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /*
@@ -228,18 +356,17 @@
   padding-inline-end: calc(var(--tab-close-hit) - 2px);
 }
 
-/* 选中不再常显 ✕(定稿第二条:不管选没选中,只在 hover / 聚焦时出现)。 *//*
- * 放不下的整格让出去(`fitSoftTabs`,名单交给宿主那颗 ⋯);条不横滚,不露半截。
- * 这一档没有任何就地的溢出件(悬停提示走 portal 的 `ui/Tooltip`),所以横裁照旧
- * 用最朴素的 `hidden` 就够 —— 它连带把竖向也算成 `auto`,而这里没有竖向要露的东西。
+/*
+ * 面包屑的两段在 `soft` 档里同为一档小字(13px / 500):上一级(项目)靠更淡的
+ * 墨色退后,title 靠当前墨色在前 —— 读起来是「路径 > 当前」,不靠加粗或加大。
  */
-.bar[data-look='soft'] {
-  overflow-x: hidden;
+.bar[data-look='soft'] .crumb,
+.bar[data-look='soft'] .crumbSep {
+  font-size: var(--fs-meta);
+  font-weight: 500;
 }
 
-.bar[data-look='soft'] .tab[data-tab-out] {
-  display: none;
-}
+/* 选中不再常显 ✕(定稿第二条:不管选没选中,只在 hover / 聚焦时出现)。 */
 
 .bar[data-look='soft'] .tab:hover {
   background: var(--tab-soft-hover-face);
@@ -255,7 +382,7 @@
 
 /*
  * **这一组的家 = 这条标签条的身份**(拍板第 6 条:「第一格就是会话本身」)。
- * `soft` 档里它不画图标(名字就是身份,再配一枚图标是同一件事说两遍),字重提
+ * `soft` 档里它不画图标(名字就是身份,再配一枚图标是同一件事说两遍),不加粗
  * 一档,**选中 / 悬停都不画底**(10-09:「顶栏的 title 不要有这个背景色」—— 它是名字,
  * 不是一格可选的标签;选中与否由字色说)。`line` 档里 `home` 照旧只给图标染主题色。
  */
@@ -274,8 +401,10 @@
 }
 
 .bar[data-look='soft'] .tabHome .main {
-  font-size: var(--fs-label);
-  font-weight: 600;
+  /* title 字号调小一档(2026-11-26 用户):14 → 13,与面包屑的项目同一档。
+   * **不加粗**(同日用户:「title 不要加粗」):字重与别的标签一样,层级靠墨色。 */
+  font-size: var(--fs-meta);
+  font-weight: 500;
 }
 
 /*
@@ -324,6 +453,8 @@
 }
 
 .bar[data-look='soft'][data-face='icon'] .tab .label,
+.bar[data-look='soft'][data-face='icon'] .tab .crumb,
+.bar[data-look='soft'][data-face='icon'] .tab .crumbSep,
 .bar[data-look='soft'][data-face='icon'] .tab .close {
   display: none;
 }

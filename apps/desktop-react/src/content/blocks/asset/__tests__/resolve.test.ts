@@ -34,18 +34,20 @@ describe('scheme 分派', () => {
     expect(resolveAssetRef(url('/uploads/a b.png'), {})).toEqual({
       status: 'ready',
       src: 'file:///uploads/a%20b.png',
+      path: '/uploads/a b.png',
     })
     // 作者按 CommonMark 写成 `%20` 的,先解再编 —— 不解会编成 `%2520`,一个不存在的目录。
     expect(resolveAssetRef(url('/Users/x/91%20Attachments/a.png'), {})).toEqual({
       status: 'ready',
       src: 'file:///Users/x/91%20Attachments/a.png',
+      path: '/Users/x/91 Attachments/a.png',
     })
   })
 
-  it('http(s) 默认 gated,带出宿主名', () => {
+  it('http(s) 直接 ready —— 网络图直接加载(2026-11-27 用户拍板)', () => {
     expect(resolveAssetRef(url('https://example.com/a.png'), {})).toEqual({
-      status: 'gated',
-      host: 'example.com',
+      status: 'ready',
+      src: 'https://example.com/a.png',
     })
   })
 
@@ -83,6 +85,7 @@ describe('相对路径:解得开的前提是知道相对谁', () => {
     expect(resolveAssetRef(url('../img/a.png'), { baseDir: '/notes/daily' })).toEqual({
       status: 'ready',
       src: 'file:///notes/img/a.png',
+      path: '/notes/img/a.png',
     })
   })
 
@@ -91,6 +94,7 @@ describe('相对路径:解得开的前提是知道相对谁', () => {
       status: 'ready',
       // 解码一次、`fileUrlOf` 编码一次 —— 不是 `91%2520Attachments` 那个不存在的目录。
       src: 'file:///v/91%20Attachments/x.png',
+      path: '/v/91 Attachments/x.png',
     })
   })
 
@@ -98,6 +102,7 @@ describe('相对路径:解得开的前提是知道相对谁', () => {
     expect(resolveAssetRef(url('a%zz.png'), { baseDir: '/b' })).toEqual({
       status: 'ready',
       src: 'file:///b/a%25zz.png',
+      path: '/b/a%zz.png',
     })
   })
 
@@ -111,28 +116,24 @@ describe('相对路径:解得开的前提是知道相对谁', () => {
 })
 
 describe('远程放行表', () => {
-  it('出厂是 gate 档 —— 翻它就是改那一行常量', () => {
-    expect(REMOTE_ASSET_POLICY).toBe('gate')
+  it('出厂是 load 档 —— 翻它就是改那一行常量', () => {
+    expect(REMOTE_ASSET_POLICY).toBe('load')
   })
 
-  it('gated → allowHost → 同宿主全部 ready(按宿主放行,不是按图)', () => {
-    expect(resolveAssetRef(url('https://cdn.x.com/1.png'), {})).toMatchObject({ status: 'gated' })
-    allowHost('cdn.x.com')
+  it('load 档:任何宿主都放行,不必先点「加载图片」', () => {
     expect(isHostAllowed('cdn.x.com')).toBe(true)
     expect(resolveAssetRef(url('https://cdn.x.com/1.png'), {})).toEqual({
       status: 'ready',
       src: 'https://cdn.x.com/1.png',
     })
-    // 同一次运行里的第二张图不再问人。
-    expect(resolveAssetRef(url('https://cdn.x.com/2.png'), {})).toMatchObject({ status: 'ready' })
-    // 别的宿主一个都没跟着放行。
-    expect(resolveAssetRef(url('https://other.com/3.png'), {})).toMatchObject({ status: 'gated' })
   })
 
-  it('reset 之后回到默认 —— 用例与热更退役共用这一口', () => {
+  it('allowHost / reset 仍幂等 —— 它们是 gate 档那一套的全部实现', () => {
     allowHost('cdn.x.com')
+    allowHost('cdn.x.com')
+    expect(isHostAllowed('cdn.x.com')).toBe(true)
     resetRemotePolicyForTest()
-    expect(isHostAllowed('cdn.x.com')).toBe(false)
+    expect(isHostAllowed('cdn.x.com')).toBe(true)
   })
 })
 

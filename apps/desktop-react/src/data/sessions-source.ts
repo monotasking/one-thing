@@ -24,8 +24,8 @@ import { legacySessionsBackend } from './sessions-backend-legacy'
 import { NextSessionsBackend } from './next/session-list-next'
 
 /**
- * 会话侧的**真数据源**(D1)。全应用一个:总览 / 检索面板会话侧 / QuickLook /
- * 钢琴键目录都从这里取,不许谁再开第二份。
+ * 会话侧的**真数据源**(D1)。全应用一个:总览 / 检索面板会话侧 / QuickLook
+ * 都从这里取,不许谁再开第二份。
  *
  * 分工与旧 mock 表逐字相同 —— 换的只是「数据从哪来」:
  *  - 形状与分组:expose/projection.ts(纯函数);
@@ -215,7 +215,7 @@ import { NextSessionsBackend } from './next/session-list-next'
  *
  * ── ② UI 生命状态(三族共用一张,消费者各取所需)─────────────────────────
  *  · empty   —— 拉到手是空表 = 「这条会话真的没有章 / 没有消息 / 没有锚点」。
- *               目录 rail 整个不在场,Quick Look 说「还没有消息」;
+ *               Quick Look 说「还没有消息」;
  *  · loading —— **只有首载算**:`phase === 'initial' && inflight`。Quick Look 的
  *               骨架读的就是这一句(再经 `SKELETON_DELAY_MS` 防闪);重拉期间
  *               `phase` 停在 ready,骨架一次都不画;
@@ -224,18 +224,21 @@ import { NextSessionsBackend } from './next/session-list-next'
  *               可看,不是整个面的错误(逐字保留迁移前的裁定)。所以这三格的
  *               `error` 恒为 undefined,屏幕上没有它的落点;
  *  · 超量    —— 首页消息由 `PREVIEW_PAGE_SIZE` 封顶;章节 / 锚点是一条会话内部的
- *               量级,不设削量(真长到要削的那天削的是钢琴键,不是这里)。
+ *               量级,不设削量。
  *
  * ── ③ UI 交互状态 ───────────────────────────────────────────────────────
  * 这一层不画任何控件,交出去的只有读数:
  *  · 三个 `ensureX` 是**幂等的取数**,不是按钮动作 —— 没有 pending 反馈要长在
  *    哪个控件上(律③在这条线上不适用:用户按不到它);
- *  · 唯一与交互挂钩的是 Quick Look 的骨架与目录 rail 的在场与否,判据见上表。
+ *  · 唯一与交互挂钩的是 Quick Look 的骨架,判据见上表。
  * ══════════════════════════════════════════════════════════════════════════
  */
 
 /** 重拉的最小间隔。一次流里事件密集,合并窗口就是「最多一秒一次」。 */
 export const REFRESH_THROTTLE_MS = 1000
+
+/** 空集,身份恒定 —— 「一条都没有」不是每帧新造一个 Set。 */
+const NO_JUST_CREATED: ReadonlySet<string> = new Set()
 
 /** QuickLook 首页取多少条。够看清「最近在聊什么」,又不至于把一整条会话拖下来。 */
 export const PREVIEW_PAGE_SIZE = 20
@@ -286,7 +289,7 @@ export const messagesQuery = createQueryFamily<SessionPreviewMessage[]>('session
   }),
 )
 
-/** 用户消息锚点(`sessions.getUserMarkers`)= 钢琴键的键,也是滚动落点的 id。 */
+/** 用户消息锚点(`sessions.getUserMarkers`)= 按消息 id 定位用的 id。 */
 export const markersQuery = createQueryFamily<SessionMarker[]>('sessions.markers', (ctx) =>
   orEmpty(async () => {
     const port = await sessionsPort()
@@ -396,6 +399,16 @@ export interface SessionsSourceState {
    */
   sessions: SessionSummary[]
   projects: ProjectSummary[]
+  /**
+   * **本次进程里刚建成的会话**(`create` 成功那一刻记下,会话被删时摘掉)。
+   *
+   * 它答的是「这条会话是不是刚建的、必然一条消息都没有」—— 这个事实**只能**在
+   * 建的那一拍记下来:会话摘要答不了它(新后端的卡片没有 `messageCount`,
+   * `data/next/card-summary.ts`),而空舞台的判据(`content/kinds/session.tsx`)
+   * 在账本冷载之前就需要它。少了这一格,新建会话的输入框会先落到底边、等账本
+   * `ready` 后再弹回中间 —— 真机量到 408 → 753 → 408,也就是「新会话会闪烁」。
+   */
+  justCreatedIds: ReadonlySet<string>
 
   /*
    * 「读到哪一步了」**不在这里** —— 那是 `sessionsQuery` 那一格的四个读数
@@ -927,6 +940,9 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
     // `next` 在没摘掉任何一条时**原样返回那张表**,于是连 patch 都不发。
     // 这一句护的是列表的行身份(律④)。
     for (const id of gone) dropSessionCaches(id)
+    if ([...gone].some((id) => get().justCreatedIds.has(id))) {
+      set({ justCreatedIds: new Set([...get().justCreatedIds].filter((id) => !gone.has(id))) })
+    }
     patchLedger((all) => {
       const next = all.filter((s) => !gone.has(s.id))
       return next.length === all.length ? all : next
@@ -981,6 +997,7 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
   return {
     sessions: [],
     projects: [],
+    justCreatedIds: NO_JUST_CREATED,
 
     start: async () => {
       if (started) return
@@ -1012,6 +1029,15 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
        * 一句话而不是一次什么都没发生的点击。
        */
       if (result?.kind !== 'create') return { ok: false, error: 'sessions.create 未成功' }
+      if (result.outcome.ok) {
+        /*
+         * 记下「这条是刚建的」—— 它必然一条消息都没有,空舞台据此不必等账本
+         * 冷载(判词与真机读数在 `justCreatedIds` 的注释上)。只加不查重:
+         * 同一个 id 在这里出现两次是不可能的(一次 create 一条新会话)。
+         */
+        const createdId = result.outcome.sessionId
+        set((state) => ({ justCreatedIds: new Set(state.justCreatedIds).add(createdId) }))
+      }
       return result.outcome
     },
 
@@ -1158,6 +1184,7 @@ export const useSessionsSource = create<SessionsSourceState>()((set, get) => {
       set({
         sessions: [],
         projects: [],
+        justCreatedIds: NO_JUST_CREATED,
       })
     },
   }
@@ -1246,7 +1273,7 @@ const EMPTY_CHAPTER_RECORD: Readonly<Record<string, SessionChapter[]>> = {}
  * 为什么不照 `useCatalogRecord(ids)` 那一手逐键订:那只 hook 的键面由**屏幕**
  * 给定(设置面要列这几家),而这里的键面由**数据**给定 —— 检索的判据是
  * 「凡是手上有章的会话,章里也搜一遍」,包括用户从没在这块面里点过、章却
- * 因为别处(进入会话 / 目录 rail)已经拉到手的那些。逐键订要先 `get(key)` 建格,
+ * 因为别处(进入会话)已经拉到手的那些。逐键订要先 `get(key)` 建格,
  * 于是「有几条会话就先建几格空格」(500 条会话 = 500 格 + 500 个订阅),
  * 而且真正新落地的那一格反而没人订。
  *

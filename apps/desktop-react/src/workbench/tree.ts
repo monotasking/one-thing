@@ -97,6 +97,26 @@ export interface PaneLocation {
 
 export const DEFAULT_SPLIT_RATIO = 50
 
+/**
+ * **这些区域里此刻开着的每一格**(2026-11-25)。
+ *
+ * 只给「标签要按同屏还开着谁来算」的内容用(文件同名时画相对路径)。它是一张
+ * 纯表:区域 → 树 → 叶上的 ref,不认识任何一种内容。
+ */
+export function allTabsIn(regions: Readonly<Record<string, PaneNode>>): ContentRef[] {
+  const out: ContentRef[] = []
+  const walk = (node: PaneNode): void => {
+    if (node.kind === 'leaf') {
+      out.push(...node.tabs)
+      return
+    }
+    walk(node.a)
+    walk(node.b)
+  }
+  for (const tree of Object.values(regions)) walk(tree)
+  return out
+}
+
 export function makeLeaf(id: string, tabs: ContentRef[] = [], active = 0): PaneLeafNode {
   return { kind: 'leaf', id, tabs, active }
 }

@@ -74,12 +74,21 @@ export const threadsPresenter: ToolPresenter = {
   row: (call) => {
     if (toolOf(call) === OPEN) {
       const title = argString(call, 'title')
-      return baseToolRow(call, { icon: 'GitBranch', ...(title ? { name: title, title } : {}) })
+      return baseToolRow(call, {
+        icon: 'GitBranch',
+        workingLabel: { key: 'chat.tool.working.thread' },
+        workingCountLabel: { key: 'chat.tool.count.thread' },
+        workingSummaryLabel: { one: 'chat.tool.summary.thread.one', many: 'chat.tool.summary.thread.many' },
+        ...(title ? { name: title, title } : {}),
+      })
     }
     const thread = argString(call, 'thread')
     const text = argString(call, 'text')
     return baseToolRow(call, {
       icon: 'GitBranch',
+      workingLabel: { key: 'chat.tool.working.thread' },
+      workingCountLabel: { key: 'chat.tool.count.thread' },
+      workingSummaryLabel: { one: 'chat.tool.summary.thread.one', many: 'chat.tool.summary.thread.many' },
       ...(thread ? { name: thread } : {}),
       ...(text ? { summary: truncate(text.replace(/\s*\n\s*/g, ' '), 72) } : {}),
     })

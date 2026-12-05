@@ -146,11 +146,11 @@ describe('键位组:三层', () => {
   it('**换组不丢手**:换组那一下覆盖层一个字不动', () => {
     const mine: KeymapState = {
       ...initialKeymapState,
-      overrides: { 'toc.toggle': [{ meta: true, alt: true, key: 'y' }] },
+      overrides: { 'reading.typography': [{ meta: true, alt: true, key: 'y' }] },
     }
     const switched = setProfile(mine, 'jetbrains')
     expect(switched.overrides).toEqual(mine.overrides)
-    expect(effectiveCombos(switched, 'toc.toggle')).toEqual([{ meta: true, alt: true, key: 'y' }])
+    expect(effectiveCombos(switched, 'reading.typography')).toEqual([{ meta: true, alt: true, key: 'y' }])
   })
 
   it('认不出的组 id 落回出厂表(最坏的后果是键回出厂,不是一个键都没有)', () => {
@@ -195,9 +195,8 @@ describe('键位组:JetBrains 的工具窗三键(K7)', () => {
     return { key, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }
   }
 
-  it('⌘1 = 文件列表、⌘7 = 目录、⌘0 = 改动面(三块瓦,不是三格标签)', () => {
+  it('⌘1 = 文件列表、⌘0 = 改动面(两块瓦,不是两格标签)', () => {
     expect(profileCombos(jetbrains, toggleCommandId('files'))).toEqual([{ meta: true, key: '1' }])
-    expect(profileCombos(jetbrains, 'toc.toggle')).toEqual([{ meta: true, key: '7' }])
     expect(profileCombos(jetbrains, toggleCommandId('diff'))).toEqual([{ meta: true, key: '0' }])
   })
 
@@ -216,9 +215,8 @@ describe('键位组:JetBrains 的工具窗三键(K7)', () => {
     ])
   })
 
-  it('切到这一组之后 ⌘1 / ⌘7 / ⌘0 各只落在那块瓦上(标签那一族不在候选里)', () => {
+  it('切到这一组之后 ⌘1 / ⌘0 各只落在那块瓦上(标签那一族不在候选里)', () => {
     expect(lookupCommands(onJetbrains, press('1'), 'mac')).toEqual([toggleCommandId('files')])
-    expect(lookupCommands(onJetbrains, press('7'), 'mac')).toEqual(['toc.toggle'])
     /*
      * ⌘0 上两条:改动面(应用级)与 `view.zoomReset`(跟焦点,只有浏览器答得出)
      * —— 合法共键,谁做由活动路径说了算。这一条要证的是「改动面真的在候选里」,
@@ -233,14 +231,14 @@ describe('键位组:JetBrains 的工具窗三键(K7)', () => {
 describe('冲突检查器自己不是空转', () => {
   it('往一组里塞一条真撞的绑定 → 报得出来(反证:前面三组的绿不是因为它永远答空)', () => {
     /*
-     * `toc.toggle` 与 `workspace.palette` 都是 `app: true`,把它们按到同一个键上正是
+     * `reading.typography` 与 `workspace.palette` 都是 `app: true`,把它们按到同一个键上正是
      * 规则里那条「同一个键上只能有一条全局命令」。
      */
     const bad: KeymapProfile = {
       id: 'user:bad',
       name: 'bad',
       bindings: {
-        'toc.toggle': [{ meta: true, key: 'q' }],
+        'reading.typography': [{ meta: true, key: 'q' }],
         'workspace.palette': [{ meta: true, key: 'q' }],
       },
     }
@@ -248,7 +246,7 @@ describe('冲突检查器自己不是空转', () => {
     expect(found).toHaveLength(1)
     expect(found[0]).toEqual({
       command: 'workspace.palette',
-      conflict: { rule: 'app', with: 'toc.toggle' },
+      conflict: { rule: 'app', with: 'reading.typography' },
     })
   })
 })

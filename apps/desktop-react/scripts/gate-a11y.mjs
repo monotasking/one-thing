@@ -1410,12 +1410,8 @@ async function main() {
               const splitter = document.querySelector('[data-testid^="pair-splitter:"]')
               const unpair = document.querySelector('[data-testid^="pair-unpair:"]')
               /*
-               * **格头上那颗 ✕**(W7-t / B7)。它是这一屏新长出来的一件语义:
-               * 格头 = 身份 + **关这一格**,而 iconOnly 的钮必须说得出自己关的是谁
-               * ——「关闭」三个字对两格并排来说是两个答案。它**关不掉就不画**
-               * (`canClosePairSide`),所以这里问的是「在场的那些都说得出名字」+
-               * 「至少一颗在场」;两格都关不掉这一形在这屏夹具里不成立
-               * (并的是聊天 + 文件,文件那一格恒关得掉)。
+               * **两半没有自己的格头 / ✕**(2026-11-17):名字留在整格标签的
+               * header 上,关这一格不再从聊天区里画一颗钮。
                */
               const closes = Array.from(document.querySelectorAll('[data-testid^="pair-close:"]'))
               return {
@@ -1446,12 +1442,8 @@ async function main() {
               '「拆开」不在格头里(它作用在整格标签上,不属于任何一格)',
             )
             assert(
-              pane.closeCount >= 1,
-              `格头上有 ✕(只关这一格;实测 ${pane.closeCount} 颗)`,
-            )
-            assert(
-              pane.closeNames.every((name) => name.length > 0),
-              `每颗 ✕ 都说得出自己关的是谁(实测「${pane.closeNames.join('」「') || '—'}」)`,
+              pane.closeCount === 0,
+              `聊天区里没有各自的格头 ✕(实测 ${pane.closeCount} 颗)`,
             )
             await settle(page, '两格并排')
             await scanAxe(page, '两格并排', '[data-pane-region="center"]')

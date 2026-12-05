@@ -48,6 +48,8 @@ export interface ProduceCtx {
   live: boolean
   /** 这一节点是序列上最后一件(思考段 `thinking` 的判据,裁定 D)。 */
   isLast: boolean
+  /** 这条消息此刻真的在思考:还在流,且 reasoning 是整条序列的最后一件。 */
+  thinking: boolean
 }
 
 /** `View` 统一收的三格。四个既有组件的 props 各不相同,由各自 kind 文件里的适配函数翻过去。 */

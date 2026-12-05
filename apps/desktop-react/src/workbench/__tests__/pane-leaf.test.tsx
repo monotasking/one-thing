@@ -120,10 +120,10 @@ describe('一格一檐:叶檐就是 tab 条', () => {
   })
 
   /**
-   * **中央区分屏后每片叶自带标签条**(09-24 用户拍;判据 `layout.centerStripOnTopBar`)。
-   * 一片叶 = 顶栏一组;分屏 = 顶栏零组、两片叶各在自己顶上画一条;合回一片 = 回到顶栏。
+   * **2026-11-18 用户口径**:分屏之后每片叶不再自带标签条;title / header 都在顶栏,
+   * 而且只画**焦点叶**那一组。
    */
-  it('09-24:中央区分屏后顶栏让开,每片叶自带标签条;合回一片标签回顶栏', () => {
+  it('分屏后每片叶不再自带标签条;顶栏仍只有焦点叶那一组', () => {
     act(() => {
       store().openRef(doc('a'))
       store().openRef(doc('b'))
@@ -131,8 +131,8 @@ describe('一格一檐:叶檐就是 tab 条', () => {
     renderCenter()
     expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
     act(() => store().splitLeaf(centerLeaves()[0].id, 'row'))
-    expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(0)
-    expect(document.querySelectorAll('[data-pane-leaf] [data-pane-chrome]')).toHaveLength(2)
+    expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-pane-leaf] [data-pane-chrome]')).toHaveLength(0)
     const fresh = centerLeaves()[1]
     act(() => store().closeTab(fresh.id, 0))
     expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
@@ -248,8 +248,9 @@ describe('关一格:先问种类,答 close 才真关', () => {
     act(() => store().openRef(doc('a')))
     renderCenter()
     /*
-     * 声明这一头。K2 起叶答**十四条**(标签族);⌘W 那一条一个字没动,而
-     * 「答得出」与「此刻交得出处理器」仍旧是两头 —— 下面那一句量的是后者。
+     * 声明这一头。K2 起叶答**标签族**;2026-11-28 再添后退 / 前进一对(第三个
+     * 响应者)。⌘W 那一条一个字没动,而「答得出」与「此刻交得出处理器」仍旧是
+     * 两头 —— 下面那一句量的是后者。
      */
     expect(FOCUS_SCOPES.leaf.answers?.map((a) => a.command)).toEqual([
       'tab.close',
@@ -259,6 +260,8 @@ describe('关一格:先问种类,答 close 才真关', () => {
       'tab.next',
       'tab.prev',
       ...Array.from({ length: 9 }, (_, i) => `tab.select:${i + 1}`),
+      'nav.back',
+      'nav.forward',
     ])
     // 落点那一头:真的挂起来的那个实例交出了同名处理器。
     const leafId = centerLeaves()[0].id

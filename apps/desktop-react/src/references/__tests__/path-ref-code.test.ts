@@ -4,6 +4,7 @@ import {
   looksLikeDirPath,
   looksLikeFilePath,
   parseCodePathRef,
+  parseRelativeCodePathRef,
 } from '../kinds/path-ref'
 import { resolveReferenceCode } from '../registry'
 
@@ -16,13 +17,13 @@ import { resolveReferenceCode } from '../registry'
  */
 
 /** 命中就交出那一枚 `FileRef`,不中答 undefined —— 写成一句,下面逐条读起来是表。 */
-function fileOf(text: string): Record<string, unknown> | undefined {
-  const hit = resolveReferenceCode(text)
+function fileOf(text: string, baseDir?: string): Record<string, unknown> | undefined {
+  const hit = resolveReferenceCode(text, baseDir ? { baseDir } : {})
   return hit?.kindId === 'file' ? (hit.value as Record<string, unknown>) : undefined
 }
 
-function dirOf(text: string): Record<string, unknown> | undefined {
-  const hit = resolveReferenceCode(text)
+function dirOf(text: string, baseDir?: string): Record<string, unknown> | undefined {
+  const hit = resolveReferenceCode(text, baseDir ? { baseDir } : {})
   return hit?.kindId === 'dir' ? (hit.value as Record<string, unknown>) : undefined
 }
 
@@ -70,6 +71,9 @@ describe('② 文件:不命中(每条挡的是一类假引用)', () => {
     ['', '空串'],
     [' /a/b.ts ', '首尾空白是排版,不是路径'],
     ['/Users/me/proj/', '尾斜杠一票否决 —— 那是目录自己说的话'],
+    ['~/.onething/project-dirs/{index,data/*}.json', '通配与花括号 = 一段代码,不是一条路(11-27 真文档报的那一格)'],
+    ['/Users/me/x*.ts', '通配符同上'],
+    ['/Users/me/a,b.ts', '逗号同上(与相对路径那条闸同一份)'],
   ])('%s 不是文件(%s)', (text) => {
     expect(fileOf(text)).toBeUndefined()
   })
@@ -113,5 +117,73 @@ describe('④ 两句纯判据本身', () => {
 
   it('整格就是一个位置(前面没有路径)不成立', () => {
     expect(parseCodePathRef(':12')).toBeNull()
+  })
+})
+
+
+/**
+ * ⑤ 相对路径(11-25):用户拿真回复报到的那一格 —— 行内码里写的是
+ * `scratchpad/a.html`,而绝对路径那一句开头就把它挡掉了。现在宿主递下来会话
+ * 工作目录,相对路径就有了基准;没有基准时一个字都不变。
+ */
+describe('⑤ 相对路径:只在宿主说得出基准时才认', () => {
+  it('行内码里的相对文件拼成绝对路径,位置后缀照旧剥', () => {
+    expect(fileOf('scratchpad/table-code-sample.html', '/Users/me/proj')).toEqual({
+      kind: 'fileRef',
+      path: '/Users/me/proj/scratchpad/table-code-sample.html',
+    })
+    expect(fileOf('src/main.ts:12', '/Users/me/proj')).toEqual({
+      kind: 'fileRef',
+      path: '/Users/me/proj/src/main.ts',
+      line: 12,
+    })
+    expect(fileOf('./a/b.ts', '/Users/me/proj')).toEqual({
+      kind: 'fileRef',
+      path: '/Users/me/proj/a/b.ts',
+    })
+    expect(fileOf('../other/b.ts', '/Users/me/proj/src')).toEqual({
+      kind: 'fileRef',
+      path: '/Users/me/proj/other/b.ts',
+    })
+  })
+
+  it('相对目录:尾斜杠是判据,拼完补回尾巴', () => {
+    expect(dirOf('src/content/', '/Users/me/proj')).toEqual({
+      kind: 'dirRef',
+      path: '/Users/me/proj/src/content/',
+    })
+    expect(dirOf('../notes/', '/Users/me/proj/src')).toEqual({
+      kind: 'dirRef',
+      path: '/Users/me/proj/notes/',
+    })
+  })
+
+  it('没有基准 = 原样(相对路径仍是一条码,不猜工作目录)', () => {
+    expect(fileOf('scratchpad/a.html')).toBeUndefined()
+    expect(dirOf('src/content/')).toBeUndefined()
+  })
+
+  it.each([
+    ['console.log', '裸文件名(带点)是代码,不是一次文件提及'],
+    ['npm run dev', '一句命令:含空白'],
+    ['src/*.ts', '通配符:那是代码'],
+    ['https://e.com/a/b.ts', '有 scheme'],
+  ])('%s 不认(%s)', (text) => {
+    expect(parseRelativeCodePathRef(text)).toBeNull()
+  })
+
+  it('`#L12` 是位置后缀那一形,照剥 —— 与绝对路径同一条', () => {
+    expect(parseRelativeCodePathRef('a/b.ts#L12')).toEqual({ path: 'a/b.ts', line: 12 })
+    expect(fileOf('a/b.ts#L12', '/Users/me/proj')).toEqual({
+      kind: 'fileRef',
+      path: '/Users/me/proj/a/b.ts',
+      line: 12,
+    })
+  })
+
+  it('带目录段但没有扩展名、也不是目录 = 两家都不认(形状拆得出,判不出是哪种)', () => {
+    expect(parseRelativeCodePathRef('a/b')).toEqual({ path: 'a/b' })
+    expect(fileOf('a/b', '/Users/me/proj')).toBeUndefined()
+    expect(dirOf('a/b', '/Users/me/proj')).toBeUndefined()
   })
 })

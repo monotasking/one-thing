@@ -114,3 +114,18 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+
+/* group 里的抽屉不画 section 标题,只留内容。 */
+.drawer[data-bare] .label {
+  display: none;
+}
+
+
+/* group 里的抽屉不是第二层卡:只留内边距,边界交给里面的 code / diff / terminal。 */
+.drawer[data-bare] {
+  padding: 8px 12px 10px;
+  border-top: 0;
+  background: transparent;
+  gap: 0;
+}

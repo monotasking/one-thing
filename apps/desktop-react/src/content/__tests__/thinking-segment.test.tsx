@@ -253,6 +253,21 @@ describe('收起态那一行:这块思考还在进行时看末尾,想完了看�
     expect(oneLine(LONG).startsWith(line.textContent!)).toBe(false)
   })
 
+  /**
+   * **扫光挂在定宽的外壳上,不挂在会往左长的字上**(2026-11-28)。
+   *
+   * 渐变的原点是背景所在那一格的左缘;这一行流式时右端对齐、左缘一路往左扩,
+   * 挂在字上光就跟着字一起滑,出字越快滑得越快(真机上那种「被拽着走」的怪)。
+   * 外壳是定宽的一格,原点不动 —— 所以这一条钉的是**属性的落点**,不是样式。
+   */
+  it('扫光挂在外壳那一格上,不挂在字上', () => {
+    render(<ThinkingSegment {...props(LONG, true)} />)
+    const box = thought().querySelector('p')!
+    const line = box.firstElementChild!
+    expect(box.hasAttribute('data-thinking-shimmer')).toBe(true)
+    expect(line.hasAttribute('data-thinking-shimmer')).toBe(false)
+  })
+
   it('这块思考想完了:换回**开头**那一截,`data-live` 不在了', () => {
     const p = props(LONG, false)
     render(<ThinkingSegment {...p} />)

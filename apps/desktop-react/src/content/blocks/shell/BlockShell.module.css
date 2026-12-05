@@ -97,25 +97,11 @@
   margin-left: auto;
 }
 
-/* 静默 text-4,悬到才亮:檐上的东西不跟内容抢注意力。 */
-.action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-1);
-  font-size: var(--fs-micro);
-  color: var(--text-4);
-  transition: color var(--dur) var(--ease);
-}
-
-.action:hover {
-  color: var(--text-1);
-}
-
 /*
- * `.actionIcon` 随批 6 退役:檐上唯一那颗图标钮(⋯)迁进 `ui/IconButton`,
- * 图标尺寸由那件的 `--icon-btn-glyph-xs` 说了算(与这里的 --fs-meta 同为 12px)。
+ * 檐上的动作**一颗字都没有**(2026-11-25):文字钮那一套皮肤(`.action` /
+ * `.actionIcon`)全数退役,五颗钮都归 `ui/IconButton` 的 `size="xs"` ——
+ * 底、字色、四态、几何与提示都在那件里,这里只剩 `.actions` 这一格排布。
+ * 名字没有丢:它是 `IconButton` 的必填 `label`,同时是 aria-label 与 Tooltip 体。
  */
 
 /* ── 本体容器:块内横滚 + 限高折叠 ────────────────────────────────────── */

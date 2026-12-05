@@ -330,6 +330,13 @@ interface MenuItemProps {
   /** `data-testid` 的短写(给真机门一个稳定的选择器)。 */
   testId?: string
   icon?: LucideIcon
+  /**
+   * **图标托底**(2026-11-24,链接动作菜单选 B 那一版):把图标放进一枚
+   * 20px 的小方块里。缺席 = 光秃秃一枚图标(菜单族原来的形)。
+   */
+  iconBox?: boolean
+  /** 托底那一格用强调色(复制一类的「另一类动作」)。只在 `iconBox` 时生效。 */
+  iconTone?: 'accent'
   shortcut?: ReactNode
   inset?: boolean
   checkbox?: boolean
@@ -344,6 +351,8 @@ export function MenuItem({
   disabled,
   testId,
   icon: Icon,
+  iconBox,
+  iconTone,
   shortcut,
   inset,
   checkbox,
@@ -381,7 +390,19 @@ export function MenuItem({
       }}
       onBlur={() => setConfirming(false)}
     >
-      {Icon ? <Icon className={s.icon} aria-hidden="true" /> : null}
+      {Icon ? (
+        iconBox ? (
+          <span
+            className={s.iconBox}
+            data-icon-tone={iconTone === 'accent' ? 'accent' : undefined}
+            aria-hidden="true"
+          >
+            <Icon className={s.icon} />
+          </span>
+        ) : (
+          <Icon className={s.icon} aria-hidden="true" />
+        )
+      ) : null}
       <span className={s.itemLabel}>{armed && confirming ? confirmLabel : children}</span>
       {shortcut != null ? <span className={s.shortcut}>{shortcut}</span> : null}
       {radio && (

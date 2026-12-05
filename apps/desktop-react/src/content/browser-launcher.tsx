@@ -95,13 +95,18 @@ export function visibleBrowserRef(): ContentRef | null {
  * 这一句**不能省**:`stage/focus-follow` 那条跟焦链判的是 `placements[瓦 id]` 的
  * 前后差,而启动瓦开出来的是一格**内容**(`browser:<id>`),那张表上一个字都没动。
  */
-export function placeBrowserTab(tabId: string, opts: { activate?: boolean } = {}): void {
+export function placeBrowserTab(
+  tabId: string,
+  opts: { activate?: boolean; region?: RegionId } = {},
+): void {
   const ref = browserRef(tabId)
   const activate = opts.activate !== false
   // 响应链规则 2「打开什么,焦点进什么」。**后台开那一档不点名** —— 人没有要
   // 去那里(⌘-click 的意思就是「先开着」),抢焦点就是把它读反了。
   if (activate) requestBrowserFocus(tabId)
-  useStageStore.getState().placeRef(ref, regionForLauncher(ref), activate ? {} : { activate: false })
+  useStageStore
+    .getState()
+    .placeRef(ref, opts.region ?? regionForLauncher(ref), activate ? {} : { activate: false })
 }
 
 /**
@@ -228,7 +233,7 @@ export async function createBrowserTab(
  */
 export async function openBrowser(
   url?: string,
-  init: { profile?: string; near?: string } = {},
+  init: { profile?: string; near?: string; region?: RegionId } = {},
 ): Promise<boolean> {
   const tabId = await createBrowserTab({
     ...(url ? { url } : {}),
@@ -239,17 +244,27 @@ export async function openBrowser(
     placeBrowserTabNear(init.near, tabId)
     return true
   }
-  placeBrowserTab(tabId)
+  placeBrowserTab(tabId, init.region ? { region: init.region } : {})
   return true
 }
 
-/** 点那块瓦:先召唤,召唤不着才开新的(判词在文件头)。 */
-export async function summonBrowser(): Promise<void> {
+/**
+ * 点那块瓦:先召唤,召唤不着才开新的(判词在文件头)。
+ *
+ * `region` 是空架子清单递进来的**显式落点**(2026-11-25):那一格点名了「开在
+ * 这条架子里」,所以已经在屏幕上的那一格也要搬过来,而不是走「先召唤」那条
+ * 老路(它会留在原来那片叶上,清单所在的架子仍旧是空的)。
+ */
+export async function summonBrowser(region?: RegionId): Promise<void> {
   await browserTabsQuery.ensure()
   const table = browserTabsQuery.get().data
   const wanted = table?.activeId ?? table?.tabs[table.tabs.length - 1]?.id
   if (!wanted) {
-    await openBrowser()
+    await openBrowser(undefined, region ? { region } : {})
+    return
+  }
+  if (region) {
+    placeBrowserTab(wanted, { region })
     return
   }
   const ref = browserRef(wanted)
@@ -351,6 +366,11 @@ registerStageLauncher(
   BROWSER_ITEM_ID,
   {
     open: () => void summonBrowser(),
+    /*
+     * 空架子的应用清单把「这一下开在哪」递进来(2026-11-25)。已经在屏幕上的
+     * 那一格也搬过去 —— 否则清单所在的那条架子会一直是空的。
+     */
+    openIn: (region) => void summonBrowser(region),
     dragRef: visibleBrowserRef,
     /*
      * `dragRef()` 答 null 时的退一步(W7-c 裁定 6):屏幕上有没有**同类**的一格开着。

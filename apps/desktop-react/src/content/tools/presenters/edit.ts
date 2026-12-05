@@ -50,6 +50,9 @@ export const editPresenter: ToolPresenter = {
     const del = changes?.deletions
     return baseToolRow(call, {
       icon: 'Pencil',
+      workingLabel: { key: 'chat.tool.working.edit' },
+      workingCountLabel: { key: 'chat.tool.count.edit' },
+      workingSummaryLabel: { one: 'chat.tool.summary.edit.one', many: 'chat.tool.summary.edit.many' },
       // 与 read 同一条:全路径进 `title`,而且是**路径形**(09-13)。
       ...(path ? { name: basename(path), title: { path } } : {}),
       ...(add !== undefined && del !== undefined && call.status === 'completed'

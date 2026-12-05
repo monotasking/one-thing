@@ -76,7 +76,7 @@ describe('出厂表自己过冲突规则', () => {
 
 describe('冲突规则:一条,两种红', () => {
   it('**`app: true` 的至多一条** —— 两条应用级命令共键必红', () => {
-    expect(comboConflictBetween('toc.toggle', 'workspace.palette')).toEqual({
+    expect(comboConflictBetween('reading.typography', 'workspace.palette')).toEqual({
       rule: 'app',
       with: 'workspace.palette',
     })
@@ -180,10 +180,10 @@ describe('一个键 → 候选集', () => {
 describe('persist 迁移 v2 → v3 → v4', () => {
   it('老档案里那一格 `Combo` 包成 `[Combo]`', () => {
     const out = migrateKeymapPersisted(
-      { overrides: { 'toc.toggle': { meta: true, key: 'y' } } },
+      { overrides: { 'reading.typography': { meta: true, key: 'y' } } },
       2,
     ) as { overrides: Record<string, unknown> }
-    expect(out.overrides['toc.toggle']).toEqual([{ meta: true, key: 'y' }])
+    expect(out.overrides['reading.typography']).toEqual([{ meta: true, key: 'y' }])
   })
 
   it('**显式的 null 仍然是 null** —— 那是「用户把它解绑了」,不是「没绑过」', () => {
@@ -203,10 +203,10 @@ describe('persist 迁移 v2 → v3 → v4', () => {
   })
 
   it('已经是新版的原样返回,而且迁移幂等(数组不会被再包一层)', () => {
-    const now = { overrides: { 'toc.toggle': [{ meta: true, key: 'y' }] } }
+    const now = { overrides: { 'reading.typography': [{ meta: true, key: 'y' }] } }
     expect(migrateKeymapPersisted(now, KEYMAP_PERSIST_VERSION)).toBe(now)
     const out = migrateKeymapPersisted(now, 2) as { overrides: Record<string, unknown> }
-    expect(out.overrides['toc.toggle']).toEqual([{ meta: true, key: 'y' }])
+    expect(out.overrides['reading.typography']).toEqual([{ meta: true, key: 'y' }])
   })
 
   /*

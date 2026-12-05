@@ -132,8 +132,8 @@ describe('mcp 扩展:连接与登记', () => {
     expect(resolve(['mcp:srv'])).toEqual({ tools: ['mcp__srv__add', 'mcp__srv__echo'], unknown: [] })
     const coding = await w.sessions.create({ workdir: w.workdir })
     expect(coding.environment().tools).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write'])
-    expect(mcpBlock(coding)).toBe('演示 已连接,2 个工具(集合 mcp:srv):mcp__srv__echo, mcp__srv__add')
-    expect(mcpBlock(before)).toBe('演示 已连接,2 个工具(集合 mcp:srv):mcp__srv__echo, mcp__srv__add')
+    expect(mcpBlock(coding)).toBe('演示: connected, 2 tools (set mcp:srv): mcp__srv__echo, mcp__srv__add')
+    expect(mcpBlock(before)).toBe('演示: connected, 2 tools (set mcp:srv): mcp__srv__echo, mcp__srv__add')
 
     const chat = await w.sessions.create({})
     await chat.loadTools(['mcp:srv'])
@@ -158,7 +158,7 @@ describe('mcp 扩展:连接与登记', () => {
     expect(mcpBlock(chat)).toBeNull()
     const coding = await w.sessions.create({ workdir: w.workdir })
     expect(coding.environment().tools).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write'])
-    expect(mcpBlock(coding)).toBe('srv 已连接,1 个工具(集合 mcp:srv):mcp__srv__echo')
+    expect(mcpBlock(coding)).toBe('srv: connected, 1 tool (set mcp:srv): mcp__srv__echo')
     await coding.loadTools(['mcp:srv'])
     expect(coding.environment().tools).toEqual(['bash', 'mcp__srv__echo', 'read', 'send_file', 'tools_load', 'write'])
   })
@@ -169,7 +169,7 @@ describe('mcp 扩展:连接与登记', () => {
     await configure(w, [stdio('srv')])
     await waitForCard(mcp, 'srv', (c) => c.status === 'connected')
     const session = await w.sessions.create({})
-    expect(mcpBlock(session)).toBe('srv 已连接,2 个工具(集合 mcp:srv):mcp__srv__a, mcp__srv__b')
+    expect(mcpBlock(session)).toBe('srv: connected, 2 tools (set mcp:srv): mcp__srv__a, mcp__srv__b')
     const signalsBefore = signals.length
     fake.tools = [tool('b'), tool('c')]
     await fake.current!.sendToolListChanged()
@@ -177,7 +177,7 @@ describe('mcp 扩展:连接与登记', () => {
     expect(card.tools).toEqual(['mcp__srv__b', 'mcp__srv__c'])
     expect(resolve(['mcp:srv'])).toEqual({ tools: ['mcp__srv__b', 'mcp__srv__c'], unknown: [] })
     expect(resolve(['mcp__srv__a']).unknown).toEqual(['mcp__srv__a'])
-    expect(mcpBlock(session)).toBe('srv 已连接,2 个工具(集合 mcp:srv):mcp__srv__b, mcp__srv__c')
+    expect(mcpBlock(session)).toBe('srv: connected, 2 tools (set mcp:srv): mcp__srv__b, mcp__srv__c')
     expect(signals.slice(signalsBefore)).toContainEqual({ name: 'mcp.status', payload: { id: 'srv', status: 'connected', error: null } })
     expect(fake.connects).toBe(1)
   })
@@ -193,7 +193,7 @@ describe('mcp 扩展:连接与登记', () => {
     expect(await waitForCard(mcp, 'one', (c) => c.status === 'disabled')).toEqual({ id: 'one', name: 'one', enabled: false, status: 'disabled', error: null, tools: [] })
     expect(resolve(['mcp:one', 'mcp__one__x'])).toEqual({ tools: [], unknown: ['mcp:one', 'mcp__one__x'] })
     const session = await w.sessions.create({})
-    expect(mcpBlock(session)).toBe('one 已停用\ntwo 已连接,1 个工具(集合 mcp:two):mcp__two__y')
+    expect(mcpBlock(session)).toBe('one: disabled\ntwo: connected, 1 tool (set mcp:two): mcp__two__y')
     expect(two.connects).toBe(1)
 
     await configure(w, [stdio('one', { enabled: false }), stdio('two', { args: ['--verbose'] })])
@@ -235,7 +235,7 @@ describe('mcp 扩展:连接与登记', () => {
     expect(await waitForCard(mcp, 'broken', (c) => c.status === 'disconnected')).toEqual({ id: 'broken', name: 'broken', enabled: true, status: 'disconnected', error: 'posix_spawn 失败:ENOENT;stderr 最后一行:找不到入口模块', tools: [] })
     await waitForCard(mcp, 'healthy', (c) => c.status === 'connected')
     const session = await w.sessions.create({})
-    expect(mcpBlock(session)).toBe('broken 断开(posix_spawn 失败:ENOENT;stderr 最后一行:找不到入口模块)\nhealthy 已连接,1 个工具(集合 mcp:healthy):mcp__healthy__x')
+    expect(mcpBlock(session)).toBe('broken: disconnected (posix_spawn 失败:ENOENT;stderr 最后一行:找不到入口模块)\nhealthy: connected, 1 tool (set mcp:healthy): mcp__healthy__x')
     expect(logs.filter((row) => row.msg === 'mcp server disconnected')).toEqual([expect.objectContaining({ level: 'warn', serverId: 'broken' })])
   })
 })
@@ -477,18 +477,18 @@ describe('mcp 扩展:环境块文案', () => {
       card({ id: 'slow', name: 'slow', status: 'connecting' }),
       card({ id: 'empty', name: 'empty' }),
     ])).toBe([
-      'github 已连接,2 个工具(集合 mcp:gh):mcp__gh__issues, mcp__gh__pr',
-      'db 断开(spawn x ENOENT)',
-      'off 已停用',
-      'slow 连接中',
-      'empty 已连接,没有工具',
+      'github: connected, 2 tools (set mcp:gh): mcp__gh__issues, mcp__gh__pr',
+      'db: disconnected (spawn x ENOENT)',
+      'off: disabled',
+      'slow: connecting',
+      'empty: connected, no tools',
     ].join('\n'))
   })
 
-  it(`超过 ${MCP_ENVIRONMENT_TOOL_LIMIT} 个只列前 ${MCP_ENVIRONMENT_TOOL_LIMIT} 个加「等 N 个」`, () => {
+  it(`超过 ${MCP_ENVIRONMENT_TOOL_LIMIT} 个只列前 ${MCP_ENVIRONMENT_TOOL_LIMIT} 个加「and N more」`, () => {
     const tools = Array.from({ length: 42 }, (_, i) => `mcp__gh__t${i}`)
     const text = mcpEnvironmentText([card({ tools })])
-    expect(text).toBe(`github 已连接,42 个工具(集合 mcp:gh):${tools.slice(0, 30).join(', ')} 等 12 个`)
+    expect(text).toBe(`github: connected, 42 tools (set mcp:gh): ${tools.slice(0, 30).join(', ')} and 12 more`)
   })
 })
 

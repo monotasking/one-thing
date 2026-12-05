@@ -19,7 +19,16 @@
 .sideRight {
   height: 100%;
   min-width: var(--shelf-min);
-  transition: width var(--dur-enter) var(--ease-out);
+  /*
+   * **min-* 也得跟着过渡**(2026-11-25,用户报「收起和展开会闪」)。
+   * 只过渡 width 是不够的:展开那一刻 `.collapsed` 被摘掉,`min-width` 从 0 当场
+   * 变回 `--shelf-min`,下界立刻把 12px 的起点撑到 240 —— 于是屏幕上先跳一下,
+   * 再从那一下开始过渡。收起那一侧同理。两者同一条缓动、同一个时长,才不会在
+   * 中途互相钳制。
+   */
+  transition:
+    width var(--dur-enter) var(--ease-out),
+    min-width var(--dur-enter) var(--ease-out);
 }
 
 .sideLeft {
@@ -41,8 +50,9 @@
  *    判据在 `AppShell.module.css`)。写成**内边距**是有意的:`-webkit-app-region` 只算
  *    内容盒,内边距那一截不是拖拽区 —— 灯底下本来就该是「按灯」,不是「拖窗」。
  *  · 系统标题栏已摘,顶带又不再横跨这一列,所以这条檐**自己就是拖窗把手**:整条 drag,
- *    可点的(标签、钮)各自 no-drag。no-drag 必须落在 drag 元素同一分支的子孙上(判例 ②),
- *    这两句都在这条檐里,满足。
+ *    可点的(标签条、钮)各自 no-drag。no-drag 必须落在 drag 元素同一分支的子孙上(判例 ②),
+ *    这两句都在这条檐里,满足。**标签的 no-drag 归条自己的视口**
+ *    (`LeafStrip.module.css`),这里只管钮 —— 逐格声明会在横滚时跨到别的 header 上。
  * 只写在左架子上:右架子与下架子不贴窗顶,檐上没有灯也不是拖窗把手。
  */
 .sideLeft [data-pane-chrome] {
@@ -57,7 +67,9 @@
   box-shadow: none;
 }
 
-.sideLeft [data-pane-chrome] [role='tab'],
+/* 可点的钮各自己声明 no-drag。**标签不在这儿** —— 标签条的 no-drag 归
+ * `LeafStrip.module.css` 那一格(条自己的视口),逐格声明会让横滚出去的格把
+ * no-drag 盒铺到别的 header 上(2026-11-28 的病历在那条规则上)。 */
 .sideLeft [data-pane-chrome] button {
   -webkit-app-region: no-drag;
 }
@@ -67,11 +79,29 @@
   border-left-width: 1px;
 }
 
+/*
+ * **右架子的檐也是拖窗把手**(2026-11-16 用户:「聊天区右边那个 sidebar 的 header
+ * 要能拖整个窗口」)。它和左架子同顶,区别只有一件:左架子的檐左边要让红绿灯,
+ * 右架子的檐不用。整条 drag、可点的件各自 no-drag —— no-drag 必须落在 drag 元素
+ * 同一分支的子孙上(判例在 `TopBar.tsx` 文件头),所以两句都写在这条檐里。
+ */
+.sideRight [data-pane-chrome] {
+  -webkit-app-region: drag;
+}
+
+/* 同左架子:标签的 no-drag 归条自己(`LeafStrip.module.css`),这里只管钮。 */
+.sideRight [data-pane-chrome] button {
+  -webkit-app-region: no-drag;
+}
+
 /* 横边(只剩底边,顶边 09-24 退役):厚度 = 高;线同样画在朝主区那一侧。 */
 .sideBottom {
   width: 100%;
   min-height: var(--shelf-min);
-  transition: height var(--dur-enter) var(--ease-out);
+  /* 与竖边那条同一条判据:展开 / 收起途中下界不许把动画起点当场撑开。 */
+  transition:
+    height var(--dur-enter) var(--ease-out),
+    min-height var(--dur-enter) var(--ease-out);
 }
 
 .sideBottom {
@@ -106,10 +136,38 @@
 
 /* 细梁本身就是展开按钮:铺满收起后的那一条,可点,hover 一层薄膜。 */
 .rail {
+  /*
+   * **铺在树身之上的一层**(2026-11-25 平滑收展)。从前它是流里那个「收起态唯一
+   * 的子项」;现在树身始终在流外定宽摆着(见 `.body`),细梁要盖住它收窄后剩下的
+   * 那一条,所以自己也是一层绝对定位。
+   *
+   * 底色从 `transparent` 改成 `--surface-shelf`:细梁下面现在**压着整棵树的
+   * 最后一截**,透明会把那一截内容漏出来。这一格与「收起时树身看不见」是同一
+   * 件事的两半,分开写就迟早只剩一半。
+   *
+   * 透明度只在收起态到 1,而且**晚半拍**起步 —— 宽度先收,细梁随后浮上来,
+   * 中间那一段看到的仍是正在被裁掉的内容,不是一块突然盖上去的板子。
+   */
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-sticky);
   width: 100%;
   height: 100%;
-  background: transparent;
-  transition: background var(--dur) var(--ease);
+  background: var(--surface-shelf);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    background var(--dur) var(--ease);
+}
+
+.collapsed .rail {
+  opacity: 1;
+  pointer-events: auto;
+  /* 只把 opacity 晚半拍;background 那一项不带第二个时间 = 延迟 0。 */
+  transition:
+    opacity var(--dur-enter) var(--ease-out) calc(var(--dur-enter) / 2),
+    background var(--dur) var(--ease);
 }
 
 .rail:hover {
@@ -192,6 +250,19 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  /*
+   * **收起那一下是淡出 + 收窄,不是当场抹掉**(2026-11-25,用户报「收起和展开会闪」)。
+   * 宽度由架子那条过渡带着走;这一格自己负责「看不看得见」:内容跟着架子一起
+   * 收窄、一起淡出,收完才把 `visibility` 翻成 hidden。
+   *
+   * `visibility` 也是可过渡的:可见 → 隐藏时它在整段过渡里保持可见、到点才翻,
+   * 隐藏 → 可见时当场翻 —— 所以这里不需要延迟,也不需要字面时长。
+   */
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    visibility var(--dur-enter);
 }
 
 /*
@@ -211,21 +282,35 @@
  * 一条架子收起来时两层同时成立(树身藏着,里面非活动那格 tab 也藏着),换句话说
  * 它们叠在一起而不是二选一 —— 一个产地装不下两件事。
  *
- * 出流(`position: absolute; inset: 0`)是这一格的要点:留在流里的话,收起态那 12px
- * 会被它和细梁**两个** flex 子项分掉,细梁就铺不满整条边了。`content-visibility:
- * hidden` 而不是 `display: none`,与上面那条判例同一个理由 —— 后代不排版但**不卸载**,
- * 展开那一拍才排,滚动位与内部状态原样还在。
+ * `visibility: hidden` 而不是 `display: none` 与那条判例同一个理由 —— 后代不卸载、
+ * 不丢滚动位;而它还要**等宽度收完**才翻(见这一格里的 transition),否则就是
+ * 用户报的那一下闪。细梁那一层从 2026-11-25 起改由 `.rail` 绝对定位盖上来,
+ * 所以树身照旧在流里,收起态那 12px 不再需要和「另一个 flex 子项」分。
  */
 .bodyHidden {
-  position: absolute;
-  inset: 0;
-  content-visibility: hidden;
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  /*
+   * **收完再藏**,不是收起的第一帧就藏。宽度过渡先跑完(140ms),这 140ms 里
+   * 内容跟着架子一起被裁掉、一起淡出;到点才把 `visibility` 翻成 hidden 并停止
+   * 绘制。`content-visibility: hidden` 从这一格删掉了 —— 它是**当场**生效的,
+   * 而「当场把内容抹掉、再让一块空板子缩窄」正是用户看到的那一下闪。
+   *
+   * `visibility` 的过渡是离散的:可见 → 隐藏把翻面放在整段过渡的末尾。展开时
+   * 方向反过来,当场就可见,随后由 opacity 淡入。
+   */
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    visibility var(--dur-enter);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sideLeft,
   .sideRight,
-  .sideBottom { transition: none; }
+  .sideBottom,
+  .body,
+  .rail,
+  .collapsed .rail { transition: none; }
   .flashing { animation: none; }
 }

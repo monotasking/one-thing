@@ -9,7 +9,23 @@ import { createHash } from 'node:crypto'
 import type { SessionLedger } from './session-ledger.js'
 import type { RunAbortedBy } from './session-run.js'
 
-export class SessionRecorder {
+/**
+ * 一轮 run 记账需要的那几格。`SessionRecorder` 写真实账本；一次性 run
+ * （`session-oneshot`）用内存实现同一张表。`Run` / `ModelView` 只认这张接口。
+ */
+export interface RunRecorder {
+  markRead(seq: number): void
+  lastRead(): number | null
+  append(record: SessionRecord, options?: { durable?: boolean }): Promise<number>
+  runStart(data: { branchId: string; userMessageId: string; origin: SessionOrigin; providerId: string; modelId: string; environmentHash: string; environment: { turn: readonly TurnBlock[]; blocks: readonly TurnBlock[] } }): Promise<number>
+  runRejected(by: `ext:${string}`, reason: string): Promise<number>
+  runEnd(outcome: RunOutcome, extra?: { error?: { name: string; message: string }; by?: RunAbortedBy }): Promise<number>
+  stageChanged(stage: Stage, by: string, fields: readonly string[]): void
+  models(environmentHash: string): ModelStreamRecorder
+  toolkit(): ToolkitRecorder
+}
+
+export class SessionRecorder implements RunRecorder {
   private readThrough: number | null = null
 
   constructor(private readonly ledger: SessionLedger, private readonly runId: string) {}
@@ -26,7 +42,7 @@ export class SessionRecorder {
     return this.ledger.append(record, options)
   }
 
-  runStart(data: { branchId: string; userMessageId: string; origin: SessionOrigin; providerId: string; modelId: string; environmentHash: string; environment: { blocks: readonly TurnBlock[] } }): Promise<number> {
+  runStart(data: { branchId: string; userMessageId: string; origin: SessionOrigin; providerId: string; modelId: string; environmentHash: string; environment: { turn: readonly TurnBlock[]; blocks: readonly TurnBlock[] } }): Promise<number> {
     return this.append({ type: 'run/start', data: { runId: this.runId, ...data } })
   }
 

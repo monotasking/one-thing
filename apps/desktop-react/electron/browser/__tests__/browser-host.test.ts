@@ -757,4 +757,22 @@ describe('parseNativeViewRequest —— 载荷是不可信的', () => {
         menu: { sections: [{ label: 'x', items: [{ id: 'a', label: 'y', chord: null, enabled: false }] }] },
       })
   })
+
+  it('视图数据面:read / run 都解得出来,命名空间级报 null', () => {
+    expect(parseNativeViewRequest({ verb: 'view-read', requestId: 'r1', viewId: null, name: 'tabs' }))
+      .toEqual({ verb: 'view-read', requestId: 'r1', viewId: null, name: 'tabs' })
+    expect(parseNativeViewRequest({ verb: 'view-run', requestId: 'r2', viewId: 't1', op: 'back', params: {} }))
+      .toEqual({ verb: 'view-run', requestId: 'r2', viewId: 't1', op: 'back', params: {} })
+    // 没有 viewId 的报 null(命名空间级),不是「这一帧不认识」。
+    expect(parseNativeViewRequest({ verb: 'view-read', requestId: 'r3', name: 'tabs' }))
+      .toEqual({ verb: 'view-read', requestId: 'r3', viewId: null, name: 'tabs' })
+  })
+
+  it('视图数据面:requestId / name / op 缺一不可,认不出就丢', () => {
+    expect(parseNativeViewRequest({ verb: 'view-read', viewId: null, name: 'tabs' })).toBeUndefined()
+    expect(parseNativeViewRequest({ verb: 'view-read', requestId: 'r1', viewId: null })).toBeUndefined()
+    expect(parseNativeViewRequest({ verb: 'view-run', requestId: 'r1', viewId: 't1', op: '' })).toBeUndefined()
+    expect(parseNativeViewRequest({ verb: 'view-run', requestId: '', viewId: 't1', op: 'back' })).toBeUndefined()
+    expect(parseNativeViewRequest({ verb: 'view-read', requestId: 'r1', viewId: 7, name: 'tabs' })).toBeUndefined()
+  })
 })

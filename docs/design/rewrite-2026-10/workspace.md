@@ -11,7 +11,7 @@
 | `files` | `sessionId`、`query?`、`limit?`(缺省 50、上限 200)、`refresh?` | `items`(`{ path, match? }`,路径相对工作目录、用 `/`)、`files`(文件表一共几个)、`truncated`、`sensitiveWorkdir`(工作目录本身在敏感区里)、`scannedAt` |
 | `read` | `sessionId`、`path` | `{ path, bytes, text, truncated }` |
 | `image` | `sessionId`、`path` | `{ path, mime, bytes, data }`(base64) |
-| `attachment` | `sessionId`、`messageId`、`index` | `{ name, mime, bytes, kind, text, data, truncated, changed }` |
+| `attachment` | `sessionId`、`messageId`、`index` | `{ name, mime, bytes, kind, text, data, truncated }` |
 
 ## 2. 列文件
 
@@ -49,7 +49,7 @@
 - **路径规矩**:`path` 相对工作目录或是绝对路径;先按字面看不出工作目录(`../`、外面的绝对路径直接 `OUTSIDE_WORKDIR`,不管存不存在),再解开符号链接看真路径还在工作目录里(链到外面的也是 `OUTSIDE_WORKDIR`);目录答 `NOT_A_FILE`,没有答 `FILE_NOT_FOUND`。`.gitignore` 里的文件照样读得到(读是用户在界面上点的,不是 AI)。
 - **文本**:前 8KB 里有 0 字节就算二进制(和 `read` 工具同一条规矩;认得出的图片也算),答 `NOT_TEXT`;按 UTF-8 解,最多给前 256KB(`truncated`,`bytes` 是总字节数),截在半个字上时去掉那半个字。
 - **图片**:按文件头认 png / jpeg / gif / webp(扩展名不算数,和附件同一张表),别的答 `NOT_AN_IMAGE`(svg 是文本,用 `read`);超过 32MB(和附件上限一样)答 `TOO_LARGE`。
-- **附件预览**:和模型看附件时(`session/session-attachment-resolve.ts`)同一条路径规矩 —— 按附件记录里的绝对路径读,不要求在工作目录里(用户当时选的路径、或存进会话 `files/` 的那份),所以 chat 会话也能预览。按记录的 mime 分:图片与 PDF 答 `data`,别的是文本;`changed` 是发送之后改过(字节数或 sha256 对不上,模型那边同样会说「在发送后被改过」);文件没了答 `ATTACHMENT_FILE_GONE`。只认用户消息的附件,删了的消息与模型的回答答 `MESSAGE_NOT_FOUND`。
+- **附件预览**:和模型看附件时(`session/session-attachment-resolve.ts`)同一条路径规矩 —— 按附件记录里的绝对路径读,不要求在工作目录里(用户当时选的路径、或存进会话 `files/` 的那份),所以 chat 会话也能预览。按记录的 mime 分:图片与 PDF 答 `data`,别的是文本;这个接口 2026-12-03 去掉了 `changed`(它只读文件的前 256KB 就来比,256KB 以上的非图非 PDF 附件恒报改过;模型那边仍按整份字节说「在发送后被改过」)。文件没了答 `ATTACHMENT_FILE_GONE`。只认用户消息的附件,删了的消息与模型的回答答 `MESSAGE_NOT_FOUND`。
 
 ## 6. 核心改了什么
 

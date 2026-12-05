@@ -16,7 +16,9 @@ import type { FilesDirectoryEntry } from '@shared/ipc/files'
  *  · `save`(查看器的轻编辑):只有旧后端有写文件那一口,新契约没有;没有它右键菜单就不画「编辑」;
  *  · `rename`(树上改名):只有新契约有;旧端口从来没开过 `files.rename`,所以旧后端下菜单照旧没有「重命名」;
  *  · `watchDir`(目录变了树自己跟上):只有新契约有;旧后端下照旧靠面板头上那颗「重新读取」;
- *  · `pictureSource`(图片的字节从后端来):只有新契约有 `readImage`;旧后端下图照旧是 `file://`,由浏览器自己去取。
+ *  · `pictureSource`(图片的字节从后端来):两套都交 —— 新契约走 `workspace.readImage`;
+ *    旧后端经 markdown 域的 `resolveAsset` 顶上(`legacy-picture-source.ts`)。交出它之后
+ *    查看器的图片型与 markdown 图在任何一端都不再依赖 `file://`(dev / 浏览器壳取不到)。
  *
  * ── 失败怎么交 ────────────────────────────────────────────────────────────
  * 读一层 / 读详情 / 定位失败一律**抛** `Error`,`message` 是后端原话(调用方的 query 把它记进 `error`,与旧内容并陈);
@@ -102,4 +104,9 @@ export interface FilesBackend {
    * 缺席 = 图一律是 `file://`。
    */
   readonly pictureSource?: (path: string) => Promise<string | null>
+  /**
+   * 一段音频 / 视频的 `src`(由后端流出来,交 blob 地址)。答 `null` = 后端取不到,退回 `file://`。
+   * 缺席 = 播放条一律是 `file://`(旧后端在打包壳里成立,dev / 浏览器面由浏览器自己报错)。
+   */
+  readonly mediaSource?: (path: string) => Promise<string | null>
 }

@@ -1,4 +1,5 @@
 import { sessionRefOf } from '../../content/session-ref'
+import { sessionTitleOf } from './session-title'
 import { pickDirectoryNative, type PickDirectoryOutcome } from '../../data/dialog-port'
 import type { SessionSidebarBackend, SidebarCard, SidebarOutcome } from '../../data/sessions-sidebar'
 import { t as translate, type MessageKey, type TFn } from '../../i18n'
@@ -17,7 +18,8 @@ import { useExposeStore, type NewSessionOptions } from '../store'
  * 一处编排:调数据层的写(失败是返回值)→ 成了的那一下有的要播一句(置顶 / 归档,屏幕上看得出来的就不播)→
  * 没成就弹一条通知,正文按 `sidebar-errors.ts` 那张表转人话(表里没有的退回后端原话)。新建会话不在这里重写:
  * 它走旧壳那唯一的建会话编排点 `expose/store.newSession`(占位、兑现预选模型、落焦都在那里),这里只说
- * 「建在哪个目录」,建成之后让目录清单重拉一次、把那一组展开。
+ * 「建在哪个目录」,建成之后让目录清单重拉一次(那一组照它原来的收展状态:收着的组不撑开,新会话由列表的
+ * live 规则摊出来 —— 2026-11-14 用户:「新建会话的时候不用展开 group」)。
  *
  * 环境(数据层、通知、播报、进会话、建会话、挑目录)由调用方交进来,缺省是真的那一套;单测换成假的 ——
  * 「点了之后数据怎么走」整条在这里测得到,不用起一棵组件树。
@@ -75,8 +77,7 @@ const FAILED_TITLE: Readonly<Record<ActionName, MessageKey>> = {
   removeDir: 'sessionSidebar.failed.removeDir',
 }
 
-const nameOf = (card: SidebarCard, t: TFn) =>
-  card.title ?? t(card.kind === 'chat' ? 'sessionSidebar.untitledChat' : 'sessionSidebar.untitledCoding')
+const nameOf = (card: SidebarCard, t: TFn) => sessionTitleOf(card, t)
 
 export function createSidebarActions(backend: SessionSidebarBackend, env: SidebarActionEnv = DEFAULT_ENV): SidebarActions {
   const { t } = env
@@ -92,7 +93,7 @@ export function createSidebarActions(backend: SessionSidebarBackend, env: Sideba
     })
     return false
   }
-  /** 一组展开,并在下一次投影时滚进视野(加目录 / 在目录下新建之后)。 */
+  /** 一组展开,并在下一次投影时滚进视野(加目录 / 换工作目录之后;**新建会话不走它**)。 */
   const reveal = (dir: string) => useSessionSidebarUi.getState().setCollapsed(dirHeadId(dir), false)
 
   return {
@@ -126,7 +127,11 @@ export function createSidebarActions(backend: SessionSidebarBackend, env: Sideba
       await env.newSession(null)
     },
     newCodingIn: async (dir) => {
-      reveal(dir)
+      /*
+       * **不展开那一组**(2026-11-14 用户:「新建会话的时候不用展开 group」)。
+       * 新建出来的那条由收起组自己的粘住规则留在组里(「收起期间新建的会话」,见 `SectionWindow`),
+       * 于是按一下新建不会把人已经收好的列表整组撑开;目录确实不在清单上时,那一组由下面那一发重拉带出来。
+       */
       const id = await env.newSession(dir)
       // 建在一个清单里还没有的目录(「其他位置…」)时,那一组要等清单重拉才出现。
       if (id) backend.refreshDirs()

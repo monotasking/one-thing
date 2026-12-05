@@ -8,11 +8,12 @@ export function mcpEnvironmentText(cards: readonly McpServerCard[]): string | nu
 }
 
 function mcpEnvironmentLine(card: McpServerCard): string {
-  if (card.status === 'disabled') return `${card.name} 已停用`
-  if (card.status === 'connecting') return `${card.name} 连接中`
-  if (card.status === 'disconnected') return `${card.name} 断开(${card.error ?? '原因不明'})`
-  if (card.tools.length === 0) return `${card.name} 已连接,没有工具`
+  if (card.status === 'disabled') return `${card.name}: disabled`
+  if (card.status === 'connecting') return `${card.name}: connecting`
+  if (card.status === 'disconnected') return `${card.name}: disconnected (${card.error ?? 'unknown reason'})`
+  if (card.tools.length === 0) return `${card.name}: connected, no tools`
   const listed = card.tools.slice(0, MCP_ENVIRONMENT_TOOL_LIMIT).join(', ')
-  const rest = card.tools.length > MCP_ENVIRONMENT_TOOL_LIMIT ? ` 等 ${card.tools.length - MCP_ENVIRONMENT_TOOL_LIMIT} 个` : ''
-  return `${card.name} 已连接,${card.tools.length} 个工具(集合 mcp:${card.id}):${listed}${rest}`
+  const rest = card.tools.length > MCP_ENVIRONMENT_TOOL_LIMIT ? ` and ${card.tools.length - MCP_ENVIRONMENT_TOOL_LIMIT} more` : ''
+  const count = card.tools.length === 1 ? '1 tool' : `${card.tools.length} tools`
+  return `${card.name}: connected, ${count} (set mcp:${card.id}): ${listed}${rest}`
 }

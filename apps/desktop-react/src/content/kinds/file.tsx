@@ -1,8 +1,10 @@
 import { registerContentKind } from '../../workbench/kinds'
 import { baseNameOf, revealMutation } from '../../data/files-source'
-import { tabIconOf } from '../../data/file-icons'
+import { fileGlyphOf, tabIconOf } from '../../data/file-icons'
 import { isDirty, useViewerSource } from '../../data/viewer-source'
 import { FileViewer } from '../viewer/FileViewer'
+import { FileGlyphMark } from '../FileGlyph'
+import { fileTabLabelOf } from '../file-tab-title'
 import { askViewerClose } from '../viewer/close-hub'
 import type { ContentRef } from '../../workbench/kinds'
 
@@ -48,11 +50,30 @@ function iconOf(ref: ContentRef): string {
   return tabIconOf(baseNameOf(ref.key))
 }
 
+/**
+ * **标签上的名字**(2026-11-25):没有同名文件就是完整文件名;有同名就从公共
+ * 目录往下画相对路径,文件名那一段不被省略号吃掉(`tabFull`)。
+ */
+function tabTitleOf(ref: ContentRef, open: readonly ContentRef[]): string {
+  return fileTabLabelOf(
+    ref.key,
+    open.filter((one) => one.kind === 'file').map((one) => one.key),
+  )
+}
+
+/** 标签上的图标:与引用 chip 同一枚文件类型字标,不是一只通用 lucide。 */
+function tabIconOfFile(ref: ContentRef) {
+  return <FileGlyphMark glyph={fileGlyphOf(baseNameOf(ref.key))} size="inline" />
+}
+
 registerContentKind(
   {
     id: 'file',
     singleton: false,
     title: titleOf,
+    tabTitle: tabTitleOf,
+    tabIcon: tabIconOfFile,
+    tabFull: true,
     icon: iconOf,
     render: (ref) => (
       <FileViewer

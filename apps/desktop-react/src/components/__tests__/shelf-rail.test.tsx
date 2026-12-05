@@ -107,7 +107,10 @@ describe('把手藏起来:收起态零厚度、不画细梁', () => {
     toggle('right')
     const aside = asideOf('right')!
     expect(aside.hasAttribute('data-shelf-collapsed')).toBe(true)
-    expect(screen.queryByLabelText(`展开${NAME.right}`)).toBeNull()
+    // 细梁把手没了;顶栏那颗(2026-11-16 搬过去的那颗)照旧在 —— 这正是
+    // 「藏的是把手,不是展开这条路」。
+    expect(within(aside).queryByLabelText(`展开${NAME.right}`)).toBeNull()
+    expect(screen.getByTestId('topbar').querySelector(`[data-shelf-toggle="right"]`)).toBeTruthy()
     expect(aside.style.width).toBe('0px')
     // 连那条 1px 分隔线也归零 —— 判据是那一格类在不在(数值由 CSS 说)。
     expect([...aside.classList].some((c) => /(^|_)railHidden(_|$)/.test(c))).toBe(true)
@@ -120,7 +123,7 @@ describe('把手藏起来:收起态零厚度、不画细梁', () => {
     openOnEdge('files', 'right')
     toggle('right')
     const aside = asideOf('right')!
-    expect(screen.getByLabelText(`展开${NAME.right}`)).toBeTruthy()
+    expect(within(aside).getByLabelText(`展开${NAME.right}`)).toBeTruthy()
     expect(aside.style.width).toBe('var(--shelf-rail)')
     expect([...aside.classList].some((c) => /(^|_)railHidden(_|$)/.test(c))).toBe(false)
   })
@@ -133,7 +136,8 @@ describe('把手藏起来:收起态零厚度、不画细梁', () => {
     expect(useStageStore.getState().shelves.right.collapsed).toBe(true)
     act(() => useStageStore.getState().summonItem('files'))
     expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-    expect(screen.getByLabelText(`收起${NAME.right}`)).toBeTruthy()
+    // 右架子的檐上那颗是「关闭」(收起 / 展开归顶栏常驻钮)。
+    expect(within(asideOf('right')!).getByLabelText(`关闭${NAME.right}`)).toBeTruthy()
   })
 })
 
@@ -171,7 +175,7 @@ describe('三处入口写的是同一格', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
     toggle('right')
-    const rail = screen.getByLabelText(`展开${NAME.right}`)
+    const rail = within(asideOf('right')!).getByLabelText(`展开${NAME.right}`)
     act(() => {
       fireEvent.contextMenu(rail, { clientX: 20, clientY: 20 })
     })
@@ -183,7 +187,7 @@ describe('三处入口写的是同一格', () => {
     // 四条边共用一格:别的边跟着一起没了把手。
     openOnEdge('diff', 'left')
     toggle('left')
-    expect(screen.queryByLabelText(`展开${NAME.left}`)).toBeNull()
+    expect(within(asideOf('left')!).queryByLabelText(`展开${NAME.left}`)).toBeNull()
   })
 
   it('入口一:同一张表里的「展开」= 产品那只 toggleShelfCollapsed', () => {
@@ -191,7 +195,7 @@ describe('三处入口写的是同一格', () => {
     openOnEdge('files', 'right')
     toggle('right')
     act(() => {
-      fireEvent.contextMenu(screen.getByLabelText(`展开${NAME.right}`), { clientX: 20, clientY: 20 })
+      fireEvent.contextMenu(within(asideOf('right')!).getByLabelText(`展开${NAME.right}`), { clientX: 20, clientY: 20 })
     })
     const menu = screen.getByRole('menu', { name: `${NAME.right}细梁动作` })
     act(() => {

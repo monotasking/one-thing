@@ -132,7 +132,7 @@ describe('id 的拼法只有一个产地', () => {
   })
 
   it('不是架子命令的 id 反解成 null —— 派发器据此放行,不去猜', () => {
-    expect(shelfSideOfCommand('toc.toggle')).toBeNull()
+    expect(shelfSideOfCommand('reading.typography')).toBeNull()
     expect(shelfSideOfCommand('toggle:files')).toBeNull()
     // 形状像但不是表里那三侧的,同样不认(不会拿一个不存在的 side 去调 store)。
     expect(shelfSideOfCommand('shelf.middle.toggle' as never)).toBeNull()

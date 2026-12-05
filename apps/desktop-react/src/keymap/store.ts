@@ -26,7 +26,7 @@ interface KeymapStore extends KeymapState {
 }
 
 /**
- * 和 stage / expose / toc 的 store 一样:只是 transitions 的一层壳。
+ * 和 stage / expose 的 store 一样:只是 transitions 的一层壳。
  * 逻辑不许写在这里 —— 写在这里就测不到了。
  *
  * 自己一个持久化槽('onething.keymap'),不搭 stage 的车:

@@ -20,16 +20,23 @@
  * 2026-09-20 多一行 `math`:块公式(`$$…$$` / `\[…\]`)。它挨着两张图卡,因为它们
  * 都是「重库懒加载 + 库没到时源码可见」的一族;但它自己是 **flow** 不是 object ——
  * 一条公式是纸上的一句话,不是一件被引用的东西(判词在 kinds/math/index.ts)。
+ *
+ * 2026-11-26 多一行 `properties`:文档开头的 YAML frontmatter。它挨着 `divider`,
+ * 因为两者都是「纸面上的一道结构记号」;但属性表是**有内容**的那一种,只是没有
+ * 物件的形(判定在 kinds/properties/index.ts)。
  */
 import './kinds/paragraph'
 import './kinds/heading'
 import './kinds/list'
 import './kinds/quote'
 import './kinds/divider'
+import './kinds/properties'
 import './kinds/code'
 import './kinds/table'
 import './kinds/figure'
 import './kinds/image'
 import './kinds/math'
 import './kinds/diff'
+import './kinds/terminal'
+import './kinds/sources'
 import './kinds/source-fallback'

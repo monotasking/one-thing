@@ -1,0 +1,15 @@
+/* 空架子里的应用清单。与「所有应用」同族:一列可点的行,只是这里没有 Dock 开关 ——
+ * 从空架子进来的那一件事是「选一个应用,它在这一栏打开」。 */
+.panel {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--sp-5);
+  background: var(--surface-2);
+}
+
+.hint {
+  margin-block-end: var(--sp-4);
+  color: var(--text-1);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-body);
+}

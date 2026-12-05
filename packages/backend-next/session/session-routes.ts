@@ -104,6 +104,10 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
   })
   app.post('/api/session/environment', zValidator('json', queries.environment.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environment()))
   app.post('/api/session/environmentSources', zValidator('json', queries.environmentSources.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).environmentSources()))
+  app.post('/api/session/requestPreview', zValidator('json', queries.requestPreview.input, invalidInput), async (c) => {
+    const { sessionId, branchId } = c.req.valid('json')
+    return c.json((await open(sessionId)).requestPreview(branchId))
+  })
   app.post('/api/session/tools', zValidator('json', queries.tools.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).tools()))
     /*
    * **一批会话的状态**(2026-10-27,会话列表每一行那一格用)。判据不在这里:每一条都问

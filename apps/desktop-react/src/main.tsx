@@ -42,14 +42,18 @@ import './content/browser-launcher'
 /* 「改动」面:那块瓦也是启动瓦(正本 `docs/changes-panel-2026-09.md` §3.2)。 */
 import './content/diff-launcher'
 import { startWorkbench, useWorkbenchStore } from './workbench/store'
+import { startFocusLeafMemory } from './workbench/focus-leaf-memory'
+import { startNavigateHistory } from './workbench/navigate-history'
 import { sessionShownIn } from './content/session-ref'
 import { startAgentNotices } from './data/agent-notices-source'
 import { startCredentialsLock } from './data/credentials-lock-source'
 import { startBackendHost } from './data/backend-host-source'
+import { startNavigateBridge } from './data/next/navigate-next'
 import { startTaskAttention } from './tasks/tasks-attention'
-import { startStage } from './stage/store'
+import { startStage, useStageStore } from './stage/store'
 import { startSessionStatus } from './data/session-status'
 import { startSpinClock } from './ui/spin-clock'
+import { startScrollIndicator } from './components/scroll-indicator'
 import { startSessionProjection } from './content/session-projection'
 import { installCrashHandlers } from './services/crash'
 import { startPerfProbe } from './services/perf'
@@ -110,7 +114,34 @@ startSessionStatus()
  */
 startSpinClock()
 
+/*
+ * 滚动条平时隐、滚动时显(11-25 用户拍),贴边、不占宽度(12-04 用户拍)。这只监听
+ * 往正在滚的那个容器身上挂一格 `data-scroll-active`,同时把一条悬浮拇指画在它
+ * 滚动口的边缘(原生滚动条已收成 0 宽,见 styles/global.css)。不读任何数据面,
+ * 所以排在连通之前。
+ */
+startScrollIndicator()
+
 startWorkbench()
+
+/*
+ * **「刚才在哪一片叶」**(2026-11-27 用户报障:热更新之后当前 session / tab 的位置
+ * 换了)。树本身在 localStorage 里、tabs 与活动格都回得来,丢的只有 `focusLeafId`
+ * 那格瞬态;这一层把它从「模块实例的寿命」延长到「这扇窗的寿命」
+ * (`sessionStorage`,`composer/drafts.ts` 那条救生圈的同一条路)。
+ *
+ * **排在 `startWorkbench()` 之后**:它要读一棵播过种、种类已经装好的树
+ * (认不出的叶 id 一律当没记过)。判词整段在 `workbench/focus-leaf-memory.ts`。
+ */
+startFocusLeafMemory()
+
+/*
+ * **「刚才看过什么」**(2026-11-28):顶栏那对 `< >` 与 ⌘[ / ⌘] 的账。排在
+ * `startWorkbench()` / `startFocusLeafMemory()` **之后** —— 起点要读一棵播过种、
+ * 焦点已经铺回去的树。`reveal` 由这里递进去:让一个区域露脸是形态机的事,而
+ * `workbench` 不认识 `stage`(那会造一条环,先例 `stage/open-item`)。
+ */
+startNavigateHistory({ reveal: (region) => useStageStore.getState().revealRegion(region) })
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root not found')
@@ -226,4 +257,12 @@ const STARTUP: readonly StartupItem[] = [
   { requires: 'spaces', start: () => void useWorkspaceStore.getState().load() },
   // 有任务在等你确认:Dock 上「任务」瓦亮点 + 一条提醒(10-26)。只有新后端有流程;旧后端下数据层答 undefined,这一句什么都不起。
   { requires: 'job', start: () => startTaskAttention() },
+  /*
+   * **「后退 / 前进」的遥控器**(2026-12-02):壳向后端报到、报「此刻在看哪一格」,
+   * 后端把 `navigate.back` / `forward` 推回来时调 `navigateBack()` / `navigateForward()`
+   * —— 与顶栏 `< >`、⌘[ / ⌘] 同一对函数(契约与判词在 `packages/contract/navigate.ts`)。
+   * 旧后端没有这份契约:旧后端答「全有」,这一行照样起,但壳那一侧 `whenNextConnected()`
+   * 永远不 resolve,等于什么都不做。
+   */
+  { requires: 'navigate', start: () => startNavigateBridge() },
 ]

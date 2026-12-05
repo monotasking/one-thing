@@ -13,18 +13,18 @@ import { fileUrlOf } from './viewer-kinds'
  * 调到的永远是同一组,不违反 hook 的次序规矩):
  *  · 旧后端 —— 这只文件下半截原有的那一套(在飞那一格读 `File`、落账的读内联字节 / blob / 落盘路径),没有标记;
  *  · 新后端 —— `next/attachment-preview-next.ts`:落了账的附件(带 `slot`)问 `workspace.attachment`,图答字节,
- *    文件发送后改过、文件已不在两种标记跟着答;在飞那一格(还只有 `File`)照旧走下面那一套。
+ *    文件已不在这一种标记跟着答;在飞那一格(还只有 `File`)照旧走下面那一套。
  */
 
 export interface AttachmentImageState {
   readonly src?: string
   readonly status: 'loading' | 'ready' | 'unavailable'
-  /** 这件附件此刻的标记(新后端):发送后改过 / 文件已不在。缺席 = 没有可说的(或旧后端)。 */
+  /** 这件附件此刻的标记(新后端):文件已不在。缺席 = 没有可说的(或旧后端)。 */
   readonly mark?: AttachmentMark
 }
 
-/** 附件的两种标记(新后端的 `workspace.attachment`:`changed`、`ATTACHMENT_FILE_GONE`)。 */
-export type AttachmentMark = 'changed' | 'gone'
+/** 附件的标记(新后端的 `workspace.attachment`:文件不在了答 `ATTACHMENT_FILE_GONE`)。 */
+export type AttachmentMark = 'gone'
 
 /** 一组读法(hook)。 */
 export interface AttachmentPreviewReads {

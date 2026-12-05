@@ -45,7 +45,7 @@ import type { TextBlock } from './text/text-stream'
  * ② **圈选不收**:展开之后正文可圈选,而「选中一段字」的收尾动作恰好是一次
  *    mouseup/click —— 不判一下选区,用户每次复制到一半这段就自己关了。
  *    这条判据(`getSelection().isCollapsed`)09-09 随 U1 搬进了 `ui/Fold`,
- *    因为压缩折痕的摘要与上下文更新 chip 同样要它。
+ *    因为压缩折痕的摘要同样要它。
  * ③ **原地再点收起**:收起钮不另设一个热区。整块就是它自己的开关 —— 一件东西一个
  *    交互面,少一个要找的小三角。所以这里**没有 `FoldBody`**:两态的字都摆在
  *    `FoldTrigger` 里,`hidden` 掉它就没有收起态可看了。
@@ -198,8 +198,21 @@ export function ThinkingSegment({
            *
            * 这一行里**不会再有换行符** —— 装配层的 `oneLine` 已经把连续空白折成
            * 一个空格了(`assemble/text.ts`),所以 CSS 那边只要一句「不折行」。
+           *
+           * ── 扫光挂在**这一格外壳**上,不挂在字上(2026-11-28)────────────────────
+           * 字自己那层渐变(`data-thinking-shimmer`,配方在 `styles/global.css`)是按
+           * **背景的原点**铺的。挂在 `.thoughtLine` 上的话原点是那个 span 的左缘,而
+           * 流式期间它右端对齐、左缘一路往左长 —— 光就跟着字一起往左滑,出字越快滑得
+           * 越快,看起来是那道光是「被拽着走」的。挂在外壳上,原点钉在定宽的这一格,
+           * 光就稳稳地走过屏上那段字(真机前后同样的取样窗口,逐像素相同)。
+           * 降级(动效档「无」/ 系统减弱动态)由配方那一侧整份给,这一句只自述
+           * 「这块思考还在进行」。
            */
-          <p className={s.thoughtPreview} data-live={thinking ? '' : undefined}>
+          <p
+            className={s.thoughtPreview}
+            data-live={thinking ? '' : undefined}
+            data-thinking-shimmer={thinking ? '' : undefined}
+          >
             <span className={s.thoughtLine}>{thinking ? latest : preview}</span>
           </p>
         )}

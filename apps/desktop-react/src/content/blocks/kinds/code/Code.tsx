@@ -22,5 +22,5 @@ type CodeModel = Extract<BlockModel, { kind: 'code' }>
 export function Code({ model }: { model: CodeModel }) {
   const highlighted = useHighlight(model.source, model.lang)
 
-  return <CodeLines lines={sourceCodeLines(model.source, highlighted)} numbers="none" />
+  return <CodeLines lines={sourceCodeLines(model.source, highlighted)} numbers={model.numbers ?? 'none'} />
 }

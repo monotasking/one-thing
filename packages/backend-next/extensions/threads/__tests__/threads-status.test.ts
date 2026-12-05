@@ -73,13 +73,13 @@ describe('看板文字(纯函数)', () => {
 
   it('时长按桶:<5 分钟、5 的倍数分钟、N 小时;同一桶内字节相同', () => {
     expect([0, 4 * 60_000 + 59_999, 5 * 60_000, 14 * 60_000, 15 * 60_000, 59 * 60_000, 60 * 60_000, 179 * 60_000, -5].map(durationBucket))
-      .toEqual(['<5 分钟', '<5 分钟', '5 分钟', '10 分钟', '15 分钟', '55 分钟', '1 小时', '2 小时', '<5 分钟'])
+      .toEqual(['< 5 min', '< 5 min', '5 min', '10 min', '15 min', '55 min', '1 h', '2 h', '< 5 min'])
   })
 
   it('一行一个线程:短号、标题、状态,blocked 带时长与原因,completed 带时长与摘要第一句,running 不带时长', () => {
     const now = 1_000_000
-    expect(threadLine(row({ status: 'blocked', reason: '要你决定\n用 redis 还是内存', since: now - 15 * 60_000 }), now)).toBe('T1 修登录 — blocked 15 分钟:要你决定 用 redis 还是内存')
-    expect(threadLine(row({ ordinal: 2, title: '重命名模块', status: 'completed', summary: '拆成三个文件。测试都过了。', since: now - 2 * 3_600_000 }), now)).toBe('T2 重命名模块 — completed 2 小时(摘要:拆成三个文件。)')
+    expect(threadLine(row({ status: 'blocked', reason: '要你决定\n用 redis 还是内存', since: now - 15 * 60_000 }), now)).toBe('T1 修登录 — blocked 15 min: 要你决定 用 redis 还是内存')
+    expect(threadLine(row({ ordinal: 2, title: '重命名模块', status: 'completed', summary: '拆成三个文件。测试都过了。', since: now - 2 * 3_600_000 }), now)).toBe('T2 重命名模块 — completed 2 h (summary: 拆成三个文件。)')
     expect(threadLine(row({ ordinal: 5, title: null, status: 'running' }), now)).toBe('T5 — running')
     expect(firstSentence('Done. Tests pass.')).toBe('Done.')
     expect(firstSentence('没有句号的一整段'.repeat(20))).toHaveLength(80)
@@ -95,7 +95,7 @@ describe('看板文字(纯函数)', () => {
       row({ ordinal: 5, title: 'e', status: 'completed', summary: '五。', since: now - 45 * 60_000 }),
       row({ ordinal: 6, title: 'f', status: 'failed', reason: '断了' }),
     ]
-    const expected = 'T2 b — running\nT6 f — failed:断了\nT3 c — completed 40 分钟(摘要:三。)\nT4 d — completed 30 分钟(摘要:四。)\nT5 e — completed 45 分钟(摘要:五。)'
+    const expected = 'T2 b — running\nT6 f — failed: 断了\nT3 c — completed 40 min (summary: 三。)\nT4 d — completed 30 min (summary: 四。)\nT5 e — completed 45 min (summary: 五。)'
     expect(renderBoard(rows, now)).toBe(expected)
     expect(renderBoard([...rows].reverse(), now + 60_000)).toBe(expected)
     expect(renderBoard([], now)).toBeNull()

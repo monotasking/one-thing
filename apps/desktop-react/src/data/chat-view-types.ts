@@ -127,7 +127,7 @@ export interface ProjectedMessageRoute {
   reason: 'sibling-api'
 }
 
-/** 这一轮开头补给模型的上下文变了哪几块(上下文更新那道折痕画它)。 */
+/** 这一轮开头补给模型的上下文变了哪几块(回合的事实;今天没有界面消费者)。 */
 export interface ProjectedTurnContext {
   set?: Record<string, string>
   removed?: string[]

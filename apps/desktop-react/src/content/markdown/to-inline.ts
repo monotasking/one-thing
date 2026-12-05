@@ -2,7 +2,9 @@ import { isRefCloseTag, parseRefOpenTag, parseRefTag } from '@shared/references/
 import type { PhrasingContent } from 'mdast'
 /* 显式引一次扩展包的节点型 —— 理由与 to-blocks.ts 顶上那一段逐字相同。 */
 import type { InlineMath } from 'mdast-util-math'
-import type { InlineNode } from '../model/inline'
+import { inlineText, type InlineNode } from '../model/inline'
+import { splitWikiEmbeds } from './wiki-embed'
+import { imageRefOfHref } from './image-target'
 
 /**
  * **mdast 行内 → InlineNode**(§3.2 的翻译表,行内那一半)。
@@ -43,7 +45,20 @@ export function toInline(nodes: readonly PhrasingContent[], source: string): Inl
 
     switch (node.type) {
       case 'text':
-        push(out, { type: 'text', text: node.value })
+        /*
+         * **Obsidian 的嵌入**(2026-11-26):`![[x.png]]` 在 micromark 眼里只是文字,
+         * 于是切在这一层 —— 认出来的换成行内图(`ref.kind = 'embed'`,地址那一格是
+         * **名字**不是 URL),认不出的原样留在文字里(判词在 `wiki-embed.ts` 文件头)。
+         * 一段里只有它时会被 `to-blocks` 提升成图块,与 `![](x.png)` 同一条判据。
+         */
+        for (const piece of splitWikiEmbeds(node.value)) {
+          if (piece.type === 'text') push(out, { type: 'text', text: piece.text })
+          else out.push({
+            type: 'image',
+            ref: { kind: 'embed', target: piece.target },
+            alt: piece.tail ?? '',
+          })
+        }
         break
 
       case 'inlineCode':
@@ -62,9 +77,21 @@ export function toInline(nodes: readonly PhrasingContent[], source: string): Inl
         out.push({ type: 'strike', children: toInline(node.children, source) })
         break
 
-      case 'link':
+      case 'link': {
+        /*
+         * **链接指向一张图**(2026-11-27):`[系统架构图](assets/x.png)` 直接画成图,
+         * 而不是一枚点了才打开的链接 —— 用户要的是看见图。判据只看扩展名
+         * (`image-target.ts`),图不是猜出来的;文字进 alt,读屏与复制都还说得清。
+         * 别的链接一个字不变。
+         */
+        const image = imageRefOfHref(node.url)
+        if (image) {
+          out.push({ type: 'image', ref: image, alt: inlineText(toInline(node.children, source)) })
+          break
+        }
         out.push({ type: 'link', href: node.url, children: toInline(node.children, source) })
         break
+      }
 
       case 'image':
         /*

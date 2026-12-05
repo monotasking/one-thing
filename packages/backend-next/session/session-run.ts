@@ -15,7 +15,7 @@ import type { ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
 import type { NoticeBoard, NoticeTarget } from './session-notices.js'
-import type { SessionRecorder } from './session-recorder.js'
+import type { RunRecorder } from './session-recorder.js'
 
 export type RunAbortedBy = NonNullable<RunEnd['data']['by']>
 
@@ -41,14 +41,14 @@ export interface RunExecutor {
 export interface RunOptions {
   readonly setup: TurnSetup
   readonly environment: SessionEnvironment
-  readonly recorder: SessionRecorder
+  readonly recorder: RunRecorder
   readonly stages: ExtensionHost
   readonly models: ModelCalls
   readonly toolkit: Toolkit
   readonly permissions: PermissionDesk
   readonly executors: ExecutorRegistry
   readonly fold: () => FoldedSession
-  readonly blobs: BlobStore
+  readonly blobs: RunBlobReader
   readonly log: Logger
   readonly clock: Clock
   readonly origin: SessionOrigin
@@ -57,6 +57,11 @@ export interface RunOptions {
   readonly yolo: () => boolean
   readonly thinking: ThinkingOf
   readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
+}
+
+/** `Run` 对 blob 只读；一次性 run 用内存表实现它，不落盘。 */
+export interface RunBlobReader {
+  get(hash: string): Promise<Buffer>
 }
 
 export interface RunRead {

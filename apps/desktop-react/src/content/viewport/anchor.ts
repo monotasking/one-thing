@@ -82,6 +82,16 @@ export class ViewportAnchor {
   #lastColumnHeight = 0
 
   /**
+   * 上一次量到的**滚动视口高** —— 「这一批是视口真的变矮了,还是只是底部内衬
+   * (让给悬浮输入框的那一段)变高了」的参照。
+   *
+   * 两者在 RO 那一批里都是 `containerChanged`,但要做的事正好相反:视口变矮了
+   * 要重新贴底(最后一条不许跑到新视口外面),内衬变高了**一像素都不许动**
+   * (判词在 `onResize` 那一支)。
+   */
+  #lastClientHeight = 0
+
+  /**
    * **取回那一拍要对的位**(在场 = 「刚被拿回来,还没对过」)。
    * 立它的是宿主那一拍(零几何读),消它的是 `onResize`。
    */
@@ -253,10 +263,11 @@ export class ViewportAnchor {
     if (hasElement) this.#recorder.saveNow(sessionId)
   }
 
-  /** 观察者挂上那一拍的两格基准(今天 RO layout effect 开头那两句)。 */
+  /** 观察者挂上那一拍的三格基准(今天 RO layout effect 开头那几句)。 */
   beginObserving(): void {
     this.#lastColumnHeight = this.#port.columnHeight()
     this.#lastGap = this.#port.gapNow()
+    this.#lastClientHeight = this.#port.clientHeight()
   }
 
   /** 座位退役 / 换会话:那格「已写的数」也要归零。 */
@@ -380,7 +391,7 @@ export class ViewportAnchor {
   /**
    * ── **人说了要去哪**(G 线 P2-c;`content/geometry-report.ts` 的 `jump`)──────
    *
-   * 三个生产者:点钢琴键、点检索命中的一条正文、点消息尾那条来源条。收编之前它们
+   * 两个生产者:点检索命中的一条正文、点消息尾那条来源条。收编之前它们
    * 各自写滚动位(`el.scrollTo({behavior:'smooth'})` / `scrollIntoView`),
    * **一处都不经过跟随状态机** —— 而那一支的判据是「`scrollTop` 比上一次小没小」:
    * 往下跳时它读成「没往回走」于是**不翻档**,落到一条离底还有半屏的消息上之后
@@ -472,6 +483,14 @@ export class ViewportAnchor {
    */
   onResize(batch: ResizeBatch, sessionId: string): void {
     const port = this.#port
+    /*
+     * **视口高每批都刷新**(判词在 `#lastClientHeight` 上)。读的是 `clientHeight`:
+     * RO 回调跑在排版之后,这一读不逼新的排版。存的是**这一批之前**那个数,
+     * 下面判「变了没有」要用它。
+     */
+    const clientHeight = port.clientHeight()
+    const viewportChanged = clientHeight !== this.#lastClientHeight
+    this.#lastClientHeight = clientHeight
     /*
      * ── 刚被拿回来那一批 ──────────────────────────────────────────────────
      * 这一批尺寸变化说的是「这棵树重新有排版了」,不是「下面长出了东西」。
@@ -618,6 +637,32 @@ export class ViewportAnchor {
     // 贴底也要处理缩短:很小的高度回退就可能让浏览器钳回半个设备像素。
     // browsing 的「有新内容」仍只由下方 contentGrew 判定;折叠/恢复优先分支照旧。
     if (!contentChanged && !containerChanged) return
+    /*
+     * ── 变的只是底部内衬:不跟,一像素都不动 ────────────────────────────────
+     *
+     * 病历(2026-11-16 用户报):「composer 行数增高减少的时候,它会影响我现在
+     * 这个视图的位置」。链条是:输入框多一行 → `--composer-h` 大一截 → 滚动容器的
+     * `padding-block-end`(`--chat-bottom-inset`)跟着大 → 这一批 RO 报
+     * `containerChanged`。贴底那一支照旧 `stick()`,于是**正文整块被往上推一行**;
+     * 删掉一行又落回来。人正读着的那一段跟着挪来挪去,位置就丢了。
+     *
+     * 判据是**视口本身变没变**:内衬算在 `clientHeight` 里面,所以内衬变高只让
+     * `scrollHeight` 变高,`clientHeight` 一格不动。这种批次里既没有内容「长出来」,
+     * 也没有视口「变矮」—— 变的只是「滚到头时能多滚多少」那个数。所以不贴底、
+     * 不派 `grew`、不判丸,什么都不做。
+     *
+     * 代价明写:输入框长高那几行**盖住**正文末尾那一截,直到人自己滚回底。这是
+     * 「玻璃是浮着的」本来的样子,与抽屉那一支同一判词(09-12 / 09-16:面板往上长
+     * 就是盖住正文,不推正文);反过来,删掉几行也不会把正文往下拽。
+     *
+     * `#lastGap` 照样刷新:下一批真有内容长高时,这一截内衬不该被读成「下面长出了
+     * 没看见的东西」。视口**真的**变矮了(拖窗口 / 开查看器 / 拼舞台)仍旧走下面
+     * 那条老路 —— 那时最后一条跑到新视口外面去了,必须跟。
+     */
+    if (!contentChanged && !viewportChanged) {
+      this.#lastGap = port.gapNow()
+      return
+    }
     /*
      * ── 长出来的那一截在视口下面吗(`content-visibility` 的第二个后果)────────
      * 消息行跳渲之后,**往上翻**这个动作本身就会让内容列的高度变来变去:一条没进过

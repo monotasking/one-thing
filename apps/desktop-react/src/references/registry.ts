@@ -1,5 +1,5 @@
 import type { RefTag } from '@shared/references/ref-tag'
-import type { ReferenceKind, ReferenceTrigger, ReferenceWhere } from './kind'
+import type { ReferenceCodeContext, ReferenceKind, ReferenceTrigger, ReferenceWhere } from './kind'
 
 /**
  * **引用种类的注册表**(正本 §2)。体例逐字照 `workbench/kinds.ts` 的
@@ -229,9 +229,16 @@ export function referenceCodeKinds(): readonly ReferenceKind[] {
  * 一家都没登记时这张表是空的,整只函数退化成一次空循环 —— 所以在「这台上没有
  * 这种能力」时它不花钱。
  */
-export function resolveReferenceCode(text: string): { kindId: string; value: unknown } | null {
+/**
+ * 一格行内码属于哪一种引用。`ctx` 是**宿主事实**(工作目录),相对路径那一支
+ * 靠它拼出绝对路径;不需要它的种类照样收得到(空对象),判据在各自 `toRef` 里。
+ */
+export function resolveReferenceCode(
+  text: string,
+  ctx: ReferenceCodeContext = {},
+): { kindId: string; value: unknown } | null {
   for (const kind of table().code) {
-    const value = kind.parse!.code!.toRef(text)
+    const value = kind.parse!.code!.toRef(text, ctx)
     if (value !== null && value !== undefined) return { kindId: kind.id, value }
   }
   return null

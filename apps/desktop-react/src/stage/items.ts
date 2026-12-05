@@ -220,8 +220,12 @@ export const STAGE_ITEMS: StageItemSpec[] = [
    * 的住处(中央区是拼贴树的地,不是 Placement)。所以不写。
    * 一页网页要的地与一段对话要的地一样大,塞进架子只看得见三行;**存量记忆压过它**。
    */
-  // 实现还走旧接口(标签页经旧后端的 `browser:` 资源,设置经旧设置域):新后端下不画。
-  { id: 'browser', titleKey: 'item.browser', level: 'app', dockGroup: 'global', icon: 'Globe', requires: LEGACY_RPC },
+  /*
+   * 人用的那一半在新后端下也不绕后端了:`data/browser-host-port.ts` 走主进程的
+   * 本地视图口,所以这一行不再自述 `LEGACY_RPC`。AI 用浏览器那一侧还没接
+   * (U48 ⑤),要等它接的时候单独设计。
+   */
+  { id: 'browser', titleKey: 'item.browser', level: 'app', dockGroup: 'global', icon: 'Globe' },
   // 检索是一块普通的瓦:参与 Placement 全套(⌘P 也只是"按它的打开方式开一下")。
   // B 组(S4-b 笔 12,`requires` 见 `StageItemSpec`):实现走旧接口,新后端下不画。
   { id: 'search', titleKey: 'item.search', level: 'space', dockGroup: 'global', icon: 'Search', requires: LEGACY_RPC },

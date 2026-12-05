@@ -117,7 +117,7 @@ describe('高亮语言:表只有一份', () => {
     expect(viewerLangOf('/a/main.ts')).toBe('typescript')
     expect(viewerLangOf('/a/README.md')).toBe('markdown')
     // 表里没有 = 素文本。**这不是错误**,是这台不认识它。
-    expect(viewerLangOf('/a/main.zig')).toBeNull()
+    expect(viewerLangOf('/a/main.weird')).toBeNull()
   })
 })
 

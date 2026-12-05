@@ -85,6 +85,23 @@ export interface ToolRowModel {
    */
   headLabel?: string
   /**
+   * **收起的 working group 头行主标题** —— presenter 自述这一族调用在跑的时候
+   * 该叫自己什么(`Reading file` / `Running command` / `Editing file` …)。
+   *
+   * 和 `headLabel` 同一条纪律:头行不按工具名枚举,叫法由懂这个工具的那一方给。
+   * 缺席时 `baseToolRow` 已经填了 generic 那一句(`Using {tool}`),所以渲染层
+   * 永远读得到一个 key,不猜。
+   */
+  workingLabel?: { key: MessageKey; vars?: MessageVars }
+  /**
+   * 收起的 working group 第三个读数里,这一类工具叫什么名词(`Read` / `Command` /
+   * `Edit` …)。与 `workingLabel` 同一条自述纪律:动词由懂工具的人给,
+   * 计数句不在渲染层按工具名枚举。
+   */
+  workingCountLabel?: { key: MessageKey; vars?: MessageVars }
+  /** 收起的 working group 第二行摘要:`Read 1 file` / `Ran 1 command` … */
+  workingSummaryLabel?: { one: MessageKey; many: MessageKey; vars?: MessageVars }
+  /**
    * 悬停才看得到的全称(全路径 / 整条命令)。拿不到就缺席,不编。
    * **路径形由 presenter 自述**(09-13):交 `{ path }` 的那一种画成「名字一行 +
    * 目录一行」,交字符串的(bash 的整条命令、web 的 URL)照原样画。
@@ -161,14 +178,31 @@ export interface ToolCardHead {
   durationMs?: number
   /** 还有步没收场 —— 头行的色调按它走。 */
   live: boolean
+  /** 收起的 working group 主标题:当前那一步的短动作(来自 `row.workingLabel`)。 */
+  action?: { key: MessageKey; vars?: MessageVars }
+  /** 主标题下面那一行:当前那一步的目标 / 命令 / 路径。 */
+  detail?: string
+  /**
+   * 已经出现过的步骤(时间序,不预置未来步)。每一步只有图标与状态:
+   * 步骤轨说的是「已经走过什么」,不是「还剩几步」。
+   */
+  rail?: readonly { icon: string; status: string }[]
+  /** 按工具类型聚合的计数 —— 只统计已经出现过的步骤。 */
+  counts?: readonly {
+    key: MessageKey
+    vars?: MessageVars
+    count: number
+    summaryOne: MessageKey
+    summaryMany: MessageKey
+    summaryVars?: MessageVars
+  }[]
 }
 
 /**
  * 一张工具卡(§6.1「一件事一张脸」)。
  *
- * 一次调用是一步的卡,连续多次调用是多步的卡 —— **同一个模型、同一张壳**,
- * 没有第二种画法。所以这里没有「单发」那一支:`steps.length === 1` 时 `head`
- * 缺席,如此而已。
+ * 一次调用与连续多次调用是**同一个模型、同一张壳**:两者都有 `head`(收起时的
+ * working group 头行),一次调用只是 `steps.length === 1`。
  *
  * `steps` 是**时间序,不重排**(拍点 ⑨:失败不置顶)——顺序是这张卡唯一的结构,
  * 把出事的那条提上来等于把「先做了什么」抹掉。`entries` 是同一批 step 的聚合视图
@@ -177,9 +211,13 @@ export interface ToolCardHead {
 export interface ToolCardModel {
   /** 逐步,时间序。 */
   steps: ToolStepModel[]
+  /** 这条消息还在流 —— 头行据此保持「进行中」,不因为当前工具跑完就变「用时」。 */
+  running?: boolean
+  /** 这条消息此刻真的在思考(reasoning 是序列最后一件)。 */
+  thinking?: boolean
   /** 展开时按格画;`entries` 里的 children 就是 `steps` 里的那些对象。 */
   entries: ToolCardEntry[]
-  /** 多步才有;一步的卡里只有那一行,没有头。 */
+  /** 有工具调用就有头(一次调用也算一个 working group)。 */
   head?: ToolCardHead
   /** 调用数(= steps.length,聚合之后与 entries.length 不再相等)。 */
   total: number
@@ -355,10 +393,30 @@ export type SegmentModel =
    * 渲染侧按 `offsets` 现算。两列并存不是重复:偏移是**解析事实**(工具产地的块
    * 序列没有它),身份号是**流的事实**,将来资产型的号会由内容地址派生而不是偏移。
    */
-  | { kind: 'rich-text'; blocks: BlockModel[]; offsets: readonly number[]; ids?: readonly string[] }
+  | {
+      kind: 'rich-text'
+      blocks: BlockModel[]
+      offsets: readonly number[]
+      ids?: readonly string[]
+      /**
+       * **还在流的那一段不在这里解析**(2026-11-28,正本 `docs/streaming-text-2026-11.md`)。
+       *
+       * 流式时有节奏缓冲:屏幕上该显示的是全文的一个**前缀**,而那个前缀每 50ms
+       * 才往前走一格 —— 它是一条随时间变的读数,不是装配那一刻的事实。装配是纯
+       * 函数,拿不到「此刻是第几毫秒」,所以流式期的 `blocks` 是空的,原文放在
+       * `text` 里,由 `segments/kinds/rich-text.ts` 的 `View` 订阅缓冲、现解析。
+       *
+       * 落定那一刻 `live` 变假、`text` 缺席、`blocks` 回来 —— 两条路给出的块身份号
+       * 逐字相同(产地派生),所以收尾不重挂(那条纪律由 `assemble` 的缓存与
+       * `blockKey` 一起保证)。
+       */
+      live?: boolean
+      /** 流式期的原文(`live === true` 时在场)。 */
+      text?: string
+    }
   /**
    * 挨着做的那几件事。**一次调用也是一张卡** —— C2-a 起单发与连发是同一个组件、
-   * 同一张壳(§6.1),一步的卡里只是没有头行。
+   * 同一张壳(§6.1);单发与连发都有 working group 头行。
    *
    * 从前这里还有一格 `{kind:'tool'}`,09-01 P2 撤掉:段种带进 key,第二次调用一
    * 到达同一位置就换段种,React 把整段卸载重挂(真机 t=6614 那一帧整行替换)。

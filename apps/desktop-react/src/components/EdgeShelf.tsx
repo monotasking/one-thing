@@ -17,14 +17,16 @@ import { FocusScope } from '../focus/FocusScope'
 import { perfMark } from '../services/perf'
 import { useT } from '../i18n'
 import type { MessageKey } from '../i18n'
+import { NavigateArrows } from '../workbench/NavigateArrows'
 import type { PaneHostChrome } from '../workbench/PaneLeaf'
 import { ButtonBase } from '../ui/ButtonBase'
 import { PointerTrack } from '../ui/drag'
-import { IconButton } from '../ui/IconButton'
 import { Menu, MenuItem, MenuSection, MenuSeparator } from '../ui/Menu'
-import { ChevronsLeft, ChevronsRight, ChevronsUp, PanelBottom, PanelLeft, PanelRight } from './icons'
+import { IconButton } from '../ui/IconButton'
+import { ChevronsLeft, ChevronsRight, ChevronsUp, X } from './icons'
 import type { LucideIcon } from './icons'
 import { FLASH_MS } from './motion'
+import { ShelfToggleButton } from './ShelfToggle'
 import type { ShelfSide, Viewport } from '../stage/types'
 import s from './EdgeShelf.module.css'
 
@@ -42,20 +44,6 @@ const SIDE_CLASS: Record<ShelfSide, string> = {
 }
 
 /** 收起箭头永远指向**这条架子自己那条边** —— 「往那边收」是它的动作方向。 */
-/*
- * 檐上那颗「收起」的图标(2026-10-26 用户:「红绿灯右边那个收缩的按钮变成 set bar 的 icon,
- * 现在这个箭头我不喜欢」)。
- *
- * 用**面板图**而不是双箭头:双箭头说的是「往这边推」,而这一下做的是「把这条侧栏收起来」——
- * 面板图直接把「一条侧栏」画出来,与它收起来之后剩下的那条细梁是同一个形状语言
- * (`PanelLeft` 左边那条实心竖条 = 收起来的那条梁)。
- */
-const COLLAPSE_ICON: Record<ShelfSide, LucideIcon> = {
-  left: PanelLeft,
-  right: PanelRight,
-  bottom: PanelBottom,
-}
-
 /* 细梁上的展开把手:方向 = 收起的反向(往主区里长) */
 const EXPAND_ICON: Record<ShelfSide, LucideIcon> = {
   left: ChevronsRight,
@@ -311,13 +299,30 @@ export function EdgeShelf({ side }: Props) {
        * → 缺省「图标 + 文字」。宿主自述,`ui/Tabs` 不认识「左架子」。
        */
       tabFace: side === 'left' ? shelfTabFace : paneTabFace,
+      /*
+       * **这一格的内容不随 `collapsed` 换身份**(2026-11-25 平滑收展)。
+       * 从前收起时直接把 `actions` 交成 `undefined` —— `host` 换了身份,于是
+       * `PaneTree` / `PaneLeaf` 整片重渲一次;真机量到点击后第一帧被推迟
+       * ~50ms,面板一上来就从 270 跳到 176,看起来就是闪。
+       *
+       * 现在 `actions` 恒是同一个元素,由里面那颗小组件自己读 `collapsed` 决定
+       * 露不露脸 —— 收起时只卸载/挂载那颗 18px 的钮,树的记忆身份不动。
+       *
+       * 檐上那颗钮按边分两种(2026-11-25 用户):左架子仍是「收起」;右 / 下两条
+       * 架子是「关闭」—— 它们收起 / 展开由顶栏那两颗常驻钮管,檐上这颗不再重复
+       * 画一个 sidebar 图标。关闭 = 真的关掉那一栏并释放实例,判词在
+       * `stage/placement.closeShelf` 与 `workbench/store.closeRegion`。
+       */
+      /*
+       * **后退 / 前进紧挨着「收起左侧栏」那颗钮的左边**(2026-11-28 用户:「在红绿灯那一栏
+       * sidebar 按钮的左侧」)。只给左架子:右 / 下两条檐上那颗是「关闭这一栏」,不是
+       * sidebar 开关。收起态下这一格随树身一起隐藏,顶栏那一份由 `ShelfToggle` 交。
+       */
       actions: (
-        <IconButton
-          icon={COLLAPSE_ICON[side]}
-          size="xs"
-          onClick={toggleCollapsed}
-          label={t('shelf.collapse', { name })}
-        />
+        <>
+          {side === 'left' ? <NavigateArrows /> : null}
+          <ShelfHeaderActions side={side} name={name} />
+        </>
       ),
       menuRows: (
         <>
@@ -346,7 +351,7 @@ export function EdgeShelf({ side }: Props) {
      * 依赖里必须有那两格偏好:它们进的是 `host` 对象,而 `PaneLeaf` 只在 `host` 换身份时
      * 才重渲 —— 漏了它们,设置里点一下 store 变了、屏幕上纹丝不动(这一版实测踩到过一次)。
      */
-    [shelfToFloat, t, name, side, toggleCollapsed, closeShelf, shelfRail, setShelfRail, shelfTabFace, paneTabFace],
+    [shelfToFloat, t, name, side, closeShelf, shelfRail, setShelfRail, shelfTabFace, paneTabFace],
   )
 
   // 空架子不渲染 —— 也就不占一丝布局。
@@ -399,45 +404,53 @@ export function EdgeShelf({ side }: Props) {
         `closeToDock`:那时 `regions['edge:<side>']` 没了,整条 `<aside>` 连同
         `return null` 一起走)。
 
-        所以今天是两格并列:细梁(只在收起 ∧ 把手显示时画)与树身(永远画,
-        收起时隐藏 + `inert`)。厚度把手只在展开时画 —— 收起态没有厚度可拖。
+        所以今天是两格并列:细梁(把手显示时**一直**画,靠 CSS 的透明度只在收起态
+        露脸 —— 2026-11-25 平滑收展)与树身(永远画,收起时隐藏 + `inert`)。
+        厚度把手只在展开时画 —— 收起态没有厚度可拖。
       */}
-      {shelf.collapsed
-        ? railShown && (
-            /* 细梁不是一颗图标钮:它是**整条边那么长**的一块结构件(展开把手),
-             * 所以走裸钮三类判的第③类 —— `ui/ButtonBase` 只清 UA,那条 100%×100%
-             * 的皮肤(含 hover 时 railIcon 转正色)原样留在本地。 */
-            <ButtonBase
-              className={s.rail}
-              onClick={toggleCollapsed}
-              /*
-               * **右键 = 这条细梁自己的动作表**(本仓判例「动作单产地 = 右键上下文
-               * 菜单」)。用户原话是「双击细梁」,改判右键:细梁**单击即展开**,
-               * 展开之后细梁已经不在了,第二下落不到同一个元素上 —— `dblclick`
-               * 在结构上发不出来;而「延迟单击去等双击」违反第 5 轴那条
-               * 「点击当帧必须有可见响应」。
-               */
-              onContextMenu={(e) => {
-                e.preventDefault()
-                setRailMenuAt({ x: e.clientX, y: e.clientY })
-              }}
-              aria-label={t('shelf.expand', { name })}
-            >
-              {(() => {
-                const ExpandIcon = EXPAND_ICON[side]
-                return <ExpandIcon className={s.railIcon} strokeWidth={1.75} aria-hidden="true" />
-              })()}
-            </ButtonBase>
-          )
-        : (
-            <div
-              className={s.handle}
-              onPointerDown={onHandleDown}
-              role="separator"
-              aria-label={t('shelf.resize', { name })}
-              aria-orientation={side === 'left' || side === 'right' ? 'vertical' : 'horizontal'}
-            />
-          )}
+      {/*
+        细梁**两种形态下都挂着**(2026-11-25 平滑收展):透明度与可点性归 CSS
+        (`.rail` / `.collapsed .rail`)。理由是动画要有起跑线 —— 收起时才挂上来
+        的话,它只能在第一帧直接出现(那正是「闪」的一半);常挂之后它是 opacity
+        从 0 走到 1,而展开是反过来。展开态那一份 `inert`:看不见、点不到、
+        也不进辅助树,与它视觉上的「没有」对齐。
+      */}
+      {railShown && (
+        /* 细梁不是一颗图标钮:它是**整条边那么长**的一块结构件(展开把手),
+         * 所以走裸钮三类判的第③类 —— `ui/ButtonBase` 只清 UA,那条 100%×100%
+         * 的皮肤(含 hover 时 railIcon 转正色)原样留在本地。 */
+        <ButtonBase
+          className={s.rail}
+          inert={!shelf.collapsed || undefined}
+          onClick={toggleCollapsed}
+          /*
+           * **右键 = 这条细梁自己的动作表**(本仓判例「动作单产地 = 右键上下文
+           * 菜单」)。用户原话是「双击细梁」,改判右键:细梁**单击即展开**,
+           * 展开之后细梁已经不在了,第二下落不到同一个元素上 —— `dblclick`
+           * 在结构上发不出来;而「延迟单击去等双击」违反第 5 轴那条
+           * 「点击当帧必须有可见响应」。
+           */
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setRailMenuAt({ x: e.clientX, y: e.clientY })
+          }}
+          aria-label={t('shelf.expand', { name })}
+        >
+          {(() => {
+            const ExpandIcon = EXPAND_ICON[side]
+            return <ExpandIcon className={s.railIcon} strokeWidth={1.75} aria-hidden="true" />
+          })()}
+        </ButtonBase>
+      )}
+      {!shelf.collapsed && (
+        <div
+          className={s.handle}
+          onPointerDown={onHandleDown}
+          role="separator"
+          aria-label={t('shelf.resize', { name })}
+          aria-orientation={side === 'left' || side === 'right' ? 'vertical' : 'horizontal'}
+        />
+      )}
       {/*
         身 = 这条边那棵树。檐(tab 条 + ⋯ / 分屏 + 上面那三颗)由 `PaneLeaf`
         统一画 —— 这一层不再自绘一条 tab 条,keep-alive 与 `inert` 那两遍话
@@ -514,6 +527,45 @@ export function EdgeShelf({ side }: Props) {
         </Menu>
       )}
     </aside>
+  )
+}
+
+/**
+ * 架子檐上那颗动作钮。**自己订阅 `collapsed`,不让宿主替它决定**。
+ *
+ * 宿主 (`EdgeShelf`) 的 `host` 对象一旦换身份,`PaneLeaf` 就会整片重渲 —— 那是
+ * 收展第一帧卡一下的来源。这颗钮只占 18px,它的显隐该由它自己那格 store 决定。
+ * 收起时它连同树身一起隐藏,展开时它先回来、飞行才落得下来。
+ *
+ * ── 左是「收起」,右 / 下是「关闭」(2026-11-25)────────────────────────────
+ * 右与下两条架子的收起 / 展开归顶栏那两颗常驻钮;檐上再摆一颗方向相同的
+ * sidebar 图标只是同一句话说了两遍。所以那两条边的檐上换成 ✕:关闭 = 真的
+ * 关掉(实例 dispose、隐藏表收干净),不是折成细梁。
+ */
+function ShelfHeaderActions({ side, name }: { side: ShelfSide; name: string }) {
+  const collapsed = useStageStore((st) => st.shelves[side].collapsed)
+  if (collapsed) return null
+  if (side === 'left') {
+    /*
+     * 只有左架子还走「搬过去」那一段动画:右与下两颗钮常驻顶栏
+     * (`TopBarShelfToggles`),它们的图标会当场翻面,没有可搬的距离。
+     *
+     */
+    return <ShelfToggleButton side="left" flight />
+  }
+  return <CloseShelfButton side={side} name={name} />
+}
+
+function CloseShelfButton({ side, name }: { side: ShelfSide; name: string }) {
+  const t = useT()
+  const closeShelf = useStageStore((st) => st.closeShelf)
+  return (
+    <IconButton
+      icon={X}
+      size="xs"
+      label={t('shelf.close', { name })}
+      onClick={() => closeShelf(side)}
+    />
   )
 }
 

@@ -1,16 +1,20 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { useStore } from 'zustand'
-import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, Search, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
-import { usePanelVisibility } from '../../content/visibility'
+import { FolderPlus, MessageSquare, PanelsTopLeft, Pin, Plus, SquarePen, Terminal, type LucideIcon } from '../../components/icons'
 import { sessionRefOf } from '../../content/session-ref'
+import { sessionGroupIdsOfRowId, sessionPairRefOfRowId, sessionSplitIdsOfRowId } from '../../content/session-pairs'
+import { openSessionGroup } from '../../content/session-open'
+import { unmergeSessionGroup, useSessionGroups } from '../../content/session-groups'
+import { PAIR_JOIN } from '../../content/kinds/pair-ref'
 import { hoverSessionRow, leaveSessionRow } from '../../data/chat-prefetch'
-import { refreshSessionStatuses, usePresenceOf } from '../../data/session-status'
+import { refreshSessionStatuses, usePresenceOf, useSessionStatus } from '../../data/session-status'
 import { SessionPreview } from './SessionPreview'
 import type { SessionSidebarBackend, SidebarCard } from '../../data/sessions-sidebar'
 import { FocusScope } from '../../focus/FocusScope'
 import { useFocusScopeActive } from '../../focus/useFocusScope'
 import { useT, type MessageKey, type TFn } from '../../i18n'
+import { sessionTitleOf } from './session-title'
 import { currentKeymapPlatform, useKeymapState } from '../../keymap/store'
 import { effectiveCombos, formatCombo } from '../../keymap/transitions'
 import type { CommandId } from '../../keymap/types'
@@ -20,6 +24,7 @@ import { IconButton } from '../../ui/IconButton'
 import { Kbd } from '../../ui/Kbd'
 import { Menu, MenuItem, MenuNote, MenuSection, MenuSeparator } from '../../ui/Menu'
 import { useContentDrag } from '../../workbench/useContentDrag'
+import type { ContentRef } from '../../workbench/kinds'
 import { useCurrentSpaceId } from '../../workspace/current'
 import { exposeIntentOf, stepRowIndex } from '../keys'
 import {
@@ -34,7 +39,11 @@ import {
   orderDirs,
   projectRows,
   PROJECTS_HEAD_ID,
+  rowContainsSession,
+  rowMembersOf,
   rowTimeLabel,
+  SECTION_ROWS,
+  shownRows,
   sidebarModeOf,
   visibleNodes,
   type ChatSection,
@@ -42,7 +51,9 @@ import {
   type DirGroup,
   type ProjectLight,
   type SidebarMode,
+  type SectionWindow,
   type SidebarNode,
+  type SidebarPair,
   type SidebarRow,
 } from '../sidebar-model'
 import { useSessionSidebarUi } from '../sidebar-store'
@@ -90,6 +101,9 @@ import s from './SessionSidebar.module.css'
  *     目录组头的箭头紧跟名字(收起常显朝右、展开悬停才出朝下),悬停出 +(空组常显)与完整路径,动作表走右键 /
  *     ⇧F10;功能行 rest / hover / 「新会话」的菜单开着 / 搜索行开着(输入框)。写动作的结局:成了就地改那一格
  *     (数据层),没成弹一条通知(`session-sidebar-actions.ts`)。
+ *     **一节的行数有上限**(2026-11-14 用户):展开只摊固定的条数(`SECTION_ROWS`),剩下的从末尾那一行
+ *     「显示更多」按批加载;收起默认**一条都不摊**,只摊「收起那一刻在跑的」与「收起期间新建 / 跑起来的」
+ *     那几条(粘住:跑完、说完都不撤,直到下次收展)—— 判词全在 `sidebar-model` 的 `SectionWindow`。
  */
 
 /** 聊天节的名字(节头不带计数)。 */
@@ -113,6 +127,9 @@ const LIGHT_LABEL: Readonly<Record<ProjectLight, MessageKey>> = {
 
 const noop = () => undefined
 
+/** 收起但一条都不粘的节(空集,身份恒定 —— 别每帧新造一个)。 */
+const NO_ROWS_KEPT: ReadonlySet<string> = new Set()
+
 const nodeOrderKey = (nodes: readonly SidebarNode[]) => nodes.map((node) => node.id).join('\u0000')
 
 /** 功能行行尾那一小格:这条命令此刻真绑着的键(用户改过绑就跟着变;解绑了就不画 —— 画一个按不出来的键是在说谎)。 */
@@ -134,11 +151,20 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 /** 树上一个节点的 DOM id(节头与行各用旧那两件的 id 拼法)。 */
 function domIdOf(node: SidebarNode): string {
-  return node.kind === 'head' ? `expose-section-${node.id}` : `expose-row-${node.id}`
+  if (node.kind === 'head') return `expose-section-${node.id}`
+  return node.kind === 'more' ? `expose-more-${node.id.slice('more:'.length)}` : `expose-row-${node.id}`
 }
 
-const titleOf = (card: SidebarCard, t: TFn) =>
-  card.title ?? t(card.kind === 'chat' ? 'sessionSidebar.untitledChat' : 'sessionSidebar.untitledCoding')
+const titleOf = (card: SidebarCard, t: TFn) => sessionTitleOf(card, t)
+
+/**
+ * 行 id → 这一行代表的那条会话。合并项的行 id 是两格标签的 refId,而菜单 / 置顶 /
+ * 改名都只对一条会话说话 —— 统一落在左格(与卡片的 `refId` 同一序,判词在
+ * `content/session-pairs`)。
+ */
+function primarySessionIdOf(rowId: string): string {
+  return sessionGroupIdsOfRowId(rowId)?.[0] ?? rowId
+}
 
 type MenuState =
   | { readonly kind: 'row'; readonly id: string; readonly x: number; readonly y: number }
@@ -148,7 +174,6 @@ type DialogState = { readonly kind: 'move'; readonly id: string } | null
 
 export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) {
   const t = useT()
-  const { headerInStrip } = usePanelVisibility()
   const spaceId = useCurrentSpaceId()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const chatTreeRef = useRef<HTMLDivElement>(null)
@@ -184,6 +209,21 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const focusVisible = useSessionSidebarUi((st) => st.focusVisible)
   const remembered = useSessionSidebarUi((st) => st.dirOrder[spaceId])
   const currentSessionId = useExposeStore((st) => st.currentSessionId)
+  /*
+   * **屏幕上此刻并着的两条会话**(分屏)。列表把这一对折成一行:一张卡片是左格,
+   * 另一张跟在它后面;点这一行 = 切整格(判词在 `content/session-pairs`)。
+   * 按成员 id 建表,是因为从两张卡片出发都要能问到「它跟谁并着」。
+   */
+  const sessionPairs = useSessionGroups()
+  const pairsByMember = useMemo(() => {
+    const map = new Map<string, SidebarPair>()
+    for (const entry of sessionPairs) {
+      const pair: SidebarPair = { refId: entry.refId, ids: entry.ids }
+      map.set(entry.ids[0], pair)
+      map.set(entry.ids[1], pair)
+    }
+    return map
+  }, [sessionPairs])
 
   const actions = useMemo(() => createSidebarActions(backend), [backend])
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -198,15 +238,18 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   // 「此刻」随投影取一次:同一屏里的行(节与行尾时间)不该因为渲染差了几毫秒落进不同的日子。
   const { now, chat } = useMemo(() => {
     const at = Date.now()
-    return { now: at, chat: chatSections(cards.values(), { spaceId, now: at, query }) }
-  }, [cards, spaceId, query])
+    return { now: at, chat: chatSections(cards.values(), { spaceId, now: at, query, pairs: pairsByMember }) }
+  }, [cards, spaceId, query, pairsByMember])
   const listedDirs = dirs !== null && dirs.spaceId === spaceId ? dirs.items : null
   const dirOrder = useMemo(
     () => (listedDirs ? orderDirs(listedDirs, remembered, cards.values()) : []),
     [listedDirs, remembered, cards],
   )
   const projects = useMemo(() => projectRows(cards.values(), { spaceId, query, threads }), [cards, spaceId, query, threads])
-  const coding = useMemo(() => codingGroups(cards.values(), dirOrder, { spaceId, query }), [cards, dirOrder, spaceId, query])
+  const coding = useMemo(
+    () => codingGroups(cards.values(), dirOrder, { spaceId, query, pairs: pairsByMember }),
+    [cards, dirOrder, spaceId, query, pairsByMember],
+  )
 
   // 组的先后记在本机(`first-seen`)。拉齐了才记:第一次见到这个空间时按「进列表的时刻」排,半截卡片排不准。
   useEffect(() => {
@@ -255,8 +298,116 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
 
   /* ── 键盘 ──────────────────────────────────────────────────────────── */
 
-  const chatNodes = useMemo(() => visibleNodes('chat', chat, projects, coding, collapsed), [chat, projects, coding, collapsed])
-  const codingNodes = useMemo(() => visibleNodes('coding', chat, projects, coding, collapsed), [chat, projects, coding, collapsed])
+  /*
+   * **正在活动的会话**(有一轮在跑 / 有授权卡在等你,出处是契约的 `SessionStatus`)。两个用处:
+   *   ① 收起那一刻的快照 —— 收起时把这一节里在跑的那几条交给 store 粘住(见 `collapseHead`);
+   *   ② 收起期间跑起来的也要粘住(见下面那段同步)。
+   * 取成**一串排好序的 id**再折 Set:store 的比较是 `Object.is`,直接递 Set 每次都是新对象 = 列表整棵跟着
+   * 重渲;串不变 = 一行都不重渲。
+   */
+  const liveKey = useSessionStatus((st) =>
+    Object.entries(st.byId)
+      .filter(([, status]) => status.running || status.pendingPermissions > 0)
+      .map(([id]) => id)
+      .sort()
+      .join('\u0000'),
+  )
+  const live = useMemo(() => new Set(liveKey ? liveKey.split('\u0000') : []), [liveKey])
+
+  /** 节头 → 这一节此刻的行(粘住那一套判据与「收起时拍快照」都要按节找行)。 */
+  const rowsByHead = useMemo(() => {
+    const map = new Map<string, readonly SidebarRow[]>()
+    for (const section of chat) map.set(chatHeadId(section.id), section.rows)
+    map.set(PROJECTS_HEAD_ID, projects)
+    for (const group of coding) map.set(dirHeadId(group.dir), group.rows)
+    return map
+  }, [chat, projects, coding])
+
+  const keptStore = useSessionSidebarUi((st) => st.kept)
+  const collapsedAt = useSessionSidebarUi((st) => st.collapsedAt)
+  const more = useSessionSidebarUi((st) => st.more)
+  /** 一节的粘住集合(身份稳:store 里那份没换就是同一个 Set,节的 memo 才成立)。 */
+  const keptSets = useMemo(() => {
+    const map = new Map<string, ReadonlySet<string>>()
+    for (const [head, ids] of Object.entries(keptStore)) map.set(head, new Set(ids))
+    return map
+  }, [keptStore])
+  const keptOf = (head: string): ReadonlySet<string> => keptSets.get(head) ?? NO_ROWS_KEPT
+  /** 展开时这一节摊几行。 */
+  const capOf = (head: string) => SECTION_ROWS * (1 + (more[head] ?? 0))
+  /**
+   * 一节的窗口:展开摊几行 / 收起粘住哪几条 / 聊天区此刻打开的那条是谁。
+   * 选中那格是**直答**(跟着 `selectedId` 走),不参与 `kept` 那套快照 —— 判词在 `SectionWindow`。
+   */
+  const windowOf = (head: string): SectionWindow => ({ cap: capOf(head), kept: keptOf(head), selected: selectedId })
+
+  /*
+   * ── 收 / 展这一节时粘住哪几条(2026-11-14)──────────────────────────────
+   * 收起 = 拍一张快照:这一节里**此刻在跑的**那几条(the `live`)。收起之后这个集合只增不减
+   * (新建的会话、跑起来的会话由下面那段同步往里加),跑完 / 说完 / 不再新了都不撤 ——
+   * 直到用户下一次收 / 展,整组重算。
+   */
+  const runningIdsOf = useCallback(
+    (head: string) =>
+      (rowsByHead.get(head) ?? []).flatMap((row) => rowMembersOf(row).filter((id) => live.has(id))),
+    [rowsByHead, live],
+  )
+  const expandHead = useCallback((head: string) => useSessionSidebarUi.getState().setCollapsed(head, false), [])
+  const collapseHead = useCallback(
+    (head: string) => useSessionSidebarUi.getState().setCollapsed(head, true, runningIdsOf(head)),
+    [runningIdsOf],
+  )
+  const toggleHead = useCallback(
+    (head: string) => (useSessionSidebarUi.getState().collapsed[head] ? expandHead(head) : collapseHead(head)),
+    [expandHead, collapseHead],
+  )
+  /** 「显示更多」:这一节再多摊一批(`SECTION_ROWS` 行)。 */
+  const loadMore = useCallback((head: string) => useSessionSidebarUi.getState().loadMore(head), [])
+
+  /*
+   * 收起期间**只往粘住集合里加**:跑起来的会话,以及收起之后才建出来的会话(`createdAt` 晚于收起那一刻)。
+   * 加进来就不再撤 —— 这条纪律在 `SectionWindow` 的文件头上。写进 store 之后这一轮 effect 会让位
+   * (`have` 里已经有了),不会自己激自己。
+   */
+  useEffect(() => {
+    const ui = useSessionSidebarUi.getState()
+    const add: Record<string, string[]> = {}
+    const unknown: string[] = []
+    for (const [head, rows] of rowsByHead) {
+      if (!ui.collapsed[head]) continue
+      /* 收着却没有「收起那一刻」(重启后从存档恢复的):先补基线,这一轮一条都不粘。 */
+      const at = ui.collapsedAt[head]
+      if (at === undefined) {
+        unknown.push(head)
+        continue
+      }
+      const have = new Set(ui.kept[head] ?? [])
+      const ids = rows.flatMap((row) =>
+        rowMembersOf(row).filter((id) => {
+          if (have.has(id)) return false
+          if (live.has(id)) return true
+          // 合并项的第二格不在 `row.card` 上;两张卡片都在行里(判词在 `SidebarRow.pair`)。
+          const card = id === row.card.id ? row.card : row.pair?.other
+          return (card?.createdAt ?? 0) >= at
+        }),
+      )
+      if (ids.length > 0) add[head] = ids
+    }
+    if (unknown.length > 0) ui.seedCollapsedAt(unknown)
+    ui.keepInCollapsed(add)
+  }, [rowsByHead, live, collapsed, keptStore, collapsedAt])
+
+  const chatNodes = useMemo(
+    () => visibleNodes('chat', chat, projects, coding, collapsed, windowOf),
+    // `windowOf` 只读 `keptSets` / `more` / `selectedId` 三格,依赖列的就是它们。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chat, projects, coding, collapsed, keptSets, more, selectedId],
+  )
+  const codingNodes = useMemo(
+    () => visibleNodes('coding', chat, projects, coding, collapsed, windowOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chat, projects, coding, collapsed, keptSets, more, selectedId],
+  )
   const nodes = mode === 'chat' ? chatNodes : codingNodes
   const chatOrderKey = useMemo(() => nodeOrderKey(chatNodes), [chatNodes])
   const codingOrderKey = useMemo(() => nodeOrderKey(codingNodes), [codingNodes])
@@ -271,9 +422,25 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (activeDomId) document.getElementById(activeDomId)?.scrollIntoView({ block: 'nearest' })
   }, [activeDomId])
 
-  const enterRow = useCallback((sessionId: string) => {
-    useSessionSidebarUi.getState().setActive(sessionId, false)
-    useExposeStore.getState().enterSession(sessionId)
+  const enterRow = useCallback((rowId: string) => {
+    useSessionSidebarUi.getState().setActive(rowId, false)
+    /*
+     * **合并项那一行 = 切到整格分屏**,不是「进左格那一条」。那一格已经在树上
+     * (`sessionPairRefOfRowId` 认得出来),所以这里挑其中一条会话走同一台
+     * 召唤机:`enterSession` 会点亮**那一格标签**(两半一起在屏上),焦点也只
+     * 落在它自己那半格,不会把另一条换掉。挑哪一条:当前会话就是这一对里的
+     * 一条 → 保持它;否则从左格开始。
+     */
+    const splitIds = sessionSplitIdsOfRowId(rowId)
+    if (splitIds) {
+      openSessionGroup(splitIds)
+      useSessionSidebarUi.getState().closePreviews()
+      return
+    }
+    const ids = sessionGroupIdsOfRowId(rowId)
+    const current = useExposeStore.getState().currentSessionId
+    const target = ids ? (ids.includes(current) ? current : ids[0]) : rowId
+    useExposeStore.getState().enterSession(target)
     /*
      * **一进另一条会话就把预览卡收掉**(2026-10-27,用户:「切换了一个会话,preview 还在」)。
      * 走全局信号而不是各行的 `active`:指针可能停在这一行没动,行自己察觉不到。
@@ -321,7 +488,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
       'view.find': () => useSessionSidebarUi.getState().openSearch(),
       'expose.pin': () => {
         const { activeId: id } = useSessionSidebarUi.getState()
-        const card = id ? backend.store.getState().cards.get(id) : undefined
+        const card = id ? backend.store.getState().cards.get(primarySessionIdOf(id)) : undefined
         if (card && card.kind !== 'project') void actions.togglePin(card)
       },
     }),
@@ -342,8 +509,11 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
       const point = { x: Math.round(rect.left), y: Math.round(rect.bottom) }
       if (activeNode.kind === 'head') {
         if (activeNode.id.startsWith('dir:')) openDirMenuAt(activeNode.id.slice('dir:'.length), point)
-      } else if (backend.store.getState().cards.get(activeNode.id)?.kind !== 'project') {
-        openRowMenuAt(activeNode.id, point)
+      } else if (
+        activeNode.kind === 'row'
+        && backend.store.getState().cards.get(primarySessionIdOf(activeNode.id))?.kind !== 'project'
+      ) {
+        openRowMenuAt(primarySessionIdOf(activeNode.id), point)
       }
       e.preventDefault()
       return
@@ -360,40 +530,50 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
     if (!activeNode) return
     if (intent === 'expand' && activeNode.kind === 'head') {
       e.preventDefault()
-      if (collapsed[activeNode.id]) ui.setCollapsed(activeNode.id, false)
-      else if (nodes[index + 1] && nodes[index + 1].kind !== 'head') ui.setActive(nodes[index + 1].id, true)
+      if (collapsed[activeNode.id]) expandHead(activeNode.id)
+      else if (nodes[index + 1] && nodes[index + 1].kind !== 'head' && nodes[index + 1].kind !== 'more') {
+        ui.setActive(nodes[index + 1].id, true)
+      }
       return
     }
     if (intent === 'collapse') {
       e.preventDefault()
-      if (activeNode.kind === 'head') ui.setCollapsed(activeNode.id, true)
+      if (activeNode.kind === 'head') collapseHead(activeNode.id)
       else ui.setActive(activeNode.head, true)
       return
     }
     if (intent === 'enter') {
       e.preventDefault()
-      if (activeNode.kind === 'head') ui.toggleCollapsed(activeNode.id)
-      else useExposeStore.getState().enterSession(activeNode.id)
+      if (activeNode.kind === 'head') toggleHead(activeNode.id)
+      // 「显示更多」那一行:↵ 再摊一批。
+      else if (activeNode.kind === 'more') ui.loadMore(activeNode.head)
+      else enterRow(activeNode.id)
     }
   }
 
   /* ── 行上的几只手(入参带 id、身份稳得住,行的 memo 才成立)────────────── */
 
-  const dragSessionId = useRef<string | null>(null)
-  const startSessionDrag = useContentDrag({
-    ref: () => (dragSessionId.current ? sessionRefOf(dragSessionId.current) : null),
-  })
+  /*
+   * 拖的是什么由**行身份**说:普通会话 = 那一条;合并项 = 那一格两格标签
+   * (拖走 / 并到别处都作用在整格上)。`sessionPairRefOfRowId` 只认「两条会话
+   * 并成的格子」,别的行 id 走原来的 `sessionRefOf`。
+   */
+  const dragRef = useRef<ContentRef | null>(null)
+  const startSessionDrag = useContentDrag({ ref: () => dragRef.current })
   const onDragPointerDown = useCallback(
-    (sessionId: string, e: ReactPointerEvent<HTMLElement>) => {
-      dragSessionId.current = sessionId
+    (rowId: string, e: ReactPointerEvent<HTMLElement>) => {
+      dragRef.current = sessionPairRefOfRowId(rowId) ?? sessionRefOf(sessionGroupIdsOfRowId(rowId)?.[0] ?? rowId)
       startSessionDrag(e)
     },
     [startSessionDrag],
   )
-  const onToggleHead = useCallback((headId: string) => {
-    useSessionSidebarUi.getState().setActive(headId, false)
-    useSessionSidebarUi.getState().toggleCollapsed(headId)
-  }, [])
+  const onToggleHead = useCallback(
+    (headId: string) => {
+      useSessionSidebarUi.getState().setActive(headId, false)
+      toggleHead(headId)
+    },
+    [toggleHead],
+  )
   const onRenameCommit = useCallback(
     (sessionId: string, title: string) => {
       useSessionSidebarUi.getState().stopRename()
@@ -437,11 +617,15 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
    */
   const sectionOfRow = useMemo(() => {
     const map = new Map<string, string>()
-    for (const section of chat) for (const row of section.rows) map.set(row.id, chatHeadId(section.id))
+    /* 合并项的两个成员 id 都指到同一节:选中 / 改名 / 菜单落在任意一半时,那一节的 flags 都不能落空。 */
+    const put = (row: SidebarRow, head: string) => {
+      for (const id of rowMembersOf(row)) map.set(id, head)
+    }
+    for (const section of chat) for (const row of section.rows) put(row, chatHeadId(section.id))
     for (const row of projects) map.set(row.id, PROJECTS_HEAD_ID)
     for (const group of coding) {
       const head = dirHeadId(group.dir)
-      for (const row of group.rows) map.set(row.id, head)
+      for (const row of group.rows) put(row, head)
     }
     return map
   }, [chat, projects, coding])
@@ -466,6 +650,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   /* ── 菜单与对话框 ─────────────────────────────────────────────────── */
 
   const menuCard = menu?.kind === 'row' ? cards.get(menu.id) : undefined
+  const menuPair = menuCard ? pairsByMember.get(menuCard.id) : undefined
   const moveCard = dialog?.kind === 'move' ? cards.get(dialog.id) : undefined
   const dialogDirs = useMemo(
     () => (moveCard ? dirOrder.filter((dir) => dir !== moveCard.workdir) : dirOrder),
@@ -500,7 +685,9 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
             * (搜索、新建)——一行里左右有呼应,功能行于是只剩「添加工作目录」这类**建东西**的行。
             */}
           <div className={s.toolbar} data-testid="session-toolbar">
-            {/* 左端**留空**(2026-10-26 用户:「switch 左边我有其他东西要放」);这一行只放右端的模式开关。 */}
+            {/* 左端**留空**(2026-10-26 用户:「switch 左边我有其他东西要放」);这一行只放右端的模式开关。
+              * 2026-11-28:后退 / 前进不在这一行,在**红绿灯那一行、sidebar 开关钮的左边**
+              * (展开时在架子檐上,收起时在顶栏;判词在 `EdgeShelf.tsx` / `ShelfToggle.tsx`)。 */}
             <SessionModeTabs placement="inline" />
           </div>
           {/* 功能行:与会话行同形同高、图标落在同一条竖线上(样例页方案一)。 */}
@@ -582,6 +769,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                     key={section.id}
                     section={section}
                     collapsed={Boolean(collapsed[chatHeadId(section.id)])}
+                    cap={capOf(chatHeadId(section.id))}
+                    kept={keptOf(chatHeadId(section.id))}
+                    selected={selectedId}
+                    onLoadMore={loadMore}
                     headActive={keyboardActive === chatHeadId(section.id)}
                     onToggle={onToggleHead}
                     hands={rowHands}
@@ -607,6 +798,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                     <ProjectSectionView
                       rows={projects}
                       collapsed={Boolean(collapsed[PROJECTS_HEAD_ID])}
+                      cap={capOf(PROJECTS_HEAD_ID)}
+                      kept={keptOf(PROJECTS_HEAD_ID)}
+                      selected={selectedId}
+                      onLoadMore={loadMore}
                       headActive={keyboardActive === PROJECTS_HEAD_ID}
                       onToggle={onToggleHead}
                       hands={rowHands}
@@ -618,6 +813,10 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                       key={group.dir}
                       group={group}
                       collapsed={Boolean(collapsed[dirHeadId(group.dir)])}
+                      cap={capOf(dirHeadId(group.dir))}
+                      kept={keptOf(dirHeadId(group.dir))}
+                      selected={selectedId}
+                      onLoadMore={loadMore}
                       headActive={keyboardActive === dirHeadId(group.dir)}
                       menuOpen={menu?.kind === 'dir' && menu.dir === group.dir}
                       onToggle={onToggleHead}
@@ -654,6 +853,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 changeWorkdir: menuCard.kind === 'coding' ? () => setDialog({ kind: 'move', id: menuCard.id }) : undefined,
                 archive: () => void actions.archive(menuCard),
                 remove: () => actions.remove(menuCard),
+                unmerge: menuPair ? () => unmergeSessionGroup(menuPair.ids) : undefined,
               }}
             />
           )}
@@ -769,9 +969,17 @@ function SidebarTree({
    * 因为重排卡过一次(切会话时 588ms 长任务),hover 动画不能再添一份布局开销。
    */
   const hoverVeil = useRef<HTMLDivElement>(null)
-  /* hover 那块:跟指针。只动 transform。 */
+  /* 指针此刻压着哪一个 `role="treeitem"`(结构变了一下,膜要按它重新落位)。 */
+  const lastHoverRow = useRef<Element | null>(null)
+  /*
+   * hover 那块:跟指针。只动 transform。
+   *
+   * `instant` = **当场落位,不播那 160ms**(2026-11-25):列表的结构变了(收 / 展、显示更多、
+   * 新会话进桶)而指针没动 —— 那时膜该跟着它那一行瞬移,而不是从旧位置滑过去。那不是
+   * 「从一个 item 移到另一个 item」,没有东西可滑。
+   */
   const moveHoverVeil = useCallback(
-    (el: Element | null) => {
+    (el: Element | null, instant = false) => {
       const tree = treeRef.current
       const veil = hoverVeil.current
       if (!tree || !veil) return
@@ -796,6 +1004,16 @@ function SidebarTree({
        * **滚动内容**里的 —— 列表滚过 48px 之后,视口差只有 108,内容坐标却是
        * 108 + 48。少了这一项,膜就停在下面两行的位置上。
        */
+      /*
+       * **第一次出现不滑**(2026-11-24 用户:从 1 移开、再从 3 进来,阴影会从 1 滑到 3)。
+       *
+       * 病根:隐藏只撤 `data-on`(只改 opacity),`transform` 仍停在上一行;下一次
+       * 出现时 CSS 的 160ms 过渡从旧位置滑到新位置。判据是「它出现之前是不是关着」——
+       * 关着就先把 transform 落位、这一帧不过渡,再点亮。
+       */
+      const wasOn = veil.hasAttribute('data-on')
+      const snap = instant || !wasOn
+      if (snap) veil.style.transition = 'none'
       const top = Math.round(rect.top - tree.getBoundingClientRect().top + tree.scrollTop)
       veil.style.transform = `translate3d(0, ${top}px, 0)`
       /*
@@ -804,6 +1022,11 @@ function SidebarTree({
        * 一次 hover 只写一次高度,不是每帧,代价可以忽略。
        */
       veil.style.height = `${Math.round(rect.height)}px`
+      if (snap) {
+        // 强制一次布局,让「落位」在 transition 恢复之前生效。
+        void veil.offsetHeight
+        veil.style.transition = ''
+      }
       /* CSS 读的是 `[data-on]`(两格选中膜共用同一条规则),不是 class。 */
       veil.setAttribute('data-on', '')
     },
@@ -829,8 +1052,12 @@ function SidebarTree({
    *
    * 做法是经典的 FLIP:渲染前记每行的 `offsetTop`,渲染后比 —— 位置变了的先
    * `translateY(旧 - 新)` 挪回旧位置,下一帧放开过渡回到 0。
-   * 三条硬约束:
+   * 四条硬约束:
    *  · **只动 `transform`**(不碰布局,见 ui-state skill 第 10 条);
+   *  · **行的集合变了就不滑**(2026-11-25 用户:「收起一个 group,别的 group 也像在收」)。
+   *    收 / 展、显示更多、新会话进桶都会让行进出 —— 那时整棵列表的结构变了,活下来的
+   *    行只是被顶上去了,滑过去读起来就是「下面那一组也在收」。**FLIP 只服务「同一批行
+   *    换位置」**这一件事。膜的落点也在这一支里跟上(见下);
    *  · **新出现 / 消失的行不滑**(`before === undefined` 直接跳过)—— 进场从别处
    *    飞过来是错的语言;
    *  · **首次挂载不滑**(表空 → 全算「新出现」)。
@@ -845,9 +1072,30 @@ function SidebarTree({
     for (const row of rows) {
       const id = row.dataset.sessionId
       if (!id) continue
-      const top = row.offsetTop
-      next.set(id, top)
-      const before = prevTops.current.get(id)
+      next.set(id, row.offsetTop)
+    }
+    const prev = prevTops.current
+    prevTops.current = next
+    /*
+     * 行集合不一样 = 结构变了,不是重排。整棵列表跟着跳,一行都不滑。
+     * 指针没动,所以膜要按它压着的那一行**当场**重落位(它要是跟着没了就收起来)——
+     * 否则膜会停在旧内容坐标上,盖在一条不相干的会话旁边。
+     */
+    const sameRows = prev.size === next.size && [...next.keys()].every((id) => prev.has(id))
+    if (!sameRows) {
+      const hovered = lastHoverRow.current
+      if (hovered && tree.contains(hovered)) moveHoverVeil(hovered, true)
+      else if (hovered) {
+        moveHoverVeil(null)
+        lastHoverRow.current = null
+      }
+      return
+    }
+    for (const row of rows) {
+      const id = row.dataset.sessionId
+      if (!id) continue
+      const before = prev.get(id)
+      const top = next.get(id) ?? 0
       if (before === undefined || before === top) continue
       const dy = before - top
       row.style.transition = 'none'
@@ -865,8 +1113,7 @@ function SidebarTree({
         { once: true },
       )
     }
-    prevTops.current = next
-  }, [orderKey, treeRef])
+  }, [orderKey, treeRef, moveHoverVeil])
 
   /*
    * hover 那块膜的落点。**已选中的那条不叠 hover 底**(2026-10-27 用户):
@@ -877,30 +1124,35 @@ function SidebarTree({
     (e: ReactPointerEvent<HTMLElement>) => {
       onPointerOver(e)
       /*
-       * **节头也要亮**(2026-10-27 用户:「工作目录里第一个 session item 没有薄膜」)——
-       * 那个位置上坐的是 `Projects` 那一行**节头**,它是 `role="treeitem"`,但**没有
-       * `data-session-id`**(它不是会话)。从前这里只认 `[data-session-id]`,于是它
-       * hover 时只有自己那颗箭头按钮亮,没有一点「膜」。
+       * **组头不铺薄膜**(2026-11-28 用户:「sessions 的 group 不要 hover,只文字有一个高亮效果」)。
+       *
+       * 组头(节头 / 目录组头)是结构线,压在它上面的那块整行底读起来像是「这一组
+       * 被选中了」;它自己的反馈只走字色(`SectionHead.module.css` 的 `.head:hover`)。
+       * 判据读 `data-section-id`:那是 `SectionHead` 自己的身份,`MoreRow` 与会话行
+       * 都没有它 —— 后者照旧上膜。
        */
       const row = (e.target as HTMLElement | null)?.closest?.('[role="treeitem"]')
       const veil = hoverVeil.current
       /*
-       * **当前会话那条不亮 hover 膜**。判据读行上的 `aria-selected`(渲染结果)。
+       * **当前会话那条也不亮 hover 膜**。判据读行上的 `aria-selected`(渲染结果)。
        * 这里除了不移动,还**把不透明度写成 inline 0** —— 只靠撤 `data-on` 那一下
        * 实测拦不住(会有别的 pointerover 把它又点亮),inline 优先级最高,是硬保证。
        */
-      if (!row || row.getAttribute('aria-selected') === 'true') {
+      if (!row || row.hasAttribute('data-section-id') || row.getAttribute('aria-selected') === 'true') {
+        lastHoverRow.current = null
         moveHoverVeil(null)
         if (veil) veil.style.opacity = '0'
         return
       }
       if (veil) veil.style.opacity = ''
+      lastHoverRow.current = row
       moveHoverVeil(row)
     },
     [moveHoverVeil, onPointerOver],
   )
 
   const handlePointerLeave = useCallback(() => {
+    lastHoverRow.current = null
     moveHoverVeil(null)
     leaveSessionRow()
   }, [moveHoverVeil])
@@ -930,6 +1182,46 @@ function SidebarTree({
     </div>
   )
 }
+
+/**
+ * 展开被截断时那一行 **「显示更多」**(2026-11-14:一节先摊 `SECTION_ROWS` 行,不铺满屏幕)。
+ *
+ * 它长在 `role="group"` 里,所以形状上必须是一枚 `role="treeitem"`(与 `SectionHead` 同一条判例:
+ * 树的孩子只能是 treeitem / group,一枚裸按钮在里面是「不允许的孩子」)。键盘不占 Tab 位 ——
+ * 由树容器接(方向键走到它、↵ 加载下一批),Tab 序里没有它。
+ */
+const MoreRow = memo(function MoreRow({
+  head,
+  rest,
+  onLoadMore,
+}: {
+  /** 节头的身份(加载哪一节的下一批)。 */
+  head: string
+  /** 还剩几条没摊出来。 */
+  rest: number
+  onLoadMore: (head: string) => void
+}) {
+  const t = useT()
+  return (
+    /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus --
+     * 与 `SectionHead` / `SessionRow` 同一条:APG 的 activedescendant 形,键盘等价物(↓ 走到 / ↵ 触发)
+     * 由 `role="tree"` 容器接,项本身故意不可聚焦。 */
+    <div
+      role="treeitem"
+      id={`expose-more-${head}`}
+      data-testid={`expose-more-${head}`}
+      className={s.more}
+      data-more=""
+      data-focus-ring="active"
+      aria-level={2}
+      aria-selected={false}
+      onClick={() => onLoadMore(head)}
+    >
+      <span className={s.moreLabel}>{t('sessionSidebar.moreRows')}</span>
+      <span className={s.moreRest}>{t('sessionSidebar.moreRest', { count: rest })}</span>
+    </div>
+  )
+})
 
 function ListState({ phase, error, hasCards, empty }: { phase: 'initial' | 'ready'; error: string | null; hasCards: boolean; empty: string }) {
   const t = useT()
@@ -982,13 +1274,15 @@ function rowViewOf(row: SidebarRow, sectioned: boolean, hands: RowHands, flags: 
   return (
     <SidebarRowView
       key={row.id}
+      rowId={row.id}
       card={row.card}
+      pair={row.pair}
       time={formatRelativeTime(rowTimeLabel(row.at, flags.now, sectioned), hands.t)}
       light={row.light}
-      current={flags.selectedId === row.id}
+      current={rowContainsSession(row, flags.selectedId)}
       active={flags.activeId === row.id}
-      menuOpen={flags.menuRowId === row.id}
-      renaming={flags.renamingId === row.id}
+      menuOpen={rowContainsSession(row, flags.menuRowId)}
+      renaming={rowContainsSession(row, flags.renamingId)}
       hands={hands}
     />
   )
@@ -997,6 +1291,10 @@ function rowViewOf(row: SidebarRow, sectioned: boolean, hands: RowHands, flags: 
 const ChatSectionView = memo(function ChatSectionView({
   section,
   collapsed,
+  cap,
+  kept,
+  selected,
+  onLoadMore,
   headActive,
   onToggle,
   hands,
@@ -1004,19 +1302,30 @@ const ChatSectionView = memo(function ChatSectionView({
 }: {
   section: ChatSection
   collapsed: boolean
+  /** 展开时摊几行。 */
+  cap: number
+  /** 收起时粘住的那几条。 */
+  kept: ReadonlySet<string>
+  /** 聊天区此刻打开的那条(它在这一节里就摊着)。 */
+  selected: string | null
+  onLoadMore: (head: string) => void
   headActive: boolean
   onToggle: (headId: string) => void
   hands: RowHands
   flags: RowFlags
 }) {
   const headId = chatHeadId(section.id)
+  const rows = shownRows(section.rows, collapsed, { cap, kept, selected })
   return (
     <div className={tree.section}>
       <SectionHead id={headId} label={{ kind: 'key', key: CHAT_SECTION_LABEL[section.id] }} expanded={!collapsed} active={headActive} onToggle={onToggle} />
-      {!collapsed && (
+      {rows.length > 0 && (
         <div className={tree.group} role="group" aria-labelledby={`expose-section-${headId}`}>
           {/* 置顶那一节不按日子分,行上照常写「昨天 / 周三」;按日子分的节里昨天那一节写时:分(节头已经说了昨天)。 */}
-          {section.rows.map((row) => rowViewOf(row, section.id !== 'pinned', hands, flags))}
+          {rows.map((row) => rowViewOf(row, section.id !== 'pinned', hands, flags))}
+          {!collapsed && rows.length < section.rows.length && (
+            <MoreRow head={headId} rest={section.rows.length - rows.length} onLoadMore={onLoadMore} />
+          )}
         </div>
       )}
     </div>
@@ -1026,6 +1335,10 @@ const ChatSectionView = memo(function ChatSectionView({
 const DirGroupView = memo(function DirGroupView({
   group,
   collapsed,
+  cap,
+  kept,
+  selected,
+  onLoadMore,
   headActive,
   menuOpen,
   onToggle,
@@ -1036,6 +1349,10 @@ const DirGroupView = memo(function DirGroupView({
 }: {
   group: DirGroup
   collapsed: boolean
+  cap: number
+  kept: ReadonlySet<string>
+  selected: string | null
+  onLoadMore: (head: string) => void
   headActive: boolean
   menuOpen: boolean
   onToggle: (headId: string) => void
@@ -1048,6 +1365,8 @@ const DirGroupView = memo(function DirGroupView({
   const headId = dirHeadId(group.dir)
   const head = dirHeadOf(group.dir)
   const empty = group.rows.length === 0
+  // 展开先摊 `cap` 行、收起只摊粘住的那几条(判词在 `shownRows`)。
+  const rows = shownRows(group.rows, collapsed, { cap, kept, selected })
   const hover = usePreviewHover(headActive)
   const recent = hover.anchor ? latestRowOf(group.rows) : null
   return (
@@ -1080,9 +1399,12 @@ const DirGroupView = memo(function DirGroupView({
           />
         }
       />
-      {!collapsed && !empty && (
+      {rows.length > 0 && (
         <div className={tree.group} role="group" aria-labelledby={`expose-section-${headId}`}>
-          {group.rows.map((row) => rowViewOf(row, false, hands, flags))}
+          {rows.map((row) => rowViewOf(row, false, hands, flags))}
+          {!collapsed && rows.length < group.rows.length && (
+            <MoreRow head={headId} rest={group.rows.length - rows.length} onLoadMore={onLoadMore} />
+          )}
         </div>
       )}
       {!menuOpen && (
@@ -1102,6 +1424,10 @@ const DirGroupView = memo(function DirGroupView({
 const ProjectSectionView = memo(function ProjectSectionView({
   rows,
   collapsed,
+  cap,
+  kept,
+  selected,
+  onLoadMore,
   headActive,
   onToggle,
   hands,
@@ -1109,11 +1435,16 @@ const ProjectSectionView = memo(function ProjectSectionView({
 }: {
   rows: readonly SidebarRow[]
   collapsed: boolean
+  cap: number
+  kept: ReadonlySet<string>
+  selected: string | null
+  onLoadMore: (head: string) => void
   headActive: boolean
   onToggle: (headId: string) => void
   hands: RowHands
   flags: RowFlags
 }) {
+  const shown = shownRows(rows, collapsed, { cap, kept, selected })
   return (
     <div className={tree.section} data-testid="session-sidebar-projects">
       <SectionHead
@@ -1126,9 +1457,12 @@ const ProjectSectionView = memo(function ProjectSectionView({
          * `SectionHead` 的 `.caret` 本来就是 `opacity: 0`,悬停 / 键盘走到 / 收起时才现 —— 与目录组头同一形。 */
         caret="after-label"
       />
-      {!collapsed && (
+      {shown.length > 0 && (
         <div className={tree.group} role="group" aria-labelledby={`expose-section-${PROJECTS_HEAD_ID}`}>
-          {rows.map((row) => rowViewOf(row, false, hands, flags))}
+          {shown.map((row) => rowViewOf(row, false, hands, flags))}
+          {!collapsed && shown.length < rows.length && (
+            <MoreRow head={PROJECTS_HEAD_ID} rest={rows.length - shown.length} onLoadMore={onLoadMore} />
+          )}
         </div>
       )}
     </div>
@@ -1203,7 +1537,9 @@ const NEW_MENU_PROJECT_DIRS = 3
  * (旧树那段病历:400 行跟着整棵重造是 47.9ms)。
  */
 const SidebarRowView = memo(function SidebarRowView({
+  rowId,
   card,
+  pair,
   time,
   light,
   current,
@@ -1212,7 +1548,10 @@ const SidebarRowView = memo(function SidebarRowView({
   renaming,
   hands,
 }: {
+  /** 行的身份(合并项 = 那一格两格标签的 refId)。 */
+  rowId: string
   card: SidebarCard
+  pair?: { readonly refId: string; readonly other: SidebarCard }
   time: string
   light: ProjectLight | null
   current: boolean
@@ -1223,7 +1562,19 @@ const SidebarRowView = memo(function SidebarRowView({
 }) {
   const { t } = hands
   const project = card.kind === 'project'
-  const mark = project ? hands.projectMark : card.kind === 'chat' ? CHAT_MARK : card.pinned ? PINNED_MARK : CODING_MARK
+  /*
+   * **合并项 = 两个会话的一行**(分屏)。标题写成 `A ⫽ B`,与那一格标签的名字
+   * 同一套记号;行首换成「两栏」字形。点这一行切的是**整格**——判词在
+   * `enterRow` 与 `content/session-pairs`。
+   */
+  const title = pair ? `${titleOf(card, t)}${PAIR_JOIN}${titleOf(pair.other, t)}` : titleOf(card, t)
+  const mark = project
+    ? hands.projectMark
+    : card.kind === 'chat'
+      ? CHAT_MARK
+      : card.pinned
+        ? PINNED_MARK
+        : CODING_MARK
   /*
    * **项目行不挂悬停提示**(2026-10-27 用户:「project 的 tooltip 给关掉」)。
    * 从前这里给 project 挂了 `workdir` 的全路径(项目行里目录不占地方,提示补上)。
@@ -1240,9 +1591,13 @@ const SidebarRowView = memo(function SidebarRowView({
   return (
     <>
     <SessionRow
-      id={card.id}
-      title={titleOf(card, t)}
-      presence={presence}
+      id={rowId}
+      sessionId={card.id}
+      title={title}
+      splitTitle={pair ? { left: titleOf(card, t), right: titleOf(pair.other, t) } : undefined}
+      providerId={project ? null : (card.providerId ?? null)}
+      splitRightProvider={pair ? (pair.other.providerId ?? null) : null}
+      presence={project ? null : presence}
       kind="chat"
       projectName={null}
       query={hands.query}
@@ -1267,7 +1622,7 @@ const SidebarRowView = memo(function SidebarRowView({
       onRenameCancel={hands.onRenameCancel}
       mark={mark}
       light={light ? hands.lights[light] : null}
-      titleFaint={card.title === null}
+      titleFaint={pair ? false : card.title === null}
       tip={tip}
       onHoverStart={onHoverStart}
       onHoverEnd={onHoverEnd}

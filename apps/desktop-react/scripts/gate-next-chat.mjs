@@ -1238,8 +1238,9 @@ async function stepHiddenBGroup({ page, record }) {
  *    粘贴一张截图(内存里的文件,宿主答不出路径)→ 发送 → 账本里这条用户消息两件附件:第一件是那个文件本身的 `{path}`
  *    引用,第二件是截图(字节由后端写进会话的 `files/`,再记成引用)→ 气泡里是那枚文件 chip 与那张图(图的字节是
  *    `workspace.attachment` 答的);
- *  · 两种标记:经契约发一条带两件 `{path}` 附件的消息,发完改掉一件、删掉一件,再打开那条会话 → 气泡里一件「发送后改过」、
- *    一件「文件已不在」(气泡挂上时问一次;停靠着不重问,所以这里用一条还没打开过的会话);
+ *  · 一种标记:经契约发一条带两件 `{path}` 附件的消息,发完改掉一件、删掉一件,再打开那条会话 → 气泡里删掉的那件说
+ *    「文件已不在」,改过的那件什么都不说(「发送后改过」2026-12-03 去掉;气泡挂上时问一次、停靠着不重问,所以这里用一条
+ *    还没打开过的会话);
  *  · 聊天会话(没有工作目录)里打 `@`:抽屉里说「这条会话没有工作目录」,不说「无匹配」。
  * 输入一律经 CDP(`Input.insertText`,只进这扇离屏窗)与 `page.evaluate`。
  */
@@ -1247,7 +1248,6 @@ async function stepComposerCommandsAndAttachments({ page, cdp, record, run, next
   const SHOWN = {
     compacting: ['正在压缩上下文…', 'Compacting the context…'],
     noWorkdir: ['这条会话没有工作目录', 'This session has no working directory'],
-    changed: ['发送后改过', 'Changed since sent'],
     gone: ['文件已不在', 'File is gone'],
   }
   /** 拼音首字母 wjgl 挑得中的那个文件(相对工作目录)。 */
@@ -1408,27 +1408,26 @@ async function stepComposerCommandsAndAttachments({ page, cdp, record, run, next
   }, sentUser.id), 15_000, 20)
   check(bubble.users === COMPACT_TURNS + 1, `气泡里一枚文件 chip(${bubble.files})+ 一张图;乐观条被认领(屏上 ${bubble.users} 条用户消息)`)
 
-  /* ── 三:发送后改过 / 文件已不在 ──────────────────────────────────────── */
-  const changedFile = path.join(workdir, 'notes.md')
+  /* ── 三:文件已不在(「发送后改过」2026-12-03 去掉)──────────────────── */
+  const keptFile = path.join(workdir, 'notes.md')
   const goneFile = path.join(workdir, 'gone.md')
-  await writeFile(changedFile, '原文\n')
+  await writeFile(keptFile, '原文\n')
   await writeFile(goneFile, '将被删掉\n')
   const { id: markedId } = await nextCall(record, 'session', 'create', { title: '壬 · 附件标记', workdir })
-  await nextCall(record, 'session', 'send', { sessionId: markedId, text: '两件附件', attachments: [{ path: changedFile }, { path: goneFile }] })
+  await nextCall(record, 'session', 'send', { sessionId: markedId, text: '两件附件', attachments: [{ path: keptFile }, { path: goneFile }] })
   const markedFold = await settledTurns(record, markedId, 1)
   const markedUser = markedFold.messages.find((m) => m.role === 'user')
-  await appendFile(changedFile, '发送之后又改了一行\n')
+  await appendFile(keptFile, '发送之后又改了一行\n')
   await rm(goneFile)
   await openSession(markedId, '壬 · 附件标记', (rows) => rows.some((row) => row.id === markedUser.id))
-  const marks = await waitFor('气泡里两件附件各带一种标记', () => page.evaluate((id) => {
+  const marks = await waitFor('气泡里删掉的那件带「文件已不在」,改过的那件什么都不说', () => page.evaluate((id) => {
     const article = document.querySelector(`[data-pane-on] [data-message-id="${id}"]`)
     const found = Array.from(article?.querySelectorAll('[data-attachment-mark]') ?? []).map((node) => ({ mark: node.getAttribute('data-attachment-mark'), text: node.textContent ?? '' }))
-    return found.length === 2 ? found : undefined
+    return found.length === 1 ? found : undefined
   }, markedUser.id), 15_000, 20)
   check(
-    marks[0].mark === 'changed' && marks[0].text.includes('notes.md') && SHOWN.changed.some((text) => marks[0].text.includes(text))
-      && marks[1].mark === 'gone' && marks[1].text.includes('gone.md') && SHOWN.gone.some((text) => marks[1].text.includes(text)),
-    `改过的那件说「${marks[0].text}」,删掉的那件说「${marks[1].text}」`,
+    marks[0].mark === 'gone' && marks[0].text.includes('gone.md') && SHOWN.gone.some((text) => marks[0].text.includes(text)),
+    `删掉的那件说「${marks[0].text}」,发完改过的那件没有标记`,
   )
 
   /* ── 四:聊天会话里 @ ───────────────────────────────────────────────── */

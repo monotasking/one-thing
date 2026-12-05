@@ -137,6 +137,14 @@ const LEAF_ANSWERS: readonly ScopeAnswer[] = [
   answer('tab.next'),
   answer('tab.prev'),
   ...Array.from({ length: TAB_SELECT_SLOTS }, (_, i) => answer(tabSelectCommandId(i + 1))),
+  /*
+   * **后退 / 前进的第三个响应者**(2026-11-28)。检索面答「这次检索的上一步」、
+   * 浏览器叶答「上一页」,其余地方落到这里 —— 走 `workbench/navigate-history`
+   * 那本账(顶栏那对 `< >` 的同一个落点)。声明在场 ≠ 此刻答得出:没有可去的
+   * 地方时 `leaf-commands` 不交 handler,派发器照旧穿过去。
+   */
+  answer('nav.back'),
+  answer('nav.forward'),
 ]
 
 /**

@@ -37,7 +37,7 @@ describe('两条老通道退役', () => {
 
   it('全流里没有一处还在引它们', () => {
     for (const rel of ['../ChatStream.tsx', '../ThinkingSegment.tsx', '../tools/ToolCard.tsx',
-      '../CompactSeam.tsx', '../ContextDeltaSeam.tsx', '../viewport/use-viewport-anchor.ts']) {
+      '../CompactSeam.tsx', '../viewport/use-viewport-anchor.ts']) {
       const src = shellSrc(rel)
       expect(src).not.toMatch(/fold-intent|expand-intent/)
       expect(src).not.toMatch(/useNoteFold|useNoteUserExpand/)

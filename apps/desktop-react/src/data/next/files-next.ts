@@ -7,7 +7,7 @@ import type { MessageKey } from '../../i18n'
 import { revealLocalPath, type LocalPathOutcome } from '../../platform/host'
 import { HomePathError, type FileRenameOutcome, type FileStatFacts, type FileTextRead, type FilesBackend } from '../files-backend'
 import { extensionOf } from '../file-icons'
-import { nextApi } from './next-connection'
+import { nextApi, whenNextConnected } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
 /**
@@ -188,6 +188,17 @@ export class NextFilesBackend implements FilesBackend {
       if (code && PICTURE_FALLBACK_CODES.has(code)) return null
       throw new Error(failureText(error))
     }
+  }
+
+  async mediaSource(path: string): Promise<string | null> {
+    if (typeof URL.createObjectURL !== 'function') return null
+    const { baseUrl, token } = await whenNextConnected()
+    const response = await fetch(`${baseUrl}/api/workspace/media?path=${encodeURIComponent(path)}`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    return URL.createObjectURL(await response.blob())
   }
 
   watchDir(path: string, onChange: () => void): () => void {

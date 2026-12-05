@@ -58,19 +58,16 @@ describe('geometry-report:开与合走同一个口', () => {
    * **「先申请后执行」由返回值保证**:消费方写状态的那一句必须吃 `report()` 的返回值,
    * 绕开它就等于绕开申请。四族各查一句。
    */
-  it('四族可折叠的东西都把写状态那一句挂在返回值上', () => {
+  it('三族可折叠的东西都把写状态那一句挂在返回值上', () => {
     const thought = shellSrc('../ThinkingSegment.tsx')
     const card = shellSrc('../tools/ToolCard.tsx')
     const compact = shellSrc('../CompactSeam.tsx')
-    const ctxDelta = shellSrc('../ContextDeltaSeam.tsx')
     expect(thought).toMatch(/setExpanded\(report\.toggle\(\{/)
     expect(card).toMatch(/setOpen\(report\.toggle\(\{/)
     // 工具卡的聚合行 / 抽屉那一路是一个 Set,先拿答案再改集合。
     expect(card).toMatch(/const next = report\.toggle\(\{/)
     expect(compact).toMatch(/setOpen\(report\.toggle\(\{/)
-    expect(ctxDelta).toMatch(/setOpen\(report\.toggle\(\{/)
-    expect(ctxDelta).toMatch(/setExpanded\(report\.toggle\(\{/)
-    for (const src of [thought, card, compact, ctxDelta]) {
+    for (const src of [thought, card, compact]) {
       // 老那两条各说一半的通道在这四族里不许再有(重试那一路仍然用折起那一条)。
       expect(src).not.toMatch(/useNoteUserExpand/)
       expect(src).not.toMatch(/useNoteFold/)
@@ -82,7 +79,7 @@ describe('geometry-report:开与合走同一个口', () => {
    * 判据写成「裁决层与聊天流里不出现任何一族的名字」。
    */
   it('`viewport/` 与 `ChatStream` 里不出现任何一族可折叠东西的名字', () => {
-    const names = ['ThinkingSegment', 'ToolCard', 'CompactSeam', 'ContextDeltaSeam', 'Seam']
+    const names = ['ThinkingSegment', 'ToolCard', 'CompactSeam', 'Seam']
     for (const rel of [
       '../viewport/anchor.ts',
       '../viewport/tail-pad.ts',
@@ -111,9 +108,8 @@ describe('geometry-report:开与合走同一个口', () => {
     const fold = shellSrc('../../ui/Fold.tsx')
     expect(fold).toMatch(/head\.focus\(\{ preventScroll: true \}\)[\s\S]{0,200}?if \(anchored\) return/)
     expect(fold).toMatch(/head\.scrollIntoView\(\{ block: 'nearest' \}\)/)
-    // 两族折痕都让位(它们收起时由锚定器钉住被点的那一块)。
+    // 折痕让位(收起时由锚定器钉住被点的那一块)。
     expect(shellSrc('../CompactSeam.tsx')).toMatch(/<Fold\s+anchored/)
-    expect(shellSrc('../ContextDeltaSeam.tsx')).toMatch(/<Fold\s+anchored/)
   })
 })
 
@@ -151,10 +147,10 @@ describe('geometry-report:人说了要去哪', () => {
   })
 
   it('三处从前各写各的滚动位都改走这一个口了', () => {
-    const toc = shellSrc('../../toc/useChatToc.ts')
-    // 钢琴键 / 检索命中:落点还是自己算的,滚那一下交出去。
-    expect(toc).toMatch(/geometryPortOf\(sessionId\)\.jump\(\{ top, behavior: 'smooth' \}\)/)
-    expect(toc).not.toMatch(/el\.scrollTo\(/)
+    const locate = shellSrc('../use-message-locate.ts')
+    // 检索命中:落点还是自己算的,滚那一下交出去。
+    expect(locate).toMatch(/geometryPortOf\(sessionId\)\.jump\(\{ top, behavior: 'smooth' \}\)/)
+    expect(locate).not.toMatch(/el\.scrollTo\(/)
     // 来源条:09-27 起点开是**就地**展开清单,不再滚到正文里那一段检索 ——
     // 那一处滚动位整个没了,钉住它不会以任何一种写法长回来。
     const research = shellSrc('../research/ResearchSegment.tsx')
@@ -164,14 +160,14 @@ describe('geometry-report:人说了要去哪', () => {
       expect(src).not.toMatch(/\.jump\(/)
     }
     /*
-     * `ui/Fold` 的底把手那一发是第三处 —— 它在**聊天流里已经零调用**(两族折痕都传了
+     * `ui/Fold` 的底把手那一发是第三处 —— 它在**聊天流里已经零调用**(压缩折痕传了
      * `anchored`,P2-b 第三笔),所以这一单不给它接线:`ui/` 不许反向依赖 `content/`,
      * 而 `ui/` 之外的消费者(样例页 / 单测)行为一个字不改。下面这条钉住「零调用」。
      */
-    for (const rel of ['../CompactSeam.tsx', '../ContextDeltaSeam.tsx']) {
+    for (const rel of ['../CompactSeam.tsx']) {
       expect(shellSrc(rel)).toMatch(/<Fold\s+anchored/)
     }
-    // 聊天流里只有这两族用 `SeamFoot`(= `FoldFoot` 的皮肤),别处长出第三族要在这儿露头。
+    // 聊天流里只有压缩折痕用 `SeamFoot`(= `FoldFoot` 的皮肤),别处长出第二族要在这儿露头。
     const seam = shellSrc('../seam/Seam.tsx')
     expect(seam).toMatch(/export function SeamFoot/)
   })

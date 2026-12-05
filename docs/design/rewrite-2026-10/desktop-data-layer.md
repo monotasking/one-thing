@@ -124,7 +124,7 @@
 
 ### 笔 9 命令、@ 文件、附件
 
-命令表每行自述 `requires`(契约 id),后端没挂那份契约就不列;内置 `/new`、`/cd`、`/compact`(在飞时 pending,错误码转人话);以后扩展的 `/` 命令就是表上多一行。@ 文件吃 `workspace.files`,高亮用 `match.ranges`,聊天会话写一句「这条会话没有工作目录」。附件:有路径的按 `{path}` 引用,粘贴的截图按字节;拿路径在 preload 暴露 `webUtils.getPathForFile`(不是 IPC 通道);发送前按模型卡的 `inputs` 判断收不收得了;气泡预览走 `workspace.attachment`(「发送后改过」「文件已不在」两种标记)。门:聊 5 轮后 `/compact` 出折痕;@ 一个文件再拖一张图,账本里两条附件、其中一条是引用。
+命令表每行自述 `requires`(契约 id),后端没挂那份契约就不列;内置 `/new`、`/cd`、`/compact`(在飞时 pending,错误码转人话);以后扩展的 `/` 命令就是表上多一行。@ 文件吃 `workspace.files`,高亮用 `match.ranges`,聊天会话写一句「这条会话没有工作目录」。附件:有路径的按 `{path}` 引用,粘贴的截图按字节;拿路径在 preload 暴露 `webUtils.getPathForFile`(不是 IPC 通道);发送前按模型卡的 `inputs` 判断收不收得了;气泡预览走 `workspace.attachment`(「文件已不在」一种标记;「发送后改过」2026-12-03 去掉 —— 后端只拿前 256KB 比 sha256,256KB 以上的非图非 PDF 附件会恒报改过)。视频有路径时在气泡里写成一行 `[名字](路径)`。门:聊 5 轮后 `/compact` 出折痕;@ 一个文件再拖一张图,账本里两条附件、其中一条是引用。
 
 ### 笔 10 权限卡
 

@@ -14,10 +14,8 @@ import {
  * 工作区那一族在注册表里的落位。这一份用例存在的理由有两条,第二条更要紧:
  *
  *  ① 序号直达是**按预算**长出来的(三条),不是手抄的三行 —— 预算改了这里当场红;
- *  ② 出厂表**两两不撞键**。曾经撞过:工作区面板与 `toc.toggle` 都出厂在 ⌘⇧O,
- *     而出厂表这一层没有冲突检查(bindCombo 只拦用户改绑),lookupCommand 取的
- *     是第一个命中 —— 于是 KEYMAP_COMMANDS 的**次序**成了裁决,目录面板的出厂键
- *     当下按不响。08-31 用户裁定工作区面板改 ⌘⇧W(W = workspace),⌘⇧O 还给目录。
+ *  ② 出厂表**两两不撞键**。守的是全表任意两条命令的出厂组合都不同 ——
+ *     引擎按 `KEYMAP_COMMANDS` 的次序取第一个命中,撞了就是「次序成了裁决」。
  *
  *     所以这一节从「谁赢」改成了「**不再有谁要赢**」:守的是全表任意两条命令的
  *     出厂组合都不同。这条更强,而且不会像「谁赢」那样在下次加键时无声失效 ——
@@ -101,8 +99,8 @@ describe('出厂表两两不撞键(见文件头 ②)', () => {
     expect(lookupCommands(initialKeymapState, press('w', true), 'mac')).toEqual(['workspace.palette'])
   })
 
-  it('⌘⇧O 还给目录面板 —— 撞键解开之后它才真的按得响', () => {
-    expect(lookupCommands(initialKeymapState, press('o', true), 'mac')).toEqual(['toc.toggle'])
+  it('⌘⇧O 出厂空着(会话目录退役之后没有第二个人占它)', () => {
+    expect(lookupCommands(initialKeymapState, press('o', true), 'mac')).toEqual([])
   })
 
   it('工作区总览不占独立快捷键(单击瓦即达,快切面板里也有入口)', () => {

@@ -199,12 +199,21 @@
    * 动画归 0)。值一个数没变,只是从此有了自己的名字。
    * 它的**形**(宽 / 间距 / 圆角)在这一梯下面的「流中态光标」一节。 */
   --dur-cursor-blink: 150ms;
+  /* 流式正文逐词淡入的时长(2026-11-28,正本 `docs/streaming-text-2026-11.md`)。
+   * 700ms 与 ChatGPT 桌面端 `--animation-duration-streaming-text` 同值:一个词
+   * 从透明到实,要在**下一次网络片段到达之前**走完大半,读起来才是「写」而不是
+   * 「一阵一阵地亮」。节奏已由 `content/text/pace-buffer.ts` 控制,所以这里不再
+   * 给每个词加错开延迟(错开 + 缓冲会让屏幕比到达慢两拍)。
+   * 动效档「无」在 styles/motion.css 那一块里归 0;calm 收一档。
+   * 曲线与 ChatGPT 同一个:`cubic-bezier(.37, .55, .86, .88)` —— 起手快、尾巴软,
+   * 一个词大部分不透明度的变化发生在头 105ms。 */
+  --dur-streaming-text: 700ms;
+  --ease-streaming-text: cubic-bezier(0.37, 0.55, 0.86, 0.88);
   /* 工具卡结构变化(一行 → 头行 + 一行、开合抽屉、并入聚合行)时,卡高做的 FLIP
    * 过渡(§6.5 第 8 条)。它是**形变**不是位移,所以慢于 --dur:一张卡长高一行
    * 用 120ms 走完会读成「跳」。JS 侧镜像 CARD_FLIP_MS 见 components/motion.ts。 */
   --dur-card-flip: 180ms;
-  /* L3 钢琴键 TOC:悬停多久长出面板 / 落点消息高亮多久(JS 侧镜像见 components/motion.ts) */
-  --dur-toc-hover: 150ms;
+  /* 落点消息高亮多久(JS 侧镜像见 components/motion.ts) */
   --dur-toc-flash: 1200ms;
   /* Dock 自动隐藏的收回宽限:离开留驻区之后缓这么久才收,路过抖动不塌;
    * 再进入即取消(JS 侧镜像见 components/motion.ts)。 */
@@ -296,6 +305,20 @@
   --z-drag: 690;
   --z-tooltip: 700;
   --z-toast: 800;
+
+  /* 悬浮滚动条(2026-12-04)。原生滚动条在 `global.css` 里被收成 0 宽,拇指由
+   * `components/scroll-indicator.ts` 画成一层浮在滚动口边缘的细条 —— 它**不进
+   * 布局**,所以 `scrollbar-gutter` 那些声明从此不占任何宽度。
+   *   · `--scrollbar-w`   视觉拇指的粗细(贴边那一侧)
+   *   · `--scrollbar-hit` 命中区(比视觉粗,给指针抓得住)
+   *   · `--scrollbar-min` 拇指最短长度;TS 侧 `SCROLLBAR_MIN_PX` 是它的镜像
+   *   · `--z-scrollbar`   插在 dropdown(680)与 tooltip(700)之间:菜单 / 全屏 /
+   *     modal / Dock 里的滚动口都要看得见拇指,而提示仍压在它上面
+   * 颜色仍只有 `--scrollbar-thumb` / `--scrollbar-thumb-hover` 两个产地。 */
+  --scrollbar-w: 4px;
+  --scrollbar-hit: 12px;
+  --scrollbar-min: 24px;
+  --z-scrollbar: 699;
 
   /* ── 拖拽(W3;W3-b 改甲「浏览器式」)───────────────────────────────────
    * **一枚浮影一种形**(W3-b 裁定 4):它是一张 **tab 形的卡片** —— 图标 + 名、
@@ -510,12 +533,6 @@
    */
   --code-mark-w: 0px;
   --code-gutter-w: 0px;
-  /* 上下文更新折痕展开后左列(块名)的宽(U3/U5,ContextDeltaSeam)。名字那一列
-   * 必须是**定宽**:两列都可伸缩的话,一个长块 id(`plugin:<id>/<provider>`)
-   * 会把右边的正文挤成一条 —— 一行里只许有一个弯腰件,这里弯腰的是正文,
-   * 名字只截断。数就是「装得下最长的那个人话名 + 一点余量」。 */
-  --ctx-delta-name: 88px;
-
   /* ── 引用块(quote 定稿 C「大引号纯排版」,08-31 用户拍板)──────────────────
    * 三个数就是比稿样例上的三个数(scratchpad/quote-bake-off.html 台 C):
    * 缩进 26 / 引号 26 / 嵌套 22 与 20。它们**不进阅读轴**,是有意的:
@@ -899,23 +916,6 @@
    * 别的面(与将来的连续量)照旧读得到。
    */
 
-  /* ── L3 钢琴键会话目录(TOC)几何 ────────────────────────────────────────
-   * 这一节就是「几何栈」本身:键列与展开面板**共用**这几个数,
-   * 两个状态渲染同一套行结构,面板只加背景板与文字,键的坐标零变化。
-   * 变这里的任何一个数,两态一起变 —— 这是不变式能成立的前提。
-   * ────────────────────────────────────────────────────────────────────── */
-  --toc-key-pitch: 22px; /* 一行键的行高 = 键的纵向节拍 */
-  --toc-gap: 16px; /* 章节隙的高度(隙里放章节小标签,标签不撑高它) */
-  --toc-key-w: 18px; /* 常态键宽 */
-  --toc-key-h: 3px; /* 键厚 */
-  --toc-key-w-on: 22px; /* 当前键更宽:只向左长,右缘不动 */
-  --toc-right: 12px; /* 键列距窗格右缘的兜底(窗格窄到聊天列贴边时用它) */
-  --toc-col-gap: 16px; /* 键列距聊天列右缘 —— 键列锚在文本列上,不锚窗格边 */
-  --toc-label-w: 292px; /* 展开后消息文本列宽(向左长出去的那一段) */
-  --toc-label-gap: 12px; /* 文本与键之间 */
-  --toc-pad: 12px; /* 背景板比行栈四周各大出多少 */
-  --toc-max-h: 60vh; /* 键多过视口时,滚的是目录自己 */
-  --fs-chapter: 10.5px; /* 章节小标签 */
 
   /* ── 聊天里一轮起头那句的两件事(改了再发 / 换几个模型对比)与回答下面的译文(10-26)──────────
    *   --edit-box-max-h      改了再发那只编辑框最多长多高(再长就在框里滚)
@@ -1028,21 +1028,15 @@
   --tab-name-underline-offset: 5px;
 
   /* ── 两格标签(W6-a,设计 `workbench-tabs-2026-09.md` §6)──────────────────
-   * 一个标签最多装两格,每格顶上一条小檐(**格头**):这格的名字 + 一颗「拆开」。
+   * 一个标签最多装两格。两半的名字留在整格标签的 header 上,格内不再各有一条
+   * 身份檐(2026-11-17);下面那两格只剩「读不出来」那一句注的排版与分隔杆。
    *
-   *   --pair-head-h     格头的高。设计原文就是 28 —— 与 `--full-strip-h`
-   *                     (全屏那条檐带)同一个数,同一件事:一条只承载身份与
-   *                     一个动作的窄檐。两处各写一个 28 会分叉,所以这里读它。
-   *   --pair-head-pad-x 格头左右内边距,与 tab 的 `--tab-pad-x` 同一档。
-   *   --pair-seam-w     两格之间那条缝的宽(分隔杆的可视宽度)。
-   *   --pair-title-max  格头上那个名字的最大宽 —— 超了截断配 Tooltip 全名。
-   *                     标签自己那一格是 `--tab-max-w`×2 + 一个分隔符,
-   *                     设计 §6 说的 260 由 `--tab-wide-max` 给(它长在 Tabs 族里,
-   *                     见上面那一节 —— 那是标签条的档位,不是两格内容的尺寸)。 */
+   *   --pair-head-h     兜底注的高(沿用旧格头的 28,与 `--full-strip-h` 同数)。
+   *   --pair-head-pad-x 兜底注左右内边距,与 tab 的 `--tab-pad-x` 同一档。
+   *   --pair-seam-w     两格之间那条缝的宽(分隔杆的可视宽度)。 */
   --pair-head-h: var(--full-strip-h);
   --pair-head-pad-x: var(--tab-pad-x);
   --pair-seam-w: var(--bw-1);
-  --pair-title-max: 160px;
 
   /* ── 一片叶的脸(W1-b;W3-b 收成一格)──────────────────────────────────
    * 「连体」这件事只有一种兑现方式:**活动标签与它下面那片叶读同一格颜色**。
@@ -1267,8 +1261,8 @@
   --progress-indeterminate-w: 40%;
   --dur-progress-slide: 1200ms;
 
-  /* 工具行「运行中」那枚呼吸图标(V2 三态)。比 --dur-toc-hover(150ms,光标的
-   * 闪)慢一个量级:光标是「还在打字」,这是「还在做一件事」—— 后者该像呼吸,
+  /* 工具行「运行中」那枚呼吸图标(V2 三态)。比 150ms 那一档光标闪
+   * 慢一个量级:光标是「还在打字」,这是「还在做一件事」—— 后者该像呼吸,
    * 不该像心跳。降级见 content/tools/ToolCard.module.css。 */
   --dur-tool-pulse: 900ms;
 
@@ -1278,6 +1272,12 @@
    * 动效档 none 归 0,同时 SegmentView.module.css 里另有一条 `animation: none` 兜底
    * (与 .cursor / Dots 同一手:0ms 的动画停在哪一帧没有承诺)。 */
   --dur-seam-sweep: 1600ms;
+
+  /* 思考中 / 这一轮在跑时,文字自己那层渐变走一格(2026-11-28)。2s 一圈,比折痕
+   * 那束光(1.6s)慢一档 —— 折痕那束光是一条线上的读数,这个是**一段字**在呼吸。
+   * 装饰时长(分类 ①),动效档 none 归 0,`global.css` 的 `[data-thinking-shimmer]`
+   * 另有一条 `animation: none` 兜底(与折痕光束同一手:0ms 的动画停在哪一帧没有承诺)。 */
+  --dur-thinking-shimmer: 2000ms;
 
   /* ── 工具卡的几何锁(§6.5 第 2 / 9 条)──────────────────────────────────
    * 流中态最要命的不是画得丑,是**动**:一片参数到达、耗时走一格,行就长高一点、
@@ -1509,6 +1509,16 @@
    * (`styles/motion.css` 那一行一个字没动)。
    */
   --dur-drawer: 80ms;
+  /* 空会话的起点:输入框先停在叶子的中下方,发出第一句之后落回底边。
+   * 42% 让静止部分的中心略低于叶子中线,上面刚好留出那只角色的位置。 */
+  --composer-empty-bottom: 42%;
+  /* 那只角色的身量(与 ComposerCompanion 的 viewBox 同比)。 */
+  --composer-companion-w: 180px;
+  --composer-companion-h: 170px;
+  /* 从中间落回底边的那一段位移。比 --dur 长一档:它要读得出「走了多远」。 */
+  --dur-composer-travel: 360ms;
+  /* 角色抱着输入框时的那一点点头(循环,装饰)。 */
+  --dur-companion-bob: 3600ms;
   --dur-mode: 160ms;
   --dur-att-move: 200ms;
   /* 摞的收拢宽限(JS 镜像:components/motion.ts 的 ATT_GRACE_MS) */
@@ -2398,16 +2408,14 @@
    * 尾部省略号 + Tooltip 全路径接着;不给上限的话一条绝对路径会把气泡撑破。 */
   --refchip-gap: 0.28em;
   /* 图标随字号走(em 而不是 px):三个宿主的正文字号并不相同,写死 px 会让
-   * 输入框里那一枚与气泡里那一枚不是同一个大小。 */
-  --refchip-icon: 0.9em;
+   * 输入框里那一枚与气泡里那一枚不是同一个大小。1em = 与正文同大 ——
+   * 文件图标是这一行的路标,不该比名字小一档。 */
+  --refchip-icon: 1em;
   --refchip-icon-dim: 0.85;
-  /* 名字上限 22ch:比稿(reference-chip-proposal-2026-09-14.html)那一档 ——
-   * `ChatStream.module.css` 这个长度的名字一屏里认得出,再长的尾部省略号 +
-   * Tooltip 全路径接着;不给上限的话一条绝对路径会把气泡撑破。 */
-  --refchip-name-max: 22ch;
   --refchip-weight: 500;
-  /* chip 的盒必须**比它所在的那一行矮**(判词整段在 ReferenceChip.module.css
-   * 的骨架那一节):正文行高是 1.65,chip 收到 1.25 —— 插一枚引用不许把行盒撑高。 */
+  /* 名字上限 22ch:长路径不撑破气泡,尾部省略号 + Tooltip 全路径接着。 */
+  --refchip-name-max: 22ch;
+  /* 命令 / 提示词记号那条 mono 块的行高(与 `.ref` 的行内基线无关)。 */
   --refchip-lh: 1.25;
   /* 下划线:静止兑到 35% 透明,悬停由 CSS 换成 currentColor(实色)。 */
   --refchip-line: color-mix(in srgb, currentColor 35%, transparent);
@@ -2490,6 +2498,9 @@
   /* 目录 = 树里的路标,取 accent(全屏唯一的「可去之处」色)。 */
   --ft-dir: var(--accent);
 
+  /* 正文里的链接:与目录同一个 accent —— 都是「可以去的地方」。 */
+  --ft-link: var(--accent);
+
   /* 语言族:一族一色,彼此在色相上拉开。 */
   --ft-js: var(--ws-blue);
   --ft-py: var(--ws-green);
@@ -2527,18 +2538,61 @@
  *  ③ **前景色与背景色成对给**,不让消费方自己去算对比度:深底配白字、浅底配灰字,
  *    这两格是同一件事实的两半,拆开就会有人只改一半。
  *
- * 未知的那一格(`···`)与二进制(BIN)同色:它们说的是同一句话 ——
- * 「这台读不出它是什么」。不装懂,也不留白。
+ * 字标只留给有官方标识色的语言;认不出的文件与二进制走图标那一形
+ * (文件图标包给 exe / wasm / 通用文件的脸)。
  * ────────────────────────────────────────────────────────────────────────── */
 :root {
-  --fb-lua-bg: #000080;
-  --fb-lua-fg: #ffffff;
+  /* 应用自己的标志(与 resources/onething.png、public/favicon.svg 同源)。
+   * 它不是语言品牌,但同属「官方标识色 = 数据、不跟主题翻」这一族 ——
+   * 空会话那只角色(`content/kinds/ComposerCompanion`)读这两格。 */
+  --fb-app-ink: #151515;
+  --fb-app-face: #f5f1e8;
   --fb-ts-bg: #3178c6;
   --fb-ts-fg: #ffffff;
+  --fb-js-bg: #f7df1e;
+  --fb-js-fg: #1a1a1a;
   --fb-py-bg: #3776ab;
   --fb-py-fg: #ffffff;
+  --fb-rb-bg: #cc342d;
+  --fb-rb-fg: #ffffff;
+  --fb-rs-bg: #ce422b;
+  --fb-rs-fg: #ffffff;
+  --fb-go-bg: #00add8;
+  --fb-go-fg: #1a1a1a;
+  --fb-jvm-bg: #ed8b00;
+  --fb-jvm-fg: #1a1a1a;
+  --fb-kt-bg: #7f52ff;
+  --fb-kt-fg: #ffffff;
+  --fb-c-bg: #a8b9cc;
+  --fb-c-fg: #1a1a1a;
+  --fb-cpp-bg: #00599c;
+  --fb-cpp-fg: #ffffff;
+  --fb-cs-bg: #512bd4;
+  --fb-cs-fg: #ffffff;
+  --fb-php-bg: #777bb4;
+  --fb-php-fg: #ffffff;
+  --fb-swift-bg: #fa7343;
+  --fb-swift-fg: #1a1a1a;
+  --fb-dart-bg: #0175c2;
+  --fb-dart-fg: #ffffff;
+  --fb-lua-bg: #000080;
+  --fb-lua-fg: #ffffff;
   --fb-sh-bg: #4eaa25;
   --fb-sh-fg: #ffffff;
+  --fb-html-bg: #e34f26;
+  --fb-html-fg: #ffffff;
+  --fb-css-bg: #1572b6;
+  --fb-css-fg: #ffffff;
+  --fb-vue-bg: #41b883;
+  --fb-vue-fg: #1a1a1a;
+  --fb-svelte-bg: #ff3e00;
+  --fb-svelte-fg: #ffffff;
+  --fb-sql-bg: #336791;
+  --fb-sql-fg: #ffffff;
+  --fb-yaml-bg: #cb171e;
+  --fb-yaml-fg: #ffffff;
+  --fb-toml-bg: #9c4121;
+  --fb-toml-fg: #ffffff;
   --fb-md-bg: #3f5b8b;
   --fb-md-fg: #ffffff;
   --fb-json-bg: #2b2a26;
@@ -2552,10 +2606,19 @@
    * **2.68 → 4.74**(WCAG AA 小字要 4.5)。判例是 gate:a11y 新加的查看器那一屏
    * 当场报 color-contrast —— 而同一对灰在文件树里已经躺了一整批没人量过。
    */
-  --fb-bin-bg: #efede8;
-  --fb-bin-fg: #6b6862;
-  --fb-unknown-bg: #efede8;
-  --fb-unknown-fg: #6b6862;
+
+  /*
+   * 服务商品牌色（2026-11-24 用户：「Provider 的图标需要是原本的颜色」）。
+   * 与上面同一节、同一个理由：这是**数据**，不跟主题变。
+   * 黑色系（grok / kimi / github-copilot）不在此表 —— 深色主题下会看不见，
+   * 消费方回落 `currentColor`，由主题给墨色。
+   */
+  --fb-provider-openai: #412991;
+  --fb-provider-claude: #d97757;
+  --fb-provider-deepseek: #4d6bfe;
+  --fb-provider-gemini: #8e75b2;
+  --fb-provider-openrouter: #6467f2;
+  --fb-provider-zhipu: #3859ff;
 }
 
 :root {

@@ -13,7 +13,7 @@ import { createContext, useContext } from 'react'
  * ── 一个口,不是两条线 ────────────────────────────────────────────────────
  * 开与合都走这一个口,方向由 `open` 说。在这之前是两条各说一半的通道:
  * `content/expand-intent.ts`(只报展开)与 `content/fold-intent.ts`(只报收起,
- * 而且只有思考段与重试那一路在报)——**工具卡 / 压缩折痕 / 上下文更新折痕这三族
+ * 而且只有思考段与重试那一路在报)——**工具卡 / 压缩折痕这两族
  * 一个字都不报**(勘察记在正本 §13.1.4 ①),那正是用户今天能感觉到的那个病。
  * 两条老通道这一期**留着**(重试那一路还在用 `fold-intent`,它没有「被点的那一块」);
  * 整件退役排在 P2-c。
@@ -32,7 +32,7 @@ import { createContext, useContext } from 'react'
  * 一个真坑:`useFlipHeight` 的触发沿是 `structure`,工具卡的 `structure` 在流式期间
  * **每来一步就变一次** —— 申请放在那儿等于模型每吐一步就申请一次收缩、钉住视口
  * 220ms,跟底当场断掉。「这一下是不是人干的」只有点的那一处知道。
- * (另一半理由:压缩折痕与上下文更新折痕**根本没有调 `useFlipHeight`** ——
+ * (另一半理由:压缩折痕**根本没有调 `useFlipHeight`** ——
  * 它们的收起是 `display: none`,当拍到位。)
  *
  * ── 缺省是恒等 ────────────────────────────────────────────────────────────
@@ -41,9 +41,9 @@ import { createContext, useContext } from 'react'
  * 有这回事。
  *
  * ── 两个动词,一个口(G 线 P2-c)────────────────────────────────────────────
- * `toggle` 是「人亲手开合了一块东西」,`jump` 是「人说了要去哪」——点钢琴键、点检索
- * 命中的一条正文、点消息尾那条来源条。这三处从前各自写滚动位
- * (`toc/useChatToc.ts` 的 `el.scrollTo({behavior:'smooth'})`、
+ * `toggle` 是「人亲手开合了一块东西」,`jump` 是「人说了要去哪」——点检索
+ * 命中的一条正文、点消息尾那条来源条。这两处从前各自写滚动位
+ * (`content/use-message-locate.ts` 的 `el.scrollTo({behavior:'smooth'})`、
  * `research/ResearchSegment.tsx` 的 `scrollIntoView({block:'center'})`),
  * **一处都不经过跟随状态机**:往下跳时那一支的判据(「`scrollTop` 比上一次小没小」)
  * 读成「没往回走」,于是不翻档 —— 落到一条离底还有半屏的消息上之后状态机仍是
@@ -56,7 +56,7 @@ import { createContext, useContext } from 'react'
  *
  * ── 一个口,两条到达的路 ──────────────────────────────────────────────────
  * 流里那几族经 context 拿它(身份恒定,下游 memo 一格不动);**站在 Provider 上面**
- * 的消费者(`toc/useChatToc` 住在会话叶上,而 Provider 在 `ChatStream` 里)经
+ * 的消费者(`content/use-message-locate` 住在会话叶上,而 Provider 在 `ChatStream` 里)经
  * `content/viewport/geometry-port.ts` 按 `sessionId` 拿**同一只对象** —— 两条路交出
  * 的是同一个实例,所以它仍然是一个口,不是两条线。
  */
@@ -76,13 +76,23 @@ export interface UserToggle {
    * 动效档「无」都是 0,**照报**:那一档没有过渡,但钳位照样发生。
    */
   readonly durationMs: number
+  /**
+   * **被收起那一块有多高**(像素)。缺省由 `el` 的矩形量出来。
+   *
+   * 为什么会有这一格(2026-11-28):一轮回复的过程区**没有包裹层** —— 被收起的是
+   * 折叠条之后的一串兄弟节点,没有任何一颗元素量得出那段高(`TurnReply.tsx` 的
+   * 判词)。所以消费方自己量完递进来;`el` 这时仍然给(锚要钉住的那一块是折叠条
+   * 自己),只是它的高不再是「要补多少」的答案。**它是上界**:多补的那一截由
+   * `relax` 在下一批尺寸变化里收回去,少补才会被浏览器钳。
+   */
+  readonly height?: number
 }
 
 /**
  * **人说了要去哪**(G 线 P2-c 的第七个 cause)。
  *
  * 两种点名法,给哪一种由调用方手上有什么决定:
- *  · `top` —— 调用方自己算得出落点(钢琴键 / 检索命中已经量过那条消息的位置);
+ *  · `top` —— 调用方自己算得出落点(检索命中已经量过那条消息的位置);
  *  · `el` + `block` —— 交给锚定器按那一件的矩形算(来源条要把那一段送到视口正中)。
  */
 export interface GeometryJump {

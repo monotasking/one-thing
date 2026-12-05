@@ -30,7 +30,8 @@ import s from './SegmentView.module.css'
  * ── 形不归这个文件(09-09 抽基座)────────────────────────────────────────
  * 线 / 标签 / 正文盒子 / 底把手整套皮肤住在 `content/seam/`,这里只说**压缩**这件事:
  * 三态怎么翻译成折痕自己的三个词、标签上写什么、失败态多一颗什么钮。同一批里
- * 「上下文更新」也改成了折痕(`content/ContextDeltaSeam.tsx`),两者共用那一份形。
+ * 「上下文更新」也改成过折痕(`content/ContextDeltaSeam.tsx`,2026-11-28 从界面上
+ * 撤掉),两者共用那一份形。
  *
  * ── 动效只在线上走,不转圈 ──────────────────────────────────────────────
  * 进行中是一束光沿折痕来回扫(`--kf-seam-sweep`),多块时线本身按 k/N 从左填色。
@@ -328,8 +329,7 @@ async function retryCompact(sessionId: string): Promise<void> {
  *    老会话的 marker 里没有它)。
  *
  * 进位走 `format/quantity.formatQuantity`(全壳唯一产地),不在这里手写 k / M。
- * 分隔号 `·` 与上下文更新折痕那一行同一手:拼在代码里,不进字典 —— 它是**排版**,
- * 不是一句要翻译的话。
+ * 分隔号 `·` 是排版:拼在代码里,不进字典 —— 它不是一句要翻译的话。
  */
 export function completedLabel(t: TFn, marker: CompactMarker): string {
   const parts = [t('chat.compactDone', { n: marker.compactedMessageCount })]

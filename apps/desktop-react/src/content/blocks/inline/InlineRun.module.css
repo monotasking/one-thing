@@ -12,13 +12,52 @@
 }
 
 /*
- * 链接:看得出是链接,但本批不是 `<a>`(点击要经宿主开外链,壳里还没有那个面)。
- * 所以它不给 cursor: pointer —— 不许诺一个此刻做不到的动作。
+ * 链接:看得出是链接,但它不是 `<a>` —— 点了要经宿主开(`InlineLink`),
+ * 画成 `<a href>` 会把整个应用导航走。2026-11-24 起 http(s) / mailto 真的可点
+ * (点击 / 右键两种开法),所以那一形是 `<button>`、指针由 `ButtonBase` 给;
+ * 别的 scheme 仍画成这同一段字,只是不可点。
+ *
+ * `display: inline` 不让 `<button>` 自带的 inline-block 把一条长链接锁成
+ * 不可断行的一整块 —— 这一格长在 `pre-wrap` 的行内流里,排版要与一段字同形。
  */
 .link {
+  display: inline;
   color: var(--accent-deep);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  /* 2026-11-24:链接不再画下划线 —— 它是一枚有图标、有悬停回应的词,
+     而不是一段被划了线的字。 */
+  text-decoration: none;
+  font-weight: 500;
+  /* 负 margin 吃掉内边距:悬停那层底不推动正文,静止时宽度也与普通文字一致。 */
+  padding: 0 0.2em;
+  margin: 0 -0.2em;
+  border-radius: 4px;
+  transition: background var(--dur) var(--ease);
+}
+
+.link:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/*
+ * 打不开的 scheme(`javascript:` 等):同一段字,但没有「可点」的回应 ——
+ * 悬停不铺底,指针也不是 pointer。它仍画成链接的样子,只是诚实地按不动。
+ */
+.linkOff:hover {
+  background: none;
+}
+
+/*
+ * 链接名字前面那枚图标(2026-11-24;2026-11-25 改成 1em 与文字同大)。
+ * `vertical-align: -0.14em` 让 1em 高的图标中心落在文字的 x-height 中心;
+ * 与命令 token 同一档。`-0.236em` 是旧值,在 20px 的标题里会把图标压下去约 2px。
+ */
+.linkIcon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.25em;
+  vertical-align: -0.14em;
+  opacity: 0.72;
 }
 
 .citation {
@@ -83,6 +122,21 @@
 }
 
 /* 图形字:1em 见方,跟着字走;它是装饰,颜色比字浅一档。 */
+/*
+ * 行内图本体(2026-11-27 起真的画图,不再是芯片)。
+ *
+ * 自然尺寸、宽度封顶正文宽 —— README 那种徽章是 20px 上下的小图,按自然尺寸排,
+ * 不会把行高顶起来;一张截图大小的行内图则按纸面宽收住。`vertical-align: middle`
+ * 让它落在那一行字的中线上,而不是把行底撑下去。
+ */
+.inlineImage {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-1);
+}
+
 .imageGlyph {
   width: 1em;
   height: 1em;
@@ -90,4 +144,19 @@
   flex: none;
   /* inline-flex 的基线对齐会把 svg 顶上去一点,这一下把它按回字的腰线上。 */
   align-self: center;
+}
+
+/*
+ * 流式正文里新长出来的一个词(2026-11-28,正本 `docs/streaming-text-2026-11.md`)。
+ *
+ * 只挂在这一格里,而且是**临时**的:动画播完 `StreamingReveal` 就把 class 摘掉,
+ * 所以这条规则不存在「已经播过的词在重渲染时又播一遍」那种状态。`both` 让起点
+ * 那一帧真的停在 `opacity: 0`(不然某些浏览器会在第一帧先画一版不透明的字再闪)。
+ *
+ * 时长与曲线是 token:标准档 700ms,ChatGPT 桌面端的 `--animation-duration-streaming-text`
+ * 同值;动效档「无」下 `--dur-streaming-text` 归 0,于是这一格**瞬到**,没有第二种
+ * 分支要写。关键帧唯一产地 `styles/motion.css` 的 `--kf-word-in`。
+ */
+.word {
+  animation: var(--kf-word-in) var(--dur-streaming-text) var(--ease-streaming-text) both;
 }

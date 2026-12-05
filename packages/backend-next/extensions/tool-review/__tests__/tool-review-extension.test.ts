@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs'
+import { promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
@@ -6,7 +6,9 @@ import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { defineExtension } from '@onething/backend-next/extension'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { toolCallExtension } from '../../tool-call/tool-call-extension.js'
-import { REVIEW_SYSTEM, parseVerdict, toolReviewExtension } from '../tool-review-extension.js'
+import { parseVerdict, toolReviewExtension } from '../tool-review-extension.js'
+
+const REVIEW_SYSTEM = readFileSync(new URL('../tool-review-system.md', import.meta.url), 'utf8').trimEnd()
 
 let world: World
 beforeEach(async () => {

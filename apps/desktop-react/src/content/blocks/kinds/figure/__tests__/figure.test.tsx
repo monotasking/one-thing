@@ -135,7 +135,7 @@ describe('图块上屏', () => {
   it('檐上三个动作:放大常显,下载 PNG 与查看源码收进 ⋯', async () => {
     drawFigure('mermaid', 'graph TD\nA-->B')
     await act(async () => undefined)
-    expect(screen.getByText('放大')).toBeTruthy()
+    expect(screen.getByLabelText('放大')).toBeTruthy()
     // frontActions:1 —— 另外两个不在檐上,要开 ⋯ 才有。
     expect(screen.queryByText('下载 PNG')).toBeNull()
     fireEvent.click(screen.getByLabelText('更多动作'))
@@ -146,7 +146,7 @@ describe('图块上屏', () => {
   it('放大开一个浮层,Esc 关掉', async () => {
     drawFigure('mermaid', 'graph TD\nA-->B')
     await act(async () => undefined)
-    fireEvent.click(screen.getByText('放大'))
+    fireEvent.click(screen.getByLabelText('放大'))
     await act(async () => undefined)
     expect(screen.getByTestId('block-zoom-scrim')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -164,7 +164,7 @@ describe('图块上屏', () => {
 
   it('还没渲好时点放大不开空浮层 —— 取件口取不到就什么都不做', () => {
     drawFigure('mermaid', 'graph TD\nA-->B')
-    fireEvent.click(screen.getByText('放大'))
+    fireEvent.click(screen.getByLabelText('放大'))
     expect(screen.queryByTestId('block-zoom-scrim')).toBeNull()
   })
 })

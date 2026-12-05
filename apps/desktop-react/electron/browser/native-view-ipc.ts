@@ -4,9 +4,11 @@
  * ## 为什么钉数从 1 变成 2,而且到此为止
  *
  * `transport:gate` 钉着「React 壳只许有一条手写 IPC」(今天是 `host:connection`)。
- * 这一条让它变成 2,基线文件那一行写明理由:**它是窗口系统的管道,不是数据面**
- * ——与 `host:connection` 同族。数据面(读 / 做 / 看)永远走 `POST /api/rpc`,
- * 浏览器的每一颗按钮也走那条路(`resources.do`),一条都不会落到这里。
+ * 这一条让它变成 2,基线文件那一行写明理由:**它是窗口系统的管道**
+ * ——与 `host:connection` 同族。后端的数据(读 / 做 / 看)仍然只走
+ * `POST /api/rpc`;这条通道上过的只有「视图自己答得出」的那一份:旧后端下浏览器
+ * 也走 RPC(与 AI 同一条路),新后端下主进程就是视图的家,人按的那些钮走
+ * `view-read` / `view-run`(U48 ⑤:不恢复通用资源系统)。
  *
  * 钉数**不再涨**(方案 §7 演练乙):帧上带 `viewId`,主进程按 id 路由;第二种原生
  * 视图(PDF 阅读器)复用同一条通道与同一只占位格,只是多几个 id。一条通道一个
@@ -14,11 +16,13 @@
  *
  * ## 为什么是 `on` 而不是 `handle`
  *
- * 这七个动词(B3-a 起;原来五个)**没有一个要回执**。`frame` 是每帧都在发的
- * (要回执就是每帧一次 Promise 往返);其余六条的答案是「屏幕上的事实」,而不是
- * 一个返回值 —— `occlude` 的回执就是那张 `snapshot` 推送,`find` 的回执就是那条
- * `find` 推送(而且一次查找会推**好几发**:Chromium 边扫边报,一个 Promise
- * 只接得住其中一发)。`handle` 会让每一发都背上一个没人读的 Promise。
+ * 九个动词里七个**不要回执**。`frame` 是每帧都在发的(要回执就是每帧一次
+ * Promise 往返);其余六个的答案是「屏幕上的事实」,而不是一个返回值 ——
+ * `occlude` 的回执就是那张 `snapshot` 推送,`find` 的回执就是那条 `find` 推送
+ * (而且一次查找会推**好几发**:Chromium 边扫边报,一个 Promise 只接得住其中
+ * 一发)。`view-read` / `view-run` 要回执,但回执是带 `requestId` 的
+ * `view-result` 推送,与 `snapshot` / `find` 同族 —— 一次读可能落空、一次做可能
+ * 晚回,`handle` 会把它压成一条没人读的 Promise。
  *
  * ## 载荷是不可信的
  *
@@ -35,7 +39,7 @@ export interface NativeViewIpcMain {
   removeAllListeners(channel: string): unknown
 }
 
-/** 七个动词各自的落点。装配方填。 */
+/** 九个动词各自的落点。装配方填。 */
 export interface NativeViewHandlers {
   frame(request: Extract<NativeViewRequest, { verb: 'frame' }>): void
   occlude(viewId: string): void
@@ -52,6 +56,9 @@ export interface NativeViewHandlers {
   /** 页内查找(B3-a)。判词在协议那两条上 —— 它是视图状态,不是数据面。 */
   find(request: Extract<NativeViewRequest, { verb: 'find' }>): void
   findStop(viewId: string): void
+  /** 视图自己的数据面(见协议那两条)。装配方不填 = 这台宿主没有这种视图。 */
+  viewRead?(request: Extract<NativeViewRequest, { verb: 'view-read' }>): void
+  viewRun?(request: Extract<NativeViewRequest, { verb: 'view-run' }>): void
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -155,9 +162,34 @@ export function parseNativeViewRequest(raw: unknown): NativeViewRequest | undefi
       const menu = parseAppMenuSpec(raw.menu)
       return menu ? { verb: 'keymap', chords, menu } : { verb: 'keymap', chords }
     }
+    case 'view-read': {
+      const requestId = requestIdOf(raw.requestId)
+      const viewId = nullableViewIdOf(raw.viewId)
+      if (!requestId || viewId === undefined || !memberNameOf(raw.name)) return undefined
+      return { verb: 'view-read', requestId, viewId, name: raw.name as string, ...(raw.query !== undefined ? { query: raw.query } : {}) }
+    }
+    case 'view-run': {
+      const requestId = requestIdOf(raw.requestId)
+      const viewId = nullableViewIdOf(raw.viewId)
+      if (!requestId || viewId === undefined || !memberNameOf(raw.op)) return undefined
+      return { verb: 'view-run', requestId, viewId, op: raw.op as string, ...(raw.params !== undefined ? { params: raw.params } : {}) }
+    }
     default:
       return undefined
   }
+}
+
+function requestIdOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : undefined
+}
+
+function nullableViewIdOf(value: unknown): string | null | undefined {
+  if (value === null || value === undefined) return null
+  return typeof value === 'string' && value.length <= 256 ? value : undefined
+}
+
+function memberNameOf(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128
 }
 
 function isRevision(value: unknown): value is number {
@@ -192,6 +224,8 @@ export function installNativeViewIpc(
       case 'keymap': handlers.keymap(request.chords, request.menu); return
       case 'find': handlers.find(request); return
       case 'findStop': handlers.findStop(request.viewId); return
+      case 'view-read': handlers.viewRead?.(request); return
+      case 'view-run': handlers.viewRun?.(request); return
     }
   }
   ipcMain.on(NATIVE_VIEW_CHANNEL, listener)

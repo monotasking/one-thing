@@ -10,7 +10,9 @@
  *     屏幕上一模一样、单测全绿(它量的是声明,不是排出来的盒),那 80px 却照样是
  *     拖拽把手,点红绿灯变成拖窗。所以这道门量的是**排出来的盒**。
  *  ② `no-drag` 只在 drag 元素**同一分支的子孙**上才生效。标签组一旦 portal 到
- *     body,那句声明还在、屏幕上一个像素都不差,拖拽当场破。
+ *     body,那句声明还在、屏幕上一个像素都不差,拖拽当场破。而 `no-drag` 的盒
+ *     按**未裁剪**的 border box 算:横滚容器里滚出去的格若逐格 no-drag,会把别的
+ *     header 一起扣掉 —— 所以这条门还量「每条 no-drag 盒都在自己的檐里」。
  *  ③ 组与组之间、红绿灯与右端动作组之外的空白**仍然要能拖窗**(设计原话)。
  *     顺手在带子上写一句 no-drag,这条带就再也拖不动了 —— 也看不出来。
  *
@@ -18,9 +20,12 @@
  *
  * **CDP 半边(缺省跑的这一半)**:真 Electron、真排版、真 computed style。
  *  · `.traffic` 排出来的盒 w>0 **且** h>0(判例 ①);
- *  · 每一组标签、每一条 tab、尾格动作组:computed `-webkit-app-region` = `no-drag`,
+ *  · 每一条 tab 的**生效值**是 `no-drag`(它自己不再声明,no-drag 归标签条视口),
  *    而且 `closest('[data-testid="topbar"]')` 非空(判例 ②。选择器用 testid 而不是
  *    `.bar` —— CSS Modules 的类名是哈希过的,`.bar` 在真机上根本不存在);
+ *    **每一条 no-drag 的盒还必须落在自己的檐里** —— Chromium 按未裁剪的 border box
+ *    收集再按文档顺序减,横滚出去的 tab 逐格 no-drag 会跨到隔壁 header 上,
+ *    把聊天顶栏一起扣掉(2026-11-28 的报障即此);
  *  · 组与组之间的空白、组右边到尾格之间的空白:那一点上**生效的**区域是 `drag`
  *    (判例 ③。`-webkit-app-region` 不继承,所以判据是「从这一点向上找到的第一个
  *    声明过它的祖先」——那正是 Chromium 算拖拽区的口径);
@@ -190,6 +195,14 @@ const TOPBAR_SHOT = `() => {
     width: Math.round(r.width), height: Math.round(r.height),
   })
   const region = (el) => getComputedStyle(el).getPropertyValue('-webkit-app-region').trim()
+  /* 这一点上生效的拖拽区:从元素往上找第一个声明过 app-region 的祖先(Chromium 的口径)。 */
+  const effective = (el) => {
+    for (let n = el; n; n = n.parentElement) {
+      const v = region(n)
+      if (v && v !== 'none') return v
+    }
+    return 'none'
+  }
   const bar = document.querySelector('[data-testid="topbar"]')
   const band = document.querySelector('[data-testid="topbar-tabs"]')
   const trailing = document.querySelector('[data-testid="topbar-trailing"]')
@@ -210,7 +223,9 @@ const TOPBAR_SHOT = `() => {
     const tabs = Array.from(g.querySelectorAll('[role="tab"]')).map((t) => ({
       text: (t.textContent || '').trim().slice(0, 24),
       box: round(t.getBoundingClientRect()),
-      region: region(t),
+      /* 生效值(条视口是 no-drag)与自己的值(不许再逐格声明)分开报。 */
+      region: effective(t),
+      ownRegion: region(t),
       inBar: Boolean(t.closest('[data-testid="topbar"]')),
       selected: t.getAttribute('aria-selected') === 'true',
     }))
@@ -222,6 +237,13 @@ const TOPBAR_SHOT = `() => {
       inBand: band.contains(g),
       leaf: slot ? round(slot.getBoundingClientRect()) : null,
       tabs,
+      /* 标签条自己的视口:2026-11-28 起它是檐上唯一的 no-drag 盒。 */
+      bar: (() => {
+        const el = g.querySelector('[data-look="soft"]')
+        if (!el) return null
+        const css = getComputedStyle(el)
+        return { box: round(el.getBoundingClientRect()), region: region(el), width: css.width, maxWidth: css.maxWidth }
+      })(),
       /* 这一组里 tab 右边那一截空白 —— 它必须**还能拖窗**。 */
       blankX: tabs.length
         ? Math.round((Math.max(...tabs.map((t) => t.box.right)) + g.getBoundingClientRect().right) / 2)
@@ -229,19 +251,42 @@ const TOPBAR_SHOT = `() => {
       tabsRight: tabs.length ? Math.max(...tabs.map((t) => t.box.right)) : null,
     }
   })
+  /*
+   * **no-drag 盒不许越出自己的 header**(2026-11-28 病根)。Chromium 按
+   * **未裁剪的 border box** 收集再按文档顺序减;横滚出去的 tab 若各自 no-drag,
+   * 它的盒会铺到隔壁 header 上,把聊天顶栏一起扣掉。判据:每条 no-drag 的盒
+   * 必须落在离它最近的那条檐里。
+   */
+  const noDragLeaks = []
+  for (const el of document.querySelectorAll('*')) {
+    if (region(el) !== 'no-drag') continue
+    const head = el.closest('[data-pane-chrome]') ?? el.closest('[data-testid="topbar"]')
+    if (!head) continue
+    const a = el.getBoundingClientRect()
+    const b = head.getBoundingClientRect()
+    if (a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) {
+      noDragLeaks.push({
+        cls: String(el.className).slice(0, 80),
+        box: round(a),
+        head: head.getAttribute('data-pane-chrome') || 'topbar',
+        headBox: round(b),
+      })
+    }
+  }
   return {
     bar: round(bar.getBoundingClientRect()),
     barRegion: region(bar),
     band: round(band.getBoundingClientRect()),
     bandRegion: region(band),
     traffic: traffic ? { box: round(traffic.getBoundingClientRect()), region: region(traffic) } : null,
+    noDragLeaks,
     shelfHead: shelfChrome
       ? {
           box: round(shelfChrome.getBoundingClientRect()),
           region: region(shelfChrome),
           padLeft: Math.round(parseFloat(getComputedStyle(shelfChrome).paddingLeft) || 0),
           lead: Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-traffic-w')) || 0),
-          tabRegions: Array.from(shelfChrome.querySelectorAll('[role="tab"], button')).map((el) => region(el)),
+          tabRegions: Array.from(shelfChrome.querySelectorAll('[role="tab"], button')).map((el) => effective(el)),
         }
       : null,
     trailing: trailing
@@ -434,6 +479,11 @@ async function main() {
     /* ── 场景 2:可点的每一件都 no-drag,而且都在带子里 ─────────────────── */
     scenario('每一件可点的都 no-drag,而且是拖拽带**同一分支的子孙**(portal 出去当场静默破)')
     assert(shot.groups.length > 0, '顶栏上画得出标签组', `(${shot.groups.length} 组)`)
+    assert(
+      shot.noDragLeaks.length === 0,
+      '每条 no-drag 的盒都落在自己的檐里(横滚出去的 tab 不把隔壁 header 扣掉)',
+      shot.noDragLeaks.length ? JSON.stringify(shot.noDragLeaks) : '(0 条越界)',
+    )
     for (const group of shot.groups) {
       /*
        * **组自己不许 no-drag**(施工时先写错过一次,这道门当场抓出来):组铺满
@@ -449,9 +499,31 @@ async function main() {
       for (const tab of group.tabs) {
         assert(
           tab.region === 'no-drag' && tab.inBar,
-          `  tab「${tab.text || '—'}」:no-drag 且在带子里`,
+          `  tab「${tab.text || '—'}」:生效值 no-drag 且在带子里`,
           `(region ${tab.region || '—'})`,
         )
+        /*
+         * **tab 自己不许再声明 no-drag**(2026-11-28)。逐格声明时,横滚到条外面的
+         * 格会带着未裁剪的盒跨到别的 header 上。no-drag 归条视口,tab 只吃它。
+         */
+        assert(
+          tab.ownRegion !== 'no-drag',
+          `  tab「${tab.text || '—'}」:自己不再声明 no-drag(归条视口)`,
+          `(own ${tab.ownRegion || 'none'})`,
+        )
+      }
+      assert(
+        group.bar !== null && group.bar.region === 'no-drag',
+        `组 ${group.id}:标签条视口本身是 no-drag`,
+        group.bar ? `(region ${group.bar.region} / ${group.bar.width} / max ${group.bar.maxWidth})` : '(条不在场)',
+      )
+      if (group.bar) {
+        const inside =
+          group.bar.box.left >= group.box.left - 1 &&
+          group.bar.box.right <= group.box.right + 1 &&
+          group.bar.box.top >= group.box.top - 1 &&
+          group.bar.box.bottom <= group.box.bottom + 1
+        assert(inside, `组 ${group.id}:标签条视口不出这条檐`, `(bar ${JSON.stringify(group.bar.box)} / 组 ${JSON.stringify(group.box)})`)
       }
     }
     /*

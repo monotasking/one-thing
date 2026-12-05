@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, CSSProperties } from 'react'
 import { initialOf } from '../projection'
-import { providerIconOf } from '../provider-icons'
+import { providerBrandColorOf, providerIconOf } from '../provider-icons'
 import s from './ProviderGlyph.module.css'
 
 /**
@@ -32,6 +32,7 @@ export function ProviderGlyph({
   custom = false,
   size = 'sm',
   className,
+  style: styleProp,
   ...rest
 }: {
   /** 家族 id —— 查图标表用的键。 */
@@ -43,6 +44,7 @@ export function ProviderGlyph({
   size?: 'sm' | 'md'
 } & Omit<ComponentPropsWithRef<'span'>, 'children'>) {
   const icon = providerIconOf(familyId)
+  const brand = providerBrandColorOf(familyId)
   return (
     <span
       {...rest}
@@ -50,6 +52,7 @@ export function ProviderGlyph({
         .filter(Boolean)
         .join(' ')}
       aria-hidden="true"
+      style={{ ...styleProp, ...(brand ? { color: brand } : {}) }}
       // 「这一枚此刻画的是图标还是首字母」—— 给门与单测的稳定判据
       // (CSS Modules 的类名构建后是哈希,而这是一格事实,不是一层皮)。
       data-glyph={icon ? 'icon' : 'initial'}

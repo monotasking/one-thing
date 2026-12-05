@@ -158,7 +158,7 @@ describe('diff 定稿形', () => {
 
   it('动作只有一个:复制原始 diff 文本', () => {
     draw(parsed())
-    expect(screen.getByText('复制源码')).toBeTruthy()
+    expect(screen.getByLabelText('复制源码')).toBeTruthy()
   })
 })
 

@@ -1,4 +1,4 @@
-/* 聊天区 = 滚动列 + 钉在它右缘的钢琴键目录。position: relative 是 TOC 与跟随丸的参考系。
+/* 聊天区 = 滚动列 + 落点高亮/跟随丸。position: relative 是它们的参考系。
  *
  * 09-05(§5.6):输入框绝对定位之后它不再占一格 flex,所以这一格**铺满整个宿主**
  * —— 正文因此可以从玻璃底下流过。「不要贴着输入框」那件事由滚动容器自己的
@@ -79,6 +79,65 @@
   pointer-events: none;
 }
 
+.composerDock[data-composer-empty] {
+  bottom: var(--composer-empty-bottom);
+}
+
+/*
+ * **打开这一屏不算一次动画**:过渡只有在 `data-composer-animate` 挂上之后才开。
+ * 那一格由会话叶在「这一屏的空 / 满已经确定」之后再等两帧写下(判词在
+ * `content/kinds/session.tsx`)—— 冷载答上来那一拍的位置变化因此是直切,
+ * 之后发送 / 收到 / 清空才是那段「从中间落回底边」的位移。
+ *
+ * 两档都用 `bottom` 而不是 transform:`bottom` 动的是**盒子的底边**,所以停在
+ * 中间时抽屉往上长、输入框本体不动 —— 那正是「输入框在中间」的意思。
+ * 位移时长吃动效档(none 下当场落位)。
+ */
+.composerDock[data-composer-animate] {
+  transition: bottom var(--dur-composer-travel) var(--ease);
+}
+
 .composerDock > * {
   pointer-events: auto;
+}
+
+/* 角色只是画:手压在输入框上沿,但不许吃掉一次点击。 */
+.composerDock > [data-composer-companion] {
+  pointer-events: none;
+}
+
+/*
+ * ── 空舞台背后的那团光(2026-11-24)──────────────────────────────────────
+ * 输入框浮在叶子中间时,背后有一层极淡的强调色光晕 —— 它把输入框与那只角色
+ * 圈成同一块「舞台」,而不是两个漂在空白里的东西。消息一出现它就淡出;它自己
+ * 永远在 dock 的 stacking context 里排在内容后面,不吃事件、不改几何。
+ * 高度读的是「角色 + 输入框静止部分」两格实高,所以抽屉开合时那团光跟着长。
+ */
+.composerDock::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sp-6) * -1);
+  width: min(calc(100% - var(--sp-8)), calc(var(--pr-col) + var(--sp-8)));
+  height: calc(
+    var(--composer-h) + min(var(--composer-companion-h), calc(var(--center-h, 0px) * 0.36)) + var(--sp-7)
+  );
+  transform: translateX(-50%);
+  border-radius: var(--r-modal);
+  background: radial-gradient(
+    ellipse at 50% 72%,
+    color-mix(in srgb, var(--accent) 12%, transparent),
+    transparent 70%
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.composerDock[data-composer-empty]::before {
+  opacity: 1;
+}
+
+.composerDock[data-composer-animate]::before {
+  transition: opacity var(--dur) var(--ease);
 }

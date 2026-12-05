@@ -1,26 +1,22 @@
 import { useCallback, useRef } from 'react'
 import type { CSSProperties } from 'react'
-import { Unlink, X } from '../../components/icons'
+import { Unlink } from '../../components/icons'
 import { useT } from '../../i18n'
 import { IconButton } from '../../ui/IconButton'
 import { Splitter } from '../../ui/Splitter'
-import { Tooltip } from '../../ui/Tooltip'
 import { ContentSlot } from '../../workbench/PaneLeaf'
-import { canClosePairSide, closePairSide, unpairTab } from '../../workbench/drop-commit'
+import { unpairTab } from '../../workbench/drop-commit'
 import { contentKindOf, refId, registerContentKind, residencyLevelOf } from '../../workbench/kinds'
 import {
   PAIR_RATIO_DEFAULT,
   PAIR_RATIO_MAX,
   PAIR_RATIO_MIN,
-  regionOfLeafIn,
   useWorkbenchStore,
 } from '../../workbench/store'
 import { leavesOf } from '../../workbench/tree'
 import { useLiveTitleStore } from '../../stage/live-title'
-import { useHomeDir } from '../../data/home-dir'
 import { titleTipText } from '../model/title-tip'
-import { renderTitleTip } from '../title-tip'
-import { PAIR_KIND, pairPartsOf, pairRefOf } from './pair-ref'
+import { PAIR_JOIN, PAIR_KIND, pairPartsOf, pairRefOf } from './pair-ref'
 import type { LiveTitle } from '../../stage/live-title'
 import type { ContentKind, ContentRef } from '../../workbench/kinds'
 import type { PaneNode } from '../../workbench/tree'
@@ -67,23 +63,17 @@ import s from './pair.module.css'
  *    自己说(查看器的「正在读取…」、聊天区的空态)。它唯一自己的一格是
  *    **拆不出两格**(手改过的档案里那个 key 拆不出合法的 ref):画一句注,
  *    而不是一块空白 —— 空白说不出任何事实。
- * ③ UI 交互状态:格头上那颗 ✕ 与缝中点那颗「拆开」把手都随 `ui/IconButton`
- *    (rest/hover/focus/active 全套);分隔杆随 `ui/Splitter`(含它的键盘档:
- *    ←/→ 5% 一步、Home/End、↵ 回默认);两格的身子各自的交互状态归各自。
+ * ③ UI 交互状态:缝中点那颗「拆开」把手随 `ui/IconButton`(rest/hover/focus/
+ *    active 全套);分隔杆随 `ui/Splitter`(含它的键盘档:←/→ 5% 一步、
+ *    Home/End、↵ 回默认);两格的身子各自的交互状态归各自。
  *
- * ── W7-t / B7:格头那颗钮从「拆开」换成 ✕ ────────────────────────────────
- * 设计 §6 写着「关格头上的 ✕ 只关这一格,另一格变回一格标签」,而 W6-a 落地时
- * 格头上画的是**两颗一模一样的「拆开」** —— 同一件事画两遍,而「只关这一格」
- * 这件真正属于格头的事一处都没有。所以:
- *  · 格头 = 身份 + **关这一格**(与叶檐那条「头部檐只放身份与关闭」逐字同一条判例);
- *  · 拆开退到**右键菜单**与**缝中点那一颗小把手** —— 它作用在整格标签上,
- *    本来就不属于任何一格的格头。
- * 三条路(菜单 / 把手 / ✕)各自只有一个产地:前两条是 `drop-commit.unpairTab`,
- * 第三条是 `drop-commit.closePairSide`。
+ * ── 2026-11-17:两半不再有自己的格头 ────────────────────────────────────
+ * 用户要求 title / header 回到**正常的 header**(那一格标签的标签条),不要在
+ * 主区域的聊天区里再各建一条格头。所以 `PairSide` 从「28px 格头 + 身」收成
+ * 「身」:名字由整格标签的标题说(两半的名字都在 `<PanelVisibility>` 走的那条
+ * 正常檐上),关 / 拆也不在格内画钮 —— 拆开仍在右键菜单与缝中点那颗小把手上
+ * (`drop-commit.unpairTab`,唯一产地)。
  */
-
-/** 两格标题中间那个记号(设计 §6:`A ⫽ B`)。 */
-const JOIN = ' ⫽ '
 
 /** 一格的身份两半合一 —— 与 `workbench/LeafStrip.tabSpecOf` 逐字同一条:活的盖静的。 */
 function titleOfPart(part: ContentRef, titles: Record<string, LiveTitle>): LiveTitle {
@@ -102,7 +92,7 @@ function liveTitles(): Record<string, LiveTitle> {
 }
 
 /**
- * 这一格 tab 此刻坐在哪(叶 + 叶内下标)。格头上那颗「拆开」要它 ——
+ * 这一格 tab 此刻坐在哪(叶 + 叶内下标)。缝中点那颗「拆开」要它 ——
  * 而它是**动作发起时**的一次查询,不是要渲染的值,所以走 `getState()`。
  */
 function seatOfPair(regions: Readonly<Record<string, PaneNode>>, id: string):
@@ -140,38 +130,6 @@ function PairPane({ contentRef }: { contentRef: ContentRef }) {
     if (seat) unpairTab(seat.leafId, seat.index)
   }, [id])
 
-  /**
-   * **关掉其中一格**(W7-t / B7)。与 `unpair` 逐字同一条:动作现查一次坐标,
-   * 判据本体在 `drop-commit.closePairSide`(它问 `beforeClose`、原位换 ref、
-   * 丢实例、送焦点,一处产地)。
-   */
-  const closeSide = useCallback((side: 'left' | 'right') => {
-    const seat = seatOfPair(useWorkbenchStore.getState().regions, id)
-    if (seat) closePairSide(seat.leafId, seat.index, side)
-  }, [id])
-
-  /*
-   * **哪一格的 ✕ 画得出来**(W7-t / B7)。判据整件在 `canClosePairSide`
-   * (它把问题拆成「拆开之后这一格关得掉吗」交给 `canDetachTab`)—— 关不掉就
-   * **不画**,与 `ui/Tabs` 那颗 ✕ 逐字同一条:一颗按不动的 ✕ 与「按了没反应」
-   * 在屏幕上是同一件事。
-   *
-   * 订的是**两个布尔**,不是整张 `regions`:别处任何一棵树动一下都会让这一格
-   * 重渲的话,代价与「这两颗钮画不画」完全无关(与 `PaneLeaf` 那句
-   * `regionOfLeafIn` 只选一个字符串同一条判据)。
-   */
-  const closable = useWorkbenchStore((st) => {
-    const seat = seatOfPair(st.regions, id)
-    if (!seat) return 0
-    const region = regionOfLeafIn(st.regions, seat.leafId)
-    const tree = st.regions[region ?? '']
-    if (!tree) return 0
-    return (
-      (canClosePairSide(tree, seat.leafId, seat.index, 'left', region) ? 1 : 0)
-      | (canClosePairSide(tree, seat.leafId, seat.index, 'right', region) ? 2 : 0)
-    )
-  })
-
   if (!parts) {
     // 拆不出两格合法的 ref —— 画一句注,不画一块空白(见组件头状态表 ②)。
     return <p className={s.head}>{tr('workbench.pairBroken')}</p>
@@ -185,13 +143,7 @@ function PairPane({ contentRef }: { contentRef: ContentRef }) {
       /* 比例进一格**无单位**自定义属性,列宽由样式表按它算(判词在样式表头)。 */
       style={{ '--pair-split': `${ratio}` } as CSSProperties}
     >
-      <PairSide
-        part={parts[0]}
-        titles={titles}
-        side="left"
-        closable={(closable & 1) !== 0}
-        onClose={closeSide}
-      />
+      <PairSide part={parts[0]} titles={titles} side="left" />
       <div className={s.seam}>
         <Splitter
           containerRef={boxRef}
@@ -222,62 +174,33 @@ function PairPane({ contentRef }: { contentRef: ContentRef }) {
           onClick={unpair}
         />
       </div>
-      <PairSide
-        part={parts[1]}
-        titles={titles}
-        side="right"
-        closable={(closable & 2) !== 0}
-        onClose={closeSide}
-      />
+      <PairSide part={parts[1]} titles={titles} side="right" />
     </div>
   )
 }
 
 /**
- * 一格。格头(名 + 拆开)+ 身(一格槽)。
+ * 一格。**没有自己的格头**:两半的名字留在整格标签的 header 上(用户 2026-11-17
+ * 「title / header 应该放在正常的 header,而不是在主区域聊天区里各自再创建
+ * 一个 header」)。这一层只交出**身体**与一格可读的 region 名。
  *
- * **它是一格有名字的 region**(a11y 规范:格头那条不是 tablist,所以这一格要
- * 自己说得出「这块地是什么」)—— 名字就是这一格内容的名字,读屏软件因此念得出
+ * 它仍是一格有名字的 region(a11y 规范:这不是 tablist,所以这一格要自己说得出
+ * 「这块地是什么」)—— 名字就是这一格内容的名字,读屏软件因此念得出
  * 「文件 engine.ts,区域」。
  */
 function PairSide({
   part,
   titles,
   side,
-  closable,
-  onClose,
 }: {
   part: ContentRef
   titles: Record<string, LiveTitle>
   side: 'left' | 'right'
-  /** 这一格关得掉吗。关不掉就**不画** ✕(判词在 `PairPane` 的 `closable` 上)。 */
-  closable: boolean
-  onClose: (side: 'left' | 'right') => void
 }) {
-  const tr = useT()
-  // 家目录在组件顶层取一次(判词在 `data/home-dir`)。
-  const home = useHomeDir()
   const title = titleOfPart(part, titles)
   const id = refId(part)
   return (
     <section className={s.pane} aria-label={title.text} data-pair-side={side}>
-      <div className={s.head} data-pair-head={id}>
-        {/* 截断的名字必须说得出全名(禁令区那条)。路径形由产地自述,格头
-          * 这一侧只读表(09-13,判词在 `content/model/title-tip.ts`)。 */}
-        <Tooltip content={renderTitleTip(title.tip, home) ?? title.text}>
-          <span className={s.name}>{title.text}</span>
-        </Tooltip>
-        {/* 格头 = **身份 + 关这一格**(设计 §6;判词在组件头状态表 ③)。 */}
-        {closable && (
-          <IconButton
-            icon={X}
-            size="xs"
-            label={tr('workbench.closePairSide', { name: title.text })}
-            testId={`pair-close:${id}`}
-            onClick={() => onClose(side)}
-          />
-        )}
-      </div>
       {/* 身 = 一格槽。这一格内容的身子由 `workbench/content-slots` 挂进来。 */}
       <div className={s.body}>
         <ContentSlot id={id} />
@@ -328,7 +251,7 @@ export const pairContentKind: ContentKind = {
     const a = titleOfPart(parts[0], titles)
     const b = titleOfPart(parts[1], titles)
     return {
-      text: `${a.text}${JOIN}${b.text}`,
+      text: `${a.text}${PAIR_JOIN}${b.text}`,
       dirty: a.dirty === true || b.dirty === true,
       /*
        * 提示给两条全名(标签上那格窄,而 260px 装不下两个长名字)。
@@ -336,7 +259,7 @@ export const pairContentKind: ContentKind = {
        * 「两个名字连成的一句话」,不再是一条路径 —— 所以它照旧交字符串,
        * 而两半各自的路径形在**格头**那一侧才画得出来。
        */
-      tip: `${titleTipText(a.tip) ?? a.text}${JOIN}${titleTipText(b.tip) ?? b.text}`,
+      tip: `${titleTipText(a.tip) ?? a.text}${PAIR_JOIN}${titleTipText(b.tip) ?? b.text}`,
     }
   },
   /**

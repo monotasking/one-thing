@@ -1,6 +1,7 @@
 import type { FilesBackend } from './files-backend'
 import { HomePathError } from './files-backend'
 import { filesPort } from './files-port'
+import { readPictureViaMarkdownRpc } from './legacy-picture-source'
 
 /**
  * **「目录」瓦与查看器的旧后端那一套**(S4-d 从 `files-source.ts` / `viewer-source.ts` / `file-peek-source.ts` /
@@ -10,7 +11,11 @@ import { filesPort } from './files-port'
  *  · 「后端说 `success:false`」是**失败**而不是空目录 / 空详情 —— 回一张空表会把「没权限」画成「这里什么都没有」;
  *  · `~` 由后端的 `stat` 展开(它认识 `~` 并在 `path` 上回真路径),`listDirectory` 不认识它;
  *  · 家目录读 `GET /api/capabilities` 的 `homeDir`(不可信的客户端拿到 `null`,于是浏览器壳一个字都不缩)。
- * 改名、订目录变化、由后端读图这三格没有:旧端口从来没开过那几条(理由在 `files-port.ts` 文件头)。
+ * 改名、订目录变化这两格没有:旧端口从来没开过那两条(理由在 `files-port.ts` 文件头)。
+ *
+ * **读图这一格 2026-11-27 补上了**(见 `legacy-picture-source.ts`):`files` 域只读文本,
+ * 但 markdown 域的 `resolveAsset` 本来就能把本机图片读成 data URL —— 借它顶上,
+ * `file://` 在 dev / 浏览器壳里取不到的问题因此对**查看器与 markdown 图**同时消失。
  */
 export const legacyFilesBackend: FilesBackend = {
   listDir: async (path) => {
@@ -45,6 +50,12 @@ export const legacyFilesBackend: FilesBackend = {
     const caps = await client.capabilities()
     return caps.homeDir ?? null
   },
+
+  /**
+   * 一张图的 `src` —— 旧后端经 markdown 域的 `resolveAsset` 读成 data URL
+   * (判词与失败形状在 `legacy-picture-source.ts`)。`null` = 不成,退回 `file://`。
+   */
+  pictureSource: readPictureViaMarkdownRpc,
 
   readText: async (path, maxBytes) => {
     const port = await filesPort()

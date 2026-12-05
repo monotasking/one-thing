@@ -37,6 +37,22 @@
   overscroll-behavior: contain;
 }
 
+.modes {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.pane[hidden] {
+  display: none;
+}
+
 .lead {
   margin: 0;
   font-size: var(--fs-meta);

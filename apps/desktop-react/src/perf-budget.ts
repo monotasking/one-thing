@@ -18,7 +18,7 @@
  *    「整棵消息树换一份」:上一条的树要拆、新的一条要解析 markdown 再排版,
  *    与①「几百张卡首屏」同属一次性重交互,但比它重一档。所以它不套
  *    `interactionP95Ms`(那是切 tab 那种一天几十次的往复动作),自己一格。
- *    读数:批 A 修完(clamp-measurer 共享 RO / useChatToc 合帧 / assemble 按身份章
+ *    读数:批 A 修完(clamp-measurer 共享 RO / 落点合帧 / assemble 按身份章
  *    LRU)在打包版上连跑 4 次 `gate-perf.mjs`,p95 291/341/299/273ms —— 抖动带本身
  *    有约 70ms 宽,是这台机器上后台进程与 GC 的噪声,不是产品代码的确定性行为
  *    (下面 `sessionSwitchForcedLayouts` 才是)。锚点取 4 次里的**最大值** 341,

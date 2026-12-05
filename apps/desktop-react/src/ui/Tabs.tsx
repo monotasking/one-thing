@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { resolveIcon, X } from '../components/icons'
 import { FrameCoalescer } from './frame-coalescer'
@@ -30,9 +30,36 @@ import s from './Tabs.module.css'
  */
 export interface TabSpec {
   id: string
+  /**
+   * 屏幕上那句话。**空串 = 这一格还没有名字**:会话的标题由第一条消息之后才生成,
+   * 在那之前 `ContentKind.title` 给的正是空串。`soft` 档把这一格收成 0 宽、图标
+   * 也不画(其余标签因此整体前移),名字到了再长回一格名字的宽 —— 判词在
+   * `Tabs.module.css` 的 `data-tab-untitled` 那一段。别的档照旧只画空名字。
+   */
   label: string
+  /**
+   * **title 前面那一段**(2026-11-26:标签条上的 title 画成面包屑,项目 + 标题)。
+   *
+   * 今天唯一的产地是会话的项目名(工作目录末段),由内容自述(`ContentKind.tabCrumb`)
+   * 与活标题(`LiveTitle.crumb`)两条路交上来 —— `ui/Tabs` 不认识「项目」,只把这段
+   * 画在 `label` 前面、用一条 `/` 隔开。缺席 = 不分段(聊天会话、别的种类)。
+   */
+  crumb?: string
   /** lucide 图标名,与 items 表同一套字符串 */
   icon?: string
+  /**
+   * **图标节点**(2026-11-25)。文件类型字标不是一只 lucide 名字,而是一块
+   * 带官方色的方章(`content/FileGlyph`)。给这一格就不看 `icon` ——
+   * `ui/Tabs` 只负责放节点,不认识它是哪一门语言。
+   */
+  iconNode?: ReactNode
+  /**
+   * **这一格的名字不截断**(2026-11-25)。文件标签要看见完整文件名;同名时
+   * 宿主给的是相对路径,但文件名那一段不能被省略号吃掉。
+   *
+   * 与 `wide` 同族:数据表驱动的一格事实,样式表只认 `data-tab-full`。
+   */
+  full?: boolean
   /**
    * **有没存的改动**(W1)。画一枚 `ui/StatusDot`(warn 档,`size="sm"`)——
    * 与查看器檐上从前那一颗**逐像素相同**(值就取自那一颗)。
@@ -72,7 +99,7 @@ export interface TabSpec {
    * 正交(一条 tab 可以同时是家、是活动的、是被悬停的)。
    *
    * `soft` 档(2026-10-09,正本 `docs/session-strip-2026-10.md`)里家就是**这条标签条的
-   * 身份**:不画图标、字重提一档、**没有底色**(选中 / 悬停都不画 —— 用户「顶栏的 title
+   * 身份**:不画图标、不加粗、**没有底色**(选中 / 悬停都不画 —— 用户「顶栏的 title
    * 不要有这个背景色」;它是名字,不是一格可选的标签)。
    *
    * 它与 `dirty` / `closable` 同族:**数据表驱动的一格事实**。判据由宿主
@@ -185,62 +212,13 @@ function clippedTabIds(bar: HTMLElement): string[] {
 }
 
 /**
- * **`soft` 档的超量:放不下的整格让出去,不横滚**(2026-10-09,正本
- * `docs/session-strip-2026-10.md` §1 第 6 条「放不下的收进⋯;选中格永远在条上」)。
- *
- * 选中格先占位,其余按条上次序一格一格往里放,放不下的那一格起全部让出去。
- * 让出去的那几格挂 `data-tab-out`(CSS 收成 `display: none`),
- * 名单原样交给宿主那颗 ⋯(`onOverflow`,与 `line` 档的「没露全」同一口)。
- *
- * 属性直接写在 DOM 上、不进 React 状态:那是一格纯排版事实,进状态就是「量 →
- * 重渲 → 再量」的一圈;React 不认识这一格属性,重渲也不会把它抹掉。
- * **条还没排出盒**(jsdom、隐藏的宿主)时一格都不让 —— 拿 0 宽算会把整条清空。
- */
-function fitSoftTabs(bar: HTMLElement, activeId: string | null): string[] {
-  const tabs = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]'))
-  /*
-   * **先读后写,一次都不交替**(2026-10-27,切会话时 588ms 长任务里这一族是热点:
-   * `getComputedStyle` / `offsetWidth` / `clientWidth` 读在写之后就会**强制同步布局**)。
-   * 所以顺序是:把三样要读的一次读完 → 再统一写。
-   */
-  const avail = bar.clientWidth
-  const gap = parseFloat(getComputedStyle(bar).columnGap) || 0
-  for (const el of tabs) el.removeAttribute('data-tab-out')
-  if (avail <= 0) return []
-  /*
-   * 量**每一格的实宽**而不是读 `--tab-w`:常规号每格恰好一样宽(算术与量出来逐字相同),
-   * 小号的宽随内容、选中格比别的宽 —— 一句算式两号通吃,不必分支。量之前先把上一轮
-   * 让出去的格放回来(`display: none` 的格量不出宽)。
-   */
-  const widths = tabs.map((el) => el.offsetWidth)
-  const active = tabs.findIndex((el) => el.dataset.tabId === activeId)
-  const keep = new Set<number>()
-  let used = active >= 0 ? widths[active] : 0
-  if (active >= 0) keep.add(active)
-  for (let i = 0; i < tabs.length; i += 1) {
-    if (i === active) continue
-    const next = used + (keep.size > 0 ? gap : 0) + widths[i]
-    if (next > avail + TAB_CLIP_EPSILON_PX) break
-    keep.add(i)
-    used = next
-  }
-  if (keep.size === 0 && tabs.length > 0) keep.add(0)
-  const out: string[] = []
-  for (const [i, el] of tabs.entries()) {
-    const gone = !keep.has(i)
-    el.toggleAttribute('data-tab-out', gone)
-    if (gone && el.dataset.tabId) out.push(el.dataset.tabId)
-  }
-  return out
-}
-
-/**
  * **这条 tab 条长什么样**(W3-b 裁定 1 立两档;2026-10-09 第二档换成 `soft`)。
  *
  *   `line`    规范画布那一档:扁平,活动态只换字色 + 底缘 2px accent 指示条。
  *             **缺省** —— 别处的分段条(设置页、面板内的小 tab)一个像素都不变。
- *   `soft`    标签是字,不是卡片:每格固定宽 `--tab-w`、在条里垂直居中;未选中
- *             只有淡墨,悬停一层浅底,选中再深一档的浅底 + 最深的墨;没有肩、
+ *   `soft`    标签是字,不是卡片:每格宽贴内容(`--tab-w-min`–`--tab-max-w`)、在
+ *             条里垂直居中、放不下就横滚;未选中只有淡墨,悬停一层浅底,选中再深
+ *             一档的浅底 + 最深的墨;没有肩、
  *             不与叶连体、没有分隔线。**拼贴台四个区域一律这一档**(顶栏组 /
  *             架子叶 / 浮窗叶 / 分屏叶)。它接替 W3-b 的 `joined`(浏览器式连体),
  *             理由与样子写在 `Tabs.module.css` 那一段的头上。
@@ -369,19 +347,15 @@ export function Tabs({
    * 而那会让它重渲、回调换身份、这条 effect 重跑:不挡就是一条自激的环。
    */
   const seen = useRef('')
-  /* 让位要读选中格,但不该为它重建观察器:放进一格 ref,量的时候现读。 */
-  const activeRef = useRef(activeId)
-  activeRef.current = activeId
   useEffect(() => {
     const el = bar.current
-    // `soft` 档没人接名单也得量:让位(不横滚)是这一档自己的排版,不是宿主的功能。
-    if (!el || (!onOverflow && look !== 'soft')) return
+    if (!el || !onOverflow) return
     const measure = () => {
-      const ids = look === 'soft' ? fitSoftTabs(el, activeRef.current) : clippedTabIds(el)
+      const ids = clippedTabIds(el)
       const key = ids.join('\u0000')
       if (key === seen.current) return
       seen.current = key
-      onOverflow?.({ ids, reveal })
+      onOverflow({ ids, reveal })
     }
     /*
      * **观察器回调只读不写;量到的东西在下一帧交出去**(09-10 立法,见
@@ -406,17 +380,7 @@ export function Tabs({
       el.removeEventListener('scroll', schedule)
       ro?.disconnect()
     }
-  }, [items, onOverflow, reveal, look])
-  /* 选中格换人:`soft` 档要重新让位(被顶出去的那一格可能正是新选中的)。 */
-  useEffect(() => {
-    const el = bar.current
-    if (!el || look !== 'soft') return
-    const ids = fitSoftTabs(el, activeId)
-    const key = ids.join('\u0000')
-    if (key === seen.current) return
-    seen.current = key
-    onOverflow?.({ ids, reveal })
-  }, [activeId, look, onOverflow, reveal])
+  }, [items, onOverflow, reveal])
   /*
    * **活动的那一格必须在视野里**(W3-b 真机读数:顶栏非焦点组被尾格夹到 216px,
    * 三格 tab 总宽 337,活动格排第三 —— `scrollLeft` 停在 0,活动格整颗裁在视野外,
@@ -429,6 +393,38 @@ export function Tabs({
     if (activeId === null) return
     tabElementIn(bar.current, activeId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [activeId])
+  /*
+   * **迟到的名字要动一下**(2026-11-26)。会话的标题由第一条消息之后才生成,在那之前
+   * `TabSpec.label` 是空串;那一格因此收成 0 宽(样式表按 `data-tab-untitled`
+   * 认,图标也不画)。标题到了,那一格从 0 长回一格名字的宽 —— 宽度本身由 CSS 的
+   * `min-width` / `max-width` 过渡走完,右边几格跟着一帧一帧右移。
+   *
+   * 这一句只管**名字自己**:从「刚才还是空串」变成「有字」的那一刻,给那一格挂一格
+   * `data-tab-appear`(纯视觉、不进 React 状态),样式表据此放一段淡入 + 从左侧
+   * 四像素滑进来的动画;`animationend` 一到就摘掉,下一次迟到还能再放一次。
+   *
+   * 量的是「上一次渲染时每一格叫什么」,不是 `activeId` / 选中态 —— 改名、换会话
+   * 都不该放这一段,只有「原本没有名字」那一格长出来才放。首挂载时没有「上一次」,
+   * 所以一格都不挂(打开这扇窗不是一次迟到的标题)。
+   */
+  const prevLabels = useRef(new Map<string, string>())
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const prev = prevLabels.current
+    const next = new Map<string, string>()
+    for (const tab of items) {
+      const was = prev.get(tab.id)
+      next.set(tab.id, tab.label)
+      // 只有「上一轮还是空串、这一轮有字」才放 —— 首挂载(was === undefined)不算。
+      if (was === undefined || was.trim() !== '' || tab.label.trim() === '') continue
+      const node = tabElementIn(el, tab.id)
+      if (!node) continue
+      node.setAttribute('data-tab-appear', '')
+      node.addEventListener('animationend', () => node.removeAttribute('data-tab-appear'), { once: true })
+    }
+    prevLabels.current = next
+  }, [items])
   return (
     <div
       ref={bar}
@@ -440,12 +436,17 @@ export function Tabs({
     >
       {items.map((tab) => {
         const Icon = tab.icon ? resolveIcon(tab.icon) : null
+        const hasIcon = tab.iconNode !== undefined || Icon !== null
         const on = tab.id === activeId
+        // **名字还没到**(会话标题由第一条消息之后才生成,在那之前 label 是空串)。
+        // 这一格收成 0 宽(图标也不画),其余的标签整体前移;名字到了再由样式表把它长开。
+        const untitled = tab.label.trim() === ''
         // 关不掉的那一条**不画 ✕**(不是画出来再禁灰:一颗按不动的 ✕ 与
         // 「按了没反应」在屏幕上是同一件事)。
         const closable = onClose && tab.closable !== false
         // 名字可以就地改:这一格自述 + 宿主接了那一口(两样缺一样,它就只是一格普通标签)。
-        const renamable = Boolean(tab.renamable && onTabRename)
+        // 还没有名字的那一格没有「原地改名字」可开(它 0 宽、没有可点的字)。
+        const renamable = Boolean(tab.renamable && onTabRename) && !untitled
         const tabEl = (
           /*
            * **tab 就是这一层**,不是里面那个按钮(A11y 线 · A2 的一处结构改动)。
@@ -484,12 +485,24 @@ export function Tabs({
              * 只在 `true` 时写:常规那一格的 DOM 与从前逐字相同。
              */
             data-tab-wide={tab.wide ? '' : undefined}
+            data-tab-full={tab.full ? '' : undefined}
+            /*
+             * **这一格有面包屑**(见 `TabSpec.crumb`)。样式表据此把整格宽度上限放开:
+             * 项目名要完整,不能再被 `--tab-max-w` 截掉;title 那一段自己仍封顶。
+             * 只在场时写:没有 crumb 的格 DOM 与从前逐字相同。
+             */
+            data-tab-crumbed={tab.crumb ? '' : undefined}
+            /*
+             * **这一格还没有名字**(见上面 `untitled`)。只在场时写:有名字那一格的
+             * DOM 与从前逐字相同。样式在 `Tabs.module.css` 的 `soft` 档那一段。
+             */
+            data-tab-untitled={untitled ? '' : undefined}
             /*
              * **这一格没有图标**(S4-b 笔 5:会话列表的「聊天 | 编程」两格只有字)。小号那一档「没选中只画图标」
              * 对它不成立 —— 收起名字就什么都不剩了,所以它的名字常显(样式表那一条按这一格认)。
              * 只在没图标时写:有图标的格 DOM 与从前逐字相同。
              */
-            data-tab-bare={Icon ? undefined : ''}
+            data-tab-bare={hasIcon ? undefined : ''}
             /*
              * **预览格那一档**(C2,见 `TabSpec.preview`)。只在场时写:普通那一格
              * 的 DOM 与从前逐字相同。皮肤(斜体)整件在 CSS 那一头,这里只声明档。
@@ -554,13 +567,36 @@ export function Tabs({
             }
           >
             <span className={s.main}>
-              {Icon && <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />}
+              {tab.iconNode !== undefined ? (
+                <span className={s.icon}>{tab.iconNode}</span>
+              ) : (
+                Icon && <Icon className={s.icon} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              {/*
+                **面包屑的前一段**(2026-11-26,见 `TabSpec.crumb`):项目名 + 一条
+                `/`。分隔符只给眼睛看(读屏软件念出来的是「项目名 标题」两段)。
+                `data-tab-crumb` 是门与用例的取件口,与 `data-tab-label` 同体例。
+              */}
+              {tab.crumb && (
+                <>
+                  <span className={s.crumb} data-tab-crumb="">
+                    {tab.crumb}
+                  </span>
+                  <span className={s.crumbSep} aria-hidden="true">
+                    /
+                  </span>
+                </>
+              )}
               {tab.tip ? (
                 <Tooltip content={tab.tip}>
-                  <span className={s.label}>{tab.label}</span>
+                  <span className={s.label} data-tab-label="">
+                    {tab.label}
+                  </span>
                 </Tooltip>
               ) : (
-                <span className={s.label}>{tab.label}</span>
+                <span className={s.label} data-tab-label="">
+                  {tab.label}
+                </span>
               )}
               {/*
                * 未保存丸**消费 `ui/StatusDot`**(与查看器檐上从前那一颗同一件、

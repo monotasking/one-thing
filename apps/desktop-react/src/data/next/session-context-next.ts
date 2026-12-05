@@ -10,7 +10,7 @@ import { useT, type TFn } from '../../i18n'
 import { backendHas } from '../../platform/backend-capabilities'
 import { extensionDisplayName } from '../extension-name'
 import { createQueryFamily, useQuery, type QueryFamily } from '../kernel'
-import type { ContextRow, ContextRules, ContextToolGroup, SessionContextBackend, SessionContextRead, SessionContextSlot, SessionContextView } from '../session-context'
+import type { ContextRow, ContextRules, ContextToolGroup, RequestPreviewRead, SessionContextBackend, SessionContextRead, SessionContextSlot, SessionContextView } from '../session-context'
 import type { ToolCatalog } from '../tool-catalog'
 import { nextEnvironments, type NextEnvironments, type NextStreamFeed } from './environment-next'
 import { contextUsedOfBudget } from './meter-next'
@@ -162,6 +162,7 @@ export function sessionContextViewOf(
 
 export class NextSessionContext implements SessionContextBackend {
   readonly facts: QueryFamily<NextContextFacts>
+  readonly previews: QueryFamily<string>
   readonly context: SessionContextSlot
   readonly deps: NextSessionContextDeps
   #offs: Array<() => void> | undefined
@@ -180,8 +181,13 @@ export class NextSessionContext implements SessionContextBackend {
       ])
       return { sources, budget, extensions, rules }
     })
+    this.previews = createQueryFamily<string>('next.requestPreview', async (ctx) => {
+      const session = await deps.session()
+      return (await session.queries.requestPreview({ sessionId: ctx.key })).text
+    })
     this.context = {
       useContext: (sessionId, active) => useNextSessionContext(this, sessionId, active),
+      useRequestPreview: (sessionId, active) => useNextRequestPreview(this, sessionId, active),
     }
   }
 
@@ -190,16 +196,22 @@ export class NextSessionContext implements SessionContextBackend {
     if (this.#offs) return
     const stream = this.deps.stream()
     const known = (sessionId: string) => this.facts.keys().includes(sessionId)
+    const previewed = (sessionId: string) => this.previews.keys().includes(sessionId)
     this.#offs = [
       stream.onSignal('session.environment-changed', (payload) => {
         const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
-        if (typeof sessionId === 'string' && known(sessionId)) this.facts.invalidate(sessionId)
+        if (typeof sessionId !== 'string') return
+        if (known(sessionId)) this.facts.invalidate(sessionId)
+        if (previewed(sessionId)) this.previews.invalidate(sessionId)
       }),
       stream.onRecord((sessionId, record) => {
         if (record.type === 'run/end' && known(sessionId)) this.facts.invalidate(sessionId)
+        if ((record.type === 'run/end' || record.type === 'tools/loaded') && previewed(sessionId)) this.previews.invalidate(sessionId)
       }),
       stream.onReady(({ first }) => {
-        if (!first) this.facts.invalidate()
+        if (first) return
+        this.facts.invalidate()
+        this.previews.invalidate()
       }),
     ]
   }
@@ -209,6 +221,7 @@ export class NextSessionContext implements SessionContextBackend {
     for (const off of this.#offs ?? []) off()
     this.#offs = undefined
     this.facts.reset()
+    this.previews.reset()
   }
 }
 
@@ -240,5 +253,20 @@ function useNextSessionContext(backend: NextSessionContext, sessionId: string, a
     phase: factsSnapshot.data ? 'ready' : factsSnapshot.error ? 'error' : 'initial',
     view,
     error: factsSnapshot.data ? undefined : factsSnapshot.error,
+  }
+}
+
+function useNextRequestPreview(backend: NextSessionContext, sessionId: string, active: boolean): RequestPreviewRead {
+  const preview = backend.previews.get(sessionId)
+  useEffect(() => {
+    if (!sessionId || !active) return
+    backend.listen()
+    void preview.ensure()
+  }, [backend, sessionId, active, preview])
+  const snapshot = useQuery(preview)
+  return {
+    phase: snapshot.data !== undefined ? 'ready' : snapshot.error ? 'error' : 'initial',
+    text: snapshot.data,
+    error: snapshot.data !== undefined ? undefined : snapshot.error,
   }
 }

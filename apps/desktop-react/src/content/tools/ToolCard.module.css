@@ -20,10 +20,26 @@
    * 圆角裁住,不会在两个角上戳出来。 */
   position: relative;
   border: 1px solid var(--line-1);
-  border-radius: var(--r-2);
+  border-radius: 12px;
   background: var(--surface-2);
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   overflow: hidden;
+  /* working group 完成态那一颗点 / 图标轨的绿。screenshot A 用的是 added 绿;
+   * 产品调色板没有 success 语义色,这一格只服务这一张卡。 */
+  --working-ok: color-mix(in srgb, var(--accent) 55%, var(--text-2));
+}
+
+.rowsOnly {
+  display: flex;
+  flex-direction: column;
+}
+
+.bare {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .list {
@@ -41,9 +57,12 @@
 .row {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  flex-wrap: nowrap;
+  gap: 9px;
   width: 100%;
-  padding: var(--sp-3) var(--sp-4);
+  min-width: 0;
+  overflow: hidden;
+  padding: 8px 12px;
   /* 行高固定:换挡(参数 → 执行 → 收场)时右端那一格从空变成读数,行不许长高。 */
   min-height: var(--tool-row-h);
   text-align: start;
@@ -70,13 +89,35 @@ button.row:not([aria-disabled]) {
   cursor: pointer;
 }
 
+/* 行的 hover 只作用在文字上,不铺整行/整卡底色。 */
 button.row:not([aria-disabled]):hover {
-  background: var(--st-hover);
+  background: transparent;
+}
+
+button.row:not([aria-disabled]):hover .toolName {
+  color: var(--accent);
+}
+
+/* working group 的头不是普通可悬停行:样例里它不铺 hover 底,只保留指针。
+ * 选择器要和上面那条 `button.row:not([aria-disabled]):hover` 同权甚至更高,
+ * 否则 hover 只盖住头行的 69px,组卡底部会留一条白边。 */
+button.row:not([aria-disabled]).head.workingHead:hover {
+  background: transparent;
 }
 
 /* 步与步之间一条发丝线,不留 gap;一步的卡里只有一行,所以线只在多步卡上画。 */
-.toolCard[data-multi] .list > .row {
+.toolCard[data-multi] .list > .row:not(:first-child) {
   border-top: 1px solid var(--line-1);
+}
+
+/* 有头行时,第一行上方需要一条头行/清单的分隔线;headerless 则只有卡片顶边。 */
+.toolCard:not([data-headerless]) .list > .row:first-child {
+  border-top: 1px solid var(--line-1);
+}
+
+/* 显式再说一次:headerless 的第一行只吃工具卡自己的顶边。 */
+.toolCard[data-headerless] > .list > .row:first-child {
+  border-top: 0;
 }
 
 /* 头行是卡的第一件,它上面没有东西可分隔。 */
@@ -92,9 +133,13 @@ button.row:not([aria-disabled]):hover {
 /* ── 一行的四格:图标 · 名 · 摘要 · 右端 ──────────────────────────────── */
 
 .toolIcon {
-  width: var(--fs-body);
-  height: var(--fs-body);
-  color: var(--text-2);
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border: 1px solid var(--line-1);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-3);
   flex: none;
   transition: color var(--dur) var(--ease);
 }
@@ -120,17 +165,35 @@ button.row:not([aria-disabled]):hover {
   transform: rotate(90deg);
 }
 
+.rowCaret {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-4);
+  transition: transform var(--dur) var(--ease);
+}
+
+.row[aria-expanded='true'] .rowCaret {
+  transform: rotate(90deg);
+}
+
+.rowCaret[data-disabled] {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .caret {
+  .caret,
+  .rowCaret {
     transition: none;
   }
 }
 
 .toolName {
-  font-family: var(--font-mono);
+  font-family: inherit;
   font-size: var(--fs-meta);
   color: var(--text-1);
   flex: none;
+  min-width: 0;
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -187,6 +250,7 @@ button.row:not([aria-disabled]):hover {
  * 活耗时 10Hz 在走,`9.9s → 10.0s` 这一下不许推邻格,更不许推整行。
  */
 .toolDuration {
+  margin-inline-start: auto;
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
   color: var(--text-4);
@@ -231,35 +295,204 @@ button.row:not([aria-disabled]):hover {
   opacity: 0.35;
 }
 
-/*
- * 底缘那条进度条(§6.2「工具报 ratio 时卡的底缘画一条 2px 进度条」,C2-b 填上)。
- *
- * ── 三条纪律 ──────────────────────────────────────────────────────────
- *  · **绝对定位,不占布局**:画不画都不动卡高(§6.5 第 2 条几何锁)。ratio 从无
- *    到有的那一帧,卡高一个像素都不变 —— 它不是第四处「换挡」。
- *  · **只有 width 在动**:合成器上的一格,不触发排版。过渡用 `--dur`(不是自定
- *    时长):进度条的走位与这台上别的「值在变」是同一种运动。
- *  · **不画恒为 0 的条**:没有 ratio 时整个节点不存在(判在 `ToolCard.tsx`)。
- *    底槽用 `--line-1` 而不是一个更显眼的面 —— 它是读数,不是组件。
+
+/* ── working group 头行 ───────────────────────────────────────────────
+ * 收起时的主标题是**当前在用的工具**,不是完成百分比。下面两行分别是目标/参数
+ * 与「已经出现过的步骤」轨;没有底部进度条 —— 工具总数在回合结束前不是已知事实。
  */
-.tbar {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: var(--tool-progress-h);
-  background: var(--line-1);
+.workingHead {
+  display: block;
+  padding: 16px 18px;
 }
 
-.tbarFill {
-  height: 100%;
-  background: var(--accent);
-  transition: width var(--dur) var(--ease-out);
+.headTop {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: 22px;
+  min-height: 22px;
+}
+
+.workingTitle {
+  --shimmer-rest: color-mix(in srgb, var(--text-3) 55%, var(--surface-2));
+  --shimmer-peak: var(--text-1);
+  --thinking-shimmer-tile: 8em;
+  position: relative;
+  display: inline-flex;
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  overflow: hidden;
+  font-size: var(--fs-body);
+  line-height: 22px;
+  font-weight: 620;
+}
+
+.workingTitleText {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+  transition: color var(--dur) var(--ease-out);
+}
+
+/*
+ * 硬切方案 B:实色字永远在下面;shimmer 只是同一格上的伪元素覆盖。
+ * 文字变化只改 textContent / data-shimmer-text,不新建第二颗字,也不改可见字。
+ */
+.workingTitle::after {
+  content: attr(data-shimmer-text);
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--shimmer-rest) 0 38%,
+    var(--shimmer-peak) 50%,
+    var(--shimmer-rest) 62% 100%
+  );
+  background-size: var(--thinking-shimmer-tile) 100%;
+  background-repeat: repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0;
+  transition: opacity .22s var(--ease-out);
+  pointer-events: none;
+}
+
+.workingTitle[data-shimmer]::after {
+  opacity: 1;
+  animation: var(--kf-thinking-shimmer) var(--dur-thinking-shimmer) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workingTitle::after {
+    background-image: none;
+    animation: none;
+  }
+}
+
+:root[data-motion-tier='none'] .workingTitle::after {
+  background-image: none;
+  animation: none;
+}
+
+.workingDetail {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  gap: 8px;
+  margin: 5px 0 0;
+  transition: color var(--dur) var(--ease-out);
+  font-size: var(--fs-meta);
+  line-height: 18px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summaryPart {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  line-height: 18px;
+  animation: summaryPop var(--dur) var(--ease-out);
+}
+
+@keyframes summaryPop {
+  from { opacity: .35; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.workingMeta {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 7px;
+  margin: 7px 0 0 16px;
+}
+
+.rail {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  gap: 5px;
+  flex: none;
+}
+
+.railIcon {
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border: 1px solid var(--line-1);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-4);
+  animation: railIn var(--dur) var(--ease-out);
+}
+
+@keyframes railIn {
+  from { opacity: 0; transform: scale(.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.railIcon[data-state='busy'] {
+  color: var(--accent);
+}
+
+.railIcon[data-state='bad'] {
+  color: var(--danger);
+}
+
+.railIcon[data-state='ok'] {
+  color: var(--working-ok);
+  border-color: color-mix(in srgb, var(--working-ok) 35%, transparent);
+}
+
+.counts {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  gap: 0;
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+
+.countChip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  gap: 3px;
+  line-height: 18px;
+  animation: countPop var(--dur) var(--ease-out);
+}
+
+@keyframes countPop {
+  from { opacity: .35; transform: translateY(1px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.countSep {
+  color: var(--text-4);
+  margin: 0 5px;
 }
 
 /* 动效档 none / 系统降级:值当场就位,不走过去(与卡高 FLIP 同一条降级判)。 */
 @media (prefers-reduced-motion: reduce) {
-  .tbarFill {
-    transition: none;
+  .summaryPart,
+  .countChip,
+  .railIcon {
+    animation: none;
   }
 }
 
@@ -373,4 +606,23 @@ button.row:not([aria-disabled]):hover {
 .footGone {
   opacity: var(--btn-disabled-o);
   cursor: default;
+}
+
+
+/* 行 hover 的文字变化放在最后,避免抢在 `.toolSummary` 基础规则前面被静态门读到。 */
+button.row:not([aria-disabled]):hover .toolSummary {
+  color: var(--text-1);
+}
+
+
+/* group 里的行不做进场淡入:样例里就是直接出现;避免流式切换时看起来在闪。 */
+.toolCard[data-headerless] .row[data-reveal='busy'] {
+  transition: none;
+  opacity: 1;
+}
+
+@starting-style {
+  .toolCard[data-headerless] .row[data-reveal='busy'] {
+    opacity: 1;
+  }
 }

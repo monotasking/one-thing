@@ -1,10 +1,12 @@
 export interface Clock {
   now(): number
+  monotonic(): number
   setTimeout(callback: () => void, ms: number): () => void
 }
 
 export const systemClock: Clock = {
   now: () => Date.now(),
+  monotonic: () => performance.now(),
   setTimeout: (callback, ms) => {
     const handle = setTimeout(callback, ms)
     return () => clearTimeout(handle)
@@ -22,6 +24,7 @@ export function createManualClock(start = 0): ManualClock {
   const timers = new Map<number, { at: number; callback: () => void }>()
   return {
     now: () => current,
+    monotonic: () => current,
     setTimeout: (callback, ms) => {
       const id = nextId++
       timers.set(id, { at: current + ms, callback })

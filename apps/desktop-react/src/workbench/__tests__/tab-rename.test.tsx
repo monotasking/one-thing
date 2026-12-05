@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Tabs } from '../../ui/Tabs'
@@ -174,5 +177,52 @@ describe('LeafStrip:点一下选中的名字 → 原地改名框', () => {
     input = openRename(container)
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(commit).not.toHaveBeenCalled()
+  })
+})
+
+describe('还没有名字的那一格:不标 renamable,也不开改名框', () => {
+  it('label 是空串 → 即便种类改得动、宿主也接了那一口,也不画可改名的标记', () => {
+    const { container } = render(
+      <Tabs
+        items={[{ id: 'a', label: '', home: true, renamable: true }]}
+        activeId="a"
+        look="soft"
+        onSelect={() => {}}
+        onTabRename={() => {}}
+        label="tabs"
+      />,
+    )
+    expect(container.querySelector('[data-tab-renamable]')).toBeNull()
+    expect(container.querySelector('[data-tab-untitled]')).not.toBeNull()
+  })
+})
+
+/**
+ * **原地改名:文字大小 / 位置不变**(2026-11-26 用户原话)。
+ *
+ * jsdom 不排版,所以这一条守的是**样式表源文本**那一半(照 `tabs-preview.test.tsx`
+ * 的先例);量矩形与抄字形那一半在 `LeafStrip.TabRename` 上,`data-tab-label` 是
+ * 它的取件口。
+ */
+describe('原地改名:输入框只替掉 title 那一段', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const css = readFileSync(path.join(here, '..', 'LeafStrip.module.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  )
+
+  it('输入框的内衬 / 边框归 0、底透明:文字的起点与静息标题同一处', () => {
+    const rule = /\.chrome \.renameInput\s*\{([^}]*)\}/.exec(css)
+    expect(rule).not.toBeNull()
+    expect(rule![1]).toContain('padding-inline: 0')
+    expect(rule![1]).toContain('border: 0')
+    expect(rule![1]).toContain('background: transparent')
+  })
+
+  it('只藏名字那一段与 ✕;面包屑的项目那一段留在原地', () => {
+    expect(css).toMatch(/\[data-tab-renaming\] \[data-tab-label\]/)
+    expect(css).toMatch(/\[data-tab-renaming\] \[data-tab-close\]/)
+    // 上一版那句「藏整格 tab 的所有孩子」必须不再存在。
+    expect(css).not.toMatch(/\[data-tab-renaming\]\s*>\s*\*/)
   })
 })

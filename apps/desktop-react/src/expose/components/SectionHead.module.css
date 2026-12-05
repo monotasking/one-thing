@@ -49,7 +49,7 @@
    */
   padding-inline: var(--sp-2);
   border-radius: var(--r-1);
-  /* 底交给列表薄膜(2026-10-27):这里自己铺一层不透明的面,就会把 z-index: 0 的膜挡掉。 */
+  /* 这里不铺底:09-04 「不透明」那条随粘顶一起撤了,行后面就是宿主面。 */
   font-size: var(--fs-meta);
   font-weight: 650;
   color: var(--text-3);
@@ -59,24 +59,6 @@
   cursor: default;
   transition: color var(--dur) var(--ease);
 }
-
-/*
- * 悬停:**标准薄膜**(--st-hover),与会话行 / 侧栏项同一张状态表。
- *
- * 09-04 用户报「group 的 hover 看不到几乎」。从前这里只提一档墨色
- * (--text-3 → --text-2),那是「组头不画背景」那半条禁令还在时的写法 ——
- * 一层薄膜在当时确实等于「一条会翻色的横带」。而同一天「让它不透明」的改判
- * (6378233d)之后节头本来就铺着宿主面,再吝惜这层膜,它就成了这块面里**唯一
- * 一种没有悬停反馈的可点区**:同一条列表里,行一扫就亮、节头扫过去像死的。
- *
- * 为什么是**加一层图层**而不是换 background-color:节头必须保持不透明
- * (行从它底下滚过不许透出来,那正是 6378233d 的病根),而 --st-hover 是一层
- * 半透明的墨 —— 直接拿它当底色会把宿主那一层顶掉。所以底色仍是
- * var(--surface-host)(见 .head),这里只往它上面叠一层 background-image:
- * 背景不参与排版,无位移原则一格不动,而膜的浓度仍是全壳那一格 token。
- * 代价照记:背景**图层**不可插值,所以膜是当场出现的(墨色那一档仍走 --dur)。
- */
-/* hover 由列表那块薄膜画(`SessionSidebar.module.css` 的 .hoverVeil)—— 它也会滑。 */
 
 /*
  * 键盘活动项:字色跟着抬一档。**环不在这里画** —— 它是载体 `active` 那一格
@@ -94,6 +76,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/*
+ * 悬停只提字色(**2026-11-28** 用户:「sessions 的 group 不要 hover,只文字有一个高亮效果」)。
+ *
+ * 从前底交给列表那块薄膜(`SessionSidebar.module.css` 的 `.hoverVeil`)—— 组头是
+ * 结构线,整行一层底读起来像「这一组被选中」;现在薄膜不再落在组头上(判据在
+ * `SessionSidebar.tsx` 的 `handlePointerOver`),这里只把**字**的墨色抬一档
+ * (箭头与动作组不跟着翻色),与会话行「指针压着它」的那一下同一个意思。
+ */
+.head:hover .label {
+  color: var(--text-2);
 }
 
 /*

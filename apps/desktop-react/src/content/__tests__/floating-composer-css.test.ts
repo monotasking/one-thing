@@ -41,7 +41,6 @@ const leaf = read('src/content/kinds/ChatLeaf.module.css')
 const chat = read('src/content/ChatStream.module.css')
 const composer = read('src/composer/components/Composer.module.css')
 const pill = read('src/content/FollowPill.module.css')
-const toc = read('src/toc/TocPanel.module.css')
 const tokens = read('src/styles/tokens.css')
 
 describe('① 输入框浮起来,聊天区铺满', () => {
@@ -93,7 +92,7 @@ describe('② 气口:正文与玻璃上缘之间那 40px', () => {
      * 而那一格等于什么由下面一条单独判。
      */
     expect(scroll).toMatch(/padding-block-end:\s*var\(--chat-bottom-inset\)/)
-    // scroll-padding 不继承,必须写在滚动容器自己身上,否则 TOC 跳转会停在玻璃底下。
+    // scroll-padding 不继承,必须写在滚动容器自己身上,否则跳转落点会停在玻璃底下。
     expect(scroll).toMatch(/scroll-padding-block-end:\s*var\(--chat-bottom-inset\)/)
     const leaf = read('src/content/kinds/ChatLeaf.module.css')
     expect(block(leaf, '.chatArea')).toMatch(
@@ -173,7 +172,7 @@ describe('③ 玻璃(拍点 ⑪ 磨砂)', () => {
   })
 })
 
-describe('④ 丸落在气口正中,TOC 键列避开玻璃', () => {
+describe('④ 丸落在气口正中', () => {
   it('丸的 bottom = 输入框实高 + 气口一半 − 丸高一半', () => {
     expect(block(pill, '.slot')).toMatch(
       /bottom:\s*calc\(var\(--composer-h\) \+ var\(--composer-gap\) \/ 2 - var\(--btn-sm\) \/ 2\)/,
@@ -185,9 +184,4 @@ describe('④ 丸落在气口正中,TOC 键列避开玻璃', () => {
     expect(block(pill, '.backing')).toMatch(/pointer-events:\s*auto/)
   })
 
-  it('键列居的是**露在外面那一段**的中,不是整个聊天区的中', () => {
-    expect(block(toc, '.rail')).toMatch(
-      /top:\s*calc\(50% - \(var\(--composer-h\) \+ var\(--composer-gap\)\) \/ 2\)/,
-    )
-  })
 })

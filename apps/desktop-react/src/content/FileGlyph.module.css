@@ -14,6 +14,9 @@
  * `shared-vocab-css` 那条门要抓的病;这里让名字说实话,而不是把两件事合并。
  */
 .ext {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: var(--files-glyph-slot);
   width: auto;
   padding: 0 var(--files-badge-pad-x);
@@ -23,10 +26,29 @@
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
+  /* 方章是路标不是正文:拖选一行时不该把 `TS` 一起复制走。 */
+  user-select: none;
 }
 
-/* 图标那一形。色由行内变量给,兜底一档墨(变量没兑上时它仍然看得见)。 */
+/* 字标上的那几个字走 ::before,不进 DOM 文本 —— 引用 chip 的 `textContent`
+ * (读屏名、复制、测试断言)因此只剩名字本身,屏幕上照旧看得见 `TS` / `{ }`。 */
+.ext::before {
+  content: attr(data-ext);
+}
+
+/* 正文行内 / chip 那一档:外层槽位给宽高,方章把高度填满。 */
+.extInline {
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.22em;
+  border-radius: 3px;
+  font-size: 0.62em;
+}
+
+/* 图标那一形。色由行内变量给,兜底一档墨(变量没兑上时它仍然看得见)。
+   `display:block` 去掉 SVG 行内元素的基线缝 —— chip 的图标格只有 0.9em 高。 */
 .icon {
+  display: block;
   width: var(--icon-sm);
   height: var(--icon-sm);
   color: var(--ft-plain);
@@ -36,4 +58,36 @@
 .iconLg {
   width: var(--icon-lg);
   height: var(--icon-lg);
+}
+
+/* 正文行内 / chip 那一档:外层槽位给宽高(链接 0.9em、引用 chip 读自己的 token)。 */
+.iconInline {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 图标包的两个形。宽高吃外层槽位(树上是 20×15、行内是 0.9em);
+ * `lg` 那一档外层只有高没有宽(详情浮层 / 查看器檐上),所以包自己给边长。 */
+.packMask,
+.packImage {
+  display: block;
+}
+
+.packSm,
+.packInline {
+  width: 100%;
+  height: 100%;
+}
+
+.packLg {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+
+.packImage {
+  object-fit: contain;
+  /* typeset 的正文图片规矩会给 `<img>` 加 `margin-block-start`;图标包不是正文
+   * 图片,这条 margin 会把图标推出它自己的 1em 槽位(2026-11-27)。 */
+  margin: 0;
 }

@@ -120,11 +120,11 @@ describe('丸挂不挂', () => {
     expect(followPillVisible(FOLLOW_PINNED)).toBe(false)
   })
 
-  it('browsing 但下面还什么都没长 —— 也不画', () => {
-    expect(followPillVisible(browsing())).toBe(false)
+  it('browsing 就画 —— 下面还什么都没长也画(2026-11-14:离底当帧出钮,不等下一段回复)', () => {
+    expect(followPillVisible(browsing())).toBe(true)
   })
 
-  it('browsing + 有未读才画', () => {
+  it('browsing + 有未读照样画', () => {
     expect(followPillVisible(browsing('sent'))).toBe(true)
     expect(followPillVisible(browsing('reply'))).toBe(true)
   })

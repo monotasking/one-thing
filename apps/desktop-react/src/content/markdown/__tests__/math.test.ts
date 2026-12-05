@@ -123,7 +123,7 @@ describe('容器里的块公式', () => {
     expect(one('- $$\n  a\n  $$')).toEqual({
       kind: 'list',
       ordered: false,
-      items: [{ blocks: [{ kind: 'math', source: 'a', closed: true }], checked: null, depth: 0 }],
+      items: [{ blocks: [{ kind: 'math', source: 'a', closed: true }], checked: null }],
     })
   })
 

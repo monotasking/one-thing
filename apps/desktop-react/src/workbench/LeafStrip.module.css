@@ -38,6 +38,36 @@
   padding-inline: var(--tab-soft-inset);
 }
 
+/*
+ * ── **标签条是这条檐上唯一一个 no-drag 盒**(2026-11-28 修拖窗)──────────────
+ *
+ * 用户报:「chat header 和有架子的 header 无法拖动窗口」。根因不在 `drag` 少了
+ * 一句,而在**减多了**:Chromium 收集拖拽区时按布局树顺序走,`no-drag` 的盒
+ * 是从 `drag` 里**减出去**,而且它读的是**未裁剪的 border box**。
+ *
+ * 从前 no-drag 写在每一格 `[role='tab']` 上。标签条是横滚容器(`overflow-x:auto`),
+ * 超量时格被滚到条的左 / 右外面:屏幕上被裁掉了,它们的 border box 却还在。
+ * 一个装着五格文件的右架子,五格的盒子会从右架子一路铺回**聊天区顶栏**上 ——
+ * 于是聊天顶栏被扣掉大半、右架子自己的檐也一格不剩,两条 header 同时拖不动,
+ * 而 computed style 与单测都显示 `drag`(真机读数见 gate:drag-region)。
+ *
+ * 修法:**no-drag 只声明在条自己的视口上**,并把条的宽收成内容宽(`fit-content`)
+ * —— 盒子因此永远落在檐内,滚到外面的格不再各自带一个可被减掉的盒。
+ * 可点的格仍然能点,是因为它们都落在这个 no-drag 盒里(Chromium 按矩形判)。
+ *
+ * `max-width: 100%` 这一格是**空间全给 tab**(2026-12-03 用户:「sessions 的
+ * header 有一部分空间无法利用,导致 tab header 很短」)。条宽 = 内容宽:格少时
+ * 剩下的空白仍是檐的拖窗区;格多到装不下时条顶到 100%,一像素都不再留给拖窗
+ * —— 那一截给 tab,横向滚轮仍够得着后面的格。**不再预留固定的拖窗条**:
+ * 那条空白正是用户说的「无法利用」。
+ */
+.chrome [data-look='soft'] {
+  -webkit-app-region: no-drag;
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+}
+
 .header {
   flex: 1;
   min-width: 0;
@@ -114,35 +144,37 @@
 /*
  * 顶栏 / 架子檐上的就地改名框(2026-10-26 用户:「输入框样式非常丑陋」)。
  *
- * 它盖在那一格标签上,**就该长得像那一格标签**:高与格一致、圆角与格一致、
- * 边框透明;不要 `ui/Input` 缺省那张「白色小卡片」的描边与 10px 圆角。
- * 落焦时的环仍由 `ui/Input` 的 `data-focus-ring="text"` 配方给(「正在编辑」看得见)。
+ * 它**只盖住 title 那一段**(面包屑的项目留在原地,量法与字体见 `TabRename`)。
  *
  * 2026-10-28:无边框交给 `variant="bare"`;圆角改成**宿主指定**的那一格
- * (`--input-radius`)—— 这是那格座位的第一批真实消费者。
- *
- * **字形与内衬逐格抄标签那一份**(2026-10-28 用户:「input 的样式和 title 的样式
- * 不一样」):字号 `--fs-meta`、字重 500、行高 1(标签那条判词的原话是「默认 1.55
- * 时墨迹偏低」,输入框照抄才落在同一条线上)、左右内衬 9 / 4(标签是不对称的)。
- * 白底必须留着:这一层是 `position: absolute` 盖在标签矩形上,底下那一格还在。
+ * (`--input-radius`)。2026-11-26 用户:「title 换名要求文字大小、位置不变,原地修改」——
+ * 于是这一层再收掉三件会挪字的东西:
+ *   · **内衬归 0**:输入框的左缘 = 标题的左缘,文字不再右移 9px;
+ *   · **边框归 0**:`bare` 那 1px 透明边也不留(焦点环是 outline,不靠边线);
+ *   · **底归透明**:底下那一格还在,输入框不该是盖上去的一张小白卡。
+ * 字形(字号 / 字重 / 行高……)由 `TabRename` 从标题那一格现算,写成行内样式;
+ * 这里那几格只是没有量到字形时的兜底。
  */
-.renameInput {
+.chrome .renameInput {
   width: 100%;
-  --input-h: var(--tab-soft-h);
+  --input-h: auto;
   --input-radius: var(--tab-soft-r);
-  background: var(--surface-2);
-  padding-inline: var(--tab-soft-pad-start) var(--tab-soft-pad-end);
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
   font-size: var(--fs-meta);
   font-weight: 500;
   line-height: 1;
 }
 
 /*
- * 改名时把那一格的内容藏起来(2026-10-28 用户:「会有重影」)。
- * 覆盖层是不透明的,但标签里的图标、省略号、活动指示条仍可能从边缘露出来 ——
- * 藏掉比逐格对齐更稳,而且改名期间那一格的文字本来也不该被读两遍。
+ * 改名时只藏**名字那一段**(2026-11-26)。面包屑的项目要留在屏幕上,输入框正好
+ * 落在 title 原来的位置 —— 藏整格 tab 会把项目那一段一起抹掉。
+ * 覆盖层不透明那套是上一版的理由(它盖的是整格);现在输入框是透的,重影由
+ * 「名字自己藏起来」解决。✕ 也一起藏:改名时点到它不该把这一格关掉。
  * 输入框在 `.rename` 那层(chrome 的直接子节点),不受这条影响。
  */
-.chrome [data-tab-renaming] > * {
+.chrome [data-tab-renaming] [data-tab-label],
+.chrome [data-tab-renaming] [data-tab-close] {
   visibility: hidden;
 }

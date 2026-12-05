@@ -4,7 +4,6 @@ import type { ExtensionApi } from '@onething/backend-next/extension'
 import { KEEP_LAST_TURNS, compactedMessage, isSummary, landableOf, messageText, rollOut, rollableCount, splitTurns, type Compaction } from './history-compact-turns.js'
 
 export const SUMMARY_MAX_TOKENS = 8_192
-export const SUMMARY_SYSTEM = '你把一段对话压成摘要,给之后继续这段对话的模型看。分四节写:用户的目标与约束;已经做过的事与结论;碰过的文件、路径、关键数字与代码片段;还没做完的事。有「此前摘要」就把它合并进来,不要丢。去掉客套与重复,用对话本身的语言,直接写正文。'
 
 const SUMMARY_LABEL_LINE = '[此前对话的摘要]\n'
 
@@ -47,7 +46,7 @@ export async function compactBySummaryNow(api: ExtensionApi, input: SummaryInput
     const completion = await api.models.complete({
       sessionId: input.sessionId,
       purpose: 'history-compact',
-      system: SUMMARY_SYSTEM,
+      system: api.texts.get('history-compact-summary-system.md'),
       messages: [{ id: 'history-compact', role: 'user', content: [{ kind: 'text', text: renderTranscript(compacted) }] }],
       params: { maxTokens: Math.min(SUMMARY_MAX_TOKENS, input.maxOutputTokens) },
       signal: input.signal,

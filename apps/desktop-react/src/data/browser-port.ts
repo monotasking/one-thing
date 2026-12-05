@@ -1,4 +1,5 @@
 import { resourcesRouter } from '@shared/ipc/resources'
+import { createHostBrowserPort, type HostBrowserPort } from './browser-host-port'
 import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resources'
 import type {
   AppMenuItemSpec,
@@ -20,18 +21,21 @@ import type {
  * 系统」那条线逐字重合(`electron/browser/native-view-ipc.ts` 的文件头):
  *
  *  · **数据面**(三口 `read / do / onResourceEvent`)—— 开一格、去一个地址、
- *    读正文、列 tab。走 `POST /api/rpc` 的 `resources` 域,**与 AI 同一条路**
- *    (音乐先例:真源不在壳里,壳与模型不该各走各的)。所以这三口的形状是
- *    `resources` 那个域的形状,**一个浏览器的字都没有**:地址、读法名、做法名
- *    全部由调用方给,表住在 `browser-source.ts`。
+ *    读正文、列 tab。旧后端下走 `POST /api/rpc` 的 `resources` 域,**与 AI
+ *    同一条路**(音乐先例:真源不在壳里,壳与模型不该各走各的);新后端下没有
+ *    那套壳侧资源,人用的那一半走主进程的本地视图口(`browser-host-port.ts`)。
+ *    两档形状相同,**一个浏览器的字都没有**:地址、读法名、做法名全部由调用方
+ *    给,表住在 `browser-source.ts`。
  *  · **窗口系统**(`nativeView.send / on`)—— 「这片叶此刻的矩形、显隐、堆叠序
  *    是多少」。它不是数据:一帧几何没有结局、没有权限、不该落审计,而且每帧
  *    都在发。它走 preload 挂出来的那一条 IPC(`host:native-view`),词汇表在
  *    `electron/native-view-protocol.ts` —— 主进程 / preload / 渲染层三边共用
  *    一份,不各写一遍字面量。
  *
- * 把后者塞进 RPC 会让每一帧背上一次 Promise 往返;把前者塞进 IPC 会让 AI 与
- * 用户走两条路(那正是 444f915f 刚刚拆掉的病)。所以是两口,不是一口。
+ * 把后者塞进 RPC 会让每一帧背上一次 Promise 往返。旧后端把前者留在 RPC 是
+ * 为了让 AI 与用户同一条路(那正是 444f915f 刚刚拆掉的病);新后端 AI 那一侧
+ * 还没接,人用的那一半不再为一个不存在的同路人绕后端一圈(U48 ⑤)。所以是两
+ * 口,不是一口。
  *
  * ── `nativeView` 可以是 `undefined`,而那是**一个状态不是一次失败** ───────
  * `--mode web` 没有主进程,preload 不存在,这一格就是 `undefined`。消费方据它
@@ -94,7 +98,7 @@ function hostNativeView(): NativeViewBridge | undefined {
  * 真实现是**惰性**建的,理由与 `music-port` / `files-port` 逐字相同:它要的是
  * 那个连通之后才存在的客户端,而端口被换掉的测试根本不该把连通面拖进来。
  */
-async function realPort(): Promise<BrowserPort> {
+async function legacyPort(): Promise<BrowserPort> {
   const { onethingClient, whenConnected } = await import('../platform/connection')
   const client = await onethingClient()
   const resources = client.api(resourcesRouter)
@@ -119,6 +123,26 @@ async function realPort(): Promise<BrowserPort> {
 }
 
 let pending: Promise<BrowserPort> | undefined
+let hostPort: HostBrowserPort | undefined
+
+/**
+ * 真实现:**旧后端走 `resources` 域;新后端下没有那台客户端时,人用的那一半
+ * 走主进程的本地视图口**(`browser-host-port.ts`)。判据不是「连的是哪一种
+ * 后端」,而是「旧客户端拒没拒」—— 与 `onethingClient()` 那一句同源。
+ */
+async function realPort(): Promise<BrowserPort> {
+  try {
+    return await legacyPort()
+  } catch (error) {
+    const bridge = hostNativeView()
+    // 旧的 main 没有这一格:渲染层热更快过主进程时,别拿一条没人接的请求等十秒。
+    if (!bridge || bridge.viewData !== true) throw error
+    const { isLegacyClientRefusedOnNext } = await import('../platform/connection')
+    if (!isLegacyClientRefusedOnNext(error)) throw error
+    hostPort = createHostBrowserPort(bridge)
+    return hostPort
+  }
+}
 
 export function browserPort(): Promise<BrowserPort> {
   if (port) return Promise.resolve(port)
@@ -145,3 +169,15 @@ export type { NativePopupItem, NativePopupSpec } from '../../electron/native-vie
  * `electron/`(那条边只有这只文件跨,见文件头)。
  */
 export type { AppMenuItemSpec, AppMenuSection, AppMenuSpec }
+
+/*
+ * HMR:这条口挂着一支主进程推过来的监听,模块换了要把旧的摘掉 —— 否则热更之后
+ * 同一发 `view-event` 会被新旧两份各收一次。
+ */
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    hostPort?.dispose()
+    hostPort = undefined
+    pending = undefined
+  })
+}

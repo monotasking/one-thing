@@ -184,13 +184,13 @@ describe('标签从顶栏自己的开头排(W7-c 裁定 1)', () => {
   })
 })
 
-describe('中央区永远一组(单叶政策)', () => {
+describe('中央区永远一组(2026-11-18:分屏后也只画焦点叶那一组)', () => {
 
   /**
-   * **一片叶一组,分了屏零组**(09-24:单叶政策撤了,分屏后每片叶自带标签条,
-   * 判据 `layout.centerStripOnTopBar`)。开多少格标签顶栏都只有一条;一分屏它就让开。
+   * **2026-11-18 用户口径**:title / header 放在正常 header 上,不在聊天区里各建一条。
+   * 分屏之后顶栏仍然只有**焦点叶**那一组;叶身上零条。
    */
-  it('一片叶时一组;分屏之后顶栏一组都不画', () => {
+  it('一片叶时一组;分屏之后顶栏仍然只有焦点叶那一组', () => {
     act(() => {
       store().openRef(doc('a'))
       store().openRef(doc('b'))
@@ -200,7 +200,9 @@ describe('中央区永远一组(单叶政策)', () => {
     expect(one).toHaveLength(1)
     expect(one[0].getAttribute('style')).toBeNull()
     act(() => store().splitLeaf(centerLeaves()[0].id, 'col'))
-    expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-topbar-leaf]')).toHaveLength(1)
+    expect(document.querySelector('[data-topbar-leaf]')!.getAttribute('data-topbar-leaf'))
+      .toBe(store().focusLeafId)
   })
 })
 
@@ -248,22 +250,6 @@ describe('焦点归属靠 owner,不靠 DOM 位置', () => {
       group.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     })
     expect(store().focusLeafId).toBe(leafId)
-  })
-
-  it('悬停一组 → 它下面那片叶亮一圈(data-pane-hint;离开就摘)', () => {
-    renderBand()
-    const leafId = centerLeaves()[0].id
-    const group = document.querySelector(`[data-topbar-leaf="${leafId}"]`) as HTMLElement
-    const leaf = document.querySelector(`[data-pane-leaf="${leafId}"]`) as HTMLElement
-    /*
-     * 派的是 `pointerover` / `pointerout` 而不是 enter / leave:React 的
-     * enter/leave 是**从 over/out 推出来的**(它只在根上挂那两条委托监听),
-     * 直接派一发不冒泡的 `pointerenter` 谁也收不到 —— 那是一条会「静默绿」的假路。
-     */
-    fireEvent.pointerOver(group, { relatedTarget: document.body })
-    expect(leaf.hasAttribute('data-pane-hint')).toBe(true)
-    fireEvent.pointerOut(group, { relatedTarget: document.body })
-    expect(leaf.hasAttribute('data-pane-hint')).toBe(false)
   })
 })
 

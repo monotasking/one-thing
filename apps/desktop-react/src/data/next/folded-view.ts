@@ -65,11 +65,11 @@ import type { LoadedRange } from './session-pages'
  *    id 是 runId,后面每段是 `<runId>#<这一段第一步的请求号>`(确定的,滚动锚点与列表 key 才稳);收场的样子(在长、
  *    失败)只挂在最后一段上。读点还没越过它的(下一次请求还没开,或者这一轮没再走一步就收场了)按次序画在这一轮后面;
  *  · **压缩折痕**:与旧界面一样,**每一次压缩各一道** —— 凡是落点在这条分支可见消息里的压缩(`fold.compactions`)
- *    都摆成一条旧形的压缩标记(role system,正文是 `context-compact` 那段 JSON,段表里的压缩那一型认领它),各按
- *    自己的 seq 插在消息之间 —— 旧界面的标记也是压缩那一刻追加在末尾的。契约的 `compactionOn`(落点最靠后的那一次)
- *    是模型历史的判据,这里不用它挑。摘要是一枚引用时进 `missingBlobs`;
- *  · **上下文更新折痕**:相邻两轮(屏上次序)`run/start` 的 `environment.blocks` 按 key 做差,挂成后一轮那条用户消息
- *    的 `turnContext`(聊天区把它画在那条用户消息与回答之间)。第一轮与空的比,和旧界面第一轮把全部块都发一遍同一个样;
+ *    都摆成一条旧形的压缩标记(role system,正文是 `context-compact` 那段 JSON,段表里的压缩那一型认领它),**按落点
+ *    摆**(落在那条消息下面),不按落账的 seq 摆:自动压缩落在一次 run 的中途,按 seq 摆会把正在输出的这条回答切成
+ *    两半。契约的 `compactionOn`(落点最靠后的那一次)是模型历史的判据,这里不用它挑。摘要是一枚引用时进 `missingBlobs`;
+ *  · **上下文更新**:相邻两轮(屏上次序)`run/start` 的 `environment.blocks` 按 key 做差,挂成后一轮那条用户消息
+ *    的 `turnContext`(数据留在消息上;今天聊天区不画它)。第一轮与空的比,和旧界面第一轮把全部块都发一遍同一个样;
  *  · **别的会话推来的通知**(`notice/posted`)按 seq 插在消息之间,不进消息列表,交成 `ledgerNotices`(每条说清排在
  *    哪条消息之前)。
  * 失败(`run/end failed`,含后端重拉补记的那一句)不用另摆:最后一段的 `errorDetails` 就是后端原话,聊天区画错误卡。
@@ -94,7 +94,7 @@ import type { LoadedRange } from './session-pages'
  *  · 哪些消息、通知算这条分支上的,按页答的那条链判(`onChain(loaded.chain)`)—— 部分折账里缺分叉点那条消息时,契约的
  *    `onBranchChain` / `branchTimeline` 会把父分支分叉之后的消息也算进来(它们可能是流上后来到的);
  *  · 压缩折痕数「压了几条」加上 `messagesBefore`;落点在更早那一页的压缩,等那一页翻上来才画(落点不在手里就不摆);
- *  · 第一轮的上下文更新折痕跟 `blocksBefore`(之前最后一轮的环境块)比,不跟空的比。
+ *  · 第一轮的上下文更新跟 `blocksBefore`(之前最后一轮的环境块)比,不跟空的比。
  * 一页页拼起来摆出来的,与整份摆出来的逐字相等(`folded-view.test.ts` 拿金样与大夹具钉着)。
  *
  * ── 这一笔不画什么 ────────────────────────────────────────────────────────
@@ -304,6 +304,9 @@ type Slot =
   | { readonly kind: 'run'; readonly message: FoldedAssistantMessage; readonly segment: Segment | null }
   | { readonly kind: 'seam'; readonly compaction: FoldedCompaction; readonly count: number }
 
+/** 屏上那道折痕 + 它的落点在可见消息里的下标(只用来排摆放次序,不进 `Slot`)。 */
+type PlacedSeam = Extract<Slot, { kind: 'seam' }> & { readonly at: number }
+
 interface Layout {
   readonly slots: readonly Slot[]
   readonly notices: readonly LedgerNotice[]
@@ -390,14 +393,21 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
   const segmentCount = new Map<string, number>()
   for (const group of groups) if ('run' in group) segmentCount.set(group.run.message.id, (segmentCount.get(group.run.message.id) ?? 0) + 1)
 
-  // 落点在这条分支可见消息里的压缩每一次各一道(与旧界面同:一次压缩一条标记);折账里按落账次序,也就是 seq 次序。
+  // 落点在这条分支可见消息里的压缩每一次各一道(与旧界面同:一次压缩一条标记)。
+  // **按落点摆,不按落账时刻摆**:折痕说的是「以上已折进摘要」,它属于被折掉那一段的下面。自动压缩落在一次 run
+  // 的中途(每请求前的 `view` 里),按 `session/compacted` 的 seq 摆会把正在输出的这条回答切成两半 —— 2026-11-25
+  // 真机:`session/compacted` 落在 idx=4 和 idx=5 之间,折痕插在这轮下面,而上面的回答还在长。
   // 条数从这条分支的开头数:部分折账加上已装载那一段之前的条数;落点不在手里的(在更早那一页)等它翻上来再画。
   const before = loaded?.messagesBefore ?? 0
   const positions = new Map(visible.map((m, index) => [m.id, index]))
-  const seams: Array<Extract<Slot, { kind: 'seam' }>> = fold.compactions.flatMap((compaction) => {
-    const at = positions.get(compaction.throughMessageId)
-    return at === undefined ? [] : [{ kind: 'seam' as const, compaction, count: before + at + 1 }]
-  })
+  // 落点可能落在模型历史的段 id 上(`<runId>#<请求号>`):折账里的消息 id 是不带段的,退回首段找。
+  const positionOfMessage = (id: string): number | undefined => positions.get(id) ?? positions.get(id.split('#')[0] ?? id)
+  const seams: PlacedSeam[] = fold.compactions
+    .flatMap((compaction) => {
+      const at = positionOfMessage(compaction.throughMessageId)
+      return at === undefined ? [] : [{ kind: 'seam' as const, compaction, count: before + at + 1, at }]
+    })
+    .sort((a, b) => a.at - b.at || a.compaction.seq - b.compaction.seq)
   const notices = fold.notices.filter(onBranch)
 
   const slots: Slot[] = []
@@ -411,13 +421,18 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
     waiting = []
     slots.push(slot)
   }
-  /** seq 早于 `at` 的通知与压缩标记先摆(两者之间也按 seq)。通知等下一格摆出来才知道排在谁之前。 */
-  const flushBefore = (at: number): void => {
+  /**
+   * 摆到 `atSeq` 之前:seq 更早的通知、落点在 `atPosition` 之前(不含)的压缩标记。两者都到期时按各自的 seq 决先后。
+   * 通知等下一格摆出来才知道排在谁之前。
+   */
+  const flushBefore = (atSeq: number, atPosition: number): void => {
     for (;;) {
       const notice = notices[nextNotice]
       const seam = seams[nextSeam]
-      const seamDue = seam !== undefined && seam.compaction.seq < at
-      if (notice !== undefined && notice.seq < at && (!seamDue || notice.seq < seam.compaction.seq)) {
+      // 折痕的到期看**落点**:落点等于这一格时先不摆 —— 一轮被插话隔成几段时,折痕要等这一轮整段走完才落在它下面。
+      const seamDue = seam !== undefined && seam.at < atPosition
+      const noticeDue = notice !== undefined && notice.seq < atSeq
+      if (noticeDue && (!seamDue || notice.seq < seam.compaction.seq)) {
         waiting.push(notice)
         nextNotice += 1
         continue
@@ -437,7 +452,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
   for (const group of groups) {
     if ('user' in group) {
       const { message } = group.user
-      flushBefore(group.user.at)
+      flushBefore(group.user.at, positionOfMessage(message.id) ?? Number.POSITIVE_INFINITY)
       const branches = versionsAt(message, previous, fold, forks, chain, loaded === undefined)
       const forkKey = previous === undefined ? undefined : (previous?.id ?? null)
       const turnStart = starters.has(message.id) && message.origin.sessionId === fold.meta.id && message.queuedFor === undefined
@@ -448,7 +463,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
     }
     previous = group.run.message
     const { message, from, to, at, time } = group.run
-    flushBefore(at)
+    flushBefore(at, positionOfMessage(message.id) ?? Number.POSITIVE_INFINITY)
     const index = shown.get(message.id) ?? 0
     shown.set(message.id, index + 1)
     const total = segmentCount.get(message.id) ?? 1
@@ -467,7 +482,7 @@ function layoutOf(fold: FoldedSession, branchId: string, loaded: LoadedRange | u
       activeRunId = message.id
     }
   }
-  flushBefore(Number.POSITIVE_INFINITY)
+  flushBefore(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)
   for (const notice of waiting) rows.push(noticeRow(notice, undefined, fold.meta.id))
 
   const layout: Layout = {

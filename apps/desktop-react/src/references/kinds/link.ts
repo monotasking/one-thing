@@ -1,6 +1,5 @@
-import { resolveIcon } from '../../components/icons'
 import { registerReferenceKind } from '../registry'
-import { openExternal } from '../../platform/open-external'
+import { linkActions, linkGlyphOf, openLink } from '../../content/link-open'
 import s from '../ReferenceChip.module.css'
 import type { ReferenceKind } from '../kind'
 
@@ -19,25 +18,22 @@ import type { ReferenceKind } from '../kind'
  *    归宿(`InlineRun` 的 `link` 那一支),把它们也认成这一种等于发明新语法,
  *    而正本 §2.4 那条判词是「引用是**已经在正文里的写法**,壳只是认出来」。
  *
- * ── 打开:内置浏览器 ▷ 交给系统 ───────────────────────────────────────────
- * 判词在下面 `open` 上。这里只记一句 import 的纪律:`content/browser-launcher`
- * **只在点下去那一刻动态 import**。它在模块作用域里跑一句
- * `setBrowserTabAdopter(...)`,静态 import 会把那句登记装进每一个 import 过引用
- * 表的世界(`content/user-message` → `ChatStream` → 每一个渲染聊天的用例),
- * 而那正是 `content/dir-open.ts` 文件头记的那桩事故的同一种形。
+ * ── 打开:内置浏览器 ▷ 交给系统(2026-11-24 起右键还多一张动作表)─────────
+ * 左键那一下的判词在 `content/link-open` 的 `openLink` 上:「两条路怎么走」与
+ * markdown 行内链接是同一句话,所以几个宿主读同一份实现。这里多出来的一格是
+ * **右键动作表**:`actions` 把同一对开法交给 `ReferenceChip` 画成菜单 ——
+ * 「在内置浏览器打开 / 在默认浏览器打开」由这一种自述,chip 本身不认得链接。
+ *
+ * `content/browser-launcher` 的那句 `setBrowserTabAdopter(...)` 因此仍只在点下去
+ * 那一刻发生:`content/link-open` 只在函数里动态 import 它,本文件静态 import
+ * 那只模块不会把登记提前。判词与病历在 `content/link-open.ts` 文件头。
  */
 
-const LinkIcon = resolveIcon('Link')
 
 export interface LinkRef {
   kind: 'linkRef'
   href: string
   title?: string
-}
-
-/** 这条地址交给内置浏览器,还是交给系统。**只有 http(s) 是内置浏览器的事。** */
-function isWebHref(href: string): boolean {
-  return /^https?:\/\//i.test(href)
 }
 
 /**
@@ -76,7 +72,7 @@ export const linkReferenceKind: ReferenceKind<never, LinkRef> = {
   render: (ref) => ({
     className: s.ref,
     dataKind: 'linkRef',
-    icon: LinkIcon,
+    glyph: linkGlyphOf(ref.href),
     iconClassName: s.refIcon,
     label: linkLabel(ref),
     labelClassName: s.refName,
@@ -92,38 +88,25 @@ export const linkReferenceKind: ReferenceKind<never, LinkRef> = {
   }),
 
   /**
-   * **http(s) → 内置浏览器开一格;其余 scheme → 交给系统**(正本 §1 的类型表)。
-   *
-   * 两条路各自的降级都写在这里,因为「这台宿主有没有内置浏览器」不是这一种能
-   * 预先知道的事 —— 它只能**问过才知道**:`openBrowser` 答 false = 后端没有
-   * `browser:` 那位提供者(浏览器壳 / 单测 / 将来别的宿主),那时退到最后一条。
-   *
-   * 最后那一条交给 `platform/open-external`:桌面走主进程的 `shell.openExternal`
-   * (系统默认浏览器,批 1 注入了 `shell` 宿主口),网页壳走 `window.open`。开不成
-   * (比如 scheme 不在 http(s)/mailto 之列)就答 false,由 chip 说一句人话。
+   * 左键:http(s) 先进内置浏览器,其余 scheme 直接交给系统(判词在
+   * `content/link-open` 的 `openLink`)。
    */
-  open: async (ref) => {
-    if (isWebHref(ref.href)) {
-      const { openBrowser } = await import('../../content/browser-launcher')
-      if (await openBrowser(ref.href)) return true
-    }
-    return openOutsideApp(ref.href)
-  },
-}
+  open: (ref) => openLink(ref.href),
 
-/**
- * 交给这台宿主之外的东西去开 —— 唯一的帮手是 `platform/open-external`。
- *
- * 从前这里「有 Electron 宿主就什么都不做」(壳这一侧没有 `openExternal`),网页壳又拿
- * `window.open(…, 'noopener')` 的回值判成败 —— 而带 `noopener` 它恒回 `null`。两个洞一起补。
- */
-async function openOutsideApp(href: string): Promise<boolean> {
-  try {
-    await openExternal(href)
-    return true
-  } catch {
-    return false
-  }
+  /**
+   * 右键那张动作表:**两条路都摆出来**(http(s) 才有内置浏览器那一行)。
+   *
+   * 表由 `content/link-open` 的 `linkActions` 给,与行内链接同一份 —— 这一格
+   * 只把它翻成 chip 认得的形状,不自己决定「有哪几条路」。
+   */
+  actions: (ref) =>
+    linkActions(ref.href).map((action) => ({
+      labelKey: action.labelKey,
+      icon: action.icon,
+      ...(action.iconTone ? { iconTone: action.iconTone } : {}),
+      ...(action.feedback ? { feedback: action.feedback } : {}),
+      run: () => action.open(),
+    })),
 }
 
 registerReferenceKind(linkReferenceKind, import.meta.hot)

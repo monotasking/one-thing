@@ -1,4 +1,5 @@
-import { Menu, MenuItem, MenuSection, MenuSeparator } from '../../ui/Menu'
+import { Menu, MenuItem, MenuSeparator } from '../../ui/Menu'
+import { Unlink } from '../../components/icons'
 import { useConfirm } from '../../ui/Dialog'
 import { useT } from '../../i18n'
 import { sessionRefOf } from '../../content/session-ref'
@@ -98,6 +99,8 @@ export interface SessionMenuActions {
   readonly changeWorkdir?: () => void
   readonly archive: () => void
   readonly remove: () => void | Promise<void>
+  /** 合并项才有:取消这一组,两条 session 回到各自独立。 */
+  readonly unmerge?: () => void
 }
 
 export function SessionActionsMenu({
@@ -110,6 +113,7 @@ export function SessionActionsMenu({
   y,
   onClose,
   actions,
+  onUnmerge,
 }: {
   sessionId: string
   title: string
@@ -131,13 +135,14 @@ export function SessionActionsMenu({
   onClose: () => void
   /** 新会话列表那一形的动作(见 `SessionMenuActions`);不给 = 旧树那一形,逐字不变。 */
   actions?: SessionMenuActions
+  /** 合并项才有:取消这一组(旧树那一形也走这一口)。 */
+  onUnmerge?: () => void
 }) {
   const t = useT()
   const confirm = useConfirm()
   if (actions) {
     return (
       <Menu x={x} y={y} onClose={onClose} label={t('expose.rowMenu')}>
-        <MenuSection>{title}</MenuSection>
         <MenuItem
           onClick={() => {
             onClose()
@@ -154,6 +159,17 @@ export function SessionActionsMenu({
         >
           {t('expose.menuRename')}
         </MenuItem>
+        {actions.unmerge && (
+          <MenuItem
+            icon={Unlink}
+            onClick={() => {
+              onClose()
+              actions.unmerge?.()
+            }}
+          >
+            {t('expose.menuUnmerge')}
+          </MenuItem>
+        )}
         {actions.changeWorkdir && (
           <MenuItem
             onClick={() => {
@@ -195,7 +211,6 @@ export function SessionActionsMenu({
   }
   return (
     <Menu x={x} y={y} onClose={onClose} label={t('expose.rowMenu')}>
-      <MenuSection>{title}</MenuSection>
       <MenuItem
         onClick={() => {
           onClose()
@@ -235,13 +250,23 @@ export function SessionActionsMenu({
       >
         {t('card.preview')}
       </MenuItem>
+      {onUnmerge && (
+        <MenuItem
+          icon={Unlink}
+          onClick={() => {
+            onClose()
+            onUnmerge()
+          }}
+        >
+          {t('expose.menuUnmerge')}
+        </MenuItem>
+      )}
 
       {/*
        * ── 第二段:改这条会话本身(A2)──────────────────────────────────────
        * 与第一段的差别是**动手的对象**:上面四行改的是「它摆在哪儿」,这三行改的
        * 是这条会话自己(它开着没有 / 置不置顶 / 叫什么)。所以中间一条分隔线。
        */}
-      <MenuSeparator />
       {openState !== null && (
         /*
          * **关闭 ≠ 删除**(拍板 5 的原话:把这条从所有开着它的格子里摘掉,

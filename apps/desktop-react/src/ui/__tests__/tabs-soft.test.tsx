@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Tabs } from '../Tabs'
@@ -334,5 +337,115 @@ describe('跨条落点:空位插在第几格', () => {
     const first = list.querySelector('[data-tab-placeholder]')
     choreo.gapAt(1, 120)
     expect(list.querySelector('[data-tab-placeholder]')).toBe(first)
+  })
+})
+
+/**
+ * **名字迟到的那一格 + 超量滚动条**(2026-11-26)。
+ *
+ * 两件事在 jsdom 里各有各的量法:
+ *   · 「这一格有没有名字」是 DOM 上一格属性(`data-tab-untitled`),直接断言;
+ *   · 宽度过渡与滚动条是 CSS —— jsdom 不排版,所以照 `tabs-preview.test.tsx` 的
+ *     先例读样式表源文本(读之前先剥注释)。
+ */
+const here = path.dirname(fileURLToPath(import.meta.url))
+const cssText = (): string =>
+  readFileSync(path.join(here, '..', 'Tabs.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+
+describe('名字迟到的格子(会话标题由第一条消息之后才生成)', () => {
+  function renderOne(label: string) {
+    return render(
+      <Tabs items={[{ id: 'a', label, icon: 'MessagesSquare' }]} activeId="a" look="soft" onSelect={() => {}} label="tabs" />,
+    )
+  }
+
+  it('名字是空串 → `data-tab-untitled`;有名字 → 不带', () => {
+    const empty = renderOne('')
+    expect(screen.getByRole('tab').hasAttribute('data-tab-untitled')).toBe(true)
+    empty.unmount()
+    expect(renderOne('会话标题').getByRole('tab').hasAttribute('data-tab-untitled')).toBe(false)
+  })
+
+  it('名字从空串变成有字 → 挂一格 `data-tab-appear`(名字自己那段淡入)', () => {
+    const view = renderOne('')
+    view.rerender(
+      <Tabs items={[{ id: 'a', label: '会话标题', icon: 'MessagesSquare' }]} activeId="a" look="soft" onSelect={() => {}} label="tabs" />,
+    )
+    const tab = screen.getByRole('tab')
+    expect(tab.hasAttribute('data-tab-untitled')).toBe(false)
+    expect(tab.hasAttribute('data-tab-appear')).toBe(true)
+  })
+
+  it('首挂载就带着名字 → 不放这一段(打开窗口不是一次迟到的标题)', () => {
+    renderOne('会话标题')
+    expect(screen.getByRole('tab').hasAttribute('data-tab-appear')).toBe(false)
+  })
+
+  it('CSS:soft 档横滚、条上不画滚动条;空名字那一格 0 宽,宽度由 min/max 过渡长开', () => {
+    const css = cssText()
+    expect(css).toMatch(/\.bar\[data-look='soft'\]\s*\{[^}]*overflow-x:\s*auto/)
+    // 滚动条不占地方:两档的条都把原生滚动条收掉(2026-11-26 用户「滚动条不要占地方」)。
+    expect(css).toMatch(/\.bar\s*\{[^}]*scrollbar-width:\s*none/)
+    const untitled = /\.bar\[data-look='soft'\]\s+\.tab\[data-tab-untitled\]\s*\{([^}]*)\}/.exec(css)
+    expect(untitled).not.toBeNull()
+    expect(untitled![1]).toContain('min-width: 0')
+    expect(untitled![1]).toContain('max-width: 0')
+    // 图标也不画:这一档里 `.main`(图标 + 名字)整块不在场。
+    expect(css).toMatch(/\.tab\[data-tab-untitled\]\s+\.main\s*,\s*\.bar\[data-look='soft'\]\s+\.tab\[data-tab-untitled\]\s+\.close\s*\{[^}]*display:\s*none/)
+    expect(css).toMatch(/min-width var\(--dur-settle\)/)
+    expect(css).toMatch(/@keyframes tab-label-in/)
+  })
+})
+
+/**
+ * **面包屑:项目 + title**(2026-11-26)。
+ *
+ * 这一段是 `TabSpec.crumb` 的落点契约:上一级画在 `label` 前面,中间一条 `/`
+ * (只给眼睛看,读屏软件念两段名字);`[data-tab-label]` 是改名框量位置用的取件口。
+ */
+describe('面包屑(项目 + title)', () => {
+  it('crumb 画在 label 前面,中间一条 aria-hidden 的 `/`', () => {
+    render(
+      <Tabs
+        items={[{ id: 'a', label: '修一下标签', crumb: 'onething' }]}
+        activeId="a"
+        look="soft"
+        onSelect={() => {}}
+        label="tabs"
+      />,
+    )
+    const tab = screen.getByRole('tab')
+    expect(tab.querySelector('[data-tab-crumb]')?.textContent).toBe('onething')
+    const sep = tab.querySelector('[class*="crumbSep"]')
+    expect(sep?.textContent).toBe('/')
+    expect(sep?.getAttribute('aria-hidden')).toBe('true')
+    // 名字那一段有取件口(改名框按它量矩形、抄字形)。
+    expect(tab.querySelector('[data-tab-label]')?.textContent).toBe('修一下标签')
+    expect(tab.textContent).toContain('onething')
+    expect(tab.textContent).toContain('修一下标签')
+  })
+
+  it('没有 crumb 的格不画分隔符(聊天会话、别的种类一个像素都不变)', () => {
+    renderTabs('soft')
+    expect(document.querySelector('[data-tab-crumb]')).toBeNull()
+    expect(document.querySelector('[class*="crumbSep"]')).toBeNull()
+  })
+
+  it('项目**完整**、title 仍然封顶;title 小一档且不加粗(CSS 源文本)', () => {
+    const css = cssText()
+    // 项目不吃省略号、不参与收缩。
+    const crumb = /(?:^|\n)\.crumb\s*\{([^}]*)\}/.exec(css)
+    expect(crumb).not.toBeNull()
+    expect(crumb![1]).toContain('flex: none')
+    expect(crumb![1]).not.toContain('text-overflow: ellipsis')
+    // 有面包屑的整格放开上限;title 那一段自己仍封在 --tab-max-w。
+    expect(css).toMatch(/\.tab\[data-tab-crumbed\]\s*\{[^}]*max-width:\s*none/)
+    expect(css).toMatch(/\.tab\[data-tab-crumbed\]\s+\.label\s*\{[^}]*max-width:\s*var\(--tab-max-w\)/)
+    // 身份格 title:13px、500(不是 600)。
+    const home = /\.tabHome \.main\s*\{([^}]*)\}/.exec(css)
+    expect(home).not.toBeNull()
+    expect(home![1]).toContain('font-size: var(--fs-meta)')
+    expect(home![1]).toContain('font-weight: 500')
+    expect(home![1]).not.toContain('font-weight: 600')
   })
 })

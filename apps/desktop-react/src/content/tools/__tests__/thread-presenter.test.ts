@@ -71,15 +71,12 @@ describe('呈现器:兜底那一行与卡面名', () => {
 describe('归组:自带卡面的那一族自成一张卡', () => {
   const node = (c: ProjectedToolCall): AnchoredNode => ({ node: 'tool', call: c }) as AnchoredNode
 
-  it('read · 开线程 · 开线程 · bash → 三张卡,中间那张只有线程那一族、带卡面名', () => {
+  it('read · 开线程 · 开线程 · bash → 一个 working group;混族时没有卡面名', () => {
     const out = groupNodes([node(call('r', 'read')), node(opened('o1', 1, 's1')), node(opened('o2', 2, 's2')), node(call('b', 'bash'))])
-    expect(out.map((one) => (one.node === 'tool-group' ? one.calls.map((c) => c.id) : one.node))).toEqual([['r'], ['o1', 'o2'], ['b']])
-    const middle = out[1]
-    if (middle.node !== 'tool-group') throw new Error('中间那一段该是工具卡')
-    expect(presentToolCard(middle.calls).face).toBe(THREAD_CARD_FACE)
-    const first = out[0]
-    if (first.node !== 'tool-group') throw new Error('第一段该是工具卡')
-    expect(presentToolCard(first.calls).face).toBeUndefined()
+    expect(out.map((one) => (one.node === 'tool-group' ? one.calls.map((c) => c.id) : one.node))).toEqual([
+      ['r', 'o1', 'o2', 'b'],
+    ])
+    expect(presentToolCard((out[0] as { calls: ProjectedToolCall[] }).calls).face).toBeUndefined()
   })
 
   it('说不齐一个卡面名的一串(不经归组拼起来的)不带卡面名 —— 画回工具卡', () => {

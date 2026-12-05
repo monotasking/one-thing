@@ -210,13 +210,11 @@ const jetbrainsProfile = (platform: KeymapPlatform): KeymapProfile => ({
     /* Close Tab —— ⌘W。 */
     'tab.close': [{ meta: true, key: 'w' }],
     /*
-     * ── 工具窗三条(K7,判词整段在上面文件注释里)──────────────────────────
+     * ── 工具窗两条(K7,判词整段在上面文件注释里)──────────────────────────
      * `ActivateProjectToolWindow` —— **⌘1**,JetBrains 的 Project 面板,
      * 这台壳里对应的是「文件列表」那块瓦。
      */
     [toggleCommandId('files')]: [{ meta: true, key: '1' }],
-    /* `ActivateStructureToolWindow` —— **⌘7**,那边的 Structure = 这台壳的目录。 */
-    'toc.toggle': [{ meta: true, key: '7' }],
     /*
      * `ActivateCommitToolWindow` —— **⌘0**,那边叫 Commit / Changes(用户原话
      * 「cmd 0 绑定 changes」),这台壳里是「改动」那块瓦。

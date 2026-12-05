@@ -906,6 +906,21 @@
   cursor: text;
 }
 
+/*
+ * **输入框里的引用 chip:悬停底色不做左外扩**(2026-11-26,用户「hover 的时候
+ * 左侧感觉被截断了」)。
+ *
+ * 链接 chip 的悬停底色靠 `padding: 0 0.2em; margin: 0 -0.2em` 取得呼吸量,
+ * 静止时宽度不变。但输入框这块可编辑区**自己就是滚动容器**(`overflow-y:auto`,
+ * 另一轴因此也被算成 auto):当 chip 正好落在行首,左那 0.2em 已经出了
+ * scrollport,悬停时那半圆角就被裁掉。消息气泡里没有这层裁切,所以只在这里
+ * 把左侧那一格收回;右侧照旧,文字位置不变(原 padding 与负 margin 相抵)。
+ */
+.input button[data-ref-kind] {
+  padding-inline-start: 0;
+  margin-inline-start: 0;
+}
+
 /* 占位符走 data 属性:文案归 i18n,CSS 里不落一个字。 */
 .input:empty::before {
   content: attr(data-placeholder);

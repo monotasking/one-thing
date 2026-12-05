@@ -1,0 +1,116 @@
+.group {
+  display: flex;
+  flex-direction: column;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-block: var(--sp-1-5);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-align: start;
+  cursor: pointer;
+}
+
+.head[aria-disabled='true'] {
+  cursor: default;
+}
+
+.label {
+  --shimmer-rest: color-mix(in srgb, var(--text-3) 55%, var(--surface-2));
+  --shimmer-peak: var(--accent);
+  --thinking-shimmer-tile: 4em;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.labelText {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
+
+.label::after {
+  content: attr(data-shimmer-text);
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--shimmer-rest) 0 38%,
+    var(--shimmer-peak) 50%,
+    var(--shimmer-rest) 62% 100%
+  );
+  background-size: var(--thinking-shimmer-tile) 100%;
+  background-repeat: repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0;
+  transition: opacity var(--dur-release) var(--ease-out);
+  pointer-events: none;
+}
+
+.label[data-shimmer]::after {
+  opacity: 1;
+  animation: var(--kf-thinking-shimmer) var(--dur-thinking-shimmer) linear infinite;
+}
+
+.caret {
+  flex: none;
+  inline-size: var(--fs-meta);
+  block-size: var(--fs-meta);
+  color: var(--text-4);
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.caret[data-idle] {
+  visibility: hidden;
+}
+
+.group[data-open] .caret {
+  transform: rotate(90deg);
+}
+
+.rule {
+  display: block;
+  block-size: var(--bw-1);
+  background: var(--line-1);
+}
+
+.foldEnd {
+  display: block;
+  block-size: 0;
+  overflow: hidden;
+}
+
+.group:not([data-open]) ~ :not(.foldEnd, .foldEnd ~ *) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .label::after {
+    background-image: none;
+    animation: none;
+  }
+  .caret {
+    transition: none;
+  }
+}
+
+:root[data-motion-tier='none'] .label::after {
+  background-image: none;
+  animation: none;
+}

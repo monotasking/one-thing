@@ -208,6 +208,12 @@ export const zh = {
   'sessionContext.historyUser': '你的消息',
   'sessionContext.historyAssistant': 'AI 的回复',
   'sessionContext.attachments': '图片与文件',
+  'sessionContext.viewLabel': '查看方式',
+  'sessionContext.viewParts': '分块',
+  'sessionContext.viewFull': '全文',
+  'sessionContext.fullHelp': '下一次请求开头那一截,和发给模型的逐字相同。对话历史不在这里。',
+  'sessionContext.export': '导出',
+  'sessionContext.exportFailed': '没能导出',
 
   /* ── 读数明细(数来自账本,句子在这里) ───────────────────────────── */
   'meter.context': '上下文',
@@ -429,11 +435,14 @@ export const zh = {
   'shelf.collapse': '收起{name}',
   'shelf.popOut': '弹出 {name} 为浮窗',
   'shelf.closeAll': '关闭整栏 {name}',
+  'shelf.close': '关闭{name}',
   'shelf.expand': '展开{name}',
   'shelf.resize': '调整{name}厚度',
   'shelf.railMenu': '{name}细梁动作',
   'shelf.railHideAll': '隐藏收起把手(所有边)',
   'shelf.railToggle': '收起后显示把手',
+  'shelf.pickApp': '选择应用',
+  'shelf.pickAppHint': '这一栏还没有标签。选一个应用打开。',
 
   /* ── 设置面 ───────────────────────────────────────────────────────── */
   'settings.dockDisplay': 'Dock 显示方式',
@@ -669,6 +678,7 @@ export const zh = {
    * 菜单与 ⌘⇧P 说的是同一句话,同一把键)。 */
   'expose.menuClose': '关闭',
   'expose.menuRename': '重命名…',
+  'expose.menuUnmerge': '拆开合并',
   'expose.menuFork': '分叉',
   'expose.forkFailed': '没能分叉这条会话',
   'expose.menuDelete': '删除…',
@@ -721,6 +731,9 @@ export const zh = {
   'dirPreview.commit': '提交 {head}',
   'sessionSidebar.newSession': '新会话',
   'sessionSidebar.search': '搜索',
+  /* 一节展开只摊固定条数时的「显示更多」那一行(2026-11-14)。 */
+  'sessionSidebar.moreRows': '显示更多',
+  'sessionSidebar.moreRest': '还有 {count} 条',
   'sessionSidebar.sectionProjects': '项目',
   'sessionSidebar.newMenuLabel': '新会话放在哪里',
   'sessionSidebar.newMenuDirs': '目录',
@@ -1018,7 +1031,6 @@ export const zh = {
   'chat.tool.threads.opening': '正在开…',
   'chat.tool.threads.failed': '没开成',
   'chat.error': '读不到这条会话',
-  'chat.empty': '这条会话还没有消息',
   'chat.errorCard': '出错了',
   /* 用户消息里那枚 `@路径` chip 的 Tooltip / 无障碍名(content/user-message)。
    * 路径是数据不是文案 —— 它按 {path} 插进来,两门语言都原样带全路径。 */
@@ -1039,39 +1051,36 @@ export const zh = {
   /* 出处引用(B2):点了在内置浏览器里开一格。地址是数据不进字典,所以失败那句
    * 话里也不带地址 —— 它就在 chip 的提示上。 */
   'chat.ref.openLinkFailed': '打不开这个链接',
+  /* 链接的两种开法(2026-11-24):出处引用右键菜单与行内链接共用同一张表。
+   * 「内置」与「默认」是对举的两档,两门语言都照这两个词说。 */
+  'chat.ref.openInEmbeddedBrowser': '在内置浏览器打开',
+  'chat.ref.openInDefaultBrowser': '在默认浏览器打开',
+  'chat.ref.copyLink': '复制链接',
+  /* 正文里指向本机文件的链接(2026-11-24):点开进查看器,右键是文件自己的三件事。 */
+  'chat.fileLink.open': '打开文件',
+  /* html 那一行(2026-11-27):查看器画源码,浏览器画的才是那一页。走系统默认程序,
+   * 所以它说的不是「内置浏览器」—— 内置浏览器不放行 file:。 */
+  'chat.fileLink.openInBrowser': '在浏览器中打开',
+  /* 两句失败:一句是路径没展成绝对路径(`~` 问后端没问到),一句是交给默认程序没成。 */
+  'chat.fileLink.openFailed': '打不开这个文件',
+  'chat.fileLink.openInBrowserFailed': '打不开这个文件',
+  'chat.fileLink.reveal': '在文件管理器中显示',
+  'chat.fileLink.copyPath': '复制路径',
   'chat.thought': '思考',
   'chat.streaming': '正在生成',
-  /* ── 上下文更新 chip(U3)──────────────────────────────────────────────
-   * 块名是**回合通道片段 id 的人话名**,不是这里发明的分类:改名要去产地
-   * (prompts/builder.ts 的 turn 片段 / variable-board.ts / plugin-context.ts)。
-   * 壳不认识的块 id **原样显示 id**,不进字典 —— 那是数据不是文案。 */
-  'chat.contextDeltaTitle': '上下文更新',
-  'chat.contextDeltaCount': '{name} {n}',
-  'chat.contextDeltaRemoved': '移除 {n}',
-  'chat.contextDeltaGone': '已移除',
-  'chat.contextDeltaCollapse': '收起',
-  'chat.contextDeltaBlockVariables': '变量',
-  'chat.contextDeltaBlockTodo': '待办',
-  'chat.contextDeltaBlockSkills': '技能',
-  'chat.contextDeltaBlockActiveProject': '当前项目',
-  'chat.contextDeltaBlockKnownProjects': '项目清单',
-  'chat.contextDeltaBlockAgentsMd': '项目约定',
-  'chat.contextDeltaBlockVoice': '语音',
-  'chat.contextDeltaBlockPlugins': '插件',
-  /* S4-b 笔 6b:新后端的环境块(扩展 workspace / mcp / threads 写的那几块)。 */
-  'chat.contextDeltaBlockWorkdir': '工作目录',
-  'chat.contextDeltaBlockPermissions': '权限',
-  'chat.contextDeltaBlockBackground': '后台命令',
-  'chat.contextDeltaBlockDate': '日期',
-  'chat.contextDeltaBlockMcp': 'MCP',
-  'chat.contextDeltaBlockThreads': '线程',
-  'chat.contextDeltaBlockProjects': '项目',
+  /* ── 一轮回复的过程区折叠条(2026-11-28)────────────────────────────────
+   * 三句说的是同一个位置上的三个时刻:跑着(已处理 X)、收场了(用时 X)、
+   * 补上来的旧消息(那个耗时壳没看见过,只报项数 —— 不拿别的东西冒充)。
+   * 时间是 `format/quantity` 给的读数(单位是数据,不进字典)。 */
+  'chat.process.live': '已处理 {time}',
+  'chat.process.done': '用时 {time}',
+  'chat.process.items': '过程 · {n} 项',
   'chat.retry': '重试',
   'chat.discard': '不发了',
   /* ── 压缩折痕(U2)────────────────────────────────────────────────────
    * 「重试」不在这里 —— 它复用 `chat.retry`(同一件事在同一台上不该有两种叫法)。
    * provider 那句失败原文是**数据**,原样显示,不进字典。
-   * 分隔号 `·` 是排版,拼在代码里(与上下文更新折痕那一行同一手)。 */
+   * 分隔号 `·` 是排版,拼在代码里。 */
   'chat.compactRunning': '正在压缩上下文',
   'chat.compactProgress': '{chunk} / {total}',
   'chat.compactDone': '已压缩 {n} 条',
@@ -1120,6 +1129,8 @@ export const zh = {
    * 不是图标 —— 图标会跟着字号变、会被换主题的人换掉,而这个箭头不该。 */
   'chat.follow.sent': '↓ 已发送',
   'chat.follow.reply': '↓ 回到最新',
+  /* 离了底、下面还没长出新东西时那张脸(人自己翻上去的)。 */
+  'chat.follow.bottom': '↓ 回到底部',
   /* 生成中那张脸的无障碍名:先说此刻在发生什么,再说按下去会怎样。 */
   'chat.follow.streamingLabel': '正在生成,回到最新',
   'chat.tool.pending': '待执行',
@@ -1127,6 +1138,35 @@ export const zh = {
   'chat.tool.received': '已收齐',
   'chat.tool.executing': '执行中',
   'chat.tool.completed': '已完成',
+  // Working group:收起时的主标题是「当前在用什么工具」,不是完成百分比。
+  'chat.tool.thinking': '思考中',
+  'chat.tool.working': '处理中…',
+'chat.tool.waiting': '等待响应',
+  'chat.tool.count.read': '读取',
+  'chat.tool.count.command': '命令',
+  'chat.tool.count.edit': '修改',
+  'chat.tool.count.web': '搜索',
+  'chat.tool.count.thread': '会话',
+  'chat.tool.count.generic': '{tool}',
+  'chat.tool.summary.read.one': '读取了 1 个文件',
+  'chat.tool.summary.read.many': '读取了 {count} 个文件',
+  'chat.tool.summary.command.one': '运行了 1 条命令',
+  'chat.tool.summary.command.many': '运行了 {count} 条命令',
+  'chat.tool.summary.edit.one': '修改了 1 个文件',
+  'chat.tool.summary.edit.many': '修改了 {count} 个文件',
+  'chat.tool.summary.web.one': '搜索了 1 次',
+  'chat.tool.summary.web.many': '搜索了 {count} 次',
+  'chat.tool.summary.thread.one': '处理了 1 个会话',
+  'chat.tool.summary.thread.many': '处理了 {count} 个会话',
+  'chat.tool.summary.generic.one': '使用了 {tool}',
+  'chat.tool.summary.generic.many': '使用了 {tool} ×{count}',
+  'chat.tool.working.read': '正在读文件',
+  'chat.tool.working.command': '正在运行命令',
+  'chat.tool.working.edit': '正在修改文件',
+  'chat.tool.working.web': '正在搜索网页',
+  'chat.tool.working.thread': '正在处理会话',
+  'chat.tool.working.generic': '正在使用 {tool}',
+  'chat.tool.workedFor': '用时 {time}',
   'chat.tool.failed': '失败',
   'chat.tool.cancelled': '已取消',
   'chat.tool.inputStreaming': '参数生成中',
@@ -1198,10 +1238,9 @@ export const zh = {
   'chat.nextAttachmentGone': '附件不存在或读不了',
   'chat.nextAttachmentIsDirectory': '附件是目录,不能发',
   'chat.nextAttachmentTooLarge': '附件超过 32MB',
-  'chat.nextAttachmentTypeUnsupported': '这种文件模型看不了',
+  'chat.nextAttachmentTypeUnsupported': '附件不是普通文件',
   'chat.nextAttachmentTextTooLarge': '文本附件超过 256KB:放进工作目录让模型自己读,或拆小',
   'chat.nextAttachmentModelRefused': '会话当前的模型看不了这种附件,换一个看得了的模型再发',
-  'chat.attachment.changed': '发送后改过',
   'chat.attachment.gone': '文件已不在',
   'chat.nextRetryChannel': '接渠道的会话不能重试',
 
@@ -1298,6 +1337,7 @@ export const zh = {
   'block.image.load': '加载图片',
   'block.image.remote': '来自 {host} 的图片',
   'block.image.loadFailed': '这张图没加载出来',
+  'block.image.embedMissing': '这个嵌入没找到文件',
   'block.image.noBase': '相对路径,这里没有文档位置',
   'block.image.badScheme': '不支持的地址',
   /* 行内图芯片的读屏名:芯片上只有名字,「图片」两个字靠这一句补。 */
@@ -1306,6 +1346,9 @@ export const zh = {
    * 行内那一档在一句话中间,只有一只 Tooltip 的位置,所以人话与原话合成一句。 */
   'block.math.failed': '这条公式没排出来',
   'block.math.renderFailed': '这条公式没排出来:{message}',
+  /* frontmatter 属性表里的布尔值。只读勾选框的无障碍名 —— 键与值本身是数据,不进字典。 */
+  'block.property.checked': '已勾选',
+  'block.property.unchecked': '未勾选',
 
   /* ── Quick Look ───────────────────────────────────────────────────── */
   'quicklook.enter': '进入 ↵',
@@ -1345,13 +1388,6 @@ export const zh = {
 
   /* ── 会话卡 ───────────────────────────────────────────────────────── */
   'card.preview': '预览',
-
-  /* ── 钢琴键会话目录(键上的文本是消息内容,属于 mock,不在这儿) ────── */
-  'toc.title': '会话目录',
-  'toc.jumpTo': '跳到第 {index} 条消息',
-  'toc.empty': '这条会话还没有目录',
-  'toc.chapterTask': '任务',
-  'toc.chapterQuestion': '问答',
 
   /* ── 相对时间(纯函数只产出标识,成品句子在这里拼) ─────────────────── */
   'time.clock': '{hh}:{mm}',
@@ -1794,8 +1830,6 @@ export const zh = {
   'workbench.hiddenNote': '已隐藏',
   /* 一颗 ⋯、一张表、两节(W7-t / B1):滚出视野的与收起来的。
    * 两节答的是同一句话 —— 「这一格此刻点不到」。 */
-  'workbench.reachTabs': '够不着的标签',
-  'workbench.offscreenTabs': '看不见的',
   /* ⌘W 落在关不掉的那一格上时说的那句话(W7-t / B12)——
    * 与拖拽拒绝那句同一口 announce。 */
   'workbench.tabNotClosable': '这一格关不掉 —— 它是这儿最后一格同类',
@@ -3140,8 +3174,26 @@ export const zh = {
   'extension.translate-review.summary': '先翻译、你确认之后再审校一遍的固定流程。',
   'extension.model-compare.name': '模型对比',
   'extension.model-compare.summary': '同一个问题让几个模型各答一遍,再写一段对比。',
+  'extension.api-spy.name': 'API 观测台',
+  'extension.api-spy.summary': '假装成 OpenAI / Anthropic 的接口,把客户端发来的系统提示词与工具描述摆出来看。',
+  'extensionSetting.api-spy.enabled': '开启观测台',
+  'extensionSetting.api-spy.enabled.help': '开着才在端口上监听;关掉时端口立刻停止。',
+  'extensionSetting.api-spy.port': '监听端口',
+  'extensionSetting.api-spy.port.help': '只绑 127.0.0.1;0 = 每次启动让系统挑一个空闲端口;改端口会当场换过去。',
+  'extensionSetting.api-spy.maxCaptures': '最多留几条请求',
+  'extensionSetting.api-spy.maxCaptures.help': '内存里保留最近这么多条,满了挤掉最旧的。',
+  'apiSpy.loading': '正在读取观测台设置…',
+  'apiSpy.enabled': '开启观测台',
+  'apiSpy.enabledHelp': '开着时,下面这个地址可以被任何认得 OpenAI / Anthropic 的客户端指过来。',
+  'apiSpy.randomPort': '端口设为 0:每次启动由系统挑一个空闲端口,这里没有固定地址。改成固定端口后才能从这里打开。',
+  'apiSpy.open': '打开观测台',
+  'apiSpy.offHint': '先打开开关,再打开观测台。',
   /* 扩展设置里画得出来的那几格(键是「节 id.设置键」;没有一句名字的格是技术参数,不画)。 */
   'extensionSetting.auto-title.maxChars': '标题最长几个字',
+  'extensionSetting.capability.ocr': 'OCR 服务商',
+  'extensionSetting.capability.ocr.help': '图片 / PDF 识别文字用哪一家；缺省「自动」选当前可用的那一家。',
+  'extensionSetting.capability.ocr.auto': '自动',
+  'extensionSetting.capability.ocr.deepseek': 'DeepSeek',
   'extensionSetting.tool-call.providerId': '默认服务商',
   'extensionSetting.tool-call.providerId.help': '所有消费者没单独设时用这个;写服务商 id,比如 deepseek;留空 = 跟会话模型。',
   'extensionSetting.tool-call.modelId': '默认模型',

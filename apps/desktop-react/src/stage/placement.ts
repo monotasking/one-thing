@@ -422,12 +422,20 @@ export function revealRegionIn(deps: PlacementDeps, region: RegionId): void {
 /* ── 整栏 / 整扇 ───────────────────────────────────────────────────────── */
 
 /**
- * 整栏关闭:这条边上的**瓦**逐个收回 Dock,**别的内容**(文件)藏起来 ——
- * 它们的家不在 Dock 上,收回 Dock 对它们没有意义(设计 §2.3:能回来的那条路
- * 叫隐藏)。
+ * **整栏关闭 = 真的关掉**(2026-11-25 用户:「关闭的话就是清空掉这部分内容,把内存
+ * 清理掉」)。右 / 下两条架子檐上那颗 ✕ 与叶菜单里的「关闭整栏」走的是这一只。
  *
- * 次序要在**动手之前**整条拓下来:逐个收会让后面的次序一路往前塌,那样记下的
- * 就是塌过的次序 —— 整栏关掉再一个个开回来,三块瓦会挤成一摞。
+ * ── 与「藏起来」分家 ──────────────────────────────────────────────────
+ * 从前这里调 `hideRegion`:文件 / 会话 / 终端 / 浏览器全部进隐藏表,实例留着,
+ * 「隐藏的标签 ⋯」里还能请回来。那是**浮窗那颗 ✕** 的语义(窗没了,内容还在),
+ * 不是「关闭这一栏」。现在改调 `closeRegion`:树与隐藏表一起收,哪儿都不再开着的
+ * 那几格由种类自己 `dispose`(终端杀 PTY、浏览器关 tab、会话丢草稿)—— 内存真的
+ * 还回去。同一格内容还在别处开着时只摘这一处,不碰别处的实例。
+ *
+ * ── 瓦的位置记忆先折 ────────────────────────────────────────────────────
+ * 瓦的家在 Dock 上,关闭之后要能按原来那条边 / 那个次序请回来,所以**动手之前**
+ * 先按原状把每一格的位置拓下来(逐个收会让下标一路往前塌,三块瓦会挤成一摞)。
+ * 这一句与从前逐字相同,只是后半句从 `hideRegion` 换成了 `closeRegion`。
  */
 export function closeShelf(deps: PlacementDeps, side: ShelfSide): void {
   const region = edgeRegion(side)
@@ -440,15 +448,7 @@ export function closeShelf(deps: PlacementDeps, side: ShelfSide): void {
     const m = memoryOf(before, id)
     if (m) memory[id] = m
   }
-  // 先把整条边藏起来(文件那些格因此拿得回来),再把瓦那几格从隐藏表里摘掉:
-  // 瓦的「回来的路」是 Dock + 位置记忆,不该在隐藏表里再留一条。
-  workbench().hideRegion(region)
-  if (items.length > 0) {
-    const gone = new Set(items.map((id) => refId(panelRef(id))))
-    useWorkbenchStore.setState((s) => ({
-      hidden: s.hidden.filter((entry) => !gone.has(refId(entry.ref))),
-    }))
-  }
+  workbench().closeRegion(region)
   deps.patchStage({ memory })
 }
 

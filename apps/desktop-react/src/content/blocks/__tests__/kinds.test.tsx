@@ -32,7 +32,7 @@ const ctx: BlockCtx = { messageId: 'a1', streaming: false }
 const text = (value: string) => [{ type: 'text' as const, text: value }]
 /** 一项 / 一段最常见的那一形:纯文本的段落块。 */
 const para = (value: string): BlockModel => ({ kind: 'paragraph', inline: text(value) })
-const item = (blocks: BlockModel[], checked: boolean | null = null, depth = 0): ListItemModel => ({ blocks, checked, depth })
+const item = (blocks: BlockModel[], checked: boolean | null = null): ListItemModel => ({ blocks, checked })
 
 function draw(block: BlockModel) {
   return render(<BlockView block={block} ctx={ctx} />)
@@ -47,16 +47,16 @@ describe('P1 六块上屏', () => {
   it('列表:有序画 ol,无序画 ul,项按模型逐条', () => {
     const { container } = draw({ kind: 'list', ordered: true, items: [item([para('甲')]), item([para('乙')])] })
     expect(container.querySelectorAll('ol > li')).toHaveLength(2)
-    // 最常见的那一形(单段落项)长成 `<li><p>` —— 像素守恒的那半由 UA 边距清零守
-    // (kinds/list/List.module.css 的 `.item > *`),jsdom 量不出层叠,那是真机的活。
+    // 最常见的那一形(单段落项)长成 `<li><p>` —— 项内段距归 typeset 的 `li > p`
+    // 那族规则,jsdom 量不出层叠,那是真机的活。
     expect(container.querySelectorAll('ol > li > p')).toHaveLength(2)
   })
 
-  it('任务项(待办 E1):圆点位置画只读勾选框,点了不变;普通项没有框;层级按 depth 缩进', () => {
+  it('任务项(待办 E1):圆点位置画只读勾选框,点了不变;普通项没有框', () => {
     const { container } = draw({
       kind: 'list',
       ordered: false,
-      items: [item([para('待做')], false), item([para('做完')], true, 1), item([para('普通')])],
+      items: [item([para('待做')], false), item([para('做完')], true), item([para('普通')])],
     })
     const boxes = [...container.querySelectorAll<HTMLInputElement>('li input[type="checkbox"]')]
     expect(boxes.map((box) => box.checked)).toEqual([false, true])
@@ -65,7 +65,19 @@ describe('P1 六块上屏', () => {
     expect(boxes[0].checked).toBe(false)
     const lis = [...container.querySelectorAll('ul > li')]
     expect(lis[2].querySelector('input')).toBeNull()
-    expect(lis[1].className).not.toBe(lis[0].className)
+  })
+
+  it('子列表是真嵌套:项里那个 list 块画成 <ul> 套 <ul>', () => {
+    const nested: BlockModel = { kind: 'list', ordered: false, items: [item([para('子项')])] }
+    const { container } = draw({
+      kind: 'list',
+      ordered: false,
+      items: [item([para('父项')]), item([para('普通'), nested])],
+    })
+    // 外层两项;第二个 li 里再套一层 ul/li
+    const outer = container.querySelector('ul')!
+    expect([...outer.children].filter((el) => el.tagName === 'LI')).toHaveLength(2)
+    expect(outer.querySelector('li > ul > li')?.textContent).toBe('子项')
   })
 
   it('列表项递归回块视图 —— 项里的围栏真的画成代码块,不再是字面 ``` 文本', async () => {
@@ -111,7 +123,7 @@ describe('P1 六块上屏', () => {
     await act(async () => undefined)
     expect(container.querySelector('header')?.textContent).toContain('ts')
     expect(container.querySelector('pre')?.textContent).toBe('const a = 1')
-    expect(screen.getByText('复制源码')).toBeTruthy()
+    expect(screen.getByLabelText('复制源码')).toBeTruthy()
   })
 
   it('表格:无斑马 / 列头带 ⧉ 复制列 / 檐上两个复制动作', () => {
@@ -123,8 +135,8 @@ describe('P1 六块上屏', () => {
     expect(container.querySelectorAll('thead th')).toHaveLength(2)
     // 列复制是**块内热区**(长在列头上),不进檐上的动作组。
     expect(screen.getAllByLabelText('复制这一列')).toHaveLength(2)
-    expect(screen.getByText('复制 Markdown')).toBeTruthy()
-    expect(screen.getByText('复制 CSV')).toBeTruthy()
+    expect(screen.getByLabelText('复制 Markdown')).toBeTruthy()
+    expect(screen.getByLabelText('复制 CSV')).toBeTruthy()
   })
 
   /*

@@ -18,6 +18,11 @@
   margin-block-start: 0;
 }
 
+/* 视频那一行 `[名字](路径)`:长路径不许把气泡撑破。 */
+.videoText {
+  overflow-wrap: anywhere;
+}
+
 /* 有图的那一条:图在上、气泡在下,两件之间一格 sp-2(比段距近 —— 它们是同一句话)。 */
 .withImages {
   display: flex;

@@ -46,26 +46,26 @@ export function lastReplyOf(messages: readonly FoldedMessage[]): ProjectFacts['l
 export function renderProjects(projects: readonly ProjectFacts[], hidden: number): string | null {
   if (projects.length === 0) return null
   const lines = projects.flatMap(projectLines)
-  if (hidden > 0) lines.push(`另有 ${hidden} 个项目没列出(这里只列最近活动的 ${PROJECTS_SHOWN} 个)`)
+  if (hidden > 0) lines.push(`${hidden} more ${hidden === 1 ? 'project' : 'projects'} not listed (only the ${PROJECTS_SHOWN} most recently active are shown)`)
   return lines.join('\n')
 }
 
 function projectLines(project: ProjectFacts): string[] {
   const { card, lastReply } = project
-  const activity = card.updatedAt === null ? '' : `,最近活动 ${formatLocalTime(card.updatedAt)}`
+  const activity = card.updatedAt === null ? '' : `, last active ${formatLocalTime(card.updatedAt)}`
   return [
-    `${projectLabel(card)}(${card.workdir ?? '没有工作目录'})${activity}`,
-    `  线程:${threadSummary(project.threads)}`,
-    `  最近回复:${lastReply === null ? '还没有' : `${formatLocalTime(lastReply.time)} ${firstSentence(lastReply.text)}`}`,
+    `${projectLabel(card)} (${card.workdir ?? 'no working directory'})${activity}`,
+    `  threads: ${threadSummary(project.threads)}`,
+    `  last reply: ${lastReply === null ? 'none yet' : `${formatLocalTime(lastReply.time)} ${firstSentence(lastReply.text)}`}`,
   ]
 }
 
 function threadSummary(rows: readonly ThreadRow[]): string {
-  if (rows.length === 0) return '没有'
+  if (rows.length === 0) return 'none'
   const count = (status: ThreadStatus): number => rows.filter((row) => row.status === status).length
   const blocked = rows
     .filter((row) => row.status === 'blocked')
     .sort((a, b) => a.ordinal - b.ordinal)
-    .map((row) => `${shortName(row.ordinal)} 卡住:${clipChars(oneLine(row.reason ?? '没写原因'), BOARD_REASON_CHARS)}`)
-  return [`在跑 ${count('running')}、等授权 ${count('waiting-approval')}、卡住 ${count('blocked')}、完成 ${count('completed')}`, ...blocked].join(';')
+    .map((row) => `${shortName(row.ordinal)} blocked: ${clipChars(oneLine(row.reason ?? 'no reason given'), BOARD_REASON_CHARS)}`)
+  return [`running ${count('running')}, waiting for approval ${count('waiting-approval')}, blocked ${count('blocked')}, completed ${count('completed')}`, ...blocked].join('; ')
 }

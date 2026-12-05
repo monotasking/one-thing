@@ -28,7 +28,9 @@ import { canRead, type PermissionTable } from '@onething/backend-next/permission
 import type { CommandInput, CommandOutput, Contract } from '@onething/contract/contract-define'
 import type { Hono } from 'hono'
 import type { FileAccess } from './extension-files.js'
+import type { ExtensionTexts } from './extension-texts.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
+import type { OneShotInput, OneShotResult } from './extension-oneshot.js'
 import type { ProviderHooks, ProviderOptions, ProviderWatcher } from './extension-provider-hooks.js'
 import { KeyFailoverProvider, type KeyAttempt, type KeyFailoverSource } from './extension-key-failover.js'
 import type { SpaceSubscription, SpaceVisit } from './extension-spaces.js'
@@ -114,6 +116,14 @@ export interface OAuthLoginCollection {
 
 export interface ExtensionCredentialsApi {
   forProvider(providerId: string): Promise<readonly ApiKeyEntry[]>
+  /**
+   * 能力 provider 按**声明的 providerId** 读模型服务商钥匙（内置扩展才可调用）。
+   *
+   * 普通 `forProvider` 只让登记者读自己的钥匙（`requireProviderOwner`）；能力
+   * 扩展不是模型服务商的登记者，但 OCR / 搜索要复用同一把 DeepSeek 钥匙。
+   * 所以给内置扩展开这一格只读口；`user` / `dev` 档仍只能走 `forProvider`。
+   */
+  forCapability(providerId: string): Promise<readonly ApiKeyEntry[]>
   onChange(providerId: string, listener: () => void | Promise<void>): () => void
   status(): Promise<CredentialsStatus>
 }
@@ -201,6 +211,8 @@ export interface SessionFacts {
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
   create(input: SessionCreateInput & { readonly channel?: SessionChannel; readonly origin?: SessionOrigin }): Promise<{ readonly id: string }>
   send(sessionId: string, input: { readonly text: string; readonly attachments?: SessionSendAttachments; readonly source: `ext:${string}`; readonly origin?: SessionOrigin }): Promise<SessionSendResult>
+  /** 跑一轮**不带会话**的 loop：不建会话、不落账本、不落 blob。 */
+  runOneShot(input: OneShotInput): Promise<OneShotResult>
   postNotice(to: { readonly sessionId: string }, notice: NoticeFacts): Promise<void>
   respondPermission(sessionId: string, requestId: string, decision: PermissionDecision, by: `ext:${string}`): Promise<boolean>
   status(sessionId: string): Promise<SessionStatus>
@@ -278,6 +290,8 @@ export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
   rename(sessionId: string, title: string): Promise<void>
   create(input: ExtensionSessionCreateInput): Promise<{ readonly id: string }>
   send(sessionId: string, text: string, options?: { readonly attachments?: SessionSendAttachments }): Promise<SessionSendResult>
+  /** 跑一轮**不带会话**的 loop：不建会话、不落账本、不落 blob。 */
+  runOneShot(input: OneShotInput): Promise<OneShotResult>
   notify(sessionId: string, notice: ExtensionNotice): Promise<void>
   respondPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<boolean>
   status(sessionId: string): Promise<SessionStatus>
@@ -405,6 +419,7 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly environment: EnvironmentInvalidation
   readonly clock: Clock
   readonly files: FileAccess
+  readonly texts: ExtensionTexts
   readonly storage: ExtensionStorageApi
   readonly settings: ExtensionSettingsApi
   readonly ledger: LedgerAccess
@@ -429,6 +444,7 @@ export interface ExtensionApiWiring {
   readonly log: Logger
   readonly clock: Clock
   readonly files: FileAccess
+  readonly texts: ExtensionTexts
   readonly storageKinds: readonly ExtensionStorageKind[]
   readonly settingsDeclared: boolean
   readonly channels: readonly string[]
@@ -454,6 +470,10 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       const collections = wiring.collections()
       requireProviderOwner(wiring.id, collections.providers, spaceId, providerId)
       return apiKeyEntriesOf(await collections.credentials.forProvider(spaceId, providerId))
+    },
+    forCapability: async (providerId) => {
+      if (wiring.tier !== 'builtin') throw new ExtensionApiError(`扩展 ${wiring.id} 不是内置扩展,不能按能力 provider 读服务商凭 证`)
+      return apiKeyEntriesOf(await wiring.collections().credentials.forProvider(spaceId, providerId))
     },
     onChange: (providerId, listener) => {
       const collections = wiring.collections()
@@ -495,6 +515,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       },
       credentials: {
         forProvider: credentials.forProvider,
+        forCapability: credentials.forCapability,
         onChange: (providerId, listener) => { const off = credentials.onChange(providerId, listener); onDispose(off); return off },
         status: credentials.status,
       },
@@ -629,6 +650,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     },
     clock: wiring.clock,
     files: wiring.files,
+    texts: wiring.texts,
     get storage() { return Object.assign(wiring.collections().storage.extensionSpace(wiring.id, wiring.storageKinds), { in: (spaceId: string) => storageIn(spaceId, false) }) },
     get settings(): ExtensionSettingsApi {
       return settingsApiOf(wiring)
@@ -686,6 +708,10 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
           ...(call === null ? {} : { origin: call.origin }),
         })
       },
+      runOneShot: (input) => wiring.collections().sessions.runOneShot({
+        ...input,
+        source: input.source ?? `ext:${wiring.id}`,
+      }),
       notify: async (sessionId, notice) => {
         const call = currentToolCall()
         await wiring.collections().sessions.postNotice({ sessionId }, {

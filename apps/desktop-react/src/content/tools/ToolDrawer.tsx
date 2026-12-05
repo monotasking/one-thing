@@ -42,9 +42,11 @@ export function ToolDrawer({
   ctx,
   live = false,
   progress,
+  hideArguments = false,
 }: {
   call: ProjectedToolCall
   ctx: BlockCtx
+  hideArguments?: boolean
   /**
    * 这一步还在跑(C2-a:执行中的行也能展开了,拍点 ⑩)。
    *
@@ -81,8 +83,8 @@ export function ToolDrawer({
   const tail = live ? progress?.outputTail : undefined
 
   return (
-    <div className={s.drawer}>
-      {args.length > 0 && (
+    <div className={s.drawer} data-bare={hideArguments || undefined}>
+      {!hideArguments && args.length > 0 && (
         <section className={s.section}>
           <h4 className={s.label}>{t('chat.tool.arguments')}</h4>
           <dl className={s.args}>
@@ -120,8 +122,8 @@ export function ToolDrawer({
             </>
           )
         ) : blocks.length === 0 ? (
-          // 没有结果**也要说出来**:空白会被读成「还没加载完」。
-          <p className={s.empty}>{t(live ? 'chat.tool.noOutputYet' : 'chat.tool.noResult')}</p>
+          // 设计 A:没有输出就留白,不再补一句「还没有输出 / 没有留下结果」。
+          null
         ) : (
           blocks.map((block, index) => (
             <BlockView key={blockKey(keyBase, index, block)} block={block} ctx={ctx} />

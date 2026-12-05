@@ -1,4 +1,5 @@
 import type { BlockModel } from '../../model/blocks'
+import { imageRefMarkdown } from '../asset/image-ref'
 
 /**
  * 「这块的源码是什么」—— 降级与「查看源码」共用的**唯一**答案。
@@ -15,11 +16,7 @@ export function blockSourceText(model: BlockModel): string {
    * 是我们的数据结构,不是他自己写下的字。title 缺席就不带引号段 —— 多一对空引号
    * 是一句作者没写过的话。
    */
-  if (model.kind === 'image') {
-    return model.title === undefined
-      ? `![${model.alt}](${model.ref.url})`
-      : `![${model.alt}](${model.ref.url} "${model.title}")`
-  }
+  if (model.kind === 'image') return imageRefMarkdown(model.ref, model.alt, model.title)
   if ('source' in model && typeof model.source === 'string') return model.source
   try {
     return JSON.stringify(model, null, 2)

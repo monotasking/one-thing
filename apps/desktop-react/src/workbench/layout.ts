@@ -204,8 +204,14 @@ interface SpanGroup {
  * 判据**只有这一处**:`TopBarLeafTabs` / `TopBarLeafActions` 问它要不要画,`PaneLeaf`
  * 问它要不要在叶身上画,两边读同一句话,不可能一边画了另一边也画。
  */
-export function centerStripOnTopBar(tree: PaneNode | undefined): boolean {
-  return !tree || tree.kind === 'leaf'
+export function centerStripOnTopBar(_tree: PaneNode | undefined): boolean {
+  /*
+   * 2026-11-18 用户口径:「title / header 放在正常的 header,不要在聊天区里各建
+   * 一条」。中央区一旦分屏,原来每片叶自己顶上画一条 —— 那正是被要求去掉的那
+   * 几条。现在无论几片叶,标签都交给顶栏;顶栏只画**焦点叶**那一组(见
+   * `TopBarLeafTabs`),所以屏幕上只有一条 header。
+   */
+  return true
 }
 
 export function topStrips(node: PaneNode): TopStripSlot[] {

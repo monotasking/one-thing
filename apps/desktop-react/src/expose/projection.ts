@@ -253,7 +253,7 @@ export function toSessionChapter(segment: SessionSegment): SessionChapter {
   }
 }
 
-/** `sessions.getUserMarkers` 的一条 → 一枚键的锚点。 */
+/** `sessions.getUserMarkers` 的一条 → 一条用户消息锚点。 */
 export function toSessionMarker(marker: UserMessageMarker): SessionMarker {
   return { id: marker.id, preview: marker.preview }
 }

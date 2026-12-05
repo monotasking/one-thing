@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ContentRef } from '../workbench/kinds'
+import type { RegionId } from '../workbench/regions'
+import type { ShelfSide } from './types'
 
 /**
  * **启动瓦**(W6-a,设计 `apps/desktop-react/docs/workbench-tabs-2026-09.md` §3)。
@@ -15,8 +17,9 @@ import type { ContentRef } from '../workbench/kinds'
  * **瓦自述,Dock 读表**。表上没有这块瓦 = 它照旧是一块面,Dock 那三条路
  * (点开 / 拖出去 / 右键那排落点)逐字不变。
  *
- * ── 四口,各自可缺 ──────────────────────────────────────────────────────
+ * ── 六口,各自可缺 ──────────────────────────────────────────────────────
  *  · `open()`     点它意味着什么。缺席不可能(没有它就不必登记);
+ *  · `openIn()`   同一件事,但把内容摆进指定区域(空架子清单那一头要用);
  *  · `dragRef()`  **这块瓦此刻代表哪一格内容**。缺席 = 那块瓦自己(`panel:<id>`);
  *                 答 `null` = 此刻答不出来(比如目录还没解析出来)。
  *                 拖是它的第一个消费者(答 null = **拒绝**起拖,而不是拖出一格
@@ -55,6 +58,29 @@ export interface StageLauncher {
    * `firstRefOfKindIn` 做,判词在那儿;这张表只持有**这块瓦自述的那个种类名**。
    */
   residentKind?: string
+  /**
+   * **这块瓦是某条架子的默认住户**(2026-11-16)。架子上还没有任何东西时,
+   * 顶栏那颗「下侧面板」钮要知道点下去该开哪一块 —— 它读的就是这一格,
+   * 而不是在顶栏里写一句 `if (side === 'bottom') terminal`。今天只有终端
+   * 自述 `shelf: 'bottom'`(它出厂就落在底架,正本 `stage/items.ts`)。
+   *
+   * 缺席 = 这块瓦不是任何一条架子的默认住户。多条同 side 时取登记在前的
+   * 那一条 —— 这是「一张表一个答案」,不是按名字再排一次优先级。
+   */
+  shelf?: ShelfSide
+  /**
+   * **把这块瓦开出来的内容摆进指定区域**(2026-11-25)。
+   *
+   * 病历:一条空架子先摆出应用清单(`shelf-picker`),人从清单里选一块**启动瓦**
+   * (目录 / 改动 / 终端 / 浏览器)—— 它走的是 `open()`,而那一口按**自己的位置
+   * 记忆与天生落点**开,于是这一格跑到中央区 / 左架子 / 底架去了,清单所在的
+   * 那条架子还是空的。用户原话:「我希望在该 sidebar 上打开,而不是其他地方」。
+   *
+   * 它是 `open()` 的**落点版本**,不是第二条打开路:创建 / 复用 / 焦点那几件仍
+   * 由这块瓦自己那条 `open()` 的同一套函数做,差别只有最后那一句「摆哪儿」。
+   * 缺席 = 这块瓦只会按自己的记忆与天生落点开(清单那一头退回 `open()`)。
+   */
+  openIn?(region: RegionId): void
   /** 右键菜单里这块瓦自己那几行(替掉那排落点单选)。 */
   MenuRows?: (props: { onDone: () => void }) => ReactNode
 }
@@ -84,6 +110,14 @@ export function registerStageLauncher(
 
 export function stageLauncherOf(id: string): StageLauncher | undefined {
   return REGISTRY.get(id)
+}
+
+/** 某条架子此刻认领的默认启动瓦(见 `StageLauncher.shelf`)。 */
+export function stageLauncherForShelf(side: ShelfSide): StageLauncher | undefined {
+  for (const launcher of REGISTRY.values()) {
+    if (launcher.shelf === side) return launcher
+  }
+  return undefined
 }
 
 /** 只给测试:用例之间归零。 */

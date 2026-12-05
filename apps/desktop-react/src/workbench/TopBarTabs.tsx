@@ -5,10 +5,9 @@ import { refId } from './kinds'
 import { LeafActions } from './LeafActions'
 import { openLeafMenuAt } from './leaf-menu'
 import { LeafStrip } from './LeafStrip'
-import { useReportOverflow } from './leaf-overflow'
 import { useLeafCommands } from './leaf-commands'
 import { useCloseLeafTab, useLeafTabSpecs } from './leaf-tabs'
-import { centerStripOnTopBar, topStrips } from './layout'
+import { topStrips } from './layout'
 import { CENTER_REGION } from './regions'
 import { focusLeafOf, useWorkbenchStore } from './store'
 import { useTabDrag } from './useTabDrag'
@@ -60,11 +59,11 @@ import s from './TopBarTabs.module.css'
  * ② UI 生命状态:**单叶**(一组,今天恒是这一形 —— 中央区收成一条标签条)/
  *    **多叶**(多组按序铺开;这一形今天在中央区不成立,留着是因为这只组件读的是
  *    `topStrips` 那张表,而不是「中央区只有一片叶」这句话)/
- *    **窄档溢出**(组内先按 `--tab-max-w` 收窄,再由 `ui/Tabs` 自己横滚;
- *    **永不换行、永不挤掉右端两件** —— 后者靠「带子是 flex 项、止于尾格左缘」
- *    在结构上保证,不靠算)。
- * ③ UI 交互状态:**hover 一组** → 对应那片叶亮一圈(`--accent-soft` 内描边);tab 自身的
- *    rest/hover/focus/selected 随 `ui/Tabs` 的 `soft` 档(2026-10-09:标签是字不是卡片,
+ *    **窄档溢出**(组内先按 `--tab-max-w` 收窄,再由 `ui/Tabs` 自己横滚,条上
+ *    不画滚动条 —— 它会把格从带子中线上顶下来;**永不换行、永不挤掉右端两件**
+ *    —— 后者靠「带子是 flex 项、止于尾格左缘」在结构上保证,不靠算)。
+ * ③ UI 交互状态:tab 自身的 rest/hover/focus/selected 随 `ui/Tabs` 的 `soft` 档
+ *    (2026-10-09:标签是字不是卡片,
  *    格在顶栏里垂直居中、中线 = 红绿灯中心)。会话那一格是这一组的身份:不画图标、
  *    右侧 ▾ 开这片叶的动作表(与右键同一口 `onTabMenu`)。
  */
@@ -74,8 +73,20 @@ export function TopBarLeafTabs() {
   const focusLeafId = useWorkbenchStore((st) => st.focusLeafId)
   const bandRef = useRef<HTMLDivElement>(null)
 
-  // 中央区分了屏就一组都不画 —— 那时每片叶自己顶上有条(判据在 `centerStripOnTopBar`)。
-  const slots = useMemo(() => (tree && centerStripOnTopBar(tree) ? topStrips(tree) : []), [tree])
+  /*
+   * **只画焦点叶那一组**(2026-11-18)。中央区分屏后不再让每片叶自己顶上画条:
+   * 标签全在这条正常 header 上;而屏幕上只该有一个当前 title,所以从 `topStrips`
+   * 那张表里只取焦点叶那一格。切到另一片叶时 header 跟着换它那一组 ——
+   * 「选择某个 session 时显示对应 session 的 tab」。
+   */
+  const slots = useMemo(() => {
+    if (!tree) return []
+    const all = topStrips(tree)
+    if (all.length <= 1) return all
+    const focused = focusLeafOf(tree, focusLeafId)
+    const one = all.find((slot) => slot.leafId === focused.id)
+    return one ? [one] : all.slice(0, 1)
+  }, [tree, focusLeafId])
 
   return (
     /*
@@ -178,25 +189,6 @@ const LeafTabGroup = memo(function LeafTabGroup({
     [leaf.id],
   )
 
-  /** 条上有几格没露全 → 叶动作组那颗 ⋯(W7-t / B1,判词在 `useReportOverflow`)。 */
-  const onOverflow = useReportOverflow(leaf.id)
-
-  /*
-   * **联动靠空间与光,不靠文字**(设计 §2.2:用户看过第一版后指出「跟 Chat 的联动
-   * 很少,不知道这一排是这个 Chat 的」)。悬停这一组 → 它下面那片叶亮一圈。
-   *
-   * 直接写 DOM 属性而不是进一格 React 状态:那格状态无论住在带子上还是 store 里,
-   * 都会让**每一片叶**在鼠标划过顶栏时重渲一遍 —— 代价与「谁需要这个布尔」无关,
-   * 而与叶里装了多少东西成正比(09-03「面自己不许订阅焦点树」那条判例的同型)。
-   * 这是一格纯视觉、无语义的提示,与 `ui/Splitter` 的 `liveVar`、
-   * `useComposerGeometry` 写变量同一条纪律:**不改语义的东西不必经过 React**。
-   */
-  const hint = useCallback((on: boolean) => {
-    const el = document.querySelector(`[data-pane-leaf="${leaf.id}"]`)
-    if (!(el instanceof HTMLElement)) return
-    if (on) el.dataset.paneHint = ''
-    else delete el.dataset.paneHint
-  }, [leaf.id])
 
   return (
     <FocusScope scope="leaf" owner={leaf.id} rootRef={rootRef} commands={leafKeys}>
@@ -211,8 +203,6 @@ const LeafTabGroup = memo(function LeafTabGroup({
            * 用 `onPointerDownCapture` 而不是 click:按下去时就该把焦点叶指过来。
            */
           onPointerDownCapture={() => setFocusLeaf(leaf.id)}
-          onPointerEnter={() => hint(true)}
-          onPointerLeave={() => hint(false)}
         >
           {/*
             **同一件檐**(`./LeafStrip`),只换了挂载点 —— 面板内那条分栏、W4 的架子
@@ -228,7 +218,6 @@ const LeafTabGroup = memo(function LeafTabGroup({
             onClose={onClose}
             onTabPointerDown={onTabPointerDown}
             onTabMenu={onTabMenu}
-            onOverflow={onOverflow}
           />
         </div>
       )}
@@ -245,7 +234,7 @@ const LeafTabGroup = memo(function LeafTabGroup({
 export function TopBarLeafActions() {
   const tree = useWorkbenchStore((st) => st.regions[CENTER_REGION])
   const focusLeafId = useWorkbenchStore((st) => st.focusLeafId)
-  // 分了屏,每片叶的条上自带一组动作;顶栏再画一组就是同一组动作说两遍。
-  if (!tree || !centerStripOnTopBar(tree)) return null
+  // 叶里不再画条(2026-11-18),所以动作组只在这一处;它跟着焦点叶走。
+  if (!tree) return null
   return <LeafActions leaf={focusLeafOf(tree, focusLeafId)} />
 }

@@ -58,14 +58,20 @@ export interface PathRefHit {
   end: number
 }
 
+
 /**
  * 把一次命中解成路径。剥下来的尾随标点**不在** `[start, end)` 里 —— 于是扫描器
  * 从 `end` 接着走,那几个字自然回到正文里(不是「再 push 一次」,是压根没被吃掉)。
  */
-export function pathRefOf(m: RegExpExecArray): PathRefHit {
+export function pathRefOf(m: RegExpExecArray): PathRefHit | null {
   const lead = m[1]
   const raw = m[2]
   const path = raw.replace(TRAILING_PUNCT, '')
+  /*
+   * 通配 / 花括号 / 引号 / 变量记号 = 这是**代码**(glob、JSON、shell 片段),不是一次
+   * 文件提及 —— 与行内码那两条判据同一份闸(11-27,`CODE_NOT_PATH`)。
+   */
+  if (CODE_NOT_PATH.test(path)) return null
   // `start` 落在 `@` 上(那一枚记号本身是引用的一部分,不是正文);
   // 所以吃掉的那一段是 `@` + 剥过尾巴的路径 —— 那个 `+1` 就是 `@`。
   const start = m.index + lead.length
@@ -129,6 +135,19 @@ const CODE_LOCATION = /(?::(\d+)(?:-(\d+)|:(\d+))?|#L(\d+)(?:-L?(\d+))?)$/
 /** 扩展名:最后一段末尾 `.` 之后 1–10 个字母数字。 */
 const EXTENSION = /\.([A-Za-z0-9]{1,10})$/
 
+/**
+ * **这些字符一出现,这一格就是代码,不是一条路**(2026-11-27)。
+ *
+ * 起因是用户拿真文档报的一格:行内码 `` `~/.onething/project-dirs/{index,data/*}.json` ``
+ * 被认成一份文件,chip 只显示 basename,于是屏幕上只剩 `*}.json`,前面整段路径
+ * 被吞掉。通配符、花括号、引号、变量记号都不是本机路径的一部分 —— 它们出现在
+ * 一格行内码里,说明写的人写的是一段**代码**(glob、JSON、shell 片段)。
+ *
+ * 绝对与相对**两条判据共用这一份**:从前只有相对路径那一句有闸,于是「绝对路径
+ * 带通配」成了一条没人挡的路。
+ */
+const CODE_NOT_PATH = /[*?"'<>|{}()[\]$!^&=;,#\\]/
+
 /** 一格行内码解出来的那条路径与位置。位置三格缺席各有各的意思,所以不给缺省值。 */
 export interface CodePathRef {
   path: string
@@ -162,7 +181,55 @@ export function parseCodePathRef(text: string): CodePathRef | null {
   if (text !== text.trim() || !text) return null
   if (/[\s`]/.test(text)) return null
   if (!text.startsWith('/') && !text.startsWith('~/')) return null
+  const hit = splitCodeLocation(text)
+  if (!hit) return null
+  // 通配 / 花括号 / 引号 / 变量记号 = 这是一段代码(判词见 `CODE_NOT_PATH`)。
+  if (CODE_NOT_PATH.test(hit.path)) return null
+  return hit
+}
 
+/**
+ * **一格行内码写成一条相对路径**(11-25)。
+ *
+ * 起因是用户拿真回复报到的那一格:「`scratchpad/table-code-sample.html` 这种
+ * 行内码点不动」。绝对路径那一句(`parseCodePathRef`)开头就把相对路径挡掉了,
+ * 而模型在正文里写相对路径是常态;现在会话工作目录是一格拿得到的事实
+ * (`ReferenceHost` 递下来的 `baseDir`),相对路径就有了基准。
+ *
+ * ── 比绝对路径多一条、少一条 ──────────────────────────────────────────────
+ *  · **多**「必须带目录段」:裸文件名(`console.log`、`package.json`)在正文里
+ *    绝大多数是代码 / 包名,不是一次文件提及。带 `/` 的那一族(`src/main.ts`、
+ *    `./README.md`、`../notes/`)才是「这条会话里的一份东西」。代价是裸文件名
+ *    的提及仍画成一行码 —— 认错的代价比漏认大(与 `@` 语法「裸文件名不算文件」
+ *    同一条取舍)。
+ *  · **少**「绝对起笔」:`/` 与 `~/` 归上面那句判据,这里只接剩下的。
+ *
+ * 别的形状判据与绝对路径逐字同源(首尾不留空白、不含空白与反引号、位置后缀
+ * 照剥),所以两形不会各自漂。`path` 仍是**相对**的那几个字,拼基准是调用方的事
+ * (`joinPosix`)—— 同一格文本在两条会话里指的是两份文件,基准不该在这里落定。
+ */
+export function parseRelativeCodePathRef(text: string): CodePathRef | null {
+  if (!text || text !== text.trim()) return null
+  if (/[\s`]/.test(text)) return null
+  if (text.startsWith('/') || text.startsWith('~/') || text.startsWith('//')) return null
+  if (text.startsWith('#')) return null
+  // `a:b` 这类是 scheme 起笔的地址(`file:` / `http:` / `javascript:`),不是路径。
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) return null
+
+  const hit = splitCodeLocation(text)
+  if (!hit) return null
+  // 目录段是这一形唯一的门槛(理由见上)。
+  if (!hit.path.includes('/')) return null
+  // 通配 / 引号 / 括号 / 变量记号:它们的出现说明这一格是**代码**,不是一条路。
+  if (CODE_NOT_PATH.test(hit.path)) return null
+  return hit
+}
+
+/**
+ * 剥位置后缀,交出路径与那几格位置。两种起笔(绝对 / 相对)共用这一份拆法 ——
+ * 位置写法的判据只能有一个产地。
+ */
+function splitCodeLocation(text: string): CodePathRef | null {
   const m = CODE_LOCATION.exec(text)
   const path = m ? text.slice(0, m.index) : text
   // `:12` 前面什么都没有(整格就是一个位置)= 不是路径。
@@ -218,4 +285,28 @@ export function looksLikeDirPath(hit: CodePathRef): boolean {
   if (hit.line !== undefined || hit.col !== undefined) return false
   if (!LOCAL_DIR_ROOTS.some((root) => hit.path.startsWith(root))) return false
   return hit.path.split('/').filter(Boolean).length >= 2
+}
+
+/**
+ * **posix join + 归一 `..`**(11-25 从 `content/blocks/asset/resolve.ts` 提上来)。
+ *
+ * 两个读者:资产层解相对图片地址、引用层解相对路径(行内码 / 行内链接)。同一句
+ * 归一放在两处,迟早一边修了另一边没修。
+ *
+ * 不用 `node:path`:这是渲染层,壳也跑在浏览器里。不用 `new URL(rel, base)`:那会
+ * 把路径里的字符再编码一次,而下一步(资产层喂 `<img src>` 前)本来就要逐段编码
+ * —— 编两遍的 `91%2520Attachments` 是一个不存在的目录。
+ */
+export function joinPosix(baseDir: string, rel: string): string {
+  const rooted = baseDir.startsWith('/')
+  const out: string[] = []
+  for (const seg of `${baseDir}/${rel}`.split('/')) {
+    if (seg === '' || seg === '.') continue
+    if (seg === '..') {
+      out.pop()
+      continue
+    }
+    out.push(seg)
+  }
+  return rooted ? `/${out.join('/')}` : out.join('/')
 }

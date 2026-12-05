@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * `gate:next-chat-extras` —— 新后端档聊天区的五件事(10-26)的离屏真机门:回答被截断时的提示、自动翻译的译文、
- * 改了再发、目录栏、换几个模型对比。开关 `ONETHING_BACKEND_NEXT=1`,桌面自己拉起新后端,服务商是假服务商
+ * 改了再发、会话目录已移除、换几个模型对比。开关 `ONETHING_BACKEND_NEXT=1`,桌面自己拉起新后端,服务商是假服务商
  * (`!cutoff <字数>` 吐那么多字后以输出达到上限收场,`!cutoff thinking` 只吐思考就收场;别的话回显),不连真外网。
  *
  *  ① 截断:发「!cutoff 2400」→ 回答下有一行「输出达到上限,回复被截断」;发「!cutoff thinking」→ 那一轮只有思考,
  *     提示是「思考还没结束就被截断,没有生成回复」;账本里两轮最后一次请求的 finish 都是 length;这时一段译文都没有;
  *  ② 译文:打开扩展「自动翻译」→ 下一轮回答下面出现译文(内容是假服务商把回答又回显一遍),缺省展开;点头那一行收起、
  *     正文藏起,再点展开;账本里记着 ext/translate/result;
- *  ③ 目录栏:右边那条 rail 在场,键数 = 屏上用户消息数;滚到底后点第一键 → 第一句滚进视野、点亮;
+ *  ③ 会话目录:rail 与键都不在聊天区里(目录已退役);
  *  ④ 改了再发:第三句「编辑」→ 气泡原地变编辑框 → 改字发出去 → 账本多一条从上一条回答开的分支、新分支上第一句是改过的话、
  *     回答是它的回显;那一句下面是「2 / 2」→ 点上一个 → 原来那句回来、「1 / 2」;
  *  ⑤ 换几个模型对比:在原来那句上点「对比模型」→ 浮层里勾 fake-1 与 fake-counted → 开始 → 那一句下面出现对比卡,
@@ -218,35 +218,13 @@ async function main() {
     await shot(page, '02-translation')
     await nextCall(record, 'settings', 'patch', { id: 'translate', patch: { enabled: false } })
 
-    process.stdout.write('\n[5/8] ③ 目录栏:rail 在场、键数 = 用户消息数;滚到底点第一键 → 第一句滚进视野并点亮\n')
-    const rail = await waitFor('目录 rail 上屏', () => page.evaluate(() => {
-      const el = document.querySelector('[data-pane-on] [data-testid="toc-rail"]')
-      return el ? { keys: el.querySelectorAll('[data-testid^="toc-key-"]').length } : undefined
-    }), 10_000, 20)
-    const usersShown = (await readRows(page)).filter((row) => row.role === 'user').length
-    check(rail.keys === usersShown && usersShown === 3, `rail 上 ${rail.keys} 键 = 屏上 ${usersShown} 句用户消息`)
-    const jump = await page.evaluate(async () => {
-      const first = document.querySelector('[data-pane-on] article[data-role="user"]')
-      let scroller = first?.parentElement ?? null
-      while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement
-      if (!first || !scroller) return { ok: false, reason: '找不到滚动容器' }
-      scroller.scrollTop = scroller.scrollHeight
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      const visible = () => {
-        const box = scroller.getBoundingClientRect()
-        const rect = first.getBoundingClientRect()
-        return rect.bottom > box.top && rect.top < box.bottom
-      }
-      const before = visible()
-      const key = document.querySelector('[data-pane-on] [data-testid="toc-key-0"]')
-      if (!(key instanceof HTMLElement)) return { ok: false, reason: '没有第一键' }
-      key.click()
-      for (let i = 0; i < 60 && !(visible() && first.getAnimations().length > 0); i += 1) await new Promise((resolve) => setTimeout(resolve, 25))
-      return { ok: true, before, after: visible(), lit: first.getAnimations().length > 0 }
-    })
-    check(jump.ok && jump.before === false, '滚到底时第一句不在视野里', JSON.stringify(jump))
-    check(jump.after && jump.lit, '点第一键:第一句滚进视野、点亮', JSON.stringify(jump))
-    await shot(page, '03-toc')
+    process.stdout.write('\n[5/8] ③ 会话目录:rail 已从聊天里移除\n')
+    const outlines = await page.evaluate(() => ({
+      rails: document.querySelectorAll('[data-pane-on] [data-testid="toc-rail"]').length,
+      keys: document.querySelectorAll('[data-pane-on] [data-testid^="toc-key-"]').length,
+    }))
+    check(outlines.rails === 0 && outlines.keys === 0, 'rail 与键都不在聊天区里', JSON.stringify(outlines))
+    await shot(page, '03-no-outline')
 
     process.stdout.write('\n[6/8] ④ 改了再发:第三句「编辑」→ 改字发出去 → 新分支「2 / 2」→ 切回原来那句「1 / 2」\n')
     const actionsShown = await page.evaluate(() => {
@@ -345,7 +323,7 @@ async function main() {
 
     process.stdout.write('\n[8/8] 收尾:全程页面零报错\n')
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
-    process.stdout.write(`\n[gate:next-chat-extras] ok —— ${results.length} 条断言:截断提示两种说法、译文出现与收起、目录栏有键且点了跳、改了再发开新分支且能切回、换几个模型对比跑完写出对比且能切到某一家\n`)
+    process.stdout.write(`\n[gate:next-chat-extras] ok —— ${results.length} 条断言:截断提示两种说法、译文出现与收起、会话目录已移除、改了再发开新分支且能切回、换几个模型对比跑完写出对比且能切到某一家\n`)
   } finally {
     await run.closeAll()
   }

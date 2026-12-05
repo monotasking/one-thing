@@ -23,13 +23,13 @@
 
 | 通道 | 放什么 | 什么时候变 |
 | --- | --- | --- |
-| **system** | agent 定义的身份与规矩(T7);**用户全局 skill 清单**(名字 + 一句);agent 点名的 skill 正文;固定输出约定 | **只在人动手时变**:改 agent 定义、装卸 skill。同一用户同一 agent 的所有会话逐字相同 |
+| **system** | agent 定义的身份与规矩(T7);**skill 清单**(用户全局一段、项目一段,§3);项目说明文件(§3b);agent 点名的 skill 正文;固定输出约定 | **只在人动手时变**:改 agent 定义、装卸 skill、改项目说明;换工作目录时项目那几段跟着换。同一项目内逐字相同(`request-composition.md` §2) |
 | **工具定义** | 每个工具的名字、`description`、参数 schema,原样;MCP 的每条远端工具也是一条独立工具 | 工具面变时(扩展登记 / 注销、服务器连上 / 掉线) |
-| **环境块** | 自己会变的事实:随会话变的(工作目录、项目说明文件、项目 skill)与随时间变的(日期、MCP 服务器状态) | 输入变时;第一次全量,以后只发变化 |
+| **环境块** | 自己会变的小事实:随会话变的(工作目录)与随时间变的(日期、MCP 服务器状态) | 输入变时;第一次全量,以后只发变化 |
 
 规矩一句话:**system 放人改的,环境块放自己会变的,工具定义放能做的;块只随输入变,从不按轮重算。**
 
-大的内容按需取:skill 正文经 `skill` 工具,MCP 资源经界面附件。
+大的内容按需取:skill 正文由模型用 `read` 读(U41,§3),MCP 资源经界面附件。
 
 ## 2. 环境块:是什么、长什么样、怎么更新
 
@@ -39,47 +39,55 @@
 
 环境块 = 一轮开始时环境里的轮级块(`promptTurn`)加本轮一次性块(`promptEphemeral`),渲染成**一条独立的 `system` 消息**,放在**那一轮用户消息之前**。只放小而一轮一变的东西(`workdir`、`date`、一次性块),几十 token;项目说明这类大而稳的内容在**系统提示**里(§3b),不在环境块。
 
-**发过的留在历史里**:每一轮的块原样留在它那一轮的位置,永不改写、不删除(压缩切掉整段除外)。这是缓存的要求:历史只追加,前缀逐字稳定。一轮里的多次请求块的位置与字节不变。不差分、不算「模型看过什么」、不回放 —— 块就在列表里。
+**只在变化时发**(12-04 U64,推翻 10-17 U26 的「每轮全量」):轮级块按 key 和这条分支上一次发过的相比,只发变了的格:新出现的、文字变了的照发,消失了的发一行 `<key>: (removed)`;一次性块(`promptEphemeral`)每次都发。什么都没变、也没有一次性块,这一轮就没有环境块。会话第一轮、压缩之后的第一轮没有「上一次」,全发。所以 `date` 一天发一次,`cwd` 只在换目录时发。
 
-**快照记录**:`run/start.environment.blocks` 记轮开始时算出来的全部块。折账把它挂在那轮的助手消息上(`environmentBlocks`),视图在那轮用户消息前插块就读它;轨迹面板「模型这轮看到了什么环境」也读它。
+**发过的留在历史里**:每一轮的块原样留在它那一轮的位置,永不改写、不删除(压缩切掉整段除外)。这是缓存的要求:历史只追加,前缀逐字稳定。一轮里的多次请求块的位置与字节不变。差分在轮开始时算一次、记进账本就定了,不回放、不重算 —— 块就在列表里,模型从历史里看得到每一格最近一次的值。
+
+**快照记录**:`run/start.environment` 记两样:`turn` 是轮开始时环境里全部轮级块(完整状态,下一轮拿它比);`blocks` 是这一轮真发出去的块(变了的格、`(removed)` 行、一次性块)。折账把两样都挂在那轮的助手消息上(`environmentTurn`、`environmentBlocks`),视图在那轮用户消息前插 `blocks`;轨迹面板「模型这轮看到了什么环境」读 `blocks`,「这时环境全貌」读 `turn`。比较的对象是视图真会插进历史的那一份:同一条用户消息有几次 run 时,视图只插第一份非空的,「上一次发过的」也按这个挑,两边口径相同。没有 `turn` 的旧记录当作「不知道上一次」,下一轮全发一次。
+
+**块里的文字一律英文**(12-05 U65):每格的值、`(removed)`、一次性块(如 `skills` 的变化提醒)都写英文;块的 key 本来就是英文。清单里给界面看的块名标签(`environment.turn` 里的「当前目录」这类)照旧中文,它们不进请求。
 
 **线上角色由服务商协议类决定**:OpenAI 这一族原样发 `system`;Anthropic 并进紧挨的那条 user 消息作为第一个文本块。正文字节相同。
 
-10-16 的差分 + 回放、10-17 上午的「现挂全量不留旧的」都被这版取代,来历见 `request-composition.md` 末尾的推理链。
+10-16 的差分 + 回放、10-17 上午的「现挂全量不留旧的」、10-17 下午的「每轮全量、留在历史」都被这版取代。和 10-16 的差分不同的是不回放:发过的块本来就留在历史里。
 
 ### 2.2 字节长什么样
 
 ```
-[system]   系统提示(agent 规矩、全局 skill 清单、<project-instructions> 项目说明 </project-instructions>)
+[system]   系统提示(agent 规矩、用户全局 skill 清单、<project-instructions> 项目说明 </project-instructions>、项目 skill 清单)
 [system]   <system-reminder>
-           workdir: /Users/you/code/start-electron(macOS,zsh)
+           cwd: /Users/you/code/start-electron (macOS, zsh)
            date: 2026-10-17
            </system-reminder>
 [user]     第 1 轮的话
 [assistant]
-[system]   <system-reminder> … 第 2 轮开始时的 workdir / date … </system-reminder>
-[user]     第 2 轮的话
+[user]     第 2 轮的话(环境没变,没有环境块)
+[assistant]
+[system]   <system-reminder>
+           date: 2026-10-18
+           </system-reminder>
+[user]     第 3 轮的话(跨了天,只发 date)
 ```
 
 ### 2.3 数据模型
 
 - 块:`TurnBlock { key, text }`;大文本是 blob 引用时渲染成 `[blob <hash>]`。
-- 记录:`run/start.environment.blocks`(整块快照,不是差分)。
-- 预算表的 `environment` 段按块记字符与估算 token。
+- 记录:`run/start.environment.turn`(轮级块的完整状态)与 `run/start.environment.blocks`(这一轮发出去的块)。`turn` 是 12-04 新加的可选字段,旧记录没有。
+- 预算表的 `environment` 段按块记字符与估算 token,记的是发出去的。
 
 ### 2.4 压缩与环境块
 
-压缩按落点切掉一段历史,那段里的环境块随之切掉;落点之后每轮的块原样在。摘要里不需要环境信息。
+压缩按落点切掉一段历史,那段里的环境块随之切掉;落点之后每轮的块原样在。摘要里不需要环境信息。落点之后第一轮找不到「上一次发过的」,全发一次。
 
 ### 2.5 怎么更新:什么触发,动哪些 key
 
-环境是纯函数 `环境 = f(输入)`,输入指纹变才重算;重算后下一次请求挂的就是新的全量块。
+环境是纯函数 `环境 = f(输入)`,输入指纹变才重算;下一轮开始时拿重算后的轮级块和上一次发过的比,只发变了的格(§2.1)。
 
 | 触发 | 来源 | 会动的 key |
 | --- | --- | --- |
-| 换工作目录 | 账本 `session/workdir-changed` | 环境块 `workdir`、`skills`;系统提示的 `project` 段 |
+| 换工作目录 | 账本 `session/workdir-changed` | 环境块 `workdir`;系统提示的 `project` 段与项目 skill 清单段(项目盖掉的名字变了时,全局清单段也变) |
 | 根目录说明文件改了 | project 扩展监听 | 系统提示的 `project` 段(缓存前缀重置一次) |
-| 装卸 skill | skills 扩展 `invalidate()` | system 的全局清单(下一轮 system 变)、环境块 `skills` |
+| 装卸、改动 skill | skills 扩展 `invalidate()` | 系统提示的 skill 清单段(下一次请求起变,缓存前缀重置一次) |
 | MCP 连上 / 掉线 / `list_changed` | mcp 扩展 `invalidate()` | `mcp` |
 | `tools_load` | 账本 `tools/loaded` | 工具定义本身;`mcp` 那行的「未加载」字样 |
 | 跨天 | date 扩展 | `date` |
@@ -87,19 +95,103 @@
 
 环境变换(`environment` 相位)是**同步纯读,50ms**:扩展在后台扫目录、连服务器、收通知,把结果放进自己的缓存,然后 `invalidate()`;变换只读缓存。重算后结果不同就发 `session.environment-changed`,界面和下一次请求读的是同一个对象。
 
-## 3. skills
+## 3. skills(以 Agent Skills 开放规范为准,12-04 U63)
 
-**是什么**:一个目录,`SKILL.md`(frontmatter `name`、`description`,正文是指令),可带附件。
+**标准**:skill 的格式、客户端怎么发现与启用 skill,都以 Agent Skills 开放规范为准(Anthropic 发起,现归 Linux 基金会下的 Agentic AI Foundation)。格式看规范 <https://agentskills.io/specification>;客户端的做法看接入指南 <https://agentskills.io/integrate-skills>。规范只管 skill 目录里装什么;放在哪、怎么进请求是指南的推荐做法,下面逐条写明我们取哪一种。这一节和规范对不上时,改这一节。
 
-**从哪来(数据表)**:用户全局 `~/.agents/skills/`;项目 `<workdir>/.agents/skills/`、`<workdir>/skills/`;agent 定义点名的。同名近者为准(项目盖用户)。
+**是什么(规范)**:一个目录,里面必须有 `SKILL.md`,由 YAML frontmatter 和 Markdown 正文组成。目录里还可以放 `scripts/`、`references/`、`assets/` 或别的文件,正文引用它们时一律写相对 skill 根目录的路径。frontmatter 的字段:
 
-**放哪**:
-- 用户全局 skill 的清单 → **system 一段**(名字 + 一句,说明截到约 100 字符),它对该用户所有会话相同,只在装卸时变;agent 定义可以裁(写代码的 agent 只带开发类)。
-- 项目 skill 的清单 → **环境块 `skills`**,换目录就变。
-- agent 点名的 skill 正文 → system(T7)。
-- 任何 skill 的正文与附件 → 模型用 `read` 读、脚本用 `bash` 跑(10-20 U41 改,原设计的 `skill` 工具不做):清单每行带 skill 目录的绝对路径,清单头写「skill 里的相对路径都相对它自己的目录」。当初做工具的两个理由在新权限表下都没了 —— 全局目录 `read` 读得到;`read` 落账带真实路径,用了哪个 skill 查得到。首次信任、禁读区与卡见 `permission.md` §6。
+| 字段 | 必填 | 约束 |
+| --- | --- | --- |
+| `name` | 是 | 1–64 字符;只许小写字母、数字、连字符;不以连字符开头或结尾;不连写两个连字符;与目录名相同 |
+| `description` | 是 | 1–1024 字符;写清它做什么、什么时候用 |
+| `license` | 否 | 许可证名,或指向目录里的许可证文件 |
+| `compatibility` | 否 | 最多 500 字符,写环境要求(给哪个产品用、要装什么、要不要联网) |
+| `metadata` | 否 | 字符串到字符串的表 |
+| `allowed-tools` | 否 | 空格分隔的预先放行工具名;规范标为实验性 |
 
-**`skills` 扩展做什么**:后台发现(工作目录变、`skills.refresh` 命令、以后加目录监听)→ 缓存 → `invalidate()`;`environment` 变换读缓存填 system 段与 `skills` 块;记信任(`permission.md` §6);契约 `skills`:`list`、`refresh`。不登记工具。宿主不按描述自动匹配,模型看清单自己选。
+**从哪来**:
+
+| 层 | 扫的目录(同一层里按这个先后) |
+| --- | --- |
+| 用户 | `~/.agents/skills/`、`~/.claude/skills/` |
+| 项目 | `<workdir>/.agents/skills/`、`<workdir>/.claude/skills/` |
+| agent 定义 | 从上面两层里点名的几只(T7) |
+
+- 每个目录下,直接含 `SKILL.md` 的子目录就是一只 skill,别的文件不看,不往下递归。
+- `.agents/skills/` 是各家客户端之间通用的位置,我们把它当自己的原生位置,不另开 `.onething/skills/`。`.claude/skills/` 是兼容位置,因为很多现成的 skill 装在那里(本机 `~/.claude/skills` 里就有两只 `~/.agents/skills` 没有的)。
+- 10-16 原稿里的 `<workdir>/skills/` 去掉:规范和指南都没有这个位置,别的客户端不会往那里装。
+- 重名:项目盖用户;同一层里先扫到的为准(`.agents` 先于 `.claude`)。两个目录项经符号链接指向同一个真实路径时只算一只,不记;真的重名时被盖掉的那只记一条警告进诊断。
+
+**校验(宽松,照指南)**:别的客户端写的 skill 不一定严格合规,所以只在缺了必需的东西时才不加载。
+- 名字不合规(与目录名不同、超长、用了别的字符)→ 记诊断,照样加载,清单里用 frontmatter 里写的名字。
+- `description` 缺了或是空的 → 不加载,记错误(没有说明,模型就无从判断什么时候用它)。
+- YAML 解析失败 → 先把含冒号却没加引号的值包上引号再解析一次(别的客户端写的 skill 常有这种写法);还失败就不加载,记错误。
+- 诊断经 `skills.list` 交给界面,同时进日志。
+
+**怎么进请求(规范的渐进加载:清单常在、正文按需、附件更晚)**:
+
+1. **清单**放进**系统提示**。每只 skill 给 `name`、`description`(原样,不截断,规范上限就是 1024 字符)、`location`(`SKILL.md` 的绝对路径)。清单前面写一两句用法:任务和某只 skill 的说明对得上时,先用 `read` 读它的 `SKILL.md`;skill 里的相对路径都相对 `SKILL.md` 所在的目录。清单分两段:
+   - **用户全局段**:同一用户、同一 agent 的会话逐字相同。被当前项目盖掉的名字从这一段拿掉,所以只有出现重名时,这一段才随项目不同。agent 定义可以裁这一段(写代码的 agent 只带开发类)。
+   - **项目段**:跟着工作目录变,紧跟在 `<project-instructions>` 后面。10-16 原稿把它放在环境块,但 10-17 起环境块只放小而一轮一变的东西(`request-composition.md` §3),项目清单大而稳,和项目说明一样进系统提示。
+   - 哪一段没有 skill,那一段整个不出现;两段都没有时,用法那几句也不出现(指南:不要给模型一个空清单)。
+   - **清单随时最新**(12-04 U63):skill 一有增删改,下一次请求起系统提示里就是新清单,缓存前缀因此重置一次。装 skill、改 skill 都少见,这个代价可以接受;换来的是说明始终在清单里,通知只要说「哪只变了」。
+2. **正文**由模型自己判断要不要用,用的话拿 `read` 读整份 `SKILL.md`,frontmatter 一起读进去,所以 `compatibility` 这类字段模型也看得到。不做专门的启用工具(U41;指南说模型能读文件时,专门工具是可选的)。宿主不按说明自动匹配。
+3. **附件**等正文点到时,模型再用 `read` 读、用 `bash` 跑。
+
+系统提示里长这样(用法那几句的措辞以扩展目录里的文字文件为准):
+
+```
+[system]   ……agent 规矩……
+           Skills are written procedures. When a task matches a skill's description, read its SKILL.md with the read tool before acting. Relative paths inside a skill are relative to the directory of its SKILL.md.
+           <available_skills scope="user">
+             <skill>
+               <name>design-reasoning-chain</name>
+               <description>把一段流程或子系统从「能跑」推到「既对又快」时走的思维链……</description>
+               <location>/Users/you/.agents/skills/design-reasoning-chain/SKILL.md</location>
+             </skill>
+           </available_skills>
+           <project-instructions> ……AGENTS.md…… </project-instructions>
+           <available_skills scope="project">
+             <skill>
+               <name>feature</name>
+               <description>在新后端加一个功能或扩展时用……</description>
+               <location>/Users/you/code/start-electron/.agents/skills/feature/SKILL.md</location>
+             </skill>
+           </available_skills>
+```
+
+**变化怎么告诉模型**(12-04 U63):系统提示里的清单已经是新的,环境块再提醒一句「哪只变了」,只写种类、名字、路径,不写改了什么,模型要细节就照路径去读。reminder 里一律英文。它是一次性块(`promptEphemeral`,key `skills`),只在有变化的那一轮出现:
+
+```
+<system-reminder>
+skills: added pdf-processing /Users/you/.agents/skills/pdf-processing/SKILL.md
+modified feature /Users/you/code/start-electron/.agents/skills/feature/SKILL.md
+removed old-skill /Users/you/.agents/skills/old-skill/SKILL.md
+</system-reminder>
+```
+
+- 「变了」跟**这个会话的模型上一轮看到的清单**比,不跟后端上一次扫描比:几个会话开始的时间不同,各有各的起点。每个会话的起点记在它自己的账本里:skills 扩展在轮开始(`turnSetup` 的 observe)发现清单和起点不同时,写一条 `ext/skills/seen { skills: { <name>: { path, hash } } }`;没有这条记录的会话(新会话、扩展上线前的旧会话)第一轮只记起点、不提醒,因为系统提示里的清单就是全部。
+- 每只 skill 的指纹 `hash` 是 `SKILL.md` 全文的 sha256 前 16 位。名字新出现是 added,名字没了是 removed,名字在而 `hash` 或路径变了是 modified(包括项目里新放了一只同名的盖掉用户那只)。
+- 一次性块不进下一轮的比较(§2.1),所以提醒只出现一次,不会在下一轮变成 `skills: (removed)`。
+
+**怎么发现变化**(12-04 U63):文件监听换成 chokidar(最常用的监听库,6.x 纯 JS、只依赖 `readdirp`,不碰原生模块规矩),核心的 `api.files.watch` / `watchDir` 换它做底子,接口不变。skills 扩展盯每个 skill 根目录这一层(子目录增删 = skill 增删;根目录还不存在时 chokidar 等它出现)和每份 `SKILL.md`(内容改 = 修改);用户层与每个工作目录各管各的监听,一个范围扫完只停自己不再要的那几只。不做每轮补扫;用户可以手动 `skills.refresh`。
+
+chokidar 在 macOS 上的底子是 node 的 `fs.watch`,而 libuv 给一个进程里所有目录监听共用一条 FSEvents 流,加减任何一只监听都要把这条流拆掉重建;重建前后那几十毫秒里的改动,所有监听一起收不到(backlog B31)。实测:监听刚挂上就改目录,不补的话 6 次 6 次收不到。核心的监听因此带一道**补读**:进程里经 `api.files` 加减任何一只监听,约 100ms 后把活着的全部重读一遍(文件看 inode、字节数、修改时间;目录这一层看自己与直接子文件的这三样、子目录的名字),和上一次读到的对,变了照样回调;挂监听那一刻起改过的(修改时间不早于挂上那一刻)第一次补读也算变了。原先不存在、补读时看见它在了的,换一只新监听 —— 等它出现的那只若正好丢了「出现」那一下,会一直等下去。补读只在加减监听时做,不定时轮询;回调可能比改动多一次,用的人照旧重读、对比,不怕重复。
+
+**人点名(指南:用户要能不等模型、直接启用一只 skill)**:在输入框里 `@` 一只 skill,它的 `SKILL.md` 作为附件挂进这条用户消息。这种附件一律走 `attachments.md` §2 的内联路,在不在工作目录里都一样,所以正文直接进请求,模型不用再去 `read`;内联时用 `<skill_content name="…">` 包住正文,并写明 skill 目录。人亲手点名就等于人信任它,当场按指纹记信任,不出首次信任卡(`permission.md` §6)。发送之后文件又被改了,照 `attachments.md` §3 加提示行;改过的内容要不要重新过信任,S3-3 时定。
+
+**压缩不丢正文(指南第 5 步)**:`history-compact` 把落点之前的历史写成摘要时,落点之前进来的 skill 正文不进摘要,按名字去重、取最后一次,原样接在摘要后面,每只用 `<skill_content name location>` 包着。模型 `read` 进来的,字节取账本里当时那份工具结果,不重读磁盘(模型照着做的就是那一版);人 `@` 进来的,留下那条附件引用,照附件的解析步按路径读。留下的正文算进「压完是否仍超线」,超线就照旧让这一轮失败。认哪条是 skill 正文,由 skills 扩展登记判据,`history-compact` 读登记表、不点名 skills;接口 S3-3 时定。
+
+**选填字段怎么用**:`allowed-tools` 不认。认了就等于 skill 正文给自己开权限,这正是 `permission.md` 要防的「被 skill 带偏」;它只在首次信任卡上列出来给人看。`license`、`metadata` 只经 `skills.list` 交给界面。`compatibility` 不另作处理,模型读正文时自己看得到。
+
+**信任**:照 `permission.md` §6(首次信任,按目录加内容指纹记)。指南只建议项目 skill 要过信任;我们全局的也要过,比指南严,这一条不改。
+
+**指南里的可选项,不做**:专门的启用工具(U41);同一只 skill 读第二次时跳过不注入(读两次就进两份,模型自己看得到);在子 agent 里跑 skill(U30 不做子 agent)。
+
+**`skills` 扩展做什么**:后台发现(启动、工作目录变、文件监听、`skills.refresh` 命令)→ 解析、校验、记诊断 → 缓存 → `invalidate()`;`environment` 变换读缓存,填系统提示里的两段清单;`turnSetup` 变换比起点、出一次性块 `skills`,observe 记新起点;记信任(`permission.md` §6);登记压缩时要保留的判据;契约 `skills`:`list`(每只的名字、说明、位置、层、选填字段、诊断、是否被盖掉)、`refresh`。不登记工具。
+
+**分笔**(12-04 开工):① chokidar 换底;② 环境块只在变化时发(核心,§2.1);③ skills 扩展本体:发现、宽松校验、两段清单、变化提醒、契约 `list` / `refresh`;④ 首次信任(`permission.md` §6);⑤ `@` 点名;⑥ 压缩保留正文。①–③ 先做,④–⑥ 各自一笔。
 
 ## 3b. 项目说明文件:根目录常在;子目录的暂不做
 
@@ -114,7 +206,7 @@
 
 **放哪**:
 - 工具 → **工具定义**:连上就 `tools/list`,每一条经 `api.tools.register` 登记成一个 `McpTool` 实例,id `服务器__工具名`,`description` 与 schema 原样,`effects: ['mcp_call']`(不免问,一律问人),`touches` 一切,`run` 转发 `tools/call`。**模型看到的是一条条独立工具,不存在「一个 MCP 工具」。** `list_changed` → 登记 / 注销差集 → `invalidate()`。
-- 服务器状态 → **环境块 `mcp`**:每台一行,`已连接,N 个工具` / `断开(原因)` / `可启用`。
+- 服务器状态 → **环境块 `mcp`**:每台一行,`<名字>: connected, N tools (set mcp:<id>): …` / `<名字>: disconnected (<原因>)` / `<名字>: connecting` / `<名字>: disabled`。
 - 资源与提示词 → **界面,不是工具**:契约 `mcp.resources` / `readResource` / `prompts` / `getPrompt`;用户 `@` 一个资源,内容作为附件进 `message/user`;选一个提示词,它返回的消息进对话。
 - 采样 → `models.complete`,辅助请求落账,首次问人;询问人 → 权限桌一张卡;根目录 → 打开的会话的工作目录。
 
@@ -154,11 +246,11 @@
 
 1. 同一用户、同一 agent、同一工具面,两个不同目录的会话 system 哈希相等。
 2. 第 N 轮的历史里,每条 `context/update` 在原位置(那轮用户消息之后)重现,正文字节与当时发出的相同;换服务商协议只换角色不换正文。
-3. 连续三轮没有输入变化,没有 system 消息;只改一个块,那条消息只有那一个 key;删掉的 key 标 `(removed)`;消息里不出现 environment 字样。
-4. 轮级块只在那一轮出现,历史里没有。
+3. 连续三轮没有输入变化,没有 system 消息;只改一个块,那条消息只有那一个 key;删掉的 key 标 `(removed)`;消息里不出现 environment 字样;压缩之后第一轮全发(12-04 U64 起由测试守着)。
+4. 一次性块只在那一轮出现,不进下一轮的比较。
 5. 核心目录零提示词文本:两格初值为空,全由登记者填(进 `core:gate`)。
 6. `invalidate()` 让所有打开的会话重算、各发一次信号。
-7. skills:全局清单在 system、项目清单在环境块;项目盖用户;换目录后尾部只有 `skills` 与 `project`;`skill` 工具答得出正文与附件。
+7. skills(§3,以 agentskills.io 规范为准):两段清单都在系统提示,环境块里没有 skill;说明原样不截断、`location` 是 `SKILL.md` 的绝对路径;项目盖用户,被盖的名字从全局段里拿掉并记警告,同一真实路径只算一只;没有 skill 时清单和用法那几句都不出现;换目录后只有项目说明段、项目清单段(有重名时还有全局段)变;名字不合规照样进清单并记诊断,没有说明的、YAML 修不好的不进;skill 增删改后下一次请求的系统提示就是新清单,那一轮的环境块有一次性 `skills` 块、英文写 added / modified / removed 加名字与路径,下一轮不再出现;新会话第一轮不提醒;`@` 一只 skill 时正文随那条用户消息进请求、记信任;压缩后落点之前的 skill 正文按名字去重、原样跟在摘要后面;`allowed-tools` 不放行任何东西。
 8. MCP(SDK 内存运输起假服务器):未钉住的服务器只在环境块里列名字;`tools_load` 后定义进面、落账、重启仍在;调一次转发到位;`list_changed` 后面与块都变;断开后块写断开、工具下线;调用问人;资源从不出现在面上。
 9. 每次请求的 `request/recipe` 带分段预算,各段之和等于总估算;`request/response` 的真实值与估算的比写进校准;CLI `session budget` 答得出表。
 
@@ -168,9 +260,9 @@
 
 | 段 | 怎么分 | 来源怎么知道 |
 | --- | --- | --- |
-| system | 按段 id:agent 定义、全局 skill 清单、固定约定 | `SystemSegment.id` |
+| system | 按段 id:agent 定义、用户全局 skill 清单、项目说明、项目 skill 清单、固定约定 | `SystemSegment.id` |
 | environment | 这次请求里所有 environment 消息,按 key | `TurnBlock.key` |
-| tools | 每条工具定义一行,再按来源汇总:内置 / `mcp:<服务器>` / `skills` | 登记时记下谁登记的(`origin`),工具自己不用管 |
+| tools | 每条工具定义一行,再按来源汇总:内置 / `mcp:<服务器>`(skills 不登记工具,U41) | 登记时记下谁登记的(`origin`),工具自己不用管 |
 | history | 用户消息、助手消息、工具结果,各自合计 | 消息角色 |
 | 合计 | 估算总数;服务商报回的真实输入 token;缓存命中数 | `request/response` |
 
@@ -191,10 +283,10 @@
 
 | 笔 | 内容 | 排期 |
 | --- | --- | --- |
-| 1 | 环境块是独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);10-17 起每次请求现挂当前全量、放在本轮用户消息之前,不差分、不回放、不记账(U26) | 已做(10-16 / 10-17) |
+| 1 | 环境块是独立 `system` 消息(协议类映射角色,`<system-reminder>` 正文);10-17 起每次请求现挂当前全量、放在本轮用户消息之前,不差分、不回放、不记账(U26);12-04 改成只在变化时发,`run/start` 加 `turn` 快照(U64,§2.1) | 已做(10-16 / 10-17);U64 12-04 做 |
 | 2 | 预算表:`request/recipe.budget` 分段估算、`request/response` 校准、CLI `session budget`;保证 9;计数走 `Provider.tokenizer` | 已做(10-16) |
 | 3 | `api.environment.invalidate()`、环境 `tools` 一格 + `toolkit.surface(ids)`、`api.tools.register`;保证 5、6 | 已做(10-16 / 10-17);`tools_load` 与 `tools/loaded` 等 MCP(S3-1)有了成百的工具再做 |
 | 4 | 内容源:`workdir`(会话功能)、`date`、`project`(根目录,§3b);保证 1 | S0-5 |
 | 5 | `mcp` 扩展(三档、名字清单、询问人、采样、契约) | S3-1 |
-| 6 | `skills` 扩展(全局进 system、项目进块、`skill` 工具) | S3-3 |
+| 6 | `skills` 扩展,按 agentskills.io 规范(§3):两层目录扫描与宽松校验、两段清单进系统提示、变化提醒、`read` 启用、`@` 点名、压缩保留正文;保证 7 | S3-3;12-04 开工,§3 末尾分笔 |
 | 7 | `@服务器` 加面、agent 点名 skill 进 system、子目录说明文件碰到才加载(轮中更新) | 需要时 |

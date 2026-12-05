@@ -143,6 +143,18 @@ describe('纯函数', () => {
     expect(foldSidebarCard(base, 'a', rec(6, 'session/workdir-changed', { workdir: '/v/' })).workdir).toBe('/v')
   })
 
+  it('列表图标读「最后跑过一轮」的服务商：lastProviderId 优先，run/start 当场更新', () => {
+    const card = sidebarCardOf(raw('t', { providerId: 'openai', modelId: 'gpt', lastProviderId: 'deepseek', lastModelId: 'deepseek-chat' }))
+    expect(card.providerId).toBe('deepseek')
+
+    const folded = foldSidebarCard(sidebarCardOf(raw('a')), 'a', rec(6, 'run/start', {
+      runId: 'r1', branchId: 'main', userMessageId: 'u1', providerId: 'claude', modelId: 'claude-sonnet',
+      origin: { sessionId: 'a', messageId: 'u1' }, environment: { blocks: [] },
+    }))
+    expect(folded.providerId).toBe('claude')
+    expect(folded.modelId).toBe('claude-sonnet')
+  })
+
   it('foldSidebarCard 从 session/created 折出一张新卡', () => {
     const created = foldSidebarCard(undefined, 'n', rec(1, 'session/created', { kind: 'coding', spaceId: 'default', workdir: '/w', title: '新' }, 500))
     expect(created).toMatchObject({ id: 'n', kind: 'coding', workdir: '/w', title: '新', createdAt: 500, lastSeq: 1 })

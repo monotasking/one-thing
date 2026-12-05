@@ -121,7 +121,7 @@ export async function createTerminalTab(cwd?: string): Promise<string> {
  * **开一格终端并摆出来**(点瓦、右键「新建终端」、「在目录…新建」三处共用的唯一一只)。
  * 创建那一半在上面的 `createTerminalTab`,这里只剩点名与摆放。
  */
-export async function openTerminal(cwd?: string): Promise<void> {
+export async function openTerminal(cwd?: string, region?: RegionId): Promise<void> {
   const id = await createTerminalTab(cwd)
   const ref = terminalRef(id)
   /*
@@ -136,7 +136,7 @@ export async function openTerminal(cwd?: string): Promise<void> {
    * 还说得过去,对一格终端不行:人开终端就是为了打字。
    */
   requestTerminalFocus(id)
-  useStageStore.getState().placeRef(ref, terminalLauncherRegion(ref))
+  useStageStore.getState().placeRef(ref, region ?? terminalLauncherRegion(ref))
 }
 
 /**
@@ -249,6 +249,11 @@ registerStageLauncher(
   TERMINAL_ITEM_ID,
   {
     open: () => void openTerminal(),
+    /*
+     * 空架子的应用清单把「这一下开在哪」递进来(2026-11-25)。创建 / 点名焦点
+     * 都是 `openTerminal` 同一只,只多一格显式落点。
+     */
+    openIn: (region) => void openTerminal(undefined, region),
     dragRef: visibleTerminalRef,
     /*
      * `dragRef()` 答 null 时的退一步(W7-c 裁定 6):屏幕上有没有**同类**的一格
@@ -256,6 +261,13 @@ registerStageLauncher(
      * 将来 `dragRef` 若收窄成「只认焦点叶那一格」,这条退路仍然要在。
      */
     residentKind: TERMINAL_KIND,
+    /*
+     * 终端是底架的默认住户(2026-11-16):顶栏那颗「下侧面板」钮在底架还空着时,
+     * 点它 = 让这张表里自述 `shelf: 'bottom'` 的那块瓦开一格。出厂落点本来就写在
+     * `stage/items.ts` 的 `defaultPlacement`,这里只是把「它属于哪条架子」再说给
+     * 顶栏听 —— 顶栏里不出现一个瓦名。
+     */
+    shelf: 'bottom',
     MenuRows: TerminalLauncherMenuRows,
   },
   import.meta.hot,

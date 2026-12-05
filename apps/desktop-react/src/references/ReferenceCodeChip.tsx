@@ -3,6 +3,7 @@ import { memo } from 'react'
  * `ReferenceTagChip.tsx` 那一行逐字同判例)。 */
 import '.'
 import { ReferenceChip } from './ReferenceChip'
+import { useReferenceHost } from './host-context'
 import { resolveReferenceCode } from './registry'
 
 /**
@@ -31,7 +32,12 @@ import { resolveReferenceCode } from './registry'
  * `resolveReferenceCode` 都不再跑一次。超量格量的就是它。
  */
 function ReferenceCodeChipView({ text, className }: { text: string; className?: string }) {
-  const hit = resolveReferenceCode(text)
+  /*
+   * 相对路径要有基准才认(11-25):这一格长在哪条会话里,那个会话的工作目录就是
+   * 基准 —— 宿主的事实由 `ReferenceHost` 递下来,这只件不认识任何一种会话。
+   */
+  const host = useReferenceHost()
+  const hit = resolveReferenceCode(text, host.cwd ? { baseDir: host.cwd } : {})
   if (hit) return <ReferenceChip kindId={hit.kindId} value={hit.value} />
   return <code className={className}>{text}</code>
 }

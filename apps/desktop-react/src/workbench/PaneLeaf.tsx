@@ -18,7 +18,6 @@ import { flattenContent, partsOfContent, refId, stripHeaderOf, stripHeaderPinned
 import { LeafActions } from './LeafActions'
 import { openLeafMenuAt } from './leaf-menu'
 import { LeafStrip } from './LeafStrip'
-import { useReportOverflow } from './leaf-overflow'
 import { useLeafCommands } from './leaf-commands'
 import { useCloseLeafTab, useLeafTabSpecs } from './leaf-tabs'
 import { CENTER_REGION } from './regions'
@@ -75,8 +74,6 @@ import s from './PaneLeaf.module.css'
  *
  * ── 状态表 ③:UI 交互状态 ───────────────────────────────────────────────
  *   焦点叶     一圈内描边(只有多于一片叶时画)
- *   被悬停     顶栏上它那一组标签被悬停时,亮一圈 `--accent-soft`
- *              (判据由顶栏那一侧写进 `data-pane-hint`,理由写在那只组件上)
  *   分隔杆     随 `ui/Splitter`(在 `PaneTree` 上,不在这里)
  *   被全屏盖住  `inert`(DOM 与树各说一遍;判据 `store.occludedByFull`)——
  *              全屏开着时,除了**装着那一格的这一片**,别的叶都不接键盘
@@ -493,8 +490,6 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
     [host?.menuRows, leaf.id],
   )
 
-  /** 条上有几格没露全 → 这条檐右端那颗 ⋯(W7-t / B1,与顶栏那一档同一只 hook)。 */
-  const onOverflow = useReportOverflow(leaf.id)
 
   const Header = headerRef ? stripHeaderOf(headerRef) : undefined
   return (
@@ -509,7 +504,6 @@ const PaneLeafStrip = memo(function PaneLeafStrip({
       onClose={onClose}
       onTabPointerDown={onTabPointerDown}
       onTabMenu={onTabMenu}
-      onOverflow={onOverflow}
       onChromePointerDown={host?.onChromePointerDown}
       onChromeContextMenu={onChromeContextMenu}
       face={host?.tabFace}

@@ -17,7 +17,6 @@
   color: var(--text-2);
 }
 
-/* 两档:名册行的 22 方 / 详情头的 36 方。圆角与字号跟着边长走(搬前两处的原值)。 */
 .sm {
   width: var(--pv-rail-icon);
   height: var(--pv-rail-icon);
@@ -54,3 +53,4 @@
   width: var(--pv-glyph-icon-size-md);
   height: var(--pv-glyph-icon-size-md);
 }
+

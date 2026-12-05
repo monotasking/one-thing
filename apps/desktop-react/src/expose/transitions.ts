@@ -6,8 +6,10 @@ import {
   rowIndexOf,
   type ListModel,
 } from './list-model'
+import { collapseSessionPairs, rowIdOfSession } from './list-pairs'
 import { exposeIntentOf, stepRowIndex, type ExposeIntent } from './keys'
 import { ALL_SCOPE, resolveScope } from './scopes'
+import type { SessionPairEntry } from '../content/session-pairs'
 import type { ExposeState, FocusDir, HighlightPart, ProjectScope, SessionSummary } from './types'
 
 /**
@@ -33,6 +35,8 @@ export interface ListFacts {
   sessions: readonly SessionSummary[]
   /** 「此刻」。分节要它 —— 纯函数不许自己去问 `Date.now()`。 */
   now: number
+  /** 屏幕上此刻并着的两条会话(分屏)。缺席 = 一条都不并。 */
+  pairs?: readonly SessionPairEntry[]
 }
 
 /**
@@ -40,8 +44,10 @@ export interface ListFacts {
  * 所以三者结构上不可能说不同的话。
  */
 export function listModelOf(state: ExposeState, facts: ListFacts): ListModel {
+  // 分屏的两条会话在列表里只占一行(左格那一行),与 `SessionTree` 渲染用的是同一只纯函数。
+  const collapsed = collapseSessionPairs(facts.sessions, facts.pairs ?? [])
   return buildListModel({
-    sessions: facts.sessions,
+    sessions: collapsed.sessions,
     scope: state.scope,
     query: state.query,
     expandedRooms: state.expandedRooms,
@@ -111,8 +117,11 @@ function lit(state: ExposeState): ExposeState {
  */
 function clampFocus(next: ExposeState, facts: ListFacts): ExposeState {
   if (!next.focusId) return next
+  const focusId = rowIdOfSession(next.focusId, facts.pairs) ?? next.focusId
   const model = listModelOf(next, facts)
-  if (model.rowIds.includes(next.focusId)) return next
+  if (model.rowIds.includes(focusId)) {
+    return focusId === next.focusId ? next : { ...next, focusId }
+  }
   return { ...next, focusId: anchorOf(model) }
 }
 
@@ -141,9 +150,8 @@ export function open(state: ExposeState, facts: ListFacts): ExposeState {
     scope: resolveScope(state.scope, facts.sessions),
   }
   const model = listModelOf(next, facts)
-  const focusId = model.rowIds.includes(state.currentSessionId)
-    ? state.currentSessionId
-    : anchorOf(model)
+  const wanted = rowIdOfSession(state.currentSessionId, facts.pairs) ?? state.currentSessionId
+  const focusId = model.rowIds.includes(wanted) ? wanted : anchorOf(model)
   return { ...next, focusId, focusVisible: false }
 }
 
@@ -288,7 +296,10 @@ export function toggleSection(
 export function focusGrid(state: ExposeState, facts: ListFacts): ExposeState {
   const model = listModelOf(state, facts)
   if (model.rowIds.length === 0) return state
-  if (state.focusId && model.rowIds.includes(state.focusId)) return lit(state)
+  const focusId = rowIdOfSession(state.focusId, facts.pairs)
+  if (focusId && model.rowIds.includes(focusId)) {
+    return focusId === state.focusId ? lit(state) : { ...state, focusId, focusVisible: true }
+  }
   return { ...state, focusId: anchorOf(model), focusVisible: true }
 }
 
@@ -304,11 +315,12 @@ export function moveFocus(
 ): ExposeState {
   const rowIds = rowIdsOf(state, facts)
   if (rowIds.length === 0) return state
-  const cur = state.focusId ? rowIds.indexOf(state.focusId) : -1
+  const focusId = rowIdOfSession(state.focusId, facts.pairs)
+  const cur = focusId ? rowIds.indexOf(focusId) : -1
   const next = stepRowIndex(dir === 'up' ? 'move-up' : 'move-down', cur, rowIds.length)
   if (next === null) return state
   // 撞边不动位置也要点亮环:用户按了方向键,就该看得见焦点在哪。
-  if (rowIds[next] === state.focusId) return lit(state)
+  if (rowIds[next] === focusId) return lit(state)
   return { ...state, focusId: rowIds[next], focusVisible: true }
 }
 
@@ -340,9 +352,10 @@ export function treeKey(
     return target === state.focusId ? lit(state) : { ...state, focusId: target, focusVisible: true }
   }
 
-  const cur = rowIndexOf(model, state.focusId)
+  const focusId = rowIdOfSession(state.focusId, facts.pairs)
+  const cur = rowIndexOf(model, focusId)
   if (cur < 0) return { ...state, focusId: anchorOf(model), focusVisible: true }
-  const row = findRow(model, state.focusId)
+  const row = findRow(model, focusId)
   if (!row) return lit(state)
 
   /*
@@ -397,7 +410,7 @@ export function activateRow(
   state: ExposeState,
   facts: ListFacts,
 ): { state: ExposeState; enterSessionId: string | null } {
-  const row = findRow(listModelOf(state, facts), state.focusId)
+  const row = findRow(listModelOf(state, facts), rowIdOfSession(state.focusId, facts.pairs))
   if (!row) return { state, enterSessionId: null }
   if (row.type === 'section') {
     return { state: toggleSection(state, row.sectionId, facts), enterSessionId: null }

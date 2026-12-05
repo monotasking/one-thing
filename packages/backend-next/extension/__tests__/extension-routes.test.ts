@@ -52,4 +52,20 @@ describe('extensions 契约', () => {
     const row = (await client.of(extensionsContract).queries.list({})).find((r) => r.id === 'broken-route')
     expect(row).toMatchObject({ name: 'broken-route', provider: false, status: 'active', health: { state: 'degraded', surfaces: [{ surface: 'http', failures: 3 }] } })
   })
+
+  it('timings 经真 HTTP 面答宿主累计的耗时:没跑过是空表,跑过一次 observe 多一行,形状与契约一致', async () => {
+    const watcher = defineExtension({
+      manifest: { id: 'settle-watcher', name: 'settle-watcher', version: '0', description: '只看 settle' },
+      activate(api) { api.stages.observe('settle', () => undefined) },
+    })
+    backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, watcher], defaults: { providerId: 'fake', modelId: 'fake-1' } })
+    const client = new Client(new Transport({ baseUrl: backend.address()!.baseUrl, token: backend.address()!.token }))
+    const extensions = client.of(extensionsContract)
+    expect(await extensions.queries.timings({})).toEqual([])
+    backend.host.observe('settle', { runId: 'r1', outcome: 'completed', lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 }, { sessionId: 's', spaceId: 'default', runId: 'r1', signal: new AbortController().signal, log: backend.log })
+    await backend.host.settled()
+    const rows = await extensions.queries.timings({})
+    expect(rows).toEqual([expect.objectContaining({ id: 'settle-watcher', surface: 'observe:settle', budgetMs: 5_000, calls: 1, overBudget: 0 })])
+    expect(extensionsContract.queries.timings.output.parse(rows)).toEqual(rows)
+  })
 })

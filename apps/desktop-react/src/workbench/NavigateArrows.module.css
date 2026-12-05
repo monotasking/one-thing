@@ -1,0 +1,10 @@
+/* 左架子檐上那一对 `< >`(与红绿灯同一行,排在灯的让位之后)。
+ *
+ * 页边距**不在这里** —— 让位归宿主那条 `padding-inline-start: var(--topbar-lead)`
+ * (`EdgeShelf.module.css`),这一件只声明「两颗成对、不吃剩余宽度、垂直居中」。 */
+.wrap {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}

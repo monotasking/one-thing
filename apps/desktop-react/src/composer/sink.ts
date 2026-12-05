@@ -96,7 +96,11 @@ const realSink: ComposerSink = {
   notice: (kind, sessionId) => pushChatNotice(kind, sessionId),
   abort: (sessionId) => abortChatRun(sessionId),
   // 惰性建会话时没有「当前会话」,所以当前项目必然是 null —— 与 ⌘N 首开同义。
-  startSession: () => useExposeStore.getState().newSessionInCurrentProject(),
+  /*
+   * 首开草稿态发送:这句话已经交给新建出来的那条会话了,**不要把草稿带过去**
+   * —— 带上就等于发完又在框里留一份同样的字(`NewSessionOptions.carryDraft`)。
+   */
+  startSession: () => useExposeStore.getState().newSessionInCurrentProject({ carryDraft: false }),
 }
 
 let sink: ComposerSink | undefined

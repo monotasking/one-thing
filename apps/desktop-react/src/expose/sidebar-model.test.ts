@@ -10,12 +10,16 @@ import {
   isHeadId,
   latestRowOf,
   matchesQuery,
+  moreId,
   orderDirs,
   projectLight,
   projectRows,
   rowTimeLabel,
+  SECTION_ROWS,
   sidebarModeOf,
+  shownRows,
   visibleNodes,
+  type SidebarRow,
 } from './sidebar-model'
 
 /** 新会话列表的分组与排序(S4-b 笔 5;交接 U58 / U60,样例页方案一)。全是纯函数。 */
@@ -252,6 +256,60 @@ describe('orderDirs —— 组的先后不随活动跳', () => {
   })
 })
 
+describe('分屏的合并项 —— 两条会话并成一格时列表只出一行', () => {
+  const PAIR_ID = 'pair:session:a|session:b'
+  const pair = { refId: PAIR_ID, ids: ['a', 'b'] as const }
+  const pairs = new Map([
+    ['a', pair],
+    ['b', pair],
+  ])
+
+  it('聊天模式:两张卡片折成一行,左格当主卡片;没并的那条照常单列', () => {
+    const cards = [card('a', { title: '会话甲', updatedAt: at(24, 15) }), card('b', { title: '会话乙', updatedAt: at(24, 14) }), card('c', { title: '会话丙' })]
+    const rows = chatSections(cards, { spaceId: 'default', now: NOW, query: '', pairs }).flatMap((section) => section.rows)
+    expect(rows.map((row) => row.id)).toEqual([PAIR_ID, 'c'])
+    expect(rows[0].card.id).toBe('a')
+    expect(rows[0].pair?.other.id).toBe('b')
+  })
+
+  it('筛选:两边任一标题命中,这一行都留着(不能因为左格没中就把右格藏掉)', () => {
+    const cards = [card('a', { title: '会话甲' }), card('b', { title: '特别的乙' })]
+    const rows = chatSections(cards, { spaceId: 'default', now: NOW, query: '特别', pairs }).flatMap((section) => section.rows)
+    expect(rows.map((row) => row.id)).toEqual([PAIR_ID])
+  })
+
+  it('编程模式:同一个目录的两条并一行;跨目录的不折(否则会凭空换组)', () => {
+    const same = new Map([
+      ['x', { refId: 'pair:session:x|session:y', ids: ['x', 'y'] as const }],
+      ['y', { refId: 'pair:session:x|session:y', ids: ['x', 'y'] as const }],
+    ])
+    const cross = new Map([
+      ['m', { refId: 'pair:session:m|session:n', ids: ['m', 'n'] as const }],
+      ['n', { refId: 'pair:session:m|session:n', ids: ['m', 'n'] as const }],
+    ])
+    const groups = codingGroups(
+      [coding('x', '/w/alpha', { updatedAt: at(24, 15) }), coding('y', '/w/alpha', { updatedAt: at(24, 14) }), coding('m', '/w/alpha'), coding('n', '/w/beta')],
+      ['/w/alpha', '/w/beta'],
+      { spaceId: 'default', query: '', pairs: new Map<string, { refId: string; ids: readonly [string, string] }>([...same, ...cross]) },
+    )
+    const alpha = groups.find((group) => group.dir === '/w/alpha')!
+    expect(alpha.rows.map((row) => row.id)).toEqual(['pair:session:x|session:y', 'm'])
+    expect(groups.find((group) => group.dir === '/w/beta')!.rows.map((row) => row.id)).toEqual(['n'])
+  })
+
+  it('收起的一节里:当前会话是右格、或者是右格在跑,这一行都摊着', () => {
+    const row: SidebarRow = {
+      id: PAIR_ID,
+      card: card('a'),
+      at: NOW,
+      light: null,
+      pair: { refId: PAIR_ID, other: card('b') },
+    }
+    expect(shownRows([row], true, { cap: SECTION_ROWS, kept: new Set(), selected: 'b' })).toEqual([row])
+    expect(shownRows([row], true, { cap: SECTION_ROWS, kept: new Set(['b']) })).toEqual([row])
+  })
+})
+
 describe('其余几只小函数', () => {
   it('rowTimeLabel:按日子分的节里昨天写时:分,不分节的地方写「昨天」', () => {
     expect(rowTimeLabel(at(23, 21, 12), NOW, true)).toEqual({ kind: 'clock', hh: '21', mm: '12' })
@@ -272,7 +330,7 @@ describe('其余几只小函数', () => {
     expect(matchesQuery(null, 'x')).toBe(false)
   })
 
-  it('visibleNodes:收起的节只剩节头;编程模式项目那一节在最上,空目录组只有组头', () => {
+  it('visibleNodes:收起的节只剩节头(默认一条都不摊);编程模式项目那一节在最上,空目录组只有组头', () => {
     const chat = chatSections([card('a', { updatedAt: at(24) }), card('b', { updatedAt: at(10) })], { spaceId: 'default', now: NOW, query: '' })
     expect(visibleNodes('chat', chat, [], [], { 'chat:earlier': true }).map((n) => n.id)).toEqual(['chat:today', 'a', 'chat:earlier'])
     const projects = projectRows([card('p', { kind: 'project', workdir: '/w' })], { spaceId: 'default', query: '', threads: NO_THREADS })
@@ -280,6 +338,43 @@ describe('其余几只小函数', () => {
     expect(visibleNodes('coding', [], projects, groups, {}).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'p', 'dir:/w', 's', 'dir:/empty'])
     expect(visibleNodes('coding', [], projects, groups, { [PROJECTS_HEAD_ID]: true }).map((n) => n.id)).toEqual([PROJECTS_HEAD_ID, 'dir:/w', 's', 'dir:/empty'])
     expect(visibleNodes('coding', [], [], groups, {}).map((n) => n.id)[0]).toBe('dir:/w')
+  })
+
+  it('visibleNodes:收起的节摊粘住的那几条;展开被截断时多一行「显示更多」(2026-11-14)', () => {
+    const cards = Array.from({ length: 10 }, (_, i) => card(`s${i}`, { updatedAt: at(24) - i * 1000 }))
+    const chat = chatSections(cards, { spaceId: 'default', now: NOW, query: '' })
+    expect(chat[0]?.rows.length).toBe(10)
+    // 展开:先摊 8 行 + 一行「显示更多」。
+    expect(visibleNodes('chat', chat, [], [], {}).map((n) => n.id)).toEqual([
+      'chat:today',
+      's0', 's1', 's2', 's3', 's4', 's5', 's6', 's7',
+      moreId('chat:today'),
+    ])
+    // 收起:只摊 store 粘住的那几条(默认一条不摊)。
+    const kept = new Set(['s9'])
+    expect(visibleNodes('chat', chat, [], [], { 'chat:today': true }, (head) => ({ cap: SECTION_ROWS, kept: head === 'chat:today' ? kept : new Set() })).map((n) => n.id)).toEqual([
+      'chat:today',
+      's9',
+    ])
+    // 「显示更多」点过一次:摊 16 行 → 10 行全摊出来,不再有那一行。
+    expect(visibleNodes('chat', chat, [], [], {}, (head) => ({ cap: SECTION_ROWS * 2, kept: head === 'chat:today' ? kept : new Set() })).map((n) => n.id)).not.toContain(moreId('chat:today'))
+  })
+
+  it('shownRows:展开摊前 cap 行;收起只摊 kept,别的都收着', () => {
+    const rowAt = (id: string, at: number) =>
+      ({ id, card: card(id, { updatedAt: at, lastUserMessageAt: at }), at, light: null }) as unknown as SidebarRow
+    const rows = [rowAt('a', 40), rowAt('b', 30), rowAt('c', 20), rowAt('d', 10)]
+
+    expect(shownRows(rows, false)).toEqual(rows)
+    expect(shownRows(rows, false, { cap: 2, kept: new Set() })).toEqual(rows.slice(0, 2))
+    expect(shownRows(rows, true)).toEqual([])
+    expect(shownRows(rows, true, { cap: 2, kept: new Set(['c', 'a']) })).toEqual([rows[0], rows[2]])
+    // 粘着的 id 已经不在这一节里(被删了 / 被归档了):丢掉,不画空行。
+    expect(shownRows(rows, true, { cap: 2, kept: new Set(['gone']) })).toEqual([])
+    // 聊天区打开的那条:收起也摊着,而且跟着选中走(不粘)。
+    expect(shownRows(rows, true, { cap: 2, kept: new Set(), selected: 'd' })).toEqual([rows[3]])
+    expect(shownRows(rows, true, { cap: 2, kept: new Set(['a']), selected: 'd' })).toEqual([rows[0], rows[3]])
+    expect(shownRows(rows, true, { cap: 2, kept: new Set(), selected: '不在这一节' })).toEqual([])
   })
 
   it('isHeadId:三种节头认得出,会话 id 不算', () => {

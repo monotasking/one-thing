@@ -10,6 +10,8 @@ import { nodeFileAccess, type FileAccess } from './extension-files.js'
 import { ExtensionHealth, parseHealthBook, type DisabledRecord, type ExtensionHealthRow, type ExtensionSurface, type HealthChange } from './extension-health.js'
 import { ExtensionConflictError, mergePatch, type WrittenBy } from './extension-merge.js'
 import { orderByDependencies, orderForStage } from './extension-order.js'
+import { defaultTextsRoot, extensionTextsDir, loadTexts, type LoadedTexts } from './extension-texts.js'
+import { ExtensionTimings, roundMs, slowThresholdMs, type ExtensionTimingRow, type ExtensionTimingSample } from './extension-timings.js'
 import { writesClosedTo, type ExtensionTier, type TierPatch } from './extension-trust.js'
 
 export type ExtensionExports = Readonly<Record<string, unknown>>
@@ -104,6 +106,7 @@ export interface ExtensionHostOptions {
   readonly capabilities?: readonly string[]
   readonly signals?: SignalEmitter
   readonly store?: Storage
+  readonly textsRoot?: string
 }
 
 export class ExtensionHost {
@@ -117,8 +120,10 @@ export class ExtensionHost {
   private readonly capabilities: ReadonlySet<string>
   private collections: ExtensionCollections | null = null
   private readonly health: ExtensionHealth
+  private readonly timings = new ExtensionTimings()
   private readonly signals: SignalEmitter | null
   private readonly store: Storage | null
+  private readonly textsRoot: string
   private readonly disabledBook = new Map<string, DisabledRecord>()
   private bookRead: Promise<void> | null = null
   private bookWrites: Promise<void> = Promise.resolve()
@@ -132,6 +137,7 @@ export class ExtensionHost {
     this.health = new ExtensionHealth(options.clock)
     this.signals = options.signals ?? null
     this.store = options.store ?? null
+    this.textsRoot = options.textsRoot ?? defaultTextsRoot()
   }
 
   bindCollections(collections: ExtensionCollections): void {
@@ -206,6 +212,8 @@ export class ExtensionHost {
     for (const dependency of extension.definition.manifest.dependencies ?? []) {
       if (this.require(dependency).status !== 'active') throw new ExtensionLoadError(`扩展 ${id} 的依赖 ${dependency} 还没激活`)
     }
+    const texts = await this.loadTexts(id, extension.definition.manifest.texts ?? [])
+    extension.disposers.push(() => texts.dispose())
     const api = createExtensionApi({
       id,
       name: extension.definition.manifest.name,
@@ -214,6 +222,7 @@ export class ExtensionHost {
       log: this.log.child(id),
       clock: this.clock,
       files: this.files,
+      texts,
       storageKinds: extension.definition.manifest.storage?.kinds ?? [],
       settingsDeclared: extension.definition.manifest.settings !== undefined,
       channels: extension.definition.manifest.channels ?? [],
@@ -232,6 +241,20 @@ export class ExtensionHost {
     extension.exports = result ?? {}
     extension.status = 'active'
     extension.reason = null
+  }
+
+  private async loadTexts(id: string, names: readonly string[]): Promise<LoadedTexts> {
+    try {
+      return await loadTexts({
+        dir: extensionTextsDir(this.textsRoot, id),
+        names,
+        files: this.files,
+        log: this.log.child(id),
+        onChanged: () => { this.collections?.environment.invalidate() },
+      })
+    } catch (err) {
+      throw new ExtensionLoadError(`扩展 ${id} 的文字文件没读到:${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   async deactivate(id: string): Promise<void> {
@@ -263,6 +286,10 @@ export class ExtensionHost {
 
   list(): ExtensionListRow[] {
     return [...this.extensions.values()].map((e) => this.rowOf(e))
+  }
+
+  timingRows(): ExtensionTimingRow[] {
+    return this.timings.rows()
   }
 
   async enable(id: string): Promise<ExtensionListRow> {
@@ -314,24 +341,27 @@ export class ExtensionHost {
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
     for (const { id, fn, extension } of this.handlers(stage, 'transforms')) {
       if (this.health.admit(id, surface) !== 'run') continue
-      const started = this.clock.now()
+      const started = this.clock.monotonic()
       let patch: Patch<S> | undefined | Promise<Patch<S> | undefined>
       try {
         patch = fn(current, ctx)
       } catch (err) {
+        this.noteTiming({ id, surface, budgetMs: spec.budgetMs, ms: this.clock.monotonic() - started, waitMs: null, overBudget: false }, ctx)
         this.log.warn('extension transform failed', { ext: id, stage, err })
         this.failed(extension, surface, err)
         continue
       }
+      const elapsed = this.clock.monotonic() - started
+      const overBudget = elapsed > spec.budgetMs
+      this.noteTiming({ id, surface, budgetMs: spec.budgetMs, ms: elapsed, waitMs: null, overBudget }, ctx)
       if (patch instanceof Promise) {
         void patch.catch(() => undefined)
         this.log.warn('extension transform must be synchronous', { ext: id, stage })
         this.failed(extension, surface, new Error(`${stage} 的变换要同步返回,不能返回 Promise`))
         continue
       }
-      const elapsed = this.clock.now() - started
-      if (elapsed > spec.budgetMs) {
-        this.log.warn('extension transform over budget', { ext: id, stage, ms: elapsed, budgetMs: spec.budgetMs })
+      if (overBudget) {
+        this.log.warn('extension transform over budget', { ext: id, stage, ms: roundMs(elapsed), budgetMs: spec.budgetMs })
         this.failed(extension, surface, new BudgetExceededError(spec.budgetMs))
         continue
       }
@@ -346,18 +376,23 @@ export class ExtensionHost {
     const frozen = Object.freeze({ ...data }) as unknown as StageData[S]
     const budgetMs = Number.isFinite(STAGES[stage].budgetMs) ? STAGES[stage].budgetMs : OBSERVE_BUDGET_FALLBACK_MS
     const surface: ExtensionSurface = `observe:${stage}`
+    const enqueuedAt = this.clock.monotonic()
     for (const { id, fn, extension } of this.handlers(stage, 'observes')) {
       extension.queue = extension.queue.then(async () => {
         if (this.health.admit(id, surface) !== 'run') return
         const controller = linkedController(ctx.signal)
+        const started = this.clock.monotonic()
+        let overBudget = false
         try {
           await this.withBudget(() => Promise.resolve(fn(frozen, { ...ctx, signal: controller.signal })), budgetMs, controller)
           this.succeeded(extension, surface)
         } catch (err) {
+          overBudget = err instanceof BudgetExceededError
           this.log.warn('extension observe failed', { ext: id, stage, err })
           this.failed(extension, surface, err)
         } finally {
           controller.unlink()
+          this.noteTiming({ id, surface, budgetMs, ms: this.clock.monotonic() - started, waitMs: started - enqueuedAt, overBudget }, ctx)
         }
       })
     }
@@ -377,18 +412,36 @@ export class ExtensionHost {
     if (admission === 'disabled') return { kind: 'skipped' }
     if (admission === 'shorted') return { kind: 'failed', error: new ExtensionShortedError(id, surface) }
     const controller = linkedController(ctx.signal)
-    const started = this.clock.now()
+    const budgetMs = STAGES[stage].budgetMs
+    const started = this.clock.monotonic()
     try {
-      const patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), STAGES[stage].budgetMs, controller)
+      const patch = await this.withBudget(() => Promise.resolve(fn(current, { ...ctx, signal: controller.signal })), budgetMs, controller)
+      this.noteTiming({ id, surface, budgetMs, ms: this.clock.monotonic() - started, waitMs: null, overBudget: false }, ctx)
       this.succeeded(extension, surface)
       return { kind: 'ok', patch: patch as Patch<S> | undefined }
     } catch (err) {
-      this.log.warn('extension transform failed', { ext: id, stage, ms: this.clock.now() - started, err })
+      const ms = this.clock.monotonic() - started
+      this.noteTiming({ id, surface, budgetMs, ms, waitMs: null, overBudget: err instanceof BudgetExceededError }, ctx)
+      this.log.warn('extension transform failed', { ext: id, stage, ms: roundMs(ms), err })
       this.failed(extension, surface, err)
       return { kind: 'failed', error: err }
     } finally {
       controller.unlink()
     }
+  }
+
+  private noteTiming(sample: ExtensionTimingSample, ctx: StageContext): void {
+    this.timings.record(sample)
+    if (sample.overBudget || sample.ms < slowThresholdMs(sample.budgetMs)) return
+    this.log.info('extension slow', {
+      ext: sample.id,
+      surface: sample.surface,
+      ms: roundMs(sample.ms),
+      budgetMs: Number.isFinite(sample.budgetMs) ? sample.budgetMs : null,
+      waitMs: sample.waitMs === null ? null : roundMs(sample.waitMs),
+      sessionId: ctx.sessionId,
+      runId: ctx.runId,
+    })
   }
 
   private guardRoutes(extension: LoadedExtension, routes: Hono): Hono {

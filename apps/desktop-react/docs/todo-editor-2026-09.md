@@ -54,13 +54,17 @@
 interface ListItemModel {
   blocks: BlockModel[]
   checked: boolean | null   // null = 不是任务项
-  depth: number              // 拍平前的嵌套层级,0 起
   offset: number             // 源偏移,与 ParsedBlock 同口径
   end: number
 }
 ```
 
-- **拍平的裁定不翻**:屏幕上仍然没有 `<ul>` 套 `<ul>`,只是每项按 `depth × --indent-1` 缩进。
+> **2026-11-26 更新(用户拍 A)**:拍平的裁定已经翻了。子列表现在是项内的一个
+> `list` 块,屏幕上就是 `<ul>` 套 `<ul>`;`depth` 已从模型里删掉(它会打乱顺序、吞掉
+> 子项编号)。`offset` / `end` 两格仍未加;待办自己的行单元(`content/editing/units.ts`)
+> 按原文行号与缩进工作,不读 `ListItemModel`。
+>
+> ~~**拍平的裁定不翻**:屏幕上仍然没有 `<ul>` 套 `<ul>`,只是每项按 `depth × --indent-1` 缩进。~~
 - `List.tsx`:`checked !== null` 的项不画圆点,在圆点位置画勾选框。消息里是**只读**的(`aria-disabled`,不响应点击);待办里由 `BlockCtx.edit` 提供点击(§3.3)。完成项文字降一档颜色并加删除线。
 - 流式增量解析(`incremental.ts` / `block-stream.ts`)只认块级 `offset` / `end`,不读 `items` 的内部结构,所以不受影响;这一点由它们现有的测试兜底。
 - `SearchPanel.dom-parity` 这类 DOM 快照若因列表改结构而变,按快照文件头的规矩 `-u` 一次并逐格说明。
@@ -70,7 +74,7 @@ interface ListItemModel {
 
 ```
 content/markdown/
-  parse.ts                 (改) 列表项带 checked / depth / offset
+  parse.ts                 (改) 列表项带 checked / offset(~~depth~~ 已随嵌套落地删除)
   source-marks.ts          (新) 一段原文 → 高亮分段
   item-prefix.ts           (新) ItemPrefix 值对象
 content/editing/           (新,与「待办」无关的通用件)

@@ -41,22 +41,22 @@ describe('环境块 projects:工具面含 project_send 的会话每轮现取一�
     const im = await w.sessions.create({ channel: channel('wx-1') })
     await say(w, im, '在吗')
     expect(await projectsBlock(im)).toBe([
-      `新后端(${w.workdir}),最近活动 ${formatLocalTime(await updatedAt(w, busy.id))}`,
-      '  线程:在跑 0、等授权 0、卡住 1、完成 1;T1 卡住:要你定用哪个库',
-      `  最近回复:${formatLocalTime(reply.time)} echo(1): 看看进度`,
-      `旁的(${w.workdir}),最近活动 ${formatLocalTime(await updatedAt(w, quiet.id))}`,
-      '  线程:没有',
-      '  最近回复:还没有',
+      `新后端 (${w.workdir}), last active ${formatLocalTime(await updatedAt(w, busy.id))}`,
+      '  threads: running 0, waiting for approval 0, blocked 1, completed 1; T1 blocked: 要你定用哪个库',
+      `  last reply: ${formatLocalTime(reply.time)} echo(1): 看看进度`,
+      `旁的 (${w.workdir}), last active ${formatLocalTime(await updatedAt(w, quiet.id))}`,
+      '  threads: none',
+      '  last reply: none yet',
     ].join('\n'))
     const reminder = w.fake.requests.at(-1)!.messages.filter((m) => m.role === 'system').at(-1)!.content[0]
-    expect(reminder).toMatchObject({ kind: 'text', text: expect.stringContaining('\nprojects: 新后端(') })
+    expect(reminder).toMatchObject({ kind: 'text', text: expect.stringContaining('\nprojects: 新后端 (') })
     const chat = await w.sessions.create({})
     await say(w, chat, '你好')
     expect(await projectsBlock(chat)).toBeNull()
     expect(await projectsBlock(busy)).toBeNull()
   }, 20_000)
 
-  it(`最多列 ${PROJECTS_SHOWN} 个(最近活动的在前),多出的写一行「另有 N 个项目没列出」;一个项目都没有就不出块`, async () => {
+  it(`最多列 ${PROJECTS_SHOWN} 个(最近活动的在前),多出的写一行「N more projects not listed」;一个项目都没有就不出块`, async () => {
     const w = world = await buildWorld({ extensions: [agentExtension, threadsExtension] })
     const lonely = await w.sessions.create({ channel: channel('wx-0') })
     await say(w, lonely, '有项目吗')
@@ -69,9 +69,9 @@ describe('环境块 projects:工具面含 project_send 的会话每轮现取一�
     await say(w, im, '列一下')
     const lines = String(await projectsBlock(im)).split('\n')
     expect(lines).toHaveLength(PROJECTS_SHOWN * 3 + 1)
-    expect(lines[0]).toMatch(new RegExp(`^项目${PROJECTS_SHOWN + 1}\\(`))
-    expect(lines.filter((line) => !line.startsWith('  ')).slice(0, PROJECTS_SHOWN).map((line) => line.slice(0, line.indexOf('(')))).toEqual(Array.from({ length: PROJECTS_SHOWN }, (_, i) => `项目${PROJECTS_SHOWN + 1 - i}`))
-    expect(lines.at(-1)).toBe(`另有 1 个项目没列出(这里只列最近活动的 ${PROJECTS_SHOWN} 个)`)
+    expect(lines[0]).toMatch(new RegExp(`^项目${PROJECTS_SHOWN + 1} \\(`))
+    expect(lines.filter((line) => !line.startsWith('  ')).slice(0, PROJECTS_SHOWN).map((line) => line.slice(0, line.indexOf(' (')))).toEqual(Array.from({ length: PROJECTS_SHOWN }, (_, i) => `项目${PROJECTS_SHOWN + 1 - i}`))
+    expect(lines.at(-1)).toBe(`1 more project not listed (only the ${PROJECTS_SHOWN} most recently active are shown)`)
   }, 20_000)
 
   it('纯函数:listedProjects 只要没归档没删的 project、去掉自己、按最近活动倒序(同刻按 id);renderProjects 空表不出块', () => {

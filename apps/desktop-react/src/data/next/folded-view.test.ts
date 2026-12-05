@@ -3,7 +3,6 @@ import path from 'node:path'
 import { fold, foldAll, type FoldedSession } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { describe, expect, it } from 'vitest'
-import { contextDeltaEntries, contextDeltaSummary } from '../../content/ContextDeltaSeam'
 import { parseCompactMarker } from '../../content/compact/marker'
 import { bashPresenter } from '../../content/tools/presenters/bash'
 import { editPresenter } from '../../content/tools/presenters/edit'
@@ -333,7 +332,7 @@ describe('folded-view:压缩折痕(笔 6b)', () => {
     expect(parseCompactMarker(seam)).toEqual({ status: 'completed', summary: '前文摘要', compactedMessageCount: 1, compactedThroughMessageId: 'm1' })
   })
 
-  it('与旧界面一样每次压缩各一道,各按自己的 seq 插在消息之间(旧界面的标记也是压缩那一刻追加的);落点不在这条分支上的那次不画', () => {
+  it('每次压缩各一道,按落点摆(落在那条消息下面);落点不在这条分支上的那次不画', () => {
     const session = build(
       rec(5, 'part/end', { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'text', content: '好', startedAt: 1, endedAt: 2 }),
       ended(6),
@@ -346,10 +345,29 @@ describe('folded-view:压缩折痕(笔 6b)', () => {
       rec(13, 'message/user', { id: 'u3', branchId: 'main', content: '再接着', attachments: [], source: 'user' }),
     )
     const view = foldedView(session)
-    expect(idsOf(view)).toEqual(['u1', 'r1', `${COMPACT_SEAM_ID_PREFIX}7`, 'u2', `${COMPACT_SEAM_ID_PREFIX}9`, 'u3'])
+    // 第二次的落点(u1)比第一次(r1)靠前,折痕也跟着摆得靠前 —— 位置只认落点,不认落账次序。
+    expect(idsOf(view)).toEqual(['u1', `${COMPACT_SEAM_ID_PREFIX}9`, 'r1', `${COMPACT_SEAM_ID_PREFIX}7`, 'u2', 'u3'])
     expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}7`))).toMatchObject({ summary: '第一次', compactedMessageCount: 2, compactedThroughMessageId: 'r1' })
     expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}9`))).toMatchObject({ summary: '第二次(落点靠前)', compactedMessageCount: 1, compactedThroughMessageId: 'u1' })
     expect(view.messages.some((m) => m.id === `${COMPACT_SEAM_ID_PREFIX}12`)).toBe(false)
+  })
+
+  it('自动压缩落在一次 run 的中途(落账 seq 在两步之间):折痕按落点摆到上一轮下面,不把这一轮切成两半', () => {
+    const session = foldAll('s', [
+      ...head(),
+      rec(5, 'part/end', { runId: 'r1', requestIndex: 0, partIndex: 0, kind: 'text', content: '第一轮答完', startedAt: 1, endedAt: 2 }),
+      ended(6),
+      rec(7, 'message/user', { id: 'u2', branchId: 'main', content: '第二轮', attachments: [], source: 'user' }),
+      rec(8, 'run/start', { runId: 'r2', branchId: 'main', userMessageId: 'u2', origin: { sessionId: 's', messageId: 'u2' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
+      rec(9, 'part/end', { runId: 'r2', requestIndex: 0, partIndex: 0, kind: 'text', content: '先调一下工具', startedAt: 3, endedAt: 4 }),
+      // 压缩落在这一轮两步之间:旧摆法(按 seq)会把它摆到 r2 下面,而 r2 还在输出。
+      rec(10, 'session/compacted', { throughMessageId: 'r1', summary: '前文摘要', by: 'ext:history-compact' }),
+      rec(11, 'part/end', { runId: 'r2', requestIndex: 1, partIndex: 0, kind: 'text', content: '接着答', startedAt: 5, endedAt: 6 }),
+    ])
+    const view = foldedView(session)
+    expect(idsOf(view)).toEqual(['u1', 'r1', `${COMPACT_SEAM_ID_PREFIX}10`, 'u2', 'r2'])
+    expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}10`))).toMatchObject({ compactedMessageCount: 2, compactedThroughMessageId: 'r1' })
+    expect(byId(view, 'r2').contentParts?.map((part) => part.type === 'text' ? part.content : null)).toEqual(['先调一下工具', '接着答'])
   })
 
   it('再压一次只多一道:前一道还是原来那个对象', () => {
@@ -357,7 +375,7 @@ describe('folded-view:压缩折痕(笔 6b)', () => {
     const before = foldedView(once)
     const twice = fold(fold(once, rec(7, 'message/user', { id: 'u2', branchId: 'main', content: '接着', attachments: [], source: 'user' })), rec(8, 'session/compacted', { throughMessageId: 'u2', summary: '第二次', by: 'ext:history-compact' }))
     const after = foldedView(twice)
-    expect(idsOf(after)).toEqual(['u1', 'r1', `${COMPACT_SEAM_ID_PREFIX}6`, 'u2', `${COMPACT_SEAM_ID_PREFIX}8`])
+    expect(idsOf(after)).toEqual(['u1', `${COMPACT_SEAM_ID_PREFIX}6`, 'r1', 'u2', `${COMPACT_SEAM_ID_PREFIX}8`])
     expect(byId(after, `${COMPACT_SEAM_ID_PREFIX}6`)).toBe(byId(before, `${COMPACT_SEAM_ID_PREFIX}6`))
   })
 
@@ -377,15 +395,12 @@ describe('folded-view:压缩折痕(笔 6b)', () => {
   })
 })
 
-describe('folded-view:上下文更新折痕(笔 6b)', () => {
+describe('folded-view:回合的上下文变化(笔 6b)', () => {
   it('相邻两轮的环境块按 key 做差,挂在后一轮那条用户消息上;第一轮与空的比;没变化不挂', () => {
     const view = foldedView(folded('steering'))
     expect(byId(view, 'm1').turnContext).toEqual({ set: { date: '2026-10-24', mcp: '已连上:notes' } })
     expect(byId(view, 'm3').turnContext).toEqual({ set: { date: '2026-10-25' }, removed: ['mcp'] })
     expect(byId(view, 'm2').turnContext).toBeUndefined()
-    expect(contextDeltaSummary(t, contextDeltaEntries(byId(view, 'm3').turnContext))).toBe(
-      [t('chat.contextDeltaTitle'), t('chat.contextDeltaCount', { name: t('chat.contextDeltaBlockDate'), n: 1 }), t('chat.contextDeltaRemoved', { n: 1 })].join(' · '),
-    )
     const same = foldedView(folded('basic-turn'))
     const twice = foldAll('basic', [
       ...records('basic-turn'),
@@ -396,7 +411,7 @@ describe('folded-view:上下文更新折痕(笔 6b)', () => {
     expect(byId(same, 'm1').turnContext).toBeDefined()
   })
 
-  it('身份稳:同一份折账摆两遍是同一个对象;折进一条不相干的记录,挂着上下文更新的那条消息照旧是那一个', () => {
+  it('身份稳:同一份折账摆两遍是同一个对象;折进一条不相干的记录,带上下文更新的那条消息照旧是那一个', () => {
     const session = folded('steering')
     const a = foldedView(session)
     const b = foldedView(fold(session, rec(30, 'session/renamed', { title: '改名', by: 'user' })))

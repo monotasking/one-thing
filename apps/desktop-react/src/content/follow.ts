@@ -6,7 +6,7 @@
  * ── 判据只有位置与意图 ────────────────────────────────────────────────────
  * **没有计时器、没有「这一下是我自己滚的」标志位**。判据是滚动停下来的位置:
  * 我们自己落底那几下正正好在底(误差 < `AT_BOTTOM_EPS`),人往上翻才会离底。
- * 标志位那条路要为每一种滚动来源(wheel / 触控板 / 键盘 / 拖滚动条 / TOC 跳转 /
+ * 标志位那条路要为每一种滚动来源(wheel / 触控板 / 键盘 / 拖滚动条 / 落点跳转 /
  * scrollIntoView / 浏览器的滚动锚定)各记一次「这是不是我」,而漏掉任何一条
  * 就是一次「跟不住」或者「拽人回底」—— 位置这条判据一条路径都不必记。
  * 这条纪律是从 `useEnterAtBottom`(进场落底)原样继承的,它在真机上活过一批。
@@ -17,7 +17,7 @@
  *   grew         内容长高了(流式 delta / 异步高亮 / 图 / 自己刚发的那条)
  *   sent         自己发了一条
  *   reply        回复到了(这一轮收到了一段 delta)
- *   jumpToBottom 点丸 / End / TOC 点最后一轮
+ *   jumpToBottom 点丸 / End
  *
  * `grew` 与 `reply` 是**两件事**,不是一件事的两种说法:长高问的是「屏幕变高了吗」
  * (自己刚发的那条也让屏幕变高),回复到达问的是「模型开口了吗」。丸的脸要换的
@@ -132,7 +132,7 @@ export function reduceFollow(state: FollowState, event: FollowEvent): FollowStat
       return state.unseen === 'reply' ? state : { mode: 'browsing', unseen: 'reply' }
     }
 
-    // 明确场景下的跟随:点丸 / End / TOC 点最后一轮。
+    // 明确场景下的跟随:点丸 / End。
     case 'jumpToBottom':
       return state.mode === 'pinned' && state.unseen === 'none' ? state : FOLLOW_PINNED
   }
@@ -149,7 +149,14 @@ export function followShouldStick(state: FollowState): boolean {
   return state.mode === 'pinned'
 }
 
-/** 丸挂不挂在屏幕上:只在浏览中、且下面确实长出了没看见的东西时。 */
+/**
+ * 丸挂不挂在屏幕上:**只要在浏览中(离了底)就挂**。
+ *
+ * 2026-11-14 用户:「不在底部应该有一个快捷回到底部的按钮」「生成时这个按钮出现得很慢」。
+ * 从前还要等 `unseen ≠ none` —— 人往上翻那一下只把状态翻成 `browsing / none`,丸要等
+ * 下一段 delta(`reply`)或下一次长高(`grew`)才出来:工具在跑、模型没开口的那几秒里
+ * 它一直不在,不在生成时翻上去则永远不出。现在离底当帧就挂,`unseen` 只决定脸。
+ */
 export function followPillVisible(state: FollowState): boolean {
-  return state.mode === 'browsing' && state.unseen !== 'none'
+  return state.mode === 'browsing'
 }

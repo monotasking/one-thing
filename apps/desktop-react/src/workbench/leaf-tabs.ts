@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { announce } from '../ui/a11y/live-region'
 import { t, useT } from '../i18n'
-import { previewIndexOf } from './tree'
+import { allTabsIn, previewIndexOf } from './tree'
 import { useLiveTitleStore } from '../stage/live-title'
 import { useHomeDir } from '../data/home-dir'
 import { contentKindOf, mayCloseContent, refId, renamerOf } from './kinds'
@@ -85,6 +85,12 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
    */
   const previewWord = useT()('workbench.tabPreview')
   const previewAt = previewIndexOf(leaf)
+  /*
+   * **同屏还开着谁**(2026-11-25):文件标签同名时要画相对路径。整张 regions 表
+   * 是那件事的唯一来源;它变(别处开关一格)时这一片叶的标签也要重算。
+   */
+  const regions = useWorkbenchStore((st) => st.regions)
+  const open = useMemo(() => allTabsIn(regions), [regions])
   return useMemo(
     () =>
       leaf.tabs.map((ref, index) =>
@@ -105,10 +111,11 @@ export function useLeafTabSpecs(leaf: PaneLeafNode): TabSpec[] {
            * 可以在一片叶里是预览格、在另一片叶里是普通标签,所以它问不到种类表上。
            */
           preview: index === previewAt ? previewWord : undefined,
+          open,
         }),
       ),
     // `titles` 是整张表 —— 它变就重算,那正是「未保存丸 / 会话改名要跟着动」要的。
-    [leaf, titles, previewAt, previewWord, homeDir],
+    [leaf, titles, previewAt, previewWord, homeDir, open],
   )
 }
 

@@ -69,7 +69,7 @@ function addToRoster(source) {
   return `${out.slice(0, end + 1)}  drillNoopExtension,\n${out.slice(end + 1)}`
 }
 
-const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next', 'scripts/next-gate', 'skills/feature', 'tsconfig.next.json', 'package.json', CORE_SIZE_BASELINE]
+const NEW_WORLD_PATHS = ['packages/backend-next', 'packages/contract', 'packages/client-next', 'apps/cli-next', 'scripts/next-gate', '.agents/skills/feature', 'tsconfig.next.json', 'package.json', CORE_SIZE_BASELINE]
 function syncUncommitted(worktree) {
   const files = run('git', ['ls-files', '--others', '--modified', '--exclude-standard', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)
   const deleted = run('git', ['diff', '--name-only', '--diff-filter=D', 'HEAD', '--', ...NEW_WORLD_PATHS], root).split('\n').filter(Boolean)

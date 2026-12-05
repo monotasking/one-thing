@@ -360,7 +360,7 @@ function classifier(nodes) {
        * `page.evaluate` 送进来的函数没有 URL,`window.__cLeaf` 也是一段 `addInitScript`
        * 注进来的无 URL 脚本。它们在超量档每一轮扫 4 万个节点找「停止」钮在不在
        * (`querySelectorAll('[data-pane-on]')` + 几次 `querySelector`),一轮约 40ms ——
-       * P4-0 那一版把它记进了「其余 JS」,§21.3 读成了 TOC 锚点扫描的一部分。
+       * P4-0 那一版把它记进了「其余 JS」,§21.3 读成了锚点扫描的一部分。
        * 判据:整条栈上**一帧带 URL 的都没有** = 它不是页面自己的代码(产品与依赖库的
        * 每一帧都带 vite 的 http URL,原生函数只会挂在它们底下)。
        */

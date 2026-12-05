@@ -61,6 +61,12 @@ const chunks = (seq: number, runId: string, messageId: string, text: string[]): 
   type: 'assistant/chunks',
   data: { runId, requestIndex: 0, messageId, partIndex: 0, kind: 'text', time0: T0, dt: text.map((_, i) => i), text },
 })
+const compacted = (seq: number, throughMessageId: string): Ledger => ({
+  seq,
+  time: T0,
+  type: 'session/compacted',
+  data: { messageId: 'sys-1', throughMessageId, summary: '前文摘要', by: 'user' },
+})
 const runEnd = (seq: number, runId: string): Ledger => ({
   seq,
   time: T0,
@@ -171,8 +177,15 @@ async function fireColumn(el: HTMLElement, height: number) {
   })
 }
 
-/** 滚动容器自己变矮 —— 那一支不派 `grew`,判词在 `ChatStream` 的 RO 注里。 */
+/**
+ * 滚动容器自己变矮 —— 那一支不派 `grew`,判词在 `ChatStream` 的 RO 注里。
+ *
+ * **视口真的矮一截才叫这一支**(2026-11-16):只换 `contentRect` 而 `clientHeight`
+ * 不动,那是「底部内衬变高了」—— 输入框长高那一支,裁决层**故意不跟**
+ * (`ViewportAnchor.onResize` 的「变的只是底部内衬」)。所以这里连视口一起缩。
+ */
 async function fireContainer(el: HTMLElement) {
+  viewportShrink = 100
   const entry = { target: el, contentRect: { height: 0 } } as unknown as ResizeObserverEntry
   const observer = liveObserver(el)
   await act(async () => {
@@ -187,8 +200,11 @@ const VIEWPORT = 300
 
 let parked = false
 let restore: (() => void)[] = []
+/** 视口被挤矮多少 —— 「容器自己变矮」那一支用它(判词在 `fireContainer` 上)。 */
+let viewportShrink = 0
 
 function stubGeometry() {
+  viewportShrink = 0
   for (const [name, value] of [
     ['scrollHeight', CONTENT_H],
     ['clientHeight', VIEWPORT],
@@ -196,7 +212,7 @@ function stubGeometry() {
     const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)
     Object.defineProperty(HTMLElement.prototype, name, {
       configurable: true,
-      get: () => (parked ? 0 : value),
+      get: () => (parked ? 0 : name === 'clientHeight' ? value - viewportShrink : value),
     })
     restore.push(() => {
       if (original) Object.defineProperty(HTMLElement.prototype, name, original)
@@ -207,12 +223,17 @@ function stubGeometry() {
 
 const source = (id = SESSION) => chatSources.ensure(id)
 
+/*
+ * 账本里带一条压缩标记:这一组要「人自己点开一样东西」,而压缩折痕的标签就是
+ * 一只 `<Fold anchored>` 的触发器,写状态走的是 `report.toggle`。
+ */
 const LEDGER = [
   created(1),
   userMessage(2, 'm1', '你好'),
   runStart(3, 'r1', 'a1'),
   chunks(4, 'r1', 'a1', ['好的']),
-  runEnd(5, 'r1'),
+  compacted(5, 'm1'),
+  runEnd(6, 'r1'),
 ]
 
 async function mount(options: { sessionId?: string; visible?: boolean } = {}) {
@@ -428,15 +449,18 @@ describe('停靠', () => {
 describe('展开意图', () => {
   it('窗口内长高:一次 `scrollTop` 都不写;窗口过期之后照旧贴底', async () => {
     const { el, view } = await mount()
-    const label = view.container.querySelector('[data-testid="context-delta-label"]')
-    const log = recordScrollWrites(el, () => 0)
-    if (label) {
-      log.step('expand')
-      await act(async () => void fireEvent.click(label))
-      log.step('grew:in-window')
-      await fireColumn(el, 900)
-      expect(log.seq()).toEqual([])
-    }
+    const fold = view.container.querySelector('[data-testid="compact-seam-label"]')
+    if (!fold) throw new Error('这一屏上没有可展开的折 —— 夹具里那条 session/compacted 没画出折痕')
+    /*
+     * 起手在**底部**(`scrollTop` = 内容高 − 视口高):这一组量的是「展开窗过后
+     * 照旧贴底」,而起手若不在底,窗口一过重判就会翻成 browsing —— 那量的是另一件事。
+     */
+    const log = recordScrollWrites(el, () => CONTENT_H - VIEWPORT)
+    log.step('expand')
+    await act(async () => void fireEvent.click(fold))
+    log.step('grew:in-window')
+    await fireColumn(el, 900)
+    expect(log.seq()).toEqual([])
     log.step('grew:after-window')
     const realNow = performance.now.bind(performance)
     const shifted = realNow() + EXPAND_HOLD_MS + 50

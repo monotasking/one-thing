@@ -237,6 +237,22 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
     ref: ContentRef,
     opts?: { region?: RegionId; leafId?: string; at?: number; preview?: boolean },
   ): void
+  /**
+   * **把整个区域换成一片单叶**(2026-11-18)。
+   *
+   * 用户口径:「合并的 A+B 要像一个 session;选择另一个 session 是正常行为」。
+   * 正常行为是替换**这个打开项**,不是替换分屏里的某一片叶。所以当中央区是
+   * 两片叶的分屏、用户从会话列表选了另一条会话时,整棵中心树换成一条会话的
+   * 单叶 —— 分屏作为一个打开项被整体替换掉,而不是被拆掉一半。
+   *
+   * 别的区域不这么用(架子 / 浮窗里的分屏不归会话列表的「打开项」语义管)。
+   */
+  replaceRegionWithRef(ref: ContentRef, region?: RegionId): void
+  /**
+   * **把一个合并组摊成左右两片叶**(2026-11-18)。会话列表点一个「合并项」时用:
+   * 那一组可能此刻正被另一条会话替换着,点它就把 A|B 两片叶重新摆出来。
+   */
+  showSplitPair(refs: readonly [ContentRef, ContentRef], region?: RegionId): void
   activateTab(leafId: string, index: number): void
   /**
    * **把这一格标成预览格**(C2)。一片叶最多一格,所以这是「换」不是「加」。
@@ -317,6 +333,20 @@ export interface WorkbenchState extends PerSpaceState<WorkbenchFurniture> {
    * 每一格各记自己的 `returnTo`,所以「隐藏的标签 ⋯」里点回来的是原来那个位置。
    */
   hideRegion(region: RegionId): void
+  /**
+   * **真的关掉一个区域里的每一格**(2026-11-25)。与 `hideRegion` 的差别只有一句:
+   * 这里**不留隐藏表、不保实例**。
+   *
+   * 判据一句话:**只有「别处还开着」的那几格才免于 `dispose`**。
+   *  · 同一格内容还在别的区域 / 隐藏表里开着 → 只把这一格从这棵树里摘掉,
+   *    实例留着(会话可以同时开在中央区与右架子,关右架子不该清掉那边的草稿);
+   *  · 哪儿都不在了 → 走种类的 `dispose`(终端杀 PTY、浏览器关 tab、会话丢草稿),
+   *    并把这一格里那些指向本区域的隐藏项一起收掉。
+   *
+   * 它给的是**关闭**语义,不是收起也不是归档:右 / 下两条架子檐上那颗 ✕ 走的
+   * 就是这一口(用户 2026-11-25:「关闭的话就是清空掉这部分内容,把内存清理掉」)。
+   */
+  closeRegion(region: RegionId): void
   /** 从隐藏表里请回来。回不去(那片叶没了)就落在焦点叶上。 */
   restoreHidden(id: ContentRefId): void
   /** 把一格隐藏的真的关掉(叶檐「隐藏的标签 ⋯」里那颗 ✕)。 */
@@ -650,7 +680,8 @@ function carriedPairRatios(
  * **单叶政策**(W6-a,设计 §2.1):这些区域里的树永远只有一片叶。
  *
  * **09-24 起表是空的**:用户令「主区域也能分屏」,中央区与架子、浮窗一样经拖拽的
- * 四边分屏带或右键「分屏 ▸」得到多叶;分屏之后每片叶自带标签条(`layout.centerStripOnTopBar`)。
+ * 四边分屏带或右键「分屏 ▸」得到多叶;分屏之后标签仍在顶栏,只画焦点叶那一组
+ * (2026-11-18,`layout.centerStripOnTopBar`)。
  * 表留着是因为「哪些区域收成一条标签条」仍是一件会变的**政策**,只该有一个产地;
  * 存量档案那一遍(persist v3)从此读它自己的 `V3_FOLDED_REGIONS`,迁移只描述历史。
  */
@@ -1173,6 +1204,41 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             }
           }),
 
+        replaceRegionWithRef: (ref, region = CENTER_REGION) => {
+          if (frozen()) return
+          const s = get()
+          const kind = contentKindOf(ref.kind)
+          if (kind?.regions && !kind.regions.includes(region)) return
+          const leaf = T.makeLeaf(nextLeafId(), [ref], 0)
+          set({
+            regions: { ...s.regions, [region]: leaf },
+            focusLeafId: leaf.id,
+          })
+        },
+
+        showSplitPair: (refs, region = CENTER_REGION) => {
+          if (frozen()) return
+          const s = get()
+          for (const ref of refs) {
+            const kind = contentKindOf(ref.kind)
+            if (kind?.regions && !kind.regions.includes(region)) return
+          }
+          const left = T.makeLeaf(nextLeafId(), [refs[0]], 0)
+          const right = T.makeLeaf(nextLeafId(), [refs[1]], 0)
+          const tree: PaneNode = {
+            kind: 'split',
+            id: nextSplitId(),
+            dir: 'row',
+            ratio: T.DEFAULT_SPLIT_RATIO,
+            a: left,
+            b: right,
+          }
+          set({
+            regions: { ...s.regions, [region]: tree },
+            focusLeafId: left.id,
+          })
+        },
+
         openRef: (ref, opts = {}) => {
           if (frozen()) return
           const region = opts.region ?? CENTER_REGION
@@ -1298,6 +1364,70 @@ export const useWorkbenchStore = create<WorkbenchState>()(
             regions: pruned,
             ...fullPatch(s, pruned),
           })
+        },
+
+        closeRegion: (region) => {
+          if (frozen()) return
+          const s = get()
+          const tree = s.regions[region]
+          if (!tree) return
+          const collected: ContentRef[] = []
+          for (const leaf of T.leavesOf(tree)) collected.push(...leaf.tabs)
+          if (collected.length === 0) return
+
+          /*
+           * 「别处还开着」的两处产地:别的区域的树,以及**别的区域**的隐藏表。
+           * 隐藏着也是开着(实例还在),所以它同样免于 dispose。
+           */
+          const stillOpen = new Set<ContentRefId>()
+          for (const [other, otherTree] of Object.entries(s.regions)) {
+            if (other === region) continue
+            for (const leaf of T.leavesOf(otherTree)) {
+              for (const tab of leaf.tabs) stillOpen.add(refId(tab))
+            }
+          }
+          for (const entry of s.hidden) {
+            if (entry.returnTo.region !== region) stillOpen.add(refId(entry.ref))
+          }
+
+          /*
+           * 隐藏表:本区域那些条目**不再留**(关闭不是藏起来);其中哪一格已经
+           * 无处可回,就跟树里那几格一起 dispose。
+           */
+          const hidden: HiddenEntry[] = []
+          const disposeRefs: ContentRef[] = []
+          for (const entry of s.hidden) {
+            if (entry.returnTo.region !== region) {
+              hidden.push(entry)
+              continue
+            }
+            if (!stillOpen.has(refId(entry.ref))) disposeRefs.push(entry.ref)
+          }
+          for (const ref of collected) {
+            if (!stillOpen.has(refId(ref))) disposeRefs.push(ref)
+          }
+          // 同一格可能在树与隐藏表里各出现一次;dispose 只叫一遍。
+          const seen = new Set<ContentRefId>()
+          const dispose = disposeRefs.filter((ref) => {
+            const id = refId(ref)
+            if (seen.has(id)) return false
+            seen.add(id)
+            return true
+          })
+
+          const regions = { ...s.regions }
+          delete regions[region]
+          const pruned = pruneRegions(regions)
+          /*
+           * 这一片叶走了,它那本「最近关掉的标签」也跟着走 —— 留下一叠指向
+           * 不存在的叶的影,不但 ⌘⇧T 够不着,还让关闭之后仍旧拖着几份快照。
+           */
+          const closedTabs = { ...s.closedTabs }
+          for (const leaf of T.leavesOf(tree)) delete closedTabs[leaf.id]
+
+          set({ regions: pruned, hidden, closedTabs, ...fullPatch(s, pruned) })
+          // dispose 放在 set 之后 —— 与 `closeTab` 同一句次序。
+          for (const ref of dispose) contentKindOf(ref.kind)?.dispose?.(ref)
         },
 
         activateTab: (leafId, index) =>

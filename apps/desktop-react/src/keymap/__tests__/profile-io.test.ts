@@ -25,7 +25,7 @@ describe('键位组文件:导出再导入', () => {
     const state: KeymapState = {
       ...initialKeymapState,
       profileId: 'vscode',
-      overrides: { 'toc.toggle': [{ meta: true, alt: true, key: 'y' }] },
+      overrides: { 'reading.typography': [{ meta: true, alt: true, key: 'y' }] },
     }
     const text = serializeProfile(profileFromState(state, '我的键位'), MAC)
     const report = parseProfileJson(text, MAC, '回落名')

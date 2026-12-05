@@ -243,3 +243,24 @@ describe('项目名与时间', () => {
     expect(row().textContent).toBe('会话总览 Exposé 设计')
   })
 })
+
+describe('服务商图标与合并行', () => {
+  it('会话行画「最后用的服务商」的官方图标（与设置同一枚 ProviderGlyph）', () => {
+    renderRow({ providerId: 'deepseek' })
+    const glyph = document.querySelector('[data-session-id="os-expose"] > [data-row-glyph]')
+    // 服务商标记是 div（不是 span）：行里第一个 span 必须仍是完整标题。
+    expect(glyph?.querySelector('[data-provider-icon="deepseek"]')).toBeTruthy()
+    expect(document.querySelector('[data-session-id="os-expose"] span')?.textContent).toBe('会话总览 Exposé 设计')
+  })
+
+  it('合并行左右各一枚服务商图标，中间不再有竖线', () => {
+    renderRow({
+      splitTitle: { left: '会话甲', right: '会话乙' },
+      providerId: 'deepseek',
+      splitRightProvider: 'openai',
+    })
+    const glyphs = document.querySelectorAll('[data-session-id="os-expose"] [data-provider-icon]')
+    expect(glyphs).toHaveLength(2)
+    expect(document.querySelector('[data-session-id="os-expose"] [aria-hidden="true"].splitDivider')).toBeNull()
+  })
+})

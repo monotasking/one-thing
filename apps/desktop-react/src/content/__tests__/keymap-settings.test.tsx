@@ -28,7 +28,7 @@ const MOD_I: Combo[] = [{ meta: true, key: 'i' }]
 /** 「谁答」那一句里,{scope} 与 {action} 该填的两个词。 */
 const FILES_LABEL = zh[FOCUS_SCOPES.files.labelKey]
 const DETAIL_LABEL = zh['files.detailAction']
-const TOC_LABEL = zh['toc.title']
+const READING_LABEL = zh['settings.readingTypography']
 
 /*
  * 两处 store 复位都先 `cleanup()` 再写:store 是模块单例,而这块面订阅着它 ——
@@ -104,20 +104,20 @@ describe('设置页快捷键区:「谁答」那一列', () => {
 })
 
 describe('设置页快捷键区:共键说得出口', () => {
-  it('出厂档下「目录」那一行没有共键提示(⌘⇧O 只有它一个人在用)', () => {
+  it('出厂档下「阅读排版」那一行没有共键提示(它出厂不绑键)', () => {
     render(<KeymapSettings />)
     const shared = zh['keymap.sharedChord'].replace('{name}', DETAIL_LABEL)
     expect(screen.queryByText(shared)).toBeNull()
   })
 
-  it('把「目录」改绑到 ⌘I:那一行说出「与『详情』共用这个键」,而且**不拦写入**', () => {
-    useKeymapStore.setState({ overrides: { 'toc.toggle': MOD_I } })
+  it('把「阅读排版」改绑到 ⌘I:那一行说出「与『详情』共用这个键」,而且**不拦写入**', () => {
+    useKeymapStore.setState({ overrides: { 'reading.typography': MOD_I } })
     render(<KeymapSettings />)
     expect(
       screen.getByText(zh['keymap.sharedChord'].replace('{name}', DETAIL_LABEL)),
     ).toBeTruthy()
     // 反过来那一行也说得出(共键是对称的)。
-    expect(screen.getByText(zh['keymap.sharedChord'].replace('{name}', TOC_LABEL))).toBeTruthy()
+    expect(screen.getByText(zh['keymap.sharedChord'].replace('{name}', READING_LABEL))).toBeTruthy()
     /*
      * 共键不是错误:⌘I 在文件树里开详情,在别处仍然是那条全局命令。
      * 所以这一行的键帽照旧画 ⌘ 与 I —— 它不该被改写成「未绑定」或灰掉。
@@ -193,7 +193,7 @@ describe('设置页快捷键区:导入的报告', () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
     const text = JSON.stringify({
       name: '半份',
-      bindings: { 'toc.toggle': 'cmd+alt+y', 'no.such.command': 'cmd+z', 'workspace.palette': 'hyper+q' },
+      bindings: { 'reading.typography': 'cmd+alt+y', 'no.such.command': 'cmd+z', 'workspace.palette': 'hyper+q' },
     })
     const file = new File([text], 'half.json', { type: 'application/json' })
     /* 这一档 jsdom 的 `File` 没有 `text()`(真机上 Electron 与浏览器都有),补一格。 */
@@ -208,8 +208,8 @@ describe('设置页快捷键区:导入的报告', () => {
     expect(screen.getByText(/已导入「半份」:1 条生效/)).toBeTruthy()
     expect(screen.getByText(/no\.such\.command/)).toBeTruthy()
     expect(screen.getByText(/hyper\+q/)).toBeTruthy()
-    // 导进来的组当场生效:目录那一行画的是 ⌘⌥Y。
-    const slot = container.querySelector('[data-key-slot="toc.toggle"]') as HTMLElement
+    // 导进来的组当场生效:阅读排版那一行画的是 ⌘⌥Y。
+    const slot = container.querySelector('[data-key-slot="reading.typography"]') as HTMLElement
     expect(slot.textContent).toContain('Y')
     expect(useKeymapStore.getState().profileId).toBe('user:半份')
   })

@@ -3,6 +3,7 @@ import { useT, type MessageKey } from '../../i18n'
 import { Button } from '../../ui/Button'
 import type { SettingsPageId } from './pages'
 import { AgentRulesPanel } from './AgentRulesPanel'
+import { ApiSpyPanel } from './ApiSpyPanel'
 import { WechatPanel } from './WechatPanel'
 import { TimerPanel } from './TimerPanel'
 import { ToolCallPanel } from './ToolCallPanel'
@@ -30,6 +31,7 @@ export const EXTENSION_PANELS: readonly ExtensionPanel[] = [
   { extension: 'mcp', render: () => <PageLink page="connectors" action="connectors.manage" /> },
   { extension: 'proxy', render: () => <PageLink page="network" action="extension.proxy.panelAction" /> },
   { extension: 'agent', render: () => <AgentRulesPanel /> },
+  { extension: 'api-spy', render: () => <ApiSpyPanel /> },
   { extension: 'wechat', render: () => <WechatPanel /> },
   { extension: 'timer', render: () => <TimerPanel /> },
   { extension: 'tool-call', render: () => <ToolCallPanel /> },

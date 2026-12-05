@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { Tabs } from '../ui/Tabs'
 import { Field, useFieldControlProps } from '../ui/Field'
 import { Input } from '../ui/Input'
@@ -7,12 +7,14 @@ import { useInlineEdit } from '../ui/inline-edit'
 import { renderTitleTip } from '../content/title-tip'
 import { useHomeDir } from '../data/home-dir'
 import { focusIntoRef } from './focus-into'
+import { useWorkbenchStore } from './store'
+import { allTabsIn } from './tree'
 import { useLiveTitleStore } from '../stage/live-title'
 import { useT } from '../i18n'
 import { contentKindOf, mayCloseContent, parseRefId, partsOfContent, refId, renamerOf } from './kinds'
 import { useRenamingTab, useTabRename } from './tab-rename'
 import type { LiveTitle } from '../stage/live-title'
-import type { TabFace, TabSpec, TabsOverflow } from '../ui/Tabs'
+import type { TabFace, TabSpec } from '../ui/Tabs'
 import type { ContentRef } from './kinds'
 import s from './LeafStrip.module.css'
 
@@ -62,15 +64,20 @@ import s from './LeafStrip.module.css'
  *   多 tab    正常 tab 条 + 溢出横滚(`ui/Tabs` 自带 `overflow-x:auto`)
  *   有动作组  宿主给了才画(中央叶:⋯ / 二合一;**面板内:不画** —— 它不是树,
  *             既没有「隐藏的标签」也分不了屏)
- *   超量      `--tab-max-w` 160 封顶 + 横滚,**永不换行**(挤压纪律);W7-t 起横滚
- *             有两条鼠标出口 —— 条上的**竖滚轮**映射成横滚(`ui/Tabs` 自己那一口),
- *             以及叶动作组那颗 ⋯ 里「看不见的」那一节(名单由 `onOverflow` 交出)
+ *   超量      `--tab-max-w` 160 封顶 + **横滚(条上不画滚动条,不占带子的高)**,
+ *             **永不换行**(挤压纪律);2026-11-26 起 `soft` 档不再把放不下的格藏起来
+ *             —— 一律留在条上滚,条上的**竖滚轮**映射成横滚(`ui/Tabs` 自己那一口);
+ *             (2026-12-03 起不再有「没露全」的 ⋯:溢出的格靠横向滚够得着)
  *
  * ── 状态表 ③:UI 交互状态 ───────────────────────────────────────────────
  *   tab            rest(淡墨无底)/ hover(`--tab-soft-hover-face`)/ focus(全局环)/
  *                  active(键盘位由 `ui/a11y/roving` 管)/ selected(`aria-selected` →
- *                  `--tab-soft-on-face` + 最深的墨);每格固定 `--tab-w`,名字长了省略
- *   tab · 身份格    这一组的家(会话那一格):不画图标、字重 600、右侧常显 ▾ = 开叶菜单
+ *                  `--tab-soft-on-face` + 最深的墨);每格宽贴内容(88–160),名字长了省略
+ *   tab · 身份格    这一组的家(会话那一格):不画图标、不加粗、右侧常显 ▾ = 开叶菜单
+ *   tab · 面包屑    title 前面画项目名 + `/`(2026-11-26):项目 = 会话工作目录末段,
+ *                  由种类自述 / 活标题两条路交上来;改名时只换掉 title 那一段
+ *   tab · 无名字   名字还没到(新会话的标题由第一条消息之后才生成):0 宽、不画图标,
+ *                  后面几格整体前移;名字到了再长开(宽度过渡,名字另有一段淡入)
  *   tab · 拖拽中    抬起(`data-lift`)/ 让位(`data-shift`)/ 折起(`data-torn`)——
  *                  三格都由 `ui/tab-reorder` 直接写 DOM,一帧不经过 React
  *   tab · ✕        随 `ui/Tabs`(平时透明,hover 本 tab 或键盘走到时浮出)
@@ -84,7 +91,7 @@ import s from './LeafStrip.module.css'
 interface LeafStripProps {
   /**
    * 非空 = 这条檐不画标签,改画这条头(内容自带的头,`ContentKind.stripHeader`)。
-   * `tabs` 照旧收:溢出名单、无障碍名的数据来源不因为换画法而消失。
+   * `tabs` 照旧收:无障碍名与改名 / 序号的数据来源不因为换画法而消失。
    */
   header?: ReactNode
   tabs: readonly TabSpec[]
@@ -121,12 +128,6 @@ interface LeafStripProps {
    * 事件递出去,不替宿主决定「什么算空白」。
    */
   onChromePointerDown?: (e: ReactPointerEvent<HTMLElement>) => void
-  /**
-   * **条上有几格没露全**(W7-t / B1)。与上面那两口同一条纪律:这条檐只把
-   * 标签条量出来的那份读数原样递出去,拿它画什么(那颗 ⋯ 与它那张表)是宿主的
-   * 语法 —— 面板内那一档(不在树里,一格标签)不接它,行为一个字没变。
-   */
-  onOverflow?: (state: TabsOverflow) => void
   /** 中央叶用它给自己那条檐留取件口(`data-pane-chrome`);别的宿主不给。 */
   chromeId?: string
   /**
@@ -152,7 +153,6 @@ export function LeafStrip({
   onClose,
   onTabPointerDown,
   onTabMenu,
-  onOverflow,
   onChromePointerDown,
   onChromeContextMenu,
   chromeId,
@@ -305,7 +305,6 @@ export function LeafStrip({
           onTabPointerDown={onTabDown}
           onTabMenu={onTabMenu}
           onTabRename={chromeId ? onTabRename : undefined}
-          onOverflow={onOverflow}
         />
       </div>
       )}
@@ -343,17 +342,46 @@ function TabRename({
   const t = useT()
   const [draft, setDraft] = useState(label)
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  /*
+   * **编辑框的字形抄标题那一份**(2026-11-26 用户:「title 换名要求文字大小、位置不变,
+   * 原地修改」)。定位量的是 `[data-tab-label]` 而不是整格 tab —— 面包屑的项目那一段
+   * 留在屏幕上,输入框只盖住 title 那一段;字体 / 字重 / 行高从那一格现算,不在这里
+   * 写死一份(身份格是 `--fs-meta` / 500,别的宿主将来换了它也跟着走)。
+   */
+  const [font, setFont] = useState<CSSProperties | null>(null)
   useLayoutEffect(() => {
     const chrome = chromeRef.current
     const tab = chrome?.querySelector(`[data-tab-id="${id.replace(/["\\]/g, '\\$&')}"]`)
     if (!chrome || !(tab instanceof HTMLElement)) return
     const c = chrome.getBoundingClientRect()
-    const r = tab.getBoundingClientRect()
-    setBox({ left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height })
     /*
-     * 给那一格打个标记:CSS 据此把它的内容藏起来(判词在 `LeafStrip.module.css` 的
-     * `[data-tab-renaming]`)。覆盖层是白底,但图标 / 省略号 / 活动指示条仍可能从边缘
-     * 露出来 —— 用户看到的是「重影」。
+     * 还没名字的那一格没有可改的字(`renamable` 在 `ui/Tabs` 那里已经排除了它);
+     * 走到这里而 label 缺席时退回整格,至少位置不飘。
+     */
+    const labelEl = tab.querySelector<HTMLElement>('[data-tab-label]')
+    const labelRect = labelEl?.getBoundingClientRect() ?? null
+    /*
+     * 图标档(`data-face='icon'`)里名字是 `display:none`,量出来 0×0 —— 那时退回
+     * 整格,至少输入框有个能打字的地方(位置仍与那一格重合)。名字那一档绝不退:
+     * 它量出来的矩形就是「原地」这两个字的依据。
+     */
+    const target = labelEl && labelRect && labelRect.width > 0 && labelRect.height > 0 ? labelEl : tab
+    const r = target.getBoundingClientRect()
+    setBox({ left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height })
+    const cs = getComputedStyle(target)
+    setFont({
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      lineHeight: cs.lineHeight,
+      letterSpacing: cs.letterSpacing,
+      fontFamily: cs.fontFamily,
+      fontStyle: cs.fontStyle,
+      color: cs.color,
+    })
+    /*
+     * 给那一格打个标记:CSS 据此把**名字那一段**藏起来(判词在 `LeafStrip.module.css`
+     * 的 `[data-tab-renaming]`)。不能藏整格 tab:面包屑的项目那一段要留在原地,
+     * 只有 title 被输入框替下来。
      */
     tab.setAttribute('data-tab-renaming', '')
     return () => tab.removeAttribute('data-tab-renaming')
@@ -370,7 +398,14 @@ function TabRename({
   return (
     <div className={s.rename} style={box} data-tab-rename="">
       <Field label={t('workbench.renameLabel')} labelHidden layout="inline" size="sm">
-        <TabRenameInput value={draft} onChange={setDraft} onCommit={commit} onCancel={stop} placeholder={label} />
+        <TabRenameInput
+          value={draft}
+          onChange={setDraft}
+          onCommit={commit}
+          onCancel={stop}
+          placeholder={label}
+          style={font ?? undefined}
+        />
       </Field>
     </div>
   )
@@ -383,12 +418,15 @@ function TabRenameInput({
   onCommit,
   onCancel,
   placeholder,
+  style,
 }: {
   value: string
   onChange: (v: string) => void
   onCommit: () => void
   onCancel: () => void
   placeholder: string
+  /** 标题那一格现算的字形(字号 / 字重 / 行高……),见 `TabRename` 的量法。 */
+  style?: CSSProperties
 }) {
   const field = useFieldControlProps()
   /*
@@ -413,6 +451,7 @@ function TabRenameInput({
       placeholder={placeholder}
       data-testid="tab-rename-input"
       className={s.renameInput}
+      style={style}
     />
   )
 }
@@ -498,7 +537,15 @@ function useSelectIntoContent(
 export function tabSpecOf(
   ref: ContentRef,
   titles: Record<string, LiveTitle>,
-  opts: { closable?: boolean; home?: boolean; preview?: string; homeDir?: string | null; renamable?: boolean } = {},
+  opts: {
+    closable?: boolean
+    home?: boolean
+    preview?: string
+    homeDir?: string | null
+    renamable?: boolean
+    /** 同屏还开着的每一格;只有自述 `tabTitle` 的种类会读它。 */
+    open?: readonly ContentRef[]
+  } = {},
 ): TabSpec {
   const id = refId(ref)
   const kind = contentKindOf(ref.kind)
@@ -506,8 +553,14 @@ export function tabSpecOf(
   const still = kind?.title(ref)
   return {
     id,
-    label: live?.text ?? still?.text ?? ref.key,
+    // 自述 `tabTitle` 的种类可以按同屏还开着谁来算(文件同名时画相对路径)。
+    // 它优先于活标题:文件那一格的活标题只带未保存丸,名字由这一格说。
+    label: kind?.tabTitle?.(ref, opts.open ?? []) ?? live?.text ?? still?.text ?? ref.key,
+    // 面包屑的上一级(项目名):活的先(项目换了才跟得上),种类静态那一格兜第一帧。
+    crumb: live?.crumb ?? kind?.tabCrumb?.(ref),
     icon: kind?.icon(ref),
+    iconNode: kind?.tabIcon?.(ref),
+    full: kind?.tabFull === true,
     dirty: live?.dirty ?? still?.dirty ?? false,
     /*
      * 截断的名字必须说得出全名(禁令区那条)。文件那一种给的是整条路径。
@@ -573,9 +626,10 @@ export function SoloLeafStrip({
   // 家目录在组件顶层取一次往下传(`tabSpecOf` 是纯函数,不是 hook)。
   const homeDir = useHomeDir()
   const id = refId(contentRef)
+  const regions = useWorkbenchStore((st) => st.regions)
   const tabs = useMemo(
-    () => [tabSpecOf(contentRef, titles, { homeDir })],
-    [contentRef, titles, homeDir],
+    () => [tabSpecOf(contentRef, titles, { homeDir, open: allTabsIn(regions) })],
+    [contentRef, titles, homeDir, regions],
   )
   const close = useCallback(() => {
     void (async () => {

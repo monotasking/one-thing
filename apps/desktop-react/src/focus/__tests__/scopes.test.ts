@@ -162,6 +162,8 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
      * W1 拍点 ④:⌘W 关当前 tab(`app: false` —— 它需要一个目标)。
      * K2 起叶还答**标签族**那十三条(⌘T / ⌘N / ⌘⇧T / 上下一格 / 九格直达)——
      * 这一排标签是什么东西只有叶知道,判词在 `LEAF_ANSWERS` 上。
+     * 2026-11-28 又添两条:**后退 / 前进的第三个响应者**(检索面、浏览器叶
+     * 之外的地方按 ⌘[ / ⌘] 落在这里,账在 `workbench/navigate-history`)。
      */
     expect(focusScopeAnswersOf('leaf').map((a) => a.command)).toEqual([
       'tab.close',
@@ -171,6 +173,8 @@ describe('答哪些命令:查看器 / 文件树 / 检索面 / 会话总览 / 终
       'tab.next',
       'tab.prev',
       ...Array.from({ length: 9 }, (_, i) => `tab.select:${i + 1}`),
+      'nav.back',
+      'nav.forward',
     ])
     /*
      * 待办 B 形:「我的清单」答 ⌘F = 开头上那个切换 / 搜索弹层(正本

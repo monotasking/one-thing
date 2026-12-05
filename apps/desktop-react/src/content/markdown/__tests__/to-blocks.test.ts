@@ -61,31 +61,64 @@ describe('翻译表:mdast → BlockModel', () => {
       kind: 'list',
       ordered: false,
       items: [
-        { blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'a' }] }], checked: null, depth: 0 },
-        { blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'b' }] }], checked: null, depth: 0 },
+        { blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'a' }] }], checked: null },
+        { blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'b' }] }], checked: null },
       ],
     })
     expect(one('1. a\n2. b')).toMatchObject({ kind: 'list', ordered: true })
   })
 
-  it('嵌套列表拍平一层 —— 内容一个字不丢,层级留在 depth 上(待办 E1)', () => {
+  it('子列表是项内的一个 list 块 —— 真嵌套,顺序与记号各归各层(2026-11-26)', () => {
     const list = one('- a\n  - a1\n- b')
-    expect(list).toMatchObject({ kind: 'list', ordered: false })
-    expect(list.kind === 'list' && list.items.map((item) => item.depth)).toEqual([0, 1, 0])
-    expect(list.kind === 'list' && list.items.map((item) => item.blocks[0])).toEqual([
-      { kind: 'paragraph', inline: [{ type: 'text', text: 'a' }] },
-      { kind: 'paragraph', inline: [{ type: 'text', text: 'a1' }] },
-      { kind: 'paragraph', inline: [{ type: 'text', text: 'b' }] },
-    ])
+    expect(list).toEqual({
+      kind: 'list',
+      ordered: false,
+      items: [
+        {
+          blocks: [
+            { kind: 'paragraph', inline: [{ type: 'text', text: 'a' }] },
+            {
+              kind: 'list',
+              ordered: false,
+              items: [{ blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'a1' }] }], checked: null }],
+            },
+          ],
+          checked: null,
+        },
+        { blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'b' }] }], checked: null },
+      ],
+    })
+    // 子列表的有序性属于它自己,不会被父列表吞掉
+    expect(one('- a\n  1. a1\n- b')).toMatchObject({
+      items: [
+        { blocks: [{ kind: 'paragraph' }, { kind: 'list', ordered: true }] },
+        { blocks: [{ kind: 'paragraph' }] },
+      ],
+    })
   })
-  it('GFM 任务项:checked 是 true / false,普通项是 null(待办 E1)', () => {
-    const list = one('- [ ] 待做\n- [x] 做完\n- 普通\n  - [X] 嵌套做完')
-    expect(list.kind === 'list' && list.items.map((item) => [item.checked, item.depth])).toEqual([
-      [false, 0],
-      [true, 0],
-      [null, 0],
-      [true, 1],
+
+  it('子列表之后的本项内容留在它后面 —— 不再被抬到子项之前', () => {
+    const list = one('- a\n  - a1\n\n  尾部段落\n- b')
+    expect(list.kind === 'list' && list.items[0].blocks.map((block) => block.kind)).toEqual([
+      'paragraph',
+      'list',
+      'paragraph',
     ])
+    expect(list.kind === 'list' && list.items[0].blocks[2]).toEqual({
+      kind: 'paragraph',
+      inline: [{ type: 'text', text: '尾部段落' }],
+    })
+    // 子项仍然只在那个子列表里,不是父列表的同层兄弟
+    expect(list.kind === 'list' && list.items).toHaveLength(2)
+  })
+
+  it('GFM 任务项:checked 是 true / false,普通项是 null(嵌套项归它自己的列表)', () => {
+    const list = one('- [ ] 待做\n- [x] 做完\n- 普通\n  - [X] 嵌套做完')
+    expect(list.kind === 'list' && list.items.map((item) => item.checked)).toEqual([false, true, null])
+    expect(list.kind === 'list' && list.items[2].blocks[1]).toMatchObject({
+      kind: 'list',
+      items: [{ checked: true }],
+    })
   })
 
   it('GFM 表:第一行是表头,其余是数据行', () => {
@@ -322,5 +355,152 @@ describe('图:独占一段提升成块,其余留在段落里', () => {
   it('inlineText 对行内图返回 alt(复制正文拿到替代文字,与 GitHub 同)', () => {
     const block = one('前 ![替代文字](x.png) 后')
     expect(block.kind === 'paragraph' && inlineText(block.inline)).toBe('前 替代文字 后')
+  })
+})
+
+/**
+ * **链接指向一张图**(2026-11-27):`[系统架构图](assets/x.png)` 与 `![](x.png)`
+ * 同一条归宿 —— 直接画图,不是一枚点开才有图的链接。判据只看扩展名。
+ */
+describe('链接指向一张图:直接画成图', () => {
+  it('独占一段 → image 块,链接文字进 alt', () => {
+    expect(one('[系统架构图](assets/diagrams/system-architecture.png)')).toEqual({
+      kind: 'image',
+      ref: { kind: 'url', url: 'assets/diagrams/system-architecture.png' },
+      alt: '系统架构图',
+    })
+  })
+
+  it('夹在一句话里 → 段落里的行内图', () => {
+    expect(one('看 [这张](a.png) 图')).toEqual({
+      kind: 'paragraph',
+      inline: [
+        { type: 'text', text: '看 ' },
+        { type: 'image', ref: { kind: 'url', url: 'a.png' }, alt: '这张' },
+        { type: 'text', text: ' 图' },
+      ],
+    })
+  })
+
+  it('query / hash 不影响判扩展名', () => {
+    expect(one('[图](shot.png?v=1#top)')).toMatchObject({ kind: 'image', ref: { kind: 'url', url: 'shot.png?v=1#top' } })
+  })
+
+  it('指向的不是图(文档 / 没有扩展名的图床)→ 仍是链接', () => {
+    expect(one('[说明](docs/a.md)')).toMatchObject({ kind: 'paragraph', inline: [{ type: 'link' }] })
+    expect(one('[徽章](https://img.example.com/badge/abc)')).toMatchObject({
+      kind: 'paragraph',
+      inline: [{ type: 'link' }],
+    })
+  })
+})
+
+/**
+ * Obsidian 嵌入 `![[x.png]]`(2026-11-26)。
+ *
+ * 它从 **mdast 的一段文字**变成图:micromark 不认这条语法,切开那一步在 `to-inline`,
+ * 提升那一步仍在 `translateParagraph`(与 `![](…)` 同一处判据)。三条:独占一段
+ * 成块、夹在字里是行内图、认不出的原文可见。
+ */
+describe('Obsidian 嵌入:独占一段提升成块', () => {
+  it('独占一段 → image 块,ref 是**名字**不是地址', () => {
+    expect(one('![[attachments/执行.png]]')).toEqual({
+      kind: 'image',
+      ref: { kind: 'embed', target: 'attachments/执行.png' },
+      alt: '',
+    })
+  })
+
+  it('尾段(`|300`)进 alt,源码重组时逐字还回去', () => {
+    expect(one('![[执行.png|300]]')).toMatchObject({ kind: 'image', ref: { kind: 'embed', target: '执行.png' }, alt: '300' })
+  })
+
+  it('夹在字里 → 段落,嵌入是其中一个行内图', () => {
+    expect(one('图片![[a.png]]在此')).toEqual({
+      kind: 'paragraph',
+      inline: [
+        { type: 'text', text: '图片' },
+        { type: 'image', ref: { kind: 'embed', target: 'a.png' }, alt: '' },
+        { type: 'text', text: '在此' },
+      ],
+    })
+  })
+
+  it('嵌一篇笔记 / 非图片扩展名 → 原样留在段落里(认不出就不吞)', () => {
+    expect(one('![[某篇笔记]]')).toEqual({ kind: 'paragraph', inline: [{ type: 'text', text: '![[某篇笔记]]' }] })
+    expect(one('![[a.pdf]]')).toEqual({ kind: 'paragraph', inline: [{ type: 'text', text: '![[a.pdf]]' }] })
+  })
+
+  it('行内码里的 `![[…]]` 不认 —— 它由解析器切成 code 节点,轮不到按字切', () => {
+    expect(one('`![[a.png]]`')).toEqual({ kind: 'paragraph', inline: [{ type: 'code', text: '![[a.png]]' }] })
+  })
+
+  it('两条嵌入并排 → 不提升(与两张图一段同一条理由)', () => {
+    const block = one('![[a.png]] ![[b.png]]')
+    expect(block.kind).toBe('paragraph')
+    expect(block.kind === 'paragraph' && block.inline.filter((n) => n.type === 'image')).toHaveLength(2)
+  })
+})
+
+/**
+ * frontmatter → properties 块(2026-11-26)。
+ *
+ * 判据有三条,对应三件不同的事:
+ *  ① 认出来的头变成**一块属性表**,顺序与类型都是 YAML 说的;
+ *  ② 正文块的偏移带上切点 —— 身份号按偏移派生,偏移错了流式与冷载会对不上;
+ *  ③ 认不出 / 读不懂时不许吞:未闭合交回 CommonMark,YAML 坏了落 source-fallback。
+ */
+describe('frontmatter:文档头 → properties 块', () => {
+  const doc = '---\ntitle: 标题\ndraft: true\ncount: 3\ntags:\n  - a\n  - b\n---\n\n正文'
+
+  it('闭合的头翻成属性表,值按类型分档,正文从切点起算偏移', () => {
+    const parsed = parseMarkdown(doc)
+    expect(parsed[0].block).toEqual({
+      kind: 'properties',
+      source: doc.slice(0, doc.indexOf('\n\n正文') + 1),
+      entries: [
+        { key: 'title', value: { type: 'text', text: '标题' } },
+        { key: 'draft', value: { type: 'boolean', value: true } },
+        { key: 'count', value: { type: 'number', text: '3' } },
+        { key: 'tags', value: { type: 'list', items: ['a', 'b'] } },
+      ],
+    })
+    expect(parsed[0].offset).toBe(0)
+    expect(parsed[1].block.kind).toBe('paragraph')
+    expect(parsed[1].offset).toBe(doc.indexOf('正文'))
+  })
+
+  it('空 frontmatter 是合法的空属性表,不是没有 frontmatter', () => {
+    expect(parseMarkdown('---\n---\n\n正文')[0].block).toMatchObject({ kind: 'properties', entries: [] })
+  })
+
+  it('CRLF 也认:第一行与收尾行的 `\\r` 不参与判据', () => {
+    const crlf = '---\r\ntitle: x\r\n---\r\n\r\n正文'
+    const parsed = parseMarkdown(crlf)
+    expect(parsed[0].block).toMatchObject({ kind: 'properties', entries: [{ key: 'title' }] })
+    expect(parsed[1].offset).toBe(crlf.indexOf('正文'))
+  })
+
+  it('没闭合的头不归 properties —— CommonMark 照旧把它画成分隔线 + 段落', () => {
+    const parsed = parseMarkdown('---\ntitle: x')
+    expect(parsed.map((entry) => entry.block.kind)).toEqual(['divider', 'paragraph'])
+  })
+
+  it('YAML 顶成标量 / 语法坏了 → source-fallback,原文可见', () => {
+    const scalar = '---\nhello\n---\n\n正文'
+    const broken = '---\nfoo: [\n---\n\n正文'
+    for (const text of [scalar, broken]) {
+      const [head] = parseMarkdown(text)
+      expect(head.block).toEqual({
+        kind: 'source-fallback',
+        reason: 'md:yaml',
+        source: text.slice(0, text.indexOf('\n\n正文') + 1),
+      })
+    }
+  })
+
+  it('正文中间再出现 `---` 不会变成属性表(它只在文档第一个字符有意义)', () => {
+    const parsed = parseMarkdown('第一段\n\n---\n\ntitle: x\n\n---')
+    expect(parsed.map((entry) => entry.block.kind)).toEqual(['paragraph', 'divider', 'paragraph', 'divider'])
   })
 })

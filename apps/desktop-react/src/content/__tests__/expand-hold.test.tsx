@@ -54,6 +54,17 @@ const ledgerOf = (): Ledger[] => [
     type: 'run/start',
     data: { runId: 'r1', kind: 'chat', assistantMessageId: 'a1', timestamp: T0 },
   },
+  /*
+   * 一条压缩标记(`session/compacted`):这一组用例要的是「人自己点开了一样东西」,
+   * **点的是折本身**。压缩折痕是一只 `<Fold anchored>`,它的标签直接走
+   * `report.toggle` —— 与产品里那条意图通道逐字同一个口。
+   */
+  {
+    seq: 4,
+    time: T0,
+    type: 'session/compacted',
+    data: { messageId: 'sys-1', throughMessageId: 'm1', summary: '前文摘要', by: 'user' },
+  },
   {
     seq: 5,
     time: T0,
@@ -183,7 +194,12 @@ function grow(el: HTMLElement, height: number) {
 }
 
 const pill = () => screen.queryByTestId('chat-follow-pill')
-const label = () => screen.getByTestId('context-delta-label')
+/** 这一屏上那只折的触发器(压缩折痕的标签;判词见夹具里那条 `session/compacted`)。 */
+const foldTrigger = () => {
+  const el = view.container.querySelector('[data-testid="compact-seam-label"]')
+  if (!el) throw new Error('这一屏上没有可展开的折 —— 夹具里那条 session/compacted 没画出折痕')
+  return el as HTMLElement
+}
 
 beforeEach(() => {
   observers = []
@@ -212,25 +228,26 @@ describe('没人报意图:长高照旧贴底(兜底,这一格一个字没动)', 
 })
 
 describe('人自己点开的东西:位置一动不动', () => {
-  it('点开折痕之后那一拍长高 —— scrollTop 一像素不动,丸也不亮', async () => {
+  it('点开折痕之后那一拍长高 —— scrollTop 一像素不动,丸是「回到底部」那张脸', async () => {
     const { el, geo } = await mount()
-    fireEvent.click(label())
+    fireEvent.click(foldTrigger())
     geo.scrollHeight = 1300
     grow(el, 100)
     // 位置不动 = 他要读的那一段还在他眼前。
     expect(geo.scrollTop).toBe(500)
-    // 按此刻离底多远重新判档:gap 300 > EPS → browsing,但**什么都没长出来给他看**
-    // (那一截正是他自己点开的),所以丸不该亮。
-    expect(pill()).toBeNull()
+    // 按此刻离底多远重新判档:gap 300 > EPS → browsing。这一轮还在跑,所以脸是
+    // 三个点(生成中),不是「回到最新」—— 离了底当帧就挂上(2026-11-14),不再等下一段回复。
+    expect(pill()?.textContent).toBe('')
+    expect(pill()?.getAttribute('aria-label')).toBe('正在生成,回到最新')
   })
 
-  it('窗口内展开还在一帧一帧推 —— 已经是 browsing 了,丸仍不亮(那一截是他自己点开的)', async () => {
+  it('窗口内展开还在一帧一帧推 —— 已经是 browsing 了,丸挂上了', async () => {
     const { el, geo } = await mount()
-    fireEvent.click(label())
+    fireEvent.click(foldTrigger())
     geo.scrollHeight = 1300
     grow(el, 100)
-    // 第一拍翻成 browsing(gap 300 > EPS)。过渡的第二、第三帧还在窗口内:
-    // 走 browsing 那一支的 `grew` 会把丸点亮 —— 而下面长出来的正是他点开的那一段。
+    // 第一拍翻成 browsing(gap 300 > EPS),丸当帧就挂上(2026-11-14:离了底就有回底的钮)。
+    // 过渡的第二、第三帧还在窗口内 —— 位置一像素不动,丸也不再变成 null。
     now += 50
     geo.scrollHeight = 1400
     grow(el, 200)
@@ -238,7 +255,7 @@ describe('人自己点开的东西:位置一动不动', () => {
     geo.scrollHeight = 1500
     grow(el, 300)
     expect(geo.scrollTop).toBe(500)
-    expect(pill()).toBeNull()
+    expect(pill()).not.toBeNull()
     // 窗口一过,下面再长就是真的没看见的东西了。
     now += EXPAND_HOLD_MS
     geo.scrollHeight = 1700
@@ -248,7 +265,7 @@ describe('人自己点开的东西:位置一动不动', () => {
 
   it('窗口过了之后的长高照旧按几何判 —— browsing 下不贴底,丸亮起来', async () => {
     const { el, geo } = await mount()
-    fireEvent.click(label())
+    fireEvent.click(foldTrigger())
     geo.scrollHeight = 1300
     grow(el, 100)
     expect(geo.scrollTop).toBe(500)
@@ -278,7 +295,7 @@ describe('人自己点开的东西:位置一动不动', () => {
    */
   it('点开的那一段没把人挤离底(gap 仍 ≤ EPS);再长出来的那一截不再把人拽到底', async () => {
     const { el, geo } = await mount()
-    fireEvent.click(label())
+    fireEvent.click(foldTrigger())
     // 展开没让内容溢出:gap 还是 0,重判的结果照旧 pinned,位置一像素不动。
     grow(el, 100)
     expect(geo.scrollTop).toBe(500)
@@ -293,7 +310,7 @@ describe('人自己点开的东西:位置一动不动', () => {
 
   it('换会话把意图清零 —— 那一格说的是「那边有人点开了一样东西」', async () => {
     const { el } = await mount()
-    fireEvent.click(label())
+    fireEvent.click(foldTrigger())
     // 时钟一动不动:窗口在时间上仍然开着,清零的只能是换会话那一句。
     await act(async () => {
       view.rerender(<Harness sessionId="expand-hold-2" />)
@@ -391,9 +408,6 @@ describe('出场:事后出现的那一行三量一起过渡', () => {
     expect(css.match(/\.column\s*\{([^}]*)\}/)?.[1]).toContain('gap: var(--msg-gap)')
   })
 
-  it('折痕自己的皮肤里没有出场动效了 —— 出场是「那一行」的事', () => {
-    expect(readCss('../ContextDeltaSeam.module.css')).not.toContain('animation:')
-  })
 })
 
 describe('展开:正文自上向下推开', () => {

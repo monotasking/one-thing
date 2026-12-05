@@ -31,7 +31,8 @@ export type ImageRef = { kind: 'url'; url: string }
 - **独占一段的图是物件,夹在字里的图是行内词**:mdast 里 image 永远是行内节点(phrasing),翻译表把「段落只装一张图(前后只有空白)」提升成 `image` 块;其余留在段落里作行内 `image` 节点。判据落在 `to-blocks.ts` 一处。
 - `ref` 从第一天就是联合而不是一根字符串:P2 的账本图片走 `blob`,不改这一格就是改骨架。
 - `inlineText` 对行内图返回 `alt`(复制正文得到替代文字,与 GitHub 同)。
-- `imageReference`(`![alt][id]` 引用式)与 Obsidian 的 `![[x.png]]` 不进本批:前者仍走 default 支原文可见;后者不是 CommonMark,是**新生产者**(§3),见 §6 路线。
+- **链接指向一张图也按图画**(11-27):`[系统架构图](assets/x.png)` 与 `![](x.png)` 同一条归宿 —— 判据只看扩展名(`content/markdown/image-target.ts`),用户要的是看见图,不是一枚点开才有图的链接;链接文字进 alt。
+- `imageReference`(`![alt][id]` 引用式)仍走 default 支原文可见。Obsidian 的 `![[x.png]]` 是**新生产者**(`content/markdown/wiki-embed.ts`,11-26 接):只认图片扩展名(`![[某篇笔记]]` 仍是原文),`ref` 是 `{ kind: 'embed', target }` —— 一个**名字**,按名找文件在 `data/obsidian-embed.ts`(库配置优先,见 §2 末)。
 
 ## 2. 地址解析 = 资产层的第二张表(`blocks/asset/`)
 
@@ -46,13 +47,16 @@ export type ImageRef = { kind: 'url'; url: string }
 | `file:` | `ready`,原样(只在 file:// 起源的页面成立,与查看器 image 型同一条限制) |
 | `/绝对路径` | `ready`,`fileUrlOf(path)` |
 | 相对路径 | `ctx.baseDir` 在 → `ready`,`fileUrlOf(join(baseDir, decodeURIComponent(rel)))`;不在 → `unresolvable { reason: 'no-base' }` |
+| `![[name]]`(嵌入) | `{ status: 'embed', target }` —— 解析要给 `data/obsidian-embed.ts`:从文档目录往上找带 `.obsidian` 的库根,读 `<库>/.obsidian/app.json` 的 `attachmentFolderPath`(**库配置优先**),再退文档同目录、库根 |
 | 其余 scheme(`javascript:` 等) | `unresolvable { reason: 'scheme' }` —— §六 11 的 scheme 白名单 |
 
-`asset/remote-policy.ts`:`REMOTE_ASSET_POLICY = 'gate'`(一行常量,翻它 = 改成 `'load'`),`allowHost(host)` / `isHostAllowed(host)` 是本次运行内的放行表(模块级 Set,配 HMR dispose,不落盘 —— 落盘是设置件,见 §6)。
+`asset/remote-policy.ts`:`REMOTE_ASSET_POLICY = 'load'`(11-27 用户拍板:正文里的网络图直接加载;翻回 `'gate'` 就是改这一行常量),`allowHost(host)` / `isHostAllowed(host)` 是按宿主放行那一档的实现(模块级 Set,配 HMR dispose,不落盘 —— 落盘是设置件,见 §6)。
 
 `asset/dimensions.ts`:`rememberSize(src, w, h)` / `knownSize(src)` —— 一张图加载过一次就记住内在尺寸;再次上屏(重折 / 切回会话 / 冷载)按 `aspect-ratio` 先占位,**第二次起零位移**。这是 §五 4「元数据先行」在没有元数据产地时的兑现:第一次加载仍有一次位移(占位是固定最小高),记在留账。
 
-`BlockCtx` 加一格 `baseDir?: string`(可缺席 = 「这里没有文档位置」):查看器 markdown 型传文件所在目录;聊天今天不传(会话 workdir 是 P3 的事)。
+`BlockCtx` 加一格 `baseDir?: string`(可缺席 = 「这里没有文档位置」):查看器 markdown 型传**文件所在目录**;聊天传**这条会话的工作目录**(11-26,P3 落地,判据 `sessions-source` 的 `sessionCwdOf`,与行内码 / 行内链接同一个产地)。
+
+本机路径那一支(`/…` 与相对路径 + `baseDir`)除 `src` 之外多给一格 `path`(绝对路径):`file://` 只在 file:// 起源的页面(打包壳)里取得到,dev 服务器与浏览器壳是 http 起源,Chromium 不许它们读本地文件。所以图块与查看器里回放的 markdown 拿 `path` 经后端读字节(`data/local-image.ts`,回 data URL)。两套后端都交 `FilesBackend.pictureSource`:新后端走 `workspace.readImage`;旧后端的 `files` 域只读文本,经 markdown 域的老 RPC `markdown.resolveAsset` 顶上(它本来就是「把文档里的图读成 data URL」,`data/legacy-picture-source.ts`)。查看器的图片型读同一格 —— 点开一张 PNG 与正文里的一张图走同一条路。两条都不成(没连上 / 没权限)才退回 `file://`:打包壳里能取到,dev 里落一行诚实态。
 
 ## 3. 图片块(`kinds/image/`)
 
@@ -86,9 +90,14 @@ UI 生命状态:
 
 交互:rest / hover(檐动作显出,壳的既有配方)/ focus(「加载图片」钮走全局环)/ pending(点了放行到 onLoad 之间是 loading 占位)。
 
-## 4. 行内图 = 一颗芯片,不是一张小图
+## 4. 行内图(2026-11-27 起**真的画图**)
 
-`InlineRun` 的 `image` 支画 `InlineImage`:图形字 + alt(alt 空则地址末段),`ui/Tooltip` 显地址;非交互(`<span>`)。理由:段落是「纸上的一段字」,行内塞一件会长高的物件破坏 `pre-wrap` 行律;而行内图的真实用法是徽章与笔记里顺手嵌的图 —— 芯片说清「这里有一张图」,要看就把它写成独占一段(模型与人都这么写,真店 77 处)。点芯片放大是留账(§6),不是本批。
+原判词(09-13)是「行内图 = 一颗芯片,不是一张小图」:段落是 `pre-wrap` 的一段字,行内塞一件高度要等网络的物件会把行律破掉。**11-27 用户真机否掉了它** —— README 的三枚徽章是同一段里的三行(`![Electron](…)` / `![Vue](…)` / …),画成芯片等于「图片变成一个链接」。新判词:
+
+- **取得到字节就画 `<img>`**;取不到才退回原来那颗芯片(名字 + 地址提示 + 读屏「图片 x」)。
+- 取字节与图块**同一条路**:地址解析 `asset/resolve.ts`、相对路径基准 `ReferenceHost.cwd`(聊天 = 会话工作目录,查看器 = 文档目录)、本机字节 `data/local-image.ts`、嵌入 `data/obsidian-embed.ts`。这一层没有第二种取法。
+- 仍**非交互**:点它没有任何事发生(点开放大仍是 §6 的 P4)。
+- 排版:自然尺寸、`max-width: 100%`、`vertical-align: middle` —— 徽章级小图不顶行高,截图级大图按纸面宽收住。
 
 ## 5. 陌生能力演练
 
@@ -102,8 +111,8 @@ UI 生命状态:
 | --- | --- | --- |
 | P1 | 本文 §1–§4:词汇 + 翻译 + `asset/` 三件 + 图块 + 行内芯片 + zoom 扩格 + 查看器传 `baseDir` | 本批 |
 | P2 | **生成的图 = `media://` 一支**(G 线 P5-a,`stream-geometry-2026-09.md` §23):`asset/resolve.ts` 认 `media:` 回 `{status:'media', fileName}`,字节经通用 RPC `media.readFile`(`data/media-image.ts`),alt 剥 `\|mediaId:` 机器标记。原先写在这一行的「账本图片 part 走 `ImageRef.blob` + `SegmentView.image` 通电」**无产地**(真店 0 条 image part),不做;哪天真有产地再立一行 | G 线 P5-a 本批 |
-| P3 | 聊天里的相对路径:`baseDir` 取会话 workdir(`ctx.sessionId` → 会话档);Obsidian `![[x.png]]` 作**新生产者**接进翻译(micromark 扩展一格,不进核心) | 待拍 |
-| P4 | 位图下载(`download` 执行器加 `href` 取件口)、行内芯片点击放大、多图一段的画法 | 待拍 |
+| P3 | 聊天里的相对路径:`baseDir` 取会话 workdir(`sessionCwdOf`)—— 11-26 已接;本机图的字节经后端读(dev / 浏览器壳里 `file://` 取不到)—— 11-26 已接;Obsidian `![[x.png]]` 作**新生产者**:不写 micromark 扩展,在翻译表的文字节点上切(`wiki-embed.ts`),按名解析读库的本地配置(`obsidian-embed.ts`)—— 11-26 已接(**只认图片**;`![[笔记]]` 仍是原文) | 已接 |
+| P4 | 位图下载(`download` 执行器加 `href` 取件口)、行内图点击放大、多图一段的画法 | 待拍 |
 | P5 | `video` / `file` 块(§5 演练路径)、远程放行落盘为设置(若用户要「永远加载」) | 待拍 |
 
 ## 7. 留账

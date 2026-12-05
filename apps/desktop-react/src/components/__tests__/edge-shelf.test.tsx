@@ -78,6 +78,32 @@ describe('四边架子', () => {
   })
 
   /**
+   * **后退 / 前进排在 sidebar 开关钮的左边**(2026-11-28 用户:「在红绿灯那一栏
+   * sidebar 按钮的左侧」)。那颗钮有两种住处,这一对跟着它走、屏幕上只有一份可见:
+   *  · 展开 → 檐右端那颗「收起左侧栏」,这一对在它左边;
+   *  · 收起 → 顶栏让位块右边那颗「展开左侧栏」,这一对在它左边。
+   * 右架子的檐上那颗是「关闭这一栏」,不是 sidebar 开关 —— 那里没有这一对。
+   */
+  it('后退 / 前进排在 sidebar 开关钮的左边(展开在檐上、收起在顶栏)', () => {
+    setViewport(1600, 1100)
+    render(<AppShell />)
+    openOnEdge('files', 'left')
+    openOnEdge('diff', 'right')
+    const left = screen.getByRole('complementary', { name: NAME.left })
+    const nav = within(left).getByTestId('nav-arrows')
+    const collapse = within(left).getByLabelText('收起左侧栏')
+    expect(nav.compareDocumentPosition(collapse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const right = screen.getByRole('complementary', { name: NAME.right })
+    expect(within(right).queryByTestId('nav-arrows')).toBeNull()
+
+    fireEvent.click(collapse)
+    const lead = screen.getByTestId('topbar-shelf-toggles-lead')
+    const moved = within(lead).getByTestId('nav-arrows')
+    const expand = within(lead).getByLabelText('展开左侧栏')
+    expect(moved.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  /**
    * **摆不下就拒绝,不许把中央区压成 0**(W7-p 裁定 3,审计 A 的 A3:真机上四边
    * 各钉 400,中央区量到 h = 0,输入框浮在上架子的内容上)。
    *
@@ -116,10 +142,13 @@ describe('四边架子', () => {
     render(<AppShell />)
     openOnEdge('files', 'bottom')
     const shelf = screen.getByRole('complementary', { name: NAME.bottom })
-    fireEvent.click(screen.getByLabelText('收起底栏'))
+    // 底架的收起 / 展开归顶栏那颗常驻钮(檐上那颗现在是「关闭」)。
+    fireEvent.click(within(screen.getByTestId('topbar')).getByLabelText('收起底栏'))
     expect(useStageStore.getState().shelves.bottom.collapsed).toBe(true)
     expect(shelf.hasAttribute('data-shelf-collapsed')).toBe(true)
-    expect(screen.getByLabelText('展开底栏')).toBeTruthy()
+    // 收起态:细梁与顶栏各有一颗「展开底栏」(用户要的那颗搬到了顶栏)。
+    expect(within(shelf).getByLabelText('展开底栏')).toBeTruthy()
+    expect(within(screen.getByTestId('topbar')).getByLabelText('展开底栏')).toBeTruthy()
     // 树身没走:tab 条还在 DOM 里,整格被 `inert` 移出焦点序与辅助树。
     const body = shelf.querySelector('[data-shelf-body="bottom"]') as HTMLElement
     expect(body).toBeTruthy()
@@ -132,11 +161,80 @@ describe('四边架子', () => {
     openOnEdge('files', 'left')
     openOnEdge('diff', 'left')
     fireEvent.click(screen.getByLabelText('收起左侧栏'))
-    fireEvent.click(screen.getByLabelText('展开左侧栏'))
+    // 收起之后顶栏上也有同一颗钮;这一例点的是**细梁**那一颗,验的是「点细梁展得开」。
+    fireEvent.click(within(screen.getByRole('complementary', { name: NAME.left })).getByLabelText('展开左侧栏'))
     const shelf = useStageStore.getState().shelves.left
     expect(shelf.collapsed).toBe(false)
     expect(shelf.tabs).toEqual(['files', 'diff'])
     expect(shelf.activeId).toBe('diff')
+  })
+})
+
+/**
+ * **收起来之后那颗钮搬到顶栏**(2026-11-16 用户)。
+ *
+ * 判据有两半:①架子收起时,顶栏上真的出现一颗能把它展开的钮;②按那颗钮真的
+ * 把架子展开,而且顶栏那颗随即让位(同一时刻全壳只有一处说这句话)。
+ * 飞行动画的真机那一半不在 jsdom 里量 —— 这里量不到矩形,`ShelfToggle` 会
+ * 直接切,所以这一组断的是「搬家这件事」,不是「飞了多久」。
+ */
+describe('架子收起后,收 / 展钮搬到顶栏', () => {
+  const topbar = () => screen.getByTestId('topbar')
+
+  it('左架子:收起后顶栏出现那颗钮,按它展开', () => {
+    render(<AppShell />)
+    openOnEdge('files', 'left')
+    fireEvent.click(screen.getByLabelText('收起左侧栏'))
+    expect(useStageStore.getState().shelves.left.collapsed).toBe(true)
+
+    const expand = within(topbar()).getByLabelText('展开左侧栏')
+    expect(expand).toBeTruthy()
+    fireEvent.click(expand)
+    expect(useStageStore.getState().shelves.left.collapsed).toBe(false)
+    expect(within(topbar()).queryByLabelText('展开左侧栏')).toBeNull()
+  })
+
+  it('右架子:收起后顶栏尾格出现那颗钮,按它展开', () => {
+    render(<AppShell />)
+    openOnEdge('files', 'right')
+    // 右架子的收起 / 展开归顶栏尾格那颗常驻钮(檐上那颗现在是「关闭」)。
+    fireEvent.click(within(topbar()).getByLabelText('收起右侧栏'))
+    expect(useStageStore.getState().shelves.right.collapsed).toBe(true)
+
+    const expand = within(topbar()).getByLabelText('展开右侧栏')
+    expect(expand).toBeTruthy()
+    fireEvent.click(expand)
+    expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
+    expect(within(topbar()).queryByLabelText('展开右侧栏')).toBeNull()
+  })
+
+  it('底架:顶栏右端那颗向下的钮常驻,图标与 aria-pressed 分得清开 / 合', () => {
+    render(<AppShell />)
+    openOnEdge('files', 'bottom')
+    // 展开着时顶栏那颗也在:图标是「收起」、aria-pressed=true。
+    const collapse = within(topbar()).getByLabelText('收起底栏')
+    expect(collapse.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(collapse)
+    expect(useStageStore.getState().shelves.bottom.collapsed).toBe(true)
+
+    const expand = within(topbar()).getByLabelText('展开底栏')
+    expect(expand.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(expand)
+    expect(useStageStore.getState().shelves.bottom.collapsed).toBe(false)
+    expect(within(topbar()).getByLabelText('收起底栏').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('右架子:顶栏尾格那颗钮也常驻,并且排在「下侧」那颗的右边', () => {
+    render(<AppShell />)
+    openOnEdge('files', 'right')
+    openOnEdge('diff', 'bottom')
+    const trailing = screen.getByTestId('topbar-shelf-toggles-trailing')
+    const toggles = within(trailing).getAllByRole('button')
+    expect(toggles.map((b) => b.getAttribute('data-shelf-toggle'))).toEqual(['bottom', 'right'])
+    expect(within(trailing).getByLabelText('收起右侧栏').getAttribute('aria-pressed')).toBe('true')
+    // 收起之后那颗钮仍在,只是换成了「展开」那一枚。
+    fireEvent.click(within(trailing).getByLabelText('收起右侧栏'))
+    expect(within(trailing).getByLabelText('展开右侧栏').getAttribute('aria-pressed')).toBe('false')
   })
 })
 
@@ -166,14 +264,30 @@ describe('架子檐:只剩「收起」,弹出与关整栏进叶菜单', () => {
     return screen.getByRole('menu', { name: '标签动作' })
   }
 
-  it('檐右端只有一颗钮,而且是「收起」', () => {
+  it('右架子的檐右端只有一颗「关闭」钮,不再画 sidebar 图标', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
-    const collapse = screen.getByLabelText(`收起${NAME.right}`)
-    expect(collapse.parentElement?.querySelectorAll(':scope > button')).toHaveLength(1)
-    expect(collapse.closest('[data-pane-chrome]')).toBeTruthy()
+    const shelf = screen.getByRole('complementary', { name: NAME.right })
+    const close = within(shelf).getByLabelText(`关闭${NAME.right}`)
+    expect(close.parentElement?.querySelectorAll(':scope > button')).toHaveLength(1)
+    expect(close.closest('[data-pane-chrome]')).toBeTruthy()
+    // 檐上不再有一颗「收起右侧栏」——收起 / 展开归顶栏那两颗常驻钮。
+    expect(within(shelf).queryByLabelText(`收起${NAME.right}`)).toBeNull()
     expect(screen.queryByLabelText(`弹出 ${NAME.right} 为浮窗`)).toBeNull()
     expect(screen.queryByLabelText(`关闭整栏 ${NAME.right}`)).toBeNull()
+  })
+
+  it('檐上那颗 ✕ = 真的关掉这一栏(清空内容,不是收成细梁)', () => {
+    render(<AppShell />)
+    openOnEdge('files', 'right')
+    const shelf = screen.getByRole('complementary', { name: NAME.right })
+    act(() => {
+      fireEvent.click(within(shelf).getByLabelText(`关闭${NAME.right}`))
+    })
+    expect(useWorkbenchStore.getState().regions['edge:right']).toBeUndefined()
+    // 关闭 ≠ 收起:不是折成细梁,而是这一栏整条没了。
+    expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
+    expect(screen.queryByRole('complementary', { name: NAME.right })).toBeNull()
   })
 
   it('叶菜单里的「弹出为浮窗」:瓦的架子弹出去,与从前那颗钮走 edgeToFloat 同一个结果', () => {
@@ -377,6 +491,38 @@ describe('厚度把手的三条结束路径', () => {
 })
 
 /*
+ * ── 收展是一条平滑过渡(2026-11-25,用户「收起和展开会闪」)────────────────────
+ * jsdom 不排版,所以这里钉**规则本身**:宽度与 `min-width` / `min-height` 必须
+ * 同一个时长一起走(否则展开那一刻下界把 12px 的起点当场撑到 240,屏幕上先跳
+ * 一下);收起态的内容必须是淡出 + 延迟翻 `visibility`,不再当场 `content-visibility`。
+ */
+describe('收展:宽度与下界一起过渡,内容淡出而不是当场抹掉', () => {
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '')
+  const read = (rel: string) => strip(readFileSync(resolve(__dirname, rel), 'utf-8'))
+
+  it('竖边:width 与 min-width 同一个时长、同一条缓动', () => {
+    const css = read('../EdgeShelf.module.css')
+    const edge = css.slice(css.indexOf('.sideLeft,'), css.indexOf('.sideLeft {'))
+    expect(edge).toMatch(/width var\(--dur-enter\) var\(--ease-out\)/)
+    expect(edge).toMatch(/min-width var\(--dur-enter\) var\(--ease-out\)/)
+  })
+
+  it('横边:height 与 min-height 同一个时长、同一条缓动', () => {
+    const css = read('../EdgeShelf.module.css')
+    const edge = css.slice(css.indexOf('.sideBottom {'), css.indexOf('.sideBottom {') + 400)
+    expect(edge).toMatch(/height var\(--dur-enter\) var\(--ease-out\)/)
+    expect(edge).toMatch(/min-height var\(--dur-enter\) var\(--ease-out\)/)
+  })
+
+  it('收起态:visibility 延后翻,不再用当场生效的 content-visibility', () => {
+    const css = read('../EdgeShelf.module.css')
+    const hidden = css.slice(css.indexOf('.bodyHidden {')).split('}')[0]
+    expect(hidden).toMatch(/visibility:\s*hidden/)
+    expect(hidden).not.toMatch(/content-visibility/)
+  })
+})
+
+/*
  * ── 左架子的檐 = 窗口顶上那一行(10-09 侧栏通顶,推翻 09-13 §8 第 6 条)──────────
  * jsdom 不排版,所以这里判的是**规则本身**(真的几何由 `gate:sessions` 与
  * `gate:drag-region` 量)。三条:左架子的檐让出红绿灯那一截(读 `--topbar-lead`,零字面量)、
@@ -395,12 +541,21 @@ describe('左架子的檐 = 窗口顶上那一行(10-09)', () => {
     const chrome = block(shelf, '.sideLeft [data-pane-chrome] {')
     expect(chrome).toMatch(/padding-inline-start:\s*var\(--topbar-lead\)/)
     expect(chrome).toMatch(/-webkit-app-region:\s*drag/)
-    expect(shelf).toMatch(/\.sideLeft \[data-pane-chrome\] \[role='tab'\],\s*\.sideLeft \[data-pane-chrome\] button \{\s*-webkit-app-region:\s*no-drag/)
+    expect(shelf).toMatch(/\.sideLeft \[data-pane-chrome\] button \{\s*-webkit-app-region:\s*no-drag/)
+    // 标签的 no-drag 归条自己的视口(2026-11-28:逐格声明会把横滚出去的盒
+    // 铺到别的 header 上)。这里断言檐上不再有 per-tab 的那一句。
+    expect(shelf).not.toMatch(/\[data-pane-chrome\] \[role='tab'\]/)
   })
 
-  it('右 / 下两条架子的檐不让位、不拖窗', () => {
+  it('右架子的檐也是拖窗把手;下架子不贴窗顶,所以不是', () => {
     const shelf = read('../EdgeShelf.module.css')
-    expect(shelf).not.toMatch(/\.side(Right|Bottom) \[data-pane-chrome\]/)
+    const chrome = block(shelf, '.sideRight [data-pane-chrome] {')
+    expect(chrome).toMatch(/-webkit-app-region:\s*drag/)
+    // 右架子不贴红绿灯,所以檐上不必让位(让位是左架子那一格的事)。
+    expect(chrome).not.toMatch(/padding-inline-start/)
+    expect(shelf).toMatch(/\.sideRight \[data-pane-chrome\] button \{\s*-webkit-app-region:\s*no-drag/)
+    expect(shelf).not.toMatch(/\[data-pane-chrome\] \[role='tab'\]/)
+    expect(shelf).not.toMatch(/\.sideBottom \[data-pane-chrome\]/)
   })
 
   it('--strip-lead 整格退役(檐上的标签不再对那条竖线)', () => {

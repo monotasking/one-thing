@@ -35,6 +35,7 @@ export const translateExtension = defineExtension({
     id: 'translate',
     name: '自动翻译',
     version: '0.0.0',
+    texts: ['translate-system.md'],
     description: '每轮完整结束后把助手的回答交辅助模型译成设置里的目标语言,记一条 ext/translate/result(messageId = 那条助手消息),发 translate.changed;查询 translate.get 读回。原文不动。设置 enabled 缺省关着(每轮多请一次模型,要的人自己打开),关着就不译。',
     settings: { version: 1, schema: translateSettingsSchema },
   },
@@ -46,7 +47,7 @@ export const translateExtension = defineExtension({
       const completion = await api.models.complete({
         sessionId: ctx.sessionId,
         purpose: 'translate',
-        system: `Translate the user's text into ${settings.target}. Reply with the translation only, keeping formatting.`,
+        system: api.texts.get('translate-system.md', { target: settings.target }),
         messages: [{ id: 'translate', role: 'user', content: [{ kind: 'text', text: settle.lastAssistantText }] }],
       })
       const text = completion.text.trim()

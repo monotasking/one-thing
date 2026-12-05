@@ -68,7 +68,7 @@ describe('read', () => {
   it('detail = code 块,lang 按扩展名推,file 檐位是全路径', () => {
     const detail = detailOf(call({ ...base, result: { content: [{ type: 'text', text: 'const a = 1' }] } }))
     expect(detail).toEqual([
-      { kind: 'code', lang: 'tsx', source: 'const a = 1', file: '/repo/src/deep/App.tsx', closed: true },
+      { kind: 'code', lang: 'tsx', source: 'const a = 1', file: '/repo/src/deep/App.tsx', closed: true, numbers: 'single' },
     ])
   })
 
@@ -169,16 +169,16 @@ describe('bash', () => {
     })
   })
 
-  it('成果词 = 退出码语义:0 与非 0 是两句话', () => {
+  it('成功不打卡:exit 0 不占行右端,非 0 才报', () => {
     expect(rowOf(call({ ...base, result: { output: '', metadata: { exitCode: 0 } } })).outcome)
-      .toEqual({ key: 'chat.tool.exitOk' })
+      .toBeUndefined()
     expect(rowOf(call({ ...base, result: { output: '', metadata: { exitCode: 2 } } })).outcome)
       .toEqual({ key: 'chat.tool.exitCode', vars: { code: 2 } })
   })
 
-  it('detail = 输出的 code 块,不推语言(终端输出不是任何一门语言)', () => {
+  it('detail = 终端块:命令 + 输出', () => {
     expect(detailOf(call({ ...base, result: { output: 'ok\n' } }))).toEqual([
-      { kind: 'code', lang: null, source: 'ok\n', closed: true },
+      { kind: 'terminal', command: 'npm run test -- --run', output: 'ok\n' },
     ])
   })
 

@@ -71,8 +71,19 @@ export interface InstallBrowserHostOptions {
 export interface BrowserHost {
   /** `browser:` 的实现:`main.ts` 把它登记进主进程那一扇壳(`../shell-resources.ts`),再 `attach` 事件出口。 */
   readonly provider: BrowserResourceProvider
+  /**
+   * 把一条 tab 事实推给渲染层(`host:native-view` 的 `view-event`)。
+   * 新后端下没有旧 RPC 客户端的壳侧资源,人用的那一半读的是这一条。
+   */
+  emitViewEvent(viewId: string, name: string, payload: unknown): void
   /** 摘掉 IPC、摘掉全部视图、摘掉事件出口、把 tab 表写下来。幂等。 */
   dispose(): Promise<void>
+}
+
+function viewErrorOf(error: unknown): { name: string; message: string } {
+  return error instanceof Error
+    ? { name: error.name, message: error.message }
+    : { name: 'Error', message: String(error) }
 }
 
 export function installBrowserHost(options: InstallBrowserHostOptions): BrowserHost {
@@ -338,6 +349,23 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
     // 查找是视图状态,所以它走这条通道而不是资源面(判词在协议那两条上)。
     find: request => { service.get(request.viewId)?.findInPage(request.text, { forward: request.forward }) },
     findStop: viewId => { service.get(viewId)?.stopFindInPage() },
+    /*
+     * 人用的那一半的数据面:读 / 做都不再绕后端一圈。授权那一层在这里不出现
+     * —— 用户自己按的按钮本来就零效果,旧后端对人也是零效果;AI 那一侧还没接,
+     * 等它接的时候按 U48 ⑤ 单独设计「后端请壳执行」的通道。
+     */
+    viewRead: request => {
+      void created.read(request.name, request.viewId ?? '', request.query).then(
+        value => push({ kind: 'view-result', requestId: request.requestId, result: { ok: true, value } }),
+        error => push({ kind: 'view-result', requestId: request.requestId, result: { ok: false, error: viewErrorOf(error) } }),
+      )
+    },
+    viewRun: request => {
+      void created.run(request.op, request.viewId ?? '', request.params).then(
+        value => push({ kind: 'view-result', requestId: request.requestId, result: { ok: true, value } }),
+        error => push({ kind: 'view-result', requestId: request.requestId, result: { ok: false, error: viewErrorOf(error) } }),
+      )
+    },
   }, event => (event as { sender?: unknown })?.sender === window.webContents)
 
   /*
@@ -401,6 +429,9 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
   let disposed = false
   return {
     provider: created,
+    emitViewEvent(viewId, name, payload) {
+      push({ kind: 'view-event', viewId, name, payload })
+    },
     async dispose(): Promise<void> {
       if (disposed) return
       disposed = true

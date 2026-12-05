@@ -22,6 +22,21 @@ export function baseToolRow(
     icon: 'Wrench',
     // 拿不到 toolName 就用 toolId —— 那是事实,编一个名字是猜。
     name: call.toolName || call.toolId,
+    // working group 头行的兜底叫法。具体工具在自己的 presenter 里盖掉它
+    //(`Reading file` / `Running command` …),与 `headLabel` 同一条「能力自述」。
+    workingLabel: {
+      key: 'chat.tool.working.generic',
+      vars: { tool: call.toolName || call.toolId },
+    },
+    workingCountLabel: {
+      key: 'chat.tool.count.generic',
+      vars: { tool: call.toolName || call.toolId },
+    },
+    workingSummaryLabel: {
+      one: 'chat.tool.summary.generic.one',
+      many: 'chat.tool.summary.generic.many',
+      vars: { tool: call.toolName || call.toolId },
+    },
     status: call.status,
     ...(call.durationMs !== undefined ? { durationMs: call.durationMs } : {}),
     // 正文还没取的那一格,右端说的是**它有多大**(工单 5 ②)。摆在这里而不是

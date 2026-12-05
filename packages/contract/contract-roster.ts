@@ -6,11 +6,13 @@ import { credentialsContract } from './credentials.js'
 import { extensionsContract } from './extensions.js'
 import { gitContract } from './git.js'
 import { historyCompactContract } from './history-compact.js'
+import { iconsContract } from './icons.js'
 import type { Contract } from './contract-define.js'
 import { inboxContract } from './inbox.js'
 import { jobContract } from './job.js'
 import { mcpContract } from './mcp.js'
 import { modelCompareContract } from './model-compare.js'
+import { navigateContract } from './navigate.js'
 import { modelListContract } from './model-list.js'
 import { modelsContract } from './models.js'
 import { openaiCompatibleContract } from './openai-compatible.js'
@@ -18,6 +20,7 @@ import { providerOptionsContract } from './provider-options.js'
 import { proxyContract } from './proxy.js'
 import { sessionContract } from './session.js'
 import { settingsContract } from './settings.js'
+import { skillsContract } from './skills.js'
 import { spacesContract } from './spaces.js'
 import { terminalContract } from './terminal.js'
 import { themeContract } from './theme.js'
@@ -31,6 +34,6 @@ import { workspaceContract } from './workspace.js'
 
 export const CORE_CONTRACTS: readonly Contract[] = [backendContract, spacesContract, sessionContract, settingsContract, modelsContract, inboxContract, jobContract, credentialsContract, extensionsContract, backgroundContract]
 
-export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract, mcpContract, openaiCompatibleContract, wechatContract, historyCompactContract, workspaceContract, gitContract, terminalContract, proxyContract, providerOptionsContract, modelListContract, toolCallContract, themeContract]
+export const EXTENSION_CONTRACTS: readonly Contract[] = [costContract, translateContract, agentContract, threadsContract, timerContract, translateReviewContract, modelCompareContract, mcpContract, openaiCompatibleContract, wechatContract, historyCompactContract, workspaceContract, gitContract, terminalContract, proxyContract, providerOptionsContract, modelListContract, toolCallContract, themeContract, iconsContract, navigateContract, skillsContract]
 
 export const ALL_CONTRACTS: readonly Contract[] = [...CORE_CONTRACTS, ...EXTENSION_CONTRACTS]

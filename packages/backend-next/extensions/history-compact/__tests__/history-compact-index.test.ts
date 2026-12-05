@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs'
+import { promises as fs, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -15,8 +15,9 @@ import { fakeProviderExtension, type FakeProviderExports } from '../../fake-prov
 import { historyCompactExtension } from '../history-compact-extension.js'
 import { INDEX_LEDGER_NOTE, buildIndex, entryOf, isIndexText, renderEntry, renderIndex } from '../history-compact-index.js'
 import { DEFAULT_STRATEGY, HISTORY_COMPACT_SETTINGS_VERSION, indexLines, migrateHistoryCompactSettings, type HistoryCompactSettings } from '../history-compact-settings.js'
-import { SUMMARY_SYSTEM } from '../history-compact-summary.js'
 import { rollOut, rollableCount, splitTurns } from '../history-compact-turns.js'
+
+const SUMMARY_SYSTEM = readFileSync(new URL('../history-compact-summary-system.md', import.meta.url), 'utf8').trimEnd()
 
 const SCENARIO_TIMEOUT_MS = 20_000
 

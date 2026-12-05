@@ -58,11 +58,14 @@ describe('挂不挂', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it('browsing 但下面什么都没长 —— 也不画', () => {
-    const { container } = render(
-      <FollowPill follow={browsing('none')} streaming={false} onJump={() => undefined} />,
-    )
-    expect(container.innerHTML).toBe('')
+  it('browsing 但下面什么都没长 —— 也画,脸是「回到底部」(2026-11-14:离了底就该有回底的钮)', () => {
+    render(<FollowPill follow={browsing('none')} streaming={false} onJump={() => undefined} />)
+    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到底部')
+  })
+
+  it('browsing 且在生成、下面还没长 —— 当帧就画三个点,不等下一段回复', () => {
+    render(<FollowPill follow={browsing('none')} streaming onJump={() => undefined} />)
+    expect(screen.getByTestId('chat-follow-pill').getAttribute('aria-label')).toBe('正在生成,回到最新')
   })
 })
 
@@ -83,6 +86,22 @@ describe('无障碍:播报一次,不挂 aria-live', () => {
     })
     // 还是第一句 —— 第二次没有播报(拆掉那格闩即红:这里会变成「↓ 回到最新」)。
     expect(liveRegionText('polite')).toBe('↓ 已发送')
+  })
+
+  it('人自己翻上去(下面没长东西)不播报;等下面长出东西再说那一句', async () => {
+    const view = render(
+      <FollowPill follow={browsing('none')} streaming={false} onJump={() => undefined} />,
+    )
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(liveRegionText('polite')).toBe('')
+
+    view.rerender(<FollowPill follow={browsing('reply')} streaming={false} onJump={() => undefined} />)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(liveRegionText('polite')).toBe('↓ 回到最新')
   })
 
   it('丸自己不挂 aria-live —— 流式每帧一句会念疯', () => {

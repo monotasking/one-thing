@@ -1,4 +1,5 @@
 import { TopBarLeafActions, TopBarLeafTabs } from '../workbench/TopBarTabs'
+import { TopBarShelfToggles } from './ShelfToggle'
 import s from './TopBar.module.css'
 
 /**
@@ -8,6 +9,11 @@ import s from './TopBar.module.css'
  * 用户原话:标签不要占聊天区域,聊天区现在多宽以后就多宽,把标签放到红绿灯那一栏上。
  * 于是这条带从左到右恰好三件:
  *   红绿灯让位 → 中央区各片叶的标签组(各坐各叶的正上方)→ 尾格(焦点叶的动作组 + AgentChip)
+ *
+ * 2026-11-28:**后退 / 前进那对 `< >` 跟着左架子的 sidebar 开关钮走**:展开时在
+ * 架子檐上那颗「收起」左边,收起时在这一行的「展开」左边(`TopBarShelfToggles`
+ * 的 `place: 'lead'`)。账在 `workbench/navigate-history.ts`,钮在
+ * `workbench/NavigateArrows`。
  *
  * 从前站在中间那一格的**会话名钮**因此退役 —— 它变成了中央区那片会话叶的标签
  * (单叶时 tab 条退化成一条身份带,左对齐,与修前逐像素同位)。会话标题不再由这只
@@ -32,10 +38,14 @@ import s from './TopBar.module.css'
  *     那样让出来的地方仍然可拖。必须是一个**真元素**占住它(`.traffic`),
  *     而且那个元素要有**面积**(`align-self: stretch`,80×0 血案见 CSS 里那段)。
  *  ② `no-drag` 只在 drag 元素**同一分支的子孙**上才生效。这条带上每一件可点的
- *     东西都得自己声明 no-drag,否则点它们等于按住窗口拖 —— 而且是**静默**失效,
- *     没有任何报错。**标签组因此绝不许 portal 出去**:portal 之后那句声明还在,
+ *     东西都得被 no-drag 盒盖住,否则点它们等于按住窗口拖 —— 而且是**静默**失效,
+ *     没有任何报错。**标签组因此绝不许 portal 出去**:portal 之后那句话还在,
  *     人眼看不出任何异样,拖拽却当场破。几何靠 CSS 变量、DOM 留在带子里,
  *     判词写在 `workbench/TopBarTabs.tsx` 上。
+ *     **标签的 no-drag 不逐格写**:它写在标签条自己的视口上
+ *     (`LeafStrip.module.css` 的 `.chrome [data-look='soft']`),因为拖拽区按
+ *     **未裁剪的 border box** 收集再按文档顺序减 —— 逐格声明时,横滚到条外面的格
+ *     会把聊天顶栏一起扣掉(2026-11-28 用户报的「两条 header 都拖不动」)。
  *     AgentChip 是别人的组件,所以由这里套一层 `.trailing` 来声明,
  *     不去改它的样式表(职责在顶栏这一侧:是我把它放进了拖拽区)。
  */
@@ -59,6 +69,9 @@ export function TopBar() {
         * ——它只扫 `[data-nodrop]` 的矩形。再多一处不能放的地方 = 在那个元素上加
         * 一格属性,`workbench/drop.ts` 一个字都不改。 */}
       <div className={s.traffic} data-testid="topbar-traffic" data-nodrop="" aria-hidden="true" />
+      {/* 左架子收起来时,它檐上那颗「收起」会搬到这儿 —— 让位块右边第一件。
+        * 展开时这一格不存在,顶栏左缘与从前逐像素相同。 */}
+      <TopBarShelfToggles place="lead" className={s.lead} />
       {/* 中央区那几片叶的标签组。它是一格 flex 项,吃掉让位与尾格之间的全部剩余
         * 宽度;组本身是它的绝对定位子孙,所以**永不挤掉右端那一组动作**。 */}
       <TopBarLeafTabs />
@@ -70,6 +83,10 @@ export function TopBar() {
         {/* 焦点叶的动作组(分屏 ▸ / 隐藏的标签 ⋯ / 型工具条)。设计 §2.2:
           * 「右端是焦点叶的动作组」——分屏出来的叶自己不画檐,也不画动作。 */}
         <TopBarLeafActions />
+        {/* 右架子与下侧面板那两颗**常驻**在这里:下侧在左、右侧在最右。
+          * 底架还没有住户时,那颗点下去 = 让底架认领的启动瓦开一格;右侧栏没有
+          * 默认住户,点下去 = 开这一栏的应用清单(`shelf-picker:<side>`)。 */}
+        <TopBarShelfToggles place="trailing" className={s.shelfToggles} />
         {/* AgentChip 10-09 下场(用户「助手从 ui 上先去掉」);组件文件留着,样例里它的
           * 新家是输入框(与模型并成一颗胶囊),那一期再接回来。 */}
       </div>

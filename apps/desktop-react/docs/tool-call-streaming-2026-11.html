@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工具调用 · 标题进度三套（2026-11-16）</title>
+<style>
+  :root{
+    --paper:#faf8f4;--surface-1:#fffdf9;--surface-2:#f6f2eb;--text-1:#2b2926;--text-2:#5f5a53;--text-3:#8f897f;--text-4:#b3ada3;
+    --line-1:#e6e1d8;--line-2:#d8d2c7;--accent:#c9782a;--accent-deep:#9a5a1c;--accent-soft:#f6e9d8;--danger:#b4533f;--ok:#4f7a57;
+    --st-hover:rgba(43,41,38,.05);--st-sel:#efe9df;
+    --fs-body:15px;--fs-meta:13px;--fs-micro:12px;--fs-nano:11px;
+    --r-1:6px;--r-2:10px;--dur:.14s;--ease:cubic-bezier(.3,.7,.4,1);
+    --font-ui:-apple-system,"PingFang SC","Helvetica Neue",system-ui,sans-serif;--font-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  }
+  :root[data-theme="dark"]{
+    --paper:#1d1c1a;--surface-1:#242320;--surface-2:#2b2a26;--text-1:#ece8e1;--text-2:#c2bcb2;--text-3:#8e887e;--text-4:#6a655d;
+    --line-1:#37352f;--line-2:#45423b;--accent:#e0954d;--accent-deep:#eaa964;--accent-soft:#3a2e22;--danger:#e0806c;--ok:#8cbf94;
+    --st-hover:rgba(255,255,255,.05);--st-sel:#302e29;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--text-1);font:14px/1.5 var(--font-ui)}
+  main{max-width:960px;margin:0 auto;padding:26px 16px 90px}
+  h1{font-size:21px;margin:0 0 6px}
+  p.note{color:var(--text-2);font-size:13px;line-height:1.75;margin:0 0 14px}
+  code{font-family:var(--font-mono);font-size:.9em;background:var(--st-hover);padding:.06em .35em;border-radius:4px}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+  .btn{font-size:12px;padding:5px 13px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface-1);color:var(--text-2)}
+  .btn:hover{color:var(--text-1)}
+  .btn.on{background:var(--text-1);color:var(--paper);border-color:var(--text-1)}
+  .bar .sp{flex:1}
+
+  .stage{display:none;border:1px solid var(--line-1);border-radius:16px;background:var(--surface-1);padding:22px 26px;max-width:820px}
+  .stage.on{display:block}
+  .user{margin-left:auto;width:fit-content;max-width:85%;padding:10px 14px;border-radius:14px;background:var(--st-sel);font-size:var(--fs-body);line-height:1.65;margin-bottom:16px}
+  .prose{font-size:var(--fs-body);line-height:1.7;color:var(--text-1)}
+  .prose p{margin:0 0 10px}
+  .prose code{font-family:var(--font-mono);font-size:.88em;background:var(--st-hover);padding:.05em .35em;border-radius:4px}
+  .muted{color:var(--text-3);font-size:var(--fs-meta)}
+
+  /* 行：title 就是进度 */
+  .row{display:grid;grid-template-columns:18px auto minmax(0,1fr) auto auto;align-items:center;gap:8px;min-height:30px;padding:2px 8px;margin:0 -8px;border-radius:var(--r-1)}
+  .row:hover{background:var(--st-hover)}
+  .ico{width:16px;height:16px;color:var(--text-3);display:grid;place-items:center;flex:none}
+  .ico svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .verb{font-size:var(--fs-meta);color:var(--text-3);white-space:nowrap}
+  .what{min-width:0;display:block}
+  .swap{position:relative;display:block;height:18px;overflow:hidden;min-width:0}
+  .swap .t{position:absolute;left:0;right:0;top:0;font-size:var(--fs-meta);color:var(--text-1);line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0}
+  .swap .t.on{opacity:1}
+  .meta{font-size:var(--fs-micro);color:var(--text-4);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .chev{color:var(--text-4);font-size:11px;transition:transform var(--dur) var(--ease)}
+  .wrap>summary{list-style:none;cursor:pointer;outline:none}
+  .wrap>summary::-webkit-details-marker{display:none}
+  .wrap[open] .chev{transform:rotate(90deg)}
+
+  /* 三种标题切换动画 */
+  .swap[data-style="a"] .t.old{animation:upOut .2s var(--ease) both}
+  .swap[data-style="a"] .t.new{animation:upIn .2s var(--ease) both}
+  @keyframes upOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-100%)}}
+  @keyframes upIn{from{opacity:0;transform:translateY(100%)}to{opacity:1;transform:none}}
+  .swap[data-style="b"] .t.old{animation:fadeOut .2s var(--ease) both}
+  .swap[data-style="b"] .t.new{animation:fadeIn .2s var(--ease) both}
+  @keyframes fadeOut{from{opacity:1}to{opacity:0}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .swap[data-style="c"] .t.old{animation:leftOut .2s var(--ease) both}
+  .swap[data-style="c"] .t.new{animation:rightIn .2s var(--ease) both}
+  @keyframes leftOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-16px)}}
+  @keyframes rightIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+
+  /* 执行链 */
+  .chain{margin:4px 0 10px 26px;border-left:1px solid var(--line-1);padding-left:12px;display:flex;flex-direction:column;gap:2px}
+  .grp{display:flex;flex-direction:column;gap:2px;padding:2px 0 4px}
+  .grp .grow{display:flex;align-items:center;gap:8px;font-size:var(--fs-meta);color:var(--text-2)}
+  .grp .grow .sico{width:14px;height:14px;color:var(--text-4);display:grid;place-items:center}
+  .grp .grow .sico svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .domains{display:flex;flex-wrap:wrap;gap:4px 12px;padding-left:22px}
+  .site{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-micro);color:var(--text-3);min-width:0}
+  .site .dom{font-family:var(--font-mono);font-size:var(--fs-nano);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* 站点图标：真图标盖在字母片上；取不到就留字母 */
+  .fav{position:relative;width:16px;height:16px;border-radius:999px;display:inline-grid;place-items:center;color:#fff;font-size:9px;font-weight:600;flex:none;overflow:hidden}
+  .fav .l{position:absolute;inset:0;display:grid;place-items:center}
+  .fav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+  .fav img.ok{display:block}
+  .stack{display:inline-flex}
+  .stack .fav{box-shadow:0 0 0 2px var(--surface-1)}
+  .stack .fav+.fav{margin-left:-4px}
+
+  /* 答案与来源 */
+  .answer{opacity:0;max-height:0;overflow:hidden;visibility:hidden;transform:translateY(3px);transition:max-height .34s var(--ease),opacity .22s var(--ease),transform .22s var(--ease),visibility 0s linear .22s}
+  .done .answer{opacity:1;max-height:520px;visibility:visible;transform:none;transition-delay:0s}
+  .foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;opacity:0;visibility:hidden;transform:translateY(2px);transition:opacity .24s var(--ease),transform .24s var(--ease),visibility 0s linear .24s}
+  .done .foot{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:3px 11px 3px 6px;border-radius:999px;border:1px solid var(--line-1);background:var(--surface-1);font-size:var(--fs-micro);color:var(--text-3)}
+  .pill:hover{background:var(--st-hover);color:var(--text-1)}
+
+  .hint{font-size:var(--fs-micro);color:var(--text-4);margin-top:14px}
+  .stage.instant *{transition:none!important;animation:none!important}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+    .answer,.foot{opacity:1!important;max-height:none!important;visibility:visible!important;transform:none!important}
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>工具调用 · 标题进度三套</h1>
+  <p class="note">
+    行只有一条：<b>标题本身就是进度</b>——它在「正在搜索「…」/ 正在打开 <页面标题> / 正在准备材料…」之间切换，
+    结束回到任务名。没有下面新增的 item、没有进度带、没有“完成”。完整轨迹点行展开，轨迹里每个站点带自己的图标；
+    消息尾来源条用同一批图标。
+  </p>
+
+  <div class="bar">
+    <button class="btn on" data-tab="a">一 · 上滑</button>
+    <button class="btn" data-tab="b">二 · 淡入淡出</button>
+    <button class="btn" data-tab="c">三 · 横向</button>
+    <span class="sp"></span>
+    <button class="btn" id="replay">重放</button>
+    <button class="btn" id="pause">暂停</button>
+    <button class="btn" id="skip">跳到结果</button>
+    <button class="btn" id="speed">2×</button>
+    <button class="btn" id="expand">展开轨迹</button>
+    <button class="btn" id="theme">暗色</button>
+  </div>
+
+  <div id="stages"></div>
+  <p class="hint">时间轴 10s 虚拟时长，默认 2×。标题切换 200ms；没有分母、没有进度百分比。</p>
+</main>
+
+<script>
+const FAV = [['#4f7a57'],['#2b2926'],['#5a6f9a'],['#c9782a'],['#9a5a7a'],['#3f7f86'],['#7a6a3a'],['#5f5a53']]
+const SOURCES = [
+  {title:'WebContents | Electron', dom:'electronjs.org'},
+  {title:'Memory usage of hidden tabs · Issue #41802', dom:'github.com'},
+  {title:'Tab Discarding | Chromium Docs', dom:'chromium.org'},
+  {title:'Reduce memory usage in Electron apps', dom:'electronjs.org'},
+  {title:'WebContentsView API | Electron', dom:'electronjs.org'},
+  {title:'electron/electron #39012', dom:'github.com'},
+  {title:'Chrome Memory Saver', dom:'chrome.com'},
+  {title:'Electron performance guide', dom:'electronjs.org'},
+]
+const SEARCHES = [
+  {t:700, q:'Electron WebContentsView memory background tab'},
+  {t:1400, q:'Electron 41 WebContentsView discard hidden tab'},
+  {t:2000, q:'Chrome Tab Discarding memory'},
+]
+const OPENS = [
+  {t:2600, i:0, s:0}, {t:3300, i:1, s:0}, {t:4000, i:2, s:1},
+  {t:4700, i:3, s:2}, {t:5400, i:4, s:2}, {t:6100, i:5, s:2},
+  {t:6800, i:6, s:2}, {t:7500, i:7, s:2},
+]
+const TOTAL = 10000
+const TASK = 'Electron WebContentsView 省内存'
+const VARS = ['a','b','c']
+const ICON = {
+  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>',
+}
+
+function fav(domain, i, cls=''){
+  const ch=([...domain][0]||'?').toUpperCase()
+  const bg=FAV[i%FAV.length][0]
+  return `<span class="fav ${cls}" style="background:${bg}"><span class="l">${ch}</span><img src="https://${domain}/favicon.ico" alt="" loading="lazy" onload="this.classList.add('ok')" onerror="this.remove()"></span>`
+}
+function stageHTML(v){
+  return `<div class="stage${v==='a'?' on':''}" data-v="${v}">
+    <div class="user">Electron 41 里后台的 WebContentsView 标签怎么省内存？有没有官方推荐做法</div>
+
+    <details class="wrap" id="${v}-wrap">
+      <summary><div class="row">
+        <span class="ico">${ICON.search}</span>
+        <span class="verb">搜索</span>
+        <span class="what"><span class="swap" data-style="${v}" id="${v}-swap"><span class="t on" id="${v}-t0">${TASK}</span><span class="t" id="${v}-t1"></span></span></span>
+        <span class="meta"><span id="${v}-elapsed">0.0s</span></span>
+        <span class="chev">›</span>
+      </div></summary>
+      <div class="chain" id="${v}-chain"></div>
+    </details>
+
+    <div class="answer" id="${v}-answer">
+      <div class="prose">
+        <p>官方没有「冻结一个 view」的开关，推荐的做法是<b>让不可见的 view 把渲染进程交出去</b>，回来时重新加载。具体有三档：</p>
+        <p>① 对隐藏的 view 调 <code>webContents.setBackgroundThrottling(true)</code>（默认已开），只省 CPU，不省内存。<br>
+        ② 长时间不可见的标签直接 <code>view.webContents.close()</code>，留下 URL 与标题，再显示时重建 —— Chrome 的 Tab Discarding 就是这么做的。<br>
+        ③ 用 <code>app.getAppMetrics()</code> 按进程看占用，只挑超过阈值的去丢。</p>
+        <p>issue #41802 里有人实测第 2 档每个标签回收 80–140MB。</p>
+      </div>
+    </div>
+    <div class="foot"><span class="stack">${SOURCES.slice(0,4).map((s,i)=>fav(s.dom,i)).join('')}</span><span class="pill">来源 · 8</span></div>
+  </div>`
+}
+document.getElementById('stages').innerHTML = VARS.map(stageHTML).join('')
+
+const $ = id => document.getElementById(id)
+let virtual = 0, playing = true, speed = 2, last = performance.now()
+const titleState = {a:TASK, b:TASK, c:TASK}
+const lastSig = {a:'', b:'', c:''}
+
+function doneAt(v){ return v >= TOTAL - 1200 }
+function visibleSearches(v){ return SEARCHES.filter(s=>s.t<=v) }
+function visibleOpens(v){ return OPENS.filter(o=>o.t<=v) }
+function actionsUpTo(v){
+  const out=[]
+  for(const s of SEARCHES) if(s.t<=v) out.push({t:s.t, text:`正在搜索「${s.q}」`})
+  for(const o of OPENS) if(o.t<=v) out.push({t:o.t, text:`正在打开 ${SOURCES[o.i].title}`})
+  return out.sort((a,b)=>a.t-b.t)
+}
+function currentTitle(v){
+  const acts=actionsUpTo(v)
+  if(!acts.length) return '正在搜索官方文档…'
+  if(v > OPENS[OPENS.length-1].t + 400 && v < TOTAL-1200) return '正在准备材料…'
+  return acts[acts.length-1].text
+}
+function setTitle(v, text){
+  if(titleState[v]===text) return
+  const box=$(`${v}-swap`)
+  const t0=$(`${v}-t0`), t1=$(`${v}-t1`)
+  const cur=t0.classList.contains('on')?t0:t1
+  const next=cur===t0?t1:t0
+  next.textContent=text
+  cur.classList.remove('on'); next.classList.add('on')
+  cur.classList.remove('old','new'); next.classList.remove('old','new')
+  void next.offsetWidth
+  cur.classList.add('old'); next.classList.add('new')
+  titleState[v]=text
+  setTimeout(()=>{
+    cur.textContent=''
+    cur.className='t'
+    next.className='t on'
+  }, 220)
+}
+function chain(v){
+  const rows=[]
+  for(const s of SEARCHES){
+    if(s.t>v) continue
+    const idx=SEARCHES.indexOf(s)
+    const opens=OPENS.filter(o=>o.t<=v && o.s===idx)
+    const seen=new Set(); const sites=[]
+    for(const o of opens){
+      const src=SOURCES[o.i]
+      if(seen.has(src.dom)) continue
+      seen.add(src.dom); sites.push(src)
+    }
+    rows.push(`<div class="grp">
+      <div class="grow"><span class="sico">${ICON.search}</span><span>搜索「${s.q}」</span></div>
+      <div class="domains">${sites.map((src,i)=>`<span class="site">${fav(src.dom,i)}<span class="dom">${src.dom}</span></span>`).join('')}</div>
+    </div>`)
+  }
+  return rows.join('')
+}
+function renderVariant(v){
+  const done=doneAt(virtual)
+  const stage=document.querySelector(`.stage[data-v="${v}"]`)
+  stage.classList.toggle('done', done)
+  $(`${v}-elapsed`).textContent=(Math.min(virtual,TOTAL)/1000).toFixed(1)+'s'
+  setTitle(v, done ? TASK : currentTitle(virtual))
+
+  const sig=`${visibleSearches(virtual).length}|${visibleOpens(virtual).length}|${done}`
+  if(sig!==lastSig[v]){ lastSig[v]=sig; $(`${v}-chain`).innerHTML=chain(virtual) }
+}
+function render(){ for(const v of VARS) renderVariant(v) }
+function tick(now){
+  if(playing){
+    virtual += (now-last)*speed
+    if(virtual>=TOTAL){ virtual=TOTAL; playing=false; $('pause').textContent='重放' }
+    render()
+  }
+  last=now; requestAnimationFrame(tick)
+}
+function setPlaying(p){ playing=p; $('pause').textContent=p?'暂停':(virtual>=TOTAL?'重放':'继续') }
+function reset(){
+  const stages=[...document.querySelectorAll('#stages .stage')]
+  stages.forEach(el=>el.classList.add('instant'))
+  virtual=0; Object.keys(lastSig).forEach(k=>lastSig[k]=''); Object.keys(titleState).forEach(k=>titleState[k]=TASK)
+  stages.forEach(el=>el.classList.remove('done'))
+  document.querySelectorAll('#stages .chain').forEach(el=>el.innerHTML='')
+  VARS.forEach(v=>{
+    const t0=$(`${v}-t0`), t1=$(`${v}-t1`)
+    if(t0){ t0.textContent=TASK; t0.className='t on' }
+    if(t1){ t1.textContent=''; t1.className='t' }
+    titleState[v]=TASK
+  })
+  setPlaying(true); last=performance.now(); render()
+  requestAnimationFrame(()=>requestAnimationFrame(()=>stages.forEach(el=>el.classList.remove('instant'))))
+}
+document.querySelectorAll('[data-tab]').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===b))
+    document.querySelectorAll('#stages .stage').forEach(s=>s.classList.toggle('on',s.dataset.v===b.dataset.tab))
+  })
+})
+$('replay').addEventListener('click', reset)
+$('pause').addEventListener('click', ()=>{ if(virtual>=TOTAL && !playing){ reset(); return } setPlaying(!playing) })
+$('skip').addEventListener('click', ()=>{ virtual=TOTAL; setPlaying(false); render() })
+$('speed').addEventListener('click', e=>{ speed=speed===1?2:speed===2?4:1; e.target.textContent=speed+'×' })
+$('expand').addEventListener('click', e=>{
+  const open=!document.querySelector('.stage.on .wrap')?.open
+  document.querySelectorAll('#stages .wrap').forEach(d=>d.open=open)
+  e.target.textContent=open?'收起轨迹':'展开轨迹'
+})
+$('theme').addEventListener('click', e=>{
+  const dark=document.documentElement.dataset.theme!=='dark'
+  document.documentElement.dataset.theme=dark?'dark':''
+  e.target.textContent=dark?'浅色':'暗色'
+})
+window.__demo={ setElapsed(ms){ virtual=Math.max(0,Math.min(TOTAL,ms)); setPlaying(false); render() }, reset }
+requestAnimationFrame(tick)
+</script>
+</body>
+</html>

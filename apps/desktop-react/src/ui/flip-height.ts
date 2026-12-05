@@ -156,6 +156,8 @@ export interface FlipHeightOptions {
   easeVar?: string
   /** 记「改前」那一格的账本。缺省是上面那一本。 */
   book?: HeightBook
+  /** false = 这个消费者不要高度过渡（working group 里的工具卡按样例直切）。 */
+  enabled?: boolean
 }
 
 /** 过渡跑完到摘掉内联 height 之间留的一点余量 —— 定时器与合成器不是同一个时钟。 */
@@ -184,19 +186,19 @@ export function useFlipHeight(
   structure: string,
   options: FlipHeightOptions,
 ): void {
-  const { durVar, durMs, easeVar = '--ease', book = heightBook } = options
+  const { durVar, durMs, easeVar = '--ease', book = heightBook, enabled = true } = options
 
   // 挂载即上账,卸载即销账 —— 依赖表里没有 `structure`,一次结构变化不折腾观察者。
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !enabled) return
     book.observe(el)
     return () => book.unobserve(el)
   }, [ref, book])
 
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !enabled) return
     // ① none 档压根不做这件事 —— 连基线都不必问(读在前判在后,就是白排版)。
     if (currentMotionTier() === 'none') return
 

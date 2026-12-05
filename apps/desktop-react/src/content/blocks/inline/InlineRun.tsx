@@ -1,9 +1,10 @@
-import { Tooltip } from '../../../ui/Tooltip'
 import { ReferenceCodeChip } from '../../../references/ReferenceCodeChip'
 import { ReferenceTagChip } from '../../../references/ReferenceTagChip'
 import type { InlineNode } from '../../model/inline'
 import { InlineImage } from './InlineImage'
+import { InlineLink } from './InlineLink'
 import { InlineMath } from './InlineMath'
+import { StreamingWords, useStreamingReveal } from './StreamingReveal'
 import s from './InlineRun.module.css'
 
 /**
@@ -13,23 +14,28 @@ import s from './InlineRun.module.css'
  * 各画各的会让「行内码长什么样」有五种答案 —— 这正是块壳把公共件收在一处的同一条
  * 道理,只是这次收的是行内那一层。
  *
- * ── 链接本批不点 ─────────────────────────────────────────────────────
- * 桌面壳里点外链必须交给宿主(`shell.openExternal`),而 P1 的壳还没有那个面
- * (platform 层没有 shell 域)。两个错误答案:画成 `<a href>` —— 点了会把整个应用
- * 导航走,壳就没了;悄悄画成纯文字 —— 人看不出这里本来有个链接。
- * 所以本批画成**看得出是链接、能选中、悬停显示目标地址**的一段字:信息一点不少,
- * 点击行为留账(等 shell 面进来,这里加一个 onClick,别处不动)。
+ * ── 链接:交给了 `InlineLink`(2026-11-24 起)──────────────────────────
+ * 从前这一支只是「看得出是链接、悬停显示地址、点不动」的一段字:P1 时壳里还没有
+ * 开外链的宿主口,而画成 `<a href>` 会把整个应用导航走。今天宿主口有了
+ * (`platform/open-external`),于是点击与右键两种开法都收进 `InlineLink` ——
+ * 它只在这一支里存在,这只文件照旧是一句无状态分派。
  */
 export function InlineRun({ nodes }: { nodes: readonly InlineNode[] }) {
-  return <>{nodes.map(renderInline)}</>
+  /*
+   * 流式期才把文字节点包成词 span(逐词淡入);落定之后走下面那一支原样的字符串。
+   * 判据住在 `StreamingReveal` 的 context 里,由段(`rich-text`)在流式期打开 ——
+   * 于是历史消息、查看器、工具卡里的行内树一个节点都不多包。
+   */
+  const reveal = useStreamingReveal()
+  return <>{nodes.map((node, index) => renderInline(node, index, reveal))}</>
 }
 
-function renderInline(node: InlineNode, index: number) {
+function renderInline(node: InlineNode, index: number, reveal: boolean) {
   switch (node.type) {
     case 'text':
-      // 直接吐字符串,不套 span —— 多一层元素会让 `pre-wrap` 的空白折叠规则
+      // 不淡入时直接吐字符串,不套 span —— 多一层元素会让 `pre-wrap` 的空白折叠规则
       // 在边界上出现意外(相邻元素间的换行),而这一段的排版是逐像素定过的。
-      return node.text
+      return reveal ? <StreamingWords key={index} text={node.text} /> : node.text
     case 'code':
       /*
        * 一格行内码。**整格恰是一枚引用**时画成 chip,否则原样是一格码 ——
@@ -56,20 +62,16 @@ function renderInline(node: InlineNode, index: number) {
       )
     case 'link':
       /*
-       * 目标地址走 `ui/Tooltip`,不是 native `title=`(禁令区)。Tooltip 是
-       * cloneElement 注入,**不多包一层 DOM** —— 这一格在行内流里,多一个元素
-       * 会把 `pre-wrap` 的空白折叠规则在边界上改掉(同文件 'text' 那一支的理由)。
+       * 目标地址、点击、右键菜单三件都归 `InlineLink`;这里只把这格行内树递过去。
        * 地址是数据不是文案,所以它不经 i18n:字典里没有一条「某个链接的 href」。
        */
       return (
-        <Tooltip key={index} content={node.href}>
-          <span className={s.link}>
-            <InlineRun nodes={node.children} />
-          </span>
-        </Tooltip>
+        <InlineLink key={index} href={node.href}>
+          <InlineRun nodes={node.children} />
+        </InlineLink>
       )
     case 'image':
-      // 夹在字里的图画成一颗芯片 —— 判词整段在 InlineImage.tsx。
+      // 夹在字里的图:取得到字节就画图,取不到退回一颗芯片 —— 判词整段在 InlineImage.tsx。
       return <InlineImage key={index} node={node} />
     case 'math':
       // 三态(排好了 / 库没到 / 排不出来)整段在 InlineMath.tsx。

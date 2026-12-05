@@ -1,11 +1,12 @@
-import { hasComposerDraft } from '../composer/drafts'
+import { handOverComposerDraft, hasComposerDraft } from '../composer/drafts'
 import { markFirstScreenPending } from '../data/first-screen'
 import { useSessionOpenMode } from '../data/session-open-mode'
 import { CENTER_REGION } from '../workbench/regions'
 import { regionOfLeafIn, useWorkbenchStore } from '../workbench/store'
 import { leavesOf, previewIndexOf, seatOfRefIn } from '../workbench/tree'
-import { refId } from '../workbench/kinds'
+import { flattenContent, partsOfContent, refId } from '../workbench/kinds'
 import { parkSessionSwap } from './session-park'
+import { sessionSplitGroupOf } from './session-pairs'
 import {
   leafSessionOf,
   leafSessionTabOf,
@@ -107,6 +108,23 @@ export function enterSessionInWorkbench(sessionId: string): string | null {
 }
 
 /**
+ * **打开一个合并组 = 把它作为一个 session 切过来**(2026-11-18)。
+ *
+ * 列表里的合并项代表 A+B 两条会话;点它不是「进 A」或「进 B」,而是把
+ * **整个 A+B** 摆回主区域。当前已经正是这一组时只把焦点指到左格(不重摆,
+ * 聊天不重挂);否则用 `showSplitPair` 把中心树换成 A|B 两片叶。
+ */
+export function openSessionGroup(ids: readonly [string, string]): string | null {
+  const store = useWorkbenchStore.getState()
+  const current = sessionSplitGroupOf(store.regions)
+  if (current && current.ids[0] === ids[0] && current.ids[1] === ids[1]) {
+    return enterSessionInWorkbench(ids[0])
+  }
+  store.showSplitPair([sessionRefOf(ids[0]), sessionRefOf(ids[1])], CENTER_REGION)
+  return useWorkbenchStore.getState().focusLeafId
+}
+
+/**
  * 第二档的三档(判词在文件头)。答 `false` = 这片叶接不下(空叶 / 没有会话格),
  * 由调用方退到第三档。
  */
@@ -147,8 +165,42 @@ function openIntoSessionLeaf(
     store.openRef(ref, { region, leafId: host.id, at: host.active + 1, preview: true })
     return true
   }
+  /*
+   * **中央区已经是多叶分屏时,选择另一条会话 = 替换整个打开项**(2026-11-18)。
+   *
+   * 用户口径:「合并的 A+B 要像一个 session;选择另一个 session 是正常行为」。
+   * 正常行为是替换当前打开的那一个,而不是替换分屏里的某一片叶。所以这里把
+   * **整棵中心树**换成一条会话的单叶(A+B 作为整体离开屏幕),而不是把左格 A
+   * 换成 C、留下 C | B 的半截分屏。
+   *
+   * 只认中央区:架子 / 浮窗里的分屏不归「会话列表的打开项」这一句话管。
+   */
+  if (mode === 'replace' && region === CENTER_REGION) {
+    const center = store.regions[CENTER_REGION]
+    if (center && leavesOf(center).length > 1) {
+      store.replaceRegionWithRef(ref, CENTER_REGION)
+      return true
+    }
+  }
   const current = leafSessionTabOf(host)
   if (!current) return false
+  /*
+   * **前台那一格是分屏(两格)时,不要换掉其中一半**(2026-11-17 用户)。
+   *
+   * `replace` 档原来无条件 `replaceRef(host.id, current, ref)`,而 `current` 是
+   * `leafSessionTabOf` 从复合里摊出来的**某一格会话** —— 于是点另一条会话会把
+   * 分屏拆成一格:用户看着的两条会话里,一条被新会话顶掉。分屏是「一整个标签」,
+   * 换会话不该动它。这里改成**新开一格**(排在末尾),两半原样留在原来的标签上。
+   *
+   * 判据只看**活动格**:用户此刻选中的是分屏才走这一档;活动格是一格会话时
+   * 照旧原位换(那是既有的「覆盖」语义,与普通叶一模一样)。
+   */
+  const active = host.tabs[host.active]
+  const activeHasSession = active ? flattenContent(active).some((part) => sessionIdOfRef(part) !== null) : false
+  if (active && activeHasSession && (partsOfContent(active)?.length ?? 0) > 1) {
+    store.openRef(ref, { region, leafId: host.id })
+    return true
+  }
   /*
    * **`replace` 那一档的落点**(C2′ 之后是出厂缺省)。停靠只从这三处进来 ——
    * 关掉 / 新开一格标签 / 拖一格过来一格都不产生停靠,判词整段在
@@ -246,11 +298,23 @@ export function openNewSessionPlaceholder(): (() => void) | null {
  *
  * 找哪一格:整棵树上那一格保留键。找不到(用户中途把它关了)就退成 `enter`。
  */
-export function bindNewSessionRef(sessionId: string): string | null {
+export function bindNewSessionRef(
+  sessionId: string,
+  options: { readonly carryDraft?: boolean } = {},
+): string | null {
   const store = useWorkbenchStore.getState()
   const placeholder = sessionRefOf('')
   const seat = wholeTabSeatOf(store.regions, placeholder)
   if (!seat) return enterSessionInWorkbench(sessionId)
+  /*
+   * **先交草稿,再换 ref**(2026-12-03,用户报「新建会话后,之前的数据变为空数据」)。
+   *
+   * 换 ref 会让输入面板重挂:旧面板的卸载钩子把保留键那一格的稿存回 `''`,新面板
+   * 读的是真 id 那一格(空)—— 人在新会话页当场打的字/挂的附件会当场消失。
+   * 交接登记在这里,旧面板卸载时那份稿就改投到真 id 上(判词与实现
+   * `composer/drafts.ts` 的 `handOverComposerDraft`)。
+   */
+  if (options.carryDraft !== false) handOverComposerDraft('', sessionId)
   store.replaceRef(seat.leafId, placeholder, sessionRefOf(sessionId))
   return seat.leafId
 }

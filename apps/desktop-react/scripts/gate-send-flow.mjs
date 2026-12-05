@@ -3,7 +3,7 @@
  * **一条座位**的真机门 —— 单 A 那三格(正本 `apps/desktop-react/docs/send-flow-2026-09.md` §6)。
  *
  * jsdom 那一半量的是「判据写了什么」(`content/__tests__/seat.test.ts` 的四支、
- * `send-seat.test.tsx` 的寿命与写点、`context-delta-seam.test.tsx` 的一轮一道折痕)。
+ * `send-seat.test.tsx` 的寿命与写点)。
  * 这道门量的是**真的排版之后**那几件只有浏览器说得出来的事,逐帧采样:
  *
  *  ① **发送只滚一次** —— 按下发送到座位长满(或这一轮收场)为止,`scrollTop`
@@ -728,7 +728,6 @@ async function startSampler(page) {
         const kids = column.children
         let live = null // 这一轮的助手那一行(列尾,座位垫块之后往回数)
         let user = null // 这一轮自己那条气泡
-        let ctxRow = null // 这一轮那道上下文更新折痕所在的行
         let retiringRow = null // 正在上折的那条旧回答(`.rowRetiring`)
         for (let i = kids.length - 1; i >= 0 && i >= kids.length - 7; i -= 1) {
           const el = kids[i]
@@ -742,7 +741,6 @@ async function startSampler(page) {
           if (!retiringRow && typeof el.className === 'string' && el.className.includes('Retiring')) {
             retiringRow = el
           }
-          if (!ctxRow && el.hasAttribute('data-context-of')) ctxRow = el
           if (!user && el.getAttribute('data-role') === 'user') user = el
           if (!live && el.hasAttribute('data-message-id') && el.getAttribute('data-role') !== 'user') live = el
         }
@@ -780,15 +778,6 @@ async function startSampler(page) {
           : Boolean(tailSlot?.querySelector('[data-testid="chat-stop"]'))
         const liveHasContent = Boolean(live?.querySelector('[data-prose], [data-testid="chat-thought"], [data-tool-card]'))
         const waiting = null
-        /*
-         * 上下文更新折痕住在**用户那一行与助手那一行之间**的独立一行上 —— 要的是
-         * **这一轮那一道**,所以同样从列尾往回找(上面那个循环顺手收下 `ctxRow`)。
-         * 第一版在这儿栽了第四次:写的是 `column.querySelector(…)`,在 400 条的会话上
-         * 拿到的是**最老**那一道(早已 settled),于是超量那一趟的等待帧恒为 0 ——
-         * 折痕明明在扫,探针看的是另一道。
-         */
-        const seam = ctxRow?.querySelector('[data-testid="context-delta-seam"]') ?? null
-        const seamRunning = seam?.getAttribute('data-state') === 'running'
         const thoughtEl = live?.querySelector('[data-testid="chat-thought"]') ?? null
         const thought = rect(thoughtEl)
         /*
@@ -833,10 +822,8 @@ async function startSampler(page) {
           /*
            * 「这一轮在等第一个字」= **尾槽在跑,而这一轮那条助手行还画不出东西**
            * (判词整段在上面那个 `running` / `liveHasContent` 上)。
-           * 上下文更新折痕那一格 `seamRunning` 留着只报不判:它自 G 线 P1 起恒
-           * `settled`(「等待指示只留一处」),所以它今天永远是 false。
            */
-          waiting: (running && !liveHasContent) || Boolean(seamRunning),
+          waiting: running && !liveHasContent,
           // ③ 读数行与折痕 / 思考段相交了多少(它们是前后排的两行,该恒为 0)
           /*
            * ③ 两把尺(判词在 `overlapX` 上):
@@ -846,7 +833,6 @@ async function startSampler(page) {
            */
           overlap: Math.max(
             overlapX(readout, rect(waiting)),
-            overlap(readout, rect(seam)),
             overlap(readout, thought),
           ),
           /* ③ 的第二口,在下面那个宏任务里填(判词在 `afterPaint` 上)。
@@ -881,7 +867,6 @@ async function startSampler(page) {
         afterPaint(() => {
           frame.paintedOverlap = Math.max(
             overlapX(rect(readoutEl), rect(waiting)),
-            overlap(rect(readoutEl), rect(seam)),
             overlap(rect(readoutEl), rect(thoughtEl)),
           )
         })

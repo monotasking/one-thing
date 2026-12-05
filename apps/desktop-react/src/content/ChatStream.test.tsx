@@ -221,15 +221,17 @@ afterEach(async () => {
   configureChatPort(undefined)
 })
 
-describe('空态:三种各说各话,一种都不回退到假数据', () => {
+describe('空态各说各话,一种都不回退到假数据', () => {
   it('还没有当前会话', async () => {
     await mount([], '')
     expect(screen.getByText('还没有选中会话')).toBeTruthy()
   })
 
-  it('这条会话还没有消息', async () => {
+  it('这条会话还没有消息:消息流里一条事实都不编', async () => {
     await mount([created(1)])
-    expect(screen.getByText('这条会话还没有消息')).toBeTruthy()
+    // 空舞台(居中的输入框 + 那只角色)长在会话叶上,不在消息流里;
+    // 消息流自己不许为「没有消息」捏一行假数据出来。
+    expect(document.querySelector('[data-message-id]')).toBeNull()
   })
 
   it('读不到时把后端说的那句话原样摆出来,不回退到 mock', async () => {
@@ -254,7 +256,7 @@ describe('空态:三种各说各话,一种都不回退到假数据', () => {
 })
 
 describe('消息树:画的就是折叠器的输出', () => {
-  it('角色分侧,每条都挂 data-message-id(TOC 的落点)', async () => {
+  it('角色分侧,每条都挂 data-message-id(落点)', async () => {
     const { container } = await mount([
       created(1),
       userMessage(2, 'm1', '你好'),
@@ -303,7 +305,8 @@ describe('消息树:画的就是折叠器的输出', () => {
       runStart(3, 'r1', 'a1'),
       toolCall(4, 'r1', 'a1'),
     ])
-    const card = container.querySelector('[data-tool-status]')
+    const card = container.querySelector('[data-working-group] ~ [data-tool-card] [data-tool-status]')
+    expect(card).toBeTruthy()
     expect(card?.getAttribute('data-tool-status')).toBe('input-streaming')
     /*
      * C2-a(§6.2 第一段):**「参数生成中」那句话退役**。右端不写字 —— 摘要位
@@ -322,7 +325,8 @@ describe('消息树:画的就是折叠器的输出', () => {
       toolCall(4, 'r1', 'a1'),
       toolResult(5, 'r1'),
     ])
-    const card = container.querySelector('[data-tool-status]')
+    const card = container.querySelector('[data-working-group] ~ [data-tool-card] [data-tool-status]')
+    expect(card).toBeTruthy()
     expect(card?.getAttribute('data-tool-status')).toBe('completed')
     // V2 定稿(P2):**成功没有打卡词**。「已完成」那一格从此长在图标上(常灰,
     // 见 data-tool-tone),右端只放成果词或耗时。这条素材里参数是空的、结果里没有
@@ -342,69 +346,17 @@ describe('消息树:画的就是折叠器的输出', () => {
    * 那张脸整件删了,于是「亮没亮」这个判据又退回最朴素的一句:**在跑时它在,
    * 收场播完就不在**。收场那一段(`--dur-exit`)里它还在屏上淡出,所以这里等它播完。
    */
-  it('run 还开着 = 那枚光标在;收了、淡出播完就没有', async () => {
+  it('尾槽与生成光标已退役:在跑时屏上也没有 Generating / 尾槽', async () => {
     await mount([
       created(1),
       userMessage(2, 'm1', '你好'),
       runStart(3, 'r1', 'a1'),
       chunks(4, 'r1', 'a1', ['好的']),
     ])
-    expect(screen.getByTestId('chat-streaming')).toBeTruthy()
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('run')
-
-    await act(async () => {
-      sessionSource().setState({ activeMessageId: undefined })
-    })
-    // 收场那一刻:还在屏上,已经在淡出(裁定 C)。
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('leaving')
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, EXIT_MS + 30))
-    })
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
     expect(screen.queryByTestId('chat-streaming')).toBeNull()
-    expect(screen.getByTestId('chat-tail-slot').getAttribute('data-face')).toBe('idle')
-  })
-
-  /**
-   * §5.3 拍点 ⑫:**回复槽位开出来到第一个字之间**从前是一片空白 —— 与用户报的
-   * 「不知道它是不是卡住了」同源;09-15 之前它是三颗点(`ui/Dots`),正本
-   * `docs/send-flow-2026-09.md` §2 ③ 换成一道在扫的折痕,G 线 P1 把那道折痕搬进
-   * 列尾的尾槽。
-   *
-   * **2026-09-21 P1b 裁定 B 把「等待」这个形态整件取消了**:用户原话「保留的尾部的
-   * generate 不需要是一个横线,和之前的样式一致即可,且在流式过程中,生成中的这块
-   * 样式布局应保持不变」。所以这一条从「等待那张脸亮着」改成钉它的反面:
-   * **第一个字前后,尾槽那一格逐字相同**。
-   */
-  it('槽位开了、第一个字还没到 = 尾槽已经在跑(与出字后逐字相同)', async () => {
-    await mount([created(1), userMessage(2, 'm1', '你好'), runStart(3, 'r1', 'a1')])
-    const slot = screen.getByTestId('chat-tail-slot')
-    expect(slot.getAttribute('data-face')).toBe('run')
-    // 无障碍名照旧有人担(退役的三颗点、以及后来那道折痕,label 一路搬到光标上)。
-    expect(screen.getAllByLabelText('正在生成')).toContain(screen.getByTestId('chat-streaming'))
-    // 那道在扫的线连同 `WaitingSeam` 一起退役了 —— 屏上没有第二处在等的动画。
-    expect(screen.queryByTestId('waiting-seam')).toBeNull()
-    expect(document.querySelectorAll('[data-state="running"]')).toHaveLength(0)
-  })
-
-  /**
-   * **首字到达在这一格里什么都不发生**(裁定 B):它只知道「在跑」。
-   * 所以这一下**几何上什么都不发生**(正本 `docs/stream-geometry-2026-09.md` §1 的 G4),
-   * 而且比 P1 那版更硬 —— P1 是「两张脸换 opacity」,今天是**压根没有第二张脸**。
-   * 中间那一帧几何动没动由真机门 `gate:stream-geometry` 量(首字帧尾槽位移 ≤1px)。
-   */
-  it('第一个字到了:尾槽那一格逐字不变', async () => {
-    const before = await mount([created(1), userMessage(2, 'm1', '你好'), runStart(3, 'r1', 'a1')])
-    const waiting = screen.getByTestId('chat-tail-slot').outerHTML
-    before.unmount()
-    await mount([
-      created(1),
-      userMessage(2, 'm1', '你好'),
-      runStart(3, 'r1', 'a1'),
-      chunks(4, 'r1', 'a1', ['好的']),
-    ])
-    // 首字前后**同一段 HTML** —— 读数那一行此刻都还没有(这两帧里 `startedAt`
-    // 相同、耗时都是 0.0s),所以这一比是逐字的,不是「结构差不多」。
-    expect(screen.getByTestId('chat-tail-slot').outerHTML).toBe(waiting)
+    expect(screen.queryByTestId('chat-readout')).toBeNull()
+    expect(screen.getByText('好的')).toBeTruthy()
   })
 })
 
@@ -527,6 +479,16 @@ describe('overlay 车道', () => {
     expect(screen.getByTestId('chat-pending-sending').textContent).toContain('刚发的一条')
   })
 
+  it('发出去的那一下 working group 就在,不用等第一个工具', async () => {
+    await mount([created(1)])
+    await act(async () => {
+      sessionSource().getState().send('刚发的一条')
+    })
+    const group = document.querySelector('[data-working-group]')
+    expect(group).toBeTruthy()
+    expect(group?.textContent).toContain('等待响应')
+  })
+
   it('发不出去 = 摆出后端说的理由,给一个重试和一个不发了', async () => {
     sendResult = async () => ({ success: false, error: '引擎没接住' })
     await mount([created(1)])
@@ -625,15 +587,21 @@ describe('进场落底与流式跟底', () => {
   const HEIGHT = 1000
   const VIEWPORT = 300
   let restore: (() => void)[] = []
+  /** 视口被挤矮多少 —— 「容器自己变矮」那一条用它,判词在用例上。 */
+  let viewportShrink = 0
 
   beforeEach(() => {
+    viewportShrink = 0
     restore.push(installFakeResizeObserver())
     for (const [name, value] of [
       ['scrollHeight', HEIGHT],
       ['clientHeight', VIEWPORT],
     ] as const) {
       const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)
-      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => value })
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get: () => (name === 'clientHeight' ? value - viewportShrink : value),
+      })
       restore.push(() => {
         // `scrollHeight` / `clientHeight` 本来长在 **Element**.prototype 上,
         // 所以这里取到的 original 是 undefined —— 那时**必须删掉自己按上去的
@@ -758,6 +726,12 @@ describe('进场落底与流式跟底', () => {
     const el = ref.current!
     const spy = countScrollWrites(el)
     try {
+      /*
+       * **视口真的矮一截**(2026-11-16):只换那一格 `contentRect` 而 `clientHeight`
+       * 不动,说的是「底部内衬变高了」—— 输入框长高那一支,裁决层故意不跟
+       * (`ViewportAnchor.onResize` 的「变的只是底部内衬」)。这一条问的是视口变矮。
+       */
+      viewportShrink = 100
       // 容器那一格:target 是滚动容器自己,不是内容列。
       await act(async () => {
         const entry = { target: el, contentRect: { height: VIEWPORT } } as unknown as ResizeObserverEntry
@@ -865,9 +839,13 @@ describe('跟随丸', () => {
     expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
   })
 
-  it('浏览中但下面什么都没长 —— 也不画', async () => {
+  it('浏览中但下面什么都没长 —— 离底当帧就画「回到底部」,点了回底', async () => {
     const ref = await mountWithRef(LEDGER)
     await scrollUp(ref.current!)
+    expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到底部')
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('chat-follow-pill'))
+    })
     expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
   })
 
@@ -1135,56 +1113,23 @@ describe('切家提示行:这一轮按 API 计费', () => {
  * `data/chat-source.test.ts` 那一组里,`readoutTone` 的阈值表在
  * `message/__tests__/message-chrome.test.tsx` 里。
  */
-describe('流式读数行:静默按「最近一次有东西到达」算', () => {
-  /** 一轮**还在跑**的对话(有 run/start、没有 run/end),开张时刻由调用方给。 */
-  const streamingLedger = (startedAt: number): Ledger[] => [
-    created(1),
-    userMessage(2, 'm1', '跑一下'),
-    {
-      seq: 3,
-      time: T0,
-      type: 'run/start',
-      data: { runId: 'r1', kind: 'chat', assistantMessageId: 'a1', timestamp: startedAt },
-    },
-    chunks(4, 'r1', 'a1', ['好的,我来跑']),
-  ]
-
-  it('工具跑着(活性 6s 比吐字新):读数行说耗时,不说静默', async () => {
-    const now = Date.now()
-    await mount(streamingLedger(now - 8_000))
-    await act(async () => {
-      // 模型 7 秒前吐完最后一个字就去调工具了,而工具 1 秒前还在刷输出。
-      sessionSource().setState({ lastDeltaAt: now - 7_000, lastActivityAt: now - 1_000 })
-    })
-    const readout = screen.getByTestId('chat-readout')
-    expect(readout.getAttribute('data-tone')).toBe('live')
-    expect(readout.textContent).toMatch(/^正在生成 · /)
-    expect(readout.textContent).not.toContain('没有新内容')
-  })
-
-  it('两格都停在 6s 前(真的什么都没来):读数行改说静默', async () => {
-    const now = Date.now()
-    await mount(streamingLedger(now - 8_000))
-    await act(async () => {
-      sessionSource().setState({ lastDeltaAt: now - 6_000, lastActivityAt: now - 6_000 })
-    })
-    const readout = screen.getByTestId('chat-readout')
-    expect(readout.getAttribute('data-tone')).toBe('stalled')
-    expect(readout.textContent).toContain('没有新内容')
-  })
-
-  /**
-   * 这一轮什么都还没到:退到 `startedAt` 起算,而不是当成「刚刚收到过」。
-   * (`lastActivityAt` 缺席那一支 —— 与从前 `lastDeltaAt` 缺席时同一条规矩。)
-   */
-  it('一格活性都还没有:静默从开张那一刻起算', async () => {
-    await mount(streamingLedger(Date.now() - 6_000))
-    const readout = screen.getByTestId('chat-readout')
-    expect(readout.getAttribute('data-tone')).toBe('stalled')
-    expect(readout.textContent).toContain('没有新内容')
+describe('尾槽读数行已退役', () => {
+  it('流式期间不再画「Generating / 正在生成」读数行', async () => {
+    await mount([
+      created(1),
+      userMessage(2, 'm1', '跑一下'),
+      {
+        seq: 3,
+        time: T0,
+        type: 'run/start',
+        data: { runId: 'r1', kind: 'chat', assistantMessageId: 'a1', timestamp: Date.now() - 8_000 },
+      },
+      chunks(4, 'r1', 'a1', ['好的,我来跑']),
+    ])
+    expect(screen.queryByTestId('chat-readout')).toBeNull()
+    expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
   })
 })
-
 
 /**
  * **切走再切回,停在离开时那一行**(C1 · §5.2)。

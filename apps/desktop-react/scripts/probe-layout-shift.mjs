@@ -57,7 +57,6 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
  * 每个记号只服务约定的次数;多出来的(自动起名之类)两帧收尾。
  */
 const MARKS = {
-  ctx: '@@ls-ctx@@',
   text: '@@ls-text@@',
   head: '@@ls-head@@',
   code: '@@ls-code@@',
@@ -186,7 +185,7 @@ function startProvider(state) {
         if (lastUser.includes(mark)) { kind = name; break }
       }
       /* 一个记号只服务约定的次数;工具那一支按 toolTurns 分轮,所以不计数。 */
-      const budget = { ctx: 1, text: 2, head: 1, code: 1, think: 1, long: 2, tools: 3, blocks: 1, abort: 1 }
+      const budget = { text: 2, head: 1, code: 1, think: 1, long: 2, tools: 3, blocks: 1, abort: 1 }
       if (kind && kind !== 'tools') {
         state[kind] = (state[kind] ?? 0) + 1
         if (state[kind] > (budget[kind] ?? 1)) kind = null
@@ -243,7 +242,6 @@ function startProvider(state) {
         return
       }
       const table = {
-        ctx: [REPLY_PLAIN, 10, 110],
         text: [REPLY_PLAIN, 10, 110],
         head: [REPLY_HEADING, 14, 100],
         code: [REPLY_CODE, 16, 100],
@@ -381,7 +379,6 @@ async function startSampler(page) {
       if (prose) bits.push(`prose=${prose}`)
       if (el.hasAttribute?.('data-tool-card')) bits.push('toolcard')
       if (el.hasAttribute?.('data-seat')) bits.push('seat')
-      if (el.hasAttribute?.('data-context-of')) bits.push('context-of')
       if (el.hasAttribute?.('data-retry-of')) bits.push('retry-of')
       const cls = typeof el.className === 'string' ? el.className : ''
       const frag = cls.split(/\s+/).filter(Boolean)
@@ -409,10 +406,9 @@ async function startSampler(page) {
       const column = scroll?.firstElementChild
       if (scroll && column) {
         const sr = scroll.getBoundingClientRect()
-        let live = null; let user = null; let ctxRow = null; let retryRow = null; let seat = null
+        let live = null; let user = null; let retryRow = null; let seat = null
         for (const el of tailRows(column)) {
           if (el.hasAttribute('data-seat')) { seat = el; continue }
-          if (el.hasAttribute('data-context-of')) { ctxRow = el; continue }
           if (el.hasAttribute('data-retry-of')) { retryRow = el; continue }
           if (!el.hasAttribute('data-message-id')) continue
           if (el.getAttribute('data-role') === 'user') { user = el; continue }
@@ -428,7 +424,6 @@ async function startSampler(page) {
         const thoughtEl = live?.querySelector('[data-testid="chat-thought"]') ?? null
         const named = {
           user: rect(user),
-          ctx: ctxRow ? { ...rect(ctxRow), state: ctxRow.querySelector('[data-testid="context-delta-seam"]')?.getAttribute('data-state') ?? null } : null,
           retry: rect(retryRow),
           seat: seat ? { ...rect(seat) } : null,
           /*
@@ -678,7 +673,7 @@ function scrollReversals(frames) {
  * 报三格:自己那条气泡、读数行、活消息行本身,各动了多少。
  */
 function handoffMetrics(frames) {
-  const sweeping = (f) => Boolean(f.named.waiting) || f.named.ctx?.state === 'running'
+  const sweeping = (f) => Boolean(f.named.waiting)
   const last = frames.map(sweeping).lastIndexOf(true)
   if (last < 0) return { sawSweep: false }
   const base = frames[last]
@@ -699,10 +694,10 @@ function handoffMetrics(frames) {
   }
   return {
     sawSweep: true,
-    kind: base.named.waiting ? 'waiting-seam' : 'context-delta-seam',
+    kind: 'waiting-seam',
     atMs: Math.round(base.t - frames[0].t),
     windowFrames: win.length,
-    seamHeightPx: Number((base.named.waiting ?? base.named.ctx)?.h?.toFixed(1) ?? 0),
+    seamHeightPx: Number(base.named.waiting?.h?.toFixed(1) ?? 0),
     userBubble: delta((f) => f.named.user),
     readout: delta((f) => f.named.readout),
     liveRowTop: delta((f) => f.kids[0] ?? null),
@@ -727,8 +722,6 @@ function analyze(frames, marks = {}) {
     fps: Math.round((frames.length / Math.max(1, span)) * 1000),
     streamFrames,
     waitingFrames: frames.filter((f) => f.named.waiting).length,
-    ctxFrames: frames.filter((f) => f.named.ctx).length,
-    ctxSweepFrames: frames.filter((f) => f.named.ctx?.state === 'running').length,
     seatMax: Math.max(0, ...frames.map((f) => f.named.seat?.h ?? 0)),
     readout: trackTrajectory(frames, (f) => f.named.readout),
     user: trackTrajectory(frames, (f) => f.named.user),
@@ -993,13 +986,8 @@ async function main() {
 
     console.log('\n[5/5] 场景')
 
-    /* ── B:有上下文更新行的那一轮(同一条会话的第一轮 live turn)────────── */
     await openSession(idA, seeded.a.messages)
-    if (want('B')) {
-      readings.scenarios.B_contextDelta = await runOnce(
-        'B 上下文更新行那一轮', `布局探针 B ${MARKS.ctx}`)
-    }
-    /* ── A:没有上下文更新行的那几轮(第二轮起,turnContext 被去重) ──────── */
+    /* ── A:正文首块的那几种形 ───────────────────────────────────────────── */
     if (want('A')) {
       readings.scenarios.A_text = await runOnce('A1 首块=一行正文', `布局探针 A1 ${MARKS.text}`)
       readings.scenarios.A_heading = await runOnce('A2 首块=标题', `布局探针 A2 ${MARKS.head}`)

@@ -170,20 +170,20 @@ describe('workspace.read 与 workspace.image', () => {
 })
 
 describe('workspace.attachment', () => {
-  it('按附件记录里的路径读:工作目录外的、存进会话 files/ 的都行,chat 会话也行;发送后改过 changed 为真;变得超过 32MB 答 TOO_LARGE;文件没了答 ATTACHMENT_FILE_GONE', async () => {
+  it('按附件记录里的路径读:工作目录外的、存进会话 files/ 的都行,chat 会话也行;内容变了照读当下的;变得超过 32MB 答 TOO_LARGE;文件没了答 ATTACHMENT_FILE_GONE', async () => {
     await fs.writeFile(path.join(outside, 'notes.md'), '# 笔记')
     const chat = await world.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
     const sent = await chat.send({ text: '看看', attachments: [{ path: path.join(outside, 'notes.md') }, { name: 'shot.png', mime: 'image/png', data: PNG.toString('base64') }] })
     await chat.idle()
     const preview = (index: number) => workspace().queries.attachment({ sessionId: chat.id, messageId: sent.messageId, index })
-    expect(await preview(0)).toEqual({ name: 'notes.md', mime: 'text/markdown', bytes: 8, kind: 'text', text: '# 笔记', data: null, truncated: false, changed: false })
-    expect(await preview(1)).toEqual({ name: 'shot.png', mime: 'image/png', bytes: PNG.length, kind: 'image', text: null, data: PNG.toString('base64'), truncated: false, changed: false })
+    expect(await preview(0)).toEqual({ name: 'notes.md', mime: 'text/markdown', bytes: 8, kind: 'text', text: '# 笔记', data: null, truncated: false })
+    expect(await preview(1)).toEqual({ name: 'shot.png', mime: 'image/png', bytes: PNG.length, kind: 'image', text: null, data: PNG.toString('base64'), truncated: false })
     const stored = chat.fold().messages.find((message) => message.role === 'user')
     if (stored?.role !== 'user') throw new Error('没有用户消息')
     await fs.truncate(stored.attachments[1].path, WORKSPACE_IMAGE_MAX_BYTES + 1)
     await expect(preview(1)).rejects.toMatchObject({ code: 'TOO_LARGE' })
     await fs.writeFile(path.join(outside, 'notes.md'), '# 改过')
-    expect(await preview(0)).toMatchObject({ text: '# 改过', changed: true })
+    expect(await preview(0)).toMatchObject({ text: '# 改过' })
     await fs.rm(path.join(outside, 'notes.md'))
     await expect(preview(0)).rejects.toMatchObject({ code: 'ATTACHMENT_FILE_GONE' })
     await expect(preview(2)).rejects.toMatchObject({ code: 'ATTACHMENT_NOT_FOUND' })
@@ -230,6 +230,20 @@ describe('文件树:listDir / readFile / readImage / rename / watchDir(按绝对
     expect(await workspace().queries.readImage({ path: path.join(real, 'pic.bin') })).toMatchObject({ mime: 'image/png', data: PNG.toString('base64') })
     await expect(workspace().queries.listDir({ path: 'relative' })).rejects.toMatchObject({ code: 'PATH_NOT_ABSOLUTE' })
     await expect(workspace().queries.readFile({ path: 'readme.md' })).rejects.toMatchObject({ code: 'PATH_NOT_ABSOLUTE' })
+  })
+
+  it('媒体流:按绝对路径流出 mp4,带 content-type 与长度;不存在 404、相对路径 400', async () => {
+    const clip = Buffer.from('00000018667479706d703432', 'hex')
+    await fs.writeFile(path.join(outside, 'clip.mp4'), clip)
+    const target = path.join(await fs.realpath(outside), 'clip.mp4')
+    const get = (query: string) => fetch(`${world.address!.baseUrl}/api/workspace/media?${query}`, { headers: { authorization: `Bearer ${world.address!.token}` } })
+    const ok = await get(`path=${encodeURIComponent(target)}`)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('content-type')).toBe('video/mp4')
+    expect(ok.headers.get('content-length')).toBe(String(clip.length))
+    expect(Buffer.from(await ok.arrayBuffer())).toEqual(clip)
+    expect((await get(`path=${encodeURIComponent(path.join(outside, 'nope.mp4'))}`)).status).toBe(404)
+    expect((await get('path=relative.mp4')).status).toBe(400)
   })
 
   it('改名:成功答新路径,那个工作目录的文件表(@文件挑选的缓存)当场作废;目标已存在答 TARGET_EXISTS', async () => {

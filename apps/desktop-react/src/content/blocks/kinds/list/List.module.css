@@ -21,10 +21,10 @@ ol.list {
 }
 
 /*
- * ── 任务项与层级(待办 E1)────────────────────────────────────────────
+ * ── 任务项(待办 E1)──────────────────────────────────────────────────
  * 任务项不画圆点,在圆点的位置画勾选框(与待办编辑器同一套几何:
  * `content/editing/EditableDoc.module.css` 的 `.check`)。完成项文字降一档、加删除线。
- * 层级按 `--indent-1` 一格一格缩;拍平的裁定不翻,所以缩的是项本身,不是套一层列表。
+ * 层级由**真的嵌套列表**承担(2026-11-26 起),缩进见下面 `.item > .list` 那一条。
  */
 .task {
   position: relative;
@@ -40,18 +40,25 @@ ol.list {
   line-height: 0;
 }
 
-/* 它排在项内块之后:上面 `.item > * + *`(0-1-0)的项内间距会落到它头上,把框压低一截。
- * 写成 0-2-0 压过去,不靠源序。 */
+/* 它排在项内块之后、而且绝对定位:这一条只是把外边距钉成 0,不让将来任何一条
+ * 项内间距规则落到它头上(今天项内段距由 typeset 的 `li > p` 那族管)。 */
 .item > .check {
   margin: 0;
 }
 
-.done > :not(.check) {
+/* 完成态只划**本项自己的内容**:子列表不跟着划过(父项做完了子项未必做完,
+ * 而且 `text-decoration` 会继承进整棵子树)。 */
+.done > :not(.check, .list) {
   color: var(--text-3);
   text-decoration: line-through;
   text-decoration-color: var(--line-2);
 }
 
-.depth1 { margin-inline-start: var(--indent-1); }
-.depth2 { margin-inline-start: calc(var(--indent-1) * 2); }
-.depth3 { margin-inline-start: calc(var(--indent-1) * 3); }
+/*
+ * 子列表是真嵌套(`<li>` 里一个 `<ul>` / `<ol>`,2026-11-26 起)。外层那一档是
+ * `--indent-2`,里面每一层再走一格 `--indent-1` —— 与拍平时代「每深一层缩一格」
+ * 的视觉步长一致,窄栏里四级也还放得下。
+ */
+.item > .list {
+  padding-inline-start: var(--indent-1);
+}

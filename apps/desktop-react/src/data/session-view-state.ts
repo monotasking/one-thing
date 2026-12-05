@@ -197,7 +197,7 @@ export function sessionViewStateKeys(): readonly string[] {
 
 /* ── 锚点:量出来 / 用回去 ────────────────────────────────────────────── */
 
-/** 页面上此刻在场的锚点节点。一次查询,免得逐个 id 拼选择器转义(同 `toc/useChatToc`)。 */
+/** 页面上此刻在场的锚点节点。一次查询,免得逐个 id 拼选择器转义(同 `content/use-message-locate`)。 */
 function anchorNodeOf(container: HTMLElement, messageId: string): HTMLElement | undefined {
   for (const node of container.querySelectorAll<HTMLElement>('[data-message-id]')) {
     if (node.getAttribute('data-message-id') === messageId) return node
@@ -211,7 +211,7 @@ function anchorNodeOf(container: HTMLElement, messageId: string): HTMLElement | 
  *
  * 取的是**视口内最上面那条还露着的消息**:它整条已经滚过容器上缘的就跳过。
  * 用 `getBoundingClientRect` 而不是 `offsetTop` —— 后者依赖 offsetParent 是谁,
- * 聊天列包一层定位元素就会算错(判例照抄 `toc/useChatToc.measureAnchors`)。
+ * 聊天列包一层定位元素就会算错(判例照抄落点那一路的测量)。
  *
  * 容器不在文档上(卸载正在进行、还没挂上)时**答 undefined**:那时读到的矩形
  * 全是 0,记下去就是一份说谎的锚点。
@@ -241,7 +241,7 @@ export function measureScrollAnchor(container: HTMLElement): ScrollAnchor | unde
 /**
  * 把锚点用回去。**答 true / false 而不是尽力而为**:那条消息不在树上(还没起底、
  * 被删了、被压缩折进去了)时**如实回 false**,由调用方决定落回哪儿 —— 滚到一个
- * 差不多的位置比什么都不做更像在说谎(判例照抄 `toc/useChatToc.useScrollToMessage`)。
+ * 差不多的位置比什么都不做更像在说谎(判例照抄 `content/use-message-locate` 的落点重试)。
  *
  * 直接赋 `scrollTop`,不用 `scrollTo({behavior:'smooth'})`:**定位不是动效**
  * (动效档「无」下它照样得工作),这条与 `ChatStream` 里落底那一手同源。

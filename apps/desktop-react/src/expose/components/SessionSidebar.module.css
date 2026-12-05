@@ -284,3 +284,29 @@
 .navVeil[data-on] {
   opacity: 1;
 }
+
+/* ── 「显示更多」那一行 ────────────────────────────────────────────────────
+ * 一节展开时只摊固定的条数(`SECTION_ROWS`),剩下的从这一行按批加载(2026-11-14)。
+ * 形状**与一条会话行同高同页边距**(它坐在同一只 `role="group"` 里、同一列上),只是没有字形、字更淡 ——
+ * hover 底由列表那一块跟着指针跑的薄膜盖(它也在 `[role="treeitem"]` 里),这里不自己画。
+ * 判据:行高读 `--expose-row-h`(根上已改写成侧栏那一格),与行首对齐读 `--content-lead-left`。 */
+.more {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--expose-row-h);
+  padding-left: calc(var(--content-lead-left) - var(--expose-row-gap-inline));
+  padding-right: var(--expose-row-gap-inline);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  cursor: default;
+}
+
+.moreLabel {
+  flex: none;
+}
+
+.moreRest {
+  flex: none;
+  color: var(--ink-4);
+}

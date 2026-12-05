@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { createFileToken, expandFileTokens } from '@shared/prompts/prompt-references'
-import { resolveIcon } from '../../components/icons'
 import {
   FILE_MENTION_DEBOUNCE_MS,
   useFileMentionsSource,
@@ -10,11 +9,16 @@ import { matchFiles } from '../../composer/transitions'
 import { basename } from '../../content/tools/result'
 import { disambiguatedDirName } from '../../content/files/dir-names'
 import { openFileAt } from '../../content/viewer/open-target'
+import { localFileActions } from '../../content/local-file-actions'
+import { canRunClientActions } from '../../platform/host'
 import { registerReferenceKind } from '../registry'
+import { glyphOf } from '../../data/file-icons'
 import {
   isDirectoryPath,
+  joinPosix,
   looksLikeFilePath,
   parseCodePathRef,
+  parseRelativeCodePathRef,
   PATH_REF_PATTERN,
   pathRefOf,
 } from './path-ref'
@@ -35,7 +39,6 @@ import type { PickContext, PickResult, ReferenceKind } from '../kind'
  * chip 写法归 `kinds/dir.ts` 自己。
  */
 
-const FileIcon = resolveIcon('FileText')
 
 /**
  * `@` 候选。**去抖在这里,不在数据源**:`search` 是立即发的(竞速由令牌管),
@@ -115,6 +118,17 @@ export interface FileRef {
    * 出来的引用没有这一格,所以出站的字节一个都不变。
    */
   label?: string
+}
+
+/** 位置三格原样搬进 `FileRef`;`path` 由调用方给(相对路径那一支给的是拼好的绝对路径)。 */
+function fileRefOf(path: string, at: { line?: number; endLine?: number; col?: number }): FileRef {
+  return {
+    kind: 'fileRef' as const,
+    path,
+    ...(at.line === undefined ? {} : { line: at.line }),
+    ...(at.endLine === undefined ? {} : { endLine: at.endLine }),
+    ...(at.col === undefined ? {} : { col: at.col }),
+  }
 }
 
 /** `12` / `12-30` → 两格。认不出的整格当没给(不猜、不报错)。 */
@@ -226,6 +240,7 @@ export const fileReferenceKind: ReferenceKind<FileMention, FileRef> = {
       pattern: PATH_REF_PATTERN,
       toRef: (m) => {
         const hit = pathRefOf(m)
+        if (!hit) return null
         if (isDirectoryPath(hit.path)) return null
         return { ref: { kind: 'fileRef' as const, path: hit.path }, start: hit.start, end: hit.end }
       },
@@ -237,16 +252,20 @@ export const fileReferenceKind: ReferenceKind<FileMention, FileRef> = {
      * 一格行内码里没有地方写称呼)。
      */
     code: {
-      toRef: (text) => {
-        const hit = parseCodePathRef(text)
-        if (!hit || !looksLikeFilePath(hit)) return null
-        return {
-          kind: 'fileRef' as const,
-          path: hit.path,
-          ...(hit.line === undefined ? {} : { line: hit.line }),
-          ...(hit.endLine === undefined ? {} : { endLine: hit.endLine }),
-          ...(hit.col === undefined ? {} : { col: hit.col }),
-        }
+      toRef: (text, ctx) => {
+        const abs = parseCodePathRef(text)
+        if (abs) return looksLikeFilePath(abs) ? fileRefOf(abs.path, abs) : null
+        /*
+         * **相对路径**(11-25):只在宿主说得出基准时才认。拼出来的绝对路径才拿去
+         * 过 `looksLikeFilePath` —— 扩展名判据看的是最后一段,拼不拼基准结论一样;
+         * 但 chip 的标签、提示、打开那一路读的都是绝对路径,所以 `FileRef` 里存
+         * 拼好的那一条,不是原文那几个字。
+         */
+        if (!ctx.baseDir) return null
+        const rel = parseRelativeCodePathRef(text)
+        if (!rel) return null
+        const path = joinPosix(ctx.baseDir, rel.path)
+        return looksLikeFilePath({ ...rel, path }) ? fileRefOf(path, rel) : null
       },
     },
   },
@@ -299,7 +318,7 @@ export const fileReferenceKind: ReferenceKind<FileMention, FileRef> = {
     return {
       className: s.ref,
       dataKind: 'fileRef',
-      icon: FileIcon,
+      glyph: glyphOf(basename(ref.path), 'file'),
       iconClassName: s.refIcon,
       label: name,
       labelClassName: s.refName,
@@ -332,6 +351,34 @@ export const fileReferenceKind: ReferenceKind<FileMention, FileRef> = {
       ...(ref.symbol ? { symbol: ref.symbol } : {}),
     })
     return true
+  },
+
+  /*
+   * **右键那张动作表**(2026-11-27)。从前这一种没有它 —— 于是一枚路径 chip
+   * 右键什么都不发生,只剩浏览器的 native 选中(真机报障原话:「右键会选中其中的
+   * - - 之间的文本,没有出现子菜单」)。
+   *
+   * 表由 `content/local-file-actions` 给,与 markdown 行内链接的右键菜单**同一份**
+   * (开 / html 时多一条在浏览器中打开 / 定位 / 复制路径);这一格只把它翻成 chip
+   * 认得的形状,不自己决定「有哪几条路」。浏览器壳没有本机动作那条口,那两行不摆
+   * (摆一行按不动的项是骗人)。
+   */
+  actions: (ref) => {
+    const desktop = canRunClientActions()
+    return localFileActions(ref.path, {
+      ...(ref.line === undefined ? {} : { line: ref.line }),
+      ...(ref.endLine === undefined ? {} : { endLine: ref.endLine }),
+      ...(ref.col === undefined ? {} : { col: ref.col }),
+      ...(ref.symbol ? { symbol: ref.symbol } : {}),
+    })
+      .filter((action) => desktop || action.desktopOnly !== true)
+      .map((action) => ({
+        labelKey: action.labelKey,
+        icon: action.icon,
+        ...(action.iconTone ? { iconTone: action.iconTone } : {}),
+        ...(action.feedback ? { feedback: action.feedback } : {}),
+        run: () => action.run(),
+      }))
   },
 }
 

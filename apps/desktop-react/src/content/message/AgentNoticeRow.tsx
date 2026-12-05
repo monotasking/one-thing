@@ -18,7 +18,7 @@ const BellIcon = resolveIcon('Bell')
  * 外面那一层(`ChatStream`)把它插在消息之间,给它行的壳(`.row .rowLate`:事后出现的行软着陆);这里只画那一句话。
  *
  * 一行三格:图标(级别色只上它)· 「谁 · 哪一种事」· (标题)+ 原话。它**不带 `data-message-id`**(不是消息,
- * 不进 TOC / 定位),报的是 `data-agent-notice`。
+ * 不参与定位),报的是 `data-agent-notice`。
  *
  * ── ① 生命周期 ── 挂载 = 这一条到了(或打开会话时它已在表里);不随消息流重挂(key 是那一条的 id);卸载 = 会话关掉 /
  * 壳重开。无模块级副作用。

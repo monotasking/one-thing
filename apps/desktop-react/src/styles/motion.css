@@ -45,10 +45,11 @@
  * ── --dur 族分三类,档位只动第一类 ────────────────────────────────────────
  * ① **装饰时长** = 一次形变 / 淡入淡出花多久。这类是「动效」,档位说了算。
  *    --dur --dur-enter --dur-exit --dur-release --dur-flash --dur-hover-fade
- *    --dur-toc-flash --dur-cursor-blink --dur-drawer
+ *    --dur-toc-flash --dur-cursor-blink --dur-drawer --dur-streaming-text
  *    --dur-mode --dur-att-move --dur-tool-pulse --dur-dots --dur-dots-step
+ *    --dur-composer-travel --dur-companion-bob --dur-thinking-shimmer
  * ② **延迟** = 等多久才开始一件事。它不是动画,关掉它只会让悬停变得神经质。
- *    --dur-tooltip-delay --dur-toc-hover --dur-att-grace
+ *    --dur-tooltip-delay --dur-att-grace
  * ③ **寿命 / 进度读数** = 一件事本身要花多久。归 0 等于删掉这件事的信号。
  *    --dur-spin(不转的 spinner 不是「安静」,是「坏了」)
  *    --dur-toast-success / -info / -warn(toast 该活多久与动效无关)
@@ -93,6 +94,8 @@
 :root {
   /* 淡入族 */
   --kf-label-in: labelIn;
+  /* 流式正文:新长出来的一个词从透明淡入一次(时长 --dur-streaming-text)。 */
+  --kf-word-in: wordIn;
   --kf-float-in: floatIn;
   --kf-film-in: filmIn;
   --kf-scrim-in: scrimIn;
@@ -102,6 +105,7 @@
   --kf-menu-in: menuIn;
   --kf-tip-in: tipIn;
   --kf-settle: settle;
+  --kf-companion-bob: companionBob;
 
   /* 淡入 + 微放大族 */
   --kf-panel-in: panelIn;
@@ -124,6 +128,9 @@
   --kf-tool-pulse: toolPulse;
   --kf-dots: dots;
   --kf-seam-sweep: seamSweep;
+  /* 「这件事正在发生」那束光:走的是**字自己的一层色**(配方在 global.css 的
+   * `[data-thinking-shimmer]`)。思考段收起态那一行与一轮的过程折叠条两个消费者。 */
+  --kf-thinking-shimmer: thinkingShimmer;
 
   /* 一次性提示 */
   --kf-shelf-flash: shelfFlash;
@@ -168,6 +175,13 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+/* 流式正文的一个词:只写 from —— 落点就是它自己的静止态(opacity: 1)。 */
+@keyframes wordIn {
+  from {
+    opacity: 0;
   }
 }
 
@@ -249,6 +263,16 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+/* 空会话那只角色:身体和头轻轻点一下,手仍按在输入框上沿(手不在这个组里)。 */
+@keyframes companionBob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(var(--sp-1) * -1));
   }
 }
 
@@ -410,6 +434,23 @@
   }
   to {
     transform: translateX(265%);
+  }
+}
+
+/*
+ * 思考中 / 这一轮在跑(2026-11-28):文字自己那层渐变**平铺地走一格**。
+ *
+ * 终点读的是消费方那格 `--thinking-shimmer-tile`(缺省 8em,在 global.css 的配方里
+ * 声明)—— 它同时是 `background-size`,所以位移正好一格,循环回到起点时接缝看不见。
+ * 走单向 `infinite` 而不是 `alternate`:一道接一道,像光在字上流过去;来回扫会在
+ * 折返处停一拍,长文本上读起来像卡住。
+ */
+@keyframes thinkingShimmer {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: var(--thinking-shimmer-tile) 0;
   }
 }
 
@@ -730,8 +771,11 @@
   --dur-pop: 50ms;
   --dur-dock-lens: 70ms;
   --dur-exit: 60ms;
+  --dur-composer-travel: 180ms;
+  --dur-companion-bob: 1800ms;
   --dur-hover-fade: 150ms;
   --dur-flash: 120ms;
+  --dur-streaming-text: 350ms;
   /* 拖拽三拍各收一档(W6-b 二修之后这三个就是全部:二合一改成位置判据,
    * 那个时间门槛连同它的 token 一起没了)。 */
   --dur-neighbor: 70ms;
@@ -743,6 +787,8 @@
   --dur: 0ms;
   --dur-line-changed: 0ms;
   --dur-enter: 0ms;
+  --dur-composer-travel: 0ms;
+  --dur-companion-bob: 0ms;
   --dur-pop: 0ms;
   --dur-exit: 0ms;
   --dur-release: 0ms;
@@ -750,6 +796,8 @@
   --dur-hover-fade: 0ms;
   --dur-toc-flash: 0ms;
   --dur-cursor-blink: 0ms;
+  /* 流式逐词淡入:这一档下词是「出现」不是「淡入」,与缓冲器同时关掉。 */
+  --dur-streaming-text: 0ms;
   --dur-card-flip: 0ms;
   --dur-drawer: 0ms;
   --dur-mode: 0ms;
@@ -765,6 +813,9 @@
    * `animation: none` 保证停在哪一帧有承诺。**填色与 settle 不跟着关**:
    * 它们说的是状态(压到第几块 / 这条线已经实了),不是装饰(设计正本 §3.1 末句)。 */
   --dur-seam-sweep: 0ms;
+  /* 思考中那束光同理:时长归 0,global.css 的 `[data-thinking-shimmer]` 另有一条
+   * `animation: none` + 回到本色,保证「这一档停在哪一帧」有承诺。 */
+  --dur-thinking-shimmer: 0ms;
   /* Dock 镜头**瞬到**,不是不放大 —— 放大是那块面的读法,不是装饰。 */
   --dur-dock-lens: 0ms;
   /* 拖拽三拍瞬到:让位、滑入、飞入都当场完成。二合一那一下**不在这张表里也不该在**
@@ -782,4 +833,16 @@
   /* 唱片面(v8):翻面与标签淡入瞬时;歌词换句直接落位。唱片照转 —— 转不转是信息。 */
   --dur-music-flip: 0ms;
   --dur-music-lyric: 0ms;
+}
+
+:root[data-motion-tier='none'] [data-companion-head] {
+  animation: none;
+}
+
+/* 系统的 reduced-motion 与动效档「无」是两条来源;这条只管那只角色的循环点头
+ * (一次性入场仍按动效档表走,calm 那份时长已经收过一档)。 */
+@media (prefers-reduced-motion: reduce) {
+  [data-companion-head] {
+    animation: none;
+  }
 }

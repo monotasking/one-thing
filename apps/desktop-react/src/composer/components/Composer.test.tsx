@@ -2527,6 +2527,24 @@ describe('B2:一条会话一份草稿', () => {
   })
 
   /**
+   * **整页重载一帧卸载都不跑**(2026-11-27 用户报障「热更新的时候文本框的输入老是没」)。
+   *
+   * 改了任何一只非组件模块,vite 直接 reload,上面那两条 layout effect 一条都不经过;
+   * 救回来的是「框里此刻那行字,打字即落盘」那一格(sessionStorage)。判词整段在
+   * `composer/drafts.ts` 文件头。
+   * **反证**:把 `ComposerInput` 里 `onInput` 那句 `onDraftChange?.()` 删掉 →
+   * 这一条读到 `null`。
+   */
+  it('打一行字就落进 sessionStorage(热更 / 整页重载之后靠它铺回来)', () => {
+    renderComposer('A')
+    act(() => type(inputBox(), '打到一半'))
+    expect(JSON.parse(sessionStorage.getItem('onething.composer-drafts') ?? 'null')).toEqual({
+      v: 1,
+      drafts: { A: '打到一半' },
+    })
+  })
+
+  /**
    * 存的是 **HTML** 而不是纯文本:`@` 引用是真节点(不可编辑的 chip,真正代表的
    * 那截文本挂在 `data-token` 上)。存纯文本等于换一格会话回来 chip 就散成几个字,
    * 而散掉之后**发出去的那句话与人看见的不再是同一句**。

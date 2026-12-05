@@ -52,6 +52,31 @@ describe('段序列:一条消息算成哪几段', () => {
     ])
   })
 
+  /**
+   * **流式期的正文段只带原文,不解析**(2026-11-28,正本 `docs/streaming-text-2026-11.md`)。
+   *
+   * 屏幕上该显示的是全文的一个**前缀**,而前缀由节奏缓冲每 50ms 往前推一格 ——
+   * 那是渲染层的时间事实,装配这一层拿不到。所以 `live` 时块为空、原文进 `text`,
+   * 由 `RichTextView` 订阅缓冲现解析。落定那一刻 `live` 变假、块回来。
+   */
+  it('还在流的正文 = 原文进段,块留给渲染层(节奏缓冲的前缀)', () => {
+    const [segment] = assembleMessage(message({ content: '正在写的一段', isStreaming: true }))
+    expect(segment).toMatchObject({
+      kind: 'rich-text',
+      live: true,
+      text: '正在写的一段',
+      blocks: [],
+      offsets: [],
+    })
+  })
+
+  it('同一条消息落定之后同一条段换成解析好的块(不再带 text / live)', () => {
+    const [segment] = assembleMessage(message({ content: '写完了' }))
+    expect(segment).toMatchObject({ kind: 'rich-text', blocks: [{ kind: 'paragraph' }] })
+    expect(segment.kind === 'rich-text' && segment.live).toBeUndefined()
+    expect(segment.kind === 'rich-text' && segment.text).toBeUndefined()
+  })
+
   it('空行是段落边界 —— P1 起正文过 markdown,一段变两段', () => {
     // P0 时这里是「一个段落块」:那是纯文本时代的事实。P1 的可感知变化就在这一格。
     const [segment] = assembleMessage(message({ content: 'a\n\nb' }))
@@ -64,53 +89,47 @@ describe('段序列:一条消息算成哪几段', () => {
     expect(assembleMessage(message({ content: '' }))).toEqual([])
   })
 
-  it('顶部推理 → 思考段,排在正文前面(与从前屏幕上的顺序逐字相同)', () => {
+  it('顶部推理 → 思考段模型仍在,排在正文前面(UI 那一层不画)', () => {
     const segments = assembleMessage(message({ reasoning: '想一下', content: '好的' }))
     expect(segments.map((s) => s.kind)).toEqual(['thinking', 'rich-text'])
-    // 09-14 起思考段是**一串块 + 活动尾**(正本 `docs/thinking-stream-2026-09.md` §3)。
-    // 不流的那一份全冻:尾是空的,原文整份在块里,预览是开头那 240 字。
-    // 09-20 G 线 P1 多一格 `latest`(末尾那 240 字):流式期间收起态那一行显示的是它。
-    // 这一段整份短于 240 字,所以首尾两截恰好重合 —— 那正是「短于一行」那一档。
-    expect(segments[0]).toEqual({
+    expect(segments[0]).toMatchObject({
       kind: 'thinking',
       blocks: [{ id: 'a1#0#0', text: '想一下' }],
-      tail: '',
-      live: false,
-      thinking: false,
       preview: '想一下',
-      latest: '想一下',
     })
   })
 
-  it('isStreaming 是思考段 live 的产地(块冻结读它)', () => {
+  it('只有推理、没有正文 → 仍然只有思考段(UI 上什么都不画)', () => {
     const [segment] = assembleMessage(message({ reasoning: '想一下', isStreaming: true }))
     expect(segment).toMatchObject({ kind: 'thinking', live: true })
   })
 
-  /**
-   * ── `thinking`:**这一块**思考还在不在进行(P1b 裁定 D,2026-09-21)──────────
-   *
-   * 用户原话:「think 区域的流式动画效果在这块思考结束后应该停止」。判据是
-   * 「它是不是序列上的最后一件」—— 为什么不是账本上的 `part.ended`,判词写在
-   * `assemble/index.ts` 那段循环上面(投影的 `materializeContentParts` 把 `ended`
-   * 丢掉了,而顶部推理压根没有 part 身份)。
-   */
-  it('思考是这条消息的最后一件、而且消息还在流 → thinking', () => {
-    const [segment] = assembleMessage(message({ reasoning: '正在想', isStreaming: true }))
-    expect(segment).toMatchObject({ kind: 'thinking', live: true, thinking: true })
-  })
-
-  it('思考 → 正文(消息**仍然在流**):那块思考已经不在进行', () => {
+  it('思考不把同一轮的普通工具切开 —— 工具仍合成一个 working group', () => {
     const segments = assembleMessage(
-      message({ reasoning: '想完了', content: '开始写', isStreaming: true }),
+      message({
+        reasoning: '先想一下',
+        contentParts: [
+          { type: 'tool-call', toolCalls: [toolCall()], turnIndex: 0 },
+          { type: 'reasoning', content: '再想一下', turnIndex: 0 },
+          { type: 'tool-call', toolCalls: [toolCall({ id: 'c2' })], turnIndex: 0 },
+        ] as never,
+        toolCalls: [toolCall(), toolCall({ id: 'c2' })] as never,
+        isStreaming: true,
+      }),
     )
-    expect(segments.map((s) => s.kind)).toEqual(['thinking', 'rich-text'])
-    // `live` 照旧为真(这条消息还在流,块冻结要它);`thinking` 已经是假。
-    expect(segments[0]).toMatchObject({ kind: 'thinking', live: true, thinking: false })
+    expect(segments.map((s) => s.kind)).toEqual(['thinking', 'tool-group', 'thinking'])
   })
 
-  it('思考 → 工具 → 思考:只有最后那一段在进行', () => {
-    const segments = assembleMessage(
+  it('working group 头行:还在流 = 进行中;最后一件是推理 = 思考中', () => {
+    const running = assembleMessage(
+      message({ content: '读一下', toolCalls: [toolCall()] as never, isStreaming: true }),
+    )
+    expect(running[1]).toMatchObject({
+      kind: 'tool-group',
+      card: { running: true, thinking: false },
+    })
+
+    const thinking = assembleMessage(
       message({
         reasoning: '先想一下',
         contentParts: [
@@ -121,15 +140,39 @@ describe('段序列:一条消息算成哪几段', () => {
         isStreaming: true,
       }),
     )
-    const thinkings = segments.filter((s) => s.kind === 'thinking')
-    expect(thinkings).toHaveLength(2)
-    expect(thinkings[0]).toMatchObject({ thinking: false })
-    expect(thinkings[1]).toMatchObject({ thinking: true })
+    const card = thinking.find((segment) => segment.kind === 'tool-group')
+    expect(card).toMatchObject({ kind: 'tool-group', card: { running: true, thinking: true } })
   })
 
-  it('消息收尾之后一块都不在进行(哪怕思考是最后一件)', () => {
-    const [segment] = assembleMessage(message({ reasoning: '想完了' }))
-    expect(segment).toMatchObject({ kind: 'thinking', live: false, thinking: false })
+  it('思考夹在两次调用之间时,后一次调用一到,那块思考就不再算正在思考', () => {
+    const segments = assembleMessage(
+      message({
+        contentParts: [
+          { type: 'tool-call', toolCalls: [toolCall()], turnIndex: 0 },
+          { type: 'reasoning', content: '再想一下', turnIndex: 0 },
+          { type: 'tool-call', toolCalls: [toolCall({ id: 'c2' })], turnIndex: 0 },
+        ] as never,
+        toolCalls: [toolCall(), toolCall({ id: 'c2' })] as never,
+        isStreaming: true,
+      }),
+    )
+    expect(segments.map((s) => s.kind)).toEqual(['tool-group', 'thinking'])
+    expect(segments[0]).toMatchObject({ kind: 'tool-group', card: { thinking: false } })
+    expect(segments[1]).toMatchObject({ kind: 'thinking', thinking: false })
+  })
+
+  it('正文把一轮的工具切成两组,正文留在两组中间', () => {
+    const segments = assembleMessage(
+      message({
+        contentParts: [
+          { type: 'tool-call', toolCalls: [toolCall()], turnIndex: 0 },
+          { type: 'text', content: '先看完了这个', turnIndex: 1 },
+          { type: 'tool-call', toolCalls: [toolCall({ id: 'c2' })], turnIndex: 1 },
+        ] as never,
+        toolCalls: [toolCall(), toolCall({ id: 'c2' })] as never,
+      }),
+    )
+    expect(segments.map((s) => s.kind)).toEqual(['tool-group', 'rich-text', 'tool-group'])
   })
 
   it('单发工具 = 一组一次(画出来是一张卡,卡里带着那次调用,抽屉惰性算详情)', () => {
@@ -222,13 +265,14 @@ describe('key 稳定性', () => {
     )
     const keysOf = (segments: typeof before) =>
       segments.map((segment, index) => segmentKey('a1', index, segment))
-    expect(keysOf(after).slice(0, 2)).toEqual(keysOf(before))
+    // 思考被滤掉之后,前面只剩正文那一段;追加工具卡不动它。
+    expect(keysOf(after)[0]).toBe(keysOf(before)[0])
   })
 
   it('同一位置换了段的种类就换 key —— 那本来就该是两个组件', () => {
-    const [thinking] = assembleMessage(message({ reasoning: '想' }))
     const [rich] = assembleMessage(message({ content: '好' }))
-    expect(segmentKey('a1', 0, rich)).not.toBe(segmentKey('a1', 0, thinking))
+    const [tool] = assembleMessage(message({ toolCalls: [toolCall()] as never }))
+    expect(segmentKey('a1', 0, rich)).not.toBe(segmentKey('a1', 0, tool))
   })
 
   it('块 key 挂在段 key 下面派生 —— 段换了,块自然全换', () => {
@@ -272,8 +316,8 @@ describe('兜底 presenter 的详情:参数与结果 JSON 原样', () => {
  *
  * 这条用例把今天的答案钉住:改法一落地它就会红 —— 那正是要的,拍板得是显式的。
  */
-describe('思考段的 live 粒度(现状记录,等拍板)', () => {
-  it('后面已经接了正文与工具的那段推理,live 仍是真', () => {
+describe('思考不进入 UI(View 返回 null,模型不删)', () => {
+  it('推理段仍在模型里,但 UI 那一层不画', () => {
     const segments = assembleMessage(
       message({
         isStreaming: true,
@@ -282,12 +326,9 @@ describe('思考段的 live 粒度(现状记录,等拍板)', () => {
         toolCalls: [toolCall()],
       } as Partial<ProjectedMessage>),
     )
-    const thinking = segments.filter((s) => s.kind === 'thinking')
-    expect(thinking).toHaveLength(1)
-    expect(thinking[0].kind === 'thinking' && thinking[0].live).toBe(true)
-    // 它后面确实还有别的段 —— 也就是说「这一段推理」按事实早就结束了。
-    expect(segments.findIndex((s) => s.kind === 'thinking')).toBe(0)
-    expect(segments.length).toBeGreaterThan(1)
+    // 段模型保留(纯函数与段表还要它),渲染那一层由 `ThinkingView` 返回 null。
+    expect(segments.some((segment) => segment.kind === 'thinking')).toBe(true)
+    expect(segments.map((segment) => segment.kind)).toEqual(['thinking', 'rich-text', 'tool-group'])
   })
 })
 

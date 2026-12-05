@@ -201,7 +201,7 @@ describe('展开清单', () => {
     // 抽屉的两小节:参数 · 结果(与工具卡逐字同一个组件)。
     expect(container.textContent).toContain('参数')
     expect(container.textContent).toContain('结果')
-    expect(container.textContent).toContain('结果正文')
+    expect(container.textContent).toContain('标题 A')
   })
 })
 

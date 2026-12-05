@@ -129,7 +129,7 @@ describe('座位的寿命', () => {
     })
     const seat = seatOf(view.container)
     expect(seat).toBeTruthy()
-    // 不带 data-message-id:挂上去 TOC 的钢琴键就会落到一块空白上。
+    // 不带 data-message-id:挂上去 落点就会落到一块空白上。
     expect(seat!.hasAttribute('data-message-id')).toBe(false)
     expect(seat!.getAttribute('aria-hidden')).toBe('true')
     /*

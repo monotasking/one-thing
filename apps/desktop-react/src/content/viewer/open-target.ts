@@ -1,4 +1,7 @@
 import { hasViewerInstance, useViewerSource } from '../../data/viewer-source'
+import { homePathFailureText, isHomeRelativePath, resolveHomePath } from '../../data/files-source'
+import { notify } from '../../services/notify'
+import { t } from '../../i18n'
 import { NEW_FLOAT_REGION, regionOfFileOpenMode, useFileOpenMode } from '../../data/file-open-mode'
 import { useWorkbenchStore, regionOfRefIn } from '../../workbench/store'
 import { floatRegion } from '../../workbench/regions'
@@ -191,6 +194,31 @@ export interface FileLocation {
  */
 export function openFileAt(path: string, loc?: FileLocation): void {
   if (!path) return
+  /*
+   * **`~` 在入口展成绝对路径**(2026-11-27;病历在 `data/files-source.resolveHomePath`)。
+   * 新后端的契约明写「`~` 与相对路径由客户端自己解析」,而这条是最热的入口:正文
+   * 里一格 `~/Desktop/x.html`(markdown 链接 / 路径 chip)点开时,从这里往下走。
+   * 不展的话查看器拿一格 `~/…` 当 key 去读,后端回
+   * `PATH_NOT_ABSOLUTE: … 不是绝对路径` —— 屏幕上就是「读不到这个文件」。
+   *
+   * 展开要问后端一跳,所以这一支先不摆落点:拿一格 `~/…` 去占位就是让同一个病
+   * 重演一遍(与 `content/dir-open` 里「`~` 展不开就什么都不摆」同一条)。
+   * 失败说一句带后端原话的话,不静默。
+   */
+  if (isHomeRelativePath(path)) {
+    void resolveHomePath(path).then(
+      (abs) => openFileAt(abs, loc),
+      (error) => {
+        void notify({
+          level: 'warn',
+          source: 'chat.fileLink',
+          title: t('chat.fileLink.openFailed'),
+          detail: homePathFailureText(error),
+        })
+      },
+    )
+    return
+  }
   // 落点那两行归上面那只泛化口(批⑤:改动面走的是同一档)。这里只剩「文件」
   // 自己那两件:面板内那一档的落点,与那一发读。
   if (openRefByFileMode(fileRef(path)) === 'panel') {

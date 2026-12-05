@@ -28,11 +28,9 @@
  * ══ 判的那几格(`BUDGET`)════════════════════════════════════════════════
  *  ① **贴底跟随**:尾槽画出来的 top 只占 **1 个设备像素行**(按设备像素取整后的取值
  *     个数 = 1)。停止钮同判 —— 人 hover 的是它,命中框跳一格就是跳一格。
- *  ② **上下文更新行(`.rowLate`)的高度过渡在跑的那十来帧** —— P1d 查出来的那条
- *     斜坡的产地(§9.7 ①)。**今天只报不判**:实测那道折痕是跟着用户消息落账一起
- *     挂上来的,座位还满着(短会话档 21 帧过渡,落在贴底跟随态的 0 帧),而落位期
- *     尾槽本来就该动 —— 那一段的几何归 `gate:stream-geometry` 的 ①⑧。判词、两个
- *     读数(`inPinned` / `seatAlive`)与「它什么时候会变成判据」全写在判据那一段旁。
+ *  ② **(已退役,2026-11-28)** 从前量的是「上下文更新行(`.rowLate`)的高度过渡在跑
+ *     的那十来帧」;那道折痕已从界面上撤掉,这一格没有可量的对象,取样与判据一并
+ *     删除。编号留空,下面两条的号因此不动(门的输出里仍可对照旧读数)。
  *  ③ **两处切换各 ≤ 1 设备像素**:座位期 → 跟随期的交接、人上翻再点丸回底。
  *  ④ 两档都跑:**短会话**与**真店夹具**(50.9MB / 400 条)。小会话上量不出来的东西
  *     不等于用户那儿没有 —— P1c 整条病史就是这么来的。
@@ -184,8 +182,6 @@ const BUDGET = {
    * 「恒为 0」那句话在那么短的窗口里是白送的。
    */
   minPinnedSamples: 200,
-  /** `.rowLate` 那一段至少要采到这么多帧,采不到就说采不到,不假装判过。 */
-  minRowLateSamples: 5,
 }
 
 /** ① 的窗口攒够这么多贴底样本就收(每帧一样,所以这是一个数得出来的量)。 */
@@ -266,14 +262,11 @@ const ONLY = (() => {
  * **缺省跑真店夹具**(50.9MB / 400 条),`--short` 换成空会话。
  *
  * 两档判的**不是同一批格子**,理由是几何本身:
- *  · **真店档判 ①②③ 全部** —— 它同时满足两个互相打架的前提:②(`.rowLate` 的高度
- *    过渡)只在**一条会话的第一轮**出现(`TurnContextLedger` 按块去重,第二轮起那一行
- *    根本不画),而 ③(座位期 → 跟随期的交接)要求**开量时列就已经填满视口**,
- *    否则量到的是「列长到填满视口」这件合法的事(空会话上第一趟真机量到 554 设备
- *    像素,就是它)。seeded 的 400 条 + 这条会话的第一轮用户消息,两个前提同时成立。
- *  · **短会话档只判 ①** —— 它得先在**同一条会话**里热身一轮才填得满视口,而那一轮
- *    正好把 turn context 那一块吃掉。所以它换来的是「小会话上也不许抖」这一条,
- *    ②③ 由真店档负责。
+ *  · **真店档判 ①②③ 全部** —— 它满足 ③(座位期 → 跟随期的交接)的前提:开量时
+ *    列就已经填满视口,否则量到的是「列长到填满视口」这件合法的事(空会话上第一趟
+ *    真机量到 554 设备像素,就是它)。seeded 的 400 条让这个前提成立。
+ *  · **短会话档只判 ①** —— 它得先在**同一条会话**里热身一轮才填得满视口。它换来
+ *    的是「小会话上也不许抖」这一条,③ 由真店档负责。
  */
 const BIG = !process.argv.includes('--short')
 /**
@@ -594,7 +587,6 @@ window.__jLeaf = function () {
  * 校准(这只口凭什么算立住了,三条都在正本 §10.2 有读数):
  *  ① 拆掉 `content/tail-snap.ts` 的 `snapTail`(备份文件法),它必须读得出亚像素抖;
  *  ② 装回去,它必须读回一个取值;
- *  ③ `.rowLate` 过渡那十几帧,rAF 口读得出斜坡而这只口读不出。
  */
 /**
  * 等某一段记号攒够这么多**画出来的**样本(攒不够就等到封顶为止,不抛)。
@@ -626,7 +618,6 @@ async function startPaintSampler(page) {
     let column = null
     let slot = null
     let seat = null
-    let ctx = null
     let stop = null
     let readout = null
     const alive = (el) => el && el.isConnected
@@ -634,7 +625,7 @@ async function startPaintSampler(page) {
       if (!alive(scroll)) scroll = window.__jLeaf().querySelector('[data-testid="chat-stream"]')
       if (!scroll) return false
       const nextColumn = scroll.firstElementChild
-      if (nextColumn !== column) { column = nextColumn; seat = null; ctx = null }
+      if (nextColumn !== column) { column = nextColumn; seat = null }
       if (!column) return false
       /*
        * **尾槽那一格 P1h 起不在列里**(正本 §12):画出来的那一行搬到了滚动容器的
@@ -646,18 +637,6 @@ async function startPaintSampler(page) {
       }
       if (!alive(seat) || seat.parentElement !== column) {
         seat = column.querySelector(':scope > [data-seat]')
-      }
-      /*
-       * **上下文更新折痕要取「最后那一道」,不是第一道**(P1e 真店档实测:②
-       * 整轮采到 0 次)。`querySelector(':scope > [data-context-of]')` 给的是
-       * **第一道** —— 真店夹具里那是几百条历史里某一轮的折痕,早就静止了,于是
-       * 「它在变的那几帧」永远是空集,而短会话档因为只有一轮恰好蒙对。
-       * 所以每帧往回扫最后十二格取最后一道(折痕永远紧挨着它说的那条消息,
-       * 而这一轮的消息就在列尾);十二次 `hasAttribute` 是 O(1) 量级,不是热路径。
-       */
-      ctx = null
-      for (let i = column.children.length - 1, n = 0; i >= 0 && n < 12; i -= 1, n += 1) {
-        if (column.children[i].hasAttribute('data-context-of')) { ctx = column.children[i]; break }
       }
       if (!alive(stop) || !slot || !slot.contains(stop)) {
         stop = slot ? slot.querySelector('[data-testid="chat-stop"]') : null
@@ -690,21 +669,6 @@ async function startPaintSampler(page) {
           /* 滚动口自己多高 —— 「贴底」那一格粗筛要它(判词在 `NEAR_BOTTOM_SLACK_PX`)。 */
           ch: scroll.clientHeight,
           seatH: seat && seat.isConnected ? seat.getBoundingClientRect().height : null,
-          /*
-           * 上下文更新那一行(`.rowLate`)此刻多高 —— 它**在变**的那几帧就是
-           * 「回合开张那一段」(② 单独判的那一格)。用高度变没变来认,不用
-           * `getAnimations()`:后者要遍历整篇文档的动画表,在每帧的路上太贵。
-           */
-          ctxH: ctx && ctx.isConnected ? ctx.getBoundingClientRect().height : null,
-          /** 那道折痕说的是哪条消息 —— 换了一道就不是同一条曲线,别拿两道去做差。 */
-          ctxOf: ctx ? ctx.getAttribute('data-context-of') : null,
-          /*
-           * **那三条过渡此刻在不在跑** —— ② 的窗口由它划,不由「高度差」划。
-           * 高度差要两帧才说得出一句话,而这一段一共才十来帧、在真店档上还可能整段
-           * 落进一个长帧里;`Element.getAnimations()` 只问这一个元素(不是
-           * `document.getAnimations()` 那一趟全文档遍历),一帧一次是 O(1) 量级。
-           */
-          ctxAnim: ctx && ctx.isConnected ? ctx.getAnimations().length : 0,
           running: slot.getAttribute('data-face') === 'run',
           /** 驱动那一侧在切换前后打的记号(③ 靠它切窗口)。 */
           phase: window.__jPhase ?? '',
@@ -1354,9 +1318,8 @@ function analyze(frames, devicePx) {
 /**
  * 把一串画出来的取样折成门要的那几格读数。
  *
- * 三段各自成格,判词在文件头:
+ * 两段各自成格,判词在文件头:
  *  · `pinned` —— 这一轮在跑、座位已经吃光、而且真的贴着底;
- *  · `rowLate` —— 上下文更新那一行的高度**在变**的那几次(回合开张那一段);
  *  · `switches` —— 驱动打了记号的那两处切换,取记号前后各自**稳定下来**的值相减。
  */
 function judge(paint, devicePx, jumpRead) {
@@ -1364,18 +1327,6 @@ function judge(paint, devicePx, jumpRead) {
   const isPinned = (r) => r.running && (r.seatH === null || r.seatH <= 0.5)
     && r.phase === '' && bottom(r)
   const pinned = paint.filter(isPinned)
-  const rowLate = []
-  /* 采不到时要说得出「是没有那道折痕,还是有而没在变」—— 两种病治法完全不同。 */
-  const ctxSeen = paint.filter((r) => r.ctxH !== null).length
-  const ctxIds = new Set(paint.map((r) => r.ctxOf).filter(Boolean))
-  const ctxFirst = paint.findIndex((r) => r.ctxH !== null)
-  /** 折痕**刚挂上来**那前后各十几帧的帧距(ms)—— ② 采不到时要看的就是它。 */
-  const ctxGaps = ctxFirst <= 0 ? [] : paint.slice(ctxFirst - 1, ctxFirst + 16)
-    .map((r, i, all) => (i === 0 ? 0 : Math.round(r.t - all[i - 1].t)))
-  for (let i = 0; i < paint.length; i += 1) {
-    /* ② 的窗口 = 那三条过渡在跑的帧(判词写在取样那一头的 `ctxAnim` 上)。 */
-    if (paint[i].ctxAnim > 0) rowLate.push(paint[i])
-  }
   /*
    * `rows`(按设备像素格取整后有几个值)是**粗尺**:两个相差 0.9 个设备像素的读数
    * 可能落在同一格上,于是一次真的亚像素抖会被它四舍五入掉 —— P1e 的反证第一趟
@@ -1456,17 +1407,6 @@ function judge(paint, devicePx, jumpRead) {
         stopDistinct: stop.distinct,
       }
     })(),
-    rowLate: {
-      ...rowsOf(rowLate, (r) => r.top),
-      stop: rowsOf(rowLate, (r) => r.stopTop).rows,
-      ctxSeen,
-      ctxIds: ctxIds.size,
-      ctxGaps,
-      /* 这一段里有几帧同时也在「贴底跟随」态 —— P1d 那条斜坡问的正是这个交集。 */
-      inPinned: rowLate.filter(isPinned).length,
-      /* 还有几帧座位还在(= 这一段其实落在**落位期**,尾槽本来就该动)。 */
-      seatAlive: rowLate.filter((r) => r.seatH !== null && r.seatH > 0.5).length,
-    },
     switches,
   }
 }
@@ -1551,16 +1491,6 @@ function report(name, m) {
       + `**相位** ${m.paintAnchor.phases.distinct} 种:`
       + m.paintAnchor.phases.top.map(([v, n]) => `${v}×${n}`).join('  '))
   }
-  if (m.lateCompare) {
-    const c = m.lateCompare
-    console.log(`\n  ── 两口并排:\`.rowLate\` 过渡那一段(${c.ms}ms)──────────────`)
-    console.log(`  画出来的 ${c.painted.n} 帧:峰峰 ${c.painted.peakPx}px`
-      + ` = ${c.painted.peakDevicePx} 设备像素 · 取值 ${c.painted.values.distinct} 个`)
-    console.log(`  rAF     ${c.raf.n} 帧:`
-      + (c.raf.peakPx === undefined ? '不够两帧,比不了'
-        : `峰峰 ${c.raf.peakPx}px = ${c.raf.peakDevicePx} 设备像素`
-          + ` · 取值 ${c.raf.values.distinct} 个`))
-  }
   if (m.ramp) {
     console.log(`\n  ── 斜坡(最长的一条:${m.ramp.spanPx}px = ${m.ramp.spanDevicePx} 设备像素 /`
       + ` ${m.ramp.frames} 帧 @${m.ramp.atMs}ms)──────────`)
@@ -1590,9 +1520,8 @@ async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
 
   /*
    * **两档的热身都跑在另一条会话上**(P1e:短会话档原本跑在被量的那条自己身上)。
-   * 理由是 ②:上下文更新那一行只在**一条会话的第一轮**出现(`TurnContextLedger`
-   * 按块去重),热身跑在同一条会话上就把它吃掉了。短会话档想要的「列已经填满
-   * 视口」由被量的那一轮自己长出来(96 行 × 22.4px ≈ 3 屏),不必靠热身垫。
+   * 被量的那一条因此只有这一轮的事,列尾那几格不掺热身留下的行。短会话档想要的
+   * 「列已经填满视口」由被量的那一轮自己长出来(96 行 × 22.4px ≈ 3 屏),不必靠热身垫。
    */
   await openSession(warmId)
   await clickTestId(page, 'dock-tile-sessions').catch(() => undefined)
@@ -1675,8 +1604,8 @@ async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
     /*
      * **这一段按样本数收,不睡定数**(09-21 审查这一轮补的;与 ① 的窗那条
      * 「每帧一样,够不够是数得出来的」逐字同源)。
-     * 病历:真店档「座位吃光」那前后本来就有 1318 / 880ms 的长帧(② 打出来的
-     * `ctxGaps` 里看得见),原来那句 `delay(500)` 整段落进一帧里就是**0 个样本**,
+     * 病历:真店档「座位吃光」那前后本来就有 1318 / 880ms 的长帧,原来那句
+     * `delay(500)` 整段落进一帧里就是**0 个样本**,
      * 于是 ③ 报「seatHandoff 没采到」—— 红的是门自己的跑道,不是产品。
      * 封顶 6s:攒不够也不无限等,那时它照旧报「没采到」并判红(不假装判过)。
      */
@@ -1822,10 +1751,6 @@ async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
       + `(峰峰 ${g.pinned.peakDevicePx} 设备像素 / ${g.pinned.distinct} 个原始取值)`
       + ` · 停止钮 ${g.pinned.stop} 个`
       + `(峰峰 ${g.pinned.stopPeakDevicePx} / ${g.pinned.stopDistinct} 个)`)
-    console.log(`  回合开张(.rowLate 过渡在跑)${g.rowLate.samples} 次:尾槽占 ${g.rowLate.rows} 个`
-      + ` / 停止钮 ${g.rowLate.stop} 个`
-      + `(这一趟里折痕在场 ${g.rowLate.ctxSeen} 帧 / ${g.rowLate.ctxIds} 道`
-      + `;它挂上来那前后的帧距 ${g.rowLate.ctxGaps.join('/')}ms)`)
     for (const [k, v] of Object.entries(g.switches)) {
       console.log(`  切换 ${k}:${v.ok ? `${v.a} → ${v.b},差 ${v.devicePx} 设备像素` : v.reason}`)
     }
@@ -1873,32 +1798,6 @@ async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
           phases: valueHistogram(phase, 8),
         }
       }
-      /*
-       * **两口并排量同一段 `.rowLate` 过渡**(P1e 取样口校准第 ③ 条,也是 §10.3
-       * 审计表的一行):P1d 的结论是「rAF 那一口读得出斜坡、画出来的那一口读不出」。
-       * 两份取样在同一条 `performance.now()` 时钟上,所以按时间窗对齐就够。
-       */
-      const lateSeg = paint.filter((r) => r.ctxAnim > 0)
-      if (lateSeg.length > 1 && frames.length > 1) {
-        const t0 = lateSeg[0].t
-        const t1 = lateSeg[lateSeg.length - 1].t
-        const rafSeg = frames.filter((f) => f.t >= t0 && f.t <= t1 && f.slotTop !== null)
-        m.lateCompare = {
-          ms: Math.round(t1 - t0),
-          painted: {
-            n: lateSeg.length,
-            ...jitterOf(lateSeg.map((r) => r.top), lateSeg.map((r) => r.t), devicePx),
-            values: valueHistogram(lateSeg.map((r) => r.top), 6),
-          },
-          raf: rafSeg.length > 1
-            ? {
-                n: rafSeg.length,
-                ...jitterOf(rafSeg.map((f) => f.slotTop), rafSeg.map((f) => f.t), devicePx),
-                values: valueHistogram(rafSeg.map((f) => f.slotTop), 6),
-              }
-            : { n: rafSeg.length },
-        }
-      }
     }
     if (DIAG) report(id, m)
   }
@@ -1920,43 +1819,6 @@ async function measureSessions({ page, cdp, warmId, sessionId, openSession }) {
     assert(g.pinned.stopPeakDevicePx <= BUDGET.pinnedPeakDevicePx,
       `${key} ① 贴底跟随:停止钮峰峰 ${g.pinned.stopPeakDevicePx} 设备像素`
       + `(${g.pinned.stopDistinct} 个原始取值)≤ ${BUDGET.pinnedPeakDevicePx}`)
-
-    /*
-     * ── ② 今天**只报不判**,理由是量出来的,不是懒 ────────────────────────
-     *
-     * P1d(§9.7 ①)把那条斜坡的产地定在 `.rowLate` 的高度过渡上,于是这道门原本
-     * 想问:「那十几帧里尾槽画出来的位置动没动」。真机一量,这个问题在**今天的
-     * 产品形态下问不出来**:
-     *
-     *  · 那道折痕是**跟着用户那条消息落账**一起挂上来的,而那一刻**座位还满着**
-     *    —— 短会话档实测 21 帧过渡,`inPinned = 0`、`seatAlive = 21`,一帧都没有
-     *    落在「贴底跟随」态里。落位期尾槽**本来就该动**(座位在缩、气泡在落),
-     *    这一段的位移(实测尾槽 10 个设备像素行)是落位,不是抖;那一段的几何
-     *    归 `gate:stream-geometry` 的 ①⑧ 判,不该在这儿再判一遍、还判成「不许动」。
-     *  · 真店档更进一步:折痕挂上来那前后的帧距实测 `1360/389/11/29/906/879` ms
-     *    —— 整段 125ms 的过渡落进一个长帧里,一趟只采到 2 帧。这不是取样口的
-     *    毛病,正是 P1d §9.7 ④ 那条发现的后果(高度过渡长在 400 行、118,000px 的
-     *    列靠近底部,每帧改一次高度就逼整条列重排一次)。
-     *
-     * 所以这里把两个数都**打出来**(`inPinned` = 落在贴底跟随态里的帧数,
-     * 那才是 P1d 问的那个交集),并且**只在那个交集够大时才判**。今天它恒为 0,
-     * 于是这一格恒为「只报不判」——**写出来的空账,不是一句绿的谎话**。
-     * 它什么时候变成判据:P2 的锚定器让这道折痕在**已经贴底跟随之后**才软着陆
-     * (或者干脆只过渡 `opacity`),那时交集不再是空的,下面这个 `if` 自己就活了。
-     */
-    if (g.rowLate.samples > 0) {
-      if (g.rowLate.inPinned >= BUDGET.minRowLateSamples) {
-        assert(g.rowLate.rows <= BUDGET.paintedRows,
-          `${key} ② .rowLate 过渡 ∩ 贴底跟随 的那几帧:尾槽 ${g.rowLate.rows} 个设备像素行`
-          + ` ≤ ${BUDGET.paintedRows}`)
-        assert(g.rowLate.stop <= BUDGET.paintedRows,
-          `${key} ② 同一段:停止钮 ${g.rowLate.stop} 个设备像素行 ≤ ${BUDGET.paintedRows}`)
-      } else {
-        console.log(`  · ${key} ② 只报不判:过渡在跑 ${g.rowLate.samples} 帧,`
-          + `其中落在贴底跟随态的 ${g.rowLate.inPinned} 帧`
-          + `(座位还满着的 ${g.rowLate.seatAlive} 帧)—— 理由见判据旁的注`)
-      }
-    }
 
     /*
      * ── ⑤ 读数那一行的**左缘**(P1g,用户 09-21 报的第二件)────────────────
@@ -2104,13 +1966,10 @@ async function main() {
     if (!(await portConnects(record.host, record.port))) throw new Error('core 端口连不上')
 
     /*
-     * **两条会话,热身与被量的那一轮分家**(P1e 第一趟真机逼出来的)。
+     * **两条会话,热身与被量的那一轮分家**。
      *
-     * ② 要量的是上下文更新行(`.rowLate`)的高度过渡,而那一块 turn context 由
-     * `TurnContextLedger` **按块去重**:一条会话的第一轮拿到整块,之后几轮只拿增量
-     * (多半是空的,于是那一行根本不出现)。热身与被量的那一轮共用一条会话时,
-     * 热身把它吃掉了 —— 第一趟 ② 采到 0 次就是这么来的。
-     * 所以热身跑在 `warmId` 上,被量的那一轮跑在**没人动过**的 `mainId` 上。
+     * 热身跑在 `warmId` 上,被量的那一轮跑在**没人动过**的 `mainId` 上 —— 那一条
+     * 会话的账本因此只有这一轮,列尾那几格量到的就是这一轮的几何,不掺热身留下的行。
      */
     const warmId = (await rpc(record, 'sessions', 'create', { name: '抖动门 · 热身' }))?.session?.id
     const sessionId = (await rpc(record, 'sessions', 'create', { name: '抖动门' }))?.session?.id

@@ -78,17 +78,17 @@ function regionForLauncher(ref: ContentRef): RegionId {
  * 打开过哪几个目录」,而这一下打开的是关于那个目录的一块面 —— 往那本账里记一笔,
  * 下一次目录瓦的右键菜单里就会多出一行没人从目录瓦打开过的目录。
  */
-export function openChangesPanel(workdir: string): void {
+export function openChangesPanel(workdir: string, region?: RegionId): void {
   if (!workdir) return
   const ref = diffRef(workdir)
-  useStageStore.getState().placeRef(ref, regionForLauncher(ref))
+  useStageStore.getState().placeRef(ref, region ?? regionForLauncher(ref))
 }
 
 /** 点那块瓦:开当前会话那个工作目录的改动面。答不出目录时交给退路(见文件头)。 */
-export function openSessionChanges(): void {
+export function openSessionChanges(region?: RegionId): void {
   const cwd = sessionDirOf()
   if (cwd) {
-    openChangesPanel(cwd)
+    openChangesPanel(cwd, region)
     return
   }
   /*
@@ -136,6 +136,11 @@ registerStageLauncher(
   DIFF_ITEM_ID,
   {
     open: openSessionChanges,
+    /*
+     * 空架子的应用清单把「这一下开在哪」递进来(2026-11-25)。答不出会话目录
+     * 时与点瓦同一条退路:说一句,什么都不摆。
+     */
+    openIn: openSessionChanges,
     /*
      * 拖它拖出去的是**当前会话那个目录**的改动面。会话没绑目录时答 `null` =
      * 此刻拖不出来 —— 拒绝比拖出一格画不出东西的假 tab 诚实(`files-launcher`

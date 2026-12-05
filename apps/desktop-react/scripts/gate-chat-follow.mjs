@@ -16,7 +16,6 @@
  *  ⑥ **发送三态**:上翻时在输入框真发一条 → 不滚,丸依次画过
  *     「已发送」→ 生成中 → 「回到最新」(**流完之后不许还写「已发送」**);
  *  ⑦ **点丸** → 回到底,丸当场卸载;
- *  ⑧ TOC 键列的下缘在玻璃上缘之上(键不许钻进玻璃里);
  *  ⑨ **人自己点开的东西不许把他推到底**(2026-09-12 报障二):贴底时点开视口里
  *     一件收起着的可展开物(工具行 / 思考段 / 折痕),`scrollTop` 与那件东西的
  *     上缘都一像素不动 —— 展开与流式 delta 在几何上逐字相同,分不出来的那一半
@@ -38,13 +37,13 @@
  * 「超时(20000ms)等待:账本落到 4 条」。真因由 `gate-continuity.mjs` 那一单
  * (bd016d42)查明并整段写在那只文件的「种子为什么不再走 provider」上,一句话:
  * **等的信号不对** —— `getMessages` 的条数在 `run/start` 那一刻就到位(助手消息
- * 先建空壳再往里流),而这一轮的 `run/end` 还被辅助模型(会话自动起名 / TOC)
+ * 先建空壳再往里流),而这一轮的 `run/end` 还被辅助模型(会话自动起名)
  * 那一发拖在后面;下一条 `send-message` 落在**还开着**的那条 run 上走的是**插话**,
  * 不再产生新的一对,条数停在 3 等到超时。踩不踩中取决于起名那一发比轮询快还是慢。
  *
  * 修法与那一单同一手:**起底不发消息** —— 趁 core 停着直接写真编码的账本
  * (`scripts/lib/seed-large-ledger.mjs`),再把 core 起回来冷读一遍,竞态在结构上
- * 消失。**流式那几屏仍旧是真流**:④⑤⑥⑧ 每一条都还在走
+ * 消失。**流式那几屏仍旧是真流**:④⑤⑥⑨ 每一条都还在走
  * `command:send-message` → 假 provider → SSE → 上屏那条整链,一个环节都没换成
  * 假的 —— 换掉的只是「起底」这段布景,而布景本来就不该由引擎跑出来。
  *
@@ -253,7 +252,6 @@ function readGeometry(page) {
       scrollRect: rect(scroll),
       dockRect: rect(dock),
       panelRect: rect(panel),
-      tocRect: rect(q('[data-testid="toc-rail"]')),
       lastRowRect: rect(rows[rows.length - 1] ?? null),
       rowCount: rows.length,
       // 「正文从玻璃底下流过」= 有消息的矩形跨过了玻璃上缘。
@@ -582,13 +580,6 @@ async function main() {
     assert(
       scrolled.scrollRect.bottom >= scrolled.panelRect.bottom - 1,
       '滚动容器铺满中央区(它的下缘不高于玻璃下缘)',
-    )
-    assert(
-      scrolled.tocRect === null ||
-        scrolled.tocRect.bottom <= scrolled.panelRect.top + 1,
-      scrolled.tocRect
-        ? `TOC 键列的下缘 ${scrolled.tocRect.bottom.toFixed(1)} 在玻璃上缘 ${scrolled.panelRect.top.toFixed(1)} 之上`
-        : 'TOC 键列此刻不在场(这条会话没有锚点)',
     )
 
     console.log('\n[4/5] ④⑤ 贴底就跟 / 上翻就不动')

@@ -22,8 +22,13 @@ import type { ContentRef } from '../kinds'
 
 const panel = (key: string): ContentRef => ({ kind: 'panel', key })
 const file = (key: string): ContentRef => ({ kind: 'file', key })
+const doc = (key: string): ContentRef => ({ kind: 'doc', key })
+
+/** `closeRegion` 真的 dispose 了哪几格 —— 每一例开场清空。 */
+let disposed: string[] = []
 
 beforeEach(() => {
+  disposed = []
   resetContentKinds()
   // 两种最小的登记:一种单例(瓦)、一种不是(文件)。核心层只读这张表。
   registerContentKind({
@@ -39,6 +44,16 @@ beforeEach(() => {
     title: (ref) => ({ text: ref.key }),
     icon: () => 'File',
     render: () => null,
+  })
+  registerContentKind({
+    id: 'doc',
+    singleton: false,
+    title: (ref) => ({ text: ref.key }),
+    icon: () => 'File',
+    render: () => null,
+    dispose: (ref) => {
+      disposed.push(ref.key)
+    },
   })
   useWorkbenchStore.getState().reset()
 })
@@ -133,6 +148,59 @@ describe('hideRegion:一整个区域藏起来(浮窗那颗 ✕)', () => {
   it('空区域是空动作', () => {
     const before = store().regions
     store().hideRegion('float:nope')
+    expect(store().regions).toBe(before)
+  })
+})
+
+describe('closeRegion:真的关掉一个区域(右 / 下架子檐上那颗 ✕)', () => {
+  it('只在这条边上的格子 dispose;别处还开着的那一格只摘这一处', () => {
+    store().openRef(doc('shared'), { region: 'edge:right' })
+    store().openRef(doc('shared'), { region: 'center' })
+    store().openRef(doc('only-shelf'), { region: 'edge:right' })
+
+    store().closeRegion('edge:right')
+
+    expect(store().regions['edge:right']).toBeUndefined()
+    expect(tabsOf('center')).toEqual(['doc:shared'])
+    // shared 还在中央区开着 —— 不 dispose;只有 only-shelf 真的被关掉。
+    expect(disposed).toEqual(['only-shelf'])
+  })
+
+  it('隐藏表里指向本区域的那几行一起收掉,真的关掉的那几格 dispose', () => {
+    store().openRef(doc('a'), { region: 'edge:right' })
+    store().openRef(doc('b'), { region: 'edge:right' })
+    const leaf = leavesOf(store().regions['edge:right'])[0]
+    const at = leaf.tabs.findIndex((t) => refId(t) === 'doc:b')
+    store().hideTab(leaf.id, at)
+    expect(hiddenInRegion(store().hidden, 'edge:right').map((e) => refId(e.ref))).toEqual(['doc:b'])
+
+    store().closeRegion('edge:right')
+
+    // 关闭不是藏起来:这一栏的隐藏项跟着走。
+    expect(hiddenInRegion(store().hidden, 'edge:right')).toEqual([])
+    expect(disposed.sort()).toEqual(['a', 'b'])
+  })
+
+  it('别处还开着的那一格即使在本区域的隐藏表里,也只丢掉这一行,不 dispose', () => {
+    store().openRef(doc('c'), { region: 'center' })
+    store().openRef(doc('c'), { region: 'edge:right' })
+    // 再留一格,免得 hideTab 把这条边整条摘掉 —— 那样就轮不到 closeRegion 上场了。
+    store().openRef(doc('d'), { region: 'edge:right' })
+    const leaf = leavesOf(store().regions['edge:right'])[0]
+    const at = leaf.tabs.findIndex((t) => refId(t) === 'doc:c')
+    store().hideTab(leaf.id, at)
+
+    store().closeRegion('edge:right')
+
+    expect(store().hidden).toEqual([])
+    expect(tabsOf('center')).toEqual(['doc:c'])
+    // c 还在中央区开着 → 不 dispose;d 只在这条边上 → dispose。
+    expect(disposed).toEqual(['d'])
+  })
+
+  it('空区域是空动作', () => {
+    const before = store().regions
+    store().closeRegion('float:nope')
     expect(store().regions).toBe(before)
   })
 })
