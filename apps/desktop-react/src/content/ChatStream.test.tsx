@@ -305,7 +305,7 @@ describe('消息树:画的就是折叠器的输出', () => {
       runStart(3, 'r1', 'a1'),
       toolCall(4, 'r1', 'a1'),
     ])
-    const card = container.querySelector('[data-working-group] ~ [data-tool-card] [data-tool-status]')
+    const card = container.querySelector('[data-tool-card] [data-tool-status]')
     expect(card).toBeTruthy()
     expect(card?.getAttribute('data-tool-status')).toBe('input-streaming')
     /*
@@ -325,7 +325,7 @@ describe('消息树:画的就是折叠器的输出', () => {
       toolCall(4, 'r1', 'a1'),
       toolResult(5, 'r1'),
     ])
-    const card = container.querySelector('[data-working-group] ~ [data-tool-card] [data-tool-status]')
+    const card = container.querySelector('[data-tool-card] [data-tool-status]')
     expect(card).toBeTruthy()
     expect(card?.getAttribute('data-tool-status')).toBe('completed')
     // V2 定稿(P2):**成功没有打卡词**。「已完成」那一格从此长在图标上(常灰,
@@ -479,14 +479,15 @@ describe('overlay 车道', () => {
     expect(screen.getByTestId('chat-pending-sending').textContent).toContain('刚发的一条')
   })
 
-  it('发出去的那一下 working group 就在,不用等第一个工具', async () => {
+  it('发出去的那一下就有一行「等待响应」,不用等第一个工具', async () => {
     await mount([created(1)])
     await act(async () => {
       sessionSource().getState().send('刚发的一条')
     })
-    const group = document.querySelector('[data-working-group]')
-    expect(group).toBeTruthy()
-    expect(group?.textContent).toContain('等待响应')
+    const line = document.querySelector('[data-tool-status-head]')
+    expect(line).toBeTruthy()
+    expect(line?.textContent).toBe('等待响应')
+    expect(document.querySelector('[data-working-group]')).toBeNull()
   })
 
   it('发不出去 = 摆出后端说的理由,给一个重试和一个不发了', async () => {

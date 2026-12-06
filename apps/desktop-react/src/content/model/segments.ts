@@ -84,6 +84,7 @@ export interface ToolRowModel {
    * 能力自述、card.ts 只读表,是这条纪律唯一的解法。
    */
   headLabel?: string
+  command?: string
   /**
    * **收起的 working group 头行主标题** —— presenter 自述这一族调用在跑的时候
    * 该叫自己什么(`Reading file` / `Running command` / `Editing file` …)。

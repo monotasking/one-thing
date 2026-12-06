@@ -1299,6 +1299,8 @@
   /* 进度抽屉里那段活输出的限高。~6 行 mono 微字:够看清「它在动」,又不至于让
    * 一条 `find /` 把抽屉撑成一屏。超出的部分自己滚,新行到达时跟到底。 */
   --tool-progress-tail-max: 7.5rem;
+  --tool-output-max: calc(var(--fs-micro) * var(--lh-ui) * 16);
+  --tool-output-well: color-mix(in srgb, var(--text-1) 5%, transparent);
   /* 权限卡左缘那一道「有人在等你回答」(应用级许可 · 壳半边)。2px 与上面那条
    * 进度条同一档厚度 —— 它们是同一类东西:**读数,不是组件**。它是 inset 阴影
    * 不是 border,所以画不画都不动卡的内容宽(同一条几何锁)。 */

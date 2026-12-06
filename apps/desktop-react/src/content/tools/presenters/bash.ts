@@ -20,6 +20,7 @@ import { argString, detailNumber, toolOutputText } from '../result'
  */
 export const bashPresenter: ToolPresenter = {
   match: (call) => (call.toolName || call.toolId) === 'bash',
+  drawer: () => 'output',
 
   row: (call) => {
     const command = argString(call, 'command', 'CommandLine')
@@ -34,10 +35,10 @@ export const bashPresenter: ToolPresenter = {
       // 头行里这一步就叫首词:`bash` 的行名**本身是动词**,回落规则会把它念成
       // 「bash rg」。自述掉这一格,card.ts 里就不必认得 bash 是谁(§6.1)。
       // 没有命令(参数还没到 / 拿不到)时不设 —— 那时头行念「bash」才是实话。
-      ...(head ? { name: head, headLabel: head, title: flat } : {}),
+      ...(head && command ? { name: head, headLabel: head, title: flat, command: command.trim() } : {}),
       ...(rest.length > 0 ? { summary: truncate(rest.join(' '), 72) } : {}),
       // 成功不打卡:exit 0 是终端的默认结局,不占工具行右端;只报非 0。
-      ...(exit !== undefined && exit !== 0 && call.status === 'completed'
+      ...(exit !== undefined && exit !== 0
         ? { outcome: { key: 'chat.tool.exitCode', vars: { code: exit } } as const }
         : {}),
     })
@@ -54,12 +55,13 @@ export const bashPresenter: ToolPresenter = {
    * 「rg」—— 那正是「参数收齐那一帧字不跳」这条要挡的形,只是发生在头行上。
    */
   partial: (call) => {
-    const flat = partialArgString(call, 'command', 'CommandLine')?.replace(/\s*\n\s*/g, ' ')
-    if (!flat) return {}
+    const command = partialArgString(call, 'command', 'CommandLine')
+    const flat = command?.replace(/\s*\n\s*/g, ' ')
+    if (!command || !flat) return {}
     const [head, ...rest] = flat.trimStart().split(/\s+/)
     return {
       icon: 'Terminal',
-      ...(head ? { name: head, headLabel: head, title: flat } : {}),
+      ...(head ? { name: head, headLabel: head, title: flat, command: command.trimStart() } : {}),
       ...(rest.length > 0 ? { summary: truncate(rest.join(' '), 72) } : {}),
     }
   },

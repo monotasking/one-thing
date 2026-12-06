@@ -964,7 +964,7 @@ export const en: Record<MessageKey, string> = {
   'chat.thought': 'Thinking',
   'chat.streaming': 'Generating',
   'chat.process.live': 'Processing · {time}',
-  'chat.process.done': 'Worked for {time}',
+  'chat.process.awaiting': 'Waiting for you',
   'chat.process.items': 'Process · {n} items',
   'chat.retry': 'Retry',
   'chat.discard': 'Discard',
@@ -1129,6 +1129,7 @@ export const en: Record<MessageKey, string> = {
   'chat.tool.stallData': 'no data for {n}s',
   'chat.tool.stallStuck': 'may be stuck',
   'chat.toolGroup.failed': '{n} failed',
+  'chat.toolGroup.cancelled': '{n} cancelled',
   'chat.toolGroup.times': '×{n}',
 
   /* ── research segment (§5.3) ─────────────────────────────────────────── */

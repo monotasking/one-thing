@@ -43,7 +43,6 @@
 .meta {
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  text-transform: lowercase;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -51,6 +50,7 @@
 
 .id {
   color: var(--text-3);
+  text-transform: lowercase;
 }
 
 .meta {

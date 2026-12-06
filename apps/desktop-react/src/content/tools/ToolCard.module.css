@@ -34,17 +34,26 @@
   flex-direction: column;
 }
 
-.bare {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
-}
-
 .list {
   display: flex;
   flex-direction: column;
+}
+
+.toolCard.grouped {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.grouped > .list {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-ui);
+}
+
+.grouped:not([data-open]) > .list {
+  display: none;
 }
 
 /*
@@ -98,26 +107,13 @@ button.row:not([aria-disabled]):hover .toolName {
   color: var(--accent);
 }
 
-/* working group 的头不是普通可悬停行:样例里它不铺 hover 底,只保留指针。
- * 选择器要和上面那条 `button.row:not([aria-disabled]):hover` 同权甚至更高,
- * 否则 hover 只盖住头行的 69px,组卡底部会留一条白边。 */
-button.row:not([aria-disabled]).head.workingHead:hover {
-  background: transparent;
-}
-
 /* 步与步之间一条发丝线,不留 gap;一步的卡里只有一行,所以线只在多步卡上画。 */
-.toolCard[data-multi] .list > .row:not(:first-child) {
+.toolCard:not(.grouped)[data-multi] .list > .row:not(:first-child) {
   border-top: 1px solid var(--line-1);
 }
 
-/* 有头行时,第一行上方需要一条头行/清单的分隔线;headerless 则只有卡片顶边。 */
-.toolCard:not([data-headerless]) .list > .row:first-child {
+.toolCard:not(.grouped) .list > .row:first-child {
   border-top: 1px solid var(--line-1);
-}
-
-/* 显式再说一次:headerless 的第一行只吃工具卡自己的顶边。 */
-.toolCard[data-headerless] > .list > .row:first-child {
-  border-top: 0;
 }
 
 /* 头行是卡的第一件,它上面没有东西可分隔。 */
@@ -183,8 +179,13 @@ button.row:not([aria-disabled]).head.workingHead:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .caret,
-  .rowCaret {
+  .rowCaret,
+  .rollStack[data-roll] {
     transition: none;
+  }
+
+  .rollPrev {
+    display: none;
   }
 }
 
@@ -296,37 +297,64 @@ button.row:not([aria-disabled]).head.workingHead:hover {
 }
 
 
-/* ── working group 头行 ───────────────────────────────────────────────
- * 收起时的主标题是**当前在用的工具**,不是完成百分比。下面两行分别是目标/参数
- * 与「已经出现过的步骤」轨;没有底部进度条 —— 工具总数在回合结束前不是已知事实。
- */
 .workingHead {
-  display: block;
-  padding: 16px 18px;
-}
-
-.headTop {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  height: 22px;
-  min-height: 22px;
+  gap: var(--sp-1-5);
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--row-h);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-align: start;
+  cursor: pointer;
+  transition: color var(--dur) var(--ease-out);
+}
+
+.workingHead:hover,
+.grouped[data-open] > .workingHead {
+  color: var(--text-1);
+}
+
+.workingHead:hover .caret {
+  color: var(--text-2);
+}
+
+.statusHead {
+  cursor: default;
+}
+
+.statusHead:hover {
+  color: var(--text-3);
+}
+
+.headFailed,
+.headMeta {
+  flex: none;
+  white-space: nowrap;
+}
+
+.headFailed::before,
+.headMeta::before {
+  content: '·';
+  margin-inline-end: var(--sp-1-5);
+  color: var(--text-4);
+}
+
+.headFailed {
+  color: var(--danger);
+}
+
+.headMeta {
+  color: var(--text-4);
 }
 
 .workingTitle {
-  --shimmer-rest: color-mix(in srgb, var(--text-3) 55%, var(--surface-2));
-  --shimmer-peak: var(--text-1);
-  --thinking-shimmer-tile: 8em;
   position: relative;
   display: inline-flex;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 100%;
-  height: 22px;
   overflow: hidden;
-  font-size: var(--fs-body);
-  line-height: 22px;
-  font-weight: 620;
 }
 
 .workingTitleText {
@@ -335,167 +363,41 @@ button.row:not([aria-disabled]).head.workingHead:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-1);
-  transition: color var(--dur) var(--ease-out);
 }
 
-/*
- * 硬切方案 B:实色字永远在下面;shimmer 只是同一格上的伪元素覆盖。
- * 文字变化只改 textContent / data-shimmer-text,不新建第二颗字,也不改可见字。
- */
-.workingTitle::after {
-  content: attr(data-shimmer-text);
-  position: absolute;
-  inset: 0;
+.rollStack {
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.rollStack[data-roll] {
+  transform: translateY(0);
+  transition: transform var(--dur-card-flip) var(--ease-out);
+}
+
+@starting-style {
+  .rollStack[data-roll] {
+    transform: translateY(100%);
+  }
+}
+
+.rollPrev {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateY(-100%);
+  animation: var(--kf-roll-away) var(--dur-card-flip) forwards;
+}
+
+.rollText {
+  grid-area: 1 / 1;
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    var(--shimmer-rest) 0 38%,
-    var(--shimmer-peak) 50%,
-    var(--shimmer-rest) 62% 100%
-  );
-  background-size: var(--thinking-shimmer-tile) 100%;
-  background-repeat: repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  opacity: 0;
-  transition: opacity .22s var(--ease-out);
-  pointer-events: none;
+  min-width: 0;
 }
-
-.workingTitle[data-shimmer]::after {
-  opacity: 1;
-  animation: var(--kf-thinking-shimmer) var(--dur-thinking-shimmer) linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workingTitle::after {
-    background-image: none;
-    animation: none;
-  }
-}
-
-:root[data-motion-tier='none'] .workingTitle::after {
-  background-image: none;
-  animation: none;
-}
-
-.workingDetail {
-  display: flex;
-  align-items: center;
-  height: 18px;
-  gap: 8px;
-  margin: 5px 0 0;
-  transition: color var(--dur) var(--ease-out);
-  font-size: var(--fs-meta);
-  line-height: 18px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.summaryPart {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  line-height: 18px;
-  animation: summaryPop var(--dur) var(--ease-out);
-}
-
-@keyframes summaryPop {
-  from { opacity: .35; transform: translateY(2px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.workingMeta {
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 7px;
-  margin: 7px 0 0 16px;
-}
-
-.rail {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  gap: 5px;
-  flex: none;
-}
-
-.railIcon {
-  width: 20px;
-  height: 20px;
-  padding: 3px;
-  border: 1px solid var(--line-1);
-  border-radius: 5px;
-  background: var(--surface-2);
-  color: var(--text-4);
-  animation: railIn var(--dur) var(--ease-out);
-}
-
-@keyframes railIn {
-  from { opacity: 0; transform: scale(.85); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-.railIcon[data-state='busy'] {
-  color: var(--accent);
-}
-
-.railIcon[data-state='bad'] {
-  color: var(--danger);
-}
-
-.railIcon[data-state='ok'] {
-  color: var(--working-ok);
-  border-color: color-mix(in srgb, var(--working-ok) 35%, transparent);
-}
-
-.counts {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  gap: 0;
-  color: var(--text-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  line-height: 18px;
-}
-
-.countChip {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  gap: 3px;
-  line-height: 18px;
-  animation: countPop var(--dur) var(--ease-out);
-}
-
-@keyframes countPop {
-  from { opacity: .35; transform: translateY(1px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.countSep {
-  color: var(--text-4);
-  margin: 0 5px;
-}
-
-/* 动效档 none / 系统降级:值当场就位,不走过去(与卡高 FLIP 同一条降级判)。 */
-@media (prefers-reduced-motion: reduce) {
-  .summaryPart,
-  .countChip,
-  .railIcon {
-    animation: none;
-  }
-}
-
 
 /* ── 三态 + 一层活性覆盖:全部长在图标上 ─────────────────────────────── */
 
@@ -615,14 +517,135 @@ button.row:not([aria-disabled]):hover .toolSummary {
 }
 
 
-/* group 里的行不做进场淡入:样例里就是直接出现;避免流式切换时看起来在闪。 */
-.toolCard[data-headerless] .row[data-reveal='busy'] {
+.grouped .row[data-reveal='busy'] {
   transition: none;
   opacity: 1;
 }
 
 @starting-style {
-  .toolCard[data-headerless] .row[data-reveal='busy'] {
+  .grouped .row[data-reveal='busy'] {
     opacity: 1;
   }
+}
+
+.grouped .row {
+  gap: var(--sp-2);
+  min-height: 0;
+  padding: var(--sp-1) var(--sp-2);
+}
+
+.grouped .toolIcon {
+  width: var(--fs-meta);
+  height: var(--fs-meta);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.grouped .toolName,
+.grouped .toolSummary,
+.grouped .toolRight {
+  font-family: var(--font-ui);
+  font-size: inherit;
+}
+
+.grouped .toolName {
+  color: var(--text-2);
+}
+
+.prompt {
+  flex: none;
+  color: var(--text-4);
+  user-select: none;
+}
+
+.command {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.commandText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row[aria-expanded='true'] .command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[data-tool-tone='warn'] > .prompt {
+  color: var(--warn);
+}
+
+.grouped button.row:not([aria-disabled]):hover .toolName,
+.grouped button.row:not([aria-disabled]):hover .commandText {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-decoration-thickness: var(--bw-1);
+  text-underline-offset: var(--link-underline-offset);
+}
+
+.grouped button.row:not([aria-disabled]):hover .toolName {
+  color: var(--text-2);
+}
+
+.grouped button.row:not([aria-disabled]):hover .toolSummary {
+  color: var(--text-3);
+}
+
+.grouped .toolOutcome {
+  font-size: var(--fs-micro);
+}
+
+.failMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--danger);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.failIcon {
+  flex: none;
+  width: var(--fs-micro);
+  height: var(--fs-micro);
+}
+
+.grouped .toolDuration {
+  font-family: var(--font-ui);
+  opacity: 0;
+}
+
+.grouped .row:hover .toolDuration,
+.grouped .row[aria-expanded='true'] .toolDuration,
+.grouped .row[data-tool-status='executing'] .toolDuration {
+  opacity: 1;
+}
+
+.grouped .rowCaret {
+  width: var(--fs-meta);
+  height: var(--fs-meta);
+  opacity: 0;
+}
+
+.grouped button.row:not([aria-disabled]):hover .rowCaret,
+.grouped .row[aria-expanded='true'] .rowCaret {
+  opacity: 1;
+}
+
+.stepDrawer {
+  padding-block-end: var(--sp-1);
+}
+
+.stepDrawer[data-command] {
+  padding-inline-start: calc(var(--sp-2) + 1ch + var(--sp-2));
 }

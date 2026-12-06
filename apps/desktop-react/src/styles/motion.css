@@ -131,6 +131,8 @@
   /* 「这件事正在发生」那束光:走的是**字自己的一层色**(配方在 global.css 的
    * `[data-thinking-shimmer]`)。思考段收起态那一行与一轮的过程折叠条两个消费者。 */
   --kf-thinking-shimmer: thinkingShimmer;
+  --kf-shimmer-sweep: shimmerSweep;
+  --kf-roll-away: rollAway;
 
   /* 一次性提示 */
   --kf-shelf-flash: shelfFlash;
@@ -451,6 +453,22 @@
   }
   to {
     background-position: var(--thinking-shimmer-tile) 0;
+  }
+}
+
+@keyframes shimmerSweep {
+  from {
+    background-position: calc(-1 * var(--shimmer-band)) 0;
+  }
+  75%,
+  to {
+    background-position: calc(100% + var(--shimmer-band)) 0;
+  }
+}
+
+@keyframes rollAway {
+  to {
+    display: none;
   }
 }
 

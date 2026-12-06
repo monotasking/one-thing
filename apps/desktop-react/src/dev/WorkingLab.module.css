@@ -52,3 +52,18 @@
   background: var(--surface-2);
   font-size: var(--fs-body);
 }
+
+.section {
+  max-width: 760px;
+  margin: 0 auto var(--sp-8);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--sp-4);
+  color: var(--text-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}

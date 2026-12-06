@@ -17,6 +17,7 @@ import { argString, basename, detailNumber, detailString, langFromPath, toolDeta
  */
 export const readPresenter: ToolPresenter = {
   match: (call) => (call.toolName || call.toolId) === 'read',
+  drawer: () => 'content',
 
   row: (call) => {
     const path = argString(call, 'path', 'filePath', 'file_path')

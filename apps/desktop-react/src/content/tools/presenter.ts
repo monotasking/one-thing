@@ -59,6 +59,7 @@ export interface ToolPresenter {
    * (段模型必须可序列化、不持有函数),由消费方拿着 call 现算。
    */
   detail(call: ProjectedToolCall): BlockModel[]
+  drawer?(call: ProjectedToolCall): 'content' | 'output' | undefined
 }
 
 const PRESENTERS: ToolPresenter[] = []

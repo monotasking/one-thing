@@ -1074,7 +1074,7 @@ export const zh = {
    * 补上来的旧消息(那个耗时壳没看见过,只报项数 —— 不拿别的东西冒充)。
    * 时间是 `format/quantity` 给的读数(单位是数据,不进字典)。 */
   'chat.process.live': '已处理 {time}',
-  'chat.process.done': '用时 {time}',
+  'chat.process.awaiting': '等待你确认',
   'chat.process.items': '过程 · {n} 项',
   'chat.retry': '重试',
   'chat.discard': '不发了',
@@ -1256,7 +1256,7 @@ export const zh = {
   'chat.tool.lines': '{n} 行',
   'chat.tool.diffStat': '+{add} −{del}',
   'chat.tool.exitOk': '退出 0',
-  'chat.tool.exitCode': '退出 {code}',
+  'chat.tool.exitCode': '退出码 {code}',
   'chat.tool.results': '{n} 条结果',
   'chat.tool.arguments': '参数',
   'chat.tool.result': '结果',
@@ -1273,6 +1273,7 @@ export const zh = {
   'chat.tool.stallData': '已 {n} 秒没收到数据',
   'chat.tool.stallStuck': '可能卡住了',
   'chat.toolGroup.failed': '{n} 失败',
+  'chat.toolGroup.cancelled': '{n} 已取消',
   'chat.toolGroup.times': '×{n}',
 
   /* ── 检索段(§5.3 四件套) ─────────────────────────────────────────────

@@ -20,6 +20,7 @@ import { domainOf, isWebCall } from '../web-family'
  */
 export const webPresenter: ToolPresenter = {
   match: (call) => isWebCall(call),
+  drawer: () => 'content',
 
   row: (call) => {
     const tool = call.toolName || call.toolId

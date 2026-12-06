@@ -57,7 +57,7 @@ import { useSessionAgentNotices, type AgentNotice } from '../data/agent-notices-
 import { TailSpacer } from './message/TailSlot'
 import { MessageSourceFoot } from './research/SourceFoot'
 import { TurnReply } from './message/TurnReply'
-import { WorkingGroupHead } from './message/WorkingGroup'
+import { ToolStatusHead } from './tools/ToolCard'
 import { UserMessageBody } from './user-message'
 import { UserFiles, UserImages, isImageAttachment } from './user-attachments'
 import u from './user-attachments.module.css'
@@ -720,7 +720,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
               ...(awaitingAssistant
                 ? [
                     <article key="pending-working" className={`${s.row} typeset`} data-pending-turn="">
-                      <WorkingGroupHead process={EMPTY_SEGMENTS} streaming hasFinal={false} />
+                      <ToolStatusHead thinking={false} />
                     </article>,
                   ]
                 : []),
@@ -1146,21 +1146,10 @@ const MessageRow = memo(function MessageRow({
             * 「这一轮在等第一个字」今天由 `ChatStream` 顶层判一次、交给尾槽画一次,
             * 这一行因此对它没有话要说。
             */}
-          {/*
-            * ── 一轮回复的排布:过程区 + 最终回答(2026-11-28)────────────────────
-            * 「哪几段收进过程区」是装配产物的事实(`message/turn-split.ts` 读段表的
-            * `prose` 那一问),不是这一层逐段判的。所有段**仍然是这一列的直接子项**
-            * —— 收起靠的是折叠条 `aria-expanded` 驱动的一条范围规则,不是把它们包进
-            * 一层 div(那会当场改掉 `.row` 的节奏表)。判词在 `TurnReply.tsx` 文件头。
-            *
-            * `groupable`:只有 assistant 是一轮回复。系统消息(压缩折痕)整条就是
-            * 它自己那段内容,不该凭空多出一条「过程」折叠条。
-            */}
           <TurnReply
             messageId={message.id}
             segments={segments}
             streaming={streaming}
-            startedAt={message.timestamp}
             ctx={ctx}
             groupable={role === 'assistant'}
           />

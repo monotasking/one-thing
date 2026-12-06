@@ -59,6 +59,7 @@ export function presenterForKind(kind: string | undefined): ToolPresenter {
  */
 export const kindPresenter: ToolPresenter = {
   match: (call) => toolKind(call) !== undefined,
+  drawer: (call) => presenterForKind(toolKind(call)).drawer?.(call),
 
   row: (call) => agentRow(call, presenterForKind(toolKind(call)).row(call)),
 

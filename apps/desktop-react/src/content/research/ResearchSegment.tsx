@@ -462,7 +462,7 @@ function SourceDetail({
             {t('chat.research.rawCall')}
           </FoldTrigger>
           <LazyFoldBody open={raw}>
-            <ToolDrawer call={step.call} ctx={ctx} />
+            <ToolDrawer call={step.call} ctx={ctx} raw />
           </LazyFoldBody>
         </Fold>
       )}

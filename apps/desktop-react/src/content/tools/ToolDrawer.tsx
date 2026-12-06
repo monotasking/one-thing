@@ -11,11 +11,11 @@ import { pageResultKey, type PageResultReference } from '../../data/page-results
 import type { ProjectedToolCall } from '../model/segments'
 import type { ToolProgress } from './card'
 import { resolveToolPresenter } from './presenter'
-import { toolResultReference } from './result'
+import { toolOutputText, toolResultReference } from './result'
 import s from './ToolDrawer.module.css'
 
 /**
- * C1 行内抽屉:**行下原位下拉**,两小节 —— 参数 · 结果。
+ * C1 行内抽屉:**行下原位下拉**。
  *
  * ── 这是「一张注册表,两个产地」兑现的地方 ────────────────────────────
  * 结果那一节画的**不是**抽屉自己发明的一种展示,而是 presenter 产出的
@@ -42,11 +42,11 @@ export function ToolDrawer({
   ctx,
   live = false,
   progress,
-  hideArguments = false,
+  raw = false,
 }: {
   call: ProjectedToolCall
   ctx: BlockCtx
-  hideArguments?: boolean
+  raw?: boolean
   /**
    * 这一步还在跑(C2-a:执行中的行也能展开了,拍点 ⑩)。
    *
@@ -68,8 +68,15 @@ export function ToolDrawer({
 
   // 详情按 call 引用缓存:折叠器保证消息不可变、变则换引用,所以同一次调用在抽屉
   // 开着期间重渲染多少次都只算一遍(与装配那份 memo 同款判据)。
-  const blocks = useMemo(() => resolveToolPresenter(call).detail(call), [call])
-  const args = useMemo(() => argumentRows(call), [call])
+  const { blocks, mode, output } = useMemo(() => {
+    const presenter = resolveToolPresenter(call)
+    const mode = raw ? undefined : presenter.drawer?.(call)
+    return mode === 'output'
+      ? { blocks: [], mode, output: toolOutputText(call) }
+      : { blocks: presenter.detail(call), mode, output: undefined }
+  }, [call, raw])
+  const bare = mode !== undefined
+  const args = useMemo(() => (bare ? [] : argumentRows(call)), [bare, call])
   /*
    * 正文还没到手吗。取回来之后**这条消息本身**被就地换掉(`applyToolResultBody`),
    * 于是 `call` 换了引用、这一格变回 `undefined`、上面那只 `blocks` 的 memo 自然
@@ -82,9 +89,23 @@ export function ToolDrawer({
 
   const tail = live ? progress?.outputTail : undefined
 
+  if (mode === 'output') {
+    return (
+      <div className={s.drawer} data-bare="true" data-output="true">
+        {deferred ? (
+          <DeferredSlot ctx={ctx} reference={deferred} />
+        ) : tail ? (
+          <LiveOutput text={tail} className={s.well} />
+        ) : output ? (
+          <pre className={s.well}>{output}</pre>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
-    <div className={s.drawer} data-bare={hideArguments || undefined}>
-      {!hideArguments && args.length > 0 && (
+    <div className={s.drawer} data-bare={bare || undefined}>
+      {args.length > 0 && (
         <section className={s.section}>
           <h4 className={s.label}>{t('chat.tool.arguments')}</h4>
           <dl className={s.args}>
@@ -108,19 +129,7 @@ export function ToolDrawer({
       <section className={s.section}>
         <h4 className={s.label}>{t('chat.tool.result')}</h4>
         {deferred ? (
-          /*
-           * 没有会话就没有取件的对象(块也长在查看器那种没有会话的地方,见
-           * `BlockCtx.sessionId`)—— 那一次只把手上这几件事实摆出来,不画一颗
-           * 按下去不知道打给谁的取件动作。
-           */
-          ctx.sessionId ? (
-            <DeferredResult sessionId={ctx.sessionId} reference={deferred} />
-          ) : (
-            <>
-              {deferred.preview && <pre className={s.deferredPreview}>{deferred.preview}</pre>}
-              <p className={s.empty}>{t('chat.tool.resultDeferred', { size: formatBytes(deferred.bytes) })}</p>
-            </>
-          )
+          <DeferredSlot ctx={ctx} reference={deferred} />
         ) : blocks.length === 0 ? (
           // 设计 A:没有输出就留白,不再补一句「还没有输出 / 没有留下结果」。
           null
@@ -131,6 +140,17 @@ export function ToolDrawer({
         )}
       </section>
     </div>
+  )
+}
+
+function DeferredSlot({ ctx, reference }: { ctx: BlockCtx; reference: PageResultReference }) {
+  const t = useT()
+  if (ctx.sessionId) return <DeferredResult sessionId={ctx.sessionId} reference={reference} />
+  return (
+    <>
+      {reference.preview && <pre className={s.deferredPreview}>{reference.preview}</pre>}
+      <p className={s.empty}>{t('chat.tool.resultDeferred', { size: formatBytes(reference.bytes) })}</p>
+    </>
   )
 }
 
@@ -191,7 +211,7 @@ function DeferredResult({
  * 量「此前贴底没有」必须在 DOM 改之前(`useLayoutEffect` 的上一轮结束时已经晚了),
  * 所以用一个 ref 记住上一次渲染后的贴底状态,`useLayoutEffect` 里读它再决定跟不跟。
  */
-function LiveOutput({ text }: { text: string }) {
+function LiveOutput({ text, className = s.liveOutput }: { text: string; className?: string }) {
   const ref = useRef<HTMLPreElement | null>(null)
   const wasAtBottom = useRef(true)
 
@@ -214,7 +234,7 @@ function LiveOutput({ text }: { text: string }) {
   }, [])
 
   return (
-    <pre className={s.liveOutput} ref={ref} data-tool-live-output="true">
+    <pre className={className} ref={ref} data-tool-live-output="true">
       {text}
     </pre>
   )

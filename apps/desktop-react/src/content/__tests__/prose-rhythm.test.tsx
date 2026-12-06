@@ -129,7 +129,7 @@ const MIXED: Ledger[] = [
  * 刻意不含 class(CSS Modules 的 hash 每次构建都可能变,那不是结构)。
  */
 function identify(el: Element): string {
-  const marks = ['data-block-kind', 'data-tool-card', 'data-working-group', 'data-turn-fold-end', 'data-research-id', 'data-testid']
+  const marks = ['data-block-kind', 'data-tool-card', 'data-tool-status-head', 'data-research-id', 'data-testid']
   const bits = marks.flatMap((name) => {
     const value = el.getAttribute(name)
     return value === null ? [] : [value === '' ? name : `${name}=${value}`]
@@ -219,11 +219,8 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
      *    收尾那一帧卸载带走一个行盒,贴着底的页面整屏下移 **23.8px**。
      *    对这张表来说变的只有**少了一项**:节奏表其余每一格一个字没动,而且从此
      *    这条消息的直接子项里**没有一件只在流式期存在**——那正是 §1 的 G4。
-     * ④ **2026-11-28 过程区折叠条**:头上的 `div[data-testid=turn-process]`(那一轮
-     *    跑了多久 / 过程区收没收)与过程区末尾的零高终点标记 `span` 是**两件新东西**
-     *    —— 段本身仍是一个没多、一个没少,次序也没动(判词在
-     *    `message/TurnReply.tsx`)。它俩都是消息框的直接子项,因为它俩定的正是那一列
-     *    的范围;包一层 div 会把 `.row` 的节奏表当场改掉。
+     * ④ **2026-11-28 过程区折叠条**:头上多过一行折叠条、末尾多过一枚零高终点标记;
+     *    12-05 两件都删了,状态改由工具组自己的头报,这张表回到只有段本身。
      * ⑤ **2026-11-28 working group 设计 A**:思考段不再进入 UI ——
      *    `div[data-testid=chat-thought]` 从这张表里消失,其余次序不变。
      * 这**正是**上一段说的「该被看见的时刻」—— 它是一次有意的排布变化,不是回归。
@@ -231,14 +228,12 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
      * message/__tests__/tail-slot.test.tsx 钉。
      */
     expect(children).toEqual([
-      'div[data-working-group]',
       'p',
       'h2',
       'ul',
       'section[data-block-kind=code]',
       'p',
       'div[data-tool-card=true]',
-      'span[data-turn-fold-end]',
       'div[data-testid=chat-chrome]',
     ])
   })
@@ -254,10 +249,8 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
     const { container } = await mountLedger(SIMPLE)
     const row = container.querySelector('[data-message-id="a1"]')!
     expect(Array.from(row.children).map(identify)).toEqual([
-      'div[data-working-group]',
       'p',
       'div[data-tool-card=true]',
-      'span[data-turn-fold-end]',
       'div[data-testid=chat-chrome]',
     ])
   })
@@ -275,7 +268,7 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
     expect(row.textContent).not.toContain('```')
   })
 
-  it('折叠条、工具卡、终点标记都是消息框的直接子项,工具卡排在折叠条与终点标记之间', async () => {
+  it('工具卡是消息框的直接子项,头上没有过程头,也没有终点标记', async () => {
     for (const ledger of [MIXED, SIMPLE]) {
       await act(async () => {
         useChatSource.getState().reset()
@@ -283,15 +276,12 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
       const { container } = await mountLedger(ledger)
       const rows = container.querySelectorAll('[data-message-id="a1"]')
       const row = rows[rows.length - 1]
-      const group = row.querySelector('[data-working-group]')!
-      const end = row.querySelector('[data-turn-fold-end]')!
       const cards = Array.from(row.querySelectorAll('[data-tool-card]'))
       expect(cards.length).toBeGreaterThan(0)
-      for (const el of [group, end, ...cards]) expect(el.parentElement).toBe(row)
-      for (const card of cards) {
-        expect(group.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        expect(card.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      }
+      expect(row.querySelector('[data-working-group]')).toBeNull()
+      expect(row.querySelector('[data-tool-status-head]')).toBeNull()
+      expect(row.querySelector('[data-turn-fold-end]')).toBeNull()
+      for (const card of cards) expect(card.parentElement).toBe(row)
     }
   })
 })

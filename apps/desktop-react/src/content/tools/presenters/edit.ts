@@ -42,6 +42,7 @@ import {
  */
 export const editPresenter: ToolPresenter = {
   match: (call) => EDIT_TOOLS.has(call.toolName || call.toolId),
+  drawer: () => 'content',
 
   row: (call) => {
     const path = filePath(call)
@@ -74,6 +75,10 @@ export const editPresenter: ToolPresenter = {
 
   detail: (call) => {
     const path = filePath(call)
+    const written = (call.toolName || call.toolId) === 'write' ? argString(call, 'content') : undefined
+    if (written !== undefined) {
+      return [{ kind: 'code', lang: langFromPath(path), source: written, ...(path ? { file: path } : {}), closed: true }]
+    }
     const changes = toolChanges(call)
     const blocks: BlockModel[] = []
 

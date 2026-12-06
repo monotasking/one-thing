@@ -32,7 +32,10 @@ import {
 } from './card'
 import { cardHeights } from './card-heights'
 import { PermissionSlot } from '../permission/PermissionSlot'
+import { PermissionWatch } from '../permission/PermissionWatch'
 import { ToolDrawer } from './ToolDrawer'
+import { resolveToolPresenter } from './presenter'
+import { toolOutputText, toolResultReference } from './result'
 import { ToolStepFoot } from './ToolStepFoot'
 import { EXPANDABLE_STATUSES, toolStatusLabel, toolTone, type ToolTone } from './status'
 import s from './ToolCard.module.css'
@@ -109,20 +112,13 @@ import { useHomeDir } from '../../data/home-dir'
 export const ToolCard = memo(function ToolCard({
   card,
   ctx,
-  headerless = false,
-  forceOpen = false,
-  bare = false,
+  settled = !card.running,
   expandAggregates = false,
   flipHeight = true,
 }: {
   card: ToolCardModel
   ctx: BlockCtx
-  /** working group 自己带头行时，这一层只画工具行。 */
-  headerless?: boolean
-  /** group 展开时强制把行露出来（行自己的开合仍归它自己）。 */
-  forceOpen?: boolean
-  /** 只画行，不再套一层卡壳（group 的外壳已经在了）。 */
-  bare?: boolean
+  settled?: boolean
   /** working group 展开时直接摊开逐条调用，不再先折成 `bash ×4`。 */
   expandAggregates?: boolean
   /** 高度过渡；working group 里按样例直切。 */
@@ -137,7 +133,8 @@ export const ToolCard = memo(function ToolCard({
   const report = useGeometryReport()
   const [open, setOpen] = useState(false)
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(EMPTY_KEYS)
-  const expanded = forceOpen || open
+  const [awaiting, setAwaiting] = useState(false)
+  const expanded = open
   const cardRef = useRef<HTMLDivElement | null>(null)
 
   /*
@@ -258,6 +255,11 @@ export const ToolCard = memo(function ToolCard({
    * 那个 `structure` —— 它不是「结构变化」,量高会白白多一次强排版)。
    */
   const sessionId = ctx.sessionId
+  const callIds = useMemo(() => card.steps.map((step) => step.row.callId), [card.steps])
+  const onPending = useCallback((pending: boolean) => {
+    setAwaiting(pending)
+    if (pending) setOpen(true)
+  }, [])
 
   return (
     /*
@@ -270,15 +272,24 @@ export const ToolCard = memo(function ToolCard({
      */
     <div
       ref={cardRef}
-      className={bare ? `${s.toolCard} ${s.bare}` : s.toolCard}
+      className={`${s.toolCard} ${s.grouped}`}
       data-tool-card="true"
-      data-headerless={headerless || undefined}
       data-multi={multi || undefined}
-      data-open={(multi && expanded) || undefined}
+      data-open={expanded || undefined}
       data-slot="tool"
     >
-      {!headerless && card.head && (
-        <ToolCardHeadRow t={t} head={card.head} running={card.running} thinking={card.thinking} open={open} onToggle={toggleOpen} steps={card.steps} now={now} />
+      {card.head && (
+        <ToolCardHeadRow
+          t={t}
+          head={card.head}
+          steps={card.steps}
+          settled={settled}
+          thinking={card.thinking === true}
+          awaiting={awaiting}
+          open={open}
+          now={now}
+          onToggle={toggleOpen}
+        />
       )}
       <div className={s.list}>
         {card.entries.map((entry) => (
@@ -289,7 +300,6 @@ export const ToolCard = memo(function ToolCard({
             ctx={ctx}
             aggregated={multi && expanded && !expandAggregates && entry.count > 1}
             showAggregate={!expandAggregates}
-            hideArguments={headerless}
             aggregateOpen={openKeys.has(aggregateKey(entry))}
             onToggleAggregate={toggleKey}
             visible={visible}
@@ -314,6 +324,9 @@ export const ToolCard = memo(function ToolCard({
         * `ctx.sessionId` 缺席 = **这里没有会话**(查看器里回放一份 markdown 也会
         * 长出工具卡)。那时整格不画 —— 画一颗按下去不知道打给谁的键,比不画糟。
         */}
+      {sessionId !== undefined && (
+        <PermissionWatch sessionId={sessionId} callIds={callIds} onPending={onPending} />
+      )}
       {sessionId !== undefined &&
         card.steps.map((step) => (
           <PermissionSlot
@@ -355,7 +368,6 @@ function ToolCardEntryRows({
   ctx,
   aggregated,
   showAggregate,
-  hideArguments,
   aggregateOpen,
   onToggleAggregate,
   visible,
@@ -368,7 +380,6 @@ function ToolCardEntryRows({
   ctx: BlockCtx
   aggregated: boolean
   showAggregate: boolean
-  hideArguments: boolean
   aggregateOpen: boolean
   onToggleAggregate: (key: string) => void
   visible: ReadonlySet<string>
@@ -396,7 +407,6 @@ function ToolCardEntryRows({
           hidden={!visible.has(step.row.callId)}
           child={aggregated}
           drawerOpen={openKeys.has(drawerKey(step))}
-          hideArguments={hideArguments}
           onToggleDrawer={onToggleDrawer}
           // 收场了的行拿到的「此刻」恒为 0:它的 memo 因此在 10Hz 的时钟下一次都不算。
           now={isLiveStep(step) ? now : 0}
@@ -411,6 +421,7 @@ function drawerKey(step: ToolStepModel): string {
 }
 
 const CaretIcon = resolveIcon('ChevronRight')
+const FailIcon = resolveIcon('X')
 
 /**
  * 头行 —— 与步行**同一套栅格**:图标位画一叠最多三枚工具图标、名位画摘要句、
@@ -421,99 +432,126 @@ const CaretIcon = resolveIcon('ChevronRight')
 export function ToolCardHeadRow({
   t,
   head,
-  running,
-  thinking,
-  open,
-  onToggle,
   steps,
+  settled,
+  thinking,
+  awaiting,
+  open,
   now,
-  showCaret = true,
+  onToggle,
 }: {
   t: TFn
   head: ToolCardHead
-  running?: boolean
-  thinking?: boolean
-  open: boolean
-  onToggle: () => void
   steps: readonly ToolStepModel[]
+  settled: boolean
+  thinking: boolean
+  awaiting: boolean
+  open: boolean
   now: number
-  showCaret?: boolean
+  onToggle: () => void
 }) {
-  /*
-   * **进行中**由整条消息的流状态说了算,不是「当前这一刻有没有工具在跑」。
-   * 工具跑完、模型还在思考 / 写正文时,这条消息仍在进行 —— 头行不许提前变成
-   * 「用时 Xs」。只有消息收场后才换成完成态。
-   */
-  const active = running === true || head.live
+  const running = !settled || head.live
+  const held = useRef<HeadLine | undefined>(undefined)
   const liveStep = steps.find(isLiveStep)
-  /*
-   * 工具正在执行时,头行必须说那个工具 —— 哪怕这条消息的最后一个节点还是思考段
-   * (工具调用可能先于后到的 reasoning 落在序列里)。「思考中」只在没有任何工具
-   * 在跑的间隙成立。
-   */
-  const nowThinking = active && thinking === true && liveStep === undefined
-  const startedAt = liveStep ? stepStartedAt(liveStep.call) : undefined
-  const elapsed = startedAt !== undefined && now > 0 ? Math.max(0, now - startedAt) : undefined
-  const primary = nowThinking
-    ? t('chat.tool.thinking')
-    : active
-      ? head.action
-        ? t(head.action.key, head.action.vars)
-        : t('chat.tool.waiting')
-      : head.durationMs !== undefined
-        ? t('chat.tool.workedFor', { time: formatDuration(head.durationMs) })
-        : t('chat.tool.completed')
-
-  const summary = head.counts?.map((one) => ({
-    ...one,
-    text: t(plural(one.count, one.summaryOne, one.summaryMany), {
-      ...one.summaryVars,
-      count: one.count,
-    }),
-  }))
-  // 进行中也读同一句计数摘要:工具一出现,数字当场往上加。
-  const detail = summary?.length ? summary : undefined
-  // 完成态的标题已经写着「用时 Xs」,右端不再重复一遍;只有真在跑工具时才放活耗时。
-  const rightMs = active && !nowThinking ? elapsed : undefined
-  const tone = active ? 'busy' : head.failed > 0 ? 'bad' : 'ok'
+  const shown = liveStep !== undefined && (held.current === undefined || isBusyRevealed(liveStep, now))
+  const line = running
+    ? runningLine(t, head, shown ? liveStep : undefined, thinking, awaiting, held.current)
+    : settledLine(t, head)
+  held.current = running ? line : undefined
+  const cancelled = running ? 0 : steps.filter((step) => step.row.status === 'cancelled').length
+  const failed = running ? 0 : Math.max(0, head.failed - cancelled)
+  const duration = !running && head.durationMs !== undefined ? formatDuration(head.durationMs) : undefined
+  const shimmer = running && !awaiting
+  const tone = running ? 'busy' : failed > 0 || cancelled > 0 ? 'bad' : 'ok'
   return (
     <ButtonBase
-      className={`${s.row} ${s.head} ${s.workingHead}`}
+      className={s.workingHead}
       data-tool-head="true"
       data-tool-tone={tone}
       aria-expanded={open}
       onClick={onToggle}
     >
-      <span className={s.headTop}>
-        <span
-          className={s.workingTitle}
-          data-tool-head-shimmer="true"
-          data-shimmer-text={primary}
-          data-shimmer={active ? '' : undefined}
-        >
-          <span className={s.workingTitleText} data-tool-head-title="true">{primary}</span>
-        </span>
-        {head.failed > 0 && (
-          <span className={s.toolRight}>
-            <span className={s.failed}>{t('chat.toolGroup.failed', { n: head.failed })}</span>
+      <HeadRoll id={line.id} text={line.text} shimmer={shimmer} enter={running} />
+      {failed > 0 && <span className={s.headFailed}>{t('chat.toolGroup.failed', { n: failed })}</span>}
+      {cancelled > 0 && <span className={s.headMeta}>{t('chat.toolGroup.cancelled', { n: cancelled })}</span>}
+      {duration !== undefined && <span className={s.headMeta}>{duration}</span>}
+      <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />
+    </ButtonBase>
+  )
+}
+
+interface HeadLine {
+  id: string
+  text: string
+}
+
+function settledLine(t: TFn, head: ToolCardHead): HeadLine {
+  const text = (head.counts ?? [])
+    .map((one) => t(plural(one.count, one.summaryOne, one.summaryMany), { ...one.summaryVars, count: one.count }))
+    .join(' · ')
+  return { id: 'settled', text }
+}
+
+function runningLine(
+  t: TFn,
+  head: ToolCardHead,
+  shownStep: ToolStepModel | undefined,
+  thinking: boolean,
+  awaiting: boolean,
+  held: HeadLine | undefined,
+): HeadLine {
+  if (awaiting) return { id: 'awaiting', text: t('chat.process.awaiting') }
+  if (head.live && shownStep !== undefined) {
+    const text = stepLine(t, head)
+    if (text !== undefined) return { id: `step:${shownStep.call.id}`, text }
+  }
+  if (head.live && held !== undefined) return held
+  const key = thinking ? 'chat.tool.thinking' : 'chat.tool.waiting'
+  return { id: key, text: t(key) }
+}
+
+function stepLine(t: TFn, head: ToolCardHead): string | undefined {
+  if (head.action === undefined) return head.detail
+  const action = t(head.action.key, head.action.vars)
+  return head.detail ? `${action} · ${head.detail}` : action
+}
+
+function HeadRoll({ id, text, shimmer, enter }: { id: string; text: string; shimmer: boolean; enter: boolean }) {
+  const [roll, setRoll] = useState<{ prev?: string; id: string; text: string; turn: number }>(() =>
+    enter ? { prev: '', id, text, turn: 0 } : { id, text, turn: 0 },
+  )
+  if (roll.id !== id) setRoll({ prev: roll.text, id, text, turn: roll.turn + 1 })
+  else if (roll.text !== text) setRoll({ ...roll, text })
+  return (
+    <span className={s.workingTitle}>
+      <span key={roll.turn} className={s.rollStack} data-roll={roll.prev !== undefined || undefined}>
+        {roll.prev !== undefined && (
+          <span className={s.rollPrev} aria-hidden="true">
+            {roll.prev}
           </span>
         )}
-        {showCaret && <CaretIcon className={s.caret} strokeWidth={2} aria-hidden="true" />}
-      </span>
-      {detail !== undefined && (
-        <span className={s.workingDetail} data-tool-head-detail="true">
-          {detail.map((one, index) => (
-            <span className={s.summaryPart} key={`${one.key}:${one.count}`} data-tool-summary={one.key}>
-              {index > 0 && <span className={s.countSep}>·</span>}
-              {one.text}
-            </span>
-          ))}
-          {rightMs !== undefined && (
-            <span className={s.toolDuration}>{formatDuration(rightMs)}</span>
-          )}
+        <span
+          className={s.rollText}
+          data-tool-head-shimmer="true"
+          data-shimmer-text={roll.text}
+          data-shimmer={shimmer ? '' : undefined}
+        >
+          <span className={s.workingTitleText} data-tool-head-title="true">
+            {roll.text}
+          </span>
         </span>
-      )}
-    </ButtonBase>
+      </span>
+    </span>
+  )
+}
+
+export function ToolStatusHead({ thinking }: { thinking: boolean }) {
+  const t = useT()
+  const line = t(thinking ? 'chat.tool.thinking' : 'chat.tool.waiting')
+  return (
+    <div className={`${s.workingHead} ${s.statusHead}`} data-slot="tool" data-tool-status-head="true">
+      <HeadRoll id={line} text={line} shimmer enter={false} />
+    </div>
   )
 }
 
@@ -563,7 +601,6 @@ const ToolStepRow = memo(function ToolStepRow({
   hidden,
   child,
   drawerOpen,
-  hideArguments,
   onToggleDrawer,
   now,
 }: {
@@ -572,7 +609,6 @@ const ToolStepRow = memo(function ToolStepRow({
   hidden: boolean
   child: boolean
   drawerOpen: boolean
-  hideArguments: boolean
   onToggleDrawer: (key: string) => void
   now: number
 }) {
@@ -599,7 +635,9 @@ const ToolStepRow = memo(function ToolStepRow({
   //
   // 能不能展开由 `EXPANDABLE_STATUSES` 说:收场了的三档 + 执行中(拍点 ⑩)。
   // 参数生成中仍然不能 —— 那一刻连一份参数都摆不出来。
-  const expandable = EXPANDABLE_STATUSES.has(row.status)
+  const progress = stepProgress(step)
+  const silent = useMemo(() => isSilentOutput(call), [call])
+  const expandable = EXPANDABLE_STATUSES.has(row.status) && !(silent && !progress?.outputTail)
   const toggle = useCallback(() => onToggleDrawer(drawerKey(step)), [onToggleDrawer, step])
 
   /*
@@ -625,9 +663,6 @@ const ToolStepRow = memo(function ToolStepRow({
   if (!hidden && enteredLive.current === null) enteredLive.current = live
   const reveal = enteredLive.current ? 'busy' : undefined
 
-  // 执行中的过程读数(C2-b)。收场了的步没有 —— `stepProgress` 自己判。
-  const progress = stepProgress(step)
-
   const face = (
     <ToolRowFace
       t={t}
@@ -641,6 +676,7 @@ const ToolStepRow = memo(function ToolStepRow({
       startedAt={stepStartedAt(call)}
       // 进度同理:它是**这次调用此刻**的读数,不是那一行的静态属性。
       progress={progress}
+      open={drawerOpen}
     />
   )
 
@@ -680,7 +716,9 @@ const ToolStepRow = memo(function ToolStepRow({
         <CaretIcon className={s.rowCaret} data-disabled={expandable ? undefined : ''} strokeWidth={2} aria-hidden="true" />
       </ButtonBase>
       {drawerOpen && !hidden && (
-        <ToolDrawer call={call} ctx={ctx} live={live} progress={progress} hideArguments={hideArguments} />
+        <div className={s.stepDrawer} data-command={row.command !== undefined || undefined}>
+          <ToolDrawer call={call} ctx={ctx} live={live} progress={progress} />
+        </div>
       )}
       {/* 卡脚(ACP A2-c):工具自报的位置与终端。跟着行的可见性走 —— 收起的多步卡里
         * 只有活槽位那一行有脚;两格都缺席时它画 null。判词与三张状态表在组件头上。 */}
@@ -688,6 +726,11 @@ const ToolStepRow = memo(function ToolStepRow({
     </>
   )
 })
+
+function isSilentOutput(call: ToolStepModel['call']): boolean {
+  if (resolveToolPresenter(call).drawer?.(call) !== 'output') return false
+  return !toolOutputText(call)?.trim() && toolResultReference(call) === undefined
+}
 
 /** 一行的四格:图标 · 名 · 摘要 · 右端。三种形态共用。 */
 function ToolRowFace({
@@ -699,6 +742,7 @@ function ToolRowFace({
   now,
   startedAt,
   progress,
+  open,
 }: {
   t: TFn
   row: ToolRowModel
@@ -708,6 +752,7 @@ function ToolRowFace({
   now: number
   startedAt?: number
   progress?: ToolProgress
+  open: boolean
 }) {
   const Icon = resolveIcon(row.icon)
   // 家目录:一格宿主事实,拿到之前是 null = 不缩(判词在 `data/home-dir`)。
@@ -722,6 +767,32 @@ function ToolRowFace({
    *  · 都没有就是今天那一份(presenter 算出来的参数摘要)。
    */
   const summary = progressSummary(progress) ?? row.summary
+  const right = (
+    <span className={s.toolRight}>
+      <ToolRightText t={t} row={row} tone={tone} now={now} startedAt={startedAt} />
+    </span>
+  )
+
+  if (row.command !== undefined) {
+    const shimmer = row.status === 'executing' && stall === 'none' && !open
+    return (
+      <>
+        <span className={s.prompt} aria-hidden="true">$</span>
+        <span
+          className={s.command}
+          data-tool-command="true"
+          data-shimmer-text={row.command}
+          data-shimmer={shimmer ? '' : undefined}
+        >
+          <span className={s.commandText}>
+            {row.command}
+            {streaming && <span className={s.cursor} aria-hidden="true" />}
+          </span>
+        </span>
+        {right}
+      </>
+    )
+  }
 
   return (
     <>
@@ -738,13 +809,7 @@ function ToolRowFace({
           {streaming && <span className={s.cursor} aria-hidden="true" />}
         </span>
       )}
-      <span className={s.toolRight}>
-        {/*
-          * **这里不转圈**(09-02 批 6 兑现禁令)。判的是这一格算不算「状态栏」:
-          * 不算 —— 它是一行工具自己的右端读数,长在聊天正文流里,不是壳的状态栏。
-          */}
-        <ToolRightText t={t} row={row} tone={tone} now={now} startedAt={startedAt} />
-      </span>
+      {right}
     </>
   )
 }
@@ -806,9 +871,17 @@ function ToolRightText({
       </>
     )
   }
-  // 失败 / 取消 / 认不出:成果词缺席时退到那一档状态的说法(认不出就是英文枚举)。
   const text = row.outcome ? outcomeText(t, row.outcome) : toolStatusLabel(t, row.status)
-  return <span className={s.toolOutcome}>{text}</span>
+  if (tone !== 'bad') return <span className={s.toolOutcome}>{text}</span>
+  return (
+    <>
+      <span className={s.failMark} data-tool-fail="true">
+        <FailIcon className={s.failIcon} strokeWidth={2.25} aria-hidden="true" />
+        {text}
+      </span>
+      {row.durationMs !== undefined && <span className={s.toolDuration}>{formatDuration(row.durationMs)}</span>}
+    </>
+  )
 }
 
 /** 工具自报的两档 → 字典键。一张明表,理由与 `status.ts` 的 `TOOL_STATUS_KEYS` 同一条(不拼键)。 */
