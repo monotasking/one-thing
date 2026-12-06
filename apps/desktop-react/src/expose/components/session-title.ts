@@ -16,5 +16,6 @@ import type { SidebarCard } from '../../data/sessions-sidebar'
 export function sessionTitleOf(card: Pick<SidebarCard, 'title' | 'kind'>, t: TFn): string {
   const title = card.title?.trim()
   if (title) return card.title as string
+  if (card.kind === 'project') return t('sessionSidebar.untitledProject')
   return t(card.kind === 'chat' ? 'sessionSidebar.untitledChat' : 'sessionSidebar.untitledCoding')
 }

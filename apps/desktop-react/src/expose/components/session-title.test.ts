@@ -15,6 +15,7 @@ describe('sessionTitleOf:还没有名字的会话显示什么', () => {
     expect(sessionTitleOf({ title: '', kind: 'chat' }, t)).toBe('sessionSidebar.untitledChat')
     expect(sessionTitleOf({ title: '   ', kind: 'chat' }, t)).toBe('sessionSidebar.untitledChat')
     expect(sessionTitleOf({ title: '', kind: 'coding' }, t)).toBe('sessionSidebar.untitledCoding')
+    expect(sessionTitleOf({ title: null, kind: 'project' }, t)).toBe('sessionSidebar.untitledProject')
   })
 
   it('有名字就原样用(不去空格 —— 名字是数据)', () => {

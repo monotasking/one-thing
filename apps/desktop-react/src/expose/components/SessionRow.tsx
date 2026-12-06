@@ -20,7 +20,7 @@ import {
 import { IconButton } from '../../ui/IconButton'
 import { OpenDot } from '../../ui/OpenDot'
 import { StatusDot } from '../../ui/StatusDot'
-import { providerBrandColorOf, providerIconOf } from '../../providers/provider-icons'
+import { providerIconOf } from '../../providers/provider-icons'
 import { Tooltip } from '../../ui/Tooltip'
 import type { TFn } from '../../i18n'
 import type { SessionPresence } from '../../data/session-status'
@@ -133,17 +133,15 @@ function firstChar(title: string): string {
  */
 function ProviderMark({ providerId, label }: { providerId: string; label: string }) {
   const icon = providerIconOf(providerId)
-  const brand = providerBrandColorOf(providerId)
-  const color = brand ? { color: brand } : {}
   if (!icon) {
-    return <div className={s.providerInitial} data-provider-icon={providerId} aria-hidden="true" style={color}>{firstChar(label)}</div>
+    return <div className={s.providerInitial} data-provider-icon={providerId} aria-hidden="true">{firstChar(label)}</div>
   }
   return (
     <div
       className={s.providerMark}
       data-provider-icon={providerId}
       aria-hidden="true"
-      style={{ '--provider-icon': `url("${icon}")`, ...color } as unknown as CSSProperties}
+      style={{ '--provider-icon': `url("${icon}")` } as unknown as CSSProperties}
     />
   )
 }
@@ -255,7 +253,10 @@ interface Props {
   mark?: { readonly icon: LucideIcon; readonly tone: 'faint' | 'strong'; readonly label?: string }
   /** 标题后面那颗状态点(项目那一行:有线程要你处理 / 失败了)。`null` / 不给 = 不画。 */
   light?: { readonly tone: 'warn' | 'bad'; readonly label: string } | null
-  /** 时间在窄的侧栏形里也画(新列表:卡片只有标题与时间,样例页定的)。 */
+  /** 时间在窄的侧栏形里也画(2026-12-06:编码模式按项目分组,节头不说时间,行上要给扫视一格)。 */
+  time?: string
+  /** 项目那一行:标题多半档,和目录组里的普通会话分开。 */
+  project?: boolean
   /**
    * **这一条此刻在干什么**(2026-10-26):在跑 = 匀速光弧;等你批准 / 等你回答 = 一枚徽章,
    * 而且**标题换成那句话**。缺席 = 安静。
@@ -299,6 +300,8 @@ function SessionRowView({
   menuOpen,
   renaming,
   showProject,
+  time,
+  project,
   t,
   onEnter,
   onToggleRoom,
@@ -364,6 +367,8 @@ function SessionRowView({
       data-focus-ring="active"
       data-menu-open={menuOpen ? 'true' : undefined}
       data-title-faint={titleFaint ? '' : undefined}
+      data-project={project ? '' : undefined}
+      data-actions={onMenu ? '' : undefined}
       aria-level={level}
       aria-selected={current}
       aria-expanded={expandable ? expanded : undefined}
@@ -514,6 +519,8 @@ function SessionRowView({
 
       {/* 项目那一行的亮点(新列表):状态色只上点,不换底(验收第 1 轴)。坐在标题之后、时间之前(样例页)。 */}
       {light && <StatusDot tone={light.tone} size="sm" label={light.label} className={s.light} />}
+
+      {time && <span className={s.time}>{time}</span>}
 
       {/*
         **这一条此刻在干什么**(2026-10-26):一格**常驻的** 16px。

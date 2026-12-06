@@ -113,6 +113,9 @@
   width: var(--expose-row-glyph);
   height: var(--expose-row-glyph);
   flex: none;
+  /* 列表里统一用 --text-3(2026-12-06):品牌色只留在会话头 / 设置,18 行品牌图标
+   * 会在左列形成一条彩色带,和当前行的底争注意力;图标本身的形状仍能区分服务商。 */
+  color: var(--text-3);
   background: currentColor;
   mask: var(--provider-icon) center / contain no-repeat;
 }
@@ -141,6 +144,11 @@
   font-size: var(--fs-nano);
   line-height: 1;
   color: var(--text-2);
+}
+
+/* 项目行是分组头,标题多半档;普通会话仍是 400。 */
+.row[data-project] .title {
+  font-weight: 500;
 }
 
 /* 律一:标题是这一行唯一的弯腰件 —— 可缩、单行、省略号。 */
@@ -356,15 +364,34 @@
 }
 
 /*
- * ── 时间不上行(2026-10-27 用户拍板:「时间放在 preview 中」)──────────────────
+ * ── 时间上行(2026-12-06)────────────────────────────────────────────────
  *
- * 从前这一格是「定宽占位、hover 才显形」的 56px。它有两个问题:
- *  1. 平时看不见却占着 56px,标题因此被挤到 151px;
- *  2. 它和行尾的 ⋯ 还**重叠**(时间 221..277 对 ⋯ 237..281)。
- *
- * 现在整格删掉:精确到分钟的时间只在 preview 卡片里出现(那本来就是「要不要打开这一条」
- * 的那一刻),列表这一层只留「今天 / 昨天 / 更早」的分组。
+ * 2026-10-27 曾把它整格删掉、只留 preview;但编码模式按项目分组,节头说的是
+ * 「哪个项目」,不是「什么时候」,扫视时缺一格。现在回到行上:`--fs-micro` /
+ * `--text-3` / tabular-nums,悬停、键盘活动或菜单开着时让位给 ⋯,只动 opacity,
+ * 标题仍是唯一的弯腰件。
  */
+.time {
+  /* 240 的窄架子里时间会让标题跌破 60%(gate:sessions ②);到 340 才上屏。 */
+  display: none;
+  flex: none;
+  font-size: var(--fs-micro);
+  line-height: 1;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.row[data-actions]:hover .time,
+.row[data-actions][data-active='true'] .time,
+.row[data-actions][data-menu-open='true'] .time {
+  opacity: 0;
+}
+
+@container session-sidebar (min-width: 340px) {
+  .time { display: block; }
+}
 .row[data-title-faint] .title {
   color: var(--text-3);
 }
