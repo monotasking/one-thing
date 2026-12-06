@@ -30,7 +30,7 @@ describe('外观页的阅读一节', () => {
     expect(slider('settings.readingLeading').getAttribute('aria-valuenow')).toBe('1.75')
     expect(slider('settings.readingFlow').getAttribute('aria-valuenow')).toBe('1.25')
     expect(slider('settings.readingHeadingGap').getAttribute('aria-valuenow')).toBe('1')
-    expect(slider('settings.readingMeasure').getAttribute('aria-valuenow')).toBe('80')
+    expect(slider('settings.readingMeasure').getAttribute('aria-valuenow')).toBe('56')
     expect(slider('settings.readingFs').getAttribute('aria-valuetext')).toBe(t('settings.readingPx', { n: 15 }))
     expect(slider('settings.readingFs').getAttribute('data-knob')).toBe('always')
     expect(combo('settings.readingBodyFont').textContent).toContain('Schibsted Grotesk')
@@ -48,12 +48,12 @@ describe('外观页的阅读一节', () => {
     expect(screen.getByTestId('reading-sample').style.getPropertyValue('--pr-lh')).toBe('1.8')
   })
 
-  it('行宽拖到最右是满幅,读数跟着说满幅', () => {
+  it('行宽拖到最右是满幅,中文按 34em 封顶', () => {
     render(<AppearancePage />)
     fireEvent.keyDown(slider('settings.readingMeasure'), { key: 'End' })
     expect(useReadingStore.getState().measure).toBe('full')
     expect(slider('settings.readingMeasure').getAttribute('aria-valuetext')).toBe(t('settings.readingMeasureFull'))
-    expect(previewVar('--pr-col')).toBe('100%')
+    expect(previewVar('--pr-col')).toBe('min(100%, 34em)')
     expect(previewVar('--pr-measure')).toBe('')
   })
 

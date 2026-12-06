@@ -11,6 +11,12 @@ export const READING_HEADING_GAP: ReadingRange = { min: 0.25, max: 2, step: 0.05
 export const READING_MEASURE: ReadingRange = { min: 40, max: 110, step: 5 }
 
 export const READING_MEASURE_FULL = 'full'
+/**
+ * **中文正文的硬上限**(2026-12-06)。`ch` 是拉丁 0 的宽度,中文一个字 1em;
+ * 80ch 在中文里是 48 字/行,远超 20–35 的舒适区。34em 在默认 16px 下约 544px,
+ * 即 34 个汉字;`full` 不再等于 100%,而是「到这条上限为止」。
+ */
+export const READING_MEASURE_CJK_MAX_EM = 34
 export type ReadingMeasure = number | typeof READING_MEASURE_FULL
 
 export const READING_MEASURE_STOPS: ReadingRange = {
@@ -66,7 +72,7 @@ export const DEFAULT_READING_AXES: ReadingAxes = {
   leading: 1.75,
   flow: 1.25,
   headingGap: 1,
-  measure: 80,
+  measure: 56,
   bodyFont: 'schibsted',
   cjkFont: 'noto-sans-sc',
   headingFont: 'body',
@@ -167,7 +173,9 @@ export function readingVars(metrics: ReadingMetrics): Record<string, string> {
     '--pr-lh': String(metrics.leading),
     '--pr-flow-k': String(metrics.flow),
     '--pr-heading-gap-k': String(metrics.headingGap),
-    ...(metrics.measure === READING_MEASURE_FULL ? { '--pr-col': '100%' } : { '--pr-measure': String(metrics.measure) }),
+    ...(metrics.measure === READING_MEASURE_FULL
+      ? { '--pr-col': `min(100%, ${READING_MEASURE_CJK_MAX_EM}em)` }
+      : { '--pr-measure': String(metrics.measure) }),
   }
 }
 

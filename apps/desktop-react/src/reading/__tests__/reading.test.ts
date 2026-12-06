@@ -72,14 +72,14 @@ describe('字体与动效档在 CSS 里都真有一条规则', () => {
 describe('数字轴落到变量', () => {
   it('缺省值与 tokens.css 的出厂值逐个相等', () => {
     const vars = readingVars(DEFAULT_READING_AXES)
-    expect(vars).toEqual({ '--pr-fs': '15px', '--pr-lh': '1.75', '--pr-flow-k': '1.25', '--pr-heading-gap-k': '1', '--pr-measure': '80' })
+    expect(vars).toEqual({ '--pr-fs': '15px', '--pr-lh': '1.75', '--pr-flow-k': '1.25', '--pr-heading-gap-k': '1', '--pr-measure': '56' })
     const factory = tokensCss.slice(tokensCss.indexOf(':root {\n  --pr-fs:'), tokensCss.indexOf(':root,\n[data-reading-preview]'))
     for (const [name, value] of Object.entries(vars)) expect(factory).toContain(`${name}: ${value};`)
   })
 
   it('满幅直接给列宽 100%,不写字数', () => {
     const vars = readingVars({ ...DEFAULT_READING_AXES, measure: 'full' })
-    expect(vars['--pr-col']).toBe('100%')
+    expect(vars['--pr-col']).toBe('min(100%, 34em)')
     expect(vars['--pr-measure']).toBeUndefined()
   })
 
@@ -110,7 +110,7 @@ describe('贴到 documentElement', () => {
   it('缺省就是改版前的样子:数字进样式表,字体与动效各一个属性', () => {
     applyReadingAxes(DEFAULT_READING_AXES, false)
     const root = document.documentElement
-    expect(metricsStyle()).toBe(':root:root { --pr-fs: 15px; --pr-lh: 1.75; --pr-flow-k: 1.25; --pr-heading-gap-k: 1; --pr-measure: 80; }')
+    expect(metricsStyle()).toBe(':root:root { --pr-fs: 15px; --pr-lh: 1.75; --pr-flow-k: 1.25; --pr-heading-gap-k: 1; --pr-measure: 56; }')
     expect(root.getAttribute('data-reading-body-font')).toBe('schibsted')
     expect(root.getAttribute('data-reading-cjk-font')).toBe('noto-sans-sc')
     expect(root.getAttribute('data-reading-heading-font')).toBe('body')
@@ -125,7 +125,7 @@ describe('贴到 documentElement', () => {
     expect(metricsStyle()).toContain('--pr-fs: 18px;')
     expect(metricsStyle()).toContain('--pr-lh: 1.9;')
     expect(metricsStyle()).toContain('--pr-heading-gap-k: 1.5;')
-    expect(metricsStyle()).toContain('--pr-col: 100%;')
+    expect(metricsStyle()).toContain('--pr-col: min(100%, 34em);')
     expect(document.querySelectorAll('#onething-reading-vars')).toHaveLength(1)
     expect(document.documentElement.getAttribute('data-reading-body-font')).toBe('lora')
   })
