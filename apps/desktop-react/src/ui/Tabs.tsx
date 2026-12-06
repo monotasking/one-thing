@@ -394,6 +394,28 @@ export function Tabs({
     tabElementIn(bar.current, activeId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [activeId])
   /*
+   * **溢出可见性**(2026-12-06):滚动条仍不上屏(会顶掉中线),但条的两端要能
+   * 看出「还有格」。只写两个 data 属性,由 CSS 做 `mask-image` 渐隐;不占布局、
+   * 不添控制,名单仍在叶动作组的 ⋯ 里(`onOverflow`)。
+   */
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const sync = () => {
+      const max = el.scrollWidth - el.clientWidth
+      el.toggleAttribute('data-overflow-start', el.scrollLeft > 1)
+      el.toggleAttribute('data-overflow-end', max > 1 && el.scrollLeft < max - 1)
+    }
+    sync()
+    el.addEventListener('scroll', sync, { passive: true })
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null
+    ro?.observe(el)
+    return () => {
+      el.removeEventListener('scroll', sync)
+      ro?.disconnect()
+    }
+  }, [items])
+  /*
    * **迟到的名字要动一下**(2026-11-26)。会话的标题由第一条消息之后才生成,在那之前
    * `TabSpec.label` 是空串;那一格因此收成 0 宽(样式表按 `data-tab-untitled`
    * 认,图标也不画)。标题到了,那一格从 0 长回一格名字的宽 —— 宽度本身由 CSS 的

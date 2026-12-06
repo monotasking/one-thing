@@ -18,6 +18,24 @@
   display: none;
 }
 
+/* 溢出只做渐隐(2026-12-06):数据属性由 Tabs 的 scroll / ResizeObserver 写,
+ * 不占布局、不添滚动条;有隐藏格的一侧才淡出。 */
+.bar[data-overflow-start] {
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-fade));
+}
+.bar[data-overflow-end] {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--tab-fade)), transparent 100%);
+}
+.bar[data-overflow-start][data-overflow-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--tab-fade),
+    #000 calc(100% - var(--tab-fade)),
+    transparent 100%
+  );
+}
+
 /* `.tab` 现在**自己就是那个 tab**(role="tab" 提到了这一层,见 Tabs.tsx 里的理由),
  * 所以命中区、光标、焦点环都归它。cursor 从前是全局 `button { cursor: pointer }`
  * 白送的 —— 这一层不再是按钮了,得自己写一句,不然手感当场退化成一段文字。 */
