@@ -33,7 +33,7 @@ import type { SessionDeps } from './session-commands.js'
 import { Run, type RunAbortedBy, type RunResult } from './session-run.js'
 import { hashText, type RunRecorder } from './session-recorder.js'
 
-type OneShotDeps = Pick<SessionDeps, 'stages' | 'models' | 'toolkit' | 'permissions' | 'executors' | 'defaults' | 'thinking' | 'log' | 'clock'>
+type OneShotDeps = Pick<SessionDeps, 'stages' | 'texts' | 'models' | 'toolkit' | 'permissions' | 'executors' | 'defaults' | 'thinking' | 'log' | 'clock'>
 
 /** 内存账本 + 内存 blob。只给一次 run 用，run 结束对象就丢。 */
 export class OneShotRecorder implements RunRecorder {
@@ -214,6 +214,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     environment,
     recorder,
     stages,
+    texts: deps.texts,
     models: deps.models,
     toolkit: deps.toolkit,
     permissions: deps.permissions,

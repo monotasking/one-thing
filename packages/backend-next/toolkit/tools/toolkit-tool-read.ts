@@ -26,25 +26,11 @@ interface ReadPage {
 
 export class ReadTool extends FileTool<ReadArgs> {
   readonly id = 'read'
-  readonly description = '读一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。'
-  readonly inputSchema = {
-    type: 'object',
-    properties: {
-      path: { type: 'string', description: '相对工作目录的路径,或绝对路径' },
-      offset: { type: 'integer', description: '从第几行开始读,从 1 数,缺省 1' },
-      limit: { type: 'integer', description: `最多读几行,缺省 ${READ_DEFAULT_LIMIT_LINES}` },
-    },
-    required: ['path'],
-  }
+  readonly textFile = 'toolkit/tools/toolkit-tool-read.md'
+  readonly textValues = { defaultLimit: READ_DEFAULT_LIMIT_LINES, pageKb: READ_OUTPUT_LIMIT_BYTES / 1024, maxLineChars: READ_MAX_LINE_CHARS }
+  readonly inputSchema = { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' }, limit: { type: 'integer' } }, required: ['path'] }
   readonly effects = ['fs_read']
   protected readonly access = 'read'
-  readonly usage = [
-    'path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。',
-    `按行分页:offset 从 1 数,limit 缺省 ${READ_DEFAULT_LIMIT_LINES} 行;一页另有 ${READ_OUTPUT_LIMIT_BYTES / 1024}KB 上限,先到哪个停在哪。`,
-    '每行前面是行号加一个 tab,不是文件内容。',
-    '末尾一行说到没到文件末尾,没到就写着下一页的 offset。',
-    `超过 ${READ_MAX_LINE_CHARS} 字符的行截断并注明总长;目录答「用 bash 的 ls」,二进制文件只答大小。`,
-  ].join('\n')
 
   parse(args: unknown): ReadArgs {
     const offset = this.optionalNumber(args, 'offset')
@@ -59,19 +45,20 @@ export class ReadTool extends FileTool<ReadArgs> {
   async run(args: ReadArgs, ctx: ToolContext): Promise<ToolResultData> {
     const absolute = this.resolve(ctx.workdir, args.path)
     const stat = await fs.stat(absolute)
-    if (stat.isDirectory()) return { text: `${args.path} 是目录,用 bash 的 ls 看它` }
-    if (await looksBinary(absolute)) return { text: `${args.path} 是二进制文件(${stat.size} 字节),read 只读文本` }
-    const page = await readPage(absolute, args.offset, args.limit)
-    if (page.lines.length === 0) return { text: page.totalSeen === 0 ? `${args.path} 是空文件` : `${args.path} 只有 ${page.totalSeen} 行,offset=${args.offset} 超出了` }
+    if (stat.isDirectory()) return { text: ctx.text('result directory', { path: args.path }) }
+    if (await looksBinary(absolute)) return { text: ctx.text('result binary', { path: args.path, bytes: stat.size }) }
+    const truncated = (raw: string): string => `${raw.slice(0, READ_MAX_LINE_CHARS)}${ctx.text('result line-truncated', { chars: raw.length })}`
+    const page = await readPage(absolute, args.offset, args.limit, truncated)
+    if (page.lines.length === 0) return { text: page.totalSeen === 0 ? ctx.text('result empty', { path: args.path }) : ctx.text('result beyond', { path: args.path, lines: page.totalSeen, offset: args.offset }) }
     const last = args.offset + page.lines.length - 1
     const width = String(last).length
     const body = page.lines.map((line, i) => `${String(args.offset + i).padStart(width)}\t${line}`).join('\n')
-    const footer = page.reachedEnd ? `[第 ${args.offset}–${last} 行,到文件末尾]` : `[第 ${args.offset}–${last} 行,后面还有;用 offset=${last + 1} 继续]`
+    const footer = page.reachedEnd ? ctx.text('result end', { from: args.offset, to: last }) : ctx.text('result more', { from: args.offset, to: last, next: last + 1 })
     return { text: `${body}\n${footer}` }
   }
 }
 
-async function readPage(file: string, offset: number, limit: number): Promise<ReadPage> {
+async function readPage(file: string, offset: number, limit: number, truncated: (raw: string) => string): Promise<ReadPage> {
   const stream = createReadStream(file, { encoding: 'utf8' })
   const reader = createInterface({ input: stream, crlfDelay: Infinity })
   const lines: string[] = []
@@ -83,7 +70,7 @@ async function readPage(file: string, offset: number, limit: number): Promise<Re
     for await (const raw of reader) {
       seen++
       if (seen < offset) continue
-      const line = raw.length > READ_MAX_LINE_CHARS ? `${raw.slice(0, READ_MAX_LINE_CHARS)}…[此行截断,共 ${raw.length} 字符]` : raw
+      const line = raw.length > READ_MAX_LINE_CHARS ? truncated(raw) : raw
       bytes += lineNumberWidthAtMost + 1 + Buffer.byteLength(line, 'utf8') + 1
       if (lines.length >= limit || (lines.length > 0 && bytes > READ_NUMBERED_LINES_BUDGET_BYTES)) {
         reachedEnd = false

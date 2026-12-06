@@ -29,15 +29,10 @@ export function commandRulesLabel(classes: readonly string[]): string {
 
 export class BashTool extends ProcessTool<BashArgs> {
   readonly id = 'bash'
-  readonly description = '在工作目录里跑一条 bash 命令。'
+  readonly textFile = 'toolkit/tools/toolkit-tool-bash.md'
+  readonly textValues = { defaultTimeout: BASH_DEFAULT_TIMEOUT_SECONDS, maxTimeout: BASH_MAX_TIMEOUT_SECONDS }
   readonly inputSchema = { type: 'object', properties: { command: { type: 'string' }, timeout: { type: 'number' }, background: { type: 'boolean' } }, required: ['command'] }
   readonly effects = ['shell_exec']
-  readonly usage = [
-    '- 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。',
-    '- 输出太长时只给头尾,完整输出存成文件,结果里给路径。',
-    `- 超时缺省 ${BASH_DEFAULT_TIMEOUT_SECONDS} 秒,可传 timeout(秒,最多 ${BASH_MAX_TIMEOUT_SECONDS})。`,
-    '- 不会自己结束的命令传 background: true,马上返回编号、进程号和输出文件;命令结束时它起的其他进程会被清掉。',
-  ].join('\n')
 
   parse(args: unknown): BashArgs {
     const timeout = this.optionalNumber(args, 'timeout')

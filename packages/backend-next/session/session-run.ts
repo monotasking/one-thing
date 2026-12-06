@@ -1,7 +1,7 @@
 import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
-import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelCalls, ModelStreamOutcome } from '@onething/backend-next/provider-call'
@@ -43,6 +43,7 @@ export interface RunOptions {
   readonly environment: SessionEnvironment
   readonly recorder: RunRecorder
   readonly stages: ExtensionHost
+  readonly texts: ExtensionTexts
   readonly models: ModelCalls
   readonly toolkit: Toolkit
   readonly permissions: PermissionDesk
@@ -173,7 +174,7 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, environment, recorder, stages, models, toolkit, fold, blobs, log, origin, notices, fileNoticeTargets, yolo } = this.options
+    const { setup, environment, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, notices, fileNoticeTargets, yolo } = this.options
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
@@ -181,7 +182,7 @@ export class Run {
     const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
       stages, recorder, fold, setup, environment, context,
-      io: resolveIoOf(environment, blobs, attachmentInputsOf(models.info(environment.spaceId, providerId, modelId))),
+      io: resolveIoOf(environment, blobs, attachmentInputsOf(models.info(environment.spaceId, providerId, modelId)), texts),
     })
     return {
       setup,

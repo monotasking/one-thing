@@ -41,6 +41,7 @@ export const capabilityExtension = defineExtension({
     id: 'capability',
     name: '能力',
     version: '0.0.0',
+    texts: ['capability-tool-web-search.md', 'capability-tool-web-fetch.md', 'capability-tool-ocr.md'],
     description: '可替换能力:web_search / web_fetch / ocr 的自述与 provider 注册表;联网工具按空间的设置选 provider,缺凭证直接报错、不换家。DeepSeek 的独立工具 API(/v1/tools/search、/v1/tools/fetch、/v1/tools/ocr)是第一批 provider;ocr 只在当前模型没有视觉能力时挂给模型。',
     settings: { version: 1, scope: 'space', schema: capabilitySettingsSchema },
   },

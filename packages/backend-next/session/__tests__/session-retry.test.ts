@@ -11,6 +11,9 @@ import type { Session } from '../session-commands.js'
 import { messagesOnBranch } from '@onething/contract/session-branch'
 import { modelHistoryOf } from '../session-model-view.js'
 import { buildWorld, turnWithSteering, type World } from './session-world.js'
+import { sessionCoreTexts } from './session-core-texts.js'
+
+const texts = await sessionCoreTexts()
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
@@ -191,7 +194,7 @@ describe('重试', () => {
     const retried = await session.retry(queued.messageId)
     expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
     expect(lastRequestUsers()).toEqual(['一', '!hang', '别处来的'])
-    const history = modelHistoryOf(session.fold(), retried.branchId)
+    const history = modelHistoryOf(session.fold(), retried.branchId, texts)
     expect(history.map((m) => m.id).slice(-2)).toEqual([queued.messageId, retried.runId])
   })
 
@@ -202,7 +205,7 @@ describe('重试', () => {
     expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
     const shapeOf = (m: { role: string; content: readonly { kind: string; text?: string }[] }): string => `${m.role}:${m.content.map((p) => (p.kind === 'text' ? p.text : p.kind)).join('|')}`
     expect(world.fake.requests.at(-1)!.messages.filter((m) => m.role !== 'system').map(shapeOf)).toEqual(['user:开始', 'assistant:先做第一步|tool_use|tool_result', 'user:补充一句'])
-    const idsOn = (branchId: string): string[] => modelHistoryOf(session.fold(), branchId).filter((m) => m.role !== 'system').map((m) => m.id)
+    const idsOn = (branchId: string): string[] => modelHistoryOf(session.fold(), branchId, texts).filter((m) => m.role !== 'system').map((m) => m.id)
     expect(idsOn(retried.branchId)).toEqual([turn.openerId, turn.runId, turn.steerId, retried.runId])
     expect(idsOn(ROOT_BRANCH_ID)).toEqual([turn.openerId, `${turn.runId}#0`, turn.steerId, turn.runId])
   })
@@ -251,7 +254,7 @@ describe('从会话开头开分支(第一条用户消息改了再发)', () => {
     expect(session.fold().branches[branchId]).toEqual({ id: branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, title: '改第一句' })
     expect(ofType(await session.records(), 'branch/created').at(-1)?.data).toEqual({ branchId, parentBranchId: ROOT_BRANCH_ID, fromMessageId: null, title: '改第一句' })
     expect(messagesOnBranch(session.fold(), branchId)).toEqual([])
-    expect(modelHistoryOf(session.fold(), branchId)).toEqual([])
+    expect(modelHistoryOf(session.fold(), branchId, texts)).toEqual([])
 
     await session.send({ text: '改过的第一句', branchId })
     expect((await session.idle(branchId))?.outcome).toBe('completed')
@@ -380,12 +383,12 @@ describe('会话外压一次(给扩展的 compact / history)', () => {
     const branchAnswer = assistantsOf(session).at(-1)!
 
     await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a4.id, summary: '根分支独有的摘要', by: 'ext:probe', reason: 'manual', historySeq: session.fold().lastSeq })
-    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID))).toBe('根分支独有的摘要')
-    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId))).toBeNull()
+    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID, texts))).toBe('根分支独有的摘要')
+    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId, texts))).toBeNull()
 
     await session.compact({ branchId: retried.branchId, throughMessageId: branchAnswer.id, summary: '分支独有的摘要', by: 'ext:probe', reason: 'manual', historySeq: session.fold().lastSeq })
-    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId))).toBe('分支独有的摘要')
-    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID))).toBe('根分支独有的摘要')
+    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId, texts))).toBe('分支独有的摘要')
+    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID, texts))).toBe('根分支独有的摘要')
     await chat(session, '五')
     expect(lastRequestUsers()[0]).toBe('根分支独有的摘要')
 
@@ -394,8 +397,8 @@ describe('会话外压一次(给扩展的 compact / history)', () => {
     const sharedRetry = await shared.retry(usersOf(shared)[2].id)
     await shared.idle(sharedRetry.branchId)
     await shared.compact({ branchId: sharedRetry.branchId, throughMessageId: assistantsOf(shared)[1].id, summary: '共同前缀的摘要', by: 'ext:probe', reason: 'manual', historySeq: shared.fold().lastSeq })
-    expect(summaryOf(modelHistoryOf(shared.fold(), ROOT_BRANCH_ID))).toBe('共同前缀的摘要')
-    expect(summaryOf(modelHistoryOf(shared.fold(), sharedRetry.branchId))).toBe('共同前缀的摘要')
+    expect(summaryOf(modelHistoryOf(shared.fold(), ROOT_BRANCH_ID, texts))).toBe('共同前缀的摘要')
+    expect(summaryOf(modelHistoryOf(shared.fold(), sharedRetry.branchId, texts))).toBe('共同前缀的摘要')
   })
 
   it('落点照取历史时算得对、写账时因为会话有了新动静不合法了:答 COMPACT_STALE「会话刚有新动静,再压一次」、什么都不记;取历史时就不合法的照旧当程序错抛', async () => {
@@ -451,7 +454,7 @@ describe('会话外压一次(给扩展的 compact / history)', () => {
 
     await session.compact({ branchId: retried.branchId, throughMessageId: branchAnswer.id, summary: '分支压到自己的回答', by: 'ext:probe', reason: 'manual', historySeq: session.fold().lastSeq })
     await session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: a3.id, summary: '根分支压在共同前缀上', by: 'ext:probe', reason: 'manual', historySeq: session.fold().lastSeq })
-    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId))).toBe('分支压到自己的回答')
-    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID))).toBe('根分支压在共同前缀上')
+    expect(summaryOf(modelHistoryOf(session.fold(), retried.branchId, texts))).toBe('分支压到自己的回答')
+    expect(summaryOf(modelHistoryOf(session.fold(), ROOT_BRANCH_ID, texts))).toBe('根分支压在共同前缀上')
   })
 })

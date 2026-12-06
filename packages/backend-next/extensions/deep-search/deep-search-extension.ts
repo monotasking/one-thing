@@ -17,7 +17,7 @@ export const deepSearchExtension = defineExtension({
     id: 'deep-search',
     name: '深搜',
     version: '0.0.0',
-    texts: ['deep-search-system.md'],
+    texts: ['deep-search-system.md', 'deep-search-tool.md'],
     description: 'deep_search 工具：跑一轮一次性 run（不建会话），多轮调用 web_search / web_fetch，收集来源与摘录后返回给主模型；工具被限制成这两只，模型取 tool-call 扩展按空间配的那一个。',
   },
   activate(api) {

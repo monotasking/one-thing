@@ -10,8 +10,12 @@ import { SignalBus } from '@onething/backend-next/signal'
 import type { ToolResultData } from '@onething/contract/stages'
 import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-runner.js'
 import type { ToolContext } from '../toolkit-tool.js'
+import { toolResultText } from '../toolkit-tool-words.js'
 import { BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_TIMEOUT_SECONDS, bashTool, readTool } from '../toolkit.js'
 import { BASH_HEAD_BYTES } from '../tools/toolkit-tool-bash-output.js'
+import { coreTexts } from './toolkit-core-texts.js'
+
+const texts = await coreTexts()
 
 let root: string
 let workdir: string
@@ -38,6 +42,7 @@ function context(patch: Partial<ToolContext> = {}): Run {
     sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(root, 'scratch', 's'),
     signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined }, background,
     liveOutput: (text) => { live.push(text) },
+    text: () => { throw new Error('bash 跑的时候不读文字文件') },
     loadTools: () => Promise.reject(new Error('bash 不加载工具')), askPermission: () => Promise.reject(new Error('bash 不在跑到一半时问人')), deliver: () => Promise.reject(new Error('bash 不交文件')),
     ...patch,
   }
@@ -92,7 +97,7 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
     expect(full.endsWith(tail.join('\n'))).toBe(true)
     expect(head.length + omitted + tail.join('\n').length).toBe(full.length)
     expect(tail.join('\n').endsWith('8999\n9000\n[exit 0]')).toBe(true)
-    const page = text(await readTool.run(readTool.parse({ path: path.join(root, 'scratch', 's', 'c1.log'), offset: 9001 }), context().ctx))
+    const page = text(await readTool.run(readTool.parse({ path: path.join(root, 'scratch', 's', 'c1.log'), offset: 9001 }), context({ text: (key, values) => toolResultText(readTool, texts, key, values) }).ctx))
     expect(page).toBe('9001\t[exit 0]\n[第 9001–9001 行,到文件末尾]')
   })
 

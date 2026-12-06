@@ -31,21 +31,14 @@ interface ThreadReadArgs {
   readonly lastTurns: number
 }
 
-const THREAD_REF_DESCRIPTION = '线程的短号(T3)或会话 id'
-
 export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
   readonly id = 'thread_open'
-  readonly description = '在当前项目里开一个线程:项目下的 coding 子会话,工作目录与项目相同,有自己的上下文与工具。instructions 是发给它的第一条消息;开好立刻返回短号与会话 id,不等它跑。它在后台自己干活,状态出现在每轮环境块的 threads 看板里。'
-  readonly usage = [
-    '只能在 project 会话里用。',
-    '线程看不到主聊天:要做什么、做完的标准、要用到的上下文都写进 instructions。',
-    '开完不要等它:结果从看板与 thread_read 来;要补充或改方向用 thread_send。',
-  ].join('\n')
+  readonly textFile = 'threads-tool-thread-open.md'
   readonly inputSchema = {
     type: 'object',
     properties: {
-      title: { type: 'string', description: '线程的标题,一句话说它做什么' },
-      instructions: { type: 'string', description: '发给线程的第一条消息' },
+      title: { type: 'string' },
+      instructions: { type: 'string' },
     },
     required: ['title', 'instructions'],
   }
@@ -78,12 +71,12 @@ export class ThreadOpenTool extends Tool<ThreadOpenArgs> {
 
 export class ThreadSendTool extends Tool<ThreadSendArgs> {
   readonly id = 'thread_send'
-  readonly description = '往本项目的一个线程发一句话:线程正在跑这里发去的一轮就并入那一轮,在跑别处来的一轮就排队、等那一轮结束后处理,空着就开新的一轮。发完立刻返回,不等它回。'
+  readonly textFile = 'threads-tool-thread-send.md'
   readonly inputSchema = {
     type: 'object',
     properties: {
-      thread: { type: 'string', description: THREAD_REF_DESCRIPTION },
-      text: { type: 'string', description: '要说的话' },
+      thread: { type: 'string' },
+      text: { type: 'string' },
     },
     required: ['thread', 'text'],
   }
@@ -116,12 +109,13 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
 
 export class ThreadReadTool extends Tool<ThreadReadArgs> {
   readonly id = 'thread_read'
-  readonly description = `读本项目一个线程最近几轮的原文:第一行是它在看板上的那一行状态,下面与 ${HISTORY_READ_TOOL} 读线程是同一种写法(用户的话、助手的文字、每次工具调用一行加结果的前 200 字,每轮以「[时间] 消息 id」起头);lastTurns 缺省 ${THREAD_READ_DEFAULT_TURNS},最多 ${THREAD_READ_MAX_TURNS}。一次最多约 ${HISTORY_READ_BUDGET_BYTES / 1024}KB,读不完时末尾写着从哪条消息起用 ${HISTORY_READ_TOOL} 接着读。`
+  readonly textFile = 'threads-tool-thread-read.md'
+  readonly textValues = { defaultTurns: THREAD_READ_DEFAULT_TURNS, maxTurns: THREAD_READ_MAX_TURNS, budgetKb: HISTORY_READ_BUDGET_BYTES / 1024 }
   readonly inputSchema = {
     type: 'object',
     properties: {
-      thread: { type: 'string', description: THREAD_REF_DESCRIPTION },
-      lastTurns: { type: 'integer', description: `读最近几轮,缺省 ${THREAD_READ_DEFAULT_TURNS}` },
+      thread: { type: 'string' },
+      lastTurns: { type: 'integer' },
     },
     required: ['thread'],
   }
@@ -153,10 +147,10 @@ export class ThreadReadTool extends Tool<ThreadReadArgs> {
 
 export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
   readonly id = 'thread_done'
-  readonly description = '这个线程的任务做完了:记下完成与摘要,项目的看板会显示这一行。只能在项目的线程里用。'
+  readonly textFile = 'threads-tool-thread-done.md'
   readonly inputSchema = {
     type: 'object',
-    properties: { summary: { type: 'string', description: '做了什么、结果怎样;第一句会出现在看板上,要能单独读懂' } },
+    properties: { summary: { type: 'string' } },
     required: ['summary'],
   }
   readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]
@@ -182,10 +176,10 @@ export class ThreadDoneTool extends Tool<{ readonly summary: string }> {
 
 export class ThreadBlockedTool extends Tool<{ readonly reason: string }> {
   readonly id = 'thread_blocked'
-  readonly description = '这个线程做不下去了:记下卡住与原因(卡在哪、要谁决定什么),项目的看板会显示这一行;有人再发话之前它保持卡住。只能在项目的线程里用。'
+  readonly textFile = 'threads-tool-thread-blocked.md'
   readonly inputSchema = {
     type: 'object',
-    properties: { reason: { type: 'string', description: '卡在哪、要谁决定什么;原样出现在看板上' } },
+    properties: { reason: { type: 'string' } },
     required: ['reason'],
   }
   readonly effects: readonly string[] = [SESSION_WRITE_EFFECT]

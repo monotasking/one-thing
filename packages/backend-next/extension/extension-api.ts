@@ -252,7 +252,7 @@ export interface EnvironmentInvalidation {
 }
 
 export interface ToolRegistrations {
-  register(tool: Tool, origin: string): () => void
+  register(tool: Tool, origin: string, texts: ExtensionTexts | null): () => void
   registerSet(set: ToolSet, origin: string): () => void
   resolve(selection: readonly string[]): ToolSelection
 }
@@ -825,7 +825,7 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     tools: {
       register: (tool) => {
         const collections = wiring.collections()
-        const unregister = collections.tools.register(tool, `ext:${wiring.id}`)
+        const unregister = collections.tools.register(tool, `ext:${wiring.id}`, wiring.texts)
         wiring.onDispose(unregister)
         collections.environment.invalidate()
         return () => {

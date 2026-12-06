@@ -1,3 +1,6 @@
+import { SESSION_ATTACHMENT_TEXT_FILE } from './session-attachment-resolve.js'
+import { SESSION_MODEL_VIEW_TEXT_FILE } from './session-model-view.js'
+
 export { SessionLedger } from './session-ledger.js'
 export type { SessionAppended, SessionLedgerOptions } from './session-ledger.js'
 export { SessionIndex } from './session-index.js'
@@ -14,6 +17,7 @@ export type { RunHandle, RunExecutor, ExecutorUse, RunResult, SetupTurnInput, Tu
 export { ExecutorRegistry, EXECUTOR_LIMIT } from './session-executors.js'
 export { localExecutor } from './session-local-loop.js'
 export { ModelView, composeSystem, modelHistoryOf } from './session-model-view.js'
+export const SESSION_TEXT_FILES: readonly string[] = [SESSION_MODEL_VIEW_TEXT_FILE, SESSION_ATTACHMENT_TEXT_FILE]
 export type { ComposedSystem } from './session-model-view.js'
 export { resolveAttachments } from './session-attachment-resolve.js'
 export type { ResolveIO } from './session-attachment-resolve.js'

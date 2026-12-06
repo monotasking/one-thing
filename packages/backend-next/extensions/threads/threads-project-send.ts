@@ -20,12 +20,12 @@ export interface ForwardedWords {
 
 export class ProjectSendTool extends Tool<ProjectSendArgs> {
   readonly id = PROJECT_SEND_TOOL
-  readonly description = '把这一轮用户的原话(这一轮里用户说的几条消息,按顺序,连同附件)原样转进一个项目的主聊天,项目的回复会自动发回这里。project 写项目的标题或会话 id(环境块 projects: 里列着);note 可不写,写了就在原话后面空一行加「补充:<note>」。发完立刻返回,不等项目回复。'
+  readonly textFile = 'threads-tool-project-send.md'
   readonly inputSchema = {
     type: 'object',
     properties: {
-      project: { type: 'string', description: '项目的标题或会话 id' },
-      note: { type: 'string', description: '要补充给项目的话,可不写' },
+      project: { type: 'string' },
+      note: { type: 'string' },
     },
     required: ['project'],
   }

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { foldAll } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { modelHistoryOf } from '../session-model-view.js'
+import { sessionCoreTexts } from './session-core-texts.js'
+
+const texts = await sessionCoreTexts()
 
 const opened = [
   { seq: 1, time: 1000, type: 'ledger/opened', data: { ledger: 'session', version: 1, id: 's' } },
@@ -14,7 +17,7 @@ const opened = [
 const continued = (seq: number) => ({ seq, time: 2000 + seq, type: 'message/user', data: { id: 'm2', branchId: 'main', content: 'continue', attachments: [], source: 'user' } })
 
 const kindsOfAnswer = (records: readonly unknown[]) =>
-  modelHistoryOf(foldAll('s', records as readonly SealedSessionRecord[]), 'main')
+  modelHistoryOf(foldAll('s', records as readonly SealedSessionRecord[]), 'main', texts)
     .filter((message) => message.role === 'assistant')
     .map((message) => message.content.map((part) => part.kind))
 

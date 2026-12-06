@@ -48,13 +48,13 @@ interface WebSearchArgs {
 
 export class CapabilityWebSearchTool extends Tool<WebSearchArgs> {
   readonly id = 'web_search'
-  readonly description = 'Search the web and return candidate sources (title, URL, snippet). Use web_fetch to read a page in full.'
+  readonly textFile = 'capability-tool-web-search.md'
   readonly inputSchema = {
     type: 'object',
     properties: {
-      query: { type: 'string', description: 'The search query' },
-      count: { type: 'number', description: 'Number of results (1-50, default 10)' },
-      needContent: { type: 'boolean', description: 'Ask the provider to include page content when available' },
+      query: { type: 'string' },
+      count: { type: 'number' },
+      needContent: { type: 'boolean' },
     },
     required: ['query'],
   }
@@ -98,10 +98,10 @@ interface WebFetchArgs {
 
 export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
   readonly id = 'web_fetch'
-  readonly description = 'Fetch one web page and return its readable content as Markdown.'
+  readonly textFile = 'capability-tool-web-fetch.md'
   readonly inputSchema = {
     type: 'object',
-    properties: { url: { type: 'string', description: 'HTTP or HTTPS URL' } },
+    properties: { url: { type: 'string' } },
     required: ['url'],
   }
   readonly effects: readonly string[] = ['net_fetch']
@@ -135,21 +135,17 @@ export class CapabilityWebFetchTool extends Tool<WebFetchArgs> {
  */
 export class CapabilityOcrTool extends FileTool<OcrArgs> {
   readonly id = 'ocr'
-  readonly description = 'Read text from an image or PDF with OCR. Returns page-by-page text. Use this when the current model cannot see images.'
+  readonly textFile = 'capability-tool-ocr.md'
+  readonly textValues = { maxMb: OCR_MAX_BYTES / 1024 / 1024 }
   readonly inputSchema = {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Relative path to the file, or an absolute path' },
+      path: { type: 'string' },
     },
     required: ['path'],
   }
   readonly effects: readonly string[] = ['fs_read', 'net_fetch']
   protected readonly access = 'read'
-  readonly usage = [
-    'path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。',
-    '支持 PDF 与常见图片;返回逐页文本,不返回图片本身。',
-    `单文件上限 ${OCR_MAX_BYTES / 1024 / 1024}MB。`,
-  ].join('\n')
 
   constructor(private readonly deps: CapabilityToolDeps) {
     super()

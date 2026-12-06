@@ -3,14 +3,11 @@ import type { Toolkit } from '../toolkit-runner.js'
 import { Tool, type ToolContext } from '../toolkit-tool.js'
 
 export const LOAD_TOOL_ID = 'tools_load'
+export const LOAD_TOOL_TEXT_FILE = 'toolkit/tools/toolkit-tool-load.md'
 
 export class LoadTool extends Tool<{ names: readonly string[] }> {
   readonly id = LOAD_TOOL_ID
-  readonly description = [
-    '把按需工具的完整定义加进工具面。环境里列着的按需工具只有名字与一句话,要用其中的工具先调这只工具加载它。',
-    'names 写工具 id 或工具集合名,可以一次写几个;集合展开成它里面的全部按需工具。',
-    '加载从下一次请求起生效,之后整个会话一直在,不用再加载。常驻工具本来就在面上,不用加载。',
-  ].join('\n')
+  readonly textFile = LOAD_TOOL_TEXT_FILE
   readonly inputSchema = { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, minItems: 1 } }, required: ['names'] }
   readonly effects: readonly string[] = []
 

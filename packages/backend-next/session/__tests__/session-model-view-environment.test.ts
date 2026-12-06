@@ -4,6 +4,9 @@ import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { TurnBlock } from '@onething/contract/stages'
 import { changedBlocks } from '../session-context-update.js'
 import { lastShownEnvironment, modelHistoryOf } from '../session-model-view.js'
+import { sessionCoreTexts } from './session-core-texts.js'
+
+const texts = await sessionCoreTexts()
 
 const head = [
   { seq: 1, time: 1, type: 'ledger/opened', data: { ledger: 'session', version: 1, id: 's' } },
@@ -14,7 +17,7 @@ const run = (seq: number, runId: string, userMessageId: string, environment: { t
   ({ seq, time: seq, type: 'run/start', data: { runId, branchId: 'main', userMessageId, providerId: 'p', modelId: 'm', environmentHash: 'e', environment } })
 const foldOf = (records: readonly unknown[]) => foldAll('s', [...head, ...records] as readonly SealedSessionRecord[])
 const reminders = (records: readonly unknown[]) =>
-  modelHistoryOf(foldOf(records), 'main').filter((message) => message.role === 'system').map((message) => ({ id: message.id, text: (message.content[0] as { text: string }).text }))
+  modelHistoryOf(foldOf(records), 'main', texts).filter((message) => message.role === 'system').map((message) => ({ id: message.id, text: (message.content[0] as { text: string }).text }))
 
 const workdir = { key: 'workdir', text: '/w' }
 const date = { key: 'date', text: '2026-12-04' }

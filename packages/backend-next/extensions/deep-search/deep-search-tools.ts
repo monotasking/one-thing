@@ -13,11 +13,11 @@ export interface DeepSearchToolDeps {
 
 export class DeepSearchTool extends Tool<DeepSearchArgs> {
   readonly id = 'deep_search'
-  readonly description = '让一个研究子循环多轮调用 web_search / web_fetch 收集证据，返回来源与摘录。它不写最终答案；用于需要多页核验的问题。'
+  readonly textFile = 'deep-search-tool.md'
   readonly inputSchema = {
     type: 'object',
     properties: {
-      question: { type: 'string', description: '要研究的问题；研究循环会自己拆查询、读页面' },
+      question: { type: 'string' },
     },
     required: ['question'],
   }

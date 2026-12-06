@@ -9,6 +9,9 @@ import { historyCompactExtension } from '../../extensions/history-compact/histor
 import { resolveAttachments } from '../session-attachment-resolve.js'
 import { ATTACHMENT_OTHER_TEXT_MAX_BYTES } from '../session-attachments.js'
 import { buildWorld, type World } from './session-world.js'
+import { sessionCoreTexts } from './session-core-texts.js'
+
+const texts = await sessionCoreTexts()
 
 let world: World | null = null
 afterEach(async () => { await world?.dispose(); world = null })
@@ -204,7 +207,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
 
   it('解析步单测:text_blob、reasoning_blob(签名原样带上)与 tool_result_blob 按 hash 读回正文,别的段原样', async () => {
     const blobs = new Map([['h1', Buffer.from('外置的正文')], ['h2', Buffer.from('外置的工具输出')], ['h3', Buffer.from('外置的思考')]])
-    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, reference: null }
+    const io = { readFile: async () => null, readBlob: async (hash: string) => blobs.get(hash) ?? Buffer.alloc(0), inputs: { image: false, document: false }, reference: null, texts }
     const messages: HistoryMessage[] = [
       { id: 'u', role: 'user', content: [{ kind: 'text_blob', ref: { hash: 'h1', bytes: 15 } }] },
       { id: 'a', role: 'assistant', content: [{ kind: 'reasoning_blob', ref: { hash: 'h3', bytes: 15 }, signature: 'sig' }, { kind: 'tool_use', id: 't', name: 'read', input: {} }, { kind: 'tool_result_blob', toolUseId: 't', ref: { hash: 'h2', bytes: 21 }, isError: false }, { kind: 'text', text: '好' }] },
@@ -229,7 +232,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
   })
 
   it('解析步单测:助手产的 image_ref 按 hash 读回 blob,变成 image 字节段(mime 取 ref 的,名字是 hash);ref 没写 mime 时是 application/octet-stream', async () => {
-    const io = { readFile: async () => null, readBlob: async (hash: string) => (hash === 'png' ? PNG : Buffer.from('raw')), inputs: { image: false, document: false }, reference: null }
+    const io = { readFile: async () => null, readBlob: async (hash: string) => (hash === 'png' ? PNG : Buffer.from('raw')), inputs: { image: false, document: false }, reference: null, texts }
     const messages: HistoryMessage[] = [
       { id: 'a', role: 'assistant', content: [{ kind: 'text', text: '画好了' }, { kind: 'image_ref', ref: { hash: 'png', bytes: PNG.length, mime: 'image/png' } }, { kind: 'image_ref', ref: { hash: 'raw', bytes: 3 } }] },
     ]

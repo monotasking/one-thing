@@ -3,7 +3,7 @@ import path from 'node:path'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
-import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, extensionRoutes, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, defaultTextsRoot, extensionRoutes, loadTexts, nodeFileAccess, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes } from '@onething/backend-next/job'
@@ -12,7 +12,7 @@ import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type Permi
 import { Picker } from '@onething/backend-next/pick'
 import { BackgroundCommands, Processes, backgroundRoutes } from '@onething/backend-next/process'
 import { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelCalls, ModelThinking, ProviderRegistry, modelsRoutes, type ModelSettings } from '@onething/backend-next/provider-call'
-import { ExecutorRegistry, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
+import { ExecutorRegistry, SESSION_TEXT_FILES, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
 import { settingsContract } from '@onething/contract/settings'
 import { modelsContract } from '@onething/contract/models'
@@ -26,7 +26,7 @@ import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Spaces, spaceRoutes } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
-import { CORE_TOOLS, DELIVER_TOOLS, Toolkit } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, Toolkit } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
@@ -126,8 +126,9 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
   const background = new BackgroundCommands({ clock, log: log.child('background'), signals })
+  const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
   const toolkit = new Toolkit({
-    coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: host, permissions, log: log.child('toolkit'), clock, signals,
+    coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
     scratchRoot: options.toolScratchRoot ?? path.join(os.tmpdir(), 'onething'), processGroups: { track: (pgid) => processes.trackGroup(pgid) }, background,
   })
   const executors = new ExecutorRegistry([localExecutor])
@@ -145,7 +146,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
   const sessions = await Sessions.open(storage, {
     spaces,
-    stages: host, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
+    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
@@ -171,6 +172,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   }))
   backend.own(background.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
   backend.own(settings.onChange(MODEL_SETTINGS_ID, () => { sessions.invalidate() }))
+  backend.own(() => coreTexts.dispose())
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
   backend.own(() => logins.dispose())

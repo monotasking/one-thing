@@ -194,7 +194,8 @@ export const BACKEND_NEXT_ENTRY = 'packages/backend-next/backend-standalone-main
 export const BACKEND_NEXT_NAME = 'backend-next'
 const BACKEND_NEXT_PARSER_MODULE = 'packages/backend-next/toolkit/tools/toolkit-tool-bash-grammar.ts'
 const BACKEND_NEXT_TEXTS_MODULE = 'packages/backend-next/extension/extension-texts.ts'
-const BACKEND_NEXT_EXTENSIONS_DIR = 'packages/backend-next/extensions'
+const BACKEND_NEXT_DIR = 'packages/backend-next'
+const BACKEND_NEXT_TEXTS_SKIPPED_DIRS = new Set(['__tests__', '__fixtures__', 'node_modules'])
 
 export function backendNextEsbuildOptions({ outdir, repoRoot: root }) {
   return shellEsbuildOptions({
@@ -218,18 +219,23 @@ export async function copyBackendNextAssets({ outdir, repoRoot: root }) {
   const { BUNDLED_TEXTS_DIR } = await tsImport(pathToFileURL(path.join(root, BACKEND_NEXT_TEXTS_MODULE)).href, import.meta.url)
   const textsOut = path.join(outdir, BUNDLED_TEXTS_DIR)
   await rm(textsOut, { recursive: true, force: true })
-  const extensionsDir = path.join(root, BACKEND_NEXT_EXTENSIONS_DIR)
-  for (const entry of await readdir(extensionsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    const texts = (await readdir(path.join(extensionsDir, entry.name))).filter(name => name.endsWith('.md'))
-    if (texts.length === 0) continue
-    await mkdir(path.join(textsOut, 'extensions', entry.name), { recursive: true })
-    for (const name of texts) {
-      await copyFile(path.join(extensionsDir, entry.name, name), path.join(textsOut, 'extensions', entry.name, name))
-      copied.push(path.posix.join(BUNDLED_TEXTS_DIR, 'extensions', entry.name, name))
-    }
+  const backendNextDir = path.join(root, BACKEND_NEXT_DIR)
+  for (const relative of await backendNextTexts(backendNextDir, '')) {
+    await mkdir(path.join(textsOut, path.dirname(relative)), { recursive: true })
+    await copyFile(path.join(backendNextDir, relative), path.join(textsOut, relative))
+    copied.push(path.posix.join(BUNDLED_TEXTS_DIR, relative.split(path.sep).join('/')))
   }
   return copied
+}
+
+async function backendNextTexts(base, relative) {
+  const found = []
+  for (const entry of await readdir(path.join(base, relative), { withFileTypes: true })) {
+    const child = path.join(relative, entry.name)
+    if (entry.isDirectory() && !BACKEND_NEXT_TEXTS_SKIPPED_DIRS.has(entry.name)) found.push(...await backendNextTexts(base, child))
+    else if (entry.isFile() && entry.name.endsWith('.md')) found.push(child)
+  }
+  return found
 }
 
 if (invokedDirectly) {

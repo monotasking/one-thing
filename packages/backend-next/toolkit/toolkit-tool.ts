@@ -1,6 +1,7 @@
 import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
-import type { ToolResultData, ToolSpec } from '@onething/contract/stages'
+import type { ToolResultData } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
+import type { TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { BackgroundLaunch, BackgroundStarted } from '@onething/backend-next/process'
 import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
@@ -29,6 +30,7 @@ export interface ToolContext {
   readonly processGroups: { track(pgid: number): () => void }
   readonly background: { start(launch: BackgroundLaunch): BackgroundStarted }
   liveOutput(text: string): void
+  text(key: string, values?: TextValues): string
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>
   deliver(request: DeliveryRequest): Promise<NoticeAttachment>
@@ -59,7 +61,9 @@ export const NO_WORKDIR_REFUSAL = '这个会话没有工作目录,工具不能�
 
 export abstract class Tool<Args = unknown> {
   abstract readonly id: string
-  abstract readonly description: string
+  readonly description: string | null = null
+  readonly textFile: string | null = null
+  readonly textValues: TextValues = {}
   abstract readonly inputSchema: Record<string, unknown>
   abstract readonly effects: readonly string[]
   readonly tier: 'resident' | 'on-demand' = 'resident'
@@ -86,10 +90,6 @@ export abstract class Tool<Args = unknown> {
 
   askTitle(_args: Args, rawArgs: unknown): string {
     return `${this.id} ${clipped(JSON.stringify(rawArgs))}`
-  }
-
-  spec(): Omit<ToolSpec, 'origin'> {
-    return { name: this.id, description: this.description, inputSchema: this.inputSchema }
   }
 
   protected requireString(args: unknown, field: string): string {

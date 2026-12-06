@@ -8,7 +8,7 @@ import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type Folded
 import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
-import type { ExtensionHost } from '@onething/backend-next/extension'
+import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onething/backend-next/permission'
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
@@ -87,6 +87,7 @@ export class SessionBusyError extends Error {
 
 export interface SessionDeps {
   readonly stages: ExtensionHost
+  readonly texts: ExtensionTexts
   readonly models: ModelCalls
   readonly toolkit: Toolkit
   readonly permissions: PermissionDesk
@@ -459,7 +460,7 @@ export class Session {
     const fold = this.state
     const environment = this.environment()
     const inputs = attachmentInputsOf(this.deps.models.info(environment.spaceId, environment.providerId, environment.modelId))
-    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId), resolveIoOf(environment, this.ledger.blobs, inputs)), seq: fold.lastSeq }
+    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId, this.deps.texts), resolveIoOf(environment, this.ledger.blobs, inputs, this.deps.texts)), seq: fold.lastSeq }
   }
 
   compact(input: CompactionInput): Promise<void> {
@@ -559,7 +560,7 @@ export class Session {
       throw new RunRejectedError(place.runId, by, reason)
     }
     const run = new Run({
-      setup, environment, recorder, stages: this.deps.stages, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
+      setup, environment, recorder, stages: this.deps.stages, texts: this.deps.texts, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
       origin: place.origin, notices: this.deps.notices, fileNoticeTargets: fileNoticeTargetsOf(place.origin, this.state.meta.parentSessionId), yolo: () => this.yolo(), thinking: this.deps.thinking,
       release: (end, result, read) => this.finish(place, result, end, read),

@@ -4,7 +4,7 @@ import type { ToolCatalogItem } from '@onething/contract/session'
 import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
-import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import type { ExtensionHost, ExtensionTexts, StageContext, TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
 import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
@@ -14,11 +14,12 @@ import { TOOL_OUTPUT_SIGNAL } from './toolkit-live-output.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
+import { toolResultText, toolSpec, toolWords } from './toolkit-tool-words.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
 
 export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
 
-const RUN_ABORTED_TEXT = '这一轮已中止,没有执行'
+export const TOOLKIT_RUNNER_TEXT_FILE = 'toolkit/toolkit-runner.md'
 
 export interface ToolCallInput {
   readonly id: string
@@ -54,9 +55,16 @@ export interface ToolRunOutcome {
   readonly decision: PermissionDecision | null
 }
 
+interface RegisteredTool {
+  readonly tool: Tool
+  readonly origin: string
+  readonly texts: ExtensionTexts | null
+}
+
 interface PreparedCall {
   readonly call: ToolCallInput
   readonly tool: Tool
+  readonly texts: ExtensionTexts | null
   readonly args: unknown
   readonly footprint: ToolFootprint
 }
@@ -64,6 +72,7 @@ interface PreparedCall {
 export interface ToolkitOptions {
   readonly coreTools: readonly Tool[]
   readonly deliverTools: readonly Tool[]
+  readonly texts: ExtensionTexts
   readonly stages: ExtensionHost
   readonly permissions: PermissionDesk
   readonly log: Logger
@@ -75,24 +84,24 @@ export interface ToolkitOptions {
 }
 
 export class Toolkit {
-  private readonly tools = new Map<string, { readonly tool: Tool; readonly origin: string }>()
+  private readonly tools = new Map<string, RegisteredTool>()
   private readonly sets = new Map<string, { readonly set: ToolSet; readonly origin: string }>()
   private readonly loader: LoadTool
 
   constructor(private readonly options: ToolkitOptions) {
-    for (const tool of options.coreTools) this.register(tool, 'core')
+    for (const tool of options.coreTools) this.register(tool, 'core', options.texts)
     this.registerSet({ id: 'local', members: options.coreTools.map((tool) => tool.id) }, 'core')
-    for (const tool of options.deliverTools) this.register(tool, 'core')
+    for (const tool of options.deliverTools) this.register(tool, 'core', options.texts)
     this.registerSet({ id: 'deliver', members: options.deliverTools.map((tool) => tool.id) }, 'core')
     this.loader = new LoadTool(this)
-    this.register(this.loader, 'core')
+    this.register(this.loader, 'core', options.texts)
   }
 
-  register(tool: Tool, origin: string): () => void {
+  register(tool: Tool, origin: string, texts: ExtensionTexts | null): () => void {
     if (this.tools.has(tool.id)) throw new Error(`工具 id 重复:${tool.id}`)
     if (this.sets.has(tool.id)) throw new Error(`工具 id 与已登记的工具集合重名:${tool.id}(工具与集合共用一个名字空间)`)
-    if (tool.tier === 'on-demand' && tool.usage !== undefined) throw new Error(`按需工具不许带用法段:${tool.id}(tier: on-demand 的工具用法写进 description;用法段进系统提示,加载一次就变一次)`)
-    this.tools.set(tool.id, { tool, origin })
+    if (tool.tier === 'on-demand' && toolWords(tool, texts).usage !== undefined) throw new Error(`按需工具不许带用法段:${tool.id}(tier: on-demand 的工具用法写进 description;用法段进系统提示,加载一次就变一次)`)
+    this.tools.set(tool.id, { tool, origin, texts })
     return () => { if (this.tools.get(tool.id)?.tool === tool) this.tools.delete(tool.id) }
   }
 
@@ -146,7 +155,7 @@ export class Toolkit {
         onSurface: ids.length > 0 && ids.every((id) => on.has(id)), loaded: named.has(name) || (onDemand.length > 0 && onDemand.every((id) => loadedIds.has(id))),
       }
     }
-    const tools = this.sorted().map(({ tool, origin }) => item(tool.id, 'tool', tool.spec().description, origin, []))
+    const tools = this.sorted().map(({ tool, origin, texts }) => item(tool.id, 'tool', toolWords(tool, texts).description, origin, []))
     const sets = [...this.sets.values()].map(({ set, origin }) => item(set.id, 'set', '', origin, this.resolve([set.id]).tools)).filter((entry) => entry.tier === 'on-demand')
     return { loadable: on.has(this.loader.id), items: [...tools, ...sets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }
   }
@@ -155,15 +164,18 @@ export class Toolkit {
     const wanted = ids === undefined ? null : new Set(ids)
     return this.sorted()
       .filter(({ tool }) => wanted === null || wanted.has(tool.id))
-      .map(({ tool, origin }) => ({ ...tool.spec(), origin }))
+      .map(({ tool, origin, texts }) => ({ ...toolSpec(tool, texts), origin }))
   }
 
   usage(ids: readonly string[]): readonly { id: string; usage: string }[] {
     const wanted = new Set(ids)
-    return this.sorted().flatMap(({ tool }) => (wanted.has(tool.id) && tool.usage !== undefined ? [{ id: tool.id, usage: tool.usage }] : []))
+    return this.sorted().flatMap(({ tool, texts }) => {
+      const usage = wanted.has(tool.id) ? toolWords(tool, texts).usage : undefined
+      return usage === undefined ? [] : [{ id: tool.id, usage }]
+    })
   }
 
-  private sorted(): Array<{ readonly tool: Tool; readonly origin: string }> {
+  private sorted(): RegisteredTool[] {
     return [...this.tools.values()].sort((a, b) => (a.tool.id < b.tool.id ? -1 : a.tool.id > b.tool.id ? 1 : 0))
   }
 
@@ -183,13 +195,14 @@ export class Toolkit {
     const ready: PreparedCall[] = []
     for (const call of calls) {
       await recorder.toolCall(call)
-      const tool = this.tools.get(call.toolId)?.tool
-      if (!tool) {
-        await this.finish(recorder, call, { text: `没有这个工具:${call.toolId}` }, false, null)
+      const registered = this.tools.get(call.toolId)
+      if (registered === undefined) {
+        await this.finish(recorder, call, { text: this.phrase('not-found', { tool: call.toolId }) }, false, null)
         continue
       }
+      const { tool, texts } = registered
       if (!context.tools.includes(call.toolId)) {
-        await this.finish(recorder, call, { text: `工具 ${call.toolId} 不在本会话的工具面上` }, false, null)
+        await this.finish(recorder, call, { text: this.phrase('not-on-surface', { tool: call.toolId }) }, false, null)
         continue
       }
       const refusal = tool.refusal(context.workdir)
@@ -206,13 +219,13 @@ export class Toolkit {
         await this.finish(recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
-      ready.push({ call, tool, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
+      ready.push({ call, tool, texts, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
     }
     const reviewed = await Promise.all(ready.map(async (item) => {
       const before: ToolCallBefore = { runId: context.runId, id: item.call.id, toolId: item.call.toolId, args: item.call.args, veto: null }
       const outcome = await this.options.stages.transform('toolCall.before', before, context.stageContext)
       if (outcome.veto === null) return item
-      await this.finish(recorder, item.call, { text: `工具调用被 ${outcome.veto.by} 否决:${outcome.veto.reason}` }, false, 'deny')
+      await this.finish(recorder, item.call, { text: this.phrase('vetoed', { by: outcome.veto.by, reason: outcome.veto.reason }) }, false, 'deny')
       return null
     }))
     return reviewed.filter((item): item is PreparedCall => item !== null)
@@ -221,7 +234,7 @@ export class Toolkit {
   private async execute(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder): Promise<void> {
     const { call, tool, args } = item
     if (context.signal.aborted) {
-      await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, null)
+      await this.finish(recorder, call, { text: this.phrase('aborted') }, false, null)
       return
     }
     const question = await this.question(item, context, table)
@@ -234,11 +247,11 @@ export class Toolkit {
       context.signal,
     )
     if (permission.by === 'aborted') {
-      await this.finish(recorder, call, { text: RUN_ABORTED_TEXT }, false, 'deny')
+      await this.finish(recorder, call, { text: this.phrase('aborted') }, false, 'deny')
       return
     }
     if (permission.decision === 'deny') {
-      await this.finish(recorder, call, { text: `用户没有放行(${permission.by})` }, false, 'deny')
+      await this.finish(recorder, call, { text: this.phrase('denied', { by: permission.by }) }, false, 'deny')
       return
     }
     if (permission.always === true && always !== null) await this.remember(item, always)
@@ -248,7 +261,7 @@ export class Toolkit {
     try {
       result = await runInToolCall({ sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder, live)))
     } catch (err) {
-      result = { text: `工具执行失败:${err instanceof Error ? err.message : String(err)}` }
+      result = { text: this.phrase('failed', { error: err instanceof Error ? err.message : String(err) }) }
       ok = false
     } finally {
       live.flush()
@@ -290,13 +303,14 @@ export class Toolkit {
   }
 
   private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, live: SignalBatch<object>): ToolContext {
-    const { call, tool } = item
+    const { call, tool, texts } = item
     let questions = 0
     return {
       sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
       scratchDir: this.scratchDirOf(context.sessionId), signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups, background: this.options.background,
       liveOutput: (text) => { live.write(text) },
+      text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {
         const attachment = await deliverableFile(context, request.path)
@@ -341,6 +355,10 @@ export class Toolkit {
     if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return result
     await recorder.toolOutput(callId, result.text)
     const head = Buffer.from(result.text, 'utf8').subarray(0, TOOL_RESULT_INLINE_LIMIT_BYTES).toString('utf8').replace(/\uFFFD+$/, '')
-    return { text: `${head}\n[输出共 ${bytes} 字节,这里只有前 ${TOOL_RESULT_INLINE_LIMIT_BYTES / 1024}KB;要全文把输出重定向进文件再用 read 分页读]`, fullBytes: bytes }
+    return { text: `${head}\n${this.phrase('truncated', { bytes, limitKb: TOOL_RESULT_INLINE_LIMIT_BYTES / 1024 })}`, fullBytes: bytes }
+  }
+
+  private phrase(key: string, values?: TextValues): string {
+    return this.options.texts.section(TOOLKIT_RUNNER_TEXT_FILE, key, values)
   }
 }

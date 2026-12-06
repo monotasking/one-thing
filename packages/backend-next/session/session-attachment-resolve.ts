@@ -3,17 +3,21 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { Attachment, Ref } from '@onething/contract/shapes'
 import type { HistoryMessage, HistoryPart, ModelContentPart, ModelMessage, SessionEnvironment } from '@onething/contract/stages'
+import type { ExtensionTexts } from '@onething/backend-next/extension'
 import type { BlobStore } from '@onething/backend-next/storage'
 import { insideWorkdir } from '@onething/backend-next/toolkit'
 import { ATTACHMENT_OTHER_TEXT_MAX_BYTES, attachmentKindOf, type AttachmentInputs, type AttachmentKind } from './session-attachments.js'
 
 const UNKNOWN_MIME = 'application/octet-stream'
 
+export const SESSION_ATTACHMENT_TEXT_FILE = 'session/session-attachment-resolve.md'
+
 export interface ResolveIO {
   readFile(path: string): Promise<Buffer | null>
   readBlob(hash: string): Promise<Buffer>
   readonly inputs: AttachmentInputs
   readonly reference: AttachmentReference | null
+  readonly texts: ExtensionTexts
 }
 
 export interface AttachmentReference {
@@ -21,12 +25,13 @@ export interface AttachmentReference {
   readonly canRead: boolean
 }
 
-export function resolveIoOf(environment: SessionEnvironment, blobs: Pick<BlobStore, 'get'>, inputs: AttachmentInputs): ResolveIO {
+export function resolveIoOf(environment: SessionEnvironment, blobs: Pick<BlobStore, 'get'>, inputs: AttachmentInputs, texts: ExtensionTexts): ResolveIO {
   return {
     readFile: (file) => fs.readFile(file).catch(() => null),
     readBlob: (hash) => blobs.get(hash),
     inputs,
     reference: { workdir: environment.workdir, canRead: environment.tools.includes('read') },
+    texts,
   }
 }
 
@@ -73,15 +78,16 @@ async function resolveAttachment(attachment: Attachment, io: ResolveIO): Promise
   const kind = attachmentKindOf(attachment.mime)
   const referencedPath = kind === 'text' ? referencePathOf(attachment.path, io.reference) : null
   if (referencedPath !== null) return [textPart(`<attachment path="${attributeValue(referencedPath)}" mime="${attributeValue(attachment.mime)}" />\n`)]
-  if (kind === 'image' && !io.inputs.image) return [textPart(`[图片 ${attachment.name},这个模型看不了]\n`)]
-  if (kind === 'document' && !io.inputs.document) return [textPart(`[文件 ${attachment.name},这个模型看不了]\n`)]
+  const placeholder = (key: string): ModelContentPart => textPart(`${io.texts.section(SESSION_ATTACHMENT_TEXT_FILE, key, { name: attachment.name })}\n`)
+  if (kind === 'image' && !io.inputs.image) return [placeholder('image-unsupported')]
+  if (kind === 'document' && !io.inputs.document) return [placeholder('document-unsupported')]
   const bytes = await io.readFile(attachment.path)
-  if (bytes === null) return [textPart(`[附件 ${attachment.name} 已不存在]\n`)]
+  if (bytes === null) return [placeholder('missing')]
   const video = kind === null ? videoLinkOf(attachment) : null
   if (video !== null) return [textPart(video)]
   const body = kind === null ? otherBodyOf(attachment, bytes) : bodyOf(kind, attachment, bytes)
   if (createHash('sha256').update(bytes).digest('hex') === attachment.sha256) return [body]
-  return [textPart(`[附件 ${attachment.name} 在发送后被改过,以下是当前内容]\n`), body]
+  return [placeholder('changed'), body]
 }
 
 function bodyOf(kind: AttachmentKind, attachment: Attachment, bytes: Buffer): ModelContentPart {

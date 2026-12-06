@@ -11,6 +11,10 @@ import { Tool, ToolArgsError, type ToolContext } from '../toolkit-tool.js'
 import { LoadTool } from '../tools/toolkit-tool-load.js'
 import * as toolkitEntry from '../toolkit.js'
 import { CORE_TOOLS, DELIVER_TOOLS } from '../toolkit.js'
+import { toolResultText } from '../toolkit-tool-words.js'
+import { coreTexts } from './toolkit-core-texts.js'
+
+const texts = await coreTexts()
 
 class StubTool extends Tool {
   readonly description = '占位'
@@ -22,7 +26,7 @@ class StubTool extends Tool {
 }
 
 const toolkit = () => new Toolkit({
-  coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
+  coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
   permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) } }), log: noopLogger, clock: systemClock,
   signals: new SignalBus(), scratchRoot: '/scratch-unused', processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
 })
@@ -51,12 +55,12 @@ describe('工具集合', () => {
     expect(() => kit.registerSet({ id: 'bash', members: [] }, 'ext:x')).toThrow(/工具集合 id 与已登记的工具重名:bash/)
     expect(() => kit.registerSet({ id: 'local', members: [] }, 'ext:x')).toThrow(/工具集合 id 重复:local/)
     const unregister = kit.registerSet({ id: 'web-kit', members: ['web'] }, 'ext:x')
-    expect(() => kit.register(new StubTool('web-kit'), 'ext:y')).toThrow(/工具 id 与已登记的工具集合重名:web-kit/)
+    expect(() => kit.register(new StubTool('web-kit'), 'ext:y', null)).toThrow(/工具 id 与已登记的工具集合重名:web-kit/)
     expect(() => kit.registerSet({ id: 'web-kit', members: [] }, 'ext:y')).toThrow(/工具集合 id 重复:web-kit/)
     expect(kit.resolve(['web-kit'])).toEqual({ tools: [], unknown: ['web'] })
     unregister()
     expect(kit.resolve(['web-kit'])).toEqual({ tools: [], unknown: ['web-kit'] })
-    expect(() => kit.register(new StubTool('web-kit'), 'ext:y')).not.toThrow()
+    expect(() => kit.register(new StubTool('web-kit'), 'ext:y', null)).not.toThrow()
   })
 
   it('核心登记了 local = 核心三只工具、deliver = send_file 一只(不在 local 里),经 resolve 展开按 id 排序;展开只经 Toolkit.resolve,入口不交 resolveSelection', () => {
@@ -68,8 +72,8 @@ describe('工具集合', () => {
 
   it('residentIds 是全部常驻工具(不含 on-demand,含 tools_load)按 id 排序;surface 不论登记顺序都按 id 排序', () => {
     const kit = toolkit()
-    kit.register(new StubTool('zeta'), 'ext:x')
-    kit.register(new StubTool('alpha', 'on-demand'), 'ext:x')
+    kit.register(new StubTool('zeta'), 'ext:x', null)
+    kit.register(new StubTool('alpha', 'on-demand'), 'ext:x', null)
     expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write', 'zeta'])
     expect(kit.surface().map((spec) => spec.name)).toEqual(['alpha', 'bash', 'read', 'send_file', 'tools_load', 'write', 'zeta'])
     expect(kit.surface(['zeta', 'write', 'alpha']).map((spec) => `${spec.origin}:${spec.name}`)).toEqual(['ext:x:alpha', 'core:write', 'ext:x:zeta'])
@@ -83,7 +87,7 @@ describe('工具集合', () => {
     expect(kit.resolve(['tools_load', 'read'])).toEqual({ tools: ['read', 'tools_load'], unknown: [] })
     expect(kit.residentIds()).toEqual(['bash', 'read', 'send_file', 'tools_load', 'write'])
     expect(kit.withLoaded(['read', 'tools_load'], [])).toEqual({ tools: ['read'], unknown: [] })
-    const unregister = kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools')
+    const unregister = kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools', null)
     kit.registerSet({ id: 'probe', members: ['probe_a', 'read'] }, 'ext:probe-tools')
     expect(kit.withLoaded(['read', 'tools_load'], [])).toEqual({ tools: ['read', 'tools_load'], unknown: [] })
     expect(kit.withLoaded(['tools_load', 'read'], ['probe', 'ghost'])).toEqual({ tools: ['probe_a', 'read', 'tools_load'], unknown: ['ghost'] })
@@ -96,7 +100,7 @@ describe('工具集合', () => {
 
   it('tools_load 的参数:不存在的名字答「没有叫 X 的工具或工具集合」,常驻的答「X 已在面上」,一个不对整条拒;合格的去重保序;run 经 ctx.loadTools 落,答已加载与何时可用', async () => {
     const kit = toolkit()
-    kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools')
+    kit.register(new StubTool('probe_a', 'on-demand'), 'ext:probe-tools', null)
     kit.registerSet({ id: 'probe', members: ['probe_a'] }, 'ext:probe-tools')
     const load = new LoadTool(kit)
     expect(load.tier).toBe('resident')
@@ -108,7 +112,7 @@ describe('工具集合', () => {
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
       sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, scratchDir: '/scratch-unused/s', signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-      background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => { throw new Error('tools_load 没有实时输出') }, loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
+      background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => { throw new Error('tools_load 没有实时输出') }, text: (key, values) => toolResultText(load, texts, key, values), loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })
     expect(loaded).toEqual([['probe', 'probe_a']])

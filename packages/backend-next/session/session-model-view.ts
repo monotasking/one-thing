@@ -3,10 +3,12 @@ import type { Inline, Ref } from '@onething/contract/shapes'
 import { branchTimeline, compactionOn, onBranchChain, throughIndex, type TimelineEntry, type TimelineUser } from '@onething/contract/session-branch'
 import type { FoldedAssistantMessage, FoldedNotice, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
-import type { ExtensionHost, StageContext } from '@onething/backend-next/extension'
+import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
 import { renderSystemReminder } from './session-context-update.js'
 import type { RunRecorder } from './session-recorder.js'
+
+export const SESSION_MODEL_VIEW_TEXT_FILE = 'session/session-model-view.md'
 
 export interface ComposedSystem {
   readonly system: string
@@ -37,7 +39,7 @@ export class ModelView {
     const { setup, recorder, context } = this.options
     const fold = this.options.fold()
     recorder.markRead(fold.lastSeq)
-    const base: View = { runId: setup.runId, messages: await resolveAttachments(modelHistoryOf(fold, setup.branchId), this.options.io), hide: appendable(), replace: {}, compact: null }
+    const base: View = { runId: setup.runId, messages: await resolveAttachments(modelHistoryOf(fold, setup.branchId, this.options.io.texts), this.options.io), hide: appendable(), replace: {}, compact: null }
     const writers = new Map<string, string>()
     const view = await this.options.stages.transform('view', base, {
       ...context,
@@ -54,7 +56,7 @@ export class ModelView {
       await recorder.append({ type: 'session/compacted', data: { throughMessageId: view.compact.throughMessageId, summary: view.compact.summary, by: `ext:${by}` } })
       const reread = this.options.fold()
       recorder.markRead(reread.lastSeq)
-      messages = await resolveAttachments(modelHistoryOf(reread, setup.branchId), this.options.io)
+      messages = await resolveAttachments(modelHistoryOf(reread, setup.branchId, this.options.io.texts), this.options.io)
     }
     const hidden = new Set(view.hide)
     return messages
@@ -100,7 +102,7 @@ export function lastShownEnvironment(fold: FoldedSession, branchId: string): rea
   return latest === undefined ? null : (shown.get(latest.message.id)?.environmentTurn ?? null)
 }
 
-export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMessage[] {
+export function modelHistoryOf(fold: FoldedSession, branchId: string, texts: ExtensionTexts): HistoryMessage[] {
   const compacted = applyCompaction(branchTimeline(fold, branchId), fold)
   const notices = fold.notices.filter(onBranchChain(fold, branchId)).filter((notice) => notice.seq > compacted.afterSeq)
   const shown = environmentShownBefore(compacted.entries)
@@ -108,7 +110,7 @@ export function modelHistoryOf(fold: FoldedSession, branchId: string): HistoryMe
   let shownNotices = 0
   const showNoticesBefore = (at: number): void => {
     while (shownNotices < notices.length && notices[shownNotices].seq < at) {
-      out.push(noticeHistoryMessage(notices[shownNotices]))
+      out.push(noticeHistoryMessage(notices[shownNotices], texts))
       shownNotices += 1
     }
   }
@@ -141,9 +143,9 @@ function piecesOf(entries: readonly TimelineEntry[]): Piece[] {
   return groups.map((group, index) => ('user' in group ? group : { answer: assistantHistoryMessage(lastOf.get(group.run.id) === index ? group.run.id : `${group.run.id}#${group.from}`, group.parts) }))
 }
 
-function noticeHistoryMessage(notice: FoldedNotice): HistoryMessage {
-  const lines = [`【来自 ${notice.from.title ?? notice.from.sessionId}】`, notice.text]
-  if (notice.attachments.length > 0) lines.push(`附件:${notice.attachments.map((attachment) => attachment.name).join('、')}`)
+function noticeHistoryMessage(notice: FoldedNotice, texts: ExtensionTexts): HistoryMessage {
+  const lines = [texts.section(SESSION_MODEL_VIEW_TEXT_FILE, 'notice-from', { from: notice.from.title ?? notice.from.sessionId }), notice.text]
+  if (notice.attachments.length > 0) lines.push(texts.section(SESSION_MODEL_VIEW_TEXT_FILE, 'notice-attachments', { names: notice.attachments.map((attachment) => attachment.name).join('、') }))
   return { id: notice.id, role: 'assistant', content: [{ kind: 'text', text: lines.join('\n') }] }
 }
 

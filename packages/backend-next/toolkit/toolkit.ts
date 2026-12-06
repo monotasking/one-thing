@@ -1,4 +1,6 @@
+import { TOOLKIT_RUNNER_TEXT_FILE } from './toolkit-runner.js'
 import { bashTool } from './tools/toolkit-tool-bash.js'
+import { LOAD_TOOL_TEXT_FILE } from './tools/toolkit-tool-load.js'
 import { readTool } from './tools/toolkit-tool-read.js'
 import { sendFileTool } from './tools/toolkit-tool-send-file.js'
 import { writeTool } from './tools/toolkit-tool-write.js'
@@ -22,3 +24,8 @@ export { currentToolCall, outsideToolCall } from './toolkit-call-scope.js'
 export { LOAD_TOOL_ID } from './tools/toolkit-tool-load.js'
 export const CORE_TOOLS = [readTool, writeTool, bashTool] as const
 export const DELIVER_TOOLS = [sendFileTool] as const
+export const TOOLKIT_TEXT_FILES: readonly string[] = [
+  TOOLKIT_RUNNER_TEXT_FILE,
+  LOAD_TOOL_TEXT_FILE,
+  ...[...CORE_TOOLS, ...DELIVER_TOOLS].flatMap((tool) => (tool.textFile === null ? [] : [tool.textFile])),
+]

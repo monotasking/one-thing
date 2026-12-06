@@ -16,7 +16,7 @@ import { agentKindOf, selectAgent } from '../agent-selection.js'
 import { migrateAgentSettings } from '../agent-settings.js'
 
 const builtinTextFile = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').trimEnd()
-const BUILTIN_AGENTS = builtinAgents({ get: builtinTextFile })
+const BUILTIN_AGENTS = builtinAgents({ get: builtinTextFile, section: () => { throw new Error('内置 agent 不读分节') }, sectionKeys: () => [] })
 const CHAT_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.chat)
 const CODING_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.coding)
 const PROJECT_INSTRUCTIONS = builtinTextFile(BUILTIN_AGENT_TEXTS.project)

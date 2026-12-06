@@ -146,7 +146,7 @@ describe('终端扩展(U47 A-4)', () => {
     const ctx: ToolContext = {
       sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(root, 'scratch', 's'),
       signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-      background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined,
+      background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined, text: () => { throw new Error('bash 跑的时候不读文字文件') },
       loadTools: () => Promise.reject(new Error('不加载工具')), askPermission: () => Promise.reject(new Error('不问人')), deliver: () => Promise.reject(new Error('不交文件')),
     }
     const result = await bashTool.run(bashTool.parse({ command: 'echo "[$PAGER][$GIT_PAGER]"' }), ctx)
