@@ -62,28 +62,39 @@ export function summaryOf(capture: ApiSpyCapture): ApiSpyCaptureSummary {
   }
 }
 
-/** 内存里的环形表:新的在前,超过上限挤掉最旧的。 */
+/** 环形表:新的在前,超过上限挤掉最旧的;变了通知订阅者(落盘用)。 */
 export class CaptureStore {
   private items: ApiSpyCapture[] = []
   private limit: number
+  private readonly listeners = new Set<() => void>()
 
   constructor(limit = 30) {
     this.limit = positive(limit)
   }
 
+  /** 从盘上恢复(启动时一次);不通知 —— 落盘器还没挂上。 */
+  load(captures: readonly ApiSpyCapture[]): void {
+    this.items = [...captures]
+    this.trim()
+  }
+
   setLimit(limit: number): void {
+    const before = this.items.length
     this.limit = positive(limit)
     this.trim()
+    if (this.items.length !== before) this.notify()
   }
 
   add(capture: ApiSpyCapture): void {
     this.items.unshift(capture)
     this.trim()
+    this.notify()
   }
 
   clear(): number {
     const cleared = this.items.length
     this.items = []
+    if (cleared > 0) this.notify()
     return cleared
   }
 
@@ -95,8 +106,22 @@ export class CaptureStore {
     return this.items.map(summaryOf)
   }
 
+  all(): readonly ApiSpyCapture[] {
+    return this.items
+  }
+
   get(id: string): ApiSpyCapture | undefined {
     return this.items.find((capture) => capture.id === id)
+  }
+
+  /** 任何变化(加一条、清空、上限缩小挤掉了几条)。答退订。 */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) listener()
   }
 
   private trim(): void {

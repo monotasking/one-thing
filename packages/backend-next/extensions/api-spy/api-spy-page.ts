@@ -354,10 +354,13 @@ export const API_SPY_PAGE = `<!doctype html>
     ['messages', '消息', 'messages'],
     ['raw', '请求体 JSON', null]
   ]
+  var STORAGE_SELECTED = 'api-spy.selected'
+  var STORAGE_TAB = 'api-spy.tab'
   var state = { captures: [], baseUrl: null, openaiBaseUrl: null, anthropicBaseUrl: null, running: false, error: null }
-  var selected = null
+  var selected = saved(STORAGE_SELECTED, null)
   var current = null
-  var tab = 'overview'
+  var tab = saved(STORAGE_TAB, 'overview')
+  if (!TABS.some(function (one) { return one[0] === tab })) tab = 'overview'
   var paused = false
   var failures = 0
   var pollTimer = null
@@ -377,6 +380,18 @@ export const API_SPY_PAGE = `<!doctype html>
   var offlineTitle = document.getElementById('offlineTitle')
   var offlineText = document.getElementById('offlineText')
 
+  function saved(key, fallback) {
+    try {
+      var value = window.localStorage.getItem(key)
+      return value === null ? fallback : value
+    } catch (err) { return fallback }
+  }
+  function remember(key, value) {
+    try {
+      if (value === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, value)
+    } catch (err) { /* 隐私模式 / 配额满:记不住就算了 */ }
+  }
   function esc(value) {
     return String(value === null || value === undefined ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -470,6 +485,7 @@ export const API_SPY_PAGE = `<!doctype html>
       selected = newest
       current = null
       detailSignature = ''
+      remember(STORAGE_SELECTED, selected)
       renderList()
       if (selected) void fetchCapture(selected)
       else renderDetail()
@@ -588,7 +604,7 @@ export const API_SPY_PAGE = `<!doctype html>
       }
       html += '</div></div></div>'
     }
-    html += '<div class="card"><div class="card-head">它不做什么</div><div class="card-body hint">不转发给真服务商、不改写请求、不校验 key。回答是一句固定的「已记录」,目的只是让客户端这一轮正常收场,把发出去的东西留在这里。</div></div>'
+    html += '<div class="card"><div class="card-head">它不做什么</div><div class="card-body hint">不转发给真服务商、不改写请求、不校验 key。回答是一句固定的「已记录」,目的只是让客户端这一轮正常收场,把发出去的东西留在这里。抓到的请求会落在这台机器上,重启后端还在;点右上「清空」才会删。</div></div>'
     return html
   }
 
@@ -667,6 +683,7 @@ export const API_SPY_PAGE = `<!doctype html>
     selected = id
     current = null
     detailSignature = ''
+    remember(STORAGE_SELECTED, id)
     renderList()
     detailBody.hidden = true
     detailEmpty.hidden = false
@@ -677,6 +694,7 @@ export const API_SPY_PAGE = `<!doctype html>
     var tabButton = event.target.closest('[data-tab]')
     if (tabButton) {
       tab = tabButton.getAttribute('data-tab')
+      remember(STORAGE_TAB, tab)
       detailSignature = ''
       renderDetail()
       return
@@ -708,6 +726,7 @@ export const API_SPY_PAGE = `<!doctype html>
     selected = null
     current = null
     detailSignature = ''
+    remember(STORAGE_SELECTED, null)
     await refresh(true)
   })
 

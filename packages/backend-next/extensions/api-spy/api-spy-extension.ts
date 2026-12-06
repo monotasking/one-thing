@@ -4,6 +4,7 @@ import { ContractError } from '@onething/contract/contract-define'
 import { apiSpyContract } from '@onething/contract/api-spy'
 import { defineExtension, invalidInput } from '@onething/backend-next/extension'
 import { CaptureStore } from './api-spy-capture.js'
+import { API_SPY_CAPTURES_FILE, CapturePersister, capturesOf } from './api-spy-persist.js'
 import { ApiSpyServer, type ApiSpyAddress } from './api-spy-server.js'
 import { API_SPY_DEFAULT_PORT, API_SPY_SETTINGS_VERSION, apiSpySettingsSchema, type ApiSpySettings } from './api-spy-settings.js'
 
@@ -19,20 +20,28 @@ export const apiSpyExtension = defineExtension({
     name: 'API 观测台',
     version: '0.0.0',
     description: '假装成 OpenAI / Anthropic 的接口,把客户端发来的系统提示词、工具描述与消息摆出来看。设置 `api-spy` 是全局一份:'
-      + '`enabled` 开着才监听,`port` 是监听端口(只绑 127.0.0.1,缺省 ' + API_SPY_DEFAULT_PORT + ',0 = 让系统挑),`maxCaptures` 是内存里最多留几条。'
+      + '`enabled` 开着才监听,`port` 是监听端口(只绑 127.0.0.1,缺省 ' + API_SPY_DEFAULT_PORT + ',0 = 让系统挑),`maxCaptures` 是最多留几条。'
       + '那个端口上同时是抓包口与观测界面:`GET /` 是整页界面;`POST /v1/chat/completions`(OpenAI Chat,流式与非流式)与 '
       + '`POST /v1/messages`(Anthropic Messages,流式与非流式)收请求,`POST /v1/messages/count_tokens` 答一个粗估的 token 数,'
-      + '`GET /v1/models` 答一只占位模型。抓包口**不认 Bearer token、不校验 key、不转发** —— 它只把请求按可读形状记进内存(新的在前,'
-      + '满了挤掉最旧的),再答一句「已记录……打开 <地址> 看」让客户端这一轮收场;认证头不进内存,只留 user-agent 与协议版本这类不敏感的几格。'
+      + '`GET /v1/models` 答一只占位模型。抓包口**不认 Bearer token、不校验 key、不转发** —— 它只把请求按可读形状记下来(新的在前,'
+      + '满了挤掉最旧的;落在扩展自己的 derived 存储 captures.json 里,重启后端还在,点「清空」才没),再答一句「已记录……打开 <地址> 看」让客户端这一轮收场;认证头不记,只留 user-agent 与协议版本这类不敏感的几格。'
       + '每个请求记:System(OpenAI 的 system / developer 消息拼起来,Anthropic 的 `system`)、tools(OpenAI 的 `function.parameters` / '
       + 'Anthropic 的 `input_schema` 原样)、messages(文本 / 图片 / tool_use / tool_result / thinking 分块)、请求头与原始 JSON(太长截断)。'
       + '界面每 1.2 秒读一次状态,左边列最近请求、右边按 概览 / System / 工具 / 消息 / 原始 JSON 五页看;有复制与清空,「暂停」写设置把端口关掉。'
       + '契约 api-spy 给别的客户端:status(开着没、真实端口、两个地址、监听失败的原话)、captures / capture(列表与全文)、clear、setEnabled。'
       + '改端口或关开关时端口当场收掉(在飞的连接一起断);后端退出也收。端口被占时记一行 warn,status 的 error 给出原因,不挡后端启动。',
+    storage: { kinds: ['derived'] },
     settings: { version: API_SPY_SETTINGS_VERSION, scope: 'global', schema: apiSpySettingsSchema },
   },
   async activate(api) {
     const store = new CaptureStore(api.settings.get<ApiSpySettings>().maxCaptures)
+    const persisted = await api.storage.readJson<unknown>('derived', API_SPY_CAPTURES_FILE).catch((err: unknown) => {
+      api.log.warn('api spy persisted captures unreadable', { err })
+      return null
+    })
+    store.load(capturesOf(persisted))
+    const persister = new CapturePersister(store, api.storage, api.log)
+    const offChange = store.onChange(() => persister.request())
     let running: Running | null = null
     let error: string | null = null
     let queue: Promise<void> = Promise.resolve()
@@ -85,6 +94,8 @@ export const apiSpyExtension = defineExtension({
     api.onDispose(async () => {
       await queue.catch(() => undefined)
       await stop()
+      offChange()
+      await persister.close()
     })
 
     const routes = new Hono()

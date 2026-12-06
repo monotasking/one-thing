@@ -209,6 +209,54 @@ describe('开关、清空、页面', () => {
     await enable()
     await expect(spy().queries.capture({ id: 'nope' })).rejects.toMatchObject({ code: 'NO_SUCH_CAPTURE' })
   })
+
+  it('抓到的请求落盘:重启后端还在;清空也落盘', async () => {
+    const base = await enable()
+    await fetch(`${base}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'm',
+        messages: [{ role: 'system', content: '会被保存的提示词' }, { role: 'user', content: 'hi' }],
+      }),
+    })
+    const file = backend.storage.pathOf('ext', 'api-spy', 'derived', 'captures.json')
+    const persisted = await waitFor('抓到写盘', async () => {
+      const text = await fs.readFile(file, 'utf8').catch(() => null)
+      return text !== null && text.includes('会被保存的提示词') ? text : undefined
+    })
+    expect(persisted).toContain('captures')
+
+    const storeRoot = path.join(root, 'store')
+    await backend.dispose()
+    backend = await assembleBackend({
+      storeRoot,
+      extensions: [apiSpyExtension],
+      defaults: { providerId: 'fake', modelId: 'fake-1' },
+      toolScratchRoot: path.join(root, 'scratch'),
+      http: {},
+    })
+    const address = backend.address()
+    if (address === null) throw new Error('重启后后端没在听')
+    transport = new Transport({ baseUrl: address.baseUrl, token: address.token })
+    await waitFor('重启后开始监听', async () => {
+      const now = await spy().queries.status({})
+      return now.running ? true : undefined
+    })
+
+    const listed = await spy().queries.captures({})
+    expect(listed.items).toHaveLength(1)
+    const capture = await spy().queries.capture({ id: listed.items[0]!.id })
+    expect(capture.system).toBe('会被保存的提示词')
+
+    expect(await spy().commands.clear({})).toEqual({ cleared: 1 })
+    await waitFor('清空后写盘', async () => {
+      const text = await fs.readFile(file, 'utf8').catch(() => null)
+      if (text === null) return undefined
+      const parsed = JSON.parse(text) as { captures: unknown[] }
+      return parsed.captures.length === 0 ? true : undefined
+    })
+  })
 })
 
 describe('memory store 与归一化', () => {

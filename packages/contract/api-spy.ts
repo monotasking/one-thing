@@ -9,8 +9,9 @@ import { defineContract } from './contract-define.js'
  * (`POST /v1/messages`)—— 把系统提示词、工具描述、消息按可读的形状记下来,
  * 再答一句「已记录」,让客户端这一轮正常收场。它**不转发**给真服务商、不改写请求。
  *
- * 抓到的请求留在内存里(环形表,条数上限也是设置里的一格),重启后端就没了;
- * 界面在同一个端口上(`GET /`),所以 curl / 浏览器都能看。开着 / 关着由设置
+ * 抓到的请求落在扩展自己的 derived 存储里(全局一份 `captures.json`,环形表,
+ * 条数上限也是设置里的一格),重启后端还在,只有清空才没;界面在同一个端口上
+ * (`GET /`),所以 curl / 浏览器都能看。开着 / 关着由设置
  * `api-spy.enabled` 决定;关着时那个端口不监听。
  *
  * 契约这一侧只给「别的客户端」用(桌面设置页、CLI):读状态、读抓到的请求、清空、
@@ -94,7 +95,7 @@ export const apiSpyContract = defineContract(
   {
     commands: {
       setEnabled: {
-        description: '开 / 关观测台(写设置 `api-spy.enabled`)。开着 = 那个端口开始监听;关掉 = 端口立刻停止监听,已经抓到的请求留在内存里直到清空或后端退出',
+        description: '开 / 关观测台(写设置 `api-spy.enabled`)。开着 = 那个端口开始监听;关掉 = 端口立刻停止监听,已经抓到的请求留在盘上直到清空',
         input: z.object({ enabled: z.boolean() }).strict(),
         output: z.object({ enabled: z.boolean() }),
       },
