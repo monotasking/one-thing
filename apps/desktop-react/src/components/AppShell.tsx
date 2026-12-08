@@ -39,7 +39,6 @@ import { DOCK_AXIS } from '../stage/types'
 import type { DockAlign, DockDisplay, DockEdge } from '../stage/types'
 import s from './AppShell.module.css'
 
-/** 贴边类:边 → 那条边的物理坐标。 */
 const EDGE_CLASS: Record<DockEdge, string> = {
   bottom: s.edgeBottom,
   top: s.edgeTop,
@@ -47,7 +46,6 @@ const EDGE_CLASS: Record<DockEdge, string> = {
   right: s.edgeRight,
 }
 
-/** 沿边类:先按轴分两套,再按三档取一 —— 轴由 DOCK_AXIS 说了算,这里不再判一次边。 */
 const ALIGN_CLASS: Record<'x' | 'y', Record<DockAlign, string>> = {
   x: { start: s.alignXStart, center: s.alignXCenter, end: s.alignXEnd },
   y: { start: s.alignYStart, center: s.alignYCenter, end: s.alignYEnd },
@@ -56,195 +54,51 @@ const ALIGN_CLASS: Record<'x' | 'y', Record<DockAlign, string>> = {
 export function AppShell() {
   const t = useT()
 
-  /*
-   * **形态机接线一次**(W4)。与 `CenterRegion` 里那句 `seed()` 逐字同一个体例:
-   * 生产那条路由 `main.tsx` 早就接过了(那一句管的是**第一帧** —— 它排在
-   * `createRoot` 之前),这里这一句管的是「不经过 main.tsx 的宿主」(用例、
-   * 将来的第二个壳)。**幂等**:`startStage()` 自己先把上一次退役掉。
-   *
-   * 用 layout effect 而不是 effect:投影(`placements` / 架子 tab)该在**第一次
-   * 绘制之前**就位,不然会先画一帧没有架子的壳。
-   */
   useLayoutEffect(() => startStage(), [])
 
-  /**
-   * **「当前会话」那条投影**(W5-b 裁定 3)。与上面那一句同一条理由:
-   * 不经过 `main.tsx` 的宿主(用例)也得有人把它接上,而它自己是幂等的。
-   * 判词、三格状态与 HMR 退役全在 `content/session-projection.ts`。
-   */
   useLayoutEffect(() => startSessionProjection(), [])
   const dockDisplay = useStageStore((st) => st.dockDisplay)
   const dockEdge = useStageStore((st) => st.dockEdge)
 
-  /*
-   * ── 全屏期间 Dock 转「自动隐藏」(W2,设计 §4.2)────────────────────────
-   *
-   * Dock 在 650,全屏层在 550 —— 它**压不过 Dock**,而这正是设计要的:
-   * 「独占的是内容,不是整台机器」,总得留一条切走的路。所以全屏不靠 z 序赶走
-   * Dock,靠**换一档显示模式**:`autohide` 那一档的唤醒 / 留驻两条语义一个字不动
-   * (贴边停留 `DOCK_WAKE_DWELL_MS` 照样唤得出),只是平时不占着屏幕。
-   *
-   * **用户那一格档位一个字都不改**(`dockDisplay` 本身没动),所以退出全屏就是
-   * 恢复用户档 —— 不需要「记住原来是什么」那种账,也就不会有对不上的那一天。
-   * (09-25 起常显档也不让位了 —— 见下面 `autohide` 那一段 —— 所以进出全屏
-   * 底下那棵树本来就零重排。)
-   */
   const fullOpen = useWorkbenchStore((st) => st.full !== null)
   const effectiveDockDisplay: DockDisplay = fullOpen ? 'autohide' : dockDisplay
 
-  /*
-   * 红绿灯让位的两条判据(W2 从 `TopBar` 提上来)。**问一次、写在壳根上** ——
-   * 它有两个消费者(顶栏与全屏层那条檐带),而两者在 DOM 上是兄弟:变量只有
-   * 定义在共同的祖先上,两条带子的左缘才对得齐。判据本身一个字没改:渲染层
-   * 既看不见 macOS 的原生全屏,也不该拿 UA 去猜自己跑在哪儿,所以两格都问宿主。
-   * `useHostFullScreen` 在没有宿主时答 false(那是「有灯且没全屏」的形),
-   * 拿它当「有没有灯」用会把浏览器壳判成有灯 —— 所以是两格,不是一格。
-   */
   const hostFullScreen = useHostFullScreen()
   const trafficLights = useHostTrafficLights()
   const dockAlign = useStageStore((st) => st.dockAlign)
   const clickDockIcon = useStageStore((st) => st.clickDockIcon)
 
-  /**
-   * **全壳唯一的键盘派发器**(09-02 R1,设计 §4.3)。
-   *
-   * 从前这一层挂两条 window 监听:`useKeymapDispatch`(全局命令)与
-   * `useEscapeChain`(Esc 退一层)。两者现在都是响应链上的一格:
-   *  · 全局命令 = root 作用域的命令表 —— 动作表仍在 `keymap/`(`useKeymapCommandRunner`),
-   *    **共用一份不复制**,监听收进 `useFocusDispatch`;
-   *  · 退层链 = root 的 `onEscape`(下面那句 `escapeTopmost`),沿活动路径由深到浅
-   *    问下来的**最后一环**。
-   *
-   * 常驻挂在这一层的理由没变:它得能在面板关着时把面叫起来,而面板此刻并不挂载。
-   */
   useFocusDispatch({ runCommand: useKeymapCommandRunner() })
 
-  /**
-   * **键位与菜单的下沉链**(K4)。整台壳一条,挂在这一层的理由与上面那一条同源:
-   * 菜单栏在屏幕顶上,一格浏览器都没开的时候也得是对的 —— 而它是命令表的投影,
-   * 所以「键位表变 / 焦点换人 / 换语言」三处都要重投一次
-   * (三条订阅与签名去重都在 `keymap-downlink` 里,这里只负责挂一次)。
-   * 没有宿主(`--mode web`)时它是一只空退订。
-   */
   useEffect(() => startKeymapDownlink(), [])
-  /* 「窗口失焦」在桌面上由主进程说(判词在 `focus/window-focus.ts`);web 壳同样是空退订。 */
   useEffect(() => startWindowFocusDownlink(), [])
 
-  /**
-   * **窗子改了尺寸 → 浮窗回到视口里**(09-04 §4)。与上面那一条同一个形:判据在
-   * `stage/` 的纯函数里,壳只负责挂一次监听。挂在这一层的理由也一样 —— 它管的是
-   * **所有**浮窗(还包括此刻关着、只在记忆里的那些),不是某一扇窗自己的事。
-   */
   useViewportReclamp()
 
-  /**
-   * **规则 1:壳一挂起来就得有第一响应者**(设计 §3.5 规则 1)。
-   *
-   * 「启动时没有焦点」是错觉 —— 焦点环只在键盘会话亮(08-28 判例),所以看不出来;
-   * 但没有第一响应者的那一刻,键盘是无主的:⌘F 找不到查看器、Esc 不知道退哪一层,
-   * 而 `document.activeElement` 停在 `<body>` 上(I1 说的那种孤儿焦点)。
-   *
-   * 三级回落,**顺序就是判据**:
-   *  ① 输入面板 —— 「有会话则是它的输入面板」(规则 1 的原话),这台壳的主内容
-   *     恒在中央那条聊天区,输入面板是里面唯一「该打字的地方」;
-   *  ② 消息流 —— 输入面板还没挂上来(错误边界塌了、或者这一帧还没到)时,
-   *     主内容区仍然有一格能接住;
-   *  ③ 壳根 —— 前两格都答不出时的结构兜底(它总在),于是 I1 恒成立。
-   *
-   * 只在**挂载**时发一次:再往后「焦点该在哪」由用户的手与那几条规则说了算,
-   * 这一句不该在任何重渲染里再抢一次。
-   *
-   * ── **发两拍,不是一拍**(W5-c-3,真机门 `gate:focus` 场景 10 逮到的)────────
-   * W5-c 之前输入面板是**这一层自己渲染的**,所以壳这只 effect 跑的时候它必然已经
-   * 登记完了(孩子的 effect 排在父亲前面)。路线 A 之后它在会话叶里,而叶的内容
-   * 是按 refId 挂进来的一格 —— 它**可能晚一拍才铺上根**,那时这一句已经跑过、
-   * ①落空、②或③接住了,随后架子上那块自带 `activateOnMount` 的面(会话总览)
-   * 把键盘拿走:真机读到的正是「第一响应者是 expose」。
-   *
-   * 修法不是把顺序改回去,是**排到提交之后再发一遍**:`runAfterCommit` 是这台壳里
-   * 「把键盘送进某一层」的那副唯一队列(一拍微任务 + 一帧,判词整段在
-   * `focus/after-commit.ts` 上)。两遍都发是安全的 —— 焦点已经在那一层里时
-   * `activate` 自己不动(注册表判据①),所以这不是抢两次,是**同一句话说两遍**,
-   * 第二遍只在第一遍落空时才有效果。
-   */
   useEffect(() => {
-    /*
-     * ② 那一格问的是**焦点叶那条会话**的消息流(W5-b 裁定 6):会话多开之后
-     * `chat` 是一族带 owner 的作用域,不点名就是让 MRU 替用户猜一片。
-     * 焦点叶此刻没有会话(或者树还没播种)时 `owner` 是 undefined —— 那时
-     * `activateScope` 退回 MRU,与 W5-b 之前逐字相同。
-     */
     const send = () => {
       const chatOwner = focusLeafSessionOwner()
       const landed =
         focusTree.activateScope('composer', { reason: 'restore' })
         || focusTree.activateScope('chat', { reason: 'restore', owner: chatOwner })
         || focusTree.activateScope('root', { reason: 'restore' })
-      // 三格都答不出 = 树还一格都没登记完(理论上到不了这儿,因为根就在这一层)。
       if (!landed) focusTree.recoverOrphanFocus()
       return landed
     }
-    /*
-     * 第一遍当场发(输入面板已经在场时这就够了,而且不欠任何一拍);
-     * 第二遍排在提交之后,**只在第一遍没落到输入面板上时才发** —— 否则它会在
-     * 用户手已经动过之后再抢一次(「只在挂载时发一次」那条纪律)。
-     */
     send()
     if (focusTree.current()?.scope !== 'composer') runAfterCommit(send)
   }, [])
 
-  /**
-   * 退层链本体仍是 `stage/transitions.escapeTargetOf` 那个纯函数(次序 = z 序:
-   * **全屏 → 舞台 → 最上面那扇浮窗**;架子是常驻家具,不在链里),这里只把它交给树。
-   * W2 把第一站从「盖」换成了全屏:全屏 550 压得过浮窗 200 与 overlay 500,
-   * 所以它就是最上面那一层 —— 次序判据仍旧只有那一个纯函数说得算。
-   * 「接住了才拦」照旧:`escapeTopmost()` 没收掉任何面时答 false,这一下 Esc
-   * 继续往后传(输入法组字、Composer 的两段式停止都在后面等它)。
-   */
   const escapeTopmost = useStageStore((st) => st.escapeTopmost)
 
-  /*
-   * ── 聊天区不再长在外壳身上(W1)────────────────────────────────────────
-   * 中央区从「一块写死的内容」变成**一棵拼贴树**(`workbench/CenterRegion`),
-   * 聊天区是那棵树里的一片叶(`content/kinds/chat.tsx`)。于是从前挂在这儿的
-   * `chatRef` / 落点高亮 / 那条 `onScroll` **跟着叶走了** —— 判据是「谁真的
-   * 用它」:那条 ref 只被聊天叶里的落点高亮用,挂在外壳上等于让每一次落点
-   * 重渲整台壳。
-   */
 
-  /*
-   * ── 输入框也不再长在外壳身上(W5-c,路线 A)────────────────────────────
-   * 从前这儿有两个 ref 与一只 `useComposerGeometry`:输入框是 `.center` 底部的
-   * 一块绝对定位浮层,**谁定的布局谁量**,所以量点在这一层。现在那块面板是
-   * **会话叶自己的器官**(`content/kinds/session.tsx` 的 `.composerDock`),
-   * 它的两个几何读数也跟着搬了过去 —— 判据仍是「谁定的布局谁量」,只是定布局
-   * 的那一层换了人。外壳从此**不认识输入框**:它只知道「这儿摆着中央区那棵树」。
-   */
 
   const [peeking, setPeeking] = useState(false)
-  /*
-   * `autohide` 读**有效档** —— 它管的是「条此刻藏不藏 / 唤不唤得出」,全屏期间要跟着变。
-   *
-   * **常显档不再让位**(09-25 用户:「永久展示不再排开其他元素,只是自动展示模式下的
-   * 展示即可」)。从前这里还有第二格 `reserveOff`,它让外壳挂 `data-dock-reserve`、
-   * `.main` 朝那条边退一截;今天两档的差别只剩「平时藏不藏」—— 常显 = 自动隐藏档
-   * **唤出来的那一刻**,永远停在那儿。条是浮层,压在内容之上,谁都不用给它腾地。
-   */
   const autohide = effectiveDockDisplay === 'autohide'
   const hidden = autohide && !peeking
   const dockRef = useRef<HTMLElement>(null)
-  /*
-   * 「此刻出来了没有」的**逐帧读数**。pointermove 每帧都跑,而 peeking 是 state ——
-   * 把它读进依赖数组就等于每次显隐都重挂一次监听(顺带把收回宽限的计时器一起丢掉)。
-   * 所以状态照旧由 setPeeking 驱动渲染,判据这一侧读这个镜像。
-   */
   const peekingRef = useRef(false)
 
-  /**
-   * 自动隐藏的感应带 = 一次距离判定,**不是一个元素**(W2 清 Dock v2 留账:
-   * 那条 8px 的 top 热区曾整条盖在 TopBar 上,把标题栏按钮吃掉)。
-   * 判据在 transitions.shouldShowDock 里,四条边、两个语义共用同一句话。
-   */
   useEffect(() => {
     if (!autohide) {
       peekingRef.current = false
@@ -252,24 +106,12 @@ export function AppShell() {
       return
     }
     let hideTimer: ReturnType<typeof setTimeout> | null = null
-    /*
-     * ── 回身窗口随预览泡一起退役(09-02 用户裁定「不需要这个功能了」)──────
-     *
-     * 那道窗口(刚自己收起的 1.2s 内,「出来」认留驻区而不是 8px 窄带)只在
-     * **收起那一刻泡开着**时才武装 —— 泡没了,武装条件永远为假,整条判据连同
-     * `hiddenAt` / `sawPreview` / `hiddenWithPreview` 三个账本一起是死码。
-     *
-     * 它当年治的那桩「缝里来回闪」也是泡带来的:缝指的是瓦与泡之间那 12px。
-     * 留在账上的仍是同一笔:**纯条身上溢**(径直往上越过留驻区)之后回身认窄带,
-     * 那一截死区(真机量到 211px)从来就没被这道窗口盖住 —— 它今天照旧在。
-     */
     const cancelHide = () => {
       if (hideTimer) {
         clearTimeout(hideTimer)
         hideTimer = null
       }
     }
-    /** 收回宽限:离开留驻区(或出了窗)之后缓一拍再收,路过抖动不塌;再进入即取消。 */
     const scheduleHide = () => {
       if (hideTimer) return
       hideTimer = setTimeout(() => {
@@ -278,29 +120,6 @@ export function AppShell() {
       }, DOCK_HIDE_DELAY_MS)
     }
 
-    /*
-     * ── 唤醒生命周期(09-03,报障「dock 的出现太敏感」)───────────────────────
-     *
-     * 「藏着 → 出来」这一跳前多了一道**停留门槛**:进带不算数,在带内连续停满
-     * DOCK_WAKE_DWELL_MS 才唤醒。判据本身在纯函数 shouldShowDock 里(宿主只喂时间),
-     * 这里管的是那张表的**寿命**,六件事:
-     *
-     *   进带 → **起表**:那一发 move 排一个计时器,记下进带的时刻。
-     *   在带 → **续表**:之后每一发 move 只更新「最后一次已知指针」,计时器不重排
-     *                     —— 停留是「连续待够」,不是「最后一下之后再等 180ms」。
-     *   出带 → **清表**:任一方向离开窄带即 clearTimeout,下次进带重新计时。
-     *   出窗 → **清表**:pointerleave / mouseout 无 relatedTarget / 坐标越出视口 /
-     *                     window blur / 页面转入后台。**这一件是本批的另一半**:
-     *                     出窗之后 pointermove 就停发了,计时器不会知道手已经走了,
-     *                     于是「去点系统 Dock,我们的也跟着弹出来」。
-     *   到点 → **再判一次**:拿最后一次已知指针再问一遍 shouldShowDock(带上真实
-     *                     停留时长)。计时器到点不等于此刻还在带内 —— 最后一发 move
-     *                     可能正踩在带外,或者干脆已经没有指针了。
-     *   之后 → **交给留驻语义**:出来之后这条路一个字不动(24 余量 / 停稳位 /
-     *                     300ms 收回宽限 / 08-31 那 12 组手势)。
-     *
-     * 这些量为什么不是 state:它们每帧都可能变,进依赖数组就是每帧重挂一次监听。
-     */
     let wakeTimer: ReturnType<typeof setTimeout> | null = null
     let bandEnteredAt = 0
     let lastPointer: Point | null = null
@@ -311,33 +130,10 @@ export function AppShell() {
       }
       lastPointer = null
     }
-    /*
-     * Dock 离那条边多远:**现读条自己的定位值**(`bottom` / `top` / `left` / `right`
-     * 那一格,已经是 px)。不读 token:停上边时条从顶栏之下起,离窗边的距离是
-     * `--topbar-h + --dock-edge-gap`,那条式子只在 CSS 里写一次。量一次而不是每帧问:
-     * 它只随边变,而边是这个 effect 的依赖。纯函数不读 CSS,所以由这里量了递进去。
-     */
     const inset = dockRef.current
       ? Number.parseFloat(getComputedStyle(dockRef.current)[dockEdge])
       : Number.NaN
 
-    /*
-     * ── 几何**缓存**:pointermove 里一次布局都不读(09-01 真机 longFrame 修)──
-     *
-     * 用户通知中心抓到 `DOMWindow.onpointermove 388ms (fn=onMove @ AppShell.tsx)`。
-     * 单发 pointermove 388ms 是灾难级 —— 这条路每秒跑几十上百发。
-     * 真因不在判据(判据是纯算术),而在**强制同步布局**:修前每发 move 都
-     * `getBoundingClientRect()` 一次(真机计数器实测 perMove=1;预览泡在场那会儿是 2),
-     * 而这一下的代价 ∝ 整篇文档的布局复杂度 —— 用户那台是上百轮、**正在流式生成**
-     * 的抄本,布局天天是脏的,于是每一发 move 都把整篇重排一遍。
-     * (空 store 上量不出来:同一段代码在空抄本上 longtask 恒 0 —— 这也正是
-     *  「手感类报障必须在真形态下量」的又一条判例。)
-     *
-     * 所以几何改成**事件驱动的缓存**:只有视口变了、条显隐了、条上的瓦增减了才重算。
-     * 顺带治好第二件事:磁性放大让瓦长大 15px,修前判据每帧对着一条**正在动的边界**
-     * 问「出界没有」;缓存之后边界不动了,而那点漂移远在 --dock-hold-pad(24)的
-     * 余量之内,一个像素都不会误判。
-     */
     let geom: { rect?: Rect } | null = null
     let viewport = { w: window.innerWidth, h: window.innerHeight }
     const invalidate = () => {
@@ -347,7 +143,6 @@ export function AppShell() {
       viewport = { w: window.innerWidth, h: window.innerHeight }
       invalidate()
     }
-    /** 把 DOMRect 抄成朴素数(它的四条边是原型取值器,展开会得到空对象)。 */
     const plain = (b: DOMRect): Rect => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom })
     const measure = () => {
       const box = dockRef.current?.getBoundingClientRect()
@@ -359,15 +154,6 @@ export function AppShell() {
       return geom
     }
     window.addEventListener('resize', onResize)
-    /*
-     * 两台观察器,各盯一件事,**都不盯瓦的 style** —— 磁性放大每帧改一次
-     * 每块瓦的行内宽高,盯上了就等于每帧失效一次,缓存白做。
-     *   ① 容器自己的 class:显隐那一下(不含 subtree)
-     *   ② 子树的增删:条上的瓦增减(藏瓦 / 会话组变动)、悬停名字条的挂载卸载
-     *     —— 前者真的改条身尺寸,后者只是让缓存多失效一次(名字条是绝对定位,
-     *     不进条身盒子),白重算一遍好过留一条会说谎的缓存。
-     *     09-02 之前这一台盯的是**预览泡**的挂载 / 卸载,泡退役后剩下这两件。
-     */
     const hostEl = dockRef.current
     const classWatch = new MutationObserver(invalidate)
     const treeWatch = new MutationObserver(invalidate)
@@ -376,7 +162,6 @@ export function AppShell() {
       treeWatch.observe(hostEl, { childList: true, subtree: true })
     }
 
-    /** 状态只在**翻转沿**上写 —— 每发 move 都 setState 是第二笔白开销。 */
     const setShown = (next: boolean) => {
       if (peekingRef.current === next) return
       peekingRef.current = next
@@ -386,39 +171,12 @@ export function AppShell() {
 
     const onMove = (e: PointerEvent) => {
       const pointer = { x: e.clientX, y: e.clientY }
-      /*
-       * 唤醒与留驻是**两个语义**,分岔在 transitions.shouldShowDock 里
-       * (09-01 修「dock 自动出现范围太大,输入都没法输入」——修前这里写的是
-       *  `band || holdZone` 一行伺候两件事,于是留驻的宽容在还没唤醒时就生效,
-       *  整条 composer 输入区落进唤醒区)。
-       *
-       * 藏着的时候连量都不量:留驻区讲的是「手已经在 Dock 上了」,那时候没有主语。
-       * 顺带省下每帧一次 getBoundingClientRect —— pointermove 是每帧都跑的那条路。
-       *
-       * 下面因此是**三段**,顺序就是判据的顺序:出窗 → 藏着(唤醒)→ 出来(留驻)。
-       */
       const shown = peekingRef.current
-      /*
-       * 坐标越出视口 = 手已经不在这扇窗里了(拖到系统 Dock 上、拖到别的屏)。
-       * 这一发之后 pointermove 多半就停发了,所以当场按「出窗」办 —— 详见 onLeaveWindow。
-       */
       if (pointer.x < 0 || pointer.y < 0 || pointer.x > viewport.w || pointer.y > viewport.h) {
         onLeaveWindow()
         return
       }
       if (!shown) {
-        /*
-         * 藏着的时候 = 只认贴边窄带,**而且要停够**,连缓存都不必碰(纯算术,零 DOM)。
-         * 这一支是「唤醒要克制」那条线:08-31「自动出现范围太大」与 09-03「出现太敏感」
-         * 都由它守着 —— 前者管范围(窄带),后者管意图(停留)。
-         *
-         * **每帧零布局读**:进带那一发排一个计时器,之后每一发只做一次算术判「还在带内吗」。
-         */
-        /*
-         * 拖着东西 = 这只手在找落点,不是在叫 Dock(09-13 报障「拖 tab 到底部 dock 就
-         * 出来,影响拖拽」)。与出带同一种处理:清表,下次(松手之后)进带重新计时。
-         * `isDragActive()` 读的是拖拽会话的模块级瞬态,零 DOM —— 这条路每帧都跑。
-         */
         if (isDragActive() || !withinDockWakeBand(pointer, viewport, dockEdge)) {
           cancelWake()
           return
@@ -430,7 +188,6 @@ export function AppShell() {
             wakeTimer = null
             const settledPointer = lastPointer
             if (!settledPointer) return
-            // 到点再判一次:判据仍只有 shouldShowDock 一处,宿主只把「停了多久」递进去。
             if (
               shouldShowDock({
                 shown: false,
@@ -438,7 +195,6 @@ export function AppShell() {
                 viewport,
                 edge: dockEdge,
                 dwelledMs: Date.now() - bandEnteredAt,
-                // 到点这一刻再问一次:停留期间可能刚起了一场拖(按下 + 越过阈值不到 180ms)。
                 dragging: isDragActive(),
               })
             ) {
@@ -449,13 +205,6 @@ export function AppShell() {
         }
         return
       }
-      /*
-       * 已经出来 = 留驻语义,**一个字没动**(09-03 只在上面那一跳前加了门槛)。
-       * 量到手时判的是**停稳位**不是量到的那个矩形(08-31 修「唤醒后轻微上移秒消失」):
-       * 滑入动画走 transform,140ms 里矩形一直在动,而手往上够那块瓦只要几十
-       * 毫秒 —— 拿飞行中的位置去问「离开没有」,答案必然是「离开了」。
-       * 真机时间线与换算见 transitions.settledDockRect 的注释。
-       */
       const g = geom ?? measure()
       if (shouldShowDock({ shown: true, pointer, viewport, edge: dockEdge, rect: g?.rect })) {
         cancelHide()
@@ -464,14 +213,6 @@ export function AppShell() {
       }
       scheduleHide()
     }
-    /*
-     * 出窗:唤醒那张表**当场作废**,而已经出来的 Dock 走既有的 300ms 收回宽限
-     * (出窗之后没有第二发 pointermove 来替它排这一拍,所以在这里排)。
-     * 三个来源判的是同一件事「指针不在这扇窗里了」,缺一个都会漏:
-     *   · pointerleave / mouseout(relatedTarget 为 null)—— 指针移出文档;
-     *   · window blur —— 焦点被别的窗口拿走(点系统 Dock 就是这一条);
-     *   · visibilitychange 转 hidden —— 窗口被遮住 / 转入后台,move 一样停发。
-     */
     const onLeaveWindow = () => {
       cancelWake()
       if (peekingRef.current) scheduleHide()
@@ -510,88 +251,27 @@ export function AppShell() {
     .filter(Boolean)
     .join(' ')
 
-  /*
-   * **响应链的根**(09-02 R0,设计 `docs/design/react-shell-focus-2026-09.md` §9)。
-   *
-   * `<FocusScope>` 是 render-prop 形的:它自己**一个 DOM 节点都不渲染**,
-   * 属性铺在下面那个本来就有的壳根上 —— 三明治网格(顶栏 / 三轨主区 / Dock)
-   * 全靠这一层的类名与 grid 模板,中间插一层 div 会把布局掀了。
-   *
-   * R1 起它是**真的根**:`onEscape` = 退层链(最后一环),`tabIndex={-1}` 随
-   * `policy.moveFocus` 一起到位 —— 焦点无处可去时(浮层关掉、宿主卸载)结构性地
-   * 回落到这块根上,I1 于是成立。根不画焦点环,那条唯一的容器例外在
-   * `focus/focus-scope.css` 里。
-   */
   return (
     <FocusScope scope="root" onEscape={escapeTopmost}>
       {({ scopeProps }) => (
         <div
           {...scopeProps}
           className={s.shell}
-          /* 红绿灯让位那两格判据(W2):写在**壳根**上,顶栏与全屏檐带两处只消费
-           * (`--topbar-lead` 三档的定义在 AppShell.module.css)。 */
           data-host-fullscreen={hostFullScreen ? 'true' : undefined}
           data-host-traffic={trafficLights ? undefined : 'none'}
         >
-          {/*
-            **规则 3:挪到哪,焦点跟到哪**(设计 §3.5 / §11 拍点 2)。判据与执行整件在
-            `stage/focus-follow.ts`(一只纯函数 + 一只 hook)—— 这里只挂一次。
-
-            它是一个**零 DOM 的叶子组件**而不是外壳直接调的一只 hook(09-04 S4):
-            那只 hook 里有一格 `useState`,挂在外壳身上等于「每一次形态落定整棵壳重渲
-            一遍」。判词与 09-03「面自己不许订阅焦点树、交给叶子」同型,写在那只
-            组件头上。
-          */}
           <StageFocusFollow />
-          {/*
-            **侧栏通顶**(2026-10-09,正本 `docs/session-strip-2026-10.md` §1 第 7 条:「红绿灯住在
-            侧栏第一行,侧栏自己的标签坐在灯右边同一条中线上」)。
-
-            所以壳分两列:左边是**左架子**,从窗顶通到窗底;右边一列才是「顶带 + 主区」。
-            顶带因此只横在主区上方 —— 左架子在场且展开时,红绿灯落在左架子的檐上(让位由
-            那条檐自己的左内边距给,`EdgeShelf.module.css`),顶带的让位归 0;左架子不在 /
-            收起时,灯回到顶带左端(`--topbar-own-lead`,判据只写在 `AppShell.module.css`)。
-
-            左架子从 `<main>` 里搬到这一层:它是 `<aside>`(补充地标),里面的东西照旧落在
-            地标里,axe 的 region 那条不受影响。右 / 下两条架子留在主区网格里。
-          */}
           <div className={s.frame}>
             <EdgeShelf side="left" />
-            {/*
-              * **三列并列**(2026-10-26 用户:「把中间拆成中跟右」)。
-              * 从前这里是两列:左架子 | (顶栏 + 主区网格[中 | 右])—— 右架子住在主区网格里,
-              * 顶栏横跨「中 + 右」。现在右架子与左架子同席:它自己是 `.frame` 的第三列、通顶,
-              * 顶栏只横在中列上方。于是三块地互斥地分宽度,右边那条再宽也只是把中间挤窄,
-              * 不会画到中间上去(它的顶也从窗口顶起,有自己的檐)。
-              */}
             <div className={s.column}>
-              {/* 顶栏**就是**主区这一列的顶带(09-01 用户看真机后的裁定:红绿灯与 header 同一行;
-                * 10-09 起它只横在主区上方,灯在左架子展开时住进架子的檐)。系统标题栏已摘,
-                * 所以这一列的第一件必须从 y=0 起 —— 顶栏自己承载拖拽区与红绿灯让位,
-                * 判例写在 TopBar.tsx 的文件头。 */}
               <TopBar />
 
-              {/* 主区网格:[主区 | 右架子] / 下架子一行。左架子 10-09 起在外面那一列。
-                * 架子是布局列/行,所以它挤压主区而不是盖住它(既有拍板)。
-                * 空架子自己 return null,那条 auto 轨道就塌成 0 —— 「不渲染、不占布局」是同一件事。 */}
               <main className={s.main}>
-                {/*
-                  外壳的一级标题:只念不看(A11y 线 · A2)。
-                  这台上没有一句「大标题」可看 —— 顶栏是控件条,聊天区是内容。但读屏软件的
-                  「按标题浏览」是从 h1 起步的,一张没有 h1 的页,那一手从第一步就落空。
-                  所以补一个视觉隐藏的 h1,而不是把某个控件强行升格成标题。
-                  放在 <main> **里面**:axe 的 region 那条要的是「页面内容都落在地标里」,
-                  挂在 <main> 外面的话它自己就是那块无主内容。它是 position:absolute,
-                  不是网格项,网格轨道一格都不动。
-                */}
                 <h1 className="visually-hidden">{t('a11y.appTitle')}</h1>
                 {SHELF_SIDES.filter((side) => side === 'bottom').map((side) => (
                   <EdgeShelf key={side} side={side} />
                 ))}
                 <div className={s.center}>
-                  {/* 中央区 = 一棵拼贴树(W1)。第一片叶就是会话 —— 它是 `session` 那一种
-                    * 内容自述的常驻格(`ContentKind.resident`),外壳这一层因此**不认识
-                    * 会话**(W5-c 起也不认识输入框):它只知道「这儿摆着中央区那棵树」。 */}
                   <CenterRegion />
                 </div>
               </main>
@@ -599,89 +279,31 @@ export function AppShell() {
             <EdgeShelf side="right" />
           </div>
 
-          {/* **真全屏**(W2,拍点 ② 接替「盖」)。一块内容铺满整扇窗口。
-            *
-            * 层序判词(推翻「盖」那四处旧话):`--z-full: 550` **压得过浮窗(200)
-            * 与 overlay(500)**;`--z-modal: 600` 以上照常在全屏之上(全屏里弹出的
-            * 确认框、菜单 680、Tooltip 700、Toast 800 都还看得见);**Dock(650)
-            * 不靠 z 压,靠状态** —— 上面那句 `effectiveDockDisplay` 在全屏期间把它
-            * 换成自动隐藏档,贴边停留照样唤得出。「独占的是内容,不是整台机器」
-            * 这句话在全屏这一档仍然成立,只是出口从「它压不过 Dock」换成了
-            * 「Dock 暂时让开、随手叫得回来」。
-            *
-            * 挂在哪一格**无所谓**(z 决定谁在上面),摆在这儿只是为了与它盖住的
-            * 那几层做邻居,读代码的人一眼看得见次序。 */}
           <FullLayer />
 
-          {/* 两种显示模式共用这一个浮层容器:always 从不加 .hidden,autohide 平时藏着。
-            *
-            * 它是 `<nav>` 而不是 `<div>`(09-02):Dock 挂在 `<main>` **外面**,所以它
-            * 画出来的东西——瓦、悬停名字条——都是「不在任何地标里」的页面内容,axe 的
-            * region 那条会红(gate-a11y-settle 的 PARK 注释里记着这条留账)。地标类型
-            * 取导航:整条 Dock 就是一排通往各块面的入口。**只换标签不换样式**:定位与
-            * 显隐全在 `.dock` 那个类上,`<nav>` 与 `<div>` 的缺省 display 同为 block,
-            * 真机截图字节级不动。 */}
           <nav ref={dockRef} className={dockClass} aria-label={t('dock.label')}>
             <Dock />
           </nav>
 
-          {/* 浮窗层:在内容之上、在舞台 scrim 之下(--z-float 200 < --z-overlay 500)。 */}
           <FloatLayer />
 
-          {/* 吸附预示:拖窗进热带时那条边浮出的薄膜。两个拖拽起点共用这一个消费者。 */}
           <SnapHint />
 
-          {/*
-            内容拖拽的两层(W3)。**次序即层序**:两层同一档 z(`--z-drag`),
-            高亮先挂、浮影后挂 —— 于是浮影永远盖在高亮上,不必再开第二格 z。
-
-            两层都是**零 DOM 的叶子**:不拖的时候各自 `return null`,一个节点都不画。
-            订阅住在它们自己里面(那格状态每一发 pointermove 都变),挂在外壳身上
-            等于「拖一次整棵壳重渲上百遍」—— 与 `StageFocusFollow` 同一条判例。
-
-            它们排在 `FloatLayer` 之后:落区高亮要盖得住浮窗,而浮影要盖得住一切
-            (右键菜单可能还开着,`--z-drag` 690 > `--z-dropdown` 680)。
-          */}
           <DropOverlay />
           <DragLayer />
 
           <StageOverlay />
 
-          {/* 工作区命令面板(⌘⇧W)。挂在壳的根上一次 —— 它自己 portal 到 body,
-            * 开关住在 workspace/components/palette-hub(与 agent 菜单同一手:
-            * 两个产地共一个布尔)。 */}
           <WorkspacePalette />
 
-          {/* 「打开目录…」那扇小窗(W6-a)。与上面那一句同一条理由:它由 Dock 上
-            * 「目录」那块瓦的右键菜单按开,而菜单一关就卸载 —— 挂在壳上才收得住字。
-            * 判词与「今天为什么是输入框不是系统对话框」写在
-            * `content/files/open-dir-hub.ts` 上。 */}
           <OpenDirDialog />
 
-          {/* 「从 Agent 导入…」那扇窗(A5-b)。同一条理由:会话侧栏那一行只按开关,
-            * 判词在 `content/acp-import/import-hub.ts`。 */}
           <AcpImportDialog />
 
-          {/*
-            useConfirm 的落点。挂一次,`ui/Dialog` 的那个单槽 hub 才有地方渲染 ——
-            今天的用户是工作区删除的两段确认。它与 ToastHost 同层同理由:
-            「问一句 yes/no」不该由每块业务面各摆一个自己的对话框。
-          */}
           <ConfirmHost />
 
-          {/*
-            关掉一格有未保存改动的文件时那一问(W1)。它与 ConfirmHost / ToastHost
-            同层同理由:关闭这件事发生在**叶檐**上,而被关掉的那棵树自己问不了自己,
-            所以那一问要有一个活过它的落点。单槽,产地在 content/viewer/close-hub。
-          */}
           <ViewerCloseHost />
 
-          {/*
-            Toast 的落点。挂在壳的根上一次,notify 才有地方渲染(它自己 portal 到 body)。
-            文案与「点小丸去哪」由这一层给 —— ui/ 组件不认识 i18n,也不认识通知中心是哪块瓦。
-            小丸走的就是**点 Dock 图标**那条路(clickDockIcon = 按它自己的打开方式开),
-            不是另开一个特权浮层:通知中心是一块普通的瓦,进出口只该有一条。
-          */}
           <ToastHost
             closeLabel={t('common.close')}
             moreText={(count) => t('notify.more', { count })}
@@ -693,17 +315,6 @@ export function AppShell() {
   )
 }
 
-/**
- * **焦点叶那条会话的 `chat` 作用域 owner**(启动回落第 ② 级,W5-b 裁定 6)。
- *
- * 取的是「当前会话」那条投影的判据本体(纯函数 `currentSessionOf`),而不是
- * 读 `expose.currentSessionId` —— 壳挂载那一瞬投影可能还没跑第一遍
- * (`startSessionProjection` 与这条 effect 排在同一次提交里),而树此刻已经就位。
- * 「还没绑会话」那一格答的是保留键那份 owner(`session:new`)—— 它就是那片叶
- * 此刻挂在树上的名字,与 `ChatStream` 那一句 `sessionRefIdOf(sessionId)` 逐字同源。
- * 树上一片会话叶都没有时那份 owner 谁都不匹配,`activateScope` 答 false,
- * 回落到第 ③ 级(壳根)—— 那正是「主内容区此刻没有可接键盘的面」该有的结果。
- */
 function focusLeafSessionOwner(): string {
   const { regions, focusLeafId } = useWorkbenchStore.getState()
   return sessionRefIdOf(currentSessionOf(regions, focusLeafId))

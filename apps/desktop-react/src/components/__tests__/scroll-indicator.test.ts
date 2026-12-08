@@ -2,12 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SCROLLBAR_MIN_PX, startScrollIndicator, thumbAxis } from '../scroll-indicator'
 import { SCROLLBAR_IDLE_MS } from '../motion'
 
-/**
- * 「滚动条平时隐、滚动时显」的那一半(另一半是画在真浏览器里的那条悬浮拇指,
- * jsdom 里量不到)。这里守两件:
- *  ① **谁被挂上标记**:正在滚的那一个容器,以及文档自己滚时的 `body`;
- *  ② **拇指几何**的纯函数(`thumbAxis`):长度、起点、夹紧与「装得下就不画」。
- */
 describe('startScrollIndicator', () => {
   let stop: (() => void) | null = null
 
@@ -38,7 +32,6 @@ describe('startScrollIndicator', () => {
     expect(b.hasAttribute('data-scroll-active')).toBe(false)
     expect(document.body.hasAttribute('data-scroll-active')).toBe(false)
 
-    // 换一个容器滚:上一格的标记当场撤掉,不留下一条同屏亮着的旧竖条。
     scroll(b)
     expect(a.hasAttribute('data-scroll-active')).toBe(false)
     expect(b.hasAttribute('data-scroll-active')).toBe(true)
@@ -92,12 +85,10 @@ describe('thumbAxis', () => {
   it('内容装得下就不画', () => {
     expect(thumbAxis(600, 600, 0)).toBeNull()
     expect(thumbAxis(600, 601, 0)).toBeNull()
-    // 滚动口还没有尺寸(未排版)时同样不画。
     expect(thumbAxis(0, 600, 0)).toBeNull()
   })
 
   it('长度按滚动口 / 内容总长的比例算,起点按滚掉的比例算', () => {
-    // 滚动口 600、内容 1200:拇指半屏 300,可走 300。
     expect(thumbAxis(600, 1200, 0)).toEqual({ size: 300, start: 0 })
     expect(thumbAxis(600, 1200, 300)).toEqual({ size: 300, start: 150 })
     expect(thumbAxis(600, 1200, 600)).toEqual({ size: 300, start: 300 })

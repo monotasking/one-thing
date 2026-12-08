@@ -11,20 +11,6 @@ import { FocusDispatchHarness } from '../../test/focus-harness'
 import { FullLayer } from '../FullLayer'
 import type { ContentRef } from '../../workbench/kinds'
 
-/**
- * **全屏层**(W2,设计 §4;三张状态表写在 `components/FullLayer.tsx` 头上)。
- *
- * 这一组守五件:
- *  ① 没开着时**一个 DOM 节点都不画**;
- *  ② **零重挂**:进 / 出全屏前后,`[data-pane-body]` 里那个内容根节点是**同一个**
- *     DOM 节点 —— 这是本批最重要的一条(判词与三种写法的实测读数写在 `PaneLeaf`
- *     文件头:切 portal 容器会重挂,只有「身份恒定的 holder + appendChild」不会);
- *  ③ 全屏期间内容**真的搬进了全屏层**(叶的身子留空),退出即搬回;
- *  ④ 檐带三件齐:让位 / 身份 / 退出钮,而且退出钮点得动;
- *  ⑤ Esc 归这一层(它自己声明 `onEscape`,答 true 就不再往外传)。
- *
- * 用例里注册的是**假种类**,与 `workbench/__tests__/*` 同一条理由。
- */
 
 const doc = (key: string): ContentRef => ({ kind: 'doc', key })
 
@@ -90,10 +76,8 @@ describe('② 零重挂:进 / 出全屏前后是**同一个** DOM 节点', () =>
     expect(content).toBeTruthy()
 
     act(() => void st().toggleFull())
-    // 全屏期间它搬进了全屏层,而且**还是那一个节点**(appendChild 是移动)。
     expect(slot()?.firstElementChild).toBe(before)
     expect(document.querySelector('[data-testid="doc-body:a"]')).toBe(content)
-    // 叶自己的身子留空(被盖住的那一格占位)。
     expect(bodyOf(leafId)?.firstElementChild).toBeNull()
 
     act(() => st().exitFull())
@@ -105,7 +89,6 @@ describe('② 零重挂:进 / 出全屏前后是**同一个** DOM 节点', () =>
     renderShell()
     act(() => st().openRef(doc('a')))
     const content = document.querySelector('[data-testid="doc-body:a"]') as HTMLElement
-    // 往真 DOM 上做一个记号:重挂会把它一起丢掉。
     content.dataset.mark = 'kept'
     act(() => void st().toggleFull())
     act(() => st().exitFull())
@@ -148,7 +131,6 @@ describe('④ 焦点与 Esc', () => {
     renderShell()
     act(() => st().openRef(doc('a')))
     act(() => void st().toggleFull())
-    // 活动路径存的是实例 id(`<scope>@<useId>`),所以按前缀问「哪一格 scope」。
     expect(focusTree.activePath().some((id) => id.startsWith('full-layer@'))).toBe(true)
   })
 
@@ -171,7 +153,6 @@ describe('④ 焦点与 Esc', () => {
     act(() => st().openRef(doc('a')))
     act(() => void st().toggleFull())
     act(() => st().exitFull())
-    // 活动路径上那一格 `leaf` 的 owner 就是那一格的 refId(`PaneTabLayer` 按它登记)。
     expect(focusTree.isOwnerActive('doc:a')).toBe(true)
   })
 })

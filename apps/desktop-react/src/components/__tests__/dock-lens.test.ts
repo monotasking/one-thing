@@ -2,23 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { bell, dockLens, dockPitch, GROWTH_BIAS, REST_FACTOR } from '../dock-lens'
 import type { DockLensRest } from '../dock-lens'
 
-/**
- * Dock 磁性放大的**纯几何**。宿主那半边在 `dock-lens-hook.test.tsx`。
- *
- * 这一份用例分两类:一类钉**形**(钟形长什么样、位移怎么算),另一类钉这套式子
- * 自己带的三条恒等式 —— 它们才是「不抖」的结构保证:
- *   · 缝恒定:相邻两块放大后的缝恒等于静止缝(所以零重叠不靠余量);
- *   · 长度守恒:growth = Σ 各瓦长出来的长度(底板长多少与瓦长多少是同一件事);
- *   · COLA:半径取瓦距的整数倍时,**growth 与指针位置无关** —— 条不呼吸。
- * 第三条是这一轮重做的核心发现,上一版的半径(96px / 53px = 1.81 倍瓦距)不满足它,
- * 于是纯几何自己就带着十几次方向反转。
- */
 
 const SIZE = 44
 const GAP = 9
 const PITCH = SIZE + GAP
 
-/** 一排等距的瓦,第一块中心在 22。 */
 function uniform(count: number): number[] {
   return Array.from({ length: count }, (_, i) => SIZE / 2 + i * PITCH)
 }
@@ -33,7 +21,6 @@ describe('bell:余弦钟形', () => {
     expect(bell(0.5)).toBeCloseTo(0.5, 10)
     expect(bell(1)).toBe(0)
     expect(bell(1.7)).toBe(0)
-    // 边缘平滑接 0:差商在 t→1 处趋近 0,而线性核在这里的差商是常数 1 —— 那就是折角。
     const slopeAtEdge = Math.abs(bell(0.99) - bell(0.999)) / 0.009
     const slopeAtMid = Math.abs(bell(0.495) - bell(0.505)) / 0.01
     expect(slopeAtMid).toBeGreaterThan(1.5)
@@ -55,7 +42,6 @@ describe('dockLens:确定性与基本形', () => {
     expect(scale[4]).toBeCloseTo(1.35, 10)
     expect(scale[3]).toBeGreaterThan(scale[2])
     expect(scale[3]).toEqual(scale[5])
-    // 半径 = 2 倍瓦距 = 106px;第 2 块离第 4 块正好 106,第 1 块 159 —— 都在半径之外。
     expect(scale[2]).toBe(REST_FACTOR)
     expect(scale[1]).toBe(REST_FACTOR)
     expect(scale[0]).toBe(REST_FACTOR)
@@ -92,7 +78,6 @@ describe('dockLens:三条恒等式', () => {
   })
 
   it('COLA:半径取瓦距的**整数倍**时 growth 与指针位置无关 —— 条不呼吸', () => {
-    // 条要够长,才量得到「中段」(两端被截断本来就不满足 COLA)。
     const centers = uniform(21)
     const sample = (reach: number) =>
       [0, 3, 7, 13, 21, 26, 40, 53, 71, 92, 106].map((d) => dockLens(centers[10] + d, rest({ centers, reach })).growth)
@@ -100,7 +85,6 @@ describe('dockLens:三条恒等式', () => {
       const g = sample(k * PITCH)
       expect(Math.max(...g) - Math.min(...g)).toBeLessThan(1e-9)
     }
-    // 反面:上一版那个半径(96px = 1.81 倍瓦距)不是整数倍,条就一伸一缩。
     const ripple = sample(96)
     expect(Math.max(...ripple) - Math.min(...ripple)).toBeGreaterThan(0.5)
   })
@@ -119,11 +103,8 @@ describe('dockLens:位移与对齐档', () => {
     const start = dockLens(at, rest({ centers, bias: GROWTH_BIAS.start }))
     const center = dockLens(at, rest({ centers, bias: GROWTH_BIAS.center }))
     const end = dockLens(at, rest({ centers, bias: GROWTH_BIAS.end }))
-    // start 档条的前缘钉死:第一块只朝后挪,位移一律 ≥ 0。
     expect(Math.min(...start.dx)).toBeGreaterThanOrEqual(0)
-    // end 档反过来:后缘钉死,一律 ≤ 0。
     expect(Math.max(...end.dx)).toBeLessThanOrEqual(1e-9)
-    // 三档之间只差一个常数(= growth × Δbias),相邻间距因此完全一样。
     for (let i = 0; i < centers.length; i += 1) {
       expect(center.dx[i] - start.dx[i]).toBeCloseTo(-start.growth * 0.5, 8)
       expect(end.dx[i] - start.dx[i]).toBeCloseTo(-start.growth, 8)

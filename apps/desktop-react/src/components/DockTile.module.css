@@ -1,10 +1,3 @@
-/* 外壳 = 这块瓦**在条上的位置**。磁性放大把「推开邻居」的那一格位移写在这里
- * (--tile-dx-x / -y,两条轴各一格,没写的那格落回 0,一条 translate() 合起来),
- * 把「变大」写在里头那颗按钮上。分成两层是有理由的:名字标签与运行点长在外壳里,
- * 它们该**跟着瓦横向走、却不跟着一起变大**(macOS 同形);而外壳自己的
- * offsetLeft / offsetWidth 是布局值,transform 改不动 —— 放大着的时候量基准,
- * 读到的和静止时逐字节相同,于是整套「冻结 / 作废静止坐标系」的机件都不必存在。
- * 位移同样乘开合标量 --dock-amount,与缩放同一格、同一条过渡,不会差相位。 */
 .wrap {
   position: relative;
   display: flex;
@@ -29,15 +22,6 @@
   border: 1px solid var(--line-1);
   color: var(--text-1);
   box-shadow: var(--sh-1);
-  /* 磁性放大**走 transform,不走布局尺寸**(09-02 第二轮):瓦的 width/height
-   * 一帧都不变,条因此永不重排、永不被居中定位来回拉。支点 --tile-origin 由条按
-   * 停靠边给(下边 = 底边中点,于是瓦朝屏内长)。
-   * 缩放量 = 1 + 开合标量 × (这块瓦的目标系数 − 1):跟手期开合标量恒为 1,
-   * 目标系数每次 pointermove 直接写进来,**中间没有插值、没有阻尼、没有第二个时钟**。
-   * 曾经这里挂过 `width/height var(--tile-size-dur, …)` 加一把「跟手期掰成 0ms」的
-   * 开关 —— 掰的那一帧把过渡追不上攒的滞后一次性补齐,那是 09-02 报的「不顺手」;
-   * 换成阻尼之后每块瓦各有各的相位,那是同一天报的「有抖动感」。两条病根一起没了。
-   * 底色的过渡与放大无关,原样留着。 */
   transform-origin: var(--tile-origin, center bottom);
   transform: scale(calc(1 + var(--dock-amount, 0) * (var(--tile-scale, 1) - 1)));
   will-change: transform;
@@ -61,16 +45,9 @@
 }
 
 .icon {
-  /* 随瓷砖长大:41% ≈ 静止态的 18/44 */
   width: 41%;
   height: 41%;
 }
-
-/* 实色瓦面(工作区切换器):实色底 + **这块瓦自己的图标**。底色由 `--ws-face` 给,
- * 那个变量由外面递进来的类设(workspace/swatch.module.css)—— 这里不认识任何颜色名。
- * 去掉描边与常态投影:实色块自己就有形,再描一圈会显脏。
- * 08-31 用户否决了原来那张「字标脸」(拿字当图标与这套风格不符);底色留着,
- * 因为「我在哪」这条常驻指示靠的一直是色,不是那个字。 */
 .faced {
   background: var(--ws-face);
   border-color: transparent;
@@ -78,7 +55,6 @@
 }
 
 .faced:hover {
-  /* 悬停不换底色(换了就成了另一个工作区的色)—— 只抬一档投影说「可以点」。 */
   background: var(--ws-face);
   box-shadow: var(--sh-2);
 }
@@ -86,19 +62,11 @@
 .faced:active {
   background: var(--ws-face);
 }
-
-/* 实色底上的图标吃反色。`--on-ws` 由 .faced 那条 `color` 给,
- * 图标用的是 currentColor,所以这里不必再写一次颜色。 */
-
-/* 徽本身归 ui/Badge;这里只说「贴在瓷砖右上角」。 */
 .badgeAt {
   position: absolute;
   top: var(--badge-offset);
   right: var(--badge-offset);
 }
-
-/* 未读点。与徽同一个角(右上),不跟着停靠边翻向 —— 它是「这块瓦里有东西等你看」,
- * 不是运行状态。一圈与瓦同色的描边把它从图标上抠出来,免得贴着线条时糊成一团。 */
 .unread {
   position: absolute;
   top: var(--unread-dot-offset);
@@ -109,10 +77,6 @@
   background: var(--accent);
   box-shadow: 0 0 0 var(--dock-sep-w) var(--surface-2);
 }
-
-/* 运行点贴瓦的**朝外侧**(Dock 条靠屏幕边那一侧)= 标签的对面;四向各一类。
- * 它长在**外壳**上(不在按钮里),所以放大时它跟着瓦横向走、大小不变、离边距离
- * 不变 —— 静止时外壳与按钮逐像素重合,位置一个像素都没挪。 */
 .dot {
   position: absolute;
   width: var(--dot-size);
@@ -139,9 +103,6 @@
   pointer-events: none;
   z-index: var(--z-tooltip);
 }
-
-/* 标签翻到朝内那一侧。--tooltip-lift 是「离瓦多远」,四侧共用同一个数;
- * 它要盖过瓦放大后长出来的那一截,所以比看上去该有的大。 */
 .labelTop {
   bottom: calc(100% + var(--tooltip-lift));
   left: 50%;
@@ -166,11 +127,6 @@
   transform: translateY(-50%);
 }
 
-/* 关键帧 labelIn 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。 */
-
 @media (prefers-reduced-motion: reduce) {
-  /* 放大这一维在这一档下由 --dur-dock-lens 归零(见 styles/motion.css 的档位块:
-   * 没显式选过动效档时系统偏好把档拨到「无」)—— **瞬到,不是不放大**,
-   * 放大是这块面的读法不是装饰。CSS 这边只剩标签那条出场要关。 */
   .label { animation: none; }
 }

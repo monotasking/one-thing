@@ -1,8 +1,3 @@
-/* 关键帧 scrimIn / panelIn 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。 */
-
-/* scrim 恒铺满:Dock 已是浮层,不再有「保留带」可让 ——
- * 它靠 --z-dock(650)压在 scrim(--z-overlay 500)之上,所以舞台开着时 Dock 仍可点,
- * 点一下换舞台。这是既定行为,让位逻辑退役后不许回退成「盖住」。 */
 .scrim {
   position: fixed;
   inset: 0;
@@ -25,14 +20,11 @@
   border-radius: var(--r-3);
   background: var(--surface-2);
   --surface-host: var(--surface-2);
-  /* 舞台里那片内容的脸(W3-b:查看器等内容读 `--pane-face`,不再自涂 surface-2)。 */
   --pane-face: var(--surface-2);
   --strip-face: var(--pane-face);
   box-shadow: var(--sh-3);
   animation: var(--kf-panel-in) var(--dur-enter) var(--ease-out);
 }
-
-/* 出场:反向播放同一条曲线,时长走 --dur-exit。 */
 .scrimLeaving {
   animation: var(--kf-scrim-in) var(--dur-exit) var(--ease) reverse;
 }
@@ -65,14 +57,6 @@
   font-weight: 500;
   color: var(--text-1);
 }
-
-/*
- * 檐上三颗钮的皮肤整份退役(09-01 批 3 清账):「钉到边」走 `ui/Button` 的
- * ghost 档,另两颗走 `ui/IconButton` 的 md 档 —— 从前的 `.action` / `.close`
- * 是「各面自绘图标钮」那条病在这块面上的两个产地。
- * 只剩这一格:Pin 那枚图标在按钮里的字号(它是 Button 的 children,
- * 尺寸按库件文件头的分工归调用方)。
- */
 .icon {
   width: var(--fs-label);
   height: var(--fs-label);

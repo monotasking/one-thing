@@ -19,13 +19,6 @@ import { useNotifyStore } from '../../services/notify-store'
 import { useStageStore } from '../../stage/store'
 import type { SessionSummary } from '../../expose/types'
 
-/**
- * 顶栏 agent 切换器。钉住的是**语义**,不是像素:
- * 徽上写的是谁、菜单里有哪些人、选中在哪一行、切换成功 / 失败各发生了什么、
- * ⌘J 开菜单,以及「顶栏不再有模型章」这一件退役事实。
- *
- * 名册与写面都走 `configureAgentsPort` 换成假的 —— 一台 core 都不起。
- */
 
 const NOW = 1_700_000_000_000
 
@@ -68,10 +61,6 @@ function installPort(over: Partial<AgentsPort> = {}): void {
   })
 }
 
-/**
- * 名册直接打进那一格 —— 「拉名册」那条路自己有一组用例,这里不重复走一遍。
- * `patch` 是 kernel 交出来的就地补丁口(顺带把 phase 推到 ready),不绕过任何东西。
- */
 function seedRoster(agents: AgentDefinition[]): void {
   agentsQuery.patch(agents.map(toAgentOption))
 }
@@ -81,15 +70,10 @@ function seedSession(summary: SessionSummary | null): void {
   useExposeStore.setState({ currentSessionId: summary?.id ?? '' })
 }
 
-/** 把微任务队列跑干净 —— 一次写要经过端口、原语、对账好几层 await。 */
 async function flush(): Promise<void> {
   for (let i = 0; i < 8; i += 1) await Promise.resolve()
 }
 
-/**
- * 会话表那一口的假端口。默认与 `src/test/setup.ts` 装的那份同形(读得到但是空);
- * `listMeta` 可以换成一发**停在半空**的,用来验对账的次序。
- */
 function installSessionsPort(listMeta?: SessionsPort['listMeta']): void {
   configureSessionsPort({
     ready: async () => undefined,
@@ -119,14 +103,8 @@ beforeEach(() => {
   seedSession(null)
 })
 
-/*
- * 归零要包在 act 里:vitest 的 afterEach 是后进先出,所以这一钩比 RTL 自己的
- * 卸载先跑 —— 那时组件还挂着,一次归零(名册 query 会 emit)就是一次 act 之外的
- * 重渲染。与 MeterCard.test.tsx 同一条判例。
- */
 afterEach(() => {
   act(() => {
-    // 端口是模块级单例:换过就得换回去,别把下一条用例连坐。
     installSessionsPort()
     useAgentsSource.getState().reset()
   })
@@ -164,8 +142,6 @@ describe('徽上写谁', () => {
 })
 
 describe('菜单', () => {
-  // 开菜单会连带跑一次 useLayoutEffect 量坐标 —— 那也是一次 state 更新,
-  // 所以整下包在 act 里,免得 React 抱怨「更新没在 act 里」。
   const open = () =>
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Agent 切换器' }))
@@ -184,12 +160,10 @@ describe('菜单', () => {
     seedRoster([REVIEWER, PLANNER])
     render(<AgentChip />)
     open()
-    // 徽上也写着「默认助手」,所以名册那一行要在菜单里找 —— 不是同一句话说两遍。
     const menu = within(screen.getByRole('menu'))
     expect(menu.getByText('默认助手')).toBeTruthy()
     expect(menu.getByText('审阅者')).toBeTruthy()
     expect(menu.getByText('挑毛病的那个')).toBeTruthy()
-    // 规划师没有 description —— 那一行小字就不该存在,而不是画一句空的。
     expect(menu.getByText('规划师')).toBeTruthy()
   })
 
@@ -214,7 +188,6 @@ describe('菜单', () => {
   })
 
   it('名册拉不到:只有默认助手 + 一行灰字,不假装', () => {
-    // 拉不到 = 那一格既没有 data 也不在飞。灰字的判据是这两条,不是某个 status 字面量。
     render(<AgentChip />)
     open()
     expect(screen.getByText('名册不可用')).toBeTruthy()
@@ -230,8 +203,6 @@ describe('菜单', () => {
 })
 
 describe('切换', () => {
-  // 开菜单会连带跑一次 useLayoutEffect 量坐标 —— 那也是一次 state 更新,
-  // 所以整下包在 act 里,免得 React 抱怨「更新没在 act 里」。
   const open = () =>
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Agent 切换器' }))
@@ -247,8 +218,6 @@ describe('切换', () => {
     })
     expect(updateSessionAgent).toHaveBeenCalledWith('s1', 'reviewer')
     expect(screen.queryByRole('menu')).toBeNull()
-    // listMeta(假端口回空表)已经把会话冲掉了,所以这里验的是写面被正确调用,
-    // 换脸那一半由下面「牌撤掉」的用例接着钉。
   })
 
   it('写成功之后那块乐观的牌被撤掉(屏幕从此读后端事实)', async () => {
@@ -306,7 +275,6 @@ describe('切换的生命周期(批 7a:写路迁 createMutation)', () => {
     const done = useAgentsSource.getState().switchAgent('s1', 'reviewer')
     await flush()
 
-    // 写已经回来了(忙态该解了),但对账还停在半空 —— 牌必须还在。
     expect(updateSessionAgent).toHaveBeenCalledWith('s1', 'reviewer')
     expect(agentMutation.isPending(switchKey('s1'))).toBe(false)
     expect(releaseList).toBeTruthy()
@@ -314,7 +282,6 @@ describe('切换的生命周期(批 7a:写路迁 createMutation)', () => {
 
     releaseList?.()
     await done
-    // 对账落地之后牌才撤 —— 屏幕从此读的是 listMeta 的事实。
     expect(useAgentsSource.getState().optimistic).toEqual({})
   })
 
@@ -388,7 +355,6 @@ describe('切换的生命周期(批 7a:写路迁 createMutation)', () => {
     })
     expect(chip.getAttribute('aria-busy')).toBe('true')
 
-    // 再开一次菜单点另一个人:在飞时这一下不该发第二发。
     act(() => {
       fireEvent.click(chip)
     })
@@ -425,7 +391,6 @@ describe('名册取数', () => {
     await act(async () => {
       await useAgentsSource.getState().start()
     })
-    // **恰好两次**:纪律在 fetcher 里(kernel 自己不重试),多一次少一次都是病。
     expect(list).toHaveBeenCalledTimes(2)
     expect(agentsQuery.get().error).toBe('断了')
     expect(agentsQuery.get().data).toBeUndefined()
@@ -468,7 +433,6 @@ describe('顶栏', () => {
     expect(screen.queryByText('claude-opus-5')).toBeNull()
   })
 
-  /* 10-09 用户「助手从 ui 上先去掉」:顶栏上不再挂 AgentChip(组件留着,样例里它的新家是输入框)。 */
   it('顶栏上没有 Agent 切换器', () => {
     render(<TopBar />)
     expect(screen.queryByRole('button', { name: 'Agent 切换器' })).toBeNull()

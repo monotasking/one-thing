@@ -1,77 +1,21 @@
-/* 09-01:这条带**同时是窗口的顶带**(系统标题栏已摘,见 electron/main.ts)。
- * 整条 drag = 这扇窗唯一拖得动的地方;左端让位、右端两件可点的各自 no-drag。
- * 左内衬改由 `.traffic` 那块真元素承担 —— padding 不算进拖拽区,更不会把
- * 红绿灯推开(灯是原生视图,画在网页之上)。 */
 .bar {
-  /*
-   * 带首那一截(`--topbar-lead`)的产地**已经不在这里**(W2):它提到了壳根
-   * (`AppShell.module.css` 的 `.shell`),三档的判词与理由都写在那儿。
-   * 一句话:全屏层顶上那条檐带要与这条带子的左缘对齐,而它挂在壳根上、
-   * 不是 `.bar` 的后代 —— 定义留在这里它就读不到。这条带子从此**只消费**。
-   */
   height: var(--topbar-h);
   flex: none;
   display: flex;
   align-items: center;
   padding: 0 var(--sp-4) 0 0;
-  /*
-   * **底线不占盒高**(2026-10-26)。全局是 `box-sizing: border-box`(`styles/global.css`),
-   * 写 `border-bottom` 的话这 1px 是从 `--topbar-h` 的 40 里吃掉的 —— 带子的内容区只剩
-   * 39,里面那格 26 高的标签中线落在 19.5;而红绿灯的中心是 20(`electron/main.ts` 的
-   * `trafficLightPosition.y: 14` + 灯高 12),左架子的檐那边又是「内容 40 + 线 1」。
-   * 于是一边中线差半格、两条横线在交界处差一整行。
-   * inset 阴影画在**内容最下 1px 之内**:带子照旧 40 高,标签中线真的是 20,
-   * 线与左架子那一条落在同一行(`LeafStrip.module.css` 的 `.chrome` 同一条判据)。
-   * 子元素底色都透明(`.band` / `.group` / 顶栏档的 `[data-pane-chrome]`),盖不住它。
-   */
   box-shadow: inset 0 calc(-1 * var(--bw-1)) 0 var(--line-1);
   background: var(--strip-face);
   -webkit-app-region: drag;
-  /* 标签组是绝对定位的(`workbench/TopBarTabs.module.css` 的 `.group`),
-   * 它们的定位参考系是带子里那格 `.band` —— 而 `.band` 自己是这条带的 flex 项。
-   * 这一句在这里是**防御**:带子里将来若有人写绝对定位又忘了自己找参考系,
-   * 至少落在顶栏上而不是穿到窗口去。 */
   position: relative;
 }
-
-/* 那两档覆写(原生全屏 / 这台机器上没有灯)随 `--topbar-lead` 一起提到了壳根,
- * 判词写在 `AppShell.module.css` 上。这条带子上因此**一格都不再定义**。 */
-
-/* 红绿灯让位:定宽 = trafficLightPosition.x(16)+ 三颗灯 52 + 一档呼吸 12。
- * `flex: none` 是必须的 —— 它一旦被压缩,标题就会盖到灯上去。
- * 全屏时灯自动隐藏,这一格照旧留着:**布局不随全屏变形**是拍板要求
- * (窄一点点的收益,换不来标题左右横跳)。 */
 .traffic {
-  /* 10-09:读「顶带自己那一截」—— 左架子展开时灯在架子的檐上,这里归 0(判据在 AppShell.module.css)。 */
   width: var(--topbar-own-lead, var(--topbar-lead));
   flex: none;
-  /* 进出全屏那一下滑过去,而不是标题当场横跳 80px。吃 --dur,所以动效档 none
-   * (--dur: 0ms)自动变直切 —— 这里不写第二个数,也不写字面时长。 */
   transition: width var(--dur) var(--ease);
-  /*
-   * `align-self: stretch` 不是排版洁癖,是这块元素**能不能工作**的那一句。
-   * `.bar` 是 `align-items: center`,而这块元素没有内容 —— 不拉伸的话它是 80×**0**,
-   * 而 `no-drag` 摘掉的是一块**面积**:面积为 0 就等于什么都没摘,那 80px 照样是
-   * 拖拽把手。09-01 真机探针读到 `traffic {w:80, h:0}` 才发现,屏幕上一模一样、
-   * 单测也全绿(它量的是声明,不是排出来的盒)—— 典型的静态查不出来的一格。
-   */
   align-self: stretch;
   -webkit-app-region: no-drag;
 }
-
-/* ── 会话名钮(`.titleBtn` / `.title` / `.titleIcon`)W1-b 退役 ──────────────
- * 它变成了中央区那片会话叶的**标签**(设计 §2.2 D 稿:「只有一片会话叶时,顶栏
- * 画的就是那一个标签 = 今天的会话标题,左对齐,零视觉回退」)。画法随
- * `LeafStrip` → `ui/Tabs` 走,所以这里三条规则一起没有了消费者。
- * 那记 `margin-inline-end: auto` 的活由 `.band` 的 `flex: 1` 接下 ——
- * 它吃掉让位与尾格之间的全部剩余宽度,尾格照旧贴右。 */
-
-/* 尾格:焦点叶的动作组 + AgentChip 的外套。它做两件事 —— 替里面那些件声明
- * no-drag(判例见下),以及**永不被压缩**(`flex: none`):挤压纪律那条
- * 「永不挤掉右端动作组」在布局上就是这一句加上「标签组是绝对定位的」。
- * 判例:no-drag 必须落在 drag 元素同一分支的**子孙**上,所以这一层不能省成
- * 「去 AgentChip.module.css 里加一句」之外的任何写法……其实两种都成立,
- * 选套一层是因为**责任在这一侧**:是顶栏把它放进了拖拽区,不该让它自己知道。 */
 .trailing {
   flex: none;
   display: flex;
@@ -79,18 +23,6 @@
   gap: var(--sp-2);
   -webkit-app-region: no-drag;
 }
-
-/* 原来这里还有一枚 .chip / .chipIcon —— 顶栏的模型章。08-30 退役(模型选择在
- * composer 上,顶栏那枚是同一件事说两遍),它的位子换成了 AgentChip,
- * 后者自带样式(components/AgentChip.module.css)。 */
-
-/* ── 架子收 / 展钮搬进顶栏之后的那两格(2026-11-16)──────────────────────
- * 左边那一格只在左架子**收着**时存在(`TopBarShelfToggles` 自己判),
- * 所以它多出来的一点内衬只在那一刻把标签带往右推:顶栏上原本的标签、尾格
- * 动作组与这两颗钮各自是 flex 项,谁也不盖谁。
- * `no-drag` 必须写在这一格上 —— `.bar` 整条是拖窗区,一颗可点的钮漏了这句
- * 就会「点它变成拖窗」,而且屏幕上一点异样都没有(判例在 TopBar.tsx 文件头)。
- */
 .lead {
   flex: none;
   display: flex;
@@ -103,10 +35,6 @@
 .lead button {
   -webkit-app-region: no-drag;
 }
-
-/* 尾格里那两颗(右架子收着时的开合 + 下侧面板的开合)。tail 自己已经声明
- * `no-drag`,这一格是留给「以后尾格拆开」时的同一句话,也顺手给两颗钮之间
- * 那一格 gap —— 它们与叶动作组之间仍由 `.trailing` 的 gap 分开。 */
 .shelfToggles {
   flex: none;
   display: flex;

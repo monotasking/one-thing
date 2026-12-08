@@ -1,9 +1,3 @@
-/* 关键帧 floatIn 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。 */
-
-/* 浮窗面的配方与舞台面板同一份:r-3 / surface-2 / sh-3 / 1px line-1。
- * 差别只在它自己定位、自己叠序 —— 位置与身量是内联的(它们是数据,不是样式),
- * 叠序是 --z-float 加 floatOrder 的次序。
- * 这里没有 transition:拖移与缩放要跟手,一格过渡都不许有。 */
 .win {
   position: fixed;
   display: flex;
@@ -16,8 +10,6 @@
   box-shadow: var(--sh-3);
   animation: var(--kf-float-in) var(--dur-enter) var(--ease-out);
 }
-
-/* 出场:反向播放同一条曲线,时长走 --dur-exit —— 同 StageOverlay 的判例。 */
 .leaving {
   pointer-events: none;
   animation: var(--kf-float-in) var(--dur-exit) var(--ease) reverse;
@@ -54,31 +46,16 @@
   color: var(--text-1);
 }
 
-/*
- * 檐上三颗钮的配方已经整份迁进 `ui/IconButton`(md 档 = 28×28,与从前的
- * --btn-sm 逐像素相同),所以这里从前那 20 行 `.action` / `.action:hover` /
- * `.icon` 一起删了 —— 它们就是「各面自绘图标钮」那条病的一个产地。
- * 09-02 批 8b 又删掉最后一格 `.actionSlot`:它是钉边钮的贴身外包,
- * 存在的唯一理由是「库件递不进 ref」,而批 8a 把那格补上了。
- */
-
 .body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  /* 这扇窗这块地的脸(判词与 `EdgeShelf.module.css` 的 `.body` 逐字同一条):
-     `--pane-face` 的全局值是中央区那片叶的脸,浮窗的是 surface-2。 */
   --pane-face: var(--surface-2);
   --strip-face: var(--pane-face);
-  /* 身子是一棵拼贴树(W4):`PaneTree` 那层 `.panes` 是 `flex:1` 的定位参考系,
-     所以这一格要是一条定高的 flex 列(与 `CenterRegion` / `EdgeShelf` 的同一条)。
-     **标题栏就是根叶那条檐**,由树自己画 —— 这扇窗没有第二条 40px 的带子。 */
   display: flex;
   flex-direction: column;
   position: relative;
 }
-
-/* 把手是不可见热区:自己不画一个像素,只提供光标与指针命中。 */
 .handle {
   position: absolute;
   touch-action: none;
@@ -88,8 +65,6 @@
 .hS { bottom: 0; left: 0; right: 0; height: var(--float-handle); cursor: ns-resize; }
 .hW { top: 0; bottom: 0; left: 0; width: var(--float-handle); cursor: ew-resize; }
 .hE { top: 0; bottom: 0; right: 0; width: var(--float-handle); cursor: ew-resize; }
-
-/* 角压在边之上(DOM 里排在后面),所以贴角拖的是两轴而不是一轴。 */
 .hNW { top: 0; left: 0; width: var(--float-handle); height: var(--float-handle); cursor: nwse-resize; }
 .hNE { top: 0; right: 0; width: var(--float-handle); height: var(--float-handle); cursor: nesw-resize; }
 .hSW { bottom: 0; left: 0; width: var(--float-handle); height: var(--float-handle); cursor: nesw-resize; }

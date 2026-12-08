@@ -1,18 +1,3 @@
-/* ── 顶栏 agent 切换器 ────────────────────────────────────────────────────
- * 几何与色一律 var()。这个文件自己命名的只有两组东西,都落在**用它的那个元素**上,
- * 消费处照样只写 var()(与 content/mocks.module.css 同一条判例):
- *
- *  1. 三个尺寸常量(徽头像 22 / 名册行头像 26 / 名册面宽 236)—— 只服务这一枚
- *     组件,没有第二个消费者,所以不去污染全局 token 表;
- *  2. `--agent-color`(名册自带色,由组件按**数据**递进来)的配色公式。
- *
- * 六对渐变的**色值**原先也在这里,P4 搬去了 styles/palette.css(--face-gN-a/b):
- * 检索来源的代位圆片是第二个消费者,同一批脸不能有两份色值。这里只剩 .gradN 的
- * 引用。名册给了 `color` 的那些走 .avatarCustom,完全不碰这六对。
- * ────────────────────────────────────────────────────────────────────────── */
-
-/* ── 徽 ─────────────────────────────────────────────────────────────────── */
-
 .chip {
   --agent-name-max: 236px;
 
@@ -22,7 +7,6 @@
   height: var(--btn-sm);
   padding: 0 var(--sp-2);
   border-radius: var(--r-full);
-  /* 安静:平时没有底、没有边,只有一张脸和一个名字。悬停才浮出底与箭头。 */
   color: var(--text-1);
   transition: background var(--dur) var(--ease);
 }
@@ -51,11 +35,6 @@
   opacity: 0;
   transition: opacity var(--dur) var(--ease);
 }
-
-/* ── 头像 ───────────────────────────────────────────────────────────────── */
-
-/* 六对渐变的色值搬去了 styles/palette.css(--face-gN-a/b):检索来源的代位圆片
- * 要用同一批脸,色值留在这里的话第二个消费者只能抄一遍十二个字面色值。 */
 .avatar {
   --agent-avatar-chip: 22px;
   --agent-avatar-row: 26px;
@@ -88,10 +67,6 @@
 .grad3 { background-image: linear-gradient(135deg, var(--face-g3-a), var(--face-g3-b)); }
 .grad4 { background-image: linear-gradient(135deg, var(--face-g4-a), var(--face-g4-b)); }
 .grad5 { background-image: linear-gradient(135deg, var(--face-g5-a), var(--face-g5-b)); }
-
-/* 名册自带 color 的那些。--agent-color 由组件按数据递进来(是数据不是字面色值),
- * 配色公式在这里 —— 同色系推一对,和上面六对是同一种脸,不是第二套语言。
- * 它与 .gradN **互斥**(组件二选一),所以这里不需要靠特异性去压谁。 */
 .avatarCustom {
   background-image: linear-gradient(
     135deg,
@@ -99,8 +74,6 @@
     var(--agent-color)
   );
 }
-
-/* ── 名册行 ─────────────────────────────────────────────────────────────── */
 
 .menu {
   --agent-menu-w: 236px;
@@ -137,17 +110,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* ── 两条非名册的行 ─────────────────────────────────────────────────────── */
-
-/* 「名册不可用」:一句灰字,不是一个可点的项 —— 它没有 role,也拿不到焦点。 */
 .unavailable {
   padding: var(--sp-2) var(--menu-item-pad-x);
   font-size: var(--fs-hint);
   color: var(--text-3);
 }
-
-/* 「管理 Agents…」:本批渲染但不可点(管理页还没有),所以画成失效态。 */
 .manage {
   width: 100%;
   height: var(--menu-item-h);

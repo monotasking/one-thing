@@ -9,16 +9,6 @@ import { refId } from '../../workbench/kinds'
 import { focusTree } from '../../focus/registry'
 import type { ShelfSide } from '../../stage/types'
 
-/**
- * **架子的身子是一棵拼贴树**(W4,设计 §1.3 与 §8 的 W4 行)。
- *
- * `edge-shelf.test.tsx` 守的是这条架子的**外壳**(哪条边画、收得起来、
- * keep-alive 与 inert 说两遍);这一组守的是**换树之后白拿的那些**:
- *  · 一条架子上可以同时装瓦与文件(那正是「打开方式」五档解灰的机械前提);
- *  · 架子里分得了屏,而且分屏**不重挂兄弟叶**(零重挂断言);
- *  · 树一变(加一格 / 关一格 / 分一次屏),既有那一格**还是同一个 DOM 节点**;
- *  · 「隐藏的标签 ⋯」只列本区域的(2026-12-03 起条溢出不再进这颗钮;隐藏的判据没变)。
- */
 
 const layerOf = (id: string) => document.querySelector(`[data-pane-tab="${id}"]`)
 const shelfOf = (side: ShelfSide) => document.querySelector(`[data-shelf="${side}"]`)
@@ -43,7 +33,6 @@ describe('架子里装得下瓦以外的东西', () => {
 
     const tabs = leavesOf(treeOf('edge:right')).flatMap((leaf) => leaf.tabs.map(refId))
     expect(tabs).toEqual(['panel:files', 'file:/repo/a.ts'])
-    // 那条 tab 条是叶檐(`LeafStrip`),两格坐在同一条上。
     const shelf = shelfOf('right')!
     expect(within(shelf as HTMLElement).getAllByRole('tab')).toHaveLength(2)
   })
@@ -53,7 +42,6 @@ describe('架子里装得下瓦以外的东西', () => {
     openOnEdge('files', 'right')
     act(() => useWorkbenchStore.getState().openRef(fileRef('/repo/a.ts'), { region: 'edge:right' }))
     expect(useStageStore.getState().shelves.right.tabs).toEqual(['files'])
-    // 而「此刻显形的是哪一格」照旧由树说了算 —— 文件成了活动 tab,于是一块瓦都不露脸。
     expect(useStageStore.getState().shelves.right.visible).toEqual([])
   })
 })
@@ -70,12 +58,6 @@ describe('架子里分得了屏', () => {
     act(() => useWorkbenchStore.getState().splitLeaf(leafId, 'col'))
 
     expect(leavesOf(treeOf('edge:right'))).toHaveLength(2)
-    /*
-     * **零重挂**:分屏改的是树的形状,而 `PaneTree` 把每片叶画成同一个容器的
-     * 直接孩子(判词在 `workbench/layout.ts` 文件头 —— 递归画会让留下来的那片叶
-     * 多两层 DOM 祖先,React 按位置认组件,那棵子树整个卸载再挂一遍)。
-     * 所以留在原叶里的那一格连 DOM 节点都没换。
-     */
     expect(layerOf('panel:files')).toBe(kept)
   })
 
@@ -104,7 +86,6 @@ describe('隐藏的标签按区域分', () => {
       wb.openRef(fileRef('/repo/shelf.ts'), { region: 'edge:right' })
       wb.openRef(fileRef('/repo/center.ts'), { region: 'center' })
     })
-    // 两个区域各藏一格。
     act(() => {
       const wb = useWorkbenchStore.getState()
       for (const [region, tree] of Object.entries(wb.regions)) {
@@ -123,7 +104,6 @@ describe('隐藏的标签按区域分', () => {
 
     const hidden = useWorkbenchStore.getState().hidden
     expect(hidden).toHaveLength(2)
-    // 判据整件在纯函数里(渲染层不再自己筛一遍)。
     expect(hiddenInRegion(hidden, 'edge:right').map((e) => refId(e.ref))).toEqual([
       'file:/repo/shelf.ts',
     ])
@@ -151,15 +131,10 @@ describe('隐藏的标签按区域分', () => {
       wb.hideTab(center.id, center.tabs.findIndex((tab) => tab.kind === 'file'))
     })
 
-    /*
-     * 2026-12-03 起这颗 ⋯ 只列「隐藏的」(条溢出靠横向滚,不再进这张表),
-     * 判据没变:只列**本区域**藏起来的。
-     */
     const shelf = shelfOf('right') as HTMLElement
     act(() => within(shelf).getByLabelText('隐藏的标签').click())
     const menu = screen.getByRole('menu', { name: '隐藏的标签' })
     expect(within(menu).getByText('shelf.ts')).toBeTruthy()
-    // 反证:把 `hiddenInRegion` 换回「列全部」→ 下面这句红。
     expect(within(menu).queryByText('center.ts')).toBeNull()
   })
 })

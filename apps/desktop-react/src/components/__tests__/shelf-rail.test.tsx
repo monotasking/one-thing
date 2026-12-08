@@ -8,21 +8,6 @@ import { useWorkbenchStore } from '../../workbench/store'
 import { focusTree } from '../../focus/registry'
 import type { ShelfSide } from '../../stage/types'
 
-/**
- * **收起 ≠ 关闭,以及那条细梁把手可以整台藏起来**(2026-09-12 用户拍三条)。
- *
- * 这一份钉的是那三条的机械含义,分三组:
- *  ① 收起只隐藏树身、`closeShelf` 才卸载 —— 判据是**同一个 DOM 节点**
- *    (与 keep-alive 那一组同一条尺子:内部状态与滚动位不丢的机械含义就是它);
- *  ② `shelfRail === 'hidden'` 时收起态**零厚度、不画细梁**,而形态口还在
- *    (「架子收着」这件事没变,变的只是屏幕上留不留一条可点的边);
- *  ③ 三处入口(细梁右键 / 架子 ⋯ 菜单 / 设置页 Dock 节)写的是**同一格**,
- *    落盘与旧档案兼容各一条。
- *
- * 反证(逐条真跑过):把 `.bodyHidden` 那一支换回旧的三元(收起就不渲染树身)→ ①
- * 两条全红;把 `railShown &&` 那道闸拆掉 → ② 的「不画细梁」红;三处入口里任何一处
- * 改成写自己的本地 state → ③ 对应那一条红。
- */
 beforeEach(() => {
   useStageStore.setState({ ...initialStageState, ...initialStageSettings, locale: 'zh', shelfRail: 'shown' })
   useWorkbenchStore.getState().reset()
@@ -47,7 +32,6 @@ const asideOf = (side: ShelfSide) =>
 const bodyOf = (side: ShelfSide) =>
   document.querySelector(`[data-shelf-body="${side}"]`) as HTMLElement | null
 
-/** 收起 / 展开走的是产品那一只(快捷键 / 召唤第四格 / 檐上钮三条路的共同落点)。 */
 const toggle = (side: ShelfSide) => act(() => useStageStore.getState().toggleShelfCollapsed(side))
 
 describe('收起 ≠ 关闭:树身保挂载', () => {
@@ -58,26 +42,14 @@ describe('收起 ≠ 关闭:树身保挂载', () => {
     const body = bodyOf('right')
     expect(body).toBeTruthy()
     expect(body!.hasAttribute('inert')).toBe(true)
-    /* CSS Modules 的名字带哈希,**本名一定在里面**(与门那一头 `dragging` 同一法)。 */
     expect([...body!.classList].some((c) => /(^|_)bodyHidden(_|$)/.test(c))).toBe(true)
   })
 
-  /**
-   * 这一条是整单的**中心断言**:收起→展开前后 `[data-shelf-body]` 是同一个 DOM 节点。
-   * 从前它必然是两个(收起那一支根本不渲染树身),于是内容子树连同滚动位、
-   * 流式接续、终端缓冲、原生视图一起从零重建。
-   */
   it('收起→展开前后是**同一个** DOM 节点', () => {
     render(<AppShell />)
     openOnEdge('files', 'right')
     const before = bodyOf('right')
     expect(before).toBeTruthy()
-    /*
-     * **要比的是树身里面的节点,不是 `[data-shelf-body]` 那只 div**(Fable review):
-     * 那只 div 是架子自己画的,`PaneTree` 整棵重挂它也纹丝不动 —— 第一版正是靠它
-     * 「绿」着,而里面的树每收/展一次各重挂一遍。tab 层 `[data-pane-tab]` 是
-     * `PaneLeaf` 画的,它换了身份就说明树被重建过。
-     */
     const layerBefore = before!.querySelector('[data-pane-tab]')
     expect(layerBefore).toBeTruthy()
     toggle('right')
@@ -107,14 +79,10 @@ describe('把手藏起来:收起态零厚度、不画细梁', () => {
     toggle('right')
     const aside = asideOf('right')!
     expect(aside.hasAttribute('data-shelf-collapsed')).toBe(true)
-    // 细梁把手没了;顶栏那颗(2026-11-16 搬过去的那颗)照旧在 —— 这正是
-    // 「藏的是把手,不是展开这条路」。
     expect(within(aside).queryByLabelText(`展开${NAME.right}`)).toBeNull()
     expect(screen.getByTestId('topbar').querySelector(`[data-shelf-toggle="right"]`)).toBeTruthy()
     expect(aside.style.width).toBe('0px')
-    // 连那条 1px 分隔线也归零 —— 判据是那一格类在不在(数值由 CSS 说)。
     expect([...aside.classList].some((c) => /(^|_)railHidden(_|$)/.test(c))).toBe(true)
-    // 树身照旧保挂载:「藏把手」藏的是把手,不是那棵树。
     expect(bodyOf('right')).toBeTruthy()
   })
 
@@ -136,7 +104,6 @@ describe('把手藏起来:收起态零厚度、不画细梁', () => {
     expect(useStageStore.getState().shelves.right.collapsed).toBe(true)
     act(() => useStageStore.getState().summonItem('files'))
     expect(useStageStore.getState().shelves.right.collapsed).toBe(false)
-    // 右架子的檐上那颗是「关闭」(收起 / 展开归顶栏常驻钮)。
     expect(within(asideOf('right')!).getByLabelText(`关闭${NAME.right}`)).toBeTruthy()
   })
 })
@@ -160,16 +127,11 @@ describe('shelfRail 这一格偏好', () => {
     }
     expect(merge({})).toBe('shown')
     expect(merge({ shelfRail: undefined })).toBe('shown')
-    // 脏值也收进两档 —— 「不是 hidden 就是 shown」两档全覆盖。
     expect(merge({ shelfRail: 'nonsense' })).toBe('shown')
     expect(merge({ shelfRail: 'hidden' })).toBe('hidden')
   })
 })
 
-/**
- * **三处入口,一格真相**。每一条都从屏幕上那个真控件点下去,读的是同一格 store ——
- * 「它们调的是同一只 `setShelfRail`」这句话,机械含义就是这三条。
- */
 describe('三处入口写的是同一格', () => {
   it('入口一:细梁右键 →「隐藏收起把手(所有边)」', () => {
     render(<AppShell />)
@@ -184,7 +146,6 @@ describe('三处入口写的是同一格', () => {
       fireEvent.click(within(menu).getByText('隐藏收起把手(所有边)'))
     })
     expect(useStageStore.getState().shelfRail).toBe('hidden')
-    // 四条边共用一格:别的边跟着一起没了把手。
     openOnEdge('diff', 'left')
     toggle('left')
     expect(within(asideOf('left')!).queryByLabelText(`展开${NAME.left}`)).toBeNull()
@@ -213,7 +174,6 @@ describe('三处入口写的是同一格', () => {
     })
     const menu = screen.getByRole('menu', { name: '标签动作' })
     const row = within(menu).getByText('收起后显示把手').closest('button') as HTMLElement
-    // 勾选态说的就是「这一格此刻的值」。
     expect(row.getAttribute('aria-checked')).toBe('true')
     act(() => {
       fireEvent.click(row)
@@ -223,7 +183,6 @@ describe('三处入口写的是同一格', () => {
 
   it('入口三:设置页 Dock 节那一行', () => {
     render(<SettingsMock />)
-    // 2026-09-13 分页:设置页开出来停在**通用**页,Dock 那一节在「Dock」页里。
     act(() => void fireEvent.click(screen.getByTestId('settings-nav-dock')))
     const group = screen.getByRole('radiogroup', { name: '收起后的把手' })
     act(() => {

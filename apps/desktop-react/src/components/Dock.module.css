@@ -1,56 +1,24 @@
-/* 条的**盒子一动不动**:瓦的放大走 transform,布局宽度永远是那几块静止瓦之和。
- * 09-02 之前放大走布局尺寸(瓦真的变宽,flex 把邻居推开、条随之变宽),代价是
- * 每一帧都要重排,而且条一变宽,居中档的定位(left:50% + translate(-50%))就把
- * 整条来回拉 —— 那是「抖动感」的一半来源。现在条不重排、不平移,只有底板会朝
- * 主轴两头长出去(见 .bg)。
- *
- * **两档同一个形:条永远是一枚药丸**(09-13 晚用户拍板「dock 的长度不要默认占满,
- * 他应该该多长就多长」「他就是一个独立的悬浮的块」,推翻同日早些那版
- * 「常驻 = 贴满整条边的浮栏」)。条的长度恒为瓦之和,常驻与自动隐藏的差别**只有
- * 让位**:常驻档主区朝那条边退一截,药丸摆在那条带里 —— 带**不设任何底色**,
- * 露的是外壳本来那层底(判词与落点都在 AppShell.module.css)。
- * 所以这个文件里一个字都不必知道「此刻是哪一档」。 */
 .strip {
   position: relative;
   display: flex;
   align-items: flex-end;
-  /* 条的高度钉死(瓦 + 上下内距 + 上下边框):放大的瓦向上长出条外,
-   * 条只变宽不变高 —— 动效板「Dock 放大」的既定条款,漏钉会让条像气球一样鼓。 */
   height: calc(var(--tile-size) + 2 * var(--dock-pad-y) + 2px);
   gap: var(--dock-gap);
-  /* 边框透明留在条上:底板画的那一圈实线在 .bg 上,而这 1px 仍要占住盒子,
-   * 好让内容盒的位置与改前逐字节相同(瓦的 offsetLeft 也从这条边框后面起算)。 */
   border: 1px solid transparent;
   padding: var(--dock-pad-y) var(--dock-pad-x);
-  /* 瓦朝哪一头长:横排停下边 = 绕底边中点放大(向上长)。四档见下面三条覆写。 */
   --tile-origin: center bottom;
-  /* 镜头开合:全条**只有这一个标量**在动,进 / 出走它的过渡,跟手期它恒为 1。
-   * 注册在 styles/motion.css 的 @property(自定义属性不注册就不能过渡)。
-   * `--ease-soft` 两头都软:--ease 的中段斜率 2.73 会让峰值那一帧吃掉整段的三成,
-   * 那读起来是「弹一下」不是「鼓起来」。 */
   transition: --dock-amount var(--dur-dock-lens) var(--ease-soft);
 }
 
 .strip[data-lens='on'] {
   --dock-amount: 1;
 }
-
-/* 底板 —— 条的那张脸(玻璃底 + 边 + 投影 + 圆角)。它是子元素不是条自己的背景,
- * 因为放大时它要朝主轴两头长出条身,而条身必须一动不动。
- * `inset: -1px` 让它盖住条的整个边框盒:条的边框是透明的占位,实线由这里画,
- * 于是静息态与改前逐像素相同。
- * 长出多少 = --dock-grow-before / -after(useDockLens 按 growth 与对齐档算好,px 数),
- * 再乘开合标量 --dock-amount(0 = 收着,1 = 全开)。 */
 .bg {
   position: absolute;
   inset: -1px;
   left: calc(-1px - var(--dock-amount, 0) * var(--dock-grow-before, 0) * 1px);
   right: calc(-1px - var(--dock-amount, 0) * var(--dock-grow-after, 0) * 1px);
   border-radius: var(--r-dock);
-  /* backdrop-filter 全系统只有两处:这条 Dock,与悬浮输入框那块玻璃
-   * (`composer/components/Composer.module.css` 的 `.panel`,09-05 §5.6 拍点 ⑪ 磨砂)。
-   * 两处的语汇同源(底 --glass + 模糊),半径各有各的名:条窄用 20,面大用 14 ——
-   * 同样的半径在一大块面上会糊成一片奶油。 */
   background: var(--glass);
   backdrop-filter: blur(var(--dock-blur));
   -webkit-backdrop-filter: blur(var(--dock-blur));
@@ -58,26 +26,6 @@
   box-shadow: var(--sh-2);
   pointer-events: none;
 }
-
-/* ── 感应面:「在坞上」的那块地(09-25)─────────────────────────────────────
- * 用户:「hover 的时候 dock 行为应该统一:不管是在哪个方向,从应用边到图标距离边
- * 最远的地方时,icon 的大小应该不变」「距离边从体验上来看应该是无缝的」。
- *
- * 修前「在坞上」= 条的盒子 ∪ 脚下压着一块瓦。两处漏:①条与窗边之间那截缝不在
- * 条上,指针贴着窗边时镜头是熄的,往里挪一点才亮 —— 放大随交叉轴一跳;②放大的瓦
- * 朝内探出条外,探出那一截里**瓦与瓦之间的缝**脚下不是瓦,镜头又熄 —— 同一条
- * 横线上一会儿大一会儿小。四条边各漏各的,于是「方向不同,行为不同」。
- *
- * 这块透明面把那块地画成一个盒子,于是交叉轴上只有一个区间:
- *   外侧 伸到窗边     = 条的边框 + --dock-edge-gap(条离窗边那一截)
- *   内侧 静息齐条身;镜头开着时伸到放大后瓦的最远处
- *        = 瓦身量 × (峰值 − 1) − 条的内距(瓦从条的内容边起长,见 --tile-origin)
- *   主轴 静息齐条身;镜头开着时跟底板一起长(--dock-grow-before / -after)
- * 进门用静息那一格、留驻用开着那一格 —— 从条外往里探,要碰到条才亮;亮了之后
- * 在「窗边 → 瓦顶」整段里挪,瓦的大小只随主轴变。useDockLens 的交叉轴判据读的
- * 就是这块面的矩形,不另算第二份几何。
- *
- * 它排在瓦前面(DOM 次序),瓦盖在它上面:点击、悬停名字条、拖拽照旧落在瓦上。 */
 .strip {
   --hit-out: calc(1px + var(--dock-edge-gap));
   --hit-in: 1px;
@@ -90,8 +38,6 @@
   --hit-before: calc(1px + var(--dock-grow-before, 0) * 1px);
   --hit-after: calc(1px + var(--dock-grow-after, 0) * 1px);
 }
-
-/* 停下边(缺省):外侧在下,内侧在上。 */
 .hit {
   position: absolute;
   left: calc(-1 * var(--hit-before));
@@ -99,30 +45,20 @@
   top: calc(-1 * var(--hit-in));
   bottom: calc(-1 * var(--hit-out));
 }
-
-/* 停上边:外侧在上。 */
 .anchorStart > .hit {
   top: calc(-1 * var(--hit-out));
   bottom: calc(-1 * var(--hit-in));
 }
-
-/* 停右边:主轴转成上下,外侧在右。 */
 .vertical > .hit {
   left: calc(-1 * var(--hit-in));
   right: calc(-1 * var(--hit-out));
   top: calc(-1 * var(--hit-before));
   bottom: calc(-1 * var(--hit-after));
 }
-
-/* 停左边:外侧在左。 */
 .vertical.anchorStart > .hit {
   left: calc(-1 * var(--hit-out));
   right: calc(-1 * var(--hit-in));
 }
-
-/* 竖排(停左/右边):对称于横排钉死高度的那条规则 —— 条的**宽度**钉死
- * (瓦 + 左右内距 + 左右边框),放大的瓦向内侧长出条外,条只变长不变宽。
- * 内距跟着转个身:钉死的那一维用 --dock-pad-y,长的那一维用 --dock-pad-x。 */
 .vertical {
   flex-direction: column;
   height: auto;
@@ -130,18 +66,12 @@
   padding: var(--dock-pad-x) var(--dock-pad-y);
   --tile-origin: right center;
 }
-
-/* 竖排时底板朝**上下**两头长,左右齐条身。 */
 .vertical .bg {
   left: -1px;
   right: -1px;
   top: calc(-1px - var(--dock-amount, 0) * var(--dock-grow-before, 0) * 1px);
   bottom: calc(-1px - var(--dock-amount, 0) * var(--dock-grow-after, 0) * 1px);
 }
-
-/* 瓦朝「内侧」长出条外。内侧在交叉轴的哪一端,只取决于停哪条边:
- * 下 / 右 → 内侧是交叉轴起点,瓦锚在末端(默认的 flex-end);
- * 上 / 左 → 内侧是交叉轴末端,瓦锚在起点。放大的支点(transform-origin)跟着翻。 */
 .anchorStart {
   align-items: flex-start;
   --tile-origin: center top;
@@ -158,22 +88,13 @@
   align-self: center;
   flex: none;
 }
-
-/* 竖排时分隔线也转个身:长短两维对调。 */
 .vertical .sep {
   width: var(--dock-sep-h);
   height: var(--dock-sep-w);
 }
-
-/* 放大幅度三档(09-02 追补:设置里那枚分段器)。与大小三档同一手 —— 只在条上覆写
- * 一个变量,几何那边现读,JS 一个数都不认识。
- * 「关掉放大」不是第四档:关掉时 useDockLens 一格几何都不写、开关也不挂,
- * 这三条规则谁都不会被读到(见 useDockLens 的配置态那一行)。 */
 .magnifySm { --dock-lens-max: var(--dock-lens-max-sm); }
 .magnifyMd { --dock-lens-max: var(--dock-lens-max-md); }
 .magnifyLg { --dock-lens-max: var(--dock-lens-max-lg); }
-
-/* 大小三档:只在 Dock 根节点上覆写这两个变量,瓦、圆角、图标(41% 比例)全自动跟。 */
 .sizeSm { --tile-size: var(--tile-size-sm); --r-tile: var(--r-tile-sm); }
 .sizeMd { --tile-size: var(--tile-size-md); --r-tile: var(--r-tile-md); }
 .sizeLg { --tile-size: var(--tile-size-lg); --r-tile: var(--r-tile-lg); }

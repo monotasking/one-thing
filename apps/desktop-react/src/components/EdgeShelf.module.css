@@ -1,10 +1,3 @@
-/* 关键帧 shelfFlash 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。 */
-
-/* 厚度是布局的:收/展必然推动主区,所以它走**一次性过渡**,
- * 里面的内容当场换掉不再叠第二段动画(实现三约束·布局必动只动一次)。
- *
- * 四条边共用这一份配方,只有三样东西按边分:占哪个格(grid-area)、
- * 哪一侧画分隔线、厚度写进 width 还是 height。 */
 .shelf {
   position: relative;
   display: flex;
@@ -13,19 +6,10 @@
   background: var(--surface-shelf);
   border: 0 solid var(--line-1);
 }
-
-/* 竖边:厚度 = 宽,主区在旁边;线画在朝主区那一侧。 */
 .sideLeft,
 .sideRight {
   height: 100%;
   min-width: var(--shelf-min);
-  /*
-   * **min-* 也得跟着过渡**(2026-11-25,用户报「收起和展开会闪」)。
-   * 只过渡 width 是不够的:展开那一刻 `.collapsed` 被摘掉,`min-width` 从 0 当场
-   * 变回 `--shelf-min`,下界立刻把 12px 的起点撑到 240 —— 于是屏幕上先跳一下,
-   * 再从那一下开始过渡。收起那一侧同理。两者同一条缓动、同一个时长,才不会在
-   * 中途互相钳制。
-   */
   transition:
     width var(--dur-enter) var(--ease-out),
     min-width var(--dur-enter) var(--ease-out);
@@ -34,42 +18,12 @@
 .sideLeft {
   grid-area: shelfLeft;
   border-right-width: 1px;
-  /*
-   * ── 檐上标签不再对那条线(10-09 推翻 09-13 侧栏对齐律 §8 第 6 条)──────────────
-   * 侧栏通顶之后,这条架子的檐**就是红绿灯那一行**:灯占着左边那 80,檐上的标签坐在
-   * 灯的右边、与灯同一条中线(拍板「侧栏自己的标签坐在灯右边同一条中线上」)。那条
-   * 竖线(`--content-lead-left` = 灯的中心 x)从此只管檐**下面**那些行 —— 檐上第一枚
-   * 图标对不上它了,也不该再对:它和灯挤在同一行里。`--strip-lead` 这一格随之删掉,
-   * 檐的让位见下面那条 `[data-pane-chrome]`。
-   */
 }
-
-/*
- * **左架子的檐 = 窗口顶上那一行**(10-09 侧栏通顶)。
- *  · 左边让出红绿灯那一截(`--topbar-lead`:有灯 80 / 原生全屏 16 / 没有灯 0,三档的
- *    判据在 `AppShell.module.css`)。写成**内边距**是有意的:`-webkit-app-region` 只算
- *    内容盒,内边距那一截不是拖拽区 —— 灯底下本来就该是「按灯」,不是「拖窗」。
- *  · 系统标题栏已摘,顶带又不再横跨这一列,所以这条檐**自己就是拖窗把手**:整条 drag,
- *    可点的(标签条、钮)各自 no-drag。no-drag 必须落在 drag 元素同一分支的子孙上(判例 ②),
- *    这两句都在这条檐里,满足。**标签的 no-drag 归条自己的视口**
- *    (`LeafStrip.module.css`),这里只管钮 —— 逐格声明会在横滚时跨到别的 header 上。
- * 只写在左架子上:右架子与下架子不贴窗顶,檐上没有灯也不是拖窗把手。
- */
 .sideLeft [data-pane-chrome] {
   padding-inline-start: var(--topbar-lead);
   -webkit-app-region: drag;
-  /*
-   * **檐底下不画那条横线**(2026-10-26 用户:「红绿灯跟下面内容之间的这条横线去掉」)。
-   * 檐(`--strip-face`)与面板内容(`--surface-1/2`)本来就是两档底色,线是多余的;
-   * 去掉之后上方那一行(红绿灯 + switch)与列表读成一块。只写在左架子上:
-   * 顶栏 / 浮窗 / 分屏叶的檐各自由自己的宿主决定画不画。
-   */
   box-shadow: none;
 }
-
-/* 可点的钮各自己声明 no-drag。**标签不在这儿** —— 标签条的 no-drag 归
- * `LeafStrip.module.css` 那一格(条自己的视口),逐格声明会让横滚出去的格把
- * no-drag 盒铺到别的 header 上(2026-11-28 的病历在那条规则上)。 */
 .sideLeft [data-pane-chrome] button {
   -webkit-app-region: no-drag;
 }
@@ -78,27 +32,15 @@
   grid-area: shelfRight;
   border-left-width: 1px;
 }
-
-/*
- * **右架子的檐也是拖窗把手**(2026-11-16 用户:「聊天区右边那个 sidebar 的 header
- * 要能拖整个窗口」)。它和左架子同顶,区别只有一件:左架子的檐左边要让红绿灯,
- * 右架子的檐不用。整条 drag、可点的件各自 no-drag —— no-drag 必须落在 drag 元素
- * 同一分支的子孙上(判例在 `TopBar.tsx` 文件头),所以两句都写在这条檐里。
- */
 .sideRight [data-pane-chrome] {
   -webkit-app-region: drag;
 }
-
-/* 同左架子:标签的 no-drag 归条自己(`LeafStrip.module.css`),这里只管钮。 */
 .sideRight [data-pane-chrome] button {
   -webkit-app-region: no-drag;
 }
-
-/* 横边(只剩底边,顶边 09-24 退役):厚度 = 高;线同样画在朝主区那一侧。 */
 .sideBottom {
   width: 100%;
   min-height: var(--shelf-min);
-  /* 与竖边那条同一条判据:展开 / 收起途中下界不许把动画起点当场撑开。 */
   transition:
     height var(--dur-enter) var(--ease-out),
     min-height var(--dur-enter) var(--ease-out);
@@ -108,46 +50,20 @@
   grid-area: shelfBottom;
   border-top-width: 1px;
 }
-
-/* 收起态:整栏折成贴边一条细梁。min-* 必须一起让开,否则下界把它撑住。 */
 .collapsed {
   min-width: 0;
   min-height: 0;
 }
-
-/* 收起 ∧ 把手也藏了(全局偏好 shelfRail='hidden'):这条架子**一个像素都不占**。
- * 厚度那一格由 JSX 写 0,这里把四条边框一并归零 —— 只归零厚度会在屏幕上留下
- * 一条 1px 的线(`.sideLeft` 那族各画一侧),那正是「隐藏把手」要去掉的东西。
- * 必须排在 `.sideLeft/.sideRight/.sideBottom` 之后:同为一个类选择器,
- * 特异性打平,谁在后面谁说了算。 */
 .railHidden {
   border-width: 0;
 }
-
-/* 跟手期零过渡 —— 拖厚度时布局必须逐帧贴着指针,一格缓动都不许有。 */
 .dragging {
   transition: none;
 }
-
-/* flashSide 指到自己时闪两下:告诉用户「你要的东西已经在这儿了」。 */
 .flashing {
   animation: var(--kf-shelf-flash) calc(var(--dur-flash) / 2) var(--ease) 2;
 }
-
-/* 细梁本身就是展开按钮:铺满收起后的那一条,可点,hover 一层薄膜。 */
 .rail {
-  /*
-   * **铺在树身之上的一层**(2026-11-25 平滑收展)。从前它是流里那个「收起态唯一
-   * 的子项」;现在树身始终在流外定宽摆着(见 `.body`),细梁要盖住它收窄后剩下的
-   * 那一条,所以自己也是一层绝对定位。
-   *
-   * 底色从 `transparent` 改成 `--surface-shelf`:细梁下面现在**压着整棵树的
-   * 最后一截**,透明会把那一截内容漏出来。这一格与「收起时树身看不见」是同一
-   * 件事的两半,分开写就迟早只剩一半。
-   *
-   * 透明度只在收起态到 1,而且**晚半拍**起步 —— 宽度先收,细梁随后浮上来,
-   * 中间那一段看到的仍是正在被裁掉的内容,不是一块突然盖上去的板子。
-   */
   position: absolute;
   inset: 0;
   z-index: var(--z-sticky);
@@ -164,7 +80,6 @@
 .collapsed .rail {
   opacity: 1;
   pointer-events: auto;
-  /* 只把 opacity 晚半拍;background 那一项不带第二个时间 = 延迟 0。 */
   transition:
     opacity var(--dur-enter) var(--ease-out) calc(var(--dur-enter) / 2),
     background var(--dur) var(--ease);
@@ -173,9 +88,6 @@
 .rail:hover {
   background: var(--st-hover);
 }
-
-/* 细梁把手:11px 素条太隐形("收起后弄不出来"的报障根因),
- * 常驻一枚展开方向的双箭头示意"这是控件",hover 转正色。 */
 .railIcon {
   width: 12px;
   height: 12px;
@@ -192,8 +104,6 @@
 .rail:hover .railIcon {
   color: var(--text-1);
 }
-
-/* 把手是不可见热区:贴在**内缘**(朝主区那一侧),自己不画一个像素。 */
 .handle {
   position: absolute;
   z-index: var(--z-sticky);
@@ -225,18 +135,6 @@
 .sideLeft .handle { right: 0; }
 .sideBottom .handle { top: 0; }
 
-/*
- * ── 檐上那颗收起钮**没有本地样式**(2026-09-14)──────────────────────────────
- * 从前它是 36×36 直角、自带一条 `border-bottom`,理由是「与 tab 条同高、下轨与
- * tab 一条线、圆角悬停底会在直线上啃出缺口」—— 三条都是扁平档的几何。这条檐
- * 只走 joined 档:条没有底线,同一条檐上的另一颗钮(`LeafActions` 的 ⋯)是库件
- * `xs` 档(18×18、圆角 6、居中),于是一条檐上两颗钮两种悬停:一颗整格方的、
- * 一颗小圆的,用户报「架子 icon 的 hover 体验不一致」。现在它与 ⋯ 逐字同档
- * (`EdgeShelf.tsx` 上 `size="xs"`),图标 12px 也正是 tab 上 ✕ 那一档
- * (`--icon-btn-glyph-xs` 与 `--tab-icon` 同为 `--icon-xs`),本地一格都不用写。
- * `.head` / `.tabsWrap` 两格随 W4「架子的身子是一棵拼贴树」早已没有消费者,同批删。
- */
-
 .body {
   flex: 1;
   min-height: 0;
@@ -244,62 +142,19 @@
   --surface-host: var(--surface-shelf);
   --pane-face: var(--surface-shelf);
   --strip-face: var(--pane-face);
-  /* 身子是一棵拼贴树(W4):`PaneTree` 那层 `.panes` 是 `flex:1` 的定位参考系,
-     所以这一格要是一条定高的 flex 列 —— 与 `CenterRegion.module.css` 的 `.panes`
-     逐字同一条,两个区域的叶因此量到同一种高度。 */
   position: relative;
   display: flex;
   flex-direction: column;
-  /*
-   * **收起那一下是淡出 + 收窄,不是当场抹掉**(2026-11-25,用户报「收起和展开会闪」)。
-   * 宽度由架子那条过渡带着走;这一格自己负责「看不看得见」:内容跟着架子一起
-   * 收窄、一起淡出,收完才把 `visibility` 翻成 hidden。
-   *
-   * `visibility` 也是可过渡的:可见 → 隐藏时它在整段过渡里保持可见、到点才翻,
-   * 隐藏 → 可见时当场翻 —— 所以这里不需要延迟,也不需要字面时长。
-   */
   opacity: 1;
   visibility: visible;
   transition:
     opacity var(--dur-enter) var(--ease-out),
     visibility var(--dur-enter);
 }
-
-/*
- * ── 「一格 tab 的 keep-alive 层」仍旧不在这只文件里(W4)──────────────────
- * 从前这条架子自己挂一串 `ShelfTabLayer`(每个 tab 一层,`content-visibility:
- * hidden` + `inert`)。现在架子的身子是一棵拼贴树,**那件事**整份归 `PaneLeaf` 的
- * `PaneTabLayer`(`PaneLeaf.module.css` 的 `.layer` / `.layerHidden`)——
- * 同一条判据只留一个产地:两份写法迟早在「用 display:none 还是
- * content-visibility」这一格上分叉,而那一格正是「切回来滚动位没了」的病根。
- *
- * ── 下面这一格 `.bodyHidden` 不是它的第二份(2026-09-12「收起 ≠ 关闭」)──────
- * 两者隐藏的**不是同一层东西**,所以它们是两层不同的判据,不是一条判据抄了两遍:
- *   · `PaneLeaf` 的 `.layerHidden` 藏的是**一格 tab** —— 同一片叶上的兄弟还露着,
- *     它回答的是「这片叶此刻露哪一格」;
- *   · 这里的 `.bodyHidden` 藏的是**整棵树身** —— 连同它的檐、它的每一片叶、
- *     每一格 tab,回答的是「这条架子此刻收起来了」。
- * 一条架子收起来时两层同时成立(树身藏着,里面非活动那格 tab 也藏着),换句话说
- * 它们叠在一起而不是二选一 —— 一个产地装不下两件事。
- *
- * `visibility: hidden` 而不是 `display: none` 与那条判例同一个理由 —— 后代不卸载、
- * 不丢滚动位;而它还要**等宽度收完**才翻(见这一格里的 transition),否则就是
- * 用户报的那一下闪。细梁那一层从 2026-11-25 起改由 `.rail` 绝对定位盖上来,
- * 所以树身照旧在流里,收起态那 12px 不再需要和「另一个 flex 子项」分。
- */
 .bodyHidden {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  /*
-   * **收完再藏**,不是收起的第一帧就藏。宽度过渡先跑完(140ms),这 140ms 里
-   * 内容跟着架子一起被裁掉、一起淡出;到点才把 `visibility` 翻成 hidden 并停止
-   * 绘制。`content-visibility: hidden` 从这一格删掉了 —— 它是**当场**生效的,
-   * 而「当场把内容抹掉、再让一块空板子缩窄」正是用户看到的那一下闪。
-   *
-   * `visibility` 的过渡是离散的:可见 → 隐藏把翻面放在整段过渡的末尾。展开时
-   * 方向反过来,当场就可见,随后由 opacity 淡入。
-   */
   transition:
     opacity var(--dur-enter) var(--ease-out),
     visibility var(--dur-enter);

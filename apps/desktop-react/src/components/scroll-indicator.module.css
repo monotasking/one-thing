@@ -1,18 +1,7 @@
-/*
- * 悬浮滚动条的那层皮(2026-12-04)。**唯一写者是 `scroll-indicator.ts`** —— 它在
- * 文档里挂一个固定层、两条拇指(竖 / 横),几何由 JS 每帧写,这里只有不随滚动变的
- * 那几格:贴边、粗细、圆角、颜色、显隐。
- *
- * 为什么不是原生滚动条:原生那条要占布局宽(见 `styles/global.css` 的判词),
- * 而这一层是 `position: fixed` 的浮层 —— 它盖在内容上,滚动口的可用宽因此回到
- * 整条。视觉拇指(4px)贴在滚动口最外缘,命中区(12px)往内让出一截,指针抓得住。
- */
-
 .root {
   position: fixed;
   inset: 0;
   z-index: var(--z-scrollbar);
-  /* 整层不接指针:只有显形的拇指自己接,没滚动时鼠标穿透到正文。 */
   pointer-events: none;
 }
 
@@ -20,11 +9,8 @@
   position: absolute;
   opacity: 0;
   pointer-events: none;
-  /* 收起时淡出;显形那一档把 transition 关掉,滚动一起来就看见,不拖一拍。 */
   transition: opacity var(--dur-exit) linear;
 }
-
-/* 视觉条本身:贴滚动口的外缘(竖的在最右、横的在最下),不是居中。 */
 .thumb::after {
   content: '';
   position: absolute;

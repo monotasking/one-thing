@@ -1,24 +1,3 @@
-/*
- * 宿主檐上那颗未保存丸的**落位**。
- *
- * 09-02 批 8b:丸自己整份进了 `ui/StatusDot`(`tone="warn"` + 批 8a 补的 `sm`
- * 5px 档 —— 与这里从前借 `--files-open-dot` 画的那颗逐字同色同大小),
- * 所以从前那五行几何 / 底色 / 圆角一起删了:同一个词(`.dot`)在 8 个
- * module.css 各画一遍,正是 `shared-vocab-css` 记的那笔账。
- *
- * 剩下的两格是**这条檐自己的排版**,不是「一枚状态点」的事实,所以它们留在本地
- *(名字也跟着改成 `.dirtySlot`:它已经不是「一枚点」了,是**那枚点的落位**。
- * `ui:consume` 的 `shared-vocab-css` 把 `.dot` 记成一个产地,而这一格不再画
- * 任何一枚点 —— 留着旧名字才是说谎):
- * 左边距(丸贴在文件名右边一档)与 `vertical-align: middle`(丸与那行字对齐)。
- * `inline-flex` + 孩子 `flex: none` 让这一格逐像素等于那颗 5px 的丸本身
- *(与 FloatWindow 从前那格贴身 span 同一手),所以收编前后零像素差。
- *
- * 查看器自己那颗是另一处落点,09-02 批 9b 已经跟着迁进 `ui/StatusDot`
- *(同样是 `tone="warn" size="sm"`,落点在 `content/viewer/ViewerChrome.tsx`;
- * 它从前那条本地的 `.dirtyDot` 规则已退役)。两处仍**各留各的落位**:
- * 它们分属两个组件的排版,共用一个类反而要跨模块拉线。
- */
 .dirtySlot {
   display: inline-flex;
   flex: none;
