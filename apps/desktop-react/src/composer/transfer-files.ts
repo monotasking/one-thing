@@ -1,4 +1,3 @@
-/** Read files during the paste/drop event, before the browser protects its data store. */
 export function transferFiles(data: DataTransfer | null): File[] {
   if (!data) return []
   const files = Array.from(data.files ?? [])

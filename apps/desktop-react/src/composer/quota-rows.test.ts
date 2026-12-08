@@ -5,10 +5,8 @@ import type { MeterView, QuotaFacts } from '../data/meter-source'
 import { quotaWarns } from '../providers/quota'
 import { translate, type TFn } from '../i18n'
 
-/** 按中文字典断言(§8.4 表写的就是中文);测试环境的 locale 是 system。 */
 const t: TFn = (key, vars) => translate('zh', key, vars)
 
-/** 批 5 §8.4 表,逐格。 */
 const NOW = new Date(2026, 8, 26, 10, 0).getTime()
 const at = (day: number, h: number, m = 0) => new Date(2026, 8, day, h, m).getTime()
 const facts = (quota: QuotaFacts['quota'], extra: Partial<QuotaFacts> = {}): QuotaFacts => ({

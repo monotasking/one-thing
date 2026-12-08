@@ -1,26 +1,3 @@
-/* ── Composer 形态学 ─────────────────────────────────────────────────────────
- * 一块面板 = 状态条 + 一个抽屉槽 + 本体行(write ⇄ ask)。没有任何浮层菜单 ——
- * 选择器、命令表、模型表、执行流水全部住在**同一个抽屉**里,后来者顶替先来者。
- * 两层不占布局的浮物挂在面板外:拍立得附件摞(上方)与读数明细卡(右上)。
- *
- * 这个 module 被 composer/components/ 整个文件族共用:它们画的是同一块面板的不同器官,
- * 拆成几个 .module.css 反而会让「同一条边线」在两处各写一遍。
- * 所有色值 / 圆角 / 时长一律 var() —— 见 styles/global.css 顶部的两条铁律。
- * ────────────────────────────────────────────────────────────────────────── */
-
-/*
- * 列宽跟**阅读轴**走(08-31 用户拍板)。
- *
- * 从前这里是写死的 `--chat-col`(720px),而聊天正文那一列早已改读 `--pr-col`
- * (三档 46rem / 56rem / 满幅)—— 两条列各读一个 token,「宽」和「满幅」两档下
- * 输入框与正文对不齐是必然而不是意外。左右内缩两边同为 --sp-4,所以只要 max-width
- * 同源,两条列的内缘就逐像素齐平。
- *
- * 这不违反阅读轴那条「只有聊天正文列吃 --pr-col,界面不吃」的纪律:Composer 在这
- * 一格上不是「界面」,它是**那一列的下缘** —— 人写的字和人读的字必须落在同一条
- * 竖线上,否则每打一句话眼睛都要横向找一次行首。
- * 满幅档 `--pr-col: 100%` 进 max-width 与 `none` 同义(见 tokens.css 那一节)。
- */
 .wrap {
   flex: none;
   width: 100%;
@@ -28,26 +5,9 @@
   margin: 0 auto;
   padding: 0 var(--sp-4) var(--sp-4);
 }
-
-/* 浮物(附件摞 / 读数卡)的参考系。附件摞按这一层的内缘对齐,所以它与
- * composer 的左右边缘天然齐平 —— 不需要再写一个「22px」的魔数。 */
 .anchor {
   position: relative;
 }
-
-/*
- * ── 一块悬浮的玻璃(§5.6,拍点 ⑪ 磨砂)────────────────────────────────────
- * 09-05 之前这块面是实底的 `--surface-2`,长在聊天区下方,底下没有任何东西 ——
- * 「透过它看到下面的文字」在那个布局里连问都不成立。改成绝对定位浮起来之后,
- * 它底下真的有正文在流,于是底换成**磨砂玻璃**:
- *   底 `--glass`(半透明) + `backdrop-filter: blur() saturate()`。
- * 磨砂而不是清玻璃,是因为清玻璃底下的正文是**可读的**,会和正在打的字打架;
- * 磨砂之后只剩形与色,「有东西在下面」这件事仍然看得见。
- * 边线降一档透明度(`--composer-glass-line`)—— 它浮在正文上,边线太实会像
- * 贴了一张卡片;影升到 `--sh-2`(浮层那一档),把它从纸面上托起来。
- *
- * `-webkit-` 前缀那一行不是冗余:Safari / 旧 WebKit 只认它。
- */
 .panel {
   position: relative;
   overflow: hidden;
@@ -57,53 +17,18 @@
   backdrop-filter: blur(var(--composer-blur)) saturate(var(--composer-saturate));
   -webkit-backdrop-filter: blur(var(--composer-blur)) saturate(var(--composer-saturate));
   box-shadow: var(--sh-2);
-  /* 底不进过渡:抽屉开合时整块换底与抽屉出现 / 消失落在同一帧(见下一段)。 */
   transition: border-color var(--dur) var(--ease);
 }
-
-/*
- * ── 抽屉开着 = 整块转不透明,**只换材质不换形** ─────────────────────────────
- * 命令 / @ 文件 / 模型 / 状态四张清单**是要读的**,不能叠在正文上(§5.6)。
- * 所以抽屉一开,**整块面板**的底从玻璃换成实底 `--surface-2`、磨砂一并撤掉
- * (留着只是白烧一层合成);关掉整块回玻璃。不带过渡:抽屉是即显的,底要是
- * 慢半拍,那一段看到的就是清单叠在正文上。
- *
- * 判据是 `:has(.drawerOpen)` —— **那格状态类本来就在**(抽屉的开合就是它),
- * 不必为这条规则新造一个「玻璃/不透明」的状态位:两个位说同一件事迟早分叉。
- *
- * ── 09-16:圆角 / 描边 / overflow 三句删了 ────────────────────────────────
- * 09-12 抽屉浮在面板**外面**时,这里另有三句:`overflow: visible`(不然外面那块
- * 被剪掉)、上两角改直角、描边换一档 —— 面板为了接住别人把自己改了形,
- * 焦点环跟着上沿被削平(用户报「被磨平」)。抽屉 09-16 回到面板**里面**
- * (正本 `docs/composer-unified-drawer-2026-09-16.md`),外框只有一份,
- * 这三句一句都不需要了:开不开抽屉,面板的形逐像素相同。
- */
 .panel:has(.drawerOpen) {
   background: var(--surface-2);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-
-/*
- * ── 焦点:这块面板是一格 `text` 载体 ─────────────────────────────────────
- * 从前这里手写了一遍与 ui/Input 逐字相同的配方(边线升 accent + 一圈柔光 +
- * 判据 `:has(.input:focus)`)。09-13 收口之后那三句话各归其位:
- *   · 边线与环的样子 → tokens.css 四格配方;
- *   · 「鼠标点进去也亮」「里面那个能打字的才算」「里层赢」→ global.css 的 text 载体;
- *   · 这块面板要做的只剩一句自述:JSX 上一个 `data-focus-ring="text"`。
- * 面板自己的 `--sh-1` 投影因此留在 rest 规则里**不动** —— 从前为了把环画进
- * box-shadow 才要把它俩合成一条,那正是 global.css 里「为什么不用 box-shadow」①
- * 那条判词的实证。
- * ──────────────────────────────────────────────────────────────────────── */
-
-/* 拖着文件进来:整块面板换成虚线 accent 边 —— 落点是整块面板,不是某个小角。 */
 .dragging {
   border-color: var(--accent);
   border-style: dashed;
   background: var(--surface-drop);
 }
-
-/* ── 状态条:执行中常驻,点击开合状态抽屉 ─────────────────────────────────── */
 .statusbar {
   display: flex;
   align-items: center;
@@ -127,13 +52,8 @@
   border: var(--spinner-w) solid var(--line-1);
   border-top-color: var(--accent);
   border-radius: var(--r-full);
-  /* 相位由 `ui/spin-clock` 的全局时钟写,不自转(2026-10-27)。 */
   transform: rotate(var(--spin-angle, 0deg));
 }
-
-/* 关键帧 spin 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。
- * 从前这里另写了一份 `rotate(360deg)`,与 ui/Spinner 那份 `rotate(1turn)` 是同一个
- * 角度的两种写法 —— 集中时合成了一份。 */
 
 .doneDot {
   flex: none;
@@ -150,8 +70,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 顶条的两种语气与淡色半句(`StripBar` 的 `tone` / `detail`)。 */
 .stripAccent {
   color: var(--accent);
 }
@@ -163,8 +81,6 @@
 .stripDetail {
   color: var(--text-3);
 }
-
-/* 通知记号(A2-c 会话横条):占 spinner 那一格的位置,状态色只上图标。 */
 .noticeGlyph {
   flex: none;
   width: var(--att-icon);
@@ -182,8 +98,6 @@
 .noticeError {
   color: var(--danger);
 }
-
-/* 说得出走到哪儿的那枚记号:一截短槽,占 spinner 那一格的位置。 */
 .stripProgress {
   flex: none;
   width: var(--composer-strip-progress-w);
@@ -200,43 +114,6 @@
 .chevOpen {
   transform: rotate(180deg);
 }
-
-/* ── 抽屉:一个槽,四种住户;**浮在面板上方,永不占面板的高** ───────────────
- *
- * ══ 09-12 推翻式改写(用户两报障合一)════════════════════════════════════
- * 从前这块是 `.panel` 里的一格流内元素,靠 `grid-template-rows: 0fr↔1fr` 展开。
- * 两条病一个根:
- *
- *  ①「有时把内容往上顶、有时不顶」。composer 绝对定位浮在消息流上(ChatLeaf
- *    §5.6),`AppShell.useComposerGeometry` 用 ResizeObserver 把**整块 dock**的高
- *    写进 `--composer-h`,消息流拿它做 `padding-block-end` / `scroll-padding`。
- *    抽屉一开 → dock 变高 → 内衬变高 → **贴底跟随**时列表为了继续贴底把正文
- *    往上推,推的距离正是抽屉高;**上翻浏览**时滚动位不动,于是只是被盖住。
- *    「有时顶有时不顶」= 跟随与浏览两种状态,不是随机。
- *  ②「先很短、再慢慢长出来」。0fr→1fr 走 220ms,内容还是从上往下擦出来的;
- *    候选列表又叠了一次高度 FLIP,于是「一行『正在找…』→ 整列」再长一次。
- *
- * 09-12 的治法是把它挪到面板**外面**(`position: absolute; bottom: 100%`)。
- * 两条病治好了,却换来第三条(09-16 用户报):抽屉成了贴在面板头上的另一块,
- * 面板为接住它改圆角改描边,焦点环只围面板、上沿被削平。
- *
- * ── 09-16 的形:面板自己的第一格,几何契约另立 ──────────────────────────────
- * (正本 `docs/composer-unified-drawer-2026-09-16.md`)
- *  ① 病一换个地方治:抽屉回到流里,面板真的往上长;但 `--composer-h` 不再量
- *    整块 dock,而量「静止部分顶端 → dock 底」(`[data-composer-rest]`,
- *    `content/kinds/session.tsx` 的 `useComposerGeometry`)。抽屉只长在静止
- *    部分**上方**,这个差值与它开不开无关 —— 消息流一个像素都不必让,落位带
- *    本来就是贴底的绝对定位浮层,往上长 = 盖住正文,不推。
- *  ② 病二的治法原样保留:高度那一维**一个过渡都没有**。关着 `display: none`
- *    (不占高、立刻消失);开着一帧到位,只有内容 80ms 淡入,起点由
- *    `@starting-style` 给(`display` 从 none 翻过来的那一帧浏览器才有东西可过渡)。
- *    `--dur-drawer` 在动效档 `none` 下是 0ms,自动退化成直切。
- *  ③ 外框只有 `.panel` 一份:抽屉自己没有描边、圆角、底、阴影,与下面的静止
- *    部分只隔一条内分隔线。裁剪归 `.panel` 的 `overflow: hidden`,圆角随之一致。
- *
- * DOM 上它一直是 `.panel` 的孩子:`FocusScope` 的根、`useFloatDismiss` 的「外面」
- * 都认这个父子关系,一个字不用改。
- */
 .drawer {
   display: none;
 }
@@ -247,105 +124,31 @@
   opacity: 1;
   transition: opacity var(--dur-drawer) var(--ease-out);
 }
-
-/* 顶层写法,理由同 ChatStream.module.css `.rowLate` 那段(CSS Modules 改写逐字可预期)。 */
 @starting-style {
   .drawerOpen {
     opacity: 0;
   }
 }
-
-/* 静止部分:抽屉以下的一切(状态条 + 本体行)。它只是几何契约的落点
- * (`data-composer-rest`),自己一个像素都不画。 */
 .rest {
   position: relative;
 }
-
-/*
- * ── 固定高:`@` 文件 / `/` 命令两位住户(09-12)─────────────────────────────
- * **一出来就是最终大小**。候选少时框里下半截留白,候选多时框内滚动 —— 框本身
- * 不随内容变,所以 loading →「正在找…」→ 整列这一串换内容**不改变任何几何**,
- * 没有第二段动画可看。推导写在 `--composer-drawer-h` 上(= 表头 + 8 行)。
- *
- * 矮窗上再夹一道 `--center-h` 的一半:抽屉不再推正文,但它仍然**盖住**正文,
- * 盖掉一半是「正文永远露出上半截」那句话在这一档的形。`--center-h` 由会话叶那只
- * ResizeObserver 写在它自己的 `.chatArea` 上(W5-c 从 `.center` 搬来,语义随之从
- * 「中央区多高」收窄成「这片叶多高」);兜底 200vh 让「壳还没量出来」的第一帧
- * 退回固定高(min 里那一项大到不参与)。
- *
- * 模型 / 执行状态两位住户**不吃这一格**:它们的高按内容(模型那位由右栏那张卡
- * 定,判词在 `.pickCols`)。同一个槽,两种定高法 —— 判据是「这位住户的内容会不会
- * 在人打字时逐字变」,会变的才需要一个不变的框。
- */
 .drawerFixed {
   height: min(var(--composer-drawer-h), calc(var(--center-h, 200vh) * 0.5));
 }
 
 .drawerBody {
   padding: var(--sp-1);
-  /*
-   * 模型抽屉两栏 / 一栏的**容器**(09-05 庚)。判据是这块抽屉自己有多宽,
-   * 不是窗口有多宽:输入框在浮窗里、在窄舞台上、在钉边的架子里各有各的宽,
-   * 而窗口只有一个数(与 ModelCatalog / FileViewer 同一条判例)。
-   * `inline-size` 只在行内轴上收缩包含 —— 高度照旧由住户说了算(固定档由
-   * `.drawerFixed` 给,另两位按内容)。
-   */
   container: composerDrawer / inline-size;
 }
-
-/* 固定档:高度一路传到底,列表在框里铺满自己滚(`box-sizing: border-box` 全局)。
- * 列表那一格的覆盖写在 `.pickScroll` 之后(样式表里在下面) —— 覆盖要挨着被覆盖的
- * 那条,否则读的人得跨半个文件才拼得出「这一档到底多高」。 */
 .drawerFixed .drawerBody {
   height: 100%;
 }
-
-/* ── 抽屉内容:列表(files / commands / model 共用一种行) ─────────────────── */
-
-/*
- * 候选列表的滚动区。**封顶的是列表,不是抽屉** —— 抽屉那条 `grid-template-rows:
- * 0fr↔1fr` 的判据(「内容多高就展开多高,不需要猜一个上限」)说的是开合,
- * 它不该顺带承诺「多长都给你长」。08-31 真机报障:一个多命中的 `@` 查询能把
- * composer 一路顶到聊天流外面去,那不是展开,那是失控。
- *
- * `overscroll-behavior: contain` 是仓里既有判例(Select / Tabs / 目录 / 文件面):
- * 列表滚到头之后不把剩下的滚动量传给身后的聊天流 —— 抽屉是浮在正文上的一层,
- * 在它上面滚轮不该把正文也带走。
- *
- * 键盘选中项的「滚进视野」不在这里,在 DrawerPickList.tsx:那是**行为**,
- * 要知道当下选中的是第几条,CSS 说不出这句话。两件事必须都在 ——
- * 只封顶不滚,比不封顶更糟(键盘还在动,屏幕上什么都不变)。
- */
 .pickScroll {
-  /*
-   * 09-05(§5.6):上限从「一个固定值」改成 `min(既有上限, 中央区高度的 40%)`。
-   * 输入框浮起来之后抽屉是往上长的,它长到哪儿就盖住正文到哪儿 —— 固定 320px
-   * 在一扇矮窗上就能把正文吃掉大半。40% 是「正文永远露出上半截」这句话的落地。
-   * `--center-h` 由会话叶那只 ResizeObserver 写在它自己的 `.chatArea` 上
-   * (W5-c 搬家;分屏时上限跟着自己这半格缩,正是它该有的意思);兜底 200vh 是
-   * 为了让「壳还没量出来」的第一帧退回既有上限(min 里那一项大到不参与)。
-   */
   max-height: min(var(--composer-drawer-max), calc(var(--center-h, 200vh) * 0.4));
   overflow-y: auto;
   overscroll-behavior: contain;
-  /*
-   * 滚动条走 token 皮肤,**悬停才显形**(09-05 庚)。全局那条(styles/global.css)
-   * 是「一直看得见的 4px 墨条」—— 那是给整页与大面用的;这里是一块浮在正文上、
-   * 只有几十行的候选表,一条恒亮的竖条会在它右缘画出一道假的分栏线,而右边
-   * 那根 `--line-1` 才是真的分栏线。轨道恒透明,拇指平时透明、悬停才上色 ——
-   * **颜色仍然只有 `--scrollbar-thumb` / `-hover` 两个产地**,变的是何时显形。
-   * `scrollbar-gutter: stable` 让那条槽的位置一直留着:显形与不显形之间列表
-   * 不该横着抖一下(全仓第一处用它,理由就是这一条)。
-   */
   scrollbar-gutter: stable;
 }
-
-/*
- * 固定档(`@` / `/` 两位住户)里列表**铺满那个框**,不再自己封顶 —— 封顶那件事
- * 已经由框接走了,上面那条 `max-height` 从此只服务**模型抽屉**那一列
- * (判词在 `--composer-drawer-max` 上)。两个数同时在会打架:框是 320 而列表是
- * `min(320, 40% 窗高)`,矮窗上列表先塌,框底下就空出一条永远填不满的带。
- */
 .drawerFixed .pickScroll {
   height: 100%;
   max-height: none;
@@ -364,17 +167,6 @@
   background: var(--scrollbar-thumb-hover);
   background-clip: content-box;
 }
-
-/*
- * ── 模型抽屉的两栏(09-05 庚,设计 §5.8)──────────────────────────────────
- * **只有列表滚**:列表的滚动区只有 `.pickScroll` 一个,右栏那张卡是它的兄弟。
- *
- * **面板定高**(09-17,用户报「选模型的时候高度会改变」):从前高由卡定,
- * 换一型(档位几根、有没有价格)或目录晚到一拍,卡的行数一变整块面板就跳。
- * 今天高由 `--composer-model-drawer-h` 一格说了算,与 `.drawerFixed` 同一句
- * 「开出来就是最终大小」;矮窗上同样夹 `--center-h` 的一半。卡只在极端的型
- * (档位多到超出这一格)时自己滚,平常一格装得下。
- */
 .pickCols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--composer-pick-card-w);
@@ -387,11 +179,8 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* 列表与卡之间的那根发丝线。它是**分栏线**,不是滚动槽(见 .pickScroll 那段)。 */
   border-right: 1px solid var(--line-1);
 }
-
-/* 列表格:相对定位的那一格,列表在里面 absolute 铺满(框已经定高,不再另设封顶)。 */
 .pickListCell {
   position: relative;
   flex: 1;
@@ -403,11 +192,6 @@
   inset: 0;
   max-height: none;
 }
-
-/*
- * 右栏那张卡的**紧排皮肤**(`ui/Card` 的 className 口子:样式只走皮肤)。
- * 它比区块卡窄一档、行距更密 —— 这是一格读数面板,不是一张内容卡。
- */
 .modelCard {
   display: flex;
   flex-direction: column;
@@ -426,7 +210,6 @@
   font-size: var(--fs-code);
   color: var(--text-1);
   text-overflow: ellipsis;
-  /* 结构行里的文本永不换行,只截断(挤压律二)。 */
   white-space: nowrap;
 }
 
@@ -452,32 +235,21 @@
   font-size: var(--fs-micro);
   color: var(--text-3);
 }
-
-/* ACP agent 卡里一格选项的下拉:吃满卡宽,长名在触发器里截断(库件自己截)。 */
 .agentOptionSelect {
   width: 100%;
   min-width: 0;
 }
-
-/*
- * 组头与阶梯之间那道气口的**块与块**那一份(另一份在 `.thinkHead` 的下内距上,
- * 两份合起来正好一档 --sp-1)。两个字面 px 都收进了 token —— 理由写在 token 上。
- */
 .thinkBlock {
   display: flex;
   flex-direction: column;
   gap: var(--composer-think-head-gap);
   margin-top: var(--sp-1);
 }
-
-/* agent 的 boolean 选项(A2-c):组头与开关同一行,开关贴右 —— 一个开关不值得独占一行。 */
 .agentOptionSwitchRow {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
 }
-
-/* 同一道气口的**字与块**那一份:组头的字下缘到它自己盒底那点呼吸。 */
 .thinkHead {
   padding-bottom: var(--composer-think-head-gap);
   font-size: var(--fs-nano);
@@ -485,8 +257,6 @@
   letter-spacing: var(--ls-section);
   color: var(--text-3);
 }
-
-/* 关不掉思考的型:节标后面跟一枚「?」说为什么没有「关」。 */
 .thinkHeadWithHelp {
   display: flex;
   align-items: center;
@@ -497,13 +267,6 @@
   display: flex;
   gap: 0;
 }
-
-/*
- * 一颗档:点与**首行**对齐(一颗的内容是两行 —— 档名 + 一句注),
- * 所以要压掉库件那条 `align-items: center`。
- * 特异性 0,2,0 稳赢库件自己的 `.row`(0,1,0),不靠样式表顺序 ——
- * 判据与写法都记在 `ui/Radio.tsx` 文件头 ②。
- */
 .thinkLadder .thinkRung {
   align-items: flex-start;
   padding: var(--composer-think-rung-pad-y) var(--sp-1);
@@ -525,20 +288,7 @@
   font-size: var(--fs-nano);
   color: var(--text-3);
 }
-
-/*
- * 窄档:两栏塌成一栏,卡折到列表**上方**且**固定不滚**(设计 §5.8)。
- *
- * 448 的来历:卡宽 208(`--composer-pick-card-w`)+ 列表最窄还读得出一个模型 id
- * 的 240。真机实测过那一档 —— 抽屉宽 418 时两栏只给列表剩 210px,
- * `deepseek-v4-pro` 这种 id 当场截半,所以低于 448 必须塌。
- *
- * 阈值只能写字面量(`@container` 的条件里写不了 var()),所以它与
- * `--composer-pick-two-col`(tokens.css,那条注里记着同一段来历)是**同一事实的
- * 两处** —— `composer-css.test.ts` 里那条用例把两处比一遍,漂开当场红。
- */
 @container composerDrawer (max-width: 448px) {
-  /* 一栏时卡在上、至多占一半,列表吃剩下的 —— 总高仍是那一格,不随卡变。 */
   .pickCols {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: fit-content(50%) minmax(0, 1fr);
@@ -600,22 +350,11 @@
   font-family: var(--font-mono);
   font-size: var(--fs-code);
 }
-
-/* 一家几种接法共一个组头时,行上那枚小标签(「ChatGPT 订阅」):一段小字不弯腰,与来处同一档灰。 */
 .pickTag {
   flex: none;
   font-size: var(--fs-micro);
   color: var(--text-3);
 }
-
-/*
- * ── ACP 那一组的两格(A1-b)──────────────────────────────────────────────
- * 它们住在自己那一组「Agent」里(2026-09-26 用户裁定:agent 不画成模型),行形是
- * 图标 · 名字 · 来处 · 状态字,**没有窗口那一格**。
- * 来处(内置 / 注册表 / 自定义):一段小字,不是徽 —— 不弯腰,与副行同一档灰。
- * 没装的那一行:整行淡显(降透明,不换色、不换底 —— 判词在 token 那一格上),
- * 悬停出装法。选中时也照样淡:「选中了一台还没装的」这件事不该被强调色盖掉。
- */
 .pickSource {
   flex: none;
   font-size: var(--fs-micro);
@@ -625,8 +364,6 @@
 .pickRowMissing {
   opacity: var(--composer-agent-missing-opacity);
 }
-
-/* 一台 agent 的名字:这一行唯一的弯腰件(律一);来处与状态字不弯腰。 */
 .pickAgentName {
   flex: 1 1 auto;
   min-width: 0;
@@ -640,18 +377,6 @@
   font-size: var(--fs-micro);
   color: var(--text-3);
 }
-
-/*
- * ── 命令行的三格(09-12)────────────────────────────────────────────────
- * 名 · 说明 · 用法。挤压纪律律一:**一行恰有一个弯腰件**,而它是**说明** ——
- * 名字是身份(截了就认不出是哪条命令),用法是这次改动要补的那句提示
- * (截半句比不画更糟),所以两头都 `flex: none`,只有说明去抢剩余空间并省略号。
- * 律二:结构行只截断不换行。
- *
- * 命令名那一格**不在 `.pickMono` 上加 `flex: none`**:那个类同时长在文件候选行
- * 与模型行上,改它就是替另外两种住户做了一次没人要过的裁定。这一格因此是
- * 命令行自己的一层(`.pickName` 与 `.pickMono` 同时挂在那一枚 span 上)。
- */
 .pickName {
   flex: none;
 }
@@ -662,11 +387,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/*
- * 用法那一截(`/cd <path>`)。等宽 + 弱色 —— 它是**语法**不是句子,
- * 与命令名同族的字形让人一眼看出哪几个字是要自己填的。
- */
 .pickUsage {
   flex: none;
   font-family: var(--font-mono);
@@ -674,14 +394,6 @@
   color: var(--text-3);
   white-space: nowrap;
 }
-
-/*
- * 窄档收掉用法(与模型抽屉两栏塌一栏同一个阈值、同一份来历,见 `.pickCols`
- * 上面那段注)。判据是**这块抽屉自己有多宽**:输入框在浮窗 / 窄舞台 / 钉边架子上
- * 各有各的宽。收的是「用法」而不是「说明」—— 一行窄到放不下三格时,
- * 「这条命令是干什么的」比「它收什么参数」更早被需要;而参数那句话在选中之后
- * 还会以幽灵占位再说一次(`.argGhost`),说明则没有第二次机会。
- */
 @container composerDrawer (max-width: 448px) {
   .pickUsage {
     display: none;
@@ -699,16 +411,11 @@
   font-size: var(--fs-label);
   color: var(--text-3);
 }
-
-/* agent 会话的左栏第一行:一句「选下面的模型 = 离开这台 agent」(2026-09-26)。
-   只是一行字 —— 不是按钮、不进键盘序;左右内距与组头同一格,读起来是列表的檐。 */
 .pickLeaveAgentNote {
   padding: var(--sp-2) var(--sp-3) 0;
   font-size: var(--fs-micro);
   color: var(--text-3);
 }
-
-/* 模型抽屉的搜索行 */
 .modelSearch {
   display: flex;
   align-items: center;
@@ -718,15 +425,6 @@
   border-radius: var(--r-1);
   background: var(--surface-0);
 }
-
-/*
- * 搜索行也是一格 `text` 载体(JSX 上一个属性)。从前它得自己写一条:这一行身上
- * 没有 border(靠 --surface-0 的底与抽屉分开),补一圈真 border 会让整行长高,
- * 所以那道 accent 边线只能拿 `inset` 投影伪造。丙的环**本来就画在盒里**,
- * 那一手伪造随之作废 —— 盒模型照旧一像素没动,而且不再有第二种画法。
- * 它长在 `.panel`(也是 text 载体)里面,只亮里层这一格 —— 那格「里层赢」的判据
- * 写在 global.css,不在这里。
- */
 
 .modelSearchInput {
   flex: 1;
@@ -744,8 +442,6 @@
   height: var(--att-icon);
   color: var(--text-3);
 }
-
-/* ── 抽屉内容:执行状态 ──────────────────────────────────────────────────── */
 .statusBody {
   display: flex;
   flex-direction: column;
@@ -786,8 +482,6 @@
   font-size: var(--fs-hint);
   color: var(--text-3);
 }
-
-/* ── 本体行:write 形态 ⇄ ask 形态(交叉淡变) ────────────────────────────── */
 .bodyRow {
   position: relative;
 }
@@ -795,42 +489,18 @@
 .mode {
   transition: opacity var(--dur-mode) var(--ease);
 }
-
-/* 退场的那一形态绝对定位叠上去:两态同占一格,面板高度按在场的那个走。 */
 .modeOff {
   position: absolute;
   inset: 0;
   opacity: 0;
   pointer-events: none;
 }
-
-/*
- * ── 本体行是**两行**(09-03 用户拍板 B)────────────────────────────────────
- * 上行:输入面独占,撑满整宽。下行:工具行(回形针 + 药丸 | 圆环 + 发送)。
- *
- * 从前四件与文本同行,那一行是 `align-items: flex-end` 的 flex,病历两条:
- *   ① 窄档里药丸被 flex 压到 min-content,在 `deepseek-v4-pro` 的连字符处折成两行
- *      —— 违反挤压律二「结构行里的文本永不换行,只截断」;
- *   ② 输入面多行时,三件写了 `align-self: center` 各自悬在输入面的**竖中线**上,
- *      而发送键没写、沉在底部 —— 四件一行里站四个高度。
- * 两条同一个根:**四件不该与一块会长高的文本同行**。单行沉底只治 ②,① 照旧。
- *
- * 竖排之后 `align-items` 不再有话可说(每一行自己占满宽),那句 flex-end 删掉;
- * 三件的 `align-self: center` 也一并退役 —— 它们现在住在一条 `align-items: center`
- * 的横行里,那句话是死的。
- */
 .writeRow {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--composer-pad-y) var(--composer-pad-x);
 }
-
-/*
- * 工具行 = 下行。**律一(一行一个弯腰件)的分工写在这里**:这一行里唯一承担
- * 伸缩的是模型药丸(它以截断收场,见 `.modelPillLabel`),回形针 / 圆环 / 发送三件
- * 一律 `flex: none` —— 图标钮被压扁不是「有序降元素」,是变形。
- */
 .toolRow {
   display: flex;
   align-items: center;
@@ -838,9 +508,6 @@
   gap: var(--sp-2);
   min-width: 0;
 }
-
-/* 左半装着这一行唯一可缩的件(药丸),所以它自己也要能缩:min-width: 0
- * 少一句,flex 项的自动最小尺寸(min-content)会把整段撑住,截断永不发生。 */
 .toolsLeft {
   display: flex;
   flex: 1 1 auto;
@@ -848,22 +515,12 @@
   gap: var(--sp-2);
   min-width: 0;
 }
-
-/* 右半是两件定尺寸的钮:一格都不让。 */
 .toolsRight {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--sp-2);
 }
-
-/*
- * 竖排之后 `flex: 1` 会变成「在竖轴上抢高度」—— 与从前那句(横轴上撑满)不是
- * 同一件事。高度仍旧由 min/max-height + 内容说了算,所以这里是 `flex: none`;
- * 宽度由 `align-items: stretch`(flex 容器的缺省)撑满,与从前逐像素相同。
- * `min-width: 0` 是律二的另一半:flex 项的自动最小尺寸会拿 min-content 顶住,
- * 长 URL / 长路径就能把这一行撑宽 —— 从前靠 `min-height` 蒙过了静态门。
- */
 .input {
   flex: none;
   min-width: 0;
@@ -874,89 +531,19 @@
   line-height: 1.7;
   color: var(--text-1);
   caret-color: var(--accent);
-  /*
-   * **行尾空格要看得见**(09-12 用户报障:「补全命令后没有空格」)。
-   *
-   * 病根不在 `insert()` —— 它插的一直是 `" " + rest`,草稿里那个空格从来都在。
-   * 病根是这一行少了它:CSS 的缺省 `white-space: normal` 会把**行尾的空白折叠掉**,
-   * 于是补全完那一枚命令徽 / chip 之后,屏幕上光标紧贴着它,看起来像是没插空格;
-   * 人于是自己再补一个,发出去的那句话就多了一个空格。
-   *
-   * `pre-wrap` 只改「空白怎么画」,不改这块可编辑区里有什么:换行照旧由
-   * contentEditable 自己的 `<br>` / `<div>` 表达(草稿里一个 `\n` 都没有,
-   * `readDraft` 的既有口径因此一个字没变)。
-   *
-   * `word-break: break-word` 留着不动:`pre-wrap` 不换行只是不折叠空白,
-   * 长 URL / 长路径照旧要能在词中断开(它与 `overflow-wrap: anywhere` 等义,
-   * 是这一行既有的写法 —— 换写法是一次无谓的行为赌注)。
-   */
   white-space: pre-wrap;
   word-break: break-word;
-  /*
-   * 08-31 真机报障:**空框时鼠标停在占位符上是箭头,不是 I 形**。
-   *
-   * 根因是占位符的形态,不是这一行少写了什么风格:占位符是 `::before` 的
-   * 生成内容,而生成内容在 contentEditable 宿主里**不可选中**;`cursor: auto`
-   * 的定义正是「可选文本上才给 text」,于是它落回 default = 箭头。框里有字时
-   * 那些字是可选的,所以只有空框才复现 —— 这也正是报障说的「占位符区域」。
-   *
-   * 所以要显式说一次:这整块是**能落光标的地方**。它比 `auto` 更真 ——
-   * 点这里确实会聚焦,箭头是在说谎。
-   */
   cursor: text;
 }
-
-/*
- * **输入框里的引用 chip:悬停底色不做左外扩**(2026-11-26,用户「hover 的时候
- * 左侧感觉被截断了」)。
- *
- * 链接 chip 的悬停底色靠 `padding: 0 0.2em; margin: 0 -0.2em` 取得呼吸量,
- * 静止时宽度不变。但输入框这块可编辑区**自己就是滚动容器**(`overflow-y:auto`,
- * 另一轴因此也被算成 auto):当 chip 正好落在行首,左那 0.2em 已经出了
- * scrollport,悬停时那半圆角就被裁掉。消息气泡里没有这层裁切,所以只在这里
- * 把左侧那一格收回;右侧照旧,文字位置不变(原 padding 与负 margin 相抵)。
- */
 .input button[data-ref-kind] {
   padding-inline-start: 0;
   margin-inline-start: 0;
 }
-
-/* 占位符走 data 属性:文案归 i18n,CSS 里不落一个字。 */
 .input:empty::before {
   content: attr(data-placeholder);
   color: var(--text-4);
-  /*
-   * 占位符是**画出来的一句提示**,不是一个能被点中的东西:命中测试一律穿过去,
-   * 落在可编辑宿主自己身上,点哪儿光标就落哪儿。少这一句时点击会被这块生成
-   * 内容接住,浏览器再去猜光标位置(与上面那颗箭头同一个病根的另一半)。
-   */
   pointer-events: none;
 }
-
-/*
- * 行内 chip 的皮**不在这里**了(09-14,所见即所发)。草稿里那一枚今天是一枚空的
- * 宿主节点 + 一格 portal,画它的是 `references/ReferenceChip`、皮是
- * `references/ReferenceChip.module.css` —— 与在飞的气泡、落账的气泡同一份。
- * 从前这里的 `.chip` / `.cmdTok` 是那份皮的**第二个产地**:同一枚文件引用在草稿里
- * 写 `@相对路径`、在气泡里写 basename,按下回车就换一次形。两条一起退役。
- * (`contentEditable=false` 那一格仍在 —— 它在 `ComposerInput` 的宿主节点上,
- * 「退格是整枚删」靠的是它,不靠皮。)
- */
-
-/*
- * ── 参数幽灵占位(09-12,用户报障「命令无提示」的第三半)────────────────
- *
- * 选完 `/cd` 之后光标停在空格后面,而「这条命令还要一个路径」这件事此前只在
- * **发出去之后**才由一条用法错说出来。这一枚就是把那句话提前到人要打字的那一刻:
- * 它写的是 usage 里那一截(`<path>` / `[分类]`),灰到不像字,人打第一个字它就散。
- *
- * 它是**画出来的一句提示,不是草稿的一部分**:
- *  · `contentEditable=false` + `pointer-events: none` —— 点不中、选不中,
- *    光标不会掉进它里面(与 `.input:empty::before` 占位符同一条判例);
- *  · `readDraft` 认 `data-arg-ghost` 并整枚跳过 —— 交出去的那句话里一个字都没有它;
- *  · `user-select: none` —— 全选复制不该把它捎上。
- * 颜色比占位符的 `--text-4` 不能更重:它与真的输入同处一行,重一点就会被读成已输入。
- */
 .argGhost {
   color: var(--text-4);
   font-family: var(--font-mono);
@@ -964,29 +551,9 @@
   pointer-events: none;
   user-select: none;
 }
-
-/*
- * 回形针迁 `ui/IconButton` 之后本地只剩一格**落点**:它住在工具行里,是那一行
- * 三件不弯腰的件之一(律一的分工见 `.toolRow`)。从前这里写的是
- * `align-self: center`,配的注释说「这一行是 baseline 对齐的 flex,钮要自己站到
- * 中线上」—— 09-03 改两行之后那句话两头都不成立了(行是 `align-items: center`,
- * 也不再有 baseline),所以换成它现在真正的那一格:不许被压扁。
- * 配方(rest text-3 / hover 换底又换字 / active / 焦点环)全归库件 —— 从前那条
- * `.toolBtn:hover` 是 `icon-button-hover` 门唯一一条命中,它「只换字色不换底」
- * 正是那条法说的「各面自绘必然走形」。
- */
 .toolBtn {
   flex: none;
 }
-
-/*
- * 工作目录那枚丸:文件夹图标 + 目录名(绑了才画名字,没绑就是一颗图标钮)。
- *
- * 它**不弯腰**(`flex: none`)—— 这一行唯一可缩的件是模型药丸(挤压律一)。
- * 名字长了由 `--composer-dir-max` 封顶、在丸里截断,完整路径在 Tooltip 上。
- * 交互态照 `ui/IconButton` 的配方逐格同值(rest text-3 / hover 换底换字 / active 深一档 /
- * disabled 降透明),因为它就是那颗图标钮多带了一截字;焦点环走全局。
- */
 .dirChip {
   display: inline-flex;
   flex: none;
@@ -1033,32 +600,12 @@
   width: var(--composer-send-icon);
   height: var(--composer-send-icon);
 }
-
-/*
- * 药丸上那截文字。`text-overflow: ellipsis` 只作用于**块级容器里的行内文本**,
- * 写在 inline-flex 的药丸身上是空话 —— 所以文字自成一块,截断守在这里。
- * 三句缺一不可:能缩(min-width: 0)、藏得住(overflow: hidden)、不换行(nowrap)。
- *
- * 名字带 `model` 前缀不是啰嗦:`ui:consume` 的 `shared-vocab-css` 认的是**行首
- * 那个词**(`^\.pill…` 属于「丸」这个共享视觉词汇),叫 `.pillLabel` 会在那张
- * 「同一个词有几个产地」的账上凭空添一条 —— 而它根本不是一枚新的丸,是
- * `.modelPill` 身上的一截文字。
- */
 .modelPillLabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/*
- * 药丸右半那一格档位「GPT-5.5 · 高」(09-05 庚)。
- *
- * 它是这枚药丸里**不弯腰的那一件**(挤压律一 —— 一行恰有一个弯腰件,那一件是
- * 名字):`flex: none` + `nowrap`,窄下来先截名字,档位这一两个字一直看得见。
- * 反过来会让「此刻想得多深」先于模型名消失,而那正是这枚药丸新长出来的意义。
- * 分隔点用 ::before 画,不写进 DOM —— 它是**排版**不是内容,读屏软件不该念到它。
- */
 .modelPillLevel {
   flex: none;
   color: var(--text-3);
@@ -1070,8 +617,6 @@
   margin-right: var(--sp-1);
   color: var(--text-3);
 }
-
-/* 模型 pill 上那枚小箭头比状态条的窄一档:它挂在一枚 pill 上,不该比字还重。 */
 .pillChev {
   flex: none;
   width: var(--model-chevron);
@@ -1081,14 +626,6 @@
 .hiddenFile {
   display: none;
 }
-
-/*
- * 工具行里**唯一那个弯腰件**(律一):`flex: 0 1 auto` = 不抢多余的,但让得出去;
- * `min-width: 0` 解开 flex 项的自动最小尺寸,让它真的缩得下去;
- * `white-space: nowrap` 是律二那一句 —— 结构行里的文本**永不换行,只截断**。
- * 09-03 报障就死在缺这一句上:`deepseek-v4-pro` 里的连字符是合法断点,药丸被压到
- * min-content 时当场折成两行。截断本身在 `.modelPillLabel`(text-overflow 只认块级容器)。
- */
 .modelPill {
   display: inline-flex;
   flex: 0 1 auto;
@@ -1108,13 +645,6 @@
 .modelPill:hover {
   border-color: var(--line-accent);
 }
-
-/*
- * **模式粒**(A2-c):agent 会话里药丸旁边那一粒。皮与药丸同一套语汇(描边丸形),
- * 但它是**不弯腰**的那一类(律一:这一行唯一的弯腰件仍是模型药丸):`flex: none`,
- * 名字长了在粒里截断(`--composer-mode-max` 封顶,截断产地同样是 `.modelPillLabel`),
- * 全名在 Tooltip 与读屏名里。
- */
 .modePill {
   display: inline-flex;
   flex: none;
@@ -1133,37 +663,17 @@
 .modePill:hover {
   border-color: var(--line-accent);
 }
-
-/* 圆环也是工具行里不弯腰的三件之一(律一的分工见 `.toolRow`)。 */
 .ctxRing {
   display: flex;
   flex: none;
   cursor: default;
 }
-
-/* 能点的那一形(10-26,这台后端答得出明细时):点一下钉住读数卡。只换指针,几何与静止的样子与不能点的那一形逐字相同。 */
 .ctxRingButton {
   cursor: pointer;
 }
-
-/*
- * 那一段弧自己的皮肤(U4,2026-09-08)。
- *
- * ① **读数变化时滑过去,不跳变** —— 每轮 run/end 读数一到,dasharray 换一个数,
- *    从前是一帧之内跳完。这是「context 更新在页面上看得到」的唯一落点。
- * ② **压缩中脉动** —— 配方与工具行「运行中」那枚呼吸图标同源
- *    (`content/tools/ToolCard.module.css` 的 `--kf-tool-pulse`),不新增 keyframes,
- *    也**不是** spinner(壳的禁令:spinner 只许在按钮内或状态栏)。
- *    压完 / 失败脉动自己停:`data-compacting` 那一格由账本上 marker 的 status 说了算。
- * 动效档「无」把 --dur-release / --dur-tool-pulse 一起归零(motion.css 的档位表),
- * 于是过渡与脉动同时静止 —— 这一处不写第二套 reduce 判据。
- */
 .ctxArc {
   transition: stroke-dasharray var(--dur-release) var(--ease-out);
 }
-
-/* 配额快用完(批 5 §8.4):底圈换警示色。判据在 `providers/quota.ts` 的 `quotaWarns`。
- * CSS 的 `stroke` 压过 SVG 的 stroke 属性,所以不必在 JSX 里分支。 */
 .ctxRing[data-quota-warn] .ctxTrack {
   stroke: var(--ring-warn);
 }
@@ -1171,16 +681,6 @@
 .ctxRing[data-compacting] .ctxArc {
   animation: var(--kf-tool-pulse) var(--dur-tool-pulse) var(--ease) infinite alternate;
 }
-
-/*
- * **签名件皮肤**(09-01 批 3.5 收编)——底座是 `ui/ButtonBase`(只清 UA),
- * 这一份 accent 实底圆的配方留在本地。编排拍定:**发送键不进 IconButton,
- * IconButton 不长实底家族** —— 那件是「檐上那种钮」(无边框、无实底、
- * 只换字色),给它开一档实底主色就等于给它长一整个实底家族,
- * 它立件的前提(配方单一)当场没了。所以这一处走裸钮三类判第③类:
- * 结构性交互件,视觉本该定制,但**不许裸着**。
- * hover / active 刻意不画:这颗钮是 accent 实底,它的「在这儿」已经由底色说满了。
- */
 .sendBtn {
   display: flex;
   flex: none;
@@ -1192,8 +692,6 @@
   background: var(--accent);
   color: var(--on-accent);
 }
-
-/* ── 读数明细卡:悬停 context 圆环即出 ───────────────────────────────────── */
 .meterCard {
   position: absolute;
   right: var(--sp-3);
@@ -1233,25 +731,16 @@
 .meterOk {
   color: var(--ok);
 }
-
-/* 钉住的卡底下那颗「明细」(10-26):靠左,与卡里的行同一条起笔线。 */
 .contextDetails {
   align-self: flex-start;
 }
-
-/* 配额取数失败(批 5):卡底一行灰字,原话在 Tooltip 里。它不是读数,不抢眼。 */
 .quotaFoot {
   font-size: var(--fs-nano);
   color: var(--text-3);
 }
-
-/* 缺席态:这一行说的是「不知道」。灰置到与键同色 —— 它不是一个读数,
-   是一句交代,不该和真数字抢眼(D2 波一:编不出来的数一个都不画)。 */
 .meterDim {
   color: var(--text-3);
 }
-
-/* ── 拍立得附件:悬浮摞,absolute 不占布局,composer 几何零变化 ────────────── */
 .attFloat {
   position: absolute;
   right: 0;
@@ -1268,8 +757,6 @@
   overflow: hidden;
   pointer-events: auto;
 }
-
-/* 展开:视口宽封顶,内层排撑出总宽 → 横滚(滚轮纵转横在 JS 里)。 */
 .attStackOpen {
   overflow-x: auto;
   overflow-y: hidden;
@@ -1380,15 +867,6 @@
 .attCard:hover .attX {
   opacity: 1;
 }
-
-/*
- * 迁 `ui/IconButton` 之后要**把这颗钮的脸按回来**:库件的 hover 配方是
- * `.btn:hover:not(:disabled)`(0,3,0),比上面那条 `.attX`(0,1,0) 高两级,
- * 不接住的话指针一压上来,黑底白叉当场变成浅灰底深色叉 —— 而它压在照片上,
- * 那一档对比度是它能被看见的全部理由。所以这里用**同样的 (0,3,0)** 接住,
- * 靠产地次序(本文件在库件之后)赢:显形与否由卡的 hover 管(上面那条),
- * 钮自己在两态里长得一样 —— 与迁移前逐像素相同。
- */
 .attX:hover:not(:disabled) {
   background: var(--text-1);
   color: var(--surface-2);
@@ -1408,13 +886,9 @@
   pointer-events: none;
   transition: opacity var(--dur) var(--ease);
 }
-
-/* 展开了就不再需要计数:卡都摊开在那儿了 */
 .attCountHidden {
   opacity: 0;
 }
-
-/* ── ask 形态:该你回答时,回答就是输入框本身 ─────────────────────────────── */
 .askForm {
   display: flex;
   flex-direction: column;
@@ -1428,11 +902,6 @@
   align-items: baseline;
   gap: var(--sp-2);
 }
-
-/*
- * 第④步批 1:agent 要人先去开一个链接(ACP 的 url 型提问)。后端不替人开 —— 这一行是一颗
- * 「打开链接」与要去的域名(防钓鱼:点之前看得见去哪)。它不进 `.askBars`,那一格的高度按选项数钉死。
- */
 .askLink {
   display: flex;
   align-items: baseline;
@@ -1489,15 +958,9 @@
   color: var(--text-3);
   vertical-align: 2px;
 }
-
-/* 「拒绝」迁 `ui/Button`(danger 档)之后本地只剩一格落点:把它顶到行尾。
- * 字号 / 颜色 / hover / disabled 全归库件 —— 从前那条 `:hover{color:danger}`
- * 现在是库件 `.danger` 那一格(09-01 批 3.5 补口,危险语义回填)。 */
 .askReject {
   margin-left: auto;
 }
-
-/* 几何钉死:高度按「选项最多的题 + 恒在的其他行」预留,翻题时面板一动不动。 */
 .askBars {
   display: flex;
   flex-direction: column;
@@ -1538,8 +1001,6 @@
     background var(--dur) var(--ease),
     border-color var(--dur) var(--ease);
 }
-
-/* 多选是方记号,单选是圆点 —— 形状就是「能不能多选」的说明书。 */
 .askMarkSquare {
   border-radius: var(--r-1);
 }
@@ -1569,22 +1030,12 @@
   font-weight: 400;
   color: var(--text-2);
 }
-
-/*
- * 「其他」那一行的横条是一格 `text` 载体(它自己就有 border + border-color 过渡,
- * 边线升色正好落在它身上)。同一条横条上还住着一枚 `role="button"` 的记号,
- * 它落焦时不该把整条横条也点亮 —— 那一格由 text 载体「只认里面能打字的东西」
- * 的判据管,不再靠这里手写 `:has(.askFree:focus)`。
- */
-
-/* 「其他」不新开输入框:就在这一行里直接写,回车即答。 */
 .askFree {
   flex: 1;
   min-width: 0;
   font-size: var(--fs-meta);
   color: var(--text-1);
   caret-color: var(--accent);
-  /* 与 `.input` 同一个病根、同一句修法(见那里的长注):这一块也是能落光标的地方。 */
   cursor: text;
 }
 
@@ -1605,9 +1056,6 @@
   font-size: var(--fs-hint);
   color: var(--text-3);
 }
-
-/* 提交钮迁 `ui/Button`(primary + pill)之后本地只剩一格落点:顶到行尾。
- * accent 实底 / r-full / disabled 半透明三件都是库件那两档的原话。 */
 .askSubmit {
   margin-left: auto;
 }

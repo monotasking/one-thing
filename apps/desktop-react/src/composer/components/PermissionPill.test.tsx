@@ -4,13 +4,6 @@ import { createMutation } from '../../data/kernel'
 import type { PermissionMode, PermissionModeBackend, PermissionModeWrite } from '../../data/permission-mode'
 import { t } from '../../i18n'
 
-/**
- * 权限药丸画成什么样(10-26)。数据层那一格换成可控的假货(判据本身在 `data/next/permission-mode-next.test.ts`):
- * 这台后端没有这只开关就什么都不画;两档的字、图标那一格、点一下切到另一档、悬停只写「权限」;线程只能看、点不动、
- * 悬停说去项目里切。
- *
- * 反证(拆掉即红,10-26 试过):`followsProject` 时照样发 →「线程点不动」红;不认 `mode` 那一格缺席 →「旧后端不画」红。
- */
 
 const fake = vi.hoisted(() => ({
   backend: {} as PermissionModeBackend,
@@ -72,7 +65,6 @@ describe('PermissionPill', () => {
         fireEvent.mouseEnter(pill)
         vi.advanceTimersByTime(2_000)
       })
-      // 悬停只写它叫什么(10-26 文案规矩),不写一段解释。
       expect(screen.getByRole('tooltip').textContent).toBe(t('composer.permissionName'))
       act(() => {
         fireEvent.mouseLeave(pill)

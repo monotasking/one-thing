@@ -5,14 +5,8 @@ import type { ComposerStrip, StripBarModel } from '../strip'
 import { useComposerStoreOf } from '../store'
 import { truncate } from '../transitions'
 
-/** 状态条上那句话最多念这么多字,剩下的收进抽屉 —— 条是一眼,抽屉才是全文。 */
 const HEADLINE_MAX = 24
 
-/**
- * 执行状态:有执行就常驻在面板顶上,点它开合状态抽屉。
- * 执行完了它**不消失**,只是从转圈换成绿点 —— 「刚才那件事做完了」也是一种状态。
- * (从 `StatusBar` 搬来,行为逐字不变;条的皮归 `StripBar`。)
- */
 function useStatusBar(sessionId: string): StripBarModel | null {
   const t = useT()
   const status = useComposerStoreOf(sessionId, (st) => st.status)

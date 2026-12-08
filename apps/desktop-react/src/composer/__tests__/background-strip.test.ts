@@ -3,7 +3,6 @@ import { t } from '../../i18n'
 import type { BackgroundCommandRow } from '../../data/background-commands'
 import { backgroundBarOf, backgroundStateText } from '../strips/background'
 
-/** 后台命令那一条(10-26):条上一句话与每一行的状态那一格(纯函数;抽屉的真机样子在 `gate:next-session-extras`)。 */
 
 const row = (number: number, extra: Partial<BackgroundCommandRow> = {}): BackgroundCommandRow => ({
   number, command: `npm run dev -- --port ${3000 + number}`, outputFile: `/tmp/${number}.log`, startedAt: 0, running: true, exitCode: null, signal: null, endedAt: null, ...extra,

@@ -1,17 +1,7 @@
-/*
- * 权限药丸(10-26)。皮与模式粒同一套语汇(描边丸形、`--fs-pill`、hover 换描边色),所以整块 composes 那一格,
- * 不抄一遍配方;它同样**不弯腰**(`flex: none`、`nowrap`,`--composer-mode-max` 封顶 —— 挤压律一:工具行唯一的
- * 弯腰件仍是模型药丸),字长了在丸里截断(截断产地照旧是 `.modelPillLabel`)。
- */
 .permissionPill {
   composes: modePill from './Composer.module.css';
   gap: var(--sp-1);
 }
-
-/*
- * 线程那一颗跟着项目、这里切不了:不像一颗能点的钮 —— 光标不变手、悬停不换描边色(属性 + 伪类压过 `.modePill:hover`
- * 那一条,不靠样式表的先后)。说明在 Tooltip 上。
- */
 .permissionPill[aria-disabled='true'] {
   cursor: default;
 }
@@ -19,8 +9,6 @@
 .permissionPill[aria-disabled='true']:hover {
   border-color: var(--line-1);
 }
-
-/* 那枚小盾:平时与字同灰;「直接动手」时只给图标上提示色(状态色只上图标,永不换底)。 */
 .permissionPillIcon {
   flex: none;
   width: var(--composer-permission-icon);

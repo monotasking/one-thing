@@ -1,16 +1,9 @@
-/*
- * 后台命令那一条的抽屉(10-26;三张状态表在 `background.tsx` 文件头)。数一律经 tokens;一行恰有一个弯腰件(命令),
- * 别的都 `flex: none`(挤压纪律律一),结构行只截断不换行。
- */
-
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
   padding: var(--sp-2) var(--composer-pad-x);
 }
-
-/* 列表封顶,自己滚(超量:命令再多,输入框也不被顶出聊天流)。 */
 .list {
   display: flex;
   flex-direction: column;
@@ -58,8 +51,6 @@
   display: flex;
   justify-content: flex-end;
 }
-
-/* 停止那颗钮的方块是实心的(与发送键忙时那一副同一个记号),空心方块读起来像一枚勾选框。 */
 .stop svg {
   fill: currentColor;
 }

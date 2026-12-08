@@ -4,11 +4,6 @@ import type { ProviderGroup } from '../data/models-source'
 import { modelOption } from '../data/__fixtures__/models'
 import type { AskSpec, Attachment } from './types'
 
-/**
- * 分组过滤的样本。D2 波一之前它是 `composer/data.ts` 的 MOCK_PROVIDERS ——
- * 那份假目录随接真一起退役了,而 `filterProviders` 仍然是一条要逐条钉的规则,
- * 所以样本就地造一份:纯函数的测试不该依赖任何数据源。
- */
 const GROUPS: ProviderGroup[] = [
   {
     id: 'anthropic',
@@ -26,18 +21,7 @@ const GROUPS: ProviderGroup[] = [
   },
 ]
 
-/**
- * Composer 的判断层。这里钉的是**规则**,不是像素:
- * 触发位、答案的三种形态、摞的坐标、分组过滤。组件测试只管「谁在场」。
- */
 
-/*
- * ── 触发位那几条 09-12 搬去了 `references/__tests__/token.test.ts` ──────────
- * `parseToken` 连同它那两条手写正则一起搬进了注册表(触发字符、句首还是句中、
- * token 收哪些字符,三样都由各种引用自述并出来),所以钉它的用例跟着搬 ——
- * **判据在哪,守卫在哪**。那边的断言逐条照抄,只是 `TokenHit` 今天报的是
- * 「哪个触发字符」而不是「哪一种引用」。
- */
 describe('候选的匹配', () => {
   it('文件是包含匹配,命令是前缀匹配', () => {
     expect(T.matchFiles(['model-capability.ts', 'codex.ts'], 'ex')).toEqual(['codex.ts'])
@@ -48,13 +32,8 @@ describe('候选的匹配', () => {
     ).toEqual(['/review'])
   })
 
-  /* 「选中行上下走 / 夹进范围」的判据 09-01 搬去了 ui/a11y/list-selection,
-   * 断言跟着搬进 src/ui/__tests__/list-selection.test.tsx —— 判据在哪,守卫在哪。 */
 })
 
-/**
- * 命令的匹配(09-12,用户报障「命令无提示」)。
- */
 describe('命令匹配:名字前缀在前,说明 / 用法子串在后', () => {
   const table = [
     { name: '/new', desc: 'Start a new chat session', usage: '/new', kind: 'builtin' },
@@ -67,8 +46,6 @@ describe('命令匹配:名字前缀在前,说明 / 用法子串在后', () => {
   })
 
   it('名字命中的那一组永远在上面,说明命中的跟在后面', () => {
-    // `c` 命中名字的有 /compact 与 /cd(原表顺序);/new 靠说明里的 "chat" 不命中 `c`?
-    // 它命中的是 "session" 里没有 c —— 但 "Start a new chat session" 有 c,所以它进第二组。
     const got = T.matchCommands(table, 'c').map((c) => c.name)
     expect(got).toEqual(['/compact', '/cd', '/new'])
   })
@@ -87,13 +64,6 @@ describe('命令匹配:名字前缀在前,说明 / 用法子串在后', () => {
   })
 })
 
-/*
- * ── 分组那几条 09-12 搬去了 `references/__tests__/drawer.test.ts` ────────────
- * `groupCommands` 整件退役了:组就是**种类**(`/` 下面三种引用各自登记),
- * 装配在 `references/drawer.buildPickView`。那边逐条钉住同一批判据 ——
- * 顺序固定、每组恰好一次、空组不出现、扁平序 = 各组顺次相连 —— 而「分组只许一次」
- * 今天在结构上不可违反(一种引用恰好产出一组)。
- */
 
 describe('哪些元素算「正在写字」', () => {
   const el = (html: string): Element => {
@@ -108,7 +78,6 @@ describe('哪些元素算「正在写字」', () => {
   })
 
   it('contenteditable 两种问法各自都够 —— 属性在,算', () => {
-    // jsdom 不实现 `isContentEditable`(读到 undefined),属性是它唯一的产地。
     const box = el('<div contenteditable="true"></div>')
     expect((box as Partial<HTMLElement>).isContentEditable).not.toBe(true)
     expect(T.isTypingTarget(box)).toBe(true)
@@ -123,16 +92,12 @@ describe('哪些元素算「正在写字」', () => {
 
   it('普通元素、没有焦点、非 HTML 元素都不算', () => {
     expect(T.isTypingTarget(el('<div></div>'))).toBe(false)
-    // 按钮上的焦点也不算 —— 焦点落在发送键上时 ← → 照样该翻题。
-    // (元素用 createElement 造:写成 `<button>…</button>` 的字面量会被
-    //  `ui:consume` 的 bare-button-text 按字面扫成一颗手写文字钮。)
     const btn = document.createElement('button')
     btn.textContent = '发送'
     expect(T.isTypingTarget(btn)).toBe(false)
     expect(T.isTypingTarget(el('<div contenteditable="false"></div>'))).toBe(false)
     expect(T.isTypingTarget(null)).toBe(false)
     expect(T.isTypingTarget(undefined)).toBe(false)
-    // 聚焦到一个 SVG 上:它不是输入面,方向键该归翻题。
     expect(T.isTypingTarget(document.createElementNS('http://www.w3.org/2000/svg', 'svg'))).toBe(
       false,
     )
@@ -222,7 +187,6 @@ describe('拍立得附件的摞', () => {
   })
 
   it('收拢的实宽按「最宽可见卡的右缘」+ 旋转余量', () => {
-    // 顶卡是长卡(132):20 + 132 + 12
     const layout = T.layoutAttachments([photo('a'), photo('b'), doc('c')], false)
     expect(layout.stackWidth).toBe(164)
     expect(layout.rowWidth).toBe(164)
@@ -282,7 +246,6 @@ describe('读数的格式', () => {
   it('分母不成立 = null(不是 0):「不知道窗口」与「才用了 0%」不是一件事', () => {
     expect(T.percent(1, 0)).toBeNull()
     expect(T.percent(1, Number.NaN)).toBeNull()
-    // 超窗那一下夹在 100 —— 环画不出一圈半。
     expect(T.percent(300_000, 200_000)).toBe(100)
   })
 
@@ -296,7 +259,6 @@ describe('读数的格式', () => {
     expect(T.formatUsd(0)).toBe('0.00')
     expect(T.formatUsd(0.0031)).toBe('0.0031')
     expect(T.formatUsd(1.234_5)).toBe('1.23')
-    // 末尾的零不带信息:$0.8700 与 $0.10 里那几位是噪音,砍掉但保底两位。
     expect(T.formatUsd(0.87)).toBe('0.87')
     expect(T.formatUsd(0.1)).toBe('0.10')
   })

@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-/* 引用种类互相借自述(技能借命令的 argHint),单独 import 一种会先撞上还没装好的那一种;
- * 与生产同一条路:先装 barrel(判词在 `references/index.ts`「谁来 import 它」)。 */
 import '../references'
 import type { ACPSessionOption } from '@shared/ipc/acp'
 import type { AcpSessionState } from '@shared/contracts/acp'
@@ -11,10 +9,6 @@ import { meterRowsOf, withAgentUsage } from './components/MeterCard'
 import { EMPTY_VIEW } from '../data/meter-source'
 import { t } from '../i18n'
 
-/**
- * A2-c 的四只纯判据:按 category 认领、会话横条挑哪一件、命令并表、读数卡的来源。
- * 组件层(药丸 / 模式粒 / 抽屉 / 右卡)的用例在 `components/Composer.test.tsx` 的 A2-c 一段。
- */
 
 const opt = (
   id: string,

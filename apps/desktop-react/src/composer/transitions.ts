@@ -13,59 +13,15 @@ import type { MessageKey } from '../i18n'
 import { layoutCardStack } from '../ui/card-stack'
 import type { CardStackGeometry } from '../ui/card-stack'
 
-/**
- * Composer 的纯函数层。规矩同 stage/transitions.ts:
- * 这里一行都不许碰 React / DOM / window —— 光标位置、卡片实宽这些「宿主的事实」
- * 由组件量好递进来,函数只做判断与算术。所以整层可以逐条测。
- */
 
-/*
- * ── 触发检测(`parseToken`)09-12 搬去了 `references/registry.ts` ────────────
- * 那两条手写正则(`@` 一条、`/` 一条)是「按能力枚举」的典型:加一种从 `@` 进来
- * 的引用,第一步就得在这里改正则。今天触发字符、句首还是句中、token 收哪些字符
- * 三样都是**各种引用自述的并**,由注册表算出来 —— 这一层于是一个触发字符都不认得。
- */
 
-/**
- * 这个元素**是不是一块正在写字的输入面**。
- *
- * 用处只有一个:ask 形态的 ← → 翻题只在焦点不在任何输入面里时才响 ——
- * 写字的人按方向键是在移动光标,把它抢走就等于「打字时不能移动光标」。
- *
- * 它照样是**纯判据**,与本文件其余函数同一条规矩:
- * 「谁是焦点」是宿主的事实,由调用方(`document.activeElement`)量好递进来;
- * 这里只读递进来那个元素身上的属性,一次 `document` / `window` / `getSelection`
- * 都不问,所以给一个手搓的元素就能逐条测。
- *
- * contenteditable **两种问法都要问**,因为它们的可用性不一样:
- *  · `isContentEditable` 是浏览器算好的值(现行标准),但没实现该字段的宿主
- *    (jsdom)上它是 `undefined`;
- *  · `contenteditable` 属性是它的产地,任何宿主上都在。
- * 只信前者会在 jsdom 上漏判,而漏判的后果正是「测试绿、真机翻题翻错」。
- *
- * 非 HTML 元素(聚焦到 SVG)与没有焦点(`null` / `<body>`)都是 false ——
- * 它们不是输入面,方向键该归翻题。
- */
 export function isTypingTarget(el: Element | null | undefined): boolean {
   if (!el) return false
   if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return true
-  // `isContentEditable` 只长在 HTMLElement 上,别的元素上读到的是 undefined ——
-  // 恒等于 `true` 的比较因此同时充当了「它是不是 HTML 元素」那道闸。
   if ((el as Partial<HTMLElement>).isContentEditable === true) return true
   return el.getAttribute('contenteditable') === 'true'
 }
 
-/**
- * 文件是**包含**匹配(路径中段也该命中)。
- *
- * D3 波二起 `@` 候选由后端筛(`files.list` 收 `query`),但这一条不但没退役,
- * 反而更要紧了:候选到手之后还得在**已到手的那批**里再收一次 —— 去抖窗口里
- * 人又多打了两个字,列表该立刻收窄,而不是等下一次往返。两处收窄用的是
- * 同一句判据,这个函数就是那句判据**唯一**的写法。
- *
- * 收字符串表(测试与老调用点)也收带 `label` 的候选对象(真候选带着路径,
- * 筛完还得认得出选中的是哪一条)。**不写成两个函数** —— 那就有两处包含匹配了。
- */
 export function matchFiles<T extends string | { label: string }>(
   files: readonly T[],
   query: string,
@@ -73,24 +29,6 @@ export function matchFiles<T extends string | { label: string }>(
   return files.filter((f) => (typeof f === 'string' ? f : f.label).includes(query))
 }
 
-/**
- * 命令的匹配:**名字前缀命中在前,说明 / 用法里的子串命中在后**(09-12)。
- *
- * 从前只有前缀那一支 —— 于是「我想压缩一下上下文」这件事,除非你已经知道它叫
- * `/compact`,否则打什么都找不到它。加的这一支让人能按**它是干什么的**去找;
- * 而两支分成两组、组内保持原表顺序,是为了让排序**稳定且可解释**:
- * 名字命中永远在上面(那是人真的在打这条命令的名字),说明命中跟在后面。
- * 不做相关度打分 —— 一个看不见的分数会让同一句话在两次击键之间跳来跳去。
- *
- * 大小写一律归一:命令名与技能名都可能带大写(`/skill:Writing`),
- * 而人打的时候不会去管。
- *
- * 泛型是为了**不丢子类型**:表里流过来的是 `CommandEntry`(带 id / kind /
- * insertText),筛完还得是它 —— 写死成 `CommandSpec[]` 的话调用现场就得
- * 再断言一次回去,而那正是「判断层偷偷改了形状」的入口。
- * `usage` 写成可选,是因为这个判据只吃 `CommandSpec`(抽屉画一行要的那两格),
- * 没有用法的表照样筛得动。
- */
 export function matchCommands<T extends CommandSpec & { usage?: string }>(
   cmds: readonly T[],
   query: string,
@@ -106,32 +44,13 @@ export function matchCommands<T extends CommandSpec & { usage?: string }>(
   return [...byName, ...byText]
 }
 
-/*
- * ── 分组(`groupCommands`)09-12 整件退役 ──────────────────────────────────
- * 那三组(命令 / 技能 / 插件)从前是这里一张固定表 + 一张 `kind → 组` 的映射;
- * 今天**组就是种类**:`/` 那个字符下三种引用各自登记(`references/kinds/
- * {command,skill,plugin}.ts`),各自说自己那个组头念什么。装配在
- * `references/drawer.buildPickView`,而「分组只许一次」从此在结构上不可违反 ——
- * 一种引用恰好产出一组,连表达「同一个组头出现两次」的形状都没有了。
- */
 
-/*
- * 「列表里上下走」与「夹进范围」这两条判据 09-01 收进了 `ui/a11y/list-selection`
- * (`stepListIndex` / `clampListIndex`),连同它们旁边那件真正要紧的纪律:
- * **hover 不许改选中位**。抽屉、工作区快切、模型抽屉从前各写一份走法,
- * 于是也各写一份 hover 处理 —— 收敛掉走法,才收得掉那条病。
- */
 
-/* ── ask 问卷 ────────────────────────────────────────────────────────────── */
 
 export function initAskAnswers(spec: AskSpec): AskAnswer[] {
   return spec.questions.map(() => null)
 }
 
-/**
- * 「答了没」只有一句话:不是 null / undefined,且多选不是空数组。
- * 空数组要算没答 —— 否则「全选后再全取消」会被记成已答,提交按钮会说谎。
- */
 export function isAskAnswered(ans: AskAnswer | undefined): boolean {
   if (ans === null || ans === undefined) return false
   if (Array.isArray(ans)) return ans.length > 0
@@ -146,11 +65,6 @@ export function askAllAnswered(spec: AskSpec, answers: readonly AskAnswer[]): bo
   return askAnsweredCount(answers) === spec.questions.length
 }
 
-/**
- * 点一条选项。两种题型是**同一个动作的两种投影**,不是两个函数:
- *   多选 = 在下标集合里进出;
- *   单选 = 设成那条的标签,**再点同一条即取消**(设计稿明写「再点取消」)。
- */
 export function toggleAskOption(
   spec: AskSpec,
   answers: readonly AskAnswer[],
@@ -173,7 +87,6 @@ export function toggleAskOption(
   return next
 }
 
-/** 「其他」那行:写空了就等于没答(不留空串占位)。 */
 export function setAskCustomAnswer(
   answers: readonly AskAnswer[],
   idx: number,
@@ -184,18 +97,15 @@ export function setAskCustomAnswer(
   return next
 }
 
-/** 是不是手写的那句:是字符串、且不等于任何一条现成选项的标签。 */
 export function isCustomAnswer(question: AskQuestion, ans: AskAnswer | undefined): boolean {
   return typeof ans === 'string' && !question.opts.some((o) => o.l === ans)
 }
 
-/** 翻题钳制:两端不循环 —— 问卷有头有尾,转圈会让人不知道自己在哪。 */
 export function moveAskIndex(idx: number, delta: number, count: number): number {
   if (count <= 0) return 0
   return Math.max(0, Math.min(idx + delta, count - 1))
 }
 
-/** 一题的答案念成一句话。joiner 由调用方给(它是文案,归 i18n)。 */
 export function askAnswerText(
   question: AskQuestion,
   ans: AskAnswer | undefined,
@@ -205,37 +115,20 @@ export function askAnswerText(
   return typeof ans === 'string' ? ans : ''
 }
 
-/**
- * 几何钉死:问卷区按「选项最多的那题 + 恒在的『其他』行」预留高度,
- * 于是翻题时面板一动不动 —— 翻页不该让整块面板跳。
- */
 export function askMaxRows(spec: AskSpec): number {
   return Math.max(1, ...spec.questions.map((q) => q.opts.length + (q.allowFreeText === false ? 0 : 1)))
 }
 
-/* ── 附件收拢 / 展开的排布 ──────────────────────────────────────────────────
- * 这几个数与 Composer.module.css 里的同名 token 是**同一份事实的两处写法**
- * (JS 算不了 var(),CSS 排不了累计坐标),改一处必须改另一处。
- * ────────────────────────────────────────────────────────────────────────── */
 
-/** 拍立得方卡宽 = --att-photo-w */
 export const ATT_PHOTO_W = 76
-/** 小票长卡宽 = --att-doc-w */
 export const ATT_DOC_W = 132
-/** 展开成排时卡与卡的间隙 = --att-gap */
 export const ATT_GAP = 10
-/** 收拢摞的基础内衬:旋转的卡角不出容器(overflow:hidden 曾裁掉左缘)= --att-inset */
 export const ATT_INSET = 6
-/** 摞里每往上一张多探出多少 = --att-offset */
 export const ATT_OFFSET = 7
-/** 摞里的错角度数 = --att-rotate */
 export const ATT_ROTATE = 3
-/** 收拢态实宽之外再留的旋转余量 */
 export const ATT_SLACK = 12
-/** 收拢只画最上三张:阴影不堆黑晕、摞形干净 */
 export const ATT_VISIBLE = 3
 
-/** 小票卡右端那枚扩展名徽:大写、最多四个字母(.markdown 也不该把卡撑破)。 */
 export function fileExt(name: string): string {
   const dot = name.lastIndexOf('.')
   if (dot < 0 || dot === name.length - 1) return ''
@@ -246,7 +139,6 @@ export function attachmentWidth(a: Attachment): number {
   return a.url ? ATT_PHOTO_W : ATT_DOC_W
 }
 
-/** 附件摞的几何:与 Composer.module.css 的 --att-* 同一份事实。 */
 export const ATT_STACK_GEOMETRY: CardStackGeometry = {
   visible: ATT_VISIBLE,
   inset: ATT_INSET,
@@ -256,7 +148,6 @@ export const ATT_STACK_GEOMETRY: CardStackGeometry = {
   slack: ATT_SLACK,
 }
 
-/** 排布本身归 `ui/card-stack`(聊天流里的图片摞是同一种形);这里只报每张卡多宽。 */
 export function layoutAttachments(atts: readonly Attachment[], open: boolean): AttStackLayout {
   return layoutCardStack(
     atts.map((a) => ({ id: a.id, width: attachmentWidth(a) })),
@@ -265,18 +156,11 @@ export function layoutAttachments(atts: readonly Attachment[], open: boolean): A
   )
 }
 
-/* ── 模型抽屉 ────────────────────────────────────────────────────────────── */
 
-/**
- * 搜模型**或** Provider:输入 "anthropic" 要能整组捞出来,
- * 输入 "grok" 只留那两条。空组不画头 —— 所以过滤完还要把空组滤掉。
- */
 export function filterProviders(groups: readonly ProviderGroup[], query: string): ProviderGroup[] {
   const kw = query.trim().toLowerCase()
   return groups
     .map((g) => ({
-      // `...g` 而不是逐格重建:组上的 `id`(provider id,上行要它)不能在筛一遍
-      // 之后丢掉 —— 逐格重建是这类「新加的字段静默消失」的头号产地。
       ...g,
       models: g.models.filter(
         (m) =>
@@ -286,14 +170,6 @@ export function filterProviders(groups: readonly ProviderGroup[], query: string)
     .filter((g) => g.models.length > 0)
 }
 
-/**
- * 思考档 → 字典键。**一张表,两个消费者**(药丸写字、右栏阶梯画档名)——
- * 两处各拼一次 `'composer.think' + 首字母大写` 就是两处会漂,而漂开的表现是
- * 「某一档在药丸上有名字、在阶梯上是一串键名」,没有任何一道门会发现。
- *
- * 键面就是写口那个联合(`providers/store.ThinkingRung`)—— 屏幕上有几根档,
- * 写口就收几个值,不许有一根画得出来却写不进去的档。
- */
 export const THINKING_LABEL_KEY: Record<ThinkingRung, MessageKey> = {
   off: 'composer.thinkOff',
   on: 'composer.thinkOn',
@@ -310,11 +186,6 @@ export function thinkingLabel(t: (key: MessageKey) => string, rung: ThinkingRung
   return (rung !== 'on' && rung !== 'off' && labels?.[rung]?.trim()) || t(THINKING_LABEL_KEY[rung])
 }
 
-/**
- * 药丸右半写哪一格 —— `null` = **什么都不写**(这一型不思考 / 目录还没到)。
- * 判据全在 `models-source.thinkingStateOf`(它照抄发送链);这里只把那个结论
- * 落到「屏幕上是哪一根档」上:关着写「关」、有档写档、能开关但没档写「开」。
- */
 export function thinkingRungOf(state: {
   supported: boolean
   on: boolean
@@ -325,61 +196,31 @@ export function thinkingRungOf(state: {
   return state.level ?? 'on'
 }
 
-/* ── 读数 ────────────────────────────────────────────────────────────────── */
 
-/**
- * 圆环的 dash:第二个数直接给整圈周长,保证只画一段(给差值会在环末尾再冒出一小截)。
- */
 export function ringDash(pct: number, radius: number): string {
   const c = 2 * Math.PI * radius
   const on = (c * Math.max(0, Math.min(100, pct))) / 100
   return `${on.toFixed(1)} ${c.toFixed(1)}`
 }
 
-/**
- * 缺席态的环:不知道窗口多大时,把**底圈**画成一串点(八段等分),
- * 而不是画一圈实线 + 0% 的弧。判据在 `percent` 那条注释里 ——
- * 「空环」不能同时表示 0% 与「不知道」。
- *
- * 段数是这枚 18px 环自己的画法比例,与 `ringDash` 的整圈周长同一份几何事实;
- * 它是**算出来的 dash**,不是一条写在组件里的字面量。
- */
 export function ringUnknownDash(radius: number): string {
   const segment = (2 * Math.PI * radius) / 16
   return `${segment.toFixed(1)} ${segment.toFixed(1)}`
 }
 
-/**
- * 金额。**不足一块钱留四位小数**(Vue 壳 `formatSessionCostUSD` 的同一条):
- * 两位小数会把 $0.0031 写成 $0.00 —— 那读起来是「免费」,而它不是。
- * 单位符号($)在模板里,这里只出数。
- */
 export function formatUsd(value: number): string {
   if (!Number.isFinite(value) || value === 0) return '0.00'
   if (value >= 1) return value.toFixed(2)
-  // 四位起步,但**末尾的零不留**(至少两位):$0.8700 里那两个零一个信息都不带,
-  // 而 $0.0031 里的每一位都带。
   const raw = value.toFixed(4).replace(/0+$/, '')
   const decimals = raw.split('.')[1] ?? ''
   return decimals.length < 2 ? value.toFixed(2) : raw
 }
 
-/**
- * 百分比取整 —— 读数是给人看的一眼,不是账。
- *
- * **分母不成立时返回 null,不是 0**(D2 波一改)。这两件事在屏幕上长得一样
- * (一圈空环),意思却相反:0% 是「这个模型窗口很大,才用了一点点」,
- * null 是「不知道这个模型的窗口多大」。环据此画成缺席态(见 `ringUnknownDash`),
- * 卡上那一行据此换一句话。用 0 顶替 null 是这张卡上最容易犯的谎。
- *
- * 上界夹在 100:超窗那一下(压缩前)不该画出一圈半。
- */
 export function percent(used: number, total: number): number | null {
   if (!Number.isFinite(total) || total <= 0) return null
   return Math.min(100, Math.round((used / total) * 100))
 }
 
-/** 状态条上那句话按字数截断(超出加省略号)。 */
 export function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…`
 }
