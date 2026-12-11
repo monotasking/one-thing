@@ -1,13 +1,11 @@
 import { t } from '../i18n'
 import { isBlobRef, type BlobRef } from '@shared/session/events/types'
 
-/** 图片只携带现有数据引用;展示层按需读取 blob,不在投影里解码字节。 */
 export interface MessageAttachmentImage {
   readonly mimeType: string
   readonly base64Data?: string | BlobRef
 }
 
-/** 文件卡使用元信息;图片额外保留预览来源,包括尚未发送完的 File。 */
 export interface MessageAttachmentMetadata {
   readonly id: string
   readonly fileName: string
@@ -19,14 +17,9 @@ export interface MessageAttachmentMetadata {
   readonly sourceTitle?: string
   readonly image?: MessageAttachmentImage
   readonly file?: File
-  /**
-   * 它是账本上哪条用户消息的第几个附件(新后端,S4-b 笔 9):气泡里的预览按它问 `workspace.attachment`,
-   * 带「发送后改过」「文件已不在」两种标记。旧后端没有这一格。
-   */
   readonly slot?: MessageAttachmentSlot
 }
 
-/** 一件附件在账本上的位置(哪条用户消息、第几个,从 0 数)。 */
 export interface MessageAttachmentSlot {
   readonly messageId: string
   readonly index: number
@@ -69,7 +62,6 @@ function nonemptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined
 }
 
-/** 附件在消息顶层,与正文 contentParts 并列;账本与历史页走同一份投影。 */
 export function messageAttachmentMetadata(message: {
   readonly id: string
   readonly attachments?: unknown

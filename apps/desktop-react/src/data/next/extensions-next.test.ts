@@ -5,12 +5,6 @@ import { useNotifyStore } from '../../services/notify-store'
 import { fakeFeed, fakeSettings, tick } from './__fixtures__/settings-fakes'
 import { conditionOf, extensionRowsOf, NextExtensionsBackend } from './extensions-next'
 
-/**
- * 「扩展」页的新后端那一套(S4-c)。
- *
- * 反证(拆掉即红,10-25 逐条试过):不按清单的 `provider` 滤 → `extensionRowsOf` 与「列表与开关」红(扩展页的组件单测也红);
- * 开关不看那一节值里的布尔 `enabled`(一律画)→ 同两条红;熔断账不分 degraded / disabled → `conditionOf` 红。
- */
 
 type Row = Awaited<ReturnType<ContractClient<ExtensionsContract>['queries']['list']>>[number]
 

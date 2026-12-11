@@ -4,17 +4,6 @@ import { configureSkillsPort } from './skills-port'
 import { SKILL_DESC_MAX, toSkillCommand, useSkillsSource } from './skills-source'
 import { useStageStore } from '../stage/store'
 
-/**
- * `/skill:<name>` 那一族(09-12)。三件事:
- *  ① **形状** —— 一条技能变成命令表里的一行长什么样(名字一个字不改写,
- *     因为后端按它查表);
- *  ② **取数纪律** —— 懒拉一次、按 cwd 缓存、失败静默降级;
- *  ③ **筛** —— 关掉的技能不进命令表(引擎那头也认不出来),但**进 byId**
- *     (那张表回答的是「某条已经发出去过的引用,它的目录在哪」)。
- *
- * **「打开这条技能所在的目录」那三条路不在这儿** —— 它是个动作,住在
- * `content/skill-open.ts`(壳的依赖方向是 content → data),测试同址。
- */
 
 const skill = (over: Partial<SkillDefinition> = {}): SkillDefinition =>
   ({
@@ -29,7 +18,6 @@ const skill = (over: Partial<SkillDefinition> = {}): SkillDefinition =>
     ...over,
   }) as SkillDefinition
 
-/** 这一发问的是哪个 cwd。缓存判据验的就是这张表。 */
 let asked: (string | null)[] = []
 let answer: () => Promise<{ success: boolean; skills?: SkillDefinition[] }> = async () => ({
   success: true,
@@ -72,7 +60,7 @@ describe('形状:一条技能 → 命令表里的一行', () => {
 
   it('说明按一行放得下的量截断 —— 契约上它能到 1024 字', () => {
     const row = toSkillCommand(skill({ description: 'あ'.repeat(200) }), '说明')
-    expect(row.desc.length).toBe(SKILL_DESC_MAX + 1) // 截到的字数 + 省略号
+    expect(row.desc.length).toBe(SKILL_DESC_MAX + 1)
     expect(row.desc.endsWith('…')).toBe(true)
   })
 

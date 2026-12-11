@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { t } from '../../i18n'
 import { NetworkSettingsNext, proxyViewOf, testResponseOf } from './network-settings-next'
 
-/** 「网络」页的新后端那一套:契约 `proxy` 的三条摆成页上认的形。 */
 
 function proxyApi(overrides: { state?: ProxyState; set?: (input: { enabled: boolean; url?: string; bypass?: string }) => Promise<ProxyState>; test?: () => Promise<ConnectivityCheck> }) {
   const set = vi.fn(overrides.set ?? (async (input) => ({ source: 'settings' as const, enabled: input.enabled, url: input.url ?? '', bypass: input.bypass ?? '' })))

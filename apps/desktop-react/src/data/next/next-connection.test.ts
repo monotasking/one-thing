@@ -10,10 +10,6 @@ import {
   type NextAddressFeed,
 } from './next-connection'
 
-/**
- * 这台壳与新后端之间那一条线跟着后端换地址(S4-b 笔 4):崩溃重拉之后端口与 token 都换了,主进程把此刻的地址放在
- * 后端状态的 `connection` 一格里推过来;地址或 token 变了才换一只 `Transport`、告诉订阅者,之后的调用打到新地址。
- */
 
 type HostWindow = { onethingHost?: Record<string, unknown> }
 

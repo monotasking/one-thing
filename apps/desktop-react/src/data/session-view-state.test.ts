@@ -11,26 +11,9 @@ import {
   sessionViewStateKeys,
 } from './session-view-state'
 
-/**
- * 会话视图状态的判据(C1 · §5.2)。
- *
- * ── jsdom 证得了什么、证不了什么 ─────────────────────────────────────────
- * jsdom **没有排版**:`getBoundingClientRect` 恒为一堆 0,`scrollHeight` /
- * `clientHeight` 也不会因为塞了几条消息就变。所以这里量法那两只函数是拿
- * **喂进去的矩形**跑的(逐个节点打桩),证的是**算术与判据**:哪一条算「还露着」、
- * offset 怎么算、锚点用回去时 `scrollTop` 落在哪。
- *
- * 「切回来之后眼睛看到的还是那一行」只有真机门说得出来 —— 见
- * `scripts/gate-continuity.mjs`(本批只写不跑,判例 09-04)。
- */
 
 afterEach(() => resetSessionViewStates())
 
-/**
- * 打一个**物理自洽**的桩容器:jsdom 没有排版,所以矩形由这里现算 ——
- * 行的矩形 = 容器上缘 + 它在内容里的位置 − 已经滚掉的那一段。
- * 不这么算的话「量出来再用回去」那条往返用例会以一个假的坐标系空过。
- */
 function stubContainer(options: {
   top?: number
   scrollTop?: number
@@ -69,7 +52,6 @@ describe('这张表:一条会话一份记录', () => {
     saveSessionScrollAnchor('s1', { messageId: 'm7', offset: -32 })
     expect(readSessionScrollAnchor('s1')).toEqual({ messageId: 'm7', offset: -32 })
     expect(readSessionViewState('s1').scrollAnchor).toEqual({ messageId: 'm7', offset: -32 })
-    // 没记过的那条答的是一份空的,不是 throw、也不是别人的记录。
     expect(readSessionScrollAnchor('s2')).toBeUndefined()
     expect(readSessionViewState('s2')).toEqual({})
   })
@@ -127,9 +109,7 @@ describe('锚点:量出来', () => {
       scrollHeight: 1000,
       clientHeight: 400,
       rows: [
-        // 下缘正好落在容器上缘上,整条都在上面 —— 翻过去了。
         { id: 'm1', contentTop: 80, height: 120 },
-        // 上缘在容器上缘之上、下缘还露着 —— 就是它,offset 为负。
         { id: 'm2', contentTop: 160, height: 180 },
         { id: 'm3', contentTop: 340, height: 160 },
       ],
@@ -157,10 +137,6 @@ describe('锚点:用回去', () => {
   })
 
   it('消息锚点:落到「那一条的上缘距容器上缘正好是 offset」的位置', () => {
-    /*
-     * m2 在内容里的位置是 160;要它的上缘离容器上缘 -40,
-     * scrollTop 就该是 160 - (-40) = 200 —— 从别处(0)一步落过去。
-     */
     const el = stubContainer({
       top: 100,
       scrollTop: 0,

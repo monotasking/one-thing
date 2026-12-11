@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import type { NextJobListener, NextReadyListener } from './next-stream'
 import { detailOf, NextTasksBackend, orderedNodes, outputText } from './tasks-next'
 
-/** 「任务」面的新后端那一套(10-26):几步按图排、状态折成人看的形、在等你确认的单独一格、动作就地换卡、job 帧攒一拍对账。 */
 
 const WORKFLOW: Workflow = {
   id: 'translate-review',

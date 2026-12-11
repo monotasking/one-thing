@@ -5,15 +5,6 @@ import { createMutation, createQueryFamily, type Mutation, type Query, type Quer
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * **「对话规则」的新后端那一套**(10-26;接缝 `../agent-rules-backend.ts`)。
- *
- *  · **读**:`agent.list({ spaceId })`,一个工作区一格;卡片只留界面要的几格(指令原文与工具挑选不上屏);
- *  · **换**:`agent.activate`,乐观换那一格、失败回滚;成了对账;
- *  · **重读**:`agent.reload`,成了所有格对账;
- *  · **推送**:`settings.changed`(那一节是 `agent`,别处 —— CLI、另一扇窗 —— 换了启用的那条)→ 对账;流重新接上那一拍 → 对账。
- *    规则文件改了后端自己重读、但不推信号,所以页上那颗「重新读取」也顺带对账。第一次取数时才订,`close()` 退订。
- */
 
 export type NextAgentRulesFeed = Pick<NextStream, 'onSignal' | 'onReady'>
 

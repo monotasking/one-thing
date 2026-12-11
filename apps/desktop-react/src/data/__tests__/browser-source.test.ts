@@ -13,15 +13,6 @@ import {
   type BrowserTabsView,
 } from '../browser-source'
 
-/**
- * **数据层那两张表的守卫**(B2)。
- *
- * 这只文件不量「浏览器能不能用」(那是 `gate:browser` 的活),它量的是壳这一侧
- * 那两条纪律:
- *  · **事实 → 标脏**那张表(四条事实各自重问哪一条读数,表外的事实当没看见);
- *  · **做法 → 就地更新**(按了后退,加载条当场亮;失败要退回去 —— 「屏幕上不许
- *    留一张后端没认下的牌」)。
- */
 
 const TAB = {
   id: 't1',
@@ -117,7 +108,6 @@ describe('事实 → 标脏', () => {
       onBrowserFact({ ref: 'browser:t1', event, payload: {} })
     }
     expect(spy).toHaveBeenCalledTimes(4)
-    // **表外的一条**:后端哪天多发一种事实,这里不该"保险起见刷一遍"。
     onBrowserFact({ ref: 'browser:t1', event: 'somethingElse', payload: {} })
     expect(spy).toHaveBeenCalledTimes(4)
     spy.mockRestore()
@@ -143,7 +133,6 @@ describe('做法:就地更新 + 失败回滚', () => {
     await browserOps.navigate.run({ tabId: 't1', url: 'https://blocked.test' })
     expect(browserTabsQuery.get().data?.tabs[0].url).toBe(TAB.url)
     expect(browserTabsQuery.get().data?.tabs[0].loading).toBe(false)
-    // 后端那句原话原样交给屏幕(不发明文案)。
     expect(browserOps.navigate.get().error).toBe('不准去那儿')
   })
 

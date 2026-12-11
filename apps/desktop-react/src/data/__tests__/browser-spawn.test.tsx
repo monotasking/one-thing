@@ -14,18 +14,6 @@ import { makeLeaf } from '../../workbench/tree'
 import { CENTER_REGION } from '../../workbench/regions'
 import { BROWSER_KIND, browserRef } from '../../content/browser/browser-ref'
 
-/**
- * **页面自己开出来的那一格,壳这一半**(2026-09-12 真机报障的修法)。
- *
- * 报障:搜索结果页点一条 `target=_blank` 的链接 → 主进程建了 tab、视图也建了、
- * 页面真的在跑 —— 壳里**一片叶都没有**。于是「点了没反应」「页面跑到不知道哪儿
- * 去了」「关不掉」是同一件事。主进程那一半在
- * `electron/browser/__tests__/browser-spawn.test.ts`,真机那一半是 `gate:browser` ⑲。
- *
- * 这份用例钉两件:①`spawned` 这条事实**真的把那格单槽叫起来**(而且先把表拉新
- * 再叫 —— 拿旧表摆叶会先闪一下「这一页找不到了」);②收养的落点是**开它的那片
- * 叶的旁边**,不是另起一扇窗。
- */
 
 const TAB = {
   id: 't1',
@@ -85,7 +73,6 @@ describe('`spawned`:页面自己开的那一格', () => {
     const before = port.reads
     const seen: unknown[] = []
     setBrowserTabAdopter((spawn) => {
-      // 叫到这里的时候表已经是新的了 —— 不然叶会先画一帧「这一页找不到了」。
       seen.push({ ...spawn, reads: port.reads })
     })
     port.nextTable = { tabs: [{ ...TAB }, { ...TAB, id: 't2', url: 'https://video.test/w' }], activeId: 't2' }
@@ -172,12 +159,10 @@ describe('收养的落点:开它的那片叶的旁边', () => {
   it('后台:标签条上多一格,而人正看着的那一格**不换**', async () => {
     const leaf = await place(true)
     expect(leaf?.tabs).toHaveLength(3)
-    // 活动下标仍旧指着 t1(插在它后面,所以下标都不必挪)。
     expect(refId(leaf!.tabs[leaf!.active])).toBe(refId(browserRef('t1')))
   })
 
   it('**开它的那一格不在屏上:照样摆**(后台档不激活、不抢焦点)—— 不摆就是本单在治的那个病', async () => {
-    // 树上只有一格别的内容:开它的那一格(t1)根本不在场。
     const other = browserRef('zzz')
     useWorkbenchStore.setState({
       regions: { [CENTER_REGION]: makeLeaf('leaf-1', [other], 0) },
@@ -189,7 +174,6 @@ describe('收养的落点:开它的那片叶的旁边', () => {
     const tree = useWorkbenchStore.getState().regions[CENTER_REGION]
     const leaf = tree && 'tabs' in tree ? tree : null
     expect(leaf?.tabs.map((r) => refId(r))).toContain(refId(browserRef('t2')))
-    // 人正看着的仍旧是原来那一格。
     expect(refId(leaf!.tabs[leaf!.active])).toBe(refId(other))
   })
 
@@ -201,7 +185,6 @@ describe('收养的落点:开它的那片叶的旁边', () => {
       focusLeafId: 'leaf-1',
     })
     expect(offscreenBrowserTabs(['t1', 't2', 't3'])).toEqual(['t2', 't3'])
-    // 一格都不缺 = 那一行不画(消费方判 `length > 0`)。
     expect(offscreenBrowserTabs(['t1'])).toEqual([])
   })
 })

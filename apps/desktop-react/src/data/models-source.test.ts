@@ -50,24 +50,7 @@ import { useProviderSettings } from '../providers/store'
 import { buildFamilies, findFamily } from '../providers/families'
 import { DEFAULT_SPACE_ID } from '../workspace/types'
 
-/**
- * 模型目录与切换(D2 波一,批 7b 迁 kernel 原语)。四块各自钉死:
- *  ① **两道闸**(开关 + 有模型可列)—— 谁出现在抽屉里是纯判据,一台 core 都不用起;
- *  ② **懒加载与键控** —— 设置一空间一格、名册一格、目录一家一格,各拉各的;
- *  ③ **目录只有一格** —— 设置面与模型抽屉共用 `providers/catalog-query.ts`,
- *     一边拉过另一边就不再发(批 7b 的合并守卫);
- *  ④ **写路三态** —— 有会话上行 / 上行失败回滚 + notify / 草稿态暂存后补发,
- *     外加律③那两条(settle 排在重拉之后、在飞不接第二发)。
- *
- * 端口用 `configureModelsPort` / `configureProviderSettingsPort` 换成假的
- * (与 files-source.test 同一手),并且**记账每一次调用** ——
- * 「拉了几次」正是这批要验的东西之一。
- */
 
-/**
- * 名册里的一条。家族那一格照「后端下发的那份」盖上(P4 起家族随 `ProviderInfo.family`
- * 下发,不再查 `@shared` 的表;认不出的 id 没有家族,与从前一样)。
- */
 function provider(id: string, name = id): ProviderInfo {
   const { family } = servedProviderFacts(id)
   return {
@@ -83,11 +66,6 @@ function provider(id: string, name = id): ProviderInfo {
   }
 }
 
-/**
- * 只造这批判据要用的那几格;其余走 `as`。
- * 造的是**当前空间那一份** provider 设置(`workspaces/<id>/providers.json`)——
- * 09-01 起数据源读的就是它,不再是整份 AppSettings。
- */
 function settingsWith(
   providers: Record<
     string,
@@ -95,7 +73,6 @@ function settingsWith(
       enabled?: boolean
       selectedModels?: string[]
       model?: string
-      /** 用户在浮层里填的窗口覆盖(`contextLengthByModel`)—— 09-10 报障那一格。 */
       contextLengthByModel?: Record<string, number>
       maxOutputByModel?: Record<string, number>
     }
@@ -161,10 +138,6 @@ function installPort(over: Partial<ModelsPort> = {}): void {
   })
 }
 
-/**
- * 目录那一格走的是**设置面那条端口**(批 7b 合并之后只有这一个产地)。
- * 记账同一本 `calls.models` —— 「一共发了几发目录」这件事不该有两本账。
- */
 function installCatalogPort(listModels?: ProviderSettingsPortListModels): void {
   configureProviderSettingsPort(
     fakeProviderPort({
@@ -183,7 +156,6 @@ type ProviderSettingsPortListModels = (
   forceRefresh?: boolean,
 ) => Promise<{ success: boolean; models?: OpenRouterModel[]; error?: string }>
 
-/** 一个手动决定何时落地的承诺 —— 「在飞」那几条断言全靠它。 */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((r) => {
@@ -196,8 +168,6 @@ beforeEach(() => {
   calls = { providers: 0, settings: 0, models: [], updates: [] }
   updateOk = true
   useModelsSource.getState().reset()
-  // 目录那一族有自己的家(providers/catalog-query.ts),models-source 的 reset
-  // 不收它 —— 两个 reset 收同一格就是两个主人。所以用例自己收。
   catalogQuery.reset()
   useSessionsSource.setState({ sessions: [] })
   useNotifyStore.setState({ items: [] })
@@ -234,11 +204,6 @@ describe('设置的窄投影', () => {
     ).toEqual([modelOption('qwen-max', null)])
   })
 
-  /*
-   * §5.5(09-26):两张覆盖表(`contextLengthByModel` / `maxOutputByModel`)**不再投进来**。
-   * 覆盖由后端折进目录每行的 `effective`,壳只读结果 —— 窄投影里多一张表,就多一处
-   * 能自己折的地方(09-10 圆环 unknown 事故正是壳自己折的那一份漏了)。
-   */
   it('窄投影不带两张覆盖表(覆盖只由后端折进 effective)', () => {
     const prefs = toProviderPrefs(
       settingsWith({
@@ -309,11 +274,6 @@ describe('可见的家:两道闸', () => {
     expect(groups.map((g) => g.id)).toEqual(['kimi-code'])
   })
 
-  /*
-   * 09-17 报障:设置里 Claude Code 关了,抽屉里 `claude-opus-4-20250514` 还在。
-   * 那个空间的 providers 里根本没有 `claude` 这一格 —— API 成员的「开着」只是缺省,
-   * 不能拿来把关着的订阅成员捞出来。卡上那个开关此时也读订阅成员自己那一格。
-   */
   it('家族派生:API 成员从没配过时,不替关着的订阅成员开门', () => {
     const prefs = toProviderPrefs(
       settingsWith({ 'claude-code': { selectedModels: ['claude-opus-4-20250514'], enabled: false } }),
@@ -390,12 +350,6 @@ describe('窗口大小', () => {
     expect(contextWindowOf(catalog, null)).toBeNull()
   })
 
-  /*
-   * 09-10 报障:用户在模型覆盖浮层里填了 context window,读数环仍写「未知」。
-   * 病根是「覆盖 > 目录」在壳里另折了一份而漏读覆盖表。§5.5 起壳一格都不折:
-   * 窗口就是后端那一行的 `effective.contextLength`。下面三条「过一遍后端」
-   * (`servedByBackend` 用的是产品层那一个判据)再读,钉的是壳读的就是那个数。
-   */
   it('用户覆盖压过目录 —— 窗口是后端折好的 effective,壳不再另折', () => {
     const catalog = {
       xai: toCatalogModels(
@@ -405,7 +359,6 @@ describe('窗口大小', () => {
       ),
     }
     expect(contextWindowOf(catalog, { provider: 'xai', model: 'grok-4' })).toBe(200_000)
-    // 覆盖只管被点名的那一型;同一家的别的型照旧读目录。
     expect(contextWindowOf(catalog, { provider: 'xai', model: 'grok-4-fast' })).toBe(128_000)
   })
 
@@ -441,9 +394,6 @@ describe('窗口大小', () => {
   })
 })
 
-/*
- * 读数一份(窗口 / 价格 / 思考四格)。窗口那一格已是后端的生效值,这里一格不折。
- */
 describe('一份读数', () => {
   it('目录条目缺席 → 交回那个恒等常量本体(身份不换,律④)', () => {
     expect(readingsOf(undefined)).toBe(UNKNOWN_MODEL_READINGS)
@@ -560,7 +510,6 @@ describe('取数:设置热,名册与目录都冷', () => {
 
   it('抽屉打开:名册 + **可见**那几家的目录一起到位', async () => {
     await useModelsSource.getState().start()
-    // deepseek 关掉:它不该被拉。
     prefsQuery.get('default').patch({
       prefs: toProviderPrefs(
         settingsWith({
@@ -582,7 +531,6 @@ describe('取数:设置热,名册与目录都冷', () => {
   })
 })
 
-/* ── 思考档位:投影 + 「屏幕上写什么」的判据(09-05 庚)────────────────────── */
 
 describe('目录投影:价格与思考四格', () => {
   it('价格走 priceOf 的单位口径(目录给的就是每百万,一次换算都不做);两格缺一即 null', () => {
@@ -636,15 +584,6 @@ describe('目录投影:价格与思考四格', () => {
   })
 })
 
-/**
- * 「屏幕上写什么」的判据。它**照抄发送链**
- * (`providers/thinking-options.getGenericThinkingOptions`):
- * 明确 false = 关;明确 true = 开 + 那一档(没设就是服务端缺省档);
- * 缺席 = 一个参数都不发 = 开不开与用哪一档全由服务端缺省决定。
- *
- * 反证:把 `thinkingStateOf` 里那句 `chosen ?? readings.thinkingDefaultOn` 换成
- * `chosen ?? true` → 「可关、没设过、缺省不想」那一条当场红。
- */
 describe('思考态:屏幕与发送链是同一句话', () => {
   const claude = {
     thinkingLevels: ['low', 'medium', 'high', 'max'] as ThinkingEffort[],
@@ -721,7 +660,6 @@ describe('思考态:屏幕与发送链是同一句话', () => {
   })
 })
 
-/* ── 合并守卫(批 7b):目录在这个进程里只有一格 ─────────────────────────── */
 
 describe('目录只有一个产地', () => {
   it('同模型只改变思考等级或名称，目录也发布新读数', async () => {
@@ -743,11 +681,9 @@ describe('目录只有一个产地', () => {
   })
 
   it('设置面拉过之后,模型侧**不再发第二发**;两边读到的 id 集合逐字相同', async () => {
-    // 设置面那一路(ProviderSettingsPanel 走的就是这一句)。
     await catalogQuery.get(catalogKey('xai')).ensure()
     expect(calls.models).toEqual(['xai'])
 
-    // 模型侧那一路。两族各一份的话这里会多出一发。
     await ensureCatalog('xai')
     expect(calls.models).toEqual(['xai'])
 
@@ -761,7 +697,6 @@ describe('选中一个模型:三态', () => {
   it('有会话 → 上行,并立牌顶着直到 listMeta 追认', async () => {
     await useModelsSource.getState().selectModel('s1', 'xai', 'grok-4')
     expect(calls.updates).toEqual([{ sessionId: 's1', provider: 'xai', model: 'grok-4' }])
-    // 成功之后牌撤掉 —— 屏幕从此读会话事实那一份。
     expect(useModelsSource.getState().optimistic).toEqual({})
   })
 
@@ -826,7 +761,6 @@ describe('选中一个模型:三态', () => {
     await useModelsSource.getState().selectModel(null, 'xai', 'grok-4')
     await useModelsSource.getState().applyPendingModel('new-1')
     expect(useModelsSource.getState().pending).toBeNull()
-    // 兑现那一路**不立牌**,所以失败也没有牌要撤;只剩一句 warn。
     expect(useModelsSource.getState().optimistic).toEqual({})
     expect(useNotifyStore.getState().items).toHaveLength(1)
   })
@@ -837,10 +771,8 @@ describe('选中一个模型:三态', () => {
   })
 })
 
-/* ── 工作区(09-01「真切换」批;批 7b 起由键控 query 承担)──────────────── */
 
 describe('模型表跟着当前工作区走', () => {
-  /** 两个空间各一份 provider 设置 —— 可见的家与可列的型都不一样。 */
   const BY_SPACE: Record<string, SpaceProviderSettings> = {
     default: settingsWith({ xai: { selectedModels: ['grok-4'] } }, 'xai'),
     'ws-work': settingsWith({ deepseek: { selectedModels: ['deepseek-chat'] } }, 'deepseek'),
@@ -884,7 +816,6 @@ describe('模型表跟着当前工作区走', () => {
     const prefs = prefsQuery.get('ws-work').get().data?.prefs
     expect(prefs?.defaultProvider).toBe('deepseek')
     expect(prefs?.configs.deepseek.selectedModels).toEqual(['deepseek-chat'])
-    // 别的空间勾的那一型在这里根本不存在 —— 这就是「两套完整独立的设置」。
     expect(prefs?.configs.xai).toBeUndefined()
   })
 
@@ -900,7 +831,6 @@ describe('模型表跟着当前工作区走', () => {
     await vi.waitFor(() =>
       expect(prefsQuery.get('ws-work').get().data?.prefs.defaultProvider).toBe('deepseek'),
     )
-    // **换空间必重读**(迁移前那条往返时机原样保留):新那一格真去问了一次。
     expect(calls.settings).toBe(2)
     expect(calls.providers).toBe(1)
   })
@@ -915,14 +845,9 @@ describe('模型表跟着当前工作区走', () => {
     )
     expect(calls.settings).toBe(2)
 
-    // 两格并存,谁也没串到谁头上。
     expect(prefsQuery.get('default').get().data?.prefs.defaultProvider).toBe('xai')
     expect(prefsQuery.get('ws-work').get().data?.prefs.defaultProvider).toBe('deepseek')
 
-    /*
-     * 回去那一格:换空间照旧**必重读**(与迁移前逐字同一条时机)。
-     * 挂住这一发,断言重读**不清屏** —— 旧答案还在,phase 也没退回 initial。
-     */
     const hold = deferred<{ success: boolean; ai: SpaceProviderSettings }>()
     installPort({
       readProviderSettings: async (spaceId: string) => {
@@ -942,29 +867,12 @@ describe('模型表跟着当前工作区走', () => {
   })
 })
 
-/* ── 设置面写完 → 抽屉的名册作废(09-02 报障)───────────────────────────── */
 
-/**
- * 报障原话:「provider service disable 模型后,输入框模型选择仍能看到其 provider
- * 的模型」。
- *
- * 病根不在两道闸(`buildProviderGroups` 一直是对的),而在**两侧从来没对过账**:
- * 设置面把 `enabled:false` 写进了盘,而抽屉读的这一格 `prefsQuery` 没人告诉它
- * 「你手上那份旧了」。于是要等换个空间再换回来、或者整个重开,抽屉才看得见。
- * 修法是 `providers/store.ts` 的 `settingsMutation.settle` 里
- * `prefsQuery.invalidate(那一发写去的空间)`。
- *
- * 这一组用**同一份盘**喂两个端口(设置面写它、抽屉读它)—— 真机上本来就是一份
- * 文件两个读者,分两份假货就测不出「对没对上账」这件事本身。
- */
 describe('设置面写完 provider 设置 → 名册这一格作废', () => {
-  /** 盘上那一份。设置面写进它,模型抽屉从它读。 */
   let disk: SpaceProviderSettings
-  /** 抽屉那一族的名册(内置两家)—— 与两个端口交出去的是同一张表。 */
   const ROSTER = [provider('xai', 'xAI'), provider('deepseek', 'DeepSeek')]
   const XAI = findFamily(buildFamilies(ROSTER), 'xai')!
 
-  /** 抽屉此刻列得出哪几组 —— 判据只有 `buildProviderGroups` 一处。 */
   function drawerGroups(current: { provider: string; model: string } | null = null) {
     const prefs = prefsQuery.get(DEFAULT_SPACE_ID).get().data?.prefs
     return buildProviderGroups(
@@ -984,14 +892,12 @@ describe('设置面写完 provider 设置 → 名册这一格作废', () => {
       'xai',
     )
     useProviderSettings.getState().reset()
-    // 抽屉那一侧:每次都现读盘。
     installPort({
       readProviderSettings: async () => {
         calls.settings += 1
         return { success: true, ai: disk }
       },
     })
-    // 设置面那一侧:读同一份盘,写也真的落进去(不落盘就测不出重读读到了什么)。
     configureProviderSettingsPort(
       fakeProviderPort({
         listProviders: async () => ({ success: true, providers: ROSTER }),
@@ -1020,7 +926,6 @@ describe('设置面写完 provider 设置 → 名册这一格作废', () => {
     await useModelsSource.getState().start()
     expect(drawerGroups().map((group) => group.id)).toEqual(['xai', 'deepseek'])
 
-    // 抽屉开着 = 这一格有人在看。kernel 的 invalidate 在这一档才后台补拉。
     const off = prefsQuery.get(DEFAULT_SPACE_ID).subscribe(() => {})
     try {
       await useProviderSettings.getState().start()
@@ -1041,12 +946,9 @@ describe('设置面写完 provider 设置 → 名册这一格作废', () => {
 
     await useProviderSettings.getState().start()
     await useProviderSettings.getState().setFamilyEnabled(XAI, false)
-    // 抽屉没开过 —— 屏幕上没有一处在读这一格,那就一发都不该发(律②的另一半)。
     expect(calls.settings).toBe(before)
-    // 手上那份还是旧的,但它已经被标脏了。
     expect(prefsQuery.get(DEFAULT_SPACE_ID).get().data?.prefs.configs.xai?.enabled).toBeUndefined()
 
-    // 下一次有人问(抽屉打开)才去问盘 —— 而这一次问到的是新的。
     await prefsQuery.get(DEFAULT_SPACE_ID).ensure()
     expect(calls.settings).toBe(before + 1)
     expect(drawerGroups().map((group) => group.id)).toEqual(['deepseek'])
@@ -1065,8 +967,6 @@ describe('设置面写完 provider 设置 → 名册这一格作废', () => {
       )
 
       expect(drawerGroups()[0].models.map((entry) => entry.model)).toEqual(['grok-4'])
-      // 正在跑的那一个即使被取消勾选也照样列出来,而且**排在最前**
-      // (`modelIdsOf` 的那一手:抽屉里找不到自己正在用的模型会让人以为看错了)。
       const withCurrent = drawerGroups({ provider: 'xai', model: 'grok-4-fast' })
       expect(withCurrent[0].models.map((entry) => entry.model)).toEqual(['grok-4-fast', 'grok-4'])
     } finally {

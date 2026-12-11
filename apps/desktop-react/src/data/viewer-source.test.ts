@@ -5,26 +5,14 @@ import { dirsQuery, useFilesSource } from './files-source'
 import { EMPTY_VIEWER_INSTANCE, useViewerSource } from './viewer-source'
 import { VIEWER_CHUNK_BYTES, VIEWER_OVERSIZE_BYTES } from './viewer-kinds'
 
-/**
- * 查看器的数据源。取数走假端口 —— 单元测试不碰盘、不碰网。
- *
- * 这一组要钉的四件:**定型**(五形 + 读失败各是各的)、**分段**、
- * **多实例**(W1:一个路径一份,两份互不串)、**分家**(它一个字都不碰 files-source)。
- */
 
-/** 一份实例的读口。W1 之后「屏幕上那一份」这句话不成立了 —— 要问**哪一个**。 */
 const inst = (path: string) => useViewerSource.getState().instances[path]
 
-/**
- * 最后建出来的那一份。**只给「一次只谈一个文件」的那些用例**用 ——
- * 多实例那一组一律点名问 `inst(path)`,不许靠这句话蒙混。
- */
 function latest() {
   const list = Object.values(useViewerSource.getState().instances)
   return list[list.length - 1] ?? { file: null, pending: null }
 }
 
-/** 一发**手动放行**的读。两处用例要在「还在飞」那一拍上做文章。 */
 function deferredRead() {
   let release!: (content: string) => void
   const promise = new Promise<{ success: true; content: string; size: number }>((resolve) => {
@@ -81,7 +69,6 @@ describe('定型:五形 + 一态', () => {
       kind: 'image',
       src: 'file:///repo/logo.png',
     })
-    // 位图没有源码可切 —— 那一格如实缺席。
     expect(latest().file).not.toHaveProperty('svgSource', expect.anything())
   })
 
@@ -181,13 +168,6 @@ describe('分段:首段 + 「继续加载」', () => {
   })
 })
 
-/**
- * 一条**先造好**的回执闸。
- *
- * 不能等 `readContent` 被调用的那一刻再抓 resolve:端口本身是 `await filesPort()`
- * 拿到的(惰性),所以 `openFile` 到真正调 readContent 之间隔着一个微任务 ——
- * 在那之前去放闸,手上还是 undefined,用例就吊死在那儿。先造好就没有这个时序。
- */
 function gate() {
   let open: ((value: { success: true; content: string; size: number }) => void) | undefined
   const promise = new Promise<{ success: true; content: string; size: number }>((resolve) => {
@@ -210,13 +190,11 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     expect(inst('/repo/a.ts').file).toMatchObject({ content: 'AAA' })
     expect(inst('/repo/b.ts').file).toMatchObject({ content: 'BBB' })
 
-    // 草稿:改 A 不碰 B。
     useViewerSource.getState().setEditing('/repo/a.ts', true)
     useViewerSource.getState().setDraft('/repo/a.ts', 'A-changed')
     expect(inst('/repo/a.ts').edit.draft).toBe('A-changed')
     expect(inst('/repo/b.ts').edit.draft).toBeNull()
 
-    // 滚动位:同上,而且它住在另一张表里(没有订阅者)。
     useViewerSource.getState().setScrollTop('/repo/a.ts', 120)
     expect(useViewerSource.getState().scrolls['/repo/a.ts']).toBe(120)
     expect(useViewerSource.getState().scrolls['/repo/b.ts']).toBe(0)
@@ -233,7 +211,6 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     })
     await useViewerSource.getState().openFile('/repo/a.ts')
     const opening = useViewerSource.getState().openFile('/repo/b.ts')
-    // A 那一份原样在手上;正在读的那一份自己说出 pending。
     expect(inst('/repo/a.ts').file).toMatchObject({ content: 'first' })
     expect(inst('/repo/a.ts').pending).toBeNull()
     expect(inst('/repo/b.ts').pending).toBe('/repo/b.ts')
@@ -251,7 +228,6 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     })
     const first = useViewerSource.getState().openFile('/repo/a.ts')
     const second = useViewerSource.getState().openFile('/repo/b.ts')
-    // 先让**后发的**回来,再让先发的回来 —— 全局一个令牌的话 A 这一发会被判死。
     b.release('B')
     await second
     a.release('A')
@@ -269,7 +245,6 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
         return call === 1 ? slow.promise : Promise.resolve({ success: true as const, content: 'new', size: 3 })
       }),
     })
-    // 第一发还在飞的时候再点一次同一条路径(`openFile` 的幂等闸只挡「手上没有在飞的读」)。
     const stale = useViewerSource.getState().openFile('/repo/a.ts')
     await useViewerSource.getState().openFile('/repo/a.ts')
     expect(inst('/repo/a.ts').file).toMatchObject({ content: 'new' })
@@ -284,17 +259,10 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     ;(port.readContent as ReturnType<typeof vi.fn>).mockClear()
     await useViewerSource.getState().openFile('/repo/a.ts')
     expect(port.readContent).not.toHaveBeenCalled()
-    // 真要重来走 reload —— 那是另一件事(盘上可能变了)。
     await useViewerSource.getState().reload('/repo/a.ts')
     expect(port.readContent).toHaveBeenCalledWith('/repo/a.ts', VIEWER_CHUNK_BYTES)
   })
 
-  /*
-   * ── `ensureFile`:摆位置的那些路的唯一一句(09-22)──────────────────────
-   * 「把一份文件摆到某处」与「把它的字节读回来」本来是两件事;从前只有树上点一行
-   * 那一条路把两件接起来,于是拖进标签条、重启恢复标签这两条只摆位置的路摆出来
-   * 的都是空查看器。这一格钉的是那句话的数据侧。
-   */
   it('ensureFile:手上什么都没有就读一发,已经有内容就什么都不做', async () => {
     const port = fakePort()
     await useViewerSource.getState().ensureFile('/repo/a.ts')
@@ -316,7 +284,6 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
 
   it('openFile:一份**有实例、没内容**的空壳不算「已经开好了」', async () => {
     const port = fakePort()
-    // 这一份的形正是「读发出去之前」那一瞬(实例在、内容没有、也没有在飞的读)。
     useViewerSource.setState((st) => ({
       instances: {
         ...st.instances,
@@ -328,7 +295,6 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     expect(inst('/repo/a.ts').file).toMatchObject({ content: 'hello\n' })
   })
 
-  /* ── 刷新 ────────────────────────────────────────────────────────────── */
 
   it('刷新不吃掉草稿、也不把屏幕弹回顶上', async () => {
     const port = fakePort()
@@ -368,9 +334,7 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     await useViewerSource.getState().openFile('/repo/a.ts')
     useViewerSource.getState().setEditing('/repo/a.ts', true)
     useViewerSource.getState().setDraft('/repo/a.ts', 'draft')
-    // 「隐藏」在数据这一侧**什么都不做** —— 它只是把那一格从树里摘掉。
     expect(inst('/repo/a.ts').edit.draft).toBe('draft')
-    // 「关闭」才 dispose。
     useViewerSource.getState().dispose('/repo/a.ts')
     expect(inst('/repo/a.ts')).toBeUndefined()
     expect(useViewerSource.getState().scrolls['/repo/a.ts']).toBeUndefined()
@@ -383,7 +347,6 @@ describe('多实例:一个路径一份,两份互不串(W1)', () => {
     await useViewerSource.getState().openFile('/repo/b.ts')
     expect(inst('/repo/b.ts').view.wrap).toBe(true)
     expect(inst('/repo/b.ts').view.keymap).toBe('vim')
-    // 跟着文件走的那几格不继承。
     useViewerSource.getState().setView('/repo/a.ts', { showSource: true })
     await useViewerSource.getState().openFile('/repo/c.ts')
     expect(inst('/repo/c.ts').view.showSource).toBe(false)
@@ -399,7 +362,6 @@ describe('分家:它不认识文件树', () => {
     const after = useFilesSource.getState()
     expect(after.root).toBe(before.root)
     expect(after.expanded).toBe(before.expanded)
-    // 目录缓存 7d 起住在 `dirsQuery` 那一族里 —— 「一格都没建过」比「引用没变」更强。
     expect(dirsQuery.keys()).toEqual([])
   })
 })

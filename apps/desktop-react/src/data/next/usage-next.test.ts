@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { fakeFeed, tick } from './__fixtures__/settings-fakes'
 import { fillDays, localDay, NextUsageBackend, rangeOf, usageLabels } from './usage-next'
 
-/** 设置页「用量」的新后端那一套(10-26):日子怎么算、补齐没有请求的日子、名字查名册、又记一笔就对账。 */
 
 const row = (key: string, usd: number, input = 100, output = 50): CostUsageRow => ({ key, requests: 1, inputTokens: input, outputTokens: output, cachedInputTokens: 0, reasoningTokens: 0, usd, unpriced: 0 })
 const total = { requests: 3, inputTokens: 300, outputTokens: 150, cachedInputTokens: 0, reasoningTokens: 0, usd: 0.6, unpriced: 1 }

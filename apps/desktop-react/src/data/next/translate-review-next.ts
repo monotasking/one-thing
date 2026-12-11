@@ -6,10 +6,6 @@ import type { TranslateReviewBackend, TranslateReviewResult } from '../translate
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * **翻译审校的新后端那一套**(10-26;接缝 `../translate-review-backend.ts`)。起一次 = `translateReview.start`;结果 =
- * `translateReview.get`,那个任务的账本又记了一条(全局流的 `job` 帧)就后台对账;缺省译成什么读设置 `translate-review` 那一节。
- */
 
 export type NextTranslateReviewFeed = Pick<NextStream, 'onJob' | 'onReady' | 'onSignal'>
 

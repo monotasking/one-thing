@@ -1,4 +1,3 @@
-/* 生成物,别手改:来自 @iconify-json/devicon 1.2.84(Devicon,MIT)。 */
 import type { IconAsset } from '../icon-pack'
 
 export const LANGUAGE_ICON_SLOTS: Record<string, IconAsset> = {

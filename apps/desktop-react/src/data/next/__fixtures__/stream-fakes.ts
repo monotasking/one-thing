@@ -2,7 +2,6 @@ import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { NextStreamFeed } from '../environment-next'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from '../next-stream'
 
-/** 一条假的全局流:记录、信号、`ready` 由测试推(后台命令、工具目录、会话明细三只的单测共用)。 */
 export function fakeStreamFeed() {
   const records = new Set<NextRecordListener>()
   const signals = new Map<string, Set<NextSignalListener>>()

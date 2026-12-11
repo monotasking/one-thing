@@ -14,14 +14,6 @@ import { changedFileOf, headTextOf, NextChangesBackend, sidebarSessionFor, statu
 import { connectNext, resetNextConnection } from './next-connection'
 import { nextStream, type NextReadyListener, type NextSignalListener } from './next-stream'
 
-/**
- * 改动面接新后端(S4-d):契约 `git` 摆成改动面的旧形 —— 按会话问、只留会话工作目录那一段、行数缺席不编;两版原文是
- * `original(head)` + `workspace.read`;`git.changed` 说哪个仓旧了;读不到说人话,「不是仓库」是一种状态。组件一个字不改。
- *
- * 反证(拆掉即红,10-25 逐条试过):不按工作目录筛 →「只留那一段」红;`NOT_A_REPO` 不折成 `{ repo: false }` →「不是仓库」
- * 那条红;不换字典里那一句 →「说人话」两条红;status 不带 `refresh` →「每次都 refresh」红;重连不算旧 → `watch` 那条红;
- * `changes-source` 的 `inRepo` 不分仓 →「另一个仓的一格不动」红。
- */
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -49,7 +41,6 @@ function coded(code: string, message = code): Error {
   return Object.assign(new Error(message), { code })
 }
 
-/** 一台假的新后端:`git` 三条查询与 `workspace.read`,每一发都记下来;答什么由 `state` 定。 */
 function fakeBackend() {
   const state = {
     status: statusOf() as GitStatus | Error,
@@ -295,7 +286,6 @@ describe('changes-source 在新后端下(组件不改)', () => {
     await waitFor(() => expect(statusQuery.get('/repo/a').get().data?.files).toEqual([]))
     await waitFor(() => expect(fileCalls()).toBe(before.file + 1))
 
-    // 檐上那颗「重新读取」:这一发同样带 refresh(面板问的永远是此刻的盘)。
     refreshChangesOf('/repo/a')
     await waitFor(() => expect(statusCalls()).toBe(before.status + 2))
   })

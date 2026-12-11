@@ -12,11 +12,6 @@ import type { ChatRegistryHooks, ChatRoster, ChatSource } from '../chat-backend'
 import { NextChatBackend } from './chat-backend-next'
 import { NextStream } from './next-stream'
 
-/**
- * 新后端那一套聊天实现的「又接上了」(S4-b 笔 4):在册的当场补,停靠池里的排队逐台补、同时最多一发,排到之前被
- * 取回来的那台自己当场补、排到它时不再补。流是真 `NextStream` + 真 `Transport`(假 fetch 由测试推帧),会话调用是
- * 真 `Client` + 真 `Transport`(假 fetch 按住每一发 `ledger`,记下此刻在飞几发)。
- */
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
 const BASIC = readFileSync(path.join(FIXTURES, 'basic-turn.jsonl'), 'utf8')
@@ -44,7 +39,6 @@ function fakeStreamServer() {
       try {
         controller.error(new DOMException('aborted', 'AbortError'))
       } catch {
-        // 已经关了。
       }
     })
     bodies.push({ push: (frame) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`)), end: () => controller.close() })
@@ -60,7 +54,6 @@ function fakeStreamServer() {
   }
 }
 
-/** 每一发 `ledger` 都按住,由测试逐发放行;记下哪条会话在什么次序上问过、此刻在飞的有哪几条。 */
 function fakeSessions() {
   const order: string[] = []
   const flying = new Set<string>()
@@ -70,7 +63,6 @@ function fakeSessions() {
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const name = String(url).replace(/^.*\/api\/session\//, '')
     const input = JSON.parse(String(init?.body ?? '{}')) as { sessionId: string }
-    // 起底取最新那一页(笔 11:`session.page`,按契约的 `pageOf` 切整份)。
     if (name === 'page') return new Response(JSON.stringify(pageOf(foldAll(input.sessionId, BASIC), ROOT_BRANCH_ID, { limit: 24 })), { status: 200 })
     if (name !== 'ledger') return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: name } }), { status: 404 })
     order.push(input.sessionId)
@@ -117,7 +109,6 @@ async function setup(presentIds: string[], dockedIds: string[]) {
   const first = await server.body(0)
   first.push({ kind: 'ready', pid: 1 })
   await opened
-  /** 流断了又接上(第二次 ready,`first: false`)。 */
   const reconnect = async () => {
     first.end()
     const second = await server.body(1)

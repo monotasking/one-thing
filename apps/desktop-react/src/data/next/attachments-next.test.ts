@@ -12,10 +12,6 @@ import {
   type AttachmentIo,
 } from './attachments-next'
 
-/**
- * 新后端的附件摆成契约的形(S4-b 笔 9,纯函数):@ 出来的文件按 `{path}` 引用、拖进来的有路径就引用没路径交字节、
- * 同一条路径只交一次;模型卡收不收得了;后端的附件错误换成人话。
- */
 
 const fileSeg = (path: string): ResolvedSegment => ({ kindId: 'file', value: { kind: 'fileRef', path } })
 const dirSeg = (path: string): ResolvedSegment => ({ kindId: 'dir', value: { kind: 'dirRef', path } })

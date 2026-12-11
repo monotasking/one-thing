@@ -4,10 +4,6 @@ import { describe, expect, it } from 'vitest'
 import type { LivePart } from './folded-view'
 import { LiveParts, liveKeyOf } from './live-parts'
 
-/**
- * 在飞表(S4-b 笔 4):按 seq 接帧、落账撤块、吃后端那一份时没列着的留着、落过账的不复活、整份 `get` 之后只撤
- * 折账能确认的。机器层面的补齐流程在 `chat-machine-next.test.ts`。
- */
 
 const text = (text: string, seq: number, partIndex = 0, runId = 'r1'): LivePart => ({ runId, requestIndex: 0, partIndex, kind: 'text', text, seq })
 const toolInput = (args: string, seq: number, id = 'c1', partIndex = 1): LivePart => ({

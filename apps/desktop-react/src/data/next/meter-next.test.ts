@@ -14,10 +14,6 @@ import { contextUsedOfBudget, costUsdOf, NextMeterBackend, nextMeterViewOf, with
 import { connectNext, resetNextConnection } from './next-connection'
 import { nextStream, type NextReadyListener, type NextRecordListener, type NextSignalListener } from './next-stream'
 
-/**
- * 读数环与读数卡接新后端(S4-b 笔 8):上下文 = `session.budget` 比模型卡的 `contextWindow`,花费 = `cost.session`,
- * `cost.updated` 来了就地换数(不发请求),一轮收场 / 压缩过了再问;额度那一行不画。
- */
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -32,7 +28,6 @@ function budgetOf(totalTokens: number, inputTokens: number | null): SessionBudge
 
 const cost = (usd: number, requests = 1, unpriced = 0): CostSummary => ({ usd, requests, unpriced, byPurpose: { turn: { usd, requests } } })
 
-/* ── 纯判据 ────────────────────────────────────────────────────────────── */
 
 describe('nextMeterViewOf —— 只画真拿得到的数', () => {
   it('上下文取估算与服务商报的输入里大的那个;还没发过请求就缺席', () => {
@@ -68,7 +63,6 @@ describe('nextMeterViewOf —— 只画真拿得到的数', () => {
   })
 })
 
-/* ── 实现(假的契约调用 + 假的流)────────────────────────────────────────── */
 
 function fakeFeed() {
   const records = new Set<NextRecordListener>()
@@ -192,7 +186,6 @@ describe('NextMeterBackend', () => {
   })
 })
 
-/* ── 门面(开关开着时环与卡读到的):真 `Transport` + 真全局流打假后端 ────────── */
 
 describe('meter-source 在新后端下', () => {
   afterEach(() => {

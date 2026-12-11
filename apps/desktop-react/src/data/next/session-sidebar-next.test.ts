@@ -8,10 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NextRecordListener, NextSignalListener, NextStream } from './next-stream'
 import { NextSessionSidebar, foldSidebarCard, normalizeDirPath, patchThreadRow, sidebarCardOf, threadRowOf } from './session-sidebar-next'
 
-/**
- * 新会话列表的新后端实现(S4-b 笔 5):取(第一页先上、其余页空闲时补)、跟(账本记录按 seq 用契约 fold 折进卡片)、
- * 补齐(流断过重拉)、目录清单与线程状态、写路就地改。
- */
 
 function raw(id: string, patch: Partial<SessionCard> = {}): SessionCard {
   return {

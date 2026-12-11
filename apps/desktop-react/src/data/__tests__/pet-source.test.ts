@@ -17,16 +17,6 @@ import {
 } from '../pet-source'
 import type { ResourceEventFact, ResourcePort } from '../resource-port'
 
-/**
- * `pet-source` 的线(宠物 P2,正本 §9.1 / §9.5):
- *  ① 开:先订 `pet:` 再读 `current`;关到零才退订;
- *  ② `utterance` 事件 → 一份新的「最新一句」(新对象身份)+ `current` 标脏;读数里的旧话语不算;
- *  ③ 读失败(宿主没有宠物)不抛,最新一句一直是 null;
- *  ④ 戳 / 撸发完不等,失败被吞掉;
- *  ⑤ ON AIR:开口点灯、对得上的 `hushed` 灭灯;`hushed` 丢了,读数包含那句却不在说 → 灭灯(P3);
- *  ⑥ 名册(P5):声明式形象整份交来、按 id 取;名册里格式不对的条目丢掉;领养成功先换读数再对账,
- *     失败抛;试听被挡答 `said: false` 不抛。
- */
 
 const DENIED: ResourcePort = {
   ready: async () => undefined,
@@ -68,7 +58,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // 先卸载再清:`latest` 清空会通知还挂着的 hook,在 act 外就是一次无主更新。
   cleanup()
   resetPetSource()
   configurePetPort(DENIED)
@@ -96,7 +85,6 @@ describe('pet-source', () => {
       await openPetSource()
       for (let i = 0; i < 20; i += 1) await Promise.resolve()
     })
-    // 读数里那句旧话不算「刚说的」。
     expect(result.current).toBeNull()
     act(() => emit({ ref: 'pet:current', event: 'utterance', payload: { ...OLD, id: 'u1', text: '刚说的', at: 2 } }))
     const first = result.current
@@ -166,7 +154,6 @@ describe('pet-source', () => {
       await openPetSource()
     })
     const line = { ...OLD, id: 'u9', text: '断线那一句', at: 9 }
-    // 读数还没包含这一句(早于开口):不作数。
     reply = { speaking: false, utterances: [] }
     act(() => emit({ ref: 'pet:current', event: 'utterance', payload: line }))
     await act(async () => {

@@ -18,15 +18,6 @@ import {
   useBackendHost,
 } from '../backend-host-source'
 
-/**
- * 后端进程在壳上的样子(第④步批 2b,决策 D11)。守五件事:
- *
- *  1. 状态行逐字是派工单那一句;`startedAt` 缺席不编时长;
- *  2. 重拉期间一条「正在重新连接后端。」,回到 running 收掉,不重复弹;
- *  3. 三次都没起来:一条不自动消失的「后端已停止。」,两道门「重启」「查看日志」,点了真打到宿主;
- *  4. 别处起的后端不许重启;
- *  5. 「退出后继续运行」整份写回,只动那一格。
- */
 const RUNNING: BackendHostState = { phase: 'running', pid: 42, port: 8787, startedAt: 1_000, launchedHere: true, ownedByDesktop: true }
 
 function toasts() {
@@ -113,7 +104,6 @@ describe('重连提示与停止横幅', () => {
     toast.secondaryAction!.onClick()
     toast.action!.onClick()
     await vi.waitFor(() => expect(port.calls).toEqual(['log', 'restart']))
-    // 重启成功、主进程推回 running:横幅收掉。
     receiveBackendHostState(RUNNING)
     expect(toasts()).toHaveLength(0)
   })

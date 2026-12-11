@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { SessionStatus } from '@onething/contract/session'
 import { presenceOf } from '../session-status'
 
-/**
- * **会话行那一格只认四档**(2026-10-27 用户拍板),判据全在后端 `SessionStatus` 上,
- * 这里只钉「一份 status 折成哪一档」。
- */
 const status = (over: Partial<SessionStatus> = {}): SessionStatus => ({
   running: false,
   runningBranches: [],
@@ -23,9 +19,6 @@ describe('presenceOf', () => {
     expect(presenceOf(status({ pendingPermissions: 2 }))).toEqual({ kind: 'permission', count: 2 })
   })
 
-  /*
-   * **「等你」压过「在跑」**:一轮还在跑、同时又有一张卡在等你答的时候,要人看的是那张卡。
-   */
   it('同时在跑又有卡在等 → 显示 permission,不是 running', () => {
     expect(presenceOf(status({ running: true, pendingPermissions: 1 }))).toEqual({ kind: 'permission', count: 1 })
   })

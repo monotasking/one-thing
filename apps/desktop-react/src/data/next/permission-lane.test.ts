@@ -10,10 +10,6 @@ import { NO_PERMISSION_ASKS, type PermissionAsk } from '../permission-ask'
 import { foldedView } from './folded-view'
 import { effectTypeOf, nextDecisionOf, permissionLane, respondFailureText, type PermissionFacts } from './permission-lane'
 
-/**
- * 新后端的审批车道(S4-b 笔 10,纯函数):哪几张上车道、长什么样、身份稳不稳、卡上那颗键换成新契约的哪个词、
- * 答不出去时说哪句话。机器那一侧(问 `pendingPermissions`、答卡、收尾)在 `chat-machine-next.test.ts`。
- */
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
 
@@ -98,7 +94,6 @@ describe('permission-lane:没有 toolCallId 的卡', () => {
     expect(Object.keys(lane)).toEqual(['t1', 'p-ext'])
     expect(lane['p-ext']).toMatchObject({ toolCallId: 'p-ext', permissionId: 'p-ext', type: 'session_message' })
     expect(orphanAsksOf(lane, view.messages).map((ask) => ask.permissionId)).toEqual(['p-ext'])
-    // 它在等,它那一轮就在跑 —— 屏上最后一条就是这一轮,所以「消息列末尾」就是「这一轮末尾」。
     expect(view.activeMessageId).toBe('r1')
     expect(view.messages.at(-1)?.id).toBe('r1')
   })

@@ -3,10 +3,6 @@ import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { describe, expect, it } from 'vitest'
 import { TOOL_TAIL_BUFFER_CHARS, ToolTails, terminalTail, toolOutputOf, type ToolOutputFrame } from './tool-tails'
 
-/**
- * 工具输出尾巴(S4-b 笔 6a):终端原样字节清洗成最后三行、按 seq 收批(跳号照接)、落账 / 收场撤下、落过账的不复活、
- * 整份 `get` 之后只撤折账能确认的。机器层面的进料在 `chat-machine-next.test.ts`。
- */
 
 const frame = (seq: number, text: string, toolCallId = 'c1', runId = 'r1'): ToolOutputFrame => ({ sessionId: 's', runId, toolCallId, seq, text })
 const rec = (seq: number, type: string, data: Record<string, unknown>) => ({ seq, time: seq, type, data }) as SealedSessionRecord

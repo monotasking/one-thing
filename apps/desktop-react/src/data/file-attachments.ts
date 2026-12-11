@@ -1,6 +1,5 @@
 import type { MessageAttachment } from '@shared/ipc/chat'
 
-/** 系统没有提供 MIME 时,保留常见图片/PDF 的模型输入类型。 */
 const MIME_BY_EXTENSION = new Map([
   ['png', 'image/png'],
   ['jpg', 'image/jpeg'],
@@ -12,7 +11,6 @@ const MIME_BY_EXTENSION = new Map([
   ['pdf', 'application/pdf'],
 ])
 
-/** 一个文件的 MIME:系统给了就用,没给按扩展名认图片 / PDF,都不是就是 octet-stream(新后端那一套也读它,S4-b 笔 9)。 */
 export function fileMimeType(file: File): string {
   if (file.type) return file.type
   const dot = file.name.lastIndexOf('.')
@@ -20,7 +18,6 @@ export function fileMimeType(file: File): string {
   return MIME_BY_EXTENSION.get(extension) ?? 'application/octet-stream'
 }
 
-/** 预览的 blob URL 不出渲染进程;命令总线接收真实的文件字节(新后端那一套交字节时也读它,S4-b 笔 9)。 */
 export function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

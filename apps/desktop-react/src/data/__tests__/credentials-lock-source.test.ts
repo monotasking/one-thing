@@ -13,14 +13,6 @@ import {
   useCredentialsLock,
 } from '../credentials-lock-source'
 
-/**
- * 「凭证已锁定」横幅(第④步批 0,决策 D10)。守四件事:
- *
- *  1. 锁着 → 一条**不自动消失**的横幅,标题与第二行逐字是派工单那几句,带「重试」;
- *  2. 解开 → 横幅收掉;同一个原因不重复弹;
- *  3. 没有对应句子的原因码不画第二行(不猜);
- *  4. 推送面是不可信输入:形不对的帧丢掉。
- */
 const LOCKED_TIMEOUT: CredentialsStatusPayload = { tier: 'keychain', state: 'locked', reason: 'keychain-timeout', encryption: 'master-key' }
 const READY: CredentialsStatusPayload = { tier: 'keychain', state: 'ready', encryption: 'master-key' }
 
@@ -56,12 +48,10 @@ describe('凭证锁定横幅', () => {
     expect(toasts().at(-1)?.body).toBe('钥匙串拒绝了访问。')
     receiveCredentialsStatus({ ...LOCKED_TIMEOUT, reason: 'key-missing' })
     expect(toasts().at(-1)?.body).toBe('找不到加密凭证用的密钥,可以导入之前导出的凭证,或重新登录。')
-    // 第④步批 1 补齐的两句(编排者定的文案)。
     receiveCredentialsStatus({ ...LOCKED_TIMEOUT, reason: 'keychain-failed' })
     expect(toasts().at(-1)?.body).toBe('读取钥匙串时出错。')
     receiveCredentialsStatus({ ...LOCKED_TIMEOUT, reason: 'legacy-safestorage' })
     expect(toasts().at(-1)?.body).toBe('原来的凭证还没迁移完,点「重试」再试一次。')
-    // 换原因 = 换掉那一条,屏上始终只有一条横幅。
     expect(toasts()).toHaveLength(1)
   })
 

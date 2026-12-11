@@ -5,16 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { LANGUAGES, languageIdOfExtension } from './languages'
 import { langOfPath } from './files-source'
 
-/**
- * **语法高亮的语言表:一行说三件事,两个消费方都从它取**(09-01)。
- *
- * 这一组守的是那条「加一门语言只动一行」的判据 —— 从前它是两处(扩展名表在
- * `files-source`,grammar 列表在 `highlight.ts`),漏加一处**不报错**,只表现为
- * 「怎么没上色」。
- *
- * 反证:把 `highlight.ts` 里那句 `LANGUAGES.map((lang) => lang.grammar())`
- * 换回一串写死的 import → 最后一条当场红。
- */
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -24,7 +14,6 @@ describe('语言表:单产地', () => {
       expect(lang.id).toBeTruthy()
       expect(lang.exts.length).toBeGreaterThan(0)
       expect(typeof lang.grammar).toBe('function')
-      // 扩展名一律小写不带点 —— 查表那一口只 toLowerCase,不做别的清洗。
       for (const ext of lang.exts) expect(ext).toBe(ext.toLowerCase().replace(/^\./, ''))
     }
   })
@@ -58,7 +47,6 @@ describe('语言表:单产地', () => {
       'utf-8',
     )
     expect(source).toMatch(/langs: LANGUAGES\.map\(/)
-    // 反面:文件里不许再有写死的 grammar import(那就是第二份清单)。
     const stripped = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     expect(stripped).not.toMatch(/import\('shiki\/langs\//)
   })

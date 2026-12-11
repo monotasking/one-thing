@@ -18,16 +18,7 @@ import type { CommandEntry } from './commands-source'
 import { DEV_COMMANDS } from '../composer/data'
 import { useStageStore } from '../stage/store'
 
-/**
- * 斜杠命令(D4 波二)。三件事:
- *  ① **对账** —— 屏幕上那张表与 core 的注册表逐条相等(照
- *     `packages/renderer/services/commands/__tests__/index.test.ts` 的先例:
- *     id 全集相等。表在两处各写一份就会漂,这条断言是唯一的防线);
- *  ② 判据 —— 「这句话是不是一条命令」;
- *  ③ 三类执行各一例 —— 只插文本 / 动作 / 插件。
- */
 
-/* ── 假端口:两条命令口 + 一条会话写面 ────────────────────────────────── */
 
 interface Ran {
   name: string
@@ -58,7 +49,6 @@ beforeEach(() => {
       success: true,
       commands: [
         { id: 'note:save', name: '/note', description: '记一笔', usage: '/note <文字>' },
-        // id 与内置撞了:插件顶不掉 `/new`。
         { id: 'new', name: '/new', description: '插件冒充的', usage: '/new' },
       ],
     }),
@@ -111,7 +101,6 @@ const builtin = (id: string): CommandEntry => {
   return entry
 }
 
-/* ── ① 对账 ───────────────────────────────────────────────────────────── */
 
 describe('表与 core 的注册表对账', () => {
   it('内置那一半的 id 全集**逐条相等**,一条不多一条不少', () => {
@@ -131,24 +120,15 @@ describe('表与 core 的注册表对账', () => {
     }
   })
 
-  /*
-   * ── 用法里「要人自己填的那一截」(09-12)───────────────────────────────
-   * 它是**全仓唯一**的那一句解析:选中之后那一截会变成输入框里的幽灵占位,
-   * 而输入面一条业务规则都没有(判词在 `CommandEntry.argHint` 上)。
-   */
   describe('argHintOf:usage → 幽灵占位那一截', () => {
     it.each([
       ['/cd <path>', '<path>'],
       ['/pomodoro [分类]', '[分类]'],
-      // 方括号里套着尖括号:取**先出现**的那个整段,不是先出现的那种括号 ——
-      // 只取 `<objective>` 会把「还可以写 pause / clear」整句吃掉。
       ['/goal [<objective> | pause | resume | clear | budget <tokens>]',
         '[<objective> | pause | resume | clear | budget <tokens>]'],
       ['/skill:写作 [说明]', '[说明]'],
-      // 不收参数的命令没有这一截。
       ['/compact', undefined],
       ['/practice-stop', undefined],
-      // 命令名自己带的连字符 / 冒号不算语法(名字那一截先剥掉)。
       ['/practice-stop <x>', '<x>'],
     ])('%s → %s', (usage, hint) => {
       expect(argHintOf(usage)).toBe(hint)
@@ -165,7 +145,6 @@ describe('表与 core 的注册表对账', () => {
 
   it('技能引用壳一个字都不执行:原样当一条消息交出去', async () => {
     const skill: CommandEntry = {
-      // **id 恰好叫 `cd`**:兜底那条 switch 按 id 分派,判据必须是自报的 kind。
       id: 'cd',
       name: '/skill:cd',
       desc: '一份名字不巧的技能',
@@ -175,7 +154,6 @@ describe('表与 core 的注册表对账', () => {
       allowArgs: true,
     }
     expect(await executeCommand(skill, '改一下', ctx())).toEqual({ kind: 'sendAsText' })
-    // 反证:把 kind 换成 builtin,同一条就会被当成「改工作目录」。
     expect(await executeCommand({ ...skill, kind: 'builtin' }, '改一下', ctx())).not.toEqual({
       kind: 'sendAsText',
     })
@@ -204,16 +182,9 @@ describe('表与 core 的注册表对账', () => {
       plugin: useCommandsSource.getState().pluginCommands,
       dev: DEV_COMMANDS,
     })
-    // 插件那条冒充的 `/new` 被挡在外面,真的 `/new` 还是内置那条。
     expect(merged.filter((entry) => commandTokenOf(entry) === 'new')).toHaveLength(1)
     expect(findCommand(merged, 'new')?.kind).toBe('builtin')
     expect(findCommand(merged, 'note')?.kind).toBe('plugin')
-    /*
-     * **09-12 改口:dev 不再垫底,它紧跟内置。**
-     * 理由不是排版偏好,是分组:dev 扳机与内置同属抽屉里「命令」那一组,而
-     * 「分组只许一次」(禁令区)—— 排在插件后面就会让那个组头出现两次。
-     * 这条扁平序**就是**屏幕上从上到下的顺序(判词在 mergeCommands 上)。
-     */
     expect(merged.at(-1)?.kind).toBe('plugin')
     expect(merged.findIndex((entry) => entry.kind === 'dev')).toBe(BUILTIN_COMMANDS.length)
   })
@@ -243,7 +214,6 @@ describe('表与 core 的注册表对账', () => {
     ]
     const merged = mergeCommands({ builtin: BUILTIN_COMMANDS, skill, plugin, dev: DEV_COMMANDS })
     const kinds = merged.map((entry) => entry.kind)
-    // 每一族都是**连续的一段**(分组切段的前提),而且段序固定。
     expect([...new Set(kinds)]).toEqual(['builtin', 'dev', 'skill', 'plugin'])
   })
 
@@ -264,12 +234,6 @@ describe('表与 core 的注册表对账', () => {
     expect(findCommand(merged, 'new')?.kind).toBe('builtin')
   })
 
-  /*
-   * 08-31 真机走查:敲 `/`,抽屉里出现 `/ask-demo` —— 一条只为「ask 形态还没有真
-   * 产地」而存在的 dev 扳机。用户看见它只会当成一个坏掉的功能。
-   * 单测自己跑在 dev 形里(vitest 的 `import.meta.env.DEV` 恒真),所以生产形
-   * 必须显式传进来测,否则这条门只测得到一半。
-   */
   it('生产形的命令表里一条 dev 命令都没有', async () => {
     await useCommandsSource.getState().ensurePluginCommands()
     const plugin = useCommandsSource.getState().pluginCommands
@@ -282,7 +246,6 @@ describe('表与 core 的注册表对账', () => {
 
     expect(prod.some((entry) => entry.kind === 'dev')).toBe(false)
     expect(findCommand(prod, 'ask-demo')).toBeUndefined()
-    // 挡掉的**只有** dev 那些:内置与插件一条不少。
     expect(prod).toEqual(
       mergeCommands({
         builtin: BUILTIN_COMMANDS,
@@ -295,7 +258,6 @@ describe('表与 core 的注册表对账', () => {
 
   it('判据是命令自报的 kind,不是它从第几个参数传进来的', () => {
     const smuggled: CommandEntry[] = [{ ...DEV_COMMANDS[0], id: 'smuggled', name: '/smuggled' }]
-    // 一条 dev 命令混进插件表里,照样挡掉。
     expect(
       mergeCommands({ builtin: BUILTIN_COMMANDS, plugin: smuggled, devVisible: false }),
     ).toEqual(mergeCommands({ builtin: BUILTIN_COMMANDS, devVisible: false }))
@@ -319,14 +281,12 @@ describe('表与 core 的注册表对账', () => {
     expect(
       toPluginCommand({ id: 'x', name: '/note', description: 'd', usage: '/note' }).name,
     ).toBe('/note')
-    // 后端偶尔不带斜杠 —— 补上,但**只补这一处**,查表用的仍是这个原名。
     expect(toPluginCommand({ id: 'x', name: 'note', description: 'd', usage: '' }).name).toBe(
       '/note',
     )
   })
 })
 
-/* ── ② 判据 ───────────────────────────────────────────────────────────── */
 
 describe('这句话是不是一条命令', () => {
   it('整段就是 `/词` 或 `/词 <参数>` 才算', () => {
@@ -347,7 +307,6 @@ describe('这句话是不是一条命令', () => {
   })
 })
 
-/* ── ③ 三类执行 ───────────────────────────────────────────────────────── */
 
 describe('① 只插文本那一类:壳不执行,原样当消息发出去', () => {
   it('/goal 带一句话也只是 sendAsText —— 不报错、不吞掉', async () => {

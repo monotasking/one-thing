@@ -4,16 +4,6 @@ import type { IconPack } from '../icon-pack'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * 图标包的**新后端那一半**:拿 `icons.active`,再订 `icons.changed`。
- *
- * 它只做两件事:把「此刻生效的包」交出去、在包变了那拍再要一次。槽位怎么画、
- * 缺槽位落回谁,全在 `data/icon-pack-source.ts` 与 `content/FileGlyph.tsx`;
- * 这里不认识任何一个槽位名。
- *
- * 断了重连之后要补一次(`onReady` 的 `first: false`)—— 与主题颜色同一条判据:
- * 断线期间换过包的话,屏幕上的旧包就是一句过了时的话。
- */
 
 export type NextIconPackFeed = Pick<NextStream, 'onSignal' | 'onReady'>
 
@@ -51,7 +41,6 @@ export class NextIconPacks {
       if (generation !== this.#generation) return
       this.#onPack?.(active.active)
     } catch {
-      // 连不上、契约不认、后端还是旧的那些时刻:保持内置包。图标不是用户在等的东西。
     }
   }
 

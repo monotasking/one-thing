@@ -8,13 +8,6 @@ import type { ToolCatalog } from '../tool-catalog'
 import { fakeStreamFeed } from './__fixtures__/stream-fakes'
 import { NextToolCatalog, catalogEntryOf, withLoaded } from './tool-catalog-next'
 
-/**
- * 工具目录接新后端(10-26):`session.tools` 读(只在 `@` 抽屉 / 明细开着时问)、`session.loadTools` 点名加载(乐观记成加载过,
- * 后端不认回滚 + 通知);环境变了、账本记了 `tools/loaded`、流重连都重读。
- *
- * 反证(拆掉即红,10-26 逐条试过):`withLoaded` 不展开集合 →「点名集合,成员也算加载过」红;不认 `tools/loaded` →
- * 「模型自己加载的」红;`active` 不看 →「抽屉没开不问」红。
- */
 
 afterEach(() => {
   cleanup()

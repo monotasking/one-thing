@@ -3,11 +3,6 @@ import type { Translation } from '@onething/contract/translate'
 import type { ProjectedTranslation } from '../chat-view-types'
 import type { ExtMessageView } from './ext-views'
 
-/**
- * **自动翻译的译文挂在回答上**(扩展 `translate`:每轮完整结束后记一条 `ext/translate/result { messageId, runId, target, text }`,
- * messageId 就是那一轮的 runId;契约 `packages/contract/translate.ts`)。同一条回答记过两次的,后来的那条为准。
- * 没开那只扩展的会话里一条这种记录都没有,于是这一格永远缺席,屏上什么都不多。
- */
 const TRANSLATE_RESULT = 'ext/translate/result'
 
 const cache = new WeakMap<SealedSessionRecord, ProjectedTranslation>()

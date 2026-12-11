@@ -6,7 +6,6 @@ import { t } from '../i18n'
 import { notify } from '../services/notify'
 import type { InteractionPort } from './interaction-port'
 
-/** Answer keys are question IDs, never display headers (which can collide). */
 export function interactionAnswers(request: InteractionRequest, answers: readonly AskAnswer[]): Record<string, InteractionQuestionAnswer> {
   return Object.fromEntries(request.questions.map((q, i) => {
     const answer = answers[i]
@@ -16,10 +15,6 @@ export function interactionAnswers(request: InteractionRequest, answers: readonl
   }))
 }
 
-/**
- * 题上带的链接 → 卡上那一行(第④步批 1)。只认 http(s):别的 scheme 不画按钮(后端也只发 http(s),
- * 这里再判一次是因为按钮按下去就是「交给系统浏览器」)。域名用 `URL.hostname`,不自己切字符串。
- */
 export function askLinkOf(url: string | undefined): { url: string; host: string } | undefined {
   if (!url) return undefined
   try {
@@ -31,8 +26,6 @@ export function askLinkOf(url: string | undefined): { url: string; host: string 
   }
 }
 
-/** One mounted session composer owns one queue. Subscribe before fetching so a
- * late snapshot cannot resurrect settled requests or erase newly arrived ones. */
 export function bindComposerInteractions(sessionId: string, store: ComposerStoreApi, port: InteractionPort): () => void {
   let disposed = false
   let pending = new Map<string, InteractionRequest>()
@@ -58,7 +51,6 @@ export function bindComposerInteractions(sessionId: string, store: ComposerStore
         ...(answers ? { answers: interactionAnswers(request, answers) } : { decline: true }),
       })
       if (!result.success) {
-        // A timeout or a response from another window may have won the race.
         void refresh()
         throw new Error(result.error || t('ask.failed'))
       }
@@ -108,7 +100,6 @@ export function bindComposerInteractions(sessionId: string, store: ComposerStore
       for (const [id, request] of duringFetch) if (!settled.has(id)) pending.set(id, request)
       publish()
     } catch (error) {
-      // Failed reads are not evidence that a question disappeared. Retry on reconnect.
       if (!disposed) notify({ level: 'warn', source: 'chat.interaction', title: t('ask.loadFailed'),
         ...(error instanceof Error ? { body: error.message } : {}),
       })

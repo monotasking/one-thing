@@ -6,16 +6,6 @@ import type { WechatBackend, WechatTicket, WechatView } from '../wechat-backend'
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * **扩展页「微信」详情的新后端那一套**(10-26;接缝 `../wechat-backend.ts`)。
- *
- *  · **读**:`wechat.status` × `settings.get('wechat')`(白名单的名单只在设置里,`status` 只答人数);
- *  · **扫码**:`wechat.login` 答一张码,记在 `ticket` 那一格(离开这一页再回来码还在);后端自己等扫码结果,成了经信号告知 ——
- *    收到 `loggedIn: true` 就把码清掉;
- *  · **写**:开关、移出白名单、换工作区都是 `settings.patch` 那一节的一格(全局节);退出 `wechat.logout`;
- *  · **推送**:`wechat.status`(载荷就是整份状态)→ 就地换状态那几格、名单后台对账;`settings.changed`(`wechat` 那一节)→ 对账;
- *    流重新接上那一拍 → 对账。第一次取数时才订,`close()` 退订。
- */
 
 export type NextWechatFeed = Pick<NextStream, 'onSignal' | 'onReady'>
 

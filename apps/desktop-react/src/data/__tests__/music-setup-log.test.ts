@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { INSTALL_LOG_LINES, appendInstallLines } from '../music-setup-log'
 
-/**
- * 安装输出那一格小账(2026-09-18)。判的是**一块 chunk 不等于一行**:子进程的管道
- * 按字节切,一行常常被劈成两半 —— 不接着写的话 `added 87 packages` 会在屏上碎成
- * 好几行,而那是安装那一段人唯一读得到的东西。
- */
 describe('appendInstallLines', () => {
   it('第一块输出原样进去', () => {
     expect(appendInstallLines([], 'added 87 packages\n')).toEqual(['added 87 packages', ''])

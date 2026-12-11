@@ -16,15 +16,6 @@ import {
   type AcpAgentsPort,
 } from '../acp-agents-source'
 
-/**
- * ACP 名册的数据层(A1-b)。钉四件:
- *  ① **发给后端的那一份**:种子 agent 的启用开关只带 `enabled` 是不够的(后端对已有覆盖
- *     是整条替换)—— 发的是生效配置 ⊕ 改动;`enabled` 只在「这次改的就是它」或「上次显式拨过」
- *     时带上;用户手加的条目整份发;
- *  ② 推送帧就地换一行,不整份重灌,名册那三格(manifest / source / detect)不被一帧推送擦掉;
- *  ③ 「重新探测」的回答直接落格;
- *  ④ 小纯函数:名字 → id、参数一行 ↔ 数组、推送帧判形。
- */
 
 function row(over: Omit<Partial<ACPAgentState>, 'config'> & { id: string; config?: Partial<ACPAgentConfig> }): ACPAgentState {
   const { id, config, ...rest } = over
@@ -84,7 +75,6 @@ describe('updatePayloadOf —— 发给 acp.updateAgent 的那一份', () => {
     const payload = updatePayloadOf(row({ id: 'gemini' }), { enabled: false })
     expect(payload.id).toBe('gemini')
     expect(payload.enabled).toBe(false)
-    // 其余格照生效值带着 —— 与种子相等的由后端剥掉,不相等的(上次改过的)得以保住。
     expect(payload.command).toBe('gemini-bin')
   })
 

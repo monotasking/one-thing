@@ -8,23 +8,7 @@ import { useWorkbenchStore } from '../../workbench/store'
 import { nextApi, onNextConnectionChange, whenNextConnected } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * **壳的那一头:`navigate` 契约的桥**(2026-12-02;判词在 `@onething/contract/navigate` 的文件头)。
- *
- * 三件事,一件一个方向:
- *  · **报到 + 报事实**:连上之后 `hello`,此后树 / 历史 / 活标题 / 换空间任一变化就
- *    100ms 合批报一次 `facts`(它此刻在看哪一格、能不能退 / 进);
- *  · **收指令**:`navigate.requested` 里点名自己的那一条 → 调 `navigateBack` /
- *    `navigateForward`(与顶栏 `< >`、⌘[ / ⌘] 同一对函数)→ 把结果 `report` 回去;
- *  · **走的时候说一声**:拆卸时 `bye`,后端那里它名下的等待当场作废。
- *
- * 它不认识任何一种内容:`current` 那份事实是「焦点叶 + 活动格 + 活标题」的通用读法;
- * 地址(`session:…` / `file:…`)原样交给后端,后端也不解释。
- *
- * 壳连的是旧后端时 `whenNextConnected()` 永远不 resolve —— 这一层就什么都不起。
- */
 
-/** 这一侧用到的全局流的那几口(测试换一条假的)。 */
 export type NextNavigateFeed = Pick<NextStream, 'onSignal' | 'onReady'>
 
 export interface NextNavigateDeps {
@@ -32,35 +16,22 @@ export interface NextNavigateDeps {
   readonly stream: () => NextNavigateFeed
   readonly back: () => Promise<{ readonly target: string } | null>
   readonly forward: () => Promise<{ readonly target: string } | null>
-  /** 此刻在看哪一格(不含 `clientId` / `at`,那两格由桥补)。 */
   readonly current: () => Omit<NavigateCurrent, 'clientId' | 'at'>
-  /** 这几样任一变化就该重报:树、历史账、活标题、当前空间。 */
   readonly subscribe: (listener: () => void) => () => void
-  /** 后端换了地址(壳要重新报到)。 */
   readonly onReconnect: (listener: () => void) => () => void
-  /** 等到「这台壳连着新后端」那一刻;测试给一个当场 resolve 的。 */
   readonly ready: () => Promise<void>
   readonly clientId: string
 }
 
-/** 报事实的合批窗口 —— 与 `part.chunk` 同一档(树动一下不该发三条)。 */
 const FACTS_DELAY_MS = 100
 
-/** 一次动作的回执。壳这一侧只有两种收场:走到了某格 / 那一头没有可去的地方。 */
 function replyOf(step: { readonly target: string } | null): NavigateReply {
   return step
     ? { outcome: 'navigated', reason: null, detail: null, target: step.target }
     : { outcome: 'absent', reason: null, detail: null, target: null }
 }
 
-/**
- * 此刻在看哪一格。与 `navigate-history.currentOf` **同一句回落**(焦点叶悬空时落
- * 中央区第一片),所以后端看到的「当前」与 `< >` 那本账读的是同一格。
- */
 export function currentFacts(): Omit<NavigateCurrent, 'clientId' | 'at'> {
-  /* **与 `< >` 那本账读的是同一格**:焦点叶的活动格(中央 / 架子 / 浮窗都算),
-   * 焦点悬空时落中央区第一片。鼠标**只点一下侧栏**(活动格没换)不会改变它 ——
-   * 「看什么」由活动格说,不由焦点说。判词在 `navigate-history.currentOf`。 */
   const current = currentOf()
   const ref = current?.ref ?? null
   const id = ref ? refId(ref) : null
@@ -103,11 +74,6 @@ const DEFAULT_DEPS: NextNavigateDeps = {
   clientId: typeof crypto === 'object' && 'randomUUID' in crypto ? crypto.randomUUID() : `desktop-${Date.now()}`,
 }
 
-/**
- * 接上桥。**幂等**(重复调用先把上一次拆干净)。返回的拆除函数会 `bye`。
- *
- * 排在连通之后调一次(`main.tsx` 的启动表,那两格自述 `requires: 'navigate'`)。
- */
 export function startNavigateBridge(deps: NextNavigateDeps = DEFAULT_DEPS): () => void {
   let stopped = false
   let stopInner: (() => void) | null = null
@@ -156,7 +122,6 @@ function startInner(deps: NextNavigateDeps): () => void {
     try {
       reply = replyOf(await (goal === 'back' ? deps.back() : deps.forward()))
     } catch (error) {
-      /* 壳自己这一下没走成(种类 restore 抛了之类)——说清,但绝不把请求悬到超时。 */
       reply = { outcome: 'refused', reason: 'error', detail: error instanceof Error ? error.message : String(error), target: null }
     }
     await api()

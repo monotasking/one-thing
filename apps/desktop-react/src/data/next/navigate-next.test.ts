@@ -3,11 +3,6 @@ import { navigateContract, type NavigateContract } from '@onething/contract/navi
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { currentFacts, startNavigateBridge, type NextNavigateDeps } from './navigate-next'
 
-/**
- * 壳那一头的桥(2026-12-02):报到一次、把「在看哪一格」报上去、收到点名自己的
- * `navigate.requested` 就调同一对 `back` / `forward` 并把结果 `report` 回去,
- * 拆卸时 `bye`。流与契约都用替身,不碰真后端。
- */
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 

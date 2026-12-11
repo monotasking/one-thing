@@ -5,24 +5,6 @@ import { createMutation, createQuery, createQueryFamily } from './kernel'
 import type { Mutation, Query } from './kernel'
 import { ResourcePortSlot, type ResourceEventFact, type ResourcePort } from './resource-port'
 
-/**
- * 待办的数据层(正本 `apps/desktop-react/docs/todo-2026-09.md` §4、`todo-editor-2026-09.md` §5)。
- *
- * 后端是 `todo:` 资源:`todo:notes`(用户清单一组)、`todo:note/<id>`、`todo:session/<sessionId>`。
- * 读法两条(`list` / `document`,原文 + revision),做法 `edit`(一批 `LineEdit`,后端对账)与
- * 清单的建 / 改名 / 删、计划的第一项。
- *
- * 文档正文的乐观更新不在这里 —— 编辑时本地的真相是 `content/editing/EditorDocument`,它攒行编辑、
- * 停手发一批;这一层只给它一只 `submitTodoEdits`,并在事实到达时标脏那一格,让持有文档的一层
- * 把后端那一份交回给它。
- *
- * ══ 生命周期(这条线不是组件,只一张表)══════════════════════════════════
- *  · import —— 只建空格子,零往返、零订阅;
- *  · 首个消费者挂上 —— 等传输面 ready → 订 `todo:` 前缀的资源事实(先订后拉);
- *  · 事实到达 —— `changed` / `created` / `deleted` 标脏对应那一格与清单列表,有人看就后台补拉、不清屏;
- *  · 最后一个消费者卸下 —— 退订;读数留在格子里,下次开先画旧的再对账;
- *  · HMR —— `resetTodoSource()`(同一口拆卸)。
- */
 
 export const TODO_SCHEME_PREFIX = 'todo:'
 export const TODO_NOTES_REF = 'todo:notes'
@@ -57,7 +39,6 @@ export interface TodoNoteSummary {
 
 const slot = new ResourcePortSlot()
 
-/** 测试 / 实验台用:换掉端口实现。传 undefined 恢复真实现。 */
 export function configureTodoPort(next: ResourcePort | undefined): void {
   slot.configure(next)
 }
@@ -92,13 +73,11 @@ async function run(ref: string, op: string, params: Record<string, unknown>): Pr
   }
 }
 
-/* ── 读数 ───────────────────────────────────────────────────────────────── */
 
 export const todoNotesQuery: Query<{ notes: TodoNoteSummary[] }> = createQuery('todo.notes', () =>
   read<{ notes: TodoNoteSummary[] }>(TODO_NOTES_REF, 'list'),
 )
 
-/** 一份文档一格,键就是地址。 */
 export const todoDocumentFamily = createQueryFamily<TodoDocumentView>('todo.document', ({ key }) =>
   read<TodoDocumentView>(key, 'document'),
 )
@@ -106,23 +85,16 @@ export const todoDocumentFamily = createQueryFamily<TodoDocumentView>('todo.docu
 export interface TodoSearchHits {
   readonly lists: readonly { ref: string; id: string; title: string }[]
   readonly items: readonly { ref: string; id: string; title: string; line: number; text: string; done: boolean }[]
-  /** 被上限截掉的项命中还有几条。 */
   readonly more: number
 }
 
-/**
- * 跨全部清单搜(待办 B 形 U2)。一个词一格,键就是那个词(已去首尾空白)。
- * 停手节流在调用方(弹层):这一层只管「这个词的答案」;空词恒答空、不发请求。
- */
 export const todoSearchFamily = createQueryFamily<TodoSearchHits>('todo.search', ({ key }) =>
   key ? read<TodoSearchHits>(TODO_NOTES_REF, 'search', { q: key }) : Promise.resolve(EMPTY_SEARCH_HITS),
 )
 
 const EMPTY_SEARCH_HITS: TodoSearchHits = { lists: [], items: [], more: 0 }
 
-/* ── 写 ─────────────────────────────────────────────────────────────────── */
 
-/** 编辑器交来的一批行编辑。冲突不是错误:如实交回 `{ conflict: true }`,由编辑器去重读。 */
 export async function submitTodoEdits(ref: string, edits: readonly LineEdit[], baseRevision: string): Promise<{ conflict: boolean; revision?: string }> {
   const result = await run(ref, 'edit', { edits, baseRevision })
   return { conflict: result.conflict === true, ...(typeof result.revision === 'string' ? { revision: result.revision } : {}) }
@@ -162,9 +134,7 @@ export const createTodoPlan: Mutation<{ sessionId: string; text: string }, void>
   settle: (_result, { sessionId }) => todoDocumentFamily.invalidate(todoSessionRef(sessionId)),
 })
 
-/* ── 事实 → 标脏 ───────────────────────────────────────────────────────── */
 
-/** 最近一次事实的来源(`app` = 经本后端写的;`external` = 文件监听器看到的)。编辑器据它决定闪不闪。 */
 const lastOrigin = new Map<string, 'app' | 'external'>()
 
 export function lastTodoChangeOrigin(ref: string): 'app' | 'external' | undefined {
@@ -172,13 +142,11 @@ export function lastTodoChangeOrigin(ref: string): 'app' | 'external' | undefine
 }
 
 function onTodoFact(fact: ResourceEventFact): void {
-  // 任何一份清单变了,已经搜过的词都可能换答案;没人看的格只标脏,不发请求。
   for (const key of todoSearchFamily.keys()) todoSearchFamily.invalidate(key)
   const origin = (fact.payload as { origin?: unknown } | undefined)?.origin
   if (origin === 'app' || origin === 'external') lastOrigin.set(fact.ref, origin)
   if (fact.ref === TODO_NOTES_REF) {
     todoNotesQuery.invalidate()
-    // 监听器分不出是哪一份清单:清单这一族全部标脏(没人看的格不会发请求)。
     for (const key of todoDocumentFamily.keys()) if (key.startsWith('todo:note/')) {
       if (origin === 'app' || origin === 'external') lastOrigin.set(key, origin)
       todoDocumentFamily.invalidate(key)
@@ -209,7 +177,6 @@ export function closeTodoSource(): void {
   unsubscribe = undefined
 }
 
-/** 挂着就活着。消费面(计划条、面板)各调一次,引用计数。 */
 export function useTodoLive(): void {
   useEffect(() => {
     void openTodoSource()

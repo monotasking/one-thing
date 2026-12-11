@@ -147,10 +147,6 @@ describe('ask_user 与真实交互协议连接', () => {
   })
 })
 
-/*
- * 第④步批 1(决策 D285):agent 要人去开一个链接 —— 题上带 `link`,卡上一颗「打开链接」与域名。
- * 只认 http(s);域名用 `URL.hostname`。
- */
 describe('题上带的链接', () => {
   it('askLinkOf:http(s) 才画,域名照 URL 解', () => {
     expect(askLinkOf('https://login.example.test/acp?x=1')).toEqual({ url: 'https://login.example.test/acp?x=1', host: 'login.example.test' })

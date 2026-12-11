@@ -23,14 +23,6 @@ import {
 } from './file-icons'
 import type { FileBrand, FileTone } from './file-icons'
 
-/**
- * 图标 / 字标映射表是**纯表**,所以这只测试一行 React 都不渲染:它钉的是
- * 「哪个名字画哪一形、哪一枚、上哪种色」这件事本身。
- *
- * 最后两组用例是**跨文件的执法**:形与色的**名字**在 TS 里,值在 tokens.css 里,
- * 没有任何东西拦着人只改一边。与 motion-tokens.test 解析 --dur 族同一条判例 ——
- * 它读 tokens.css 的文本,逐条比对。
- */
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const tokensCss = readFileSync(path.join(here, '../styles/tokens.css'), 'utf-8')
@@ -42,7 +34,6 @@ describe('二形:brand 字标 | lucide 图标', () => {
     expect(fileGlyphOf('init.lua')).toEqual({ kind: 'brand', brand: 'lua', label: 'LUA' })
     expect(fileGlyphOf('build.sh')).toEqual({ kind: 'brand', brand: 'sh', label: 'SH' })
     expect(fileGlyphOf('README.md')).toEqual({ kind: 'brand', brand: 'md', label: 'MD' })
-    // JSON 印的是花括号,不是四个字母 —— 那是它在定稿上的画法。
     expect(fileGlyphOf('tsconfig.json')).toEqual({ kind: 'brand', brand: 'json', label: '{ }' })
     expect(fileGlyphOf('a.wasm')).toEqual({ kind: 'icon', icon: 'Binary', tone: 'plain' })
 
@@ -189,11 +180,6 @@ describe('隐藏判据', () => {
 })
 
 describe('图标只有名字,组件在 REGISTRY 里', () => {
-  /**
-   * 这一条挡的是一类**静默**的错:`resolveIcon` 认不出名字时回的是兜底的
-   * FolderTree,不抛错 —— 表里写错一个字母,屏幕上只会多出一枚长得像目录的图标,
-   * 谁也不会当场发现。所以这里逐条问一句「你真的在册吗」。
-   */
   it('表里给出的每一个图标名都在册,没有一个落到兜底上', async () => {
     const { resolveIcon } = await import('../components/icons')
     const fallback = resolveIcon('__definitely-not-an-icon__')
@@ -215,7 +201,6 @@ describe('图标只有名字,组件在 REGISTRY 里', () => {
         fallback,
       )
     }
-    // 字标在只放得下图标的场合会退成同族 lucide,那些名字也得在册。
     for (const brand of FILE_BRANDS) {
       const icon = iconGlyphOf(`file.${brand}`).icon
       expect(resolveIcon(icon), `${brand} → ${icon} 不在 REGISTRY 里`).not.toBe(fallback)
@@ -269,7 +254,6 @@ describe('品牌色是数据:值在 tokens.css 的数据节,JS 里一个都没�
     expect(declared.length).toBe(FILE_BRANDS.length * 2)
     for (const [, name, , value] of declared) {
       expect(FILE_BRANDS).toContain(name as FileBrand)
-      // 官方色不过 theme-bridge:它是数据,所以这里就该是一个 hex,不是 var()。
       expect(value.trim(), `--fb-${name} 不是字面色值:${value}`).toMatch(/^#[0-9a-f]{3,8}$/i)
     }
   })

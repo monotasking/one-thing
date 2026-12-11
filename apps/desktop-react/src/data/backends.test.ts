@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { settleBackendKind } from '../platform/backend-kind'
 import { chooseBackend } from './backends'
 
-/** 数据层新旧两套实现的唯一选择点(S4-b 笔 2):按那一个事实挑工厂,挑中的只造一次。 */
 
 describe('chooseBackend', () => {
   afterEach(() => settleBackendKind('legacy'))

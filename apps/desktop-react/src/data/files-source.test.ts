@@ -32,13 +32,9 @@ import { useNotifyStore } from '../services/notify-store'
 import { useStageStore } from '../stage/store'
 import { SESSIONS } from './__fixtures__/sessions'
 
-/**
- * 文件面数据源的判据。取数走假端口 —— 单元测试不碰盘、不碰网。
- */
 
 const ROOT = '/repo'
 
-/** 跨文件执法:行高的 JS 侧与 CSS 侧是同一个数(同 motion-tokens.test 的判例)。 */
 const tokensCss = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '../styles/tokens.css'),
   'utf-8',
@@ -48,7 +44,6 @@ function dir(entries: FilesDirectoryEntry[]): DirState {
   return { phase: 'ready', inflight: false, entries }
 }
 
-/** 读失败的那一档。`phase` 说的是「有没有过内容」,与 error 正交(7d)。 */
 function failed(error: string, entries: FilesDirectoryEntry[] = []): DirState {
   return { phase: entries.length ? 'ready' : 'initial', inflight: false, entries, error }
 }
@@ -57,7 +52,6 @@ function entry(name: string, type: 'file' | 'directory', at = ROOT): FilesDirect
   return { name, path: `${at}/${name}`, type }
 }
 
-/** 假端口:每个方法都记账,好断言「问了几次」。 */
 function fakePort(overrides: Partial<FilesPort> = {}) {
   const port: FilesPort = {
     ready: async () => undefined,
@@ -101,7 +95,6 @@ describe('根目录的判据(单一产地)', () => {
     await useFilesSource.getState().setRoot(null)
     expect(port.stat).toHaveBeenCalledWith('~')
     expect(useFilesSource.getState().root).toBe('/home/me')
-    // 退了就说出来 —— 面板头据此如实交代「看的不是这条会话的工作目录」。
     expect(useFilesSource.getState().rootOrigin).toBe('home')
   })
 
@@ -132,10 +125,6 @@ describe('根目录的判据(单一产地)', () => {
   })
 })
 
-/**
- * **`~` 只在入口展开一次,展开靠后端**(09-24)。病历在 `resolveHomePath` 上:
- * 以 `~/…` 当根,后端回来的子项全是绝对路径,`isUnder` 把子层整层滤掉。
- */
 describe('resolveHomePath:全壳唯一那一只', () => {
   it('判据与后端 `expandOnethingHomePath` 同一条:`~` / `~/…` 算,`~user` 与绝对路径不算', () => {
     expect(isHomeRelativePath('~')).toBe(true)
@@ -204,12 +193,6 @@ describe('懒展开与每目录一次', () => {
     expect(useFilesSource.getState().expanded).toEqual({ [`${ROOT}/a.ts`]: true })
   })
 
-  /*
-   * ── 病型 A 的反证(7d 拍板一)─────────────────────────────────────────
-   * 修前 `refresh()` 有一句 `set({ dirs: {} })`,真机探针采到:5 行的树掉到 3 行、
-   * 出现 1 条骨架、节点身份全换。这一组把那三件事各钉一句 —— 把那句 set 换回去
-   * (或者把 `refetch` 换成 `reset` + 重拉)必红。
-   */
   it('刷新期间旧 entries 留在屏上:phase 不退回 initial,一条骨架都不画', async () => {
     fakePort()
     await useFilesSource.getState().setRoot(ROOT)
@@ -218,7 +201,6 @@ describe('懒展开与每目录一次', () => {
     const before = dirStateAt(ROOT).entries
 
     const running = useFilesSource.getState().refresh()
-    // **在飞的这一刻**看:这一层还有内容、还是 ready、屏幕上没有骨架。
     const midway = dirStateAt(ROOT)
     expect(midway.entries).toBe(before)
     expect(midway.phase).toBe('ready')
@@ -245,10 +227,8 @@ describe('懒展开与每目录一次', () => {
     ;(port.listDirectory as ReturnType<typeof vi.fn>).mockClear()
 
     await useFilesSource.getState().refresh()
-    // 收着的那一层不在刷新的名单里:只有根被重拉。
     expect(port.listDirectory).toHaveBeenCalledTimes(1)
     expect(port.listDirectory).toHaveBeenCalledWith(ROOT)
-    // 但它被标脏了,所以再展开会真的去问一次(旧代码靠「整族清空」附带做到这件事)。
     await useFilesSource.getState().toggleDir(child)
     expect(port.listDirectory).toHaveBeenCalledWith(child)
   })
@@ -268,7 +248,6 @@ describe('懒展开与每目录一次', () => {
     await useFilesSource.getState().retryDir(ROOT)
 
     const state = dirStateAt(ROOT)
-    // 旧内容原样留着(律②的一半),错误原话与它并存(另一半)。
     expect(state.entries).toBe(before)
     expect(state.error).toBe('EACCES: permission denied')
     const rows = flattenTree(ROOT, { [ROOT]: state }, {})
@@ -301,10 +280,6 @@ describe('懒展开与每目录一次', () => {
 })
 
 describe('摊平(投影,不是状态)', () => {
-  /*
-   * 定稿改判:「正在读取」那四个字换成两条骨架短横。**两行而不是一行**是硬约束 ——
-   * 窗口化渲染按「行序 × 行高」反推位置,一个两倍高的特例会把整条卷轴算歪。
-   */
   it('根还没拉到 = 两条骨架短横(各占一行),而不是一张空树', () => {
     expect(flattenTree(ROOT, {}, {})).toEqual([
       { kind: 'skeleton', id: `${ROOT}:skel:1`, depth: 0, bar: 1 },
@@ -347,19 +322,9 @@ describe('摊平(投影,不是状态)', () => {
     expect(rows[0].kind === 'note' && rows[0].dir).toBe(ROOT)
   })
 
-  /*
-   * ── 符号链接环:不栈溢出,每个目录只出一次(7d)─────────────────────────
-   * 这份夹具**不是编的**:7d 写「刷新在飞」那条用例时喂错了一层假答案,让
-   * `${ROOT}/packages/core` 回了一批指回 `${ROOT}/packages` 的条目,`walk` 当场
-   * RangeError: Maximum call stack size exceeded,整块 FilesPanel 被 ErrorBoundary
-   * 接走。真产地是符号链接:后端 `listDirectory` 直接 readdir,一个指回祖先的
-   * 链接会照实回一条 `type:'directory'`,它不解引用也不判环。
-   * 把 `seen` 那一格去掉,这条必红(而且是栈溢出那种红)。
-   */
   it('符号链接环:不栈溢出,而且每个目录在表里只出一次', () => {
     const a = `${ROOT}/a`
     const b = `${ROOT}/b`
-    // a 里有 b,b 里又有 a —— 盘上就是一对互指的符号链接。
     const dirs = {
       [ROOT]: dir([entry('a', 'directory')]),
       [a]: dir([{ name: 'b', path: b, type: 'directory' as const }]),
@@ -367,8 +332,6 @@ describe('摊平(投影,不是状态)', () => {
     }
     const rows = flattenTree(ROOT, dirs, { [a]: true, [b]: true })
 
-    // 环里那三层各画一行,第二次遇到 a 时**那一行还在**(它是 b 里真有的一项),
-    // 只是不再把 a 的孩子摊第二遍 —— 摊了就是屏幕上的重影。
     expect(rows.map((r) => (r.kind === 'entry' ? `${r.depth}:${r.name}` : r.kind))).toEqual([
       '0:a',
       '1:b',
@@ -377,10 +340,6 @@ describe('摊平(投影,不是状态)', () => {
   })
 })
 
-/**
- * 窗口化的算术。它是纯函数,所以这里一行 React 都不渲染 —— 钉的是
- * 「卷到这儿的时候该画哪一段、前后各垫多高」这件事本身。
- */
 describe('窗口化:只画看得见的那一段', () => {
   it('行高与 tokens.css 的 --files-row-h 是同一个数(一处改了另一处必须跟)', () => {
     expect(tokensCss).toContain(`--files-row-h: ${FILES_ROW_H}px`)
@@ -389,7 +348,6 @@ describe('窗口化:只画看得见的那一段', () => {
   it('一屏 10 行的视口:卷在顶上时画的是「窗口 + 下缓冲」,不是全表', () => {
     const win = rowWindow(1000, 0, 10 * FILES_ROW_H)
     expect(win.start).toBe(0)
-    // 可视 10 行 +1(半行)+ 8 行缓冲
     expect(win.end).toBe(19)
     expect(win.padTop).toBe(0)
     expect(win.padBottom).toBe((1000 - 19) * FILES_ROW_H)
@@ -399,7 +357,6 @@ describe('窗口化:只画看得见的那一段', () => {
     const win = rowWindow(1000, 100 * FILES_ROW_H, 10 * FILES_ROW_H)
     expect(win.start).toBe(92)
     expect(win.end).toBe(119)
-    // 撑子 + 画出来的行 = 全表高度,所以卷轴与「全画出来」逐像素相同。
     expect(win.padTop + (win.end - win.start) * FILES_ROW_H + win.padBottom).toBe(
       1000 * FILES_ROW_H,
     )
@@ -420,16 +377,8 @@ describe('窗口化:只画看得见的那一段', () => {
   })
 })
 
-/*
- * 「预览的四态」那一组搬去了 `viewer-source.test.ts`(查看器 F1)——
- * 连同 openPreview / PreviewState 一起。这个 store 从此只说目录的事实。
- */
 
 describe('reveal:失败必须看得见', () => {
-  /*
-   * 第④步批 1:定位是客户端自己的事 —— 这台客户端得有 preload 那条 `clientAction`。jsdom 里没有,
-   * 所以下面两例先装一只替身;最后一例证「没有它」那一支答一句结构化的话、一个请求都不发。
-   */
   const host = window as unknown as { onethingHost?: unknown }
   beforeEach(() => {
     host.onethingHost = { clientAction: vi.fn(async () => ({ ok: true })) }
@@ -505,11 +454,6 @@ describe('文件检索(检索面的文件侧素材)', () => {
     expect(useFilesSource.getState().searchError).toBe('nope')
   })
 
-  /*
-   * ── 7d 拍板三:失败不清命中,判据是「同不同一个问题」──────────────────
-   * 同一个词的重查(翻页要更多条)失败 → 用户正在读的那一页留在屏上;
-   * 换了词才失败 → 那批命中说的是别的词,留着就是在屏幕上说谎。
-   */
   it('同一个词翻页失败:旧命中留在屏上,错误并陈', async () => {
     const hits = [{ path: '/repo/a.ts', type: 'file' as const }]
     let ok = true
@@ -526,7 +470,6 @@ describe('文件检索(检索面的文件侧素材)', () => {
     expect(st.searchHits).toEqual(hits)
     expect(st.searchStatus).toBe('error')
     expect(st.searchError).toBe('nope')
-    // 取尽判据跟着**手上这批**走,不跟着那次失败的请求走。
     expect(st.searchLimit).toBe(FILE_SEARCH_LIMIT)
   })
 
@@ -575,7 +518,6 @@ describe('小工具', () => {
     expect(formatMtime(undefined, 'zh')).toBeNull()
     expect(formatMtime(0, 'zh')).toBeNull()
     expect(formatMtime(Number.NaN, 'zh')).toBeNull()
-    // 换语言换的是年月日的次序与 12/24 小时制,不是「有没有这一格」。
     expect(formatMtime(Date.UTC(2026, 7, 31, 4, 5), 'en')).toContain('2026')
   })
 })
@@ -612,7 +554,6 @@ describe('回跳:navigateRoot', () => {
 
     await useFilesSource.getState().navigateRoot(ROOT)
     expect(useFilesSource.getState().root).toBe(ROOT)
-    // 既不是会话的目录也不是主目录 —— 那句「显示的是主目录」不能再说。
     expect(useFilesSource.getState().rootOrigin).toBe('manual')
     expect(port.listDirectory).toHaveBeenCalledWith(ROOT)
   })
@@ -690,11 +631,6 @@ describe('详情:大小与时间只在这里问', () => {
     expect(currentFileDetail()).toBeNull()
   })
 
-  /*
-   * ── 竞速由键控吃掉(7d):`detailToken` 退役的反证 ────────────────────
-   * 第一行的 stat 慢慢回来,而屏幕上问的已经是第二行 —— 慢的那一发只会落进
-   * **它自己那一格**,改不到别人那一格。这是键控的性质,不是一格令牌记出来的。
-   */
   it('开着第二行时第一行的 stat 才回来 —— 一个字都串不过去', async () => {
     const gate: Record<string, (value: { success: true; type: 'file'; path: string; size: number }) => void> = {}
     fakePort({
@@ -705,7 +641,6 @@ describe('详情:大小与时间只在这里问', () => {
           }) as never,
       ),
     })
-    /** 端口是 await 出来的,所以那一发 stat 要过一个微任务才真的发出去。 */
     const untilAsked = async (path: string) => {
       for (let i = 0; i < 50 && !gate[path]; i += 1) await Promise.resolve()
       if (!gate[path]) throw new Error(`没等到 stat(${path})`)
@@ -720,7 +655,6 @@ describe('详情:大小与时间只在这里问', () => {
       type: 'file',
     })
     await untilAsked(second)
-    // 慢的那一发(第一行)现在才回来。
     gate[first]({ success: true, type: 'file', path: first, size: 111 })
     gate[second]({ success: true, type: 'file', path: second, size: 222 })
     await running
@@ -744,7 +678,6 @@ describe('详情:大小与时间只在这里问', () => {
     useFilesSource.getState().closeDetail()
 
     const running = useFilesSource.getState().openDetail(target)
-    // 还在飞,但手上那四格已经在了 —— 屏幕上不出现 loading 那一档。
     expect(currentFileDetail()).toMatchObject({ status: 'ready', size: 4096 })
     await running
   })
@@ -781,15 +714,6 @@ describe('换空间:两族与本地态一起换掉', () => {
   it('中间那一步无害:本地态先落定(root 归 null = 空树),再清两族', async () => {
     fakePort()
     await useFilesSource.getState().setRoot(ROOT)
-    /*
-     * 「新账配旧树」那一帧的反证。**两头都要订**:换装现在动三处(本地态 + 两族),
-     * 只订 store 的话次序反过来照样绿(族的 emit 不经过 store)—— 那就成了一条
-     * 判不出东西的用例。所以这里把 store 与根那一格的每一次 emit 都记下来,
-     * 逐个问同一句话:**这一刻摊出来的树是什么样**。
-     *
-     * 正确次序:先 set(root 归 null)→ 每一步都是「一棵还没有根的树」(0 行);
-     * 反过来:先清族,那一步 root 还是旧的 → 摊出两条骨架短横,当场被这条抓住。
-     */
     const seen: Array<{ root: string | null; rows: number }> = []
     const look = () => {
       const st = useFilesSource.getState()

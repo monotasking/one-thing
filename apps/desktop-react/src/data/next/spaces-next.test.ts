@@ -10,10 +10,6 @@ import { NextSessionsBackend } from './session-list-next'
 import { SPACE_REMOVE_INCOMPLETE } from '../spaces-port'
 import { nextSpacesPort, spaceRecordsOf, syncNextSpaces } from './spaces-next'
 
-/**
- * 空间兜底(S4-b 笔 3):壳记着的旧后端空间 id 不在新后端的 `spaces.list` 里时,「当前空间」落回新后端的缺省空间
- * `default`;旧后端那份记忆(persist 槽里的 `currentId`)一个字不改。
- */
 
 const PERSIST_KEY = 'onething.workspace'
 const LEGACY_SPACE = 'legacy-space-7f3a'

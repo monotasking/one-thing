@@ -7,7 +7,6 @@ import { credentialsStatusPayloadOf, exportFileNameOf, NextCredentialsPort } fro
 import { normalizeNewSessionModels } from './model-defaults-next'
 import type { NextSignalListener } from './next-stream'
 
-/** 横幅与「工作区」页的导出导入接新后端(S4-c):新契约的状态摆成旧端口那一份形状,只认当前工作区。 */
 
 describe('credentialsStatusPayloadOf', () => {
   it('absent 读作 ready;锁着时只交旧端口认得的原因码,别的不猜', () => {

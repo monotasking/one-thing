@@ -1,4 +1,3 @@
-/* 生成物,别手改:来自 @iconify-json/material-icon-theme 1.2.77(Material Icon Theme,MIT)。 */
 import type { IconAsset } from '../icon-pack'
 
 export const FILE_TYPE_ICON_SLOTS: Record<string, IconAsset> = {

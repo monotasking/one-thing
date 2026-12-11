@@ -19,12 +19,6 @@ import { pageResultKey } from '../page-results'
 import { createNextChatMachine, NEXT_PAGE_LIMIT, type NextChatMachine } from './chat-machine-next'
 import { foldedView } from './folded-view'
 
-/**
- * 新后端那台聊天机器(S4-b 笔 2;笔 4 加按 seq 补齐)。`session` 契约的调用走真 `Client` + 真 `Transport`,只把
- * fetch 换成假的:它按 `POST /api/session/<名字>` 答(处理函数可以交一个 promise —— 测试据此把一发按住、看它在飞
- * 期间到的帧怎么办),记下每一发的入参与此刻在飞几发。推屏的 rAF 换成手动排空,于是每条断言说的都是「这一帧之后
- * 屏幕是什么」。
- */
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
 
@@ -38,10 +32,6 @@ function fixture(name: string): { records: SealedSessionRecord[]; fold: FoldedSe
 
 type Handler = (input: Record<string, unknown>) => unknown
 
-/**
- * 假后端。只给了整份 `get` 的用例,`page` 由它按契约的 `pageOf` 切(后端 `session.page` 就是它):冷载、往上翻、重取都走
- * 这一口,用例照旧只说「折账是什么」。
- */
 function fakeBackend(given: Record<string, Handler>) {
   const handlers: Record<string, Handler> = { ...given }
   if (!handlers.page && handlers.get) {
@@ -49,7 +39,6 @@ function fakeBackend(given: Record<string, Handler>) {
     handlers.page = async (input) => {
       const fold = (await whole({ sessionId: input.sessionId })) as FoldedSession
       const branchId = (input.branchId as string | undefined) ?? ROOT_BRANCH_ID
-      // 与后端同一句:分支不在答 BRANCH_NOT_FOUND(本机记着的那条后来没了,机器退到根分支)。
       if (!(branchId in fold.branches)) throw { code: 'BRANCH_NOT_FOUND', message: '这个会话里没有这条分支' }
       const page = pageOf(fold, branchId, {
         limit: input.limit as number,
@@ -84,12 +73,10 @@ function fakeBackend(given: Record<string, Handler>) {
     api: async () => client.of(sessionContract),
     calls,
     named: (name: string) => calls.filter((c) => c.name === name),
-    /** 某个名字同时在飞的最多几发。 */
     peak: (name: string) => peak.get(name) ?? 0,
   }
 }
 
-/** 一发按住的应答:`release(value)` 才回。 */
 function held<T>() {
   let release!: (value: T) => void
   const promise = new Promise<T>((resolve) => (release = resolve))
@@ -254,7 +241,6 @@ describe('chat-machine-next:按 seq 补齐(笔 4)', () => {
     return h
   }
 
-  /** 这条会话上正有一轮在跑:用户消息 m2(seq 10)+ r2 的 run/start(seq 11)。 */
   function streamingRun(h: ReturnType<typeof harness>): void {
     h.machine.handleRecord(user(10, 'm2', 'hi'))
     h.machine.handleRecord(runStart(11, 'r2', 'm2'))
@@ -540,9 +526,7 @@ describe('chat-machine-next:这一笔交空的那几格', () => {
   })
 })
 
-/* ── 笔 6a:工具卡与大内容 ──────────────────────────────────────────────── */
 
-/** basic-turn 之后接一轮带一次工具调用的回答;`result` 缺席 = 那次调用还没结果、这一轮还在跑。 */
 function withToolTurn(tool: { id: string; toolId: string; args: unknown }, result?: Record<string, unknown>, userContent: unknown = '跑一下'): FoldedSession {
   const base = fixture('basic-turn').records
   let seq = base.length
@@ -731,9 +715,7 @@ describe('chat-machine-next:折痕、通知、插话(笔 6b)', () => {
   })
 })
 
-/* ── 笔 10:权限卡 ──────────────────────────────────────────────────────── */
 
-/** tool-and-permission 那一本的前六条:一轮(r1)在跑,读 a.ts 那一次调用(t1)的卡 p1 在等;`rest` 是之后那几条。 */
 function asking(): { fold: FoldedSession; rest: SealedSessionRecord[] } {
   const { records } = fixture('tool-and-permission')
   return { fold: foldAll('tool', records.slice(0, 6)), rest: records.slice(6) }
@@ -745,7 +727,6 @@ function pendingCard(over: Record<string, unknown> = {}) {
   return { sessionId: 'tool', runId: 'r1', requestId: 'p1', toolCallId: 't1', title: '读取 a.ts', effects: ['fs_read'], alwaysLabel: ALWAYS, ...over }
 }
 
-/** 起底并等卡上车道。 */
 async function askingOpened(handlers: Record<string, Handler> = {}, cards: unknown[] = [pendingCard()]) {
   const { fold, rest } = asking()
   const h = harness('tool', { get: () => fold, pendingPermissions: () => cards, ...handlers })
@@ -765,7 +746,6 @@ describe('chat-machine-next:权限卡(笔 10)', () => {
     await until(() => h.backend.named('pendingPermissions').length === 1, '问了一次')
     expect(h.backend.named('pendingPermissions')[0]?.input).toEqual({ sessionId: 'tool' })
     expect(lane(h.machine)).toEqual({})
-    // 工具卡在卡上车道之前就已经是「等授权」(6a 按折账画),接上卡之后行状态不用改。
     expect(lastCall(h.machine)).toMatchObject({ id: 't1', status: 'pending', requiresConfirmation: true })
     answer.release([pendingCard()])
     await until(() => 't1' in lane(h.machine), '卡上车道')
@@ -803,7 +783,6 @@ describe('chat-machine-next:权限卡(笔 10)', () => {
     await until(() => h.backend.named('respondPermission').length === 1, '发了一发')
     await settle()
     expect(h.backend.named('respondPermission')).toEqual([{ name: 'respondPermission', input: { sessionId: 'tool', requestId: 'p1', decision: 'allow' } }])
-    // 应答回来了也不清卡:「命令送到了」不是「审批结算了」。
     expect(lane(h.machine).t1).not.toBe(before)
     expect(lane(h.machine).t1?.answered).toBe('once')
     h.machine.handleRecord(h.rest[0]!)
@@ -881,9 +860,7 @@ describe('chat-machine-next:权限卡(笔 10)', () => {
   })
 })
 
-/* ── 笔 7:分支与重试 ─────────────────────────────────────────────────── */
 
-/** basic-turn 之后对 m1 重试过一次的那几条记录:b1 从 m1 开出去,上面一轮 r2(`done` = 收没收场)。 */
 function retryRecords(done = true): SealedSessionRecord[] {
   return [
     record(10, 'branch/created', { branchId: 'b1', parentBranchId: 'main', fromMessageId: 'm1' }),
@@ -936,7 +913,6 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     await h.machine.open()
     const pagesAtOpen = h.backend.named('page').length
     h.machine.getState().showBranch?.('main')
-    // 取回来之前屏上照旧是 b1(一条手里没有它分叉之后那几条的分支摆出来是一截残缺)。
     expect(texts(h.machine)).toEqual(['user:你好', 'assistant:再答一次'])
     await until(() => texts(h.machine)[1] === 'assistant:你好!', '取回来换上')
     expect(h.backend.named('page').slice(pagesAtOpen).map((c) => c.input)).toEqual([{ sessionId: 'basic', limit: NEXT_PAGE_LIMIT }])
@@ -975,7 +951,6 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     await until(() => h.backend.named('send').length === 1, '发')
     expect(h.backend.named('send')[0]?.input).toMatchObject({ branchId: 'b1' })
     h.machine.getState().showBranch?.('main')
-    // 根分支打开时就有:先取它那一页再换过去。每 (会话, 分支) 一个槽:b1 上那一轮在跑,根分支闲着。
     await until(() => texts(h.machine)[1] === 'assistant:你好!', '换到根分支')
     expect(selectEngineBusy(h.machine.getState())).toBe(false)
     h.machine.getState().send('在根分支上说')
@@ -989,7 +964,6 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
     const h = harness('basic', { get: () => fixture('basic-turn').fold, retry: () => answer.promise })
     await h.machine.open()
     expect(h.machine.getState().regenerate('r1')).toBe(true)
-    // 连点第二下是恒等(那一发还在飞)。
     expect(h.machine.getState().regenerate('r1')).toBe(false)
     await until(() => h.backend.named('retry').length === 1, '发了重试')
     expect(h.backend.named('retry')[0]?.input).toEqual({ sessionId: 'basic', messageId: 'm1' })
@@ -1072,14 +1046,11 @@ describe('chat-machine-next:分支与重试(笔 7)', () => {
   })
 })
 
-/* ── 笔 9:附件 ─────────────────────────────────────────────────────────── */
 
 describe('chat-machine-next:附件(笔 9)', () => {
   const pngOnDisk = () => new File(['png'], 'shot.png', { type: 'image/png' })
-  /** overlay 第一格那一条的状态(本地通知那一种没有这一格)。 */
   const firstStatus = (machine: NextChatMachine) => (machine.getState().overlay[0] as { status?: string } | undefined)?.status
 
-  /** 起底好的一台,附件那几口换成假的:`paths` 说哪个文件在本机有路径,`inputs` 是模型卡上那两格(undefined = 问不到)。 */
   async function attachmentHarness(handlers: Record<string, Handler>, paths: Map<File, string>, inputs: { image: boolean; document: boolean } | undefined) {
     const { fold } = fixture('basic-turn')
     const backend = fakeBackend({ get: () => fold, environment: () => ({ sessionId: 'basic', spaceId: 'default', providerId: 'fake', modelId: 'fake-1' }), ...handlers })
@@ -1126,7 +1097,6 @@ describe('chat-machine-next:附件(笔 9)', () => {
       { path: '/Users/me/shot.png' },
       { name: 'clip.png', mime: 'image/png', data: 'b64:clip.png' },
     ])
-    // 带图:问过一次会话的环境与那个空间里那一家的模型卡。
     expect(h.backend.named('environment')).toEqual([{ name: 'environment', input: { sessionId: 'basic' } }])
     expect(h.listed).toEqual([{ providerId: 'fake', spaceId: 'default' }])
     expect(h.machine.getState().overlay[0]).toMatchObject({ status: 'sending' })
@@ -1194,9 +1164,7 @@ describe('chat-machine-next:附件(笔 9)', () => {
   })
 })
 
-/* ── 笔 11:按页取 ──────────────────────────────────────────────────────── */
 
-/** 一条 `turns` 轮的长会话的账本(一问一答一轮;第 `toolAt` 轮的回答里有一次截过结果的工具调用)。 */
 function longRecords(turns: number, toolAt?: number): SealedSessionRecord[] {
   const records: SealedSessionRecord[] = [
     record(1, 'ledger/opened', { ledger: 'session', version: 1, id: 'basic' }),
@@ -1239,7 +1207,6 @@ describe('chat-machine-next:按页取(笔 11)', () => {
     expect(h.backend.named('page')[1]?.input).toEqual({ sessionId: 'basic', before: 'u28', limit: NEXT_PAGE_LIMIT })
     expect(h.machine.getState().messages).toHaveLength(2 * NEXT_PAGE_LIMIT)
     expect(h.machine.getState().loadingOlder).toBe(false)
-    // 拼上之后,原来那几条还是同一个对象(列表 key 与滚动锚点不抖)。
     const tail = h.machine.getState().messages.at(-1)
 
     while (h.machine.getState().hasMoreBefore) {
@@ -1296,7 +1263,6 @@ describe('chat-machine-next:按页取(笔 11)', () => {
     let whole = foldAll('basic', records)
     const h = harness('basic', {
       get: () => whole,
-      // 账本被别处改写:应答缺了开头,接不上。
       ledger: () => ({ records: [record(whole.lastSeq + 3, 'message/user', { id: 'late', branchId: 'main', content: '后来的', attachments: [], source: 'user' })] }),
     })
     await h.machine.open()
@@ -1323,9 +1289,7 @@ describe('chat-machine-next:按页取(笔 11)', () => {
   })
 })
 
-/* ── 10-26:改了再发、换几个模型对比 ──────────────────────────────────────── */
 
-/** basic-turn 之后又聊了一轮(m2 → r2)。 */
 function twoTurnRecords(): SealedSessionRecord[] {
   return [
     ...fixture('basic-turn').records,
@@ -1336,7 +1300,6 @@ function twoTurnRecords(): SealedSessionRecord[] {
   ]
 }
 
-/** 假的 `modelCompare` 契约(只认 start),记下每一发。 */
 function fakeCompare(answer: () => unknown) {
   const starts: Array<Record<string, unknown>> = []
   const fetch: typeof globalThis.fetch = async (_url, init) => {
@@ -1365,7 +1328,6 @@ describe('chat-machine-next:改了再发(10-26)', () => {
     const editing = h.machine.getState().editMessage!('m2', '第二句改')
     await until(() => h.backend.named('branch').length === 1, '开了分支')
     expect(h.backend.named('branch')[0]?.input).toEqual({ sessionId: 'basic', fromMessageId: 'r1' })
-    // 分支还没折进来:屏上照旧是根分支、没有 overlay。
     await settle()
     expect(h.machine.getState().overlay).toEqual([])
     h.machine.handleRecord(record(14, 'branch/created', { branchId: 'e1', parentBranchId: 'main', fromMessageId: 'r1' }))

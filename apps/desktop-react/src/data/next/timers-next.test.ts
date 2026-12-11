@@ -5,7 +5,6 @@ import { fakeFeed, fakeSettings } from './__fixtures__/settings-fakes'
 import type { NextJobListener } from './next-stream'
 import { entriesOf, NextTimersBackend, timerViewsOf } from './timers-next'
 
-/** 定时器的新后端那一套(10-26):卡片 × 原表(流程的标题)、整张表写回、流程起了对账。 */
 
 const card = (id: string, extra = {}) => ({ id, cron: '0 9 * * *', timezone: null, nextAt: 2_000, problems: [], workflow: false, lastJobId: null, ...extra })
 

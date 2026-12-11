@@ -5,7 +5,6 @@ import { ruleUsableFor } from '../agent-rules-backend'
 import { fakeFeed, tick } from './__fixtures__/settings-fakes'
 import { NextAgentRulesBackend } from './agent-rules-next'
 
-/** 「对话规则」的新后端那一套(10-26):读一个工作区、换一条乐观上屏、失败回滚、别处改了对账。 */
 
 const card = (name: string, extra: Partial<AgentCard> = {}): AgentCard => ({
   name, builtin: false, file: `/store/ext/agent/truth/${name}.md`, kinds: ['chat', 'coding', 'project', 'thread', 'channel'], providerId: null, modelId: null, tools: null, unknown: [], instructions: '…', problems: [], ...extra,

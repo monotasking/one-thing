@@ -7,10 +7,6 @@ import {
   useMediaImage,
 } from './media-image'
 
-/**
- * 媒体库图的读取缓存(G 线 P5-a §23.3)—— 与 `attachment-image.ts` 的 `acquireBlob` 同形:
- * 同名只读一次、最后一个读者离开且那一发已落定才释放、晚到的结果不串到新名字上。
- */
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 const readFile = vi.fn<(fileName: string) => Promise<{ dataUrl: string | null }>>()
@@ -40,10 +36,8 @@ describe('媒体库图读取', () => {
     expect(readFile).toHaveBeenCalledTimes(1)
     expect(peekMediaImage('m.png')).toBe(PNG)
     first.unmount()
-    // 还有一个读者:缓存不许撤。
     expect(peekMediaImage('m.png')).toBe(PNG)
     second.unmount()
-    // 最后一个读者走了:这一格撤掉,下次再开重新读(data URL 几 MB,不常驻)。
     expect(peekMediaImage('m.png')).toBeUndefined()
     const again = renderHook(() => useMediaImage('m.png'))
     await waitFor(() => expect(again.result.current.status).toBe('ready'))

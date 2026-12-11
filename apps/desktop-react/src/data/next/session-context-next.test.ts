@@ -11,13 +11,6 @@ import { NextEnvironments } from './environment-next'
 import { NextSessionContext, sessionContextViewOf, type NextContextFacts } from './session-context-next'
 import { NextToolCatalog } from './tool-catalog-next'
 
-/**
- * 「上下文明细」接新后端(10-26):说明原文与来源(`environmentSources`)+ 上一次请求的预算 + 扩展清单声明的名字 + 对话规则,
- * 摆成五块;没发过请求时各块照列、没有数。
- *
- * 反证(拆掉即红,10-26 逐条试过):名字不读清单声明 →「名字是扩展声明的」红;工具不按来源分组 →「内置在前」红;
- * 每轮块不按「token / 字」估 →「每轮块估数」红;不认 `run/end` →「一轮收场重读」红。
- */
 
 afterEach(() => cleanup())
 

@@ -9,12 +9,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { COMPACT_SEAM_ID_PREFIX, foldedView, latestBranchOf } from './folded-view'
 import { cursorOf, derivedCursor, latestBranchAmong, mergeOlderPage, withOlder, type PageCursor } from './session-pages'
 
-/**
- * 按页取(S4-b 笔 11):一页页拼起来、在部分折账上摆出来的,与整份摆出来的**逐字相等**;拼到一半时屏上是整份那一棵的
- * 一截尾巴(落点还没翻上来的压缩折痕不画)。拿契约的 `ledger-v1` 金样(每一份、每一条分支、几种页大小)与壳的大夹具
- * (`scripts/lib/seed-large-ledger-next.mjs`,400 条消息 / 900 次工具调用 / 收尾压过一次)各跑一遍。页按契约的 `pageOf`
- * 切(后端 `session.page` 就是它),过一遍 JSON 当作线上那一份(对象身份不与整份共用)。
- */
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
 const NAMES = readdirSync(FIXTURES).filter((name) => name.endsWith('.jsonl')).map((name) => name.replace(/\.jsonl$/, ''))
@@ -23,7 +17,6 @@ function recordsOf(file: string): SealedSessionRecord[] {
   return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as SealedSessionRecord)
 }
 
-/** 线上那一份:过一遍 JSON(后端序列化、渲染层解析)。 */
 const wire = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
 function pageFrom(whole: FoldedSession, branchId: string, limit: number, before?: string): SessionPage {
@@ -34,10 +27,6 @@ function pageFrom(whole: FoldedSession, branchId: string, limit: number, before?
 
 const isSeam = (id: string) => id.startsWith(COMPACT_SEAM_ID_PREFIX)
 
-/**
- * 从最新那一页往上一页页拼,每拼一次比一次:屏上是整份那一棵从第一条已装载的消息起的那一截(落点不在手里的折痕除外),
- * 每一条与整份那一条逐字相等;通知同理。拼完之后整棵逐字相等。答拼了几页。
- */
 function pageThrough(whole: FoldedSession, branchId: string, limit: number): number {
   const full = foldedView(whole, [], { branchId })
   let page = pageFrom(whole, branchId, limit)
@@ -90,7 +79,6 @@ describe('session-pages:大夹具(400 条消息 / 900 次工具调用 / 收尾�
     store = mkdtempSync(path.join(tmpdir(), 'session-pages-fixture-'))
     const fixture = path.resolve(__dirname, '../../../scripts/lib/seed-large-ledger-next.mjs')
     const { seedNextStore } = (await import(/* @vite-ignore */ fixture)) as { seedNextStore: (dir: string, options: object) => { large: { sessionId: string } } }
-    // 形与门那一份相同,字节压小(行内结果 256B、配方窗口 40、不落 blob、不要小会话),几秒内造完。
     const seeded = seedNextStore(store, {
       large: { id: 'nx-large', targetBytes: 0, resultBytes: 256, recipeWindow: 40, largeResults: 0 },
       medium: { id: 'nx-medium', messages: 4, toolCalls: 2 },
@@ -141,7 +129,6 @@ describe('session-pages:拼页', () => {
 })
 
 describe('session-pages:借游标(那一页之后才开出来的分支)', () => {
-  /** 一条根分支上一问一答,再从那条用户消息开一条分支(重试)。 */
   function forked(): { whole: FoldedSession; after: FoldedSession; page: SessionPage } {
     const records = recordsOf(path.join(FIXTURES, 'basic-turn.jsonl'))
     const before = foldAll('basic', records)
@@ -159,7 +146,6 @@ describe('session-pages:借游标(那一页之后才开出来的分支)', () => 
     expect(cursor).toBeDefined()
     expect(cursor!.chain).toEqual(branchChainOf(whole, 'b1'))
     expect(cursor).toMatchObject({ hasMoreBefore: base.hasMoreBefore, before: base.before, messagesBefore: base.messagesBefore })
-    // 同一个游标借第二次是同一个对象(摆放按它的身份记)。
     expect(derivedCursor(after, base, 'b1', known)).toBe(cursor)
     expect(derivedCursor(after, base, ROOT_BRANCH_ID, known)).toBe(base)
   })
@@ -184,7 +170,6 @@ describe('session-pages:打开落在最近有动静的分支', () => {
 })
 
 describe('session-pages:部分折账里缺分叉点那条消息', () => {
-  /** basic-turn 之后从 m1 开一条 b1、在 b1 上再聊一轮;b1 最新那一页(每页 1 条)里没有分叉点 m1。 */
   function deepBranch(): { whole: FoldedSession; page: SessionPage; later: SealedSessionRecord } {
     const records = recordsOf(path.join(FIXTURES, 'basic-turn.jsonl'))
     let seq = records.at(-1)!.seq
@@ -202,7 +187,6 @@ describe('session-pages:部分折账里缺分叉点那条消息', () => {
     )
     const whole = foldAll('basic', records)
     const page = pageFrom(whole, 'b1', 1)
-    // 流上后来到的:有人在根分支上接着聊(分叉之后,不在 b1 上)。
     const later = next('message/user', { id: 'mx', branchId: ROOT_BRANCH_ID, content: '根分支上的话', attachments: [], source: 'user' })
     return { whole, page, later }
   }
@@ -213,7 +197,6 @@ describe('session-pages:部分折账里缺分叉点那条消息', () => {
     const fold = foldRecord(page.fold, later)
     const ids = foldedView(fold, [], { branchId: 'b1', loaded: cursorOf(page) }).messages.map((m) => m.id)
     expect(ids).toEqual(['m3', 'r3'])
-    // 不带那条链(当成整份摆)就会把它摆进来 —— 这正是要按页答的链判的理由。
     expect(foldedView(fold, [], { branchId: 'b1' }).messages.map((m) => m.id)).toContain('mx')
   })
 })

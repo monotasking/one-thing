@@ -11,7 +11,6 @@ import { useNewSessionModels } from './model-defaults-next'
 import type { NextSignalListener } from './next-stream'
 import { NextProviderSettings, movedCredentials, serviceBalanceOf, serviceCatalogOf, serviceCredentialsOf, serviceTiersOf } from './provider-settings-next'
 
-/** 模型服务页接新后端(S4-c):新词汇换成壳的形状、钥匙池的写、订阅登录流、档位、新会话那一格。 */
 
 const card = (id: string, extra: Partial<ProviderCard> = {}): ProviderCard => ({
   id, name: id.toUpperCase(), family: id, balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true, ...extra,
@@ -114,7 +113,6 @@ describe('换形', () => {
   })
 })
 
-/* ── 实现(假的契约调用 + 假的流)────────────────────────────────────────── */
 
 function fakeBackend() {
   const pool: CredentialCard[] = [{ id: 'k1', providerId: 'acme', kind: 'apiKey', label: null, last4: '0001', addedAt: 1, disabled: false }]

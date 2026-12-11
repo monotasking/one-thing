@@ -6,19 +6,6 @@ import { SESSION_COMMAND_TYPES } from '@shared/events/session-commands'
 import { createMemoryTransport, createOnethingClient } from '@onething/backend-client'
 import type { RpcRequest } from '@shared/ipc/rpc'
 
-/**
- * 出站那一口(D3 波二;09-12 起它**不再展开文件 token**)。
- *
- * 这一层验的**不是**一个纯函数,而是**那条缝接对了没有**:交到端口手上的那句话
- * 逐字落进命令总线上的信封,端口一个字都不改 —— 文件 token 的展开住在输入面的
- * 草稿出口(`ComposerInput.readDraft`),理由是「乐观上屏的那句话与账本上的那句话
- * 必须是同一串字节」,判词整段在 `chat-port.ts` 的 `sendMessage` 上。
- *
- * 所以这里换掉的是**传输**(而不是端口本身)—— 端口用的是**真实现**,不然验的
- * 就是假货。C1 起换传输就是 `@onething/backend-client` 的内存替身:同一个
- * `createOnethingClient`、同一条 `client.api(router)`,只是底下没有网 ——
- * 于是这份用例顺带成了「换传输不改上层」的一个活证据。
- */
 
 const transport = createMemoryTransport({
   handlers: {
@@ -43,11 +30,6 @@ const { chatPort, configureChatPort } = await import('./chat-port')
 const { configureBrowserPort } = await import('./browser-port')
 const { resetBrowserSource } = await import('./browser-source')
 
-/*
- * B3-b:第二步(物化页面引用)走的是**另一条端口**(`browser-port`),不是这条
- * 内存传输 —— 它打的是 `resources.read`,而那是浏览器数据层自己的路。所以这里
- * 换掉的是那一条,同一条纪律:换端口,不换被测的那只。
- */
 const PAGE_TAB = {
   id: 't1',
   url: 'https://example.test/a',
@@ -79,15 +61,8 @@ function browserPortSpy(over: { pageText?: string; reads?: string[] } = {}) {
   }
 }
 
-// setup.ts 默认装了一只假端口 —— 这个文件要的是真实现,所以先把它摘掉。
 configureChatPort(undefined)
 
-/**
- * 这一条用例里打到命令总线上的那些信封。
- *
- * `transport.calls` 是整份进程级流水(它就是「换传输不改上层」的证据本身),
- * 所以每条用例记一次水位再切片 —— 比清空一张只读表干净。
- */
 let watermark = 0
 function callsSince(): readonly RpcRequest[] {
   return transport.calls.slice(watermark)
@@ -104,7 +79,6 @@ beforeEach(() => {
 })
 
 afterAll(() => {
-  // 别把真实现留给同一进程里的别的用例。
   configureChatPort(undefined)
   configureBrowserPort(undefined)
   resetBrowserSource()
@@ -203,14 +177,6 @@ describe('sendMessage:正文逐字过去,端口不改一个字', () => {
     ])
   })
 
-  /**
-   * **这一条是病 ① 的守卫**(09-12):壳里只许有**一处**展开,而它在草稿的出口。
-   * 端口这一口再展一遍,就等于乐观上屏那句话与账本上那句话又分了家 —— 用户看见的
-   * 是一条永不消失的重复气泡。
-   *
-   * **反证**:把 `chat-port.sendMessage` 里那道 `expandFileTokens` 加回来 →
-   * 这一条当场红。
-   */
   it('万一有 `{{file:…}}` 走到这一口,端口**不**替它展开(全壳只有一处展开)', async () => {
     const port = await chatPort()
     await port.sendMessage('s1', `读一下 ${createFileToken('/repo/src/a.ts')}`)
@@ -219,13 +185,6 @@ describe('sendMessage:正文逐字过去,端口不改一个字', () => {
     )
   })
 
-  /**
-   * **病 ② 的守卫**(09-13)。`messageId` 是调用方预铸的那条消息的 id;这一口
-   * **透传**:不铸、不校验、不改写。
-   *
-   * **反证**:把 `...(messageId ? { messageId } : {})` 那一行拆掉 → 两条都红,
-   * 而产品那一侧是**静默**回到靠正文认领(屏幕上第二条用户气泡回来,零报错)。
-   */
   it('`messageId` 原样落进信封', async () => {
     const port = await chatPort()
     await port.sendMessage('s1', '发一句', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
@@ -255,7 +214,6 @@ describe('sendMessage:正文逐字过去,端口不改一个字', () => {
     )
   })
 
-  /* ── B3-b:第二步「物化页面引用」,以及**两步的顺序是闸** ────────────────── */
 
   it('没有 `{{page:` 时这一步整个不发生 —— 绝大多数消息的出站路一发往返都不多', async () => {
     configureBrowserPort(browserPortSpy({ reads: [] }))
@@ -278,17 +236,6 @@ describe('sendMessage:正文逐字过去,端口不改一个字', () => {
     expect(envelope.command.attachments?.[0]?.excerpt).toBe('这一页的正文')
   })
 
-  /**
-   * **这一条是闸,不是风格**(2026-07-27 判例)。URL 与页面正文都是**页面自控的
-   * 字节**:让一段网页可以写的文本进「`{{file:…}}` 会被展成本地文件内联」那条
-   * 信任通道,一个网页就能走私出这台机器上任意一个文件。
-   *
-   * 09-12 之后这件事由**结构**保证:壳里唯一那道展开在草稿的出口,而页面正文是
-   * 发送那一刻才物化的 —— 它在时间上永远排在展开之后,没有第二遍扫描可言。
-   *
-   * **反证**:把 `expandFileTokens` 加回 `chat-port.sendMessage`、放在
-   * `materializePageReferences` 之后 → 这一条当场红。
-   */
   it('页面正文里写着 `{{file:…}}` 也不会被当成草稿再扫一遍', async () => {
     configureBrowserPort(browserPortSpy({ pageText: '{{file:/Users/me/.ssh/id_rsa}}' }))
     const port = await chatPort()
@@ -298,7 +245,6 @@ describe('sendMessage:正文逐字过去,端口不改一个字', () => {
       command: { content: string; attachments?: Array<Record<string, unknown>> }
     }
     expect(envelope.command.content).toBe('读一下')
-    // 原样留在附件里,**没有**被展成 `@/Users/…`。
     expect(envelope.command.attachments?.[0]?.excerpt).toBe('{{file:/Users/me/.ssh/id_rsa}}')
     expect(JSON.stringify(envelope)).not.toContain('@/Users/me/.ssh/id_rsa')
   })
@@ -334,7 +280,7 @@ describe('C1:域客户端由 router 泛型取用,信封上写的是契约里的�
     expect(recovered).not.toHaveBeenCalled()
     connection('retrying')
     expect(recovered).not.toHaveBeenCalled()
-    connection('open') // 没有任何 session:event,也必须恢复核对。
+    connection('open')
     expect(recovered).toHaveBeenCalledTimes(1)
     transport.emit({ name: 'session:event', data: {} })
     await new Promise(resolve => setTimeout(resolve, 0))
@@ -362,7 +308,6 @@ describe('C1:域客户端由 router 泛型取用,信封上写的是契约里的�
 
     transport.emit({ name: 'session:stream', data: {} })
     transport.emit({ name: 'session:event', data: {} })
-    // 内存传输的队列是异步取的 —— 让出一拍再看。
     await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(events).toEqual(['stream', 'event'])

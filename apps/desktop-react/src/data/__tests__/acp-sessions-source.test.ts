@@ -12,11 +12,6 @@ import {
   sessionCapabilityOf,
 } from '../acp-sessions-source'
 
-/**
- * A5-b 的纯判据与名单那一格(正本 `docs/design/acp-integration-2026-09.md` §3.7)。
- * 钉四件:能力位三态(报了 / 没报 / 不知道)、导入候选、分叉判据、名单按 agent × 目录分格且
- * `ok: false` 原样交回(不是失败)。
- */
 
 function agent(id: string, over: Partial<ACPAgentState> = {}, config: Partial<ACPAgentConfig> = {}): ACPAgentState {
   return {

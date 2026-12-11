@@ -10,10 +10,6 @@ import {
   startAcpSessionStateSource,
 } from './acp-session-state-source'
 
-/**
- * 会话状态这一格的三条性质:冷读按「会话 × agent」、推送整张替换、冷读与推送赛跑时推送赢。
- * 「非 agent 会话零往返」是 hook 那一层的事,用例在 `composer/components/Composer.test.tsx` A2-c 段。
- */
 
 const stateOf = (agentId: string, model: string): AcpSessionState => ({
   localSessionId: 's1',
@@ -79,7 +75,6 @@ describe('acp-session-state-source', () => {
     answer = () => new Promise((resolve) => (release = resolve))
     const query = acpSessionStateQuery.get(acpSessionStateKey('s1', 'fake'))
     const done = query.ensure()
-    // 等冷读真的出门(端口、ready 各过一拍),推送才算「冷读在飞时到的」。
     for (let i = 0; i < 10 && asked.length === 0; i += 1) await Promise.resolve()
     expect(asked).toHaveLength(1)
     push?.(stateOf('fake', 'fresh'))

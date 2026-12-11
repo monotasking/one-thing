@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { sessionBelongsToSpace } from '../../expose/projection'
 import { cardToSummary } from './card-summary'
 
-/** 新后端的会话卡片 → 旧树认的列表事实(S4-b 笔 2「借旧列表」)。 */
 
 function card(patch: Partial<SessionCard> = {}): SessionCard {
   return {

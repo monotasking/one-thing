@@ -15,18 +15,12 @@ import { useNewSessionModels } from './model-defaults-next'
 import { connectNext, resetNextConnection } from './next-connection'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
 
-/**
- * 输入框的模型药丸、思考档、读数窗口接新后端(S4-b 笔 8):`models.list` 换成抽屉认的形、切模型走 `session.setModel`、
- * 切档位走 `models.setThinking`(按会话所在空间、按模型记)、会话那一格读 `session.environment` 并在环境变了时重读。
- */
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-/* ── 一台假的新后端:只认这一笔用到的四口 ─────────────────────────────── */
 
 const FAKE_LEVELS: ThinkingLevel[] = ['off', 'low', 'medium', 'high']
 
-/** 与假服务商同形的两张卡:`fake-1` 不思考,`fake-counted` 四档、缺省关。 */
 function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCard[] {
   const base = { providerId: 'fake', maxOutputTokens: 1_000, tokenizer: null, source: 'builtin' as const, estimated: [] }
   return [
@@ -45,15 +39,11 @@ const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: '
 
 function fakeServer() {
   const state = {
-    /** `${空间}/${模型}` → 那个空间给它配的档。 */
     configured: new Map<string, ThinkingLevel | null>(),
-    /** 会话 → 环境里的那一对与空间。 */
     env: new Map<string, { providerId: string; modelId: string; spaceId: string }>([
       ['s1', { providerId: 'fake', modelId: 'fake-1', spaceId: 's2' }],
     ]),
-    /** 下一发 setThinking 答这个错(后端原话)。 */
     thinkingError: undefined as string | undefined,
-    /** 按住 setThinking 的应答,由测试放行。 */
     holdThinking: undefined as Promise<void> | undefined,
   }
   const calls = {
@@ -96,7 +86,6 @@ function fakeServer() {
     if (!handler) throw new Error(`假后端不认识 ${path}`)
     return handler(input as never)
   }
-  /** 直接调的那一份(类的用例)。 */
   const models = {
     queries: { list: (input: unknown) => call('models/list', input) },
     commands: { setThinking: (input: unknown) => call('models/setThinking', input) },
@@ -105,7 +94,6 @@ function fakeServer() {
     queries: { environment: (input: unknown) => call('session/environment', input) },
     commands: { setModel: (input: unknown) => call('session/setModel', input) },
   } as unknown as ContractClient<SessionContract>
-  /** 走 HTTP 的那一份(经 `connectNext` 装进真 `Transport`,门面的用例)。 */
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const path = String(url).replace(/^.*\/api\//, '')
     try {
@@ -118,7 +106,6 @@ function fakeServer() {
   return { state, calls, models, session, fetch }
 }
 
-/** 一条假的全局流:记下订阅者,由测试推记录、信号、`ready`。 */
 function fakeFeed() {
   const records = new Set<NextRecordListener>()
   const signals = new Map<string, Set<NextSignalListener>>()
@@ -158,7 +145,6 @@ function backendOver(server: ReturnType<typeof fakeServer>, feed = fakeFeed()) {
   return { backend, feed }
 }
 
-/* ── 换形 ─────────────────────────────────────────────────────────────── */
 
 describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
   it('名册、每家列它全部的模型、目录读数与思考阶梯;组头写服务商卡上的名字', () => {
@@ -226,7 +212,6 @@ describe('modelsFactsOf —— models.list 换成抽屉认的形', () => {
   })
 })
 
-/* ── 实现(假的契约调用 + 假的流)────────────────────────────────────────── */
 
 describe('NextModelsBackend', () => {
   beforeEach(() => {
@@ -262,7 +247,6 @@ describe('NextModelsBackend', () => {
     await writing
     expect(backend.thinkingMutation.isPending('s2\u0000fake\u0000fake-counted')).toBe(false)
     expect(backend.lists.get('s2').get().data?.prefs.configs.fake).toMatchObject({ thinking: { 'fake-counted': true }, thinkingEffort: { 'fake-counted': 'high' } })
-    // 别的空间那一份不动。
     await backend.lists.get('default').ensure()
     expect(backend.lists.get('default').get().data?.prefs.configs.fake.thinking).toEqual({})
   })
@@ -327,7 +311,6 @@ describe('NextModelsBackend', () => {
   })
 })
 
-/* ── 门面(开关开着时组件读到的):经 `backends.ts` 挑中新实现,真 `Transport` 打假后端 ─────────── */
 
 describe('models-source 在新后端下', () => {
   let server: ReturnType<typeof fakeServer>
@@ -340,7 +323,6 @@ describe('models-source 在新后端下', () => {
   })
 
   afterEach(() => {
-    // 先卸下挂着的 hook:一程只连一台后端,换回旧后端之前组件得先下场(读法是按后端挑的一组 hook)。
     cleanup()
     useModelsSource.getState().reset()
     settleBackendKind('legacy')

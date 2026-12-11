@@ -7,13 +7,6 @@ import {
   useLocalImage,
 } from './local-image'
 
-/**
- * 本机图的读取缓存 —— 与 `media-image.test.ts` 逐条同形:
- * 同一条路径只读一次、最后一个读者离开且那一发已落定才释放、晚到的结果不串到新路径上。
- *
- * 另守一条它独有的:**后端没有「读图」这一格时同步答 unavailable**(旧后端那一档),
- * 组件因此不多画一帧占位 —— 与从前逐字相同。
- */
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 const read = vi.fn<(path: string) => Promise<string | null>>()
@@ -45,7 +38,6 @@ describe('本机图读取', () => {
     first.unmount()
     expect(peekLocalImage('/notes/a.png')).toBe(PNG)
     second.unmount()
-    // 最后一个读者走了:这一格撤掉,下次再开重新读(data URL 几 MB,不常驻)。
     expect(peekLocalImage('/notes/a.png')).toBeUndefined()
   })
 

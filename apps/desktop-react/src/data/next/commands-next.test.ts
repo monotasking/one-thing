@@ -8,11 +8,6 @@ import { builtinCommands, executeCommand, findCommand, useCommandsSource } from 
 import { resetSessionViewStates, saveSessionBranch } from '../session-view-state'
 import { NextCommandsBackend, compactFailureText, nextBuiltinCommands, workdirFailureText } from './commands-next'
 
-/**
- * 新后端的斜杠命令(S4-b 笔 9):表只有 `/new` `/cd` `/compact` 三条、每条自述 `requires` 并按契约清单筛;`/compact` 打
- * `historyCompact.compact`(压看着的那条分支,在飞时挂一句「正在压缩」、压完撤掉),`/cd` 打 `session.setWorkdir`;错误码换人话;
- * 插件那一半是空表、不是失败。
- */
 
 function fakeClients() {
   const compacted: unknown[] = []
@@ -99,7 +94,6 @@ describe('commands-next:/compact', () => {
     const done = await h.backend.compact('s1')
     expect(h.compacted).toEqual([{ sessionId: 's1' }])
     expect(h.sawPending()).toBe(true)
-    // 撤的是屏上那条 toast(存档里那条照旧在,通知中心的事)。
     expect(useToastHub.getState().toasts.some((toast) => toast.title === t('command.nextCompacting'))).toBe(false)
     expect(done).toEqual({ kind: 'done', message: t('command.nextCompactDone') })
     saveSessionBranch('s1', 'b1')

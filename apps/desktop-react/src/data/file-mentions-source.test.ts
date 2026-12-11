@@ -10,19 +10,12 @@ import {
 import { sessionCwdOf } from './files-source'
 import type { SessionSummary } from '../expose/types'
 
-/**
- * `@` 引用的候选(D3 波二)。这一层验的是**判据与取数**:词怎么传、cwd 怎么定、
- * 一行怎么念、竞速谁作数。去抖是「人打字的节奏」,归组件那一层
- * (Composer.test.tsx),所以这里一个假计时器都不用。
- */
 
 const asked: FilesListRequest[] = []
 let answer: FilesListResponse = { success: true, files: [], entries: [] }
-/** 下一发挂住不答(验竞速用);挂住那一发的 resolve 落在 `release` 上。 */
 let holdNext = false
 let release: ((response: FilesListResponse) => void) | null = null
 
-/** 让在飞的 promise 链走完一轮(端口本身是惰性 import,不止一个微任务)。 */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 beforeEach(() => {
@@ -61,12 +54,10 @@ const state = () => useFileMentionsSource.getState()
 describe('一行候选怎么念', () => {
   it('cwd 之下念相对路径 —— 那是人心里的名字', () => {
     expect(relativeLabel('/repo/src/a.ts', '/repo')).toBe('src/a.ts')
-    // 结尾那道斜杠不该多切一个字符。
     expect(relativeLabel('/repo/src/a.ts', '/repo/')).toBe('src/a.ts')
   })
 
   it('不在 cwd 之下念**整条路径**,不砍成文件名', () => {
-    // 桌面那侧同时搜下载目录 / 笔记根 —— 砍成文件名会让两个 a.ts 长得一模一样。
     expect(relativeLabel('/Users/me/Downloads/a.ts', '/repo')).toBe('/Users/me/Downloads/a.ts')
     expect(relativeLabel('/repo-other/a.ts', '/repo')).toBe('/repo-other/a.ts')
   })
@@ -90,12 +81,6 @@ describe('线上形状 → 屏幕形状', () => {
     ])
   })
 
-  /*
-   * 08-31 真机走查:敲下 `@`,候选第二行是 `/Users/yitiansong/Downloads`。
-   * 那是后端语义 —— `files.list` 把 cwd、笔记根、接入目录、下载目录**并列**当搜索根
-   * (file/file-search.ts 的 resolveOnethingFileSearchRoots),给了 cwd
-   * 也照并。人在一条会话里敲 `@` 问的是「这个项目里的哪个文件」,所以壳这一层筛。
-   */
   it('有工作目录时,根外的候选一条都不出(下载目录 / 笔记根 / 别的项目)', () => {
     const response: FilesListResponse = {
       success: true,
@@ -106,7 +91,6 @@ describe('线上形状 → 屏幕形状', () => {
         { path: '/Users/me/Downloads', type: 'directory' },
         { path: '/Users/me/Downloads/a.ts', type: 'file' },
         { path: '/Users/me/note/b.md', type: 'file' },
-        // 前缀像但不是:`/repo-other` 不在 `/repo` 名下(尾斜杠正是为这一条)。
         { path: '/repo-other/c.ts', type: 'file' },
       ],
     }
@@ -159,7 +143,6 @@ describe('取数', () => {
 
     await state().search('a', sessionCwdOf(sessions, 's1'), 's1')
     await state().search('a', sessionCwdOf(sessions, 's2'), 's2')
-    // 没选会话 = 没有根,与「这条会话没有工作目录」是同一种缺席。
     await state().search('a', sessionCwdOf(sessions, ''), '')
 
     expect(asked.map((request) => request.cwd)).toEqual(['/repo', undefined, undefined])
@@ -172,11 +155,6 @@ describe('取数', () => {
     expect(state().mentions).toEqual([{ path: '/repo/a.ts', label: 'a.ts', type: 'file' }])
   })
 
-  /*
-   * 7c 批的规范修正:失败**不清候选**(律②)。
-   * 从前这里是 `mentions: []` —— 一次抖动的失败会把人刚看见的一屏候选抹掉,
-   * 下一次击键又把它拉回来,正是律②说的那种「闪」。现在错误与旧答案并陈。
-   */
   it('后端说不成功:原话留着,**旧候选不清** —— 不假装搜到了 0 条,也不抹掉上一屏', async () => {
     answer = { success: true, files: [], entries: [{ path: '/repo/a.ts', type: 'file' }] }
     await state().search('a', '/repo', 's1')
@@ -188,7 +166,6 @@ describe('取数', () => {
       status: 'error',
       error: 'File search must stay inside …',
     })
-    // 旧候选还在屏上,而 `query` 仍念着**产生它**的那个词(不是这一发的 'ab')。
     expect(state().mentions).toEqual([{ path: '/repo/a.ts', label: 'a.ts', type: 'file' }])
     expect(state().query).toBe('a')
   })
@@ -225,16 +202,11 @@ describe('取数', () => {
 
     release?.({ success: true, files: [], entries: [{ path: '/repo/slow.ts', type: 'file' }] })
     await first
-    // 迟到的那一发一个字都没改屏幕。
     expect(state().query).toBe('fast')
     expect(state().mentions).toEqual([{ path: '/repo/fast.ts', label: 'fast.ts', type: 'file' }])
   })
 })
 
-/*
- * 点名根(09-18,正本 `docs/composer-open-dir-mentions-2026-09.md` §2.2 / §2.4):
- * 工作目录 + 此刻开着的目录。后端只在这些根里找、每条带回它的根,于是这一层不再筛。
- */
 describe('点名根', () => {
   const roots = [
     { path: '/repo', primary: true },

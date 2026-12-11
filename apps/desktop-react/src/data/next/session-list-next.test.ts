@@ -6,7 +6,6 @@ import type { SessionsPushTarget } from '../sessions-backend'
 import { judgeRecord, NextSessionsBackend, type NextSessionsDeps } from './session-list-next'
 import { useNewSessionModels } from './model-defaults-next'
 
-/** 新后端列表的推送判据(S4-b 笔 2):删了摘、不认识或卡片变了整表重拉、一轮首尾抬时间。 */
 
 function summary(id: string, updatedAt = 100): SessionSummary {
   return {

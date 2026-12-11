@@ -3,10 +3,6 @@ import { ContractError } from '@onething/contract/contract-define'
 import type { SettingsContract } from '@onething/contract/settings'
 import type { NextReadyListener, NextSignalListener, NextStream } from '../next-stream'
 
-/**
- * 测试用的两件假货(S4-c 设置页三处新后端实现的单测共用):一台只有 `settings` 契约的假后端(各节的值在内存里,`patch`
- * 照契约「给的顶层键整个覆盖」,每一发都记下来),一条假的全局流(信号与「接上了」由测试手动推)。
- */
 
 export interface FakeSection {
   value: Record<string, unknown>

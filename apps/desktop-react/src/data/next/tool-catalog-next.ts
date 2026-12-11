@@ -9,22 +9,6 @@ import type { NextStreamFeed } from './environment-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 
-/**
- * **新后端那一套工具目录**(10-26;接缝 `../tool-catalog.ts`,由 `data/backends.ts` 挑)。契约:`session.tools`(读,一条会话一份:
- * 每只工具与每个含按需工具的集合,带说明、来源、在不在工具面上、加载过没有)、`session.loadTools`(点名加载)。
- *
- * ── 读:一族 query,键 = 会话 id ─────────────────────────────────────────────
- * 谁在看谁 `ensure()`:`@` 抽屉开着的那一刻、「这一轮带了什么」抽屉开着的时候。三种推送标脏(有人在看就后台补拉、
- * 不清屏):`session.environment-changed`(工具面变了:换了对话规则、连接器连上或断开、加载了)、账本记录 `tools/loaded`
- * (模型自己加载的、别处点名的)、流断过又接上(整族)。
- *
- * ── 写 ───────────────────────────────────────────────────────────────────
- * 点名加载:乐观先把点名的那几项与它们展开出的工具记成加载过,再 `session.loadTools`;成了标脏对账;败了回滚 + 通知
- * (后端原话,比如「登记表里没有这些工具」)。
- *
- * ── 一份,大家读 ─────────────────────────────────────────────────────────
- * `@` 抽屉与「这一轮带了什么」读的是同一份:`nextToolCatalog()` 交全进程那一只(一个 `const` 持有器,第一次要的时候才造)。
- */
 
 export interface NextToolCatalogDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
@@ -36,7 +20,6 @@ const DEFAULT_DEPS: NextToolCatalogDeps = {
   stream: nextStream,
 }
 
-/** 契约那一项 → 屏幕的形。 */
 export function catalogEntryOf(item: ToolCatalogItem): ToolCatalogEntry {
   return {
     name: item.name,
@@ -50,7 +33,6 @@ export function catalogEntryOf(item: ToolCatalogItem): ToolCatalogEntry {
   }
 }
 
-/** 点名加载之后这份目录的样子(乐观补丁):点名的那几项,与它们展开出的按需工具,记成加载过。 */
 export function withLoaded(catalog: ToolCatalog, names: readonly string[]): ToolCatalog {
   const named = new Set(names)
   const byName = new Map(catalog.items.map((item) => [item.name, item]))
@@ -106,7 +88,6 @@ export class NextToolCatalog implements ToolCatalogBackend {
     }
   }
 
-  /** 订上推送(幂等:订过就不再订)。 */
   listen(): void {
     if (this.#offs) return
     const stream = this.#deps.stream()
@@ -125,7 +106,6 @@ export class NextToolCatalog implements ToolCatalogBackend {
     ]
   }
 
-  /** 退订、整族归零(热更与测试用)。 */
   close(): void {
     for (const off of this.#offs ?? []) off()
     this.#offs = undefined
@@ -133,7 +113,6 @@ export class NextToolCatalog implements ToolCatalogBackend {
   }
 }
 
-/** 全进程那一只(见文件头「一份,大家读」)。 */
 const holder: { catalog?: NextToolCatalog } = {}
 
 export function nextToolCatalog(): NextToolCatalog {
@@ -141,7 +120,6 @@ export function nextToolCatalog(): NextToolCatalog {
   return holder.catalog
 }
 
-/** **HMR 退役**:那只的订阅与缓存住在这个模块实例上,热更时复用它自己的 `close()` 收掉。 */
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     holder.catalog?.close()

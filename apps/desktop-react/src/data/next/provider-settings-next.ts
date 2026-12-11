@@ -29,58 +29,16 @@ import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 import type { NextStreamFeed } from './environment-next'
 
-/**
- * **新后端那一套「模型服务」数据层**(S4-c;接缝 `../provider-settings.ts`,只有新实现,由 `chooseBackend` 交)。
- *
- * ── 取数(三族 query,键里都带工作区)──────────────────────────────────────
- *  · 目录 `models.list({ spaceId, includeDisabled })` → 接法(服务商卡:名字、归哪一家、查不查得了余额、设置在哪一节、
- *    启用着没有)与型号(厂商没说、资料表里也没有的读数读作不知道);哪一种接法是订阅登录看
- *    `credentials.oauthProviders`(登记了登录流程的那几家)。另外三样各是一只扩展的契约,那只扩展开着才问、才画:
- *    服务地址 `providerOptions.list`、型号表从哪来 `modelList.status`、哪几种是用户自己加的端点 `openaiCompatible.endpoints`;
- *    都在这一发里问;
- *  · 凭证 `credentials.list({ spaceId })` → 钥匙与账号(扩展存的密文不在这一页,丢掉);锁着时后端答空;
- *  · 档位 `settings.get({ id: 那一节, spaceId })` → 那一节 JSON Schema 里**带标题的枚举键**(「钥匙是在哪开的」),
- *    选项的人话名在 `options` 里(后端各家扩展自己写的);不带标题的键不画。
- *
- * ── 写(三只 mutation 记忙态,登录流与查余额的结果记在 `live`)──────────────
- *  · 钥匙池:加 / 删 / 停用 / 换值与改备注 / 上下移(`credentials.add / remove / setDisabled / update / move`);加、删、
- *    换值改备注、挪位置记在这一家那一格(钥匙池那条输入条等它的下降沿,挪位置时整池的 ⋯ 一起禁),停用记在那一行那一格。
- *    挪位置先在屏上就地换好顺序(没成就退回),改备注先就地换字,换值答回来的卡当场换上那一行(新尾号、出错记录清掉)
- *    再在后台对账。失败的原话进 `live.poolErrors`,**在忙态落下之前**写进去 —— 钥匙池的输入条按「忙态落下时有没有错」
- *    决定收不收;
- *  · 查余额 `credentials.balance`:点一次查一次,结果(或失败原因码)记在那一行;
- *  · 订阅登录 `credentials.login` → 把授权页交给系统浏览器 → 信号 `credentials.login` 收尾;浏览器跳不回来时把地址栏
- *    里的地址经 `loginComplete` 交回;取消 `loginCancel`;只退出登录 `logout`(账号那一行留着标「要重新登录」);
- *  · 思考档 `models.setThinking`(按工作区、按型号);档位 `settings.patch`;
- *  · 型号表刷新 `modelList.refresh`、服务地址 `providerOptions.setBaseUrl`、启用停用 `providerOptions.setEnabled`(一家的几种
- *    接法一起,先在屏上就地翻过去)、自定义端点 `openaiCompatible.add / update / remove`(加的时候顺手把钥匙
- *    `credentials.add` 进那个端点的池子,删的时候先删它的钥匙):一只 mutation,键按接法 / 按家分格;
- *  · 「新会话用它」写的是本机那一格(`model-defaults-next.ts`),与模型抽屉里点一行同一处。
- *
- * ── 推送 ─────────────────────────────────────────────────────────────────
- *  · `settings.changed`:那个工作区的目录标脏(思考档、档位改了列出来的就不同),是档位那一节就把那一格也标脏;
- *  · `model-list.changed`:那个工作区一家的型号表拉回来了(或开始拉、拉不到):目录标脏;
- *  · `credentials.locked / unlocked / loginRequired / changed`:那个工作区的凭证标脏(`changed` 也在后端自己动了池子时到:
- *    一把钥匙出错换到下一把、出错的那把又成功了 —— 「正在用」与那一行的出错原因就是这样跟上的);`credentials.login`:
- *    登录流换相位;
- *  · 流断过又接上:全部标脏。
- * 自己写完照样自己重读那一格(推送是对账,不是写的回执)。
- */
 
 export interface NextProviderSettingsDeps {
   readonly models: () => Promise<ContractClient<ModelsContract>>
   readonly credentials: () => Promise<ContractClient<CredentialsContract>>
   readonly settings: () => Promise<ContractClient<SettingsContract>>
-  /** 自定义端点那份契约;后端没挂它(那只扩展停着)答 null,这一页就不画「自定义端点」。 */
   readonly endpoints: () => Promise<ContractClient<OpenaiCompatibleContract>> | null
-  /** 服务商选项(启用停用、服务地址);没挂答 null,这一页就不画开关与「服务地址」。 */
   readonly options: () => Promise<ContractClient<ProviderOptionsContract>> | null
-  /** 型号表现拉;没挂答 null,这一页就不画「刷新」与来处那一句。 */
   readonly lists: () => Promise<ContractClient<ModelListContract>> | null
   readonly stream: () => NextStreamFeed
-  /** 把授权页交给系统浏览器;答 true = 真的开了(状态句据此二选一)。 */
   readonly openPage: (url: string) => Promise<boolean>
-  /** 档位改了之后等后端把那一家换好再重读目录,两次之间的间隔(测试换成 0)。 */
   readonly settleRetryMs: number
 }
 
@@ -106,10 +64,8 @@ const DEFAULT_DEPS: NextProviderSettingsDeps = {
   settleRetryMs: 200,
 }
 
-/** 档位改完重读目录最多几次(后端换实例是异步的,改完那一刻列出来的可能还是旧那一份)。 */
 const TIER_SETTLE_TRIES = 5
 
-/* ── 纯判据:新词汇 → 壳的形状 ──────────────────────────────────────────── */
 
 const LEVELS: ReadonlySet<string> = new Set(['off', 'low', 'medium', 'high'])
 
@@ -117,7 +73,6 @@ function levelOf(value: unknown): ServiceThinkingLevel | null {
   return typeof value === 'string' && LEVELS.has(value) ? (value as ServiceThinkingLevel) : null
 }
 
-/** 目录那一发里另外三样(各是一只扩展的;那只扩展没开是 null)。 */
 export interface ServiceCatalogExtras {
   readonly endpoints: readonly CompatibleEndpointCard[] | null
   readonly options: readonly ProviderOptionRow[] | null
@@ -126,10 +81,6 @@ export interface ServiceCatalogExtras {
 
 const NO_EXTRAS: ServiceCatalogExtras = { endpoints: null, options: null, lists: null }
 
-/**
- * 服务商卡 → 接法。订阅那一类是登记了登录流程的那几家;自定义端点是 `openaiCompatible.endpoints` 列着的那几家;
- * 服务地址与型号表的来处照那两只扩展答的那一行(没有那一行就不画那一格)。
- */
 export function serviceProviderOf(card: ProviderCard, oauth: ReadonlySet<string>, extras: ServiceCatalogExtras = NO_EXTRAS): ServiceProvider {
   const endpoint = extras.endpoints?.find((one) => one.id === card.id)
   const option = extras.options?.find((one) => one.providerId === card.id)
@@ -177,7 +128,6 @@ export function serviceCatalogOf(
   }
 }
 
-/** 凭证卡 → 钥匙 / 账号。扩展存的密文(`secret`)不在这一页。 */
 export function serviceCredentialsOf(cards: readonly CredentialCard[]): ServiceCredential[] {
   return cards.flatMap((card) => {
     const one = serviceCredentialOf(card)
@@ -185,7 +135,6 @@ export function serviceCredentialsOf(cards: readonly CredentialCard[]): ServiceC
   })
 }
 
-/** 一张凭证卡 → 钥匙 / 账号;`inUse` 与 `failure` 后端带了才带(没带 = 后端没说)。密文答 null。 */
 export function serviceCredentialOf(card: CredentialCard): ServiceCredential | null {
   if (card.kind === 'secret') return null
   const health = {
@@ -196,10 +145,6 @@ export function serviceCredentialOf(card: CredentialCard): ServiceCredential | n
   return { kind: 'subscription', id: card.id, providerId: card.providerId, account: card.account, needsLogin: card.needsLogin, disabled: card.disabled, ...health }
 }
 
-/**
- * 这一家那几条按先后,把 `credentialId` 挪一位之后的顺序(上移 -1、下移 1);挪不动(到顶 / 到底 / 不在里面)答 null。
- * 答的是那一条在这一家里的新下标与整页凭证的新顺序(别家的位置不动),乐观更新与发给后端的 `index` 都读它。
- */
 export function movedCredentials(list: readonly ServiceCredential[], providerId: string, credentialId: string, delta: -1 | 1): { index: number; list: ServiceCredential[] } | null {
   const siblings = list.filter((one) => one.providerId === providerId)
   const from = siblings.findIndex((one) => one.id === credentialId)
@@ -211,7 +156,6 @@ export function movedCredentials(list: readonly ServiceCredential[], providerId:
   return { index: to, list: list.map((one) => (one.providerId === providerId ? reordered[cursor++]! : one)) }
 }
 
-/** 一节设置的 JSON Schema 与当前值 → 那一节里能画的档位(带标题的枚举键;选项名缺了就照写值)。 */
 export function serviceTiersOf(section: string, schema: Record<string, unknown>, value: Record<string, unknown>): ServiceTier[] {
   const properties = schema.properties
   if (!properties || typeof properties !== 'object') return []
@@ -236,7 +180,6 @@ export function serviceTiersOf(section: string, schema: Record<string, unknown>,
   return tiers
 }
 
-/** 查余额的答案 → 那一行记的结果。 */
 export function serviceBalanceOf(answer: CredentialBalance): ServiceBalance {
   if (answer.state === 'ok') return { state: 'ok', available: answer.available, items: answer.items.map((item) => ({ currency: item.currency, total: item.total })) }
   return { state: 'failed', failure: answer.failure, httpStatus: answer.httpStatus, message: '' }
@@ -262,7 +205,6 @@ function spaceOf(payload: unknown): string | null {
   return typeof spaceId === 'string' ? spaceId : null
 }
 
-/** 钥匙池那一口写的几种。 */
 type KeyWrite =
   | { readonly kind: 'add'; readonly spaceId: string; readonly providerId: string; readonly secret: string; readonly label: string }
   | { readonly kind: 'remove'; readonly spaceId: string; readonly providerId: string; readonly credentialId: string; readonly pool: boolean }
@@ -284,7 +226,6 @@ interface TierWrite {
   readonly value: string
 }
 
-/** 「这一家」那几口写:刷新型号表、服务地址、启用停用、自定义端点的加改删。 */
 type ProviderWrite =
   | { readonly kind: 'refresh'; readonly spaceId: string; readonly providerId: string }
   | { readonly kind: 'address'; readonly spaceId: string; readonly providerId: string; readonly baseUrl: string | null }
@@ -293,10 +234,8 @@ type ProviderWrite =
   | { readonly kind: 'endpoint-update'; readonly spaceId: string; readonly providerId: string; readonly name: string; readonly baseUrl: string; readonly thinkingWire?: EndpointThinkingWire }
   | { readonly kind: 'endpoint-remove'; readonly spaceId: string; readonly providerId: string }
 
-/** 地址不合格是这一格自己要说的话,不算「没写成」(它不回滚任何东西)。 */
 const ADDRESS_INVALID = 'invalid'
 
-/** 这一口要的那份契约;后端没挂它就说清是哪一样(按钮本来不画,走到这里是有人绕过了能力判断)。 */
 function required<T>(client: Promise<T> | null, what: string): Promise<T> {
   if (client === null) throw new Error(`这台后端没有开「${what}」`)
   return client
@@ -307,7 +246,6 @@ function codeOf(error: unknown): string | null {
   return typeof code === 'string' ? code : null
 }
 
-/** 先在屏上把这一家的几种接法翻成启用 / 停用(没写成由 mutation 退回)。 */
 function withEnabled(catalog: ServiceCatalog | undefined, providerIds: readonly string[], enabled: boolean): ServiceCatalog | undefined {
   if (!catalog) return catalog
   const ids = new Set(providerIds)
@@ -316,7 +254,6 @@ function withEnabled(catalog: ServiceCatalog | undefined, providerIds: readonly 
 
 const EMPTY_LIVE: ProviderSettingsLive = { flows: {}, balances: {}, poolErrors: {} }
 
-/* ── 实现 ──────────────────────────────────────────────────────────────── */
 
 export class NextProviderSettings implements ProviderSettingsBackend {
   readonly #deps: NextProviderSettingsDeps
@@ -369,7 +306,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
           if (input.kind === 'move') return await api.commands.move({ id: input.credentialId, index: input.index, spaceId: input.spaceId })
           return await api.commands.logout({ id: input.credentialId, spaceId: input.spaceId })
         } catch (error) {
-          // 原话**在忙态落下之前**记上:钥匙池的输入条按「落下那一刻有没有错」决定收不收。
           this.#setPoolError(input.providerId, messageOf(error))
           throw error
         }
@@ -385,7 +321,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
       },
       settle: (result, input) => {
         const credentials = this.credentials.get(input.spaceId)
-        // 改值那一发答回来的就是改完的卡:先就地换上这一行(新尾号、出错记录清掉),再在后台对账 —— 输入条收起的那一刻屏上已经是新值。
         const card = input.kind === 'update' && result && typeof result === 'object' ? serviceCredentialOf(result as CredentialCard) : null
         if (card) credentials.patch((prev) => prev?.map((one) => (one.id === card.id ? card : one)))
         void credentials.refetch()
@@ -597,7 +532,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     try {
       await (await this.#deps.credentials()).commands.loginCancel({ flowId: flow.flowId })
     } catch {
-      // 已经结束了(LOGIN_FLOW_NOT_FOUND)= 本来就没什么可取消的。
     }
   }
 
@@ -609,7 +543,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
       await openExternal(url)
       this.#patchFlow(providerId, flow.flowId, { opened: true })
     } catch {
-      // 开不了(这台客户端没有系统浏览器那一口):链接还在屏上,复制出去开。
     }
   }
 
@@ -671,7 +604,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     this.live.setState(EMPTY_LIVE, true)
   }
 
-  /* ── 内部 ──────────────────────────────────────────────────────────── */
 
   async #writeProvider(input: ProviderWrite): Promise<unknown> {
     if (input.kind === 'refresh') return (await required(this.#deps.lists(), '型号表现拉')).commands.refresh({ providerId: input.providerId, spaceId: input.spaceId })
@@ -692,7 +624,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     if (input.kind === 'endpoint-add') {
       const card = await api.commands.add({ name: input.form.name.trim(), baseUrl: input.form.baseUrl.trim(), thinkingWire: input.form.thinkingWire, spaceId: input.spaceId })
       const secret = input.form.apiKey.trim()
-      // 钥匙进那个端点的池子:有了钥匙后端自己去它的 /models 拉型号。
       if (secret) await (await this.#deps.credentials()).commands.add({ providerId: card.id, secret, spaceId: input.spaceId })
       return card.id
     }
@@ -700,7 +631,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
       return api.commands.update({ id: input.providerId, name: input.name, baseUrl: input.baseUrl, ...(input.thinkingWire === undefined ? {} : { thinkingWire: input.thinkingWire }), spaceId: input.spaceId })
     }
     const credentials = await this.#deps.credentials()
-    // 先删它的钥匙再删端点:反过来的话,端点没了、钥匙还在池子里,这一页上再也看不到它们。
     const keys = (await credentials.queries.list({ spaceId: input.spaceId })).filter((card) => card.kind !== 'secret' && card.providerId === input.providerId)
     for (const key of keys) await credentials.commands.remove({ id: key.id, spaceId: input.spaceId })
     return api.commands.remove({ id: input.providerId, spaceId: input.spaceId })
@@ -729,7 +659,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     })
   }
 
-  /** 只动 flowId 对得上的那一条(别的登录已经顶掉它时这一格不改)。 */
   #patchFlow(providerId: string, flowId: string, patch: Partial<AuthFlowState>): void {
     const flow = this.live.getState().flows[providerId]
     if (!flow || flow.flowId !== flowId) return
@@ -757,10 +686,6 @@ export class NextProviderSettings implements ProviderSettingsBackend {
     else if (signal.phase === 'expired') this.#patchFlow(signal.providerId, signal.flowId, { ended: 'expired', busy: false })
   }
 
-  /**
-   * 档位改完重读目录,直到列出来的型号真的变了(或试满几次):后端换那一家的实例是异步的,`settings.patch` 答回来、
-   * `settings.changed` 推到的那一刻列出来的常常还是旧那一份。
-   */
   async #refetchCatalogUntilChanged(spaceId: string): Promise<void> {
     const query = this.catalog.get(spaceId)
     const before = JSON.stringify(query.get().data?.models.map((model) => `${model.providerId}/${model.id}`) ?? [])

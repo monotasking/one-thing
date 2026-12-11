@@ -13,19 +13,6 @@ import { initialExposeState } from '../expose/transitions'
 import { useNotifyStore } from '../services/notify-store'
 import { NOW, ONETHING_DIR, SESSION_META } from './__fixtures__/sessions'
 
-/**
- * 建会话这条链路的判据 —— 全是纯逻辑,所以这里一台 core 都不起:两个端口都换成
- * 假的,断言的是「打了哪几发、按什么次序、失败之后屏幕上剩下什么」。
- *
- * 钉住的五件事:
- *  1. 建 = `sessions.create`,**不带 name**(默认名归后端)、**带 workspaceId**
- *     (09-01「真切换」批:后端不认识「当前空间」,漏了这一格新会话就静默落进
- *     default,而用户明明站在别的工作区里);
- *  2. 落项目 = 建完再打一发 `updateWorkingDirectory`,而且只在有项目时打;
- *  3. 建完**同步重拉**列表 —— 进会话那一步要拿新会话去夹持焦点序列;
- *  4. `pendingAgentId` 被兑现并清空(agents-source 那条留账的结清);
- *  5. 失败:notify(error) + 形态一格不动。
- */
 
 const NEW_ID = 'created-1'
 
@@ -33,7 +20,6 @@ let create: ReturnType<typeof vi.fn>
 let updateWorkingDirectory: ReturnType<typeof vi.fn>
 let listMeta: ReturnType<typeof vi.fn>
 let updateSessionAgent: ReturnType<typeof vi.fn>
-/** 建成之后线上多出来的那一条 —— 重拉之后列表里才会有它。 */
 let extra: SessionMeta[]
 let focused: number
 
@@ -71,12 +57,6 @@ beforeEach(() => {
   updateSessionAgent = vi.fn(async () => ({ success: true }))
   configureSessionsPort(sessionsPortStub())
   configureAgentsPort(agentsPortStub())
-  /*
-   * ── 「把光标交给输入框」现在是树的一句 `activateScope('composer')`(R2)──
-   * 从前这里登记的是那口单槽接缝(`composer/focus.ts`,本批退役)。改法照旧
-   * **只记账不搬焦点**:在树上真登记一格输入面板,让它的落点是一个数着次数的
-   * 假元素 —— 于是这两条用例问的仍然是同一件事:「那一口被叫了几次」。
-   */
   focusTree.reset()
   const box = document.createElement('input')
   document.body.append(box)
@@ -87,11 +67,9 @@ beforeEach(() => {
   composer.setRoot(box.parentElement)
   useSessionsSource.getState().reset()
   useAgentsSource.getState().reset()
-  // 建会话的编排点末尾会把聊天面开在新会话上(见下方那条用例),所以它也要归零。
   useChatSource.getState().reset()
   useNotifyStore.getState().clear()
   useExposeStore.setState({ ...initialExposeState })
-  // W5-b:「进了哪条会话」落在树上,所以每条用例都从一棵干净的树起步。
   useWorkbenchStore.getState().reset()
 })
 
@@ -101,12 +79,10 @@ afterEach(() => {
   useSessionsSource.getState().reset()
   useAgentsSource.getState().reset()
   useChatSource.getState().reset()
-  // 不还原成 undefined:那会让后面的用例掉回真 platform(见 test/setup.ts)。
   configureSessionsPort(sessionsPortStub())
   configureAgentsPort(agentsPortStub())
 })
 
-/** 线上「建成之后」的样子:列表里多一条,带着刚落下去的工作目录。 */
 function landOnServer(workingDirectory?: string): void {
   extra = [
     {
@@ -125,7 +101,6 @@ describe('sessions-source.create:两发请求,次序即语义', () => {
     const outcome = await useSessionsSource.getState().create(null)
 
     expect(outcome).toEqual({ ok: true, sessionId: NEW_ID })
-    // 名字不带(后端落默认名),归属带上(当前工作区)—— 两件事一条断言。
     expect(create).toHaveBeenCalledWith({ workspaceId: 'default' })
     expect(updateWorkingDirectory).not.toHaveBeenCalled()
   })
@@ -152,8 +127,6 @@ describe('sessions-source.create:两发请求,次序即语义', () => {
 
     expect(listMeta).toHaveBeenCalledTimes(1)
     expect(useSessionsSource.getState().sessions.some((s) => s.id === NEW_ID)).toBe(true)
-    // 归属读的是投影出来的事实(`projectId`),不是一份分好组的表 ——
-    // 09-04 P2 之后 store 里没有 `groups` 那一格了。
     const fresh = useSessionsSource.getState().sessions.find((s) => s.id === NEW_ID)
     expect(fresh?.projectId).toBe(ONETHING_DIR)
   })
@@ -224,12 +197,9 @@ describe('expose.newSession:唯一的建会话入口', () => {
     await useAgentsSource.getState().switchAgent(null, 'reviewer')
 
     await useExposeStore.getState().newSession(ONETHING_DIR)
-    // applyPendingAgent 是**不 await** 的一笔顺手账,让它的微任务跑完再断言。
     await Promise.resolve()
     await Promise.resolve()
 
-    // W5-b:「进了新会话」= 焦点那片会话叶原位绑上了它(`currentSessionId`
-    // 成了树的投影,写者是 `content/session-projection.ts` —— 这只文件不接那条订阅)。
     expect(openSessionIds()).toContain(NEW_ID)
     expect(focused).toBe(1)
     expect(updateSessionAgent).toHaveBeenCalledWith(NEW_ID, 'reviewer')
@@ -241,7 +211,6 @@ describe('expose.newSession:唯一的建会话入口', () => {
 
     await useExposeStore.getState().newSession(null)
 
-    // 失败那一路:占位那一格**换回去**,树上原来那条一格不动(W5-b)。
     expect(useExposeStore.getState().currentSessionId).toBe('os-provider')
     expect(focused).toBe(0)
     const record = useNotifyStore.getState().items.find((r) => r.source === 'session.create')
@@ -263,8 +232,6 @@ describe('expose.newSession:唯一的建会话入口', () => {
 
   it('⌘N 那一条落在**环境会话的项目**下', async () => {
     await useSessionsSource.getState().start()
-    // W5-b 裁定 3:⌘N 继承的是**环境会话**那一格(粘性 —— 焦点落到文件叶不换根),
-    // 与文件树的根、检索的 cwd 读同一格。
     useExposeStore.setState({ envSessionId: 'os-provider' })
     landOnServer(ONETHING_DIR)
 
@@ -280,21 +247,12 @@ describe('expose.newSession:唯一的建会话入口', () => {
     expect(updateWorkingDirectory).not.toHaveBeenCalled()
   })
 
-  /*
-   * 首开草稿态那条路(08-31 用户拍板)要的两件事,都在这里钉住。
-   *
-   * 平时没人在编排点里显式开聊天面 —— ChatStream 有个 effect 盯着「当前会话」,
-   * 换一条它就 open 一次。但那个 effect 要等 React 提交完那一帧才跑,而
-   * 「建完就把这句话发出去」等不了:发送读的是 chat-source 里的当前会话。
-   * 所以编排点自己开一次,并且**回来的那一刻**它已经开好了。
-   */
   it('回来的那一刻:聊天面已经开在这条新会话上,id 也交到了调用方手里', async () => {
     landOnServer()
 
     const sessionId = await useExposeStore.getState().newSession(null)
 
     expect(sessionId).toBe(NEW_ID)
-    // W5-b:那台机器由注册表按会话各持一份,编排点开的是**这一条**那台。
     expect(chatSources.get(NEW_ID)?.getState().sessionId).toBe(NEW_ID)
   })
 

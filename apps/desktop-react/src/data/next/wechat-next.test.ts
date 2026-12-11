@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { fakeFeed, fakeSettings, tick } from './__fixtures__/settings-fakes'
 import { NextWechatBackend } from './wechat-next'
 
-/** 微信详情的新后端那一套(10-26):状态 × 白名单、扫码那张码、登录成了码收起来、写设置那几格。 */
 
 const status = (extra: Partial<WechatStatus> = {}): WechatStatus => ({ enabled: true, loggedIn: false, account: null, polling: false, lastError: null, allowlist: 1, space: 'default', spaceProblem: null, ...extra })
 

@@ -2,17 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMutation } from './mutation'
 import { createQuery, createQueryFamily } from './query'
 
-/**
- * 四律,一律一组,**每组配一个反证**。
- *
- * 反证的形式是**对照组**:同一段剧情跑两遍,一遍走 kernel,一遍走一个刻意
- * 手写的、没有这条性质的小实现。两遍读数不同,才说明断言守的是真东西而不是
- * 在陪跑 —— 一条「refetch 之后 data 还在」的断言,如果换成任何实现都是绿的,
- * 它就什么都没守住。
- *
- * 剧情用可控的 deferred(不是 setTimeout):并发折叠这一条要的正是「两发在
- * 同一时刻都还没落地」,拿计时器去撞那一刻是碰运气。
- */
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -24,7 +13,6 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-/* ══ 律② 重拉期间旧内容保留在屏(keep-previous 是性质)══════════════════ */
 
 describe('律② keep-previous', () => {
   it('refetch 在飞时 data 一直在,phase 停在 ready,inflight 单独说话', async () => {
@@ -42,7 +30,6 @@ describe('律② keep-previous', () => {
     expect(q.get().phase).toBe('ready')
 
     const second = q.refetch()
-    // 这三行就是律②:在飞、旧数据还在、phase 没退回 initial。
     expect(q.get().inflight).toBe(true)
     expect(q.get().data).toEqual(['a'])
     expect(q.get().phase).toBe('ready')
@@ -69,26 +56,24 @@ describe('律② keep-previous', () => {
   })
 
   it('反证:同一段剧情走「重拉先清空」的手写状态机,中途读到的是空', async () => {
-    // 这就是今天壳里那几处手写的形状 —— 一个不分首载/重拉的 status。
     const hand = {
       data: undefined as string[] | undefined,
       status: 'idle' as 'idle' | 'loading' | 'ready',
       async load(value: string[]) {
         this.status = 'loading'
-        this.data = undefined // ← 病灶:重拉清空
+        this.data = undefined
         this.data = await Promise.resolve(value)
         this.status = 'ready'
       },
     }
     await hand.load(['a'])
     const during = hand.load(['a', 'b'])
-    expect(hand.data).toBeUndefined() // 屏幕在这一刻是空的 = 用户看见的「闪」
-    expect(hand.status).toBe('loading') // 而且骨架的判据也塌了
+    expect(hand.data).toBeUndefined()
+    expect(hand.status).toBe('loading')
     await during
   })
 })
 
-/* ══ 律① 写就地更新,失败回滚(乐观 / 回滚 / 对账三分家)═══════════════ */
 
 describe('律① 乐观与回滚', () => {
   it('乐观补丁立刻上屏;失败回滚回补丁之前,并交出后端原话', async () => {
@@ -106,12 +91,11 @@ describe('律① 乐观与回滚', () => {
     })
 
     const running = m.run('b')
-    // 上屏零延迟:还没 await 呢,屏幕已经是写完的样子。
     expect(q.get().data).toEqual(['a', 'b'])
     expect(m.isPending('b')).toBe(true)
 
     await running
-    expect(q.get().data).toEqual(['a']) // 回滚:后端没认下的牌不留在屏幕上
+    expect(q.get().data).toEqual(['a'])
     expect(seen).toEqual(['存不进去'])
     expect(m.get().error).toBe('存不进去')
     expect(m.isPending('b')).toBe(false)
@@ -124,7 +108,6 @@ describe('律① 乐观与回滚', () => {
     const first = q.ensure()
     gates[0].resolve(['a'])
     await first
-    // 有订阅者,invalidate 才会补拉 —— 没人看的面不该偷偷发请求。
     q.subscribe(() => undefined)
 
     const m = createMutation<string, void>('t.settle.write', {
@@ -134,7 +117,6 @@ describe('律① 乐观与回滚', () => {
     })
 
     await m.run('b')
-    // 对账那一发还在飞:屏幕仍是乐观值,phase 一刻都没退回骨架。
     expect(q.get().inflight).toBe(true)
     expect(q.get().data).toEqual(['a', 'b'])
     expect(q.get().phase).toBe('ready')
@@ -147,21 +129,18 @@ describe('律① 乐观与回滚', () => {
 
   it('反证:回滚不是 kernel 给的时,手抄的那一份会漏 —— 屏幕留着假牌', async () => {
     const board = { rows: ['a'] }
-    // 「乐观在这里写、回滚在那里抄」是今天写口的普遍形状。抄漏一格就留假牌。
     async function handWritten(id: string) {
       board.rows = [...board.rows, id]
       try {
         throw new Error('存不进去')
       } catch {
-        // ← 这里本该把 rows 退回去。抄的时候漏了,而且没人看得出来。
       }
     }
     await handWritten('b')
-    expect(board.rows).toEqual(['a', 'b']) // 后端没认下,屏幕上却有
+    expect(board.rows).toEqual(['a', 'b'])
   })
 })
 
-/* ══ 并发折叠(同 key 复用在飞的那一发)══════════════════════════════════ */
 
 describe('并发折叠', () => {
   it('同一格同时只有一发:三个消费者共用在飞的那一发', async () => {
@@ -232,7 +211,6 @@ describe('并发折叠', () => {
   })
 })
 
-/* ══ 律④ 快照身份稳定 ═══════════════════════════════════════════════════ */
 
 describe('律④ 身份稳定', () => {
   it('读数没变就是同一个快照对象', async () => {
@@ -243,7 +221,6 @@ describe('律④ 身份稳定', () => {
 
   it('答案逐字相同的一次重拉:data 不换引用,dataRev 不动,时刻照样前进', async () => {
     const rows = ['a', 'b']
-    // equals 一给,「答案没变」就是可判定的事实 —— 于是行组件不必重渲。
     const q = createQuery<string[]>('t.id2', async () => [...rows], {
       equals: (a, b) => a.length === b.length && a.every((item, i) => item === b[i]),
     })
@@ -253,10 +230,10 @@ describe('律④ 身份稳定', () => {
     await q.refetch()
     const second = q.get()
 
-    expect(second.data).toBe(first.data) // 同一个数组 —— key 不漂,行不重挂
+    expect(second.data).toBe(first.data)
     expect(second.dataRev).toBe(first.dataRev)
     expect(second.updatedAt).toBeGreaterThanOrEqual(first.updatedAt)
-    expect(second).not.toBe(first) // 但快照本身变了(时刻前进了),如实说
+    expect(second).not.toBe(first)
   })
 
   it('答案真的变了:dataRev 前进一格', async () => {
@@ -275,11 +252,10 @@ describe('律④ 身份稳定', () => {
     const load = async () => ['a', 'b']
     const first = await load()
     const second = await load()
-    expect(second).not.toBe(first) // 同样的内容,不同的身份
+    expect(second).not.toBe(first)
   })
 })
 
-/* ══ 顺带钉死的几条形状 ═════════════════════════════════════════════════ */
 
 describe('ensure / invalidate 的边界', () => {
   it('ensure 问过一次就不再问;refetch 每次都问', async () => {
@@ -308,7 +284,7 @@ describe('ensure / invalidate 的边界', () => {
     await q.ensure()
     q.invalidate()
     expect(fetcher).toHaveBeenCalledTimes(1)
-    await q.ensure() // 脏了,所以这一次真的问
+    await q.ensure()
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
@@ -320,7 +296,7 @@ describe('ensure / invalidate 的边界', () => {
     q.subscribe(() => undefined)
     const first = q.refetch()
     answer = 'new'
-    q.invalidate() // 外部在这一刻改了数据
+    q.invalidate()
     release()
     await first
     await Promise.resolve()
@@ -341,7 +317,6 @@ describe('ensure / invalidate 的边界', () => {
   })
 })
 
-/* ══ 一族的两口:drop(键指的东西没了)与 subscribe(整族)══════════════ */
 
 describe('QueryFamily.drop —— 与 invalidate 是两件事', () => {
   it('丢格 = 那个键从家里消失,再问就是一次真的首载', async () => {
@@ -356,11 +331,6 @@ describe('QueryFamily.drop —— 与 invalidate 是两件事', () => {
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
-  /**
-   * **反证(对照组)**:同一段剧情换成 `invalidate`,读数当场不同 ——
-   * 有人订着的那一格会**后台补拉一发**(问的还是那个已经不存在的东西),
-   * 而且格还留在家里。这两行读数说明 `drop` 守的是真东西,不是 `invalidate` 的别名。
-   */
   it('反证:换成 invalidate,格还在、而且当场多发一发', async () => {
     const fetcher = vi.fn(async () => ['a'])
     const fam = createQueryFamily<string[]>('t.drop-vs-inv', fetcher)
@@ -369,12 +339,12 @@ describe('QueryFamily.drop —— 与 invalidate 是两件事', () => {
 
     fam.invalidate('x')
     await Promise.resolve()
-    expect(fetcher).toHaveBeenCalledTimes(2) // 补拉了
-    expect(fam.keys()).toEqual(['x']) // 格还在
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fam.keys()).toEqual(['x'])
 
     fam.drop('x')
     await Promise.resolve()
-    expect(fetcher).toHaveBeenCalledTimes(2) // drop 不发请求
+    expect(fetcher).toHaveBeenCalledTimes(2)
     expect(fam.keys()).toEqual([])
   })
 
@@ -411,20 +381,15 @@ describe('QueryFamily.subscribe —— 订整族', () => {
     const off = fam.subscribe(() => {
       heard += 1
     })
-    await fam.get('later').ensure() // 订的时候这一格还不存在
+    await fam.get('later').ensure()
     expect(heard).toBeGreaterThan(0)
 
     const before = heard
     off()
     await fam.get('other').ensure()
-    expect(heard).toBe(before) // 退订之后一声都不再喊
+    expect(heard).toBe(before)
   })
 
-  /**
-   * **反证**:整族订阅**不能**顺手把每一格算成「有人在看」。
-   * 若家长是靠 `entry.subscribe()` 实现的,`listeners.size > 0` 会恒真,
-   * 于是「没人看就只标脏」那一档当场消失 —— 这一条读的正是那个读数。
-   */
   it('反证:只订整族不算「有人在看」,invalidate 仍然只标脏', async () => {
     const fetcher = vi.fn(async () => ['a'])
     const fam = createQueryFamily<string[]>('t.fam-sub-quiet', fetcher)
@@ -433,9 +398,9 @@ describe('QueryFamily.subscribe —— 订整族', () => {
 
     fam.invalidate('x')
     await Promise.resolve()
-    expect(fetcher).toHaveBeenCalledTimes(1) // 没有偷偷补拉
+    expect(fetcher).toHaveBeenCalledTimes(1)
     await fam.get('x').ensure()
-    expect(fetcher).toHaveBeenCalledTimes(2) // 但确实脏了
+    expect(fetcher).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -491,16 +456,7 @@ describe('mutation 的忙态是逐格的', () => {
   })
 })
 
-/* ══ 撤回:同一格上后一发发车时,前一发的信号被拉 ════════════════════════ */
 
-/**
- * 09-07 事故第四条修的 kernel 一半:一发取数被顶掉之后,它可能正让后端去扫一整棵
- * 目录树(真机上那是两条 462% CPU 的 `rg`)。kernel 说不出「该等多久」,但它说得出
- * **「这一发的答案已经没人要了」** —— 那就是 `FetchContext.signal`。
- *
- * 三条边界一起钉:①律①②③ 一格不变(在飞的那一发照旧跑完、答案照旧落地);
- * ②被顶掉的那一发**不留 error**;③`reset()` 也拉。
- */
 describe('FetchContext.signal(撤回)', () => {
   it('同格连发两次:第一发的 signal 被 abort,第二发的没有', async () => {
     const gates = [deferred<string[]>(), deferred<string[]>()]
@@ -512,12 +468,7 @@ describe('FetchContext.signal(撤回)', () => {
     })
 
     const soft = q.ensure()
-    // 「刷新」= 第二发真的发车(这是今天唯一一种不被折叠的连发)。
     const hard = q.refetch()
-    /*
-     * 反证:把 `start` 里那句 `running.abort.abort(SUPERSEDED)` 注掉 →
-     * 这一条当场红(第一发的信号一直是 false),而真机上那两条 rg 就是这么活下来的。
-     */
     expect(signals[0].aborted).toBe(true)
 
     gates[0].resolve(['old'])
@@ -527,7 +478,6 @@ describe('FetchContext.signal(撤回)', () => {
 
     expect(signals).toHaveLength(2)
     expect(signals[1].aborted).toBe(false)
-    // 律②③ 一格不变:两发都跑完,后一发的答案落地。
     expect(q.get().data).toEqual(['new'])
     expect(q.get().error).toBeUndefined()
   })
@@ -540,7 +490,6 @@ describe('FetchContext.signal(撤回)', () => {
       try {
         return await gates[at].promise
       } catch (error) {
-        // 认信号的 fetcher 在被撤回时抛的就是这一句。
         if (ctx.signal?.aborted) throw new Error('aborted')
         throw error
       }

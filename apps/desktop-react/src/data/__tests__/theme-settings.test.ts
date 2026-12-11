@@ -25,12 +25,6 @@ vi.mock('../../theme/theme-source', async () => {
 })
 const { refreshThemeFromSettings } = await import('../../theme/theme-source')
 
-/**
- * 设置页「主题」那一节的数据层。
- *
- * 两半分开量:纯函数那一半(投影 / 过滤 / 三只合并)不碰端口;三条写路那一半
- * 用假端口,量的是「写回去的整份里**只动了那一格**」与「写完手动重判了一次主题」。
- */
 
 const THEMES: ThemeMeta[] = [
   { id: 'flexoki', name: 'Flexoki', type: 'full', source: 'builtin', colorScheme: 'both' },
@@ -38,7 +32,6 @@ const THEMES: ThemeMeta[] = [
   { id: 'midnight', name: 'Midnight', type: 'full', source: 'user', colorScheme: 'dark' },
 ]
 
-/** 一份够用的整份设置。别的字段是**故意放进来的**:写路不许碰它们。 */
 function settings(over: Partial<AppSettings> = {}): AppSettings {
   return {
     ai: { temperature: 0.7 } as AppSettings['ai'],
@@ -94,7 +87,6 @@ describe('按明暗过滤', () => {
   it('**当前 id 不在过滤结果里 → 补进末尾**(否则选择器找不到当前项画成空白)', () => {
     const rows = themesFor(THEMES, 'light', 'midnight')
     expect(rows.map((r) => r.id)).toEqual(['flexoki', 'daylight', 'midnight'])
-    // 名册里没有它的显示名,所以名字就是 id 本身 —— 编一个更糟。
     expect(rows[2]!.name).toBe('midnight')
   })
 
@@ -179,10 +171,6 @@ describe('三条写路', () => {
     expect(themeSettingsQuery.get().data?.mode).toBe('system')
   })
 
-  /*
-   * kernel 的 `ensure()` **不抛**:它把后端那句原话记进 `error` 并**留住上一份**
-   * (律②)。所以这一条量的是「错话上来了、而且屏幕上没被编出一份假数据」。
-   */
   it('设置读不到:错话原样记下,`data` 不被编出来', async () => {
     installPort({ readSettings: async () => ({ success: false, error: '后端说不行' }) })
     await themeSettingsQuery.ensure()
@@ -214,7 +202,6 @@ describe('三条写路', () => {
   })
 
   it('**底本是当场读的那一份**,不是屏幕上缓存的那一份', async () => {
-    // 先灌一份屏幕缓存(旧),再让端口交出一份「别人刚改过」的新设置。
     await themeSettingsQuery.ensure()
     const fresh = settings({ theme: 'light', browser: { cdp: { enabled: true, port: 9333 } } as AppSettings['browser'] })
     installPort({
@@ -225,15 +212,9 @@ describe('三条写路', () => {
       },
     })
     await setDarkThemeMutation.run('flexoki')
-    // 别人刚开的那一格调试口没有被抹掉 —— 那正是「当场读一份新的」要保的东西。
     expect(saved[0]?.browser?.cdp?.enabled).toBe(true)
   })
 
-  /*
-   * mutation 的 `run()` 同样**不抛**(回滚 + `onError` 已经在里面做完了),
-   * 失败答 `undefined`、把原话记进快照。这一条真正要钉的是第二句:
-   * **写不进去就不许重判主题** —— 否则屏幕上的颜色会先按乐观值变一下再弹回来。
-   */
   it('后端拒了:原话记下、答 undefined,而且**一次主题都不重判**', async () => {
     installPort({ saveSettings: async () => ({ success: false, error: '写不动' }) })
     expect(await setThemeModeMutation.run('light')).toBeUndefined()

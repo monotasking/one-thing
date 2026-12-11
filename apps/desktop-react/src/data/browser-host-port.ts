@@ -2,19 +2,6 @@ import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resource
 import type { NativeViewBridge, NativeViewPush, NativeViewRequest } from '../../electron/native-view-protocol'
 import type { BrowserPort, BrowserResourceEvent } from './browser-port'
 
-/**
- * 人用的内置浏览器在新后端下的数据口 —— 主进程那半边经 `host:native-view` 的
- * `view-read` / `view-run` 答。
- *
- * 旧后端下浏览器走 `resources` 域(`browser:` 由主进程以「一扇壳」的身份交给
- * core),于是壳这一侧与 AI 同一条路。新后端没有那套壳侧资源登记,人自己按的
- * 那些钮不该再绕后端一圈:tab 表、开一格、去一个地址本来就只有主进程答得出。
- * AI 那一侧不在这条口上,它要按 U48 ⑤ 单独设计。
- *
- * 这条口只在一件事上替代旧 RPC:**传输形状**照旧是 `BrowserPort` 的三口
- * (read / do / onResourceEvent),所以 `browser-source.ts` 那张表与七只 mutation
- * 一个字都不用改。回执按 `requestId` 对号,事实按 `view-event` 到。
- */
 
 const REQUEST_TIMEOUT_MS = 10_000
 const BROWSER_PREFIX = 'browser:'
@@ -43,7 +30,6 @@ function requestIdOf(counter: { value: number }): string {
   return `view-${counter.value}`
 }
 
-/** `browser:<tabId>` → tabId;命名空间级的保留坐标 → `null`。 */
 function viewIdOf(ref: string): string | null {
   if (!ref.startsWith(BROWSER_PREFIX)) return null
   const path = ref.slice(BROWSER_PREFIX.length)
@@ -55,7 +41,6 @@ function refOf(viewId: string): string {
 }
 
 export interface HostBrowserPort extends BrowserPort {
-  /** 退订主进程推过来的那一支(测试与 HMR 用)。 */
   dispose(): void
 }
 

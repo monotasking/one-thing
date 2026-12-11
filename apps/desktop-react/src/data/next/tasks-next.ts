@@ -7,17 +7,6 @@ import type { TaskCard, TaskDetail, TaskEvent, TaskStatus, TaskStep, TaskStepKin
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * **「任务」面的新后端那一套**(10-26;接缝 `../tasks-backend.ts`)。
- *
- *  · **列表**:`job.list({ spaceId })` 一页(最多 100 条,按最近更新排);状态是 waiting 的那几张再各问一次 `job.get`(只要最近一条
- *    记录)看它在等什么 —— 等你确认的要显眼,卡片上本来不带这一格;
- *  · **在等你确认的**:`job.list({ status: 'waiting' })`(所有工作区)再各问一次,留下等确认的 —— Dock 瓦的点与提醒读它;
- *  · **详情**:`job.get({ jobId, limit: 200 })`,把契约折好的状态摆成「几步 + 过程」(纯函数 `detailOf`,节点按图的先后排);
- *  · **动作**:`pause` / `resume` / `cancel` / `confirm`,按任务 id 记忙;成了先把答回来的卡片就地换进列表(不清屏),再后台对账;
- *  · **推送**:全局流的 `job` 帧(某个任务的账本又记了一条)→ 攒 50ms 一并对账:那几个任务的详情、所有列表、在等你确认的那一格;
- *    流重新接上那一拍 → 全部对账。第一次取数时才订,`close()` 退订、掐掉攒着的那一拍。
- */
 
 export type NextTasksFeed = Pick<NextStream, 'onJob' | 'onReady'>
 
@@ -50,7 +39,6 @@ export function stepKindOf(node: WorkflowNode): TaskStepKind {
   }
 }
 
-/** 图的节点按先后排:从 `start` 顺着 `next` 走;走不到的(图里有、链上没有)接在后面。 */
 export function orderedNodes(workflow: Workflow): Array<[string, WorkflowNode]> {
   const out: Array<[string, WorkflowNode]> = []
   const seen = new Set<string>()
@@ -65,7 +53,6 @@ export function orderedNodes(workflow: Workflow): Array<[string, WorkflowNode]> 
   return out
 }
 
-/** 一步的产出写成给人看的文字:字符串原样;几条分支的结果一条一段;别的按 JSON。没有为 null。 */
 export function outputText(value: unknown): string | null {
   if (value === undefined || value === null) return null
   if (typeof value === 'string') return value
@@ -101,7 +88,6 @@ const ENDED_EVENT: Record<'completed' | 'failed' | 'cancelled' | 'interrupted', 
   interrupted: 'stepInterrupted',
 }
 
-/** 账本记录 → 过程(按 seq 升序);第几步按图的先后数。 */
 export function eventsOf(records: readonly SealedJobRecord[], order: ReadonlyMap<string, number>): TaskEvent[] {
   const stepOf = (nodeId: string): number | null => order.get(nodeId) ?? null
   const events: TaskEvent[] = []
@@ -140,7 +126,6 @@ export function eventsOf(records: readonly SealedJobRecord[], order: ReadonlyMap
   return events
 }
 
-/** 契约折好的状态 + 最近的记录 → 详情。 */
 export function detailOf(job: JobState, records: readonly SealedJobRecord[]): TaskDetail {
   const nodes = job.workflow ? orderedNodes(job.workflow) : []
   const order = new Map(nodes.map(([id], index) => [id, index + 1] as const))
@@ -235,7 +220,6 @@ export class NextTasksBackend implements TasksBackend {
     return this.#details.get(jobId)
   }
 
-  /** 动作答回来的卡片就地换进列表与详情(等的是什么由对账补上)。 */
   #placeCard(card: JobCard): void {
     const next = cardOf(card, null)
     for (const key of this.#lists.keys()) {

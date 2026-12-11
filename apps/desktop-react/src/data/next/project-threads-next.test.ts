@@ -4,10 +4,6 @@ import type { ThreadsContract } from '@onething/contract/threads'
 import { describe, expect, it, vi } from 'vitest'
 import { NextProjectThreads } from './project-threads-next'
 
-/**
- * 项目线程的写路(10-25 方案一抽屉里「标为完成」「重新打开」):一条 `threads.setStatus`,成功答 `{ ok: true }`,
- * 失败不抛、交回后端的错误码与原话(连不上之类没有码的是 `null`)。
- */
 
 function clientWith(setStatus: (input: unknown) => Promise<unknown>) {
   return async () => ({ commands: { setStatus }, queries: {} }) as unknown as ContractClient<ThreadsContract>

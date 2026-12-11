@@ -12,13 +12,6 @@ import { failureText, NextFilesBackend, treeEntryOf, underHome, type NextFilesFe
 import { connectNext, resetNextConnection } from './next-connection'
 import { nextStream, type NextReadyListener, type NextSignalListener } from './next-stream'
 
-/**
- * 「目录」瓦接新后端(S4-d):契约 `workspace` 的文件树那几条摆成文件面的旧形。组件一个字不改。
- *
- * 反证(拆掉即红,10-25 逐条试过):符号链接按 `kind` 原样认成目录 →「链接按文件画」红;错误码不放在原话前头 →
- * 「归档」那条红;订阅不按路径合一份 →「同一条路径只订一份」红;答了不叫一次 `onChange` →「订上之后补读一次」红;
- * 流重连不重订 / 不退旧 id →「接上之后重订」红;最后一个退订不 `unwatchDir` →「没人看了就退」红。
- */
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -26,7 +19,6 @@ function dirEntry(name: string, patch: Partial<WorkspaceDirEntry> = {}): Workspa
   return { name, path: `/w/${name}`, kind: 'file', linkTarget: null, bytes: 3, modifiedMs: 10, ...patch }
 }
 
-/** 一台假的新后端:workspace 的那几条,每一发都记下来;答什么由 `state` 定。 */
 function fakeWorkspace() {
   let nextId = 0
   const state = {

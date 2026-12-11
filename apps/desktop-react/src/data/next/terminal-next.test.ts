@@ -9,18 +9,6 @@ import { resetTerminalPort, terminalPort } from '../terminal-port'
 import type { NextReadyListener, NextSignalListener } from './next-stream'
 import { NextTerminalPort, terminalInfoOf, type NextTerminalFeed } from './terminal-next'
 
-/**
- * 终端接新后端(S4-d):契约 `terminal` 摆成壳的 `TerminalPort`;输出按 `seq` 交,断线重连后按自己的序号 `replay` 补齐,
- * 补回来之前到的帧攒着、排在补回来的那几批后面;组件(`TerminalSession`)一个字不改。
- *
- * 反证纪律(拆掉即红,10-25 逐条试过):
- *  · 拆掉 `onReady` 里的 `#catchUpAll` → 「流重连」「断线期间退出了」「dropped」「组件不改」四条红(终端闲着时断线期间那几批
- *    永远不上屏 —— 只有又来一帧跳号才补得回来);
- *  · 拆掉 `#take` 里「有回放在飞就攒着」那一支 → 「接收方写完之前」「流重连」两条红(紧接着账上序号的那一帧抢在回放前面、
- *    回放回来又交一遍);
- *  · 拆掉 `#queue` 里的 `afterReceiver` 等待 → 「接收方写完之前」那一条红;
- *  · 拆掉 `#take` 里 `seq <= delivered` 那一句 → 「接收方写完之前」「流重连」两条红(重的交了第二次)。
- */
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -44,13 +32,11 @@ function coded(code: string, message = code): Error {
   return Object.assign(new Error(message), { code })
 }
 
-/** 一台假的新后端:终端的行、每一格吐过的输出(回放环)、可以拦住回放的闸,以及每一发调用。 */
 function fakeBackend(initial: Terminal[] = []) {
   const state = {
     rows: [...initial],
     output: new Map<string, TerminalChunk[]>(),
     dropped: new Map<string, { fromSeq: number; toSeq: number }>(),
-    /** 回放在被叫到的那一刻拍快照,然后等这道闸(null = 当场答)。 */
     gate: null as Promise<void> | null,
   }
   const calls = {
@@ -117,7 +103,6 @@ function fakeBackend(initial: Terminal[] = []) {
       },
     },
   } as unknown as ContractClient<TerminalContract>
-  /** 拦住接下来的回放;交回放行。 */
   const holdReplays = () => {
     let release = () => {}
     state.gate = new Promise<void>((resolve) => {
@@ -131,7 +116,6 @@ function fakeBackend(initial: Terminal[] = []) {
   return { state, calls, client, holdReplays }
 }
 
-/** 一条假的全局流:按名字分发信号,`reconnect()` = 又接上了一次。 */
 function fakeStream() {
   const signals = new Map<string, Set<NextSignalListener>>()
   const readies = new Set<NextReadyListener>()
@@ -163,7 +147,6 @@ function fakeStream() {
   }
 }
 
-/** 一套:假后端 + 假流 + 端口;接收方写完那一拍由测试手动放(`flushReceiver`)。 */
 function setup(initial: Terminal[] = [row('t1')]) {
   const backend = fakeBackend(initial)
   const stream = fakeStream()
@@ -174,7 +157,6 @@ function setup(initial: Terminal[] = [row('t1')]) {
     connected: async () => undefined,
     afterReceiver: (run) => void receivers.push(run),
   })
-  /** 后端吐一批(记进回放环);`live` 时同时经流推出去 —— 断线时不推。 */
   const produce = (terminalId: string, text: string, live = true) => {
     const chunks = backend.state.output.get(terminalId) ?? []
     const chunk = { seq: (chunks.at(-1)?.seq ?? 0) + 1, text }
@@ -284,7 +266,6 @@ describe('序号与补齐', () => {
     produce('t1', 'a', false)
     const answer = await port.attach('t1')
     expect(answer.lastSeq).toBe(1)
-    // 实例的续体可能晚好几个微任务才写回放(真壳里经 `registry.lazyPort` 转一手):这期间到的帧照样不许抢先。
     for (let i = 0; i < 8; i += 1) await Promise.resolve()
     produce('t1', 'b')
     stream.emit('terminal.output', { terminalId: 't1', seq: 1, text: 'a' })
@@ -300,14 +281,12 @@ describe('序号与补齐', () => {
     await port.attach('t1')
     await flushReceiver()
     produce('t1', 'b')
-    // 断线期间吐的两批,流上没有。
     produce('t1', 'c', false)
     produce('t1', 'd', false)
     const release = backend.holdReplays()
     stream.reconnect()
     await tick()
     expect(backend.calls.replay.at(-1)).toEqual({ terminalId: 't1', afterSeq: 2 })
-    // 补齐在飞时:一帧紧接着账上序号的(回放里也有它)、一帧更新的、一帧重的。
     stream.emit('terminal.output', { terminalId: 't1', seq: 3, text: 'c' })
     produce('t1', 'e')
     stream.emit('terminal.output', { terminalId: 't1', seq: 4, text: 'd' })
@@ -384,7 +363,6 @@ describe('序号与补齐', () => {
     expect(stream.listenerCount()).toBe(4)
     offExit()
     expect(stream.listenerCount()).toBe(0)
-    // 账清了:再订上之后断线重连不为它补(没人 attach 过)。
     port.onData((fact) => data.push(fact))
     produce('t1', 'a', false)
     const before = backend.calls.replay.length
@@ -395,7 +373,6 @@ describe('序号与补齐', () => {
 })
 
 describe('组件不改:真 TerminalSession 接在新实现上', () => {
-  /** 一张记事本屏幕:只记写了什么。 */
   function memoScreen() {
     const written: string[] = []
     const screen: TerminalScreen = {
@@ -444,14 +421,12 @@ describe('组件不改:真 TerminalSession 接在新实现上', () => {
     produce('hi\r\n')
     await tick()
     produce('$ ')
-    // 第一次断线:断线期间吐了两批,接上之后终端闲着(没有新帧来跳号)—— 只有重连那一拍的补齐能把它们带回来。
     produce('cut-1\r\n', false)
     produce('cut-2\r\n', false)
     stream.reconnect()
     await tick()
     await tick()
     expect(written.join('')).toBe((backend.state.output.get('t1') ?? []).map((chunk) => chunk.text).join(''))
-    // 第二次断线:补齐在飞时又到一帧,排在补回来的那一批后面。
     produce('cut-3\r\n', false)
     release = backend.holdReplays()
     stream.reconnect()

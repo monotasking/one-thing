@@ -11,14 +11,6 @@ import { NextEnvironments, type NextStreamFeed } from './environment-next'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
 import { NextPermissionMode, permissionModeOf, settleNewSessionPermission, useDraftPermissionMode } from './permission-mode-next'
 
-/**
- * 权限药丸接新后端(10-26):读会话环境里的 `yolo`(线程读的是项目的、只能看)、草稿态读设置 `permissions.defaultYolo`
- * 或切过的那一档、切走 `session.setYolo`(乐观先翻、败了回滚 + 通知)、建会话时兑现草稿态切过的那一档。
- *
- * 反证(拆掉即红,10-26 逐条试过):`permissionModeOf` 线程不看 `parentSessionId` →「线程」那条红;乐观不连带线程 →
- * 「项目切了线程跟着翻」红;`environment-next` 不认 `session/yolo-changed` →「别处切了」红;草稿药丸下场不清 →
- * 「最后一颗下场作废」红;`settleNewSessionPermission` 不发 setYolo →「兑现」红。
- */
 
 afterEach(() => {
   cleanup()
@@ -26,7 +18,6 @@ afterEach(() => {
   useDraftPermissionMode.setState({ direct: null })
 })
 
-/** 一台假的新后端:会话环境与 setYolo(项目 p 有两个线程 t1 / t2,c 是普通会话)。 */
 function fakeSession() {
   const yolo = new Map<string, boolean>([['p', false], ['c', false]])
   const parents = new Map<string, string>([['t1', 'p'], ['t2', 'p']])
@@ -57,7 +48,6 @@ function fakeSession() {
   return { yolo, calls, state, session }
 }
 
-/** 一条假的全局流:记录、信号、`ready` 由测试推。 */
 function fakeFeed() {
   const records = new Set<NextRecordListener>()
   const signals = new Map<string, Set<NextSignalListener>>()

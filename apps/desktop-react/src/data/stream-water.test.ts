@@ -2,13 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { StreamWater } from './stream-water'
 import type { StreamDeltaStamp } from '@shared/events/index.js'
 
-/**
- * 水位表(R2)。要证的只有三件事,每件对着一条审查记录:
- *
- *  · **只存连续前缀**(条 3):偏移恰等于水位才收 —— 带洞的字符串比没有更坏;
- *  · **懒拼 + 记忆**(条 5):十万字的段每帧天真拼接是 O(n²);
- *  · **清格不改结果**(第六不变式):账本追平才退役,所以打包行那一帧零像素变化。
- */
 
 const stamp = (over: Partial<StreamDeltaStamp> = {}): StreamDeltaStamp => ({
   messageId: 'a1', runId: 'r1', requestIndex: 1, partIndex: 0, kind: 'text', charOffset: 0, gen: 0, ...over,
@@ -78,7 +71,6 @@ describe('懒拼 + 记忆(审查条 5)', () => {
     const once = water.parts('a1')[0].text()
     const twice = water.parts('a1')[0].text()
     expect(twice).toBe(once)
-    // 引用相同 —— 拼过一次就记住了,不是每次现拼出一个长得一样的新串。
     expect(Object.is(once, twice)).toBe(true)
   })
 
@@ -107,9 +99,9 @@ describe('清格(第六不变式的落点)', () => {
   it('账本追平了才退役', () => {
     const water = new StreamWater()
     water.feed(stamp({ charOffset: 0 }), '好的')
-    water.settle('a1', new Map([[0, 1]])) // 账本只画得出 1 个字 —— 还不够
+    water.settle('a1', new Map([[0, 1]]))
     expect(textOf(water, 'a1')).toBe('好的')
-    water.settle('a1', new Map([[0, 2]])) // 追平了
+    water.settle('a1', new Map([[0, 2]]))
     expect(water.parts('a1')).toHaveLength(0)
   })
 
@@ -135,23 +127,11 @@ describe('清格(第六不变式的落点)', () => {
   })
 })
 
-/**
- * **前缀定律的对账**(09-02,第 2 条不变式的岗哨)。
- *
- * 定律说:对每个 (消息, part),活流与账本装下的是**同一字符串的两个前缀**。
- * 它是「同一截只画一次」「只长不缩」的地基,而地基本身从前没有任何人验过 ——
- * 上游一旦破坏它,屏幕会安静地画一份拼错的正文。
- *
- * 验在**清格**那一刻(打包行到达,≤2s 一次),不是每帧:定律的地基是账本,而账本
- * 只在那一刻长。对不上就当场退役那一格(退回纯账本投影 = 诚实的那一份)+ 计一笔,
- * **永不抛**(审查条 13)。
- */
 describe('前缀定律对账(审查条 13 的自愈 + 计数)', () => {
   it('对得上:照旧只按长度清格,一格都不误伤', () => {
     const water = new StreamWater()
     water.feed(stamp(), '先说结论:')
     water.feed(stamp({ charOffset: 5 }), '通的。')
-    // 账本此刻画得出 5 个字,是水位那 8 个字的前缀 —— 合法,而且没追平,不清。
     const result = water.settle('a1', new Map([[0, 5]]), () => '先说结论:')
     expect(result.diverged).toBe(0)
     expect(textOf(water, 'a1')).toBe('先说结论:通的。')
@@ -173,7 +153,6 @@ describe('前缀定律对账(审查条 13 的自愈 + 计数)', () => {
       const result = water.settle('a1', new Map([[0, 3]]), () => '账本那边说的是另一句')
       expect(result.diverged).toBe(1)
     }).not.toThrow()
-    // 退回纯账本投影 —— 留着它才是继续说谎。
     expect(textOf(water, 'a1')).toBeUndefined()
     expect(water.divergenceCount).toBe(1)
   })
@@ -189,15 +168,12 @@ describe('前缀定律对账(审查条 13 的自愈 + 计数)', () => {
   it('账本比水位短也验:短的那条当前缀比', () => {
     const water = new StreamWater()
     water.feed(stamp(), '同一句话的前半截还有后半截')
-    // 账本只画得出前 5 个字,而那 5 个字与水位对得上 —— 合法。
     expect(water.settle('a1', new Map([[0, 5]]), () => '同一句话的').diverged).toBe(0)
-    // 换成对不上的 5 个字 —— 当场违法。
     expect(water.settle('a1', new Map([[0, 5]]), () => '另外一句话').diverged).toBe(1)
   })
 })
 
 
-/* ── C2-b:工具进度活流 ─────────────────────────────────────────────────── */
 
 describe('进度那张表(C2-b)', () => {
   it('快照:后一条整条替换前一条,version 每条都推(下游 memo 认的就是它)', () => {
@@ -221,7 +197,6 @@ describe('进度那张表(C2-b)', () => {
     const water = new StreamWater()
     water.feedToolProgress('a1', 'c1', { outputTail: 'x' })
     const before = water.version('a1')
-    // 账本认领了所有调用:tools 空、parts 空,但进度还在 → 这条消息留着。
     water.settleTools('a1', new Set(['c1']))
     water.feedToolProgress('a1', 'c1', { outputTail: 'y' })
     expect(water.version('a1')).toBeGreaterThan(before)

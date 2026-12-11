@@ -3,11 +3,6 @@ import type { StreamFrame } from '@onething/contract/contract-define'
 import { describe, expect, it } from 'vitest'
 import { NextStream, type NextStreamStatus } from './next-stream'
 
-/**
- * `NextStream`(S4-b 笔 2):一条全局流,记录按会话、信号按名字分发,`ready` 那一拍叫醒等着的人,
- * 断了退避重连。传输是真 `Transport`(client-next 的那一只),只把 fetch 换成假的:每打一次
- * `/api/stream` 交出下一条由测试推帧的 SSE 应答体。
- */
 
 interface FakeStreamBody {
   push(frame: StreamFrame): void
@@ -34,7 +29,6 @@ function fakeServer(token = 't') {
       try {
         controller.error(new DOMException('aborted', 'AbortError'))
       } catch {
-        // 已经关了。
       }
     })
     bodies.push(body)
@@ -44,7 +38,6 @@ function fakeServer(token = 't') {
   return {
     transport: new Transport({ baseUrl: 'http://127.0.0.1:1', token, fetch }),
     calls: () => calls,
-    /** 第 n 条流(从 0 数);还没打过就等它被打。 */
     body: (n: number): Promise<FakeStreamBody> =>
       bodies[n] ? Promise.resolve(bodies[n]!) : new Promise((resolve) => waiting.push(() => bodies[n] && resolve(bodies[n]!))),
   }
@@ -186,7 +179,6 @@ describe('NextStream', () => {
   })
 
   describe('后端换了地址(笔 4)', () => {
-    /** 两台假后端(新的那台 token 也换了),一只「换地址」的开关;退避永远睡不醒 —— 能醒只可能是换地址叫醒的。 */
     function movingBackend() {
       const before = fakeServer('t')
       const after = fakeServer('t2')
@@ -245,7 +237,6 @@ describe('NextStream', () => {
       try {
         old.push({ kind: 'record', sessionId: 's', record: { seq: 1, time: 1, type: 'x', data: {} } })
       } catch {
-        // 已经被掐掉了。
       }
       fresh.push({ kind: 'ready', pid: 2 })
       fresh.push({ kind: 'record', sessionId: 's', record: { seq: 2, time: 1, type: 'x', data: {} } })

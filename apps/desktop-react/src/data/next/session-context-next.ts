@@ -18,30 +18,6 @@ import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 import { nextToolCatalog, type NextToolCatalog } from './tool-catalog-next'
 
-/**
- * **新后端那一套「这一轮给 AI 带了什么」**(10-26;接缝 `../session-context.ts`,由 `data/backends.ts` 挑)。
- *
- * ── 取数:一格自己的,三格借别人的 ───────────────────────────────────────────
- *  · 自己的(一族 query,键 = 会话 id):`session.environmentSources`(拼好的 system 各段原文与来源、每轮块的 key 与来源)、
- *    `session.budget`(上一次请求每段估多少 token、工具带来源)、`extensions.list`(来源 `ext:<id>` 的名字、它清单里声明的
- *    每段 / 每块叫什么)、`agent.forSession`(对话规则用的是哪一份;这台后端没挂 `agent` 就不问)。四发并行,只有第一发
- *    答不上算失败,其余答不上就缺那一格;
- *  · 借的:每轮块的原文在会话环境里(`environment-next.ts` 全进程那一只,模型药丸、权限药丸读同一份);工具的说明与在不在
- *    工具面上在工具目录里(`tool-catalog-next.ts` 全进程那一只,`@` 抽屉读同一份)。
- *
- * ── 推送标脏(有人在看就后台补拉、不清屏)───────────────────────────────────
- * `session.environment-changed`(说明或现况变了)、账本 `run/end`(一轮收场,预算换成新的那一次)、流断过又接上(整族)。
- * 借的那两格各自的推送由它们自己认。
- *
- * ── 算(纯函数 `sessionContextViewOf`)──────────────────────────────────────
- *  · system 各段:原文与来源照 `environmentSources`;名字 = 来源那只扩展声明的名字,核心的工具用法段叫「工具用法」,都没有就是段 id;
- *    token 按预算里同名那一段;
- *  · 每轮块:原文在环境里;一块估多少 = 它在提醒里那一行的字数 × 上一次请求最后那份现况的「token / 字」;整节一共多少
- *    = 预算里全部现况(历史里每一轮都带着当时那一份,所以它随对话变长);
- *  · 工具:工具面上的每一只(目录还没到就用预算里那几只),按来源分组,核心的组在前;token 按预算里同名那一只;
- *  · 对话历史:预算按角色的几段 + 图片与文件一行;
- *  · 还没发过请求(预算是空的):各块照列,没有数。
- */
 
 type ExtensionRow = Awaited<ReturnType<ContractClient<ExtensionsContract>['queries']['list']>>[number]
 
@@ -55,7 +31,6 @@ export interface NextContextFacts {
 export interface NextSessionContextDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
   readonly extensions: () => Promise<ContractClient<ExtensionsContract>>
-  /** 这台后端没挂 `agent` 契约时答 null(不问)。 */
   readonly agent: () => Promise<ContractClient<AgentContract>> | null
   readonly stream: () => NextStreamFeed
   readonly environments: () => NextEnvironments
@@ -82,7 +57,6 @@ function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0)
 }
 
-/** 事实 → 抽屉里的五块(纯函数,判据见文件头「算」)。 */
 export function sessionContextViewOf(
   facts: NextContextFacts,
   environment: SessionEnvironment | undefined,
@@ -191,7 +165,6 @@ export class NextSessionContext implements SessionContextBackend {
     }
   }
 
-  /** 订上推送(幂等:订过就不再订)。 */
   listen(): void {
     if (this.#offs) return
     const stream = this.deps.stream()
@@ -216,7 +189,6 @@ export class NextSessionContext implements SessionContextBackend {
     ]
   }
 
-  /** 退订、整族归零(热更与测试用)。 */
   close(): void {
     for (const off of this.#offs ?? []) off()
     this.#offs = undefined
@@ -225,7 +197,6 @@ export class NextSessionContext implements SessionContextBackend {
   }
 }
 
-/** 组件侧的读法(hook 写在对象外,由 `context.useContext` 转进来;判据见文件头「取数」)。 */
 function useNextSessionContext(backend: NextSessionContext, sessionId: string, active: boolean): SessionContextRead {
   const t = useT()
   const environments = backend.deps.environments()

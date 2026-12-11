@@ -10,18 +10,6 @@ import { acpSessionStateKey, acpSessionStateQuery } from './acp-session-state-so
 import { notify } from '../services/notify'
 import { t } from '../i18n'
 
-/**
- * **ACP agent 自述的会话选项**(2026-09-24,用户:「ACP 应该是直接用 agent,我们只是
- * 一个会话的映射」「选择模型是切换 cli,没办法切换模型」)。
- *
- * 模型选择器里「ACP › Claude Code」那一行选的是**哪台 agent**;这台 agent 自己用哪个
- * 模型、什么模式、思考几档,是它在自己的会话里列出来的(ACP `configOptions`),
- * onething 不认识其中任何一格 —— 列什么画什么,选中原样交回。这只文件是那一格的
- * 读(按「agent × 会话」一格一份)与写。
- *
- * 草稿态(还没有会话 id)后端不起 agent 进程,答的是这台 agent 上次见过的目录,
- * `live: false`;屏上据此说一句「发出第一条消息后生效」。
- */
 
 export interface AcpOptionsView {
   options: ACPSessionOption[]
@@ -36,7 +24,6 @@ export interface AcpOptionsPort {
 let port: AcpOptionsPort | undefined
 let pending: Promise<AcpOptionsPort> | undefined
 
-/** 测试用:换掉端口实现。传 undefined 恢复真实现。 */
 export function configureAcpOptionsPort(next: AcpOptionsPort | undefined): void {
   port = next
   pending = undefined
@@ -57,7 +44,6 @@ function acpOptionsPort(): Promise<AcpOptionsPort> {
   return pending
 }
 
-/** 一格 = 一台 agent × 一条会话(草稿是空串)。分隔符取一个 id 里不会出现的字。 */
 const SEP = '\u0000'
 
 export function acpOptionsKey(agentId: string, sessionId: string | null | undefined): string {
@@ -85,7 +71,6 @@ export interface SetAcpOptionInput {
   value: string
 }
 
-/** 律③的那一格:忙态长在被改的那一个选项上。 */
 export function acpOptionPendingKey(agentId: string, sessionId: string | null | undefined, optionId: string): string {
   return `${acpOptionsKey(agentId, sessionId)}${SEP}${optionId}`
 }
@@ -94,11 +79,6 @@ export const setAcpOptionMutation: Mutation<SetAcpOptionInput, void> = createMut
   'acp.setSessionOption',
   {
     key: (input) => acpOptionPendingKey(input.agentId, input.sessionId, input.optionId),
-    /*
-     * 乐观换值要换**两格**(A2-c):选项那一格(草稿与冷启动读它)与会话状态那一格(药丸 /
-     * 模式粒 / 右卡在会话开着时读它)。只换一格的话,药丸会在后端那一帧推回来之前说旧名字。
-     * 会话状态那一格**只在已经建过时**换 —— 没人问过的格不为一次乐观写凭空建出来。
-     */
     optimistic: (input) => {
       const withValue = (options: ACPSessionOption[]) =>
         options.map((option) => (option.id === input.optionId ? { ...option, currentValue: input.value } : option))

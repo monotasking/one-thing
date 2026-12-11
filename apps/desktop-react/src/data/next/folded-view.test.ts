@@ -12,12 +12,6 @@ import { formatBytes } from '../../format/quantity'
 import { t } from '../../i18n'
 import { COMPACT_SEAM_ID_PREFIX, foldedView, latestBranchOf, projectFoldedMessage, RESULT_PREVIEW_CHARS, type LivePart, type ToolTail } from './folded-view'
 
-/**
- * `folded-view` 吃契约的 `ledger-v1` 金样(S4-b 笔 2):形对、身份稳。
- *
- * 金样是契约包自己的 `__fixtures__/ledger-v1/*.jsonl`(后端与契约的测试吃同一份),这里用契约的 `foldAll`
- * 折出来再摆 —— 不手抄一份「后端下发的折账」(那才是会漂的第二产地)。
- */
 
 const FIXTURES = path.resolve(__dirname, '../../../../../packages/contract/__fixtures__/ledger-v1')
 
@@ -93,7 +87,6 @@ describe('folded-view:金样的形', () => {
       }
       for (const message of view.messages) {
         expect(typeof message.id).toBe('string')
-        // system 只有压缩折痕那一种(笔 6b)。
         expect(message.role === 'system' ? message.id.startsWith(COMPACT_SEAM_ID_PREFIX) : ['user', 'assistant'].includes(message.role)).toBe(true)
         expect(typeof message.content).toBe('string')
         expect(typeof message.timestamp).toBe('number')
@@ -145,7 +138,6 @@ describe('folded-view:身份稳定', () => {
     const c = foldedView(session, [chunk('echo', 2)])
     expect(c.messages[3]).not.toBe(a.messages[3])
     expect(c.messages[3]?.content).toBe('echo')
-    // 别的消息不受在飞块影响。
     expect(c.messages[0]).toBe(a.messages[0])
     expect(c.messages[1]).toBe(projectFoldedMessage(session.messages[1]!))
   })
@@ -162,7 +154,6 @@ describe('folded-view:身份稳定', () => {
   })
 })
 
-/* ── 笔 6a:工具卡与大内容 ──────────────────────────────────────────────── */
 
 const rec = (seq: number, type: string, data: Record<string, unknown>, time = 5000 + seq) => ({ seq, time, type, data }) as SealedSessionRecord
 const head = (content: unknown = '跑'): SealedSessionRecord[] => [
@@ -317,7 +308,6 @@ describe('folded-view:工具卡(笔 6a)', () => {
   })
 })
 
-/* ── 笔 6b:折痕、通知、插话、排队、失败 ─────────────────────────────────── */
 
 const idsOf = (view: ReturnType<typeof foldedView>) => view.messages.map((m) => m.id)
 const byId = (view: ReturnType<typeof foldedView>, id: string) => view.messages.find((m) => m.id === id)!
@@ -345,7 +335,6 @@ describe('folded-view:压缩折痕(笔 6b)', () => {
       rec(13, 'message/user', { id: 'u3', branchId: 'main', content: '再接着', attachments: [], source: 'user' }),
     )
     const view = foldedView(session)
-    // 第二次的落点(u1)比第一次(r1)靠前,折痕也跟着摆得靠前 —— 位置只认落点,不认落账次序。
     expect(idsOf(view)).toEqual(['u1', `${COMPACT_SEAM_ID_PREFIX}9`, 'r1', `${COMPACT_SEAM_ID_PREFIX}7`, 'u2', 'u3'])
     expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}7`))).toMatchObject({ summary: '第一次', compactedMessageCount: 2, compactedThroughMessageId: 'r1' })
     expect(parseCompactMarker(byId(view, `${COMPACT_SEAM_ID_PREFIX}9`))).toMatchObject({ summary: '第二次(落点靠前)', compactedMessageCount: 1, compactedThroughMessageId: 'u1' })
@@ -360,7 +349,6 @@ describe('folded-view:压缩折痕(笔 6b)', () => {
       rec(7, 'message/user', { id: 'u2', branchId: 'main', content: '第二轮', attachments: [], source: 'user' }),
       rec(8, 'run/start', { runId: 'r2', branchId: 'main', userMessageId: 'u2', origin: { sessionId: 's', messageId: 'u2' }, providerId: 'fake', modelId: 'fake-1', environmentHash: 'e', environment: { blocks: [] } }),
       rec(9, 'part/end', { runId: 'r2', requestIndex: 0, partIndex: 0, kind: 'text', content: '先调一下工具', startedAt: 3, endedAt: 4 }),
-      // 压缩落在这一轮两步之间:旧摆法(按 seq)会把它摆到 r2 下面,而 r2 还在输出。
       rec(10, 'session/compacted', { throughMessageId: 'r1', summary: '前文摘要', by: 'ext:history-compact' }),
       rec(11, 'part/end', { runId: 'r2', requestIndex: 1, partIndex: 0, kind: 'text', content: '接着答', startedAt: 5, endedAt: 6 }),
     ])
@@ -558,7 +546,6 @@ describe('folded-view:排队(笔 6b)', () => {
   it('为它预铸的那一轮还没起:后端的规矩不摆它,屏上照样画,按账本次序跟在最后', () => {
     const session = foldAll('relay', records('origin-queue-notice').filter((r) => r.seq <= 9))
     expect(idsOf(foldedView(session))).toEqual(['m1', 'r1', 'm2'])
-    // 它按自己的 seq 排:那两条通知比它晚,跟在它后面。
     expect(foldedView(session).ledgerNotices.map((n) => [n.id, n.beforeMessageId])).toEqual([['n1', undefined], ['n2', undefined]])
   })
 })
@@ -580,9 +567,7 @@ describe('folded-view:在屏上的那几轮(笔 10,权限卡只画这几轮的)'
   })
 })
 
-/* ── 笔 7:分支 ─────────────────────────────────────────────────────────── */
 
-/** basic-turn 之后对 m1 重试过一次:b1 从 m1 开出去,上面一轮 r2(`done` = 收没收场)。 */
 function retried(done = true) {
   const base = records('basic-turn')
   const extra = [
@@ -607,7 +592,6 @@ describe('folded-view:分支(笔 7)', () => {
     const onB1 = foldedView(session, [], { branchId: 'b1' })
     expect(onB1.messages.map((m) => [m.id, m.content])).toEqual([['m1', '你好'], ['r2', '再答一次']])
     expect(onB1.messages[0]?.branches).toEqual({ index: 1, ids: ['main', 'b1'] })
-    // 回答那一行不挂(只认用户消息处的叉);没分过叉的会话一格都没有。
     expect(onB1.messages[1]?.branches).toBeUndefined()
     expect(foldedView(folded('basic-turn')).messages.some((m) => m.branches !== undefined)).toBe(false)
   })
@@ -629,7 +613,6 @@ describe('folded-view:分支(笔 7)', () => {
     const again = foldedView(session).messages
     expect(again[0]).toBe(first[0])
     expect(again[1]).toBe(first[1])
-    // 回答那一条在两条分支上都不出现在对方那边,但分叉那条用户消息底下那一份(没挂分叉的投影)是同一个。
     expect(foldedView(session, [], { branchId: 'b1' }).messages[0]).toBe(foldedView(session, [], { branchId: 'b1' }).messages[0])
   })
 
@@ -642,9 +625,7 @@ describe('folded-view:分支(笔 7)', () => {
   })
 })
 
-/* ── 10-26:收场通知、改了再发、扩展记录(译文、对比卡)─────────────────────────────── */
 
-/** basic-turn 的那一轮最后一次请求以 `finish` 收场(其余照金样)。 */
 function finishedWith(finish: string, outcome = 'completed') {
   return foldAll('basic', records('basic-turn').map((r) => {
     if (r.type === 'request/response') return { ...r, data: { ...r.data, finish, usage: { inputTokens: 10, outputTokens: 5, reasoningTokens: 5 } } } as SealedSessionRecord
@@ -662,7 +643,6 @@ describe('folded-view:收场通知(10-26)', () => {
   })
 })
 
-/** basic-turn 之后又聊了一轮(m2 → r2),都在根分支上。 */
 function twoTurns() {
   return [
     ...records('basic-turn'),
@@ -673,7 +653,6 @@ function twoTurns() {
   ]
 }
 
-/** 在 `branchId` 上发一句、答一句(改了再发 / 对比开出来的分支上那一轮)。 */
 function turnOn(seq: number, branchId: string, userId: string, runId: string, text: string, source = 'user') {
   return [
     rec(seq, 'message/user', { id: userId, branchId, content: text, attachments: [], source }),

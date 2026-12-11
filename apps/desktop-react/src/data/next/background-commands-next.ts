@@ -9,20 +9,6 @@ import type { NextStreamFeed } from './environment-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 
-/**
- * **新后端那一套后台命令**(10-26;接缝 `../background-commands.ts`,由 `data/backends.ts` 挑)。契约 `background`:
- * `list({sessionId})` 读、`stop({sessionId, number})` 停一条、`clear({sessionId, exitedOnly: true})` 清掉已经退出的。
- *
- * ── 读:一族 query,键 = 会话 id ─────────────────────────────────────────────
- * 谁在看谁 `ensure()`(条的 hook 挂上就确保问过)。后台命令的增减与退出不落会话账本,后端改的是会话环境里那一格
- * (`SessionEnvironment.background`),所以它一变后端就发 `session.environment-changed` —— 收到就标脏那一条(有人在看就
- * 后台补拉、不清屏)。另外三种也标脏:`background.output` 来了一条手里没有的编号(新起的那一条比环境信号先到)、
- * 这条会话的一轮收场(`run/end`,AI 起的命令都在一轮里)、流断过又接上(断线那一段的信号不补,整族标脏)。
- *
- * ── 写 ───────────────────────────────────────────────────────────────────
- *  · 停一条:不乐观(停要等进程真的退出,后端答了再换);成了标脏对账;败了一条通知(后端原话)。
- *  · 清掉已经退出的:乐观先从表里拿掉那几条,再发;败了回滚 + 通知。
- */
 
 export interface NextBackgroundDeps {
   readonly background: () => Promise<ContractClient<BackgroundContract>>
@@ -34,7 +20,6 @@ const DEFAULT_DEPS: NextBackgroundDeps = {
   stream: nextStream,
 }
 
-/** 契约那一行 → 屏幕的形。 */
 export function backgroundRowOf(row: BackgroundCommand): BackgroundCommandRow {
   return {
     number: row.number,
@@ -48,7 +33,6 @@ export function backgroundRowOf(row: BackgroundCommand): BackgroundCommandRow {
   }
 }
 
-/** 信号载荷里的会话 id 与编号(形状不对答 null)。 */
 function outputOf(payload: unknown): { sessionId: string; number: number } | null {
   const value = payload as { sessionId?: unknown; number?: unknown } | null
   return typeof value?.sessionId === 'string' && typeof value.number === 'number' ? { sessionId: value.sessionId, number: value.number } : null
@@ -102,7 +86,6 @@ export class NextBackgroundCommands implements BackgroundCommandsBackend {
     }
   }
 
-  /** 订上推送(幂等:订过就不再订)。 */
   listen(): void {
     if (this.#offs) return
     const stream = this.#deps.stream()
@@ -127,7 +110,6 @@ export class NextBackgroundCommands implements BackgroundCommandsBackend {
     ]
   }
 
-  /** 退订、整族归零(热更与测试用)。 */
   close(): void {
     for (const off of this.#offs ?? []) off()
     this.#offs = undefined

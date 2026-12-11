@@ -2,11 +2,6 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureLocalImagePort, resetLocalImageCacheForTest, useLocalImage } from './local-image'
 
-/**
- * **旧后端那条读图的路**(2026-11-27):`files` 域只读文本,`markdown.resolveAsset`
- * 是旧后端唯一能把一张本机图变成 data URL 的口子。这里证的是「真后端、没配测试
- * 端口」时它被叫到,以及它说不行时落 unavailable(组件退回 `file://`)。
- */
 
 const resolveAsset = vi.hoisted(() =>
   vi.fn(async (input: { documentPath: string; rawTarget: string }) => {
@@ -22,7 +17,6 @@ vi.mock('../platform/connection', () => ({
 beforeEach(() => {
   resetLocalImageCacheForTest()
   resolveAsset.mockClear()
-  // `undefined` = 用真后端(测试里是旧后端:`filesBackend().pictureSource` 缺席)。
   configureLocalImagePort(undefined)
 })
 

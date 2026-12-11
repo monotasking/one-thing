@@ -4,14 +4,6 @@ import type { SealedSessionRecord } from '@onething/contract/session-records'
 import type { ProjectedCompare, ProjectedCompareEntry, ProjectedCompareRun } from '../chat-view-types'
 import type { ExtMessageView } from './ext-views'
 
-/**
- * **「换几个模型对比」的对比卡**(扩展 `model-compare` 记在会话账本里的三条:`started { jobId, fromMessageId, models }`、
- * `forked { jobId, branchIds }`(与 models 同序)、`ended { jobId, status, verdict }`;契约 `packages/contract/model-compare.ts`)。
- *
- * 挂在分叉点之后那一句上(键 = `fromMessageId`,会话开头是 null):原来那条与每家那条分支在那一处都是同一句,所以切到哪一家
- * 都看得到同一张卡。每家此刻怎样读折账里那条分支上的那一轮(手里没有那一轮 —— 部分折账里别的分支的历史不在 —— 时
- * 按收场的结局说;还没收场就是「还没看到」)。卡按结构记:那几格没变就交回上一次那个对象。
- */
 const runCache = new Map<string, { key: string; run: ProjectedCompareRun }>()
 const RUN_CACHE_CAP = 256
 

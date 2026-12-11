@@ -16,10 +16,6 @@ import {
 } from './chat-fold'
 import type { ProjectedMessage } from './chat-view-types'
 
-/**
- * 屏幕树的纯函数半边。这一层不认识 core、不认识网络 —— 它只回答三个问题:
- * 一截 delta 该挂在哪、尾巴怎么接到折叠产物上、哪一格 overlay 已经被账本接管了。
- */
 
 const message = (over: Partial<ProjectedMessage> & { id: string }): ProjectedMessage =>
   ({ role: 'assistant', content: '', timestamp: 0, ...over }) as ProjectedMessage
@@ -104,10 +100,6 @@ describe('接尾巴:只延长最后那一段,不回头找', () => {
   })
 
   it('账本还没有 parts 时先按 content 搭一格,尾巴延长它(打包行回缩病)', () => {
-    // 真机的形:流式中 materialize 不产 contentParts(到 request/end 才有),
-    // 打包行把尾巴收走后,折叠的正文只活在 content 里。修前这里会产出
-    // [{text:'影,不存 d'}] —— parts 非空,anchor 不再按 content 兜底,
-    // 被打包的那一大段正文从屏幕上消失。
     const tail = feedTail(undefined, 'a1', 'text', '影,不存 d')
     const out = appendTail([message({ id: 'a1', content: '打包行收走的那一大段正文,一切皆投' })], tail)
     expect(out[0].contentParts).toEqual([
@@ -123,15 +115,6 @@ describe('接尾巴:只延长最后那一段,不回头找', () => {
   })
 })
 
-/**
- * 交接:**账本这一刻多画得出来多少,尾巴就交出多少**。
- *
- * 这一组翻掉了旧的「打包行按自己的字符数带走一截」(旧 `trimTailByChunks` 与它的
- * 四条用例)。09-01 用户录屏报障、真机探针复现:打包行只说明「这一截进账本了」,
- * **不说明「画得出来」** —— 行内推理在流式期间在账本投影里一个字都没有(它要等
- * `contentParts` 物化),按字符数裁就把它裁进了两边都没有的空档,屏幕上整块消失
- * 2166ms。判据因此换成长度差,活路与重折共用同一条。
- */
 const NOTHING: FoldLens = { content: 0, reasoningTop: 0, reasoningInline: 0 }
 
 describe('交接:账本画得出来多少,尾巴就交出多少', () => {
@@ -157,19 +140,12 @@ describe('交接:账本画得出来多少,尾巴就交出多少', () => {
     expect(handOverToLedger(tail, { ...NOTHING, content: 9 }, NOTHING).tail).toEqual(tail)
   })
 
-  /*
-   * 这一条是 09-01 那条报障的**正靶**:打包行把行内推理送进了账本,但账本此刻
-   * 画不出它(`contentParts` 还没物化,`reasoningInline` 还是 0)。尾巴必须留着
-   * 它 —— 交出去就是屏幕上两边都没有。
-   */
   it('行内推理:parts 没物化就一个字不交(病历:思考块消失 2 秒)', () => {
     let tail = feedTail(undefined, 'a1', 'text', '这段正文')
     tail = feedTail(tail, 'a1', 'reasoning', '一段思考', 'inline')
-    // 正文那截进了账本(content 涨了两个字),行内推理没有产地(reasoningInline 不动)。
     const out = handOverToLedger(tail, NOTHING, { ...NOTHING, content: '这段'.length })
     expect(out.tail?.segments).toEqual([
       { kind: 'text', text: '正文' },
-      // ← 修前这一格会被按打包行的字符数裁掉,而账本此刻画不出它:屏幕上整块消失。
       { kind: 'reasoning', text: '一段思考' },
     ])
   })
@@ -189,7 +165,6 @@ describe('交接:账本画得出来多少,尾巴就交出多少', () => {
     let tail = feedTail(undefined, 'a1', 'reasoning', '顶部想', 'top')
     tail = feedTail(tail, 'a1', 'text', '正文')
     tail = feedTail(tail, 'a1', 'reasoning', '行内想', 'inline')
-    // 顶部推理的尺给得再大,也只吃掉 reasoningTop —— 从前两者共用一格,溢出会串仓。
     const out = handOverToLedger(tail, NOTHING, { ...NOTHING, reasoningTop: 99 })
     expect(out.tail?.reasoningTop).toBe('')
     expect(out.tail?.segments).toEqual([
@@ -211,18 +186,9 @@ describe('交接:账本画得出来多少,尾巴就交出多少', () => {
     expect(out.taken).toEqual({ content: '> 引用行\n'.length, reasoningTop: 4, reasoningInline: 0 })
   })
 
-  /*
-   * **顺序闸**:交接从前往后走,一遇到交不干净的就停 —— 它后面的一律不交。
-   *
-   * 理由不是保守。账本在流式期间只有一格扁平的 `message.content`(全部正文折在
-   * 一起),表达不了「正文、思考、正文」的交替:前面那截思考还交不出去,后面的
-   * 正文却交了,那截正文就会被账本那一格拉到最前面,思考段整块搬家。修第一版时
-   * 真机探针抓到的正是这一形(t=4.8s:`think|text|表|text|think(205)`,两段思考并了)。
-   */
   it('前面那截交不干净,后面的一律不交(顺序闸)', () => {
     let tail = feedTail(undefined, 'a1', 'reasoning', '想了又想', 'top')
     tail = feedTail(tail, 'a1', 'text', '后面的正文')
-    // 顶部推理只交得出一半,正文那格的额度再多也不许动。
     const out = handOverToLedger(tail, NOTHING, {
       content: 99,
       reasoningTop: '想了'.length,
@@ -247,8 +213,6 @@ describe('交接:账本画得出来多少,尾巴就交出多少', () => {
 
 describe('接尾巴:账本那一格只画到交接线为止', () => {
   it('给了 coverage 就只画那么长 —— 剩下的那截还在尾巴里,画整格就是画两遍', () => {
-    // 真机的形:正文 A 交接了,思考挡在中间,正文 B 虽然进了账本的 content
-    // 却还留在尾巴里。整格画出来 = B 出现两次,而且排在思考**前面**。
     let tail = feedTail(undefined, 'a1', 'reasoning', '思考', 'inline')
     tail = feedTail(tail, 'a1', 'text', '正文B')
     const out = appendTail([message({ id: 'a1', content: '正文A正文B' })], tail, '正文A'.length)
@@ -272,24 +236,11 @@ describe('接尾巴:账本那一格只画到交接线为止', () => {
   })
 })
 
-/**
- * ── 锚点维(09-01 P0)────────────────────────────────────────────────────
- *
- * 真机报障:多轮工具的第二轮正文**先画在工具组上面 191ms,再整段消失 992ms**,
- * 等锚点物化才跳到正确位置(帧证抄在 `FoldLens.contentPlaceable` 的注里)。
- *
- * 病根两半,这一组各钉一半:
- *  · 尺错 —— 账本的 `message.content` 是**全部**正文(不看这一轮收没收齐),而
- *    `contentParts` 只有已结算那几轮。parts 还没物化时把正文交给那条扁平车道,
- *    parts 一物化(那时只画 parts)那一截当场没了;
- *  · 落点错 —— 扁平车道那一格是 turn 盲的,合成出来的工具锚点会跨到它后面。
- */
 describe('锚点维:parts 没物化前,新一轮的正文不许交给扁平车道', () => {
   it('contentPlaceable 为 false:正文额度 0(推理那两条车道照旧)', () => {
     let tail = feedTail(undefined, 'a1', 'text', '第二轮正文', undefined, undefined, 2)
     tail = feedTail(tail, 'a1', 'reasoning', '第二轮想', 'inline', true, 2)
     const out = handOverToLedger(tail, NOTHING, {
-      // 账本的 content 已经涨到装得下这一截了 —— 但它此刻摆不对。
       content: 99,
       reasoningTop: 0,
       reasoningInline: 0,
@@ -319,8 +270,6 @@ describe('锚点维:parts 没物化前,新一轮的正文不许交给扁平车�
 
 describe('接尾巴:账本 parts 画不到的那一截照样画,而且带轮次号', () => {
   it('parts 只装了第一轮,第二轮那截从 content 里补出来(消失 992ms 的那一格)', () => {
-    // 真机的形:第一轮的 request 结算了(parts 有它),第二轮还在流 —— 它的正文
-    // 只活在 content 里。修前 parts 一非空就不画 content,那一截两边都没有。
     const tail = feedTail(undefined, 'a1', 'text', '还在尾巴里', undefined, undefined, 2)
     const out = appendTail(
       [
@@ -335,21 +284,10 @@ describe('接尾巴:账本 parts 画不到的那一截照样画,而且带轮次�
     )
     expect(out[0].contentParts).toEqual([
       { type: 'text', content: '第一轮正文', turnIndex: 1 },
-      // 补出来的那一截跟着尾巴那一轮 —— 不带轮次号的话它算第 0 轮,
-      // 第一轮的工具锚点会插到它**后面**去。它与尾巴那一段同轮同种,合成一格
-      // (它们本来就是同一段话的前后半截:前半截已打包,后半截还在路上)。
       { type: 'text', content: '第二轮已打包还在尾巴里', turnIndex: 2 },
     ])
   })
 
-  /*
-   * 09-01 用户真机证词:「markdown 的渲染很奇怪,它会显示原始字符串,其实 table
-   * 已经画出来了」—— 同一截内容被画了两遍(一份成了表,一份还是原始 markdown)。
-   *
-   * 构造的正是那一形:一张表流到一半,账本的 parts **一次物化**把整张表都装了进去,
-   * 而交接线还停在半路 —— 尾巴手里还攥着最后一行。少了那道显示不变量,那一行会被
-   * 账本画一次、尾巴再画一次。
-   */
   const TABLE = '| 项 | 值 |\n| --- | --- |\n| 甲 | 一 |\n| 乙 | 二 |'
   const HALF = TABLE.length - '| 乙 | 二 |'.length
 
@@ -360,12 +298,10 @@ describe('接尾巴:账本 parts 画不到的那一截照样画,而且带轮次�
         message({
           id: 'a1',
           content: TABLE,
-          // parts 一次物化:整张表都在账本里了。
           contentParts: [{ type: 'text', content: TABLE, turnIndex: 1 }],
         } as never),
       ],
       tail,
-      // …而交接线还停在最后一行之前。
       HALF,
     )
     expect(out[0].contentParts).toEqual([{ type: 'text', content: TABLE, turnIndex: 1 }])
@@ -446,12 +382,6 @@ describe('接尾巴:账本 parts 画不到的那一截照样画,而且带轮次�
   })
 })
 
-/**
- * ── 活调用车道(09-01 P1)──────────────────────────────────────────────
- *
- * 真机读数:`tool:input-start` t=1693ms,`tool/call` 落账 t=1929ms,打包行
- * t=1988ms —— 参数逐片到达的那 295ms 屏幕上**什么都没有**。
- */
 describe('活调用:参数还在流的那一次,由尾巴顶着', () => {
   it('开卡 + 参数逐片进来,挂进 toolCalls 且状态是 input-streaming', () => {
     let tail = startTailTool(undefined, 'a1', 'call_a', 'time', 111, 900)
@@ -467,8 +397,6 @@ describe('活调用:参数还在流的那一次,由尾巴顶着', () => {
         status: 'input-streaming',
         timestamp: 111,
         streamingArgs: '{"timezone":"Asia/Shanghai"}',
-        // 活性读数(§6.6):**上一次收到数据**的本机时刻,每收一片就往前推 ——
-        // 不是建卡那一刻(900),也不是事件里那个 timestamp(111)。
         liveAt: 1000,
       },
     ])
@@ -501,11 +429,6 @@ describe('活调用:参数还在流的那一次,由尾巴顶着', () => {
     expect(out[0].toolCalls).toEqual([ledgerCall])
   })
 
-  /*
-   * 09-29 真机:write 流了十几秒参数,行上一直说「已 N 秒没收到数据」。第一批参数一落账,
-   * 投影就按 `assistant/chunks{kind:'tool-input'}` 造一份同 id 的 `input-streaming` 占位
-   * (没有 liveAt、参数原文是空串),按 id 认领就把活的这一份顶掉了。
-   */
   it('账本只有参数流占位时不算认领:活的这一份留着,占位退场', () => {
     let tail = startTailTool(undefined, 'a1', 'call_a', 'write', 111, 900)
     tail = feedTailToolArgs(tail, 'a1', 'call_a', '{"content":"<!DOC', 5000)
@@ -531,13 +454,6 @@ describe('活调用:参数还在流的那一次,由尾巴顶着', () => {
   })
 })
 
-/**
- * ── 交接线 = 收到多少 − 还剩多少(09-01 自查走查)──────────────────────
- *
- * 从前交接线是**累加** `taken.content` 攒出来的。累加会漂,而漂在表格上的代价不是
- * 「少两个字」:分隔行多一格或少几个字,表头 8 列对不上分隔行,GFM 当场判它不是表
- * —— 屏幕上整张表退回裸文本 350ms+(自查 3 轮 2 复现)。
- */
 describe('尾巴手里还剩多少正文', () => {
   it('只数正文那条车道 —— 推理不进 message.content', () => {
     let tail = feedTail(undefined, 'a1', 'text', '正文一', undefined, undefined, 1)
@@ -551,13 +467,6 @@ describe('尾巴手里还剩多少正文', () => {
   })
 })
 
-/**
- * ── 尾巴刚交清的那一瞬,账本那一截照样要画(09-01 自查帧证)────────────
- *
- * `t=3659` 一帧里块数 2→0、正文 786→371,下一帧原样回来。病根是 `appendTail`
- * 开头那句 `if (!tail) return list`:尾巴一交清就整个掉头,于是「账本 parts 还
- * 画不到的那一截」——多轮消息里**还没结算的这一轮**的全部正文 —— 也没人画。
- */
 describe('没有尾巴时:账本 parts 画不到的那一截照样画', () => {
   it('parts 只装了第一轮,第二轮那截照画(尾巴不在场)', () => {
     const out = appendTail(
@@ -622,15 +531,6 @@ describe('overlay:以折叠为准的认领', () => {
     expect(out).toEqual([])
   })
 
-  /**
-   * **病 ① 的账**(09-12 真机:@ 一个文件发出去,屏幕上留下两条用户气泡,
-   * 其中一条是裸的 `{{file:/Users/…}}` 且永不消失)。
-   *
-   * 认领判据是「正文逐字相同」—— 它没有病,病的是从前有**两句话**:乐观 overlay
-   * 记的是草稿原文(token 句),账本落的是展开句(`@<绝对路径>`),于是那一格
-   * pending 永远等不到自己那条消息。修法在上游(`ComposerInput.readDraft` 交出去
-   * 的就已经是展开句),这两条把「修好之后」与「病着的时候」各钉一遍。
-   */
   it('展开句对展开句 = 认领得上(修好之后的形)', () => {
     const out = reconcileOverlay(
       [pending('o1', '看看 @/abs/x.ts')],
@@ -644,7 +544,6 @@ describe('overlay:以折叠为准的认领', () => {
       [pending('o1', '看看 {{file:/abs/x.ts}}')],
       [message({ id: 'm1', role: 'user', content: '看看 @/abs/x.ts' })],
     )
-    // 这正是用户看见的第二条气泡 —— 它不是多发了一条,是一格没人认领的乐观 overlay。
     expect(out.map((entry) => entry.id)).toEqual(['o1'])
   })
 
@@ -653,7 +552,6 @@ describe('overlay:以折叠为准的认领', () => {
       [pending('o1', '同一句', []), pending('o2', '同一句', ['m1'])],
       [message({ id: 'm1', role: 'user', content: '同一句' })],
     )
-    // m1 被 o1 认领(它不在 o1 的快照里);o2 的快照里已经有 m1,继续等自己那条。
     expect(out.map((entry) => entry.id)).toEqual(['o2'])
   })
 
@@ -663,14 +561,6 @@ describe('overlay:以折叠为准的认领', () => {
     expect(out).toHaveLength(1)
   })
 
-  /**
-   * **病 ② 的账**(09-13 真机第二次报障,`a00e1728` 治的是记号句、没治到根)。
-   *
-   * 真账本形状(`~/.onething/sessions/2bd6d352…/events.jsonl` 第 21 条,
-   * 逐字缩样):`content` 是引擎跑完 `expandFileMentions` 之后的**模型版** ——
-   * 一整份 34KB 的 `<file>` 块;`contentParts` 才是壳发出去的那 55 个字。
-   * 「正文逐字相同」在这条路上**结构上不可能成立**:比的两句话从来就不是同一句。
-   */
   const FILE_BODY = '-- ChatBot.lua\n'.repeat(2000)
   const fileModelContent =
     `<file path="/Users/me/ChatBot.lua" lines="1995" shown="1-773">\n${FILE_BODY}\n</file>`
@@ -694,11 +584,6 @@ describe('overlay:以折叠为准的认领', () => {
     expect(out).toEqual([])
   })
 
-  /**
-   * **反证**:同一份夹具,那一格没有 `messageId`(= 改动之前的形)。正文兜底
-   * 比的是**显示文本**,而这一条的显示文本恰好就是那 55 个字 —— 所以它也认得上。
-   * 病着的时候兜底比的是 `content`(34KB 的 `<file>` 块),下面一条钉它。
-   */
   it('@ 文件:没有 messageId 时兜底比显示文本(contentParts),不是 content', () => {
     const out = reconcileOverlay(
       [pending('o1', '@/Users/me/ChatBot.lua')],
@@ -715,23 +600,14 @@ describe('overlay:以折叠为准的认领', () => {
   })
 
   it('@ 文件:拿 content 比就是用户看见的那条永不消失的气泡(病着的形)', () => {
-    // 改动之前 `reconcileOverlay` 比的正是这一格 —— 34KB 的 `<file>` 块 ≠ 那 55 个字。
     expect(fileModelContent).not.toBe('@/Users/me/ChatBot.lua')
     const out = reconcileOverlay(
       [pending('o1', '@/Users/me/ChatBot.lua')],
-      // 老会话没有 `contentParts` 这一格,于是兜底只剩 `content` —— 认不上。
       [message({ id: 'm1', role: 'user', content: fileModelContent })],
     )
     expect(out.map((entry) => entry.id)).toEqual(['o1'])
   })
 
-  /**
-   * 技能那一支同病同治:`content` 是整份 SKILL.md,`contentParts` 是
-   * `[skill-ref, text]`。id 是正路;**没有 id 的那条路(旧引擎 / steering)也要
-   * 认得上** —— 09-13 真机第二次报障正是它:桌面主进程还是旧引擎,壳发的 id 被
-   * 忽略,兜底只拼文字格得到 ' 提交' ≠ 原话,那格乐观气泡永远留屏。兜底现在按
-   * 各家自述 `parse.part.typed` 把 skill-ref 还原成 `/skill:commit`。
-   */
   it('/skill:x:按 id 认得上;没有 id 时按还原出的原话也认得上', () => {
     const skillLedger = message({
       id: 'ffffffff-1111-4222-8333-444444444444',
@@ -749,18 +625,11 @@ describe('overlay:以折叠为准的认领', () => {
     }
     expect(reconcileOverlay([withId], [skillLedger])).toEqual([])
 
-    // 没有 id(旧引擎 / steering):skill-ref 还原成 `/skill:commit` + ' 提交' = 原话,认得上。
     expect(reconcileOverlay([pending('o2', '/skill:commit 提交')], [skillLedger])).toEqual([])
-    // 反证:原话不一样(用户打的是别的技能)就不认领。
     expect(reconcileOverlay([pending('o3', '/skill:review 提交')], [skillLedger])
       .map((entry) => entry.id)).toEqual(['o3'])
   })
 
-  /**
-   * **文本兜底对带 id 的也照跑**(判词在 `reconcileOverlay` 的注)。
-   * 会话忙的时候 send 降级成 steering,而 steering 那一段自己铸 id ——
-   * 「有 id 就只按 id 认」在那条路上就是又一格永不消失的气泡。
-   */
   it('带 id 但引擎用了别的 id(忙时降级 steering)→ 文本兜底仍然认得上', () => {
     const entry: PendingSend = {
       ...pending('o1', '补一句'),
@@ -768,7 +637,6 @@ describe('overlay:以折叠为准的认领', () => {
     }
     const out = reconcileOverlay(
       [entry],
-      // steering 落的是引擎自己铸的 id,正文没被改写。
       [message({ id: 'steer-1', role: 'user', content: '补一句' })],
     )
     expect(out).toEqual([])
@@ -810,7 +678,6 @@ describe('overlay:以折叠为准的认领', () => {
 })
 
 
-/* ── C2-b:工具进度活流 ─────────────────────────────────────────────────── */
 
 const executingCall = (id: string, over: Record<string, unknown> = {}) => ({
   id,

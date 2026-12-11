@@ -5,12 +5,6 @@ import { emptyConnectorDraft } from '../mcp-connectors-model'
 import { fakeFeed, fakeSettings } from './__fixtures__/settings-fakes'
 import { connectorIdFor, connectorRowOf, NextConnectorsBackend, serversOf, type NextMcpServer } from './mcp-connectors-next'
 
-/**
- * 连接器页接新后端(S4-c):设置 `mcp` 一节 + 契约 `mcp` 的卡片摆成页面那一形;写一律「现读 → 合一台 → 整列写回」。
- *
- * 反证(拆掉即红,10-25 逐条试过):`ask` 不从 `approval` 摆 →「列表」那条红;新建不从名字拼 id(随机串)→「新建」那条红;
- * 写回不带着原来那台多出来的格(`headers`)→「编辑」那条红。
- */
 
 function fakeMcp(cards: McpServerCard[]) {
   const calls = { reconnect: [] as unknown[] }

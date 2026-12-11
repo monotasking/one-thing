@@ -3,10 +3,6 @@ import { settleBackendKind } from '../../platform/backend-kind'
 import { mentionsWaitForComposition, useFileMentionsSource } from '../file-mentions-source'
 import { NextFileMentionsBackend, mentionOf } from './file-mentions-next'
 
-/**
- * 新后端的 `@` 文件候选(S4-b 笔 9):问 `workspace.files`,候选的路径拼成绝对路径、标签是相对路径、命中区间原样挂上、
- * 后端挑好排好(`ranked`);聊天会话没有工作目录、工作目录在敏感区里各说一句。
- */
 
 function backendAnswering(answer: () => unknown) {
   const asked: unknown[] = []
@@ -85,7 +81,6 @@ describe('file-mentions-source 经新后端那一套', () => {
 
   it('答「没有工作目录」时候选是空的、note 是那一句、状态 ready', async () => {
     settleBackendKind('next')
-    // 没有会话:不发请求就答那一句(新后端那一套的第一道闸)。
     await useFileMentionsSource.getState().search('a', null, '')
     expect(useFileMentionsSource.getState()).toMatchObject({ status: 'ready', mentions: [], note: 'composer.fileNoWorkdir', ranked: true })
   })

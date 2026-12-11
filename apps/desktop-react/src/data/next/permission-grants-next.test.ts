@@ -3,12 +3,6 @@ import { useNotifyStore } from '../../services/notify-store'
 import { fakeFeed, fakeSettings, tick } from './__fixtures__/settings-fakes'
 import { autoConnectorsOf, NextPermissionGrants, permissionRulesOf, withoutCommandRule } from './permission-grants-next'
 
-/**
- * 「已授权」接新后端(S4-c):设置 `permissions` 一节(放过的命令、新会话直接动手)与 `mcp` 一节里不问就用的那几台。
- *
- * 反证(拆掉即红,10-25 逐条试过):删最后一类不连目录一起去掉 → `withoutCommandRule` 与「放过的命令」两条红;没挂 mcp 契约
- * 照样交 `autoConnectors` →「这一格不交」红;`settings.changed` 不分节 →「推送」那条红。
- */
 
 afterEach(() => {
   useNotifyStore.setState({ items: [] })

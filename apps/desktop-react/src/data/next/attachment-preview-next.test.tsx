@@ -7,10 +7,6 @@ import { useStageStore } from '../../stage/store'
 import type { MessageAttachmentMetadata } from '../message-attachments'
 import { configureAttachmentPreviewApi, readAttachmentPreview } from './attachment-preview-next'
 
-/**
- * 新后端气泡里附件的预览(S4-b 笔 9):落了账的附件按 `slot` 问 `workspace.attachment`,图答字节;文件不在了
- * 这一种标记画在图格底边与文件 chip 后面;同一件只问一次。
- */
 
 vi.mock('../../content/viewer/open-target', () => ({ openFileInCurrentTarget: vi.fn() }))
 
@@ -97,7 +93,6 @@ describe('气泡里的附件(新后端)', () => {
     expect(await screen.findByText(t('chat.attachment.gone'))).toBeTruthy()
     expect(screen.getByText('shot.png')).toBeTruthy()
     render(<UserFiles sessionId="s" attachments={[file('m1', 1), file('m1', 2)]} />)
-    // 图格那一句 + 第一枚 chip 那一句;第二枚没有标记,就是那一枚 chip 本身。
     await waitFor(() => expect(screen.getAllByText(t('chat.attachment.gone'))).toHaveLength(2))
     expect(document.querySelectorAll('[data-attachment-mark]')).toHaveLength(2)
     expect(document.querySelectorAll('[data-testid="user-attachments"] > [data-ref-kind]')).toHaveLength(1)

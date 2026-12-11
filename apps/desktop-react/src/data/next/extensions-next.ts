@@ -16,22 +16,9 @@ import { createMutation, createQueryFamily, type Mutation, type Query, type Quer
 import { nextApi } from './next-connection'
 import { nextStream, type NextStream } from './next-stream'
 
-/**
- * **设置页「扩展」的新后端那一套**(S4-c;接缝 `../extensions-backend.ts`,只有这一套)。
- *
- *  · **列表** = `extensions.list` × `settings.list`(当前空间):清单自述 `provider` 的扩展不进表(归模型服务那一页);
- *    每行的 `condition` 由状态与熔断账折出来(`conditionOf`);`settings` 看有没有同 id 的设置节;`enabled` 看那一节的值里
- *    有没有一格布尔 `enabled`(`ENABLED_SETTING_KEY`)—— 有的扩展行上才画开关;
- *  · **详情** = `settings.get` 那一节(值 + JSON Schema),一个空间一格;
- *  · **写**:开关写那一节的 `enabled`,表单一格写那一个键(`settings.patch` 只改给的顶层键);按空间分的节写当前空间那一份,
- *    全局节不带空间;都乐观上屏,失败回滚(开关另发一条通知,表单把原话画在那一格下面);重新启用调 `extensions.enable`;
- *  · **推送**:`extension.health` → 列表对账;`settings.changed` → 列表与那一节对账;流重新接上那一拍 → 全部对账。
- *    第一次取数时才订(import 不做事),`close()` 退订。
- */
 
 type ExtensionRow = Awaited<ReturnType<ContractClient<ExtensionsContract>['queries']['list']>>[number]
 
-/** 这一侧用到的全局流的那两口(测试换一条假的)。 */
 export type NextExtensionsFeed = Pick<NextStream, 'onSignal' | 'onReady'>
 
 export interface NextExtensionsDeps {
@@ -46,7 +33,6 @@ const DEFAULT_DEPS: NextExtensionsDeps = {
   stream: nextStream,
 }
 
-/** 状态与熔断账 → 一句「正不正常」(见 `ExtensionCondition`)。 */
 export function conditionOf(row: ExtensionRow): ExtensionCondition {
   if (row.status === 'unmet') return { kind: 'unavailable', reason: row.reason }
   if (row.health.state === 'disabled') return { kind: 'stopped', reason: row.health.reason ?? row.reason }
@@ -58,7 +44,6 @@ export function conditionOf(row: ExtensionRow): ExtensionCondition {
   return { kind: 'ok' }
 }
 
-/** 两张后端的表 → 功能类扩展的列表(按后端名册的顺序)。 */
 export function extensionRowsOf(rows: readonly ExtensionRow[], sections: readonly SettingsSection[]): ExtensionRowFacts[] {
   const byId = new Map(sections.map((section) => [section.id, section]))
   return rows
@@ -77,7 +62,6 @@ export function extensionRowsOf(rows: readonly ExtensionRow[], sections: readonl
     })
 }
 
-/** 一节设置在 query 族里的键(空间 × 节 id)。 */
 export function sectionKey(spaceId: string, id: string): string {
   return `${spaceId}\u0000${id}`
 }
@@ -93,7 +77,6 @@ export class NextExtensionsBackend implements ExtensionsBackend {
   readonly setEnabled: ExtensionsBackend['setEnabled']
   readonly patchSetting: ExtensionsBackend['patchSetting']
   readonly reenable: Mutation<string, void>
-  /** 订着的推送的退订;还没订 = undefined。 */
   #offs: Array<() => void> | undefined
 
   constructor(deps: NextExtensionsDeps = DEFAULT_DEPS) {
@@ -171,7 +154,6 @@ export class NextExtensionsBackend implements ExtensionsBackend {
     for (const key of this.#sections.keys()) if (idOfSectionKey(key) === id) this.#sections.invalidate(key)
   }
 
-  /** 第一次取数时订上推送(幂等)。 */
   #listen(): void {
     if (this.#offs) return
     const stream = this.#deps.stream()
@@ -190,7 +172,6 @@ export class NextExtensionsBackend implements ExtensionsBackend {
     ]
   }
 
-  /** 退订推送、缓存归零(测试与 HMR)。 */
   close(): void {
     for (const off of this.#offs ?? []) off()
     this.#offs = undefined

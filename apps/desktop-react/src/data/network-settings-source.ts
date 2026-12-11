@@ -10,7 +10,6 @@ import { t, type MessageKey } from '../i18n'
 export const PROXY_SAVE_DELAY_MS = 500
 
 export function proxyValidation(proxy: ProxySettings): MessageKey | undefined {
-  // Switching off must always work, even with an unfinished address.
   if (!proxy.enabled) return undefined
   if (!proxy.url.trim()) return 'network.urlRequired'
   try {
@@ -23,10 +22,6 @@ export function proxyValidation(proxy: ProxySettings): MessageKey | undefined {
   return undefined
 }
 
-/**
- * 这一页的读写用哪套实现(挑的判据只在 `backends.ts`)。两个工厂都是模块级常量 —— `chooseBackend` 按工厂的身份
- * 造一次;接缝与两套实现说什么见 `network-settings-backend.ts`。
- */
 const legacyNetwork = (): NetworkSettingsBackend => legacyNetworkSettings
 const nextNetwork = (): NetworkSettingsBackend => new NetworkSettingsNext()
 
@@ -41,8 +36,6 @@ interface ProxyEditor {
   testResult: TestProxyResponse | undefined
 }
 
-// Drafts and the debounce belong to the data source: navigating away must not
-// discard an edit or cancel a scheduled save. Only successful writes clear them.
 export const useProxyEditor = create<ProxyEditor>(() => ({ draft: undefined, testResult: undefined }))
 let timer: ReturnType<typeof setTimeout> | undefined
 let editRevision = 0
@@ -64,7 +57,6 @@ export const saveNetworkProxyMutation = createMutation<ProxySettings, ProxyView>
     else scheduleSave()
   },
   onError: (_error, submitted) => {
-    // A newer edit is still eligible; do not automatically retry the failed draft.
     if (useProxyEditor.getState().draft !== submitted) scheduleSave()
   },
 })
@@ -111,7 +103,6 @@ export const testNetworkProxyMutation = createMutation<void, void>('networkSetti
     } catch (error) {
       result = { success: false, error: error instanceof Error ? error.message : String(error) }
     }
-    // Even edit → undo invalidates the old test; it tested a previous revision.
     if (revision === editRevision) useProxyEditor.setState({ testResult: result })
   },
 })

@@ -9,11 +9,6 @@ import {
   useSessionOpenMode,
 } from './session-open-mode'
 
-/**
- * 「点会话列表一行是什么意思」那一格偏好(C2)。这一组守的是**这只 store 自己**
- * ——三档、出厂那一格、认不出的档一律落回出厂,以及它真的跟着工作区走。
- * 它在拼贴台那一侧的语义在 `content/__tests__/session-open-mode.test.ts`。
- */
 
 beforeEach(() => {
   localStorage.clear()
@@ -47,10 +42,6 @@ describe('三档与出厂', () => {
 })
 
 describe('清洗:认不出的档落回出厂', () => {
-  /**
-   * 直接问 persist 的 `merge` —— 那一句才是清洗真正跑的地方(账上**每一格**都钳
-   * 一次,不是只钳当前那一格:只钳当前的话切过去才塌,而那一帧已经画出去了)。
-   */
   const merge = (persisted: unknown) =>
     (useSessionOpenMode.persist.getOptions().merge as (p: unknown, c: unknown) => {
       mode: string
@@ -72,12 +63,6 @@ describe('清洗:认不出的档落回出厂', () => {
     expect(merged.byWorkspace['ws-c'].mode).toBe(FACTORY_SESSION_OPEN_MODE)
   })
 
-  /**
-   * **换缺省不许改写存量档案**(09-10:出厂从 `preview` 改成 `replace`)。
-   * 账上存着 `preview` 的那一格是用户自己选过的,清洗判的是「认不认得」不是
-   * 「是不是今天的缺省」—— 拆掉 `clampMode` 里的 `includes` 改成「等于出厂才留」,
-   * 这一条当场红,而真机上的形状是「升级一次,所有人选过的预览档被静默抹掉」。
-   */
   it('存量档案里选过的 `preview` 原样留着,不被新缺省改写', () => {
     const merged = merge({
       byWorkspace: { [DEFAULT_SPACE_ID]: { mode: 'preview' }, 'ws-a': { mode: 'preview' } },
@@ -88,7 +73,6 @@ describe('清洗:认不出的档落回出厂', () => {
   })
 
   it('merge 把当前空间那一格**同步摊开** —— 第一帧就是对的', () => {
-    // 存的这一档**不能是出厂那一档**:否则摊开与不摊开答案一样,这条用例会空过。
     const merged = merge({ byWorkspace: { [DEFAULT_SPACE_ID]: { mode: 'newTab' } } })
     expect(merged.mode).toBe('newTab')
     expect(merged.mode).not.toBe(FACTORY_SESSION_OPEN_MODE)
@@ -110,7 +94,6 @@ describe('它是 per-space 家具', () => {
   })
 
   it('落盘的是账,不是活状态(`partialize` 走的就是 `stashSpace`)', () => {
-    // 同上:设一档**不是出厂**的,否则「收没收进账」这一问答案恒真。
     useSessionOpenMode.getState().setMode('preview')
     const ledger = stashSpace(
       useSessionOpenMode.getState(),

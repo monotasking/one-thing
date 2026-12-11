@@ -15,18 +15,8 @@ import {
 } from './search-listing-source'
 import type { SearchBlock, SearchListing } from './search-listing-source'
 
-/**
- * 检索清单那一格的判据(迁移第 ④ 步)。取数走假端口 —— 不碰盘、不碰网。
- *
- * 读法走 `useSearchListing`(那是这个模块交出去的唯一读口 —— family 本身不导出,
- * 见它的文件头「为什么家门口不摆 invalidate」)。所以每条用例都是
- * `renderHook` + `act`,与 `kernel/react.test.tsx` 同一体例。
- */
 
 afterEach(() => {
-  // 先摘组件再清格:反过来的话 `reset()` 那一声 emit 会打在还挂着的 hook 上,
-  // React 当场报 act 警告(vitest 的 afterEach 是后注册先跑,RTL 的自动 cleanup
-  // 排在这一只后面)。
   cleanup()
   resetSearchListing()
   configureSearchPort(fakeSearchPort())
@@ -42,10 +32,6 @@ function pageOf(ids: string[], cursor?: string): SearchResponse {
   return { success: true, results: ids.map(row), ...(cursor === undefined ? {} : { cursor }) }
 }
 
-/**
- * 一台**认游标的**假 core:`c<n>` 指第 n 页(从 0 数)。每一发都记账,
- * 好断言「问了几次、带的是哪个游标」。
- */
 function pagedPort(pages: string[][]): Array<string | undefined> {
   const seen: Array<string | undefined> = []
   configureSearchPort(fakeSearchPort({
@@ -80,7 +66,6 @@ async function loadMore(key: string, cursor: string, capability = CAP): Promise<
   })
 }
 
-/* ── 键 ────────────────────────────────────────────────────────────────── */
 
 describe('searchListingKey(三元键)', () => {
   it('键里没有 limit —— 翻页不换格', () => {
@@ -102,7 +87,6 @@ describe('searchListingKey(三元键)', () => {
   })
 })
 
-/* ── 首页 ──────────────────────────────────────────────────────────────── */
 
 describe('首页落地', () => {
   it('单类档 = 一块;游标在场 = 还没取尽', async () => {
@@ -160,7 +144,6 @@ describe('首页落地', () => {
   })
 })
 
-/* ── 翻页 ──────────────────────────────────────────────────────────────── */
 
 describe('翻页(同一格追加)', () => {
   it('新行追加在块末尾,旧行**对象引用不换**', async () => {
@@ -193,7 +176,6 @@ describe('翻页(同一格追加)', () => {
     const view = mount(key)
     await land(key)
     await loadMore(key, 'c1')
-    // 第二发带的是**发车那一刻**的游标 c1,而格里那一块此刻已经是 c2 —— 丢弃。
     await loadMore(key, 'c1')
     expect(view.block()?.rows.map(r => r.id)).toEqual(['a', 'b', 'c', 'd'])
     expect(view.block()?.cursor).toBe('c2')
@@ -233,7 +215,6 @@ describe('翻页(同一格追加)', () => {
     expect(view.block()?.pageError).toBe('page boom')
     expect(view.block()?.cursor).toBe('c1')
 
-    // 重试:**同一个游标**,成功之后 pageError 自己清掉(清它的地方只有一处)。
     await loadMore(key, 'c1')
     expect(view.block()?.rows.map(r => r.id)).toEqual(['a', 'b', 'c'])
     expect(view.block()?.pageError).toBeUndefined()
@@ -246,7 +227,6 @@ describe('翻页(同一格追加)', () => {
   })
 })
 
-/* ── 回放与身份 ────────────────────────────────────────────────────────── */
 
 describe('重拉', () => {
   it('回放链:重拉之后行集**不缩**(翻到第几页就再走到第几页)', async () => {
@@ -261,7 +241,6 @@ describe('重拉', () => {
     await act(async () => {
       await refetchSearchListing(key)
     })
-    // 头页 + 顺着游标再走一步 —— 账只有一处(`previous.blocks[].pages`)。
     expect(seen).toEqual([undefined, 'c1'])
     expect(view.block()?.rows.map(r => r.id)).toEqual(['a', 'b', 'c', 'd'])
     expect(view.block()?.pages).toBe(2)
@@ -282,11 +261,6 @@ describe('重拉', () => {
   })
 
   it('飞行期重拉落地之后,旧游标那一发的 settle 被丢弃', async () => {
-    /*
-     * 剧情:头页给 c1;`loadMore(c1)` 起飞但**卡住**;这期间一次 `refetch` 落地,
-     * 后端换了一份答案(游标变成 c9)。此刻那一发 loadMore 再落地 —— 它带的
-     * 游标是 c1,而格里那一块是 c9,**整发作废**(闸①)。
-     */
     let head = 0
     let releaseMore!: (value: SearchResponse) => void
     const stuck = new Promise<SearchResponse>((resolve) => { releaseMore = resolve })
@@ -322,7 +296,6 @@ describe('重拉', () => {
   })
 })
 
-/* ── 退役 ──────────────────────────────────────────────────────────────── */
 
 describe('reset', () => {
   it('回到出厂:格清空,下一次 ensure 会重新问', async () => {
@@ -340,16 +313,9 @@ describe('reset', () => {
   })
 })
 
-/* ── 「不挑」那一档没问的那一块,壳自己补 ───────────────────────────────── */
 
-/**
- * 09-07 事故第二条修的壳侧一半。后端在 `all` 里对扫盘型能力当场答
- * `groups[].deferred`,别的组因此立刻上屏;壳随即对那一档发一发单类请求补上。
- */
 describe('deferred 块(壳补扫)', () => {
-  /** 一台 `all` 档答「files 这次没问」的假 core;单类档照常真答。 */
   function deferringPort(options: {
-    /** 单类那一发怎么答;缺省给一行。 */
     single?: () => Promise<SearchResponse>
   } = {}): { calls: string[] } {
     const calls: string[] = []
@@ -364,7 +330,6 @@ describe('deferred 块(壳补扫)', () => {
           results: [row('a')],
           groups: [
             { capability: 'chats', label: '', results: [row('a')], cursor: 'c1' },
-            // 后端这一格:结果空、total 0、deferred 真。
             { capability: 'files', label: '', results: [], total: 0, deferred: true },
           ],
         }
@@ -378,13 +343,10 @@ describe('deferred 块(壳补扫)', () => {
     const key = searchListingKey('all', 'jira')
     const view = mount(key)
     await land(key)
-    // 别的块**不等它**:头一发回来就有行。
     expect(view.block('chats')?.rows.map(r => r.id)).toEqual(['a'])
     expect(view.block('files')?.scanning).toBe(true)
     expect(view.block('files')?.rows).toEqual([])
-    // 后端那个 `total: 0` 一个字都没收下 —— 它说的不是「零命中」。
     expect(view.block('files')?.total).toBeUndefined()
-    // 这一步只发了 `all` 那一发(补扫由 `useSearchListing` 的 effect 起)。
     expect(calls).toEqual(['all'])
   })
 
@@ -400,7 +362,6 @@ describe('deferred 块(壳补扫)', () => {
     expect(view.block('files')?.scanning).toBeUndefined()
     expect(view.block('files')?.rows.map(r => r.id)).toEqual(['f1'])
     expect(view.block('files')?.exhausted).toBe(true)
-    // 律④:没变的块连引用都不换。
     expect(view.block('chats')).toBe(chatsBefore)
   })
 
@@ -438,13 +399,11 @@ describe('deferred 块(壳补扫)', () => {
     const view = mount(first)
     await land(first)
     const flying = searchScanBlock.run({ key: first, capability: 'files' })
-    // 换词:新键上车,旧键那一发被 abort(真机上这一下就是把 rg 杀掉)。
     await land(second)
     await act(async () => {
       release?.(pageOf(['late']))
       await flying.catch(() => undefined)
     })
-    // 屏上那一把键是 `second`;`first` 那一格里的补丁没人看得见。
     const shown = mount(second)
     expect(shown.block('files')?.rows.map(r => r.id) ?? []).not.toContain('late')
     void view

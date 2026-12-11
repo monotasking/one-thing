@@ -8,15 +8,7 @@ import {
   type ObsidianEmbedPort,
 } from './obsidian-embed'
 
-/**
- * Obsidian 嵌入的按名解析(2026-11-26)。守的是一条顺序:**库自己的本地配置优先** ——
- * `<库>/.obsidian/app.json` 的 `attachmentFolderPath` 算出来的目录,排在文档同目录
- * 与库根之前;配置缺了才退回后面两条。
- *
- * 文件后端在这里换成一张假盘:真的读写是后端的事,这里证的是「问谁、按什么顺序」。
- */
 
-/** 一张假盘:`files` 是路径 → 内容,目录由路径自动推出来。 */
 function fakePort(files: Record<string, string>, extraDirs: string[] = []): ObsidianEmbedPort & { stats: string[] } {
   const dirs = new Set<string>(['/', ...extraDirs])
   for (const path of Object.keys(files)) {
@@ -138,7 +130,6 @@ describe('缓存', () => {
     await waitFor(() => expect(first.result.current.status).toBe('ready'))
     await waitFor(() => expect(second.result.current.status).toBe('ready'))
     expect(peekObsidianEmbed('/vault/notes', 'shot.png')).toBe('/vault/attachments/shot.png')
-    // 库根与配置各问一次,之后同一条嵌入不再往上问。
     const before = port.stats.length
     const third = renderHook(() => useObsidianEmbed('/vault/notes', 'shot.png'))
     expect(third.result.current).toEqual({ status: 'ready', path: '/vault/attachments/shot.png' })

@@ -7,13 +7,6 @@ import { useNotifyStore } from '../../services/notify-store'
 import { fakeStreamFeed } from './__fixtures__/stream-fakes'
 import { NextBackgroundCommands } from './background-commands-next'
 
-/**
- * 后台命令接新后端(10-26):`background.list` 读、`stop` 停一条、`clear(exitedOnly)` 清掉已经退出的;环境变了 / 一轮收场 /
- * 手里没有的编号来了输出 / 流重连都重读。
- *
- * 反证(拆掉即红,10-26 逐条试过):不认 `session.environment-changed` →「新起一条」红;清掉不乐观 →「清掉当场少两行」红;
- * clear 不带 exitedOnly →「只清已退出的」红;stop 不标脏 →「停了变已退出」红。
- */
 
 afterEach(() => {
   cleanup()
