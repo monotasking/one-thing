@@ -36,29 +36,6 @@ import s from './MemoryPanel.module.css'
 import { Empty, EmptyHeader, EmptyTitle } from '../../ui/Empty'
 import { Alert, AlertDescription } from '../../ui/Alert'
 
-/**
- * 内存面板(Dock 上的「内存」)。数据来自 `memory.report` 接口,与 `bun run memory:report` 相同。
- *
- * 四部分:
- *  1. 概览:总占用、状态、带软 / 硬上限刻度的占用条,以及按类别的占用分布;
- *  2. 占用趋势:最近 5 分钟的总占用曲线;
- *  3. 进程:按类别分组的进程列表;
- *  4. 缓存:各缓存的用量与上限。
- *
- * 颜色:四个类别用分类色 `--viz-1..4`,按类别固定,不随排名变化;状态只用
- * `--accent` / `--warn` / `--danger`,两者不混用。文字始终使用文字色。
- *
- * 状态:
- *  - 首次加载:显示「正在读取…」;
- *  - 趋势数据不足 2 个点:显示「正在采集数据」;
- *  - 刷新期间保留旧数据;
- *  - 读取失败:显示错误,同时保留旧数据,下次轮询自动重试;
- *  - 没有进程的类别不显示;
- *  - 面板不可见时停止轮询。
- *
- * 「释放缓存」调用 `memory.trim('hard')`,释放所有可重建的缓存。只有本机可信的
- * 调用方可以执行,浏览器版界面上会返回拒绝。
- */
 export function MemoryPanel() {
   const t = useT()
   const { visible } = usePanelVisibility()
@@ -74,7 +51,6 @@ export function MemoryPanel() {
     return () => clearInterval(timer)
   }, [visible])
 
-  // 每份新报表记录一个趋势点,按 `capturedAt` 去重。
   const capturedAt = data?.capturedAt
   const totalBytes = data?.totalBytes
   useEffect(() => {
@@ -148,7 +124,6 @@ export function MemoryPanel() {
   )
 }
 
-// ── 概览 ────────────────────────────────────────────────────────────────────
 
 function Overview({ t, data, lastTrim }: { t: TFn; data: MemoryReportResponse; lastTrim: MemoryTrimReport | undefined }) {
   const tone = pressureTone(data)
@@ -177,10 +152,7 @@ function Overview({ t, data, lastTrim }: { t: TFn; data: MemoryReportResponse; l
         </span>
       </div>
 
-      {/*
-        占用条:填充色表示状态,两个刻度是软 / 硬上限。刻度最大值高于硬上限,
-        超过硬上限的部分也能显示(见 `meterScale`)。
-      */}
+      
       <Meter
         className={s.budgetMeter}
         label={t('memory.budgetLabel')}
@@ -206,13 +178,12 @@ function Overview({ t, data, lastTrim }: { t: TFn; data: MemoryReportResponse; l
   )
 }
 
-// ── 占用分布(概览卡片内)──────────────────────────────────────────────────
 
 function Composition({ t, groups }: { t: TFn; groups: CategoryGroup[] }) {
   return (
     <div className={s.composition}>
       <span className={s.heroLabel} id="memory-composition-title">{t('memory.composition')}</span>
-      {/* 比例条的数值都在下方图例中,因此对读屏软件隐藏。 */}
+      
       <div className={s.stack} aria-hidden="true">
         {groups.map(group => (
           <Tooltip key={group.category} content={`${t(categoryLabelKey(group.category))} · ${formatBytes(group.bytes)} · ${formatShare(group.share)}`}>
@@ -239,7 +210,6 @@ function Composition({ t, groups }: { t: TFn; groups: CategoryGroup[] }) {
   )
 }
 
-// ── 进程与缓存 ──────────────────────────────────────────────────────────────
 
 function Processes({ t, groups }: { t: TFn; groups: CategoryGroup[] }) {
   const largest = groups.reduce((max, group) => Math.max(max, ...group.processes.map(row => row.bytes ?? 0)), 0)
@@ -271,7 +241,7 @@ function Processes({ t, groups }: { t: TFn; groups: CategoryGroup[] }) {
                     <Tooltip content={`${row.name} · pid ${row.pid}`}>
                       <span className={s.nameText} data-testid="memory-process-name">{displayName(t, row.name)}</span>
                     </Tooltip>
-                    {/* 固定宽度的小条,表示该进程相对最大进程的占比。 */}
+                    
                     <span className={s.mini} aria-hidden="true">
                       <span
                         className={s.miniFill}
@@ -318,7 +288,6 @@ function HolderRow({ t, holder }: { t: TFn; holder: MemoryHolderReport }) {
             value={holder.entries}
             max={holder.limit.entries}
             valueText={holderReadout(t, holder)}
-            // 达到上限时不改颜色:缓存满后按自身规则淘汰,属于正常状态。
           />
         )}
       </div>
@@ -326,16 +295,13 @@ function HolderRow({ t, holder }: { t: TFn; holder: MemoryHolderReport }) {
   )
 }
 
-// ── 格式化 ──────────────────────────────────────────────────────────────────
 
-/** 状态对应的占用条颜色。无法测量时用强调色。 */
 function meterTone(tone: StatusDotTone): MeterTone {
   if (tone === 'bad') return 'danger'
   if (tone === 'warn') return 'warn'
   return 'accent'
 }
 
-/** 把「1.7 GB」拆成数值与单位,分别使用不同字号。 */
 function splitBytes(bytes: number | null): [string, string] {
   if (bytes === null) return ['', '']
   const text = formatBytes(bytes)
@@ -343,7 +309,6 @@ function splitBytes(bytes: number | null): [string, string] {
   return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)]
 }
 
-/** 把 Chromium 服务进程的内部名称转换为可读名称;未知名称原样显示。 */
 function displayName(t: TFn, name: string): string {
   if (name === 'core') return t('memory.nameCore')
   if (name.startsWith('network.mojom')) return t('memory.nameNetwork')
@@ -357,7 +322,6 @@ function countText(t: TFn, count: number, unit: string): string {
   return key ? t(key, { count }) : `${count} ${unit}`
 }
 
-/** 缓存读数,如「8 / 8 个会话 · 27 MB」;没有上限时只显示当前数量。 */
 function holderReadout(t: TFn, holder: MemoryHolderReport): string {
   const limit = holder.limit?.entries
   const count = limit === undefined ? countText(t, holder.entries, holder.unit) : `${holder.entries} / ${countText(t, limit, holder.unit)}`

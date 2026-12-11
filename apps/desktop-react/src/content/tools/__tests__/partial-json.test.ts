@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parsePartialJson, partialString } from '../partial-json'
 
-/**
- * 半截 JSON 的容错前缀解析(§6.2)。
- *
- * 判据只有一条:**已经能确定的才说**。这张表逐行钉的就是「哪些算确定」——
- * 说少了屏幕上少一格字,说错了屏幕上是一句**假的**参数,后者坏得多。
- */
 
 describe('已经闭合的字段进 values', () => {
   it.each([
@@ -42,7 +36,6 @@ describe('还开着的那一格:说出到目前为止,并标出它没说完', ()
   it('转义还原;末尾悬空的反斜杠是**半个转义**,不吐出来', () => {
     expect(parsePartialJson('{"t": "a\\nb\\').openValue).toBe('a\nb')
     expect(parsePartialJson('{"t": "a\\u4e2d').openValue).toBe('a中')
-    // \u 还没凑齐四位:那还不是一个字。
     expect(parsePartialJson('{"t": "a\\u4e').openValue).toBe('a')
   })
 

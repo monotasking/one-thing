@@ -6,20 +6,12 @@ import { useStageStore } from '../../stage/store'
 import { initialStageState, initialStageSettings } from '../../stage/transitions'
 import { APPS_ITEM_ID, STAGE_ITEMS } from '../../stage/items'
 
-/**
- * 「所有应用」这块管理瓦。四件事,一件不多:
- *  ① 列全 —— 这台壳里能打开的每一块都在;
- *  ② 关掉一行,那块瓦从 Dock 上消失;
- *  ③ 藏起来的面**照样打得开**(藏的是入口不是这块面)—— 所以这不是「卸载」;
- *  ④ **留一个回家的门**:这块瓦自己藏不掉。
- */
 
 beforeEach(() => {
   useStageStore.setState({ ...initialStageState, ...initialStageSettings, locale: 'zh' })
 })
 
 const row = (id: string) => screen.getByTestId(`apps-row-${id}`)
-/** 这些用例跑在旧后端那一档(能力表答「全有」):只有新后端才有的瓦(`nextOnly`,10-26 的「任务」)不列,那一条由 `backend-capabilities.test.tsx` 钉。 */
 const LISTED = STAGE_ITEMS.filter((item) => !item.nextOnly)
 const switchIn = (id: string) => within(row(id)).getByRole('switch')
 
@@ -67,7 +59,6 @@ describe('所有应用', () => {
     const own = switchIn(APPS_ITEM_ID)
     expect(own.hasAttribute('disabled')).toBe(true)
 
-    // UI 是绕得过去的(右键 / 快捷键 / 将来的命令面板),所以直接叫 action 再试一次。
     act(() => useStageStore.getState().setItemHidden(APPS_ITEM_ID, true))
     expect(useStageStore.getState().hiddenItems).toEqual([])
   })

@@ -15,21 +15,7 @@ import type { ResourceEventFact, ResourcePort } from '../../data/resource-port'
 import { useStageStore } from '../../stage/store'
 import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resources'
 
-/**
- * **样例剩下的六条**(2026-09-18,正本 `apps/desktop-react/docs/music-panel-2026-09.md` §8)。
- * 判的是那六条各自的**判据**,不是屏幕好不好看:
- *
- *  ① 「正在播放」段有歌才画、没歌整段不画(不留空段头),那一行没有把手也没有「⋯」;
- *  ② 悬停即放发出去的是 `promote` + `next` 两条,**只发一次**,而且走的是现成的
- *     `programmeAction` / `next`(不是一条新做法);第一条没成就停在那儿;
- *  ③ 失败那句话留在**那一行**下面,三角回到可按;
- *  ④ 小话筒只在 `entry.say` 有值时画;
- *  (⑤–⑦ 歌词让位 / 歌词骨架 / 心情色块随音乐面 v8 退役,见下方那段说明)
- *  ⑧ 均衡器在动效档「无」/ 系统偏好下停住 —— 这一条判的是**样式表源文本**
- *     (jsdom 不排版,算不出 animation;而这两条规则是写法层面的事实)。
- */
 
-/* ── 假端口 ──────────────────────────────────────────────────────────────── */
 
 type ReadTable = Record<string, unknown>
 
@@ -38,9 +24,7 @@ interface FakeMusic {
   dos: Array<{ ref: string; op: string; params: Record<string, unknown> | undefined }>
   listeners: Array<(event: MusicResourceEvent) => void>
   table: ReadTable
-  /** 下一次 `do` 的答案(按 op 分档;缺省 ok)。 */
   outcomes: Record<string, ResourceOutcomeView>
-  /** 这几条读数挂着不回 —— 「还在读」那一档。 */
   held: Set<string>
 }
 
@@ -76,7 +60,6 @@ function makeFake(table: ReadTable): FakeMusic {
   return fake
 }
 
-/** 一只假宠物端口:只为了推 `utterance` / `hushed` 两条事实。 */
 class FakePet implements ResourcePort {
   private listeners = new Set<(event: ResourceEventFact) => void>()
   ready = async (): Promise<void> => undefined
@@ -134,16 +117,11 @@ function fullTable(): ReadTable {
 let fake: FakeMusic
 let pet: FakePet
 
-/**
- * 五条读数是 `useMusicLive()` 拉的(音乐面挂载时那一下),不是 `useQuery` 自己拉的。
- * 单独渲染一件时要把那一口补上 —— 这不是夹具绕路,那正是产品里那块面做的事。
- */
 function Live({ children }: { children: ReactNode }) {
   useMusicLive()
   return <>{children}</>
 }
 
-/** 一个宏任务把微任务排干 —— 读数落地与随之而来的重渲都在 act 里面。 */
 async function settle(ms = 0) {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms))
@@ -171,7 +149,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // 先卸载再归零:`reset*` 会 emit,不显式 cleanup 那一声会打在还挂着的组件上。
   cleanup()
   resetMusicSource()
   resetPetSource()
@@ -179,7 +156,6 @@ afterEach(() => {
   configurePetPort(undefined)
 })
 
-/* ── §8.1 正在播放 ───────────────────────────────────────────────────────── */
 
 describe('§8.1 播放列表头上那一段', () => {
   it('有歌:画一行 —— 段头 +「正在播放」那一行', async () => {
@@ -222,7 +198,6 @@ describe('§8.1 播放列表头上那一段', () => {
   })
 })
 
-/* ── §8.2 悬停即放 ───────────────────────────────────────────────────────── */
 
 describe('§8.2 色块上那颗三角', () => {
   it('发的是 promote + next 两条,走的是现成那两只做法', async () => {
@@ -281,7 +256,6 @@ describe('§8.2 色块上那颗三角', () => {
   })
 })
 
-/* ── §8.3 小话筒 ─────────────────────────────────────────────────────────── */
 
 describe('§8.3 主持人要先说话的那一首', () => {
   it('有 say 的那一行画记号,没有的那一行不画', async () => {
@@ -298,16 +272,9 @@ describe('§8.3 主持人要先说话的那一首', () => {
   })
 })
 
-/*
- * §8.4 他开口时歌词让位 / §8.5 歌词加载骨架 / §8.6 心情色块 —— 随音乐面 v8(唱针读歌词,
- * 2026-09-18)一起退役:歌词住到了唱针旁边、没有骨架那一屏;电台条连同心情色块并掉,
- * 开台改成 ⏯ 或「说话」说一句想听什么(判据在 music-panel / music-talk 两份用例里)。
- */
 
-/* ── §8.8 动效档「无」/ 系统偏好下不动 ───────────────────────────────────── */
 
 describe('§8.8 均衡器在动效档「无」下停住', () => {
-  /** 读样式表源文本的门先剥注释 —— 病历文本里有「animation」这个词。 */
   const css = readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'MusicPanel.module.css'),
     'utf8',

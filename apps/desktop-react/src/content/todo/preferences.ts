@@ -2,26 +2,11 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { REVEAL_MODES, type RevealMode } from '../editing/reveal'
 
-/**
- * 待办的两格视图偏好(正本 `docs/todo-2026-09.md` §5.4、`todo-editor-2026-09.md` §6.5)。
- *
- *  · `revealMode` —— 编辑时记号怎么显示:元素(缺省,与 Typora 缺省一致)/ 整块 / 不显示;
- *  · `activeNoteId` —— 清单面板上次停在哪一份;`recent` —— 切换弹层「最近」那一组;
- *  · `showDone` —— 全局「显示已完成」;`doneOpen` / `folded` —— **按文档**记的「这一节的已完成展开着」
- *    与「这一节折起来了」(键 = 文档的 owner,`note:<id>` / `plan:<sessionId>`;值 = 节的键,见 `todo-view.ts`)。
- *    两张表各封顶 `TODO_VIEW_DOCS_LIMIT` 份文档,最近动过的在后,超了删最早的。
- *
- * 都是「这个人习惯怎么看」,不进后端。存档是不可信输入:水合按形状归一,不看版本号
- * (判例 `content/settings/store.ts`)。
- */
-/** 「最近」记几份(切换弹层空输入时那一组)。 */
 export const TODO_RECENT_LIMIT = 5
-/** 按文档记的折叠状态最多记几份文档(会话计划一条会话一份,不封顶会一直长)。 */
 export const TODO_VIEW_DOCS_LIMIT = 200
 
 type SectionTable = Readonly<Record<string, readonly string[]>>
 
-/** 在一份文档的节集合里设一个键(`on` 缺省 = 翻转);空了就把这份文档摘掉;最近动过的挪到最后,超了删最早的。 */
 function setIn(table: SectionTable, doc: string, section: string, on?: boolean): SectionTable {
   const current = table[doc] ?? []
   const has = current.includes(section)
@@ -46,7 +31,6 @@ function sectionTableOf(raw: unknown): SectionTable {
   return Object.fromEntries(entries.slice(Math.max(0, entries.length - TODO_VIEW_DOCS_LIMIT)))
 }
 
-/** 一份清单文档在两张表里的键。 */
 export function todoNoteViewKey(id: string): string {
   return `note:${id}`
 }
@@ -54,7 +38,6 @@ export function todoNoteViewKey(id: string): string {
 interface TodoPreferences {
   revealMode: RevealMode
   activeNoteId: string | null
-  /** 最近打开的清单 id,新的在前。 */
   recent: string[]
   showDone: boolean
   doneOpen: SectionTable
@@ -62,13 +45,10 @@ interface TodoPreferences {
   setShowDone: (showDone: boolean) => void
   toggleDoneOpen: (doc: string, section: string) => void
   toggleFolded: (doc: string, section: string) => void
-  /** 设成确定的一档(幂等;从搜索结果打开一项要露出来时用,StrictMode 双跑也不翻回去)。 */
   setDoneOpen: (doc: string, section: string, open: boolean) => void
   setFolded: (doc: string, section: string, folded: boolean) => void
   setRevealMode: (mode: RevealMode) => void
-  /** 换当前清单,并记进「最近」。 */
   setActiveNoteId: (id: string | null) => void
-  /** 改名 / 删除之后把旧 id 换成新 id(或摘掉),「当前」与「最近」一起跟着。 */
   replaceNoteId: (from: string, to: string | null) => void
 }
 

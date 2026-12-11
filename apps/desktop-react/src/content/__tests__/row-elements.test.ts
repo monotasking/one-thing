@@ -2,10 +2,6 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { RowElementBook, sameRowInputs } from '../row-elements'
 
-/**
- * 行元素账(G 线 P4-a ①)。它省钱靠的是「交回**同一个**元素对象」(React 见
- * `oldProps === newProps` 直接跳过),所以这一组钉的全是**身份**,不是内容。
- */
 
 const row = (key: string, text: string) => [createElement('p', { key }, text)]
 
@@ -45,7 +41,6 @@ describe('RowElementBook', () => {
     const first = book.take('a', [message, false], () => row('a', 'hi'))
     book.end()
     book.begin()
-    /* 流式那一行:消息对象换了一个(`streaming` 照旧是真)。 */
     const next = book.take('a', [{ id: 'a' }, false], () => row('a', 'hi!'))
     book.end()
     expect(next).not.toBe(first)
@@ -63,13 +58,11 @@ describe('RowElementBook', () => {
     book.end()
     expect(book.size).toBe(2)
 
-    /* 重试截掉了 b:下一遍只剩 a。 */
     book.begin()
     book.take('a', [1], () => row('a', 'a'))
     book.end()
     expect(book.size).toBe(1)
 
-    /* b 回来(同 id 同输入)也是**现造**的 —— 摘掉就是忘了,不留陈的。 */
     let rebuilt = false
     book.begin()
     book.take('a', [1], () => row('a', 'a'))
@@ -85,7 +78,6 @@ describe('RowElementBook', () => {
     book.take('b', [1], () => row('b', 'b'))
     book.end()
 
-    /* 并发渲染里被丢掉的那一遍:只走到一半。 */
     book.begin()
     book.take('a', [1], () => row('a', 'a'))
 

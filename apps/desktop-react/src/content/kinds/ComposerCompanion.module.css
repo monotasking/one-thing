@@ -1,17 +1,6 @@
-/*
- * 空会话舞台上那只角色(`ComposerCompanion`)。
- *
- * 它长在 `.composerDock` 里、输入框的上面:手按在输入框上沿,身体在它上方。
- * **显不显**由祖先那一格 `[data-composer-empty]` 说(判词在 `ChatLeaf.module.css`),
- * 这一份只画皮与那一点循环点头。
- *
- * 颜色读两格:标志自身那两格(`--fb-app-*`,与资源图同源的数据)与主题的
- * 文字色(手臂 / 手,深浅色下都要看得见)。没有一个字面色值。
- */
 .layer {
   position: absolute;
   inset-inline: 0;
-  /* 手比输入框上沿低 --sp-2:看起来是「按在上面」,不是「浮在上面」。 */
   bottom: calc(100% - var(--sp-2));
   display: flex;
   justify-content: center;
@@ -26,8 +15,6 @@
   opacity: 1;
   transform: none;
 }
-
-/* 与 dock 同一格开关:打开这一屏的第一次定位直切,之后才淡入 / 淡出。 */
 [data-composer-animate] .layer {
   transition:
     opacity var(--dur-composer-travel) var(--ease),
@@ -36,11 +23,6 @@
 
 .art {
   display: block;
-  /*
-   * 两个夹子:窄叶里不许宽过输入框(减两侧气口),矮叶里不许高过叶子的三分之一
-   * (`--center-h` 是会话叶写下的实高,判词在 `useComposerGeometry`)。
-   * 两个都靠 SVG 自己的 viewBox 保比例,所以高矮只换身量,不变形。
-   */
   width: min(
     calc(100% - var(--sp-4)),
     clamp(var(--sp-7), calc(var(--center-h, 0px) * 0.36), var(--composer-companion-w))
@@ -48,15 +30,9 @@
   height: auto;
   overflow: visible;
 }
-
-/*
- * 身体与头会点头(手不在这一组里)。`transform-origin` 落在手按着的那条线上,
- * 所以头动的时候,手看起来仍稳稳按在输入框上沿。
- */
 .head {
   transform-origin: 90px 116px;
   animation: var(--kf-companion-bob) var(--dur-companion-bob) var(--ease-soft) infinite alternate;
-  /* 不在舞台上就停住:看不见的点头不值得让合成器一直转。 */
   animation-play-state: paused;
 }
 
@@ -74,15 +50,11 @@
 .hand {
   fill: var(--text-1);
 }
-
-/* 标志那块深色圆角方。深色主题下靠一圈 --line-2 的边把它从背景里分出来。 */
 .body {
   fill: var(--fb-app-ink);
   stroke: var(--line-2);
   stroke-width: 1.2;
 }
-
-/* 标志里那团奶油色的豆 —— 脸。 */
 .face {
   fill: var(--fb-app-face);
 }

@@ -6,13 +6,6 @@ import type { BlockModel } from '../../../../model/blocks'
 import { blockSourceText } from '../../../shell/source'
 import { useStageStore } from '../../../../../stage/store'
 
-/**
- * frontmatter 属性表上屏(2026-11-26)。
- *
- * 这里量的是**四种值的画法**与注册表的接线:布尔是一颗只读勾选框、列表是一组片、
- * 数字与文本各在其位,键与值的顺序逐条对得上。样式与像素归真机;纯函数层
- * (YAML → 块)在 `markdown/__tests__/to-blocks.test.ts` 里已经钉过。
- */
 beforeEach(() => {
   useStageStore.setState({ locale: 'zh' })
 })

@@ -9,20 +9,6 @@ import { resetMusicSource } from '../../data/music-source'
 import { useStageStore } from '../../stage/store'
 import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resources'
 
-/**
- * **接入向导的用例**(2026-09-18;正本 `apps/desktop-react/docs/music-panel-2026-09.md`
- * §6.6 那张门的清单)。判的是三步与那条缝,不是屏幕好不好看:
- *
- *  ① 后端没配好 = 画向导(而不是今天那一句提示),而且电台条 / 歌条这几步里不画;
- *  ② 读不到 `state` = 向导不画、顶上仍是那一句(后端都不在,装什么都没用);
- *  ③ 三步各自发出去的 `(ref, op, params)` **逐字**是那一条 —— 地址永远是
- *     `music:provider`,做法永远是 `setup`,没有第二条路;
- *  ④ 三步各自的失败:就地一行原话,输入不清空,零 Toast;
- *  ⑤ 安装输出跟到底(`setupOutput` 那条资源事实 → 那一块 `<pre>` 滚到底);
- *  ⑥ 登录轮询起停(假计时器):`waiting` 才跑,取消 / 卸载当场停;
- *  ⑦ `ok` 之后向导留屏 1.5 秒说一句「进电台了」,然后自己消失;
- *  ⑧ 账号菜单两项各发一次,退出登录先确认。
- */
 
 type ReadTable = Record<string, unknown>
 
@@ -31,9 +17,7 @@ interface FakeMusic {
   dos: Array<{ ref: string; op: string; params: Record<string, unknown> | undefined }>
   listeners: Array<(event: MusicResourceEvent) => void>
   table: ReadTable
-  /** 下一次 `do` 的答案。缺省 ok。 */
   outcome: ResourceOutcomeView
-  /** 按 `op:action` 记的定制答案 —— 一步失败、别步照常。 */
   outcomes: Record<string, ResourceOutcomeView>
 }
 
@@ -41,7 +25,6 @@ const BRIEF_OFF = { active: false, intent: '', programmeLength: 0, canResume: fa
 const NOTHING = { playing: false, status: 'stopped' as const, position: 0, queueLength: 0, currentIndex: 0 }
 const LOGIN_URL = 'https://music.163.com/login?codekey=8f3c1d5e-7a20-4b6f-9c11-2de4a8b07f63'
 
-/** 一份后端状态。默认停在第 ① 步,两件工具都没装。 */
 function runtime(patch: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     setupStage: 'env',
@@ -103,7 +86,6 @@ function makeFake(table: ReadTable): FakeMusic {
 
 let fake: FakeMusic
 
-/** 与 `music-panel.test.tsx` 逐字同一套夹具:jsdom 里没有布局,也没有观察器。 */
 class FakeResizeObserver {
   observe(): void {}
   unobserve(): void {}
@@ -126,7 +108,6 @@ async function mount(table: ReadTable) {
   return view
 }
 
-/** 后端把状态换了一版,并推一条 `setupChanged`(真机上向导就是这样换格的)。 */
 async function backendMovedTo(state: Record<string, unknown>) {
   fake.table['music:provider#state'] = state
   await act(async () => {
@@ -137,7 +118,6 @@ async function backendMovedTo(state: Record<string, unknown>) {
   })
 }
 
-/** 一条 `setupOutput` 资源事实到了。 */
 async function outputArrived(tool: string, chunk: string) {
   await act(async () => {
     for (const listener of [...fake.listeners]) {
@@ -182,7 +162,6 @@ describe('后端没配好:画向导,不是画一句话', () => {
   it('向导占唱片那一块;唱片面与按钮那一行这几步里不画', async () => {
     await mount(tableWith(runtime()))
     expect(screen.getByTestId('music-setup').dataset.step).toBe('env')
-    // 今天那句提示只留给「后端整个读不到」那一档。
     expect(screen.queryByTestId('music-not-ready')).toBeNull()
     expect(screen.queryByTestId('music-deck')).toBeNull()
     expect(screen.queryByTestId('music-playlist-toggle')).toBeNull()
@@ -234,7 +213,6 @@ describe('① 装工具', () => {
 
   it('env 还没查过:两行占位、钮停用,而且自己去查一次(只查一次)', async () => {
     await mount(tableWith(runtime({ env: undefined })))
-    // 占位:两行还在,名字是「正在看这台电脑上有什么…」,钮点不动。
     const buttons = screen.getAllByRole('button', { name: '安装' }) as HTMLButtonElement[]
     expect(buttons).toHaveLength(2)
     expect(buttons.every((button) => button.disabled)).toBe(true)
@@ -243,7 +221,6 @@ describe('① 装工具', () => {
     expect(setupCalls()).toEqual([
       { ref: 'music:provider', op: 'setup', params: { action: 'check-env' } },
     ])
-    // 一次失败之后也不再自己重来 —— 那会变成对着坏掉的 npm 每秒起一个子进程。
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
@@ -257,7 +234,6 @@ describe('① 装工具', () => {
 
     expect(screen.getByTestId('music-install-error-ncm-cli').textContent).toBe('npm 不在这台机器上')
     expect(screen.getByTestId('music-install-ncm-cli').textContent).toBe('重试')
-    // 逐格:mpv 那一行的钮还是「安装」,也没有错话。
     expect(screen.getByTestId('music-install-mpv').textContent).toBe('安装')
     expect(screen.queryByTestId('music-install-error-mpv')).toBeNull()
     expect(screen.queryByTestId('toast')).toBeNull()
@@ -265,14 +241,12 @@ describe('① 装工具', () => {
 
   it('安装输出铺在那一行上,而且自动跟到底', async () => {
     await mount(tableWith(runtime()))
-    // jsdom 没有布局,`scrollHeight` 恒 0 —— 给它一个读数,才判得出「跟到底」。
     Object.defineProperty(HTMLPreElement.prototype, 'scrollHeight', { configurable: true, get: () => 999 })
     try {
       await outputArrived('ncm-cli', 'npm warn deprecated\nadded 87 packages')
       const log = screen.getByTestId('music-install-log')
       expect(log.textContent).toContain('added 87 packages')
       expect(log.scrollTop).toBe(999)
-      // 另一件工具的输出不串行到这一行上。
       await outputArrived('mpv', '==> Pouring mpv\n')
       expect(screen.getAllByTestId('music-install-log')).toHaveLength(2)
     } finally {
@@ -353,7 +327,6 @@ describe('③ 登录', () => {
     const qr = screen.getByTestId('music-login-qr')
     expect(qr.getAttribute('role')).toBe('img')
     expect(qr.getAttribute('aria-label')).toBe('登录二维码')
-    // 地址不能只剩一张图:读屏用户扫不了码,他要的是这条地址本身。
     expect(screen.getByTestId('music-login-url').textContent).toBe(LOGIN_URL)
     expect(screen.getByTestId('music-login-open')).toBeTruthy()
     expect(screen.getByTestId('music-login-copy')).toBeTruthy()
@@ -390,7 +363,6 @@ describe('③ 登录', () => {
     })
     expect(setupCalls().filter((call) => call.params?.action === 'login-check')).toHaveLength(3)
 
-    // 后端说不等了(取消 / 失败都会把状态换掉)—— 轮询当场停。
     await backendMovedTo(login({ status: 'idle' }))
     const before = setupCalls().filter((call) => call.params?.action === 'login-check').length
     await act(async () => {
@@ -417,13 +389,11 @@ describe('③ 登录', () => {
     await mount(tableWith(login({ status: 'waiting', url: LOGIN_URL })))
     await backendMovedTo(runtime({ setupStage: 'ready', configured: true, loggedIn: true, env: READY_TOOLS, login: { status: 'ok' } }))
 
-    // 「登上了」这件事由唱机出现自己说(用户 09-18:「进电台了」这是让用户读的吗)。
     await waitFor(() => expect(screen.queryByTestId('music-setup')).toBeNull())
     expect(screen.getByTestId('music-deck')).toBeTruthy()
   })
 })
 
-/** 账号那颗钮住在播放列表抽屉的檐上(音乐面 v8:电台条并掉之后)。 */
 async function openAccount() {
   if (!screen.queryByTestId('music-playlist')) await click('music-playlist-toggle')
   await click('music-account')
@@ -477,7 +447,6 @@ describe('账号菜单(在播放列表抽屉的檐上)', () => {
       fireEvent.click(screen.getByRole('menuitem', { name: '退出登录' }))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    // 抽屉本身就是一格 dialog;确认框是叠在它上面的一格 alertdialog。
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
     await act(async () => {

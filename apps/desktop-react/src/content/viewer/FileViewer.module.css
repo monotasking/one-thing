@@ -1,81 +1,17 @@
-/*
- * 文件查看器(F1)。**三层 + 一条**:头 40 / 工具条(有才画)/ 身 / 脚 26。
- *
- * ── 一条纪律先说在前面:这块面上没有 --text-4 ──────────────────────────────
- * 檐上那组动作、状态栏、行号、诚实态的说明 —— 定稿的语气都是「静默一档」,
- * 而本仓最静的那一档 `--text-4` 压在 --surface-2 上只有 **2.07:1**
- * (数写在 palette.css 的 --text-3 那段病历里):它是 placeholder / 禁用 / 水印
- * 那一格,**不是给人读的字**。所以这里一律用 --text-3(4.60:1,过 AA),
- * 悬停再抬到 --text-1。这与模型服务面当初「就地改用 --text-2」是同一条判例:
- * **对比度不是口味,是对错**。(真机 axe 读数与留账见本批汇报。)
- *
- * ── 落点只换外框 ──────────────────────────────────────────────────────────
- * `.frame-*` 是**唯一**与落点有关的一族(位置 / 圆角 / 影)。头体脚三层与
- * 里面的一切都不看落点 —— 那正是「切落点只换外框、状态原地留存」这条定稿约束
- * 在样式上的落点。F1 只有 `panel` 一格真被用到,其余六格的位子写在这里,
- * F2 点亮时补几何、不动内容。**投影只有浮窗那一格有**(定稿:四边钉与主区域
- * 零投影、只一条 1px 线)。
- *
- * 抗挤压(docs/design/react-shell-squeeze-rules-2026-08.md)的落点:
- *  · 头这一行**恰有一个**弯腰件(路径钮),名字是次要弯腰件但有自己的上限;
- *    读数与动作组都是 flex:none —— 名字再长也不会把「关闭」挤出屏幕;
- *  · 脚这一行的弯腰件是中段那句读数,两侧的开关一律 flex:none;
- *  · 代码本体不弯腰:它自己横滚(折行开关是用户的选择,不是排版的补救)。
- */
-
 .viewer {
   min-width: 0;
   min-height: 0;
-  /*
-   * ── 高度链的那一环(09-01 回炉:浮窗里没有滚动条)────────────────────────
-   * 滚动永远由下面那个 `.body`(overflow:auto)管,但它得先拿得到**确定高度**。
-   * 修前这里没有 height:摆进浮窗 / 舞台 / 盖 / 架子时,宿主的内容盒是一个
-   * **块级**容器,块级子元素的高度是内容撑的 —— 真机读数 8409px,于是
-   * `.body` 的 clientHeight == scrollHeight,浏览器当然不给滚动条,内容再被
-   * 宿主的 overflow:hidden 齐边剪掉(报障原话「内容展示不全,没有滚动条」)。
-   *
-   * 面板那一档一开始就对,因为它是 **grid 项**(默认 stretch)——所以这条病
-   * 只在别的四种落点上出现,F1 只接面板内时看不见它。
-   *
-   * `height:100%` 在四种宿主里都解得出来:浮窗 / 舞台 / 盖的内容盒是定高
-   * flex 列里的 `flex:1; min-height:0` 项,架子那一层是 `position:absolute; inset:0`。
-   * grid 项那一档写不写都一样(百分比按 grid 区域算,等于 stretch)。
-   */
   height: 100%;
   display: flex;
   flex-direction: column;
-  /* 底色读**叶的脸**(`--pane-face`,W3-b):tab、叶、内容三者同一块面,连体才成立。
-   * 架子 / 浮窗 / 全屏把它就地改写成 surface-2,中央区是外壳底色 —— 由宿主说,不由查看器猜。 */
   background: var(--pane-face);
-  /*
-   * 它同时是一个**尺寸容器**(名字 `viewer`)——查看器在五种宿主里宽度差一个
-   * 数量级(架子里 125,盖里 1100+),而「型工具条并不并进名条」这件事该按
-   * **它自己有多宽**判,不是按窗口有多宽(同 ExposeView / ModelCatalog 的判例)。
-   * 副作用照实说:container-type 蕴含 `contain: layout`,所以里面的绝对定位件
-   * (跳转条那条 sticky)以它为包含块 —— 那正是我们要的。
-   */
   container-type: inline-size;
   container-name: viewer;
 }
-
-/* ── 外框:七落点(F1 只用 panel;其余是位子)───────────────────────────── */
-/*
- * ── 外框:谁画边、谁画影(09-01 回炉后逐格核对)──────────────────────────
- * 左界只画在**左边真有东西**的那两档:面板内(左边是树)与右钉栏(左边是内容栏)。
- * F1 时七档全画着这条线 —— 那时只有 panel 一档真被用到,看不出错;F2 把六档
- * 点亮之后就露馅了:主区域 / 浮窗 / 上下左钉栏的左边什么都没有,那是凭空一道界。
- *
- * **浮窗那一格 F1 写着圆角 + 投影,现在删掉**:那是宿主的活。浮窗自己
- * (`FloatWindow.module.css` 的 `.win`)已经有 `--r-3` 与 `--sh-3`,查看器在它
- * 里面再画一层,得到的是「圆角里套一个圆角、影子投在自己身上」。
- * 与合檐同一条口径:**宿主自带的东西,内容不再画第二份**。
- */
 .frame-panel,
 .frame-edge-right {
   border-left: var(--bw-1) solid var(--line-1);
 }
-
-/* 主区域 / 浮窗 / 盖 / 上下左钉栏:宿主自己有边框、圆角与影,查看器只填内容。 */
 .frame-stage,
 .frame-float,
 .frame-cover,
@@ -84,8 +20,6 @@
 .frame-edge-left {
   border: none;
 }
-
-/* ── 头:40,只放身份与去向 ───────────────────────────────────────────── */
 .chrome {
   flex: none;
   height: var(--viewer-chrome-h);
@@ -104,8 +38,6 @@
   align-items: center;
   justify-content: center;
 }
-
-/* 名字:先站住,窄下来才让。 */
 .name {
   flex: 0 1 auto;
   min-width: 0;
@@ -116,12 +48,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/*
- * 路径 = 一颗钮(点即复制)。**basis 取 0** —— 用 `1 1 auto` 时它的收缩基准是
- * 整条绝对路径(上千像素),按 flex 的比例规则文件名也得跟着让掉一截:
- * 真机上 `engine.ts` 当场被截成 `engin…`(病历原样承自旧预览头)。
- */
 .pathBtn {
   flex: 1 1 0;
   min-width: 0;
@@ -158,8 +84,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 「未保存」丸:warn 晕底 + 一颗点。它是**状态**,所以色只上点与字,不上底色实色。 */
 .dirty {
   flex: none;
   display: inline-flex;
@@ -172,19 +96,6 @@
   color: var(--text-2);
   white-space: nowrap;
 }
-
-/*
- * `.dirtyDot` 退役(09-02 批 9b):那颗未保存丸迁进了 `ui/StatusDot`
- * (`tone="warn" size="sm"` —— 批 8a 补的 5px 档,值就取自这一颗,所以逐像素相同)。
- * 墓碑留在这里,因为 `ui/Dialog.tsx` 与 `components/HostTitle.module.css` 两处注释
- * 还按名字指着它:那两处是别批的地界,改名字的账在那儿结。
- */
-
-
-/*
- * 「正在读取…」的读数。切文件时旧内容还在屏幕上(四律①),所以这一格是唯一
- * 说得出「手上有一次读在飞」的地方 —— 它不弯腰(一句定长的话)。
- */
 .inflight {
   flex: none;
   display: inline-flex;
@@ -197,49 +108,22 @@
   color: var(--text-3);
   white-space: nowrap;
 }
-
-/*
- * 型工具条并进名条那一格(09-01 自查走查:panel 宿主五条横带 → 两条檐)。
- * `margin-left:auto` 在这里,`.actions` 那条就不再需要它 —— 两处都写等于让
- * 「谁把右端顶开」有两个说法,窄下来时表现会分叉。工具条自己 flex:none:
- * 该让的是名字(它是这条檐里唯一的弯腰件),不是这一格控件。
- */
 .chromeTool {
   flex: none;
   display: inline-flex;
   align-items: center;
   margin-left: auto;
 }
-
-/* 动作组常驻头右端(与块壳的檐同一条形:静默一档,悬到才亮 —— 但这里那一档是
- * --text-3 而不是块壳的 --text-4,理由见文件头那条纪律)。 */
 .actions {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
-  /* 没有工具条时由它顶开右端;有工具条时顶开的是 .chromeTool,这里就跟着它走。 */
   margin-left: auto;
 }
-
-/* 工具条在场时,右端已经被它顶开了 —— 动作组紧跟其后,不再各顶各的。 */
 .chromeTool + .actions {
   margin-left: 0;
 }
-
-/*
- * ── 窄到一排放不下时,型工具条**回到自己那一行** ─────────────────────────
- * 真机读数(09-01):架子档里查看区只有 125px 宽,而 Rendered|Source 那一格
- * 就要 154 —— 名字已经让到 0,glyph 与关闭钮还是被顶出这条檐外。
- * 「一排放得下」是有前提的,前提不成立时**换一排**,不是把件挤出去。
- *
- * 阈值 340 只能写字面量(`@container` 条件里不能写 var()),算式与理由记在
- * tokens.css 的抗挤压一节:glyph 20 + 名字最少 60 + 工具条 154 + 关闭 22
- * + 三道 gap 24 + 左右内边距 20 ≈ 300,留一档余量。
- *
- * 做法是 `order` + 整行 basis,**不是把工具条渲染两遍** —— 渲染两遍等于同一个
- * 分段器在无障碍树里出现两次(两套 id、读屏念两遍)。
- */
 @container viewer (max-width: 340px) {
   .chrome {
     height: auto;
@@ -248,34 +132,18 @@
     row-gap: var(--sp-1);
     padding-bottom: var(--sp-1);
   }
-
-  /*
-   * 开了 wrap 之后**名字的 basis 必须换成 0**。flex 的规则是「先换行,再压缩」:
-   * basis:auto 时名字的假想尺寸是它整段文字(真机 79px),第一排一放不下就
-   * **整件换行**,于是 glyph / 名字 / 关闭钮各占一排,檐涨到 110 高把正文吃掉。
-   * basis:0 让它的假想尺寸是 0 —— 第一排永远放得下,该让的它自己让(截断),
-   * 只有下面那件声明了整行 basis 的工具条才真的换排。
-   */
   .name {
     flex: 1 1 0;
-    /* 律一:可伸缩的文本件必须同门写全下界与截断策略(基础块里那份不算 ——
-     * 挤压棘轮按块读,而这一条正是它替我们记住的)。截断在基础块里已经写着。 */
     min-width: 0;
   }
 
   .chromeTool {
     order: 1;
-    /*
-     * 整行 + 允许自己压缩:再窄的档(架子里查看区只有 125)连这一整行也放不下
-     * 那个分段器,那时该由**它自己让字**,而不是把它顶出这条檐去。
-     */
     flex-basis: 100%;
     min-width: 0;
     overflow: hidden;
     margin-left: 0;
   }
-
-  /* 换排之后右端又得由动作组自己顶开(它此刻是第一排的末件)。 */
   .chromeTool + .actions {
     margin-left: auto;
   }
@@ -297,8 +165,6 @@
 .action:hover {
   color: var(--text-1);
 }
-
-/* 铅笔按下去那一档:accent 晕底(定稿),不是换整枚钮的形。 */
 .actionOn {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent-deep);
@@ -308,12 +174,6 @@
   width: var(--fs-meta);
   height: var(--fs-meta);
 }
-
-/* 型工具条从前在这儿自成一条带子(面板内那一档没有叶檐时)。**W1-a 修批删掉**:
- * 面板内现在也有一条身份带,型工具条与中央叶一样长在那条檐的工具位上
- * (`workbench/LeafStrip` 的 `.tool`)—— 一件东西两个宿主各画一遍必然分叉。 */
-
-/* ── 身 ─────────────────────────────────────────────────────────────── */
 .body {
   position: relative;
   flex: 1;
@@ -322,15 +182,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--sp-3);
-  /*
-   * 这块面是滚动口,它的左内边距对「行」渲染基础件而言是一条窗口:行号列粘在
-   * 滚动口左缘,横滚过去的字会从那条缝里露出来。把自己那一格告诉基础件,
-   * 行号列连它一起盖上(判词在 tokens.css 的 `--code-gutter-bleed`)。
-   */
   --code-gutter-bleed: var(--sp-3);
 }
-
-/* 一句注(还在读 / 空文件)。 */
 .note {
   display: flex;
   align-items: baseline;
@@ -356,21 +209,6 @@
   font-weight: 600;
   color: var(--accent-deep);
 }
-
-/* ── code 型 ─────────────────────────────────────────────────────────── */
-/*
- * 一个字都不剩了(2026-09-13 批 ①)。`.pre` / `.code` / `.line` / `.line::before` /
- * `.lineSkip` / `.preWrap` 那一整段 —— 字体字号、行高、行号列、当前行、行跳渲、
- * 折行档 —— 整份搬进了「行」渲染基础件 `content/code/CodeLines.module.css`:
- * 聊天代码块、查看器、diff 三处画的是同一串行,行的样子只该有一份。
- * 查看器自己的东西(身的滚动与内边距、诚实态、跳转条、状态栏)都还在原地。
- */
-
-/* ── 编辑区 ───────────────────────────────────────────────────────────── */
-/*
- * 等宽、无高亮、无补全。字号与行高与只读态**逐字相同** —— 进出编辑时那份文本
- * 不该跳一下(它是同一份内容的两种可写性,不是两块东西)。
- */
 .editor {
   display: block;
   width: 100%;
@@ -379,35 +217,16 @@
   background: none;
   resize: none;
   font-family: var(--font-mono);
-  /*
-   * 字号与行高读的是**基础件那两个 token**(2026-09-13 批 ①)。从前这里抄的是
-   * `calc(var(--pr-fs) - 1px)` / `1.6` —— 只读态搬进 `CodeLines` 并把行高取整
-   * 之后,再抄一份就等于宣布「进编辑那一刻每一行矮 0.2px」,一屏三十行就是
-   * 六个像素的跳。两处读同一格,那句「逐字相同」才是真的。
-   */
   font-size: var(--code-fs);
   line-height: var(--code-line-h);
   color: var(--text-1);
   tab-size: 2;
   white-space: pre;
 }
-
-/* ── markdown 型 ────────────────────────────────────────────────────── */
-/*
- * 节奏表**不在这里** —— 容器同时吃 ChatStream.module.css 的 `.row`,那张邻接表
- * 长在那个类上(理由写在 kinds/markdown.tsx)。这里只补一件它没有的:列宽。
- * 值取阅读轴的 --pr-col,于是三档列宽在查看器里免费生效。
- */
 .prose {
   max-width: var(--pr-col);
   min-width: 0;
 }
-
-/* ── image 型 ───────────────────────────────────────────────────────── */
-/*
- * 棋盘底是**信息不是装饰**:带透明通道的图放在纯色底上,分不清「这块是白的」
- * 还是「这块是透的」。格子用两档面色画,零字面色值。
- */
 .imageArea {
   min-width: 0;
   min-height: 100%;
@@ -427,8 +246,6 @@
 
 .image {
   display: block;
-  /* 1:1 档:原大。缩放走 CSS zoom(它进布局,所以放大之后卷得到边角 ——
-   * transform 不进布局,放大出去的部分会被裁掉且滚不到)。 */
   max-width: none;
 }
 
@@ -437,8 +254,6 @@
   max-height: 100%;
   object-fit: contain;
 }
-
-/* ── media 型(示例档)────────────────────────────────────────────────── */
 .mediaArea {
   min-width: 0;
   min-height: 100%;
@@ -455,18 +270,10 @@
 .media {
   max-width: 100%;
 }
-
-/*
- * 音频是**一条紧凑播放条**,不是一块铺满的面(F2 media 转正):一条 40 高的
- * 原生控制条被拉到整块面那么宽,读起来像个残缺的视频框。给它一个上限宽度,
- * 居中站着 —— 「紧凑」由布局兑现,不靠重画一条 DOM 播放条(理由见 kinds/media)。
- */
 .mediaAudio {
   width: 100%;
   max-width: var(--viewer-audio-w);
 }
-
-/* ── 诚实态(binary / oversize / 读失败 / 图取不到)─────────────────────── */
 .honest {
   display: flex;
   flex-direction: column;
@@ -501,12 +308,6 @@
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
-
-/* ── ⌘L 跳转条 ────────────────────────────────────────────────────────── */
-/*
- * 它贴在身的顶上(sticky),**不是浮层**:跳转是「在这份内容里找地方」,
- * 盖一层遮罩会把要找的东西挡住。列表有最大高度 —— 浮层/抽屉列表必有高度约束。
- */
 .jump {
   position: sticky;
   top: calc(var(--sp-3) * -1);
@@ -543,16 +344,6 @@
   font-size: var(--fs-nano);
   color: var(--text-3);
 }
-
-/*
- * ── hover 与 active 是**两种**东西,不许长得一样 ──────────────────────────
- * 「当前这一条」(active)是键盘 / ↵ 循环走到的那一条,它是**状态**;悬停只是
- * 指针路过,它是**反馈**。画成同一副样子会让人以为鼠标扫过就改了选中项
- * (那正是「双状态列表」这条并行纪律要防的)。
- * 所以:hover 只提亮字色,active 另给一层 accent 底 + accent 字 + 左缘一条标记。
- * **hover 不写 active 的底**,active 也不因为指针离开而变 —— 两者互不污染。
- * 顺带:这张列表**不挂 mouseenter 改 active** —— 指针不改键盘的位。
- */
 .jumpRow:hover {
   color: var(--text-1);
 }
@@ -580,8 +371,6 @@
   background: var(--st-sel-hover);
   color: var(--accent-deep);
 }
-
-/* 「第 n 个 · 共 m 个」/「没有命中」。它是**读数**,所以贴着输入行右侧站。 */
 .jumpCount {
   display: block;
   margin-top: var(--sp-1);
@@ -607,8 +396,6 @@
   flex: none;
   color: var(--text-3);
 }
-
-/* ── 脚:26 的状态栏 ───────────────────────────────────────────────────── */
 .status {
   flex: none;
   height: var(--viewer-status-h);
@@ -621,8 +408,6 @@
   font-size: var(--fs-nano);
   color: var(--text-3);
 }
-
-/* Vim 模式标:状态色**只上文字**(不换底、不换整条带子)。 */
 .vimMode {
   flex: none;
   padding: 0 var(--sp-1);
@@ -645,8 +430,6 @@
   flex: none;
   white-space: nowrap;
 }
-
-/* 这一行里唯一的弯腰件。 */
 .statusMid {
   flex: 1;
   min-width: 0;
@@ -694,8 +477,6 @@
 .statusLinkOn {
   color: var(--accent-deep);
 }
-
-/* ── 「打开方式」菜单里那几行 ─────────────────────────────────────────── */
 .menuLine {
   display: flex;
   align-items: baseline;

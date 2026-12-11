@@ -1,10 +1,3 @@
-/*
- * 待办窗的切换 / 搜索弹层(B 形,正本 `docs/todo-app-b-2026-09.md` §2.2)。
- *
- * 皮与 `ui/Popover` 同源(贴着锚点开出去的那一族:z / 圆角 / 底 / 边 / 投影 / 入场);
- * 行的两档高亮与 `WorkspacePalette` 逐字同源(`:hover` = 鼠标位、`.rowOn` = 键盘位)。
- * 宽 = 头宽减两侧 `--sp-2`,头宽由组件写进 `--todo-switcher-anchor-w`。
- */
 .panel {
   position: fixed;
   z-index: var(--z-dropdown);
@@ -20,8 +13,6 @@
   overflow: hidden;
   animation: var(--kf-menu-in) var(--dur-enter) var(--ease-out);
 }
-
-/* 整块面就是那个字段,再套 ui/Input 会画出盒中盒(判例 WorkspacePalette.module.css)。 */
 .list {
   flex: 1;
   min-height: 0;
@@ -35,8 +26,6 @@
   height: var(--icon-sm);
   color: var(--text-3);
 }
-
-/* 这一行唯一的弯腰件。 */
 .rowText {
   flex: 1;
   min-width: 0;
@@ -61,8 +50,6 @@
   width: 100%;
   height: 100%;
 }
-
-/* 所属清单名 / 「当前」/「N 项未完成」:只截断不换行,宽度让给正文。 */
 .meta {
   flex: none;
   max-width: 40%;

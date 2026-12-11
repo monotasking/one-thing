@@ -1,31 +1,10 @@
-/*
- * 工具卡(§6.1 一种卡 + §6.2 三段流中态 + §6.5 稳定性纪律)。
- *
- * ── 颜色纪律 ──────────────────────────────────────────────────────────
- * 全文只用四个既有语义色:text-2(常态图标)· accent(运行中)· warn(静默)·
- * danger(失败)。**成功不上绿**:V2 的意思正是「成功是常态,常态不该有颜色」。
- *
- * ── 左竖线禁令 ────────────────────────────────────────────────────────
- * 卡与抽屉的从属靠面(surface)和圆角说,不画引线。步与步之间是一根 --line-1
- * 发丝线,不是缩进也不是引线。
- *
- * ── 几何锁定(§6.5 第 2 / 9 条)────────────────────────────────────────
- * 这份样式表存在的头号理由不是好看,是**不让一条 delta 推动任何一格**:
- * 行高固定、摘要单行截断、耗时与计数定宽右对齐 + tabular-nums。
- * 屏幕上没有任何一格因为收到一片参数而跳。
- */
-
 .toolCard {
-  /* 底缘那条进度条的定位基准(C2-b)。`overflow:hidden` 早就在了,所以它天然被
-   * 圆角裁住,不会在两个角上戳出来。 */
   position: relative;
   border: 1px solid var(--line-1);
   border-radius: 12px;
   background: var(--surface-2);
   box-shadow: none;
   overflow: hidden;
-  /* working group 完成态那一颗点 / 图标轨的绿。screenshot A 用的是 added 绿;
-   * 产品调色板没有 success 语义色,这一格只服务这一张卡。 */
   --working-ok: color-mix(in srgb, var(--accent) 55%, var(--text-2));
 }
 
@@ -55,14 +34,6 @@
 .grouped:not([data-open]) > .list {
   display: none;
 }
-
-/*
- * 一行的壳(步 / 聚合 / 头共用这一层的几何)。
- *
- * `width:100%` + `text-align:start` 是把 button 拉回块级排版的两句(浏览器默认
- * 让它居中且按内容宽)。button 与 div 两种标签共用 —— 能不能展开决定标签,
- * 不决定长相。
- */
 .row {
   display: flex;
   align-items: center;
@@ -72,33 +43,17 @@
   min-width: 0;
   overflow: hidden;
   padding: 8px 12px;
-  /* 行高固定:换挡(参数 → 执行 → 收场)时右端那一格从空变成读数,行不许长高。 */
   min-height: var(--tool-row-h);
   text-align: start;
   color: inherit;
   transition: background var(--dur) var(--ease);
 }
-
-/*
- * 藏起来的行**仍然挂在树上**(§6.5 第 1 条:一次调用一行,从第一个参数 delta 到
- * 收场是同一个 DOM 节点)。收起态只画活槽位那一行,靠的是这一条,不是卸载。
- * UA 那条 `[hidden]{display:none}` 特异性 0-0-1,压不过 `.row` 的 display:flex,
- * 所以必须在这里再说一次。
- */
 .row[hidden] {
   display: none;
 }
-
-/*
- * 行永远是 `<button>`(F1,理由在 `ToolCard.tsx` 那一段),所以「能不能展开」从
- * **标签**变成了 `aria-disabled` 这一格 —— 手形与悬停底色跟着它走,不跟标签走。
- * 不画灰:这一行的字与读数都还在说事实,把它整条调淡等于说「这里没东西」。
- */
 button.row:not([aria-disabled]) {
   cursor: pointer;
 }
-
-/* 行的 hover 只作用在文字上,不铺整行/整卡底色。 */
 button.row:not([aria-disabled]):hover {
   background: transparent;
 }
@@ -106,8 +61,6 @@ button.row:not([aria-disabled]):hover {
 button.row:not([aria-disabled]):hover .toolName {
   color: var(--accent);
 }
-
-/* 步与步之间一条发丝线,不留 gap;一步的卡里只有一行,所以线只在多步卡上画。 */
 .toolCard:not(.grouped)[data-multi] .list > .row:not(:first-child) {
   border-top: 1px solid var(--line-1);
 }
@@ -115,18 +68,12 @@ button.row:not([aria-disabled]):hover .toolName {
 .toolCard:not(.grouped) .list > .row:first-child {
   border-top: 1px solid var(--line-1);
 }
-
-/* 头行是卡的第一件,它上面没有东西可分隔。 */
 .head {
   border-top: none;
 }
-
-/* 聚合行点开的逐条:缩进一档,靠位置说从属(不画线)。 */
 .row[data-child] {
   padding-inline-start: var(--sp-6);
 }
-
-/* ── 一行的四格:图标 · 名 · 摘要 · 右端 ──────────────────────────────── */
 
 .toolIcon {
   width: 18px;
@@ -139,13 +86,10 @@ button.row:not([aria-disabled]):hover .toolName {
   flex: none;
   transition: color var(--dur) var(--ease);
 }
-
-/* 头行那一叠图标(最多三枚),叠着放:它说的是「用到了这几种」,不是一份清单。 */
 .stack {
   display: inline-flex;
   align-items: center;
   flex: none;
-  /* 负间距让后一枚压在前一枚上 —— 一叠,不是一排。 */
   gap: calc(var(--sp-1) * -1);
 }
 
@@ -200,8 +144,6 @@ button.row:not([aria-disabled]):hover .toolName {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 参数摘要:让位的那一格 —— 挤起来先截它,名字与右端都不该被挤掉。 */
 .toolSummary {
   flex: 1;
   min-width: 0;
@@ -212,8 +154,6 @@ button.row:not([aria-disabled]):hover .toolName {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 头行的摘要句读的是「这几步是什么」,不是参数 —— 按正文字号,不按 mono 微字。 */
 .headText {
   flex: 1;
   min-width: 0;
@@ -243,13 +183,6 @@ button.row:not([aria-disabled]):hover .toolName {
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
-
-/*
- * 耗时(§6.5 第 9 条**读数定宽**)。
- *
- * `tabular-nums` 让每个数字等宽,`min-width` 按最宽读数 `00.0s` 预留,右对齐 ——
- * 活耗时 10Hz 在走,`9.9s → 10.0s` 这一下不许推邻格,更不许推整行。
- */
 .toolDuration {
   margin-inline-start: auto;
   font-family: var(--font-mono);
@@ -265,20 +198,11 @@ button.row:not([aria-disabled]):hover .toolName {
   color: var(--danger);
   flex: none;
 }
-
-/* 静默超过硬阈值时那一句。它是**读数**不是警报,所以只是一句 warn 色的小字。 */
 .stallHard {
   font-size: var(--fs-micro);
   color: var(--warn);
   flex: none;
 }
-
-/*
- * 参数流那枚打字光标(§6.2:右端不写字,光标已经说了「还在长」)。
- * 与聊天正文那枚同一段关键帧、同一个时长与几何 token(tokens.css「流中态光标」
- * 一节)—— 「还在打字」在这台上只有一种形,所以这里一个字面值都不出现。
- * 高度是唯一按本地字号说的一格:光标是一行字的最后一格,这一行的字号是 --fs-micro。
- */
 .cursor {
   display: inline-block;
   width: var(--cursor-w);
@@ -289,8 +213,6 @@ button.row:not([aria-disabled]):hover .toolName {
   vertical-align: text-bottom;
   animation: var(--kf-chat-cursor) var(--dur-cursor-blink) var(--ease-out) infinite alternate;
 }
-
-/* 静默了就**停闪**:光标还在动却半分钟没有新字,是这一行最误导人的一种画法。 */
 [data-tool-tone='warn'] .cursor {
   animation: none;
   opacity: 0.35;
@@ -398,14 +320,6 @@ button.row:not([aria-disabled]):hover .toolName {
   display: block;
   min-width: 0;
 }
-
-/* ── 三态 + 一层活性覆盖:全部长在图标上 ─────────────────────────────── */
-
-/*
- * 色调**只作用于持有它的那一行**(`> *` 的直接子选择器)。
- * 一张卡里可以同时有一行 busy、一行 ok、一行 bad —— 用后代选择器的话,
- * 头行的 busy 会把底下每一行的图标都染成 accent 并让它们一起呼吸。
- */
 [data-tool-tone='bad'] > .toolIcon,
 [data-tool-tone='bad'] > .toolRight > .toolOutcome {
   color: var(--danger);
@@ -417,11 +331,8 @@ button.row:not([aria-disabled]):hover .toolName {
  * 宣称每一种都失败了 —— 失败几条由右端那句红字说,它数得清。 */
 [data-tool-tone='busy'] > .stack > .toolIcon {
   color: var(--accent);
-  /* 呼吸只作用 opacity(§6.5 第 4 条):它不参与布局,所以不会因为一条 delta 重排。 */
   animation: var(--kf-tool-pulse) var(--dur-tool-pulse) var(--ease) infinite alternate;
 }
-
-/* 静默(§6.6):图标转 warn 并**停止呼吸** —— 呼吸说的是「在动」,而它没有在动。 */
 [data-tool-tone='warn'] > .toolIcon {
   color: var(--warn);
   animation: none;
@@ -430,26 +341,6 @@ button.row:not([aria-disabled]):hover .toolName {
 [data-tool-tone='warn'] > .toolSummary {
   color: var(--warn);
 }
-
-/*
- * 以 busy 形**进场**的那一行 `--dur` 淡入(§6.5 第 7 条)—— 不突现。
- * 快步骤(MIN_BUSY_MS 内收场的)根本走不到这里:它直接以收场形出现,
- * 所以这段过渡在 read 那种瞬时工具上一帧都不播。
- * 动效档 `none` 下 `--dur` 是 0ms —— 关掉动效就是当场出现,不留半截淡入。
- *
- * ── 为什么是 `@starting-style` 而不是 `animation`(R 线 F1,2026-09-22)────────
- * 一段 `animation` 在**选择器开始命中的那一刻**重播:从前 `data-reveal` 每帧现算,
- * 一趟里 null→busy→null→busy 翻四次,于是一行**已经画好、不透明度是 1**的行被按回
- * 0 再走一遍 —— 真机量到每行 1–2 次 `1 → 0 → 1`、86–100ms。`@starting-style` 问的是
- * 另一句话:「这个元素**第一次被画出来**时从哪儿起」。属性后加不会触发它(那时元素
- * 早就在画了),React 打补丁也不会 —— 只有真的进场才播,这正是要的那一句。
- * 与之配套的是 JSX 那一侧的进场闩(`ToolCard.tsx`):属性在**第一次露面**那一帧就
- * 挂上,不再事后补。`.row[hidden]` 是 `display:none`,所以「藏着的行被放出来」对
- * 浏览器也是一次「第一次画」——一行重新露面照样淡入,而那本来就是进场。
- *
- * `@starting-style` **写在顶层**而不是嵌套进规则里:CSS Modules 对顶层选择器的类名
- * 改写是逐字可预期的,嵌套形在不同 postcss 版本上有过不一致(同 `.rowLate` 判例)。
- */
 .row[data-reveal='busy'] {
   transition:
     opacity var(--dur) var(--ease-out),
@@ -461,11 +352,6 @@ button.row:not([aria-disabled]):hover .toolName {
     opacity: 0;
   }
 }
-
-/*
- * 降级不是「关掉反馈」:图标仍然是 accent(还在忙这件事看得出来),只是不呼吸。
- * 与 Spinner 那一条同款;光标同理,进场淡入同理。
- */
 @media (prefers-reduced-motion: reduce) {
   [data-tool-tone='busy'] > .toolIcon,
   [data-tool-tone='busy'] > .stack > .toolIcon {
@@ -477,19 +363,10 @@ button.row:not([aria-disabled]):hover .toolName {
     animation: none;
     opacity: 0.9;
   }
-
-  /* 进场淡入同理:样子仍在(一行照样出现),只是不再走那 `--dur` 的过渡。 */
   .row[data-reveal='busy'] {
     transition: background var(--dur) var(--ease);
   }
 }
-
-/*
- * ── 卡脚(ACP A2-c):工具自报的位置与终端 ───────────────────────────────
- * 在那一行下面、与行名同一条起笔线(左内边距 = 行内边距 + 图标 + 一格 gap),
- * 所以它读起来是「这一行的下一句」,不是一行新的东西。位置是事实,**换行铺开不截**
- * (截掉哪一处都是在替人挑);终端钮排在最后。
- */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -502,16 +379,10 @@ button.row:not([aria-disabled]):hover .toolName {
   display: inline-flex;
   min-width: 0;
 }
-
-/* 灰着的「打开终端」:用的是 `aria-disabled`(要留在 Tab 序里让提示够得着),库件只认
- * `:disabled`,所以同一格淡度在这里再说一次 —— 值读的是库件那一格 token,不另起一个数。 */
 .footGone {
   opacity: var(--btn-disabled-o);
   cursor: default;
 }
-
-
-/* 行 hover 的文字变化放在最后,避免抢在 `.toolSummary` 基础规则前面被静态门读到。 */
 button.row:not([aria-disabled]):hover .toolSummary {
   color: var(--text-1);
 }

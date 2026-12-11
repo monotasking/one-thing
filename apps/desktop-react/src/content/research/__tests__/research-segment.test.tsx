@@ -9,13 +9,6 @@ import { openSourceUrl } from '../open-source'
 
 vi.mock('../open-source', () => ({ openSourceUrl: vi.fn(() => Promise.resolve(true)) }))
 
-/**
- * 检索段的**上屏**测(§5.3 前三件)。
- *
- * 模型那一半在 `episode.test.ts` 钉着;这里钉的是定稿里那几条画法:流中态那一行
- * 说的是最后一条活动、收起时清单不在场、展开按查询词分组、来源行点开是 C1 抽屉、
- * favicon 取不到时降级成字母圆片、来源条能把段唤出来。
- */
 
 vi.mock('../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve(undefined),
@@ -70,10 +63,8 @@ async function draw(calls: ProjectedToolCall[], id = 'a1:0:research') {
   return view
 }
 
-/** 收起行:`ui/Fold` 的触发器(role=button),段里第一个带 aria-expanded 的。 */
 const head = (container: HTMLElement) => container.querySelector('[role="button"][aria-expanded]')!
 
-/** 看得见的那几条(筛选与收起都是 hidden,不卸载)。 */
 const visibleRows = (container: HTMLElement) =>
   [...container.querySelectorAll('li')].filter((li) => !li.closest('[hidden]'))
 
@@ -96,7 +87,6 @@ describe('收起行', () => {
     expect(row.textContent).toContain('2 个来源')
     expect(row.textContent).toContain('1 组查询')
     expect(row.textContent).toContain('2.0s')
-    // 收起时清单不在场 —— 它是一句话,不是一堆折起来的行。
     expect(container.querySelector('ul')).toBeNull()
   })
 
@@ -112,7 +102,6 @@ describe('收起行', () => {
     expect(container.textContent).toContain('标题 A')
     expect(container.textContent).toContain('react.dev')
 
-    // 收起是 hidden,不是卸载:再开时是同一批节点(树/面常驻铁律 —— 重挂就是闪)。
     const list = container.querySelector('ul')!
     await click(trigger)
     expect(visibleRows(container)).toHaveLength(0)
@@ -137,7 +126,6 @@ describe('展开清单', () => {
     ]
     const { container } = await draw(calls)
     await click(head(container))
-    // 组头 = 查询词 + 这一组的条数(文字读数,不是徽)。
     const heads = [...container.querySelectorAll('h5')].map((node) => node.textContent)
     expect(heads).toEqual(['中文词1 条', 'english1 条'])
   })
@@ -188,17 +176,14 @@ describe('展开清单', () => {
       search('w1', 'q', [{ url: 'https://a.com/x', title: '标题 A' }]),
     ])
     await click(head(container))
-    // 一行 = 行钮 + 两颗快捷钮(兄弟,不是父子)。
     const row = container.querySelector('li [role="button"][aria-expanded]')!
     await click(row)
-    // 点开先给摘录与地址,抽屉此刻还不在。
     expect(container.textContent).toContain('https://a.com/x')
     expect(container.textContent).not.toContain('参数')
     const raw = [...container.querySelectorAll('li [role="button"]')].find((b) =>
       b.textContent?.includes('看原始调用'),
     )!
     await click(raw)
-    // 抽屉的两小节:参数 · 结果(与工具卡逐字同一个组件)。
     expect(container.textContent).toContain('参数')
     expect(container.textContent).toContain('结果')
     expect(container.textContent).toContain('标题 A')
@@ -218,14 +203,12 @@ describe('流中态行', () => {
         timestamp: T0,
       } as unknown as ProjectedToolCall,
     ])
-    // 正在读的那一页本身也是一个来源(它从打开那一刻起就在清单上)。
     expect(container.textContent).toContain('已找到 2 个来源')
     const steps = [...container.querySelectorAll('[data-step-status]')]
     expect(steps.map((node) => node.getAttribute('data-step-status'))).toEqual(['ok', 'running'])
     expect(steps[0].textContent).toBe('搜索第一轮1 条')
     expect(steps[1].textContent).toContain('阅读')
     expect(steps[1].textContent).toContain('页面标题')
-    // 还在跑就没有收起行可点:那一刻「N 个来源」还在变。
     expect(container.querySelector('button')).toBeNull()
   })
 
@@ -317,7 +300,6 @@ describe('读过与没读过(09-27 重做)', () => {
     await click(row)
     const after = row.outerHTML.replace(/ aria-(expanded|controls)="[^"]*"/g, '')
     expect(after).toBe(before)
-    // 快捷钮不因展开卸载(它们住在 ui/Reveal 里,只动透明度)。
     expect(container.querySelectorAll('li button[aria-label]').length).toBe(acts)
     expect(container.querySelector('li p')!.textContent).toBe('摘要一句')
   })
@@ -339,7 +321,6 @@ describe('读过与没读过(09-27 重做)', () => {
     await click(container.querySelector('li [role="button"][aria-expanded]')!)
     const marks = [...container.querySelectorAll('li mark')].map((node) => node.textContent)
     expect(marks).toEqual(['WebContentsView'])
-    // 摘录里的 `<img>` 是外部文本里的一段标签,不是一张图(li 里那张 img 是站点图标)。
     const excerpt = container.querySelector('li p')!
     expect(excerpt.querySelector('img')).toBeNull()
     expect(excerpt.textContent).toBe('讲 WebContentsView 的内存')
@@ -388,7 +369,6 @@ describe('favicon', () => {
 
   it('图还没来的时候底下已经是一张脸 —— 不留 14px 的洞', async () => {
     const { container } = await one()
-    // 懒加载的图可能永远不开始加载(没进视口),所以「等它」不是一个选项。
     expect(container.textContent).toContain('R')
   })
 

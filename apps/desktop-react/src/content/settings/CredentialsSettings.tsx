@@ -11,27 +11,6 @@ import { notify } from '../../services/notify'
 import { downloadJsonFile } from '../../keymap/profile-file'
 import s from './Settings.module.css'
 
-/**
- * 设置 ·「工作区」页的凭证一节(第④步批 0):**导出凭证 / 导入凭证**两颗钮,与一行档位说明。
- *
- * 后端自己持有加密凭证用的主密钥;主密钥丢了(钥匙串条目被删、换电脑)= 凭证全丢,所以口令导出 /
- * 导入是长期功能。口令框、选文件、存文件**都在客户端**:后端只收口令与文件全文,交回的是用口令封好的
- * 密文(`spaces.exportCredentials` / `spaces.importExportedCredentials`)。存文件走与键位组导出同一只
- * `downloadJsonFile`(Blob + `<a download>`,两档宿主都能用);选文件是一枚隐藏的 `<input type="file">`
- * —— 文件选择器必须由一次真实的用户手势触发。
- *
- * ── 三张状态表 ──────────────────────────────────────────────────────────
- * 生命周期:设置页挂载即挂载,只住在设置页这一种宿主里;对话框是 `ui/Dialog`(模态、Esc 关、焦点归还
- * 由响应链结构性完成)。关掉对话框即丢掉口令(它只在这一次调用里活着)。
- * UI 生命状态:档位未知(还没问到)→ 不画说明;`file` / `none` 各一句说明;`keychain` 不画(那是缺省、
- * 不需要提醒)。锁定时「导出」不可用(锁着读到的是空池,导出一份空文件只会让人以为备份过了),
- * 「导入」照旧可用(钥匙丢了时导入就是恢复的那条路)。
- * UI 交互状态:钮 rest / hover / focus 随 `ui/Button`;对话框里口令为空 → 确认钮 disabled;
- * 提交中 → 确认钮 disabled + aria-busy + 钮内 Spinner;失败 → 口令框 `invalid`(红边),对话框不关;
- * 口令不对(后端答 `WRONG_PASSPHRASE`,按错误码判,不认英文报错串)→ 红边之外框下再一行「口令不对。」。
- * 成功(第④步批 1 补的文案)→ 对话框关掉,现有的轻提示(`notify` success 档,自己飘走)说一句
- * 「凭证已导出。」/「已导入 n 个凭证。」。钥匙还在读 → 档位那一行说「正在读取钥匙串。」(不弹横幅)。
- */
 type Mode = { kind: 'export' } | { kind: 'import'; data: string }
 
 export function CredentialsSettings() {
@@ -45,7 +24,6 @@ export function CredentialsSettings() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [wrongPassphrase, setWrongPassphrase] = useState(false)
-  /* 导出不带订阅登录的那一侧(新后端),导出对话框多说一句;端口自述,这里只问它在不在。 */
   const [omitsLogins, setOmitsLogins] = useState(false)
   useEffect(() => {
     let live = true
@@ -70,7 +48,6 @@ export function CredentialsSettings() {
       setMode({ kind: 'import', data: await file.text() })
       setFailed(false)
     } catch {
-      // 读不出来的文件不开对话框。
     }
   }
 
@@ -159,7 +136,7 @@ export function CredentialsSettings() {
               onClick={() => void submit()}
               data-testid="credentials-confirm"
             >
-              {/* ui-consume-allow: spinner-placement — 钮内:口令派生与加解密跑着时确认钮自己转,钮外没有第二处说「在忙」 */}
+              
               {busy ? <Spinner size="sm" /> : null}
               {title}
             </Button>

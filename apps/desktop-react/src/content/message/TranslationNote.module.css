@@ -1,7 +1,3 @@
-/*
- * 回答下面那一段译文(判词在 TranslationNote.tsx)。头一行是小一号的字,正文比原文低一档墨 —— 两段字并排时,
- * 一眼分得出哪段是回答、哪段是译文。字的墨不低于 --text-2:再淡一档小字就过不了对比度(axe 量过)。
- */
 .note {
   display: flex;
   flex-direction: column;

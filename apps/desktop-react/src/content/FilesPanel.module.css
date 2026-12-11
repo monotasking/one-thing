@@ -1,21 +1,4 @@
-/* 文件树面板(08-31 claude design 定稿 + 查看器 F1)。四段式(头 / 告知条 /
- * **身:两列** / 底提示)+ 两层浮起来的东西:行菜单(ui/Menu)、详情(ui/Popover)。
- * 「身」从一栏变两栏是 F1 的唯一结构改动:树列常驻,查看区 0fr⇄1fr。
- * 三种形态(舞台 / 浮窗 / 架子)共用这一份,所以这里不写任何与形态有关的尺寸。
- *
- * 抗挤压(docs/design/react-shell-squeeze-rules-2026-08.md)在这块面上的落点:
- *  · 每一行**恰有一个**弯腰件(名字),它同时有 min-width:0 与省略号;
- *  · 头上的面包屑整条能横滚,而且深路径先把中段折成 `…` —— 律二:结构行只截断不换行;
- *  · 缩进走无单位的 --depth × 一格宽,不落字面 px;
- *  · 行尾两件覆盖物(打开点 / ⋯)**有布局预留**(律三):槽位常驻,只换可见性,
- *    所以它们显形时名字不会被顶得跳一下。
- *
- * ⚠ **行高恒定 27 是一条硬约束**:身是窗口化渲染的,按「行序 × 行高」反推位置。
- * 所以骨架行、空目录行、失败行与条目行**同高**——`.skelRow` / `.note` 与
- * `.rowWrap` 都吃 var(--files-row-h),谁都不许改成 auto。
- */
 .panel {
-  /* 树的一格缩进。 */
   --tree-indent: var(--files-indent);
 
   position: relative;
@@ -24,8 +7,6 @@
   flex-direction: column;
   background: var(--surface-2);
 }
-
-/* ── 头:面包屑 + 全部收起 + 重新读取 ─────────────────────────────────── */
 .head {
   flex: none;
   display: flex;
@@ -34,13 +15,6 @@
   padding: var(--sp-2) var(--sp-3);
   border-bottom: var(--bw-1) solid var(--line-1);
 }
-
-/*
- * 唯一吸剩余空间的角色,所以两颗钮不必弯腰。窄下来时**整条横滚**而不是某一段
- * 换行:面包屑是一条结构行,断成两行会把「我在哪儿」读成两句话。滚条不画
- * (scrollbar-width:none):它有自己的手势,而这条只有一行高的带子上一条滚轨
- * 会比内容还显眼。
- */
 .crumbs {
   flex: 1;
   min-width: 0;
@@ -62,8 +36,6 @@
   flex: none;
   color: var(--text-4);
 }
-
-/* 祖先段:可点回跳。悬停才上底 —— 一排常驻底色会把路径读成一排标签。 */
 .crumb {
   flex: none;
   padding: 0 var(--sp-1);
@@ -80,15 +52,11 @@
   background: var(--st-hover);
   color: var(--text-1);
 }
-
-/* 折起来的中段。不可点(点它没有一个确定的去处),所以画成最淡的一档。 */
 .crumbFold {
   flex: none;
   padding: 0 var(--sp-1);
   color: var(--text-4);
 }
-
-/* 尾段 = 当前所在。不是钮(点它没有去处),所以画成最重的那一档字。 */
 .crumbCurrent {
   flex: none;
   padding: 0 var(--sp-1);
@@ -96,8 +64,6 @@
   font-weight: 700;
   white-space: nowrap;
 }
-
-/* 「正在定 / 定不下来」那两句话:它们是文案不是路径,所以退出 mono。 */
 .crumbNote {
   flex: 1;
   min-width: 0;
@@ -107,38 +73,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/*
- * 「重新读取」那一圈(09-02 批 9d:那两颗头钮迁成 `ui/IconButton` 之后)。
- *
- * 转的**只有那枚字形**,不是整颗钮:一颗 28×28 的钮连同它的悬停底一起转,
- * 是另一种动效 —— 而用户手指此刻正压在那颗钮上,底恰恰是亮着的。库件把
- * `className` 摊在钮上、字形的类名归它自己,所以这里按后代取那枚 svg;
- * 圈数走一格**无单位**自定义属性(与 `--depth` / `--files-split` 同一手,
- * 由 tsx 单调递增地给)。@keyframes 一个都不加 —— 它是一次过渡,不是循环。
- *
- * 9d 在这上面留过一条 `.headIcon`(这条过渡的原产地,值逐字相同)并记着
- * 「现零消费者,归下次清账删」—— **09-02 批 10 删了**:字形的几何现在由
- * `ui/IconButton` 给,过渡由下面这条给,那条规则没有任何人再读。
- */
 .headSpin svg {
   transform: rotate(calc(var(--files-spin, 0) * -360deg));
   transition: transform var(--dur-release) var(--ease);
 }
-
-/* ── 告知条:没绑工作目录 ─────────────────────────────────────────────── */
 .notice {
   flex: none;
   padding: var(--sp-2) var(--sp-2) 0;
 }
-
-/*
- * **横排那一层归 `ui/Field` 的 `layout="inline"` 档**(09-02 批 10):
- * display / align-items / flex-wrap / gap 四条由库件给(常规档 gap 逐字仍是
- * --sp-2),这里只留下这条带子自己的皮肤 —— 不参与伸缩、内边距、warn 8% 的晕底、
- * 以及与下面那棵树之间的那条线。错误折到第二行那条 `flex: 1 0 100%` 也搬走了:
- * 它现在是横排档对**所有**附注的规矩,不是这一处的偏方。
- */
 .bindRow {
   flex: none;
   padding: var(--sp-2) var(--sp-3);
@@ -150,65 +92,29 @@
   flex: 1;
   min-width: 0;
 }
-
-/*
- * 「绑不上」那一句的**身子**:两段并排(一句话 + 后面那条路径原文),
- * 所以它自己还是一条 flex。折行、颜色、字号三件归 Field 的 `.error` 那一格
- * (规范修正:字号从本地的 --fs-nano 升到库件常规档的 --fs-micro,
- * 理由记在 NoWorkdirNotice 的文件头)。
- */
 .bindError {
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
   min-width: 0;
 }
-
-/* ── 身:两列(树 | 查看区)────────────────────────────────────────────── */
-/*
- * 查看器 F1 的「面板内分栏」。**树永远是第一列**,查看区在它旁边从 0fr 长到
- * 一份 —— 那正是「树常驻」这条铁律在样式上的落点:没有任何一种状态会让树
- * 换位置、换父节点或者被盖住。
- *
- * 两列都走 `minmax(0, …)`:窄面板下先让两列一起缩,而不是横向长出一条滚轨
- * (律二:结构面只截断不撑破)。份额是用户拖出来的,记在 data/split-prefs。
- */
 .split {
   flex: 1;
   min-height: 0;
   min-width: 0;
   display: grid;
-  /*
-   * 三列:树 | 分隔杆 | 查看区。收起时中间与右边都是 0 —— 杆本身也不占位
-   * (它此刻根本不在 DOM 里:一条调不动东西的 separator 不该进 Tab 序)。
-   */
   grid-template-columns: minmax(0, 1fr) 0 minmax(0, 0fr);
   transition: grid-template-columns var(--dur) var(--ease);
 }
-
-/*
- * 展开时列宽由**比例变量**算(09-01:分栏可拖)。`--files-split` 是一个
- * **无单位数**(45 = 45%),由 FilesPanel 按记忆写在行内,拖拽期间由 ui/Splitter
- * 直接改它 —— 于是「拖着看到的」和「存下来的」是同一个数,中间没有第二种算法。
- */
 .split[data-viewer='open'] {
   grid-template-columns:
     minmax(0, calc(var(--files-split, 45) * 1%))
     var(--splitter-hit)
     minmax(0, 1fr);
 }
-
-/*
- * 拖拽期间**关掉过渡**。不关的话列宽会追着指针走(每一帧都被过渡拖慢一拍),
- * 手感是「杆跑在前面、面板在后面追」—— 跟手定律的反面。
- * 属性由 ui/Splitter 在 pointerdown 时挂上、松手时摘掉。
- */
 .split[data-splitting='true'] {
   transition: none;
 }
-
-/* 树列。它是 `.split` 的**第一个网格项** —— 高度由网格拉满,所以这里只需要
- * 两条 min-*:0(不写的话网格项的 auto 最小尺寸会让长文件名把整列撑破)。 */
 .body {
   min-height: 0;
   min-width: 0;
@@ -216,11 +122,6 @@
   overscroll-behavior: contain;
   padding: var(--sp-1) var(--sp-2);
 }
-
-/*
- * 一行的外壳:悬停底色、选中底色、右键热区都挂它。里面是一颗按钮(箭头 / 标识 /
- * 名)加两件行尾的东西 —— 按钮里不能再套按钮,所以行尾那两件是它的兄弟。
- */
 .rowWrap {
   position: relative;
   display: flex;
@@ -234,8 +135,6 @@
 .rowWrap:hover {
   background: var(--st-hover);
 }
-
-/* 选中 = 底色 + 名字加重转 accent。**与「打开」是两件事**(那件是行尾的圆点)。 */
 .rowSel {
   background: var(--st-sel);
 }
@@ -244,11 +143,6 @@
   font-weight: 600;
   color: var(--accent-deep);
 }
-
-/*
- * 隐藏文件(`.` 开头)整行降透明。**不换色** —— 换色会把它读成「另一种东西」,
- * 降透明才读成「同一种东西,只是平时不看它」(这也是标识的类型色仍然生效的原因)。
- */
 .rowHidden {
   opacity: var(--files-hidden-opacity);
 }
@@ -268,19 +162,12 @@
   border-radius: var(--r-1);
   background: none;
 }
-
-/* 箭头槽:目录画箭头,文件留空位 —— 同一层的名字才从同一条竖线起笔。 */
 .caret {
   flex: none;
   width: var(--files-caret-slot);
   height: var(--files-caret-slot);
   color: var(--text-3);
 }
-
-/*
- * 标识槽。**两形共用同一格**(字标 / lucide 图标),所以名字列的起笔与这一行
- * 到底画的是哪一形无关。
- */
 .glyph {
   flex: none;
   width: var(--files-glyph-slot);
@@ -289,11 +176,6 @@
   align-items: center;
   justify-content: center;
 }
-
-/* 两形自己的画法(字标 / 图标)搬去了 `content/FileGlyph.module.css` —— 查看器
- * 檐上那枚类型徽是它的第二个消费方,一个值都没改,只是换了产地。 */
-
-/* 一行里唯一的弯腰件:能缩(min-width:0)且缩了有收场(省略号)。 */
 .rowName {
   flex: 1;
   min-width: 0;
@@ -303,23 +185,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* 「这个文件正开着」。5px 一颗 accent 圆点 —— 它不占一整个图标位,因为它说的是
- * 一件比图标轻得多的事。 */
-/*
- * **那颗打开标记整件进了 `ui/OpenDot`**(W5-b:会话行要画同一句话,一套判据
- * 两处消费)。样式逐字搬走,一个像素没改;这里只剩它在这一行里的**位置**
- * —— 「它长什么样」归库件,「它坐在哪儿」归这块面。
- */
 .openDot {
   margin-left: var(--sp-1);
 }
-
-/*
- * 行尾 ⋯。**槽位常驻**(律三:覆盖必须有布局预留),平时透明:显形时名字不会
- * 被顶得跳一格。焦点可见时也显形 —— 键盘用户得看得见它在哪儿。
- */
-/* 改名时名字那一格换成的输入框(S4-d):占满名字那一格,高度归 `ui/Input` 的 `sm` 档。 */
 .renameField {
   flex: 1 1 auto;
   min-width: 0;
@@ -331,25 +199,14 @@
 }
 
 .more {
-  /*
-   * 行尾的 ⋯ 是一颗 **ui/IconButton**(09-01 立法:图标钮必须消费库件)——
-   * 尺寸 / 悬停 / 按下 / 焦点四态全归那件,这里**只剩位置与露不露面**。
-   * 从前这里写着 width/height/background/color/:hover 一整套自绘配方,
-   * 那正是「hover 不合规范」屡犯的病根。
-   */
   margin-left: var(--sp-1);
   opacity: 0;
   transition: opacity var(--dur) var(--ease);
 }
-
-/* 平时不露面,悬停这一行或键盘走到它身上才出现(键盘用户也够得着)。 */
 .rowWrap:hover .more,
 .more:focus-visible {
   opacity: 1;
 }
-
-/* ── 三种「还没有内容」──────────────────────────────────────────────── */
-/* 骨架:两条不等长的短横。它们**各占一整行**,理由写在文件头那条硬约束里。 */
 .skelRow {
   display: flex;
   align-items: center;
@@ -371,8 +228,6 @@
 .skelBar2 {
   width: var(--files-skel-w2);
 }
-
-/* 空 / 失败:一行,与条目行同高。 */
 .note {
   display: flex;
   align-items: center;
@@ -382,8 +237,6 @@
   padding-left: calc(var(--sp-2) + var(--depth, 0) * var(--tree-indent));
   padding-right: var(--sp-2);
 }
-
-/* 空目录:斜体灰,一行 —— 无插画无按钮。斜体是为了让它一眼不像一个文件名。 */
 .noteEmpty {
   flex: none;
   font-size: var(--fs-nano);
@@ -396,8 +249,6 @@
   font-size: var(--fs-nano);
   color: var(--danger);
 }
-
-/* 后端原话:mono、更淡一档,能缩、缩了有收场。 */
 .noteDetail {
   flex: 1;
   min-width: 0;
@@ -408,8 +259,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* 读失败不静默留白:那一层就地给一颗「重试」(只重拉这一层)。 */
 .noteRetry {
   flex: none;
   padding: 0 var(--sp-1);
@@ -423,8 +272,6 @@
 .noteRetry:hover {
   background: var(--st-hover);
 }
-
-/* ── 底:失败底注(平时不在)+ 一句用法提示(永远在) ───────────────── */
 .foot {
   flex: none;
   margin: 0;
@@ -463,8 +310,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* ── 行菜单里那几行的排版 ─────────────────────────────────────────────── */
 .menuLine {
   display: flex;
   align-items: baseline;
@@ -487,21 +332,15 @@
   letter-spacing: var(--menu-shortcut-ls);
   color: var(--text-3);
 }
-
-/* 「已复制路径」那一拍:字转 accent,不换布局(所以按下去那一行不会跳)。 */
 .menuDone {
   color: var(--accent-deep);
 }
-
-/* 注脚:一句实话,允许折行(所以它不是 MenuSection —— 那个是定高的)。 */
 .menuNote {
   padding: var(--sp-1) var(--menu-item-pad-x) var(--sp-2);
   font-size: var(--fs-nano);
   line-height: 1.4;
   color: var(--text-4);
 }
-
-/* ── 详情:长在 ui/Popover 里(理由写在 tsx 的 FileDetailPopover 上) ─── */
 .detail {
   width: var(--files-detail-pop-w);
   max-width: 100%;
@@ -518,9 +357,6 @@
   gap: var(--sp-2);
   min-width: 0;
 }
-
-/* 头上那枚标识比行里的大一档:这里它是「这是什么」的主体,不是一行的前缀。
- * 大那一档由 FileGlyphMark 的 size="lg" 说了算(从前是这里一句后代选择器)。 */
 .detailGlyph {
   flex: none;
   display: inline-flex;
@@ -537,12 +373,6 @@
   color: var(--text-1);
   overflow-wrap: anywhere;
 }
-
-/*
- * 路径行。**允许在任意处折行**(overflow-wrap:anywhere)而不是截断:
- * 这一格的全部用处就是「把整条路径看全 / 拷走」,截成 `…/core/engine.ts` 等于
- * 这一行白画了。它不是结构行,所以律二不适用。
- */
 .detailPathRow {
   display: flex;
   align-items: flex-start;
@@ -596,8 +426,6 @@
   margin: 0;
   min-width: 0;
 }
-
-/* 一行两列:定宽的标签列 + 吃剩下的值列。所有行的值从同一条竖线起笔。 */
 .detailRow {
   display: flex;
   align-items: baseline;
@@ -633,16 +461,3 @@
   width: var(--icon-xs);
   height: var(--icon-xs);
 }
-
-/*
- * ── 「预览」那一层的样式整块退役了(查看器 F1)────────────────────────────
- * 它是 `position:absolute; inset:0` 的一层覆盖物(`.preview` / `.previewHead` /
- * `.previewName` / `.previewPath` / `.previewBody`)。取代它的是上面那条 `.split`
- * 两列 + `content/viewer/FileViewer.module.css`。
- *
- * 那条 `.previewPath { flex: 1 1 0 }` 的病历值得留一句:用 `1 1 auto` 时它的收缩
- * 基准是整条绝对路径(上千像素),按 flex 的比例规则文件名也得跟着让掉一截,
- * 真机上 `engine.ts` 当场被截成 `engin…`。查看器的檐里没有这一格(路径不上檐,
- * 它在「复制路径」那颗钮背后),所以这条坑不会原样重演 —— 但同一条判据
- * (**吸空间的那一格 basis 取 0**)在檐里对 `.name` 仍然成立。
- */

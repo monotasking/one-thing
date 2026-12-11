@@ -15,12 +15,6 @@ import { configureTerminalPort, type TerminalPort } from '../../../data/terminal
 import { resetTerminalSource } from '../../../data/terminal-source'
 import '../presenters'
 
-/**
- * ACP A2-c 工具卡保真的单测:**类别表**、对象结局、任意类别的 diff、卡脚(位置 / 终端)、
- * 自报阶段词。素材按 A2-a 之后后端真发的形造:`toolCall.result` 是
- * `{ output, metadata: { kind, locations?, terminalId? } }`,`changes` 在调用自己身上
- * (`hunks` 为空,只有 `diff` 文本)。
- */
 
 vi.mock('../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve(undefined),
@@ -91,7 +85,6 @@ describe('类别表:按 kind 选画法,不按工具名 / agent', () => {
     for (const kind of ['search', 'think', 'switch_mode', 'other', 'brand-new', undefined]) {
       expect(presenterForKind(kind)).toBe(defaultToolPresenter)
     }
-    // 原型链上的名字不是类别(表是明表,不是对象的全部键)。
     expect(presenterForKind('toString')).toBe(defaultToolPresenter)
   })
 
@@ -113,7 +106,6 @@ describe('类别表:按 kind 选画法,不按工具名 / agent', () => {
 
   it('内置工具的结局里没有 kind —— 类别表一个都不认,照旧按名字', () => {
     const local = acpCall({ toolName: 'read', toolId: 'read', result: { output: 'x', metadata: { lineCount: 3 } } })
-    // 覆盖掉 kind:用内置那份结局。
     ;(local as { result: unknown }).result = { output: 'x', metadata: { lineCount: 3 } }
     expect(resolveToolPresenter(local)).toBe(readPresenter)
   })
@@ -173,7 +165,6 @@ describe('diff:changes 在场就是那一块 diff,不管类别', () => {
 
 async function draw(calls: ProjectedToolCall[]) {
   const view = render(<ToolCard card={presentToolCard(calls)} ctx={ctx} />)
-  // 单发也默认收起;这一组测的是卡脚,展开头行把行露出来。
   const head = view.container.querySelector('[data-tool-head]') as HTMLElement | null
   if (head) await act(async () => { fireEvent.click(head) })
   await act(async () => undefined)
@@ -187,7 +178,6 @@ describe('卡脚:位置与终端', () => {
     expect(foot).toBeTruthy()
     const marks = Array.from(foot!.querySelectorAll('[data-tool-location]')).map((el) => el.getAttribute('data-tool-location'))
     expect(marks).toEqual(['/w/rich.txt:3', '/w/b.ts'])
-    // 画的是引用种类表里 `file` 那一枚(与正文里的文件引用同一件),带行号那一截。
     expect(foot!.querySelector('[data-ref-kind="fileRef"]')?.textContent).toContain(':3')
   })
 

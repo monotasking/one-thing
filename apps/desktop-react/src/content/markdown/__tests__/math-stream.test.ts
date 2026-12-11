@@ -4,15 +4,7 @@ import { MarkdownStream, parseFrame, PARSE_INTERVAL_MS } from '../incremental'
 import { parseMarkdown } from '../parse'
 import { stableCut } from '../stable-cut'
 
-/**
- * 公式进流式那一半(§6)。三件事:
- *  ① 稳定切点把数学围栏与代码围栏同等对待 —— 里面的空行不是块边界;
- *  ② 逐字符喂到底,末帧与一次性解析**逐字相等**(切点判据错一次,屏幕上就会出现
- *    一份与最终结果不同的东西);
- *  ③ 「贴尾巴」那条快路遇到 `$` / `\` 退回真解析 —— 它们会改掉末块的行内结构。
- */
 
-/** 拨得动的钟(与 incremental.test.ts 同一只)。默认每帧跳一大步,先把节流让开。 */
 function stream(step = 1000) {
   let now = 0
   return new MarkdownStream(() => {
@@ -33,7 +25,6 @@ const CLOSE = String.raw`\]`
 describe('稳定切点:数学围栏与代码围栏同等对待', () => {
   it('$$ 块里的空行不是块边界(切点不落进去)', () => {
     const text = '一段\n\n$$\n\nx\n\n$$\n\n尾'
-    // 切点是最后那个「尾」的行首,不是公式里那两个空行之后的任何一处。
     expect(stableCut(text)).toBe(text.indexOf('尾'))
   })
 
@@ -73,8 +64,6 @@ describe('逐字符喂到底:末帧 == 一次性解析', () => {
     const growing = s.parse('m', '$$\nE=mc', true)
     const closed = s.parse('m', text, true)
 
-    // micromark 的 math flow 不等收尾就开块 —— 三帧都已经是 math(这正是注册契约里
-    // `midway: 'grow'` / `settled: 'same'` 那两格的依据)。
     expect([opening, growing, closed].map((frame) => frame.blocks[0].kind)).toEqual([
       'math',
       'math',
@@ -88,7 +77,6 @@ describe('逐字符喂到底:末帧 == 一次性解析', () => {
 })
 
 describe('贴尾巴快路:遇 $ / \\ 退回真解析', () => {
-  /** 节流窗之内的第二帧才会走贴尾巴那条路(见 incremental.ts 的 `appended`)。 */
   function inWindow() {
     let now = 0
     return new MarkdownStream(() => {
@@ -101,7 +89,6 @@ describe('贴尾巴快路:遇 $ / \\ 退回真解析', () => {
     const s = inWindow()
     s.parse('m', '设 $a^2', true)
     const frame = s.parse('m', '设 $a^2$', true)
-    // 贴尾巴那条路只会把 `$` 接到末尾的文字节点上;真解析给的是一个 math 节点。
     expect(frame.blocks[0]).toEqual({
       kind: 'paragraph',
       inline: [{ type: 'text', text: '设 ' }, { type: 'math', tex: 'a^2' }],

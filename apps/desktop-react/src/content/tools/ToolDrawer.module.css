@@ -1,14 +1,3 @@
-/*
- * C1 行内抽屉。
- *
- * 从属关系只靠顶边一条分隔说,不画左竖线(禁令),也**不另铺衬面**。
- *
- * 09-25 改(用户真机截图):抽屉从前铺 surface-1,而它里面放的是结果代码块
- * (BlockShell:身 surface-2 + 檐 surface-1)—— 于是展开后是「卡白 → 抽屉灰 →
- * 块白 → 檐灰」一深一浅来回翻,块的檐与抽屉同色融成一片。抽屉与卡同底之后,
- * 里面的代码块与聊天流里的代码块长得一模一样。
- */
-
 .drawer {
   display: flex;
   flex-direction: column;
@@ -23,8 +12,6 @@
   flex-direction: column;
   gap: var(--sp-2);
 }
-
-/* 小节名:节标体量(小字 + 字距),不是标题 —— 它是索引,不该抢内容。 */
 .label {
   font-size: var(--fs-micro);
   letter-spacing: var(--ls-section);
@@ -51,11 +38,6 @@
   font-size: var(--fs-micro);
   color: var(--text-3);
 }
-
-/*
- * 值:换行照实保留、长串在词内断开。**不横滚** —— 抽屉里的参数是要读的,
- * 横滚会把它变成要拖的。块内横滚是块壳的事(结果那一节的代码块自己有)。
- */
 .argValue {
   flex: 1;
   min-width: 0;
@@ -70,17 +52,6 @@
   font-size: var(--fs-meta);
   color: var(--text-4);
 }
-
-/*
- * 活输出(C2-b,§6.2「执行中」列)。
- *
- * 它**不是代码块**:代码块有檐、有复制、有语言标签,而这段文字随时会被下一份
- * 快照整段替换 —— 给一段随时消失的读数配一整套块壳,是把读数当成果。
- *
- * 几何:限高 + 纵滚(`--tool-progress-tail-max`),`overscroll-behavior: contain`
- * 挡住滚到底之后把外面那条聊天流带走(全仓同一条)。横向不滚 —— 输出是要读的,
- * 横滚会把它变成要拖的(与上面 `.argValue` 同一条判)。
- */
 .liveOutput {
   max-height: var(--tool-progress-tail-max);
   overflow-y: auto;
@@ -88,21 +59,11 @@
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  /* 与代码块同一个行距(1.6):同是 mono 的多行文本,两处读起来该一样。 */
   line-height: 1.6;
   color: var(--text-3);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/*
- * 正文还没到手时那段开头(工单 5 ②)。
- *
- * **它不是代码块也不是活输出**:代码块那层檐(复制 / 语言 / 展开)会让 200 字的
- * 摘要冒充整份结果,活输出说的是「正在长」而这一段是**定的**。所以它是第三种
- * 形——一段限高的素 mono 文本,几何与 `.liveOutput` 共用同一格变量(同是抽屉里
- * 的多行 mono,两处高矮不一样只会显得随意),而颜色低一档说明它是引文不是正文。
- */
 .deferredPreview {
   max-height: var(--tool-progress-tail-max);
   overflow: hidden;
@@ -114,15 +75,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-
-/* group 里的抽屉不画 section 标题,只留内容。 */
 .drawer[data-bare] .label {
   display: none;
 }
-
-
-/* group 里的抽屉不是第二层卡:只留内边距,边界交给里面的 code / diff / terminal。 */
 .drawer[data-bare] {
   padding: 8px 12px 10px;
   border-top: 0;

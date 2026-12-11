@@ -10,40 +10,9 @@ import type { FileFloats } from '../../file-floats'
 import { DETAIL_POPOVER_GAP } from '../../FileDetailPopover'
 import { useViewerSource } from '../../../data/viewer-source'
 
-/**
- * 批 9b 把查看器那 809 行拆成七件之后,**每一件的守卫**。
- *
- * 这一组与 `content/__tests__/file-viewer.test.tsx` 分工明确:那一份验的是
- * 「查看器这块面对外还是同一台机器」(56 例一字未动,拆分批的通过条件),
- * 这一份验的是**拆出来的那几件各自的契约** —— 键位表的六条命令逐条落在
- * 五个动作上、滚动三件的那条链、浮层锚点两档的算式。
- *
- * 拆一件出来却不给它自己的守卫,等于把「它现在归谁管」这件事又交回给
- * 那个大文件:下一个人改 hook 时,红的仍然只会是别人的用例。
- */
 
-/* ── 键位派发(切线 B)—— 09-03 R2 整只退役 ───────────────────────────────
- *
- * `useViewerKeymap` 与查看器键位表那一格 `bindings` 一起删了:面域局部键从
- * 「挂在自己根元素上的监听 + 一张私有键表」变成了**作用域声明**——
- * 表在 `focus/scopes.ts` 的 `FOCUS_SCOPES.viewer.keys`,落点是 `FileViewer`
- * 交给 `<FocusScope keyHandlers>` 的那三格,路由由响应链按活动路径的深度做。
- *
- * 它从前钉的三件事各自搬去了新的产地,一件都没丢:
- *  · 「六条命令 → 五个动作」→ `keymap/__tests__/keymap-scopes.test.ts`
- *    (声明与落点逐条对表,设计 §8);
- *  · 「接住了才 preventDefault、没接住原样放行」→ `focus/__tests__/transitions.test.ts`
- *    的 routeKey 那一组(「命中了但那一格没有注入处理器 → 当作没命中」);
- *  · 「三条判据各挡各的」→ `content/__tests__/file-viewer.test.tsx`(真的按下去看)。
- */
 
-/* ── 滚动三件(切线 C)─────────────────────────────────────────────────── */
 
-/**
- * jsdom 不排版,所以它的 `scrollTop` setter 对一个「不可滚」的元素是空转 ——
- * 而这一组要验的恰恰是**写进去的那个数**。于是在原型上换一副按元素记账的
- * 存取器:它不模拟滚动,只把「谁被写了多少」记下来,那正是断言的对象。
- */
 const scrollTops = new WeakMap<Element, number>()
 let originalScrollTop: PropertyDescriptor | undefined
 
@@ -93,11 +62,6 @@ describe('useViewerScroll —— 抄进去 / 贴回来 / 跳过去', () => {
     useViewerSource.setState({ scrolls: { '/repo/a.ts': 120 } })
     const { unmount } = render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
     expect(screen.getByTestId('body').scrollTop).toBe(120)
-    /*
-     * W1:`placement` 那个 prop 没有了 —— 查看器不再知道自己被摆在哪儿。
-     * 「换宿主」这件事本来就是一次**真重挂**(新的组件实例,layout effect 自然重跑),
-     * 不需要一个字符串来提醒它。所以这里换成真的卸载再挂一次。
-     */
     unmount()
     useViewerSource.setState({ scrolls: { '/repo/a.ts': 340 } })
     render(<ScrollHarness currentLine={0} path="/repo/a.ts" />)
@@ -126,13 +90,11 @@ describe('useViewerScroll —— 抄进去 / 贴回来 / 跳过去', () => {
 
     rerender(<ScrollHarness currentLine={3} path="/repo/a.ts" />)
     expect(spy).toHaveBeenCalledWith({ block: 'center' })
-    // 零重挂:滚过去不许换掉那个 DOM 节点(四律④ 的另一半)。
     expect(screen.getByTestId('body')).toBe(before)
     spy.mockRestore()
   })
 })
 
-/* ── 文件浮层锚点(切线 D)─────────────────────────────────────────────── */
 
 describe('file-floats —— 两档锚各是一条算式', () => {
   it('点锚:光标那一点就是落点,不加缝(右键菜单)', () => {
@@ -170,17 +132,8 @@ describe('file-floats —— 两档锚各是一条算式', () => {
   })
 })
 
-/* ── 檐退役(W1:一格一檐)───────────────────────────────────────────────── */
 
 describe('ViewerChrome / HOST_OWNS_CHROME —— 整件退役', () => {
-  /**
-   * 规则现在只有一条:**一片叶只有一条檐,那条檐就是 tab 条;内容自己不画檐。**
-   * 于是 `ViewerChrome.tsx` 与那张 `HOST_OWNS_CHROME` 表一起删了 —— 后者本来就是
-   * 「谁画檐」这个问题没有唯一答案时的补丁。
-   *
-   * 这一组用**文件在不在**与**源文本里有没有那两个词**钉它,而不是 import 它
-   * (import 一个已经删掉的模块是编译期错误,写不出这条用例)。
-   */
   const here = path.dirname(fileURLToPath(import.meta.url))
   const viewerDir = path.join(here, '..')
 
@@ -190,8 +143,6 @@ describe('ViewerChrome / HOST_OWNS_CHROME —— 整件退役', () => {
   })
 
   it('查看器身上不再有 placement / chromeless / HOST_OWNS_CHROME 这三格', () => {
-    // 读源文本的门**先剥注释**(CLAUDE.md:病历文本会让断言自红 —— 文件头那段
-    // 判例里就逐字写着这三个词)。
     const src = readFileSync(path.join(viewerDir, 'FileViewer.tsx'), 'utf-8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '')

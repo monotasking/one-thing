@@ -8,14 +8,6 @@ import { useStageStore } from '../../../../../stage/store'
 import { focusTree } from '../../../../../focus/registry'
 import { FocusDispatchHarness } from '../../../../../test/focus-harness'
 
-/**
- * 图种二级表 + 图块上屏。
- *
- * mermaid 的**真渲染**在 jsdom 里做不到(它要量文字宽度、要真排版),所以这里把它
- * mock 到边界上:边界 = `import('mermaid')` 这一下。mock 之内是我们的代码
- * (表、缓存、降级、放大、导出),mock 之外是 mermaid 自己的事 —— 那一半的验收在
- * 真机上,不在这里假装。
- */
 vi.mock('mermaid', () => ({
   default: {
     initialize: () => undefined,
@@ -32,17 +24,10 @@ beforeEach(() => {
   useStageStore.setState({ locale: 'zh' })
   clearFigureCacheForTest()
   resetMermaidForTest()
-  // 响应链是模块级单例:一份用例留下的作用域不该被下一份看见。
   focusTree.reset()
 })
 
 const ctx: BlockCtx = { messageId: 'm1', streaming: false }
-/**
- * 画一块图。**带上那一格派发器**(09-03 R2):放大层的 Esc 从前是它自己挂的一条
- * window 监听,现在是响应链上一格 `float` 的 `onEscape` —— 真正听键盘的只有
- * `focus/dispatch.ts` 那一个,而它挂在外壳上。单独渲染一块图去按 Esc,
- * 等于在一台没有外壳的机器上按键。
- */
 const drawFigure = (figKind: string, source: string) =>
   render(
     <>
@@ -118,7 +103,6 @@ describe('图块上屏', () => {
     const { container } = drawFigure('mermaid', 'graph TD\nA-->B')
     await act(async () => undefined)
     expect(container.querySelector('[class*="canvas"] svg')).toBeTruthy()
-    // 渲好之后源码就不该再占屏了 —— 源码是降级态,不是常驻。
     expect(container.querySelector('pre')).toBeNull()
   })
 
@@ -136,7 +120,6 @@ describe('图块上屏', () => {
     drawFigure('mermaid', 'graph TD\nA-->B')
     await act(async () => undefined)
     expect(screen.getByLabelText('放大')).toBeTruthy()
-    // frontActions:1 —— 另外两个不在檐上,要开 ⋯ 才有。
     expect(screen.queryByText('下载 PNG')).toBeNull()
     fireEvent.click(screen.getByLabelText('更多动作'))
     expect(screen.getByText('下载 PNG')).toBeTruthy()

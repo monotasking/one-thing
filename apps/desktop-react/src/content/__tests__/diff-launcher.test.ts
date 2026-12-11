@@ -14,20 +14,6 @@ import { configureSessionsPort } from '../../data/sessions-port'
 import { ONETHING_DIR, seedSessionsSource } from '../../data/__fixtures__/sessions'
 import '../kinds'
 
-/**
- * **「改动」那块启动瓦**(正本 §3.2;壳侧 §4 第五组)。
- *
- * 四条:
- *  ① 会话绑着工作目录 → 点它开 `diff:<那个目录>`,落**中央区**(天生那一档缺席,
- *    所以是兜底);
- *  ② 会话没绑目录、屏幕上**已经开着**别的改动面 → 走 `residentKind` 那条退路
- *    (这块瓦只自述种类名,查找归 `workbench/tree.firstRefOfKindIn`);
- *  ③ 两条都不成立 → 一条 info,**零新标签**;
- *  ④ 有位置记忆时**记忆压过兜底**。
- *
- * **反证**:`open()` 里那句 `if (cwd)` 拆掉(无 cwd 也直接 `placeRef`)→ ③ 当场红
- * (屏幕上多出一格,而且 toast 一条都没有)。
- */
 
 const SESSION_WITH_DIR = 'os-provider'
 const SESSION_WITHOUT_DIR = 'lo-notes'

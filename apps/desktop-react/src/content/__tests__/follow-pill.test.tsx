@@ -5,10 +5,6 @@ import { FOLLOW_PINNED, type FollowState } from '../follow'
 import { liveRegionText, resetLiveRegions } from '../../ui/a11y/live-region'
 import { useStageStore } from '../../stage/store'
 
-/**
- * 丸自己那三张脸(§5.3)。跨组件的两件事(挂载判据、点了回不回底)在
- * `ChatStream.test.tsx` 里量;这里量的是**这一件**:画什么、念什么、点了叫谁。
- */
 const browsing = (unseen: FollowState['unseen']): FollowState => ({ mode: 'browsing', unseen })
 
 beforeEach(() => {
@@ -25,9 +21,7 @@ describe('三张脸', () => {
     render(<FollowPill follow={browsing('reply')} streaming onJump={() => undefined} />)
     const pill = screen.getByTestId('chat-follow-pill')
     expect(pill.textContent).toBe('')
-    // 没有可见文字,所以名字是另一句:先说此刻在发生什么,再说按下去会怎样。
     expect(pill.getAttribute('aria-label')).toBe('正在生成,回到最新')
-    // 点是三颗,而且是装饰(名字由丸自己给,读屏软件不该念两遍)。
     expect(pill.querySelector('[aria-hidden="true"]')?.childElementCount).toBe(3)
   })
 
@@ -43,7 +37,6 @@ describe('三张脸', () => {
     expect(screen.getByTestId('chat-follow-pill').textContent).toBe('↓ 回到最新')
   })
 
-  /** `streaming` 排在最前:两件事同时成立时,人先要知道的是「此刻在不在跑」。 */
   it('生成中盖过 unseen —— 刚发出去就开始流,画的仍是三个点', () => {
     render(<FollowPill follow={browsing('sent')} streaming onJump={() => undefined} />)
     expect(screen.getByTestId('chat-follow-pill').textContent).toBe('')
@@ -74,7 +67,6 @@ describe('无障碍:播报一次,不挂 aria-live', () => {
     const view = render(
       <FollowPill follow={browsing('sent')} streaming={false} onJump={() => undefined} />,
     )
-    // announce 排在一次 setTimeout(0) 之后(它先清空再写,好让读屏软件认出「变了」)。
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
     })
@@ -84,7 +76,6 @@ describe('无障碍:播报一次,不挂 aria-live', () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
     })
-    // 还是第一句 —— 第二次没有播报(拆掉那格闩即红:这里会变成「↓ 回到最新」)。
     expect(liveRegionText('polite')).toBe('↓ 已发送')
   })
 
@@ -125,7 +116,6 @@ describe('交互', () => {
     const pill = screen.getByTestId('chat-follow-pill')
     expect(pill.tagName).toBe('BUTTON')
     expect(pill.getAttribute('type')).toBe('button')
-    // 丸形来自库件那一档(`pill`),不是本地写死的圆角。
     expect(pill.className).toMatch(/_pill_/)
   })
 })

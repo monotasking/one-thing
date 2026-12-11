@@ -1,10 +1,3 @@
-/*
- * 设置页「已授权」那一节(应用级许可 · 壳半边,2026-09-10)。
- *
- * 颜色纪律:零字面色值。这一节一个状态色都不用 —— 一条已经记下的许可不是
- * 警告也不是错误,它就是一条事实。
- */
-
 .groups {
   display: flex;
   flex-direction: column;
@@ -16,8 +9,6 @@
   flex-direction: column;
   gap: var(--sp-2);
 }
-
-/* 组头:应用名 + 右端「全部撤销」。**不挂计数徽**(壳规范的计数禁令)。 */
 .grantHead {
   display: flex;
   align-items: center;

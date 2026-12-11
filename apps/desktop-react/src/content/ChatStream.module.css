@@ -1,64 +1,13 @@
-/*
- * 聊天区的样式。视觉语言原样承自退役的 ChatMock.module.css ——
- * D3 换的是数据从哪来,不是它长什么样(方案 §7「不借机换视觉语言」)。
- */
-
 .scroll {
   flex: 1;
   min-height: 0;
-  /*
-   * **与 `.chatArea` 同一条**(2026-10-26):flex 项的 `min-width` 缺省 `auto`,
-   * 而这一格里有 `white-space: nowrap` 的表格 / 代码块 —— 它们把 min-content
-   * 撑到 790,于是中列 480 时整条滚动区跟着撑宽、画到右架子上。
-   * `min-height: 0` 早就有,横那条漏了。有了这一句,超宽的表才真的在**块内**横滚
-   * (Table 那条注释「溢出交给壳的块内横滚」从今天起才成立)。
-   */
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* 滚动条进出不挤动居中内容:两侧各留恒定槽位(08-29 用户报折叠组时 UI 左右晃) */
   scrollbar-gutter: stable both-edges;
-  /*
-   * ── 悬浮输入框的让位(§5.6,09-05)────────────────────────────────────────
-   * 输入框从此绝对定位浮在这块滚动区**上面**,所以「不要贴着它」由这一格内衬
-   * 负责,而不是由滚动区少一截高度负责 —— 少一截高度就是修前那个样子:
-   * 正文到玻璃上缘就断了,永远不可能从它底下流过。
-   *
-   *   内衬 = 输入框实高(`--composer-h`,由 AppShell 的 ResizeObserver 写在 `.center` 上)
-   *        + 气口(`--composer-gap`,拍定 40px:「正文内容距离输入框要留有充足的空间」)
-   *
-   * `scroll-padding-block-end` **同值**:跳转落点与 `scrollIntoView` 都按这个内衬
-   * 收边,不然它们会把目标停在玻璃底下 —— 那是「跳过去了却看不见」。
-   * 它必须写在**滚动容器自己**身上(scroll-padding 不继承),所以这一格不能挪去 `.center`。
-   *
-   * **它只决定「能滚到哪」,不决定「要跟到哪」**(2026-11-16):它变高只让
-   * `scrollHeight` 变大,`clientHeight` 一格不动。所以输入框多一行 / 删一行时,
-   * 贴底那条跟随**不许**跟着挪正文(判词在 `ViewportAnchor.onResize` 的「变的只是
-   * 底部内衬」那一支)—— 那几行盖在正文上,直到人自己滚回底。
-   */
   padding-block-end: var(--chat-bottom-inset);
   scroll-padding-block-end: var(--chat-bottom-inset);
 }
-
-/*
- * ── 正文列的**横向**几何,一处产地(G 线 P1h,09-21)────────────────────────
- *
- * 两个消费者:列自己(`.column`)与列尾那一层 overlay(`TailSlot.module.css` 的
- * `.overlayRow`)。overlay 是滚动容器的**兄弟**(判词在 `TailSlot.tsx`),所以它
- * 拿不到列的盒 —— 而它必须与列**逐字同宽同位**,否则「它盖在列里那格空位上」
- * 这句话就不成立(门 ⑥ 量的就是这一条)。**抄两份数迟早分叉**,所以抽成这一格。
- *
- * 它只说横向:宽、上限、居中、左右内距。纵向(段距、gap、flex)各自说各自的。
- *
- * **滚动条槽位这一条要记着**:`.scroll` 写着 `scrollbar-gutter: stable both-edges`,
- * 于是列可用的宽比聊天区窄**两条槽**(本机实测一条 10px —— 09-21 订正:这里原先写
- * 「macOS 的覆盖式滚动条那一条槽是 0,所以本机量不出来」,**是假话**,门 ⑥ 当场量到)。
- * 这一格只说横向的宽 / 上限 / 居中 / 内距,它**不负责**把那两条槽补出来:overlay
- * 那一层自己写 `overflow: hidden` + 同一句 `scrollbar-gutter`(判词在
- * `TailSlot.module.css` 的 `.overlay` ④),于是两边的可用宽逐字相同,**任何叶宽下
- * 左缘都重合**。曾经试过「叶宽小于 `--pr-col` 时差一条槽是必然、判它差得正好」——
- * 09-21 审查打回:用户盯的就是这一行与正文的左对齐,一条槽是 10px,不是余量。
- */
 .columnGeometry {
   width: 100%;
   max-width: var(--pr-col);
@@ -67,29 +16,12 @@
 }
 
 .column {
-  /* 横向那四格(宽 / 上限 / 居中 / 左右内距)在 `.columnGeometry` 里,见上面那段
-   * 判词 —— 列尾那一层 overlay 读的是同一格,抄两份迟早分叉。 */
   composes: columnGeometry;
-  /* 底那一格从 --sp-5 归 0:让位改由滚动容器的 `padding-block-end` 一处给
-   * (§5.6)。两处都给等于气口被加了两次,最后一条消息会离玻璃 60px 远。 */
   padding-block: var(--sp-6) 0;
   display: flex;
   flex-direction: column;
   gap: var(--msg-gap);
 }
-
-/*
- * 一条消息 = 跳转落点(`data-message-id` 挂在这一层)。
- * outline 常驻透明:高亮时只换颜色,**不进出布局** —— outline 本来就不占位,
- * 这样 1.2s 的淡出不会让下面的内容动一下。
- *
- * 粗细读 --bw-3(状态标记那一档),**不读 --focus-ring-w**:这一圈是「落定闪一下」
- * 不是焦点环(同 ui/Tabs 的 tabLand,那边一直就是 --bw-3)。09-13 焦点环收口把
- * --focus-ring-w 从 3px 改成 --bw-2,那一改与「闪一圈」无关 —— 两件事共用一个名字
- * 才是病:今天钉在 --bw-3 上,它俩从此各改各的。
- *
- * **这里没有 gap**(08-31 换轨)。理由见下面那张节奏表。
- */
 .row {
   display: flex;
   flex-direction: column;
@@ -97,95 +29,12 @@
   border-radius: var(--r-2);
   outline: var(--bw-3) solid transparent;
   outline-offset: var(--sp-2);
-  /*
-   * ── 看不见的消息不排版(2026-09-10)──────────────────────────────────────
-   *
-   * 病历(真机 CPU profile,隔离 store 里用户两条真会话的只读副本:388 条消息 /
-   * 37,470 个节点 / 内容列 269,803px):**排一次版就是 0.1–0.8s**,谁逼它只决定
-   * 这笔钱记在哪一栏 —— 切回一条已在池里的会话 click 同步 JS 1027ms(其中
-   * `stick()` 自调 834ms)、开一个文件把聊天栏挤窄 76ms、拖窗口每一步 110ms
-   * (那一步里 JS 只有 0.38ms,其余全是浏览器在排版)。也就是说:**这块壳一直在
-   * 按整份账本计价**,而屏幕上一次只看得见一屏。
-   *
-   * `content-visibility: auto` 把计价方式换成**按视口计价**:没进过视口的行,
-   * 浏览器跳过它的排版与绘制,只按 `contain-intrinsic-block-size` 给的估高占位。
-   *
-   * 三条读法:
-   * ① **`auto` 那一半是关键**(与 `providers/ModelCatalog` / `expose/SessionRow`
-   *    同一手):它让浏览器**记住**每一行渲过之后的真高,所以一行只在**第一次**
-   *    进视口时付一次排版钱,之后来回滚都不再变高。
-   * ② **只钳纵向**(`contain-intrinsic-block-size` 而不是 `contain-intrinsic-size`):
-   *    行的宽度是被父列拉满的(flex stretch),与内容无关 —— 连横向一起钳会让
-   *    跳渲的行凭空多出一个假宽度。这一手照抄 `viewer/FileViewer.module.css` 的
-   *    代码行。
-   * ③ **outline 不会被剪**:`content-visibility` 蕴含 `contain: paint`,而 paint
-   *    containment 剪的是「内容」,元素**自己**的边框与 outline 不在其中 ——
-   *    上面那圈 flash 高亮环是这一行自己画的,所以安全(判例与实测像素数在
-   *    `expose/components/SessionRow.module.css`)。行内浮层(⋯ 菜单 / Tooltip)
-   *    一律 `createPortal` 出去,也不受剪。
-   *
-   * 它会改变的两件事,都在别处接住了(不在这里靠 CSS 兜):
-   *   · 跳渲的行只报估高 → 进场落回锚点会漂 → `ChatStream.tsx` 落完再对几帧;
-   *   · 往上翻时内容列会长高 → 别把它读成「下面长出了没看见的东西」→ 同一文件
-   *     里那只 ResizeObserver 的 gap 判据。
-   */
   content-visibility: auto;
   contain-intrinsic-block-size: auto var(--msg-intrinsic-h);
 }
-
-/*
- * 尾部消息不使用 content-visibility 隐含的布局/绘制隔离。
- * 真会话像素回放中,auto 与贴底 translate 叠加时,DOM 坐标不变但文字仍会
- * 往返一个设备像素;改为 visible 后同一用例像素稳定。保留贴底补偿,只让
- * 列尾的一行退出隔离,其余历史行保留跳渲。用尾部身份而不是 streaming:
- * 收尾时切回 auto 会引入一帧高度跳变;等下一行接替它才恢复隔离。
- * 座位是 div、消息行是 article,所以用 last-of-type 越过座位。不能只用 rect 验收。
- * 证据:docs/audit/follow-pixel-jitter-2026-09-15.md(仓根)。
- */
 .column > .row:last-of-type {
   content-visibility: visible;
 }
-
-/*
- * ── 事后出现的那一行:软着陆(2026-09-12 报障一)─────────────────────────
- *
- * **它说的不是某一件具体的东西**,说的是「这一行不是随消息一起来的,它是**回合开张
- * 之后**才补上的」。今天的消费者是切家折痕与两种通知行(`article[data-route-of]` /
- * `[data-agent-notice]`),但类名里一个折痕的字都没有 —— 再有一种事后出现的行进来时,
- * 它拼上 `.rowLate` 就够,这个文件一行不改(「加功能不许改骨架」在这一小块上的形状)。
- *
- * **为什么必然是事后出现的**:它们要等引擎把那一件事写进账本之后才有 —— 用户按下
- * 发送那一刻壳还不知道这一轮会不会有。**根治不在壳** —— 它在引擎落账的时机;
- * 壳能做的只有让它出现得不突兀。**预留空位是做不到的反面写法**:发送那一刻壳不知道
- * 这一轮会不会有那一行,预留等于给绝大多数回合凭空加一段空白。
- *
- * ── 为什么只淡入不够(这一条判例的直接起因)──────────────────────────────
- * 从前它只在折痕自己的皮肤里淡入,**高度是瞬间到位的**:一行标签的高外加 `.column`
- * 那格 `--msg-gap` 的行距,一帧之内全部长出来,把用户自己那一行往上顶一大截。
- * 淡入盖不住位移 —— 人眼看见的是「跳」,不是「淡」。所以三个量(高度 / 行距 /
- * 不透明度)必须**一起**走同一条过渡。
- *
- * ── 为什么落在这个文件,不在折痕自己的皮肤里 ──────────────────────────────
- * 行距 `--msg-gap` 是 `.column` 的 `gap`;负 margin 读同一格才不会分叉(改了 gap 而
- * 这里还写着旧数 = 起手那一下多出或少掉一截)。
- *
- * ── 为什么是 @starting-style 而不是 FLIP ─────────────────────────────────
- * FLIP 要「改之前」的几何,而这一行是**挂载**出来的:挂载那一刻没有「改前」高度可量。
- * 而且一条长会话里有几百道折痕,给每一道各挂一只 ResizeObserver 去量高,正是
- * 09-10 那笔 916 次强制排版的同款账。`@starting-style` 是浏览器替我们记住「第一次
- * 有样式时从哪儿起」,零 JS、零观察者。
- *
- * `interpolate-size: allow-keywords` 是 `height: auto` 可插值的开关(Chromium 129+;
- * 这台是 Electron 41 = Chromium 140)。不写死一个高度:折痕一行还是三行由内容说了算。
- * `overflow: clip` 只管过渡中露头的那点内容;`overflow-clip-margin` 留出标签的焦点环
- * (环 + 2px offset),否则起手那一下按 Tab 落上来会被剪掉半圈。
- *
- * `@starting-style` **写在顶层**而不是嵌套进规则里:CSS Modules 对顶层选择器的类名
- * 改写是逐字可预期的,嵌套形在不同 postcss 版本上有过不一致。
- *
- * 动效档「无」下 `--dur-release` 是 0ms,三条过渡一起瞬到 —— **不另写
- * reduced-motion 块**,写了就是第二份真相(与折痕基座同一条判词)。
- */
 .rowLate {
   interpolate-size: allow-keywords;
   height: auto;
@@ -204,9 +53,6 @@
     opacity: 0;
   }
 }
-
-/* 切家那一道折痕标签里的图标(批 6 提示行):与折痕 chevron 同一把尺(`--fs-meta`),
- * 色调退一档,让那一句话本身是读的主体。 */
 .routeIcon {
   width: var(--fs-meta);
   height: var(--fs-meta);
@@ -283,22 +129,6 @@
     opacity: 0;
   }
 }
-
-/*
- * ── 重试:旧回答**上折**进座位上缘(2026-09-15 单 B ⑥,正本 §2 规矩 ⑥)────────
- *
- * 按下重试那一帧就开槽:这条旧回答当场开始往回折(高度 → 0),而不是干等
- * core 把它从账本上删掉再整块消失。判词三句:
- *  ① **按下即开槽**是规矩 ⑥ 的字面 —— 从前按下去屏幕一动不动,等账本删完旧回复
- *     才从头画,中间那一段人不知道自己按中了没有;
- *  ② 折的锚是**自己那条气泡**(`fold-intent` 报一句,补偿在 `ChatStream` 那只 RO
- *     的折叠分支里做)—— 旧回答在气泡下面,它缩多少,视口就该跟着补多少;
- *  ③ `interpolate-size` + `height: auto → 0` 与 `.rowLate` / `.lateRow` 同一手,
- *     **不是** FLIP:这里没有「改后」可量(它要去的地方是 0),而
- *     `@starting-style` 那一套解的是「从无到有」,方向正好相反。
- *
- * 动效档「无」下 `--dur-card-flip` 是 0ms,一步到位 —— 不另写 reduced-motion 块。
- */
 .rowRetiring {
   interpolate-size: allow-keywords;
   height: 0;
@@ -315,43 +145,11 @@
 .flash {
   animation: var(--kf-turn-flash) var(--dur-toc-flash) var(--ease-out) forwards;
 }
-
-/*
- * ── 座位垫块(2026-09-15,正本 `docs/send-flow-2026-09.md` §3)──────────────
- *
- * 发送之后留给回复的那块空白。它的**高度不在这个文件里** —— 那是一个量出来的数
- * (视口 − 置顶线 − 这一轮已经长了多高),由 `ChatStream` 写在 `style.height` 上;
- * 这里只说三件它自己的事:
- *
- *  ① **它什么都不画**,也不吃指针 —— 它是一块地,不是一件东西;
- *  ② **`flex: none`** —— 列是 flex,不钉死的话这块「高度写死、内容为空」的孩子
- *     会在收缩时被压掉一截,而它的高正是这条链唯一的产出;
- *  ③ **把 `.column` 那一格 gap 抵消掉**:座位的高就是座位的高,上面再加一口气
- *     就是把气口算了两遍(与 `.rowLate` 起手那一句负 margin 同一手、同一个产地
- *     —— 行距 `--msg-gap` 是 `.column` 的 gap,抵消它的数必须读同一格)。
- *
- * 它**不吃节奏表**:那张表管的是 `.row` 的直接子项(一条消息里段与段之间),
- * 而座位是 `.column` 的孩子、与消息平级。
- */
 .seat {
   flex: none;
   height: 0;
   margin-block-start: calc(-1 * var(--msg-gap));
   pointer-events: none;
-  /*
-   * ── 这里**没有** `overflow-anchor: none`,而且那是量出来的,不是忘了写 ────────
-   * 09-15 打回二怀疑「换手之后整段漂 12px」是浏览器的滚动锚定挑中了垫块当锚。
-   * 加上 `overflow-anchor: none` 两档重跑 `gate:send-flow`:**一个数都没变**
-   * (常态仍是 12.0px)。逐帧 trace 说的是另一回事 ——
-   *   [t 2700, st 7511, user 80, seat 336.3] → [t 2717, st 7523, user 68, seat 348.5]
-   * 收尾那一帧**内容缩了 12px**(流式光标 / 读数行让位给动作行),页面正贴着底,
-   * 浏览器把 `scrollTop` 钳下 12;下一帧座位按新几何补回 12,位置分毫不差回到
-   * 置顶线 —— 一帧的瞬态,终值 0.0px。根治在**单 B ⑤**「外缘那一行三张脸同格同高」:
-   * 收尾那一帧内容不缩,这一下就不存在。
-   *
-   * 所以这一行删掉了:**一条证明不了自己的规则不留在这儿**(凭空多一层的反面)。
-   * 真要它回来,得先有一份「它在场与不在场读数不同」的 trace。
-   */
 }
 
 .user {
@@ -361,46 +159,12 @@
   border-radius: var(--r-2);
   background: var(--st-sel);
   color: var(--text-1);
-  /* 用户那句话也是「读物」,所以它跟着阅读轴走 —— 不跟的话同一条会话里会出现
-   * 15px 的提问和 14px 的回答,两种字号在一列里对读者是纯噪音。 */
   font-size: var(--pr-fs);
   line-height: var(--pr-lh);
   text-box: trim-both text;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/*
- * 正文 / 思考块 / 工具卡的样式**不在这个文件里**了(P0 内容块批):
- * 段落归 blocks/kinds/paragraph/,思考段归 SegmentView.module.css,
- * 工具卡归 tools/ToolRow.module.css —— 逐字搬过去,一个值都没改。
- * 这里只留「消息怎么排」用得着的那些。
- */
-
-/* ── 流中态之前:第一个字还没到的那段空档 ───────────────────────────────
- *
- * **`.firstToken` 已退役**(2026-09-15,正本 `docs/send-flow-2026-09.md` §2 ③),
- * 而**「这段空档」本身在 2026-09-21 也不存在了**(G 线 P1b 裁定 B,正本
- * `docs/stream-geometry-2026-09.md` §8):09-15 那版拿一道在扫的折痕画它
- * (`WaitingSeam`),09-20 P1 把那道折痕搬进列尾的尾槽,P1b 把它整件删掉 ——
- * 从 run 开张到收场,列尾那一格的样子逐字不变(呼吸光标 + 读数 + 停止),
- * 「还没出字」不再是屏幕上的一种形态。这个文件里没有它们任何一件的样式。
- * 丸上那三个点不动(`FollowPill`)。
- */
-
-/* ── 流中态:那枚呼吸光标**已经搬走了**(2026-09-20 G 线 P1)────────────────
- *
- * 它从前是这一族的 `.cursor`:`align-self: flex-start` 的一枚小方块,**独占消息列
- * 里的一行**、条件渲染。收尾那一帧它被卸掉,带走一个行盒,贴着底的页面被浏览器
- * 钳一下 `scrollTop` —— 正本 `docs/stream-geometry-2026-09.md` §0 的病 ③,
- * 真机量到整屏正文下移 **23.8px**(座位吃光之后每轮必现)。
- *
- * 今天它住在整列末尾那一格尾槽里(`message/TailSlot.module.css` 的 `.cursor`,
- * 逐字搬过去、一个值都没改):那一格常驻、高度由 token 钉死,换的只有 `opacity`。
- * 这个文件里因此**没有**它的样式,也不该再有 —— 两处各一份就是两个产地。
- */
-
-/* ── 错误消息卡 ───────────────────────────────────────────────────────── */
 
 .errorCard {
   display: flex;
@@ -424,10 +188,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* ── overlay 车道:待送出 / 送不出去 / 本地提示 ───────────────────────── */
-
-/* 还没被账本接管的那一条:同形,只是淡一点 —— 它此刻只存在于这台渲染层里。 */
 .pending {
   opacity: 0.72;
 }
@@ -494,8 +254,6 @@
   font-size: var(--fs-meta);
 }
 
-/* ── 空态:三种各说各话,一种都不回退到假数据 ─────────────────────────── */
-
 .empty {
   align-self: center;
   padding: var(--sp-6) 0;
@@ -507,28 +265,6 @@
   color: var(--text-3);
   text-align: center;
 }
-
-/**
- * 列表顶端那一行读数(工单 5 ⑥):「还有更早的」/「正在取更早的…」/**空**。
- *
- * **一行字,不是一个控件** —— 取页由「翻到顶部附近」这个动作触发,不由人去点
- * 一颗「加载更多」;所以它没有 hover / focus,也没有 spinner(列表的加载态用
- * 文字,规范禁令第一条)。
- *
- * **`min-block-size: 1lh` 是这一格的命根子**(09-21 P1e):第三档从「已到开头」
- * 改成不说话之后,它必须**照样占一行**——否则那一格的高度会在一轮跑着的时候
- * 一进一出,正是 G 线 G4 禁的那种(P1e 第一版把整行摘掉,`gate:stream-geometry`
- * 的 `short:text` 首字帧尾槽位移当场从 0.1px 变成 12.2px)。钉的是 `1lh` 而不是
- * 一个字面 px:它恰好等于这一格自己那一行的行高,字号 / 行高档一改自动跟着走,
- * 空格与有字格**逐像素相同**。别靠内容撑,也别写死数。
- *
- * **`box-sizing: content-box` 是上面那一句成立的前提,不是风格**(同日真机量出来的):
- * 全局 `*` 是 `border-box`(`styles/global.css`),于是 `min-block-size` 钉的是**连
- * 内外边距一起**的那个盒 —— 12 + 8 的上下内距自己就 20px > 18px 的一行,判据当场
- * 被满足,内容区照旧塌成 0。真机读数:空格 **20px** / 有字格 **38px**,差整整一行。
- * 换成 `content-box` 之后这一行说的才是「**内容区**至少一行」,两态都是 38px。
- * 这一格没有边框,所以 `content-box` 在这儿没有第二个后果。
- */
 .olderMark {
   align-self: center;
   box-sizing: content-box;

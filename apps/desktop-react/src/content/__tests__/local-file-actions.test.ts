@@ -1,13 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localFileActions } from '../local-file-actions'
 
-/**
- * **一份本机文件的动作表**(2026-11-27)。
- *
- * 两个宿主(markdown 行内链接的右键菜单、正文里的路径 chip)读同一份表,这一层
- * 量的是「这张表长什么样、每一行叫对谁」。宿主怎么画各有自己的用例
- * (`inline-link.test.tsx` / `ref-tag-kinds.test.tsx`)。
- */
 
 const resolveHomePath = vi.hoisted(() =>
   vi.fn(async (path: string) => path.replace(/^~/, '/Users/me')),

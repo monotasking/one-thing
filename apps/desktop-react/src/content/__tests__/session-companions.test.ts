@@ -28,16 +28,6 @@ import {
 import { sessionRefOf } from '../session-ref'
 import type { PaneNode } from '../../workbench/tree'
 
-/**
- * **伴随面在内容层这一侧**(C3,正本
- * `apps/desktop-react/docs/session-continuity-2026-09.md` §3)。
- *
- * 收 / 放 / 继承那四条规则在 `workbench/__tests__/companions.test.ts`(那一组里
- * 一个「目录」「文件」的字都没有)。这一组问**这一侧**答的三句:
- *  ① 进场那条会话的 workdir / 作用域是哪一个(`companionEnvOf` 读的是会话名册);
- *  ② 同一个 workdir 切会话不收不放,不同 workdir 才收放(2026-10-27);
- *  ③ 换的那一拍排在微任务里,一拍里连换两次只跑一遍(起点是第一个 from)。
- */
 
 const A = 'os-provider'
 const B = 'os-toolkit'
@@ -47,14 +37,8 @@ const center = (): PaneNode => useWorkbenchStore.getState().regions[CENTER_REGIO
 const ids = (): string[] => refIdsOf(center())
 const leafId = (): string => useWorkbenchStore.getState().focusLeafId ?? ''
 
-/** 让微任务队列跑一轮。 */
 const settle = () => new Promise<void>((resolve) => queueMicrotask(resolve))
 
-/**
- * 「会话真的被删了」那一发。走的是**真路** —— 端口把 `onSessionLifecycle` 的回调
- * 交出来,`sessions-source` 自己判 `deleted`、自己发 `onSessionsDeleted`。
- * 手写一个测试专用的写口等于让这条判据多一个不经过真实路径的产地。
- */
 let emitLifecycle: ((event: SessionLifecycleEvent) => void) | undefined
 
 beforeEach(() => {
@@ -99,7 +83,6 @@ describe('companionEnvOf:workdir 与作用域', () => {
     })
     expect(companionEnvOf(B).scope).toBe(companionEnvOf(A).scope)
     expect(companionEnvOf(OTHER).scope).toBe(companionScopeOf(OTHER, TRANSREADER_DIR))
-    // 名册上没有它(刚删 / 还没到)= 没有 workdir,于是什么都不继承。
     expect(companionEnvOf('ghost')).toEqual({ sessionId: 'ghost', workdir: null, scope: 'session:ghost' })
     expect(companionEnvOf('')).toEqual({ sessionId: '', workdir: null, scope: '' })
   })
@@ -116,7 +99,6 @@ describe('scheduleCompanionSwap:按作用域收放', () => {
     scheduleCompanionSwap(A, B)
     expect(ids()).toEqual(before)
     await settle()
-    // scope 一样,账本一格都不写 —— 那几格本来就是这个工作目录的。
     expect(useWorkbenchStore.getState().sessionCompanions).toEqual({})
     expect(ids()).toEqual(before)
   })
@@ -133,7 +115,6 @@ describe('scheduleCompanionSwap:按作用域收放', () => {
     const ledger = useWorkbenchStore.getState().sessionCompanions
     expect(ledger[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref))
       .toEqual([dirRef(ONETHING_DIR), fileRef(`${ONETHING_DIR}/a.ts`)])
-    // 乙的 workdir 没有别的东西可继承 —— 这正是「新建 / 切过去不要自动开目录」。
     expect(ids()).toEqual([refId(sessionRefOf(''))])
   })
 
@@ -176,9 +157,7 @@ describe('scheduleCompanionSwap:按作用域收放', () => {
     await settle()
 
     const ledger = useWorkbenchStore.getState().sessionCompanions
-    // 起点是这一批的第一个 from —— 甲那个 workdir 名下有那棵目录树。
     expect(ledger[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref)).toEqual([dirRef(ONETHING_DIR)])
-    // 中间那条**没有多出一格账**:它与甲同一个 workdir,共用这一格。
     expect(Object.keys(ledger)).toEqual([companionScopeOf(A, ONETHING_DIR)])
     expect(ids()).toEqual([refId(sessionRefOf(''))])
   })
@@ -196,7 +175,6 @@ describe('startCompanionUpkeep:会话被删 → 记录一起删', () => {
     await useSessionsSource.getState().start()
     const host = leafIdOfSessionLeaf()
     useWorkbenchStore.getState().openRef(dirRef(ONETHING_DIR), { region: CENTER_REGION, leafId: host })
-    // 随手记没有工作目录,作用域就是它自己的会话 id。
     scheduleCompanionSwap('lo-notes', A)
     await settle()
     expect('session:lo-notes' in useWorkbenchStore.getState().sessionCompanions).toBe(true)
@@ -217,7 +195,6 @@ describe('startCompanionUpkeep:会话被删 → 记录一起删', () => {
 
     startCompanionUpkeep()
     emitLifecycle?.({ type: 'deleted', sessionId: A, cascadedSessionIds: [A] })
-    // B 还在同一个 workdir,目录树继续归这个工作目录。
     expect(scope in useWorkbenchStore.getState().sessionCompanions).toBe(true)
   })
 
@@ -251,12 +228,10 @@ describe('工作目录变了:作用域跟着换', () => {
 
     expect(useWorkbenchStore.getState().sessionCompanions[companionScopeOf(A, ONETHING_DIR)].seats.map((seat) => seat.ref))
       .toEqual([dirRef(ONETHING_DIR)])
-    // 新 workdir 没有记录,也不按种类继承 —— 一格都不开。
     expect(ids()).toEqual([refId(sessionRefOf(''))])
   })
 })
 
-/** 中央区那片会话叶的 id(播种出来的那一片)。 */
 function leafIdOfSessionLeaf(): string {
   const id = leafId()
   if (id) return id

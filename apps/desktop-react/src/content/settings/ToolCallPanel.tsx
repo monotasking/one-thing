@@ -23,18 +23,6 @@ import shared from './Settings.module.css'
 import s from './ToolCallPanel.module.css'
 import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
-/**
- * 「工具调用模型」扩展的详情面(登记在 `extension-panels.tsx`)。
- *
- * 为什么不是自动画的表单:这一页要拉**当前空间真实登记着**的服务商与模型(以及模型自己
- * 声明的思考档),还要把每个用过工具调用模型的扩展画成一条可展开的行。自动表单只会画
- * 标量,画不出这两件事。
- *
- * 三张状态表:
- *  · 生命周期:住在扩展详情的「设置」一节;目录与配置各一个空间一份,进出不丢;
- *  · UI 生命:首载「正在读取」;读不到一行原话;没有服务商 / 没有消费者各一句;超量纵 向滚;
- *  · UI 交互:下拉与开关即改即存,存的时候整块禁用;失败的原话画在顶上,下一次改动不 带着旧错。
- */
 
 const ALL_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high']
 
@@ -85,7 +73,6 @@ export function ToolCallPanel() {
     setError(null)
     try {
       await saveToolCallDefaults(spaceId, { ...facts.settings, ...patch })
-      // 总配置一变,每个消费者的生效值也跟着变;整份重拉,别让行头写着旧的。
       setFacts(await loadToolCallFacts(spaceId))
     } catch (err) {
       setError(messageOf(err))
@@ -335,7 +322,6 @@ function ConsumerRow({
             value={override.providerId}
             disabled={saving}
             onChange={(providerId) => {
-              // 跟默认时用总的模型来夹思考档;选了服务商就用它的第一型。
               const first = providerId === ''
                 ? models.find((one) => one.providerId === settings.providerId && one.id === settings.modelId)
                 : models.find((one) => one.providerId === providerId)

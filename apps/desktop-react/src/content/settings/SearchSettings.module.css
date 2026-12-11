@@ -1,35 +1,11 @@
-/*
- * 设置 → 搜索这一页自己的三格。行形本身用的是共享的 `.settingRow` 一族
- * (`Settings.module.css`)—— 这里只补它说不出的三件事。
- */
-
-/*
- * 「这一行背后还有一句机器原话」的**唯一提示**(2026-09-17)。原话从句子里搬进了
- * Tooltip,悬上去才看得到 —— 没有这条点线,那条提示就只有碰巧把指针停在上面的人
- * 才会发现,等于没有。
- *
- * `cursor: help` 是这件事在 Web 上的既有说法;下划线用点线而不是实线,因为实线
- * 在这台壳里是链接的意思(它不是链接,按下去什么都不会发生)。
- */
 .detail {
   cursor: help;
   text-decoration: underline dotted currentcolor;
   text-underline-offset: 2px;
 }
-
-/*
- * 进度条通栏,压在模型那一行下面。往上收一格抵掉节内的 gap —— 它是那一行的读数,
- * 不是下一行的开头(与 `.settingRowNote` 同一条)。
- */
 .modelProgress {
   margin-top: calc(var(--sp-3) * -1);
 }
-
-/*
- * 禁着的钮外面那层 Tooltip 锚点。**禁着的 `<button>` 收不到指针事件**,所以提示得
- * 挂在这一层上;它自己不占额外的地方(`display: contents` 不行 —— 那样它就没有
- * 盒子,也就没有可悬停的区域)。
- */
 .blockedAction {
   display: inline-flex;
   flex: none;

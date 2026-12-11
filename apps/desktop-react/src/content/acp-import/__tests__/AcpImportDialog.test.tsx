@@ -21,15 +21,6 @@ import { useExposeStore } from '../../../expose/store'
 import { useSessionsSource } from '../../../data/sessions-source'
 import { t } from '../../../i18n'
 
-/**
- * 「从 Agent 导入…」(A5-b)。钉五态 + 入口:
- *  ① 不支持列会话 → 一句人话(原话在括号里),不是错误态;
- *  ② 空 → 一句「这个目录下没有」;
- *  ③ 有 → 行 = 标题 · 已认领的行尾「已导入」;
- *  ④ 点一条没认领的 → `adoptSession`(agent × 远端 id × 目录)→ 关窗、列表对账、进新会话、「已导入 N 条」;
- *  ⑤ 点一条已认领的 → 不再认领,直接进那条本地会话;
- *  ⑥ 入口那一行:没有候选不在场;一台候选写它的名字,点下去直接去挑目录。
- */
 
 function agent(id: string, over: Partial<ACPAgentState> = {}): ACPAgentState {
   return {
@@ -84,7 +75,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  // 挂着的组件还订着这几格:复位会让它们重渲一次,所以包在 act 里。
   act(() => {
     useAcpImport.getState().close()
     resetAcpAgentsSource()
@@ -202,7 +192,6 @@ describe('AcpImportRow(会话侧栏入口)', () => {
     expect(screen.getByTestId('acp-import-agent-codex')).toBeTruthy()
     fireEvent.click(screen.getByTestId('acp-import-agent-codex'))
     expect(requestDirectory).toHaveBeenCalledTimes(1)
-    // 挑完目录开在第二步。
     const onPick = requestDirectory.mock.calls[0]![0] as (dir: string) => void
     configureAcpSessionsPort(sessionsPort({ ok: true, sessions: [] }))
     await act(async () => {

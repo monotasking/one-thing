@@ -3,18 +3,6 @@ import { companionSeedOf, contentKindOf, focusIntoScopeOf, isSingletonContent } 
 import { DIFF_KIND, diffRef, diffWorkdirOf } from '../diff-ref'
 import '../index'
 
-/**
- * **`diff` 那一种内容的自述**(正本
- * `apps/desktop-react/docs/changes-panel-2026-09.md` §3.1;壳侧 §4 第一组)。
- *
- * 这一组只问「表上那几格写的是什么」—— 面板长什么样归 `changes-panel.test.tsx`。
- * 四格 + 「不自动开」一档:
- *  ① 登记进了表(`contentKindOf` 认得它);
- *  ② **不是单例**(同一个目录可以在两片叶里各开一份);
- *  ③ 标题 = 目录名,tip = 全路径;
- *  ④ 激活它 = 焦点进 `diff` 那格作用域;
- *  ⑤ **不自述 `seed`** —— 新建 / 切到没打开过的会话不自动开改动面(2026-10-27)。
- */
 
 const ROOT = '/Users/dev/code/start-electron'
 

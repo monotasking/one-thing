@@ -1,8 +1,3 @@
-/*
- * 设置页「用量」:分段器一行、合计三格、每天的柱子、分项表。零字面色值、零字面尺寸(量都在 tokens.css 的「用量」一节)。
- * 柱子是一个系列、一种颜色(强调色),底端贴着基线、顶端圆角;柱与柱之间留一道缝。分项表的表头与行同一个栅格模板(单产地)。
- */
-
 .bar {
   display: flex;
   align-items: center;
@@ -84,8 +79,6 @@
   padding-bottom: var(--bw-1);
   border-bottom: var(--bw-1) solid var(--line-1);
 }
-
-/* 一天一格:整格高都是悬停的命中区(比柱子大),柱子贴底。 */
 .slot {
   flex: 1 1 0;
   min-width: 0;

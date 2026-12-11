@@ -1,12 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PaceBuffer, PACE_TICK_MS, safeSlice, type PaceClock } from '../pace-buffer'
 
-/**
- * 节奏缓冲的账:到达多少字、多久之后屏幕上有多少字。
- *
- * 全部走手动时钟 —— 「50ms 一结算」这件事在这里是**可以逐帧数的**,不必等真时间,
- * 也不会因为 CI 的调度抖动变成偶发红。
- */
 
 class FakeClock implements PaceClock {
   private t = 0
@@ -88,7 +82,6 @@ describe('第一次到达:已有的字不倒回去重放', () => {
     const buffer = new PaceBuffer({ clock })
     buffer.arrive('')
     buffer.arrive('a'.repeat(200))
-    // 到达当拍只记 lastDrain,不放字。
     expect(buffer.getSnapshot()).toBe('')
     clock.advance(100)
     const early = buffer.getSnapshot().length

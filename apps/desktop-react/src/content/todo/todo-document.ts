@@ -3,15 +3,6 @@ import { useQuery } from '../../data/kernel'
 import { lastTodoChangeOrigin, submitTodoEdits, todoDocumentFamily, type TodoDocumentView } from '../../data/todo-source'
 import { EditorDocument } from '../editing/editor-document'
 
-/**
- * 一个 `todo:` 地址 → 一份编辑器文档(`EditorDocument`)。
- *
- * **同一个地址一份,按引用计数共享**:计划抽屉与清单面板、抽屉换宿主重挂,拿到的是同一份
- * 本地真相 —— 否则两处各攒一队行编辑,互相覆盖。最后一个使用者离开时先 flush 再丢。
- *
- * 后端那一份每到一次就交给文档(`receive`);最近一次事实若来自文件监听器(AI / 别的编辑器),
- * 文档把新出现的行记下,屏幕淡淡闪一下。
- */
 
 interface Entry {
   document: EditorDocument
@@ -20,10 +11,6 @@ interface Entry {
 
 const registry = new Map<string, Entry>()
 
-/**
- * 每份文档上次滚到哪儿(计划抽屉关了再开、切会话回来、清单面板切走切回都接着看)。
- * 只在内存里:重启应用回到顶部是可以接受的,跨重启记它不值一格存档。
- */
 const scrolls = new Map<string, number>()
 
 export const todoScrollPorts = {
@@ -79,7 +66,6 @@ export function useTodoEditorDocument(ref: string): TodoEditorDocumentState {
       setDocument(null)
       release(ref)
     }
-    // 只在「有没有这份文档」变的时候换;内容更新走下面那条 receive。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ref, ready])
 

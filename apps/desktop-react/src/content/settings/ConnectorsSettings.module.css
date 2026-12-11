@@ -1,9 +1,3 @@
-/*
- * 设置页「连接器」(MCP)那一页(2026-10-09)。
- *
- * 颜色纪律:零字面色值;状态色只在 `ui/StatusDot` 那一点上,不换底。
- */
-
 .optionLabel {
   min-width: 0;
   overflow: hidden;
@@ -12,8 +6,6 @@
   font-size: var(--fs-meta);
   color: var(--text-2);
 }
-
-/* 行底下那一行反馈 / 页顶那一行读取状态:文字 + 一颗动作钮,允许换行(动作组不是结构行)。 */
 .feedback {
   display: flex;
   flex-wrap: wrap;
@@ -33,8 +25,6 @@
   align-items: center;
   gap: var(--sp-2);
 }
-
-/* 对话框里的表单:一列字段。 */
 .form {
   display: flex;
   flex-direction: column;

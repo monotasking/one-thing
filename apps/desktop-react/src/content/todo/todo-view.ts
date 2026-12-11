@@ -1,26 +1,8 @@
 import { parseUnits, type HeadingUnit, type Unit } from '../editing/units'
 
-/**
- * 一份待办文档**怎么看**(待办 B 形 §2.3 / U4):哪些单元收起、哪几行提示行画在哪。
- * 纯函数 —— 原文一个字不动,偏好从外面给,结果交给 `EditableDoc` 的 `hidden` / `folds`。
- *
- * ── 小节 ──
- * 二、三级标题各开一节。一节**自己的**单元到下一个标题(不论几级)为止;折叠一节盖住的范围到下一个
- * 同级或更高级的标题为止(三级小节在二级小节里面)。第一个这样的标题之前(含一级大标题)是「根」
- * 那一节,键是空串。小节的键就是标题那一行的文字:改了标题 = 换了一节,折叠状态不跟过去
- * (与 Typora / Obsidian 按标题记同一个取舍)。
- *
- * ── 两件事 ──
- *  · **已完成收起**(`showDone` 关着时):每一节自己的单元里勾完的任务项收起来,紧跟在这一节自己的
- *    单元后面画一行「已完成 N 项」;这一节的键在 `doneOpen` 里就展开,行还在、换成 ▾;
- *  · **小节折叠**(`folded` 里有这一节的键):标题留着,盖住的范围整段收起,紧跟标题画一行
- *    「N 项未完成」。被折起来盖住的节不再单独说「已完成」,也不再单独折。
- */
 export interface TodoViewPrefs {
   readonly showDone: boolean
-  /** 展开了「已完成」的节。 */
   readonly doneOpen: ReadonlySet<string>
-  /** 折起来的节。 */
   readonly folded: ReadonlySet<string>
 }
 
@@ -31,18 +13,14 @@ export type TodoFoldSpec =
 export interface TodoView {
   readonly hidden: ReadonlySet<number>
   readonly folds: readonly TodoFoldSpec[]
-  /** 能折的标题(二、三级,且没被外层折叠盖住):标题行 → 节的键 + 此刻折没折。 */
   readonly headings: ReadonlyMap<number, { readonly section: string; readonly folded: boolean }>
 }
 
 export interface TodoSection {
   readonly key: string
   readonly heading: HeadingUnit | null
-  /** 这一节自己的单元(不含标题、不含更深的小节)。 */
   readonly units: readonly Unit[]
-  /** 自己的单元之后第一行(= 下一个标题的起始行,没有就是文档末尾)。 */
   readonly ownEnd: number
-  /** 折叠盖住的范围之后第一行(下一个同级或更高级标题,没有就是文档末尾)。 */
   readonly foldEnd: number
 }
 
@@ -105,10 +83,6 @@ export function todoViewOf(lines: readonly string[], prefs: TodoViewPrefs): Todo
   return { hidden, folds, headings }
 }
 
-/**
- * 要让第 `line` 行露出来得拨哪几格(从搜索结果打开一项时用):盖住它的那几个折起来的节要展开,
- * 它若是本节里被收起的已完成项,这一节的「已完成」要展开。偏好不动就露得出来 = 两格都空。
- */
 export function unhideSteps(lines: readonly string[], line: number, prefs: TodoViewPrefs): { unfold: string[]; openDone: string | null } {
   const sections = sectionsOf(lines)
   const unfold = sections

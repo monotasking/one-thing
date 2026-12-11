@@ -10,19 +10,8 @@ import { musicPetActivity } from '../music/pet-activity'
 import { useStageStore } from '../../stage/store'
 import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resources'
 
-// 「看他在做什么」随主持人抽屉(§16)退役:点黑豆不再往工作台里开会话 —— 这里只证它**没被叫**。
 vi.mock('../session-open', () => ({ enterSessionInWorkbench: vi.fn(() => null) }))
 
-/**
- * 跟主持人说话 —— 壳这一侧(2026-09-18,正本
- * `apps/desktop-react/docs/music-panel-2026-09.md` §7.2 / §7.3 / §7.4)。
- *
- * §7.4 那张门表逐条:回车发一次且只发一次、失败把字还回来、建议词只填不发、
- * `busy` 起止、电台关着不画、打字时 `listening`。
- *
- * 与 `music-panel.test.tsx` 分开住:那只文件已经 800 行,而这一条是一整块新面 ——
- * 它自己的夹具(挂着不回的 `do`、事后推一条 `hostReplied`)在那边一次都用不到。
- */
 
 type ReadTable = Record<string, unknown>
 
@@ -32,7 +21,6 @@ interface FakeMusic {
   listeners: Array<(event: MusicResourceEvent) => void>
   table: ReadTable
   outcome: ResourceOutcomeView
-  /** 给了它,`do` 就挂着不回 —— 用来看「发出去了还没回来」那一帧。 */
   hold?: { release: () => void }
 }
 
@@ -87,7 +75,6 @@ function makeFake(table: ReadTable): FakeMusic {
 function tableWith(brief: unknown): ReadTable {
   return {
     'music:radio#brief': brief,
-    // 两首排着(与 BRIEF_ON 的 programmeLength 同数)。空节目单 + 电台开着 = DJ 在补,黑豆会一直 busy(09-18)。
     'music:radio#programme': {
       entries: [
         { encryptedId: 'A1', title: '雨棚下 - 旧电扇' },
@@ -97,7 +84,6 @@ function tableWith(brief: unknown): ReadTable {
     },
     'music:player#nowPlaying': NOW_PLAYING,
     'music:player#lyrics': null,
-    // 主持人抽屉的记录流(§16.3):这一组判的是说话,记录流给一份「还没聊过」就够。
     'music:radio#hostLog': { rows: [], absent: true, truncated: false },
     'music:provider#state': {
       setupStage: 'ready',
@@ -137,7 +123,6 @@ async function mount(table: ReadTable = tableWith(BRIEF_ON)) {
   return view
 }
 
-/** 打一句话进输入框(顺便把焦点落上去 —— 建议词那一排靠它现身)。 */
 async function type(words: string) {
   const input = await screen.findByTestId('music-host-input')
   await act(async () => {
@@ -148,7 +133,6 @@ async function type(words: string) {
   return input
 }
 
-/** 回车发。`<form>` 上的 submit —— 与真机按下 ↵ 是同一条路。 */
 async function pressEnter() {
   const input = await screen.findByTestId('music-host-input')
   await act(async () => {
@@ -178,10 +162,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/**
- * 点黑豆:拉开主持人抽屉(§16.1,09-19 那一格小菜单的继任)。`click` 的 detail 是 0 —— 与键盘 ↵ 同一条路。
- * 先把焦点放到黑豆身上:jsdom 的 click 不搬焦点(与 music-panel.test 的 `pokePet` 同一手)。
- */
 async function openTalk() {
   const pet = await screen.findByTestId('pet-button')
   await act(async () => {
@@ -326,9 +306,6 @@ describe('跟黑豆说话(09-19 点黑豆开出一格输入框;09-27 起那一�
   })
 })
 
-/**
- * 活动那张表多出来的一行(§7.3「发送中 → busy」)。纯函数直接判 —— 行号就是设计。
- */
 describe('musicPetActivity —— 等他回话那一行', () => {
   it('等着他回话 = busy,压过「电台关着」与「没歌」', () => {
     expect(musicPetActivity({ brief: BRIEF_OFF, awaitingHost: true })).toBe('busy')

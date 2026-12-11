@@ -15,18 +15,10 @@ import { openFileInCurrentTarget } from '../viewer/open-target'
 import { useTodoPreferences } from './preferences'
 import s from './TodoHeader.module.css'
 
-/**
- * 待办窗的两张菜单与改名框(从 T3 的面板里搬出来:B 形之后它们挂在**头**上,
- * 头与正文是两个宿主位置,见 `TodoHeader`)。
- *
- *  · ⋯ 菜单:新建清单 / 打开源文件 / 在访达中显示 / 显示已完成 / 编辑时显示记号(三档);
- *  · 右键清单名:重命名 / 在访达中显示 / 删除(`useConfirm` 二次确认,删的是文件)。
- */
 
 export function TodoMenu({ at, note, contextual, anchor, onClose, onCreate, onRename }: {
   at: { x: number; y: number }
   note: TodoNoteSummary | undefined
-  /** 右键开在清单名上(只列这一份清单的动作);否则是 ⋯ 菜单。 */
   contextual: boolean
   anchor?: () => DOMRect | null
   onClose: () => void
@@ -80,18 +72,12 @@ export function TodoMenu({ at, note, contextual, anchor, onClose, onCreate, onRe
   )
 }
 
-/**
- * 与一份清单的源文件有关的两项。路径在文档读数上(`document` 读法带 `filePath`),
- * 列表摘要里没有 —— 所以这一件自己问那一格(当前清单那格早已读过,别的标签上右键才会补一发)。
- */
 function NoteFileItems({ note, withOpen, act }: {
   note: TodoNoteSummary
   withOpen: boolean
   act: (action: () => void) => () => void
 }) {
   const t = useT()
-  // 定位要两件事都在:后端肯告诉这台客户端本机路径(`homeDir` 那一位,本机信任),而且这台客户端自己
-  // 开得了文件管理器(第④步批 1:浏览器壳开不了,这一项画灰)。
   const canReveal = useHomeDir() !== null && canRunClientActions()
   const query = todoDocumentFamily.get(todoNoteRef(note.id))
   const view = useQuery(query).data
@@ -125,7 +111,6 @@ export function RenameField({ value, label, onChange, onCommit, onCancel }: {
   )
 }
 
-/** 单独一件:`useFieldControlProps()` 只在 `<Field>` 之内拿得到(判例 `WorkspaceOverview.RenameInput`)。 */
 function RenameInput({ value, onChange, onCommit, onCancel }: {
   value: string
   onChange: (value: string) => void

@@ -26,7 +26,6 @@ describe('FileGlyphMark:包覆盖与兜底', () => {
     expect(ts.container.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(ts.container.querySelector('[data-ext]')).toBeNull()
 
-    // 包里没有的长尾语言仍落回 lucide。
     const zig = render(<FileGlyphMark glyph={fileGlyphOf('a.zig')} className="slot" />)
     expect(zig.container.querySelector('svg')).toBeTruthy()
     expect(zig.container.querySelector('img')).toBeNull()

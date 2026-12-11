@@ -11,18 +11,6 @@ import { pinMacUserAgent } from '../../../test/mac-ua'
 import { resetNativeViewKeymapDownlink } from '../../native-view/keymap-downlink'
 import { BrowserLeaf } from '../BrowserLeaf'
 
-/**
- * **浏览器叶答的那六条内容族命令**(K3,方案
- * `apps/desktop-react/docs/keymap-responder-2026-09.md` §5 K3)。
- *
- * 量的是**整条路**,不是一张表:真挂一个 `useFocusDispatch`(全壳那唯一的派发器)、
- * 真在 window 上按一下键 → 活动路径由深到浅 → 叶那一格 `commands[id]` → 一只
- * mutation → `resources.do`。所以它同时钉住了三件会各自坏掉的事:命令表上那几个
- * 出厂键、`BROWSER_ANSWERS` 上那几行声明、叶实例交出来的那几只处理器。
- *
- * **没有历史那两格**(`nav.back` / `nav.forward`)在这里也量得到,而那正是实例
- * 这一头与声明那一头的区别:声明说「这种面**可能**答」,实例说「此刻答不答得出」。
- */
 
 const TAB = {
   id: 't1',
@@ -69,7 +57,6 @@ async function mount(over: Record<string, unknown> = {}): Promise<DoCall[]> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
-  // 叶要在活动路径上,键才轮得到它(与真机上「键盘在这一页里」同一个前提)。
   focusTree.activateScope('browser', { owner: 'browser:t1', reason: 'open' })
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -78,7 +65,6 @@ async function mount(over: Record<string, unknown> = {}): Promise<DoCall[]> {
   return calls
 }
 
-/** 按一下,并把那一发 `resources.do` 等出来(mutation 是异步的)。 */
 async function press(init: KeyboardEventInit): Promise<void> {
   await act(async () => {
     fireEvent.keyDown(window, { metaKey: true, ...init })
@@ -102,7 +88,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** 这一格叶此刻交出来的那几条命令(注册表里那一格 `commands` 的键)。 */
 function leafCommands(): string[] {
   const dump = focusTree.dump()
   const node = dump.nodes.find((n) => n.scope === 'browser')
@@ -110,13 +95,6 @@ function leafCommands(): string[] {
 }
 
 describe('浏览器叶的 `commands`:有历史 / 没历史两档', () => {
-  /**
-   * **没有历史 = 不交那两格处理器**,派发器据此穿过去 —— 于是在一格刚开出来的
-   * 标签里按 ⌘[ 什么都不发生,而不是「响了一下但没动」。
-   *
-   * 反证:把 `BrowserLeaf` 里那两句 `...(row?.canGoBack ? … : {})` 换成无条件交
-   * → 这一条当场红(表里多出 `nav.back` / `nav.forward`)。
-   */
   it('没历史:`nav.back` / `nav.forward` 一格都不交', async () => {
     await mount()
     expect(leafCommands()).toEqual([
@@ -171,10 +149,6 @@ describe('按下去真的打到 `resources.do` 上', () => {
     expect(calls).toEqual([])
   })
 
-  /**
-   * 三条缩放各带各的方向。⌘= 与 ⌘⇧+ 是**同一条命令的两个键面**(同一枚物理键
-   * 按不按 ⇧,Chromium 报的 `key` 不同),所以两下都该落成 `level: 'in'`。
-   */
   it('⌘= / ⌘⇧+ / ⌘− / ⌘0 → zoom in / in / out / reset', async () => {
     const calls = await mount()
     await press({ key: '=' })

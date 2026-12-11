@@ -4,10 +4,6 @@ import { zh } from '../../../i18n/zh'
 import { en } from '../../../i18n/en'
 import { deriveHostStatus, hostStatusText } from '../host-status'
 
-/**
- * 黑豆头顶那块状态牌(主持人抽屉 §16.2)的用例:优先序逐格一条 —— 每一种状态一行,外加
- * 「后端那一句是数据,原样上屏」与「固定那几句两种语言都有」两条反证。
- */
 
 const READY: MusicRuntimeState = {
   setupStage: 'ready',

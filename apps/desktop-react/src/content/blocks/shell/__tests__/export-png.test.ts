@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prepareSvgForRaster } from '../export-png'
 
-/**
- * PNG 导出的**可测那一半**。
- *
- * 栅格化(Image / canvas / toBlob)是浏览器的活,jsdom 里根本没有 —— 所以导出被
- * 切成两块,全部会出错的判断都在这个纯函数里:尺寸从哪来、命名空间补没补、
- * 序列化对不对。测得到的就是它。真正落一张 PNG 的验收在真机。
- */
 
 const svg = (attrs: string) => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}><rect/></svg>`
 

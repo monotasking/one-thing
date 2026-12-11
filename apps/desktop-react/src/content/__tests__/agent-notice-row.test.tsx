@@ -17,10 +17,6 @@ import {
   useAgentNotices,
 } from '../../data/agent-notices-source'
 
-/**
- * agent 发给人的提醒(`agent:notification`,ACP A2-c 壳半边):认形、落表、会话不在屏上
- * 才进通知中心、以及在 `ChatStream` 里按时间插在消息之间的那一行系统行。
- */
 
 const notify = vi.fn()
 vi.mock('../../services/notify', () => ({ notify: (draft: unknown) => notify(draft) }))
@@ -152,7 +148,6 @@ describe('系统行:按时间插在消息之间', () => {
     expect(row.hasAttribute('data-message-id')).toBe(false)
     expect((row.previousElementSibling as HTMLElement).getAttribute('data-message-id')).toBe('m1')
     expect((row.nextElementSibling as HTMLElement).getAttribute('data-message-id')).toBe('m2')
-    // 一句话三格:agent · 它给的标题 · 原话;级别只上图标(数据属性在行上)。
     expect(row.textContent).toContain('fake-agent 的通知')
     expect(row.textContent).toContain('CI')
     expect(row.textContent).toContain('tests are green')

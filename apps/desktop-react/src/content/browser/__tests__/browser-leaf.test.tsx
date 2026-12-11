@@ -7,13 +7,6 @@ import { focusTree } from '../../../focus/registry'
 import { resetNativeViewKeymapDownlink } from '../../native-view/keymap-downlink'
 import { BrowserLeaf, browserTabTitle } from '../BrowserLeaf'
 
-/**
- * **叶那张 ② 表的守卫**:三档降级各画各的(没有宿主 / 还不知道 / 找不到),
- * 加上活标题那三档(页标题 → 主机名 → 空)。
- *
- * 这里**不**量导航按下去有没有发对请求 —— 那是 `browser-source.test.ts` 的活
- * (表在那儿),也不量真机上视图有没有画对(那是 `gate:browser`)。
- */
 
 const TAB = {
   id: 't1',
@@ -73,7 +66,6 @@ describe('三档降级', () => {
   })
 
   it('读数还没到 → 地址栏画着、导航钮禁用、**不清屏不画骨架**', async () => {
-    // `read` 永不 resolve = 「还不知道」那一档。
     configureBrowserPort(portWith({ read: () => new Promise(() => {}) }))
     render(<BrowserLeaf id="t1" />)
     await settle()
@@ -150,7 +142,6 @@ describe('地址栏草稿', () => {
       fireEvent.focus(input)
       fireEvent.change(input, { target: { value: 'half-typed' } })
     })
-    // 后端那一格换了地址(等价于一条 `navigated` 事实落地)。
     act(() => {
       browserTabsQuery.patch((prev) =>
         prev ? { ...prev, tabs: [{ ...prev.tabs[0], url: 'https://elsewhere.test' }] } : prev,

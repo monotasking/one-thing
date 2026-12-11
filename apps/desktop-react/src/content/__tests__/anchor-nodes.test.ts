@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { scanAnchorNodes } from '../anchor-nodes'
 
-/** 一行账本消息:与 `ChatStream` 一样挂 `data-message-id`。 */
 function landedRow(parent: HTMLElement, id: string): HTMLElement {
   const row = document.createElement('article')
   row.setAttribute('data-message-id', id)

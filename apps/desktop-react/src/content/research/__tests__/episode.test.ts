@@ -2,14 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { ProjectedToolCall } from '../../model/segments'
 import { markedText, plainText, presentResearchEpisode, sourceStep, stackDomains } from '../episode'
 
-/**
- * 检索段的**折叠**单测(§5.3)。
- *
- * 夹具照抄真 store 的形状(2026-08-30 勘察,449 个会话 / 389 次 web 调用):
- * `metadata.searches[].results[]` 是完整形,`metadata.results[]` 无 `searches` 是老形态,
- * `metadata.pages[0]` 是 `web_open` 真读到的那一页。**不发明字段** —— 这里每一格
- * 都在真账本上出现过。
- */
 
 const T0 = 1_700_000_000_000
 
@@ -120,7 +112,6 @@ describe('查询词分组', () => {
     ])
     expect(episode.groups.map((group) => group.query)).toEqual([undefined, 'q'])
     expect(episode.groups[0].sources.map((source) => source.domain)).toEqual(['a.com'])
-    // 未署名组不进「M 组查询」—— 它没有查询词。
     expect(episode.queries).toEqual(['q'])
   })
 })
@@ -141,7 +132,6 @@ describe('来源清单', () => {
       opened: true,
       openCallId: 'w2',
       openStatus: 'ok',
-      // 打开之后拿到的是真标题,比搜索给的列表短名更好 —— 后到的换上。
       title: '打开后的真标题',
       excerpt: '正文摘录',
     })
@@ -163,9 +153,7 @@ describe('来源清单', () => {
       }),
     ])
     expect(episode.sources[0].openStatus).toBe('failed')
-    // 「打开 M 个页面」数的是真读到正文的那些。
     expect(episode.openedCount).toBe(0)
-    // 调用本身没失败:失败账与打开结局是两笔。
     expect(episode.failed).toBe(0)
   })
 
@@ -194,7 +182,6 @@ describe('来源清单', () => {
       search('w1', {}, undefined, { status: 'failed' }),
     ])
     expect(episode.sources).toEqual([])
-    // 参数与结果都没有查询词 → 组头没有词可说,但组还在。
     expect(episode.groups[0].query).toBeUndefined()
   })
 })

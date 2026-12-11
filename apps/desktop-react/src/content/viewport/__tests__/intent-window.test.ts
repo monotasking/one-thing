@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { IntentWindow } from '../intent-window'
 import type { AnchoredElement } from '../scroll-port'
 
-/**
- * **一格**时限窗口(G 线 P2-c 合一;P2-a 抽件时它是两格)。零 DOM、零时钟:
- * `now` 是入参。合一的判词在 `intent-window.ts` 的文件头、正本 §18.1。
- */
 
 const EL: AnchoredElement = { alive: () => true, top: () => 0 }
 
@@ -30,7 +26,6 @@ describe('一格窗:开 / 在场 / 过期', () => {
     w.open(1000, 220)
     expect(w.current(1220)).toBeDefined()
     expect(w.current(1221)).toBeUndefined()
-    // 清过之后即使把时间拨回去也不再在场(它是被消掉的,不是被算出来的)。
     expect(w.current(1100)).toBeUndefined()
   })
 
@@ -39,7 +34,6 @@ describe('一格窗:开 / 在场 / 过期', () => {
     w.open(1000, 220, { rejudge: true })
     expect(w.inWindow(1220)).toBe(true)
     expect(w.inWindow(1221)).toBe(false)
-    // 问过之后「刚过期」那一格还没人挪 —— 那一挪是 `current` 的事
     expect(w.takeExpired()).toBeUndefined()
     expect(w.current(1221)).toBeUndefined()
     expect(w.takeExpired()?.rejudge).toBe(true)
@@ -50,7 +44,6 @@ describe('一格窗:开 / 在场 / 过期', () => {
     w.open(1000, 220)
     w.open(1100, 50)
     expect(w.holdUntil).toBe(1150)
-    // 旧那一格连同它的锚一起丢掉:收到一半又展开时,钉的是新点的那一块。
     expect(w.current(1140)?.anchor).toBeUndefined()
   })
 

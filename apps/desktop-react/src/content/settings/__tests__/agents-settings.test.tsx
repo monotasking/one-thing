@@ -16,15 +16,6 @@ import { AgentsSettings } from '../AgentsSettings'
 import { configureAcpAgentsPort, resetAcpAgentsSource, type AcpAgentsPort } from '../../../data/acp-agents-source'
 import { t } from '../../../i18n'
 
-/**
- * 设置页「Agent」那一页(A1-b)。钉六件:
- *  ① 首载一句话,不画骨架;读不到一句话 + 重试;名册空一句话 + 怎么装;
- *  ② 三组(内置 / 注册表 / 自定义)各归各的,名册行挂两颗状态点;
- *  ③ 打开这一页就探测一次(版本号只在探测时刷新);
- *  ④ 启用开关乐观翻过去、发出去的是生效配置 ⊕ { enabled };
- *  ⑤ 没装且有 npm 包 → 「装上」钮,按下去在终端里跑 `npm i -g <pkg>`;
- *  ⑥ 自定义那一台才有「删除」,种子那一台是「复制为自定义」。
- */
 
 function row(id: string, over: Partial<ACPAgentState> = {}, config: Partial<ACPAgentConfig> = {}): ACPAgentState {
   return {
@@ -112,7 +103,6 @@ describe('AgentsSettings', () => {
     expect(screen.getAllByText(t('agents.groupRegistry')).length).toBeGreaterThan(0)
     expect(screen.getAllByText(t('agents.groupUser')).length).toBeGreaterThan(0)
     await waitFor(() => expect(fake.calls).toContain('detect'))
-    // 开面落在第一台上。
     expect(screen.getByTestId('agent-detail-gemini')).toBeTruthy()
     expect(screen.getByTestId('agent-install-state').textContent).toContain(t('agents.installedVersion', { version: '1.2.3' }))
   })
@@ -173,15 +163,6 @@ describe('AgentsSettings', () => {
   })
 })
 
-/**
- * A3-d:登录与权限两节。
- *  ① 登录四态由 `auth` 推出来(不知道 / 未登录带原话 / 已登录),rail 那颗点跟着变;
- *  ② 一种方式 = 一颗钮:终端型答回 terminalId → 把那一格终端摆出来 + 就地一句;
- *     agent 型答 ok → 就地「登录好了」;失败按机器码查字典;
- *  ③ 几种方式 = 点开一张小菜单,选哪种发哪种;
- *  ④ 「没人回应时自动允许」发出去的是生效配置 ⊕ { unattended },一句警告在旁边;
- *  ⑤ 「查看已授权」跳权限页。
- */
 describe('AgentsSettings · 登录与权限(A3-d)', () => {
   const TERMINAL = { id: 'claude-ai-login', name: 'Claude 订阅', type: 'terminal' as const }
   const AGENT = { id: 'claude-login', name: 'Claude 自己登录', type: 'agent' as const }
@@ -255,17 +236,11 @@ describe('AgentsSettings · 登录与权限(A3-d)', () => {
     fireEvent.click(toggle)
     await waitFor(() => expect(fake.updates).toHaveLength(1))
     expect(fake.updates[0]).toMatchObject({ id: 'gemini', unattended: 'allow', command: 'gemini-bin' })
-    // 只改了这一格:启用开关不因它禁着(忙态按格分)。
     expect(screen.getByRole('switch', { name: t('agents.enable') }).hasAttribute('disabled')).toBe(false)
   })
 
   it('⑤ 「查看已授权」跳权限页', async () => {
     configureAcpAgentsPort(fakePort([row('gemini')]))
-    /*
-     * 先把 `../store` 那张模块图热起来:组件点击时 `import('./store')` 是动态的,第一次要现编
-     * (mock 的 importOriginal 会把页表整张拖进来),单跑这个文件时那一下能超过 `waitFor` 的
-     * 1000ms 缺省 —— 量到过 1018ms 的红。热过之后组件那一发命中模块缓存,断言只等一个微任务。
-     */
     await import('../store')
     render(<AgentsSettings />)
     fireEvent.click(await screen.findByTestId('agent-view-grants'))

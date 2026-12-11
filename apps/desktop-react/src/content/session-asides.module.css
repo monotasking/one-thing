@@ -1,7 +1,3 @@
-/*
- * 会话叶的外框(只在这一程有会话旁的东西时才在场,`session-asides.tsx`)。它替聊天区占住原来那一格:与 `.chatArea`
- * 同一套「吃满、可以缩」的写法;聊天区装在 `.main` 那一格里照旧 `flex: 1`,右边的东西自己定宽。
- */
 .frame {
   flex: 1;
   min-width: 0;
@@ -9,13 +5,6 @@
   display: flex;
   flex-direction: column;
 }
-
-/*
- * 聊天区与右边那几样那一行。它同时是一个**尺寸容器**(名字 `session-aside`):右边的东西按会话叶自己的宽决定
- * 「挤」还是「盖」(项目抽屉,`ProjectDrawer.module.css`),不按窗口。副作用照实说:container-type 蕴含
- * `contain: layout`,于是这一行成了里面绝对 / 固定定位件的包含块 —— 抽屉的「盖」形要的正是它;聊天区里那几样
- * 固定定位的浮层(菜单 / 提示 / 弹层)都 portal 到了 body,不受影响。
- */
 .row {
   position: relative;
   flex: 1;
@@ -25,8 +14,6 @@
   container-type: inline-size;
   container-name: session-aside;
 }
-
-/* 聊天区那一格:吃掉右边那几样剩下的宽,而且许缩到比内容窄(长代码行不把看板挤出叶外)。 */
 .main {
   flex: 1;
   min-width: 0;

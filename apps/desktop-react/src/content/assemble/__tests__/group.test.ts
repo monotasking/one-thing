@@ -4,13 +4,6 @@ import type { ProjectedToolCall } from '../../model/segments'
 import { groupNodes } from '../group'
 import { presentToolCard } from '../present'
 
-/**
- * ② **归组**与组内**同名聚合**的单测(§2 ②/③)。
- *
- * 两件事分两层测,因为它们回答两个问题:归组回答「哪几次是一组」(只看相邻),
- * 聚合回答「组里这几次怎么摆」(只看同名连续)。混在一起测的话,一条断言红了
- * 说不出是哪一层错。
- */
 
 const T0 = 1_700_000_000_000
 
@@ -37,14 +30,6 @@ describe('归组判据:相邻成组,别的节点打断', () => {
     expect(out[0]).toMatchObject({ node: 'tool-group' })
   })
 
-  /*
-   * 09-01 P2 改判:**一次调用也是一组**。
-   *
-   * 「单发不说计数句、直接把那件事摆出来」这条纪律一个字没变 —— 它挪去了呈现层
-   * (`ToolGroup` 的 `total === 1` 画的就是从前那张卡,逐像素相同)。留在归组这
-   * 一层的话,第二次调用到达的那一帧同一个位置换了段种,段 key 带 kind,React
-   * 把整段卸载重挂:真机 t=6614 单卡整行消失换成组卡(DOM 不是同一个节点)。
-   */
   it('单发也是一组 —— 画成卡是呈现的事,不该决定「这是不是同一件东西」', () => {
     expect(groupNodes([tool('c1')])).toEqual([
       { node: 'tool-group', calls: [expect.objectContaining({ id: 'c1' })] },
@@ -171,10 +156,6 @@ describe('卡内同名连续聚合:数据层折,渲染层只画', () => {
     ])
   })
 
-  /*
-   * C2-a 拍点 ⑨:**时间序,不重排**。`steps` 与 `entries` 指向同一批对象,
-   * 前者逐条、后者按同名连发折过 —— 两条路读出来的先后必须逐条相同。
-   */
   it('steps 是时间序,与 entries 摊平之后逐条相同(失败不置顶)', () => {
     const card = presentToolCard([
       call('c1'),
@@ -187,7 +168,6 @@ describe('卡内同名连续聚合:数据层折,渲染层只画', () => {
       'c2',
       'c3',
     ])
-    // 同一批**对象**,不是两份拷贝 —— 分叉了就会出现「展开与收起说的不是一回事」。
     expect(card.entries[0].children[0]).toBe(card.steps[0])
   })
 
@@ -223,18 +203,12 @@ describe('卡内同名连续聚合:数据层折,渲染层只画', () => {
     expect(presentToolCard([call('c1', 'read', { status: 'cancelled' })]).failed).toBe(1)
   })
 
-  /*
-   * §6.1:一步的卡里只有那一行 —— 一个人做了一件事,上面再压一句概括它的话
-   * 只是把那件事推远。多步才有头行。
-   */
   it('一次调用也有头行(working group),多步同样有', () => {
     expect(presentToolCard([call('c1')]).head).toMatchObject({
       text: 'read',
       failed: 0,
       live: false,
     })
-    // 这批夹具没有参数,所以 presenter 说不出行名,行名 = 工具名 —— 摘要句
-    // 于是只说工具名一次(`entryText` 那条「名与工具名相同就不说两遍」)。
     expect(presentToolCard([call('c1'), call('c2', 'bash')]).head).toMatchObject({
       text: 'read · bash',
       failed: 0,

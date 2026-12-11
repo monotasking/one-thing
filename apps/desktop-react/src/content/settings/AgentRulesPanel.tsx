@@ -20,21 +20,6 @@ import shared from './Settings.module.css'
 import s from './AgentRulesPanel.module.css'
 import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
-/**
- * 扩展页「对话规则」那只扩展的详情(10-26;登记在 `extension-panels.tsx`,数据层 `data/agent-rules-backend.ts`)。
- *
- * 上半:五种会话(聊天、编程、项目主聊天、项目里的线程、聊天软件里的对话)各一行,右边一只下拉选这一种启用哪条规则 —— 「内置」加规则
- * 文件夹里写了能用于这一种、而且没有问题的那几条。换了当场生效:下一轮对话就用新规则的话。
- * 下半:规则文件。文件夹的路径、「重新读取」(新放进去的文件要靠它)、「打开文件夹」;一条规则一行:名字、能用于哪几种、指定的模型、
- * 解析出来的问题,右边「查看」(在应用里的查看器打开)与「编辑」(用这台电脑上的默认程序打开)。浏览器里那两件做不了,不画。
- *
- * ── 三张状态表 ────────────────────────────────────────────────────────────
- * 生命周期:住在扩展详情的「设置」一节里(设置页只有 form 一种落点);读数一个工作区一格,寿命归数据层,进出详情不重拉。
- * UI 生命状态:首载一句「正在读取」;读不到一行原话;没有规则文件时一句「还没有规则文件」;有问题的规则那一行带一点与问题原话,
- * 下拉里不列它;超量(几十条规则)纵向长表,名字与说明单行截断。
- * UI 交互状态:下拉 rest / hover / focus / 换的那一下禁灰(按种类忙,律③),失败回滚并在那几行下面画原话;「重新读取」AsyncButton 自带忙态;
- * 「查看」「编辑」「打开文件夹」是即点即走的动作,打不开发一条通知。
- */
 export function AgentRulesPanel() {
   const t = useT()
   const backend = agentRulesBackend()
@@ -174,7 +159,6 @@ function RuleRow({ rule, desktop, t }: { rule: AgentRuleCard; desktop: boolean; 
   )
 }
 
-/** 打开 / 定位一条路径没成:一条通知(带原话)。 */
 async function reportPath(outcome: ReturnType<typeof openLocalPath>, t: TFn): Promise<void> {
   const done = await outcome
   if (done.ok || done.reason === 'unsupported') return

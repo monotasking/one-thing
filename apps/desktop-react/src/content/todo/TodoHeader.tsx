@@ -18,34 +18,6 @@ import { RenameField, TodoMenu } from './TodoMenus'
 import { TodoSwitcher } from './TodoSwitcher'
 import s from './TodoHeader.module.css'
 
-/**
- * 待办窗的头(B 形,正本 `docs/todo-app-b-2026-09.md` §2.1 / §3)。
- *
- * 它是 `panel:todo` 自带的头:独占一片叶时叶把它画在标签条上(`placement='strip'`,
- * 宿主的窗口钮与拖窗手势照旧),叶里有别的格时正文自己把它画在顶上(`inline`)。
- * 两处是同一只组件 —— 头随内容走,永远只有一条。
- *
- * ══ 三张状态表 ══════════════════════════════════════════════════════════
- *
- * ── ① 生命周期 ──
- *  · 挂载 —— 订 `todo:` 事实、`ensure` 清单列表;
- *  · 换宿主(条上 ⇄ 正文顶上、架子 / 浮窗 / 舞台)—— 这是一次重挂:改名框与菜单是
- *    本地瞬态,丢了就丢了(与标签条上的改名同形);切换弹层开没开在 `panel-state`,
- *    跟着新的一任接着开;
- *  · 卸载 —— 退订,弹层随之卸载,焦点结构性归还。
- *
- * ── ② UI 生命状态 ──
- *  · 首载 / 没有清单 —— 名字那格写「我的清单」,点开弹层里只有「新建清单」;
- *  · 读失败 —— 头不说话(正文那句「读不到」+ 重试是唯一出口,不画两遍);
- *  · 超量(清单名很长)—— 名字截断 + Tooltip 全名;头窄于 420 —— 搜索框收成放大镜。
- *
- * ── ③ UI 交互状态 ──
- *  · 名字:rest / hover(淡底)/ 弹层开着(选中底)/ focus(全局环);单击 = 开弹层;
- *    右键 = 重命名 / 在访达中显示 / 删除;
- *  · 搜索框:hover 描深边;单击或 ⌘F = 开同一个弹层;
- *  · ⋯:新建清单 / 打开源文件 / 在访达中显示 / 编辑时显示记号;
- *  · 改名:↵ 落定 / Esc 收回(`ui/inline-edit`);新建在飞时「新建」不重复发。
- */
 export function TodoHeader({ placement }: StripHeaderProps & { placement: 'strip' | 'inline' }) {
   const t = useT()
   useTodoLive()
@@ -80,7 +52,6 @@ export function TodoHeader({ placement }: StripHeaderProps & { placement: 'strip
     const from = renaming.id
     setRenaming(null)
     if (!title) return
-    // 改名换的是文件名,id 跟着换:「当前」与「最近」一起跟过去。
     void renameTodoNote.run({ id: from, title }).then(to => { if (to) replaceNoteId(from, to) })
   }
 
@@ -100,7 +71,7 @@ export function TodoHeader({ placement }: StripHeaderProps & { placement: 'strip
       {({ scopeProps }) => (
         <div {...scopeProps} className={s.wrap} data-placement={placement} data-testid="todo-header">
           <div ref={headRef} className={s.head}>
-            {/* 图标 + 清单名 = 这扇窗的**抓手**:按住拖 = 抓这一格标签(判词在 `workbench/LeafStrip.tsx`)。 */}
+            
             <ListChecks className={s.appIcon} data-strip-grab="" strokeWidth={1.75} aria-hidden="true" />
             {renaming ? (
               <RenameField
@@ -163,8 +134,6 @@ export function TodoHeader({ placement }: StripHeaderProps & { placement: 'strip
               onCreate={() => void createNote()}
               onRename={(note: TodoNoteSummary) => {
                 setRenaming({ id: note.id, title: note.title })
-                // 开的人点名(判例 `expose/components/SessionRename.tsx`):菜单卸载时的结构性归还
-                // 排在前面,这一句最后说话 —— 焦点进改名框。
                 activateScopeAfterCommit('todoLists', { owner: 'header' })
               }}
             />
@@ -186,7 +155,6 @@ export function TodoHeader({ placement }: StripHeaderProps & { placement: 'strip
   )
 }
 
-/** 条上那一格(`ContentKind.stripHeader` 交出去的组件)。 */
 export function TodoStripHeader(props: StripHeaderProps) {
   return <TodoHeader {...props} placement="strip" />
 }

@@ -4,12 +4,6 @@ import type { ACPAgentState } from '@shared/ipc/acp'
 import { agentNameOf, splitTerminalsByOwner } from '../terminal-owner'
 import { t } from '../../../i18n'
 
-/**
- * **终端是谁开的**(ACP A3-d)。钉三件:
- *  ① `owner.kind === 'acp'` 的进「Agent」组,缺席 `owner` 读作人自己的(老后端 / 人手开的);
- *  ② agent 名取名册的显示名,名册里没有就退回 id;
- *  ③ 那一行的字是「<agent 名> 开的 · <标题>」(菜单 `terminal-launcher.tsx` 读的就是这句)。
- */
 
 function term(id: string, owner?: TerminalInfo['owner']): TerminalInfo {
   return { id, title: `t-${id}`, cwd: '/w', shell: 'zsh', cols: 80, rows: 24, createdAt: 0, ...(owner ? { owner } : {}) }

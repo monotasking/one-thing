@@ -4,21 +4,7 @@ import { analyzeUnit } from '../../editing/inline-tokens'
 import type { Unit } from '../../editing/units'
 import type { InlineNode } from '../../model/inline'
 
-/**
- * **中文行内记号**(`parse.ts` 的 `EXTENSIONS` 里那两格 cjk-friendly)。
- *
- * 判词写在 `parse.ts` 上:CommonMark 判「这个 `**` 能不能收尾」时,左边是标点就要求
- * 右边是空白或标点;中文的 `**…吗?**为什么` 左边是全角问号、右边是汉字,两头都不满足,
- * 于是整段塌回带星号的字面量。这一组钉的就是**塌不回去**。
- *
- * 病历:2026-09-21 用户报「`**对 \`greet()\` 这种没传参数的调用,行为一样吗?**为什么?`
- * 这个为什么没有加粗,用户能够看到原始字符串」。第一条用的就是那一行的原文。
- *
- * 最后一条守的是**只有一份判断**:待办编辑器走 `parseMarkdownTree`,与消息同一个
- * `EXTENSIONS`。哪天有人只给其中一条路加扩展,那一条会红。
- */
 
-/** 这段文字里出现过哪些行内记号(深度优先,含嵌套)。 */
 const marks = (text: string): string[] => {
   const out: string[] = []
   const walk = (nodes: readonly InlineNode[]): void => {
@@ -35,7 +21,6 @@ const marks = (text: string): string[] => {
   return out
 }
 
-/** 一个最小的段落单元;行号不参与判断。 */
 const para: Unit = { type: 'para', start: 0, end: 0 }
 
 describe('中文行内记号:标点收尾 + 右边紧跟汉字', () => {

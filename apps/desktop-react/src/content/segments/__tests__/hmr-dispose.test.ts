@@ -9,20 +9,9 @@ import {
   type SegmentDef,
 } from '../registry'
 
-/**
- * **模块级副作用必须配 HMR dispose**(CLAUDE.md 施工纪律,09-01 立法)—— 段表那一份。
- *
- * 与块表 `blocks/__tests__/hmr-dispose.test.ts` 逐条同形,因为病是同一个:每个 kind 文件在
- * 模块作用域里 `registerSegment`,热更把模块重跑一遍,旧的那一格还在,于是「段 kind 重复
- * 注册」当场抛。这一组守两件事:
- *  ① 静态:每个 kind 文件的注册调用都把自己那份 `import.meta.hot` 递了进去 ——
- *    这是「加一种段」时唯一会被忘掉的那一格,所以它得有门盯着;
- *  ② 语义:退役那一口本身是对的(摘掉自己那格、不误摘别人的、可重复调)。
- */
 
 const kindsDir = resolve(__dirname, '../kinds')
 
-/** 一条最小合法 def —— 认领型,免得与生产那张表的节点索引撞车。 */
 function def(kind: string): SegmentDef {
   return {
     kind: kind as SegmentDef['kind'],
@@ -36,14 +25,12 @@ describe('每一型段的注册都配了热更退役', () => {
   const files = readdirSync(kindsDir).filter((name) => name.endsWith('.ts'))
 
   it('kinds 目录不是空的(免得下面那一圈断言在零个文件上空转)', () => {
-    // 六型:thinking / rich-text / tool-group / research / compact / image。
     expect(files.length).toBeGreaterThanOrEqual(6)
   })
 
   for (const file of files) {
     it(`${file}:registerSegment 递了 import.meta.hot`, () => {
       const source = readFileSync(resolve(kindsDir, file), 'utf8')
-      // 注释里也可能出现这个词,所以先剥注释(读源文本的门先剥注释,同一条纪律)。
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       expect(code).toContain('registerSegment(')
       expect(code, `${file} 的 registerSegment 没有递 import.meta.hot`).toMatch(
@@ -99,7 +86,6 @@ describe('反注册这一口', () => {
     registry.register(old)
     registry.unregister('thinking', old)
     registry.register(fresh)
-    // 旧模块的 dispose 迟到了一步:它要摘的是 old,而表上已经是 fresh。
     registry.unregister('thinking', old)
     expect(registry.has('thinking')).toBe(true)
   })
@@ -111,7 +97,6 @@ describe('反注册这一口', () => {
 })
 
 describe('registerSegment 真的把退役接上了', () => {
-  /** 一个只在这条用例里活着的 kind —— 用完它自己被 dispose 摘掉,不污染生产那张表。 */
   const PROBE = '__hmr-probe__'
 
   it('递了 hot:注册时登记一条 dispose,调它就把自己那格摘掉', () => {
@@ -120,7 +105,6 @@ describe('registerSegment 真的把退役接上了', () => {
 
     registerSegment(def(PROBE) as never, fakeHot)
     expect(isSegmentRegistered(PROBE)).toBe(true)
-    // 这一格才是「接上了」的证据:hot 收到了一个退役回调。
     expect(disposers).toHaveLength(1)
 
     disposers[0]()
@@ -130,7 +114,6 @@ describe('registerSegment 真的把退役接上了', () => {
   it('反证:不递 hot 就没有退役 —— 那一格自己不会走', () => {
     registerSegment(def(PROBE) as never)
     expect(isSegmentRegistered(PROBE)).toBe(true)
-    // 用例造的东西用例自己清掉,不留给下一条。
     unregisterSegment(PROBE)
     expect(isSegmentRegistered(PROBE)).toBe(false)
   })

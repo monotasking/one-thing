@@ -1,11 +1,3 @@
-/*
- * 设置页「扩展」(S4-c):一列扩展 + 一只扩展的详情。
- *
- * 颜色纪律:零字面色值;状态色只在 `ui/StatusDot` 那一点上,字不换色、不换底。
- * 挤压纪律:结构行只截断不换行;一行只有一个弯腰件(左边那块字),› 与右边的控件 `flex: none`。
- */
-
-/* 不正常时那一句:一点 + 一句话(状态色只在点上)。 */
 .condition {
   display: flex;
   min-width: 0;
@@ -32,8 +24,6 @@
   align-items: center;
   gap: var(--sp-2);
 }
-
-/* 页顶那一行读取状态 / 详情里那一句状态:文字 + 可能一颗钮,允许换行(动作组不是结构行)。 */
 .feedback {
   display: flex;
   flex-wrap: wrap;
@@ -42,8 +32,6 @@
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
-
-/* 详情:返回钮 + 两节。节与节之间的间距与设置页的 `.form` 同一档。 */
 .detail {
   display: flex;
   flex-direction: column;

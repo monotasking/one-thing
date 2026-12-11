@@ -20,49 +20,18 @@ import type { RevealMode } from './reveal'
 import { isList, parseUnits, type ListUnit, type Unit } from './units'
 import s from './EditableDoc.module.css'
 
-/**
- * 一份可编辑的 markdown 文档(正本 `docs/todo-editor-2026-09.md`)。
- *
- * 不在编辑的项按消息的块样式画;按下鼠标或键盘进入某一项时,那一项的内容元素原地变成编辑区,
- * 由 `CaretController` 接管 —— 它按同一份切分重画这一格的 `innerHTML`、放回光标;React 从不
- * 往编辑区里渲子节点(否则会在光标底下重排 DOM)。与「待办」无关:文档从哪来、存到哪去,
- * 都在 `EditorDocument` 的 channel 里。
- *
- * ══ 三张状态表 ══════════════════════════════════════════════════════════
- * ① 生命周期
- *   挂载  —— 订文档变化,建控制器(同一份文档一个);
- *   换宿主 —— 抽屉 ↔ 面板 ↔ 浮窗是一次重挂:控制器随组件重建,编辑状态不跨宿主保留
- *            (离开前 `close()` 已经把改动写回文档并 flush),光标落回渲染态;
- *   卸载  —— 控制器 dispose;文档的 flush 由持有文档的一层负责。
- * ② UI 生命状态
- *   空文档 → 只有「+ 添加一项」;ready → 块;编辑中 → 那一项换成编辑区,其余不动;
- *   外部改动 → 新出现的行淡底一次(`--dur-line-changed`);超量 → 按行解析每次按键只重画一格;
- *   收起的单元(`hidden`)不画,提示行(`folds`)画在它们该在的位置;刚勾上的那一项先留
- *   `LINE_CHANGED_MS` 再收(否则点完那一行从鼠标底下跳走)。
- * ③ UI 交互状态
- *   列表行:rest / hover(整行淡底,包住勾选框)/ 编辑中(底色与 hover 同,光标 + 淡灰记号);
- *   标题 / 段落 / 引用:rest / hover 无底只换文字光标 / 编辑中;代码卡:hover 与编辑中边线加深;
- *   组字中:结构键交给输入法。
- * ══════════════════════════════════════════════════════════════════════
- */
 
 export interface EditableDocProps {
   readonly document: EditorDocument
   readonly mode: RevealMode
-  /** 给读屏的名字。 */
   readonly label: string
   readonly addLabel: string
   readonly checkLabel: (done: boolean) => string
   readonly density?: 'drawer' | 'panel'
-  /** 编辑开始 / 结束(外层据它认领快捷键)。 */
   readonly onEditingChange?: (editing: boolean) => void
-  /** 拿到这份文档的光标控制器(外层要「打开第一项」、实验台要读光标时用)。 */
   readonly controllerRef?: { current: CaretController | null }
-  /** 收起的单元(起始行)。视图事实,原文不动;光标跳过它们。 */
   readonly hidden?: ReadonlySet<number>
-  /** 「收起了一段」的提示行。 */
   readonly folds?: readonly FoldRow[]
-  /** 能折的标题:标题行 → 折没折 + 钮上那句话 + 按下去做什么。标题前画一颗悬停才显的三角。 */
   readonly headingFolds?: ReadonlyMap<number, HeadingFold>
 }
 
@@ -76,7 +45,6 @@ const NO_HIDDEN: ReadonlySet<number> = new Set()
 const NO_FOLDS: readonly FoldRow[] = []
 const NO_HEADING_FOLDS: ReadonlyMap<number, HeadingFold> = new Map()
 
-/** 上一次渲染交出去的那一项的元素与它的全部输入(见 `EditableDoc` 里 `rowCache` 那一段)。 */
 interface CachedRow {
   readonly unit: Unit
   readonly text: string
@@ -106,7 +74,6 @@ const INDENT_CLASS = ['', s.indent1, s.indent2, s.indent3]
 
 interface UnitRowProps {
   readonly unit: Unit
-  /** 这一项此刻在第几行 —— 跟着行身份走的一格可变槽,不进比较(见 `RowSlot`)。 */
   readonly slot: RowSlot
   readonly text: string
   readonly active: boolean
@@ -118,22 +85,11 @@ interface UnitRowProps {
   readonly fold?: HeadingFold
 }
 
-/**
- * 一项的**行号槽**。在长清单中间回车,后面每一项只是行号挪了一格:把行号当 prop 比,它们就全部
- * 重渲一遍(连勾选框;dev 渲染层上 500 项清单一次回车 60–104ms 的主项,CPU 画像量出来的)。
- * 行号改由这一格可变槽带着 —— 父组件每次渲染写进当下的行号,用到它的地方(点勾选框)在用的那一刻读;
- * `data-unit` 属性由父组件提交后逐项对一遍。`id` 是行身份(`line-ids.ts`),内容元素也按它登记。
- */
 interface RowSlot {
   readonly id: string
   start: number
 }
 
-/**
- * 光标要滚进的那一层:从文档往上找**第一个真在滚动**的祖先(`overflow-y` 是 auto / scroll)。
- * 从前取的是直接父元素(实验台里恰好是滚动容器),而计划抽屉与清单面板的滚动层隔着两层,
- * 于是回车、打字、⌘↑↓ 之后光标跑出视野、容器一动不动(09-17 真机)。都没有就交给整页。
- */
 function nearestScroller(from: HTMLElement | null): HTMLElement | null {
   for (let el = from?.parentElement ?? null; el; el = el.parentElement) {
     const overflow = getComputedStyle(el).overflowY
@@ -142,10 +98,6 @@ function nearestScroller(from: HTMLElement | null): HTMLElement | null {
   return (document.scrollingElement as HTMLElement | null) ?? null
 }
 
-/**
- * 一项。内容元素的子节点**只经 `innerHTML`**:渲染态在这里写,编辑态由控制器写。
- * memo 的键是这一项的原文 + 是否在编辑 + 是否刚被改过 —— 打字只重画那一格。
- */
 const UnitRow = memo(function UnitRow({ unit, slot, active, changed, html, register, onToggle, checkLabel, fold }: UnitRowProps) {
   const contentRef = useRef<HTMLElement | null>(null)
   const setContent = useCallback((element: HTMLElement | null) => {
@@ -211,7 +163,7 @@ const UnitRow = memo(function UnitRow({ unit, slot, active, changed, html, regis
           data-active={active}
         >
           {content}
-          {/* 空的一项不画勾选框(勾一个什么都没写的项没有意义),编辑它时才画。 */}
+          
           {task && (active || item.content.trim() !== '') && (
             <span className={s.check} data-check="">
               <Checkbox checked={item.done} onChange={() => onToggle(slot.start)} label={checkLabel(item.done)} />
@@ -223,7 +175,6 @@ const UnitRow = memo(function UnitRow({ unit, slot, active, changed, html, regis
   }
 }, (a, b) => a.text === b.text && a.active === b.active && a.changed === b.changed && a.html === b.html
   && a.unit.type === b.unit.type && a.slot === b.slot && a.checkLabel === b.checkLabel
-  // 折叠钮的回调每次渲染都是新闭包:比「折没折 + 那句话」就够,话里带着节名,节换了话就换。
   && a.fold?.folded === b.fold?.folded && a.fold?.label === b.fold?.label)
 
 export function EditableDoc({ document, mode, label, addLabel, checkLabel, density = 'panel', onEditingChange, controllerRef, hidden = NO_HIDDEN, folds = NO_FOLDS, headingFolds = NO_HEADING_FOLDS }: EditableDocProps): ReactNode {
@@ -235,21 +186,12 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
   const [, bump] = useReducer((n: number) => n + 1, 0)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const contents = useRef(new Map<string, HTMLElement>())
-  /*
-   * 一项的 React key、内容元素的登记都按它第一行的**身份**(`line-ids.ts`),不按行号:在长清单中间
-   * 回车,后面的项只是行号挪了一格,不该被整排卸掉重建(真机:改前每次回车卸掉重建 155 项、67–84ms)。
-   * 派生缓存,同一份行进来原样交回(StrictMode 双渲染无害)。
-   */
   const identity = useRef<LineIdentity | null>(null)
   const slots = useRef(new Map<string, RowSlot>())
   const modeRef = useRef(mode)
   modeRef.current = mode
   const editingRef = useRef(onEditingChange)
   editingRef.current = onEditingChange
-  /*
-   * 刚勾上的项在场再留一会儿:行号 → 勾的时刻。到点由定时器重渲一次,那一刻它才进 `hidden`。
-   * 只认勾选框这一条路 —— 折叠一节、外部改动收起的单元当场收,那是人要的结果不是副作用。
-   */
   const lingering = useRef(new Map<number, number>())
   const lingerTimers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const hiddenRef = useRef<ReadonlySet<number>>(NO_HIDDEN)
@@ -287,7 +229,6 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
     return () => { for (const timer of timers) clearTimeout(timer); timers.clear() }
   }, [])
 
-  // 正在编辑的那一项被收起了:下一拍就近换一个看得见的(不在提交里同步开,开一项要同步提交视图)。
   useEffect(() => {
     if (controller.activeStart === null || !hiddenRef.current.has(controller.activeStart)) return
     queueMicrotask(() => controller.ensureVisible())
@@ -299,7 +240,6 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
     return () => { if (controllerRef.current === controller) controllerRef.current = null }
   }, [controller, controllerRef])
 
-  // 行号挪了但没重渲的项:把 `data-unit` 对成槽里的行号(按下鼠标、跳到某一行都按它找项)。
   useLayoutEffect(() => {
     for (const [id, element] of contents.current) {
       const slot = slots.current.get(id)
@@ -308,10 +248,8 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
     }
   })
 
-  // 档位变了:正在编辑的那一格按新规则重画。
   useLayoutEffect(() => { controller.repaint() }, [controller, mode])
 
-  // 浏览器事件里 React 不代理的那几种:beforeinput(要 inputType)、选区、拖选、点到文档外。
   useEffect(() => {
     const container = containerRef.current
     if (!container) return undefined
@@ -338,13 +276,8 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
     }
   }, [controller])
 
-  // 光标正停着的落脚空行也算一格(`CaretController.draftLine`),否则它没有一行可画。
   const draft = controller.draftLine
   const units = useMemo(() => parseUnits(lines, draft), [lines, draft])
-  /*
-   * **输入没变的项交回上一次的元素对象**:同一个元素对象 React 连 memo 比较都不做。输入逐项比过
-   * (比法与 `UnitRow` 的 memo 同一张表),缓存每次渲染换新表,不在场的项自然出局。
-   */
   const rowCache = useRef(new Map<string, CachedRow>())
   identity.current = identity.current ? nextLineIds(identity.current, lines) : initialLineIds(lines)
   const lineIds = identity.current.ids
@@ -367,8 +300,6 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (controller.activeStart === null) {
-      // ui-consume-allow: kbd-select-handwritten — 文本编辑器的光标进入,不是候选列表选择(没有 active 下标)
-      // 文档本身拿着焦点(键盘 Tab 进来):↵ / ↓ 进第一项,↑ 进最后一项。
       if (event.target !== containerRef.current) return
       if (event.key === 'Enter' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         const target = event.key === 'ArrowUp' ? visibleUnits[visibleUnits.length - 1] : visibleUnits[0]
@@ -452,7 +383,6 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
       const ordered = unit.type === 'ordered'
       const items: ReactNode[] = []
       const first = unit.start
-      // 一行提示行落在列表中间:列表在那里断开,提示行不是一个列表项。
       while (index < units.length && isList(units[index]) && (units[index].type === 'ordered') === ordered
         && (units[index].start === first || !foldsAt.has(units[index].start))) {
         if (!effectiveHidden.has(units[index].start)) items.push(row(units[index]))
@@ -509,13 +439,8 @@ export function EditableDoc({ document, mode, label, addLabel, checkLabel, densi
   )
 }
 
-/**
- * 按下没落在任何一项上(行间的缝、勾选框左边)时找最近那一项的范围。它是命中判据的一段距离,
- * 不是样式:比一行高多一点,缝与勾选框左边都在里面,离开文档太远的空白不会误进编辑。
- */
 const NEAREST_ROW_REACH = 24
 
-/** 按下没落在任何一项上:找垂直方向 `NEAREST_ROW_REACH` 以内最近的那一项。 */
 function nearestRow(container: HTMLElement | null, y: number): HTMLElement | null {
   if (!container) return null
   let best: HTMLElement | null = null

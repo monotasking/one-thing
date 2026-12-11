@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isRunnableCode, runnableScriptOf } from '../runnable'
 
-/**
- * 「这块代码跑不跑得了 / 跑的是哪一段」那两只纯函数(2026-09-14)。
- *
- * 反证(每条真跑过一次):
- *  · 把 `isRunnableCode` 里的 `toLowerCase()` 拆掉 → 大小写那条红;
- *  · 把 `closed` 那一问拆掉 → 「还在流式」那条红(而屏幕上一切正常:人点下去
- *    跑的是半句命令,这正是它必须有门的理由);
- *  · 把剥提示符那条正则的 `^` 去掉 → 「行当中的 $ 不动」红。
- */
 
 const code = (over: Partial<{ lang: string | null; source: string; closed: boolean }> = {}) => ({
   kind: 'code' as const,

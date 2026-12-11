@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FORCE_CUT_FLOOR, TAIL_LIMIT, TextStream, stableTextCut } from '../text-stream'
 
-/**
- * `TextStream` 的单测 —— **纯机制,jsdom 都不用起**。
- *
- * 这一层验的是正本 `docs/thinking-stream-2026-09.md` §2 那四条切点规则,以及那句
- * 让整件事成立的话:**冻住的块跨帧是同一个实例**。屏幕那一端由
- * `content/__tests__/thinking-segment.test.tsx` 钉。
- */
 
-/** 造一段没有换行的字(强切那几条用它)。 */
 const run = (n: number, ch = 'x') => ch.repeat(n)
 
 describe('冻住的块:同一个实例,不是等值的新对象', () => {
@@ -21,10 +13,8 @@ describe('冻住的块:同一个实例,不是等值的新对象', () => {
 
     expect(a.blocks).toHaveLength(1)
     expect(a.blocks[0]!.text).toBe('第一行\n第二行\n')
-    // 同一个对象 —— 不是 toEqual,是 toBe。
     expect(b.blocks[0]).toBe(a.blocks[0])
     expect(c.blocks[0]).toBe(a.blocks[0])
-    // 后来才冻住的那一块也一样:一冻住就再不换实例。
     expect(c.blocks).toHaveLength(2)
     expect(stream.frame('m#0', '第一行\n第二行\n还在写一点点\n第四行\n尾巴', true).blocks[1]).toBe(
       c.blocks[1],
@@ -80,7 +70,6 @@ describe('活动尾的上限:代价由一个数钉死', () => {
   })
 
   it('2,000 之后第一个空白处落刀,空白算进前面那一块', () => {
-    // 2,500 处放一个空格,其余全是不可断的字。
     const text = `${run(2500)} ${run(2500)}`
     const { blocks, tail } = new TextStream().frame('m#0', text, true)
     expect(blocks[0]!.text).toHaveLength(2501)
@@ -89,7 +78,6 @@ describe('活动尾的上限:代价由一个数钉死', () => {
   })
 
   it('落刀不会落在 FORCE_CUT_FLOOR 之前(刚开头的尾不切碎)', () => {
-    // 每 10 个字一个空格:2,000 之前有几百个空白,一个都不许用。
     const text = `${'0123456789 '.repeat(500)}`
     const { blocks } = new TextStream().frame('m#0', text, true)
     expect(blocks[0]!.text.length).toBeGreaterThan(FORCE_CUT_FLOOR)
@@ -97,7 +85,6 @@ describe('活动尾的上限:代价由一个数钉死', () => {
 
   it('随机追加 1000 轮:活动尾恒 ≤ 4,000,拼起来恒等于原文', () => {
     const stream = new TextStream()
-    // 确定性伪随机(xorshift):fuzz 要能复现,不然红了也查不动。
     let seed = 0x2026_0914
     const rand = () => {
       seed ^= seed << 13
@@ -106,12 +93,6 @@ describe('活动尾的上限:代价由一个数钉死', () => {
       return Math.abs(seed) / 0x7fff_ffff
     }
     let text = ''
-    /*
-     * **故意造长段不换行的连跑**:随手掷骰子的话每三四轮就来一个换行,切点自己就
-     * 跟上了,规则 ③ 一次都走不到 —— 那样的 fuzz 是绿的谎话(第一版真这样,拆掉
-     * 强切它照样全绿)。所以这里让「不换行」成段成段地来,并且在末尾自证:
-     * 这一跑里真的出现过 > 4,000 字的无换行后缀。
-     */
     let streak = 0
     let longestRun = 0
     for (let i = 0; i < 1000; i += 1) {
@@ -130,7 +111,6 @@ describe('活动尾的上限:代价由一个数钉死', () => {
       expect(frame.tail.length).toBeLessThanOrEqual(TAIL_LIMIT)
       expect(frame.blocks.map((b) => b.text).join('') + frame.tail).toBe(text)
     }
-    // 这一跑真的踩到了规则 ③(不然上面那条断言是空过的)。
     expect(longestRun).toBeGreaterThan(TAIL_LIMIT)
     expect(text.length).toBeGreaterThan(50_000)
   })
@@ -141,12 +121,10 @@ describe('live=false:全冻', () => {
     const stream = new TextStream()
     const live = stream.frame('m#0', 'a\nb\nc 还在写', true)
     expect(live.tail).toBe('c 还在写')
-    // 收尾那一帧是**追加**(流只会往后长),不是换一份文本。
     const done = stream.frame('m#0', 'a\nb\nc 还在写,写完了', false)
     expect(done.tail).toBe('')
     expect(done.cut).toBe('a\nb\nc 还在写,写完了'.length)
     expect(done.blocks.map((b) => b.text).join('')).toBe('a\nb\nc 还在写,写完了')
-    // 冻住那一刻**已经画好的块一个不动** —— 换身份就是 React 重挂。
     expect(done.blocks[0]).toBe(live.blocks[0])
   })
 

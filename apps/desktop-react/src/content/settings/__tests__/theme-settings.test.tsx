@@ -20,10 +20,6 @@ vi.mock('../../../theme/theme-source', async () => {
   return { ...actual, refreshThemeFromSettings: vi.fn(async () => ({ applied: true, count: 1 })) }
 })
 
-/**
- * 「主题」那一节的**屏幕半边**:三行画得出来、选一项发一次写、以及那两格
- * 「还没问到就禁着」「当前 id 不在名册上仍然选得中」。
- */
 
 const THEMES: ThemeMeta[] = [
   { id: 'flexoki', name: 'Flexoki', type: 'full', source: 'builtin', colorScheme: 'both' },
@@ -76,7 +72,6 @@ afterEach(() => {
   resetThemeSettingsSourceForTest()
 })
 
-/** 打开一格 `ui/Select` 并点里面那一项。 */
 async function pick(rowTestId: string, label: string): Promise<void> {
   const trigger = within(screen.getByTestId(rowTestId)).getByRole('combobox')
   await act(async () => void fireEvent.click(trigger))
@@ -94,7 +89,6 @@ describe('主题这一节', () => {
   })
 
   it('**还没问到就禁着**:一行禁着的控件说的是「还不知道」,不是「你没选过」', () => {
-    // 端口永远不答 —— 这就是「首载还在飞」那一帧。
     installPort({ readSettings: () => new Promise(() => {}) })
     render(<ThemeSettings />)
     const mode = within(screen.getByTestId('theme-mode-row')).getAllByRole('radio')
@@ -149,7 +143,6 @@ describe('主题这一节', () => {
     await waitFor(() => expect(themeSettingsQuery.get().data).toBeTruthy())
 
     const trigger = within(screen.getByTestId('theme-light-row')).getByRole('combobox')
-    // 触发器上显示的就是那一项 —— 一格空白的选择器会说「你没选过主题」,那是假话。
     expect(trigger.textContent).toContain('gone')
     await act(async () => void fireEvent.click(trigger))
     expect(screen.getAllByRole('option').map((el) => el.textContent)).toEqual([

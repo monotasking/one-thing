@@ -10,11 +10,6 @@ import '../../../../tools/presenters'
 import { useStageStore } from '../../../../../stage/store'
 import { hunkCodeLines } from '../Diff'
 
-/*
- * 假高亮器:**按 lang 有没有**决定给不给 token,按 `\n` 切行 —— 与真 shiki 在这条
- * 链路上唯一重要的性质相同(一次染整段、按行取回)。真 shiki 在 jsdom 里要拉十六份
- * grammar,而这里要验的是「lang 从文件名来」与「token 按行落到行上」,不是配色。
- */
 vi.mock('../../../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve({}),
   highlight: (source: string, lang: string | null) =>
@@ -25,13 +20,6 @@ vi.mock('../../../../code/highlight', () => ({
   resetHighlighterForTest: () => undefined,
 }))
 
-/**
- * diff 一等块的上屏判据 + **两个产地同一个块**的钉子。
- *
- * 后半条是这一批存在的理由:P2 的留账说「markdown 的 ```diff 与 edit 工具的 detail
- * 必须同批切到同一个块」。写成断言而不是写成注释,是因为下一个人拆掉其中一边时,
- * 注释不会红,这条会。
- */
 
 beforeEach(() => {
   useStageStore.setState({ locale: 'zh' })
@@ -55,7 +43,6 @@ describe('diff 定稿形', () => {
     expect(eave.textContent).toContain('diff')
     expect(eave.textContent).toContain('src/app.ts')
     expect(eave.textContent).toContain('+12')
-    // 真减号,与工具行的读数同字形。
     expect(eave.textContent).toContain('−3')
   })
 
@@ -75,8 +62,6 @@ describe('diff 定稿形', () => {
   })
 
   it('增删行各自带上自己的类名(行底色由 CSS 认这一格)', () => {
-    // 批 ②:行交给基础件之后取件口从 `.row` 换成 `.line`,未改的行**一个状态类都不带**
-    //(从前有一个画 `background: transparent` 的 `.ctx`,那是在说一句空话)。
     const { container } = draw(parsed())
     const rows = Array.from(container.querySelectorAll('[class*="line"]'))
     const classesOf = (text: string) =>
@@ -92,13 +77,6 @@ describe('diff 定稿形', () => {
     expect(signs).toEqual([' ', '−', '+', '+'])
   })
 
-  /*
-   * 批 ②:行号**从一列变两列**(旧 / 新),而且它是**数据**不是 DOM 文本 ——
-   * 基础件用 `content: attr(data-old-no)` 画,所以框选一段 diff 复制出来一个数字
-   * 都没有(与从前 `.num` 那一列靠 `user-select:none` 求来的结果相同,只是这回
-   * 是结构上的)。两列同时把「这一行是加是删」说了第二遍:加行没有旧号,删行没有
-   * 新号 —— 计数器表达不了这件事,这就是行号走数据的理由。
-   */
   const numbersOf = (container: HTMLElement) =>
     Array.from(container.querySelectorAll('[data-old-no], [data-new-no], [class*="line"]'))
       .filter((el) => el.className.includes('line'))
@@ -106,7 +84,6 @@ describe('diff 定稿形', () => {
 
   it('两列行号:旧号从 oldStart 推、新号从 newStart 推', () => {
     const { container } = draw(parsed())
-    // `@@ -10,3 +10,4 @@` → ctx(10/10) · del(11/—) · add(—/11) · add(—/12)
     expect(numbersOf(container)).toEqual([
       ['10', '10'],
       ['11', null],
@@ -130,7 +107,6 @@ describe('diff 定稿形', () => {
       [null, null],
       [null, null],
     ])
-    // 列仍在:两列的宽由基础件的 `numBoth` 档给,根上那个类就是「列在不在」的取件口。
     expect(container.querySelector('pre')?.className).toMatch(/numBoth/)
   })
 
@@ -141,16 +117,13 @@ describe('diff 定稿形', () => {
       source: DIFF,
       ...parsedShape(),
     })
-    // 高亮是懒加载的:库到了之后原位重画,所以等那一帧。
     await waitFor(() =>
       expect(withFile.container.querySelectorAll('[class*="line"] span[style]').length).toBe(4),
     )
-    // 字一个都没变(上色只是把同一段字包进带色的 span)。
     expect(
       Array.from(withFile.container.querySelectorAll('[class*="line"]')).map((el) => el.textContent),
     ).toEqual([' keep', '−old line', '+new line', '+extra'])
 
-    // markdown 的 ```diff 围栏没有文件名这回事 —— 素文本,零带色 span。
     const noFile = draw(parsed())
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(noFile.container.querySelectorAll('[class*="line"] span[style]').length).toBe(0)
@@ -207,16 +180,11 @@ function parsed(): BlockModel {
   return routeFence('diff', DIFF, true)
 }
 
-/** 同一段 diff 的解析结果,只借它的 hunks / stat(给「带文件名」那一格用)。 */
 function parsedShape() {
   const block = parsed() as Extract<BlockModel, { kind: 'diff' }>
   return { hunks: block.hunks, stat: block.stat }
 }
 
-/**
- * `hunkCodeLines` 是纯函数 —— 两个计数器各走各的那条判据在这里单独钉一遍,
- * 免得它只能靠一整棵 DOM 才验得到。
- */
 describe('hunkCodeLines(纯函数)', () => {
   it('两个计数器各走各的:add 不动旧号,del 不动新号', () => {
     const lines = hunkCodeLines({

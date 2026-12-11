@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { displayAlt } from '../alt'
 
-/** alt 的显示口径:只剥引擎的 `|mediaId:<id>` 机器标记,别的字一个不动(G 线 §23.3)。 */
 describe('displayAlt', () => {
   it('剥掉生图流写的那一截', () => {
     expect(displayAlt('Generated Image|mediaId:media_1')).toBe('Generated Image')

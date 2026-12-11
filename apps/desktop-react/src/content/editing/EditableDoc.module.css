@@ -1,24 +1,10 @@
-/*
- * 可编辑文档的外形(正本 `docs/todo-editor-2026-09.md` §6.1 / §7.3)。
- *
- * 字形、字号、标题阶梯、列表缩进、行内码小底、引用大引号 —— **一律是消息块组件自己的
- * 样式类**(`EditableDoc.tsx` 里 import 的那几份 module),这里只写消息里没有的几件:
- * 块与块的节奏(与 `ChatStream.module.css` 的节奏表同一组 token)、勾选框的位置、
- * 整行悬停底、编辑中的记号颜色、外部刚改过的那一行的淡底。
- *
- * 编辑中**没有框、没有边、没有环**(第二版起的定稿):行底与悬停同一层,光标出现,记号淡灰。
- */
-
 .flow {
   font-family: var(--pr-font-body);
   font-size: var(--pr-fs);
   line-height: var(--pr-lh);
   color: var(--text-1);
-  /* 行底画在 ::before 上、z-index 为负:在这一层里叠在字的下面。 */
   isolation: isolate;
 }
-
-/* 节奏:与消息列同一组量(`ChatStream.module.css` 的节奏表),清零在前、邻接在后。 */
 .flow > * {
   margin-block: 0;
 }
@@ -54,8 +40,6 @@
   font-size: var(--pr-fs);
 }
 
-/* ── 可点的一项 ─────────────────────────────────────────────────────── */
-
 .unit {
   cursor: text;
 }
@@ -66,16 +50,9 @@
   overflow-wrap: anywhere;
   min-height: calc(var(--pr-lh) * 1em);
 }
-
-/*
- * 空的一项(回车刚新起的那一行)里没有文字,也就没有行盒 —— 列表圆点画在第一个行盒上,
- * 于是圆点整个不见,看起来像一行空白(09-17 真机)。一个零宽字符撑出行盒,不占宽度、不进原文。
- */
 .content:empty::before {
   content: '\200b';
 }
-
-/* 列表项:整行都是命中区,悬停底从勾选框左边铺到行尾,上下各探出半个行距盖住缝。 */
 .item {
   position: relative;
 }
@@ -105,17 +82,13 @@
 .task {
   list-style: none;
 }
-
-/* 勾选框坐在圆点的位置上,与首行居中。 */
 .check {
   position: absolute;
   inset-inline-start: calc(var(--indent-1) * -1 + var(--sp-1));
   top: calc((var(--pr-lh) * 1em - var(--check-size)) / 2);
-  /* 装勾选框的这一格不许有自己的行盒:否则框被推到行内基线上,比首行低一截。 */
   display: flex;
   height: var(--check-size);
   line-height: 0;
-  /* 它是 li 里内容之后的兄弟:消息列表「项内相邻块」的节奏间距会落到它头上,把框压低一截。 */
   margin: 0;
 }
 
@@ -133,8 +106,6 @@
 .indent1 { margin-inline-start: var(--indent-1); }
 .indent2 { margin-inline-start: calc(var(--indent-1) * 2); }
 .indent3 { margin-inline-start: calc(var(--indent-1) * 3); }
-
-/* 代码块:消息块壳的卡片外形,正文等宽。 */
 .codeBody {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -149,8 +120,6 @@
   border-color: var(--line-2);
 }
 
-/* ── 编辑中 ─────────────────────────────────────────────────────────── */
-
 .mark,
 .url {
   color: var(--text-4);
@@ -158,15 +127,10 @@
   font-style: normal;
   text-decoration: none;
 }
-
-/* 不显示记号档:光标所在的那个元素铺一层淡底,告诉人接着打字会是什么格式。 */
 .current {
   background-color: var(--st-sel);
   border-radius: var(--r-1);
 }
-
-/* 外部(AI、别的编辑器)刚改过的那一行。 */
-/* 「收起了一段」的提示行:一颗行内微型文字钮(ButtonBase),字色与「添加一项」同一档。 */
 .fold {
   display: flex;
   align-items: center;
@@ -184,13 +148,6 @@
   color: var(--text-2);
   background-color: var(--st-hover);
 }
-
-/*
- * 标题前那颗折叠三角:悬停这一行(或它自己拿着键盘焦点、或这一节折着)才显。
- * 它坐在**标题自己的**左内边距里,不挂到标题外面:挂出去会落到浮窗左缘的缩放把手底下,
- * 鼠标点不到(B 形 U6 `gate:todo` ④ 真机量出来的:三角中心那一点命中的是 `_hW` 把手)。
- * 这一格内边距顺带让二、三级标题的字与任务项的勾选框同一列起笔。
- */
 .foldable {
   position: relative;
   padding-inline-start: calc(var(--icon-sm) + var(--sp-1));
@@ -234,8 +191,6 @@
   border-radius: var(--r-1);
 }
 
-/* ── 添加一项 ───────────────────────────────────────────────────────── */
-
 .add {
   display: block;
   width: 100%;
@@ -243,8 +198,6 @@
   padding-inline-start: var(--indent-2);
   position: relative;
   text-align: start;
-  /* `--text-3` 而不是 `--text-4`:它是一颗**钮**,不是占位符(`--text-4` 那一档 2:1 只给水印 /
-   * 禁用)。`gate:a11y` 待办窗一屏第一次扫到它时量出 1.43:1(B 形 U3)。 */
   color: var(--text-3);
   font-size: var(--pr-fs);
   line-height: var(--pr-lh);

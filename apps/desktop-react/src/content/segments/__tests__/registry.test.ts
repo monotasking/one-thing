@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ProjectedMessage } from '../../../data/chat-view-types'
 import type { SegmentModel } from '../../model/segments'
-// 生产那张表要装上(「每一种归组节点都有人认领」那一格读的是它)。
 import '..'
 import {
   SegmentRegistry,
@@ -13,14 +12,6 @@ import {
   type SegmentDef,
 } from '../registry'
 
-/**
- * 段表的规矩(正本 `docs/stream-geometry-2026-09.md` §20.1 / §20.2)。
- *
- * 每条用例各起一张表 —— 「重复注册抛错」这类规矩本身就要测,共用生产那张单例必然
- * 互相污染。最后两组是**静态门**:注册表自己不认识任何一型,骨架(`SegmentView` /
- * `assemble/index.ts`)里不出现任何一型的名字 —— 这两句是这一单的全部意义,不能只靠
- * 文件头的注释说。
- */
 
 const GEOMETRY = { liveForm: 'grow', settle: 'same-height', shrink: 'never' } as const
 
@@ -85,7 +76,6 @@ describe('几何三问:缺一不许注册', () => {
     ['settle', { liveForm: 'grow', shrink: 'never' }],
     ['settle', { liveForm: 'grow', settle: 'shorter', shrink: 'never' }],
     ['shrink', { liveForm: 'grow', settle: 'same-height' }],
-    // 没有「自动」这一档(G3):答了一个不在词表里的值,与没答同罪。
     ['shrink', { liveForm: 'grow', settle: 'same-height', shrink: 'auto' }],
   ])('少答 / 答错 %s → 注册即抛', (missing, geometry) => {
     const registry = new SegmentRegistry()
@@ -114,8 +104,6 @@ describe('查表:查不到就抛,不兜底', () => {
   })
 
   it('生产那张表(barrel 已装):每一种归组节点都有人认领', () => {
-    // 这一格证的是 `assemble/index.ts` 的循环在生产里永远查得到 —— 归组步多出一种
-    // 节点而没人认领,这里先红,不等真机上一条消息装配到一半炸掉。
     expect(segmentDefForNode({ node: 'reasoning', text: '', placement: 'top' }).kind).toBe('thinking')
     expect(segmentDefForNode({ node: 'text', text: '' }).kind).toBe('rich-text')
     expect(segmentDefForNode({ node: 'image', blob: { hash: 'h', bytes: 1 } }).kind).toBe('image')
@@ -161,7 +149,6 @@ describe('第 ⓪ 步:按注册序问,第一个认领的赢', () => {
   })
 })
 
-/** 剥注释 —— 读源文本的门先剥注释(病历文本会让断言自红)。 */
 function code(path: string): string {
   return readFileSync(resolve(__dirname, path), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -185,7 +172,6 @@ describe('静态门:注册表不认识任何一型', () => {
 })
 
 describe('静态门:骨架里不出现任何一型的名字(仓根「加功能不许改骨架」法)', () => {
-  // 这张名单是**测试**在列举,不是骨架 —— 它问的正是「骨架里有没有这些字」。
   const KINDS = ['thinking', 'rich-text', 'tool-group', 'research', 'compact', 'image']
   const NODES = ['reasoning', 'text', 'tool-group', 'research', 'image']
 

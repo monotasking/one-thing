@@ -12,18 +12,6 @@ import {
 import { CHANGE_KIND, changePartsOf, changePathOf, changeRef, changeRootOf } from '../change-ref'
 import '../index'
 
-/**
- * **`change` 那一种内容的自述 + 它那格 key 的往返**(批⑤,正本
- * `apps/desktop-react/docs/changes-file-view-2026-09.md` §6.3 第一条)。
- *
- * 这一组只问「表上那几格写的是什么」与「key 拼得回来吗」—— 那块正文长什么样归
- * `content/__tests__/changes-panel.test.tsx`。
- *
- * **反证**(逐条真跑过):
- *  · `changeRef` 里那两句转义拆掉 → 「路径里带 `|`」那一条当场红;
- *  · `change.tsx` 的 `focusInto` 拿掉 → ④ 红(而且真机上 ↵ 之后焦点留在列里);
- *  · 给它补一格 `companion: {}` → ⑤ 红(它会跟着切会话被收走)。
- */
 
 const ROOT = '/Users/dev/code/start-electron'
 const PATH = 'apps/desktop-react/src/content/changes/ChangeList.tsx'
@@ -44,7 +32,6 @@ describe('`change` 那一种内容的自述', () => {
   })
 
   it('③ 图标按**文件**认(`tabIconOf`),不是「改动」那一枚', () => {
-    // 同一个文件的 `file:` 与 `change:` 两格图标逐字相同 —— 标签上认的是这个文件。
     const icon = contentKindOf(CHANGE_KIND)!.icon(changeRef(ROOT, PATH))
     expect(icon).toBe(contentKindOf('file')!.icon({ kind: 'file', key: `${ROOT}/${PATH}` }))
   })

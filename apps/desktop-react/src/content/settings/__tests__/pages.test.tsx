@@ -9,13 +9,6 @@ import {
 import { zh } from '../../../i18n/zh'
 import { en } from '../../../i18n/en'
 
-/**
- * **页表本身的判据**(2026-09-13 分页)。
- *
- * 这一组不渲染任何一页 —— 那是 `settings-nav.test.tsx` 与各页自己的用例的事。
- * 它守的是**表**:id 不重复、缺省页在表上、两处文案都译过、`layout` 只有两档、
- * 每一行都答得出一个 React 元素。
- */
 describe('设置页表', () => {
   it('id 不重复', () => {
     const ids = SETTINGS_PAGES.map((p) => p.id)
@@ -50,10 +43,6 @@ describe('设置页表', () => {
     }
   })
 
-  /*
-   * `render()` 只**造元素**,不挂载 —— 挂载要起一堆 store 与假端口,而这一条守的
-   * 是「表上每一行都指得出一件东西」,不是那件东西画得对不对。
-   */
   it('每一行都造得出一个元素', () => {
     for (const page of SETTINGS_PAGES) expect(isValidElement(page.render())).toBe(true)
   })

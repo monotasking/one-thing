@@ -46,68 +46,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '../../ui/Empty
 
 const log = getLogger('settings.agents')
 
-/**
- * 设置页「Agent」那一页(ACP A1-b,正本 `docs/design/acp-integration-2026-09.md` §3.8 / §3.9)。
- *
- * 形与模型服务那一页同一套:左栏名册(`ui/Rail`,从 `ProviderRail` 抽出来的那一件)
- * + 右栏选中那一台的详情。它是名册,不是凭证 —— 登录归各家 CLI 自己,这一页只说
- * 「装没装、开没开、怎么起它」。
- *
- * ══════════════════════════════════════════════════════════════════════════
- * 三张状态表(状态先行,09-01 用户令)
- * ══════════════════════════════════════════════════════════════════════════
- *
- * ① **生命周期**
- *
- * | 时机 | 做什么 |
- * | --- | --- |
- * | 挂载 | `acpAgentsQuery.ensure()` + `startAcpAgentsSource()`(幂等订 `acp:agent-state`)+ **探测一次**(`acp.detect`;方案 §11.2「设置页打开时刷新,不轮询」)|
- * | 首载 | 整面一句「正在读取…」,两颗头部钮禁着(没有名册可探测)。**不画骨架**:库里没有骨架件,模型服务那一页同一处也是一句字(判例同源)|
- * | 重拉 | `acp:agent-state` 就地换一行;写完 `settle` 对账;探测 / 刷注册表的回答直接落格。**旧内容留在屏上**(律②)|
- * | 换宿主 | 不存在:只活在设置页的一页里 |
- * | 卸载 | 组件卸下,query 格留着 = 缓存;订阅全应用一条,退役只有 `resetAcpAgentsSource()` 与 HMR dispose 两口 |
- *
- * ② **UI 生命状态**
- *
- * | 态 | 判据 | 屏幕上 |
- * | --- | --- | --- |
- * | initial | 一份都还没有,也没出错 | 「正在读取…」;没有一个可点的控件 |
- * | error | 这一发红了且**一份都没有过** | 「读不到 Agent 列表。」+「重试」 |
- * | empty | 名册是空的(种子目录丢了、注册表关着) | 左栏只剩脚上的「添加自定义 Agent」;右栏一句「还没有找到任何 Agent」+ 一句怎么装 |
- * | ready | 有行 | 左栏三组(内置 / 注册表 / 自定义)+ 右栏选中那一台 |
- * | 探测失败 | `detect` / `refreshRegistry` 的快照 `error` | 头部那一行换成「没有完成:…」,名册照旧(**不弹通知**,派工单原话)|
- * | 超量 | 注册表 60 台 | 左栏自己滚(`ui/Rail` 的 `.body`),右栏只画一台;行只截断不换行 |
- *
- * ③ **UI 交互状态**:全部走库件(`Rail` / `Switch` / `Button` / `AsyncButton` / `Input` /
- *    `Fold` / `Tooltip` / `IconButton`),rest / hover / focus / active 随件走,这一页一行不自绘。
- *
- * | 件 | pending | disabled |
- * | --- | --- | --- |
- * | 「重新探测」/「刷新注册表」 | AsyncButton 读各自的 mutation | 首载 / 另一颗在飞(两颗都会重写整张名册,并发的两份回答谁后到谁赢)|
- * | 启用开关 | 乐观翻过去 + 自己禁着(`updatePendingKey(id,'enabled')`)| 同左 |
- * | 高级区「保存」 | AsyncButton(`updatePendingKey(id,'advanced')`)| 没改动 / 命令空着(自定义那一台) |
- * | 「装上」 | AsyncButton(`installAgentMutation`)| 没有 npm 包名时不画这颗钮,画装法那句话 |
- * | 「添加」/「复制」 | AsyncButton(`addAgentMutation`)| 命令空着(添加)/ 名字空着(复制)|
- * | 「删除」 | 乐观摘掉那一行 + 一次确认(本壳唯一允许的 confirm)| 只在自定义那一台上出现 |
- * | 「去登录」(A3-d) | AsyncButton(`authenticateAgentMutation`,按 agent id 分)| 没有自报的登录方式时不画;几种方式 → 点开一张小菜单 |
- * | 「重新连接」(A5-b,只在退避闩上时在场) | AsyncButton(`reconnectAgentMutation`,按 agent id 分)| — |
- * | 「没人回应时自动允许」(A3-d) | 乐观翻过去 + 自己禁着(`updatePendingKey(id,'unattended')`)| 同左 |
- *
- * **登录那一节的四态**(A3-d,读 `state.auth`,后端 A3-c 给):
- *
- * | 态 | 判据 | 屏幕上 |
- * | --- | --- | --- |
- * | 不知道 | `auth` 缺席(没连过、也没被拒过) | 「连上之后才知道」,不画钮 |
- * | 不用登录 | `auth.methods` 空且没被拒 | 「不需要登录」 |
- * | 已登录 | 有方式、`required` 为假 | 「已登录」+「去登录」(换账号也走这里) |
- * | 未登录 | `required` 为真 | 「未登录」(agent 推来的原话在括号里)+「去登录」;rail 那颗点变 warn |
- * | 登录中 / 结果 | 那一发在飞 / 回来了 | 钮上「正在登录…」;回来后钮旁一行:终端型「在终端里走完登录」、agent 型「登录好了」、失败按机器码查字典 |
- *
- * ── 焦点三件 ─────────────────────────────────────────────────────────────
- * 这一页**不新开作用域**:住在设置页那块面里,`settings` 那一格已经声明过。
- */
 
-/** 右栏在画「新建一台」那张表时的选中值。不是任何 agent 的 id(id 只收 `[a-z0-9-]`)。 */
 const NEW_AGENT = '\u0000new'
 
 const SOURCE_ORDER = ['builtin', 'registry', 'user'] as const
@@ -117,14 +56,8 @@ const SOURCE_KEY: Record<(typeof SOURCE_ORDER)[number], MessageKey> = {
   user: 'agents.groupUser',
 }
 
-/** 键名像密钥就给一枚锁(本单只标记,值仍明文存 —— 凭证池归 A3)。 */
 const SECRET_KEY_PATTERN = /KEY|TOKEN|SECRET|PASSWORD/i
 
-/**
- * 「装上」:在终端瓦里跑 `npm i -g <pkg>`。借的是聊天里代码块「运行」那一条路
- * (`runScriptInTerminal`):开(或复用)一格运行终端、摆出来、写进去回车。
- * 这里没有新后端,也不等它装完 —— 装好之后人点「重新探测」。
- */
 const installAgentMutation = createMutation<string, void>('agents.install', {
   run: async (pkg) => {
     await runScriptInTerminal({ shell: 'bash', script: `npm i -g ${pkg}` })
@@ -136,7 +69,6 @@ function nameOf(state: ACPAgentState): string {
   return state.config.name || state.manifest?.name || state.config.id
 }
 
-/** 探测那一格说成一句话。 */
 function installFactOf(t: TFn, state: ACPAgentState): string {
   const detect = state.detect
   if (!detect?.installed) return t('agents.notInstalled')
@@ -183,7 +115,6 @@ export function AgentsSettings() {
   useEffect(() => {
     void acpAgentsQuery.ensure()
     void startAcpAgentsSource()
-    // 版本号只在「探测」时刷新,不轮询;打开这一页就是那个时机(方案 §11.2)。
     void detectAgentsMutation.run()
   }, [])
 
@@ -219,7 +150,7 @@ export function AgentsSettings() {
               status: (
                 <span className={s.dots}>
                   <StatusDot tone={installToneOf(row)} />
-                  {/* 登录态(A3-c 的 `auth`):没登录 = warn,登着 = ok,不知道 = idle。 */}
+                  
                   <StatusDot tone={loginToneOf(row)} />
                 </span>
               ),
@@ -229,7 +160,6 @@ export function AgentsSettings() {
     [rows, query, t],
   )
 
-  // 选中:点过的那一台还在就是它;否则第一台(被删了 / 首次打开)。
   const selectedId =
     picked === NEW_AGENT || (picked !== null && rows.some((row) => row.config.id === picked))
       ? picked
@@ -313,7 +243,6 @@ export function AgentsSettings() {
             onCancel={() => setPicked(null)}
           />
         ) : selected ? (
-          // key = agent id:换一台 = 高级区的草稿、复制那一格的名字一并归零,不串到下一台上。
           <AgentDetail key={selected.config.id} t={t} state={selected} rows={rows} onPick={setPicked} />
         ) : rows.length === 0 ? (
           <Empty>
@@ -419,10 +348,9 @@ function AgentDetail({
       </section>
 
       <LoginSection t={t} state={state} />
-      {/* A2-c:「缺省选项」一节落在这里(`AgentOptionsCard` 同一个组件画 agent 自报的选项,§3.9 ③)。 */}
+      
       <PermissionSection t={t} state={state} />
-      {/* A4:「工具」一节落在这里(宿主工具面 / 转发 MCP 两个开关,§3.9 ⑤)。契约里还没有
-          `hostTools` / `forwardMcpServers` 两格(A4 加),先不画 —— 画一个存不下的开关是造事实。 */}
+      
 
       <AdvancedSection t={t} state={state} />
 
@@ -441,14 +369,7 @@ function AgentDetail({
   )
 }
 
-/* ── 进程(A5-b,§3.7 退避)─────────────────────────────────────────────── */
 
-/**
- * 进程那一行。平时一句话(`processFactOf`);**退避闩上**(连崩三次、30s 窗内自动重连已停,
- * `backoff.latched`)时换成「连不上,已停止重试」+「重新连接」(`acp.reconnectAgent`,忙态按
- * agent id 分)。成了不用手改名册:回答里的新状态当场换进那一行,推送随后对账;没成就在钮旁
- * 一行原话 —— 退避的账归后端,壳不自己把闩翻回去。
- */
 function ProcessRow({ t, state }: { t: TFn; state: ACPAgentState }) {
   const id = state.config.id
   const latched = backoffLatched(state)
@@ -496,7 +417,6 @@ function ProcessRow({ t, state }: { t: TFn; state: ACPAgentState }) {
   )
 }
 
-/* ── 登录(A3-d,§3.9 ②)──────────────────────────────────────────────── */
 
 function loginToneOf(state: ACPAgentState): StatusDotTone {
   const auth = state.auth
@@ -522,20 +442,11 @@ const LOGIN_ERROR_KEY: Record<Extract<ACPAuthenticateResponse, { ok: false }>['c
   failed: 'agents.loginErrFailed',
 }
 
-/** 一次「去登录」回来之后,钮旁那一行说什么。 */
 type LoginOutcome =
   | { kind: 'terminal' }
   | { kind: 'done' }
   | { kind: 'failed'; text: string }
 
-/**
- * 「登录」一节。登录归各家 CLI 自己(onething 不存凭据、不替谁走 OAuth),这一节只做两件事:
- * 说出此刻登没登上,以及把 agent 自报的登录方式摆成一颗钮。
- *
- * 终端型:后端开一格终端跑那家 CLI 自己的登录程序、立刻交回 `terminalId`,这里把那一格摆出来
- * (与「装上」同一种落法:终端瓦,焦点进去)—— 人在里面走完,退出码 0 之后后端清掉
- * `required`,名册经推送自己换。agent 型:一次往返,结果就地一行。
- */
 function LoginSection({ t, state }: { t: TFn; state: ACPAgentState }) {
   const id = state.config.id
   const methods = state.auth?.methods ?? []
@@ -629,17 +540,7 @@ function LoginSection({ t, state }: { t: TFn; state: ACPAgentState }) {
   )
 }
 
-/* ── 权限(A3-d,§3.9 ④)──────────────────────────────────────────────── */
 
-/**
- * 「权限」一节:一个开关 + 一条链接。
- *
- * 开关写的是 `unattended`(缺省 `'reject'`):没人回应时 agent 的审批怎么答。发出去的是
- * **只改这一格**的补丁,由 `updateAgentMutation` 合成生效配置、后端剥成稀疏覆盖
- * (判词在 `acp-agents-source.ts` 文件头第二段)。警告那一句是用户读的,不是实现说明。
- * 「查看已授权」跳权限页;那一页今天还不会按 agent 过滤(方案 §3.9 ④ 写的是「按 agent
- * 过滤」),先只跳过去 —— 过滤参数等权限页有这一格再补。
- */
 function PermissionSection({ t, state }: { t: TFn; state: ACPAgentState }) {
   const id = state.config.id
   const saving = useAsyncPending(updateAgentMutation, updatePendingKey(id, 'unattended'))
@@ -660,8 +561,7 @@ function PermissionSection({ t, state }: { t: TFn; state: ACPAgentState }) {
       </div>
       <p className={shared.settingRowNote}>{t('agents.unattendedHint')}</p>
       <div className={s.actions}>
-        {/* 动态 import:`./store` 读 `pages.tsx` 的页表,而页表静态 import 这一页 —— 静态边会
-            成环,真机上 `DEFAULT_SETTINGS_PAGE` 在初始化之前被读(gate:acp-shell 首屏量出来的)。 */}
+        
         <Button variant="ghost"
           onClick={() => void import('./store').then((m) => m.openSettingsPage('permissions'))}
           data-testid="agent-view-grants"
@@ -673,7 +573,6 @@ function PermissionSection({ t, state }: { t: TFn; state: ACPAgentState }) {
   )
 }
 
-/** 高级区的草稿:改的时候只动本地这一份,「保存」才发出去。 */
 interface AdvancedDraft {
   command: string
   args: string
@@ -724,7 +623,6 @@ function AdvancedSection({ t, state }: { t: TFn; state: ACPAgentState }) {
   const [open, setOpen] = useState(false)
   const current = draft ?? pristine
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(pristine)
-  // 种子 / 注册表那一台的命令可以留空(起法来自它的自述);自定义那一台没命令起不来。
   const commandMissing = source === 'user' && current.command.trim() === ''
   const edit = (patch: Partial<AdvancedDraft>) => setDraft({ ...current, ...patch })
   const setEnv = (index: number, patch: Partial<{ key: string; value: string }>) =>
@@ -737,8 +635,7 @@ function AdvancedSection({ t, state }: { t: TFn; state: ACPAgentState }) {
 
   return (
     <section className={shared.section}>
-      {/* 缺省收着:绝大多数人一辈子不用碰这几格(§3.9 ①)。收起不卸载(`FoldBody` 只藏),
-          草稿因此在开合之间留着。 */}
+      
       <Fold open={open} onOpenChange={setOpen}>
         <FoldTrigger className={s.foldHead} data-testid="agent-advanced">
           {open ? <ChevronDown className={s.foldIcon} aria-hidden="true" /> : <ChevronRight className={s.foldIcon} aria-hidden="true" />}
@@ -762,7 +659,6 @@ function AdvancedSection({ t, state }: { t: TFn; state: ACPAgentState }) {
           <div className={s.group}>
             <span className={shared.settingRowLabel}>{t('agents.env')}</span>
             {current.env.map((row, index) => (
-              // 行没有稳定身份(键名本身就在被编辑),下标是这张小表唯一诚实的 key。
               <div key={index} className={s.envRow}>
                 <Input
                   size="sm"
@@ -778,7 +674,7 @@ function AdvancedSection({ t, state }: { t: TFn; state: ACPAgentState }) {
                   placeholder={t('agents.envValue')}
                   aria-label={t('agents.envValue')}
                 />
-                {/* 锁那一格永远占位(空着也占),四列对齐不随键名跳。 */}
+                
                 <span className={s.lockSlot}>
                   {SECRET_KEY_PATTERN.test(row.key) && (
                     <Tooltip content={t('agents.envSecret')}>
@@ -835,12 +731,7 @@ function AdvancedSection({ t, state }: { t: TFn; state: ACPAgentState }) {
             </div>
           </div>
 
-          {/*
-            它自己的配置目录(§3.9 ⑥)。**只画路径,不画「打开」钮**:这台壳里能定位一条路径的
-            只有 `dir:` 的 `reveal`,它判的是读根(写根 ∪ 接入目录 ∪ 笔记根 ∪ 下载目录),
-            `~/.claude` 这类目录在界外,按下去只会得到一句越界拒绝;`shell` 域没有定位那一口,
-            React 壳的 `shell` 宿主口也是 null。与其给一颗注定失败的钮,不如把路径摆出来。
-          */}
+          
           {(state.manifest?.configPaths?.length ?? 0) > 0 && (
             <div className={s.group}>
               <span className={shared.settingRowLabel}>{t('agents.configPaths')}</span>
@@ -1001,10 +892,6 @@ function AddAgentForm({
   )
 }
 
-/*
- * 模块级副作用:`installAgentMutation` 那一格快照(忙态 / 错)。寿命是这个模块实例,
- * 退役复用它自己的 `reset()`。
- */
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     installAgentMutation.reset()

@@ -15,34 +15,16 @@ import type {
 } from '../../stage/types'
 import s from './Settings.module.css'
 
-/**
- * 设置 ·「Dock」页。从 `SettingsMock.tsx` 原样搬来的一节(2026-09-13 分页),
- * **逻辑一行没改**。
- *
- * 一个控件属于哪个领域,判据是「用户想改的是哪件事」,不是「它接的是哪个 store
- * 字段」。所以 Dock 的显示方式 / 边 / 沿边位置 / 大小归一区,而「点图标落到哪」
- * 是另一件事,在「打开方式」那一页。
- */
 const DOCK_OPTIONS: Array<{ value: DockDisplay; labelKey: MessageKey }> = [
   { value: 'always', labelKey: 'settings.dockAlways' },
   { value: 'autohide', labelKey: 'settings.dockAutohide' },
 ]
 
-/**
- * 收起后那条细梁把手画不画(2026-09-12 用户拍)。**第三处入口**,与细梁右键、
- * 架子 ⋯ 菜单写的是同一格 `shelfRail`;它长在 Dock 这一节里,因为这一节问的
- * 就是「外壳上那些常驻的把手长什么样」。
- */
 const SHELF_RAIL_OPTIONS: Array<{ value: ShelfRail; labelKey: MessageKey }> = [
   { value: 'shown', labelKey: 'settings.shelfRailShown' },
   { value: 'hidden', labelKey: 'settings.shelfRailHidden' },
 ]
 
-/**
- * 檐上标签的两种画法(2026-10-26 定稿 v2)。**两行**:左架子一格、其他区域一格 ——
- * 两个不同的取舍(左架子窄、要放得下更多格;顶栏与浮窗宽、要认得出是哪一格),
- * 不该共用一格设置。
- */
 const TAB_FACE_OPTIONS: Array<{ value: TabFace; labelKey: MessageKey }> = [
   { value: 'icon', labelKey: 'settings.tabFaceIcon' },
   { value: 'text', labelKey: 'settings.tabFaceText' },
@@ -67,10 +49,6 @@ const SIZE_OPTIONS: Array<{ value: DockSize; labelKey: MessageKey }> = [
   { value: 'lg', labelKey: 'dock.sizeLg' },
 ]
 
-/*
- * 放大幅度三档(09-02 追补)。macOS 那里是一根连续滑杆,这里按「设置极简」收敛成
- * 三格 —— 三个真实的数住在 tokens.css 的 --dock-lens-max-*,这张表只认档名。
- */
 const MAGNIFY_OPTIONS: Array<{ value: DockMagnifyLevel; labelKey: MessageKey }> = [
   { value: 'sm', labelKey: 'dock.magnifySm' },
   { value: 'md', labelKey: 'dock.magnifyMd' },
@@ -164,9 +142,6 @@ export function DockPage() {
           value={dockEdge}
           onChange={setDockEdge}
           label={t('dock.edge')}
-          /* 真机门的取件口(gate:dock ⑩⑪ 要在不重载的前提下换边 / 换档)。
-           * 走真控件而不是直接改 store:那两条判据要证的正是「用户在设置里点一下」
-           * 这条整链,而换轴那条病(旧轴位移没清)只在**不重挂 DOM** 时才现形。 */
           data-testid="dock-settings-edge"
         />
       </div>
@@ -192,12 +167,7 @@ export function DockPage() {
         />
       </div>
 
-      {/*
-        磁性放大那两行(09-02 追补,对齐 macOS 「Dock 与菜单栏」里那枚放大开关 +
-        那根幅度滑杆)。**开关与幅度是两件事**:关掉是「这条链不跑」,幅度只是
-        条上一个 CSS 变量。所以幅度那一行在关掉时**禁掉而不是藏掉** —— 藏掉会让
-        人以为这个选项没了,禁掉才说得清「它还在,只是现在管不着」。
-      */}
+      
       <div className={s.settingRow}>
         <div>
           <div className={s.settingRowLabel}>{t('dock.magnify')}</div>

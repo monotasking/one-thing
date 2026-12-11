@@ -1,6 +1,3 @@
-/* ── 唱片下面那一行(音乐面 v8)──────────────────────────────────────────────
- * 固定高度:按钮态与说话态同一个盒子,开台、关台、说话,面板都不变形。 */
-
 .row {
   display: grid;
   align-content: center;
@@ -17,7 +14,6 @@
 }
 
 .clock {
-  /* --text-3 在 11px 上只有 4.37:1(axe 量的),读数要够 4.5。 */
   color: var(--text-2);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
@@ -47,14 +43,10 @@
   display: flex;
   gap: var(--sp-1);
 }
-
-
-/* 音量:一枚喇叭 + 一条短杆,住在右边那一组最前面(09-19:「音量控制当然也可以放在控制栏」)。 */
 .volume {
   display: flex;
   gap: var(--sp-1);
   align-items: center;
-  /* v9(09-25):窄面板上跟着面板的宽收(360 那一档它曾压到 ⏭ 上);宽了回到 --music-deck-volume-w。 */
   width: clamp(var(--music-deck-volume-min), var(--music-deck-volume-fluid), var(--music-deck-volume-w));
   margin-right: var(--sp-2);
 }

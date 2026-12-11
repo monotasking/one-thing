@@ -13,7 +13,6 @@ import { MUSIC_DEFAULT_SECTION_ID } from './section-ids'
 import { SetupWizard } from './SetupWizard'
 import s from './MusicFrame.module.css'
 
-/** 接入三步的名字与一句「这一步做什么」。顺序即后端 `setupStage` 的走法。 */
 const STEPS: readonly { stage: Exclude<MusicSetupStage, 'ready'>; titleKey: MessageKey; bodyKey: MessageKey }[] = [
   { stage: 'env', titleKey: 'music.onboard.envTitle', bodyKey: 'music.onboard.envBody' },
   { stage: 'credentials', titleKey: 'music.onboard.credentialsTitle', bodyKey: 'music.onboard.credentialsBody' },
@@ -34,29 +33,6 @@ const STEP_LABEL: Record<StepState, MessageKey> = {
   todo: 'music.onboard.stepTodo',
 }
 
-/**
- * **「账号」那一格**(音乐面 v9,2026-09-25;正本 `docs/music-panel-2026-09.md` §10.3)。
- *
- * 用户那一条硬要求:「没登录引导用户登录」。没登录时面板**自动落到这一格**(`hostsSetup`),而且
- * 檐右端那颗钮写着「登录」;别的分区画登录引导卡、一颗钮带回这里。这一格自己分两半:
- *
- *  · 还没登上 —— 上面一张**三步清单**:每一步一个名字、一句「这一步做什么」、一枚状态点 + 文字
- *    (已完成 / 正在这一步 / 待办)—— 人一眼知道自己走到哪了、还剩什么;下面是接入向导本身
- *    (`SetupWizard`,一个字没改:走到哪一格由后端说,没有「下一步」钮);
- *  · 登上了   —— 账号卡(已登录 · 出声方式 · 退出登录)+ 一颗「去听歌」。
- *
- * ══════════════════════════════════════════════════════════════════════════
- * 三张状态表
- * ══════════════════════════════════════════════════════════════════════════
- * ① 生命周期:不取数,读父级那份 `runtime`;`setupStage` 一变(后端发 `setupChanged`)这一格跟着换半边。
- * ② UI 生命状态:
- *    · 读不到 `runtime` —— 一句「连不上音乐服务」(顶上状态条带「重新连接」);
- *    · env / credentials / login —— 清单 + 向导;清单里当前那一步高亮;
- *    · ready    —— 账号卡;
- *    · 换出声方式失败 / 退出失败 —— 那一块下面一行原话。
- * ③ UI 交互状态:随库件;出声方式换的那一发在路上时分段器停用(逐格:只停它);
- *    退出登录先确认(整块面的后果,值一个模态框 —— 与 `AccountMenu` 同一条判据)。
- */
 export function AccountSection({ runtime, navigate }: { runtime?: MusicRuntimeState; navigate: (id: string) => void }) {
   const t = useT()
   if (!runtime) {

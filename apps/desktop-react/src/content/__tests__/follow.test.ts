@@ -8,12 +8,6 @@ import {
   type FollowState,
 } from '../follow'
 
-/**
- * §5.1 那张转移表,一行一条。纯函数,jsdom 都不用起。
- *
- * 真机那一半(贴底时每帧真的在底、上翻之后真的不动)是 `scripts/gate-chat-follow.mjs`
- * 的活 —— 这里量的是**判据写了什么**。
- */
 const browsing = (unseen: FollowState['unseen'] = 'none'): FollowState => ({ mode: 'browsing', unseen })
 
 describe('八条转移(§5.1)', () => {
@@ -33,7 +27,6 @@ describe('八条转移(§5.1)', () => {
 
   it('④ pinned + 内容长高 → 还是 pinned(要滚的是调用方)', () => {
     const next = reduceFollow(FOLLOW_PINNED, { type: 'grew' })
-    // 同一个对象 —— setState 的浅比会短路,流式每帧那一次白送。
     expect(next).toBe(FOLLOW_PINNED)
     expect(followShouldStick(next)).toBe(true)
   })
@@ -70,11 +63,6 @@ describe('容差与闩', () => {
     expect(reduceFollow(state, { type: 'scrolled', gap: 500 })).toBe(state)
   })
 
-  /*
-   * 与设计稿的那处出入(理由写在 follow.ts 的 `grew` 分支里):自己发的那条本身
-   * 就是一次长高,`grew` 若照字面把 `sent` 冲成 `reply`,「已发送」那张脸一帧都
-   * 活不到。拆掉这一条就是把一个设计好的态变成死态。
-   */
   it('发送之后的那次长高不冲掉「已发送」', () => {
     const sent = reduceFollow(browsing(), { type: 'sent' })
     expect(reduceFollow(sent, { type: 'grew' })).toBe(sent)
@@ -87,12 +75,6 @@ describe('容差与闩', () => {
     expect(reduceFollow(sent, { type: 'enter' })).toEqual(FOLLOW_PINNED)
   })
 
-  /*
-   * 那个闩的**另一把钥匙**。上一条说的是「人看见了」,这一条说的是「回复真的到了」
-   * —— 少了它,浏览中发一条、回复流完之后,丸会一直挂着「已发送」,而此刻下面
-   * 明明有一条没看过的回复:那张脸在撒谎。`grew` 顶不了这个班(理由见 §5.1 那格),
-   * 所以「回复到达」有自己的事件。
-   */
   it('「已发送」→ 回复到了 → 「回到最新」', () => {
     const sent = reduceFollow(browsing(), { type: 'sent' })
     expect(sent).toEqual({ mode: 'browsing', unseen: 'sent' })
@@ -104,8 +86,6 @@ describe('容差与闩', () => {
   })
 
   it('pinned 下回复到了什么都不改,而且返回同一个对象', () => {
-    // 你就在底,没有「没看见」这回事;而流式期间每段 delta 都来一次,
-    // 同一个对象让 setState 的浅比短路 —— 那几百次一次 state 都不推。
     expect(reduceFollow(FOLLOW_PINNED, { type: 'reply' })).toBe(FOLLOW_PINNED)
   })
 

@@ -8,17 +8,6 @@ import { configureFilesPort } from '../../data/files-port'
 import type { FilesPort } from '../../data/files-port'
 import { useViewerSource } from '../../data/viewer-source'
 
-/**
- * **一格一檐的另一半:身份交给檐**(09-01 立,W1 换键)。
- *
- * 檐怎么合由 `file-viewer.test.tsx` 那一组验(查看器自己那条整条不画);
- * 这一组验剩下那半 —— **文件名与未保存丸没有跟着一起消失**,它们改由檐说。
- * 少了这半,合檐就成了「把身份藏起来」,那比双檐更糟。
- *
- * W1 变的只有**键**:从瓦 id(`viewer`)换成 refId(`file:<path>`),形状一个字
- * 没变。变化背后是那件事本身变了 —— 从前全应用只有一份查看器,所以一个 id 够用;
- * 现在一个文件一份实例,身份当然要按实例记。
- */
 
 const CODE = "export const gate = 'F2'\n"
 const PATH = '/repo/a.ts'
@@ -54,8 +43,6 @@ describe('活标题:内容告诉檐它在显示什么', () => {
     expect(useLiveTitleStore.getState().titles[REF]).toEqual({
       text: 'a.ts',
       dirty: false,
-      // 提示给整条路径:檐上那格窄,两个目录里的同名文件在屏幕上长得一样
-      // (禁令区:标题截断须配 Tooltip 全名)。交的是**路径形**(09-13)。
       tip: { path: PATH },
     })
     render(<HostTitle id={REF} fallback="查看器" />)
@@ -101,10 +88,6 @@ describe('活标题:内容告诉檐它在显示什么', () => {
     expect(useLiveTitleStore.getState().titles['file:/repo/b.ts']?.text).toBe('b.ts')
   })
 
-  /*
-   * 「逐字相同就不 set」那条护栏:几个檐都订着这张表,一次无谓的 set 会让它们
-   * 全重渲一遍。判据是**同一个对象引用**。
-   */
   it('发布同一句话不制造新状态(几条檐都订着它)', () => {
     const { setLiveTitle } = useLiveTitleStore.getState()
     setLiveTitle('x', { text: 'a.ts', dirty: false })

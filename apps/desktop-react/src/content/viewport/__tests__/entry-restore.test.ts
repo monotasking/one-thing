@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { ANCHOR_RESETTLE_ROUNDS, EntryRestore } from '../entry-restore'
 import type { ScrollAnchor } from '../../../data/session-view-state'
 
-/** `EntryRestore` 的三条落稳判据与有界(G 线 P2-a)。零 DOM:对不对得上由调用方量。 */
 
 const ANCHOR: ScrollAnchor = { messageId: 'm1', offset: -12 }
 
@@ -54,7 +53,6 @@ describe('三条落稳判据', () => {
     r.arm(ANCHOR)
     const rounds: boolean[] = []
     for (let i = 0; i < ANCHOR_RESETTLE_ROUNDS + 2; i += 1) rounds.push(r.consume(true, 188, 2))
-    // 前 5 轮都还没落稳,第 6 轮轮数用完,之后一律答「落稳了」。
     expect(rounds.slice(0, ANCHOR_RESETTLE_ROUNDS - 1).every((x) => x === false)).toBe(true)
     expect(rounds[ANCHOR_RESETTLE_ROUNDS - 1]).toBe(true)
     expect(r.anchor).toBeUndefined()

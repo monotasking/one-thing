@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MUSIC_DRAWER_SIDE_AT, MUSIC_WIDE_AT, formOfWidth } from '../panel-width'
 
-/**
- * 两个阈值一处产地(音乐面 v7)。这份用例钉的是**边界落在哪一侧** ——
- * 正本写的是「≥ 900 两栏」「≥ 560 右侧抽屉」,所以 900 与 560 本身算在上面那一档。
- */
 describe('一个宽 → 一种形', () => {
   it('900 与 560 都算在上面那一档', () => {
     expect(formOfWidth(MUSIC_WIDE_AT)).toEqual({ wide: true, drawer: 'side' })

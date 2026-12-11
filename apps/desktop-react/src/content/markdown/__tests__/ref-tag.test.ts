@@ -7,13 +7,6 @@ import { inlineText } from '../../model/inline'
 import type { InlineNode } from '../../model/inline'
 import type { BlockModel } from '../../model/blocks'
 
-/**
- * **助手那句话里的 `<ref/>`**(B2,正本 `docs/design/reference-tag-2026-09.md` §2.5/§2.6)。
- *
- * 这只文件量的是**翻译表**与**流式扣尾**两件事,一个种类名都不出现:认不认得出
- * `type="file"` 是 `src/references/` 那张表的事,这一层只管「这里有没有一格 ref
- * 节点」。所以下面用的 type 是随手写的 —— 翻译表本来就不该在乎。
- */
 
 const blocksOf = (src: string): BlockModel[] => parseMarkdown(src).map((entry) => entry.block)
 const soleParagraph = (src: string): InlineNode[] => {
@@ -120,13 +113,6 @@ describe('块:一行只有标签时 CommonMark 判成 html 块', () => {
   })
 })
 
-/**
- * ── 流式扣尾(§2.6)────────────────────────────────────────────────────────
- *
- * 判据在 `content/assemble/markdown.ts` 的 `markdownToFrame`:**还在流**的那一段
- * 先过 `splitIncompleteRefTail`,半截标签根本不进解析器。所以这里逐字符喂,断言
- * 每一个中间帧里都没有以 `<ref` 开头的文字。
- */
 describe('流式:半截标签一个中间帧都不上屏', () => {
   const SRC = '看 <ref type="file" path="/a/b.ts" line="3"/> 这里'
 
@@ -146,9 +132,7 @@ describe('流式:半截标签一个中间帧都不上屏', () => {
     let sawRef = false
     for (let i = 1; i <= SRC.length; i += 1) {
       const frame = markdownToFrame('m1', SRC.slice(0, i), true)
-      // ① 半截标签一个字都不上屏。
       expect(textOfFrame(frame.blocks)).not.toContain('<ref')
-      // ② 一闭合就是 chip —— 不经过「先画成字、再换成 chip」那一帧。
       const inline = frame.blocks.flatMap((b) => (b.kind === 'paragraph' ? b.inline : []))
       if (inline.some((n) => n.type === 'ref')) sawRef = true
     }
@@ -169,17 +153,6 @@ describe('流式:半截标签一个中间帧都不上屏', () => {
   })
 })
 
-/**
- * ── `stable-cut` 的切点不会落在一条未闭合的 ref 里 ────────────────────────────
- *
- * **论证**(读代码):`stableCut` 返回的一定是**一行的行首**(它只在
- * `cut = pos` 那一处赋值,而 `pos` 每轮都是 `lineEnd + 1`,即下一行的起点),
- * 而编解码器那条法说「一个标签不跨行」。于是一条在切点之前**开始**的标签必然
- * 在更早的一行上,也就必然在切点之前**结束** —— 切点落进标签里在结构上不可能。
- *
- * 下面这几条是那句论证的活口:真喂几段带标签的文本,断言切点处要么是行首、
- * 要么就是 0,而且切出来的前缀里 `<` 与 `>` 成对。
- */
 describe('stable-cut 与标签:切点永远在行首', () => {
   it.each([
     '一段话\n\n<ref type="a" id="1"/>\n\n下一段',
@@ -188,7 +161,6 @@ describe('stable-cut 与标签:切点永远在行首', () => {
   ])('切点落在行首:%s', (src) => {
     const cut = stableCut(src)
     expect(cut === 0 || src[cut - 1] === '\n').toBe(true)
-    // 前缀里没有开了不闭的尖括号(标签不跨行的直接推论)。
     const head = src.slice(0, cut)
     expect((head.match(/</g) ?? []).length).toBe((head.match(/>/g) ?? []).length)
   })
@@ -196,7 +168,6 @@ describe('stable-cut 与标签:切点永远在行首', () => {
   it('增量那条路给出的与全量逐字相同(切点沿用不会切坏一条标签)', () => {
     const src = '一段话\n\n下一段\n\n看 <ref type="a" id="1"/> 收尾'
     const stream = new MarkdownStream(() => 0)
-    // 逐帧喂完整段(`now` 恒为 0 会走「贴尾巴」那条节流路,所以这里每次都换 id)。
     for (let i = 1; i <= src.length; i += 1) stream.parse(`lane-${i}`, src.slice(0, i), true)
     const live = stream.parse('final', src, true)
     const settled = parseMarkdown(src).map((entry) => entry.block)

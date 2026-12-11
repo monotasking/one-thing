@@ -22,15 +22,6 @@ import {
 import type { AppSettings } from '@shared/ipc/settings'
 import { t } from '../../../i18n'
 
-/**
- * 设置页「内置浏览器」那一节(B2′)。
- *
- * 钉住四件事:
- *  ① 关着时**只有那一行开关**(两颗钮与两句说明都不在场);
- *  ② 开着时三件都在(装 MCP / 复制配置 / `new_page` 那句);
- *  ③ 已经装过就**不给点、也不重复写**(重复写会把用户改过的那一条原样盖掉);
- *  ④ 复制是**就地反馈**(钮上换字),零 Toast。
- */
 
 const BASE: AppSettings = {
   ai: {} as AppSettings['ai'],
@@ -65,7 +56,6 @@ function fakePort(settings: AppSettings): Fake {
   return fake
 }
 
-/** 剪贴板在 jsdom 里不存在 —— 装一个记下来的替身。 */
 function stubClipboard(): { text: string | undefined } {
   const box: { text: string | undefined } = { text: undefined }
   Object.defineProperty(navigator, 'clipboard', {
@@ -79,7 +69,6 @@ const reset = (): void => {
   browserSettingsQuery.reset()
   setBrowserCdpEnabledMutation.reset()
   installChromeDevtoolsMcpMutation.reset()
-  // B3-b 的两只(名册 / 搜索引擎)—— 一处归零,不许漏格。
   saveBrowserProfilesMutation.reset()
   setBrowserSearchEngineMutation.reset()
 }
@@ -105,8 +94,6 @@ describe('投影与配置(纯函数)', () => {
       defaultProfile: 'work',
       searchEngine: 'bing',
     })
-    // 这一段压根不在(老 store)= 关着 + 缺省口 + **一格身份的名册**。
-    // 空名册画到屏幕上是一张连删都删不掉的表(判词在 `toBrowserSettingsView` 上)。
     expect(toBrowserSettingsView({})).toEqual({
       enabled: false, port: 9333, mcpInstalled: false,
       profiles: [{ id: 'default', name: '' }],
@@ -170,14 +157,7 @@ describe('设置页那一节', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: t('browser.mcpInstall') })).toBeTruthy())
     expect(screen.getByRole('button', { name: t('browser.copyConfig') })).toBeTruthy()
     expect(screen.getByText(t('browser.newPageNote'))).toBeTruthy()
-    // 端口露脸但不给编辑(「设置极简」:技术参数走默认值)。
     expect(screen.getByText(t('browser.cdpPortNote', { port: 9333 }))).toBeTruthy()
-    /*
-     * 端口露脸但不给编辑(「设置极简」:技术参数走默认值)。
-     * **判据从「这一节一个 input 都没有」收窄成「没有端口输入框」**(B3-b):
-     * 身份那一块有一格可改的名字,而它不是技术参数,是人自己起的名。
-     * 按值判 —— 屏上任何一格输入框都不许装着那个端口。
-     */
     for (const input of Array.from(document.querySelectorAll('input'))) {
       expect(input.value).not.toBe('9333')
     }
@@ -193,7 +173,6 @@ describe('设置页那一节', () => {
     await act(async () => { fireEvent.click(toggle) })
     await waitFor(() => expect(port.saves).toHaveLength(1))
     expect(port.saves[0].browser?.cdp).toEqual({ enabled: true, port: 9333 })
-    // 主题那一格原样带着 —— 整份写回的底本是**当场读的那一份**,不是缓存。
     expect(port.saves[0].theme).toBe('dark')
     expect(toggle.getAttribute('aria-checked')).toBe('true')
   })
@@ -210,7 +189,6 @@ describe('设置页那一节', () => {
     await act(async () => { fireEvent.click(install) })
     await waitFor(() => expect(port.saves).toHaveLength(1))
     expect(port.saves[0].mcp?.servers).toEqual([chromeDevtoolsMcpConfig(9444)])
-    // 装完那一节自己改口,并说清「重启之后才用得上」。
     await waitFor(() => expect(screen.getByText(t('browser.mcpInstalledNote'))).toBeTruthy())
   })
 
@@ -226,7 +204,6 @@ describe('设置页那一节', () => {
     const installed = await screen.findByRole('button', { name: t('browser.mcpInstalled') })
     expect(installed.hasAttribute('disabled')).toBe(true)
 
-    // 钮禁着点不动,所以直接从写路那一头再证一次:它自己也不写。
     await act(async () => { await installChromeDevtoolsMcpMutation.run() })
     expect(port.saves).toHaveLength(0)
     expect(port.settings.mcp?.servers).toEqual([mine])
@@ -258,9 +235,6 @@ describe('设置页那一节', () => {
   })
 })
 
-/* ══════════════════════════════════════════════════════════════════════════
- * 身份名册(B3-b)
- * ══════════════════════════════════════════════════════════════════════════ */
 
 describe('名册那四只纯函数', () => {
   const one = { profiles: [{ id: 'default', name: '' }], defaultProfile: 'default' }
@@ -274,7 +248,6 @@ describe('名册那四只纯函数', () => {
     expect(next.profiles).toHaveLength(3)
     expect(next.defaultProfile).toBe('default')
     expect(next.profiles[2]!.name).toBe('第三个')
-    // id 不是名字的派生 —— 派生的话「改个名」= 「换一个分区」= 登录态没了。
     expect(next.profiles[2]!.id).not.toBe('第三个')
     expect(next.profiles[2]!.id).toMatch(/^[A-Za-z0-9_-]+$/)
   })
@@ -295,17 +268,11 @@ describe('名册那四只纯函数', () => {
     expect(renameBrowserProfile(two, 'ghost', 'x').profiles).toEqual(two.profiles)
   })
 
-  /**
-   * **反证**:把 `removeBrowserProfile` 里 `table.profiles.length <= 1` 那一句
-   * 拆掉 → 第一条当场红。名册删到空之后每一格 tab 都指着一个名册上没有的身份,
-   * 设置页画不出、删不掉。
-   */
   it('删:只剩一格时是恒等;删掉的正好是缺省那一格时缺省落到剩下的第一行', () => {
     expect(removeBrowserProfile(one, 'default')).toBe(one)
     const next = removeBrowserProfile({ ...two, defaultProfile: 'work' }, 'work')
     expect(next.profiles.map((row) => row.id)).toEqual(['default'])
     expect(next.defaultProfile).toBe('default')
-    // 认不出的 id 也是恒等。
     expect(removeBrowserProfile(two, 'ghost')).toBe(two)
   })
 
@@ -340,7 +307,6 @@ describe('身份那一块四态', () => {
     expect(screen.getAllByTestId('browser-profile-row')).toHaveLength(1)
     expect(screen.queryByTestId('browser-profile-delete')).toBeNull()
     expect(screen.queryByTestId('browser-default-profile-row')).toBeNull()
-    // 没起过名的那一行由**字典**画(名册里它的 name 是空串)。
     const input = screen.getAllByTestId('browser-profile-row')[0]!.querySelector('input')!
     expect(input.getAttribute('placeholder')).toBe(t('browser.profileDefaultName'))
   })
@@ -363,7 +329,6 @@ describe('身份那一块四态', () => {
     await waitFor(() => expect(screen.getAllByTestId('browser-profile-delete')).toHaveLength(2))
 
     await act(async () => { fireEvent.click(screen.getAllByTestId('browser-profile-delete')[1]!) })
-    // 确认框在,而且**一个字都还没写**。
     expect(screen.getByText(t('browser.profileDeleteBody'))).toBeTruthy()
     expect(port.saves).toHaveLength(0)
 
@@ -384,7 +349,6 @@ describe('身份那一块四态', () => {
     await act(async () => { fireEvent.click(screen.getByTestId('browser-profile-add')) })
     await waitFor(() => expect(port.saves).toHaveLength(1))
     expect(port.saves[0]!.browser?.profiles).toHaveLength(2)
-    // CDP 那一格与主题一个字没动(整份写回,但只改自己那一格)。
     expect(port.saves[0]!.browser?.cdp).toEqual({ enabled: false, port: 9333 })
     expect(port.saves[0]!.theme).toBe(BASE.theme)
   })
@@ -396,7 +360,6 @@ describe('身份那一块四态', () => {
     await waitFor(() => expect(screen.getByTestId('browser-profiles')).toBeTruthy())
     const input = screen.getAllByTestId('browser-profile-row')[0]!.querySelector('input')!
 
-    // 打字期间一个字都不写。
     await act(async () => { fireEvent.change(input, { target: { value: '工' } }) })
     await act(async () => { fireEvent.change(input, { target: { value: '工作' } }) })
     expect(port.saves).toHaveLength(0)
@@ -405,7 +368,6 @@ describe('身份那一块四态', () => {
     await waitFor(() => expect(port.saves).toHaveLength(1))
     expect(port.saves[0]!.browser?.profiles[0]!.name).toBe('工作')
 
-    // 再失焦一次(没改)→ 不打第二发。
     await act(async () => { fireEvent.blur(input) })
     expect(port.saves).toHaveLength(1)
   })

@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DomScrollPort, FakeScrollPort } from '../scroll-port'
 
-/**
- * `ScrollPort` 的两条纪律各一组反证(G 线 P2-a,正本 §13.2.3)。
- *
- * `DomScrollPort` 这一半用 jsdom 的真元素 + 篡改的 property descriptor(与
- * `ChatStream.test.tsx` 那几组同一手);`FakeScrollPort` 那一半一格 DOM 都不碰 ——
- * 它是裁决层单测的地基,所以它自己得先对。
- */
 
 interface Stub {
   el: HTMLDivElement
@@ -29,7 +22,6 @@ function stub(geo?: Partial<Stub['geo']>): Stub {
   Object.defineProperty(el, 'scrollTop', {
     configurable: true,
     get: () => state.scrollTop,
-    // 浏览器会钳 —— 不演这一下,`lastTop` 记的就不是真机上那个数。
     set: (next: number) => void (state.scrollTop = Math.max(0, Math.min(next, state.scrollHeight - state.clientHeight))),
   })
   return { el, column, pad, geo: state, port: new DomScrollPort(() => el, () => pad) }

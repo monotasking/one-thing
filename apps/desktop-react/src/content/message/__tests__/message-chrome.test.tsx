@@ -11,20 +11,6 @@ import { configureComposerSink } from '../../../composer/sink'
 import { useExposeStore } from '../../../expose/store'
 import { useStageStore } from '../../../stage/store'
 
-/**
- * 流式台一「安静编辑器」+ 幽灵动作行(08-31 拍板)的门。
- *
- * 契约逐条:
- *  ① 流式中 = 读数行在场(正在生成 · {耗时}s + 停止),**动作行不在**;
- *  ② 完成后 = 读数行退场,动作行接位;
- *  ③ 动作行是**幽灵**:常驻占位,只动 opacity,悬停整条消息或焦点进来才浮现;
- *  ④ 停止走 composer 那条 sink(同一条通道,不新开);
- *  ⑤ 重试真的发出 `command:retry-message`,带的是这条消息的 id;
- *  ⑥ 复制进的是**折叠产物上的正文**(含代码围栏原文),不是从 DOM 里抠的字;
- *  ⑦ 耗时的口径 = `run/start` 的时刻(消息的 timestamp),不是壳自己起的表。
- *
- * ③ 读的是 CSS 文本 —— jsdom 不跑 CSS Modules 的样式表(同 prose-rhythm 的判例)。
- */
 
 const T0 = 1_700_000_000_000
 const SESSION = 's-chrome'
@@ -76,11 +62,6 @@ const retried: Array<{ sessionId: string; messageId: string }> = []
 function port(ledger: Ledger[]): ChatPort {
   return {
     ready: async () => undefined,
-    /*
-     * 页那条路在这只假端口上**说不**(工单 5 ③)—— 于是这一台退回整份账本,
-     * 也就是这些用例本来就在测的那条路。假端口给一份空页会把树画成空的,
-     * 那是造事实;说不才是它此刻的真话。
-     */
     readPage: () => Promise.reject(new Error('no page in this fake port')),
     readToolResult: () => Promise.resolve(undefined),
     listRaw: async () => ({ events: [...ledger] as never }),
@@ -109,7 +90,6 @@ async function mount(ledger: Ledger[]) {
   return view
 }
 
-/** 一轮**还在跑**的对话(有 run/start、没有 run/end)。 */
 const streamingLedger = (at = T0): Ledger[] => [
   created(1),
   userMessage(2, 'm1', '你好'),
@@ -117,7 +97,6 @@ const streamingLedger = (at = T0): Ledger[] => [
   chunks(4, 'r1', 'a1', ['好的,我', '来看看']),
 ]
 
-/** 同一轮,收摊了。 */
 const settledLedger = (): Ledger[] => [...streamingLedger(), runEnd(5, 'r1')]
 
 beforeEach(() => {
@@ -136,29 +115,12 @@ afterEach(async () => {
 })
 
 describe('① / ② 同一个位置,永远只有一个在', () => {
-  /**
-   * **2026-09-15 单 B ⑤ 改的就是这一条的后半句。**
-   *
-   * 从前它写的是「动作行**不在**」—— 条件渲染,于是收尾那一帧卸掉读数行、挂上
-   * 动作行,两者高度不同,内容缩一截、贴着底的页面被钳一下 `scrollTop`
-   * (单 A 的门量到 12px)。现在两张脸**同格同高**:动作行常驻在 DOM 里,
-   * 流式中只是 `opacity: 0` + `inert`。所以判据从「在不在 DOM 里」换成
-   * **「哪张脸亮着」**(`data-face`)与**「暗的那张点不动也念不到」**(`inert`)。
-   */
-  /**
-   * **2026-09-20 G 线 P1 又改了一次**:读数行(与那枚光标)整个搬去了整列末尾的
-   * 尾槽 —— 判词在 `message/TailSlot.tsx` 与正本 `docs/stream-geometry-2026-09.md`
-   * §0 的 ③④。所以「读数行在场」这一半的**位置**变了(它不再长在这条消息里),
-   * 而「它在场」这件事一个字没变:下面仍然按 `chat-readout` / `chat-stop` 取它,
-   * 只是多问一句「它长在尾槽那一格里」。`data-face` 从 `readout` 改成 `none`。
-   */
   it('流式中:尾槽读数行已退役,动作行在自己那一格里暗着(inert)', async () => {
     await mount(streamingLedger())
     expect(screen.queryByTestId('chat-readout')).toBeNull()
     expect(screen.queryByTestId('chat-stop')).toBeNull()
     expect(screen.queryByTestId('chat-tail-slot')).toBeNull()
     expect(screen.getByTestId('chat-chrome').getAttribute('data-face')).toBe('none')
-    // 动作行在 DOM 里(这一格的高由它说了算),但这一刻不许被 Tab 走到、不许被念到。
     const actions = screen.getByTestId('chat-actions')
     expect(actions.closest('[inert]')).toBeTruthy()
   })
@@ -198,7 +160,6 @@ describe('③ 幽灵:常驻占位,只动 opacity', () => {
   it('零位移:不许用 display / visibility 藏它(那会在浮现时推走下文)', () => {
     expect(rules).not.toMatch(/\.actions\s*\{[^}]*display:\s*none/)
     expect(rules).not.toMatch(/visibility/)
-    // 零底零框:动作行自己不涂底、不描边(底只在字钮的悬停态上,那是"可以点"的回执)。
     expect(rules).not.toMatch(/\.actions\s*\{[^}]*(background|border)/)
   })
 })
@@ -224,24 +185,11 @@ describe('④⑤⑥ 三颗钮真的接在那三条线上', () => {
       fireEvent.click(screen.getByTestId('chat-action-copy'))
     })
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
-    // 两条 delta 折成的那一整句 —— 不是从 DOM 里抠的字。
     expect(writeText.mock.calls[0][0]).toBe('好的,我来看看')
   })
 })
 
-/**
- * 重试钮的禁灰(2026-09-08 事故 ef079fd7)。
- *
- * 事故的形状:一条请求 129 秒零回包,那期间**上一条已经落账的回复**底下那颗重试钮
- * 照常点得动,用户连点了十几下,每一下都变成一条 core 当场答 success 的命令。
- * 所以判据不是「这条消息在不在流」,而是**这条会话的引擎在不在跑** —— 一条早就跑完
- * 的消息底下那颗钮,在别人跑着的时候也不该点得动。
- *
- * 走原生 `disabled`:jsdom 与浏览器一样不给禁着的钮派 click,所以「点不动」与
- * 「点了不派发」是同一条断言的两面。
- */
 describe('重试钮:引擎在跑时禁灰', () => {
-  /** a1 已经收摊(动作行在场),同一条会话上另起了一轮 r2(引擎在跑)。 */
   const busyAgainLedger = (): Ledger[] => [...settledLedger(), runStart(6, 'r2', 'a2')]
 
   it('引擎闲着:钮点得动', async () => {
@@ -250,16 +198,6 @@ describe('重试钮:引擎在跑时禁灰', () => {
     expect(button.disabled).toBe(false)
   })
 
-  /**
-   * **单 B ⑤ 之后这两条要点名是哪一条消息的钮**(2026-09-15)。
-   *
-   * 这份账本上有两条助手消息:收摊的 a1 与在跑的 a2。从前在跑的那一条**不渲染**
-   * 动作行,所以 `screen.getByTestId` 全文唯一;现在两张脸同格同高,a2 那一格里
-   * 也有一份(暗着 + `inert`),`getByTestId` 于是撞上两个。
-   *
-   * 这不是放宽判据,是**把判据说准**:这两条问的从来就是「**a1 那条**的重试钮
-   * 禁没禁」,而「全文只有一个」是当时的巧合。
-   */
   const actionIn = (messageId: string, testId: string): HTMLButtonElement => {
     const row = document.querySelector(`[data-message-id="${messageId}"]`)
     if (!row) throw new Error(`账本上没有 ${messageId} 这一行`)
@@ -295,11 +233,6 @@ describe('重试钮:引擎在跑时禁灰', () => {
 })
 
 describe('⑦ 耗时的口径', () => {
-  /*
-   * 09-05:这里量的从此是**毫秒**,不是字符串 —— 怎么写出来收进了
-   * `format/quantity.formatDuration`(§5.7 一个产地),它自己那张表在
-   * `src/format/__tests__/quantity.test.ts`。这一格只守「量得对不对」。
-   */
   it('从给定起点算', () => {
     expect(elapsedMs(T0, T0 + 2_345)).toBe(2_345)
     expect(elapsedMs(T0, T0)).toBe(0)
@@ -310,11 +243,6 @@ describe('⑦ 耗时的口径', () => {
   })
 })
 
-/**
- * §6.6 活性读数。判据是**静默**不是总耗时:一轮跑十分钟但每秒都在吐字是正常的。
- * 三档由两个阈值切开,阈值的产地是 `components/motion.ts`(拆掉哪一档都会让
- * 「在流」与「卡住」重新长成同一副样子 —— 那正是这一格要治的病)。
- */
 describe('§6.6 活性读数:三档', () => {
   it('阈值以内 = 在流;软阈值起 = 静默;硬阈值起 = 可能卡住', () => {
     expect(readoutTone(0)).toBe('live')

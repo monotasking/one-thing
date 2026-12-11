@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blocksOf, lineDiff } from '../line-diff'
 
-/**
- * 行级 diff 的规格书(2026-09-13 批 ③-b)。
- *
- * 这只东西是纯函数,所以它该被**逐种形状**验一遍 —— 空 / 全同 / 全换 / 首尾增删 /
- * 交错 / 单边缺席 / 两万行。改动面上看到的每一条线索(两列行号、加删、块表)
- * 最后都落在这张表上。
- */
 
-/** 一行的紧凑读法:`旧号|新号|标记|文本`,缺席写 `-`。 */
 const shape = (source: string, target: string) =>
   lineDiff(source ? source.split('\n') : [], target ? target.split('\n') : []).lines.map(
     (line) => `${line.oldNo ?? '-'}|${line.newNo ?? '-'}|${line.mark ?? 'ctx'}|${line.text}`,
@@ -112,12 +104,6 @@ describe('超量:两万行', () => {
     expect(ms, `实测 ${ms.toFixed(1)}ms`).toBeLessThan(50)
   })
 
-  /*
-   * **这一格量的是「不炸」,不是 50ms**:超预算那一支要造四万个行对象,那是分配与
-   * GC 的钱,不是算法的钱 —— 单跑实测 36ms,而满载的 vitest(十六个 worker 抢一台
-   * 机器)里量到过 158ms。给的这个上界仍然拦得住真正的退化:去掉预算闸的话这一格
-   * 要跑的是 O(N·D) = 20000×40000,秒级起步。
-   */
   it('两万行全换:不炸(单跑 36ms;答案照旧是整篇删 + 整篇增)', () => {
     const started = performance.now()
     const out = lineDiff(many(20_000, 'old'), many(20_000, 'new'))
@@ -135,7 +121,6 @@ describe('超量:两万行', () => {
     const ms = performance.now() - started
     expect(out.blocks.length).toBeGreaterThan(500)
     expect(out.lines.some((line) => !line.mark)).toBe(true)
-    // 单跑实测 23ms;同上,满载时给足余量。
     expect(ms, `实测 ${ms.toFixed(1)}ms`).toBeLessThan(400)
   })
 })

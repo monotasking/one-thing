@@ -5,15 +5,6 @@ import { NextExtensionsBackend, type conditionOf, type NextExtensionsDeps } from
 import { t } from '../../../i18n'
 import { ExtensionsPage } from '../ExtensionsPage'
 
-/**
- * 设置页「扩展」(S4-c)。钉住:
- *  ① 列表只列功能类扩展(清单自述 `provider` 的不在),名字从字典来,字典里没有的用清单的名字;那一句说明不在行上,
- *     只在名字旁的「?」里(10-26 文案规矩),名字已经说清的扩展(自动标题、定时器……)连「?」都没有;
- *  ② 只有那一节设置带布尔 `enabled` 的行上有开关,切了写那一节;
- *  ③ 不正常才写状态(先停一会儿);
- *  ④ 点一行进详情、焦点到返回钮;表单按 schema 画、只画有名字的格,改一格失焦就写;返回之后焦点回到那一行;
- *  ⑤ 没有要设的说「没有要你设的」(不再说用法);连接器那一只给一颗去连接器页的钮。
- */
 
 type Row = Parameters<typeof conditionOf>[0]
 type ExtensionsClient = Awaited<ReturnType<NextExtensionsDeps['extensions']>>

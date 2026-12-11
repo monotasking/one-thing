@@ -1,4 +1,3 @@
-/* 思考状态行 —— 只报「在思考」,不渲染任何推理正文。 */
 .status {
   display: flex;
   align-items: center;

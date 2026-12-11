@@ -15,13 +15,6 @@ import { focusTree } from '../../../focus/registry'
 import { resetNativeViewKeymapDownlink } from '../../native-view/keymap-downlink'
 import { BrowserLeaf } from '../BrowserLeaf'
 
-/**
- * **B3-a 壳半边的守卫**:查找行四态、权限卡两键、下载行三态。
- *
- * 这里不量真机上视图有没有真的找到那个词(那是 `gate:browser` ⑫⑬⑭),也不量主
- * 进程那一侧怎么折(那是 `electron/browser/__tests__/browser-b3a.test.ts`)——
- * 这一份量的是**壳这一侧的形**:屏幕上画了什么、按下去发出了什么。
- */
 
 const TAB = {
   id: 't1',
@@ -98,13 +91,7 @@ async function settle(): Promise<void> {
   })
 }
 
-// ── 查找行 ───────────────────────────────────────────────────────────────
 
-/*
- * 读数三档那组纯函数断言**不在这里了**(B3-b):判据与终端查找行合成了一只
- * (`content/find-readout.ts`),断言跟着搬去 `content/__tests__/find-readout.test.ts`。
- * 下面「开有命中 / 开零命中」两条留着 —— 它们量的是这块屏幕消费了它。
- */
 
 describe('查找行四态', () => {
   it('关着的时候整行不画', async () => {
@@ -156,8 +143,6 @@ describe('查找行四态', () => {
     expect(h.sent.map((m) => (m as { forward: boolean }).forward)).toEqual([true, false])
 
     await act(async () => { fireEvent.click(screen.getByTestId('browser-find-close')) })
-    // 收起 = 先 `findStop`、再把键盘还给占位格(那一句是作用域内部的移动,
-    // 于是占位格的 `onFocus` 又发一发 `focus`)—— 所以查的是这一段里有没有它。
     expect(h.sent).toContainEqual({ verb: 'findStop', viewId: 't1' })
     expect(screen.queryByTestId('browser-find')).toBeNull()
     expect(browserFindOf('t1')).toMatchObject({ open: false, query: 'abc', active: 0, total: 0 })
@@ -195,7 +180,6 @@ describe('查找行四态', () => {
   })
 })
 
-// ── 网页权限卡 ───────────────────────────────────────────────────────────
 
 function ask(over: Record<string, unknown> = {}) {
   onBrowserFact({
@@ -235,7 +219,6 @@ describe('网页权限卡', () => {
     await settle()
     await act(async () => { ask() })
     await act(async () => { fireEvent.click(screen.getByTestId('browser-permission-allow')) })
-    // 点完卡还在 —— 等后端认下来。
     expect(screen.getByTestId('browser-permission-card')).toBeTruthy()
     await act(async () => {
       onBrowserFact({
@@ -254,7 +237,6 @@ describe('网页权限卡', () => {
     await act(async () => {
       ask()
       ask({ requestId: 'p2', permission: 'notifications' })
-      // 同一个 requestId 再来一遍不进第二次(SSE 是广播)。
       ask()
     })
     expect(browserNoticesOf('t1').asks.map((row) => row.requestId)).toEqual(['p1', 'p2'])
@@ -273,7 +255,6 @@ describe('网页权限卡', () => {
   })
 })
 
-// ── 下载行 ───────────────────────────────────────────────────────────────
 
 function download(state: 'started' | 'done' | 'failed', over: Record<string, unknown> = {}) {
   onBrowserFact({
@@ -356,7 +337,6 @@ describe('下载行三态', () => {
     await act(async () => {
       onBrowserFact({ ref: 'browser:t1', event: 'closed', payload: { id: 't1' } })
     })
-    // `closed` 也标脏那张 tab 表 —— 等那一发后台补拉落定,免得它在 act 外面改状态。
     await settle()
     expect(browserNoticesOf('t1')).toEqual({ asks: [], downloads: [] })
     expect(browserFindOf('t1').open).toBe(false)

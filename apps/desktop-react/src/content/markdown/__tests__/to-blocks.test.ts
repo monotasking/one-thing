@@ -4,12 +4,6 @@ import { routeFence, isFigureLang } from '../fence'
 import type { BlockModel } from '../../model/blocks'
 import { inlineText } from '../../model/inline'
 
-/**
- * 翻译表的单测 —— **逐节点**,外加那条「表外一律 source-fallback」的总纪律。
- *
- * 全是纯函数,jsdom 都不用起:mdast 进,块出。这正是把解析摆在 `markdown/` 而不是
- * 摆在组件里换来的东西。
- */
 
 const blocks = (text: string): BlockModel[] => parseMarkdown(text).map((entry) => entry.block)
 const one = (text: string): BlockModel => blocks(text)[0]
@@ -88,7 +82,6 @@ describe('翻译表:mdast → BlockModel', () => {
         { blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: 'b' }] }], checked: null },
       ],
     })
-    // 子列表的有序性属于它自己,不会被父列表吞掉
     expect(one('- a\n  1. a1\n- b')).toMatchObject({
       items: [
         { blocks: [{ kind: 'paragraph' }, { kind: 'list', ordered: true }] },
@@ -108,7 +101,6 @@ describe('翻译表:mdast → BlockModel', () => {
       kind: 'paragraph',
       inline: [{ type: 'text', text: '尾部段落' }],
     })
-    // 子项仍然只在那个子列表里,不是父列表的同层兄弟
     expect(list.kind === 'list' && list.items).toHaveLength(2)
   })
 
@@ -151,12 +143,6 @@ describe('翻译表:mdast → BlockModel', () => {
   })
 })
 
-/**
- * 项内嵌块(08-31 真机报障:``` ```lua ``` 原样可见)。
- *
- * 病根是项内只装行内,非段落子块只好取源码原文当字面文字。这一组钉的是那条修法:
- * 项内逐子块走**同一张翻译表**,和引用块是同一个答案。
- */
 describe('列表项里嵌块 —— 注册表复用,不再拍平成字面文本', () => {
   const itemsOf = (text: string): BlockModel[][] => {
     const list = one(text)
@@ -212,18 +198,10 @@ describe('分隔线 → divider 块(08-31 真机报障后进表:一条横线不�
     ])
   })
 
-  /*
-   * 紧贴上一段的 `---` **不是**分隔线,是 setext 二级标题的下划线 —— CommonMark
-   * 如此规定,不是本仓的选择,也不是 bug。08-31 走查怀疑过这一条是「横线不出来」的
-   * 真因,逐形取证后排除:真因是流式切点(见 incremental.test.ts 的病历)与 `<hr>`
-   * 在 flex 列里被 UA 的 `margin-inline: auto` 压成零宽(见 divider.test.tsx)。
-   * 这一形钉在这里,是为了下次再有人怀疑它时,答案已经写好了。
-   */
   it('紧贴上一段的 `---` 是 setext 标题下划线,不是分隔线(markdown 语义,非 bug)', () => {
     expect(blocks('一段话\n---\n另一段话\n').map((block) =>
       block.kind === 'heading' ? `heading${block.level}` : block.kind,
     )).toEqual(['heading2', 'paragraph'])
-    // `***` 没有 setext 语义,所以同一个位置它仍是分隔线 —— 两者的差别在语法,不在这里。
     expect(blocks('一段话\n***\n另一段话\n').map((block) => block.kind)).toEqual([
       'paragraph',
       'divider',
@@ -239,7 +217,6 @@ describe('表外节点一律 source-fallback —— 原文永远可见', () => {
   ])('%s', (_name, source) => {
     const block = one(source)
     expect(block.kind).toBe('source-fallback')
-    // reason 是机器口径的一个词(`md:<节点类型>`),不是界面文案。
     expect(block.kind === 'source-fallback' && block.reason.startsWith('md:')).toBe(true)
     expect(block.kind === 'source-fallback' && block.source).toContain(source.slice(0, 3))
   })
@@ -263,7 +240,6 @@ describe('围栏路由:语言即路由', () => {
     expect(one('```diff\n+a\n-b\n```')).toEqual({
       kind: 'diff',
       source: '+a\n-b',
-      // 没有 @@ 头的碎片:一个隐式 hunk,起始行号缺席(编不出来就不编)。
       hunks: [{ lines: [{ kind: 'add', text: 'a' }, { kind: 'del', text: 'b' }] }],
       stat: { add: 1, del: 1 },
     })
@@ -290,13 +266,6 @@ describe('围栏路由:语言即路由', () => {
   })
 })
 
-/**
- * 图(正本 `apps/desktop-react/docs/markdown-image-2026-09.md` §1)。
- *
- * 这一组守的是**那一处提升判据**:mdast 里 image 永远是行内节点,「独占一段的图是
- * 物件、夹在字里的图是行内词」只有 `translateParagraph` 一个落点。多一处判就会分叉
- * 成两种真相 —— 与 `closed` 只从源文本看是同一条纪律。
- */
 describe('图:独占一段提升成块,其余留在段落里', () => {
   it('独占一段 → image 块,三格原样(alt / title / 地址一个字节不改)', () => {
     expect(one('![一张图](a.png "题")')).toEqual({
@@ -317,8 +286,6 @@ describe('图:独占一段提升成块,其余留在段落里', () => {
   })
 
   it('图前后只有空白也照样是块(空白不算「这一段还有别的东西」)', () => {
-    // 行首行尾的空格由 CommonMark 自己吃掉,**真能造出空白文字节点**的是字符引用:
-    // mdast 上是 [text ' ', image, text ' '] —— 这一条量的就是那处过滤。
     expect(one('&#32;![a](x.png)&#32;')).toMatchObject({ kind: 'image' })
     expect(one('  ![a](x.png)  ')).toMatchObject({ kind: 'image' })
   })
@@ -358,10 +325,6 @@ describe('图:独占一段提升成块,其余留在段落里', () => {
   })
 })
 
-/**
- * **链接指向一张图**(2026-11-27):`[系统架构图](assets/x.png)` 与 `![](x.png)`
- * 同一条归宿 —— 直接画图,不是一枚点开才有图的链接。判据只看扩展名。
- */
 describe('链接指向一张图:直接画成图', () => {
   it('独占一段 → image 块,链接文字进 alt', () => {
     expect(one('[系统架构图](assets/diagrams/system-architecture.png)')).toEqual({
@@ -395,13 +358,6 @@ describe('链接指向一张图:直接画成图', () => {
   })
 })
 
-/**
- * Obsidian 嵌入 `![[x.png]]`(2026-11-26)。
- *
- * 它从 **mdast 的一段文字**变成图:micromark 不认这条语法,切开那一步在 `to-inline`,
- * 提升那一步仍在 `translateParagraph`(与 `![](…)` 同一处判据)。三条:独占一段
- * 成块、夹在字里是行内图、认不出的原文可见。
- */
 describe('Obsidian 嵌入:独占一段提升成块', () => {
   it('独占一段 → image 块,ref 是**名字**不是地址', () => {
     expect(one('![[attachments/执行.png]]')).toEqual({
@@ -442,14 +398,6 @@ describe('Obsidian 嵌入:独占一段提升成块', () => {
   })
 })
 
-/**
- * frontmatter → properties 块(2026-11-26)。
- *
- * 判据有三条,对应三件不同的事:
- *  ① 认出来的头变成**一块属性表**,顺序与类型都是 YAML 说的;
- *  ② 正文块的偏移带上切点 —— 身份号按偏移派生,偏移错了流式与冷载会对不上;
- *  ③ 认不出 / 读不懂时不许吞:未闭合交回 CommonMark,YAML 坏了落 source-fallback。
- */
 describe('frontmatter:文档头 → properties 块', () => {
   const doc = '---\ntitle: 标题\ndraft: true\ncount: 3\ntags:\n  - a\n  - b\n---\n\n正文'
 

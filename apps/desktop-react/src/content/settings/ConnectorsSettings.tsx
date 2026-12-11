@@ -36,33 +36,6 @@ import type { MCPTransportType } from '@shared/mcp/types'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 import { AlertDialog } from '../../ui/AlertDialog'
 
-/**
- * 设置页「连接器」(MCP 服务器)(2026-10-09,用户令「设置也增加 mcp(连接器)配置」)。
- *
- * 一页三件:一列连接器(每行:状态点 + 名字 + 一句摘要 + 开关 + 编辑 / 删除)、一颗「添加」、
- * 新建 / 编辑共用的一张表单对话框。装在本机的已知服务(Codex 电脑操控)由后端自动填进来,
- * 这一页不认识它 —— 它长得与别的行一样。
- *
- * ── 生命周期 ──────────────────────────────────────────────────────────────
- * 挂载 → `connectorsQuery.ensure()`(缓存有就不重拉);有一行还在「连接中」就每 2 秒补拉一次,
- * 全部落定即停;卸载清掉计时器,缓存留着(回来不闪)。对话框打开时起草稿、关闭即丢。
- * 换宿主(设置页只有 form 一种落点)不另算。
- *
- * ── UI 生命状态 ───────────────────────────────────────────────────────────
- * initial(没数据):只画「正在读取」,「添加」禁灰;ready-empty:一句「还没有连接器」+ 添加;
- * ready:列表;error:列表留着(律②)+ 一行 alert + 重试;超量(几十行):纵向长表,不折叠,
- * 添加钮在表尾随表走。
- *
- * ── 交互状态(每行) ───────────────────────────────────────────────────────
- * 开关:乐观翻、按行 pending(`useAsyncPending` 逐格,律③);重连 / 登录 / 登出:AsyncButton 自带
- * pending;删除:确认对话框 → 乐观摘行;编辑:对话框带着原行,私密格留空 = 保持原样。
- * 失败:行底下一行 alert 带后端原话;保存失败留在对话框里不关。
- *
- * ── 新旧两套后端(S4-c)────────────────────────────────────────────────────
- * 页面不认识哪一套:差别全由数据自述(接缝 `data/mcp-connectors-backend.ts`)。行上带 `ask` 才画「调用前先问我」那只
- * 开关(新后端);行上带 `oauth` 才画登录 / 登出(旧后端);对话框的连接方式选项读 `transports`;节标旁「?」里那句说明与删除确认
- * 那一句按这一套有没有「本机已知服务自动填」「登录凭证」二选一。
- */
 export function ConnectorsSettings() {
   const t = useT()
   const backend = connectorsBackend()
@@ -271,16 +244,11 @@ function FieldInput(props: ComponentProps<typeof Input>) {
   return <Input {...field} {...props} />
 }
 
-/**
- * 新建 / 编辑共用的表单。草稿是**本地**的:对话框开着就是一份正在写的东西,关掉即丢,
- * 保存成功才落到后端(与浏览器身份那一格「失焦才存」同一个判据:打字中不是决定)。
- */
 function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onClose: () => void }) {
   const t = useT()
   const transports = connectorsBackend().transports
   const [form, setForm] = useState<ConnectorDraft | null>(draft)
   const saving = useMutation(saveConnectorMutation)
-  // 每次打开都从传进来的那份起草;同一份引用打开两次不会重置正在写的内容。
   useEffect(() => { setForm(draft) }, [draft])
 
   const open = draft !== null
@@ -292,7 +260,6 @@ function ConnectorDialog({ draft, onClose }: { draft: ConnectorDraft | null; onC
   const submit = async () => {
     if (!current || invalid) return
     const ok = await saveConnectorMutation.run(current)
-    // `run` 不抛:失败时 `undefined`;成功时 `void` 也是 undefined —— 以 error 判。
     if (ok === undefined && saveConnectorMutation.get().error) return
     onClose()
   }

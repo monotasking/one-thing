@@ -18,20 +18,7 @@ import type { ProjectedToolCall, SegmentModel } from '../../model/segments'
 import { chatSources } from '../../../data/chat-source'
 import { useStageStore } from '../../../stage/store'
 
-/**
- * **DOM 逐节点相同**(正本 §20.5):六型各经 `SegmentView` 渲一次,与直接渲那个既有组件
- * 比一次整棵 `innerHTML`。
- *
- * 「直接渲」那一侧就是 P3 之前 `SegmentView` 的 `switch` 里那一支**原样抄过来**(props
- * 一格一格照旧递)—— 所以这组用例证的正是「适配函数把 props 翻过去之后,屏幕上一个节点
- * 都没多、一个属性都没变」。适配层若插了一层包裹、漏递一格、递错一格(例如思考段递了
- * `live` 而不是 `thinking`),这里当场红。
- *
- * 比之前把 `useId` 的产物按出现序换成占位:两次独立渲染拿到的是同一个全局计数器的两段,
- * 值不同是 React 的事,不是这一单的变化;**出现的位置与次数**仍然逐字比。
- */
 
-// shiki 是异步的,而这里比的是素文本先行那一帧 —— 与 tool-card 测同一条。
 vi.mock('../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve(undefined),
   highlight: () => undefined,
@@ -47,7 +34,6 @@ beforeEach(() => {
   chatSources.resetAll()
 })
 
-/** 把 React 生成的 id(19.2 起是 `_r_3_`,更早是 `«r3»` / `:r3:`)按出现序换成 `#id0`、`#id1`… */
 function normalizeIds(html: string): string {
   const seen = new Map<string, string>()
   return html.replace(/_r_[0-9a-z]+_|«[^»]+»|:r[0-9a-z]+:/g, (token) => {
@@ -62,7 +48,6 @@ function normalizeIds(html: string): string {
 
 async function html(element: ReactElement): Promise<{ html: string; roots: number }> {
   const { container, unmount } = render(element)
-  // 刷掉挂载后那一拍的 effect(几何上报、懒加载的首帧),两侧同样刷,比的是落定后的 DOM。
   await act(async () => undefined)
   const out = { html: normalizeIds(container.innerHTML), roots: container.childNodes.length }
   unmount()

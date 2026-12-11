@@ -3,10 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { create } from 'zustand'
 import { registerSessionAside, SessionAsideFrame, SessionAsideToggles } from '../session-asides'
 
-/**
- * 会话叶旁边那张登记表(S4-b 笔 5b):这一程一样都没有时外框原样交回聊天区(旧后端下 DOM 逐字不变);有就顶上一条、
- * 右边一列;「这条会话要不要它」变了只添删那一样,聊天区不重挂。
- */
 
 const offs: Array<() => void> = []
 afterEach(() => {

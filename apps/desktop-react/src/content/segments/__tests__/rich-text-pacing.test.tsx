@@ -6,14 +6,6 @@ import type { SegmentModel } from '../../model/segments'
 import { SegmentView } from '../../SegmentView'
 import { markdownToFrame } from '../../assemble/markdown'
 
-/**
- * **流式正文的节奏缓冲接在渲染层**(2026-11-28,正本 `docs/streaming-text-2026-11.md`)。
- *
- * 单元账(多少字、多久)在 `content/text/__tests__/pace-buffer.test.ts`;这里验接线:
- *  ① 文本长大了,屏幕**不是**当场换全文 —— 缓冲器先放一个前缀;
- *  ② 排空之后前缀等于全文;
- *  ③ 落定那一帧换成解析好的块,`<p>` 还是同一个 DOM 节点(不重挂),词 span 全撤。
- */
 
 const ctx: BlockCtx = { messageId: 'm', streaming: true }
 const KEY = 'm:0:rich-text'
@@ -55,11 +47,9 @@ describe('缓冲接到渲染层', () => {
     const { container, rerender } = render(
       <SegmentView segment={liveModel('')} segmentKey={KEY} ctx={ctx} />,
     )
-    // 空文本不成段,屏幕上什么都没有。
     expect(container.textContent).toBe('')
 
     rerender(<SegmentView segment={liveModel(TEXT)} segmentKey={KEY} ctx={ctx} />)
-    // 到达当拍不放字 —— 屏幕上是空的一个前缀。
     expect(container.textContent).toBe('')
 
     advance(120)
@@ -94,7 +84,6 @@ describe('缓冲接到渲染层', () => {
       <SegmentView segment={liveModel('')} segmentKey={KEY} ctx={ctx} />,
     )
     rerender(<SegmentView segment={liveModel(TEXT)} segmentKey={KEY} ctx={ctx} />)
-    // 一个字都没扣:同一个渲染帧里就是全文。
     expect(container.textContent).toBe(TEXT)
     expect(container.querySelectorAll('span')).toHaveLength(0)
   })
@@ -107,14 +96,11 @@ describe('缓冲接到渲染层', () => {
     advance(5000)
     const paragraph = container.querySelector('p')
     expect(paragraph).not.toBeNull()
-    // 流式期文字节点被包成词 span(淡入的单位)。
     expect(container.querySelectorAll('span').length).toBeGreaterThan(1)
 
     rerender(<SegmentView segment={settledModel(TEXT)} segmentKey={KEY} ctx={ctx} />)
     expect(container.textContent).toBe(TEXT)
-    // 同一个 <p> —— 落定不重挂(收尾那一帧不该把已经画好的字抖一下)。
     expect(container.querySelector('p')).toBe(paragraph)
-    // 不淡入了,不再有词 span。
     expect(container.querySelectorAll('span')).toHaveLength(0)
   })
 })

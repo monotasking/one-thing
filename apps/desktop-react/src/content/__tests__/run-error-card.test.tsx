@@ -6,14 +6,6 @@ import { chatSources } from '../../data/chat-source'
 import { useExposeStore } from '../../expose/store'
 import { useStageStore } from '../../stage/store'
 
-/**
- * **出错收场的那一轮要上屏**(2026-09-24,ACP「发了没反应」报障)。
- *
- * 账本上 `run/end outcome:error` 带着后端那句原话,投影把它落成 assistant 消息的
- * `errorDetails`;而错误卡那一格从前只认 `role === 'error'`,于是 provider 在第一个
- * 字之前就抛错的那一轮(ACP agent 找不到 / 适配器没装 / 鉴权失败)在屏幕上是一条
- * 空白消息。这里用真机那本账的形状(`0d822b25…` 前 12 行)钉:那句话要原样出现。
- */
 
 const T0 = 1_700_000_000_000
 const SESSION = 'run-error-card'

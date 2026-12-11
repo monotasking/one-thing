@@ -7,10 +7,6 @@ import { configureMemoryPort, memoryReportQuery } from '../../data/memory-source
 import { useStageStore } from '../../stage/store'
 import type { MemoryReportResponse } from '@shared/ipc/memory'
 
-/**
- * 内存面板:分别测试数据处理函数;面板本身测试进程按大小排序、缓存列表、
- * 面板不可见时不请求数据、「释放缓存」调用 trim 并显示结果。
- */
 
 const MB = 1024 * 1024
 
@@ -77,7 +73,6 @@ describe('memory model', () => {
     expect(history.map(sample => sample.at)).toEqual([1000, 2000, 3000])
     const geometry = trendGeometry(history, budget, 100, 50)!
     expect(geometry.points.map(point => point.x)).toEqual([0, 50, 100])
-    // 纵轴范围始终包含两条上限线,即使数据在两线之外。
     expect(geometry.hardY).toBeGreaterThan(0)
     expect(geometry.softY).toBeLessThan(50)
     expect(geometry.yMin).toBeLessThanOrEqual(10)
@@ -115,7 +110,6 @@ describe('MemoryPanel', () => {
   it('shows processes biggest first and the cache rows', async () => {
     mount()
     const rows = await screen.findAllByTestId('memory-process-row')
-    // 分组顺序固定(核心 / 界面 / 网页 / 系统),core 进程显示为可读名称。
     expect(rows.map(row => within(row).getByTestId('memory-process-name').textContent)).toEqual(['主进程', 'onething', '哔哩哔哩', 'GPU'])
     expect(within(rows[3]).getByText('无数据')).toBeTruthy()
     expect(screen.getByTestId('memory-total').textContent).toBe('1.7GB')

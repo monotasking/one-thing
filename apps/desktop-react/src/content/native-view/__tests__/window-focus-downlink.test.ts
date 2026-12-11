@@ -4,11 +4,6 @@ import { resetWindowFocus, subscribeWindowBlur, windowFocusSource } from '../../
 import { startWindowFocusDownlink } from '../window-focus-downlink'
 import type { BrowserPort, NativeViewPush } from '../../../data/browser-port'
 
-/**
- * **桌面上「窗口失焦」由主进程推**(2026-09-15;病历在 `focus/window-focus.ts`)。
- * 反证:把 `startWindowFocusDownlink` 里那句 `installWindowFocusSource()` 挖掉 →
- * 第一条红(DOM blur 又算数了)。
- */
 function installBridge(): (message: NativeViewPush) => void {
   let handler: ((message: NativeViewPush) => void) | undefined
   const port: BrowserPort = {

@@ -20,14 +20,6 @@ import { useT } from '../../i18n'
 import type { Locale, MessageKey } from '../../i18n'
 import s from './Settings.module.css'
 
-/**
- * 设置 ·「通用」页。语言 + 工作目录占位 + 后端那几行(第④步批 2b:「退出后继续运行」开关、后端状态行与
- * 「重启后端」;批 4 加过一行「网关跟着后端运行」的说明,10-26 按文案规矩并进那只开关旁的「?」:退出后微信会不会断,
- * 正是那只开关管的事;只在看得见后端进程的客户端上画,判据 `canSeeBackendProcess()` 一处 —— 浏览器壳不画)。
- *
- * 从 `SettingsMock.tsx` 原样搬来的一节(2026-09-13 分页),**逻辑一行没改**。
- * 选项表只存 key,渲染时才翻译 —— 表是常量,文案是当下的语言,两件事分开。
- */
 const LOCALE_OPTIONS: Array<{ value: Locale; labelKey: MessageKey }> = [
   { value: 'system', labelKey: 'settings.localeSystem' },
   { value: 'zh', labelKey: 'settings.localeZh' },
@@ -61,10 +53,6 @@ export function GeneralPage() {
   )
 }
 
-/**
- * 后端那两行。状态全在 `data/backend-host-source.ts`(三张状态表见那只文件头指的施工记录),这里只读、只画。
- * 「已运行」那一格每 `BACKEND_UPTIME_TICK_MS` 重算一次,只在这两行挂着时走。
- */
 function BackendRows() {
   const t = useT()
   const state = useBackendHostState()

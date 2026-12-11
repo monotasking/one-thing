@@ -5,16 +5,6 @@ import { MarkdownCanvas } from '../../../viewer/kinds/markdown'
 import { ReferenceHost } from '../../../../references/host-context'
 import type { InlineNode } from '../../../model/inline'
 
-/**
- * **行内 markdown 链接的两条开法**(2026-11-24)。
- *
- * 这一层量的是「叫对了谁、递对了什么」;开浏览器 / 交给系统那两件各有自己的
- * 用例(`content/browser-launcher` 与 `platform/open-external`)。守四件事:
- *  ① 点一下 = http(s) 先进内置浏览器,开不出来才交给系统;
- *  ② 右键 = 两种开法都摆出来,选哪一行就只走哪一条;
- *  ③ `mailto:` 没有内置浏览器那一行;
- *  ④ 别的 scheme(尤其 `javascript:`)照旧点不动 —— 地址来自模型正文。
- */
 
 const openExternal = vi.hoisted(() => vi.fn((url: string) => { void url }))
 const openBrowser = vi.hoisted(() => vi.fn(async (url?: string) => { void url; return true }))
@@ -128,11 +118,6 @@ describe('行内链接', () => {
     fireEvent.click(screen.getByTestId('file-link-action-open'))
     expect(openFileAt).toHaveBeenCalledWith('~/notes/today.md')
 
-    /*
-     * 定位那一行落盘前先把 `~` 展成绝对路径(11-27):新后端要求客户端自己解析,
-     * 编出来的 `~/…` 发给它只会得到 PATH_NOT_ABSOLUTE。展开在 `openFileAt` /
-     * `local-file-actions` 那一层,这一层只看见结果。
-     */
     fireEvent.contextMenu(screen.getByRole('button'))
     fireEvent.click(screen.getByTestId('file-link-action-reveal'))
     await vi.waitFor(() => expect(revealPath).toHaveBeenCalledWith('/Users/me/notes/today.md'))
@@ -150,7 +135,6 @@ describe('行内链接', () => {
     await vi.waitFor(() =>
       expect(openLocalPath).toHaveBeenCalledWith('/Users/me/proj/table-code-sample.html'),
     )
-    // 它是文件,不是网页:内置浏览器 / 系统外部打开那两条都不该被叫到。
     expect(openBrowser).not.toHaveBeenCalled()
     expect(openExternal).not.toHaveBeenCalled()
   })
@@ -172,7 +156,6 @@ describe('行内链接', () => {
 
   it('javascript: 开不了,但菜单照出 —— 表里只剩复制(11-26)', async () => {
     const { container } = render(<InlineRun nodes={link('javascript:alert(1)')} />)
-    // 字照旧留在屏上;它是按钮只是因为它现在接菜单,不是因为那个 scheme 能开。
     expect(container.textContent).toContain('文')
     fireEvent.click(screen.getByRole('button'))
     expect(screen.queryByTestId('link-action-embedded')).toBeNull()
@@ -191,10 +174,6 @@ describe('行内链接', () => {
   })
 })
 
-/**
- * 相对地址(11-25):用户报的「这种格式无法打开链接」。基准是会话工作目录,由
- * `ReferenceHost` 递进来 —— 没有它时相对地址与从前一样点不动。
- */
 describe('相对地址', () => {
   it('有会话工作目录:相对地址拼成绝对路径,点开进查看器', () => {
     render(

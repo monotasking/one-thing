@@ -9,16 +9,6 @@ import type { AppSettings } from '@shared/ipc/settings'
 import type { NotesListResponse, NoteVaultDto } from '@shared/ipc/notes'
 import { t } from '../../../i18n'
 
-/**
- * 设置页「笔记」那一页(P4)。钉六件:
- *  ① 四态各说一句话,`not-installed` 那一档**库表整块不画**;
- *  ② 写路**只碰 `notes`** —— 写回去那份与读进来那份除了 `notes` 逐键相同;
- *  ③ 总开关关掉之后**行内三件全禁**(而「启用」那一颗也禁 —— 系统关了,单个库
- *     的开关没有意义;开回来走的是总开关);
- *  ④ `open: false` 的行多一行小字,而且**那一行仍然在表里**;
- *  ⑤ 「添加目录…」认一条不存在的路径 → 就地一行错话,零通知、零写盘;
- *  ⑥ 挑到一个已经是库的目录 → 另一句错话。
- */
 
 const BASE_SETTINGS: AppSettings = {
   ai: {} as AppSettings['ai'],
@@ -45,9 +35,7 @@ interface Fake extends NotesPort {
   settings: AppSettings
   list_: NotesListResponse
   saves: AppSettings[]
-  /** `files.stat` 认得出的目录。不在表里 = 不存在。 */
   dirs: Set<string>
-  /** 「打开」按下去的实参(P5)。**「一条都没发」全靠数它。** */
   opened: Array<{ vaultId: string; path?: string }>
   openResult: { ok: boolean; reason?: string }
 }
@@ -95,22 +83,17 @@ afterEach(() => {
 
 beforeEach(() => {
   resetNotesSourceForTest()
-  // 「添加目录…」先问系统对话框;这里钉的是没有对话框时退到的那扇路径输入窗。
   configureDialogPort({ showOpen: async () => ({ canceled: true, filePaths: [], unavailable: true }) })
 })
 
-/** 画出来,并等第一发取数落定。 */
 async function mount(port: NotesPort): Promise<void> {
   configureNotesPort(port)
-  // 第一发取数在挂载的 effect 里,落定时会推一次屏 —— 包进 act 才不会在别的
-  // 用例里冒出「update was not wrapped in act」。
   await act(async () => {
     render(<NotesSettings />)
   })
   await waitFor(() => expect(screen.queryByTestId('notes-obsidian-state')).not.toBeNull())
 }
 
-// ── ① 四态 ────────────────────────────────────────────────
 
 describe('状态句', () => {
   const cases = [
@@ -141,7 +124,6 @@ describe('状态句', () => {
       vaults: [vault({ id: 'a' })],
     })))
     expect(screen.queryByTestId('notes-vaults')).toBeNull()
-    // 总开关仍然在场:那是「这台机器上不用它」这句话的落点。
     expect(screen.getByLabelText(t('notes.useObsidianVaults'))).not.toBeNull()
   })
 
@@ -152,7 +134,6 @@ describe('状态句', () => {
   })
 })
 
-// ── ② 写路只碰 notes ──────────────────────────────────────
 
 describe('写路', () => {
   it('整份写回,但**除了 notes 逐键相同**', async () => {
@@ -161,7 +142,6 @@ describe('写路', () => {
         systems: { obsidian: { state: 'running', enabled: true } },
         vaults: [vault({ id: 'a' })],
       }),
-      // 底本里带着两格别人的东西 —— 它们一个字都不许被这条写路碰。
       { ...BASE_SETTINGS, theme: 'light', general: { locale: 'en' } as unknown as AppSettings['general'] },
     )
     await mount(port)
@@ -173,7 +153,6 @@ describe('写路', () => {
 
     const written = port.saves[0]!
     expect(written.notes?.vaults).toEqual({ a: { skills: true } })
-    // 逐键对照:除了 `notes`,写回去那份与读进来那份完全一样。
     const strip = (settings: Record<string, unknown>): Record<string, unknown> =>
       Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'notes'))
     expect(strip(written as unknown as Record<string, unknown>)).toEqual(
@@ -193,7 +172,6 @@ describe('写路', () => {
   })
 })
 
-// ── ③ 关掉之后行内禁用 ────────────────────────────────────
 
 describe('禁用的传递', () => {
   it('总开关关着 → 行内三件全禁', async () => {
@@ -224,7 +202,6 @@ describe('禁用的传递', () => {
   })
 })
 
-// ── ④ open: false ────────────────────────────────────────
 
 describe('没在 Obsidian 里打开的库', () => {
   it('多一行小字,而且那一行仍然在表里', async () => {
@@ -238,10 +215,8 @@ describe('没在 Obsidian 里打开的库', () => {
   })
 })
 
-// ── ⑤⑥ 添加目录 ──────────────────────────────────────────
 
 describe('添加目录', () => {
-  /** 按下「添加目录…」并把那扇窗挑出来的路径交回去(全壳唯一那一面的替身)。 */
   async function pick(path: string): Promise<void> {
     await act(async () => {
       fireEvent.click(screen.getByTestId('notes-folder-add'))
@@ -300,7 +275,6 @@ describe('添加目录', () => {
   })
 })
 
-// ── 纯函数 ───────────────────────────────────────────────
 
 describe('isKnownVault', () => {
   it('归一到无尾斜杠再比', () => {
@@ -312,13 +286,7 @@ describe('isKnownVault', () => {
 })
 
 
-// ── ⑦ 「打开」那颗钮(P5:量出来它做不到,所以它不存在)──────
 
-/**
- * P4 留账 2 的结清:Obsidian CLI 整张动词表里**没有**「只把某个库调到前台」这件事
- * (`open path=` 真机答 `Missing required parameter: file or path`),所以这一页上
- * 没有那颗钮 —— 一颗按下去只会失败的钮比没有更坏。
- */
 describe('行内没有「打开」钮', () => {
   it('库表画得出来,但一行上没有那颗钮', async () => {
     const port = fakePort(emptyList({
@@ -328,7 +296,6 @@ describe('行内没有「打开」钮', () => {
     await mount(port)
     expect(screen.getByTestId('notes-vault-v1')).toBeTruthy()
     expect(screen.queryByText('打开')).toBeNull()
-    // 这一页一次 `openInApp` 都不发。
     expect(port.opened).toEqual([])
   })
 })

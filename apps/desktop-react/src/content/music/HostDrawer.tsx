@@ -22,48 +22,13 @@ import { AT_BOTTOM_EPS } from '../follow'
 import { deriveHostStatus, hostStatusText } from './host-status'
 import s from './HostDrawer.module.css'
 
-/**
- * **主持人抽屉**(主持人抽屉 H2,2026-09-27;正本 `docs/music-panel-2026-09.md` §16)。
- *
- * 点黑豆拉开它:他的记录流、他此刻在干嘛、和跟他说话的输入框。工作台一格都不开 —— 黑豆的会话只
- * 属于音乐页(§15 / §16.1)。骨架是 `ui/Drawer`(与播放列表同一副,同一时刻只开一只,父级管)。
- *
- * 从上到下三段,**每一段任何状态下高度固定**(§10 行高律):
- *  1. 檐 —— 小头像 + 名字 + 状态牌(`host-status.ts`,与唱机里黑豆头顶那块同一句)+ ✕;
- *  2. 记录流 —— 后端翻好的人话行(翻译住后端,壳不认识 ncm-cli),四种:你说的 / 叫他干活的 /
- *     他说的 / 找歌卡;最新在底,贴底跟随(离底了不跟);抽屉底下升起那一档也定高(`fill`);
- *  3. 输入框 —— 面板那一份 `talk`(受控,开着时 `tell`、关着时 = 开台意图),错话那一行没错话时
- *     也占着。
- *
- * ── 三张状态表(§16.4)──────────────────────────────────────────────────
- * ① 生命周期:随开随挂、关即卸;挂上那一刻 `useMusicHostLog` 问一次记录流(手上有旧的也重问,
- *    旧行留在屏上),`hostSessionId` 换了再标脏;面板换宿主抽屉跟着面板走;开时焦点进输入框
- *    (`restingTarget`),关时焦点结构性地回到黑豆那颗钮(树的 `returnTo`,这里没有一句 focus)。
- * ② UI 生命状态:
- *    | 态 | 檐 | 记录流 | 输入框 |
- *    | 没接入 / 没登录 | 睡着 | 一句「先在「账号」里接入网易云」+ 去账号 | 停用 |
- *    | 关台、没聊过 | 睡着 | 「还没聊过。…」 | 占位「想听什么?」 |
- *    | 关台、聊过 | 睡着 | 旧记录照摆 | 同上 |
- *    | 开台、在干活 | 后端那一句 / 在挑歌 | 底部一行那一句 + 三个点,随 `doing` 变 | 占位「和黑豆说点什么」 |
- *    | 在放 | 在放 | 静止 | 同上 |
- *    | 首载 | (照算)| 骨架三行(只 `phase === 'initial'` 画)| 发送键停用直到读到 |
- *    | 读失败 | 出错了(开台时)| 一行原话 + 重试;手上有旧行照摆 | 照常 |
- *    | 超量 | — | 只摆后端交来的尾部,`truncated` 时顶上一行灰字;单行正文超 6 行折,点展开 | — |
- * ③ UI 交互状态:行只读(rest 一态;找歌卡上的歌名是纯文字,点选留账 §16.5 H3);「展开 / 收起」随
- *    `ButtonBase` + 本地皮;输入框 rest / focus / pending(发送键停用、字照打)/ error(那一行原话);
- *    ✕ / Esc / 遮罩关。
- */
 
-/** 说话那一格:面板那一份 `talk` 的受控投影(发送的分档 —— tell / 开台 —— 归面板)。 */
 export interface HostDrawerTalk {
   value: string
   onChange: (next: string) => void
   onSend: () => void
-  /** 这一发走哪一只 mutation(开台时 `tell`,关台时 `open`):发送键的 pending 读它。 */
   action: AsyncSource
-  /** 后端那句错话(不发明文案)。 */
   error?: string
-  /** 你刚说的那一句(回执,`useHostTalk().echo`);记录流里还没这一行时垫在底下。 */
   echo: string | null
 }
 
@@ -74,7 +39,6 @@ export interface HostDrawerProps {
   brief?: MusicRadioState
   nowPlaying?: MusicNowPlayingView
   talk: HostDrawerTalk
-  /** 没接入时那颗「去账号」:父级带去账号那一格(并关掉抽屉)。 */
   onGoSetup: () => void
 }
 
@@ -97,7 +61,6 @@ export function HostDrawer({ form, onClose, runtime, brief, nowPlaying, talk, on
   const host = brief?.host
   const working = radioOn && (host?.working ?? brief?.djWorking === true)
   const liveLabel = working ? (host?.doing?.label ?? t('music.host.picking')) : undefined
-  // 回执:记录流里最后一条「你说的」还不是这一句,才垫在底下(后端那一行到了就撤,不重复)。
   const lastYou = [...rows].reverse().find((row) => row.kind === 'you')
   const echo = ready && talk.echo && (lastYou?.kind !== 'you' || lastYou.text !== talk.echo) ? talk.echo : null
 
@@ -147,7 +110,7 @@ export function HostDrawer({ form, onClose, runtime, brief, nowPlaying, talk, on
               {t('music.petSend')}
             </AsyncButton>
           </form>
-          {/* 没错话时也占着这一行:底栏高度任何状态下不变。 */}
+          
           <p className={s.talkError} role="status" data-testid="music-host-talk-error">
             {talk.error ?? ''}
           </p>
@@ -215,7 +178,6 @@ export function HostDrawer({ form, onClose, runtime, brief, nowPlaying, talk, on
   )
 }
 
-/** 记录流里的一行。四种形,只读。 */
 function HostRow({ row }: { row: MusicHostLogRow }) {
   const t = useT()
   switch (row.kind) {
@@ -226,7 +188,6 @@ function HostRow({ row }: { row: MusicHostLogRow }) {
         </div>
       )
     case 'nudge':
-      // 叫他干活的机器话:正文不上屏,只有后端给的那一句短标签(§16.2)。
       return (
         <p className={s.nudge} data-kind="nudge" data-testid="music-host-row">
           {row.text}
@@ -249,7 +210,6 @@ function HostRow({ row }: { row: MusicHostLogRow }) {
           {row.songs?.length ? (
             <p className={s.songs}>
               {row.songs.map((song, i) => (
-                // 同一张卡里同名的歌可能出现两次(两个版本),键带上位置。
                 <span key={`${i}:${song}`} className={s.song}>
                   {song}
                 </span>
@@ -261,10 +221,6 @@ function HostRow({ row }: { row: MusicHostLogRow }) {
   }
 }
 
-/**
- * 一段可能很长的正文:超过 `--music-host-clamp` 行就折起来,行内一颗「展开」(§16.4 超量)。
- * 折没折由**量**说(折起来那一刻内容比盒子高),不由字数猜;RO 回调只排帧,下一帧读完再写。
- */
 function ClampText({ text, className }: { text: string; className: string }) {
   const t = useT()
   const ref = useRef<HTMLParagraphElement | null>(null)
@@ -272,7 +228,6 @@ function ClampText({ text, className }: { text: string; className: string }) {
   const [over, setOver] = useState(false)
   const measure = useCallback(() => {
     const el = ref.current
-    // 展开着的时候不量:那时盒子就是内容的高,量出来恒为「没超」,「收起」会自己消失。
     if (!el || open) return
     setOver(el.scrollHeight - el.clientHeight > AT_BOTTOM_EPS)
   }, [open])
@@ -304,11 +259,6 @@ function ClampText({ text, className }: { text: string; className: string }) {
   )
 }
 
-/**
- * 贴底跟随(与消息列表同律,判据 `content/follow.ts` 的 `AT_BOTTOM_EPS`):**更新之前**人在底上,
- * 更新之后就落到底;人离了底,内容怎么长都不动他。「在不在底」只看滚动停下的位置,没有「这一下
- * 是不是我滚的」标志位(理由在 `follow.ts` 文件头)。首次有内容时视为在底。
- */
 function useFollowBottom(ref: RefObject<HTMLElement | null>, rev: string): void {
   const atBottom = useRef(true)
   useEffect(() => {

@@ -6,14 +6,6 @@ import { configureMcpConnectorsPort, type McpConnectorsPort } from '../../../dat
 import { resetConnectorsSettings } from '../../../data/mcp-connectors-source'
 import { t } from '../../../i18n'
 
-/**
- * 设置页「连接器」。钉住五件事:
- *  ① 列表从 `mcp.getServers` 来,每行有名字、状态、开关;
- *  ② 开关是乐观的,后端走 `updateServer`,传的是整条原配置只改 `enabled`;
- *  ③ 添加:表单 → `addServer`,命令行拆成 command + args;
- *  ④ 删除要确认,确认后 `removeServer` 且行当场消失;
- *  ⑤ 读不到时一行 alert + 重试。
- */
 
 function state(config: Partial<MCPServerConfig> & { id: string }, status: MCPServerState['status'] = 'connected', error?: string): MCPServerState {
   return {

@@ -10,24 +10,10 @@ import { configureCommandsPort } from '../../data/commands-port'
 import { t } from '../../i18n'
 import { useStageStore } from '../../stage/store'
 
-/**
- * 压缩折痕六态(设计正本 `docs/compact-seam-2026-09.md` §3.1)。
- *
- * 值得进 jsdom 的是**判据**那一半:三态各说什么、k/N 出不出、缺格时那句话怎么变、
- * 摘要开不开得了、失败句是不是原样、那颗钮什么时候点不动。至于「光沿线扫」
- * 「线从左填色」—— 那是排版与动效,jsdom 不排版:填色只验那格自定义属性的值,
- * 动效由 `motion-gate`(写法)与 `gate:motion`(真机)两边管。
- *
- * **`data-state` 读的是折痕自己的词,不是压缩的词**(09-09 抽基座):
- * `content/seam/` 里不许出现「压缩」两个字,所以三态在这一侧翻译成
- * compacting → `running` / completed → `settled` / failed → `danger`。
- * 这几条断言跟着改了词,判据一个字没动 —— 屏幕上的 testid / aria / 文案全同。
- */
 
 const SESSION = 's-seam'
 const CTX: BlockCtx = { messageId: 'sys-1', streaming: false, sessionId: SESSION }
 
-/** 标记的**产地是后端那只函数** —— 手抄一份 JSON 就是抄一份对协议的理解。 */
 function marker(input: Parameters<typeof buildContextCompactContent>[0]): CompactMarker {
   const parsed = parseCompactMarker({ role: 'system', content: buildContextCompactContent(input) })
   if (!parsed) throw new Error('这份夹具不是压缩标记 —— 先修夹具')
@@ -120,7 +106,6 @@ describe('完成:那句话三种写法,缺一格就少说一句,不编', () => {
     fireEvent.click(label())
     expect(label().getAttribute('aria-expanded')).toBe('true')
     expect(body.hasAttribute('hidden')).toBe(false)
-    // markdown 真的被解析过:小标题成了一个标题块,不是一行原文。
     expect(body.querySelector('h2')?.textContent).toBe('已完成')
   })
 
@@ -210,13 +195,6 @@ describe('折痕在消息里是一个组件', () => {
   })
 })
 
-/**
- * 段 → React 那一层接上了没有。
- *
- * 上面每一条都直接渲染 `CompactSeam`,所以它们证明不了「装配管线产出的那个段真的
- * 有人画」—— `SegmentView` 的 switch 少一格是**静默**的(缺席的 case 返回 undefined,
- * 而 undefined 是合法的 ReactNode,tsc 不响)。这一条就是那格哨兵。
- */
 describe('SegmentView:compact 段有人画', () => {
   it('段进去,折痕出来', () => {
     render(

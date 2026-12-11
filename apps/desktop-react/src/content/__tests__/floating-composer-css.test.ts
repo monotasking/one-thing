@@ -2,41 +2,19 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-/**
- * **悬浮输入框那条几何链**(§5.6)。四份样式表 + 一份 token 表联手才成立,
- * 少任何一格,「正文从玻璃底下流过 + 贴底时留够气口」当场断掉 —— 而且**断得没声音**
- * (布局照旧能画,只是最后一条消息压在玻璃底下)。所以门守在源文本上。
- *
- * 与 `composer/components/composer-css.test.ts` 同一条判据:这批样式是 CSS Modules,
- * 在 vitest 里从来没有进过 jsdom 的样式表,`getComputedStyle` 恒答缺省值 ——
- * 拿它当断言,规则删掉了也照样绿。真机那一半由 `scripts/gate-chat-follow.mjs` 量。
- *
- * **先剥注释**(既有法条:读样式表源文本的门先剥注释)—— 这几份注释里写的是病历,
- * 病历里出现的正是断言要找的那些字。
- */
 function read(rel: string): string {
   return readFileSync(resolve(process.cwd(), rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-/**
- * 取一条规则的整块声明(`.sel {...}` 里那一段)。
- *
- * 选择器必须**从行首**起 —— 否则 `.composerDock` 会先命中一条把它当子串包住的
- * 规则,断言于是读到隔壁那条的声明块,红得莫名其妙。
- */
 function block(css: string, selector: string): string {
-  const at = css.indexOf(`\n${selector} {`)
-  expect(at, `样式表里找不到行首的 ${selector}`).toBeGreaterThanOrEqual(0)
-  return css.slice(at + 1, css.indexOf('}', at))
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{`).exec(css)
+  expect(match, `样式表里找不到行首的 ${selector}`).not.toBeNull()
+  const at = match!.index + (css[match!.index] === '\n' ? 1 : 0)
+  return css.slice(at, css.indexOf('}', at))
 }
 
 const shell = read('src/components/AppShell.module.css')
-/*
- * W5-c(路线 A):落位带那两条从外壳搬进了**会话叶自己的**样式表 —— 输入框是
- * `session` 那一种内容的器官,「一块内容长什么样」跟着那块内容走。让位那一条
- * 留在外壳(那是外壳的事),只是抓手从类名换成了 `[data-composer-dock]`:
- * CSS Modules 的类名跨文件会被哈希成两个不同的名字。
- */
 const leaf = read('src/content/kinds/ChatLeaf.module.css')
 const chat = read('src/content/ChatStream.module.css')
 const composer = read('src/composer/components/Composer.module.css')
@@ -49,28 +27,13 @@ describe('① 输入框浮起来,聊天区铺满', () => {
     expect(dock).toMatch(/position:\s*absolute/)
     expect(dock).toMatch(/bottom:\s*0/)
     expect(dock).toMatch(/pointer-events:\s*none/)
-    // 孩子收回事件 —— 否则输入框自己也点不动。
     expect(block(leaf, '.composerDock > *')).toMatch(/pointer-events:\s*auto/)
   })
 
-  /**
-   * 09-25 Dock 常显档**不再让位**(用户:「永久展示不再排开其他元素,只是自动展示
-   * 模式下的展示即可」)。这一条从前钉的是「让位落在 `.main` 上(平移形)」,
-   * 今天反过来:外壳里不许再有任何 `data-dock-reserve` 规则,`.main` 也不许吃
-   * 因 Dock 而起的 padding —— 输入框贴的就是会话叶自己的包含块。
-   */
   it('Dock 不让位:外壳没有 data-dock-reserve 规则,输入框不再有第二条 bottom 覆写', () => {
-    // 病历注释会提到旧名字,判的是剥掉注释之后的规则正文。
     const rules = shell.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(rules).not.toMatch(/data-dock-reserve/)
     expect(rules).not.toMatch(/--dock-reserve-/)
-    /*
-     * W5-c(路线 A)再补三句:落位带搬进了会话叶(`ChatLeaf.module.css`),外壳的样式表里
-     * 不许再有 `.composerDock` 的任何规则,也不许按 `[data-composer-dock]` 属性给它
-     * 单独让位 —— 它住在 `.main` 已经缩好的内容盒里,让位按构造继承,再写一条就是
-     * 让两遍(真机读数在 `gate:chat-follow` ②:气口里压着一条消息,差 44px)。
-     * 落位带身上那个属性仍旧要挂着:真机门按它找人(`scripts/lib/composer-dock.mjs`)。
-     */
     expect(shell).not.toMatch(/data-dock-reserve='bottom'\]\s*\[data-composer-dock\]/)
     expect(shell).not.toMatch(/\.composerDock\s*\{/)
     expect(read('src/content/kinds/session.tsx')).toMatch(/data-composer-dock/)
@@ -84,15 +47,7 @@ describe('② 气口:正文与玻璃上缘之间那 40px', () => {
 
   it('滚动容器的底部内衬 = 输入框实高 + 气口,scroll-padding 同值', () => {
     const scroll = block(chat, '.scroll')
-    /*
-     * **那一段让位 09-21(G 线 P1h)起有了名字**:`--chat-bottom-inset`,声明在
-     * `.chatArea` 上(`ChatLeaf.module.css`,与写 `--composer-h` 的那只 RO 同元素
-     * —— Dock ⑤ 那条判例)。第三个消费者(列尾那一层 overlay 的 `bottom`)进来时
-     * 抄第三份数就是「让位只写一次」的反面,所以这里判的是**它读的是那一格**,
-     * 而那一格等于什么由下面一条单独判。
-     */
     expect(scroll).toMatch(/padding-block-end:\s*var\(--chat-bottom-inset\)/)
-    // scroll-padding 不继承,必须写在滚动容器自己身上,否则跳转落点会停在玻璃底下。
     expect(scroll).toMatch(/scroll-padding-block-end:\s*var\(--chat-bottom-inset\)/)
     const leaf = read('src/content/kinds/ChatLeaf.module.css')
     expect(block(leaf, '.chatArea')).toMatch(
@@ -101,47 +56,28 @@ describe('② 气口:正文与玻璃上缘之间那 40px', () => {
   })
 
   it('内容列的底部内边距归 0 —— 气口只许加一次', () => {
-    /* P1h:横向那四格搬进 `.columnGeometry`(列与列尾那一层共用一份),
-     * 纵向留在 `.column` 自己身上 —— 底那一格照旧归 0,气口只许加一次。 */
     expect(block(chat, '.column')).toMatch(/padding-block:\s*var\(--sp-6\)\s+0/)
   })
 
   it('输入框实高不是魔法数:token 里只有一个兜底 0,真值由 ResizeObserver 写', () => {
     expect(tokens).toMatch(/--composer-h:\s*0px/)
-    // W5-c:量它的那只观察者跟着输入框搬进了会话叶(`useComposerGeometry`)。
     expect(read('src/content/kinds/session.tsx')).toMatch(
       /setProperty\(name, `\$\{Math\.round\(px\)\}px`\)/,
     )
   })
 
   it('观察者回调只读不写:两格变量在下一帧写,不在 RO 派发循环里写(09-14)', () => {
-    /*
-     * `--composer-h` 的第一个读者是消息流滚动容器的 `padding-block-end`,RO 量的是
-     * content-box,内边距一变那只容器就在**同深度**再变一次 —— 回调里直接写就是
-     * 「loop completed with undelivered notifications」,用户每打一行字弹一次。
-     * **反证**:把 `new ResizeObserver(() => coalescer.schedule())` 换回
-     * `new ResizeObserver(measure)` → 这条当场红,隔离真机 12 行字 5 次报错回来。
-     */
     const src = read('src/content/kinds/session.tsx')
     expect(src).toMatch(/new ResizeObserver\(\(\) => coalescer\.schedule\(\)\)/)
     expect(src).not.toMatch(/new ResizeObserver\(measure\)/)
     expect(src).toMatch(/coalescer\.cancel\(\)/)
   })
 
-  /*
-   * ── 09-12 报障「会把内容往上顶,有时顶有时不顶」的产地 ────────────────────
-   * 抽屉一开 `--composer-h` 就跟着变,消息流内衬跟着抬,**贴底跟随**时正文被推。
-   * 09-12 的治法是把抽屉绝对定位挪出布局;09-16 抽屉回到面板里面(正本
-   * `docs/composer-unified-drawer-2026-09-16.md`),病换个地方治:这个数不再量
-   * 整块 dock,而量「dock 底 − 静止部分顶」。这一对断言守的就是量法本身 ——
-   * 有人把它改回 `dock.getBoundingClientRect().height`,抽屉当场又被算进去。
-   */
   it('这个数只量静止部分:dock 底 − [data-composer-rest] 顶,抽屉不在里面', () => {
     const src = read('src/content/kinds/session.tsx')
     expect(src).toMatch(/write\('--composer-h', composerReserveOf\(dock\)\)/)
     expect(src).toMatch(/querySelector\('\[data-composer-rest\]'\)/)
     expect(src).toMatch(/dockRect\.bottom - rest\.getBoundingClientRect\(\)\.top/)
-    // 标记的另一头:输入框自己标出哪一截是静止的。
     expect(read('src/composer/components/Composer.tsx')).toMatch(/data-composer-rest=""/)
   })
 })
@@ -151,9 +87,7 @@ describe('③ 玻璃(拍点 ⑪ 磨砂)', () => {
     const panel = block(composer, '.panel')
     expect(panel).toMatch(/background:\s*var\(--glass\)/)
     expect(panel).toMatch(/backdrop-filter:\s*blur\(var\(--composer-blur\)\) saturate\(var\(--composer-saturate\)\)/)
-    // Safari / 旧 WebKit 只认前缀那一行,少了它那半边浏览器上玻璃是全透明的。
     expect(panel).toMatch(/-webkit-backdrop-filter:/)
-    // 边线降一档、影升到浮层那一档。
     expect(panel).toMatch(/border:\s*1px solid var\(--composer-glass-line\)/)
     expect(panel).toMatch(/box-shadow:\s*var\(--sh-2\)/)
   })

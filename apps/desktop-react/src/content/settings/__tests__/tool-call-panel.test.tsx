@@ -56,11 +56,9 @@ describe('工具调用模型设置面', () => {
     expect(screen.getByText('按扩展设置')).toBeTruthy()
     expect(screen.getByText('自动标题')).toBeTruthy()
     expect(screen.getByText('工具前审查')).toBeTruthy()
-    // 总配置的两个下拉已经显示真实值:服务商 Fake、模型 fake-1。
     expect(screen.getByText('Fake')).toBeTruthy()
     expect(screen.getByText('fake-1')).toBeTruthy()
 
-    // 默认展开是收起的:点开自动标题才出现它自己的服务商 / 模型 / 思考三格。
     fireEvent.click(screen.getByTestId('tool-call-consumer-toggle-auto-title'))
     expect(screen.getAllByText('服务商').length).toBeGreaterThan(1)
     expect(screen.getAllByText('思考').length).toBeGreaterThan(1)

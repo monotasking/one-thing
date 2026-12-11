@@ -3,13 +3,6 @@ import { resolveAssetRef } from '../resolve'
 import { allowHost, isHostAllowed, resetRemotePolicyForTest, REMOTE_ASSET_POLICY } from '../remote-policy'
 import { knownSize, rememberSize, resetAssetDimensionsForTest } from '../dimensions'
 
-/**
- * 资产层三件的单测 —— 全是纯函数,jsdom 都不用起。
- *
- * 这一组守的是**政策只有一处**:scheme 白名单、远程放行、相对路径怎么解,三件都在
- * `blocks/asset/` 里,图片组件一个字都不判。将来加 video 块时这一整组照旧成立 ——
- * 那正是「加功能不改骨架」的判据(正本 §5 的演练)。
- */
 
 const url = (u: string) => ({ kind: 'url', url: u }) as const
 
@@ -36,7 +29,6 @@ describe('scheme 分派', () => {
       src: 'file:///uploads/a%20b.png',
       path: '/uploads/a b.png',
     })
-    // 作者按 CommonMark 写成 `%20` 的,先解再编 —— 不解会编成 `%2520`,一个不存在的目录。
     expect(resolveAssetRef(url('/Users/x/91%20Attachments/a.png'), {})).toEqual({
       status: 'ready',
       src: 'file:///Users/x/91%20Attachments/a.png',
@@ -61,11 +53,8 @@ describe('scheme 分派', () => {
 
   it('media: 回「媒体库的哪个名字」—— 同步、纯,不给 src(字节要经 RPC 取,G 线 §23)', () => {
     expect(resolveAssetRef(url('media://media_1.png'), {})).toEqual({ status: 'media', fileName: 'media_1.png' })
-    // 与相对路径同一条纪律:百分号先解一次(后端按原名对资产表)。
     expect(resolveAssetRef(url('media://a%20b.png'), {})).toEqual({ status: 'media', fileName: 'a b.png' })
-    // query / hash 不是名字的一部分。
     expect(resolveAssetRef(url('media://m.png?x=1#y'), {})).toEqual({ status: 'media', fileName: 'm.png' })
-    // 不依赖文档位置:聊天里没有 baseDir 也解得开。
     expect(resolveAssetRef(url('MEDIA://m.png'), {})).toMatchObject({ status: 'media' })
   })
 
@@ -92,7 +81,6 @@ describe('相对路径:解得开的前提是知道相对谁', () => {
   it('**`%20` 先解码再拼** —— 文件系统里那个目录叫「91 Attachments」', () => {
     expect(resolveAssetRef(url('../../91%20Attachments/x.png'), { baseDir: '/v/10 Notes/a' })).toEqual({
       status: 'ready',
-      // 解码一次、`fileUrlOf` 编码一次 —— 不是 `91%2520Attachments` 那个不存在的目录。
       src: 'file:///v/91%20Attachments/x.png',
       path: '/v/91 Attachments/x.png',
     })

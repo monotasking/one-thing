@@ -1,12 +1,3 @@
-/* ── 设置「宠物」页(宠物 P5,§12.4)──────────────────────────────────────
- *
- * 一页两节。卡片是一组单选:角落尺寸的形象(`--pet-corner-*`,与栖位 `corner` 同一格)+
- * 名字 + 一句人设。三档、试听都是库件,这里只排版。
- *
- * 首载占位:卡片区与三档那一行**先占住高度、不画内容**(§12.5 第一行)—— 读数回来时页面
- * 不跳,也不画骨架。
- * ────────────────────────────────────────────────────────────────────────── */
-
 .intro {
   margin: 0;
   font-size: var(--fs-label);
@@ -32,8 +23,6 @@
   gap: var(--sp-1);
   min-width: 0;
 }
-
-/* 一张卡。选中态与导航行同一族底色(hover / sel / sel-hover),外加一道染色边。 */
 .tile {
   display: flex;
   align-items: center;
@@ -42,8 +31,6 @@
   padding: var(--sp-3);
   border: 1px solid var(--line-1);
   border-radius: var(--r-2);
-  /* 设置页里的卡一律「卡片面 + 一圈线」,与模型服务页的卡同形(09-25:从前铺 surface-1,
-   * 同一扇设置窗里宠物卡是灰卡、服务商卡是白卡)。 */
   background: var(--surface-2);
   text-align: left;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
@@ -56,7 +43,6 @@
 .tileOn,
 .tileOn:hover {
   background: var(--st-sel);
-  /* 染色,不是焦点环(选中的那一张;与有没有焦点无关)。 */
   border-color: var(--accent-ring);
 }
 

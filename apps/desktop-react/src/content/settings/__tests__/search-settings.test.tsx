@@ -25,18 +25,6 @@ import { t } from '../../../i18n'
 import { zh } from '../../../i18n/zh'
 import { en } from '../../../i18n/en'
 
-/**
- * 设置页「搜索 → 按含义找」那一节。
- *
- * 钉住五件事:
- *  ① **投影**:整份设置 → 两格,`search` 那一段整个缺席(老 store)也答得出;
- *  ② **八个态各有各的判据**,而且每个态在 zh / en 两本字典里都有一句话;
- *  ③ **翻开关那一下不闪「没跑起来」** —— 写路的乐观补丁把 `vector` 抹成「不知道」,
- *     所以中间那一段屏幕上写的是「正在启动」;
- *  ④ 写回时 **`modelId` 跟着一起交**(只交一格会被归一那一层补成缺省,把用户手改过
- *     的那一份抹掉);
- *  ⑤ 装不上扩展(`vectorExtension === 'missing'`)时开关**禁着而不是藏起来**。
- */
 
 const BASE: AppSettings = {
   ai: {} as AppSettings['ai'],
@@ -49,7 +37,6 @@ const BASE: AppSettings = {
 interface Fake extends SearchSettingsPort {
   settings: AppSettings
   saves: AppSettings[]
-  /** 模型那三颗钮各按过几次(写路证据;回执由 `model` 那一格给)。 */
   modelCalls: string[]
   model?: NonNullable<SearchStatusResponse['model']>
 }
@@ -73,7 +60,6 @@ function fakePort(settings: AppSettings): Fake {
     downloadModel: answer('download'),
     cancelModelDownload: answer('cancel'),
     removeModel: answer('remove'),
-    // 「占用空间」是隔壁那一节的读路(2026-09-18);这一节不画它,替身给一份就够。
     storage: async () => ({
       lexicalBytes: 0,
       walBytes: 0,
@@ -85,7 +71,6 @@ function fakePort(settings: AppSettings): Fake {
   return fake
 }
 
-/** 索引状态那一口的替身。默认「扩展装得上、向量路关着」= 出厂档。 */
 function stubStatus(status: Partial<SearchStatusResponse>): void {
   configureSearchPort({
     ready: async () => undefined,
@@ -109,7 +94,6 @@ const reset = (): void => {
   downloadSemanticModelMutation.reset()
   cancelSemanticModelMutation.reset()
   removeSemanticModelMutation.reset()
-  // 索引状态那一格的产地在检索面 —— 归零走它自己那一口,不写第二套。
   resetSearchCatalog()
 }
 
@@ -158,10 +142,6 @@ describe('八个态(纯函数)', () => {
     expect(semanticPhaseOf(on, status({ vector: 'off', vectorError: '死因' }))).toBe('failed')
   })
 
-  /**
-   * 09-17 报障:后端 `'downloading'` 是 `VectorWriter` 的初始态名,今天的意思是
-   * 「正在把模型装进内存」。照字面画就是屏上同时写着「已下载」与「正在下载模型…」。
-   */
   it('`vector === downloading` 并进 starting —— 下载二字只属于模型行', () => {
     expect(semanticPhaseOf(on, status({ vector: 'downloading' }))).toBe('starting')
   })
@@ -170,18 +150,12 @@ describe('八个态(纯函数)', () => {
     expect(semanticPhaseOf(on, status({}))).toBe('starting')
   })
 
-  /**
-   * `off` 而**说不出死因** = 答话的还是上一条 Worker(它压根没装向量写路)。真的
-   * 失败一定带死因(`VectorWriter.markOff` 每条路都 `failure ??= …`),所以这一帧
-   * 画「没跑起来」是拿换 Worker 的中途当结论。
-   */
   it('开着 + off 但没有死因 = starting;有死因才是 failed', () => {
     expect(semanticPhaseOf(on, status({ vector: 'off' }))).toBe('starting')
     expect(semanticPhaseOf(on, status({ vector: 'off', vectorError: '' }))).toBe('starting')
     expect(semanticPhaseOf(on, status({ vector: 'off', vectorError: 'fetch failed' }))).toBe('failed')
   })
 
-  /** 模型没到位时**两种开关位置说同一句话** —— 下一步动作是同一个:去按那颗「下载」。 */
   it('模型不是 ready 也不是「管不了」= needsModel,开关开着也一样', () => {
     const notReady = ['absent', 'downloading', 'failed'] as const
     for (const state of notReady) {
@@ -189,22 +163,15 @@ describe('八个态(纯函数)', () => {
       expect(semanticPhaseOf(off, s), state).toBe('needsModel')
       expect(semanticPhaseOf(on, s), state).toBe('needsModel')
     }
-    // 「管不了模型」的宿主(`model` 缺席)不拦路。
     expect(semanticPhaseOf(off, status({ vector: 'off' }))).toBe('disabled')
   })
 
   it('轮询三档:下模型 1s / 会动的 5s / 什么都不会动的不问', () => {
     const idle: SemanticPhase[] = ['disabled', 'unsupported', 'needsModel']
     for (const phase of idle) expect(semanticStatusPollMs(phase, 'absent')).toBeUndefined()
-    /*
-     * **模型那一格「不知道」时要问**(2026-09-17 认领):缺席有两种意思,其中一种
-     * (后端正在试装盘上那堆没清单的文件)几秒后就会变。少了这一句,「开关关着 +
-     * 正在认领」会永远停在「检查中…」。
-     */
     for (const phase of idle) expect(semanticStatusPollMs(phase, 'unknown')).toBe(5000)
     const moving: SemanticPhase[] = ['unknown', 'starting', 'embedding', 'ready', 'failed']
     for (const phase of moving) expect(semanticStatusPollMs(phase, 'ready')).toBe(5000)
-    // 正在下模型 = 有一条会走的进度条,**哪一个 phase 都问得更勤**(1s)。
     for (const phase of [...idle, ...moving]) {
       expect(semanticStatusPollMs(phase, 'downloading')).toBe(1000)
     }
@@ -220,26 +187,14 @@ describe('八个态(纯函数)', () => {
       expect(zh[message!.key], `zh 缺 ${message!.key}`).toBeTruthy()
       expect(en[message!.key], `en 缺 ${message!.key}`).toBeTruthy()
     }
-    // 关着的开关本身就是那句「未启用」,底下再写一行是凑字(09-17)。
     expect(statusMessage('disabled', 'ready', undefined)).toBeUndefined()
-    // 首载那一帧模型行也写着「检查中…」—— 同一句不印两遍(09-17)。
     expect(statusMessage('unknown', 'unknown', undefined)).toBeUndefined()
     expect(statusMessage('unknown', 'ready', undefined)?.key).toBe('search.semanticStatusUnknown')
-    // 数得出来才给数(§7.3「不知道就别给」),不是画一个 0。
     expect(statusMessage('embedding', 'ready', undefined)?.vars).toBeUndefined()
     expect(statusMessage('embedding', 'ready', 0)?.vars).toBeUndefined()
     expect(statusMessage('embedding', 'ready', 7)?.vars).toEqual({ count: 7 })
   })
 
-  /**
-   * 失败态的那句原因(2026-09-17)。在这之前这一行只会写「原因在日志里」,而 Worker 的
-   * 日志真机上从来没有落过地 —— 那是一句假话。后端答得出 `vectorError` 就用上;
-   * 答不出就退回光秃秃那句(编一个原因比不说更糟)。
-   *
-   * **09-17 报障后改**:认得出的那三类**不再把原话括在屏上**(真机上那是一串
-   * `Unsupported device: "wasm"…`),原话改挂 Tooltip = `detail`;只有不认识那一类
-   * 把原话直接上屏。
-   */
   it('failed:不认识的码只说原话,连原话都没有才说光秃秃那句', () => {
     const withReason = statusMessage('failed', 'ready', undefined, 'fetch failed')
     expect(withReason?.key).toBe('search.semanticStatusFailedReason')
@@ -266,20 +221,14 @@ describe('八个态(纯函数)', () => {
       expect(zh[key], key).not.toContain('{')
       expect(en[key], key).not.toContain('{')
     }
-    // 认得出码但后端一句原话都没给 → 还是那句人话,只是没有可挂的提示。
     const bare = statusMessage('failed', 'ready', undefined, undefined, 'network')
     expect(bare?.key).toBe('search.semanticStatusFailedNetwork')
     expect(bare?.detail).toBeUndefined()
-    // 老后端不带这一格 = 不认识 = 只说原话。
     expect(statusMessage('failed', 'ready', undefined, '原话')?.key).toBe('search.semanticStatusFailedReason')
   })
 })
 
 describe('这一节(渲染)', () => {
-  /**
-   * 09-17 报障后两处改法都钉在这一条上:**关着不画状态行**(一个关着的开关本身就是
-   * 那句「未启用」),**模型 id 不上屏**(它不构成任何一个可做的决定)。
-   */
   it('出厂档:开关关着、**状态行整行不画**、模型那一行不写 id', async () => {
     configureSearchSettingsPort(fakePort(structuredClone(BASE)))
     stubStatus({ vector: 'off' })
@@ -295,7 +244,6 @@ describe('这一节(渲染)', () => {
   it('翻开开关:**写回时 modelId 跟着一起交**,而且中间那一段写的是「正在启动」不是「没跑起来」', async () => {
     const port = fakePort({
       ...structuredClone(BASE),
-      // 用户手改过 `settings.json` 的那一份 —— 一发写回不许把它抹成缺省。
       search: { semantic: { enabled: false, modelId: 'fake' } },
     })
     configureSearchSettingsPort(port)
@@ -304,7 +252,6 @@ describe('这一节(渲染)', () => {
     await waitFor(() => expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(false))
 
     act(() => void fireEvent.click(screen.getByRole('switch')))
-    // 乐观那一拍:开关翻过去了,状态行是「正在启动」——**不是**「没跑起来」。
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
     expect(screen.getByTestId('search-semantic-status').textContent)
       .toBe(t('search.semanticStatusStarting'))
@@ -318,8 +265,6 @@ describe('这一节(渲染)', () => {
     stubStatus({
       vectorExtension: 'missing',
       vector: 'off',
-      // 后端照样答得出模型那一格(`ModelDownloader` 与 vec0 装不装得上无关)——
-      // 但在一台结构上做不了语义召回的机器上请人下 113MB 是骗人。
       model: { id: DEFAULT_SEMANTIC_MODEL_ID, state: 'absent', totalBytes: 118_300_000 },
     })
     render(<SearchSettings />)
@@ -362,10 +307,6 @@ describe('这一节(渲染)', () => {
     expect(screen.getByTestId('search-semantic-status').textContent).not.toContain('fetch failed')
   })
 
-  /**
-   * 这一条就是 09-17 那张截图:后端 `vector === 'downloading'` 说的是「正在把模型装进
-   * 内存」,模型明明已经下完了。**开关那一行不许出现「下载」二字** —— 归并拆掉当场红。
-   */
   it('模型 ready + 开着 + `vector === downloading`:状态行写「正在启动…」,一个「下载」都没有', async () => {
     configureSearchSettingsPort(fakePort({
       ...structuredClone(BASE),
@@ -388,7 +329,6 @@ describe('这一节(渲染)', () => {
     })
     expect(screen.getByTestId('search-semantic-row').textContent).not.toContain('下载')
     expect(screen.getByTestId('search-semantic-status').textContent).not.toContain('下载')
-    // 模型行照旧说它自己那半句真话。
     expect(screen.getByTestId('search-semantic-model-row').textContent)
       .toContain(t('search.semanticModelReadySize', { size: '113 MB' }))
   })
@@ -400,7 +340,6 @@ describe('这一节(渲染)', () => {
     }))
     stubStatus({ vector: 'off', vectorError: '上一条 Worker 的死因', vectorErrorKind: 'runtime' })
     render(<SearchSettings />)
-    // 关着 = 状态行整行不画(09-17),所以这一等等的是开关活过来。
     await waitFor(() => expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(false))
     expect(screen.queryByTestId('search-semantic-status')).toBeNull()
 
@@ -428,8 +367,6 @@ describe('这一节(渲染)', () => {
       expect(screen.getByText(/拉不到/)).toBeTruthy()
     })
     expect(screen.getByRole('switch')).toBeTruthy()
-    // 设置那一格没答案 → **绝不写「未启用」**(那是在编)。这台替身的状态里没有
-    // `model`,模型行已经在写「检查中…」,所以状态行让位、整行不画(同一句不印两遍)。
     expect(screen.queryByTestId('search-semantic-status')).toBeNull()
     expect(screen.getByTestId('search-semantic-model-row').textContent)
       .toBe(`${t('search.semanticModelLabel')}${t('search.semanticModelUnknown')}`)
@@ -460,18 +397,6 @@ describe('这一节(渲染)', () => {
   })
 })
 
-/**
- * ══════════════════════════════════════════════════════════════════════════
- * 模型那一行(2026-09-17;用户裁「把开关和下载模型拆开,另外下载模型要能够知道进度」)
- * ══════════════════════════════════════════════════════════════════════════
- *
- * 钉住四件事:
- *  ① **五个态各有各的副文案与各自那一颗钮**(没有一颗钮在两个态里换文案);
- *  ② **翻开关不再触发下载**:模型没下全时开关禁着,说明行写「先下载模型」;
- *  ③ **开着的时候永远许关** —— 老用户那一形(`enabled: true` 但模型从没下过)
- *     不能被锁死;
- *  ④ 三颗钮各打各的那条写路,乐观那一拍就把屏上那一行改过去。
- */
 describe('模型那一行', () => {
   const MODEL = (extra: Partial<NonNullable<SearchStatusResponse['model']>> = {}) => ({
     id: DEFAULT_SEMANTIC_MODEL_ID,
@@ -492,7 +417,6 @@ describe('模型那一行', () => {
       expect(line.text, `${phase} 没话说`).toBeTruthy()
       expect(line.text).not.toContain('{')
     }
-    // 认得出的三类:人话上屏、原话挂 Tooltip(句子里没有 {reason})。
     for (const key of [
       'search.semanticModelFailedNetwork',
       'search.semanticModelFailedRuntime',
@@ -504,13 +428,11 @@ describe('模型那一行', () => {
     const network = modelHint(t, 'failed', MODEL({ state: 'failed', errorKind: 'network', error: 'fetch failed' }))
     expect(network.text).toBe(t('search.semanticModelFailedNetwork'))
     expect(network.detail).toBe('fetch failed')
-    // 不认识的码(老后端不带这一格)= 只说原话,中英都带 {reason}。
     const unknown = modelHint(t, 'failed', MODEL({ state: 'failed', error: '原话' }))
     expect(unknown.text).toBe(t('search.semanticModelFailedReason', { reason: '原话' }))
     expect(unknown.detail).toBeUndefined()
     expect(zh['search.semanticModelFailedReason']).toContain('{reason}')
     expect(en['search.semanticModelFailedReason']).toContain('{reason}')
-    // 连原话都没有 = 光秃秃那一句。
     expect(modelHint(t, 'failed', MODEL({ state: 'failed' })).text)
       .toBe(t('search.semanticModelFailed'))
   })
@@ -520,7 +442,6 @@ describe('模型那一行', () => {
     expect(downloadRatio(MODEL({ state: 'downloading', loadedBytes: 10 }))).toBeUndefined()
     expect(downloadRatio(MODEL({ state: 'downloading', loadedBytes: 10, totalBytes: 0 }))).toBeUndefined()
     expect(downloadRatio(MODEL({ state: 'downloading', loadedBytes: 25, totalBytes: 100 }))).toBe(0.25)
-    // 后端的读数偶尔会越过分母(最后一个文件收尾那一拍),夹住而不是画 120%。
     expect(downloadRatio(MODEL({ state: 'downloading', loadedBytes: 120, totalBytes: 100 }))).toBe(1)
   })
 
@@ -534,17 +455,11 @@ describe('模型那一行', () => {
         .toBe(t('search.semanticStatusNeedsModel'))
     })
     expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
-    // 说明句恒定一句(09-17):「该先下载」这件事状态行已经在说了。
     expect(screen.getByTestId('search-semantic-row').textContent)
       .toContain(t('search.semanticHint'))
     expect(screen.getByTestId('search-semantic-model-download')).toBeTruthy()
   })
 
-  /**
-   * 老用户那一形 + 正在下载那一形,合在一条里量的是同一条规矩:**模型行正在说这件事
-   * 的时候,开关行不许说第二遍**。从前这里写的是「没跑起来:模型文件不完整,重新
-   * 下载」—— 在一条正在走的进度条底下叫人重新下载,正是 09-17 报的那一类。
-   */
   it('开着但模型没下(老用户那一形):开关照样关得掉,状态行说「先下载模型」而不是死因', async () => {
     configureSearchSettingsPort(fakePort({
       ...structuredClone(BASE),
@@ -595,7 +510,6 @@ describe('模型那一行', () => {
     await waitFor(() => expect(screen.getByTestId('search-semantic-model-download')).toBeTruthy())
 
     act(() => void fireEvent.click(screen.getByTestId('search-semantic-model-download')))
-    // 乐观:这一拍就换成下载中那一态(取消钮 + 进度条),不等一个来回。
     expect(screen.getByTestId('search-semantic-model-cancel')).toBeTruthy()
     expect(screen.getByRole('progressbar')).toBeTruthy()
     await waitFor(() => expect(port.modelCalls).toEqual(['download']))
@@ -609,7 +523,6 @@ describe('模型那一行', () => {
     const view = render(<SearchSettings />)
     await waitFor(() => expect(screen.getByTestId('search-semantic-model-remove')).toBeTruthy())
 
-    // `formatBytes` 的进位口径:≥10 不留小数(全壳唯一把字节念成人话的地方)。
     expect(screen.getByTestId('search-semantic-model-row').textContent).toContain('113 MB')
     expect(screen.getByTestId('search-semantic-model-remove').hasAttribute('disabled')).toBe(false)
     act(() => void fireEvent.click(screen.getByTestId('search-semantic-model-remove')))

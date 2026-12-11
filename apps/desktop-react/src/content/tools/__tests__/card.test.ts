@@ -20,12 +20,6 @@ import {
   stepStartedAt,
 } from '../card'
 
-/**
- * 工具卡的**判断**那一半(§6.5 / §6.6),纯函数逐条钉。
- *
- * 为什么不在组件测里一起测:那是拿画面测判断 —— 「快步骤门」这类判据改坏了,
- * 屏幕上只是「有时候闪一下」,断言未必红。这里传的是数,答案是数。
- */
 
 const T0 = 1_700_000_000_000
 
@@ -63,14 +57,12 @@ describe('headText:由各步的名拼,不是一句计数旁白', () => {
         call('e', 'edit', { arguments: { path: '/repo/ChatStream.tsx' } }),
       ]),
     )
-    // §6.1 那句例子,逐字。
     expect(text).toBe('rg · read ×3 · edit ChatStream.tsx')
     expect(text).not.toContain('bash rg')
   })
 
   it('没自述的工具照旧回落到「工具名 + 行名」—— headLabel 缺席是常态', () => {
     const [readEntry] = entries([call('a', 'read')])
-    // 回落的前提:read 这一族一格 headLabel 都不报(报了就不叫回落了)。
     expect(readEntry.row.headLabel).toBeUndefined()
     expect(headText(entries([call('a', 'read'), call('b', 'edit')]))).toBe('read a.ts · edit b.ts')
   })
@@ -145,7 +137,6 @@ describe('isLiveStep / stepStartedAt / stepLiveAt', () => {
 
   it('活性时刻优先 liveAt;没有它就退到步的起点 —— 那是实话不是误报', () => {
     expect(stepLiveAt(call('a', 'read', { liveAt: 9, startTime: 5 }))).toBe(9)
-    // 今天的工具执行中一个字都不报,所以静默从步开始算。
     expect(stepLiveAt(call('a', 'read', { startTime: 5 }))).toBe(5)
   })
 })
@@ -158,7 +149,6 @@ describe('silentMsOf:静默从「这台开始等它」起算', () => {
   it('**冷开会话**:账本里那次两年前开了头没有结局的调用,从打开会话算起', () => {
     const stale = call('a', 'bash', { status: 'input-streaming', timestamp: T0 })
     const openedAt = T0 + 86_400_000 * 700
-    // 直接减对端两年前的钟会读出「已 6 千万秒」;下限把它按回「刚开始看」。
     expect(silentMsOf(stale, openedAt, openedAt + 3_000)).toBe(3_000)
   })
 
@@ -187,7 +177,6 @@ describe('stallLevel:判据是静默时长,不是猜测', () => {
     expect(stallSeconds(5_099)).toBe(5)
     expect(stallSeconds(5_999)).toBe(5)
     expect(stallSeconds(6_000)).toBe(6)
-    // 时钟回拨 / 未来时刻按 0 算,不显示负数。
     expect(stallSeconds(-2_000)).toBe(0)
   })
 })
@@ -248,19 +237,7 @@ describe('pickSlotStep:收起态的活槽位常驻(§6.5 第 6 条)', () => {
   })
 })
 
-/*
- * ── 活槽位只进不退(R 线 F1,病 2 的反证)────────────────────────────────────
- *
- * 真机上这条链是这样走的:第 N 步参数流了 1.2 秒,早就够格露 busy 形,槽位在它身上;
- * 转**执行**那一拍 `stepStartedAt` 从 `timestamp` 换成引擎记的 `startTime`(更晚的一个
- * 时刻),`isBusyRevealed` 从真翻回假,于是老判据回头去找上一个收场了的步 —— 槽位
- * 倒退一格,屏幕上那一行在一帧里消失又出现(实测行高 0 → 43 → 0,每换一步两回)。
- *
- * 所以这两条用例传的**就是那一拍的数**:同一组步,只把「上一次指到哪」递进去,
- * 答案必须不一样。拆掉 `floor` 那一格,第一条当场红。
- */
 describe('pickSlotIndex:活槽位只进不退(F1 病 2)', () => {
-  /** 参数流完转执行那一拍:`startTime` 是**此刻**,所以它没跨过 250ms 的门。 */
   const atHandover = () => [
     step('a', 'read', { durationMs: 30 }),
     step('b', 'bash', { status: 'executing', startTime: T0 + 1_200 }),
@@ -268,9 +245,7 @@ describe('pickSlotIndex:活槽位只进不退(F1 病 2)', () => {
 
   it('转执行那一拍不回头指上一步 —— 上一次指到第 2 步,这一拍还是第 2 步', () => {
     const steps = atHandover()
-    // 没有 floor 的老判据:门没跨过 → 退回最近收场的那一步(下标 0)。
     expect(pickSlotIndex(steps, T0 + 1_200)).toBe(0)
-    // 递进上一次的答案(参数流那 1.2 秒里槽位就在第 2 步上):不许退。
     expect(pickSlotIndex(steps, T0 + 1_200, 1)).toBe(1)
   })
 
@@ -291,7 +266,6 @@ describe('pickSlotIndex:活槽位只进不退(F1 病 2)', () => {
 })
 
 
-/* ── C2-b:执行中的过程读数 ─────────────────────────────────────────────── */
 
 describe('progressSummary:三级回落,每一级都是实话', () => {
   it('第一级:`outputTail` 的**最后一行**(工具此刻真的吐出来的那一行)', () => {

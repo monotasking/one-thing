@@ -1,25 +1,3 @@
-/*
- * 音乐面 · 整面布局 v7(2026-09-18;正本 apps/desktop-react/docs/music-panel-2026-09.md)。
- *
- * 三种落点(架子 / 浮窗 / 舞台)共用这一份,**不写任何与宿主有关的尺寸**。
- *
- * ── 形由属性说,不由容器查询说(v7 换法)────────────────────────────────
- * 两个阈值 —— 900(一栏 / 两栏)与 560(底部弹层 / 右侧抽屉)—— 住在
- * `content/music/panel-width.ts`。面自己量自己的宽,往 `.layout` 上写一格
- * `data-wide`、往抽屉上写一格 `data-form`,这里只读那两格。
- * 为什么不留 `@container`:形不只决定画什么,还决定一条**状态**规矩(「变两栏时
- * 若正停在歌词页则退回唱机」),那句话要一个 JS 认得出的布尔。两处各写一遍阈值
- * 就会漂 —— M1 的注释写着 960、查询条件也写着 960,而设计早就说 900。
- *
- * ── 三层盒:panel / scroller / layout ───────────────────────────────────
- * 抽屉与遮罩是**绝对定位在面板上**的,所以滚动不能长在 `.panel` 身上(长在那儿
- * 抽屉会跟着页面一起滚走)。`.panel` 只负责「这块地有多大、里面的东西不许探出去」,
- * 滚动归 `.scroller`,排版归 `.layout`。
- */
-/*
- * v9(09-25):面板是一根竖的 flex —— 檐 / 状态条 / 滚动区 / 播放条,只有滚动区吃余下的高、自己滚。
- * 檐与播放条不跟着分区滚走(成熟音乐 App 的通例:导航与播放器恒在)。
- */
 .panel {
   container: music / inline-size;
   position: relative;
@@ -42,14 +20,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  /* 弹性:铺满面板的高,唱片那一块吃掉余下的高(09-18)。再矮就由 .scroller 滚。 */
   min-height: 100%;
   padding: var(--sp-3);
 }
-
-/* ── 共用的字 ─────────────────────────────────────────────────────────── */
-
-/* 块名:小字、灰、字距撑开 —— 与通知中心的天分组标同一种分量。 */
 .head {
   margin: 0;
   font-size: var(--fs-micro);
@@ -58,31 +31,23 @@
   text-transform: lowercase;
   color: var(--text-3);
 }
-
-/* 一句灰色的事实。 */
 .meta {
   margin: 0;
   font-size: var(--fs-meta);
   line-height: var(--pr-lh);
   color: var(--text-3);
 }
-
-/* 空态:一行灰字,别的什么都不画。 */
 .none {
   margin: 0;
   font-size: var(--fs-meta);
   line-height: var(--pr-lh);
   color: var(--text-3);
 }
-
-/* 一句坏消息。**只换字色不换底**(状态色永不换底)。 */
 .bad {
   margin: 0;
   font-size: var(--fs-meta);
   color: var(--danger);
 }
-
-/* 输入框 + 钮那一行(开台 / 点歌):输入框吸宽;窄到放不下时钮折到下一行,不探出面板。 */
 .formRow {
   display: flex;
   flex-wrap: wrap;
@@ -94,15 +59,6 @@
   flex: 1 1 0;
   min-width: min(var(--music-input-min), 100%);
 }
-
-/* ── 唱机 ─────────────────────────────────────────────────────────────── */
-
-/*
- * 分区身子(v9)。形由分区表那一格 `layout` 说:`fill` = 唱机那一块(下面 .deck 那一套,吃满余高);
- * `page` = 一列卡片,行宽封顶、居中,由 .scroller 滚。
- * **`hidden` 要自己写回 `display: none`**:这里给了 display,类选择器会盖过 UA 那条 `[hidden]`,
- * 不写的话切走的分区照样画在屏上。
- */
 .section {
   display: flex;
   flex-direction: column;
@@ -127,8 +83,6 @@
   width: 100%;
   max-width: var(--music-page-w);
 }
-
-/* 播放条:任何分区下都在。一道细线把它与身子分开,底色与面板同一格。 */
 .playerBar {
   flex: none;
   display: grid;
@@ -137,11 +91,6 @@
   border-top: var(--bw-1) solid var(--line-1);
   background: var(--surface-2);
 }
-
-/* ── 播放列表抽屉 ─────────────────────────────────────────────────────── */
-/* 骨架(遮罩 / 两档形 / 檐 / 滚动身子)已抬进 `ui/Drawer`(主持人抽屉 H0,2026-09-27)。 */
-
-/* ── 串联单(住在抽屉里)──────────────────────────────────────────────── */
 
 .sheet {
   display: flex;
@@ -155,16 +104,6 @@
   padding: 0;
   list-style: none;
 }
-
-/*
- * 四列:把手 / 碟 / 字 / 「⋯」。把手那一列 09-18 随 `ui/list-reorder` 加进来 ——
- * 左内距同时从 `--sp-2` 收成 `--sp-1`,让把手的**图标**仍旧落在从前那行字的
- * 起笔线附近(加一列不等于把整行往右推一格);碟形色块是 09-18 §8.2 那一列。
- *
- * 「正在播放」那一行(`data-now`)是**三列**:碟 / 字 / 均衡器 —— 它没有把手也没有
- * 「⋯」(已经在放的歌,「提到下一首」「拿掉」都不是一句有意义的话),而且不接 hover 底色:
- * 一块亮起来的底在说「可以点」,这一行点不了。
- */
 .entry {
   position: relative;
   display: grid;
@@ -198,11 +137,6 @@
   min-width: 0;
   white-space: nowrap;
 }
-
-/*
- * 一行三段:歌名先让、歌手再让、「点歌」一格不让 —— 歌名再长,人也看得见这首是自己点的。
- * 歌名 flex-shrink 比歌手大,两段一起截断时歌名先省略。
- */
 .entryName {
   flex: 0 1 auto;
   min-width: 0;
@@ -220,8 +154,6 @@
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
-
-/* 「点歌」这类记号。文字读数,不是徽。 */
 .entryNote {
   flex: none;
   font-size: var(--fs-micro);
@@ -237,17 +169,10 @@
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
-
-/* 那一行按坏了的话,就留在那一行下面(§8.7「立即播放失败」)。 */
 .entryBad {
   font-size: var(--fs-micro);
   color: var(--danger);
 }
-
-/* ── §8.2 碟形色块 + 悬停即放 ──────────────────────────────────────────────
- * 三层同心:中心一个孔(纸色,看得出这是张唱片而不是一枚圆点)、一圈标签色
- * (歌名散列出来的那一对里的亮色)、外面盘面。判词在 ProgrammeSheet.tsx 的
- * `discStyle` 上:**它不是封面占位图**。 */
 .disc {
   position: relative;
   flex: none;
@@ -267,9 +192,6 @@
   width: var(--music-disc-now);
   height: var(--music-disc-now);
 }
-
-/* 三角平时藏着,行被指到 / 行里有东西被聚焦 / 它自己被聚焦时浮出来。
- * **藏的是可见性,不是存在** —— 它一直在 Tab 序里(§8.2「键盘」那一行)。 */
 .discPlay {
   position: absolute;
   inset: 0;
@@ -291,8 +213,6 @@
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
-
-/* ── §8.3 小话筒 ──────────────────────────────────────────────────────── */
 .sayMark {
   flex: none;
   display: inline-flex;
@@ -304,9 +224,6 @@
   width: var(--icon-xs);
   height: var(--icon-xs);
 }
-
-/* ── §8.1 均衡器条 + 行底那条进度 ─────────────────────────────────────────
- * 三根条,靠负延迟错开相位。**不在放的时候不动** —— 停了就不该有声浪。 */
 .eq {
   flex: none;
   display: flex;
@@ -345,9 +262,6 @@
 .eq[data-playing] i:nth-child(3) {
   animation-delay: var(--music-eq-delay-c);
 }
-
-/* 动效档「无」/ 系统偏好:停成三根**不等高**的静止条。等高会读成三个点,
- * 而它要说的是「这儿有声音」。两条规则内容一模一样(两个来源一个结论)。 */
 @media (prefers-reduced-motion: reduce) {
   .eq[data-playing] i {
     animation: none;
@@ -375,8 +289,6 @@
 :root[data-motion-tier='none'] .eq[data-playing] i:nth-child(3) {
   height: var(--music-eq-still-c);
 }
-
-/* 贴着行底边那一条。跨整行(grid 之外),所以是绝对定位。 */
 .nowBar {
   position: absolute;
   left: var(--music-now-bar-inset);
@@ -393,12 +305,6 @@
   height: 100%;
   background: var(--text-2);
 }
-
-/* ── 接入向导(2026-09-18;正本 apps/desktop-react/docs/music-panel-2026-09.md §6)──
- *
- * 它占的是唱机那一块的位置(`.deck` 里),所以这里不定位、不设高 —— 身量归那一格。
- * 一栏排版,最大宽 --music-wizard-w:表单的行长过宽反而读不动。
- */
 .wizard {
   display: grid;
   gap: var(--sp-4);
@@ -408,15 +314,11 @@
   max-width: var(--music-wizard-w);
   padding: var(--sp-4) 0;
 }
-
-/* v9:住在「账号」那一格的卡片列里时(不带自己的檐),与上面那张三步清单同宽、同一条左线。 */
 .wizard[data-bare] {
   justify-self: stretch;
   max-width: none;
   padding: 0;
 }
-
-/* 同上:每一步的那句说明已经写在上面的清单里,这里不再重复一遍。 */
 .wizard[data-bare] [data-step-hint] {
   display: none;
 }
@@ -432,8 +334,6 @@
   font-weight: 600;
   color: var(--text-1);
 }
-
-/* 三格进度记号。不是控件(aria-hidden),所以没有交互态。 */
 .wizardSteps {
   display: flex;
   gap: var(--sp-1);
@@ -453,16 +353,12 @@
 .wizardStep[data-state='done'] {
   background: var(--ok);
 }
-
-/* 一步的说明。比 .meta 深一档 —— 这几句是**要读的**,不是背景事实。 */
 .wizardHint {
   margin: 0;
   font-size: var(--fs-meta);
   line-height: var(--pr-lh);
   color: var(--text-2);
 }
-
-/* 装着这一步的内容的那一块。 */
 .wizardBox {
   display: grid;
   gap: var(--sp-3);
@@ -482,8 +378,6 @@
   justify-content: flex-end;
   gap: var(--sp-2);
 }
-
-/* 一行工具:名字 | 状态或钮,输出块与错话折到第二行占满宽。 */
 .toolLine {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -500,15 +394,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 装好了。**状态色只上字不上底**。 */
 .toolOk {
   font-size: var(--fs-meta);
   color: var(--ok);
   white-space: nowrap;
 }
-
-/* 安装输出。等宽、封顶 --music-log-lines 行、里面自己滚(跟到底由 JS 管)。 */
 .installLog {
   grid-column: 1 / -1;
   margin: 0;
@@ -529,8 +419,6 @@
 .toolLine .bad {
   grid-column: 1 / -1;
 }
-
-/* 登录那一步:码在左,话与钮在右;窄了就上下叠(码在上)。 */
 .loginWait {
   display: flex;
   flex-wrap: wrap;
@@ -545,8 +433,6 @@
   min-width: 0;
   align-content: start;
 }
-
-/* 地址的文字形态:可选、可复制,长了就断,**不截断** —— 截一半的地址是废的。 */
 .loginUrl {
   margin: 0;
   font-family: var(--font-mono);
@@ -562,8 +448,6 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
 }
-
-/* 「翻面以后」:这一面到哪首为止。是一条记号,不是一行歌。 */
 .flipLine {
   padding: var(--sp-2) var(--sp-2) var(--sp-1);
   color: var(--text-3);
@@ -572,8 +456,6 @@
   letter-spacing: var(--music-deck-flip-track);
   list-style: none;
 }
-
-/* 「放过的」:段头本身就是那颗展开钮。 */
 .historyToggle {
   display: inline-flex;
   align-items: center;

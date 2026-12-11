@@ -4,14 +4,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CodeLines, sourceCodeLines, splitLines, type CodeLine } from '../CodeLines'
 
-/**
- * 「行」渲染基础件的规格书(2026-09-13 批 ①)。
- *
- * 分两半:**行为**这一半按 DOM 验(三档行号、加删、当前行、两口 `data-*`、跳渲),
- * **三条硬规矩**那一半只能按样式源文本守 —— jsdom 不排版,`sticky` 与
- * `max-content` 在这里都是死字符串。守字面的代价是它挡不住「写了但写错了」,
- * 所以那三条同时有真机截图对照兜着(批 ① 的像素差报表)。
- */
 
 const LINES: CodeLine[] = [
   { text: 'const a = 1', oldNo: 10, newNo: 10 },
@@ -30,8 +22,6 @@ describe('三档行号', () => {
     const { pre, rows } = draw(<CodeLines lines={LINES} numbers="none" />)
     expect(pre.className).not.toContain('numSingle')
     expect(pre.className).not.toContain('numBoth')
-    // 号仍然挂在行上(它是数据),画不画由根上那个档说了算 —— 这正是同一串行
-    // 能同时喂给三个宿主的原因。
     expect(rows[0].getAttribute('data-new-no')).toBe('10')
   })
 
@@ -46,8 +36,6 @@ describe('三档行号', () => {
     expect(pre.className).toContain('numBoth')
     expect(rows[0].getAttribute('data-old-no')).toBe('10')
     expect(rows[0].getAttribute('data-new-no')).toBe('10')
-    // 新增行**没有旧行号** —— 属性整个不在,`attr()` 读出来是空串。计数器表达不了
-    // 这件事,这就是行号走数据而不走 CSS counter 的理由。
     expect(rows[1].hasAttribute('data-old-no')).toBe(false)
     expect(rows[2].hasAttribute('data-new-no')).toBe(false)
   })
@@ -69,7 +57,6 @@ describe('加删 / 当前行', () => {
   })
 
   it('当前行那一格标记位只在宿主认当前行时留 —— 没有它的宿主不许被挪两像素', () => {
-    // 递了数(哪怕 0)= 这个宿主认当前行;一个字没递 = 连位子都不留。
     expect(draw(<CodeLines lines={LINES} numbers="single" currentLine={0} />).pre.className).toContain('marksCurrent')
     expect(draw(<CodeLines lines={LINES} numbers="none" />).pre.className).not.toContain('marksCurrent')
   })
@@ -114,7 +101,6 @@ describe('宿主的两口 data-*', () => {
     )
     expect(pre.getAttribute('data-testid')).toBe('host-code')
     expect(pre.getAttribute('data-host-lines')).toBe('3')
-    // undefined = 这一格不在场,不是空字符串(查看器的 data-viewer-skip 靠它)。
     expect(pre.hasAttribute('data-host-skip')).toBe(false)
     expect(rows.map((el) => el.getAttribute('data-line'))).toEqual(['1', '2', '3'])
   })
@@ -175,7 +161,6 @@ describe('切行', () => {
 })
 
 describe('三条硬规矩(样式源文本)', () => {
-  /** 读样式表的门先剥注释 —— 病历文本里也写着这些词,会让断言自红。 */
   const css = readFileSync(
     resolve(process.cwd(), 'src/content/code/CodeLines.module.css'),
     'utf8',
@@ -185,9 +170,7 @@ describe('三条硬规矩(样式源文本)', () => {
     expect(at, `${selector} 不在样式表里`).toBeGreaterThan(-1)
     return css.slice(at, css.indexOf('}', at))
   }
-  /** 同一个选择器既出现在共用的选择器表上、又有一条自己的规则时,取**自己那条**(在后)。 */
   const ownBlock = (selector: string) => {
-    // 行首锚定:`.numSingle .line::before {` 也是 `.marksCurrent.numSingle …` 的后缀。
     const at = css.lastIndexOf('\n' + selector) + 1
     expect(at, `${selector} 不在样式表里`).toBeGreaterThan(-1)
     return css.slice(at, css.indexOf('}', at))
@@ -201,7 +184,6 @@ describe('三条硬规矩(样式源文本)', () => {
   it('①横滚纪律:行号列粘在左缘,而且带着自己那一行的底色', () => {
     const gutter = block('.numSingle .line::before,')
     expect(gutter).toContain('position: sticky;')
-    // 不透明的一层(横滚时代码从底下穿过)+ 与行同源的那一层色。
     expect(gutter).toContain('background-color: var(--code-face, var(--pane-face));')
     expect(gutter).toContain('var(--code-row-tint, transparent)')
     expect(block('.numSingle .line::before {')).toContain('left: 0;')
@@ -211,7 +193,6 @@ describe('三条硬规矩(样式源文本)', () => {
     expect(block('.line {')).not.toContain('border-left')
     const gutterMark = block('.marksCurrent.numSingle .line::before,')
     expect(gutterMark).toContain('border-left: var(--bw-3) solid transparent;')
-    // 补回那 2px,数字与正文的起笔线才一个像素没动(列宽把空隙也算进来 —— 见下一条)。
     expect(ownBlock('.marksCurrent.numSingle .line::before {')).toContain(
       'width: calc(var(--code-num-w) + var(--bw-3) + var(--code-num-gap));',
     )
@@ -221,7 +202,6 @@ describe('三条硬规矩(样式源文本)', () => {
   })
 
   it('列与列之间的空隙是内边距不是外边距(09-14 横滚露正文的缝)', () => {
-    // 外边距那一段不属于任何盒、不上底色,横滚时正文从那里透出来;内边距是列自己的。
     for (const sel of [
       '.numSingle .line::before {',
       '.numBoth .line::before {',
@@ -239,7 +219,6 @@ describe('三条硬规矩(样式源文本)', () => {
   })
 
   it('往左多铺的那一段是**投影**,不进布局,而且只给最左边那一列', () => {
-    // 共用的几何那条里没有投影 —— 它在自己那条专门的选择器表上。
     expect(block('.numSingle .line::before,\n.numBoth .line::before,\n.numBoth .line::after {'))
       .not.toContain('box-shadow')
     const bleed = block(
@@ -247,10 +226,8 @@ describe('三条硬规矩(样式源文本)', () => {
     )
     expect(bleed).toContain('box-shadow:')
     expect(bleed).toContain('calc(var(--code-gutter-bleed) * -1)')
-    // 进布局的那两种写法都试过、都被真机打回(判词在样式表里)。
     expect(bleed).not.toContain('margin-left')
     expect(bleed).not.toContain('padding-left')
-    // 第二列**不许**有:它的投影会盖住第一列的数字(批 ② 真机截图)。
     expect(bleed).not.toContain('.numBoth .line::after')
   })
 
@@ -269,13 +246,9 @@ describe('三条硬规矩(样式源文本)', () => {
   })
 
   it('两列档下第二列粘住的位子跟着第一列的宽走(不然一贴边两列就叠上)', () => {
-    // 正则而不是 `block()`:`.numBoth .line::after {` 在共用的几何那条选择器表里
-    // 也出现一次(它是表的最后一行),按首次命中取会取到那一条。
     expect(css).toMatch(
       /\.numBoth \.line::after \{[^}]*left: calc\(var\(--code-mark-w\) \+ var\(--code-num-w\) \+ var\(--sp-1\)\);/,
     )
-    // 标记位那一格宽由 `--code-mark-w` 说(缺省 0,`marksCurrent` 抬成 --bw-3)——
-    // 所以第二列的落点只有**一处**产地,不必为「有没有标记位」再写一条覆盖。
     expect(block('.marksCurrent {')).toContain('--code-mark-w: var(--bw-3);')
   })
 
@@ -283,10 +256,8 @@ describe('三条硬规矩(样式源文本)', () => {
     const sign = block('\n.sign {')
     expect(sign).toContain('position: sticky;')
     expect(sign).toContain('left: var(--code-gutter-w);')
-    // 底色两层与行号列同一条:不透明那一层是横滚时正文从底下穿过去的必需品。
     expect(sign).toContain('background-color: var(--code-face, var(--pane-face));')
     expect(sign).toContain('var(--code-row-tint, transparent)')
-    // 满饱和色只上在符号身上,不上在整行文字上(行底只有 12%)。
     expect(block('.lineAdd .sign {')).toContain('color: var(--ok);')
     expect(block('.lineDel .sign {')).toContain('color: var(--danger);')
   })

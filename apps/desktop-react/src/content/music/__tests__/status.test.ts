@@ -6,10 +6,6 @@ import { deriveMusicStatus, MUSIC_STATUS_TABLE, MUSIC_RADIO_SECTION } from '../s
 import type { MusicStatusInput } from '../status'
 import { MUSIC_SECTIONS } from '../sections'
 
-/**
- * 状态单产地(音乐面 v9)的用例:优先序逐格一条,外加两条「表是数据」的反证 ——
- * 每一行的文案两种语言都有,每一个「去哪一格」都指得到分区表上真有的一格。
- */
 
 const READY: MusicRuntimeState = {
   setupStage: 'ready',
@@ -71,7 +67,6 @@ describe('deriveMusicStatus:优先序', () => {
     const idle = deriveMusicStatus(input({ brief: ON }))
     expect(idle.kind).toBe('stationIdle')
     expect(idle.row.action?.kind).toBe('resume')
-    // 09-26:从前这一格算成 refilling,真机上后端什么都没在做也一直说「正在准备」。
     const empty = deriveMusicStatus(input({ brief: { ...ON, canResume: false } }))
     expect(empty.kind).toBe('stationEmpty')
     expect(empty.row.banner).toBe(true)

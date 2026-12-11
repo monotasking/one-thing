@@ -1,37 +1,9 @@
-/*
- * 段的样式。今天只有思考段一种。
- *
- * ── 左竖线禁令 ────────────────────────────────────────────────────────
- * P0 从 ChatStream 搬过来的那份带 `border-left: 2px` 引线,P1 按定稿**拆掉**:
- * 引线在全仓被禁(六轮比稿的横切规范),思考段也不例外。它的边界靠字本身说
- * (斜体 + 灰 + 一行),不靠画一条线。
- */
-
-/* ── 思考段:同一段字的两个读法(收起 = 钳一行 / 展开 = 原位续读) ───────── */
-
-/*
- * ── 这个盒子不许有自己的上下留白(08-31 真机回访 · 报障一)───────────────────
- * 从前这里写着 `padding: var(--sp-1) 0`,而里面那个思考正文的 `<p>` 还带着
- * UA 的 `margin-block: 1em`(fs-meta 12px 下就是 12px)—— ChatStream 的
- * `.row > * { margin-block: 0 }` **够不着它**:那条规则只清直接子项,而这个 `<p>`
- * 是孙辈。于是每一段思考在自己上下各偷偷带了 4 + 12 = 16px。
- *
- * 真机量出来的结果:两段相邻思考之间 = 16 + --pr-gap(9.8) + 16 = 41.8px,思考到
- * 正文 = 25.8px —— 节奏表上写的却分别是 0.3em(4.2px)与 0.7em(9.8px)。**表说了
- * 不算,这张表就没有意义**,与四件套那一批修 UA margin 时是同一条理由、同一个病。
- *
- * 所以:盒子的上下留白归零(左右本来就是 0),内层 `<p>` 的 UA 边距在这里清掉
- * (它不是 `.row` 的直接子项,清不到它的地方只有这个文件),两段之间隔多远一律由
- * ChatStream 那张邻接表说 —— 见那里的 ④「同类相接」。
- * 焦点环不靠 padding 撑:环走全局载体(缺省档),画在盒**里**,不占布局。
- */
 .thought {
   display: block;
   width: 100%;
   text-align: start;
   color: var(--text-4);
   cursor: pointer;
-  /* 圆角是这颗钮**自己**的形(焦点环沿着它拐弯),不是焦点态才有的东西。 */
   border-radius: var(--r-1);
   transition: color var(--dur) var(--ease);
 }
@@ -39,118 +11,32 @@
 .thought:hover {
   color: var(--text-3);
 }
-
-/*
- * ── 两态的字,两个类(09-14 分块流式;正本 `docs/thinking-stream-2026-09.md` §4)──
- *
- * 从前这里是一个 `.thoughtBody`:两态同一个 `<p>`,收起靠 line-clamp 钳。那对短思考
- * 没问题,对 20 万字的思考是两场事故(每帧重排整段 / 收起后全文常驻 DOM)。现在
- * 收起挂 `.thoughtPreview`(≤ 240 字),展开挂一串 `.thoughtBlock`。
- *
- * **字面(字号 / 斜体 / 行高 / 换行规矩)是同一份**,写在下面这条并列选择器上 ——
- * 两态本来就是「同一段字的两个读法」,字面分两处写迟早分叉。
- */
 .thoughtPreview,
 .thoughtLine,
 .thoughtBlock {
-  /*
-   * 这一族的行高。**它是一格局部自定义属性,不是一个写两遍的数**(G 线 P1 审查
-   * 打回第 3 条):下面 `.thoughtPreview` 的 `block-size` 要按「字号 × 行高」算死
-   * 一行,从前那两处各写一个 `1.6`、靠注释提醒「必须一起改」—— 靠人记的约束迟早分叉。
-   *
-   * 它声明在**这条并列选择器**上,而 `.thoughtPreview` 是其中一员,所以那句 `calc`
-   * 与这格声明**落在同一个元素**上 —— 仓根 CLAUDE.md Dock ⑤ 那条判例说的正是这件事:
-   * 自定义属性里的 `var()` 在**声明那条 calc 的元素**上代入,不在读它的元素上;
-   * 隔着元素声明,代入的就是上一层那个值。
-   *
-   * 它是一个**倍数**不是长度,所以不进 tokens(与 `seat.ts` 的 `SEAT_MIN_LINES`
-   * 同一族):改它是在改「思考这一族的行距」,不是在改全局的字号梯。
-   */
   --thought-lh: 1.6;
-  /* UA 的 `margin-block: 1em`。清在这里,理由见 `.thought` 上面那段。
-     块与块之间因此**零外边距** —— 它们是被流切开的同一段字,不是一串段落。 */
   margin-block: 0;
   font-size: var(--fs-meta);
   font-style: italic;
-  /* 块自己带着自己的换行(pre-wrap 照排),所以拼起来与单段逐像素同形。 */
   line-height: var(--thought-lh);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/*
- * ── 收起态那一行:**高度钉死**,两个读法共用一个盒子(G 线 P1,2026-09-20)──────
- *
- * 正本 `docs/stream-geometry-2026-09.md` §1 的 G4:「落定那一帧几何上什么都不发生」。
- * 流式期间这一行显示**最新一截**、落定之后换回**开头那一截** —— 两者字数不同、
- * 对齐方式不同,所以「一行有多高」这件事**不许由内容说了算**:`block-size` 按
- * 「字号 × 行高」算死一行,两态逐像素相同,换的只有字与那一格 `data-live`。
- *
- * 行高读上面那格 `--thought-lh`(同一个元素上声明的,判词写在那儿)——
- * 从此没有「两处同一个数」这回事。
- */
 .thoughtPreview {
   position: relative;
   display: flex;
   block-size: calc(var(--fs-meta) * var(--thought-lh));
   overflow: hidden;
-  /* 收起态不可选中:它此刻是一行索引,不是一段可读的正文。 */
   user-select: none;
 }
-
-/*
- * 那一行字自己。**`min-inline-size: 100%`** 是「短文本照常从左起」的全部实现:
- * 文本短于一行时这个 span 被撑到整格宽,字从左边开始,两态长得一模一样。
- *
- * `white-space: nowrap`(盖掉继承来的 `pre-wrap`):这一格是**一行**,不许折行。
- *
- * ── 这里从前写的是 `pre`,那是一句**假话**(G 线 P1 审查打回第 1 条)───────────
- * 注释当时写着「换行符照排但不许折行」—— `pre` 做不到后半句里暗示的那件事:
- * 它只是**不自动**折行,`\n` 照样断行。而思考正文满是 `\n`,于是这 240 字在 span
- * 里排成好几行,外面那一格钉死一行高 + `overflow: hidden`,屏幕上露出来的是
- * **第一行**(流式那一档因此根本没在显示「最新一截」)。
- * 治法在**装配层**:`assemble/text.ts` 的 `oneLine` 把连续空白折成一个空格。
- * 折过之后这一行里再也没有换行符,所以这里只要说一句「不折行」就够,
- * `nowrap` 比 `pre` 诚实 —— 它不再假装自己在「照排换行」。
- *
- * 落定态它**可收缩**(flex 的缺省):内容再长也被压回整格宽,于是它自己那一格
- * `overflow: hidden` + `text-overflow: ellipsis` 给得出右端的省略号 ——
- * 那正是换掉 `line-clamp: 1` 之后丢掉、折成一行之后还回来的那句「后面还有」。
- * **不用 `-webkit-line-clamp`** —— 那一手要 `-webkit-box` 的私有盒模型,而这一行
- * 现在是 flex(右端对齐那一档需要它)。
- */
 .thoughtLine {
   min-inline-size: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/*
- * ── 还在流:右端对齐、裁掉左边(G 线 P1)────────────────────────────────────
- *
- * 这一格同时是**扫光的原点**(2026-11-28):配方(`[data-thinking-shimmer]`,`styles/
- * global.css`)按背景的原点铺,而流式期间里面那个 span 右端对齐、左缘一路往左长
- * —— 挂在 span 上的话光会跟着字一起往左滑,出字越快滑得越快。挂在这一格(定宽,
- * 原点不动),光就稳稳走过屏上那段字。色的两格也在这一格上给:静止是它原本的
- * `--text-4`,光走到时亮到 `--text-2`(比 `.thought:hover` 那一档再亮一格 ——
- * 光走到哪儿,哪儿就是此刻该读的字)。
- *
- * 两句话一起才成立:
- *  · `flex: none` —— **不许收缩**。收缩回整格宽就没有「溢出」可言,左边自然也就
- *    没东西可裁(这是第一版写 `margin-inline-start: auto` 时栽的那一格:自动外边距
- *    只吃**剩余**空间,而这里的剩余空间是负的,它当场解析成 0)。
- *  · `justify-content: flex-end` —— 对齐是**不安全的**(CSS Box Alignment 的缺省
- *    就是 unsafe):一项比容器宽时,溢出翻到 **start 边**去,正好被容器的
- *    `overflow: hidden` 裁掉,而文本的**末尾**恰好贴着右边 —— 人读到的永远是它
- *    此刻刚写出来的那几个字。
- *
- * **不用 `direction: rtl`**:那会把标点与中英混排段里的字符顺序一起翻掉(经典坑),
- * 而这里要翻的只有「哪一头溢出」。
- */
 .thoughtPreview[data-live] {
   justify-content: flex-end;
-  /* 扫光的两格色(原点与判词在上面那一段)。 */
   --shimmer-rest: var(--text-4);
   --shimmer-peak: var(--text-2);
 }
@@ -158,9 +44,6 @@
 .thoughtPreview[data-live] .thoughtLine {
   flex: none;
 }
-
-/* 展开态的正文可圈选(从前是 `.thoughtOpen .thoughtBody` 那条覆写;块只在展开态
-   挂载,所以它不必再绕一层后代选择器 —— 少一条覆写就少一次特异性打架)。 */
 .thoughtBlock {
   user-select: text;
 }
@@ -169,15 +52,6 @@
   color: var(--text-3);
   cursor: text;
 }
-
-/* ── 压缩折痕自己的那一件:行内重试 ─────────────────────────────────────────
- *
- * 折痕的**形**(线 / 标签 / 正文盒子 / 底把手)09-09 整段搬去了 content 级基座
- * `content/seam/`,这里只留下压缩折痕**自己**的那一颗钮 —— 它不是折痕的一部分,
- * 是这一种折痕在失败态才有的动作。判据:**折痕皮肤归基座,内容皮肤归那一件**。
- * ────────────────────────────────────────────────────────────────────────── */
-
-/* ③ 类微型文字动作(ButtonBase 保本地皮肤,不是 ui/Button)。 */
 .seamRetry {
   flex: none;
   padding: 0 var(--sp-1);
@@ -189,8 +63,6 @@
   cursor: pointer;
   transition: background-color var(--dur) var(--ease);
 }
-
-/* 禁着的时候悬停不许再亮底 —— 那与灰色说的话相反(09-08 `.ghost:disabled` 判例)。 */
 .seamRetry:hover:not(:disabled) {
   background: var(--tint-danger);
 }

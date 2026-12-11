@@ -8,15 +8,6 @@ import { receiveCredentialsStatus, stopCredentialsLock } from '../../../data/cre
 import { useStageStore } from '../../../stage/store'
 import { useNotifyStore } from '../../../services/notify-store'
 
-/**
- * 设置 ·「工作区」页的凭证一节(第④步批 0)。钉住:
- *  ① 两颗钮与档位说明的文案逐字是派工单那几句;`keychain` 档不画说明;
- *  ② 导出:口令为空确认钮不可点;填了口令 → 端口收到口令 → 文件交给浏览器下载 → 对话框关;
- *  ③ 口令不对(后端答失败)→ 口令框标红、对话框不关;
- *  ④ 锁着时「导出」不可用(锁着读到的是空池),「导入」照旧可用(那是恢复的那条路);
- *  ⑤(第④步批 1 补的文案)口令不对框下一行「口令不对。」;导出 / 导入成功各一条轻提示;钥匙还在读时
- *     档位那一行说「正在读取钥匙串。」。
- */
 const status = (over: Partial<CredentialsStatusPayload>): CredentialsStatusPayload => ({
   tier: 'keychain',
   state: 'ready',
@@ -91,7 +82,6 @@ describe('凭证一节', () => {
     render(<CredentialsSettings />)
     const text = '{"format":"onething-credentials-export"}'
     const file = new File([text], 'export.json', { type: 'application/json' })
-    /* 这一档 jsdom 的 `File` 没有 `text()`(真机上 Electron 与浏览器都有),补一格(同 keymap-settings.test)。 */
     Object.defineProperty(file, 'text', { value: async () => text })
     fireEvent.change(screen.getByTestId('credentials-import-file'), { target: { files: [file] } })
     await waitFor(() => expect(screen.getByTestId('credentials-confirm')).toBeTruthy())
@@ -100,7 +90,6 @@ describe('凭证一节', () => {
     fireEvent.click(screen.getByTestId('credentials-confirm'))
     await waitFor(() => expect(screen.getByTestId('credentials-passphrase').getAttribute('aria-invalid')).toBe('true'))
     expect(screen.getByTestId('credentials-confirm')).toBeTruthy()
-    // ⑤ 框下一行(按错误码判,不认英文报错串)。
     expect(screen.getByText('口令不对。')).toBeTruthy()
   })
 

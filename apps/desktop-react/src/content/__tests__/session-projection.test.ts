@@ -19,16 +19,6 @@ import { currentSessionOf, sessionRefOf } from '../session-ref'
 import { enterSessionInWorkbench } from '../session-open'
 import type { PaneNode } from '../../workbench/tree'
 
-/**
- * **「当前会话」那条投影**(W5-b 裁定 3;设计 §8 W5)。
- *
- * 三格,三种问法:纯投影(`currentSessionId`)、粘性(`envSessionId`)、
- * 引用账(树里 ∪ 隐藏表里有哪些会话就持有哪些)。这一组逐格钉,并且每一条
- * 守卫都配一句「拆掉即红」的反证。
- *
- * 这里 `import '../kinds'` 是**必须的**:投影读的是种类表(`resident.seed()`),
- * 而那张表由种类各自登记 —— 那正是「核心层不认识任何一种内容」的另一面。
- */
 
 const A = 'os-expose'
 const B = 'os-compact'
@@ -36,20 +26,11 @@ const B = 'os-compact'
 const center = (): PaneNode => useWorkbenchStore.getState().regions[CENTER_REGION]
 const leaves = () => leavesOf(center())
 
-/**
- * **「并排开第二片叶」在 W6-a 之后演成「开在架子上」**。
- *
- * 中央区收成一条标签条(单叶政策,设计 `workbench-tabs-2026-09.md` §2.1),
- * 所以这一组从前那句 `splitLeaf(first, 'row', X)` 在那里不再受理。被测的判据
- * **一个字没变** —— 那三格问的都是「屏幕上有两片叶,焦点在哪一片」,而两片叶
- * 在哪个区域从来不是判据的一部分(`currentSessionOf` 的梯子按区域阅读序问)。
- */
 const ASIDE = 'edge:right' as const
 function openAside(ref: Parameters<ReturnType<typeof useWorkbenchStore.getState>['openRef']>[0]): string {
   useWorkbenchStore.getState().openRef(ref, { region: ASIDE })
   return useWorkbenchStore.getState().focusLeafId!
 }
-/** 全壳(中央 + 架子)此刻摆着哪些 refId。 */
 const allRefIds = (): string[] =>
   Object.values(useWorkbenchStore.getState().regions).flatMap((tree) => refIdsOf(tree))
 
@@ -108,11 +89,9 @@ describe('投影:树是事实,`currentSessionId` 是它的影子', () => {
     startSessionProjection()
     expect(useExposeStore.getState().currentSessionId).toBe(A)
 
-    // 并排开第二片会话叶,焦点落在它上面。
     openAside(sessionRefOf(B))
     expect(useExposeStore.getState().currentSessionId).toBe(B)
 
-    // 点回第一片 = 焦点叶换人 → 投影跟着换回去。
     useWorkbenchStore.getState().setFocusLeaf(first)
     expect(useExposeStore.getState().currentSessionId).toBe(A)
   })
@@ -125,7 +104,6 @@ describe('投影:树是事实,`currentSessionId` 是它的影子', () => {
 
     stopSessionProjection()
     openAside(sessionRefOf(B))
-    // 树已经换人了,而没有写者的那一格停在原地 —— 这正是「独立写一格」的病。
     expect(useExposeStore.getState().currentSessionId).toBe(A)
     syncSessionProjection()
     expect(useExposeStore.getState().currentSessionId).toBe(B)
@@ -165,11 +143,9 @@ describe('envSessionId:环境会话带粘性', () => {
     openAside(sessionRefOf(B))
     expect(useExposeStore.getState().envSessionId).toBe(B)
 
-    // 再切一刀开一片文件叶,焦点落在它上面。
     const secondLeaf = useWorkbenchStore.getState().focusLeafId!
     useWorkbenchStore.getState().splitLeaf(secondLeaf, 'col', { kind: 'file', key: '/a.ts' })
 
-    // 当前会话按梯子回落到阅读序第一片(A);环境会话**原样停在 B**。
     expect(useExposeStore.getState().currentSessionId).toBe(A)
     expect(useExposeStore.getState().envSessionId).toBe(B)
   })
@@ -183,7 +159,6 @@ describe('envSessionId:环境会话带粘性', () => {
     useWorkbenchStore.getState().splitLeaf(secondLeaf, 'col', { kind: 'file', key: '/a.ts' })
     const env = useExposeStore.getState().envSessionId
     const current = useExposeStore.getState().currentSessionId
-    // 两格此刻**必须不同** —— 相同就说明粘性那一句没生效(或者被测场景摆错了)。
     expect(env).not.toBe(current)
   })
 
@@ -196,7 +171,6 @@ describe('envSessionId:环境会话带粘性', () => {
     useWorkbenchStore.getState().splitLeaf(secondLeaf, 'col', { kind: 'file', key: '/a.ts' })
     expect(useExposeStore.getState().envSessionId).toBe(B)
 
-    // 名册里把 B 摘掉 —— 粘性的失效判据只有这一条。
     useSessionsSource.setState((st) => ({ sessions: st.sessions.filter((s) => s.id !== B) }))
     syncSessionProjection()
     expect(useExposeStore.getState().envSessionId).toBe(A)
@@ -216,8 +190,6 @@ describe('引用账:树里 ∪ 隐藏表里的那些机器活着', () => {
     const first = leaves()[0].id
     useWorkbenchStore.getState().replaceRef(first, sessionRefOf(''), sessionRefOf(A))
     startSessionProjection()
-    // W6-a:两条会话开在**同一条标签条**上(中央区单叶)—— 「藏起来的那一格
-    // 照样收流」问的是引用账,与它住在哪片叶无关。
     useWorkbenchStore.getState().openRef(sessionRefOf(B))
     const leaf = leaves()[0]
     useWorkbenchStore.getState().hideTab(leaf.id, leaf.tabs.length - 1)
@@ -235,7 +207,6 @@ describe('引用账:树里 ∪ 隐藏表里的那些机器活着', () => {
     const leaf = leaves()[0]
     useWorkbenchStore.getState().closeTab(leaf.id, leaf.tabs.length - 1)
 
-    // release 归零之后那一拍(微任务)才真拆 —— 判词在 chatSources.release 上。
     await Promise.resolve()
     await Promise.resolve()
     expect(chatSources.ownedIds()).not.toContain(B)
@@ -243,27 +214,13 @@ describe('引用账:树里 ∪ 隐藏表里的那些机器活着', () => {
 })
 
 describe('伴随面收放是一个不动点(09-23 菜单栏逐帧重建的根因)', () => {
-  /*
-   * 真机读数(隔离 store,两条会话同一条中央标签条、目录记忆落舞台,点助手消息里的
-   * 目录 chip):点下去之后渲染进程卡死在一串微任务里,主进程 3s 收到 1281 帧菜单、
-   * 真重建 1280 次,帧与帧之间只差两组 enabled —— `tab.select:3`(三格:甲、乙、目录)
-   * 与 `tab.new` / `content.new`(活动格是会话)交替。链是:
-   *   目录作为乙的伴随面开进同一片叶并成为活动格
-   *   → `leafSessionOf` 看活动格不是会话,回落到叶里**第一格**会话 = 甲
-   *   → 环境会话 乙→甲 → 收起乙的伴随面(目录离场,活动格回到乙)
-   *   → 环境会话 甲→乙 → 放回乙的伴随面(目录又成活动格)→ …
-   * 收放改变了它自己的输入。判据:放一次目录之后,收放至多一次,环境会话留在乙。
-   */
   it('会话乙把目录开进自己那片叶(叶里另有会话甲)→ 环境会话不跳、收放不自激', async () => {
-    // 甲**没绑工作目录**(真机那一形:新开的会话):乙的目录收起之后甲那一侧继承不出
-    // 任何东西,目录真的离场,活动格回到乙 —— 环才闭得上。
     const first = leaves()[0].id
     useWorkbenchStore.getState().replaceRef(first, sessionRefOf(''), sessionRefOf(NO_DIR))
     useWorkbenchStore.getState().openRef(sessionRefOf(B))
     startSessionProjection()
     expect(useExposeStore.getState().envSessionId).toBe(B)
 
-    // 数收放的次数。封顶 40:旧代码是一条无尽的微任务链,不封顶的话用例本身就挂死。
     const real = useWorkbenchStore.getState().swapCompanions
     let swaps = 0
     useWorkbenchStore.setState({
@@ -287,5 +244,4 @@ describe('伴随面收放是一个不动点(09-23 菜单栏逐帧重建的根因
 })
 
 const ONE_DIR = '/Users/dev/code/start-electron'
-/** 名册上一条没绑工作目录的会话(fixture `lo-notes`)。 */
 const NO_DIR = 'lo-notes'

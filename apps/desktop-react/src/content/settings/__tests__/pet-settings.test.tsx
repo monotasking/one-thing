@@ -15,16 +15,6 @@ import { en } from '../../../i18n/en'
 import { SETTINGS_PAGES } from '../pages'
 import { PET_PREVIEW_BUSY_MS, PetSettings } from '../PetSettings'
 
-/**
- * 设置「宠物」页(宠物 P5,§12.6 第四条):
- *  ① 读到:当前那只选中、频率按设置选中、说明句跟着档位走;
- *  ② 换宠物乐观选中,成功落定;失败回到原选中 + 目标卡片下一行错话,下一次操作清掉;
- *     在飞时再点另一张,以最后一次为准;
- *  ③ 换频率整份写回、只动 `pets.chattiness`;
- *  ④ 试听说的是那一只的 sample;被挡 → 一行「它正在说话。」,3s 后消失;
- *  ⑤ 无宠物(名册读不到)→ 整页一句;
- *  ⑥ 文案逐字(§12.4 那张表);页在「通用」之后。
- */
 
 const ROSTER = {
   pets: [
@@ -114,7 +104,6 @@ describe('PetSettings', () => {
     expect(screen.getByText('住在唱机上的黑猫，眼睛是两张小唱片。')).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('pet-settings-level-hint').textContent).toBe('只在电台换歌时说话。'))
     expect(screen.getByRole('radio', { name: '安静' }).getAttribute('aria-checked')).toBe('true')
-    // 两张卡的形象都画出来了:黑豆是手画的,阿绿是解释器画的。
     expect(screen.getByTestId('pet-tile-alu').querySelector('[data-part="skull"]')).not.toBeNull()
     expect(screen.getByTestId('pet-tile-heidou').querySelector('[data-testid="pet-rig"]')).not.toBeNull()
   })
@@ -168,7 +157,6 @@ describe('PetSettings', () => {
     fireEvent.click(screen.getByTestId('pet-tile-heidou'))
     expect(checked('heidou')).toBe('true')
     await waitFor(() => expect(pet.pending).toHaveLength(2))
-    // 第一发晚到失败:不是最后一次,屏上不动、不出错话。
     await act(async () => pet.pending[0].resolve({ kind: 'failed', error: { name: 'Error', message: 'late' } }))
     expect(screen.queryByTestId('pet-tile-error-alu')).toBeNull()
     expect(checked('heidou')).toBe('true')

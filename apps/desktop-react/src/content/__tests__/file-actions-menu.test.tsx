@@ -12,15 +12,6 @@ import { useWorkbenchStore } from '../../workbench/store'
 import { pinMacUserAgent } from '../../test/mac-ua'
 import '../kinds'
 
-/**
- * **「打开方式」折进二级菜单**(09-24)。
- *
- * 报障「文件的菜单,打开之后把文件列表都挡住了」:真机 1200×800、目录面板 399 宽,
- * 右键 `drawer.ts` 开出来的菜单 206×452,贴在行下方盖住整整 17 行 —— 小节头 22 + 六枚
- * `menuitemradio` × 30 占了一半。这一组钉三件:一级那张表**长什么样**(项数与文案逐条);
- * 「打开方式 ▸」那一行在、行尾说当下那一档;子表里六枚单选、勾落在当下那一档,
- * 以及 APG 那套键盘(→ 进、← 退、Esc 只退一层)。
- */
 
 const TS = { path: '/repo/drawer.ts', name: 'drawer.ts', type: 'file' as const }
 const DIR = { path: '/repo/src', name: 'src', type: 'directory' as const, expanded: false }
@@ -50,7 +41,6 @@ function renderMenu(target: typeof TS | typeof DIR) {
   )
 }
 
-/** 一级那张表(第一张 `role=menu`)。子表开着时它仍是文档里的第一张。 */
 const topMenu = (): HTMLElement => screen.getAllByRole('menu')[0]
 const openWithRow = (): HTMLElement =>
   within(topMenu()).getByRole('menuitem', { name: new RegExp(`^${t('files.openWith')}`) })

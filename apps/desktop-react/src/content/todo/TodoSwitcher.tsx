@@ -13,9 +13,7 @@ import { useTodoPanelState } from './panel-state'
 import { useTodoPreferences } from './preferences'
 import s from './TodoSwitcher.module.css'
 
-/** 有字时「清单」那一组最多几条。 */
 export const TODO_SWITCHER_LIST_LIMIT = 8
-/** 停手多久才去后端搜项(清单名是本地过滤,不等)。 */
 export const TODO_SEARCH_DEBOUNCE_MS = 150
 
 type Row =
@@ -28,38 +26,12 @@ interface Group {
   rows: Row[]
 }
 
-/**
- * 切换 / 搜索弹层(B 形,正本 `docs/todo-app-b-2026-09.md` §2.2)。一个弹层两种内容,
- * 判据是输入框空不空:空 = 最近 + 全部清单 + 新建;有字 = 名字命中的清单 + 各清单里命中的项。
- *
- * ══ 三张状态表 ══════════════════════════════════════════════════════════
- *
- * ── ① 生命周期 ──
- *  · 挂载 —— 贴着头的下缘开(`ui/float` 矩锚,头跟着滚它就跟着走),焦点进输入框
- *    (`restingTarget` + `activateOnMount`);
- *  · 换词 —— 清单当场本地过滤;项停手 150ms 后按词取一格(`todoSearchFamily`,一个词一格);
- *  · 关 —— Esc(有字先清空)/ 点外面 / 打开了什么;焦点结构性地回到开它的地方。
- *
- * ── ② UI 生命状态 ──
- *  · 空词 —— 「最近」(没有就不画这一组)+「全部清单」按名字排 +「新建清单」;
- *  · 有字、项还在路上 —— 清单组先出,项组留着上一个词的结果(旧行一像素不动,病型 A);
- *    头一个词还没回来时那一组不画(不画骨架);
- *  · 搜项失败 —— 项组一句「搜不到项」,清单组照常;
- *  · 什么都没命中 —— 一句「没有找到「x」」+「新建清单「x」」;
- *  · 超量 —— 清单组封顶 8、项组封顶 50 + 一行文字读数「还有 N 条」;整块封顶高度内部滚。
- *
- * ── ③ UI 交互状态 ──
- *  · 行:rest / hover(CSS 淡底,不改键盘位)/ active(键盘位,选中底)/ 点击 = 选中并打开;
- *  · ↑↓ 走键盘位(循环),↵ 打开键盘位那一行,⌘F = 全选输入框里的词;
- *  · 当前清单那一行标「当前」;完成的项画 ✓ 并降一档字色。
- */
 export function TodoSwitcher({ anchor, notes, activeId, onClose, onOpenList, onCreate }: {
   anchor: () => DOMRect | null
   notes: readonly TodoNoteSummary[]
   activeId: string | null
   onClose: () => void
   onOpenList: (id: string) => void
-  /** 新建一份清单;`title` 空 = 缺省名。 */
   onCreate: (title: string) => void
 }) {
   const t = useT()
@@ -101,7 +73,6 @@ export function TodoSwitcher({ anchor, notes, activeId, onClose, onOpenList, onC
 
   const rows = useMemo(() => groups.flatMap(group => group.rows), [groups])
   const { active, select, handleKey, rowRef } = useListSelection({ count: rows.length, loop: true })
-  // 换词把键盘位拉回第一条:命中变了还停在第三行,↵ 就会开错。
   useEffect(() => { select(0) }, [term, select])
 
   const open = (row: Row) => {
@@ -261,11 +232,6 @@ function useDebounced(value: string, ms: number): string {
   return settled
 }
 
-/**
- * 按词取一格项命中。**换词时旧答案留在屏上**,直到新词的答案回来(律②′,`useQueryHeld`):
- * 一个词一格,新格首载那一刻没有数据,直接读会让项组整组闪没再闪回。
- * 空词那一格恒答空(见 `todoSearchFamily`),不发请求。
- */
 function useSearchHits(key: string): { hits: TodoSearchHits | null; loading: boolean; error: boolean } {
   const query = todoSearchFamily.get(key)
   const state = useQueryHeld(query)

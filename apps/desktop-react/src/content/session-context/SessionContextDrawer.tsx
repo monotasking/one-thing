@@ -20,42 +20,9 @@ import { closeSessionContext, escapeSessionContext, useSessionContextOpen } from
 import { SessionContextFullText, SessionContextFullTextActions } from './SessionContextFullText'
 import s from './SessionContextDrawer.module.css'
 
-/**
- * **上下文明细:这一轮给 AI 带了什么**(10-26;比稿 S4-c「会话环境」候选甲:点输入框旁的读数环 →「明细」,在聊天右边的
- * 抽屉里看,不离开对话)。外壳是库件 `ui/SideDrawer`(与项目抽屉同一副),登记在 `session-context-asides.tsx`
- * (`place: 'side'`),会话叶只读表。数据层是 `data/session-context.ts`:这台后端答不出(旧后端)时那一格不交,
- * 这一条抽屉不在场,读数环也没有「明细」。
- *
- * 五节:谁在回答(模型、思考档、对话规则、权限)、每次都带的说明(system 各段)、每轮附上的现况(环境块)、能用的工具
- * (按来源分组)、对话历史。每一块写名字、来自谁、占上一次请求多少;能展开的点开看 AI 实际看到的原文。
- *
- * ── 右边一次只开一条抽屉 ───────────────────────────────────────────────────
- * 项目会话右边还有项目抽屉;两条同时开,窄会话叶里会叠在一处。所以后开的那条把先开的收起:这一条打开时项目抽屉开着就
- * 收起它;项目抽屉打开时这一条收起。判据只在这里(项目抽屉那边不认识这一条)。
- *
- * ── ① 生命周期 ─────────────────────────────────────────────────────────────
- *  · 挂载:会话叶外框在场(新后端)时每一格会话叶都挂一份外壳(宽 0、`inert`),跟着会话叶走,换宿主不重挂;换会话 =
- *    会话叶那一格重挂,它跟着。**身子**只在开着与收的动画里挂着(件自己管),收完卸掉、不再订数据。
- *  · 取数:开着才问(数据层的 hook 收 `active`);问过的留在缓存里,再开先画旧的、后台对账。推送(说明变了、一轮收场、
- *    加载了工具、流重连)由数据层标脏,开着就就地换数。
- *  · 展开了哪几块是身子自己的状态,收起就忘。
- *
- * ── ② UI 生命状态 ──────────────────────────────────────────────────────────
- *  · 第一次还没答上:一句「正在读…」(纯文字,不转圈);答不上:一句「读不到」+ 后端原话。
- *  · 还没发过请求:顶上写「第一次发送后才知道各占多少」,各块照列、没有百分比。
- *  · 发过:顶上一条上下文用量(与读数环同一个数 / 模型窗口),五节各写占比;某一块上一次请求里没有就不写数。
- *  · 某节空着(没有工具、没有现况):那一节写「没有」。超量:身子自己滚;原文封顶 `--session-context-text-max`、自己滚。
- *
- * ── ③ UI 交互状态 ──────────────────────────────────────────────────────────
- *  · 能展开的一行是一颗结构性按钮(`ui/ButtonBase`):rest / hover(`--st-hover`)/ focus(全局环)/ 展开(箭头转 90°,
- *    `aria-expanded`);不能展开的行不是按钮。收起钮是 `ui/IconButton`。
- *  · 键盘:Tab 走各行、Space / ↵ 展开收起;Esc 收起抽屉(作用域 `sessionContext` 的 `onEscape`),焦点回打开它的那一处。
- *  · 动效:开合跟 `ui/SideDrawer`;箭头转动 `--dur-settle`,动效档「无」归零。
- */
 
 const NO_MODE = (): PermissionMode | undefined => undefined
 
-/** 占上一次请求多少:不到 1% 写「<1%」;不知道答 null。 */
 export function shareText(tokens: number | null, total: number | null): string | null {
   if (tokens === null || total === null || total <= 0) return null
   const pct = (tokens / total) * 100
@@ -140,7 +107,6 @@ function Rows({ rows, total, expanded, onToggle, t }: { rows: readonly ContextRo
   )
 }
 
-/** 谁在回答:模型、思考、对话规则、权限。前两格与权限读的是输入框那几颗药丸读的同一份。 */
 function Who({ sessionId, view, t }: { sessionId: string; view: SessionContextView; t: TFn }) {
   const selection = useCurrentModelSelection(sessionId)
   const providers = useProviderOptions(sessionId)
@@ -255,7 +221,6 @@ function Body({ sessionId, slot, t }: { sessionId: string; slot: SessionContextS
   )
 }
 
-/** 右边一次只开一条:后开的把先开的收起(判词在文件头)。 */
 function useOneSideDrawer(sessionId: string, open: boolean): void {
   const isProject = useIsProject(sessionId)
   const projectOpen = useProjectDrawer(sessionId).open && isProject
@@ -293,7 +258,6 @@ function Drawer({ sessionId, slot }: { sessionId: string; slot: SessionContextSl
   )
 }
 
-/** 登记表里那一行画的东西。这台后端答不出明细时什么都不画。 */
 export function SessionContextDrawer({ sessionId }: { sessionId: string }) {
   const slot = useMemo(() => sessionContextBackend().context, [])
   return slot ? <Drawer sessionId={sessionId} slot={slot} /> : null

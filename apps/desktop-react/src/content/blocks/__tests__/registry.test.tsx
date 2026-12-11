@@ -2,14 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { BlockRegistry, isBlockRegistered, resolveBlock, type BlockDef } from '../registry'
 import '../index'
 
-/**
- * 注册表的两条硬规矩,和它们各自的理由:
- *  · 未知 kind **不是错误** —— 兜到 source-fallback,源码永远可见;
- *  · 重复注册**是**错误 —— 静默后胜会让「我改了怎么没生效」变成一小时排查。
- *
- * 用例各起各的表(`new BlockRegistry()`):表是有状态的,共用一张全局表的话
- * 「重复注册抛错」这条本身就会污染别的用例。
- */
 
 function def(kind: string): BlockDef {
   return {
@@ -88,7 +80,6 @@ describe('生产那张表(barrel 注册了哪些块)', () => {
   it('真的未知 kind 经生产那张表兜到兜底(P3 之后 figure / diff 都在表上了)', () => {
     expect(resolveBlock('figure').kind).toBe('figure')
     expect(resolveBlock('diff').kind).toBe('diff')
-    // 剩下的兜底位留给版本错位、将来的新语法这类**真的**未知。
     expect(resolveBlock('katex-from-the-future').kind).toBe('source-fallback')
   })
 })

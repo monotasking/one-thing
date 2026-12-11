@@ -1,24 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { sectionsOf, todoViewOf, unhideSteps, type TodoViewPrefs } from '../todo-view'
 
-/**
- * 待办文档怎么看(B 形 U4):小节切分、已完成收起、小节折叠。纯函数,原文一个字不动。
- */
 
 const DOC = [
-  '# 清单', //            0
-  '- [x] 根里做完的', //   1
-  '- [ ] 根里没做的', //   2
-  '', //                   3
-  '## 甲', //             4
-  '- [ ] 甲一', //         5
-  '- [x] 甲二', //         6
-  '- [x] 甲三', //         7
-  '### 甲下', //          8
-  '- [x] 甲下一', //       9
-  '- [ ] 甲下二', //      10
-  '## 乙', //            11
-  '- [ ] 乙一', //        12
+  '# 清单',
+  '- [x] 根里做完的',
+  '- [ ] 根里没做的',
+  '',
+  '## 甲',
+  '- [ ] 甲一',
+  '- [x] 甲二',
+  '- [x] 甲三',
+  '### 甲下',
+  '- [x] 甲下一',
+  '- [ ] 甲下二',
+  '## 乙',
+  '- [ ] 乙一',
 ]
 
 const prefs = (over: Partial<TodoViewPrefs> = {}): TodoViewPrefs => ({

@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { __resetWordTokenCacheForTests, tokenizeWords } from '../word-tokens'
 
-/**
- * 分词只回答三件事:切在哪、每一格带哪个起点、拼回去还是不是原文。
- * `start` 同时是 React 的 key,所以「起点稳定」与「逐字拼回」一样是契约。
- */
 
 const joined = (text: string) => tokenizeWords(text).map((t) => t.text).join('')
 
@@ -45,7 +41,6 @@ describe('非 ASCII:按词切,不是按字', () => {
   it('中文的词比字少(Segmenter 的 word 粒度),拼回去仍是原文', () => {
     const tokens = tokenizeWords('你好世界，继续写。')
     expect(joined('你好世界，继续写。')).toBe('你好世界，继续写。')
-    // 断言的判据是「不是每个字符一格」,具体切分交给 ICU。
     expect(tokens.length).toBeLessThan('你好世界，继续写。'.length)
   })
 

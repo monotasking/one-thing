@@ -5,14 +5,8 @@ import type { CaretController } from '../caret-controller'
 import { EditableDoc } from '../EditableDoc'
 import { EditorDocument } from '../editor-document'
 
-/**
- * 回车的规则(`CaretController.enter`):**有字 = 接着写同一种;空的 = 退出一层**,退到底是原地一个
- * 落脚空行 —— 从不删掉光标所在的那一行、也不把光标送回上一行(09-18 用户报:空任务项再按回车,
- * 整行被删、光标跳回上一项)。
- */
 
 beforeAll(() => {
-  // jsdom 没有排版:量光标位置的那几个接口给个零盒子。
   const zero = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
   Range.prototype.getBoundingClientRect ??= zero
   Range.prototype.getClientRects ??= (() => []) as unknown as () => DOMRectList
@@ -46,7 +40,6 @@ describe('列表项', () => {
     expect(t.text()).toBe('- [ ] 甲\n- [ ] ')
     expect(t.caret()?.start).toBe(1)
     t.press('Enter')
-    // 上一行是列表项:垫一个分隔空行,写下的字才不会被读成「甲」的续行。
     expect(t.text()).toBe('- [ ] 甲\n\n')
     expect(t.caret()).toMatchObject({ start: 2, value: '' })
     t.type('乙')
@@ -194,7 +187,6 @@ describe('段落', () => {
     t.at(0, 'end')
     t.press('Enter')
     t.press('Enter')
-    // 打到 `- [ ]` 那一下这一行就认作任务项了(之后的空格算正文),所以不再补空格。
     for (const ch of '- [ ]乙') t.type(ch)
     expect(t.text()).toBe('- [ ] 甲\n\n- [ ] 乙')
   })

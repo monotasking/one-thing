@@ -14,15 +14,6 @@ import {
 import type { PermissionGrantProjection } from '@shared/ipc/permission-grants'
 import { t } from '../../../i18n'
 
-/**
- * 设置页「已授权」那一节(应用级许可 · 壳半边,2026-09-10)。
- *
- * 钉住三件事:
- *  ① **按 `app` 分组**,一个应用可能好几条(`scheme × 效果类`,a50d4f99 留账);
- *     `app` 缺席的不是一个叫「其他」的应用,是「单条许可」那一摞;
- *  ② 撤销**就地更新**(律①):那一行当场没了,不等重拉;
- *  ③ 整应用一键撤 = **逐条 revoke**(后端没有批量口)。
- */
 
 const T0 = 1_700_000_000_000
 
@@ -118,7 +109,6 @@ describe('设置页那一节', () => {
     })
     await waitFor(() => expect(document.querySelectorAll('[data-grant-id]').length).toBe(2))
     expect(screen.getByText('session')).toBeTruthy()
-    // 组头那颗「全部撤销」是一颗,不是两颗。
     expect(
       screen.getAllByRole('button', { name: t('permissions.revokeAppOf', { app: 'session' }) }),
     ).toHaveLength(1)

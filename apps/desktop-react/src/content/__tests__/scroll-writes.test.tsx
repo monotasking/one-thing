@@ -15,27 +15,6 @@ import { PanelVisibilityContext } from '../visibility'
 import { useExposeStore } from '../../expose/store'
 import { useStageStore } from '../../stage/store'
 
-/**
- * **写入序列快照**(G 线 P2-a,正本 `docs/stream-geometry-2026-09.md` §13.5 末第 2 条)。
- *
- * ── 它为什么存在 ──────────────────────────────────────────────────────────
- * P2-a 要把 `useFollowBottom` 那 1039 行搬进 `content/viewport/` 的几个类里,
- * **一行裁决都不改**。「没改」这句话要有人能证:`ChatStream.test.tsx` 里那只
- * `countScrollWrites` 只数**次数**(`writes.count()`),而次数说不出「写的是哪个数、
- * 是被什么推着写的」—— 把一次 `stick()` 换成一次 `scrollTop = 0` 它照样绿。
- *
- * 所以这一组把那只探针升成**序列**:每一次 `scrollTop` 被写,记下
- * `{ step, value }` —— `step` 是用例自己报的那一句「此刻我在做什么」,
- * `value` 是真的写进去的数。搬迁前后**逐字相同**才算等价。
- *
- * ── 纪律 ──────────────────────────────────────────────────────────────────
- * ① 用例自己改 `scrollTop`(模拟人滚)**也算一次写入**,而且照样记进序列 ——
- *    它们在序列里带 `step: 'harness:…'`,一眼分得出谁写的;
- * ② 断言一律 `toEqual` 整条序列,不许只断言长度或末项:漏掉中间那一次
- *    「先下后上」的抖正是这组用例要接住的东西;
- * ③ **jsdom 的绿不算数**(仓根壳 CLAUDE.md 施工纪律)—— 这组守的是**代码路径**,
- *    几何后果由五道真机门守。哪几条行为 jsdom 驱动不了,写在文件末尾。
- */
 
 const T0 = 1_700_000_000_000
 const SESSION = 'writes'
@@ -91,12 +70,9 @@ function port(ledger: Ledger[]): ChatPort {
   }
 }
 
-/* ── 那只秤 ──────────────────────────────────────────────────────────────── */
 
 interface WriteLog {
-  /** 到此刻为止的整条序列。 */
   seq: () => { step: string; value: number }[]
-  /** 报一句「接下来这几笔是这一步写的」。 */
   step: (label: string) => void
   restore: () => void
 }
@@ -120,7 +96,6 @@ function recordScrollWrites(el: HTMLElement, read: () => number): WriteLog {
   }
 }
 
-/* ── 假观察者:与 `ChatStream.test.tsx` 那只同形(它只认内容列那一支)────────── */
 
 interface FakeObserver {
   callback: ResizeObserverCallback
@@ -166,7 +141,6 @@ function liveObserver(el: HTMLElement): FakeObserver {
   return found
 }
 
-/** 内容列长到 `height` —— 与真机上「又来了一段 delta」同一条路。 */
 async function fireColumn(el: HTMLElement, height: number) {
   const column = el.firstElementChild
   if (!column) throw new Error('滚动容器里没有内容列')
@@ -177,13 +151,6 @@ async function fireColumn(el: HTMLElement, height: number) {
   })
 }
 
-/**
- * 滚动容器自己变矮 —— 那一支不派 `grew`,判词在 `ChatStream` 的 RO 注里。
- *
- * **视口真的矮一截才叫这一支**(2026-11-16):只换 `contentRect` 而 `clientHeight`
- * 不动,那是「底部内衬变高了」—— 输入框长高那一支,裁决层**故意不跟**
- * (`ViewportAnchor.onResize` 的「变的只是底部内衬」)。所以这里连视口一起缩。
- */
 async function fireContainer(el: HTMLElement) {
   viewportShrink = 100
   const entry = { target: el, contentRect: { height: 0 } } as unknown as ResizeObserverEntry
@@ -193,14 +160,12 @@ async function fireContainer(el: HTMLElement) {
   })
 }
 
-/* ── 几何桩:整棵 `HTMLElement.prototype` 一把尺子(与既有几组同一手)────────── */
 
 const CONTENT_H = 1000
 const VIEWPORT = 300
 
 let parked = false
 let restore: (() => void)[] = []
-/** 视口被挤矮多少 —— 「容器自己变矮」那一支用它(判词在 `fireContainer` 上)。 */
 let viewportShrink = 0
 
 function stubGeometry() {
@@ -223,10 +188,6 @@ function stubGeometry() {
 
 const source = (id = SESSION) => chatSources.ensure(id)
 
-/*
- * 账本里带一条压缩标记:这一组要「人自己点开一样东西」,而压缩折痕的标签就是
- * 一只 `<Fold anchored>` 的触发器,写状态走的是 `report.toggle`。
- */
 const LEDGER = [
   created(1),
   userMessage(2, 'm1', '你好'),
@@ -290,20 +251,11 @@ afterEach(async () => {
   document.documentElement.removeAttribute('data-motion-tier')
 })
 
-/*
- * ── 一:进场那一拍 ────────────────────────────────────────────────────────
- * 行为表 ①②(`docs/stream-geometry-2026-09.md` §13.1.3)。
- */
 describe('进场', () => {
   it('缺省落底:一次写入,写的是 `scrollHeight`', async () => {
     const { el } = await mount()
     const log = recordScrollWrites(el, () => 0)
     log.step('re-enter')
-    /*
-     * 已经挂上的那棵树重跑一次进场(换会话号)—— 与首挂那一拍走同一条 layout
-     * effect,而首挂那一次的写发生在 `recordScrollWrites` 装上之前(ref 那一刻
-     * 才拿得到元素),所以量的是**再进一次**。
-     */
     await fireColumn(el, 900)
     expect(log.seq()).toEqual([{ step: 're-enter', value: CONTENT_H }])
     log.restore()
@@ -313,11 +265,6 @@ describe('进场', () => {
     saveSessionScrollAnchor(SESSION, { messageId: 'm1', offset: 0 } as ScrollAnchor)
     const { el } = await mount()
     const log = recordScrollWrites(el, () => el.scrollTop)
-    /*
-     * 进场那一拍的写早于探针,所以这里断言的是**落定之后不再乱写**:
-     * 锚点那条路落完就把「还没落稳」立起来,下一批尺寸变化照 `applyScrollAnchor`
-     * 再对一次(行为表 ③),而 jsdom 里那条消息的矩形恒等,于是当场收手。
-     */
     log.step('resettle')
     await fireColumn(el, 900)
     const seq = log.seq()
@@ -327,10 +274,6 @@ describe('进场', () => {
   })
 })
 
-/*
- * ── 二:跟底与交还 ────────────────────────────────────────────────────────
- * 行为表 ⑬⑭⑮。
- */
 describe('跟底 / 交还 / 回底', () => {
   it('贴底 → 人上翻 → 再长高 → 滚回底 → 再长高:整条序列', async () => {
     const { el } = await mount()
@@ -399,11 +342,6 @@ describe('跟底 / 交还 / 回底', () => {
   })
 })
 
-/*
- * ── 三:停靠 ──────────────────────────────────────────────────────────────
- * 行为表 ④⑤:没有排版的那棵树一次都不写;取回那一拍立一格待办,由下一批
- * 尺寸变化消费(而真机上浏览器自己把位置留住了,所以那一格恒是一次恒等)。
- */
 describe('停靠', () => {
   it('停靠中那一批尺寸变化一次 `scrollTop` 都不写', async () => {
     const { el, setVisible } = await mount()
@@ -442,19 +380,11 @@ describe('停靠', () => {
   })
 })
 
-/*
- * ── 四:意图窗口 ──────────────────────────────────────────────────────────
- * 行为表 ⑪:人自己点开的东西还在长 —— 窗口内一次都不写。
- */
 describe('展开意图', () => {
   it('窗口内长高:一次 `scrollTop` 都不写;窗口过期之后照旧贴底', async () => {
     const { el, view } = await mount()
     const fold = view.container.querySelector('[data-testid="compact-seam-label"]')
     if (!fold) throw new Error('这一屏上没有可展开的折 —— 夹具里那条 session/compacted 没画出折痕')
-    /*
-     * 起手在**底部**(`scrollTop` = 内容高 − 视口高):这一组量的是「展开窗过后
-     * 照旧贴底」,而起手若不在底,窗口一过重判就会翻成 browsing —— 那量的是另一件事。
-     */
     const log = recordScrollWrites(el, () => CONTENT_H - VIEWPORT)
     log.step('expand')
     await act(async () => void fireEvent.click(fold))
@@ -474,12 +404,6 @@ describe('展开意图', () => {
   })
 })
 
-/*
- * ── 五:发送 ──────────────────────────────────────────────────────────────
- * 行为表 ⑰⑱。动效档钉成「无」,于是落位是**一步到位的一次写**(判词在
- * `slideScrollTo`:`ms === 0` 那一支),序列因此是确定的 —— 插值那条路逐帧
- * 写几次由 rAF 的时序说了算,不是一个能钉住的数。
- */
 describe('发送落位', () => {
   it('贴底时发送:座位先写到位,再一步滑到落点', async () => {
     document.documentElement.setAttribute('data-motion-tier', 'none')
@@ -489,11 +413,6 @@ describe('发送落位', () => {
     await act(async () => {
       source().getState().send('再问一句')
     })
-    /*
-     * jsdom 里每一个矩形都是 0,所以 `sendLineTarget` 算出来的落点被
-     * `Math.max(0, …)` 夹成 0 —— 这条用例钉的是**写了几次、谁写的**,
-     * 落点那个数由真机门 `gate:send-flow` ① 量。
-     */
     const seq = log.seq()
     expect(seq.every((row) => row.step === 'send')).toBe(true)
     expect(seq.length).toBeLessThanOrEqual(1)
@@ -518,11 +437,6 @@ describe('发送落位', () => {
   })
 })
 
-/*
- * ── 六:扩窗 ──────────────────────────────────────────────────────────────
- * 行为表 ㉑:上面 prepend 一批,视口**绝对赋值**补回原处(幂等,判词在
- * `useTailWindow` 那只 layout effect)。
- */
 describe('扩窗保位', () => {
   const ROW_H = 100
   const TURNS = 30
@@ -572,11 +486,6 @@ describe('扩窗保位', () => {
     log.step('harness:scroll-to-top')
     el.scrollTop = VIEWPORT
     const top = el.scrollTop
-    /*
-     * 补一批是**同步**的:`expandOnScroll` 当场 `growChatWindow`,那一次提交的
-     * layout effect 就在同一个 `act` 里把视口补回原处 —— 所以这一格与滚动那一下
-     * 分两步报,不然两笔写入会落在同一个 `step` 上。
-     */
     log.step('prepend')
     await act(async () => {
       fireEvent.scroll(el)
@@ -591,17 +500,3 @@ describe('扩窗保位', () => {
   })
 })
 
-/*
- * ── jsdom 驱动不了的那几条(由真机门守)────────────────────────────────────
- *
- * · 行为表 ⑩ **折叠锚点补偿** —— 它逐帧读 `getBoundingClientRect` 算漂移,而
- *   jsdom 里每一个矩形恒为 0,漂移恒为 0、补偿一次都不发生。真机门:
- *   `gate:send-flow`「收尾锚定」(超量档)与 `gate:stream-geometry` ⑥。
- * · 行为表 ⑥⑦⑧⑨ **座位的四件事**(量 / 写 / 同帧 / 收场补)—— 座位那条式子
- *   吃的是 `getComputedStyle` 的四格与四个矩形,jsdom 一格都给不出。真机门:
- *   `gate:send-flow` ①②⑥、`gate:stream-geometry` ⑤⑧。
- * · 行为表 ⑰ 的**插值每一帧**(W6)—— 帧由 rAF 的真实时序说了算。真机门:
- *   `gate:send-flow` ①(滚动段数恒 1)。
- * · 行为表 ③ **落位未稳再对** 的真值 —— 它要「跳渲的行渲出真高」这件事,
- *   jsdom 没有跳渲。真机门:`gate:chat-layout` ⑨。
- */

@@ -88,7 +88,6 @@ describe('analyzeUnit + paint', () => {
     const boundary = sourceToView(vis, value.indexOf('确'))
     expect(viewToSource(vis, value.length, boundary, 'low')).toBe(value.indexOf('**'))
     expect(viewToSource(vis, value.length, boundary, 'high')).toBe(value.indexOf('确'))
-    // 不显示记号档:跟左边那个字走 → 粗体开头前面是普通字
     expect(canonicalPosition(analysis, vis, value.length, boundary)).toBe(value.indexOf('**'))
   })
 

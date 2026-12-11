@@ -18,19 +18,6 @@ import shared from './Settings.module.css'
 import s from './TimerPanel.module.css'
 import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
-/**
- * 扩展页「定时器」那只扩展的详情(10-26;登记在 `extension-panels.tsx`,数据层 `data/timers-backend.ts`)。按自动画的表单画不出来:
- * 它的设置是一整列定时器。
- *
- * 一条一行:名字、什么时候到点(五段写法)、下次几点、到点起哪个流程、有问题时的原话;右边「编辑」「删除」。「添加定时」在列表下面。
- * 编辑就地展开成三格(名字、时间、时区)+「取消」「保存」;到点起的流程与交进去的东西界面不改,原样带着写回去。
- *
- * ── 三张状态表 ────────────────────────────────────────────────────────────
- * 生命周期:住在扩展详情的「设置」一节里;读数一个工作区一格,寿命归数据层;编辑草稿是这一块的本地状态(同时只编一条)。
- * UI 生命状态:首载一句「正在读取」;读不到一行原话;一条都没有一句「没有定时」;写法认不出 / 时区不认识 / 名字重复由后端说,画在
- * 那一行;超量纵向长表、单行截断。
- * UI 交互状态:「保存」AsyncButton(按工作区忙;名字或时间空着时说一句、不发);「删除」先问一句;失败的原话画在表单下面。
- */
 export function TimerPanel() {
   const t = useT()
   const backend = timersBackend()
@@ -40,7 +27,6 @@ export function TimerPanel() {
 }
 
 interface Draft {
-  /** 编的是哪一条(新加的为 null)。 */
   readonly original: string | null
   readonly id: string
   readonly cron: string

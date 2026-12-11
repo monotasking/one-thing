@@ -1,17 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openFileAt } from '../open-target'
 
-/**
- * **`~` 在「打开一个文件」的入口展开**(2026-11-27)。
- *
- * 真机报障:正文里一条 / 一枚 `~/Desktop/x.html` 点开,查看器说
- * `PATH_NOT_ABSOLUTE: … 不是绝对路径;~ 与相对路径由客户端自己解析后再发` ——
- * 新后端的契约把展开放在**客户端**,而渲染层没有 homedir 这个事实,唯一那一只
- * 是 `data/files-source.resolveHomePath`。
- *
- * 这一层只量次序:先展开,再摆落点 / 读;展不开就说一句带原话的话,拿 `~/…`
- * 去占位是把同一个病重演一遍。
- */
 
 const resolveHomePath = vi.hoisted(() =>
   vi.fn(async (path: string) => path.replace(/^~/, '/Users/me')),
@@ -69,12 +58,11 @@ beforeEach(() => {
 describe('openFileAt 的 `~`', () => {
   it('先展成绝对路径,再摆落点、再读', async () => {
     openFileAt('~/Desktop/a.html')
-    // 还没问到家目录之前什么都不摆 —— 拿 `~` 当 key 就是那个病的重演。
     expect(openInPanel).not.toHaveBeenCalled()
     expect(openFile).not.toHaveBeenCalled()
 
     await vi.waitFor(() => expect(openFile).toHaveBeenCalledWith('/Users/me/Desktop/a.html'))
-    expect(openInPanel).not.toHaveBeenCalled() // 落点归 `openRefByFileMode` 那一档(这里没树)
+    expect(openInPanel).not.toHaveBeenCalled()
   })
 
   it('展不开:一条带原话的通知,一个落点都不摆', async () => {

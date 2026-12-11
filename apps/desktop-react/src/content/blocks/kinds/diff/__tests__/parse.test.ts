@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseUnifiedDiff } from '../parse'
 
-/**
- * diff 解析器的单测 —— 纯函数,所以这一层是**判据**层,不是冒烟层。
- *
- * 四类素材各有一条纪律要钉:
- *  ① 正常 hunk:头行原样留着、行号起点认对、加减归类对;
- *  ② 没有文件头:碎片一样成立,起始行号缺席就缺席(不编);
- *  ③ 只有 +− 没有 @@:最常见的那种手写片段,必须认;
- *  ④ 解析不动的行:原样透传,一个字符不丢 —— 这一条是全表最重要的。
- */
 
 describe('正常 hunk', () => {
   const text = [
@@ -122,7 +113,6 @@ describe('解析不动的行原样透传', () => {
 
   it('末尾那个换行不多切出一行空行', () => {
     expect(parseUnifiedDiff('@@ -1 +1 @@\n+a\n')?.hunks[0].lines).toHaveLength(1)
-    // 两个换行时最后那一行空行是真的。
     expect(parseUnifiedDiff('@@ -1 +1 @@\n+a\n\n')?.hunks[0].lines).toHaveLength(2)
   })
 })

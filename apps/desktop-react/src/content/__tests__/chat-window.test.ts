@@ -13,11 +13,6 @@ import {
   tailWindowStart,
 } from '../chat-window'
 
-/**
- * 窗口那一格的**纯函数与表**(2026-09-10「响应先行」)。
- * 组件那一端(尾窗上屏 / 空闲扩窗 / 上翻提前扩 / 扩窗不跳)在
- * `content/ChatStream.test.tsx` 里量 —— 那些要 DOM 与几何,这里一格都不要。
- */
 
 const list = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}` }))
 
@@ -50,7 +45,6 @@ describe('进场那一格:锚点在窗外就一次性扩到它', () => {
   })
 
   it('锚点在窗外:一次性扩到它,并在它上面留一段回旋余地', () => {
-    // 第 20 条,远在尾窗(176 起)之外。
     expect(seedWindowStart(list(200), { messageId: 'm20', offset: -30 })).toBe(20 - CHAT_ANCHOR_BACKFILL)
   })
 

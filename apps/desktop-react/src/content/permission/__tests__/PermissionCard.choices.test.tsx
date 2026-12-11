@@ -5,17 +5,6 @@ import { askFromPendingInfo, askFromRequestEvent, type PermissionAsk } from '../
 import type { PermissionRequestEvent } from '@shared/events/session-events'
 import { t } from '../../../i18n'
 
-/**
- * **权限卡 · 发问方自带选项与改动预览**(ACP A3-d)。
- *
- * 钉四件:
- *  ① `choices` 在场:四种 kind 各一颗,字用 agent 的原话,颜色 / 次序由 kind 定;
- *     `session` / `workdir` 照画(onething 自己的记忆);
- *  ② 按下哪颗答哪个 kind —— `reject-always` 也照原词答出去;
- *  ③ `choices` 缺席:五钮逐字不变(本地工具零回归;另一份原有用例整份没改);
- *  ④ `diff` 在场:一行摘要(改动 · 路径 · +a −d),缺省收着;点开挂的是 diff 块。
- * 反证:把 `PermissionCardFoot` 里 `if (ask.choices)` 那一支挖掉 → ① ② 红(真机门 ⑤ 同判)。
- */
 
 const CHOICES = [
   { id: 'opt-reject-always', kind: 'reject-always', label: 'Always Reject' },
@@ -62,11 +51,9 @@ describe('权限卡:发问方自带选项(A3-d)', () => {
       'reject',
       'reject-always',
     ])
-    // 颜色由 kind 定:once 是 primary(焦点环挂 on-accent 那一档),reject-always 是 danger。
     expect(agentKeys[0].getAttribute('data-focus-ring-tone')).toBe('on-accent')
     expect(agentKeys[3].className).toMatch(/danger/)
     expect(agentKeys[1].className).not.toMatch(/danger|primary/)
-    // 我们自己的五钮文案一颗都不混进来(「允许一次」「拒绝」「始终允许」是 agent 说的那几颗的位子)。
     expect(screen.queryByText(t('permission.allowOnce'))).toBeNull()
     expect(screen.queryByText(t('permission.reject'))).toBeNull()
   })
@@ -123,7 +110,6 @@ describe('权限卡:改动预览(A3-d)', () => {
     expect(head.textContent).toContain(t('permission.diffLabel'))
     expect(head.textContent).toContain('/w/src/a.ts')
     expect(head.textContent).toContain(t('chat.tool.diffStat', { add: 1, del: 1 }))
-    // 收着的时候块还没挂(一张等人答的卡不先去跑高亮)。
     expect(document.body.textContent).not.toContain('new line')
     fireEvent.click(head)
     expect(head.getAttribute('data-permission-diff')).toBe('open')

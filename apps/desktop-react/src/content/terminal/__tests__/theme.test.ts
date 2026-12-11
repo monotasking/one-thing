@@ -4,17 +4,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pxOf, terminalFaceFrom } from '../theme'
 
-/**
- * **终端配色是从 CSS 变量现算的**(T1)。这一组守两件事:
- *  ① 推导本身(读不到的格子**不填**,而不是兑一个);
- *  ② 那些变量名在 `styles/palette.css` 里真的有产地 —— 否则这只文件就是在
- *     读一串永远为空的名字,而屏幕会静悄悄地用 xterm 的缺省色。
- */
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const paletteCss = readFileSync(path.resolve(here, '../../../styles/palette.css'), 'utf-8')
 
-/** 读样式表源文本的门**先剥注释**(施工纪律:病历文本会让断言自红)。 */
 const paletteBody = paletteCss.replace(/\/\*[\s\S]*?\*\//g, '')
 
 const TABLE: Record<string, string> = {

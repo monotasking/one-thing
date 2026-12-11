@@ -3,10 +3,6 @@ import type { MusicRadioState, MusicRuntimeState } from '@shared/ipc/music'
 import type { MusicNowPlayingView, MusicProgrammeView } from '../../../data/music-source'
 import { MUSIC_DEFAULT_BPM, musicPetActivity } from '../pet-activity'
 
-/**
- * §8.1 那张表逐行钉:每一行一条用例,并且每一条都给出「下一行本来会命中」的读数,
- * 证明是**这一行**先命中(优先级就是设计)。
- */
 
 const READY: MusicRuntimeState = {
   setupStage: 'ready',

@@ -5,10 +5,6 @@ import { NextPermissionGrants } from '../../../data/next/permission-grants-next'
 import { t } from '../../../i18n'
 import { PermissionGrants } from '../PermissionGrants'
 
-/**
- * 设置页「已授权」在新后端下(S4-c):节由数据层自述 —— 放过的命令(按工作目录分组,每条能删)、不问就用的连接器
- * (能改回先问)、新会话(一只开关)。旧后端那一节(应用级许可)不在。
- */
 
 const holder = vi.hoisted(() => ({ grants: undefined as unknown }))
 vi.mock('../../../data/permission-grants-source', async (importOriginal) => ({

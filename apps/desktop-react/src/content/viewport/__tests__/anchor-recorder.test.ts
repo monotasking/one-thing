@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { AnchorRecorder, FakeTimers } from '../anchor-recorder'
 import type { ScrollAnchor } from '../../../data/session-view-state'
 
-/** `AnchorRecorder` 的去抖与两条守卫(G 线 P2-a)。零 DOM:量与守卫都由假函数答。 */
 
 function setup(options?: { hasLayout?: boolean; anchor?: ScrollAnchor | undefined }) {
   const state: { hasLayout: boolean; anchor: ScrollAnchor | undefined } = {

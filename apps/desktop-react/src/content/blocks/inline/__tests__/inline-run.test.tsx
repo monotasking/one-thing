@@ -7,19 +7,10 @@ import { useStageStore } from '../../../../stage/store'
 import { configureLocalImagePort, resetLocalImageCacheForTest } from '../../../../data/local-image'
 import { resetObsidianEmbedCacheForTest } from '../../../../data/obsidian-embed'
 
-/**
- * 行内图那一支(2026-11-27 改)。
- *
- * 守两件事:①**取得到字节就画 `<img>`** —— README 的三枚徽章是同一段里的三行,
- * 画成芯片等于「图片变成一个链接」;②取不到时退回那颗芯片,它至少还说得清
- * 「这里有一张图、它叫什么、它在哪儿」,读屏那一句里有「图片」两个字。
- */
 beforeEach(() => {
   useStageStore.setState({ locale: 'zh' })
   resetLocalImageCacheForTest()
   resetObsidianEmbedCacheForTest()
-  // 这里不测「后端读字节」那一路(它在 `data/local-image*` 与图片块那两组里):
-  // 关掉读图那一格,本机图当场退回 `file://` —— 断言是同步的,不跟异步赛跑。
   configureLocalImagePort(null)
 })
 

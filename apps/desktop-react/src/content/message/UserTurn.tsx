@@ -22,27 +22,6 @@ import { TextArea } from '../../ui/TextArea'
 import chrome from './MessageChrome.module.css'
 import u from './UserTurn.module.css'
 
-/**
- * **一轮起头那句话上的两件事**(10-26,新后端):改了再发、换几个模型对比。数据与写都在那条会话的机器上
- * (`ChatSourceState.editMessage` / `compareModels`,交不出那一口就不画那颗钮);这里是三件画法:
- *
- *  · `UserTurnActions` —— 气泡下那一排幽灵动作(与回答下的「复制 / 重试」同一张皮:悬停或焦点进来才浮现、零位移);
- *  · `TurnEditor` —— 点「编辑」后气泡原地换成的编辑框:`↵` 发送、`⇧↵` 换行、`Esc` 取消,发出去就是一条新分支;
- *  · `ComparePicker` —— 点「对比模型」开出的浮层:勾几个模型(至少两个),开始。
- *
- * ── ① 生命周期 ──
- *  · 动作行:跟着那条用户消息那一行走,一条落了账、起了一轮的话才有(`turnStart`)。无订阅以外的副作用。
- *  · 编辑框:点「编辑」挂载、取消 / 发出去卸载(编辑态是那一行自己的 `useState`);挂载那一下光标落在末尾(`ui/inline-edit`)。
- *    发出去之后屏幕换到新分支,原来那一行本来就不在屏上了。
- *  · 选模型浮层:点钮挂载(`ui/Popover`,点外 / Esc 关),开始成功后关;挂载时把这几家的目录问上一次(与模型抽屉同一口)。
- * ── ② UI 生命状态 ──
- *  · 编辑框:有字 / 空(发送钮灰);发送中(整框灰、钮上说「发送中」)。失败由机器说一句,框留着、字还在。
- *  · 选模型:列出与模型抽屉同一张表(这个会话所在空间里开着的那几家、各家勾过的型号);一个都没有说「没有可选的模型」;
- *    目录还没到的照样列名字。超量:表在浮层里有最大高度、自己滚。开始中钮上说「开始中」。
- * ── ③ UI 交互状态 ──
- *  · 动作钮 rest / hover / focus / disabled(这条分支在跑时灰:先停止再说);浮层开着时那一排常亮。
- *  · 勾选框归 `ui/Checkbox`;开始钮少于两个时灰、旁边一句读数说还差什么。
- */
 
 export function UserTurnActions({
   sessionId,
@@ -69,7 +48,7 @@ export function UserTurnActions({
       aria-label={t('chat.userActions')}
       data-testid="chat-user-actions"
     >
-      {/* 三类判的第三类:幽灵动作(与回答下那一排同一张皮,判词在 MessageActions.tsx)。 */}
+      
       {canEdit && (
         <ButtonBase className={`${chrome.ghost} ${u.ghostInk}`} data-testid="chat-action-edit" disabled={busy} onClick={onEdit}>
           <Pencil className={chrome.ghostIcon} strokeWidth={1.9} aria-hidden="true" />

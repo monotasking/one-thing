@@ -2,20 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ProjectedToolCall } from '../../model/segments'
 import { resolveToolPresenter } from '../presenter'
 import { presentToolStep } from '../../assemble/present'
-// 表是模块级的:这一句把四个内建 presenter 注册上(与生产同一个 barrel)。
 import '../presenters'
 
-/**
- * presenter 表的单测(§5.1)。
- *
- * 每个 presenter 两问:**行说了什么**、**详情落成哪种块**。第三问由兜底那条钉着:
- * 没人认领的工具也得有诚实的展示。
- *
- * 这里的素材按**账本上真的那三种结局形态**造(见 `tools/result.ts` 顶部):规范形
- * `{content,details}`、工具自己那份 `{output,metadata}`、裸字符串。presenter 若只
- * 认得其中一种,屏幕上就会「成果词有时有有时没有」—— 那是最难查的一类 UI bug,
- * 所以它在这一层就得被钉住。
- */
 
 const T0 = 1_700_000_000_000
 
@@ -46,7 +34,6 @@ describe('read', () => {
     expect(row).toMatchObject({
       icon: 'FileText',
       name: 'App.tsx',
-      // 全路径进 title,而且是**路径形**(09-13):悬停画成名字一行 + 目录一行。
       title: { path: '/repo/src/deep/App.tsx' },
     })
   })
@@ -236,13 +223,6 @@ describe('兜底:没人认领的工具零配置就有诚实的展示', () => {
   })
 })
 
-/**
- * ── 报错那一行:抬头不许孤零零收在冒号上(09-01 自查走查)────────────────
- *
- * 后端几个内建工具的 `formatError` 是两段式:抬头一行(冒号收尾)+ 逐条理由。
- * 行上只放一句话,从前取的是**第一行** —— 屏幕上于是永远是
- * 「Invalid read parameters:」顶着一片空白(自查 shots/G-toolerr.png)。
- */
 describe('失败行:一句话要说完', () => {
   const failed = (error: string) =>
     presentToolStep({

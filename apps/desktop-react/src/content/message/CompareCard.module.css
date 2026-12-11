@@ -1,7 +1,3 @@
-/*
- * 一次模型对比的卡(判词在 CompareCard.tsx)。卡的面与边归 `ui/Card`,占满消息列 —— 对比结果是要读的一段字,不挤在
- * 用户那一侧。这里只排卡里的几行;状态色只上点(验收第一轴),字一律静音档。
- */
 .head {
   display: flex;
   align-items: baseline;

@@ -13,10 +13,6 @@ import {
 import { makeLeaf } from '../../workbench/tree'
 import { FACTORY_FILE_OPEN_MODE, useFileOpenMode } from '../../data/file-open-mode'
 
-/**
- * **目录面板的名字、最近目录表、出厂档**(W6-a,设计
- * `apps/desktop-react/docs/workbench-tabs-2026-09.md` §3 / §9)。
- */
 
 beforeEach(() => {
   resetContentKinds()
@@ -62,7 +58,6 @@ describe('「此刻开着哪些目录」问的是树,而且**看进两格标签�
       regions: { [CENTER_REGION]: makeLeaf('L1', [dirRef('/a/docs'), pair]) },
     })
     expect(openDirRoots().sort()).toEqual(['/a/docs', '/b/docs', '/c/notes'])
-    // 于是同名那两个各自带上父目录 —— 两格标签里的那一格也画在屏幕上。
     expect(disambiguatedDirName('/a/docs')).toBe('docs · a')
     expect(disambiguatedDirName('/b/docs')).toBe('docs · b')
   })

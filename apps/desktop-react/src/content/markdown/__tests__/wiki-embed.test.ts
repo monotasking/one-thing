@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isImageEmbedTarget, splitWikiEmbeds } from '../wiki-embed'
 
-/**
- * `![[…]]` 的切法(2026-11-26)。守三条:
- *  ① 认得出独占 / 夹在字里的图片嵌入,尾段原样留着;
- *  ② 不认识的一律**原样留在文字里**(嵌入笔记、空名字、非图片扩展名);
- *  ③ 切出来的几段拼起来逐字等于输入 —— 不吞字。
- */
 
 const join = (pieces: ReturnType<typeof splitWikiEmbeds>): string =>
   pieces.map((piece) => (piece.type === 'text' ? piece.text : `![[${piece.target}${piece.tail ? `|${piece.tail}` : ''}]]`)).join('')

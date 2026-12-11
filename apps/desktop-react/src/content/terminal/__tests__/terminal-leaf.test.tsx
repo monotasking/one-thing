@@ -20,22 +20,10 @@ import { en } from '../../../i18n/en'
 import { zh } from '../../../i18n/zh'
 import type { TerminalPort } from '../../../data/terminal-port'
 import type { TerminalScreen } from '../screen'
-// 登记那一种内容与那块启动瓦(两处都是 import 副作用)。
 import '../../kinds/terminal'
 import '../../terminal-launcher'
 
-/**
- * **叶那三档状态条 + 两处登记**(T1)。
- *
- * 这里的屏幕仍旧是一张记事本(`configureTerminalScreenFactory`),所以 jsdom 里
- * 一格 canvas 都不需要 —— 而那正是 `registry` 把屏幕做成注入口的第二个理由
- * (第一个是 xterm 在 import 的那一刻就探 canvas,判词写在那一格上)。
- */
 
-/**
- * 这一组共用的那张记事本屏幕。**查找那三口由外面递进来**(T2):这一组要证的
- * 是「读数怎么画、键怎么送」,而「找得到找不到」是屏幕那一侧的事。
- */
 function fakeScreen(find?: Partial<TerminalScreen>): TerminalScreen {
   return {
     element: document.createElement('div'),
@@ -90,11 +78,6 @@ const live: Attach = {
   generation: 1,
 }
 
-/**
- * jsdom 没有 `ResizeObserver`。叶靠它跟着宿主量尺寸(9-9 那条「可见才量」),
- * 所以这里补一个**什么都不报**的假件 —— 这一组量的是状态条文案,不是尺寸。
- * (`ui/__tests__/flip-height.test.tsx` 里那一份是会报数的,体例相同。)
- */
 class SilentResizeObserver {
   observe() {}
   unobserve() {}
@@ -126,12 +109,10 @@ describe('状态条三档文案', () => {
     configureTerminalPort(portWith({ success: false, error: '没有这格终端' }))
     render(<TerminalLeaf id="t1" />)
     await waitFor(() => expect(dom.getByTestId('terminal-leaf').dataset.terminalState).toBe('dead'))
-    // 测试环境的字典是 en(`useT` 按语言设置取,jsdom 里落英文)。
     expect(dom.getByTestId('terminal-status').textContent).toContain(en['terminal.dead'])
     expect(dom.getByTestId('terminal-status-action').textContent).toContain(
       en['terminal.openAnother'],
     )
-    // 后端那句话就地一行并陈(零 Toast)。
     expect(dom.getByTestId('terminal-error').textContent).toContain('没有这格终端')
   })
 
@@ -145,20 +126,10 @@ describe('状态条三档文案', () => {
       expect(dom.getByTestId('terminal-leaf').dataset.terminalState).toBe('exited'),
     )
     expect(dom.getByTestId('terminal-status').textContent).toContain('130')
-    // 屏幕那块 DOM 还挂着 —— 人要看最后那几行。
     expect(dom.getByTestId('terminal-screen-host').childElementCount).toBe(1)
   })
 })
 
-/**
- * **开的人点名、被开的那一格挂载时自己取走**(判词在 `registry.requestTerminalFocus` 上)。
- *
- * 10-25 真机门里撞到的病:那张一次性的点名条从前在**渲染**里就被取走,而 React 会丢掉一次渲染再重来(并发渲染被更急的
- * 更新打断、同一个 Suspense 边界里有兄弟挂起)—— 被丢掉的那一次带走了条子,真正提交的那一次读到「没人点过名」,键盘留在
- * 输入框里。React 19 的 StrictMode 双渲染会沿用第一遍的 hook 状态(ref 还是那一只),照不出这个病,所以「会红」的那一条
- * 用 Suspense 造一次被丢掉的渲染;StrictMode 那一条守的是修法本身(effect 在 StrictMode 里会跑两遍)。
- * 反证:把 `TerminalLeaf` 里那一句改回渲染时 `takeTerminalFocusRequest(id)` → 「被丢掉的那一次渲染」那条红。
- */
 describe('落焦点名条', () => {
   it('被丢掉的那一次渲染不带走条子:同一个 Suspense 边界里有兄弟挂起,放行之后这一格照样拿到键盘', async () => {
     configureTerminalPort(portWith(live))
@@ -172,7 +143,6 @@ describe('落焦点名条', () => {
     void pending.then(() => {
       ready = true
     })
-    /** 挂起的兄弟:放行之前每一次渲染整个边界都被丢掉(React 19 还会先把兄弟预渲染一遍)。 */
     function Sibling() {
       if (!ready) throw pending
       return null
@@ -232,7 +202,6 @@ describe('两处登记', () => {
     expect(kind!.level).toBe('space')
     expect(kind!.fullable).toBe(true)
     expect(kind!.focusInto).toBe('terminal')
-    // 关标签 = 杀:落点是 `dispose`(丢实例那条路),不是 `beforeClose`(问一句)。
     expect(typeof kind!.dispose).toBe('function')
     expect(kind!.beforeClose).toBeUndefined()
   })
@@ -252,9 +221,8 @@ describe('两处登记', () => {
 
   it('作用域声明三件:region 档、答一条命令 + 认领五个键、**不认 Esc**(Esc 是 PTY 的键)', () => {
     expect(FOCUS_SCOPES.terminal.kind).toBe('region')
-    // 一条 ⌘F(T2)+ 五个认领键(Win / Linux;jsdom 的 UA 不是 mac)。
     expect(FOCUS_SCOPES.terminal.answers?.map((a) => a.command)).toEqual(['view.find'])
-    expect(FOCUS_SCOPES.terminal.claims?.length).toBe(4) // 10-09 `^J` 出表(agent.menu 退役)
+    expect(FOCUS_SCOPES.terminal.claims?.length).toBe(4)
     expect(FOCUS_SCOPES.terminal.passThrough).toBeUndefined()
     expect(zh[FOCUS_SCOPES.terminal.labelKey]).toBeTruthy()
     expect(en[FOCUS_SCOPES.terminal.labelKey]).toBeTruthy()
@@ -278,13 +246,6 @@ describe('cwd 小账本', () => {
   })
 })
 
-/**
- * **查找行那四态**(T2)。状态表在 `session.ts` 的 `TerminalFindState` 上,
- * 这里量的是它在屏幕上的那一半:什么时候画、读数写什么、两颗钮什么时候禁。
- *
- * 反证:把 `content/find-readout.ts` 里「`total <= 0` 答 '0'」那一支改成 `return null`
- * → 「开零命中:读数写 0」当场红。
- */
 describe('查找行', () => {
   async function mounted(screen?: Partial<TerminalScreen>) {
     configureTerminalScreenFactory(() => fakeScreen(screen))
@@ -341,9 +302,3 @@ describe('查找行', () => {
   })
 })
 
-/*
- * 读数三档那组纯函数断言**不在这里了**(B3-b):判据与网页查找行合成了一只
- * (`content/find-readout.ts`),断言跟着搬去 `content/__tests__/find-readout.test.ts`。
- * 上面「开有命中 / 开零命中」两条留着 —— 它们量的是**这块屏幕消费了它**,
- * 而那正是合一之后这个文件该守的东西。
- */

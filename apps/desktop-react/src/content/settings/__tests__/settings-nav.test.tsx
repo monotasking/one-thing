@@ -5,12 +5,6 @@ import { DEFAULT_SETTINGS_PAGE, SETTINGS_PAGES } from '../pages'
 import { openSettingsPage, useSettingsNav } from '../store'
 import { useStageStore } from '../../../stage/store'
 
-/**
- * **设置页的导航**(2026-09-13 分页)。
- *
- * 三件事:导航与内容读同一张表、`aria-current` 只在一颗钮上、以及那两条
- * 「存档是不可信输入」/「深链口只开不收」的判据。
- */
 
 beforeEach(() => {
   act(() => useSettingsNav.setState({ page: DEFAULT_SETTINGS_PAGE }))
@@ -33,13 +27,9 @@ describe('设置页导航', () => {
 
   it('点「模型服务」那一行 → 那一页出现,而且 `aria-current` **只在一颗钮上**', async () => {
     render(<SettingsMock />)
-    // 模型服务那一页挂上去就自己发取数,`await act` 把那几拍冲干净 ——
-    // 否则 React 会抱怨「有一次更新没包在 act 里」(那是噪音不是失败,但噪音会
-    // 盖住真的警告)。
     await act(async () => void fireEvent.click(screen.getByTestId('settings-nav-models')))
 
     expect(screen.getByTestId('settings-page-models')).toBeTruthy()
-    // 只渲染当前页:上一页卸载了。
     expect(screen.queryByTestId(`settings-page-${DEFAULT_SETTINGS_PAGE}`)).toBeNull()
 
     const current = SETTINGS_PAGES.filter(
@@ -88,7 +78,6 @@ describe('深链口 `openSettingsPage`', () => {
     openSettingsPage('keymap')
 
     expect(useSettingsNav.getState().page).toBe('keymap')
-    // 哪棵树上都没有它(`summonRef` 答 null)→ 退回 `summonItem` 把它开出来。
     expect(summonItem).toHaveBeenCalledWith('settings')
     spy.mockRestore()
   })
@@ -104,7 +93,6 @@ describe('深链口 `openSettingsPage`', () => {
 
     expect(useSettingsNav.getState().page).toBe('models')
     expect(summonRef).toHaveBeenCalledWith({ kind: 'panel', key: 'settings' }, 'reveal')
-    // `toggle` 的第四态是「收起来」,而这只口没有反面 —— 所以这一句一次都不许发。
     expect(summonItem).not.toHaveBeenCalled()
     spy.mockRestore()
   })

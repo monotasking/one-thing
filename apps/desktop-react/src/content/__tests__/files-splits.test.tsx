@@ -17,15 +17,7 @@ import type { SessionsPort } from '../../data/sessions-port'
 import { seedSessionsSource } from '../../data/__fixtures__/sessions'
 import { useStageStore } from '../../stage/store'
 
-/**
- * **09-02 批 9d:FilesPanel 拆出来的那四件,各自一条守卫**。
- *
- * 面板整体的行为由 `files-panel.test.tsx`(68 例)从渲染层验 —— 那一份一个字
- * 没动,它本身就是这次拆分「等价」的最强证据。这一份验的是另一件事:**拆出来
- * 的四件各自站得住**,而且各配一条「拆掉即红」的反证(反证纪律)。
- */
 
-/* ── 切线 A:useRowWindow —— 量测 + 切片 ────────────────────────────────── */
 
 function WindowHarness({ rows }: { rows: readonly string[] }) {
   const { bodyRef, onScroll, shown, padTop, padBottom } = useRowWindow(rows)
@@ -50,7 +42,6 @@ describe('切线 A · useRowWindow:量测那一半出文件之后还是同一件
   function mount() {
     render(<WindowHarness rows={ROWS} />)
     const body = screen.getByTestId('win-body')
-    // jsdom 不排版,视口高度手动给 —— 量的是**窗口算术**,不是浏览器排版。
     Object.defineProperty(body, 'clientHeight', { value: 10 * FILES_ROW_H, configurable: true })
     return body
   }
@@ -66,7 +57,6 @@ describe('切线 A · useRowWindow:量测那一半出文件之后还是同一件
     await act(async () => {
       fireEvent.scroll(body, { target: { scrollTop: 0 } })
     })
-    // 可视 10 行 +1 + 下缓冲 8 = 19(与 files-panel 那条整面用例同一个数)。
     expect(document.querySelectorAll('[data-row]').length).toBe(19)
 
     await act(async () => {
@@ -88,11 +78,6 @@ describe('切线 A · useRowWindow:量测那一半出文件之后还是同一件
     expect(padTop + drawn * FILES_ROW_H + padBottom).toBe(ROWS.length * FILES_ROW_H)
   })
 
-  /*
-   * 反证:把 `onScroll` 里那句补量(`setViewportH(clientHeight)`)拆掉,这一条红 ——
-   * 那一句护的是「观察者还没回调而用户已经在卷」的那一帧(ResizeObserver 在 jsdom
-   * 里根本不存在,所以这条用例跑的正是那一档降级)。
-   */
   it('补量那一句是这里唯一的视口产地:没有它,卷到哪儿都还是整表', async () => {
     const body = mount()
     await act(async () => {
@@ -102,7 +87,6 @@ describe('切线 A · useRowWindow:量测那一半出文件之后还是同一件
   })
 })
 
-/* ── 切线 C + D 合验:一行交出**行矩的 getter**,锚在面板旁边合成 ──────────────── */
 
 const ROW: EntryRow = {
   kind: 'entry',
@@ -113,15 +97,6 @@ const ROW: EntryRow = {
   expanded: false,
 }
 
-/**
- * 夹具照**面板那一侧的真接法**接:行交出行矩的 getter → `anchorBeside(面板, 行)`
- * 合成一块矩形(横向是面板两条边、纵向是那一行),`right-start` 落在面板旁边。
- *
- * 09-24 用户:「不要挡着文件 list」—— 从前右键锚光标、⋯ 锚行下,菜单一开就压住
- * 底下十几行。今天两条路交的是**同一只 getter**,所以落点只有一个;这一组守的
- * 就是「两条路同源」与「合成矩形的四条边各来自谁」。jsdom 量不出矩,所以给面板
- * 与行各 mock 一份 `getBoundingClientRect`。
- */
 function rectOf(left: number, top: number, right: number, bottom: number): DOMRect {
   return {
     left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top,
@@ -164,7 +139,6 @@ function rectAt(testId: string): Record<string, number> | null {
   return JSON.parse(screen.getByTestId(testId).getAttribute('data-rect') ?? 'null')
 }
 
-/** 面板 0–300、行 top 120 / bottom 147 —— 与 1200×800 真机上那一格同量级。 */
 function mockRects() {
   const panel = screen.getByTestId('panel')
   panel.getBoundingClientRect = () => rectOf(0, 78, 300, 800)
@@ -203,17 +177,10 @@ describe('切线 C · TreeEntryRow:搬了家,三条回调一格不少', () => {
     expect(onActivate).toHaveBeenCalledTimes(1)
   })
 
-  /*
-   * ── R2:这一行**不再自己接键** ─────────────────────────────────────────
-   * ⌘I / ⌘↵ 的落点搬进了面板那一格作用域的 `keyHandlers`(声明在
-   * `FOCUS_SCOPES.files.keys`),行只回答「当前是哪一行」。下面两条钉的正是
-   * 这次搬家的两头:**键不在行上了**,而**报到还在**。
-   */
   it('行上一条键都不接了:⌘I / ⌘↵ 原样冒上去(归面板那一格作用域)', () => {
     const { button } = mount()
     const i = fireEvent.keyDown(button, { key: 'i', metaKey: true })
     const enter = fireEvent.keyDown(button, { key: 'Enter', ctrlKey: true })
-    // fireEvent 返回 true = 没人 preventDefault —— 这一行让开了。
     expect([i, enter]).toEqual([true, true])
   })
 
@@ -262,7 +229,6 @@ describe('切线 C+D · 行菜单开在面板旁边:两条路同一块锚,四条
     const wrap = mockRects()
     fireEvent.contextMenu(wrap, { clientX: 0, clientY: 0 })
     wrap.getBoundingClientRect = () => rectOf(8, 300, 292, 327)
-    // 重新读一次 getter(组件里 data-rect 只在渲染时算,这里直接问锚本身)
     fireEvent.click(screen.getByTestId('files-more:/w/a.ts'))
     const r = rectAt('menu-at')!
     expect([r.top, r.bottom, r.left, r.right]).toEqual([300, 327, 0, 300])
@@ -278,12 +244,6 @@ describe('切线 C+D · 行菜单开在面板旁边:两条路同一块锚,四条
 const SESSION = 'os-provider'
 
 describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', () => {
-  /**
-   * 假端口的其余那几口。这一组走的是**产品那条真路**(组件 → store action →
-   * `sessionMutation` → 端口),所以不 stub `setWorkingDirectory` —— 忙态那一格
-   * 正是在这条路上记的账。除了 `updateWorkingDirectory`,别的口一律回一句
-   * 「没接」:这一组一个都不问。
-   */
   function installSessionsPort(updateWorkingDirectory: SessionsPort['updateWorkingDirectory']) {
     configureSessionsPort({
       ready: async () => undefined,
@@ -301,7 +261,6 @@ describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', ()
     })
   }
 
-  /** 会话源那一口真动作。有用例会 setState 覆盖它,所以每条用例装回去。 */
   const REAL_SET_WORKDIR = useSessionsSource.getState().setWorkingDirectory
 
   beforeEach(() => {
@@ -309,7 +268,6 @@ describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', ()
     useSessionsSource.setState({ setWorkingDirectory: REAL_SET_WORKDIR })
     sessionMutation.reset()
     seedSessionsSource()
-    // 钉的是**没有系统对话框**那条退路(路径输入行)。
     configureDialogPort({ showOpen: async () => ({ canceled: true, filePaths: [], unavailable: true }) })
   })
 
@@ -376,7 +334,6 @@ describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', ()
     const confirm = screen.getByRole('button', { name: '确定' })
     expect(confirm.getAttribute('aria-busy')).toBe('true')
     expect(confirm).toHaveProperty('disabled', true)
-    // ↵ 也走同一条路(它不经过那颗钮),二次闸拦的正是这一下。
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(update).toHaveBeenCalledTimes(1)
     await act(async () => {
@@ -384,11 +341,6 @@ describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', ()
     })
   })
 
-  /*
-   * 律③的**另一半**(批 6 记的账,9d 结清):忙起来钮上要换字。它由
-   * `ui/AsyncButton` 供给,并且**等 150ms 才换** —— 比这更快回来的请求根本不该
-   * 报告自己在忙(E 型闪的判例)。反证:把 AsyncButton 换回 Button,这一条红。
-   */
   it('忙满 150ms 之后钮上说「正在保存…」——换字走防闪闸,disabled 不等', async () => {
     vi.useFakeTimers()
     try {
@@ -402,7 +354,6 @@ describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', ()
       act(() => {
         fireEvent.click(screen.getByRole('button', { name: '确定' }))
       })
-      // 头 150ms 里只有灰与 aria-busy,字还没换(它挡的是连点,不是误读)。
       expect(screen.queryByText('正在保存…')).toBeNull()
       act(() => {
         vi.advanceTimersByTime(200)
@@ -430,7 +381,6 @@ describe('切线 B · NoWorkdirNotice:绑定的成败,以及律③的两半', ()
   })
 })
 
-/* ── 拍点 1:单击留树,↵ 进查看器 ─────────────────────────────────────────── */
 
 describe('切线 C · 打开手势:单击与 ↵ 的差别只有「焦点去哪」', () => {
   function mount() {
@@ -464,8 +414,6 @@ describe('切线 C · 打开手势:单击与 ↵ 的差别只有「焦点去哪�
     const handled = fireEvent.keyDown(button, { key: 'Enter' })
     expect(onActivate).toHaveBeenCalledWith(true)
     expect(onActivate).toHaveBeenCalledTimes(1)
-    // 反证:把那句 preventDefault 删掉 → 浏览器补一次 click,面板会开两遍
-    // (目录那一行更明显:展开又收起)。
     expect(handled).toBe(false)
   })
 

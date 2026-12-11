@@ -1,50 +1,19 @@
-/*
- * 设置页「内置浏览器」那一节(B2′)。
- *
- * 这一节的**行形不在这里** —— 它用的是设置页自己那份 `content/settings/Settings.module.css`
- * 的 `.settingRow` 一族(同一页里一行设置只该有一个形;再抄一份就是
- * `shared-vocab-css` 那条门要抓的病)。这里只有它多出来的两样:那两颗钮排成的
- * 一行,和「已装上」那句就地反馈。
- *
- * 颜色纪律:零字面色值,一个状态色都不用 —— 「已装上」是一条事实,不是成功态,
- * 不该上绿(四轴第一条:状态色只上图标 / 点,永不换底)。
- */
-
-/*
- * 两颗钮一行。**允许换行**:它是一组彼此独立的动作,不是一条结构行 ——
- * 窄面上把「复制配置」挤成 `复制…` 比让它掉到下一行更糟(挤压纪律:一行一个
- * 弯腰件说的是结构行,动作组不在其列)。
- */
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
 }
-
-/* 跟在它解释的那一行底下,所以往上收一格抵掉节内的 gap(与 .settingRowNote 同形)。 */
 .done {
   margin-top: calc(var(--sp-3) * -1);
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
-
-/*
- * 「身份」那一块(B3-b)。一列行 —— 与设置页别处的节内间距同一格
- * (`--sp-3`,`Settings.module.css` 的 `.section` 用的就是它的兄弟 `--sp-4`;
- * 这里紧一格是因为这几行是**同一件事的几格**,不是几件事)。
- */
 .profiles {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
 }
-
-/*
- * 一格身份一行:名字占满,删钮贴右。**不是 `.settingRow`** —— 那一族的形是
- * 「左边是它是什么,右边是关于它的那一个决定」,而这一行左边就是那个决定本身
- * (一格可改的名字)。同名不同形是 `shared-vocab-css` 那条门要抓的病,所以另起。
- */
 .profileRow {
   display: flex;
   align-items: center;

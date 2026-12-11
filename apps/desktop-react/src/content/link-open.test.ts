@@ -22,10 +22,6 @@ describe('正文链接前面的图标', () => {
   })
 })
 
-/**
- * 相对地址(11-25):用户那条「链接点不动」的报障。基准 = 会话工作目录,由宿主递
- * 进来;没有基准时与从前逐字相同(不猜)。
- */
 describe('相对地址', () => {
   it('给了工作目录:拼成绝对路径,query / hash 不参与拼', () => {
     expect(localFileOf('scratchpad/table-code-sample.html', '/Users/me/proj')).toBe(
@@ -60,10 +56,6 @@ describe('相对地址', () => {
   })
 })
 
-/**
- * 哪一份本机文件值得交给浏览器(2026-11-27):只有 html —— 查看器把那一页画成
- * 源码,而浏览器画的才是页面本身。
- */
 describe('本机 html 文件', () => {
   it('html / htm 认,大小写不敏感', () => {
     expect(isHtmlFile('/Users/me/a.html')).toBe(true)
@@ -82,10 +74,6 @@ describe('本机 html 文件', () => {
   })
 })
 
-/**
- * 菜单里有哪几行(2026-11-26):「打开」那几行只在**真能打开**时才摆
- * (摆一行按不动的项是骗人),而「复制」永远在 —— 一条开不了的地址也能被复制出去。
- */
 describe('链接菜单的动作表', () => {
   const ids = (href: string) => linkActions(href).map((action) => action.id)
 

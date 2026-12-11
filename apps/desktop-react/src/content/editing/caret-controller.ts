@@ -20,41 +20,17 @@ import {
   type Unit,
 } from './units'
 
-/**
- * 光标控制器 —— 光标的**唯一产地**(正本 `docs/todo-editor-2026-09.md` §6.0)。
- *
- * 总则:同一个画面 + 同一个动作 = 同一个结果。为此:
- *  · 光标是文档级的一个位置 { 哪一项, 原文第几个字(anchor / focus), 目标列 },屏幕选区只是投影,
- *    每次改完都由模型重新设一遍;
- *  · 导航键全部在 keydown 里由这里算完、画完、`preventDefault`;浏览器自带的 `selection.modify`
- *    只当量尺,在同一个事件里同步调一次;
- *  · 鼠标按下时按「当前画面」量,一律取靠左;
- *  · 输入一律改原文模型再从模型重画(`beforeinput` 全部拦下);绕过它的改动在 `input` 里丢弃重画;
- *  · 结构编辑每条都交回一个光标 —— 键盘动作永远不让光标消失,只有 Esc / ⌘↵ / 点到外面会;
- *  · 一条文档级撤销历史。
- *
- * 样例 `docs/todo-editor-reveal-2026-09-17.html` 是它的原型(页内一致性自测三档 27 / 27)。
- * 这一份是那份逻辑的类化,DOM 经 `EditorDom` 递进来,React 视图只负责按行渲染与提交。
- */
 
 export interface EditorDom {
-  /** 某一项的内容元素(没打开时是渲染态,打开时就是编辑区本身)。 */
   unitContent(start: number): HTMLElement | null
-  /** 滚动容器。 */
   scroller(): HTMLElement | null
-  /** 同步提交一次视图渲染(打开 / 关闭 / 结构编辑之后要立刻量 DOM)。 */
   commit(): void
 }
 
 export interface CaretControllerOptions {
   readonly mode: () => RevealMode
   readonly classes: PaintClasses
-  /** 编辑开始 / 结束(视图据它认领键、画行底)。 */
   readonly onActiveChange?: (start: number | null) => void
-  /**
-   * 此刻**收起**的单元(起始行)。折叠小节、「已完成」收起都是视图事实,原文一个字不动 ——
-   * 光标只在看得见的单元之间走,结构编辑也不许吃掉看不见的行(待办 B 形 U4)。缺席 = 全都看得见。
-   */
   readonly hidden?: () => ReadonlySet<number>
 }
 
@@ -77,15 +53,12 @@ interface ActiveState {
   compositionRange?: [number, number]
   pointer: boolean
   dragFrom: number
-  /** 这一格是落脚空行时,当初为它垫的分隔空行(离开时没写字,连它们一起收掉)。 */
   pad?: { above: boolean; below: boolean }
-  /** 结构编辑 / 撤销 / 外部改动之后,这份状态里的行号已经不再指向原来那一行:离开时不再按它收落脚空行。 */
   stale?: boolean
 }
 
 type Bias = 'low' | 'high'
 
-/** 渲染态 HTML 缓存上限(一份几百行的清单足够;超了整份清掉重来,不做 LRU 记账)。 */
 const RESTING_CACHE_LIMIT = 2000
 
 const EMPTY_SET: ReadonlySet<number> = new Set()
@@ -130,7 +103,6 @@ function rectAt(root: HTMLElement, viewOffset: number): DOMRect {
   range.collapse(true)
   let rect = range.getClientRects()[0]
   if (!rect) {
-    // 折叠选区量不出矩形(空项、换行之后):临时插一个零宽字量完就拿掉。
     const marker = document.createElement('span')
     marker.textContent = '​'
     range.insertNode(marker)
@@ -145,7 +117,6 @@ function lineHeightOf(element: HTMLElement): number {
   return Number.parseFloat(getComputedStyle(element).lineHeight) || 22
 }
 
-/** 屏幕上一点 → 这块元素里离它最近的第几个字(点在行尾空白 / 缝里 / 勾选框左边,都夹回元素里再量)。 */
 function offsetAtPoint(element: HTMLElement, x: number, y: number): number {
   const box = element.getBoundingClientRect()
   const cx = Math.min(Math.max(x, box.left + 1), box.right - 1)
@@ -167,7 +138,6 @@ function offsetAtPoint(element: HTMLElement, x: number, y: number): number {
   return viewOffsetOf(element, node, offset)
 }
 
-/** 与 `unit` 同一种、同一层的空项(任务不带勾,有序用它自己的序号 —— 它自己往下挪一格)。 */
 function blankItemLike(unit: ListUnit): string {
   return unit.type === 'ordered' ? prefixOf(unit) : continuedPrefix(unit)
 }
@@ -184,10 +154,6 @@ export class CaretController {
     private readonly options: CaretControllerOptions,
   ) {}
 
-  /**
-   * 订文档的外部改动(返回退订)。不放在构造里:React StrictMode 下挂载效应会跑「挂 → 拆 → 再挂」,
-   * 订阅要跟着效应走,构造一次订一次的话拆掉之后就再也订不回来。
-   */
   attach(): () => void {
     return this.doc.subscribe(change => { if (change.kind === 'server') this.rebaseAfterServerChange(change.previous) })
   }
@@ -196,33 +162,24 @@ export class CaretController {
     return this.active?.start ?? null
   }
 
-  /**
-   * 光标正停着的**落脚空行**(回车退出列表 / 引用 / 段落之后停的那一个空行,见 `enter`):它此刻
-   * 算一个空段落,有一行可画、可输入(`parseUnits` 的 `draft`)。状态是算出来的 —— 光标在一个段落上、
-   * 那一行是空的,就是它。
-   */
   get draftLine(): number | undefined {
     const a = this.active
     return a && a.unit.type === 'para' && (this.doc.lines[a.start] ?? 'x').trim() === '' ? a.start : undefined
   }
 
-  /** 此刻的全部单元(落脚空行算一个)。控制器里切单元一律问它。 */
   private units(): Unit[] {
     return parseUnits(this.doc.lines, this.draftLine)
   }
 
-  /** 此刻的光标(只读快照)。给实验台 / 真机门自检用:屏幕选区换算回原文要等于 `focus`。 */
   snapshot(): { start: number; anchor: number; focus: number; value: string; viewFocus: number; visible: readonly number[] } | null {
     const a = this.active
     return a ? { start: a.start, anchor: a.anchor, focus: a.focus, value: a.value, viewFocus: sourceToView(a.vis, a.focus), visible: a.vis } : null
   }
 
 
-  /* ── 渲染态(没打开的项)的 HTML:与编辑态同一份切分,只是记号全收起 ─────── */
 
   restingHtml(unit: Unit, lines: readonly string[]): string {
     const value = editValueOf(unit, lines)
-    // 每次按键整篇重渲一遍行,但只有一格的原文变了:按「类型 + 原文」缓存,其余各格不重新解析。
     const key = `${unit.type}\u0000${value}`
     const cached = this.restingCache.get(key)
     if (cached !== undefined) return cached
@@ -232,12 +189,10 @@ export class CaretController {
     return html
   }
 
-  /* ── 进出一项 ─────────────────────────────────────────────────────────── */
 
   open(start: number, anchor: number | 'end', focus?: number | 'end'): void {
     const leaving = this.active
     if (leaving && leaving.start !== start) start = this.dropDraft(leaving, start)
-    // 要打开的是一个空行 = 落脚空行(只有 `landDraft` 与撤销会这样要)。
     const unit = parseUnits(this.doc.lines, start).find(u => u.start === start)
     if (!unit) { this.close(); return }
     const value = editValueOf(unit, this.doc.lines)
@@ -270,12 +225,10 @@ export class CaretController {
     void this.doc.flush()
   }
 
-  /** 视图重画之后(档位变了、外部改了):把编辑区与选区再对一遍。 */
   repaint(): void {
     if (this.active) this.refresh(true)
   }
 
-  /* ── 模型 → 屏幕 ─────────────────────────────────────────────────────── */
 
   private editor(): HTMLElement | null {
     return this.active ? this.dom.unitContent(this.active.start) : null
@@ -333,14 +286,12 @@ export class CaretController {
     const scroller = this.dom.scroller()
     if (!a || !ed || !scroller) return
     const rect = rectAt(ed, sourceToView(a.vis, a.focus))
-    // 整页滚动时量的是视口,不是整篇文档那只盒子。
     const box = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect()
     const pad = 8
     if (rect.bottom > box.bottom - pad) scroller.scrollTop += rect.bottom - box.bottom + pad
     else if (rect.top < box.top + pad) scroller.scrollTop -= box.top + pad - rect.top
   }
 
-  /* ── 改原文 ───────────────────────────────────────────────────────────── */
 
   private caretMemo(): HistoryEntry['caret'] {
     const a = this.active
@@ -351,7 +302,6 @@ export class CaretController {
     this.history.record(kind, { lines: this.doc.lines.slice(), caret: this.caretMemo() })
   }
 
-  /** 正在编辑的这一项随改随写回文档(不等离开)。行数变了要整篇重画(后面各项的行号都变了)。 */
   private writeThrough(): void {
     const a = this.active
     if (!a) return
@@ -361,8 +311,6 @@ export class CaretController {
     const spanChanged = next.length !== a.span
     a.span = next.length
     this.doc.setLines(lines)
-    // 这一行改完之后不再是原来那一种单元了(比如标题删掉了空格变成段落):按新形重新打开,
-    // 否则编辑区还按旧形画,文字会整行消失、光标丢掉(09-17 真机)。
     const reparsed = parseUnits(this.doc.lines, a.start).find(u => u.start === a.start)
     if (!reparsed || reparsed.type !== a.unit.type) {
       const keep = { anchor: a.anchor, focus: a.focus }
@@ -390,7 +338,6 @@ export class CaretController {
     if (this.active === a) this.refresh(true)
   }
 
-  /** 不显示记号档:内容被删空的元素连记号一起拿掉(刚用 ⌘B 插进来、光标还夹在中间的那一对留着)。 */
   private dropEmptyElements(a: ActiveState): void {
     const pattern = /\*\*\*\*|~~~~|``/g
     let out = ''
@@ -407,7 +354,6 @@ export class CaretController {
     a.anchor = a.focus = caret
   }
 
-  /** 光标左 / 右边**看得见的**那一个字形簇;没有返回 null(= 在这一项的头 / 尾)。 */
   private visibleCluster(a: ActiveState, direction: -1 | 1): [number, number] | null {
     let index: number | undefined
     if (direction < 0) {
@@ -430,14 +376,12 @@ export class CaretController {
     return this.options.hidden?.() ?? EMPTY_SET
   }
 
-  /** 看得见的单元(光标能停的那些)。 */
   private visibleUnits(): Unit[] {
     const hidden = this.hiddenSet()
     const units = this.units()
     return hidden.size ? units.filter(u => !hidden.has(u.start)) : units
   }
 
-  /** 上一个 / 下一个**看得见的**单元:导航与「光标落到哪」都问它。 */
   private neighbour(delta: -1 | 1): Unit | undefined {
     const a = this.active
     if (!a) return undefined
@@ -448,10 +392,6 @@ export class CaretController {
     return undefined
   }
 
-  /**
-   * 紧挨着的那一个单元(不管看不看得见)。结构合并问它:紧挨着的是收起的单元时**不合并**,
-   * 只拿掉中间的空行 —— 并进去就等于把看不见的行一起删了(与上一个是代码块同一种处置)。
-   */
   private adjacent(delta: -1 | 1): { unit: Unit; hidden: boolean } | undefined {
     const a = this.active
     if (!a) return undefined
@@ -460,10 +400,6 @@ export class CaretController {
     return unit ? { unit, hidden: this.hiddenSet().has(unit.start) } : undefined
   }
 
-  /**
-   * 正在编辑的那一项被收起了(勾完之后的停留时间到了、外部改动、刚折叠了它所在的小节):
-   * 就近重开下一个看得见的单元,没有就上一个,都没有就关。视图每次提交之后调一次。
-   */
   ensureVisible(): void {
     const a = this.active
     if (!a || !this.hiddenSet().has(a.start)) return
@@ -475,25 +411,7 @@ export class CaretController {
     else this.close()
   }
 
-  /* ── 结构编辑(每一条都交回一个光标)───────────────────────────────────── */
 
-  /**
-   * 回车。一条规则管所有块:**有字 = 接着写同一种;空的 = 退出一层**,退到底是原地一个落脚空行
-   * (光标不动,接着打字就是一段普通文字,打 `- [ ] ` / `## ` 又变回列表项 / 标题)。退出从不删掉
-   * 你所在的那一行、也不把光标送回上一行(09-18 用户报:空任务项再按回车,整行被删、光标跳回上一项)。
-   *
-   *  · 列表项 有字:在光标处拆成两项,后一项同一种(任务 → 未勾,有序 → 序号 +1,后面的兄弟顺延);
-   *    光标在字的最前面 → 上面插一个空的同类项,光标跟着字走(勾选状态留在原项上)。
-   *  · 列表项 空:缩进的先退一层;顶层的去掉记号,原地变成落脚空行。
-   *  · 标题 有字:光标后面的字另起一个任务项(待办文档的约定);光标在字的最前面 → 在标题上面开一行:
-   *    上面紧挨着的是列表就接一项,否则一个落脚空行。标题 空:去掉 `#`,原地变成落脚空行。
-   *  · 引用:当前行有字 → 另起一行 `> `;当前是空的 `>` 行 → 收掉这一行,在引用下面落脚。
-   *  · 段落:段内换行;光标在末尾、当前行已经是空行(第二下回车)→ 收掉它,在下面另起一段落脚。
-   *    落脚空行本身再按回车什么都不做。
-   *  · 代码块:永远是换行,不退出(出代码块用 ↓ 或 ⌘↵)。
-   *
-   * 有选区时先删掉选中的字再按上面的规则走。Shift+↵ 是软换行(`softBreak`)。
-   */
   private enter(): void {
     const a = this.active
     if (!a) return
@@ -501,7 +419,6 @@ export class CaretController {
     const lo = Math.min(a.anchor, a.focus)
     const hi = Math.max(a.anchor, a.focus)
     if (isMultiline(unit)) { this.enterMultiline(lo, hi); return }
-    // 单行的块:先删掉选中的字(一步),再按光标处的规则走。
     if (lo !== hi) { this.replaceRange(lo, hi, '', 'struct'); if (this.active) this.enter(); return }
     const { value, analysis } = a
     if (isList(unit)) {
@@ -531,7 +448,6 @@ export class CaretController {
       if (!value.slice(head.length).trim()) { this.landDraft(unit.start, 1, []); return }
       const { left, right } = splitValueAt(analysis, value, Math.max(lo, head.length))
       if (!left.slice(head.length).trim()) {
-        // 上面那一项看不见(收在「已完成」里、或上一节折着)就不接 —— 接进去的新项当场也看不见。
         const before = this.adjacent(-1)
         const above = before && !before.hidden ? before.unit : undefined
         if (above && isList(above)) {
@@ -550,7 +466,6 @@ export class CaretController {
     }
   }
 
-  /** 回车落在段落 / 引用 / 代码块里(规则见 `enter`)。 */
   private enterMultiline(lo: number, hi: number): void {
     const a = this.active
     if (!a) return
@@ -569,7 +484,6 @@ export class CaretController {
         this.landDraft(unit.start, a.span, kept.trim() ? linesFromEdit(unit, kept) : [])
         return
       }
-      // 光标在这一行的 `> ` 记号里:拆在记号后面(上面留一个空的引用行,光标跟着字走)。
       if (lo !== hi) { this.replaceRange(lo, hi, '\n> ', 'struct'); return }
       const at = Math.max(lo, lineStart + (current.match(/^>\s?/)?.[0].length ?? 0))
       this.replaceRange(at, at, '\n> ', 'struct')
@@ -582,7 +496,6 @@ export class CaretController {
     this.replaceRange(lo, hi, '\n', 'struct')
   }
 
-  /** Shift+↵:软换行。段落 / 代码块插一个换行,引用接一行 `> `;列表项装不下换行,不动;标题照回车。 */
   private softBreak(): void {
     const a = this.active
     if (!a) return
@@ -593,11 +506,6 @@ export class CaretController {
     else if (a.unit.type === 'heading') this.enter()
   }
 
-  /**
-   * 把 `from` 起的 `count` 行换成 `keep` 加一个**落脚空行**,光标放进去。上一行有字就先垫一个分隔空行
-   * —— 不垫的话写下的字在 markdown 里会被读成上一项 / 上一段的续行;下一行是普通文字同理。
-   * 垫的行记在光标状态上,落脚空行一个字没写就离开时一起收掉(`dropDraft`)。
-   */
   private landDraft(from: number, count: number, keep: readonly string[]): void {
     let at = from
     let pad = { above: false, below: false }
@@ -616,11 +524,6 @@ export class CaretController {
     if (this.active?.start === at) this.active.pad = pad
   }
 
-  /**
-   * 离开落脚空行时它还是空的:收掉它和当初垫的分隔空行 —— 它一个字没写过,不留痕迹(所以「空项回车、
-   * 再点别处」的结果与从前一样是那一项没了,只是光标不再被送走)。两边剩下连着的空行时再收一行。
-   * 不记撤销:撤销直接回到按回车之前。返回 `line` 收掉之后的新行号。
-   */
   private dropDraft(a: ActiveState, line = -1): number {
     if (a.stale || a.unit.type !== 'para' || a.value.trim() || (this.doc.lines[a.start] ?? 'x').trim() !== '') return line
     const lines = this.doc.lines.slice()
@@ -649,10 +552,6 @@ export class CaretController {
     this.open(start, keep.anchor, keep.focus)
   }
 
-  /**
-   * 删掉一个空的列表项,光标去上一项末尾(没有上一项就去下一项开头)。
-   * 夹在两个空行之间的项,连它前面那一个空行一起拿掉 —— 否则松散列表里会留下两连空行。
-   */
   private removeEmptyUnit(unit: Unit): void {
     const previous = this.neighbour(-1)
     const next = this.neighbour(1)
@@ -670,14 +569,6 @@ export class CaretController {
     else this.close()
   }
 
-  /**
-   * 行首退格。规则与项在第几个位置无关(09-17 用户报「删除」:同一个动作,第一项是去记号、
-   * 其余项是直接并进上一项,勾选状态跟着丢):
-   *  1. 缩进的列表项先退一层;空的列表项整项删掉;
-   *  2. 有字的列表项 / 标题 / 引用:先去掉行首记号,变成段落,光标留在开头;
-   *  3. 段落:并进上一个有字的单元的末尾,中间的空行一起拿掉(空行是分隔,不是一个能停光标的东西);
-   *     上一个是代码块就只拿掉空行。
-   */
   private backspaceAtStart(): void {
     const a = this.active
     if (!a) return
@@ -721,7 +612,6 @@ export class CaretController {
     this.open(previous.start, previousValue.length)
   }
 
-  /** 行尾 Delete:把下一个有字的单元的文字并上来(去掉它的行首记号,中间的空行一起拿掉),光标不动。 */
   private deleteAtEnd(): void {
     const a = this.active
     if (!a) return
@@ -749,7 +639,6 @@ export class CaretController {
     this.open(unit.start, keep)
   }
 
-  /** 粘贴多行进一个列表项:第一行接在光标处,其余每行各成一项(自带列表记号的行照它自己的写)。 */
   private pasteLines(text: string): boolean {
     const a = this.active
     if (!a || !isList(a.unit) || !text.includes('\n')) return false
@@ -777,7 +666,6 @@ export class CaretController {
     return true
   }
 
-  /** 点勾选框:只翻那一格;正在编辑时原地保留光标。 */
   toggleTask(line: number): void {
     const keep = this.active ? { start: this.active.start, anchor: this.active.anchor, focus: this.active.focus } : null
     this.withLines(lines => {
@@ -787,7 +675,6 @@ export class CaretController {
     else this.dom.commit()
   }
 
-  /** 「+ 添加一项」:在最后一个任务后面插一行,记号照文档里已有任务项的写法。 */
   insertAfterLastTask(): void {
     if (this.active) this.dropDraft(this.active)
     const units = parseUnits(this.doc.lines)
@@ -803,7 +690,6 @@ export class CaretController {
     if (inserted) this.open(inserted.start, 'end')
   }
 
-  /** ⌘B / ⌘I / ⌘E(规则照 Word,§6.5)。 */
   private toggleMark(kind: MarkKind): void {
     const a = this.active
     if (!a) return
@@ -880,7 +766,6 @@ export class CaretController {
     else this.close()
   }
 
-  /* ── 导航 ───────────────────────────────────────────────────────────── */
 
   private moveHorizontal(direction: 'forward' | 'backward', granularity: 'character' | 'word' | 'lineboundary', extend: boolean): void {
     const a = this.active
@@ -912,7 +797,6 @@ export class CaretController {
     this.refresh(false)
   }
 
-  /** 静止画面量尺:在「记号全收起」的同位置副本上量,一串 ↑↓ 用同一把尺子。 */
   private withResting<T>(measure: (clone: HTMLElement, vis: readonly number[], analysis: Analysis) => T): T | null {
     const a = this.active
     const ed = this.editor()
@@ -978,7 +862,6 @@ export class CaretController {
     this.moveToUnit(target, measured.x, up ? 'bottom' : 'top')
   }
 
-  /** 进到另一项:在它**还没打开**时按「当前画面」量(与鼠标点下去量的是同一个画面)。 */
   private moveToUnit(target: Unit, x: number, edge: 'top' | 'bottom'): void {
     const element = this.dom.unitContent(target.start)
     if (!element) { this.open(target.start, edge === 'bottom' ? 'end' : 0); return }
@@ -1008,10 +891,7 @@ export class CaretController {
     if (target) this.open(target.start, toEnd ? 'end' : 0)
   }
 
-  /* ── 事件入口 ───────────────────────────────────────────────────────── */
 
-  // ui-consume-allow: kbd-select-handwritten — 文本光标的走字 / 走行(量尺是 selection.modify),不是列表选择
-  /** 编辑区上的 keydown(React `onKeyDown` 交进来)。返回 true = 已处理并 preventDefault。 */
   handleKeyDown(event: KeyboardEvent): boolean {
     const a = this.active
     if (!a) return false
@@ -1091,7 +971,6 @@ export class CaretController {
         return
       case 'deleteContentBackward': {
         if (lo !== hi) { this.replaceRange(lo, hi, ''); return }
-        // 光标还在标题 / 引用的行首记号里(`## ` 展开着):不一个字一个字地删记号,整体降成段落。
         const prefix = a.analysis.groups.find(g => g.kind === 'prefix' && g.start === 0)
         if (prefix && a.focus <= prefix.end) { this.backspaceAtStart(); return }
         const cluster = this.visibleCluster(a, -1)
@@ -1133,7 +1012,6 @@ export class CaretController {
     }
   }
 
-  /** 兜底:任何没经过 beforeinput 的改动(拼写纠正、脚本 execCommand)一律丢弃,从模型重画。 */
   handleInput(): void {
     if (this.active && !this.active.composing) this.refresh(true)
   }
@@ -1164,12 +1042,6 @@ export class CaretController {
     this.replaceRange(Math.min(a.anchor, a.focus), Math.max(a.anchor, a.focus), '', 'struct')
   }
 
-  /**
-   * 鼠标按下(文档区域里)。一切在按下那一刻完成 —— 不等 click:click 要求按下与松开落在同一个
-   * 元素上,而保存上一项会换掉 DOM(第一版样例「要点两次」的病根)。
-   *
-   * @returns 是否处理了(处理了由调用方 preventDefault)。
-   */
   handlePointerDown(event: MouseEvent, unitStart: number | null): boolean {
     if (event.button !== 0 || unitStart === null) {
       if (this.active && unitStart === null) { this.close(); return true }
@@ -1180,7 +1052,6 @@ export class CaretController {
     const viewOffset = offsetAtPoint(element, event.clientX, event.clientY)
     const a = this.active
     if (a && a.start === unitStart) {
-      // 正在编辑的这一项:按它此刻(展开后)的画面量,取靠左。
       a.focus = a.anchor = this.resolve(a, viewOffset, 'low')
       a.goalX = undefined
       a.sticky = undefined
@@ -1196,7 +1067,6 @@ export class CaretController {
     return true
   }
 
-  /** 按住拖动:在按下的那一项里扩选区(跨项不做);量法与按下相同。 */
   handlePointerMove(event: MouseEvent): void {
     const a = this.active
     const ed = this.editor()
@@ -1213,10 +1083,6 @@ export class CaretController {
     if (a?.pointer) { a.pointer = false; this.refresh(false) }
   }
 
-  /**
-   * 选区变了但不是我们设的(应用菜单的「全选」、辅助技术):读回来,按靠左换算。
-   * 我们自己设的那一次回声读回来与模型相同,是恒等变换。
-   */
   handleSelectionChange(): void {
     const a = this.active
     const ed = this.editor()
@@ -1233,10 +1099,8 @@ export class CaretController {
     this.refresh(false)
   }
 
-  /* ── 外部改动:正在编辑的那一项按原文找回来 ──────────────────────────── */
 
   private rebaseAfterServerChange(previous: readonly string[]): void {
-    // 撤销栈里存的是外部改动之前的整份原文:留着的话 ⌘Z 会把别人(AI)刚写的东西一起撤掉。
     this.history.clear()
     const a = this.active
     if (!a) return
@@ -1255,12 +1119,6 @@ export class CaretController {
         return
       }
     }
-    /*
-     * 那几行被别人改了或删了。**后端版本为准**:走到这里时本地改动一定已经落盘(文档只在
-     * 没有待发改动时才接后端版本),编辑区里的字文件里本来就有过 —— 从前在这里把它「放回原处」,
-     * 等于把别人刚删掉 / 改掉的内容当新行写回文件(09-17 真机:清单里多出一整行重复)。
-     * 唯一要救的是**冲突时没存进去**、而新文件里也确实找不到的那段字。
-     */
     const text = a.value.trim()
     if (lostEdits && text && !this.doc.lines.some(line => line.includes(text))) {
       const lines = this.doc.lines.slice()

@@ -3,10 +3,6 @@ import { render } from '@testing-library/react'
 import { sameTitleTip, titleTipText } from '../model/title-tip'
 import { renderTitleTip } from '../title-tip'
 
-/**
- * 「这段提示是一条路径」由**产地自述**,消费者只读表。这份用例钉的是那张表的
- * 两头:字符串形原样过去,路径形变成 `ui/PathText` 那两行。
- */
 describe('renderTitleTip:读表,不猜', () => {
   it('字符串形原样交出去', () => {
     expect(renderTitleTip('npm run test -- --run', null)).toBe('npm run test -- --run')
@@ -16,10 +12,6 @@ describe('renderTitleTip:读表,不猜', () => {
     expect(renderTitleTip(undefined, null)).toBeUndefined()
   })
 
-  /**
-   * **一串长得像路径的字符串不该被画成路径** —— 消费者里没有
-   * `if (looksLikePath(tip))`,所以它照旧是一句话、一个 `<span>` 都不多。
-   */
   it('长得像路径的**字符串**照旧是一句话,不进 PathText', () => {
     const { container } = render(<>{renderTitleTip('cd /Users/me/src && ls', null)}</>)
     expect(container.querySelectorAll('span').length).toBe(0)
@@ -65,10 +57,6 @@ describe('titleTipText:字符串形给拼接与 aria', () => {
   })
 })
 
-/**
- * `sameTitleTip` 是 `stage/live-title` 那句短路的判据。它必须**按值**比 ——
- * 路径形是产地每次现造的对象,用 `===` 的话每一次发布都判成「变了」。
- */
 describe('sameTitleTip:按值比', () => {
   it('两个现造的同值路径形相等', () => {
     expect(sameTitleTip({ path: '/a' }, { path: '/a' })).toBe(true)

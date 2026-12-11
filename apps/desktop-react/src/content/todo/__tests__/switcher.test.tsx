@@ -8,13 +8,6 @@ import { resetTodoPanelState, useTodoPanelState } from '../panel-state'
 import { TODO_RECENT_LIMIT, TODO_VIEW_DOCS_LIMIT, todoNoteViewKey, useTodoPreferences } from '../preferences'
 import { TODO_SEARCH_DEBOUNCE_MS, TodoSwitcher } from '../TodoSwitcher'
 
-/**
- * 待办窗的切换 / 搜索弹层(B 形 U3,正本 `docs/todo-app-b-2026-09.md` §2.2)。
- *
- * 守:空词两组 + 新建;有字本地过滤清单、项组读 `todoSearchFamily` 那一格;↵ 落在键盘位上
- * (鼠标经过不改它);点一条项 = 记下「滚到哪一行」再打开那份清单;Esc 先清空再关。
- * 项组的数据直接 `patch` 进那一格 —— 这一层只关心「那个词的答案怎么画」,传输面不在场。
- */
 
 const note = (id: string, title: string, total = 3, done = 1): TodoNoteSummary => ({
   ref: `todo:note/${id}`,
@@ -78,7 +71,6 @@ describe('切换 / 搜索弹层', () => {
     expect(groups[1].getAttribute('aria-label')).toBe('全部清单')
     expect(within(groups[1]).getAllByRole('option')).toHaveLength(NOTES.length)
     expect(options().at(-1)?.textContent).toContain('新建清单')
-    // 当前那一份标出来。
     expect(within(groups[0]).getAllByRole('option')[1].textContent).toContain('当前')
   })
 

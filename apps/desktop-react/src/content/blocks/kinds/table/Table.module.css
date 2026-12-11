@@ -1,29 +1,8 @@
-/*
- * 表格 —— 六轮定稿的 T0 基准。颜色零字面值。
- *
- * 边框只画横线(行与行之间),不画竖线:竖线把一张表切成一格一格,读起来像账本;
- * 只留横线时眼睛沿行走,列的边界由对齐和留白交代。这与全域的「引线禁令」同一个来处。
- */
-
 .table {
-  /*
-   * ── 表**不收缩**(2026-11-25)──────────────────────────────────────────
-   * `width: max-content` = 列宽只由内容说了算,容器窄的时候整张表溢出到壳的
-   * 横滚里,而不是把某一列压窄、把字挤成一列豆腐块;`min-width: 100%` 保住
-   * 「容器够宽时铺满」这一条(否则窄表的右边会空出一截,像没画完)。
-   * 与单元格的 `white-space: nowrap` 是同一条政策的两个半边:
-   * 一个说「一行字不断」,一个说「一列宽不压」。
-   *
-   * `separate` + `border-spacing: 0` 是首列冷冻的前提:collapse 模式下
-   * 粘住的单元格会把边框留在原地(横滚时那一列与表头错位);separate 下边框
-   * 跟着单元格走。表只画横线,所以把 spacing 归零之后看起来与 collapse 逐像素相同。
-   */
   width: max-content;
   min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  /* 与代码块同一条:比正文小一号(阅读轴 --pr-fs − 1)。表是密排的,
-   * 同号字会让它比周围的正文显得更重。 */
   font-size: calc(var(--pr-fs) - 1px);
   color: var(--text-1);
 }
@@ -34,32 +13,11 @@
   text-align: start;
   vertical-align: top;
   border-bottom: 1px solid var(--line-1);
-  /* 单元格不自动换行:表宽由内容说了算,溢出交给壳的块内横滚。 */
   white-space: nowrap;
-  /*
-   * 一格底色**只有一个产地**:`--cell-tint`。行 hover 与列感应都只是往这格
-   * 写一个色,自己不再碰 `background` —— 否则下面首列那两层(不透明脸 + 色调)
-   * 就要为每种状态各同步一遍,而漏一处就是横滚时底色断在首列。
-   */
   --cell-tint: transparent;
   background-color: var(--cell-tint);
   transition: background-color var(--dur-hover-fade) var(--ease);
 }
-
-/*
- * ── 首列冷冻(横滚时行头不跟着跑)────────────────────────────────────────
- *
- * 宽表横滚过去之后,「这一行是什么」只剩最左那一格还看得见 —— 不冻的话读者要
- * 在滚动中记住行号/名字,那是表的常见用法里最贵的一件小事。
- *
- * 两层底色是必需的:滚动容器里粘住的格子若透出背景,横滚过去的正文会从它底下
- * 穿过(与代码块行号列那条「不透明脸 + 行色调」同一条,病历在
- * `CodeLines.module.css`)。`background-color` 铺块的脸,`background-image`
- * 叠这一格自己的色调 —— 行 hover / 列感应因此不会把不透明底掀掉。
- *
- * 不给右缘描一条线:全域只画横线的禁令在这里同样成立,首列与右侧的边界由
- * 行底边与留白交代。
- */
 .th:first-child,
 .td:first-child {
   position: sticky;
@@ -81,53 +39,22 @@
   align-items: center;
   gap: var(--sp-1);
 }
-
-/*
- * ── 削列的那一格(R4b)────────────────────────────────────────────────
- * 「还有 M 列」是**读数**,不是数据:所以它比正文淡一档、不参与列感应、不给复制钮。
- * 数据行那一格是空的 —— 空着比填一串省略号诚实(那一列不是「有内容但显示不下」,
- * 是「这一屏不摆它」)。
- */
 .overflowCell {
   color: var(--text-4);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
-/* 数字列:右对齐 + mono,位数才对得齐。 */
 .numeric {
   text-align: end;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-
-/* 数字列的表头也跟着靠右 —— 表头与它下面的数不对齐会比不对齐更难读。 */
 .th.numeric .headInner {
   flex-direction: row-reverse;
 }
-
-/* 无斑马。行 hover 是读表真正需要的那条横向引导。 */
 .row:hover .td {
   --cell-tint: var(--st-hover);
 }
-
-/* ── 列头的 ⧉ 复制列:静默,列被感应到才亮 ──────────────────────────── */
-
-/*
- * 这颗钮的**皮肤归 ui/IconButton**(size="xs"):底、字色、hover / active / focus
- * 四态、几何全在那件里,这里一个字都不再画(09-02 批 6 收编 —— 从前这里自绘了
- * 一份 rest text-4 / hover text-1 的配方,正是「图标钮各面自绘」那条病)。
- *
- * 留在这里的只有一件库件不该知道的事:**它静默,列被感应到才亮**。
- * 那是这张表的列感应机制(下面 nth-child 那一段)的一部分,不是按钮的属性。
- * 键盘另开一格:焦点落上来必须亮,否则 Tab 到一颗看不见的钮上。
- *
- * 写成 `.headInner .colCopy`(0,2,0)而不是裸 `.colCopy`(0,1,0)只为**赢一次平局**:
- * `ui/IconButton` 的 `.btn` 自己带一句 `transition: … opacity var(--dur) …`,两边
- * 同为 (0,1,0) 时谁赢由打包顺序决定 —— 而这一格要的恰恰是**慢档** 300ms
- * (露出一个悬停才有的挂件,与 hover 淡入同一条),不是控件换态那档 120ms。
- * 多一个祖先类是这里唯一诚实的加权:它说的是事实(这颗钮就长在列头里)。
- */
 .headInner .colCopy {
   opacity: 0;
   transition: opacity var(--dur-hover-fade) var(--ease);
@@ -136,17 +63,6 @@
 .colCopy:focus-visible {
   opacity: 1;
 }
-
-/*
- * ── 列感应:整列淡亮 ──────────────────────────────────────────────────
- *
- * 悬停的列号写在容器的 `data-hover-col` 上,淡亮由 nth-child 完成 —— 移动鼠标时
- * **一个 React 节点都不重画**(给每个单元格算 className 的做法会在长表上直接卡)。
- *
- * 代价:nth-child 的下标是写死的,所以要为每一列各写一条规则。上限取 12 列 ——
- * 聊天里的表极少超过它,超出的列不淡亮(降级只是少一层感应,表本身照常可读)。
- * 这一段是**机械重复**,改的时候连着 12 条一起改,别只改一条。
- */
 
 .table[data-hover-col='0'] :is(.th, .td):nth-child(1),
 .table[data-hover-col='1'] :is(.th, .td):nth-child(2),

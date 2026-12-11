@@ -16,20 +16,6 @@ import s from './UsagePage.module.css'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '../../ui/Alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/Table'
 
-/**
- * 设置页「用量」(10-26;只有新后端有跨会话的用量读数,页表那一行 `nextOnly`;数据层 `data/usage-backend.ts`)。
- *
- * 照退役的旧用量面板的样子收成三块:①近 7 / 30 / 90 天三档;②合计三格(花费、token、请求)与每天一根柱子(token / 花费 两种看法,
- * 缺省 token —— 免费或没有价格的模型花费是 0,柱子会一根都没有;一个系列、一种颜色,左上角写最高那天的数当刻度,悬停一根柱子看那天的数);③分项表(按服务商 / 按模型),表头与行同一个栅格。旧面板的「订阅折算」「成本质量」
- * 两块新后端没有产地,不画。
- *
- * ── 三张状态表 ────────────────────────────────────────────────────────────
- * 生命周期:设置页只有 form 一种落点;读数的寿命归数据层(一段日子一格),来回切页不重拉;又记了一笔花费就后台对账,屏上不闪。
- * 换一档日子是换一把键:新那一格还没到时垫着上一档的数(`useQueryHeld`),不清屏。
- * UI 生命状态:首载一句「正在读取」;读不到一行原话与「重试」(有旧数时与旧数并陈);这段日子一次请求都没有就一句「没有用量」、
- * 不画空柱子;超量(90 天、几十个模型)柱子跟着变细,分项表纵向变长,名字单行截断。
- * UI 交互状态:三个分段器 rest / hover / focus(roving);柱子悬停出提示(不可聚焦 —— 同样的数在分项表与合计里都读得到)。
- */
 export function UsagePage() {
   const t = useT()
   const backend = usageBackend()
@@ -144,7 +130,6 @@ function Totals({ view, t }: { view: UsageView; t: TFn }) {
   )
 }
 
-/** 一天的柱子高度(占最高那天的几成,0–1)与悬停那句。 */
 function barsOf(rows: readonly UsageRow[], metric: 'cost' | 'tokens', t: TFn): { max: string | null; bars: Array<{ key: string; share: number; tip: string }> } {
   const valueOf = (row: UsageRow) => (metric === 'cost' ? row.usd : tokensOf(row))
   const shown = (value: number) => (metric === 'cost' ? usd(value) : formatQuantity(value))

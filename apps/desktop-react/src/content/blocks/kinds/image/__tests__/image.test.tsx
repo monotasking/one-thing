@@ -18,14 +18,6 @@ import {
   resetObsidianEmbedCacheForTest,
 } from '../../../../../data/obsidian-embed'
 
-/**
- * 图片块上屏 —— 六种状态里在 jsdom 里证得出的那几种。
- *
- * jsdom 不加载图片(`<img>` 的 load / error 永远不会自己来),所以这里**手发**那两个
- * 事件:`onLoad` / `onError` 之后组件做什么是我们的代码,图片到底取不取得到是浏览器
- * 的事 —— 后一半的验收在真机上,不在这里假装(与 figure 把 mermaid mock 到边界上
- * 同一条判词)。
- */
 
 const ctx: BlockCtx = { messageId: 'm1', streaming: false }
 const withBase: BlockCtx = { ...ctx, baseDir: '/notes' }
@@ -36,7 +28,6 @@ beforeEach(() => {
   resetAssetDimensionsForTest()
   resetLocalImageCacheForTest()
   resetObsidianEmbedCacheForTest()
-  // 缺省「后端没有读图那一格」(旧后端那一档);要那一格的用例自己换成假的。
   configureLocalImagePort(null)
   configureObsidianEmbedPort(undefined)
   focusTree.reset()
@@ -65,7 +56,6 @@ describe('unresolvable:诚实态,不挂 img', () => {
 
   it('不支持的 scheme 同一个形', () => {
     draw('javascript:alert(1)')
-    // 诚实行里显出地址;檐上那格 meta 对这种地址**什么都不说**(编不出来源就不编)。
     expect(screen.getByRole('note').textContent).toContain('不支持的地址')
     expect(screen.getByRole('note').textContent).toContain('javascript:alert(1)')
     expect(screen.queryByText('javascript:alert(1)', { selector: 'header *' })).toBeNull()
@@ -109,7 +99,6 @@ describe('loading → ready / error', () => {
   it('onError → 诚实行「这张图没加载出来」+ 地址,img 撤掉', () => {
     draw('a.png', '替代文字')
     fireEvent.error(screen.getByTestId('block-image'))
-    // 地址在檐上(meta)与诚实行里各出现一次 —— 这里问的是诚实行那一处。
     const line = screen.getByRole('note').textContent ?? ''
     expect(line).toContain('这张图没加载出来')
     expect(line).toContain('a.png')
@@ -130,7 +119,6 @@ describe('本机图:字节由后端读(dev / 浏览器壳里 file:// 取不到)'
     await waitFor(() =>
       expect(screen.getByTestId('block-image').getAttribute('src')).toBe('data:image/png;base64,AAAA'),
     )
-    // 尺寸表照旧按 file:// 记(一条几 MB 的 data URL 不当 Map 的键)。
     expect(screen.getByTestId('block-image-frame').getAttribute('data-reserve')).toBe('blank')
   })
 
@@ -183,15 +171,10 @@ describe('檐与源码', () => {
   })
 })
 
-/**
- * Obsidian 嵌入 `![[x.png]]`(2026-11-26):名字先按**库的本地配置**解成绝对路径
- * (`data/obsidian-embed.ts`),之后与本机图完全同一条路(字节由后端读,`file://` 是老路)。
- */
 describe('Obsidian 嵌入:先按库配置解名字', () => {
   const embed = { kind: 'embed' as const, target: 'attachments/执行.png' }
   const vaultCtx: BlockCtx = { ...ctx, baseDir: '/vault/notes' }
 
-  /** 假盘只要两格:`.obsidian/app.json` 与那张图。 */
   const portWith = (hasImage: boolean) => ({
     async stat(path: string) {
       if (hasImage && path === '/vault/attachments/执行.png') return { path, type: 'file' as const }
@@ -213,7 +196,6 @@ describe('Obsidian 嵌入:先按库配置解名字', () => {
     await waitFor(() =>
       expect(screen.getByTestId('block-image').getAttribute('src')).toBe('file:///vault/attachments/%E6%89%A7%E8%A1%8C.png'),
     )
-    // 檐上那格 meta 是作者写的那个名字。
     expect(screen.getByText('执行.png')).toBeTruthy()
   })
 
@@ -244,13 +226,6 @@ describe('Obsidian 嵌入:先按库配置解名字', () => {
   })
 })
 
-/**
- * **查看器传 baseDir**(正本 §2 最后一格)。
- *
- * 单独一条,因为这是整条链上唯一一处「谁知道这份文档在哪儿」—— 块自己永远不知道,
- * 解析层也不知道。少了这一格,Obsidian 笔记里那 183 个相对路径全落 no-base 诚实态,
- * 而且屏幕上看起来只是「图没出来」,没有任何一处会报错。
- */
 describe('查看器把文档位置递进来', () => {
   it('相对路径按**这份文件所在的目录**解开', () => {
     render(<MarkdownCanvas path="/vault/10 Notes/a.md" source="![](../img/cat.png)" />)
@@ -263,12 +238,6 @@ describe('查看器把文档位置递进来', () => {
   })
 })
 
-/**
- * **媒体库图**(G 线 P5-a,正本 `docs/stream-geometry-2026-09.md` §23)。生图流写进账本的是
- * `![Generated Image|mediaId:<id>](media://<id>.png)`;字节经 RPC `media.readFile` 取。
- * 端口在这里换成假的:RPC 到底取不取得到是后端的事(`resolve-file.test.ts` 与真机门),
- * 这里证的是壳拿到答复之后画什么。
- */
 describe('media://:经 RPC 取字节', () => {
   const GENERATED = { kind: 'url', url: 'media://media_1.png' } as const
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -292,7 +261,6 @@ describe('media://:经 RPC 取字节', () => {
     expect(img.getAttribute('src')).toBe(PNG)
     expect(img.getAttribute('alt')).toBe('Generated Image')
     expect(screen.getByText('media_1.png')).toBeTruthy()
-    // 没有「不支持的地址」那一行 —— 这正是 P5-a 之前屏幕上的样子。
     expect(screen.queryByText('不支持的地址')).toBeNull()
     configureMediaImagePort(undefined)
   })

@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseFieldNumber, settingsFieldsOf, type SettingsFieldWords } from '../settings-schema-fields'
 
-/**
- * 按说明画的表单:schema → 该画的那几格(S4-c)。判据是「这一格有没有一句给人看的名字」,没有的就是技术参数、不画。
- *
- * 反证(拆掉即红,10-25 逐条试过):不认 `skip` → `enabled` 进了表单;没有名字的格照画 →「技术参数不画」红;
- * `oneOf` 一串 `const` 不认作枚举 →「选一个」红。
- */
 
 const schema = {
   type: 'object',

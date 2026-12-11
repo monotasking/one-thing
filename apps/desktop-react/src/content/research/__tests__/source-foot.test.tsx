@@ -7,12 +7,6 @@ import { presentResearchEpisode } from '../episode'
 import { ResearchSegment } from '../ResearchSegment'
 import { MessageSourceFoot, researchFoots } from '../SourceFoot'
 
-/**
- * 四件套第四件:**消息尾来源条**。
- *
- * 钉两件事:哪几段值得挂丸(纯函数),以及点它**就地**展开来源清单 ——
- * 不滚、不去动正文里那一段检索(09-27 用户令:原地看,不跳)。
- */
 
 vi.mock('../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve(undefined),
@@ -69,7 +63,6 @@ describe('哪几段挂丸', () => {
     const segments = [textSegment, researchSegment([search('w1', 'q', ['https://a.com/x'])])]
     const foots = researchFoots(segments, 'a1')
     expect(foots).toMatchObject([{ id: 'a1:1:research', count: 1, domains: ['a.com'] }])
-    // 丸点开就地画的清单读的就是这一段自己的 episode(同一个对象,不是一份拷贝)。
     expect(foots[0].episode).toBe((segments[1] as Extract<SegmentModel, { kind: 'research' }>).episode)
   })
 
@@ -129,7 +122,6 @@ describe('点它就地看', () => {
 
     const foot = container.querySelector('[data-testid="research-foot"]')!
     const pill = foot.querySelector('button')!
-    // 丸上说的数与清单上看得见的行数是同一个。
     expect(pill.textContent).toContain('1 个来源')
     expect(pill.getAttribute('aria-expanded')).toBe('false')
     expect(foot.querySelector('ul')).toBeNull()
@@ -140,11 +132,9 @@ describe('点它就地看', () => {
     expect(pill.getAttribute('aria-expanded')).toBe('true')
     expect(foot.querySelector('li')!.textContent).toContain('a.com')
     expect(foot.textContent).toContain('查询词')
-    // 正文里那一段仍然收着,而且没人滚。
     expect(container.querySelector('[data-research-id="a1:1:research"]')!.hasAttribute('data-open')).toBe(false)
     expect(scrollIntoView).not.toHaveBeenCalled()
 
-    // 再点收起:藏,不卸 —— 再开是同一批节点。
     const list = foot.querySelector('ul')!
     await act(async () => {
       fireEvent.click(pill)

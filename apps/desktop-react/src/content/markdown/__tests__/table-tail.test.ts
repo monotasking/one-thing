@@ -2,27 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { commitTable } from '../table-tail'
 import { parseMarkdown } from '../parse'
 
-/**
- * **表的承诺政策**(09-01 用户复测报障 + 录屏;R4b 把它从「补半截分隔行」推到
- * 「行首第一根竖线就承诺」)。
- *
- * 这一层只回答一件事:活尾巴里有没有一张正在出生的表,有就把源码补成解析器认得的
- * 样子。补齐之后真不真是表由解析器说了算(调用方那一步再验一次),所以用例的最终
- * 判据一律是 `shapeOf`(真解析器给出的块序),不是字符串长什么样。
- *
- * 诊断留档(真解析器逐形取证):GFM **允许表打断段落** —— 正文紧跟表头、中间不空行,
- * 照样成表。所以「表前没有空行」那条嫌疑是排除掉的,补空行会是治一个不存在的病。
- *
- * ── R4b 翻掉的那几条旧期望(逐条记档)────────────────────────────────
- * 「分隔行还没写 / 写了一半还看不出是分隔行 / 压根没写分隔行」这几形,R4a 时一律
- * 返回 undefined(= 屏幕上是裸文本)。R4b 全部改成**承诺**,理由是 117 列的真机读数:
- * 裸挂 850ms,而且成表那一刻裸文本段落从 179px 塌到 22px,底下内容整体上跳 157px。
- * 承诺错了怎么办 → 见「承诺收得回来」那一组。
- */
 
 const HEAD = '| 书名 | 作者 | 分类 | 出版社 | 出版年份 | 页数 | 评分 |'
 
-/** 补齐之后真解析器给出的块序 —— 用例的最终判据是它。 */
 const shapeOf = (text: string) =>
   parseMarkdown(text).map((entry) => entry.block.kind).join(' | ')
 
@@ -32,7 +14,6 @@ const committed = (source: string) => {
   return result!
 }
 
-/** 承诺之后那张表有几列。 */
 const columnsOf = (text: string) => {
   const table = parseMarkdown(text).find((entry) => entry.block.kind === 'table')
   return (table?.block as { head: unknown[] } | undefined)?.head.length
@@ -52,8 +33,6 @@ describe('承诺:行首第一根竖线就认(R4b)', () => {
   })
 
   it('分隔行刚开了一根竖线(`|`)—— 补成整行,不许把它当成一行数据', () => {
-    // R4a 这一形返回 undefined(屏幕退回裸文本);更早的写法会把 `|` 当数据行画出来,
-    // 下一帧又消失 —— 那是竖向抖动的制造机。
     const result = committed('| a | b |\n|')
     expect(shapeOf(result.text)).toBe('table')
     expect(columnsOf(result.text)).toBe(2)
@@ -96,12 +75,6 @@ describe('承诺:表头 + 半截分隔行(R4a 立的那一半,一个字没改)',
     expect(committed('| a | b | c |\n| :-').text).toBe('| a | b | c |\n| :- | --- | --- |')
   })
 
-  /*
-   * ── 半格要么收口、要么丢掉(真机 2 字/帧喂十三列表时抓到的翻面)────────────
-   * 一格分隔符至少要有一个 `-`。把只有 `| ` 或 `| :` 的半格原样收口,会造出一格
-   * **非法**的分隔符,整行当场不是表 —— 屏幕上「表 → 段落 → 表」来回翻十次,
-   * 指纹就是 `… | :` 那两个字符。
-   */
   it('半格只有冒号:丢掉它,别造出一格非法分隔符', () => {
     expect(committed('| a | b | c |\n| :---: | :').text).toBe('| a | b | c |\n| :---: | --- | --- |')
   })
@@ -126,23 +99,15 @@ describe('承诺:分隔行漏写(用户截图二的前半)', () => {
   })
 
   it('表头之后来的是散文 —— 表照立,那行散文被 GFM 收成一行数据', () => {
-    // 不是我们把它塞进表的:GFM 的表在**空行**之前一直收行。承诺只负责把分隔行补上,
-    // 之后的事按 GFM 的规矩走 —— 收尾不承诺,整段照实画回段落(那是既有拍板)。
     expect(shapeOf(committed('| a | b |\n这不是分隔行').text)).toBe('table')
     expect(shapeOf('| a | b |\n这不是分隔行')).toBe('paragraph')
   })
 })
 
 describe('承诺收得回来:分隔行写完了而格数对不上(用户截图二)', () => {
-  /*
-   * 唯一一处「承诺可以收回」的地方,而它不是反悔:这一行写完之前答案还没出来,
-   * 一写完 GFM 的判决就出来了 —— 知道了还继续画成表才是撒谎。照既有拍板
-   * 「模型写错照实画」当场退回段落,而且从此稳定(下一帧同一条判据,不会来回翻)。
-   */
   it('表头三格、分隔行两格:写完那一刻收回承诺', () => {
     expect(commitTable('| a | b | c |\n| --- | --- |\n')).toBeUndefined()
     expect(commitTable('| a | b | c |\n| --- | --- |\n| 甲 | 一 | 二 |\n')).toBeUndefined()
-    // 而它确实不是表 —— 我们只是照实画。
     expect(shapeOf('| a | b | c |\n| --- | --- |\n')).toBe('paragraph')
   })
 
@@ -163,12 +128,6 @@ describe('不该碰的:一个字都不动', () => {
     expect(commitTable('')).toBeUndefined()
   })
 
-  /*
-   * 缩进四格的表在 CommonMark 里**就是**缩进代码块(实测:paragraph | code)。
-   * 不剥缩进 —— 剥了就等于把真正的缩进代码块也改了,那是可感知的行为裁定。
-   * R4a 时靠调用方的「真是表才认」挡住它;R4b 起判据自己就把它挡在门外
-   * (`^ {0,3}\|` 不认四格缩进),少一次白算。
-   */
   it('缩进四格的表:判据自己挡住,不进承诺', () => {
     expect(commitTable('    | a | b |\n    |-')).toBeUndefined()
     expect(shapeOf('    | a | b |\n    |-')).toBe('code')
@@ -180,11 +139,6 @@ describe('不该碰的:一个字都不动', () => {
 })
 
 describe('单调性由构造保证(承诺不可逆)', () => {
-  /*
-   * 「承诺不可逆」不需要一本承诺账:判据只许在文本增长时从假变真。这条用例把一张表
-   * 逐字符喂进去,断言**承诺一旦做出就不再收回** —— 唯一允许的反向是分隔行写错
-   * (上面那一组),而这条素材的分隔行是对的。
-   */
   it('逐字符喂一张七列表:承诺做出之后每一帧都还在', () => {
     const source = `${HEAD}\n| --- | --- | --- | --- | --- | --- | --- |\n| a | b | c | d | e | f | g |`
     let promised = false

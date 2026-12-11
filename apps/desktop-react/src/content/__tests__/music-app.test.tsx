@@ -8,16 +8,6 @@ import { resetMusicSource } from '../../data/music-source'
 import { useStageStore } from '../../stage/store'
 import type { ResourceOutcomeView, ResourceReadView } from '@shared/ipc/resources'
 
-/**
- * 音乐面 v9「成熟的音乐 App」的用例(正本 `docs/music-panel-2026-09.md` §10)。判的是用户那一条要求的
- * 四句话各自兑现了没有:
- *
- *  ① 状态:播放条上的状态丸恒在、说此刻怎样;要人注意的状态(连不上 / 出错)上状态条、带一颗钮;
- *  ② 指引:没在放时播放条那一行告诉人下一步去哪,一颗钮带过去;
- *  ③ 登录:没登上时自动落到账号那一格(三步清单 + 向导),檐上一颗「登录」,别的分区是登录引导卡;
- *  ④ 扩展 / 分区:导航读分区表;切走再切回来,那一格的东西还在、还是同一只节点(保挂载)。
- * 另有电台与搜索两格发出去的 `(ref, op, params)` 逐字钉住 —— 它们走的是既有做法,不新开路。
- */
 
 type ReadTable = Record<string, unknown>
 
@@ -122,7 +112,6 @@ async function click(el: HTMLElement) {
   })
 }
 
-/** 点导航里的一段。分段器每一段带 `data-value`。 */
 async function go(sectionId: string) {
   const nav = screen.getByTestId('music-nav')
   const seg = nav.querySelector<HTMLElement>(`[data-value="${sectionId}"]`)
@@ -398,7 +387,6 @@ describe('衔接(09-25):切分区回来歌词不乱、暂停不倒退', () => {
   }
 
   beforeEach(() => {
-    // jsdom 没有布局:给歌词行一个行高,**藏着(祖先带 hidden)时量出来是 0** —— 与真机 display:none 同形。
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
       get(this: HTMLElement) {
@@ -419,7 +407,6 @@ describe('衔接(09-25):切分区回来歌词不乱、暂停不倒退', () => {
     delete (HTMLElement.prototype as { offsetTop?: number }).offsetTop
   })
 
-  /** 正在唱那一句的对位常数:y + 行顶 + 半行高 = 唱针高度,对哪一句都一样。 */
   function anchorOf(): number {
     const list = screen.getByTestId('music-lyrics').querySelector('ol') as HTMLElement
     const y = parseFloat(list.style.getPropertyValue('--lyrics-y'))
@@ -433,14 +420,13 @@ describe('衔接(09-25):切分区回来歌词不乱、暂停不倒退', () => {
     await settle()
     const before = anchorOf()
     await go('radio')
-    // 藏着的这段时间里唱过去好几句(播放钟 250ms 一拍)。
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 900))
     })
     await go('now')
     expect(anchorOf()).toBeCloseTo(before)
     const list = screen.getByTestId('music-lyrics').querySelector('ol') as HTMLElement
-    expect(list.dataset.jump).toBe('true') // 回来那一下不带滚动动画
+    expect(list.dataset.jump).toBe('true')
   })
 
   it('在放一会儿再暂停:进度停在按下那一秒,不退回上一次读数的位置', async () => {
@@ -448,7 +434,6 @@ describe('衔接(09-25):切分区回来歌词不乱、暂停不倒退', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 700))
     })
-    // 按下那一帧(同步提交,后端还没回话):位置冻在此刻推到的那一秒。
     act(() => {
       fireEvent.click(screen.getByTestId('music-play'))
     })
@@ -468,7 +453,6 @@ describe('重新打开(09-25):关着的时候错过的事,打开那一刻要补�
     expect(screen.getByTestId('music-now-line').textContent).toContain('可惜没如果')
     view.unmount()
 
-    // 面板关着(没人订事件),后端换了歌、推了歌词。
     fake.table['music:player#nowPlaying'] = NEXT
     fake.table['music:player#lyrics'] = NEXT_LYRICS
 
@@ -489,7 +473,6 @@ describe('重新打开(09-25):关着的时候错过的事,打开那一刻要补�
 })
 
 describe('暂停 → 继续(09-25):进度与歌词接得上', () => {
-  /** 一台会走的假播放器:暂停就停在那一秒,继续就从那一秒接着走;读数按「此刻」算(与后端 current() 同一条)。 */
   function livePlayer(start: number) {
     let position = start
     let playing = true
@@ -533,7 +516,6 @@ describe('暂停 → 继续(09-25):进度与歌词接得上', () => {
     const atPause = seekValue()
     expect(atPause).toBeGreaterThanOrEqual(beforePause)
     await wait(600)
-    // 停着:600ms 后还是那一秒(后端确认、权威读数都已经回来过了),钮也还是「播放」。
     expect(screen.getByTestId('music-play').getAttribute('aria-label')).toBe('播放')
     expect(Math.abs(seekValue() - atPause)).toBeLessThan(0.15)
     expect(screen.queryByTestId('music-backend-error')).toBeNull()

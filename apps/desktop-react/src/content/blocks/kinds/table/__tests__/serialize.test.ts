@@ -71,7 +71,6 @@ describe('表格的序列化(动作声明什么,这里就算什么)', () => {
     const model = table(['名字', '数量'], [['苹果', '3'], ['梨', '5']])
     expect(columnToText(model, 0)).toBe('苹果\n梨')
     expect(columnToText(model, 1)).toBe('3\n5')
-    // 越界的列号给空串,不抛 —— 列号来自 DOM 上的一次点击,不该有致命性。
     expect(columnToText(model, 9)).toBe('\n')
   })
 })

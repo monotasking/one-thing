@@ -2,13 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { parseCompactMarker, selectCompacting, selectCompactingReadout } from './marker'
 import type { CompactMarkerSource } from './marker'
 
-/**
- * 压缩标记的解析(壳侧唯一产地)。
- *
- * 正文的**产地是后端** —— `buildContextCompactContent`
- * (`packages/shared/engine/context-compact-content.ts`)。所以这里的夹具一律用
- * 那个函数写出来的形状**逐字**摆:手抄一份自己想象中的 JSON 去测,测的是想象。
- */
 
 const system = (content: string): CompactMarkerSource => ({ role: 'system', content })
 
@@ -57,17 +50,11 @@ describe('parseCompactMarker', () => {
   })
 
   it('看不懂的一律 null —— 不半信半疑地交出半件事实', () => {
-    // 角色不对(同一段正文长在 assistant 身上)
     expect(parseCompactMarker({ role: 'assistant', content: JSON.stringify({ type: 'context-compact', status: 'compacting' }) })).toBeNull()
-    // 普通正文
     expect(parseCompactMarker(system('今天天气不错'))).toBeNull()
-    // 碎掉的 JSON(正文里有那几个字,但解析不出来)
     expect(parseCompactMarker(system('{"type":"context-compact","status":'))).toBeNull()
-    // 别人的 JSON
     expect(parseCompactMarker(system(JSON.stringify({ type: 'something-else', status: 'compacting' })))).toBeNull()
-    // status 不是那三个之一
     expect(parseCompactMarker(marker({ status: 'pending' }))).toBeNull()
-    // 没有消息
     expect(parseCompactMarker(undefined)).toBeNull()
     expect(parseCompactMarker(null)).toBeNull()
   })

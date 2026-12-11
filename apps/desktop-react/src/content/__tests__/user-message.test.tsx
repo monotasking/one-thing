@@ -4,24 +4,12 @@ import { segmentUserMessage, segmentUserParts, UserMessageBody } from '../user-m
 import { useStageStore } from '../../stage/store'
 import type { UserContentPart } from '../user-message'
 
-/**
- * 用户气泡里的 `@路径` / `/命令` / 技能引用(2026-09-12)。
- *
- * 两半分开量:**切分表**是纯函数(正文一张、部件一张),一条一条钉判据;
- * **画**那一半只问四件事 —— chip 出不出得来、点下去叫不叫得对人、
- * SKILL.md 正文有没有漏上屏、五十个引用会不会炸。
- */
 
 const openFile = vi.hoisted(() => vi.fn())
 const openDir = vi.hoisted(() => vi.fn())
 const openSkill = vi.hoisted(() => vi.fn(async () => true))
 const notified = vi.hoisted(() => vi.fn())
 
-// 打开那三条路各自拖着一整片 store(viewer-source / workbench / stage / 技能表),
-// 这里量的是「叫对了谁」,不是那三条路自己 —— 它们有自己的用例。
-/* B2:文件那一种改叫 `openFileAt(path, loc?)` —— 定位长出了行 / 区间 / 列 / 符号
- * 四格,`openFileInCurrentTarget` 今天是它的薄转发。量的仍是「叫对了谁、递对了
- * 什么」,只是那个「什么」多了一格。 */
 vi.mock('../viewer/open-target', () => ({ openFileAt: openFile }))
 vi.mock('../dir-open', () => ({ openDirectoryPanel: openDir }))
 vi.mock('../skill-open', () => ({ openSkillDirectory: openSkill, openSkillNamed: openSkill }))
@@ -59,12 +47,6 @@ describe('切分表', () => {
     ])
   })
 
-  /**
-   * **病 ② 的收口**(09-12 真机:@ 的是一个目录,气泡与模型都把它当成文件)。
-   * 尾巴上那个 `/` 由 `usePickDrawer.applyPick` 在选中的那一刻写进路径里
-   * (壳没有 stat,那是这一侧唯一的判据),这里钉的是**句中**的那一形 ——
-   * 后面还跟着话,目录判据照样成立。
-   */
   it('句中的目录引用:后面跟着正文,照旧判成 dirRef', () => {
     expect(segmentUserMessage('@/a/dir/ 看看')).toEqual([
       { kind: 'dirRef', path: '/a/dir/' },
@@ -134,13 +116,11 @@ describe('切分表', () => {
   })
 
   it('拼回来与原文逐字相同(切分一个字符都不吃)', () => {
-    // 带标点的那几种一起进来:剥尾巴是「还给正文」不是「丢掉」。
     const text = '/cd ~/x\n看 @/a.ts,和 @/dir/ 还有 a@b.com(@/c.v2.ts)。'
     const joined = segmentUserMessage(text)
       .map((seg) => {
         if (seg.kind === 'text') return seg.text
         if (seg.kind === 'fileRef' || seg.kind === 'dirRef') return `@${seg.path}`
-        // 正文切出来的只可能是这三种;`skillRef` / `promptRef` 只从部件来。
         if (seg.kind === 'command' || seg.kind === 'skill') return seg.token
         throw new Error(`正文里不该切出 ${seg.kind}`)
       })
@@ -156,8 +136,6 @@ describe('切分表', () => {
     })
 
     it('地址形 user@/path 不认(@ 前不是行首也不是空白)', () => {
-      // 反证锚点:把 REF_PATTERN 里 `@` 前那一组(行首 | 空白 | 左括号)拆掉,
-      // 这一条当场红 —— 地址形里 `@` 前是个字母,靠的就是这一组挡住。
       expect(segmentUserMessage('rsync backup@/mnt/data/ dst')).toEqual([
         { kind: 'text', text: 'rsync backup@/mnt/data/ dst' },
       ])
@@ -222,7 +200,6 @@ describe('画', () => {
     const chip = screen.getByRole('button', { name: '打开 /Users/me/src/a.ts' })
     expect(chip.textContent).toBe('a.ts')
     expect(chip.getAttribute('data-ref-kind')).toBe('fileRef')
-    // 禁 native title —— 提示只走 ui/Tooltip。
     expect(chip.getAttribute('title')).toBeNull()
   })
 
@@ -235,8 +212,6 @@ describe('画', () => {
   it('点文件 chip = openFileAt(路径, 没有定位)', () => {
     render(<UserMessageBody text="@/Users/me/a.ts" />)
     fireEvent.click(screen.getByRole('button'))
-    // `@/abs` 那条旧写法里没有行号 / 符号,所以定位那一格是空的 —— 与 B2 之前
-    // `openFileInCurrentTarget(path)` 的行为逐字相同(只打开,不跳行)。
     expect(openFile).toHaveBeenCalledWith('/Users/me/a.ts', {})
     expect(openDir).not.toHaveBeenCalled()
   })
@@ -252,22 +227,15 @@ describe('画', () => {
     render(<UserMessageBody text="@/Users/me/a.ts" />)
     const chip = screen.getByRole('button')
     expect(chip.tagName).toBe('BUTTON')
-    // 没有 tabindex="-1",它就在 Tab 序里;焦点环走全局 :focus-visible,本地不画。
     expect(chip.getAttribute('tabindex')).toBeNull()
     chip.focus()
     expect(document.activeElement).toBe(chip)
   })
 
-  /*
-   * 09-14 皮 B:技能那一枚的记号从字符 `◇` 换成真图标(`Sparkles`,`aria-hidden`)
-   * —— 所以 `textContent` 里不再有那个字。断言换的是**这一件形变**,判据
-   * (「不可点 = 不是按钮」)一个字没动。
-   */
   it('命令与技能不可点(不是按钮)', () => {
     const { container } = render(<UserMessageBody text="/skill:commit 提交" />)
     expect(screen.queryByRole('button')).toBeNull()
     expect(container.textContent).toBe('commit 提交')
-    // 图标在,而且它不念给读屏听(名字才是身份)。
     expect(container.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
   })
 
@@ -284,9 +252,7 @@ describe('画', () => {
   })
 })
 
-/* ── 部件那一半(09-12:`/skill:名` 发出去,气泡里是一整份 SKILL.md)────── */
 
-/** 引擎真的折出来的那一形(读数取自真账本 `7f0ab096…/events.jsonl` 第 19 行)。 */
 const SKILL_BODY = '# Lenovo VoiceConnector Scripts\n\nDeployed to /usr/local/freeswitch/scripts.'
 const skillPart = (over: Partial<UserContentPart> = {}): UserContentPart => ({
   type: 'skill-ref',
@@ -340,13 +306,6 @@ describe('部件切分表', () => {
     ])
   })
 
-  /**
-   * 命令词只认**整条消息**的开头那一个 —— 排在一枚部件后面的那截正文不是开头。
-   *
-   * 反证锚点:把 `appendText` 的 `atStart` 拆成恒真,这一条当场红
-   * (前一条不会红:`/skill:x 干活` 折出来那截是 `' 干活'`,本来就不以 `/` 起笔,
-   *  所以它量的是**形**,这一条量的才是**判据**)。
-   */
   it('排在部件后面那截正文里的 `/x` 不是命令', () => {
     expect(
       segmentUserParts([
@@ -381,7 +340,6 @@ describe('部件切分表', () => {
 })
 
 describe('画:有 contentParts 就按部件画', () => {
-  /** 账本上那条消息的 `content` 是**模型版** —— 整份 SKILL.md。 */
   const modelContent = `<skill name="lenovo-scripts">\n${SKILL_BODY}\n</skill> 帮我看看`
 
   it('**SKILL.md 正文一个字都不上屏**(这一单要治的病)', () => {
@@ -391,15 +349,10 @@ describe('画:有 contentParts 就按部件画', () => {
         parts={[skillPart(), { type: 'text', content: ' 帮我看看' }]}
       />,
     )
-    // 皮 B:记号 `◇` 换成了真图标(不进 `textContent`),名字一个字没变。
     expect(container.textContent).toBe('lenovo-scripts 帮我看看')
     expect(container.textContent).not.toContain('Lenovo VoiceConnector')
   })
 
-  /**
-   * **反证**:把「有 contentParts 就按部件画」拆掉(这里用不传 parts 模拟),
-   * 整份 SKILL.md 当场回到屏幕上 —— 那正是真机报障的原样。
-   */
   it('反证:不按部件画时,整份 SKILL.md 原样上屏', () => {
     const { container } = render(<UserMessageBody text={modelContent} />)
     expect(container.textContent).toContain('Lenovo VoiceConnector')
@@ -436,7 +389,6 @@ describe('画:有 contentParts 就按部件画', () => {
     await waitFor(() => expect(chip.getAttribute('aria-busy')).toBe('true'))
     expect(chip.hasAttribute('disabled')).toBe(false)
     expect(document.activeElement).toBe(chip)
-    // 在飞期间再点是恒等(重复点由那格闸挡住)。
     fireEvent.click(chip)
     expect(openSkill).toHaveBeenCalledTimes(1)
     settle(true)

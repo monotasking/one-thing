@@ -28,48 +28,6 @@ import { ProviderGlyph } from '../../providers/components/ProviderGlyph'
 import { agentNameOf, pickDirectoryFor, useAcpImport } from './import-hub'
 import s from './AcpImportDialog.module.css'
 
-/**
- * **「从 Agent 导入…」**(A5-b,正本 `docs/design/acp-integration-2026-09.md` §3.7 / §11.6 A5)。
- *
- * agent 自己存着会话(协议 `session/list`),这扇窗把它们列出来、点一条认领成本地会话
- * (`acp.adoptSession`:建本地会话 + 链接 + `session/load`,回放折成 `message/imported`)。
- * 步骤与开关住在 `./import-hub.ts`。
- *
- * ── 三张状态表 ──────────────────────────────────────────────────────────
- * ① 生命周期
- * | 时机 | 做什么 |
- * | --- | --- |
- * | 挂载 | **常挂**在外壳上(与 `OpenDirDialog` 同一条);`open` 为假时 `ui/Dialog` 一个 DOM 都不画 |
- * | 打开(第二步) | 那一格名单 `ensure()`:第一次问就拉;问过的(同一 agent × 目录)旧答案先上屏、后台对账 |
- * | 挑目录 | 关窗 → `requestDirectory` → 挑完开在第二步;取消 = 取消(判词在 hub)|
- * | 认领成功 | 关窗 → 会话列表 `await refresh()` → `enterSession`(缺省顶替那一格,§会话打开缺省)→ 一条「已导入 N 条」|
- * | 换宿主 | 不存在:它是一扇模态窗,只挂在外壳上 |
- * | 卸载 | 关窗即卸;名单格留着 = 缓存(下一次打开同一处先见旧答案)|
- *
- * ② UI 生命状态(第二步)
- * | 态 | 判据 | 屏幕上 |
- * | --- | --- | --- |
- * | loading | 一份都还没有,也没出错 | 「正在读取…」一句字(列表里不画 spinner)|
- * | error | 传输层红了且一份都没有过 | 「没有读到会话列表。」+「重试」|
- * | unsupported / unavailable / failed | 回答 `ok: false` | 按机器码一句人话,原话在括号里 |
- * | empty | `sessions` 为空 | 「这个目录下没有 X 存着的会话。」|
- * | ready | 有行 | 行 = 标题 · 时间(· 与所挑目录不同时的目录);已认领的行尾「已导入」|
- * | 认领失败 | `adoptSession` 答 `ok: false` / 传输断 | 列表下一行字,列表不动 |
- * | 超量 | 500 条(后端上限) | 列表自己滚(`--acp-import-list-max-h`),行只截断不换行 |
- *
- * 第一步(挑 agent)只有 ready / empty 两态:名册那一格早被入口那一行拉过。
- *
- * ③ UI 交互状态
- * | 件 | rest / hover / focus / active | pending | disabled |
- * | --- | --- | --- | --- |
- * | 行 | `ButtonBase` + 本地皮:hover 只走 CSS `:hover`,键盘位 = 真焦点(`a11y/roving`,焦点就在行上,**没有第二个下标可被鼠标污染**)| 认领那一行 `aria-busy` + 行尾「正在导入…」,别的行照常可点(律③)| 另一条正在认领时这一行只是不响应,不禁灰 |
- * | 「重试」 | `AsyncButton`(读那一格 query)| 钮自己 | — |
- * | 「换一个目录…」/「返回」/「取消」 | `ui/Button` | — | — |
- *
- * ── 焦点 ───────────────────────────────────────────────────────────────
- * 不新开作用域:`ui/Dialog` 自己是 `dialog` 那一格,开出来焦点进面板,Tab 一下进列表,
- * 方向键在行之间走(`useRoving`),↵ / Space = 点那一行(`ButtonBase` 天生认)。Esc 归 `ui/Dialog`。
- */
 export function AcpImportDialog() {
   const t = useT()
   const open = useAcpImport((st) => st.open)
@@ -174,7 +132,6 @@ function SessionStep({ t, agentId, agentName, cwd }: { t: TFn; agentId: string; 
       await openLocalSession(row.adoptedSessionId)
       return
     }
-    // 另一条正在认领时不再发第二发(不禁灰:在飞不是不可用,判词在 NavRows 的「新会话」上)。
     if (adoptSessionMutation.get().pending) return
     setAdoptError(null)
     const result = await adoptSessionMutation.run({ agentId, acpSessionId: row.acpSessionId, cwd: row.cwd || cwd })
@@ -297,10 +254,6 @@ function SessionRow({
   )
 }
 
-/**
- * 进那条本地会话:关窗 → 列表对账(`enterSession` 要拿它去夹焦点序列,列表里还没有它的话
- * 焦点会退到别处 —— 与新建会话同一条链)→ 进。缺省打开方式由 `enterSession` 那一口说了算。
- */
 async function openLocalSession(sessionId: string): Promise<void> {
   useAcpImport.getState().close()
   await useSessionsSource.getState().refresh()

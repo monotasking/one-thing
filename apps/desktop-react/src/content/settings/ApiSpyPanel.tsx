@@ -12,13 +12,6 @@ import { settingsFieldsOf, type SchemaProperty, type SettingsFieldWords } from '
 import shared from './Settings.module.css'
 import s from './ApiSpyPanel.module.css'
 
-/**
- * 扩展页「API 观测台」那只扩展的详情(2026-12-04;登记在 `extension-panels.tsx`)。
- *
- * 自动画的表单画不出它最要紧的那一件事:**地址与入口**。这一块给出开关、两个客户端
- * 要填的 base URL,以及一颗「打开观测台」(走系统浏览器,不占桌面窗口)。
- * 端口为 0(系统挑)时没有固定地址,这里说明要改成固定端口。
- */
 export function ApiSpyPanel() {
   const backend = extensionsBackend()
   const spaceId = useCurrentSpaceId()
@@ -112,7 +105,6 @@ function ApiSpyBody({ backend, spaceId, t }: { backend: ExtensionsBackend; space
   )
 }
 
-/** 这一节表单里的格子怎么说:字典(`extensionSetting.api-spy.<键>`)优先,没有就用 schema 自带的 `title`。 */
 function fieldWordsOf(t: TFn) {
   return (key: string, prop: SchemaProperty): SettingsFieldWords => {
     const labelKey = `extensionSetting.api-spy.${key}`

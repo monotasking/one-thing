@@ -2,11 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { t } from '../../../i18n'
 
-/**
- * 分叉那条用户消息下的「‹ 2 / 3 ›」与动作行里「重试」那颗的有无(S4-b 笔 7)。数据层换成一张手摆的状态(这两只组件
- * 只经 `useChatSourceOf` 读一格),判的是:读数、到头那颗灰、点下去交给 `showBranch` 的是哪条分支;带渠道的会话
- * 动作行不画重试。
- */
 
 const chat = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,

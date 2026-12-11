@@ -8,18 +8,6 @@ import { useChatSource } from '../../data/chat-source'
 import { useExposeStore } from '../../expose/store'
 import { useStageStore } from '../../stage/store'
 
-/**
- * 节奏换轨(08-31 阅读体验四件套 · 交付一)的两条门。
- *
- * ① **结构不变式**:换轨换的是「两件东西之间隔多远」,**不是**「哪件东西排在哪」。
- *    所以这里钉的是一条混排消息(正文 → 工具卡 → 正文 → 工具组 → 正文)在消息框
- *    里的**直接子项序列** —— 标签名 + 身份属性,逐项相同。基线是撤 gap **之前**
- *    跑出来的那一份:任何让工具卡换位置、被套进别的层、或归属到另一条消息的改动,
- *    这条当场红。
- * ② **节奏表契约**:`.row` 上不许再有 gap(它是「一律 16」的产地),而那张
- *    「gap(前,后) = max(前的下缘, 后的上缘)」的邻接表必须逐条在场。这一条读的是
- *    CSS 文本 —— jsdom 不排版,量不出真实间距(那是真机门 gate:chat 的活)。
- */
 
 const T0 = 1_700_000_000_000
 const SESSION = 's-rhythm'
@@ -82,11 +70,6 @@ const toolResult = (seq: number, runId: string, callId: string): Ledger => ({
 function port(ledger: Ledger[]): ChatPort {
   return {
     ready: async () => undefined,
-    /*
-     * 页那条路在这只假端口上**说不**(工单 5 ③)—— 于是这一台退回整份账本,
-     * 也就是这些用例本来就在测的那条路。假端口给一份空页会把树画成空的,
-     * 那是造事实;说不才是它此刻的真话。
-     */
     readPage: () => Promise.reject(new Error('no page in this fake port')),
     readToolResult: () => Promise.resolve(undefined),
     listRaw: async () => ({ events: [...ledger] as never }),
@@ -101,11 +84,6 @@ function port(ledger: Ledger[]): ChatPort {
   }
 }
 
-/**
- * 一条**混排**消息:正文(含标题 / 列表 / 代码围栏)、思考段、单个工具卡、
- * 同名工具连开三次(会被折叠器归成工具组)、再一段正文。
- * 素材经真的数据源进来 —— 这条门证的是屏幕上那棵树,不是某个纯函数的返回值。
- */
 const MIXED: Ledger[] = [
   created(1),
   userMessage(2, 'm1', '混排一条'),
@@ -124,10 +102,6 @@ const MIXED: Ledger[] = [
   chunks(15, 'r1', 'a1', 3, 'text', ['收尾一段。']),
 ]
 
-/**
- * 一个直接子项的**身份**:标签名 + 那几个说明「它是什么」的属性。
- * 刻意不含 class(CSS Modules 的 hash 每次构建都可能变,那不是结构)。
- */
 function identify(el: Element): string {
   const marks = ['data-block-kind', 'data-tool-card', 'data-tool-status-head', 'data-research-id', 'data-testid']
   const bits = marks.flatMap((name) => {
@@ -137,7 +111,6 @@ function identify(el: Element): string {
   return `${el.tagName.toLowerCase()}${bits.length ? `[${bits.join(' ')}]` : ''}`
 }
 
-/** 单卡形:一段正文 + 一次收场的工具调用。工具卡在这一形里是**独立一张卡**,不成组。 */
 const SIMPLE: Ledger[] = [
   created(1),
   userMessage(2, 'm1', '读一下'),
@@ -147,14 +120,6 @@ const SIMPLE: Ledger[] = [
   toolResult(6, 'r1', 'c1'),
 ]
 
-/**
- * 项内嵌块形(08-31 真机报障后补的夹具):一张列表,其中一项里装着一段围栏。
- *
- * 这一形补进来是因为上面两形都没有它,而它正是报障那一形:从前项内只装行内,
- * 围栏被拍平成字面文本(``` ```lua ``` 原样可见)。它在这条门里要钉的是**节奏那一半**
- * —— 修完之后列表仍然是消息框的**一个**直接子项(围栏没有被抬到行一级去,
- * 于是它不吃 `--pr-obj` 那一档物件留白,而是待在项里吃 `--pr-li`)。
- */
 const NESTED_IN_LIST: Ledger[] = [
   created(1),
   userMessage(2, 'm1', '项里放段码'),
@@ -192,41 +157,6 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
     const row = container.querySelector('[data-message-id="a1"]')
     expect(row).toBeTruthy()
     const children = Array.from(row!.children).map(identify)
-    /*
-     * 基线**逐字取自撤 .row gap 之前**的一次真实渲染(2026-08-31)。它记的是
-     * 今天这台的排布事实,不是「应该长这样」的主张 —— 所以两处「读起来意外」的
-     * 地方也照记不改:
-     *  · 三段文本 part 之间**直接相接**(anchor.ts 的 `+=`),于是
-     *    `- 二项\n` 后面紧跟的「中间一段。」被 markdown 当成列表项的懒续行,
-     *    并进了 <ul> —— 所以这里只有两个 <p> 而不是三个;
-     *  · 这条素材的 tool/call 不带 turnIndex,core 的锚点合成因此把四次调用
-     *    一起挂在尾部,归成一个工具组。
-     * 两条都是**换轨之前**就有的行为。这条门的职责是「换轨没动它们」,
-     * 要改这两件事得另开一批(改了这里就得连着改基线,那正是它该被看见的时刻)。
-     *
-     * ── 基线动过四次,四次都是**有意的排布变化** ──────────────────────────
-     * ① 08-31 流式台一定稿:末尾多出光标之后那一行流式读数。
-     * ② **2026-09-15 单 B ⑤**:那一行换成 `div[data-testid=chat-chrome]` ——
-     *    读数行与幽灵动作行从「两句条件渲染」收成**一格 grid 里的两张脸**
-     *    (同格同高,只换 opacity;判词整段在 `message/MessageChrome.tsx`)。
-     *    对这张表来说变的只有**那一格叫什么**:它仍然是消息框的直接子项、仍然
-     *    什么都不报、仍然吃节奏表的默认档,前面八项一个字没动。
-     *    治的是收尾那一帧「两张脸高度不同 → 内容缩一截 → 视口被钳一下」那 12px。
-     * ③ **2026-09-20 G 线 P1**:`span[data-testid=chat-streaming]`(那枚流式光标)
-     *    从这张表里**没了** —— 它连同读数行一起搬去了整列末尾的尾槽
-     *    (`content/message/TailSlot.tsx`)。病历在正本
-     *    `docs/stream-geometry-2026-09.md` §0 的 ③:它**独占一行**且条件渲染,
-     *    收尾那一帧卸载带走一个行盒,贴着底的页面整屏下移 **23.8px**。
-     *    对这张表来说变的只有**少了一项**:节奏表其余每一格一个字没动,而且从此
-     *    这条消息的直接子项里**没有一件只在流式期存在**——那正是 §1 的 G4。
-     * ④ **2026-11-28 过程区折叠条**:头上多过一行折叠条、末尾多过一枚零高终点标记;
-     *    12-05 两件都删了,状态改由工具组自己的头报,这张表回到只有段本身。
-     * ⑤ **2026-11-28 working group 设计 A**:思考段不再进入 UI ——
-     *    `div[data-testid=chat-thought]` 从这张表里消失,其余次序不变。
-     * 这**正是**上一段说的「该被看见的时刻」—— 它是一次有意的排布变化,不是回归。
-     * 两张脸各自在场不在场那一半由 message/__tests__/message-chrome.test.tsx 与
-     * message/__tests__/tail-slot.test.tsx 钉。
-     */
     expect(children).toEqual([
       'p',
       'h2',
@@ -286,14 +216,6 @@ describe('节奏换轨:只许间距变,不许次序变', () => {
   })
 })
 
-/*
- * 08-31 真机回访:两条列宽的**同源**门。
- *
- * 用户报的是「宽 / 满幅档下输入框与正文不齐」,根因是两条列各读一个 token
- * (正文 --pr-col、Composer --chat-col=720px)。对不齐是必然,不是意外。
- * 这条门读的是 CSS 文本 —— 真的齐不齐由真机门量,这里只钉「它们读的是同一个 token,
- * 而且左右内缩同为 --sp-4」这条前提:前提一破,真机上必然又歪。
- */
 describe('正文列与 Composer 列同源', () => {
   const chat = readFileSync(path.resolve(__dirname, '../ChatStream.module.css'), 'utf-8').replace(
     /\/\*[\s\S]*?\*\//g,

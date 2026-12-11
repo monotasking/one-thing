@@ -26,7 +26,6 @@ import { Section } from './Section'
 import shared from './Settings.module.css'
 import s from './PetSettings.module.css'
 
-/** 「它正在说话。」留多久(§12.5 试听被挡那一行)。 */
 export const PET_PREVIEW_BUSY_MS = 3_000
 
 const LEVEL_LABEL: Record<PetChattinessSetting, MessageKey> = {
@@ -41,44 +40,6 @@ const LEVEL_HINT: Record<PetChattinessSetting, MessageKey> = {
   chatty: 'pet.settings.chattyHint',
 }
 
-/**
- * 设置「宠物」页(宠物 P5,正本 `docs/design/pet-system-2026-09.md` §12.4 / §12.5)。
- * 两节:**谁陪你**(一只一张卡,点了就领养)与**多久开口一次**(三档 + 试听)。
- *
- * 数据两条线:谁 / 长什么样 / 试听句来自 `pet:` 资源(`pet-source.ts` 的名册、`current`、
- * `adopt` / `say` 做法);开口频率是一格设置(`pet-settings-source.ts`)。这一页一只宠物的
- * 名字都不认识 —— 卡片按名册画,台词字典按 id 从 `pets/builtin` 查。
- *
- * ══════════════════════════════════════════════════════════════════════════
- * 三张状态表(状态先行)
- * ══════════════════════════════════════════════════════════════════════════
- *
- * ① **生命周期**
- *
- * | 时机 | 做什么 |
- * | --- | --- |
- * | 挂载 | 名册、`current`、开口频率各 `ensure()` 一次(栖位开过的话前两格命中缓存) |
- * | 换宠物 | `adopt` 一发;成功 → `current` 换成那一只(乐观)并后台对账;栖位按新 id 重挂 |
- * | 试听 | `say { mode: speak, text: 这只的 sample }` 一发;被挡 → 3s 计时器 |
- * | 卸载 | 清 3s 计时器;在飞的领养回来时不再改屏(序号比对 + 卸载标记) |
- *
- * ② **UI 生命状态**(§12.5「设置页」那张表逐行)
- *
- * | 态 | 判据 | 屏幕上 |
- * | --- | --- | --- |
- * | 首载 | 名册还没回来 / 开口频率还没回来 | 卡片区与三档按钮**占位但不画内容**(不画骨架) |
- * | 读到 | 名册 + `current` 回来 | 当前宠物卡片选中;频率按设置值选中 |
- * | 换宠物进行中 | 点了一张卡、`adopt` 在飞 | 目标卡片选中,其余卡片照样可点(再点以最后一次为准) |
- * | 换宠物失败 | `adopt` 抛 | 回到原选中;目标卡片下一行错话,下一次操作清掉 |
- * | 试听被挡 | `say` 答 `said: false` | 按钮下一行「它正在说话。」,3s 后消失 |
- * | 无宠物 | 名册读失败(宿主没开 `pets`) | 整页一句「这台设备上没有宠物。」 |
- * | 超量 | 名册很长 | 卡片网格按下限宽折行,页自己滚 |
- *
- * ③ **UI 交互状态**:卡片是一组单选(`role=radio`,方向键在组里走,`ui/a11y/roving`);
- *    rest / hover(底色)/ focus(全局环)/ checked(描边 + 底色)。没有 disabled —— 在飞的
- *    时候也可以再点(§12.5)。三档随 `ui/Segmented`,试听随 `ui/Button`;试听只在「还不知道是
- *    哪一只」(首载)时禁着 —— 被挡是一句话,不是一颗灰钮。
- */
 export function PetSettings() {
   const t = useT()
   const roster = useQuery(petRosterQuery)
@@ -107,7 +68,6 @@ export function PetSettings() {
   useRoving(tilesRef, { axis: 'horizontal' })
 
   const pets = roster.data
-  // 无宠物:名册读不到(`pet:` 没登记)。读到过一次之后再失败不算 —— 律②,旧值留着。
   if (pets === undefined && roster.error !== undefined) {
     return (
       <p className={s.none} data-testid="pet-settings-none">
@@ -119,7 +79,6 @@ export function PetSettings() {
   const selectedId = picking ?? currentId
   const selected = pets?.find((pet) => pet.id === selectedId)
 
-  /** 「下一次操作清掉」那一行错话。 */
   const clearNotes = () => setFailedId(null)
 
   const pick = (entry: PetRosterEntryView) => {

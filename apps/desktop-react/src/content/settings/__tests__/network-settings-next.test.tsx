@@ -5,10 +5,6 @@ import { resetNetworkSettings } from '../../../data/network-settings-source'
 import { settleBackendKind } from '../../../platform/backend-kind'
 import { t } from '../../../i18n'
 
-/**
- * 同一只 `NetworkSettings`,连着新后端时(数据层挑 `data/next/network-settings-next.ts`):组件里没有新旧分支,
- * 只多了一格数据 —— 设置里从没存过、后端照环境变量出网时,状态那一行如实说出来;一改就以设置为准。
- */
 
 interface ProxyState { source: 'environment' | 'settings'; enabled: boolean; url: string; bypass: string }
 type ConnectivityCheck =

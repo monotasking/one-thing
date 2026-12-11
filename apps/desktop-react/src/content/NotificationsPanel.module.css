@@ -1,5 +1,3 @@
-/* 三段式:头是常驻的标题行,身是可滚的分组列表,脚是一行通往完整日志的门。
- * 三种形态(舞台 / 浮窗 / 架子)共用这一份,所以这里不写任何与形态有关的尺寸。 */
 .panel {
   height: 100%;
   display: flex;
@@ -38,15 +36,6 @@
 .group {
   margin-bottom: var(--sp-3);
 }
-
-/*
- * 天分组的**小节标**:小字、灰、字距撑开。分量由 CSS 给,层级由 <h3> 给 ——
- * 两件事不混。text-transform 是给英文的(today / yesterday / earlier),中文不受影响。
- *
- * 09-02 批 6 从 `.groupHead` 改到这个名字:它与 `ui/GroupHead` **不是同一种东西**
- * (那件是「组名 text-1 + 右侧弱色读数 + caret + 可折叠」的列表组头),同名不同形
- * 正是 `shared-vocab-css` 那条门要抓的病。名字说实话比硬套一件形状对不上的库件诚实。
- */
 .bucketLabel {
   margin: 0;
   padding: var(--sp-2) var(--sp-3) var(--sp-1);
@@ -61,9 +50,6 @@
   display: flex;
   flex-direction: column;
 }
-
-/* 一行四件:色点 / 标题 + 正文 / 产地 / 时间。后两列定宽右对齐,
- * 所有行的产地与时间从同一条竖线起笔 —— 列表才扫得动。 */
 .row {
   display: flex;
   align-items: baseline;
@@ -78,17 +64,6 @@
 .row:hover {
   background: var(--st-hover);
 }
-
-/*
- * 那颗级别点**整个迁进了 `ui/StatusDot`**(09-02 批 6):几何(6px 圆)与五档底色
- * 一格不差地由那件给,映射表在 NotificationsPanel.tsx 的 `DOT_TONE`。
- * `--info` 那一档是这面推着库件补出来的第六档 tone —— 从前这里那句「四档命运里
- * 只有它画的不是语义色」的病历,现在长在 `ui/StatusDot.module.css` 上。
- *
- * 留在本地的只剩一句**这一行自己的事实**:行是 `align-items: baseline` 排的
- * (标题与正文要压同一条基线),而一颗圆点没有基线可压,得自己回到竖直中间。
- * 那不是点的属性,是这一行的排法,所以它留在这里。
- */
 .levelDot {
   align-self: center;
 }
@@ -102,14 +77,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 未读只加粗,不换底、不加点缀:一屏里同时有十条未读时,底色会变成噪音。 */
 .unread {
   font-weight: 600;
 }
-
-/* 「又响了 N 次」。它是个次数不是待办数,所以它长在行里、贴着标题,
- * 不是行尾一枚计数徽(那正是被禁的那种画法)。 */
 .repeat {
   flex: none;
   font-size: var(--fs-micro);
@@ -145,12 +115,6 @@
   font-size: var(--fs-micro);
   color: var(--text-3);
 }
-
-/*
- * 详情衬块。**没有左竖线** —— 画线风已被否决,而且这里也不需要它:
- * 一块比行更暗一档的圆角纸,自己就说清了「这段属于上面那行」。
- * 原样文本 = pre-wrap:栈里的缩进是信息,不许被规范化掉;长过一屏就自己滚。
- */
 .detail {
   margin: 0 var(--sp-3) var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
@@ -172,9 +136,6 @@
   padding: var(--sp-2) var(--sp-3);
   border-top: 1px solid var(--line-1);
 }
-
-/* 禁用态小灰字。它现在**确实点不动**,所以画成点不动的样子 ——
- * 画成能点的再吞掉点击,那才是骗人。 */
 .footLink {
   font-size: var(--fs-meta);
   color: var(--text-3);

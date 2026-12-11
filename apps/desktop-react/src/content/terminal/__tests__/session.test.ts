@@ -3,20 +3,7 @@ import { ACK_THRESHOLD_UNITS, TerminalSession, titleOf } from '../session'
 import type { TerminalPort } from '../../../data/terminal-port'
 import type { TerminalScreen } from '../screen'
 
-/**
- * **协议那一层的守卫**(T1)。
- *
- * 这一组量的全是 `TerminalSession` 要答对的那几个问题 —— 回放、去重、重置、
- * 代次、生死、隐藏时不报尺寸。它一格 xterm 都不需要:屏幕是个口
- * (`screen.ts` 的 `TerminalScreen`),这里塞一张记事本进去。
- *
- * 反证纪律(每条守卫断言至少真跑一次「拆掉即红」),三条写在用例名里:
- *  · 把 `feed` 里 `seq <= lastSeq` 那一句拆掉 → 「旧帧一律丢」红;
- *  · 把 `fit()` 里「量不出来就什么都不做」拆掉 → 「隐藏时不报尺寸」红;
- *  · 把 `countAck` 的代次判据拆掉 → 「上一代的回调不许拿新代次回执」红。
- */
 
-/** 一张记事本屏幕。它只记下别人让它做过什么。 */
 function fakeScreen() {
   const written: string[] = []
   const dones: (() => void)[] = []
@@ -50,7 +37,6 @@ function fakeScreen() {
       written.push(data)
       if (done) dones.push(done)
     },
-    /** 把攒着的「画完了」回调一次性跑掉(真 xterm 是异步回调的)。 */
     flush: () => {
       for (const done of dones.splice(0)) done()
     },
@@ -67,7 +53,6 @@ function fakeScreen() {
     onTitleChange: (cb) => {
       onTitleCb = cb
     },
-    /* 查找那三口(T2)。记事本只记「被问了什么」,答案由用例钉。 */
     find: (term, direction) => {
       screen.finds.push([term, direction])
       return screen.findAnswer
@@ -205,9 +190,9 @@ describe('推送:按 seq 去重', () => {
     const { screen, port, session } = build()
     await session.attach()
     screen.written.length = 0
-    port.push(1, '回放里已经有的') // 旧
+    port.push(1, '回放里已经有的')
     port.push(2, '新的')
-    port.push(2, '重复的') // 同号
+    port.push(2, '重复的')
     port.push(3, '再一条')
     expect(screen.written).toEqual(['新的', '再一条'])
   })
@@ -219,7 +204,7 @@ describe('流控:按字节、带代次', () => {
     await session.attach()
     port.push(2, 'a'.repeat(ACK_THRESHOLD_UNITS - 1))
     screen.flush()
-    expect(port.acks).toEqual([]) // 还没攒够
+    expect(port.acks).toEqual([])
     port.push(3, 'bb')
     screen.flush()
     expect(port.acks).toEqual([{ bytes: ACK_THRESHOLD_UNITS + 1, generation: 1 }])
@@ -229,10 +214,9 @@ describe('流控:按字节、带代次', () => {
     const { screen, port, session } = build()
     await session.attach()
     port.push(2, 'a'.repeat(ACK_THRESHOLD_UNITS))
-    // 这一段还没「画完」,此刻重新 attach 一次:代次换成 2、账本清零。
     port.setAttach(okAttach({ generation: 2, lastSeq: 9, chunks: [] }))
     await session.attach()
-    screen.flush() // 上一代那一段现在才回调
+    screen.flush()
     expect(port.acks).toEqual([])
   })
 })
@@ -255,11 +239,6 @@ describe('生死', () => {
     expect(port.writes).toEqual([])
   })
 
-  /*
-   * 程序化写入(2026-09-14,代码块那颗「运行」)。守的是**它与键盘同一条路**:
-   * 同一个 `send`、同一条生死判据。反证:把 `input` 改成直调 `deps.port.write`
-   * → 「`exited` 之后一字节都不发」当场红(那条判据只写在 `send` 里)。
-   */
   it('`input` 直达 PTY —— 与键盘同一条路', async () => {
     const { port, session } = build()
     await session.attach()
@@ -309,10 +288,10 @@ describe('尺寸:9-9', () => {
     const { screen, port, session } = build()
     await session.attach()
     port.resizes.length = 0
-    screen.setFit(null) // 容器没尺寸(content-visibility: hidden)
+    screen.setFit(null)
     session.fit()
     expect(port.resizes).toEqual([])
-    screen.setFit({ cols: 120, rows: 40 }) // 切回来了
+    screen.setFit({ cols: 120, rows: 40 })
     session.fit()
     expect(port.resizes).toEqual([[120, 40]])
   })
@@ -336,15 +315,6 @@ describe('用户按键与礼让键', () => {
     expect(port.writes).toEqual(['ls\r'])
   })
 
-  /*
-   * ── 「礼让键写成那个控制字节」随 K0 退役 ──────────────────────────────
-   * 那条用例钉的是 `sendCourtesyKey`:壳先 `preventDefault` 掉 `Ctrl+W`,再自己
-   * 往 PTY 写一个 `\x17`。K0 把礼让表改成 `claims`(认领并**放行**),派发器不再
-   * 截这一下,xterm 收到原生 keydown 自己就会写那个字节 —— 少了一次翻译,也就
-   * 没有了「哪个字母对哪个字节」这份第二真相。等价性改由
-   * `focus/__tests__/transitions.test.ts` 的认领那一组钉(Win 档 Ctrl+P → `claim`、
-   * 不跑 `toggle:search`、事件未被 preventDefault)。
-   */
 })
 
 describe('活标题三档', () => {
@@ -364,17 +334,6 @@ describe('活标题三档', () => {
   })
 })
 
-/**
- * **查找那四档**(T2)。判词整段在 `session.ts` 的 `TerminalFindState` 上:
- * 它住在实例上而不是组件里,因为「找的是什么词 / 屏幕上亮着哪几处」的寿命是
- * 那格 PTY,不是这一次挂载。
- *
- * 反证(每条真跑过「拆掉即红」):
- *  · 把 `setFindQuery` 里「空词 = 清高亮」那一支拆掉 → 「空词清高亮」红;
- *  · 把 `runFind` 里 `if (!found)` 那一句拆掉 → 「找不到读数是 0」红;
- *  · 把 `onFindResults` 回调开头那句 `if (!this.find.open) return` 拆掉 →
- *    「收起之后迟到的读数不许再画上来」红。
- */
 describe('终端内查找', () => {
   it('开 → 打字 → 就地往下找一次(增量那一档由屏幕自己管)', async () => {
     const { screen, session } = build()

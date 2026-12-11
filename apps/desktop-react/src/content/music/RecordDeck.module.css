@@ -1,22 +1,5 @@
-/* ── 唱片面(音乐面 v8 · 唱针读歌词,2026-09-18;样例「黑豆电台」v7)──────────
- *
- * 一整块深色画面,没有分条、没有第二种底色:整张唱片 + 唱臂 + 唱针旁边流出来的歌词 +
- * 坐在唱片左下角的黑豆。几何(唱片多大、枢轴在哪、歌词从哪起)由 RecordDeck.tsx 量完
- * 画面之后写成这一格的变量:
- *   --deck-r  唱片半径(无单位数,CSS 里乘 token 里带 px 的系数)
- *   --deck-l  臂长(px)
- *   --deck-d / --deck-rx / --deck-ry / --deck-px / --deck-py
- *   --deck-lx / --deck-lr / --deck-ay   歌词栏左缘 / 右缘 / 正在唱的那句的高度
- * 画面里的颜色全是物件色,在哪个主题里都是这一张唱片(token 注释里写着那条例外)。
- * ────────────────────────────────────────────────────────────────────────── */
-
 .surface {
   position: relative;
-  /*
-   * 弹性(09-18 用户:「他能是一个弹性布局吗?」):面板多高,这块画面就多高,唱片跟着量
-   * (`deckGeometry` 吃量到的宽高)。高度只随**面板**变,从不随状态变 —— 开台 / 关台 / 说话
-   * 照旧一个像素不挪。下限是从前那个定高:再矮唱臂与歌词就挤不下了。
-   */
   flex: 1 1 auto;
   min-height: var(--music-deck-h);
   overflow: hidden;
@@ -39,8 +22,6 @@
 .surface[data-off='true'] .roomLight {
   opacity: var(--music-deck-light-off);
 }
-
-/* ── 唱片 ── */
 .rec {
   position: absolute;
   left: var(--deck-rx);
@@ -107,8 +88,6 @@
   fill: var(--music-deck-talk);
   filter: var(--music-deck-talk-glow);
 }
-
-/* 标签纸跟着唱片转(它在 .disc 里);上面的字不在 .disc 里,所以永远正着。 */
 .paper {
   position: absolute;
   left: var(--music-deck-label-at);
@@ -137,9 +116,6 @@
   mask: var(--music-deck-sheen-mask);
   mix-blend-mode: screen;
 }
-
-/* 「在转」靠这道淡反光:唱片不是绝对平的,转起来光会轻轻晃;停住就定住。
- * 角度与明暗由 SpinLoop 每帧写进来(--warp-deg / --warp-o)。 */
 .warp {
   position: absolute;
   inset: 0;
@@ -166,8 +142,6 @@
 .rec[data-swap='b'] .labelText {
   animation: var(--kf-music-deck-label-b) var(--dur-music-swap) var(--ease-out);
 }
-
-/* 歌名在转轴上方,歌手与「A 面 · 2 / 5」在下方:中间留给转轴那颗钉。 */
 .labelUp {
   position: absolute;
   left: 50%;
@@ -230,8 +204,6 @@
   background: var(--music-deck-spindle);
   box-shadow: var(--music-deck-spindle-shadow);
 }
-
-/* ── 唱臂:枢轴在唱片右上,唱针沿弧线从外圈往里走 ── */
 .pivot {
   position: absolute;
   left: var(--deck-px);
@@ -336,8 +308,6 @@
   border-radius: var(--music-deck-lift-h);
   background: var(--music-scene-arm-lift-tab);
 }
-
-/* 唱头:拖 = 跳到这里。`ButtonBase` 不画任何东西,这里只给它一块圆形的手。 */
 .grab {
   position: absolute;
   left: calc(var(--deck-r) * var(--music-deck-k-grab) / -2);
@@ -371,8 +341,6 @@
   pointer-events: none;
   transform: translate(-50%, var(--music-deck-tip-rise));
 }
-
-/* ── 歌词:从唱针旁边流出来 ── */
 .lyricsWin {
   position: absolute;
   left: var(--deck-lx);
@@ -462,13 +430,9 @@
   line-height: var(--lh-body);
   pointer-events: none;
 }
-
-/* 「正在取歌词」:在等,不是结论 —— 比结论那几句淡一档。 */
 .note[data-faint='true'] {
   color: var(--music-deck-line-past);
 }
-
-/* ── 关着时的开台邀请:一句问话 + 四枚心情块(样例 v7)── */
 .invite {
   position: absolute;
   left: var(--deck-lx);
@@ -492,8 +456,6 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
 }
-
-/* 心情块是唱机上的物件(画面里的颜色都是物件色),不是主题里的按钮。 */
 .mood {
   padding: var(--music-deck-mood-pad);
   border: var(--bw-1) solid var(--music-deck-mood-line);
@@ -520,18 +482,11 @@
   opacity: var(--btn-disabled-o);
   cursor: default;
 }
-
-/* ── 黑豆与他翻的那几张唱片 ── */
 .perch {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-
-/*
- * 黑豆头顶的状态牌(主持人抽屉 §16.2 第 1 段:「他头顶那块牌」)。站在他头顶正中:横坐标是他的锚点,
- * 纵坐标是脚底 + 他缩放之后的身高。一行,只截断不换行,宽度封顶(那一句可能是后端给的「在搜「…」」)。
- */
 .hostSign {
   position: absolute;
   left: var(--pet-anchor-x, 50%);

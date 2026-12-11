@@ -3,17 +3,10 @@ import type { BlockModel } from '../../model/blocks'
 import { inlineText } from '../../model/inline'
 import { parseMarkdown } from '../parse'
 
-/**
- * 公式进翻译表 —— **解析那一半**(渲染那一半在 blocks/math/__tests__)。
- *
- * 纯函数,jsdom 都不用起:文本进,块出。断言分四组 —— 四种定界符各自认得出、
- * 提升判据、单 `$` 那道 pandoc 闸、以及「源码回读的是作者的字节」。
- */
 
 const blocks = (text: string): BlockModel[] => parseMarkdown(text).map((entry) => entry.block)
 const one = (text: string): BlockModel => blocks(text)[0]
 
-/** 这一段的纯文字 —— 「没过闸的公式原样落回文字」那几条靠它比对。 */
 function textOf(source: string): string {
   const block = one(source)
   if (block.kind !== 'paragraph') throw new Error(`这一段不是 paragraph,是 ${block.kind}`)
@@ -98,9 +91,7 @@ describe('单 $ 的 pandoc 闸', () => {
   })
 
   it('$$ 与 \\( 不设这道闸 —— 写出两个字符的人已经表明了意图', () => {
-    // 首尾那一格空白是扩展自己剥的 padding(`$$ x $$` 的值就是 `x`),不是我们判掉的。
     expect(one('$$ x $$')).toEqual({ kind: 'math', source: 'x', closed: true })
-    // `\(` 是**行内**那一档,所以它停在段落里 —— 闸没拦它,提升判据也没认它。
     expect(one(String.raw`\( x \)`)).toEqual({
       kind: 'paragraph',
       inline: [{ type: 'math', tex: 'x' }],

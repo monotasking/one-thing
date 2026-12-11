@@ -10,21 +10,7 @@ import { presentToolCard } from '../../assemble/present'
 import { ToolCard, ToolStatusHead } from '../ToolCard'
 import { cardHeights } from '../card-heights'
 
-/**
- * 工具卡的上屏测(C2-a)。**两份旧测并成一份** —— `tool-row.test.tsx`(A1 卡行 +
- * V2 三态 + C1 抽屉)与 `tool-group.test.tsx`(计数句 ↔ 执行清单),因为 §6.1 之后
- * 它们画的本来就是同一张卡:分成两份测等于承认还有两种画法。
- *
- * 这一层测得到、纯函数层测不到的四件事:
- *  ① **三态标记真的落到 DOM 上**(颜色是 CSS 的事,「这一行是哪一态」是组件的判断);
- *  ② **能不能展开**这条闸(参数生成中的行不许拉开 —— 那一刻连参数都摆不出来);
- *  ③ **抽屉里的结果真的走块注册表** —— 「一张注册表,两个产地」那条铁律的唯一
- *     可机检点:断言抽屉里长出来的是 `data-block-kind="code"` 的那个组件;
- *  ④ **§6.5 的稳定性纪律**:同一 callId 的行在三次换挡前后是**同一个 DOM 节点**、
- *     收起态活槽位不空、快步骤不露 busy 形、静默读数按秒走。
- */
 
-// shiki 是异步的,而这里断言的是素文本先行 —— 与 kinds 冒烟同一条。
 vi.mock('../../code/highlight', () => ({
   loadHighlighter: () => Promise.resolve(undefined),
   highlight: () => undefined,
@@ -61,13 +47,7 @@ function call(
 
 async function draw(calls: ProjectedToolCall[], options: { expandSingle?: boolean } = {}) {
   const view = render(<ToolCard card={presentToolCard(calls)} ctx={ctx} />)
-  // 代码块的懒加载闸是异步的;等它落定再断言,免得 act 警告淹掉真信号。
   await act(async () => undefined)
-  /*
-   * 单发也默认收起之后,大量旧用例要的是「那一行」本身。这里给单发一个
-   * 默认展开,把旧用例的视线放回行上;多步用例仍旧从收起态开始(它们自己点)。
-   * 需要测单发收起态的用例显式传 `{ expandSingle: false }`。
-   */
   if (calls.length === 1 && options.expandSingle !== false) {
     const head = headOf(view.container)
     if (head) await act(async () => { fireEvent.click(head) })
@@ -81,11 +61,9 @@ const open = async (element: Element) => {
   })
 }
 
-/** 一行 = 带 `data-call-id` 的那个元素(button 或 div,取决于能不能展开)。 */
 const rowOf = (container: HTMLElement, id: string) =>
   container.querySelector(`[data-call-id="${id}"]`) as HTMLElement
 
-/** 看得见的行(藏起来的行**仍然在树上** —— 那正是零重挂靠的东西)。 */
 const visibleRows = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('[data-call-id]')).filter(
     (row) => !row.hasAttribute('hidden'),
@@ -94,7 +72,6 @@ const visibleRows = (container: HTMLElement) =>
 const headOf = (container: HTMLElement) =>
   container.querySelector('[data-tool-head]') as HTMLElement | null
 
-/* ═══ 一步的卡:与从前那张单发卡逐条相同 ═══════════════════════════════ */
 
 describe('工具头只有一行:进行中只报状态,收场后才写做了几条与耗时', () => {
   const drawCard = (
@@ -381,7 +358,6 @@ describe('V2:状态长在图标上,不长成一个词', () => {
     const { container } = await single({ result: { details: { lineCount: 42 } } })
     expect(rowOf(container, 'c1').getAttribute('data-tool-tone')).toBe('ok')
     expect(container.textContent).toContain('42 行')
-    // 头行在算不出耗时时会说「已完成」;这一行自己不许用打卡词填右端。
     expect(rowOf(container, 'c1').textContent).not.toContain('已完成')
   })
 
@@ -391,13 +367,6 @@ describe('V2:状态长在图标上,不长成一个词', () => {
     expect(container.textContent).toContain('ENOENT: 没有这个文件')
   })
 
-  /**
-   * 09-02 批 6:**右端那枚 spinner 退役**(Spinner 只许出现在按钮内或状态栏,
-   * 而这是长在聊天正文流里的一行)。断言反过来钉住它不许回来。
-   *
-   * C2-a 又改了右端说什么:那句不变的「执行中」退役,换成**活的耗时**(§6.2)——
-   * 一个在数据停了之后一个字都不变的词,正是用户报的「不知道它是不是卡住了」。
-   */
   it('运行中 = busy 态,右端是**活的耗时**而不是「执行中」,**不转圈**', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 1_400)
@@ -405,7 +374,6 @@ describe('V2:状态长在图标上,不长成一个词', () => {
     expect(rowOf(container, 'c1').getAttribute('data-tool-tone')).toBe('busy')
     expect(container.textContent).toContain('1.4s')
     expect(container.textContent).not.toContain('执行中')
-    // ui/Spinner 的环那一格带 class *ring*(装饰性、无 label)—— 一颗都不许有。
     expect(container.querySelector('[aria-hidden="true"][class*="ring"]')).toBeNull()
   })
 
@@ -417,13 +385,10 @@ describe('V2:状态长在图标上,不长成一个词', () => {
 
   it('成果词与耗时都缺席时右端就是空的 —— 宁可空着,不拿一句话去填', async () => {
     const { container } = await single()
-    // 头行有它自己的字(当前工具 / Worked for);「右端空着」说的是那一行。
     expect(rowOf(container, 'c1').textContent).toBe('a.ts')
   })
 
   it('呼吸的降级写在样式里:reduced-motion 下停在常亮,不是关掉反馈', () => {
-    // jsdom 不排版、不求值媒体查询,所以这一条只能对**样式源**断言 —— 它仍然是
-    // 机器判据(改坏了当场红),比走查清单硬。
     const css = readFileSync(resolve(process.cwd(), 'src/content/tools/ToolCard.module.css'), 'utf-8')
     const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
     expect(block).toContain("[data-tool-tone='busy'] > .toolIcon")
@@ -480,7 +445,6 @@ describe('C1 抽屉:行下原位下拉', () => {
     const block = container.querySelector('[data-block-kind="code"]')
     expect(block).toBeTruthy()
     expect(block?.querySelector('pre')?.textContent).toContain('const a = 1')
-    // 檐上那两格是块壳画的(语言 + 文件名位)—— 证明它走的是同一条壳,不是复制的。
     expect(block?.textContent).toContain('typescript')
     expect(block?.textContent).toContain('/repo/a.ts')
   })
@@ -503,10 +467,6 @@ describe('C1 抽屉:行下原位下拉', () => {
     expect(screen.queryByText('这次调用没有留下结果')).toBeNull()
   })
 
-  /**
-   * 拍点 ⑩:**执行中的行也能展开**(§6.2)。空态那句话跟着换 ——
-   * 对一条正在跑的调用说「没有留下结果」是说错,不是说少。
-   */
   it('执行中的行能展开,没有输出就留白', async () => {
     const { container } = await draw([
       call('c1', 'mystery', { arguments: { query: 'x' }, status: 'executing', startTime: T0 }),
@@ -519,15 +479,6 @@ describe('C1 抽屉:行下原位下拉', () => {
     expect(screen.queryByText('这次调用没有留下结果')).toBeNull()
   })
 
-  /*
-   * 参数生成中的行**按不动**,但它仍然是同一个 `<button>`(R 线 F1,2026-09-22)。
-   *
-   * 这条用例从前断言 `tagName === 'DIV'` —— 那是拿标签当「能不能展开」的取件口,
-   * 而代价是参数收齐那一拍整行换元素、换元素就是重挂(八格真机场景每行都量到
-   * `重挂 1 · 换元素 1 ["DIV","BUTTON"]`),新生的按钮又从头播一次进场动画。
-   * 今天「能不能展开」由 `aria-disabled` 说,而纪律第 1 条「从第一个参数 delta 到
-   * 收场是同一个 DOM 节点」因此没有例外。
-   */
   it('参数生成中的行按不动 —— 那一刻连一份参数都摆不出来', async () => {
     const { container } = await draw([
       call('c1', 'bash', { status: 'input-streaming', arguments: {}, streamingArgs: '{"comm' }),
@@ -535,16 +486,13 @@ describe('C1 抽屉:行下原位下拉', () => {
     const row = rowOf(container, 'c1')
     expect(row.tagName).toBe('BUTTON')
     expect(row.getAttribute('aria-disabled')).toBe('true')
-    // 不进 Tab 序:一个按得动却什么也不发生的钮会把焦点停在半路上。
     expect(row.getAttribute('tabindex')).toBe('-1')
-    // 也不自称展开态 —— 它压根没有可展开的东西。
     expect(row.getAttribute('aria-expanded')).toBeNull()
     await open(row)
     expect(container.querySelector('[class*="drawer"]')).toBeNull()
   })
 })
 
-/* ═══ 多步的卡:头行 + 活槽位 + 展开清单 ═══════════════════════════════ */
 
 describe('多步:头行说的是这几步本身,不是一句计数旁白', () => {
   it('头行 = 摘要句 + 右端总耗时,收起时清单不在场', async () => {
@@ -553,15 +501,11 @@ describe('多步:头行说的是这几步本身,不是一句计数旁白', () =>
       call('c2', 'bash', { durationMs: 380 }),
     ])
     const head = headOf(container)!
-    // 计数句「执行了 N 步」退役:头行画的是这几步的名。
     expect(head.textContent).not.toContain('执行了')
     expect(head.querySelector('[data-tool-head-title]')?.textContent).toContain('读取了 1 个文件')
     expect(head.querySelector('[data-tool-head-title]')?.textContent).toContain('运行了 1 条命令')
-    // 总耗时 = 各次之和,走 §5.7 的唯一产地(只到 0.1s,永不写毫秒)。
     expect(head.textContent).toContain('0.5s')
-    // 默认收起:头行之外一行都不露(审批槽在行外,另算)。
     expect(visibleRows(container)).toHaveLength(0)
-    // 点开之后才是全部步。
     await open(head)
     expect(visibleRows(container)).toHaveLength(2)
   })
@@ -637,10 +581,6 @@ describe('展开 = 全部步,按时间序', () => {
     ])
   })
 
-  /**
-   * 拍点 ⑨:**失败不置顶**。从前展开一个聚合格会把出事的那条提到第一行;
-   * 09-05 撤掉 —— 顺序是这张卡唯一的结构,重排等于把「先做了什么」抹掉。
-   */
   it('聚合行点开后仍是**时间序**,失败那条不上浮', async () => {
     const { container } = await draw([
       call('c1'),
@@ -668,15 +608,8 @@ describe('展开 = 全部步,按时间序', () => {
   })
 })
 
-/* ═══ §6.5 稳定性纪律 ═══════════════════════════════════════════════════ */
 
 describe('§6.5 第 1 条:行不重挂', () => {
-  /**
-   * **这一条是本批的硬要求**:一次调用一行,从第一个参数 delta 到收场是同一个
-   * DOM 节点。三次换挡(参数收齐 / 开始执行 / 收场)前后拿到的必须是同一个对象。
-   *
-   * 反证:把 `key` 从 callId 换成下标、或把藏起来的行改成不渲染,这条当场红。
-   */
   it('同一 callId 的行在 input-streaming → executing → completed 三挡前后是同一个节点', async () => {
     const streaming = call('c1', 'bash', {
       status: 'input-streaming',
@@ -689,7 +622,6 @@ describe('§6.5 第 1 条:行不重挂', () => {
     await act(async () => undefined)
     const first = rowOf(container, 'c1')
 
-    // 又来一片参数:只改文本,连元素都不换。
     await act(async () => {
       rerender(
         <ToolCard
@@ -769,11 +701,6 @@ describe('§6.5 第 6 / 7 条:活槽位常驻、快步骤不闪', () => {
     expect(visibleRows(container).map((row) => row.getAttribute('data-call-id'))).toEqual(['c1', 'c2'])
   })
 
-  /**
-   * 第 7 条:开始后 `MIN_BUSY_MS`(250ms)内还没收场的步才露 busy 形。
-   * 门里的那一步不露面,活槽位仍然留给上一步的收场形 —— 那 250ms 里卡上
-   * 一行都没有,正是二版量出来的 40↔78 抖动。
-   */
   it('刚开始(< 250ms)的那一步也在步骤轨里,但收起时不露行', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 100)
@@ -788,11 +715,6 @@ describe('§6.5 第 6 / 7 条:活槽位常驻、快步骤不闪', () => {
 })
 
 describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => {
-  /*
-   * **静默是从「这台开始等它」算起的**(`silentMsOf`),所以夹具必须走一条真实的
-   * 时间线:先上屏(此刻 = 步刚开始),再推时钟。直接把系统钟拨到未来再渲染,
-   * 量到的是「刚开始看」,零静默 —— 那正是冷开会话那一形该有的答案。
-   */
   const mountThenWait = async (patch: Record<string, unknown>, waitMs: number) => {
     vi.useFakeTimers()
     vi.setSystemTime(T0)
@@ -809,7 +731,6 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
     expect(row.getAttribute('data-tool-tone')).toBe('warn')
     expect(row.textContent).not.toContain('没收到数据')
     expect(row.textContent).not.toContain('可能卡住了')
-    // 耗时照走 —— 数据停了不代表时间停了。
     expect(row.textContent).toContain('5.1s')
   })
 
@@ -844,7 +765,6 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
       ])
     const { container, rerender } = render(<ToolCard card={live(T0)} ctx={ctx} />)
     await act(async () => undefined)
-    // 二十秒里每三秒来一片数据 —— 跑了很久,却一刻都没有静默过。
     for (let elapsed = 3_000; elapsed <= 21_000; elapsed += 3_000) {
       await act(async () => {
         vi.advanceTimersByTime(3_000)
@@ -865,11 +785,6 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
     expect(rowOf(container, 'c1').textContent).toContain('6.1s')
   })
 
-  /**
-   * **冷开会话那一形**(这条是 `silentMsOf` 那个下限存在的理由):账本里躺着一次
-   * 两年前开了头、永远没有结局的调用。直接减对端的钟会读出「已 8 千万秒」——
-   * 那句话技术上没说错,可它把一个跨时钟的差当成了「等了多久」。
-   */
   it('冷开一条两年前的会话:静默从**打开会话**算起,不是从对端的钟算起', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 86_400_000 * 700)
@@ -880,7 +795,6 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
     expect(row.getAttribute('data-tool-tone')).toBe('busy')
     expect(row.textContent).not.toContain('没收到数据')
 
-    // 看了六秒也仍然不显示静默文案。
     await act(async () => {
       vi.advanceTimersByTime(6_000)
     })
@@ -888,14 +802,8 @@ describe('§6.6 活性读数:分得清「还在收」和「卡住了」', () => 
   })
 })
 
-/**
- * §6.5 第 2 / 9 条(几何锁定 / 读数定宽)只有在**排版**里才看得见,而 jsdom 不排版。
- * 所以这几条对**样式源**断言 —— 仍然是机器判据(改坏了当场红),比走查清单硬,
- * 与「呼吸的降级写在样式里」那一条同一条路。
- */
 describe('§6.5 第 2 / 9 条:几何锁定的样式契约', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/content/tools/ToolCard.module.css'), 'utf-8')
-  /** 病历文本里也写着这些词,先剥注释再查(读样式表源的门的既有纪律)。 */
   const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const block = (selector: string) => {
     const at = code.indexOf(selector)
@@ -935,8 +843,6 @@ describe('§6.5 第 2 / 9 条:几何锁定的样式契约', () => {
   })
 
   it('零字面值:时长、颜色、间距一律走 token', () => {
-    // 组件文件零字面色值 / px / ms(验收第一轴)。`0.45em` / `2px` 是光标那一格的
-    // 形,不是量表上的量 —— 它跟着字号走,所以按 em 与 1–2px 的发丝厚度写。
     expect(code).not.toMatch(/:\s*#[0-9a-fA-F]{3,8}\b/)
     expect(code).not.toMatch(/\b\d+ms\b/)
   })
@@ -944,8 +850,6 @@ describe('§6.5 第 2 / 9 条:几何锁定的样式契约', () => {
 
 describe('§6.2 参数生成中:命令逐字长,右端不写字', () => {
   beforeEach(() => {
-    // 参数刚到,离静默阈值还远 —— 不钉时钟的话真实时间与夹具的 T0 差着几十年,
-    // 这一行会被活性读数当成「静默了三十年」。
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 120)
   })
@@ -963,7 +867,6 @@ describe('§6.2 参数生成中:命令逐字长,右端不写字', () => {
     const row = rowOf(container, 'c1')
     expect(row.textContent).toContain('rg')
     expect(row.textContent).toContain('-n "follow')
-    // 「参数生成中」那句话退役 —— 光标已经说了。
     expect(row.textContent).not.toContain('参数生成中')
     expect(row.querySelector('[class*="cursor"]')).toBeTruthy()
   })
@@ -1041,7 +944,6 @@ describe('命令那一步是一行命令,点开只看它的输出', () => {
   })
 })
 
-/* ═══ C2-b:执行中的过程读数上屏 ═══════════════════════════════════════ */
 
 describe('C2-b 工具进度活流:执行中那一行在动', () => {
   const executing = (progress: Record<string, unknown> | undefined, patch: Record<string, unknown> = {}) =>
@@ -1066,8 +968,6 @@ describe('C2-b 工具进度活流:执行中那一行在动', () => {
     })
 
   beforeEach(() => {
-    // 与上面那一组同一条:不钉时钟,活性读数会把这一行判成「静默了三十年」,
-    // 而静默那一级压过进度(有进度就不会静默 —— 这一条本身也值得钉,见末条)。
     vi.useFakeTimers()
     vi.setSystemTime(T0 + 120)
   })
@@ -1076,7 +976,6 @@ describe('C2-b 工具进度活流:执行中那一行在动', () => {
     const { container } = await draw([reading({ message: 'scan', outputTail: '18\n19\n20' })])
     const row = rowOf(container, 'c1')
     expect(row.textContent).toContain('20')
-    // 只摆最后一行,前面几行不上这一行(它们在抽屉里)。
     expect(row.textContent).not.toContain('18')
   })
 
@@ -1111,7 +1010,6 @@ describe('C2-b 工具进度活流:执行中那一行在动', () => {
   it('**不画完成进度条** —— 即使工具报了 ratio,收起头行也不把它画成完成度', async () => {
     const { container } = await draw([reading({ outputTail: '10', ratio: 0.5 })])
     expect(container.querySelector('[data-tool-progress]')).toBeNull()
-    // 工具自报的进度仍然能进那一行的摘要(输出尾行),只是不变成卡的完成度。
     expect(rowOf(container, 'c1').textContent).toContain('10')
   })
 
@@ -1142,7 +1040,6 @@ describe('C2-b 工具进度活流:执行中那一行在动', () => {
   })
 
   it('收场之后进度整节消失(结果那一节接手)', async () => {
-    // 命令里**不含**尾行那几个字,好让「行上不再有进度」这一条量得干净。
     const { container } = await draw([
       call('c1', 'bash', {
         status: 'completed',
@@ -1157,10 +1054,6 @@ describe('C2-b 工具进度活流:执行中那一行在动', () => {
   })
 
   it('静默时不再改写进度摘要,也不再补「卡住」文案', async () => {
-    /*
-     * 静默是从「这台开始等它」算起的,所以要走一条真实时间线:先上屏,再推钟
-     * (直接把系统钟拨到未来再渲染,量到的是「刚开始看」= 零静默)。
-     */
     vi.setSystemTime(T0)
     const view = await draw([reading({ outputTail: 'ZZZ-tail-line' }, { liveAt: T0 })])
     await act(async () => {
@@ -1173,34 +1066,14 @@ describe('C2-b 工具进度活流:执行中那一行在动', () => {
   })
 })
 
-/* ═══ §6.5 第 8 条 FLIP:量高的次序 ═══════════════════════════════════════ */
 
-/**
- * **量高这件事的次序**(病历在 `ToolCard.tsx` 文件头:切会话 908ms,其中 715ms
- * 全是这一只 layout effect 的强制排版)。
- *
- * 这里数的是**卡自己那一格 `offsetHeight` 被读了几次、什么时候读的** ——
- * jsdom 不排版,所以「快不快」它证不了;但「读没读、在哪一拍读」它证得了,
- * 而病根恰恰是次序:读排在判据前面 + 首帧同步读 = 916 次全量排版。
- */
 describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', () => {
-  /**
-   * 这一组钉的是**第三轮 profile 定下的那条纪律**(病历在 `ToolCard.tsx` 头上):
-   * 首帧基线不许逐卡读几何 —— 连排进 `requestAnimationFrame` 都不行,因为 rAF
-   * 回调与排版在同一帧里,916 张卡各读一次仍然是那一帧 74% 的钱,而且把
-   * `content-visibility: auto` 跳掉的行当场逼回来排版。
-   *
-   * 「改前」那一格改由共享 `ResizeObserver` 报(`card-heights.ts`),所以这里的
-   * 假 RO 是**被测对象的一部分**,不是脚手架:它模拟的正是「浏览器排完版之后
-   * 把尺寸交过来」这件事。
-   */
   let reads = 0
   let cardHeight = 100
   let frames: FrameRequestCallback[] = []
   let observers: FakeResizeObserver[] = []
   let undo: Array<() => void> = []
 
-  /** 只记下谁在盯着谁 —— 尺寸什么时候「报」由用例自己说(`reportHeight`)。 */
   class FakeResizeObserver {
     readonly targets = new Set<Element>()
     constructor(readonly callback: ResizeObserverCallback) {
@@ -1217,11 +1090,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     }
   }
 
-  /**
-   * 让浏览器「报」一次这只盒子的高。**只报给盯着它的那一只观察者** ——
-   * 全壳还有另一只 RO(限高折叠的量尺),把这一发广播给它会把无关的
-   * React 更新拖进用例。
-   */
   function reportHeight(el: Element, height: number): void {
     for (const observer of observers) {
       if (!observer.targets.has(el)) continue
@@ -1247,7 +1115,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
       get(this: HTMLElement) {
-        // 只数**卡自己**那一格:别的元素读高与这条纪律无关。
         if (!this.hasAttribute('data-tool-card')) return 0
         reads += 1
         return cardHeight
@@ -1257,7 +1124,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
       if (original) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original)
       else Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight')
     })
-    // `getBoundingClientRect` 是同一件事的另一条口 —— 换一条读法绕过纪律也算违例。
     const rect = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function readRect(this: HTMLElement) {
@@ -1265,7 +1131,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
         return { height: cardHeight, width: 0, top: 0, left: 0 } as DOMRect
       })
     undo.push(() => rect.mockRestore())
-    // rAF 换成「记下来」:这一组要证的正是**连一帧都不该排**。
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       frames.push(cb)
       return frames.length
@@ -1276,7 +1141,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver
     undo.push(() => {
       globalThis.ResizeObserver = previousRO
-      // 账本自己那口拆卸 —— 它缓存着上面那只假 RO,不退役会漏进下一个文件。
       cardHeights.reset()
     })
   })
@@ -1287,7 +1151,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     document.documentElement.removeAttribute('data-motion-tier')
   })
 
-  /** 攒着的那些帧真的跑一遍(用来证「排到下一帧」也没有发生)。 */
   async function runFrames() {
     const pending = frames
     frames = []
@@ -1300,13 +1163,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
   const cardOf = (container: HTMLElement) =>
     container.querySelector('[data-tool-card]') as HTMLElement
 
-  /**
-   * 录下内联样式走过的每一步 —— FLIP 的**起点**只在中间那一笔上看得见
-   * (钉住起点、强排一次、再钉终点,三笔写在同一个同步块里)。
-   *
-   * 收集必须写在回调里:`takeRecords()` 只交**还没派发**的那些,而
-   * `await act(...)` 会把微任务冲掉,派发过的就再也拿不到了。
-   */
   function watchStyle(el: HTMLElement): () => string[] {
     const seen: string[] = []
     const take = (records: MutationRecord[]) => {
@@ -1317,12 +1173,10 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     return () => {
       take(mo.takeRecords())
       mo.disconnect()
-      // 最后那一笔的「新值」没有下一条记录去当 oldValue,补上它。
       return [...seen, el.getAttribute('style') ?? '']
     }
   }
 
-  /** 一次提交里挂 200 张卡 —— 真机上那一下是 916 张,病的形状一模一样。 */
   async function drawMany(n: number) {
     const view = render(
       <>
@@ -1335,15 +1189,10 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     return view
   }
 
-  /**
-   * **反证 ①**:把 rAF 里那句 `node.offsetHeight` 基线读加回去(= 修之前的样子),
-   * 这一条当场红 —— 它数的就是「挂这一批卡总共读了几次几何」,rAF 跑完之后也算。
-   */
   it('一次提交挂 200 张卡:offsetHeight / getBoundingClientRect 一次都不读', async () => {
     const { container } = await drawMany(200)
     expect(container.querySelectorAll('[data-tool-card]')).toHaveLength(200)
     expect(reads).toBe(0)
-    // 也没有把账挪到下一帧:rAF 一发都没排(那正是第三轮 profile 判红的那一栏)。
     expect(frames.length).toBe(0)
     await runFrames()
     expect(reads).toBe(0)
@@ -1356,7 +1205,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     expect(cardHeights.size).toBe(1)
     expect(reads).toBe(0)
 
-    // 一本按元素记的账,漏销一格就是一条会话拆了之后还攥着 916 个 DOM 节点。
     unmount()
     expect(cardHeights.size).toBe(0)
     expect(observers.some((o) => o.targets.has(card))).toBe(false)
@@ -1365,15 +1213,14 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
   it('RO 报过之后再变结构:FLIP 的起点就是 RO 报的那个高', async () => {
     const { container } = await single()
     const card = cardOf(container)
-    reportHeight(card, 100) // ← 浏览器排完版把尺寸交过来
-    expect(reads).toBe(0) // 收下来这一手不读任何几何
+    reportHeight(card, 100)
+    expect(reads).toBe(0)
 
     const seen = watchStyle(card)
     cardHeight = 140
-    await open(rowOf(container, 'c1')) // 抽屉拉开 = structure 变了
+    await open(rowOf(container, 'c1'))
     const styles = seen()
 
-    // 「改后」同步量了一次(一次只发生在一张卡上,那一次非同步不可)。
     expect(reads).toBeGreaterThan(0)
     expect(card.style.height).toBe('140px')
     expect(styles.some((style) => style.includes('height: 100px'))).toBe(true)
@@ -1383,7 +1230,7 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     const { container } = await single()
     const card = cardOf(container)
     reportHeight(card, 100)
-    reportHeight(card, 0) // content-visibility 跳渲那一格报的就是 0
+    reportHeight(card, 0)
 
     const seen = watchStyle(card)
     cardHeight = 140
@@ -1392,7 +1239,6 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
     expect(seen().some((style) => style.includes('height: 100px'))).toBe(true)
   })
 
-  /** 挂载后第一次结构变化就来 —— 账上还没有数,那就**直切**,不补一次同步读当起点。 */
   it('RO 一次都没报过就变结构:不做过渡,内联 height 一个字都不写', async () => {
     const { container } = await single()
     cardHeight = 140
@@ -1429,17 +1275,14 @@ describe('§6.5 第 8 条 FLIP:挂载那一批一个几何属性都不许读', (
   })
 })
 
-/* ═══ 正文还没到手的那一格(2026-09-10 工单 5 ②)═══════════════════════ */
 
 describe('大结果:卡上说它有多大,展开那一刻才取正文', () => {
-  /** 页里那枚引用的形 —— 与 `data/page-results.ts` 挂上去的逐字相同。 */
   const deferred = (bytes: number, preview?: string) => ({
     '@toolResult': { toolCallId: 'c1', slot: 'result', bytes, hash: 'ab12', ...(preview ? { preview } : {}) },
   })
 
   it('行上右端说的是「结果 N,展开时取」,不是一段空白', async () => {
     const { container } = await draw([call('c1', 'bash', { result: deferred(40 * 1024) })])
-    // 40960 B → `formatBytes` 念作 40 KB(≥10 不带小数;全壳唯一那只)。
     expect(container.textContent).toContain('40 KB')
     expect(rowOf(container, 'c1').getAttribute('data-tool-tone')).toBe('ok')
   })
@@ -1448,9 +1291,7 @@ describe('大结果:卡上说它有多大,展开那一刻才取正文', () => {
     const { container } = await draw([call('c1', 'bash', { result: deferred(40 * 1024, '开头那一段') })])
     await open(rowOf(container, 'c1'))
     expect(container.textContent).toContain('开头那一段')
-    // `ctx` 没有 sessionId(这块面此刻不属于任何会话)—— 说事实,不画取件动作。
     expect(container.textContent).toContain('40 KB')
-    // **摘要不套代码块那层檐**:套上去就是让 200 字冒充整份结果。
     expect(container.querySelector('[data-block-kind="code"]')).toBeNull()
   })
 

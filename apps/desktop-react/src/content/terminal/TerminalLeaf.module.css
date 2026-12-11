@@ -1,5 +1,3 @@
-/* 一格终端的壳。颜色全部来自 palette 的 `--term-*` 一族(判词在那一节上);
- * 这只文件一个字面色值、一个字面 px 都没有。 */
 .leaf {
   height: 100%;
   display: flex;
@@ -7,8 +5,6 @@
   min-height: 0;
   background: var(--term-bg);
 }
-
-/* 状态条:只在非 live 的那几档出现。一行字 + 一颗钮,**不占布局**时整行不画。 */
 .bar {
   display: flex;
   align-items: center;
@@ -19,25 +15,15 @@
   font-size: var(--fs-meta);
   color: var(--text-2);
 }
-
-/* 一句错话就地一行(零 Toast,与音乐面同一条纪律)。 */
 .error {
   color: var(--danger);
 }
-
-/* 屏幕本体。xterm 自己会往里塞 canvas —— 这里只负责给它一块有尺寸的地。 */
 .screen {
   flex: 1;
   min-height: 0;
   padding: var(--sp-2);
   overflow: hidden;
 }
-
-/* ── 查找行(T2)────────────────────────────────────────────────────────────
- * 叶顶那一条。它与状态条是**两条**檐而不是一条:状态条说的是这格 PTY 的生死
- * (attaching / detached / exited / dead),查找说的是人此刻在这块屏幕上找什么 ——
- * 两件事可以同时成立(一格 `exited` 的终端照样要能翻回去找那行报错)。
- * 次序上查找在最上:它是人刚刚亲手打开的那一行,该在离眼睛最近的地方。 */
 .find {
   display: flex;
   align-items: center;
@@ -46,9 +32,6 @@
   background: var(--surface-1);
   border-bottom: 1px solid var(--line-1);
 }
-
-/* 输入框吃掉这一行剩下的宽度;`min-width: 0` 是「结构行只截断不换行」那条挤压
- * 纪律的地基(缺了它 flex 子项撑到内容宽,右边三颗钮被挤出去)。 */
 .findInput {
   flex: 1;
   min-width: 0;
@@ -59,8 +42,6 @@
   height: var(--icon-sm);
   color: var(--text-3);
 }
-
-/* 读数(「3/17」/「0」)。等宽数字,免得翻页时这一格左右跳。 */
 .findCount {
   flex: none;
   font-size: var(--fs-meta);

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { textSymbolLocator } from '../symbol-locator'
 
-/**
- * **`<ref … symbol="…"/>` 落到第几行**(B2,正本 §2.7)。
- *
- * 这只策略是纯函数,所以它的用例就是一张表:各语言的定义形、三种非定义形
- * (`名(` / `名 =` / `名:`)、整词首现兜底、`nearLine` 取最近、找不到答 null、
- * 正则元字符。**不测「打开之后落到哪一行」** —— 那是 `openFileAt` 的事,
- * 而它在那一条链上的角色正是「换实现调用方不动」。
- */
 
 const locate = (text: string, symbol: string, near?: number) =>
   textSymbolLocator.locate(text, symbol, near)
@@ -35,10 +27,6 @@ describe('定义形优先', () => {
     expect(locate(text, 'parseToken')).toBe(3)
   })
 
-  /**
-   * 定义那一轮赢过 `nearLine`:一处调用永远不比它的定义更像「我指的是这个符号」。
-   * 这里提示行贴着第 2 行那处调用,答的仍是第 4 行那个定义。
-   */
   it('定义那一轮压过 nearLine', () => {
     const text = 'a\nparseToken(b)\n\nfunction parseToken(s) {}\n'
     expect(locate(text, 'parseToken', 2)).toBe(4)
@@ -63,7 +51,6 @@ describe('非定义形的三种写法', () => {
   })
 
   it('`==` / `=>` / `>=` 不是赋值', () => {
-    // 三行都只是「提到」这个名字 —— 没有定义形,于是落到整词首现那一轮(第 1 行)。
     expect(locate('if (tag == null) {}\nif (tag >= 1) {}\ntag => tag\n', 'tag')).toBe(1)
   })
 })
@@ -75,15 +62,15 @@ describe('兜底与取最近', () => {
 
   it('多处定义 + nearLine → 取离它最近的那一处', () => {
     const text = [
-      'function handle(a) {}', // 1
+      'function handle(a) {}',
       '',
       '',
       '',
-      'function handle(b) {}', // 5
+      'function handle(b) {}',
       '',
       '',
       '',
-      'function handle(c) {}', // 9
+      'function handle(c) {}',
     ].join('\n')
     expect(locate(text, 'handle', 6)).toBe(5)
     expect(locate(text, 'handle', 8)).toBe(9)
@@ -103,7 +90,6 @@ describe('兜底与取最近', () => {
 
 describe('正则元字符:符号名是数据,不是模式', () => {
   it('`$store`', () => {
-    // `\b` 的字集里没有 `$`,所以边界断言是手写的两条负向前瞻/后顾。
     expect(locate('let a\nconst $store = create()\n', '$store')).toBe(2)
   })
 

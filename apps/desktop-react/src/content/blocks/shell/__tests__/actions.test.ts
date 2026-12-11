@@ -9,14 +9,6 @@ import {
 import { configureBlockRunPort } from '../run-port'
 import { __resetLogForTests, dumpLog } from '../../../../services/log'
 
-/**
- * `zoom` 的**两个取件口**(图片批加)。
- *
- * 守的是那条「声明了不等于露得出来」:一个动作要有执行器才上屏,而 zoom 的执行器
- * 判据从「有 svg」变成「两个取件口有其一」。少了这一组,给位图接上第二个取件口时
- * 最容易忘的恰恰是 `isBlockActionRunnable` 那一行 —— 忘了的表现是**檐上那颗「放大」
- * 整个不出现**,而屏幕上一切正常,没有任何报错。
- */
 describe('zoom:两个取件口', () => {
   it('一个都没有 → 不露出(点了没反应比没这个钮更糟)', () => {
     expect(isBlockActionRunnable({ verb: 'zoom' })).toBe(false)
@@ -64,16 +56,6 @@ describe('zoom:执行器把内容交给浮层', () => {
   })
 })
 
-/**
- * `run` 那一格(2026-09-14)。守的是同一条「声明了不等于露得出来」——
- * 只是这一型的取件口是**有没有人装了执行器**(`run-port`)。
- *
- * 反证(每条真跑过一次):
- *  · 把 `isBlockActionRunnable` 的 `run` 支改成 `return true` → 第一条当场红
- *    (没装端口也露出来 = web 壳上一颗点了没反应的钮);
- *  · 把 `runBlockAction` 的 `run` 支里那句 `.catch(...)` 拆掉 → 最后两条红
- *    (拒绝会穿出来把这块内容炸成降级物,而且日志里一个字都没有)。
- */
 describe('run:装了执行器才露出', () => {
   const action = { verb: 'run', shell: 'bash', script: 'ls -l' } as const
 
@@ -123,17 +105,10 @@ describe('run:执行器把 `{shell, script}` 交给壳', () => {
     ).resolves.toBeUndefined()
     const warns = dumpLog().filter((row) => row.level === 'warn' && row.ns === 'content.blocks.run')
     expect(warns).toHaveLength(1)
-    // 后端/运行时说的那句原话照抄进 args,不改写(与错误消息卡同一条纪律)。
     expect(warns[0].args.join(' ')).toContain('开不出终端')
   })
 })
 
-/**
- * 檐上的钮只有形没有字(2026-11-25),所以**形与名必须一一对上**:
- * 名字给 `IconButton` 的 label(aria-label + Tooltip),形给屏幕上那一颗 12px 图标。
- * 两条分开测,是因为它们回答两个问题:「读屏念得出来吗」「眼睛认得出来吗」——
- * 只测名字时,图标写错成同一个形也全绿。
- */
 describe('icon:每颗钮都有自己的一副面孔', () => {
   it('五个动词各给一个形', () => {
     expect(blockActionIconName({ verb: 'copy', what: 'source', text: 'x' }, false)).toBe('Copy')

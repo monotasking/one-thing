@@ -17,16 +17,6 @@ import { dirRef, DIR_KIND } from '../kinds/dir-ref'
 import { DEFAULT_PANEL_VISIBILITY } from '../visibility'
 import '../kinds'
 
-/**
- * **存量那一格 `dir:~/…` 在渲染那一拍被改写成绝对 key**(09-24)。
- *
- * 真机上用户桌面已经落了盘一格 `dir:~/Documents/data/work/lenovo/1015`(引用打开的
- * 目录),它的子层一层都展不开(病历在 `content/files/HomeRootResolver.tsx`)。
- * 这一组照真机的形摆:同一个 `~` key 在**两片叶**里各开一格,渲染种类自己的
- * `render` —— 断言三件:①展开中不画任何猜测(没有 `/~/…` 面包屑);②落定之后
- * 树里没有一格 `dir` 的 key 以 `~` 起笔,两片叶各换各的;③换上来的 `FilesPanel`
- * 能展开子层(子层真的进了订阅表 —— 这正是报障那一句)。
- */
 
 const HOME = '/home/me'
 const TILDE = '~/proj'
@@ -37,7 +27,6 @@ function entry(name: string, type: 'file' | 'directory', at: string): FilesDirec
 }
 
 const TREE: Record<string, FilesDirectoryEntry[]> = {
-  // 后端对 `~/…` 与绝对路径都列得出来,回来的子项**永远是绝对路径** —— 那正是病根。
   [TILDE]: [entry('src', 'directory', ABS)],
   [ABS]: [entry('src', 'directory', ABS)],
   [`${ABS}/src`]: [entry('main.ts', 'file', `${ABS}/src`)],
@@ -65,7 +54,6 @@ const expandingStat = vi.fn(async (at: string) => ({
   path: at.replace(/^~/, HOME),
 }))
 
-/** 照真机那样**从树上读** —— 第一片叶那一格 `dir` 交给它那一种自己的 `render`。 */
 function DirHarness() {
   const regions = useWorkbenchStore((st) => st.regions)
   const ref = useMemo(() => {
@@ -78,7 +66,6 @@ function DirHarness() {
     return null
   }, [regions])
   if (!ref) return null
-  // key 跟着 ref 走:与内容挂载表同一条(key 变了 = 另一份内容,换一只组件)。
   return <div key={ref.key}>{contentKindOf(DIR_KIND)?.render(ref, DEFAULT_PANEL_VISIBILITY)}</div>
 }
 
@@ -132,23 +119,19 @@ describe('存量 `dir:~/…`:渲染那一拍展开并改写', () => {
         <DirHarness />
       </>,
     )
-    // ① 展开中:骨架那一句在,面包屑一段 `~` 都没有(头上是「正在确定根目录…」)。
     const pending = screen.getByTestId('files-home-root')
     expect(pending.getAttribute('data-state')).toBe('resolving')
     expect(screen.getByRole('status', { name: '正在读取…' })).toBeTruthy()
     expect(pending.textContent).not.toContain('~')
     expect(screen.queryByTestId('files-root')).toBeNull()
 
-    // 发出去的每一发都答(真机上一格一发;双挂时两发,第二次改写是恒等)。
     await waitFor(() => expect(pendingStats.length).toBeGreaterThan(0))
     await act(async () => {
       for (const answer of pendingStats) answer()
     })
-    // ② 落定:树里没有一格 `dir` 的 key 以 `~` 起笔,两片叶各换各的。
     await waitFor(() => expect(dirKeys()).toEqual([ABS, ABS]))
     const leaves = leavesOf(useWorkbenchStore.getState().regions[CENTER_REGION])
     expect(leaves.map((leaf) => leaf.id)).toEqual(['A', 'B'])
-    // 换上来的是真面板,根是绝对路径。
     await waitFor(() => expect(screen.getByTestId('files-root').getAttribute('data-root')).toBe(ABS))
   })
 
@@ -185,7 +168,6 @@ describe('存量 `dir:~/…`:渲染那一拍展开并改写', () => {
     await waitFor(() => expect(screen.getByText('这个目录不在了')).toBeTruthy())
     expect(screen.getByText('EACCES: home unreadable')).toBeTruthy()
     expect(screen.getByTestId('files-home-root').getAttribute('data-state')).toBe('failed')
-    // 没展开就不改写:一格猜出来的 key 比 `~` 更糟。
     expect(dirKeys()).toEqual([TILDE, TILDE])
 
     ok = true

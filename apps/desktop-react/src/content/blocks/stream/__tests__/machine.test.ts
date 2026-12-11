@@ -5,10 +5,6 @@ import type { BlockModel } from '../../../model/blocks'
 import { isStructuralEvent } from '../events'
 import { BlockStreamMachine } from '../machine'
 
-/**
- * **块流机器的五条法** —— 每一条都配一次「拆掉即红」的反证(用例本身就是反证:
- * 违法事件在 dev/测试里直接抛,所以 `expect(...).toThrow()` 就是那条法在跑)。
- */
 
 const p = (text: string): BlockModel => ({ kind: 'paragraph', inline: [{ type: 'text', text }] })
 
@@ -83,11 +79,9 @@ describe('机器:容器栈(单调流长出来的是一棵树)', () => {
     const m = new BlockStreamMachine()
     m.apply({ op: 'open-container', id: 'q', kind: 'quote' })
     open(m, 'inner')
-    // 还没 close-container:容器没长成时就是这一刻被撤回的。
     m.apply({ op: 'retract', id: 'q' })
     expect(m.snapshot()).toEqual([])
     expect(m.has('inner')).toBe(false)
-    // 弹过栈了 —— 后面开的块回到根上,不会掉进那个已经不存在的容器里。
     open(m, 'after')
     expect(m.snapshot().map((n) => n.id)).toEqual(['after'])
   })
@@ -96,7 +90,6 @@ describe('机器:容器栈(单调流长出来的是一棵树)', () => {
     const m = new BlockStreamMachine()
     m.apply({ op: 'open-container', id: 'q', kind: 'quote' })
     expect(() => m.apply({ op: 'close', id: 'q' })).toThrow(/容器要用 close-container 关/)
-    // 违法那条被丢掉 —— 栈还在,后面开的块照旧落进容器里(自愈,不是半死不活)。
     open(m, 'inner')
     expect(m.snapshot()[0].children?.map((n) => n.id)).toEqual(['inner'])
   })
@@ -117,7 +110,6 @@ describe('机器:活尾槽与提交的分家', () => {
     expect(m.snapshot()[0].model).toEqual(p('一二'))
     m.apply({ op: 'append', id: 'a', model: p('一二三') })
     expect(m.snapshot()[0].model).toEqual(p('一二三'))
-    // 再问一次不会退回活尾槽那一份
     expect(m.snapshot()[0].model).toEqual(p('一二三'))
   })
 
@@ -156,11 +148,6 @@ describe('机器:快照的引用契约(memo 的地基)', () => {
 })
 
 describe('机制层零型特例(静态门)', () => {
-  /*
-   * 六轮事故的元凶是「政策渗进机制」。这条门盯的是那件事的**指纹**:机制层里出现
-   * 任何一处按 kind 分叉的判据。它读源文本 —— 先剥注释(病历文本里写满了 kind 的
-   * 名字,不剥的话断言自己会红,这是本目录 CLAUDE.md 记过的判例)。
-   */
   const strip = (src: string) =>
     src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 

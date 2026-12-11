@@ -6,13 +6,8 @@ import type { ProjectedToolCall } from '../../model/segments'
 import { registerToolCardFace, toolCardFaceOf } from '../card-faces'
 import { resolveToolPresenter } from '../presenter'
 import { THREAD_CARD_FACE, threadMentionOf } from '../presenters/threads'
-// 与生产同一个 barrel(表是模块级的)。
 import '../presenters'
 
-/**
- * 线程那一族调用的呈现器与卡面(10-25 方案一「开线程显示成工具卡」):认得出「这次调用说的是哪个线程」、
- * 一行的兜底画法、自述卡面名;归组时族一换就断卡,卡的模型带上卡面名;卡面表按名字认组件。
- */
 
 const T0 = 1_700_000_000_000
 

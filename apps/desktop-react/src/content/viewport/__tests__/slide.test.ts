@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { FakeScrollPort } from '../scroll-port'
 import { FakeFrames, Slide } from '../slide'
 
-/**
- * `Slide` 逐帧反证(G 线 P2-a)。**一格 DOM 都不碰** —— 喂一只 `FakeScrollPort`
- * 与一只手推的 `FakeFrames` 就跑得起来,这正是抽件买到的那件东西:
- * 从前这一段插值只能靠真机门(`gate:send-flow` ① 的「滚动段数」)间接量。
- */
 
 function setup(options?: { ms?: number; available?: boolean; scrollTop?: number }) {
   const port = new FakeScrollPort({ scrollTop: options?.scrollTop ?? 0, scrollHeight: 1000, clientHeight: 300 })
@@ -57,7 +52,6 @@ describe('插值那一段', () => {
       frames.tick(20)
       seen.push(port.top)
     }
-    // 单调不反向(缓出三次曲线,判词在 `Slide.to`)。
     for (let i = 1; i < seen.length; i += 1) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1])
     expect(port.top).toBe(400)
     expect(slide.running).toBe(false)
@@ -78,7 +72,6 @@ describe('插值那一段', () => {
     slide.to(600)
     frames.tick(20)
     const wroteFrames = port.writes.length
-    // 人插一手:位置不是我们上一帧写下去的那个数。
     port.scrollTo(port.top - 50)
     frames.tick(20)
     expect(port.writes).toHaveLength(wroteFrames)

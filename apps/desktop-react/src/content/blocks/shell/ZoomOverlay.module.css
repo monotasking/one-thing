@@ -1,11 +1,3 @@
-/*
- * 放大浮层。层级、遮罩、入场三处与 ui/Dialog.module.css 逐字同款 ——
- * 系统里只有一种浮层入场,不给放大单造一条。颜色零字面值。
- */
-
-/* 关键帧 blockZoomScrimIn / blockZoomCanvasIn 住在 styles/motion.css
- * (全仓唯一的 @keyframes 产地)。 */
-
 .scrim {
   position: fixed;
   inset: 0;
@@ -21,10 +13,6 @@
 .canvas {
   position: relative;
   z-index: var(--z-modal);
-  /*
-   * 尽量大 —— 放大要的是画布,不是一张卡片。图比屏幕大时在这一层里滚,
-   * overscroll-behavior 挡住滚到头之后把滚动传给身后的聊天流。
-   */
   max-width: 100%;
   max-height: 100%;
   overflow: auto;
@@ -35,19 +23,10 @@
   box-shadow: var(--sh-3);
   animation: var(--kf-block-zoom-canvas-in) var(--dur-enter) var(--ease-out);
 }
-
-/*
- * 位图不要画布(2026-09-16 用户报「overlay 有自己的 background,看起来很奇怪」):
- * 一张照片外面再垫一块浅色卡、留一圈内距,读起来是「一张卡里放着一张图」,
- * 不是「这张图」。所以位图那一支把卡的三样皮(底 / 内距 / 投影)都拿掉,
- * 圆角与投影落到图自己身上 —— 图就是浮在遮罩上的那件东西。
- * SVG 那一支照旧留卡:mermaid 的线条是按浅底画的,没有底它在遮罩上看不清。
- */
 .canvasBare {
   padding: 0;
   background: none;
   box-shadow: none;
-  /* 位图已被两条上限夹进视口,不需要这一层滚;留着 `auto` 会把图自己的投影裁掉。 */
   overflow: visible;
 }
 
@@ -55,34 +34,16 @@
   border-radius: var(--r-3);
   box-shadow: var(--sh-3);
 }
-
-/* SVG 按自己的尺寸铺开;装不下就靠上面那层滚,不缩放(缩糊了就白放大了)。 */
 .figure {
-  /* 给 `width="100%"` 的 SVG 一个确定的参照宽度(同 Figure.module.css 那条理由)。 */
   width: min(80vw, 1400px);
   max-width: 100%;
 }
-
-/*
- * `!important` 在这里是**目的本身**,不是没辙:mermaid 往 SVG 上写了一条行内
- * `max-width:<自然宽>px`,不掀掉它,「放大」就只是把同样大的一张图挪进浮层 ——
- * 那等于没放大。行内样式只有 !important 掀得动。SVG 是矢量,放大不糊。
- */
 .figure > svg {
   display: block;
   width: 100%;
   max-width: none !important;
   height: auto;
 }
-
-/*
- * 位图那一支(图片块,2026-09-13)。
- *
- * 与上面 `.figure > svg` 的做法**刻意相反**:那一条把 mermaid 写死的行内上限掀掉,
- * 让矢量图铺满(矢量放大不糊);位图不给 `width`,只给两条上限 —— 拉过自然尺寸
- * 就是一张糊图,那不叫放大。高度上限是 token(竖长图不给上限会把浮层撑穿,
- * 而 `.canvas` 的 `max-height: 100%` 在它这个收缩盒里解析不出百分比参照)。
- */
 .image {
   display: block;
   margin: 0 auto;

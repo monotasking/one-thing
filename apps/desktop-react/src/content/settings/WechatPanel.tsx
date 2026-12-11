@@ -17,19 +17,6 @@ import shared from './Settings.module.css'
 import s from './WechatPanel.module.css'
 import { Alert, AlertDescription, AlertTitle } from '../../ui/Alert'
 
-/**
- * 扩展页「微信」那只扩展的详情(10-26;登记在 `extension-panels.tsx`,数据层 `data/wechat-backend.ts`)。
- *
- * 从上到下:收消息的开关;账号那一块(没登录 = 「扫码登录」,点了出一张码与它还剩多久;登录了 = 账号、在不在收、最近一次出错的原话、
- * 「退出登录」);消息进哪个工作区;白名单(一位一行,能移出)。扫码那位登录成功后自动进白名单,码自己收起来(后端经信号告知)。
- *
- * ── 三张状态表 ────────────────────────────────────────────────────────────
- * 生命周期:住在扩展详情的「设置」一节里;状态与那张码的寿命归数据层(离开这一页再回来,码还在、倒数接着走)。倒数每秒走一格,只在
- * 码在屏上时走(effect 里起、卸载时停)。
- * UI 生命状态:首载一句「正在读取」;读不到一行原话;没登录 / 有码在等 / 码过期了 / 登录了 / 登录了但暂停收 / 出过错 六种;白名单空时
- * 一句「白名单是空的」;超量(几十位联系人)纵向长表,id 单行截断。
- * UI 交互状态:开关乐观翻(写着时禁灰);「扫码登录」「重新获取」「退出登录」AsyncButton 自带忙态,退出先确认;移出按那一位忙。
- */
 export function WechatPanel() {
   const t = useT()
   const backend = wechatBackend()
@@ -105,7 +92,6 @@ function Account({ backend, view, t }: { backend: WechatBackend; view: WechatVie
   )
 }
 
-/** 码还剩多少秒(过期了为 0)。只在码在屏上时每秒走一格。 */
 function useSecondsLeft(ticket: WechatTicket | null): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {

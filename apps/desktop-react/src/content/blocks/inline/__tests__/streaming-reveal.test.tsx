@@ -4,14 +4,6 @@ import type { InlineNode } from '../../../model/inline'
 import { InlineRun } from '../InlineRun'
 import { StreamingReveal } from '../StreamingReveal'
 
-/**
- * **逐词淡入的开关**(2026-11-28,正本 `docs/streaming-text-2026-11.md` §2)。
- *
- * 两条契约:
- *  ① 不淡入时行内树与从前逐字相同 —— 文字节点是字符串,没有多出来的 span;
- *  ② 淡入时按词包 span,`animationend` 之后 class 被摘掉,再渲染也不会写回来
- *     (那是「已经播过一遍」的可见证据,也是不重播的全部机制)。
- */
 
 const paragraph = (text: string): InlineNode[] => [{ type: 'text', text }]
 
@@ -65,7 +57,6 @@ describe('播完就摘 class', () => {
         <InlineRun nodes={paragraph('一个 词')} />
       </StreamingReveal>,
     )
-    // 同一个节点(class 的 prop 没变,React 不会把 DOM 上被摘掉的类名写回来)。
     expect(container.querySelector('span')).toBe(first)
     expect(first.className).toBe('')
   })

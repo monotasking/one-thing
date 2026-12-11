@@ -1,5 +1,3 @@
-/* 「工具调用模型」详情:总配置一块、按扩展一块;每个消费者一条可展开的行。 */
-
 .panel {
   display: flex;
   flex-direction: column;

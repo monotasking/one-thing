@@ -5,12 +5,6 @@ import { buildContextCompactContent } from '@shared/engine/context-compact-conte
 import { assembleMessage, blockKey, segmentKey } from '..'
 import { defaultToolPresenter } from '../../tools/presenter'
 
-/**
- * 装配管线的单测 —— **纯函数,jsdom 都不用起**(§2 纪律 / §8)。
- *
- * 这一层验的是「一条消息算成哪几段」,不验它画出来长什么样;屏幕那一端由
- * ChatStream 那批组件测钉着(那 11 条一个断言都没动,它们正是「行为零变化」的证词)。
- */
 
 const T0 = 1_700_000_000_000
 
@@ -42,23 +36,13 @@ describe('段序列:一条消息算成哪几段', () => {
     expect(segments).toEqual([
       {
         kind: 'rich-text',
-        // 段落内的**软换行**照实留在 text 节点里(markdown 的段落不因单个换行结束),
-        // 所以 P0 那条「pre-wrap 保留换行」的行为在真解析器下逐字成立。
         blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: '第一行\n第二行' }] }],
         offsets: [0],
-        // R4a:块流的身份号随段一起出厂(产地派生 `${源偏移}:${kind}`)。
         ids: ['0:paragraph'],
       },
     ])
   })
 
-  /**
-   * **流式期的正文段只带原文,不解析**(2026-11-28,正本 `docs/streaming-text-2026-11.md`)。
-   *
-   * 屏幕上该显示的是全文的一个**前缀**,而前缀由节奏缓冲每 50ms 往前推一格 ——
-   * 那是渲染层的时间事实,装配这一层拿不到。所以 `live` 时块为空、原文进 `text`,
-   * 由 `RichTextView` 订阅缓冲现解析。落定那一刻 `live` 变假、块回来。
-   */
   it('还在流的正文 = 原文进段,块留给渲染层(节奏缓冲的前缀)', () => {
     const [segment] = assembleMessage(message({ content: '正在写的一段', isStreaming: true }))
     expect(segment).toMatchObject({
@@ -78,7 +62,6 @@ describe('段序列:一条消息算成哪几段', () => {
   })
 
   it('空行是段落边界 —— P1 起正文过 markdown,一段变两段', () => {
-    // P0 时这里是「一个段落块」:那是纯文本时代的事实。P1 的可感知变化就在这一格。
     const [segment] = assembleMessage(message({ content: 'a\n\nb' }))
     expect(segment).toMatchObject({ kind: 'rich-text' })
     expect(segment.kind === 'rich-text' && segment.blocks).toHaveLength(2)
@@ -176,10 +159,6 @@ describe('段序列:一条消息算成哪几段', () => {
   })
 
   it('单发工具 = 一组一次(画出来是一张卡,卡里带着那次调用,抽屉惰性算详情)', () => {
-    // P0 时这条断言的是「两次调用 = 两张卡,都排在正文后面」。P2 起归组把相邻的
-    // 两次折成一组(可感知变化,B2 定稿),所以这里只留单发那一格。
-    // 09-01 再改一次:**单发也是一组** —— 段种不再随条数改判(改判 = React 整段
-    // 重挂,真机 t=6614),「画成卡」挪去 `ToolCard`(C2-a 起单发与连发是同一张卡,一步的卡没有头行)。
     const segments = assembleMessage(
       message({ content: '读一下', toolCalls: [toolCall()] as never }),
     )
@@ -211,14 +190,11 @@ describe('段序列:一条消息算成哪几段', () => {
     )
     expect(segments.map((s) => s.kind)).toEqual(['rich-text', 'tool-group'])
     expect(segments[1]).toMatchObject({
-      // `names`(计数句里那串工具名)随计数句一起退役 —— 「用到了哪几种」
-      // 现在由头行那句摘要说,同名连发在那里读作「read ×2」。
       card: { total: 2, failed: 1, head: { text: 'read ×2' } },
     })
   })
 
   it('拿不到 toolName 就用 toolId —— 那是事实,编一个名字是猜', () => {
-    // 工具名认不出来时 read 的 presenter 也认不出它,于是走兜底:名字是 toolId。
     const segments = assembleMessage(
       message({ toolCalls: [toolCall({ toolName: '', toolId: 'mystery' })] as never }),
     )
@@ -265,7 +241,6 @@ describe('key 稳定性', () => {
     )
     const keysOf = (segments: typeof before) =>
       segments.map((segment, index) => segmentKey('a1', index, segment))
-    // 思考被滤掉之后,前面只剩正文那一段;追加工具卡不动它。
     expect(keysOf(after)[0]).toBe(keysOf(before)[0])
   })
 
@@ -301,21 +276,6 @@ describe('兜底 presenter 的详情:参数与结果 JSON 原样', () => {
   })
 })
 
-/**
- * **现状记录:思考段的 `live` 取的是「这条消息还在跑」,不是「这一段推理还在长」**
- * (R3 浸泡首单,09-01 用户真机截图:「think 还在,但是下面有一个工具调用」)。
- *
- * `ThinkingSegment` 的行为是「流式中自动展开、收尾自动折」,而它的开关就是这一格。
- * 于是一条 88.7s、带多轮工具的消息里,**第一段早已写完的推理照样整轮摊着** ——
- * 用户看到的正是这个。
- *
- * 呈现本身没问题(真机取证:两段推理全程住在思考件里,新路与 `--r2=off` 旧路
- * 逐格相同;斜体灰字是六轮比稿 S2 的定稿形,它本来就没有檐)。**该不该在这一刻
- * 折回一行是可感知的行为裁定**,与挂着的「思考块 settle 自动折叠」是同一族,
- * 按「行为裁定须先问」留给拍板。
- *
- * 这条用例把今天的答案钉住:改法一落地它就会红 —— 那正是要的,拍板得是显式的。
- */
 describe('思考不进入 UI(View 返回 null,模型不删)', () => {
   it('推理段仍在模型里,但 UI 那一层不画', () => {
     const segments = assembleMessage(
@@ -326,19 +286,11 @@ describe('思考不进入 UI(View 返回 null,模型不删)', () => {
         toolCalls: [toolCall()],
       } as Partial<ProjectedMessage>),
     )
-    // 段模型保留(纯函数与段表还要它),渲染那一层由 `ThinkingView` 返回 null。
     expect(segments.some((segment) => segment.kind === 'thinking')).toBe(true)
     expect(segments.map((segment) => segment.kind)).toEqual(['thinking', 'rich-text', 'tool-group'])
   })
 })
 
-/**
- * ⓪ **按内容自述分类**(U2):一条 system 消息说自己是压缩标记,就产一个 compact 段。
- *
- * 判据整件不在这个文件里 —— 它住 `content/compact/marker.ts`,这里验的是**接得对不对**:
- * 认出来的走折痕(而不是把一坨 JSON 交给 markdown 那一步,09-08 事故屏幕上的那一坨),
- * 认不出来的照常走 rich-text(降级是「照实把正文摆出来」,不是吞掉这条消息)。
- */
 describe('压缩标记:system 消息按内容自述分类', () => {
   const compactContent = buildContextCompactContent({
     status: 'completed',
@@ -360,7 +312,6 @@ describe('压缩标记:system 消息按内容自述分类', () => {
       contextSizeBefore: 701_297,
       retainedContextSize: 96_000,
     })
-    // 正文那串 JSON 没有变成任何一个 rich-text 段。
     expect(segments.some((s) => s.kind === 'rich-text')).toBe(false)
   })
 

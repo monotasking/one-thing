@@ -8,18 +8,7 @@ import {
   rowHeightsOf,
 } from '../row-heights'
 
-/**
- * **行高账**(G 线 P4-b ①,正本 §22.2;判词整段在 `row-heights.ts` 的文件头)。
- *
- * 钉三件事:账本自己的两条规矩(0 不是读数、列宽变了整本作废)与 32 本的 LRU;
- * 观察者的「只记渲过的行」—— 这一条是整只文件存在的理由,记错一格就是把 240px 的估计
- * 当真高喂回下一次挂载;以及挂载那一刻给出去的估计**恒定**(它进 P4-a 行元素账的输入
- * 清单,一变那一行的元素就重造)。
- *
- * 真机时序(Electron 41:同一帧里 RO 先报、事件后到)写在源文件头上,这里按那个次序喂。
- */
 
-/* ── 假 RO:把回调收起来,由用例决定哪一拍报什么 ─────────────────────────── */
 class FakeResizeObserver {
   static live: FakeResizeObserver[] = []
   readonly targets = new Set<Element>()
@@ -37,7 +26,6 @@ class FakeResizeObserver {
   }
 }
 
-/** 浏览器排完版报一格 border box。 */
 function report(el: Element, height: number, width = 700) {
   for (const observer of FakeResizeObserver.live) {
     if (!observer.targets.has(el)) continue
@@ -54,7 +42,6 @@ function report(el: Element, height: number, width = 700) {
   }
 }
 
-/** 浏览器说这一行跳渲 / 渲着了 —— **不冒泡**,与真事件同形(捕获监听照样收得到)。 */
 function state(el: Element, skipped: boolean) {
   const event = new Event('contentvisibilityautostatechange', { bubbles: false })
   Object.defineProperty(event, 'skipped', { value: skipped })
@@ -77,7 +64,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** 一列三行 + 列尾那两格 div(座位垫块与尾槽空位),与 `ChatStream` 的 DOM 同形。 */
 function column() {
   const root = document.createElement('div')
   const col = document.createElement('div')
@@ -129,12 +115,10 @@ describe('账本自己的规矩', () => {
     const first = rowHeightsOf('s0')
     expect(rowHeightsOf('s0')).toBe(first)
     for (let i = 1; i < ROW_HEIGHT_BOOKS_LIMIT; i += 1) rowHeightsOf(`s${i}`)
-    // 用一次 s0,它就不再是最久没用过的那一本
     rowHeightsOf('s0')
     rowHeightsOf('overflow')
     expect(rowHeightBookCount()).toBe(ROW_HEIGHT_BOOKS_LIMIT)
     expect(rowHeightsOf('s0')).toBe(first)
-    // 逐出的是 s1:再要它就是一本新的
     const s1 = rowHeightsOf('s1')
     expect(s1.size).toBe(0)
   })
@@ -173,7 +157,6 @@ describe('观察者:只记渲过的行', () => {
     const { book, rows } = observerOver()
     report(rows[2], 77)
     expect(book.heightOf('c')).toBe(77)
-    // 不是列尾的那几行照旧要等事件
     report(rows[1], 55)
     expect(book.heightOf('b')).toBeUndefined()
   })

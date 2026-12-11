@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeMathDelimiters } from '../math-delimiters'
 
-/**
- * 定界符归一的单测。
- *
- * 第一组是**性质**而不是例子:等长与前缀稳定这两条是整套源偏移体系的地基,它们
- * 不该靠「我想得到的那几个输入」来守。后面几组是那些判据各自的反证。
- */
 
-/** 用得最多的那两个字面量,写成 raw 免得满屏反斜杠转义。 */
 const OPEN = String.raw`\[`
 const CLOSE = String.raw`\]`
 
@@ -43,12 +36,6 @@ describe('等长(源偏移的地基)', () => {
 })
 
 describe('前缀稳定(流式的地基)', () => {
-  /**
-   * 「已完成的行的任意前缀,归一结果等于整体归一结果的同长前缀」。
-   *
-   * 这一条才是 `\[` **无条件**换成 `$$`(不等它的 `\]` 到)的理由:等配对意味着
-   * 同一行在收到下文之后换一种译法,屏幕上就会出现一次回跳。
-   */
   const WHOLE = `前言\n\n${OPEN}\na^2 + b^2\n${CLOSE}\n\n后记 ${String.raw`\(c\)`}`
 
   it('逐行前缀都对得上', () => {
@@ -57,7 +44,7 @@ describe('前缀稳定(流式的地基)', () => {
     for (const line of WHOLE.split('\n')) {
       at += line.length
       expect(normalizeMathDelimiters(WHOLE.slice(0, at))).toBe(full.slice(0, at))
-      at += 1 // 那个换行
+      at += 1
     }
   })
 })
@@ -81,7 +68,6 @@ describe('换:行内成对、块独占一行', () => {
   })
 
   it('`$$` 开的围栏里那一行 \\] 是它自己的内容,不许当收尾', () => {
-    // 认成收尾会把这个块从中间劈开 —— 判据在 fences.ts 的 MATH.close。
     expect(normalizeMathDelimiters(`$$\n${CLOSE}\n$$`)).toBe(`$$\n${CLOSE}\n$$`)
   })
 })
@@ -103,7 +89,6 @@ describe('不换:四处免疫', () => {
   })
 
   it('同一行的行内码里不换,码外面照换', () => {
-    // 反引号在模板串里写不进去,这一组用普通串 + 手写转义。
     expect(normalizeMathDelimiters('`\\(a\\)` 和 \\(b\\)')).toBe('`\\(a\\)` 和 $$b$$')
   })
 
@@ -134,8 +119,6 @@ describe('不换:四处免疫', () => {
 
 describe('已知并接受的一处误伤', () => {
   it('成对的 \\[…\\] 转义会被当成公式 —— 记在案的代价,不是漏网', () => {
-    // 判词在 math-delimiters.ts 的头注:没有上下文就答不出「这一处是 TeX 还是转义」,
-    // 而真实语料里 `\[…\]` 十次有九次半是公式。
     expect(normalizeMathDelimiters(String.raw`\[不是链接\]`)).toBe('$$不是链接$$')
   })
 })

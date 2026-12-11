@@ -4,13 +4,6 @@ import { PermissionCard } from '../PermissionCard'
 import type { PermissionAsk } from '../../../data/permission-ask'
 import { t } from '../../../i18n'
 
-/**
- * **新后端的卡**(S4-b 笔 10,`ask.toolAlways` 在场):同一只卡、同一排、同样的颜色与次序,只剩三颗 ——
- * 允许一次 / 工具给的那句「以后不问」(有才画)/ 拒绝。「本会话」「本工作目录」不画:新后端没有那两档记忆。
- *
- * 反证(派工令):把 `PermissionCard` 里 `grantable` 那一句的 `toolAlways === undefined &&` 拆掉 →
- * 「三颗键」那条当场红(效果类 `bash` 在旧策略表里是可授权的,两颗旧键会长回来)。
- */
 
 const ASK: PermissionAsk = {
   toolCallId: 't1',
@@ -36,7 +29,6 @@ describe('新后端的权限卡:三颗键', () => {
     expect(keyNames()).toEqual([t('permission.allowOnce'), '`echo` 这类以后不问(本项目)', t('permission.reject')])
     const always = screen.getByRole('button', { name: '`echo` 这类以后不问(本项目)' })
     expect(always.getAttribute('data-permission-decision')).toBe('always')
-    // 那颗键不说 scheme(新后端没有命名空间许可)。
     expect(always.hasAttribute('data-permission-always')).toBe(false)
   })
 

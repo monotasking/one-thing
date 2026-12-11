@@ -1,27 +1,12 @@
-/*
- * 块壳的样式 —— 公共六件事里「看得见」的那几件(檐 / 动作 / 横滚 / 折叠 / 骨架 /
- * 降级)。块本体的样式各归各的 kind 目录,这里一律不碰。
- *
- * 颜色零字面值:一切 var()(与全仓同一条铁律)。
- */
-
 .block {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line-1);
   border-radius: var(--r-2);
   background: var(--surface-2);
-  /*
-   * 这块卡片的**脸**:里面那些按行画的东西(代码块 / diff 的行号列、加删符号列)
-   * 要在自己底下铺一层不透明色,好让横滚过去的正文从它底下穿过去而不是透出来。
-   * 不说的话基础件按缺省读「叶的脸」,于是数字底下会露出一条别的颜色
-   * (2026-09-13 批 ② 真机截图上那条竖带)。谁画背景谁说。
-   */
   --code-face: var(--surface-2);
   overflow: hidden;
 }
-
-/* ── 檐:左 id/meta(小写 mono 灰)· 中 title · 右动作组 ─────────────────── */
 
 .eave {
   display: flex;
@@ -56,11 +41,6 @@
 .meta {
   color: var(--text-4);
 }
-
-/*
- * 增删读数:两枚色字,不是徽章 —— 没有底、没有边、没有内边距,只有颜色。
- * 与身份那两格同号字同基线(见 BlockShell.tsx 的 DiffStat 注)。
- */
 .stat {
   display: inline-flex;
   align-items: baseline;
@@ -88,8 +68,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* 没有 title 时,动作组自己把左端顶开 —— 檐永远是「左身份 · 右动作」。 */
 .actions {
   display: inline-flex;
   align-items: center;
@@ -97,85 +75,20 @@
   margin-left: auto;
 }
 
-/*
- * 檐上的动作**一颗字都没有**(2026-11-25):文字钮那一套皮肤(`.action` /
- * `.actionIcon`)全数退役,五颗钮都归 `ui/IconButton` 的 `size="xs"` ——
- * 底、字色、四态、几何与提示都在那件里,这里只剩 `.actions` 这一格排布。
- * 名字没有丢:它是 `IconButton` 的必填 `label`,同时是 aria-label 与 Tooltip 体。
- */
-
-/* ── 本体容器:块内横滚 + 限高折叠 ────────────────────────────────────── */
-
 .body {
   padding: var(--sp-3);
-  /*
-   * 横滚归块自己,别把长行推给整条聊天流。overscroll-behavior-x 不是装饰:
-   * 少了它,横向滚到头会把这一下传给外面的滚动容器。
-   *
-   * ── 两条只许写单轴的病历(08-30 用户报「滚轮进块就滚不动页面」)───────────
-   * ① 写成 `overscroll-behavior: contain` 是**双轴简写**:注释的意图明明只有横向,
-   *    却把纵向也锁死了 —— 滚轮悬在块上时既滚不动块(折叠态本来就不该内滚)、
-   *    到边界也不外传,用户必须把鼠标挪开才能滚页面。
-   * ② `overflow-y` 必须显式 hidden:CSS 规范规定一轴是 auto/scroll 时,另一轴的
-   *    `visible` 会被**强制计算成 auto**。于是 `overflow-x:auto` + `max-height`
-   *    让被钳住的块**意外变成了纵向滚动容器** —— 而折叠的设计是「裁断 + 遮罩 +
-   *    展开钮」,从来不含内滚。显式 hidden 之后折叠态纵向根本不是滚动容器,
-   *    滚轮走原生手势链路直接滚页面;展开态 max-height:none 没有纵向溢出,不受影响。
-   */
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   max-height: var(--block-clamp-h);
-  /*
-   * 这块是滚动口,而它的**左内边距是一条窗口**:按行画的东西(diff 的行号两列与
-   * 加删符号列)粘在滚动口左缘,横滚过去的正文会从那条缝里露出来 ——
-   * 2026-09-13 批 ② 真机截图上是一截飘在行号左边的 `v1`。把自己那一格告诉基础件,
-   * 那几列连它一起盖上(判词见 tokens.css 的 `--code-gutter-bleed`)。
-   */
   --code-gutter-bleed: var(--sp-3);
 }
-
-/*
- * 超出部分渐隐 —— 用遮罩而不是叠一层渐变 div:后者会盖住底下的字并吃掉点击。
- *
- * ── 遮罩挂在**真被裁断的那一块**上,不挂在 `.body` 上(09-02 用户报「代码块最后
- * 一行有一层雾」)────────────────────────────────────────────────────────────
- * 从前这一句写在 `.body` 里,于是每一块都雾着底下 24px,只有 `.bodyExpanded` 撤。
- * 可 `max-height` 是**上限**不是定高:一行的 bash 块高 40px,从来没被裁过一个像素,
- * 却照样把最后一行(也就是它唯一那一行)的下缘淡掉 —— 屏幕上说了一件不存在的事
- * 「下面还有,只是没画出来」。真机读数:`.body` 高 40 / scrollHeight 40 / 无展开钮,
- * 而 computed `mask-image` 是那条渐变。
- *
- * 「裁没裁断」壳里本来就量着(`ClampedBody` 的 `overflows`,ResizeObserver 跟着
- * 内容长),从前只拿去决定画不画展开钮 —— 遮罩与展开钮说的是**同一件事**
- * (「下面还有」),所以它们从同一格出:`overflows && !expanded` 时才挂这个类。
- * 首帧不会先雾后清:`overflows` 初值 false = 不挂,量在 `useLayoutEffect` 里、
- * 绘制之前,超高的那一块在同一帧就带着遮罩画出来。
- */
 .bodyClamped {
   mask-image: linear-gradient(to bottom, var(--surface-2) calc(100% - var(--sp-6)), transparent);
 }
-
-/*
- * 展开 = 撤掉钳子。遮罩这里**不必再撤**:它只长在 `.bodyClamped` 上,而那个类与
- * 这个类在 `ClampedBody` 里是互斥的两条分支(从前那句 `mask-image: none` 是
- * `.body` 无条件挂遮罩时代的解药,产地没了,解药也就没有对象了)。
- */
 .bodyExpanded {
   max-height: none;
 }
-
-/*
- * ── `geometry: 'reserve'` 的那一条:**滚动条槽常留**(R4b)────────────────
- *
- * 病历(117 列怪物表,真机逐帧量块顶与块高):数据行一行行到达时,表的总宽在某一
- * 行上越过容器宽度,横向滚动条**当场出现**,块高凭空多出滚动条那几个像素,下面的
- * 内容被踹一下;再一行更宽的到达又是一次。用户报的「数据首行上下抖」就是这个。
- *
- * `scrollbar-gutter: stable` 把那条槽**一直**留着 —— 出没不再改变块高。代价是不横滚
- * 的窄表底下也留一条空槽,而那是**定高的、从第一帧就在的**空槽,不制造任何位移。
- * 只给答 `reserve` 的型:段落 / 标题这些答 `flow` 的一格都不留。
- */
 .block[data-geometry='reserve'] .body {
   scrollbar-gutter: stable;
 }
@@ -192,15 +105,11 @@
   color: var(--text-1);
 }
 
-/* ── 懒加载骨架:静默占位,不转菊花 ───────────────────────────────────── */
-
 .skeleton {
   height: var(--sp-8);
   border-radius: var(--r-1);
   background: var(--surface-1);
 }
-
-/* ── 降级:一行说明 + 源码 ────────────────────────────────────────────── */
 
 .failure {
   display: flex;

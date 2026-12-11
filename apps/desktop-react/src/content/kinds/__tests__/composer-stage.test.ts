@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { composerStageOf, type ComposerStageFacts } from '../composer-stage'
 
-/**
- * **空舞台判据**(`data-composer-empty`)—— 用户报「新会话会闪烁」的那一格。
- *
- * 真机量到的那次闪烁:新会话绑上真 id 之后,摘要答不出条数(新后端卡片没有
- * `messageCount`,恒 null)、账本还在 `idle`,输入框于是先落到底边;
- * `ready` 之后又弹回中间 —— 408 → 753 → 408。这一组把那份时序压成事实表:
- * 「刚建成」必须让空闲 / 冷载那一档当场判空。
- */
 
 const facts = (partial: Partial<ComposerStageFacts>): ComposerStageFacts => ({
   sessionId: 's1',
