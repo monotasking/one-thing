@@ -79,8 +79,8 @@ export class PermissionDesk {
     return effects.every((effect) => this.readOnly.has(effect))
   }
 
-  tableFor(workdir: string | null): Promise<PermissionTable> {
-    return loadPermissionTable({ ...this.options.machine, workdir })
+  tableFor(workdir: string | null, alwaysReadable: readonly string[] = []): Promise<PermissionTable> {
+    return loadPermissionTable({ ...this.options.machine, workdir, alwaysReadable })
   }
 
   commandRulesFor(workdir: string | null): Promise<CommandRules> {

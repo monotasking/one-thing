@@ -6,7 +6,7 @@ import { ContractError } from '@onething/contract/contract-define'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { SIGNAL_BATCH_MS, SignalBus } from '@onething/backend-next/signal'
-import { BACKGROUND_OUTPUT_SIGNAL, BackgroundCommands, type BackgroundExit, type BackgroundLaunch } from '../process.js'
+import { BACKGROUND_OUTPUT_SIGNAL, BackgroundCommands, type BackgroundExit, type BackgroundLaunch, type BackgroundLog } from '../process.js'
 
 let dir: string
 let clock: ManualClock
@@ -23,6 +23,8 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true })
 })
 
+const logAt = (file: string): BackgroundLog => ({ file, remove: () => fs.rm(file, { force: true }) })
+
 interface FakeCommand {
   readonly launch: BackgroundLaunch
   readonly kills: () => number
@@ -35,7 +37,7 @@ function fakeCommand(sessionId: string, command: string, pid: number): FakeComma
   let kills = 0
   const launch: BackgroundLaunch = {
     sessionId, command, pid, exited,
-    outputFileOf: (number) => path.join(dir, sessionId, `bg-${number}.log`),
+    openLog: (number) => logAt(path.join(dir, sessionId, `bg-${number}.log`)),
     kill: () => { kills += 1; resolve({ exitCode: null, signal: 'SIGKILL' }) },
   }
   return { launch, kills: () => kills, exit: (exit) => { resolve(exit) } }

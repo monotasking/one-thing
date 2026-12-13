@@ -7,7 +7,7 @@ import { Client, Transport } from '@onething/client-next/client-next'
 import { TERMINAL_REPLAY_MAX_CHARS, terminalContract, type Terminal, type TerminalChunk } from '@onething/contract/terminal'
 import { systemClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
-import { bashTool, type ToolContext } from '@onething/backend-next/toolkit'
+import { bashTool, ToolOutputs, type ToolContext } from '@onething/backend-next/toolkit'
 import { assembleBackend, type Backend } from '../../../backend.js'
 import { terminalExtension } from '../terminal-extension.js'
 
@@ -38,7 +38,7 @@ beforeEach(async () => {
   await fs.writeFile(path.join(home, '.bash_profile'), 'export LOGIN_MARK=yes\nexport PATH="$HOME/login-bin:$PATH"\n')
   Object.assign(process.env, { SHELL: '/bin/bash', HOME: home, BASH_SILENCE_DEPRECATION_WARNING: '1', ELECTRON_RUN_AS_NODE: '1', ONETHING_NEXT_TEST_MARK: 'backend-only', PAGER: 'users-own-pager' })
   delete process.env.GIT_PAGER
-  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [terminalExtension], defaults: { providerId: 'fake', modelId: 'fake-1' }, toolScratchRoot: path.join(root, 'scratch'), http: {} })
+  backend = await assembleBackend({ storeRoot: path.join(root, 'store'), extensions: [terminalExtension], defaults: { providerId: 'fake', modelId: 'fake-1' }, http: {} })
   const address = backend.address()
   if (address === null) throw new Error('后端没在听')
   transport = new Transport({ baseUrl: address.baseUrl, token: address.token })
@@ -144,7 +144,7 @@ describe('终端扩展(U47 A-4)', () => {
     expect(pathValue.startsWith(`${home}/login-bin:`)).toBe(true)
 
     const ctx: ToolContext = {
-      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(root, 'scratch', 's'),
+      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(root, 'outputs'), clock: systemClock, log: noopLogger }).ofSession('s'), clip: (text: string) => Promise.resolve(text),
       signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
       background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined, text: () => { throw new Error('bash 跑的时候不读文字文件') },
       loadTools: () => Promise.reject(new Error('不加载工具')), askPermission: () => Promise.reject(new Error('不问人')), deliver: () => Promise.reject(new Error('不交文件')),

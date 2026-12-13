@@ -8,11 +8,13 @@ export interface PermissionMachine {
 
 export interface PermissionTableInput extends PermissionMachine {
   readonly workdir: string | null
+  readonly alwaysReadable: readonly string[]
   readonly workdirHasGitDir: boolean
   readonly worktreeGitDirs: readonly string[]
 }
 
 export interface PermissionTable {
+  readonly alwaysReadable: readonly string[]
   readonly sensitive: readonly string[]
   readonly sensitiveNamePrefixes: readonly string[]
   readonly writable: readonly string[]
@@ -47,6 +49,7 @@ export function permissionTable(input: PermissionTableInput): PermissionTable {
   const inHome = (relative: string): string => path.join(input.home, relative)
   const gitDirs = [...(input.workdir === null || !input.workdirHasGitDir ? [] : [path.join(input.workdir, '.git')]), ...input.worktreeGitDirs]
   return {
+    alwaysReadable: input.alwaysReadable,
     sensitive: [...SENSITIVE_IN_HOME, ...(SENSITIVE_IN_HOME_BY_PLATFORM[input.platform] ?? [])].map(inHome).concat(input.storePath),
     sensitiveNamePrefixes: [inHome(STORE_NAME_PREFIX_IN_HOME)],
     writable: input.workdir === null ? [] : [input.workdir],
@@ -55,11 +58,15 @@ export function permissionTable(input: PermissionTableInput): PermissionTable {
 }
 
 export function canRead(table: PermissionTable, realPath: string): boolean {
-  return !table.sensitive.some((region) => isWithin(realPath, region)) && !table.sensitiveNamePrefixes.some((prefix) => realPath.startsWith(prefix))
+  return table.alwaysReadable.some((region) => isWithin(realPath, region)) || !isSensitive(table, realPath)
+}
+
+function isSensitive(table: PermissionTable, realPath: string): boolean {
+  return table.sensitive.some((region) => isWithin(realPath, region)) || table.sensitiveNamePrefixes.some((prefix) => realPath.startsWith(prefix))
 }
 
 export function canWrite(table: PermissionTable, realPath: string): boolean {
-  return canRead(table, realPath) && table.writable.some((region) => isWithin(realPath, region)) && !table.writeProtected.some((region) => isWithin(realPath, region))
+  return !isSensitive(table, realPath) && table.writable.some((region) => isWithin(realPath, region)) && !table.writeProtected.some((region) => isWithin(realPath, region))
 }
 
 export function isWithin(file: string, region: string): boolean {

@@ -33,7 +33,7 @@ import type { SessionDeps } from './session-commands.js'
 import { Run, type RunAbortedBy, type RunResult } from './session-run.js'
 import { hashText, type RunRecorder } from './session-recorder.js'
 
-type OneShotDeps = Pick<SessionDeps, 'stages' | 'texts' | 'models' | 'toolkit' | 'permissions' | 'executors' | 'defaults' | 'thinking' | 'log' | 'clock'>
+type OneShotDeps = Pick<SessionDeps, 'stages' | 'texts' | 'models' | 'toolkit' | 'outputs' | 'permissions' | 'executors' | 'defaults' | 'thinking' | 'log' | 'clock'>
 
 /** 内存账本 + 内存 blob。只给一次 run 用，run 结束对象就丢。 */
 export class OneShotRecorder implements RunRecorder {
@@ -108,13 +108,6 @@ export class OneShotRecorder implements RunRecorder {
       },
       toolResult: async (callId: string, result: ToolResultData, ok: boolean, decision: PermissionDecision | null) => {
         await this.append({ type: 'toolCall/result', data: { runId: this.runId, id: callId, result, ok, ...(decision === null ? {} : { decision }) } })
-      },
-      toolOutput: async (callId: string, text: string) => {
-        // 与真账本同一句话：工具的长输出落在 blob 里；这里落内存。
-        const bytes = Buffer.from(text, 'utf8')
-        const hash = hashText(text)
-        this.blobs.set(hash, bytes)
-        void callId
       },
       asked: async (request: PermissionRequest) => {
         await this.append({ type: 'permission/asked', data: { runId: this.runId, requestId: request.requestId, ...(request.toolCallId === null ? {} : { toolCallId: request.toolCallId }), title: request.title, effects: request.effects } })
@@ -245,5 +238,6 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     return { runId, outcome, text, messages: fold.messages, records: recorder.snapshot(), usage: result.usage, requests: result.requests }
   } finally {
     input.signal?.removeEventListener('abort', onAbort)
+    await deps.outputs.removeUnrecordedSession(sessionId)
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canRead, canWrite, permissionTable, type PermissionTableInput } from '../permission-table.js'
 
 const input = (patch: Partial<PermissionTableInput> = {}): PermissionTableInput => ({
-  home: '/h', platform: 'darwin', storePath: '/data/store', workdir: '/w/proj', workdirHasGitDir: true, worktreeGitDirs: [], ...patch,
+  home: '/h', platform: 'darwin', storePath: '/data/store', workdir: '/w/proj', alwaysReadable: [], workdirHasGitDir: true, worktreeGitDirs: [], ...patch,
 })
 
 describe('permissionTable:零 IO 的那一半', () => {
@@ -14,6 +14,13 @@ describe('permissionTable:零 IO 的那一半', () => {
       '/h/.docker/config.json', '/h/.netrc', '/h/.git-credentials', '/data/store/settings.json', '/h/.onething/x', '/h/.onething-next/sessions/a', '/h/.onethingfoo',
     ]) expect(canRead(table, file), file).toBe(false)
     expect(canRead(table, '/h/.docker/other.json')).toBe(true)
+  })
+
+  it('点名放行的目录:在敏感区里也能读,但不因此能写,哪怕工作目录把它包了进去;名字只是前缀相同的兄弟不放行', () => {
+    const table = permissionTable(input({ storePath: '/w/proj/store', alwaysReadable: ['/w/proj/store/sessions/a/outputs'] }))
+    expect(canRead(table, '/w/proj/store/sessions/a/outputs/c1.log')).toBe(true)
+    expect(canWrite(table, '/w/proj/store/sessions/a/outputs/c1.log')).toBe(false)
+    for (const file of ['/w/proj/store/sessions/a/ledger.jsonl', '/w/proj/store/sessions/a/outputs-x/c1.log', '/w/proj/store/sessions/b/outputs/c1.log']) expect(canRead(table, file), file).toBe(false)
   })
 
   it('按平台各一份:macOS 的钥匙串、浏览器资料、Cookies、信息与邮件不能读;Linux 换成 ~/.config/google-chrome、~/.mozilla 这类', () => {

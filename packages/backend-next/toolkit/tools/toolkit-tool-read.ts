@@ -2,7 +2,7 @@ import { createReadStream, promises as fs } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type { ToolResultData } from '@onething/contract/stages'
 import { FileTool } from '../toolkit-file-tool.js'
-import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-runner.js'
+import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-clip.js'
 import type { ToolContext } from '../toolkit-tool.js'
 
 export const READ_DEFAULT_LIMIT_LINES = 400
@@ -44,7 +44,12 @@ export class ReadTool extends FileTool<ReadArgs> {
 
   async run(args: ReadArgs, ctx: ToolContext): Promise<ToolResultData> {
     const absolute = this.resolve(ctx.workdir, args.path)
-    const stat = await fs.stat(absolute)
+    const stat = await fs.stat(absolute).catch(async (err: unknown) => {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT' && await ctx.outputs.owns(absolute)) return null
+      throw err
+    })
+    if (stat === null) return { text: ctx.text('result removed', { path: args.path }) }
+    await ctx.outputs.markRead(absolute)
     if (stat.isDirectory()) return { text: ctx.text('result directory', { path: args.path }) }
     if (await looksBinary(absolute)) return { text: ctx.text('result binary', { path: args.path, bytes: stat.size }) }
     const truncated = (raw: string): string => `${raw.slice(0, READ_MAX_LINE_CHARS)}${ctx.text('result line-truncated', { chars: raw.length })}`

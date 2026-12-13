@@ -8,22 +8,23 @@ import { noopLogger } from '@onething/backend-next/logging'
 import { BackgroundCommands, Processes } from '@onething/backend-next/process'
 import { SignalBus } from '@onething/backend-next/signal'
 import type { ToolResultData } from '@onething/contract/stages'
-import { TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-runner.js'
 import type { ToolContext } from '../toolkit-tool.js'
 import { toolResultText } from '../toolkit-tool-words.js'
-import { BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_TIMEOUT_SECONDS, bashTool, readTool } from '../toolkit.js'
-import { BASH_HEAD_BYTES } from '../tools/toolkit-tool-bash-output.js'
+import { BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_TIMEOUT_SECONDS, bashTool, ToolOutputs } from '../toolkit.js'
 import { coreTexts } from './toolkit-core-texts.js'
 
 const texts = await coreTexts()
+const LOGS_OPENED_AT = 1_800_000_000_000
 
 let root: string
 let workdir: string
 let background: BackgroundCommands
+let outputs: ToolOutputs
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-bash-'))
   workdir = path.join(root, 'workdir')
   await fs.mkdir(workdir)
+  outputs = new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock: createManualClock(LOGS_OPENED_AT), log: noopLogger })
   background = new BackgroundCommands({ clock: systemClock, log: noopLogger, signals: new SignalBus() })
 })
 afterEach(async () => {
@@ -39,7 +40,7 @@ interface Run {
 function context(patch: Partial<ToolContext> = {}): Run {
   const live: string[] = []
   const ctx: ToolContext = {
-    sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, scratchDir: path.join(root, 'scratch', 's'),
+    sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: outputs.ofSession('s'), clip: (text) => Promise.resolve(text),
     signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined }, background,
     liveOutput: (text) => { live.push(text) },
     text: () => { throw new Error('bash 跑的时候不读文字文件') },
@@ -58,7 +59,6 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
     expect(result).toBe('pipe\nred plain\nprogress 99%\n120 40\nxterm-256color cat cat\noops\n[exit 0]')
     expect(run.live.join('')).toContain('\u001b[31mred\u001b[0m plain\r\n')
     expect(run.live.join('')).toContain('\rprogress 33%\rprogress 66%\rprogress 99%')
-    expect(await fs.readFile(path.join(root, 'scratch', 's', 'c1.log'), 'utf8')).toBe(result)
   })
 
   it('跑很多次也不攒文件描述符(10-28:伪终端那一版每次漏一个 /dev/ptmx,跑满系统上限后所有命令 posix_spawnp failed)', async () => {
@@ -85,30 +85,11 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
     expect(await bash({ command: 'true' })).toBe('[exit 0]')
   })
 
-  it('§7.3 渲染后超过 32KB:头 8KB + 中间一行(省略多少字节、完整输出的路径)+ 尾巴,总长不超过 32KB;完整输出存在 scratchDir 下以调用 id 命名的文件里,read 读得到', async () => {
-    const result = await bash({ command: 'seq 1 9000' })
-    const full = await fs.readFile(path.join(root, 'scratch', 's', 'c1.log'), 'utf8')
-    expect(full).toBe(`${Array.from({ length: 9000 }, (_, i) => String(i + 1)).join('\n')}\n[exit 0]`)
-    const [head, middle, ...tail] = result.split(/\n(?=\[中间省略)|(?<=\])\n/)
-    expect(Buffer.byteLength(result, 'utf8')).toBeLessThanOrEqual(TOOL_RESULT_INLINE_LIMIT_BYTES)
-    expect(head).toBe(full.slice(0, BASH_HEAD_BYTES))
-    const omitted = Number(/^\[中间省略 (\d+) 字节,完整输出在 (.+)\]$/.exec(middle)?.[1])
-    expect(middle).toBe(`[中间省略 ${omitted} 字节,完整输出在 ${path.join(root, 'scratch', 's', 'c1.log')}]`)
-    expect(full.endsWith(tail.join('\n'))).toBe(true)
-    expect(head.length + omitted + tail.join('\n').length).toBe(full.length)
-    expect(tail.join('\n').endsWith('8999\n9000\n[exit 0]')).toBe(true)
-    const page = text(await readTool.run(readTool.parse({ path: path.join(root, 'scratch', 's', 'c1.log'), offset: 9001 }), context({ text: (key, values) => toolResultText(readTool, texts, key, values) }).ctx))
-    expect(page).toBe('9001\t[exit 0]\n[第 9001–9001 行,到文件末尾]')
-  })
-
   it('输出超过终端能留的行数:结果第一行如实说更早的行没有留下,后面是最后那些行', async () => {
-    const result = await bash({ command: 'seq 1 12000' })
-    const full = await fs.readFile(path.join(root, 'scratch', 's', 'c1.log'), 'utf8')
-    const lines = full.split('\n')
+    const lines = (await bash({ command: 'seq 1 12000' })).split('\n')
     expect(lines[0]).toBe('[输出超过 10040 行,终端只留下最后这些行,更早的没有留下]')
     expect(Number(lines[1])).toBeGreaterThan(1)
     expect(lines.slice(-2)).toEqual(['12000', '[exit 0]'])
-    expect(result.startsWith(lines[0])).toBe(true)
   })
 
   it('§7.4 timeout 是秒:缺省 120,给了就用,超过 600 按 600,不是正数按缺省;旧参数 timeoutMs 不认', () => {
@@ -195,7 +176,7 @@ describe('bash 经管道跑(bash.md §2–§4)', () => {
 })
 
 describe('bash 后台命令(bash.md §5–§6)', () => {
-  const logOf = (number: number): string => path.join(root, 'scratch', 's', `bg-${number}.log`)
+  const logOf = (number: number): string => path.join(outputs.dirOf('s'), `bg-${number}-${LOGS_OPENED_AT.toString(36)}.log`)
   const readLog = (number: number): Promise<string> => fs.readFile(logOf(number), 'utf8').catch(() => '')
 
   it('§7.6 background: true 马上返回编号、进程号、输出文件;输出持续写进文件,是去掉颜色的纯文字,\\r 进度条只留最后的样子;登记表里在跑;stop 整组杀掉', async () => {
@@ -226,6 +207,15 @@ describe('bash 后台命令(bash.md §5–§6)', () => {
     expect(await readLog(1)).toBe(`${childPid}\nlast\n`)
     expect(await goneWithin(Number(childPid), 1_000)).toBe(true)
     expect(tracked).toEqual([`+${pid}`, `-${pid}`])
+  })
+
+  it('日志写满一段就换段:给模型的路径不变,新的一段第一行说前一段在哪', async () => {
+    const small = new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock: createManualClock(LOGS_OPENED_AT), log: noopLogger, logLimitBytes: 4_000 })
+    await bash({ command: 'seq 1000 1499', background: true }, context({ outputs: small.ofSession('s'), text: (key, values) => toolResultText(bashTool, texts, key, values) }))
+    await waitFor(() => background.list('s')[0]?.status === 'exited')
+    const [firstLine, ...rest] = (await readLog(1)).trimEnd().split('\n')
+    expect(firstLine).toBe(`[前一段输出在 ${logOf(1).replace(/\.log$/, '.earlier.log')},再往前的没有留下]`)
+    expect(rest.at(-1)).toBe('1499')
   })
 
   it('清屏(\\033[2J)前的那一屏推进文件,不丢;编号在会话内接着数', async () => {

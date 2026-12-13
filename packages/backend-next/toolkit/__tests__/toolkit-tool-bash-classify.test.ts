@@ -6,7 +6,7 @@ import { bashParser } from '../tools/toolkit-tool-bash-grammar.js'
 import { parseShell } from '../tools/toolkit-tool-bash-parse.js'
 
 const table: PermissionTable = {
-  sensitive: ['/home/u/.ssh'],
+  alwaysReadable: [], sensitive: ['/home/u/.ssh'],
   sensitiveNamePrefixes: ['/home/u/.onething'],
   writable: ['/work'],
   writeProtected: ['/work/.git/hooks', '/work/.git/config', '/work/.git/config.worktree'],

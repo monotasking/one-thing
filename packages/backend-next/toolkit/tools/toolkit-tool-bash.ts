@@ -6,7 +6,6 @@ import { NO_WORKDIR_REFUSAL, clipped, type AlwaysOption, type TableQuestion, typ
 import { classifyShell, type CommandVerdict } from './toolkit-tool-bash-classify.js'
 import { startInBackground } from './toolkit-tool-bash-background.js'
 import { bashParser } from './toolkit-tool-bash-grammar.js'
-import { saveFullOutput, textForModel } from './toolkit-tool-bash-output.js'
 import { parseShell } from './toolkit-tool-bash-parse.js'
 import { SCREEN_ROWS, SCREEN_SCROLLBACK_LINES } from './toolkit-tool-bash-screen.js'
 import { runInTerminal, type TerminalOutcome } from './toolkit-tool-bash-terminal.js'
@@ -69,7 +68,7 @@ export class BashTool extends ProcessTool<BashArgs> {
       ...(outcome.screen.text === '' ? [] : [outcome.screen.text]),
       endingLine(outcome, args.timeout),
     ].join('\n')
-    return { text: textForModel(full, await saveFullOutput(ctx.scratchDir, ctx.callId, full)) }
+    return { text: await ctx.clip(full) }
   }
 
   private async verdict(args: BashArgs, question: TableQuestion): Promise<CommandVerdict> {

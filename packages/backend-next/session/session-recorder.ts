@@ -93,7 +93,6 @@ export class SessionRecorder implements RunRecorder {
       toolResult: async (callId: string, result: ToolResultData, ok: boolean, decision: PermissionDecision | null) => {
         await this.append({ type: 'toolCall/result', data: { runId: this.runId, id: callId, result, ok, ...(decision === null ? {} : { decision }) } })
       },
-      toolOutput: (callId: string, text: string) => this.ledger.saveScratch(callId, text),
       asked: async (request: PermissionRequest) => {
         await this.append({ type: 'permission/asked', data: { runId: this.runId, requestId: request.requestId, ...(request.toolCallId === null ? {} : { toolCallId: request.toolCallId }), title: request.title, effects: request.effects } })
       },

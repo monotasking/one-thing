@@ -26,7 +26,6 @@ beforeEach(async () => {
     storeRoot: path.join(root, 'store'),
     extensions: [navigateExtension],
     defaults: { providerId: 'fake', modelId: 'fake-1' },
-    toolScratchRoot: path.join(root, 'scratch'),
     http: {},
   })
   const address = backend.address()

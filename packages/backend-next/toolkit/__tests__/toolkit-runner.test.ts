@@ -9,8 +9,10 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type PermissionRequest, type PermissionReply, type PermissionSettings, type PermissionSettingsAccess } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
-import { Toolkit, TOOL_RESULT_INLINE_LIMIT_BYTES, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
+import { Toolkit, type ToolCallInput, type ToolkitRecorder, type ToolRunContext } from '../toolkit-runner.js'
 import { Tool, type AlwaysOption, type ToolContext } from '../toolkit-tool.js'
+import { CLIPPED_HEAD_BYTES, TOOL_RESULT_INLINE_LIMIT_BYTES } from '../toolkit-clip.js'
+import { ToolOutputs } from '../toolkit-outputs.js'
 import { CORE_TOOLS } from '../toolkit.js'
 import { toolWords } from '../toolkit-tool-words.js'
 import { commandRulesLabel } from '../tools/toolkit-tool-bash.js'
@@ -48,6 +50,16 @@ class LoudTool extends Tool {
   constructor(private readonly bytes: number) { super() }
   parse(args: unknown): unknown { return args }
   run(): Promise<ToolResultData> { return Promise.resolve({ text: 'x'.repeat(this.bytes) }) }
+}
+
+class FixedTool extends Tool {
+  readonly id = 'fixed'
+  readonly description = '占位'
+  readonly inputSchema = { type: 'object' }
+  readonly effects: readonly string[] = []
+  constructor(private readonly text: string) { super() }
+  parse(args: unknown): unknown { return args }
+  run(): Promise<ToolResultData> { return Promise.resolve({ text: this.text }) }
 }
 
 class AskingTool extends Tool {
@@ -106,12 +118,13 @@ const memorySettings = (commandRules: PermissionSettings['commandRules'] = {}): 
 
 const deskOf = (machine: PermissionDeskOptions['machine'] = unusedMachine, settings: PermissionSettingsAccess = memorySettings()) => new PermissionDesk({ clock: systemClock, log: noopLogger, machine, settings })
 
-const scratchRoot = path.join(os.tmpdir(), `toolkit-runner-scratch-${process.pid}`)
-afterAll(async () => { await fs.rm(scratchRoot, { recursive: true, force: true }) })
+const outputsRoot = path.join(os.tmpdir(), `toolkit-runner-outputs-${process.pid}`)
+const outputs = new ToolOutputs({ sessionsDir: outputsRoot, clock: systemClock, log: noopLogger })
+afterAll(async () => { await fs.rm(outputsRoot, { recursive: true, force: true }) })
 
-const toolkitOf = (tools: readonly Tool[], permissions = deskOf()) => new Toolkit({
+const toolkitOf = (tools: readonly Tool[], permissions = deskOf(), kept = outputs) => new Toolkit({
   coreTools: tools, deliverTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
+  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
 })
 
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
@@ -125,7 +138,6 @@ const contextWith = (tools: readonly string[], workdir: string | null = '/workdi
 const recording = (answer?: { readonly desk: PermissionDesk; readonly decision: PermissionDecision }) => {
   const results = new Map<string, { readonly text: string; readonly ok: boolean }>()
   const fullBytes = new Map<string, number | undefined>()
-  const outputs = new Map<string, string>()
   const asked: string[] = []
   const waived: string[] = []
   const recorder: ToolkitRecorder = {
@@ -133,10 +145,6 @@ const recording = (answer?: { readonly desk: PermissionDesk; readonly decision: 
     toolResult: (callId, result, ok) => {
       results.set(callId, { text: 'text' in result ? String(result.text) : '', ok })
       fullBytes.set(callId, 'fullBytes' in result ? result.fullBytes : undefined)
-      return Promise.resolve()
-    },
-    toolOutput: (callId, text) => {
-      outputs.set(callId, text)
       return Promise.resolve()
     },
     asked: (request) => {
@@ -150,7 +158,7 @@ const recording = (answer?: { readonly desk: PermissionDesk; readonly decision: 
       return Promise.resolve()
     },
   }
-  return { recorder, results, fullBytes, outputs, asked, waived }
+  return { recorder, results, fullBytes, asked, waived }
 }
 
 const call = (id: string, toolId: string, args: unknown = {}): ToolCallInput => ({ id, toolId, args, requestIndex: 0 })
@@ -404,7 +412,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
       coreTools: [remembering], deliverTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
-      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), scratchRoot, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
+      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
     })
     const always = answering(desk, 'always')
     await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)
@@ -508,23 +516,37 @@ describe('权限:bash 放过的那类不再问(命令规则)', () => {
 })
 
 describe('送模型的那份结果封顶 32KB', () => {
-  it('超过封顶:模型拿前 32KB 加一句能照做的话(重定向进文件再用 read 分页读),不提界面才用得上的 callId;fullBytes 记原大小,完整输出交给 recorder.toolOutput', async () => {
-    const { recorder, results, fullBytes, outputs } = recording()
-    await toolkitOf([new LoudTool(40_000)]).runBatch([call('c1', 'loud')], contextWith(['loud']), recorder)
-    const sent = results.get('c1')!.text
-    expect(sent.endsWith('\n[输出共 40000 字节,这里只有前 32KB;要全文把输出重定向进文件再用 read 分页读]')).toBe(true)
-    expect(sent).not.toContain('callId')
-    expect(sent.startsWith('x'.repeat(TOOL_RESULT_INLINE_LIMIT_BYTES))).toBe(true)
-    expect(fullBytes.get('c1')).toBe(40_000)
-    expect(outputs.get('c1')).toHaveLength(40_000)
+  it('超过封顶:模型拿头 8KB、中间一行(省略多少、完整输出的路径)、尾巴,总长不超过封顶;fullBytes 记原大小,文件里是逐字的原文', async () => {
+    const { recorder, results, fullBytes } = recording()
+    const full = `${'头'.repeat(20_000)}${'尾'.repeat(20_000)}`
+    await toolkitOf([new FixedTool(full)]).runBatch([call('big', 'fixed')], contextWith(['fixed']), recorder)
+    const sent = results.get('big')!.text
+    const saved = path.join(outputs.dirOf('s'), 'big.log')
+    expect(Buffer.byteLength(sent, 'utf8')).toBeLessThanOrEqual(TOOL_RESULT_INLINE_LIMIT_BYTES)
+    const [head, middle, tail] = sent.split('\n')
+    expect(head).toBe('头'.repeat(Math.floor(CLIPPED_HEAD_BYTES / 3)))
+    expect(tail).toBe('尾'.repeat(tail.length))
+    expect(middle).toBe(`[中间省略 ${Buffer.byteLength(full, 'utf8') - Buffer.byteLength(head + tail, 'utf8')} 字节,完整输出在 ${saved}]`)
+    expect(fullBytes.get('big')).toBe(120_000)
+    expect(await fs.readFile(saved, 'utf8')).toBe(full)
   })
 
-  it('不超过封顶:原样送出,不带 fullBytes,不进 toolOutput', async () => {
-    const { recorder, results, fullBytes, outputs } = recording()
-    await toolkitOf([new LoudTool(TOOL_RESULT_INLINE_LIMIT_BYTES)]).runBatch([call('c1', 'loud')], contextWith(['loud']), recorder)
-    expect(results.get('c1')!.text).toHaveLength(TOOL_RESULT_INLINE_LIMIT_BYTES)
-    expect(fullBytes.get('c1')).toBeUndefined()
-    expect(outputs.has('c1')).toBe(false)
+  it('不超过封顶:原样送出,不带 fullBytes,不留文件', async () => {
+    const { recorder, results, fullBytes } = recording()
+    await toolkitOf([new LoudTool(TOOL_RESULT_INLINE_LIMIT_BYTES)]).runBatch([call('small', 'loud')], contextWith(['loud']), recorder)
+    expect(results.get('small')!.text).toHaveLength(TOOL_RESULT_INLINE_LIMIT_BYTES)
+    expect(fullBytes.get('small')).toBeUndefined()
+    expect(await outputs.read('s', 'small')).toBeNull()
+  })
+
+  it('完整输出存不下来:头尾照给,如实说没存下来,这次调用不算失败', async () => {
+    const blocked = path.join(outputsRoot, 'blocked')
+    await fs.mkdir(outputsRoot, { recursive: true })
+    await fs.writeFile(blocked, '占着位置的文件')
+    const { recorder, results } = recording()
+    await toolkitOf([new LoudTool(40_000)], deskOf(), new ToolOutputs({ sessionsDir: blocked, clock: systemClock, log: noopLogger })).runBatch([call('c1', 'loud')], contextWith(['loud']), recorder)
+    expect(results.get('c1')!.ok).toBe(true)
+    expect(results.get('c1')!.text).toMatch(/\n\[中间省略 \d+ 字节,完整输出没能存下来\]\n/)
   })
 
   it('read 一页连行号与末尾一行都不超过封顶:400 行 × 80 字符的文件缺省读,末尾仍是续读那行、没被封顶截掉;按它给的 offset 能接着读完', async () => {
@@ -532,12 +554,12 @@ describe('送模型的那份结果封顶 32KB', () => {
     try {
       const lines = Array.from({ length: 400 }, (_, i) => String(i + 1).padStart(80, '-'))
       await fs.writeFile(path.join(workdir, 'wide.txt'), lines.join('\n'))
-      const { recorder, results, outputs } = recording()
+      const { recorder, results } = recording()
       await toolkitOf(CORE_TOOLS).runBatch([call('c1', 'read', { path: 'wide.txt' })], contextWith(['read'], workdir), recorder)
       const first = results.get('c1')!.text
       expect(Buffer.byteLength(first, 'utf8')).toBeLessThanOrEqual(TOOL_RESULT_INLINE_LIMIT_BYTES)
-      expect(first).not.toContain('输出共')
-      expect(outputs.has('c1')).toBe(false)
+      expect(first).not.toContain('中间省略')
+      expect(await outputs.read('s', 'c1')).toBeNull()
       const footer = /\n\[第 1–(\d+) 行,后面还有;用 offset=(\d+) 继续\]$/.exec(first)
       expect(footer).not.toBeNull()
       const last = Number(footer![1])

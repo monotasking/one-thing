@@ -3,8 +3,9 @@ import type { ToolResultData } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { BackgroundLaunch, BackgroundStarted } from '@onething/backend-next/process'
+import type { BackgroundLaunch, BackgroundLog, BackgroundStarted } from '@onething/backend-next/process'
 import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
+import type { SessionOutputs } from './toolkit-outputs.js'
 
 export interface FileNotice {
   readonly text: string
@@ -23,13 +24,14 @@ export interface ToolContext {
   readonly callId: string
   readonly origin: SessionOrigin
   readonly workdir: string | null
-  readonly scratchDir: string
+  readonly outputs: SessionOutputs
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: { track(pgid: number): () => void }
-  readonly background: { start(launch: BackgroundLaunch): BackgroundStarted }
+  readonly background: { start<Log extends BackgroundLog>(launch: BackgroundLaunch<Log>): BackgroundStarted<Log> }
   liveOutput(text: string): void
+  clip(text: string): Promise<string>
   text(key: string, values?: TextValues): string
   loadTools(names: readonly string[]): Promise<void>
   askPermission(title: string, effects?: readonly string[]): Promise<PermissionDecision>

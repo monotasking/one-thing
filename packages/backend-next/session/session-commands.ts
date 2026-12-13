@@ -13,7 +13,7 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onething/backend-next/permission'
 import type { InFlightPart, ModelCalls } from '@onething/backend-next/provider-call'
 import type { SignalBus } from '@onething/backend-next/signal'
-import type { Toolkit } from '@onething/backend-next/toolkit'
+import type { ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
 import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { changedBlocks } from './session-context-update.js'
@@ -90,6 +90,7 @@ export interface SessionDeps {
   readonly texts: ExtensionTexts
   readonly models: ModelCalls
   readonly toolkit: Toolkit
+  readonly outputs: Pick<ToolOutputs, 'read' | 'removeUnrecordedSession'>
   readonly permissions: PermissionDesk
   readonly executors: ExecutorRegistry
   readonly signals: SignalBus
@@ -705,7 +706,7 @@ export class Session {
   }
 
   toolOutput(callId: string): Promise<string | null> {
-    return this.ledger.readScratch(callId)
+    return this.deps.outputs.read(this.id, callId)
   }
 
   async blob(hash: string): Promise<SessionBlob> {

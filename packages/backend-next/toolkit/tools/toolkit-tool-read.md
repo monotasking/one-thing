@@ -30,6 +30,10 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 
 {{path}} 是二进制文件({{bytes}} 字节),read 只读文本
 
+# result removed
+
+{{path}} 是以前一次工具调用的完整输出,已经清理掉了;还需要就重跑一次
+
 # result empty
 
 {{path}} 是空文件

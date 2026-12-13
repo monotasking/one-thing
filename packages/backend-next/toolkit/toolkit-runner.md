@@ -22,6 +22,10 @@
 
 这一轮已中止,没有执行
 
-# truncated
+# clipped
 
-[输出共 {{bytes}} 字节,这里只有前 {{limitKb}}KB;要全文把输出重定向进文件再用 read 分页读]
+[中间省略 {{bytes}} 字节,完整输出在 {{path}}]
+
+# clipped-unsaved
+
+[中间省略 {{bytes}} 字节,完整输出没能存下来]

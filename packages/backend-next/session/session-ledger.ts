@@ -1,5 +1,3 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import { INLINE_LIMIT_BYTES, type Inline } from '@onething/contract/shapes'
 import { SESSION_LEDGER_TAIL } from '@onething/contract/session'
 import { SESSION_LEDGER_VERSION, type SealedSessionRecord, type SessionRecord } from '@onething/contract/session-records'
@@ -43,7 +41,6 @@ export class SessionLedger {
     const dir = storage.pathOf('sessions', sessionId)
     const { ledger, records } = await storage.openLedgerWithRecords<SessionRecord>(`${dir}/ledger.jsonl`, { ledger: 'session', version: SESSION_LEDGER_VERSION, id: sessionId, tail: options.tail ?? SESSION_LEDGER_TAIL })
     const session = new SessionLedger(sessionId, dir, storage.blobs(`${dir}/blobs`), ledger, options, records)
-    await session.clearScratch()
     if (ledger.seq === 1 && options.onAppended) {
 
       const [opened] = records
@@ -93,25 +90,7 @@ export class SessionLedger {
   }
 
   async close(): Promise<void> {
-    await this.clearScratch()
     await this.ledger.close()
-  }
-
-  async saveScratch(name: string, text: string): Promise<void> {
-    await fs.mkdir(this.scratchDir, { recursive: true })
-    await fs.writeFile(path.join(this.scratchDir, scratchFileName(name)), text)
-  }
-
-  readScratch(name: string): Promise<string | null> {
-    return fs.readFile(path.join(this.scratchDir, scratchFileName(name)), 'utf8').catch(() => null)
-  }
-
-  clearScratch(): Promise<void> {
-    return fs.rm(this.scratchDir, { recursive: true, force: true })
-  }
-
-  private get scratchDir(): string {
-    return `${this.dir}/scratch`
   }
 
   private async offload(record: SessionRecord): Promise<SessionRecord> {
@@ -137,8 +116,4 @@ export class SessionLedger {
     if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') <= INLINE_LIMIT_BYTES) return value
     return { ref: await this.blobs.put(value, 'text/plain') }
   }
-}
-
-function scratchFileName(name: string): string {
-  return name.replace(/[^A-Za-z0-9._-]/g, '_')
 }

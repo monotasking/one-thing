@@ -64,7 +64,6 @@ export async function buildWorld(options: WorldOptions = {}): Promise<World> {
   const backend = await assembleBackend({
     storeRoot: path.join(root, 'store'), extensions: [fakeProviderExtension, ...(options.extensions ?? [])],
     defaults: { providerId: 'fake', modelId: 'fake-1' }, clock, http: options.http === true ? {} : false, ...(options.log === undefined ? {} : { log: options.log }),
-    toolScratchRoot: path.join(root, 'tool-scratch'),
     ...(options.textsRoot === undefined ? {} : { textsRoot: options.textsRoot }),
   })
   for (const executor of options.executors ?? []) backend.executors.register(executor)

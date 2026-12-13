@@ -10,11 +10,12 @@ import { resolveSelection, type ToolSet } from '../toolkit-set.js'
 import { Tool, ToolArgsError, type ToolContext } from '../toolkit-tool.js'
 import { LoadTool } from '../tools/toolkit-tool-load.js'
 import * as toolkitEntry from '../toolkit.js'
-import { CORE_TOOLS, DELIVER_TOOLS } from '../toolkit.js'
+import { CORE_TOOLS, DELIVER_TOOLS, ToolOutputs } from '../toolkit.js'
 import { toolResultText } from '../toolkit-tool-words.js'
 import { coreTexts } from './toolkit-core-texts.js'
 
 const texts = await coreTexts()
+const outputs = new ToolOutputs({ sessionsDir: '/sessions-unused', clock: systemClock, log: noopLogger })
 
 class StubTool extends Tool {
   readonly description = '占位'
@@ -28,7 +29,7 @@ class StubTool extends Tool {
 const toolkit = () => new Toolkit({
   coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
   permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/home-unused', platform: 'darwin', storePath: '/store-unused' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) } }), log: noopLogger, clock: systemClock,
-  signals: new SignalBus(), scratchRoot: '/scratch-unused', processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
+  signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
 })
 const setsOf = (...sets: ToolSet[]) => new Map(sets.map((set) => [set.id, set]))
 const tools = new Set(['bash', 'read', 'write', 'web'])
@@ -111,7 +112,7 @@ describe('工具集合', () => {
     expect(load.parse({ names: ['probe', 'probe_a', 'probe'] })).toEqual({ names: ['probe', 'probe_a'] })
     const loaded: (readonly string[])[] = []
     const ctx: ToolContext = {
-      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, scratchDir: '/scratch-unused/s', signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir: null, outputs: outputs.ofSession('s'), clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
       background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => { throw new Error('tools_load 没有实时输出') }, text: (key, values) => toolResultText(load, texts, key, values), loadTools: async (names) => { loaded.push(names) }, askPermission: () => Promise.reject(new Error('tools_load 不问人')), deliver: () => Promise.reject(new Error('tools_load 不交文件')),
     }
     expect(await load.run({ names: ['probe', 'probe_a'] }, ctx)).toEqual({ text: '已加载:probe, probe_a;下一次请求起可用' })

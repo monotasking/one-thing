@@ -441,7 +441,7 @@ describe('一轮对话', () => {
     expect((await session.requestPreview()).environment).toBeNull()
   })
 
-  it('工具输出超过 32KB:模型只拿前 32KB 加一句说明,完整输出在对话进行中可按 callId 查,会话关掉就清', async () => {
+  it('工具输出超过 32KB:模型拿头尾与完整输出的路径,完整输出按 callId 查得到,会话关掉之后仍在', async () => {
     class FloodTool extends Tool<Record<string, never>> {
       readonly id = 'flood'
       readonly description = '吐五万个字'
@@ -462,14 +462,15 @@ describe('一轮对话', () => {
     const part = (session.fold().messages[1] as FoldedAssistantMessage).parts.find((p) => p.kind === 'tool') as { result: { text: string; fullBytes?: number } }
     expect(part.result.fullBytes).toBeGreaterThan(50000)
     expect(Buffer.byteLength(String(part.result.text), 'utf8')).toBeLessThan(33 * 1024)
-    expect(String(part.result.text)).toContain('这里只有前 32KB;要全文把输出重定向进文件再用 read 分页读]')
+    expect(String(part.result.text)).toMatch(/\n\[中间省略 \d+ 字节,完整输出在 .+b1\.log\]\n/)
     const sentToModel = (world.fake.requests[1].messages[1].content.find((p) => p.kind === 'tool_result') as { content: string }).content
     expect(Buffer.byteLength(sentToModel, 'utf8')).toBeLessThan(33 * 1024)
     const full = await session.toolOutput('b1')
     expect(full?.length).toBeGreaterThan(50000)
     expect(full).toContain('[done]')
     await session.close()
-    expect(await session.toolOutput('b1')).toBeNull()
+    expect(await session.toolOutput('b1')).toBe(full)
+    expect(await session.toolOutput('nope')).toBeNull()
   })
 
   it('要授权的工具(写工作目录以外):权限卡落账、用户放行后文件写出;拒绝则结果不 ok', async () => {

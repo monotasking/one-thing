@@ -274,7 +274,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: inFlightSchema,
     },
     toolOutput: {
-      description: '一次工具调用的完整输出;送给模型的那份封顶 32KB,完整的只在对话进行中保留,会话关掉就清',
+      description: '一次工具调用的完整输出;送给模型的那份封顶 32KB,完整的存在会话目录的 outputs/ 里,会话关掉、后端重启都还在;会话删除、7 天没读过、或全部会话加起来超过 1GB 轮到它时清掉,清掉了答 cleared',
       input: z.object({ sessionId: z.string().min(1), callId: z.string().min(1) }),
       output: z.custom<ToolOutput>(),
     },

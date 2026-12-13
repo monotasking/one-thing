@@ -173,7 +173,7 @@ describe('删除', () => {
     expect(ofType(await reopened.records(), 'run/start').map((r) => r.data.runId)).toEqual([started.data.runId])
   }, 20_000)
 
-  it('删完之后装配处的钩子照跑:它的后台命令整组杀掉、登记表里没了,工具的临时目录整个删掉', async () => {
+  it('删完之后装配处的钩子照跑:它的后台命令整组杀掉、登记表里没了,工具的输出目录整个删掉', async () => {
     world = await buildWorld({ http: true })
     const doomed = await world.sessions.create({ workdir: world.workdir })
     await doomed.setYolo(true)
@@ -182,10 +182,10 @@ describe('删除', () => {
     expect((await doomed.idle())?.outcome).toBe('completed')
     const [running] = world.background.list(doomed.id)
     expect(running).toMatchObject({ status: 'running' })
-    const scratch = path.dirname(running.outputFile)
+    const outputs = path.dirname(running.outputFile)
     await overHttp().commands.delete({ sessionId: doomed.id })
     await waitFor(() => !alive(running.pid) && world.background.list(doomed.id).length === 0)
-    await waitFor(() => fs.access(scratch).then(() => false, () => true))
+    await waitFor(() => fs.access(outputs).then(() => false, () => true))
   })
 
   it('项目正在删(已开始中止、还没记删除)的时候在它下面开线程:答 PARENT_NOT_FOUND,删掉的项目下不会留一个活线程', async () => {

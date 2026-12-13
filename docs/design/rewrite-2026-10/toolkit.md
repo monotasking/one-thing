@@ -11,7 +11,7 @@
 3. **账本顺序 = 模型顺序**:`toolCall/call` 按模型给的顺序落账;结果交错无所谓,按 id 配对。
 4. **每样事只做一次**:参数只解析一次,脚印从解析结果上拿,路径只规范一次。
 5. **等人不挡别人**:权限卡等的是人,一张卡没答不影响已放行的别的调用。
-6. **结果给模型的那份有上限**:32KB(U22 ②),完整输出进会话 scratch。
+6. **结果给模型的那份有上限**:32KB(U22 ②):头 8KB + 尾 + 路径,完整输出存进会话目录的 `outputs/`(`task-model.md` §4.2)。
 
 ## 2. 对象与职责
 
@@ -22,7 +22,7 @@
 | 调度(纯函数) | `toolkit/toolkit-schedule.ts` | 冲突判定 `footprintsConflict`;把一组脚印算成依赖表 `planExecution(footprints) → blockers[][]` | 任何 IO、任何 Promise |
 | `PermissionDesk` | `permission/` | 按效果判要不要问人、问、等答、超时 | 工具语义、顺序 |
 | `ExtensionHost` | `extension/` | 两个相位的分发、预算、出错处置(`before` 出错 = 否决) | 调用顺序 |
-| `SessionRecorder.toolkit()` | `session/session-recorder.ts` | 把每一步落账:`toolCall/call`、`permission/asked / answered`、`toolCall/result`;把完整输出交给会话 scratch | 判断 |
+| `SessionRecorder.toolkit()` | `session/session-recorder.ts` | 把每一步落账:`toolCall/call`、`permission/asked / answered`、`toolCall/result` | 判断 |
 | 执行体(`local`) | `session/session-local-loop.ts` | 何时调模型、何时把一批调用交给 `Toolkit.runBatch`、何时再来一圈或结束 | 工具调用内部的任何一步 |
 | `Run` | `session/session-run.ts` | 一轮的生命周期:`run/start`、中止信号、`settle`、`run/end` | |
 
@@ -49,7 +49,7 @@
 
 **执行段(按表并发)**
 
-每条 `PreparedCall` 一个 Promise:等 blockers 全部结束 → 中止了就不跑 → 问权限(`fs_read` 免问;要问的记 `permission/asked`,等人或超时,记 `permission/answered`;拒了记结果不 ok,`decision: deny`)→ `tool.run` → `toolCall.after`(扩展可改结果与 ok,预算 2 秒,出错保持)→ 封顶 32KB(超出的完整文本经 recorder 进 scratch)→ 记 `toolCall/result`。全部 Promise 建完后 `Promise.all`。
+每条 `PreparedCall` 一个 Promise:等 blockers 全部结束 → 中止了就不跑 → 问权限(`fs_read` 免问;要问的记 `permission/asked`,等人或超时,记 `permission/answered`;拒了记结果不 ok,`decision: deny`)→ `tool.run` → `toolCall.after`(扩展可改结果与 ok,预算 2 秒,出错保持)→ 封顶 32KB(超出的完整文本由 `ToolOutputs` 存进会话目录的 `outputs/`)→ 记 `toolCall/result`。全部 Promise 建完后 `Promise.all`。
 
 执行体那边只剩一行:`await handle.toolkit.runBatch(response.toolCalls, index)`。
 
@@ -60,7 +60,7 @@
 3. 不冲突的并发、冲突的按序:现有两条测试(写 x / 写 y / 写 x / 读 x;读 / 读 / bash / 读)。
 4. 参数解析只发生一次:`parse` 计数。
 5. 符号链接到同一文件的两个写排队;macOS 上 `A.txt` 与 `a.txt` 排队。
-6. 结果封顶与 scratch:现有测试。
+6. 结果封顶与完整输出文件:`toolkit-outputs.test.ts`、`toolkit-runner.test.ts`、`session-tool-output.test.ts`。
 7. 执行体零阶段调用(`stage:gate` 已守)。
 
 ## 5. 失败语义(一张表)

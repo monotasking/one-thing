@@ -49,7 +49,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
     expect(blockOf(session.environment())).toBeUndefined()
     const command = "printf 'ready\\n'; sleep 1.5; exit 3"
     const { pid, outputFile } = await startInBackground(session, command)
-    expect(outputFile).toBe(path.join(world.root, 'tool-scratch', session.id, 'bg-1.log'))
+    expect(outputFile).toBe(path.join(world.root, 'store', 'sessions', session.id, 'outputs', `bg-1-${world.clock.now().toString(36)}.log`))
     expect(blockOf(session.environment())).toBe(`#1 "${command}" running < 1 min, pid ${pid}, output ${outputFile}`)
     world.clock.advance(3 * 60_000)
     expect(blockOf(session.environment())).toBe(`#1 "${command}" running 3 min, pid ${pid}, output ${outputFile}`)
@@ -74,7 +74,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
       let resolve: (exit: BackgroundExit) => void = () => {}
       const exited = new Promise<BackgroundExit>((done) => { resolve = done })
       const command = i === 11 ? `echo ${'x'.repeat(100)}\necho done` : `cmd ${i}`
-      world.background.start({ sessionId: session.id, command, pid: 1000 + i, outputFileOf: (n) => `/tmp/bg-${n}.log`, exited, kill: () => { resolve({ exitCode: null, signal: 'SIGKILL' }) } })
+      world.background.start({ sessionId: session.id, command, pid: 1000 + i, openLog: (n) => ({ file: `/tmp/bg-${n}.log`, remove: () => Promise.resolve() }), exited, kill: () => { resolve({ exitCode: null, signal: 'SIGKILL' }) } })
     }
     const lines = String(blockOf(session.environment())).split('\n')
     expect(lines).toHaveLength(10)

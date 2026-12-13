@@ -1,5 +1,4 @@
 import os from 'node:os'
-import path from 'node:path'
 import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
@@ -26,7 +25,7 @@ import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Spaces, spaceRoutes } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
-import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, Toolkit } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
@@ -38,7 +37,6 @@ export interface AssembleOptions {
   readonly log?: Logger
   readonly http?: { readonly host?: string; readonly port?: number; readonly token?: string } | false
   readonly onShutdownRequested?: () => void
-  readonly toolScratchRoot?: string
   readonly textsRoot?: string
 }
 
@@ -127,9 +125,10 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   processes.reapLeftoverGroups()
   const background = new BackgroundCommands({ clock, log: log.child('background'), signals })
   const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
+  const outputs = new ToolOutputs({ sessionsDir: storage.pathOf('sessions'), clock, log: log.child('tool-outputs') })
   const toolkit = new Toolkit({
     coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
-    scratchRoot: options.toolScratchRoot ?? path.join(os.tmpdir(), 'onething'), processGroups: { track: (pgid) => processes.trackGroup(pgid) }, background,
+    outputs, processGroups: { track: (pgid) => processes.trackGroup(pgid) }, background,
   })
   const executors = new ExecutorRegistry([localExecutor])
   const picker = new Picker({ log: log.child('pick') })
@@ -146,7 +145,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
   const sessions = await Sessions.open(storage, {
     spaces,
-    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, background, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
+    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, background, outputs, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
@@ -168,10 +167,11 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, spaces, sessions, inbox, jobs, settings, credentials, logins, balances, processes, background, http, clock, log, startedAt)
   backend.own(sessions.onAppended(({ sessionId, record }) => {
-    if (record.type === 'session/deleted') void background.forgetSession(sessionId).then(() => toolkit.removeScratch(sessionId))
+    if (record.type === 'session/deleted') void background.forgetSession(sessionId).then(() => outputs.removeSession(sessionId))
   }))
   backend.own(background.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
   backend.own(settings.onChange(MODEL_SETTINGS_ID, () => { sessions.invalidate() }))
+  backend.own(() => outputs.dispose())
   backend.own(() => coreTexts.dispose())
   backend.own(() => settings.close())
   backend.own(() => credentials.close())
@@ -196,6 +196,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   await host.activateAll()
   await sessions.recoverRelays()
   await jobs.recoverAll()
+  void outputs.sweep()
   if (options.http !== false) {
     await http.listen()
     backend.own(() => http.close())

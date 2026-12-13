@@ -5,6 +5,7 @@ import { permissionTable, type PermissionMachine, type PermissionTable } from '.
 
 export interface PermissionTableSource extends PermissionMachine {
   readonly workdir: string | null
+  readonly alwaysReadable: readonly string[]
 }
 
 export async function loadPermissionTable(source: PermissionTableSource): Promise<PermissionTable> {
@@ -12,8 +13,9 @@ export async function loadPermissionTable(source: PermissionTableSource): Promis
   const workdir = source.workdir === null ? null : await canonicalPath(path.resolve(source.workdir))
   const workdirHasGitDir = workdir !== null && await isDirectory(path.join(workdir, '.git'))
   const worktreeGitDirs = workdir === null ? [] : await worktreeGitDirsOf(workdir)
-  const table = permissionTable({ home, platform: source.platform, storePath, workdir, workdirHasGitDir, worktreeGitDirs })
+  const table = permissionTable({ home, platform: source.platform, storePath, workdir, alwaysReadable: source.alwaysReadable, workdirHasGitDir, worktreeGitDirs })
   return {
+    alwaysReadable: await Promise.all(table.alwaysReadable.map(canonicalPath)),
     sensitive: await Promise.all(table.sensitive.map(canonicalPath)),
     sensitiveNamePrefixes: table.sensitiveNamePrefixes,
     writable: await Promise.all(table.writable.map(canonicalPath)),

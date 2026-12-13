@@ -1,0 +1,103 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import type { Logger } from '@onething/backend-next/logging'
+
+export interface OutputLogOptions {
+  readonly file: string
+  readonly limitBytes: number
+  readonly continuedFrom: (earlierFile: string) => string
+  readonly log: Logger
+}
+
+export class OutputLog {
+  readonly file: string
+  readonly files: readonly string[]
+  readonly closed: Promise<void>
+  private readonly earlierFile: string
+  private pending = ''
+  private writing: Promise<void>
+  private handle: fs.FileHandle | null = null
+  private bytes = 0
+  private broken = false
+  private markClosed: () => void = () => {}
+
+  constructor(private readonly options: OutputLogOptions) {
+    this.file = options.file
+    this.earlierFile = `${options.file.replace(/\.log$/, '')}.earlier.log`
+    this.files = [this.file, this.earlierFile]
+    this.closed = new Promise((resolve) => { this.markClosed = resolve })
+    this.writing = this.guarded(async () => { await this.startFile() })
+  }
+
+  write(text: string): void {
+    if (text === '' || this.broken) return
+    const scheduled = this.pending !== ''
+    this.pending += text
+    if (!scheduled) this.writing = this.writing.then(() => this.guarded(() => this.writePending()))
+  }
+
+  async end(text: string): Promise<void> {
+    this.write(text)
+    await this.writing
+    await this.handle?.close().catch(() => undefined)
+    this.handle = null
+    this.markClosed()
+  }
+
+  async remove(): Promise<void> {
+    await Promise.all(this.files.map((file) => fs.rm(file, { force: true })))
+  }
+
+  private async guarded(step: () => Promise<void>): Promise<void> {
+    if (this.broken) return
+    try {
+      await step()
+    } catch (err) {
+      this.broken = true
+      this.pending = ''
+      this.options.log.warn('output log write failed, the rest is not kept', { file: this.file, err })
+    }
+  }
+
+  private async startFile(): Promise<fs.FileHandle> {
+    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 })
+    const handle = await fs.open(this.file, 'w', 0o600)
+    this.handle = handle
+    this.bytes = 0
+    return handle
+  }
+
+  private async writePending(): Promise<void> {
+    const text = this.pending
+    this.pending = ''
+    const halfLimit = Math.floor(this.options.limitBytes / 2)
+    for (const piece of linePieces(text, halfLimit)) {
+      if (this.bytes > 0 && this.bytes + piece.length > halfLimit) await this.startNextFile()
+      await this.handle?.writeFile(piece)
+      this.bytes += piece.length
+    }
+  }
+
+  private async startNextFile(): Promise<void> {
+    await this.handle?.close()
+    await fs.rename(this.file, this.earlierFile)
+    const handle = await this.startFile()
+    const firstLine = Buffer.from(`${this.options.continuedFrom(this.earlierFile)}\n`, 'utf8')
+    await handle.writeFile(firstLine)
+    this.bytes = firstLine.length
+  }
+}
+
+function linePieces(text: string, limitBytes: number): Buffer[] {
+  const bytes = Buffer.from(text, 'utf8')
+  const pieces: Buffer[] = []
+  let start = 0
+  while (bytes.length - start > limitBytes) {
+    const newline = bytes.lastIndexOf(10, start + limitBytes - 1)
+    const end = newline > start ? newline + 1 : start + limitBytes
+    pieces.push(bytes.subarray(start, end))
+    start = end
+  }
+  if (start < bytes.length) pieces.push(bytes.subarray(start))
+  return pieces
+}

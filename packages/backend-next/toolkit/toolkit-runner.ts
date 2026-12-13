@@ -1,5 +1,3 @@
-import { promises as fs } from 'node:fs'
-import path from 'node:path'
 import type { ToolCatalogItem } from '@onething/contract/session'
 import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
@@ -9,15 +7,15 @@ import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
 import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
 import { runInToolCall } from './toolkit-call-scope.js'
+import { TOOL_RESULT_INLINE_LIMIT_BYTES, headAndTail } from './toolkit-clip.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { TOOL_OUTPUT_SIGNAL } from './toolkit-live-output.js'
+import type { ToolOutputs } from './toolkit-outputs.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
 import { toolResultText, toolSpec, toolWords } from './toolkit-tool-words.js'
 import { LoadTool } from './tools/toolkit-tool-load.js'
-
-export const TOOL_RESULT_INLINE_LIMIT_BYTES = 32 * 1024
 
 export const TOOLKIT_RUNNER_TEXT_FILE = 'toolkit/toolkit-runner.md'
 
@@ -46,7 +44,6 @@ export interface ToolRunContext {
 export interface ToolkitRecorder extends PermissionRecorder {
   toolCall(call: ToolCallInput): Promise<void>
   toolResult(callId: string, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<void>
-  toolOutput(callId: string, text: string): Promise<void>
 }
 
 export interface ToolRunOutcome {
@@ -78,7 +75,7 @@ export interface ToolkitOptions {
   readonly log: Logger
   readonly clock: Clock
   readonly signals: SignalBus
-  readonly scratchRoot: string
+  readonly outputs: ToolOutputs
   readonly processGroups: ToolContext['processGroups']
   readonly background: ToolContext['background']
 }
@@ -182,7 +179,7 @@ export class Toolkit {
   async runBatch(calls: readonly ToolCallInput[], context: ToolRunContext, recorder: ToolkitRecorder): Promise<void> {
     const prepared = await this.prepare(calls, context, recorder)
     if (prepared.length === 0) return
-    const table = await this.options.permissions.tableFor(context.workdir)
+    const table = await this.options.permissions.tableFor(context.workdir, [this.options.outputs.dirOf(context.sessionId)])
     const plan = planExecution(prepared.map((item) => item.footprint))
     const finished: Promise<void>[] = []
     prepared.forEach((item, index) => {
@@ -197,17 +194,17 @@ export class Toolkit {
       await recorder.toolCall(call)
       const registered = this.tools.get(call.toolId)
       if (registered === undefined) {
-        await this.finish(recorder, call, { text: this.phrase('not-found', { tool: call.toolId }) }, false, null)
+        await this.finish(context.sessionId, recorder, call, { text: this.phrase('not-found', { tool: call.toolId }) }, false, null)
         continue
       }
       const { tool, texts } = registered
       if (!context.tools.includes(call.toolId)) {
-        await this.finish(recorder, call, { text: this.phrase('not-on-surface', { tool: call.toolId }) }, false, null)
+        await this.finish(context.sessionId, recorder, call, { text: this.phrase('not-on-surface', { tool: call.toolId }) }, false, null)
         continue
       }
       const refusal = tool.refusal(context.workdir)
       if (refusal !== null) {
-        await this.finish(recorder, call, { text: refusal }, false, null)
+        await this.finish(context.sessionId, recorder, call, { text: refusal }, false, null)
         continue
       }
       let args: unknown
@@ -216,7 +213,7 @@ export class Toolkit {
         args = tool.parse(call.args)
         touches = await tool.touches(args, context)
       } catch (err) {
-        await this.finish(recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
+        await this.finish(context.sessionId, recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
       ready.push({ call, tool, texts, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
@@ -225,7 +222,7 @@ export class Toolkit {
       const before: ToolCallBefore = { runId: context.runId, id: item.call.id, toolId: item.call.toolId, args: item.call.args, veto: null }
       const outcome = await this.options.stages.transform('toolCall.before', before, context.stageContext)
       if (outcome.veto === null) return item
-      await this.finish(recorder, item.call, { text: this.phrase('vetoed', { by: outcome.veto.by, reason: outcome.veto.reason }) }, false, 'deny')
+      await this.finish(context.sessionId, recorder, item.call, { text: this.phrase('vetoed', { by: outcome.veto.by, reason: outcome.veto.reason }) }, false, 'deny')
       return null
     }))
     return reviewed.filter((item): item is PreparedCall => item !== null)
@@ -234,7 +231,7 @@ export class Toolkit {
   private async execute(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder): Promise<void> {
     const { call, tool, args } = item
     if (context.signal.aborted) {
-      await this.finish(recorder, call, { text: this.phrase('aborted') }, false, null)
+      await this.finish(context.sessionId, recorder, call, { text: this.phrase('aborted') }, false, null)
       return
     }
     const question = await this.question(item, context, table)
@@ -247,11 +244,11 @@ export class Toolkit {
       context.signal,
     )
     if (permission.by === 'aborted') {
-      await this.finish(recorder, call, { text: this.phrase('aborted') }, false, 'deny')
+      await this.finish(context.sessionId, recorder, call, { text: this.phrase('aborted') }, false, 'deny')
       return
     }
     if (permission.decision === 'deny') {
-      await this.finish(recorder, call, { text: this.phrase('denied', { by: permission.by }) }, false, 'deny')
+      await this.finish(context.sessionId, recorder, call, { text: this.phrase('denied', { by: permission.by }) }, false, 'deny')
       return
     }
     if (permission.always === true && always !== null) await this.remember(item, always)
@@ -268,7 +265,7 @@ export class Toolkit {
     }
     const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
-    await this.finish(recorder, call, final.result, final.ok, 'allow')
+    await this.finish(context.sessionId, recorder, call, final.result, final.ok, 'allow')
   }
 
   private async remember(item: PreparedCall, always: AlwaysOption): Promise<void> {
@@ -307,9 +304,10 @@ export class Toolkit {
     let questions = 0
     return {
       sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
-      scratchDir: this.scratchDirOf(context.sessionId), signal: context.signal,
+      outputs: this.options.outputs.ofSession(context.sessionId), signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups, background: this.options.background,
       liveOutput: (text) => { live.write(text) },
+      clip: async (text) => (await this.clip(context.sessionId, call.id, text)).text,
       text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {
@@ -331,31 +329,20 @@ export class Toolkit {
     }
   }
 
-  private scratchDirOf(sessionId: string): string {
-    return path.join(this.options.scratchRoot, sessionId)
-  }
-
-  async removeScratch(sessionId: string): Promise<void> {
-    try {
-      await fs.rm(this.scratchDirOf(sessionId), { recursive: true, force: true })
-    } catch (err) {
-      this.options.log.warn('tool scratch directory of a deleted session could not be removed', { sessionId, err })
-    }
-  }
-
-  private async finish(recorder: ToolkitRecorder, call: ToolCallInput, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<ToolRunOutcome> {
-    const capped = await this.cap(recorder, call.id, result)
+  private async finish(sessionId: string, recorder: ToolkitRecorder, call: ToolCallInput, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<ToolRunOutcome> {
+    const capped = 'text' in result && typeof result.text === 'string' ? { ...result, ...(await this.clip(sessionId, call.id, result.text)) } : result
     await recorder.toolResult(call.id, capped, ok, decision)
     return { result: capped, ok, decision }
   }
 
-  private async cap(recorder: ToolkitRecorder, callId: string, result: ToolResultData): Promise<ToolResultData> {
-    if (!('text' in result) || typeof result.text !== 'string') return result
-    const bytes = Buffer.byteLength(result.text, 'utf8')
-    if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return result
-    await recorder.toolOutput(callId, result.text)
-    const head = Buffer.from(result.text, 'utf8').subarray(0, TOOL_RESULT_INLINE_LIMIT_BYTES).toString('utf8').replace(/\uFFFD+$/, '')
-    return { text: `${head}\n${this.phrase('truncated', { bytes, limitKb: TOOL_RESULT_INLINE_LIMIT_BYTES / 1024 })}`, fullBytes: bytes }
+  private async clip(sessionId: string, callId: string, text: string): Promise<{ readonly text: string; readonly fullBytes?: number }> {
+    const bytes = Buffer.byteLength(text, 'utf8')
+    if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return { text }
+    const file = await this.options.outputs.save(sessionId, callId, text).catch((err: unknown) => {
+      this.options.log.warn('full tool output could not be saved', { sessionId, callId, err })
+      return null
+    })
+    return { text: headAndTail(text, (omitted) => (file === null ? this.phrase('clipped-unsaved', { bytes: omitted }) : this.phrase('clipped', { bytes: omitted, path: file }))), fullBytes: bytes }
   }
 
   private phrase(key: string, values?: TextValues): string {

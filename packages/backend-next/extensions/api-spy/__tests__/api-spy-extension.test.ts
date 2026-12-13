@@ -26,7 +26,6 @@ beforeEach(async () => {
     storeRoot: path.join(root, 'store'),
     extensions: [apiSpyExtension],
     defaults: { providerId: 'fake', modelId: 'fake-1' },
-    toolScratchRoot: path.join(root, 'scratch'),
     http: {},
   })
   const address = backend.address()
@@ -233,7 +232,6 @@ describe('开关、清空、页面', () => {
       storeRoot,
       extensions: [apiSpyExtension],
       defaults: { providerId: 'fake', modelId: 'fake-1' },
-      toolScratchRoot: path.join(root, 'scratch'),
       http: {},
     })
     const address = backend.address()
