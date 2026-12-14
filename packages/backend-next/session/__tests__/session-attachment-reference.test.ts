@@ -38,8 +38,8 @@ describe('附件:引用路(有工作目录、常驻面上有 read、路径在工
     const sibling = await writeFile(path.join(`${world.workdir}-other`, 'far.md'), '外面的\n')
     const png = await writeFile(path.join(world.workdir, 'shot.png'), PNG)
     const session = await world.sessions.create({ ...SEES_ATTACHMENTS, workdir: world.workdir })
-    expect(session.environment().kind).toBe('coding')
-    expect(session.environment().tools).toContain('read')
+    expect(session.task().identity.kind).toBe('coding')
+    expect(session.task().settings.tools).toContain('read')
 
     const { messageId } = await session.send({ text: '看附件', attachments: [{ path: notes }, { path: nested }, { path: sibling }, { path: png }] })
     expect((await session.idle())?.outcome).toBe('completed')
@@ -59,7 +59,7 @@ describe('附件:引用路(有工作目录、常驻面上有 read、路径在工
     world = await buildWorld()
     const notes = await writeFile(path.join(world.workdir, 'notes.md'), NOTES)
     const session = await world.sessions.create(SEES_ATTACHMENTS)
-    expect(session.environment().kind).toBe('chat')
+    expect(session.task().identity.kind).toBe('chat')
     const { messageId } = await session.send({ text: '看', attachments: [{ path: notes }] })
     expect((await session.idle())?.outcome).toBe('completed')
     expect(sentMessage(world, 0, messageId)?.content).toEqual([
@@ -75,8 +75,8 @@ describe('附件:引用路(有工作目录、常驻面上有 read、路径在工
     await world.settings.patch('agent', { active: { chat: null, coding: 'noread' } }, 'default')
     const notes = await writeFile(path.join(world.workdir, 'notes.md'), NOTES)
     const session = await world.sessions.create({ ...SEES_ATTACHMENTS, workdir: world.workdir })
-    expect(session.environment().kind).toBe('coding')
-    expect(session.environment().tools).toEqual(['write'])
+    expect(session.task().identity.kind).toBe('coding')
+    expect(session.task().settings.tools).toEqual(['write'])
     const { messageId } = await session.send({ text: '看', attachments: [{ path: notes }] })
     expect((await session.idle())?.outcome).toBe('completed')
     expect(sentMessage(world, 0, messageId)?.content).toEqual([

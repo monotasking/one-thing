@@ -89,7 +89,7 @@ describe('扩展经 api 用到的通用件', () => {
         append: (id, type) => api.ledger.append(id, { type: type as `ext/${string}`, data: { note: 1 } }),
         rename: (id, t) => api.sessions.rename(id, t),
         title: async (id) => (await api.sessions.get(id)).meta.title,
-        model: async (id) => (await api.sessions.environment(id)).modelId,
+        model: async (id) => (await api.sessions.task(id)).settings.modelId,
       }
     })])
     const session = await b.sessions.create({ workdir: root })
@@ -155,28 +155,28 @@ describe('扩展经 api 用到的通用件', () => {
     expect(hooks!.resolve(['kit-files', 'read'])).toEqual({ tools: ['read'], unknown: ['kit-files'] })
   })
 
-  it('api.environment.invalidate(sessionId) 只重算那个会话:它的 inputsHash 变、发 session.environment-changed;另一个会话的 inputsHash 不变、不发信号;不给 id 照旧全部重算', async () => {
+  it('api.sessions.invalidate(sessionId) 只重算那个会话:它的 inputsHash 变、发 task.changed;另一个会话的 inputsHash 不变、不发信号;不给 id 照旧全部重算', async () => {
     const notes = new Map<string, string>()
     let invalidate: ((sessionId?: string) => void) | null = null
     const b = await assemble([fakeProviderExtension, ext('notes', (api) => {
-      invalidate = (sessionId) => { api.environment.invalidate(sessionId) }
-      api.stages.transform('environment', (env) => ({ promptTurn: [{ key: 'note', text: notes.get(env.sessionId) ?? '无' }] }))
+      invalidate = (sessionId) => { api.sessions.invalidate(sessionId) }
+      api.stages.transform('memory', ({ identity }) => ({ turn: [{ key: 'note', text: notes.get(identity.id) ?? '无' }] }))
     })])
     const a = await b.sessions.create()
     const c = await b.sessions.create()
-    const noteOf = (session: typeof a): unknown => session.environment().promptTurn.find((block) => block.key === 'note')?.text
-    const hashA = a.environment().inputsHash
-    const hashC = c.environment().inputsHash
+    const noteOf = (session: typeof a): unknown => session.task().memory.turn.find((block) => block.key === 'note')?.text
+    const hashA = a.task().inputsHash
+    const hashC = c.task().inputsHash
     const changed: string[] = []
-    b.signals.on('session.environment-changed', (payload) => { changed.push((payload as { sessionId: string }).sessionId) })
+    b.signals.on('task.changed', (payload) => { changed.push((payload as { id: string }).id) })
     notes.set(a.id, 'A 改了')
     notes.set(c.id, 'C 也改了')
     invalidate!(a.id)
     await waitFor(async () => changed.length > 0)
     expect(changed).toEqual([a.id])
-    expect(a.environment().inputsHash).not.toBe(hashA)
+    expect(a.task().inputsHash).not.toBe(hashA)
     expect(noteOf(a)).toBe('A 改了')
-    expect(c.environment().inputsHash).toBe(hashC)
+    expect(c.task().inputsHash).toBe(hashC)
     expect(noteOf(c)).toBe('无')
     invalidate!()
     await waitFor(async () => changed.includes(c.id))
@@ -538,9 +538,9 @@ describe('扩展读按空间的设置', () => {
     const b = await assemble([fakeProviderExtension, ext('spaced', (extensionApi) => {
       api = extensionApi
       extensionApi.tools.register(new SpaceWordTool(extensionApi, toolSeen))
-      extensionApi.stages.transform('environment', (environment, ctx) => ({
-        tools: [...environment.tools, 'space_word'],
-        promptSystem: [{ id: 'spaced-word', text: `词:${extensionApi.settings.in(ctx.spaceId).get<{ word: string }>().word}`, order: 0 }],
+      extensionApi.stages.transform('settings', ({ tools }) => ({ tools: [...tools, 'space_word'] }))
+      extensionApi.stages.transform('memory', (_memory, ctx) => ({
+        system: [{ id: 'spaced-word', text: `词:${extensionApi.settings.in(ctx.spaceId).get<{ word: string }>().word}`, order: 0 }],
       }))
     }, { settings: wordSettings })])
     await b.spaces.create({ id: 'work', name: '工作' })
@@ -553,9 +553,9 @@ describe('扩展读按空间的设置', () => {
 
     const home = await b.sessions.create({})
     const work = await b.sessions.create({ spaceId: 'work' })
-    const wordIn = (environment: Awaited<ReturnType<typeof b.sessions.environment>>) => environment.promptSystem.find((segment) => segment.id === 'spaced-word')?.text
-    expect([wordIn(await b.sessions.environment(home.id)), wordIn(await b.sessions.environment(work.id))]).toEqual(['词:甲', '词:乙'])
-    expect((await b.sessions.environment(work.id)).spaceId).toBe('work')
+    const wordIn = (task: Awaited<ReturnType<typeof b.sessions.task>>) => task.memory.system.find((segment) => segment.id === 'spaced-word')?.text
+    expect([wordIn(await b.sessions.task(home.id)), wordIn(await b.sessions.task(work.id))]).toEqual(['词:甲', '词:乙'])
+    expect((await b.sessions.task(work.id)).identity.spaceId).toBe('work')
     for (const session of [work, home]) {
       await session.send({ text: '!tool space_word {}' })
       await session.idle()

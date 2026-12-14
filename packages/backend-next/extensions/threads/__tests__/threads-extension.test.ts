@@ -26,7 +26,7 @@ const turnProbeExtension = defineExtension({
   manifest: { id: 'turn-probe', name: '开轮探针', version: '0.0.0', description: '测试用:按开关拒掉线程的开轮;某句话登记了等待时,它的开轮停在 turnSetup 等放行。' },
   activate(api) {
     api.stages.transform('turnSetup', async (setup) => {
-      if (turnProbe.rejectThreads && setup.environment.parentSessionId !== null) return { reject: { by: 'turn-probe', reason: '探针拒了这一轮' } }
+      if (turnProbe.rejectThreads && setup.task.identity.parentId !== null) return { reject: { by: 'turn-probe', reason: '探针拒了这一轮' } }
       const content = setup.userMessage.content
       if (typeof content === 'string') await turnProbe.holds.get(content)
       return {}
@@ -67,7 +67,7 @@ const say = async (session: Session, text: string): Promise<void> => {
 }
 const toolResults = async (session: Session) => (await session.records())
   .flatMap((record) => (record.type === 'toolCall/result' ? [record.data as { ok: boolean; result: { text: string } }] : []))
-const threadsBlock = (session: Session): string | undefined => session.environment().promptTurn.find((block) => block.key === 'threads')?.text as string | undefined
+const threadsBlock = (session: Session): string | undefined => session.task().memory.turn.find((block) => block.key === 'threads')?.text as string | undefined
 const lastReminder = (): string => (fake.requests.at(-1)!.messages.filter((m) => m.role === 'system').at(-1)!.content[0] as { text: string }).text
 const waitFor = async (condition: () => Promise<boolean>): Promise<void> => {
   for (let i = 0; i < 200; i++) {
@@ -408,14 +408,14 @@ describe('threads 扩展', () => {
     expect((await toolResults(project)).map((r) => r.ok)).toEqual([true, true, true])
   })
 
-  it('看板变了只让那个项目的环境重算:线程跑一轮,项目收到 session.environment-changed,无关的 chat 会话收不到', async () => {
+  it('看板变了只让那个项目的内存重算:线程跑一轮,项目收到 task.changed,无关的 chat 会话收不到', async () => {
     const project = await newProject()
     const chat = await backend.sessions.create()
     const thread = await newThread(project, '跑一轮')
     await board(project)
-    chat.environment()
+    chat.task()
     const changed: string[] = []
-    backend.signals.on('session.environment-changed', (payload) => { changed.push((payload as { sessionId: string }).sessionId) })
+    backend.signals.on('task.changed', (payload) => { changed.push((payload as { id: string }).id) })
     await say(thread, '干活')
     await board(project)
     await waitFor(async () => changed.includes(project.id))

@@ -18,7 +18,7 @@
 import { randomUUID } from 'node:crypto'
 import { foldAll, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionOrigin, SessionRecord, Usage } from '@onething/contract/session-records'
-import { appendable, type ModelMessage, type RequestAfter, type RequestBefore, type SessionEnvironment, type Stage, type SystemPromptMode, type ToolResultData, type TurnBlock } from '@onething/contract/stages'
+import { appendable, type ModelMessage, type RequestAfter, type RequestBefore, type SessionTask, type Stage, type SystemPromptMode, type ToolResultData, type TurnBlock } from '@onething/contract/stages'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
 import type { ToolCallInput, ToolkitRecorder } from '@onething/backend-next/toolkit'
@@ -152,27 +152,16 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
   const recorder = new OneShotRecorder(sessionId, runId, deps.clock)
 
   const systemPrompt: SystemPromptMode = { mode: 'replace', text: input.system }
-  const environment: SessionEnvironment = {
-    sessionId,
-    spaceId: input.spaceId,
-    kind: 'chat',
-    workdir: null,
-    parentSessionId: null,
-    ordinal: null,
-    channel: null,
-    yolo: false,
-    background: [],
+  const task: SessionTask = {
+    identity: { id: sessionId, parentId: null, spaceId: input.spaceId, kind: 'chat', ordinal: null, channel: null },
+    settings: {
+      workdir: null, yolo: false, providerId, modelId, thinking: deps.thinking(input.spaceId, providerId, modelId),
+      executor: 'local', systemPrompt, flags: {}, tools: input.tools,
+    },
+    open: { background: [] },
+    memory: { system: [], turn: [] },
     ext: {},
     inputsHash: hashText(`${input.system}\n${input.user}`),
-    providerId,
-    modelId,
-    thinking: deps.thinking(input.spaceId, providerId, modelId),
-    executor: 'local',
-    systemPrompt,
-    flags: {},
-    tools: input.tools,
-    promptSystem: appendable(),
-    promptTurn: appendable(),
   }
 
   await recorder.append({ type: 'message/user', data: { id: messageId, branchId: 'main', content: input.user, attachments: [], source, origin } })
@@ -182,7 +171,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     origin,
     providerId,
     modelId,
-    environmentHash: environment.inputsHash,
+    environmentHash: task.inputsHash,
     environment: { blocks: [] },
   })
 
@@ -191,7 +180,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     sessionId,
     branchId: 'main',
     userMessage: { id: messageId, content: input.user, source },
-    environment,
+    task,
     isFirstInSession: true,
     override: { providerId, modelId },
     askPolicy: { wait: 0 as const, unanswered: 'reject' as const },
@@ -204,7 +193,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
   const stages = new ExtensionHost({ clock: deps.clock, log: deps.log })
   const run = new Run({
     setup,
-    environment,
+    task,
     recorder,
     stages,
     texts: deps.texts,

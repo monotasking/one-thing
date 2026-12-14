@@ -1,0 +1,95 @@
+import type { FoldedAssistantMessage, FoldedMeta, FoldedPart, FoldedSession } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
+import type { TaskDescription, TaskEnd, TaskRow, TaskWaitingOn } from '@onething/contract/task'
+import type { TaskProgram } from '@onething/backend-next/task'
+import type { Session } from './session-commands.js'
+import type { SessionIndexRow } from './session-index.js'
+
+const DOING_DETAIL_LIMIT = 80
+
+export interface SessionProgramSource {
+  list(): readonly SessionIndexRow[]
+  exists(sessionId: string): boolean
+  open(sessionId: string): Promise<Session>
+  alreadyOpen(sessionId: string): Promise<Session | null> | null
+}
+
+export function sessionProgram(sessions: SessionProgramSource): TaskProgram {
+  return {
+    id: 'session',
+    rows: async () => {
+      const rows: TaskRow[] = []
+      for (const { meta } of sessions.list()) {
+        if (meta.deleted) continue
+        const session = await sessions.alreadyOpen(meta.id)
+        const own = session === null ? [sleepingRow(meta)] : sessionRowsOf(session.fold())
+        if (!meta.archived || own.some((row) => row.state !== 'sleeping')) rows.push(...own)
+      }
+      return rows
+    },
+    describe: async (taskId) => {
+      const [sessionId, branchId = ROOT_BRANCH_ID] = taskId.split('/')
+      if (!sessions.exists(sessionId)) return null
+      const session = await sessions.open(sessionId)
+      const fold = session.fold()
+      return Object.hasOwn(fold.branches, branchId) ? describeSession(session, branchId) : null
+    },
+  }
+}
+
+function describeSession(session: Session, branchId: string): TaskDescription {
+  const { settings, open, memory } = session.task()
+  return { row: branchRowOf(session.fold(), branchId), settings, open, memory }
+}
+
+export function sessionRowsOf(fold: FoldedSession): TaskRow[] {
+  const others = Object.keys(fold.branches).filter((branchId) => branchId !== ROOT_BRANCH_ID)
+  return [branchRowOf(fold, ROOT_BRANCH_ID), ...others.map((branchId) => branchRowOf(fold, branchId)).filter((row) => row.state !== 'sleeping')]
+}
+
+function branchRowOf(fold: FoldedSession, branchId: string): TaskRow {
+  const { meta } = fold
+  const base = { ...sleepingRow(meta), branchId }
+  const own = branchId === ROOT_BRANCH_ID ? base : { ...base, id: `${meta.id}/${branchId}`, parentId: meta.id }
+  const run = fold.messages.filter((message): message is FoldedAssistantMessage => message.role === 'assistant' && message.branchId === branchId).at(-1)
+  if (meta.deleted) return { ...own, state: 'ended', end: endOf(run), endedAt: meta.updatedAt }
+  if (run === undefined || run.status !== 'streaming') return { ...own, end: endOf(run) }
+  const waitingOn = waitingOnOf(fold, run)
+  return { ...own, state: waitingOn === null ? 'running' : 'waiting', waitingOn, doing: doingOf(run) }
+}
+
+function sleepingRow(meta: FoldedMeta): TaskRow {
+  return {
+    id: meta.id, parentId: meta.parentSessionId ?? null, sessionId: meta.id, branchId: ROOT_BRANCH_ID, spaceId: meta.spaceId, program: 'session', label: labelOf(meta),
+    state: 'sleeping', waitingOn: null, doing: null, end: null, startedAt: meta.createdAt ?? 0, endedAt: null,
+  }
+}
+
+function labelOf(meta: FoldedMeta): string {
+  const title = meta.title ?? '未命名'
+  return meta.ordinal === undefined ? title : `T${meta.ordinal} ${title}`
+}
+
+function waitingOnOf(fold: FoldedSession, run: FoldedAssistantMessage): TaskWaitingOn | null {
+  const asked = fold.permissions.find((permission) => permission.runId === run.id && permission.decision === null)
+  return asked === undefined ? null : { kind: 'permission', label: `等你批准:${asked.title}`, since: asked.time }
+}
+
+function doingOf(run: FoldedAssistantMessage): string {
+  const calls = run.parts.filter((part) => part.kind === 'tool')
+  const at = calls.map((part) => part.status).lastIndexOf('pending')
+  return at < 0 ? '模型在回答' : `第 ${at + 1} 次工具调用:${callText(calls[at])}`
+}
+
+function callText(call: Extract<FoldedPart, { kind: 'tool' }>): string {
+  const args = typeof call.args === 'object' && call.args !== null ? Object.values(call.args) : []
+  const detail = args.find((value) => typeof value === 'string')?.replace(/\s+/g, ' ').trim() ?? ''
+  return detail === '' ? call.toolId : `${call.toolId} ${detail.length > DOING_DETAIL_LIMIT ? `${detail.slice(0, DOING_DETAIL_LIMIT)}…` : detail}`
+}
+
+function endOf(run: FoldedAssistantMessage | undefined): TaskEnd | null {
+  if (run === undefined) return null
+  if (run.status === 'completed') return { outcome: 'completed', code: null, summary: null }
+  if (run.status === 'aborted') return { outcome: 'stopped', code: null, summary: null }
+  return { outcome: 'failed', code: null, summary: run.error?.message ?? run.rejectedReason }
+}

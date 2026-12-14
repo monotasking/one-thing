@@ -17,7 +17,7 @@ export const extensionRowSchema = z.object({
     surfaces: z.array(z.object({ surface: z.string(), failures: z.number(), openUntil: z.number().nullable() })),
     reason: z.string().nullable(),
   }),
-  environment: z.object({ system: z.record(z.string(), z.string()).optional(), turn: z.record(z.string(), z.string()).optional() }).optional(),
+  memory: z.object({ system: z.record(z.string(), z.string()).optional(), turn: z.record(z.string(), z.string()).optional() }).optional(),
 })
 
 export const extensionTimingRowSchema = z.object({
@@ -43,7 +43,7 @@ export const extensionsContract = defineContract('extensions', '装着的扩展:
   },
   queries: {
     list: {
-      description: '每只扩展一行:id、清单里的名字 name、是不是服务商 provider(清单自述 provider: true 的扩展:它的用处是登记模型服务商,一家或用户自己配的一类;没写是 false)、档位、状态(inactive 带原因)、熔断账(state ok / degraded / disabled;每个记过失败的面:连败次数、短路到哪一刻 openUntil,过了这一刻就是半开;最近一次短路或停用的原因);清单声明了往会话环境里放哪几段 system(段 id)与每轮块(key)的,environment 是它们的名字',
+      description: '每只扩展一行:id、清单里的名字 name、是不是服务商 provider(清单自述 provider: true 的扩展:它的用处是登记模型服务商,一家或用户自己配的一类;没写是 false)、档位、状态(inactive 带原因)、熔断账(state ok / degraded / disabled;每个记过失败的面:连败次数、短路到哪一刻 openUntil,过了这一刻就是半开;最近一次短路或停用的原因);清单声明了往会话的内存里放哪几段 system(段 id)与每轮块(key)的,memory 是它们的名字',
       input: z.object({}),
       output: z.array(extensionRowSchema),
     },

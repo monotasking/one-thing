@@ -1,5 +1,5 @@
 import type { AgentKind } from '@onething/contract/agent'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { TaskIdentity } from '@onething/contract/stages'
 import type { BuiltinAgent } from './agent-builtin-definitions.js'
 import type { AgentDefinition } from './agent-definition.js'
 import type { AgentActive } from './agent-settings.js'
@@ -21,10 +21,10 @@ export interface AgentPick {
   readonly fallback: { readonly name: string; readonly reason: AgentFallbackReason } | null
 }
 
-export function agentKindOf(session: Pick<SessionEnvironment, 'kind' | 'parentSessionId' | 'channel'>): AgentKind {
+export function agentKindOf(session: Pick<TaskIdentity, 'kind' | 'parentId' | 'channel'>): AgentKind {
   if (session.channel !== null) return 'channel'
   if (session.kind === 'project') return 'project'
-  if (session.kind === 'coding' && session.parentSessionId !== null) return 'thread'
+  if (session.kind === 'coding' && session.parentId !== null) return 'thread'
   return session.kind
 }
 

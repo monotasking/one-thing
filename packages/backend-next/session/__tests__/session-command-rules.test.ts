@@ -45,7 +45,7 @@ describe('bash 命令规则跟着工作目录走(permission.md §7.8)', () => {
 
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })
-    expect(thread.environment().tools).toContain('bash')
+    expect(thread.task().settings.tools).toContain('bash')
     await runBash(thread, 'pwd -P')
     expect((await thread.idle())?.outcome).toBe('completed')
     expect([await permissionTypes(thread), await bashOk(thread)]).toEqual([[], true])

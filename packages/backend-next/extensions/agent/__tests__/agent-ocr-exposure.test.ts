@@ -10,10 +10,10 @@ afterEach(async () => { await world.dispose() })
 describe('OCR 工具只在模型没有视觉时出现', () => {
   it('fake-1 没有视觉 → coding 工具面有 ocr;fake-counted 有视觉 → 没有 ocr', async () => {
     const noVision = await world.sessions.create({ workdir: world.workdir })
-    expect(noVision.environment().tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch', 'ocr']))
+    expect(noVision.task().settings.tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch', 'ocr']))
 
     const vision = await world.sessions.create({ workdir: world.workdir, providerId: 'fake', modelId: 'fake-counted' })
-    expect(vision.environment().tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch']))
-    expect(vision.environment().tools).not.toContain('ocr')
+    expect(vision.task().settings.tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch']))
+    expect(vision.task().settings.tools).not.toContain('ocr')
   })
 })

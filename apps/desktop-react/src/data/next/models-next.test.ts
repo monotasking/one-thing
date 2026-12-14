@@ -2,14 +2,15 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import type { ModelCard, ModelsContract, ProviderCard } from '@onething/contract/models'
 import type { SessionContract } from '@onething/contract/session'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { SessionEnvironment, ThinkingLevel } from '@onething/contract/stages'
+import type { ThinkingLevel } from '@onething/contract/stages'
+import type { TaskContract, TaskDescription } from '@onething/contract/task'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { settleBackendKind } from '../../platform/backend-kind'
 import { useNotifyStore } from '../../services/notify-store'
 import { buildProviderGroups, defaultSelectionOf, thinkingStateOf } from '../models-view'
 import { useCurrentModelSelection, useModelsSource, useModelWindow, useThinkingState } from '../models-source'
-import type { NextStreamFeed } from './environment-next'
+import { NextSessionTasks, type NextStreamFeed } from './session-task-next'
 import { modelsFactsOf, NextModelsBackend, providerOptionsOf, withModelThinking, withNewSessionDefault } from './models-next'
 import { useNewSessionModels } from './model-defaults-next'
 import { connectNext, resetNextConnection } from './next-connection'
@@ -50,13 +51,14 @@ function fakeServer() {
     list: [] as Array<{ spaceId?: string }>,
     setThinking: [] as Array<{ providerId: string; modelId: string; level: ThinkingLevel | null; spaceId?: string }>,
     setModel: [] as Array<{ sessionId: string; providerId: string; modelId: string }>,
-    environment: [] as string[],
+    describe: [] as string[],
   }
   const listOf = (spaceId = 'default') => ({ providers: PROVIDERS, models: cardsOf((id) => state.configured.get(`${spaceId}/${id}`) ?? null) })
-  const environmentOf = (sessionId: string): SessionEnvironment => {
-    const env = state.env.get(sessionId)
-    if (!env) throw new Error(`没有这个会话:${sessionId}`)
-    return { sessionId, thinking: null, ...env } as unknown as SessionEnvironment
+  const describe = (id: string): TaskDescription => {
+    const env = state.env.get(id)
+    if (!env) throw new Error(`没有这个会话:${id}`)
+    const { spaceId, ...settings } = env
+    return { row: { id, spaceId, parentId: null }, settings: { thinking: null, ...settings } } as unknown as TaskDescription
   }
   const handlers: Record<string, (input: never) => unknown> = {
     'models/list': (input: { spaceId?: string }) => {
@@ -76,9 +78,9 @@ function fakeServer() {
       if (env) state.env.set(input.sessionId, { ...env, providerId: input.providerId, modelId: input.modelId })
       return { providerId: input.providerId, modelId: input.modelId }
     },
-    'session/environment': (input: { sessionId: string }) => {
-      calls.environment.push(input.sessionId)
-      return environmentOf(input.sessionId)
+    'task/describe': (input: { id: string }) => {
+      calls.describe.push(input.id)
+      return describe(input.id)
     },
   }
   const call = async (path: string, input: unknown): Promise<unknown> => {
@@ -91,9 +93,9 @@ function fakeServer() {
     commands: { setThinking: (input: unknown) => call('models/setThinking', input) },
   } as unknown as ContractClient<ModelsContract>
   const session = {
-    queries: { environment: (input: unknown) => call('session/environment', input) },
     commands: { setModel: (input: unknown) => call('session/setModel', input) },
   } as unknown as ContractClient<SessionContract>
+  const tasks = { queries: { describe: (input: unknown) => call('task/describe', input) } } as unknown as ContractClient<TaskContract>
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const path = String(url).replace(/^.*\/api\//, '')
     try {
@@ -103,7 +105,7 @@ function fakeServer() {
       return new Response(JSON.stringify({ error: { code: 'TEST', message: (error as Error).message } }), { status: 400 })
     }
   }
-  return { state, calls, models, session, fetch }
+  return { state, calls, models, session, tasks, fetch }
 }
 
 function fakeFeed() {
@@ -141,7 +143,7 @@ function fakeFeed() {
 }
 
 function backendOver(server: ReturnType<typeof fakeServer>, feed = fakeFeed()) {
-  const backend = new NextModelsBackend({ models: async () => server.models, session: async () => server.session, stream: () => feed.feed })
+  const backend = new NextModelsBackend({ models: async () => server.models, session: async () => server.session, stream: () => feed.feed, tasks: () => new NextSessionTasks(async () => server.tasks) })
   return { backend, feed }
 }
 
@@ -221,14 +223,14 @@ describe('NextModelsBackend', () => {
   it('切模型:session.setModel 带这条会话与那一对;对账 = 把环境再问一次', async () => {
     const server = fakeServer()
     const { backend } = backendOver(server)
-    await backend.environments.query.get('s1').ensure()
-    expect(backend.environments.query.get('s1').get().data?.modelId).toBe('fake-1')
+    await backend.tasks.query.get('s1').ensure()
+    expect(backend.tasks.query.get('s1').get().data?.settings?.modelId).toBe('fake-1')
 
     await backend.setSessionModel('s1', 'fake', 'fake-counted')
     expect(server.calls.setModel).toEqual([{ sessionId: 's1', providerId: 'fake', modelId: 'fake-counted' }])
     await backend.confirmSessionModel('s1')
-    expect(backend.environments.query.get('s1').get().data?.modelId).toBe('fake-counted')
-    expect(server.calls.environment).toEqual(['s1', 's1'])
+    expect(backend.tasks.query.get('s1').get().data?.settings?.modelId).toBe('fake-counted')
+    expect(server.calls.describe).toEqual(['s1', 's1'])
   })
 
   it('切档位:models.setThinking 写会话所在的空间、按模型记;乐观补丁当场上屏,成了换成后端答的那张卡', async () => {
@@ -266,26 +268,26 @@ describe('NextModelsBackend', () => {
     expect(server.calls.setThinking).toHaveLength(1)
   })
 
-  it('环境变了重读:信号 session.environment-changed 与记录 session/model-changed 都让有人在看的那一格后台补拉;别的会话不建格', async () => {
+  it('设置变了重读:信号 task.changed 与记录 session/model-changed 都让有人在看的那一格后台补拉;别的会话不建格', async () => {
     const server = fakeServer()
     const { backend, feed } = backendOver(server)
     await backend.start()
-    const env = backend.environments.query.get('s1')
+    const env = backend.tasks.query.get('s1')
     const off = env.subscribe(() => undefined)
     await env.ensure()
-    expect(env.get().data?.modelId).toBe('fake-1')
+    expect(env.get().data?.settings?.modelId).toBe('fake-1')
 
     server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-counted', spaceId: 's2' })
-    feed.signal('session.environment-changed', { sessionId: 's1' })
-    await waitFor(() => expect(env.get().data?.modelId).toBe('fake-counted'))
+    feed.signal('task.changed', { id: 's1' })
+    await waitFor(() => expect(env.get().data?.settings?.modelId).toBe('fake-counted'))
 
     server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-1', spaceId: 's2' })
     feed.record('s1', 'session/model-changed')
-    await waitFor(() => expect(env.get().data?.modelId).toBe('fake-1'))
+    await waitFor(() => expect(env.get().data?.settings?.modelId).toBe('fake-1'))
 
-    feed.signal('session.environment-changed', { sessionId: 'other' })
+    feed.signal('task.changed', { id: 'other' })
     feed.record('other', 'session/model-changed')
-    expect(backend.environments.query.keys()).toEqual(['s1'])
+    expect(backend.tasks.query.keys()).toEqual(['s1'])
     off()
     backend.reset()
   })

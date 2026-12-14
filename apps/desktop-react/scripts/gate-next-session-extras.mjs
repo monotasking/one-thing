@@ -4,7 +4,7 @@
  * 「这一轮给 AI 带了什么」(上下文明细)。三块各自的三张状态表在它们自己的文件头:输入框顶上后台命令那一条
  * `src/composer/strips/background.tsx`、`@` 抽屉的工具那一组 `src/references/kinds/tool.ts`、聊天右边那条抽屉
  * `src/content/session-context/SessionContextDrawer.tsx`;数据层是 `src/data/{background-commands,tool-catalog,session-context}.ts`
- * 与它们在 `src/data/next/` 里的新实现(契约 `background`、`session.tools` / `loadTools` / `environmentSources` / `budget`、
+ * 与它们在 `src/data/next/` 里的新实现(契约 `background`、`session.tools` / `loadTools` / `memorySources` / `budget`、
  * `extensions.list`、`agent.forSession`)。
  *
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(假服务商)。预建:工作目录里放一份 AGENTS.md(项目说明那一段)、

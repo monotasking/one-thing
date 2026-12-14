@@ -2,12 +2,12 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import { ContractError } from '@onething/contract/contract-define'
 import type { SessionContract } from '@onething/contract/session'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { TaskContract, TaskDescription } from '@onething/contract/task'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useNotifyStore } from '../../services/notify-store'
 import { fakeSettings, tick } from './__fixtures__/settings-fakes'
-import { NextEnvironments, type NextStreamFeed } from './environment-next'
+import { NextSessionTasks, type NextStreamFeed } from './session-task-next'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from './next-stream'
 import { NextPermissionMode, permissionModeOf, settleNewSessionPermission, useDraftPermissionMode } from './permission-mode-next'
 
@@ -18,22 +18,20 @@ afterEach(() => {
   useDraftPermissionMode.setState({ direct: null })
 })
 
+function describedAs({ yolo, parentId }: { yolo: boolean; parentId: string | null }): TaskDescription {
+  return { row: { parentId }, settings: { yolo } } as unknown as TaskDescription
+}
+
 function fakeSession() {
   const yolo = new Map<string, boolean>([['p', false], ['c', false]])
   const parents = new Map<string, string>([['t1', 'p'], ['t2', 'p']])
-  const calls = { environment: [] as string[], setYolo: [] as Array<{ sessionId: string; yolo: boolean }> }
+  const calls = { describe: [] as string[], setYolo: [] as Array<{ sessionId: string; yolo: boolean }> }
   const state = { fail: undefined as Error | undefined, hold: undefined as Promise<void> | undefined }
-  const environmentOf = (sessionId: string): SessionEnvironment => {
+  const describe = (sessionId: string): TaskDescription => {
     const parent = parents.get(sessionId) ?? null
-    return { sessionId, parentSessionId: parent, yolo: yolo.get(parent ?? sessionId) ?? false } as unknown as SessionEnvironment
+    return describedAs({ yolo: yolo.get(parent ?? sessionId) ?? false, parentId: parent })
   }
   const session = {
-    queries: {
-      environment: async (input: { sessionId: string }) => {
-        calls.environment.push(input.sessionId)
-        return environmentOf(input.sessionId)
-      },
-    },
     commands: {
       setYolo: async (input: { sessionId: string; yolo: boolean }) => {
         calls.setYolo.push(input)
@@ -45,7 +43,15 @@ function fakeSession() {
       },
     },
   } as unknown as ContractClient<SessionContract>
-  return { yolo, calls, state, session }
+  const tasks = {
+    queries: {
+      describe: async (input: { id: string }) => {
+        calls.describe.push(input.id)
+        return describe(input.id)
+      },
+    },
+  } as unknown as ContractClient<TaskContract>
+  return { yolo, calls, state, session, tasks }
 }
 
 function fakeFeed() {
@@ -83,14 +89,14 @@ function setup(defaultYolo = false) {
   const server = fakeSession()
   const store = fakeSettings({ permissions: { value: { defaultYolo, commandRules: {} } } })
   const feed = fakeFeed()
-  const environments = new NextEnvironments(async () => server.session)
+  const tasks = new NextSessionTasks(async () => server.tasks)
   const backend = new NextPermissionMode({
     session: async () => server.session,
     settings: async () => store.settings,
     stream: () => feed.feed,
-    environments: () => environments,
+    tasks: () => tasks,
   })
-  return { server, store, feed, environments, backend }
+  return { server, store, feed, tasks, backend }
 }
 
 describe('permissionModeOf(纯判据)', () => {
@@ -100,10 +106,10 @@ describe('permissionModeOf(纯判据)', () => {
     expect(permissionModeOf('', undefined, false, true)).toEqual({ direct: false, followsProject: false })
   })
 
-  it('有会话:读环境;环境没到 = 不知道;线程跟着项目', () => {
+  it('有会话:读它的设置;没读到 = 不知道;线程跟着项目', () => {
     expect(permissionModeOf('c', undefined, true, true)).toBeUndefined()
-    expect(permissionModeOf('c', { yolo: true, parentSessionId: null }, null, false)).toEqual({ direct: true, followsProject: false })
-    expect(permissionModeOf('t1', { yolo: false, parentSessionId: 'p' }, null, true)).toEqual({ direct: false, followsProject: true })
+    expect(permissionModeOf('c', describedAs({ yolo: true, parentId: null }), null, false)).toEqual({ direct: true, followsProject: false })
+    expect(permissionModeOf('t1', describedAs({ yolo: false, parentId: 'p' }), null, true)).toEqual({ direct: false, followsProject: true })
   })
 })
 
@@ -122,7 +128,7 @@ describe('NextPermissionMode', () => {
       await running
     })
     expect(server.calls.setYolo).toEqual([{ sessionId: 'c', yolo: true }])
-    await waitFor(() => expect(server.calls.environment.filter((id) => id === 'c').length).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(server.calls.describe.filter((id) => id === 'c').length).toBeGreaterThanOrEqual(2))
     expect(result.current?.direct).toBe(true)
   })
 
@@ -205,23 +211,23 @@ describe('NextPermissionMode', () => {
 })
 
 describe('settleNewSessionPermission(建会话那一下)', () => {
-  it('草稿态切过:兑现到新会话上,并把它的环境先问好', async () => {
-    const { server, environments } = setup()
+  it('草稿态切过:兑现到新会话上,并把它的设置先问好', async () => {
+    const { server, tasks } = setup()
     useDraftPermissionMode.setState({ direct: true })
-    await settleNewSessionPermission('c', { session: async () => server.session, environments: () => environments })
+    await settleNewSessionPermission('c', { session: async () => server.session, tasks: () => tasks })
     expect(server.calls.setYolo).toEqual([{ sessionId: 'c', yolo: true }])
-    expect(environments.query.get('c').get().data?.yolo).toBe(true)
+    expect(tasks.query.get('c').get().data?.settings?.yolo).toBe(true)
   })
 
-  it('没切过:不发 setYolo(后端照设置的缺省建),环境照样先问好;兑现不成只说一句、不抛', async () => {
-    const { server, environments } = setup()
-    await settleNewSessionPermission('c', { session: async () => server.session, environments: () => environments })
+  it('没切过:不发 setYolo(后端照设置的缺省建),设置照样先问好;兑现不成只说一句、不抛', async () => {
+    const { server, tasks } = setup()
+    await settleNewSessionPermission('c', { session: async () => server.session, tasks: () => tasks })
     expect(server.calls.setYolo).toEqual([])
-    expect(environments.query.get('c').get().data).toBeDefined()
+    expect(tasks.query.get('c').get().data).toBeDefined()
 
     useDraftPermissionMode.setState({ direct: true })
     server.state.fail = new Error('后端不认')
-    await expect(settleNewSessionPermission('c', { session: async () => server.session, environments: () => environments })).resolves.toBeUndefined()
+    await expect(settleNewSessionPermission('c', { session: async () => server.session, tasks: () => tasks })).resolves.toBeUndefined()
     await tick()
     expect(useNotifyStore.getState().items.at(-1)?.body).toBe('后端不认')
   })

@@ -36,7 +36,7 @@ const workdirInput = z.object({ workdir: z.string().min(1).optional() })
 export const skillsContract = defineContract('skills', 'skill(扩展 skills 的,格式以 Agent Skills 开放规范 agentskills.io 为准):用户层扫 ~/.agents/skills 与 ~/.claude/skills,项目层扫 <工作目录>/.agents/skills 与 <工作目录>/.claude/skills,每个目录下直接含 SKILL.md 的子目录是一只 skill。', {
   commands: {
     refresh: {
-      description: '重扫一遍:用户层、已经打开过的每个工作目录,加上入参里的 workdir;有变化的让会话环境重算。答 workdir 那一份清单,形状同 list',
+      description: '重扫一遍:用户层、已经打开过的每个工作目录,加上入参里的 workdir;有变化的让会话的内存重算。答 workdir 那一份清单,形状同 list',
       input: workdirInput,
       output: skillsListingSchema,
     },

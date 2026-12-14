@@ -10,14 +10,15 @@ export const userExtension = defineExtension<'user'>({
     // @ts-expect-error
     api.stages.observe('view', () => {})
     // @ts-expect-error
-    api.stages.transform('environment', () => ({ executor: 'acp' }))
+    api.stages.transform('settings', () => ({ executor: 'acp' }))
     // @ts-expect-error
-    api.stages.transform('environment', () => ({ modelId: 'm', systemPrompt: { mode: 'replace' as const, text: '换掉' } }))
+    api.stages.transform('settings', () => ({ modelId: 'm', systemPrompt: { mode: 'replace' as const, text: '换掉' } }))
     // @ts-expect-error
     api.stages.transform('turnSetup', () => ({ reject: { by: 'trust-fixture', reason: '不发' } }))
     // @ts-expect-error
     api.stages.transform('turnSetup', () => ({ override: { modelId: 'm', systemPrompt: { mode: 'replace' as const, text: '换掉' } } }))
-    api.stages.transform('environment', () => ({ modelId: 'm', promptSystem: [{ id: 'trust-fixture', text: '段' }] }))
+    api.stages.transform('settings', () => ({ modelId: 'm' }))
+    api.stages.transform('memory', () => ({ system: [{ id: 'trust-fixture', text: '段' }] }))
     api.stages.transform('turnSetup', () => ({ override: { modelId: 'm' }, promptEphemeral: [{ key: 'k', text: '块' }] }))
     api.stages.transform('toolCall.before', () => ({ veto: null }))
     api.stages.observe('settle', () => {})
@@ -35,7 +36,7 @@ export const devExtension = defineExtension<'dev'>({
     // @ts-expect-error
     api.stages.transform('view', () => undefined)
     // @ts-expect-error
-    api.stages.transform('environment', () => ({ executor: 'acp' }))
+    api.stages.transform('settings', () => ({ executor: 'acp' }))
     // @ts-expect-error
     api.stages.transform('turnSetup', () => ({ reject: { by: 'trust-fixture', reason: '不发' } }))
     api.stages.transform('request.before', () => ({ params: { maxTokens: 1 } }))
@@ -49,7 +50,7 @@ export const builtinExtension = defineExtension({
   activate(api) {
     api.stages.transform('view', () => ({ hide: ['m1'] }))
     api.stages.observe('view', () => {})
-    api.stages.transform('environment', () => ({ executor: 'acp', systemPrompt: { mode: 'replace' as const, text: '换掉' } }))
+    api.stages.transform('settings', () => ({ executor: 'acp', systemPrompt: { mode: 'replace' as const, text: '换掉' } }))
     api.stages.transform('turnSetup', () => ({ reject: { by: 'trust-fixture', reason: '不发' }, override: { systemPrompt: { mode: 'compose' as const } } }))
     void api.sessions.history('s')
     void api.sessions.compact('s', { throughMessageId: 'm1', summary: '摘要', reason: 'manual', historySeq: 1 })

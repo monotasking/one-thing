@@ -99,7 +99,7 @@ describe('skills 扩展', () => {
     await skillsApi().commands.refresh({ workdir: world.workdir })
     const session = await world.sessions.create({ workdir: world.workdir })
     const reminders = (requestIndex: number): string[] => world.fake.requests[requestIndex].messages.filter((m) => m.role === 'system').map((m) => (m.content[0] as { text: string }).text)
-    const catalogNames = (): string[] => [...session.environment().promptSystem.map((segment) => segment.text).join('\n').matchAll(/<name>(.+?)<\/name>/g)].map((match) => match[1])
+    const catalogNames = (): string[] => [...session.task().memory.system.map((segment) => segment.text).join('\n').matchAll(/<name>(.+?)<\/name>/g)].map((match) => match[1])
     await session.send({ text: '一' })
     await session.idle()
     expect(reminders(0)).toEqual([])
@@ -111,7 +111,7 @@ describe('skills 扩展', () => {
     await fs.rm(path.dirname(gone), { recursive: true })
     await waitFor(() => {
       const names = catalogNames()
-      return names.includes('fresh') && !names.includes('gone') && session.environment().promptSystem.some((segment) => segment.text.includes('Edited.'))
+      return names.includes('fresh') && !names.includes('gone') && session.task().memory.system.some((segment) => segment.text.includes('Edited.'))
     })
     await session.send({ text: '二' })
     await session.idle()

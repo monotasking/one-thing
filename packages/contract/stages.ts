@@ -2,7 +2,8 @@ import type { Attachment, Inline, Ref } from './shapes.js'
 import type { PermissionDecision, SessionChannel, SessionKind, ToolResult, Usage } from './session-records.js'
 
 export type Stage =
-  | 'environment'
+  | 'settings'
+  | 'memory'
   | 'turnSetup'
   | 'view'
   | 'request.before'
@@ -50,18 +51,50 @@ export interface BackgroundCommandFact {
   readonly signal: string | null
 }
 
-export interface SessionEnvironment {
-  readonly sessionId: string
+export interface TaskIdentity {
+  readonly id: string
+  readonly parentId: string | null
   readonly spaceId: string
   readonly kind: SessionKind
-  readonly workdir: string | null
-  readonly parentSessionId: string | null
   readonly ordinal: number | null
   readonly channel: SessionChannel | null
+}
+
+export interface TaskSettings {
+  readonly workdir: string | null
   readonly yolo: boolean
+  readonly providerId: string
+  readonly modelId: string
+  readonly thinking: ThinkingLevel | null
+  readonly executor: string
+  readonly systemPrompt: SystemPromptMode
+  readonly flags: Readonly<Record<string, boolean>>
+  readonly tools: readonly string[]
+}
+
+export interface TaskOpen {
   readonly background: readonly BackgroundCommandFact[]
+}
+
+export interface TaskMemory {
+  readonly system: readonly SystemSegment[]
+  readonly turn: readonly TurnBlock[]
+}
+
+export interface SessionTask {
+  readonly identity: TaskIdentity
+  readonly settings: TaskSettings
+  readonly open: TaskOpen
+  readonly memory: TaskMemory
   readonly ext: Readonly<Record<string, unknown>>
   readonly inputsHash: string
+}
+
+export interface SettingsStage {
+  readonly identity: TaskIdentity
+  readonly ext: Readonly<Record<string, unknown>>
+  readonly workdir: string | null
+  readonly yolo: boolean
   providerId: string
   modelId: string
   thinking: ThinkingLevel | null
@@ -69,8 +102,16 @@ export interface SessionEnvironment {
   systemPrompt: SystemPromptMode
   flags: Readonly<Record<string, boolean>>
   tools: readonly string[]
-  promptSystem: Appendable<SystemSegment>
-  promptTurn: Appendable<TurnBlock>
+}
+
+export interface MemoryStage {
+  readonly identity: TaskIdentity
+  readonly settings: TaskSettings
+  readonly pickedTools: readonly string[]
+  readonly open: TaskOpen
+  readonly ext: Readonly<Record<string, unknown>>
+  system: Appendable<SystemSegment>
+  turn: Appendable<TurnBlock>
 }
 
 export interface TurnOverride {
@@ -89,7 +130,7 @@ export interface TurnSetup {
   readonly sessionId: string
   readonly branchId: string
   readonly userMessage: { readonly id: string; readonly content: Inline; readonly source: string }
-  readonly environment: Readonly<SessionEnvironment>
+  readonly task: SessionTask
   readonly isFirstInSession: boolean
   override: TurnOverride
   askPolicy: AskPolicy
@@ -230,7 +271,8 @@ export interface Settle {
 }
 
 export interface StageData {
-  environment: SessionEnvironment
+  settings: SettingsStage
+  memory: MemoryStage
   turnSetup: TurnSetup
   view: View
   'request.before': RequestBefore
@@ -258,7 +300,8 @@ export interface StageSpec {
 }
 
 export const STAGES: Readonly<Record<Stage, StageSpec>> = {
-  environment: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
+  settings: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
+  memory: { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: true },
   turnSetup: { budgetMs: 2_000, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
   view: { budgetMs: Number.POSITIVE_INFINITY, onFail: 'fail', modes: ['transform', 'observe'], sync: false },
   'request.before': { budgetMs: 50, onFail: 'keep', modes: ['transform', 'observe'], sync: false },
@@ -275,7 +318,8 @@ export const STAGE_NAMES = Object.keys(STAGES) as readonly Stage[]
 export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends [never] ? never : S }[Stage]
 
 export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
-  environment: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'tools', 'promptSystem', 'promptTurn'],
+  settings: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'tools'],
+  memory: ['system', 'turn'],
   turnSetup: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
   view: ['hide', 'replace', 'compact'],
   'request.before': ['params'],
@@ -288,13 +332,13 @@ export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<Stage
 }
 
 export const APPENDABLE_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
-  environment: ['promptSystem', 'promptTurn'],
+  memory: ['system', 'turn'],
   turnSetup: ['promptEphemeral'],
   view: ['hide'],
 }
 
 export const RECORD_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
-  environment: ['flags'],
+  settings: ['flags'],
   view: ['replace'],
   'part.end': ['annotations'],
 }

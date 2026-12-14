@@ -1,13 +1,14 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import type { ExtensionsContract } from '@onething/contract/extensions'
 import type { SessionBudget, SessionContract } from '@onething/contract/session'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { TaskMemory } from '@onething/contract/stages'
+import type { TaskContract } from '@onething/contract/task'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { t } from '../../i18n'
 import type { ToolCatalog } from '../tool-catalog'
 import { fakeStreamFeed } from './__fixtures__/stream-fakes'
-import { NextEnvironments } from './environment-next'
+import { NextSessionTasks } from './session-task-next'
 import { NextSessionContext, sessionContextViewOf, type NextContextFacts } from './session-context-next'
 import { NextToolCatalog } from './tool-catalog-next'
 
@@ -25,9 +26,9 @@ const facts = (budget: SessionBudget | null): NextContextFacts => ({
   },
   budget,
   extensions: [
-    { id: 'agent', name: 'agent 定义', environment: { system: { agent: '对话规则' } } },
-    { id: 'project-instructions', name: '项目说明', environment: { system: { project: '项目说明' } } },
-    { id: 'workspace', name: '工作区', environment: { turn: { cwd: '当前目录', date: '日期' } } },
+    { id: 'agent', name: 'agent 定义', memory: { system: { agent: '对话规则' } } },
+    { id: 'project-instructions', name: '项目说明', memory: { system: { project: '项目说明' } } },
+    { id: 'workspace', name: '工作区', memory: { turn: { cwd: '当前目录', date: '日期' } } },
     { id: 'mcp', name: 'MCP 服务器' },
   ] as unknown as NextContextFacts['extensions'],
   rules: { name: 'coding', builtin: true },
@@ -57,7 +58,7 @@ const BUDGET: SessionBudget = {
   },
 }
 
-const ENVIRONMENT = { promptTurn: [{ key: 'cwd', text: '/repo(macOS,zsh)' }, { key: 'date', text: '2026-10-26' }, { key: 'skills', text: 'review' }] } as unknown as SessionEnvironment
+const MEMORY: TaskMemory = { system: [], turn: [{ key: 'cwd', text: '/repo(macOS,zsh)' }, { key: 'date', text: '2026-10-26' }, { key: 'skills', text: 'review' }] }
 
 const CATALOG: ToolCatalog = {
   loadable: true,
@@ -71,7 +72,7 @@ const CATALOG: ToolCatalog = {
 
 describe('sessionContextViewOf', () => {
   it('system 各段:名字是扩展清单声明的(核心的工具用法段叫「工具用法」),来自谁写扩展的名字(与扩展页同一句:字典优先、清单兜底)或「内置」,token 按预算同名那一段,原文照搬', () => {
-    const view = sessionContextViewOf(facts(BUDGET), ENVIRONMENT, CATALOG, t)
+    const view = sessionContextViewOf(facts(BUDGET), MEMORY, CATALOG, t)
     expect(view.system.map((row) => [row.name, row.source, row.tokens])).toEqual([
       ['对话规则', t('extension.agent.name'), 100],
       [t('sessionContext.toolUsage'), t('sessionContext.builtin'), 50],
@@ -83,7 +84,7 @@ describe('sessionContextViewOf', () => {
   })
 
   it('每轮块:原文在环境里;一块估多少 = 那一行的字数 × 最后那份现况的 token / 字;整节是全部现况之和;清单没声明的用 key、来源不认识的写扩展 id', () => {
-    const view = sessionContextViewOf(facts(BUDGET), ENVIRONMENT, CATALOG, t)
+    const view = sessionContextViewOf(facts(BUDGET), MEMORY, CATALOG, t)
     expect(view.turn.map((row) => [row.name, row.source, row.text])).toEqual([
       ['当前目录', t('extension.workspace.name'), '/repo(macOS,zsh)'],
       ['日期', t('extension.workspace.name'), '2026-10-26'],
@@ -94,17 +95,17 @@ describe('sessionContextViewOf', () => {
   })
 
   it('工具:工具面上的每一只按来源分组、内置在前,token 按预算同名那一只;不在面上的、集合不列', () => {
-    const view = sessionContextViewOf(facts(BUDGET), ENVIRONMENT, CATALOG, t)
+    const view = sessionContextViewOf(facts(BUDGET), MEMORY, CATALOG, t)
     expect(view.tools.map((group) => [group.source, group.tokens, group.tools.map((tool) => [tool.name, tool.description, tool.tokens])])).toEqual([
       [t('sessionContext.builtin'), 100, [['bash', '跑命令', 100]]],
       [t('extension.mcp.name'), 50, [['mcp__echo__a', '回显', 50]]],
     ])
     expect(view.toolsTokens).toBe(150)
-    expect(sessionContextViewOf(facts(BUDGET), ENVIRONMENT, undefined, t).tools.map((group) => group.tools.map((tool) => tool.name))).toEqual([['bash'], ['mcp__echo__a']])
+    expect(sessionContextViewOf(facts(BUDGET), MEMORY, undefined, t).tools.map((group) => group.tools.map((tool) => tool.name))).toEqual([['bash'], ['mcp__echo__a']])
   })
 
   it('对话历史:按角色两行加图片与文件一行,不可展开;整节含附件', () => {
-    const view = sessionContextViewOf(facts(BUDGET), ENVIRONMENT, CATALOG, t)
+    const view = sessionContextViewOf(facts(BUDGET), MEMORY, CATALOG, t)
     expect(view.history.map((row) => [row.name, row.tokens, row.text])).toEqual([
       [t('sessionContext.historyUser'), 300, null],
       [t('sessionContext.historyAssistant'), 200, null],
@@ -114,7 +115,7 @@ describe('sessionContextViewOf', () => {
   })
 
   it('还没发过请求:各块照列、没有数,对话历史是空的', () => {
-    const view = sessionContextViewOf(facts(null), ENVIRONMENT, CATALOG, t)
+    const view = sessionContextViewOf(facts(null), MEMORY, CATALOG, t)
     expect([view.measured, view.usedTokens, view.estimatedTokens, view.systemTokens, view.turnTokens, view.toolsTokens, view.historyTokens]).toEqual([false, null, null, null, null, null, null])
     expect(view.system.every((row) => row.tokens === null)).toBe(true)
     expect(view.turn.every((row) => row.tokens === null)).toBe(true)
@@ -135,7 +136,7 @@ describe('NextSessionContext', () => {
           if (preview.gate) await preview.gate
           return { text }
         },
-        environmentSources: async () => {
+        memorySources: async () => {
           calls.sources += 1
           return facts(null).sources
         },
@@ -143,20 +144,20 @@ describe('NextSessionContext', () => {
           calls.budget += 1
           return BUDGET
         },
-        environment: async () => ENVIRONMENT,
         tools: async () => ({ loadable: true, items: [] }),
       },
     } as unknown as ContractClient<SessionContract>
     const extensions = { queries: { list: async () => { calls.list += 1; return facts(null).extensions } } } as unknown as ContractClient<ExtensionsContract>
     const feed = fakeStreamFeed()
-    const environments = new NextEnvironments(async () => session)
+    const describe = async () => ({ settings: null, memory: MEMORY })
+    const tasks = new NextSessionTasks(async () => ({ queries: { describe } }) as unknown as ContractClient<TaskContract>)
     const catalog = new NextToolCatalog({ session: async () => session, stream: () => feed.feed })
     const backend = new NextSessionContext({
       session: async () => session,
       extensions: async () => extensions,
       agent: () => null,
       stream: () => feed.feed,
-      environments: () => environments,
+      tasks: () => tasks,
       toolCatalog: () => catalog,
     })
     const hook = renderHook(({ active }) => backend.context.useContext('s', active), { initialProps: { active: false } })
@@ -178,7 +179,7 @@ describe('NextSessionContext', () => {
     const { calls, feed, hook } = setup()
     hook.rerender({ active: true })
     await waitFor(() => expect(calls.sources).toBe(1))
-    act(() => feed.signal('session.environment-changed', { sessionId: 's' }))
+    act(() => feed.signal('task.changed', { id: 's' }))
     await waitFor(() => expect(calls.sources).toBe(2))
     act(() => feed.record('s', 'run/end'))
     await waitFor(() => expect(calls.sources).toBe(3))
@@ -203,7 +204,7 @@ describe('NextSessionContext', () => {
     let release = () => {}
     preview.text = '第二版'
     preview.gate = new Promise<void>((resolve) => { release = resolve })
-    act(() => feed.signal('session.environment-changed', { sessionId: 's' }))
+    act(() => feed.signal('task.changed', { id: 's' }))
     await waitFor(() => expect(calls.preview).toBe(2))
     expect(full.result.current).toEqual({ phase: 'ready', text: '第一版', error: undefined })
     act(() => release())
@@ -215,7 +216,7 @@ describe('NextSessionContext', () => {
     await waitFor(() => expect(calls.preview).toBe(4))
     act(() => feed.ready(false))
     await waitFor(() => expect(calls.preview).toBe(5))
-    act(() => feed.signal('session.environment-changed', { sessionId: 'other' }))
+    act(() => feed.signal('task.changed', { id: 'other' }))
     act(() => feed.record('other', 'tools/loaded'))
     expect(calls.preview).toBe(5)
   })

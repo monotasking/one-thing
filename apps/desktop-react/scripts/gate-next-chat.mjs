@@ -1022,7 +1022,7 @@ main().catch((error) => {
 /*
  * ⑬ **模型与读数**(S4-b 笔 8,正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §6 笔 8;输入框道追加的一段,
  * main 里只多一行调它 —— 上面那些段是聊天道的,这一段不碰它们)。新开一条聊天会话,在它上面:
- *  · 药丸写的是后端的缺省那一对(`fake-1`;会话卡片上没记模型,药丸读的是 `session.environment`);
+ *  · 药丸写的是后端的缺省那一对(`fake-1`;会话卡片上没记模型,药丸读的是 `task.describe`);
  *  · 开模型抽屉:假服务商那一组里列着 `fake-1` 与 `fake-counted`(`models.list`)→ 点 `fake-counted` → 抽屉收起、
  *    账本记 `session/model-changed`、环境里是它、药丸写它(这一型缺省不思考,药丸写「关」);
  *  · 再开抽屉,右栏阶梯点「高」→ 那个空间的 `models.list` 里这一型 `thinking.configured === 'high'`、环境的 `thinking`
@@ -1067,13 +1067,16 @@ async function stepModelsAndMeter({ page, record, readings }) {
       return rows.includes('fake-1') && rows.includes('fake-counted') ? rows : undefined
     }), 15_000, 20)
   }
-  const environment = () => nextCall(record, 'session', 'environment', { sessionId })
+  const settingsNow = async () => {
+    const { row, settings } = await nextCall(record, 'task', 'describe', { id: sessionId })
+    return { ...settings, spaceId: row.spaceId }
+  }
 
-  const before = await waitFor('药丸写的是后端的缺省那一对(读环境)', async () => {
+  const before = await waitFor('药丸写的是后端的缺省那一对(读会话的设置)', async () => {
     const shown = await pill()
     return shown?.name === 'fake-1' ? shown : undefined
   }, 15_000, 20)
-  const defaultEnv = await environment()
+  const defaultEnv = await settingsNow()
   check(defaultEnv.modelId === 'fake-1' && before.level === '', `药丸「${before.label}」= 环境里的缺省 ${defaultEnv.providerId}/${defaultEnv.modelId}(这一型不思考,不写档)`)
 
   const listed = await openDrawer()
@@ -1087,7 +1090,7 @@ async function stepModelsAndMeter({ page, record, readings }) {
   })
   check(picked, '点了抽屉里 fake-counted 那一行')
   const switched = await waitFor('换模型落账:环境里是 fake-counted,药丸跟着换、抽屉收起', async () => {
-    const env = await environment()
+    const env = await settingsNow()
     const shown = await pill()
     const drawerOpen = await page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="model-detail-card"]')))
     return env.modelId === 'fake-counted' && shown?.name === 'fake-counted' && !shown.busy && !drawerOpen ? { env, shown } : undefined
@@ -1113,7 +1116,7 @@ async function stepModelsAndMeter({ page, record, readings }) {
   const thought = await waitFor('档位落账:那个空间的目录里这一型配的是 high、环境的 thinking 是 high、药丸写「高」', async () => {
     const list = await nextCall(record, 'models', 'list', { spaceId: defaultEnv.spaceId })
     const card = list.models.find((m) => m.providerId === 'fake' && m.id === 'fake-counted')
-    const env = await environment()
+    const env = await settingsNow()
     const shown = await pill()
     const checked = await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="model-detail-card"] input[type="radio"]:checked')?.value ?? '')
     return card?.thinking.configured === 'high' && env.thinking === 'high' && SHOWN.thinkHigh.includes(shown?.level) && checked === 'high' ? { card, shown } : undefined

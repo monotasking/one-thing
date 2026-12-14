@@ -1,5 +1,7 @@
 # 环境、上下文更新、skills 与 MCP:信息怎么进请求、怎么更新(10-16)
 
+> **12-14 改名**(`task-model.md` 第 3 期):会话环境并进进程,不再单独存在。下文的 `SessionEnvironment` = `SessionTask`,`promptSystem` / `promptTurn` = 进程内存的 `system` / `turn`,`environment` 变换 = `settings` 与 `memory` 两个变换,`api.environment.invalidate()` = `api.sessions.invalidate()`,信号 `session.environment-changed` = `task.changed`。「环境块」这个说法不变,仍是每轮放在用户消息前的那条。
+
 状态:10-16 用户拍定进 S0-5(执行顺序在 `schedule.md`);① 独立 system 消息(10-17 两改,最终版见 `request-composition.md`:每轮一条小块放用户消息前、发过的留历史、`run/start` 记快照;项目说明进系统提示)、②a 内容源(`workspace`、`project-instructions` 两只内置扩展)与 `api.environment.invalidate()` 已落地;②b 预算、③ 其余原语(`tools` 格、`api.tools.register`)已落地;`tools_load` 三档等 S3-1。配套 `toolkit.md`(工具怎么执行)、`stages.md`(`environment` 相位)。
 
 ## 0. 今天的实现到哪了

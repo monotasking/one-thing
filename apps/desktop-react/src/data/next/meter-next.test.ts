@@ -9,7 +9,7 @@ import { settleBackendKind } from '../../platform/backend-kind'
 import { EMPTY_VIEW } from '../meter-backend'
 import { useMeterSource, useMeterView } from '../meter-source'
 import { useModelsSource } from '../models-source'
-import type { NextStreamFeed } from './environment-next'
+import type { NextStreamFeed } from './session-task-next'
 import { contextUsedOfBudget, costUsdOf, NextMeterBackend, nextMeterViewOf, withCostUpdate } from './meter-next'
 import { connectNext, resetNextConnection } from './next-connection'
 import { nextStream, type NextReadyListener, type NextRecordListener, type NextSignalListener } from './next-stream'
@@ -209,7 +209,7 @@ describe('meter-source 在新后端下', () => {
       tokenizer: null, thinking: { levels: ['off', 'low', 'medium', 'high'], default: 'off', configured: null }, inputs: { image: true, document: true }, source: 'builtin', estimated: [],
     }
     const answers: Record<string, unknown> = {
-      'session/environment': { sessionId: 's1', spaceId: 'default', providerId: 'fake', modelId: 'fake-counted', thinking: null },
+      'task/describe': { row: { id: 's1', spaceId: 'default', parentId: null }, settings: { providerId: 'fake', modelId: 'fake-counted', thinking: null } },
       'models/list': { providers: [{ id: 'fake', capabilities: { tools: true, reasoning: true, imageOutput: false } }], models: [card] },
       'session/budget': budgetOf(4_000, 3_000),
       'cost/session': cost(0.012),

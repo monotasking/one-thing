@@ -102,11 +102,11 @@ describe('NextToolCatalog', () => {
     hook.rerender({ sessionId: 's', active: true })
     await waitFor(() => expect(calls.tools).toBe(1))
     act(() => {
-      feed.signal('session.environment-changed', { sessionId: 'other' })
+      feed.signal('task.changed', { id: 'other' })
       feed.record('other', 'tools/loaded')
     })
     expect(calls.tools).toBe(1)
-    act(() => feed.signal('session.environment-changed', { sessionId: 's' }))
+    act(() => feed.signal('task.changed', { id: 's' }))
     await waitFor(() => expect(calls.tools).toBe(2))
     act(() => feed.record('s', 'tools/loaded', { names: ['mcp:echo'], by: 'model' }))
     await waitFor(() => expect(calls.tools).toBe(3))

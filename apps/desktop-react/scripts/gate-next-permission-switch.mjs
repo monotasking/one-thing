@@ -347,9 +347,9 @@ async function main() {
       seqOf('session/created') < yoloSeq && yoloSeq < seqOf('message/user') && yoloSeq < seqOf('run/start'),
       `建出来就是切过的那一档:账本里 session/created(${seqOf('session/created')})< session/yolo-changed yolo:true(${yoloSeq})< message/user(${seqOf('message/user')})、run/start(${seqOf('run/start')})`,
     )
-    const draftEnv = await nextCall(record, 'session', 'environment', { sessionId: created })
-    readings.draftSessionTools = draftEnv.tools.length
-    check(draftEnv.yolo === true && draftEnv.workdir === null, `新会话(聊天,没有工作目录)的环境 yolo 为真(工具面 ${draftEnv.tools.length} 只)`)
+    const { settings: draftSettings } = await nextCall(record, 'task', 'describe', { id: created })
+    readings.draftSessionTools = draftSettings.tools.length
+    check(draftSettings.yolo === true && draftSettings.workdir === null, `新会话(聊天,没有工作目录)的设置 yolo 为真(工具面 ${draftSettings.tools.length} 只)`)
     const draftReply = draftFold.messages.filter((m) => m.role === 'assistant')[0]
     check(draftReply?.status === 'completed' && draftFrames.cards === 0, '第一句照常答完,整轮零张卡')
     check(
@@ -485,11 +485,11 @@ async function main() {
     check(projectClick?.after === 'direct', '在项目主聊天的药丸上切成「直接动手」')
     // 线程那颗是乐观地跟着翻的(同一下点击里就翻了),后端那一头另等它落账。
     await waitFor('线程那颗跟着变', async () => (await readPills(page)).drawer?.mode === 'direct', 10_000, 10)
-    await waitFor('后端项目账本记了 {yolo: true}、线程的环境跟着项目', async () => {
-      const env = await nextCall(record, 'session', 'environment', { sessionId: thread })
-      return env.yolo === true && yoloChanges(await ledgerOf(record, project)).join() === 'true'
+    await waitFor('后端项目账本记了 {yolo: true}、线程的设置跟着项目', async () => {
+      const { settings } = await nextCall(record, 'task', 'describe', { id: thread })
+      return settings.yolo === true && yoloChanges(await ledgerOf(record, project)).join() === 'true'
     }, 10_000, 30)
-    check(!yoloChanges(await ledgerOf(record, thread)).length, '线程那颗跟着变成「直接动手」;后端线程的环境 yolo 为真,记录只记在项目上')
+    check(!yoloChanges(await ledgerOf(record, thread)).length, '线程那颗跟着变成「直接动手」;后端线程的设置 yolo 为真,记录只记在项目上')
     await shot(page, '07-project-direct-thread-follows')
     const axe = await new AxeBuilder({ page })
       .setLegacyMode(true)

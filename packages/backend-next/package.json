@@ -24,6 +24,7 @@
     "./signal": "./signal/signal.ts",
     "./space": "./space/space.ts",
     "./storage": "./storage/storage.ts",
+    "./task": "./task/task.ts",
     "./toolkit": "./toolkit/toolkit.ts"
   },
   "dependencies": {

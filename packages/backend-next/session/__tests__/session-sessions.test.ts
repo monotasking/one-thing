@@ -107,7 +107,7 @@ describe('建会话的种类', () => {
       ['readLedger', () => world.sessions.readLedger('ghost')],
       ['appendRecord', () => world.sessions.appendRecord('ghost', { type: 'ext/x/y', data: {} })],
       ['fold', () => world.sessions.fold('ghost')],
-      ['environment', () => world.sessions.environment('ghost')],
+      ['environment', () => world.sessions.task('ghost')],
       ['rename', () => world.sessions.rename('ghost', '名字', 'user')],
       ['send', () => world.sessions.send('ghost', { text: '在吗' })],
       ['status', () => world.sessions.status('ghost')],
@@ -201,7 +201,7 @@ describe('项目与线程', () => {
   it('project 带 workdir 建得成:折账与卡片 kind 是 project,没有父也没有序号;不给 kind 带父就推成 coding', async () => {
     const project = await world.sessions.create({ kind: 'project', title: '登录重构', workdir: world.workdir })
     expect(project.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
-    expect(project.environment()).toMatchObject({ kind: 'project', workdir: world.workdir, parentSessionId: null, ordinal: null })
+    expect(project.task()).toMatchObject({ identity: { kind: 'project', parentId: null, ordinal: null }, settings: { workdir: world.workdir } })
     const thread = await world.sessions.create({ parentSessionId: project.id })
     expect(thread.fold().meta).toMatchObject({ kind: 'coding', workdir: world.workdir, parentSessionId: project.id, ordinal: 1 })
     const cards = (await listCards()).items
@@ -264,7 +264,7 @@ describe('项目与线程', () => {
     expect(page.items.map((card) => [card.title, card.ordinal, card.parentSessionId])).toEqual([['T1', 1, project.id], ['T2 改过', 2, project.id]])
     expect(page.nextCursor).toBeNull()
     expect((await listCards({ parent: t1.id })).items).toEqual([])
-    expect(t1.environment()).toMatchObject({ kind: 'coding', workdir: world.workdir, parentSessionId: project.id, ordinal: 1 })
+    expect(t1.task()).toMatchObject({ identity: { kind: 'coding', parentId: project.id, ordinal: 1 }, settings: { workdir: world.workdir } })
   })
 
   it('主 Run 不等线程,中止互不影响:项目挂着时线程跑完一轮;中止项目,线程的收场仍是 completed;反过来也一样', async () => {
@@ -300,8 +300,8 @@ describe('渠道会话', () => {
     expect(created?.data).toEqual({ kind: 'chat', spaceId: 'default', title: 'IM · 小王', channel: { id: 'im', peer } })
     expect(im.fold().meta.channel).toEqual({ id: 'im', peer })
     expect(plain.fold().meta.channel).toBeUndefined()
-    expect(im.environment().channel).toEqual({ id: 'im', peer })
-    expect(plain.environment().channel).toBeNull()
+    expect(im.task().identity.channel).toEqual({ id: 'im', peer })
+    expect(plain.task().identity.channel).toBeNull()
     const cards = await world.sessions.cards()
     expect(cards.find((card) => card.id === im.id)?.channel).toEqual({ id: 'im', peer })
     expect(cards.find((card) => card.id === plain.id)?.channel).toBeNull()

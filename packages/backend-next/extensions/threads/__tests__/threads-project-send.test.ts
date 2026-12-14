@@ -99,7 +99,7 @@ describe('project_send:把这一轮用户的原话转进项目主聊天', () => 
   it('不转给自己:工具面上有 project_send 的项目会话(这里没装 agent 扩展,缺省面是全部常驻工具)写自己的标题,答没有这个项目,自己的账本里不多一条用户消息', async () => {
     const w = world = await buildWorld({ extensions: [threadsExtension] })
     const self = await w.sessions.create({ kind: 'project', workdir: w.workdir, title: '自己' })
-    expect(self.environment().tools).toContain('project_send')
+    expect(self.task().settings.tools).toContain('project_send')
     await self.send({ text: sendCall({ project: '自己' }) })
     await self.idle()
     expect(toolResults(await self.records())).toEqual([{ ok: false, text: '工具执行失败:没有叫 自己 的项目;现有的项目:(还没有)' }])

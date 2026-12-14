@@ -78,6 +78,14 @@ export class JobRunner {
     }
   }
 
+  exists(jobId: string): boolean {
+    return this.index.get(jobId) !== null
+  }
+
+  unfinished(): readonly string[] {
+    return this.index.list().filter((row) => !isEndedStatus(row.status)).map((row) => row.id)
+  }
+
   async get(jobId: string, limit?: number): Promise<JobDetail> {
     await this.commands.requireJob(jobId)
     const records = await this.ledgers.read(jobId)

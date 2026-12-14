@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { appendable, type SessionEnvironment, type ToolCallBefore, type TurnBlock } from '@onething/contract/stages'
+import { appendable, type MemoryStage, type SessionTask, type SettingsStage, type TaskIdentity, type ToolCallBefore, type TurnBlock } from '@onething/contract/stages'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransformError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
 
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
-const environment = (): SessionEnvironment => ({
-  sessionId: 's', spaceId: 'default', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
-  systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
+const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
+const settings = (): SettingsStage => ({
+  identity, ext: {}, workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [],
 })
+const memory = (): MemoryStage => ({ identity, settings: settings(), pickedTools: [], open: { background: [] }, ext: {}, system: appendable(), turn: appendable() })
+const task = (): SessionTask => ({ identity, settings: settings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: { cmd: 'rm -rf /' }, veto: null })
 
 function host(definitions: ExtensionDefinition[], clock = createManualClock()) {
@@ -90,15 +92,15 @@ describe('ExtensionHost 装载与激活', () => {
   it('有变换的相位也能观察:观察者在全部变换之后收到最终数据', async () => {
     const seen: string[] = []
     const h = host([
-      ext('changer', (api) => { api.stages.transform('environment', () => ({ modelId: 'changed' })) }),
+      ext('changer', (api) => { api.stages.transform('settings', () => ({ modelId: 'changed' })) }),
       ext('watcher', (api) => {
-        api.stages.observe('environment', (env) => { seen.push(`env:${env.modelId}`) })
+        api.stages.observe('settings', (env) => { seen.push(`env:${env.modelId}`) })
         api.stages.observe('request.before', (r) => { seen.push(`before:${r.modelId}:${r.params.maxTokens ?? '-'}`) })
       }),
       ext('clamper', (api) => { api.stages.transform('request.before', () => ({ params: { maxTokens: 7 } })) }),
     ])
     await h.activateAll()
-    h.transformSync('environment', environment(), ctx())
+    h.transformSync('settings', settings(), ctx())
     await h.transform('request.before', { runId: 'r', index: 0, providerId: 'p', modelId: 'm', system: '', messages: [], tools: [], params: {} }, ctx())
     await h.settled()
     expect(seen).toEqual(['env:changed', 'before:m:7'])
@@ -114,26 +116,26 @@ describe('ExtensionHost.transform', () => {
   it('按阶段顺序合并补丁;追加拼接;改了什么记进 recordStageChange', async () => {
     const changes: unknown[] = []
     const h = host([
-      ext('later', (api) => { api.stages.transform('environment', () => ({ promptSystem: [{ id: 'later', text: '' }] })) }),
-      ext('first', (api) => { api.stages.transform('environment', () => ({ promptSystem: [{ id: 'first', text: '' }], modelId: 'x' })) }, { stages: { environment: { before: ['later'] } } }),
+      ext('later', (api) => { api.stages.transform('memory', () => ({ system: [{ id: 'later', text: '' }] })) }),
+      ext('first', (api) => { api.stages.transform('memory', () => ({ system: [{ id: 'first', text: '' }], turn: [{ key: 'x', text: '' }] })) }, { stages: { memory: { before: ['later'] } } }),
     ])
     await h.activateAll()
-    const out = await h.transform('environment', environment(), { ...ctx(), recordStageChange: (c) => changes.push(c) })
-    expect(out.promptSystem.map((s) => s.id)).toEqual(['first', 'later'])
-    expect(out.modelId).toBe('x')
+    const out = await h.transform('memory', memory(), { ...ctx(), recordStageChange: (c) => changes.push(c) })
+    expect(out.system.map((s) => s.id)).toEqual(['first', 'later'])
+    expect(out.turn.map((b) => b.key)).toEqual(['x'])
     expect(changes).toEqual([
-      { stage: 'environment', by: 'first', fields: ['promptSystem', 'modelId'] },
-      { stage: 'environment', by: 'later', fields: ['promptSystem'] },
+      { stage: 'memory', by: 'first', fields: ['system', 'turn'] },
+      { stage: 'memory', by: 'later', fields: ['system'] },
     ])
   })
 
   it('两只扩展写同一个标量:整次分发抛 ExtensionConflictError', async () => {
     const h = host([
-      ext('a', (api) => { api.stages.transform('environment', () => ({ modelId: 'a' })) }),
-      ext('b', (api) => { api.stages.transform('environment', () => ({ modelId: 'b' })) }),
+      ext('a', (api) => { api.stages.transform('settings', () => ({ modelId: 'a' })) }),
+      ext('b', (api) => { api.stages.transform('settings', () => ({ modelId: 'b' })) }),
     ])
     await h.activateAll()
-    await expect(h.transform('environment', environment(), ctx())).rejects.toThrow(ExtensionConflictError)
+    await expect(h.transform('settings', settings(), ctx())).rejects.toThrow(ExtensionConflictError)
   })
 
   it('一只扩展抛错或超时:保持上一只的值,别的扩展照常', async () => {
@@ -144,7 +146,7 @@ describe('ExtensionHost.transform', () => {
       ext('fine', (api) => { api.stages.transform('turnSetup', () => ({ askPolicy: { wait: 1, unanswered: 'reject' as const } })) }),
     ], clock)
     await h.activateAll()
-    const setup = { runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() }
+    const setup = { runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, task: task(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() }
     const pending = h.transform('turnSetup', setup, ctx())
     await new Promise((resolve) => setImmediate(resolve))
     clock.advance(2_001)
@@ -168,10 +170,10 @@ describe('ExtensionHost.transform', () => {
   })
 
   it('补丁里有类型上没开放的字段:这只扩展的补丁整只作废,不抛', async () => {
-    const h = host([ext('hack', (api) => { api.stages.transform('environment', () => ({ sessionId: 'x', modelId: 'y' }) as never) })])
+    const h = host([ext('hack', (api) => { api.stages.transform('settings', () => ({ workdir: 'x', modelId: 'y' }) as never) })])
     await h.activateAll()
-    const out = await h.transform('environment', environment(), ctx())
-    expect(out.sessionId).toBe('s')
+    const out = await h.transform('settings', settings(), ctx())
+    expect(out.workdir).toBeNull()
     expect(out.modelId).toBe('m')
   })
 })
@@ -180,12 +182,12 @@ describe('ExtensionHost.transformSync', () => {
   it('同步变换生效;返回 Promise 的不算;超预算的不算', async () => {
     const clock = createManualClock()
     const h = host([
-      ext('sync', (api) => { api.stages.transform('environment', () => ({ flags: { sync: true } })) }),
-      ext('async', (api) => { api.stages.transform('environment', () => Promise.resolve({ flags: { async: true } })) }),
-      ext('slow', (api) => { api.stages.transform('environment', () => { clock.advance(51); return { flags: { slow: true } } }) }),
+      ext('sync', (api) => { api.stages.transform('settings', () => ({ flags: { sync: true } })) }),
+      ext('async', (api) => { api.stages.transform('settings', () => Promise.resolve({ flags: { async: true } })) }),
+      ext('slow', (api) => { api.stages.transform('settings', () => { clock.advance(51); return { flags: { slow: true } } }) }),
     ], clock)
     await h.activateAll()
-    const out = h.transformSync('environment', environment(), ctx())
+    const out = h.transformSync('settings', settings(), ctx())
     expect(out.flags).toEqual({ sync: true })
   })
 })
@@ -208,7 +210,7 @@ describe('ExtensionHost.observe', () => {
 })
 
 describe('ExtensionHost 计时', () => {
-  const turnSetup = () => ({ runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() })
+  const turnSetup = () => ({ runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, task: task(), isFirstInSession: true, override: {}, askPolicy: { wait: 'forever' as const, unanswered: 'ask-again' as const }, reject: null, promptEphemeral: appendable<TurnBlock>() })
   const settle = (runId: string) => ({ runId, outcome: 'completed' as const, lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 })
 
   function timedHost(definitions: ExtensionDefinition[], clock: ManualClock) {
@@ -240,14 +242,14 @@ describe('ExtensionHost 计时', () => {
     expect(slow()).toEqual([{ ext: 'heavy', surface: 'transform:turnSetup', ms: 1_500, budgetMs: 2_000, waitMs: null, sessionId: 's', runId: 'r' }])
   })
 
-  it('environment 的同步变换也计时:到 25ms 记慢,超 50ms 只记超预算', async () => {
+  it('settings 的同步变换也计时:到 25ms 记慢,超 50ms 只记超预算', async () => {
     const clock = createManualClock()
     const { h, slow } = timedHost([
-      ext('warm', (api) => { api.stages.transform('environment', () => { clock.advance(30); return undefined }) }),
-      ext('hot', (api) => { api.stages.transform('environment', () => { clock.advance(51); return undefined }) }),
+      ext('warm', (api) => { api.stages.transform('settings', () => { clock.advance(30); return undefined }) }),
+      ext('hot', (api) => { api.stages.transform('settings', () => { clock.advance(51); return undefined }) }),
     ], clock)
     await h.activateAll()
-    h.transformSync('environment', environment(), ctx())
+    h.transformSync('settings', settings(), ctx())
     expect(h.timingRows().map(({ id, totalMs, overBudget }) => ({ id, totalMs, overBudget }))).toEqual([
       { id: 'hot', totalMs: 51, overBudget: 1 },
       { id: 'warm', totalMs: 30, overBudget: 0 },

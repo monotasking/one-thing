@@ -5,13 +5,13 @@ import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRout
 import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, defaultTextsRoot, extensionRoutes, loadTexts, nodeFileAccess, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
-import { JobRunner, jobRoutes } from '@onething/backend-next/job'
+import { JobRunner, jobRoutes, workflowProgram } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
 import { Picker } from '@onething/backend-next/pick'
-import { BackgroundCommands, Processes, backgroundRoutes } from '@onething/backend-next/process'
+import { BackgroundCommands, Processes, backgroundRoutes, commandProgram } from '@onething/backend-next/process'
 import { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelCalls, ModelThinking, ProviderRegistry, modelsRoutes, type ModelSettings } from '@onething/backend-next/provider-call'
-import { ExecutorRegistry, SESSION_TEXT_FILES, Sessions, localExecutor, sessionRoutes } from '@onething/backend-next/session'
+import { ExecutorRegistry, SESSION_TEXT_FILES, Sessions, localExecutor, sessionProgram, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
 import { settingsContract } from '@onething/contract/settings'
 import { modelsContract } from '@onething/contract/models'
@@ -19,12 +19,14 @@ import { inboxContract } from '@onething/contract/inbox'
 import { jobContract } from '@onething/contract/job'
 import { credentialsContract } from '@onething/contract/credentials'
 import { extensionsContract } from '@onething/contract/extensions'
+import { taskContract } from '@onething/contract/task'
 import { backgroundContract } from '@onething/contract/background'
 import { spacesContract } from '@onething/contract/spaces'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
 import { Spaces, spaceRoutes } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
+import { TaskTable, taskRoutes } from '@onething/backend-next/task'
 import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
@@ -63,6 +65,7 @@ export class Backend {
     readonly balances: CredentialsBalance,
     readonly processes: Processes,
     readonly background: BackgroundCommands,
+    readonly tasks: TaskTable,
     readonly http: HttpServer,
     readonly clock: Clock,
     readonly log: Logger,
@@ -154,10 +157,14 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   const inbox = await Inbox.open(storage, { clock, log: log.child('inbox') })
   const jobs = await JobRunner.open({ storage, sessions, spaces, inbox, models, defaults: options.defaults, clock, log: log.child('job') })
   spaces.registerContent({ name: 'jobs', remove: (spaceId) => jobs.deleteSpace(spaceId) })
+  const tasks = new TaskTable()
+  tasks.register(sessionProgram(sessions))
+  tasks.register(commandProgram(background, (sessionId) => sessions.spaceOf(sessionId)))
+  tasks.register(workflowProgram(jobs))
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
   host.bindCollections({
-    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, environment: sessions, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions,
+    spaces: extensionScopes, providers, providerHooks, credentials, balances, logins, http, storage, settings, tools: toolkit, models, signals, sessions, processes, inbox, pick: picker, permissions,
     jobs: {
       start: (workflow, input, startOptions) => jobs.commands.start(workflow, input, startOptions),
       get: async (jobId) => (await jobs.get(jobId)).job,
@@ -165,7 +172,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     },
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, spaces, sessions, inbox, jobs, settings, credentials, logins, balances, processes, background, http, clock, log, startedAt)
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, spaces, sessions, inbox, jobs, settings, credentials, logins, balances, processes, background, tasks, http, clock, log, startedAt)
   backend.own(sessions.onAppended(({ sessionId, record }) => {
     if (record.type === 'session/deleted') void background.forgetSession(sessionId).then(() => outputs.removeSession(sessionId))
   }))
@@ -192,6 +199,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(credentialsRoutes(credentials, logins, balances, spaces), [credentialsContract])
   http.mount(extensionRoutes(host), [extensionsContract])
   http.mount(backgroundRoutes(background), [backgroundContract])
+  http.mount(taskRoutes(tasks), [taskContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
   await sessions.recoverRelays()

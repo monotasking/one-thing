@@ -11,7 +11,7 @@ import type {
 import { currentSpaceId, subscribeCurrentSpace } from '../../workspace/current'
 import { messageOf } from '../kernel'
 import type { CredentialsPort } from '../credentials-port'
-import type { NextStreamFeed } from './environment-next'
+import type { NextStreamFeed } from './session-task-next'
 import { nextApi, whenNextConnected } from './next-connection'
 import { nextStream } from './next-stream'
 

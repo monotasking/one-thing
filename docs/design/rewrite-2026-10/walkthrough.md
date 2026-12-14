@@ -126,7 +126,7 @@ async send(input: SendInput): Promise<SendResult> {
 }
 ```
 
-读法:`??` 是「左边没有就用右边」。先把用户消息落账。如果这个会话正有一轮在跑,就只是记一笔「有人插话」然后返回,那条消息会被下一次请求自然带上(见 3.3)。否则取**会话环境**(`this.environment()`,输入没变就是缓存的那份),铸一个 `runId`,造 `baseSetup`,交给 `setupTurn` 跑 `turnSetup` 阶段(扩展在这里改问答策略、拒发等),然后 `run/start` 落账。`reject` 不为空就记 `run/rejected` 并抛错,调用方(将来是 CLI)当场拿到。否则造一个 `Run`,`run.start()` 不等它跑完就返回。`.finally(…)` 是「不管成败,跑完把活动轮清掉」。
+读法:`??` 是「左边没有就用右边」。先把用户消息落账。如果这个会话正有一轮在跑,就只是记一笔「有人插话」然后返回,那条消息会被下一次请求自然带上(见 3.3)。否则取**会话进程身上的设置与内存**(`this.task()`,输入没变就是缓存的那份),铸一个 `runId`,造 `baseSetup`,交给 `setupTurn` 跑 `turnSetup` 阶段(扩展在这里改问答策略、拒发等),然后 `run/start` 落账。`reject` 不为空就记 `run/rejected` 并抛错,调用方(将来是 CLI)当场拿到。否则造一个 `Run`,`run.start()` 不等它跑完就返回。`.finally(…)` 是「不管成败,跑完把活动轮清掉」。
 
 ### 3.2 `Run.execute`(`session/session-run.ts`)
 
@@ -179,7 +179,7 @@ export const localExecutor: RunExecutor = {
 
 `history()` 三步(`modelHistoryOf` 是纯函数):只留当前分支上的消息;有压缩记录就把被压掉的那段换成一条摘要;每轮用户消息前插那轮的环境块(来自 `run/start` 快照)。**一条折账消息就是一条模型消息**:助手消息带它全部的段(文字、思考(带签名的连签名一起,没签名的只有文字;回不回放、回放哪一格由各家协议的编码器定)、工具调用、紧跟的工具结果),不拆;还没有任何段的助手消息不出现。然后交 `view` 相位让扩展 `hide` / `replace`。拆成 assistant / tool 交替(OpenAI)或 content block(Anthropic)是各家协议类编码器的事,`view-v1` 与 `encode-v1` 两道金样把「账本 → 视图 → 请求体」钉死(10-17,request-composition.md §5)。
 
-`compose(history)` 拼 system(环境里各扩展推的段落按 `order` 排好拼起来,或者本轮覆盖的整份替换),再挂**环境块**:环境里全部 `promptTurn` 块加本轮 `promptEphemeral`,渲染成一条独立的 `system` 角色消息(正文 `<system-reminder>` 包着一行一个 `key: 文本`),放在本轮用户消息之前;每次请求都是当前全量,历史里不留旧的,不记账、不差分、不回放(U26)。(以下旧文标 `(removed)`)插在这轮用户消息之后;没有变化就没有这条消息。重建历史时每条 `context/update` 在原位置用同一个渲染函数重现,字节与当时相同。协议类决定线上角色:OpenAI 一族原样 `system`,Anthropic 发成紧挨的 `user`。只属于这一轮的块(`promptEphemeral`)并进第 0 次请求的那条消息,不记账、不回放。说明在 `environment.md`。
+`compose(history)` 拼 system(进程内存里各扩展推的 `system` 段落按 `order` 排好拼起来,或者本轮覆盖的整份替换),再挂**环境块**:进程内存里全部 `turn` 块加本轮 `promptEphemeral`,渲染成一条独立的 `system` 角色消息(正文 `<system-reminder>` 包着一行一个 `key: 文本`),放在本轮用户消息之前;每次请求都是当前全量,历史里不留旧的,不记账、不差分、不回放(U26)。(以下旧文标 `(removed)`)插在这轮用户消息之后;没有变化就没有这条消息。重建历史时每条 `context/update` 在原位置用同一个渲染函数重现,字节与当时相同。协议类决定线上角色:OpenAI 一族原样 `system`,Anthropic 发成紧挨的 `user`。只属于这一轮的块(`promptEphemeral`)并进第 0 次请求的那条消息,不记账、不回放。说明在 `environment.md`。
 
 ### 3.5 调一次模型(`provider-call/provider-call-stream.ts`)
 
@@ -259,14 +259,16 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 }
 ```
 
-按清单声明的顺序挨个调扩展的函数,每只有预算(`withBudget` 到点就 `abort`),抛错或超时就「保持上一只的值」继续;只有 `toolCall.before` 例外,失败等于否决。扩展返回的补丁经 `applyPatch` 合进数据:只许改类型上开放的字段,标量字段一次分发只许一只扩展写,追加字段拼接,记录字段按键合并。`Object.freeze` 让扩展改不了传进去的对象。七个阶段各能改什么、谁发、预算多少,在 `stages.md`。
+按清单声明的顺序挨个调扩展的函数,每只有预算(`withBudget` 到点就 `abort`),抛错或超时就「保持上一只的值」继续;只有 `toolCall.before` 例外,失败等于否决。扩展返回的补丁经 `applyPatch` 合进数据:只许改类型上开放的字段,标量字段一次分发只许一只扩展写,追加字段拼接,记录字段按键合并。`Object.freeze` 让扩展改不了传进去的对象。八个阶段各能改什么、谁发、预算多少,在 `stages.md`。
 
-**会话环境**(`session/session-environment.ts`)是第七个阶段:工作目录、服务商、模型、执行体、system 段、turn 块,由账本元数据、ext 节点、设置缺省算出,输入不变不重算;扩展的变换跑完之后,用户在账本里选的服务商与模型会再盖回去。界面显示的环境与下一次 TurnSetup 读的是同一个对象。
+**会话进程**(`session/session-task.ts`)身上有四部分:身份、设置(工作目录、服务商、模型、执行体、工具……)、打开表(后台命令)、内存(system 段、turn 块),由账本元数据、ext 节点、设置缺省算出,输入不变不重算。扩展分两步改它:先 `settings`(定用哪个模型、挑哪些工具),再 `memory`(照定好的设置推段落与环境块)。扩展跑完之后,用户在账本里选的服务商与模型会再盖回去。界面经 `task.describe` 看到的与下一次 TurnSetup 读的是同一个对象。
+
+**进程表**(`task/`)答「现在有哪些活、各在干什么」:会话、后台命令、workflow 各登记一个 `TaskProgram`,问的时候现算,不存盘。CLI `onething-next task list` 列全,`task describe id=<id>` 看一个。
 
 ## 5. 怎么验证、怎么读测试
 
 - `bun run next:backend --store <dir>` 起一台后端;`bun run next:cli backend start --store <dir>` 后台拉起一台并等它就绪;`bun run next:cli chat "你好" --store <dir>` 聊一句(缺省服务商走环境变量 `ONETHING_NEXT_PROVIDER` / `ONETHING_NEXT_MODEL`,`fake` / `fake-1` 是回显)。
-- `bun run typecheck:next`:类型检查。`bun run next:gate`:七道结构门加地图检查,每道门红了会打出规矩与修法。`bun run test:next`:全部单测。`bun run next:drill`:在临时 worktree 里加一只空扩展证明只动目录与名册。`bun run next:ledger-smoke`:两万条记录、硬杀、重开。
+- `bun run typecheck:next`:类型检查。`bun run next:gate`:十道结构门加地图检查,每道门红了会打出规矩与修法。`bun run test:next`:全部单测。`bun run next:drill`:在临时 worktree 里加一只空扩展证明只动目录与名册。`bun run next:ledger-smoke`:两万条记录、硬杀、重开。
 - 端到端测试在 `session/__tests__/session-run.test.ts`。它先用 `session-world.ts` 的 `buildWorld()` 搭一个完整的小世界(临时 store、手动时钟、宿主、假服务商、工具、权限桌、`Sessions`),然后给假服务商写**脚本**:第一次回什么块、要调哪个工具,第二次回什么。读一条测试就是读一遍「用户发了什么 → 账本里出现了哪几行 → 折出来的消息长什么样」。`waitFor` 是等条件成立;`world.clock.advance(30_001)` 是把手动时钟拨快 30 秒,让「审查扩展超时」真的发生而不用真等。
 - 契约的金样在 `packages/contract/__fixtures__/ledger-v1/`:手写的账本与期望折法,一种记录类型改了折法,diff 里一眼看见。
 
@@ -280,7 +282,8 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 | 会话 `Session` / `Sessions` | 一个会话的命令面 / 打开着的会话们 | `session/session-commands.ts`、`session-sessions.ts` |
 | 送话 `SessionDelivery` / 抄送 `SessionRelays` | 一句话进会话时并进、排队还是先放着 / 这个会话的回复、授权请求、文件抄给谁 | `session/session-delivery.ts`、`session/session-relays.ts` |
 | 一轮 `Run` / 执行体 `RunExecutor` / `local` | 一条用户消息引起的全部 / 替 Run 跑的那段代码 / 缺省的那只 | `session/session-run.ts`、`session-local-loop.ts` |
-| 环境 `SessionEnvironment` | 会话级的上下文(模型、system 段、turn 块……) | `contract/stages.ts`、`session/session-environment.ts` |
+| 会话进程 `SessionTask` | 一个会话的身份、设置、打开表、内存 | `contract/stages.ts`、`session/session-task.ts` |
+| 进程表 `TaskTable` / 一行 `TaskRow` / 程序 `TaskProgram` | 正在跑、在等、睡着的所有活 / 其中一个 / 一类活怎么列出来(session、command、workflow) | `task/`、`contract/task.ts` |
 | `TurnSetup` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |
 | `ModelView` | 模型这次请求看到的历史 | `session/session-model-view.ts` |
 | 阶段 / `transform` / `observe` / `Patch` | 扩展碰一轮的位置 / 两种挂法 / 补丁 | `contract/stages.ts`、`extension/` |

@@ -7,7 +7,7 @@ import { createQueryFamily, useQuery } from '../kernel'
 import type { QueryFamily } from '../kernel'
 import { EMPTY_VIEW } from '../meter-backend'
 import type { MeterBackend, MeterReads, MeterView, QuotaFacts } from '../meter-backend'
-import type { NextStreamFeed } from './environment-next'
+import type { NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 

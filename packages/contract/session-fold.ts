@@ -105,6 +105,7 @@ export interface FoldedPermission {
   readonly toolCallId: string | null
   readonly title: string
   readonly effects: readonly string[]
+  readonly time: number
   readonly decision: PermissionDecision | null
   readonly by: string | null
   readonly always?: true
@@ -254,11 +255,11 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
         ? { ...p, endedAt: record.time, status: 'done', ok: record.data.ok, result: record.data.result, ...(record.data.decision === undefined ? {} : { decision: record.data.decision }) }
         : p) }))
     case 'permission/asked':
-      return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
+      return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, time: record.time, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
       return { ...state, permissions: state.permissions.map((p) => p.requestId === record.data.requestId ? { ...p, decision: record.data.decision, by: record.data.by, ...(record.data.always === true ? { always: true } : {}) } : p) }
     case 'permission/waived':
-      return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: 'allow', by: record.data.by }] }
+      return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, time: record.time, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: 'allow', by: record.data.by }] }
     case 'notice/posted': {
       const { attachments, ...notice } = record.data
       return { ...state, notices: [...state.notices, { ...notice, seq: record.seq, time: record.time, attachments: attachments ?? [] }] }

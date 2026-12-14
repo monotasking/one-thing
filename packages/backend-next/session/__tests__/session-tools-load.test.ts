@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { sessionContract } from '@onething/contract/session'
+import { taskContract } from '@onething/contract/task'
 import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
 import type { PermissionDecision } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
@@ -40,10 +41,10 @@ afterEach(async () => {
 describe('按需工具的加载', () => {
   it('登记表里没有按需工具时 tools_load 不进面;有了才进,按需工具本身不进', async () => {
     const plain = world = await buildWorld()
-    expect((await plain.sessions.create({ workdir: plain.workdir })).environment().tools).toEqual(['bash', 'read', 'send_file', 'write'])
+    expect((await plain.sessions.create({ workdir: plain.workdir })).task().settings.tools).toEqual(['bash', 'read', 'send_file', 'write'])
     await plain.dispose()
     const probed = world = await buildWorld({ extensions: [probeTools] })
-    expect((await probed.sessions.create({ workdir: probed.workdir })).environment().tools).toEqual(RESIDENT_SURFACE)
+    expect((await probed.sessions.create({ workdir: probed.workdir })).task().settings.tools).toEqual(RESIDENT_SURFACE)
   })
 
   it('模型调 tools_load:账本记 tools/loaded(by model);同一轮下一次请求起多出加载的工具、别的工具定义与 system 逐字不变;下一轮也在;重开世界折账后仍在', async () => {
@@ -74,12 +75,12 @@ describe('按需工具的加载', () => {
     await session.send({ text: '再说一句' })
     await session.idle()
     expect(first.fake.requests[3].tools.map((t) => t.name)).toEqual(LOADED_SURFACE)
-    expect(session.environment().tools).toEqual(LOADED_SURFACE)
+    expect(session.task().settings.tools).toEqual(LOADED_SURFACE)
 
     const reopened = world = await first.reopen()
     const again = await reopened.sessions.open(session.id)
     expect(again.fold().meta.loadedTools).toEqual(['probe'])
-    expect(again.environment().tools).toEqual(LOADED_SURFACE)
+    expect(again.task().settings.tools).toEqual(LOADED_SURFACE)
   })
 
   it('tools_load 的名字不对:不存在的、常驻的各答对应文案,整条不落账、面不变', async () => {
@@ -103,14 +104,14 @@ describe('按需工具的加载', () => {
   it('装 agent 扩展:内置 coding 挑了 tools_load,面上有它、加载过的并进面;内置 chat 没挑它,面上没有它,加载过的照样记进账本但不进面', async () => {
     const w = world = await buildWorld({ extensions: [probeTools, agentExtension] })
     const coding = await w.sessions.create({ workdir: w.workdir })
-    expect(coding.environment().tools).toEqual(RESIDENT_SURFACE)
+    expect(coding.task().settings.tools).toEqual(RESIDENT_SURFACE)
     await coding.loadTools(['probe'])
-    expect(coding.environment().tools).toEqual(LOADED_SURFACE)
+    expect(coding.task().settings.tools).toEqual(LOADED_SURFACE)
     const chat = await w.sessions.create({})
-    expect(chat.environment().tools).toEqual([])
+    expect(chat.task().settings.tools).toEqual([])
     await chat.loadTools(['probe_b'])
     expect(chat.fold().meta.loadedTools).toEqual(['probe_b'])
-    expect(chat.environment().tools).toEqual([])
+    expect(chat.task().settings.tools).toEqual([])
   })
 
   it('加载过的工具后来从登记表里没了(扩展停用):面里没它、tools_load 也走了,日志一行 warn 写着哪些名字,不炸;记录照旧在', async () => {
@@ -118,9 +119,9 @@ describe('按需工具的加载', () => {
     const w = world = await buildWorld({ extensions: [probeTools], log: createStderrLogger('test', (line) => { lines.push(line) }) })
     const session = await w.sessions.create({ workdir: w.workdir })
     await session.loadTools(['probe'])
-    expect(session.environment().tools).toEqual(LOADED_SURFACE)
+    expect(session.task().settings.tools).toEqual(LOADED_SURFACE)
     await w.host.deactivate('probe-tools')
-    expect(session.environment().tools).toEqual(['bash', 'read', 'send_file', 'write'])
+    expect(session.task().settings.tools).toEqual(['bash', 'read', 'send_file', 'write'])
     const warnings = lines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === 'loaded tools are no longer registered')
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatchObject({ sessionId: session.id, unknown: ['probe'] })
@@ -142,7 +143,7 @@ describe('按需工具的加载', () => {
     await expect(sessions.commands.loadTools({ sessionId: id, names: ['local'] })).rejects.toMatchObject({ code: 'TOOL_NOT_ON_DEMAND' })
     const { records } = await sessions.queries.ledger({ sessionId: id })
     expect(records.filter((r) => r.type === 'tools/loaded').map((r) => r.data)).toEqual([{ names: ['probe_b'], by: 'user' }, { names: ['probe', 'probe_b'], by: 'user' }])
-    expect((await sessions.queries.environment({ sessionId: id })).tools).toEqual(LOADED_SURFACE)
+    expect((await client.of(taskContract).queries.describe({ id })).settings?.tools).toEqual(LOADED_SURFACE)
   })
 })
 
@@ -215,7 +216,7 @@ describe('工具面就是挑选:核心不在挑选之外加东西', () => {
   const picker = defineExtension({
     manifest: { id: 'picker', name: 'picker', version: '0', description: '渠道 im 的会话只挑 read,别的会话挑 read 与 tools_load', channels: ['im'] },
     activate(api) {
-      api.stages.transform('environment', (environment) => ({ tools: environment.channel?.id === 'im' ? ['read'] : ['read', 'tools_load'] }))
+      api.stages.transform('settings', ({ identity }) => ({ tools: identity.channel?.id === 'im' ? ['read'] : ['read', 'tools_load'] }))
     },
   })
 
@@ -226,9 +227,9 @@ describe('工具面就是挑选:核心不在挑选之外加东西', () => {
     const loud = await w.sessions.create({ workdir: w.workdir })
     await quiet.loadTools(['probe'])
     await loud.loadTools(['probe'])
-    expect(quiet.environment().tools).toEqual(['read'])
+    expect(quiet.task().settings.tools).toEqual(['read'])
     expect(quiet.fold().meta.loadedTools).toEqual(['probe'])
-    expect(loud.environment().tools).toEqual(['probe_a', 'probe_b', 'read', 'tools_load'])
+    expect(loud.task().settings.tools).toEqual(['probe_a', 'probe_b', 'read', 'tools_load'])
     await quiet.send({ text: '用一下 probe_a' })
     expect((await quiet.idle())?.outcome).toBe('completed')
     expect(w.fake.requests.map((request) => request.tools.map((tool) => tool.name))).toEqual([['read'], ['read']])

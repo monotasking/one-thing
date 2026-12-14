@@ -107,7 +107,7 @@ export const relayExtension = defineExtension({
     gate.opened = new Promise<void>((resolve) => { gate.open = resolve })
     gate.reached = new Promise<void>((resolve) => { gate.reach = resolve })
     for (const tool of [new RelaySendTool(api), new RelayOpenTool(api), new RelayLaterTool(api, later), new RelayNotifyTool(api), new RelayWaitTool(gate), new RelayDangerTool(), new RelayDeliverTool()]) api.tools.register(tool)
-    api.stages.transform('environment', (environment) => (environment.sessionId === BOOM_SESSION || environment.sessionId === SILENT_SESSION ? { executor: scriptedExecutor.id } : {}))
+    api.stages.transform('settings', ({ identity }) => (identity.id === BOOM_SESSION || identity.id === SILENT_SESSION ? { executor: scriptedExecutor.id } : {}))
     const exports: RelayExports = { api, later, gate }
     return exports
   },

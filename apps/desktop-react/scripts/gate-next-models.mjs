@@ -385,7 +385,7 @@ async function main() {
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-group-chatgpt"]')?.scrollIntoView({ block: 'end' }))
     await shot(page, '07-picker-openai')
     await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="picker-row-fake-fake-counted"]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })))
-    await waitFor('这条会话换成了 fake-counted', async () => (await nextCall(record, 'session', 'environment', { sessionId: chatId })).modelId === 'fake-counted', 15_000)
+    await waitFor('这条会话换成了 fake-counted', async () => (await nextCall(record, 'task', 'describe', { id: chatId })).settings.modelId === 'fake-counted', 15_000)
     const sessionsBefore = (await nextCall(record, 'session', 'list', {})).items.map((card) => card.id)
     await ensureOverview(page, 'expose-new-session')
     await clickTestId(page, 'expose-new-session')
@@ -394,8 +394,8 @@ async function main() {
       return fresh.length === 1 ? fresh[0].id : undefined
     }, 15_000)
     await waitFor('聊天区进了新会话(空的)', async () => (await readPaneMessages(page)).length === 0, 10_000)
-    const createdEnv = await nextCall(record, 'session', 'environment', { sessionId: createdId })
-    check(createdEnv.providerId === 'fake' && createdEnv.modelId === 'fake-counted', `新会话就是挑过的那一型:${createdEnv.providerId}/${createdEnv.modelId}`)
+    const { settings: createdSettings } = await nextCall(record, 'task', 'describe', { id: createdId })
+    check(createdSettings.providerId === 'fake' && createdSettings.modelId === 'fake-counted', `新会话就是挑过的那一型:${createdSettings.providerId}/${createdSettings.modelId}`)
     const createdRecord = (await nextCall(record, 'session', 'ledger', { sessionId: createdId })).records.find((one) => one.type === 'session/created')
     check(createdRecord?.data.providerId === 'fake' && createdRecord.data.modelId === 'fake-counted', '建会话那一刻就带上了(session/created 记着 fake/fake-counted)', JSON.stringify(createdRecord?.data ?? null))
 

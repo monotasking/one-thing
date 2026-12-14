@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { extensionsContract } from '@onething/contract/extensions'
 import { sessionContract } from '@onething/contract/session'
+import { taskContract } from '@onething/contract/task'
 import type { ToolResultData } from '@onething/contract/stages'
 import { defineExtension, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { Tool } from '@onething/backend-next/toolkit'
@@ -37,9 +38,9 @@ const probeTools = defineExtension({
 })
 
 const lateSystem = defineExtension({
-  manifest: { id: 'late-system', name: '晚到的说明', version: '0', description: '往 system 里追加一段 late,往每轮块追加一块 late', stages: { environment: { after: ['agent'] } } },
+  manifest: { id: 'late-system', name: '晚到的说明', version: '0', description: '往 system 里追加一段 late,往每轮块追加一块 late', stages: { memory: { after: ['agent'] } } },
   activate(api) {
-    api.stages.transform('environment', () => ({ promptSystem: [{ id: 'late', text: '晚到的一段', order: 50 }], promptTurn: [{ key: 'late', text: '晚到的一块' }] }))
+    api.stages.transform('memory', () => ({ system: [{ id: 'late', text: '晚到的一段', order: 50 }], turn: [{ key: 'late', text: '晚到的一块' }] }))
   },
 })
 
@@ -52,7 +53,7 @@ afterEach(async () => {
 async function open(extensions: ExtensionDefinition[]) {
   const w = world = await buildWorld({ extensions, http: true })
   const client = new Client(new Transport({ baseUrl: w.address!.baseUrl, token: w.address!.token }))
-  return { w, sessions: client.of(sessionContract), extensions: client.of(extensionsContract) }
+  return { w, sessions: client.of(sessionContract), tasks: client.of(taskContract), extensions: client.of(extensionsContract) }
 }
 
 describe('session.tools:工具目录', () => {
@@ -89,13 +90,13 @@ describe('session.tools:工具目录', () => {
   })
 })
 
-describe('session.environmentSources:说明原文与来源', () => {
+describe('session.memorySources:说明原文与来源', () => {
   it('system 按发出去的次序给原文与来源(agent 段、核心的工具用法段、项目说明段),每轮块给 key 与来源;追加它的扩展记成 ext:<id>', async () => {
-    const { w, sessions } = await open([agentExtension, workspaceExtension, projectInstructionsExtension, lateSystem])
+    const { w, sessions, tasks } = await open([agentExtension, workspaceExtension, projectInstructionsExtension, lateSystem])
     await fs.writeFile(path.join(w.workdir, 'AGENTS.md'), '# 规矩\n先读再改')
     const { id } = await sessions.commands.create({ workdir: w.workdir })
-    await waitFor(async () => (await sessions.queries.environmentSources({ sessionId: id })).system.some((segment) => segment.id === 'project'))
-    const sources = await sessions.queries.environmentSources({ sessionId: id })
+    await waitFor(async () => (await sessions.queries.memorySources({ sessionId: id })).system.some((segment) => segment.id === 'project'))
+    const sources = await sessions.queries.memorySources({ sessionId: id })
     expect(sources.system.map(({ id: segment, by }) => [segment, by])).toEqual([
       ['agent', 'ext:agent'],
       ['tools', 'core'],
@@ -109,24 +110,24 @@ describe('session.environmentSources:说明原文与来源', () => {
       { key: 'date', by: 'ext:workspace' },
       { key: 'late', by: 'ext:late-system' },
     ])
-    const environment = await sessions.queries.environment({ sessionId: id })
-    expect(environment.promptTurn.map((block) => block.key)).toEqual(sources.turn.map((block) => block.key))
+    const { memory } = await tasks.queries.describe({ id })
+    expect(memory?.turn.map((block) => block.key)).toEqual(sources.turn.map((block) => block.key))
   })
 
-  it('内置扩展放进环境的每一段、每一块,都在它自己的清单里声明了名字;extensions.list 带出这些名字,没声明的扩展没有这一格', async () => {
+  it('内置扩展放进内存的每一段、每一块,都在它自己的清单里声明了名字;extensions.list 带出这些名字,没声明的扩展没有这一格', async () => {
     const { w, sessions, extensions } = await open([agentExtension, workspaceExtension, projectInstructionsExtension, threadsExtension, probeTools])
     await fs.writeFile(path.join(w.workdir, 'AGENTS.md'), '项目说明')
     const coding = (await sessions.commands.create({ workdir: w.workdir })).id
     const project = (await sessions.commands.create({ kind: 'project', workdir: w.workdir })).id
     await sessions.commands.create({ parentSessionId: project })
     const rows = await extensions.queries.list({})
-    const declared = new Map(rows.map((row) => [`ext:${row.id}`, row.environment]))
+    const declared = new Map(rows.map((row) => [`ext:${row.id}`, row.memory]))
     expect(declared.get('ext:probe-tools')).toBeUndefined()
     expect(declared.get('ext:workspace')).toEqual({ turn: { cwd: '当前目录', background: '后台命令', date: '日期' } })
     const seen: string[] = []
     for (const sessionId of [coding, project]) {
-      await waitFor(async () => (await sessions.queries.environmentSources({ sessionId })).system.some((segment) => segment.id === 'project'))
-      const sources = await sessions.queries.environmentSources({ sessionId })
+      await waitFor(async () => (await sessions.queries.memorySources({ sessionId })).system.some((segment) => segment.id === 'project'))
+      const sources = await sessions.queries.memorySources({ sessionId })
       for (const segment of sources.system.filter((s) => s.by !== 'core')) {
         expect(declared.get(segment.by)?.system?.[segment.id], `${segment.by} 没声明 system 段 ${segment.id}`).toEqual(expect.any(String))
         seen.push(segment.id)

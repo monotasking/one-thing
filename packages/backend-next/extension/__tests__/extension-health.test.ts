@@ -4,19 +4,20 @@ import path from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
-import { appendable, type SessionEnvironment, type Settle, type ToolCallBefore, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
+import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type Settle, type ToolCallBefore, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { Storage } from '@onething/backend-next/storage'
 import { ExtensionHost, StageTransformError, defineExtension, type ExtensionCollections, type ExtensionDefinition, type ExtensionTier, type StageContext } from '../extension.js'
 
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
-const environment = (): SessionEnvironment => ({
-  sessionId: 's', spaceId: 'default', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
-  systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
+const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
+const settings = (): SettingsStage => ({
+  identity, ext: {}, workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [],
 })
+const task = (): SessionTask => ({ identity, settings: settings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const setup = (): TurnSetup => ({
-  runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true,
+  runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, task: task(), isFirstInSession: true,
   override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable<TurnBlock>(),
 })
 const settle = (): Settle => ({ runId: 'r', outcome: 'completed', lastAssistantText: null, usage: { inputTokens: 0, outputTokens: 0 }, requests: 1 })
@@ -110,11 +111,11 @@ describe('熔断账:builtin', () => {
     expect(calls).toEqual({ review: 3, view: 3 })
   })
 
-  it('超预算算失败:environment 的同步变换超 50ms 三次就短路', async () => {
+  it('超预算算失败:settings 的同步变换超 50ms 三次就短路', async () => {
     const clock = createManualClock()
-    const { host } = await world('builtin', [ext('slow', (api) => { api.stages.transform('environment', () => { clock.advance(51); return { flags: { slow: true } } }) })], clock)
-    for (let i = 0; i < 3; i++) expect(host.transformSync('environment', environment(), ctx()).flags).toEqual({})
-    expect(host.list()[0]?.health).toMatchObject({ state: 'degraded', surfaces: [{ surface: 'transform:environment', failures: 3 }], reason: expect.stringMatching(/超过预算 50ms/) })
+    const { host } = await world('builtin', [ext('slow', (api) => { api.stages.transform('settings', () => { clock.advance(51); return { flags: { slow: true } } }) })], clock)
+    for (let i = 0; i < 3; i++) expect(host.transformSync('settings', settings(), ctx()).flags).toEqual({})
+    expect(host.list()[0]?.health).toMatchObject({ state: 'degraded', surfaces: [{ surface: 'transform:settings', failures: 3 }], reason: expect.stringMatching(/超过预算 50ms/) })
   })
 })
 
@@ -122,22 +123,22 @@ describe('熔断账:user / dev', () => {
   it('user:每轮都跑的面三振 → 整只停用(登记撤销、onDispose 跑过)并落盘;新起一个宿主读账,这只直接 inactive 带原因', async () => {
     const disposed: string[] = []
     const plugin = ext('plugin', (api) => {
-      api.stages.transform('environment', () => { throw new Error('坏了') })
+      api.stages.transform('settings', () => { throw new Error('坏了') })
       api.onDispose(() => { disposed.push('plugin') })
     })
     const { host, signals } = await world('user', [plugin])
-    for (let i = 0; i < 4; i++) host.transformSync('environment', environment(), ctx())
+    for (let i = 0; i < 4; i++) host.transformSync('settings', settings(), ctx())
     await host.settled()
-    const reason = expect.stringMatching(/transform:environment 连续失败 3 次.*坏了/)
+    const reason = expect.stringMatching(/transform:settings 连续失败 3 次.*坏了/)
     expect(host.list()[0]).toMatchObject({ tier: 'user', status: 'inactive', reason, health: { state: 'disabled', reason } })
     expect(disposed).toEqual(['plugin'])
-    expect(signals.map((s) => [s.change, s.surface])).toEqual([['disabled', 'transform:environment']])
+    expect(signals.map((s) => [s.change, s.surface])).toEqual([['disabled', 'transform:settings']])
     expect(await healthBook()).toEqual({ version: 1, disabled: { plugin: { reason, at: 0 } } })
 
     const restarted = await world('user', [plugin])
     expect(restarted.host.list()[0]).toMatchObject({ status: 'inactive', reason, health: { state: 'disabled', reason } })
     expect(disposed).toEqual(['plugin'])
-    expect(restarted.host.transformSync('environment', environment(), ctx()).modelId).toBe('m')
+    expect(restarted.host.transformSync('settings', settings(), ctx()).modelId).toBe('m')
   })
 
   it('user:契约路由答 5xx 三振只短路路由(答 EXTENSION_UNAVAILABLE、不进路由),别的面照跑;60 秒后半开照常进路由', async () => {
@@ -151,7 +152,7 @@ describe('熔断账:user / dev', () => {
       const routes = new Hono()
       routes.post('/api/plugin/boom', () => { calls.route += 1; throw new Error('炸了') })
       api.http.mount(routes)
-      api.stages.transform('environment', () => ({ modelId: 'from-plugin' }))
+      api.stages.transform('settings', () => ({ modelId: 'from-plugin' }))
     })], 'user')
     await host.activateAll()
     const app = new Hono()
@@ -163,7 +164,7 @@ describe('熔断账:user / dev', () => {
     expect([shorted.status, await shorted.json()]).toEqual([400, { error: { code: 'EXTENSION_UNAVAILABLE' } }])
     expect(calls.route).toBe(3)
     expect(host.list()[0]).toMatchObject({ status: 'active', health: { state: 'degraded', surfaces: [{ surface: 'http', failures: 3, openUntil: 60_000 }] } })
-    expect(host.transformSync('environment', environment(), ctx()).modelId).toBe('from-plugin')
+    expect(host.transformSync('settings', settings(), ctx()).modelId).toBe('from-plugin')
     clock.advance(60_000)
     expect((await post()).status).toBe(500)
     expect(calls.route).toBe(4)

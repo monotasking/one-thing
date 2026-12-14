@@ -2,7 +2,8 @@ import { useEffect, useMemo } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { modelsContract, type ModelCard, type ModelsContract, type ProviderCard } from '@onething/contract/models'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
-import type { SessionEnvironment, ThinkingLevel } from '@onething/contract/stages'
+import type { ThinkingLevel } from '@onething/contract/stages'
+import type { TaskDescription } from '@onething/contract/task'
 import type { ThinkingRung } from '../../providers/store'
 import { familyNameOf, familyOrderOf } from '../../providers/model-services'
 import { findSession } from '../../expose/projection'
@@ -15,7 +16,7 @@ import type { ModelsBackend, ModelsReads, SessionModelFact } from '../models-bac
 import { EMPTY_PREFS } from '../models-view'
 import type { CatalogModel, ModelSelection, ProviderModelPrefs, ProviderOption, ProviderPrefs } from '../models-view'
 import { useSessionsSource } from '../sessions-source'
-import { NextEnvironments, nextEnvironments, type NextStreamFeed } from './environment-next'
+import { NextSessionTasks, nextSessionTasks, type NextStreamFeed } from './session-task-next'
 import { useNewSessionModel, useNewSessionModels, type NewSessionModel } from './model-defaults-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
@@ -25,14 +26,14 @@ export interface NextModelsDeps {
   readonly models: () => Promise<ContractClient<ModelsContract>>
   readonly session: () => Promise<ContractClient<SessionContract>>
   readonly stream: () => NextStreamFeed
-  readonly environments?: () => NextEnvironments
+  readonly tasks?: () => NextSessionTasks
 }
 
 const DEFAULT_DEPS: NextModelsDeps = {
   models: () => nextApi(modelsContract),
   session: () => nextApi(sessionContract),
   stream: nextStream,
-  environments: nextEnvironments,
+  tasks: nextSessionTasks,
 }
 
 export interface NextModelsFacts {
@@ -169,7 +170,7 @@ const EMPTY_CATALOG: Readonly<Record<string, CatalogModel[]>> = {}
 export class NextModelsBackend implements ModelsBackend {
   readonly #deps: NextModelsDeps
   readonly lists: QueryFamily<NextModelsFacts>
-  readonly environments: NextEnvironments
+  readonly tasks: NextSessionTasks
   readonly thinkingMutation: Mutation<ThinkingWrite, ModelCard>
   readonly reads: ModelsReads
   #offs: Array<() => void> | undefined
@@ -179,7 +180,7 @@ export class NextModelsBackend implements ModelsBackend {
     this.lists = createQueryFamily<NextModelsFacts>('models.next.list', async (ctx) =>
       modelsFactsOf(await (await deps.models()).queries.list({ spaceId: ctx.key })),
     )
-    this.environments = deps.environments?.() ?? new NextEnvironments(deps.session)
+    this.tasks = deps.tasks?.() ?? new NextSessionTasks()
     this.thinkingMutation = createMutation<ThinkingWrite, ModelCard>('models.next.thinking', {
       key: (input) => thinkingKey(input.spaceId, input.providerId, input.modelId),
       optimistic: (input) =>
@@ -210,7 +211,7 @@ export class NextModelsBackend implements ModelsBackend {
   async start(): Promise<void> {
     if (this.#offs) return
     const stream = this.#deps.stream()
-    this.environments.listen(stream)
+    this.tasks.listen(stream)
     const invalidateSpaceOf = (payload: unknown): void => {
       const spaceId = (payload as { spaceId?: unknown } | null)?.spaceId
       if (typeof spaceId === 'string') this.lists.invalidate(spaceId)
@@ -243,7 +244,7 @@ export class NextModelsBackend implements ModelsBackend {
   }
 
   async confirmSessionModel(sessionId: string): Promise<void> {
-    await this.environments.query.get(sessionId).refetch()
+    await this.tasks.query.get(sessionId).refetch()
   }
 
   async rememberDefault(provider: string, model: string): Promise<void> {
@@ -265,17 +266,17 @@ export class NextModelsBackend implements ModelsBackend {
   reset(): void {
     for (const off of this.#offs ?? []) off()
     this.#offs = undefined
-    this.environments.reset()
+    this.tasks.reset()
     this.lists.reset()
     this.thinkingMutation.reset()
   }
 }
 
 function nextModelsReads(backend: NextModelsBackend): ModelsReads {
-  const useEnvironment = (sessionId: string): SessionEnvironment | undefined => {
-    const data = useQuery(backend.environments.query.get(sessionId)).data
+  const useTask = (sessionId: string): TaskDescription | undefined => {
+    const data = useQuery(backend.tasks.query.get(sessionId)).data
     useEffect(() => {
-      if (sessionId) void backend.environments.query.get(sessionId).ensure()
+      if (sessionId) void backend.tasks.query.get(sessionId).ensure()
     }, [sessionId])
     return sessionId ? data : undefined
   }
@@ -292,17 +293,17 @@ function nextModelsReads(backend: NextModelsBackend): ModelsReads {
 
   return {
     useSpaceOf: (sessionId) => {
-      const environment = useEnvironment(sessionId)
+      const task = useTask(sessionId)
       const cardSpace = useSessionsSource((st) => findSession(st.sessions, sessionId)?.workspaceId)
       const current = useCurrentSpaceId()
-      return environment?.spaceId ?? cardSpace ?? current
+      return task?.row.spaceId ?? cardSpace ?? current
     },
     useSessionModel: (sessionId) => {
-      const environment = useEnvironment(sessionId)
+      const task = useTask(sessionId)
       const card = useSessionsSource((st) => findSession(st.sessions, sessionId))
       return useMemo<SessionModelFact | undefined>(
-        () => (environment ? { provider: environment.providerId, model: environment.modelId } : card),
-        [environment, card],
+        () => (task?.settings ? { provider: task.settings.providerId, model: task.settings.modelId } : card),
+        [task, card],
       )
     },
     useProviderOptions: (spaceId) => useFacts(spaceId)?.providers ?? NO_PROVIDERS,

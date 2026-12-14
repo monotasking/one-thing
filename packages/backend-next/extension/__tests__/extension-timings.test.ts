@@ -29,7 +29,7 @@ describe('ExtensionTimings', () => {
 
   it('累计用原始读数,只在交出去时取两位小数:很多次零点零几毫秒加起来不会变成 0', () => {
     const timings = new ExtensionTimings()
-    for (let i = 0; i < 1_000; i++) timings.record({ id: 'a', surface: 'transform:environment', budgetMs: 50, ms: 0.004, waitMs: null, overBudget: false })
+    for (let i = 0; i < 1_000; i++) timings.record({ id: 'a', surface: 'transform:settings', budgetMs: 50, ms: 0.004, waitMs: null, overBudget: false })
     const [row] = timings.rows()
     expect(row?.totalMs).toBe(4)
     expect(row?.maxMs).toBe(0)

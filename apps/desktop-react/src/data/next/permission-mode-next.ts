@@ -4,12 +4,12 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import { ContractError } from '@onething/contract/contract-define'
 import { sessionContract, type SessionContract } from '@onething/contract/session'
 import { settingsContract, type SettingsContract } from '@onething/contract/settings'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { TaskDescription } from '@onething/contract/task'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
 import { createMutation, createQuery, messageOf, useQuery, type Mutation, type Query } from '../kernel'
 import type { PermissionMode, PermissionModeBackend, PermissionModeSlot, PermissionModeWrite } from '../permission-mode'
-import { nextEnvironments, type NextEnvironments, type NextStreamFeed } from './environment-next'
+import { nextSessionTasks, type NextSessionTasks, type NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 import { PERMISSION_SETTINGS_SECTION, permissionRulesOf } from './permission-grants-next'
@@ -20,14 +20,14 @@ export interface NextPermissionModeDeps {
   readonly session: () => Promise<ContractClient<SessionContract>>
   readonly settings: () => Promise<ContractClient<SettingsContract>>
   readonly stream: () => NextStreamFeed
-  readonly environments: () => NextEnvironments
+  readonly tasks: () => NextSessionTasks
 }
 
 const DEFAULT_DEPS: NextPermissionModeDeps = {
   session: () => nextApi(sessionContract),
   settings: () => nextApi(settingsContract),
   stream: nextStream,
-  environments: nextEnvironments,
+  tasks: nextSessionTasks,
 }
 
 
@@ -50,7 +50,7 @@ function holdDraft(): () => void {
 
 export function permissionModeOf(
   sessionId: string,
-  environment: Pick<SessionEnvironment, 'yolo' | 'parentSessionId'> | undefined,
+  task: Pick<TaskDescription, 'row' | 'settings'> | undefined,
   draft: boolean | null,
   fallback: boolean | undefined,
 ): PermissionMode | undefined {
@@ -58,8 +58,8 @@ export function permissionModeOf(
     const direct = draft ?? fallback
     return direct === undefined ? undefined : { direct, followsProject: false }
   }
-  if (!environment) return undefined
-  return { direct: environment.yolo, followsProject: environment.parentSessionId !== null }
+  if (!task?.settings) return undefined
+  return { direct: task.settings.yolo, followsProject: task.row.parentId !== null }
 }
 
 function warnFailed(error: Error, direct: boolean): void {
@@ -76,7 +76,7 @@ function warnFailed(error: Error, direct: boolean): void {
 
 export async function settleNewSessionPermission(
   sessionId: string,
-  deps: Pick<NextPermissionModeDeps, 'session' | 'environments'> = DEFAULT_DEPS,
+  deps: Pick<NextPermissionModeDeps, 'session' | 'tasks'> = DEFAULT_DEPS,
 ): Promise<void> {
   const direct = useDraftPermissionMode.getState().direct
   if (direct !== null) {
@@ -86,7 +86,7 @@ export async function settleNewSessionPermission(
       warnFailed(raw instanceof Error ? raw : new Error(messageOf(raw)), direct)
     }
   }
-  await deps.environments().query.get(sessionId).ensure()
+  await deps.tasks().query.get(sessionId).ensure()
 }
 
 
@@ -94,13 +94,13 @@ export class NextPermissionMode implements PermissionModeBackend {
   readonly mode: PermissionModeSlot
   readonly defaults: Query<boolean>
   readonly #deps: NextPermissionModeDeps
-  readonly #environments: NextEnvironments
+  readonly #tasks: NextSessionTasks
   #offs: Array<() => void> | undefined
 
   constructor(deps: NextPermissionModeDeps = DEFAULT_DEPS) {
     this.#deps = deps
-    const environments = deps.environments()
-    this.#environments = environments
+    const tasks = deps.tasks()
+    this.#tasks = tasks
     this.defaults = createQuery<boolean>('permissionMode.next.defaultYolo', async () => {
       this.listen()
       const section = await (await deps.settings()).queries.get({ id: PERMISSION_SETTINGS_SECTION })
@@ -114,8 +114,8 @@ export class NextPermissionMode implements PermissionModeBackend {
           useDraftPermissionMode.setState({ direct: input.direct })
           return () => useDraftPermissionMode.setState({ direct: before })
         }
-        const undos = [input.sessionId, ...environments.threadsOf(input.sessionId)].map((id) =>
-          environments.query.get(id).patch((prev) => prev && { ...prev, yolo: input.direct }),
+        const undos = [input.sessionId, ...tasks.threadsOf(input.sessionId)].map((id) =>
+          tasks.query.get(id).patch((prev) => prev?.settings ? { ...prev, settings: { ...prev.settings, yolo: input.direct } } : prev),
         )
         return () => {
           for (const undo of undos.reverse()) undo()
@@ -127,16 +127,16 @@ export class NextPermissionMode implements PermissionModeBackend {
       },
       onError: (error, input) => warnFailed(error, input.direct),
       settle: (_result, input) => {
-        if (input.sessionId) environments.invalidateWithThreads(input.sessionId)
+        if (input.sessionId) tasks.invalidateWithThreads(input.sessionId)
       },
     })
-    this.mode = { useMode: nextPermissionModeRead(this, environments), set }
+    this.mode = { useMode: nextPermissionModeRead(this, tasks), set }
   }
 
   listen(): void {
     if (this.#offs) return
     const stream = this.#deps.stream()
-    this.#environments.listen(stream)
+    this.#tasks.listen(stream)
     this.#offs = [
       stream.onSignal('settings.changed', (payload) => {
         if (settingsChangedFor(payload, PERMISSION_SETTINGS_SECTION)) this.defaults.invalidate()
@@ -155,21 +155,21 @@ export class NextPermissionMode implements PermissionModeBackend {
   }
 }
 
-function nextPermissionModeRead(backend: NextPermissionMode, environments: NextEnvironments): PermissionModeSlot['useMode'] {
+function nextPermissionModeRead(backend: NextPermissionMode, tasks: NextSessionTasks): PermissionModeSlot['useMode'] {
   return function useMode(sessionId: string): PermissionMode | undefined {
-    const environment = useQuery(environments.query.get(sessionId)).data
+    const task = useQuery(tasks.query.get(sessionId)).data
     const draft = useDraftPermissionMode((state) => state.direct)
     const fallback = useQuery(backend.defaults).data
     useEffect(() => {
       backend.listen()
       if (sessionId) {
-        void environments.query.get(sessionId).ensure()
+        void tasks.query.get(sessionId).ensure()
         return undefined
       }
       void backend.defaults.ensure()
       return holdDraft()
     }, [sessionId])
-    return useMemo(() => permissionModeOf(sessionId, environment, draft, fallback), [sessionId, environment, draft, fallback])
+    return useMemo(() => permissionModeOf(sessionId, task, draft, fallback), [sessionId, task, draft, fallback])
   }
 }
 

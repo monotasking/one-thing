@@ -14,7 +14,7 @@ import { BUNDLED_TEXTS_DIR, TEXTS_DIR_ENV, defaultTextsRoot, fillText, loadTexts
 const greeter = defineExtension({
   manifest: { id: 'greeter', name: 'greeter', version: '0', description: 'greeter', texts: ['greeter-rules.md'] },
   activate(api) {
-    api.stages.transform('environment', () => ({ promptSystem: [{ id: 'greeter', text: api.texts.get('greeter-rules.md'), order: 0 }] }))
+    api.stages.transform('memory', () => ({ system: [{ id: 'greeter', text: api.texts.get('greeter-rules.md'), order: 0 }] }))
   },
 })
 
@@ -65,7 +65,7 @@ describe('扩展的文字文件', () => {
     const world = await buildWorld({ extensions: [greeter], textsRoot })
     worlds.push(world)
     const session = await world.sessions.create({})
-    const greeterText = (): string | undefined => session.environment().promptSystem.find((segment) => segment.id === 'greeter')?.text
+    const greeterText = (): string | undefined => session.task().memory.system.find((segment) => segment.id === 'greeter')?.text
     expect(greeterText()).toBe('第一版')
     await session.send({ text: '一' })
     await session.idle()

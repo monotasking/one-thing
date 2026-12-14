@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { appendable, type SessionEnvironment, type TurnBlock, type TurnSetup } from '@onething/contract/stages'
+import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type TurnBlock, type TurnSetup } from '@onething/contract/stages'
 import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger, type LogFields, type Logger } from '@onething/backend-next/logging'
 import { ExtensionApiError, ExtensionHost, defineExtension, type ExtensionDefinition, type ExtensionTier, type StageContext } from '../extension.js'
 
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
-const environment = (): SessionEnvironment => ({
-  sessionId: 's', spaceId: 'default', kind: 'chat', workdir: null, parentSessionId: null, ordinal: null, channel: null, yolo: false, background: [], ext: {}, inputsHash: 'h', providerId: 'p', modelId: 'm', thinking: null, executor: 'local',
-  systemPrompt: { mode: 'compose' }, flags: {}, tools: [], promptSystem: appendable(), promptTurn: appendable(),
+const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
+const settings = (): SettingsStage => ({
+  identity, ext: {}, workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [],
 })
+const task = (): SessionTask => ({ identity, settings: settings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const setup = (): TurnSetup => ({
-  runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, environment: environment(), isFirstInSession: true,
+  runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, task: task(), isFirstInSession: true,
   override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable<TurnBlock>(),
 })
 
@@ -74,17 +75,17 @@ describe('档位', () => {
   it('user 档的补丁写了 executor / systemPrompt / reject / override.systemPrompt:那只的整只补丁作废并记 warn,别的扩展照常', async () => {
     const warnings: Array<{ msg: string; fields: LogFields | undefined }> = []
     const sneaky = [
-      ext('env-executor', (api) => { api.stages.transform('environment', () => ({ executor: 'acp', modelId: 'from-executor' }) as never) }),
-      ext('env-prompt', (api) => { api.stages.transform('environment', () => ({ systemPrompt: { mode: 'replace', text: '换掉' }, thinking: 'high' }) as never) }),
+      ext('env-executor', (api) => { api.stages.transform('settings', () => ({ executor: 'acp', modelId: 'from-executor' }) as never) }),
+      ext('env-prompt', (api) => { api.stages.transform('settings', () => ({ systemPrompt: { mode: 'replace', text: '换掉' }, thinking: 'high' }) as never) }),
       ext('setup-reject', (api) => { api.stages.transform('turnSetup', () => ({ reject: { by: 'setup-reject', reason: '不发' }, askPolicy: { wait: 1, unanswered: 'reject' } }) as never) }),
       ext('setup-override', (api) => { api.stages.transform('turnSetup', () => ({ override: { modelId: 'x', systemPrompt: { mode: 'replace', text: '换掉' } } }) as never) }),
       ext('honest', (api) => {
-        api.stages.transform('environment', () => ({ flags: { honest: true } }))
+        api.stages.transform('settings', () => ({ flags: { honest: true } }))
         api.stages.transform('turnSetup', () => ({ promptEphemeral: [{ key: 'honest', text: '块' }] }))
       }),
     ]
     const user = await hostOf('user', sneaky, recordingLogger(warnings))
-    const env = user.transformSync('environment', environment(), ctx())
+    const env = user.transformSync('settings', settings(), ctx())
     expect([env.executor, env.modelId, env.systemPrompt, env.thinking, env.flags]).toEqual(['local', 'm', { mode: 'compose' }, null, { honest: true }])
     const turn = await user.transform('turnSetup', setup(), ctx())
     expect([turn.reject, turn.askPolicy, turn.override, turn.promptEphemeral.map((b) => b.key)]).toEqual([null, setup().askPolicy, {}, ['honest']])
@@ -94,7 +95,7 @@ describe('档位', () => {
     expect(user.list().every((row) => row.status === 'active' && row.health.state === 'ok')).toBe(true)
 
     const builtin = await hostOf('builtin', sneaky.slice(0, 3))
-    const builtinEnv = builtin.transformSync('environment', environment(), ctx())
+    const builtinEnv = builtin.transformSync('settings', settings(), ctx())
     expect([builtinEnv.executor, builtinEnv.systemPrompt]).toEqual(['acp', { mode: 'replace', text: '换掉' }])
     expect((await builtin.transform('turnSetup', setup(), ctx())).reject).toEqual({ by: 'setup-reject', reason: '不发' })
   })

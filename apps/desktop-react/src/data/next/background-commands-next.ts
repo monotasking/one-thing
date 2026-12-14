@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { notify } from '../../services/notify'
 import type { BackgroundCommandRow, BackgroundCommandsBackend, BackgroundCommandsSlot, BackgroundCommandTarget } from '../background-commands'
 import { createMutation, createQueryFamily, useQuery, type Mutation, type QueryFamily } from '../kernel'
-import type { NextStreamFeed } from './environment-next'
+import { changedTaskIdOf, type NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 
@@ -91,9 +91,9 @@ export class NextBackgroundCommands implements BackgroundCommandsBackend {
     const stream = this.#deps.stream()
     const known = (sessionId: string) => this.lists.keys().includes(sessionId)
     this.#offs = [
-      stream.onSignal('session.environment-changed', (payload) => {
-        const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
-        if (typeof sessionId === 'string' && known(sessionId)) this.lists.invalidate(sessionId)
+      stream.onSignal('task.changed', (payload) => {
+        const sessionId = changedTaskIdOf(payload)
+        if (known(sessionId)) this.lists.invalidate(sessionId)
       }),
       stream.onSignal('background.output', (payload) => {
         const output = outputOf(payload)

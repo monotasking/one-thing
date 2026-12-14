@@ -126,7 +126,8 @@
         "fs_write"
       ],
       "decision": "allow",
-      "by": "user"
+      "by": "user",
+      "time": 3006
     },
     {
       "requestId": "perm-r1-t2",
@@ -137,7 +138,8 @@
         "fs_write"
       ],
       "decision": "allow",
-      "by": "yolo"
+      "by": "yolo",
+      "time": 3012
     }
   ],
   "compactions": [],

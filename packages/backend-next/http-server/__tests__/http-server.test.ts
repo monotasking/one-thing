@@ -41,7 +41,7 @@ describe('HTTP 面', () => {
     expect(discovery?.pid).toBe(process.pid)
     expect(discovery?.port).toBe(backend.address()?.port)
     const status = await client.of(backendContract).queries.status({})
-    expect(status.contracts.sort()).toEqual(['backend', 'background', 'credentials', 'extensions', 'inbox', 'job', 'models', 'session', 'settings', 'spaces'])
+    expect(status.contracts.sort()).toEqual(['backend', 'background', 'credentials', 'extensions', 'inbox', 'job', 'models', 'session', 'settings', 'spaces', 'task'])
     const catalog = await client.of(modelsContract).queries.list({})
     expect(catalog.providers).toEqual([{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }])
     expect(catalog.models.map((m) => [m.id, m.tokenizer, m.contextWindow])).toEqual([['fake-1', null, 8_000], ['fake-counted', 'fake-words', 8_000]])

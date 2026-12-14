@@ -75,7 +75,7 @@ export class McpConnection implements McpToolServer {
   }
 
   announce(): void {
-    this.api.environment.invalidate()
+    this.api.sessions.invalidate()
     this.api.signals.emit('mcp.status', { id: this.id, status: this.status, error: this.error })
   }
 

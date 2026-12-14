@@ -1053,8 +1053,9 @@ describe('chat-machine-next:附件(笔 9)', () => {
 
   async function attachmentHarness(handlers: Record<string, Handler>, paths: Map<File, string>, inputs: { image: boolean; document: boolean } | undefined) {
     const { fold } = fixture('basic-turn')
-    const backend = fakeBackend({ get: () => fold, environment: () => ({ sessionId: 'basic', spaceId: 'default', providerId: 'fake', modelId: 'fake-1' }), ...handlers })
+    const backend = fakeBackend({ get: () => fold, ...handlers })
     const listed: unknown[] = []
+    const described: unknown[] = []
     const models = async () =>
       ({
         queries: {
@@ -1070,6 +1071,7 @@ describe('chat-machine-next:附件(笔 9)', () => {
       raf: (run) => run(),
       now: () => 42,
       models,
+      tasks: async () => ({ queries: { describe: async (input: unknown) => (described.push(input), { row: { spaceId: 'default' }, settings: { providerId: 'fake', modelId: 'fake-1' } }) } }) as never,
       attachmentIo: {
         pathOf: (file) => paths.get(file),
         mimeOf: (file) => file.type || 'application/octet-stream',
@@ -1077,7 +1079,7 @@ describe('chat-machine-next:附件(笔 9)', () => {
       },
     })
     await machine.open()
-    return { machine, backend, listed }
+    return { machine, backend, listed, described }
   }
 
   const mention = (path: string) => ({ kindId: 'file', value: { kind: 'fileRef', path } })
@@ -1097,14 +1099,14 @@ describe('chat-machine-next:附件(笔 9)', () => {
       { path: '/Users/me/shot.png' },
       { name: 'clip.png', mime: 'image/png', data: 'b64:clip.png' },
     ])
-    expect(h.backend.named('environment')).toEqual([{ name: 'environment', input: { sessionId: 'basic' } }])
+    expect(h.described).toEqual([{ id: 'basic' }])
     expect(h.listed).toEqual([{ providerId: 'fake', spaceId: 'default' }])
     expect(h.machine.getState().overlay[0]).toMatchObject({ status: 'sending' })
 
     h.machine.getState().send('只有代码 @/w/b.ts', 0, [mention('/w/b.ts')])
     await until(() => h.backend.named('send').length === 2, '又发了')
     expect(h.backend.named('send')[1]?.input.attachments).toEqual([{ path: '/w/b.ts' }])
-    expect(h.backend.named('environment')).toHaveLength(1)
+    expect(h.described).toHaveLength(1)
     h.machine.dispose()
   })
 

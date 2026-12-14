@@ -50,7 +50,7 @@
 
 ## 3. 看板进环境块
 
-主聊天每一轮的环境块多一块 `threads`(`threads` 扩展的 `environment` 变换只给 `kind: 'project'` 的会话加):
+主聊天每一轮的环境块多一块 `threads`(`threads` 扩展的 `memory` 变换只给 `kind: 'project'` 的会话加):
 
 ```
 threads:

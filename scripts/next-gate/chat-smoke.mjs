@@ -171,9 +171,15 @@ try {
     const backgroundStarted = /^后台命令 #1 已起:进程号 (\d+),输出写在 ([^;]+);/.exec(String(recordsOf(backgroundChat.lines).find((r) => r.type === 'toolCall/result')?.data.result?.text))
     const backgroundPid = Number(backgroundStarted?.[1])
     const backgroundLog = backgroundStarted?.[2]
-    const backgroundBlock = cli('session', 'environment', `sessionId=${backgroundSessionId}`).lines[0]?.promptTurn?.find((block) => block.key === 'background')?.text
+    const backgroundBlock = cli('task', 'describe', `id=${backgroundSessionId}`).lines[0]?.memory?.turn?.find((block) => block.key === 'background')?.text
     const backgroundLogged = await pollFor(() => backgroundLog !== undefined && existsSync(backgroundLog) && readFileSync(backgroundLog, 'utf8') === 'bg-ready\n', 3_000)
     const backgroundListed = cli('background', 'list', `sessionId=${backgroundSessionId}`).lines[0]?.items
+    const taskRows = cli('task', 'list').lines[0]?.items ?? []
+    const commandRow = taskRows.find((row) => row.id === `${backgroundSessionId}#1`)
+    check('① 进程表:task list 里会话一行(程序 session、睡着)、它的后台命令一行(程序 command、在跑、父是会话),子紧跟在父后面',
+      taskRows.find((row) => row.id === backgroundSessionId)?.state === 'sleeping' && commandRow?.program === 'command' && commandRow.state === 'running' && commandRow.parentId === backgroundSessionId
+        && taskRows.indexOf(commandRow) === taskRows.findIndex((row) => row.id === backgroundSessionId) + 1,
+      JSON.stringify(taskRows))
     const backgroundStopped = cli('background', 'stop', `sessionId=${backgroundSessionId}`, 'number=1').lines[0]
     const backgroundAfterStop = cli('background', 'list', `sessionId=${backgroundSessionId}`).lines[0]?.items
     const backgroundCleared = cli('background', 'clear', `sessionId=${backgroundSessionId}`).lines[0]
@@ -742,11 +748,11 @@ try {
       const loading = cli('chat', '--workdir', workdir, '!tool tools_load {"names":["mcp:gate"]}')
       const loadingId = loading.lines.find((l) => l?.kind === 'session')?.sessionId
       const loadingLedger = cli('session', 'ledger', `sessionId=${loadingId}`).lines[0]?.records ?? []
-      const loadingEnvironment = cli('session', 'environment', `sessionId=${loadingId}`).lines[0]
-      check('⑫ coding 会话里模型调 tools_load { names: [mcp:gate] }:工具 ok、账本 tools/loaded by model、环境的工具面多了 mcp__gate__gate_echo',
-        loading.code === 0 && loadingLedger.find((r) => r.type === 'toolCall/result')?.data.ok === true && loadingLedger.find((r) => r.type === 'tools/loaded')?.data.by === 'model' && loadingEnvironment?.tools?.includes('mcp__gate__gate_echo') === true,
-        `${loading.raw.slice(-400)}\n${JSON.stringify(loadingEnvironment?.tools)}`)
-      const mcpBlock = loadingEnvironment?.promptTurn?.find((block) => block.key === 'mcp')?.text
+      const loadingTask = cli('task', 'describe', `id=${loadingId}`).lines[0]
+      check('⑫ coding 会话里模型调 tools_load { names: [mcp:gate] }:工具 ok、账本 tools/loaded by model、会话的工具面多了 mcp__gate__gate_echo',
+        loading.code === 0 && loadingLedger.find((r) => r.type === 'toolCall/result')?.data.ok === true && loadingLedger.find((r) => r.type === 'tools/loaded')?.data.by === 'model' && loadingTask?.settings?.tools?.includes('mcp__gate__gate_echo') === true,
+        `${loading.raw.slice(-400)}\n${JSON.stringify(loadingTask?.settings?.tools)}`)
+      const mcpBlock = loadingTask?.memory?.turn?.find((block) => block.key === 'mcp')?.text
       check('⑫ 环境块 mcp 一行:gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', mcpBlock === 'gate 已连接,1 个工具(集合 mcp:gate):mcp__gate__gate_echo', JSON.stringify(mcpBlock))
 
       const callerId = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'title=MCP 冒烟').lines[0]?.id
@@ -776,12 +782,12 @@ try {
         JSON.stringify({ approval: gateApproval, always: alwaysRecords.filter((r) => r.type.startsWith('permission/') || r.type.startsWith('toolCall/')), auto: autoRecords.filter((r) => r.type.startsWith('permission/') || r.type.startsWith('toolCall/')), stderr: [alwaysEchoed.raw.slice(-300), autoEchoed.raw.slice(-300)] }))
       const unpickedId = cli('session', 'create', 'title=没挑 tools_load').lines[0]?.id
       const unpickedLoad = cli('session', 'loadTools', `sessionId=${unpickedId}`, 'names=["mcp:gate"]')
-      const unpicked = cli('session', 'environment', `sessionId=${unpickedId}`).lines[0]
-      const picked = cli('session', 'environment', `sessionId=${callerId}`).lines[0]
+      const unpicked = cli('task', 'describe', `id=${unpickedId}`).lines[0]
+      const picked = cli('task', 'describe', `id=${callerId}`).lines[0]
       check('⑰ 挑选里没有 tools_load 的会话(内置 chat,配着一台假 MCP 服务器):面上没有 tools_load、session loadTools 照样落账但加载的工具不进面、环境里没有 mcp 块;挑了它的 coding 会话两样都有',
-        unpickedLoad.code === 0 && JSON.stringify(unpicked?.tools) === '[]' && !(unpicked?.promptTurn ?? []).some((block) => block.key === 'mcp')
-          && picked?.tools?.includes('tools_load') === true && (picked?.promptTurn ?? []).some((block) => block.key === 'mcp'),
-        JSON.stringify({ unpicked: { tools: unpicked?.tools, blocks: unpicked?.promptTurn?.map((b) => b.key) }, picked: { tools: picked?.tools, blocks: picked?.promptTurn?.map((b) => b.key) } }))
+        unpickedLoad.code === 0 && JSON.stringify(unpicked?.settings?.tools) === '[]' && !(unpicked?.memory?.turn ?? []).some((block) => block.key === 'mcp')
+          && picked?.settings?.tools?.includes('tools_load') === true && (picked?.memory?.turn ?? []).some((block) => block.key === 'mcp'),
+        JSON.stringify({ unpicked: { tools: unpicked?.settings?.tools, blocks: unpicked?.memory?.turn?.map((b) => b.key) }, picked: { tools: picked?.settings?.tools, blocks: picked?.memory?.turn?.map((b) => b.key) } }))
 
       const mcpPid = Number(readFileSync(mcpPidFile, 'utf8'))
       const mcpAliveBeforeStop = alive(mcpPid)
@@ -1250,12 +1256,12 @@ try {
       check('⑯ 在桌面(CLI chat --session <微信会话>)打一句:这一轮 completed,模型的回复也发回微信(带对方最近一条消息的 context_token),桌面打的那句本身没发',
         desktop.code === 0 && recordsOf(desktop.lines).at(-1)?.data.outcome === 'completed' && desktopReply?.contextToken === 'smoke-ctx-4' && !sentToWechat().some((entry) => entry.text === '桌面上打的一句'),
         `${desktop.raw.slice(-400)}\n${JSON.stringify(sentToWechat().slice(-2))}`)
-      const wechatEnvironment = cli('session', 'environment', `sessionId=${newest?.id}`).lines[0]
+      const wechatTask = cli('task', 'describe', `id=${newest?.id}`).lines[0]
       const wechatRecipe = (cli('session', 'ledger', `sessionId=${newest?.id}`).lines[0]?.records ?? []).filter((r) => r.type === 'request/recipe').at(-1)
       const wechatTools = (wechatRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
-      check('⑯ 这个会话走 agent 的 channel 那一格:环境里没有任何本机工具、只有 project_send(没有 noTools 这一格了),channel 是微信;最近一次请求的工具段也只有 project_send',
-        !('noTools' in (wechatEnvironment ?? {})) && JSON.stringify(wechatEnvironment?.tools) === '["project_send"]' && wechatEnvironment?.channel?.id === 'wechat' && wechatRecipe !== undefined && JSON.stringify(wechatTools) === '["project_send"]',
-        `${JSON.stringify({ tools: wechatEnvironment?.tools, channel: wechatEnvironment?.channel })} ${JSON.stringify(wechatTools)}`)
+      check('⑯ 这个会话走 agent 的 channel 那一格:设置里没有任何本机工具、只有 project_send,channel 是微信;最近一次请求的工具段也只有 project_send',
+        JSON.stringify(wechatTask?.settings?.tools) === '["project_send"]' && newest?.channel?.id === 'wechat' && wechatRecipe !== undefined && JSON.stringify(wechatTools) === '["project_send"]',
+        `${JSON.stringify({ tools: wechatTask?.settings?.tools, channel: newest?.channel })} ${JSON.stringify(wechatTools)}`)
       cli('spaces', 'create', 'id=smoke-wx', 'name=微信空间')
       const wxSpaceSet = cli('settings', 'patch', 'id=wechat', 'patch={"space":"smoke-wx"}')
       await ilinkControl({ deliver: [wechatMessage(5, '换空间之后的一句')] })

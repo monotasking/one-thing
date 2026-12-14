@@ -120,7 +120,7 @@ export class ThreadsTracker {
     const text = renderBoard([...this.boardOf(projectId).values()], this.api.clock.now())
     if (this.shown.has(projectId) && this.shown.get(projectId) === text) return
     this.shown.set(projectId, text)
-    this.api.environment.invalidate(projectId)
+    this.api.sessions.invalidate(projectId)
   }
 
   private async placeOf(sessionId: string): Promise<SessionPlace | null> {

@@ -1,16 +1,16 @@
 import type { RequestPreview } from '@onething/contract/session'
-import type { SessionEnvironment, ToolSpec, TurnBlock } from '@onething/contract/stages'
+import type { SessionTask, ToolSpec, TurnBlock } from '@onething/contract/stages'
 import { renderSystemReminder } from './session-context-update.js'
 import { composeSystem } from './session-model-view.js'
 
 const NOTHING = '(无)'
 
-export function requestPreviewOf(environment: SessionEnvironment, environmentBlocks: readonly TurnBlock[], surface: readonly ToolSpec[], usage: readonly { id: string; usage: string }[]): RequestPreview {
+export function requestPreviewOf(task: SessionTask, environmentBlocks: readonly TurnBlock[], surface: readonly ToolSpec[], usage: readonly { id: string; usage: string }[]): RequestPreview {
   const facts = {
-    providerId: environment.providerId,
-    modelId: environment.modelId,
-    thinking: environment.thinking,
-    system: composeSystem(environment.systemPrompt, environment.promptSystem, usage).system,
+    providerId: task.settings.providerId,
+    modelId: task.settings.modelId,
+    thinking: task.settings.thinking,
+    system: composeSystem(task.settings.systemPrompt, task.memory.system, usage).system,
     tools: surface.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
     environment: environmentBlocks.length === 0 ? null : renderSystemReminder(environmentBlocks),
   }

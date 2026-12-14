@@ -1,5 +1,5 @@
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { NextStreamFeed } from '../environment-next'
+import type { NextStreamFeed } from '../session-task-next'
 import type { NextReadyListener, NextRecordListener, NextSignalListener } from '../next-stream'
 
 export function fakeStreamFeed() {

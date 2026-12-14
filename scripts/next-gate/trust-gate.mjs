@@ -79,5 +79,5 @@ if (isMain(import.meta.url)) {
   const args = process.argv.slice(2)
   if (args.includes('--self-test')) { selfTest(); process.exit(0) }
   const { violations, scanned } = check()
-  process.exit(report('trust-gate', violations, { list: args.includes('--list'), scanned, rule: `user / dev 档在类型上就不能 transform / observe view、不能写 environment 的 executor / systemPrompt 与 turnSetup 的 reject / override.systemPrompt,builtin 不受限;${FIXTURE} 每条 @ts-expect-error 都要真报错、builtin 那几行要零错(改 ${TRUST_TYPES} 的档位类型或夹具,不删断言)。` }))
+  process.exit(report('trust-gate', violations, { list: args.includes('--list'), scanned, rule: `user / dev 档在类型上就不能 transform / observe view、不能写 settings 的 executor / systemPrompt 与 turnSetup 的 reject / override.systemPrompt,builtin 不受限;${FIXTURE} 每条 @ts-expect-error 都要真报错、builtin 那几行要零错(改 ${TRUST_TYPES} 的档位类型或夹具,不删断言)。` }))
 }

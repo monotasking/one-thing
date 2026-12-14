@@ -6,7 +6,7 @@ import type { OpenaiCompatibleContract } from '@onething/contract/openai-compati
 import type { ProviderOptionsContract } from '@onething/contract/provider-options'
 import type { SettingsContract } from '@onething/contract/settings'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { NextStreamFeed } from './environment-next'
+import type { NextStreamFeed } from './session-task-next'
 import { useNewSessionModels } from './model-defaults-next'
 import type { NextSignalListener } from './next-stream'
 import { NextProviderSettings, movedCredentials, serviceBalanceOf, serviceCatalogOf, serviceCredentialsOf, serviceTiersOf } from './provider-settings-next'

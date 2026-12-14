@@ -6,7 +6,7 @@ import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fo
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
-import type { ModelMessage, SessionEnvironment } from '@onething/contract/stages'
+import type { ModelMessage, SessionTask } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import { Session, requireWorkdir, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
@@ -48,7 +48,7 @@ export type SessionsListener = (info: SessionAppended) => void
 
 type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'> & { readonly defaultYolo: () => boolean; readonly spaces: Pick<Spaces, 'requireLive'> }
 
-const ENVIRONMENT_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/yolo-changed', 'session/workdir-changed', 'session/model-changed'])
+const TASK_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/yolo-changed', 'session/workdir-changed', 'session/model-changed'])
 
 export class Sessions implements NoticeBoard {
   private readonly open_ = new Map<string, Promise<Session>>()
@@ -69,8 +69,8 @@ export class Sessions implements NoticeBoard {
     }
     this.contributionRevision += 1
     for (const pending of this.open_.values()) {
-      void pending.then((session) => { if (session.isLive()) session.environment() })
-        .catch((err: unknown) => { this.deps.log.warn('session environment recompute failed', { err }) })
+      void pending.then((session) => { if (session.isLive()) session.task() })
+        .catch((err: unknown) => { this.deps.log.warn('session task recompute failed', { err }) })
     }
   }
 
@@ -132,8 +132,8 @@ export class Sessions implements NoticeBoard {
     return messagesOnBranch(fold, branchId)
   }
 
-  async environment(id: string): Promise<SessionEnvironment> {
-    return (await this.require(id)).environment()
+  async task(id: string): Promise<SessionTask> {
+    return (await this.require(id)).task()
   }
 
   async history(id: string, branchId: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
@@ -294,7 +294,7 @@ export class Sessions implements NoticeBoard {
         onAppended: async (info) => {
           session?.onAppended(info)
           await this.index.update(info)
-          if (ENVIRONMENT_INPUT_RECORDS.has(info.record.type)) this.refreshEnvironments(info.sessionId)
+          if (TASK_INPUT_RECORDS.has(info.record.type)) this.refreshTasks(info.sessionId)
           for (const listener of this.listeners) listener(info)
         },
       })
@@ -304,12 +304,17 @@ export class Sessions implements NoticeBoard {
       return session
     })()
     this.open_.set(id, opening)
+    opening.catch(() => { if (this.open_.get(id) === opening) this.open_.delete(id) })
     return opening
   }
 
-  private refreshEnvironments(sessionId: string): void {
+  alreadyOpen(id: string): Promise<Session | null> | null {
+    return this.open_.get(id)?.catch(() => null) ?? null
+  }
+
+  private refreshTasks(sessionId: string): void {
     const threadIds = this.list({ parent: sessionId }).map((row) => row.meta.id)
-    for (const id of [sessionId, ...threadIds]) void this.open_.get(id)?.then((session) => { session.environment() })
+    for (const id of [sessionId, ...threadIds]) void this.alreadyOpen(id)?.then((session) => { session?.task() })
   }
 
   async close(): Promise<void> {

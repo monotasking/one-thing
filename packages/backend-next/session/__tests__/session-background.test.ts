@@ -2,10 +2,10 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BackgroundCommand } from '@onething/contract/background'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { SessionTask } from '@onething/contract/stages'
 import type { BackgroundExit } from '@onething/backend-next/process'
 import { workspaceExtension } from '../../extensions/workspace/workspace-extension.js'
-import { ENVIRONMENT_CHANGED_SIGNAL } from '../session-commands.js'
+import { TASK_CHANGED_SIGNAL } from '../session-commands.js'
 import { buildWorld, type World } from './session-world.js'
 
 type Session = Awaited<ReturnType<World['sessions']['create']>>
@@ -13,8 +13,8 @@ type Session = Awaited<ReturnType<World['sessions']['create']>>
 let world: World
 afterEach(async () => { await world.dispose() })
 
-const blockOf = (environment: SessionEnvironment): string | undefined => {
-  const block = environment.promptTurn.find((item) => item.key === 'background')
+const blockOf = (environment: SessionTask): string | undefined => {
+  const block = environment.memory.turn.find((item) => item.key === 'background')
   return block === undefined ? undefined : String(block.text)
 }
 
@@ -42,23 +42,23 @@ const alive = (pid: number): boolean => {
 }
 
 describe('后台命令进环境、跟着会话与后端的生命周期(bash.md §5–§6)', () => {
-  it('§7.6 环境块 background 列出它:在跑多久按分钟算、时钟走了就跟着变;它退出后环境重算(发 session.environment-changed),块里写退出码;下一轮的环境块里就是这一行;没有后台命令不出这一块', async () => {
+  it('§7.6 环境块 background 列出它:在跑多久按分钟算、时钟走了就跟着变;它退出后内存重算(发 task.changed),块里写退出码;下一轮的环境块里就是这一行;没有后台命令不出这一块', async () => {
     world = await buildWorld({ extensions: [workspaceExtension] })
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.setYolo(true)
-    expect(blockOf(session.environment())).toBeUndefined()
+    expect(blockOf(session.task())).toBeUndefined()
     const command = "printf 'ready\\n'; sleep 1.5; exit 3"
     const { pid, outputFile } = await startInBackground(session, command)
     expect(outputFile).toBe(path.join(world.root, 'store', 'sessions', session.id, 'outputs', `bg-1-${world.clock.now().toString(36)}.log`))
-    expect(blockOf(session.environment())).toBe(`#1 "${command}" running < 1 min, pid ${pid}, output ${outputFile}`)
+    expect(blockOf(session.task())).toBe(`#1 "${command}" running < 1 min, pid ${pid}, output ${outputFile}`)
     world.clock.advance(3 * 60_000)
-    expect(blockOf(session.environment())).toBe(`#1 "${command}" running 3 min, pid ${pid}, output ${outputFile}`)
-    const changed: SessionEnvironment[] = []
-    world.signals.on<{ sessionId: string }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(session.environment()) })
+    expect(blockOf(session.task())).toBe(`#1 "${command}" running 3 min, pid ${pid}, output ${outputFile}`)
+    const changed: SessionTask[] = []
+    world.signals.on<{ id: string }>(TASK_CHANGED_SIGNAL, (signal) => { if (signal.id === session.id) changed.push(session.task()) })
     await waitFor(() => world.background.list(session.id)[0]?.status === 'exited')
     await waitFor(() => changed.some((environment) => blockOf(environment)?.includes('exited') === true))
     const exitedLine = `#1 "${command}" exited (exit 3), pid ${pid}, output ${outputFile}`
-    expect(blockOf(session.environment())).toBe(exitedLine)
+    expect(blockOf(session.task())).toBe(exitedLine)
     expect(await fs.readFile(outputFile, 'utf8')).toBe('ready\n')
     world.fake.script([{ parts: [{ kind: 'text', text: '看到了' }] }])
     await session.send({ text: '还在跑吗' })
@@ -76,7 +76,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
       const command = i === 11 ? `echo ${'x'.repeat(100)}\necho done` : `cmd ${i}`
       world.background.start({ sessionId: session.id, command, pid: 1000 + i, openLog: (n) => ({ file: `/tmp/bg-${n}.log`, remove: () => Promise.resolve() }), exited, kill: () => { resolve({ exitCode: null, signal: 'SIGKILL' }) } })
     }
-    const lines = String(blockOf(session.environment())).split('\n')
+    const lines = String(blockOf(session.task())).split('\n')
     expect(lines).toHaveLength(10)
     expect(lines[0]).toBe('#2 "cmd 2" running < 1 min, pid 1002, output /tmp/bg-2.log')
     expect(lines[9]).toBe(`#11 "echo ${'x'.repeat(74)}…" running < 1 min, pid 1011, output /tmp/bg-11.log`)

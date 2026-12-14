@@ -77,7 +77,7 @@ export interface ExtensionListRow {
   readonly status: ExtensionStatus
   readonly reason: string | null
   readonly health: ExtensionHealthRow
-  readonly environment?: ExtensionManifest['environment']
+  readonly memory?: ExtensionManifest['memory']
 }
 
 interface LoadedExtension {
@@ -250,7 +250,7 @@ export class ExtensionHost {
         names,
         files: this.files,
         log: this.log.child(id),
-        onChanged: () => { this.collections?.environment.invalidate() },
+        onChanged: () => { this.collections?.sessions.invalidate() },
       })
     } catch (err) {
       throw new ExtensionLoadError(`扩展 ${id} 的文字文件没读到:${err instanceof Error ? err.message : String(err)}`)
@@ -335,7 +335,7 @@ export class ExtensionHost {
     return current
   }
 
-  transformSync<S extends 'environment'>(stage: S, data: StageData[S], ctx: StageContext, writtenBy: WrittenBy = new Map()): StageData[S] {
+  transformSync<S extends 'settings' | 'memory'>(stage: S, data: StageData[S], ctx: StageContext, writtenBy: WrittenBy = new Map()): StageData[S] {
     const spec = STAGES[stage]
     const surface: ExtensionSurface = `transform:${stage}`
     let current = Object.freeze({ ...data }) as unknown as StageData[S]
@@ -525,7 +525,7 @@ export class ExtensionHost {
 
   private rowOf(extension: LoadedExtension): ExtensionListRow {
     const manifest = extension.definition.manifest
-    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id), ...(manifest.environment === undefined ? {} : { environment: manifest.environment }) }
+    return { id: manifest.id, name: manifest.name, provider: manifest.provider === true, tier: extension.tier, status: extension.status, reason: extension.reason, health: this.health.row(manifest.id), ...(manifest.memory === undefined ? {} : { memory: manifest.memory }) }
   }
 
   private applyPatch<S extends Stage>(stage: S, current: StageData[S], patch: Patch<S> | undefined, writtenBy: WrittenBy, extension: LoadedExtension, ctx: StageContext): StageData[S] {

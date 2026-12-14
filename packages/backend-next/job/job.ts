@@ -3,3 +3,4 @@ export type { JobRunnerOptions, JobRecordAppended, JobDetail } from './job-runne
 export type { JobStartOptions } from './job-commands.js'
 export { validateWorkflow, renderTemplate } from './job-workflow.js'
 export { jobRoutes } from './job-routes.js'
+export { workflowProgram } from './job-program.js'

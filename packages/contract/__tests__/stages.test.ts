@@ -5,7 +5,7 @@ describe('阶段类型与表', () => {
   it('只 observe 的阶段没有可改字段,transform 在类型上就挂不上', () => {
     expectTypeOf<MutableKeys<RequestAfter>>().toEqualTypeOf<never>()
     expectTypeOf<MutableKeys<Settle>>().toEqualTypeOf<never>()
-    expectTypeOf<TransformStage>().toEqualTypeOf<'environment' | 'turnSetup' | 'view' | 'request.before' | 'part.end' | 'toolCall.before' | 'toolCall.after'>()
+    expectTypeOf<TransformStage>().toEqualTypeOf<'settings' | 'memory' | 'turnSetup' | 'view' | 'request.before' | 'part.end' | 'toolCall.before' | 'toolCall.after'>()
     expectTypeOf<Patch<'turnSetup'>>().not.toHaveProperty('runId')
     expectTypeOf<Patch<'turnSetup'>>().toHaveProperty('reject')
   })
@@ -16,12 +16,13 @@ describe('阶段类型与表', () => {
       const transformable = STAGES[stage].modes.includes('transform')
       expect(MUTABLE_FIELDS[stage].length > 0, stage).toBe(transformable)
     }
-    expect(STAGES.environment.sync).toBe(true)
+    expect([STAGES.settings.sync, STAGES.memory.sync]).toEqual([true, true])
     expect(STAGES['toolCall.before'].onFail).toBe('veto')
   })
 
   it('TurnSetup 的本轮覆盖三格与 askPolicy、reject、promptEphemeral 是它全部的可改字段', () => {
     expectTypeOf<MutableKeys<TurnSetup>>().toEqualTypeOf<'override' | 'askPolicy' | 'reject' | 'promptEphemeral'>()
-    expectTypeOf<MutableKeys<StageData['environment']>>().toEqualTypeOf<'providerId' | 'modelId' | 'thinking' | 'executor' | 'systemPrompt' | 'flags' | 'tools' | 'promptSystem' | 'promptTurn'>()
+    expectTypeOf<MutableKeys<StageData['settings']>>().toEqualTypeOf<'providerId' | 'modelId' | 'thinking' | 'executor' | 'systemPrompt' | 'flags' | 'tools'>()
+    expectTypeOf<MutableKeys<StageData['memory']>>().toEqualTypeOf<'system' | 'turn'>()
   })
 })

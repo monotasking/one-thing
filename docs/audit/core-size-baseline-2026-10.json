@@ -114,10 +114,10 @@
         "RunRejectedError",
         "Session",
         "SessionBusyError",
-        "SessionEnvironmentState",
         "SessionIndex",
         "SessionLedger",
         "SessionRecorder",
+        "SessionTaskState",
         "Sessions"
       ]
     },
@@ -152,6 +152,12 @@
         "Storage"
       ]
     },
+    "task": {
+      "lines": 58,
+      "classes": [
+        "TaskTable"
+      ]
+    },
     "toolkit": {
       "lines": 1508,
       "classes": [
@@ -169,5 +175,5 @@
   },
   "rootLines": 278,
   "contractLines": 2439,
-  "totalLines": 15724
+  "totalLines": 15782
 }

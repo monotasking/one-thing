@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { modelsContract } from '@onething/contract/models'
 import { sessionContract } from '@onething/contract/session'
+import { taskContract } from '@onething/contract/task'
 import { settingsContract } from '@onething/contract/settings'
 import { defineExtension } from '@onething/backend-next/extension'
 import type { LogFields, Logger } from '@onething/backend-next/logging'
@@ -121,17 +122,17 @@ describe('思考档位表按空间分', () => {
 
     const atWork = await w.sessions.create({ spaceId: 'work', providerId: 'fake', modelId: 'fake-counted' })
     const atHome = await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
-    expect([atWork.environment().thinking, atHome.environment().thinking]).toEqual(['high', 'low'])
+    expect([atWork.task().settings.thinking, atHome.task().settings.thinking]).toEqual(['high', 'low'])
     await atWork.send({ text: '上班' })
     await atWork.idle()
     expect(w.fake.requests.at(-1)?.params.thinking).toBe('high')
     await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: null, spaceId: 'work' })
-    expect([atWork.environment().thinking, atHome.environment().thinking]).toEqual([null, 'low'])
+    expect([atWork.task().settings.thinking, atHome.task().settings.thinking]).toEqual([null, 'low'])
 
     await w.spaces.delete('work')
     await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'medium' })
-    expect(atHome.environment().thinking).toBe('medium')
-    expect((await clientOf(w).of(sessionContract).queries.environment({ sessionId: atWork.id })).thinking).toBeNull()
+    expect(atHome.task().settings.thinking).toBe('medium')
+    expect((await clientOf(w).of(taskContract).queries.describe({ id: atWork.id })).settings?.thinking).toBeNull()
     await expect(api.queries.list({ spaceId: 'work' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
     await expect(api.queries.list({ spaceId: 'ghost' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
     await expect(api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'low', spaceId: 'ghost' })).rejects.toMatchObject({ code: 'SPACE_NOT_FOUND' })
@@ -144,19 +145,19 @@ describe('每一轮按模型用表里那一档', () => {
     const api = models(w)
     await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'medium' })
     const session = await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
-    expect(session.environment().thinking).toBe('medium')
+    expect(session.task().settings.thinking).toBe('medium')
     await session.send({ text: '一' })
     await session.idle()
     expect(w.fake.requests.at(-1)?.params.thinking).toBe('medium')
 
     await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'high' })
-    expect(session.environment().thinking).toBe('high')
+    expect(session.task().settings.thinking).toBe('high')
     await session.send({ text: '二' })
     await session.idle()
     expect(w.fake.requests.at(-1)?.params.thinking).toBe('high')
 
     await clientOf(w).of(sessionContract).commands.setModel({ sessionId: session.id, providerId: 'fake', modelId: 'fake-1' })
-    expect(session.environment().thinking).toBeNull()
+    expect(session.task().settings.thinking).toBeNull()
     await session.send({ text: '三' })
     await session.idle()
     expect(w.fake.requests.at(-1)?.modelId).toBe('fake-1')
@@ -169,11 +170,11 @@ describe('每一轮按模型用表里那一档', () => {
 
     const project = await w.sessions.create({ kind: 'project', workdir: w.workdir })
     const thread = await w.sessions.create({ parentSessionId: project.id, providerId: 'fake', modelId: 'fake-counted' })
-    expect(thread.environment().thinking).toBe('high')
+    expect(thread.task().settings.thinking).toBe('high')
     await thread.send({ text: '线程里' })
     await thread.idle()
     expect(w.fake.requests.at(-1)?.params.thinking).toBe('high')
-    expect(project.environment().thinking).toBeNull()
+    expect(project.task().settings.thinking).toBeNull()
   })
 
   it('编出来的请求带着这一档:OpenAI Chat 协议类发 reasoning_effort,Anthropic Messages 协议类发 adaptive + output_config.effort;没行的模型不定档(Anthropic 缺省会想的只要摘要,好把想的内容拿回来)', async () => {
@@ -212,7 +213,7 @@ describe('每一轮按模型用表里那一档', () => {
       expect((await session.idle())?.outcome).toBe('completed')
       expect(w.fake.requests.at(-1)?.params).not.toHaveProperty('thinking')
     }
-    expect((await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })).environment().thinking).toBeNull()
+    expect((await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })).task().settings.thinking).toBeNull()
     const cards = (await models(w).queries.list({})).models
     await models(w).queries.list({})
     expect(cards.map((card) => [card.id, card.thinking.configured])).toEqual([['fake-1', null], ['fake-counted', null]])

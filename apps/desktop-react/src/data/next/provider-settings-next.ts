@@ -27,7 +27,7 @@ import type {
 import { useNewSessionModels } from './model-defaults-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
-import type { NextStreamFeed } from './environment-next'
+import type { NextStreamFeed } from './session-task-next'
 
 
 export interface NextProviderSettingsDeps {

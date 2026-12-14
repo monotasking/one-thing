@@ -37,7 +37,7 @@ describe('系统提示里的工具用法段', () => {
     world = await buildWorld()
     world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
     const session = await world.sessions.create({})
-    expect(session.environment().kind).toBe('chat')
+    expect(session.task().identity.kind).toBe('chat')
     await session.send({ text: '你好' })
     await session.idle()
     expect(sectionsOf(world.fake.requests[0].system)).toEqual(['bash', 'read', 'write'])
@@ -52,7 +52,7 @@ describe('系统提示里的工具用法段', () => {
     await world.settings.patch('agent', { active: { chat: null, coding: 'reader' } }, 'default')
     world.fake.script([{ parts: [{ kind: 'text', text: '好' }] }])
     const session = await world.sessions.create({ workdir: world.workdir })
-    expect(session.environment().tools).toEqual(['read'])
+    expect(session.task().settings.tools).toEqual(['read'])
     await session.send({ text: '看看 a.txt' })
     await session.idle()
     const request = world.fake.requests[0]

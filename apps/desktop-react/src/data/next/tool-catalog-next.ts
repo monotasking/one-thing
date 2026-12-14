@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { notify } from '../../services/notify'
 import { createMutation, createQueryFamily, useQuery, type Mutation, type QueryFamily } from '../kernel'
 import type { ToolCatalog, ToolCatalogBackend, ToolCatalogEntry, ToolCatalogSlot, ToolLoad } from '../tool-catalog'
-import type { NextStreamFeed } from './environment-next'
+import { changedTaskIdOf, type NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 
@@ -93,9 +93,9 @@ export class NextToolCatalog implements ToolCatalogBackend {
     const stream = this.#deps.stream()
     const known = (sessionId: string) => this.query.keys().includes(sessionId)
     this.#offs = [
-      stream.onSignal('session.environment-changed', (payload) => {
-        const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
-        if (typeof sessionId === 'string' && known(sessionId)) this.query.invalidate(sessionId)
+      stream.onSignal('task.changed', (payload) => {
+        const sessionId = changedTaskIdOf(payload)
+        if (known(sessionId)) this.query.invalidate(sessionId)
       }),
       stream.onRecord((sessionId, record) => {
         if (record.type === 'tools/loaded' && known(sessionId)) this.query.invalidate(sessionId)

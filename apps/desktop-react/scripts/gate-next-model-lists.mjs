@@ -267,8 +267,8 @@ async function main() {
       const fresh = (await nextCall(record, 'session', 'list', {})).items.filter((card) => !sessionsBefore.includes(card.id))
       return fresh.length === 1 ? fresh[0].id : undefined
     }, 15_000)
-    const environment = await nextCall(record, 'session', 'environment', { sessionId: createdId })
-    check(environment.providerId === 'deepseek' && environment.modelId === 'deepseek-v10-gate', `新会话就是它:${environment.providerId}/${environment.modelId}`)
+    const { settings } = await nextCall(record, 'task', 'describe', { id: createdId })
+    check(settings.providerId === 'deepseek' && settings.modelId === 'deepseek-v10-gate', `新会话就是它:${settings.providerId}/${settings.modelId}`)
     await waitFor('输入框上屏', () => page.evaluate(() => Boolean(document.querySelector('[data-pane-on] [data-testid="composer-input"]'))), 15_000, 20)
     await typeIntoComposer(page, '经中转站问一句')
     await clickComposerSend(page)

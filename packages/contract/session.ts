@@ -3,7 +3,7 @@ import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
 import type { RequestBudget, RunOutcome, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionPage } from './session-turns.js'
-import type { SessionEnvironment, ThinkingLevel } from './stages.js'
+import type { ThinkingLevel } from './stages.js'
 import { pickMatchSchema, type Page } from './shapes.js'
 
 export type ToolOutput = { readonly text: string } | { readonly cleared: true }
@@ -96,7 +96,7 @@ export const toolCatalogItemSchema = z.object({
 
 export type ToolCatalogItem = z.infer<typeof toolCatalogItemSchema>
 
-export interface EnvironmentSources {
+export interface MemorySources {
   readonly system: readonly { readonly id: string; readonly text: string; readonly by: string }[]
   readonly turn: readonly { readonly key: string; readonly by: string }[]
 }
@@ -207,7 +207,7 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       output: z.object({ deleted: z.literal(true), aborted: z.boolean() }),
     },
     setWorkdir: {
-      description: '换会话的工作目录:记 session/workdir-changed,答换后的目录;和现在一样不记。只收存在的绝对路径(WORKDIR_NOT_ABSOLUTE / WORKDIR_NOT_FOUND);chat 会话不带工作目录(CHAT_WITH_WORKDIR,要工作目录就建 coding 会话);项目里的线程跟项目走、不能单独换(WORKDIR_FOLLOWS_PROJECT);还有没删的线程的项目不能换(SESSION_HAS_CHILDREN);有轮在跑时不能换(SESSION_RUNNING,等它收场或先中止)。换完会话环境重算(发 session.environment-changed),之后的轮读写哪里不问、bash 的哪些命令不问,都按新目录算',
+      description: '换会话的工作目录:记 session/workdir-changed,答换后的目录;和现在一样不记。只收存在的绝对路径(WORKDIR_NOT_ABSOLUTE / WORKDIR_NOT_FOUND);chat 会话不带工作目录(CHAT_WITH_WORKDIR,要工作目录就建 coding 会话);项目里的线程跟项目走、不能单独换(WORKDIR_FOLLOWS_PROJECT);还有没删的线程的项目不能换(SESSION_HAS_CHILDREN);有轮在跑时不能换(SESSION_RUNNING,等它收场或先中止)。换完重算这个会话的设置与内存(发 task.changed),之后的轮读写哪里不问、bash 的哪些命令不问,都按新目录算',
       input: z.object({ sessionId: z.string().min(1), workdir: z.string().min(1) }),
       output: z.object({ workdir: z.string() }),
     },
@@ -238,15 +238,10 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: z.object({ sessionId: z.string().min(1), after: z.number().int().nonnegative().optional() }),
       output: z.custom<{ records: readonly SealedSessionRecord[] }>(),
     },
-    environment: {
-      description: '会话环境:下一次 TurnSetup 读的那一份',
+    memorySources: {
+      description: '下一次请求会带上的说明原文与来源:system 是拼好的 system 各段(按发出去的次序,含核心按工具面加的工具用法段 tools),turn 是每轮块的 key(原文在 task.describe 的 memory.turn);by 是放进去的一方 —— ext:<扩展 id>(跑 memory 变换时记下,同一个 id 两只扩展都追加时记后一只),核心自己加的是 core。turnSetup 一轮里临时换掉的 system 不算',
       input: sessionIdInput,
-      output: z.custom<SessionEnvironment>(),
-    },
-    environmentSources: {
-      description: '下一次请求会带上的说明原文与来源:system 是拼好的 system 各段(按发出去的次序,含核心按工具面加的工具用法段 tools),turn 是每轮块的 key(原文在 environment 的 promptTurn);by 是放进去的一方 —— ext:<扩展 id>(跑 environment 变换时记下,同一个 id 两只扩展都追加时记后一只),核心自己加的是 core。turnSetup 一轮里临时换掉的 system 不算',
-      input: sessionIdInput,
-      output: z.custom<EnvironmentSources>(),
+      output: z.custom<MemorySources>(),
     },
     requestPreview: {
       description: '下一次请求开头那一截的成品,和发出去的逐字相同:system 是拼好的整段;tools 是工具面上每只工具发给模型的名字、说明与参数 schema,按发出去的次序;environment 是挂在下一条用户消息前面的环境块(<system-reminder>):轮级块里和这条分支(branchId 不给 = 根分支 main)上一次发给模型的相比变了的格,消失的格写 (removed),第一轮与压缩之后第一轮全发;没有块是 null;providerId / modelId / thinking 是谁来答;text 是把这几样按发送次序连成的一份,给人看、复制、导出用。对话历史不在这里。只在发送那一刻才定的也不在这里:turnSetup 临时换的 system、临时加的块(promptEphemeral)、按发言人换的模型,request.before 改的请求参数',
@@ -292,7 +287,6 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
   signals: {
     'part.chunk': { description: '流式块:同一个块收到的文字约 16ms 合成一批发一帧,seq 按块从 1 数;块结束、出错或中止时先把攒着的发出去,所以一个块的最后一帧先于它的 part/end 记录;掉线期间的用 inFlight 补(它带已发出的文字与最后一批的 seq)', payload: partChunkSignalSchema, recover: 'inFlight' },
     'tool.output': { description: '工具跑着时的实时原始输出(bash 是终端里的原样输出,带颜色与光标控制),约 16ms 一批、seq 从 1 数;不落账,掉线期间的不补,工具结束后的结果在账本的 toolCall/result 里', payload: toolOutputSignalSchema, recover: null },
-    'session.environment-changed': { description: '会话环境变了', payload: z.object({ sessionId: z.string() }), recover: 'environment' },
     'session.notice': { description: '会话里记了一条通知(notice/posted):别的会话替它干完的活的最终回复、要授权、状态或文件;通知不让这个会话跑一轮,下次跑时模型看得到它', payload: z.object({ sessionId: z.string(), id: z.string(), kind: z.enum(['reply', 'permission', 'status', 'file']) }), recover: 'get' },
   },
   errors: {

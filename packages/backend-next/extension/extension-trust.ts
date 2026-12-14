@@ -11,7 +11,7 @@ export type OpenToView<T extends ExtensionTier, V> = 'view' extends TierStage<T>
 type Closed<P, K extends keyof P> = Omit<P, K> & { readonly [F in K]?: never }
 
 type ThirdPartyPatch<S extends Stage> =
-  S extends 'environment' ? Closed<Patch<'environment'>, 'executor' | 'systemPrompt'>
+  S extends 'settings' ? Closed<Patch<'settings'>, 'executor' | 'systemPrompt'>
   : S extends 'turnSetup' ? Closed<Omit<Patch<'turnSetup'>, 'override'>, 'reject'> & { readonly override?: Closed<TurnOverride, 'systemPrompt'> }
   : Patch<S>
 
@@ -25,7 +25,7 @@ export function writesClosedTo(tier: ExtensionTier, stage: Stage, patch: object)
   if (tier === 'builtin') return []
   const fields = patch as Record<string, unknown>
   const closed: string[] = []
-  if (stage === 'environment') {
+  if (stage === 'settings') {
     if (fields.executor !== undefined) closed.push('executor')
     if (fields.systemPrompt !== undefined) closed.push('systemPrompt')
   }

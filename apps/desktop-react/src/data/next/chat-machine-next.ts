@@ -2,6 +2,7 @@ import type { ContractClient } from '@onething/client-next/client-next-client'
 import { modelCompareContract, type ModelCompareContract } from '@onething/contract/model-compare'
 import { modelsContract, type ModelsContract } from '@onething/contract/models'
 import { sessionContract, type PermissionCard, type SessionContract } from '@onething/contract/session'
+import { taskContract, type TaskContract } from '@onething/contract/task'
 import { fold as foldRecord, type FoldedPart, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
 import { onChain } from '@onething/contract/session-branch'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
@@ -49,6 +50,7 @@ export interface NextChatMachine extends ChatSource {
 export interface NextChatMachineDeps {
   readonly api?: () => Promise<ContractClient<SessionContract>>
   readonly models?: () => Promise<ContractClient<ModelsContract>>
+  readonly tasks?: () => Promise<ContractClient<TaskContract>>
   readonly compare?: () => Promise<ContractClient<ModelCompareContract>>
   readonly attachmentIo?: AttachmentIo
   readonly raf?: (run: () => void) => void
@@ -114,6 +116,7 @@ export function createNextChatMachine(
   deps: NextChatMachineDeps = {},
 ): NextChatMachine {
   const api = deps.api ?? (() => nextApi(sessionContract))
+  const tasksApi = deps.tasks ?? (() => nextApi(taskContract))
   const modelsApi = deps.models ?? (() => nextApi(modelsContract))
   const compareApi = deps.compare ?? (() => nextApi(modelCompareContract))
   const attachmentIo: AttachmentIo = deps.attachmentIo ?? { pathOf: filePathOf, mimeOf: fileMimeType, readBase64 }
@@ -994,9 +997,9 @@ export function createNextChatMachine(
     async function refusedForModel(client: ContractClient<SessionContract>, attachments: readonly OutgoingAttachment[]): Promise<OutgoingAttachment | undefined> {
       let inputs: ModelInputs | undefined
       try {
-        const environment = await client.queries.environment({ sessionId })
-        const list = await (await modelsApi()).queries.list({ providerId: environment.providerId, spaceId: environment.spaceId })
-        inputs = list.models.find((model) => model.providerId === environment.providerId && model.id === environment.modelId)?.inputs
+        const { row, settings } = await (await tasksApi()).queries.describe({ id: sessionId })
+        const list = await (await modelsApi()).queries.list({ providerId: settings?.providerId, spaceId: row.spaceId })
+        inputs = list.models.find((model) => model.providerId === settings?.providerId && model.id === settings.modelId)?.inputs
       } catch {
         inputs = undefined
       }

@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
-import type { EnvironmentSources, RequestPreview, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
+import type { MemorySources, RequestPreview, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
-import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
+import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -17,7 +17,7 @@ import type { ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
 import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { changedBlocks } from './session-context-update.js'
-import { SessionEnvironmentState, type ThinkingOf } from './session-environment.js'
+import { SessionTaskState, type ThinkingOf } from './session-task.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
@@ -29,7 +29,7 @@ import { SessionRecorder } from './session-recorder.js'
 import { SessionRelays } from './session-relays.js'
 import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
 
-export const ENVIRONMENT_CHANGED_SIGNAL = 'session.environment-changed'
+export const TASK_CHANGED_SIGNAL = 'task.changed'
 
 const INTERRUPTED_RUN_ERROR = { name: 'Interrupted', message: '后端重启时这一轮没有收场' } as const
 
@@ -102,7 +102,7 @@ export class Session {
   private deleting = false
   private finishing: Promise<void> | null = null
   private revision = 0
-  private readonly environmentState: SessionEnvironmentState
+  private readonly taskState: SessionTaskState
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
     this.state = state
@@ -111,9 +111,9 @@ export class Session {
       begin: (place, opener) => this.startTurn(place, opener, {}), signals: deps.signals, log: deps.log,
     })
     this.relays = new SessionRelays({ sessionId: id, state: () => this.state, board: deps.notices, log: deps.log })
-    this.environmentState = new SessionEnvironmentState({
-      stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, log: deps.log.child('environment'),
-      onChanged: () => deps.signals.emit(ENVIRONMENT_CHANGED_SIGNAL, { sessionId: id }),
+    this.taskState = new SessionTaskState({
+      stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, log: deps.log.child('task'),
+      onChanged: () => deps.signals.emit(TASK_CHANGED_SIGNAL, { id }),
     })
   }
 
@@ -156,29 +156,29 @@ export class Session {
     return this.state
   }
 
-  environment(): SessionEnvironment {
-    return this.environmentState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo(), background: this.deps.background.facts(this.id) })
+  task(): SessionTask {
+    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo(), background: this.deps.background.facts(this.id) })
   }
 
-  environmentSources(): EnvironmentSources {
-    const environment = this.environment()
-    const by = this.environmentState.sources()
-    const { attribution } = composeSystem(environment.systemPrompt, environment.promptSystem, this.deps.toolkit.usage(environment.tools))
+  memorySources(): MemorySources {
+    const task = this.task()
+    const by = this.taskState.sources()
+    const { attribution } = composeSystem(task.settings.systemPrompt, task.memory.system, this.deps.toolkit.usage(task.settings.tools))
     return {
-      system: attribution.system.map(({ name, text }) => ({ id: name, text, by: by.get(environment.systemPrompt.mode === 'replace' ? 'systemPrompt' : `promptSystem.${name}`) ?? 'core' })),
-      turn: environment.promptTurn.map(({ key }) => ({ key, by: by.get(`promptTurn.${key}`) ?? 'core' })),
+      system: attribution.system.map(({ name, text }) => ({ id: name, text, by: by.get(task.settings.systemPrompt.mode === 'replace' ? 'systemPrompt' : `system.${name}`) ?? 'core' })),
+      turn: task.memory.turn.map(({ key }) => ({ key, by: by.get(`turn.${key}`) ?? 'core' })),
     }
   }
 
   requestPreview(branchId: string = ROOT_BRANCH_ID): RequestPreview {
     this.requireBranch(branchId)
-    const environment = this.environment()
-    const blocks = changedBlocks(lastShownEnvironment(this.state, branchId), environment.promptTurn)
-    return requestPreviewOf(environment, blocks, this.deps.toolkit.surface(environment.tools), this.deps.toolkit.usage(environment.tools))
+    const task = this.task()
+    const blocks = changedBlocks(lastShownEnvironment(this.state, branchId), task.memory.turn)
+    return requestPreviewOf(task, blocks, this.deps.toolkit.surface(task.settings.tools), this.deps.toolkit.usage(task.settings.tools))
   }
 
   tools(): { loadable: boolean; items: readonly ToolCatalogItem[] } {
-    return this.deps.toolkit.catalog(this.environment().tools, this.state.meta.loadedTools ?? [])
+    return this.deps.toolkit.catalog(this.task().settings.tools, this.state.meta.loadedTools ?? [])
   }
 
   async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {
@@ -295,7 +295,7 @@ export class Session {
 
   invalidate(): void {
     this.revision += 1
-    this.environment()
+    this.task()
   }
 
   async branch(input: BranchInput): Promise<{ branchId: string }> {
@@ -363,9 +363,9 @@ export class Session {
   async history(branchId: string): Promise<{ readonly messages: ModelMessage[]; readonly seq: number }> {
     this.requireBranch(branchId)
     const fold = this.state
-    const environment = this.environment()
-    const inputs = attachmentInputsOf(this.deps.models.info(environment.spaceId, environment.providerId, environment.modelId))
-    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId, this.deps.texts), resolveIoOf(environment, this.ledger.blobs, inputs, this.deps.texts)), seq: fold.lastSeq }
+    const task = this.task()
+    const inputs = attachmentInputsOf(this.deps.models.info(task.identity.spaceId, task.settings.providerId, task.settings.modelId))
+    return { messages: await resolveAttachments(modelHistoryOf(fold, branchId, this.deps.texts), resolveIoOf(task, this.ledger.blobs, inputs, this.deps.texts)), seq: fold.lastSeq }
   }
 
   compact(input: CompactionInput): Promise<void> {
@@ -385,9 +385,9 @@ export class Session {
 
   private requireModelSees(attachments: readonly Attachment[], override: Pick<TurnOverride, 'providerId' | 'modelId'>): void {
     if (attachments.length === 0) return
-    const environment = this.environment()
-    const providerId = override.providerId ?? environment.providerId
-    const modelId = override.modelId ?? environment.modelId
+    const task = this.task()
+    const providerId = override.providerId ?? task.settings.providerId
+    const modelId = override.modelId ?? task.settings.modelId
     rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(this.state.meta.spaceId, providerId, modelId)), `${providerId}/${modelId}`)
   }
 
@@ -396,7 +396,7 @@ export class Session {
   }
 
   private async startTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<SendResult> {
-    const { setup, environment, recorder } = await this.openTurn(place, userMessage, override).catch(async (err: unknown) => {
+    const { setup, task, recorder } = await this.openTurn(place, userMessage, override).catch(async (err: unknown) => {
       await this.delivery.finish(place, null)
       throw err
     })
@@ -406,7 +406,7 @@ export class Session {
       throw new RunRejectedError(place.runId, by, reason)
     }
     const run = new Run({
-      setup, environment, recorder, stages: this.deps.stages, texts: this.deps.texts, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
+      setup, task, recorder, stages: this.deps.stages, texts: this.deps.texts, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
       origin: place.origin, postFileNotice: (notice) => this.relays.file(place.origin, place.runId, notice), yolo: () => this.yolo(), thinking: this.deps.thinking,
       release: (end, result, read) => this.delivery.finish(place, result, end, read),
@@ -417,25 +417,25 @@ export class Session {
     return { messageId: userMessage.id, runId: place.runId, steered: false, queued: false }
   }
 
-  private async openTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<{ readonly setup: TurnSetup; readonly environment: SessionEnvironment; readonly recorder: SessionRecorder }> {
-    const environment = this.environment()
+  private async openTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<{ readonly setup: TurnSetup; readonly task: SessionTask; readonly recorder: SessionRecorder }> {
+    const task = this.task()
     const recorder = new SessionRecorder(this.ledger, place.runId)
     const baseSetup: TurnSetup = {
       runId: place.runId, sessionId: this.id, branchId: place.branchId,
       userMessage: { id: userMessage.id, content: userMessage.content, source: userMessage.source },
-      environment,
+      task,
       isFirstInSession: this.state.messages.filter((m) => m.role === 'assistant').length === 0,
       override: { ...override }, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable(),
     }
     const { setup, changes: setupChanges } = await setupTurn({ stages: this.deps.stages, base: baseSetup, log: this.deps.log })
     await recorder.runStart({
       branchId: place.branchId, userMessageId: userMessage.id, origin: place.origin,
-      providerId: setup.override.providerId ?? environment.providerId, modelId: setup.override.modelId ?? environment.modelId,
-      environmentHash: environment.inputsHash,
-      environment: { turn: environment.promptTurn, blocks: [...changedBlocks(lastShownEnvironment(this.state, place.branchId), environment.promptTurn), ...setup.promptEphemeral] },
+      providerId: setup.override.providerId ?? task.settings.providerId, modelId: setup.override.modelId ?? task.settings.modelId,
+      environmentHash: task.inputsHash,
+      environment: { turn: task.memory.turn, blocks: [...changedBlocks(lastShownEnvironment(this.state, place.branchId), task.memory.turn), ...setup.promptEphemeral] },
     })
     for (const change of setupChanges) recorder.stageChanged(change.stage, change.by, change.fields)
-    return { setup, environment, recorder }
+    return { setup, task, recorder }
   }
 
   abort(by: RunAbortedBy = 'user', branchId?: string): boolean {

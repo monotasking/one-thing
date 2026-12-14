@@ -21,7 +21,7 @@ function records(name: string): SealedSessionRecord[] {
 }
 
 function waiting(over: Partial<FoldedPermission> = {}): FoldedPermission {
-  return { requestId: 'p1', runId: 'r1', toolCallId: 't1', title: 'echo hi', effects: ['shell_exec'], decision: null, by: null, ...over }
+  return { requestId: 'p1', runId: 'r1', toolCallId: 't1', title: 'echo hi', effects: ['shell_exec'], time: 1, decision: null, by: null, ...over }
 }
 
 function card(over: Partial<PermissionCard> = {}): PermissionCard {

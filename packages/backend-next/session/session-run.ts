@@ -1,5 +1,5 @@
 import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
-import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionEnvironment, Settle, Stage, ToolSpec } from '@onething/contract/stages'
+import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionTask, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -11,7 +11,7 @@ import { outsideToolCall, type FileNotice, type Toolkit } from '@onething/backen
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf } from './session-attachments.js'
-import type { ThinkingOf } from './session-environment.js'
+import type { ThinkingOf } from './session-task.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
 import type { RunRecorder } from './session-recorder.js'
@@ -20,7 +20,7 @@ export type RunAbortedBy = NonNullable<RunEnd['data']['by']>
 
 export interface RunHandle {
   readonly setup: TurnSetup
-  readonly environment: SessionEnvironment
+  readonly task: SessionTask
   readonly view: ModelView
   readonly models: { stream(input: { index: number; system: string; messages: readonly ModelMessage[]; tools: readonly ToolSpec[]; params?: RequestParams; attribution?: RequestAttribution }): Promise<ModelStreamOutcome> }
   readonly toolkit: { surface(): readonly ToolSpec[]; usage(): readonly { id: string; usage: string }[]; runBatch(calls: readonly ProviderToolCall[], requestIndex: number): Promise<void> }
@@ -39,7 +39,7 @@ export interface RunExecutor {
 
 export interface RunOptions {
   readonly setup: TurnSetup
-  readonly environment: SessionEnvironment
+  readonly task: SessionTask
   readonly recorder: RunRecorder
   readonly stages: ExtensionHost
   readonly texts: ExtensionTexts
@@ -82,7 +82,7 @@ export interface TurnSetupResult {
 export async function setupTurn(input: SetupTurnInput): Promise<TurnSetupResult> {
   const changes: Array<{ stage: Stage; by: string; fields: readonly string[] }> = []
   const setup = await input.stages.transform('turnSetup', input.base, {
-    sessionId: input.base.sessionId, spaceId: input.base.environment.spaceId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
+    sessionId: input.base.sessionId, spaceId: input.base.task.identity.spaceId, runId: input.base.runId, signal: new AbortController().signal, log: input.log,
     recordStageChange: (change) => { changes.push(change) },
   })
   return { setup, changes }
@@ -127,7 +127,7 @@ export class Run {
   private context(): StageContext {
     return {
       sessionId: this.options.setup.sessionId,
-      spaceId: this.options.environment.spaceId,
+      spaceId: this.options.task.identity.spaceId,
       runId: this.id,
       signal: this.controller.signal,
       log: this.options.log,
@@ -136,11 +136,11 @@ export class Run {
   }
 
   private async execute(): Promise<void> {
-    const { environment, executors } = this.options
+    const { task, executors } = this.options
     let outcome: RunOutcome = 'completed'
     let error: { name: string; message: string } | undefined
     try {
-      const executor = executors.get(environment.executor)
+      const executor = executors.get(task.settings.executor)
       await executor.drive(this.handle())
       if (this.controller.signal.aborted) outcome = 'aborted'
     } catch (err) {
@@ -172,26 +172,26 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, environment, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, postFileNotice, yolo } = this.options
+    const { setup, task, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, postFileNotice, yolo } = this.options
     const context = this.context()
-    const providerId = setup.override.providerId ?? environment.providerId
-    const modelId = setup.override.modelId ?? environment.modelId
-    const thinking = providerId === environment.providerId && modelId === environment.modelId ? environment.thinking : this.options.thinking(environment.spaceId, providerId, modelId)
-    const tools = (): readonly string[] => toolkit.withLoaded(environment.tools, fold().meta.loadedTools ?? []).tools
+    const providerId = setup.override.providerId ?? task.settings.providerId
+    const modelId = setup.override.modelId ?? task.settings.modelId
+    const thinking = providerId === task.settings.providerId && modelId === task.settings.modelId ? task.settings.thinking : this.options.thinking(task.identity.spaceId, providerId, modelId)
+    const tools = (): readonly string[] => toolkit.withLoaded(task.settings.tools, fold().meta.loadedTools ?? []).tools
     const view = new ModelView({
-      stages, recorder, fold, setup, environment, context,
-      io: resolveIoOf(environment, blobs, attachmentInputsOf(models.info(environment.spaceId, providerId, modelId)), texts),
+      stages, recorder, fold, setup, task, context,
+      io: resolveIoOf(task, blobs, attachmentInputsOf(models.info(task.identity.spaceId, providerId, modelId)), texts),
     })
     return {
       setup,
-      environment,
+      task,
       view,
       models: {
         stream: async (input) => {
           const outcome = await models.stream({
             runId: this.id, index: input.index, providerId, modelId, system: input.system, messages: input.messages, tools: input.tools,
             params: { ...(input.params ?? {}), ...(input.params?.thinking === undefined && thinking !== null ? { thinking } : {}) }, signal: this.controller.signal, ...(input.attribution === undefined ? {} : { attribution: input.attribution }),
-          }, recorder.models(environment.inputsHash), context)
+          }, recorder.models(task.inputsHash), context)
           this.requests += 1
           this.usage = addUsage(this.usage, outcome.usage)
           return outcome
@@ -203,7 +203,7 @@ export class Run {
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, spaceId: environment.spaceId, runId: this.id, origin, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
+            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, origin, workdir: task.settings.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
             postFileNotice,
           },

@@ -10,7 +10,7 @@ import type { FoldedAssistantMessage, FoldedMessage, FoldedSession } from '@onet
 import type { InboxEventMissed, InboxEventReceived, SealedInboxRecord } from '@onething/contract/inbox-records'
 import type { JobState } from '@onething/contract/job-fold'
 import type { SealedJobRecord, Workflow } from '@onething/contract/job-records'
-import type { ModelMessage, RequestParams, SessionEnvironment } from '@onething/contract/stages'
+import type { ModelMessage, RequestParams, SessionTask } from '@onething/contract/stages'
 import type { Usage } from '@onething/contract/session-records'
 import { STAGES, type Stage } from '@onething/contract/stages'
 import type { CredentialFault, CredentialsStatus } from '@onething/contract/credentials'
@@ -203,9 +203,10 @@ export interface ExtensionNotice {
 }
 
 export interface SessionFacts {
+  invalidate(sessionId?: string): void
   fold(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
-  environment(sessionId: string): Promise<SessionEnvironment>
+  task(sessionId: string): Promise<SessionTask>
   history(sessionId: string, branchId: string): Promise<SessionHistory>
   compact(sessionId: string, compaction: SessionCompaction & { readonly branchId: string; readonly by: `ext:${string}` }): Promise<void>
   rename(sessionId: string, title: string, by: `ext:${string}`): Promise<void>
@@ -247,10 +248,6 @@ export interface HttpMountPoint {
   mount(routes: Hono, contracts?: readonly Contract[]): void
 }
 
-export interface EnvironmentInvalidation {
-  invalidate(sessionId?: string): void
-}
-
 export interface ToolRegistrations {
   register(tool: Tool, origin: string, texts: ExtensionTexts | null): () => void
   registerSet(set: ToolSet, origin: string): () => void
@@ -283,8 +280,9 @@ export interface SessionCompaction {
 
 export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
   get(sessionId: string): Promise<FoldedSession>
+  invalidate(sessionId?: string): void
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
-  environment(sessionId: string): Promise<SessionEnvironment>
+  task(sessionId: string): Promise<SessionTask>
   history<S extends OpenToView<T, string>>(sessionId: S, branchId?: string): Promise<SessionHistory>
   compact<S extends OpenToView<T, string>>(sessionId: S, compaction: SessionCompaction & { readonly branchId?: string }): Promise<void>
   rename(sessionId: string, title: string): Promise<void>
@@ -392,7 +390,6 @@ export interface ExtensionCollections {
   readonly balances: BalanceCollection
   readonly logins: OAuthLoginCollection
   readonly http: HttpMountPoint
-  readonly environment: EnvironmentInvalidation
   readonly storage: StorageSpaces
   readonly settings: SettingsSections
   readonly ledger: LedgerAccess
@@ -416,7 +413,6 @@ export interface ExtensionApi<T extends ExtensionTier = 'builtin'> {
   readonly credentials: { in(spaceId: string): ExtensionCredentialsApi }
   readonly secrets: ExtensionSecretsApi
   readonly http: HttpMountPoint
-  readonly environment: EnvironmentInvalidation
   readonly clock: Clock
   readonly files: FileAccess
   readonly texts: ExtensionTexts
@@ -645,9 +641,6 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     http: {
       mount: (routes, contracts) => wiring.collections().http.mount(wiring.guardRoutes(routes), contracts),
     },
-    environment: {
-      invalidate: (sessionId) => { wiring.collections().environment.invalidate(sessionId) },
-    },
     clock: wiring.clock,
     files: wiring.files,
     texts: wiring.texts,
@@ -665,11 +658,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     models: {
       complete: async (input) => {
         const collections = wiring.collections()
-        const environment = input.sessionId === undefined ? null : await collections.sessions.environment(input.sessionId)
-        const providerId = input.providerId ?? environment?.providerId
-        const modelId = input.modelId ?? environment?.modelId
+        const task = input.sessionId === undefined ? null : await collections.sessions.task(input.sessionId)
+        const providerId = input.providerId ?? task?.settings.providerId
+        const modelId = input.modelId ?? task?.settings.modelId
         if (providerId === undefined || modelId === undefined) throw new ExtensionApiError(`扩展 ${wiring.id} 调辅助模型要给 providerId 与 modelId,或给 sessionId 用那个会话的`)
-        const spaceId = completionSpaceOf(wiring.id, input.sessionId, input.spaceId, environment?.spaceId)
+        const spaceId = completionSpaceOf(wiring.id, input.sessionId, input.spaceId, task?.identity.spaceId)
         const signal = input.signal ?? new AbortController().signal
         return collections.models.complete(
           { providerId, modelId, system: input.system ?? '', messages: input.messages, purpose: input.purpose, ...(input.params === undefined ? {} : { params: input.params }), signal },
@@ -684,7 +677,8 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
     sessions: {
       get: (sessionId) => wiring.collections().sessions.fold(sessionId),
       messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
-      environment: (sessionId) => wiring.collections().sessions.environment(sessionId),
+      task: (sessionId) => wiring.collections().sessions.task(sessionId),
+      invalidate: (sessionId) => { wiring.collections().sessions.invalidate(sessionId) },
       history: async (sessionId, branchId) => {
         requireStageOpen(wiring, 'view')
         return wiring.collections().sessions.history(sessionId, branchId ?? ROOT_BRANCH_ID)
@@ -827,20 +821,20 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
         const collections = wiring.collections()
         const unregister = collections.tools.register(tool, `ext:${wiring.id}`, wiring.texts)
         wiring.onDispose(unregister)
-        collections.environment.invalidate()
+        collections.sessions.invalidate()
         return () => {
           unregister()
-          collections.environment.invalidate()
+          collections.sessions.invalidate()
         }
       },
       registerSet: (set) => {
         const collections = wiring.collections()
         const unregister = collections.tools.registerSet(set, `ext:${wiring.id}`)
         wiring.onDispose(unregister)
-        collections.environment.invalidate()
+        collections.sessions.invalidate()
         return () => {
           unregister()
-          collections.environment.invalidate()
+          collections.sessions.invalidate()
         }
       },
       resolve: (selection) => wiring.collections().tools.resolve(selection),

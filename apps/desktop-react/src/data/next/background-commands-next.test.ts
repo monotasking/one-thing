@@ -66,11 +66,11 @@ describe('NextBackgroundCommands', () => {
     const { state, calls, feed, hook } = setup()
     await waitFor(() => expect(hook.result.current).toHaveLength(3))
     state.rows = [...state.rows, row(4, 'running')]
-    act(() => feed.signal('session.environment-changed', { sessionId: 's' }))
+    act(() => feed.signal('task.changed', { id: 's' }))
     await waitFor(() => expect(hook.result.current).toHaveLength(4))
     const before = calls.list
     act(() => {
-      feed.signal('session.environment-changed', { sessionId: 'other' })
+      feed.signal('task.changed', { id: 'other' })
       feed.signal('background.output', { sessionId: 's', number: 4, seq: 1, text: 'x' })
     })
     expect(calls.list).toBe(before)

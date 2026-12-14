@@ -6,7 +6,8 @@ import {
 } from './lib/next-structure.mjs'
 
 export const STAGE_HOME = {
-  environment: 'session/session-environment.ts',
+  settings: 'session/session-task.ts',
+  memory: 'session/session-task.ts',
   turnSetup: 'session/session-run.ts',
   settle: 'session/session-run.ts',
   view: 'session/session-model-view.ts',

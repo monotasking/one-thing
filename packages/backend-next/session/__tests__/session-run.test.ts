@@ -48,7 +48,7 @@ describe('一轮对话', () => {
       'request/recipe', 'part/end', 'part/end', 'request/response', 'run/end',
     ])
     const start = (await session.records()).find((r) => r.type === 'run/start')
-    expect((start?.data as { environmentHash: string }).environmentHash).toBe(session.environment().inputsHash)
+    expect((start?.data as { environmentHash: string }).environmentHash).toBe(session.task().inputsHash)
     expect(world.fake.requests).toHaveLength(2)
     const second = world.fake.requests[1]
     expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
@@ -85,13 +85,13 @@ describe('一轮对话', () => {
     const other = await buildWorld({ extensions: [
       defineExtension({ manifest: { id: 'echoer', name: 'echoer', version: '0', description: '登记 echo 工具' }, activate(api) { api.tools.register(new EchoTool()) } }),
       defineExtension({ manifest: { id: 'narrower', name: 'narrower', version: '0', description: '窄目录里不给 bash' }, activate(api) {
-        api.stages.transform('environment', (env) => (env.workdir?.endsWith('narrow') ? { tools: env.tools.filter((id) => id !== 'bash') } : undefined))
+        api.stages.transform('settings', (env) => (env.workdir?.endsWith('narrow') ? { tools: env.tools.filter((id) => id !== 'bash') } : undefined))
       } }),
     ] })
     try {
       other.fake.script([{ toolCalls: [{ id: 't1', name: 'echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
       const session = await other.sessions.create({ workdir: other.workdir })
-      expect(session.environment().tools).toEqual(['bash', 'echo', 'read', 'send_file', 'write'])
+      expect(session.task().settings.tools).toEqual(['bash', 'echo', 'read', 'send_file', 'write'])
       await session.send({ text: '回声' })
       await session.idle()
       expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:send_file', 'core:write'])
@@ -103,7 +103,7 @@ describe('一轮对话', () => {
       const narrow = path.join(other.workdir, 'narrow')
       await fs.mkdir(narrow)
       const narrowSession = await other.sessions.create({ workdir: narrow })
-      expect(narrowSession.environment().tools).toEqual(['echo', 'read', 'send_file', 'write'])
+      expect(narrowSession.task().settings.tools).toEqual(['echo', 'read', 'send_file', 'write'])
       await narrowSession.send({ text: '窄' })
       await narrowSession.idle()
       expect(other.fake.requests.at(-1)?.tools.map((t) => t.name)).toEqual(['echo', 'read', 'send_file', 'write'])
@@ -178,7 +178,7 @@ describe('一轮对话', () => {
     await world.dispose()
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'thinker', name: '想', version: '0', description: '' },
-      activate: (api) => { api.stages.transform('environment', (env) => (env.workdir?.endsWith('deep') ? { thinking: 'high' as const } : undefined)) },
+      activate: (api) => { api.stages.transform('settings', (env) => (env.workdir?.endsWith('deep') ? { thinking: 'high' as const } : undefined)) },
     })] })
     world.fake.script([
       { parts: [{ kind: 'reasoning', text: '想过了', annotations: { signature: 'sig' } }, { kind: 'reasoning', text: '没签名' }, { kind: 'text', text: '答' }] },
@@ -198,7 +198,7 @@ describe('一轮对话', () => {
     const deep = path.join(world.workdir, 'deep')
     await fs.mkdir(deep)
     const deepSession = await world.sessions.create({ workdir: deep })
-    expect(deepSession.environment().thinking).toBe('high')
+    expect(deepSession.task().settings.thinking).toBe('high')
     await deepSession.send({ text: '三' })
     await deepSession.idle()
     expect(world.fake.requests.at(-1)?.params.thinking).toBe('high')
@@ -398,8 +398,8 @@ describe('一轮对话', () => {
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'env-blocks', name: '环境块', version: '0', description: '' },
       activate: (api) => {
-        facts.invalidate = () => api.environment.invalidate()
-        api.stages.transform('environment', (env) => ({ promptTurn: [{ key: 'workdir', text: env.workdir ?? '-' }, ...(facts.date ? [{ key: 'date', text: '2026-10-16' }] : [])] }))
+        facts.invalidate = () => api.sessions.invalidate()
+        api.stages.transform('memory', ({ settings }) => ({ turn: [{ key: 'workdir', text: settings.workdir ?? '-' }, ...(facts.date ? [{ key: 'date', text: '2026-10-16' }] : [])] }))
         api.stages.transform('turnSetup', () => (turns++ === 0 ? { promptEphemeral: [{ key: 'attached', text: 'a.png' }] } : {}))
       },
     })] })
@@ -1005,7 +1005,7 @@ describe('v3 草图里的四个 bug 不再出现', () => {
       extensions: [defineExtension({
         manifest: { id: 'watch', name: '看收场', version: '0', description: '' },
         activate: (api) => {
-          api.stages.transform('environment', () => ({ executor: 'exploding' }))
+          api.stages.transform('settings', () => ({ executor: 'exploding' }))
           api.stages.observe('settle', (s) => { settled.push(s.outcome) })
         },
       })],
@@ -1068,7 +1068,7 @@ describe('v3 草图里的四个 bug 不再出现', () => {
 function useExecutor(id: string) {
   return defineExtension({
     manifest: { id: `use-${id}`, name: `用 ${id}`, version: '0', description: '' },
-    activate: (api) => { api.stages.transform('environment', () => ({ executor: id })) },
+    activate: (api) => { api.stages.transform('settings', () => ({ executor: id })) },
   })
 }
 
@@ -1110,7 +1110,7 @@ describe('一轮的模型覆盖(只给 Job 用)', () => {
     const startOf = async (runId: string): Promise<unknown> => (await session.records()).find((r) => r.type === 'run/start' && r.data.runId === runId)?.data
     expect(await startOf(sent.runId)).toMatchObject({ providerId: 'fake', modelId: 'fake-counted' })
     expect(session.fold().messages[1]).toMatchObject({ role: 'assistant', providerId: 'fake', modelId: 'fake-counted' })
-    expect(session.environment()).toMatchObject({ providerId: 'fake', modelId: 'fake-1' })
+    expect(session.task().settings).toMatchObject({ providerId: 'fake', modelId: 'fake-1' })
     const plain = await session.send({ text: '回到缺省' })
     await session.idle()
     expect(world.fake.requests.at(-1)?.modelId).toBe('fake-1')

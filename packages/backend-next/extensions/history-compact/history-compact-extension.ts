@@ -61,13 +61,13 @@ export const historyCompactExtension = defineExtension({
     }
     const sizingOf = async (sessionId: string, where: { readonly sessionId: string } | { readonly spaceId: string }): Promise<Sizing | null> => {
       const settings = api.settings.get<HistoryCompactSettings>()
-      const environment = await api.sessions.environment(sessionId)
-      const info = api.models.info(environment.providerId, environment.modelId, where)
+      const task = await api.sessions.task(sessionId)
+      const info = api.models.info(task.settings.providerId, task.settings.modelId, where)
       if (info === null) return null
-      const system = environment.promptSystem.map((segment) => segment.text).join('\n\n')
+      const system = task.memory.system.map((segment) => segment.text).join('\n\n')
       return {
-        strategy: settings.strategy[environment.kind], contextWindow: info.contextWindow, maxOutputTokens: info.maxOutputTokens, threshold: settings.threshold, lines: indexLines(settings),
-        project: (messages) => projection.project({ sessionId, spaceId: environment.spaceId, providerId: environment.providerId, modelId: environment.modelId, system, messages }),
+        strategy: settings.strategy[task.identity.kind], contextWindow: info.contextWindow, maxOutputTokens: info.maxOutputTokens, threshold: settings.threshold, lines: indexLines(settings),
+        project: (messages) => projection.project({ sessionId, spaceId: task.identity.spaceId, providerId: task.settings.providerId, modelId: task.settings.modelId, system, messages }),
       }
     }
     const compactNow = async (sessionId: string, branchId: string): Promise<Compaction & { readonly strategy: CompactStrategy }> => {

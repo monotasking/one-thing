@@ -71,7 +71,7 @@ export class McpServers {
       else connection.announce()
     }
     this.order = servers.map((server) => server.id)
-    this.api.environment.invalidate()
+    this.api.sessions.invalidate()
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {

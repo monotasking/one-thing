@@ -2,7 +2,7 @@ import { ContractError } from '@onething/contract/contract-define'
 import type { Inline, Ref } from '@onething/contract/shapes'
 import { branchTimeline, compactionOn, onBranchChain, throughIndex, type TimelineEntry, type TimelineUser } from '@onething/contract/session-branch'
 import type { FoldedAssistantMessage, FoldedNotice, FoldedPart, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
-import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionEnvironment, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
+import { COMPACTED_MESSAGE_ID_PREFIX, appendable, type HistoryMessage, type HistoryPart, type ModelMessage, type RequestAttribution, type SessionTask, type SystemPromptMode, type SystemSegment, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
 import { resolveAttachments, type ResolveIO } from './session-attachment-resolve.js'
 import { renderSystemReminder } from './session-context-update.js'
@@ -27,7 +27,7 @@ export interface ModelViewOptions {
   readonly recorder: RunRecorder
   readonly fold: () => FoldedSession
   readonly setup: TurnSetup
-  readonly environment: SessionEnvironment
+  readonly task: SessionTask
   readonly context: StageContext
   readonly io: ResolveIO
 }
@@ -65,8 +65,8 @@ export class ModelView {
   }
 
   compose(history: readonly ModelMessage[], usage: readonly { id: string; usage: string }[]): ComposedRequest {
-    const { environment, setup } = this.options
-    return { ...composeSystem(setup.override.systemPrompt ?? environment.systemPrompt, environment.promptSystem, usage), messages: history }
+    const { task, setup } = this.options
+    return { ...composeSystem(setup.override.systemPrompt ?? task.settings.systemPrompt, task.memory.system, usage), messages: history }
   }
 }
 

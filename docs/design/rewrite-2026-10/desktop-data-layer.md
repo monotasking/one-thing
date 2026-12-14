@@ -120,7 +120,7 @@
 
 ### 笔 8 模型、思考、读数
 
-`data/next/environment-next.ts` 读 `session.environment`,收到 `session.environment-changed` 重读;模型抽屉吃 `models.list`(换成现有 `ProviderOption` / `CatalogModel` 形),切模型 `session.setModel`,档位 `models.setThinking`(按模型记,U50);读数:上下文 = `session.budget` 比模型卡的 `contextWindow`,花费 = `cost.session`,`cost.updated` 来了就地更新,额度那一行不画。门:切到 `fake-counted`、选「高」、发一句,账本里的模型对、读数有数;旧档 `gate:composer-drawer` 照跑。
+`data/next/session-task-next.ts` 读 `task.describe`,收到 `task.changed` 重读;模型抽屉吃 `models.list`(换成现有 `ProviderOption` / `CatalogModel` 形),切模型 `session.setModel`,档位 `models.setThinking`(按模型记,U50);读数:上下文 = `session.budget` 比模型卡的 `contextWindow`,花费 = `cost.session`,`cost.updated` 来了就地更新,额度那一行不画。门:切到 `fake-counted`、选「高」、发一句,账本里的模型对、读数有数;旧档 `gate:composer-drawer` 照跑。
 
 ### 笔 9 命令、@ 文件、附件
 

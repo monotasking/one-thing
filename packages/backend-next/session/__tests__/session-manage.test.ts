@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { sessionContract } from '@onething/contract/session'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { SessionEnvironment } from '@onething/contract/stages'
-import { ENVIRONMENT_CHANGED_SIGNAL } from '../session-commands.js'
+import type { SessionTask } from '@onething/contract/stages'
+import { TASK_CHANGED_SIGNAL } from '../session-commands.js'
 import type { SendResult } from '../session-delivery.js'
 import { RELAY_EXTENSION_ID, relayExtension, type RelayExports } from './session-relay-tools.js'
 import { buildWorld, type World } from './session-world.js'
@@ -252,7 +252,7 @@ describe('换工作目录', () => {
     expect(await set(coding, other)).toEqual({ workdir: other })
   }, 20_000)
 
-  it('换完会话环境重算(发 session.environment-changed);之后的轮按新目录判:新目录里写不问、旧目录里写要问,旧目录记下的 bash 命令规则在新目录不算,换回去又算', async () => {
+  it('换完设置与内存重算(发 task.changed);之后的轮按新目录判:新目录里写不问、旧目录里写要问,旧目录记下的 bash 命令规则在新目录不算,换回去又算', async () => {
     world = await buildWorld({ http: true })
     const before = world.workdir
     const after = path.join(world.root, 'after')
@@ -266,13 +266,13 @@ describe('换工作目录', () => {
     expect((await session.idle())?.outcome).toBe('completed')
     expect(await askedCalls(session)).toEqual(['b1'])
 
-    const changed: SessionEnvironment[] = []
-    world.signals.on<{ sessionId: string }>(ENVIRONMENT_CHANGED_SIGNAL, (signal) => { if (signal.sessionId === session.id) changed.push(session.environment()) })
+    const changed: SessionTask[] = []
+    world.signals.on<{ id: string }>(TASK_CHANGED_SIGNAL, (signal) => { if (signal.id === session.id) changed.push(session.task()) })
     expect(await overHttp().commands.setWorkdir({ sessionId: session.id, workdir: after })).toEqual({ workdir: after })
     expect(await overHttp().commands.setWorkdir({ sessionId: session.id, workdir: after })).toEqual({ workdir: after })
     expect(ofType(await session.records(), 'session/workdir-changed').map((r) => r.data)).toEqual([{ workdir: after }])
-    expect(changed.map((environment) => environment.workdir)).toContain(after)
-    expect(session.environment().workdir).toBe(after)
+    expect(changed.map((environment) => environment.settings.workdir)).toContain(after)
+    expect(session.task().settings.workdir).toBe(after)
 
     scriptWrite('in-after', path.join(after, 'in-after.txt'))
     await session.send({ text: '写新目录' })
@@ -309,14 +309,14 @@ describe('换模型', () => {
     expect(await set(session.id, 'fake', 'fake-1')).toEqual({ providerId: 'fake', modelId: 'fake-1' })
     expect(await set(session.id, 'fake', 'fake-counted')).toEqual({ providerId: 'fake', modelId: 'fake-counted' })
     expect(ofType(await session.records(), 'session/model-changed').map((r) => r.data)).toEqual([{ providerId: 'fake', modelId: 'fake-1' }, { providerId: 'fake', modelId: 'fake-counted' }])
-    expect([session.environment().providerId, session.environment().modelId]).toEqual(['fake', 'fake-counted'])
+    expect([session.task().settings.providerId, session.task().settings.modelId]).toEqual(['fake', 'fake-counted'])
     expect((await overHttp().queries.list({})).items.find((card) => card.id === session.id)).toMatchObject({ providerId: 'fake', modelId: 'fake-counted' })
 
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })
     expect(await set(thread.id, 'fake', 'fake-counted')).toEqual({ providerId: 'fake', modelId: 'fake-counted' })
-    expect(thread.environment().modelId).toBe('fake-counted')
-    expect(project.environment().modelId).toBe('fake-1')
+    expect(thread.task().settings.modelId).toBe('fake-counted')
+    expect(project.task().settings.modelId).toBe('fake-1')
   })
 
   it('从下一轮起生效:正在跑的这一轮每次请求都还是开始时的模型,下一轮才用新的', async () => {

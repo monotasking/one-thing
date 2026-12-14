@@ -2,17 +2,17 @@ import { useEffect, useMemo } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { agentContract, type AgentContract } from '@onething/contract/agent'
 import { extensionsContract, type ExtensionsContract } from '@onething/contract/extensions'
-import { sessionContract, type EnvironmentSources, type SessionBudget, type SessionContract } from '@onething/contract/session'
+import { sessionContract, type MemorySources, type SessionBudget, type SessionContract } from '@onething/contract/session'
 import type { BudgetSegment } from '@onething/contract/session-records'
 import type { Inline } from '@onething/contract/shapes'
-import type { SessionEnvironment } from '@onething/contract/stages'
+import type { TaskMemory } from '@onething/contract/stages'
 import { useT, type TFn } from '../../i18n'
 import { backendHas } from '../../platform/backend-capabilities'
 import { extensionDisplayName } from '../extension-name'
 import { createQueryFamily, useQuery, type QueryFamily } from '../kernel'
 import type { ContextRow, ContextRules, ContextToolGroup, RequestPreviewRead, SessionContextBackend, SessionContextRead, SessionContextSlot, SessionContextView } from '../session-context'
 import type { ToolCatalog } from '../tool-catalog'
-import { nextEnvironments, type NextEnvironments, type NextStreamFeed } from './environment-next'
+import { changedTaskIdOf, nextSessionTasks, type NextSessionTasks, type NextStreamFeed } from './session-task-next'
 import { contextUsedOfBudget } from './meter-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
@@ -22,7 +22,7 @@ import { nextToolCatalog, type NextToolCatalog } from './tool-catalog-next'
 type ExtensionRow = Awaited<ReturnType<ContractClient<ExtensionsContract>['queries']['list']>>[number]
 
 export interface NextContextFacts {
-  readonly sources: EnvironmentSources
+  readonly sources: MemorySources
   readonly budget: SessionBudget | null
   readonly extensions: readonly ExtensionRow[]
   readonly rules: ContextRules | null
@@ -33,7 +33,7 @@ export interface NextSessionContextDeps {
   readonly extensions: () => Promise<ContractClient<ExtensionsContract>>
   readonly agent: () => Promise<ContractClient<AgentContract>> | null
   readonly stream: () => NextStreamFeed
-  readonly environments: () => NextEnvironments
+  readonly tasks: () => NextSessionTasks
   readonly toolCatalog: () => NextToolCatalog
 }
 
@@ -42,7 +42,7 @@ const DEFAULT_DEPS: NextSessionContextDeps = {
   extensions: () => nextApi(extensionsContract),
   agent: () => (backendHas(agentContract.id) ? nextApi(agentContract) : null),
   stream: nextStream,
-  environments: nextEnvironments,
+  tasks: nextSessionTasks,
   toolCatalog: nextToolCatalog,
 }
 
@@ -59,7 +59,7 @@ function sum(values: readonly number[]): number {
 
 export function sessionContextViewOf(
   facts: NextContextFacts,
-  environment: SessionEnvironment | undefined,
+  memory: TaskMemory | null | undefined,
   catalog: ToolCatalog | undefined,
   t: TFn,
 ): SessionContextView {
@@ -76,7 +76,7 @@ export function sessionContextViewOf(
 
   const system: ContextRow[] = facts.sources.system.map((segment) => ({
     id: `system:${segment.id}`,
-    name: segment.by === CORE && segment.id === TOOL_USAGE_SEGMENT ? t('sessionContext.toolUsage') : byId.get(segment.by)?.environment?.system?.[segment.id] ?? segment.id,
+    name: segment.by === CORE && segment.id === TOOL_USAGE_SEGMENT ? t('sessionContext.toolUsage') : byId.get(segment.by)?.memory?.system?.[segment.id] ?? segment.id,
     source: sourceName(segment.by),
     tokens: tokensOf('system', segment.id),
     text: segment.text,
@@ -86,11 +86,11 @@ export function sessionContextViewOf(
   const last = reminders.at(-1)
   const perChar = last && last.chars > 0 ? last.tokens / last.chars : null
   const turn: ContextRow[] = facts.sources.turn.map(({ key, by }) => {
-    const block = environment?.promptTurn.find((one) => one.key === key)
+    const block = memory?.turn.find((one) => one.key === key)
     const text = block ? inlineText(block.text) : ''
     return {
       id: `turn:${key}`,
-      name: byId.get(by)?.environment?.turn?.[key] ?? key,
+      name: byId.get(by)?.memory?.turn?.[key] ?? key,
       source: sourceName(by),
       tokens: perChar === null ? null : Math.max(1, Math.ceil(`${key}: ${text}`.length * perChar)),
       text,
@@ -148,7 +148,7 @@ export class NextSessionContext implements SessionContextBackend {
       const session = await deps.session()
       const agent = deps.agent()
       const [sources, budget, extensions, rules] = await Promise.all([
-        session.queries.environmentSources({ sessionId }),
+        session.queries.memorySources({ sessionId }),
         session.queries.budget({ sessionId }).catch(() => null),
         deps.extensions().then((api) => api.queries.list({})).catch(() => []),
         agent ? agent.then((api) => api.queries.forSession({ sessionId })).then((answer) => ({ name: answer.name, builtin: answer.builtin })).catch(() => null) : Promise.resolve(null),
@@ -171,9 +171,8 @@ export class NextSessionContext implements SessionContextBackend {
     const known = (sessionId: string) => this.facts.keys().includes(sessionId)
     const previewed = (sessionId: string) => this.previews.keys().includes(sessionId)
     this.#offs = [
-      stream.onSignal('session.environment-changed', (payload) => {
-        const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId
-        if (typeof sessionId !== 'string') return
+      stream.onSignal('task.changed', (payload) => {
+        const sessionId = changedTaskIdOf(payload)
         if (known(sessionId)) this.facts.invalidate(sessionId)
         if (previewed(sessionId)) this.previews.invalidate(sessionId)
       }),
@@ -199,26 +198,26 @@ export class NextSessionContext implements SessionContextBackend {
 
 function useNextSessionContext(backend: NextSessionContext, sessionId: string, active: boolean): SessionContextRead {
   const t = useT()
-  const environments = backend.deps.environments()
+  const tasks = backend.deps.tasks()
   const catalogs = backend.deps.toolCatalog()
   const facts = backend.facts.get(sessionId)
-  const environment = environments.query.get(sessionId)
+  const task = tasks.query.get(sessionId)
   const catalog = catalogs.query.get(sessionId)
   useEffect(() => {
     if (!sessionId || !active) return
     backend.listen()
-    environments.listen(backend.deps.stream())
+    tasks.listen(backend.deps.stream())
     catalogs.listen()
     void facts.ensure()
-    void environment.ensure()
+    void task.ensure()
     void catalog.ensure()
-  }, [backend, sessionId, active, environments, catalogs, facts, environment, catalog])
+  }, [backend, sessionId, active, tasks, catalogs, facts, task, catalog])
   const factsSnapshot = useQuery(facts)
-  const environmentData = useQuery(environment).data
+  const memory = useQuery(task).data?.memory
   const catalogData = useQuery(catalog).data
   const view = useMemo(
-    () => (factsSnapshot.data ? sessionContextViewOf(factsSnapshot.data, environmentData, catalogData, t) : undefined),
-    [factsSnapshot.data, environmentData, catalogData, t],
+    () => (factsSnapshot.data ? sessionContextViewOf(factsSnapshot.data, memory, catalogData, t) : undefined),
+    [factsSnapshot.data, memory, catalogData, t],
   )
   return {
     phase: factsSnapshot.data ? 'ready' : factsSnapshot.error ? 'error' : 'initial',

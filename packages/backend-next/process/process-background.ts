@@ -45,6 +45,7 @@ interface Entry {
   readonly log: BackgroundLog
   readonly output: SignalBatch<{ sessionId: string; number: number }>
   readonly settled: Promise<void>
+  stopped: boolean
 }
 
 export class BackgroundCommands {
@@ -65,7 +66,7 @@ export class BackgroundCommands {
       sessionId, number, command: launch.command, pid: launch.pid, outputFile, startedAt: this.options.clock.now(),
       status: 'running', exitCode: null, signal: null, endedAt: null,
     }
-    const entry: Entry = { row, launch, log, output, settled: launch.exited.then((exit) => { this.markExited(entry, exit) }) }
+    const entry: Entry = { row, launch, log, output, stopped: false, settled: launch.exited.then((exit) => { this.markExited(entry, exit) }) }
     const entries = this.bySession.get(sessionId) ?? new Map<number, Entry>()
     entries.set(number, entry)
     this.bySession.set(sessionId, entries)
@@ -76,6 +77,10 @@ export class BackgroundCommands {
   list(sessionId?: string): BackgroundCommand[] {
     const sessions = sessionId === undefined ? [...this.bySession.keys()].sort() : [sessionId]
     return sessions.flatMap((id) => [...(this.bySession.get(id)?.values() ?? [])].map((entry) => entry.row).sort((a, b) => a.number - b.number))
+  }
+
+  wasStopped(sessionId: string, number: number): boolean {
+    return this.bySession.get(sessionId)?.get(number)?.stopped === true
   }
 
   facts(sessionId: string): BackgroundCommandFact[] {
@@ -90,7 +95,7 @@ export class BackgroundCommands {
     const entry = this.bySession.get(sessionId)?.get(number)
     if (entry === undefined) throw new ContractError('BACKGROUND_NOT_FOUND', `会话 ${sessionId} 没有编号 ${number} 的后台命令`)
     if (entry.row.status === 'exited') return { stopped: false, command: entry.row }
-    entry.launch.kill()
+    kill(entry)
     await entry.settled
     return { stopped: true, command: entry.row }
   }
@@ -99,7 +104,7 @@ export class BackgroundCommands {
     const kept = this.bySession.get(sessionId)
     const entries = [...(kept?.values() ?? [])].filter((entry) => !exitedOnly || entry.row.status === 'exited')
     const running = entries.filter((entry) => entry.row.status === 'running')
-    for (const entry of running) entry.launch.kill()
+    for (const entry of running) kill(entry)
     await Promise.all(running.map((entry) => entry.settled))
     for (const entry of entries) kept?.delete(entry.row.number)
     if (kept?.size === 0) this.bySession.delete(sessionId)
@@ -122,7 +127,7 @@ export class BackgroundCommands {
 
   async dispose(): Promise<void> {
     const entries = [...this.bySession.values()].flatMap((entries) => [...entries.values()])
-    for (const entry of entries) if (entry.row.status === 'running') entry.launch.kill()
+    for (const entry of entries) if (entry.row.status === 'running') kill(entry)
     await Promise.all(entries.map((entry) => entry.settled))
     this.listeners.clear()
   }
@@ -136,4 +141,9 @@ export class BackgroundCommands {
   private changed(sessionId: string): void {
     for (const listener of this.listeners) listener(sessionId)
   }
+}
+
+function kill(entry: Entry): void {
+  entry.stopped = true
+  entry.launch.kill()
 }

@@ -1,3 +1,4 @@
+import type { TaskMemory } from '@onething/contract/stages'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildWorld, type World } from '../../../session/__tests__/session-world.js'
 import { formatLocalDate, msUntilNextLocalMidnight, workspaceExtension } from '../workspace-extension.js'
@@ -39,11 +40,11 @@ describe('workspace 扩展', () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })
     const chat = await world.sessions.create({})
-    const keysOf = (env: { promptTurn: readonly { key: string }[] }) => env.promptTurn.map((block) => block.key)
-    const before = [keysOf(project.environment()), keysOf(thread.environment()), keysOf(chat.environment())]
+    const keysOf = (task: { readonly memory: TaskMemory }) => task.memory.turn.map((block) => block.key)
+    const before = [keysOf(project.task()), keysOf(thread.task()), keysOf(chat.task())]
     expect(before.flat()).not.toContain('permissions')
     await project.setYolo(true)
     await chat.setYolo(true)
-    expect([keysOf(project.environment()), keysOf(thread.environment()), keysOf(chat.environment())]).toEqual(before)
+    expect([keysOf(project.task()), keysOf(thread.task()), keysOf(chat.task())]).toEqual(before)
   })
 })
