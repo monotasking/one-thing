@@ -1,9 +1,10 @@
-import { foldAll, type FoldedAssistantMessage, type FoldedSession } from '@onething/contract/session-fold'
-import type { SealedSessionRecord } from '@onething/contract/session-records'
+import { foldAll, type FoldedSession } from '@onething/contract/session-fold'
+import type { SealedSessionRecord, SessionOrigin } from '@onething/contract/session-records'
 import type { Logger } from '@onething/backend-next/logging'
 import type { Storage } from '@onething/backend-next/storage'
+import type { FileNotice } from '@onething/backend-next/toolkit'
 import type { SessionIndexRow } from './session-index.js'
-import { relayTargetsOf, replyNoticeOf, type NoticeDraft, type NoticeTarget } from './session-notices.js'
+import { filePostsOf, permissionPostsOf, replyPostsOf, type NoticeBoard, type NoticePost } from './session-notices.js'
 
 const RELAYED_VERSION = 1
 
@@ -18,7 +19,43 @@ export interface ReplyRecoveryDeps {
   readonly rows: () => readonly SessionIndexRow[]
   readonly records: (sessionId: string) => Promise<readonly SealedSessionRecord[]>
   readonly reachable: (sessionId: string) => boolean
-  readonly post: (to: NoticeTarget, notice: NoticeDraft) => Promise<void>
+  readonly board: NoticeBoard
+}
+
+export interface SessionRelaysDeps {
+  readonly sessionId: string
+  readonly state: () => FoldedSession
+  readonly board: NoticeBoard
+  readonly log: Logger
+}
+
+export class SessionRelays {
+  private readonly posting = new Set<Promise<void>>()
+
+  constructor(private readonly deps: SessionRelaysDeps) {}
+
+  onAppended(record: SealedSessionRecord): void {
+    const { sessionId, state } = this.deps
+    if (record.type === 'run/end' || record.type === 'run/rejected') this.postAll(replyPostsOf(sessionId, state(), record.data.runId))
+    if (record.type === 'permission/asked') this.postAll(permissionPostsOf(sessionId, state(), record.data))
+  }
+
+  async file(origin: SessionOrigin, runId: string, file: FileNotice): Promise<void> {
+    for (const { to, notice } of filePostsOf(this.deps.sessionId, this.deps.state(), origin, runId, file)) await this.deps.board.postNotice(to, notice)
+  }
+
+  async settled(): Promise<void> {
+    await Promise.all(this.posting)
+  }
+
+  private postAll(posts: readonly NoticePost[]): void {
+    for (const { to, notice } of posts) {
+      const posting: Promise<void> = this.deps.board.postNotice(to, notice)
+        .catch((err: unknown) => { this.deps.log.warn('notice relay failed', { sessionId: this.deps.sessionId, to: to.sessionId, kind: notice.kind, err }) })
+        .finally(() => { this.posting.delete(posting) })
+      this.posting.add(posting)
+    }
+  }
 }
 
 export async function recoverReplyNotices(deps: ReplyRecoveryDeps): Promise<void> {
@@ -46,16 +83,13 @@ async function replayEnds(deps: ReplyRecoveryDeps, sessionId: string, mark: numb
   let complete = true
   for (const record of records) {
     if (record.seq <= mark || (record.type !== 'run/end' && record.type !== 'run/rejected')) continue
-    const run = assistantOf(state, record.data.runId)
-    const notice = run === null ? null : replyNoticeOf(sessionId, run)
-    if (run === null || notice === null) continue
-    for (const to of relayTargetsOf(sessionId, run.origin, state.meta.parentSessionId)) {
+    for (const { to, notice } of replyPostsOf(sessionId, state, record.data.runId)) {
       if (!deps.reachable(to.sessionId)) continue
       try {
-        await deps.post(to, notice)
+        await deps.board.postNotice(to, notice)
       } catch (err) {
         complete = false
-        deps.log.warn('reply notice not recovered', { sessionId, runId: run.id, to: to.sessionId, err })
+        deps.log.warn('reply notice not recovered', { sessionId, runId: record.data.runId, to: to.sessionId, err })
       }
     }
   }
@@ -72,8 +106,4 @@ async function readMarks(deps: ReplyRecoveryDeps, file: string): Promise<Readonl
     deps.log.warn('relayed marks unreadable, starting from the ledgers as they are now', { file, err })
     return null
   }
-}
-
-function assistantOf(state: FoldedSession, runId: string): FoldedAssistantMessage | null {
-  return state.messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === runId) ?? null
 }

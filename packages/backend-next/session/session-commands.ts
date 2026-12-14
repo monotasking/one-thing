@@ -4,8 +4,8 @@ import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
 import type { EnvironmentSources, RequestPreview, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
-import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession, type FoldedUserMessage } from '@onething/contract/session-fold'
-import { ROOT_BRANCH_ID, type ExtRecord, type NoticePosted, type PermissionAsked, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
+import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionEnvironment } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
@@ -23,9 +23,11 @@ import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { composeSystem, landingProblem, landingRejection, lastShownEnvironment, modelHistoryOf } from './session-model-view.js'
 import { requestPreviewOf } from './session-request-preview.js'
-import { NOTICE_SIGNAL, fileNoticeTargetsOf, permissionNoticeOf, relayTargetsOf, replyNoticeOf, type NoticeBoard, type NoticeDraft, type NoticeTarget } from './session-notices.js'
+import { SessionDelivery, type MessageSource, type PostedNotice, type RunPlace, type SendResult, type UserMessageDraft } from './session-delivery.js'
+import type { NoticeBoard } from './session-notices.js'
 import { SessionRecorder } from './session-recorder.js'
-import { Run, setupTurn, type RunAbortedBy, type RunRead, type RunResult } from './session-run.js'
+import { SessionRelays } from './session-relays.js'
+import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
 
 export const ENVIRONMENT_CHANGED_SIGNAL = 'session.environment-changed'
 
@@ -33,55 +35,12 @@ const INTERRUPTED_RUN_ERROR = { name: 'Interrupted', message: '后端重启时�
 
 const INTERRUPTED_TOOL_CALL_TEXT = '后端重启时这次调用没有收场'
 
-type MessageSource = 'user' | `ext:${string}` | `job:${string}`
-
 type TurnMessage = TurnSetup['userMessage']
-
-interface UserMessageDraft {
-  readonly id: string
-  readonly content: Inline
-  readonly source: MessageSource
-  readonly origin: SessionOrigin
-}
-
-interface QueuedTurn {
-  readonly runId: string
-  readonly origin: SessionOrigin
-  readonly openerId: string
-}
-
-type Placement = { readonly start: RunPlace } | { readonly joined: SendResult }
-
-type PostedNotice = Omit<NoticePosted['data'], 'id' | 'branchId'> & { readonly id?: string }
-
-const UNREAD: RunRead = { readThrough: null, mayContinue: false }
-
-class RunPlace {
-  readonly released: Promise<RunResult | null>
-  run: Run | null = null
-  abortedBy: RunAbortedBy | null = null
-  private resolveReleased!: (result: RunResult | null) => void
-
-  constructor(readonly branchId: string, readonly userMessageId: string, readonly runId: string, readonly origin: SessionOrigin) {
-    this.released = new Promise((resolve) => { this.resolveReleased = resolve })
-  }
-
-  release(result: RunResult | null): void {
-    this.resolveReleased(result)
-  }
-}
 
 export class RunRejectedError extends Error {
   constructor(readonly runId: string, readonly by: string, readonly reason: string) {
     super(`这一轮被 ${by} 拒发:${reason}`)
     this.name = 'RunRejectedError'
-  }
-}
-
-export class SessionBusyError extends Error {
-  constructor(readonly sessionId: string, readonly branchId: string, readonly runId: string) {
-    super(`会话 ${sessionId} 的分支 ${branchId} 正有一轮在跑,给定 runId ${runId} 的消息不并入别人的轮`)
-    this.name = 'SessionBusyError'
   }
 }
 
@@ -121,13 +80,6 @@ export interface BranchInput {
   readonly branchId?: string
 }
 
-export interface SendResult {
-  readonly messageId: string
-  readonly runId: string
-  readonly steered: boolean
-  readonly queued: boolean
-}
-
 export interface RetryResult {
   readonly branchId: string
   readonly messageId: string
@@ -145,12 +97,8 @@ export interface CompactionInput {
 
 export class Session {
   private state: FoldedSession
-  private readonly places = new Map<string, RunPlace>()
-  private readonly releasing = new Set<RunPlace>()
-  private readonly queues = new Map<string, QueuedTurn[]>()
-  private readonly relays = new Set<Promise<void>>()
-  private placing: Promise<unknown> = Promise.resolve()
-  private closed = false
+  private readonly delivery: SessionDelivery
+  private readonly relays: SessionRelays
   private deleting = false
   private finishing: Promise<void> | null = null
   private revision = 0
@@ -158,6 +106,11 @@ export class Session {
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
     this.state = state
+    this.delivery = new SessionDelivery({
+      sessionId: id, ledger, state: () => this.state, isLive: () => this.isLive(),
+      begin: (place, opener) => this.startTurn(place, opener, {}), signals: deps.signals, log: deps.log,
+    })
+    this.relays = new SessionRelays({ sessionId: id, state: () => this.state, board: deps.notices, log: deps.log })
     this.environmentState = new SessionEnvironmentState({
       stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, log: deps.log.child('environment'),
       onChanged: () => deps.signals.emit(ENVIRONMENT_CHANGED_SIGNAL, { sessionId: id }),
@@ -172,50 +125,11 @@ export class Session {
 
   onAppended(info: SessionAppended): void {
     this.state = foldRecord(this.state, info.record)
-    const { record } = info
-    if (record.type === 'run/end' || record.type === 'run/rejected') this.relayReply(record.data.runId)
-    if (record.type === 'permission/asked') this.relayPermission(record.data)
-  }
-
-  private relayReply(runId: string): void {
-    const run = assistantOf(this.state, runId)
-    if (run === null) return
-    const notice = replyNoticeOf(this.id, run)
-    if (notice === null) return
-    for (const to of this.relayTargets(run.origin)) this.relay(to, notice)
-  }
-
-  private relayPermission(asked: PermissionAsked['data']): void {
-    const run = assistantOf(this.state, asked.runId)
-    if (run === null) return
-    const notice = permissionNoticeOf(this.id, asked)
-    for (const to of this.relayTargets(run.origin)) this.relay(to, notice)
-  }
-
-  private relayTargets(origin: SessionOrigin): NoticeTarget[] {
-    return relayTargetsOf(this.id, origin, this.state.meta.parentSessionId)
-  }
-
-  private relay(to: NoticeTarget, notice: NoticeDraft): void {
-    const posting: Promise<void> = this.deps.notices.postNotice(to, notice)
-      .catch((err: unknown) => { this.deps.log.warn('notice relay failed', { sessionId: this.id, to: to.sessionId, kind: notice.kind, err }) })
-      .finally(() => { this.relays.delete(posting) })
-    this.relays.add(posting)
+    this.relays.onAppended(info.record)
   }
 
   postNotice(aboutMessageId: string | undefined, notice: PostedNotice): Promise<void> {
-    return this.exclusively(async () => {
-      if (!this.isLive()) {
-        this.deps.log.warn('notice dropped: target session is deleted or being deleted', { to: this.id, kind: notice.kind, from: notice.from.sessionId })
-        return
-      }
-      const { id: givenId, ...rest } = notice
-      if (givenId !== undefined && this.state.notices.some((posted) => posted.id === givenId)) return
-      const about = aboutMessageId === undefined ? null : userMessageOf(this.state, aboutMessageId)
-      const id = givenId ?? randomUUID()
-      await this.ledger.append({ type: 'notice/posted', data: { id, branchId: about?.branchId ?? ROOT_BRANCH_ID, ...rest } })
-      this.deps.signals.emit(NOTICE_SIGNAL, { sessionId: this.id, id, kind: notice.kind })
-    })
+    return this.delivery.setAside(aboutMessageId, notice)
   }
 
   async endInterruptedRun(): Promise<void> {
@@ -235,17 +149,7 @@ export class Session {
   }
 
   resumeQueued(): void {
-    if (!this.isLive()) return
-    const started = new Set(this.state.messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
-    for (const message of this.state.messages) {
-      if (message.role !== 'user' || message.deleted || message.queuedFor === undefined || started.has(message.queuedFor)) continue
-      const runId = message.queuedFor
-      const queue = this.queueOf(message.branchId)
-      if (!queue.some((turn) => turn.runId === runId)) queue.push({ runId, origin: message.origin, openerId: message.id })
-    }
-    for (const branchId of this.queues.keys()) {
-      if (!this.places.has(branchId)) this.startQueued(branchId)
-    }
+    if (this.isLive()) this.delivery.resumeQueued()
   }
 
   fold(): FoldedSession {
@@ -323,11 +227,11 @@ export class Session {
   }
 
   stopForDeletion(): Promise<boolean> {
-    return this.exclusively(() => {
+    return this.delivery.exclusively(() => {
       this.requireLive()
       this.requireNoThreads()
       this.deleting = true
-      this.queues.clear()
+      this.delivery.dropQueued()
       return this.abort('user')
     })
   }
@@ -352,7 +256,7 @@ export class Session {
     if (meta.kind === 'chat') throw new ContractError('CHAT_WITH_WORKDIR', `会话 ${this.id} 是 chat 会话,不带工作目录;要工作目录就建 coding 会话`)
     this.requireNoThreads()
     await requireWorkdir(workdir)
-    return this.exclusively(async () => {
+    return this.delivery.exclusively(async () => {
       this.requireLive()
       if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能换工作目录;等它收场或先中止`)
       if (this.state.meta.workdir !== workdir) await this.ledger.append({ type: 'session/workdir-changed', data: { workdir } })
@@ -397,7 +301,7 @@ export class Session {
   async branch(input: BranchInput): Promise<{ branchId: string }> {
     this.requireLive()
     this.requireNoChannel('开分支')
-    return this.exclusively(async () => {
+    return this.delivery.exclusively(async () => {
       this.requireLive()
       const from = input.fromMessageId === null ? null : this.state.messages.find((m) => m.id === input.fromMessageId && !m.deleted)
       if (from === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${input.fromMessageId},或它已删除`)
@@ -422,8 +326,8 @@ export class Session {
   }
 
   private requireBranchIdle(branchId: string, doing: string): void {
-    const place = this.places.get(branchId)
-    if (place !== undefined) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 的分支 ${branchId} 正有一轮 ${place.runId} 在跑,不能从这条分支上的消息${doing};等它收场或先中止`, { branchId, runId: place.runId })
+    const place = this.delivery.placeOn(branchId)
+    if (place !== null) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 的分支 ${branchId} 正有一轮 ${place.runId} 在跑,不能从这条分支上的消息${doing};等它收场或先中止`, { branchId, runId: place.runId })
   }
 
   async send(input: SendInput): Promise<SendResult> {
@@ -435,7 +339,7 @@ export class Session {
     this.requireModelSees(attachments, override)
     const id = input.messageId ?? randomUUID()
     const message: UserMessageDraft = { id, content: input.text, source: input.source ?? 'user', origin: input.origin ?? { sessionId: this.id, messageId: id } }
-    const placed = await this.exclusively(() => this.place(message, branchId, attachments, input.runId))
+    const placed = await this.delivery.startOrJoin(message, branchId, attachments, input.runId)
     return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
   }
 
@@ -446,11 +350,11 @@ export class Session {
     if (message === undefined) throw new ContractError('MESSAGE_NOT_FOUND', `会话 ${this.id} 里没有消息 ${messageId},或它已删除`)
     if (message.role !== 'user') throw new ContractError('NOT_A_USER_MESSAGE', `消息 ${messageId} 是模型的回答,不是用户消息;重试给它上面那条用户消息`)
     this.requireModelSees(message.attachments, {})
-    const place = await this.exclusively(async () => {
+    const place = await this.delivery.exclusively(async () => {
       this.requireLive()
       this.requireBranchIdle(message.branchId, '重试')
       const { branchId } = await this.appendBranch(message, {})
-      return this.occupy(branchId, message.id, { sessionId: this.id, messageId: message.id })
+      return this.delivery.occupy(branchId, message.id, { sessionId: this.id, messageId: message.id })
     })
     const started = await this.startTurn(place, message, {})
     return { branchId: place.branchId, messageId: message.id, runId: started.runId }
@@ -465,7 +369,7 @@ export class Session {
   }
 
   compact(input: CompactionInput): Promise<void> {
-    return this.exclusively(async () => {
+    return this.delivery.exclusively(async () => {
       this.requireLive()
       this.requireBranch(input.branchId)
       if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能压缩;等它收场或先中止`)
@@ -487,84 +391,25 @@ export class Session {
     rejectUnsupportedByModel(attachments, attachmentInputsOf(this.deps.models.info(this.state.meta.spaceId, providerId, modelId)), `${providerId}/${modelId}`)
   }
 
-  private exclusively<T>(task: () => Promise<T> | T): Promise<T> {
-    const next = this.placing.then(task)
-    this.placing = next.catch(() => undefined)
-    return next
-  }
-
-  private async place(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Placement> {
-    this.requireLive()
-    const holder = this.places.get(branchId)
-    if (givenRunId !== undefined) {
-      if (holder !== undefined) throw new SessionBusyError(this.id, branchId, givenRunId)
-      if (this.state.messages.some((m) => m.role === 'assistant' && m.id === givenRunId)) throw new Error(`runId ${givenRunId} 在会话 ${this.id} 里已经用过`)
-    }
-    if (holder === undefined) {
-      const place = this.occupy(branchId, message.id, message.origin, givenRunId)
-      try {
-        await this.appendUserMessage(message, branchId, attachments, null)
-      } catch (err) {
-        this.places.delete(branchId)
-        place.release(null)
-        throw err
-      }
-      return { start: place }
-    }
-    if (holder.origin.sessionId === message.origin.sessionId) {
-      await this.appendUserMessage(message, branchId, attachments, null)
-      return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
-    }
-    const queue = this.queueOf(branchId)
-    const waiting = queue.find((turn) => turn.origin.sessionId === message.origin.sessionId)
-    const runId = waiting?.runId ?? randomUUID()
-    await this.appendUserMessage(message, branchId, attachments, runId)
-    if (waiting === undefined) queue.push({ runId, origin: message.origin, openerId: message.id })
-    return { joined: { messageId: message.id, runId, steered: false, queued: true } }
-  }
-
-  private queueOf(branchId: string): QueuedTurn[] {
-    const existing = this.queues.get(branchId)
-    if (existing !== undefined) return existing
-    const created: QueuedTurn[] = []
-    this.queues.set(branchId, created)
-    return created
-  }
-
   private requireBranch(branchId: string): void {
     if (!Object.hasOwn(this.state.branches, branchId)) throw new ContractError('BRANCH_NOT_FOUND', `会话 ${this.id} 里没有分支 ${branchId}`)
   }
 
-  private occupy(branchId: string, userMessageId: string, origin: SessionOrigin, runId: string = randomUUID()): RunPlace {
-    const place = new RunPlace(branchId, userMessageId, runId, origin)
-    this.places.set(branchId, place)
-    return place
-  }
-
-  private appendUserMessage(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], queuedFor: string | null): Promise<number> {
-    const root = message.origin.sessionId === this.id && message.origin.messageId === message.id
-    return this.ledger.append({ type: 'message/user', data: {
-      id: message.id, branchId, content: message.content, attachments, source: message.source,
-      ...(root ? {} : { origin: message.origin }),
-      ...(queuedFor === null ? {} : { queuedFor }),
-    } })
-  }
-
   private async startTurn(place: RunPlace, userMessage: TurnMessage, override: TurnOverride): Promise<SendResult> {
     const { setup, environment, recorder } = await this.openTurn(place, userMessage, override).catch(async (err: unknown) => {
-      await this.finish(place, null)
+      await this.delivery.finish(place, null)
       throw err
     })
     if (setup.reject !== null) {
       const { by, reason } = setup.reject
-      await this.finish(place, null, async () => { await recorder.runRejected(by.startsWith('ext:') ? (by as `ext:${string}`) : `ext:${by}`, reason) })
+      await this.delivery.finish(place, null, async () => { await recorder.runRejected(by.startsWith('ext:') ? (by as `ext:${string}`) : `ext:${by}`, reason) })
       throw new RunRejectedError(place.runId, by, reason)
     }
     const run = new Run({
       setup, environment, recorder, stages: this.deps.stages, texts: this.deps.texts, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
-      origin: place.origin, notices: this.deps.notices, fileNoticeTargets: fileNoticeTargetsOf(place.origin, this.state.meta.parentSessionId), yolo: () => this.yolo(), thinking: this.deps.thinking,
-      release: (end, result, read) => this.finish(place, result, end, read),
+      origin: place.origin, postFileNotice: (notice) => this.relays.file(place.origin, place.runId, notice), yolo: () => this.yolo(), thinking: this.deps.thinking,
+      release: (end, result, read) => this.delivery.finish(place, result, end, read),
     })
     place.run = run
     if (place.abortedBy !== null) run.abort(place.abortedBy)
@@ -593,70 +438,8 @@ export class Session {
     return { setup, environment, recorder }
   }
 
-  private finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null, read: RunRead = UNREAD): Promise<boolean> {
-    return this.exclusively(async () => {
-      if (read.mayContinue && place.abortedBy === null && this.unansweredAfter(place, read.readThrough) !== null) return false
-      this.places.delete(place.branchId)
-      this.releasing.add(place)
-      try {
-        if (end !== null) await end()
-      } finally {
-        if (!this.closed) this.startNext(place, read.readThrough)
-        this.releasing.delete(place)
-        place.release(result)
-      }
-      return true
-    })
-  }
-
-  private unansweredAfter(place: RunPlace, readThrough: number | null): FoldedUserMessage | null {
-    const after = readThrough ?? userMessageOf(this.state, place.userMessageId)?.seq ?? this.state.lastSeq
-    let latest: FoldedUserMessage | null = null
-    for (const message of this.state.messages) {
-      if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after) continue
-      if (message.queuedFor === undefined && message.origin.sessionId === place.origin.sessionId) latest = message
-    }
-    return latest
-  }
-
-  private startNext(ended: RunPlace, readThrough: number | null): void {
-    const followUp = ended.abortedBy === null ? this.unansweredAfter(ended, readThrough) : null
-    if (followUp !== null) {
-      this.begin(this.occupy(ended.branchId, followUp.id, followUp.origin), followUp)
-      return
-    }
-    this.startQueued(ended.branchId)
-  }
-
-  private startQueued(branchId: string): void {
-    const turn = this.queues.get(branchId)?.shift()
-    if (turn === undefined) return
-    const opener = userMessageOf(this.state, turn.openerId)
-    if (opener === null) {
-      this.deps.log.warn('queued turn lost its opening message', { sessionId: this.id, branchId, runId: turn.runId, messageId: turn.openerId })
-      this.startQueued(branchId)
-      return
-    }
-    this.begin(this.occupy(branchId, opener.id, turn.origin, turn.runId), opener)
-  }
-
-  private begin(place: RunPlace, message: TurnMessage): void {
-    this.startTurn(place, message, {}).catch((err: unknown) => { this.deps.log.warn('follow-up turn did not start', { sessionId: this.id, branchId: place.branchId, messageId: message.id, err }) })
-  }
-
   abort(by: RunAbortedBy = 'user', branchId?: string): boolean {
-    const places = this.placesOf(branchId)
-    for (const place of places) {
-      place.abortedBy = by
-      place.run?.abort(by)
-    }
-    return places.length > 0
-  }
-
-  private placesOf(branchId: string | undefined): RunPlace[] {
-    if (branchId === undefined) return [...this.places.values()]
-    const place = this.places.get(branchId)
-    return place === undefined ? [] : [place]
+    return this.delivery.abort(by, branchId)
   }
 
   respondPermission(requestId: string, reply: PermissionReply, by: 'user' | `ext:${string}` = 'user'): boolean {
@@ -668,18 +451,13 @@ export class Session {
   }
 
   async idle(branchId?: string): Promise<RunResult | null> {
-    let result: RunResult | null = null
-    for (let places = this.unreleased(branchId); places.length > 0; places = this.unreleased(branchId)) result = (await places[0].released) ?? result
-    await Promise.all(this.relays)
+    const result = await this.delivery.idle(branchId)
+    await this.relays.settled()
     return result
   }
 
-  private unreleased(branchId: string | undefined): RunPlace[] {
-    return [...this.placesOf(branchId), ...[...this.releasing].filter((place) => branchId === undefined || place.branchId === branchId)]
-  }
-
   busy(): boolean {
-    return this.places.size > 0
+    return this.delivery.busy()
   }
 
   status(): SessionStatus {
@@ -688,8 +466,8 @@ export class Session {
   }
 
   inFlight(branchId: string = ROOT_BRANCH_ID): { runId: string; parts: readonly InFlightPart[] } | null {
-    const place = this.places.get(branchId)
-    if (place === undefined) return null
+    const place = this.delivery.placeOn(branchId)
+    if (place === null) return null
     return { runId: place.runId, parts: this.deps.models.inFlight(place.runId) }
   }
 
@@ -724,8 +502,7 @@ export class Session {
   }
 
   async close(): Promise<void> {
-    this.closed = true
-    this.abort('system')
+    this.delivery.close()
     await this.idle()
     await this.ledger.close()
   }
@@ -751,14 +528,6 @@ function streamingAssistantsOf(state: FoldedSession): FoldedAssistantMessage[] {
 
 function runningBranchesOf(state: FoldedSession): string[] {
   return streamingAssistantsOf(state).map((message) => message.branchId)
-}
-
-function userMessageOf(state: FoldedSession, messageId: string): FoldedUserMessage | null {
-  return state.messages.find((m): m is FoldedUserMessage => m.role === 'user' && m.id === messageId) ?? null
-}
-
-function assistantOf(state: FoldedSession, runId: string): FoldedAssistantMessage | null {
-  return state.messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === runId) ?? null
 }
 
 function unansweredPermissionsOf(state: FoldedSession): number {

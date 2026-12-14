@@ -1,6 +1,7 @@
-import type { FoldedAssistantMessage } from '@onething/contract/session-fold'
+import type { FoldedAssistantMessage, FoldedSession } from '@onething/contract/session-fold'
 import type { NoticeAttachment, NoticeFrom, NoticeKind, PermissionAsked, SessionOrigin } from '@onething/contract/session-records'
 import { failureReply, finalTextOf } from '@onething/contract/session-turns'
+import type { FileNotice } from '@onething/backend-next/toolkit'
 
 export const NOTICE_SIGNAL = 'session.notice'
 
@@ -19,6 +20,11 @@ export interface NoticeDraft {
   readonly attachments?: readonly NoticeAttachment[]
 }
 
+export interface NoticePost {
+  readonly to: NoticeTarget
+  readonly notice: NoticeDraft
+}
+
 export interface NoticeBoard {
   postNotice(to: NoticeTarget, draft: NoticeDraft): Promise<void>
 }
@@ -27,26 +33,38 @@ export function replyNoticeId(runId: string): string {
   return `reply-${runId}`
 }
 
-export function replyNoticeOf(sessionId: string, run: FoldedAssistantMessage): NoticeDraft | null {
-  const text = replyTextOf(run)
-  if (text === null) return null
-  return { id: replyNoticeId(run.id), kind: 'reply', from: { sessionId, runId: run.id, by: 'core' }, text }
+export function replyPostsOf(sessionId: string, state: FoldedSession, runId: string): readonly NoticePost[] {
+  const run = assistantOf(state, runId)
+  const text = run === null ? null : replyTextOf(run)
+  if (run === null || text === null) return []
+  const notice: NoticeDraft = { id: replyNoticeId(runId), kind: 'reply', from: { sessionId, runId, by: 'core' }, text }
+  return postsTo(copiesOf(sessionId, state, run.origin), notice)
 }
 
-export function permissionNoticeOf(sessionId: string, asked: PermissionAsked['data']): NoticeDraft {
-  return { kind: 'permission', from: { sessionId, runId: asked.runId, by: 'core' }, text: asked.title, requestId: asked.requestId, effects: asked.effects }
+export function permissionPostsOf(sessionId: string, state: FoldedSession, asked: PermissionAsked['data']): readonly NoticePost[] {
+  const run = assistantOf(state, asked.runId)
+  if (run === null) return []
+  return postsTo(copiesOf(sessionId, state, run.origin), { kind: 'permission', from: { sessionId, runId: asked.runId, by: 'core' }, text: asked.title, requestId: asked.requestId, effects: asked.effects })
 }
 
-export function relayTargetsOf(sessionId: string, origin: SessionOrigin, projectId: string | undefined): NoticeTarget[] {
-  return withProjectCopy(origin.sessionId === sessionId ? [] : [origin], origin, projectId)
+export function filePostsOf(sessionId: string, state: FoldedSession, origin: SessionOrigin, runId: string, file: FileNotice): readonly NoticePost[] {
+  return postsTo(withProjectCopy([origin], origin, state.meta.parentSessionId), { kind: 'file', from: { sessionId, runId, by: 'core' }, text: file.text, attachments: file.attachments })
 }
 
-export function fileNoticeTargetsOf(origin: SessionOrigin, projectId: string | undefined): NoticeTarget[] {
-  return withProjectCopy([origin], origin, projectId)
+function postsTo(targets: readonly NoticeTarget[], notice: NoticeDraft): readonly NoticePost[] {
+  return targets.map((to) => ({ to, notice }))
+}
+
+function copiesOf(sessionId: string, state: FoldedSession, origin: SessionOrigin): NoticeTarget[] {
+  return withProjectCopy(origin.sessionId === sessionId ? [] : [origin], origin, state.meta.parentSessionId)
 }
 
 function withProjectCopy(targets: NoticeTarget[], origin: SessionOrigin, projectId: string | undefined): NoticeTarget[] {
   return projectId === undefined || projectId === origin.sessionId ? targets : [...targets, { sessionId: projectId }]
+}
+
+function assistantOf(state: FoldedSession, runId: string): FoldedAssistantMessage | null {
+  return state.messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant' && m.id === runId) ?? null
 }
 
 function replyTextOf(run: FoldedAssistantMessage): string | null {

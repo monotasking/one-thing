@@ -6,7 +6,7 @@ import { createManualClock, type ManualClock } from '@onething/backend-next/cloc
 import { noopLogger } from '@onething/backend-next/logging'
 import { OUTPUTS_KEPT_MS, OUTPUTS_SWEEP_INTERVAL_MS, ToolOutputs, type ToolOutputsOptions } from '../toolkit-outputs.js'
 
-const START = 1_800_000_000_000
+const START = Math.floor(Date.now() / 1000) * 1000
 const MB = 1024 * 1024
 const continuedFrom = (file: string): string => `[前一段在 ${file}]`
 

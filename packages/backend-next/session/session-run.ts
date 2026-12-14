@@ -7,14 +7,13 @@ import type { PermissionDesk } from '@onething/backend-next/permission'
 import type { ModelCalls, ModelStreamOutcome } from '@onething/backend-next/provider-call'
 import type { ProviderToolCall } from '@onething/backend-next/provider'
 import type { BlobStore } from '@onething/backend-next/storage'
-import { outsideToolCall, type Toolkit } from '@onething/backend-next/toolkit'
+import { outsideToolCall, type FileNotice, type Toolkit } from '@onething/backend-next/toolkit'
 import type { FoldedSession } from '@onething/contract/session-fold'
 import { resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf } from './session-attachments.js'
 import type { ThinkingOf } from './session-environment.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import { ModelView } from './session-model-view.js'
-import type { NoticeBoard, NoticeTarget } from './session-notices.js'
 import type { RunRecorder } from './session-recorder.js'
 
 export type RunAbortedBy = NonNullable<RunEnd['data']['by']>
@@ -53,8 +52,7 @@ export interface RunOptions {
   readonly log: Logger
   readonly clock: Clock
   readonly origin: SessionOrigin
-  readonly notices: NoticeBoard
-  readonly fileNoticeTargets: readonly NoticeTarget[]
+  readonly postFileNotice: (notice: FileNotice) => Promise<void>
   readonly yolo: () => boolean
   readonly thinking: ThinkingOf
   readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
@@ -174,7 +172,7 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, environment, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, notices, fileNoticeTargets, yolo } = this.options
+    const { setup, environment, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, postFileNotice, yolo } = this.options
     const context = this.context()
     const providerId = setup.override.providerId ?? environment.providerId
     const modelId = setup.override.modelId ?? environment.modelId
@@ -207,9 +205,7 @@ export class Run {
           {
             sessionId: setup.sessionId, spaceId: environment.spaceId, runId: this.id, origin, workdir: environment.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
-            postFileNotice: async (notice) => {
-              for (const to of fileNoticeTargets) await notices.postNotice(to, { kind: 'file', from: { sessionId: setup.sessionId, runId: this.id, by: 'core' }, text: notice.text, attachments: notice.attachments })
-            },
+            postFileNotice,
           },
           recorder.toolkit(),
         ),

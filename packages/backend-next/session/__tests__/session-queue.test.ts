@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
-import type { SendResult } from '../session-commands.js'
+import type { SendResult } from '../session-delivery.js'
 import { buildWorld, type World } from './session-world.js'
 import { RELAY_EXTENSION_ID, relayCall, relayExtension, type RelayExports } from './session-relay-tools.js'
 

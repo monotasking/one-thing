@@ -1,0 +1,275 @@
+import { randomUUID } from 'node:crypto'
+import { ContractError } from '@onething/contract/contract-define'
+import type { FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
+import { ROOT_BRANCH_ID, type NoticePosted, type SessionOrigin } from '@onething/contract/session-records'
+import type { Attachment, Inline } from '@onething/contract/shapes'
+import type { Logger } from '@onething/backend-next/logging'
+import type { SignalBus } from '@onething/backend-next/signal'
+import type { SessionLedger } from './session-ledger.js'
+import { NOTICE_SIGNAL } from './session-notices.js'
+import type { Run, RunAbortedBy, RunRead, RunResult } from './session-run.js'
+
+export type MessageSource = 'user' | `ext:${string}` | `job:${string}`
+
+export interface UserMessageDraft {
+  readonly id: string
+  readonly content: Inline
+  readonly source: MessageSource
+  readonly origin: SessionOrigin
+}
+
+export interface SendResult {
+  readonly messageId: string
+  readonly runId: string
+  readonly steered: boolean
+  readonly queued: boolean
+}
+
+export type Arrival = { readonly start: RunPlace } | { readonly joined: SendResult }
+
+export type PostedNotice = Omit<NoticePosted['data'], 'id' | 'branchId'> & { readonly id?: string }
+
+interface QueuedTurn {
+  readonly runId: string
+  readonly origin: SessionOrigin
+  readonly openerId: string
+}
+
+const UNREAD: RunRead = { readThrough: null, mayContinue: false }
+
+export class RunPlace {
+  readonly released: Promise<RunResult | null>
+  run: Run | null = null
+  abortedBy: RunAbortedBy | null = null
+  private resolveReleased!: (result: RunResult | null) => void
+
+  constructor(readonly branchId: string, readonly userMessageId: string, readonly runId: string, readonly origin: SessionOrigin) {
+    this.released = new Promise((resolve) => { this.resolveReleased = resolve })
+  }
+
+  release(result: RunResult | null): void {
+    this.resolveReleased(result)
+  }
+}
+
+export class SessionBusyError extends Error {
+  constructor(readonly sessionId: string, readonly branchId: string, readonly runId: string) {
+    super(`会话 ${sessionId} 的分支 ${branchId} 正有一轮在跑,给定 runId ${runId} 的消息不并入别人的轮`)
+    this.name = 'SessionBusyError'
+  }
+}
+
+export interface SessionDeliveryDeps {
+  readonly sessionId: string
+  readonly ledger: SessionLedger
+  readonly state: () => FoldedSession
+  readonly isLive: () => boolean
+  readonly begin: (place: RunPlace, opener: FoldedUserMessage) => Promise<unknown>
+  readonly signals: SignalBus
+  readonly log: Logger
+}
+
+export class SessionDelivery {
+  private readonly places = new Map<string, RunPlace>()
+  private readonly releasing = new Set<RunPlace>()
+  private readonly queues = new Map<string, QueuedTurn[]>()
+  private arriving: Promise<unknown> = Promise.resolve()
+  private closed = false
+
+  constructor(private readonly deps: SessionDeliveryDeps) {}
+
+  exclusively<T>(task: () => Promise<T> | T): Promise<T> {
+    const next = this.arriving.then(task)
+    this.arriving = next.catch(() => undefined)
+    return next
+  }
+
+  startOrJoin(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Arrival> {
+    return this.exclusively(async () => {
+      if (!this.deps.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.deps.sessionId} 已删除`)
+      const holder = this.places.get(branchId)
+      if (givenRunId !== undefined) {
+        if (holder !== undefined) throw new SessionBusyError(this.deps.sessionId, branchId, givenRunId)
+        if (this.deps.state().messages.some((m) => m.role === 'assistant' && m.id === givenRunId)) throw new Error(`runId ${givenRunId} 在会话 ${this.deps.sessionId} 里已经用过`)
+      }
+      if (holder === undefined) return { start: await this.start(message, branchId, attachments, givenRunId) }
+      if (holder.origin.sessionId === message.origin.sessionId) {
+        await this.appendUserMessage(message, branchId, attachments, null)
+        return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
+      }
+      return { joined: await this.queue(message, branchId, attachments) }
+    })
+  }
+
+  setAside(aboutMessageId: string | undefined, notice: PostedNotice): Promise<void> {
+    return this.exclusively(async () => {
+      const { sessionId, log } = this.deps
+      if (!this.deps.isLive()) {
+        log.warn('notice dropped: target session is deleted or being deleted', { to: sessionId, kind: notice.kind, from: notice.from.sessionId })
+        return
+      }
+      const { id: givenId, ...rest } = notice
+      if (givenId !== undefined && this.deps.state().notices.some((posted) => posted.id === givenId)) return
+      const about = aboutMessageId === undefined ? null : this.userMessage(aboutMessageId)
+      const id = givenId ?? randomUUID()
+      await this.deps.ledger.append({ type: 'notice/posted', data: { id, branchId: about?.branchId ?? ROOT_BRANCH_ID, ...rest } })
+      this.deps.signals.emit(NOTICE_SIGNAL, { sessionId, id, kind: notice.kind })
+    })
+  }
+
+  occupy(branchId: string, userMessageId: string, origin: SessionOrigin, runId: string = randomUUID()): RunPlace {
+    const place = new RunPlace(branchId, userMessageId, runId, origin)
+    this.places.set(branchId, place)
+    return place
+  }
+
+  finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null, read: RunRead = UNREAD): Promise<boolean> {
+    return this.exclusively(async () => {
+      if (read.mayContinue && place.abortedBy === null && this.unansweredAfter(place, read.readThrough) !== null) return false
+      this.places.delete(place.branchId)
+      this.releasing.add(place)
+      try {
+        if (end !== null) await end()
+      } finally {
+        if (!this.closed) this.startNext(place, read.readThrough)
+        this.releasing.delete(place)
+        place.release(result)
+      }
+      return true
+    })
+  }
+
+  resumeQueued(): void {
+    const { messages } = this.deps.state()
+    const started = new Set(messages.flatMap((m) => (m.role === 'assistant' ? [m.id] : [])))
+    for (const message of messages) {
+      if (message.role !== 'user' || message.deleted || message.queuedFor === undefined || started.has(message.queuedFor)) continue
+      const runId = message.queuedFor
+      const queue = this.queueOf(message.branchId)
+      if (!queue.some((turn) => turn.runId === runId)) queue.push({ runId, origin: message.origin, openerId: message.id })
+    }
+    for (const branchId of this.queues.keys()) {
+      if (!this.places.has(branchId)) this.startQueued(branchId)
+    }
+  }
+
+  dropQueued(): void {
+    this.queues.clear()
+  }
+
+  abort(by: RunAbortedBy, branchId?: string): boolean {
+    const places = this.placesOf(branchId)
+    for (const place of places) {
+      place.abortedBy = by
+      place.run?.abort(by)
+    }
+    return places.length > 0
+  }
+
+  async idle(branchId?: string): Promise<RunResult | null> {
+    let result: RunResult | null = null
+    for (let places = this.unreleased(branchId); places.length > 0; places = this.unreleased(branchId)) result = (await places[0].released) ?? result
+    return result
+  }
+
+  busy(): boolean {
+    return this.places.size > 0
+  }
+
+  placeOn(branchId: string): RunPlace | null {
+    return this.places.get(branchId) ?? null
+  }
+
+  close(): void {
+    this.closed = true
+    this.abort('system')
+  }
+
+  private async start(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], runId: string | undefined): Promise<RunPlace> {
+    const place = this.occupy(branchId, message.id, message.origin, runId)
+    try {
+      await this.appendUserMessage(message, branchId, attachments, null)
+    } catch (err) {
+      this.places.delete(branchId)
+      place.release(null)
+      throw err
+    }
+    return place
+  }
+
+  private async queue(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[]): Promise<SendResult> {
+    const queue = this.queueOf(branchId)
+    const waiting = queue.find((turn) => turn.origin.sessionId === message.origin.sessionId)
+    const runId = waiting?.runId ?? randomUUID()
+    await this.appendUserMessage(message, branchId, attachments, runId)
+    if (waiting === undefined) queue.push({ runId, origin: message.origin, openerId: message.id })
+    return { messageId: message.id, runId, steered: false, queued: true }
+  }
+
+  private queueOf(branchId: string): QueuedTurn[] {
+    const existing = this.queues.get(branchId)
+    if (existing !== undefined) return existing
+    const created: QueuedTurn[] = []
+    this.queues.set(branchId, created)
+    return created
+  }
+
+  private appendUserMessage(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], queuedFor: string | null): Promise<number> {
+    const root = message.origin.sessionId === this.deps.sessionId && message.origin.messageId === message.id
+    return this.deps.ledger.append({ type: 'message/user', data: {
+      id: message.id, branchId, content: message.content, attachments, source: message.source,
+      ...(root ? {} : { origin: message.origin }),
+      ...(queuedFor === null ? {} : { queuedFor }),
+    } })
+  }
+
+  private unansweredAfter(place: RunPlace, readThrough: number | null): FoldedUserMessage | null {
+    const { messages, lastSeq } = this.deps.state()
+    const after = readThrough ?? this.userMessage(place.userMessageId)?.seq ?? lastSeq
+    let latest: FoldedUserMessage | null = null
+    for (const message of messages) {
+      if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after) continue
+      if (message.queuedFor === undefined && message.origin.sessionId === place.origin.sessionId) latest = message
+    }
+    return latest
+  }
+
+  private startNext(ended: RunPlace, readThrough: number | null): void {
+    const followUp = ended.abortedBy === null ? this.unansweredAfter(ended, readThrough) : null
+    if (followUp !== null) {
+      this.begin(this.occupy(ended.branchId, followUp.id, followUp.origin), followUp)
+      return
+    }
+    this.startQueued(ended.branchId)
+  }
+
+  private startQueued(branchId: string): void {
+    const turn = this.queues.get(branchId)?.shift()
+    if (turn === undefined) return
+    const opener = this.userMessage(turn.openerId)
+    if (opener === null) {
+      this.deps.log.warn('queued turn lost its opening message', { sessionId: this.deps.sessionId, branchId, runId: turn.runId, messageId: turn.openerId })
+      this.startQueued(branchId)
+      return
+    }
+    this.begin(this.occupy(branchId, opener.id, turn.origin, turn.runId), opener)
+  }
+
+  private begin(place: RunPlace, opener: FoldedUserMessage): void {
+    this.deps.begin(place, opener).catch((err: unknown) => { this.deps.log.warn('follow-up turn did not start', { sessionId: this.deps.sessionId, branchId: place.branchId, messageId: opener.id, err }) })
+  }
+
+  private placesOf(branchId: string | undefined): RunPlace[] {
+    if (branchId === undefined) return [...this.places.values()]
+    const place = this.places.get(branchId)
+    return place === undefined ? [] : [place]
+  }
+
+  private unreleased(branchId: string | undefined): RunPlace[] {
+    return [...this.placesOf(branchId), ...[...this.releasing].filter((place) => branchId === undefined || place.branchId === branchId)]
+  }
+
+  private userMessage(messageId: string): FoldedUserMessage | null {
+    return this.deps.state().messages.find((m): m is FoldedUserMessage => m.role === 'user' && m.id === messageId) ?? null
+  }
+}

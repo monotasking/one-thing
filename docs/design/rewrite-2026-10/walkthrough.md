@@ -278,6 +278,7 @@ async transform<S extends TransformStage>(stage: S, data: StageData[S], ctx: Sta
 | 折账 `fold` / 折出来的会话 `FoldedSession` | 从账本算出的现状(messages 等) | `contract/session-fold.ts` |
 | `Ref` / `Inline` | 大内容的引用 / 可能很大的文本字段 | `contract/shapes.ts` |
 | 会话 `Session` / `Sessions` | 一个会话的命令面 / 打开着的会话们 | `session/session-commands.ts`、`session-sessions.ts` |
+| 送话 `SessionDelivery` / 抄送 `SessionRelays` | 一句话进会话时并进、排队还是先放着 / 这个会话的回复、授权请求、文件抄给谁 | `session/session-delivery.ts`、`session/session-relays.ts` |
 | 一轮 `Run` / 执行体 `RunExecutor` / `local` | 一条用户消息引起的全部 / 替 Run 跑的那段代码 / 缺省的那只 | `session/session-run.ts`、`session-local-loop.ts` |
 | 环境 `SessionEnvironment` | 会话级的上下文(模型、system 段、turn 块……) | `contract/stages.ts`、`session/session-environment.ts` |
 | `TurnSetup` | 轮级:覆盖、问答策略、拒发、瞬态块 | `contract/stages.ts` |

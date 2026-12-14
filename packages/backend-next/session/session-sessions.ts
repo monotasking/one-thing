@@ -9,7 +9,8 @@ import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
 import type { ModelMessage, SessionEnvironment } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
-import { Session, requireWorkdir, type CompactionInput, type SendInput, type SendResult, type SessionDeps } from './session-commands.js'
+import { Session, requireWorkdir, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
+import type { SendResult } from './session-delivery.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
@@ -186,7 +187,7 @@ export class Sessions implements NoticeBoard {
   }
 
   async postNotice(to: NoticeTarget, notice: NoticeDraft): Promise<void> {
-    if (!this.exists(to.sessionId) || this.index.get(to.sessionId)?.meta.deleted === true) {
+    if (!this.reachable(to.sessionId)) {
       this.deps.log.warn('notice dropped: target session missing or deleted', { to: to.sessionId, kind: notice.kind, from: notice.from.sessionId })
       return
     }
@@ -194,13 +195,17 @@ export class Sessions implements NoticeBoard {
     await (await this.open(to.sessionId)).postNotice(to.messageId, { ...notice, from: { ...notice.from, ...(title === null ? {} : { title }) } })
   }
 
+  private reachable(id: string): boolean {
+    return this.exists(id) && this.index.get(id)?.meta.deleted !== true
+  }
+
   recoverRelays(): Promise<void> {
     return recoverReplyNotices({
       storage: this.storage, log: this.deps.log,
       rows: () => this.index.list(),
       records: (id) => this.recordsAsStored(id),
-      reachable: (id) => this.exists(id) && this.index.get(id)?.meta.deleted !== true,
-      post: (to, notice) => this.postNotice(to, notice),
+      reachable: (id) => this.reachable(id),
+      board: this,
     })
   }
 
