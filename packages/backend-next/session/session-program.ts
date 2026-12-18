@@ -39,7 +39,7 @@ export function sessionProgram(sessions: SessionProgramSource): TaskProgram {
 
 function describeSession(session: Session, branchId: string): TaskDescription {
   const { settings, open, memory } = session.task()
-  return { row: branchRowOf(session.fold(), branchId), settings, open, memory }
+  return { row: branchRowOf(session.fold(), branchId), settings, settingRows: session.settingRows(), open, memory }
 }
 
 export function sessionRowsOf(fold: FoldedSession): TaskRow[] {

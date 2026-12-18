@@ -3,6 +3,7 @@ import { defineContract } from './contract-define.js'
 import type { FoldedSession } from './session-fold.js'
 import type { RequestBudget, RunOutcome, SealedSessionRecord, Usage } from './session-records.js'
 import type { SessionPage } from './session-turns.js'
+import { settingRowSchema } from './task.js'
 import type { ThinkingLevel } from './stages.js'
 import { pickMatchSchema, type Page } from './shapes.js'
 
@@ -144,11 +145,11 @@ const attachmentInputSchema = z.union([
   z.object({ name: z.string().min(1), mime: z.string().min(1), data: z.base64() }).strict(),
 ])
 
-export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、切 YOLO 开关、加载按需工具,改名、归档、置顶、删除、换工作目录、换模型;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复、进了 blobs/ 的大内容。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
+export const sessionContract = defineContract('session', '会话:建(落在某个空间里,建时定下、不能挪)、开分支、发消息、重试(从一条用户消息开新分支再答一次)、中止、答权限卡、改设置(模型、思考、权限、工作目录、工具……)、加载按需工具,改名、归档、置顶、删除;读会话列表(可按空间筛)、折出来的会话、账本记录、环境、待答的卡、在飞的半截回复、进了 blobs/ 的大内容。每个(会话, 分支)同时只有一轮在跑,不同分支各跑各的。', {
   commands: {
     create: {
-      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)',
-      input: z.strictObject({ id: z.string().regex(SESSION_ID_PATTERN).optional(), kind: sessionKindSchema.optional(), spaceId: z.string().min(1).optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), providerId: z.string().optional(), modelId: z.string().optional() }),
+      description: '建一个会话,返回它的 id。id 不给就由后端生成;给的话只能是 1–128 个字母、数字、_ 或 -(它会拼进账本目录的路径)。kind 不给就按有没有 workdir 或 parentSessionId 定:有 = coding,都没有 = chat;coding 必须带 workdir,chat 不许带;project 必须带 workdir、不许有父。带 parentSessionId 的是项目里的线程:只能是 coding,父必须是存在、没删的 project,workdir 不写就继承项目的、写了必须相同,项目内的序号 ordinal 由后端按建立顺序排(删了的也占号)。spaceId 是会话落在哪个空间(spaces.list 里的 id),不给就是缺省空间 default;不在清单里拒(SPACE_NOT_FOUND),正在删的拒(SPACE_DELETING)。线程的空间跟项目走:spaceId 不写就是项目的,写了必须相同(THREAD_SPACE_MISMATCH)。渠道会话(卡片上 channel 不为 null 的,接 IM 的那种)只有声明了渠道的扩展能建,这里带 channel 或任何不认识的字段整条拒(INVALID_INPUT)。settings 是建时就填好的设置,格子与 session.configure 的 set 相同(workdir 除外,它有自己的参数):有一格不合法就整个不建。没填 yolo 又不是线程的,设置 permissions.defaultYolo 开着就记成开,来源写明是新建时的缺省;之后再改那个缺省,不影响已经建好的会话',
+      input: z.strictObject({ id: z.string().regex(SESSION_ID_PATTERN).optional(), kind: sessionKindSchema.optional(), spaceId: z.string().min(1).optional(), title: z.string().optional(), workdir: z.string().optional(), parentSessionId: z.string().min(1).optional(), settings: z.record(z.string().min(1), z.unknown()).optional() }),
       output: z.object({ id: z.string() }),
     },
     branch: {
@@ -176,11 +177,6 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1), decision: z.enum(['allow', 'deny', 'always']) }),
       output: z.object({ answered: z.boolean() }),
     },
-    setYolo: {
-      description: '切一个会话的 YOLO 开关。开:之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo);关(普通):表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外);bash 先问,用户放过的那类不问(放过的类按工作目录记在设置 permissions.commandRules,卡上答「这几类以后不问(本项目)」时记进去)。切换记一条 session/yolo-changed,只影响之后的调用,正在等的卡照旧等人答;和现在一样就不记。新会话的开关取设置 permissions.defaultYolo(缺省关)。项目里的线程没有自己的开关,永远读项目当前的,这里切线程整条拒(YOLO_FOLLOWS_PROJECT)。答切完的值',
-      input: z.object({ sessionId: z.string().min(1), yolo: z.boolean() }),
-      output: z.object({ yolo: z.boolean() }),
-    },
     loadTools: {
       description: '用户点名加载按需工具(界面里 @ 一个工具集合或一只工具):names 是工具 id 或工具集合名,记 tools/loaded(by user),答这个会话加载过的全部名字(累加、去重、保序)。会话里正在跑的轮从下一次模型请求起、之后每一轮,工具面上都多出这些名字展开出的按需工具,不卸载。有名字不在登记表里整条拒(TOOL_NOT_FOUND);有名字是常驻工具或只含常驻工具的集合整条拒(TOOL_NOT_ON_DEMAND)',
       input: z.object({ sessionId: z.string().min(1), names: z.array(z.string().min(1)).min(1) }),
@@ -206,15 +202,10 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
       input: sessionIdInput,
       output: z.object({ deleted: z.literal(true), aborted: z.boolean() }),
     },
-    setWorkdir: {
-      description: '换会话的工作目录:记 session/workdir-changed,答换后的目录;和现在一样不记。只收存在的绝对路径(WORKDIR_NOT_ABSOLUTE / WORKDIR_NOT_FOUND);chat 会话不带工作目录(CHAT_WITH_WORKDIR,要工作目录就建 coding 会话);项目里的线程跟项目走、不能单独换(WORKDIR_FOLLOWS_PROJECT);还有没删的线程的项目不能换(SESSION_HAS_CHILDREN);有轮在跑时不能换(SESSION_RUNNING,等它收场或先中止)。换完重算这个会话的设置与内存(发 task.changed),之后的轮读写哪里不问、bash 的哪些命令不问,都按新目录算',
-      input: z.object({ sessionId: z.string().min(1), workdir: z.string().min(1) }),
-      output: z.object({ workdir: z.string() }),
-    },
-    setModel: {
-      description: '换会话的模型:记 session/model-changed,答换后的服务商与模型。只收 models.list 里列着的(MODEL_NOT_FOUND);会话原先没指定模型(用缺省的)时照样记下;和会话记着的一样不记。从下一轮起生效:正在跑的这一轮从头到尾用它开始时的模型。项目里的线程有自己的模型,可以单独换',
-      input: z.object({ sessionId: z.string().min(1), providerId: z.string().min(1), modelId: z.string().min(1) }),
-      output: z.object({ providerId: z.string(), modelId: z.string() }),
+    configure: {
+      description: '改会话的设置:set 是要填的格子,clear 是要清掉的格子(回到 agent 带的或缺省的值)。一次可以改几格,要么全成、要么全不改:有一格不合法就整条拒,账本一条不记。核心的格子:model { providerId, modelId },只收 models.list 里列着的(MODEL_NOT_FOUND);thinking 思考等级 off / low / medium / high,只收模型声明过的(THINKING_LEVEL_NOT_DECLARED),只影响这个会话,改模型的缺省用 models.setThinking;yolo 是不是直接动手,true 之后的工具调用一律不问人直接做(本该问的那些记 permission/waived,by yolo),false 照规矩问:表内的读写不问,表外的问一次 —— 表 = 读除敏感区(~/.ssh 这类、本后端的 store)以外的全部,写工作目录(它 .git 下的钩子与配置除外),bash 先问、用户放过的那类不问;workdir 工作目录的绝对路径,不能清掉(SETTING_REQUIRED),有轮在跑时不能换(SESSION_RUNNING),还有没删的线程的项目不能换(SESSION_HAS_CHILDREN),chat 会话不带(CHAT_WITH_WORKDIR);tools 常驻工具的挑选,工具 id 与集合名的数组(TOOL_NOT_FOUND),按需加载的照旧加在上面。扩展会另加格子(agent、指令、skill 这类),有哪些看 task.describe 的 settingRows。线程的 yolo 与 workdir 跟项目走,不能单独改(YOLO_FOLLOWS_PROJECT、WORKDIR_FOLLOWS_PROJECT)。生效:yolo 当场,正在等的卡照旧等人答;其余从下一轮起,正在跑的这一轮从头到尾用它开始时的。换模型、工具或指令之后,服务商的缓存对不上,下一次请求要按全价重算整段历史。记一条 session/configured,只记真变了的格子,什么都没变就不记;答改完之后每一格的值与来源',
+      input: z.strictObject({ sessionId: z.string().min(1), set: z.record(z.string().min(1), z.unknown()).optional(), clear: z.array(z.string().min(1)).optional() }),
+      output: z.object({ settingRows: z.array(settingRowSchema) }),
     },
   },
   queries: {
@@ -306,6 +297,10 @@ export const sessionContract = defineContract('session', '会话:建(落在某�
     NO_PENDING_PERMISSION: '没有这张待答的卡',
     ALWAYS_NOT_OFFERED: '这张卡没有「以后不再问」这一项(alwaysLabel 为 null),只能答 allow 或 deny',
     TOOL_NOT_FOUND: '登记表里没有这个工具或工具集合',
+    SETTING_UNKNOWN: '没有这一格设置;有哪些看 task.describe 的 settingRows',
+    SETTING_INVALID: '这一格设置的值不合法',
+    SETTING_REQUIRED: '这一格设置不能清掉',
+    THINKING_LEVEL_NOT_DECLARED: '这个模型没有声明这一档思考',
     TOOL_NOT_ON_DEMAND: '常驻工具与只含常驻工具的集合不用加载',
     YOLO_FOLLOWS_PROJECT: '线程没有自己的 YOLO 开关,永远跟项目的;要切就切项目',
     CODING_WITHOUT_WORKDIR: 'coding 会话必须带工作目录',

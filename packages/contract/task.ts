@@ -28,9 +28,21 @@ export type TaskEnd = NonNullable<TaskRow['end']>
 
 export type TaskWaitingOn = NonNullable<TaskRow['waitingOn']>
 
+export const settingRowSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  value: z.unknown(),
+  summary: z.string(),
+  source: z.object({ kind: z.string(), label: z.string() }),
+  note: z.string().nullable(),
+})
+
+export type SettingRow = z.infer<typeof settingRowSchema>
+
 export interface TaskDescription {
   readonly row: TaskRow
   readonly settings: TaskSettings | null
+  readonly settingRows: readonly SettingRow[] | null
   readonly open: TaskOpen | null
   readonly memory: TaskMemory | null
 }
@@ -44,7 +56,7 @@ export const taskContract = defineContract('task', '进程:正在跑、在等、
       output: z.object({ items: z.array(taskRowSchema) }),
     },
     describe: {
-      description: '看一个进程:row 是它在进程表里的那一行(归档、删掉、收场了的也答);settings 是它的设置此刻的值(模型、思考、工作目录、YOLO、工具……);open 是它手里拿着的(现在只有后台命令);memory 是下一次请求里的说明:system 各段与每轮开头的环境块。后三样只有会话有,别的程序是 null。各段由谁放进去看 session.memorySources,拼好的成品看 session.requestPreview',
+      description: '看一个进程:row 是它在进程表里的那一行(归档、删掉、收场了的也答);settings 是它的设置此刻的值(模型、思考、工作目录、YOLO、工具……;扩展登记的格子在 values 里);settingRows 一格设置一行,写明值从哪来:source.kind 是 own(会话自己填的)、creation-default(新建时的缺省)、parent(项目的)、preset(agent 带的)、space(空间的缺省)、model(这个模型的缺省)、default(缺省),扩展可以另给;note 是要说明的话,比如自己填的那个用不了、换成了什么,没有是 null。改设置用 session.configure;open 是它手里拿着的(现在只有后台命令);memory 是下一次请求里的说明:system 各段与每轮开头的环境块。后四样只有会话有,别的程序是 null。各段由谁放进去看 session.memorySources,拼好的成品看 session.requestPreview',
       input: z.object({ id: z.string().min(1) }).strict(),
       output: z.custom<TaskDescription>(),
     },

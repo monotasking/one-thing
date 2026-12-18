@@ -13,7 +13,7 @@ import { currentSpaceId, useCurrentSpaceId } from '../../workspace/current'
 import { createMutation, createQueryFamily, useAsyncPending, useQuery } from '../kernel'
 import type { Mutation, QueryFamily } from '../kernel'
 import type { ModelsBackend, ModelsReads, SessionModelFact } from '../models-backend'
-import { EMPTY_PREFS } from '../models-view'
+import { EMPTY_PREFS, withThinkingConfigured } from '../models-view'
 import type { CatalogModel, ModelSelection, ProviderModelPrefs, ProviderOption, ProviderPrefs } from '../models-view'
 import { useSessionsSource } from '../sessions-source'
 import { NextSessionTasks, nextSessionTasks, type NextStreamFeed } from './session-task-next'
@@ -68,23 +68,6 @@ export function catalogModelOf(card: ModelCard): CatalogModel {
     pricing: { input: card.pricePerMillionTokens.input, output: card.pricePerMillionTokens.output },
     ...thinkingReadingsOf(card.thinking),
   }
-}
-
-export function withThinkingConfigured(
-  config: ProviderModelPrefs,
-  modelId: string,
-  configured: ThinkingLevel | null,
-): ProviderModelPrefs {
-  const thinking = { ...config.thinking }
-  const thinkingEffort = { ...config.thinkingEffort }
-  delete thinking[modelId]
-  delete thinkingEffort[modelId]
-  if (configured === 'off') thinking[modelId] = false
-  else if (configured !== null) {
-    thinking[modelId] = true
-    thinkingEffort[modelId] = configured
-  }
-  return { ...config, thinking, thinkingEffort }
 }
 
 export function providerOptionsOf(providers: readonly ProviderCard[]): ProviderOption[] {
@@ -152,11 +135,12 @@ const LEVEL_OF_RUNG: Readonly<Partial<Record<ThinkingRung, ThinkingLevel>>> = {
   high: 'high',
 }
 
-export function thinkingKey(spaceId: string, providerId: string, modelId: string): string {
-  return `${spaceId}\u0000${providerId}\u0000${modelId}`
+export function thinkingKey(sessionId: string, spaceId: string, providerId: string, modelId: string): string {
+  return sessionId || `${spaceId}\u0000${providerId}\u0000${modelId}`
 }
 
 interface ThinkingWrite {
+  readonly sessionId: string
   readonly spaceId: string
   readonly providerId: string
   readonly modelId: string
@@ -171,7 +155,7 @@ export class NextModelsBackend implements ModelsBackend {
   readonly #deps: NextModelsDeps
   readonly lists: QueryFamily<NextModelsFacts>
   readonly tasks: NextSessionTasks
-  readonly thinkingMutation: Mutation<ThinkingWrite, ModelCard>
+  readonly thinkingMutation: Mutation<ThinkingWrite, ModelCard | null>
   readonly reads: ModelsReads
   #offs: Array<() => void> | undefined
 
@@ -181,18 +165,29 @@ export class NextModelsBackend implements ModelsBackend {
       modelsFactsOf(await (await deps.models()).queries.list({ spaceId: ctx.key })),
     )
     this.tasks = deps.tasks?.() ?? new NextSessionTasks()
-    this.thinkingMutation = createMutation<ThinkingWrite, ModelCard>('models.next.thinking', {
-      key: (input) => thinkingKey(input.spaceId, input.providerId, input.modelId),
+    this.thinkingMutation = createMutation<ThinkingWrite, ModelCard | null>('models.next.thinking', {
+      key: (input) => thinkingKey(input.sessionId, input.spaceId, input.providerId, input.modelId),
       optimistic: (input) =>
-        this.lists.get(input.spaceId).patch((prev) => prev && withModelThinking(prev, input.providerId, input.modelId, input.level)),
-      run: async (input) =>
-        (await deps.models()).commands.setThinking({
+        input.sessionId
+          ? this.tasks.query.get(input.sessionId).patch((prev) => prev?.settings ? { ...prev, settings: { ...prev.settings, thinking: input.level } } : prev)
+          : this.lists.get(input.spaceId).patch((prev) => prev && withModelThinking(prev, input.providerId, input.modelId, input.level)),
+      run: async (input) => {
+        if (input.sessionId) {
+          await (await deps.session()).commands.configure({ sessionId: input.sessionId, set: { thinking: input.level } })
+          return null
+        }
+        return (await deps.models()).commands.setThinking({
           providerId: input.providerId,
           modelId: input.modelId,
           level: input.level,
           spaceId: input.spaceId,
-        }),
+        })
+      },
       settle: (card, input) => {
+        if (card === null) {
+          this.tasks.query.invalidate(input.sessionId)
+          return
+        }
         this.lists.get(input.spaceId).patch((prev) => prev && withModelThinking(prev, card.providerId, card.id, card.thinking.configured))
       },
       onError: (error) => {
@@ -240,7 +235,7 @@ export class NextModelsBackend implements ModelsBackend {
   }
 
   async setSessionModel(sessionId: string, provider: string, model: string): Promise<void> {
-    await (await this.#deps.session()).commands.setModel({ sessionId, providerId: provider, modelId: model })
+    await (await this.#deps.session()).commands.configure({ sessionId, set: { model: { providerId: provider, modelId: model } } })
   }
 
   async confirmSessionModel(sessionId: string): Promise<void> {
@@ -252,10 +247,11 @@ export class NextModelsBackend implements ModelsBackend {
     useNewSessionModels.getState().remember(currentSpaceId(), { providerId: provider, modelId: model })
   }
 
-  async setThinking(selection: ModelSelection, rung: ThinkingRung): Promise<void> {
+  async setThinking(selection: ModelSelection, rung: ThinkingRung, sessionId: string): Promise<void> {
     const level = LEVEL_OF_RUNG[rung]
     if (!level || !selection.provider || !selection.model) return
     await this.thinkingMutation.run({
+      sessionId,
       spaceId: selection.spaceId ?? currentSpaceId(),
       providerId: selection.provider,
       modelId: selection.model,
@@ -302,7 +298,7 @@ function nextModelsReads(backend: NextModelsBackend): ModelsReads {
       const task = useTask(sessionId)
       const card = useSessionsSource((st) => findSession(st.sessions, sessionId))
       return useMemo<SessionModelFact | undefined>(
-        () => (task?.settings ? { provider: task.settings.providerId, model: task.settings.modelId } : card),
+        () => (task?.settings ? { provider: task.settings.providerId, model: task.settings.modelId, thinking: task.settings.thinking } : card),
         [task, card],
       )
     },
@@ -314,11 +310,11 @@ function nextModelsReads(backend: NextModelsBackend): ModelsReads {
       return useMemo(() => (prefs ? withNewSessionDefault(prefs, remembered) : EMPTY_PREFS), [prefs, remembered])
     },
     useCatalogRecord: (_providerIds, spaceId) => useFacts(spaceId)?.catalog ?? EMPTY_CATALOG,
-    useThinkingSaving: (selection) => {
+    useThinkingSaving: (selection, sessionId) => {
       const current = useCurrentSpaceId()
       return useAsyncPending(
         backend.thinkingMutation,
-        selection ? thinkingKey(selection.spaceId ?? current, selection.provider, selection.model) : '',
+        selection ? thinkingKey(sessionId, selection.spaceId ?? current, selection.provider, selection.model) : '',
       )
     },
   }

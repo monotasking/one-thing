@@ -89,7 +89,7 @@ const costRecordsOf = (records: readonly SealedSessionRecord[]): SealedSessionRe
 describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
   it('两个会话同时各聊两轮(fake-counted 有单价),连同两次自动标题共六条 ext/cost/request:by model / provider / day 各一行,数字是六条之和(含缓存与推理 token);usage.json 是 version 2、一天一格先按空间再按 providerId/modelId 分、游标指到各会话的最后一笔之后', async () => {
     const w = await open()
-    const sessions = [await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' })]
+    const sessions = [await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })]
     w.fake.script(Array.from({ length: 6 }, (_, i) => answer(`答${i}`)))
     await Promise.all(sessions.map(async (session, i) => {
       await say(w, session, `会话${i}第一句`)
@@ -118,8 +118,8 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
     await w.backend.spaces.create({ id: 'work', name: '工作' })
     await w.backend.spaces.create({ id: 'idle', name: '闲着' })
     w.fake.script(Array.from({ length: 4 }, (_, i) => answer(`答${i}`)))
-    await say(w, await w.backend.sessions.create({ modelId: 'fake-counted' }), '家里的一句')
-    await say(w, await w.backend.sessions.create({ modelId: 'fake-counted', spaceId: 'work' }), '公司的一句')
+    await say(w, await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), '家里的一句')
+    await say(w, await w.backend.sessions.create({ spaceId: 'work', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), '公司的一句')
     const each = sixUsdTimes(2)
     expect(await w.usage({ by: 'space' })).toEqual({ rows: [{ key: 'default', ...each }, { key: 'work', ...each }], total: sixUsdTimes(4) })
     expect(await w.usage({ by: 'model', spaceId: 'work' })).toEqual({ rows: [{ key: 'fake/fake-counted', ...each }], total: each })
@@ -129,7 +129,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
 
   it('日期是记录时间的本机日子:推进一天再聊,by day 两行按日期升序;from / to 两端都含;缺省是到今天为止的 30 天(今天算一天)', async () => {
     const w = await open()
-    const session = await w.backend.sessions.create({ title: '日期', modelId: 'fake-counted' })
+    const session = await w.backend.sessions.create({ title: '日期', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     w.fake.script([answer('一'), answer('二'), answer('三')])
     await say(w, session, '第一天')
     const first = localDayOf(w.clock.now())
@@ -153,7 +153,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
 
   it('usage.json 在时重开只补 lastSeq 比游标新的会话:换回一份「甲还差一轮、乙已折完、丙还没出现」时的 usage.json,重开后只读了甲与丙的账本(丙从 seq 0 折起),乙一次都没开;三种读数与原来逐格相等', async () => {
     const w = await open()
-    const [a, b] = [await w.backend.sessions.create({ title: '甲', modelId: 'fake-counted' }), await w.backend.sessions.create({ title: '乙', modelId: 'fake-counted' })]
+    const [a, b] = [await w.backend.sessions.create({ title: '甲', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), await w.backend.sessions.create({ title: '乙', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })]
     w.fake.script(Array.from({ length: 5 }, (_, i) => answer(`答${i}`)))
     await say(w, b, '乙一')
     await say(w, b, '乙二')
@@ -162,7 +162,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
     const snapshot = await fs.readFile(usageFile(), 'utf8')
     expect((JSON.parse(snapshot) as CostUsageFile).throughSessions[b.id]).toBe((await b.records()).at(-1)!.seq)
     await say(w, a, '甲二')
-    const c = await w.backend.sessions.create({ title: '丙', modelId: 'fake-counted' })
+    const c = await w.backend.sessions.create({ title: '丙', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     await say(w, c, '丙一')
     const before = await readings(w)
     expect(before.model.total).toEqual(sixUsdTimes(5))
@@ -189,7 +189,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
 
   it('usage.json 不在时重开(B32):启动时一本会话账都不开、不读(之前是在后台把列出的每一本打开重建);第一次 cost.usage 才把列出的会话从 seq 0 折一遍,读数与删前逐格相等', async () => {
     const w = await open()
-    const sessions = [await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' })]
+    const sessions = [await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })]
     w.fake.script(Array.from({ length: 6 }, (_, i) => answer(`答${i}`)))
     for (const session of sessions) await say(w, session, '一句')
     const before = await readings(w)
@@ -214,7 +214,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
 
   it('usage.json 删了之后重开:记一行 warn(reason missing),第一次查询时把列出的每个会话从 seq 0 折一遍,三种读数与删前逐格相等,重建出的文件与删前那份相同', async () => {
     const w = await open()
-    const [a, b] = [await w.backend.sessions.create({ modelId: 'fake-counted' }), await w.backend.sessions.create({ modelId: 'fake-counted' })]
+    const [a, b] = [await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } }), await w.backend.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })]
     w.fake.script(Array.from({ length: 5 }, (_, i) => answer(`答${i}`)))
     await say(w, a, '甲一')
     await say(w, a, '甲二')
@@ -233,7 +233,7 @@ describe('跨会话按日用量(cost.usage 与 usage.json)', () => {
 
   it('usage.json 写坏(不是 JSON)、版本不对、形状不对:各记一行 warn(reason unreadable / version / unreadable),重建后读数与写坏前逐格相等,之后照常累计', async () => {
     const w = await open()
-    const session = await w.backend.sessions.create({ title: '坏', modelId: 'fake-counted' })
+    const session = await w.backend.sessions.create({ title: '坏', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     w.fake.script([answer('一'), answer('二')])
     await say(w, session, '一')
     await say(w, session, '二')

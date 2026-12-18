@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { BACKEND_NEXT, CLIENT_NEXT, CLI_NEXT, CONTRACT, expectHits, isMain, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
+import { BACKEND_NEXT, CLIENT_NEXT, CLI_NEXT, CONTRACT, expectHits, isMain, isTestPath, listSourceFiles, readSource, repoRoot, report, withFixture } from './lib/next-structure.mjs'
 
 const ROOTS = [BACKEND_NEXT, CONTRACT, CLIENT_NEXT, CLI_NEXT, 'apps/desktop-react/src']
 
@@ -12,6 +12,8 @@ const RETIRED = [
   { pattern: /\bsession\.queries\.environment\b/g, instead: '查询 task.describe' },
   { pattern: /\bapi\.environment\b/g, instead: 'api.sessions.task 与 api.sessions.invalidate' },
   { pattern: /\b(?:transform|transformSync|observe)\(\s*['"]environment['"]/g, instead: '阶段 settings 与 memory' },
+  { pattern: /\.commands\.set(?:Model|Yolo|Workdir)\b/g, instead: '命令 session.configure,set 里写 model / yolo / workdir' },
+  { pattern: /\btype:\s*['"]session\/(?:workdir|model|yolo)-changed['"]/g, productOnly: true, instead: '记录 session/configured(旧记录只读不写)' },
 ]
 
 export function check(root = repoRoot) {
@@ -22,7 +24,8 @@ export function check(root = repoRoot) {
     scanned += files.length
     for (const file of files) {
       readSource(root, file).split('\n').forEach((text, index) => {
-        for (const { pattern, instead } of RETIRED) {
+        for (const { pattern, instead, productOnly } of RETIRED) {
+          if (productOnly && isTestPath(file)) continue
           for (const [found] of text.matchAll(pattern)) violations.push({ file, line: index + 1, message: `旧名字「${found}」已经去掉了,改用:${instead}` })
         }
       })
@@ -40,12 +43,14 @@ function selfTest() {
       "stages.transform('environment', run)",
     ].join('\n'),
     [`${CONTRACT}/session.ts`]: "const signals = { 'session.environment-changed': z.object({}), environmentSources: 1 }\n",
-    'apps/desktop-react/src/data/next/models-next.ts': 'await session.queries.environment({ sessionId })\n',
+    'apps/desktop-react/src/data/next/models-next.ts': 'await session.queries.environment({ sessionId })\nawait client.commands.setYolo({ sessionId })\n',
+    [`${BACKEND_NEXT}/session/session-sessions.ts`]: "append({ type: 'session/model-changed', data })\n",
   }
-  withFixture(dirty, (root) => expectHits('retired-name-gate', '脏夹具', check(root).violations, 7))
+  withFixture(dirty, (root) => expectHits('retired-name-gate', '脏夹具', check(root).violations, 9))
   const clean = {
     [`${BACKEND_NEXT}/session/session-run.ts`]: "const start = { environmentHash, environment: { blocks } }\nstages.transform('memory', run)\n",
-    'apps/desktop-react/src/data/next/models-next.ts': 'await task.queries.describe({ id })\n',
+    'apps/desktop-react/src/data/next/models-next.ts': 'await task.queries.describe({ id })\nawait models.commands.setThinking({ level })\nsidebar.setWorkdir(id)\n',
+    [`${BACKEND_NEXT}/session/__tests__/session-old.test.ts`]: "append({ type: 'session/model-changed', data })\n",
   }
   withFixture(clean, (root) => expectHits('retired-name-gate', '干净夹具', check(root).violations, 0))
   console.log('[retired-name-gate] self-test ok')

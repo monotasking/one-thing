@@ -40,7 +40,7 @@
  *  `scripts/lib/next-desktop-harness.mjs`:产物打进门自己的构建目录、缺省与那道门同一个,不碰 `dist/` 与
  *  `dist-electron/`;桌面自己拉起新后端),夹具换新格式的 `scripts/lib/seed-large-ledger-next.mjs`(常态那一条是
  *  中会话按 12 条造、超量那一条是大会话的缺省档),假 provider 照用这里的 `startProvider`、经新后端 DeepSeek 扩展的
- *  `ONETHING_NEXT_DEEPSEEK_BASE` 指过来,两条会话经契约 `session.setModel` 换成 `deepseek-flash`。页面上的操作、
+ *  `ONETHING_NEXT_DEEPSEEK_BASE` 指过来,两条会话经契约 `session.configure` 换成 `deepseek-flash`。页面上的操作、
  *  采样与判据与旧档是同一份(`runScenarios`);只有重试那一支照新后端的语义改写,判词在那几条断言上。
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -2366,7 +2366,7 @@ function seedNextFixture(store, options) {
 /**
  * **新后端档的起法**(照 `gate-next-chat-layout.mjs` 的 `main`):产物进门自己的构建目录 → 新格式夹具直写临时 store →
  * 假 provider → dev 档起门自己的 vite → 拉起桌面(开关 `ONETHING_BACKEND_NEXT=1`,桌面自己拉起新后端;DeepSeek 扩展
- * 经 `ONETHING_NEXT_DEEPSEEK_BASE` 指到假 provider,它只认 127.0.0.1)→ 契约 `session.setModel` 把两条会话换成
+ * 经 `ONETHING_NEXT_DEEPSEEK_BASE` 指到假 provider,它只认 127.0.0.1)→ 契约 `session.configure` 把两条会话换成
  * deepseek → `runScenarios`(与旧档同一份)。`finally` 里 `run.closeAll()` 收掉窗、vite、桌面拉起的那台后端与临时目录。
  */
 async function mainNext() {
@@ -2452,7 +2452,7 @@ async function mainNext() {
     }
     const record = await waitFor('桌面拉起的那台新后端写出发现文件', () => harness.readNextDiscovery(nextStore))
     for (const sessionId of [mainSeed.sessionId, bigSeed.sessionId]) {
-      await harness.nextCall(record, 'session', 'setModel', { sessionId, ...NEXT_MODEL })
+      await harness.nextCall(record, 'session', 'configure', { sessionId, set: { model: NEXT_MODEL } })
     }
     console.log(`      连上 ${connected.baseUrl};两条会话的模型 → ${NEXT_MODEL.providerId}/${NEXT_MODEL.modelId}`)
 

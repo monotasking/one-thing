@@ -1,3 +1,5 @@
+import type { SettingRow } from '@onething/contract/task'
+import { ownWorkdir } from '@onething/contract/session-fold'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -112,12 +114,12 @@ describe('改名、归档、置顶', () => {
 
     const indexFile = world.storage.pathOf('sessions-index.json')
     const current = JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number; rows: Record<string, { meta: Record<string, unknown> }> }
-    expect(current.version).toBe(4)
+    expect(current.version).toBe(5)
     for (const row of Object.values(current.rows)) delete row.meta.pinned
     await fs.writeFile(indexFile, JSON.stringify({ ...current, version: 1 }))
     world = await world.reopen()
     expect(await shown()).toEqual(expected)
-    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(4)
+    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(5)
   })
 })
 
@@ -140,9 +142,9 @@ describe('删除', () => {
       () => http.rename({ sessionId: 'gone', title: '复活' }),
       () => http.archive({ sessionId: 'gone', archived: true }),
       () => http.pin({ sessionId: 'gone', pinned: true }),
-      () => http.setModel({ sessionId: 'gone', providerId: 'fake', modelId: 'fake-counted' }),
-      () => http.setWorkdir({ sessionId: 'gone', workdir: world.workdir }),
-      () => http.setYolo({ sessionId: 'gone', yolo: true }),
+      () => http.configure({ sessionId: 'gone', set: { model: { providerId: 'fake', modelId: 'fake-counted' } } }),
+      () => http.configure({ sessionId: 'gone', set: { workdir: world.workdir } }),
+      () => http.configure({ sessionId: 'gone', set: { yolo: true } }),
       () => http.loadTools({ sessionId: 'gone', names: ['bash'] }),
       () => http.branch({ sessionId: 'gone', fromMessageId: firstMessage }),
       () => http.send({ sessionId: 'gone', text: '还在吗' }),
@@ -177,7 +179,7 @@ describe('删除', () => {
   it('删完之后装配处的钩子照跑:它的后台命令整组杀掉、登记表里没了,工具的输出目录整个删掉', async () => {
     world = await buildWorld({ http: true })
     const doomed = await world.sessions.create({ workdir: world.workdir })
-    await doomed.setYolo(true)
+    await doomed.configure({ set: { yolo: true } })
     world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 30', background: true } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
     await doomed.send({ text: '后台跑' })
     expect((await doomed.idle())?.outcome).toBe('completed')
@@ -231,7 +233,7 @@ describe('换工作目录', () => {
     const project = await world.sessions.create({ kind: 'project', workdir: world.workdir })
     const thread = await world.sessions.create({ parentSessionId: project.id })
     const coding = await world.sessions.create({ workdir: world.workdir })
-    const set = (session: Session, workdir: string) => overHttp().commands.setWorkdir({ sessionId: session.id, workdir })
+    const set = async (session: Session, workdir: string) => valueOf(await overHttp().commands.configure({ sessionId: session.id, set: { workdir } }), 'workdir')
     await expect(set(chat, other)).rejects.toMatchObject({ code: 'CHAT_WITH_WORKDIR' })
     await expect(set(thread, other)).rejects.toMatchObject({ code: 'WORKDIR_FOLLOWS_PROJECT' })
     await expect(set(project, other)).rejects.toMatchObject({ code: 'SESSION_HAS_CHILDREN', details: { threads: [thread.id] } })
@@ -243,13 +245,13 @@ describe('换工作目录', () => {
     await expect(set(coding, other)).rejects.toMatchObject({ code: 'SESSION_RUNNING' })
     coding.abort('user')
     await coding.idle()
-    for (const session of [chat, project, thread, coding]) expect(ofType(await session.records(), 'session/workdir-changed')).toEqual([])
+    for (const session of [chat, project, thread, coding]) expect(ofType(await session.records(), 'session/configured')).toEqual([])
 
     await world.sessions.delete(thread.id)
-    expect(await set(project, other)).toEqual({ workdir: other })
+    expect(await set(project, other)).toBe(other)
     const later = await world.sessions.create({ parentSessionId: project.id })
-    expect(later.fold().meta.workdir).toBe(other)
-    expect(await set(coding, other)).toEqual({ workdir: other })
+    expect(ownWorkdir(later.fold().meta)).toBe(other)
+    expect(await set(coding, other)).toBe(other)
   }, 20_000)
 
   it('换完设置与内存重算(发 task.changed);之后的轮按新目录判:新目录里写不问、旧目录里写要问,旧目录记下的 bash 命令规则在新目录不算,换回去又算', async () => {
@@ -268,9 +270,9 @@ describe('换工作目录', () => {
 
     const changed: SessionTask[] = []
     world.signals.on<{ id: string }>(TASK_CHANGED_SIGNAL, (signal) => { if (signal.id === session.id) changed.push(session.task()) })
-    expect(await overHttp().commands.setWorkdir({ sessionId: session.id, workdir: after })).toEqual({ workdir: after })
-    expect(await overHttp().commands.setWorkdir({ sessionId: session.id, workdir: after })).toEqual({ workdir: after })
-    expect(ofType(await session.records(), 'session/workdir-changed').map((r) => r.data)).toEqual([{ workdir: after }])
+    expect(valueOf(await overHttp().commands.configure({ sessionId: session.id, set: { workdir: after } }), 'workdir')).toBe(after)
+    expect(valueOf(await overHttp().commands.configure({ sessionId: session.id, set: { workdir: after } }), 'workdir')).toBe(after)
+    expect(ofType(await session.records(), 'session/configured').map((r) => r.data)).toEqual([{ set: { workdir: after }, by: 'user' }])
     expect(changed.map((environment) => environment.settings.workdir)).toContain(after)
     expect(session.task().settings.workdir).toBe(after)
 
@@ -290,7 +292,7 @@ describe('换工作目录', () => {
     expect((await session.idle())?.outcome).toBe('completed')
     expect(await askedCalls(session)).toEqual(['b1', 'in-before', 'b3'])
 
-    await world.sessions.setWorkdir(session.id, before)
+    await world.sessions.configure(session.id, { set: { workdir: before } })
     await runBash(session, 'b4', 'pwd -P')
     expect((await session.idle())?.outcome).toBe('completed')
     expect(await askedCalls(session)).toEqual(['b1', 'in-before', 'b3'])
@@ -298,17 +300,19 @@ describe('换工作目录', () => {
   }, 20_000)
 })
 
+const valueOf = ({ settingRows }: { settingRows: readonly SettingRow[] }, key: string) => settingRows.find((row) => row.key === key)?.value
+
 describe('换模型', () => {
   it('只收模型列表里有的(不认识的模型或服务商都是 MODEL_NOT_FOUND,不落账);原先用缺省模型时照样记下,和会话记着的一样不记;环境的模型跟着变;线程能单独换', async () => {
     world = await buildWorld({ http: true })
     const session = await world.sessions.create({})
-    const set = (sessionId: string, providerId: string, modelId: string) => overHttp().commands.setModel({ sessionId, providerId, modelId })
+    const set = async (sessionId: string, providerId: string, modelId: string) => valueOf(await overHttp().commands.configure({ sessionId, set: { model: { providerId, modelId } } }), 'model')
     await expect(set(session.id, 'fake', 'nope')).rejects.toMatchObject({ code: 'MODEL_NOT_FOUND' })
     await expect(set(session.id, 'nope', 'fake-1')).rejects.toMatchObject({ code: 'MODEL_NOT_FOUND' })
     expect(await set(session.id, 'fake', 'fake-1')).toEqual({ providerId: 'fake', modelId: 'fake-1' })
     expect(await set(session.id, 'fake', 'fake-1')).toEqual({ providerId: 'fake', modelId: 'fake-1' })
     expect(await set(session.id, 'fake', 'fake-counted')).toEqual({ providerId: 'fake', modelId: 'fake-counted' })
-    expect(ofType(await session.records(), 'session/model-changed').map((r) => r.data)).toEqual([{ providerId: 'fake', modelId: 'fake-1' }, { providerId: 'fake', modelId: 'fake-counted' }])
+    expect(ofType(await session.records(), 'session/configured').map((r) => r.data)).toEqual([{ set: { model: { providerId: 'fake', modelId: 'fake-1' } }, by: 'user' }, { set: { model: { providerId: 'fake', modelId: 'fake-counted' } }, by: 'user' }])
     expect([session.task().settings.providerId, session.task().settings.modelId]).toEqual(['fake', 'fake-counted'])
     expect((await overHttp().queries.list({})).items.find((card) => card.id === session.id)).toMatchObject({ providerId: 'fake', modelId: 'fake-counted' })
 
@@ -325,7 +329,7 @@ describe('换模型', () => {
     scriptWrite('c1', path.join(world.root, 'outside.txt'))
     await session.send({ text: '写到外面' })
     await waitFor(() => session.pendingPermissions().length === 1)
-    await overHttp().commands.setModel({ sessionId: session.id, providerId: 'fake', modelId: 'fake-counted' })
+    await overHttp().commands.configure({ sessionId: session.id, set: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     session.respondPermission(session.pendingPermissions()[0].requestId, 'allow')
     expect((await session.idle())?.outcome).toBe('completed')
     await session.send({ text: '下一轮' })

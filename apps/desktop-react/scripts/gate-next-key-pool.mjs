@@ -189,7 +189,7 @@ async function main() {
     })
     const first = await nextCall(record, 'credentials', 'add', { providerId: PROVIDER, secret: 'sk-gate-quota-0001', label: '第一把' })
     const second = await nextCall(record, 'credentials', 'add', { providerId: PROVIDER, secret: 'sk-gate-ok-0002' })
-    const sessionId = (await nextCall(record, 'session', 'create', { title: '钥匙池门', providerId: PROVIDER, modelId: MODEL })).id
+    const sessionId = (await nextCall(record, 'session', 'create', { title: '钥匙池门', settings: { model: { providerId: PROVIDER, modelId: MODEL } } })).id
     check(first.inUse === true && second.inUse === false, '后端:第一把是「正在用」', JSON.stringify([first, second]))
 
     process.stdout.write('\n[3/7] ①「模型服务」页:两把钥匙、第一把标「正在用」(界面先切到中文,截图给人看)\n')

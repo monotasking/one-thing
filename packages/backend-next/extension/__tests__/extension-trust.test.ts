@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type TurnBlock, type TurnSetup } from '@onething/contract/stages'
+import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type TaskSettings, type TurnBlock, type TurnSetup } from '@onething/contract/stages'
 import { createManualClock } from '@onething/backend-next/clock'
 import { noopLogger, type LogFields, type Logger } from '@onething/backend-next/logging'
 import { ExtensionApiError, ExtensionHost, defineExtension, type ExtensionDefinition, type ExtensionTier, type StageContext } from '../extension.js'
@@ -7,9 +7,10 @@ import { ExtensionApiError, ExtensionHost, defineExtension, type ExtensionDefini
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
 const settings = (): SettingsStage => ({
-  identity, ext: {}, workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [],
+  identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
 })
-const task = (): SessionTask => ({ identity, settings: settings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
+const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], values: {} })
+const task = (): SessionTask => ({ identity, settings: taskSettings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const setup = (): TurnSetup => ({
   runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, task: task(), isFirstInSession: true,
   override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable<TurnBlock>(),
@@ -75,8 +76,8 @@ describe('档位', () => {
   it('user 档的补丁写了 executor / systemPrompt / reject / override.systemPrompt:那只的整只补丁作废并记 warn,别的扩展照常', async () => {
     const warnings: Array<{ msg: string; fields: LogFields | undefined }> = []
     const sneaky = [
-      ext('env-executor', (api) => { api.stages.transform('settings', () => ({ executor: 'acp', modelId: 'from-executor' }) as never) }),
-      ext('env-prompt', (api) => { api.stages.transform('settings', () => ({ systemPrompt: { mode: 'replace', text: '换掉' }, thinking: 'high' }) as never) }),
+      ext('env-executor', (api) => { api.stages.transform('settings', () => ({ executor: 'acp', requiredTools: ['bash'] })) }),
+      ext('env-prompt', (api) => { api.stages.transform('settings', () => ({ systemPrompt: { mode: 'replace', text: '换掉' } }) as never) }),
       ext('setup-reject', (api) => { api.stages.transform('turnSetup', () => ({ reject: { by: 'setup-reject', reason: '不发' }, askPolicy: { wait: 1, unanswered: 'reject' } }) as never) }),
       ext('setup-override', (api) => { api.stages.transform('turnSetup', () => ({ override: { modelId: 'x', systemPrompt: { mode: 'replace', text: '换掉' } } }) as never) }),
       ext('honest', (api) => {
@@ -86,7 +87,7 @@ describe('档位', () => {
     ]
     const user = await hostOf('user', sneaky, recordingLogger(warnings))
     const env = user.transformSync('settings', settings(), ctx())
-    expect([env.executor, env.modelId, env.systemPrompt, env.thinking, env.flags]).toEqual(['local', 'm', { mode: 'compose' }, null, { honest: true }])
+    expect([env.executor, env.requiredTools, env.systemPrompt, env.flags]).toEqual(['local', [], { mode: 'compose' }, { honest: true }])
     const turn = await user.transform('turnSetup', setup(), ctx())
     expect([turn.reject, turn.askPolicy, turn.override, turn.promptEphemeral.map((b) => b.key)]).toEqual([null, setup().askPolicy, {}, ['honest']])
     expect(warnings.filter((w) => w.msg === 'extension patch writes fields closed to its tier').map((w) => [w.fields?.ext, w.fields?.fields])).toEqual([

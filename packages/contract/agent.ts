@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract } from './contract-define.js'
+import { thinkingLevelSchema } from './models.js'
 
 export const agentKindSchema = z.enum(['chat', 'coding', 'project', 'thread', 'channel'])
 
@@ -12,6 +13,8 @@ export const agentCardSchema = z.object({
   kinds: z.array(agentKindSchema),
   providerId: z.string().nullable(),
   modelId: z.string().nullable(),
+  thinking: thinkingLevelSchema.nullable(),
+  skills: z.array(z.string()).nullable(),
   tools: z.array(z.string()).nullable(),
   unknown: z.array(z.string()),
   instructions: z.string(),
@@ -50,7 +53,7 @@ export const agentContract = defineContract('agent', 'agent 定义:agent 分五�
   signals: {},
   errors: {
     AGENT_NOT_FOUND: '目录里没有这个名字的 agent',
-    AGENT_KIND_MISMATCH: '这只 agent 的 kind 不含要激活的那一格(chat / coding / project / thread / channel)',
+    AGENT_KIND_MISMATCH: '这只 agent 的 kind 不含要激活的那一格,或不含这个会话的种类(chat / coding / project / thread / channel)',
     AGENT_INVALID: '这只 agent 的定义有问题(卡片的 problems),修好文件再激活',
     AGENT_THREAD_TOOLS_MISSING: '激活到 thread 那一格的 agent 展开后的工具里缺 thread_done 或 thread_blocked;在 tools 里加 thread 集合',
   },

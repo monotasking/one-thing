@@ -1,3 +1,4 @@
+import { ownWorkdir } from '@onething/contract/session-fold'
 import path from 'node:path'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
@@ -21,8 +22,9 @@ export function repoRelative(value: string): string {
 export function gitRoutes(api: ExtensionApi, tool: GitTool, statuses: GitStatuses): Hono {
   const workdirOf = async (sessionId: string): Promise<string> => {
     const { meta } = await api.sessions.get(sessionId)
-    if (meta.workdir === null) throw new ContractError('NO_WORKDIR', `会话 ${sessionId} 是 ${meta.kind} 会话,没有工作目录`, { sessionId, kind: meta.kind })
-    return meta.workdir
+    const workdir = ownWorkdir(meta)
+    if (workdir === null) throw new ContractError('NO_WORKDIR', `会话 ${sessionId} 是 ${meta.kind} 会话,没有工作目录`, { sessionId, kind: meta.kind })
+    return workdir
   }
   const routes = new Hono()
   routes.post('/api/git/status', zValidator('json', queries.status.input, invalidInput), async (c) => {

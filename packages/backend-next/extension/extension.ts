@@ -27,4 +27,5 @@ export { Provider, OpenAIChatProvider, OpenAIResponsesProvider, AnthropicMessage
 export type { ApiKeySource, ListedModel, ListedThinking, ModelInfo, ProviderCapabilities, ProviderEndpoint, ProviderSink, ProviderStreamRequest, ProviderStreamResult, ProviderToolCall, ThinkingRule, Tokenizer, ToolInputPart, OpenAIChatProviderOptions, ReasoningReplay, OpenAIResponsesProviderOptions, ResponsesErrorDetail, ResponsesErrorExplanation, AnthropicMessagesProviderOptions, GeminiProviderOptions } from '@onething/backend-next/provider'
 export { Tool, FileTool, ProcessTool, ToolArgsError, LOAD_TOOL_ID } from '@onething/backend-next/toolkit'
 export type { AlwaysOption, TableQuestion, ToolContext, ProcessOutcome } from '@onething/backend-next/toolkit'
+export type { SessionSetting, SettingPlace } from './extension-setting.js'
 export type { OneShotInput, OneShotResult } from './extension-oneshot.js'

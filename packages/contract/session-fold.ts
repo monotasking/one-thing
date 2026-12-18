@@ -3,24 +3,28 @@ import { DEFAULT_SPACE_ID } from './spaces.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
-  type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionKind,
-  type SessionOrigin, type ToolResult, type Usage,
+  type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionCreated, type SessionKind,
+  type SessionOrigin, type SettingBy, type ToolResult, type Usage,
 } from './session-records.js'
+
+export interface FoldedSetting {
+  readonly value: unknown
+  readonly by: SettingBy
+}
+
+export type FoldedSettings = Readonly<Record<string, FoldedSetting>>
 
 export interface FoldedMeta {
   readonly id: string
   readonly kind: SessionKind
   readonly spaceId: string
   readonly title: string | null
-  readonly workdir: string | null
   readonly parentSessionId?: string
   readonly ordinal?: number
   readonly channel?: SessionChannel
   readonly origin?: SessionOrigin
-  readonly providerId: string | null
-  readonly modelId: string | null
+  readonly settings: FoldedSettings
   readonly loadedTools?: readonly string[]
-  readonly yolo: boolean
   readonly pinned: boolean
   readonly archived: boolean
   readonly deleted: boolean
@@ -153,7 +157,7 @@ export interface FoldOptions {
 export function emptyFold(sessionId: string): FoldedSession {
   return {
     meta: {
-      id: sessionId, kind: 'chat', spaceId: DEFAULT_SPACE_ID, title: null, workdir: null, providerId: null, modelId: null, yolo: false, pinned: false,
+      id: sessionId, kind: 'chat', spaceId: DEFAULT_SPACE_ID, title: null, settings: {}, pinned: false,
       archived: false, deleted: false, createdAt: null, updatedAt: null, lastUserMessageAt: null, ledgerVersion: 0,
     },
     branches: { [ROOT_BRANCH_ID]: { id: ROOT_BRANCH_ID, parentBranchId: null, fromMessageId: null } },
@@ -181,18 +185,49 @@ export function fold(state: FoldedSession, record: SealedSessionRecord, options:
   return { ...next, lastSeq: record.seq, meta }
 }
 
+function withSettings(state: FoldedSession, set: Readonly<Record<string, unknown>>, clear: readonly string[], by: SettingBy): FoldedSession {
+  const kept = Object.entries(state.meta.settings).filter(([key]) => !clear.includes(key))
+  const written = Object.entries(set).map(([key, value]) => [key, { value, by }] as const)
+  return { ...state, meta: { ...state.meta, settings: Object.fromEntries([...kept, ...written]) } }
+}
+
+function createdSettings(created: SessionCreated['data']): FoldedSettings {
+  return {
+    ...(created.workdir === undefined ? {} : { workdir: { value: created.workdir, by: 'user' } }),
+    ...(created.providerId === undefined && created.modelId === undefined ? {} : { model: { value: { providerId: created.providerId ?? null, modelId: created.modelId ?? null }, by: 'user' } }),
+  }
+}
+
+export function ownSettings(meta: Pick<FoldedMeta, 'settings'>): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(meta.settings).map(([key, { value }]) => [key, value]))
+}
+
+export function ownWorkdir(meta: Pick<FoldedMeta, 'settings'>): string | null {
+  const value = meta.settings.workdir?.value
+  return typeof value === 'string' ? value : null
+}
+
+export function ownYolo(meta: Pick<FoldedMeta, 'settings'>): boolean {
+  return meta.settings.yolo?.value === true
+}
+
+export function ownModel(meta: Pick<FoldedMeta, 'settings'>): { readonly providerId: string | null; readonly modelId: string | null } {
+  const value = meta.settings.model?.value as { readonly providerId?: string | null; readonly modelId?: string | null } | undefined
+  return { providerId: value?.providerId ?? null, modelId: value?.modelId ?? null }
+}
+
 function foldOne(state: FoldedSession, record: SealedSessionRecord, options: FoldOptions): FoldedSession {
   switch (record.type) {
     case 'ledger/opened':
       return { ...state, meta: { ...state.meta, ledgerVersion: record.data.version } }
     case 'session/created':
       return { ...state, meta: {
-        ...state.meta, kind: record.data.kind, spaceId: record.data.spaceId ?? DEFAULT_SPACE_ID, title: record.data.title ?? null, workdir: record.data.workdir ?? null,
+        ...state.meta, kind: record.data.kind, spaceId: record.data.spaceId ?? DEFAULT_SPACE_ID, title: record.data.title ?? null, settings: createdSettings(record.data),
         ...(record.data.parentSessionId === undefined ? {} : { parentSessionId: record.data.parentSessionId }),
         ...(record.data.ordinal === undefined ? {} : { ordinal: record.data.ordinal }),
         ...(record.data.channel === undefined ? {} : { channel: record.data.channel }),
         ...(record.data.origin === undefined ? {} : { origin: record.data.origin }),
-        providerId: record.data.providerId ?? null, modelId: record.data.modelId ?? null, createdAt: record.time,
+        createdAt: record.time,
       } }
     case 'session/renamed':
       return { ...state, meta: { ...state.meta, title: record.data.title } }
@@ -201,11 +236,13 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     case 'session/deleted':
       return { ...state, meta: { ...state.meta, deleted: true } }
     case 'session/workdir-changed':
-      return { ...state, meta: { ...state.meta, workdir: record.data.workdir } }
+      return withSettings(state, record.data.workdir === null ? {} : { workdir: record.data.workdir }, record.data.workdir === null ? ['workdir'] : [], 'user')
     case 'session/model-changed':
-      return { ...state, meta: { ...state.meta, providerId: record.data.providerId, modelId: record.data.modelId } }
+      return withSettings(state, { model: { providerId: record.data.providerId, modelId: record.data.modelId } }, [], 'user')
     case 'session/yolo-changed':
-      return { ...state, meta: { ...state.meta, yolo: record.data.yolo } }
+      return withSettings(state, { yolo: record.data.yolo }, [], 'user')
+    case 'session/configured':
+      return withSettings(state, record.data.set ?? {}, record.data.clear ?? [], record.data.by)
     case 'session/pinned':
       return { ...state, meta: { ...state.meta, pinned: record.data.pinned } }
     case 'session/compacted':

@@ -19,7 +19,7 @@
  *     那个 pid 是门拉起的那扇窗的子进程,`pgrep -l -P`)→ 桌面监督件重拉(新端口、新 token)→ 界面连到新端口(探针的 `baseUrl` 换了、
  *     流 `live`)→ 那一轮显示失败(错误卡上是重拉后的后端记下的那句话,账本 `run/end failed`)→ 再发一句能回。报一条时间线:
  *     杀掉 → 重拉 → 界面接上 → 失败上屏;
- *  ⑧ **工具卡与实时输出**(S4-b 笔 6a):建一条 YOLO 编程会话(工作目录是门的临时目录,`session.setYolo`),发
+ *  ⑧ **工具卡与实时输出**(S4-b 笔 6a):建一条 YOLO 编程会话(工作目录是门的临时目录,`session.configure`),发
  *     `!tool bash {"command": …}`(假服务商的指令,命令只是 `seq` + `echo` + `sleep`,约两秒)→ 跑着时卡是「执行中」、行上的
  *     尾巴(最后一行输出)在长、拉开抽屉「实时输出」那一节在长且只留最后几行 → 收场后卡是「完成」、行上是退出码的成果词、
  *     抽屉里是结果(带 `[exit 0]`)、实时输出那一节没了;账本里 `toolCall/result` 是那段输出。
@@ -124,6 +124,13 @@ function check(ok, label, detail = '') {
   if (!ok) throw new Error(`断言失败:${label}${detail ? ` —— ${detail}` : ''}`)
 }
 
+const DRAIN_LIMIT_MS = 600
+
+async function drained(page, expected) {
+  const deadline = Date.now() + DRAIN_LIMIT_MS
+  while (Date.now() < deadline && (await lastReplyProse(page))?.text !== expected) await delay(16)
+}
+
 /** 预建一条会话:建、发一句、等这一轮收场。 */
 async function seedSession(record, title, text) {
   const { id } = await nextCall(record, 'session', 'create', { title })
@@ -171,7 +178,7 @@ function lastReplyProse(page) {
     const row = rows[rows.length - 1]
     if (!row) return null
     const copy = row.cloneNode(true)
-    for (const button of copy.querySelectorAll('button, [role="button"]')) button.remove()
+    for (const button of copy.querySelectorAll('button, [role="button"], [data-tool-status-head]')) button.remove()
     return { id: row.getAttribute('data-message-id'), text: copy.textContent ?? '' }
   })
 }
@@ -183,7 +190,7 @@ async function startTextSampler(page) {
     window.__nextChatTexts = sampler
     const prose = (row) => {
       const copy = row.cloneNode(true)
-      for (const button of copy.querySelectorAll('button, [role="button"]')) button.remove()
+      for (const button of copy.querySelectorAll('button, [role="button"], [data-tool-status-head]')) button.remove()
       return copy.textContent ?? ''
     }
     const tick = () => {
@@ -524,6 +531,7 @@ async function main() {
     const offlineReply = await lastAssistantOf(record, createdId)
     const offlineLedger = ledgerTextOf(offlineReply)
     check(offlineReply.status === 'completed' && offlineLedger === offlineText, `账本里这一轮 completed,part/end 是那 ${OFFLINE_CHARS} 个字`)
+    await drained(page, offlineLedger)
     const offlineShown = (await lastReplyProse(page))?.text ?? ''
     check(
       offlineShown === offlineLedger,
@@ -587,12 +595,12 @@ async function main() {
     process.stdout.write('\n[9/14] ⑧ YOLO 编程会话里跑 !tool bash:跑着时卡上的尾巴在长,收场后卡上是结果与退出码\n')
     const workdir = await run.tempDir('next-chat-gate-workdir-')
     const { id: yoloId } = await nextCall(respawned, 'session', 'create', { title: '丙 · YOLO 编程', workdir })
-    const yolo = await nextCall(respawned, 'session', 'setYolo', { sessionId: yoloId, yolo: true })
+    const yolo = await nextCall(respawned, 'session', 'configure', { sessionId: yoloId, set: { yolo: true } })
     // 工具前审查(扩展 tool-review)开着时审 bash,审查员是假服务商 —— 它只会回声,结论读不出来就否决(第一趟真跑出来的:
     // 卡画成「被拒」)。10-25 起它缺省关着;门的临时 store 里照旧显式关一次,不靠缺省值,与 gate:backend-next-process ② /
     // next:smoke 同一手。
     await nextCall(respawned, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
-    check(yolo.yolo === true, `建了一条 YOLO 编程会话 ${yoloId}(工作目录是门的临时目录;临时 store 里关了工具前审查)`)
+    check(yolo.settingRows.find((row) => row.key === 'yolo')?.value === true, `建了一条 YOLO 编程会话 ${yoloId}(工作目录是门的临时目录;临时 store 里关了工具前审查)`)
     await ensureOverview(page, `session-row-${yoloId}`)
     await clickTestId(page, `session-row-${yoloId}`)
     await waitFor('聊天区换成了那条编程会话(空的)', async () => (await readPaneMessages(page)).length === 0)
@@ -672,7 +680,7 @@ async function main() {
       const row = document.querySelector(`[data-pane-on] [data-message-id="${messageId}"]`)
       if (!row) return null
       const copy = row.cloneNode(true)
-      for (const button of copy.querySelectorAll('button, [role="button"]')) button.remove()
+      for (const button of copy.querySelectorAll('button, [role="button"], [data-tool-status-head]')) button.remove()
       return copy.textContent ?? ''
     }, id)
     const firstShown = await proseOf(steerRun)
@@ -1024,7 +1032,7 @@ main().catch((error) => {
  * main 里只多一行调它 —— 上面那些段是聊天道的,这一段不碰它们)。新开一条聊天会话,在它上面:
  *  · 药丸写的是后端的缺省那一对(`fake-1`;会话卡片上没记模型,药丸读的是 `task.describe`);
  *  · 开模型抽屉:假服务商那一组里列着 `fake-1` 与 `fake-counted`(`models.list`)→ 点 `fake-counted` → 抽屉收起、
- *    账本记 `session/model-changed`、环境里是它、药丸写它(这一型缺省不思考,药丸写「关」);
+ *    账本记 `session/configured`、环境里是它、药丸写它(这一型缺省不思考,药丸写「关」);
  *  · 再开抽屉,右栏阶梯点「高」→ 那个空间的 `models.list` 里这一型 `thinking.configured === 'high'`、环境的 `thinking`
  *    是 high、药丸写「高」;
  *  · 发一句 → 回答上屏 → 账本里这一轮的 `run/start` 与每一次 `request/recipe` 都是 fake/fake-counted;
@@ -1096,10 +1104,10 @@ async function stepModelsAndMeter({ page, record, readings }) {
     return env.modelId === 'fake-counted' && shown?.name === 'fake-counted' && !shown.busy && !drawerOpen ? { env, shown } : undefined
   }, 15_000, 20)
   const ledgerAfterSwitch = (await nextCall(record, 'session', 'ledger', { sessionId })).records
-  const modelChanged = ledgerAfterSwitch.filter((r) => r.type === 'session/model-changed').at(-1)
+  const modelChanged = ledgerAfterSwitch.filter((r) => r.type === 'session/configured' && r.data.set?.model).at(-1)?.data.set.model
   check(
-    modelChanged?.data.providerId === 'fake' && modelChanged.data.modelId === 'fake-counted' && SHOWN.thinkOff.includes(switched.shown.level),
-    `账本记了 session/model-changed(fake/fake-counted),药丸「${switched.shown.label}」(缺省不思考 = 关)`,
+    modelChanged?.providerId === 'fake' && modelChanged.modelId === 'fake-counted' && SHOWN.thinkOff.includes(switched.shown.level),
+    `账本记了 session/configured(fake/fake-counted),药丸「${switched.shown.label}」(缺省不思考 = 关)`,
   )
 
   await openDrawer()
@@ -1113,15 +1121,15 @@ async function stepModelsAndMeter({ page, record, readings }) {
     const input = document.querySelector('[data-pane-on] [data-testid="model-detail-card"] input[type="radio"][value="high"]')
     input?.click()
   })
-  const thought = await waitFor('档位落账:那个空间的目录里这一型配的是 high、环境的 thinking 是 high、药丸写「高」', async () => {
+  const thought = await waitFor('档位落账:这个会话的 thinking 是 high、模型自己的缺省没动、药丸写「高」', async () => {
     const list = await nextCall(record, 'models', 'list', { spaceId: defaultEnv.spaceId })
     const card = list.models.find((m) => m.providerId === 'fake' && m.id === 'fake-counted')
     const env = await settingsNow()
     const shown = await pill()
     const checked = await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="model-detail-card"] input[type="radio"]:checked')?.value ?? '')
-    return card?.thinking.configured === 'high' && env.thinking === 'high' && SHOWN.thinkHigh.includes(shown?.level) && checked === 'high' ? { card, shown } : undefined
+    return card?.thinking.configured === null && env.thinking === 'high' && SHOWN.thinkHigh.includes(shown?.level) && checked === 'high' ? { card, shown } : undefined
   }, 15_000, 20)
-  check(true, `models.setThinking 写进空间 ${defaultEnv.spaceId} 的表(configured=${thought.card.thinking.configured}),阶梯按下的是 high,药丸「${thought.shown.label}」`)
+  check(true, `session.configure 只写进这个会话,空间 ${defaultEnv.spaceId} 里这一型的缺省没动(configured=${thought.card.thinking.configured}),阶梯按下的是 high,药丸「${thought.shown.label}」`)
   // 收起抽屉(再点一次药丸),再发话。
   await page.evaluate(() => document.querySelector('[data-pane-on] [data-testid="composer-model-pill"]')?.click())
   await waitFor('抽屉收起', () => page.evaluate(() => !document.querySelector('[data-pane-on] [data-testid="model-detail-card"]')), 10_000, 20)
@@ -1301,7 +1309,7 @@ async function stepComposerCommandsAndAttachments({ page, cdp, record, run, next
   await writeFile(path.join(workdir, MENTIONED), '# 文件管理\n门 ⑯ 的夹具。\n')
   await writeFile(path.join(workdir, 'README.md'), 'readme\n')
   const { id: sessionId } = await nextCall(record, 'session', 'create', { title: '辛 · 命令与附件', workdir })
-  await nextCall(record, 'session', 'setModel', { sessionId, providerId: 'fake', modelId: 'fake-counted' })
+  await nextCall(record, 'session', 'configure', { sessionId, set: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
   for (let turn = 1; turn <= COMPACT_TURNS; turn += 1) {
     await nextCall(record, 'session', 'send', { sessionId, text: `第 ${turn} 轮` })
     await settledTurns(record, sessionId, turn)

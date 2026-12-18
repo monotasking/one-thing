@@ -58,9 +58,9 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     if (!answered) throw new ContractError('NO_PENDING_PERMISSION', `没有这张待答的卡:${input.requestId}`)
     return c.json({ answered })
   })
-  app.post('/api/session/setYolo', zValidator('json', commands.setYolo.input, invalidInput), async (c) => {
-    const input = c.req.valid('json')
-    return c.json(await (await open(input.sessionId)).setYolo(input.yolo))
+  app.post('/api/session/configure', zValidator('json', commands.configure.input, invalidInput), async (c) => {
+    const { sessionId, ...change } = c.req.valid('json')
+    return c.json(await sessions.configure(sessionId, change))
   })
   app.post('/api/session/loadTools', zValidator('json', commands.loadTools.input, invalidInput), async (c) => {
     const input = c.req.valid('json')
@@ -79,14 +79,6 @@ export function sessionRoutes(sessions: Sessions, picker: Picker): Hono {
     return c.json(await (await open(input.sessionId)).pin(input.pinned))
   })
   app.post('/api/session/delete', zValidator('json', commands.delete.input, invalidInput), async (c) => c.json(await sessions.delete(c.req.valid('json').sessionId)))
-  app.post('/api/session/setWorkdir', zValidator('json', commands.setWorkdir.input, invalidInput), async (c) => {
-    const input = c.req.valid('json')
-    return c.json(await sessions.setWorkdir(input.sessionId, input.workdir))
-  })
-  app.post('/api/session/setModel', zValidator('json', commands.setModel.input, invalidInput), async (c) => {
-    const input = c.req.valid('json')
-    return c.json(await (await open(input.sessionId)).setModel(input.providerId, input.modelId))
-  })
   app.post('/api/session/list', zValidator('json', queries.list.input, invalidInput), (c) => c.json(listPage(sessions, picker, c.req.valid('json'))))
   app.post('/api/session/get', zValidator('json', queries.get.input, invalidInput), async (c) => c.json((await open(c.req.valid('json').sessionId)).fold()))
   app.post('/api/session/page', zValidator('json', queries.page.input, invalidInput), async (c) => {

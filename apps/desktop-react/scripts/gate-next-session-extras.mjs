@@ -251,7 +251,7 @@ async function main() {
     await nextCall(seeder.record, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
     const sessionA = (await nextCall(seeder.record, 'session', 'create', { title: '会话旁 · 编程', workdir })).id
     const sessionB = (await nextCall(seeder.record, 'session', 'create', { title: '会话旁 · 一句没发', workdir })).id
-    await nextCall(seeder.record, 'session', 'setYolo', { sessionId: sessionA, yolo: true })
+    await nextCall(seeder.record, 'session', 'configure', { sessionId: sessionA, set: { yolo: true } })
     await seeder.stop()
 
     process.stdout.write('\n[3/6] 拉起桌面(屏外 · 临时 user-data-dir · ONETHING_BACKEND_NEXT=1);Dock 改成自动隐藏、停左边;界面用中文\n')

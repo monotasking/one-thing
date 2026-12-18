@@ -12,7 +12,7 @@ describe('OCR 工具只在模型没有视觉时出现', () => {
     const noVision = await world.sessions.create({ workdir: world.workdir })
     expect(noVision.task().settings.tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch', 'ocr']))
 
-    const vision = await world.sessions.create({ workdir: world.workdir, providerId: 'fake', modelId: 'fake-counted' })
+    const vision = await world.sessions.create({ workdir: world.workdir, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     expect(vision.task().settings.tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch']))
     expect(vision.task().settings.tools).not.toContain('ocr')
   })

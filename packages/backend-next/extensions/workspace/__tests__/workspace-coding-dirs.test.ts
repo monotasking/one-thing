@@ -96,7 +96,7 @@ describe('编程模式的目录清单(workspace.codingDirs / addCodingDir / remo
 
     const elsewhere = await world.sessions.create({ workdir: gamma })
     expect(await listed()).toEqual([['gamma', 1, false]])
-    await world.sessions.setWorkdir(elsewhere.id, alpha)
+    await world.sessions.configure(elsewhere.id, { set: { workdir: alpha } })
     expect(await listed()).toEqual([['alpha', 3, false]])
     const before = (await workspace().queries.codingDirs({})).items
     expect((await workspace().commands.removeCodingDir({ path: path.join(parent, 'never-there') })).items).toEqual(before)

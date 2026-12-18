@@ -63,7 +63,7 @@ async function useEndpoint(w: World, id: string, baseUrl: string): Promise<void>
 }
 
 async function replyOf(w: World, providerId: string, text: string): Promise<string> {
-  const session = await w.sessions.create({ providerId, modelId: 'm' })
+  const session = await w.sessions.create({ settings: { model: { providerId, modelId: 'm' } } })
   await session.send({ text })
   await session.idle()
   const reply = session.fold().messages.find((message): message is FoldedAssistantMessage => message.role === 'assistant')

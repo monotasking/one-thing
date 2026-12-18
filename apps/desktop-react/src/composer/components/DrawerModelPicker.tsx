@@ -297,9 +297,10 @@ function isAgentSelection(selection: ModelSelection | null): selection is ModelS
 function ProviderModelCard({ selection }: { selection: ModelSelection | null }) {
   const t = useT()
   const readings = useModelReadings(selection)
+  const sessionId = useComposerSessionId()
   const thinking = useThinkingState(selection)
   const setThinking = useModelsSource((st) => st.setThinking)
-  const saving = useThinkingSaving(selection)
+  const saving = useThinkingSaving(selection, sessionId)
 
   if (!selection?.model) return null
 
@@ -334,7 +335,7 @@ function ProviderModelCard({ selection }: { selection: ModelSelection | null }) 
         thinking={thinking}
         saving={saving}
         onPick={(rung) => {
-          void setThinking(selection, rung)
+          void setThinking(selection, rung, sessionId)
         }}
       />
     </Card>

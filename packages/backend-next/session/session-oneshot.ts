@@ -156,7 +156,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     identity: { id: sessionId, parentId: null, spaceId: input.spaceId, kind: 'chat', ordinal: null, channel: null },
     settings: {
       workdir: null, yolo: false, providerId, modelId, thinking: deps.thinking(input.spaceId, providerId, modelId),
-      executor: 'local', systemPrompt, flags: {}, tools: input.tools,
+      executor: 'local', systemPrompt, flags: {}, tools: input.tools, values: {},
     },
     open: { background: [] },
     memory: { system: [], turn: [] },

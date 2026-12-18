@@ -99,7 +99,7 @@ describe('model-list 扩展:模型列表从厂商那边现拉', () => {
     ])
     expect(listed.models.find((model) => model.id === 'deepseek-v9')?.thinking).toEqual({ levels: ['off', 'low', 'medium', 'high'], default: 'medium', configured: null })
 
-    const session = await w.sessions.create({ providerId: 'deepseek', modelId: 'deepseek-v9' })
+    const session = await w.sessions.create({ settings: { model: { providerId: 'deepseek', modelId: 'deepseek-v9' } } })
     await session.send({ text: '新模型你好' })
     await session.idle()
     const chat = vendor.seen.find((one) => one.url === '/v1/chat/completions')

@@ -80,7 +80,7 @@ const modelsIn = async (w: World, spaceId?: string) => clientOf(w).of(modelsCont
 const endpoint = (id: string) => ({ id, name: id, baseUrl: 'http://127.0.0.1:9/v1', thinkingWire: 'none', models: [{ id: 'm1', contextWindow: 8_000, maxOutputTokens: 1_000 }] })
 
 async function turn(w: World, spaceId: string, providerId: string, modelId: string): Promise<{ outcome: string | undefined; error: string | null }> {
-  const session = await w.sessions.create({ spaceId, providerId, modelId })
+  const session = await w.sessions.create({ spaceId, settings: { model: { providerId, modelId } } })
   await session.send({ text: '你好' })
   const result = await session.idle()
   const failure = (await session.records()).find((record) => record.type === 'request/error')
@@ -138,8 +138,9 @@ describe('服务商按空间', () => {
 
     const home = await w.sessions.create({})
     const work = await w.sessions.create({ spaceId: 'work' })
-    await expect(home.setModel('local-x', 'm1')).rejects.toMatchObject({ code: 'MODEL_NOT_FOUND' })
-    expect(await work.setModel('local-x', 'm1')).toEqual({ providerId: 'local-x', modelId: 'm1' })
+    await expect(home.configure({ set: { model: { providerId: 'local-x', modelId: 'm1' } } })).rejects.toMatchObject({ code: 'MODEL_NOT_FOUND' })
+    await work.configure({ set: { model: { providerId: 'local-x', modelId: 'm1' } } })
+    expect(work.task().settings).toMatchObject({ providerId: 'local-x', modelId: 'm1' })
 
     expect(api!.models.info('kimi', 'k3', { spaceId: 'work' })).toMatchObject({ id: 'k3' })
     expect(api!.models.info('kimi', 'k3', { sessionId: work.id })).toMatchObject({ id: 'k3' })

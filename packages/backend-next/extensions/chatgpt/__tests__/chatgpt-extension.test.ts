@@ -68,7 +68,7 @@ describe('chatgpt 扩展', () => {
     const network = vi.fn(async () => new Response(null, { status: 599 }))
     vi.stubGlobal('fetch', network)
     const b = await assemble()
-    const session = await b.sessions.create({ title: '没登录', providerId: 'chatgpt', modelId: 'gpt-6.1-sol' })
+    const session = await b.sessions.create({ title: '没登录', settings: { model: { providerId: 'chatgpt', modelId: 'gpt-6.1-sol' } } })
     await session.send({ text: '你好' })
     await session.idle()
     const ledger = await b.sessions.readLedger(session.id)

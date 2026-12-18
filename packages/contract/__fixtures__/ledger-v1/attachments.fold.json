@@ -4,10 +4,15 @@
     "kind": "chat",
     "spaceId": "default",
     "title": "带附件",
-    "workdir": null,
-    "providerId": "deepseek",
-    "modelId": "deepseek-chat",
-    "yolo": false,
+    "settings": {
+      "model": {
+        "value": {
+          "providerId": "deepseek",
+          "modelId": "deepseek-chat"
+        },
+        "by": "user"
+      }
+    },
     "pinned": false,
     "archived": false,
     "deleted": false,

@@ -24,7 +24,7 @@ async function addKeys(w: World, ...secrets: string[]): Promise<string[]> {
 }
 
 async function ask(w: World, text: string): Promise<{ outcome: string | undefined; answer: string; error: string | null }> {
-  const session = await w.sessions.create({ providerId: FAKE_KEYED_PROVIDER_ID, modelId: FAKE_KEYED_MODEL_ID })
+  const session = await w.sessions.create({ settings: { model: { providerId: FAKE_KEYED_PROVIDER_ID, modelId: FAKE_KEYED_MODEL_ID } } })
   await session.send({ text })
   const result = await session.idle()
   const assistant = session.fold().messages.find((message) => message.role === 'assistant')

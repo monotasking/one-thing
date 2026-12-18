@@ -163,7 +163,7 @@ async function startUpstream() {
 
 /** 在这条端点上发一句,等这一轮收场,答这一轮的回答文字(账本里 `part/end` 的 text 拼起来)与收场的样子。 */
 async function ask(record, providerId, text) {
-  const { id } = await nextCall(record, 'session', 'create', { title: `网络门 · ${providerId}`, providerId, modelId: MODEL_ID })
+  const { id } = await nextCall(record, 'session', 'create', { title: `网络门 · ${providerId}`, settings: { model: { providerId, modelId: MODEL_ID } } })
   const { runId } = await nextCall(record, 'session', 'send', { sessionId: id, text })
   const seen = { types: [] }
   const records = await waitFor(`${providerId} 那一轮收场`, async () => {

@@ -1,3 +1,4 @@
+import { ownWorkdir } from '@onething/contract/session-fold'
 import os from 'node:os'
 import path from 'node:path'
 import { zValidator } from '@hono/zod-validator'
@@ -32,8 +33,9 @@ export interface WorkspaceRouteParts {
 export function workspaceRoutes(api: ExtensionApi, { lists, codingDirs, watches, sensitive }: WorkspaceRouteParts): Hono {
   const workdirOf = async (sessionId: string): Promise<string> => {
     const { meta } = await api.sessions.get(sessionId)
-    if (meta.workdir === null) throw new ContractError('NO_WORKDIR', `会话 ${sessionId} 是 ${meta.kind} 会话,没有工作目录`, { sessionId, kind: meta.kind })
-    return meta.workdir
+    const workdir = ownWorkdir(meta)
+    if (workdir === null) throw new ContractError('NO_WORKDIR', `会话 ${sessionId} 是 ${meta.kind} 会话,没有工作目录`, { sessionId, kind: meta.kind })
+    return workdir
   }
   const routes = new Hono()
   routes.post('/api/workspace/files', zValidator('json', queries.files.input, invalidInput), async (c) => {

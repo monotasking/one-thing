@@ -120,8 +120,8 @@ describe('思考档位表按空间分', () => {
     expect((await settings.queries.get({ id: 'models', spaceId: 'work' })).value).toEqual({ thinking: { fake: { 'fake-counted': 'high' } } })
     expect((await settings.queries.get({ id: 'models' })).value).toEqual({ thinking: { fake: { 'fake-counted': 'low' } } })
 
-    const atWork = await w.sessions.create({ spaceId: 'work', providerId: 'fake', modelId: 'fake-counted' })
-    const atHome = await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
+    const atWork = await w.sessions.create({ spaceId: 'work', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
+    const atHome = await w.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     expect([atWork.task().settings.thinking, atHome.task().settings.thinking]).toEqual(['high', 'low'])
     await atWork.send({ text: '上班' })
     await atWork.idle()
@@ -144,7 +144,7 @@ describe('每一轮按模型用表里那一档', () => {
     const w = world = await buildWorld({ http: true })
     const api = models(w)
     await api.commands.setThinking({ providerId: 'fake', modelId: 'fake-counted', level: 'medium' })
-    const session = await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
+    const session = await w.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     expect(session.task().settings.thinking).toBe('medium')
     await session.send({ text: '一' })
     await session.idle()
@@ -156,7 +156,7 @@ describe('每一轮按模型用表里那一档', () => {
     await session.idle()
     expect(w.fake.requests.at(-1)?.params.thinking).toBe('high')
 
-    await clientOf(w).of(sessionContract).commands.setModel({ sessionId: session.id, providerId: 'fake', modelId: 'fake-1' })
+    await clientOf(w).of(sessionContract).commands.configure({ sessionId: session.id, set: { model: { providerId: 'fake', modelId: 'fake-1' } } })
     expect(session.task().settings.thinking).toBeNull()
     await session.send({ text: '三' })
     await session.idle()
@@ -169,7 +169,7 @@ describe('每一轮按模型用表里那一档', () => {
     expect(w.fake.requests.at(-1)?.params.thinking).toBe('high')
 
     const project = await w.sessions.create({ kind: 'project', workdir: w.workdir })
-    const thread = await w.sessions.create({ parentSessionId: project.id, providerId: 'fake', modelId: 'fake-counted' })
+    const thread = await w.sessions.create({ parentSessionId: project.id, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     expect(thread.task().settings.thinking).toBe('high')
     await thread.send({ text: '线程里' })
     await thread.idle()
@@ -181,7 +181,7 @@ describe('每一轮按模型用表里那一档', () => {
     const bodies: Record<string, Array<Record<string, unknown>>> = { 'wire-openai': [], 'wire-anthropic': [] }
     const w = world = await buildWorld({ http: true, extensions: [wireExtension(bodies)] })
     const turn = async (providerId: string, modelId: string) => {
-      const session = await w.sessions.create({ providerId, modelId })
+      const session = await w.sessions.create({ settings: { model: { providerId, modelId } } })
       await session.send({ text: '想一想' })
       const result = await session.idle()
       expect(result?.outcome).toBe('completed')
@@ -207,13 +207,13 @@ describe('每一轮按模型用表里那一档', () => {
     await fs.writeFile(path.join(root, 'store', 'settings.json'), JSON.stringify({ models: { version: 1, value: { thinking: { fake: { 'fake-counted': 'ultra', 'fake-1': 'high' } } } } }))
     const warnings: Array<{ msg: string; fields: LogFields | undefined }> = []
     const w = world = await buildWorld({ root, http: true, log: recordingLogger(warnings) })
-    const session = await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
+    const session = await w.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     for (const text of ['一', '二']) {
       await session.send({ text })
       expect((await session.idle())?.outcome).toBe('completed')
       expect(w.fake.requests.at(-1)?.params).not.toHaveProperty('thinking')
     }
-    expect((await w.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })).task().settings.thinking).toBeNull()
+    expect((await w.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })).task().settings.thinking).toBeNull()
     const cards = (await models(w).queries.list({})).models
     await models(w).queries.list({})
     expect(cards.map((card) => [card.id, card.thinking.configured])).toEqual([['fake-1', null], ['fake-counted', null]])

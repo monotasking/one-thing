@@ -45,7 +45,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
   it('§7.6 环境块 background 列出它:在跑多久按分钟算、时钟走了就跟着变;它退出后内存重算(发 task.changed),块里写退出码;下一轮的环境块里就是这一行;没有后台命令不出这一块', async () => {
     world = await buildWorld({ extensions: [workspaceExtension] })
     const session = await world.sessions.create({ workdir: world.workdir })
-    await session.setYolo(true)
+    await session.configure({ set: { yolo: true } })
     expect(blockOf(session.task())).toBeUndefined()
     const command = "printf 'ready\\n'; sleep 1.5; exit 3"
     const { pid, outputFile } = await startInBackground(session, command)
@@ -87,8 +87,8 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
     world = await buildWorld()
     const doomed = await world.sessions.create({ workdir: world.workdir })
     const other = await world.sessions.create({ workdir: world.workdir })
-    await doomed.setYolo(true)
-    await other.setYolo(true)
+    await doomed.configure({ set: { yolo: true } })
+    await other.configure({ set: { yolo: true } })
     const gone = await startInBackground(doomed, 'sleep 30 & sleep 30')
     const kept = await startInBackground(other, 'sleep 30')
     await doomed.appendMeta({ type: 'session/deleted', data: {} })
@@ -101,7 +101,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
   it('§7.7 会话只是关掉:后台命令照跑;后端退出时全部整组杀掉', async () => {
     world = await buildWorld()
     const session = await world.sessions.create({ workdir: world.workdir })
-    await session.setYolo(true)
+    await session.configure({ set: { yolo: true } })
     const { pid } = await startInBackground(session, 'sleep 30')
     await session.close()
     expect(alive(pid)).toBe(true)
@@ -112,7 +112,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
   it('§7.7 契约:list 按会话列、stop 停一个(再停答 stopped false,没有的编号 BACKGROUND_NOT_FOUND)、clear 停掉在跑的并删掉全部条目与输出文件', async () => {
     world = await buildWorld({ http: true })
     const session = await world.sessions.create({ workdir: world.workdir })
-    await session.setYolo(true)
+    await session.configure({ set: { yolo: true } })
     const address = world.address!
     const call = async (name: string, body: unknown): Promise<{ status: number; json: unknown }> => {
       const response = await fetch(`${address.baseUrl}/api/background/${name}`, { method: 'POST', headers: { authorization: `Bearer ${address.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })

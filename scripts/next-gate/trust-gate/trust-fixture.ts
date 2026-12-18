@@ -12,12 +12,12 @@ export const userExtension = defineExtension<'user'>({
     // @ts-expect-error
     api.stages.transform('settings', () => ({ executor: 'acp' }))
     // @ts-expect-error
-    api.stages.transform('settings', () => ({ modelId: 'm', systemPrompt: { mode: 'replace' as const, text: '换掉' } }))
+    api.stages.transform('settings', () => ({ presets: { thinking: { value: 'low' as const, from: { kind: 'x', label: 'x' } } }, systemPrompt: { mode: 'replace' as const, text: '换掉' } }))
     // @ts-expect-error
     api.stages.transform('turnSetup', () => ({ reject: { by: 'trust-fixture', reason: '不发' } }))
     // @ts-expect-error
     api.stages.transform('turnSetup', () => ({ override: { modelId: 'm', systemPrompt: { mode: 'replace' as const, text: '换掉' } } }))
-    api.stages.transform('settings', () => ({ modelId: 'm' }))
+    api.stages.transform('settings', () => ({ presets: { thinking: { value: 'low' as const, from: { kind: 'x', label: 'x' } } } }))
     api.stages.transform('memory', () => ({ system: [{ id: 'trust-fixture', text: '段' }] }))
     api.stages.transform('turnSetup', () => ({ override: { modelId: 'm' }, promptEphemeral: [{ key: 'k', text: '块' }] }))
     api.stages.transform('toolCall.before', () => ({ veto: null }))

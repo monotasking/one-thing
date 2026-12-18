@@ -40,6 +40,21 @@ async function waitFor(condition: () => boolean | Promise<boolean>): Promise<voi
 }
 
 describe('skills 扩展', () => {
+  it('会话自己挑 skill:清单只列挑中的,空数组一只都不列,清掉又全列;没有的名字拒', async () => {
+    const root = path.join(world.workdir, '.agents', 'skills')
+    await writeSkill(root, 'alpha', 'name: alpha\ndescription: A.')
+    await writeSkill(root, 'beta', 'name: beta\ndescription: B.')
+    await skillsApi().commands.refresh({ workdir: world.workdir })
+    const session = await world.sessions.create({ workdir: world.workdir, settings: { skills: ['beta'] } })
+    const listed = (): string[] => [...session.task().memory.system.map((segment) => segment.text).join('\n').matchAll(/<name>(\w+)<\/name>/g)].map((match) => match[1])
+    expect(listed()).toEqual(['beta'])
+    await session.configure({ set: { skills: [] } })
+    expect(listed()).toEqual([])
+    await session.configure({ clear: ['skills'] })
+    expect(listed()).toEqual(['alpha', 'beta'])
+    await expect(session.configure({ set: { skills: ['nope'] } })).rejects.toMatchObject({ code: 'SETTING_INVALID' })
+  })
+
   it('两段清单进系统提示:用户层 .agents 先于 .claude、同名用先扫到的、经符号链接指向同一份的只算一只;项目层盖掉用户层同名的;用法只出现一次;list 答每只与诊断', async () => {
     const userAgents = path.join(home, '.agents', 'skills')
     const userClaude = path.join(home, '.claude', 'skills')

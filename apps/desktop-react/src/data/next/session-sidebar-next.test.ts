@@ -77,7 +77,7 @@ function setup(pages: SessionCard[][], options: { boards?: Record<string, Array<
       pin: vi.fn(async ({ pinned }: { pinned: boolean }) => ({ pinned })),
       archive: vi.fn(async ({ archived }: { archived: boolean }) => ({ archived })),
       delete: vi.fn(async () => ({ deleted: true, aborted: false })),
-      setWorkdir: vi.fn(async ({ workdir }: { workdir: string }) => ({ workdir })),
+      configure: vi.fn(async () => ({ settingRows: [] })),
     },
   }
   const codingDirs = vi.fn(async ({ spaceId }: { spaceId?: string }) => ({
@@ -136,7 +136,7 @@ describe('纯函数', () => {
     expect(foldSidebarCard(base, 'a', rec(6, 'session/renamed', { title: '新名字', by: 'user' }))).toMatchObject({ title: '新名字', lastSeq: 6, updatedAt: 1006 })
     expect(foldSidebarCard(base, 'a', rec(6, 'session/pinned', { pinned: true })).pinned).toBe(true)
     expect(foldSidebarCard(base, 'a', rec(6, 'session/archived', { archived: true })).archived).toBe(true)
-    expect(foldSidebarCard(base, 'a', rec(6, 'session/workdir-changed', { workdir: '/v/' })).workdir).toBe('/v')
+    expect(foldSidebarCard(base, 'a', rec(6, 'session/configured', { set: { workdir: '/v/' }, by: 'user' })).workdir).toBe('/v')
   })
 
   it('列表图标读「最后跑过一轮」的服务商：lastProviderId 优先，run/start 当场更新', () => {
@@ -277,7 +277,7 @@ describe('目录清单', () => {
     sidebar.start()
     await vi.waitFor(() => expect(state().complete).toBe(true))
     await vi.waitFor(() => expect(codingDirs).toHaveBeenCalledTimes(1))
-    stream.push('c', rec(6, 'session/workdir-changed', { workdir: '/v' }))
+    stream.push('c', rec(6, 'session/configured', { set: { workdir: '/v' }, by: 'user' }))
     stream.push('n', rec(1, 'session/created', { kind: 'coding', spaceId: 'default', workdir: '/z' }))
     await vi.waitFor(() => expect(codingDirs).toHaveBeenCalledTimes(2))
   })
@@ -310,7 +310,7 @@ describe('写路', () => {
 
   it('没成交回后端的码与原话(返回值,不抛)', async () => {
     const { sidebar, session } = setup([[]])
-    session.commands.setWorkdir.mockRejectedValueOnce(new ContractError('SESSION_RUNNING', '有轮在跑'))
+    session.commands.configure.mockRejectedValueOnce(new ContractError('SESSION_RUNNING', '有轮在跑'))
     expect(await sidebar.setWorkdir('a', '/v')).toEqual({ ok: false, code: 'SESSION_RUNNING', message: '有轮在跑' })
     session.commands.rename.mockRejectedValueOnce(new Error('连不上后端'))
     expect(await sidebar.rename('a', 'x')).toEqual({ ok: false, code: null, message: '连不上后端' })

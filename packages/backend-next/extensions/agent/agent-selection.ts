@@ -6,6 +6,7 @@ import type { AgentActive } from './agent-settings.js'
 
 export interface AgentChoice {
   readonly kind: AgentKind
+  readonly own: string | null
   readonly active: AgentActive
   readonly files: ReadonlyMap<string, AgentDefinition>
   readonly builtins: Readonly<Record<AgentKind, BuiltinAgent>>
@@ -15,10 +16,17 @@ export type UnusableReason = 'invalid' | 'kind-mismatch'
 
 export type AgentFallbackReason = 'missing' | UnusableReason
 
+export interface AgentRefusal {
+  readonly name: string
+  readonly reason: AgentFallbackReason
+}
+
 export interface AgentPick {
   readonly definition: AgentDefinition
   readonly tools: readonly string[]
-  readonly fallback: { readonly name: string; readonly reason: AgentFallbackReason } | null
+  readonly from: 'own' | 'space' | 'builtin'
+  readonly refusedOwn: AgentRefusal | null
+  readonly fallback: AgentRefusal | null
 }
 
 export function agentKindOf(session: Pick<TaskIdentity, 'kind' | 'parentId' | 'channel'>): AgentKind {
@@ -30,13 +38,25 @@ export function agentKindOf(session: Pick<TaskIdentity, 'kind' | 'parentId' | 'c
 
 export function selectAgent(choice: AgentChoice): AgentPick {
   const builtin = choice.builtins[choice.kind]
+  const own = choice.own === null ? null : named(choice, choice.own)
+  if (own !== null && 'definition' in own) return { ...picked(own.definition, builtin), from: 'own', refusedOwn: null, fallback: null }
   const name = choice.active[choice.kind]
-  if (name === null) return { definition: builtin, tools: builtin.tools, fallback: null }
-  const picked = choice.files.get(name)
-  if (picked === undefined) return { definition: builtin, tools: builtin.tools, fallback: { name, reason: 'missing' } }
-  const reason = unusableReason(picked, choice.kind)
-  if (reason !== null) return { definition: builtin, tools: builtin.tools, fallback: { name, reason } }
-  return { definition: picked, tools: picked.tools ?? builtin.tools, fallback: null }
+  const active = name === null ? null : named(choice, name)
+  if (active !== null && 'definition' in active) return { ...picked(active.definition, builtin), from: 'space', refusedOwn: own, fallback: null }
+  return { ...picked(builtin, builtin), from: 'builtin', refusedOwn: own, fallback: active }
+}
+
+function named(choice: AgentChoice, name: string): { readonly definition: AgentDefinition } | AgentRefusal {
+  const builtin = choice.builtins[choice.kind]
+  if (name === builtin.name) return { definition: builtin }
+  const definition = choice.files.get(name)
+  if (definition === undefined) return { name, reason: 'missing' }
+  const reason = unusableReason(definition, choice.kind)
+  return reason === null ? { definition } : { name, reason }
+}
+
+function picked(definition: AgentDefinition, builtin: BuiltinAgent): Pick<AgentPick, 'definition' | 'tools'> {
+  return { definition, tools: definition.tools ?? builtin.tools }
 }
 
 export function unusableReason(definition: AgentDefinition, kind: AgentKind): UnusableReason | null {

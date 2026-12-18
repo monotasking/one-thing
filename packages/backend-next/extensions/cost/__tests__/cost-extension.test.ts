@@ -31,7 +31,7 @@ describe('花费读数扩展', () => {
       { parts: [{ kind: 'text', text: '好' }], usage: { inputTokens: 1_000_000, outputTokens: 500_000 } },
       { parts: [{ kind: 'text', text: '标题' }], usage: { inputTokens: 100_000, outputTokens: 0 } },
     ])
-    const session = await backend.sessions.create({ workdir: root, modelId: 'fake-counted' })
+    const session = await backend.sessions.create({ workdir: root, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     await session.send({ text: '你好' })
     await session.idle()
     await backend.host.settled()
@@ -60,7 +60,7 @@ describe('花费读数扩展', () => {
 
   it('每次请求后的总额与 cost.session 查询都从内存里那份折账的 ext/cost 节点算,不整本读账本、不读盘(大会话每次请求不再整本读一遍)', async () => {
     fake.script([{ parts: [{ kind: 'text', text: '好' }], usage: { inputTokens: 1_000_000, outputTokens: 500_000 } }])
-    const session = await backend.sessions.create({ workdir: root, modelId: 'fake-counted' })
+    const session = await backend.sessions.create({ workdir: root, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     const signals: unknown[] = []
     backend.signals.on('cost.updated', (payload) => signals.push(payload))
     const address = backend.address()!

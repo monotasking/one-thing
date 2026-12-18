@@ -4,10 +4,16 @@
     "kind": "coding",
     "spaceId": "default",
     "title": "YOLO 开关",
-    "workdir": "/w",
-    "providerId": null,
-    "modelId": null,
-    "yolo": false,
+    "settings": {
+      "workdir": {
+        "value": "/w",
+        "by": "user"
+      },
+      "yolo": {
+        "value": false,
+        "by": "user"
+      }
+    },
     "pinned": false,
     "archived": false,
     "deleted": false,

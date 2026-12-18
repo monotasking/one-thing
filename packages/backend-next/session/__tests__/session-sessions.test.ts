@@ -45,8 +45,8 @@ describe('建会话的种类', () => {
     const coding = await world.sessions.create({ workdir: world.workdir })
     const chat = await world.sessions.create({})
     const explicit = await world.sessions.create({ kind: 'coding', workdir: world.workdir })
-    expect(coding.fold().meta).toMatchObject({ kind: 'coding', workdir: world.workdir })
-    expect(chat.fold().meta).toMatchObject({ kind: 'chat', workdir: null })
+    expect(coding.fold().meta).toMatchObject({ kind: 'coding', settings: { workdir: { value: world.workdir } } })
+    expect(chat.fold().meta).toMatchObject({ kind: 'chat', settings: {} })
     expect(explicit.fold().meta.kind).toBe('coding')
     expect(world.sessions.list().map((row) => row.meta.kind).sort()).toEqual(['chat', 'coding', 'coding'])
   })
@@ -72,7 +72,7 @@ describe('建会话的种类', () => {
     expect((await rejection(() => world.sessions.create({ id: 'taken' }))).code).toBe('SESSION_EXISTS')
     const reopened = await world.sessions.open(project.id)
     expect((await reopened.records()).filter((record) => record.type === 'session/created')).toHaveLength(1)
-    expect(reopened.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
+    expect(reopened.fold().meta).toMatchObject({ kind: 'project', settings: { workdir: { value: world.workdir } } })
   })
 
   it('会话 id 只收 1–128 个字母、数字、_ 与 -(id 拼进账本目录):带 ../、/、空格、中文、空串或超长的,进程内建拒 SESSION_ID_INVALID、契约的入参也拒(经 HTTP 是 INVALID_INPUT),store 外不多出目录;合规的照建', async () => {
@@ -200,10 +200,10 @@ describe('后端收尾', () => {
 describe('项目与线程', () => {
   it('project 带 workdir 建得成:折账与卡片 kind 是 project,没有父也没有序号;不给 kind 带父就推成 coding', async () => {
     const project = await world.sessions.create({ kind: 'project', title: '登录重构', workdir: world.workdir })
-    expect(project.fold().meta).toMatchObject({ kind: 'project', workdir: world.workdir })
+    expect(project.fold().meta).toMatchObject({ kind: 'project', settings: { workdir: { value: world.workdir } } })
     expect(project.task()).toMatchObject({ identity: { kind: 'project', parentId: null, ordinal: null }, settings: { workdir: world.workdir } })
     const thread = await world.sessions.create({ parentSessionId: project.id })
-    expect(thread.fold().meta).toMatchObject({ kind: 'coding', workdir: world.workdir, parentSessionId: project.id, ordinal: 1 })
+    expect(thread.fold().meta).toMatchObject({ kind: 'coding', settings: { workdir: { value: world.workdir } }, parentSessionId: project.id, ordinal: 1 })
     const cards = (await listCards()).items
     expect(cards.find((card) => card.id === project.id)).toMatchObject({ kind: 'project', title: '登录重构', workdir: world.workdir, parentSessionId: null, ordinal: null })
     expect(cards.find((card) => card.id === thread.id)).toMatchObject({ kind: 'coding', workdir: world.workdir, parentSessionId: project.id, ordinal: 1 })
@@ -232,7 +232,7 @@ describe('项目与线程', () => {
       await expect(fs.stat(world.storage.pathOf('sessions', id))).rejects.toThrow()
     }
     const same = await world.sessions.create({ parentSessionId: project.id, workdir: world.workdir })
-    expect(same.fold().meta).toMatchObject({ workdir: world.workdir, ordinal: 2 })
+    expect(same.fold().meta).toMatchObject({ settings: { workdir: { value: world.workdir } }, ordinal: 2 })
   })
 
   it('序号 ordinal 由核心按建立顺序排:同时建也是 1、2、3,删了的照样占号不复用;每个项目各自从 1 数', async () => {
@@ -542,6 +542,6 @@ describe('空间', () => {
     world = await world.reopen()
     expect((await listCards({ spaceId: 'default' })).items.map((card) => [card.id, card.spaceId])).toEqual([['old-one', 'default']])
     expect((await world.sessions.open('old-one')).fold().meta.spaceId).toBe('default')
-    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(4)
+    expect((JSON.parse(await fs.readFile(indexFile, 'utf8')) as { version: number }).version).toBe(5)
   })
 })

@@ -1,3 +1,4 @@
+import { ownModel } from '@onething/contract/session-fold'
 import { Tool, ToolArgsError, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
 import type { ToolCallModelExports } from '../tool-call/tool-call-extension.js'
 import { collectEvidence } from './deep-search-evidence.js'
@@ -37,8 +38,9 @@ export class DeepSearchTool extends Tool<DeepSearchArgs> {
     if (ctx.signal.aborted) throw new Error('deep_search aborted')
     const parent = await this.deps.api.sessions.get(ctx.sessionId)
     const effective = this.effectiveModel(ctx.spaceId)
-    const providerId = effective.providerId || parent.meta.providerId || ''
-    const modelId = effective.modelId || parent.meta.modelId || ''
+    const chosen = ownModel(parent.meta)
+    const providerId = effective.providerId || chosen.providerId || ''
+    const modelId = effective.modelId || chosen.modelId || ''
 
     const result = await this.deps.api.sessions.runOneShot({
       spaceId: ctx.spaceId,

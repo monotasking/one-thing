@@ -211,15 +211,15 @@ describe('重试', () => {
   })
 
   it('这条消息带的图片会话现在的模型看不了:答 ATTACHMENT_UNSUPPORTED_BY_MODEL、不开分支;换回看得了的模型就能重试', async () => {
-    const session = await world.sessions.create({ id: 'retry-image', modelId: 'fake-counted', providerId: 'fake' })
+    const session = await world.sessions.create({ id: 'retry-image', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     await session.send({ text: '看图', attachments: [{ name: 'shot.png', mime: 'image/png', data: PNG.toString('base64') }] })
     await session.idle()
     const withImage = usersOf(session)[0].id
-    await session.setModel('fake', 'fake-1')
+    await session.configure({ set: { model: { providerId: 'fake', modelId: 'fake-1' } } })
     const before = (await session.records()).length
     expect((await rejection(() => session.retry(withImage))).code).toBe('ATTACHMENT_UNSUPPORTED_BY_MODEL')
     expect(await session.records()).toHaveLength(before)
-    await session.setModel('fake', 'fake-counted')
+    await session.configure({ set: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     const retried = await session.retry(withImage)
     expect((await session.idle(retried.branchId))?.outcome).toBe('completed')
     expect(world.fake.requests.at(-1)?.messages.at(-1)?.content.some((part) => part.kind === 'image')).toBe(true)

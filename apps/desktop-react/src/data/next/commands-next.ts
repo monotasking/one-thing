@@ -118,8 +118,8 @@ export class NextCommandsBackend implements CommandsBackend {
   async changeWorkdir(sessionId: string, path: string): Promise<CommandOutcome> {
     try {
       const client = await this.#deps.session()
-      const answer = await client.commands.setWorkdir({ sessionId, workdir: path })
-      return { kind: 'done', message: t('command.cdDone', { path: answer.workdir }) }
+      await client.commands.configure({ sessionId, set: { workdir: path } })
+      return { kind: 'done', message: t('command.cdDone', { path }) }
     } catch (error) {
       return { kind: 'failed', error: workdirFailureText(error) }
     }

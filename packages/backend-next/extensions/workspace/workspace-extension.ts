@@ -1,3 +1,4 @@
+import { ownWorkdir } from '@onething/contract/session-fold'
 import os from 'node:os'
 import path from 'node:path'
 import { defineExtension } from '@onething/backend-next/extension'
@@ -70,7 +71,7 @@ export const workspaceExtension = defineExtension({
     const sensitive = async (): Promise<SensitiveCheck> => { const areas = await api.permissions.sensitiveAreas(); return (realPath) => areas.covers(realPath) }
     const lists = new WorkspaceFileLists(api.files, () => api.clock.now(), sensitive)
     api.stages.observe('settle', async (_settle, ctx) => {
-      const { workdir } = (await api.sessions.get(ctx.sessionId)).meta
+      const workdir = ownWorkdir((await api.sessions.get(ctx.sessionId)).meta)
       if (workdir !== null) lists.invalidate(workdir)
     })
     const watches = new WorkspaceDirWatches(api, async (dir) => listDir(api.files, dir, await sensitive()), (dir) => api.signals.emit('workspace.dirChanged', { path: dir }))

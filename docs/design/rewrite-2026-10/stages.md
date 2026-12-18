@@ -14,7 +14,7 @@
 
 | 相位 | 由谁发(文件) | 跑几次 | 可改字段 | 改不了 | 预算 / 出错 |
 | --- | --- | --- | --- | --- | --- |
-| `settings` | `session/session-task.ts` 的重算,先跑 | 输入变一次算一次 | `providerId` `modelId` `thinking`(四档或空,空 = 跟模型缺省;模型自己在 `ModelInfo.thinking` 声明有哪几档,要的档没有就夹到最近的)`executor` `systemPrompt` `tools`(标量;`tools` 是本会话给模型的工具 id 表,缺省 = 登记着的全部常驻工具;最终工具面就是挑选,按需加载只在挑选里有 `tools_load` 时才有,10-20 U39 ⑥);`flags`(记录,按键) | 身份(会话 id、父会话、空间、种类、序号、渠道)、工作目录、YOLO、`ext` 节点、输入指纹 | 50ms,**同步纯函数**,返回 Promise 不算,超预算不算;出错保持上一只的值 |
+| `settings` | `session/session-task.ts` 的重算,先跑 | 输入变一次算一次 | `executor` `systemPrompt`(标量);`flags`(记录,按键);`presets`(记录,按格子的 `key`):扩展给某一格设置的值,写成 `{ value, from, insteadOfOwn? }`,`from` 是来源(界面写「来自 agent X」用的就是它),`insteadOfOwn` 说明会话自己填的为什么用不了;`requiredTools`(只追加):怎么挑工具都去不掉的几只 | 身份(会话 id、父会话、空间、种类、序号、渠道)、`own`(会话自己填的各格)、`model`(会话自己填的模型,没填是缺省那个)、`ext` 节点、输入指纹 | 50ms,**同步纯函数**,返回 Promise 不算,超预算不算;出错保持上一只的值 |
 | `memory` | 同上,在 `settings` 定下来之后跑 | 同上 | `system` `turn`(只追加):模型看得到的系统提示段与环境块 | 身份、定好的设置、`pickedTools`(设置里挑的工具,还没并进按需加载的)、打开表、`ext` 节点 | 同上 |
 | `turnSetup` | `session/session-run.ts` 的 `setupTurn()`,`Session.send()` 调它、跑完才返回(拒发当场抛) | 一轮一次 | `override`(本轮覆盖:providerId / modelId / systemPrompt,给 Job 的 `run` 节点按节点改模型用)`askPolicy` `reject`(标量);`promptEphemeral`(只追加,进请求不落账) | 用户消息原文、分支、环境快照 | 2s;出错保持 |
 | `view` | `session/session-model-view.ts` 的 `history()` | 每次请求前一次 | `hide`(只追加)`replace`(记录,按消息 id)`compact`(标量) | 插入、改 role、改顺序 | 无固定预算,只认这一轮的中止(压缩闸要调模型,大转录就是要等);**出错 = 这一轮失败**(改模型所见的变换做不成就不能发,10-17 request-composition.md §4.5) |
@@ -32,8 +32,8 @@
 
 - 顺序由清单 `stages.<相位>.before / after` 声明,宿主在 `load` 时拓扑排序,成环 = 装载失败;没声明的按名册序排在声明者之后。
 - **标量字段**:一次分发里只许一只扩展写;第二只再写,整次分发抛 `ExtensionConflictError`(整轮失败并记日志)。同一只扩展再写不算冲突。
-- **记录字段**(`flags`、`replace`、`annotations`):按键合并,同一个键两只扩展写就抛。
-- **只追加字段**(`system`、`turn`、`promptEphemeral`、`hide`):补丁里给数组,宿主拼接;空数组不算改。
+- **记录字段**(`flags`、`presets`、`replace`、`annotations`):按键合并,同一个键两只扩展写就抛。
+- **只追加字段**(`requiredTools`、`system`、`turn`、`promptEphemeral`、`hide`):补丁里给数组,宿主拼接;空数组不算改。
 - **出错处置三种**:`keep` 保持上一只的值继续(settings、memory、turnSetup、request.before、part.end、toolCall.after);`veto` 出错即否决(toolCall.before);`fail` 出错即这一轮失败(view)。变换拿到的 `ctx.signal` 接着这一轮的中止,用户一停,正在跑的变换也停。
 - 补丁里出现类型上没开放的字段:这只扩展的补丁整只作废、记日志,不抛(防 `as any`)。
 - 改了字段的扩展记一条 `run/stage-changed { stage, by, fields }`(`settings`、`memory` 没有 runId,改用输入指纹进 `run/start` 与 `request/recipe`)。
@@ -58,9 +58,9 @@
 
 ## 会话进程的输入与优先级(`session/session-task.ts`)
 
-输入 = 账本折出的元数据(会话种类、工作目录、用户选的服务商与模型)+ `ext` 节点 + 设置缺省 + 已激活扩展的修订号。任一输入变化
-→ 重算 → 结果不同就通知(信号 `task.changed`,只带会话 id,听的人自己用 `task.describe` 取新的)。优先级:**账本里的事实 > 扩展的变换 > 设置缺省**
-—— 用户在界面选了模型,扩展改不掉它(宿主在变换之后把账本事实再盖回去)。界面显示的(`task.describe`)与下一次 `TurnSetup` 读的是同一个对象,所以没有「预报」这一类(U15)。
+输入 = 账本折出的元数据(会话种类、会话自己填的各格 `meta.settings`)+ `ext` 节点 + 设置缺省 + 已激活扩展的修订号。任一输入变化
+→ 重算 → 结果不同就通知(信号 `task.changed`,只带会话 id,听的人自己用 `task.describe` 取新的)。每一格的优先级:**会话自己填的 > 项目的(权限、工作目录) > 扩展的 `presets` > 缺省**
+—— 会话选了模型,扩展改不掉它;只有带 `insteadOfOwn` 的预设才顶替会话自己填的,原因写进那一格的说明。每格的值与来源由 `task.describe` 的 `settingRows` 答(`task-model.md` §2.4)。界面显示的(`task.describe`)与下一次 `TurnSetup` 读的是同一个对象,所以没有「预报」这一类(U15)。
 
 ## 不是阶段的东西
 

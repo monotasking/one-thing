@@ -99,7 +99,7 @@ describe('fake-oauth 扩展', () => {
     expect(await page.text()).toContain('登录完成')
     expect(signals.map((signal) => signal.phase)).toEqual(['pending', 'completed'])
     expect(await b.credentials.of('default').list()).toEqual([expect.objectContaining({ providerId: 'fake-oauth', kind: 'oauth', account: 'u@example.test', needsLogin: false })])
-    const session = await b.sessions.create({ title: '登录后聊天', providerId: 'fake-oauth', modelId: 'fake-oauth-m1' })
+    const session = await b.sessions.create({ title: '登录后聊天', settings: { model: { providerId: 'fake-oauth', modelId: 'fake-oauth-m1' } } })
     await session.send({ text: '你好' })
     await session.idle()
     expect(log).toEqual([
@@ -146,7 +146,7 @@ describe('fake-oauth 有几个账号时,一个额度用完换下一个', () => {
   const grant = (subject: string, accessToken: string) => ({ account: { subject, email: `${subject}@example.test` }, registration: {}, token: { accessToken, refreshToken: `rt-${subject}`, expiresAt: 9_999_999_999_999, scopes: [] } })
 
   async function answerOf(w: World): Promise<{ outcome: string | undefined; text: string }> {
-    const session = await w.sessions.create({ providerId: FAKE_OAUTH_PROVIDER_ID, modelId: 'fake-oauth-m1' })
+    const session = await w.sessions.create({ settings: { model: { providerId: FAKE_OAUTH_PROVIDER_ID, modelId: 'fake-oauth-m1' } } })
     await session.send({ text: '你好' })
     const result = await session.idle()
     const assistant = session.fold().messages.find((message) => message.role === 'assistant')

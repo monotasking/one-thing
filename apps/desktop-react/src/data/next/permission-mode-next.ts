@@ -81,7 +81,7 @@ export async function settleNewSessionPermission(
   const direct = useDraftPermissionMode.getState().direct
   if (direct !== null) {
     try {
-      await (await deps.session()).commands.setYolo({ sessionId, yolo: direct })
+      await (await deps.session()).commands.configure({ sessionId, set: { yolo: direct } })
     } catch (raw) {
       warnFailed(raw instanceof Error ? raw : new Error(messageOf(raw)), direct)
     }
@@ -123,7 +123,7 @@ export class NextPermissionMode implements PermissionModeBackend {
       },
       run: async (input) => {
         if (!input.sessionId) return
-        await (await deps.session()).commands.setYolo({ sessionId: input.sessionId, yolo: input.direct })
+        await (await deps.session()).commands.configure({ sessionId: input.sessionId, set: { yolo: input.direct } })
       },
       onError: (error, input) => warnFailed(error, input.direct),
       settle: (_result, input) => {

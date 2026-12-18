@@ -12,7 +12,7 @@
 
 **新契约没有的**:尾页(第 11 笔补 `session.page`,之前冷载用整份 `session.get`);超过 64KB 的正文与结果(第 6 笔补 `session.blob`);章节标题(不做,目录 rail 只列用户消息);用户锚点与预览页(客户端从折账推);卡片预览行(不做,U54 ④);额度(U48 ④ 以后按家加,读数卡不画那一行);agent 选择、插件命令、页面引用(U48 不要);B 组(技能、AI 提问表单、ACP、检索、语音、生图、待办、音乐、宠物、AI 用的浏览器一侧、AI 操作工作台,藏起来);goal 与协作的 room / dm / swap(已退役);权限的排队与超时事件(新后端没有,超时记在 `permission/answered.by`);「正在压缩」(新后端没有进行中的信号)。
 
-**形状不同**:列表分页(每页最多 200,置顶在前,缺省不含归档),卡片是 `SessionCard`(kind chat / coding / project,多 `spaceId`、`parentSessionId`、`ordinal`、`channel`);账本是 `session.get` / `session.ledger` 加契约的 `fold`;推送是 `/api/stream` 上 `record` / `signal` / `ready` 三种帧,广播所有会话;流式块是 `part.chunk`(按 runId / requestIndex / partIndex 定位、带 seq)与 `tool.output`;发送直接答 `{messageId, runId, steered, queued}` 或具名错误,附件是 `{path}` 引用或 `{name, mime, data}`;模型是 `session.setModel` / `models.list(spaceId)` / `models.setThinking`;读数是 `session.budget`、`cost.session` / `cost.usage` 加 `cost.updated`;手动压缩是 `historyCompact.compact`;@ 文件是 `workspace.files`(后端挑、带拼音与高亮区间、敏感区不列);权限按 requestId 三档 allow / deny / always,always 的说法由工具给(`alwaysLabel`)。
+**形状不同**:列表分页(每页最多 200,置顶在前,缺省不含归档),卡片是 `SessionCard`(kind chat / coding / project,多 `spaceId`、`parentSessionId`、`ordinal`、`channel`);账本是 `session.get` / `session.ledger` 加契约的 `fold`;推送是 `/api/stream` 上 `record` / `signal` / `ready` 三种帧,广播所有会话;流式块是 `part.chunk`(按 runId / requestIndex / partIndex 定位、带 seq)与 `tool.output`;发送直接答 `{messageId, runId, steered, queued}` 或具名错误,附件是 `{path}` 引用或 `{name, mime, data}`;模型与思考等级是 `session.configure`(只改这个会话)/ `models.list(spaceId)` / `models.setThinking`(改模型的缺省);读数是 `session.budget`、`cost.session` / `cost.usage` 加 `cost.updated`;手动压缩是 `historyCompact.compact`;@ 文件是 `workspace.files`(后端挑、带拼音与高亮区间、敏感区不列);权限按 requestId 三档 allow / deny / always,always 的说法由工具给(`alwaysLabel`)。
 
 **语义不同**:重试 = 从那条用户消息开新分支,原回答留在原分支(U47 A-2),入参是用户消息 id;消息带 `branchId`,界面要有「正在看哪条分支」;同来源的插话并进当前这一轮作为后一次请求,不同来源的排队(`queuedFor`);在飞的块不落账,断线后用 `inFlight` 补,SSE 没有 id;删除是软删,项目还有线程时拒,正在跑的先中止;chat 会话不能有工作目录,线程跟项目走,有轮在跑时不能换;有没有目录决定 kind;崩溃重拉后端口与 token 都换(U44 ④);忙是每(会话, 分支)一个槽;新增 `notice/posted`(别的会话推来的最终回复、授权、状态或文件)。
 
@@ -120,7 +120,7 @@
 
 ### 笔 8 模型、思考、读数
 
-`data/next/session-task-next.ts` 读 `task.describe`,收到 `task.changed` 重读;模型抽屉吃 `models.list`(换成现有 `ProviderOption` / `CatalogModel` 形),切模型 `session.setModel`,档位 `models.setThinking`(按模型记,U50);读数:上下文 = `session.budget` 比模型卡的 `contextWindow`,花费 = `cost.session`,`cost.updated` 来了就地更新,额度那一行不画。门:切到 `fake-counted`、选「高」、发一句,账本里的模型对、读数有数;旧档 `gate:composer-drawer` 照跑。
+`data/next/session-task-next.ts` 读 `task.describe`,收到 `task.changed` 重读;模型抽屉吃 `models.list`(换成现有 `ProviderOption` / `CatalogModel` 形),切模型与档位都是 `session.configure`(12-14 起会话里改档位只影响这个会话;还没建会话的草稿里改的是模型的缺省,`models.setThinking`);读数:上下文 = `session.budget` 比模型卡的 `contextWindow`,花费 = `cost.session`,`cost.updated` 来了就地更新,额度那一行不画。门:切到 `fake-counted`、选「高」、发一句,账本里的模型对、读数有数;旧档 `gate:composer-drawer` 照跑。
 
 ### 笔 9 命令、@ 文件、附件
 

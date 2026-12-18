@@ -18,8 +18,8 @@ afterEach(async () => { await world?.dispose(); world = null })
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n%%EOF\n')
-const SEES_ATTACHMENTS = { providerId: 'fake', modelId: 'fake-counted' } as const
-const TEXT_ONLY = { providerId: 'fake', modelId: 'fake-1' } as const
+const SEES_ATTACHMENTS = { settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } } as const
+const TEXT_ONLY = { settings: { model: { providerId: 'fake', modelId: 'fake-1' } } } as const
 
 const textBody = (name: string, mime: string, content: string): string => `<attachment name="${name}" mime="${mime}">\n${content}\n</attachment>\n`
 
@@ -144,7 +144,8 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
   it('不认识的模型:send 当作图片与 PDF 都不收', async () => {
     world = await buildWorld()
     const png = await writeFile(world, 'shot.png', PNG)
-    const session = await world.sessions.create({ providerId: 'fake', modelId: 'no-such-model' })
+    const session = await world.sessions.create({})
+    await session.appendMeta({ type: 'session/configured', data: { set: { model: { providerId: 'fake', modelId: 'no-such-model' } }, by: 'user' } })
     await expect(session.send({ text: '看', attachments: [{ path: png }] })).rejects.toMatchObject({ code: 'ATTACHMENT_UNSUPPORTED_BY_MODEL' })
   })
 
@@ -155,7 +156,7 @@ describe('附件:解析步把引用换成模型看得到的内容', () => {
     const session = await world.sessions.create(SEES_ATTACHMENTS)
     const { messageId } = await session.send({ text: '看', attachments: [{ path: png }, { path: pdf }] })
     expect((await session.idle())?.outcome).toBe('completed')
-    await session.appendMeta({ type: 'session/model-changed', data: TEXT_ONLY })
+    await session.appendMeta({ type: 'session/configured', data: { set: TEXT_ONLY.settings, by: 'user' } })
     await session.send({ text: '换了模型再看' })
     expect((await session.idle())?.outcome).toBe('completed')
     expect(world.fake.requests[1].modelId).toBe('fake-1')

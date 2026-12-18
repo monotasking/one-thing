@@ -10,7 +10,7 @@ let world: World | null = null
 afterEach(async () => { await world?.dispose(); world = null })
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
-const SEES_ATTACHMENTS = { providerId: 'fake', modelId: 'fake-counted' } as const
+const SEES_ATTACHMENTS = { settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } } as const
 const NOTES = '# 笔记\n第一行正文\n'
 
 const referenceLine = (relative: string, mime: string): string => `<attachment path="${relative}" mime="${mime}" />\n`

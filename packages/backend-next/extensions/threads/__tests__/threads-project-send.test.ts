@@ -48,9 +48,9 @@ const assistant = (id: string, seq: number, userMessageId: string, branchId = 'm
 describe('project_send:把这一轮用户的原话转进项目主聊天', () => {
   it('渠道会话里调 project_send:原话(带附件)原样进那个项目的主聊天、补充空一行接在后面;那条消息的来源是渠道会话里那句话;工具答已转给谁;项目跑完的最终回复作为 reply 通知回到渠道会话', async () => {
     const w = world = await buildWorld({ extensions: [agentExtension, threadsExtension] })
-    const project = await w.sessions.create({ kind: 'project', workdir: w.workdir, title: '新后端', providerId: 'fake', modelId: 'fake-counted' })
+    const project = await w.sessions.create({ kind: 'project', workdir: w.workdir, title: '新后端', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     await w.sessions.create({ kind: 'project', workdir: w.workdir, title: '旁的项目' })
-    const im = await w.sessions.create({ channel, title: '聊天软件', providerId: 'fake', modelId: 'fake-counted' })
+    const im = await w.sessions.create({ channel, title: '聊天软件', settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     const shot = path.join(w.root, 'shot.png')
     await fs.writeFile(shot, Buffer.from(ONE_PIXEL_PNG, 'base64'))
     const said = sendCall({ project: '新后端', note: '顺便看看日志' })

@@ -61,7 +61,7 @@ describe('workspace.files', () => {
     await fs.writeFile(path.join(outside, 'elsewhere.ts'), '')
     const coding = await world.sessions.create({ workdir: world.workdir })
     expect((await workspace().queries.files({ sessionId: coding.id })).items).toEqual([{ path: 'in-project.ts' }])
-    await world.sessions.setWorkdir(coding.id, outside)
+    await world.sessions.configure(coding.id, { set: { workdir: outside } })
     expect((await workspace().queries.files({ sessionId: coding.id })).items).toEqual([{ path: 'elsewhere.ts' }])
   })
 
@@ -172,7 +172,7 @@ describe('workspace.read 与 workspace.image', () => {
 describe('workspace.attachment', () => {
   it('按附件记录里的路径读:工作目录外的、存进会话 files/ 的都行,chat 会话也行;内容变了照读当下的;变得超过 32MB 答 TOO_LARGE;文件没了答 ATTACHMENT_FILE_GONE', async () => {
     await fs.writeFile(path.join(outside, 'notes.md'), '# 笔记')
-    const chat = await world.sessions.create({ providerId: 'fake', modelId: 'fake-counted' })
+    const chat = await world.sessions.create({ settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     const sent = await chat.send({ text: '看看', attachments: [{ path: path.join(outside, 'notes.md') }, { name: 'shot.png', mime: 'image/png', data: PNG.toString('base64') }] })
     await chat.idle()
     const preview = (index: number) => workspace().queries.attachment({ sessionId: chat.id, messageId: sent.messageId, index })

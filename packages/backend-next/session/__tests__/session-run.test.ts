@@ -1,3 +1,4 @@
+import { ownWorkdir } from '@onething/contract/session-fold'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -85,7 +86,7 @@ describe('一轮对话', () => {
     const other = await buildWorld({ extensions: [
       defineExtension({ manifest: { id: 'echoer', name: 'echoer', version: '0', description: '登记 echo 工具' }, activate(api) { api.tools.register(new EchoTool()) } }),
       defineExtension({ manifest: { id: 'narrower', name: 'narrower', version: '0', description: '窄目录里不给 bash' }, activate(api) {
-        api.stages.transform('settings', (env) => (env.workdir?.endsWith('narrow') ? { tools: env.tools.filter((id) => id !== 'bash') } : undefined))
+        api.stages.transform('settings', ({ own }) => (String(own.workdir).endsWith('narrow') ? { presets: { tools: { value: ['echo', 'read', 'send_file', 'write'], from: { kind: 'preset', label: '窄目录' } } } } : undefined))
       } }),
     ] })
     try {
@@ -178,7 +179,7 @@ describe('一轮对话', () => {
     await world.dispose()
     world = await buildWorld({ extensions: [defineExtension({
       manifest: { id: 'thinker', name: '想', version: '0', description: '' },
-      activate: (api) => { api.stages.transform('settings', (env) => (env.workdir?.endsWith('deep') ? { thinking: 'high' as const } : undefined)) },
+      activate: (api) => { api.stages.transform('settings', ({ own }) => (String(own.workdir).endsWith('deep') ? { presets: { thinking: { value: 'high' as const, from: { kind: 'preset', label: '深目录' } } } } : undefined)) },
     })] })
     world.fake.script([
       { parts: [{ kind: 'reasoning', text: '想过了', annotations: { signature: 'sig' } }, { kind: 'reasoning', text: '没签名' }, { kind: 'text', text: '答' }] },
@@ -197,7 +198,7 @@ describe('一轮对话', () => {
 
     const deep = path.join(world.workdir, 'deep')
     await fs.mkdir(deep)
-    const deepSession = await world.sessions.create({ workdir: deep })
+    const deepSession = await world.sessions.create({ workdir: deep, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     expect(deepSession.task().settings.thinking).toBe('high')
     await deepSession.send({ text: '三' })
     await deepSession.idle()
@@ -248,7 +249,7 @@ describe('一轮对话', () => {
   })
 
   it('服务商自带 token 计数时预算按它算:每段 tokens 是它数出来的,方法名记进表', async () => {
-    const session = await world.sessions.create({ workdir: world.workdir, modelId: 'fake-counted' })
+    const session = await world.sessions.create({ workdir: world.workdir, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     await session.send({ text: 'one two three' })
     await session.idle()
     const latest = await session.budget()
@@ -644,7 +645,7 @@ describe('一个会话同时只有一个 Run', () => {
       if (sessionId !== session.id || record.type !== 'run/end' || inCallback.compacted !== undefined) return
       inCallback.busy = session.busy()
       inCallback.compacted = outcome(session.compact({ branchId: ROOT_BRANCH_ID, throughMessageId: record.data.runId, summary: '摘要', by: 'ext:probe', reason: 'manual', historySeq: seq }))
-      inCallback.moved = outcome(session.setWorkdir(after))
+      inCallback.moved = outcome(session.configure({ set: { workdir: after } }))
     })
     const sent = await session.send({ text: '一句' })
     expect((await session.idle())?.outcome).toBe('completed')
@@ -653,7 +654,7 @@ describe('一个会话同时只有一个 Run', () => {
     expect(await inCallback.compacted).toBe('ok')
     expect(await inCallback.moved).toBe('ok')
     expect(session.fold().compactions.map((c) => c.throughMessageId)).toEqual([sent.runId])
-    expect(session.fold().meta.workdir).toBe(after)
+    expect(ownWorkdir(session.fold().meta)).toBe(after)
   })
 
   it('run/end 推出去的那一刻发的话开新的一轮:同一个回调里 send 不并进已收场的那一轮(steered false、新的 runId),由新的一轮回答', async () => {

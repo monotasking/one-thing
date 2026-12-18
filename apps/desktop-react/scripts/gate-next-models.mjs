@@ -396,8 +396,9 @@ async function main() {
     await waitFor('聊天区进了新会话(空的)', async () => (await readPaneMessages(page)).length === 0, 10_000)
     const { settings: createdSettings } = await nextCall(record, 'task', 'describe', { id: createdId })
     check(createdSettings.providerId === 'fake' && createdSettings.modelId === 'fake-counted', `新会话就是挑过的那一型:${createdSettings.providerId}/${createdSettings.modelId}`)
-    const createdRecord = (await nextCall(record, 'session', 'ledger', { sessionId: createdId })).records.find((one) => one.type === 'session/created')
-    check(createdRecord?.data.providerId === 'fake' && createdRecord.data.modelId === 'fake-counted', '建会话那一刻就带上了(session/created 记着 fake/fake-counted)', JSON.stringify(createdRecord?.data ?? null))
+    const createdRecords = (await nextCall(record, 'session', 'ledger', { sessionId: createdId })).records
+    const createdRecord = createdRecords[createdRecords.findIndex((one) => one.type === 'session/created') + 1]
+    check(createdRecord?.type === 'session/configured' && createdRecord.data.set?.model?.providerId === 'fake' && createdRecord.data.set.model.modelId === 'fake-counted', '建会话那一刻就带上了(紧跟着 session/created 的 session/configured 记着 fake/fake-counted)', JSON.stringify(createdRecord?.data ?? null))
 
     process.stdout.write('\n[10/10] ⑥「工作区」页导出 → 删掉那把钥匙 → 导入 → 回来\n')
     await openSettingsPage(page, 'workspace')

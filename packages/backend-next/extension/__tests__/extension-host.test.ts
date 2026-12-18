@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendable, type MemoryStage, type SessionTask, type SettingsStage, type TaskIdentity, type ToolCallBefore, type TurnBlock } from '@onething/contract/stages'
+import { appendable, type MemoryStage, type SessionTask, type SettingsStage, type TaskIdentity, type TaskSettings, type ToolCallBefore, type TurnBlock } from '@onething/contract/stages'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransformError, defineExtension, type ExtensionDefinition, type StageContext } from '../extension.js'
@@ -7,10 +7,11 @@ import { ExtensionConflictError, ExtensionHost, ExtensionLoadError, StageTransfo
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
 const settings = (): SettingsStage => ({
-  identity, ext: {}, workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [],
+  identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
 })
-const memory = (): MemoryStage => ({ identity, settings: settings(), pickedTools: [], open: { background: [] }, ext: {}, system: appendable(), turn: appendable() })
-const task = (): SessionTask => ({ identity, settings: settings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
+const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], values: {} })
+const memory = (): MemoryStage => ({ identity, settings: taskSettings(), pickedTools: [], open: { background: [] }, ext: {}, system: appendable(), turn: appendable() })
+const task = (): SessionTask => ({ identity, settings: taskSettings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: { cmd: 'rm -rf /' }, veto: null })
 
 function host(definitions: ExtensionDefinition[], clock = createManualClock()) {
@@ -92,9 +93,9 @@ describe('ExtensionHost 装载与激活', () => {
   it('有变换的相位也能观察:观察者在全部变换之后收到最终数据', async () => {
     const seen: string[] = []
     const h = host([
-      ext('changer', (api) => { api.stages.transform('settings', () => ({ modelId: 'changed' })) }),
+      ext('changer', (api) => { api.stages.transform('settings', () => ({ executor: 'changed' })) }),
       ext('watcher', (api) => {
-        api.stages.observe('settings', (env) => { seen.push(`env:${env.modelId}`) })
+        api.stages.observe('settings', (env) => { seen.push(`env:${env.executor}`) })
         api.stages.observe('request.before', (r) => { seen.push(`before:${r.modelId}:${r.params.maxTokens ?? '-'}`) })
       }),
       ext('clamper', (api) => { api.stages.transform('request.before', () => ({ params: { maxTokens: 7 } })) }),
@@ -131,8 +132,8 @@ describe('ExtensionHost.transform', () => {
 
   it('两只扩展写同一个标量:整次分发抛 ExtensionConflictError', async () => {
     const h = host([
-      ext('a', (api) => { api.stages.transform('settings', () => ({ modelId: 'a' })) }),
-      ext('b', (api) => { api.stages.transform('settings', () => ({ modelId: 'b' })) }),
+      ext('a', (api) => { api.stages.transform('settings', () => ({ executor: 'a' })) }),
+      ext('b', (api) => { api.stages.transform('settings', () => ({ executor: 'b' })) }),
     ])
     await h.activateAll()
     await expect(h.transform('settings', settings(), ctx())).rejects.toThrow(ExtensionConflictError)
@@ -170,11 +171,11 @@ describe('ExtensionHost.transform', () => {
   })
 
   it('补丁里有类型上没开放的字段:这只扩展的补丁整只作废,不抛', async () => {
-    const h = host([ext('hack', (api) => { api.stages.transform('settings', () => ({ workdir: 'x', modelId: 'y' }) as never) })])
+    const h = host([ext('hack', (api) => { api.stages.transform('settings', () => ({ own: { yolo: true }, model: { providerId: 'x', modelId: 'y' } }) as never) })])
     await h.activateAll()
     const out = await h.transform('settings', settings(), ctx())
-    expect(out.workdir).toBeNull()
-    expect(out.modelId).toBe('m')
+    expect(out.own).toEqual({})
+    expect(out.model).toEqual({ providerId: 'p', modelId: 'm' })
   })
 })
 

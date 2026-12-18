@@ -4,10 +4,19 @@
     "kind": "chat",
     "spaceId": "default",
     "title": "新标题",
-    "workdir": "/b",
-    "providerId": "anthropic",
-    "modelId": "claude",
-    "yolo": false,
+    "settings": {
+      "workdir": {
+        "value": "/b",
+        "by": "user"
+      },
+      "model": {
+        "value": {
+          "providerId": "anthropic",
+          "modelId": "claude"
+        },
+        "by": "user"
+      }
+    },
     "pinned": false,
     "archived": true,
     "deleted": true,

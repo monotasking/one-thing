@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import type { SessionCard } from '@onething/contract/session'
-import { emptyFold, fold, foldMeta, type FoldedMeta } from '@onething/contract/session-fold'
+import { emptyFold, fold, foldMeta, ownModel, ownWorkdir, type FoldedMeta } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
 import type { SessionAppended } from './session-ledger.js'
@@ -17,13 +17,12 @@ export interface SessionIndexRow {
 export function cardOf(row: SessionIndexRow): SessionCard {
   const { meta } = row
   return {
-    id: meta.id, kind: meta.kind, spaceId: meta.spaceId, title: meta.title, workdir: meta.workdir, parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
-    providerId: meta.providerId, modelId: meta.modelId, lastProviderId: row.lastProviderId ?? null, lastModelId: row.lastModelId ?? null, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastUserMessageAt: meta.lastUserMessageAt ?? null, lastSeq: row.lastSeq,
+    id: meta.id, kind: meta.kind, spaceId: meta.spaceId, title: meta.title, workdir: ownWorkdir(meta), parentSessionId: meta.parentSessionId ?? null, ordinal: meta.ordinal ?? null, channel: meta.channel ?? null,
+    ...ownModel(meta), lastProviderId: row.lastProviderId ?? null, lastModelId: row.lastModelId ?? null, pinned: meta.pinned, archived: meta.archived, deleted: meta.deleted, createdAt: meta.createdAt, updatedAt: meta.updatedAt, lastUserMessageAt: meta.lastUserMessageAt ?? null, lastSeq: row.lastSeq,
   }
 }
 
-/* v4:2026-10-27 加了 `lastUserMessageAt`(排序键),老索引作废重建。 */
-const SESSION_INDEX_VERSION = 4
+const SESSION_INDEX_VERSION = 5
 
 interface SessionIndexFile {
   readonly version: number

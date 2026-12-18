@@ -38,10 +38,12 @@ function cardsOf(configured: (modelId: string) => ThinkingLevel | null): ModelCa
 
 const PROVIDERS: ProviderCard[] = [{ id: 'fake', name: '假服务商', family: 'fake', balance: false, settings: null, capabilities: { tools: true, reasoning: true, imageOutput: false }, enabled: true }]
 
+interface SettingsSet { model?: { providerId: string; modelId: string }; thinking?: ThinkingLevel }
+
 function fakeServer() {
   const state = {
     configured: new Map<string, ThinkingLevel | null>(),
-    env: new Map<string, { providerId: string; modelId: string; spaceId: string }>([
+    env: new Map<string, { providerId: string; modelId: string; spaceId: string; thinking?: ThinkingLevel }>([
       ['s1', { providerId: 'fake', modelId: 'fake-1', spaceId: 's2' }],
     ]),
     thinkingError: undefined as string | undefined,
@@ -50,7 +52,7 @@ function fakeServer() {
   const calls = {
     list: [] as Array<{ spaceId?: string }>,
     setThinking: [] as Array<{ providerId: string; modelId: string; level: ThinkingLevel | null; spaceId?: string }>,
-    setModel: [] as Array<{ sessionId: string; providerId: string; modelId: string }>,
+    configure: [] as Array<{ sessionId: string; set: SettingsSet }>,
     describe: [] as string[],
   }
   const listOf = (spaceId = 'default') => ({ providers: PROVIDERS, models: cardsOf((id) => state.configured.get(`${spaceId}/${id}`) ?? null) })
@@ -72,11 +74,14 @@ function fakeServer() {
       state.configured.set(`${input.spaceId ?? 'default'}/${input.modelId}`, input.level)
       return listOf(input.spaceId).models.find((card) => card.id === input.modelId)
     },
-    'session/setModel': (input: { sessionId: string; providerId: string; modelId: string }) => {
-      calls.setModel.push(input)
+    'session/configure': async (input: { sessionId: string; set: SettingsSet }) => {
+      calls.configure.push(input)
+      if (input.set.thinking !== undefined) await state.holdThinking
+      if (input.set.thinking !== undefined && state.thinkingError) throw new Error(state.thinkingError)
       const env = state.env.get(input.sessionId)
-      if (env) state.env.set(input.sessionId, { ...env, providerId: input.providerId, modelId: input.modelId })
-      return { providerId: input.providerId, modelId: input.modelId }
+      const { model, thinking } = input.set
+      if (env) state.env.set(input.sessionId, { ...env, ...model, ...(thinking === undefined ? {} : { thinking }) })
+      return { settingRows: [] }
     },
     'task/describe': (input: { id: string }) => {
       calls.describe.push(input.id)
@@ -93,7 +98,7 @@ function fakeServer() {
     commands: { setThinking: (input: unknown) => call('models/setThinking', input) },
   } as unknown as ContractClient<ModelsContract>
   const session = {
-    commands: { setModel: (input: unknown) => call('session/setModel', input) },
+    commands: { configure: (input: unknown) => call('session/configure', input) },
   } as unknown as ContractClient<SessionContract>
   const tasks = { queries: { describe: (input: unknown) => call('task/describe', input) } } as unknown as ContractClient<TaskContract>
   const fetch: typeof globalThis.fetch = async (url, init) => {
@@ -220,14 +225,14 @@ describe('NextModelsBackend', () => {
     useNotifyStore.setState({ items: [] })
   })
 
-  it('切模型:session.setModel 带这条会话与那一对;对账 = 把环境再问一次', async () => {
+  it('切模型:session.configure 带这条会话与那一对;对账 = 把环境再问一次', async () => {
     const server = fakeServer()
     const { backend } = backendOver(server)
     await backend.tasks.query.get('s1').ensure()
     expect(backend.tasks.query.get('s1').get().data?.settings?.modelId).toBe('fake-1')
 
     await backend.setSessionModel('s1', 'fake', 'fake-counted')
-    expect(server.calls.setModel).toEqual([{ sessionId: 's1', providerId: 'fake', modelId: 'fake-counted' }])
+    expect(server.calls.configure).toEqual([{ sessionId: 's1', set: { model: { providerId: 'fake', modelId: 'fake-counted' } } }])
     await backend.confirmSessionModel('s1')
     expect(backend.tasks.query.get('s1').get().data?.settings?.modelId).toBe('fake-counted')
     expect(server.calls.describe).toEqual(['s1', 's1'])
@@ -240,7 +245,7 @@ describe('NextModelsBackend', () => {
     let release!: () => void
     server.state.holdThinking = new Promise<void>((resolve) => (release = resolve))
 
-    const writing = backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'high')
+    const writing = backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'high', '')
     await tick()
     expect(server.calls.setThinking).toEqual([{ providerId: 'fake', modelId: 'fake-counted', level: 'high', spaceId: 's2' }])
     expect(backend.thinkingMutation.isPending('s2\u0000fake\u0000fake-counted')).toBe(true)
@@ -258,17 +263,17 @@ describe('NextModelsBackend', () => {
     const { backend } = backendOver(server)
     await backend.lists.get('s2').ensure()
     server.state.thinkingError = '这个模型没有声明这一档思考'
-    await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'medium')
+    await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'medium', '')
     expect(backend.lists.get('s2').get().data?.prefs.configs.fake.thinking).toEqual({})
     const items = useNotifyStore.getState().items
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ level: 'warn', body: '这个模型没有声明这一档思考' })
 
-    await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'on')
+    await backend.setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'on', '')
     expect(server.calls.setThinking).toHaveLength(1)
   })
 
-  it('设置变了重读:信号 task.changed 与记录 session/model-changed 都让有人在看的那一格后台补拉;别的会话不建格', async () => {
+  it('设置变了重读:信号 task.changed 与记录 session/configured 都让有人在看的那一格后台补拉;别的会话不建格', async () => {
     const server = fakeServer()
     const { backend, feed } = backendOver(server)
     await backend.start()
@@ -282,11 +287,11 @@ describe('NextModelsBackend', () => {
     await waitFor(() => expect(env.get().data?.settings?.modelId).toBe('fake-counted'))
 
     server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-1', spaceId: 's2' })
-    feed.record('s1', 'session/model-changed')
+    feed.record('s1', 'session/configured')
     await waitFor(() => expect(env.get().data?.settings?.modelId).toBe('fake-1'))
 
     feed.signal('task.changed', { id: 'other' })
-    feed.record('other', 'session/model-changed')
+    feed.record('other', 'session/configured')
     expect(backend.tasks.query.keys()).toEqual(['s1'])
     off()
     backend.reset()
@@ -341,7 +346,7 @@ describe('models-source 在新后端下', () => {
     expect(server.calls.list).toContainEqual({ spaceId: 's2' })
   })
 
-  it('切模型:立牌 → session.setModel → 环境追上 → 撤牌,药丸不闪回旧模型', async () => {
+  it('切模型:立牌 → session.configure → 环境追上 → 撤牌,药丸不闪回旧模型', async () => {
     const { result } = renderHook(() => useCurrentModelSelection('s1'))
     await waitFor(() => expect(result.current?.model).toBe('fake-1'))
     const seen: string[] = []
@@ -352,24 +357,38 @@ describe('models-source 在新后端下', () => {
       await useModelsSource.getState().selectModel('s1', 'fake', 'fake-counted')
     })
     off()
-    expect(server.calls.setModel).toEqual([{ sessionId: 's1', providerId: 'fake', modelId: 'fake-counted' }])
+    expect(server.calls.configure).toEqual([{ sessionId: 's1', set: { model: { providerId: 'fake', modelId: 'fake-counted' } } }])
     expect(seen).toEqual(['fake-counted', '-'])
     expect(result.current).toEqual({ provider: 'fake', model: 'fake-counted', spaceId: 's2' })
     expect(useModelsSource.getState().optimistic).toEqual({})
   })
 
-  it('切档位:写会话所在那个空间的表,药丸上的档跟着换(高)', async () => {
+  it('会话里切档位:只改这个会话、不动模型的缺省,药丸上的档跟着换(高);没成就退回去', async () => {
     server.state.env.set('s1', { providerId: 'fake', modelId: 'fake-counted', spaceId: 's2' })
+    server.state.env.set('other', { providerId: 'fake', modelId: 'fake-counted', spaceId: 's2' })
     const { result } = renderHook(() => {
       const selection = useCurrentModelSelection('s1')
-      return { selection, thinking: useThinkingState(selection) }
+      return { selection, thinking: useThinkingState(selection), other: useThinkingState(useCurrentModelSelection('other')) }
     })
     await waitFor(() => expect(result.current.thinking).toMatchObject({ supported: true, on: false }))
     await act(async () => {
-      await useModelsSource.getState().setThinking(result.current.selection!, 'high')
+      await useModelsSource.getState().setThinking(result.current.selection!, 'high', 's1')
     })
-    expect(server.calls.setThinking).toEqual([{ providerId: 'fake', modelId: 'fake-counted', level: 'high', spaceId: 's2' }])
+    expect(server.calls.configure).toEqual([{ sessionId: 's1', set: { thinking: 'high' } }])
+    expect(server.calls.setThinking).toEqual([])
     expect(result.current.thinking).toMatchObject({ on: true, level: 'high', explicit: true })
+    expect(result.current.other).toMatchObject({ on: false })
+    server.state.thinkingError = '坏了'
+    await act(async () => {
+      await useModelsSource.getState().setThinking(result.current.selection!, 'low', 's1')
+    })
+    expect(result.current.thinking).toMatchObject({ level: 'high' })
+  })
+
+  it('还没建会话的草稿里切档位:写这个模型在当前空间的缺省', async () => {
+    await useModelsSource.getState().setThinking({ provider: 'fake', model: 'fake-counted', spaceId: 's2' }, 'high')
+    expect(server.calls.setThinking).toEqual([{ providerId: 'fake', modelId: 'fake-counted', level: 'high', spaceId: 's2' }])
+    expect(server.calls.configure).toEqual([])
   })
 
   it('选中即默认:记进本机这个工作区那一格(不发请求);草稿态的药丸随之写这一型', async () => {
@@ -379,7 +398,7 @@ describe('models-source 在新后端下', () => {
     await act(async () => {
       await useModelsSource.getState().rememberDefault('fake', 'fake-counted')
     })
-    expect(server.calls.setModel).toEqual([])
+    expect(server.calls.configure).toEqual([])
     expect(useNotifyStore.getState().items).toEqual([])
     expect(useNewSessionModels.getState().bySpace.default).toEqual({ providerId: 'fake', modelId: 'fake-counted' })
     await waitFor(() => expect(result.current).toMatchObject({ provider: 'fake', model: 'fake-counted' }))

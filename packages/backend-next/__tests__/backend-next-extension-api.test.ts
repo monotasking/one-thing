@@ -133,7 +133,7 @@ describe('扩展经 api 用到的通用件', () => {
       }
     })])
     b.signals.onAny((name, payload) => { if (name.startsWith('helper.')) signals.push([name, payload]) })
-    const session = await b.sessions.create({ workdir: root, modelId: 'fake-counted' })
+    const session = await b.sessions.create({ workdir: root, settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } })
     expect(await hooks!.complete(session.id)).toBe('echo(1): 起个标题')
     await b.host.settled()
     expect(after).toEqual(['title:fake-counted'])
@@ -538,7 +538,7 @@ describe('扩展读按空间的设置', () => {
     const b = await assemble([fakeProviderExtension, ext('spaced', (extensionApi) => {
       api = extensionApi
       extensionApi.tools.register(new SpaceWordTool(extensionApi, toolSeen))
-      extensionApi.stages.transform('settings', ({ tools }) => ({ tools: [...tools, 'space_word'] }))
+      extensionApi.stages.transform('settings', () => ({ requiredTools: ['space_word'] }))
       extensionApi.stages.transform('memory', (_memory, ctx) => ({
         system: [{ id: 'spaced-word', text: `词:${extensionApi.settings.in(ctx.spaceId).get<{ word: string }>().word}`, order: 0 }],
       }))

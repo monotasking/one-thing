@@ -436,7 +436,7 @@ describe('mcp 扩展:服务器反过来问人(elicitation)', () => {
     expect(toolParts(session)[0]?.text).toBe('accept')
     expect((await session.records()).filter((r) => r.type.startsWith('permission/')).map((r) => r.type)).toEqual(['permission/asked', 'permission/answered'])
 
-    await session.setYolo(true)
+    await session.configure({ set: { yolo: true } })
     w.fake.script([{ toolCalls: [{ id: 'c2', name: 'mcp__srv__ask', args: {} }] }, { parts: [{ kind: 'text', text: '又问完了' }] }])
     await session.send({ text: '再去问' })
     expect((await session.idle())?.outcome).toBe('completed')

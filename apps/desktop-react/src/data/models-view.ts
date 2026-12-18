@@ -37,10 +37,13 @@ export interface ProviderGroup {
   tag?: string
 }
 
+export type SessionThinking = 'off' | ThinkingEffort
+
 export interface ModelSelection {
   provider: string
   model: string
   spaceId?: string
+  thinking?: SessionThinking
 }
 
 export interface ProviderModelPrefs {
@@ -195,6 +198,23 @@ export function contextWindowOf(
 ): number | null {
   if (!selection?.provider || !selection.model) return null
   return catalog[selection.provider]?.find((m) => m.id === selection.model)?.contextLength ?? null
+}
+
+export function withThinkingConfigured(
+  config: ProviderModelPrefs,
+  modelId: string,
+  configured: SessionThinking | null,
+): ProviderModelPrefs {
+  const thinking = { ...config.thinking }
+  const thinkingEffort = { ...config.thinkingEffort }
+  delete thinking[modelId]
+  delete thinkingEffort[modelId]
+  if (configured === 'off') thinking[modelId] = false
+  else if (configured !== null) {
+    thinking[modelId] = true
+    thinkingEffort[modelId] = configured
+  }
+  return { ...config, thinking, thinkingEffort }
 }
 
 export const EMPTY_PREFS: ProviderPrefs = { defaultProvider: '', configs: {} }

@@ -21,10 +21,10 @@
 
 ## 1. YOLO 开关(笔 1,已落地)
 
-- **挂在会话上**:会话一格 `yolo: boolean`。新会话取设置 `permissions.defaultYolo`(缺省 `false`);设置开着时建会话后紧接着记一条 `session/yolo-changed { yolo: true }`,关着不记,没有这条记录就是关。切换只影响之后的调用;正在等的卡照旧等人答。
+- **挂在会话上**:会话一格 `yolo: boolean`。新会话取设置 `permissions.defaultYolo`(缺省 `false`);设置开着时建会话后紧接着记一条 `session/configured { set: { yolo: true }, by: 'creation-default' }`(12-14 起;旧账本里是 `session/yolo-changed`,照旧认得),关着不记,没有这条记录就是关。切换只影响之后的调用;正在等的卡照旧等人答。
 - **YOLO 放行本该问的调用**记一条 `permission/waived { by: "yolo" }`,不记 asked + answered 一对(那会往微信推授权提示、让线程看板闪「等授权」);表内的调用不落账。
 - **线程跟项目**:线程没有自己的开关,永远读项目当前的;切线程拒(`YOLO_FOLLOWS_PROJECT`)。
-- **只在桌面 / CLI 切**:契约命令 `session.setYolo`;微信里不加切换命令。渠道会话没有本机工具,开关对它没意义。
+- **只在桌面 / CLI 切**:契约命令 `session.configure`,`set: { yolo }`;微信里不加切换命令。渠道会话没有本机工具,开关对它没意义。
 - **不告诉模型**(10-26 U61,推翻原来「环境块一行」):权限由系统判、由系统拦,模型不需要知道规则,也不需要知道现在是哪种模式 —— 它照常调工具,该问的系统去问人,人拒了模型从工具结果里看到「用户没有放行」(与 §4「不告诉模型有什么规则」同一条)。核心照旧给 `SessionEnvironment.yolo` 这个事实(界面的开关读它),workspace 扩展不再往环境块里写 `permissions` 那一行。旧账本里记着那一行的轮,回放时照原样。
 
 ## 2. 一张表(笔 1 已落地,笔 4a 简化)

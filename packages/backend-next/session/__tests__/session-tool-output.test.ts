@@ -27,7 +27,7 @@ describe('bash 的实时输出与完整输出文件(bash.md §3–§4)', () => {
       { parts: [{ kind: 'text', text: '跑完了' }] },
     ])
     const session = await world.sessions.create({ workdir: world.workdir })
-    await session.setYolo(true)
+    await session.configure({ set: { yolo: true } })
     const ticking = setInterval(() => { world.clock.advance(SIGNAL_BATCH_MS) }, 10)
     try {
       await session.send({ text: '跑一下' })

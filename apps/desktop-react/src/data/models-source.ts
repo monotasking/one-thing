@@ -16,6 +16,7 @@ import {
   resolveModelSelection,
   thinkingStateOf,
   UNKNOWN_MODEL_READINGS,
+  withThinkingConfigured,
 } from './models-view'
 import type {
   CatalogModel,
@@ -150,7 +151,7 @@ export interface ModelsSourceState {
   selectModel: (sessionId: string | null, provider: string, model: string) => Promise<void>
   applyPendingModel: (sessionId: string) => Promise<void>
   rememberDefault: (provider: string, model: string) => Promise<void>
-  setThinking: (selection: ModelSelection, rung: ThinkingRung) => Promise<void>
+  setThinking: (selection: ModelSelection, rung: ThinkingRung, sessionId?: string) => Promise<void>
   reset: () => void
 }
 
@@ -193,8 +194,8 @@ export const useModelsSource = create<ModelsSourceState>()((set, get) => ({
     await modelsBackend().rememberDefault(provider, model)
   },
 
-  setThinking: async (selection, rung) => {
-    await modelsBackend().setThinking(selection, rung)
+  setThinking: async (selection, rung, sessionId = '') => {
+    await modelsBackend().setThinking(selection, rung, sessionId)
   },
 
   reset: () => {
@@ -250,17 +251,16 @@ export function useModelReadings(selection: ModelSelection | null): Omit<Catalog
 export function useThinkingState(selection: ModelSelection | null): ThinkingState {
   const readings = useModelReadings(selection)
   const prefs = modelsBackend().reads.useProviderPrefs(selection?.spaceId)
-  return useMemo(
-    () =>
-      selection?.model
-        ? thinkingStateOf(readings, prefs.configs[selection.provider], selection.model)
-        : NO_THINKING,
-    [readings, prefs, selection],
-  )
+  return useMemo(() => {
+    if (!selection?.model) return NO_THINKING
+    const config = prefs.configs[selection.provider]
+    const inUse = config && selection.thinking ? withThinkingConfigured(config, selection.model, selection.thinking) : config
+    return thinkingStateOf(readings, inUse, selection.model)
+  }, [readings, prefs, selection])
 }
 
-export function useThinkingSaving(selection: ModelSelection | null): boolean {
-  return modelsBackend().reads.useThinkingSaving(selection)
+export function useThinkingSaving(selection: ModelSelection | null, sessionId = ''): boolean {
+  return modelsBackend().reads.useThinkingSaving(selection, sessionId)
 }
 
 export function useCurrentModelSelection(sessionId: string): ModelSelection | null {
@@ -272,6 +272,12 @@ export function useCurrentModelSelection(sessionId: string): ModelSelection | nu
   const prefs = reads.useProviderPrefs(spaceId)
   return useMemo(() => {
     const selection = resolveModelSelection(optimistic, sessionId || null, session, pending, prefs)
-    return selection && spaceId !== undefined ? { ...selection, spaceId } : selection
+    if (!selection) return selection
+    const ofSession = session?.model === selection.model && session.provider === selection.provider
+    return {
+      ...selection,
+      ...(spaceId === undefined ? {} : { spaceId }),
+      ...(ofSession && session.thinking ? { thinking: session.thinking } : {}),
+    }
   }, [optimistic, sessionId, session, pending, prefs, spaceId])
 }

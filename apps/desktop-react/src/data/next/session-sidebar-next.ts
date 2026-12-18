@@ -1,7 +1,7 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { ContractError } from '@onething/contract/contract-define'
 import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
-import { emptyFold, fold, type FoldedMeta } from '@onething/contract/session-fold'
+import { emptyFold, fold, ownModel, ownWorkdir, type FoldedMeta, type FoldedSettings } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { PAGE_MAX_LIMIT } from '@onething/contract/shapes'
 import { threadsContract, type ThreadRow, type ThreadsContract } from '@onething/contract/threads'
@@ -58,7 +58,6 @@ const THREAD_STATUSES: ReadonlySet<string> = new Set<SidebarThreadStatus>([
 
 const DIR_RECORDS: ReadonlySet<string> = new Set([
   'session/created',
-  'session/workdir-changed',
   'session/archived',
   'session/deleted',
 ])
@@ -97,23 +96,32 @@ export function sidebarCardOf(card: SessionCard): SidebarCard {
 }
 
 function cardOfMeta(meta: FoldedMeta, lastSeq: number, previous: SidebarCard | undefined): SidebarCard {
+  const workdir = ownWorkdir(meta)
+  const { providerId, modelId } = ownModel(meta)
   return {
     id: meta.id,
     kind: meta.kind,
     spaceId: meta.spaceId,
     title: meta.title,
-    workdir: meta.workdir === null ? null : normalizeDirPath(meta.workdir),
+    workdir: workdir === null ? null : normalizeDirPath(workdir),
     parentId: meta.parentSessionId ?? null,
     ordinal: meta.ordinal ?? previous?.ordinal ?? null,
     pinned: meta.pinned,
     archived: meta.archived,
-    providerId: meta.providerId ?? previous?.providerId ?? null,
-    modelId: meta.modelId ?? previous?.modelId ?? null,
+    providerId: providerId ?? previous?.providerId ?? null,
+    modelId: modelId ?? previous?.modelId ?? null,
     channel: meta.channel !== undefined || (previous?.channel ?? false),
     createdAt: meta.createdAt ?? previous?.createdAt ?? 0,
     updatedAt: meta.updatedAt ?? previous?.updatedAt ?? 0,
     lastUserMessageAt: meta.lastUserMessageAt ?? previous?.lastUserMessageAt ?? null,
     lastSeq,
+  }
+}
+
+function settingsOfCard(card: SidebarCard): FoldedSettings {
+  return {
+    ...(card.workdir === null ? {} : { workdir: { value: card.workdir, by: 'user' } }),
+    ...(card.modelId ? { model: { value: { providerId: card.providerId ?? null, modelId: card.modelId }, by: 'user' } } : {}),
   }
 }
 
@@ -125,13 +133,11 @@ export function foldSidebarCard(card: SidebarCard | undefined, sessionId: string
         kind: card.kind,
         spaceId: card.spaceId,
         title: card.title,
-        workdir: card.workdir,
+        settings: settingsOfCard(card),
         ...(card.parentId === null ? {} : { parentSessionId: card.parentId }),
         ...(card.ordinal === null ? {} : { ordinal: card.ordinal }),
         pinned: card.pinned,
         archived: card.archived,
-        providerId: card.providerId ?? null,
-        modelId: card.modelId ?? null,
         createdAt: card.createdAt,
         updatedAt: card.updatedAt,
       }
@@ -302,8 +308,8 @@ export class NextSessionSidebar implements SessionSidebarBackend {
 
   async setWorkdir(sessionId: string, workdir: string): Promise<SidebarOutcome> {
     try {
-      const done = await (await this.#deps.session()).commands.setWorkdir({ sessionId, workdir })
-      this.#patch(sessionId, (card) => ({ ...card, workdir: normalizeDirPath(done.workdir) }))
+      await (await this.#deps.session()).commands.configure({ sessionId, set: { workdir } })
+      this.#patch(sessionId, (card) => ({ ...card, workdir: normalizeDirPath(workdir) }))
       this.refreshDirs()
       return { ok: true }
     } catch (error) {
@@ -508,8 +514,9 @@ export class NextSessionSidebar implements SessionSidebarBackend {
     }
     if (record.seq <= card.lastSeq) return
     if (record.seq > card.lastSeq + 1) this.#scheduleRefetch()
-    this.#setCard(foldSidebarCard(card, sessionId, record))
-    if (DIR_RECORDS.has(record.type) && card.kind !== 'chat' && card.parentId === null) this.refreshDirs()
+    const next = foldSidebarCard(card, sessionId, record)
+    this.#setCard(next)
+    if ((DIR_RECORDS.has(record.type) || next.workdir !== card.workdir) && card.kind !== 'chat' && card.parentId === null) this.refreshDirs()
     if (card.parentId !== null && record.type === 'session/renamed') this.#scheduleBoard(card.parentId)
   }
 

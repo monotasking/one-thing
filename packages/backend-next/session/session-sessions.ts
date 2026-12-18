@@ -2,21 +2,23 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { SESSION_ID_PATTERN, type SessionCard, type SessionStatus } from '@onething/contract/session'
 import { messagesOnBranch } from '@onething/contract/session-branch'
-import type { FoldedMessage, FoldedSession } from '@onething/contract/session-fold'
+import { ownWorkdir, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import { ContractError } from '@onething/contract/contract-define'
 import type { ExtRecord, PermissionDecision, SealedSessionRecord, SessionChannel, SessionKind, SessionOrigin } from '@onething/contract/session-records'
 import { DEFAULT_SPACE_ID } from '@onething/contract/spaces'
-import type { ModelMessage, SessionTask } from '@onething/contract/stages'
+import type { ModelChoice, ModelMessage, SessionTask, TaskIdentity } from '@onething/contract/stages'
 import type { Spaces } from '@onething/backend-next/space'
 import { parseLedgerText, type Storage } from '@onething/backend-next/storage'
-import { Session, requireWorkdir, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
+import { Session, type CompactionInput, type SendInput, type SessionDeps } from './session-commands.js'
 import type { SendResult } from './session-delivery.js'
 import { SessionIndex, cardOf, type SessionIndexRow } from './session-index.js'
 import { SessionLedger, type SessionAppended } from './session-ledger.js'
 import type { NoticeBoard, NoticeDraft, NoticeTarget } from './session-notices.js'
 import { recoverReplyNotices } from './session-relays.js'
 import { runOneShot } from './session-oneshot.js'
-import type { OneShotInput, OneShotResult } from '@onething/backend-next/extension'
+import { SessionSettings, registerCoreSettings, requireWorkdir, type SettingsChange } from './session-settings.js'
+import type { SettingRow } from '@onething/contract/task'
+import type { OneShotInput, OneShotResult, SessionSetting } from '@onething/backend-next/extension'
 
 export interface CreateSessionInput {
   readonly id?: string
@@ -25,8 +27,7 @@ export interface CreateSessionInput {
   readonly title?: string
   readonly workdir?: string
   readonly parentSessionId?: string
-  readonly providerId?: string
-  readonly modelId?: string
+  readonly settings?: Readonly<Record<string, unknown>>
   readonly channel?: SessionChannel
   readonly origin?: SessionOrigin
 }
@@ -46,20 +47,34 @@ interface ThreadPlace {
 
 export type SessionsListener = (info: SessionAppended) => void
 
-type SessionsDeps = Omit<SessionDeps, 'index' | 'notices'> & { readonly defaultYolo: () => boolean; readonly spaces: Pick<Spaces, 'requireLive'> }
+type SessionsDeps = Omit<SessionDeps, 'index' | 'notices' | 'settings'> & { readonly defaultYolo: () => boolean; readonly spaces: Pick<Spaces, 'requireLive'> }
 
-const TASK_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/yolo-changed', 'session/workdir-changed', 'session/model-changed'])
+const TASK_INPUT_RECORDS = new Set<SealedSessionRecord['type']>(['session/configured'])
 
 export class Sessions implements NoticeBoard {
   private readonly open_ = new Map<string, Promise<Session>>()
   private readonly listeners = new Set<SessionsListener>()
   private readonly deps: SessionsDeps
+  private readonly settings = new SessionSettings()
   private contributionRevision = 0
   private lineage: Promise<unknown> = Promise.resolve()
   private closed = false
 
   private constructor(private readonly storage: Storage, private readonly index: SessionIndex, deps: SessionsDeps) {
     this.deps = { ...deps, extensionsRevision: () => `${deps.extensionsRevision()}#${this.contributionRevision}` }
+    registerCoreSettings(this.settings, {
+      info: (spaceId, providerId, modelId) => deps.models.info(spaceId, providerId, modelId),
+      resolveTools: (selection) => deps.toolkit.resolve(selection),
+    })
+  }
+
+  registerSetting<Value>(setting: SessionSetting<Value>): () => void {
+    const off = this.settings.register(setting)
+    this.invalidate()
+    return () => {
+      off()
+      this.invalidate()
+    }
   }
 
   invalidate(sessionId?: string): void {
@@ -170,8 +185,8 @@ export class Sessions implements NoticeBoard {
     }
   }
 
-  setWorkdir(id: string, workdir: string): Promise<{ workdir: string }> {
-    return this.inLineage(async () => (await this.require(id)).setWorkdir(workdir))
+  configure(id: string, change: SettingsChange): Promise<{ settingRows: SettingRow[] }> {
+    return this.inLineage(async () => (await this.require(id)).configure(change))
   }
 
   async send(id: string, input: SendInput): Promise<SendResult> {
@@ -256,6 +271,7 @@ export class Sessions implements NoticeBoard {
     if (kind === 'chat' && workdir !== undefined) throw new ContractError('CHAT_WITH_WORKDIR', 'chat 会话不带工作目录;要工作目录就建 coding 会话')
     if (workdir !== undefined) await requireWorkdir(workdir)
     if (input.channel !== undefined) requireChannel(input.channel)
+    const settings = await this.checkedAtCreation(input.settings ?? {}, { id, spaceId, kind, parentId: thread?.parentSessionId ?? null, ordinal: thread?.ordinal ?? null, channel: input.channel ?? null }, workdir ?? null)
     const session = await this.open(id)
     await session.appendMeta({ type: 'session/created', data: {
       kind,
@@ -263,13 +279,17 @@ export class Sessions implements NoticeBoard {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(workdir === undefined ? {} : { workdir }),
       ...(thread === null ? {} : { parentSessionId: thread.parentSessionId, ordinal: thread.ordinal }),
-      ...(input.providerId === undefined ? {} : { providerId: input.providerId }),
-      ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
       ...(input.channel === undefined ? {} : { channel: input.channel }),
       ...(input.origin === undefined ? {} : { origin: input.origin }),
     } })
-    if (thread === null && this.deps.defaultYolo()) await session.setYolo(true)
+    if (Object.keys(settings).length > 0) await session.appendMeta({ type: 'session/configured', data: { set: settings, by: 'user' } })
+    if (thread === null && settings.yolo === undefined && this.deps.defaultYolo()) await session.appendMeta({ type: 'session/configured', data: { set: { yolo: true }, by: 'creation-default' } })
     return session
+  }
+
+  private checkedAtCreation(settings: Readonly<Record<string, unknown>>, identity: TaskIdentity, workdir: string | null): Promise<Record<string, unknown>> {
+    if (settings.workdir !== undefined) throw new ContractError('SETTING_INVALID', '建会话时工作目录写在 workdir 参数里,不写进 settings')
+    return this.settings.checked(settings, { identity, workdir, model: settings.model === undefined ? null : settings.model as ModelChoice })
   }
 
   private async threadPlace(kind: SessionKind, parentSessionId: string, workdir: string | undefined): Promise<ThreadPlace> {
@@ -279,7 +299,7 @@ export class Sessions implements NoticeBoard {
     const parentBeingDeleted = openedParent !== undefined && !(await openedParent).isLive()
     if (parent === null || parent.meta.deleted || parentBeingDeleted) throw new ContractError('PARENT_NOT_FOUND', `父会话不存在或已删除:${parentSessionId}`)
     if (parent.meta.kind !== 'project') throw new ContractError('PARENT_NOT_PROJECT', `父会话 ${parentSessionId} 是 ${parent.meta.kind} 会话,不是 project;线程只能开在项目下`)
-    const projectWorkdir = parent.meta.workdir ?? undefined
+    const projectWorkdir = ownWorkdir(parent.meta) ?? undefined
     if (workdir !== undefined && workdir !== projectWorkdir) throw new ContractError('THREAD_WORKDIR_MISMATCH', `线程的工作目录 ${workdir} 与项目的 ${projectWorkdir ?? '(无)'} 不同;不写就继承项目的`)
     const ordinal = this.index.list().filter((row) => row.meta.parentSessionId === parentSessionId).length + 1
     return { parentSessionId, ordinal, workdir: projectWorkdir, spaceId: parent.meta.spaceId }
@@ -298,7 +318,7 @@ export class Sessions implements NoticeBoard {
           for (const listener of this.listeners) listener(info)
         },
       })
-      session = await Session.open(id, ledger, { ...this.deps, index: this.index, notices: this })
+      session = await Session.open(id, ledger, { ...this.deps, index: this.index, notices: this, settings: this.settings })
       await session.endInterruptedRun()
       session.resumeQueued()
       return session

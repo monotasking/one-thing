@@ -1,7 +1,7 @@
 import type { ContractClient } from '@onething/client-next/client-next-client'
 import { ContractError } from '@onething/contract/contract-define'
 import { sessionContract, type SessionCard, type SessionContract } from '@onething/contract/session'
-import { emptyFold, fold } from '@onething/contract/session-fold'
+import { emptyFold, fold, ownModel, ownWorkdir } from '@onething/contract/session-fold'
 import type { SealedSessionRecord } from '@onething/contract/session-records'
 import { PAGE_MAX_LIMIT } from '@onething/contract/shapes'
 import { normalizeWorkingDirectory } from '../../expose/projection'
@@ -40,8 +40,7 @@ const CARD_RECORDS = new Set([
   'session/renamed',
   'session/pinned',
   'session/archived',
-  'session/workdir-changed',
-  'session/model-changed',
+  'session/configured',
 ])
 
 const ACTIVITY_RECORDS = new Set(['message/user'])
@@ -53,12 +52,11 @@ function cardOfCreated(sessionId: string, record: SealedSessionRecord): SessionC
     kind: meta.kind,
     spaceId: meta.spaceId,
     title: meta.title,
-    workdir: meta.workdir,
+    workdir: ownWorkdir(meta),
     parentSessionId: meta.parentSessionId ?? null,
     ordinal: meta.ordinal ?? null,
     channel: meta.channel ?? null,
-    providerId: meta.providerId,
-    modelId: meta.modelId,
+    ...ownModel(meta),
     pinned: meta.pinned,
     archived: meta.archived,
     deleted: meta.deleted,
@@ -76,10 +74,12 @@ function patchSummaryWith(all: readonly SessionSummary[], sessionId: string, rec
   let next: SessionSummary = current
   if (record.type === 'session/renamed' && typeof data.title === 'string') next = { ...current, title: data.title }
   else if (record.type === 'session/pinned' && typeof data.pinned === 'boolean') next = { ...current, isPinned: data.pinned }
-  else if (record.type === 'session/workdir-changed' && typeof data.workdir === 'string') {
-    next = { ...current, projectId: normalizeWorkingDirectory(data.workdir) }
-  } else if (record.type === 'session/model-changed' && typeof data.modelId === 'string' && typeof data.providerId === 'string') {
-    next = { ...current, model: data.modelId, provider: data.providerId }
+  else if (record.type === 'session/configured') {
+    const { settings } = fold(emptyFold(sessionId), record).meta
+    const workdir = ownWorkdir({ settings })
+    const { providerId, modelId } = ownModel({ settings })
+    if (workdir !== null) next = { ...next, projectId: normalizeWorkingDirectory(workdir) }
+    if (providerId !== null && modelId !== null) next = { ...next, model: modelId, provider: providerId }
   }
   if (next === current) return all
   const out = all.slice()
@@ -154,7 +154,7 @@ export class NextSessionsBackend implements SessionsBackend {
     try {
       let sessionId: string
       try {
-        sessionId = (await api.commands.create(model ? { ...base, providerId: model.providerId, modelId: model.modelId } : base)).id
+        sessionId = (await api.commands.create(model ? { ...base, settings: { model: { providerId: model.providerId, modelId: model.modelId } } } : base)).id
       } catch (error) {
         if (!model || !(error instanceof ContractError) || error.code !== 'MODEL_NOT_FOUND') throw error
         useNewSessionModels.getState().forget(input.spaceId)
@@ -169,7 +169,7 @@ export class NextSessionsBackend implements SessionsBackend {
 
   async setWorkdir(sessionId: string, workdir: string): Promise<WorkdirOutcome> {
     try {
-      await (await this.#deps.api()).commands.setWorkdir({ sessionId, workdir })
+      await (await this.#deps.api()).commands.configure({ sessionId, set: { workdir } })
       return { ok: true }
     } catch (error) {
       return { ok: false, error: sidebarErrorText({ code: error instanceof ContractError ? error.code : null, message: messageOf(error) }, t) }

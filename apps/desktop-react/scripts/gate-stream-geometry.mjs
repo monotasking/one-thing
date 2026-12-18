@@ -79,13 +79,13 @@
  *    旧档那份 store 里也只有两条会话);
  *  · **短会话**经契约 `session.create` 建(同样是编程会话、工作目录是门的临时目录、带标题);
  *  · **假 provider 照用门自己的 `startProvider`**:新后端的 DeepSeek 扩展认 `ONETHING_NEXT_DEEPSEEK_BASE`
- *    (只认 `http://127.0.0.1:<端口>`)与 `ONETHING_NEXT_DEEPSEEK_KEY`,两条会话经 `session.setModel` 换到
+ *    (只认 `http://127.0.0.1:<端口>`)与 `ONETHING_NEXT_DEEPSEEK_KEY`,两条会话经 `session.configure` 换到
  *    `deepseek/deepseek-flash`(思考走 `reasoning_content`,OpenAI Chat 协议那一层不看模型档位,照收)。
  *    记号的判据在新后端下仍成立(冒烟实测过请求形):环境块是一条 `role: 'system'`,不落在最后一条 user 里;
  *    工具那一支的 `role: 'tool'` 照旧逐发 0 / 1 / 2;超量那条会话末尾压过一次,历史里没有旧的 `tool`;
  *    两条会话都带标题,自动起名不发;**自动翻译**(缺省开)每轮收场后多打一发,它的 user 是助手的回答、
  *    不带记号,假 provider 当场两帧收尾,不占配额;自动压缩这几轮够不着阈值(思考不计入估算);
- *  · **「思考→工具→思考」照跑**:两条会话 `session.setYolo` 开着、设置 `tool-review` 的 `enabled: false`
+ *  · **「思考→工具→思考」照跑**:两条会话 `session.configure` 开着、设置 `tool-review` 的 `enabled: false`
  *    (审查员是假 provider,结论读不出来就否决 —— `gate-next-chat.mjs` ⑧⑫ 同一手)。那一档跑完经契约
  *    `session.page` 把两次 bash 的结果读回来打出来(只报):工具真的跑了,那一档量的才是真的工具卡;
  *  · 残留自查不跑 `ps`:按这一趟拉起的 Electron 与新后端的 pid、vite 端口、假 provider 逐个问。
@@ -1697,10 +1697,10 @@ async function main() {
       ;({ id: shortId } = await nextCall(nextRecord, 'session', 'create', { title: '几何门 · 短会话', workdir: shortWork }))
       if (!shortId) throw new Error('短会话没建出来')
       for (const sessionId of [shortId, bigId]) {
-        const model = await nextCall(nextRecord, 'session', 'setModel', { sessionId, providerId: NEXT_PROVIDER_ID, modelId: NEXT_MODEL_ID })
-        const yolo = await nextCall(nextRecord, 'session', 'setYolo', { sessionId, yolo: true })
-        if (model.providerId !== NEXT_PROVIDER_ID || model.modelId !== NEXT_MODEL_ID || yolo.yolo !== true) {
-          throw new Error(`会话 ${sessionId} 没摆好:setModel ${JSON.stringify(model)} · setYolo ${JSON.stringify(yolo)}`)
+        await nextCall(nextRecord, 'session', 'configure', { sessionId, set: { model: { providerId: NEXT_PROVIDER_ID, modelId: NEXT_MODEL_ID }, yolo: true } })
+        const { settings } = await nextCall(nextRecord, 'task', 'describe', { id: sessionId })
+        if (settings.providerId !== NEXT_PROVIDER_ID || settings.modelId !== NEXT_MODEL_ID || settings.yolo !== true) {
+          throw new Error(`会话 ${sessionId} 没摆好:${JSON.stringify(settings)}`)
         }
       }
       console.log(`      新后端 ${nextRecord.host}:${nextRecord.port}(pid ${nextRecord.pid});短会话 ${shortId}、超量 ${bigId}:`

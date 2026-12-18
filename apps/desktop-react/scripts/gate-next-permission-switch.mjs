@@ -2,19 +2,19 @@
 /**
  * `gate:next-permission-switch` —— 输入框那颗权限药丸(10-26,用户「权限开关呢?」)的离屏真机门。药丸的三张状态表在
  * `src/composer/components/PermissionPill.tsx` 文件头,数据层在 `src/data/permission-mode.ts`(接缝)与
- * `src/data/next/permission-mode-next.ts`(契约 `session.setYolo`、环境 `yolo`、设置 `permissions.defaultYolo`)。
+ * `src/data/next/permission-mode-next.ts`(契约 `session.configure`、环境 `yolo`、设置 `permissions.defaultYolo`)。
  *
  * 开关 `ONETHING_BACKEND_NEXT=1` 开着,桌面自己拉起新后端(假服务商)。预建一个项目与它的一个线程、一条普通编程会话,
  * 关掉工具前审查(审查员是假服务商,读不出结论就否决),然后:
  *  ① **草稿态**(拉起来就是那块还没建出会话的输入框):药丸写设置的缺省「先问我」;经契约把设置改成「直接动手」再改回,
  *    药丸跟着变;点一下 → 下一帧就是「直接动手」,后端一条会话都没多;发第一句 → 建出来的那条(聊天)会话账本里
- *    `session/yolo-changed` 排在 `session/created` 之后、`message/user` 与 `run/start` 之前,环境 yolo 为真;从点发送到这一轮
+ *    `session/configured` 排在 `session/created` 之后、`message/user` 与 `run/start` 之前,环境 yolo 为真;从点发送到这一轮
  *    收场,药丸一帧都没画过「先问我」(聊天会话在这台临时 store 里没有工具,「切了之后工具不问」归 ②);
  *  ② **普通编程会话**:药丸在模型药丸右边、同高同中线;悬停只写它叫什么(「权限」,10-26 文案规矩);点一下 → 下一帧「直接动手」、
- *    图标上提示色、底色不变;账本记了 `session/yolo-changed`;发 `!tool bash` → 零张卡、bash 直接跑了、
+ *    图标上提示色、底色不变;账本记了 `session/configured`;发 `!tool bash` → 零张卡、bash 直接跑了、
  *    `permission/waived by yolo`;**键盘**:焦点从输入框一路 Tab 走到药丸(焦点环亮着)、↵ 切回「先问我」→ 账本又一条
- *    `session/yolo-changed`;再发 `!tool bash` → 出卡 → 允许一次 → 跑了;
- *  ③ **别处切了**(另一扇窗、CLI 走的是同一个契约):经契约 `session.setYolo` 开 / 关,药丸跟着变(报毫秒);
+ *    `session/configured`;再发 `!tool bash` → 出卡 → 允许一次 → 跑了;
+ *  ③ **别处切了**(另一扇窗、CLI 走的是同一个契约):经契约 `session.configure` 开 / 关,药丸跟着变(报毫秒);
  *  ④ **线程**:打开项目 → 抽屉看板点那个线程 → 线程页回复框旁边那颗药丸写项目此刻那一档、`aria-disabled`、悬停「跟着项目:
  *    在项目的主聊天里切」,点了什么都不发(两本账都没多记录);契约直接切线程答 `YOLO_FOLLOWS_PROJECT`;在项目主聊天的药丸上
  *    切成「直接动手」→ 线程那颗跟着变、后端线程环境 yolo 为真;切回来跟着回来;
@@ -211,7 +211,7 @@ const readCard = (page) =>
 async function ledgerOf(record, sessionId) {
   return (await nextCall(record, 'session', 'ledger', { sessionId })).records
 }
-const yoloChanges = (records) => records.filter((r) => r.type === 'session/yolo-changed').map((r) => r.data.yolo)
+const yoloChanges = (records) => records.filter((r) => r.type === 'session/configured' && r.data.set?.yolo !== undefined).map((r) => r.data.set.yolo)
 
 /** 这条会话第 `turns` 轮收场后的折账。 */
 async function settledTurns(record, sessionId, turns) {
@@ -342,10 +342,10 @@ async function main() {
     const draftFrames = await stopSampler(page)
     const draftRecords = await ledgerOf(record, created)
     const seqOf = (type) => draftRecords.find((r) => r.type === type)?.seq ?? -1
-    const yoloSeq = draftRecords.find((r) => r.type === 'session/yolo-changed' && r.data.yolo === true)?.seq ?? -1
+    const yoloSeq = draftRecords.find((r) => r.type === 'session/configured' && r.data.set?.yolo === true)?.seq ?? -1
     check(
       seqOf('session/created') < yoloSeq && yoloSeq < seqOf('message/user') && yoloSeq < seqOf('run/start'),
-      `建出来就是切过的那一档:账本里 session/created(${seqOf('session/created')})< session/yolo-changed yolo:true(${yoloSeq})< message/user(${seqOf('message/user')})、run/start(${seqOf('run/start')})`,
+      `建出来就是切过的那一档:账本里 session/created(${seqOf('session/created')})< session/configured yolo:true(${yoloSeq})< message/user(${seqOf('message/user')})、run/start(${seqOf('run/start')})`,
     )
     const { settings: draftSettings } = await nextCall(record, 'task', 'describe', { id: created })
     readings.draftSessionTools = draftSettings.tools.length
@@ -383,8 +383,8 @@ async function main() {
 
     const codingClick = await clickPill(page, 'main')
     check(codingClick?.after === 'direct', `点一下 → 下一帧就是「直接动手」(${Math.round(codingClick?.ms ?? -1)}ms)`)
-    await waitFor('账本记了 session/yolo-changed', async () => yoloChanges(await ledgerOf(record, coding)).join() === 'true', 10_000, 30)
-    check(true, '账本记了一条 session/yolo-changed {yolo: true}')
+    await waitFor('账本记了 session/configured', async () => yoloChanges(await ledgerOf(record, coding)).join() === 'true', 10_000, 30)
+    check(true, '账本记了一条 session/configured {yolo: true}')
     const direct0 = await readPills(page)
     check(direct0.main.iconColor === direct0.warn && direct0.main.iconColor !== direct0.muted, `「直接动手」时只有图标上提示色(${direct0.main.iconColor})`)
     check(direct0.main.background === ask0.main.background, `底色不变(${direct0.main.background})`)
@@ -421,7 +421,7 @@ async function main() {
     await shot(page, '05-coding-keyboard-focus', '[data-pane-on] [data-testid="composer-panel"]')
     await page.keyboard.press('Enter')
     await waitFor('↵ 切回先问我', async () => (await readPills(page)).main?.mode === 'ask', 5000, 20)
-    await waitFor('账本又一条 session/yolo-changed', async () => yoloChanges(await ledgerOf(record, coding)).join() === 'true,false', 10_000, 30)
+    await waitFor('账本又一条 session/configured', async () => yoloChanges(await ledgerOf(record, coding)).join() === 'true,false', 10_000, 30)
     check((await readPills(page)).main.focused, '↵ 切回「先问我」,账本又记一条 {yolo: false};焦点还在药丸上')
     await unhover(page).catch(() => undefined)
 
@@ -443,11 +443,11 @@ async function main() {
 
     process.stdout.write('\n[6/7] ③ 别处切了(另一扇窗 / CLI 走的是同一个契约):药丸跟着变\n')
     let sentAt = Date.now()
-    await nextCall(record, 'session', 'setYolo', { sessionId: coding, yolo: true })
+    await nextCall(record, 'session', 'configure', { sessionId: coding, set: { yolo: true } })
     await waitFor('药丸跟着变成直接动手', async () => (await readPills(page)).main?.mode === 'direct', 10_000, 10)
     readings.remoteOnMs = Date.now() - sentAt
     sentAt = Date.now()
-    await nextCall(record, 'session', 'setYolo', { sessionId: coding, yolo: false })
+    await nextCall(record, 'session', 'configure', { sessionId: coding, set: { yolo: false } })
     await waitFor('药丸跟着变回先问我', async () => (await readPills(page)).main?.mode === 'ask', 10_000, 10)
     readings.remoteOffMs = Date.now() - sentAt
     check(true, `别处开 → ${readings.remoteOnMs}ms 跟上;别处关 → ${readings.remoteOffMs}ms 跟上`)
@@ -478,7 +478,7 @@ async function main() {
       threadClick?.after === 'ask' && (await ledgerOf(record, thread)).length === threadLedger0 && (await ledgerOf(record, project)).length === projectLedger0,
       '点线程那颗:什么都不变,两本账都没多一条记录',
     )
-    const refused = await nextCall(record, 'session', 'setYolo', { sessionId: thread, yolo: true }).then(() => null, (error) => String(error.message))
+    const refused = await nextCall(record, 'session', 'configure', { sessionId: thread, set: { yolo: true } }).then(() => null, (error) => String(error.message))
     check(Boolean(refused?.includes('YOLO_FOLLOWS_PROJECT')), '契约直接切线程:答 YOLO_FOLLOWS_PROJECT')
 
     const projectClick = await clickPill(page, 'main')

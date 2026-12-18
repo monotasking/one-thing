@@ -29,8 +29,7 @@ export class NextSessionTasks {
         if (id) this.query.invalidate(id)
       }),
       stream.onRecord((sessionId, record) => {
-        if (record.type === 'session/model-changed') this.query.invalidate(sessionId)
-        if (record.type === 'session/yolo-changed') this.invalidateWithThreads(sessionId)
+        if (record.type === 'session/configured') this.invalidateWithThreads(sessionId)
       }),
       stream.onReady(({ first }) => {
         if (!first) this.query.invalidate()

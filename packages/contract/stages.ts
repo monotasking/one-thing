@@ -60,6 +60,29 @@ export interface TaskIdentity {
   readonly channel: SessionChannel | null
 }
 
+export interface ModelChoice {
+  readonly providerId: string
+  readonly modelId: string
+}
+
+export interface SettingSource {
+  readonly kind: string
+  readonly label: string
+}
+
+export interface SettingPreset<Value = unknown> {
+  readonly value: Value
+  readonly from: SettingSource
+  readonly insteadOfOwn?: string
+}
+
+export interface SettingPresets {
+  readonly model?: SettingPreset<ModelChoice>
+  readonly thinking?: SettingPreset<ThinkingLevel>
+  readonly tools?: SettingPreset<readonly string[]>
+  readonly [key: string]: SettingPreset | undefined
+}
+
 export interface TaskSettings {
   readonly workdir: string | null
   readonly yolo: boolean
@@ -70,6 +93,7 @@ export interface TaskSettings {
   readonly systemPrompt: SystemPromptMode
   readonly flags: Readonly<Record<string, boolean>>
   readonly tools: readonly string[]
+  readonly values: Readonly<Record<string, unknown>>
 }
 
 export interface TaskOpen {
@@ -93,15 +117,13 @@ export interface SessionTask {
 export interface SettingsStage {
   readonly identity: TaskIdentity
   readonly ext: Readonly<Record<string, unknown>>
-  readonly workdir: string | null
-  readonly yolo: boolean
-  providerId: string
-  modelId: string
-  thinking: ThinkingLevel | null
+  readonly own: Readonly<Record<string, unknown>>
+  readonly model: ModelChoice
   executor: string
   systemPrompt: SystemPromptMode
   flags: Readonly<Record<string, boolean>>
-  tools: readonly string[]
+  presets: SettingPresets
+  requiredTools: Appendable<string>
 }
 
 export interface MemoryStage {
@@ -318,7 +340,7 @@ export const STAGE_NAMES = Object.keys(STAGES) as readonly Stage[]
 export type TransformStage = { [S in Stage]: [MutableKeys<StageData[S]>] extends [never] ? never : S }[Stage]
 
 export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<StageData[S]>[] } = {
-  settings: ['providerId', 'modelId', 'thinking', 'executor', 'systemPrompt', 'flags', 'tools'],
+  settings: ['executor', 'systemPrompt', 'flags', 'presets', 'requiredTools'],
   memory: ['system', 'turn'],
   turnSetup: ['override', 'askPolicy', 'reject', 'promptEphemeral'],
   view: ['hide', 'replace', 'compact'],
@@ -332,13 +354,14 @@ export const MUTABLE_FIELDS: { readonly [S in Stage]: readonly MutableKeys<Stage
 }
 
 export const APPENDABLE_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
+  settings: ['requiredTools'],
   memory: ['system', 'turn'],
   turnSetup: ['promptEphemeral'],
   view: ['hide'],
 }
 
 export const RECORD_FIELDS: Readonly<Partial<Record<Stage, readonly string[]>>> = {
-  settings: ['flags'],
+  settings: ['flags', 'presets'],
   view: ['replace'],
   'part.end': ['annotations'],
 }

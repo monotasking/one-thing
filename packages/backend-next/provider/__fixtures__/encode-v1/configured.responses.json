@@ -1,0 +1,29 @@
+{
+  "model": "m",
+  "instructions": "sys",
+  "input": [],
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "stream": true,
+  "tools": [
+    {
+      "type": "function",
+      "name": "read",
+      "description": "读文件",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "strict": false
+    }
+  ],
+  "reasoning": {
+    "summary": "auto"
+  }
+}

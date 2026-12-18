@@ -393,13 +393,14 @@ async function main() {
     await shot(page, '01-deepseek-models-with-thinking')
 
     process.stdout.write('\n[4/10] ② 选档:deepseek-v4-pro 的会话 → 药丸 → 抽屉右栏阶梯是关低中高 → 点「高」\n')
-    const chatId = (await nextCall(record, 'session', 'create', { providerId: 'deepseek', modelId: 'deepseek-v4-pro', title: '想一想' })).id
+    const chatId = (await nextCall(record, 'session', 'create', { settings: { model: { providerId: 'deepseek', modelId: 'deepseek-v4-pro' } }, title: '想一想' })).id
     await openSession(page, chatId)
+    const thinkingOf = async (id) => (await nextCall(record, 'task', 'describe', { id })).settings.thinking
     const rungs = await openThinkingLadder(page)
     check(JSON.stringify(rungs) === JSON.stringify(['off', 'low', 'medium', 'high']), `阶梯只画这一型声明的档:${rungs.join(' / ')}`)
     await pickRung(page, 'high')
-    await waitFor('后端记成 high', async () => (await cardsOf()).get('deepseek-v4-pro')?.thinking.configured === 'high', 10_000)
-    check(true, '点「高」→ models.list 里 deepseek-v4-pro 配成 high(按模型记)')
+    await waitFor('后端记成 high', async () => (await thinkingOf(chatId)) === 'high', 10_000)
+    check((await cardsOf()).get('deepseek-v4-pro')?.thinking.configured === null, '点「高」→ 只有这个会话是 high,模型自己的缺省没动')
     await shot(page, '02-thinking-ladder-high')
     await closeDrawer(page)
 
@@ -420,7 +421,7 @@ async function main() {
     check(JSON.stringify(thinkingFieldsOf(firstBody?.body)) === JSON.stringify({ thinking: { type: 'enabled' }, reasoning_effort: 'max' }), '假厂商收到 thinking { type: enabled } + reasoning_effort max', JSON.stringify(thinkingFieldsOf(firstBody?.body)))
     await openThinkingLadder(page)
     await pickRung(page, 'low')
-    await waitFor('后端记成 low', async () => (await cardsOf()).get('deepseek-v4-pro')?.thinking.configured === 'low', 10_000)
+    await waitFor('后端记成 low', async () => (await thinkingOf(chatId)) === 'low', 10_000)
     await closeDrawer(page)
     await waitFor('这一轮收场(发送键翻回发送)', async () => (await composerMode(page)) === 'send', 20_000, 50)
     const settled = await waitFor('想完:不再 live、收起成一行', async () => {
@@ -460,11 +461,12 @@ async function main() {
 
     process.stdout.write('\n[7/10] ⑤ 线程里同样显示:项目里开一个线程(同一型)→ 线程那一发也是 low → 抽屉翻到线程,思考那一行在\n')
     const projectId = (await nextCall(record, 'session', 'create', { kind: 'project', title: '项目 · 思考', workdir })).id
-    const threadId = (await nextCall(record, 'session', 'create', { parentSessionId: projectId, title: '线程 · 想', providerId: 'deepseek', modelId: 'deepseek-v4-pro' })).id
+    const threadId = (await nextCall(record, 'session', 'create', { parentSessionId: projectId, title: '线程 · 想', settings: { model: { providerId: 'deepseek', modelId: 'deepseek-v4-pro' } } })).id
+    await nextCall(record, 'session', 'configure', { sessionId: threadId, set: { thinking: 'low' } })
     await nextCall(record, 'session', 'send', { sessionId: threadId, text: '线程问:想一想' })
     await waitFor('线程那一发到了假厂商', () => chatWith(vendor, '线程问') !== undefined, 20_000, 100)
     const threadBody = chatWith(vendor, '线程问')
-    check(JSON.stringify(thinkingFieldsOf(threadBody?.body)) === JSON.stringify({ thinking: { type: 'enabled' }, reasoning_effort: 'low' }), '线程跟着同一张表:reasoning_effort low', JSON.stringify(thinkingFieldsOf(threadBody?.body)))
+    check(JSON.stringify(thinkingFieldsOf(threadBody?.body)) === JSON.stringify({ thinking: { type: 'enabled' }, reasoning_effort: 'low' }), '线程自己设的档:reasoning_effort low', JSON.stringify(thinkingFieldsOf(threadBody?.body)))
     await closeSettings(page)
     await ensureOverview(page, `session-row-${projectId}`)
     await clickTestId(page, `session-row-${projectId}`)
@@ -482,9 +484,9 @@ async function main() {
 
     process.stdout.write('\n[8/10] ⑥ 思考 → 调工具 → 再请求:假厂商照真接口查 reasoning_content;工具结果回来后那一发把这一轮的思考带回去,一轮跑通\n')
     writeFileSync(path.join(workdir, TOOL_FILE), 'const gate = 1\n')
-    const toolChat = (await nextCall(record, 'session', 'create', { providerId: 'deepseek', modelId: 'deepseek-v4-pro', title: '想完调工具', workdir })).id
+    const toolChat = (await nextCall(record, 'session', 'create', { settings: { model: { providerId: 'deepseek', modelId: 'deepseek-v4-pro' } }, title: '想完调工具', workdir })).id
     await nextCall(record, 'settings', 'patch', { id: 'tool-review', patch: { enabled: false } })
-    await nextCall(record, 'session', 'setYolo', { sessionId: toolChat, yolo: true })
+    await nextCall(record, 'session', 'configure', { sessionId: toolChat, set: { yolo: true } })
     await nextCall(record, 'session', 'send', { sessionId: toolChat, text: `${TOOL_MARKER}:读一下 ${TOOL_FILE}` })
     const runEnd = await waitFor('这一轮收场', async () => (await nextCall(record, 'session', 'ledger', { sessionId: toolChat })).records.find((one) => one.type === 'run/end'), 30_000, 100)
     const toolRound = vendor.seen.filter((one) => one.method === 'POST' && one.path === '/ds/v1/chat/completions' && lastUserText(one.body).includes(TOOL_MARKER))
@@ -525,7 +527,7 @@ async function main() {
     await pickOption(page, msg('composer.thinkHigh'))
     await waitFor('后端记成 high', async () => (await nextCall(record, 'models', 'list', { providerId: endpointId })).models.find((one) => one.id === 'gate-hybrid-1')?.thinking.configured === 'high', 10_000)
     await shot(page, '09-endpoint-model-thinking')
-    const endpointChat = (await nextCall(record, 'session', 'create', { providerId: endpointId, modelId: 'gate-hybrid-1' })).id
+    const endpointChat = (await nextCall(record, 'session', 'create', { settings: { model: { providerId: endpointId, modelId: 'gate-hybrid-1' } } })).id
     await nextCall(record, 'session', 'send', { sessionId: endpointChat, text: '端点问:想一想' })
     const endpointBody = await waitFor('端点那一发到了假厂商', () => chatWith(vendor, '端点问'), 20_000, 50)
     check(endpointBody.path === '/custom/v1/chat/completions' && endpointBody.body?.enable_thinking === true && endpointBody.body?.reasoning_effort === undefined && endpointBody.body?.thinking === undefined, '端点按千问式发:enable_thinking true,别的写法的字段一个都没带', JSON.stringify(thinkingFieldsOf(endpointBody.body)))
@@ -538,7 +540,7 @@ async function main() {
     const stray = vendor.seen.filter((one) => !allowed.has(one.path))
     check(stray.length === 0, '假厂商只收到这几样请求', JSON.stringify(stray.map((one) => one.path)))
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
-    process.stdout.write(`\n[gate:next-thinking] ok —— ${results.length} 条断言:每型的思考档(资料表 / models.dev / 家族规则三种来处)、选档后请求体带对的参数、思考边出边显示 / 想完收起 / 点开全文 / 重开还在、改档下一轮生效、线程同表同显示、思考 → 调工具 → 再请求带回 reasoning_content 一轮跑通、自定义端点选了写法就有档并按写法发\n`)
+    process.stdout.write(`\n[gate:next-thinking] ok —— ${results.length} 条断言:每型的思考档(资料表 / models.dev / 家族规则三种来处)、选档后请求体带对的参数、思考边出边显示 / 想完收起 / 点开全文 / 重开还在、改档下一轮生效、线程自己的档照发、照样显示、思考 → 调工具 → 再请求带回 reasoning_content 一轮跑通、自定义端点选了写法就有档并按写法发\n`)
   } finally {
     await run.closeAll()
     await vendor.close()

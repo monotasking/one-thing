@@ -30,7 +30,7 @@ async function writeFile(w: World, name: string, content: Buffer | string): Prom
   return file
 }
 
-const SEES_ATTACHMENTS = { providerId: 'fake', modelId: 'fake-counted' } as const
+const SEES_ATTACHMENTS = { settings: { model: { providerId: 'fake', modelId: 'fake-counted' } } } as const
 const textBody = (name: string, mime: string, content: string): string => `<attachment name="${name}" mime="${mime}">\n${content}\n</attachment>\n`
 
 describe('附件:send 收引用', () => {

@@ -30,10 +30,10 @@ function fakeClients() {
     session: async () =>
       ({
         commands: {
-          setWorkdir: async (input: { workdir: string }) => {
+          configure: async (input: { set: { workdir: string } }) => {
             workdirs.push(input)
             if (workdirError) throw workdirError
-            return { workdir: input.workdir }
+            return { settingRows: [] }
           },
         },
       }) as never,
@@ -134,10 +134,10 @@ describe('commands-next:/compact', () => {
 })
 
 describe('commands-next:/cd', () => {
-  it('打 session.setWorkdir,成了说换到了哪;没成按错误码说人话', async () => {
+  it('打 session.configure,成了说换到了哪;没成按错误码说人话', async () => {
     const h = fakeClients()
     expect(await h.backend.changeWorkdir('s1', '/w/x')).toEqual({ kind: 'done', message: t('command.cdDone', { path: '/w/x' }) })
-    expect(h.workdirs).toEqual([{ sessionId: 's1', workdir: '/w/x' }])
+    expect(h.workdirs).toEqual([{ sessionId: 's1', set: { workdir: '/w/x' } }])
     h.failWorkdir({ code: 'WORKDIR_NOT_ABSOLUTE', message: '…' })
     expect(await h.backend.changeWorkdir('s1', 'x')).toEqual({ kind: 'failed', error: t('command.nextCdNotAbsolute') })
     expect(workdirFailureText({ code: 'CHAT_WITH_WORKDIR' })).toBe(t('command.nextCdChat'))

@@ -1,3 +1,4 @@
+import { ownWorkdir } from '@onething/contract/session-fold'
 import { gitContract } from '@onething/contract/git'
 import { defineExtension, type ExtensionApi, type ExtensionDefinition } from '@onething/backend-next/extension'
 import { locateGit, systemGitIO, type GitLocation } from './git-locate.js'
@@ -24,7 +25,7 @@ export function createGitExtension(options: GitExtensionOptions = {}): Extension
       const sensitive = async (): Promise<SensitiveCheck> => { const areas = await api.permissions.sensitiveAreas(); return (realPath) => areas.covers(realPath) }
       const statuses = new GitStatuses(tool, () => api.clock.now(), sensitive, (sessionId, status) => api.signals.emit('git.changed', { sessionId, root: status.root }))
       api.stages.observe('settle', async (_settle, ctx) => {
-        const { workdir } = (await api.sessions.get(ctx.sessionId)).meta
+        const workdir = ownWorkdir((await api.sessions.get(ctx.sessionId)).meta)
         if (workdir === null) return
         statuses.refresh(ctx.sessionId, workdir).catch((err: unknown) => { api.log.debug('git status refresh skipped', { sessionId: ctx.sessionId, err }) })
       })

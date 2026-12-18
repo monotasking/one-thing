@@ -1,5 +1,5 @@
 import type { ThinkingRung } from '../providers/store'
-import type { CatalogModel, ModelSelection, ProviderOption, ProviderPrefs } from './models-view'
+import type { CatalogModel, ModelSelection, ProviderOption, ProviderPrefs, SessionThinking } from './models-view'
 
 export interface ModelsBackend {
   start: () => Promise<void>
@@ -9,7 +9,7 @@ export interface ModelsBackend {
   setSessionModel: (sessionId: string, provider: string, model: string) => Promise<void>
   confirmSessionModel: (sessionId: string) => Promise<void>
   rememberDefault: (provider: string, model: string) => Promise<void>
-  setThinking: (selection: ModelSelection, rung: ThinkingRung) => Promise<void>
+  setThinking: (selection: ModelSelection, rung: ThinkingRung, sessionId: string) => Promise<void>
   reset: () => void
   readonly reads: ModelsReads
 }
@@ -17,6 +17,7 @@ export interface ModelsBackend {
 export interface SessionModelFact {
   provider: string | null
   model: string | null
+  thinking?: SessionThinking | null
 }
 
 export interface ModelsReads {
@@ -25,5 +26,5 @@ export interface ModelsReads {
   useProviderOptions: (spaceId?: string) => readonly ProviderOption[]
   useProviderPrefs: (spaceId?: string) => ProviderPrefs
   useCatalogRecord: (providerIds: readonly string[], spaceId?: string) => Readonly<Record<string, CatalogModel[]>>
-  useThinkingSaving: (selection: ModelSelection | null) => boolean
+  useThinkingSaving: (selection: ModelSelection | null, sessionId: string) => boolean
 }

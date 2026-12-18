@@ -87,7 +87,7 @@ describe('judgeRecord · 就地先落一格(S4-b 笔 5)', () => {
     const { t, now } = target([summary('a')])
     judgeRecord(t, 'a', { seq: 2, time: 800, type: 'session/renamed', data: { title: '改过', by: 'user' } } as SealedSessionRecord)
     judgeRecord(t, 'a', { seq: 3, time: 801, type: 'session/pinned', data: { pinned: true } } as SealedSessionRecord)
-    judgeRecord(t, 'a', { seq: 4, time: 802, type: 'session/workdir-changed', data: { workdir: '/v/' } } as SealedSessionRecord)
+    judgeRecord(t, 'a', { seq: 4, time: 802, type: 'session/configured', data: { set: { workdir: '/v/' }, by: 'user' } } as SealedSessionRecord)
     expect(now()[0]).toMatchObject({ title: '改过', isPinned: true, projectId: '/v' })
     const before = now()
     judgeRecord(t, 'a', rec('session/renamed'))
@@ -145,19 +145,19 @@ describe('NextSessionsBackend.create —— 新会话用这个工作区挑过的
     useNewSessionModels.setState({ bySpace: {} })
   })
 
-  it('挑过:带上 providerId / modelId;别的工作区挑的不带', async () => {
+  it('挑过:带上 settings.model;别的工作区挑的不带', async () => {
     useNewSessionModels.getState().remember('work', { providerId: 'openai', modelId: 'gpt-5.5' })
     const create = vi.fn(async () => ({ id: 'n1' }))
     await backendWith(create).create({ spaceId: 'work', projectId: null })
-    expect(create).toHaveBeenCalledWith({ spaceId: 'work', providerId: 'openai', modelId: 'gpt-5.5' })
+    expect(create).toHaveBeenCalledWith({ spaceId: 'work', settings: { model: { providerId: 'openai', modelId: 'gpt-5.5' } } })
     await backendWith(create).create({ spaceId: 'default', projectId: null })
     expect(create).toHaveBeenLastCalledWith({ spaceId: 'default' })
   })
 
   it('后端不认那一型(MODEL_NOT_FOUND):忘掉它、不带模型再建一次', async () => {
     useNewSessionModels.getState().remember('default', { providerId: 'gone', modelId: 'x' })
-    const create = vi.fn(async (input: { providerId?: string }) => {
-      if (input.providerId) throw new ContractError('MODEL_NOT_FOUND', '没有这一型')
+    const create = vi.fn(async (input: { settings?: object }) => {
+      if (input.settings) throw new ContractError('MODEL_NOT_FOUND', '没有这一型')
       return { id: 'n2' }
     })
     expect(await backendWith(create).create({ spaceId: 'default', projectId: null })).toEqual({ ok: true, sessionId: 'n2' })

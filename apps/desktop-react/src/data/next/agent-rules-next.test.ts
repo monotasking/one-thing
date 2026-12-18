@@ -7,7 +7,7 @@ import { NextAgentRulesBackend } from './agent-rules-next'
 
 
 const card = (name: string, extra: Partial<AgentCard> = {}): AgentCard => ({
-  name, builtin: false, file: `/store/ext/agent/truth/${name}.md`, kinds: ['chat', 'coding', 'project', 'thread', 'channel'], providerId: null, modelId: null, tools: null, unknown: [], instructions: '…', problems: [], ...extra,
+  name, builtin: false, file: `/store/ext/agent/truth/${name}.md`, kinds: ['chat', 'coding', 'project', 'thread', 'channel'], providerId: null, modelId: null, thinking: null, skills: null, tools: null, unknown: [], instructions: '…', problems: [], ...extra,
 })
 
 function fakeAgent(fail = false) {

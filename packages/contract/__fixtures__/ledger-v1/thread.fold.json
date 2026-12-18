@@ -4,10 +4,12 @@
     "kind": "coding",
     "spaceId": "default",
     "title": "查登录超时",
-    "workdir": "/repo",
-    "providerId": null,
-    "modelId": null,
-    "yolo": false,
+    "settings": {
+      "workdir": {
+        "value": "/repo",
+        "by": "user"
+      }
+    },
     "pinned": false,
     "archived": false,
     "deleted": false,

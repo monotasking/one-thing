@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "id": "configured",
+    "kind": "coding",
+    "spaceId": "default",
+    "title": "会话设置",
+    "settings": {
+      "workdir": {
+        "value": "/v",
+        "by": "user"
+      },
+      "model": {
+        "value": {
+          "providerId": "fake",
+          "modelId": "fake-counted"
+        },
+        "by": "user"
+      },
+      "yolo": {
+        "value": false,
+        "by": "user"
+      },
+      "skills": {
+        "value": [
+          "review"
+        ],
+        "by": "user"
+      }
+    },
+    "pinned": false,
+    "archived": false,
+    "deleted": false,
+    "createdAt": 4001,
+    "updatedAt": 4005,
+    "lastUserMessageAt": null,
+    "ledgerVersion": 1
+  },
+  "branches": {
+    "main": {
+      "id": "main",
+      "parentBranchId": null,
+      "fromMessageId": null
+    }
+  },
+  "messages": [],
+  "notices": [],
+  "permissions": [],
+  "compactions": [],
+  "ext": {},
+  "lastSeq": 6
+}

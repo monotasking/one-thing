@@ -8,7 +8,7 @@ export function workflowProgram(jobs: JobRunner): TaskProgram {
   return {
     id: 'workflow',
     rows: async () => Promise.all(jobs.unfinished().map(async (jobId) => rowOf((await jobs.get(jobId)).job))),
-    describe: async (taskId) => (jobs.exists(taskId) ? { row: rowOf((await jobs.get(taskId)).job), settings: null, open: null, memory: null } : null),
+    describe: async (taskId) => (jobs.exists(taskId) ? { row: rowOf((await jobs.get(taskId)).job), settings: null, settingRows: null, open: null, memory: null } : null),
   }
 }
 

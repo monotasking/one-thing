@@ -1,0 +1,6 @@
+{"seq": 1, "time": 4000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "configured"}}
+{"seq": 2, "time": 4001, "type": "session/created", "data": {"kind": "coding", "title": "会话设置", "workdir": "/w", "providerId": "fake", "modelId": "fake-1"}}
+{"seq": 3, "time": 4002, "type": "session/configured", "data": {"set": {"yolo": true}, "by": "creation-default"}}
+{"seq": 4, "time": 4003, "type": "session/configured", "data": {"set": {"model": {"providerId": "fake", "modelId": "fake-counted"}, "thinking": "high", "skills": ["review"]}, "by": "user"}}
+{"seq": 5, "time": 4004, "type": "session/yolo-changed", "data": {"yolo": false}}
+{"seq": 6, "time": 4005, "type": "session/configured", "data": {"set": {"workdir": "/v"}, "clear": ["thinking"], "by": "user"}}

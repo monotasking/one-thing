@@ -4,10 +4,12 @@
     "kind": "coding",
     "spaceId": "default",
     "title": "按需工具",
-    "workdir": "/work/repo",
-    "providerId": null,
-    "modelId": null,
-    "yolo": false,
+    "settings": {
+      "workdir": {
+        "value": "/work/repo",
+        "by": "user"
+      }
+    },
     "pinned": false,
     "archived": false,
     "deleted": false,

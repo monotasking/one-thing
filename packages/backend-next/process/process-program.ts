@@ -14,7 +14,7 @@ export function commandProgram(background: BackgroundCommands, spaceOf: (session
     rows: async () => background.list().map(rowOf),
     describe: async (taskId) => {
       const command = background.list().find((one) => `${one.sessionId}#${one.number}` === taskId)
-      return command === undefined ? null : { row: rowOf(command), settings: null, open: null, memory: null }
+      return command === undefined ? null : { row: rowOf(command), settings: null, settingRows: null, open: null, memory: null }
     },
   }
 }

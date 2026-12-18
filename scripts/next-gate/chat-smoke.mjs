@@ -29,6 +29,8 @@ function check(name, ok, detail = '') {
 function parseLines(text) {
   return text.split('\n').filter(Boolean).map((line) => { try { return JSON.parse(line) } catch { return line } })
 }
+const useModel = (providerId, modelId) => `settings=${JSON.stringify({ model: { providerId, modelId } })}`
+
 function cliAt(storeRoot, ...args) {
   const result = spawnSync('bun', [bin, ...args, '--store', storeRoot], { encoding: 'utf8', env, timeout: 120_000 })
   return { code: result.status ?? -1, lines: parseLines(result.stdout), raw: `${result.stdout}\n${result.stderr}` }
@@ -145,13 +147,13 @@ try {
       inside.code === 0 && !typesOf(inside.lines).some((type) => type.startsWith('permission/')) && readFileSync(path.join(workdir, 'inside.txt'), 'utf8') === '里' && recordsOf(inside.lines).at(-1)?.data.outcome === 'completed',
       `code=${inside.code} types=${typesOf(inside.lines).join(' > ')}`)
     const yoloSessionId = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'title=YOLO 冒烟').lines[0]?.id
-    const yoloOn = cli('session', 'setYolo', `sessionId=${yoloSessionId}`, 'yolo=true')
+    const yoloOn = cli('session', 'configure', `sessionId=${yoloSessionId}`, 'set={"yolo":true}')
     const yoloFile = path.join(outsideDir, 'yolo.txt')
     const yoloChat = cli('chat', '--session', yoloSessionId, `!tool write ${JSON.stringify({ path: yoloFile, content: 'yolo' })}`)
     const waived = recordsOf(yoloChat.lines).find((r) => r.type === 'permission/waived')
     const yoloLedger = cli('session', 'ledger', `sessionId=${yoloSessionId}`).lines[0]?.records ?? []
-    check('① CLI session setYolo 打开 YOLO:答 { yolo: true }、账本记 session/yolo-changed;之后写工作目录以外不出卡、记 permission/waived by yolo、文件写出',
-      yoloOn.code === 0 && JSON.stringify(yoloOn.lines[0]) === '{"yolo":true}' && yoloLedger.some((r) => r.type === 'session/yolo-changed' && r.data.yolo === true)
+    check('① CLI session configure 打开 YOLO:答的设置行里 yolo 来自这个会话、账本记 session/configured;之后写工作目录以外不出卡、记 permission/waived by yolo、文件写出',
+      yoloOn.code === 0 && yoloOn.lines[0]?.settingRows?.some((row) => row.key === 'yolo' && row.value === true && row.source.kind === 'own') && yoloLedger.some((r) => r.type === 'session/configured' && r.data.set?.yolo === true)
         && yoloChat.code === 0 && !typesOf(yoloChat.lines).includes('permission/asked') && waived?.data.by === 'yolo' && readFileSync(yoloFile, 'utf8') === 'yolo',
       `${yoloOn.raw}\ncode=${yoloChat.code} types=${typesOf(yoloChat.lines).join(' > ')}`)
     const bashTool = (command) => `!tool bash ${JSON.stringify({ command })}`
@@ -203,11 +205,11 @@ try {
     check('① 回显说明第二次请求带着工具结果', chunksOf(chat.lines).startsWith('echo(1):'), chunksOf(chat.lines))
 
     const codingCard = cli('session', 'get', `sessionId=${sessionId}`).lines[0]
-    check('⑤ 带 --workdir 建的会话 kind=coding', codingCard?.meta?.kind === 'coding' && codingCard?.meta?.workdir === workdir, JSON.stringify(codingCard?.meta))
+    check('⑤ 带 --workdir 建的会话 kind=coding', codingCard?.meta?.kind === 'coding' && codingCard?.meta?.settings?.workdir?.value === workdir, JSON.stringify(codingCard?.meta))
     const plain = cli('chat', '--title', '聊天', '你好')
     const plainId = plain.lines.find((l) => l?.kind === 'session')?.sessionId
     const plainCard = cli('session', 'get', `sessionId=${plainId}`).lines[0]
-    check('⑤ 不带 --workdir 建的会话 kind=chat、workdir 空、一轮 completed', plain.code === 0 && plainCard?.meta?.kind === 'chat' && plainCard?.meta?.workdir === null && recordsOf(plain.lines).at(-1)?.data.outcome === 'completed', `code=${plain.code} meta=${JSON.stringify(plainCard?.meta)}`)
+    check('⑤ 不带 --workdir 建的会话 kind=chat、workdir 空、一轮 completed', plain.code === 0 && plainCard?.meta?.kind === 'chat' && plainCard?.meta?.settings?.workdir === undefined && recordsOf(plain.lines).at(-1)?.data.outcome === 'completed', `code=${plain.code} meta=${JSON.stringify(plainCard?.meta)}`)
     const plainRecipe = (cli('session', 'ledger', `sessionId=${plainId}`).lines[0]?.records ?? []).find((r) => r.type === 'request/recipe')
     const plainTools = (plainRecipe?.data.budget.segments ?? []).filter((s) => s.group === 'tools').map((s) => s.name)
     check('⑤ chat 会话那一轮的工具段为空(agent 扩展的内置 chat 缺省 agent 不挑工具)', JSON.stringify(plainTools) === JSON.stringify([]), JSON.stringify(plainTools))
@@ -221,7 +223,7 @@ try {
     const switchedCard = cli('session', 'get', `sessionId=${switchedId}`).lines[0]
     const switchedUser = recordsOf(switched.lines).find((r) => r.type === 'message/user')
     check('⑤ --coding 后面直接跟正文:正文不被吃掉、建的是 coding 会话、相对的 --workdir 解析成绝对路径、一轮 completed',
-      switched.code === 0 && switchedCard?.meta?.kind === 'coding' && switchedCard?.meta?.workdir === workdir && switchedUser?.data.content === '修一下登录' && recordsOf(switched.lines).at(-1)?.data.outcome === 'completed',
+      switched.code === 0 && switchedCard?.meta?.kind === 'coding' && switchedCard?.meta?.settings?.workdir?.value === workdir && switchedUser?.data.content === '修一下登录' && recordsOf(switched.lines).at(-1)?.data.outcome === 'completed',
       `code=${switched.code} meta=${JSON.stringify(switchedCard?.meta)}\n${switched.raw.slice(-400)}`)
     const managedId = cli('session', 'create', 'title=管理冒烟').lines[0]?.id
     const managed = [
@@ -370,7 +372,7 @@ try {
       const pngFile = path.join(attachDir, 'shot.png')
       writeFileSync(txtFile, '附件里的一行字\n')
       writeFileSync(pngFile, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'))
-      const seesImages = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, 'providerId=fake', 'modelId=fake-counted').lines[0]?.id
+      const seesImages = cli('session', 'create', 'kind=coding', `workdir=${workdir}`, useModel('fake', 'fake-counted')).lines[0]?.id
       const attached = cli('chat', '--session', seesImages, '--attach', txtFile, '--attach', pngFile, '看附件')
       const attachedUser = recordsOf(attached.lines).find((r) => r.type === 'message/user')
       const mimes = (attachedUser?.data.attachments ?? []).map((a) => a.mime)
@@ -847,7 +849,7 @@ try {
           ]),
         `${compatConfigured.raw}\n${compatCards.raw}\n${JSON.stringify(compatModels)}`)
       const compatKey = cli('credentials', 'add', 'providerId=local-fake', 'secret=sk-local-pool')
-      const compatSessionId = cli('session', 'create', 'title=兼容端点冒烟', 'providerId=local-fake', 'modelId=m1').lines[0]?.id
+      const compatSessionId = cli('session', 'create', 'title=兼容端点冒烟', useModel('local-fake', 'm1')).lines[0]?.id
       const compatChat = cli('chat', '--session', compatSessionId, '你好')
       const compatSeen = compatRequests()
       check('⑬ credentials add providerId=local-fake 后在 local-fake/m1 的会话里聊一句:回复上屏、run/end completed;假端点收到的每次请求都是 Bearer <池子钥匙>(不是环境变量那把)、model m1',
@@ -860,9 +862,9 @@ try {
       const spaceEndpointSet = ['smoke-chat', 'smoke-bare'].map((spaceId) => cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [compatEndpoint(compatUrl)] }, spaceId })))
       const spaceChatKey = cli('credentials', 'add', 'providerId=local-fake', 'secret=sk-space-chat', '--space', 'smoke-chat')
       const requestsBeforeSpaces = compatRequests().length
-      const spaceChatSessionId = cli('session', 'create', 'title=空间里聊', 'providerId=local-fake', 'modelId=m1', '--space', 'smoke-chat').lines[0]?.id
+      const spaceChatSessionId = cli('session', 'create', 'title=空间里聊', useModel('local-fake', 'm1'), '--space', 'smoke-chat').lines[0]?.id
       const spaceChat = cli('chat', '--session', spaceChatSessionId, '你好')
-      const bareSessionId = cli('session', 'create', 'title=没钥匙', 'providerId=local-fake', 'modelId=m1', '--space', 'smoke-bare').lines[0]?.id
+      const bareSessionId = cli('session', 'create', 'title=没钥匙', useModel('local-fake', 'm1'), '--space', 'smoke-bare').lines[0]?.id
       const bareChat = cli('chat', '--session', bareSessionId, '你好')
       const bareError = recordsOf(bareChat.lines).find((record) => record.type === 'request/error')?.data.error
       const spaceRequests = compatRequests().slice(requestsBeforeSpaces)
@@ -875,7 +877,7 @@ try {
         `${spaceChat.raw.slice(-400)}\n${bareChat.raw.slice(-400)}\n${JSON.stringify(spaceRequests)}`)
       const thinkingSet = cli('models', 'setThinking', 'providerId=local-fake', 'modelId=m2', 'level=high')
       const thinkingUndeclared = cli('models', 'setThinking', 'providerId=local-fake', 'modelId=m2', 'level=off')
-      const thinkingSessionId = cli('session', 'create', 'title=思考档位冒烟', 'providerId=local-fake', 'modelId=m2').lines[0]?.id
+      const thinkingSessionId = cli('session', 'create', 'title=思考档位冒烟', useModel('local-fake', 'm2')).lines[0]?.id
       const thinkingChat = cli('chat', '--session', thinkingSessionId, '想一想')
       const thinkingSeen = compatRequests().filter((request) => request.model === 'm2')
       check('⑬ models setThinking local-fake/m2 level=high:退 0、答的模型卡 configured high;level=off(m2 没声明)退 1、THINKING_LEVEL_NOT_DECLARED;在 m2 的会话里聊一句,假端点收到的 m2 请求里恰好一次 reasoning_effort high(这一轮;扩展的辅助请求如起标题不带档),m1 那几次都没有',
@@ -903,11 +905,11 @@ try {
       const compatRemoved = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [] } }))
       const compatGoneCards = cli('openaiCompatible', 'endpoints').lines[0]
       const compatGoneModels = cli('models', 'list', 'providerId=local-fake').lines[0]
-      const orphanCreated = cli('session', 'create', 'title=端点删了', 'providerId=local-fake', 'modelId=m1')
-      const orphanChat = cli('chat', '--session', orphanCreated.lines[0]?.id, '还在吗')
+      const orphanCreated = cli('session', 'create', 'title=端点删了', useModel('local-fake', 'm1'))
+      const orphanChat = cli('chat', '--session', compatSessionId, '还在吗')
       const orphanEnd = recordsOf(orphanChat.lines).at(-1)
-      check('⑬ 删掉这个端点:endpoints 空、models list 没有 local-fake;session create 照建(契约里没有 PROVIDER_NOT_FOUND,建会话不校验服务商),在它上面聊一句 run/end failed、error UnknownProviderError',
-        compatRemoved.code === 0 && JSON.stringify(compatGoneCards?.endpoints) === '[]' && JSON.stringify(compatGoneModels?.providers) === '[]' && orphanCreated.code === 0 && orphanEnd?.type === 'run/end' && orphanEnd.data.outcome === 'failed' && orphanEnd.data.error?.name === 'UnknownProviderError',
+      check('⑬ 删掉这个端点:endpoints 空、models list 没有 local-fake;拿它的模型建会话被拒 MODEL_NOT_FOUND;原来用它的会话再聊一句 run/end failed、error UnknownProviderError',
+        compatRemoved.code === 0 && JSON.stringify(compatGoneCards?.endpoints) === '[]' && JSON.stringify(compatGoneModels?.providers) === '[]' && orphanCreated.code === 1 && orphanCreated.lines[0]?.error?.code === 'MODEL_NOT_FOUND' && orphanEnd?.type === 'run/end' && orphanEnd.data.outcome === 'failed' && orphanEnd.data.error?.name === 'UnknownProviderError',
         `${JSON.stringify(compatGoneModels)}\n${orphanCreated.raw}\n${orphanChat.raw.slice(-600)}`)
     } finally {
       compatServer.kill('SIGKILL')
@@ -1008,7 +1010,7 @@ try {
         listedAfterLogin.code === 0 && oauthOnly(listedAfterLogin).length === 1 && oauthCard?.kind === 'oauth' && oauthCard.account === 'smoke@example.test' && oauthCard.needsLogin === false && typeof oauthCard.expiresAt === 'number' && !tokenLike.test(listedAfterLogin.raw),
         listedAfterLogin.raw)
       const beforeChat = oauthLog().length
-      const oauthSessionId = cli('session', 'create', 'title=OAuth 冒烟', 'providerId=fake-oauth', 'modelId=fake-oauth-m1').lines[0]?.id
+      const oauthSessionId = cli('session', 'create', 'title=OAuth 冒烟', useModel('fake-oauth', 'fake-oauth-m1')).lines[0]?.id
       const oauthChat = cli('chat', '--session', oauthSessionId, '你好')
       const chatTraffic = oauthLog().slice(beforeChat)
       const refreshedTo = chatTraffic.find((entry) => entry.kind === 'issued' && entry.grant === 'refresh_token')?.accessToken
@@ -1095,7 +1097,7 @@ try {
       cli('backend', 'stop')
       const proxiedStart = cli('backend', 'start')
       const planProviders = cli('login')
-      const chatgptSessionId = cli('session', 'create', 'title=ChatGPT 订阅冒烟', 'providerId=chatgpt', 'modelId=gpt-6.1-sol').lines[0]?.id
+      const chatgptSessionId = cli('session', 'create', 'title=ChatGPT 订阅冒烟', useModel('chatgpt', 'gpt-6.1-sol')).lines[0]?.id
       const chatStartedAt = Date.now()
       const planChat = cli('chat', '--session', chatgptSessionId, '你好')
       const planChatMs = Date.now() - chatStartedAt
@@ -1110,7 +1112,7 @@ try {
         `${planProviders.raw}\n${JSON.stringify(planError)}\nconnects=${JSON.stringify(outbound)} chatMs=${planChatMs}\n${planChat.raw.slice(-600)}`)
       const controlEndpoint = { id: 'local-fake', name: '代理对照端点', baseUrl: 'https://proxy-control.invalid/v1', apiKeyEnv: 'ONETHING_NEXT_SMOKE_COMPATIBLE_KEY', thinkingWire: 'none', models: [{ id: 'm1', contextWindow: 8_000, maxOutputTokens: 1_000 }] }
       const controlConfigured = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [controlEndpoint] } }))
-      const controlSessionId = cli('session', 'create', 'title=代理对照', 'providerId=local-fake', 'modelId=m1').lines[0]?.id
+      const controlSessionId = cli('session', 'create', 'title=代理对照', useModel('local-fake', 'm1')).lines[0]?.id
       const controlChat = cli('chat', '--session', controlSessionId, '你好')
       const controlConnects = connects()
       const controlRemoved = cli('settings', 'patch', '--input', JSON.stringify({ id: 'openai-compatible', patch: { endpoints: [] } }))

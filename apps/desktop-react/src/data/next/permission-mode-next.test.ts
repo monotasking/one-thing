@@ -25,7 +25,7 @@ function describedAs({ yolo, parentId }: { yolo: boolean; parentId: string | nul
 function fakeSession() {
   const yolo = new Map<string, boolean>([['p', false], ['c', false]])
   const parents = new Map<string, string>([['t1', 'p'], ['t2', 'p']])
-  const calls = { describe: [] as string[], setYolo: [] as Array<{ sessionId: string; yolo: boolean }> }
+  const calls = { describe: [] as string[], configure: [] as Array<{ sessionId: string; set: { yolo: boolean } }> }
   const state = { fail: undefined as Error | undefined, hold: undefined as Promise<void> | undefined }
   const describe = (sessionId: string): TaskDescription => {
     const parent = parents.get(sessionId) ?? null
@@ -33,13 +33,13 @@ function fakeSession() {
   }
   const session = {
     commands: {
-      setYolo: async (input: { sessionId: string; yolo: boolean }) => {
-        calls.setYolo.push(input)
+      configure: async (input: { sessionId: string; set: { yolo: boolean } }) => {
+        calls.configure.push(input)
         await state.hold
         if (state.fail) throw state.fail
         if (parents.has(input.sessionId)) throw new ContractError('YOLO_FOLLOWS_PROJECT', '线程没有自己的 YOLO 开关')
-        yolo.set(input.sessionId, input.yolo)
-        return { yolo: input.yolo }
+        yolo.set(input.sessionId, input.set.yolo)
+        return { yolo: input.set.yolo }
       },
     },
   } as unknown as ContractClient<SessionContract>
@@ -114,7 +114,7 @@ describe('permissionModeOf(纯判据)', () => {
 })
 
 describe('NextPermissionMode', () => {
-  it('有会话:读环境里的 yolo;切 = 乐观先翻、发 setYolo、对账', async () => {
+  it('有会话:读环境里的 yolo;切 = 乐观先翻、发 configure、对账', async () => {
     const { server, backend } = setup()
     const { result } = renderHook(() => backend.mode.useMode('c'))
     await waitFor(() => expect(result.current).toEqual({ direct: false, followsProject: false }))
@@ -127,7 +127,7 @@ describe('NextPermissionMode', () => {
     await act(async () => {
       await running
     })
-    expect(server.calls.setYolo).toEqual([{ sessionId: 'c', yolo: true }])
+    expect(server.calls.configure).toEqual([{ sessionId: 'c', set: { yolo: true } }])
     await waitFor(() => expect(server.calls.describe.filter((id) => id === 'c').length).toBeGreaterThanOrEqual(2))
     expect(result.current?.direct).toBe(true)
   })
@@ -169,12 +169,12 @@ describe('NextPermissionMode', () => {
     expect(useNotifyStore.getState().items.at(-1)?.body).toMatch(/跟着项目|Follows the project/)
   })
 
-  it('别处切了(另一扇窗、CLI):账本里那条 session/yolo-changed 让项目与它的线程重读', async () => {
+  it('别处切了(另一扇窗、CLI):账本里那条 session/configured 让项目与它的线程重读', async () => {
     const { server, feed, backend } = setup()
     const thread = renderHook(() => backend.mode.useMode('t1'))
     await waitFor(() => expect(thread.result.current?.direct).toBe(false))
     server.yolo.set('p', true)
-    act(() => feed.record('p', 'session/yolo-changed', { yolo: true }))
+    act(() => feed.record('p', 'session/configured', { set: { yolo: true }, by: 'user' }))
     await waitFor(() => expect(thread.result.current?.direct).toBe(true))
   })
 
@@ -186,7 +186,7 @@ describe('NextPermissionMode', () => {
       await backend.mode.set.run({ sessionId: '', direct: false })
     })
     expect(result.current?.direct).toBe(false)
-    expect(server.calls.setYolo).toEqual([])
+    expect(server.calls.configure).toEqual([])
     expect(useDraftPermissionMode.getState().direct).toBe(false)
 
     act(() => useDraftPermissionMode.setState({ direct: null }))
@@ -215,14 +215,14 @@ describe('settleNewSessionPermission(建会话那一下)', () => {
     const { server, tasks } = setup()
     useDraftPermissionMode.setState({ direct: true })
     await settleNewSessionPermission('c', { session: async () => server.session, tasks: () => tasks })
-    expect(server.calls.setYolo).toEqual([{ sessionId: 'c', yolo: true }])
+    expect(server.calls.configure).toEqual([{ sessionId: 'c', set: { yolo: true } }])
     expect(tasks.query.get('c').get().data?.settings?.yolo).toBe(true)
   })
 
-  it('没切过:不发 setYolo(后端照设置的缺省建),设置照样先问好;兑现不成只说一句、不抛', async () => {
+  it('没切过:不发 configure(后端照设置的缺省建),设置照样先问好;兑现不成只说一句、不抛', async () => {
     const { server, tasks } = setup()
     await settleNewSessionPermission('c', { session: async () => server.session, tasks: () => tasks })
-    expect(server.calls.setYolo).toEqual([])
+    expect(server.calls.configure).toEqual([])
     expect(tasks.query.get('c').get().data).toBeDefined()
 
     useDraftPermissionMode.setState({ direct: true })

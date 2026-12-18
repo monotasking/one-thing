@@ -1,3 +1,4 @@
+import { THINKING_LEVELS, type ThinkingLevel } from '@onething/contract/stages'
 import { agentKindSchema, type AgentCard, type AgentKind } from '@onething/contract/agent'
 
 export interface AgentDefinition {
@@ -6,6 +7,8 @@ export interface AgentDefinition {
   readonly kinds: readonly AgentKind[]
   readonly providerId: string | null
   readonly modelId: string | null
+  readonly thinking: ThinkingLevel | null
+  readonly skills: readonly string[] | null
   readonly tools: readonly string[] | null
   readonly instructions: string
   readonly problems: readonly string[]
@@ -30,15 +33,19 @@ export function parseAgentFile(file: string, text: string): AgentDefinition {
   }
   const tools = header.get('tools')
   const kind = kindsOf(header.get('kind'))
+  const skills = header.get('skills')
+  const thinking = thinkingOf(header.get('thinking'))
   return {
     name: header.get('name') || fallbackName,
     file,
     kinds: kind.kinds,
     providerId: header.get('provider') || null,
     modelId: header.get('model') || null,
+    thinking: thinking.level,
+    skills: skills === undefined ? null : listOf(skills),
     tools: tools === undefined ? null : listOf(tools),
     instructions: body.trim(),
-    problems: kind.problems,
+    problems: [...kind.problems, ...thinking.problems],
   }
 }
 
@@ -55,6 +62,8 @@ export function cardOf(definition: AgentDefinition, unknown: readonly string[]):
     kinds: [...definition.kinds],
     providerId: definition.providerId,
     modelId: definition.modelId,
+    thinking: definition.thinking,
+    skills: definition.skills === null ? null : [...definition.skills],
     tools: definition.tools === null ? null : [...definition.tools],
     unknown: [...unknown],
     instructions: definition.instructions,
@@ -69,6 +78,13 @@ function kindsOf(line: string | undefined): { kinds: readonly AgentKind[]; probl
     kinds: AGENT_KINDS.filter((kind) => written.includes(kind)),
     problems: written.filter((word) => !agentKindSchema.safeParse(word).success).map((word) => `kind 不认识:${word}`),
   }
+}
+
+function thinkingOf(line: string | undefined): { level: ThinkingLevel | null; problems: readonly string[] } {
+  const written = line?.toLowerCase() ?? ''
+  if (written === '') return { level: null, problems: [] }
+  const level = THINKING_LEVELS.find((candidate) => candidate === written) ?? null
+  return { level, problems: level === null ? [`thinking 不认识:${written}(只有 ${THINKING_LEVELS.join('、')})`] : [] }
 }
 
 function listOf(line: string): string[] {

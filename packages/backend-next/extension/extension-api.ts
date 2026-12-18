@@ -31,6 +31,7 @@ import type { FileAccess } from './extension-files.js'
 import type { ExtensionTexts } from './extension-texts.js'
 import type { ExtensionExports, ObserveFn, TransformFn } from './extension-host.js'
 import type { OneShotInput, OneShotResult } from './extension-oneshot.js'
+import type { SessionSetting } from './extension-setting.js'
 import type { ProviderHooks, ProviderOptions, ProviderWatcher } from './extension-provider-hooks.js'
 import { KeyFailoverProvider, type KeyAttempt, type KeyFailoverSource } from './extension-key-failover.js'
 import type { SpaceSubscription, SpaceVisit } from './extension-spaces.js'
@@ -204,6 +205,7 @@ export interface ExtensionNotice {
 
 export interface SessionFacts {
   invalidate(sessionId?: string): void
+  registerSetting<Value>(setting: SessionSetting<Value>): () => void
   fold(sessionId: string): Promise<FoldedSession>
   messagesOnBranch(sessionId: string, branchId: string): Promise<readonly FoldedMessage[]>
   task(sessionId: string): Promise<SessionTask>
@@ -281,6 +283,7 @@ export interface SessionCompaction {
 export interface ExtensionSessionsApi<T extends ExtensionTier = 'builtin'> {
   get(sessionId: string): Promise<FoldedSession>
   invalidate(sessionId?: string): void
+  registerSetting<Value>(setting: SessionSetting<Value>): () => void
   messagesOnBranch(sessionId: string, branchId?: string): Promise<readonly FoldedMessage[]>
   task(sessionId: string): Promise<SessionTask>
   history<S extends OpenToView<T, string>>(sessionId: S, branchId?: string): Promise<SessionHistory>
@@ -679,6 +682,11 @@ export function createExtensionApi(wiring: ExtensionApiWiring): ExtensionApi {
       messagesOnBranch: (sessionId, branchId) => wiring.collections().sessions.messagesOnBranch(sessionId, branchId ?? ROOT_BRANCH_ID),
       task: (sessionId) => wiring.collections().sessions.task(sessionId),
       invalidate: (sessionId) => { wiring.collections().sessions.invalidate(sessionId) },
+      registerSetting: (setting) => {
+        const off = wiring.collections().sessions.registerSetting(setting)
+        wiring.onDispose(off)
+        return off
+      },
       history: async (sessionId, branchId) => {
         requireStageOpen(wiring, 'view')
         return wiring.collections().sessions.history(sessionId, branchId ?? ROOT_BRANCH_ID)

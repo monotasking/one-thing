@@ -4,10 +4,12 @@
     "kind": "coding",
     "spaceId": "default",
     "title": "置顶后",
-    "workdir": "/w",
-    "providerId": null,
-    "modelId": null,
-    "yolo": false,
+    "settings": {
+      "workdir": {
+        "value": "/w",
+        "by": "user"
+      }
+    },
     "pinned": true,
     "archived": true,
     "deleted": false,

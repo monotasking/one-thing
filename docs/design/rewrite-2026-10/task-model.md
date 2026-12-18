@@ -1,6 +1,6 @@
 # 从 Linux 学三件事:进程、文件、门(12-13)
 
-状态:**草案第五版**。第 1 期(大结果存文件,§4.2)、第 2 期(把话送进会话只有一段代码,§4.3)、第 3 期(会话环境并进进程、进程表只读)已做;其余没动代码。只管新后端(`packages/backend-next`、`packages/contract`)和用到它的桌面端。
+状态:**草案第五版**。第 1 期(大结果存文件,§4.2)、第 2 期(把话送进会话只有一段代码,§4.3)、第 3 期(会话环境并进进程、进程表只读)、第 4 期(设置)已做;其余没动代码。只管新后端(`packages/backend-next`、`packages/contract`)和用到它的桌面端。
 
 第五版和第四版的不同:
 
@@ -131,37 +131,55 @@ export interface TaskProgram {
 
 ### 2.4 设置:自己填的,和算出来的
 
-账本里**只存会话自己填的那几格**,用的时候再从上往下找,先找到的算数:
+会话身上有一排格子。账本里**只存会话自己填的那几格**,没填的用的时候现找,先找到的算数:
 
 ```text
-会话自己填的 → 父进程的(只有权限、工作目录) → agent 预设 → 空间的缺省
+会话自己填的 → 项目的(只有权限、工作目录) → agent 带的 → 缺省
 ```
 
-**格子由能力自己登记**,核心不写死有哪几格。`agent`、`skills` 都是扩展,各自登记自己那一格:
+| 格子 | `key` | 谁登记 | 什么时候生效 |
+| --- | --- | --- | --- |
+| 模型 | `model` | 核心 | 下一轮 |
+| 思考等级 | `thinking` | 核心 | 下一轮 |
+| 权限(YOLO) | `yolo` | 核心 | 当场 |
+| 工作目录 | `workdir` | 核心 | 没有轮在跑时才能换 |
+| 工具 | `tools` | 核心 | 下一轮 |
+| agent | `agent` | agent 扩展 | 下一轮 |
+| 指令(只换 agent 那一段) | `system` | agent 扩展 | 下一轮 |
+| 列哪几只 skill 给模型看 | `skills` | skills 扩展 | 下一轮 |
+
+**格子由能力自己登记**,核心不写死有哪几格,也不认识 `agent`、`skills`、`system`。扩展经 `api.sessions.registerSetting` 加一格:
 
 ```ts
-export interface TaskSetting<Value> {
+export interface SessionSetting<Value = unknown> {
   readonly key: string
   readonly label: string
-  readonly fromParent: boolean
-  readonly dependsOnKind: boolean
-  check(value: unknown, task: TaskIdentity): Value
+  readonly required?: true
+  check(value: unknown, place: SettingPlace): Value | Promise<Value>
   summary(value: Value): string
 }
 ```
 
+`check` 收进来的值不合法就抛,合法就答归一过的值;`place` 带会话的身份、工作目录和(知道的话)改完之后的模型。`required` 是不能清掉的格子,今天只有工作目录。
+
+**命令只有一条** `session configure { sessionId, set, clear }`,取代 `setModel`、`setYolo`、`setWorkdir`。`session create` 用同样形状的 `settings` 带设置,取代 `providerId`、`modelId` 两个参数。
+
 规矩:
 
-1. **一次改几格,要么全成,要么全不改。** 有一格不合法就整条拒,并说是哪一格。
-2. **会话自己填的先定,再算别的。** 工具面、skill 清单、system prompt 都从定下来的设置算。今天会话选的模型是最后才盖上去的,所以「要不要带 OCR 工具」会按 agent 的模型判断,而不是真正在用的那个。
-3. **每个值都说得出从哪来。** 新建会话时的缺省 YOLO 今天是抄进会话里的,看上去像用户自己开的;以后不抄,现算。
-4. **什么时候生效**:权限当场生效,和今天的 YOLO 一样;工作目录要等没有轮在跑时才能换,和今天一样;其余下一轮生效。
-5. **agent 就是一份起了名字的设置**,agent 文件和会话设置用同一个形状。「按会话种类用哪只 agent」留作空间的缺省。
-6. **`system` 只换 agent 那一段**,项目说明、skill 清单照旧拼在后面。`tools` 换的是常驻工具,按需加载的照旧加在上面。`read`、`write` 和线程的 `exit` 怎么挑都不去掉。
-7. **换了模型,原来的思考等级新模型没有**,就用新模型的缺省,来源里写明原因。
-8. **换模型、工具或 `system` 会更贵**:服务商的缓存要求开头一字不差,换了就得把整段历史重新算一次钱。修改的说明里写明这一点。
+1. **一次改几格,要么全成,要么全不改。** 有一格不合法就整条拒,并说是哪一格;账本里一条都不多。
+2. **会话自己填的先定,再算别的。** 工具面、skill 清单、system prompt 都从定下来的设置算。此前会话选的模型是最后才盖上去的,所以「要不要带 OCR 工具」会按 agent 的模型判断,而不是真正在用的那个。
+3. **每个值都说得出从哪来。** `task describe` 的 `settingRows` 一格一行:值、来源、要说明的话。
+4. **缺省 YOLO 在新建时记下,不现算。** 记的时候标明是「新建时的缺省」,不冒充用户自己开的。现算的话,用户一打开「缺省直接动手」,没单独设过的旧会话会全部放开。同一个道理,没记过的会话一律当「先问」。
+5. **agent 就是一份起了名字的设置**。agent 文件能写模型、思考等级、工具、skill;**不能写权限和工作目录**,免得换只 agent 就悄悄放开权限。「按会话种类用哪只 agent」留作空间的缺省。会话选的那只后来用不了(文件没了、有问题、种类不对),回到空间的缺省,来源里写明。
+6. **`system` 只换 agent 那一段**,项目说明、skill 清单照旧拼在后面。`tools` 换的是常驻工具,按需加载的照旧加在上面。线程的 `thread_done`、`thread_blocked` 怎么挑都不去掉:线程扩展经 `settings` 阶段的 `requiredTools` 补上。
+7. **换了模型,原来的思考等级新模型没有**,就用新模型的缺省,来源里写明原因。思考等级在会话里改只影响这个会话;模型设置页里改的是这个模型的缺省。
+8. **换模型、工具或指令会更贵**:服务商的缓存要求开头一字不差,换了就得把整段历史重新算一次钱。命令的说明里写明这一点。
 
-账本新增一种记录 `session/configured`。旧的 `session/model-changed`、`session/yolo-changed`、`session/workdir-changed` 照旧认得,不再新写。`setModel`、`setYolo`、`setWorkdir` 三条命令由 `session configure` 取代。
+扩展给出的值放在 `settings` 阶段的 `presets` 里,一格一个 `{ value, from, insteadOfOwn? }`。核心拿会话自己填的盖过它;只有扩展说明了会话自己填的为什么用不了(`insteadOfOwn`),才用扩展的。
+
+账本新增一种记录 `session/configured`。旧的 `session/model-changed`、`session/yolo-changed`、`session/workdir-changed` 照旧认得,不再新写。折出来只有一处:`meta.settings`,每格记值和谁填的。
+
+这一期不做:线程的工作目录和权限照旧跟项目,`thread_open` 不带设置(等 §12 议完);桌面只把现有的模型、思考、权限、换目录接到新命令,其余几格先用 CLI,设置面板另出样例。
 
 ### 2.5 工具调用有自己的寿命
 
@@ -604,7 +622,7 @@ export interface Channel {
 | 1(已做) | 大结果存文件(§4.2) | 大的 MCP 结果、网页不再丢尾巴 | 已验 |
 | 2(已做) | 把话送进会话只有一段代码(§4.3):`session-delivery.ts` 管送进来(并进、排队、先放着)和下一轮起谁,`session-relays.ts` 管抄出去 | 没有 | 排队、插话、通知、重启补发的现有测试全绿,账本内容逐条不变 |
 | 3(已做) | 会话环境并进进程;进程表只读(§2.1–2.3、§4.4) | CLI `task list`、`task describe` | `SessionEnvironment` 在后端与桌面零出现;发给模型的请求和之前逐字相同;一个项目、两个线程、一条后台命令、一张待批准的卡,`task list` 一次列全,等待原因都对 |
-| 4 | 设置(§2.4) | 每个会话能单独定模型、权限、思考、工具、skill、system prompt | 每格各测新建、修改、去掉,下一次请求里真的变了;有一格不合法时一格都没改;每个值的来源正确;核心里不出现 `agent`、`skills`;`setModel`、`setYolo`、`setWorkdir` 零出现 |
+| 4(已做) | 设置(§2.4) | 每个会话能单独定模型、权限、思考、工具、agent、指令、skill,并看得出每个值从哪来 | 每格各测新建、修改、去掉,下一次请求里真的变了;有一格不合法时一格都没改;每个值的来源正确;没填过的会话请求逐字不变;核心里不出现 `agent`、`skills`;契约命令 `setModel`、`setYolo`、`setWorkdir` 零出现 |
 | 5 | 打开表与 `read`(§3.1–3.3) | 模型看命令、大结果、旧消息是同一种方式 | 读到「上次之后」的内容;回头读不动游标;压缩、重启之后号还在;日志换段后行号接着数;滚出去的旧消息用 `#0` 读得到;`history_read` 零出现 |
 | 6 | 工具调用脱离轮;等、停、叫醒(§2.5、§4.1、§4.3) | 长命令不再被杀,结束了模型自己接着干 | 跑 200 秒的命令中途进表,120 秒之前的输出一行不少,结束后叫醒会话、只发一次请求;慢的 MCP 调用同样;从微信来的活被叫醒后仍回微信;`background`、`timeout` 两个参数和 `background` 契约零出现,桌面的后台命令条改读进程表;按停止后,没读到的插话马上开始新的一轮,已经读到的不重跑,后台命令还在 |
 | 7 | 线程与 `write`(§2.6、§3.4) | 看板去掉,只有进程表;交文件、对线程说话都是 `write` | 此前开的线程能读能写;线程 `exit` 两种结果都显示对;§4 列的七只工具和看板零出现,桌面的线程列表改读进程表 |
@@ -614,6 +632,8 @@ export interface Channel {
 | 11 | 程序与通行证(§7)、操作系统强制,都先做实验 | 待实验 | 见下 |
 
 **第 3 期做到哪。** 表里有三种程序:会话、后台命令、workflow。单次工具调用、前台命令、深度搜索这类一次性对话还不单独成行,只写在会话那一行的 `doing` 里;`TaskProgram` 只有列出与查看,没有 `stop`。这些和第 6 期「工具调用脱离轮」一起做。`task describe` 还不拼花费,也不写每个设置值从哪来,后者是第 4 期。阶段 `environment` 拆成 `settings`(定设置)与 `memory`(照定好的设置拼给模型看的文字)。账本里的 `environmentHash`、`run/start.environment` 不改名,旧账本要一直读得懂。
+
+**第 4 期做到哪。** 八格设置都能在 CLI 里设、清、看来源。桌面接了模型、思考等级、权限、换目录四样,其余四格和「来自哪里」还没有界面。两处和以前不同:在会话里改思考等级,只影响这个会话(还没建会话的草稿里改,仍是改模型的缺省);建会话时带了一个已经不存在的模型,当场拒 `MODEL_NOT_FOUND`,不再等到发第一句话才失败。桌面自己的接口还有叫 `setWorkdir` 的,它里面打的是 `session configure`。
 
 **第 7、8 期和第 9 期的线程交接,要等 §12 的「待议」议完才能做。**
 

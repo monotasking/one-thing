@@ -19,7 +19,7 @@ export interface SessionLedgerOptions {
 }
 
 const DURABLE_BY_DEFAULT = new Set<SessionRecord['type']>([
-  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/workdir-changed', 'session/model-changed', 'session/yolo-changed', 'session/pinned', 'session/compacted',
+  'session/created', 'session/renamed', 'session/archived', 'session/deleted', 'session/configured', 'session/pinned', 'session/compacted',
   'branch/created', 'message/user', 'message/deleted', 'run/end', 'run/rejected', 'permission/answered', 'notice/posted',
 ])
 

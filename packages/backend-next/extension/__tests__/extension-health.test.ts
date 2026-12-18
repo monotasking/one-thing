@@ -4,7 +4,7 @@ import path from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ContractError } from '@onething/contract/contract-define'
-import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type Settle, type ToolCallBefore, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
+import { appendable, type SessionTask, type SettingsStage, type TaskIdentity, type TaskSettings, type Settle, type ToolCallBefore, type TurnBlock, type TurnSetup, type View } from '@onething/contract/stages'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
 import { Storage } from '@onething/backend-next/storage'
@@ -13,9 +13,10 @@ import { ExtensionHost, StageTransformError, defineExtension, type ExtensionColl
 const ctx = (): StageContext => ({ sessionId: 's', spaceId: 'default', runId: 'r', signal: new AbortController().signal, log: noopLogger })
 const identity: TaskIdentity = { id: 's', parentId: null, spaceId: 'default', kind: 'chat', ordinal: null, channel: null }
 const settings = (): SettingsStage => ({
-  identity, ext: {}, workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [],
+  identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
 })
-const task = (): SessionTask => ({ identity, settings: settings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
+const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], values: {} })
+const task = (): SessionTask => ({ identity, settings: taskSettings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const setup = (): TurnSetup => ({
   runId: 'r', sessionId: 's', branchId: 'main', userMessage: { id: 'm', content: '', source: 'user' }, task: task(), isFirstInSession: true,
   override: {}, askPolicy: { wait: 'forever', unanswered: 'ask-again' }, reject: null, promptEphemeral: appendable<TurnBlock>(),
@@ -138,7 +139,7 @@ describe('熔断账:user / dev', () => {
     const restarted = await world('user', [plugin])
     expect(restarted.host.list()[0]).toMatchObject({ status: 'inactive', reason, health: { state: 'disabled', reason } })
     expect(disposed).toEqual(['plugin'])
-    expect(restarted.host.transformSync('settings', settings(), ctx()).modelId).toBe('m')
+    expect(restarted.host.transformSync('settings', settings(), ctx()).executor).toBe('local')
   })
 
   it('user:契约路由答 5xx 三振只短路路由(答 EXTENSION_UNAVAILABLE、不进路由),别的面照跑;60 秒后半开照常进路由', async () => {
@@ -152,7 +153,7 @@ describe('熔断账:user / dev', () => {
       const routes = new Hono()
       routes.post('/api/plugin/boom', () => { calls.route += 1; throw new Error('炸了') })
       api.http.mount(routes)
-      api.stages.transform('settings', () => ({ modelId: 'from-plugin' }))
+      api.stages.transform('settings', () => ({ flags: { plugin: true } }))
     })], 'user')
     await host.activateAll()
     const app = new Hono()
@@ -164,7 +165,7 @@ describe('熔断账:user / dev', () => {
     expect([shorted.status, await shorted.json()]).toEqual([400, { error: { code: 'EXTENSION_UNAVAILABLE' } }])
     expect(calls.route).toBe(3)
     expect(host.list()[0]).toMatchObject({ status: 'active', health: { state: 'degraded', surfaces: [{ surface: 'http', failures: 3, openUntil: 60_000 }] } })
-    expect(host.transformSync('settings', settings(), ctx()).modelId).toBe('from-plugin')
+    expect(host.transformSync('settings', settings(), ctx()).flags).toEqual({ plugin: true })
     clock.advance(60_000)
     expect((await post()).status).toBe(500)
     expect(calls.route).toBe(4)

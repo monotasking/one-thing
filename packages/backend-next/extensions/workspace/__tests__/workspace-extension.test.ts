@@ -43,8 +43,8 @@ describe('workspace 扩展', () => {
     const keysOf = (task: { readonly memory: TaskMemory }) => task.memory.turn.map((block) => block.key)
     const before = [keysOf(project.task()), keysOf(thread.task()), keysOf(chat.task())]
     expect(before.flat()).not.toContain('permissions')
-    await project.setYolo(true)
-    await chat.setYolo(true)
+    await project.configure({ set: { yolo: true } })
+    await chat.configure({ set: { yolo: true } })
     expect([keysOf(project.task()), keysOf(thread.task()), keysOf(chat.task())]).toEqual(before)
   })
 })

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ContractError } from '@onething/contract/contract-define'
+import type { SettingRow } from '@onething/contract/task'
 import type { MemorySources, RequestPreview, SessionBlob, SessionBudget, SessionStatus, ToolCatalogItem } from '@onething/contract/session'
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
-import { emptyFold, fold as foldRecord, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
+import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
-import { appendable, type BackgroundCommandFact, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
+import { appendable, type BackgroundCommandFact, type ModelChoice, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
@@ -17,7 +17,8 @@ import type { ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
 import { resolveAttachments, resolveIoOf } from './session-attachment-resolve.js'
 import { attachmentInputsOf, prepareAttachments, rejectUnsupportedByModel, SESSION_FILES_DIR, type AttachmentInput } from './session-attachments.js'
 import { changedBlocks } from './session-context-update.js'
-import { SessionTaskState, type ThinkingOf } from './session-task.js'
+import type { SessionSettings, SettingsChange } from './session-settings.js'
+import { SessionTaskState, identityOf, stableJson, type ThinkingOf } from './session-task.js'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionIndex } from './session-index.js'
 import type { SessionAppended, SessionLedger } from './session-ledger.js'
@@ -56,6 +57,7 @@ export interface SessionDeps {
   readonly index: SessionIndex | null
   readonly defaults: { readonly providerId: string; readonly modelId: string }
   readonly thinking: ThinkingOf
+  readonly settings: SessionSettings
   readonly extensionsRevision: () => string
   readonly log: Logger
   readonly clock: Clock
@@ -95,6 +97,8 @@ export interface CompactionInput {
   readonly historySeq: number
 }
 
+const KEYS_THAT_KEEP_MODEL: ReadonlySet<string> = new Set(['thinking', 'yolo', 'workdir', 'tools'])
+
 export class Session {
   private state: FoldedSession
   private readonly delivery: SessionDelivery
@@ -112,7 +116,8 @@ export class Session {
     })
     this.relays = new SessionRelays({ sessionId: id, state: () => this.state, board: deps.notices, log: deps.log })
     this.taskState = new SessionTaskState({
-      stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, log: deps.log.child('task'),
+      stages: deps.stages, toolkit: deps.toolkit, thinking: deps.thinking, settings: deps.settings,
+      modelInfo: (spaceId, providerId, modelId) => deps.models.info(spaceId, providerId, modelId), log: deps.log.child('task'),
       onChanged: () => deps.signals.emit(TASK_CHANGED_SIGNAL, { id }),
     })
   }
@@ -157,7 +162,7 @@ export class Session {
   }
 
   task(): SessionTask {
-    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], yolo: this.yolo(), background: this.deps.background.facts(this.id) })
+    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], projectYolo: this.projectYolo(), background: this.deps.background.facts(this.id) })
   }
 
   memorySources(): MemorySources {
@@ -181,18 +186,58 @@ export class Session {
     return this.deps.toolkit.catalog(this.task().settings.tools, this.state.meta.loadedTools ?? [])
   }
 
-  async setYolo(yolo: boolean): Promise<{ yolo: boolean }> {
+  settingRows(): readonly SettingRow[] {
+    this.task()
+    return this.taskState.settingRows()
+  }
+
+  async configure(change: SettingsChange): Promise<{ settingRows: SettingRow[] }> {
     this.requireLive()
+    const { set = {}, clear = [] } = change
+    const both = clear.filter((key) => Object.hasOwn(set, key))
+    if (both.length > 0) throw new ContractError('SETTING_INVALID', `同一格不能又填又清:${both.join('、')}`)
+    this.deps.settings.requireClearable(clear, ownSettings(this.state.meta))
+    const accepted = await this.deps.settings.checked(set, { identity: identityOf(this.state.meta), workdir: ownWorkdir(this.state.meta), model: this.modelAfter(set, clear) })
+    const { workdir } = accepted
+    if (typeof workdir === 'string' && workdir !== ownWorkdir(this.state.meta)) {
+      this.requireNoThreads()
+      await this.delivery.exclusively(async () => {
+        this.requireLive()
+        if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能换工作目录;等它收场或先中止`)
+        await this.recordConfigured(accepted, clear)
+      })
+    } else {
+      this.requireLive()
+      await this.recordConfigured(accepted, clear)
+    }
+    return { settingRows: [...this.settingRows()] }
+  }
+
+  private async recordConfigured(accepted: Readonly<Record<string, unknown>>, clear: readonly string[]): Promise<void> {
+    const { settings } = this.state.meta
+    const set = Object.fromEntries(Object.entries(accepted).filter(([key, value]) => settings[key] === undefined || settings[key].by !== 'user' || stableJson(settings[key].value) !== stableJson(value)))
+    const cleared = clear.filter((key) => settings[key] !== undefined)
+    if (Object.keys(set).length === 0 && cleared.length === 0) return
+    await this.ledger.append({ type: 'session/configured', data: { ...(Object.keys(set).length === 0 ? {} : { set }), ...(cleared.length === 0 ? {} : { clear: cleared }), by: 'user' } })
+  }
+
+  private modelAfter(set: Readonly<Record<string, unknown>>, clear: readonly string[]): ModelChoice | null {
+    if (set.model !== undefined) return set.model as ModelChoice
+    const modelMayChange = clear.includes('model') || (ownSettings(this.state.meta).model === undefined && [...Object.keys(set), ...clear].some((key) => !KEYS_THAT_KEEP_MODEL.has(key)))
+    if (modelMayChange) return null
+    const { providerId, modelId } = this.task().settings
+    return { providerId, modelId }
+  }
+
+  private projectYolo(): boolean | null {
     const projectId = this.state.meta.parentSessionId
-    if (projectId !== undefined) throw new ContractError('YOLO_FOLLOWS_PROJECT', `会话 ${this.id} 是项目 ${projectId} 里的线程,没有自己的 YOLO 开关,跟项目走;要切就切项目`)
-    if (this.state.meta.yolo !== yolo) await this.ledger.append({ type: 'session/yolo-changed', data: { yolo } })
-    return { yolo: this.state.meta.yolo }
+    if (projectId === undefined) return null
+    const project = this.deps.index?.get(projectId)
+    return project != null && ownYolo(project.meta)
   }
 
   private yolo(): boolean {
-    const projectId = this.state.meta.parentSessionId
-    if (projectId === undefined) return this.state.meta.yolo
-    return this.deps.index?.get(projectId)?.meta.yolo === true
+    return this.projectYolo() ?? ownYolo(this.state.meta)
   }
 
   async loadTools(names: readonly string[]): Promise<{ loadedTools: readonly string[] }> {
@@ -247,29 +292,6 @@ export class Session {
   private async appendDeletion(): Promise<void> {
     await this.idle()
     if (!this.state.meta.deleted) await this.ledger.append({ type: 'session/deleted', data: {} })
-  }
-
-  async setWorkdir(workdir: string): Promise<{ workdir: string }> {
-    this.requireLive()
-    const { meta } = this.state
-    if (meta.parentSessionId !== undefined) throw new ContractError('WORKDIR_FOLLOWS_PROJECT', `会话 ${this.id} 是项目 ${meta.parentSessionId} 里的线程,工作目录跟项目走,不能单独换`)
-    if (meta.kind === 'chat') throw new ContractError('CHAT_WITH_WORKDIR', `会话 ${this.id} 是 chat 会话,不带工作目录;要工作目录就建 coding 会话`)
-    this.requireNoThreads()
-    await requireWorkdir(workdir)
-    return this.delivery.exclusively(async () => {
-      this.requireLive()
-      if (this.busy()) throw new ContractError('SESSION_RUNNING', `会话 ${this.id} 有轮在跑,不能换工作目录;等它收场或先中止`)
-      if (this.state.meta.workdir !== workdir) await this.ledger.append({ type: 'session/workdir-changed', data: { workdir } })
-      return { workdir }
-    })
-  }
-
-  async setModel(providerId: string, modelId: string): Promise<{ providerId: string; modelId: string }> {
-    this.requireLive()
-    if (this.deps.models.info(this.state.meta.spaceId, providerId, modelId) === null) throw new ContractError('MODEL_NOT_FOUND', `空间 ${this.state.meta.spaceId} 的模型列表里没有 ${providerId}/${modelId}`)
-    const { meta } = this.state
-    if (meta.providerId !== providerId || meta.modelId !== modelId) await this.ledger.append({ type: 'session/model-changed', data: { providerId, modelId } })
-    return { providerId, modelId }
   }
 
   isLive(): boolean {
@@ -506,12 +528,6 @@ export class Session {
     await this.idle()
     await this.ledger.close()
   }
-}
-
-export async function requireWorkdir(workdir: string): Promise<void> {
-  if (!path.isAbsolute(workdir)) throw new ContractError('WORKDIR_NOT_ABSOLUTE', `工作目录 ${workdir} 不是绝对路径;相对路径由客户端按自己的当前目录解析后再发`)
-  const isDirectory = await fs.stat(workdir).then((stat) => stat.isDirectory(), () => false)
-  if (!isDirectory) throw new ContractError('WORKDIR_NOT_FOUND', `工作目录 ${workdir} 不存在或不是目录`)
 }
 
 function lastAssistantByBranchOf(state: FoldedSession): Map<string, FoldedAssistantMessage> {

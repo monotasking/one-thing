@@ -216,7 +216,7 @@ describe('工具面就是挑选:核心不在挑选之外加东西', () => {
   const picker = defineExtension({
     manifest: { id: 'picker', name: 'picker', version: '0', description: '渠道 im 的会话只挑 read,别的会话挑 read 与 tools_load', channels: ['im'] },
     activate(api) {
-      api.stages.transform('settings', ({ identity }) => ({ tools: identity.channel?.id === 'im' ? ['read'] : ['read', 'tools_load'] }))
+      api.stages.transform('settings', ({ identity }) => ({ presets: { tools: { value: identity.channel?.id === 'im' ? ['read'] : ['read', 'tools_load'], from: { kind: 'preset', label: 'picker' } } } }))
     },
   })
 
