@@ -7,7 +7,7 @@ import { writeTool } from './tools/toolkit-tool-write.js'
 
 export { Toolkit } from './toolkit-runner.js'
 export { TOOL_RESULT_INLINE_LIMIT_BYTES } from './toolkit-clip.js'
-export { ToolOutputs } from './toolkit-outputs.js'
+export { ToolOutputs, outputHandleSource } from './toolkit-outputs.js'
 export type { ToolCallInput, ToolRunContext, ToolkitRecorder, ToolRunOutcome, ToolkitOptions } from './toolkit-runner.js'
 export { footprintsConflict, planExecution } from './toolkit-schedule.js'
 export type { ToolFootprint } from './toolkit-schedule.js'

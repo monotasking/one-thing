@@ -20,7 +20,9 @@ let root: string
 let workdir: string
 let background: BackgroundCommands
 let outputs: ToolOutputs
+let handles: ToolContext['handles']
 beforeEach(async () => {
+  handles = countingHandles()
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-bash-'))
   workdir = path.join(root, 'workdir')
   await fs.mkdir(workdir)
@@ -32,6 +34,11 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
+function countingHandles(): ToolContext['handles'] {
+  const opened = { last: 0 }
+  return { open: (draft) => { opened.last += 1; draft(opened.last); return Promise.resolve(opened.last) }, read: () => Promise.resolve(null) }
+}
+
 interface Run {
   readonly ctx: ToolContext
   readonly live: string[]
@@ -40,7 +47,7 @@ interface Run {
 function context(patch: Partial<ToolContext> = {}): Run {
   const live: string[] = []
   const ctx: ToolContext = {
-    sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: outputs.ofSession('s'), clip: (text) => Promise.resolve(text),
+    sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: outputs.ofSession('s'), handles, clip: (text) => Promise.resolve(text),
     signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined }, background,
     liveOutput: (text) => { live.push(text) },
     text: () => { throw new Error('bash 跑的时候不读文字文件') },
@@ -209,12 +216,16 @@ describe('bash 后台命令(bash.md §5–§6)', () => {
     expect(tracked).toEqual([`+${pid}`, `-${pid}`])
   })
 
-  it('日志写满一段就换段:给模型的路径不变,新的一段第一行说前一段在哪', async () => {
+  it('日志写满一段就换段:给模型的路径不变,新的一段第一行说它从第几行起、前一段在哪', async () => {
     const small = new ToolOutputs({ sessionsDir: path.join(root, 'sessions'), clock: createManualClock(LOGS_OPENED_AT), log: noopLogger, logLimitBytes: 4_000 })
     await bash({ command: 'seq 1000 1499', background: true }, context({ outputs: small.ofSession('s'), text: (key, values) => toolResultText(bashTool, texts, key, values) }))
     await waitFor(() => background.list('s')[0]?.status === 'exited')
     const [firstLine, ...rest] = (await readLog(1)).trimEnd().split('\n')
-    expect(firstLine).toBe(`[前一段输出在 ${logOf(1).replace(/\.log$/, '.earlier.log')},再往前的没有留下]`)
+    const start = Number(/^\[这一段从第 (\d+) 行起;/.exec(firstLine)?.[1])
+    expect(firstLine).toBe(`[这一段从第 ${start} 行起;前面的在 ${logOf(1).replace(/\.log$/, '.earlier.log')},再往前的没有留下]`)
+    const earlier = (await fs.readFile(logOf(1).replace(/\.log$/, '.earlier.log'), 'utf8')).trimEnd().split('\n')
+    expect(start).toBe(earlier.length + 1)
+    expect(rest[0]).toBe(String(1000 + start - 1))
     expect(rest.at(-1)).toBe('1499')
   })
 

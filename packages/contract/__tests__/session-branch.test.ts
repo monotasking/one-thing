@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { branchTimeline, compactionOn, messagesOnBranch, onBranchChain, throughIndex, type TimelineEntry } from '../session-branch.js'
+import { branchTimeline, compactionOn, entryKey, numberedTimeline, messagesOnBranch, onBranchChain, throughIndex, type TimelineEntry } from '../session-branch.js'
 import { foldAll } from '../session-fold.js'
 import type { SealedSessionRecord, SessionRecord } from '../session-records.js'
 
@@ -34,6 +34,16 @@ describe('分支链(compact-branch-meta 金样)', () => {
 
   it('没有的分支只认带这个 branchId 的消息:一条都没有', () => {
     expect(ids(records, 'ghost')).toEqual([])
+  })
+
+  it('#0 的编号:按分支时间线数,删掉的消息照样占号并标出来;branchTimeline 不含删掉的', () => {
+    const fold = foldAll('meta', records)
+    const numbered = numberedTimeline(fold, 'main')
+    expect(numbered.map(({ number, deleted }) => [number, deleted])).toEqual(numbered.map((_, i) => [i + 1, numbered[i].deleted]))
+    const deleted = numbered.filter((entry) => entry.deleted).map(({ entry }) => entryKey(entry))
+    expect(deleted).toContain('m2')
+    expect(branchTimeline(fold, 'main').map(entryKey)).not.toContain('m2')
+    expect(numbered.filter((entry) => !entry.deleted).map(({ entry }) => entryKey(entry))).toEqual(branchTimeline(fold, 'main').map(entryKey))
   })
 
   it('分支的分支:沿父链一路截到各自的落点;从会话开头开的分支(落点 null)看不到父分支的任何消息', () => {

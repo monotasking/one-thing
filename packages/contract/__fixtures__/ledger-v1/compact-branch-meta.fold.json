@@ -95,5 +95,7 @@
     }
   ],
   "ext": {},
-  "lastSeq": 13
+  "lastSeq": 13,
+  "handles": {},
+  "readThrough": {}
 }

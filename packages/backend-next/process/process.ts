@@ -9,6 +9,7 @@ export { BackgroundCommands, BACKGROUND_OUTPUT_SIGNAL } from './process-backgrou
 export type { BackgroundCommandsOptions, BackgroundExit, BackgroundLaunch, BackgroundLog, BackgroundStarted } from './process-background.js'
 export { backgroundRoutes } from './process-routes.js'
 export { commandProgram } from './process-program.js'
+export { COMMAND_HANDLE_KIND, commandHandleSource, commandRef } from './process-handle.js'
 export { openPty } from './process-pty.js'
 export type { Pty, PtyExit, PtyHandle, PtyOptions } from './process-pty.js'
 

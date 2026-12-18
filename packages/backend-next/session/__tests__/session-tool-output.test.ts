@@ -62,7 +62,7 @@ describe('bash 的实时输出与完整输出文件(bash.md §3–§4)', () => {
     const records = await session.records()
     expect(records.filter((r) => r.type === 'permission/asked')).toHaveLength(1)
     const results = records.filter((r) => r.type === 'toolCall/result').map((r) => r.data as { id: string; ok: boolean; result: { text: string } })
-    expect(results[0].result.text).toContain(`字节,完整输出在 ${saved}]`)
+    expect(results[0].result.text).toContain(`字节;完整输出是 #1,用 read 读,也在 ${saved}]`)
     expect(results[1]).toMatchObject({ id: 'r1', ok: true, result: { text: '9000\t9000\n9001\t[exit 0]\n[第 9000–9001 行,到文件末尾]' } })
     await session.appendMeta({ type: 'session/deleted', data: {} })
     await waitFor(() => fs.access(path.dirname(saved)).then(() => false, () => true))
@@ -116,7 +116,7 @@ describe('不是 bash 的工具回了大结果(task-model.md §4.2)', () => {
     const shown = (world.fake.requests[1].messages.flatMap((message) => message.content).find((part) => part.kind === 'tool_result') as { content: string }).content
     expect(shown.startsWith('第 1 节')).toBe(true)
     expect(shown.endsWith(manual.slice(-1_000))).toBe(true)
-    const file = String(/完整输出在 (.+)\]/.exec(shown)?.[1])
+    const file = String(/也在 (.+)\]/.exec(shown)?.[1])
     expect(await readWhole(session, file, 'before')).toBe(manual)
     expect(await fs.readdir(path.dirname(file))).toEqual(['m1.log'])
 

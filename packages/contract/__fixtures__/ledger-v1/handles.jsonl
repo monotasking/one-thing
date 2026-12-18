@@ -1,0 +1,21 @@
+{"seq": 1, "time": 3000, "type": "ledger/opened", "data": {"ledger": "session", "version": 1, "id": "handles"}}
+{"seq": 2, "time": 3001, "type": "session/created", "data": {"kind": "coding", "title": "打开表", "workdir": "/work/repo"}}
+{"seq": 3, "time": 3002, "type": "message/user", "data": {"id": "m1", "branchId": "main", "content": "跑一遍测试,再起 dev server", "attachments": [], "source": "user"}}
+{"seq": 4, "time": 3003, "type": "run/start", "data": {"runId": "r1", "branchId": "main", "userMessageId": "m1", "providerId": "fake", "modelId": "fake-1", "environmentHash": "env1", "environment": {"blocks": [{"key": "workdir", "text": "/work/repo"}]}}}
+{"seq": 5, "time": 3004, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 0, "id": "t1", "toolId": "bash", "args": {"command": "npm test"}}}
+{"seq": 6, "time": 3005, "type": "handle/opened", "data": {"name": 1, "source": {"kind": "output", "ref": "/store/sessions/handles/files/outputs/t1.log"}, "label": "bash 的完整输出", "file": "/store/sessions/handles/files/outputs/t1.log", "from": null, "note": null}}
+{"seq": 7, "time": 3006, "type": "toolCall/result", "data": {"runId": "r1", "id": "t1", "result": {"text": "ok 1\n[中间省略 90000 字节;完整输出是 #1,用 read 读,也在 /store/sessions/handles/files/outputs/t1.log]\nok 900", "fullBytes": 91000}, "ok": true, "decision": "allow"}}
+{"seq": 8, "time": 3007, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 0, "id": "t2", "toolId": "bash", "args": {"command": "npm run dev", "background": true}}}
+{"seq": 9, "time": 3008, "type": "handle/opened", "data": {"name": 2, "source": {"kind": "command", "ref": "handles#2"}, "label": "npm run dev", "file": "/store/sessions/handles/files/outputs/bg-2-x.log", "from": null, "note": null}}
+{"seq": 10, "time": 3009, "type": "toolCall/result", "data": {"runId": "r1", "id": "t2", "result": {"text": "后台命令 #2 已起"}, "ok": true, "decision": "allow"}}
+{"seq": 11, "time": 3010, "type": "request/response", "data": {"runId": "r1", "requestIndex": 0, "usage": {"inputTokens": 900, "outputTokens": 20}, "finish": "tool_calls"}}
+{"seq": 12, "time": 3011, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 1, "id": "t3", "toolId": "read", "args": {"path": "#1"}}}
+{"seq": 13, "time": 3012, "type": "toolCall/result", "data": {"runId": "r1", "id": "t3", "result": {"text": "1\tok 1\n[第 1–400 行,后面还有;不写 offset 接着读]", "read": {"handle": "1", "through": 400}}, "ok": true, "decision": "allow"}}
+{"seq": 14, "time": 3013, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 1, "id": "t4", "toolId": "read", "args": {"path": "#1", "offset": -5}}}
+{"seq": 15, "time": 3014, "type": "toolCall/result", "data": {"runId": "r1", "id": "t4", "result": {"text": "896\tok 896\n[第 896–900 行,到末尾]"}, "ok": true, "decision": "allow"}}
+{"seq": 16, "time": 3015, "type": "toolCall/call", "data": {"runId": "r1", "requestIndex": 1, "id": "t5", "toolId": "read", "args": {"path": "#0"}}}
+{"seq": 17, "time": 3016, "type": "toolCall/result", "data": {"runId": "r1", "id": "t5", "result": {"text": "1\t用户:跑一遍测试,再起 dev server", "read": {"handle": "0", "through": 1}}, "ok": true, "decision": "allow"}}
+{"seq": 18, "time": 3017, "type": "request/response", "data": {"runId": "r1", "requestIndex": 1, "usage": {"inputTokens": 1500, "outputTokens": 10}, "finish": "tool_calls"}}
+{"seq": 19, "time": 3018, "type": "part/end", "data": {"runId": "r1", "requestIndex": 2, "partIndex": 0, "kind": "text", "content": "测试都过了,dev server 在跑。", "startedAt": 3020, "endedAt": 3021}}
+{"seq": 20, "time": 3019, "type": "request/response", "data": {"runId": "r1", "requestIndex": 2, "usage": {"inputTokens": 1600, "outputTokens": 12}, "finish": "stop"}}
+{"seq": 21, "time": 3020, "type": "run/end", "data": {"runId": "r1", "outcome": "completed"}}

@@ -121,5 +121,7 @@
   "permissions": [],
   "compactions": [],
   "ext": {},
-  "lastSeq": 11
+  "lastSeq": 11,
+  "handles": {},
+  "readThrough": {}
 }

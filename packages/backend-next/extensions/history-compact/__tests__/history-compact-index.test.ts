@@ -2,8 +2,8 @@ import { promises as fs, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { branchTimeline, type TimelineEntry } from '@onething/contract/session-branch'
-import type { FoldedAssistantMessage, FoldedUserMessage } from '@onething/contract/session-fold'
+import { branchTimeline, entryKey, numberedTimeline, type TimelineEntry } from '@onething/contract/session-branch'
+import type { FoldedAssistantMessage, FoldedSession, FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID } from '@onething/contract/session-records'
 import { formatLocalTime, turnsOf } from '@onething/contract/session-turns'
 import { defineExtension } from '@onething/backend-next/extension'
@@ -13,7 +13,7 @@ import type { Session } from '../../../session/session.js'
 import { buildWorld, turnWithSteering, type World } from '../../../session/__tests__/session-world.js'
 import { fakeProviderExtension, type FakeProviderExports } from '../../fake-provider/fake-provider-extension.js'
 import { historyCompactExtension } from '../history-compact-extension.js'
-import { INDEX_LEDGER_NOTE, buildIndex, entryOf, isIndexText, renderEntry, renderIndex } from '../history-compact-index.js'
+import { INDEX_LEDGER_NOTE, LEGACY_INDEX_LEDGER_NOTE, buildIndex, entryOf, isIndexText, renderEntry, renderIndex } from '../history-compact-index.js'
 import { DEFAULT_STRATEGY, HISTORY_COMPACT_SETTINGS_VERSION, indexLines, migrateHistoryCompactSettings, type HistoryCompactSettings } from '../history-compact-settings.js'
 import { rollOut, rollableCount, splitTurns } from '../history-compact-turns.js'
 
@@ -32,6 +32,11 @@ const text = (m: { content: readonly { kind: string; text?: string }[] } | undef
 const auxPurposes = (): string[] => purposes.filter((p) => p !== 'turn')
 const summaries = async (session: Session): Promise<string[]> => (await session.records()).filter((r) => r.type === 'session/compacted').map((r) => (r.data as { summary: string }).summary)
 const ownRecords = async (session: Session): Promise<string[]> => (await session.records()).flatMap((r) => (r.type.startsWith('ext/history-compact/') ? [r.type] : []))
+
+const numberOfIn = (fold: FoldedSession): ((key: string) => number) => {
+  const numbers = new Map(numberedTimeline(fold, ROOT_BRANCH_ID).map(({ entry, number }) => [entryKey(entry), number]))
+  return (key) => numbers.get(key) ?? 0
+}
 
 describe('目录压缩:project 会话的历史越线时由程序写目录,不请模型', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   let world: World
@@ -65,14 +70,13 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     const fold = session.fold()
     const asks = fold.messages.filter((m) => m.role === 'user')
     const times = asks.map((m) => formatLocalTime(m.time))
-    const ids = asks.map((m) => m.id)
     expect(summary.split('\n')).toEqual([
       '此前 4 轮已滚出上下文。',
-      '这些轮仍在账本里,可按消息 id 读(每行末尾的 #<id>)。',
-      `- [${times[0]}] 用户: 第1轮 ${'y'.repeat(75)}… → 助手: ok1 #${ids[0]}`,
-      `- [${times[1]}] 用户: 第2轮 → 助手: ok2 #${ids[1]}`,
-      `- [${times[2]}] 用户: 第3轮 → 助手: ok3 (工具 1 次) #${ids[2]}`,
-      `- [${times[3]}] 用户: 第4轮 → 助手: ok4 #${ids[3]}`,
+      INDEX_LEDGER_NOTE,
+      `- [${times[0]}] 用户: 第1轮 ${'y'.repeat(75)}… → 助手: ok1 第 1 条`,
+      `- [${times[1]}] 用户: 第2轮 → 助手: ok2 第 3 条`,
+      `- [${times[2]}] 用户: 第3轮 → 助手: ok3 (工具 1 次) 第 5 条`,
+      `- [${times[3]}] 用户: 第4轮 → 助手: ok4 第 8 条`,
     ])
     expect(new Set(times.slice(0, 4)).size).toBe(4)
     const compacted = (await session.records()).filter((r) => r.type === 'session/compacted').map((r) => r.data)
@@ -108,7 +112,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(more).toEqual([])
     const lines = summary.split('\n')
     expect(lines[0]).toBe(`此前 ${lines.length - 2} 轮已滚出上下文。`)
-    expect(lines[2]).toMatch(new RegExp(`^- \\[[^\\]]+\\] 用户: 开始 → 助手: 先做第一步 \\(工具 1 次\\) #${turn.openerId}$`))
+    expect(lines[2]).toMatch(new RegExp(`^- \\[[^\\]]+\\] 用户: 开始 → 助手: 先做第一步 \\(工具 1 次\\) 第 \\d+ 条$`))
     expect(lines.slice(3).map((line) => /用户: (第\d+轮)/.exec(line)?.[1])).toEqual(Array.from({ length: lines.length - 3 }, (_, i) => `第${i + 2}轮`))
     expect(summary).not.toContain('补充一句')
     expect(summary).not.toContain(turn.steerId)
@@ -150,7 +154,8 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     expect(lines[1].slice(2, 2 + first)).toEqual(lines[0].slice(2))
     expect(lines[1].slice(2).map((l) => /用户: (第\d+轮)/.exec(l)?.[1])).toEqual(Array.from({ length: second }, (_, i) => `第${i + 1}轮`))
     const turns = turnsOf(branchTimeline(session.fold(), ROOT_BRANCH_ID))
-    expect(all).toEqual([renderIndex(buildIndex(turns, first, null)), renderIndex(buildIndex(turns, second, null))])
+    const numberOf = numberOfIn(session.fold())
+    expect(all).toEqual([renderIndex(buildIndex(turns, first, null, numberOf)), renderIndex(buildIndex(turns, second, null, numberOf))])
     expect(await ownRecords(session)).toEqual([])
     expect(auxPurposes()).toEqual([])
   })
@@ -186,7 +191,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
     const [summary, ...more] = await summaries(session)
     expect(more).toEqual([])
     expect(summary.split('\n')).toHaveLength(4)
-    expect(summary).toMatch(/^此前 2 轮已滚出上下文。\n.+\n- \[[^\]]+\] 用户: 第1轮 → 助手: ok1 #\S+\n- \[[^\]]+\] 用户: 第2轮 → 助手: ok2 #\S+$/)
+    expect(summary).toMatch(/^此前 2 轮已滚出上下文。\n.+\n- \[[^\]]+\] 用户: 第1轮 → 助手: ok1 第 1 条\n- \[[^\]]+\] 用户: 第2轮 → 助手: ok2 第 3 条$/)
     expect(await ownRecords(session)).toEqual([])
     const sent = world.fake.requests.at(-1)!
     expect(sent.messages.filter((m) => m.role === 'user').map((m) => text(m).split('\n')[0])).toEqual(['此前 2 轮已滚出上下文。', '第3轮', '第4轮', '第5轮', '第6轮'])
@@ -309,7 +314,7 @@ describe('设置与日志', { timeout: SCENARIO_TIMEOUT_MS }, () => {
     const rows = second.length - 3
     expect(second[0]).toBe(`此前 ${2 + rows} 轮已滚出上下文。`)
     expect(second[2]).toBe('- [此前 2 轮的摘要]')
-    expect(second[3]).toMatch(/^- \[\d\d-\d\d \d\d:\d\d\] 用户: 第3轮 x+… → 助手: ok3 #\S+$/)
+    expect(second[3]).toMatch(/^- \[\d\d-\d\d \d\d:\d\d\] 用户: 第3轮 x+… → 助手: ok3 第 \d+ 条$/)
     expect(third[2]).toBe('- [此前 2 轮的摘要]')
     expect(third.slice(2, second.length)).toEqual(second.slice(2))
     expect(third.length).toBeGreaterThan(second.length)
@@ -331,7 +336,9 @@ describe('目录的纯函数', () => {
     said(user({ id: `u${i + 1}`, seq: 2 * i + 1, content: `第${i + 1}轮` })),
     step({ ...assistant([{ kind: 'text', requestIndex: 0, content: `ok${i + 1}`, truncated: false }]), id: `r${i + 1}`, seq: 2 * i + 2, userMessageId: `u${i + 1}` }),
   ]).flat())
-  const row = (n: number): string => `- [10-17 09:12] 用户: 第${n}轮 → 助手: ok${n} #u${n}`
+  const row = (n: number): string => `- [10-17 09:12] 用户: 第${n}轮 → 助手: ok${n} 第 ${2 * n - 1} 条`
+  const byTurn = (key: string): number => Number(key.slice(1)) * 2 - 1
+  const seven = (): number => 7
 
   it('一行:本地时间 MM-DD HH:MM、用户与助手各取第一个非空行、超过 80 字截成 79 字加省略号、附件只出名字、工具次数、行末 #<那一轮用户消息的 id>、没有文字写(无文字)', () => {
     const parts: FoldedAssistantMessage['parts'] = [
@@ -341,13 +348,13 @@ describe('目录的纯函数', () => {
       { kind: 'tool', requestIndex: 1, id: 'c2', toolId: 'bash', args: {}, startedAt: 0, status: 'done' },
       { kind: 'text', requestIndex: 2, content: '改好了', truncated: false },
     ]
-    const withTools = entryOf(turnOf(user({ attachments: [{ path: '/w/shot.png', name: 'shot.png', mime: 'image/png', bytes: 3, sha256: 'x' }] }), [assistant(parts)]))
-    expect(withTools).toEqual({ time: new Date(2026, 9, 17, 9, 12).getTime(), user: '登录偶发超时,查一下 [附件 shot.png]', assistant: '定位到连接池', tools: 2, messageId: 'u' })
-    expect(renderEntry(withTools)).toBe('- [10-17 09:12] 用户: 登录偶发超时,查一下 [附件 shot.png] → 助手: 定位到连接池 (工具 2 次) #u')
-    expect(renderEntry(entryOf(turnOf(user(), [assistant([{ kind: 'text', requestIndex: 0, content: '好', truncated: false }])])))).toBe('- [10-17 09:12] 用户: 登录偶发超时,查一下 → 助手: 好 #u')
-    expect(renderEntry(entryOf(turnOf(null, [assistant([])])))).toBe('- 用户: (无文字) → 助手: (无文字) #r')
-    expect(entryOf(turnOf(user({ content: '字'.repeat(81) }), [assistant([{ kind: 'text', requestIndex: 0, content: '😀'.repeat(100), truncated: false }])]))).toMatchObject({ user: `${'字'.repeat(79)}…`, assistant: `${'😀'.repeat(79)}…` })
-    expect(entryOf(turnOf(user({ content: { ref: { hash: 'h', bytes: 70_000 } } }), [assistant([{ kind: 'text', requestIndex: 0, content: { hash: 'h2', bytes: 66_000 }, truncated: false }])]))).toMatchObject({
+    const withTools = entryOf(turnOf(user({ attachments: [{ path: '/w/shot.png', name: 'shot.png', mime: 'image/png', bytes: 3, sha256: 'x' }] }), [assistant(parts)]), seven)
+    expect(withTools).toEqual({ time: new Date(2026, 9, 17, 9, 12).getTime(), user: '登录偶发超时,查一下 [附件 shot.png]', assistant: '定位到连接池', tools: 2, entry: 7 })
+    expect(renderEntry(withTools)).toBe('- [10-17 09:12] 用户: 登录偶发超时,查一下 [附件 shot.png] → 助手: 定位到连接池 (工具 2 次) 第 7 条')
+    expect(renderEntry(entryOf(turnOf(user(), [assistant([{ kind: 'text', requestIndex: 0, content: '好', truncated: false }])]), seven))).toBe('- [10-17 09:12] 用户: 登录偶发超时,查一下 → 助手: 好 第 7 条')
+    expect(renderEntry(entryOf(turnOf(null, [assistant([])]), seven))).toBe('- 用户: (无文字) → 助手: (无文字) 第 7 条')
+    expect(entryOf(turnOf(user({ content: '字'.repeat(81) }), [assistant([{ kind: 'text', requestIndex: 0, content: '😀'.repeat(100), truncated: false }])]), seven)).toMatchObject({ user: `${'字'.repeat(79)}…`, assistant: `${'😀'.repeat(79)}…` })
+    expect(entryOf(turnOf(user({ content: { ref: { hash: 'h', bytes: 70_000 } } }), [assistant([{ kind: 'text', requestIndex: 0, content: { hash: 'h2', bytes: 66_000 }, truncated: false }])]), seven)).toMatchObject({
       user: '[长文本 70000 字节,存在 blob 里,这里读不到]',
       assistant: '[长文本 66000 字节,存在 blob 里,这里读不到]',
     })
@@ -355,9 +362,9 @@ describe('目录的纯函数', () => {
 
   it('目录从折账重算:头两行是总数与「仍在账本里、可按消息 id 读」(不提工具名);超过 50 行时最旧的不列、计入「更早的 M 轮」;同样的折账同样的字节;只有落点之前(含)的轮', () => {
     const turns = numbered(58)
-    expect(renderIndex(buildIndex(turns, 3, null))).toBe(['此前 3 轮已滚出上下文。', INDEX_LEDGER_NOTE, row(1), row(2), row(3)].join('\n'))
+    expect(renderIndex(buildIndex(turns, 3, null, byTurn))).toBe(['此前 3 轮已滚出上下文。', INDEX_LEDGER_NOTE, row(1), row(2), row(3)].join('\n'))
     expect(INDEX_LEDGER_NOTE).not.toMatch(/history_|thread_/)
-    const full = buildIndex(turns, 58, null)
+    const full = buildIndex(turns, 58, null, byTurn)
     expect(full.items).toHaveLength(50)
     expect(full.earlier).toBe(8)
     const lines = renderIndex(full).split('\n')
@@ -366,22 +373,23 @@ describe('目录的纯函数', () => {
     expect(lines[2]).toBe(row(9))
     expect(lines.at(-2)).toBe(row(58))
     expect(lines.at(-1)).toBe('更早的 8 轮没有列出。')
-    expect(renderIndex(buildIndex(turns, 58, null))).toBe(renderIndex(full))
-    expect(renderIndex(buildIndex(turns, 40, null)).split('\n').slice(2)).toEqual(Array.from({ length: 40 }, (_, i) => row(i + 1)))
+    expect(renderIndex(buildIndex(turns, 58, null, byTurn))).toBe(renderIndex(full))
+    expect(renderIndex(buildIndex(turns, 40, null, byTurn)).split('\n').slice(2)).toEqual(Array.from({ length: 40 }, (_, i) => row(i + 1)))
   })
 
   it('此前有过模型写的摘要:它摘掉的轮写成一行「此前 N 轮的摘要」、计进总数,之后的轮一轮一行;超过 50 行时摘要那一行先掉,它的 N 轮计入更早的', () => {
     const turns = numbered(60)
-    expect(renderIndex(buildIndex(turns, 5, { turns: 2 })).split('\n')).toEqual(['此前 5 轮已滚出上下文。', INDEX_LEDGER_NOTE, '- [此前 2 轮的摘要]', row(3), row(4), row(5)])
-    const long = buildIndex(turns, 60, { turns: 10 })
+    expect(renderIndex(buildIndex(turns, 5, { turns: 2 }, byTurn)).split('\n')).toEqual(['此前 5 轮已滚出上下文。', INDEX_LEDGER_NOTE, '- [此前 2 轮的摘要]', row(3), row(4), row(5)])
+    const long = buildIndex(turns, 60, { turns: 10 }, byTurn)
     expect(long).toMatchObject({ total: 60, earlier: 10 })
     expect(long.items).toHaveLength(50)
     expect(renderIndex(long).split('\n')[2]).toBe(row(11))
   })
 
   it('isIndexText 认得出目录(头两行),认不出模型写的摘要与存在 blob 里的', () => {
-    expect(isIndexText(renderIndex(buildIndex(numbered(3), 3, null)))).toBe(true)
-    expect(isIndexText(renderIndex(buildIndex(numbered(3), 3, { turns: 1 })))).toBe(true)
+    expect(isIndexText(renderIndex(buildIndex(numbered(3), 3, null, byTurn)))).toBe(true)
+    expect(isIndexText(renderIndex(buildIndex(numbered(3), 3, { turns: 1 }, byTurn)))).toBe(true)
+    expect(isIndexText(`此前 3 轮已滚出上下文。\n${LEGACY_INDEX_LEDGER_NOTE}\n- 用户: 第1轮 → 助手: ok1 #u1`)).toBe(true)
     expect(isIndexText('S1')).toBe(false)
     expect(isIndexText('此前 3 轮已滚出上下文:\n- 用户: 第1轮 → 助手: ok1')).toBe(false)
     expect(isIndexText({ ref: { hash: 'h', bytes: 70_000 } })).toBe(false)

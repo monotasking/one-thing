@@ -1,0 +1,76 @@
+import type { HandleSourceRef } from '@onething/contract/session-records'
+import type { HandlePage, PageRequest } from './handle-page.js'
+
+export const FILE_LINES_DEFAULT_LIMIT = 400
+
+export interface HandleRow {
+  readonly name: string
+  readonly source: HandleSourceRef
+  readonly label: string
+  readonly file: string | null
+  readonly from: string | null
+  readonly note: string | null
+}
+
+export interface HandleItem {
+  readonly number: number
+  readonly text: string
+}
+
+export interface HandleExtent {
+  readonly first: number
+  readonly last: number
+}
+
+export interface HandleState {
+  readonly key: string
+  readonly values?: Readonly<Record<string, string | number>>
+}
+
+export interface HandleSource {
+  readonly kind: string
+  readonly unit: string
+  readonly defaultLimit: number
+  extent(row: HandleRow): Promise<HandleExtent | null>
+  read(row: HandleRow, from: number, count: number): Promise<readonly HandleItem[]>
+  state?(row: HandleRow): HandleState | null
+}
+
+export interface HandleDraft {
+  readonly source: HandleSourceRef
+  readonly label: string
+  readonly file: string | null
+  readonly from?: string
+  readonly note?: string
+}
+
+export interface HandleReading {
+  readonly row: HandleRow
+  readonly unit: string
+  readonly page: HandlePage
+  readonly state: HandleState | null
+}
+
+export interface HandleAccess {
+  open(draft: (name: number) => HandleDraft): Promise<number>
+  read(name: string, request: Omit<PageRequest, 'readThrough'>): Promise<HandleReading | null>
+}
+
+export interface HandleSources {
+  get(kind: string): HandleSource | null
+  register(source: HandleSource): () => void
+}
+
+export function createHandleSources(initial: readonly HandleSource[]): HandleSources {
+  const byKind = new Map<string, HandleSource>()
+  const sources: HandleSources = {
+    get: (kind) => byKind.get(kind) ?? null,
+    register: (source) => {
+      if (byKind.has(source.kind)) throw new Error(`打开表已经有来源 ${source.kind}`)
+      byKind.set(source.kind, source)
+      return () => { if (byKind.get(source.kind) === source) byKind.delete(source.kind) }
+    },
+  }
+  for (const source of initial) sources.register(source)
+  return sources
+}

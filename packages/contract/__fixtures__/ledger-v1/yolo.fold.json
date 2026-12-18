@@ -150,5 +150,7 @@
   ],
   "compactions": [],
   "ext": {},
-  "lastSeq": 18
+  "lastSeq": 18,
+  "handles": {},
+  "readThrough": {}
 }

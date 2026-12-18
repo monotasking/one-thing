@@ -2,6 +2,7 @@ import type { ToolCatalogItem } from '@onething/contract/session'
 import type { PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { AskPolicy, ToolCallAfter, ToolCallBefore, ToolResultData, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
+import type { HandleAccess } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts, StageContext, TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
@@ -10,7 +11,7 @@ import { runInToolCall } from './toolkit-call-scope.js'
 import { TOOL_RESULT_INLINE_LIMIT_BYTES, headAndTail } from './toolkit-clip.js'
 import { deliverableFile } from './toolkit-deliver.js'
 import { TOOL_OUTPUT_SIGNAL } from './toolkit-live-output.js'
-import type { ToolOutputs } from './toolkit-outputs.js'
+import { OUTPUT_HANDLE_KIND, type ToolOutputs } from './toolkit-outputs.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
 import { ToolArgsError, type AlwaysOption, type FileNotice, type TableQuestion, type Tool, type ToolContext } from './toolkit-tool.js'
@@ -39,6 +40,7 @@ export interface ToolRunContext {
   yolo(): boolean
   loadTools(names: readonly string[]): Promise<void>
   postFileNotice(notice: FileNotice): Promise<void>
+  readonly handles: HandleAccess
 }
 
 export interface ToolkitRecorder extends PermissionRecorder {
@@ -194,17 +196,17 @@ export class Toolkit {
       await recorder.toolCall(call)
       const registered = this.tools.get(call.toolId)
       if (registered === undefined) {
-        await this.finish(context.sessionId, recorder, call, { text: this.phrase('not-found', { tool: call.toolId }) }, false, null)
+        await this.finish(context, recorder, call, { text: this.phrase('not-found', { tool: call.toolId }) }, false, null)
         continue
       }
       const { tool, texts } = registered
       if (!context.tools.includes(call.toolId)) {
-        await this.finish(context.sessionId, recorder, call, { text: this.phrase('not-on-surface', { tool: call.toolId }) }, false, null)
+        await this.finish(context, recorder, call, { text: this.phrase('not-on-surface', { tool: call.toolId }) }, false, null)
         continue
       }
       const refusal = tool.refusal(context.workdir)
       if (refusal !== null) {
-        await this.finish(context.sessionId, recorder, call, { text: refusal }, false, null)
+        await this.finish(context, recorder, call, { text: refusal }, false, null)
         continue
       }
       let args: unknown
@@ -213,7 +215,7 @@ export class Toolkit {
         args = tool.parse(call.args)
         touches = await tool.touches(args, context)
       } catch (err) {
-        await this.finish(context.sessionId, recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
+        await this.finish(context, recorder, call, { text: err instanceof ToolArgsError ? err.message : String(err) }, false, null)
         continue
       }
       ready.push({ call, tool, texts, args, footprint: { readOnly: this.options.permissions.isReadOnly(tool.effects), touches } })
@@ -222,7 +224,7 @@ export class Toolkit {
       const before: ToolCallBefore = { runId: context.runId, id: item.call.id, toolId: item.call.toolId, args: item.call.args, veto: null }
       const outcome = await this.options.stages.transform('toolCall.before', before, context.stageContext)
       if (outcome.veto === null) return item
-      await this.finish(context.sessionId, recorder, item.call, { text: this.phrase('vetoed', { by: outcome.veto.by, reason: outcome.veto.reason }) }, false, 'deny')
+      await this.finish(context, recorder, item.call, { text: this.phrase('vetoed', { by: outcome.veto.by, reason: outcome.veto.reason }) }, false, 'deny')
       return null
     }))
     return reviewed.filter((item): item is PreparedCall => item !== null)
@@ -231,7 +233,7 @@ export class Toolkit {
   private async execute(item: PreparedCall, context: ToolRunContext, table: PermissionTable, recorder: ToolkitRecorder): Promise<void> {
     const { call, tool, args } = item
     if (context.signal.aborted) {
-      await this.finish(context.sessionId, recorder, call, { text: this.phrase('aborted') }, false, null)
+      await this.finish(context, recorder, call, { text: this.phrase('aborted') }, false, null)
       return
     }
     const question = await this.question(item, context, table)
@@ -244,11 +246,11 @@ export class Toolkit {
       context.signal,
     )
     if (permission.by === 'aborted') {
-      await this.finish(context.sessionId, recorder, call, { text: this.phrase('aborted') }, false, 'deny')
+      await this.finish(context, recorder, call, { text: this.phrase('aborted') }, false, 'deny')
       return
     }
     if (permission.decision === 'deny') {
-      await this.finish(context.sessionId, recorder, call, { text: this.phrase('denied', { by: permission.by }) }, false, 'deny')
+      await this.finish(context, recorder, call, { text: this.phrase('denied', { by: permission.by }) }, false, 'deny')
       return
     }
     if (permission.always === true && always !== null) await this.remember(item, always)
@@ -265,7 +267,7 @@ export class Toolkit {
     }
     const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
-    await this.finish(context.sessionId, recorder, call, final.result, final.ok, 'allow')
+    await this.finish(context, recorder, call, final.result, final.ok, 'allow')
   }
 
   private async remember(item: PreparedCall, always: AlwaysOption): Promise<void> {
@@ -304,10 +306,10 @@ export class Toolkit {
     let questions = 0
     return {
       sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
-      outputs: this.options.outputs.ofSession(context.sessionId), signal: context.signal,
+      outputs: this.options.outputs.ofSession(context.sessionId), handles: context.handles, signal: context.signal,
       log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups, background: this.options.background,
       liveOutput: (text) => { live.write(text) },
-      clip: async (text) => (await this.clip(context.sessionId, call.id, text)).text,
+      clip: async (text) => (await this.clip(context, call, text)).text,
       text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
       deliver: async (request) => {
@@ -329,20 +331,29 @@ export class Toolkit {
     }
   }
 
-  private async finish(sessionId: string, recorder: ToolkitRecorder, call: ToolCallInput, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<ToolRunOutcome> {
-    const capped = 'text' in result && typeof result.text === 'string' ? { ...result, ...(await this.clip(sessionId, call.id, result.text)) } : result
+  private async finish(context: ToolRunContext, recorder: ToolkitRecorder, call: ToolCallInput, result: ToolResultData, ok: boolean, decision: PermissionDecision | null): Promise<ToolRunOutcome> {
+    const capped = 'text' in result && typeof result.text === 'string' ? { ...result, ...(await this.clip(context, call, result.text)) } : result
     await recorder.toolResult(call.id, capped, ok, decision)
     return { result: capped, ok, decision }
   }
 
-  private async clip(sessionId: string, callId: string, text: string): Promise<{ readonly text: string; readonly fullBytes?: number }> {
+  private async clip(context: ToolRunContext, call: ToolCallInput, text: string): Promise<{ readonly text: string; readonly fullBytes?: number }> {
     const bytes = Buffer.byteLength(text, 'utf8')
     if (bytes <= TOOL_RESULT_INLINE_LIMIT_BYTES) return { text }
-    const file = await this.options.outputs.save(sessionId, callId, text).catch((err: unknown) => {
-      this.options.log.warn('full tool output could not be saved', { sessionId, callId, err })
+    const { sessionId } = context
+    const file = await this.options.outputs.save(sessionId, call.id, text).catch((err: unknown) => {
+      this.options.log.warn('full tool output could not be saved', { sessionId, callId: call.id, err })
       return null
     })
-    return { text: headAndTail(text, (omitted) => (file === null ? this.phrase('clipped-unsaved', { bytes: omitted }) : this.phrase('clipped', { bytes: omitted, path: file }))), fullBytes: bytes }
+    const name = file === null ? null : await context.handles.open(() => ({ source: { kind: OUTPUT_HANDLE_KIND, ref: file }, label: this.phrase('output-label', { tool: call.toolId }), file })).catch((err: unknown) => {
+      this.options.log.warn('full tool output got no handle', { sessionId, callId: call.id, err })
+      return null
+    })
+    const omittedLine = (omitted: number): string => {
+      if (file === null) return this.phrase('clipped-unsaved', { bytes: omitted })
+      return name === null ? this.phrase('clipped-file', { bytes: omitted, path: file }) : this.phrase('clipped', { bytes: omitted, name, path: file })
+    }
+    return { text: headAndTail(text, omittedLine), fullBytes: bytes }
   }
 
   private phrase(key: string, values?: TextValues): string {

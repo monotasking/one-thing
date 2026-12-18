@@ -17,7 +17,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { foldAll, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
-import type { PermissionDecision, RunOutcome, SealedSessionRecord, SessionOrigin, SessionRecord, Usage } from '@onething/contract/session-records'
+import { ROOT_BRANCH_ID, type PermissionDecision, type RunOutcome, type SealedSessionRecord, type SessionOrigin, type SessionRecord, type Usage } from '@onething/contract/session-records'
 import { appendable, type ModelMessage, type RequestAfter, type RequestBefore, type SessionTask, type Stage, type SystemPromptMode, type ToolResultData, type TurnBlock } from '@onething/contract/stages'
 import type { RequestBudget } from '@onething/contract/session-records'
 import type { ModelStreamRecorder } from '@onething/backend-next/provider-call'
@@ -30,10 +30,11 @@ import type { Toolkit } from '@onething/backend-next/toolkit'
 import type { PermissionDesk } from '@onething/backend-next/permission'
 import type { ExecutorRegistry } from './session-executors.js'
 import type { SessionDeps } from './session-commands.js'
+import { handleReserver, sessionHandles } from './session-handles.js'
 import { Run, type RunAbortedBy, type RunResult } from './session-run.js'
 import { hashText, type RunRecorder } from './session-recorder.js'
 
-type OneShotDeps = Pick<SessionDeps, 'stages' | 'texts' | 'models' | 'toolkit' | 'outputs' | 'permissions' | 'executors' | 'defaults' | 'thinking' | 'log' | 'clock'>
+type OneShotDeps = Pick<SessionDeps, 'stages' | 'texts' | 'models' | 'toolkit' | 'outputs' | 'permissions' | 'executors' | 'defaults' | 'thinking' | 'log' | 'clock' | 'handleSources'>
 
 /** 内存账本 + 内存 blob。只给一次 run 用，run 结束对象就丢。 */
 export class OneShotRecorder implements RunRecorder {
@@ -207,6 +208,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
     clock: deps.clock,
     origin,
     postFileNotice: async () => undefined,
+    handles: sessionHandles({ fold: () => recorder.fold(), branchId: ROOT_BRANCH_ID, sources: deps.handleSources, reserve: handleReserver(() => recorder.fold()), append: async (record) => { await recorder.append(record) } }),
     yolo: () => false,
     thinking: deps.thinking,
     release: async (end) => { await end(); return true },

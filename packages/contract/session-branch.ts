@@ -48,10 +48,28 @@ export interface TimelineStep {
 export type TimelineEntry = TimelineUser | TimelineStep
 
 export function branchTimeline(fold: FoldedSession, branchId: string): TimelineEntry[] {
-  const own = timelineOf(fold.messages.filter((m) => m.branchId === branchId && !m.deleted))
+  return timelineOn(fold, branchId, false)
+}
+
+export interface NumberedEntry {
+  readonly number: number
+  readonly entry: TimelineEntry
+  readonly deleted: boolean
+}
+
+export function numberedTimeline(fold: FoldedSession, branchId: string): NumberedEntry[] {
+  return timelineOn(fold, branchId, true).map((entry, index) => ({ number: index + 1, entry, deleted: entry.message.deleted === true }))
+}
+
+export function entryKey(entry: TimelineEntry): string {
+  return entry.kind === 'user' ? entry.message.id : `${entry.message.id}:${entry.requestIndex ?? 0}`
+}
+
+function timelineOn(fold: FoldedSession, branchId: string, withDeleted: boolean): TimelineEntry[] {
+  const own = timelineOf(fold.messages.filter((m) => m.branchId === branchId && (withDeleted || !m.deleted)))
   const branch = fold.branches[branchId]
   if (branch === undefined || branch.parentBranchId === null) return own
-  return [...throughFork(branchTimeline(fold, branch.parentBranchId), fold, branch.fromMessageId), ...own]
+  return [...throughFork(timelineOn(fold, branch.parentBranchId, withDeleted), fold, branch.fromMessageId), ...own]
 }
 
 export function throughIndex(timeline: readonly TimelineEntry[], messageId: string): number {

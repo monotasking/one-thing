@@ -74,7 +74,7 @@ describe('后台命令进环境、跟着会话与后端的生命周期(bash.md �
       let resolve: (exit: BackgroundExit) => void = () => {}
       const exited = new Promise<BackgroundExit>((done) => { resolve = done })
       const command = i === 11 ? `echo ${'x'.repeat(100)}\necho done` : `cmd ${i}`
-      world.background.start({ sessionId: session.id, command, pid: 1000 + i, openLog: (n) => ({ file: `/tmp/bg-${n}.log`, remove: () => Promise.resolve() }), exited, kill: () => { resolve({ exitCode: null, signal: 'SIGKILL' }) } })
+      world.background.start({ sessionId: session.id, number: i, command, pid: 1000 + i, openLog: (n) => ({ file: `/tmp/bg-${n}.log`, remove: () => Promise.resolve() }), exited, kill: () => { resolve({ exitCode: null, signal: 'SIGKILL' }) } })
     }
     const lines = String(blockOf(session.task())).split('\n')
     expect(lines).toHaveLength(10)

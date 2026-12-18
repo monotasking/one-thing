@@ -19,6 +19,7 @@ export interface BackgroundLog {
 
 export interface BackgroundLaunch<Log extends BackgroundLog = BackgroundLog> {
   readonly sessionId: string
+  readonly number: number
   readonly command: string
   readonly pid: number
   readonly openLog: (number: number) => Log
@@ -50,15 +51,12 @@ interface Entry {
 
 export class BackgroundCommands {
   private readonly bySession = new Map<string, Map<number, Entry>>()
-  private readonly lastNumber = new Map<string, number>()
   private readonly listeners = new Set<(sessionId: string) => void>()
 
   constructor(private readonly options: BackgroundCommandsOptions) {}
 
   start<Log extends BackgroundLog>(launch: BackgroundLaunch<Log>): BackgroundStarted<Log> {
-    const { sessionId } = launch
-    const number = (this.lastNumber.get(sessionId) ?? 0) + 1
-    this.lastNumber.set(sessionId, number)
+    const { sessionId, number } = launch
     const log = launch.openLog(number)
     const outputFile = log.file
     const output = new SignalBatch(this.options.signals, this.options.clock, BACKGROUND_OUTPUT_SIGNAL, { sessionId, number })
@@ -117,7 +115,6 @@ export class BackgroundCommands {
 
   async forgetSession(sessionId: string): Promise<void> {
     await this.clear(sessionId)
-    this.lastNumber.delete(sessionId)
   }
 
   onChanged(listener: (sessionId: string) => void): () => void {

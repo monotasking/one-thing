@@ -1,0 +1,119 @@
+{
+  "model": "m",
+  "messages": [
+    {
+      "role": "system",
+      "content": "sys"
+    },
+    {
+      "role": "system",
+      "content": "<system-reminder>\nworkdir: /work/repo\n</system-reminder>"
+    },
+    {
+      "role": "user",
+      "content": "跑一遍测试,再起 dev server"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "t1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"npm test\"}"
+          }
+        },
+        {
+          "id": "t2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"npm run dev\",\"background\":true}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t1",
+      "content": "ok 1\n[中间省略 90000 字节;完整输出是 #1,用 read 读,也在 /store/sessions/handles/files/outputs/t1.log]\nok 900"
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t2",
+      "content": "后台命令 #2 已起"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "t3",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"#1\"}"
+          }
+        },
+        {
+          "id": "t4",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"#1\",\"offset\":-5}"
+          }
+        },
+        {
+          "id": "t5",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"#0\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t3",
+      "content": "1\tok 1\n[第 1–400 行,后面还有;不写 offset 接着读]"
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t4",
+      "content": "896\tok 896\n[第 896–900 行,到末尾]"
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "t5",
+      "content": "1\t用户:跑一遍测试,再起 dev server"
+    },
+    {
+      "role": "assistant",
+      "content": "测试都过了,dev server 在跑。"
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "读文件",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

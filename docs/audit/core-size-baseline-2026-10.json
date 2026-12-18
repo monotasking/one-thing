@@ -1,7 +1,7 @@
 {
   "features": {
     "clock": {
-      "lines": 40,
+      "lines": 43,
       "classes": []
     },
     "credentials": {
@@ -15,7 +15,7 @@
       ]
     },
     "extension": {
-      "lines": 2227,
+      "lines": 2606,
       "classes": [
         "AnthropicMessagesProvider",
         "BudgetExceededError",
@@ -43,6 +43,10 @@
         "ToolArgsError"
       ]
     },
+    "handle": {
+      "lines": 214,
+      "classes": []
+    },
     "http-server": {
       "lines": 281,
       "classes": [
@@ -56,7 +60,7 @@
       ]
     },
     "job": {
-      "lines": 993,
+      "lines": 1038,
       "classes": [
         "JobRunner"
       ]
@@ -66,7 +70,7 @@
       "classes": []
     },
     "permission": {
-      "lines": 287,
+      "lines": 295,
       "classes": [
         "PermissionDesk"
       ]
@@ -78,7 +82,7 @@
       ]
     },
     "process": {
-      "lines": 419,
+      "lines": 476,
       "classes": [
         "BackgroundCommands",
         "Processes"
@@ -106,7 +110,7 @@
       ]
     },
     "session": {
-      "lines": 2615,
+      "lines": 3097,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -159,7 +163,7 @@
       ]
     },
     "toolkit": {
-      "lines": 1508,
+      "lines": 1830,
       "classes": [
         "BashTool",
         "FileTool",
@@ -173,7 +177,7 @@
       ]
     }
   },
-  "rootLines": 278,
-  "contractLines": 2439,
-  "totalLines": 15782
+  "rootLines": 291,
+  "contractLines": 2695,
+  "totalLines": 17561
 }

@@ -1,6 +1,7 @@
 import type { NoticeAttachment, PermissionDecision, SessionOrigin } from '@onething/contract/session-records'
 import type { ToolResultData } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
+import type { HandleAccess } from '@onething/backend-next/handle'
 import type { TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { BackgroundLaunch, BackgroundLog, BackgroundStarted } from '@onething/backend-next/process'
@@ -25,6 +26,7 @@ export interface ToolContext {
   readonly origin: SessionOrigin
   readonly workdir: string | null
   readonly outputs: SessionOutputs
+  readonly handles: HandleAccess
   readonly signal: AbortSignal
   readonly log: Logger
   readonly clock: Clock

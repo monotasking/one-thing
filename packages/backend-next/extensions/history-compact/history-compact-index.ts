@@ -1,5 +1,5 @@
 import type { Inline } from '@onething/contract/shapes'
-import { branchTimeline, type TimelineUser } from '@onething/contract/session-branch'
+import { branchTimeline, entryKey, numberedTimeline, type TimelineUser } from '@onething/contract/session-branch'
 import { clipChars, contentText, firstLineOf, formatLocalTime, turnIndexOf, turnsOf, type SessionTurn } from '@onething/contract/session-turns'
 import type { ModelMessage } from '@onething/contract/stages'
 import type { ExtensionApi } from '@onething/backend-next/extension'
@@ -9,7 +9,8 @@ import { KEEP_LAST_TURNS, attachmentLabel, compactedMessage, landableOf, rollabl
 export const INDEX_MAX_LINES = 50
 export const INDEX_LINE_MAX_CHARS = 80
 export const NO_TEXT = '(无文字)'
-export const INDEX_LEDGER_NOTE = '这些轮仍在账本里,可按消息 id 读(每行末尾的 #<id>)。'
+export const INDEX_LEDGER_NOTE = '这些轮仍在账本里,要细节用 read 读 #0,offset 写每行末尾的第几条。'
+export const LEGACY_INDEX_LEDGER_NOTE = '这些轮仍在账本里,可按消息 id 读(每行末尾的 #<id>)。'
 
 const INDEX_HEADER_HEAD = '此前 '
 const INDEX_HEADER_TAIL = ' 轮已滚出上下文。'
@@ -21,7 +22,7 @@ export interface IndexEntry {
   readonly user: string
   readonly assistant: string
   readonly tools: number
-  readonly messageId: string
+  readonly entry: number
 }
 
 export interface PriorSummary {
@@ -42,7 +43,7 @@ function firstLine(text: string): string {
   return clipChars(firstLineOf(text), INDEX_LINE_MAX_CHARS)
 }
 
-export function entryOf(turn: SessionTurn): IndexEntry {
+export function entryOf(turn: SessionTurn, numberOf: (key: string) => number): IndexEntry {
   const user = turn.entries.find((entry): entry is TimelineUser => entry.kind === 'user')?.message ?? null
   const userText = user === null ? '' : firstLine(contentText(user.content))
   const userLine = [userText, ...(user?.attachments ?? []).map((a) => attachmentLabel(a.name))].filter((s) => s.length > 0).join(' ')
@@ -53,14 +54,14 @@ export function entryOf(turn: SessionTurn): IndexEntry {
     user: userLine.length > 0 ? userLine : NO_TEXT,
     assistant: assistantLine.length > 0 ? assistantLine : NO_TEXT,
     tools: parts.filter((p) => p.kind === 'tool').length,
-    messageId: turn.id,
+    entry: numberOf(turn.id),
   }
 }
 
 export function renderEntry(entry: IndexEntry): string {
   const when = entry.time === null ? '' : `[${formatLocalTime(entry.time)}] `
   const tools = entry.tools > 0 ? ` (工具 ${entry.tools} 次)` : ''
-  return `- ${when}用户: ${entry.user} → 助手: ${entry.assistant}${tools} #${entry.messageId}`
+  return `- ${when}用户: ${entry.user} → 助手: ${entry.assistant}${tools} 第 ${entry.entry} 条`
 }
 
 export function renderItem(item: IndexItem): string {
@@ -72,9 +73,9 @@ function turnsIn(item: IndexItem): number {
   return item.kind === 'turn' ? 1 : item.turns
 }
 
-export function buildIndex(turns: readonly SessionTurn[], rolled: number, summary: PriorSummary | null): HistoryIndex {
+export function buildIndex(turns: readonly SessionTurn[], rolled: number, summary: PriorSummary | null, numberOf: (key: string) => number): HistoryIndex {
   const covered = summary?.turns ?? 0
-  const rows = turns.slice(covered, rolled).map((turn): IndexItem => ({ kind: 'turn', entry: entryOf(turn) }))
+  const rows = turns.slice(covered, rolled).map((turn): IndexItem => ({ kind: 'turn', entry: entryOf(turn, numberOf) }))
   const items: readonly IndexItem[] = summary === null ? rows : [{ kind: 'summary', turns: summary.turns }, ...rows]
   const dropped = items.slice(0, Math.max(0, items.length - INDEX_MAX_LINES))
   return { total: rolled, items: items.slice(dropped.length), earlier: dropped.reduce((n, item) => n + turnsIn(item), 0) }
@@ -89,7 +90,7 @@ export function renderIndex(index: HistoryIndex): string {
 export function isIndexText(summary: Inline): boolean {
   if (typeof summary !== 'string') return false
   const [header, note] = summary.split('\n', 2)
-  return note === INDEX_LEDGER_NOTE && header.startsWith(INDEX_HEADER_HEAD) && header.endsWith(INDEX_HEADER_TAIL)
+  return (note === INDEX_LEDGER_NOTE || note === LEGACY_INDEX_LEDGER_NOTE) && header.startsWith(INDEX_HEADER_HEAD) && header.endsWith(INDEX_HEADER_TAIL)
 }
 
 async function priorSummary(api: ExtensionApi, sessionId: string, turns: readonly SessionTurn[]): Promise<PriorSummary | null> {
@@ -139,8 +140,10 @@ async function rollCandidates(api: ExtensionApi, input: IndexInput): Promise<Rol
   const rollable = rollableCount(turns, input.lines.threshold)
   const sessionTurns = turnsOf(timeline)
   const summary = await priorSummary(api, input.sessionId, sessionTurns)
+  const numbers = new Map(numberedTimeline(fold, input.branchId).map(({ entry, number }) => [entryKey(entry), number]))
+  const numberOf = (key: string): number => numbers.get(key) ?? 0
   return Array.from({ length: rollable }, (_, i): RollCandidate => {
-    const text = renderIndex(buildIndex(sessionTurns, turnsThrough(sessionTurns, turns[i].throughMessageId), summary))
+    const text = renderIndex(buildIndex(sessionTurns, turnsThrough(sessionTurns, turns[i].throughMessageId), summary, numberOf))
     const messages = [compactedMessage(text), ...turns.slice(i + 1).flatMap((turn) => turn.messages)]
     return { throughMessageId: turns[i].throughMessageId, summary: text, projected: input.project(messages) }
   })

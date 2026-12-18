@@ -1,5 +1,6 @@
 import { branchChainOf, branchTimeline, messagesOnBranch, onChain, type BranchLink, type TimelineEntry, type TimelineUser } from './session-branch.js'
-import type { FoldedAssistantMessage, FoldedSession } from './session-fold.js'
+import type { FoldedAssistantMessage, FoldedPart, FoldedSession, FoldedUserMessage } from './session-fold.js'
+import type { ToolResult } from './session-records.js'
 import type { Inline, Ref } from './shapes.js'
 import type { TurnBlock } from './stages.js'
 
@@ -68,7 +69,7 @@ export function pageOf(fold: FoldedSession, branchId: string, options: { readonl
   return {
     branchId,
     fold: {
-      meta: fold.meta, branches: fold.branches, lastSeq: fold.lastSeq,
+      meta: fold.meta, branches: fold.branches, lastSeq: fold.lastSeq, handles: fold.handles, readThrough: fold.readThrough,
       messages: fold.messages.filter((message) => ids.has(message.id)),
       notices: fold.notices.filter((notice) => onThisChain(notice) && inPage(notice)),
       compactions: fold.compactions.filter(inPage),
@@ -145,4 +146,44 @@ export function contentText(content: Inline | Ref): string {
 
 function twoDigits(n: number): string {
   return String(n).padStart(2, '0')
+}
+
+const PREVIEW_CHARS = 200
+
+export function entryLines(entry: TimelineEntry): string[] {
+  return entry.kind === 'user' ? userLines(entry.message) : entry.parts.flatMap(partLines)
+}
+
+export function runEnding(message: FoldedAssistantMessage): string | null {
+  if (message.status === 'streaming') return '(这一轮还在跑)'
+  if (message.status === 'failed') return `(失败: ${message.error?.message ?? '没有原因'})`
+  if (message.status === 'aborted') return '(被中止)'
+  if (message.status === 'rejected') return `(被拒: ${message.rejectedReason ?? '没有原因'})`
+  return null
+}
+
+function userLines(user: FoldedUserMessage): string[] {
+  const speaker = user.source === 'user' ? '用户' : `用户(${user.source})`
+  return [...spoken(speaker, contentText(user.content)), ...user.attachments.map((attachment) => `[附件 ${attachment.name}]`)]
+}
+
+function partLines(part: FoldedPart): string[] {
+  if (part.kind === 'tool') return [`[调用 ${part.toolId} ${clipChars(JSON.stringify(part.args ?? {}), PREVIEW_CHARS)}]`, toolResultLine(part)]
+  if (part.kind === 'image') return ['[图片]']
+  return part.kind === 'text' ? spoken('助手', contentText(part.content)) : []
+}
+
+function toolResultLine(part: Extract<FoldedPart, { readonly kind: 'tool' }>): string {
+  if (part.result === undefined) return '[结果] (还没有结果)'
+  return `${part.ok === false ? '[出错]' : '[结果]'} ${resultPreview(part.result)}`
+}
+
+function resultPreview(result: ToolResult): string {
+  if ('ref' in result) return blobPlaceholder(result.ref.bytes)
+  return typeof result.text === 'string' ? clipChars(result.text.replace(/\s+/g, ' ').trim(), PREVIEW_CHARS) : blobPlaceholder(result.text.ref.bytes)
+}
+
+function spoken(speaker: string, text: string): string[] {
+  const [first, ...rest] = text.split('\n')
+  return [`${speaker}: ${first}`, ...rest]
 }

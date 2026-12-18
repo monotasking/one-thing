@@ -24,7 +24,15 @@
 
 # clipped
 
+[中间省略 {{bytes}} 字节;完整输出是 #{{name}},用 read 读,也在 {{path}}]
+
+# clipped-file
+
 [中间省略 {{bytes}} 字节,完整输出在 {{path}}]
+
+# output-label
+
+{{tool}} 的完整输出
 
 # clipped-unsaved
 

@@ -3,13 +3,14 @@ import { backendContract } from '@onething/contract/backend'
 import { type Clock, systemClock } from '@onething/backend-next/clock'
 import { CredentialsBalance, CredentialsLogin, CredentialsPools, credentialsRoutes } from '@onething/backend-next/credentials'
 import { ExtensionHost, ExtensionSpaceScopes, createProviderHooks, defaultTextsRoot, extensionRoutes, loadTexts, nodeFileAccess, type ExtensionDefinition } from '@onething/backend-next/extension'
+import { createHandleSources } from '@onething/backend-next/handle'
 import { HttpServer, type HttpServerAddress } from '@onething/backend-next/http-server'
 import { Inbox, inboxRoutes } from '@onething/backend-next/inbox'
 import { JobRunner, jobRoutes, workflowProgram } from '@onething/backend-next/job'
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
 import { Picker } from '@onething/backend-next/pick'
-import { BackgroundCommands, Processes, backgroundRoutes, commandProgram } from '@onething/backend-next/process'
+import { BackgroundCommands, Processes, backgroundRoutes, commandHandleSource, commandProgram } from '@onething/backend-next/process'
 import { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelCalls, ModelThinking, ProviderRegistry, modelsRoutes, type ModelSettings } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, SESSION_TEXT_FILES, Sessions, localExecutor, sessionProgram, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
@@ -27,7 +28,7 @@ import { SignalBus } from '@onething/backend-next/signal'
 import { Spaces, spaceRoutes } from '@onething/backend-next/space'
 import { Storage } from '@onething/backend-next/storage'
 import { TaskTable, taskRoutes } from '@onething/backend-next/task'
-import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit } from '@onething/backend-next/toolkit'
+import { CORE_TOOLS, DELIVER_TOOLS, TOOLKIT_TEXT_FILES, ToolOutputs, Toolkit, outputHandleSource } from '@onething/backend-next/toolkit'
 import { backendRoutes } from './backend-routes.js'
 
 export interface AssembleOptions {
@@ -148,7 +149,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
   const sessions = await Sessions.open(storage, {
     spaces,
-    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, background, outputs, defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
+    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, background, outputs, handleSources: createHandleSources([outputHandleSource(), commandHandleSource(background)]), defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })

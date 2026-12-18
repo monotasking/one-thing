@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost, loadTexts, nodeFileAccess } from '@onething/backend-next/extension'
+import type { HandleDraft } from '@onething/backend-next/handle'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
 import { SignalBus } from '@onething/backend-next/signal'
 import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type PermissionRequest, type PermissionReply, type PermissionSettings, type PermissionSettingsAccess } from '@onething/backend-next/permission'
@@ -127,11 +128,14 @@ const toolkitOf = (tools: readonly Tool[], permissions = deskOf(), kept = output
   permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
 })
 
+const openedHandles: HandleDraft[] = []
+
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
   const signal = new AbortController().signal
   return {
     sessionId: 's', spaceId: 'default', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
     stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
+    handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null) },
   }
 }
 
@@ -516,7 +520,7 @@ describe('权限:bash 放过的那类不再问(命令规则)', () => {
 })
 
 describe('送模型的那份结果封顶 32KB', () => {
-  it('超过封顶:模型拿头 8KB、中间一行(省略多少、完整输出的路径)、尾巴,总长不超过封顶;fullBytes 记原大小,文件里是逐字的原文', async () => {
+  it('超过封顶:模型拿头 8KB、中间一行(省略多少、打开表里的号与完整输出的路径)、尾巴,总长不超过封顶;fullBytes 记原大小,文件里是逐字的原文', async () => {
     const { recorder, results, fullBytes } = recording()
     const full = `${'头'.repeat(20_000)}${'尾'.repeat(20_000)}`
     await toolkitOf([new FixedTool(full)]).runBatch([call('big', 'fixed')], contextWith(['fixed']), recorder)
@@ -526,7 +530,9 @@ describe('送模型的那份结果封顶 32KB', () => {
     const [head, middle, tail] = sent.split('\n')
     expect(head).toBe('头'.repeat(Math.floor(CLIPPED_HEAD_BYTES / 3)))
     expect(tail).toBe('尾'.repeat(tail.length))
-    expect(middle).toBe(`[中间省略 ${Buffer.byteLength(full, 'utf8') - Buffer.byteLength(head + tail, 'utf8')} 字节,完整输出在 ${saved}]`)
+    const opened = openedHandles.at(-1)!
+    expect(middle).toBe(`[中间省略 ${Buffer.byteLength(full, 'utf8') - Buffer.byteLength(head + tail, 'utf8')} 字节;完整输出是 #${openedHandles.length},用 read 读,也在 ${saved}]`)
+    expect(opened).toMatchObject({ source: { kind: 'output' }, label: 'fixed 的完整输出', file: saved })
     expect(fullBytes.get('big')).toBe(120_000)
     expect(await fs.readFile(saved, 'utf8')).toBe(full)
   })

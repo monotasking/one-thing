@@ -4,11 +4,16 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createManualClock, type ManualClock } from '@onething/backend-next/clock'
 import { noopLogger } from '@onething/backend-next/logging'
+import { segmentFirstLine } from '@onething/backend-next/handle'
+import type { OutputLog } from '../toolkit-output-log.js'
 import { OUTPUTS_KEPT_MS, OUTPUTS_SWEEP_INTERVAL_MS, ToolOutputs, type ToolOutputsOptions } from '../toolkit-outputs.js'
 
 const START = Math.floor(Date.now() / 1000) * 1000
 const MB = 1024 * 1024
-const continuedFrom = (file: string): string => `[前一段在 ${file}]`
+const openLogOf = (outputs: ToolOutputs, number: number): OutputLog => {
+  const session = outputs.ofSession('s1')
+  return session.openLog(session.logFile(number))
+}
 
 let sessionsDir: string
 let clock: ManualClock
@@ -110,7 +115,7 @@ describe('工具完整输出的清理', () => {
 
   it('正在写的后台日志不清,两段都不清;写完之后从写完那一刻算 7 天', async () => {
     const outputs = outputsOf({ totalLimitBytes: 1, logLimitBytes: 200 })
-    const log = outputs.ofSession('s1').openLog(1, continuedFrom)
+    const log = openLogOf(outputs, 1)
     log.write(`${'a'.repeat(79)}\n`.repeat(2))
     await waitFor(() => exists(log.files[1]))
     for (const file of log.files) await fs.utimes(file, 1, 1)
@@ -130,7 +135,7 @@ describe('工具完整输出的清理', () => {
 describe('后台日志', () => {
   it('写 60MB:盘上不超过 50MB,路径不变,当前段第一行指着前一段,两段接起来正好是最后那些行,一行不缺', async () => {
     const outputs = outputsOf()
-    const log = outputs.ofSession('s1').openLog(3, continuedFrom)
+    const log = openLogOf(outputs, 3)
     expect(log.file).toBe(path.join(outputs.dirOf('s1'), `bg-3-${START.toString(36)}.log`))
     const lineCount = (60 * MB) / 64
     const lineOf = (number: number): string => `${String(number).padStart(63, '0')}\n`
@@ -141,7 +146,8 @@ describe('后台日志', () => {
     expect(current.length + earlier.length).toBeLessThanOrEqual(50 * MB)
     expect((await fs.readdir(outputs.dirOf('s1'))).sort()).toEqual([`bg-3-${START.toString(36)}.earlier.log`, `bg-3-${START.toString(36)}.log`])
     const firstLineEnd = current.indexOf('\n') + 1
-    expect(current.slice(0, firstLineEnd)).toBe(`${continuedFrom(log.files[1])}\n`)
+    const currentLines = (current.length - firstLineEnd) / 64
+    expect(current.slice(0, firstLineEnd)).toBe(`${segmentFirstLine(lineCount - currentLines + 1, log.files[1])}\n`)
     const kept = `${earlier.slice(earlier.indexOf('\n') + 1)}${current.slice(firstLineEnd)}`
     const keptLines = kept.length / 64
     expect(Number.isInteger(keptLines)).toBe(true)
@@ -150,16 +156,16 @@ describe('后台日志', () => {
   }, 30_000)
 
   it('一行比半个上限还长:从中间断开照写,不丢内容也不超上限', async () => {
-    const log = outputsOf({ logLimitBytes: 400 }).ofSession('s1').openLog(1, () => '…')
+    const log = openLogOf(outputsOf({ logLimitBytes: 400 }), 1)
     await log.end('y'.repeat(350))
     const [current, earlier] = await Promise.all(log.files.map((file) => fs.readFile(file, 'utf8')))
-    expect(earlier + current).toBe(`${'y'.repeat(200)}…\n${'y'.repeat(150)}`)
+    expect(earlier + current).toBe(`${'y'.repeat(200)}${segmentFirstLine(1, log.files[1])}\n${'y'.repeat(150)}`)
   })
 
   it('写不了:不抛、不把后面的输出攒在内存里,end 照样结束', async () => {
     const blocked = path.join(sessionsDir, 'blocked')
     await fs.writeFile(blocked, '占着位置的文件')
-    const log = outputsOf({ sessionsDir: blocked }).ofSession('s1').openLog(1, continuedFrom)
+    const log = openLogOf(outputsOf({ sessionsDir: blocked }), 1)
     log.write('x')
     await log.end('y')
     await log.closed

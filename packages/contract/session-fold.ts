@@ -3,7 +3,7 @@ import { DEFAULT_SPACE_ID } from './spaces.js'
 import type { TurnBlock } from './stages.js'
 import {
   ROOT_BRANCH_ID, extIdOf,
-  type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionCreated, type SessionKind,
+  type HandleOpened, type NoticeAttachment, type NoticeFrom, type NoticeKind, type PartKind, type PermissionDecision, type RequestFinish, type RunOutcome, type SealedSessionRecord, type SessionChannel, type SessionCreated, type SessionKind,
   type SessionOrigin, type SettingBy, type ToolResult, type Usage,
 } from './session-records.js'
 
@@ -143,10 +143,14 @@ export interface FoldedSession {
   readonly permissions: readonly FoldedPermission[]
 
   readonly compactions: readonly FoldedCompaction[]
+  readonly handles: Readonly<Record<string, FoldedHandle>>
+  readonly readThrough: Readonly<Record<string, number>>
 
   readonly ext: Readonly<Record<string, unknown>>
   readonly lastSeq: number
 }
+
+export type FoldedHandle = HandleOpened['data'] & { readonly openedAt: number }
 
 export type ExtFold = (state: unknown, record: SealedSessionRecord) => unknown
 
@@ -165,6 +169,8 @@ export function emptyFold(sessionId: string): FoldedSession {
     notices: [],
     permissions: [],
     compactions: [],
+    handles: {},
+    readThrough: {},
     ext: {},
     lastSeq: 0,
   }
@@ -287,10 +293,13 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, contentPart(record.data.kind, record.data.requestIndex, record.data.content, record.data.annotations, record.data.truncated === true)] }))
     case 'toolCall/call':
       return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: [...m.parts, { kind: 'tool', requestIndex: record.data.requestIndex, id: record.data.id, toolId: record.data.toolId, args: record.data.args, startedAt: record.time, status: 'pending' }] }))
-    case 'toolCall/result':
-      return patchAssistant(state, record.data.runId, (m) => ({ ...m, parts: m.parts.map((p) => p.kind === 'tool' && p.id === record.data.id
+    case 'toolCall/result': {
+      const read = 'text' in record.data.result ? record.data.result.read : undefined
+      const reading = read === undefined ? state : { ...state, readThrough: { ...state.readThrough, [read.handle]: read.through } }
+      return patchAssistant(reading, record.data.runId, (m) => ({ ...m, parts: m.parts.map((p) => p.kind === 'tool' && p.id === record.data.id
         ? { ...p, endedAt: record.time, status: 'done', ok: record.data.ok, result: record.data.result, ...(record.data.decision === undefined ? {} : { decision: record.data.decision }) }
         : p) }))
+    }
     case 'permission/asked':
       return { ...state, permissions: [...state.permissions, { requestId: record.data.requestId, time: record.time, runId: record.data.runId, toolCallId: record.data.toolCallId ?? null, title: record.data.title, effects: record.data.effects, decision: null, by: null }] }
     case 'permission/answered':
@@ -303,6 +312,8 @@ function foldOne(state: FoldedSession, record: SealedSessionRecord, options: Fol
     }
     case 'tools/loaded':
       return { ...state, meta: { ...state.meta, loadedTools: [...new Set([...(state.meta.loadedTools ?? []), ...record.data.names])] } }
+    case 'handle/opened':
+      return { ...state, handles: { ...state.handles, [String(record.data.name)]: { ...record.data, openedAt: record.time } } }
     default: {
       const extId = extIdOf(record.type)
       if (extId === null) return state

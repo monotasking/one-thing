@@ -1,9 +1,10 @@
 import type { SessionCard } from '@onething/contract/session'
 import type { FoldedSession } from '@onething/contract/session-fold'
+import { turnIndexOf } from '@onething/contract/session-turns'
 import type { ToolResultData } from '@onething/contract/stages'
 import { Tool, type ExtensionApi, type ToolContext } from '@onething/backend-next/extension'
 import { firstSentence, ordinalOf, shortName, threadLabel, threadLine } from './threads-board.js'
-import { HISTORY_READ_BUDGET_BYTES, HISTORY_READ_TOOL, historyTurns, renderRead } from './threads-history.js'
+import { THREAD_READ_BUDGET_BYTES, THREAD_READ_TOOL, historyTurns, renderRead } from './threads-history.js'
 import { THREAD_STATUS_RECORD, threadRowOf, type ThreadDeclarationData } from './threads-status.js'
 
 export const PROJECT_TOOL_SET = 'project'
@@ -28,6 +29,7 @@ interface ThreadSendArgs {
 
 interface ThreadReadArgs {
   readonly thread: string
+  readonly fromMessageId: string | undefined
   readonly lastTurns: number
 }
 
@@ -108,13 +110,14 @@ export class ThreadSendTool extends Tool<ThreadSendArgs> {
 }
 
 export class ThreadReadTool extends Tool<ThreadReadArgs> {
-  readonly id = 'thread_read'
+  readonly id = THREAD_READ_TOOL
   readonly textFile = 'threads-tool-thread-read.md'
-  readonly textValues = { defaultTurns: THREAD_READ_DEFAULT_TURNS, maxTurns: THREAD_READ_MAX_TURNS, budgetKb: HISTORY_READ_BUDGET_BYTES / 1024 }
+  readonly textValues = { defaultTurns: THREAD_READ_DEFAULT_TURNS, maxTurns: THREAD_READ_MAX_TURNS, budgetKb: THREAD_READ_BUDGET_BYTES / 1024 }
   readonly inputSchema = {
     type: 'object',
     properties: {
       thread: { type: 'string' },
+      fromMessageId: { type: 'string' },
       lastTurns: { type: 'integer' },
     },
     required: ['thread'],
@@ -129,6 +132,7 @@ export class ThreadReadTool extends Tool<ThreadReadArgs> {
     const lastTurns = this.optionalNumber(args, 'lastTurns')
     return {
       thread: this.requireString(args, 'thread'),
+      fromMessageId: this.optionalString(args, 'fromMessageId'),
       lastTurns: lastTurns === undefined || lastTurns < 1 ? THREAD_READ_DEFAULT_TURNS : Math.min(Math.floor(lastTurns), THREAD_READ_MAX_TURNS),
     }
   }
@@ -140,7 +144,10 @@ export class ThreadReadTool extends Tool<ThreadReadArgs> {
     const row = threadRowOf(card.id, folded, await this.api.sessions.status(card.id))
     const turns = historyTurns(folded, ctx.runId)
     const ordinal = ordinalOf(card.ordinal)
-    const body = renderRead({ label: threadLabel({ ordinal, title: card.title }), sessionId: card.id, thread: shortName(ordinal), turns, start: Math.max(0, turns.length - args.lastTurns), count: args.lastTurns })
+    const label = threadLabel({ ordinal, title: card.title })
+    const start = args.fromMessageId === undefined ? Math.max(0, turns.length - args.lastTurns) : turnIndexOf(turns, args.fromMessageId)
+    if (start < 0) throw new Error(`${label} 里没有消息 ${args.fromMessageId}(正在跑的这一轮不算);消息 id 要用 ${THREAD_READ_TOOL} 给出的`)
+    const body = renderRead({ label, sessionId: card.id, thread: shortName(ordinal), turns, start, count: args.lastTurns })
     return { text: [threadLine(row, this.api.clock.now()), '', body].join('\n') }
   }
 }

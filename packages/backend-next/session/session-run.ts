@@ -1,6 +1,7 @@
 import type { RunEnd, RunOutcome, SessionOrigin, Usage } from '@onething/contract/session-records'
 import type { ModelMessage, RequestAttribution, TurnSetup, RequestParams, SessionTask, Settle, Stage, ToolSpec } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
+import type { HandleAccess } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts, StageContext } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk } from '@onething/backend-next/permission'
@@ -53,6 +54,7 @@ export interface RunOptions {
   readonly clock: Clock
   readonly origin: SessionOrigin
   readonly postFileNotice: (notice: FileNotice) => Promise<void>
+  readonly handles: HandleAccess
   readonly yolo: () => boolean
   readonly thinking: ThinkingOf
   readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
@@ -172,7 +174,7 @@ export class Run {
   }
 
   private handle(): RunHandle {
-    const { setup, task, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, postFileNotice, yolo } = this.options
+    const { setup, task, recorder, stages, texts, models, toolkit, fold, blobs, log, origin, postFileNotice, handles, yolo } = this.options
     const context = this.context()
     const providerId = setup.override.providerId ?? task.settings.providerId
     const modelId = setup.override.modelId ?? task.settings.modelId
@@ -206,6 +208,7 @@ export class Run {
             sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, origin, workdir: task.settings.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
             postFileNotice,
+            handles,
           },
           recorder.toolkit(),
         ),

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Client, Transport } from '@onething/client-next/client-next'
 import { historyCompactContract } from '@onething/contract/history-compact'
+import { numberedTimeline } from '@onething/contract/session-branch'
 import type { FoldedAssistantMessage, FoldedUserMessage } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type SealedSessionRecord } from '@onething/contract/session-records'
 import { defineExtension } from '@onething/backend-next/extension'
@@ -38,6 +39,9 @@ async function chat(session: Session, from: number, to: number, branchId?: strin
     expect((await session.idle(branchId))?.outcome).toBe('completed')
   }
 }
+
+const entryNumber = (line: string): number => Number(/第 (\d+) 条$/.exec(line)?.[1])
+const numberIn = (session: Session, branchId: string) => (messageId: string): number | undefined => numberedTimeline(session.fold(), branchId).find(({ entry }) => entry.message.id === messageId)?.number
 
 describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   it('摘要压法:不到阈值也压,最近 4 轮原样留、之前的交模型写摘要;记 session/compacted(by ext:history-compact、reason manual);下一轮从摘要接着;自动压关着也照样能手动压', async () => {
@@ -151,7 +155,7 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
     expect(result.throughMessageId).toBe(assistantsOf(session)[1].id)
     const lines = result.summary.split('\n')
     expect(lines.slice(0, 2)).toEqual(['此前 2 轮已滚出上下文。', INDEX_LEDGER_NOTE])
-    expect(lines.slice(2).map((line) => line.slice(line.lastIndexOf('#') + 1))).toEqual(ids.slice(0, 2))
+    expect(lines.slice(2).map(entryNumber)).toEqual(ids.slice(0, 2).map(numberIn(session, ROOT_BRANCH_ID)))
     expect(await compactions(session)).toEqual([{ throughMessageId: assistantsOf(session)[1].id, summary: result.summary, by: 'ext:history-compact', reason: 'manual' }])
   })
 
@@ -191,7 +195,7 @@ describe('手动压缩 historyCompact.compact', { timeout: SCENARIO_TIMEOUT_MS }
     const lines = onBranch.summary.split('\n')
     expect(onBranch.strategy).toBe('index')
     expect(lines.slice(0, 2)).toEqual(['此前 2 轮已滚出上下文。', INDEX_LEDGER_NOTE])
-    expect(lines.slice(2).map((line) => line.slice(line.lastIndexOf('#') + 1))).toEqual(asks)
+    expect(lines.slice(2).map(entryNumber)).toEqual(asks.map(numberIn(session, retried.branchId)))
   })
 
   it('给 branchId 只压那条分支:落点在分支自己的消息上时,分支的下一轮从摘要接着,根分支一条不受影响', async () => {

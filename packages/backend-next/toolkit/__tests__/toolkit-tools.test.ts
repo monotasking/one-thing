@@ -16,7 +16,7 @@ let workdir: string
 beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'toolkit-')) })
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = (tool: Tool = readTool) => ({
-  sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
+  sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
   background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined, text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), deliver: () => Promise.reject(new Error('核心三只工具不交文件')),
 })
 
@@ -67,7 +67,10 @@ describe('三个核心工具', () => {
     expect(text(await readTool.run(readTool.parse({ path: 'dir' }), ctx()))).toContain('是目录')
     await fs.writeFile(path.join(workdir, 'bin.dat'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]))
     expect(text(await readTool.run(readTool.parse({ path: 'bin.dat' }), ctx()))).toContain('是二进制文件(6 字节)')
-    expect(readTool.parse({ path: 'x', offset: 0, limit: -3 })).toEqual({ path: 'x', offset: 1, limit: 400 })
+    expect(readTool.parse({ path: 'x', offset: 0, limit: -3 })).toMatchObject({ path: 'x', handle: null, offset: 1, limit: 400 })
+    expect(readTool.parse({ path: '#3', offset: -5, limit: 7 })).toMatchObject({ handle: '3', handleOffset: -5, handleLimit: 7 })
+    expect(readTool.parse({ path: '#0', offset: 0 })).toMatchObject({ handle: '0', handleOffset: null, handleLimit: null })
+    expect(readTool.parse({ path: './#1' })).toMatchObject({ handle: null })
   })
 })
 

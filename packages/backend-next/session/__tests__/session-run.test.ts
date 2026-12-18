@@ -464,7 +464,7 @@ describe('一轮对话', () => {
     const part = (session.fold().messages[1] as FoldedAssistantMessage).parts.find((p) => p.kind === 'tool') as { result: { text: string; fullBytes?: number } }
     expect(part.result.fullBytes).toBeGreaterThan(50000)
     expect(Buffer.byteLength(String(part.result.text), 'utf8')).toBeLessThan(33 * 1024)
-    expect(String(part.result.text)).toMatch(/\n\[中间省略 \d+ 字节,完整输出在 .+b1\.log\]\n/)
+    expect(String(part.result.text)).toMatch(/\n\[中间省略 \d+ 字节;完整输出是 #1,用 read 读,也在 .+b1\.log\]\n/)
     const sentToModel = (world.fake.requests[1].messages[1].content.find((p) => p.kind === 'tool_result') as { content: string }).content
     expect(Buffer.byteLength(sentToModel, 'utf8')).toBeLessThan(33 * 1024)
     const full = await session.toolOutput('b1')

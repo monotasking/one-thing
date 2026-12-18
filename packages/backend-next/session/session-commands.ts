@@ -8,6 +8,7 @@ import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type F
 import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
 import { appendable, type BackgroundCommandFact, type ModelChoice, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
+import type { HandleSources } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionReply, PermissionRequest } from '@onething/backend-next/permission'
@@ -26,6 +27,7 @@ import { composeSystem, landingProblem, landingRejection, lastShownEnvironment, 
 import { requestPreviewOf } from './session-request-preview.js'
 import { SessionDelivery, type MessageSource, type PostedNotice, type RunPlace, type SendResult, type UserMessageDraft } from './session-delivery.js'
 import type { NoticeBoard } from './session-notices.js'
+import { handleReserver, sessionHandles } from './session-handles.js'
 import { SessionRecorder } from './session-recorder.js'
 import { SessionRelays } from './session-relays.js'
 import { Run, setupTurn, type RunAbortedBy, type RunResult } from './session-run.js'
@@ -63,6 +65,7 @@ export interface SessionDeps {
   readonly clock: Clock
   readonly notices: NoticeBoard
   readonly background: { facts(sessionId: string): readonly BackgroundCommandFact[] }
+  readonly handleSources: HandleSources
 }
 
 export interface SendInput {
@@ -106,6 +109,7 @@ export class Session {
   private deleting = false
   private finishing: Promise<void> | null = null
   private revision = 0
+  private readonly reserveHandle = handleReserver(() => this.state)
   private readonly taskState: SessionTaskState
 
   private constructor(readonly id: string, private readonly ledger: SessionLedger, state: FoldedSession, private readonly deps: SessionDeps) {
@@ -431,6 +435,7 @@ export class Session {
       setup, task, recorder, stages: this.deps.stages, texts: this.deps.texts, models: this.deps.models, toolkit: this.deps.toolkit, permissions: this.deps.permissions,
       executors: this.deps.executors, fold: () => this.state, blobs: this.ledger.blobs, log: this.deps.log.child('run'), clock: this.deps.clock,
       origin: place.origin, postFileNotice: (notice) => this.relays.file(place.origin, place.runId, notice), yolo: () => this.yolo(), thinking: this.deps.thinking,
+      handles: sessionHandles({ fold: () => this.state, branchId: place.branchId, sources: this.deps.handleSources, reserve: this.reserveHandle, append: async (record) => { await recorder.append(record) } }),
       release: (end, result, read) => this.delivery.finish(place, result, end, read),
     })
     place.run = run

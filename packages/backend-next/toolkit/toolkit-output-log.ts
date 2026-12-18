@@ -1,11 +1,11 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { earlierFileOf, segmentFirstLine } from '@onething/backend-next/handle'
 import type { Logger } from '@onething/backend-next/logging'
 
 export interface OutputLogOptions {
   readonly file: string
   readonly limitBytes: number
-  readonly continuedFrom: (earlierFile: string) => string
   readonly log: Logger
 }
 
@@ -18,12 +18,13 @@ export class OutputLog {
   private writing: Promise<void>
   private handle: fs.FileHandle | null = null
   private bytes = 0
+  private lines = 0
   private broken = false
   private markClosed: () => void = () => {}
 
   constructor(private readonly options: OutputLogOptions) {
     this.file = options.file
-    this.earlierFile = `${options.file.replace(/\.log$/, '')}.earlier.log`
+    this.earlierFile = earlierFileOf(options.file)
     this.files = [this.file, this.earlierFile]
     this.closed = new Promise((resolve) => { this.markClosed = resolve })
     this.writing = this.guarded(async () => { await this.startFile() })
@@ -75,6 +76,7 @@ export class OutputLog {
       if (this.bytes > 0 && this.bytes + piece.length > halfLimit) await this.startNextFile()
       await this.handle?.writeFile(piece)
       this.bytes += piece.length
+      this.lines += countNewlines(piece)
     }
   }
 
@@ -82,10 +84,16 @@ export class OutputLog {
     await this.handle?.close()
     await fs.rename(this.file, this.earlierFile)
     const handle = await this.startFile()
-    const firstLine = Buffer.from(`${this.options.continuedFrom(this.earlierFile)}\n`, 'utf8')
+    const firstLine = Buffer.from(`${segmentFirstLine(this.lines + 1, this.earlierFile)}\n`, 'utf8')
     await handle.writeFile(firstLine)
     this.bytes = firstLine.length
   }
+}
+
+function countNewlines(bytes: Buffer): number {
+  let count = 0
+  for (let at = bytes.indexOf(10); at !== -1; at = bytes.indexOf(10, at + 1)) count += 1
+  return count
 }
 
 function linePieces(text: string, limitBytes: number): Buffer[] {

@@ -1,0 +1,104 @@
+[
+  {
+    "id": "r1#environment",
+    "role": "system",
+    "content": [
+      {
+        "kind": "text",
+        "text": "<system-reminder>\nworkdir: /work/repo\n</system-reminder>"
+      }
+    ]
+  },
+  {
+    "id": "m1",
+    "role": "user",
+    "content": [
+      {
+        "kind": "text",
+        "text": "跑一遍测试,再起 dev server"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "role": "assistant",
+    "content": [
+      {
+        "kind": "tool_use",
+        "id": "t1",
+        "name": "bash",
+        "input": {
+          "command": "npm test"
+        }
+      },
+      {
+        "kind": "tool_use",
+        "id": "t2",
+        "name": "bash",
+        "input": {
+          "command": "npm run dev",
+          "background": true
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t1",
+        "content": "ok 1\n[中间省略 90000 字节;完整输出是 #1,用 read 读,也在 /store/sessions/handles/files/outputs/t1.log]\nok 900",
+        "isError": false
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t2",
+        "content": "后台命令 #2 已起",
+        "isError": false
+      },
+      {
+        "kind": "tool_use",
+        "id": "t3",
+        "name": "read",
+        "input": {
+          "path": "#1"
+        }
+      },
+      {
+        "kind": "tool_use",
+        "id": "t4",
+        "name": "read",
+        "input": {
+          "path": "#1",
+          "offset": -5
+        }
+      },
+      {
+        "kind": "tool_use",
+        "id": "t5",
+        "name": "read",
+        "input": {
+          "path": "#0"
+        }
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t3",
+        "content": "1\tok 1\n[第 1–400 行,后面还有;不写 offset 接着读]",
+        "isError": false
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t4",
+        "content": "896\tok 896\n[第 896–900 行,到末尾]",
+        "isError": false
+      },
+      {
+        "kind": "tool_result",
+        "toolUseId": "t5",
+        "content": "1\t用户:跑一遍测试,再起 dev server",
+        "isError": false
+      },
+      {
+        "kind": "text",
+        "text": "测试都过了,dev server 在跑。"
+      }
+    ]
+  }
+]

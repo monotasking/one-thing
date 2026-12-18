@@ -89,6 +89,7 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 }
 
 ── ocr ──
+读 #号:#0 按条(用户一句话,或你的一步),#1 这些按行;不写 offset 从上次读到的地方接着读,写 offset 只看不动位置,负数是最后几条。文件真叫 #1 就写 ./#1。
 
 Read text from an image or PDF with OCR. Returns page-by-page text. Use this when the current model cannot see images.
 
@@ -107,7 +108,7 @@ Read text from an image or PDF with OCR. Returns page-by-page text. Use this whe
 
 ── read ──
 
-读一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。
+读一个文本文件,按行分页:offset 是起始行(从 1 数),limit 是最多几行;每行前面带行号,结尾一行说明读到哪了、怎么继续。path 也可以写 #号:#0 是你的对话,#1 这些是工具结果里给的号。
 
 {
   "type": "object",
@@ -118,11 +119,11 @@ Read text from an image or PDF with OCR. Returns page-by-page text. Use this whe
     },
     "offset": {
       "type": "integer",
-      "description": "从第几行开始读,从 1 数,缺省 1"
+      "description": "从第几行开始读,从 1 数,缺省 1;读 #号 时不写就从上次读到的地方接着读,负数是最后几条"
     },
     "limit": {
       "type": "integer",
-      "description": "最多读几行,缺省 400"
+      "description": "最多读几行(读 #0 时是几条),缺省 400"
     }
   },
   "required": [
@@ -224,7 +225,7 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
   "properties": {
     "path": {
       "type": "string",
-      "description": "相对工作目录的路径,或绝对路径"
+      "description": "相对工作目录的路径,或绝对路径;或者 #号(#0、#1……)"
     },
     "content": {
       "type": "string"

@@ -144,7 +144,7 @@ describe('终端扩展(U47 A-4)', () => {
     expect(pathValue.startsWith(`${home}/login-bin:`)).toBe(true)
 
     const ctx: ToolContext = {
-      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(root, 'outputs'), clock: systemClock, log: noopLogger }).ofSession('s'), clip: (text: string) => Promise.resolve(text),
+      sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c1', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(root, 'outputs'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null) }, clip: (text: string) => Promise.resolve(text),
       signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
       background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined, text: () => { throw new Error('bash 跑的时候不读文字文件') },
       loadTools: () => Promise.reject(new Error('不加载工具')), askPermission: () => Promise.reject(new Error('不问人')), deliver: () => Promise.reject(new Error('不交文件')),

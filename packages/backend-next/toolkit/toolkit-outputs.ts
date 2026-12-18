@@ -3,12 +3,19 @@ import path from 'node:path'
 import type { Clock } from '@onething/backend-next/clock'
 import type { Logger } from '@onething/backend-next/logging'
 import { canonicalPath, isWithin } from '@onething/backend-next/permission'
+import { FILE_LINES_DEFAULT_LIMIT, fileLinesSource, type HandleSource } from '@onething/backend-next/handle'
 import { OutputLog } from './toolkit-output-log.js'
 
 export const OUTPUTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000
 export const OUTPUTS_TOTAL_LIMIT_BYTES = 1024 * 1024 * 1024
 export const OUTPUTS_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
 export const OUTPUT_LOG_LIMIT_BYTES = 50 * 1024 * 1024
+
+export const OUTPUT_HANDLE_KIND = 'output'
+
+export function outputHandleSource(): HandleSource {
+  return fileLinesSource({ kind: OUTPUT_HANDLE_KIND, defaultLimit: FILE_LINES_DEFAULT_LIMIT, segmented: false })
+}
 
 const OUTPUTS_DIR_NAME = 'outputs'
 const LOG_NAME_PREFIX = 'bg-'
@@ -24,7 +31,8 @@ export interface ToolOutputsOptions {
 export interface SessionOutputs {
   owns(file: string): Promise<boolean>
   markRead(file: string): Promise<void>
-  openLog(number: number, continuedFrom: (earlierFile: string) => string): OutputLog
+  logFile(number: number): string
+  openLog(file: string): OutputLog
 }
 
 interface KeptFile {
@@ -64,7 +72,8 @@ export class ToolOutputs {
     return {
       owns,
       markRead: async (file) => { if (await owns(file)) await this.markUsed(file) },
-      openLog: (number, continuedFrom) => this.openLog(path.join(this.dirOf(sessionId), `${LOG_NAME_PREFIX}${number}-${this.options.clock.now().toString(36)}.log`), continuedFrom),
+      logFile: (number) => path.join(this.dirOf(sessionId), `${LOG_NAME_PREFIX}${number}-${this.options.clock.now().toString(36)}.log`),
+      openLog: (file) => this.openLog(file),
     }
   }
 
@@ -136,8 +145,8 @@ export class ToolOutputs {
     }).sort((a, b) => a - b)
   }
 
-  private openLog(file: string, continuedFrom: (earlierFile: string) => string): OutputLog {
-    const log = new OutputLog({ file, continuedFrom, limitBytes: this.options.logLimitBytes ?? OUTPUT_LOG_LIMIT_BYTES, log: this.options.log })
+  private openLog(file: string): OutputLog {
+    const log = new OutputLog({ file, limitBytes: this.options.logLimitBytes ?? OUTPUT_LOG_LIMIT_BYTES, log: this.options.log })
     this.openLogs.add(log)
     void log.closed.then(async () => {
       await Promise.all(log.files.map((each) => this.markUsed(each)))

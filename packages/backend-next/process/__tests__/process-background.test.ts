@@ -31,12 +31,12 @@ interface FakeCommand {
   exit(exit: BackgroundExit): void
 }
 
-function fakeCommand(sessionId: string, command: string, pid: number): FakeCommand {
+function fakeCommand(sessionId: string, command: string, pid: number, number = 1): FakeCommand {
   let resolve: (exit: BackgroundExit) => void = () => {}
   const exited = new Promise<BackgroundExit>((done) => { resolve = done })
   let kills = 0
   const launch: BackgroundLaunch = {
-    sessionId, command, pid, exited,
+    sessionId, number, command, pid, exited,
     openLog: (number) => logAt(path.join(dir, sessionId, `bg-${number}.log`)),
     kill: () => { kills += 1; resolve({ exitCode: null, signal: 'SIGKILL' }) },
   }
@@ -51,12 +51,12 @@ async function startWithFile(command: FakeCommand): Promise<ReturnType<Backgroun
 }
 
 describe('后台命令登记表', () => {
-  it('按会话从 1 编号,答编号与输出文件;list 按会话、编号排,可只列一个会话;条目带进程号、开始时间与状态', async () => {
+  it('编号由调用方给(打开表里的号),答编号与输出文件;list 按会话、编号排,可只列一个会话;条目带进程号、开始时间与状态', async () => {
     const changed: string[] = []
     background.onChanged((sessionId) => { changed.push(sessionId) })
     expect(background.start(fakeCommand('a', 'sleep 30', 101).launch)).toMatchObject({ number: 1, outputFile: path.join(dir, 'a', 'bg-1.log') })
     expect(background.start(fakeCommand('b', 'npm run dev', 201).launch).number).toBe(1)
-    expect(background.start(fakeCommand('a', 'tail -f x', 102).launch).number).toBe(2)
+    expect(background.start(fakeCommand('a', 'tail -f x', 102, 2).launch).number).toBe(2)
     expect(changed).toEqual(['a', 'b', 'a'])
     expect(background.list().map((row) => `${row.sessionId}#${row.number}`)).toEqual(['a#1', 'a#2', 'b#1'])
     expect(background.list('a')[1]).toEqual({ sessionId: 'a', number: 2, command: 'tail -f x', pid: 102, outputFile: path.join(dir, 'a', 'bg-2.log'), startedAt: 1_000_000, status: 'running', exitCode: null, signal: null, endedAt: null })
@@ -104,9 +104,9 @@ describe('后台命令登记表', () => {
     await expect(background.stop('a', 9)).rejects.toMatchObject({ code: 'BACKGROUND_NOT_FOUND' })
   })
 
-  it('clear:停掉在跑的,删掉全部条目与输出文件,答停了几条、删了几条;编号接着数;forgetSession 之后编号从 1 重来', async () => {
-    const running = fakeCommand('a', 'sleep 30', 101)
-    const done = fakeCommand('a', 'true', 102)
+  it('clear:停掉在跑的,删掉全部条目与输出文件,答停了几条、删了几条', async () => {
+    const running = fakeCommand('a', 'sleep 30', 101, 1)
+    const done = fakeCommand('a', 'true', 102, 2)
     const other = fakeCommand('b', 'sleep 30', 201)
     const first = await startWithFile(running)
     const second = await startWithFile(done)
@@ -119,15 +119,12 @@ describe('后台命令登记表', () => {
     await expect(fs.access(first.outputFile)).rejects.toThrow()
     await expect(fs.access(second.outputFile)).rejects.toThrow()
     expect(background.list('b')).toHaveLength(1)
-    expect(background.start(fakeCommand('a', 'again', 103).launch).number).toBe(3)
-    await background.forgetSession('a')
-    expect(background.start(fakeCommand('a', 'fresh', 104).launch).number).toBe(1)
     expect(await background.clear('nobody')).toEqual({ stopped: 0, removed: 0 })
   })
 
   it('clear exitedOnly:只删已经退出的条目与输出文件,在跑的不停不删、编号不动;一条都不剩时整个会话清空', async () => {
-    const running = fakeCommand('a', 'sleep 30', 101)
-    const done = fakeCommand('a', 'true', 102)
+    const running = fakeCommand('a', 'sleep 30', 101, 1)
+    const done = fakeCommand('a', 'true', 102, 2)
     const first = await startWithFile(running)
     const second = await startWithFile(done)
     done.exit({ exitCode: 0, signal: null })
@@ -145,7 +142,6 @@ describe('后台命令登记表', () => {
     await waitFor(() => background.list('a')[0].status === 'exited')
     expect(await background.clear('a', true)).toEqual({ stopped: 0, removed: 1 })
     expect(background.list('a')).toEqual([])
-    expect(background.start(fakeCommand('a', 'next', 103).launch).number).toBe(3)
   })
 
   it('dispose:杀掉全部在跑的,等它们退出', async () => {

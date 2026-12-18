@@ -288,5 +288,7 @@
   "permissions": [],
   "compactions": [],
   "ext": {},
-  "lastSeq": 34
+  "lastSeq": 34,
+  "handles": {},
+  "readThrough": {}
 }

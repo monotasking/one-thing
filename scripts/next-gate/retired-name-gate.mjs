@@ -14,6 +14,7 @@ const RETIRED = [
   { pattern: /\b(?:transform|transformSync|observe)\(\s*['"]environment['"]/g, instead: '阶段 settings 与 memory' },
   { pattern: /\.commands\.set(?:Model|Yolo|Workdir)\b/g, instead: '命令 session.configure,set 里写 model / yolo / workdir' },
   { pattern: /\btype:\s*['"]session\/(?:workdir|model|yolo)-changed['"]/g, productOnly: true, instead: '记录 session/configured(旧记录只读不写)' },
+  { pattern: /\bhistory_read\b/g, instead: '读主聊天用 read #0,读线程用 thread_read { thread, fromMessageId }' },
 ]
 
 export function check(root = repoRoot) {

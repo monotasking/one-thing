@@ -25,7 +25,17 @@ export interface Usage {
 
 export type PartKind = 'text' | 'reasoning' | 'image'
 
-export type ToolResult = { readonly text: Inline; readonly fullBytes?: number } | { readonly ref: Ref }
+export interface HandleRead {
+  readonly handle: string
+  readonly through: number
+}
+
+export type ToolResult = { readonly text: Inline; readonly fullBytes?: number; readonly read?: HandleRead } | { readonly ref: Ref }
+
+export interface HandleSourceRef {
+  readonly kind: string
+  readonly ref: string
+}
 
 export type PermissionDecision = 'allow' | 'deny'
 
@@ -214,6 +224,15 @@ export type NoticePosted = Rec<'notice/posted', {
 
 export type ToolsLoaded = Rec<'tools/loaded', { readonly names: readonly string[]; readonly by: 'model' | 'user' }>
 
+export type HandleOpened = Rec<'handle/opened', {
+  readonly name: number
+  readonly source: HandleSourceRef
+  readonly label: string
+  readonly file: string | null
+  readonly from: string | null
+  readonly note: string | null
+}>
+
 export type ExtRecord = Rec<`ext/${string}`, unknown>
 
 export type SessionRecord =
@@ -228,6 +247,7 @@ export type SessionRecord =
   | PermissionAsked | PermissionAnswered | PermissionWaived
   | NoticePosted
   | ToolsLoaded
+  | HandleOpened
   | ExtRecord
 
 export type SealedSessionRecord = SessionRecord & { readonly seq: number; readonly time: number }
@@ -244,6 +264,7 @@ export const SESSION_RECORD_TYPES = [
   'permission/asked', 'permission/answered', 'permission/waived',
   'notice/posted',
   'tools/loaded',
+  'handle/opened',
 ] as const satisfies readonly Exclude<SessionRecord, ExtRecord>['type'][]
 
 export const SESSION_LEDGER_VERSION = 1
