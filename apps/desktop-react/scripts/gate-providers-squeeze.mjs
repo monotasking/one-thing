@@ -902,7 +902,7 @@ async function main() {
       executablePath: electronBinary,
       args: [mainEntry, `--user-data-dir=${userDataDir}`, '--lang=en-US'],
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: '',
         ONETHING_GATE_HEADLESS: '1',

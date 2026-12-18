@@ -278,7 +278,7 @@ function git(cwd, args) {
     cwd,
     encoding: 'utf-8',
     env: {
-      ...process.env,
+      ...process.env, ONETHING_BACKEND_NEXT: '0',
       GIT_AUTHOR_NAME: 'gate',
       GIT_AUTHOR_EMAIL: 'gate@example.com',
       GIT_COMMITTER_NAME: 'gate',
@@ -573,7 +573,7 @@ async function main() {
       executablePath: electronBinary,
       args: [mainEntry, `--user-data-dir=${userDataDir}`],
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: rendererUrl,
         ONETHING_GATE_DIST: GATE_DIST,

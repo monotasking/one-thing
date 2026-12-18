@@ -141,7 +141,7 @@ async function launchApp(store) {
     executablePath: electronBinary,
     args: [mainEntry],
     env: {
-      ...process.env,
+      ...process.env, ONETHING_BACKEND_NEXT: '0',
       ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
       // 渲染层从构建产物加载(不需要 dev server)。
       ONETHING_REACT_DEV_SERVER_URL: '',
@@ -248,7 +248,7 @@ async function runPathTwo() {
   try {
     server = spawn(process.execPath, [serverEntry], {
       cwd: repoRoot,
-      env: { ...process.env, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file' },
+      env: { ...process.env, ONETHING_BACKEND_NEXT: '0', ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const serverErr = []
@@ -318,7 +318,7 @@ async function runPathThree() {
   const startServer = () => spawn(process.execPath, [serverEntry], {
     cwd: repoRoot,
     env: {
-      ...process.env,
+      ...process.env, ONETHING_BACKEND_NEXT: '0',
       ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
       ONETHING_SERVER_PORT: String(port),
       ONETHING_SERVER_TOKEN: token,

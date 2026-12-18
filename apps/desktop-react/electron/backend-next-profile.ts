@@ -1,7 +1,7 @@
 /**
  * **新后端的自述**(重写线 S4-a,`docs/design/rewrite-2026-10/schedule.md` §5;决策 U43 / U44)。
  *
- * 开关 `ONETHING_BACKEND_NEXT=1` 时 `main.ts` 把这一份递给 `BackendProcess`(`./backend-process.ts`),监督逻辑
+ * 缺省(`ONETHING_BACKEND_NEXT` 不是 `0`)时 `main.ts` 把这一份递给 `BackendProcess`(`./backend-process.ts`),监督逻辑
  * (先借后拉、D11 限次重拉、停 / 留)一个字不改,不同的只有这张表里的几格:
  *
  *  · **进程入口** `dist-electron/backend-next.cjs`(`scripts/build-electron.mjs` 打的,运行时不要 tsx),同一只 Electron
@@ -30,7 +30,7 @@ import path from 'node:path'
 import type { BackendIncompatibility, BackendProfile, BackendRecord } from './backend-process.js'
 import { discoveryPath } from './discovery.js'
 
-/** 开关的环境变量名。只认 `1`,缺省关。 */
+/** 开关的环境变量名。缺省是新后端,只有 `0` 选旧后端(12-18 起)。 */
 export const BACKEND_NEXT_SWITCH = 'ONETHING_BACKEND_NEXT'
 
 /** 新后端出网走代理的那个运行时旗子(U43)。 */
@@ -54,7 +54,7 @@ export function protocolMismatchOf(record: BackendRecord): BackendIncompatibilit
 }
 
 export function backendNextSelected(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[BACKEND_NEXT_SWITCH] === '1'
+  return env[BACKEND_NEXT_SWITCH] !== '0'
 }
 
 /** 新后端的 store 根:与新后端进程入口、新 CLI 同一条读法(`ONETHING_NEXT_STORE_PATH`,缺省 `~/.onething-next`)。 */

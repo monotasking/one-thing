@@ -351,7 +351,7 @@ async function main() {
     server = spawn(process.execPath, [serverEntry], {
       cwd: repoRoot,
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_SERVER_WORKSPACE_ROOT: workspaceRoot,
       },
@@ -392,7 +392,7 @@ async function main() {
       executablePath: electronBinary,
       args: [mainEntry],
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: '',
         /*

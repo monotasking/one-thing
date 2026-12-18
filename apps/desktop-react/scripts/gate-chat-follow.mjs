@@ -370,7 +370,7 @@ async function main() {
     const startCore = async () => {
       const child = spawn(process.execPath, [serverEntry], {
         // 钥匙走环境变量,不落进 settings.json(与 gate-web-shell 同一手)。
-        env: { ...process.env, ...FAKE_PROVIDER_ENV, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file' },
+        env: { ...process.env, ONETHING_BACKEND_NEXT: '0', ...FAKE_PROVIDER_ENV, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file' },
         cwd: repoRoot,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
@@ -426,7 +426,7 @@ async function main() {
       executablePath: electronBinary,
       args: [mainEntry, `--user-data-dir=${userDataDir}`],
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: '',
         // 离屏起窗(纪律「真机门不许抢用户的机器」)。

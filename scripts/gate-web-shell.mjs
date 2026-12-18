@@ -224,7 +224,7 @@ async function main() {
     server = spawn(process.execPath, [serverEntry], {
       cwd: repoRoot,
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ...FAKE_PROVIDER_ENV,
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_SERVER_PORT: String(SERVER_PORT),
@@ -264,7 +264,7 @@ async function main() {
       '--strictPort',
     ], {
       cwd: repoRoot,
-      env: { ...process.env, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file' },
+      env: { ...process.env, ONETHING_BACKEND_NEXT: '0', ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     webDev.stderr.on('data', chunk => webErr.push(chunk.toString()))

@@ -615,7 +615,7 @@ async function launch(store, userDataDir) {
     executablePath: electronBinary,
     args: [mainEntry, `--user-data-dir=${userDataDir}`],
     env: {
-      ...process.env,
+      ...process.env, ONETHING_BACKEND_NEXT: '0',
       ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
       ONETHING_REACT_DEV_SERVER_URL: '',
       /*
@@ -1700,7 +1700,7 @@ async function main() {
   try {
     live.server = spawn(process.execPath, [serverEntry], {
       cwd: repoRoot,
-      env: { ...process.env, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ONETHING_SERVER_WORKSPACE_ROOT: ws },
+      env: { ...process.env, ONETHING_BACKEND_NEXT: '0', ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ONETHING_SERVER_WORKSPACE_ROOT: ws },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const stderr = []

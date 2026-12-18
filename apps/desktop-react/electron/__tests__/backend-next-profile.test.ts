@@ -124,10 +124,10 @@ async function until(check: () => boolean, ms = 2000): Promise<void> {
 }
 
 describe('NEXT_BACKEND_PROFILE', () => {
-  it('开关只认 1;store 读 ONETHING_NEXT_STORE_PATH,缺省 ~/.onething-next', () => {
+  it('缺省是新后端,只有 0 选旧后端;store 读 ONETHING_NEXT_STORE_PATH,缺省 ~/.onething-next', () => {
     expect(backendNextSelected({ ONETHING_BACKEND_NEXT: '1' })).toBe(true)
-    expect(backendNextSelected({ ONETHING_BACKEND_NEXT: 'true' })).toBe(false)
-    expect(backendNextSelected({})).toBe(false)
+    expect(backendNextSelected({})).toBe(true)
+    expect(backendNextSelected({ ONETHING_BACKEND_NEXT: '0' })).toBe(false)
     expect(resolveNextStoreRoot({ ONETHING_NEXT_STORE_PATH: '/tmp/next-store' })).toBe('/tmp/next-store')
     expect(resolveNextStoreRoot({})).toBe(path.join(os.homedir(), '.onething-next'))
   })

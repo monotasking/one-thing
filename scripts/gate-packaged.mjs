@@ -59,7 +59,7 @@ function packagedBinary() {
 /** 起一次包(⑦ 用):与 ② 同一份环境,交回进程与「退了没有」。 */
 function launchApp(binary, store, userData) {
   const app = spawn(binary, [`--user-data-dir=${userData}`], {
-    env: { ...process.env, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ELECTRON_ENABLE_LOGGING: '0', ONETHING_GATE_HEADLESS: '1' },
+    env: { ...process.env, ONETHING_BACKEND_NEXT: '0', ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ELECTRON_ENABLE_LOGGING: '0', ONETHING_GATE_HEADLESS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const state = { exited: null }
@@ -163,7 +163,7 @@ const store = mkdtempSync(path.join(tmpdir(), 'onething-gate-packaged-store-'))
 const userData = mkdtempSync(path.join(tmpdir(), 'onething-gate-packaged-udd-'))
 const cdpPort = 20000 + Math.floor(Math.random() * 20000)
 const child = spawn(binary, [`--user-data-dir=${userData}`, `--remote-debugging-port=${cdpPort}`], {
-  env: { ...process.env, ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ELECTRON_ENABLE_LOGGING: '0', ONETHING_GATE_HEADLESS: '1' },
+  env: { ...process.env, ONETHING_BACKEND_NEXT: '0', ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file', ELECTRON_ENABLE_LOGGING: '0', ONETHING_GATE_HEADLESS: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
 let exited = null

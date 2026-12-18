@@ -218,7 +218,7 @@ prod 档 reload / forceReload / zoom* / toggleDevTools / close **一个都不放
 
 ## 数据层新旧两套(S4-b,10-24 立;正本 `docs/design/rewrite-2026-10/desktop-data-layer.md` §2)
 
-开关 `ONETHING_BACKEND_NEXT=1` 时壳连新后端,关着时界面逐字不变。两套数据层并存到 S4-e,三条防分叉的规矩:
+缺省连新后端(12-18 起;`ONETHING_BACKEND_NEXT=0` 连旧后端,旧的真机门与探针脚本都在启动环境里钉了 `0`,`bun run dev:web` 与 dev-self 泳道也钉 `0`)。两套数据层并存到 S4-e,三条防分叉的规矩:
 
 - **只有一个事实,只有两处许读**:`backendKind()`(`src/platform/backend-kind.ts`,来源是 `host:connection` 回执的
   `backend` 一格,浏览器壳是 vite 的 define)只许出现在 `data/backends.ts`、`platform/connection.ts` 两处,单测

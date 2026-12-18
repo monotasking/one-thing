@@ -54,6 +54,7 @@ const managesWeb = mode !== 'electron'
 const devSelf = isDevSelfLane()
 const ports = lanePorts(devSelf)
 const serverOutDir = laneServerOutDir(devSelf)
+const pinsLegacyBackend = devSelf || mode === 'web'
 
 /**
  * A 期(docs/design/one-core-2026-08.md §3):一个 store 只有一个 core 进程。
@@ -169,7 +170,7 @@ function spawnManaged(label, command, args, options = {}) {
   log(label, `$ ${[command, ...args].join(' ')}`)
   const child = spawn(command, args, {
     cwd: process.cwd(),
-    env: { ...process.env, ...options.env },
+    env: { ...process.env, ...(pinsLegacyBackend && process.env.ONETHING_BACKEND_NEXT === undefined ? { ONETHING_BACKEND_NEXT: '0' } : {}), ...options.env },
     stdio: ['inherit', 'pipe', 'pipe'],
     shell: isWindows,
     detached: !isWindows,

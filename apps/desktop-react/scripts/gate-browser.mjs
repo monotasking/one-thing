@@ -516,7 +516,7 @@ async function main() {
       executablePath: electronBinary,
       args: [mainEntry, `--user-data-dir=${userDataDir}`],
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: rendererUrl,
         // 两个一起传:`HEADLESS` 管「别自己 show」,`OFFSCREEN` 管「摆到屏外、
@@ -2335,7 +2335,7 @@ async function main() {
     console.log('\n[8/10] CDP 口:另起一趟(argv 干净)—— 发现文件带口,/json/list 列得出 tab 页')
     child = spawn(electronBinary, [mainEntry, `--user-data-dir=${userDataDir}`], {
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         // 第二趟也跟着这一档走(dev 时那台 vite 还开着 —— 它服务两趟壳)。
         ONETHING_REACT_DEV_SERVER_URL: rendererUrl,
@@ -2414,7 +2414,7 @@ async function main() {
     )
     child = spawn(electronBinary, [mainEntry, `--user-data-dir=${userDataDir}`], {
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: proxyStore, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: rendererUrl,
         ONETHING_GATE_HEADLESS: '1',
@@ -2527,7 +2527,7 @@ async function main() {
     try {
       child = spawn(electronBinary, [mainEntry, `--user-data-dir=${userDataDir}`], {
         env: {
-          ...process.env,
+          ...process.env, ONETHING_BACKEND_NEXT: '0',
           ONETHING_STORE_PATH: menuStore, ONETHING_CREDENTIALS_KEYRING: 'file',
           // 这一格就是 dev / prod 的分档:prod 档它是空串 → `isDevShell` false。
           ONETHING_REACT_DEV_SERVER_URL: rendererUrl,

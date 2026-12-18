@@ -28,7 +28,7 @@
  * 是因为 vite.config 由 esbuild 单独打包,`@onething/*` 别名在那个上下文里不成立。
  *
  * ── 新后端(S4-b 笔 12)──────────────────────────────────────────────────
- * 开关 `ONETHING_BACKEND_NEXT=1` 开着时浏览器壳连的是新后端(`vite.config.ts` 的 define 交那一格),这里认的就是新后端
+ * 缺省(开关 `ONETHING_BACKEND_NEXT` 不是 `0`,12-18 起)浏览器壳连的是新后端(`vite.config.ts` 的 define 交那一格),这里认的就是新后端
  * 那一份 store:`ONETHING_NEXT_STORE_PATH`,缺省 `~/.onething-next`(与桌面、新 CLI 同一条读法)。它的发现文件同一个位置、
  * 同一种事实(地址、token、pid;owner 是 `backend-next`),转发也同一条:`/api/*` 原样转过去,`/api/stream` 那条 SSE
  * 照样原样 pipe。一处不同:新后端的客户端(`@onething/client-next` 的 `Transport`)不管有没有 token 都带一个
@@ -56,9 +56,9 @@ interface DiscoveryRecord {
 /** 白名单归一。认不出的 owner 一律记 `server` —— 代理只按地址转发,owner 是给人看的。 */
 const KNOWN_OWNERS: readonly DiscoveryRecord['owner'][] = ['desktop', 'server', 'shell', 'backend', 'backend-next']
 
-/** 这条泳道连的那台后端服务的 store:开关开着是新后端那一份,否则是今天的那一份(见文件头「新后端」)。 */
+/** 这条泳道连的那台后端服务的 store:缺省是新后端那一份,开关是 0 时是旧后端那一份(见文件头「新后端」)。 */
 function laneStorePath(): string {
-  if (process.env.ONETHING_BACKEND_NEXT === '1') {
+  if (process.env.ONETHING_BACKEND_NEXT !== '0') {
     return process.env.ONETHING_NEXT_STORE_PATH || path.join(os.homedir(), '.onething-next')
   }
   return process.env.ONETHING_STORE_PATH || path.join(os.homedir(), '.onething')

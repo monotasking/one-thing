@@ -2316,7 +2316,7 @@ async function main() {
     server = spawn(process.execPath, [serverEntry], {
       cwd: repoRoot,
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         // `ONETHING_SERVER_WORKSPACE_ROOT` 已退役:local-trust 之后工作目录不再被
         // 夹进 workspaceRoot,种子递的是真实绝对路径(见 PROJECT_DIR_NAMES 那段)。
@@ -2372,7 +2372,7 @@ async function main() {
       executablePath: electronBinary,
       args: [mainEntry, `--user-data-dir=${userDataDir}`],
       env: {
-        ...process.env,
+        ...process.env, ONETHING_BACKEND_NEXT: '0',
         ONETHING_STORE_PATH: store, ONETHING_CREDENTIALS_KEYRING: 'file',
         ONETHING_REACT_DEV_SERVER_URL: '',
         /*
