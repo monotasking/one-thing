@@ -34,7 +34,7 @@ CLI 由契约生成:`onething-next terminal open cwd=/abs/dir`、`onething-next 
 
 ## 3. 输出:信号、序号、回放
 
-- 伪终端的原始输出(带颜色与光标控制,原样)经核心的 `SignalBatch` 约 16ms 合一批,发 `terminal.output`,每个终端的 `seq` 从 1 数、连续;和 bash 的 `tool.output`、后台命令的 `background.output` 同一个合批件。不落账。
+- 伪终端的原始输出(带颜色与光标控制,原样)经核心的 `SignalBatch` 约 16ms 合一批,发 `terminal.output`,每个终端的 `seq` 从 1 数、连续;和 bash 的 `tool.output` 同一个合批件(转到后台的调用也照旧发 `tool.output`,第 6 期起没有单独的 `background.output`)。不落账。
 - 同一批同时记进这个终端的**回放环**:最近约 1M 个字符(按 UTF-16 计,`TERMINAL_REPLAY_MAX_CHARS`,旧终端同一个数),超了整批丢最旧的;最新一批总留着(一批是 16ms 的输出,哪怕它自己超了上限)。
 - `replay(afterSeq)` 先把攒着没发的那一批发出去,再答 `afterSeq` 之后还留着的各批与此刻的 `lastSeq`;要的那一段里有丢掉的,`dropped` 答丢的是第几批到第几批(`fromSeq` = `afterSeq + 1`,`toSeq` = 最后丢掉的那一批),界面据此在屏上标一行「更早的输出已丢」再画留下的。
 - **界面接法**(断线重连、新开一扇窗口都一样):先订 `/api/stream`,再 `replay`(新窗口给 0,重连给自己看到的最后一个 `seq`),画完 `chunks` 之后只认 `seq` 大于 `lastSeq` 的 `terminal.output`。先订流后回放,两边之间的那几批两头都有,按 `seq` 去重。

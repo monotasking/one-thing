@@ -104,7 +104,7 @@ export type MessageUser = Rec<'message/user', {
   readonly branchId: string
   readonly content: Inline
   readonly attachments: readonly Attachment[]
-  readonly source: 'user' | `ext:${string}` | `job:${string}`
+  readonly source: 'user' | 'task' | `ext:${string}` | `job:${string}`
   readonly origin?: SessionOrigin
   readonly queuedFor?: string
 }>

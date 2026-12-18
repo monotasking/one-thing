@@ -106,13 +106,13 @@ describe('打开表与 read #号(task-model.md §3.1–3.3)', () => {
     expect(tail.read).toBeUndefined()
   }, 30_000)
 
-  it('后台命令的号就是它的名字:read #号 读它的日志,带它的状态;后端重启后号还在、说它不在跑了', async () => {
+  it('转到后台的调用的号就是它的名字:read #号 读它的输出,带它的状态;后端重启后号还在、说它不在跑了', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.configure({ set: { yolo: true } })
-    const started = await call(session, 'bash', { command: 'seq 1 5', background: true })
+    const started = await call(session, 'bash', { command: 'sleep 0.2; seq 1 5', wait: 0 })
     expect(started.ok).toBe(true)
     const name = Object.keys(session.fold().handles)[0]
-    expect(session.fold().handles[name]).toMatchObject({ source: { kind: 'command' }, label: 'seq 1 5' })
+    expect(session.fold().handles[name]).toMatchObject({ source: { kind: 'call' }, label: 'sleep 0.2; seq 1 5' })
     await waitFor(async () => (await call(session, 'read', { path: `#${name}`, offset: 1 })).text.includes('已退出(退出码 0)'))
     const log = await call(session, 'read', { path: `#${name}` })
     expect(numbersOf(log.text)).toEqual([1, 2, 3, 4, 5])

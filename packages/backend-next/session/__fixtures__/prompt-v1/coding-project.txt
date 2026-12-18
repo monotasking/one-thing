@@ -10,8 +10,9 @@ Use absolute paths instead of relative paths for local file links in Markdown sy
 [bash]
 - 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。
 - 输出太长时只给头尾,完整输出存成文件,结果里给路径。
-- 超时缺省 120 秒,可传 timeout(秒,最多 600)。
-- 不会自己结束的命令传 background: true,马上返回编号、进程号和输出文件;命令结束时它起的其他进程会被清掉。
+- 命令不会因为跑得久被杀。等 120 秒还没完就转到后台:结果里给一个号 #N 和目前的输出,命令照跑,结束时会告诉你;输出用 read #N 读,要停用 stop。
+- wait 是这一次愿意等几秒(最多 600),不会自己结束的命令(开发服务器、watch)传 wait: 0,马上拿到号。
+- 命令结束时它起的其他进程会被清掉。
 
 [ocr]
 path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。
@@ -47,7 +48,7 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
   </skill>
 </available_skills>
 
-══ tools(8) ══
+══ tools(9) ══
 
 ── bash ──
 
@@ -59,11 +60,8 @@ Skills are written procedures for specific tasks. When a task matches a skill's 
     "command": {
       "type": "string"
     },
-    "timeout": {
+    "wait": {
       "type": "number"
-    },
-    "background": {
-      "type": "boolean"
     }
   },
   "required": [
@@ -216,6 +214,22 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
 }
 
 ══ 环境块(挂在下一条用户消息前面) ══
+
+── stop ──
+
+停掉一个转到后台的调用(连同它起的整组进程)。id 写它的号,比如 #3。停掉的调用结束时不会再告诉你。
+
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
 
 <system-reminder>
 cwd: /golden/work/app (<平台>, sh)

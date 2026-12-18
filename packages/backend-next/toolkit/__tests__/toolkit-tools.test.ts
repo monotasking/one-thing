@@ -17,7 +17,7 @@ beforeEach(async () => { workdir = await fs.mkdtemp(path.join(os.tmpdir(), 'tool
 afterEach(async () => { await fs.rm(workdir, { recursive: true, force: true }) })
 const ctx = (tool: Tool = readTool) => ({
   sessionId: 's', spaceId: 'default', runId: 'r', callId: 'c', origin: { sessionId: 's', messageId: 'm' }, workdir, outputs: new ToolOutputs({ sessionsDir: path.join(workdir, '.sessions'), clock: systemClock, log: noopLogger }).ofSession('s'), handles: { open: () => Promise.reject(new Error('这里不开号')), read: () => Promise.resolve(null) }, clip: (text: string) => Promise.resolve(text), signal: new AbortController().signal, log: noopLogger, clock: systemClock, processGroups: { track: () => () => undefined },
-  background: { start: () => { throw new Error('这里不起后台命令') } }, liveOutput: () => undefined, text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), deliver: () => Promise.reject(new Error('核心三只工具不交文件')),
+  output: () => undefined, markQueued: () => undefined, markStarted: () => undefined, stopCall: () => Promise.resolve('missing' as const), text: (key: string, values?: TextValues) => toolResultText(tool, texts, key, values), loadTools: () => Promise.reject(new Error('核心三只工具不加载工具')), askPermission: () => Promise.reject(new Error('核心三只工具不在跑到一半时问人')), deliver: () => Promise.reject(new Error('核心三只工具不交文件')),
 })
 
 describe('三个核心工具', () => {

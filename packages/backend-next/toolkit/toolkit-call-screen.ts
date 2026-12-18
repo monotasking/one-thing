@@ -1,16 +1,20 @@
 import headless, { type IMarker } from '@xterm/headless'
-import { SCREEN_COLUMNS, SCREEN_ROWS, SCREEN_SCROLLBACK_LINES, logicalLines } from './toolkit-tool-bash-screen.js'
+import { SCREEN_COLUMNS, SCREEN_ROWS, SCREEN_SCROLLBACK_LINES, logicalLines } from './tools/toolkit-tool-bash-screen.js'
 
 export const LOG_WRITE_PIECE_CHARS = 8 * 1024
 
 export type SettledUpTo = 'scrollback' | 'cursor'
 
-export class BashLogScreen {
+export class CallScreen {
   private readonly terminal = new headless.Terminal({ cols: SCREEN_COLUMNS, rows: SCREEN_ROWS, scrollback: SCREEN_SCROLLBACK_LINES, allowProposedApi: true, scrollOnEraseInDisplay: true })
   private unwritten: IMarker | undefined = this.terminal.registerMarker(0)
 
   write(data: string, parsed: () => void): void {
     for (let start = 0; start < data.length; start += LOG_WRITE_PIECE_CHARS) this.terminal.write(data.slice(start, start + LOG_WRITE_PIECE_CHARS), parsed)
+  }
+
+  parsed(): Promise<void> {
+    return new Promise((resolve) => { this.terminal.write('', resolve) })
   }
 
   settledText(upTo: SettledUpTo): string {
@@ -27,7 +31,7 @@ export class BashLogScreen {
   }
 
   async restText(): Promise<string> {
-    await new Promise<void>((resolve) => { this.terminal.write('', resolve) })
+    await this.parsed()
     const buffer = this.terminal.buffer.normal
     const lines = logicalLines(buffer, this.firstUnwritten(), buffer.length)
     while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()

@@ -61,7 +61,7 @@ function branchRowOf(fold: FoldedSession, branchId: string): TaskRow {
 function sleepingRow(meta: FoldedMeta): TaskRow {
   return {
     id: meta.id, parentId: meta.parentSessionId ?? null, sessionId: meta.id, branchId: ROOT_BRANCH_ID, spaceId: meta.spaceId, program: 'session', label: labelOf(meta),
-    state: 'sleeping', waitingOn: null, doing: null, end: null, startedAt: meta.createdAt ?? 0, endedAt: null,
+    state: 'sleeping', waitingOn: null, doing: null, end: null, startedAt: meta.createdAt ?? 0, endedAt: null, output: null,
   }
 }
 

@@ -62,7 +62,7 @@ describe('session.tools:工具目录', () => {
     const { id } = await sessions.commands.create({ workdir: w.workdir })
     const before = await sessions.queries.tools({ sessionId: id })
     expect(before.loadable).toBe(true)
-    expect(before.items.map((item) => item.name)).toEqual(['bash', 'probe', 'probe_a', 'probe_b', 'probe_resident', 'read', 'send_file', 'tools_load', 'write'])
+    expect(before.items.map((item) => item.name)).toEqual(['bash', 'probe', 'probe_a', 'probe_b', 'probe_resident', 'read', 'send_file', 'stop', 'tools_load', 'write'])
     expect(before.items.find((item) => item.name === 'bash')).toEqual({ name: 'bash', kind: 'tool', tier: 'resident', description: expect.any(String), origin: 'core', members: [], onSurface: true, loaded: false })
     expect(before.items.find((item) => item.name === 'probe')).toEqual({ name: 'probe', kind: 'set', tier: 'on-demand', description: '', origin: 'ext:probe-tools', members: ['probe_a', 'probe_b'], onSurface: false, loaded: false })
     expect(before.items.find((item) => item.name === 'probe_a')).toEqual({ name: 'probe_a', kind: 'tool', tier: 'on-demand', description: 'probe_a 的说明', origin: 'ext:probe-tools', members: [], onSurface: false, loaded: false })
@@ -76,7 +76,7 @@ describe('session.tools:工具目录', () => {
     await sessions.commands.loadTools({ sessionId: id, names: ['probe'] })
     const loaded = await sessions.queries.tools({ sessionId: id })
     expect(loaded.items.filter((item) => item.loaded).map((item) => item.name)).toEqual(['probe', 'probe_a', 'probe_b'])
-    expect(loaded.items.filter((item) => item.onSurface).map((item) => item.name)).toEqual(['bash', 'probe', 'probe_a', 'probe_b', 'read', 'send_file', 'tools_load', 'write'])
+    expect(loaded.items.filter((item) => item.onSurface).map((item) => item.name)).toEqual(['bash', 'probe', 'probe_a', 'probe_b', 'read', 'send_file', 'stop', 'tools_load', 'write'])
   })
 
   it('聊天会话的 agent 没挑 tools_load:loadable 为假,目录照列;会话不在答 SESSION_NOT_FOUND', async () => {
@@ -123,7 +123,7 @@ describe('session.memorySources:说明原文与来源', () => {
     const rows = await extensions.queries.list({})
     const declared = new Map(rows.map((row) => [`ext:${row.id}`, row.memory]))
     expect(declared.get('ext:probe-tools')).toBeUndefined()
-    expect(declared.get('ext:workspace')).toEqual({ turn: { cwd: '当前目录', background: '后台命令', date: '日期' } })
+    expect(declared.get('ext:workspace')).toEqual({ turn: { cwd: '当前目录', background: '后台调用', date: '日期' } })
     const seen: string[] = []
     for (const sessionId of [coding, project]) {
       await waitFor(async () => (await sessions.queries.memorySources({ sessionId })).system.some((segment) => segment.id === 'project'))

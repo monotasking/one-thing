@@ -1,22 +1,23 @@
 import { FILE_LINES_DEFAULT_LIMIT, fileLinesSource, type HandleSource } from '@onething/backend-next/handle'
-import type { BackgroundCommands } from './process-background.js'
+import type { DetachedCalls } from './process-calls.js'
 
-export const COMMAND_HANDLE_KIND = 'command'
+export const CALL_HANDLE_KIND = 'call'
 
-export function commandRef(sessionId: string, number: number): string {
+export function callRef(sessionId: string, number: number): string {
   return `${sessionId}#${number}`
 }
 
-export function commandHandleSource(background: BackgroundCommands): HandleSource {
+export function callHandleSource(calls: DetachedCalls): HandleSource {
   return fileLinesSource({
-    kind: COMMAND_HANDLE_KIND,
+    kind: CALL_HANDLE_KIND,
     defaultLimit: FILE_LINES_DEFAULT_LIMIT,
     segmented: true,
     state: (row) => {
-      const command = background.list().find((one) => commandRef(one.sessionId, one.number) === row.source.ref)
-      if (command === undefined) return { key: 'gone' }
-      if (command.status === 'running') return { key: 'running' }
-      return { key: 'exited', values: { code: command.exitCode ?? command.signal ?? '?' } }
+      const call = calls.list().find((one) => callRef(one.sessionId, one.number) === row.source.ref)
+      if (call === undefined) return { key: 'gone' }
+      if (call.state === 'queued') return { key: 'queued' }
+      if (call.state === 'running') return { key: 'running' }
+      return { key: 'exited', values: { code: call.end?.code ?? call.end?.outcome ?? '?' } }
     },
   })
 }

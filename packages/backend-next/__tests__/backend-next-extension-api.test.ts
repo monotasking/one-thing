@@ -149,7 +149,7 @@ describe('扩展经 api 用到的通用件', () => {
       ext('kit', (api) => { api.tools.registerSet({ id: 'kit-files', members: ['write', 'read', 'local'] }) }),
       ext('picker', (api) => { hooks = { resolve: (selection) => api.tools.resolve(selection) } }),
     ])
-    expect(hooks!.resolve(['kit-files'])).toEqual({ tools: ['bash', 'read', 'write'], unknown: [] })
+    expect(hooks!.resolve(['kit-files'])).toEqual({ tools: ['bash', 'read', 'stop', 'write'], unknown: [] })
     expect(() => b.toolkit.registerSet({ id: 'kit-files', members: [] }, 'ext:other')).toThrow(/kit-files/)
     await b.host.deactivate('kit')
     expect(hooks!.resolve(['kit-files', 'read'])).toEqual({ tools: ['read'], unknown: ['kit-files'] })

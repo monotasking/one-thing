@@ -15,6 +15,11 @@ const RETIRED = [
   { pattern: /\.commands\.set(?:Model|Yolo|Workdir)\b/g, instead: '命令 session.configure,set 里写 model / yolo / workdir' },
   { pattern: /\btype:\s*['"]session\/(?:workdir|model|yolo)-changed['"]/g, productOnly: true, instead: '记录 session/configured(旧记录只读不写)' },
   { pattern: /\bhistory_read\b/g, instead: '读主聊天用 read #0,读线程用 thread_read { thread, fromMessageId }' },
+  { pattern: /contract\/background\b|\bbackgroundContract\b/g, instead: '转到后台的调用在进程表里:task.list 的 call 行,停用 task.stop、清用 task.clear' },
+  { pattern: /['"]background\.output['"]/g, instead: '调用的输出写进 outputs 里的文件(task 行的 output),模型用 read #号 读' },
+  { pattern: /\bBackgroundCommands\b|\bBackgroundCommandFact\b/g, instead: 'process/process-calls.ts 的 DetachedCalls 与 contract/stages.ts 的 CallFact' },
+  { pattern: /\bBASH_DEFAULT_TIMEOUT_SECONDS\b/g, instead: 'TOOL_WAIT_DEFAULT_SECONDS:等到点不杀,转到后台' },
+  { pattern: /\bargs:\s*\{\s*command:[^}]*\b(?:timeout|background):/g, instead: 'bash 只收 command 与 wait;wait: 0 马上转到后台' },
 ]
 
 export function check(root = repoRoot) {
@@ -46,12 +51,20 @@ function selfTest() {
     [`${CONTRACT}/session.ts`]: "const signals = { 'session.environment-changed': z.object({}), environmentSources: 1 }\n",
     'apps/desktop-react/src/data/next/models-next.ts': 'await session.queries.environment({ sessionId })\nawait client.commands.setYolo({ sessionId })\n',
     [`${BACKEND_NEXT}/session/session-sessions.ts`]: "append({ type: 'session/model-changed', data })\n",
+    [`${BACKEND_NEXT}/toolkit/__tests__/toolkit-old.test.ts`]: [
+      "import { backgroundContract } from '@onething/contract/background'",
+      "feed.signal('background.output', payload)",
+      "const table = new BackgroundCommands(options)",
+      "const seconds = BASH_DEFAULT_TIMEOUT_SECONDS",
+      "toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 30', background: true } }]",
+    ].join('\n'),
   }
-  withFixture(dirty, (root) => expectHits('retired-name-gate', '脏夹具', check(root).violations, 9))
+  withFixture(dirty, (root) => expectHits('retired-name-gate', '脏夹具', check(root).violations, 15))
   const clean = {
     [`${BACKEND_NEXT}/session/session-run.ts`]: "const start = { environmentHash, environment: { blocks } }\nstages.transform('memory', run)\n",
     'apps/desktop-react/src/data/next/models-next.ts': 'await task.queries.describe({ id })\nawait models.commands.setThinking({ level })\nsidebar.setWorkdir(id)\n',
     [`${BACKEND_NEXT}/session/__tests__/session-old.test.ts`]: "append({ type: 'session/model-changed', data })\n",
+    [`${BACKEND_NEXT}/extensions/terminal/terminal-parse.ts`]: "const node = { kind: 'command', background: true }\nclass NextBackgroundCommands {}\n",
   }
   withFixture(clean, (root) => expectHits('retired-name-gate', '干净夹具', check(root).violations, 0))
   console.log('[retired-name-gate] self-test ok')

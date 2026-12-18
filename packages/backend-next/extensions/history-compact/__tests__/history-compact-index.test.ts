@@ -43,7 +43,7 @@ describe('目录压缩:project 会话的历史越线时由程序写目录,不请
   beforeEach(async () => {
     purposes = []
     world = await buildWorld({ extensions: [historyCompactExtension, purposeProbe] })
-    await world.settings.patch('history-compact', { threshold: 0.5, target: 0.4 })
+    await world.settings.patch('history-compact', { threshold: 0.5, target: 0.42 })
     await fs.writeFile(path.join(world.workdir, 'a.txt'), 'A')
   })
   afterEach(async () => { await world.dispose() })

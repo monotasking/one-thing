@@ -37,6 +37,10 @@ export class OutputLog {
     if (!scheduled) this.writing = this.writing.then(() => this.guarded(() => this.writePending()))
   }
 
+  flushed(): Promise<void> {
+    return this.writing
+  }
+
   async end(text: string): Promise<void> {
     this.write(text)
     await this.writing

@@ -31,7 +31,7 @@ let logLines: string[]
 const agentsDir = () => path.join(root, 'store', 'ext', 'agent', 'truth')
 const settingsFile = () => path.join(root, 'store', 'settings.json')
 const PROJECT_REQUEST_TOOLS = ['read', 'send_file', 'thread_open', 'thread_read', 'thread_send']
-const CODING_TOOLS = ['bash', 'read', 'send_file', 'write']
+const CODING_TOOLS = ['bash', 'read', 'send_file', 'stop', 'write']
 const ALL_KINDS = ['chat', 'coding', 'project', 'thread', 'channel']
 const warnings = (msg: string): Record<string, unknown>[] => logLines.map((line) => JSON.parse(line) as Record<string, unknown>).filter((row) => row.level === 'warn' && row.msg === msg)
 async function assemble(): Promise<void> {
@@ -193,11 +193,11 @@ describe('agent 定义扩展', () => {
     expect(await agent.commands.activate({ kind: 'chat', name: 'picker' })).toEqual({ active: { chat: 'picker', coding: 'picker', project: null, thread: null, channel: null } })
 
     const coding = await backend.sessions.create({ workdir: root })
-    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'write'])
+    expect(coding.task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
     await coding.send({ text: '你好' })
     await coding.idle()
-    expect(fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'write'])
-    expect((await backend.sessions.create({})).task().settings.tools).toEqual(['bash', 'read', 'write'])
+    expect(fake.requests[0].tools.map((t) => t.name)).toEqual(['bash', 'read', 'stop', 'write'])
+    expect((await backend.sessions.create({})).task().settings.tools).toEqual(['bash', 'read', 'stop', 'write'])
     expect(warnings('picked tools are not registered').at(-1)).toMatchObject({ from: 'agent picker 带的', unknown: ['ghost'] })
   })
 
@@ -486,7 +486,7 @@ describe('agent 扩展的项目两只内置:project 给主聊天、thread 给线
     await thread.idle()
     expect(thread.task().memory.system.map((s) => [s.id, s.text])).toEqual([['agent', THREAD_INSTRUCTIONS]])
     expect(world.fake.requests[0].system.startsWith(`${THREAD_INSTRUCTIONS}\n\n<tool-usage>\n`)).toBe(true)
-    expect(toolNames(0)).toEqual(['bash', 'read', 'send_file', 'thread_blocked', 'thread_done', 'write'])
+    expect(toolNames(0)).toEqual(['bash', 'read', 'send_file', 'stop', 'thread_blocked', 'thread_done', 'write'])
     const records = await thread.records()
     expect(records.filter((r) => r.type === 'toolCall/result').map((r) => (r.data as { ok: boolean }).ok)).toEqual([true])
     expect(records.filter((r) => r.type === 'ext/threads/status').map((r) => r.data)).toEqual([{ state: 'completed', summary: '改好了。测试都过。', by: 'agent' }])

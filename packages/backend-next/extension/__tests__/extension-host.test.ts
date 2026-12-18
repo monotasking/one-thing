@@ -10,8 +10,8 @@ const settings = (): SettingsStage => ({
   identity, ext: {}, own: {}, model: { providerId: 'p', modelId: 'm' }, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, presets: {}, requiredTools: appendable(),
 })
 const taskSettings = (): TaskSettings => ({ workdir: null, yolo: false, providerId: 'p', modelId: 'm', thinking: null, executor: 'local', systemPrompt: { mode: 'compose' }, flags: {}, tools: [], values: {} })
-const memory = (): MemoryStage => ({ identity, settings: taskSettings(), pickedTools: [], open: { background: [] }, ext: {}, system: appendable(), turn: appendable() })
-const task = (): SessionTask => ({ identity, settings: taskSettings(), open: { background: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
+const memory = (): MemoryStage => ({ identity, settings: taskSettings(), pickedTools: [], open: { calls: [] }, ext: {}, system: appendable(), turn: appendable() })
+const task = (): SessionTask => ({ identity, settings: taskSettings(), open: { calls: [] }, memory: { system: [], turn: [] }, ext: {}, inputsHash: 'h' })
 const toolCall = (): ToolCallBefore => ({ runId: 'r', id: 't1', toolId: 'bash', args: { cmd: 'rm -rf /' }, veto: null })
 
 function host(definitions: ExtensionDefinition[], clock = createManualClock()) {

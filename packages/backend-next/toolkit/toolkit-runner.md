@@ -37,3 +37,20 @@
 # clipped-unsaved
 
 [中间省略 {{bytes}} 字节,完整输出没能存下来]
+
+# too-many-calls
+
+本会话已有 {{limit}} 个调用在后台跑,先等它们结束或用 stop 停掉几个再起新的
+
+# detached
+
+还在跑,已 {{seconds}} 秒,记为 #{{name}}。结束时会告诉你;输出用 read #{{name}} 读。目前的输出:
+{{output}}
+
+# detached-silent
+
+还在跑,已 {{seconds}} 秒,记为 #{{name}},还没有输出。结束时会告诉你;输出用 read #{{name}} 读。
+
+# detached-queued
+
+在排队,前面同一台服务器的调用还没完,已 {{seconds}} 秒,记为 #{{name}}。结束时会告诉你;结果用 read #{{name}} 读。

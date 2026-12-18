@@ -5,6 +5,13 @@ export interface TaskProgram {
   readonly id: string
   rows(): Promise<readonly TaskRow[]>
   describe(taskId: string): Promise<TaskDescription | null>
+  stop?(taskId: string): Promise<TaskStopped | null>
+  clear?(parentId: string): Promise<number>
+}
+
+export interface TaskStopped {
+  readonly stopped: boolean
+  readonly row: TaskRow
 }
 
 export interface TaskFilter {
@@ -34,6 +41,20 @@ export class TaskTable {
       if (found !== null) return found
     }
     throw new ContractError('TASK_NOT_FOUND', `没有这个进程:${taskId}`)
+  }
+
+  async stop(taskId: string): Promise<TaskStopped> {
+    for (const program of this.programs.values()) {
+      const stopped = await program.stop?.(taskId)
+      if (stopped !== undefined && stopped !== null) return stopped
+    }
+    const { row } = await this.describe(taskId)
+    throw new ContractError('TASK_NOT_STOPPABLE', `进程 ${taskId} 是 ${row.program},不经进程表停:会话用 session.abort,Job 用 job.cancel`)
+  }
+
+  async clear(parentId: string): Promise<number> {
+    const removed = await Promise.all([...this.programs.values()].map((program) => program.clear?.(parentId) ?? Promise.resolve(0)))
+    return removed.reduce((sum, count) => sum + count, 0)
   }
 }
 

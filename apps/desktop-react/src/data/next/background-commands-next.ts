@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { ContractClient } from '@onething/client-next/client-next-client'
-import { backgroundContract, type BackgroundCommand, type BackgroundContract } from '@onething/contract/background'
+import { taskContract, type TaskContract, type TaskRow } from '@onething/contract/task'
 import { t } from '../../i18n'
 import { notify } from '../../services/notify'
 import type { BackgroundCommandRow, BackgroundCommandsBackend, BackgroundCommandsSlot, BackgroundCommandTarget } from '../background-commands'
@@ -9,33 +9,36 @@ import { changedTaskIdOf, type NextStreamFeed } from './session-task-next'
 import { nextApi } from './next-connection'
 import { nextStream } from './next-stream'
 
-
 export interface NextBackgroundDeps {
-  readonly background: () => Promise<ContractClient<BackgroundContract>>
+  readonly tasks: () => Promise<ContractClient<TaskContract>>
   readonly stream: () => NextStreamFeed
 }
 
+const CALL_PROGRAM = 'call'
+
 const DEFAULT_DEPS: NextBackgroundDeps = {
-  background: () => nextApi(backgroundContract),
+  tasks: () => nextApi(taskContract),
   stream: nextStream,
 }
 
-export function backgroundRowOf(row: BackgroundCommand): BackgroundCommandRow {
-  return {
-    number: row.number,
-    command: row.command,
-    outputFile: row.outputFile,
-    startedAt: row.startedAt,
-    running: row.status === 'running',
-    exitCode: row.exitCode,
-    signal: row.signal,
-    endedAt: row.endedAt,
-  }
+function callNumberOf(id: string): number | null {
+  const match = /#(\d+)$/.exec(id)
+  return match ? Number(match[1]) : null
 }
 
-function outputOf(payload: unknown): { sessionId: string; number: number } | null {
-  const value = payload as { sessionId?: unknown; number?: unknown } | null
-  return typeof value?.sessionId === 'string' && typeof value.number === 'number' ? { sessionId: value.sessionId, number: value.number } : null
+export function backgroundRowOf(row: TaskRow): BackgroundCommandRow | null {
+  const number = callNumberOf(row.id)
+  if (row.program !== CALL_PROGRAM || number === null) return null
+  return {
+    number,
+    command: row.label,
+    outputFile: row.output ?? '',
+    startedAt: row.startedAt,
+    running: row.state !== 'ended',
+    exitCode: row.end?.code ?? null,
+    signal: null,
+    endedAt: row.endedAt,
+  }
 }
 
 function failed(titleKey: 'background.stopFailed' | 'background.clearFailed', error: Error): void {
@@ -51,12 +54,12 @@ export class NextBackgroundCommands implements BackgroundCommandsBackend {
   constructor(deps: NextBackgroundDeps = DEFAULT_DEPS) {
     this.#deps = deps
     this.lists = createQueryFamily<readonly BackgroundCommandRow[]>('next.background', async (ctx) =>
-      (await (await deps.background()).queries.list({ sessionId: ctx.key })).items.map(backgroundRowOf),
+      (await (await deps.tasks()).queries.list({ parentId: ctx.key })).items.flatMap((row) => backgroundRowOf(row) ?? []),
     )
     const stop: Mutation<BackgroundCommandTarget, void> = createMutation('next.background.stop', {
       key: ({ sessionId, number }) => `${sessionId}#${number}`,
       run: async ({ sessionId, number }) => {
-        await (await deps.background()).commands.stop({ sessionId, number })
+        await (await deps.tasks()).commands.stop({ id: `${sessionId}#${number}` })
       },
       settle: (_result, { sessionId }) => this.lists.invalidate(sessionId),
       onError: (error) => failed('background.stopFailed', error),
@@ -65,7 +68,7 @@ export class NextBackgroundCommands implements BackgroundCommandsBackend {
       key: ({ sessionId }) => sessionId,
       optimistic: ({ sessionId }) => this.lists.get(sessionId).patch((rows) => rows?.filter((row) => row.running)),
       run: async ({ sessionId }) => {
-        await (await deps.background()).commands.clear({ sessionId, exitedOnly: true })
+        await (await deps.tasks()).commands.clear({ parentId: sessionId })
       },
       settle: (_result, { sessionId }) => this.lists.invalidate(sessionId),
       onError: (error) => failed('background.clearFailed', error),
@@ -94,12 +97,6 @@ export class NextBackgroundCommands implements BackgroundCommandsBackend {
       stream.onSignal('task.changed', (payload) => {
         const sessionId = changedTaskIdOf(payload)
         if (known(sessionId)) this.lists.invalidate(sessionId)
-      }),
-      stream.onSignal('background.output', (payload) => {
-        const output = outputOf(payload)
-        if (!output || !known(output.sessionId)) return
-        const rows = this.lists.get(output.sessionId).get().data
-        if (!rows?.some((row) => row.number === output.number)) this.lists.invalidate(output.sessionId)
       }),
       stream.onRecord((sessionId, record) => {
         if (record.type === 'run/end' && known(sessionId)) this.lists.invalidate(sessionId)

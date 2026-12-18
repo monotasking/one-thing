@@ -12,7 +12,7 @@ const START = Math.floor(Date.now() / 1000) * 1000
 const MB = 1024 * 1024
 const openLogOf = (outputs: ToolOutputs, number: number): OutputLog => {
   const session = outputs.ofSession('s1')
-  return session.openLog(session.logFile(number))
+  return session.openLog(session.callLogFile(`call-${number}`))
 }
 
 let sessionsDir: string
@@ -27,13 +27,13 @@ const outputsOf = (patch: Partial<ToolOutputsOptions> = {}): ToolOutputs => new 
 const exists = (file: string): Promise<boolean> => fs.access(file).then(() => true, () => false)
 
 describe('工具完整输出的存放', () => {
-  it('存在会话目录的 outputs 下,逐字读得回来;调用 id 里路径不安全的字符换成 _,以 bg- 开头的改名,不会盖掉后台日志;只有自己能进', async () => {
+  it('存在会话目录的 outputs 下,逐字读得回来;调用 id 里路径不安全的字符换成 _,以 live- 开头的改名,不会盖掉调用日志;只有自己能进', async () => {
     const outputs = outputsOf()
     const file = await outputs.save('s1', '../odd/id', '原文\r\n第二行')
     expect(file).toBe(path.join(sessionsDir, 's1', 'outputs', '.._odd_id.log'))
     expect(await outputs.read('s1', '../odd/id')).toBe('原文\r\n第二行')
     expect(await outputs.read('s1', 'nope')).toBeNull()
-    expect(path.basename(await outputs.save('s1', 'bg-1-c1', 'x'))).toBe('call-bg-1-c1.log')
+    expect(path.basename(await outputs.save('s1', 'live-1-c1', 'x'))).toBe('call-live-1-c1.log')
     expect((await fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700)
     expect((await fs.stat(file)).mode & 0o777).toBe(0o600)
   })
@@ -136,7 +136,7 @@ describe('后台日志', () => {
   it('写 60MB:盘上不超过 50MB,路径不变,当前段第一行指着前一段,两段接起来正好是最后那些行,一行不缺', async () => {
     const outputs = outputsOf()
     const log = openLogOf(outputs, 3)
-    expect(log.file).toBe(path.join(outputs.dirOf('s1'), `bg-3-${START.toString(36)}.log`))
+    expect(log.file).toBe(path.join(outputs.dirOf('s1'), `live-call-3-${START.toString(36)}.log`))
     const lineCount = (60 * MB) / 64
     const lineOf = (number: number): string => `${String(number).padStart(63, '0')}\n`
     const perWrite = 4_096
@@ -144,7 +144,7 @@ describe('后台日志', () => {
     await log.end('')
     const [current, earlier] = await Promise.all(log.files.map((file) => fs.readFile(file, 'utf8')))
     expect(current.length + earlier.length).toBeLessThanOrEqual(50 * MB)
-    expect((await fs.readdir(outputs.dirOf('s1'))).sort()).toEqual([`bg-3-${START.toString(36)}.earlier.log`, `bg-3-${START.toString(36)}.log`])
+    expect((await fs.readdir(outputs.dirOf('s1'))).sort()).toEqual([`live-call-3-${START.toString(36)}.earlier.log`, `live-call-3-${START.toString(36)}.log`])
     const firstLineEnd = current.indexOf('\n') + 1
     const currentLines = (current.length - firstLineEnd) / 64
     expect(current.slice(0, firstLineEnd)).toBe(`${segmentFirstLine(lineCount - currentLines + 1, log.files[1])}\n`)

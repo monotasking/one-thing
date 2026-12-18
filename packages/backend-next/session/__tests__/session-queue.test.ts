@@ -73,7 +73,7 @@ describe('不同来源不合并', () => {
     expect(cTurn.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'user'])
   }, 20_000)
 
-  it('中止只停当前这一轮:排队的照常按顺序起、收场 completed;中止那一轮里并进来的插话不另开轮', async () => {
+  it('中止只停当前这一轮:模型没读到的插话先接着开一轮,排队的再照常按顺序起、收场 completed', async () => {
     const w = world = await buildWorld({ extensions: [relayExtension] })
     await w.sessions.create({ id: 'C' })
     const s = await w.sessions.create({ id: 'S' })
@@ -85,8 +85,8 @@ describe('不同来源不合并', () => {
     await s.idle()
     const records = await s.records()
     const starts = runStarts(records)
-    expect(starts.map((start) => start.runId)).toEqual([expect.any(String), queued.runId])
-    expect(runEnds(records)).toEqual([[starts[0].runId, 'aborted'], [queued.runId, 'completed']])
+    expect(starts.map((start) => start.runId)).toEqual([expect.any(String), expect.any(String), queued.runId])
+    expect(runEnds(records)).toEqual([[starts[0].runId, 'aborted'], [starts[1].runId, 'completed'], [queued.runId, 'completed']])
   }, 20_000)
 
   it('后端在排队时收尾:收尾不起排队的轮;重开会话时接着按顺序起,runId 还是预铸的那个', async () => {

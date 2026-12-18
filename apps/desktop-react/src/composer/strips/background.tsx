@@ -143,5 +143,5 @@ export const backgroundStrip: ComposerStrip = {
   order: 2,
   useBar: useBackgroundBar,
   Drawer: BackgroundDrawer,
-  requires: 'background',
+  requires: 'task',
 }

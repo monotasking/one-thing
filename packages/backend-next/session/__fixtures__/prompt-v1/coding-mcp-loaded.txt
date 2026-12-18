@@ -10,8 +10,9 @@ Use absolute paths instead of relative paths for local file links in Markdown sy
 [bash]
 - 每次都是新的 bash,从工作目录起跑,没有输入;调用之间 cd 和变量不保留。
 - 输出太长时只给头尾,完整输出存成文件,结果里给路径。
-- 超时缺省 120 秒,可传 timeout(秒,最多 600)。
-- 不会自己结束的命令传 background: true,马上返回编号、进程号和输出文件;命令结束时它起的其他进程会被清掉。
+- 命令不会因为跑得久被杀。等 120 秒还没完就转到后台:结果里给一个号 #N 和目前的输出,命令照跑,结束时会告诉你;输出用 read #N 读,要停用 stop。
+- wait 是这一次愿意等几秒(最多 600),不会自己结束的命令(开发服务器、watch)传 wait: 0,马上拿到号。
+- 命令结束时它起的其他进程会被清掉。
 
 [ocr]
 path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝对路径。
@@ -31,7 +32,7 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
 改已有文件:先 read 读全,再整份写回;没改的部分照抄,read 加的行号不要抄进去。
 </tool-usage>
 
-══ tools(10) ══
+══ tools(11) ══
 
 ── bash ──
 
@@ -43,11 +44,8 @@ path 相对工作目录,或写绝对路径;没有工作目录的会话只收绝�
     "command": {
       "type": "string"
     },
-    "timeout": {
+    "wait": {
       "type": "number"
-    },
-    "background": {
-      "type": "boolean"
     }
   },
   "required": [
@@ -217,6 +215,22 @@ Search the web and return candidate sources (title, URL, snippet). Use web_fetch
 }
 
 ── write ──
+── stop ──
+
+停掉一个转到后台的调用(连同它起的整组进程)。id 写它的号,比如 #3。停掉的调用结束时不会再告诉你。
+
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+
 
 把文本整份写进一个文件,没有就建。
 

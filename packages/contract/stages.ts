@@ -40,15 +40,13 @@ export interface TurnBlock {
 
 export type SystemPromptMode = { readonly mode: 'compose' } | { readonly mode: 'replace'; readonly text: string }
 
-export interface BackgroundCommandFact {
+export interface CallFact {
   readonly number: number
-  readonly command: string
-  readonly pid: number
-  readonly outputFile: string
-  readonly running: boolean
+  readonly label: string
+  readonly toolId: string
+  readonly state: 'running' | 'queued' | 'ended'
   readonly runningMinutes: number | null
-  readonly exitCode: number | null
-  readonly signal: string | null
+  readonly ending: string | null
 }
 
 export interface TaskIdentity {
@@ -97,7 +95,7 @@ export interface TaskSettings {
 }
 
 export interface TaskOpen {
-  readonly background: readonly BackgroundCommandFact[]
+  readonly calls: readonly CallFact[]
 }
 
 export interface TaskMemory {

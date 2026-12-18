@@ -56,6 +56,7 @@ export interface RunOptions {
   readonly postFileNotice: (notice: FileNotice) => Promise<void>
   readonly handles: HandleAccess
   readonly yolo: () => boolean
+  readonly detachable?: boolean
   readonly thinking: ThinkingOf
   readonly release: (end: () => Promise<void>, result: RunResult, read: RunRead) => Promise<boolean>
 }
@@ -205,7 +206,7 @@ export class Run {
         runBatch: (calls, requestIndex) => toolkit.runBatch(
           calls.map((call) => ({ id: call.id, toolId: call.name, args: call.args, requestIndex })),
           {
-            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, origin, workdir: task.settings.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
+            sessionId: setup.sessionId, spaceId: task.identity.spaceId, runId: this.id, branchId: setup.branchId, origin, detachable: this.options.detachable === true, workdir: task.settings.workdir, tools: tools(), askPolicy: setup.askPolicy, signal: this.controller.signal, stageContext: context, yolo,
             loadTools: async (names) => { await recorder.append({ type: 'tools/loaded', data: { names, by: 'model' } }) },
             postFileNotice,
             handles,

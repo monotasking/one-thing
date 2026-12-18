@@ -61,7 +61,7 @@ describe('一轮对话', () => {
     const budgets = (await session.records()).filter((r) => r.type === 'request/recipe').map((r) => (r.data as { budget: RequestBudget }).budget)
     expect(budgets).toHaveLength(2)
     const tools = budgets[0].segments.filter((s) => s.group === 'tools')
-    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:read', 'core:send_file', 'core:write'])
+    expect(tools.map((s) => `${s.origin}:${s.name}`).sort()).toEqual(['core:bash', 'core:read', 'core:send_file', 'core:stop', 'core:write'])
     expect(budgets[0].segments.filter((s) => s.group === 'history').map((s) => s.name)).toEqual(['user'])
     expect(budgets[0].totalChars).toBe(budgets[0].segments.reduce((n, s) => n + s.chars, 0))
     expect(budgets[0].totalTokens).toBe(budgets[0].segments.reduce((n, s) => n + s.tokens, 0))
@@ -92,10 +92,10 @@ describe('一轮对话', () => {
     try {
       other.fake.script([{ toolCalls: [{ id: 't1', name: 'echo', args: { text: 'hi' } }] }, { parts: [{ kind: 'text', text: '好了' }] }])
       const session = await other.sessions.create({ workdir: other.workdir })
-      expect(session.task().settings.tools).toEqual(['bash', 'echo', 'read', 'send_file', 'write'])
+      expect(session.task().settings.tools).toEqual(['bash', 'echo', 'read', 'send_file', 'stop', 'write'])
       await session.send({ text: '回声' })
       await session.idle()
-      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:send_file', 'core:write'])
+      expect(other.fake.requests[0]?.tools.map((t) => `${t.origin}:${t.name}`)).toEqual(['core:bash', 'ext:echoer:echo', 'core:read', 'core:send_file', 'core:stop', 'core:write'])
       const assistant = session.fold().messages.find((m): m is FoldedAssistantMessage => m.role === 'assistant')
       const part = assistant?.parts.find((p) => p.kind === 'tool')
       expect(part?.kind === 'tool' && part.result && 'text' in part.result ? part.result.text : null).toBe('echo:hi')
@@ -707,13 +707,13 @@ describe('一个会话同时只有一个 Run', () => {
     expect(records.flatMap((r) => (r.type === 'run/end' ? [[r.data.runId, r.data.outcome]] : []))).toEqual([[sent.runId, 'completed']])
   })
 
-  it('中止的那一轮里并进来的插话不另开轮;一轮还在 TurnSetup 时中止,它一开跑就收场 aborted、零请求', async () => {
+  it('中止的那一轮里模型没读到的插话接着开一轮(task-model §2.5 的停止表);一轮还在 TurnSetup 时中止,它一开跑就收场 aborted、零请求', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     await session.send({ text: '!hang' })
     expect((await session.send({ text: '补一句' })).steered).toBe(true)
     expect(session.abort('user')).toBe(true)
-    expect((await session.idle())?.outcome).toBe('aborted')
-    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(1)
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect((await session.records()).filter((r) => r.type === 'run/end').map((r) => r.data.outcome)).toEqual(['aborted', 'completed'])
     expect(session.busy()).toBe(false)
 
     await world.dispose()
@@ -865,14 +865,14 @@ describe('一轮什么时候结束:判断与收场在会话的同一个排他步
     expect(session.busy()).toBe(false)
   })
 
-  it('被用户中止的一轮:读点之后进来的话不自动回答(不再走一步、不另开轮);下一句照常开新的一轮,模型那次请求看得到它', async () => {
+  it('被用户中止的一轮:读点之后进来的话不在这一轮里回答,马上另开一轮回答它;下一句照常开新的一轮,模型那次请求看得到它们', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     const first = await session.send({ text: '!hang' })
     const steered = await session.send({ text: '补一句' })
     expect(steered).toMatchObject({ steered: true, runId: first.runId })
     expect(session.abort('user')).toBe(true)
-    expect((await session.idle())?.outcome).toBe('aborted')
-    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(1)
+    expect((await session.idle())?.outcome).toBe('completed')
+    expect((await session.records()).filter((r) => r.type === 'run/start').map((r) => r.data.userMessageId)).toEqual([expect.any(String), steered.messageId])
     expect(assistantIn(session, first.runId).readThrough.every((seq) => seq < seqIn(session, steered.messageId))).toBe(true)
     await session.send({ text: '下一句' })
     expect((await session.idle())?.outcome).toBe('completed')

@@ -6,7 +6,7 @@ import type { MemorySources, RequestPreview, SessionBlob, SessionBudget, Session
 import { isRef, type Attachment, type Inline, type Ref } from '@onething/contract/shapes'
 import { emptyFold, fold as foldRecord, ownSettings, ownWorkdir, ownYolo, type FoldedAssistantMessage, type FoldedMessage, type FoldedSession } from '@onething/contract/session-fold'
 import { ROOT_BRANCH_ID, type ExtRecord, type RunOutcome, type SealedSessionRecord, type SessionOrigin } from '@onething/contract/session-records'
-import { appendable, type BackgroundCommandFact, type ModelChoice, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
+import { appendable, type CallFact, type ModelChoice, type ModelMessage, type TurnOverride, type TurnSetup, type SessionTask } from '@onething/contract/stages'
 import type { Clock } from '@onething/backend-next/clock'
 import type { HandleSources } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts } from '@onething/backend-next/extension'
@@ -26,6 +26,7 @@ import type { SessionAppended, SessionLedger } from './session-ledger.js'
 import { composeSystem, landingProblem, landingRejection, lastShownEnvironment, modelHistoryOf } from './session-model-view.js'
 import { requestPreviewOf } from './session-request-preview.js'
 import { SessionDelivery, type MessageSource, type PostedNotice, type RunPlace, type SendResult, type UserMessageDraft } from './session-delivery.js'
+import { wakeText, type WakeCall } from './session-wake.js'
 import type { NoticeBoard } from './session-notices.js'
 import { handleReserver, sessionHandles } from './session-handles.js'
 import { SessionRecorder } from './session-recorder.js'
@@ -64,7 +65,7 @@ export interface SessionDeps {
   readonly log: Logger
   readonly clock: Clock
   readonly notices: NoticeBoard
-  readonly background: { facts(sessionId: string): readonly BackgroundCommandFact[] }
+  readonly calls: { facts(sessionId: string): readonly CallFact[] }
   readonly handleSources: HandleSources
 }
 
@@ -166,7 +167,7 @@ export class Session {
   }
 
   task(): SessionTask {
-    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], projectYolo: this.projectYolo(), background: this.deps.background.facts(this.id) })
+    return this.taskState.current({ meta: this.state.meta, ext: this.state.ext, defaults: this.deps.defaults, extensionsRevision: this.deps.extensionsRevision(), sessionRevision: this.revision, tools: this.deps.toolkit.residentIds(), loadedTools: this.state.meta.loadedTools ?? [], projectYolo: this.projectYolo(), calls: this.deps.calls.facts(this.id) })
   }
 
   memorySources(): MemorySources {
@@ -369,6 +370,13 @@ export class Session {
     return 'start' in placed ? this.startTurn(placed.start, message, override) : placed.joined
   }
 
+  async wake(calls: readonly WakeCall[], origin: SessionOrigin, branchId: string): Promise<void> {
+    if (calls.length === 0) return
+    const message: UserMessageDraft = { id: randomUUID(), content: wakeText(this.deps.texts, calls), source: 'task', origin }
+    const placed = await this.delivery.wake(message, Object.hasOwn(this.state.branches, branchId) ? branchId : ROOT_BRANCH_ID)
+    if (placed !== null && 'start' in placed) await this.startTurn(placed.start, message, {})
+  }
+
   async retry(messageId: string): Promise<RetryResult> {
     this.requireLive()
     this.requireNoChannel('重试')
@@ -437,6 +445,7 @@ export class Session {
       origin: place.origin, postFileNotice: (notice) => this.relays.file(place.origin, place.runId, notice), yolo: () => this.yolo(), thinking: this.deps.thinking,
       handles: sessionHandles({ fold: () => this.state, branchId: place.branchId, sources: this.deps.handleSources, reserve: this.reserveHandle, append: async (record) => { await recorder.append(record) } }),
       release: (end, result, read) => this.delivery.finish(place, result, end, read),
+      detachable: true,
     })
     place.run = run
     if (place.abortedBy !== null) run.abort(place.abortedBy)

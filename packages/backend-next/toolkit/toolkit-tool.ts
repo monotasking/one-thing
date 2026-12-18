@@ -4,7 +4,6 @@ import type { Clock } from '@onething/backend-next/clock'
 import type { HandleAccess } from '@onething/backend-next/handle'
 import type { TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
-import type { BackgroundLaunch, BackgroundLog, BackgroundStarted } from '@onething/backend-next/process'
 import type { CommandRules, PermissionTable } from '@onething/backend-next/permission'
 import type { SessionOutputs } from './toolkit-outputs.js'
 
@@ -31,8 +30,10 @@ export interface ToolContext {
   readonly log: Logger
   readonly clock: Clock
   readonly processGroups: { track(pgid: number): () => void }
-  readonly background: { start<Log extends BackgroundLog>(launch: BackgroundLaunch<Log>): BackgroundStarted<Log> }
-  liveOutput(text: string): void
+  output(text: string): void
+  markQueued(): void
+  markStarted(): void
+  stopCall(number: number): Promise<'stopped' | 'ended' | 'missing'>
   clip(text: string): Promise<string>
   text(key: string, values?: TextValues): string
   loadTools(names: readonly string[]): Promise<void>
@@ -60,6 +61,15 @@ export class ToolArgsError extends Error {
 }
 
 export const TOUCHES_EVERYTHING = '*'
+
+export const TOOL_WAIT_DEFAULT_SECONDS = 120
+
+export const TOOL_ENDING_CHARS = 120
+
+export interface ToolEnding {
+  readonly code: number | null
+  readonly summary: string
+}
 
 export const NO_WORKDIR_REFUSAL = '这个会话没有工作目录,工具不能跑'
 
@@ -90,6 +100,15 @@ export abstract class Tool<Args = unknown> {
 
   alwaysOption(_args: Args, _question: TableQuestion): Promise<AlwaysOption | null> {
     return Promise.resolve(null)
+  }
+
+  waitSeconds(_args: Args): number {
+    return TOOL_WAIT_DEFAULT_SECONDS
+  }
+
+  ending(result: ToolResultData, _ok: boolean): ToolEnding {
+    const text = 'text' in result && typeof result.text === 'string' ? result.text : ''
+    return { code: null, summary: clipped(text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '', TOOL_ENDING_CHARS) }
   }
 
   askTitle(_args: Args, rawArgs: unknown): string {

@@ -6,6 +6,7 @@ import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost, loadTexts, nodeFileAccess } from '@onething/backend-next/extension'
 import type { HandleDraft } from '@onething/backend-next/handle'
 import { createStderrLogger, noopLogger } from '@onething/backend-next/logging'
+import { DetachedCalls } from '@onething/backend-next/process'
 import { SignalBus } from '@onething/backend-next/signal'
 import { PermissionDesk, canonicalPath, type PermissionDeskOptions, type PermissionRequest, type PermissionReply, type PermissionSettings, type PermissionSettingsAccess } from '@onething/backend-next/permission'
 import type { PermissionDecision } from '@onething/contract/session-records'
@@ -125,7 +126,7 @@ afterAll(async () => { await fs.rm(outputsRoot, { recursive: true, force: true }
 
 const toolkitOf = (tools: readonly Tool[], permissions = deskOf(), kept = outputs) => new Toolkit({
   coreTools: tools, deliverTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
-  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
+  permissions, log: noopLogger, clock: systemClock, signals: new SignalBus(), outputs: kept, processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
 })
 
 const openedHandles: HandleDraft[] = []
@@ -133,7 +134,7 @@ const openedHandles: HandleDraft[] = []
 const contextWith = (tools: readonly string[], workdir: string | null = '/workdir', yolo: () => boolean = () => false): ToolRunContext => {
   const signal = new AbortController().signal
   return {
-    sessionId: 's', spaceId: 'default', runId: 'r', origin: { sessionId: 's', messageId: 'm' }, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
+    sessionId: 's', spaceId: 'default', runId: 'r', branchId: 'main', origin: { sessionId: 's', messageId: 'm' }, detachable: true, workdir, tools, askPolicy: { wait: 'forever', unanswered: 'reject' }, signal,
     stageContext: { sessionId: 's', spaceId: 'default', runId: 'r', signal, log: noopLogger }, yolo, loadTools: () => Promise.resolve(), postFileNotice: () => Promise.reject(new Error('这里的工具不交文件')),
     handles: { open: (draft) => { openedHandles.push(draft(openedHandles.length + 1)); return Promise.resolve(openedHandles.length) }, read: () => Promise.resolve(null) },
   }
@@ -416,7 +417,7 @@ describe('权限:卡上的「以后不再问」(always)', () => {
     const remembering = new RememberingTool(true)
     const kit = new Toolkit({
       coreTools: [remembering], deliverTools: [], texts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }), permissions: desk,
-      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
+      log: createStderrLogger('test', (line) => { lines.push(JSON.parse(line) as Record<string, unknown>) }), clock: systemClock, signals: new SignalBus(), outputs, processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
     })
     const always = answering(desk, 'always')
     await kit.runBatch([call('c1', 'remembering')], contextWith(['remembering']), always.recorder)
@@ -619,7 +620,7 @@ describe('用法段的登记规矩', () => {
     expect(kit.usage([])).toEqual([])
   })
 
-  it('三只核心工具都是常驻工具,各带一段不空的用法', () => {
-    expect(CORE_TOOLS.map((tool) => [tool.id, tool.tier, (toolWords(tool, texts).usage ?? '').length > 0])).toEqual([['read', 'resident', true], ['write', 'resident', true], ['bash', 'resident', true]])
+  it('四只核心工具都是常驻工具;read、write、bash 各带一段不空的用法,stop 只有说明', () => {
+    expect(CORE_TOOLS.map((tool) => [tool.id, tool.tier, (toolWords(tool, texts).usage ?? '').length > 0])).toEqual([['read', 'resident', true], ['write', 'resident', true], ['bash', 'resident', true], ['stop', 'resident', false]])
   })
 })

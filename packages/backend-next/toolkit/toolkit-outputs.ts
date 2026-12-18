@@ -18,7 +18,7 @@ export function outputHandleSource(): HandleSource {
 }
 
 const OUTPUTS_DIR_NAME = 'outputs'
-const LOG_NAME_PREFIX = 'bg-'
+const LOG_NAME_PREFIX = 'live-'
 
 export interface ToolOutputsOptions {
   readonly sessionsDir: string
@@ -31,7 +31,7 @@ export interface ToolOutputsOptions {
 export interface SessionOutputs {
   owns(file: string): Promise<boolean>
   markRead(file: string): Promise<void>
-  logFile(number: number): string
+  callLogFile(callId: string): string
   openLog(file: string): OutputLog
 }
 
@@ -72,7 +72,7 @@ export class ToolOutputs {
     return {
       owns,
       markRead: async (file) => { if (await owns(file)) await this.markUsed(file) },
-      logFile: (number) => path.join(this.dirOf(sessionId), `${LOG_NAME_PREFIX}${number}-${this.options.clock.now().toString(36)}.log`),
+      callLogFile: (callId) => path.join(this.dirOf(sessionId), `${LOG_NAME_PREFIX}${callId.replace(/[^A-Za-z0-9._-]/g, '_')}-${this.options.clock.now().toString(36)}.log`),
       openLog: (file) => this.openLog(file),
     }
   }

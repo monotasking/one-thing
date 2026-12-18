@@ -1,27 +1,38 @@
-import type { BackgroundCommand } from '@onething/contract/background'
 import type { TaskEnd, TaskRow } from '@onething/contract/task'
 import type { TaskProgram } from '@onething/backend-next/task'
-import type { BackgroundCommands } from './process-background.js'
-import { commandRef } from './process-handle.js'
+import type { DetachedCall, DetachedCalls } from './process-calls.js'
+import { callRef } from './process-handle.js'
 
-export function commandProgram(background: BackgroundCommands, spaceOf: (sessionId: string) => string): TaskProgram {
-  const rowOf = (command: BackgroundCommand): TaskRow => ({
-    id: commandRef(command.sessionId, command.number), parentId: command.sessionId, sessionId: command.sessionId, branchId: null, spaceId: spaceOf(command.sessionId), program: 'command', label: command.command,
-    state: command.status === 'running' ? 'running' : 'ended', waitingOn: null, doing: null, end: command.status === 'running' ? null : endOf(command, background.wasStopped(command.sessionId, command.number)),
-    startedAt: command.startedAt, endedAt: command.endedAt,
+export const CALL_PROGRAM_ID = 'call'
+
+export function callProgram(calls: DetachedCalls, spaceOf: (sessionId: string) => string): TaskProgram {
+  const rowOf = (call: DetachedCall): TaskRow => ({
+    id: callRef(call.sessionId, call.number), parentId: call.sessionId, sessionId: call.sessionId, branchId: null, spaceId: spaceOf(call.sessionId), program: CALL_PROGRAM_ID, label: call.label,
+    state: call.state === 'queued' ? 'waiting' : call.state, waitingOn: call.state === 'queued' ? { kind: 'queue', label: '在排队', since: call.startedAt } : null, doing: null, end: endOf(call),
+    startedAt: call.startedAt, endedAt: call.endedAt, output: call.outputFile,
   })
+  const parse = (taskId: string): { readonly sessionId: string; readonly number: number } | null => {
+    const match = /^(.+)#(\d+)$/.exec(taskId)
+    return match === null ? null : { sessionId: match[1], number: Number(match[2]) }
+  }
   return {
-    id: 'command',
-    rows: async () => background.list().map(rowOf),
+    id: CALL_PROGRAM_ID,
+    rows: async () => calls.list().map(rowOf),
     describe: async (taskId) => {
-      const command = background.list().find((one) => commandRef(one.sessionId, one.number) === taskId)
-      return command === undefined ? null : { row: rowOf(command), settings: null, settingRows: null, open: null, memory: null }
+      const id = parse(taskId)
+      const call = id === null ? null : calls.find(id.sessionId, id.number)
+      return call === null ? null : { row: rowOf(call), settings: null, settingRows: null, open: null, memory: null }
     },
+    stop: async (taskId) => {
+      const id = parse(taskId)
+      const stopped = id === null ? null : await calls.stop(id.sessionId, id.number)
+      return stopped === null ? null : { stopped: stopped.stopped, row: rowOf(stopped.call) }
+    },
+    clear: (parentId) => calls.clear(parentId),
   }
 }
 
-function endOf(command: BackgroundCommand, stopped: boolean): TaskEnd {
-  if (command.signal !== null) return stopped ? { outcome: 'stopped', code: null, summary: null } : { outcome: 'failed', code: null, summary: `被信号 ${command.signal} 杀掉` }
-  if (stopped) return { outcome: 'stopped', code: command.exitCode, summary: null }
-  return command.exitCode === 0 ? { outcome: 'completed', code: 0, summary: null } : { outcome: 'failed', code: command.exitCode, summary: `退出码 ${command.exitCode}` }
+function endOf(call: DetachedCall): TaskEnd | null {
+  if (call.end === null) return null
+  return { outcome: call.end.outcome, code: call.end.code, summary: call.end.summary }
 }

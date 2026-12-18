@@ -6,11 +6,13 @@ import type { HandleAccess } from '@onething/backend-next/handle'
 import type { ExtensionHost, ExtensionTexts, StageContext, TextValues } from '@onething/backend-next/extension'
 import type { Logger } from '@onething/backend-next/logging'
 import type { PermissionDesk, PermissionRecorder, PermissionTable } from '@onething/backend-next/permission'
-import { SignalBatch, type SignalBus } from '@onething/backend-next/signal'
+import type { SignalBus } from '@onething/backend-next/signal'
+import { CALLS_PER_SESSION_LIMIT, CALL_HANDLE_KIND, callRef, type DetachedCalls } from '@onething/backend-next/process'
+import { inlineText } from '@onething/contract/shapes'
+import { CallLife } from './toolkit-call-life.js'
 import { runInToolCall } from './toolkit-call-scope.js'
 import { TOOL_RESULT_INLINE_LIMIT_BYTES, headAndTail } from './toolkit-clip.js'
 import { deliverableFile } from './toolkit-deliver.js'
-import { TOOL_OUTPUT_SIGNAL } from './toolkit-live-output.js'
 import { OUTPUT_HANDLE_KIND, type ToolOutputs } from './toolkit-outputs.js'
 import { planExecution, type ToolFootprint } from './toolkit-schedule.js'
 import { resolveSelection, type ToolSelection, type ToolSet } from './toolkit-set.js'
@@ -31,7 +33,9 @@ export interface ToolRunContext {
   readonly sessionId: string
   readonly spaceId: string
   readonly runId: string
+  readonly branchId: string
   readonly origin: SessionOrigin
+  readonly detachable: boolean
   readonly workdir: string | null
   readonly tools: readonly string[]
   readonly askPolicy: AskPolicy
@@ -79,7 +83,7 @@ export interface ToolkitOptions {
   readonly signals: SignalBus
   readonly outputs: ToolOutputs
   readonly processGroups: ToolContext['processGroups']
-  readonly background: ToolContext['background']
+  readonly calls: DetachedCalls
 }
 
 export class Toolkit {
@@ -254,20 +258,57 @@ export class Toolkit {
       return
     }
     if (permission.always === true && always !== null) await this.remember(item, always)
-    let result: ToolResultData
-    let ok = true
-    const live = new SignalBatch(this.options.signals, this.options.clock, TOOL_OUTPUT_SIGNAL, { sessionId: context.sessionId, runId: context.runId, toolCallId: call.id })
-    try {
-      result = await runInToolCall({ sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, origin: context.origin }, () => tool.run(args, this.toolContext(item, context, recorder, live)))
-    } catch (err) {
-      result = { text: this.phrase('failed', { error: err instanceof Error ? err.message : String(err) }) }
-      ok = false
-    } finally {
-      live.flush()
+    if (context.detachable && this.options.calls.running(context.sessionId) >= CALLS_PER_SESSION_LIMIT) {
+      await this.finish(context, recorder, call, { text: this.phrase('too-many-calls', { limit: CALLS_PER_SESSION_LIMIT }) }, false, 'allow')
+      return
     }
+    const outputs = this.options.outputs.ofSession(context.sessionId)
+    const life = new CallLife({
+      clock: this.options.clock, signals: this.options.signals, sessionId: context.sessionId, runId: context.runId, callId: call.id,
+      openLog: () => outputs.openLog(outputs.callLogFile(call.id)), runSignal: context.signal,
+    })
+    const running = this.runTool(item, context, recorder, life)
+    const settled = context.detachable ? await life.within(running, tool.waitSeconds(args) * 1000) : { done: await running }
+    if (settled === null) {
+      await this.detach(item, context, recorder, life, running)
+      return
+    }
+    life.settle()
+    await life.output.discard().catch((err: unknown) => { this.options.log.warn('call output could not be discarded', { callId: call.id, err }) })
+    const { result, ok } = settled.done
     const after: ToolCallAfter = { runId: context.runId, id: call.id, toolId: call.toolId, args: call.args, effects: tool.effects, decision: 'allow', result, ok }
     const final = await this.options.stages.transform('toolCall.after', after, context.stageContext)
     await this.finish(context, recorder, call, final.result, final.ok, 'allow')
+  }
+
+  private async runTool(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife): Promise<{ readonly result: ToolResultData; readonly ok: boolean }> {
+    try {
+      const result = await runInToolCall({ sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, origin: context.origin }, () => item.tool.run(item.args, this.toolContext(item, context, recorder, life)))
+      return { result, ok: true }
+    } catch (err) {
+      return { result: { text: this.phrase('failed', { error: err instanceof Error ? err.message : String(err) }) }, ok: false }
+    }
+  }
+
+  private async detach(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife, running: Promise<{ readonly result: ToolResultData; readonly ok: boolean }>): Promise<void> {
+    const { call, tool, args } = item
+    life.detach()
+    const output = life.queued ? '' : await life.output.tail().catch(() => '')
+    const file = life.output.file()
+    const label = tool.askTitle(args, call.args)
+    const name = await context.handles.open((number) => ({ source: { kind: CALL_HANDLE_KIND, ref: callRef(context.sessionId, number) }, label, file }))
+    const ending = running.then(async ({ result, ok }) => {
+      await life.output.end(resultText(result)).catch((err: unknown) => { this.options.log.warn('detached call output could not be finished', { callId: call.id, err }) })
+      return { ok, ...tool.ending(result, ok) }
+    })
+    const entry = this.options.calls.add({
+      sessionId: context.sessionId, number: name, label, toolId: tool.id, origin: context.origin, branchId: context.branchId, outputFile: file,
+      startedAt: life.startedAt, queued: life.queued, ending, stop: () => { life.stop() }, remove: () => life.output.remove(),
+    })
+    life.whenStarted(entry.started)
+    const seconds = Math.round((this.options.clock.now() - life.startedAt) / 1000)
+    const key = life.queued ? 'detached-queued' : output === '' ? 'detached-silent' : 'detached'
+    await this.finish(context, recorder, call, { text: this.phrase(key, { seconds, name, output }) }, true, 'allow')
   }
 
   private async remember(item: PreparedCall, always: AlwaysOption): Promise<void> {
@@ -301,14 +342,20 @@ export class Toolkit {
     }
   }
 
-  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, live: SignalBatch<object>): ToolContext {
+  private toolContext(item: PreparedCall, context: ToolRunContext, recorder: ToolkitRecorder, life: CallLife): ToolContext {
     const { call, tool, texts } = item
     let questions = 0
     return {
       sessionId: context.sessionId, spaceId: context.spaceId, runId: context.runId, callId: call.id, origin: context.origin, workdir: context.workdir,
-      outputs: this.options.outputs.ofSession(context.sessionId), handles: context.handles, signal: context.signal,
-      log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups, background: this.options.background,
-      liveOutput: (text) => { live.write(text) },
+      outputs: this.options.outputs.ofSession(context.sessionId), handles: context.handles, signal: life.signal,
+      log: this.options.log.child(tool.id), clock: this.options.clock, processGroups: this.options.processGroups,
+      output: (text) => { life.output.write(text) },
+      markQueued: () => { life.markQueued() },
+      markStarted: () => { life.markStarted() },
+      stopCall: async (number) => {
+        const stopped = await this.options.calls.stop(context.sessionId, number)
+        return stopped === null ? 'missing' : stopped.stopped ? 'stopped' : 'ended'
+      },
       clip: async (text) => (await this.clip(context, call, text)).text,
       text: (key, values) => toolResultText(tool, texts, key, values),
       loadTools: (names) => context.loadTools(names),
@@ -318,13 +365,14 @@ export class Toolkit {
         return attachment
       },
       askPermission: async (title, effects = tool.effects) => {
+        if (life.detached) return 'deny'
         questions += 1
         const outcome = await this.options.permissions.decide(
           { sessionId: context.sessionId, runId: context.runId, requestId: `perm-${context.runId}-${call.id}-${questions}`, toolCallId: call.id, title, effects, alwaysLabel: null },
           { insideTable: !this.options.permissions.needsAsking(effects), yolo: context.yolo() },
           context.askPolicy,
           recorder,
-          context.signal,
+          life.signal,
         )
         return outcome.decision
       },
@@ -359,4 +407,8 @@ export class Toolkit {
   private phrase(key: string, values?: TextValues): string {
     return this.options.texts.section(TOOLKIT_RUNNER_TEXT_FILE, key, values)
   }
+}
+
+function resultText(result: ToolResultData): string {
+  return 'text' in result ? inlineText(result.text) ?? '' : ''
 }

@@ -7,22 +7,16 @@ import { BashScreen, SCREEN_COLUMNS, SCREEN_ROWS, type ScreenText } from './tool
 
 export const BASH_TERMINAL_ENV = { TERM: 'xterm-256color', PAGER: 'cat', GIT_PAGER: 'cat', COLUMNS: String(SCREEN_COLUMNS), LINES: String(SCREEN_ROWS) } as const
 
-/** bash 自己退出后,等它进程组里剩下的进程被杀、管道关上的最长时间;过了就不等了(`setsid` 逃出组的进程还攥着管道时)。 */
 export const BASH_PIPE_DRAIN_MS = 2_000
 
 export interface TerminalOutcome {
   readonly screen: ScreenText
   readonly exitCode: number
   readonly signal: string | null
-  readonly timedOut: boolean
 }
 
 export type BashChild = Pick<Pty, 'pid' | 'exited' | 'onData'>
 
-/**
- * 管道跑 `bash -c`,不开伪终端(10-28:node-pty 1.1.0 在 macOS 每起一次漏一个 `/dev/ptmx`,跑满系统上限 511 后全报
- * `posix_spawnp failed.`)。自成进程组;`\n` 照 tty 的 onlcr 换成 `\r\n`;bash 退出即整组杀掉,等管道关上再交 `exited`。
- */
 export async function spawnBash(ctx: ToolContext, command: string): Promise<BashChild> {
   const cwd = ctx.workdir
   if (cwd === null) throw new Error(NO_WORKDIR_REFUSAL)
@@ -63,23 +57,20 @@ function bashEnv(): Record<string, string | undefined> {
   return env
 }
 
-export async function runInTerminal(ctx: ToolContext, command: string, timeoutMs: number): Promise<TerminalOutcome> {
+export async function runInTerminal(ctx: ToolContext, command: string): Promise<TerminalOutcome> {
   const child = await spawnBash(ctx, command)
   const screen = new BashScreen()
   const untrack = ctx.processGroups.track(child.pid)
-  const state = { timedOut: false }
   child.onData((data) => {
-    ctx.liveOutput(data)
+    ctx.output(data)
     screen.write(data)
   })
-  const cancelTimer = ctx.clock.setTimeout(() => { state.timedOut = true; killProcessGroup(child.pid) }, timeoutMs)
   const onAbort = (): void => { killProcessGroup(child.pid) }
   ctx.signal.addEventListener('abort', onAbort, { once: true })
   if (ctx.signal.aborted) onAbort()
   const exit = await child.exited
   killProcessGroup(child.pid)
   untrack()
-  cancelTimer()
   ctx.signal.removeEventListener('abort', onAbort)
-  return { screen: await screen.finish(), exitCode: exit.exitCode, signal: exit.signal, timedOut: state.timedOut }
+  return { screen: await screen.finish(), exitCode: exit.exitCode, signal: exit.signal }
 }

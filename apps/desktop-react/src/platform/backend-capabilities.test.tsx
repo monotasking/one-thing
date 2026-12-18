@@ -131,12 +131,12 @@ describe('新后端下 B 组不画、不响', () => {
     expect(screen.queryByTestId('settings-nav-extensions')).toBeNull()
   })
 
-  it('输入框顶条表:ACP 那一条走旧接口(新后端下不出现),执行状态那一条什么都不要,后台命令那一条要 background(10-26)', () => {
+  it('输入框顶条表:ACP 那一条走旧接口(新后端下不出现),执行状态那一条什么都不要,后台命令那一条要 task(12-18 起读进程表)', () => {
     const requires = Object.fromEntries(COMPOSER_STRIPS.map((strip) => [strip.id, strip.requires]))
-    expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC, background: 'background' })
+    expect(requires).toEqual({ status: undefined, agent: LEGACY_RPC, background: 'task' })
   })
 
-  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git、目录 workspace、后台命令 background),别的不是 LEGACY_RPC 就是什么都不要', () => {
+  it('三张表上自述真契约的只有已接上新后端的那几行(会话总览 session、终端 terminal、改动 git、目录 workspace、后台命令 task),别的不是 LEGACY_RPC 就是什么都不要', () => {
     const real = (requires: string | undefined) => requires !== undefined && requires !== LEGACY_RPC
     expect(Object.fromEntries(STAGE_ITEMS.filter((item) => real(item.requires)).map((item) => [item.id, item.requires]))).toEqual({
       files: 'workspace',

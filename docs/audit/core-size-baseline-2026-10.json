@@ -82,9 +82,9 @@
       ]
     },
     "process": {
-      "lines": 476,
+      "lines": 515,
       "classes": [
-        "BackgroundCommands",
+        "DetachedCalls",
         "Processes"
       ]
     },
@@ -110,7 +110,7 @@
       ]
     },
     "session": {
-      "lines": 3097,
+      "lines": 3136,
       "classes": [
         "ExecutorRegistry",
         "ModelView",
@@ -157,13 +157,13 @@
       ]
     },
     "task": {
-      "lines": 58,
+      "lines": 78,
       "classes": [
         "TaskTable"
       ]
     },
     "toolkit": {
-      "lines": 1830,
+      "lines": 2024,
       "classes": [
         "BashTool",
         "FileTool",
@@ -177,7 +177,7 @@
       ]
     }
   },
-  "rootLines": 291,
-  "contractLines": 2695,
-  "totalLines": 17561
+  "rootLines": 307,
+  "contractLines": 2655,
+  "totalLines": 17829
 }

@@ -18,7 +18,7 @@ function rowOf(job: JobState): TaskRow {
   return {
     id: job.id, parentId: null, sessionId: null, branchId: null, spaceId: job.spaceId, program: 'workflow', label: job.title ?? job.workflowId ?? job.id,
     state: end !== null ? 'ended' : waitingOn !== null ? 'waiting' : 'running', waitingOn, doing: end === null && waitingOn === null && job.currentNodeId !== null ? `节点 ${job.currentNodeId}` : null,
-    end, startedAt: job.createdAt ?? 0, endedAt: job.endedAt,
+    end, startedAt: job.createdAt ?? 0, endedAt: job.endedAt, output: null,
   }
 }
 

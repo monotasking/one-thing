@@ -8,6 +8,8 @@ import { mcpServerName, type McpApproval, type McpServerSettings } from './mcp-s
 import { McpTool, allocateMcpToolIds, type McpToolDefinition, type McpToolServer } from './mcp-tool.js'
 import type { McpTransportHandle, McpTransportOpener } from './mcp-transport.js'
 
+export const MCP_CALL_TIMEOUT_MS = 2_147_483_647
+
 const CLIENT_INFO = { name: 'onething', version: '0.0.0' }
 
 const REASON_MAX_CHARS = 300
@@ -88,7 +90,11 @@ export class McpConnection implements McpToolServer {
   }
 
   call(remoteName: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResultData> {
-    const result = this.calls.then(() => this.callNow(remoteName, args, ctx))
+    ctx.markQueued()
+    const result = this.calls.then(() => {
+      ctx.markStarted()
+      return this.callNow(remoteName, args, ctx)
+    })
     this.calls = result.then(() => undefined, () => undefined)
     return result
   }
@@ -99,7 +105,7 @@ export class McpConnection implements McpToolServer {
     this.inFlight = ctx
     let result: CallToolResult
     try {
-      result = await client.callTool({ name: remoteName, arguments: args }, { signal: ctx.signal })
+      result = await client.callTool({ name: remoteName, arguments: args }, { signal: ctx.signal, timeout: MCP_CALL_TIMEOUT_MS })
     } catch (err) {
       throw new Error(`MCP 服务器 ${this.name} 调 ${remoteName} 出错:${firstLine(err)}`)
     } finally {

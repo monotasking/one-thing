@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { backgroundContract } from '@onething/contract/background'
 import { sessionContract } from '@onething/contract/session'
 import type { SignalPayload, StreamFrame } from '@onething/contract/contract-define'
 import { flagString, flagStrings, flagValue, type ParsedArgs } from './cli-next-args.js'
@@ -8,11 +7,7 @@ import { printJson, usage } from './cli-next-output.js'
 
 const TOOL_OUTPUT: keyof typeof sessionContract.signals = 'tool.output'
 
-const BACKGROUND_OUTPUT: keyof typeof backgroundContract.signals = 'background.output'
-
 type ToolOutput = SignalPayload<typeof sessionContract, 'tool.output'>
-
-type BackgroundOutput = SignalPayload<typeof backgroundContract, 'background.output'>
 
 export async function runChat(args: ParsedArgs): Promise<number> {
   const text = args.positional.slice(1).join(' ')
@@ -49,11 +44,6 @@ export async function runChat(args: ParsedArgs): Promise<number> {
       if (frame.kind === 'signal' && frame.name === TOOL_OUTPUT) {
         const output = frame.payload as ToolOutput
         showLiveOutput(output.toolCallId, output.text, unfinishedLines)
-        continue
-      }
-      if (frame.kind === 'signal' && frame.name === BACKGROUND_OUTPUT) {
-        const output = frame.payload as BackgroundOutput
-        showLiveOutput(`bg-${output.number}`, output.text, unfinishedLines)
         continue
       }
       if (frame.kind === 'record' && (frame.record as { type: string }).type === 'toolCall/result') endLiveOutput((frame.record as { data: { id: string } }).data.id, unfinishedLines)

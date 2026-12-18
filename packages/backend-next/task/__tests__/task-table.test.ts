@@ -28,7 +28,7 @@ async function waitFor(condition: () => Promise<boolean> | boolean, attempts = 6
   throw new Error('等不到条件成立')
 }
 
-async function bash(session: Session, id: string, args: { readonly command: string; readonly background?: boolean }): Promise<void> {
+async function bash(session: Session, id: string, args: { readonly command: string; readonly wait?: number }): Promise<void> {
   world.fake.script([{ toolCalls: [{ id, name: 'bash', args }] }, { parts: [{ kind: 'text', text: '好了' }] }])
   await session.send({ text: '跑一条命令' })
 }
@@ -39,11 +39,11 @@ async function approve(session: Session): Promise<void> {
 }
 
 describe('task.list', () => {
-  it('一个项目、两个线程、一条后台命令、一张待批准的卡、一个等确认的 Job:一次列全,等待原因都对', async () => {
+  it('一个项目、两个线程、一条转到后台的调用、一张待批准的卡、一个等确认的 Job:一次列全,等待原因都对', async () => {
     const project = await world.sessions.create({ kind: 'project', title: '搬家', workdir: world.workdir })
     const builder = await world.sessions.create({ parentSessionId: project.id, title: '打包' })
     const asker = await world.sessions.create({ parentSessionId: project.id, title: '清理' })
-    await bash(builder, 'b1', { command: 'sleep 30', background: true })
+    await bash(builder, 'b1', { command: 'sleep 30', wait: 0 })
     await approve(builder)
     await builder.idle()
     world.clock.advance(5_000)
@@ -60,7 +60,7 @@ describe('task.list', () => {
       [project.id, null, 'session', '搬家', 'sleeping'],
       [asker.id, project.id, 'session', 'T2 清理', 'waiting'],
       [builder.id, project.id, 'session', 'T1 打包', 'sleeping'],
-      [`${builder.id}#1`, builder.id, 'command', 'sleep 30', 'running'],
+      [`${builder.id}#1`, builder.id, 'call', 'sleep 30', 'running'],
       [jobId, null, 'workflow', '发版', 'waiting'],
     ])
     const waiting = rows.filter((row) => row.state === 'waiting')
@@ -79,18 +79,18 @@ describe('task.list', () => {
     expect((await list({ parentId: project.id }))[0]).toMatchObject({ id: asker.id, state: 'sleeping', waitingOn: null, doing: null, end: { outcome: 'stopped' } })
   })
 
-  it('后台命令:自己退出按退出码算成了没成,被我们停掉的是 stopped', async () => {
+  it('转到后台的调用:自己退出按退出码算成了没成,被我们停掉的是 stopped', async () => {
     const session = await world.sessions.create({ workdir: world.workdir })
     for (const command of ['exit 0', 'exit 3', 'sleep 30']) {
-      await bash(session, `c${command.length}`, { command, background: true })
+      await bash(session, `c${command.length}`, { command, wait: 0 })
       await approve(session)
       await session.idle()
     }
     await waitFor(async () => (await list({ state: 'running' })).length === 1)
-    await world.background.stop(session.id, 3)
+    await world.calls.stop(session.id, 3)
     expect((await list({ parentId: session.id })).map((row) => [row.label, row.state, row.end?.outcome, row.end?.code, row.end?.summary])).toEqual([
-      ['exit 0', 'ended', 'completed', 0, null],
-      ['exit 3', 'ended', 'failed', 3, '退出码 3'],
+      ['exit 0', 'ended', 'completed', 0, 'exit 0'],
+      ['exit 3', 'ended', 'failed', 3, 'exit 3'],
       ['sleep 30', 'ended', 'stopped', null, null],
     ])
   })
@@ -127,9 +127,9 @@ describe('task.list', () => {
 })
 
 describe('task.describe', () => {
-  it('会话:那一行之外带设置、打开表、内存,和会话自己算的是同一份;后台命令只有那一行;没有的进程答 TASK_NOT_FOUND', async () => {
+  it('会话:那一行之外带设置、打开表、内存,和会话自己算的是同一份;转到后台的调用只有那一行;没有的进程答 TASK_NOT_FOUND', async () => {
     const session = await world.sessions.create({ title: '编程', workdir: world.workdir })
-    await bash(session, 'b1', { command: 'sleep 30', background: true })
+    await bash(session, 'b1', { command: 'sleep 30', wait: 0 })
     await approve(session)
     await session.idle()
     const described = await tasks().describe({ id: session.id })
@@ -137,9 +137,9 @@ describe('task.describe', () => {
     expect(described).toEqual(JSON.parse(JSON.stringify({ row: described.row, settings, settingRows: session.settingRows(), open, memory })))
     expect(described.row).toMatchObject({ id: session.id, program: 'session', label: '编程' })
     expect([described.settings?.modelId, described.settings?.workdir, described.settings?.yolo]).toEqual(['fake-1', world.workdir, false])
-    expect(described.open?.background.map((command) => command.command)).toEqual(['sleep 30'])
+    expect(described.open?.calls.map((call) => call.label)).toEqual(['sleep 30'])
     expect([described.memory?.system.map((segment) => segment.id), described.memory?.turn.map((block) => block.key)]).toEqual([['agent'], ['cwd', 'background', 'date']])
-    expect(await tasks().describe({ id: `${session.id}#1` })).toMatchObject({ row: { program: 'command', state: 'running' }, settings: null, settingRows: null, open: null, memory: null })
+    expect(await tasks().describe({ id: `${session.id}#1` })).toMatchObject({ row: { program: 'call', state: 'running' }, settings: null, settingRows: null, open: null, memory: null })
     for (const id of ['ghost', `${session.id}/ghost`, `${session.id}#9`]) await expect(tasks().describe({ id })).rejects.toMatchObject({ code: 'TASK_NOT_FOUND' })
   })
 })

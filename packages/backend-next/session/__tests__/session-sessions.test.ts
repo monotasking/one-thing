@@ -399,7 +399,7 @@ describe('分支', () => {
     expect(userTexts(-1)).toEqual(['一', '二', '三'])
   })
 
-  it('两条分支并行各跑一轮:两条 run/start 都在、都没收场,runningBranches 两条;同一分支再发一句转插话;abort(branchId) 只停那一条,另一条照跑;不给分支停全部', async () => {
+  it('两条分支并行各跑一轮:两条 run/start 都在、都没收场,runningBranches 两条;同一分支再发一句转插话;abort(branchId) 只停那一条(那条上模型没读到的插话接着开一轮),另一条照跑;不给分支停全部', async () => {
     const session = await world.sessions.create({ id: 'parallel' })
     await session.send({ text: '起头' })
     await session.idle()
@@ -418,17 +418,17 @@ describe('分支', () => {
 
     expect(await session.send({ text: '插一句', branchId: a })).toEqual({ messageId: expect.any(String), runId: first.runId, steered: true, queued: false })
     expect(session.abort('user', a)).toBe(true)
-    expect((await session.idle(a))?.outcome).toBe('aborted')
-    expect(session.status()).toMatchObject({ running: true, runningBranches: [b], lastRunOutcome: 'aborted' })
+    expect((await session.idle(a))?.outcome).toBe('completed')
+    expect(session.status()).toMatchObject({ running: true, runningBranches: [b], lastRunOutcome: 'completed' })
     expect(session.inFlight(b)?.runId).toBe(second.runId)
     expect(session.abort('user', a)).toBe(false)
 
     expect(session.abort('user')).toBe(true)
     expect((await session.idle())?.outcome).toBe('aborted')
-    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'aborted' })
+    expect(session.status()).toEqual({ running: false, runningBranches: [], pendingPermissions: 0, lastRunOutcome: 'completed' })
     const ends = (await session.records()).filter((r) => r.type === 'run/end').map((r) => [r.data.runId, r.data.outcome, r.data.by])
-    expect(ends.slice(-2)).toEqual([[first.runId, 'aborted', 'user'], [second.runId, 'aborted', 'user']])
-    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(3)
+    expect(ends.slice(-3)).toEqual([[first.runId, 'aborted', 'user'], [expect.any(String), 'completed', undefined], [second.runId, 'aborted', 'user']])
+    expect((await session.records()).filter((r) => r.type === 'run/start')).toHaveLength(4)
   })
 
   it('落点不存在或已删除答 MESSAGE_NOT_FOUND、发到不存在的分支答 BRANCH_NOT_FOUND,都不落账;经 HTTP 也一样能开分支、往分支发话、按分支查在飞与中止', async () => {

@@ -10,7 +10,7 @@ import { JobRunner, jobRoutes, workflowProgram } from '@onething/backend-next/jo
 import { noopLogger, type Logger } from '@onething/backend-next/logging'
 import { PERMISSION_SETTINGS, PERMISSION_SETTINGS_ID, PermissionDesk, type PermissionSettings } from '@onething/backend-next/permission'
 import { Picker } from '@onething/backend-next/pick'
-import { BackgroundCommands, Processes, backgroundRoutes, commandHandleSource, commandProgram } from '@onething/backend-next/process'
+import { DetachedCalls, Processes, callHandleSource, callProgram, type DetachedCall } from '@onething/backend-next/process'
 import { MODEL_SETTINGS, MODEL_SETTINGS_ID, ModelCalls, ModelThinking, ProviderRegistry, modelsRoutes, type ModelSettings } from '@onething/backend-next/provider-call'
 import { ExecutorRegistry, SESSION_TEXT_FILES, Sessions, localExecutor, sessionProgram, sessionRoutes } from '@onething/backend-next/session'
 import { sessionContract } from '@onething/contract/session'
@@ -21,7 +21,6 @@ import { jobContract } from '@onething/contract/job'
 import { credentialsContract } from '@onething/contract/credentials'
 import { extensionsContract } from '@onething/contract/extensions'
 import { taskContract } from '@onething/contract/task'
-import { backgroundContract } from '@onething/contract/background'
 import { spacesContract } from '@onething/contract/spaces'
 import { Settings, settingsRoutes } from '@onething/backend-next/settings'
 import { SignalBus } from '@onething/backend-next/signal'
@@ -65,7 +64,7 @@ export class Backend {
     readonly logins: CredentialsLogin,
     readonly balances: CredentialsBalance,
     readonly processes: Processes,
-    readonly background: BackgroundCommands,
+    readonly calls: DetachedCalls,
     readonly tasks: TaskTable,
     readonly http: HttpServer,
     readonly clock: Clock,
@@ -127,12 +126,12 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   })
   const processes = new Processes({ clock, log: log.child('process'), groupsFile: storage.pathOf('run', 'process-groups.json') })
   processes.reapLeftoverGroups()
-  const background = new BackgroundCommands({ clock, log: log.child('background'), signals })
+  const calls = new DetachedCalls({ clock, log: log.child('calls') })
   const coreTexts = await loadTexts({ dir: defaultTextsRoot(), names: [...TOOLKIT_TEXT_FILES, ...SESSION_TEXT_FILES], files: nodeFileAccess, log: log.child('texts'), onChanged: () => { sessions.invalidate() } })
   const outputs = new ToolOutputs({ sessionsDir: storage.pathOf('sessions'), clock, log: log.child('tool-outputs') })
   const toolkit = new Toolkit({
     coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts: coreTexts, stages: host, permissions, log: log.child('toolkit'), clock, signals,
-    outputs, processGroups: { track: (pgid) => processes.trackGroup(pgid) }, background,
+    outputs, processGroups: { track: (pgid) => processes.trackGroup(pgid) }, calls,
   })
   const executors = new ExecutorRegistry([localExecutor])
   const picker = new Picker({ log: log.child('pick') })
@@ -149,7 +148,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   spaces.registerContent({ name: 'extensions', open: (spaceId) => extensionScopes.openSpace(spaceId), remove: (spaceId) => extensionScopes.closeSpace(spaceId) })
   const sessions = await Sessions.open(storage, {
     spaces,
-    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, background, outputs, handleSources: createHandleSources([outputHandleSource(), commandHandleSource(background)]), defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
+    stages: host, texts: coreTexts, models, toolkit, permissions, executors, signals, calls, outputs, handleSources: createHandleSources([outputHandleSource(), callHandleSource(calls)]), defaults: options.defaults, thinking: (spaceId, providerId, modelId) => thinking.levelFor(spaceId, providerId, modelId),
     extensionsRevision: () => host.list().map((e) => `${e.id}:${e.status}`).join(','), log: log.child('session'), clock,
     defaultYolo: () => settings.get<PermissionSettings>(PERMISSION_SETTINGS_ID).defaultYolo,
   })
@@ -160,7 +159,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   spaces.registerContent({ name: 'jobs', remove: (spaceId) => jobs.deleteSpace(spaceId) })
   const tasks = new TaskTable()
   tasks.register(sessionProgram(sessions))
-  tasks.register(commandProgram(background, (sessionId) => sessions.spaceOf(sessionId)))
+  tasks.register(callProgram(calls, (sessionId) => sessions.spaceOf(sessionId)))
   tasks.register(workflowProgram(jobs))
   const startedAt = now()
   const http = new HttpServer({ storage, sessions, signals, jobs, log: log.child('http'), now, ...(options.http === false ? {} : options.http ?? {}) })
@@ -173,11 +172,12 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     },
     ledger: { read: (sessionId, options) => sessions.readLedger(sessionId, options), append: (sessionId, record) => sessions.appendRecord(sessionId, record) },
   })
-  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, spaces, sessions, inbox, jobs, settings, credentials, logins, balances, processes, background, tasks, http, clock, log, startedAt)
+  const backend = new Backend(storage, host, providers, signals, models, permissions, toolkit, executors, spaces, sessions, inbox, jobs, settings, credentials, logins, balances, processes, calls, tasks, http, clock, log, startedAt)
   backend.own(sessions.onAppended(({ sessionId, record }) => {
-    if (record.type === 'session/deleted') void background.forgetSession(sessionId).then(() => outputs.removeSession(sessionId))
+    if (record.type === 'session/deleted') void calls.forgetSession(sessionId).then(() => outputs.removeSession(sessionId))
   }))
-  backend.own(background.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
+  backend.own(calls.onChanged((sessionId) => { sessions.invalidate(sessionId) }))
+  backend.own(calls.onFinished((finished) => { void wakeFor(sessions, finished, log) }))
   backend.own(settings.onChange(MODEL_SETTINGS_ID, () => { sessions.invalidate() }))
   backend.own(() => outputs.dispose())
   backend.own(() => coreTexts.dispose())
@@ -188,7 +188,7 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   backend.own(() => sessions.close())
   backend.own(() => inbox.close())
   backend.own(() => jobs.dispose())
-  backend.own(() => background.dispose())
+  backend.own(() => calls.dispose())
   backend.own(() => processes.dispose())
   backend.own(() => host.dispose())
   http.mount(spaceRoutes(spaces), [spacesContract])
@@ -199,7 +199,6 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
   http.mount(jobRoutes(jobs, spaces), [jobContract])
   http.mount(credentialsRoutes(credentials, logins, balances, spaces), [credentialsContract])
   http.mount(extensionRoutes(host), [extensionsContract])
-  http.mount(backgroundRoutes(background), [backgroundContract])
   http.mount(taskRoutes(tasks), [taskContract])
   http.mount(backendRoutes(backend, options.onShutdownRequested), [backendContract])
   await host.activateAll()
@@ -211,4 +210,22 @@ export async function assembleBackend(options: AssembleOptions): Promise<Backend
     backend.own(() => http.close())
   }
   return backend
+}
+
+async function wakeFor(sessions: Sessions, finished: readonly DetachedCall[], log: Logger): Promise<void> {
+  const groups = new Map<string, DetachedCall[]>()
+  for (const call of finished) {
+    const key = `${call.origin.sessionId}\u0000${call.branchId}`
+    groups.set(key, [...(groups.get(key) ?? []), call])
+  }
+  for (const group of groups.values()) {
+    const first = group[0]
+    const latest = group[group.length - 1]
+    try {
+      const session = await sessions.open(first.sessionId)
+      await session.wake(group.map((call) => ({ number: call.number, label: call.label, ending: call.end?.summary ?? null })), latest.origin, latest.branchId)
+    } catch (err) {
+      log.warn('session was not woken after detached calls ended', { sessionId: first.sessionId, numbers: group.map((call) => call.number), err })
+    }
+  }
 }

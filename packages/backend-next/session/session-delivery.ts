@@ -9,7 +9,7 @@ import type { SessionLedger } from './session-ledger.js'
 import { NOTICE_SIGNAL } from './session-notices.js'
 import type { Run, RunAbortedBy, RunRead, RunResult } from './session-run.js'
 
-export type MessageSource = 'user' | `ext:${string}` | `job:${string}`
+export type MessageSource = 'user' | 'task' | `ext:${string}` | `job:${string}`
 
 export interface UserMessageDraft {
   readonly id: string
@@ -75,6 +75,7 @@ export class SessionDelivery {
   private readonly queues = new Map<string, QueuedTurn[]>()
   private arriving: Promise<unknown> = Promise.resolve()
   private closed = false
+  private muted = false
 
   constructor(private readonly deps: SessionDeliveryDeps) {}
 
@@ -87,6 +88,7 @@ export class SessionDelivery {
   startOrJoin(message: UserMessageDraft, branchId: string, attachments: readonly Attachment[], givenRunId: string | undefined): Promise<Arrival> {
     return this.exclusively(async () => {
       if (!this.deps.isLive()) throw new ContractError('SESSION_NOT_FOUND', `会话 ${this.deps.sessionId} 已删除`)
+      if (message.source === 'user' || message.source.startsWith('ext:')) this.muted = false
       const holder = this.places.get(branchId)
       if (givenRunId !== undefined) {
         if (holder !== undefined) throw new SessionBusyError(this.deps.sessionId, branchId, givenRunId)
@@ -98,6 +100,23 @@ export class SessionDelivery {
         return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
       }
       return { joined: await this.queue(message, branchId, attachments) }
+    })
+  }
+
+  wake(message: UserMessageDraft, branchId: string): Promise<Arrival | null> {
+    return this.exclusively(async () => {
+      if (!this.deps.isLive()) return null
+      if (this.muted) {
+        await this.appendUserMessage(message, branchId, [], null)
+        return null
+      }
+      const holder = this.places.get(branchId)
+      if (holder === undefined) return { start: await this.start(message, branchId, [], undefined) }
+      if (holder.origin.sessionId === message.origin.sessionId) {
+        await this.appendUserMessage(message, branchId, [], null)
+        return { joined: { messageId: message.id, runId: holder.runId, steered: true, queued: false } }
+      }
+      return { joined: await this.queue(message, branchId, []) }
     })
   }
 
@@ -125,7 +144,7 @@ export class SessionDelivery {
 
   finish(place: RunPlace, result: RunResult | null, end: (() => Promise<void>) | null = null, read: RunRead = UNREAD): Promise<boolean> {
     return this.exclusively(async () => {
-      if (read.mayContinue && place.abortedBy === null && this.unansweredAfter(place, read.readThrough) !== null) return false
+      if (read.mayContinue && place.abortedBy === null && this.unansweredAfter(place, read.readThrough, true) !== null) return false
       this.places.delete(place.branchId)
       this.releasing.add(place)
       try {
@@ -158,6 +177,7 @@ export class SessionDelivery {
   }
 
   abort(by: RunAbortedBy, branchId?: string): boolean {
+    if (by === 'user') this.muted = true
     const places = this.placesOf(branchId)
     for (const place of places) {
       place.abortedBy = by
@@ -223,19 +243,19 @@ export class SessionDelivery {
     } })
   }
 
-  private unansweredAfter(place: RunPlace, readThrough: number | null): FoldedUserMessage | null {
+  private unansweredAfter(place: RunPlace, readThrough: number | null, wakes: boolean): FoldedUserMessage | null {
     const { messages, lastSeq } = this.deps.state()
     const after = readThrough ?? this.userMessage(place.userMessageId)?.seq ?? lastSeq
     let latest: FoldedUserMessage | null = null
     for (const message of messages) {
       if (message.role !== 'user' || message.deleted || message.branchId !== place.branchId || message.seq <= after) continue
-      if (message.queuedFor === undefined && message.origin.sessionId === place.origin.sessionId) latest = message
+      if (message.queuedFor === undefined && message.origin.sessionId === place.origin.sessionId && (wakes || message.source !== 'task')) latest = message
     }
     return latest
   }
 
   private startNext(ended: RunPlace, readThrough: number | null): void {
-    const followUp = ended.abortedBy === null ? this.unansweredAfter(ended, readThrough) : null
+    const followUp = ended.abortedBy === null ? this.unansweredAfter(ended, readThrough, true) : ended.abortedBy === 'user' ? this.unansweredAfter(ended, readThrough, false) : null
     if (followUp !== null) {
       this.begin(this.occupy(ended.branchId, followUp.id, followUp.origin), followUp)
       return

@@ -8,6 +8,7 @@ import { systemClock } from '@onething/backend-next/clock'
 import { ExtensionHost, defaultTextsRoot, loadTexts, nodeFileAccess } from '@onething/backend-next/extension'
 import { noopLogger } from '@onething/backend-next/logging'
 import { PermissionDesk } from '@onething/backend-next/permission'
+import { DetachedCalls } from '@onething/backend-next/process'
 import { SignalBus } from '@onething/backend-next/signal'
 import type { ModelInfo, ProviderStreamRequest } from '@onething/backend-next/provider'
 import { AnthropicMessagesProvider, GeminiProvider, OpenAIChatProvider, OpenAIResponsesProvider } from '@onething/backend-next/provider'
@@ -88,7 +89,7 @@ function coreToolkit(): Toolkit {
   return new Toolkit({
     coreTools: CORE_TOOLS, deliverTools: DELIVER_TOOLS, texts: coreTexts, stages: new ExtensionHost({ clock: systemClock, log: noopLogger, capabilities: [] }),
     permissions: new PermissionDesk({ clock: systemClock, log: noopLogger, machine: { home: '/golden-home', platform: 'darwin', storePath: '/golden-store' }, settings: { get: () => ({ defaultYolo: false, commandRules: {} }), patch: () => Promise.reject(new Error('这里不记命令规则')) } }), log: noopLogger, clock: systemClock,
-    signals: new SignalBus(), outputs: new ToolOutputs({ sessionsDir: '/golden-store/sessions', clock: systemClock, log: noopLogger }), processGroups: { track: () => () => undefined }, background: { start: () => { throw new Error('这里不起后台命令') } },
+    signals: new SignalBus(), outputs: new ToolOutputs({ sessionsDir: '/golden-store/sessions', clock: systemClock, log: noopLogger }), processGroups: { track: () => () => undefined }, calls: new DetachedCalls({ clock: systemClock, log: noopLogger }),
   })
 }
 

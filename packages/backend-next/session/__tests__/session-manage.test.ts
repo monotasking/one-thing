@@ -176,18 +176,21 @@ describe('删除', () => {
     expect(ofType(await reopened.records(), 'run/start').map((r) => r.data.runId)).toEqual([started.data.runId])
   }, 20_000)
 
-  it('删完之后装配处的钩子照跑:它的后台命令整组杀掉、登记表里没了,工具的输出目录整个删掉', async () => {
+  it('删完之后装配处的钩子照跑:它转到后台的调用整组杀掉、登记表里没了,工具的输出目录整个删掉', async () => {
     world = await buildWorld({ http: true })
     const doomed = await world.sessions.create({ workdir: world.workdir })
     await doomed.configure({ set: { yolo: true } })
-    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: 'sleep 30', background: true } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
+    const pidFile = path.join(world.workdir, 'doomed.pid')
+    world.fake.script([{ toolCalls: [{ id: 'b1', name: 'bash', args: { command: `echo $$ > ${pidFile}; sleep 30`, wait: 0 } }] }, { parts: [{ kind: 'text', text: '起好了' }] }])
     await doomed.send({ text: '后台跑' })
     expect((await doomed.idle())?.outcome).toBe('completed')
-    const [running] = world.background.list(doomed.id)
-    expect(running).toMatchObject({ status: 'running' })
+    const [running] = world.calls.list(doomed.id)
+    expect(running).toMatchObject({ state: 'running' })
+    await waitFor(() => fs.readFile(pidFile, 'utf8').then((text) => text.trim() !== '', () => false))
+    const pid = Number((await fs.readFile(pidFile, 'utf8')).trim())
     const outputs = path.dirname(running.outputFile)
     await overHttp().commands.delete({ sessionId: doomed.id })
-    await waitFor(() => !alive(running.pid) && world.background.list(doomed.id).length === 0)
+    await waitFor(() => !alive(pid) && world.calls.list(doomed.id).length === 0)
     await waitFor(() => fs.access(outputs).then(() => false, () => true))
   })
 

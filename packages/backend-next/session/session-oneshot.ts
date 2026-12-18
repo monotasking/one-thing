@@ -159,7 +159,7 @@ export async function runOneShot(deps: OneShotDeps, input: OneShotInput): Promis
       workdir: null, yolo: false, providerId, modelId, thinking: deps.thinking(input.spaceId, providerId, modelId),
       executor: 'local', systemPrompt, flags: {}, tools: input.tools, values: {},
     },
-    open: { background: [] },
+    open: { calls: [] },
     memory: { system: [], turn: [] },
     ext: {},
     inputsHash: hashText(`${input.system}\n${input.user}`),
