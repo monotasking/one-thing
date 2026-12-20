@@ -1,42 +1,53 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { PaceBuffer } from './pace-buffer'
 
-const noopSubscribe = () => () => {}
+export interface PacedTextOptions {
+  enabled: boolean
+  closed?: boolean
+  fromStart?: boolean
+  markdown?: boolean
+  id?: string
+}
 
-export function usePacedText(text: string, enabled: boolean): string {
-  const bufferRef = useRef<PaceBuffer | null>(null)
-  if (enabled && bufferRef.current === null) bufferRef.current = new PaceBuffer()
-  const buffer = bufferRef.current
-  if (buffer !== null && enabled) {
+export interface PacedText {
+  text: string
+  caughtUp: boolean
+}
+
+const subscribeToNothing = () => () => {}
+const alwaysCaughtUp = () => true
+
+export function usePacedText(text: string, options: PacedTextOptions): PacedText {
+  const { enabled, closed = false, fromStart = false, markdown = true, id = '' } = options
+  const held = useRef<{ id: string; buffer: PaceBuffer } | null>(null)
+  if (enabled && held.current?.id !== id) {
+    held.current?.buffer.dispose()
+    held.current = { id, buffer: new PaceBuffer({ fromStart, markdown }) }
+  }
+  const buffer = enabled ? held.current!.buffer : null
+  if (buffer !== null) {
     buffer.setEnabled(true)
-    buffer.arrive(text)
+    buffer.arrive(text, closed)
   }
 
-  const subscribe = useCallback(
-    (listener: () => void) => {
-      if (buffer === null) return noopSubscribe()
-      return buffer.subscribe(listener)
-    },
-    [buffer],
-  )
-  const getSnapshot = useCallback(
-    () => (buffer !== null ? buffer.getSnapshot() : text),
-    [buffer, text],
-  )
-  const paced = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const subscribe = buffer?.subscribe ?? subscribeToNothing
+  const getText = buffer?.getSnapshot ?? (() => text)
+  const getCaughtUp = buffer?.caughtUp ?? alwaysCaughtUp
+  const paced = useSyncExternalStore(subscribe, getText, getText)
+  const caughtUp = useSyncExternalStore(subscribe, getCaughtUp, getCaughtUp)
 
   useEffect(() => {
     if (enabled) return
-    bufferRef.current?.dispose()
-    bufferRef.current = null
+    held.current?.buffer.dispose()
+    held.current = null
   }, [enabled])
 
   useEffect(
     () => () => {
-      bufferRef.current?.dispose()
+      held.current?.buffer.dispose()
     },
     [],
   )
 
-  return enabled && buffer !== null ? paced : text
+  return { text: paced, caughtUp }
 }

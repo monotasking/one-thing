@@ -148,6 +148,7 @@ export type SegmentModel =
       offsets: readonly number[]
       ids?: readonly string[]
       live?: boolean
+      closed?: boolean
       text?: string
     }
   | { kind: 'tool-group'; card: ToolCardModel }

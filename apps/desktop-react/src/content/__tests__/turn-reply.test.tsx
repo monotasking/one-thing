@@ -271,3 +271,63 @@ describe('思考段一直不画', () => {
     expect(view.container.textContent).toContain('答')
   })
 })
+
+describe('按先后露出:上一段没放完,后面的不抢跑', () => {
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms)
+    })
+  const reply = (segments: SegmentModel[], streaming = true) => (
+    <TurnReply messageId="seq" segments={segments} streaming={streaming} ctx={CTX} />
+  )
+  const SAY = '我先看一下登录页的鉴权分支,再跑一遍相关测试。'
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    document.documentElement.removeAttribute('data-motion-tier')
+  })
+
+  it('第一个字露出来之前等待行一直在,露出来就换手', () => {
+    const { container, rerender } = render(reply([]))
+    expect(statusText(statusLine(container)!)).toBe('等待响应')
+    rerender(reply(assembled('seq', [text(SAY)], true)))
+    expect(statusLine(container)).not.toBeNull()
+    expect(container.querySelector('p')).toBeNull()
+    advance(300)
+    expect(statusLine(container)).toBeNull()
+    expect(SAY.startsWith(container.querySelector('p')!.textContent!)).toBe(true)
+  })
+
+  it('工具在上一句放完之后才出现,而且出现之后不再收回', () => {
+    const { container, rerender } = render(reply([]))
+    rerender(reply(assembled('seq', [text(SAY)], true)))
+    advance(100)
+    const withTool = assembled('seq', [text(SAY), tool('c1', 'executing')], true)
+    rerender(reply(withTool))
+    expect(heads(container)).toHaveLength(0)
+    advance(400)
+    expect(container.querySelector('p')!.textContent).toBe(SAY)
+    expect(heads(container)).toHaveLength(1)
+    rerender(reply(assembled('seq', [text(`${SAY}还有一句。`), tool('c1', 'executing')], true)))
+    expect(heads(container)).toHaveLength(1)
+  })
+
+  it('打开一条正在写的消息:已有的字当场全在,不从头重放', () => {
+    const { container } = render(reply(assembled('seq', [text(SAY), tool('c1', 'executing')], true)))
+    expect(container.querySelector('p')!.textContent).toBe(SAY)
+    expect(heads(container)).toHaveLength(1)
+  })
+
+  it('动效档「无」:不压着任何东西', () => {
+    document.documentElement.setAttribute('data-motion-tier', 'none')
+    const { container, rerender } = render(reply([]))
+    rerender(reply(assembled('seq', [text(SAY), tool('c1', 'executing')], true)))
+    expect(container.querySelector('p')!.textContent).toBe(SAY)
+    expect(heads(container)).toHaveLength(1)
+  })
+})

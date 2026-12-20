@@ -26,9 +26,25 @@
 }
 
 .grouped > .list {
+  margin-block: var(--sp-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
   line-height: var(--lh-ui);
+  color: var(--text-2);
+}
+
+.grouped > .list:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.grouped > .list > :not([hidden]) ~ :not([hidden]) {
+  border-block-start: 1px solid var(--line-1);
+}
+
+.step[hidden] {
+  display: none;
 }
 
 .grouped:not([data-open]) > .list {
@@ -105,25 +121,9 @@ button.row:not([aria-disabled]):hover .toolName {
   transform: rotate(90deg);
 }
 
-.rowCaret {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  color: var(--text-4);
-  transition: transform var(--dur) var(--ease);
-}
-
-.row[aria-expanded='true'] .rowCaret {
-  transform: rotate(90deg);
-}
-
-.rowCaret[data-disabled] {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .caret,
-  .rowCaret,
+  .stepFold,
   .rollStack[data-roll] {
     transition: none;
   }
@@ -226,7 +226,7 @@ button.row:not([aria-disabled]):hover .toolName {
   width: fit-content;
   max-width: 100%;
   min-height: var(--row-h);
-  color: var(--text-3);
+  color: var(--text-4);
   font-size: var(--fs-meta);
   text-align: start;
   cursor: pointer;
@@ -250,9 +250,36 @@ button.row:not([aria-disabled]):hover .toolName {
   color: var(--text-3);
 }
 
+.statusHead:first-child,
+.grouped:first-child > .workingHead {
+  min-height: 0;
+}
+
+.grouped:first-child > .workingHead {
+  margin-block-end: var(--sp-1);
+}
+
+.statusHead:first-child > *,
+.grouped:first-child > .workingHead > * {
+  margin-block: calc(-1 * var(--sp-2));
+}
+
+.statusHead:first-child::before,
+.grouped:first-child > .workingHead::before {
+  content: '\200b';
+  inline-size: 0;
+  margin-inline-end: calc(-1 * var(--sp-1-5));
+  font-family: var(--pr-font-body);
+  font-size: var(--pr-fs);
+  line-height: var(--pr-lh);
+  text-box: trim-both text;
+}
+
 .headFailed,
 .headMeta {
   flex: none;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -269,6 +296,23 @@ button.row:not([aria-disabled]):hover .toolName {
 
 .headMeta {
   color: var(--text-4);
+}
+
+.headBuddy {
+  display: inline-flex;
+  flex: none;
+  inline-size: var(--buddy-size);
+  color: var(--text-2);
+  transition:
+    inline-size var(--dur-card-flip) var(--ease-out),
+    margin var(--dur-card-flip) var(--ease-out),
+    opacity var(--dur-card-flip) var(--ease-out);
+}
+
+.headBuddy[data-leaving] {
+  inline-size: 0;
+  margin-inline-end: calc(-1 * var(--sp-1-5));
+  opacity: 0;
 }
 
 .workingTitle {
@@ -402,7 +446,7 @@ button.row:not([aria-disabled]):hover .toolSummary {
 .grouped .row {
   gap: var(--sp-2);
   min-height: 0;
-  padding: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .grouped .toolIcon {
@@ -416,7 +460,6 @@ button.row:not([aria-disabled]):hover .toolSummary {
 .grouped .toolName,
 .grouped .toolSummary,
 .grouped .toolRight {
-  font-family: var(--font-ui);
   font-size: inherit;
 }
 
@@ -434,8 +477,7 @@ button.row:not([aria-disabled]):hover .toolSummary {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-1);
-  font-weight: 500;
+  color: var(--text-2);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -446,25 +488,14 @@ button.row:not([aria-disabled]):hover .toolSummary {
   text-overflow: ellipsis;
 }
 
-.row[aria-expanded='true'] .command {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 [data-tool-tone='warn'] > .prompt {
   color: var(--warn);
 }
 
 .grouped button.row:not([aria-disabled]):hover .toolName,
 .grouped button.row:not([aria-disabled]):hover .commandText {
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-decoration-thickness: var(--bw-1);
-  text-underline-offset: var(--link-underline-offset);
-}
-
-.grouped button.row:not([aria-disabled]):hover .toolName {
   color: var(--text-2);
+  font-weight: 500;
 }
 
 .grouped button.row:not([aria-disabled]):hover .toolSummary {
@@ -491,32 +522,78 @@ button.row:not([aria-disabled]):hover .toolSummary {
   height: var(--fs-micro);
 }
 
-.grouped .toolDuration {
-  font-family: var(--font-ui);
-  opacity: 0;
+.grouped .row:not([data-tool-status='executing']) .toolDuration {
+  display: none;
 }
 
-.grouped .row:hover .toolDuration,
-.grouped .row[aria-expanded='true'] .toolDuration,
-.grouped .row[data-tool-status='executing'] .toolDuration {
-  opacity: 1;
+.stepFold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-card-flip) var(--ease);
 }
 
-.grouped .rowCaret {
-  width: var(--fs-meta);
-  height: var(--fs-meta);
-  opacity: 0;
+.stepFold[data-open] {
+  grid-template-rows: 1fr;
 }
 
-.grouped button.row:not([aria-disabled]):hover .rowCaret,
-.grouped .row[aria-expanded='true'] .rowCaret {
-  opacity: 1;
+@starting-style {
+  .stepFold[data-open] {
+    grid-template-rows: 0fr;
+  }
+}
+
+.stepFoldInner {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .stepDrawer {
-  padding-block-end: var(--sp-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  border-block-start: 1px solid var(--line-1);
 }
 
-.stepDrawer[data-command] {
-  padding-inline-start: calc(var(--sp-2) + 1ch + var(--sp-2));
+.fullCommand {
+  margin: 0;
+  color: var(--text-2);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+
+.stepDrawer > div,
+.stepDrawer > div[data-bare] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.stepDrawer > .fullCommand + div,
+.stepDrawer > .fullCommand + div[data-bare] {
+  padding-block-start: var(--sp-2);
+  border-block-start: 1px dashed var(--line-1);
+}
+
+.stepDrawer > div > pre {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.stepDrawer :global([data-block-kind]) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  --code-face: transparent;
+}
+
+.stepDrawer :global([data-block-kind][data-eave='bar'] > header) {
+  display: none;
+}
+
+.stepDrawer :global([data-block-kind]) > :global(div) {
+  padding: 0;
 }

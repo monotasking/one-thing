@@ -39,6 +39,7 @@ describe('段序列:一条消息算成哪几段', () => {
         blocks: [{ kind: 'paragraph', inline: [{ type: 'text', text: '第一行\n第二行' }] }],
         offsets: [0],
         ids: ['0:paragraph'],
+        text: '第一行\n第二行',
       },
     ])
   })
@@ -54,11 +55,11 @@ describe('段序列:一条消息算成哪几段', () => {
     })
   })
 
-  it('同一条消息落定之后同一条段换成解析好的块(不再带 text / live)', () => {
+  it('同一条消息落定之后同一条段换成解析好的块(不再带 live;原文留着,渲染层要用它把没露完的字放完)', () => {
     const [segment] = assembleMessage(message({ content: '写完了' }))
     expect(segment).toMatchObject({ kind: 'rich-text', blocks: [{ kind: 'paragraph' }] })
     expect(segment.kind === 'rich-text' && segment.live).toBeUndefined()
-    expect(segment.kind === 'rich-text' && segment.text).toBeUndefined()
+    expect(segment.kind === 'rich-text' && segment.text).toBe('写完了')
   })
 
   it('空行是段落边界 —— P1 起正文过 markdown,一段变两段', () => {

@@ -1,4 +1,4 @@
-# 流式正文:节奏缓冲 + 分词淡入(2026-11-28)
+# 流式正文:节奏缓冲 + 分词淡入(2026-11-28;12-14 重写出字算法,加等待小人)
 
 正本。上游逆向记录:ChatGPT 桌面端前端的静态拆解(`chatgpt-ui-teardown.html` §2.1,
 「缓冲 → 分词 → 淡入」那条链)。本文只记**本仓怎么落**,以及三件上游没说、但这里的
@@ -15,6 +15,9 @@
 2. **分词淡入**:放出来的字按**词**包成 span,新挂载的那一格用 CSS 淡入 0.7s。
    已经显示过的词不重播。
 
+12-14 起算法不再照抄上游(见 §4):上游那一版只管住了中段,开头第一批整段蹦出来、消息写完时
+积压一次倒完。两层的分工没变。
+
 本仓照这条链落,但落点必须服从壳自己的结构纪律(装配是纯函数、流式不重挂、动效
 token 唯一产地)。
 
@@ -24,11 +27,14 @@ token 唯一产地)。
 | --- | --- | --- |
 | 缓冲 | `src/content/text/pace-buffer.ts` | 此刻该显示全文的哪个前缀(`PaceBuffer` + `subscribe/getSnapshot`) |
 | 接线 | `src/content/text/use-paced-text.ts` | 缓冲器 → React(`useSyncExternalStore`),开 / 关与生命周期 |
+| 半个标记 | `src/content/text/open-marker.ts` | 末尾半个 Markdown 记号先扣住;强调与行内代码露到一半时临时补上收尾 |
+| 先后 | `src/content/text/reveal-progress.ts` | 一条回复一份:前一段没放完,后一段(工具卡、下一段正文)不出现 |
+| 等待小人 | `src/ui/Buddy.tsx` + `src/ui/buddy-pose.ts` | 等待时左右看、眨眼;工具运行时低头干活 |
 | 分词与淡入 | `src/content/text/word-tokens.ts` + `src/content/blocks/inline/StreamingReveal.tsx` | 一段文字切成词、每词一个稳定 key、`--kf-word-in` 播一次 |
 
 解析没有搬家:`src/content/segments/kinds/rich-text.ts` 的 `RichTextView` 拿缓冲器
-发布的前缀喂给既有的 `markdownToFrame` —— 稳定前缀、块流、16ms 节拍、未闭合结构补全
-一个字都没改。
+发布的前缀喂给既有的 `markdownToFrame`。增量解析只改了一格:末尾变了而稳定切点之前没变时,
+仍只重解析切点之后那一截(临时收尾会让末尾不再是纯追加)。
 
 ## 3. 为什么缓冲在渲染层,不在 `produce`
 
@@ -47,35 +53,32 @@ token 唯一产地)。
 非流式消息(历史、查看器、工具产出)走同一只 View 的另一支,行为与从前逐字相同;
 `usePacedText` 在 `enabled=false` 时连缓冲器对象都不建。
 
-## 4. 算法(与逆向记录逐字同源)
+## 4. 算法(12-14 重写)
 
-每 50ms 一次(`PACE_TICK_MS`,机制常量不是设计 token):
+每 32ms 一次(`PACE_TICK_MS`,机制常量不是设计 token):
 
 ```
-arrived = source.length - lastTarget
-rate = lastArrival == null ? arrived
-     : max(1, 0.1 * arrived / max(now - lastArrival, floor) + 0.9 * rate)
-dt = now - lastDrain
-backlog = source.length - shown
-每一个 (dt + carry) / 0.05:
-  积压快见底(backlog < rate * 1.5):rate = (backlog + rate * 1.5) / 2   // 减速
-  积压多(backlog > rate / 1.2):     rate = (backlog + rate / 1.2) / 2   // 加速
-step = dt * rate + carry
-shown = min(shown + floor(step), source.length)
-carry = step - floor(step)
+积压 = 已到达 - 已放出
+还在写:目标速率 = max(24 字/秒, 积压 / 落后时间);速率 += (目标 - 速率) * min(1, dt * 4 / 落后时间)
+写完了:速率 = max(当前速率, 积压 / 0.26 秒),一直放到完
+放出位置 += 速率 * dt,再退到最近的词尾
 ```
 
-`floor` 默认 10 秒(上游实验开关命中时是 0.01);本仓不做那个实验分支。
-
-三处本仓自己的补充:
-
-- **第一个前缀不重放**:组件挂载时已有的文本当作已显示完(切进一条正在流的消息
-  不该把屏幕上的字倒回去)。
+- **落后时间跟着模型的节拍**(12-15):1.5 × 平均到达间隔,夹在 0.08–0.4 秒;第一次间隔出来之前用 0.4,
+  超过 1 秒的停顿不算进平均。
+- **按词露出**:只停在词尾;超过 24 个字符的长串(网址)可以从中间露。最后一个词可能还没写完,
+  等 150ms 没有新字、或这一段写完了才露。
+- **开头也匀速**:当着人的面开始的回答从零放。挂载时已经在屏上的文本当作放完了(切进一条正在流的
+  会话不该把字倒回去);从「Waiting」那一行交接过来的消息由 `TurnReply` 的 `arriving` 说明是例外。
+- **写完不倒出**:`live` 变假之后缓冲器继续放,放完再等一个淡入时长才换成静态形。
+- **半个标记**:行首的列表号、井号、反引号与末尾的 `**` 先扣住;`**请求` 这种露到一半的临时补成
+  `**请求**`,一出现就是粗体。围栏代码里不补。写完那一刻照原文给。
 - **换了一份文本**(不以旧文本开头 = 重试换了内容)整份立即显示,不排队。
-- **前缀不切代理对**:UTF-16 下标切在 emoji 中间会闪一帧「�」,`safeSlice` 往回
-  让一格。
+- **前缀不切代理对**:`safeSlice` 往回让一格。
 
 发布走 `requestAnimationFrame`,且只在快照真的变了时通知订阅者。
+
+工具头行的命令摘要用同一只缓冲器(`markdown: false`),参数还在写的时候不露工具名与半截 JSON。
 
 ## 5. 分词与稳定 key
 
@@ -99,8 +102,11 @@ carry = step - floor(step)
 
 | token | 标准 | calm | none |
 | --- | --- | --- | --- |
-| `--dur-streaming-text` | 700ms | 350ms | 0ms |
-| `--ease-streaming-text` | `cubic-bezier(0.37, 0.55, 0.86, 0.88)` | 同 | 同 |
+| `--dur-streaming-text` | 500ms | 250ms | 0ms |
+| `--ease-streaming-text` | `cubic-bezier(0, 0, 0.2, 1)` | 同 | 同 |
+
+淡入只变文字颜色(透明到本色),列表的圆点与序号一起淡入。不用模糊也不用 `opacity`:快流时同时有几百个词在淡入,
+模糊那一版在 1500 字/秒下有 20 多帧超过 50ms,改颜色后降到 0。
 
 关键帧唯一产地 `styles/motion.css` 的 `--kf-word-in`。`currentMotionTier() === 'none'`
 时缓冲器不起(`usePacedText` 的 `enabled=false`),词也不包 span;系统
@@ -119,11 +125,47 @@ carry = step - floor(step)
 - `content/segments/__tests__/rich-text-pacing.test.tsx`:到齐的文字先上前缀、
   排空等于全文、落定同一个 `<p>`、词 span 全撤。
 - `content/assemble/__tests__/assemble.test.ts`:流式段只带原文、落定换块。
+- `content/markdown/__tests__/changed-tail.test.ts`:临时收尾过的文本逐字喂,每一步与从头解析相同。
+- `ui/__tests__/Buddy.test.tsx`:两种神态、减弱动效。
+- 真桌面(12-14,屏外窗,假服务商每批 8–47 字、间隔 0.15–0.6 秒,含一次命令):第一跳 2 字,
+  收尾最后几跳 1–3 字,零帧露出 Markdown 记号,全程行高零回缩。
+- 等待行、排在最前面的工具头行与正文第一行占同样的高、同一条中线(`ToolCard.module.css` 的
+  `:first-child` 三条),三者互换时小人与文字都不动;之前等待行高 28、正文第一行 18.5,贴底时整屏会动 9.5px。
 
 ## 8. 留账
+
+- 每次启动第一次出现代码块时有两个长帧(约 290ms、120–170ms),是高亮器首次加载全部语言;同一次启动的
+  第二轮为零。与出字无关,没有在这一批里改。
+- `gate-stream-geometry.mjs` 与 `gate-send-flow.mjs` 靠消息流里的「停止」钮判断一轮开始,而消息流早已
+  不挂 `TailSlot`,两道门因此等不到开头。判据应换成发送键的 `data-mode="stop"`。
+- 工具失败、等授权没有单独的小人神态,沿用文字。几万字的长回复与读屏没有实测。
 
 - 每帧对整段文字重新分词(与上游同形)。一段几万字的正文在 50ms 节拍上会重复付
   `Intl.Segmenter` 的钱;真机读数若顶到长帧,再做「前缀分词 + 只切新增后缀」,
   本次不做。
 - 非流式路径的淡入时长(上游的非流式 0.15s)没有实现:落定后整段文字早已在屏上,
   本仓没有「落定时重播一遍」的语义。
+
+## 9. 跟随缓冲(12-15)
+
+出字期间贴着底时,内容长高不再当场跳到底,由 `content/viewport/glide.ts` 的 `Glide` 每帧滑一小段。
+滚动的落后不靠底部留白来藏,靠 500ms 的淡入:新字刚出现时几乎看不见,看得清时已经被滚上去了。
+
+| 参数 | 值 | 住处 |
+| --- | --- | --- |
+| 缓冲时间 | 120ms,临界阻尼弹簧 | `FOLLOW_BUFFER_MS` |
+| 最多落后 | 约 6 行,快到时缩短缓冲时间追上 | `FOLLOW_ROOM_LINES` |
+| 新字淡入 | 500ms | `--dur-streaming-text` |
+| 上边渐隐 | 2 行,只在出字且跟随时 | `--follow-edge-lines` |
+| 回到最新 | 320ms(calm 160,none 0) | `FOLLOW_RETURN_MS_BY_TIER` |
+
+- 一次要移动超过一屏、或者窗口尺寸变了,直接到底,不滑。
+- 写完后一秒内还在放的字继续走缓冲(`TAIL_DRAIN_MS`)。
+- 掉帧之后照平时的节拍走,不一次补两帧的路。
+- 滚动位置被往上拨就当帧停止;内容变矮被浏览器夹住不算。
+- 正要撤掉的发送座位高度不算进目标(`vanishingPx`);跟随期间关掉浏览器的滚动锚定
+  (`overflow-anchor: none`),它会在座位缩小前先往下推一下再弹回。
+- none 档没有缓冲、淡入与渐隐,照旧直接到底。
+- 试过底部留 6 行空白加 120ms 淡入,空白叠在原有间距上有 8 行多,用户否决。
+- 真桌面(60Hz,屏外窗,假服务商):相邻两帧移动量之差的均值,1500 字/秒约 5 像素(none 档直接跳 64),
+  300 字/秒 0.8,50 字/秒 0.3;往回弹 0 次,零帧超过 50ms(热身那一轮除外)。

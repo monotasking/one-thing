@@ -94,9 +94,7 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
     else counts.push({ ...label, count: 1, summaryOne: summary.one, summaryMany: summary.many, ...(summary.vars ? { summaryVars: summary.vars } : {}) })
   }
   const action = liveStep?.row.workingLabel
-  const detail = liveStep
-    ? titleTipText(liveStep.row.title) ?? liveStep.row.summary ?? liveStep.row.name
-    : undefined
+  const detail = liveStep ? headDetail(liveStep) : undefined
 
   return {
     steps,
@@ -120,6 +118,15 @@ export function presentToolCard(calls: readonly ProjectedToolCall[]): ToolCardMo
         }
       : {}),
   }
+}
+
+function headDetail(step: ToolStepModel): string | undefined {
+  if (step.row.status !== 'input-streaming') {
+    return titleTipText(step.row.title) ?? step.row.summary ?? step.row.name
+  }
+  const presenter = resolveToolPresenter(step.call)
+  const written = { ...presenter.row(step.call), ...presenter.partial?.(step.call) }
+  return titleTipText(written.title) ?? written.summary
 }
 
 const FAILED_STATUSES = new Set(['failed', 'cancelled'])

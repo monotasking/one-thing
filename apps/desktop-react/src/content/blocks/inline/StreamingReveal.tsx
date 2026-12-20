@@ -25,6 +25,9 @@ export const StreamingWords = memo(function StreamingWords({ text }: { text: str
   )
 })
 
-function dropAnimation(event: AnimationEvent<HTMLSpanElement>) {
+export const revealWordClass = s.word!
+
+export function dropAnimation(event: AnimationEvent<HTMLElement>) {
+  if (event.target !== event.currentTarget) return
   event.currentTarget.classList.remove(s.word)
 }

@@ -302,7 +302,7 @@ const PACK_SCRIPT = [
  *
  *  · **117 列**(截图一):列越多,分隔行流得越久 —— 13 列的分隔行 106 字符已经让
  *    表头裸挂 556ms,117 列的分隔行 700 字符往上。这条素材把「裸文本数秒」推到极端,
- *    同时量三件事:承诺(R)、竖向抖动(P)、削列(Q)。
+ *    同时量三件事:承诺(R)、竖向抖动(P)、列数(Q)。
  *  · **分隔行写错**(截图二):表头三格、分隔行两格 —— GFM 判它**不是表**,
  *    照既有拍板「模型写错照实画」它收尾必须是段落。承诺期它当过表(S 条量翻面次数,
  *    钉「一次性,不来回」)。
@@ -787,7 +787,7 @@ function installSampler(page, tokens, geometry = false, countExisting = false) {
   }, { marks: tokens, geometry, countExisting })
 }
 
-/** 屏幕上那条消息里每张表各画了几列(Q 条的读数:削列到底削没削)。 */
+/** 屏幕上那条消息里每张表各画了几列(Q 条的读数:列数应当一列不少)。 */
 function readTableCols(page) {
   return page.evaluate(() => {
     const rows = document.querySelectorAll('[data-message-id][data-role="assistant"]')
@@ -795,8 +795,6 @@ function readTableCols(page) {
     if (!art) return []
     return Array.from(art.querySelectorAll('table')).map(table => ({
       th: table.querySelectorAll('thead th').length,
-      // 削掉的那一格自报家门(产品侧挂 data-col-overflow),没有就是没削。
-      more: table.querySelector('[data-col-overflow]')?.getAttribute('data-col-overflow') ?? null,
     }))
   })
 }
@@ -1809,7 +1807,7 @@ async function runCell({ record, page, kind, piece, index }) {
       console.log(`      t=${j.t}ms ${j.d} ${j.why === 'h' ? '高' : '顶'} ${j.from}→${j.to}px 「${j.h}」`)
     }
 
-    /* ── Q:削列读数(收尾那一帧屏幕上真的画了几列)─────────────────────── */
+    /* ── Q:列数读数(收尾那一帧屏幕上真的画了几列)─────────────────────── */
     console.log(`  【Q】收尾表列数:${JSON.stringify(await readTableCols(page))}`)
 
     const nakedMs = wide.order[0]?.d === 'table'

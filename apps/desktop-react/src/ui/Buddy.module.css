@@ -1,0 +1,14 @@
+.buddy {
+  flex: none;
+  width: var(--buddy-size);
+  height: var(--buddy-size);
+  overflow: visible;
+  fill: currentColor;
+}
+
+.buddy > path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-linejoin: round;
+}

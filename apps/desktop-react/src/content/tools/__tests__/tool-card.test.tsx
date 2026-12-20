@@ -8,6 +8,7 @@ import type { BlockCtx } from '../../blocks/registry'
 import type { ProjectedToolCall } from '../../model/segments'
 import { presentToolCard } from '../../assemble/present'
 import { ToolCard, ToolStatusHead } from '../ToolCard'
+import { CARD_FLIP_MS } from '../../../components/motion'
 import { cardHeights } from '../card-heights'
 
 
@@ -270,6 +271,10 @@ describe('头行换字是滚过去的,跑不满门槛的步不上头行', () => 
     vi.setSystemTime(T0 + 10_000)
     const streaming = call('c1', 'bash', { status: 'input-streaming', timestamp: T0, arguments: { command: 'make' } })
     const view = render(runningCard([streaming]))
+    expect(titleOf(view.container)).toBe('正在运行命令')
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
     expect(titleOf(view.container)).toBe('正在运行命令 · make')
     const executing = call('c1', 'bash', { status: 'executing', timestamp: T0, startTime: T0 + 10_000, arguments: { command: 'make' } })
     view.rerender(runningCard([executing]))
@@ -281,10 +286,22 @@ describe('头行换字是滚过去的,跑不满门槛的步不上头行', () => 
     vi.setSystemTime(T0 + 10_000)
     const streaming = (args: string) =>
       call('c1', 'bash', { status: 'input-streaming', timestamp: T0, streamingArgs: args })
+    const settle = () =>
+      act(() => {
+        vi.advanceTimersByTime(2_000)
+      })
     const view = render(runningCard([streaming('{"command":"npx vitest run src/pages')]))
-    expect(titleOf(view.container)).toBe('正在运行命令 · npx vitest run src/pages')
     const first = rollOf(view.container)
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    const early = titleOf(view.container)!
+    expect('正在运行命令 · npx vitest run src/pages'.startsWith(early)).toBe(true)
+    expect(early).not.toBe('正在运行命令 · npx vitest run src/pages')
+    settle()
+    expect(titleOf(view.container)).toBe('正在运行命令 · npx vitest run src/pages')
     view.rerender(runningCard([streaming('{"command":"npx vitest run src/pages/Login.test.tsx --coverage')]))
+    settle()
     expect(titleOf(view.container)).toBe('正在运行命令 · npx vitest run src/pages/Login.test.tsx --coverage')
     expect(rollOf(view.container)).toBe(first)
     const executing = call('c1', 'bash', {
@@ -299,6 +316,40 @@ describe('头行换字是滚过去的,跑不满门槛的步不上头行', () => 
     view.rerender(runningCard([finished, next]))
     expect(titleOf(view.container)).toBe('正在运行命令 · npm run lint')
     expect(rollOf(view.container)).not.toBe(first)
+  })
+
+  it('参数还没写出能念的内容时只说在做什么,不露工具名与半截 JSON', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0 + 10_000)
+    const streaming = (args: string) =>
+      call('c1', 'bash', { status: 'input-streaming', timestamp: T0, arguments: {}, streamingArgs: args })
+    const view = render(runningCard([streaming('')]))
+    for (const args of ['', '{"comm', '{"command', '{"command":']) {
+      view.rerender(runningCard([streaming(args)]))
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(titleOf(view.container)).toBe('正在运行命令')
+    }
+  })
+
+  it('小人只在跑着的头行上:有工具在跑时低头干活,等和想时左右看,收场后离开', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0 + 10_000)
+    const moodOf = (container: HTMLElement) => container.querySelector('[data-buddy]')?.getAttribute('data-buddy')
+    const busy = call('c1', 'bash', { status: 'executing', startTime: T0 + 9_000, arguments: { command: 'make' } })
+    const done = call('c1', 'bash', { startTime: T0 + 9_000, durationMs: 1_000, arguments: { command: 'make' } })
+    const view = render(runningCard([busy]))
+    expect(moodOf(view.container)).toBe('work')
+    view.rerender(runningCard([done], { thinking: true }))
+    expect(moodOf(view.container)).toBe('look')
+    view.rerender(runningCard([done], { running: false }))
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
+    expect(moodOf(view.container)).toBeUndefined()
+    const history = render(runningCard([done], { running: false }))
+    expect(moodOf(history.container)).toBeUndefined()
   })
 
   it('状态行第一次出现不滚(发送占位换成真消息时不会滚两遍),换字才滚', () => {
@@ -398,6 +449,23 @@ describe('V2:状态长在图标上,不长成一个词', () => {
 })
 
 describe('C1 抽屉:行下原位下拉', () => {
+  it('多行命令没有输出也能展开,完整命令按原样放在抽屉最上面,行本身只占一行', async () => {
+    const command = "cat > a.ts <<'EOF'\nexport const a = 1\nEOF"
+    const { container } = await draw([call('c1', 'bash', { arguments: { command } })])
+    const row = rowOf(container, 'c1')
+    expect(row.getAttribute('aria-disabled')).toBeNull()
+    await open(row)
+    const full = container.querySelector('[data-tool-full-command]')
+    expect(full?.textContent).toBe(`$ ${command}`)
+    expect(row.contains(full)).toBe(false)
+  })
+
+  it('单行短命令展开后不重复写一遍命令', async () => {
+    const { container } = await draw([call('c1', 'bash', { result: 'ok' })])
+    await open(rowOf(container, 'c1'))
+    expect(container.querySelector('[data-tool-full-command]')).toBeNull()
+  })
+
   const single = (patch: Record<string, unknown> = {}) =>
     draw([call('c1', 'read', { arguments: { path: '/repo/a.ts' }, ...patch })])
 
@@ -455,6 +523,10 @@ describe('C1 抽屉:行下原位下拉', () => {
     await open(row)
     expect(screen.getByText('结果')).toBeTruthy()
     await open(row)
+    expect(row.nextElementSibling?.hasAttribute('data-open')).toBe(false)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, CARD_FLIP_MS + 80))
+    })
     expect(screen.queryByText('结果')).toBeNull()
   })
 

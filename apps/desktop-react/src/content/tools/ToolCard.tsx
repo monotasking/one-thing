@@ -1,9 +1,10 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CARD_FLIP_MS, currentMotionTier } from '../../components/motion'
 import { useLiveClock } from '../../components/useLiveClock'
 import { resolveIcon } from '../../components/icons'
 import { formatDuration } from '../../format/quantity'
 import { plural, useT, type MessageKey, type TFn } from '../../i18n'
+import { Buddy } from '../../ui/Buddy'
 import { ButtonBase } from '../../ui/ButtonBase'
 import { useFlipHeight } from '../../ui/flip-height'
 import { Tooltip } from '../../ui/Tooltip'
@@ -41,6 +42,7 @@ import { EXPANDABLE_STATUSES, toolStatusLabel, toolTone, type ToolTone } from '.
 import s from './ToolCard.module.css'
 import { renderTitleTip } from '../title-tip'
 import { useHomeDir } from '../../data/home-dir'
+import { usePacedText } from '../text/use-paced-text'
 
 export const ToolCard = memo(function ToolCard({
   card,
@@ -280,10 +282,11 @@ export function ToolCardHeadRow({
   const held = useRef<HeadLine | undefined>(undefined)
   const liveStep = steps.find(isLiveStep)
   const shown = liveStep !== undefined && (held.current === undefined || isBusyRevealed(liveStep, now))
-  const line = running
+  const raw = running
     ? runningLine(t, head, shown ? liveStep : undefined, thinking, awaiting, held.current)
     : settledLine(t, head)
-  held.current = running ? line : undefined
+  held.current = running ? raw : undefined
+  const line = usePacedLine(raw, liveStep?.row.status === 'input-streaming')
   const cancelled = running ? 0 : steps.filter((step) => step.row.status === 'cancelled').length
   const failed = running ? 0 : Math.max(0, head.failed - cancelled)
   const duration = !running && head.durationMs !== undefined ? formatDuration(head.durationMs) : undefined
@@ -297,6 +300,7 @@ export function ToolCardHeadRow({
       aria-expanded={open}
       onClick={onToggle}
     >
+      <HeadBuddy running={running} working={raw.step === true} />
       <HeadRoll id={line.id} text={line.text} shimmer={shimmer} enter={running} />
       {failed > 0 && <span className={s.headFailed}>{t('chat.toolGroup.failed', { n: failed })}</span>}
       {cancelled > 0 && <span className={s.headMeta}>{t('chat.toolGroup.cancelled', { n: cancelled })}</span>}
@@ -309,6 +313,44 @@ export function ToolCardHeadRow({
 interface HeadLine {
   id: string
   text: string
+  detail?: string
+  step?: boolean
+}
+
+function usePacedLine(line: HeadLine, typing: boolean): HeadLine {
+  const typed = useRef<string | undefined>(undefined)
+  if (typing && line.step) typed.current = line.id
+  const pacing = typed.current === line.id && currentMotionTier() !== 'none'
+  const detail = line.detail ?? ''
+  const paced = usePacedText(detail, {
+    enabled: pacing,
+    closed: !typing,
+    fromStart: true,
+    markdown: false,
+    id: line.id,
+  })
+  return pacing ? { ...line, text: joinLine(line.text, paced.text) } : { ...line, text: joinLine(line.text, detail) }
+}
+
+function joinLine(action: string, detail: string): string {
+  if (action === '' || detail === '') return action || detail
+  return `${action} · ${detail}`
+}
+
+function HeadBuddy({ running, working }: { running: boolean; working: boolean }) {
+  const [present, setPresent] = useState(running)
+  if (running && !present) setPresent(true)
+  useEffect(() => {
+    if (running || !present) return
+    const timer = setTimeout(() => setPresent(false), currentMotionTier() === 'none' ? 0 : CARD_FLIP_MS)
+    return () => clearTimeout(timer)
+  }, [running, present])
+  if (!running && !present) return null
+  return (
+    <span className={s.headBuddy} data-leaving={running ? undefined : ''}>
+      <Buddy mood={working ? 'work' : 'look'} still={!running} />
+    </span>
+  )
 }
 
 function settledLine(t: TFn, head: ToolCardHead): HeadLine {
@@ -328,18 +370,14 @@ function runningLine(
 ): HeadLine {
   if (awaiting) return { id: 'awaiting', text: t('chat.process.awaiting') }
   if (head.live && shownStep !== undefined) {
-    const text = stepLine(t, head)
-    if (text !== undefined) return { id: `step:${shownStep.call.id}`, text }
+    const text = head.action === undefined ? '' : t(head.action.key, head.action.vars)
+    if (text !== '' || head.detail) {
+      return { id: `step:${shownStep.call.id}`, text, step: true, ...(head.detail ? { detail: head.detail } : {}) }
+    }
   }
   if (head.live && held !== undefined) return held
   const key = thinking ? 'chat.tool.thinking' : 'chat.tool.waiting'
   return { id: key, text: t(key) }
-}
-
-function stepLine(t: TFn, head: ToolCardHead): string | undefined {
-  if (head.action === undefined) return head.detail
-  const action = t(head.action.key, head.action.vars)
-  return head.detail ? `${action} · ${head.detail}` : action
 }
 
 function HeadRoll({ id, text, shimmer, enter }: { id: string; text: string; shimmer: boolean; enter: boolean }) {
@@ -376,6 +414,7 @@ export function ToolStatusHead({ thinking }: { thinking: boolean }) {
   const line = t(thinking ? 'chat.tool.thinking' : 'chat.tool.waiting')
   return (
     <div className={`${s.workingHead} ${s.statusHead}`} data-slot="tool" data-tool-status-head="true">
+      <HeadBuddy running working={false} />
       <HeadRoll id={line} text={line} shimmer enter={false} />
     </div>
   )
@@ -416,7 +455,7 @@ function AggregateRow({
   )
 }
 
-const ToolStepRow = memo(function ToolStepRow({
+export const ToolStepRow = memo(function ToolStepRow({
   step,
   ctx,
   hidden,
@@ -445,7 +484,12 @@ const ToolStepRow = memo(function ToolStepRow({
 
   const progress = stepProgress(step)
   const silent = useMemo(() => isSilentOutput(call), [call])
-  const expandable = EXPANDABLE_STATUSES.has(row.status) && !(silent && !progress?.outputTail)
+  const stepRef = useRef<HTMLDivElement | null>(null)
+  const multiline = row.command?.includes('\n') ?? false
+  const clipped = useCommandClipped(stepRef, row.command !== undefined && !multiline && !hidden)
+  const fullCommand = row.command !== undefined && (multiline || clipped) ? row.command : undefined
+  const hasResult = !(silent && !progress?.outputTail)
+  const expandable = EXPANDABLE_STATUSES.has(row.status) && (hasResult || fullCommand !== undefined)
   const toggle = useCallback(() => onToggleDrawer(drawerKey(step)), [onToggleDrawer, step])
 
   const enteredLive = useRef<boolean | null>(null)
@@ -467,8 +511,7 @@ const ToolStepRow = memo(function ToolStepRow({
   )
 
   return (
-    <>
-      
+    <div ref={stepRef} className={s.step} hidden={hidden} data-step-open={drawerOpen || undefined}>
       <ButtonBase
         className={s.row}
         data-call-id={row.callId}
@@ -483,18 +526,64 @@ const ToolStepRow = memo(function ToolStepRow({
         onClick={expandable ? toggle : undefined}
       >
         {face}
-        <CaretIcon className={s.rowCaret} data-disabled={expandable ? undefined : ''} strokeWidth={2} aria-hidden="true" />
       </ButtonBase>
-      {drawerOpen && !hidden && (
-        <div className={s.stepDrawer} data-command={row.command !== undefined || undefined}>
-          <ToolDrawer call={call} ctx={ctx} live={live} progress={progress} />
-        </div>
+      {!hidden && (
+        <StepFold open={drawerOpen}>
+          <div className={s.stepDrawer} data-command={row.command !== undefined || undefined}>
+            {fullCommand !== undefined && (
+              <pre className={s.fullCommand} data-tool-full-command="true">
+                <span className={s.prompt} aria-hidden="true">$ </span>
+                {fullCommand}
+              </pre>
+            )}
+            {hasResult && <ToolDrawer call={call} ctx={ctx} live={live} progress={progress} />}
+          </div>
+        </StepFold>
       )}
       
       {!hidden && <ToolStepFoot row={row} />}
-    </>
+    </div>
   )
 })
+
+function useCommandClipped(ref: RefObject<HTMLElement | null>, enabled: boolean): boolean {
+  const [clipped, setClipped] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>('[data-tool-command] > span')
+    if (!enabled || !el || typeof ResizeObserver === 'undefined') {
+      setClipped(false)
+      return
+    }
+    const observer = new ResizeObserver(() => setClipped(el.scrollWidth > el.clientWidth))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref, enabled])
+  return clipped
+}
+
+function StepFold({ open, children }: { open: boolean; children: ReactNode }) {
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  const instant = currentMotionTier() === 'none'
+  if (!open && mounted && instant) setMounted(false)
+  useEffect(() => {
+    if (open || !mounted) return
+    const timer = window.setTimeout(() => setMounted(false), CARD_FLIP_MS + 50)
+    return () => window.clearTimeout(timer)
+  }, [open, mounted])
+  if (!mounted) return null
+  return (
+    <div
+      className={s.stepFold}
+      data-open={open || undefined}
+      onTransitionEnd={(event) => {
+        if (!open && event.target === event.currentTarget) setMounted(false)
+      }}
+    >
+      <div className={s.stepFoldInner}>{children}</div>
+    </div>
+  )
+}
 
 function isSilentOutput(call: ToolStepModel['call']): boolean {
   if (resolveToolPresenter(call).drawer?.(call) !== 'output') return false

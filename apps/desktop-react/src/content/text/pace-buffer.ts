@@ -1,8 +1,19 @@
+import { holdOpenMarker } from './open-marker'
+import { tokenizeWords } from './word-tokens'
 
-export const PACE_TICK_MS = 50
-const PACE_TICK_S = PACE_TICK_MS / 1000
+export const PACE_TICK_MS = 32
 
-export const PACE_FLOOR_S = 10
+const MAX_LAG_S = 0.4
+const MIN_LAG_S = 0.08
+const LAG_PER_GAP = 1.5
+const GAP_WEIGHT = 0.2
+const PAUSE_S = 1
+const DRAIN_S = 0.26
+const FLOOR_CPS = 24
+const DAMPING = 4
+const QUIET_S = 0.15
+const LONG_WORD = 24
+const LOOKAHEAD = 64
 
 export interface PaceClock {
   now(): number
@@ -40,45 +51,81 @@ export function safeSlice(text: string, length: number): string {
   return text.slice(0, high && low ? length - 1 : length)
 }
 
+export function wordCut(text: string, from: number, want: number, lastWordReady: boolean): number {
+  if (want >= text.length && lastWordReady) return text.length
+  if (want <= from) return from
+  const base = text.lastIndexOf('\n', Math.max(0, from - 1)) + 1
+  const limit = Math.min(text.length, want + LOOKAHEAD)
+  const words = tokenizeWords(text.slice(base, limit))
+  let cut = from
+  for (let index = 0; index < words.length; index += 1) {
+    const start = base + words[index]!.start
+    const end = start + words[index]!.text.length
+    const growing = end === text.length && !lastWordReady
+    if (end <= want && !growing) {
+      cut = Math.max(cut, end)
+      continue
+    }
+    if (words[index]!.text.length > LONG_WORD) cut = Math.max(cut, Math.min(want, end))
+    break
+  }
+  return cut
+}
+
+export interface PaceBufferOptions {
+  clock?: PaceClock
+  fromStart?: boolean
+  markdown?: boolean
+}
+
 export class PaceBuffer {
   private readonly clock: PaceClock
-  private readonly floorS: number
+  private readonly markdown: boolean
   private readonly listeners = new Set<() => void>()
 
   private source = ''
   private shown = 0
-  private rate = 1
-  private lastTarget = 0
-  private lastArrival: number | null = null
-  private lastDrain: number | null = null
-  private carry = 0
-  private primed = false
+  private position = 0
+  private rate = FLOOR_CPS
+  private drainRate = 0
+  private closed = false
+  private primed: boolean
   private enabled = true
   private disposed = false
+  private lastArrival = 0
+  private lag = MAX_LAG_S
+  private gap: number | null = null
+  private lastTick: number | null = null
   private timer: number | null = null
   private frame: number | null = null
 
   private cache = ''
-  private cacheShown = -1
+  private cacheKey = ''
+  private published = ''
 
-  constructor(options: { clock?: PaceClock; floorSeconds?: number } = {}) {
+  constructor(options: PaceBufferOptions = {}) {
     this.clock = options.clock ?? defaultClock()
-    this.floorS = options.floorSeconds ?? PACE_FLOOR_S
+    this.primed = options.fromStart === true
+    this.markdown = options.markdown !== false
   }
 
-  arrive(text: string): void {
+  arrive(text: string, closed = false): void {
     this.disposed = false
-    if (!this.primed) {
+    const closing = closed !== this.closed
+    this.closed = closed
+    if (!this.primed || !this.enabled || !text.startsWith(this.source)) {
       this.primed = true
-      this.setSource(text, true)
+      this.showAll(text)
       return
     }
-    if (text === this.source) return
-    if (!text.startsWith(this.source) || !this.enabled) {
-      this.setSource(text, true)
+    if (text !== this.source) {
+      this.source = text
+      this.cacheKey = ''
+      this.drainRate = 0
+      this.noteArrival(this.clock.now())
+    } else if (!closing) {
       return
     }
-    this.source = text
     this.ensureTick()
   }
 
@@ -90,26 +137,24 @@ export class PaceBuffer {
       return
     }
     this.enabled = enabled
-    if (!enabled) {
-      this.shown = this.source.length
-      this.lastTarget = this.source.length
-      this.stopTimer()
-      this.lastDrain = null
-      this.carry = 0
-      return
-    }
-    this.ensureTick()
+    if (enabled) this.ensureTick()
+    else this.showAll(this.source)
   }
 
-  getSnapshot(): string {
-    if (this.cacheShown !== this.shown) {
-      this.cache = safeSlice(this.source, this.shown)
-      this.cacheShown = this.shown
+  getSnapshot = (): string => {
+    const key = `${this.shown}|${this.closed}`
+    if (this.cacheKey !== key) {
+      const visible = safeSlice(this.source, this.shown)
+      const finished = this.closed && this.shown >= this.source.length
+      this.cache = this.markdown && !finished ? holdOpenMarker(visible) : visible
+      this.cacheKey = key
     }
     return this.cache
   }
 
-  subscribe(listener: () => void): () => void {
+  caughtUp = (): boolean => this.shown >= this.source.length
+
+  subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
@@ -126,26 +171,33 @@ export class PaceBuffer {
     this.listeners.clear()
   }
 
-  private setSource(text: string, showAll: boolean): void {
-    this.source = text
-    this.cacheShown = -1
-    if (showAll || this.shown > text.length) this.shown = text.length
-    this.lastTarget = text.length
-    if (!this.enabled || showAll) {
-      this.shown = text.length
-      this.rate = 1
-      this.lastArrival = null
-      this.lastDrain = null
-      this.carry = 0
-      this.stopTimer()
-      this.schedulePublish()
-      return
+  private noteArrival(now: number): void {
+    const gap = now - this.lastArrival
+    if (this.lastArrival > 0 && gap < PAUSE_S) {
+      this.gap = this.gap === null ? gap : this.gap + (gap - this.gap) * GAP_WEIGHT
+      this.lag = Math.min(MAX_LAG_S, Math.max(MIN_LAG_S, this.gap * LAG_PER_GAP))
     }
-    this.ensureTick()
+    this.lastArrival = now
+  }
+
+  private showAll(text: string): void {
+    this.source = text
+    this.cacheKey = ''
+    this.shown = text.length
+    this.position = text.length
+    this.rate = FLOOR_CPS
+    this.drainRate = 0
+    this.lastTick = null
+    this.stopTimer()
+    this.schedulePublish()
   }
 
   private ensureTick(): void {
     if (this.disposed || !this.enabled || this.timer != null) return
+    if (this.shown >= this.source.length) {
+      this.schedulePublish()
+      return
+    }
     this.tick()
   }
 
@@ -154,40 +206,31 @@ export class PaceBuffer {
     if (this.disposed || !this.enabled) return
 
     const now = this.clock.now()
-    const arrived = this.source.length - this.lastTarget
-    this.lastTarget = this.source.length
-    if (arrived > 0) {
-      this.rate =
-        this.lastArrival == null
-          ? arrived
-          : Math.max(
-              1,
-              (0.1 * arrived) / Math.max(now - this.lastArrival, this.floorS) + 0.9 * this.rate,
-            )
-      this.lastArrival = now
-    }
+    const dt = this.lastTick == null ? 0 : now - this.lastTick
+    this.lastTick = now
 
-    const dt = this.lastDrain == null ? 0 : now - this.lastDrain
-    this.lastDrain = now
-    const backlog = this.source.length - this.shown
-    for (let i = 0; i < (dt + this.carry) / PACE_TICK_S; i += 1) {
-      if (backlog !== 0 && backlog < this.rate * 1.5) this.rate = (backlog + this.rate * 1.5) / 2
-      if (backlog > this.rate / 1.2) this.rate = (backlog + this.rate / 1.2) / 2
+    const length = this.source.length
+    const backlog = Math.max(0, length - this.position)
+    if (this.closed) {
+      this.drainRate ||= Math.max(this.rate, backlog / DRAIN_S)
+      this.rate = this.drainRate
+    } else {
+      const target = Math.max(FLOOR_CPS, backlog / this.lag)
+      this.rate += (target - this.rate) * Math.min(1, (dt * DAMPING) / this.lag)
     }
-    this.rate = Math.max(1, this.rate)
+    this.position = Math.min(length, this.position + this.rate * dt)
 
-    const step = dt * this.rate + this.carry
-    const whole = Math.floor(step)
-    this.carry = step - whole
-    if (whole >= 1) this.shown = Math.min(this.shown + whole, this.source.length)
-
-    if (this.shown >= this.source.length) {
-      this.lastDrain = null
-      this.carry = 0
-    }
+    const lastWordReady = this.closed || now - this.lastArrival >= QUIET_S
+    this.shown = wordCut(this.source, this.shown, Math.floor(this.position), lastWordReady)
 
     this.schedulePublish()
-    if (this.shown < this.source.length) this.timer = this.clock.setTimer(this.tick, PACE_TICK_MS)
+    if (this.shown < length) {
+      this.timer = this.clock.setTimer(this.tick, PACE_TICK_MS)
+      return
+    }
+    this.lastTick = null
+    this.rate = FLOOR_CPS
+    this.drainRate = 0
   }
 
   private schedulePublish(): void {
@@ -195,9 +238,9 @@ export class PaceBuffer {
     this.frame = this.clock.requestFrame(() => {
       this.frame = null
       if (this.disposed) return
-      const before = this.cache
-      const next = this.getSnapshot()
-      if (next === before) return
+      const state = `${this.caughtUp()}|${this.source.length}|${this.getSnapshot()}`
+      if (state === this.published) return
+      this.published = state
       for (const listener of [...this.listeners]) listener()
     })
   }

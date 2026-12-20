@@ -40,10 +40,9 @@ export class MarkdownStream {
 
     if (prev && prev.text === text) return { parsed: prev.parsed, cut: prev.cut }
 
-    const appended =
-      prev !== undefined
-      && text.startsWith(prev.text)
-      && this.now() - prev.at <= STALE_PARSE_MS
+    const fresh = prev !== undefined && this.now() - prev.at <= STALE_PARSE_MS
+    const appended = fresh && text.startsWith(prev.text)
+    const keepsHead = fresh && text.startsWith(prev.text.slice(0, prev.cut + 1))
 
     if (appended && this.now() - prev.at < PARSE_INTERVAL_MS) {
       const spliced = spliceTail(prev.parsed, prev.text, text)
@@ -51,7 +50,7 @@ export class MarkdownStream {
     }
 
     const parsed = perfSpan('markdown.reparse', () => {
-      const base = appended ? this.reparseTail(prev, text) : parseMarkdown(text)
+      const base = keepsHead ? this.reparseTail(prev, text) : parseMarkdown(text)
       return live ? applyCommit(base, text) : base
     })
     const cut = stableCut(text)

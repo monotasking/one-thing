@@ -21,6 +21,7 @@ const liveModel = (text: string): SegmentModel => ({
 const settledModel = (text: string): SegmentModel => ({
   kind: 'rich-text',
   ...markdownToFrame('settle#0', text, false),
+  text,
 })
 
 const TEXT = '流式输出的文字会一个字一个字地出现。'
@@ -101,6 +102,22 @@ describe('缓冲接到渲染层', () => {
     rerender(<SegmentView segment={settledModel(TEXT)} segmentKey={KEY} ctx={ctx} />)
     expect(container.textContent).toBe(TEXT)
     expect(container.querySelector('p')).toBe(paragraph)
+    advance(600)
+    expect(container.textContent).toBe(TEXT)
+    expect(container.querySelector('p')).toBe(paragraph)
     expect(container.querySelectorAll('span')).toHaveLength(0)
+  })
+
+  it('消息结束时还没露完的字继续放,三分之一秒内放完,不整段倒出', () => {
+    const long = TEXT.repeat(6)
+    const { container, rerender } = render(
+      <SegmentView segment={liveModel('')} segmentKey={KEY} ctx={ctx} />,
+    )
+    rerender(<SegmentView segment={liveModel(long)} segmentKey={KEY} ctx={ctx} />)
+    advance(120)
+    rerender(<SegmentView segment={settledModel(long)} segmentKey={KEY} ctx={ctx} />)
+    expect((container.textContent ?? '').length).toBeLessThan(long.length / 2)
+    advance(340)
+    expect(container.textContent).toBe(long)
   })
 })

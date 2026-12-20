@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>快速模型的流式体验</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e9edf1, #12161b);
+  --card: light-dark(#fbfcfd, #1a2027);
+  --sunk: light-dark(#eef1f5, #222a33);
+  --ink: light-dark(#17202b, #e8edf2);
+  --ink-2: light-dark(#4d5a69, #a7b3c0);
+  --line: light-dark(#d3dae1, #303a45);
+  --key: light-dark(#2b46c8, #93a8ff);
+  --key-soft: light-dark(#dfe5fb, #2a345c);
+  --warn: light-dark(#a34a00, #ffb072);
+  --ok: light-dark(#1b6e4a, #7bd3a8);
+  --sans: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fade: 160ms;
+  --blur: 1px;
+  --slow: 1;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--sans); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-bottom: 18px; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0 auto 0 0; letter-spacing: -0.01em; }
+h2 { font-size: 17px; line-height: 1.3; margin: 0; }
+.pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--sunk); }
+header .seg { background: light-dark(#dbe1e8, #222a33); }
+.seg button { border: 0; background: none; border-radius: 6px; padding: 4px 11px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.16); }
+
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 20px; align-items: start; }
+.stage, .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.view { position: relative; }
+.log { height: clamp(320px, calc(100vh - 226px), 760px); overflow-y: auto; overflow-x: hidden; overflow-anchor: none; padding: 0 28px; scrollbar-gutter: stable; }
+.thread { max-width: 42em; margin: 0 auto; padding-top: 24px; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; text-spacing-trim: space-all; }
+.ask { width: fit-content; max-width: 85%; margin: 0 0 20px auto; padding: 9px 15px; border-radius: 16px; background: var(--key-soft); line-height: 1.55; }
+.thread p { margin: 0; padding-bottom: 14px; }
+.thread h3 { margin: 0; padding: 14px 0 8px; font-size: 18px; line-height: 1.4; font-weight: 650; }
+.thread .li { padding: 0 0 6px 18px; position: relative; }
+.thread .li::before { content: "•"; position: absolute; left: 4px; color: var(--ink-2); }
+.thread .li + p { padding-top: 8px; }
+.thread pre { margin: 4px 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--sunk); font: 13px/1.6 var(--mono); white-space: pre-wrap; }
+.past { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+.w { animation: word calc(var(--fade) * var(--slow)) cubic-bezier(0, 0, 0.2, 1) backwards; }
+@keyframes word { from { opacity: 0; filter: blur(var(--blur)); } }
+.shimmer {
+  color: transparent;
+  background: linear-gradient(100deg, var(--ink-2) 35%, light-dark(#b9c4cf, #f4f8fc) 50%, var(--ink-2) 65%) 0 / 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: sweep calc(2s * var(--slow)) linear infinite;
+}
+@keyframes sweep { from { background-position: 125% 0; } to { background-position: -25% 0; } }
+
+.tool { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; line-height: 20px; }
+.head { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 12px; border: 0; background: none; text-align: start; }
+.head .arg { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.head .name, .head .count, .head .time { flex: none; }
+.head .count { color: var(--ok); }
+.head .time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.head .caret { flex: none; width: 7px; height: 7px; border: solid var(--ink-2); border-width: 0 1.5px 1.5px 0; rotate: -45deg; transition: rotate 160ms; }
+.tool[data-open] .caret { rotate: 45deg; translate: 0 -2px; }
+.more { display: none; border-top: 1px solid var(--line); }
+.tool[data-open] .more { display: block; }
+.more div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 12px; font-variant-numeric: tabular-nums; }
+.more div + div { border-top: 1px solid var(--line); }
+.more span:last-child { color: var(--ink-2); }
+
+.latest { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 6px 16px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / 0.16); }
+.latest:hover { border-color: var(--ink-2); }
+.latest[hidden] { display: none; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.go { border: 0; border-radius: 8px; background: var(--key); color: light-dark(#fff, #10162e); padding: 6px 15px; font-weight: 600; min-width: 62px; }
+.plain { border: 1px solid var(--line); background: none; border-radius: 8px; padding: 5px 12px; font-size: 13px; }
+.plain:hover { border-color: var(--ink-2); }
+.seek { display: flex; align-items: center; gap: 10px; flex: 1 1 160px; font-size: 13px; color: var(--ink-2); }
+input[type="range"] { accent-color: var(--key); margin: 0; min-width: 0; }
+.seek input { flex: 1; }
+
+.panel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 12px; }
+.param { padding: 12px 16px 12px; border-top: 1px solid var(--line); }
+.p-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.p-line > :first-child { font-weight: 600; }
+.p-line output { font-variant-numeric: tabular-nums; }
+.param input { display: block; width: 100%; }
+.param .seg { display: flex; }
+.param .seg button { flex: 1; padding-inline: 4px; }
+.feel { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); min-height: 20px; }
+.feel[data-bad] { color: var(--warn); }
+.reads { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border-top: 1px solid var(--line); background: var(--sunk); }
+.reads div { padding: 10px 0 11px 16px; }
+.reads dt { color: var(--ink-2); font-size: 12px; }
+.reads dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reads dd[data-bad] { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  .w { animation: none; }
+  .shimmer { animation: none; color: var(--ink-2); background: none; }
+}
+@media (max-width: 940px) {
+  main { padding: 14px; }
+  h1 { flex-basis: 100%; font-size: 21px; }
+  header { gap: 10px; }
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .stage { position: sticky; top: 0; z-index: 2; margin-inline: -14px; border-radius: 0; border-inline: 0; }
+  .log { height: 42vh; min-height: 240px; padding: 0 14px; }
+  .bar { padding: 8px 14px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>快速模型的流式体验</h1>
+    <div class="pick">模型速度<span class="seg" data-pick="rate"><button data-v="50">50 字/秒</button><button data-v="300">300</button><button data-v="1500">1500</button></span></div>
+    <div class="pick">回答篇幅<span class="seg" data-pick="size"><button data-v="1000">1 千字</button><button data-v="10000">1 万字</button><button data-v="100000">10 万字</button></span></div>
+  </header>
+
+  <div class="desk">
+    <section class="stage" aria-label="演示">
+      <div class="view">
+        <div class="log" id="log" tabindex="0" aria-label="对话演示"><div class="thread" id="thread"></div></div>
+        <button class="latest" id="latest" hidden></button>
+      </div>
+      <div class="bar">
+        <button class="go" id="play">暂停</button>
+        <button class="plain" id="again">从头播放</button>
+        <button class="plain" id="next">下一次工具调用</button>
+        <label class="seek">进度<input type="range" id="seek" min="0" max="1000" value="0"></label>
+        <div class="pick"><span class="seg" data-pick="speed"><button data-v="1">原速</button><button data-v="0.25">慢放</button></span></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="参数">
+      <div class="panel-top"><h2>6 个参数</h2><span class="seg" id="presets"><button data-v="good">建议</button><button data-v="raw">原样输出</button></span></div>
+      <div id="params"></div>
+      <dl class="reads">
+        <div><dt>画面滚动</dt><dd id="r-roll">0 行/秒</dd></div>
+        <div><dt>比模型慢</dt><dd id="r-behind">0 字</dd></div>
+        <div><dt>最慢一帧</dt><dd id="r-slow">0 毫秒</dd></div>
+      </dl>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n }
+const log = $('log'), thread = $('thread')
+const num = (n) => Math.round(n).toLocaleString('zh-CN')
+const LINE_CHARS = 40
+
+const opt = { rate: 1500, size: 100000, speed: 1 }
+const SPEEDS = [20, 40, 60, 100, 150, 200, 300, 500, 800, Infinity]
+const PRESETS = {
+  good: () => opt.rate === 50
+    ? { pace: Infinity, unit: 'word', fade: 240, blur: 3, follow: 'bottom', tools: 'merge' }
+    : { pace: opt.rate === 300 ? 150 : 200, unit: 'sentence', fade: 160, blur: 1, follow: 'page', tools: 'merge' },
+  raw: () => ({ pace: Infinity, unit: 'word', fade: 0, blur: 0, follow: 'bottom', tools: 'open' }),
+}
+const value = PRESETS.good()
+const visibleRate = () => Math.min(value.pace, opt.rate)
+const duration = (s) => s < 60 ? `${Math.round(s)} 秒` : `${Math.round(s / 60)} 分钟`
+
+const PARAMS = [
+  {
+    id: 'pace', name: '显示速度', steps: SPEEDS, show: (v) => v === Infinity ? '和模型一样快' : `${v} 字/秒`,
+    feel() {
+      const lines = visibleRate() / LINE_CHARS
+      if (value.follow === 'page') return visibleRate() > 500 ? ['第一屏一闪就满，看不出是在写。', true] : ['第一屏看得清在写，屏幕外的部分不限速。', false]
+      if (lines > 3) return [`画面每秒滚过约 ${Math.round(lines)} 行，来不及读。`, true]
+      const extra = total.chars / visibleRate() - total.chars / opt.rate
+      return extra > 20 ? [`看得清，但模型写完后还要再放 ${duration(extra)}。`, true] : ['滚动的速度跟得上。', false]
+    },
+  },
+  {
+    id: 'unit', name: '出现方式', choices: [['word', '逐词'], ['sentence', '逐句'], ['block', '逐段']],
+    feel() {
+      if (value.unit === 'word') return visibleRate() > 120 ? ['眼睛追着末尾跑，反而读不了前面。', true] : ['像有人在写，节奏跟得上。', false]
+      if (value.unit === 'sentence') return visibleRate() <= 50 ? ['要等一会儿才出一句，显得一顿一顿。', true] : ['一来就是完整的一句，可以直接读。', false]
+      return visibleRate() <= 150 ? ['要等很久才出一段。', true] : ['最安静，但看不出正在写。', false]
+    },
+  },
+  {
+    id: 'fade', name: '变清楚用时', min: 0, max: 1000, step: 20, show: (v) => `${v} 毫秒`,
+    feel() {
+      const top = opt.rate === 50 ? 320 : 220
+      if (value.fade < 80) return ['直接蹦出来，画面发闪。', true]
+      return value.fade > top ? ['眼睛到了，字还没清楚。', true] : ['看得出是新出现的，又不用等。', false]
+    },
+  },
+  {
+    id: 'blur', name: '起始模糊', min: 0, max: 12, step: 0.5, show: (v) => `${v} 像素`,
+    feel() {
+      const top = value.unit === 'word' ? 4 : 2
+      if (value.fade === 0) return ['变清楚用时为 0，看不到模糊。', false]
+      if (value.blur > top) return [value.unit === 'word' ? '末尾总像没对上焦。' : '整句整段一起发糊，很晃眼。', true]
+      return value.blur === 0 ? ['只有淡入，最干净。', false] : ['新字接得更柔和。', false]
+    },
+  },
+  {
+    id: 'follow', name: '画面跟随', choices: [['bottom', '一直跟到底'], ['page', '写满一屏后停']],
+    feel() {
+      if (value.follow === 'page') return ['停下来让人从头读，想看最新再跳过去。', false]
+      return visibleRate() / LINE_CHARS > 3 ? ['字还没读就被推走了。', true] : ['一直看得到最新一句，往上翻就不再跟。', false]
+    },
+  },
+  {
+    id: 'tools', name: '工具过程', choices: [['open', '展开结果'], ['line', '每次一行'], ['merge', '合成一行']],
+    feel() {
+      if (value.tools === 'open') return ['中间结果把回答隔得很远。', true]
+      return value.tools === 'line' ? ['每一步都看得到，连着调用时会占好几行。', false] : ['只占一行，想看细节再点开。', false]
+    },
+  },
+]
+
+const PLACES = ['西湖', '灵隐', '满觉陇', '龙井村', '九溪', '运河', '西溪', '良渚', '南宋御街', '太子湾', '宝石山', '湘湖']
+const FOODS = ['片儿川', '葱包桧', '定胜糕', '龙井虾仁', '东坡肉', '酱鸭', '桂花藕粉', '猫耳朵']
+const WEATHER = ['多半是晴天，早晚温差大，带一件外套', '容易下小雨，鞋子选防水的', '中午偏热，把走路的路段放到上午', '风大，湖边比市区低两三度']
+const at = (list, n) => list[n % list.length]
+function writeAnswer(limit) {
+  const out = []
+  let size = 0
+  const add = (kind, text) => { out.push([kind, text]); size += text.length }
+  const tools = (list) => out.push(['tool', list])
+  add('p', '我先查一下高铁和天气，再按周末一个个排。')
+  tools([
+    ['上海到杭州的高铁', '上海虹桥 → 杭州东，周六 06:00–10:00，二等座', [['G7301', '06:20 → 07:18'], ['G7305', '06:45 → 07:41'], ['G7311', '07:26 → 08:19'], ['G7317', '07:40 → 08:43'], ['G7349', '08:05 → 09:02']], 1600],
+    ['杭州周末天气', '未来两周，周六和周日，逐小时', [['周六上午', '多云 12–17 度'], ['周六下午', '晴 18 度'], ['周日', '小雨 11–15 度']], 900],
+  ])
+  add('p', '高铁有 5 趟合适，这周六建议坐 G7311，7:26 出发，8:19 到杭州东。下面按周末排，每个都写了路线、吃饭的地方和雨天怎么改。')
+  for (let n = 1; size < limit; n += 1) {
+    const a = at(PLACES, n * 5), b = at(PLACES, n * 7 + 3), c = at(PLACES, n * 11 + 6), f = at(FOODS, n * 3), g = at(FOODS, n * 5 + 1)
+    const start = 7 + n % 3, walk = 25 + n * 7 % 40, cost = 180 + n * 37 % 260
+    add('h3', `第 ${n} 个周末：${a}和${b}`)
+    add('p', `这个周末以${a}为主，下午转到${b}。早上 ${start} 点前后从上海出发，到杭州东换地铁，先去${a}。这一段步行大约 ${walk} 分钟，路平，带老人孩子也走得动。天气${at(WEATHER, n)}。`)
+    add('p', `午饭安排在${a}附近，点一份${f}就够，想多尝一样再加${g}。十一点半之前进店基本不用等，过了十二点要排二十分钟以上。吃完歇半小时，再坐车去${b}，路上大约 ${15 + n % 20} 分钟。`)
+    add('li', `上午：${a}，走 ${walk} 分钟，人少的是北边那条路。`)
+    add('li', `中午：${f}，人均 ${40 + n * 13 % 60} 元。`)
+    add('li', `下午：${b}，四点以后光线最好。`)
+    add('li', `下雨就把${b}换成${c}，大部分路段在室内。`)
+    if (n % 3 === 0) tools([
+      [`${a}周边天气`, `${a}，第 ${n} 个周末，逐小时`, [['上午', `${8 + n % 9} 度`], ['下午', `${14 + n % 9} 度`], ['夜间', `${6 + n % 7} 度`]], 500],
+      [`${b}开放时间`, `${b}，周六和周日，含节假日调整`, [['周六', '08:00–17:30'], ['周日', '08:00–17:30']], 350],
+      ['返程车次', '杭州东 → 上海虹桥，周日 17:00–20:00，二等座', [['G7384', '17:22 → 18:15'], ['G7392', '18:05 → 19:01'], ['G7398', '19:10 → 20:04']], 700],
+    ])
+    if (n % 4 === 0) add('pre', `{\n  "weekend": ${n},\n  "route": ["${a}", "${b}"],\n  "rainy_day": "${c}",\n  "depart": "0${start}:${10 + n * 7 % 45}",\n  "budget": ${cost},\n  "link": "https://example.com/plan/${n}?from=shanghai&to=hangzhou"\n}\n`)
+    add('p', `两个人的花费大约 ${cost} 元，不含住宿。想省时间，可以跳过${b}，直接从${a}回杭州东。想住一晚，${c}一带的房间比湖边便宜，第二天早上出门也方便。`)
+  }
+  return out
+}
+const segmenter = Intl.Segmenter && new Intl.Segmenter('zh', { granularity: 'word' })
+function splitWords(text) {
+  const out = []
+  for (const { segment, isWordLike } of segmenter ? segmenter.segment(text) : [...text].map((s) => ({ segment: s, isWordLike: /[^\s，。、；：]/.test(s) }))) {
+    if (!isWordLike && out.length && !out.at(-1).endsWith('\n')) out[out.length - 1] += segment
+    else out.push(segment)
+  }
+  return out
+}
+
+const answers = new Map()
+let items = [], chunks = [], total = { chars: 0 }
+function prepare() {
+  if (!answers.has(opt.size)) answers.set(opt.size, writeAnswer(opt.size).map(([kind, body]) => [kind, kind === 'tool' ? body : splitWords(body)]))
+  const gap = { 50: 400, 300: 100, 1500: 50 }[opt.rate]
+  items = []
+  let t = 1200, chars = 0, block = -1
+  for (const [kind, body] of answers.get(opt.size)) {
+    block += 1
+    if (kind === 'tool') {
+      body.forEach(([name, arg, rows, took], i) => { items.push({ kind, block, name, arg, rows, took, ta: t, te: t + took, chars, len: 0, first: i === 0, lastOne: i === body.length - 1 }); t += took + 80 })
+      continue
+    }
+    body.forEach((text, i) => {
+      t += text.length / opt.rate * 1000
+      chars += text.length
+      items.push({ kind, block, text, ta: Math.ceil(t / gap) * gap, chars, len: text.length, start: i === 0, end: i === body.length - 1 })
+    })
+  }
+  total = { chars, time: t }
+  group()
+}
+function group() {
+  chunks = []
+  let from = 0, len = 0
+  items.forEach((it, i) => {
+    len += it.len
+    const cut = it.kind === 'tool' || it.end || value.unit === 'word' || (value.unit === 'sentence' && /[。！？\n]$/.test(it.text))
+    if (cut) { chunks.push({ from, to: i, len, ta: it.ta }); from = i + 1; len = 0 }
+  })
+}
+
+let clock = 0, shown = 0, credit = 0, playing = true, last = 0, done = false
+let node = null, section = null, wait = null, tool = null, spacer = null
+let pinned = false, holdTop = 0, fresh = [], frames = [], rolls = [], lastTop = 0, newestHidden = false, aim = null, aimFrames = 0
+
+function rowsOf(rows) {
+  return rows.map(([a, b]) => { const r = el('div'); r.append(el('span', '', a), el('span', '', b)); return r })
+}
+function openTool(it) {
+  if (!tool || value.tools !== 'merge' || it.first) {
+    const box = el('div', 'tool'), head = el('button', 'head'), name = el('span', 'name shimmer'), arg = el('span', 'arg'), count = el('span', 'count'), time = el('span', 'time'), more = el('div', 'more')
+    head.append(name, arg, count, time, el('span', 'caret'))
+    head.onclick = () => head.setAttribute('aria-expanded', box.toggleAttribute('data-open'))
+    head.setAttribute('aria-expanded', value.tools === 'open')
+    if (value.tools === 'open') box.setAttribute('data-open', '')
+    box.append(head, more); section.append(box)
+    tool = { box, name, arg, count, time, more, spent: 0, n: 0 }
+  }
+  tool.it = it
+  tool.name.className = 'name shimmer'
+  tool.name.textContent = `正在查${it.name}`
+  tool.arg.textContent = it.arg
+  tool.count.textContent = tool.n ? `已查完 ${tool.n} 项` : ''
+}
+function closeTool() {
+  const { it } = tool
+  tool.n += 1; tool.spent += it.took; tool.it = null
+  if (value.tools === 'merge') {
+    tool.more.append(...rowsOf([[it.name, `${it.rows.length} 条，${(it.took / 1000).toFixed(1)} 秒`]]))
+    if (!it.lastOne) return
+  } else tool.more.append(...rowsOf(it.rows))
+  tool.name.className = 'name'
+  tool.name.textContent = value.tools === 'merge' ? `查了 ${tool.n} 项资料` : `查了${it.name}`
+  tool.arg.textContent = value.tools === 'merge' ? '' : it.arg
+  tool.count.textContent = value.tools === 'merge' ? '' : `${it.rows.length} 条`
+  tool.time.textContent = `${(tool.spent / 1000).toFixed(1)} 秒`
+}
+function newSection() {
+  section?.classList.add('past')
+  section = el('section'); thread.insertBefore(section, spacer)
+}
+function reveal(chunk, still) {
+  const texts = []
+  for (let i = chunk.from; i <= chunk.to; i += 1) {
+    const it = items[i]
+    if (it.kind === 'tool') { openTool(it); if (clock >= it.te) closeTool(); continue }
+    if (it.start) {
+      if (it.kind === 'h3') newSection()
+      node = el(it.kind === 'li' ? 'div' : it.kind, it.kind === 'li' ? 'li' : '')
+      section.append(node)
+    }
+    texts.push(it.text)
+  }
+  if (!texts.length) return
+  if (still || value.fade === 0) node.append(texts.join(''))
+  else node.append(el('span', 'w', texts.join('')))
+  if (!still && items[chunk.to].end && value.fade) fresh.push([clock + value.fade + 300, node])
+}
+function clear() {
+  thread.replaceChildren(el('div', 'ask', '先看看周六早上去杭州的高铁，再把之后的周末都排出来，越细越好。'))
+  spacer = el('div'); thread.append(spacer)
+  section = null; newSection()
+  node = null; tool = null; fresh = []; credit = 0; done = false; frames = []; rolls = []
+}
+function seek(index) {
+  clear()
+  shown = Math.max(0, Math.min(index, chunks.length))
+  clock = shown ? chunks[Math.min(shown, chunks.length - 1)].ta : 0
+  for (let i = 0; i < shown; i += 1) reveal(chunks[i], true)
+  if (!shown) { wait = el('p'); wait.append(el('span', 'shimmer', '正在思考')); section.append(wait) } else wait = null
+  pinned = value.follow === 'bottom'
+  aim = shown ? (section.lastElementChild ?? section.previousElementSibling?.lastElementChild) : null
+  aimFrames = 12
+  takeAim()
+  room()
+  log.scrollTop = pinned ? log.scrollHeight : holdTop
+  lastTop = log.scrollTop
+  play(true)
+}
+function takeAim() {
+  holdTop = aim ? Math.max(0, aim.getBoundingClientRect().bottom - thread.getBoundingClientRect().top - 110) : 0
+}
+function room() {
+  const bottom = spacer.offsetTop - thread.offsetTop
+  const need = value.follow === 'page' && !pinned ? Math.max(24, holdTop + log.clientHeight - bottom) : 24
+  if (Math.abs(need - (spacer.need ?? -1)) >= 1) { spacer.style.height = `${need}px`; spacer.need = need }
+  newestHidden = bottom > log.scrollTop + log.clientHeight + 8
+}
+function step(dt) {
+  clock += dt
+  if (tool?.it && clock >= tool.it.te) closeTool()
+  if (tool?.it) tool.time.textContent = `${((tool.spent + clock - tool.it.ta) / 1000).toFixed(1)} 秒`
+  credit += value.pace * dt / 1000
+  while (shown < chunks.length) {
+    const c = chunks[shown]
+    if (c.ta > clock || tool?.it) { credit = Math.min(credit, c.len); break }
+    const free = value.pace === Infinity || (value.follow === 'page' && (pinned || newestHidden))
+    if (!free && credit < c.len) break
+    if (wait) { wait.remove(); wait = null }
+    if (!free) credit -= c.len
+    reveal(c, newestHidden)
+    shown += 1
+    if (value.follow === 'page' && !pinned && shown % 8 === 0 && !newestHidden) room()
+  }
+  while (fresh.length && fresh[0][0] <= clock) { const n = fresh.shift()[1]; n.textContent = n.textContent }
+  if (shown >= chunks.length && !tool?.it && !fresh.length) { done = true; play(false) }
+}
+function play(on) {
+  playing = on; last = 0
+  $('play').textContent = on ? '暂停' : done ? '重播' : '继续'
+  for (const a of thread.getAnimations({ subtree: true })) on ? a.play() : a.playState === 'running' && a.pause()
+}
+function read(id, text, bad) {
+  const n = $(id)
+  if (n.textContent !== text) n.textContent = text
+  n.toggleAttribute('data-bad', bad)
+}
+function frame(now) {
+  if (playing) {
+    if (last) {
+      frames.push([now, now - last]); while (frames[0][0] < now - 2000) frames.shift()
+      step(Math.min(250, now - last) * opt.speed)
+    }
+    last = now
+  }
+  if (aimFrames > 0 && !pinned) { aimFrames -= 1; takeAim(); room(); log.scrollTop = holdTop } else room()
+  if (pinned) log.scrollTop = log.scrollHeight
+  const top = log.scrollTop
+  if (playing) { rolls.push([now, Math.max(0, top - lastTop)]); while (rolls[0][0] < now - 1000) rolls.shift() }
+  lastTop = top
+  const lines = playing ? rolls.reduce((n, [, d]) => n + d, 0) / 26.25 : 0
+  read('r-roll', `${Math.round(lines)} 行/秒`, lines > 4)
+  const written = shown ? items[chunks[shown - 1].to].chars : 0
+  const arrived = Math.max(written, arrivedAt(clock))
+  read('r-behind', `${num(arrived - written)} 字`, arrived - written > 2000)
+  const worst = frames.reduce((n, [, d]) => Math.max(n, d), 0)
+  read('r-slow', `${Math.round(worst)} 毫秒`, worst >= 50)
+  const below = log.scrollHeight - top - log.clientHeight
+  const hidden = pinned || !newestHidden || below < 40
+  $('latest').hidden = hidden
+  if (!hidden) { const text = done ? '跳到结尾' : `还在写，共 ${num(written)} 字 · 跳到最新`; if ($('latest').textContent !== text) $('latest').textContent = text }
+  if (document.activeElement !== $('seek') || playing) $('seek').value = total.chars ? written / total.chars * 1000 : 0
+  requestAnimationFrame(frame)
+}
+let mark = 0
+function arrivedAt(t) {
+  if (mark >= items.length || items[mark].ta > t) mark = 0
+  while (mark + 1 < items.length && items[mark + 1].ta <= t) mark += 1
+  return items[mark].ta <= t ? items[mark].chars : 0
+}
+
+function paint() {
+  document.documentElement.style.setProperty('--fade', `${value.fade}ms`)
+  document.documentElement.style.setProperty('--blur', `${value.blur}px`)
+  document.documentElement.style.setProperty('--slow', 1 / opt.speed)
+  for (const p of PARAMS) {
+    const box = $('p-' + p.id), [text, bad] = p.feel(), f = box.querySelector('.feel')
+    f.textContent = text; f.toggleAttribute('data-bad', bad)
+    if (p.choices) box.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value[p.id]))
+    else {
+      const input = box.querySelector('input')
+      input.value = p.steps ? p.steps.indexOf(value[p.id]) : value[p.id]
+      input.setAttribute('aria-valuetext', p.show(value[p.id]))
+      box.querySelector('output').textContent = p.show(value[p.id])
+    }
+  }
+  document.querySelectorAll('[data-pick]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.v) === opt[g.dataset.pick])))
+  document.querySelectorAll('#presets button').forEach((b) => { const set = PRESETS[b.dataset.v](); b.setAttribute('aria-pressed', PARAMS.every((p) => set[p.id] === value[p.id])) })
+}
+const chunkAt = (item) => { const i = chunks.findIndex((c) => c.to >= item); return i < 0 ? chunks.length : i }
+const itemNow = () => shown < chunks.length ? chunks[shown].from : items.length
+let timer = 0
+function changed(id) {
+  const here = itemNow(), offscreen = newestHidden || done
+  if (id === 'unit') group()
+  paint()
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    if (id === 'tools') {
+      const before = items.findLastIndex((it, i) => i <= here && it.kind === 'tool' && it.first)
+      seek(chunkAt(Math.max(0, before)))
+    } else seek(offscreen ? 0 : chunkAt(here))
+  }, id === 'unit' || id === 'tools' || id === 'follow' ? 0 : 160)
+  if (id === 'unit') { clearTimeout(timer); seek(offscreen ? 0 : chunkAt(here)) }
+}
+
+for (const p of PARAMS) {
+  const box = el('div', 'param'), line = el('div', 'p-line'); box.id = 'p-' + p.id
+  if (p.choices) {
+    const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', p.name)
+    line.append(el('span', '', p.name))
+    p.choices.forEach(([v, name]) => { const b = el('button', '', name); b.dataset.v = v; b.onclick = () => { value[p.id] = v; changed(p.id) }; seg.append(b) })
+    box.append(line, seg)
+  } else {
+    const label = el('label', '', p.name), input = el('input'); label.htmlFor = 'i-' + p.id
+    Object.assign(input, { type: 'range', id: 'i-' + p.id, min: p.steps ? 0 : p.min, max: p.steps ? p.steps.length - 1 : p.max, step: p.steps ? 1 : p.step })
+    input.oninput = () => { value[p.id] = p.steps ? p.steps[input.value] : Number(input.value); changed(p.id) }
+    line.append(label, el('output')); box.append(line, input)
+  }
+  box.append(el('p', 'feel')); $('params').append(box)
+}
+document.querySelectorAll('#presets button').forEach((b) => { b.onclick = () => { Object.assign(value, PRESETS[b.dataset.v]()); group(); paint(); seek(0) } })
+document.querySelectorAll('[data-pick] button').forEach((b) => {
+  b.onclick = () => {
+    const kind = b.parentNode.dataset.pick, suggested = document.querySelector('#presets [data-v=good]').getAttribute('aria-pressed') === 'true'
+    opt[kind] = Number(b.dataset.v)
+    if (kind === 'speed') { paint(); return }
+    if (suggested) Object.assign(value, PRESETS.good())
+    prepare(); paint(); seek(0)
+  }
+})
+$('play').onclick = () => done ? seek(0) : play(!playing)
+$('again').onclick = () => seek(0)
+$('next').onclick = () => {
+  const here = itemNow()
+  let i = items.findIndex((it, n) => n > here && it.kind === 'tool' && it.first)
+  if (i < 0) i = items.findIndex((it) => it.kind === 'tool')
+  seek(chunkAt(i))
+}
+$('seek').oninput = () => { const want = $('seek').value / 1000 * total.chars; seek(chunkAt(Math.max(0, items.findIndex((it) => it.chars >= want)))) }
+$('latest').onclick = () => { pinned = true; room(); log.scrollTop = log.scrollHeight }
+log.addEventListener('wheel', (e) => { aimFrames = 0; if (e.deltaY < 0) pinned = false }, { passive: true })
+log.addEventListener('touchmove', () => { pinned = false }, { passive: true })
+log.addEventListener('keydown', (e) => { if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) pinned = false })
+log.addEventListener('scroll', () => { if (!pinned && value.follow === 'bottom' && log.scrollHeight - log.scrollTop - log.clientHeight < 4) pinned = true })
+prepare(); paint(); seek(0); requestAnimationFrame(frame)
+</script>
+</body>
+</html>
