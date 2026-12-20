@@ -4,7 +4,7 @@ import s from './TopBar.module.css'
 
 export function TopBar() {
   return (
-    <header className={s.bar} data-testid="topbar">
+    <header className={s.bar} data-testid="topbar" data-tip-land="bottom">
       <div className={s.traffic} data-testid="topbar-traffic" data-nodrop="" aria-hidden="true" />
       <TopBarShelfToggles place="lead" className={s.lead} />
       <TopBarLeafTabs />

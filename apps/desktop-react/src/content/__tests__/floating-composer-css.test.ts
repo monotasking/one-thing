@@ -56,7 +56,7 @@ describe('② 气口:正文与玻璃上缘之间那 40px', () => {
   })
 
   it('内容列的底部内边距归 0 —— 气口只许加一次', () => {
-    expect(block(chat, '.column')).toMatch(/padding-block:\s*var\(--sp-6\)\s+0/)
+    expect(block(chat, '.column')).toMatch(/padding-block:\s*var\(--chat-turn\)\s+0/)
   })
 
   it('输入框实高不是魔法数:token 里只有一个兜底 0,真值由 ResizeObserver 写', () => {
@@ -82,21 +82,19 @@ describe('② 气口:正文与玻璃上缘之间那 40px', () => {
   })
 })
 
-describe('③ 玻璃(拍点 ⑪ 磨砂)', () => {
-  it('底是半透明的 --glass + backdrop-filter 的 blur 与 saturate', () => {
-    const panel = block(composer, '.panel')
-    expect(panel).toMatch(/background:\s*var\(--glass\)/)
-    expect(panel).toMatch(/backdrop-filter:\s*blur\(var\(--composer-blur\)\) saturate\(var\(--composer-saturate\)\)/)
-    expect(panel).toMatch(/-webkit-backdrop-filter:/)
-    expect(panel).toMatch(/border:\s*1px solid var\(--composer-glass-line\)/)
-    expect(panel).toMatch(/box-shadow:\s*var\(--sh-2\)/)
+describe('③ 胶囊与下方一行', () => {
+  it('胶囊不透明,正文不从字底下透上来', () => {
+    const capsule = block(composer, '.capsule')
+    expect(capsule).toMatch(/background:\s*var\(--surface-2\)/)
+    expect(capsule).not.toMatch(/backdrop-filter/)
   })
 
-  it('抽屉开着 = 整块转不透明(清单是要读的,不能叠在正文上)', () => {
-    const open = block(composer, '.panel:has(.drawerOpen)')
-    expect(open).toMatch(/background:\s*var\(--surface-2\)/)
-    expect(open).toMatch(/backdrop-filter:\s*none/)
-    expect(open).toMatch(/-webkit-backdrop-filter:\s*none/)
+  it('正文在胶囊上缘之前淡完,下方一行没有正文叠着;新会话那一形不铺', () => {
+    const fade = block(leaf, '.chatArea::after')
+    expect(fade).toMatch(/height:\s*calc\(var\(--composer-h\) \+ var\(--composer-fade\)\)/)
+    expect(fade).toMatch(/linear-gradient\(to top, var\(--pane-face\) var\(--composer-h\), transparent\)/)
+    expect(fade).toMatch(/pointer-events:\s*none/)
+    expect(block(leaf, '.chatArea:has(> [data-composer-empty])::after')).toMatch(/display:\s*none/)
   })
 
   it('抽屉高度上限 = min(既有上限, 中央区高度的 40%)', () => {

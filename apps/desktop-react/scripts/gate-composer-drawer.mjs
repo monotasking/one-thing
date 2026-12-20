@@ -959,7 +959,7 @@ async function main() {
     /** 面板的形(四角圆角)与静止部分(输入区)的矩形 —— 开合前后逐值比。 */
     const readFrame = () =>
       page.evaluate(() => {
-        const panel = document.querySelector('[data-testid="composer-panel"]')
+        const panel = document.querySelector('[data-testid="composer-capsule"]')
         const input = document.querySelector('[data-testid="composer-input"]')
         if (!panel || !input) return undefined
         const cs = getComputedStyle(panel)
@@ -1039,9 +1039,8 @@ async function main() {
       `(f) 一体:面板往上长,输入区一个像素不动(${frameClosed?.input ?? '—'} → ${frameOpen?.input ?? '—'})`,
     )
     assert(
-      modelShape?.searchFocused === true && modelShape.panelRing === true && modelShape.searchRowRing === false,
-      `(f) 一体:焦点在模型搜索框时环画在整块面板上(搜索框落焦=${modelShape?.searchFocused};`
-        + `面板环=${modelShape?.panelRing};搜索行环=${modelShape?.searchRowRing})`,
+      modelShape?.searchFocused === true && !modelShape.panelRing && !modelShape.searchRowRing,
+      `(f) 点开抽屉:焦点进模型搜索框,不画环(环只给键盘走进来的;面板环=${modelShape?.panelRing};搜索行环=${modelShape?.searchRowRing})`,
     )
     assert(
       beforeModel.composerH === afterModel.composerH

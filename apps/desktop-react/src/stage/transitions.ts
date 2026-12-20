@@ -90,7 +90,7 @@ export const SHELF_RAIL = 12
  * 依旧成立(拖不回来的东西不许存在),它的**读数**错了 —— 屏顶那 44px 与屏幕外
  * 一样抓不住,所以下界从 0 抬到这里。
  */
-export const TOP_CHROME = 40
+export const TOP_CHROME = 52
 
 /** 浮窗的四条硬约束:最小身量、必须留在视口内的那一截、新窗默认身量。 */
 export const FLOAT_MIN_W = 280

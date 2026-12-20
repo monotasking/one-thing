@@ -7,6 +7,12 @@
   box-shadow: inset 0 calc(-1 * var(--bw-1)) 0 var(--line-1);
   background: var(--strip-face);
   -webkit-app-region: drag;
+  --icon-btn-xs: var(--chrome-icon-btn);
+  --icon-btn-sm: var(--chrome-icon-btn);
+  --icon-btn-glyph: var(--chrome-icon-glyph);
+  --icon-btn-glyph-xs: var(--chrome-icon-glyph);
+  --icon-btn-ink: var(--chrome-icon-ink);
+  --tab-icon: var(--chrome-tab-icon);
   position: relative;
 }
 .traffic {

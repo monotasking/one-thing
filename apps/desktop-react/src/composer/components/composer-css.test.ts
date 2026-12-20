@@ -52,23 +52,20 @@ describe('抽屉候选列表:封顶 + 自己滚 + 不把滚动传给身后', () 
 
 })
 
-describe('抽屉是面板的第一格 · 固定高 · 只淡入', () => {
+describe('抽屉是胶囊上方的独立卡片 · 固定高 · 只淡入', () => {
   const drawer = () => block('.drawer')
 
-  it('① 抽屉没有自己的外框:不绝对定位、不画描边 / 圆角 / 底 / 影', () => {
+  it('① 抽屉开着时自带边、圆角、底与影,不绝对定位', () => {
     expect(drawer()).not.toMatch(/position:\s*absolute/)
-    expect(drawer()).not.toMatch(/border(-radius)?:/)
-    expect(drawer()).not.toMatch(/background:/)
-    expect(drawer()).not.toMatch(/box-shadow:/)
-    expect(block('.drawerOpen')).toMatch(/border-bottom:\s*var\(--bw-1\) solid var\(--line-1\)/)
+    const open = block('.drawerOpen')
+    expect(open).toMatch(/border:\s*var\(--bw-1\) solid var\(--line-1\)/)
+    expect(open).toMatch(/border-radius:\s*var\(--r-3\)/)
+    expect(open).toMatch(/background:\s*var\(--surface-2\)/)
+    expect(open).toMatch(/margin-bottom:\s*var\(--sp-2\)/)
   })
 
-  it('① 的另一半:开着抽屉时面板只换材质,形一格不动', () => {
-    const open = block('.panel:has(.drawerOpen)')
-    expect(open).not.toMatch(/overflow/)
-    expect(open).not.toMatch(/radius/)
-    expect(open).not.toMatch(/border/)
-    expect(block('.panel')).toMatch(/overflow:\s*hidden/)
+  it('① 的另一半:胶囊的样子不随抽屉变', () => {
+    expect(css).not.toMatch(/:has\(\.drawerOpen\)/)
   })
 
   it('② `@` / `/` 两位住户的框是**固定高**:token 与矮窗夹子两项都在', () => {
@@ -94,15 +91,21 @@ describe('抽屉是面板的第一格 · 固定高 · 只淡入', () => {
     expect(drawer()).toMatch(/display:\s*none/)
     expect(block('.drawerOpen')).toMatch(/display:\s*block/)
   })
-
-  it('换底不带过渡:整块换材质与抽屉出现落在同一帧', () => {
-    expect(block('.panel')).not.toMatch(/transition:[^;]*background/)
-  })
 })
 
 describe('本体行两行布局 + 药丸永不折行(09-03 报障的产地)', () => {
-  it('.writeRow 是竖排:输入面独占上行,四件退到工具行', () => {
-    expect(block('.writeRow')).toMatch(/flex-direction:\s*column/)
+  it('胶囊圆角 = 单行时高的一半,多行时不变', () => {
+    expect(block('.capsule')).toMatch(/border-radius:\s*var\(--composer-capsule-r\)/)
+    const tokens = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
+    expect(tokens).toMatch(
+      /--composer-capsule-r:\s*calc\(var\(--btn-sm\) \/ 2 \+ var\(--composer-capsule-pad\) \+ var\(--bw-1\)\)/,
+    )
+  })
+
+  it('发送键与输入面同行、贴底;工具行在胶囊之外', () => {
+    expect(block('.writeRow')).toMatch(/align-items:\s*flex-end/)
+    expect(block('.writeRow')).not.toMatch(/flex-direction:\s*column/)
+    expect(block('.toolRow')).toMatch(/margin-top:\s*var\(--sp-2\)/)
   })
 
   it('.modelPill 永不换行,而且真的缩得下去(min-width: 0 解开自动最小尺寸)', () => {
@@ -123,7 +126,7 @@ describe('本体行两行布局 + 药丸永不折行(09-03 报障的产地)', ()
   })
 
   it.each([
-    ['.toolsRight', '圆环 + 发送那一半'],
+    ['.toolsRight', '圆环那一格'],
     ['.sendBtn', '发送键'],
   ])('%s(%s)不弯腰:flex: none', (selector) => {
     expect(block(selector)).toMatch(/flex:\s*none/)

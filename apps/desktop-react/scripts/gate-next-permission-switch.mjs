@@ -385,7 +385,10 @@ async function main() {
     check(codingClick?.after === 'direct', `点一下 → 下一帧就是「直接动手」(${Math.round(codingClick?.ms ?? -1)}ms)`)
     await waitFor('账本记了 session/configured', async () => yoloChanges(await ledgerOf(record, coding)).join() === 'true', 10_000, 30)
     check(true, '账本记了一条 session/configured {yolo: true}')
-    const direct0 = await readPills(page)
+    const direct0 = await waitFor('药丸的悬停底退完', async () => {
+      const pills = await readPills(page)
+      return pills.main?.background === ask0.main.background ? pills : undefined
+    }, 2000, 30)
     check(direct0.main.iconColor === direct0.warn && direct0.main.iconColor !== direct0.muted, `「直接动手」时只有图标上提示色(${direct0.main.iconColor})`)
     check(direct0.main.background === ask0.main.background, `底色不变(${direct0.main.background})`)
     const directTip = await hoverTip(page, 'main')

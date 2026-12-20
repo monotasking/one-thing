@@ -20,8 +20,6 @@ import {
 } from '../../data/models-source'
 import { useAsyncPending } from '../../data/kernel'
 import { useExposeStore } from '../../expose/store'
-import { useBindWorkdir } from '../../content/files/bind-workdir'
-import { baseNameOf } from '../../data/files-source'
 import { composerSink, useComposerBusy } from '../sink'
 import { readComposerDraft, saveComposerDraft, saveComposerDraftText } from '../drafts'
 import type { ComposerDraft } from '../drafts'
@@ -54,7 +52,6 @@ import { isStripDrawer } from '../types'
 import s from './Composer.module.css'
 
 const PaperclipIcon = resolveIcon('Paperclip')
-const FolderIcon = resolveIcon('Folder')
 const SendIcon = resolveIcon('ArrowUp')
 const StopIcon = resolveIcon('Square')
 
@@ -81,6 +78,7 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
   const toggleModelDrawer = useComposerStoreOf(sessionId, (st) => st.toggleModelDrawer)
   const toggleStripDrawer = useComposerStoreOf(sessionId, (st) => st.toggleStripDrawer)
   const stripBars = useComposerStripBars(sessionId)
+  const activeStrips = stripBars.flatMap(({ strip, bar }) => (bar ? [{ strip, bar }] : []))
   const openStrip = isStripDrawer(drawerKind) ? findComposerStrip(drawerKind.id) : undefined
   const addFiles = useComposerStoreOf(sessionId, (st) => st.addFiles)
   const openAsk = useComposerStoreOf(sessionId, (st) => st.openAsk)
@@ -88,7 +86,6 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
   const rejectAsk = useComposerStoreOf(sessionId, (st) => st.rejectAsk)
   const send = useComposerStoreOf(sessionId, (st) => st.send)
   const busy = useComposerBusy(sessionId)
-  const workdir = useBindWorkdir(sessionId)
 
   const selection = useCurrentModelSelection(sessionId)
   const switchingModel = useAsyncPending(modelMutation, selectKey(sessionId))
@@ -270,9 +267,9 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
           * 与 `search/components/SearchPanel` 那一处同判例。 */}
         <div
           {...scopeProps}
-          className={dragging ? `${s.panel} ${s.dragging}` : s.panel}
-          data-focus-ring="text"
+          className={s.panel}
           data-testid="composer-panel"
+          data-tip-land="top"
           onDragOver={(e) => {
             e.preventDefault()
             setDragging(true)
@@ -299,6 +296,7 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
               .filter(Boolean)
               .join(' ')}
             data-testid="composer-drawer"
+            data-composer-drawer-open={drawerKind || pick.picking ? '' : undefined}
           >
             <div className={s.drawerBody}>
               {pick.picking && (
@@ -316,15 +314,11 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
 
           
           <div className={s.rest} data-composer-rest="">
-          {stripBars.map(({ strip, bar }) => bar && (
-            <StripBar
-              key={strip.id}
-              bar={bar}
-              open={openStrip === strip}
-              onToggle={() => toggleStripDrawer(strip.id)}
-            />
-          ))}
-
+          <div
+            className={dragging ? `${s.capsule} ${s.dragging}` : s.capsule}
+            data-focus-ring="text"
+            data-testid="composer-capsule"
+          >
           <div className={s.bodyRow}>
             <div className={mode === 'write' ? s.mode : `${s.mode} ${s.modeOff}`}>
               <div className={s.writeRow}>
@@ -340,157 +334,133 @@ function ComposerBody({ sessionId, owner }: ComposerProps) {
                   onSend={doSend}
                   onDraftChange={() => saveComposerDraftText(sessionId, inputRef.current?.html() ?? '')}
                 />
-
-                <input
-                  ref={fileRef}
-                  type="file"
-                  multiple
-                  className={s.hiddenFile}
-                  tabIndex={-1}
-                  onChange={(e) => {
-                    addFiles(Array.from(e.target.files ?? []))
-                    e.target.value = ''
+                <ButtonBase
+                  className={s.sendBtn}
+                  data-focus-ring-tone="on-accent"
+                  aria-label={busy ? t('composer.stop') : t('composer.send')}
+                  data-testid="composer-send"
+                  data-mode={busy ? 'stop' : 'send'}
+                  onClick={() => {
+                    if (busy) {
+                      composerSink().abort(sessionId)
+                      return
+                    }
+                    const segments = inputRef.current?.segments() ?? []
+                    doSend(inputRef.current?.text() ?? '', segments)
                   }}
-                />
-
-                
-                <div className={s.toolRow}>
-                  <div className={s.toolsLeft}>
-                    
-                    <IconButton
-                      icon={PaperclipIcon}
-                      className={s.toolBtn}
-                      label={t('composer.attach')}
-                      onClick={() => fileRef.current?.click()}
+                >
+                  {busy ? (
+                    <StopIcon
+                      className={s.sendIcon}
+                      strokeWidth={2.4}
+                      fill="currentColor"
+                      aria-hidden="true"
                     />
-
-                    
-                    {sessionId && workdir.cwd && (
-                      <Tooltip content={t('composer.workdir', { path: workdir.cwd })}>
-                        
-                        <ButtonBase
-                          className={s.dirChip}
-                          aria-label={t('composer.workdir', { path: workdir.cwd })}
-                          aria-busy={workdir.pending}
-                          disabled={workdir.pending}
-                          data-testid="composer-workdir"
-                          onClick={workdir.pick}
-                        >
-                          <FolderIcon className={s.dirChipIcon} strokeWidth={1.75} aria-hidden="true" />
-                          <span className={s.dirChipLabel}>{baseNameOf(workdir.cwd) || workdir.cwd}</span>
-                        </ButtonBase>
-                      </Tooltip>
-                    )}
-                    
-                    {sessionId && !workdir.cwd && workdir.canPick && (
-                      <IconButton
-                        icon={FolderIcon}
-                        className={s.toolBtn}
-                        label={t('composer.workdirUnset')}
-                        aria-busy={workdir.pending}
-                        disabled={workdir.pending}
-                        testId="composer-workdir"
-                        onClick={workdir.pick}
-                      />
-                    )}
-
-                    
-                    
-                    <ButtonBase
-                      className={s.modelPill}
-                      aria-label={
-                        selection
-                          ? pillLevel
-                            ? t('composer.modelWithThinking', { name: pillName ?? '', level: pillLevel })
-                            : t('composer.model', { name: pillName ?? '' })
-                          : t('composer.modelUnset')
-                      }
-                      aria-expanded={drawerKind === 'model'}
-                      aria-busy={switchingModel}
-                      onClick={toggleModelDrawer}
-                      data-testid="composer-model-pill"
-                    >
-                      
-                      <span className={s.modelPillLabel}>
-                        {selection ? pillName : t('composer.modelUnset')}
-                      </span>
-                      
-                      {pillLevel && <span className={s.modelPillLevel}>{pillLevel}</span>}
-                      <ChevronDown className={s.pillChev} strokeWidth={2} aria-hidden="true" />
-                    </ButtonBase>
-
-                    
-                    <PermissionPill sessionId={sessionId} />
-
-                    
-                    {agentMode && (
-                      <Tooltip
-                        content={t(agentMode.settable ? 'composer.agentModeTip' : 'composer.agentModeReadonlyTip', {
-                          name: agentMode.name,
-                        })}
-                      >
-                        <ButtonBase
-                          className={s.modePill}
-                          aria-label={t('composer.agentMode', { name: agentMode.name })}
-                          aria-expanded={drawerKind === 'model'}
-                          data-mode-settable={agentMode.settable ? 'true' : 'false'}
-                          data-testid="composer-mode-pill"
-                          onClick={toggleModelDrawer}
-                        >
-                          <span className={s.modelPillLabel}>{agentMode.name}</span>
-                        </ButtonBase>
-                      </Tooltip>
-                    )}
-                  </div>
-
-                  <div className={s.toolsRight}>
-                    
-                    <ContextRing
-                      onEnter={() => {
-                        setMeterOpen(true)
-                        void refreshMeter(sessionId)
-                      }}
-                      onLeave={() => setMeterOpen(false)}
-                      onPress={canShowDetails ? () => setMeterPinned((pinned) => !pinned) : undefined}
-                      pressed={meterPinned}
-                      ringRef={ringRef}
-                    />
-
-                    
-                    <ButtonBase
-                      className={s.sendBtn}
-                      data-focus-ring-tone="on-accent"
-                      aria-label={busy ? t('composer.stop') : t('composer.send')}
-                      data-testid="composer-send"
-                      data-mode={busy ? 'stop' : 'send'}
-                      onClick={() => {
-                        if (busy) {
-                          composerSink().abort(sessionId)
-                          return
-                        }
-                        const segments = inputRef.current?.segments() ?? []
-                        doSend(inputRef.current?.text() ?? '', segments)
-                      }}
-                    >
-                      {busy ? (
-                        <StopIcon
-                          className={s.sendIcon}
-                          strokeWidth={2.4}
-                          fill="currentColor"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <SendIcon className={s.sendIcon} strokeWidth={2.4} aria-hidden="true" />
-                      )}
-                    </ButtonBase>
-                  </div>
-                </div>
+                  ) : (
+                    <SendIcon className={s.sendIcon} strokeWidth={2.4} aria-hidden="true" />
+                  )}
+                </ButtonBase>
               </div>
             </div>
 
             
             <div ref={askPanelRef} className={mode === 'ask' ? s.mode : `${s.mode} ${s.modeOff}`}>
               {askSpec && <AskForm spec={askSpec} freeRef={askFreeRef} />}
+            </div>
+          </div>
+          </div>
+
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            className={s.hiddenFile}
+            tabIndex={-1}
+            onChange={(e) => {
+              addFiles(Array.from(e.target.files ?? []))
+              e.target.value = ''
+            }}
+          />
+          <div className={s.toolRow}>
+            <div className={s.toolsLeft}>
+              
+              <IconButton
+                icon={PaperclipIcon}
+                className={s.toolBtn}
+                label={t('composer.attach')}
+                disabled={mode === 'ask'}
+                onClick={() => fileRef.current?.click()}
+              />
+
+              <ButtonBase
+                className={s.modelPill}
+                aria-label={
+                  selection
+                    ? pillLevel
+                      ? t('composer.modelWithThinking', { name: pillName ?? '', level: pillLevel })
+                      : t('composer.model', { name: pillName ?? '' })
+                    : t('composer.modelUnset')
+                }
+                aria-expanded={drawerKind === 'model'}
+                aria-busy={switchingModel}
+                onClick={toggleModelDrawer}
+                data-testid="composer-model-pill"
+              >
+                
+                <span className={s.modelPillLabel}>
+                  {selection ? pillName : t('composer.modelUnset')}
+                </span>
+                
+                {pillLevel && <span className={s.modelPillLevel}>{pillLevel}</span>}
+                <ChevronDown className={s.pillChev} strokeWidth={2} aria-hidden="true" />
+              </ButtonBase>
+
+              <PermissionPill sessionId={sessionId} />
+
+              {agentMode && (
+                <Tooltip
+                  content={t(agentMode.settable ? 'composer.agentModeTip' : 'composer.agentModeReadonlyTip', {
+                    name: agentMode.name,
+                  })}
+                >
+                  <ButtonBase
+                    className={s.modePill}
+                    aria-label={t('composer.agentMode', { name: agentMode.name })}
+                    aria-expanded={drawerKind === 'model'}
+                    data-mode-settable={agentMode.settable ? 'true' : 'false'}
+                    data-testid="composer-mode-pill"
+                    onClick={toggleModelDrawer}
+                  >
+                    <span className={s.modelPillLabel}>{agentMode.name}</span>
+                  </ButtonBase>
+                </Tooltip>
+              )}
+            </div>
+
+            {activeStrips.length > 0 && (
+              <div className={s.toolStrips}>
+                {activeStrips.map(({ strip, bar }) => (
+                  <StripBar
+                    key={strip.id}
+                    bar={bar}
+                    open={openStrip === strip}
+                    onToggle={() => toggleStripDrawer(strip.id)}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className={s.toolsRight}>
+              <ContextRing
+                onEnter={() => {
+                  setMeterOpen(true)
+                  void refreshMeter(sessionId)
+                }}
+                onLeave={() => setMeterOpen(false)}
+                onPress={canShowDetails ? () => setMeterPinned((pinned) => !pinned) : undefined}
+                pressed={meterPinned}
+                ringRef={ringRef}
+              />
             </div>
           </div>
           </div>

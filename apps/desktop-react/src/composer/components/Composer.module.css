@@ -10,19 +10,15 @@
 }
 .panel {
   position: relative;
-  overflow: hidden;
-  border: 1px solid var(--composer-glass-line);
-  border-radius: var(--r-3);
-  background: var(--glass);
-  backdrop-filter: blur(var(--composer-blur)) saturate(var(--composer-saturate));
-  -webkit-backdrop-filter: blur(var(--composer-blur)) saturate(var(--composer-saturate));
-  box-shadow: var(--sh-2);
-  transition: border-color var(--dur) var(--ease);
 }
-.panel:has(.drawerOpen) {
+.capsule {
+  position: relative;
+  overflow: hidden;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--composer-capsule-r);
   background: var(--surface-2);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  box-shadow: var(--sh-1);
+  transition: border-color var(--dur) var(--ease);
 }
 .dragging {
   border-color: var(--accent);
@@ -30,19 +26,23 @@
   background: var(--surface-drop);
 }
 .statusbar {
-  display: flex;
+  display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2) var(--composer-pad-x);
-  font-size: var(--fs-meta);
-  color: var(--text-2);
+  gap: var(--sp-1-5);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-full);
+  font-size: var(--fs-pill);
+  color: var(--text-3);
   cursor: pointer;
-  transition: background var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
-.statusbar:hover {
+.statusbar:hover,
+.statusbar[aria-expanded='true'] {
   background: var(--st-hover);
+  color: var(--text-1);
 }
 
 .spinner {
@@ -64,7 +64,7 @@
 }
 
 .statusText {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -105,8 +105,8 @@
 
 .chev {
   flex: none;
-  width: var(--att-icon);
-  height: var(--att-icon);
+  width: var(--model-chevron);
+  height: var(--model-chevron);
   color: var(--text-3);
   transition: transform var(--dur) var(--ease);
 }
@@ -120,7 +120,12 @@
 
 .drawerOpen {
   display: block;
-  border-bottom: var(--bw-1) solid var(--line-1);
+  margin-bottom: var(--sp-2);
+  overflow: hidden;
+  border: var(--bw-1) solid var(--line-1);
+  border-radius: var(--r-3);
+  background: var(--surface-2);
+  box-shadow: var(--sh-2);
   opacity: 1;
   transition: opacity var(--dur-drawer) var(--ease-out);
 }
@@ -497,32 +502,60 @@
 }
 .writeRow {
   display: flex;
-  flex-direction: column;
+  align-items: flex-end;
   gap: var(--sp-2);
-  padding: var(--composer-pad-y) var(--composer-pad-x);
+  padding: var(--composer-capsule-pad);
+  padding-inline-start: var(--composer-capsule-lead);
 }
 .toolRow {
+  container: composerTools / inline-size;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-2);
   min-width: 0;
+  margin-top: var(--sp-2);
+  padding-inline: var(--composer-tools-start) var(--composer-tools-end);
 }
 .toolsLeft {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   min-width: 0;
+}
+.toolStrips {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  min-width: var(--composer-strip-min);
 }
 .toolsRight {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+@container composerTools (max-width: 448px) {
+  .toolStrips {
+    flex: none;
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+
+  .toolStrips + .toolsRight {
+    margin-inline-start: 0;
+  }
+
+  .statusText,
+  .statusbar .chev {
+    display: none;
+  }
 }
 .input {
-  flex: none;
+  flex: 1;
+  margin-block: calc((var(--btn-sm) - 1lh) / 2);
   min-width: 0;
   min-height: var(--composer-input-min);
   max-height: var(--composer-input-max);
@@ -539,6 +572,11 @@
   padding-inline-start: 0;
   margin-inline-start: 0;
 }
+.input:empty {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .input:empty::before {
   content: attr(data-placeholder);
   color: var(--text-4);
@@ -554,48 +592,6 @@
 .toolBtn {
   flex: none;
 }
-.dirChip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-1);
-  max-width: var(--composer-dir-max);
-  height: var(--icon-btn-sm);
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-1);
-  font-size: var(--fs-pill);
-  color: var(--text-3);
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
-    opacity var(--dur) var(--ease);
-}
-
-.dirChip:hover:not(:disabled) {
-  background: var(--st-hover);
-  color: var(--text-1);
-}
-
-.dirChip:active:not(:disabled) {
-  background: var(--st-active);
-  color: var(--text-1);
-}
-
-.dirChip:disabled {
-  opacity: var(--btn-disabled-o);
-}
-
-.dirChipIcon {
-  flex: none;
-  width: var(--composer-attach-icon);
-  height: var(--composer-attach-icon);
-}
-
-.dirChipLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .sendIcon {
   width: var(--composer-send-icon);
   height: var(--composer-send-icon);
@@ -633,17 +629,17 @@
   gap: var(--sp-1);
   min-width: 0;
   white-space: nowrap;
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--line-1);
+  padding: var(--sp-1) var(--sp-2);
   border-radius: var(--r-full);
-  background: var(--surface-2);
   font-size: var(--fs-pill);
-  color: var(--text-2);
-  transition: border-color var(--dur) var(--ease);
+  color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
-.modelPill:hover {
-  border-color: var(--line-accent);
+.modelPill:hover,
+.modelPill[aria-expanded='true'] {
+  background: var(--st-hover);
+  color: var(--text-1);
 }
 .modePill {
   display: inline-flex;
@@ -651,17 +647,17 @@
   align-items: center;
   max-width: var(--composer-mode-max);
   white-space: nowrap;
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--line-1);
+  padding: var(--sp-1) var(--sp-2);
   border-radius: var(--r-full);
-  background: var(--surface-2);
   font-size: var(--fs-pill);
-  color: var(--text-2);
-  transition: border-color var(--dur) var(--ease);
+  color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
-.modePill:hover {
-  border-color: var(--line-accent);
+.modePill:hover,
+.modePill[aria-expanded='true'] {
+  background: var(--st-hover);
+  color: var(--text-1);
 }
 .ctxRing {
   display: flex;
@@ -893,7 +889,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) var(--composer-capsule-lead);
   background: var(--surface-accent);
 }
 

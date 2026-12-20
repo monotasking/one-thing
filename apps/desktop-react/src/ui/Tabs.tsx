@@ -45,6 +45,7 @@ export interface TabSpec {
    * 画在 `label` 前面、用一条 `/` 隔开。缺席 = 不分段(聊天会话、别的种类)。
    */
   crumb?: string
+  crumbAction?: { readonly tip?: string; readonly busy: boolean; readonly run: () => void }
   /** lucide 图标名,与 items 表同一套字符串 */
   icon?: string
   /**
@@ -518,7 +519,8 @@ export function Tabs({
              * **这一格还没有名字**(见上面 `untitled`)。只在场时写:有名字那一格的
              * DOM 与从前逐字相同。样式在 `Tabs.module.css` 的 `soft` 档那一段。
              */
-            data-tab-untitled={untitled ? '' : undefined}
+            data-tab-untitled={untitled && !(tab.crumb && tab.crumbAction) ? '' : undefined}
+            data-tab-crumb-only={untitled && tab.crumb && tab.crumbAction ? '' : undefined}
             /*
              * **这一格没有图标**(S4-b 笔 5:会话列表的「聊天 | 编程」两格只有字)。小号那一档「没选中只画图标」
              * 对它不成立 —— 收起名字就什么都不剩了,所以它的名字常显(样式表那一条按这一格认)。
@@ -539,10 +541,16 @@ export function Tabs({
             // 不给初值的话,一条八页的 tab 条要按八下 Tab 才走得出去。
             data-roving-item
             tabIndex={on ? 0 : -1}
-            onClick={() => {
+            onClick={(e) => {
               // 按下那一刻它已经是选中的那一格:这一下是「改它的名字」,不是「切到它」(判词在 `pressedActive` 上)。
-              const rename = renamable && pressedActive.current === tab.id
+              const onCrumb = e.target instanceof Element && e.target.closest('[data-tab-crumb]') !== null
+              const wasActive = pressedActive.current === tab.id
+              const rename = renamable && wasActive
               pressedActive.current = null
+              if (onCrumb && on) {
+                if (wasActive && !tab.crumbAction?.busy) tab.crumbAction?.run()
+                return
+              }
               if (rename) onTabRename?.(tab.id)
               else onSelect(tab.id)
             }}
@@ -601,12 +609,12 @@ export function Tabs({
               */}
               {tab.crumb && (
                 <>
-                  <span className={s.crumb} data-tab-crumb="">
-                    {tab.crumb}
-                  </span>
-                  <span className={s.crumbSep} aria-hidden="true">
-                    /
-                  </span>
+                  <TabCrumb text={tab.crumb} action={tab.crumbAction} />
+                  {!untitled && (
+                    <span className={s.crumbSep} aria-hidden="true">
+                      /
+                    </span>
+                  )}
                 </>
               )}
               {tab.tip ? (
@@ -703,4 +711,18 @@ export function Tabs({
       })}
     </div>
   )
+}
+
+function TabCrumb({ text, action }: { text: string; action: TabSpec['crumbAction'] }) {
+  const crumb = (
+    <span
+      className={s.crumb}
+      data-tab-crumb=""
+      data-tab-crumb-action={action ? '' : undefined}
+      data-tab-crumb-busy={action?.busy ? '' : undefined}
+    >
+      {text}
+    </span>
+  )
+  return action?.tip ? <Tooltip content={action.tip}>{crumb}</Tooltip> : crumb
 }

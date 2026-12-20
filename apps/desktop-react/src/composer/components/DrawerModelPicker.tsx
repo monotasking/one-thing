@@ -147,7 +147,7 @@ export function DrawerModelPicker() {
           <div className={s.pickCols}>
             <div className={s.pickListCol}>
               
-              <div className={s.modelSearch}>
+              <div className={s.modelSearch} data-focus-ring="text">
                 <Search className={s.searchIcon} strokeWidth={2} aria-hidden="true" />
                 <input
                   ref={ref}

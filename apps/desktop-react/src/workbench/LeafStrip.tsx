@@ -367,12 +367,16 @@ function TabRename({
      */
     const target = labelEl && labelRect && labelRect.width > 0 && labelRect.height > 0 ? labelEl : tab
     const r = target.getBoundingClientRect()
-    setBox({ left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height })
+    const glyphs = document.createRange()
+    glyphs.selectNodeContents(target)
+    const g = typeof glyphs.getBoundingClientRect === 'function' ? glyphs.getBoundingClientRect() : null
+    const line = target === labelEl && g && g.height > 0 ? g : r
+    setBox({ left: r.left - c.left, top: line.top - c.top, width: r.width, height: line.height })
     const cs = getComputedStyle(target)
     setFont({
       fontSize: cs.fontSize,
       fontWeight: cs.fontWeight,
-      lineHeight: cs.lineHeight,
+      lineHeight: `${line.height}px`,
       letterSpacing: cs.letterSpacing,
       fontFamily: cs.fontFamily,
       fontStyle: cs.fontStyle,
@@ -437,7 +441,7 @@ function TabRenameInput({
    * **结构性归还**,刚挂上的框会先收到一次 blur;那不是人点走的,不该把编辑吃掉
    * (判词在 `ui/inline-edit` 的 `blurGraceMs` 上)。
    */
-  const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel, cancelOnBlur: true, blurGraceMs: 400 })
+  const edit = useInlineEdit({ controlId: field.id, onCommit, onCancel, cancelOnBlur: true, blurGraceMs: 400, selectOnFocus: false })
   return (
     <Input
       {...field}
@@ -445,7 +449,7 @@ function TabRenameInput({
       size="sm"
       /* 行内那一形:无边框;圆角由下面 `.renameInput` 的 `--input-radius` 指定
        * (跟标签格走,不是 `bare` 缺省的 `--r-1`)。 */
-      variant="bare"
+      variant="line"
       value={value}
       onValueChange={onChange}
       placeholder={placeholder}
@@ -558,6 +562,7 @@ export function tabSpecOf(
     label: kind?.tabTitle?.(ref, opts.open ?? []) ?? live?.text ?? still?.text ?? ref.key,
     // 面包屑的上一级(项目名):活的先(项目换了才跟得上),种类静态那一格兜第一帧。
     crumb: live?.crumb ?? kind?.tabCrumb?.(ref),
+    crumbAction: live?.crumbAction,
     icon: kind?.icon(ref),
     iconNode: kind?.tabIcon?.(ref),
     full: kind?.tabFull === true,

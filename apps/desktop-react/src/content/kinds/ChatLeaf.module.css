@@ -6,6 +6,22 @@
   display: flex;
   --chat-bottom-inset: calc(var(--composer-h) + var(--composer-gap));
 }
+.chatArea::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0 var(--scrollbar-hit);
+  bottom: 0;
+  z-index: 1;
+  height: calc(var(--composer-h) + var(--composer-fade));
+  background: linear-gradient(to top, var(--pane-face) var(--composer-h), transparent);
+  pointer-events: none;
+}
+.chatArea:has(> [data-composer-empty])::after {
+  display: none;
+}
+.chatArea:has([data-composer-drawer-open]) {
+  --follow-pill-visibility: hidden;
+}
 .composerDock {
   position: absolute;
   left: 0;
@@ -44,6 +60,7 @@
     color-mix(in srgb, var(--accent) 12%, transparent),
     transparent 70%
   );
+  mask: linear-gradient(to top, transparent, black 28%);
   opacity: 0;
   pointer-events: none;
   z-index: -1;

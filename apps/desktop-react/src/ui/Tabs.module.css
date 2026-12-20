@@ -384,6 +384,32 @@
   font-weight: 500;
 }
 
+.bar[data-look='soft'] .crumb {
+  padding: var(--crumb-card-pad-y) var(--crumb-card-pad-x);
+  margin: calc(-1 * var(--crumb-card-pad-y)) calc(-1 * var(--crumb-card-pad-x));
+  border-radius: var(--r-hover);
+  cursor: default;
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.bar[data-look='soft'] .tabOn .crumb[data-tab-crumb-action] {
+  cursor: pointer;
+}
+
+.bar[data-look='soft'] .crumb[data-tab-crumb-busy] {
+  opacity: var(--btn-disabled-o);
+}
+
+.bar[data-look='soft'] .tab[data-tab-crumb-only] :is(.icon, .label) {
+  display: none;
+}
+
+.bar[data-look='soft'] .crumb:hover {
+  background: var(--hover-paper);
+  box-shadow: var(--hover-paper-ring);
+  color: var(--text-1);
+}
+
 /* 选中不再常显 ✕(定稿第二条:不管选没选中,只在 hover / 聚焦时出现)。 */
 
 .bar[data-look='soft'] .tab:hover {
@@ -431,7 +457,10 @@
  * 点一下是「切到它」,在它身上许诺「点了能改」是一句兑现不了的话。光标同理。
  */
 .bar[data-look='soft'] .tab[data-tab-renamable] .label {
+  overflow: clip;
+  overflow-clip-margin: var(--tab-name-underline-room);
   text-decoration-line: underline;
+  text-decoration-style: dotted;
   text-decoration-color: transparent;
   text-decoration-thickness: var(--bw-1);
   text-underline-offset: var(--tab-name-underline-offset);
@@ -442,8 +471,8 @@
   cursor: text;
 }
 
-.bar[data-look='soft'] .tabOn[data-tab-renamable]:hover .label {
-  text-decoration-color: var(--line-2);
+.bar[data-look='soft'] .tabOn[data-tab-renamable] .label:hover {
+  text-decoration-color: color-mix(in srgb, var(--text-1) 40%, transparent);
 }
 
 /*

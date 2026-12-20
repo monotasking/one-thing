@@ -11,6 +11,7 @@ import { ComposerCompanion } from './ComposerCompanion'
 import { composerStageOf } from './composer-stage'
 import { currentSessions, useSessionsSource } from '../../data/sessions-source'
 import { findSession, projectNameOf } from '../../expose/projection'
+import { useBindWorkdir } from '../files/bind-workdir'
 import { useLiveTitleStore } from '../../stage/live-title'
 import { t, useT } from '../../i18n'
 import { useExposeStore } from '../../expose/store'
@@ -146,12 +147,20 @@ function SessionIdentity({
   const sessions = useSessionsSource((st) => st.sessions)
   const session = findSession(sessions, sessionId)
   const text = session?.title ?? tr('topbar.newSession')
-  const crumb = session?.projectId ? projectNameOf(session.projectId) : undefined
+  const { cwd, pending, pick, canPick } = useBindWorkdir(sessionId)
+  const choosable = session !== undefined && canPick
+  const chooseLabel = tr('composer.workdirUnset')
+  const crumb = cwd ? projectNameOf(cwd) : choosable ? chooseLabel : undefined
+  const crumbTip = cwd ? tr('composer.workdir', { path: cwd }) : undefined
   const id = refId(contentRef)
   useEffect(() => {
-    useLiveTitleStore.getState().setLiveTitle(id, { text, ...(crumb === undefined ? {} : { crumb }) })
-    return () => useLiveTitleStore.getState().setLiveTitle(id, null)
-  }, [id, text, crumb])
+    useLiveTitleStore.getState().setLiveTitle(id, {
+      text,
+      ...(crumb === undefined ? {} : { crumb }),
+      ...(choosable ? { crumbAction: { label: chooseLabel, tip: crumbTip, busy: pending, run: pick } } : {}),
+    })
+  }, [id, text, crumb, choosable, chooseLabel, crumbTip, pending, pick])
+  useEffect(() => () => useLiveTitleStore.getState().setLiveTitle(id, null), [id])
   return null
 }
 

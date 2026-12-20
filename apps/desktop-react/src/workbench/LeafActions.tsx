@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   Columns2,
   Ellipsis,
+  Folder,
   Pencil,
   PictureInPicture2,
   Pin,
@@ -19,6 +20,7 @@ import { useLeafMenuAt, useLeafMenuStore } from './leaf-menu'
 import { canDetachTabAt, useCloseLeafTab } from './leaf-tabs'
 import { contentKindOf, isCompanionRef, partsOfContent, refId, renamerOf, stripAccessoryOf } from './kinds'
 import { useTabRename } from './tab-rename'
+import { useLiveTitle } from '../stage/live-title'
 import { isPinnedAt, previewIndexOf } from './tree'
 import {
   SESSION_OPEN_MODE_LABELS,
@@ -152,6 +154,7 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
     return named >= 0 ? named : leaf.active
   }, [menuAt?.tabId, leaf.tabs, leaf.active])
   const target = leaf.tabs[at] ?? null
+  const crumbAction = useLiveTitle(target ? refId(target) : null)?.crumbAction
   /**
    * **这一格挪得走吗**(U3-b,2026-09-08)。
    *
@@ -301,6 +304,20 @@ export function LeafActions({ leaf, hostMenuRows }: { leaf: PaneLeafNode; hostMe
          * 架子叶与浮窗叶多一节「分屏 ▸」,再多宿主自己那几项。
          */
         <Menu x={menuAt.x} y={menuAt.y} onClose={closeMenu} label={t('workbench.tabActions')}>
+          {crumbAction && (
+            <MenuItem
+              disabled={crumbAction.busy}
+              onClick={() => {
+                closeMenu()
+                crumbAction.run()
+              }}
+            >
+              <span className={s.menuLine}>
+                <Folder className={s.menuIcon} strokeWidth={1.75} aria-hidden="true" />
+                <span className={s.menuMain}>{crumbAction.label}</span>
+              </span>
+            </MenuItem>
+          )}
           {/*
             **重命名**(10-09)。只在身份格上、而且这一种自述改得动时出现 —— 与那一格的 ⋯
             同一个判据、同一个动作(`useTabRename.start`),这一行是它的**键盘入口**

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>胶囊输入框</title>
+<style>
+:root {
+  color-scheme: light;
+  --s0: light-dark(#fafaf8, #171716);
+  --s1: light-dark(#f3f3f1, #1e1e1c);
+  --s2: light-dark(#ffffff, #242422);
+  --t1: light-dark(#1a1a18, #ecece7);
+  --t2: light-dark(#454541, #c3c3bb);
+  --t3: light-dark(#56564f, #a0a097);
+  --t4: light-dark(#66665f, #8b8b83);
+  --line: light-dark(#e6e6e2, #363633);
+  --accent: light-dark(#1b62c9, #7aa9f0);
+  --on-accent: light-dark(#ffffff, #10213b);
+  --warn: light-dark(#8f5b00, #e2b25c);
+  --ok: light-dark(#1b7349, #6cc79a);
+  --hover: color-mix(in srgb, var(--t1) 6%, transparent);
+  --press: color-mix(in srgb, var(--t1) 10%, transparent);
+  --sel: color-mix(in srgb, var(--accent) 10%, transparent);
+  --paper: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .07));
+  --paper-ring: 0 0 0 1px color-mix(in srgb, var(--t1) 10%, transparent), 0 1px 2px light-dark(rgb(26 26 24 / .08), rgb(0 0 0 / .3));
+  --sh: 0 8px 24px light-dark(rgb(26 26 24 / .12), rgb(0 0 0 / .45));
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --cap-h: 46px;
+  --cap-r: 23px;
+}
+:root[data-dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: light-dark(#dcdcd7, #0c0c0b); color: var(--t1); font: 14px/1.5 -apple-system, system-ui, "PingFang SC", sans-serif; overflow: hidden; }
+button, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.knobs { flex: none; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 12px 20px; font-size: 13px; }
+.knob { display: flex; align-items: center; gap: 8px; color: var(--t3); }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--t1) 8%, transparent); }
+.seg button { padding: 3px 10px; border-radius: 6px; color: var(--t2); white-space: nowrap; }
+.seg button[aria-pressed=true] { background: var(--s2); color: var(--t1); box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+
+.stage { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 0 20px 20px; }
+.win { display: flex; width: 100%; max-width: 1240px; border-radius: 12px; overflow: hidden; background: var(--s2); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), 0 20px 60px rgb(0 0 0 / .22); transition: max-width 200ms var(--ease); }
+.win[data-narrow] { max-width: 460px; }
+.win[data-narrow] .side { display: none; }
+.side { flex: none; width: 232px; background: var(--s0); border-right: 1px solid var(--line); font-size: 13.5px; color: var(--t2); }
+.lights { height: 52px; display: flex; align-items: center; gap: 8px; padding-left: 16px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.side p { margin: 10px 14px 2px; font-size: 12px; color: var(--t4); }
+.side div.row { margin: 0 6px; padding: 5px 8px; border-radius: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side div.row[data-on] { background: color-mix(in srgb, var(--t1) 8%, transparent); color: var(--t1); }
+
+.chat { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.top { flex: none; height: 52px; display: flex; align-items: center; padding: 0 16px; box-shadow: inset 0 -1px 0 var(--line); }
+.title { display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; font-size: 13px; font-weight: 500; line-height: 1; }
+.crumb { flex: none; max-width: 100%; padding: 3px 6px; margin: -3px -6px; border-radius: 8px; color: var(--t3); font-weight: 500; line-height: 1; white-space: nowrap; transition: background 120ms var(--ease), box-shadow 120ms var(--ease), color 120ms var(--ease); }
+.crumb:hover, .crumb[aria-expanded=true] { background: var(--paper); box-shadow: var(--paper-ring); color: var(--t1); }
+.sep { color: var(--t4); }
+.name { min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+
+.log { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 28px 0 170px; font-size: 15px; line-height: 1.75; }
+.col { width: 87%; max-width: 780px; margin: 0 auto; }
+.log p { margin: 0 0 1.25em; }
+.me { width: fit-content; max-width: 80%; margin: 0 0 24px auto; padding: 8px 14px; border-radius: 14px; background: var(--s1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.log code { font: 13px ui-monospace, Menlo, monospace; background: var(--s1); padding: 2px 5px; border-radius: 5px; }
+
+.dock { position: absolute; inset: auto 0 0; pointer-events: none; }
+.dock::before { content: ""; position: absolute; inset: -44px 12px 0 0; background: linear-gradient(transparent, var(--s2) 40px); }
+.dock > .col { position: relative; pointer-events: auto; padding-bottom: 12px; }
+.chat[data-empty] .dock { bottom: 40%; }
+.chat[data-empty] .log { visibility: hidden; }
+
+.cap { position: relative; display: flex; align-items: flex-end; min-height: var(--cap-h); padding: 6px 6px 6px 18px; border: 1px solid var(--line); border-radius: var(--cap-r); background: var(--s2); box-shadow: 0 2px 10px light-dark(rgb(26 26 24 / .07), rgb(0 0 0 / .35)); transition: border-color 120ms var(--ease); }
+.cap:hover { border-color: light-dark(#d2d2cd, #4a4a46); }
+.cap[data-drop] { border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 4%, var(--s2)); }
+textarea { flex: 1; min-width: 0; height: 24px; max-height: 120px; margin: 4px 10px 4px 0; padding: 0; border: 0; outline: 0; resize: none; background: none; font-size: 15px; line-height: 24px; scrollbar-width: none; caret-color: var(--accent); }
+textarea::placeholder { color: var(--t4); }
+.send { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.send svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.under .send { width: 26px; height: 26px; }
+.win[data-send=under] textarea { margin-right: 12px; }
+
+.under { display: flex; align-items: center; gap: 4px; height: 28px; margin-top: 8px; padding: 0 14px 0 11px; font-size: 12.5px; color: var(--t3); }
+.win[data-send=under] .under { padding-right: 7px; gap: 4px; }
+.ctl { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 13px; white-space: nowrap; transition: background 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease); }
+.ctl:hover, .ctl[aria-expanded=true] { background: var(--hover); color: var(--t1); }
+.ctl:active { background: var(--press); }
+.ctl svg { width: 12px; height: 12px; }
+.ctl.sq { width: 28px; padding: 0; justify-content: center; } .ctl.sq svg { width: 15px; height: 15px; }
+.ctl.model { flex: 0 1 auto; min-width: 0; } .ctl.model > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.ctl.model small { font-size: inherit; opacity: .8; } .ctl.model svg { width: 10px; height: 10px; stroke-width: 2; }
+.ctl[data-direct] svg { color: var(--warn); }
+.win[data-edge=line] .ctl:not(.sq):not(.job) { border: 1px solid var(--line); background: var(--s2); color: var(--t2); }
+.win[data-edge=line] .ctl:not(.sq):not(.job):hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.win[data-edge=line] .under { gap: 6px; }
+.gap { flex: 1; }
+.ctl.job { flex: 0 1 auto; min-width: 0; } .ctl.job span { overflow: hidden; text-overflow: ellipsis; }
+.ctl.job i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.ring { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; }
+.ring svg { width: 18px; height: 18px; transform: rotate(-90deg); stroke-width: 2.4; }
+.win[data-send=under] .ring { margin-right: 8px; }
+.win[data-narrow] .ctl.perm span, .win[data-narrow] .ctl.job span { display: none; }
+
+.card { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 3; border: 1px solid var(--line); border-radius: 14px; background: var(--s2); box-shadow: var(--sh); overflow: hidden; animation: in 140ms ease-out; }
+@keyframes in { from { opacity: 0; } }
+.list { padding: 6px; max-height: 300px; overflow-y: auto; }
+.list h4 { margin: 6px 12px 2px; font-size: 11.5px; color: var(--t4); font-weight: 600; }
+.opt { display: flex; gap: 10px; align-items: center; width: 100%; padding: 7px 12px; border-radius: 8px; text-align: left; font-size: 14px; color: var(--t2); }
+.opt:hover { background: var(--hover); } .opt[data-on] { background: var(--sel); color: var(--t1); }
+.opt em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--t4); white-space: nowrap; }
+.rungs { display: flex; gap: 4px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--t3); }
+.rungs button { padding: 3px 10px; border-radius: 8px; } .rungs button:hover { background: var(--hover); } .rungs button[data-on] { background: var(--sel); color: var(--t1); }
+.out { margin: 0; padding: 12px 16px; font: 12.5px/1.6 ui-monospace, Menlo, monospace; color: var(--t2); overflow-x: auto; }
+
+.atts { display: flex; gap: 8px; position: absolute; left: 14px; bottom: calc(100% + 8px); }
+.att { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--s2); box-shadow: 0 2px 8px rgb(0 0 0 / .07); font-size: 12.5px; color: var(--t2); }
+.att button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--t3); } .att button:hover { background: var(--hover); color: var(--t1); } .att svg { width: 12px; height: 12px; }
+
+.ask { flex: 1; min-width: 0; padding: 8px 12px 8px 0; }
+.ask b { display: block; margin-bottom: 8px; font-weight: 500; font-size: 15px; }
+.ask .opt { border: 1px solid var(--line); margin-top: 6px; }
+
+.scrim { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: rgb(26 26 24 / .2); }
+.finder { width: min(380px, 90%); border-radius: 12px; background: var(--s2); box-shadow: 0 20px 48px rgb(0 0 0 / .3); padding: 8px; }
+.finder h3 { margin: 6px 12px 8px; font-size: 13px; font-weight: 600; }
+.finder .opt svg { width: 15px; height: 15px; color: var(--accent); }
+.foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 6px 4px; }
+.foot button { height: 28px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--line); } .foot button:hover { background: var(--hover); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="knobs">
+  <div class="knob">状态<div class="seg" data-k="state"><button data-v="rest">平常</button><button data-v="multi">多行</button><button data-v="att">附件</button><button data-v="model">选模型</button><button data-v="job">后台命令</button><button data-v="busy">生成中</button><button data-v="ask">提问</button><button data-v="new">新会话</button></div></div>
+  <div class="knob">发送键<div class="seg" data-k="send"><button data-v="in">胶囊里</button><button data-v="under">下方</button></div></div>
+  <div class="knob">下方控件<div class="seg" data-k="edge"><button data-v="none">无边</button><button data-v="line">描边</button></div></div>
+  <div class="knob">窗口<div class="seg" data-k="width"><button data-v="wide">宽</button><button data-v="narrow">窄</button></div></div>
+  <div class="knob"><div class="seg" data-k="theme"><button data-v="light">亮</button><button data-v="dark">暗</button></div></div>
+</div>
+<div class="stage"><div class="win" id="win">
+  <aside class="side"><div class="lights"><i></i><i></i><i></i></div>
+    <p>start-electron</p><div class="row" id="here">调整 composer 布局</div><div class="row">跟随缓冲</div><div class="row">提示气泡重画</div>
+    <p>personal-site</p><div class="row">首页加载慢</div></aside>
+  <section class="chat" id="chat">
+    <header class="top"><div class="title"><button class="crumb" id="crumb" aria-expanded="false"></button><span class="sep" id="sep" aria-hidden="true">/</span><span class="name" id="name">调整 composer 布局</span></div></header>
+    <div class="log" id="log"><div class="col" id="msgs">
+      <div class="me">侧栏的会话行，悬停时的预览卡能不能晚一点出来？</div>
+      <p>可以。现在鼠标一停就弹，是因为延迟写成了 0。我把它改成停稳 300 毫秒后再出现，已经开着一张的时候，移到下一行仍然立刻切换。</p>
+      <p>改动只有一处，在 <code>SessionPreview.tsx</code>。移出侧栏后计时会清掉，所以快速划过整个列表不会留下一张迟到的卡片。</p>
+      <div class="me">好，顺便看看键盘走到那一行时会不会也弹。</div>
+      <p>会。键盘聚焦走的是同一段计时，停在一行上 300 毫秒后出现，按方向键换行时立刻跟过去，按 Esc 收起。</p>
+      <p>测试补了三条：停稳才出现、划过不出现、键盘换行立刻切换。三条都通过了。</p>
+      <p>另外发现卡片贴着窗口底边时会被裁掉一截，原因是它只按行的位置往下摆，没有看下面还剩多少高度。我让它在放不下时改为向上展开。</p>
+    </div></div>
+    <div class="dock"><div class="col"><div style="position:relative"><div id="above"></div>
+      <div class="cap" id="cap"><textarea id="ta" rows="1" aria-label="消息" placeholder="说点什么…( @ 文件 · / 命令 )"></textarea><div class="ask" id="ask" hidden></div></div></div>
+      <div class="under" id="under">
+        <button class="ctl sq" id="clip" aria-label="添加附件"><svg viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+        <button class="ctl model" id="model" aria-expanded="false"><span id="mname">claude-opus-5-5</span><small id="mlevel">· 高</small><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="ctl perm" id="perm"></button>
+        <span class="gap"></span>
+        <button class="ctl job" id="job" aria-label="后台命令" aria-expanded="false" hidden><i></i><span>npm run test:watch</span></button>
+        <button class="ring" id="ring" aria-label="上下文已用 38%"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" stroke="var(--line)"/><circle id="arc" cx="9" cy="9" r="7" stroke="var(--accent)" stroke-dasharray="16.7 44"/></svg></button>
+      </div></div></div>
+    <div class="scrim" id="scrim" hidden><div class="finder" role="dialog" aria-label="选择工作目录"><h3>选择工作目录</h3><div id="dirs"></div><div class="foot"><button id="cancel">取消</button></div></div></div>
+  </section>
+</div></div>
+<script>
+const $ = id => document.getElementById(id)
+const UP = '<svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg>'
+const STOP = '<svg viewBox="0 0 24 24" style="fill:currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>'
+const X = '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>'
+const SHIELD = 'M20 13c0 5-3.5 7.500-7.660 8.950a1 1 0 0 1-.67-.01C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.240-2.720a1.170 1.170 0 0 1 1.520 0C14.510 3.810 17 5 19 5a1 1 0 0 1 1 1z'
+const FOLDER = '<svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.900a2 2 0 0 1-1.690-.9L9.600 3.900A2 2 0 0 0 7.930 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>'
+const DIRS = ['start-electron', 'personal-site', 'TransReader', 'notebook']
+const MODELS = [['claude-opus-5-5', 'Anthropic'], ['claude-sonnet-5-5', 'Anthropic'], ['claude-haiku-5-5', 'Anthropic']]
+const FILES = ['Composer.tsx', 'Composer.module.css', 'TopBarTabs.tsx', 'SessionPreview.tsx'], CMDS = ['/compact', '/review', '/feature', '/bugfix']
+const ui = { state: 'rest', send: 'in', edge: 'none', width: 'wide', theme: 'light' }
+const s = { dir: DIRS[0], direct: false, model: 0, level: '高', atts: [], open: null, busy: false, ask: false, empty: false, job: false }
+const ta = $('ta')
+const send = document.createElement('button'); send.className = 'send'
+const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+
+function grow() { ta.style.height = '24px'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; ta.scrollTop = ta.scrollHeight }
+function render() {
+  const w = $('win')
+  w.dataset.send = ui.send; w.dataset.edge = ui.edge; w.toggleAttribute('data-narrow', ui.width === 'narrow')
+  document.documentElement.toggleAttribute('data-dark', ui.theme === 'dark')
+  document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', ui[g.dataset.k] === b.dataset.v)))
+  $('chat').toggleAttribute('data-empty', s.empty)
+  $('crumb').textContent = s.dir ?? '选择工作目录'
+  $('crumb').setAttribute('aria-label', s.dir ? '工作目录：' + s.dir : '选择工作目录')
+  $("here").toggleAttribute("data-on", !s.empty); $("arc").style.display = s.empty ? "none" : ""
+  $('name').hidden = $('sep').hidden = s.empty
+  ta.hidden = s.ask; $('ask').hidden = !s.ask
+  $('ask').innerHTML = s.ask ? '<b>贴底放不下时，预览卡往哪边展开？</b>' + ['向上展开', '留在原位，内部滚动'].map(t => `<button class="opt" data-ans="${t}">${t}</button>`).join('') : ''
+  ;(ui.send === 'in' ? $('cap') : $('under')).append(send)
+  send.hidden = s.ask
+  send.innerHTML = s.busy ? STOP : UP; send.setAttribute('aria-label', s.busy ? '停止生成' : '发送')
+  $('mname').textContent = MODELS[s.model][0]; $('mlevel').textContent = '· ' + s.level
+  $('perm').toggleAttribute('data-direct', s.direct)
+  $('perm').setAttribute('aria-label', '权限：' + (s.direct ? '直接动手' : '先问我'))
+  $('perm').innerHTML = `<svg viewBox="0 0 24 24"><path d="${SHIELD}"/>${s.direct ? '<path d="m2 2 20 20"/>' : '<path d="m9 12 2 2 4-4"/>'}</svg><span>${s.direct ? '直接动手' : '先问我'}</span>`
+  $('job').hidden = !s.job
+  $('model').setAttribute('aria-expanded', s.open === 'model'); $('job').setAttribute('aria-expanded', s.open === 'job')
+  let h = ''
+  if (s.open === 'model') h = `<div class="card"><div class="list"><h4>Anthropic</h4>${MODELS.map((m, i) => `<button class="opt" data-model="${i}" ${i === s.model ? 'data-on' : ''}>${m[0]}<em>1M 上下文</em></button>`).join('')}</div><div class="rungs">思考 ${['低', '中', '高', '最大'].map(l => `<button data-level="${l}" ${l === s.level ? 'data-on' : ''}>${l}</button>`).join('')}</div></div>`
+  else if (s.open === 'job') h = '<div class="card"><pre class="out">$ npm run test:watch\n ✓ session-preview.test.tsx  (12 tests)\n ✓ Composer.test.tsx  (86 tests)\n Waiting for file changes…</pre></div>'
+  else if (s.open === '@' || s.open === '/') h = `<div class="card"><div class="list"><h4>${s.open === '@' ? '引用文件' : '命令'}</h4>${(s.open === '@' ? FILES : CMDS).map((t, i) => `<button class="opt" data-ins="${t}" ${i ? '' : 'data-on'}>${t}</button>`).join('')}</div></div>`
+  else if (s.atts.length) h = `<div class="atts">${s.atts.map((a, i) => `<div class="att">${a}<button data-rm="${i}" aria-label="移除附件">${X}</button></div>`).join('')}</div>`
+  $('above').innerHTML = h
+  grow()
+}
+function setState(v) {
+  Object.assign(s, { open: null, busy: false, ask: false, empty: false, job: false, atts: [] }); s.dir ??= DIRS[0]; ta.value = ''
+  if (v === 'multi') ta.value = '把这三处一起改掉：\n1. 预览卡贴底时向上展开\n2. 键盘换行立刻切换\n3. 离开侧栏时清掉计时'
+  if (v === 'att') s.atts = ['贴底被裁.png', '布局说明.md']
+  if (v === 'model') s.open = 'model'
+  if (v === 'job') s.job = true
+  if (v === 'busy') s.busy = true
+  if (v === 'ask') s.ask = true
+  if (v === 'new') { s.empty = true; s.dir = null }
+}
+function submit() {
+  if (s.busy) { s.busy = false; return render() }
+  if (!ta.value.trim()) return
+  const d = document.createElement('div'); d.className = 'me'; d.textContent = ta.value; $('msgs').append(d)
+  ta.value = ''; s.atts = []; s.empty = false; s.open = null; s.busy = true; render(); $('log').scrollTop = 1e6
+}
+document.querySelectorAll('.seg').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; ui[g.dataset.k] = b.dataset.v; if (g.dataset.k === 'state') setState(b.dataset.v); render() })
+send.onclick = submit
+ta.oninput = () => { const m = /(^|\s)([@/])\S*$/.exec(ta.value); s.open = m ? m[2] : null; render() }
+ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const o = s.open && document.querySelector('[data-ins]'); o ? o.click() : s.busy || submit() } }
+$('cap').onclick = e => { if (e.target === $('cap')) ta.focus() }
+const toggle = k => () => { s.open = s.open === k ? null : k; render() }
+$('model').onclick = toggle('model'); $('job').onclick = toggle('job')
+$('perm').onclick = () => { s.direct = !s.direct; render() }
+$('clip').onclick = () => { s.atts.push('贴底被裁.png'); render() }
+$('above').onclick = e => {
+  const d = e.target.closest('button')?.dataset; if (!d) return
+  if (d.model) { s.model = +d.model; s.open = null }
+  if (d.level) s.level = d.level
+  if (d.rm) s.atts.splice(+d.rm, 1)
+  if (d.ins) { ta.value = ta.value.replace(/[@/]\S*$/, (d.ins[0] === '/' ? '' : '@') + d.ins + ' '); s.open = null; ta.focus() }
+  render()
+}
+$('ask').onclick = e => { if (e.target.closest('[data-ans]')) { s.ask = false; s.busy = true; ui.state = 'busy'; render() } }
+function finder(on) {
+  $('scrim').hidden = !on; $('crumb').setAttribute('aria-expanded', on)
+  if (on) { $('dirs').innerHTML = DIRS.map(d => `<button class="opt" data-dir="${d}" ${d === s.dir ? 'data-on' : ''}>${FOLDER}${d}</button>`).join(''); $('dirs').firstChild.focus() } else $('crumb').focus()
+}
+$('crumb').onclick = () => finder(true); $('cancel').onclick = () => finder(false)
+$('dirs').onclick = e => { const b = e.target.closest('[data-dir]'); if (b) { s.dir = b.dataset.dir; render(); finder(false) } }
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('scrim').hidden) finder(false); else if (s.open) { s.open = null; render() } })
+addEventListener('pointerdown', e => { if (s.open && !e.target.closest('.card, .ctl, textarea, .knobs')) { s.open = null; render() } })
+const cap = $('cap')
+cap.ondragover = e => { e.preventDefault(); cap.dataset.drop = '' }; cap.ondragleave = () => delete cap.dataset.drop
+cap.ondrop = e => { e.preventDefault(); delete cap.dataset.drop; s.atts.push(...[...e.dataTransfer.files].map(f => esc(f.name))); render() }
+render(); $('log').scrollTop = 1e6
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import { TodoLab } from './dev/TodoLab'
 import { SessionMergeStateLab } from './dev/SessionMergeStateLab'
 import { SessionMergeInteractiveLab } from './dev/SessionMergeInteractiveLab'
 import { WorkingLab } from './dev/WorkingLab'
+import { ChatLayoutLab } from './dev/ChatLayoutLab'
 import { PerfHud, perfHudEnabled } from './dev/PerfHud'
 
 /**
@@ -33,12 +34,15 @@ export default function App() {
   const sessionMergeInteractiveLab = params?.has('session-merge-interactive-lab') ?? false
   // ?working-lab:working group 全流程实验台(真 ToolCard,假数据)。
   const workingLab = params?.has('working-lab') ?? false
+  const layoutLab = params?.has('layout-lab') ?? false
   // ?input-lab:一个组件的候选形在真实上下文里比(真组件,可点可打字)。
   const inputLab = params?.has('input-lab') ?? false
   const vegaLab = params?.get('vega') ?? null
   return (
     <>
-      {workingLab ? (
+      {layoutLab ? (
+        <ChatLayoutLab />
+      ) : workingLab ? (
         <WorkingLab />
       ) : petLab ? (
         <PetLab />

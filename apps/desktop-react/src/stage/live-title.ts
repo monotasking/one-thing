@@ -54,6 +54,20 @@ export interface LiveTitle {
    * (`SessionIdentity`)已经订着整张会话表,顺手把这一格也发出来。
    */
   crumb?: string
+  crumbAction?: CrumbAction
+}
+
+export interface CrumbAction {
+  readonly label: string
+  readonly tip?: string
+  readonly busy: boolean
+  readonly run: () => void
+}
+
+function sameCrumbAction(a: CrumbAction | undefined, b: CrumbAction | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.label === b.label && a.tip === b.tip && a.busy === b.busy && a.run === b.run
 }
 
 interface LiveTitleStore {
@@ -85,6 +99,7 @@ export const useLiveTitleStore = create<LiveTitleStore>()((set) => ({
         now.text === title.text &&
         now.dirty === title.dirty &&
         now.crumb === title.crumb &&
+        sameCrumbAction(now.crumbAction, title.crumbAction) &&
         sameTitleTip(now.tip, title.tip)
       ) {
         return st

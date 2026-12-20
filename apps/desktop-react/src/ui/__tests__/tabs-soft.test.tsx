@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { Tabs } from '../Tabs'
 import { tabStripChoreo } from '../tab-reorder'
 import type { TabSpec } from '../Tabs'
@@ -423,6 +423,54 @@ describe('面包屑(项目 + title)', () => {
     expect(tab.querySelector('[data-tab-label]')?.textContent).toBe('修一下标签')
     expect(tab.textContent).toContain('onething')
     expect(tab.textContent).toContain('修一下标签')
+  })
+
+  it('crumb 带动作:选中的格点它跑动作,不改名、不切格;忙时不跑', () => {
+    const run = vi.fn()
+    const onSelect = vi.fn()
+    const onTabRename = vi.fn()
+    const view = (busy: boolean, activeId: string) => (
+      <Tabs
+        items={[{ id: 'a', label: '修一下标签', crumb: 'onething', renamable: true, crumbAction: { busy, run } }]}
+        activeId={activeId}
+        look="soft"
+        onSelect={onSelect}
+        onTabRename={onTabRename}
+        label="tabs"
+      />
+    )
+    const press = () => {
+      const crumb = document.querySelector('[data-tab-crumb]')!
+      fireEvent.pointerDown(crumb)
+      fireEvent.click(crumb)
+    }
+    const { rerender } = render(view(false, 'a'))
+    press()
+    expect(run).toHaveBeenCalledTimes(1)
+    rerender(view(true, 'a'))
+    press()
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onTabRename).not.toHaveBeenCalled()
+    rerender(view(false, 'b'))
+    press()
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(onSelect).toHaveBeenCalledWith('a')
+  })
+
+  it('还没有名字但 crumb 带动作:这一格不收起,只画 crumb、不画分隔符', () => {
+    render(
+      <Tabs
+        items={[{ id: 'a', label: '', crumb: '选择工作目录', crumbAction: { busy: false, run: () => {} } }]}
+        activeId="a"
+        look="soft"
+        onSelect={() => {}}
+        label="tabs"
+      />,
+    )
+    const tab = screen.getByRole('tab')
+    expect(tab.hasAttribute('data-tab-untitled')).toBe(false)
+    expect(tab.textContent).toBe('选择工作目录')
   })
 
   it('没有 crumb 的格不画分隔符(聊天会话、别的种类一个像素都不变)', () => {
