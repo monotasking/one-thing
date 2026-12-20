@@ -4,7 +4,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--surface-2);
+  background: var(--pane-face);
   /* 预览窗是「宽了就并排、窄了就行下展开」(§4.5 ⑥),而这块面在舞台 / 浮窗 /
    * 架子三种宿主下宽度各不相同 —— **窗口宽度说明不了它此刻有多宽**,所以断点
    * 只能问容器自己。名字取 searchPanel,与 catalog / composerDrawer 同一体例。 */

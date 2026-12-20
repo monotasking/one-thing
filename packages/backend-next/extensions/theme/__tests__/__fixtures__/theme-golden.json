@@ -202,7 +202,7 @@
   "tables": {
     "flexoki:light": {
       "count": 663,
-      "sha256": "963f374e437de61d98b267058b6fa9731a473315f71b612ff5f937c02f0ba975"
+      "sha256": "2de7815493dca64279cbd266692e2f51d1897020df17140cced6146b497ae5b8"
     },
     "flexoki:dark": {
       "count": 654,
@@ -241,16 +241,16 @@
       "sha256": "4a0ccae10b4cf7198f0a66d7abe7d796645be5cd5693677baa3991358701eb31"
     },
     "catppuccin-latte:light": {
-      "count": 648,
-      "sha256": "58fd4bd252988c6b32b7c0c309824a446d59ee7815b1740ee8811d6fa7521311"
+      "count": 652,
+      "sha256": "86656368b7c15dfcc2ea26b3be8b18951f0e71423d910ff2b94e74c7d946e854"
     },
     "catppuccin-latte:dark": {
       "count": 648,
       "sha256": "cf0b3dbd5b0affda20b524aa7f74e62beacf8bbc4ae5472ed3e730409fb28c86"
     },
     "solarized-light:light": {
-      "count": 648,
-      "sha256": "56c017b362721789095255648e339cdb4245efffd886aacc321027aa170acc3d"
+      "count": 652,
+      "sha256": "285a1ae739a623af76b808fdeaed93865439f59fa0f94583ec0c1bc95ea9c3b3"
     },
     "solarized-light:dark": {
       "count": 648,
@@ -266,11 +266,11 @@
     },
     "gruvbox-light:light": {
       "count": 657,
-      "sha256": "e75d361ddd2015c99a06b2688ebd17e011b99219f08c1b1f2362b77faed5239a"
+      "sha256": "8306a5dd56a901daca03ae9bd2c2195b1a7815d583bb07fb9dbb330b44d0de34"
     },
     "gruvbox-light:dark": {
       "count": 657,
-      "sha256": "75a79a8461b8b7df70ae6a0644fe9d1a759e9d026cb8eadbfbfda6edd3e5e34d"
+      "sha256": "30fe3a83ffcb36094c510b6fa50b947f1aca7e40f452e9299031a95d4046079e"
     },
     "gruvbox-dark:light": {
       "count": 648,
@@ -281,8 +281,8 @@
       "sha256": "41018da6557062219f97ed2018ac41754e9000e0d9ba160f0807008cb5c160aa"
     },
     "one-light:light": {
-      "count": 648,
-      "sha256": "76fdafabf106a0b281af8806647c108201c7f778535d201abd875f072bae9133"
+      "count": 652,
+      "sha256": "d6ced4679fd378a93bdee87a6a95c1e6925ab61a3a8bb4e0d15be9fa1177dd35"
     },
     "one-light:dark": {
       "count": 648,
@@ -297,8 +297,8 @@
       "sha256": "13a141e48037d411bc086e19a25be11e7b731077f5efe24a70c863ca496dd8b7"
     },
     "github-light:light": {
-      "count": 648,
-      "sha256": "85c1c1244dfce9f502d20b023336fbd35455e641d783ad5a9cde2c7345d1fbad"
+      "count": 652,
+      "sha256": "18878132a088cabff3c700e847b49099d517534886d13f37ae93742b896c97d0"
     },
     "github-light:dark": {
       "count": 648,
@@ -321,16 +321,16 @@
       "sha256": "75a64c5afa525f4cc235a2e8a33451100f227bece2eb7b634610e75fabe9acdd"
     },
     "paper-ink:light": {
-      "count": 654,
-      "sha256": "cd31de12f4161fc3260efe862a3e35b9e8a878d1ed094661093f9d5f2a292e01"
+      "count": 658,
+      "sha256": "0078168d77929b6745161fb03c0cc430a122fe67b0eec3c0268b444efbbe6377"
     },
     "paper-ink:dark": {
       "count": 654,
       "sha256": "474aadd1667470bb1755f3df9989990be32ae8143c0d739d8cacfd97640392fe"
     },
     "after-rain-rainbow:light": {
-      "count": 654,
-      "sha256": "b7f1dd61f785635bcbf673c5cec11c31ff1f110a4770eba392c4494a0bc3327a"
+      "count": 658,
+      "sha256": "d8abb81efd90de189dc2a65c23f610c1ad6aca663c65af98cb647191b74c3f9c"
     },
     "after-rain-rainbow:dark": {
       "count": 654,

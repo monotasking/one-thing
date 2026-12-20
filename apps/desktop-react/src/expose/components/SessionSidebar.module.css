@@ -23,6 +23,8 @@
   --expose-row-h: var(--sidebar-row-h);
   --expose-nav-row-h: var(--sidebar-row-h);
   --expose-row-gap: var(--sidebar-row-gap);
+  --text-2: color-mix(in srgb, var(--text-1) var(--sidebar-ink-2-mix), var(--surface-host));
+  --text-3: color-mix(in srgb, var(--text-1) var(--sidebar-ink-3-mix), var(--surface-host));
 }
 
 /* ── 功能行 ───────────────────────────────────────────────────────────────
@@ -140,11 +142,12 @@
   /* 高度由 JS 按目标行写(`offsetHeight`),这里的缺省只是兜底。 */
   height: var(--expose-row-h);
   /* 圆角与行同一格:选中底是行自己的 background,两块底必须同一个半径。 */
-  border-radius: var(--r-1);
+  border-radius: var(--r-hover);
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  background: var(--st-hover);
+  background: var(--hover-paper);
+  box-shadow: var(--hover-paper-ring);
   transition:
     transform var(--dur-nav-veil) cubic-bezier(0.22, 0.61, 0.36, 1),
     opacity var(--dur) var(--ease);
@@ -270,8 +273,9 @@
   right: calc(var(--sp-2) + var(--sp-2) + 2px - 2px);
   top: 0;
   height: var(--expose-nav-row-h);
-  border-radius: var(--r-1);
-  background: var(--st-hover);
+  border-radius: var(--r-hover);
+  background: var(--hover-paper);
+  box-shadow: var(--hover-paper-ring);
   pointer-events: none;
   z-index: 0;
   opacity: 0;

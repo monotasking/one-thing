@@ -13,7 +13,6 @@ export interface ThemeShellRoles {
   inkWeak: string
   tooltipBg: string
   tooltipFg: string
-  shelf?: string
   thumb?: string
   ink3?: string
   line2?: string
@@ -38,7 +37,6 @@ const SHELL_ROLE_VAR_MAP: Record<keyof ThemeShellRoles, string> = {
   inkWeak: '--role-ink-weak',
   tooltipBg: '--role-tooltip-bg',
   tooltipFg: '--role-tooltip-fg',
-  shelf: '--role-shelf',
   thumb: '--role-thumb',
   ink3: '--role-ink-3',
   line2: '--role-line-2',

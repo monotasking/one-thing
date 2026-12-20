@@ -51,7 +51,7 @@
   border-radius: var(--r-1);
   /* 这里不铺底:09-04 「不透明」那条随粘顶一起撤了,行后面就是宿主面。 */
   font-size: var(--fs-meta);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--text-3);
   /* 节头是**结构线**不是主角:降一档字号与灰度,行的标题才是这屏的主角。 */
   letter-spacing: 0.04em;
@@ -102,15 +102,14 @@
  */
 .caret {
   flex: none;
-  width: var(--expose-row-glyph);
-  height: var(--expose-row-glyph);
+  width: var(--row-menu-glyph);
+  height: var(--row-menu-glyph);
   opacity: 0;
   transition: opacity var(--dur-hover-fade) var(--ease);
 }
 
 .head:hover .caret,
-.head[data-active='true'] .caret,
-.head[aria-expanded='false'] .caret {
+.head:focus-visible .caret {
   opacity: 1;
 }
 
@@ -124,6 +123,8 @@
 }
 
 .actions {
+  --icon-btn-xs: var(--row-menu-btn);
+  --icon-btn-glyph-xs: var(--row-menu-glyph);
   flex: none;
   display: flex;
   align-items: center;
@@ -155,8 +156,8 @@
 }
 
 .head[data-caret='after-label'] .caret {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
+  width: var(--expose-row-glyph);
+  height: var(--expose-row-glyph);
   margin-left: calc(var(--expose-caret-gap) - var(--sp-2));
   transform: rotate(90deg);
   transition:

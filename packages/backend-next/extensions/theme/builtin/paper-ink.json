@@ -204,5 +204,15 @@
       "info": "dailan",
       "infoLight": "rgba(57, 88, 111, 0.10)"
     }
+  },
+
+  "shellRoles": {
+    "light": {
+      "canvas": "#FAF6EA",
+      "inset": "#ECE4D0",
+      "card": "#FFFDF6",
+      "raised": "#FFFDF6"
+    },
+    "dark": {}
   }
 }

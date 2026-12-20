@@ -49,9 +49,10 @@
   width: 100%;
   height: var(--expose-nav-row-h);
   padding-inline: var(--sp-2);
-  border-radius: var(--r-1);
+  border-radius: var(--r-hover);
   color: var(--text-1);
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
+  font-weight: 500;
   text-align: start;
   cursor: default;
   /* 无位移原则:hover 只上薄膜,一格位置都不动。 */
@@ -89,9 +90,10 @@
   min-width: 0;
   height: var(--expose-nav-row-h);
   padding-inline: var(--sp-2);
-  border-radius: var(--r-1);
+  border-radius: var(--r-hover);
   color: var(--text-1);
-  font-size: var(--fs-label);
+  font-size: var(--fs-meta);
+  font-weight: 500;
   /* 无位移原则:hover 只上薄膜,一格位置都不动(与 .row 逐字同一句)。 */
   transition: background-color var(--dur) var(--ease);
 }

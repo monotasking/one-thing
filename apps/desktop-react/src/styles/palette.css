@@ -3,7 +3,7 @@
   --surface-1: #f3f3f1;
   --surface-2: #ffffff;
   --surface-3: #ffffff;
-  --surface-shelf: var(--surface-2);
+  --surface-shelf: var(--surface-0);
   --surface-thumb: #ffffff;
 
   --text-1: #1a1a18;
@@ -35,8 +35,6 @@
   --scrim: rgba(26, 26, 24, 0.32);
   --glass: rgba(255, 255, 255, 0.55);
   --dock-sep: rgba(26, 26, 24, 0.14);
-  --tooltip-bg: #1a1a18;
-  --tooltip-text: #fafaf8;
   --accent-soft: rgba(27, 98, 201, 0.12);
   --on-accent: #ffffff;
   --face-g0-a: #a5b4d4;

@@ -47,4 +47,21 @@ describe('脸与檐配对', () => {
     expect(reads.length).toBeGreaterThan(0)
     for (const read of reads) expect(read).toBe('var(--code-face, var(--pane-face))')
   })
+
+  it.each([
+    'content/AppsPanel',
+    'content/FilesPanel',
+    'content/MusicPanel',
+    'content/NotificationsPanel',
+    'content/changes/ChangesPanel',
+    'content/kinds/ShelfAppPicker',
+    'content/todo/TodoPanel',
+    'search/components/SearchPanel',
+    'tasks/TasksPanel',
+    'workspace/components/WorkspaceOverview',
+  ])('%s 的底跟着它所在的区域,不自己铺卡片色', (panel) => {
+    const css = readFileSync(path.join(SRC, `${panel}.module.css`), 'utf8')
+    const root = /(?:^|\n)\.panel\s*\{([^}]*)\}/.exec(css)?.[1]
+    expect(root).toContain('background: var(--pane-face)')
+  })
 })

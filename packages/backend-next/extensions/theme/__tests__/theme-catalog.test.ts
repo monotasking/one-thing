@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { THEME_MODES } from '@onething/contract/theme'
 import { BUILTIN_THEMES, DEFAULT_THEME_ID, findBuiltinTheme, themeHasMode, themeSummaryOf, themeVariables } from '../theme-catalog.js'
+import { toOklch } from '../theme-color-math.js'
 import golden from './__fixtures__/theme-golden.json' with { type: 'json' }
 
 function digestOf(variables: Record<string, string>): { count: number; sha256: string } {
@@ -11,7 +12,7 @@ function digestOf(variables: Record<string, string>): { count: number; sha256: s
 
 const INHERITED_THEMES = BUILTIN_THEMES.filter((theme) => theme.id !== DEFAULT_THEME_ID)
 
-describe('搬来的十八套主题钉在金样上:flexoki 与 gruvbox-light 的浅色档按 base46 重映射,其余与旧后端逐字相同', () => {
+describe('搬来的十八套主题钉在金样上:八套浅色主题带自己的面层角色,深色档与旧后端逐字相同', () => {
   it('顺序、名字、明暗档与预览四色都和金样一样', () => {
     expect(INHERITED_THEMES.map(themeSummaryOf)).toEqual(golden.list)
   })
@@ -39,8 +40,24 @@ describe('主题的明暗档', () => {
   })
 })
 
-describe('架子在浅色档不另起一档', () => {
-  it.each(BUILTIN_THEMES.filter((theme) => themeHasMode(theme, 'light')).map((theme) => theme.id))('%s 跟卡片同色', (id) => {
-    expect(themeVariables(findBuiltinTheme(id)!, 'light')['--role-shelf']).toBeUndefined()
+function lightnessOf(color: string): number {
+  return toOklch(color)!.l!
+}
+
+describe.each(BUILTIN_THEMES.filter((theme) => themeHasMode(theme, 'light')).map((theme) => theme.id))('%s 的浅色档越浮越亮', (id) => {
+  const variables = themeVariables(findBuiltinTheme(id)!, 'light')
+  const surface = (role: string) => lightnessOf(variables[`--role-${role}`]!)
+
+  it('卡片不比画布暗,浮层不比卡片暗', () => {
+    expect(surface('card')).toBeGreaterThanOrEqual(surface('canvas'))
+    expect(surface('raised')).toBeGreaterThanOrEqual(surface('card'))
+  })
+
+  it('侧栏与内嵌面比画布暗一档', () => {
+    expect(surface('inset')).toBeLessThan(surface('canvas'))
+  })
+
+  it('画布就是主题的聊天底色', () => {
+    expect(variables['--role-canvas']!.toUpperCase()).toBe(variables['--bg-chat']!.toUpperCase())
   })
 })

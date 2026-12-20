@@ -40,14 +40,15 @@ describe('节头当普通 item 用', () => {
    * 显形只动 opacity、常驻在流里:条件渲染或 display 切换会让节名在悬停那一刻
    * 左右跳一格(无位移原则)。
    */
-  it('箭头在行尾、常驻在流里、悬停或已折叠才显(只动 opacity)', () => {
+  it('箭头在行尾、常驻在流里、只在悬停或键盘聚焦时显(只动 opacity)', () => {
     const css = read('SectionHead.module.css')
     const caret = block(css, '.caret {')
     expect(caret).toMatch(/opacity:\s*0/)
     expect(caret).toMatch(/transition:\s*opacity/)
     // 节名是这一行唯一的弯腰件 —— 它吸满剩余空间,箭头因此被挤到行尾。
     expect(block(css, '.label {')).toMatch(/flex:\s*1 1 auto/)
-    expect(css).toMatch(/\.head\[aria-expanded='false'\] \.caret/)
+    expect(css).not.toMatch(/\.head\[aria-expanded='false'\] \.caret\s*[,{]/)
+    expect(css).toMatch(/\.head:focus-visible \.caret/)
     expect(css).toMatch(/\.head:hover \.caret/)
   })
 

@@ -5,7 +5,7 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--pane-face);
 }
 
 .scroller {
@@ -89,7 +89,7 @@
   gap: var(--sp-1);
   padding-top: var(--sp-2);
   border-top: var(--bw-1) solid var(--line-1);
-  background: var(--surface-2);
+  background: var(--pane-face);
 }
 
 .sheet {
@@ -181,7 +181,7 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    var(--surface-2) 0 var(--music-disc-hole),
+    var(--pane-face) 0 var(--music-disc-hole),
     var(--sleeve-light) calc(var(--music-disc-hole) + 1%) var(--music-disc-label),
     var(--music-disc-face) calc(var(--music-disc-label) + 1%) 100%
   );

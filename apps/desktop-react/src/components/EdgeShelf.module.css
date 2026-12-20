@@ -16,6 +16,7 @@
 }
 
 .sideLeft {
+  --surface-shelf: var(--surface-sidebar);
   grid-area: shelfLeft;
   border-right-width: 1px;
 }

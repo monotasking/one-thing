@@ -191,5 +191,15 @@
       "info": "cyan",
       "infoLight": "rgba(1, 132, 188, 0.1)"
     }
+  },
+
+  "shellRoles": {
+    "light": {
+      "canvas": "#FAFAFA",
+      "inset": "#F0F0F0",
+      "card": "#FAFAFA",
+      "raised": "#FAFAFA"
+    },
+    "dark": {}
   }
 }

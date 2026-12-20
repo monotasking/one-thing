@@ -33,7 +33,6 @@ function rolesOf(mode: ThemeMode) {
   const role = (name: string) => rgbOf(variables[`--role-${name}`] ?? '')
   return {
     variables,
-    shelf: rgbOf(variables['--role-shelf'] ?? variables['--role-card'] ?? ''),
     canvas: role('canvas'),
     card: role('card'),
     raised: role('raised'),
@@ -51,22 +50,9 @@ function rolesOf(mode: ThemeMode) {
   }
 }
 
-describe('Onething 的架子', () => {
-  it('浅色档跟卡片同色,不比画布暗', () => {
-    const t = rolesOf('light')
-    expect(t.variables['--role-shelf']).toBeUndefined()
-    expect(luminance(t.shelf)).toBeGreaterThanOrEqual(luminance(t.canvas))
-  })
-
-  it('深色档比画布再退一档', () => {
-    const t = rolesOf('dark')
-    expect(luminance(t.shelf)).toBeLessThan(luminance(t.canvas))
-  })
-})
-
 describe.each(THEME_MODES)('Onething 的 %s 档', (mode) => {
   const t = rolesOf(mode)
-  const surfaces = [t.shelf, t.inset, t.canvas, t.card, t.raised]
+  const surfaces = [t.inset, t.canvas, t.card, t.raised]
 
   it('越浮越亮:画布 < 卡片 ≤ 浮层', () => {
     expect(luminance(t.canvas)).toBeLessThan(luminance(t.card))

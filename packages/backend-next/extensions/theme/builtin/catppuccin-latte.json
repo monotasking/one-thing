@@ -204,5 +204,15 @@
       "info": "sapphire",
       "infoLight": "rgba(32, 159, 181, 0.1)"
     }
+  },
+
+  "shellRoles": {
+    "light": {
+      "canvas": "#EFF1F5",
+      "inset": "#E6E9EF",
+      "card": "#EFF1F5",
+      "raised": "#EFF1F5"
+    },
+    "dark": {}
   }
 }

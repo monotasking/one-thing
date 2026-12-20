@@ -3,7 +3,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--surface-2);
+  background: var(--pane-face);
 }
 .head {
   flex: none;
@@ -250,8 +250,8 @@
   position: relative;
   overflow: auto;
   overscroll-behavior: contain;
-  --code-face: var(--surface-2);
-  background: var(--surface-2);
+  --code-face: var(--pane-face);
+  background: var(--pane-face);
 }
 .fileArea[data-change-inline='true'] .body {
   border-left: var(--bw-1) solid var(--line-1);

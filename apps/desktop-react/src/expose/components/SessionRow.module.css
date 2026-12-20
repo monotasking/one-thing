@@ -19,7 +19,7 @@
   min-width: 0;
   height: var(--expose-row-h);
   padding-inline: var(--sp-2);
-  border-radius: var(--r-1);
+  border-radius: var(--r-hover);
   cursor: default;
   /* 无位移原则:hover / 当前 / 活动三态只上薄膜与环,一格位置都不动。 */
   transition: background-color var(--dur) var(--ease);
@@ -162,6 +162,10 @@
   white-space: nowrap;
 }
 
+.row[aria-selected='true'] .title {
+  font-weight: 500;
+}
+
 /*
  * **合并项:一个 item 左右分开**(2026-11-18 用户口径)。
  * 两半各占一半,中间一条细线;整行仍是一个 treeitem —— 点哪半都切整组。
@@ -281,6 +285,8 @@
  * 长度 = 动作层往左伸出去的内边距 = --expose-veil-w(一个数两处用,判词在 tokens)。
  */
 .actions {
+  --icon-btn-xs: var(--row-menu-btn);
+  --icon-btn-glyph-xs: var(--row-menu-glyph);
   position: absolute;
   inset-inline-end: var(--sp-1);
   top: 0;

@@ -2,7 +2,7 @@
   height: 100%;
   overflow-y: auto;
   padding: var(--sp-5);
-  background: var(--surface-2);
+  background: var(--pane-face);
 }
 
 .head {

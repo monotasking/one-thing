@@ -24,4 +24,6 @@
   overflow: hidden;
   container-type: inline-size;
   container-name: expose;
+  --text-2: color-mix(in srgb, var(--text-1) var(--sidebar-ink-2-mix), var(--surface-host));
+  --text-3: color-mix(in srgb, var(--text-1) var(--sidebar-ink-3-mix), var(--surface-host));
 }

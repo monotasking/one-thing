@@ -3,7 +3,7 @@
   --surface-1: var(--role-inset, var(--ui-surface-sidebar-bg));
   --surface-2: var(--role-card, var(--ui-surface-panel-bg));
   --surface-3: var(--role-raised, var(--ui-surface-floating-bg));
-  --surface-shelf: var(--role-shelf, var(--surface-2));
+  --surface-shelf: var(--surface-0);
   --surface-thumb: var(--role-thumb, var(--surface-2));
   --text-1: var(--role-ink, var(--ui-text-primary-fg));
   --text-2: var(--role-ink-2, var(--ui-text-secondary-fg));
@@ -29,6 +29,4 @@
   --tint-accent: rgba(var(--accent-rgb), 0.12);
   --tint-ok: var(--ui-status-success-bg);
   --tint-danger: var(--ui-status-danger-bg);
-  --tooltip-bg: var(--role-tooltip-bg, var(--ui-surface-tooltip-bg));
-  --tooltip-text: var(--role-tooltip-fg, var(--ui-surface-tooltip-fg));
 }
