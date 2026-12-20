@@ -21,6 +21,7 @@ export interface ScrollPort {
   pickFoldAnchor(): AnchoredElement | undefined
   writePadHeight(px: number): boolean
   topInset(): number
+  lineHeight(): number
   hasLayout(): boolean
   measureAnchor(): ScrollAnchor | undefined
   applyAnchor(anchor: ScrollAnchor): boolean
@@ -291,6 +292,14 @@ export class DomScrollPort implements ScrollPort {
     return Number.parseFloat(getComputedStyle(el).paddingBlockStart) || 0
   }
 
+  lineHeight(): number {
+    const el = this.#scroll()
+    if (!el) return 0
+    const style = getComputedStyle(el)
+    const px = (name: string) => Number.parseFloat(style.getPropertyValue(name))
+    return px('--pr-fs') * px('--pr-lh') || 0
+  }
+
   hasLayout(): boolean {
     const el = this.#scroll()
     return !!el && el.clientHeight > 0
@@ -328,6 +337,7 @@ export class FakeScrollPort implements ScrollPort {
   applyAnswer = true
   userRect: { top: number; bottom: number } | undefined = undefined
   inset = 0
+  line = 0
   #lastTop: number | undefined = undefined
 
   constructor(geometry?: Partial<FakeGeometry>) {
@@ -435,6 +445,10 @@ export class FakeScrollPort implements ScrollPort {
 
   topInset(): number {
     return this.inset
+  }
+
+  lineHeight(): number {
+    return this.line
   }
 
   hasLayout(): boolean {

@@ -267,7 +267,6 @@ function readGeometry(page) {
       centerH: px('--center-h'),
       composerGap: px('--composer-gap'),
       pillLabel: pill ? pill.getAttribute('aria-label') : null,
-      panelBackdrop: panel ? getComputedStyle(panel).backdropFilter : null,
     }
   })
 }

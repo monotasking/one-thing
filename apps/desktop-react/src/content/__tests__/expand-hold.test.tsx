@@ -159,6 +159,8 @@ function grow(el: HTMLElement, height: number) {
   })
 }
 
+const letTimeRun = () => vi.mocked(performance.now).mockRestore()
+
 const pill = () => screen.queryByTestId('chat-follow-pill')
 const foldTrigger = () => {
   const el = view.container.querySelector('[data-testid="compact-seam-label"]')
@@ -263,8 +265,9 @@ describe('人自己点开的东西:位置一动不动', () => {
     const geo: Geometry = { scrollHeight: 1000, clientHeight: 500, scrollTop: 500 }
     installGeometry(next, geo)
     geo.scrollHeight = 1300
+    letTimeRun()
     grow(next, 100)
-    expect(geo.scrollTop).toBe(bottomOf(geo))
+    await waitFor(() => expect(geo.scrollTop).toBe(800))
   })
 })
 
@@ -284,8 +287,9 @@ describe('内容一帧一帧长的时候,跟底不许丢', () => {
     })
     expect(pill()).toBeNull()
 
+    letTimeRun()
     grow(el, 120)
-    expect(geo.scrollTop).toBe(bottomOf(geo))
+    await waitFor(() => expect(geo.scrollTop).toBe(804))
   })
 
   it('人真的往上翻(scrollTop 变小)照旧翻成 browsing', async () => {

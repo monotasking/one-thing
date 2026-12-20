@@ -8,6 +8,20 @@
   padding-block-end: var(--chat-bottom-inset);
   scroll-padding-block-end: var(--chat-bottom-inset);
 }
+
+.following {
+  --edge-h: calc(var(--follow-edge-lines) * var(--pr-fs) * var(--pr-lh));
+  --edge-ink: rgb(0 0 0 / var(--edge-rest));
+  mask:
+    linear-gradient(black, black) right / var(--sp-4) 100% no-repeat,
+    linear-gradient(var(--edge-ink), black var(--edge-h));
+  transition: --edge-rest var(--dur-release) var(--ease-out);
+}
+
+.following[data-edges] {
+  --edge-rest: var(--follow-edge-rest);
+  overflow-anchor: none;
+}
 .columnGeometry {
   width: 100%;
   max-width: var(--pr-col);
@@ -17,10 +31,25 @@
 
 .column {
   composes: columnGeometry;
-  padding-block: var(--sp-6) 0;
+  --chat-flow: round(calc(1.4 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-near: round(calc(0.98 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-lead: round(calc(0.7 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-tool: round(calc(0.75 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-tool-pair: round(calc(0.5 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-heading-pair: round(calc(0.6 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-li: round(calc(0.5 * var(--pr-fs)), 1px);
+  --chat-reply: round(calc(1.5 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --chat-turn: round(calc(2.4 * var(--pr-flow-k) * var(--pr-fs)), 1px);
+  --msg-gap: var(--chat-reply);
+  padding-block: var(--chat-turn) 0;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--msg-gap);
+}
+
+.column > [data-role='assistant'] + [data-role='user'] {
+  margin-block-start: calc(var(--chat-turn) - var(--chat-reply));
 }
 .row {
   display: flex;
@@ -30,6 +59,7 @@
   outline: var(--bw-3) solid transparent;
   outline-offset: var(--sp-2);
   content-visibility: auto;
+  overflow-clip-margin: var(--sp-2);
   contain-intrinsic-block-size: auto var(--msg-intrinsic-h);
 }
 .column > .row:last-of-type {
@@ -91,24 +121,66 @@
   margin-block-end: 0;
 }
 
-.row > :where([data-slot]):not(:first-child) {
-  margin-block-start: calc(var(--pr-flow-k) * var(--pr-fs));
+.row > :where(:not(:first-child)) {
+  margin-block-start: var(--chat-flow);
 }
 
-.row > :is(h1, h2, h3, h4, h5, h6) + :where([data-slot]):not(:first-child, [data-slot='chrome']) {
-  margin-block-start: calc(var(--pr-heading-gap-k) * var(--pr-fs));
+.row > :where(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  text-box: trim-both text;
+}
+
+.row > :where(ul, ol) > li:first-child {
+  margin-block-start: 0;
+  text-box: trim-start text;
+}
+
+.row > :where(ul, ol) > li:last-child {
+  text-box: trim-end text;
+}
+
+.row :where(li + li) {
+  margin-block-start: var(--chat-li);
+}
+
+.row > :is(h1, h2, h3, h4, h5, h6) + :where(:not([data-slot='chrome'])) {
+  margin-block-start: var(--chat-near);
+}
+
+.row > :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: var(--chat-heading-pair);
+}
+
+.row > :is(p, ul, ol, blockquote) + :is([data-slot='block'], [data-slot='math'], [data-slot='research']) {
+  margin-block-start: var(--chat-near);
+}
+
+.row > p + :is(ul, ol) {
+  margin-block-start: var(--chat-lead);
+}
+
+.row > :not(h1, h2, h3, h4, h5, h6, [data-slot='tool'], [data-slot='error'], [data-slot='chrome']) + :is([data-slot='tool'], [data-slot='error']),
+.row > :is([data-slot='tool'], [data-slot='error']) + :not(h1, h2, h3, h4, h5, h6, [data-slot='tool'], [data-slot='error'], [data-slot='chrome']) {
+  margin-block-start: var(--chat-tool);
+}
+
+.row > :is(h1, h2, h3, h4, h5, h6) + :is([data-slot='tool'], [data-slot='error']) {
+  margin-block-start: var(--chat-near);
+}
+
+.row > [data-slot='tool'] + [data-slot='tool'] {
+  margin-block-start: var(--chat-tool-pair);
 }
 
 .row > [data-slot='chrome'] {
-  margin-block-start: var(--sp-2);
+  margin-block-start: var(--sp-1-5);
+}
+
+.row > h2 {
+  font-weight: 650;
 }
 
 .row > [data-slot='thought'] + [data-slot='thought'] {
   margin-block-start: var(--pr-think);
-}
-
-.row > [data-slot='tool'] + [data-slot='tool'] {
-  margin-block-start: calc(var(--pr-flow-k) * 0.64 * var(--pr-fs));
 }
 
 .lateRow {
@@ -156,7 +228,7 @@
   align-self: flex-end;
   max-width: 80%;
   padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--r-2);
+  border-radius: var(--r-bubble);
   background: var(--st-sel);
   color: var(--text-1);
   font-size: var(--pr-fs);
@@ -266,10 +338,13 @@
   text-align: center;
 }
 .olderMark {
-  align-self: center;
-  box-sizing: content-box;
-  padding: var(--sp-3) 0 var(--sp-2);
-  min-block-size: 1lh;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: var(--chat-turn);
+  margin: 0;
+  display: grid;
+  place-items: center;
   font-size: var(--fs-meta);
   color: var(--text-3);
   text-align: center;

@@ -615,8 +615,9 @@ describe('进场落底与流式跟底', () => {
     await act(async () => {
       sessionSource().setState({ messages: [...sessionSource().getState().messages] })
     })
+    el.scrollTop = HEIGHT - VIEWPORT - 40
     await fireContentGrew(el, HEIGHT)
-    expect(el.scrollTop).toBe(HEIGHT)
+    await waitFor(() => expect(el.scrollTop).toBe(HEIGHT - VIEWPORT))
   })
 })
 
@@ -683,6 +684,7 @@ describe('跟随丸', () => {
       fireEvent.click(screen.getByTestId('chat-follow-pill'))
     })
     expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
+    await waitFor(() => expect(ref.current!.scrollTop).toBeGreaterThanOrEqual(HEIGHT - VIEWPORT))
   })
 
   it('浏览中自己发了一条 = 丸说「已发送」,而且不滚', async () => {
@@ -756,8 +758,8 @@ describe('跟随丸', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('chat-follow-pill'))
     })
-    expect(el.scrollTop).toBe(HEIGHT)
     expect(screen.queryByTestId('chat-follow-pill')).toBeNull()
+    await waitFor(() => expect(el.scrollTop).toBe(HEIGHT - VIEWPORT))
   })
 
   it('换会话 = 进场 = pinned,丸跟着卸载', async () => {

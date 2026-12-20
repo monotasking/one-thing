@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跟随缓冲</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e9edf1, #12161b);
+  --card: light-dark(#fbfcfd, #1a2027);
+  --sunk: light-dark(#eef1f5, #222a33);
+  --ink: light-dark(#17202b, #e8edf2);
+  --ink-2: light-dark(#4d5a69, #a7b3c0);
+  --line: light-dark(#d3dae1, #303a45);
+  --key: light-dark(#2b46c8, #93a8ff);
+  --warn: light-dark(#a34a00, #ffb072);
+  --row: 26px;
+  --fade: 120ms;
+  --edge: 52px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+main { max-width: 1440px; margin: 0 auto; padding: 22px 24px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0 auto 0 0; }
+h2 { font-size: 15px; line-height: 1.4; margin: 0; }
+h3 { font-size: 13px; margin: 0; }
+.pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--sunk); }
+header .seg { background: light-dark(#dbe1e8, #222a33); }
+.seg button { border: 0; background: none; border-radius: 6px; padding: 4px 10px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.16); }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; font-size: 13px; white-space: nowrap; }
+.btn:hover { border-color: var(--ink-2); }
+.btn.go { border-color: transparent; background: var(--key); color: light-dark(#fff, #10162e); font-weight: 600; min-width: 60px; }
+
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.pane, .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.pane-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
+.pane-top span { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane-top span[data-bad] { color: var(--warn); }
+.view { position: relative; }
+.log { height: clamp(300px, calc(100vh - 290px), 680px); overflow: hidden auto; overflow-anchor: none; padding: 0 22px; scrollbar-gutter: stable; }
+#b .view::before, #b .view::after { content: ""; position: absolute; left: 0; right: 14px; height: var(--edge); pointer-events: none; z-index: 1; }
+#b .view::before { top: 0; background: linear-gradient(var(--card), transparent); }
+#b .view::after { bottom: 0; background: linear-gradient(transparent, var(--card)); }
+.thread { font-size: 15px; line-height: var(--row); overflow-wrap: anywhere; padding-top: 18px; }
+.thread p, .thread h4, .thread .li, .thread pre, .thread .tool { margin: 0; }
+.thread p { padding-bottom: 13px; }
+.thread h4 { font-size: 17px; line-height: var(--row); padding: 13px 0; }
+.thread .li { padding-left: 18px; position: relative; }
+.thread .li::before { content: "•"; position: absolute; left: 4px; color: var(--ink-2); }
+.thread .li + :not(.li) { margin-top: 13px; }
+.thread pre { margin-bottom: 13px; padding: 13px 14px; border-radius: 10px; background: var(--sunk); font: 13px/var(--row) ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+.thread .tool { margin-bottom: 13px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w { animation: show var(--fade) linear backwards; }
+@keyframes show { from { opacity: 0; } }
+.latest { position: absolute; z-index: 2; left: 50%; bottom: 14px; translate: -50% 0; border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 6px 16px; font-size: 13px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.16); }
+.latest[hidden] { display: none; }
+.trace { border-top: 1px solid var(--line); padding: 9px 18px 12px; }
+.trace div { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.trace canvas { display: block; width: 100%; height: 56px; margin-top: 4px; }
+
+.panel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 16px; }
+.group { padding: 8px 16px 4px; border-top: 1px solid var(--line); background: var(--sunk); font-size: 12px; font-weight: 600; color: var(--ink-2); padding-bottom: 8px; }
+.param { padding: 9px 16px 8px; }
+.param + .param { border-top: 1px solid var(--line); }
+.p-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.p-line > :first-child { font-weight: 600; }
+.p-line output { font-variant-numeric: tabular-nums; }
+.param input { display: block; width: 100%; margin: 0; accent-color: var(--key); }
+.param .seg { display: flex; }
+.param .seg button { flex: 1; padding-inline: 4px; }
+.feel { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.feel[data-bad] { color: var(--warn); }
+.panel-end { display: flex; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); }
+.swap { display: none; }
+
+@media (max-width: 1080px) {
+  .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .panel { grid-column: 1 / -1; }
+  .log { height: 44vh; }
+}
+@media (max-width: 700px) {
+  main { padding: 12px; }
+  h1 { flex-basis: 100%; font-size: 21px; }
+  .swap { display: inline-flex; }
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .desk[data-show="a"] #b, .desk[data-show="b"] #a { display: none; }
+  .pane { position: sticky; top: 0; z-index: 3; }
+  .log { height: 34vh; padding: 0 14px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>跟随缓冲</h1>
+    <span class="seg swap" id="swap"><button data-v="a">直接跳</button><button data-v="b">带缓冲</button></span>
+    <div class="pick">模型速度<span class="seg" id="rate"><button data-v="50">50 字/秒</button><button data-v="300">300</button><button data-v="1500">1500</button></span></div>
+    <span class="seg" id="speed"><button data-v="1">原速</button><button data-v="0.2">慢放</button></span>
+    <button class="btn" id="again">从头播放</button>
+    <button class="btn go" id="play">暂停</button>
+  </header>
+
+  <div class="desk" id="desk" data-show="b">
+    <section class="pane" id="a" aria-label="直接跳到底">
+      <div class="pane-top"><h2>直接跳到底</h2><span class="state"></span></div>
+      <div class="view"><div class="log" tabindex="0" aria-label="直接跳到底的回答"><div class="thread"></div></div><button class="latest" hidden>回到最新</button></div>
+      <div class="trace"><div><span>每一帧画面移动多少</span><span class="peak"></span></div><canvas></canvas></div>
+    </section>
+    <section class="pane" id="b" aria-label="带缓冲">
+      <div class="pane-top"><h2>带缓冲</h2><span class="state"></span></div>
+      <div class="view"><div class="log" tabindex="0" aria-label="带缓冲的回答"><div class="thread"></div></div><button class="latest" hidden>回到最新</button></div>
+      <div class="trace"><div><span>每一帧画面移动多少</span><span class="peak"></span></div><canvas></canvas></div>
+    </section>
+    <section class="panel" aria-label="参数">
+      <div class="panel-top"><h2>参数</h2><span class="seg" id="presets"><button data-v="tight">紧跟</button><button data-v="good">建议</button><button data-v="soft">柔和</button></span></div>
+      <div id="params"></div>
+      <div class="panel-end"><button class="btn" id="copy">复制这组参数</button></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n }
+const ROW = 26
+const GAPS = { 50: 400, 300: 100, 1500: 50 }
+const opt = { rate: 1500, speed: 1 }
+const PRESETS = {
+  tight: { buffer: 60, curve: 'ease', chase: 'fast', spread: 100, fade: 80, blank: 4, edge: 1, back: 200 },
+  good: { buffer: 120, curve: 'spring', chase: 'fast', spread: 100, fade: 120, blank: 6, edge: 2, back: 320 },
+  soft: { buffer: 260, curve: 'steady', chase: 'fast', spread: 100, fade: 200, blank: 10, edge: 3, back: 500 },
+}
+const value = { ...PRESETS.good }
+let perChar = 0.75
+const rawLag = () => opt.rate * perChar * value.buffer / 1000 / ROW
+const limit = () => Math.max(0.5, value.blank * 0.7)
+const lagRows = () => value.chase === 'fast' && rawLag() > limit() ? limit() : rawLag()
+
+const GROUPS = [
+  ['滑动', [
+    { id: 'buffer', name: '缓冲时间', min: 0, max: 400, step: 10, show: (v) => `${v} 毫秒`,
+      feel: () => value.buffer < 30 ? ['几乎没有缓冲，还是一格一格跳。', true] : lagRows() >= 1 ? [`连续出字时，画面比最新内容晚约 ${Math.round(lagRows())} 行。`, false] : ['每次换行都滑过去，几乎不落后。', false] },
+    { id: 'curve', name: '滑动方式', choices: [['ease', '先快后慢'], ['spring', '缓起缓停'], ['steady', '尽量匀速']],
+      feel: () => [{ ease: '新行一到马上动，反应最快，起步略硬。', spring: '起步和停下都有过渡。', steady: '按最近的平均速度走，快模型下最稳。' }[value.curve], false] },
+    { id: 'chase', name: '快被挡住时', choices: [['fast', '加速追上'], ['same', '照常滑']],
+      feel: () => rawLag() <= limit() ? ['现在落后不多，两种一样。', false] : value.chase === 'fast' ? ['快超出底部留白时自动走快些，最新几行很少被挡住。', false] : ['最柔和，但最新几行可能落到窗口外。', rawLag() > value.blank] },
+  ]],
+  ['出字', [
+    { id: 'spread', name: '出字摊开', min: 0, max: 100, step: 10, show: (v) => `${Math.round(v / 100 * GAPS[opt.rate])} 毫秒`,
+      feel: () => value.spread < 50 && opt.rate < 1500 ? ['字还是一批一批冒出来。', true] : [opt.rate === 1500 ? '这么快时差别很小，换成 50 或 300 再看更明显。' : '一批字均匀放完，总速度不变。', false] },
+    { id: 'fade', name: '新字淡入', min: 0, max: 600, step: 20, show: (v) => `${v} 毫秒`,
+      feel: () => value.fade === 0 ? ['新字直接蹦出来。', true] : value.fade > 300 ? ['最下面几行一直是淡的。', true] : ['末尾柔和，又不用等字变清楚。', false] },
+  ]],
+  ['界面', [
+    { id: 'blank', name: '底部留白', min: 0, max: 14, step: 1, show: (v) => `${v} 行`,
+      feel: () => { const hid = Math.round(lagRows() - value.blank); return hid >= 1 ? [`不够，最新的约 ${hid} 行落在窗口外。`, true] : value.blank - lagRows() > 6 ? ['空得有点多。', true] : ['画面落后时，最新一行多半仍看得见。', false] } },
+    { id: 'edge', name: '上下边渐隐', min: 0, max: 5, step: 0.5, show: (v) => `${v} 行`,
+      feel: () => value.edge === 0 ? ['文字在边上被硬切断。', false] : value.edge > 3.5 ? ['能看清的地方变少了。', true] : ['文字淡着进出，边上不闪。', false] },
+    { id: 'back', name: '回到最新用时', min: 0, max: 1200, step: 40, show: (v) => `${v} 毫秒`, demo: true,
+      feel: () => value.back < 100 ? ['一下切过去，不知道跳了多远。', true] : value.back > 700 ? ['要等一会儿才到。', true] : ['看得出是往下滑到最新。', false] },
+  ]],
+]
+const PARAMS = GROUPS.flatMap(([, list]) => list)
+
+const PLACES = ['西湖', '灵隐', '满觉陇', '龙井村', '九溪', '运河', '西溪', '良渚', '南宋御街', '太子湾', '宝石山', '湘湖']
+const FOODS = ['片儿川', '葱包桧', '定胜糕', '龙井虾仁', '东坡肉', '酱鸭', '桂花藕粉', '猫耳朵']
+const pickOf = (list, n) => list[n % list.length]
+const segmenter = new Intl.Segmenter('zh', { granularity: 'word' })
+const split = (text) => [...segmenter.segment(text)].map((s) => s.segment)
+const blocks = (() => {
+  const out = []
+  let size = 0
+  const add = (kind, text) => { out.push([kind, split(text)]); size += text.length }
+  for (let n = 1; size < 50000; n += 1) {
+    const a = pickOf(PLACES, n * 5), b = pickOf(PLACES, n * 7 + 3), c = pickOf(PLACES, n * 11 + 6), f = pickOf(FOODS, n * 3)
+    const walk = 25 + n * 7 % 40, cost = 180 + n * 37 % 260
+    add('h4', `第 ${n} 个周末：${a}和${b}`)
+    add('p', `这个周末以${a}为主，下午转到${b}。早上 ${7 + n % 3} 点前后从上海出发，到杭州东换地铁，先去${a}。这一段步行大约 ${walk} 分钟，路平，带老人孩子也走得动。早晚温差大，带一件外套。`)
+    add('p', `午饭安排在${a}附近，点一份${f}就够。十一点半之前进店基本不用等，过了十二点要排二十分钟以上。吃完歇半小时，再坐车去${b}，路上大约 ${15 + n % 20} 分钟。`)
+    add('li', `上午：${a}，走 ${walk} 分钟，人少的是北边那条路。`)
+    add('li', `下午：${b}，四点以后光线最好。`)
+    add('li', `下雨就把${b}换成${c}，大部分路段在室内。`)
+    if (n % 3 === 0) out.push(['tool', `${b}开放时间`])
+    if (n % 4 === 0) add('pre', `{\n  "weekend": ${n},\n  "route": ["${a}", "${b}"],\n  "rainy_day": "${c}",\n  "budget": ${cost}\n}`)
+    add('p', `两个人的花费大约 ${cost} 元，不含住宿。想省时间，可以跳过${b}，直接从${a}回杭州东。想住一晚，${c}一带的房间比湖边便宜，第二天早上出门也方便。`)
+  }
+  return out
+})()
+
+let items = [], clock = 0
+function schedule() {
+  items = []
+  const gap = GAPS[opt.rate], wobble = [0.7, 1.3, 0.5, 1.2, 1.5, 0.8]
+  let t = 600, turn = 0, room = 0, batch = []
+  const flush = () => {
+    const sum = batch.reduce((n, it) => n + it.text.length, 0)
+    let seen = 0
+    for (const it of batch) { it.ta = t; it.share = seen / sum; seen += it.text.length }
+    batch = []
+  }
+  const next = () => { flush(); t += gap; turn += 1; room += opt.rate * gap / 1000 * wobble[turn % wobble.length] }
+  next()
+  for (const [kind, body] of blocks) {
+    if (kind === 'tool') {
+      flush()
+      t += gap
+      items.push({ kind: 'open', text: `正在查${body}…`, ta: t, share: 0 })
+      t += 600
+      items.push({ kind: 'close', text: `查了${body}，2 条`, ta: t, share: 0 })
+      t += 60
+      continue
+    }
+    body.forEach((text, i) => {
+      while (room <= 0) next()
+      const it = { kind, text, first: i === 0, last: i === body.length - 1 }
+      items.push(it); batch.push(it); room -= text.length
+    })
+  }
+  flush()
+  release()
+}
+function release() {
+  const span = value.spread / 100 * GAPS[opt.rate]
+  let prev = 0
+  for (const it of items) { it.tb = Math.max(prev, it.ta + it.share * span); prev = it.tb }
+}
+
+class Pane {
+  constructor(id, smooth) {
+    this.root = $(id); this.smooth = smooth; this.key = smooth ? 'tb' : 'ta'
+    this.log = this.root.querySelector('.log'); this.thread = this.root.querySelector('.thread')
+    this.button = this.root.querySelector('.latest'); this.canvas = this.root.querySelector('canvas')
+    this.button.onclick = () => this.goBack()
+    this.log.addEventListener('wheel', (e) => { if (e.deltaY < 0 && this.y > 0) this.stop() }, { passive: true })
+  }
+  clear() {
+    this.pad = el('div'); this.thread.replaceChildren(this.pad)
+    this.cursor = 0; this.written = 0; this.y = 0; this.v = 0; this.mean = 0; this.pace = 0; this.hurry = 1; this.bottom = 0; this.set = 0
+    this.following = true; this.back = null; this.settled = []; this.moves = []; this.old = []
+    this.section = null; this.node = null; this.lag = 0
+    this.log.scrollTop = 0
+  }
+  stop() { this.following = false; this.back = null; this.y = this.log.scrollTop; this.v = 0 }
+  goBack() {
+    this.following = true; this.v = 0
+    const far = this.target - this.log.clientHeight * 2
+    this.y = Math.max(this.log.scrollTop, far)
+    if (this.smooth && value.back) this.back = { from: this.y, t: 0 }
+    else this.y = this.target
+  }
+  put(node) {
+    if (!this.section) { this.section = el('section'); this.thread.insertBefore(this.section, this.pad) }
+    this.section.append(node); return node
+  }
+  write(it) {
+    if (it.kind === 'open') { this.tool = this.put(el('div', 'tool', it.text)); return }
+    if (it.kind === 'close') { this.tool.textContent = it.text; return }
+    if (it.first) {
+      if (it.kind === 'h4' && this.section) { this.old.push(this.section); this.section = null }
+      this.node = this.put(el(it.kind === 'li' ? 'div' : it.kind, it.kind === 'li' ? 'li' : ''))
+      this.run = null
+    }
+    this.written += it.text.length
+    if (this.smooth && value.fade) {
+      if (!this.run) this.node.append(this.run = el('span', 'w'))
+      this.run.append(it.text)
+      if (it.last) this.settled.push([clock + value.fade + 100, this.node])
+    } else this.node.append(it.text)
+  }
+  step(dt) {
+    this.run = null
+    while (this.cursor < items.length && items[this.cursor][this.key] <= clock) { this.write(items[this.cursor]); this.cursor += 1 }
+    while (this.settled.length && this.settled[0][0] <= clock) { const n = this.settled.shift()[1]; n.textContent = n.textContent }
+    const blank = this.smooth ? value.blank * ROW + 8 : 24
+    if (this.pad.size !== blank) { this.pad.size = blank; this.pad.style.height = `${blank}px`; this.set = Math.min(this.set, this.log.scrollTop) }
+    const seen = this.log.scrollTop
+    if (this.following && seen < this.set - 3 && !this.back) this.stop()
+    const top = this.thread.getBoundingClientRect().top
+    const end = this.pad.getBoundingClientRect().top - top
+    const grown = end - this.bottom; this.bottom = end
+    this.target = Math.max(0, end + blank - this.log.clientHeight)
+    const before = seen
+    if (this.following) {
+      this.smooth ? this.glide(dt, grown) : this.y = this.target
+      this.log.scrollTop = this.y
+      this.set = this.log.scrollTop
+    } else if (this.target - seen < 4 && this.target > 0) { this.following = true; this.y = seen }
+    this.lag = this.target - (this.following ? this.y : seen)
+    this.button.hidden = this.following
+    if (dt > 0) { this.moves.push(this.following ? Math.max(0, this.set - before) : 0); if (this.moves.length > 240) this.moves.shift() }
+    if (this.old.length > 3) {
+      const s = this.old.shift()
+      s.style.cssText = `content-visibility:auto;contain-intrinsic-size:auto ${s.getBoundingClientRect().height}px`
+    }
+  }
+  glide(dt, grown) {
+    const s = dt / 1000, T = this.target
+    const late = (T - this.y) / ROW
+    const base = value.buffer / 1000
+    if (s) {
+      this.pace += (Math.max(0, T > 0 ? grown : 0) / s - this.pace) * (1 - Math.exp(-s / 0.18))
+      const expected = this.pace * base / ROW
+      const want = value.chase === 'fast' ? Math.min(1, limit() / Math.max(0.01, expected)) * Math.min(1, limit() * 1.3 / Math.max(0.01, late)) : 1
+      this.hurry += (want - this.hurry) * (1 - Math.exp(-s / 0.09))
+    }
+    const tau = base * this.hurry
+    if (this.back) {
+      this.back.t += dt
+      const p = Math.min(1, this.back.t / value.back), e = 1 - (1 - p) ** 3
+      const was = this.y
+      const goal = Math.max(this.back.from, T - this.mean * tau)
+      this.y = this.back.from + (goal - this.back.from) * e
+      this.v = s ? Math.max(0, (this.y - was) / s) : 0
+      if (p === 1) { this.back = null; this.v = this.mean }
+      return
+    }
+    if (!s) return
+    this.mean += (Math.max(0, T > 0 ? grown : 0) / s - this.mean) * (1 - Math.exp(-s / 0.35))
+    if (tau < 0.004) { this.y = T; this.v = 0; return }
+    if (value.curve === 'ease') this.y += (T - this.y) * (1 - Math.exp(-s / tau))
+    else if (value.curve === 'spring') {
+      const w = 2 / tau, x = this.y - T, c = this.v + w * x, k = Math.exp(-w * s)
+      this.y = T + (x + c * s) * k
+      this.v = (this.v - w * c * s) * k
+    } else {
+      const lag = T - this.y
+      const speed = Math.max(0, this.mean + (lag - this.mean * tau) / Math.max(0.12, tau * 1.5))
+      this.y += speed * s
+    }
+    this.y = Math.min(T, this.y)
+  }
+  draw(peak) {
+    const c = this.canvas, r = devicePixelRatio, w = c.clientWidth, h = c.clientHeight
+    if (!w) return
+    if (c.width !== Math.round(w * r)) { c.width = w * r; c.height = h * r }
+    const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h)
+    g.fillStyle = ink[this.smooth ? 'key' : 'warn']
+    const bar = w / 240
+    this.moves.forEach((m, i) => { const t = Math.min(1, m / peak) * h; if (t) g.fillRect(i * bar, h - t, Math.max(1, bar - 0.4), t) })
+  }
+}
+const ink = {}
+function readInk() {
+  const probe = el('i'); document.body.append(probe)
+  for (const k of ['key', 'warn']) { probe.style.color = `var(--${k})`; ink[k] = getComputedStyle(probe).color }
+  probe.remove()
+}
+const A = new Pane('a', false), B = new Pane('b', true)
+
+let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, last = 0, tick = 0, endAt = 0
+function setPlaying(on) {
+  playing = on; last = 0; $('play').textContent = on ? '暂停' : '继续'
+  for (const a of document.querySelector('.desk').getAnimations({ subtree: true })) on ? a.play() : a.pause()
+}
+function restart() { clock = 0; endAt = 0; A.clear(); B.clear() }
+function say(node, text, bad) { if (node.textContent !== text) node.textContent = text; node.toggleAttribute('data-bad', bad) }
+function frame(now) {
+  const dt = playing && last ? Math.min(60, now - last) * opt.speed : 0
+  last = now
+  clock += dt
+  A.step(dt); B.step(dt)
+  if (playing && B.cursor >= items.length) { endAt ||= now; if (now - endAt > 2500) restart() }
+  tick += 1
+  if (tick % 2 === 0) { const peak = Math.max(20, ...A.moves, ...B.moves); A.draw(peak); B.draw(peak) }
+  if (tick % 24 === 0) {
+    if (B.written > 600) perChar = B.bottom / B.written
+    for (const p of [A, B]) {
+      say(p.root.querySelector('.peak'), `最大 ${Math.round(Math.max(0, ...p.moves))} 像素`, false)
+      const rows = Math.round(p.lag / ROW), hid = Math.ceil((p.lag - p.pad.size) / ROW)
+      say(p.root.querySelector('.state'), !p.following ? '已停止跟随' : hid >= 1 ? `最新 ${hid} 行被挡住` : rows ? `落后 ${rows} 行，看得见最新` : '看得见最新', p.following && hid >= 1)
+    }
+    feels()
+  }
+  requestAnimationFrame(frame)
+}
+
+function feels() {
+  for (const p of PARAMS) { const [text, bad] = p.feel(); say($('p-' + p.id).querySelector('.feel'), text, bad) }
+}
+function paint() {
+  const css = document.documentElement.style
+  css.setProperty('--fade', `${value.fade / opt.speed}ms`)
+  css.setProperty('--edge', `${value.edge * ROW}px`)
+  for (const p of PARAMS) {
+    const box = $('p-' + p.id)
+    if (p.choices) box.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value[p.id]))
+    else { const i = box.querySelector('input'); i.value = value[p.id]; i.setAttribute('aria-valuetext', p.show(value[p.id])); box.querySelector('output').textContent = p.show(value[p.id]) }
+  }
+  for (const k of ['rate', 'speed']) $(k).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.v) === opt[k]))
+  $('presets').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', PARAMS.every((p) => PRESETS[b.dataset.v][p.id] === value[p.id])))
+  $('swap').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === $('desk').dataset.show))
+  feels()
+}
+function change(id, v) { value[id] = v; if (id === 'spread') release(); paint() }
+
+for (const [title, list] of GROUPS) {
+  $('params').append(el('h3', 'group', title))
+  for (const p of list) {
+    const box = el('div', 'param'), line = el('div', 'p-line'); box.id = 'p-' + p.id
+    if (p.choices) {
+      const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', p.name)
+      line.append(el('span', '', p.name)); box.append(line, seg)
+      for (const [v, name] of p.choices) { const b = el('button', '', name); b.dataset.v = v; b.onclick = () => change(p.id, v); seg.append(b) }
+    } else {
+      const label = el('label', '', p.name), input = el('input'); label.htmlFor = 'i-' + p.id
+      Object.assign(input, { type: 'range', id: 'i-' + p.id, min: p.min, max: p.max, step: p.step })
+      input.oninput = () => change(p.id, Number(input.value))
+      if (p.demo) input.onchange = () => showBack()
+      line.append(label, el('output')); box.append(line, input)
+    }
+    box.append(el('p', 'feel')); $('params').append(box)
+  }
+}
+let backTimer = 0
+function showBack() {
+  if (!playing) setPlaying(true)
+  clearTimeout(backTimer)
+  B.stop(); B.log.scrollTop = Math.max(0, B.log.scrollTop - B.log.clientHeight * 1.2)
+  backTimer = setTimeout(() => B.goBack(), 600)
+}
+const tryBack = el('button', 'btn', '试一次：往上翻，再回到最新'); tryBack.id = 'try'; tryBack.onclick = showBack
+document.querySelector('.panel-end').prepend(tryBack)
+$('presets').querySelectorAll('button').forEach((b) => { b.onclick = () => { Object.assign(value, PRESETS[b.dataset.v]); release(); paint() } })
+$('rate').querySelectorAll('button').forEach((b) => { b.onclick = () => { opt.rate = Number(b.dataset.v); schedule(); restart(); paint() } })
+$('speed').querySelectorAll('button').forEach((b) => { b.onclick = () => { opt.speed = Number(b.dataset.v); paint() } })
+$('swap').querySelectorAll('button').forEach((b) => { b.onclick = () => { $('desk').dataset.show = b.dataset.v; paint() } })
+$('again').onclick = () => { restart(); setPlaying(true) }
+$('play').onclick = () => setPlaying(!playing)
+$('copy').onclick = async () => {
+  const text = PARAMS.map((p) => `${p.name}：${p.choices ? p.choices.find(([v]) => v === value[p.id])[1] : p.show(value[p.id])}`).join('\n')
+  let ok = true
+  try { await navigator.clipboard.writeText(text) } catch { ok = false }
+  $('copy').textContent = ok ? '已复制' : '没能复制'
+  setTimeout(() => { $('copy').textContent = '复制这组参数' }, 1500)
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readInk)
+addEventListener('resize', () => { for (const p of [A, B]) p.thread.querySelectorAll('section[style]').forEach((s) => { s.style.cssText = '' }) })
+readInk(); schedule(); paint(); restart(); setPlaying(playing); requestAnimationFrame(frame)
+</script>
+</body>
+</html>

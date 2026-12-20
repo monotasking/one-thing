@@ -318,7 +318,7 @@ describe('跟底 / 交还 / 回底', () => {
     log.restore()
   })
 
-  it('点丸 = 一次贴底', async () => {
+  it('点丸 = 平滑回底,只往下写,不回头', async () => {
     const { el } = await mount()
     const log = recordScrollWrites(el, () => 0)
     log.step('harness:scroll-up')
@@ -334,10 +334,10 @@ describe('跟底 / 交还 / 回底', () => {
     })
     const pill = document.querySelector('[data-testid="chat-follow-pill"]')
     if (pill) await act(async () => void fireEvent.click(pill))
-    expect(log.seq()).toEqual([
-      { step: 'harness:scroll-up', value: 0 },
-      ...(pill ? [{ step: 'jump', value: CONTENT_H }] : []),
-    ])
+    expect(pill).not.toBeNull()
+    await waitFor(() => expect(log.seq().at(-1)?.value).toBe(CONTENT_H - el.clientHeight))
+    const jumped = log.seq().filter((row) => row.step === 'jump').map((row) => row.value)
+    expect(jumped).toEqual([...jumped].sort((a, b) => a - b))
     log.restore()
   })
 })

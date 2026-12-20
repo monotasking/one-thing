@@ -17,7 +17,7 @@ const SEAT: SeatGeometry = {
   lineHeight: 22.4,
 }
 
-function setup(options?: { geometry?: Partial<ConstructorParameters<typeof FakeScrollPort>[0]> }) {
+function setup(options?: { geometry?: Partial<ConstructorParameters<typeof FakeScrollPort>[0]>; returnMs?: number }) {
   const port = new FakeScrollPort({ scrollHeight: 1000, clientHeight: 300, scrollTop: 0, ...options?.geometry })
   const frames = new FakeFrames()
   const timers = new FakeTimers()
@@ -29,6 +29,7 @@ function setup(options?: { geometry?: Partial<ConstructorParameters<typeof FakeS
     expandHoldMs: 220,
     foldSlackMs: 40,
     slideDurationOf: () => 0,
+    ...(options?.returnMs === undefined ? {} : { returnMs: () => options.returnMs! }),
     now: () => state.now,
     frames,
     timers,
@@ -647,5 +648,71 @@ describe('跳转(`jump`)', () => {
     anchor.reportJump({ top: 200 })
     expect(port.writes).toEqual([])
     expect(follows).toEqual([])
+  })
+})
+
+describe('出字期间的跟随缓冲', () => {
+  const start = (returnMs = 320) => {
+    const made = setup({ returnMs, geometry: { scrollHeight: 1000, clientHeight: 700, scrollTop: 300 } })
+    made.port.line = 25
+    made.anchor.enter('s1', { hasElement: true, hasMessages: true })
+    made.anchor.beginObserving()
+    made.port.writes.length = 0
+    return made
+  }
+  const grow = (made: ReturnType<typeof start>, height: number) => {
+    made.port.geometry.scrollHeight = height
+    made.anchor.onResize(grew(height), 's1')
+  }
+
+  it('内容长高走缓冲,不当场跳到底,底部也不多留白', () => {
+    const made = start()
+    made.anchor.setRowFacts('a', 'a', true)
+    grow(made, 1100)
+    expect(made.port.writes).toEqual([])
+    expect(made.anchor.gliding).toBe(true)
+    for (let i = 0; i < 120; i += 1) made.frames.tick(1000 / 120)
+    expect(made.port.gapNow()).toBe(0)
+    expect(made.anchor.pad.height).toBe(0)
+    expect(made.anchor.follow.mode).toBe('pinned')
+  })
+
+  it('写完后一秒内还在放的字继续缓冲,之后恢复直接到底', () => {
+    const made = start()
+    made.anchor.setRowFacts('a', 'a', true)
+    made.anchor.setRowFacts(undefined, 'a', false)
+    grow(made, 1100)
+    expect(made.anchor.gliding).toBe(true)
+    made.anchor.cancelLanding()
+    made.state.now += 1500
+    grow(made, 1200)
+    expect(made.anchor.gliding).toBe(false)
+    expect(made.port.gapNow()).toBe(0)
+  })
+
+  it('一次长出超过一屏,直接到底', () => {
+    const made = start()
+    made.anchor.setRowFacts('a', 'a', true)
+    grow(made, 2000)
+    expect(made.anchor.gliding).toBe(false)
+    expect(made.port.gapNow()).toBe(0)
+  })
+
+  it('上翻之后内容再长,不滑', () => {
+    const made = start()
+    made.anchor.setRowFacts('a', 'a', true)
+    made.port.scrollTo(100)
+    made.anchor.onScroll('s1', true)
+    grow(made, 1100)
+    expect(made.anchor.gliding).toBe(false)
+    expect(made.port.top).toBe(100)
+  })
+
+  it('关掉动效时不缓冲,直接到底', () => {
+    const made = start(0)
+    made.anchor.setRowFacts('a', 'a', true)
+    grow(made, 1100)
+    expect(made.anchor.gliding).toBe(false)
+    expect(made.port.gapNow()).toBe(0)
   })
 })

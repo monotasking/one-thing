@@ -1,7 +1,7 @@
 .spacer {
   flex: none;
   block-size: var(--tail-slot-h);
-  margin-block-start: calc(var(--pr-gap) - var(--msg-gap));
+  margin-block-start: calc(var(--chat-flow) - var(--msg-gap));
 }
 .overlay {
   position: absolute;

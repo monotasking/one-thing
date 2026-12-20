@@ -186,6 +186,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
     }
   }
   const rowBooks = rowBooksRef.current
+  const wasAwaitingRef = useRef(false)
   const rowHeights = rowBooks.heights
 
   useLayoutEffect(() => {
@@ -281,6 +282,7 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
             streaming={streaming}
             flash={flash}
             retiring={retiring}
+            arriving={wasAwaitingRef.current && streaming}
             rowRef={rowRef}
             intrinsicHeight={intrinsic}
           />
@@ -327,6 +329,9 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
   const awaitingAssistant =
     !activeAssistantReady &&
     overlay.some((entry) => entry.kind === 'pending' && entry.status === 'sending')
+  useEffect(() => {
+    wasAwaitingRef.current = awaitingAssistant
+  }, [awaitingAssistant])
 
   return (
     <ReferenceHost sessionId={sessionId} {...(cwd ? { cwd } : {})}>
@@ -338,7 +343,8 @@ export function ChatStream({ sessionId, scrollRef, flashMessageId, composerStage
         
         <div
           {...scopeProps}
-          className={s.scroll}
+          className={`${s.scroll} ${s.following}`}
+          data-edges={activeMessageId !== undefined && follow.mode === 'pinned' ? '' : undefined}
           onScroll={onScrollWithFollow}
           data-testid="chat-stream"
           data-follow={follow.mode}
@@ -504,6 +510,7 @@ interface RowProps {
   streaming: boolean
   flash: boolean
   retiring?: boolean
+  arriving?: boolean
   rowRef?: RefCallback<HTMLElement>
   intrinsicHeight?: number
 }
@@ -520,6 +527,7 @@ const MessageRow = memo(function MessageRow({
   streaming,
   flash,
   retiring = false,
+  arriving = false,
   rowRef,
   intrinsicHeight,
 }: RowProps) {
@@ -573,6 +581,7 @@ const MessageRow = memo(function MessageRow({
             streaming={streaming}
             ctx={ctx}
             groupable={role === 'assistant'}
+            arriving={arriving}
           />
           
           <MessageSourceFoot segments={segments} messageId={message.id} ctx={ctx} />

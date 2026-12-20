@@ -79,7 +79,7 @@ export class Slide {
 
 export interface FramePort {
   readonly available: boolean
-  request(cb: () => void): number
+  request(cb: (refreshedAt: number) => void): number
   cancel(handle: number): void
   now(): number
 }
@@ -99,9 +99,9 @@ export class FakeFrames implements FramePort {
   available = true
   time = 0
   #next = 1
-  #queue = new Map<number, () => void>()
+  #queue = new Map<number, (refreshedAt: number) => void>()
 
-  request(cb: () => void): number {
+  request(cb: (refreshedAt: number) => void): number {
     const handle = this.#next++
     this.#queue.set(handle, cb)
     return handle
@@ -119,7 +119,7 @@ export class FakeFrames implements FramePort {
     this.time += ms
     const batch = [...this.#queue.values()]
     this.#queue.clear()
-    for (const cb of batch) cb()
+    for (const cb of batch) cb(this.time)
   }
 
   get pending(): number {

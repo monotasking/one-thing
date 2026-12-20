@@ -15,6 +15,7 @@ import {
 import { AnchorRecorder } from './anchor-recorder'
 import { EntryRestore } from './entry-restore'
 import type { GeometryLedger } from './geometry-ledger'
+import { FOLLOW_ROOM_LINES, Glide } from './glide'
 import { IntentWindow } from './intent-window'
 import { Slide } from './slide'
 import { TailPad } from './tail-pad'
@@ -26,6 +27,8 @@ export class ViewportAnchor {
   readonly #pad: TailPad
   readonly #intents: IntentWindow
   readonly #slide: Slide
+  readonly #glide: Glide
+  readonly #returnMs: () => number
   readonly #restore: EntryRestore
   readonly #recorder: AnchorRecorder
   readonly #onFollowChange: (next: FollowState) => void
@@ -56,8 +59,19 @@ export class ViewportAnchor {
     this.#restore = new EntryRestore()
     this.#slide = new Slide(port, {
       durationOf: options.slideDurationOf,
-      onSettle: () => void (this.#lastGap = port.gapNow()),
+      onSettle: () => {
+        this.#lastGap = port.gapNow()
+        this.#followTail()
+      },
       frames: options.frames,
+    })
+    this.#returnMs = options.returnMs ?? (() => 0)
+    this.#glide = new Glide(port, {
+      frames: options.frames,
+      roomPx: () => port.lineHeight() * FOLLOW_ROOM_LINES,
+      vanishingPx: () => this.#vanishingPx(),
+      returnMs: this.#returnMs,
+      onStep: () => void (this.#lastGap = port.gapNow()),
     })
     this.#recorder = new AnchorRecorder({
       hasLayout: () => port.hasLayout(),
@@ -93,10 +107,12 @@ export class ViewportAnchor {
   #activeRowId: string | undefined = undefined
   #tailRowId: string | undefined = undefined
   #turnRunning = false
+  #turnEndedAt = Number.NEGATIVE_INFINITY
 
   setRowFacts(activeRowId: string | undefined, tailRowId: string | undefined, turnRunning: boolean): void {
     this.#activeRowId = activeRowId
     this.#tailRowId = tailRowId
+    if (this.#turnRunning && !turnRunning) this.#turnEndedAt = this.#now()
     this.#turnRunning = turnRunning
   }
 
@@ -112,14 +128,37 @@ export class ViewportAnchor {
     this.#port.stickToBottom('tail-growth')
   }
 
+  get gliding(): boolean {
+    return this.#glide.running
+  }
+
+  #vanishingPx(): number {
+    const written = this.#pad.written ?? 0
+    if (written === 0) return 0
+    this.#pad.measure()
+    return Math.max(0, written - this.#pad.height)
+  }
+
+  #followsSmoothly(): boolean {
+    if (this.#returnMs() === 0) return false
+    return this.#turnRunning || this.#glide.running || this.#now() - this.#turnEndedAt < TAIL_DRAIN_MS
+  }
+
+  #followTail(): void {
+    if (!this.#followsSmoothly() || !followShouldStick(this.#follow)) return
+    if (this.#slide.running || this.#intents.current(this.#now())) return
+    this.#glide.wake()
+  }
+
   jumpToBottom(): void {
-    this.#stick()
+    this.#glide.returnToBottom()
     this.dispatch({ type: 'jumpToBottom' })
   }
 
 
   enter(sessionId: string, facts: { hasElement: boolean; hasMessages: boolean }): void {
     this.dispatch({ type: 'enter' })
+    this.#glide.stop()
     this.#intents.clear()
     this.#ledger?.reset()
     const settle = () => {
@@ -156,10 +195,12 @@ export class ViewportAnchor {
 
   cancelLanding(): void {
     this.#slide.cancel()
+    this.#glide.stop()
   }
 
   dispose(): void {
     this.#slide.cancel()
+    this.#glide.stop()
     this.#recorder.cancel()
     this.#pad.dispose()
   }
@@ -168,6 +209,7 @@ export class ViewportAnchor {
   reportUserToggle(change: UserToggleReport): void {
     const now = this.#now()
     const block = change.block
+    this.#glide.stop()
     this.#intents.clear()
     if (!block) {
       this.#intents.open(
@@ -196,6 +238,7 @@ export class ViewportAnchor {
   }
 
   reportJump(jump: { top: number; behavior?: ScrollBehavior }): void {
+    this.#glide.stop()
     const m = this.#port.measure()
     if (!m) return
     const landing = Math.max(0, Math.min(jump.top, Math.max(0, m.scrollHeight - m.clientHeight)))
@@ -296,6 +339,12 @@ export class ViewportAnchor {
         this.#lastGap = gap
         return
       }
+      if (!viewportChanged && gap <= clientHeight && this.#followsSmoothly()) {
+        this.#lastGap = gap
+        this.#followTail()
+        return
+      }
+      this.#glide.stop()
       if (written > 0) {
         if (this.#pad.height === 0) {
           const m = port.measure()
@@ -319,6 +368,7 @@ export class ViewportAnchor {
 
 
   landOnSendLine(): void {
+    this.#glide.stop()
     this.#pad.landed = false
     this.#pad.releaseAbsorbed()
     if (!this.#port.hasLayout()) return
@@ -379,6 +429,8 @@ export class ViewportAnchor {
 
 const COLUMN_SOURCE = 'content-column'
 
+const TAIL_DRAIN_MS = 1000
+
 export interface ReportedBlock {
   readonly height: number
   readonly top: number
@@ -397,6 +449,7 @@ export interface ViewportAnchorOptions {
   expandHoldMs: number
   foldSlackMs: number
   slideDurationOf: (distancePx: number) => number
+  returnMs?: () => number
   now?: () => number
   frames?: ConstructorParameters<typeof Slide>[1]['frames']
   timers?: ConstructorParameters<typeof AnchorRecorder>[0]['timers']

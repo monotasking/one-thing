@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { EXPAND_HOLD_MS, currentMotionTier, sendLandMs } from '../../components/motion'
+import { EXPAND_HOLD_MS, currentMotionTier, followReturnMs, sendLandMs } from '../../components/motion'
 import { FOLLOW_PINNED, type FollowState } from '../follow'
 import type { GeometryJump, GeometryReport, UserToggle } from '../geometry-report'
 import { usePanelVisibility } from '../visibility'
@@ -45,6 +45,7 @@ export function useViewportAnchor(options: {
       expandHoldMs: EXPAND_HOLD_MS,
       foldSlackMs: FOLD_HOLD_SLACK_MS,
       slideDurationOf: (distance) => (currentMotionTier() === 'none' ? 0 : sendLandMs(distance)),
+      returnMs: followReturnMs,
       ledger: import.meta.env.DEV
         ? new GeometryLedger((msg, fields) => geometryLog.warn(msg, fields))
         : undefined,
