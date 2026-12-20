@@ -187,3 +187,7 @@ export async function revealBackendLogViaHost(): Promise<ClientActionDone> {
   if (!bridge) return { ok: false, error: 'this client does not run the backend' }
   return bridge({ kind: 'revealBackendLog' })
 }
+
+export async function setWindowBackgroundViaHost(color: string): Promise<void> {
+  await clientActionBridge()?.({ kind: 'setWindowBackground', color }).catch(() => undefined)
+}

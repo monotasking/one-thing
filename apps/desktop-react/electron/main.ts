@@ -48,7 +48,7 @@
  * 自己拉起的那台)。
  * ──────────────────────────────────────────────────────────────────────
  */
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron'
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
@@ -68,6 +68,7 @@ import { backendNextSelected, NEXT_BACKEND_PROFILE, resolveNextStoreRoot } from 
 import { resolveStoreRoot } from './discovery.js'
 import { installProxySettingsWatcher } from './proxy-settings.js'
 import { runClientAction } from './client-action.js'
+import { createWindowBackgroundMemory } from './window-background.js'
 import { createCoreClientGetter, createSettingsFeed } from './core-client.js'
 import { readLegacySafeStorageForHandOver, type LegacyHandOverEntry } from './legacy-credentials.js'
 import { MainShellResources } from './shell-resources.js'
@@ -106,6 +107,7 @@ const processStartedAt = performance.now()
 const shellUserData = app.getPath('userData')
 app.setName('onething')
 app.setPath('userData', shellUserData)
+const windowBackground = createWindowBackgroundMemory(path.join(shellUserData, 'window-background.json'))
 
 /*
  * **内嵌浏览器的两句启动旗**(`electron/browser/index.ts` 文件头逐字照做)。
@@ -222,9 +224,9 @@ let quitting = false
  * macOS 唯一的原生全屏入口,`hidden` 连它一起收掉,用户就再没有「真全屏」这条路。
  * `trafficLightPosition` 把那三颗灯摆进**顶栏那一行**(09-01 用户看真机后的裁定:
  * 「header 与红绿灯放同一行,红绿灯稍往下来点」—— 第一版给灯单开了一条 28px 空带):
- *   y = (--topbar-h 40 − 灯高 12) / 2 = 14   ← 「稍往下来点」就是这一记居中
+ *   y = (--topbar-h 52 − 灯高 12) / 2 = 20   ← 「稍往下来点」就是这一记居中
  *                                              (10-09 顶带 44 → 40,「一条线」:顶带里
- *                                               所有东西的中心都对齐灯的中心 y=20)
+ *                                               所有东西的中心都对齐灯的中心 y=26;12-12 顶带 40 → 52)
  *   x = 16                                    ← 让位宽 80 的起点
  * **这两个数与 `--topbar-h` / `--titlebar-traffic-w` 是同一件事的两半**(算式写在
  * tokens.css 的「红绿灯让位」节),改一处必须改另一处 —— 而且歪了没有任何报错,
@@ -243,7 +245,7 @@ const HOST_FULLSCREEN_CHANNEL = 'host:fullscreen'
 
 const FRAMELESS_ON_MAC =
   process.platform === 'darwin'
-    ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 14 } }
+    ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 20 } }
     : {}
 
 /**
@@ -346,7 +348,7 @@ function createWindow(): BrowserWindow {
     minWidth: 600,
     minHeight: 300,
     show: false,
-    backgroundColor: '#111111',
+    backgroundColor: windowBackground.initial(nativeTheme.shouldUseDarkColors),
     ...FRAMELESS_ON_MAC,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -534,6 +536,10 @@ ipcMain.handle(CLIENT_ACTION_CHANNEL, (event, action: unknown) => runClientActio
     const file = backendLogPath()
     if (existsSync(file)) shell.showItemInFolder(file)
     else void shell.openPath(path.dirname(file))
+  },
+  setWindowBackground(color) {
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(color)
+    windowBackground.remember(color)
   },
 }))
 

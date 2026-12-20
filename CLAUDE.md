@@ -515,7 +515,8 @@ chrome-devtools-mcp 连 CDP 端口,但它的 `new_page` 在 Electron 上不可�
 通道 —— `host:connection` 交 `{ baseUrl, token }`(发现文件是 0600,渲染层不读盘;后端重拉时地址与 token 不变,这个承诺只答一次),`host:native-view` 是窗口系统给原生视图
 用的管道,`host:client-action`(第④步批 1,D5 用户 10-06 拍定)是**只在用户屏幕上发生的事**:原生打开对话框、把网址交给
 系统浏览器、用默认程序打开路径、在访达中定位,以及第④步批 2b 加的三个只有拉起后端的宿主答得出的动词(后端状态 / 重启后端 /
-定位后端日志)(七个动词在载荷里,契约 `@shared/contracts/client-action`,主进程逐格校验在
+定位后端日志),再加一个「窗口底色跟随页面」(`setWindowBackground`:macOS 拖小窗口时页面先缩、窗口晚一帧,露出来的是窗口底色;
+上次的颜色记在 userData 的 `window-background.json`,下次开窗直接用)(八个动词在载荷里,契约 `@shared/contracts/client-action`,主进程逐格校验在
 `electron/client-action.ts`)。它不是数据通道:它答的是只有宿主答得出的事,请求 / 应答的数据照旧只走 `POST /api/rpc`;
 `transport:gate` 的 `ipcMain` 钉在 3。主进程往渲染层另有两条单向推送(`webContents.send`,不是 `ipcMain` 口):全屏态
 `host:fullscreen` 与后端状态 `host:backend-state`(设置页状态行、「正在重新连接后端。」、「后端已停止。」横幅读它)。浏览器壳没有这条口,判「这台客户端做不做得到」只看它在不在(壳的

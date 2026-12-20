@@ -8,6 +8,7 @@ import type {
   ShowOpenDialogRequest,
   ShowOpenDialogResponse,
 } from '@shared/contracts/client-action'
+import { isWindowBackground } from './window-background.js'
 
 /**
  * **`host:client-action` 的主进程那一半**(第④步批 1,决策 D5 / D278;契约 `@shared/contracts/client-action`)。
@@ -44,6 +45,7 @@ export interface ClientActionPorts {
   /** 失败答一句为什么(别人起的 `server:start` 不归这台桌面重启)。 */
   restartBackend(): Promise<ClientActionDone>
   revealBackendLog(): void
+  setWindowBackground(color: string): void
 }
 
 /** 收件侧对载荷的判词:合规矩就是一个 `ClientAction`,不合就是一句为什么。 */
@@ -77,6 +79,10 @@ export function parseClientAction(raw: unknown): ClientAction | { error: string 
     case 'restartBackend':
     case 'revealBackendLog':
       return { kind: value.kind }
+    case 'setWindowBackground':
+      return isWindowBackground(value.color)
+        ? { kind: 'setWindowBackground', color: value.color }
+        : { error: 'color must be #rrggbb' }
     default:
       return { error: `unknown client action ${JSON.stringify(value.kind)}` }
   }
@@ -155,6 +161,9 @@ export async function runClientAction(
         return await ports.restartBackend()
       case 'revealBackendLog':
         ports.revealBackendLog()
+        return { ok: true }
+      case 'setWindowBackground':
+        ports.setWindowBackground(action.color)
         return { ok: true }
     }
   } catch (error) {

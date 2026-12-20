@@ -14,6 +14,7 @@ import { useModelsSource } from './data/models-source'
 import { useWorkspaceStore } from './workspace/store'
 import { restoreThemeSnapshot } from './theme/theme-source'
 import { startThemeColors } from './theme/theme-start'
+import { startWindowBackground } from './theme/window-background'
 import { startShellResources } from './resources/shell-host'
 import { startReadingAxes } from './reading/apply'
 import { startWorkspaceApply } from './workspace/apply'
@@ -83,6 +84,7 @@ startWorkspaceApply()
 // 做,palette.css 的静态值照旧顶着。连通之后 startThemeSource() 照常真 apply 一次
 // 做校正:快照只贴像素、不记判据(判词在 theme/theme-source.ts 文件头)。
 restoreThemeSnapshot()
+startWindowBackground()
 
 // 家具跟着工作区走(T-W1)。同样在 createRoot 之前,同样一个字节的网都不碰 ——
 // 五个面的家具账全在 localStorage 里,它们的**首帧**已经由各自 persist 的 merge

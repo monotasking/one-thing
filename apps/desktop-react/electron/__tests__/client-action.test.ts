@@ -19,6 +19,7 @@ function ports(): ClientActionPorts & { calls: string[] } {
     backendStatus: vi.fn(() => { calls.push('backend:status'); return { phase: 'running' as const, pid: 42, port: 8787, ownedByDesktop: true } }),
     restartBackend: vi.fn(async () => { calls.push('backend:restart'); return { ok: true as const } }),
     revealBackendLog: vi.fn(() => { calls.push('backend:log') }),
+    setWindowBackground: vi.fn(color => { calls.push(`background:${color}`) }),
   }
 }
 
@@ -49,6 +50,15 @@ describe('parseClientAction', () => {
 })
 
 describe('runClientAction', () => {
+  it('setWindowBackground 只收 #rrggbb', async () => {
+    const p = ports()
+    await expect(runClientAction({ kind: 'setWindowBackground', color: '#282a36' }, p)).resolves.toEqual({ ok: true })
+    for (const color of ['red', '#fff', '#282a3680', 7, undefined]) {
+      await expect(runClientAction({ kind: 'setWindowBackground', color }, p)).resolves.toMatchObject({ ok: false })
+    }
+    expect(p.calls).toEqual(['background:#282a36'])
+  })
+
   it('合规矩的交给端口,答契约里那一支', async () => {
     const p = ports()
     await expect(runClientAction({ kind: 'revealPath', path: '/a/b' }, p)).resolves.toEqual({ ok: true })

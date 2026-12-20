@@ -87,7 +87,7 @@ export const BACKEND_STATE_CHANNEL = "host:backend-state";
  */
 export type BackendStateBridge = (listener: (state: BackendHostState) => void) => () => void;
 
-/** 七个动词。主进程对每一个逐格校验(`apps/desktop-react/electron/client-action.ts`)。 */
+/** 全部动词。主进程对每一个逐格校验(`apps/desktop-react/electron/client-action.ts`)。 */
 export type ClientAction =
 	| { kind: "showOpenDialog"; request: ShowOpenDialogRequest }
 	/** 只放行 http(s) 与 mailto —— `file:` 与自定义 scheme 会拉起本机程序,那是 `openPath` 的事。 */
@@ -101,7 +101,8 @@ export type ClientAction =
 	/** 重启后端:停掉这台桌面拉起的那一台、清掉崩溃额度、再拉一台。别人起的 `server:start` 答 `ok: false`。 */
 	| { kind: "restartBackend" }
 	/** 在文件管理器里定位后端的日志(`<store>/log/app.jsonl`;路径由主进程自己算,不收参数)。 */
-	| { kind: "revealBackendLog" };
+	| { kind: "revealBackendLog" }
+	| { kind: "setWindowBackground"; color: string };
 
 export type ClientActionKind = ClientAction["kind"];
 
@@ -117,6 +118,7 @@ export interface ClientActionResults {
 	backendStatus: BackendHostState;
 	restartBackend: ClientActionDone;
 	revealBackendLog: ClientActionDone;
+	setWindowBackground: ClientActionDone;
 }
 
 /** preload 挂在 `window.onethingHost.clientAction` 上的那一格的形状。 */
