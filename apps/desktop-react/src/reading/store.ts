@@ -12,7 +12,8 @@ import {
   type ReadingBodyFont,
   type ReadingCjkFont,
   type ReadingHeadingFont,
-  type ReadingMeasure,
+  READING_PRESETS,
+  type ReadingPresetId,
   type ReadingMonoFont,
 } from './types'
 
@@ -21,7 +22,8 @@ interface ReadingStore extends ReadingAxes {
   setLeading: (v: number) => void
   setFlow: (v: number) => void
   setHeadingGap: (v: number) => void
-  setMeasure: (v: ReadingMeasure) => void
+  setMeasure: (v: number) => void
+  setPreset: (v: ReadingPresetId) => void
   setBodyFont: (v: ReadingBodyFont) => void
   setCjkFont: (v: ReadingCjkFont) => void
   setHeadingFont: (v: ReadingHeadingFont) => void
@@ -39,6 +41,7 @@ export const useReadingStore = create<ReadingStore>()(
       setFlow: (flow) => set({ flow }),
       setHeadingGap: (headingGap) => set({ headingGap }),
       setMeasure: (measure) => set({ measure }),
+      setPreset: (id) => set({ ...READING_PRESETS[id] }),
       setBodyFont: (bodyFont) => set({ bodyFont }),
       setCjkFont: (cjkFont) => set({ cjkFont }),
       setHeadingFont: (headingFont) => set({ headingFont }),

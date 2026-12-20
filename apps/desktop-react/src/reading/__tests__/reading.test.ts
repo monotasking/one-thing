@@ -9,16 +9,15 @@ import {
   READING_BODY_FONTS,
   READING_CJK_FONTS,
   READING_HEADING_FONTS,
-  READING_MEASURE_STOPS,
+  READING_PRESETS,
   READING_MONO_FONTS,
   READING_PERSIST_VERSION,
   TYPOGRAPHY_DEFAULTS,
   clampReadingAxes,
-  measureToStop,
   migrateReadingAxes,
   motionTier,
+  readingPresetOf,
   readingVars,
-  stopToMeasure,
 } from '../types'
 
 const stylesDir = path.resolve(__dirname, '../../styles')
@@ -72,15 +71,13 @@ describe('字体与动效档在 CSS 里都真有一条规则', () => {
 describe('数字轴落到变量', () => {
   it('缺省值与 tokens.css 的出厂值逐个相等', () => {
     const vars = readingVars(DEFAULT_READING_AXES)
-    expect(vars).toEqual({ '--pr-fs': '15px', '--pr-lh': '1.75', '--pr-flow-k': '1.25', '--pr-heading-gap-k': '1', '--pr-measure': '56' })
+    expect(vars).toEqual({ '--pr-fs': '15px', '--pr-lh': '1.75', '--pr-flow-k': '1.25', '--pr-heading-gap-k': '1', '--pr-measure': '87%' })
     const factory = tokensCss.slice(tokensCss.indexOf(':root {\n  --pr-fs:'), tokensCss.indexOf(':root,\n[data-reading-preview]'))
     for (const [name, value] of Object.entries(vars)) expect(factory).toContain(`${name}: ${value};`)
   })
 
-  it('满幅直接给列宽 100%,不写字数', () => {
-    const vars = readingVars({ ...DEFAULT_READING_AXES, measure: 'full' })
-    expect(vars['--pr-col']).toBe('min(100%, 34em)')
-    expect(vars['--pr-measure']).toBeUndefined()
+  it('行宽是聊天栏宽度的百分比', () => {
+    expect(readingVars({ ...DEFAULT_READING_AXES, measure: 100 })['--pr-measure']).toBe('100%')
   })
 
   it('由它们算出来的变量同时写在根上和预览上,预览换了数才算得出自己的值', () => {
@@ -88,7 +85,7 @@ describe('数字轴落到变量', () => {
     for (const line of [
       '--pr-flow: calc(var(--pr-flow-k) * 1em);',
       '--pr-heading-gap: calc(var(--pr-heading-gap-k) * 1em);',
-      '--pr-col: calc(var(--pr-measure) * var(--pr-ch) * var(--pr-fs));',
+      '--pr-col: var(--pr-measure);',
       '--pr-h2-btm: var(--pr-heading-gap);',
       '--pr-h3-btm: var(--pr-heading-gap);',
       '--code-fs: calc(var(--pr-fs) - 1px);',
@@ -98,11 +95,20 @@ describe('数字轴落到变量', () => {
     }
   })
 
-  it('行宽滑杆最右一格是满幅,别的格就是字数', () => {
-    expect(measureToStop('full')).toBe(READING_MEASURE_STOPS.max)
-    expect(stopToMeasure(READING_MEASURE_STOPS.max)).toBe('full')
-    expect(measureToStop(60)).toBe(60)
-    expect(stopToMeasure(110)).toBe(110)
+  it('三档里标准就是出厂值,四个数认得出是哪一档,拖过就不是任何一档', () => {
+    expect(readingPresetOf(DEFAULT_READING_AXES)).toBe('standard')
+    expect(readingPresetOf(READING_PRESETS.compact)).toBe('compact')
+    expect(readingPresetOf(READING_PRESETS.relaxed)).toBe('relaxed')
+    expect(readingPresetOf({ ...READING_PRESETS.relaxed, flow: 1.5 })).toBeUndefined()
+  })
+
+  it('选一档只换字号、行高、段距、标题下方,行宽与字体留着', () => {
+    const store = useReadingStore.getState()
+    store.setMeasure(70)
+    store.setBodyFont('lora')
+    store.setPreset('relaxed')
+    const after = useReadingStore.getState()
+    expect(after).toMatchObject({ ...READING_PRESETS.relaxed, measure: 70, bodyFont: 'lora' })
   })
 })
 
@@ -110,7 +116,7 @@ describe('贴到 documentElement', () => {
   it('缺省就是改版前的样子:数字进样式表,字体与动效各一个属性', () => {
     applyReadingAxes(DEFAULT_READING_AXES, false)
     const root = document.documentElement
-    expect(metricsStyle()).toBe(':root:root { --pr-fs: 15px; --pr-lh: 1.75; --pr-flow-k: 1.25; --pr-heading-gap-k: 1; --pr-measure: 56; }')
+    expect(metricsStyle()).toBe(':root:root { --pr-fs: 15px; --pr-lh: 1.75; --pr-flow-k: 1.25; --pr-heading-gap-k: 1; --pr-measure: 87%; }')
     expect(root.getAttribute('data-reading-body-font')).toBe('schibsted')
     expect(root.getAttribute('data-reading-cjk-font')).toBe('noto-sans-sc')
     expect(root.getAttribute('data-reading-heading-font')).toBe('body')
@@ -121,11 +127,11 @@ describe('贴到 documentElement', () => {
 
   it('改了数就换样式表里那个数,不长出第二张表', () => {
     applyReadingAxes(DEFAULT_READING_AXES, false)
-    applyReadingAxes({ ...DEFAULT_READING_AXES, fontSize: 18, leading: 1.9, headingGap: 1.5, measure: 'full', bodyFont: 'lora' }, false)
+    applyReadingAxes({ ...DEFAULT_READING_AXES, fontSize: 18, leading: 1.9, headingGap: 1.5, measure: 100, bodyFont: 'lora' }, false)
     expect(metricsStyle()).toContain('--pr-fs: 18px;')
     expect(metricsStyle()).toContain('--pr-lh: 1.9;')
     expect(metricsStyle()).toContain('--pr-heading-gap-k: 1.5;')
-    expect(metricsStyle()).toContain('--pr-col: min(100%, 34em);')
+    expect(metricsStyle()).toContain('--pr-measure: 100%;')
     expect(document.querySelectorAll('#onething-reading-vars')).toHaveLength(1)
     expect(document.documentElement.getAttribute('data-reading-body-font')).toBe('lora')
   })
@@ -161,13 +167,13 @@ describe('动效档:用户选过就听用户的,没选过就听系统的', () =>
 })
 
 describe('存盘与迁移', () => {
-  it('改一个数就落盘,存盘版本是 4', () => {
+  it('改一个数就落盘,存盘版本是 5', () => {
     useReadingStore.getState().setFontSize(16)
     useReadingStore.getState().setMeasure(90)
     useReadingStore.getState().setHeadingGap(1.5)
     const saved = JSON.parse(localStorage.getItem('onething.reading') ?? 'null')
     expect(saved.version).toBe(READING_PERSIST_VERSION)
-    expect(READING_PERSIST_VERSION).toBe(4)
+    expect(READING_PERSIST_VERSION).toBe(5)
     expect(saved.state.fontSize).toBe(16)
     expect(saved.state.measure).toBe(90)
     expect(saved.state.headingGap).toBe(1.5)
@@ -190,27 +196,32 @@ describe('存盘与迁移', () => {
     expect(clampReadingAxes(undefined)).toEqual(DEFAULT_READING_AXES)
   })
 
-  it('范围外的数钳到边上,满幅留着', () => {
+  it('范围外的数钳到边上', () => {
     const clamped = clampReadingAxes({ fontSize: 99, leading: 0.1, flow: 9, headingGap: 0, measure: 500 })
-    expect(clamped).toMatchObject({ fontSize: 22, leading: 1.3, flow: 3, headingGap: 0.25, measure: 110 })
-    expect(clampReadingAxes({ measure: 'full' }).measure).toBe('full')
+    expect(clamped).toMatchObject({ fontSize: 22, leading: 1.3, flow: 3, headingGap: 0.25, measure: 100 })
+    expect(clampReadingAxes({ measure: 10 }).measure).toBe(50)
   })
 
-  it('v3 存盘的档位换成原来那个数,屏幕上一个像素不变', () => {
-    expect(migrateReadingAxes({ fontSize: '14', leading: 'tight', flow: 'compact', measure: '60' }, 3)).toEqual({ fontSize: 14, leading: 1.6, flow: 1, measure: 60 })
-    expect(migrateReadingAxes({ fontSize: '15', leading: 'regular', flow: 'regular', measure: '80' }, 3)).toEqual({ fontSize: 15, leading: 1.75, flow: 1.25, measure: 80 })
-    expect(migrateReadingAxes({ fontSize: '18', leading: 'loose', flow: 'airy', measure: 'full' }, 3)).toEqual({ fontSize: 18, leading: 1.9, flow: 2, measure: 'full' })
+  it('v4 存盘的行宽是字数,换不成百分比:满幅落到 100%,其余落到出厂的 87%', () => {
+    expect(migrateReadingAxes({ fontSize: 16, measure: 56 }, 4)).toEqual({ fontSize: 16, measure: 87 })
+    expect(migrateReadingAxes({ measure: 'full' }, 4)).toEqual({ measure: 100 })
+  })
+
+  it('v3 存盘的档位换成原来那个数', () => {
+    expect(migrateReadingAxes({ fontSize: '14', leading: 'tight', flow: 'compact', measure: '60' }, 3)).toEqual({ fontSize: 14, leading: 1.6, flow: 1, measure: 87 })
+    expect(migrateReadingAxes({ fontSize: '15', leading: 'regular', flow: 'regular', measure: '80' }, 3)).toEqual({ fontSize: 15, leading: 1.75, flow: 1.25, measure: 87 })
+    expect(migrateReadingAxes({ fontSize: '18', leading: 'loose', flow: 'airy', measure: 'full' }, 3)).toEqual({ fontSize: 18, leading: 1.9, flow: 2, measure: 100 })
   })
 
   it('v2 存盘的密度与列宽走完前面几步再换成数', () => {
     const v2 = { fontSize: '17', density: 'compact', column: 'wide', motion: 'calm', motionChosen: true }
-    expect(migrateReadingAxes(v2, 2)).toEqual({ fontSize: 18, leading: 1.6, flow: 1, measure: 90, motion: 'calm', motionChosen: true })
-    expect(migrateReadingAxes({ density: 'comfortable', column: 'standard' }, 2)).toMatchObject({ leading: 1.75, flow: 1.25, measure: 80 })
-    expect(migrateReadingAxes({ density: 'relaxed', column: 'full' }, 2)).toMatchObject({ leading: 1.9, flow: 2, measure: 'full' })
+    expect(migrateReadingAxes(v2, 2)).toEqual({ fontSize: 18, leading: 1.6, flow: 1, measure: 87, motion: 'calm', motionChosen: true })
+    expect(migrateReadingAxes({ density: 'comfortable', column: 'standard' }, 2)).toMatchObject({ leading: 1.75, flow: 1.25, measure: 87 })
+    expect(migrateReadingAxes({ density: 'relaxed', column: 'full' }, 2)).toMatchObject({ leading: 1.9, flow: 2, measure: 100 })
   })
 
   it('v1 存盘先按同一格搬字号:旧的标准 14 落到新的标准 15', () => {
-    expect(migrateReadingAxes({ fontSize: '14', density: 'comfortable', column: 'standard' }, 1)).toMatchObject({ fontSize: 15, leading: 1.75, flow: 1.25, measure: 80 })
+    expect(migrateReadingAxes({ fontSize: '14', density: 'comfortable', column: 'standard' }, 1)).toMatchObject({ fontSize: 15, leading: 1.75, flow: 1.25, measure: 87 })
     expect(['13', '14', '15', '16'].map((fontSize) => (migrateReadingAxes({ fontSize }, 1) as { fontSize: number }).fontSize)).toEqual([14, 15, 16, 18])
   })
 
@@ -223,7 +234,7 @@ describe('存盘与迁移', () => {
   it('真从 v3 的存盘水合:数都对,标题下方是缺省', async () => {
     localStorage.setItem('onething.reading', JSON.stringify({ state: { fontSize: '18', leading: 'loose', flow: 'airy', measure: '90', bodyFont: 'lora' }, version: 3 }))
     await useReadingStore.persist.rehydrate()
-    expect(readingAxes(useReadingStore.getState())).toMatchObject({ fontSize: 18, leading: 1.9, flow: 2, measure: 90, headingGap: 1, bodyFont: 'lora' })
+    expect(readingAxes(useReadingStore.getState())).toMatchObject({ fontSize: 18, leading: 1.9, flow: 2, measure: 87, headingGap: 1, bodyFont: 'lora' })
   })
 })
 

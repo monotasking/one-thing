@@ -97,6 +97,8 @@ export function Segmented<T extends string>({
   const group = useRef<HTMLDivElement>(null)
   useRoving(group, { axis: 'horizontal' })
   const iconic = options.length > 0 && options.every((o) => o.icon !== undefined)
+  const settled = options.some((o) => o.value === value)
+  const inTabOrder = (o: SegmentedOption<T>, index: number) => (settled ? o.value === value : index === 0)
   if (iconic) {
     const at = options.findIndex((o) => o.value === value)
     return (
@@ -110,7 +112,7 @@ export function Segmented<T extends string>({
       >
         {/* 滑块排在段之前:段是定位元素、排在后面,于是画在它上面,不用 z-index。`data-seg-thumb` 是真机门量它的取件口。 */}
         {at >= 0 && <span className={s.thumb} style={{ '--seg-at': at } as CSSProperties} data-seg-thumb="" aria-hidden="true" />}
-        {options.map((o) => {
+        {options.map((o, index) => {
           const Icon = o.icon as LucideIcon
           return (
             <Tooltip key={o.value} content={o.label}>
@@ -122,7 +124,7 @@ export function Segmented<T extends string>({
                 data-value={o.value}
                 disabled={disabled}
                 data-roving-item={disabled ? undefined : ''}
-                tabIndex={o.value === value ? 0 : -1}
+                tabIndex={inTabOrder(o, index) ? 0 : -1}
                 className={s.iconSeg}
                 onClick={() => onChange(o.value)}
               >
@@ -143,7 +145,7 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-disabled={disabled || undefined}
     >
-      {options.map((o) => (
+      {options.map((o, index) => (
         <button
           key={o.value}
           type="button"
@@ -157,7 +159,7 @@ export function Segmented<T extends string>({
           // roving 入组标记 + 初值(选中的那一段才在 Tab 序里)。
           // 禁着时不入组:那几颗按钮 focus 不上,roving 走过去只会走进一堵墙。
           data-roving-item={disabled ? undefined : ''}
-          tabIndex={o.value === value ? 0 : -1}
+          tabIndex={inTabOrder(o, index) ? 0 : -1}
           className={o.value === value ? `${s.seg} ${s.segOn}` : s.seg}
           onClick={() => onChange(o.value)}
         >

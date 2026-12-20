@@ -2,34 +2,32 @@ import { memo, useCallback, useState } from 'react'
 import { Section } from './Section'
 import { ThemeSettings } from './ThemeSettings'
 import { ReadingSample } from './ReadingSample'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../ui/Accordion'
 import { Button } from '../../ui/Button'
 import { HelpTip } from '../../ui/HelpTip'
 import { Segmented } from '../../ui/Segmented'
 import { Select, type SelectOption } from '../../ui/Select'
 import { Slider } from '../../ui/Slider'
 import { useReadingStore, effectiveMotionTier } from '../../reading/store'
-import { useStageStore } from '../../stage/store'
 import { useSystemReducedMotion } from '../../reading/useSystemReducedMotion'
 import { BODY_FONT_FAMILIES, bodyFontPreview, cjkFontPreview, monoFontPreview } from '../../reading/fonts'
 import {
   READING_BODY_FONTS,
-  READING_CJK_PER_LATIN,
   READING_FLOW,
   READING_FONT_SIZE,
   READING_HEADING_GAP,
   READING_LEADING,
-  READING_MEASURE_FULL,
-  READING_MEASURE_STOPS,
+  READING_MEASURE,
   TYPOGRAPHY_DEFAULTS,
-  measureToStop,
-  stopToMeasure,
+  readingPresetOf,
   type MotionTier,
   type ReadingCjkFont,
   type ReadingMetrics,
   type ReadingMonoFont,
+  type ReadingPresetId,
   type ReadingRange,
 } from '../../reading/types'
-import { resolveLang, useT } from '../../i18n'
+import { useT } from '../../i18n'
 import type { MessageKey } from '../../i18n'
 import s from './Settings.module.css'
 
@@ -46,6 +44,12 @@ const MONO_FONT_OPTIONS: Array<{ value: ReadingMonoFont; label: string } | { val
   { value: 'geist-mono', label: 'Geist Mono' },
   { value: 'ibm-plex-mono', label: 'IBM Plex Mono' },
   { value: 'system', labelKey: 'settings.readingMonoSystem' },
+]
+
+const PRESET_OPTIONS: Labelled<ReadingPresetId> = [
+  { value: 'compact', labelKey: 'settings.readingPresetCompact' },
+  { value: 'standard', labelKey: 'settings.readingPresetStandard' },
+  { value: 'relaxed', labelKey: 'settings.readingPresetRelaxed' },
 ]
 
 const MOTION_OPTIONS: Labelled<MotionTier> = [
@@ -130,7 +134,6 @@ function MetricRow({
 
 function ReadingSettings() {
   const t = useT()
-  const lang = resolveLang(useStageStore((state) => state.locale))
   const fontSize = useReadingStore((state) => state.fontSize)
   const leading = useReadingStore((state) => state.leading)
   const flow = useReadingStore((state) => state.flow)
@@ -146,75 +149,91 @@ function ReadingSettings() {
     clearDraft()
   }
   const times = (value: number) => t('settings.readingTimes', { n: value.toFixed(2) })
-  const measureText = (stop: number) => {
-    const next = stopToMeasure(stop)
-    if (next === READING_MEASURE_FULL) return t('settings.readingMeasureFull')
-    return t('settings.readingMeasureChars', { n: lang === 'zh' ? Math.round(next * READING_CJK_PER_LATIN) : next })
-  }
+  const preset = readingPresetOf(metrics)
+  const [advanced, setAdvanced] = useState(() => (preset === undefined ? 'advanced' : ''))
 
   return (
     <>
       <ReadingSample metrics={metrics} />
 
-      <MetricRow
-        testId="reading-font-size"
-        labelKey="settings.readingFs"
-        range={READING_FONT_SIZE}
-        value={metrics.fontSize}
-        format={(value) => t('settings.readingPx', { n: value })}
-        onSlide={(value) => setDraft({ fontSize: value })}
-        onSlideCancel={clearDraft}
-        onCommit={(value) => commit(store.setFontSize, value)}
-      />
-
-      <MetricRow
-        testId="reading-leading"
-        labelKey="settings.readingLeading"
-        range={READING_LEADING}
-        value={metrics.leading}
-        format={(value) => value.toFixed(2)}
-        onSlide={(value) => setDraft({ leading: value })}
-        onSlideCancel={clearDraft}
-        onCommit={(value) => commit(store.setLeading, value)}
-      />
-
-      <MetricRow
-        testId="reading-flow"
-        labelKey="settings.readingFlow"
-        helpKey="settings.readingFlowHelp"
-        range={READING_FLOW}
-        value={metrics.flow}
-        format={times}
-        onSlide={(value) => setDraft({ flow: value })}
-        onSlideCancel={clearDraft}
-        onCommit={(value) => commit(store.setFlow, value)}
-      />
-
-      <MetricRow
-        testId="reading-heading-gap"
-        labelKey="settings.readingHeadingGap"
-        helpKey="settings.readingHeadingGapHelp"
-        range={READING_HEADING_GAP}
-        value={metrics.headingGap}
-        format={times}
-        onSlide={(value) => setDraft({ headingGap: value })}
-        onSlideCancel={clearDraft}
-        onCommit={(value) => commit(store.setHeadingGap, value)}
-      />
-
-      <MetricRow
-        testId="reading-measure"
-        labelKey="settings.readingMeasure"
-        helpKey="settings.readingMeasureHelp"
-        range={READING_MEASURE_STOPS}
-        value={measureToStop(metrics.measure)}
-        format={measureText}
-        onSlide={(value) => setDraft({ measure: stopToMeasure(value) })}
-        onSlideCancel={clearDraft}
-        onCommit={(value) => commit(store.setMeasure, stopToMeasure(value))}
-      />
+      <div className={s.settingRow}>
+        <div className={s.settingRowLabel}>{t('settings.readingPreset')}</div>
+        <Segmented
+          options={PRESET_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+          value={preset ?? ('' as ReadingPresetId)}
+          onChange={store.setPreset}
+          label={t('settings.readingPreset')}
+          data-testid="reading-preset"
+        />
+      </div>
 
       <ReadingFontRows />
+
+      <Accordion type="single" collapsible value={advanced} onValueChange={setAdvanced} className={s.readingAdvanced}>
+        <AccordionItem value="advanced">
+          <AccordionTrigger data-testid="reading-advanced">{t('settings.readingAdvanced')}</AccordionTrigger>
+          <AccordionContent className={s.readingAdvancedBody}>
+            <MetricRow
+              testId="reading-font-size"
+              labelKey="settings.readingFs"
+              range={READING_FONT_SIZE}
+              value={metrics.fontSize}
+              format={(value) => t('settings.readingPx', { n: value })}
+              onSlide={(value) => setDraft({ fontSize: value })}
+              onSlideCancel={clearDraft}
+              onCommit={(value) => commit(store.setFontSize, value)}
+            />
+
+            <MetricRow
+              testId="reading-leading"
+              labelKey="settings.readingLeading"
+              range={READING_LEADING}
+              value={metrics.leading}
+              format={(value) => value.toFixed(2)}
+              onSlide={(value) => setDraft({ leading: value })}
+              onSlideCancel={clearDraft}
+              onCommit={(value) => commit(store.setLeading, value)}
+            />
+
+            <MetricRow
+              testId="reading-flow"
+              labelKey="settings.readingFlow"
+              helpKey="settings.readingFlowHelp"
+              range={READING_FLOW}
+              value={metrics.flow}
+              format={times}
+              onSlide={(value) => setDraft({ flow: value })}
+              onSlideCancel={clearDraft}
+              onCommit={(value) => commit(store.setFlow, value)}
+            />
+
+            <MetricRow
+              testId="reading-heading-gap"
+              labelKey="settings.readingHeadingGap"
+              helpKey="settings.readingHeadingGapHelp"
+              range={READING_HEADING_GAP}
+              value={metrics.headingGap}
+              format={times}
+              onSlide={(value) => setDraft({ headingGap: value })}
+              onSlideCancel={clearDraft}
+              onCommit={(value) => commit(store.setHeadingGap, value)}
+            />
+
+            <MetricRow
+              testId="reading-measure"
+              labelKey="settings.readingMeasure"
+              helpKey="settings.readingMeasureHelp"
+              range={READING_MEASURE}
+              value={metrics.measure}
+              format={(value) => t('settings.readingMeasurePercent', { n: value })}
+              onSlide={(value) => setDraft({ measure: value })}
+              onSlideCancel={clearDraft}
+              onCommit={(value) => commit(store.setMeasure, value)}
+            />
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+
       <ReadingFooter />
     </>
   )

@@ -166,6 +166,10 @@ async function openAppearance(page) {
   }
   await clickTestId(page, 'settings-nav-appearance')
   await waitFor('外观页上屏', () => hasTestId(page, 'reading-sample'), 10_000)
+  if (!(await hasTestId(page, 'reading-font-size'))) {
+    await clickTestId(page, 'reading-advanced')
+    await waitFor('「高级」展开', () => hasTestId(page, 'reading-font-size'), 10_000)
+  }
 }
 
 async function measureDrag(page, cdp, label) {
@@ -319,11 +323,11 @@ async function main() {
     await page.evaluate(() => document.querySelector('[data-testid="reading-measure"]').focus())
     await page.keyboard.press('End')
     await pushed()
-    check((await stored(page)).measure === 'full', '行宽按 End 到最右,存的是满幅')
-    check((await rootVar(page, '--pr-col')) === '100%', '满幅时列宽 100%')
+    check((await stored(page)).measure === 100, '行宽按 End 到最右,存的是 100')
+    check((await rootVar(page, '--pr-measure')) === '100%', '行宽 100% 落到全局')
     await page.keyboard.press('ArrowLeft')
     await pushed()
-    check((await stored(page)).measure === 110, '从满幅往左一格是 110')
+    check((await stored(page)).measure === 99, '往左一格是 99')
     await page.evaluate(() => [...document.querySelectorAll('button')].find((el) => /恢复默认|Restore defaults/.test(el.textContent ?? ''))?.click())
     await pushed()
     check((await rootVar(page, '--pr-fs')) === '15px' && (await rootVar(page, '--pr-heading-gap-k')) === '1', '恢复默认后全局回到缺省')
@@ -393,10 +397,10 @@ async function main() {
     check((await rootVar(page, '--pr-fs')) === '18px', 'v3 的字号 18 → 18px')
     check((await rootVar(page, '--pr-lh')) === '1.9', 'v3 的松 → 1.9')
     check((await rootVar(page, '--pr-flow-k')) === '2', 'v3 的舒展 → 2')
-    check((await rootVar(page, '--pr-measure')) === '90', 'v3 的很宽 → 90')
+    check((await rootVar(page, '--pr-measure')) === '87%', 'v3 的字数行宽换不成百分比,落到出厂 87%')
     check((await rootVar(page, '--pr-heading-gap-k')) === '1', '标题下方是缺省 1')
     await page.evaluate(() => {
-      window.localStorage.setItem('onething.reading', JSON.stringify({ state: { fontSize: 15, leading: 1.75, flow: 1.25, headingGap: 1, measure: 80 }, version: 4 }))
+      window.localStorage.setItem('onething.reading', JSON.stringify({ state: { fontSize: 15, leading: 1.75, flow: 1.25, headingGap: 1, measure: 87 }, version: 5 }))
     })
 
     check(pageErrors.length === 0, '全程页面零报错', pageErrors.join('\n').slice(0, 1500))
