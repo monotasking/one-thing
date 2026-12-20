@@ -67,6 +67,12 @@
   --input-face: var(--st-hover);
 }
 
+.line,
+.line:hover:not(.disabled) {
+  --input-face: transparent;
+  --input-px: 0;
+}
+
 /*
  * 行内那一形的**文字高度**不撑满(2026-10-28,用户:「现在会往下移动」)。
  *

@@ -14,8 +14,8 @@ import { compareTurn, editTurn, turnActionKey } from '../../data/turn-actions'
 import { useT } from '../../i18n'
 import { AsyncButton } from '../../ui/AsyncButton'
 import { Button } from '../../ui/Button'
-import { ButtonBase } from '../../ui/ButtonBase'
 import { Checkbox } from '../../ui/Checkbox'
+import { IconButton } from '../../ui/IconButton'
 import { useInlineEdit } from '../../ui/inline-edit'
 import { Popover } from '../../ui/Popover'
 import { TextArea } from '../../ui/TextArea'
@@ -50,24 +50,21 @@ export function UserTurnActions({
     >
       
       {canEdit && (
-        <ButtonBase className={`${chrome.ghost} ${u.ghostInk}`} data-testid="chat-action-edit" disabled={busy} onClick={onEdit}>
-          <Pencil className={chrome.ghostIcon} strokeWidth={1.9} aria-hidden="true" />
-          {t('chat.edit')}
-        </ButtonBase>
+        <IconButton size="xs" round icon={Pencil} label={t('chat.edit')} data-testid="chat-action-edit" disabled={busy} onClick={onEdit} />
       )}
       {canCompare && (
-        <ButtonBase
+        <IconButton
           ref={compareRef}
-          className={`${chrome.ghost} ${u.ghostInk}`}
+          size="xs"
+          round
+          icon={Columns2}
+          label={t('chat.compare')}
           data-testid="chat-action-compare"
           aria-expanded={picking}
           aria-haspopup="dialog"
           disabled={busy}
           onClick={() => setPicking((open) => !open)}
-        >
-          <Columns2 className={chrome.ghostIcon} strokeWidth={1.9} aria-hidden="true" />
-          {t('chat.compare')}
-        </ButtonBase>
+        />
       )}
       {picking && (
         <Popover

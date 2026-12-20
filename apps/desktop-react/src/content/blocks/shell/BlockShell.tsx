@@ -76,10 +76,11 @@ export function BlockShell({
       data-block-kind={model.kind}
       data-slot="block"
       data-geometry={def.stream.geometry}
+      data-eave={def.eave ?? 'bar'}
+      data-flush={def.flush ? '' : undefined}
     >
-      
       {(chrome || actions.length > 0) && (
-        <header className={s.eave}>
+        <header className={def.eave === 'hover' ? s.hoverEave : s.eave}>
           <span className={s.ident}>
             {chrome?.id && <span className={s.id}>{chrome.id}</span>}
             {chrome?.meta && <span className={s.meta}>{chrome.meta}</span>}
@@ -99,7 +100,11 @@ export function BlockShell({
           )}
         </header>
       )}
-      <ClampedBody t={t}>{guarded}</ClampedBody>
+      {def.fullHeight ? (
+        <div className={`${s.body} ${s.bodyExpanded}`}>{guarded}</div>
+      ) : (
+        <ClampedBody t={t}>{guarded}</ClampedBody>
+      )}
       {zoom !== null && <ZoomOverlay content={zoom} onClose={closeZoom} />}
     </section>
   )

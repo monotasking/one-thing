@@ -611,33 +611,39 @@ async function main() {
     check(created.kind === 'coding' && created.workdir === dirAdded, `点组头的「+」建出一条编程会话,工作目录是那个目录(${created.workdir})`)
     await waitFor('它进了那一组、选中了', async () => dirSectionOf(await readList(page), dirAdded)?.rows.some((r) => r.id === created.id && r.selected), 10_000, 20)
     check((await readPaneMessages(page)).length === 0, '聊天区换成了它(空的)')
-    const openNewMenu = async () => {
+    const newViaRow = async (label) => {
+      const known = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
       await clickTestId(page, 'expose-new-coding-session')
-      return waitFor('「新会话」菜单开出来', () => page.evaluate(() => {
-        const menu = document.querySelector('[role="menu"]')
-        return menu ? [...menu.querySelectorAll('[role="menuitem"]')].map((el) => (el.textContent ?? '').trim()) : null
-      }), 5000, 20)
+      const made = await waitFor(label, async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => !known.has(c.id)), 10_000, 50)
+      const menuOpen = await page.evaluate(() => Boolean(document.querySelector('[role="menu"]')))
+      return { made, menuOpen }
     }
-    const menuItems = await openNewMenu()
-    // 进场动画在菜单那张面(`[data-menu-surface]`,`[role="menu"]` 的外层)上:放完再扫 —— 淡入那几帧里 axe 量到的是混过底色的字。
+    const follow1 = await newViaRow('「新建」直接建出一条')
+    check(
+      follow1.made.kind === 'coding' && follow1.made.workdir === dirAdded && !follow1.menuOpen,
+      `「新建」不问目录,跟着上一次选中那条的目录(${path.basename(follow1.made.workdir ?? '')})`,
+    )
+    await waitFor('它选中了', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === follow1.made.id && r.selected)), 10_000, 20)
+    await clickTestId(page, `session-row-${codeA3}`)
+    await waitFor('选中 alpha 里那一条', async () => (await readList(page)).sections.some((s) => s.rows.some((r) => r.id === codeA3 && r.selected)), 10_000, 20)
+    const follow2 = await newViaRow('「新建」又建出一条')
+    check(follow2.made.workdir === dirA, `换选 alpha 里一条之后,「新建」跟着换到 alpha(${path.basename(follow2.made.workdir ?? '')})`)
+    await shot(page, '04-new-session-follows')
+
+    const before3 = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
+    await page.evaluate((id) => {
+      const head = document.querySelector(`[data-section-id="dir:${id}"]`)
+      const r = head.getBoundingClientRect()
+      head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }))
+    }, dirA)
+    const projectLabels = msg('sessionSidebar.newProjectIn').map((tpl) => tpl.replace('{name}', path.basename(dirA)))
+    await waitFor('组头右键菜单里有「在 alpha 开项目」', () => page.evaluate((labels) => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].some((el) => labels.includes((el.textContent ?? '').trim())), projectLabels), 5000, 20)
     await waitFor('菜单进场动画放完', () => page.evaluate(() => {
       const surface = document.querySelector('[data-menu-surface]')
       return Boolean(surface) && surface.getAnimations({ subtree: true }).every((a) => a.playState !== 'running')
     }), 5000, 20)
-    await shot(page, '04-new-session-menu')
-    const dirNames = [dirAdded, dirA, dirB, dirEmpty].map((d) => path.basename(d))
-    process.stdout.write(`  菜单:${menuItems.join(' / ')}\n`)
-    check(menuItems[0] === path.basename(dirAdded) && dirNames.every((name) => menuItems.includes(name)), `先问目录:最近用过的「${menuItems[0]}」排第一,列表里的目录都在`)
-    check(menuItems.filter((text) => msg('sessionSidebar.newProjectIn').some((tpl) => text === tpl.replace('{name}', path.basename(dirAdded)) || text === tpl.replace('{name}', path.basename(dirA)))).length >= 1, '下面有「在某目录开项目」')
     const axeMenu = await new AxeBuilder({ page }).setLegacyMode(true).include('[role="menu"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    check(axeMenu.violations.length === 0, '「新会话」菜单 axe 零违例', axeMenu.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', '))
-    const before2 = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
-    await page.evaluate((name) => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((el) => (el.textContent ?? '').trim() === name)?.click(), path.basename(dirA))
-    const created2 = await waitFor('后端又多一条', async () => (await nextCall(record, 'session', 'list', {})).items.find((c) => !before2.has(c.id)), 10_000, 50)
-    check(created2.kind === 'coding' && created2.workdir === dirA && !(await page.evaluate(() => Boolean(document.querySelector('[role="menu"]')))), '「新会话」→ 选 alpha:建在 alpha、菜单收起')
-    const before3 = new Set((await nextCall(record, 'session', 'list', {})).items.map((c) => c.id))
-    await openNewMenu()
-    const projectLabels = msg('sessionSidebar.newProjectIn').map((tpl) => tpl.replace('{name}', path.basename(dirA)))
+    check(axeMenu.violations.length === 0, '组头右键菜单 axe 零违例', axeMenu.violations.map((v) => `${v.id}(${v.nodes.length}):${v.nodes.map((n) => `${n.target} ${n.failureSummary ?? ''}`).join(' | ')}`).join(', '))
     await page.evaluate((labels) => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((el) => labels.includes((el.textContent ?? '').trim()))?.click(), projectLabels)
     const fresh3 = await waitFor('后端多一个项目', async () => {
       const items = (await nextCall(record, 'session', 'list', {})).items.filter((c) => !before3.has(c.id))
@@ -646,7 +652,7 @@ async function main() {
     const createdProject = fresh3[0]
     check(
       fresh3.length === 1 && createdProject.kind === 'project' && createdProject.workdir === dirA,
-      `「在 ${path.basename(dirA)} 开项目」:后端多一个项目,工作目录是 alpha`,
+      `组头右键「在 ${path.basename(dirA)} 开项目」:后端多一个项目,工作目录是 alpha`,
       fresh3.map((c) => `${c.kind} · ${c.workdir} · ${c.title}`).join(' | '),
     )
     await waitFor('它进了「项目」那一节、选中了', async () => (await readList(page)).sections.find((s) => s.id === 'coding:projects')?.rows.some((r) => r.id === createdProject.id && r.selected), 10_000, 20)

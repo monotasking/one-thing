@@ -1,6 +1,5 @@
 .table {
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: calc(var(--pr-fs) - 1px);
@@ -13,83 +12,41 @@
   text-align: start;
   vertical-align: top;
   border-bottom: 1px solid var(--line-1);
-  white-space: nowrap;
-  --cell-tint: transparent;
-  background-color: var(--cell-tint);
-  transition: background-color var(--dur-hover-fade) var(--ease);
+  overflow-wrap: anywhere;
 }
-.th:first-child,
-.td:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background-color: var(--surface-2);
-  background-image: linear-gradient(var(--cell-tint), var(--cell-tint));
+
+.th:not(:last-child),
+.td:not(:last-child) {
+  border-right: 1px solid var(--line-1);
+}
+
+tbody tr:last-child .td {
+  border-bottom-color: transparent;
 }
 
 .th {
   font-weight: 600;
   font-size: var(--fs-meta);
   color: var(--text-3);
-  white-space: nowrap;
 }
 
-.headInner {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.overflowCell {
-  color: var(--text-4);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.cellInner {
+  display: inline;
 }
 .numeric {
   text-align: end;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.th.numeric .headInner {
-  flex-direction: row-reverse;
-}
-.row:hover .td {
-  --cell-tint: var(--st-hover);
-}
-.headInner .colCopy {
+.cellCopy {
+  margin-inline-start: var(--sp-1);
+  vertical-align: middle;
   opacity: 0;
-  transition: opacity var(--dur-hover-fade) var(--ease);
+  transition: opacity var(--dur) var(--ease);
 }
 
-.colCopy:focus-visible {
-  opacity: 1;
-}
-
-.table[data-hover-col='0'] :is(.th, .td):nth-child(1),
-.table[data-hover-col='1'] :is(.th, .td):nth-child(2),
-.table[data-hover-col='2'] :is(.th, .td):nth-child(3),
-.table[data-hover-col='3'] :is(.th, .td):nth-child(4),
-.table[data-hover-col='4'] :is(.th, .td):nth-child(5),
-.table[data-hover-col='5'] :is(.th, .td):nth-child(6),
-.table[data-hover-col='6'] :is(.th, .td):nth-child(7),
-.table[data-hover-col='7'] :is(.th, .td):nth-child(8),
-.table[data-hover-col='8'] :is(.th, .td):nth-child(9),
-.table[data-hover-col='9'] :is(.th, .td):nth-child(10),
-.table[data-hover-col='10'] :is(.th, .td):nth-child(11),
-.table[data-hover-col='11'] :is(.th, .td):nth-child(12) {
-  --cell-tint: var(--st-hover);
-}
-
-.table[data-hover-col='0'] .th:nth-child(1) .colCopy,
-.table[data-hover-col='1'] .th:nth-child(2) .colCopy,
-.table[data-hover-col='2'] .th:nth-child(3) .colCopy,
-.table[data-hover-col='3'] .th:nth-child(4) .colCopy,
-.table[data-hover-col='4'] .th:nth-child(5) .colCopy,
-.table[data-hover-col='5'] .th:nth-child(6) .colCopy,
-.table[data-hover-col='6'] .th:nth-child(7) .colCopy,
-.table[data-hover-col='7'] .th:nth-child(8) .colCopy,
-.table[data-hover-col='8'] .th:nth-child(9) .colCopy,
-.table[data-hover-col='9'] .th:nth-child(10) .colCopy,
-.table[data-hover-col='10'] .th:nth-child(11) .colCopy,
-.table[data-hover-col='11'] .th:nth-child(12) .colCopy {
+:is(.th, .td):hover .cellCopy,
+.cellCopy:focus-visible,
+.cellCopy[data-copied] {
   opacity: 1;
 }

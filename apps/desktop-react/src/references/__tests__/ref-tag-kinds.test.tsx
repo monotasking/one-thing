@@ -566,39 +566,17 @@ describe('超量:500 枚标签的一条消息', () => {
  * 同性质 —— 模型不照提示词写、把路径包进反引号时,壳照样认得出它指着什么。
  * 判据本身在 `path-ref-code.test.ts`,这里量的是**画出来那一半**。
  */
-describe('行内码:整格是一枚引用就画成 chip', () => {
-  it('助手正文里的 `路径:行` 画成文件 chip,点它落到那一行', () => {
-    const view = renderTags('看 `/Users/me/a.ts:12` 这里')
-    const chip = view.container.querySelector('[data-ref-kind="fileRef"]') as HTMLElement
-    expect(chip).toBeTruthy()
-    expect(chip.textContent).toBe('a.ts:12')
-    // 这一格不再是行内码了 —— 它是一枚引用。
-    expect(view.container.querySelector('code')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button'))
-    expect(openFile).toHaveBeenCalledWith('/Users/me/a.ts', { line: 12 })
-  })
-
-  it('目录那一格画成目录 chip,点它开目录面', () => {
-    renderTags('看 `/Users/me/proj/src/` 这里')
-    fireEvent.click(screen.getByRole('button'))
-    expect(openDir).toHaveBeenCalledWith('/Users/me/proj/src/')
-  })
-
-  /*
-   * 相对路径(11-25):用户拿真回复报到的那一格 —— 行内码里写 `scratchpad/a.html`,
-   * 点了什么都不发生。宿主递下会话工作目录之后,它与绝对路径那一格同形:chip、
-   * 标签是 basename、点开走拼好的绝对路径。没有基准时一个字都不变(下一条)。
-   */
-  it('有了会话工作目录,行内码里的相对路径也画成 chip、点得开', () => {
-    const view = renderTags('看 `scratchpad/a.html` 这里', 's1', '/Users/me/proj')
-    const chip = view.container.querySelector('[data-ref-kind="fileRef"]') as HTMLElement
-    expect(chip).toBeTruthy()
-    expect(chip.textContent).toBe('a.html')
-    expect(view.container.querySelector('code')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button'))
-    expect(openFile).toHaveBeenCalledWith('/Users/me/proj/scratchpad/a.html', {})
+describe('行内码:原样画成一格码,不画 chip', () => {
+  it.each([
+    ['绝对路径带行号', '/Users/me/a.ts:12', undefined],
+    ['目录', '/Users/me/proj/src/', undefined],
+    ['有工作目录的相对路径', 'scratchpad/a.html', '/Users/me/proj'],
+  ])('%s', (_name, source, cwd) => {
+    const view = renderTags(`看 \`${source}\` 这里`, 's1', cwd)
+    const code = view.container.querySelector('code') as HTMLElement
+    expect(code.textContent).toBe(source)
+    expect(view.container.querySelector('[data-ref-kind]')).toBeNull()
+    expect(view.container.querySelector('button')).toBeNull()
   })
 
   it('没有会话工作目录:相对路径照旧是一格码(不猜基准)', () => {

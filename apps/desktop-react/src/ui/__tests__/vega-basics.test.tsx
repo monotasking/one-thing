@@ -87,10 +87,9 @@ describe('Switch / Kbd / Tooltip 照 vega', () => {
     expect(block(kbd, '.group {')).toMatch(/gap:\s*var\(--sp-1\)/)
   })
 
-  it('Tooltip 上下 6 左右 12、圆角 8、带 10 的小三角;里面的键帽反色', () => {
-    expect(block(tooltip, '.tip {')).toMatch(/padding:\s*var\(--sp-1-5\) var\(--sp-3\)/)
-    expect(block(tooltip, '.tip {')).toMatch(/border-radius:\s*var\(--r-ctl\)/)
-    expect(block(tooltip, '.tip::after {')).toMatch(/width:\s*var\(--tooltip-arrow\)/)
-    expect(block(tooltip, '.tip [data-kbd] {')).toMatch(/color:\s*var\(--tooltip-text\)/)
+  it('Tooltip 是吊牌:面与墨跟主题走,键帽不带底', () => {
+    expect(block(tooltip, '.paper path {')).toMatch(/fill:\s*var\(--tip-face\)/)
+    expect(block(tooltip, '.content {')).toMatch(/color:\s*var\(--text-1\)/)
+    expect(block(tooltip, '.content [data-kbd] {')).toMatch(/background:\s*none/)
   })
 })

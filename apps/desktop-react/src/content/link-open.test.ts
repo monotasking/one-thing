@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DIRECTORY_GLYPH, LINK_MAIL_GLYPH, LINK_UNKNOWN_GLYPH, LINK_WEB_GLYPH, glyphOf } from '../data/file-icons'
-import { isHtmlFile, linkActions, linkGlyphOf, localFileOf } from './link-open'
+import { fileLineLabel, isHtmlFile, linkActions, linkGlyphOf, localFileOf, localFileTargetOf } from './link-open'
 
 describe('正文链接前面的图标', () => {
   it('本机文件按文件名走文件那套判据 —— .ts 是 TS 字标,不是一张通用纸', () => {
@@ -87,5 +87,39 @@ describe('链接菜单的动作表', () => {
 
   it('开不了的 scheme 只剩复制', () => {
     expect(ids('javascript:alert(1)')).toEqual(['copy'])
+  })
+})
+
+describe('本机文件链接里的行号', () => {
+  it.each([
+    ['/Users/me/a.ts#L12', undefined, { path: '/Users/me/a.ts', line: 12 }],
+    ['/Users/me/a.ts#L12-L30', undefined, { path: '/Users/me/a.ts', line: 12, endLine: 30 }],
+    ['/Users/me/a.ts#L12C4', undefined, { path: '/Users/me/a.ts', line: 12, col: 4 }],
+    ['/Users/me/a.ts:12', undefined, { path: '/Users/me/a.ts', line: 12 }],
+    ['/Users/me/a.ts:12-30', undefined, { path: '/Users/me/a.ts', line: 12, endLine: 30 }],
+    ['/Users/me/a.ts:12:4', undefined, { path: '/Users/me/a.ts', line: 12, col: 4 }],
+    ['src/a.ts:12', '/Users/me/proj', { path: '/Users/me/proj/src/a.ts', line: 12 }],
+    ['src/a.ts#L12', '/Users/me/proj', { path: '/Users/me/proj/src/a.ts', line: 12 }],
+    ['file:///Users/me/a.ts#L7', undefined, { path: '/Users/me/a.ts', line: 7 }],
+    ['C:\\x\\a.ts:3', undefined, { path: 'C:\\x\\a.ts', line: 3 }],
+    ['/Users/me/a.ts', undefined, { path: '/Users/me/a.ts' }],
+  ])('%s', (href, base, expected) => {
+    expect(localFileTargetOf(href, base)).toEqual(expected)
+  })
+
+  it('不是本机文件的照旧不认', () => {
+    expect(localFileTargetOf('https://e.com:8080/a.ts#L3')).toBeNull()
+    expect(localFileTargetOf('tel:123', '/Users/me')).toBeNull()
+    expect(localFileTargetOf('#L12', '/Users/me')).toBeNull()
+  })
+
+  it('倒着的区间只留起始行', () => {
+    expect(localFileTargetOf('/a/b.ts:30-12')).toEqual({ path: '/a/b.ts', line: 30 })
+  })
+
+  it('行号读数', () => {
+    expect(fileLineLabel({ path: '/a', line: 12 })).toBe(':12')
+    expect(fileLineLabel({ path: '/a', line: 12, endLine: 30 })).toBe(':12-30')
+    expect(fileLineLabel({ path: '/a' })).toBe('')
   })
 })

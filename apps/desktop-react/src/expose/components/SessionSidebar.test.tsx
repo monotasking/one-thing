@@ -347,39 +347,71 @@ describe('SessionSidebar', () => {
     }
   })
 
-  it('功能行:聊天模式「新聊天」、没有「添加工作目录」;编程模式「新会话」开一张先问目录的菜单', () => {
+  it('功能行:聊天模式「新聊天」、没有「添加工作目录」;编程模式「新建」不开菜单,直接建', () => {
     render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
     expect(screen.getByTestId('expose-new-session').textContent).toMatch(/新聊天|New chat/)
     expect(screen.queryByTestId('session-sidebar-add-dir')).toBeNull()
     act(() => void fireEvent.click(screen.getByRole('radio', { name: /编程|Code/ })))
     const newRow = screen.getByTestId('expose-new-coding-session')
-    expect(newRow.textContent).toMatch(/新会话|New session/)
-    expect(newRow.getAttribute('aria-haspopup')).toBe('menu')
-    expect(newRow.getAttribute('aria-expanded')).toBe('false')
-    act(() => void fireEvent.click(newRow))
-    expect(newRow.getAttribute('aria-expanded')).toBe('true')
-    const items = screen.getAllByRole('menuitem').map((el) => el.textContent)
-    // 目录按最近用过排(alpha 里有今天的会话);下面三个「开项目」。
-    expect(items.slice(0, 3)).toEqual(['alpha', 'beta', 'empty'])
-    expect(items.slice(3).every((text) => /开项目|Start a project/.test(text ?? ''))).toBe(true)
+    expect(newRow.textContent).toMatch(/^(新建|New)(?! session)/)
+    expect(newRow.getAttribute('aria-haspopup')).toBeNull()
   })
 
-  it('「在某目录开项目」走那唯一的建会话入口,带上项目这一种', () => {
+  const withNewSession = (body: (newSession: ReturnType<typeof vi.fn>) => void) => {
     const newSession = vi.fn(async () => undefined)
     const original = useExposeStore.getState().newSession
     useExposeStore.setState({ newSession })
     try {
-      useSessionSidebarUi.setState({ mode: 'coding' })
+      body(newSession)
+    } finally {
+      useExposeStore.setState({ newSession: original })
+      useSessionSidebarUi.setState({ lastOpen: { chat: null, coding: null } })
+    }
+  }
+
+  it('编程模式「新建」跟着上一次选中那条的目录', () => {
+    withNewSession((newSession) => {
+      useSessionSidebarUi.setState({ mode: 'coding', lastOpen: { chat: null, coding: 't1' } })
       render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
       act(() => void fireEvent.click(screen.getByTestId('expose-new-coding-session')))
+      expect(newSession).toHaveBeenCalledWith('/w/beta', undefined)
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+  })
+
+  it('编程模式「新建」没选过会话时用列表第一个目录', () => {
+    withNewSession((newSession) => {
+      useSessionSidebarUi.setState({ mode: 'coding', lastOpen: { chat: null, coding: null } })
+      render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+      const first = screen.getAllByTestId(/^dir-head-new-/)[0].getAttribute('data-testid')?.replace('dir-head-new-', '')
+      act(() => void fireEvent.click(screen.getByTestId('expose-new-coding-session')))
+      expect(newSession).toHaveBeenCalledWith(first, undefined)
+    })
+  })
+
+  it('编程模式一个目录都没有时,「新建」开那张菜单让人加目录', () => {
+    withNewSession((newSession) => {
+      useSessionSidebarUi.setState({ mode: 'coding', lastOpen: { chat: null, coding: null } })
+      render(<SessionSidebar backend={fakeBackend([card('chat-a', { title: '聊天甲' })], [])} />)
+      const newRow = screen.getByTestId('expose-new-coding-session')
+      expect(newRow.getAttribute('aria-haspopup')).toBe('menu')
+      act(() => void fireEvent.click(newRow))
+      expect(screen.getByRole('menu')).toBeTruthy()
+      expect(newSession).not.toHaveBeenCalled()
+    })
+  })
+
+  it('目录行右键菜单里「在这里开项目」走那唯一的建会话入口,带上项目这一种', () => {
+    withNewSession((newSession) => {
+      useSessionSidebarUi.setState({ mode: 'coding' })
+      render(<SessionSidebar backend={fakeBackend(CARDS, ['/w/alpha', '/w/beta', '/w/empty'])} />)
+      const head = screen.getByTestId('dir-head-new-/w/beta').closest('[data-dir-head], [role="treeitem"], div') as HTMLElement
+      act(() => void fireEvent.contextMenu(head, { clientX: 10, clientY: 10 }))
       const item = screen.getAllByRole('menuitem').find((el) => /beta/.test(el.textContent ?? '') && /开项目|project/.test(el.textContent ?? ''))
       expect(item).toBeTruthy()
       act(() => void fireEvent.click(item as HTMLElement))
       expect(newSession).toHaveBeenCalledWith('/w/beta', { sessionKind: 'project' })
-      expect(screen.queryByRole('menu')).toBeNull()
-    } finally {
-      useExposeStore.setState({ newSession: original })
-    }
+    })
   })
 
   it('「搜索」那一行点了原地变成输入框;静息时行尾写着快捷键', () => {

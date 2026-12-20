@@ -261,19 +261,6 @@ describe('useFloatPosition:rect 档跟着锚点走', () => {
     expect(readPos()).toEqual(before)
   })
 
-  it('above-center:摆锚点正上方居中;上方摆不下就翻到下缘并报 flipped', () => {
-    setViewport(1000, 800)
-    // jsdom 不排版(offsetHeight 恒 0),所以「摆不下」只在锚点自己越过视口顶时成立。
-    const { anchor } = liveRect(rectOf(100, 200, 60, 20))
-    const { unmount } = render(<PositionHarness anchor={anchor('above-center')} />)
-    expect(readPos()).toEqual({ left: '130', top: '200', flipped: 'false' })
-    unmount()
-
-    const above = liveRect(rectOf(100, -5, 60, 20))
-    render(<PositionHarness anchor={above.anchor('above-center')} />)
-    expect(readPos()).toEqual({ left: '130', top: '15', flipped: 'true' })
-  })
-
   /*
    * `right-start`(09-24,文件面板的行菜单):贴锚右缘、顶对齐。**放不下先翻不夹**——
    * 从前右边放不下只会往左夹回来,夹回来就压住锚(锚是那块「不许被盖住」的面板,
@@ -358,39 +345,6 @@ describe('useFloatPosition:视口 = 窗口减安全区', () => {
     restoreSize = null
     document.documentElement.style.removeProperty('--float-inset-top')
     document.documentElement.style.removeProperty('--float-inset-edge')
-  })
-
-  /*
-   * 报障那一格:左架子最上排 tab 的 tooltip 摆在锚点上方,「摆得下」按 0 判是真的,
-   * 摆出来却正落在顶栏带里被原生红绿灯压住(z-index 管不着它)。所以翻转的判据
-   * 是**安全区内沿**,不是窗口上边线 —— 同一个锚点、同一个身量,设不设 token
-   * 给出两个相反的答案。
-   */
-  it('above-center:翻转判据是安全区内沿,不是 0', () => {
-    setViewport(1000, 800)
-    restoreSize = stubFloatSize(60, 40)
-    const { anchor } = liveRect(rectOf(100, 60, 60, 20))
-
-    // 未设 inset:上方还剩 60,放得下 40,不翻。
-    const { unmount } = render(<PositionHarness anchor={anchor('above-center')} />)
-    expect(readPos()).toEqual({ left: '130', top: '60', flipped: 'false' })
-    unmount()
-
-    // 顶上 44px 是顶栏带:60 − 40 = 20 落在带子里 → 翻到锚点下缘。
-    setInset('top', '44px')
-    render(<PositionHarness anchor={anchor('above-center')} />)
-    expect(readPos()).toEqual({ left: '130', top: '80', flipped: 'true' })
-  })
-
-  it('above-center:左右夹留出三边留白(锚点贴着左边线时不再齐边线零留白)', () => {
-    setViewport(1000, 800)
-    restoreSize = stubFloatSize(60, 40)
-    setInset('edge', '8px')
-    // 锚点贴左边线:中线只有 10,而浮层半身 30 —— 夹完的中线至少是 30 + 8。
-    const { anchor } = liveRect(rectOf(0, 300, 20, 20))
-    render(<PositionHarness anchor={anchor('above-center')} />)
-    expect(Number(readPos().left)).toBeGreaterThanOrEqual(30 + 8)
-    expect(readPos().left).toBe('38')
   })
 
   it('below-end:贴右边线时 left ≤ vw − w − insetEdge', () => {

@@ -12,9 +12,9 @@
   flex: none;
   padding: 0;
   border: none;
-  border-radius: var(--r-item);
+  border-radius: var(--r-hover);
   background: transparent;
-  color: var(--text-3);
+  color: var(--icon-btn-ink, var(--text-3));
   /* 四态各换一格,三个属性同吃 --dur:换档时一起听(动效档纪律)。 */
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
     opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
@@ -43,7 +43,8 @@
 
 /* ── 状态表(rest / hover / active / pressed / disabled;focus 走全局环)── */
 .btn:hover:not(:disabled) {
-  background: var(--st-hover);
+  background: var(--hover-paper);
+  box-shadow: var(--hover-paper-ring);
   color: var(--text-1);
 }
 
@@ -54,6 +55,7 @@
  */
 .btn:active:not(:disabled) {
   background: var(--st-active);
+  box-shadow: none;
   color: var(--text-1);
 }
 
@@ -64,6 +66,20 @@
 .btn[aria-haspopup][aria-expanded='true'] {
   background: var(--st-hover);
   color: var(--text-1);
+}
+
+.round {
+  --icon-btn-glyph-xs: var(--icon-btn-round-glyph);
+  border-radius: var(--r-full);
+}
+
+.round:is(:hover, [aria-expanded='true']):not(:disabled, :active) {
+  background: var(--icon-btn-round-hover);
+  box-shadow: none;
+}
+
+.round:active:not(:disabled) {
+  background: var(--icon-btn-round-active);
 }
 
 .on {
@@ -87,6 +103,7 @@
 }
 
 .solid:hover:not(:disabled) {
+  box-shadow: none;
   background: color-mix(in srgb, var(--text-1) 86%, var(--surface-2));
   color: var(--surface-2);
 }
@@ -102,7 +119,7 @@
 }
 
 .danger:hover:not(:disabled) {
-  background: var(--st-hover);
+  background: var(--hover-paper);
   color: var(--danger);
 }
 

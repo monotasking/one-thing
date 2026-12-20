@@ -36,7 +36,7 @@ import type { RefTag } from '@shared/references/ref-tag'
  */
 function ReferenceTagChipView({ tag }: { tag: RefTag }) {
   const resolved = resolveReferenceTag(tag)
-  if (resolved) return <ReferenceChip kindId={resolved.kindId} value={resolved.value} />
+  if (resolved) return <ReferenceChip kindId={resolved.kindId} value={resolved.value} prose />
   return (
     <span className={s.unknown} data-ref-kind="unknown">
       {defaultRefTagText(tag)}

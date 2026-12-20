@@ -85,6 +85,10 @@ button:disabled {
 [data-focus-ring='text'] :is(input, textarea, [contenteditable]):focus {
   outline: none;
 }
+[data-focus-ring='text'][data-focus-ring-tone='line'] {
+  --focus-ring-w: 0px;
+  --focus-ring-edge: transparent;
+}
 [data-focus-ring='none']:focus,
 [data-focus-ring='none']:focus-visible,
 [data-focus-scope][tabindex='-1']:focus-visible {

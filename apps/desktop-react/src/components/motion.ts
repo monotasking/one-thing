@@ -5,7 +5,9 @@ export const EXIT_MS = 120
 export const RELEASE_MS = 160
 export const FLASH_MS = 240
 export const LINE_CHANGED_MS = 1400
-export const TOOLTIP_DELAY_MS = 300
+export const TOOLTIP_DELAY_MS = 700
+export const ICON_TOOLTIP_DELAY_MS = 1200
+export const TOOLTIP_WARM_MS = 300
 export const DOCK_HIDE_DELAY_MS = 300
 export const DOCK_WAKE_DWELL_MS = 180
 export const SKELETON_DELAY_MS = 150
@@ -46,6 +48,16 @@ export function currentMotionTier(): MotionTier {
   return value === 'calm' || value === 'none' ? value : 'standard'
 }
 
+export const STREAMING_TEXT_MS_BY_TIER: Record<MotionTier, number> = {
+  standard: 500,
+  calm: 250,
+  none: 0,
+}
+
+export function streamingTextMs(): number {
+  return STREAMING_TEXT_MS_BY_TIER[currentMotionTier()]
+}
+
 export function exitMs(): number {
   return EXIT_MS_BY_TIER[currentMotionTier()]
 }
@@ -71,6 +83,16 @@ export function sendLandMs(distancePx: number): number {
   return Math.round(Math.min(SEND_LAND_MAX_MS, SEND_LAND_MS + extra))
 }
 
+export const FOLLOW_RETURN_MS_BY_TIER: Record<MotionTier, number> = {
+  standard: 320,
+  calm: 160,
+  none: 0,
+}
+
+export function followReturnMs(): number {
+  return FOLLOW_RETURN_MS_BY_TIER[currentMotionTier()]
+}
+
 export const MUSIC_SPIN_UP_MS = 900
 export const MUSIC_SPIN_DOWN_MS = 1600
 
@@ -78,6 +100,6 @@ export const MUSIC_SPIN_DOWN_MS = 1600
 export const MUSIC_LOGIN_POLL_MS = 2_500
 
 
-export const PREVIEW_DELAY_MS = 400
+export const PREVIEW_DELAY_MS = 3000
 export const PREVIEW_LEAVE_GRACE_MS = 180
 export const PREVIEW_REOPEN_QUIET_MS = 500

@@ -124,3 +124,33 @@ describe('icon:每颗钮都有自己的一副面孔', () => {
     expect(blockActionIconName({ verb: 'view-source' }, true)).toBe('EyeOff')
   })
 })
+
+describe('下载一段文本(表格的 CSV / Markdown)', () => {
+  it('带文本就露出,标签按格式说', () => {
+    const csv = { verb: 'download' as const, what: 'csv' as const, filename: 't.csv', text: 'a,b' }
+    const md = { verb: 'download' as const, what: 'markdown' as const, filename: 't.md', text: '| a |' }
+    expect(isBlockActionRunnable(csv)).toBe(true)
+    expect(blockActionLabelKey(csv, false)).toBe('block.action.downloadCsv')
+    expect(blockActionLabelKey(md, false)).toBe('block.action.downloadMarkdown')
+    expect(blockActionIconName(md, false)).toBe('Download')
+  })
+
+  it('点了 = 用那段文本造一份文件,文件名照声明', async () => {
+    const createObjectURL = vi.fn((blob: Blob) => { void blob; return 'blob:x' })
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('t.csv')
+    })
+    await runBlockAction(
+      { verb: 'download', what: 'csv', filename: 't.csv', text: 'a,b' },
+      { toggleSource: () => undefined, openZoom: () => undefined, runScript: () => Promise.resolve() },
+    )
+    expect(click).toHaveBeenCalledOnce()
+    const blob = createObjectURL.mock.calls[0][0] as Blob
+    expect(blob.size).toBe(3)
+    expect(blob.type).toBe('text/csv;charset=utf-8')
+    click.mockRestore()
+    vi.unstubAllGlobals()
+  })
+})

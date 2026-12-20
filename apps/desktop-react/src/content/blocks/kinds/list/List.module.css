@@ -19,6 +19,9 @@ ol.list {
 .item::marker {
   color: var(--text-4);
 }
+.arriving::marker {
+  animation: var(--kf-word-in) var(--dur-streaming-text) var(--ease-streaming-text) both;
+}
 .task {
   position: relative;
   list-style: none;

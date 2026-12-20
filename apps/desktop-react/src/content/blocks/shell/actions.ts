@@ -23,7 +23,10 @@ export function blockActionLabelKey(action: BlockAction, sourceOpen: boolean): M
     case 'view-source':
       return sourceOpen ? 'block.action.hideSource' : 'block.action.viewSource'
     case 'download':
-      return action.what === 'png' ? 'block.action.downloadPng' : undefined
+      if (action.what === 'png') return 'block.action.downloadPng'
+      if (action.what === 'csv') return 'block.action.downloadCsv'
+      if (action.what === 'markdown') return 'block.action.downloadMarkdown'
+      return undefined
     case 'zoom':
       return 'block.action.zoom'
     case 'run':
@@ -52,6 +55,7 @@ export function isBlockActionRunnable(action: BlockAction): boolean {
     case 'view-source':
       return true
     case 'download':
+      if (action.text !== undefined) return true
       return action.what === 'png' && action.svg !== undefined
     case 'zoom':
       return action.svg !== undefined || action.image !== undefined
@@ -74,6 +78,10 @@ export async function runBlockAction(
       runtime.toggleSource()
       return
     case 'download': {
+      if (action.text !== undefined) {
+        downloadText(action.text, action.filename, action.what === 'csv' ? 'text/csv' : 'text/markdown')
+        return
+      }
       const svg = action.svg?.()
       if (svg) await exportSvgAsPng(svg, action.filename)
       return
@@ -97,4 +105,14 @@ export async function runBlockAction(
       return
     }
   }
+}
+
+function downloadText(text: string, filename: string, type: string): void {
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
 }

@@ -1264,32 +1264,28 @@ async function checkComposerToolRow(page) {
       )
     }
 
-    // ── ②③ 四件退到输入面之下,而且站在同一条竖中线上 ──────────────────
-    const four = [
-      ['回形针', clip],
-      ['药丸', pill],
-      ['圆环', ring],
-      ['发送键', send],
-    ].map(([name, el]) => ({ name, r: el.getBoundingClientRect() }))
-    const inputBox = input.getBoundingClientRect()
-    readings.push(`输入面 ${inputBox.top.toFixed(1)}→${inputBox.bottom.toFixed(1)}`)
-    for (const { name, r } of four) {
-      readings.push(`${name} top ${r.top.toFixed(1)} 中线 ${(r.top + r.height / 2).toFixed(1)}`)
-      if (r.top < inputBox.bottom - 1) {
-        problems.push(
-          `② ${name} 的上缘 ${r.top.toFixed(1)} 还在输入面里(输入面下缘 ${inputBox.bottom.toFixed(1)})`
-          + ' —— 四件仍与会长高的文本同行',
-        )
-      }
+    // ── ②③ 发送键在胶囊里,另外三件在胶囊之下同一条竖中线 ──────────────────
+    const boxOf = ([name, el]) => ({ name, r: el.getBoundingClientRect() })
+    const row = [['回形针', clip], ['药丸', pill], ['圆环', ring]].map(boxOf)
+    const capsule = document.querySelector('[data-testid="composer-capsule"]')?.getBoundingClientRect()
+    if (!capsule) return { error: '找不到 composer-capsule' }
+    const sendBox = send.getBoundingClientRect()
+    readings.push(`胶囊 ${capsule.top.toFixed(1)}→${capsule.bottom.toFixed(1)}`)
+    if (sendBox.top < capsule.top || sendBox.bottom > capsule.bottom || sendBox.right > capsule.right) {
+      problems.push('② 发送键不在胶囊里')
     }
-    for (let i = 0; i < four.length; i += 1) {
-      for (let j = i + 1; j < four.length; j += 1) {
-        const a = four[i]
-        const b = four[j]
+    for (const { name, r } of row) {
+      readings.push(`${name} top ${r.top.toFixed(1)} 中线 ${(r.top + r.height / 2).toFixed(1)}`)
+      if (r.top < capsule.bottom) problems.push(`② ${name} 的上缘 ${r.top.toFixed(1)} 还在胶囊里(胶囊下缘 ${capsule.bottom.toFixed(1)})`)
+      if (r.right > panel.right + 1) problems.push(`② ${name} 的右缘 ${r.right.toFixed(1)} 越出面板 ${panel.right.toFixed(1)}`)
+    }
+    for (let i = 0; i < row.length; i += 1) {
+      for (let j = i + 1; j < row.length; j += 1) {
+        const a = row[i]
+        const b = row[j]
         const gap = Math.abs(a.r.top + a.r.height / 2 - (b.r.top + b.r.height / 2))
-        if (gap > 1) {
-          problems.push(`③ ${a.name} 与 ${b.name} 的竖中线差 ${gap.toFixed(1)}px(> 1px)`)
-        }
+        if (gap > 1) problems.push(`③ ${a.name} 与 ${b.name} 的竖中线差 ${gap.toFixed(1)}px(> 1px)`)
+        if (i + 1 === j && a.r.right > b.r.left) problems.push(`③ ${a.name} 与 ${b.name} 重叠`)
       }
     }
     return { problems, readings }
@@ -2456,7 +2452,7 @@ async function main() {
         for (const problem of toolRow.problems) console.log(`  ✗ ${problem}`)
         failures.push(`composer 工具行:${toolRow.problems.length} 条`)
       } else {
-        console.log('  ✓ 药丸单行 · 四件全在输入面之下 · 四件同一条竖中线')
+        console.log('  ✓ 药丸单行 · 发送键在胶囊里 · 回形针/药丸/圆环在胶囊之下同一条竖中线')
       }
     } finally {
       /* 敲进去的字与窗口尺寸都要还原:后面两个场景量的是架子厚度下的排版,

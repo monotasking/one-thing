@@ -41,6 +41,10 @@ export function columnToText(model: TableModel, column: number): string {
   return model.rows.map((cells) => inlineText(cells[column] ?? [])).join('\n')
 }
 
+export function rowToText(model: TableModel, row: number): string {
+  return (model.rows[row] ?? []).map((cell) => inlineText(cell)).join('\t')
+}
+
 export function numericColumns(model: TableModel): boolean[] {
   const width = Math.max(model.head.length, ...model.rows.map((row) => row.length), 0)
   const out: boolean[] = []

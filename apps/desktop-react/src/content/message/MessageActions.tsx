@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { Copy, RotateCcw } from '../../components/icons'
+import { Check, Copy, RotateCcw, X } from '../../components/icons'
 import { COPY_FEEDBACK_MS } from '../../components/motion'
 import { selectEngineBusy, useChatSourceOf } from '../../data/chat-source'
 import { useT } from '../../i18n'
 import { announce } from '../../ui/a11y/live-region'
-import { ButtonBase } from '../../ui/ButtonBase'
+import { IconButton } from '../../ui/IconButton'
 import s from './MessageChrome.module.css'
 
 
@@ -39,9 +39,11 @@ export function MessageActions({
       role="group"
       aria-label={t('chat.messageActions')}
     >
-      
-      <ButtonBase
-        className={s.ghost}
+      <IconButton
+        size="xs"
+        round
+        icon={copied === null ? Copy : copied ? Check : X}
+        label={t(copied === null ? 'chat.copy' : copied ? 'common.copied' : 'common.copyFailed')}
         data-testid="chat-action-copy"
         onClick={() => {
           void copyMessageText(text).then((ok) => {
@@ -51,24 +53,20 @@ export function MessageActions({
             copiedTimer.current = setTimeout(() => setCopied(null), COPY_FEEDBACK_MS)
           })
         }}
-      >
-        <Copy className={s.ghostIcon} strokeWidth={1.9} aria-hidden="true" />
-        {copied === null ? t('chat.copy') : t(copied ? 'common.copied' : 'common.copyFailed')}
-      </ButtonBase>
-      
+      />
       {!retryHidden && (
-        <ButtonBase
-          className={s.ghost}
+        <IconButton
+          size="xs"
+          round
+          icon={RotateCcw}
+          label={t('chat.retry')}
           data-testid="chat-action-retry"
           disabled={retryDisabled}
           onClick={() => {
             if (retryDisabled) return
             regenerate(messageId)
           }}
-        >
-          <RotateCcw className={s.ghostIcon} strokeWidth={1.9} aria-hidden="true" />
-          {t('chat.retry')}
-        </ButtonBase>
+        />
       )}
     </div>
   )

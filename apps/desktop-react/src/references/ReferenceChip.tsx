@@ -12,6 +12,7 @@ import { useReferenceHost } from './host-context'
 import { referenceKindOf } from './registry'
 import type { ChipAction } from './kind'
 import type { MessageKey } from '../i18n'
+import chipStyles from './ReferenceChip.module.css'
 
 /**
  * **一枚引用画出来的样子** —— 全壳唯一那一只(正本 §2)。
@@ -54,7 +55,15 @@ import type { MessageKey } from '../i18n'
  * 那张「复制 / 检查」的菜单 —— 壳里没有那个面)。
  */
 /* 2026-11-25:图标与文字共用行内 baseline(`.ref` 是 display:inline)。 */
-export function ReferenceChip({ kindId, value }: { kindId: string; value: unknown }) {
+export function ReferenceChip({
+  kindId,
+  value,
+  prose = false,
+}: {
+  kindId: string
+  value: unknown
+  prose?: boolean
+}) {
   const t = useT()
   // 家目录:一格宿主事实,拿到之前是 null = 路径不缩(判词在 `data/home-dir`)。
   const home = useHomeDir()
@@ -132,9 +141,12 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
   // 「这台上没登记过这一种」时成立 —— 那时什么都不画,而不是画半个空壳。
   if (!spec) return null
 
+  const asPath = prose && Boolean(spec.glyph)
+  const className = asPath ? `${spec.className} ${chipStyles.prosePath}` : spec.className
+
   const body = (
     <>
-      {spec.glyph ? (
+      {asPath ? null : spec.glyph ? (
         <FileGlyphMark glyph={spec.glyph} className={spec.iconClassName} size="inline" />
       ) : (
         spec.icon && <spec.icon className={spec.iconClassName} strokeWidth={1.75} aria-hidden="true" />
@@ -167,11 +179,11 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
      * 那正是「它不是一个可操作的东西」的诚实后果,不必给它硬挂一个 aria-label。
      */
     const plain = (
-      <span className={spec.className} data-ref-kind={spec.dataKind}>
+      <span className={className} data-ref-kind={spec.dataKind}>
         {body}
       </span>
     )
-    return tip ? <Tooltip content={tip}>{plain}</Tooltip> : plain
+    return tip ? <Tooltip content={tip} side="top">{plain}</Tooltip> : plain
   }
 
   const menu = menuAt ? (
@@ -219,7 +231,7 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
 
   const button = (
     <ButtonBase
-      className={spec.className}
+      className={className}
       data-ref-kind={spec.dataKind}
       // **动词留在这儿**(09-13):`hint` 仍是「打开 /Users/…」整句全路径,
       // 屏幕上那一句换成了两层路径。可见文字(basename)包含在无障碍名里,
@@ -246,7 +258,7 @@ export function ReferenceChip({ kindId, value }: { kindId: string; value: unknow
 
   return (
     <>
-      {tip ? <Tooltip content={tip}>{button}</Tooltip> : button}
+      {tip ? <Tooltip content={tip} side="top">{button}</Tooltip> : button}
       {menu}
     </>
   )

@@ -127,6 +127,22 @@
   cursor: progress;
 }
 
+.prosePath {
+  font-family: var(--pr-font-mono);
+  font-size: 0.9em;
+  font-weight: 400;
+  vertical-align: baseline;
+}
+
+.prosePath .refName {
+  line-height: inherit;
+  vertical-align: baseline;
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--refchip-line-w);
+  text-underline-offset: var(--refchip-line-offset);
+  text-decoration-color: color-mix(in srgb, var(--accent-deep) 45%, transparent);
+}
+
 /* ── 技能:同一副骨架,换一对色 ────────────────────────────────────────── */
 .skill {
   composes: ref;

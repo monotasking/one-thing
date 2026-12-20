@@ -132,8 +132,8 @@ describe('① / ② 同一个位置,永远只有一个在', () => {
     expect(screen.getByTestId('chat-chrome').getAttribute('data-face')).toBe('actions')
     const actions = screen.getByTestId('chat-actions')
     expect(actions.closest('[inert]')).toBeNull()
-    expect(actions.textContent).toContain('复制')
-    expect(actions.textContent).toContain('重试')
+    expect([...actions.querySelectorAll('button')].map((el) => el.getAttribute('aria-label'))).toEqual(['复制', '重试'])
+    expect(actions.textContent).toBe('')
   })
 
   it('用户消息没有动作行(编辑重发是另一件事,留账)', async () => {
@@ -186,6 +186,7 @@ describe('④⑤⑥ 三颗钮真的接在那三条线上', () => {
     })
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
     expect(writeText.mock.calls[0][0]).toBe('好的,我来看看')
+    await waitFor(() => expect(screen.getByTestId('chat-action-copy').getAttribute('aria-label')).toBe('已复制'))
   })
 })
 

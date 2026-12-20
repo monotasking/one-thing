@@ -2,7 +2,7 @@
   font-family: var(--font-mono);
   font-size: var(--fs-code);
   padding: 0 var(--sp-1);
-  border-radius: var(--r-1);
+  border-radius: calc(var(--radius-root) * 0.2);
   background: var(--st-hover);
 }
 .link {
@@ -19,6 +19,21 @@
 .link:hover {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
+.fileLink {
+  font-family: var(--pr-font-mono);
+  font-size: 0.9em;
+  font-weight: 400;
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--refchip-line-w);
+  text-underline-offset: var(--refchip-line-offset);
+  text-decoration-color: color-mix(in srgb, var(--accent-deep) 45%, transparent);
+}
+
+.fileLine {
+  display: inline-block;
+  opacity: var(--refchip-suffix-dim);
+}
+
 .linkOff:hover {
   background: none;
 }

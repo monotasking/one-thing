@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { AppShell } from '../AppShell'
 import { useStageStore } from '../../stage/store'
 import { initialStageState } from '../../stage/transitions'
@@ -22,7 +22,7 @@ function tileOf(name: string): HTMLElement {
 }
 
 function hover(name: string, ms: number) {
-  fireEvent.mouseEnter(tileOf(name).parentElement as HTMLElement)
+  fireEvent.mouseOver(tileOf(name))
   act(() => {
     vi.advanceTimersByTime(ms)
   })
@@ -35,20 +35,17 @@ describe('Dock 悬停', () => {
     expect(document.querySelector('[data-preview]')).toBeNull()
   })
 
-  it('② 名字标签仍然照出(300ms 那一级留着)', () => {
+  it('② 名字标签仍然照出(延迟那一级留着)', () => {
     render(<AppShell />)
-    const strip = document.querySelector('[data-dock="strip"]') as HTMLElement
     hover('目录', TOOLTIP_DELAY_MS)
-    const labels = Array.from(strip.querySelectorAll('span')).filter((el) => el.textContent === '目录')
-    expect(labels).toHaveLength(1)
+    expect(screen.getByRole('tooltip').textContent).toBe('目录')
   })
 
   it('②b 移开即散', () => {
     render(<AppShell />)
-    const strip = document.querySelector('[data-dock="strip"]') as HTMLElement
     hover('目录', TOOLTIP_DELAY_MS)
-    fireEvent.mouseLeave(tileOf('目录').parentElement as HTMLElement)
-    expect(Array.from(strip.querySelectorAll('span')).filter((el) => el.textContent === '目录')).toHaveLength(0)
+    fireEvent.mouseOut(tileOf('目录'))
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   function exposeRoot(): HTMLElement | null {

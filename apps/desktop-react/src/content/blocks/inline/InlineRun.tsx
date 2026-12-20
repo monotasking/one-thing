@@ -1,10 +1,10 @@
-import { ReferenceCodeChip } from '../../../references/ReferenceCodeChip'
 import { ReferenceTagChip } from '../../../references/ReferenceTagChip'
+import { inlineText } from '../../model/inline'
 import type { InlineNode } from '../../model/inline'
 import { InlineImage } from './InlineImage'
 import { InlineLink } from './InlineLink'
 import { InlineMath } from './InlineMath'
-import { StreamingWords, useStreamingReveal } from './StreamingReveal'
+import { dropAnimation, revealWordClass, StreamingWords, useStreamingReveal } from './StreamingReveal'
 import s from './InlineRun.module.css'
 
 export function InlineRun({ nodes }: { nodes: readonly InlineNode[] }) {
@@ -17,7 +17,15 @@ function renderInline(node: InlineNode, index: number, reveal: boolean) {
     case 'text':
       return reveal ? <StreamingWords key={index} text={node.text} /> : node.text
     case 'code':
-      return <ReferenceCodeChip key={index} text={node.text} className={s.code} />
+      return (
+        <code
+          key={index}
+          className={reveal ? `${s.code} ${revealWordClass}` : s.code}
+          onAnimationEnd={reveal ? dropAnimation : undefined}
+        >
+          {node.text}
+        </code>
+      )
     case 'emphasis':
       return node.strong ? (
         <strong key={index}>
@@ -36,7 +44,7 @@ function renderInline(node: InlineNode, index: number, reveal: boolean) {
       )
     case 'link':
       return (
-        <InlineLink key={index} href={node.href}>
+        <InlineLink key={index} href={node.href} text={inlineText(node.children)}>
           <InlineRun nodes={node.children} />
         </InlineLink>
       )

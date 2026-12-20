@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BlockModel } from '../../../../model/blocks'
 import type { InlineNode } from '../../../../model/inline'
-import { columnToText, numericColumns, tableToCsv, tableToMarkdown, cellToMarkdown } from '../serialize'
+import { columnToText, numericColumns, rowToText, tableToCsv, tableToMarkdown, cellToMarkdown } from '../serialize'
 
 type TableModel = Extract<BlockModel, { kind: 'table' }>
 
@@ -95,5 +95,11 @@ describe('数字列的判据:看列里装的是什么', () => {
 
   it('角标不进正文 —— 导出与判据都不收它', () => {
     expect(cellToMarkdown([{ type: 'citation', sourceId: 's', index: 1 }])).toBe('')
+  })
+})
+
+describe('复制这一行', () => {
+  it('一行里的格子用制表符连起来,粘进表格软件正好是一行', () => {
+    expect(rowToText(table(['a', 'b', 'c'], [['1', '2', '3'], ['4', '5', '6']]), 1)).toBe('4\t5\t6')
   })
 })

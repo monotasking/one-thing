@@ -23,6 +23,52 @@ const EMBEDDED_ICON = resolveIcon('Globe')
 const EXTERNAL_ICON = resolveIcon('ArrowUpRight')
 const COPY_ICON = resolveIcon('Copy')
 
+export interface LocalFileTarget {
+  path: string
+  line?: number
+  endLine?: number
+  col?: number
+}
+
+const FRAGMENT_LINE = /#L(\d+)(?:C(\d+))?(?:-L?(\d+)(?:C\d+)?)?$/i
+const SUFFIX_LINE = /:(\d+)(?:-(\d+)|:(\d+))?$/
+const URL_WITH_AUTHORITY = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//
+
+function positive(value: string | undefined): number | undefined {
+  const n = value === undefined ? NaN : Number(value)
+  return Number.isInteger(n) && n > 0 ? n : undefined
+}
+
+function splitLocation(raw: string): { rest: string; line?: number; endLine?: number; col?: number } {
+  const fragment = FRAGMENT_LINE.exec(raw)
+  if (fragment) {
+    return { rest: raw.slice(0, fragment.index), line: positive(fragment[1]), col: positive(fragment[2]), endLine: positive(fragment[3]) }
+  }
+  if (URL_WITH_AUTHORITY.test(raw)) return { rest: raw }
+  const suffix = SUFFIX_LINE.exec(raw)
+  if (!suffix) return { rest: raw }
+  const rest = raw.slice(0, suffix.index)
+  if (!rest || /^[a-zA-Z]$/.test(rest)) return { rest: raw }
+  return { rest, line: positive(suffix[1]), endLine: positive(suffix[2]), col: positive(suffix[3]) }
+}
+
+export function localFileTargetOf(href: string, baseDir?: string | null): LocalFileTarget | null {
+  const { rest, line, endLine, col } = splitLocation(href.trim())
+  const path = localFileOf(rest, baseDir)
+  if (!path) return null
+  return {
+    path,
+    ...(line ? { line } : {}),
+    ...(line && endLine && endLine > line ? { endLine } : {}),
+    ...(line && col ? { col } : {}),
+  }
+}
+
+export function fileLineLabel(target: LocalFileTarget): string {
+  if (!target.line) return ''
+  return target.endLine ? `:${target.line}-${target.endLine}` : `:${target.line}`
+}
+
 export function localFileOf(href: string, baseDir?: string | null): string | null {
   const raw = href.trim()
   if (!raw) return null

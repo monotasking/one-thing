@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { SquarePen } from '../../components/icons'
+import { TOOLTIP_DELAY_MS } from '../../components/motion'
 import { t } from '../../i18n'
 import { Kbd } from '../../ui/Kbd'
 import { NavFilter, NavRow } from './NavRows'
@@ -121,12 +122,12 @@ describe('SessionRow:悬停提示', () => {
     try {
       const { unmount } = render(<SessionRow {...props} tip="/Users/me/code/site" />)
       fireEvent.mouseEnter(screen.getByTestId('session-row-p1'))
-      act(() => void vi.advanceTimersByTime(400))
+      act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
       expect(screen.getByRole('tooltip').textContent).toBe('/Users/me/code/site')
       unmount()
       render(<SessionRow {...props} />)
       fireEvent.mouseEnter(screen.getByTestId('session-row-p1'))
-      act(() => void vi.advanceTimersByTime(400))
+      act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
       expect(screen.queryByRole('tooltip')).toBeNull()
     } finally {
       vi.useRealTimers()

@@ -18,8 +18,8 @@ export type SvgSource = () => string | undefined
 export type ImageSource = () => { src: string; alt: string } | undefined
 
 export type BlockAction =
-  | { verb: 'copy'; what: 'markdown' | 'csv' | 'source' | 'column'; text: string }
-  | { verb: 'download'; what: 'csv' | 'png' | 'svg'; filename: string; svg?: SvgSource }
+  | { verb: 'copy'; what: 'markdown' | 'csv' | 'source' | 'column' | 'row'; text: string }
+  | { verb: 'download'; what: 'csv' | 'markdown' | 'png' | 'svg'; filename: string; svg?: SvgSource; text?: string }
   | { verb: 'view-source' }
   | { verb: 'zoom'; svg?: SvgSource; image?: ImageSource }
   | { verb: 'run'; shell: 'bash'; script: string }
@@ -38,6 +38,9 @@ export interface BlockDef<M extends BlockModel = BlockModel> {
   chrome?: (model: M) => BlockChrome
   actions?: (model: M, ctx: BlockCtx) => BlockAction[]
   frontActions?: 1 | 2
+  eave?: 'bar' | 'hover'
+  flush?: boolean
+  fullHeight?: boolean
   stream: BlockStreamContract
   loader?: () => Promise<unknown>
 }

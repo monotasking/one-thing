@@ -5,7 +5,8 @@ import { Tooltip } from '../../../ui/Tooltip'
 import { ButtonBase } from '../../../ui/ButtonBase'
 import { LinkActionsMenu } from '../../LinkActionsMenu'
 import { LocalFileActionsMenu } from '../../LocalFileActionsMenu'
-import { isOpenableHref, linkGlyphOf, localFileOf, openLink } from '../../link-open'
+import { fileLineLabel, isOpenableHref, linkGlyphOf, localFileTargetOf, openLink } from '../../link-open'
+import type { LocalFileTarget } from '../../link-open'
 import { openFileAt } from '../../viewer/open-target'
 import { useReferenceHost } from '../../../references/host-context'
 import { FileGlyphMark } from '../../FileGlyph'
@@ -13,12 +14,11 @@ import type { FileGlyph } from '../../../data/file-icons'
 import s from './InlineRun.module.css'
 import type { ReactNode } from 'react'
 
-export function InlineLink({ href, children }: { href: string; children: ReactNode }) {
+export function InlineLink({ href, text = '', children }: { href: string; text?: string; children: ReactNode }) {
   const host = useReferenceHost()
-  const filePath = localFileOf(href, host.cwd)
-  const glyph = linkGlyphOf(href, host.cwd)
-  if (filePath) return <LocalFileLink path={filePath} glyph={glyph}>{children}</LocalFileLink>
-  return <WebLink href={href} glyph={glyph}>{children}</WebLink>
+  const target = localFileTargetOf(href, host.cwd)
+  if (target) return <LocalFileLink target={target} text={text}>{children}</LocalFileLink>
+  return <WebLink href={href} glyph={linkGlyphOf(href, host.cwd)}>{children}</WebLink>
 }
 
 function WebLink({ href, glyph, children }: { href: string; glyph: FileGlyph; children: ReactNode }) {
@@ -46,7 +46,7 @@ function WebLink({ href, glyph, children }: { href: string; glyph: FileGlyph; ch
 
   return (
     <>
-      <Tooltip content={href}>
+      <Tooltip content={href} side="top">
         <ButtonBase
           className={openable ? s.link : `${s.link} ${s.linkOff}`}
           {...(openable ? {} : { 'aria-haspopup': 'menu' as const })}
@@ -74,34 +74,42 @@ function WebLink({ href, glyph, children }: { href: string; glyph: FileGlyph; ch
   )
 }
 
-function LocalFileLink({ path, glyph, children }: { path: string; glyph: FileGlyph; children: ReactNode }) {
+function LocalFileLink({ target, text, children }: { target: LocalFileTarget; text: string; children: ReactNode }) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const { path, ...loc } = target
+  const fromHref = fileLineLabel(target)
+  const written = /:\d+(?:-\d+)?$/.exec(text)
+  const fromText = written && (fromHref === '' || written[0] === fromHref) ? written : null
+  const lineLabel = fromText ? fromText[0] : fromHref !== '' && !text.includes(fromHref) ? fromHref : ''
+  const name = fromText ? text.slice(0, fromText.index) : children
 
   const openMenuAt = (x: number, y: number): void => setMenuAt({ x, y })
 
   return (
     <>
-      <Tooltip content={path}>
-        <ButtonBase
-          className={s.link}
-          onClick={() => openFileAt(path)}
-          onContextMenu={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            openMenuAt(event.clientX, event.clientY)
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
-            const rect = event.currentTarget.getBoundingClientRect()
-            event.preventDefault()
-            event.stopPropagation()
-            openMenuAt(rect.left, rect.bottom)
-          }}
-        >
-          <FileGlyphMark glyph={glyph} className={s.linkIcon} size="inline" />
-          {children}
-        </ButtonBase>
-      </Tooltip>
+      <ButtonBase
+        className={`${s.link} ${s.fileLink}`}
+        onClick={() => openFileAt(path, loc)}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          openMenuAt(event.clientX, event.clientY)
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+          const rect = event.currentTarget.getBoundingClientRect()
+          event.preventDefault()
+          event.stopPropagation()
+          openMenuAt(rect.left, rect.bottom)
+        }}
+      >
+        {name}
+        {lineLabel !== '' && (
+          <span className={s.fileLine} data-file-line={lineLabel.slice(1).replace('-', '–')}>
+            {lineLabel}
+          </span>
+        )}
+      </ButtonBase>
       {menuAt && (
         <LocalFileActionsMenu
           path={path}

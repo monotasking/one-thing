@@ -14,6 +14,7 @@ import {
   SETTLE_MS,
   EXIT_MS,
   EXIT_MS_BY_TIER,
+  STREAMING_TEXT_MS_BY_TIER,
   FLASH_MS,
   DOCK_LENS_MS,
   DRAWER_MS,
@@ -23,6 +24,7 @@ import {
   TOAST_LIFE_MS,
   TOC_FLASH_MS,
   TOOLTIP_DELAY_MS,
+  ICON_TOOLTIP_DELAY_MS,
 } from '../motion'
 
 
@@ -53,6 +55,7 @@ describe('JS 侧的时长常量与 tokens.css 逐条相等', () => {
     ['--dur-release', RELEASE_MS],
     ['--dur-flash', FLASH_MS],
     ['--dur-tooltip-delay', TOOLTIP_DELAY_MS],
+    ['--dur-icon-tooltip-delay', ICON_TOOLTIP_DELAY_MS],
     ['--dur-toc-flash', TOC_FLASH_MS],
     ['--dur-att-grace', ATT_GRACE_MS],
     ['--dur-dock-lens', DOCK_LENS_MS],
@@ -105,6 +108,12 @@ describe('动效档:JS 镜像的那一列与 motion.css 的档位块相等', () 
     expect(motionCode).not.toContain("data-motion-tier='standard'")
   })
 
+  it('流式文字的淡入时长三档都与 CSS 相等', () => {
+    expect(STREAMING_TEXT_MS_BY_TIER.standard).toBe(tokenMs(tokensCss, '--dur-streaming-text'))
+    expect(STREAMING_TEXT_MS_BY_TIER.calm).toBe(tierMs('calm', '--dur-streaming-text'))
+    expect(STREAMING_TEXT_MS_BY_TIER.none).toBe(tierMs('none', '--dur-streaming-text'))
+  })
+
   it('calm 的 --dur-exit 与 JS 那一格相等', () => {
     expect(tierMs('calm', '--dur-exit')).toBe(EXIT_MS_BY_TIER.calm)
   })
@@ -145,11 +154,13 @@ describe('动效档:JS 镜像的那一列与 motion.css 的档位块相等', () 
       '--dur-tool-pulse',
       '--dur-composer-travel',
       '--dur-companion-bob',
+      '--dur-tip',
     ]
     for (const name of decorative) expect(tierMs('none', name), name).toBe(0)
 
     for (const name of [
       '--dur-tooltip-delay',
+      '--dur-icon-tooltip-delay',
       '--dur-preview-delay',
       '--dur-att-grace',
       '--dur-dock-wake',

@@ -9,7 +9,7 @@ import type { InlineNode } from '../../../model/inline'
 const openExternal = vi.hoisted(() => vi.fn((url: string) => { void url }))
 const openBrowser = vi.hoisted(() => vi.fn(async (url?: string) => { void url; return true }))
 const copyText = vi.hoisted(() => vi.fn(async (text: string) => { void text; return true }))
-const openFileAt = vi.hoisted(() => vi.fn((path: string) => { void path }))
+const openFileAt = vi.hoisted(() => vi.fn((path: string, loc?: object) => { void path; void loc }))
 const revealPath = vi.hoisted(() => vi.fn(async (path: string) => { void path; return null }))
 const openLocalPath = vi.hoisted(() => vi.fn(async (path: string) => { void path; return { ok: true as const } }))
 const resolveHomePath = vi.hoisted(() => vi.fn(async (path: string) => path.replace(/^~/, '/Users/me')))
@@ -20,7 +20,10 @@ vi.mock('../../../../platform/open-external', () => ({
 }))
 vi.mock('../../../browser-launcher', () => ({ openBrowser: (url?: string) => openBrowser(url) }))
 vi.mock('../../../../services/clipboard', () => ({ copyText: (text: string) => copyText(text) }))
-vi.mock('../../../viewer/open-target', () => ({ openFileAt: (path: string) => openFileAt(path) }))
+vi.mock('../../../viewer/open-target', () => ({
+  openFileAt: (path: string, loc?: object) =>
+    loc && Object.keys(loc).length > 0 ? openFileAt(path, loc) : openFileAt(path),
+}))
 vi.mock('../../../../data/reveal-path', () => ({ revealPath: (path: string) => revealPath(path) }))
 vi.mock('../../../../data/files-source', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../data/files-source')>()
@@ -199,5 +202,36 @@ describe('相对地址', () => {
     expect(screen.queryByTestId('link-action-default')).toBeNull()
     fireEvent.click(screen.getByTestId('link-action-copy'))
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledWith('scratchpad/a.html'))
+  })
+})
+
+describe('本机文件链接的行号', () => {
+  const named = (href: string, text: string): InlineNode[] => [
+    { type: 'link', href, children: [{ type: 'text', text }] },
+  ]
+  const lineOf = (container: HTMLElement) => container.querySelector('[data-file-line]')
+
+  it('地址里的行号补在名字后面,点开落到那一行', () => {
+    const view = render(<InlineRun nodes={named('/Users/me/a.ts#L41', 'a.ts')} />)
+    expect(screen.getByRole('button').textContent).toBe('a.ts:41')
+    expect(lineOf(view.container)?.textContent).toBe(':41')
+    fireEvent.click(screen.getByRole('button'))
+    expect(openFileAt).toHaveBeenCalledWith('/Users/me/a.ts', { line: 41 })
+  })
+
+  it('文字里自己写了行号:拆出来,与补上去的同一形', () => {
+    const view = render(<InlineRun nodes={named('/Users/me/a.ts#L22', 'a.ts:22')} />)
+    expect(screen.getByRole('button').textContent).toBe('a.ts:22')
+    expect(lineOf(view.container)?.textContent).toBe(':22')
+  })
+
+  it('地址没写行号、文字写了:照样拆出来', () => {
+    const view = render(<InlineRun nodes={named('/Users/me/a.ts', 'a.ts:18-26')} />)
+    expect(lineOf(view.container)?.textContent).toBe(':18-26')
+  })
+
+  it('没有行号:没有那一格', () => {
+    const view = render(<InlineRun nodes={named('/Users/me/a.ts', 'a.ts')} />)
+    expect(lineOf(view.container)).toBeNull()
   })
 })

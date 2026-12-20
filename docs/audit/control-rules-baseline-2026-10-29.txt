@@ -116,8 +116,7 @@
 --tab-w-min
 --tab-wide-max
 --toast-w
---tooltip-arrow
---tooltip-arrow-r
+--tip-pad
 --tooltip-w
 --topbar-h
 --unread-size

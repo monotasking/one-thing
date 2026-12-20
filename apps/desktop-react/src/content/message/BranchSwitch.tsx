@@ -30,6 +30,7 @@ export const BranchSwitch = memo(function BranchSwitch({
     >
       <IconButton
         size="xs"
+        round
         icon={ChevronLeft}
         label={t('chat.branch.prev')}
         disabled={!show || at <= 0}
@@ -39,6 +40,7 @@ export const BranchSwitch = memo(function BranchSwitch({
       <span className={s.reading}>{`${at + 1} / ${count}`}</span>
       <IconButton
         size="xs"
+        round
         icon={ChevronRight}
         label={t('chat.branch.next')}
         disabled={!show || at >= count - 1}

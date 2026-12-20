@@ -184,6 +184,7 @@ export function EdgeShelf({ side }: Props) {
   return (
     <aside
       ref={asideRef}
+      data-tip-land={side === 'left' ? 'right' : undefined}
       className={[
         s.shelf,
         SIDE_CLASS[side],

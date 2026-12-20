@@ -401,6 +401,13 @@ export function latestRowOf(rows: readonly SidebarRow[]): SidebarRow | null {
  * 编程模式「新会话」那张菜单里目录的先后:**按最近用过排**(样例页)—— 这个目录里最近一条普通编程会话的活动,
  * 没有会话的按它进清单 / 最近活动的时刻;同一时刻按路径。只排清单上的目录。
  */
+export function newSessionDirOf(
+  lastOpen: SidebarCard | undefined,
+  dirOrder: readonly string[],
+): string | null {
+  return lastOpen?.workdir ?? dirOrder[0] ?? null
+}
+
 export function dirsByRecentUse(
   dirs: readonly SidebarDir[],
   cards: Iterable<SidebarCard>,

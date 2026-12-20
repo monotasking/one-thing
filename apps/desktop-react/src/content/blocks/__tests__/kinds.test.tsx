@@ -105,19 +105,47 @@ describe('P1 六块上屏', () => {
     expect(screen.getByLabelText('复制源码')).toBeTruthy()
   })
 
-  it('表格:无斑马 / 列头带 ⧉ 复制列 / 檐上两个复制动作', () => {
+  it('表格:列头复制列、行头复制行、右上角复制 + 更多(下载与导出)', () => {
     const { container } = draw({
       kind: 'table',
       head: [text('名字'), text('数量')],
-      rows: [[text('苹果'), text('3')]],
+      rows: [[text('苹果'), text('3')], [text('梨'), text('5')]],
     })
     expect(container.querySelectorAll('thead th')).toHaveLength(2)
     expect(screen.getAllByLabelText('复制这一列')).toHaveLength(2)
+    expect(screen.getAllByLabelText('复制这一行')).toHaveLength(2)
+    expect(container.querySelectorAll('tbody td:not(:first-child) button')).toHaveLength(0)
     expect(screen.getByLabelText('复制 Markdown')).toBeTruthy()
-    expect(screen.getByLabelText('复制 CSV')).toBeTruthy()
+    expect(screen.getByLabelText('更多动作')).toBeTruthy()
+    expect(container.querySelector('[data-block-kind="table"]')?.getAttribute('data-eave')).toBe('hover')
   })
 
-  it('悬到列头,整列的列号写在容器上(淡亮由 CSS 认这个属性)', () => {
+  it('行列全量画出:超高也不裁断、不给展开钮,几十列一列不少', () => {
+    const proto = HTMLElement.prototype
+    const scroll = vi.spyOn(proto, 'scrollHeight', 'get').mockReturnValue(4000)
+    const client = vi.spyOn(proto, 'clientHeight', 'get').mockReturnValue(320)
+    try {
+      const cols = Array.from({ length: 40 }, (_, i) => text(`c${i}`))
+      const { container } = draw({ kind: 'table', head: cols, rows: Array.from({ length: 100 }, () => cols) })
+      expect(container.querySelectorAll('thead th')).toHaveLength(40)
+      expect(container.querySelectorAll('tbody tr')).toHaveLength(100)
+      expect(container.querySelectorAll('tbody tr:last-child td')).toHaveLength(40)
+      expect(screen.queryByText('展开')).toBeNull()
+    } finally {
+      scroll.mockRestore()
+      client.mockRestore()
+    }
+  })
+
+  it('更多动作里是下载 CSV、下载 Markdown、复制 CSV', () => {
+    draw({ kind: 'table', head: [text('a')], rows: [[text('1')]] })
+    fireEvent.click(screen.getByLabelText('更多动作'))
+    expect(screen.getByText('下载 CSV')).toBeTruthy()
+    expect(screen.getByText('下载 Markdown')).toBeTruthy()
+    expect(screen.getByText('复制 CSV')).toBeTruthy()
+  })
+
+  it('没有行列感应:悬到任何一格,表上都不写列号', () => {
     const { container } = draw({
       kind: 'table',
       head: [text('a'), text('b')],
@@ -125,34 +153,7 @@ describe('P1 六块上屏', () => {
     })
     const table = container.querySelector('table')!
     fireEvent.mouseEnter(container.querySelectorAll('thead th')[1])
-    expect(table.getAttribute('data-hover-col')).toBe('1')
-    fireEvent.mouseLeave(table)
-    expect(table.getAttribute('data-hover-col')).toBeNull()
-  })
-
-  it('身体格不感应列:悬到 td,容器上一个列号都不写', () => {
-    const { container } = draw({
-      kind: 'table',
-      head: [text('a'), text('b')],
-      rows: [[text('1'), text('2')]],
-    })
-    const table = container.querySelector('table')!
     fireEvent.mouseEnter(container.querySelectorAll('tbody td')[1])
-    expect(table.getAttribute('data-hover-col')).toBeNull()
-  })
-
-  it('从列头滑进表体,列光当场灭(整张表还没被离开,只有 thead 那一层管得着)', () => {
-    const { container } = draw({
-      kind: 'table',
-      head: [text('a'), text('b')],
-      rows: [[text('1'), text('2')]],
-    })
-    const table = container.querySelector('table')!
-    fireEvent.mouseEnter(container.querySelectorAll('thead th')[0])
-    expect(table.getAttribute('data-hover-col')).toBe('0')
-    fireEvent.mouseOut(container.querySelector('thead')!, {
-      relatedTarget: container.querySelector('tbody td')!,
-    })
     expect(table.getAttribute('data-hover-col')).toBeNull()
   })
 

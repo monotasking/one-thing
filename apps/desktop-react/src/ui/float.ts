@@ -173,8 +173,7 @@ export function useFloatOwner(
 }
 
 /**
- * 摆法。`below-start` = 贴锚点下缘、左对齐;`below-end` = 贴下缘、**右对齐**;
- * `above-center` = 锚点正上方居中。
+ * 摆法。`below-start` = 贴锚点下缘、左对齐;`below-end` = 贴下缘、**右对齐**。
  *
  * `below-end` 是 09-02 批 12 补的第三档,理由是**锚点自己贴着右边线**:
  * 一行尾巴上的 ⋯ 左对齐开出去,菜单整个探到那块面外面(密钥池那一行实测
@@ -194,7 +193,7 @@ export function useFloatOwner(
  * 夹一次只会把高亮从它该盖的地方挪开。前三档夹视口是因为浮层要被看全,
  * 而这一档的「看全」就是「与锚重合」。
  */
-export type FloatPlace = 'below-start' | 'below-end' | 'above-center' | 'cover' | 'right-start'
+export type FloatPlace = 'below-start' | 'below-end' | 'cover' | 'right-start'
 
 /*
  * `right-start` 是第五档(W7-c)。前四档回答的都是「贴着锚点的上 / 下 / 整个」,
@@ -221,8 +220,7 @@ export interface FloatPosition {
   left: number
   top: number
   /**
-   * 翻了没有。两档会翻:`above-center`(上方摆不下 → 翻到锚点下缘)与
-   * `right-start`(右边摆不下 → 翻到锚点左缘之外)。
+   * 翻了没有。只有 `right-start` 会翻(右边摆不下 → 翻到锚点左缘之外)。
    */
   flipped: boolean
   /**
@@ -260,7 +258,7 @@ export interface FloatPositionOptions {
  * 换宿主的那一刻说谎。jsdom 里 custom property 读出来是空串、`parseFloat` 给 NaN,
  * 那一档按 0 走,所以不设 token 的环境读数与从前逐字相同。
  */
-function readInsets(): { top: number; edge: number } {
+export function readInsets(): { top: number; edge: number } {
   const cs = getComputedStyle(document.documentElement)
   const num = (name: string): number => {
     const v = parseFloat(cs.getPropertyValue(name))
@@ -333,26 +331,7 @@ function place(anchor: FloatAnchor, w: number, h: number): FloatPosition | null 
       height: null,
     }
   }
-  /*
-   * above-center 的 left 是**中线**(消费方的 CSS 用 translateX(-50%) 落地),
-   * 所以夹的是中线,不是左缘 —— 按左缘夹会把一个居中的浮层夹歪半个身子。
-   * 垂直方向不夹:它挂在锚点上缘之上,夹 top≥0 等于把它按回锚点头上。
-   * 摆不下这件事由**翻转**回答,不由夹回答。
-   *
-   * 「摆不下」的线是**顶上那条 chrome 带的内沿**而不是 0:上方还剩 20px、而顶上
-   * 44px 是顶栏带时,按 0 判是「摆得下」,摆出来的提示正落在红绿灯底下(09-12
-   * 左架子最上排 tab 的报障就是这一格)。左右两头则各留一道 `insetEdge`(三边留白
-   * 里的两边),不再齐着窗口边线零留白。
-   */
-  const flipped = r.top - h < insetTop
-  const half = w / 2
-  return {
-    left: Math.max(half + insetEdge, Math.min(r.left + r.width / 2, vw - half - insetEdge)),
-    top: flipped ? r.bottom : r.top,
-    flipped,
-    width: null,
-    height: null,
-  }
+  return null
 }
 
 /** `cover` 档的重算键:锚矩形的四个数。答不出矩形时是空串(位置原地不动)。 */
@@ -369,6 +348,42 @@ export function floatSideAttrs(anchor: FloatAnchor, flipped: boolean): FloatSide
   if (anchor.kind === 'point') return { 'data-align': 'start' }
   if (anchor.place === 'right-start') return { 'data-side': flipped ? 'left' : 'right', 'data-align': 'start' }
   return { 'data-side': 'bottom', 'data-align': anchor.place === 'below-end' ? 'end' : 'start' }
+}
+
+export interface FloatTrackingOptions {
+  active: boolean
+  key: unknown
+  scroll: boolean
+  everyFrame?: boolean
+}
+
+export function useFloatTracking(
+  measure: () => void,
+  { active, key, scroll, everyFrame = false }: FloatTrackingOptions,
+): void {
+  useLayoutEffect(() => {
+    if (active) measure()
+  }, [active, key, measure])
+
+  useEffect(() => {
+    if (!active) return
+    let frame: number | null = null
+    const run = () => {
+      frame = everyFrame ? requestAnimationFrame(run) : null
+      measure()
+    }
+    const schedule = () => {
+      frame ??= requestAnimationFrame(run)
+    }
+    if (everyFrame) schedule()
+    window.addEventListener('resize', schedule)
+    if (scroll) window.addEventListener('scroll', schedule, true)
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      window.removeEventListener('resize', schedule)
+      if (scroll) window.removeEventListener('scroll', schedule, true)
+    }
+  }, [active, measure, scroll, everyFrame])
 }
 
 /**
@@ -436,30 +451,7 @@ export function useFloatPosition(
     )
   }, [floatRef])
 
-  useLayoutEffect(() => {
-    if (!active) return
-    measure()
-  }, [active, key, measure])
-
-  useEffect(() => {
-    if (!active) return
-    const follows = anchorRef.current.kind === 'rect'
-    let frame: number | null = null
-    const schedule = () => {
-      if (frame !== null) return
-      frame = requestAnimationFrame(() => {
-        frame = null
-        measure()
-      })
-    }
-    window.addEventListener('resize', schedule)
-    if (follows) window.addEventListener('scroll', schedule, true)
-    return () => {
-      if (frame !== null) cancelAnimationFrame(frame)
-      window.removeEventListener('resize', schedule)
-      if (follows) window.removeEventListener('scroll', schedule, true)
-    }
-  }, [active, key, measure])
+  useFloatTracking(measure, { active, key, scroll: anchor.kind === 'rect' })
 
   return pos
 }

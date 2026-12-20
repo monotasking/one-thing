@@ -17,7 +17,7 @@ export function InlineMath({ node }: { node: Extract<InlineNode, { type: 'math' 
   if (rendered.status === 'pending') return <span className={s.mathSource}>{source}</span>
 
   return (
-    <Tooltip content={t('block.math.renderFailed', { message: rendered.message })}>
+    <Tooltip content={t('block.math.renderFailed', { message: rendered.message })} side="top">
       <span className={s.mathSource} data-failed="">
         {source}
       </span>

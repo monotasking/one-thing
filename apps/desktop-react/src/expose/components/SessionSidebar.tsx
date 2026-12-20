@@ -43,6 +43,7 @@ import {
   rowMembersOf,
   rowTimeLabel,
   SECTION_ROWS,
+  newSessionDirOf,
   shownRows,
   sidebarModeOf,
   visibleNodes,
@@ -476,10 +477,19 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
   const openDirMenuAt = useCallback((dir: string, point: { x: number; y: number }) => setMenu({ kind: 'dir', dir, ...point }), [])
 
   // 聊天模式当场建;编程模式先问放在哪个目录(那一行下面一张菜单,⌘N 走同一口)。
+  const dirOrderRef = useRef(dirOrder)
+  dirOrderRef.current = dirOrder
   const onNew = useCallback(() => {
-    if (useSessionSidebarUi.getState().mode === 'chat') void actions.newChat()
+    const ui = useSessionSidebarUi.getState()
+    if (ui.mode === 'chat') {
+      void actions.newChat()
+      return
+    }
+    const { cards: known } = backend.store.getState()
+    const dir = newSessionDirOf(ui.lastOpen.coding ? known.get(ui.lastOpen.coding) : undefined, dirOrderRef.current)
+    if (dir) void actions.newCodingIn(dir)
     else setNewMenuOpen(true)
-  }, [actions])
+  }, [actions, backend])
 
   const commands = useMemo(
     () => ({
@@ -673,7 +683,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
         /* eslint-disable-next-line jsx-a11y/no-static-element-interactions --
          * 方向键 / ↵ / ⇧F10 是树的**行内结构键**(不进任何表);挂在作用域根上是事件委托,不是把一个 div 变成
          * 控件 —— 焦点在里面那些真控件上(筛选行 / 树容器),与旧树 `ExposeView` 同判例。 */
-        <div {...scopeProps} className={s.view} onKeyDown={onTreeKey} data-testid="session-sidebar" data-mode={mode}>
+        <div {...scopeProps} className={s.view} onKeyDown={onTreeKey} data-testid="session-sidebar" data-mode={mode} data-tip-land="right">
           <AutoFocusSearch />
           <SidebarRetract />
           {/*
@@ -719,7 +729,7 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 hint={newHint}
                 testId="expose-new-coding-session"
                 buttonRef={newRowRef}
-                menuOpen={newMenuOpen}
+                menuOpen={dirOrder.length === 0 ? newMenuOpen : undefined}
                 onClick={onNew}
               />
             )}
@@ -868,6 +878,15 @@ export function SessionSidebar({ backend }: { backend: SessionSidebarBackend }) 
                 }}
               >
                 {t('sessionSidebar.newHere')}
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  const { dir } = menu
+                  setMenu(null)
+                  void actions.newProjectIn(dir)
+                }}
+              >
+                {t('sessionSidebar.newProjectIn', { name: dirHeadOf(menu.dir).name })}
               </MenuItem>
               <MenuSeparator />
               <MenuItem

@@ -1,4 +1,6 @@
 .block {
+  position: relative;
+  anchor-scope: --block-head;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line-1);
@@ -15,6 +17,49 @@
   padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--line-1);
   background: var(--surface-1);
+}
+
+.block[data-eave='hover'] {
+  border-color: var(--line-2);
+  border-radius: var(--r-check);
+  background: transparent;
+  --code-face: initial;
+}
+
+.block[data-flush] .body {
+  padding: 0;
+}
+
+.hoverEave {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--sp-2);
+  inset-inline-end: var(--sp-2);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.block :global([data-block-head]) {
+  anchor-name: --block-head;
+}
+
+.block:has(:global([data-block-head])) > .hoverEave {
+  position-anchor: --block-head;
+  inset-block-start: anchor(top);
+  block-size: anchor-size(height);
+}
+
+.block:hover > .hoverEave,
+.hoverEave:focus-within,
+.hoverEave:has([data-copied]) {
+  opacity: 1;
+}
+
+.hoverEave .actions {
+  margin-left: 0;
 }
 
 .ident {

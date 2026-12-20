@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, Ref } from 'react'
 import { ButtonBase } from './ButtonBase'
 import { Tooltip } from './Tooltip'
+import { ICON_TOOLTIP_DELAY_MS } from '../components/motion'
 import type { LucideIcon } from '../components/icons'
 import s from './IconButton.module.css'
 
@@ -75,6 +76,7 @@ export interface IconButtonProps
    * 播放器上「放 / 停」那颗是全世界同一个形:比两边的大一圈、实心)。
    */
   solid?: boolean
+  round?: boolean
   /** 开着(aria-pressed)。缺席 = 这颗钮没有开关语义,不报 aria-pressed。 */
   pressed?: boolean
   /** 旁边已经写着同一句话时关掉提示 —— 唯一正当的关法。 */
@@ -90,13 +92,14 @@ export function IconButton({
   tone,
   pressed,
   solid,
+  round,
   disabled,
   tip = true,
   className,
   testId,
   ...rest
 }: IconButtonProps) {
-  const cls = [s.btn, s[size], pressed && s.on, solid && s.solid, tone === 'danger' && s.danger, className]
+  const cls = [s.btn, s[size], pressed && s.on, solid && s.solid, round && s.round, tone === 'danger' && s.danger, className]
     .filter(Boolean)
     .join(' ')
 
@@ -121,5 +124,9 @@ export function IconButton({
   // 禁用的钮不挂提示:它不响应指针事件,提示永远出不来,挂着只是自欺
   // (「禁用元素本来就不该只靠 tooltip 说话」—— Tooltip 文件头那条)。
   if (!tip || disabled) return button
-  return <Tooltip content={label}>{button}</Tooltip>
+  return (
+    <Tooltip content={label} delayMs={ICON_TOOLTIP_DELAY_MS}>
+      {button}
+    </Tooltip>
+  )
 }

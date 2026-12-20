@@ -1,64 +1,102 @@
-/* 关键帧 tipIn 住在 styles/motion.css(全仓唯一的 @keyframes 产地)。 */
-
-/*
- * 反色墨底、r-1、无箭头。位移只在「相对锚点摆位」里出现(translate 是它的坐标,
- * 不是入场动画)—— 入场动的只有 opacity,板上写死的「无位移」。
- */
 .tip {
   position: fixed;
   z-index: var(--z-tooltip);
-  /* 身量由内容定,不随 left 挤窄:`position: fixed` 的盒子没写宽度时,可用宽是
-   * 「视口宽 − left」—— 锚点离右边线近的那几颗图标钮,提示会被挤成一条竖着的字柱。 */
+  width: max-content;
+  pointer-events: none;
+}
+
+.tag {
+  position: relative;
+  filter: var(--tip-shadow);
+  animation:
+    var(--kf-tip-swing) var(--dur-tip) var(--ease-tip),
+    var(--kf-tip-in) calc(var(--dur-tip) * 0.2) linear;
+}
+
+.content {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1-5);
-  width: max-content;
-  /* 上限借 `--menu-w`(176)是 09-01 的临时借用,09-12 退役:176 装不下一条路径,
-   * 「Open /Users/…/lenovo-scripts」内容宽 199,第一行只剩「Open」,路径整段从
-   * 第二行伸到深色底外面。提示族自己一枚 token。 */
+  gap: var(--sp-3);
   max-width: var(--tooltip-w);
-  /* 路径 / URL 没有空格,`break-word` 那一套找不到断点,字就伸出底外面 ——
-   * `anywhere` 允许任意字符处断,字永远在底里。 */
+  padding: var(--tip-pad) var(--tip-pad-x) var(--tip-pad) var(--tip-hole-room);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-nano);
+  font-weight: normal;
+  line-height: var(--lh-ui);
   overflow-wrap: anywhere;
-  padding: var(--sp-1-5) var(--sp-3);
-  border-radius: var(--r-ctl);
-  background: var(--tooltip-bg);
-  color: var(--tooltip-text);
-  font-size: var(--fs-micro);
-  line-height: var(--select-label-lh);
-  pointer-events: none;
-  transform: translate(-50%, calc(-100% - var(--tooltip-offset)));
-  animation: var(--kf-tip-in) var(--dur-enter) var(--ease-out);
+  text-wrap: pretty;
 }
 
-/* 顶不下时翻到下方:同一枚间距,只换方向。 */
-.below {
-  transform: translate(-50%, var(--tooltip-offset));
+.tip[data-mirrored] .content {
+  padding-inline: var(--tip-pad-x) var(--tip-hole-room);
 }
 
-.tip::after {
-  content: '';
+.paper,
+.string {
   position: absolute;
-  top: 100%;
-  left: 50%;
-  width: var(--tooltip-arrow);
-  height: var(--tooltip-arrow);
-  border-radius: var(--tooltip-arrow-r);
-  background: inherit;
-  transform: translate(-50%, calc(-50% - var(--tooltip-arrow-r))) rotate(45deg);
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-.below::after {
-  top: auto;
-  bottom: 100%;
-  transform: translate(-50%, calc(50% + var(--tooltip-arrow-r))) rotate(45deg);
+.paper path {
+  fill: var(--tip-face);
+  stroke: var(--tip-edge);
+  stroke-width: var(--bw-1);
 }
 
-.tip:has([data-kbd]) {
-  padding-right: var(--sp-1-5);
+.paper circle {
+  fill: var(--surface-0);
+  stroke: var(--tip-hole-edge);
+  stroke-width: var(--bw-1);
 }
 
-.tip [data-kbd] {
-  background: color-mix(in srgb, var(--tooltip-text) 20%, transparent);
-  color: var(--tooltip-text);
+.maskShow {
+  fill: white;
+}
+
+.maskHide {
+  fill: black;
+}
+
+.thread {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: var(--tip-string-w);
+  stroke-opacity: var(--tip-string-ink);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: var(--kf-tip-string) calc(var(--dur-tip) * 0.6) var(--ease-tip-string) calc(var(--dur-tip) * 0.1) backwards;
+}
+
+.knot {
+  fill: var(--text-1);
+}
+
+.tip[data-instant] :is(.tag, .thread) {
+  animation: none;
+}
+
+.content [data-kbd] {
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--tip-sub);
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag {
+    animation: var(--kf-tip-in) var(--dur-enter) linear;
+  }
+
+  .thread {
+    animation: none;
+  }
 }

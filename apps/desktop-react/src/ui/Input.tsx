@@ -51,7 +51,7 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size' 
    * 焦点载体、`invalid`、`disabled` 一个字都不变。圆角读 `--input-radius`,
    * 宿主想跟自己的格走(改名框跟标签格)就在身上设一格。
    */
-  variant?: 'field' | 'bare'
+  variant?: 'field' | 'bare' | 'line'
   /** 边色转 danger。说明文字由调用方画在下面 —— 输入框只表达「这里错了」。 */
   invalid?: boolean
   /** 左槽:图标。给了就占位,不给一个像素都不占。 */
@@ -90,7 +90,7 @@ export function Input({
   const cls = [
     s.field,
     s[size],
-    variant === 'field' ? '' : s[variant],
+    variant === 'field' ? '' : variant === 'line' ? `${s.bare} ${s.line}` : s[variant],
     invalid ? s.invalid : '',
     disabled ? s.disabled : '',
     className ?? '',
@@ -103,7 +103,7 @@ export function Input({
       className={cls}
       data-focus-ring="text"
       /* 填错了:让配方把边线那一格换成 --danger(不然落焦时红边会被 accent 边盖掉)。 */
-      data-focus-ring-tone={invalid ? 'danger' : undefined}
+      data-focus-ring-tone={invalid ? 'danger' : variant === 'line' ? 'line' : undefined}
     >
       {prefix && (
         <span className={s.slot} aria-hidden="true">

@@ -12,9 +12,6 @@
 .actions[data-open] {
   opacity: 1;
 }
-.actions .ghostInk {
-  color: var(--text-2);
-}
 .editor {
   display: flex;
   flex-direction: column;

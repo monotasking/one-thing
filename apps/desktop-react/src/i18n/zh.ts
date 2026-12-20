@@ -506,14 +506,18 @@ export const zh = {
   'settings.readingLeading': '行高',
   'settings.readingFlow': '段距',
   'settings.readingMeasure': '行宽',
-  'settings.readingMeasureHelp': '每行大约放多少个汉字,拖到最右铺满整栏',
-  'settings.readingMeasureChars': '约 {n} 字',
+  'settings.readingMeasureHelp': '正文占聊天栏宽度的比例',
+  'settings.readingMeasurePercent': '{n}%',
+  'settings.readingPreset': '排版',
+  'settings.readingPresetCompact': '紧凑',
+  'settings.readingPresetStandard': '标准',
+  'settings.readingPresetRelaxed': '舒展',
+  'settings.readingAdvanced': '高级',
   'settings.readingPx': '{n} px',
   'settings.readingTimes': '{n} 倍',
   'settings.readingFlowHelp': '段落之间和标题上方的距离,按字号的倍数算',
   'settings.readingHeadingGap': '标题下方',
   'settings.readingHeadingGapHelp': '标题和下面内容之间的距离,按字号的倍数算',
-  'settings.readingMeasureFull': '满幅',
   'settings.readingBodyFont': '正文字体',
   'settings.readingCjkFont': '中文字体',
   'settings.readingCjkNotoSans': '思源黑体',
@@ -645,7 +649,7 @@ export const zh = {
    * 折成一行」。N 是**收着的那几个**的个数(展开之后这一行还在,它是开关)。 */
   'expose.scopeFilterPlaceholder': '筛选项目',
   'expose.scopeOlder': '更早 · {n} 个',
-  'expose.newSession': '新会话',
+  'expose.newSession': '新建',
 
   /* ── 分节(SECTION_BUCKETS 读这几条;节头不带计数)────────────────── */
   'expose.sectionPinned': '置顶',
@@ -729,7 +733,7 @@ export const zh = {
   'dirPreview.changes': '{count} 处改动',
   'dirPreview.noChanges': '没有改动',
   'dirPreview.commit': '提交 {head}',
-  'sessionSidebar.newSession': '新会话',
+  'sessionSidebar.newSession': '新建',
   'sessionSidebar.search': '搜索',
   /* 一节展开只摊固定条数时的「显示更多」那一行(2026-11-14)。 */
   'sessionSidebar.moreRows': '显示更多',
@@ -1320,15 +1324,16 @@ export const zh = {
   'block.action.copyCsv': '复制 CSV',
   /* 列头上的 ⧉ —— 块内热区,不进檐上的动作组,但共用同一个执行器。 */
   'block.action.copyColumn': '复制这一列',
+  'block.action.copyRow': '复制这一行',
   'block.action.viewSource': '查看源码',
   'block.action.hideSource': '收起源码',
   /* 图的两格(P3):放大常显在檐上,下载 PNG 收在 ⋯ 里。 */
   'block.action.zoom': '放大',
   'block.action.downloadPng': '下载 PNG',
+  'block.action.downloadCsv': '下载 CSV',
+  'block.action.downloadMarkdown': '下载 Markdown',
   'block.expand': '展开',
   'block.collapse': '收起',
-  /* 超宽表的削列尾格(R4b):文字读数,不是计数徽。 */
-  'block.table.moreColumns': '还有 {n} 列',
   'block.renderFailed': '这块没画出来',
   /* 放大浮层没有可见标题,这句是它的无障碍名。 */
   'block.zoom.label': '放大预览',

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Tooltip } from '../Tooltip'
-import { TOOLTIP_DELAY_MS } from '../../components/motion'
+import { TOOLTIP_DELAY_MS, TOOLTIP_WARM_MS } from '../../components/motion'
 import { focusTree } from '../../focus/registry'
 
 /**
@@ -18,6 +18,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  act(() => void vi.runOnlyPendingTimers())
   vi.useRealTimers()
   focusTree.reset()
 })
@@ -52,6 +53,41 @@ describe('Tooltip:延迟出现,离开即收', () => {
     act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
     fireEvent.mouseOut(anchor)
     act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    expect(tip()).toBe(null)
+  })
+
+  it('按下之后这一次悬停不再出现,移开再回来才照常出', () => {
+    render(
+      <Tooltip content="hint">
+        <button type="button">anchor</button>
+      </Tooltip>,
+    )
+    const anchor = screen.getByText('anchor')
+
+    fireEvent.mouseOver(anchor)
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS - 1))
+    fireEvent.pointerDown(anchor)
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    expect(tip()).toBe(null)
+
+    fireEvent.mouseOut(anchor)
+    fireEvent.mouseOver(anchor)
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    expect(tip()?.textContent).toBe('hint')
+  })
+
+  it('出现之后按下立刻收', () => {
+    render(
+      <Tooltip content="hint">
+        <button type="button">anchor</button>
+      </Tooltip>,
+    )
+    const anchor = screen.getByText('anchor')
+
+    fireEvent.mouseOver(anchor)
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    expect(tip()).not.toBe(null)
+    fireEvent.pointerDown(anchor)
     expect(tip()).toBe(null)
   })
 
@@ -237,5 +273,57 @@ describe('Tooltip:Esc 消提示(响应链的瞬态口)', () => {
       </Tooltip>,
     )
     expect(focusTree.transientEscapeHandlers()).toEqual([])
+  })
+})
+
+describe('Tooltip:从一颗移到下一颗', () => {
+  const pair = () =>
+    render(
+      <>
+        <Tooltip content="one">
+          <button type="button">first</button>
+        </Tooltip>
+        <Tooltip content="two">
+          <button type="button">second</button>
+        </Tooltip>
+      </>,
+    )
+
+  it('刚收起一张,下一张立刻出', () => {
+    pair()
+    fireEvent.mouseOver(screen.getByText('first'))
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    fireEvent.mouseOut(screen.getByText('first'))
+    act(() => void vi.advanceTimersByTime(TOOLTIP_WARM_MS - 1))
+    fireEvent.mouseOver(screen.getByText('second'))
+    expect(tip()?.textContent).toBe('two')
+  })
+
+  it('隔久了就重新等', () => {
+    pair()
+    fireEvent.mouseOver(screen.getByText('first'))
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    fireEvent.mouseOut(screen.getByText('first'))
+    act(() => void vi.advanceTimersByTime(TOOLTIP_WARM_MS))
+    fireEvent.mouseOver(screen.getByText('second'))
+    expect(tip()).toBe(null)
+  })
+
+  it('只是路过、没出过提示,下一颗照常等', () => {
+    pair()
+    fireEvent.mouseOver(screen.getByText('first'))
+    fireEvent.mouseOut(screen.getByText('first'))
+    fireEvent.mouseOver(screen.getByText('second'))
+    expect(tip()).toBe(null)
+  })
+
+  it('按下之后不留余温', () => {
+    pair()
+    fireEvent.mouseOver(screen.getByText('first'))
+    act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS))
+    fireEvent.pointerDown(screen.getByText('first'))
+    fireEvent.mouseOut(screen.getByText('first'))
+    fireEvent.mouseOver(screen.getByText('second'))
+    expect(tip()).toBe(null)
   })
 })

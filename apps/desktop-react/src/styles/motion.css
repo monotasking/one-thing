@@ -1,3 +1,9 @@
+@property --edge-rest {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
 @property --dock-amount {
   syntax: '<number>';
   inherits: true;
@@ -14,6 +20,8 @@
   --kf-dialog-scrim-in: dialogScrimIn;
   --kf-menu-in: menuIn;
   --kf-tip-in: tipIn;
+  --kf-tip-swing: tipSwing;
+  --kf-tip-string: tipString;
   --kf-settle: settle;
   --kf-companion-bob: companionBob;
   --kf-panel-in: panelIn;
@@ -70,7 +78,7 @@
 }
 @keyframes wordIn {
   from {
-    opacity: 0;
+    color: transparent;
   }
 }
 
@@ -143,6 +151,30 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes tipSwing {
+  0% {
+    transform: rotate(calc(var(--tip-swing) * -1));
+  }
+  38% {
+    transform: rotate(calc(var(--tip-swing) * 0.55));
+  }
+  68% {
+    transform: rotate(calc(var(--tip-swing) * -0.22));
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes tipString {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -547,6 +579,7 @@
 }
 
 :root[data-motion-tier='calm'] {
+  --dur-tip: 280ms;
   --dur-enter: 70ms;
   --dur-pop: 50ms;
   --dur-dock-lens: 70ms;
@@ -555,13 +588,14 @@
   --dur-companion-bob: 1800ms;
   --dur-hover-fade: 150ms;
   --dur-flash: 120ms;
-  --dur-streaming-text: 350ms;
+  --dur-streaming-text: 250ms;
   --dur-neighbor: 70ms;
   --dur-settle: 90ms;
   --dur-land: 110ms;
 }
 
 :root[data-motion-tier='none'] {
+  --dur-tip: 0ms;
   --dur: 0ms;
   --dur-line-changed: 0ms;
   --dur-enter: 0ms;
@@ -575,6 +609,7 @@
   --dur-toc-flash: 0ms;
   --dur-cursor-blink: 0ms;
   --dur-streaming-text: 0ms;
+  --follow-edge-rest: 1;
   --dur-card-flip: 0ms;
   --dur-drawer: 0ms;
   --dur-mode: 0ms;

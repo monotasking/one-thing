@@ -129,6 +129,7 @@ export function Dock() {
         <div
           {...scopeProps}
           data-dock="strip"
+          data-tip-land={LABEL_SIDE[dockEdge]}
           data-nodrop=""
           className={[
             s.strip,

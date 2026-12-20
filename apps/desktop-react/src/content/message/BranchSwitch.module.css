@@ -1,8 +1,10 @@
 .switch {
+  --icon-btn-xs: var(--icon-btn-sm);
   display: inline-flex;
   align-self: flex-end;
   align-items: center;
   gap: var(--sp-1);
+  margin-inline-end: var(--sp-1);
 }
 
 .reading {

@@ -1,26 +1,11 @@
 import { cloneElement, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { FocusEvent, ReactElement, ReactNode, Ref } from 'react'
-import { TOOLTIP_DELAY_MS } from '../components/motion'
+import { TOOLTIP_DELAY_MS, TOOLTIP_WARM_MS } from '../components/motion'
 import { focusTree } from '../focus/registry'
-import { useFloatPosition } from './float'
-import s from './Tooltip.module.css'
+import { TooltipTag } from './TooltipTag'
+import type { TagSide } from './tooltip-tag'
 
 /**
- * 规范画布「层级 · 浮层三件套」板的 Tooltip:反色墨底、r-1、无箭头、**无位移**入场,
- * 只淡入。板上写的是延迟 400ms 出现;仓里已经有一枚 --dur-tooltip-delay(300ms)
- * 和它在 JS 侧的镜像 TOOLTIP_DELAY_MS —— 一个数只该有一个出处,所以默认值取既有那枚,
- * 需要更慢的调用方自己传 delayMs。改延迟改 token,两处 tooltip 一起变。
- *
- * portal 到 body 不是洁癖(与 Menu 同一条判例):Dock 条上有 backdrop-filter,
- * 而 backdrop-filter 会给 position:fixed 的后代造包含块,留在原地会以 Dock 为原点定位。
- *
- * 定位:锚点正上方居中;顶不下时翻到下方 —— 这两件由 `ui/float` 的 above-center 档
- * 承担(它同时让提示**跟着锚点滚**:锚点长在滚动容器里,一次性坐标快照会当场脱开)。
- * 就这一次翻转,不引定位库 —— 引一个库进来是为了处理十种边界,而系统里的 tooltip
- * 只有这一种。
- * 退场直接消失(板上只给了入场,没给出场;不淡出是因为鼠标已经走了,留着才碍事)。
- *
  * 它不认识业务:content 是调用方经 i18n 给的字符串。
  * 不做「给禁用元素包一层代理」那套 —— 禁用元素本来就不该只靠 tooltip 说话。
  *
@@ -39,6 +24,8 @@ interface TooltipProps {
   content: ReactNode
   /** 悬停/聚焦多久才出现。默认 = --dur-tooltip-delay 的 JS 镜像。 */
   delayMs?: number
+  side?: TagSide
+  follow?: boolean
   children: ReactElement<Record<string, unknown>>
 }
 
@@ -65,22 +52,24 @@ function composeRef<T>(...refs: (Ref<T> | undefined)[]): (node: T | null) => voi
   }
 }
 
-export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, children }: TooltipProps) {
-  const anchor = useRef<HTMLElement | null>(null)
-  const tip = useRef<HTMLDivElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [shown, setShown] = useState(false)
-  const tipId = useId()
+const warmth: { timer: ReturnType<typeof setTimeout> | null } = { timer: null }
 
-  const { left, top, flipped } = useFloatPosition(
-    tip,
-    {
-      kind: 'rect',
-      place: 'above-center',
-      get: () => anchor.current?.getBoundingClientRect() ?? null,
-    },
-    { active: shown },
-  )
+function cool(): void {
+  if (warmth.timer) clearTimeout(warmth.timer)
+  warmth.timer = null
+}
+
+function warm(): void {
+  cool()
+  warmth.timer = setTimeout(cool, TOOLTIP_WARM_MS)
+}
+
+export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, side, follow, children }: TooltipProps) {
+  const anchor = useRef<HTMLElement | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pressed = useRef(false)
+  const [shown, setShown] = useState<false | 'delayed' | 'instant'>(false)
+  const tipId = useId()
 
   const hide = useCallback(() => {
     if (timer.current) clearTimeout(timer.current)
@@ -89,13 +78,31 @@ export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, children }: Toolt
   }, [])
 
   const show = useCallback(() => {
+    if (pressed.current) return
     if (timer.current) clearTimeout(timer.current)
+    if (warmth.timer) {
+      cool()
+      setShown('instant')
+      return
+    }
     timer.current = setTimeout(() => {
       // 锚点这会儿已经不在了(卸载 / 换了内容)就别出:提示没有可依附的东西。
       if (!anchor.current) return
-      setShown(true)
+      setShown('delayed')
     }, delayMs)
   }, [delayMs])
+
+  const press = useCallback(() => {
+    pressed.current = true
+    cool()
+    hide()
+  }, [hide])
+
+  const leave = useCallback(() => {
+    pressed.current = false
+    if (shown) warm()
+    hide()
+  }, [hide, shown])
 
   useEffect(() => hide, [hide])
 
@@ -142,7 +149,8 @@ export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, children }: Toolt
   const child = cloneElement(children, {
     ref: composeRef<HTMLElement>(childProps.ref as Ref<HTMLElement> | undefined, anchor),
     onMouseEnter: chain(childProps.onMouseEnter, show),
-    onMouseLeave: chain(childProps.onMouseLeave, hide),
+    onMouseLeave: chain(childProps.onMouseLeave, leave),
+    onPointerDown: chain(childProps.onPointerDown, press),
     onFocus: chain(childProps.onFocus, showOnKeyboardFocus),
     onBlur: chain(childProps.onBlur, hide),
     // 只在提示在场时指过去 —— 指一个还没渲染出来的 id 是一条断掉的引用。
@@ -152,19 +160,16 @@ export function Tooltip({ content, delayMs = TOOLTIP_DELAY_MS, children }: Toolt
   return (
     <>
       {child}
-      {shown &&
-        createPortal(
-          <div
-            ref={tip}
-            id={tipId}
-            role="tooltip"
-            className={flipped ? `${s.tip} ${s.below}` : s.tip}
-            style={{ left: `${left}px`, top: `${top}px` }}
-          >
-            {content}
-          </div>,
-          document.body,
-        )}
+      {shown && (
+        <TooltipTag
+          id={tipId}
+          anchor={anchor}
+          content={content}
+          prefer={side}
+          follow={follow}
+          instant={shown === 'instant'}
+        />
+      )}
     </>
   )
 }
